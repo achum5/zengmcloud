@@ -45,7 +45,7 @@ import {
 import { recapNights } from "../util/nightlyRecap.ts";
 import { updateHub } from "./leagueDashboardHub.ts";
 import { getCalendarIfDated } from "./calendar.ts";
-import { getMaxPlayoffSeed } from "./standings.ts";
+import { getMaxPlayoffSeed } from "../util/standingsTable.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import {

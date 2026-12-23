@@ -35,12 +35,15 @@ export const getHypotheticalTeam = ({
 	won,
 	lost,
 	usePts,
+	season,
 }: {
 	teamSeason: TeamSeasonRecord;
 	teamStats?: Pick<TeamStats, "pts" | "oppPts" | "gp">;
 	won: number;
 	lost: number;
 	usePts: boolean;
+	// Whose points formula (undefined: this season's).
+	season?: number;
 }) => {
 	const seasonAttrs = {
 		won: teamSeason.won + won,
@@ -65,7 +68,7 @@ export const getHypotheticalTeam = ({
 
 	// Only need the one that is used for standings
 	if (usePts) {
-		seasonAttrs.pts = evaluatePointsFormula(seasonAttrs);
+		seasonAttrs.pts = evaluatePointsFormula(seasonAttrs, { season });
 	} else {
 		seasonAttrs.winp = helpers.calcWinp(seasonAttrs);
 	}

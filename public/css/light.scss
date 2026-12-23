@@ -4351,6 +4351,30 @@ table.sticky-iv {
 	}
 }
 
+// The date slider over the standings.
+.standings-slider {
+	max-width: 700px;
+	.form-range {
+		flex: 1 1 auto;
+		min-width: 0;
+		// (Room for a finger.)
+		height: 2rem;
+	}
+}
+.standings-slider-night {
+	// (As wide as any date, so the slider doesn't shift as it moves.)
+	min-width: 5.75rem;
+	flex-shrink: 0;
+	text-align: right;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+// Only when a night takes a while to come.
+.standings-waiting {
+	opacity: 0.5;
+	transition: opacity 0.2s 0.3s;
+}
+
 .baseball-base {
 	width: 20px;
 	height: 20px;

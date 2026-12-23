@@ -34,7 +34,7 @@ import {
 	ORDER_TEAMS_SEASON_ATTRS,
 	ORDER_TEAMS_STATS,
 } from "../../util/orderTeams.ts";
-import { getMaxPlayoffSeed } from "../../views/standings.ts";
+import { getMaxPlayoffSeed } from "../../util/standingsTable.ts";
 import { draft, league, player, season, team } from "../index.ts";
 import { getDraftLotteryProbs } from "../draft/draftLottery.ts";
 import { getNumToPick, NotEnoughTeamsError } from "../draft/genOrder.ts";

@@ -76,6 +76,7 @@ import {
 	seenOn,
 	STILL_PLACES,
 	STILL_RUNS,
+	type StillLeg,
 	type StillSeen,
 	STRIDES_PER_RUN,
 	stridesInto,
@@ -1190,10 +1191,30 @@ export const inOnePicture = <T>(f: () => T): T => {
 const forgetStill = (had: StillSeen): void => {
 	had.ks.fill(-1);
 	had.runs.fill(undefined);
+	had.legKs.fill(-1);
+	had.kFrom = Number.NaN;
 	had.at.fill(Number.NaN);
 	had.on.fill(undefined);
 	had.paceAt.fill(Number.NaN);
 };
+const newLeg = (): StillLeg => ({
+	s0: Number.NaN,
+	s1: Number.NaN,
+	v0: Number.NaN,
+	v1: Number.NaN,
+	fx: Number.NaN,
+	fy: Number.NaN,
+	tx: Number.NaN,
+	ty: Number.NaN,
+	ux: Number.NaN,
+	uy: Number.NaN,
+	L: Number.NaN,
+	shape: undefined,
+	creeps: false,
+	round: Number.NaN,
+	swingX: Number.NaN,
+	swingY: Number.NaN,
+});
 const stillOf = (tr: Track): StillSeen => {
 	const seen = seenOn(tr);
 	const had = seen.still;
@@ -1210,6 +1231,11 @@ const stillOf = (tr: Track): StillSeen => {
 		of: stillNow,
 		ks: new Int32Array(STILL_RUNS).fill(-1),
 		runs: new Array<Run | undefined>(STILL_RUNS).fill(undefined),
+		legKs: new Int32Array(STILL_RUNS).fill(-1),
+		legs: Array.from({ length: STILL_RUNS }, newLeg),
+		k: -1,
+		kFrom: Number.NaN,
+		kTill: Number.NaN,
 		at: new Float64Array(STILL_PLACES).fill(Number.NaN),
 		x: new Float64Array(STILL_PLACES),
 		y: new Float64Array(STILL_PLACES),
@@ -2225,7 +2251,190 @@ let atHx = 0;
 let atHy = 0;
 let atRound = 0;
 let atNear = 0;
+// THE SAME, WHILE NOBODY MOVES (see whileStill): the run he is on kept from the
+// moment asked before, and what placing him on each takes worked out once a
+// run - its way, its shape, the corner off it onto the next (see StillLeg) -
+// and only read here. Millions of moments a game staged, nearly every one of
+// them on a corner between two runs: looked up run by run, sum by sum, over
+// and over, it was a tenth of all the staging took. The very sums below, to the
+// last bit.
+const legOf = (tr: Track, still: StillSeen, k: number): StillLeg => {
+	const i = k & (STILL_RUNS - 1);
+	const leg = still.legs[i]!;
+	if (still.legKs[i] === k) {
+		return leg;
+	}
+	const run = runOf(tr, k);
+	const L = runLen(run);
+	const { from, to } = run.mv;
+	leg.s0 = run.s0;
+	leg.s1 = run.s1;
+	leg.v0 = run.v0;
+	leg.v1 = run.v1;
+	leg.fx = from.x;
+	leg.fy = from.y;
+	leg.tx = to.x;
+	leg.ty = to.y;
+	leg.ux = runUx;
+	leg.uy = runUy;
+	leg.L = L;
+	leg.shape = shapeWith(run, L);
+	leg.creeps = creepsFor(run, L);
+	leg.round = -1;
+	still.legKs[i] = k;
+	return leg;
+};
+// (How far along it - see onRunAt.)
+const alongLeg = (leg: StillLeg, t: number): number =>
+	t > leg.s1
+		? leg.L + (leg.v1 * (t - leg.s1)) / 1000
+		: t < leg.s0
+			? (-leg.v0 * (leg.s0 - t)) / 1000
+			: alongShape(leg.shape!, (t - leg.s0) / 1000);
+// (Round the corner off his k'th run onto the next, if he is coming round it
+// then - see roundedAt. How far along each of them he is, asked already of the
+// one he is on: `da`, `db`, NaN not.)
+const cornerAt = (
+	tr: Track,
+	a: StillLeg,
+	b: StillLeg,
+	k: number,
+	t: number,
+	da: number,
+	db: number,
+): boolean => {
+	let d = a.round;
+	if (d < 0) {
+		d = cornerSpan(runOf(tr, k), runOf(tr, k + 1));
+		a.round = d;
+		a.swingX = b.ux * b.v0 - a.ux * a.v1;
+		a.swingY = b.uy * b.v0 - a.uy * a.v1;
+	}
+	if (d === 0 || Math.abs(t - a.s1) >= d) {
+		return false;
+	}
+	const u = (t - (a.s1 - d)) / (2 * d);
+	const w = smooth(u);
+	const la = Number.isNaN(da) ? alongLeg(a, t) : da;
+	const lb = Number.isNaN(db) ? alongLeg(b, t) : db;
+	const pax = a.fx + a.ux * la;
+	const pay = a.fy + a.uy * la;
+	const pbx = b.fx + b.ux * lb;
+	const pby = b.fy + b.uy * lb;
+	const by = ((3 * d) / 1000) * u * u * (1 - u) * (1 - u);
+	roundX = pax + (pbx - pax) * w + a.swingX * by;
+	roundY = pay + (pby - pay) * w + a.swingY * by;
+	return true;
+};
+const placeStill = (tr: Track, t: number, heading: boolean): void => {
+	const still = stillOf(tr);
+	if (!(t >= still.kFrom && t < still.kTill)) {
+		const j = runBefore(tr, t);
+		still.k = j;
+		still.kFrom = j < 0 ? -Infinity : runT0(tr, j);
+		still.kTill = j + 1 < runCount(tr) ? runT0(tr, j + 1) : Infinity;
+	}
+	let k = still.k;
+	if (k < 0) {
+		atHow = 0;
+		atX = tr.start.x;
+		atY = tr.start.y;
+		atK = -1;
+		atMoving = false;
+		atRun = undefined;
+		return;
+	}
+	let leg = legOf(tr, still, k);
+	if (t >= leg.s1 && still.kTill !== Infinity) {
+		const next = legOf(tr, still, k + 1);
+		if (t >= next.s0) {
+			leg = next;
+			k += 1;
+		}
+	}
+	atK = k;
+	atRun = runOf(tr, k);
+	if (t >= leg.s1) {
+		atHow = 1;
+		atX = leg.tx;
+		atY = leg.ty;
+		atMoving = false;
+		return;
+	}
+	const d = alongLeg(leg, t);
+	if (leg.creeps) {
+		atHow = 2;
+		atX = leg.fx + leg.ux * d;
+		atY = leg.fy + leg.uy * d;
+		atMoving = false;
+		return;
+	}
+	atMoving = true;
+	atHow = 3;
+	let a = leg;
+	let b = leg;
+	let ka = k;
+	let q = false;
+	if (leg.v0 > 0 && k > 0 && t - leg.s0 < ROUND_MS) {
+		ka = k - 1;
+		a = legOf(tr, still, ka);
+		q = cornerAt(tr, a, b, ka, t, Number.NaN, d);
+	}
+	if (
+		!q &&
+		leg.v1 > 0 &&
+		leg.s1 - t < ROUND_MS &&
+		(k === still.k ? still.kTill !== Infinity : k + 1 < runCount(tr))
+	) {
+		ka = k;
+		a = leg;
+		b = legOf(tr, still, k + 1);
+		q = cornerAt(tr, a, b, ka, t, d, Number.NaN);
+	}
+	if (!q) {
+		atX = leg.fx + leg.ux * d;
+		atY = leg.fy + leg.uy * d;
+		atHx = leg.tx - leg.fx;
+		atHy = leg.ty - leg.fy;
+		return;
+	}
+	const x = roundX;
+	const y = roundY;
+	atX = x;
+	atY = y;
+	if (!heading) {
+		return;
+	}
+	let hx = leg.tx - leg.fx;
+	let hy = leg.ty - leg.fy;
+	let ax = x;
+	let ay = y;
+	if (cornerAt(tr, a, b, ka, t + 8, Number.NaN, Number.NaN)) {
+		ax = roundX;
+		ay = roundY;
+	}
+	let bx = x;
+	let by = y;
+	if (cornerAt(tr, a, b, ka, t - 8, Number.NaN, Number.NaN)) {
+		bx = roundX;
+		by = roundY;
+	}
+	const gone = (ax - bx) ** 2 + (ay - by) ** 2;
+	if (gone > 1e-6) {
+		hx = ax - bx;
+		hy = ay - by;
+	}
+	atHow = 4;
+	atRound = Math.sqrt(gone) / 0.016;
+	atNear = smooth01(1 - Math.abs(t - a.s1) / a.round);
+	atHx = hx;
+	atHy = hy;
+};
 const placeAt = (tr: Track, t: number, heading: boolean): void => {
+	if (stillNow !== 0) {
+		placeStill(tr, t, heading);
+		return;
+	}
 	let k = runBefore(tr, t);
 	if (k < 0) {
 		atHow = 0;
@@ -6461,15 +6670,13 @@ const hisStoppageAt = (
 	}
 	let his = men.get(pid);
 	if (!his) {
-		his = all.map(
-			([t0, t1, lead]): Stoppage => [
-				t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
-				t1,
-				lead === FOR_GOOD
-					? FOR_GOOD
-					: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
-			],
-		);
+		his = all.map(([t0, t1, lead]): Stoppage => [
+			t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
+			t1,
+			lead === FOR_GOOD
+				? FOR_GOOD
+				: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
+		]);
 		men.set(pid, his);
 	}
 	return inStoppage(his, t);
@@ -7738,22 +7945,30 @@ const heldPaceOf = (
 	if (!(sk > 0 && stance(raw(k)) === sk && runMoveOr(tr, k) === run.mv)) {
 		return got;
 	}
+	const held = (a: number, b: number) =>
+		runT1(tr, b) - runT0(tr, a) >= STANCE_LEAST;
 	// (Down in his stance, or up on his feet: the runs either side of j
-	// the same, joined end to end.)
+	// the same, joined end to end - no further than makes a stretch held:
+	// all that is asked of it. Followed right to its ends from every run of
+	// it, a man up on his feet the length of the floor was gone through over
+	// and over.)
 	const stretchOf = (j: number): [number, number] => {
 		const s = stance(raw(j));
 		let a = j;
 		let b = j;
-		while (a > 0 && joined(a - 1) && stance(raw(a - 1)) === s) {
+		while (a > 0 && !held(a, b) && joined(a - 1) && stance(raw(a - 1)) === s) {
 			a -= 1;
 		}
-		while (b + 1 < runCount(tr) && joined(b) && stance(raw(b + 1)) === s) {
+		while (
+			b + 1 < runCount(tr) &&
+			!held(a, b) &&
+			joined(b) &&
+			stance(raw(b + 1)) === s
+		) {
 			b += 1;
 		}
 		return [a, b];
 	};
-	const held = (a: number, b: number) =>
-		runT1(tr, b) - runT0(tr, a) >= STANCE_LEAST;
 	const [a, b] = stretchOf(k);
 	const other = 3 - sk;
 	if (
@@ -10805,6 +11020,21 @@ export const floorSpotTo = (tr: Track, t: number, out: Pt): boolean => {
 	out.x = wX;
 	out.y = wY;
 	return true;
+};
+
+// (How far that is from where his runs alone have him, written into `out` -
+// none, not on the floor: the one less the other, he placed on his runs once
+// for both.)
+export const offRunsTo = (tr: Track, t: number, out: Pt): void => {
+	out.x = 0;
+	out.y = 0;
+	const si = lastFirst(tr.shown, t);
+	if (si < 0 || !tr.shown[si]![1]) {
+		return;
+	}
+	whereNow(tr, t);
+	out.x = wX - atX;
+	out.y = wY - atY;
 };
 
 // An arm saying something, or up against his man, at t - as it is worked out
@@ -14856,7 +15086,7 @@ export const keptStepsOf = (
 	a: Float64Array,
 ): { a: Float64Array; at: Map<string, number> } => {
 	const at = new Map<string, number>();
-	for (let i = 0; i < a.length; ) {
+	for (let i = 0; i < a.length;) {
 		at.set(`${a[i]}|${a[i + 1]}`, i);
 		i +=
 			KEPT_SPAN + KEPT_STEP * (a[i + 2]! + a[i + 3]!) + KEPT_ROUND * a[i + 4]!;

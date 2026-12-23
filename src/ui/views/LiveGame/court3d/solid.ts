@@ -66,6 +66,7 @@ import {
 	keyAt,
 	forgetTurns,
 	GRAVITY,
+	whileStill,
 	yawTarget,
 } from "./evaluate.ts";
 import { OVER_CLEAR, OVER_ENDS } from "./learned/overTop.ts";
@@ -354,9 +355,11 @@ export const keepBodiesSolid = (
 			y[s] = on ? p.y : Number.NaN;
 		}
 	};
-	for (let i = 0; i < N; i++) {
-		look(i, 0, n);
-	}
+	whileStill(() => {
+		for (let i = 0; i < N; i++) {
+			look(i, 0, n);
+		}
+	});
 	const index = new Map(tracks.map((tr, i) => [tr, i]));
 	// (Each man down, at each look: his head and his feet from his hips.)
 	const laid = new Map<number, ReturnType<typeof liesOut>>();
@@ -972,9 +975,11 @@ export const keepBodiesSolid = (
 			}
 		}
 		// (Where they are now, those moved - once their steps are in order.)
-		for (const [i, s0, s1] of again) {
-			look(i, s0, s1);
-		}
+		whileStill(() => {
+			for (const [i, s0, s1] of again) {
+				look(i, s0, s1);
+			}
+		});
 		moved = nowMoved;
 		where = nowWhere;
 	}

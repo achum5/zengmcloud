@@ -647,15 +647,24 @@ export const breakTies = <T extends BaseTeam>(
 	return formatOutput(teams[0]!, "coinFlip");
 };
 
+// What ties are broken by besides the teams' own rows, as it stood on an
+// earlier day (standingsThrough.ts), in place of the season's as it is now.
+export type AsOf = {
+	headToHead: HeadToHead;
+	efficiencyMargins: () => Promise<Map<number, number>>;
+};
+
 export const getDivisionRanks = async <T extends BaseTeam>(
 	teams: T[],
 	allTeams: T[],
 	{
+		asOf,
 		liveShown,
 		skipDivisionLeaders,
 		skipTiebreakers,
 		season = g.get("season"),
 	}: {
+		asOf?: AsOf;
 		// (The head-to-head records orderTeams breaks the ties by: see
 		// orderTeams.)
 		liveShown?: LiveShown;
@@ -687,6 +696,7 @@ export const getDivisionRanks = async <T extends BaseTeam>(
 	for (const [did, teamsDiv] of groupedByDivision) {
 		if (dids.has(did)) {
 			const teamsDivSorted = await orderTeams(teamsDiv, allTeams, {
+				asOf,
 				liveShown,
 				season,
 				skipTiebreakers,
@@ -708,6 +718,7 @@ export const orderTeams = async <T extends BaseTeam>(
 	allTeams: T[],
 	{
 		addTiebreakersField,
+		asOf,
 		college,
 		divisionRanks: divisionRanksInput,
 		skipDivisionLeaders,
@@ -717,6 +728,9 @@ export const orderTeams = async <T extends BaseTeam>(
 		liveShown,
 	}: {
 		addTiebreakersField?: boolean;
+
+		// Pages only: the standings as of an earlier day.
+		asOf?: AsOf;
 
 		// Schools (the college level), each conference its own division: one
 		// conference's go by their conference games (once its tournament is
@@ -758,6 +772,7 @@ export const orderTeams = async <T extends BaseTeam>(
 		divisionRanksInput && !skipDivisionRanks
 			? divisionRanksInput
 			: await getDivisionRanks(teams, allTeams, {
+					asOf,
 					liveShown,
 					skipDivisionLeaders: skipDivisionRanks,
 					skipTiebreakers,
@@ -857,15 +872,18 @@ export const orderTeams = async <T extends BaseTeam>(
 			tiebreakers.includes("strengthOfSchedule") ||
 			tiebreakers.includes("strengthOfVictory"))
 	) {
-		const headToHead = await idb.merged.headToHeads.get(season);
+		const headToHead = asOf
+			? asOf.headToHead
+			: await idb.merged.headToHeads.get(season);
 		breakTiesOptions.headToHead =
-			headToHead && liveShown ? liveShown.headToHead(headToHead) : headToHead;
+			headToHead && liveShown && !asOf
+				? liveShown.headToHead(headToHead)
+				: headToHead;
 	}
 	if (tiedGroups.length > 0 && tiebreakers.includes("efficiencyMargin")) {
-		breakTiesOptions.efficiencyMargins = await efficiencyMargins(
-			season,
-			liveShown,
-		);
+		breakTiesOptions.efficiencyMargins = await (asOf
+			? asOf.efficiencyMargins()
+			: efficiencyMargins(season, liveShown));
 	}
 
 	// recordVsAbove: where each run of equal records starts, and its teams.

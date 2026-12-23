@@ -1,6 +1,7 @@
 import type { Move, Track } from "./director.ts";
 import type { RunKept } from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
+import type { RunShape } from "./motion.ts";
 
 // A MAN'S RUNS, PACKED. A staged game is mostly its runs: the learned plays
 // lay one for every man every tenth of a second, 120,000 and more in a game,
@@ -391,10 +392,41 @@ export const SEEN_RUNS = 4;
 // second and a half - and so a beat asks of moments others already have.)
 export const STILL_RUNS = 32;
 export const STILL_PLACES = 256;
+// (One of his runs with all that placing him on it takes worked out - see
+// evaluate.ts's legOf -: when it goes and how fast at either end, where from
+// and to, which way and how far, how he goes along it, whether it is only a
+// creep. And of the corner off it onto the next: how long either side of the
+// join he takes coming round it - 0 none, -1 not worked out yet - and how the
+// way he goes swings.)
+export type StillLeg = {
+	s0: number;
+	s1: number;
+	v0: number;
+	v1: number;
+	fx: number;
+	fy: number;
+	tx: number;
+	ty: number;
+	ux: number;
+	uy: number;
+	L: number;
+	shape: RunShape | undefined;
+	creeps: boolean;
+	round: number;
+	swingX: number;
+	swingY: number;
+};
 export type StillSeen = {
 	of: number;
 	ks: Int32Array;
 	runs: (RunKept["run"] | undefined)[];
+	// (Which run each of `legs` is of, -1 none.)
+	legKs: Int32Array;
+	legs: StillLeg[];
+	// (The run he was found on last, and from when till when it is that one.)
+	k: number;
+	kFrom: number;
+	kTill: number;
 	at: Float64Array;
 	x: Float64Array;
 	y: Float64Array;

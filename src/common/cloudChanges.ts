@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2058,
+		n: 2059,
 		date: "2026-12-23",
 		text: "Players in 3D games now play by the rules: no more taking the ball back over half court, stepping out of bounds with it, double dribbles, standing in the lane too long or throwing the ball in from on the court. When somebody does break a rule, it's in the play-by-play.",
+	},
+	{
+		n: 2058,
+		date: "2026-12-23",
+		text: "The Standings page has a slider for the date (Dominic's idea). Slide it back to see every team's record, the order and the rest of the table as of any night of the season, from opening night on. It works for past seasons and college too, and it stays on the same date when you switch seasons, so you can compare this January 7 with last year's.",
 	},
 	{
 		n: 2057,

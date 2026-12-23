@@ -46,7 +46,7 @@ import {
 	BALL_R,
 	DOWN,
 	floorSpotOf,
-	floorSpotTo,
+	offRunsTo,
 	forgetTurns,
 	GRAVITY,
 	runSpotOf,
@@ -3948,20 +3948,14 @@ export const spliceFloor = (
 	// the floor's spot.)
 	// (Each looked at written here first: nothing more made for it.)
 	const offE: Pt = { x: 0, y: 0 };
-	const offR: Pt = { x: 0, y: 0 };
 	let offX = 0;
 	let offY = 0;
 	// (And where the director has a man, for a sample: the same.)
 	const spotNow: Pt = { x: 0, y: 0 };
 	const offTo = (tr: Track, t: number): void => {
-		if (!floorSpotTo(tr, t, offE)) {
-			offX = 0;
-			offY = 0;
-			return;
-		}
-		runSpotTo(tr, t, offR);
-		offX = offE.x - offR.x;
-		offY = offE.y - offR.y;
+		offRunsTo(tr, t, offE);
+		offX = offE.x;
+		offY = offE.y;
 	};
 	const offOf = (tr: Track, t: number) => {
 		offTo(tr, t);
