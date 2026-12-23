@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1964,
+		date: "2026-12-23",
+		text: "3D games: tidied up after tonight's updates. A left-handed player's body no longer drops a couple of inches for a moment as he lands with the ball, the referees' review screen no longer blinks out at the edge of the picture, and after the final buzzer the camera stays on the players still out on the floor instead of following the ones leaving.",
+	},
+	{
 		n: 1963,
 		date: "2026-12-23",
 		text: "3D games: a man who catches the ball and goes somewhere with it dribbles as soon as he sets off. Now and then one stood still holding it while his defender ran off guarding nobody, then flew across the floor at 28 to 34 feet a second to catch up, usually right after his pass.",
