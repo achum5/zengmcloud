@@ -30,8 +30,16 @@ export const isPassed = (ball: readonly BallSeg[], j: number): boolean => {
 	);
 };
 
-export const liveBall = (tl: Pick<CourtTimeline, "ball" | "beats">) => {
+export const liveBall = (
+	tl: Pick<CourtTimeline, "ball" | "beats"> &
+		Partial<Pick<CourtTimeline, "fx">>,
+) => {
 	const { ball, beats } = tl;
+	// (Heard, whatever line of the game it is for: out of bounds, the line for it
+	// told only once it is to go back in.)
+	const blown = (tl.fx ?? []).flatMap((x) =>
+		x.kind === "whistle" ? [x.t] : [],
+	);
 	const put: number[] = [];
 	for (let j = 0; j < ball.length; j++) {
 		const s = ball[j]!;
@@ -62,11 +70,16 @@ export const liveBall = (tl: Pick<CourtTimeline, "ball" | "beats">) => {
 		lineAt,
 		deadAt: (t: number): boolean => {
 			const last = lineAt(t);
-			return (
-				last !== undefined &&
-				DEAD_FROM.test(last.type) &&
-				!put.some((x) => x > last.actionStart && x <= t)
-			);
+			let since =
+				last !== undefined && DEAD_FROM.test(last.type)
+					? last.actionStart
+					: -Infinity;
+			for (const b of blown) {
+				if (b <= t && b > since) {
+					since = b;
+				}
+			}
+			return since > -Infinity && !put.some((x) => x > since && x <= t);
 		},
 		// When next it goes dead after t.
 		deadFrom: (t: number): number =>
@@ -75,8 +88,7 @@ export const liveBall = (tl: Pick<CourtTimeline, "ball" | "beats">) => {
 		// Whether there is a whistle in between.
 		whistledIn: (t0: number, t1: number): boolean =>
 			beats.some(
-				(b) =>
-					b.actionStart > t0 && b.actionStart < t1 && WHISTLE.test(b.type),
+				(b) => b.actionStart > t0 && b.actionStart < t1 && WHISTLE.test(b.type),
 			),
 	};
 };

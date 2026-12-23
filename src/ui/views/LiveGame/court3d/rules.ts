@@ -41,7 +41,7 @@ export const toLeaveLane = (x: number, y: number): number =>
 // what is left of them: OUT_PACE ft each tenth, once he has turned (OUT_TURN
 // tenths). Stood by the line, that is a step at two and a half; in front of the
 // rim, off at a second and a half.
-export const COUNT = 28;
+export const COUNT = 26;
 const OUT_PACE = 0.75;
 const OUT_TURN = 1;
 export const mayBeIn = (left: number): number =>

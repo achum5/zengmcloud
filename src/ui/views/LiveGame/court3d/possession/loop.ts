@@ -198,30 +198,49 @@ const COMMIT_AFTER = COMMIT_MOST;
 // himself, a man doesn't go off it to get round anybody. Off it already - he
 // has just thrown it in - he comes in from where he is, a step at a time: no
 // further out than he was, not put down inside the line.)
-const IN_BOUNDS = 0.5;
+const IN_BOUNDS = 1.2;
+// (Seen coming: at a line no faster than he can pull up at it this hard, ft/s
+// a second - brought down to that no harder than LINE_HARD.)
+const LINE_BRAKE = 17;
+const LINE_HARD = 45;
+// (One way, x or y, from `was` to n going v, between lo and hi: how fast he
+// goes.)
+const atLines = (
+	was: number,
+	v0: number,
+	v: number,
+	lo: number,
+	hi: number,
+) => {
+	const room = v > 0 ? hi - was : was - lo;
+	const most = Math.max(
+		Math.sqrt(2 * LINE_BRAKE * Math.max(0, room)),
+		Math.sign(v) * v0 - LINE_HARD * STEP_S,
+	);
+	return Math.abs(v) > most ? Math.sign(v) * Math.max(0, most) : v;
+};
 // (With the ball, his feet and it inside: `room`. And over half court with it,
 // not back over: x from x0 to x1.)
 const keepIn = (
 	n: Mover,
-	was: Pt,
+	was: Pt & { vx: number; vy: number },
 	room = IN_BOUNDS,
 	x0 = room,
 	x1 = COURT_W - room,
 ): Mover => {
-	const x = Math.min(Math.max(x1, was.x), Math.max(Math.min(x0, was.x), n.x));
-	const y = Math.min(
-		Math.max(COURT_H - room, was.y),
-		Math.max(Math.min(room, was.y), n.y),
-	);
+	const left = Math.min(x0, was.x);
+	const right = Math.max(x1, was.x);
+	const top = Math.min(room, was.y);
+	const bottom = Math.max(COURT_H - room, was.y);
+	const vx = atLines(was.x, was.vx, n.vx, left, right);
+	const vy = atLines(was.y, was.vy, n.vy, top, bottom);
+	const toX = vx === n.vx ? n.x : was.x + vx * STEP_S;
+	const toY = vy === n.vy ? n.y : was.y + vy * STEP_S;
+	const x = Math.min(right, Math.max(left, toX));
+	const y = Math.min(bottom, Math.max(top, toY));
 	return x === n.x && y === n.y
 		? n
-		: {
-				...n,
-				x,
-				y,
-				vx: x === n.x ? n.vx : 0,
-				vy: y === n.y ? n.vy : 0,
-			};
+		: { ...n, x, y, vx: x === toX ? vx : 0, vy: y === toY ? vy : 0 };
 };
 // A man of theirs doing something the play pins this near the man with
 // the ball (feet): at him.
@@ -1291,7 +1310,8 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				m.y + m.vy * OUT_TURNED,
 			);
 			if (
-				till - t > OUT_LEAD + goneIn(Math.max(0, up ? far : Math.max(far, on))) * 100 ||
+				till - t >
+					OUT_LEAD + goneIn(Math.max(0, up ? far : Math.max(far, on))) * 100 ||
 				x.sharp.next(t) <= till
 			) {
 				return g;

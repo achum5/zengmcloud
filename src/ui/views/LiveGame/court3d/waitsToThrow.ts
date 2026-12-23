@@ -10,9 +10,11 @@ import { isPassed, liveBall } from "./liveBall.ts";
 // run gets him there about then. When it is a stride later, so is the throw - the
 // man it is for gets it as much further on up his own way - and nobody is hurried.
 //
-// His hips this far out, feet, for so long (ms) as he throws it, and never put
-// off longer than this.
+// His hips this far out, feet - and the more the faster he is going, his back
+// foot the farther behind him: so much for each ft/s - for so long (ms) as he
+// throws it, and never put off longer than this.
 const OUT_BY = 1.9;
+const OUT_STRIDE = 0.07;
 const SET_BEFORE = 150;
 const MOST = 900;
 const LOOK = 25;
@@ -102,12 +104,14 @@ export const waitsToThrow = (tl: CourtTimeline, from = -Infinity): number => {
 		let by = 0;
 		let most = outAt(s.t0 - SET_BEFORE);
 		for (let d = 0; d <= MOST; d += LOOK) {
-			const out = outAt(s.t0 + d - SET_BEFORE);
+			const t = s.t0 + d - SET_BEFORE;
+			const out = outAt(t);
+			const pace = ((out - outAt(t - LOOK)) * 1000) / LOOK;
 			if (out > most + 0.05) {
 				most = out;
 				by = d;
 			}
-			if (out >= OUT_BY) {
+			if (out >= OUT_BY + OUT_STRIDE * Math.max(0, pace)) {
 				break;
 			}
 		}

@@ -121,7 +121,13 @@ const ARMS_LENGTH = 5.5;
 const IMMINENT = 500;
 const UP_WITH_IT = 1000;
 
-type Shoe = { heel: Pt; toe: Pt; down: boolean };
+type Shoe = {
+	heel: Pt;
+	toe: Pt;
+	heelDown: boolean;
+	toeDown: boolean;
+	down: boolean;
+};
 type Hold = Extract<BallSeg, { kind: "hold" }>;
 type Fly = Extract<BallSeg, { kind: "fly" }>;
 
@@ -169,6 +175,8 @@ class Eyes {
 			return {
 				heel: bodyPoint(st, back),
 				toe: bodyPoint(st, toe),
+				heelDown: end.u - body.ankleH + st.z < OFF_FLOOR,
+				toeDown: toe.u + st.z < OFF_FLOOR,
 				down: Math.min(end.u - body.ankleH, toe.u) + st.z < OFF_FLOOR,
 			};
 		}) as unknown as [Shoe, Shoe];
@@ -336,7 +344,15 @@ const touches = (
 				man.bounced = true;
 				man.picked = false;
 			}
-			withIt(eyes, clocks, s, Math.min(t1, eyes.live.deadFrom(s.t0)), has, eight, call);
+			withIt(
+				eyes,
+				clocks,
+				s,
+				Math.min(t1, eyes.live.deadFrom(s.t0)),
+				has,
+				eight,
+				call,
+			);
 			continue;
 		}
 		if (s.kind === "fly") {
@@ -434,7 +450,9 @@ const withIt = (
 				: Infinity;
 			const bOver = eyes.withEnds(t, () => overHalf(has.team, B));
 			if (!has.front) {
-				if (s.style === "hold" ? down > 0 && down < 9 : least > 0 && bOver > 0) {
+				if (
+					s.style === "hold" ? down > 0 && down < 9 : least > 0 && bOver > 0
+				) {
 					has.front = true;
 					eight(t, pid);
 				}
@@ -449,8 +467,12 @@ const withIt = (
 			const shoes = eyes.shoes(pid, t);
 			let by = -Infinity;
 			for (const q of shoes) {
-				if (q.down) {
-					by = Math.max(by, outBy(q.heel) + SHOE_HALF, outBy(q.toe) + SHOE_HALF);
+				// (Up on his toes, his heel over the line is on nothing.)
+				if (q.heelDown) {
+					by = Math.max(by, outBy(q.heel) + SHOE_HALF);
+				}
+				if (q.toeDown) {
+					by = Math.max(by, outBy(q.toe) + SHOE_HALF);
 				}
 			}
 			if (s.style !== "hold") {
@@ -459,7 +481,11 @@ const withIt = (
 					by = Math.max(by, outBy(B));
 				}
 			}
-			if (by > INCH && out === undefined && !eyes.live.whistledIn(t - 200, t + 900)) {
+			if (
+				by > INCH &&
+				out === undefined &&
+				!eyes.live.whistledIn(t - 200, t + 900)
+			) {
 				out = t;
 				call("outOfBounds", t, pid, by);
 			}
@@ -885,9 +911,7 @@ const atTheLine = (eyes: Eyes, events: RawEvent[], call: Call) => {
 						...eyes
 							.shoes(tr.pid, f.t0)
 							.filter((q) => q.down)
-							.map(
-								(q) => Math.max(inLane(team, q.heel), inLane(team, q.toe)),
-							),
+							.map((q) => Math.max(inLane(team, q.heel), inLane(team, q.toe))),
 					);
 					if (by > INCH) {
 						call("laneEarly", f.t0, tr.pid, by);
@@ -962,7 +986,10 @@ const upThere = (eyes: Eyes, call: Call) => {
 						Math.min(pts[k]!, COURT_W - pts[k]!),
 					];
 				});
-				if (Math.abs(d! - RING_R) < 0.45 && Math.abs(pts[k + 2]! - RING_Z) < 0.5) {
+				if (
+					Math.abs(d! - RING_R) < 0.45 &&
+					Math.abs(pts[k + 2]! - RING_Z) < 0.5
+				) {
 					shot = undefined;
 					break;
 				}
@@ -1014,15 +1041,17 @@ const whistled = (
 			}
 			const least = eyes.withEnds(f.t, () =>
 				Math.min(
-					...eyes.shoes(tr.pid, a.t0).flatMap((q) =>
-						[q.heel, q.toe].map((p) =>
-							Math.min(
-								...([0, 1] as const).map((side) =>
-									dist(p, { x: rimX(side), y: COURT_H / 2 }),
+					...eyes
+						.shoes(tr.pid, a.t0)
+						.flatMap((q) =>
+							[q.heel, q.toe].map((p) =>
+								Math.min(
+									...([0, 1] as const).map((side) =>
+										dist(p, { x: rimX(side), y: COURT_H / 2 }),
+									),
 								),
 							),
 						),
-					),
 				),
 			);
 			if (least < ARC - INCH) {
@@ -1068,4 +1097,3 @@ const tippedOff = (eyes: Eyes, call: Call) => {
 		}
 	}
 };
-

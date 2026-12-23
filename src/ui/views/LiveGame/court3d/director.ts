@@ -1426,6 +1426,9 @@ const OFFICIAL_BOUNCE = 26;
 // the call (feet a second); has it at least so long; and bounces it to the
 // man taking it once he has been there so long.
 const HANDS_IN_FROM = 4300;
+// (With the ball and further than this from his place, feet, he gives it to the
+// official to hand in, whistle or not.)
+const SENDS_IN = 20;
 // GIVEN TO AN OFFICIAL from so far (feet): tossed up easy to him - or, within
 // an arm's length or so of each other, put in his hands (ms).
 const HANDED = 3;
@@ -10637,8 +10640,18 @@ class Director {
 		// from there.
 		// (After a whistle it goes to the official there, who hands it in: he
 		// is the other side of the spot from whoever has it.)
+		// (Nor with no whistle for it, and somewhere to be himself: given straight
+		// to the man taking it out, that one would stand there with it till he had
+		// got there - and has five seconds.)
+		const holds = holding === undefined ? -1 : off.indexOf(holding);
+		const sendsIn =
+			holds >= 0 &&
+			dist(this.posOf(holding!), target(holding!, holds)) > SENDS_IN;
 		const blown =
-			holding !== undefined || this.official ? this.blownAt() : undefined;
+			holding !== undefined || this.official
+				? (this.blownAt() ??
+					(sendsIn ? { t: t - HANDS_IN_FROM, at: undefined } : undefined))
+				: undefined;
 		let handsIn = baseline
 			? oob.y < COURT_H / 2
 				? -1
@@ -10716,6 +10729,18 @@ class Director {
 				placeDef(pid, j, guardGoes[j]!);
 			}
 		});
+		// (Whoever has it, rid of it, on to his place as well.)
+		const letGo = (rid: number) => {
+			if (holding === undefined) {
+				return;
+			}
+			if (holds >= 0) {
+				placeOff(holding, holds, rid);
+			} else if (def.includes(holding)) {
+				const k = off.findIndex((m) => this.defenderOf(m) === holding);
+				placeDef(holding, k >= 0 ? k : def.indexOf(holding), rid);
+			}
+		};
 		// The ball to him from the official - as he gets there, but not
 		// long before the rest are set: he doesn't stand holding it.
 		let from = Math.max(
@@ -10733,6 +10758,7 @@ class Director {
 				t + 200,
 				blown.t + HANDS_IN_FROM + (far / HANDS_IN_WALK) * 1000,
 			);
+			letGo(Math.max(t, this.free.get(holding ?? -1) ?? t));
 			from = Math.max(
 				there + HANDS_IN_HAS,
 				(this.free.get(inbounder) ?? t) + HANDS_IN_SET,
@@ -10745,15 +10771,8 @@ class Director {
 			});
 		}
 		const has = this.ballTo(inbounder, from);
-		if (holding !== undefined) {
-			const j = off.indexOf(holding);
-			const rid = blown !== undefined ? (this.free.get(holding) ?? has) : has;
-			if (j >= 0) {
-				placeOff(holding, j, rid);
-			} else if (def.includes(holding)) {
-				const k = off.findIndex((m) => this.defenderOf(m) === holding);
-				placeDef(holding, k >= 0 ? k : def.indexOf(holding), rid);
-			}
+		if (blown === undefined) {
+			letGo(has);
 		}
 		this.hold(inbounder, Math.max(has, this.free.get(inbounder) ?? 0), "hold");
 		this.lookAt(inbounder, ready + 1, this.posOf(receiver));
@@ -25505,7 +25524,10 @@ class Director {
 								x: b.x < 0 ? -THROWS_FROM : COURT_W + THROWS_FROM,
 								y: Math.min(46, Math.max(4, b.y)),
 							}
-						: { x: b.x, y: b.y < COURT_H / 2 ? -THROWS_FROM : COURT_H + THROWS_FROM };
+						: {
+								x: b.x,
+								y: b.y < COURT_H / 2 ? -THROWS_FROM : COURT_H + THROWS_FROM,
+							};
 				this.offense = nextTeam;
 				this.phase = "inboundSide";
 				if (again) {
@@ -27766,7 +27788,10 @@ class Director {
 					at: { x: vp.x, y: outY },
 					team: other(team),
 				});
-				this.inboundAt = { x: vp.x, y: outY < 0 ? -THROWS_FROM : COURT_H + THROWS_FROM };
+				this.inboundAt = {
+					x: vp.x,
+					y: outY < 0 ? -THROWS_FROM : COURT_H + THROWS_FROM,
+				};
 				this.offense = other(team);
 				this.phase = "inboundSide";
 				this.beat(i, e.type, hit, hit + 1000);
@@ -34047,8 +34072,12 @@ class Director {
 			// man has got him farther along than the schedule had him going:
 			// he stays where he is (the run dropped), not run back the way he
 			// came to it. (Past it, and near it: off well to the side of it,
-			// he still has to get there.)
+			// he still has to get there. And at a trip to the line it is his own
+			// space he is off to: that he gets to.)
 			const overran = (m: Move, was: Pt): boolean => {
+				if (freeThrows.some((bt) => bt.preStart <= m.t0 && bt.end > m.t0)) {
+					return false;
+				}
 				const ux = m.to.x - was.x;
 				const uy = m.to.y - was.y;
 				const d = dist(m.from, m.to);

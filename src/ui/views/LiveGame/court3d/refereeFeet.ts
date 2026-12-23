@@ -160,7 +160,15 @@ const wrongStep = (
 		while (q > a && down(q, pivot[0]!)) {
 			q--;
 		}
-		if (q >= two.i && times[b]! - times[two.i]! <= STOPPED) {
+		// (Going on as he does: not come to a stop on them.)
+		const on =
+			Math.hypot(hips[b]!.x - hips[two.i]!.x, hips[b]!.y - hips[two.i]!.y) /
+			(Math.max(1, b - two.i) * (LOOK / 1000));
+		if (
+			q >= two.i &&
+			times[b]! - times[two.i]! <= STOPPED &&
+			on >= ON_THE_MOVE
+		) {
 			return { t: times[two.i]!, say: "second step, then his dribble" };
 		}
 		if (lifted(pivot[0]!)) {

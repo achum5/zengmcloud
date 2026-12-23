@@ -1322,6 +1322,10 @@ const REACT_GAIN = 3;
 // than the director's own way for him goes there, if that is over one (up a
 // step off the floor after a layup, out to throw it in).
 const LINE_IN = 0.5;
+// (Over one, carried on past the end of his drive: back in at this pace, ft/s,
+// at the least, pushed to it so hard.)
+const BACK_IN = 8;
+const BACK_IN_KV = 5;
 const OUT_BEFORE = 6;
 // (Never so late he is not there for his part in it: going after it this
 // long (ms) before he has the ball - a rebound, a pass - or is to be doing
@@ -1366,6 +1370,23 @@ const tooQuickOn = (
 		quickA.x = quickB.x;
 		quickA.y = quickB.y;
 		w = w1;
+	}
+	return false;
+};
+// (Whether that has him over a line on the way, the director's own way in from
+// it all through: well ahead of where he has him, say, eased back onto it on
+// past the end of it. He waits for it where it is to come by.)
+const overLineOn = (tr: Track, B: number, off: Pt, ms: number): boolean => {
+	for (let t = B + 100; t < B + ms; t += 100) {
+		const p = runSpotOf(tr, t);
+		if (!onCourt(p)) {
+			return false;
+		}
+		const u = (t - B) / ms;
+		const k = 1 - u * u * (3 - 2 * u);
+		if (!onCourt({ x: p.x + off.x * k, y: p.y + off.y * k })) {
+			return true;
+		}
 	}
 	return false;
 };
@@ -3292,7 +3313,21 @@ export const shortOfLine = (
 	v: Pt,
 	a: Pt,
 ): Pt => {
+	const last = Math.min(path.length - 1, j + BRAKE_AHEAD / STEP);
 	const by = (q: "x" | "y", size: number): number => {
+		// (Over it already, carried past the end of his drive: straight back in,
+		// unless that is where he is going - not on along outside it.)
+		const out = Math.max(-p[q], p[q] - size);
+		if (out > 0) {
+			const back = p[q] < 0 ? 1 : -1;
+			for (let w = Math.max(0, j); w <= last; w++) {
+				if (Math.max(-path[w]![q], path[w]![q] - size) > 0) {
+					return a[q];
+				}
+			}
+			const push = Math.min(CHASE_ACC, BACK_IN_KV * (BACK_IN - v[q] * back));
+			return back * Math.max(a[q] * back, push);
+		}
 		// (How far he is from it, and how fast he comes at it.)
 		const way = v[q] < 0 ? -1 : 1;
 		const off = (at: number) => (way < 0 ? at : size - at);
@@ -3302,7 +3337,6 @@ export const shortOfLine = (
 			return a[q];
 		}
 		let line = LINE_IN;
-		const last = Math.min(path.length - 1, j + BRAKE_AHEAD / STEP);
 		for (let w = Math.max(0, j); w <= last; w++) {
 			line = Math.min(line, off(path[w]![q]));
 		}
@@ -3473,6 +3507,8 @@ const BOARD_DRAWS: (readonly [number, number])[] = [
 // - or this long after, none by then.
 const WITH_PACE = 2;
 const WITH_LATEST = 3000;
+// (Off with it so much sooner a try, ms, till he is out of the lane in time.)
+const OFF_SOONER = 250;
 const NOT_GOING: Pt = { x: 0, y: 0 };
 const offWithIt = (tr: Track, land: number): number => {
 	for (const m of tr.moves) {
@@ -5140,7 +5176,7 @@ export const spliceFloor = (
 				// (Put straight back up: back on it at once, and all the way by the
 				// time he goes up.)
 				const up = backUpOf(tl, tr, top);
-				const off = up
+				let off = up
 					? land
 					: Math.max(
 							offWithIt(tr, land),
@@ -5215,6 +5251,32 @@ export const spliceFloor = (
 					return { at: got.at, ms, onto, on };
 				};
 				let after = wayDown();
+				const withIt = (t: number): Pt => {
+					if (t <= off) {
+						return after.at(t);
+					}
+					dirTo(t + after.on(t));
+					const q = after.onto(t);
+					return { x: dirX + q.x, y: dirY + q.y };
+				};
+				// (Under his own basket with it he has three seconds (rules.ts): off
+				// with it by when that way has him out of there in time.)
+				const base = rim.x > COURT_W / 2 ? COURT_W : 0;
+				const offInTime = () => {
+					while (!up && rimX(tr.team) === rim.x && off > land) {
+						let t = top;
+						while (t <= top + COUNT * 100) {
+							const q = withIt(t);
+							if (toLeaveLane(Math.abs(q.x - base), q.y) === 0) {
+								return;
+							}
+							t += STEP;
+						}
+						off = Math.max(land, off - OFF_SOONER);
+						after = wayDown();
+					}
+				};
+				offInTime();
 				spotAt = (t: number): Pt => {
 					// (The moment he goes, on his leg already: it starts where he has
 					// got to, which his way before it may be well off.)
@@ -5224,18 +5286,14 @@ export const spliceFloor = (
 					if (t <= top) {
 						return leg(t);
 					}
-					if (t <= off) {
-						return after.at(t);
-					}
-					dirTo(t + after.on(t));
-					const q = after.onto(t);
-					return { x: dirX + q.x, y: dirY + q.y };
+					return withIt(t);
 				};
 				if (way) {
 					leave = (p2, v2, t) => {
 						go = Math.min(go, t);
 						leg = legFrom(p2, v2, t, t);
 						after = wayDown();
+						offInTime();
 					};
 				}
 				// (Longer than that if he is farther off it than reckoned as he goes.)
@@ -5604,7 +5662,8 @@ export const spliceFloor = (
 						const left = { x: c.p.x - D.x, y: c.p.y - D.y };
 						if (
 							t > c.latest ||
-							!tooQuickOn(c.tr, t - STEP, left, SETTLE_MOST, c.body.run)
+							(!tooQuickOn(c.tr, t - STEP, left, SETTLE_MOST, c.body.run) &&
+								!overLineOn(c.tr, t - STEP, left, SETTLE_MOST))
 						) {
 							c.done = true;
 							continue;

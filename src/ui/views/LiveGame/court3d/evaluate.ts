@@ -6226,15 +6226,13 @@ const hisStoppageAt = (
 	}
 	let his = men.get(pid);
 	if (!his) {
-		his = all.map(
-			([t0, t1, lead]): Stoppage => [
-				t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
-				t1,
-				lead === FOR_GOOD
-					? FOR_GOOD
-					: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
-			],
-		);
+		his = all.map(([t0, t1, lead]): Stoppage => [
+			t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
+			t1,
+			lead === FOR_GOOD
+				? FOR_GOOD
+				: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
+		]);
 		men.set(pid, his);
 	}
 	return inStoppage(his, t);
@@ -13672,7 +13670,13 @@ const stepsIn = (
 			uneven: (at) => strideOwn(tr.pid, at),
 			stroll: (at) => strollAt(tl, tr, at),
 			// (Set with the ball in his hands: his pivot foot.)
-			held: pivotHolds(tl, tr.pid, from, to),
+			held: pivotHolds(
+				tl,
+				tr.pid,
+				from,
+				to,
+				from === t0 && into === "air" ? plan.spans[k - 1]?.t1 : undefined,
+			),
 			inside: ballHis(tl, tr.pid, from, to),
 			braces: bracesIn(tl, tr, from, to),
 			cadence: (mode, v) => stepsPerSecond(stepKindOf(mode), v, legs, own.sig),
@@ -13747,6 +13751,8 @@ const pivotHolds = (
 	pid: number,
 	from: number,
 	to: number,
+	// (Down at `from` out of the air, up in it since then.)
+	up = -Infinity,
 ): HeldSpan[] => {
 	const ball = tl.ball;
 	const out: HeldSpan[] = [];
@@ -13773,7 +13779,7 @@ const pivotHolds = (
 								s.set ?? Infinity,
 								t1,
 								s.t0,
-								s.steps,
+								s.t0 < up ? -1 : s.steps,
 								// (On his dribble: down before his second step.)
 								n.kind === "hold" && n.pid === pid ? 1 : GATHER_LANDS,
 							],

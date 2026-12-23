@@ -376,6 +376,28 @@ const cornersOf = (want: WantTo, t0: number, t1: number): Corner[] => {
 	return out;
 };
 
+// How fast he is to be going across the floor, or along it, at p on a floor
+// this long that way: as fast as he wants, c, but at a line no faster than he
+// can pull up LINE_ROOM inside it - unless the play has him nearer it than
+// that himself, now or a moment from now (to throw it in, coming on).
+const LINE_ROOM = 1.2;
+const LINE_BRAKE = 0.7;
+const insideLines = (
+	p: number,
+	c: number,
+	now: number,
+	soon: number,
+	size: number,
+): number => {
+	const most = c > 0 ? Math.max(now, soon) : size - Math.min(now, soon);
+	if (most > size - LINE_ROOM) {
+		return c;
+	}
+	const room = (c > 0 ? size - p : p) - LINE_ROOM;
+	const v = Math.sqrt(2 * BRAKE * LINE_BRAKE * Math.max(0, room));
+	return Math.max(-v, Math.min(v, c));
+};
+
 // One man, stepped: where he is every STEP_MS from t0 to t1, following
 // `want`: as near on it as he can be whenever `held`, and on it outright
 // whenever the picture `cut`s.
@@ -614,6 +636,10 @@ export const follow = (
 			cx *= cap / c;
 			cy *= cap / c;
 		}
+		// The lines of the floor he sees coming too: at one no faster than he
+		// can pull up inside it - if the play keeps him inside.
+		cx = insideLines(p.x, cx, W.x, L.x, COURT_W);
+		cy = insideLines(p.y, cy, W.y, L.y, COURT_H);
 		// No quicker than his legs: speeding up as hard as he still can at
 		// the pace he is going, pulling up and turning as hard as a man can.
 		let ax = (cx - vx) / dt;

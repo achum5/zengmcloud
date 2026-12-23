@@ -31,7 +31,10 @@ test("given to an official, it is as dead as it was", () => {
 		{ kind: "fly", t0: 7000, t1: 7400, from: { pid: 2 }, to: { pid: 3 } },
 		{ kind: "hold", t0: 7400, pid: 3, style: "dribble" },
 	];
-	const L = live(ball, [beat("pfNonShooting", 1000), beat("pfNonShooting", 9000)]);
+	const L = live(ball, [
+		beat("pfNonShooting", 1000),
+		beat("pfNonShooting", 9000),
+	]);
 	assert.isTrue(L.deadAt(1700));
 	assert.isTrue(L.deadAt(6000));
 	assert.isFalse(L.deadAt(7000));
@@ -52,4 +55,21 @@ test("thrown in off the floor is thrown in", () => {
 	const L = live(ball, [beat("tp", -100)]);
 	assert.isTrue(L.deadAt(1999));
 	assert.isFalse(L.deadAt(2000));
+});
+
+test("whistled, it is dead from the whistle, whenever the line for it is told", () => {
+	const ball: BallSeg[] = [
+		{ kind: "rest", t0: 0, at },
+		{ kind: "hold", t0: 2000, pid: 1, style: "hold" },
+		{ kind: "fly", t0: 6000, t1: 6400, from: { pid: 1 }, to: { pid: 2 } },
+	];
+	const L = liveBall({
+		ball,
+		beats: [beat("missTp", -500), beat("outOfBounds", 5000)],
+		fx: [{ t: 1000, kind: "whistle", call: "out" }],
+	} as unknown as CourtTimeline);
+	assert.isFalse(L.deadAt(900));
+	assert.isTrue(L.deadAt(2500));
+	assert.isTrue(L.deadAt(5999));
+	assert.isFalse(L.deadAt(6000));
 });
