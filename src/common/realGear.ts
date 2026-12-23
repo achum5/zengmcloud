@@ -19,20 +19,29 @@ import { cleanPlayerGear, type Hand, type PlayerGear } from "./playerGear.ts";
 //         "2011": {}
 //       }
 //     },
-//     "marks": { "2018": "https://..." }
+//     "marks": { "2018": "https://..." },
+//     "brands": { "brand": { "name": "...", "mark": "https://..." } }
 //   }
 //
 // "marks": the makers' and the league's marks on everybody's gear - his
 // headband, his sleeves, his socks - from that season until the next one
 // listed: a sheet of them (see court3d/gearMarks.ts for how it is laid out).
+//
+// "brands": the makers anyone's gear can be picked from (Customize Player), each
+// its mark: a square picture, the mark in the middle of it, the rest
+// see-through - all in black, it is a thread that shows on any cloth.
 
 export type RealGear = {
 	players: Record<string, Record<string, PlayerGear>>;
 	marks?: Record<string, string>;
+	brands?: GearBrands;
 };
+export type GearBrands = Record<string, { name: string; mark: string }>;
 
 const SEASON = /^\d{4}$/;
 const LINK = /^https?:\/\/\S{1,2000}$/;
+// "brand": lower case, digits and dashes.
+const BRAND = /^[\da-z][\da-z-]{0,59}$/;
 
 export const realGearSchema = z
 	.object({
@@ -48,6 +57,19 @@ export const realGearSchema = z
 				z.string().regex(SEASON, { message: "A season is a year." }),
 				z.string().refine((url) => LINK.test(url), {
 					message: "gear: its marks should be a link (https://...).",
+				}),
+			)
+			.exactOptional(),
+		brands: z
+			.record(
+				z.string().regex(BRAND, {
+					message: "gear: a brand is lower case, digits and dashes.",
+				}),
+				z.object({
+					name: z.string().trim().min(1).max(60),
+					mark: z.string().refine((url) => LINK.test(url), {
+						message: "gear: a brand's mark should be a link (https://...).",
+					}),
 				}),
 			)
 			.exactOptional(),
@@ -83,7 +105,11 @@ export const realGearSchema = z
 				players[srID] = kept;
 			}
 		}
-		return { players, ...(gear.marks ? { marks: gear.marks } : {}) };
+		return {
+			players,
+			...(gear.marks ? { marks: gear.marks } : {}),
+			...(gear.brands ? { brands: gear.brands } : {}),
+		};
 	});
 
 // The marks on the league's gear in `season`: the latest listed from that

@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2059,
+		n: 2062,
 		date: "2026-12-23",
 		text: "Players in 3D games now play by the rules: no more taking the ball back over half court, stepping out of bounds with it, double dribbles, standing in the lane too long or throwing the ball in from on the court. When somebody does break a rule, it's in the play-by-play.",
+	},
+	{
+		n: 2061,
+		date: "2026-12-23",
+		text: "3D games: defenders get back on fast breaks. They keep running in with the ball instead of pulling up at the three point line, so there is somebody at the rim about as often as in the NBA, and the five of them are less bunched up.",
+	},
+	{
+		n: 2060,
+		date: "2026-12-23",
+		text: "The gear editor in Customize Player has a Random button. Each press puts together gear the player could really be wearing: what players wear that season, about as often as they really wear it, in his team's colors, with shoes from his own brand if he has one. Shoes and gear are also down to name brands now, like Nike, Jordan and adidas. To clear out the little-known ones, press Apply Real Gear in League Settings again.",
+	},
+	{
+		n: 2059,
+		date: "2026-12-23",
+		text: "Real gear for the whole league: there are now more than 250 real shoes to pick from, and nearly every current NBA player wears his own. Everybody else, random players included, has a shoe deal with one brand and wears its shoes of that season. Press Apply Real Gear in League Settings to put it on every player in your league now. In Customize Player you can pick any shoe in any colors, and a brand for headbands, sleeves, wristbands, pads, tights and socks.",
 	},
 	{
 		n: 2058,

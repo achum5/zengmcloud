@@ -33,16 +33,24 @@
 // third, the fourth, farther. Nearer in, help at the rim is help.)
 export const DEPTH_BALL = [8, 15, 22, 26];
 // DEPTH_TILT[p][b]: the ball not coming in at the rim (p 0), or at DEPTH_IN
-// ft/s or more (1); b by DEPTH_BALL. (In the log of how likely he is to make
-// the move, a foot.)
+// ft/s or more (1), or at DEPTH_FAST or more (2); b by DEPTH_BALL. (In the log
+// of how likely he is to make the move, a foot.)
+//
+// (2 is a break: the ball run up at them, the half court's play just begun. As
+// for a man who comes across half court at a walk, they were held out from the
+// rim - and all five stopped where they were as he came at it, 0.3 to 0.5 ft
+// every half second to where NBA defenders in their places got to.)
 export const DEPTH_TILT = [
 	[0.9, 1, 1.1, 1.4],
 	[-1.5, -1.5, -0.4, 1.5],
+	[-1.5, -1.5, -1.5, -0.5],
 ];
 export const DEPTH_IN = 4;
+// (And running at it, ft/s.)
+export const DEPTH_FAST = 10;
 // (And on top, of a man this near the rim himself, p again.)
 export const DEPTH_LOW = 10;
-export const DEPTH_TILT_LOW = [-1, -2.6];
+export const DEPTH_TILT_LOW = [-1, -2.6, -2.6];
 // (Not one whose man is this near the man with it, ft: he plays the screen.
 // Nor one whose man is this near the rim.)
 export const DEPTH_NEAR = 6;
@@ -63,7 +71,7 @@ export const depthTilt = (
 	if (rb < DEPTH_BALL[0]! || rp < DEPTH_RIM || mb < DEPTH_NEAR) {
 		return 0;
 	}
-	const p = vin >= DEPTH_IN ? 1 : 0;
+	const p = vin >= DEPTH_FAST ? 2 : vin >= DEPTH_IN ? 1 : 0;
 	let b = 0;
 	while (b < DEPTH_BALL.length - 1 && rb >= DEPTH_BALL[b + 1]!) {
 		b++;

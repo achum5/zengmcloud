@@ -474,6 +474,10 @@ import {
 	realPlayerPhotosListed,
 } from "../core/league/realPlayerPhotosNow.ts";
 import {
+	applyRealGearNow,
+	realGearListed,
+} from "../core/league/realGearNow.ts";
+import {
 	applySchoolInfo,
 	schoolInfoListed,
 } from "../core/collegeLevel/schoolInfo.ts";
@@ -6374,6 +6378,12 @@ const updateCollegeConfsApi = async (
 	await toUI("realtimeUpdate", [["gameAttributes"]]);
 };
 
+// League Settings' Apply Real Gear (realGearNow.ts), as its link has it now.
+const applyRealGearNowApi = async () => {
+	await refreshRealTeamInfo({ now: true });
+	return applyRealGearNow();
+};
+
 // League Settings' Apply Team Info (realTeamInfoNow.ts), with Global
 // Settings' copy as its link has it now (realTeamInfoFile.ts), and in a
 // league with the college level its college part, School Info, as well
@@ -9641,6 +9651,8 @@ const api = {
 		realTeamInfoListed,
 		applyRealPlayerPhotosNow,
 		realPlayerPhotosListed,
+		applyRealGearNow: applyRealGearNowApi,
+		realGearListed,
 		schoolInfoListed,
 		updateSchoolInfo,
 		updateCollegeConfs: updateCollegeConfsApi,

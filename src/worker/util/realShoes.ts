@@ -2,9 +2,9 @@ import fastDeepEqual from "fast-deep-equal";
 import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import {
-	commonShoeFor,
 	realShoeFor,
 	realShoesOf,
+	shoeWornIn,
 	type RealShoes,
 } from "../../common/realShoes.ts";
 import type { GameAttributesLeague, Player } from "../../common/types.ts";
@@ -68,7 +68,6 @@ export const leagueShoeFor = (
 	// (The team he is seen with, if not the one he is on now.)
 	tid: number = p.tid,
 ): string | undefined =>
-	realShoeFor(p.realShoes, season) ??
-	(isSchoolTid(tid) || p.pid === undefined
-		? undefined
-		: commonShoeFor(leagueShoes(), p.pid, season));
+	isSchoolTid(tid) || p.pid === undefined
+		? realShoeFor(p.realShoes, season)
+		: shoeWornIn(leagueShoes(), p.realShoes, p.pid, season);

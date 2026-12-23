@@ -17,6 +17,7 @@ import { SHOE_CUTS, type ShoeCutPick } from "./playerGear.ts";
 //       "brand/shoe": { "brand": "...", "name": "...", "picture": "https://..." }
 //     },
 //     "players": { "<srID>": { "1996": "brand/shoe" } },
+//     "deals": { "<srID>": { "1996": "brand" } },
 //     "common": { "1996": { "brand/shoe": 5, "brand/other": 2 } }
 //   }
 //
@@ -32,8 +33,13 @@ import { SHOE_CUTS, type ShoeCutPick } from "./playerGear.ts";
 // - "colors": the three it is painted in ("#rrggbb"), a pair of its own.
 //
 // "common": what the rest of the league wore, those not named - so many of one
-// for so many of another - from that season until the next one listed. Who is
-// in which is a habit of his (see gearHabit), kept for years.
+// for so many of another - from that season until the next one listed. Whose
+// shoes he is paid to wear is a habit of his (see gearHabit), kept for years:
+// as many with each maker as wore its shoes; and which of them, those it had
+// out that season.
+//
+// "deals": whose shoes he is known to have worn, when it isn't said which:
+// one of that maker's, of those common that season.
 
 export type RealShoe = {
 	brand: string;
@@ -47,6 +53,7 @@ export type RealShoe = {
 export type RealShoes = {
 	list: Record<string, RealShoe>;
 	players: Record<string, Record<string, string>>;
+	deals?: Record<string, Record<string, string>>;
 	common?: ShoesCommon;
 };
 // By the season each starts: how many wore which, against each other.
@@ -55,6 +62,8 @@ export type ShoesCommon = Record<string, Record<string, number>>;
 const LINK = /^https?:\/\/\S{1,2000}$/;
 // "brand/shoe": lower case, digits and dashes.
 const SHOE_ID = /^[\da-z][\da-z-]{0,59}\/[\da-z][\da-z-]{0,99}$/;
+// The brand alone.
+const BRAND_ID = /^[\da-z][\da-z-]{0,59}$/;
 const SEASON = /^\d{4}$/;
 const HEX = /^#[\da-f]{6}$/i;
 const hex = z.string().regex(HEX, { message: 'A color is "#rrggbb".' });
@@ -84,6 +93,17 @@ export const realShoesSchema = z
 				z.record(
 					z.string().regex(SEASON, { message: "A season is a year." }),
 					z.string(),
+				),
+			)
+			.exactOptional(),
+		deals: z
+			.record(
+				z.string().min(1).max(40),
+				z.record(
+					z.string().regex(SEASON, { message: "A season is a year." }),
+					z.string().regex(BRAND_ID, {
+						message: "A deal is a brand: lower case, digits and dashes.",
+					}),
 				),
 			)
 			.exactOptional(),
@@ -123,6 +143,7 @@ export const realShoesSchema = z
 		return {
 			list: shoes.list,
 			players,
+			...(shoes.deals ? { deals: shoes.deals } : {}),
 			...(shoes.common ? { common: shoes.common } : {}),
 		};
 	});
@@ -186,41 +207,81 @@ const listedBy = (
 	return best === undefined ? undefined : String(best);
 };
 
-// The shoes of a player nobody named: one of those most of the league wore
-// that season, as many in each as wore it.
+// One of so many, as many in each: which, from a number 0 - 1.
+const oneOf = <T>(all: readonly (readonly [T, number])[], at: number) => {
+	let left = at * all.reduce((sum, [, n]) => sum + n, 0);
+	for (const [x, n] of all) {
+		left -= n;
+		if (left < 0) {
+			return x;
+		}
+	}
+	return all.at(-1)?.[0];
+};
+const brandOf = (id: string) => id.slice(0, id.indexOf("/"));
+
+// The shoes of a player nobody named: whose deal he has (`deal`: whose, where
+// that is known), and which of that maker's he wore, of those most of the
+// league did that season - as many in each as wore it.
 export const commonShoeFor = (
 	shoes: Pick<RealShoes, "list" | "common">,
 	pid: number,
 	season: number,
+	deal?: string,
 ): string | undefined => {
 	const from = listedBy(shoes.common ?? {}, season);
 	if (from === undefined) {
 		return undefined;
 	}
-	const worn = Object.entries(shoes.common![from]!);
-	const all = worn.reduce((sum, [, n]) => sum + n, 0);
-	let at = gearHabit(pid, "real-shoe", season) * all;
-	for (const [id, n] of worn) {
-		at -= n;
-		if (at < 0 && shoes.list[id]) {
-			return wornShoe(shoes.list[id]);
+	const makers = new Map<string, [string, number][]>();
+	for (const [id, n] of Object.entries(shoes.common![from]!)) {
+		if (!shoes.list[id]) {
+			continue;
+		}
+		const brand = brandOf(id);
+		const its = makers.get(brand);
+		if (its) {
+			its.push([id, n]);
+		} else {
+			makers.set(brand, [[id, n]]);
 		}
 	}
-	return undefined;
+	const brand =
+		deal !== undefined && makers.has(deal)
+			? deal
+			: oneOf(
+					// (Always in the same order: whoever is with a maker stays with
+					// it as the others come and go.)
+					[...makers]
+						.sort(([a], [b]) => (a < b ? -1 : 1))
+						.map(([b, its]) => [b, its.reduce((sum, [, n]) => sum + n, 0)]),
+					gearHabit(pid, "shoe-deal", season),
+				);
+	const id =
+		brand === undefined
+			? undefined
+			: oneOf(makers.get(brand)!, gearHabit(pid, "shoe-line", season));
+	return id === undefined ? undefined : wornShoe(shoes.list[id]!);
 };
 
+// (A deal among his shoes: whose, not which.)
+const DEAL = "brand:";
+
 // A player's shoes as a league keeps them (see Player.realShoes): the
-// pictures of those listed for him, by the season each starts.
+// pictures of those listed for him, by the season each starts - or whose they
+// were, where it isn't said which.
 export const realShoesOf = (
 	shoes: RealShoes,
 	srID: string | undefined,
 ): Record<string, string> | undefined => {
-	const seasons = srID === undefined ? undefined : shoes.players[srID];
-	if (!seasons) {
+	if (srID === undefined) {
 		return undefined;
 	}
 	const out: Record<string, string> = {};
-	for (const [season, id] of Object.entries(seasons)) {
+	for (const [season, brand] of Object.entries(shoes.deals?.[srID] ?? {})) {
+		out[season] = `${DEAL}${brand}`;
+	}
+	for (const [season, id] of Object.entries(shoes.players[srID] ?? {})) {
 		const shoe = shoes.list[id];
 		if (shoe) {
 			out[season] = wornShoe(shoe);
@@ -229,16 +290,56 @@ export const realShoesOf = (
 	return Object.keys(out).length > 0 ? out : undefined;
 };
 
-// The picture of the shoes he wears in `season`: the latest listed from that
-// season or before (undefined: none yet, or none listed).
+// What is listed for him in `season`: the latest from that season or before.
+const listedFor = (
+	seasons: Record<string, string> | undefined,
+	season: number,
+): string | undefined => {
+	const from = seasons && listedBy(seasons, season);
+	return from === undefined ? undefined : seasons![from];
+};
+
+// The picture of the shoes he wears in `season` (undefined: none yet, or
+// none listed).
 export const realShoeFor = (
 	seasons: Record<string, string> | undefined,
 	season: number,
 ): string | undefined => {
-	if (!seasons) {
-		return undefined;
+	const shoe = listedFor(seasons, season);
+	return shoe !== undefined && LINK.test(shoe) ? shoe : undefined;
+};
+
+// Whose shoes he is known to wear in `season` (the brand of their ids), if it
+// is known.
+export const makerFor = (
+	list: Record<string, RealShoe>,
+	seasons: Record<string, string> | undefined,
+	season: number,
+): string | undefined => {
+	const listed = listedFor(seasons, season);
+	if (listed === undefined || listed.startsWith(DEAL)) {
+		return listed?.slice(DEAL.length);
 	}
-	const from = listedBy(seasons, season);
-	const url = from === undefined ? undefined : seasons[from];
-	return url !== undefined && LINK.test(url) ? url : undefined;
+	const id = Object.keys(list).find((i) => wornShoe(list[i]!) === listed);
+	return id === undefined ? undefined : brandOf(id);
+};
+
+// The real shoes he has on in `season`: his own, one of those of the maker he
+// was with, or - nobody having said - one of those the rest of the league wore.
+export const shoeWornIn = (
+	shoes: Pick<RealShoes, "list" | "common">,
+	seasons: Record<string, string> | undefined,
+	pid: number,
+	season: number,
+): string | undefined => {
+	const listed = listedFor(seasons, season);
+	return (
+		realShoeFor(seasons, season) ??
+		commonShoeFor(
+			shoes,
+			pid,
+			season,
+			listed?.startsWith(DEAL) ? listed.slice(DEAL.length) : undefined,
+		)
+	);
 };

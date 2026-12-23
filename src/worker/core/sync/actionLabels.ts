@@ -110,7 +110,8 @@ export const MAIN_SIM_AUTHORITY_LOCKED = new Set([
 	// fields it changed (fieldPaths.ts), so a day simmed meanwhile keeps its
 	// wins and stats on the same rows, and a lost race rebases it on top
 	// instead of throwing the whole press away as a stale advance. Each
-	// device refreshes its Team Info copy from its link before applying.)
+	// device refreshes its Team Info copy from its link before applying.
+	// Apply Real Gear - realGearNow.ts, part of the same - neither.)
 	// (Player Photos' photos and faces put on the players - see
 	// realPlayerPhotosNow.ts.)
 	"applyRealPlayerPhotosNow",
