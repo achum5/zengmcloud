@@ -11,6 +11,7 @@ import { Championships } from "./TeamHistory/Championships.tsx";
 const GmHistory = ({
 	bestRecord,
 	championships,
+	classes,
 	college: collegeSide,
 	finalsAppearances,
 	players,
@@ -146,6 +147,44 @@ const GmHistory = ({
 						history={teamHistories.flatMap((row) => row.history)}
 						school={!!school}
 					/>
+					{classes.length > 0 ? (
+						<HideableSection title="Recruiting Classes">
+							<div className="table-responsive">
+								<table className="table table-sm table-striped table-nonfluid">
+									<thead>
+										<tr>
+											<th>Season</th>
+											<th>School</th>
+											<th className="text-end">Rank</th>
+											<th>Signed</th>
+										</tr>
+									</thead>
+									<tbody>
+										{classes.map((row) => (
+											<tr key={row.season}>
+												<td>{row.season}</td>
+												<td>
+													<a
+														href={helpers.leagueUrl([
+															"roster",
+															`${row.abbrev}_${row.tid}`,
+															row.season + 1,
+														])}
+													>
+														{row.region}
+													</a>
+												</td>
+												<td className="text-end">{row.rank}</td>
+												<td className="text-nowrap">
+													{row.stars.map((stars) => `${stars}★`).join(" ")}
+												</td>
+											</tr>
+										))}
+									</tbody>
+								</table>
+							</div>
+						</HideableSection>
+					) : null}
 					<HideableSection title="Players">
 						<Players
 							gmHistory

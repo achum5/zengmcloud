@@ -260,6 +260,10 @@ const updatePlayMenu = async () => {
 			url: helpers.leagueUrl(["new_team", "college"]),
 			label: "Other schools want to hire you!",
 		},
+		newSchoolOpenings: {
+			url: helpers.leagueUrl(["new_team", "college"]),
+			label: "See job openings",
+		},
 		seasonSummary: {
 			url: helpers.leagueUrl(["history"]),
 			label: "View season summary",
@@ -453,13 +457,14 @@ const updatePlayMenu = async () => {
 		keys = ["day", "week", "untilPreseason"];
 	}
 
-	// College job offers, from the national title game to the pro draft.
+	// College jobs, from the national title game to the pro draft.
 	const carousel = collegeCarouselState();
-	if (
-		carousel === "offers" &&
-		(phase === PHASE.PLAYOFFS || phase === PHASE.DRAFT_LOTTERY)
-	) {
-		keys.push("newSchoolGood");
+	if (phase === PHASE.PLAYOFFS || phase === PHASE.DRAFT_LOTTERY) {
+		if (carousel === "offers") {
+			keys.push("newSchoolGood");
+		} else if (carousel === "openings") {
+			keys.push("newSchoolOpenings");
+		}
 	}
 
 	// (And nothing the season's end brought: the owner's message, a summary

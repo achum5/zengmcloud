@@ -4,6 +4,7 @@ import { idb } from "../../worker/db/index.ts";
 import { g } from "../../worker/util/index.ts";
 import { createLeague, runSeasons } from "./proCollegeRun.ts";
 import { schoolTid } from "../../common/college.ts";
+import { PHASE } from "../../common/constants.ts";
 
 // Coaching carousel probe: every school's athletic director grades and every
 // pro team's season, one JSON line a season to CAROUSEL_OUT, to set the
@@ -45,12 +46,76 @@ test.skipIf(!OUT)(
 				type: "coach",
 				sid: Number(env.CAROUSEL_COACH),
 			});
+			await collegeBoardAction({ type: "auto", auto: true });
 		}
+		// The coach applies for the best jobs with a real chance, then takes the
+		// biggest school that wants him if it's a step up (or he's been fired).
+		let moved: number | undefined;
+		let applied: { sid: number; interest: number }[] | undefined;
+		const prestigeOf = async (sid: number) =>
+			(await idb.cache.schools.get(sid))!.prestige;
 		await runSeasons({
 			seasons: SEASONS,
 			college: true,
 			heapMB: () => 0,
 			sizes: async () => ({}),
+			afterPhase: async () => {
+				const phase = g.get("phase");
+				if (env.CAROUSEL_COACH === undefined) {
+					return;
+				}
+				const { collegeBoardAction } =
+					await import("../../worker/core/collegeLevel/actions.ts");
+				const { applyForJob, MAX_APPLICATIONS } =
+					await import("../../worker/core/collegeLevel/carousel.ts");
+				const { collegeStayAction } =
+					await import("../../worker/core/collegeLevel/stay.ts");
+				const carousel = g.get("collegeCarousel");
+				const mine = g.get("userSid")!;
+				if (
+					phase === PHASE.PLAYOFFS &&
+					carousel?.openings &&
+					!carousel.applied
+				) {
+					moved = undefined;
+					applied = [];
+					const own = await prestigeOf(mine);
+					for (const row of [...(carousel?.openings ?? [])].sort(
+						(a, b) => b.interest - a.interest,
+					)) {
+						if (
+							applied.length < MAX_APPLICATIONS &&
+							(await prestigeOf(row.sid)) > own + 5
+						) {
+							await applyForJob(row.sid);
+							applied.push(row);
+						}
+					}
+				} else if (phase === PHASE.DRAFT_LOTTERY) {
+					let best: number | undefined;
+					for (const sid of carousel?.offers ?? []) {
+						if (
+							best === undefined ||
+							(await prestigeOf(sid)) > (await prestigeOf(best))
+						) {
+							best = sid;
+						}
+					}
+					if (
+						best !== undefined &&
+						(carousel!.fired ||
+							(await prestigeOf(best)) > (await prestigeOf(mine)))
+					) {
+						const result = await collegeBoardAction({
+							type: "coach",
+							sid: best,
+						});
+						moved = result.error ? undefined : best;
+						await collegeBoardAction({ type: "auto", auto: true });
+					}
+					await collegeStayAction({ type: "payAll" });
+				}
+			},
 			write: async (snap: any) => {
 				const season = snap.season as number;
 				const schools = [];
@@ -94,29 +159,6 @@ test.skipIf(!OUT)(
 				const messages = (await idb.cache.messages.getAll()).filter(
 					(m) => m.year === season,
 				);
-				// The coach takes a job when offered one (the best known), or
-				// picks one when fired.
-				let moved: number | undefined;
-				if (
-					env.CAROUSEL_COACH !== undefined &&
-					carousel &&
-					carousel.season === season &&
-					carousel.offers.length > 0
-				) {
-					const { collegeBoardAction } =
-						await import("../../worker/core/collegeLevel/actions.ts");
-					let best = carousel.offers[0]!;
-					for (const sid of carousel.offers) {
-						if (
-							(await idb.cache.schools.get(sid))!.prestige >
-							(await idb.cache.schools.get(best))!.prestige
-						) {
-							best = sid;
-						}
-					}
-					const result = await collegeBoardAction({ type: "coach", sid: best });
-					moved = result.error ? undefined : best;
-				}
 				const coachSid = g.get("userSid");
 				const coached =
 					coachSid === undefined
@@ -128,6 +170,7 @@ test.skipIf(!OUT)(
 						season,
 						userSid: g.get("userSid"),
 						carousel,
+						applied,
 						coached,
 						moved,
 						movedPrestige:
