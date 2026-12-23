@@ -315,6 +315,17 @@ much of its own timing falls between the soonest and the latest it can be
 caught (`settings.planFit`), so with little time the ball goes where the time
 is.
 
+**Who he is says how long he keeps it** (`patience.ts`, `settings.patience`).
+NBA men who run a team keep the ball far longer than the men who play off them,
+whatever they do with it next. One number a man says how much: what he is rated
+(handling, passing and quickness for it; height, a three and rebounding
+against) less what his four mates are, fitted on 36,000 touches of 81 SportVU
+games by the rate he lets it go. It tilts the ball plan's time to his pass, his
+own touch before his shot and how often he keeps it all the way to it; over a
+five it adds up to next to nothing. On 1,716 plays played on twice, 1 of it was
+worth .48 before a pass off a catch, now .79 (NBA 1.09), and before his own miss
+.16, now 1.19 (NBA 1.50); mean holds and tries as they were.
+
 **The man throwing it comes to where NBA men threw it from.** He is laid first
 of the four at the next catch, by where it is to be caught and how long a pass
 that makes it (`PASS_LEN` in `mateRoom.ts`, `settings.passLen`), the rest round

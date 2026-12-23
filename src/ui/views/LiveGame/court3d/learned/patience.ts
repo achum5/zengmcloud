@@ -1,0 +1,129 @@
+// PATIENCE: how long a man keeps the ball next to an ordinary NBA man given
+// it in the same spot, by who he is - and who the four with him are.
+//
+// NBA tracking (81 SportVU games of 2015-16, 36,000 touches in the half court
+// that ended in a pass or his shot, each player with his BBGM ratings that
+// season): the men who run a team keep it far longer than the men who play off
+// them, whatever they go on to do with it, and one number a man says how much.
+// It is what he is rated less what his four mates are, on average: fitted on
+// the rate he lets it go, tenth by tenth, for as long as he has had it, players
+// left out in turn; the same number holds for his passes (1.01 of it, +-.04),
+// his own mid-range shots (1.26, +-.11), his threes (.86, +-.09), for a man who
+// brought it up (.67, +-.06) - and not for a shot at the rim, which goes up as
+// it comes. Handling, passing, quickness and a post game keep it; height, a
+// three-point shot and rebounding give it up.
+//
+// Being next to his mates, it is the same whatever the league's level is, and
+// adds up to nothing over a five: one man's longer touch is another's shorter.
+//
+// Of all this the ball plan's own ratings inputs carried under half, once the
+// time left, the way being open and the sim's word on the shot had their say,
+// and the shooter's own touch (ownTouch.ts) none: a star kept it no longer than
+// a bench man. `PASSES` and `KEEPS` are what makes the whole come to the NBA's.
+
+import type { RatingKey } from "../ratings.ts";
+
+// (A rating point, each.)
+const WORTH: Partial<Record<RatingKey, number>> = {
+	hgt: -0.0052,
+	stre: -0.0009,
+	spd: 0.0075,
+	jmp: -0.0046,
+	endu: -0.0014,
+	ins: 0.0038,
+	dnk: -0.0023,
+	ft: -0.0018,
+	fg: 0.0021,
+	tp: -0.0055,
+	oiq: 0.0022,
+	diq: -0.0001,
+	drb: 0.0025,
+	pss: 0.0049,
+	reb: -0.0028,
+};
+
+// Each man's, of the `men` on offense: `rated` is the nets' own ratings inputs
+// (../rated/inputs.ts), so many a man, a 1 after them for a man who has his. 0
+// where any of them has none.
+export const patienceOf = (
+	rated: ArrayLike<number>,
+	men: readonly number[],
+	keys: readonly string[],
+	sd: readonly number[],
+): number[] => {
+	const n = keys.length + 1;
+	const own = men.map((m) => {
+		if (rated[(m + 1) * n - 1] !== 1) {
+			return Number.NaN;
+		}
+		let sum = 0;
+		for (const [k, key] of keys.entries()) {
+			sum += (WORTH[key as RatingKey] ?? 0) * sd[k]! * rated[m * n + k]!;
+		}
+		return sum;
+	});
+	const all = own.reduce((a, b) => a + b, 0);
+	return own.map((p) =>
+		Number.isNaN(all) || men.length < 2 ? 0 : p - (all - p) / (men.length - 1),
+	);
+};
+
+// How much of it goes on top of what each part of the engine does by itself.
+// The ball plan's time to his pass.
+const PASSES = 1;
+// His own touch before his shot, trips of the same length together: his miss,
+// his basket off no pass (+-.19), his basket off one. [rim, post, mid, three]
+const SHOTS = {
+	miss: [2, 1.2, 1.9, 1.2],
+	alone: [0.8, 0.8, 0.8, 0.8],
+	fed: [0.7, 0.9, 1.6, 0.5],
+};
+// Whether the man who starts a trip with it keeps it all the way to his shot
+// (log odds; 1,844 trips, +-.4).
+const KEEPS = 1;
+
+// The rate he lets it go next to an ordinary man's.
+export const passRate = (patience: number, w = 1): number =>
+	Math.exp(-w * PASSES * patience);
+export const shotRate = (
+	patience: number,
+	word: keyof typeof SHOTS,
+	kind: number,
+	w = 1,
+): number =>
+	Math.exp(-w * SHOTS[word][Math.max(0, Math.min(3, kind))]! * patience);
+export const keepMore = (patience: number, w = 1): number =>
+	w * KEEPS * patience;
+
+// The share still to come after a time, for a man who lets it go at `rate`
+// times the rate `left` is of.
+export const stillHas = (left: number, rate: number): number =>
+	left <= 0 ? 0 : left >= 1 ? 1 : Math.exp(rate * Math.log(left));
+
+// When he lets it go, by the bin (logs, up to a constant), at `rate` times the
+// rate they have him: in place.
+export const atRate = (logs: Float32Array | Float64Array, rate: number) => {
+	if (rate === 1) {
+		return;
+	}
+	let most = -Infinity;
+	for (const l of logs) {
+		most = Math.max(most, l);
+	}
+	if (most === -Infinity) {
+		return;
+	}
+	let all = 0;
+	for (const l of logs) {
+		all += Math.exp(l - most);
+	}
+	// (Summed from the end, where it is small.)
+	let after = 0;
+	let was = 0;
+	for (let b = logs.length - 1; b >= 0; b--) {
+		after += Math.exp(logs[b]! - most) / all;
+		const now = stillHas(after, rate);
+		logs[b] = Math.log(Math.max(now - was, 1e-12));
+		was = now;
+	}
+};

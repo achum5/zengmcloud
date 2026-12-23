@@ -182,6 +182,13 @@ import {
 	comeInBy,
 } from "./comeIn.ts";
 import { passAirMs } from "./passAir.ts";
+import {
+	atRate,
+	keepMore,
+	passRate,
+	patienceOf,
+	shotRate,
+} from "./patience.ts";
 import { dueIn, WALK_BAND, WALK_W, walkBy } from "./screenCome.ts";
 import {
 	COVER_CALL,
@@ -2693,6 +2700,22 @@ export const playLearned = (
 		}
 		return out;
 	};
+	// (How patient each man on offense is with the ball: patience.ts.)
+	const PT = cfg.patience ?? [1, 1, 1];
+	const patience = new Array<number>(10).fill(0);
+	if (cfg.rt) {
+		const five = st.men.map((_, m) => m).filter((m) => off[m]);
+		const each = patienceOf(S.RT, five, cfg.rt.keys, cfg.rt.sd);
+		for (const [k, m] of five.entries()) {
+			patience[m] = each[k]!;
+		}
+	}
+	const fedRate = shotRate(
+		patience[r.shooter] ?? 0,
+		"fed",
+		KINDS.indexOf(r.kind),
+		PT[1],
+	);
 	const gen = new Float32Array(n * 20);
 	for (let k = 0; k <= H; k++) {
 		const f = H - k;
@@ -2977,7 +3000,10 @@ export const playLearned = (
 	if (ast < 0 && r.made !== undefined && (cfg.ownTouch ?? 1) !== 0) {
 		const ownRng = rngOf((seed ^ 0x9e3779b9) >>> 0);
 		const first = holder === shooter;
-		if (first && ownRng.next() < ownKeep(r.made, trip)) {
+		if (
+			first &&
+			ownRng.next() < ownKeep(r.made, trip, keepMore(patience[shooter]!, PT[2]))
+		) {
 			ownL = Infinity;
 		} else {
 			// (No later than a pass to him can come - off him and back, if he
@@ -2992,6 +3018,7 @@ export const playLearned = (
 					lastF - OWN_FLAG,
 					lg,
 					cornerThree(spot[0], spot[1], RIM_X, RIM_Y),
+					shotRate(patience[shooter]!, r.made ? "alone" : "miss", kind, PT[1]),
 				);
 				ownL = lastF + pickFrom(lg, ownRng);
 			} else if (first) {
@@ -3161,6 +3188,12 @@ export const playLearned = (
 			const had = Math.max(0, Math.round((st.held ?? 0) + wc));
 			for (let q = 0; q < dt.length; q++) {
 				dt[q] = boardBins(boardRim, had, dt[q]!.length);
+			}
+		} else {
+			// (As long as he keeps it, who he is - patience.ts.)
+			const lets = passRate(patience[holder]!, PT[0]);
+			for (const d of dt) {
+				atRate(d, lets);
 			}
 		}
 		const lp = Float64Array.from(pick);
@@ -3399,11 +3432,19 @@ export const playLearned = (
 				const hp = new Float64Array(rem + 2);
 				if (rimShot) {
 					holdLogs(rem, 0, hp);
+					atRate(hp, fedRate);
 				} else {
 					const had = Number.isFinite(caughtAt)
 						? Math.max(rem, rel - caughtAt)
 						: rem;
-					jumpHoldLogs(kind === KINDS.indexOf("three"), ast >= 0, had, 0, hp);
+					jumpHoldLogs(
+						kind === KINDS.indexOf("three"),
+						ast >= 0,
+						had,
+						0,
+						hp,
+						fedRate,
+					);
 				}
 				const cum = new Float64Array(hp.length + 1);
 				for (let h = 0; h < hp.length; h++) {
@@ -3537,6 +3578,7 @@ export const playLearned = (
 			// tracking counts the tenth he lets it go in.)
 			const hl = new Float64Array(cHi - cLo + 1);
 			holdLogs(rem, rem - cHi + 1, hl);
+			atRate(hl, fedRate);
 			for (let c = cLo; c <= cHi; c++) {
 				lc[c - cLo] = hl[cHi - c]!;
 			}
@@ -3554,6 +3596,7 @@ export const playLearned = (
 				had,
 				rem - cHi,
 				hl,
+				fedRate,
 			);
 			for (let c = cLo; c <= cHi; c++) {
 				lc[c - cLo] = hl[cHi - c]!;

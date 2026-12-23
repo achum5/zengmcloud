@@ -43,6 +43,8 @@
 // Fitted on whole trips: the trip, the shooter and the credit as the
 // game's own tapes measure them (learned/README.md).
 
+import { stillHas } from "./patience.ts";
+
 // (The rows: trips of 0-5, 5-8, 8-12 and 12+ s to the shot, each counted
 // at where its own trips have their middle, s.)
 const MIDS = [3.6, 6.5, 9.6, 14.3];
@@ -63,8 +65,8 @@ const KEEP: [number, number][] = [
 // 3-6 s and four times in five with 6-10 s.
 const ASSIST: [number, number] = [11.715, -5.041];
 
-const logitOf = ([a, b]: readonly [number, number], trip: number) =>
-	1 / (1 + Math.exp(-(a + b * Math.log(Math.max(0.5, trip)))));
+const logitOf = ([a, b]: readonly [number, number], trip: number, more = 0) =>
+	1 / (1 + Math.exp(-(a + b * Math.log(Math.max(0.5, trip)) + more)));
 
 // prettier-ignore
 const MADE: number[][] = [
@@ -120,9 +122,9 @@ export const cornerThree = (
 ): boolean => Math.abs(x - rimX) < 14 && Math.abs(y - rimY) > 17;
 
 // The odds he keeps it from the start of the trip all the way to his shot,
-// `trip` s from it.
-export const ownKeep = (made: boolean, trip: number): number =>
-	logitOf(KEEP[made ? 0 : 1]!, trip);
+// `trip` s from it - `more` in log odds, for who he is (patience.ts).
+export const ownKeep = (made: boolean, trip: number, more = 0): number =>
+	logitOf(KEEP[made ? 0 : 1]!, trip, more);
 
 // The odds the man credited with the pass for the basket, who has it as the
 // trip starts, gives it straight to the shooter, `trip` s from its start to
@@ -149,7 +151,8 @@ const cdfOf = (q: number[], x: number): number => {
 // sooner than h0 counted at h0, any later than the last at the last (no
 // catch can be sooner or later than those). Tenths as the tracking's
 // holder flag counts them.
-// (A miss from three from the corner - see cornerThree - by its own row.)
+// (A miss from three from the corner - see cornerThree - by its own row. And
+// at `rate` times the rate they let it go, for who he is: patience.ts.)
 export const ownHoldLogs = (
 	made: boolean,
 	kind: number,
@@ -157,6 +160,7 @@ export const ownHoldLogs = (
 	h0: number,
 	out: Float64Array,
 	corner = false,
+	rate = 1,
 ) => {
 	const k = Math.min(3, Math.max(0, kind));
 	const T = made ? MADE : MISS[k === 3 && corner ? 4 : k]!;
@@ -169,7 +173,9 @@ export const ownHoldLogs = (
 		b1 === b
 			? 0
 			: Math.min(1, Math.max(0, (trip - MIDS[b]!) / (MIDS[b1]! - MIDS[b]!)));
-	const cdf = (s: number) => (1 - w1) * cdfOf(T[b]!, s) + w1 * cdfOf(T[b1]!, s);
+	const all = (s: number) => (1 - w1) * cdfOf(T[b]!, s) + w1 * cdfOf(T[b1]!, s);
+	const cdf = (s: number) =>
+		rate === 1 ? all(s) : 1 - stillHas(1 - all(s), rate);
 	const last = out.length - 1;
 	for (let k = 0; k <= last; k++) {
 		const lo = k === 0 ? 0 : cdf((h0 + k - 0.5) / 10);
