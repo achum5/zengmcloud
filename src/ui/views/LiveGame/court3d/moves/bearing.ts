@@ -275,6 +275,19 @@ export const bearingOwn = (unit: (k: number) => number): Float32Array => {
 // for ever.
 const within = (v: number, from: number, to: number): number =>
 	to + (from - to) * Math.exp((v - from) / (from - to));
+const kept = (
+	v: number,
+	least: number,
+	low: number,
+	high: number,
+	most: number,
+): number =>
+	v < low ? within(v, low, least) : v > high ? within(v, high, most) : v;
+// (The i'th of SAYS' numbers, `v`, so.)
+export const asMenGo = (i: number, v: number): number => {
+	const { least, low, high, most } = netNow();
+	return kept(v, least[i]!, low[i]!, high[i]!, most[i]!);
+};
 
 // How he is, told so: SAYS' numbers into `out` - `more` of each on top, what he
 // does of his own (see pieces.ts).
@@ -326,12 +339,12 @@ export const bearing = (
 	}
 	const y = x[layers.length]!;
 	for (let i = 0; i < SAYS.length; i++) {
-		const v = mu[i]! + y[i]! * sd[i]! + more[i]!;
-		out[i] =
-			v < low[i]!
-				? within(v, low[i]!, least[i]!)
-				: v > high[i]!
-					? within(v, high[i]!, most[i]!)
-					: v;
+		out[i] = kept(
+			mu[i]! + y[i]! * sd[i]! + more[i]!,
+			least[i]!,
+			low[i]!,
+			high[i]!,
+			most[i]!,
+		);
 	}
 };
