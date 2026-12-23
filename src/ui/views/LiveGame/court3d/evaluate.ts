@@ -229,6 +229,9 @@ import {
 import { libraryNow } from "./moves/load.ts";
 import {
 	type Film,
+	BLOCK,
+	DUNK,
+	LOB,
 	finishFor,
 	finishesNow,
 	filmTurnAt,
@@ -2623,7 +2626,8 @@ const huddleSat = (tl: CourtTimeline, pid: number, act: Act, t: number) => {
 	);
 };
 
-// A FINISH AT THE RIM FROM FILM (see moves/finish.ts): a filmed one that
+// A FINISH AT THE RIM FROM FILM (see moves/finish.ts) - or a man run down
+// from behind for a block (see chaseDown.ts): a filmed one that
 // goes its way, laid over his move - off the floor, the ball let go (thrown
 // down), his hands off the rim after hanging on it, and down again as it
 // has him - for how he comes in to it; or none, its own keys. Laid over his
@@ -2644,7 +2648,10 @@ const filmable = (act: Act): boolean =>
 	(act.jump !== undefined &&
 		act.lobbed === undefined &&
 		LAYUPS.has(act.anim)) ||
-	(act.rim !== undefined && act.zKeys !== undefined);
+	(act.rim !== undefined && act.zKeys !== undefined) ||
+	act.anim === "chaseDown";
+// (Thrown straight down in both hands.)
+const LOB_DUNKS = new Set<AnimName>(["dunk", "dunkKnee"]);
 const filmedKeys = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -2671,12 +2678,17 @@ const filmedKeys = (
 		// (Let go as the ball leaves his hand - up out of it to the rim, or
 		// thrown down through it.)
 		let release: number | undefined;
+		// (Off a lob, in both hands: the ball on its way to him as he goes up.)
+		let lob = false;
 		for (
 			let i = ballIndexAt(tl, tOff);
 			i < tl.ball.length && tl.ball[i]!.t0 < act.t1;
 			i++
 		) {
 			const s = tl.ball[i]!;
+			if (s.kind === "fly" && "pid" in s.to && s.to.pid === tr.pid) {
+				lob = dunk && s.t1 > tOff + 60 && LOB_DUNKS.has(anim);
+			}
 			if (s.kind === "fly" && "pid" in s.from && s.from.pid === tr.pid) {
 				release = (s.t0 - act.t0) / ms;
 				break;
@@ -2711,7 +2723,13 @@ const filmedKeys = (
 						Math.hypot(then.x - was.x, then.y - was.y) /
 							(FINISH_PACE_MS / 1000),
 						hash01(tr.pid + 0.25, act.t0 / 1000),
-						dunk,
+						lob
+							? LOB
+							: dunk
+								? DUNK
+								: act.anim === "chaseDown"
+									? BLOCK
+									: undefined,
 					)
 				: undefined;
 	}
@@ -3187,6 +3205,8 @@ const FINISH_FACING = new Set<AnimName>([
 	"layupClutch",
 	"floater",
 	"floaterKick",
+	// (Or running a man down from behind for it: carried on by.)
+	"chaseDown",
 ] as AnimName[]);
 // THROWING IT: HOW HIS HIPS FACE. One facing for the whole of a pass -
 // turning to it before it goes (PASS_TURN), throwing it, on till it is done -
@@ -8150,6 +8170,7 @@ const ARMS_UP = new Set<AnimName>([
 	"contestFace",
 	"block",
 	"blockTwo",
+	"chaseDown",
 	"blockSwat",
 	"tipShot",
 	"tip",
@@ -8304,6 +8325,7 @@ const throwsUp = (from: AnimName, to: AnimName): boolean =>
 const MEETS = new Set<AnimName>([
 	"block",
 	"blockTwo",
+	"chaseDown",
 	"blockSwat",
 	"tipShot",
 	"tip",
@@ -18992,6 +19014,7 @@ export const handWorld = (
 	if (
 		(st.anim === "block" ||
 			st.anim === "blockTwo" ||
+			st.anim === "chaseDown" ||
 			st.anim === "blockSwat") &&
 		which === (st.mirror ? "far" : "near")
 	) {

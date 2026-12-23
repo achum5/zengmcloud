@@ -51,8 +51,11 @@ const LOB_AIR_MOST = 1000;
 // top: just short of it, as the director's dunk lob has it (DUNK_CATCH,
 // 0.376 of the act: off the floor at 0.16, at the top at 0.4). NBA, 24
 // alley-oop dunks: caught 10.1 to 12.5 ft up, half of them under 10.9;
-// ours 10.7 to 10.9.
-const LOB_CATCH = 0.9;
+// ours 10.7 to 10.9 - all of them caught at the one moment of it, 0.38 s off
+// the floor, and down 0.12 s later. Men catch it any time on their way up:
+// one on film 0.1 s off the floor, back behind his head with it and down 0.4 s
+// later. So anywhere from here to there, each his own.
+const LOB_CATCH: [number, number] = [0.42, 0.92];
 // The passer has had it this long at the least before he throws it (ms):
 // up over his head with it (LOB_WIND), not flicked on off the catch.
 export const LOB_HELD = 400;
@@ -74,6 +77,11 @@ export const lobOdds = (his: number, passer: number, pace: number): number => {
 		v * CHANCE.pace[2];
 	return 1 / (1 + Math.exp(-x));
 };
+// WITH BOTH HANDS: caught up there in the two of them and thrown down with
+// them, as often as not, where he goes up with the one otherwise.
+const LOB_BOTH = 0.5;
+export const lobBoth = (shooter: number, release: number): boolean =>
+	hash01(shooter * 71 + 13, Math.round(release)) < LOB_BOTH;
 // This one's draw (0 to 1), a lob where it is under those odds: the same
 // play, the same draw.
 export const lobDraw = (shooter: number, passer: number, release: number) =>
@@ -187,7 +195,9 @@ export const lobCatchOf = (act: {
 		}
 	}
 	const u0 = k[off]![0];
-	const u = u0 + LOB_CATCH * (k[top]![0] - u0);
+	const [a, b] = LOB_CATCH;
+	const up = a + (b - a) * hash01(311, Math.round(act.t0));
+	const u = u0 + up * (k[top]![0] - u0);
 	return top > off ? act.t0 + u * (act.t1 - act.t0) : undefined;
 };
 

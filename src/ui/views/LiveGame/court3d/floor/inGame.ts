@@ -117,6 +117,7 @@ import {
 	LOB_WIND,
 	laidGo,
 	laidOff,
+	lobBoth,
 	lobCatchOf,
 	lobDraw,
 	lobOdds,
@@ -5600,6 +5601,9 @@ export const spliceFloor = (
 					thrown.look = { ...rim };
 					setAfter(sets, passer, had, thrown);
 					delete act.caught;
+					if (act.anim === "dunk1" && lobBoth(win.shooter, R)) {
+						act.anim = "dunk";
+					}
 					if (hisCatch) {
 						const { acts } = tl.tracks.get(win.shooter)!;
 						acts.splice(acts.indexOf(hisCatch), 1);

@@ -83,7 +83,7 @@ const SEEN_MOST = 2100;
 const len = (p: Pt): number => Math.sqrt(p.x * p.x + p.y * p.y);
 const smooth = (u: number): number =>
 	u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (u * (u * 6 - 15) + 10);
-const goingAt = (tr: Track, t: number): Pt => {
+export const goingAt = (tr: Track, t: number): Pt => {
 	const a = runSpotOf(tr, t - 40);
 	const b = runSpotOf(tr, t + 40);
 	return { x: (b.x - a.x) / 0.08, y: (b.y - a.y) / 0.08 };
@@ -190,7 +190,7 @@ const meetOf = (d: Dunk, tr: Track, most: number): Meet | undefined => {
 // his way at b, for what is laid next to bring him back onto it - from then on
 // his runs still have him where he was going to be.)
 const LAID = 80;
-const layRuns = (
+export const layRuns = (
 	tr: Track,
 	a: number,
 	b: number,
@@ -258,7 +258,7 @@ const CATCH_UP = 9;
 const BACK_LEAST = 1.5;
 const TOP = 21;
 const GAIN = 14;
-const TICK = 40;
+export const TICK = 40;
 const rejoin = (tr: Track, t: number, Q: Pt): { till: number; at: Pt[] } => {
 	const at = [Q];
 	let P = Q;
@@ -288,7 +288,7 @@ const rejoin = (tr: Track, t: number, Q: Pt): { till: number; at: Pt[] } => {
 	}
 	return { till: t + (at.length - 1) * TICK, at };
 };
-const along = (list: readonly Pt[], t0: number, t: number): Pt => {
+export const along = (list: readonly Pt[], t0: number, t: number): Pt => {
 	const f = Math.max(0, Math.min(list.length - 1, (t - t0) / TICK));
 	const i = Math.min(list.length - 2, Math.floor(f));
 	if (i < 0) {
@@ -301,7 +301,7 @@ const along = (list: readonly Pt[], t0: number, t: number): Pt => {
 const gait = (v: number): Move["anim"] => (v < 6 ? "walk" : "run");
 
 // (When the ball next has to do with him.)
-const ballTo = (tl: CourtTimeline, pid: number, t: number): number => {
+export const ballTo = (tl: CourtTimeline, pid: number, t: number): number => {
 	for (const s of tl.ball) {
 		if (s.t0 < t) {
 			continue;

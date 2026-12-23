@@ -348,6 +348,7 @@ import { dunkSideFrom, outAt, SLAM_OWN_SIDE } from "./dunkSide.ts";
 import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
 import { keepInBounds } from "./inBounds.ts";
+import { runsHimDown } from "./chaseDown.ts";
 import { handsOnTheWayOut } from "./closeHands.ts";
 import { type Signal, talkThroughout } from "./signals.ts";
 import { noFarContests } from "./farContests.ts";
@@ -3900,6 +3901,7 @@ const UP_AT_IT = new Set<AnimName>([
 	"contestFace",
 	"block",
 	"blockTwo",
+	"chaseDown",
 	"blockSwat",
 ]);
 // Going up with a shot in close: off the glass or over the rim.
@@ -30095,6 +30097,7 @@ class Director {
 			"windmill",
 			"contest",
 			"block",
+			"chaseDown",
 			"tipShot",
 			"tip",
 			// (A hand to the ball as it goes - knocked off the man with it, a
@@ -34069,6 +34072,7 @@ class Director {
 			"pickup",
 			"poke",
 			"block",
+			"chaseDown",
 			"tipShot",
 			"tip",
 			"highFive",
@@ -34470,6 +34474,7 @@ class Director {
 			"reach",
 			"hack",
 			"block",
+			"chaseDown",
 			"tipShot",
 			"tip",
 			"contest",
@@ -34994,6 +34999,7 @@ class Director {
 			"poke",
 			"reach",
 			"block",
+			"chaseDown",
 			"hack",
 		]);
 		// A man in the way: as it starts, within this far of where he sets off
@@ -35242,6 +35248,7 @@ class Director {
 			"hack",
 			"poke",
 			"block",
+			"chaseDown",
 			"tipShot",
 			"tip",
 			...dunks,
@@ -36221,6 +36228,7 @@ class Director {
 			"poke",
 			"strip",
 			"block",
+			"chaseDown",
 			"tipShot",
 			"tip",
 			"screen",
@@ -36257,6 +36265,7 @@ class Director {
 			"poke",
 			"strip",
 			"block",
+			"chaseDown",
 			"tipShot",
 			"tip",
 			"contest",
@@ -41302,6 +41311,9 @@ const playedOut = (
 		// (Who goes up at each shot, by where they all are now: nobody from way
 		// off it, everybody right there. And a hand up on the way out at a man
 		// who has just caught it.)
+		// (Whoever ran him down from behind for a block goes and gets it in the
+		// air first: everybody else goes up round where he is then.)
+		runsHimDown(tl, level, from, laid.goesOn ? tl.end : undefined);
 		noFarContests(tl, from);
 		upAtTheShot(tl, level, from);
 		// (And whoever went up into a dunk, and gets it.)
@@ -41428,10 +41440,11 @@ export const stagedTakingBack = (
 				const tl = d.finish();
 				keepInBounds(tl);
 				setOnTheLane(tl, d.laneSets);
-				noFarContests(tl);
 				const rated = new Map(players.map((p) => [p.pid, p.ratings]));
 				const level = (pid: number, keys: RatingKey[]) =>
 					levelOf(rated.get(pid), keys);
+				runsHimDown(tl, level);
+				noFarContests(tl);
 				upAtTheShot(tl, level);
 				dunkedOn(tl, level);
 				handsOnTheWayOut(tl, level);
