@@ -1100,8 +1100,9 @@ def build(k, spec):
         if FLATS:
             return flat_way(dk, u, w, q, D, Z, zf, deep)
         us = us_of(u - hu, u + hu) if spec.get("bends") else [u - hu, u + hu]
-        zc = zf + w.get("door", 8.0)
         ztop = Z[r1] + w.get("lip", 0.4)
+        # (A low one's head no higher than the rows over it.)
+        zc = min(zf + w.get("door", 8.0), ztop - 0.4)
         accent = w.get("accent", dk.get("accent", "gold"))
         band("tunnelFloor", us, d0, zf, d1, zf)
         band("tunnelFloor", us, d1, zf, d2, zf)
@@ -1128,8 +1129,10 @@ def build(k, spec):
                     pipe(RAILS, (x, y, z), (x, y, z + w["rail"]), 0.08, 4)
                 for f in (0.5, 1.0):
                     pipe(RAILS, *((x, y, z + w["rail"] * f) for x, y, z in (foot[0], foot[-1])), 0.08, 4)
-        sign = w.get("sign", 2.2)
-        band(accent, us, d1, zc, d1, ztop - sign)
+        # (Its sign no lower than its head: two in one plane flicker.)
+        sign = min(w.get("sign", 2.2), ztop - zc)
+        if ztop - sign > zc + 0.05:
+            band(accent, us, d1, zc, d1, ztop - sign)
         band(w.get("signMat", "fascia"), us, d1, ztop - sign, d1, ztop)
         if w.get("lit"):
             band(w["lit"], us, d1 - 0.1, ztop - sign + 0.2, d1 - 0.1, ztop - 0.2)
@@ -1499,6 +1502,9 @@ def build(k, spec):
                             t = 2 * math.pi * (i + 0.5) / n
                             face(mat, [a[i], a[i2], b[i2], b[i]], (math.cos(t), math.sin(t), 0))
                 face(co["mat"], ring(1.0), (0, 0, 1))
+                if co.get("hung"):
+                    # (A lamp under a ceiling: its underside.)
+                    face(co["mat"], ring(0.0)[::-1], (0, 0, -1))
 
     def side_wall(sw):
         # A wall across the rows at a station (a profile of (D, z)).

@@ -151,6 +151,29 @@ describe("3D: the baskets switched at halftime", () => {
 		}
 		assert.isAbove(near / (near + far), 0.9, `${near} near, ${far} far`);
 
+		// The man with the ball turned the same way whoever asks: the page works
+		// him out ahead between frames, no baskets set, and shows what it kept.
+		let asked = 0;
+		let round = 0;
+		const alone = staged[half]!;
+		const shown = structuredClone(alone);
+		for (const [k, s] of alone.ball.entries()) {
+			if (s.kind !== "hold") {
+				continue;
+			}
+			const until = alone.ball[k + 1]?.t0 ?? s.t0;
+			for (let t = s.t0; t < until; t += 200) {
+				const ahead = evalPlayer(alone, s.pid, t).yaw;
+				const then = withBaskets(switchedAt(shown, t), () =>
+					evalPlayer(shown, s.pid, t),
+				).yaw;
+				asked++;
+				round = Math.max(round, Math.abs(Math.sin((ahead - then) / 2)));
+			}
+		}
+		assert.isAbove(asked, 100);
+		assert.isBelow(round, 0.001);
+
 		// The shot chart keeps each team at its first-half end all game.
 		for (const sp of all!.spots ?? []) {
 			const rim = sp.side === 0 ? endX(0) : endX(1);

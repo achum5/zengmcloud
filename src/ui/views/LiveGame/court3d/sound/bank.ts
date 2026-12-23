@@ -170,7 +170,7 @@ export type Sound =
 	| { like: Slot };
 const DIR = "/audio/game/";
 // (Bumped when a file of the same name is cut again.)
-const V = 8;
+const V = 9;
 const takes = (name: string, n: number): string[] =>
 	Array.from({ length: n }, (_, k) => `${DIR}${name}-${k}.mp3?v=${V}`);
 const one = (name: string): string[] => [`${DIR}${name}.mp3?v=${V}`];
@@ -260,11 +260,11 @@ export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	bed1: reel("bed1", 20),
 	bed2: reel("bed2", 12),
 	cheer: swell("cheer", 11),
-	roar: swell("roar", 10),
-	groan: swell("groan", 2),
-	ooh: swell("ooh", 4),
-	boo: swell("boo", 2),
-	applause: swell("applause", 2),
+	roar: swell("roar", 14),
+	groan: swell("groan", 6),
+	ooh: swell("ooh", 6),
+	boo: swell("boo", 5),
+	applause: swell("applause", 3),
 	// A few fans near a microphone, not the building: the road team's, up at
 	// its baskets, and one pocket or another of the home crowd's.
 	fans: { ...swell("fans", 6), up: 1 } as Sound,

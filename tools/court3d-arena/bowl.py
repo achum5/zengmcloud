@@ -3362,6 +3362,60 @@ elif ROOF == "frames":
     BAN_Y = Y0 - DBU - 18
     BATTEN_Z = CZ + 10
     pipe("cream", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
+elif ROOF == "closed":
+    # ROOF "closed" (the Robins Center's): a low ceiling with nothing hung
+    # under it - no trusses, no catwalk. CLOSED: "across" its section, how high
+    # it is so far either side of the middle of the floor [(feet, z), ...],
+    # the same all along; "to" how far out it goes (along, across: the walls);
+    # "slots": dark ones cut up into it along the court, each side the same
+    # [{"y", "w", "long" (half of it), "up", "lamps": [feet from the middle,
+    # ...]}] - the court's light theirs; "wells": lamps let into it one by
+    # one [(x, y), ...], alike in every quarter.
+    TRUSS_X, CW_LEGS, LIGHTS = [], [], []
+    CL = SPEC["CLOSED"]
+    closed_z = lambda y: float(np.interp(abs(y), *zip(*CL["across"])))
+    _tx, _ty = CL["to"]
+    _slots = CL.get("slots", ())
+    _ys = {0.0, _ty} | {y for y, _ in CL["across"] if y < _ty} | {s["y"] + o * s["w"] / 2 for s in _slots for o in (-1, 1)}
+    for a, b in zip(sorted(_ys), sorted(_ys)[1:]):
+        n = math.ceil((b - a) / 18.0)
+        _ys |= {a + (b - a) * i / n for i in range(n)}
+    _ys = sorted(_ys)
+    _xs = sorted({*np.linspace(-_tx, _tx, int(math.ceil(2 * _tx / 18.0)) + 1), *(o * s["long"] for s in _slots for o in (-1, 1))})
+    for ya, yb in zip(_ys, _ys[1:]):
+        for xa, xb in zip(_xs, _xs[1:]):
+            if any(abs((ya + yb) / 2 - s["y"]) < s["w"] / 2 and abs(xa + xb) / 2 < s["long"] for s in _slots):
+                continue
+            for sd in (-1, 1):
+                face("ceiling", [(CX + xa, CY + sd * ya, closed_z(ya)), (CX + xb, CY + sd * ya, closed_z(ya)), (CX + xb, CY + sd * yb, closed_z(yb)), (CX + xa, CY + sd * yb, closed_z(yb))], (0, 0, -1))
+    for s in _slots:
+        y0, y1, x1 = s["y"] - s["w"] / 2, s["y"] + s["w"] / 2, s["long"]
+        top = closed_z(s["y"]) + s["up"]
+        for sd in (-1, 1):
+            for xa, xb in zip(np.linspace(-x1, x1, 9), np.linspace(-x1, x1, 9)[1:]):
+                q = lambda y, z: [(CX + xa, CY + sd * y, z), (CX + xb, CY + sd * y, z)]
+                face("black", q(y0, top) + q(y1, top)[::-1], (0, 0, -1))
+                face("black", q(y0, closed_z(y0)) + q(y0, top)[::-1], (0, sd, 0))
+                face("black", q(y1, closed_z(y1)) + q(y1, top)[::-1], (0, -sd, 0))
+            for x in s["lamps"]:
+                # (A round floodlight in it, tipped in at the court.)
+                at = Vector((CX + x, CY + sd * s["y"], closed_z(s["y"]) + 0.35))
+                aim = Vector((-x * 0.4, -sd * s["y"], -46.0)).normalized()
+                ax = Vector((1.0, 0.0, 0.0))
+                uy = aim.cross(ax).normalized()
+                face("fixture", [tuple(at + ax * (0.85 * math.cos(t)) + uy * (0.85 * math.sin(t))) for t in np.linspace(0, 2 * math.pi, 9)[:-1]], tuple(aim))
+                LIGHTS.append((at.x, at.y, at.z - 0.4))
+    for x, y in CL.get("wells", ()):
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                z = closed_z(y) - 0.04
+                face("suiteLight", [(CX + sx * x + 0.6 * i, CY + sy * y + 0.6 * j, z) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1))
+    # The banners' pipe, under the ceiling.
+    BAN_Y = Y0 - BANNERS_BACK
+    BATTEN_Z = CZ + 10.0
+    pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.12, 6, step=12)
+    for x in range(-72, 73, 24):
+        pipe("steel", (CX + x, BAN_Y, BATTEN_Z), (CX + x, BAN_Y, closed_z(BAN_Y - CY)), 0.05, 4)
 elif not SHELL:
     # The deck, in squares (its light baked at each corner: brighter over the
     # court than out over the stands).
@@ -4421,6 +4475,9 @@ if PENDANTS:
     LIGHTS = []
 # (In clusters: as much light in all as the even ones give.)
 LAMP_SHARE = even / len(LIGHTS) if SPEC.get("LAMP_GROUPS") else 1.0
+if ROOF == "closed":
+    # (As much in all from its slots as a catwalk's lamps give, twice as near.)
+    LAMP_SHARE = CL.get("court", 0.3) * 52 / max(1, len(LIGHTS))
 for i, (x, y, z) in enumerate(LIGHTS):
     # Each at the court, a little past the middle of it from where it hangs.
     ax = min(COURT_W - 6, max(6, x)) * 0.6 + COURT_W / 2 * 0.4
@@ -4450,6 +4507,11 @@ for (cx, cy, sx, sy) in [
         cx = min(max(cx, CX - HOUSE_OUT[0]), CX + HOUSE_OUT[0])
         across = abs(cy - CY) > 1
         add_area("houseUp", (cx, cy, ZROOF - ROOF_GABLE * abs(cy - CY) - 8), (2 * HOUSE_OUT[0], 30) if across else (30, 2 * HOUSE_OUT[1] - 40), 160000 * HOUSE)
+        continue
+    if ROOF == "closed":
+        # (A low ceiling's: over the top rows, right under it.)
+        cx, cy = CX + (cx - CX) * 0.68, CY + (cy - CY) * 0.68
+        add_area("houseUp", (cx, cy, closed_z(cy - CY) - 1.0), (sx * 0.7, sy * 0.7), 160000 * HOUSE * CL.get("houseUp", 0.2))
         continue
     if DOME:
         # (Under the fabric, over the upper deck.)

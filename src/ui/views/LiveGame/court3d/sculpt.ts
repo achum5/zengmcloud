@@ -2312,6 +2312,11 @@ const gripFor = (
 	if (placed) {
 		return placed;
 	}
+	// (On his dribble, the hand that hasn't got it hangs loose off his arm,
+	// its fingers curled - nothing for it to be ready for.)
+	if (st.dribble !== undefined && st.dribbleHand !== which && !raised) {
+		return "relaxed";
+	}
 	// (On the bench: round his bottle, a fist, sat at rest - see
 	// benchHeld.ts.)
 	const bench = benchGrip(st, which);
@@ -2963,7 +2968,7 @@ export const handMasses = ({
 										? [0.5 + 0.05 * i, 0.8, 0.55]
 										: grip === "hook"
 											? [0.75, 1.05, 0.7]
-											: [0.04 + 0.02 * i, 0.08, 0.05];
+											: [0.12 + 0.03 * i, 0.22 + 0.03 * i, 0.14];
 	const spread =
 		grip === "ball"
 			? b.ballSpread
