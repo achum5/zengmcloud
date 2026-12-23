@@ -198,7 +198,10 @@ describe("where the banners hang", () => {
 		for (const h of hung) {
 			const [x, y] = [cx - h.x, cy - h.y];
 			assert.approximately(Math.hypot(x, y), round, 1e-6);
-			assert.isAbove((-Math.sin(h.yaw) * x + Math.cos(h.yaw) * y) / round, 0.99);
+			assert.isAbove(
+				(-Math.sin(h.yaw) * x + Math.cos(h.yaw) * y) / round,
+				0.99,
+			);
 		}
 	});
 

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1882,
+		date: "2026-12-22",
+		text: "3D games: Denver plays in its own arena, built from real photos and seat views: black seats all the way up, two rings of suites with lit boards between them, the steel roof that fans out over each end, the big scoreboard with a screen on every side and four more over the corners. Its title banners and retired numbers curve around the ends of the building. With the real Team Info file it has its real name sign too.",
+	},
+	{
 		n: 1881,
 		date: "2026-12-22",
 		text: "3D games: passes go around and over defenders the way NBA passes do. The passer throws from the hand on the open side, even when he is still turning, and with no way around the defender he throws it over the top. Far fewer passes slip right by a defender's body.",
