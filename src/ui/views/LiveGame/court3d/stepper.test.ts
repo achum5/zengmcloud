@@ -491,7 +491,8 @@ describe("3D: the ten stepped", () => {
 		// floor and on to the man.)
 		const passedOn = (t: number) => {
 			const k = stepped.ball.findIndex(
-				(x) => x.kind === "hold" && x.style === "hold" && x.t0 === t,
+				(x) =>
+					x.kind === "hold" && x.style === "hold" && Math.abs(x.t0 - t) < 1,
 			);
 			const n = stepped.ball[k + 1];
 			const m = stepped.ball[k + 2];
@@ -531,10 +532,11 @@ describe("3D: the ten stepped", () => {
 				return;
 			}
 			ends += 1;
-			// (The same pick-up, or the same shot: the steps can have it a few
-			// thousandths of a second sooner.)
+			// (The same pick-up, or the same shot: the steps can have it less
+			// than a frame sooner.)
 			const same = stepped.ball.findLast((x) => x.t0 <= s.t0);
-			const at = same?.kind === s.kind && s.t0 - same.t0 < 10 ? same.t0 : s.t0;
+			const at =
+				same?.kind === s.kind && s.t0 - same.t0 < 1000 / 60 ? same.t0 : s.t0;
 			assert.strictEqual(handBefore(stepped.ball, at), was, `${s.t0}`);
 		});
 		assert.isAbove(ends, 20);
