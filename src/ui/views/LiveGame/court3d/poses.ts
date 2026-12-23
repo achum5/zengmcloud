@@ -15452,6 +15452,24 @@ export const ANIMS = {
 		fps: 0.3,
 		pose: (i) => pose({ ...kneeling(i), cameraLap: 1 }),
 	},
+	// (Back off somebody coming at him, the camera hugged in and an arm up.)
+	kneelShy: {
+		kind: "loop",
+		n: 2,
+		fps: 0.6,
+		pose: (i) =>
+			pose({
+				...kneeling(i),
+				lean: -17 + 2 * i,
+				nod: 14,
+				shN: 34,
+				elN: 96,
+				shF: 78,
+				elF: 74,
+				abF: 24,
+				cameraLap: 1,
+			}),
+	},
 	// The camera up to his eye.
 	kneelShoot: {
 		kind: "loop",

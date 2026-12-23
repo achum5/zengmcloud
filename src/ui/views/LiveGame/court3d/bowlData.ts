@@ -807,6 +807,35 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "crown",
 	},
+	// Capital One Arena (opened as the MCI Center in 1997-98), as it is in
+	// 2026-27, halfway through being made over.
+	washington: {
+		v: 1,
+		homes: [
+			{ abbrev: "WAS", region: "Washington", from: 1998 },
+			// (The Team Info file's, up to the season before.)
+			{ abbrev: "WSB", region: "Washington", from: 1998 },
+		],
+		colors: {
+			plaster: "#8f8b84",
+			panel: "#25374c",
+			trim: "#1f4f86",
+			column: "#8d8880",
+			suiteWall: "#d8c29c",
+			slab: "#7f7e7b",
+			riserL: "#59595a",
+			concreteL: "#a09d96",
+			cream: "#b3aea4",
+			woodLight: "#8f7a5c",
+			woodDark: "#3b2a20",
+			boxFront: "#8f2630",
+			fascia: "#25272b",
+			green: "#24443c",
+			steel: "#3a4046",
+			ceiling: "#4b4a48",
+		},
+		board: "tiers",
+	},
 };
 export const DEFAULT_ARENA = "garden";
 
