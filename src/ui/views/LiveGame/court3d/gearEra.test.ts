@@ -346,7 +346,10 @@ describe("gear by season", () => {
 			assert.isTrue(g.tights?.legs === "RL" || !!g.knee || !!g.tights);
 			// A broken nose: a mask on all of them, this season only.
 			const nose: Hurt = { part: "nose", n: 1, games: 6, ago: 0 };
-			assert.isTrue(gearFor(pid, home, { colors, hurt: [nose] }).mask);
+			assert.include(
+				["clear", "black"],
+				gearFor(pid, home, { colors, hurt: [nose] }).mask,
+			);
 			assert.isUndefined(
 				gearFor(pid, home, { colors, hurt: [{ ...nose, ago: 1 }] }).mask,
 			);
