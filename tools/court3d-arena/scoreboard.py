@@ -50,7 +50,9 @@
 #       build_tilt; flare: another's, four alike leaning
 #       out, narrow ones between - see build_flare; wrap: another's, four edge
 #       to edge, a band out over their tops, four more in under them facing
-#       in, one over each end - see build_wrap; or clocks:
+#       in, one over each end - see build_wrap; sweep: another's, one
+#       screen right round a box with round corners, another round its inside
+#       - see build_sweep; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -151,6 +153,9 @@ if STYLE == "wedge":
 
 if STYLE == "flare":
     PX.update(main=20, bar=18, lower=18, name=20, belly=9)
+
+if STYLE == "sweep":
+    PX.update(main=13.5, name=16, belly=6)
 
 
 def hexrgb(h, a=1.0):
@@ -1993,6 +1998,140 @@ def build_wrap():
         for t in (-0.7, 0.7):
             rod((CX + s * (x + 0.5), CY + half * t, b), (CX + s * (x + 0.5), CY + half * t, up), 0.09, "cable", 4)
     return None, ze
+# Toyota Center's own (STYLE=sweep), of 2024: one tall screen right round a
+# long box, its corners tight and round, its sides bowed a little; under it a
+# dark band of small lights; a second screen round the inside, facing in, under
+# a dark ceiling with the team's name across it. The building's name stands on
+# each long side. A wide screen more under the roof at each end. All of it
+# crossed from two or more of the team's seat tour's pictures, whose places
+# are solved from the court's lines, 2026-12-23.
+SWEEP = {
+    # (Half as long, half as deep, the corners' radius, the bow, its foot and top.)
+    "ring": (24.9, 15.4, 2.6, 0.6, 34.8, 64.3),
+    # (Inside, how far in from there: at its foot, at its top; their z; the
+    # ceiling's.)
+    "in": (1.3, 2.6, 32.5, 40.4, 41.6),
+    # (The cloth on the ceiling, half its size; how far off the middle.)
+    "tarp": (21.0, 8.25, 1.7),
+    # (Half as wide, as tall, its foot.)
+    "name": (20.75, 5.2, 64.6),
+    # (Over an end: how far from the middle, half as wide, its foot and top.)
+    "end": (175.0, 21.6, 77.0, 94.0),
+    # (The speakers: out along and across, their top; the middle pair's.)
+    "arrays": (39.5, 22.0, 78.0, 88.0),
+    "hang": 128.0,
+}
+
+
+def sweep_foot(back=0.0, N=6, K=3):
+    """The ring's outline, `back` in from it: each side from the middle of the
+    corner on its left to the middle of the one on its right; how many of its
+    points a side has."""
+    a, b, r, bow = SWEEP["ring"][:4]
+    a, b, r = a - back, b - back, max(0.6, r - back)
+    out = []
+    for ox, oy in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        rx, ry = oy, -ox
+        d, h = (b, a) if oy else (a, b)
+        at = lambda u, o: out.append((CX + ox * o + rx * u, CY + oy * o + ry * u))
+        for i in range(K):
+            t = math.radians(45 * (1 - i / K))
+            at(-h + r - r * math.sin(t), d - r + r * math.cos(t))
+        for i in range(N + 1):
+            t = -1 + 2 * i / N
+            at((h - r) * t, d + bow * (1 - t * t))
+        for i in range(1, K):
+            t = math.radians(45 * i / K)
+            at(h - r + r * math.sin(t), d - r + r * math.cos(t))
+    return out, len(out) // 4
+
+
+def build_sweep():
+    _, b, _, bow, z0, z1 = SWEEP["ring"]
+    up = SWEEP["hang"]
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    ring, m = sweep_foot()
+    n = len(ring)
+    skins = ["mainEnd" if i // m % 2 else "mainLong" for i in range(n)]
+    screens_of(ring, skins, z1 - z0 - 0.1, "main")
+    level(ring, ring, z0, z1, skins, lip=0.05, cap_top=False, cap_bottom=False)
+    # Under it: the dark band, its lights, a pale edge; then in and up, the
+    # screen that faces in.
+    i0, i1, zi, zt, zc = SWEEP["in"]
+    under, edge, foot, top = (sweep_foot(back)[0] for back in (0.9, 0.5, i0, i1))
+    for i in range(n):
+        j = (i + 1) % n
+        o = (*outward(ring[i], ring[j]), 0)
+        q = lambda f, z, g, y: [(*f[i], z), (*f[j], z), (*g[j], y), (*g[i], y)]
+        face(q(ring, z0, under, z0), "housing", (0, 0, -1))
+        face(q(under, zi + 0.5, under, z0), "housing", o)
+        face(q(edge, zi + 0.5, under, zi + 0.5), "plate", (0, 0, 1))
+        face(q(edge, zi, edge, zi + 0.5), "plate", o)
+        face(q(edge, zi, foot, zi), "plate", (0, 0, -1))
+        face(q(ring, z1, top, z1 - 0.4), "trim", (0, 0, 1))
+    # The lamps in the band: in pairs, lit, tipped down a little.
+    region("lamp", 1.0, 1.0, "belly", px=16)
+    for ox, oy in ways:
+        d, h = (b, SWEEP["ring"][0]) if oy else (SWEEP["ring"][0], b)
+        N = 7 if oy else 4
+        for k in range(N):
+            for t in (-1.0, 1.0):
+                w = -h + 3.2 + (2 * h - 6.4) * k / (N - 1) + t
+                f = d + bow * (1 - (w / h) ** 2) - 0.3
+                P = lambda u, v, z: (CX + ox * (f + v) + oy * (w + u), CY + oy * (f + v) - ox * (w + u), z0 + z)
+                box(*(tuple(g(p, q) for p, q in zip(P(-0.75, -0.6, -1.5), P(0.75, -0.05, -0.3))) for g in (min, max)), "cabinet")
+                pts = [P(-0.62, -0.02, -0.42), P(0.62, -0.02, -0.42), P(0.62, -0.08, -1.38), P(-0.62, -0.08, -1.38)]
+                SIDES.append((face(pts, "screen", (ox, oy, -0.1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "lamp"))
+    # (Each side's in its frame, a corner's half at either end of it; from the
+    # middle its left end is the far one's right.)
+    for k, o in enumerate(ways):
+        side = lambda f, z: [(*f[(k * m + i) % n], z) for i in range(m + 1)][::-1]
+        panel(side(foot, zi + 0.12), side(top, zt), "barLong" if o[1] else "barEnd", (-o[0], -o[1]), lip=0.12, thick=0.3)
+    face([(*p, zc) for p in top], "deck", (0, 0, -1))
+    face([(*p, zc + 0.3) for p in top], "deck", (0, 0, 1))
+    for i in range(n):
+        j = (i + 1) % n
+        o = outward(ring[i], ring[j])
+        # (Over it to the ceiling, and its back seen from on top.)
+        for a, c in ((zt, zc), (zc + 0.3, z1 - 0.4)):
+            face([(*top[i], a), (*top[j], a), (*top[j], c), (*top[i], c)], "housing", (-o[0], -o[1], 0))
+    # The ceiling's ribs, the cloth under them.
+    tw, th, off = SWEEP["tarp"]
+    for x in range(-20, 21, 4):
+        for y0, y1 in ((-12.6, off - th - 0.6), (off + th + 0.6, 12.6)):
+            box((CX + x - 0.15, CY + y0, zc - 0.5), (CX + x + 0.15, CY + y1, zc), "trim")
+    region("tarp", 2 * tw, 2 * th, "belly")
+    P = lambda sx, sy: (CX + sx * tw, CY + off + sy * th, zc - 0.7)
+    SIDES.append((face([P(-1, 1), P(1, 1), P(1, -1), P(-1, -1)], "screen", (0, 0, -1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "tarp"))
+    # On top: what it hangs from, its cables; the name on the long sides.
+    truss(box_foot(40, 24), z1 - 0.2, 2.4, "steel")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for x in (10.0, 19.0):
+                x, y = CX + sx * x, CY + sy * 12.0
+                box((x - 0.7, y - 0.6, z1 + 2.2), (x + 0.7, y + 0.6, z1 + 3.8), "cabinet")
+                rod((x, y, z1 + 3.8), (x, y, up), 0.09, "cable", 4)
+    nw, nh, zn = SWEEP["name"]
+    region("name", 2 * nw, nh, "name")
+    for o in (ways[0], ways[2]):
+        name_sign(nw, nh, zn, b + bow - 0.5, o, foot=z1 - 0.2)
+    # The speakers: a long one curling in off each corner, a short one beside it;
+    # a pair back to back over the middle.
+    x, y, t, tm = SWEEP["arrays"]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            speaker(CX + sx * x, CY + sy * y, t, boxes=9, w=4.2, h=1.4, d=2.4, up=up, curl=(0.0, -1.5))
+            speaker(CX + sx * (x - 5.0), CY + sy * (y - 3.6), t - 1.0, boxes=3, w=3.4, h=1.5, d=2.2, up=up, curl=(0.0, 0.0))
+        speaker(CX, CY + sx * 1.6, tm, boxes=11, w=4.4, h=1.45, d=2.4, up=up, curl=(0.0, -0.3))
+    # The two over the ends.
+    d, hw, za, zb = SWEEP["end"]
+    for s in (-1, 1):
+        at = lambda z: [(CX + s * d, CY + s * hw * t, z) for t in (-1, 1)]
+        panel(at(za), at(zb), "wrap", (-s, 0), lip=0.25, thick=1.4)
+        for t in (-0.8, -0.3, 0.3, 0.8):
+            rod((CX + s * (d + 0.7), CY + hw * t, zb), (CX + s * (d + 0.7), CY + hw * t, up), 0.1, "cable", 4)
+        name_sign(12.0, 3.0, zb + 0.7, -d, (-s, 0), foot=zb)
+    return None, z0
 
 
 def build_tower():
@@ -2599,7 +2738,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
