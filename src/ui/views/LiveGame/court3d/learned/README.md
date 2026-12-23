@@ -102,6 +102,20 @@ Blazers': drops on 38 and 69 of 100 ball screens (the real teams 45 and 76),
 55 and 55 without; the league 59 (61), 56 without. `coverW` 0 is without.
 Tools and fits: `/mnt/project-files/threads/called-coverages`.
 
+**As deep off the ball as NBA defenders** (`depth.ts`, `scoreDepth` in
+`engine.ts`). The mover was fitted a decision at a time, and playing on from its
+own it sinks: defenders off the ball crowded 8 to 12 ft from the rim, 0.4 ft
+deeper than NBA ones with the men and the ball where they were, 0.8 with the
+ball past the arc, and that much farther off their men. `place.ts` holds how far
+out of his place he is, not which way. So each foot a move takes him toward the
+rim counts so much against it, by where the ball is - less for the last man
+back, and the other way about while the ball comes in at the rim, when NBA
+defenders sank and ours less. Fitted by replaying 4 games' half courts till they
+stood as 81 SportVU games' did. On 4 others, off his own man against NBA men so
+placed: 0.44 ft too far before, 0.10 after; no more ground covered, and as many
+of them by the rim on a drive. `depthW` 0 is without. Tools:
+`/mnt/project-files/threads/off-ball-guard`.
+
 **The screen played out** (`r.*` in `engine.bin`, `screenOut` in `nets.ts`,
 `screenSet` in `engine.ts`). Every ball screen, planned or not, is seen as
 it is set - the action labeller's test, by the tenth: a mate off the ball on

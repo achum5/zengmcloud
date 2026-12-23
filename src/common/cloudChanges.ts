@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1898,
+		n: 1900,
 		date: "2026-12-23",
 		text: "3D games on phones should stutter less. The phone could be building the next live game in the background the whole time you watched one, and now it never does that while a 3D game is playing. A game that was already built when you open it also gets ready on its own opening picture, so it starts sooner and without the freeze in its first second.",
+	},
+	{
+		n: 1899,
+		date: "2026-12-23",
+		text: "3D games: defenders away from the ball stay a lot closer to their men, much nearer to how NBA defenders guard. They used to drift back into a crowd in front of the rim, most of all with the ball out past the arc. Now they stand up at their men, and still drop to the rim when somebody drives.",
+	},
+	{
+		n: 1898,
+		date: "2026-12-23",
+		text: "3D games: a player who catches the ball on the run and goes straight up with it no longer shoots across the floor faster than a person can run, or jumps a couple of feet on the way.",
 	},
 	{
 		n: 1897,
