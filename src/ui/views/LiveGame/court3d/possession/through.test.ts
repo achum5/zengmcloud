@@ -2142,6 +2142,29 @@ describe("closing out through the shot", () => {
 		to: { x: 60, y: 25 },
 		anim: "closeout",
 	});
+	test("a closeout respects the drive before lift", () => {
+		const shooter = shooterAt(48, 28.5);
+		shooter.moves = [{
+			...run(200, 1700, 48, 66), anim: "dribble",
+			from: { x: 48, y: 28.5 }, to: { x: 66, y: 28.5 },
+			steady: true, v0: 12, v1: 12,
+		}];
+		shooter.acts.push(act(1500, 2500, "shoot", { jump: [0.2, 0.8, 1.4] }));
+		const man = defender([closeout()], [contest]);
+		const gap = () => {
+			let min = Infinity;
+			for (let t = 200; t <= 1700; t++) {
+				const a = spotAt(shooter, t);
+				const b = spotAt(man, t);
+				min = Math.min(min, Math.hypot(a.x - b.x, a.y - b.y));
+			}
+			return min;
+		};
+		assert.isAbove(gap(), 1.5);
+		const pullUp: BallSeg[] = [{ kind: "hold", t0: 0, pid: 1, style: "dribble" }, shot[1]!];
+		assert.strictEqual(throughContests(new Map([[1, shooter], [2, man]]), pullUp), 1);
+		assert.isAtLeast(gap(), 1.5);
+	});
 	const nearestTo = (
 		tr: Track,
 		P: { x: number; y: number },

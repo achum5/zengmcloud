@@ -1016,6 +1016,7 @@ const clearBrake = (
 type FlightPoint = { t: number; x: number; y: number };
 
 type UpThrough = {
+	approachOpponent?: ReadonlyMap<number, Track>;
 	followRelease?: boolean;
 	lateFlight?: { shooter: Track; land: number };
 	landingBrake?: Pick<Move, "from" | "to"> & { start: number; end: number; shooter: Track };
@@ -1361,6 +1362,20 @@ const upThrough = (
 				if (earlier < go &&
 					runShape(Lin, (reach - earlier) / 1000, 0, v).vc <= TOP_RUN) {
 					go = earlier;
+				}
+			}
+			// A later arrival can cut across the drive before the rise.
+			// Test the actual paced approach, including a stop and restart.
+			const opponent = o.approachOpponent;
+			if (opponent) {
+				const approach = {
+					...m, t0: go, t1: reach, to: target, v1: v,
+					from: halt?.Q ?? m.from, v0: halt ? undefined : m.v0,
+				};
+				if ((halt && !driveStrideClear(opponent, tr, {
+					t0: m.t0, t1: halt.t, from: m.from, to: halt.Q, anim: m.anim, v0,
+				})) || !driveStrideClear(opponent, tr, approach)) {
+					continue;
 				}
 			}
 			const Y = Pt(X.x + w.x * v * air, X.y + w.y * v * air);
@@ -1830,6 +1845,9 @@ export const throughContests = (
 		// (How long he had it: off a quick catch, or held.)
 		const j = controlStartIndex(ball, k, f.from.pid);
 		const quick = r - (ball[j]?.t0 ?? r) < QUICK;
+		const approachOpponent = lastDribbleBefore(ball, k, shooter.pid) >= 0
+			? new Map([[shooter.pid, shooter]])
+			: undefined;
 		for (const tr of tracks.values()) {
 			if (tr.team === shooter.team) {
 				continue;
@@ -1877,6 +1895,7 @@ export const throughContests = (
 			const start = Math.max(lift ?? r, takeoff);
 			const end = Math.min(land ?? r, down);
 			const o: UpThrough = {
+				approachOpponent,
 				riseStart: lift !== undefined && lift < Math.min(takeoff, r) &&
 					(takeoff <= r || approachEnd > r)
 					? { ...spotAt(shooter, lift), t: lift }
@@ -2095,6 +2114,11 @@ const lungeThrough = (
 			if (arrival >= off || arrival <= arrive.t1 || peakAt(arrival) > TOP_RUN) {
 				return false;
 			}
+		}
+		if (o.approachOpponent && !driveStrideClear(o.approachOpponent, tr, {
+			...arrive, to: P, t1: arrival, v1: undefined,
+		})) {
+			return false;
 		}
 		const was = moves.map((m) => ({ ...m }));
 		arrive.to = { ...P };
