@@ -152,7 +152,11 @@ const carriedAt = (
 ): Carried | undefined => {
 	const had = w.carried;
 	if (had?.plan !== plan) {
-		w.carried = { plan, g: [NaN, NaN], at: [undefined, undefined] };
+		w.carried = {
+			plan,
+			g: [Number.NaN, Number.NaN],
+			at: [undefined, undefined],
+		};
 	}
 	const kept = w.carried!;
 	const k = g & 1;
