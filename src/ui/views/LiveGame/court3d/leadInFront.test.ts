@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
 import {
+	cityAt,
 	coverOf,
 	type Front,
 	frontGraphic,
@@ -7,9 +8,7 @@ import {
 	frontOn,
 	type FrontSees,
 	type FrontTurn,
-	placeUp,
 	skipFront,
-	viewOf,
 } from "./leadInFront.ts";
 
 const STEP = 16;
@@ -55,57 +54,37 @@ const run = (
 };
 
 describe("the lead-in up to the arena", () => {
-	test("a quick device: each of it once, the same order, under half a minute", () => {
+	test("a quick device: one short look at the city, straight on, on the arena in a dozen seconds", () => {
 		const { order, from } = run(() => ({}));
 		assert.deepEqual(order, [
 			"black",
-			"place",
-			"matchup",
-			"card0",
+			"city",
 			"title",
 			"shut",
 			"hold",
 			"open",
 			"gone",
 		]);
-		assert.isBelow(from("gone"), 24_000);
+		assert.isBelow(from("title") - from("city"), 4000);
+		assert.isBelow(from("gone"), 12_000);
 	});
 
-	test("a slow one: more of the cards over the city till the game is there, then on - the card up long enough to read", () => {
-		const { order, from } = run((t) => ({ ready: t > 33_000 }));
-		assert.deepEqual(order.slice(0, 6), [
+	test("a slow one: the same, no more of the city however long it takes - the cards over the doors till the game is there, the last up long enough to read", () => {
+		const { order, from } = run((t) => ({ ready: t > 26_000 }));
+		assert.deepEqual(order, [
 			"black",
-			"place",
-			"matchup",
+			"city",
+			"title",
+			"shut",
 			"card0",
 			"card1",
 			"card2",
-		]);
-		assert.deepEqual(order.slice(-5), [
-			"title",
-			"shut",
 			"hold",
 			"open",
 			"gone",
 		]);
-		assert.isBelow(from("title"), 33_000 + 6000);
-	});
-
-	test("very slow, or no cards: round again, never two of the same in a row, never stuck on nothing", () => {
-		for (const cards of [0, 1, 5]) {
-			const { order } = run((t) => ({ cards, ready: t > 90_000 }), {
-				most: 100_000,
-			});
-			const over = order.slice(1, order.indexOf("title"));
-			assert.isAbove(over.length, 10, `${cards}`);
-			for (const [i, k] of over.entries()) {
-				assert.notStrictEqual(k, over[i - 1]);
-			}
-			assert.strictEqual(
-				new Set(over.filter((k) => k.startsWith("card"))).size,
-				cards,
-			);
-		}
+		assert.isAtLeast(from("hold") - from("card2"), 5200);
+		assert.isBelow(from("hold"), 26_000 + 6000);
 	});
 
 	test("the doors stay shut till the arena is up behind them", () => {
@@ -115,7 +94,7 @@ describe("the lead-in up to the arena", () => {
 	});
 
 	test("skipped: the doors shut at once, and open as soon as they can", () => {
-		for (const skipAt of [500, 3000, 9000, 14_000, 19_000]) {
+		for (const skipAt of [500, 2000, 4000, 6000, 8000]) {
 			const { order, from } = run(() => ({}), { skipAt });
 			assert.isBelow(from("gone") - skipAt, 2600, `${skipAt}`);
 			assert.deepEqual(order.slice(-3), ["hold", "open", "gone"]);
@@ -165,9 +144,7 @@ describe("the lead-in up to the arena", () => {
 		assert.deepEqual(order, [
 			"black",
 			"title",
-			"place",
-			"matchup",
-			"card0",
+			"city",
 			"shut",
 			"hold",
 			"open",
@@ -176,17 +153,17 @@ describe("the lead-in up to the arena", () => {
 	});
 
 	test("a film lost on the way: on without it", () => {
-		const { order } = run((t) => ({ film: t > 6000 ? "none" : "here" }));
+		const { order, from } = run((t) => ({ film: t > 2000 ? "none" : "here" }));
 		assert.deepEqual(order, [
 			"black",
-			"place",
-			"matchup",
+			"city",
 			"title",
 			"shut",
 			"hold",
 			"open",
 			"gone",
 		]);
+		assert.isBelow(from("title"), 2100);
 	});
 
 	test("a game come to partway: the doors alone, open the moment it is up", () => {
@@ -224,7 +201,7 @@ describe("the lead-in up to the arena", () => {
 		assert.deepEqual(seen, ["moving", "still", "none"]);
 	});
 
-	test("one graphic at a time, each up and down inside its own turn", () => {
+	test("nothing over the city; one graphic at a time over the doors, each up and down inside its own turn", () => {
 		const f = frontOf();
 		let last: string | undefined;
 		const ups: string[] = [];
@@ -235,21 +212,22 @@ describe("the lead-in up to the arena", () => {
 				ready: f.t > 24_000,
 				there: f.doors,
 			});
-			const g = placeUp(f) ? "place" : frontGraphic(f);
-			assert.isFalse(placeUp(f) && frontGraphic(f) !== undefined);
+			const g = frontGraphic(f);
+			assert.isFalse(f.city && g !== undefined);
 			if (g !== last && g !== undefined) {
 				assert.isUndefined(last);
 				ups.push(g);
 			}
 			last = g;
 		}
-		assert.deepEqual(ups, ["place", "matchup", "card0", "card1"]);
+		assert.deepEqual(ups, ["card0", "card1"]);
 	});
 
-	test("the city's views: never the same one twice running, on from end to end, and never past it", () => {
+	test("the city: on the move all the while it is up, and gone for good under the title's ball", () => {
 		const f = frontOf();
-		let was = viewOf(f, 2);
-		let n = -1;
+		let was = -1;
+		let ups = 0;
+		let up = false;
 		while (f.t < 70_000) {
 			frontOn(f, STEP, {
 				film: "here",
@@ -257,18 +235,14 @@ describe("the lead-in up to the arena", () => {
 				ready: false,
 				there: false,
 			});
-			const v = viewOf(f, 2);
-			assert.isTrue(v.u >= 0 && v.u <= 1);
-			if (f.view.n !== n) {
-				if (n >= 0) {
-					assert.notStrictEqual(v.shot, was.shot);
-				}
-				n = f.view.n;
-			} else {
-				// (No jump along it.)
-				assert.isBelow(Math.abs(v.u - was.u), 0.01);
+			if (f.city) {
+				const u = cityAt(f);
+				assert.isTrue(u > was && u < 1);
+				was = u;
 			}
-			was = v;
+			ups += f.city && !up ? 1 : 0;
+			up = f.city;
 		}
+		assert.strictEqual(ups, 1);
 	});
 });
