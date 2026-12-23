@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2029,
+		date: "2026-12-23",
+		text: "3D games: pick and rolls move more like the NBA's. Ball handlers come into a screen quicker, a player coming for a handoff runs to it at full speed instead of drifting over, and a shooter hurrying to his spot no longer slides there faster than anyone can run.",
+	},
+	{
 		n: 2028,
 		date: "2026-12-23",
 		text: "3D faces: players have real jaws and chins. They no longer cave in from the cheeks to a tiny chin: every head's jaw is as wide as real NBA players' are, and each player still has his own, from narrow to square.",
