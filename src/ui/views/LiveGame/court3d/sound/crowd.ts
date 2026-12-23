@@ -1,15 +1,10 @@
 import type { Call, CourtTimeline } from "../director.ts";
-import {
-	deadSpansOf,
-	endSpotAt,
-	floorSpotOf,
-	seatsAt,
-	tensionAt,
-} from "../evaluate.ts";
+import { endSpotAt, floorSpotOf, seatsAt, tensionAt } from "../evaluate.ts";
 import { lastT0 } from "../dribbleClock.ts";
 import { hash01 } from "./mix.ts";
 import { rimPt, type Side, switchedAt, withBaskets } from "../geometry.ts";
 import { inBreak } from "../reviews.ts";
+import { LINE_LET_GO, stopAt } from "./stops.ts";
 
 // THE CROWD: how loud the building is and what it lets out, from what the
 // game already knows - how tense it is late (the timeline's tension), how
@@ -583,10 +578,8 @@ export const flightAt = (tl: CourtTimeline, t: number): Flight | undefined => {
 	return k >= 0 ? c.flights[k] : undefined;
 };
 
-// AT THE LINE (see Crowd's lines): a free throw is let go about this long
-// before the play-by-play has it decided (ms); the building comes round to
-// it over so long either side.
-const LINE_LET_GO = 700;
+// AT THE LINE (see Crowd's lines): the building comes round to it over so
+// long either side (ms).
 const LINE_EASE = 700;
 const LINE_HUSH = 0.14;
 const LINE_NOISE = 0.18;
@@ -624,8 +617,10 @@ const stirAt = (tl: CourtTimeline, t: number): number => {
 	const was = k > 0 && back < 1 ? stirred(from - tl.poss[k - 1]![0]) : 0;
 	return was > now ? was + (now - was) * back : now;
 };
-const LULL = 0.55;
-const LULL_MS = 2500;
+// (The crowd itself: most of the quiet between plays is the microphones'
+// - see mics.ts - and it is at its loudest about a whistle just after it.)
+const LULL = 0.3;
+const LULL_MS = 8000;
 
 export const levelAt = (
 	tl: CourtTimeline,
@@ -644,10 +639,9 @@ export const levelAt = (
 	}
 	// Between plays, sat back down: quieter the longer nothing goes on.
 	const live = base;
-	const dead = deadSpansOf(tl);
-	const d = lastAt(dead, t, (x) => x[0]!);
-	if (d >= 0 && t < dead[d]![1]!) {
-		base *= 1 - LULL * Math.min(1, (t - dead[d]![0]!) / LULL_MS);
+	const stop = stopAt(tl, t);
+	if (stop && t < stop[1]) {
+		base *= 1 - LULL * Math.min(1, (t - stop[0]) / LULL_MS);
 	}
 	// A man at the line.
 	const ln = lastAt(c.lines, t + LINE_EASE, (x) => x.a);

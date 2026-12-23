@@ -315,9 +315,10 @@ import {
 import { pow, sameEverywhere } from "./sameMath.ts";
 import {
 	floorRoll,
-	floorRollSpan,
-	roomOnFloor,
 	type FloorRoll,
+	floorRollSpan,
+	OUT_CAP,
+	roomOnFloor,
 } from "./floorRoll.ts";
 import {
 	callOrder,
@@ -3867,9 +3868,6 @@ const BIG_SPOTS = [
 // Past a line: out of bounds.
 const outOfPlay = (p: Pt) =>
 	p.x < 0 || p.x > COURT_W || p.y < 0 || p.y > COURT_H;
-// The furthest past a line a loose ball ends up (feet): into the front row,
-// no further.
-const OUT_CAP = 4;
 
 // A way off the rim a rebound really goes: out in front of it, or off to
 // its side - never back through the glass behind it (at most this far round

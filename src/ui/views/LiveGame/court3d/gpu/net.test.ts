@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { MAX_KNOTS, type Net, parseNet } from "./net.ts";
+import { CORD_THICK, flatNet, MAX_KNOTS, type Net, parseNet } from "./net.ts";
 
 // The net as net.py exports it.
 const load = async (): Promise<Net> => {
@@ -27,6 +27,34 @@ describe("the net built in Blender", () => {
 		for (let p = 0; p < n.points; p++) {
 			assert.isBelow(v.getUint16(p * 16, true), knots);
 			assert.isBelow(v.getUint16(p * 16 + 2, true), knots);
+		}
+	});
+
+	test("has the same cords far off, each flat", async () => {
+		const n = await load();
+		const cords = ({ data, index }: Pick<Net, "data" | "index">) => {
+			const v = new DataView(data.buffer, data.byteOffset);
+			const on = new Set<string>();
+			for (const i of index) {
+				const [a, b] = [
+					v.getUint16(i * 16, true),
+					v.getUint16(i * 16 + 2, true),
+				];
+				if (a !== b) {
+					on.add(`${a} ${b}`);
+				}
+			}
+			return on;
+		};
+		const flat = flatNet(n);
+		assert.deepEqual(cords(flat), cords(n));
+		assert.strictEqual(flat.index.length, cords(n).size * 6);
+		assert.isBelow(flat.index.length, n.index.length / 10);
+		// (As thick as they are: feet, across.)
+		const v = new DataView(flat.data.buffer);
+		for (let p = 0; p < flat.points; p++) {
+			const thick = 2 * Math.abs(v.getInt16(p * 16 + 6, true)) * n.unit;
+			assert.approximately(thick, CORD_THICK, 0.008);
 		}
 	});
 

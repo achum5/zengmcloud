@@ -21,6 +21,10 @@ const HOP_LEAST = 2.5;
 // How hard it slows rolling (feet a second, a second).
 const ROLL_DECEL = 2;
 
+// The furthest past a line a loose ball ends up (feet): into the front row,
+// no further.
+export const OUT_CAP = 4;
+
 export type FloorRoll = {
 	// Its way along the floor (a unit).
 	ux: number;
@@ -92,6 +96,25 @@ const wallHit = (r: FloorRoll) => {
 		return { s: s + t, z: BALL_R, vz: 0 };
 	}
 	return undefined;
+};
+// (For the sound of it: how long after, and how fast it was going - feet a
+// second.)
+export const wallHitAt = (
+	r: FloorRoll,
+): { s: number; fast: number } | undefined => {
+	const hit = wallHit(r);
+	if (!hit) {
+		return undefined;
+	}
+	const { hops, roll } = hopsOf(r);
+	let s = 0;
+	for (const k of hops) {
+		s += k.s;
+		if (hit.s <= s) {
+			return { s: hit.s, fast: Math.hypot(k.h, hit.vz) };
+		}
+	}
+	return { s: hit.s, fast: Math.max(0, roll - r.decel * (hit.s - s)) };
 };
 const dropS = (z: number, vz: number) =>
 	(vz + Math.sqrt(vz * vz + 2 * GRAVITY * Math.max(0, z - BALL_R))) / GRAVITY;

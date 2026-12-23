@@ -19,7 +19,9 @@ import {
 	STREET_TOPS,
 } from "../streetWear.ts";
 import {
+	asKept,
 	lodsKept,
+	lodsMade,
 	lodsToKeep,
 	streetLodsKept,
 	streetLodsOf,
@@ -33,14 +35,21 @@ test(
 	async () => {
 		await loadMesh();
 		const m = meshData()!;
-		const made = coarserMadeHere(m);
+		const made = lodsMade(m);
 		// (His uniform's at least, and out of it.)
 		expect(made.length).toBeGreaterThanOrEqual(2);
 		expect(BODY_LODS.map((l) => [l.wear, l.key])).toEqual(
 			made.map((l) => [l.wear, l.key]),
 		);
-		for (const [i, l] of lodsToKeep(m).entries()) {
-			expect(BODY_LODS[i]).toEqual(l);
+		for (const [i, l] of made.entries()) {
+			expect(BODY_LODS[i]).toEqual(asKept(l));
+			// (And no face of them between two points: nothing to see, and the
+			// card is sent it all the same.)
+			for (const { tris } of l.made) {
+				for (let t = 0; t < tris.length; t += 3) {
+					expect(new Set(tris.slice(t, t + 3)).size).toBe(3);
+				}
+			}
 		}
 		// (And a game's are those, to the face.)
 		const game = coarserMadeHere(m, true);
@@ -80,8 +89,8 @@ test("his jean jacket hangs open however small he is", async () => {
 	const wear =
 		STREET_WEAR + STREET_TOPS.indexOf("denim") * STREET_BOTTOMS.length;
 	const P = restOf(m);
-	const [{ made }] = coarserMadeHere(m, false, [wear]) as [
-		ReturnType<typeof coarserMadeHere>[number],
+	const [{ made }] = lodsMade(m, [wear]) as [
+		ReturnType<typeof lodsMade>[number],
 	];
 	expect(made.length).toBeGreaterThan(2);
 	// (Not the last two: no man himself is drawn with them - men.ts COARSER.)
