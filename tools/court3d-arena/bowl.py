@@ -768,7 +768,7 @@ MATS = {
     "concourse": mat_emit("concourse", (1.0, 0.8, 0.58, 1), float(os.environ.get("CONCOURSE", "0.35"))),
     "tunnelWall": mat_diffuse("tunnelWall", hexrgb(os.environ.get("TWALL", "#24221f"))),
     "roof": mat_diffuse("roof", hexrgb("#141519")),
-    "steel": mat_diffuse("steel", hexrgb("#3e4148")),
+    "steel": mat_diffuse("steel", hexrgb(SPEC.get("STEEL", "#3e4148"))),
     "fixture": mat_emit("fixture", (1.0, 0.97, 0.92, 1), 60.0),
     "portal": mat_emit("portal", (1.0, 0.82, 0.62, 1), float(os.environ.get("PORTAL", "0.8"))),
     "banner0": mat_diffuse("banner0", hexrgb("#1f2a44")),
@@ -3105,30 +3105,49 @@ elif ROOF == "frames":
 elif not SHELL:
     # The deck, in squares (its light baked at each corner: brighter over the
     # court than out over the stands).
+    # (ROOF_ARCH, American Airlines Center's: how far the roof and its trusses
+    # come down from the middle to 190 ft along the court, 160 across it.)
+    ROOF_ARCH = SPEC.get("ROOF_ARCH")
+    sag = (lambda x, y: ROOF_ARCH[0] * ((x - COURT_W / 2) / 190.0) ** 2 + ROOF_ARCH[1] * ((y - 25.0) / 160.0) ** 2) if ROOF_ARCH else (lambda x, y: 0.0)
     RG = 20.0
     gx = np.linspace(BX0, BX1, int(math.ceil((BX1 - BX0) / RG)) + 1)
     gy = np.linspace(BY0, BY1, int(math.ceil((BY1 - BY0) / RG)) + 1)
     for i in range(len(gx) - 1):
         for j in range(len(gy) - 1):
-            face("roof", [(gx[i], gy[j], ZROOF), (gx[i + 1], gy[j], ZROOF), (gx[i + 1], gy[j + 1], ZROOF), (gx[i], gy[j + 1], ZROOF)], (0, 0, -1))
+            face("roof", [(x, y, ZROOF - sag(x, y)) for x, y in ((gx[i], gy[j]), (gx[i + 1], gy[j]), (gx[i + 1], gy[j + 1]), (gx[i], gy[j + 1]))], (0, 0, -1))
     # The trusses across it: top and bottom chords, the web between them
     # (verticals and diagonals); the purlins along it from truss to truss under
     # the deck.
-    TRUSS_X = [float(x) for x in np.arange(-110, 210, 34)]
+    # (TRUSS_RUN: from where to where along the court, if not that far.)
+    TRUSS_RUN = SPEC.get("TRUSS_RUN")
+    TRUSS_X = [float(x) for x in (np.linspace(*TRUSS_RUN, int(round((TRUSS_RUN[1] - TRUSS_RUN[0]) / 34)) + 1) if TRUSS_RUN else np.arange(-110, 210, 34))]
     TOP, BOT = ZROOF - 2, ZROOF - 14
     # (TRUSS_PANEL: its web that long a panel.)
     PANEL = SPEC.get("TRUSS_PANEL", 12.0)
+
+    def chord(a, b, w, h, step):
+        # A chord, bent along the roof's own arch in pieces of a step.
+        if not ROOF_ARCH:
+            beam("steel", a, b, w, h, step=step)
+            return
+        n = max(1, int(math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / 24.0)))
+        pts = [tuple(p + (q - p) * i / n for p, q in zip(a, b)) for i in range(n + 1)]
+        pts = [(x, y, z - sag(x, y)) for x, y, z in pts]
+        for p, q in zip(pts, pts[1:]):
+            beam("steel", p, q, w, h)
+
     for x in TRUSS_X:
-        beam("steel", (x, BY0 + 10, TOP), (x, BY1 - 10, TOP), 1.4, 1.4, step=PANEL)
-        beam("steel", (x, BY0 + 10, BOT), (x, BY1 - 10, BOT), 1.4, 1.4, step=PANEL)
+        chord((x, BY0 + 10, TOP), (x, BY1 - 10, TOP), 1.4, 1.4, PANEL)
+        chord((x, BY0 + 10, BOT), (x, BY1 - 10, BOT), 1.4, 1.4, PANEL)
         ys = np.arange(BY0 + 10, BY1 - 10, PANEL)
         for i, y in enumerate(ys[:-1]):
             z0, z1 = (TOP, BOT) if i % 2 else (BOT, TOP)
-            beam("steel", (x, y, z0), (x, ys[i + 1], z1), 0.6, 0.6)
-            beam("steel", (x, y, BOT + 0.7), (x, y, TOP - 0.7), 0.5, 0.5)
+            sa, sb = sag(x, y), sag(x, ys[i + 1])
+            beam("steel", (x, y, z0 - sa), (x, ys[i + 1], z1 - sb), 0.6, 0.6)
+            beam("steel", (x, y, BOT + 0.7 - sa), (x, y, TOP - 0.7 - sa), 0.5, 0.5)
     for xa, xb in zip(TRUSS_X, TRUSS_X[1:]):
         for y in np.arange(BY0 + 16, BY1 - 10, 24):
-            beam("steel", (xa + 0.7, y, TOP - 1.2), (xb - 0.7, y, TOP - 1.2), 0.5, 1.0, step=PANEL)
+            beam("steel", (xa + 0.7, y, TOP - 1.2 - sag(xa, y)), (xb - 0.7, y, TOP - 1.2 - sag(xb, y)), 0.5, 1.0, step=PANEL)
     # (TRUSS_GRID - Cleveland's: trusses the other way too, along the court,
     # as deep - a space frame of steel, not ribs; TRUSS_GRID_Y ft apart.)
     if SPEC.get("TRUSS_GRID"):
@@ -3137,15 +3156,16 @@ elif not SHELL:
             if not BY0 + 12 < y < BY1 - 12:
                 continue
             for z in (TOP, BOT):
-                beam("steel", (TRUSS_X[0], y, z), (TRUSS_X[-1], y, z), 0.9, 0.9, step=17.0)
+                chord((TRUSS_X[0], y, z), (TRUSS_X[-1], y, z), 0.9, 0.9, 17.0)
             for xa, xb in zip(TRUSS_X, TRUSS_X[1:]):
                 xm = (xa + xb) / 2
-                beam("steel", (xa, y, BOT), (xm, y, TOP), 0.6, 0.6)
-                beam("steel", (xm, y, TOP), (xb, y, BOT), 0.6, 0.6)
-                beam("steel", (xm, y, BOT), (xm, y, TOP), 0.5, 0.5)
+                sa, sm, sb = sag(xa, y), sag(xm, y), sag(xb, y)
+                beam("steel", (xa, y, BOT - sa), (xm, y, TOP - sm), 0.6, 0.6)
+                beam("steel", (xm, y, TOP - sm), (xb, y, BOT - sb), 0.6, 0.6)
+                beam("steel", (xm, y, BOT - sm), (xm, y, TOP - sm), 0.5, 0.5)
                 # (Across the bay's foot, corner to corner.)
                 if y + GRID_Y < BY1 - 12:
-                    beam("steel", (xa, y, BOT), (xb, y + GRID_Y, BOT), 0.4, 0.4)
+                    beam("steel", (xa, y, BOT - sa), (xb, y + GRID_Y, BOT - sag(xb, y + GRID_Y)), 0.4, 0.4)
     # CEILING "vaults": the roof's underside in grey vaults between the
     # trusses, VAULTS a bay, each from under the top chords up to the deck -
     # in pieces 10 ft along, so its light is baked down each.
@@ -3161,7 +3181,7 @@ elif not SHELL:
                 prof = [(x0 + (x1 - x0) * k / VSEG, VZ0 + (VZ1 - VZ0) * math.sin(math.pi * k / VSEG)) for k in range(VSEG + 1)]
                 for (pa, za), (pb, zb) in zip(prof, prof[1:]):
                     for ya, yb in zip(vy, vy[1:]):
-                        face("ceiling", [(pa, ya, za), (pb, ya, zb), (pb, yb, zb), (pa, yb, za)], (0, 0, -1))
+                        face("ceiling", [(x, y, z - sag(x, y)) for x, y, z in ((pa, ya, za), (pb, ya, zb), (pb, yb, zb), (pa, yb, za))], (0, 0, -1))
     # The catwalk: a ring of grating over the floor (a toe board and two rails
     # each side, posts every 6 ft), hung from the trusses' bottom chords - and
     # where it runs along a truss's bay, from struts across the bay - the court
@@ -3212,7 +3232,7 @@ elif not SHELL:
         for hx, hy in hang:
             for sd in (-1, 1):
                 px, py = hx + ox * sd * (CWW / 2 + 0.15), hy + oy * sd * (CWW / 2 + 0.15)
-                pipe("steel", (px, py, CZ - 0.1), (px, py, BOT - 0.7), 0.06, 4, step=7)
+                pipe("steel", (px, py, CZ - 0.1), (px, py, BOT - 0.7 - sag(px, py)), 0.06, 4, step=7)
                 beam("steel", (px - ox * sd * 0.4, py - oy * sd * 0.4, CZ - 0.25), (px + ox * sd * 0.2, py + oy * sd * 0.2, CZ - 0.25), 0.3, 0.2)
     LIGHTS = []
     for (xa, ya), (xb, yb) in CW_LEGS:
@@ -3266,12 +3286,12 @@ elif not SHELL:
         y0, y1 = (Y0 + Y1 - BANNERS_LONG) / 2 - 1, (Y0 + Y1 + BANNERS_LONG) / 2 + 1
         pipe("steel", (end_x, y0, end_z), (end_x, y1, end_z), 0.2, 8, step=12)
         for y in np.linspace(y0 + 1, y1 - 1, 7):
-            pipe("steel", (end_x, y, end_z), (end_x, y, BOT - 0.7), 0.06, 4)
+            pipe("steel", (end_x, y, end_z), (end_x, y, BOT - 0.7 - sag(end_x, y)), 0.06, 4)
     if not BANNERS_END or BANNERS_END_Z:
         pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
         for x in TRUSS_X:
             if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
-                pipe("steel", (x, BAN_Y, BATTEN_Z), (x, BAN_Y, BOT - 0.7), 0.06, 4)
+                pipe("steel", (x, BAN_Y, BATTEN_Z), (x, BAN_Y, BOT - 0.7 - sag(x, BAN_Y)), 0.06, 4)
 
 
 if SHELL:

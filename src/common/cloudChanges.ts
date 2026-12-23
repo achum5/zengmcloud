@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1876,
+		n: 1877,
 		date: "2026-12-22",
 		text: "Nightly Recap story: on a game, the button by the X now opens that game's box score. The full recap video is still there, from the play button on the story's first and last pages.",
+	},
+	{
+		n: 1876,
+		date: "2026-12-22",
+		text: "3D games: Dallas plays in its own arena now, the real building level by level: its stacked decks, the bowed scoreboard with more screens tucked underneath, and the big video boards over both ends. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
 	},
 	{
 		n: 1875,

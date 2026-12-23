@@ -35,6 +35,8 @@
 #       right round - see build_round; bay: another's, four bowed ones under a
 #       ring, more out over the stands - see build_bay; rings: another's, two rings
 #       over four curved screens, a ball in the middle - see build_rings;
+#       skirt: another's, four bowed screens, a strip of them under it, more
+#       inside, one over each end - see build_skirt;
 #       bow: another's, two long ones bent in at the middle, two more bent out over
 #       them - see build_bow; loop: another's, four screens round a drum between
 #       two rings - see build_loop; or clocks:
@@ -115,6 +117,8 @@ if STYLE == "rings":
 if STYLE == "loop":
     PX.update(main=16.5, bar=20, name=19, lower=18)
 
+if STYLE == "skirt":
+    PX.update(main=13.6, lower=14, name=16)
 if STYLE == "bay":
     # (Its screens the biggest of all, and so many: no more pixels in all.)
     PX.update(main=10.8, bar=14, name=14)
@@ -485,9 +489,11 @@ def rod(a, b, r, mat, n=6):
         face([tuple(a + o0 * r), tuple(a + o1 * r), tuple(b + o1 * r), tuple(b + o0 * r)], mat, tuple(om))
 
 
-def speaker(x, y, top, boxes=6, w=3.4, h=1.15, d=2.1, up=CZ + 2):
+def speaker(x, y, top, boxes=6, w=3.4, h=1.15, d=2.1, up=CZ + 2, curl=(1.5, 2.2)):
     """A line array at (x, y) hung from `top`, facing out from the board, its
-    cables going `up`."""
+    cables going `up`; curl: how far each box tips under the one over it
+    (degrees: the first, how much more each one on; less than nothing, back
+    under the board)."""
     fx, fy = norm2(x - CX, y - CY)
     ax = (fx, fy, 0.0)
     ay = (-fy, fx, 0.0)
@@ -497,14 +503,16 @@ def speaker(x, y, top, boxes=6, w=3.4, h=1.15, d=2.1, up=CZ + 2):
     for s in (-1, 1):
         px, py = x + ay[0] * s * w * 0.4, y + ay[1] * s * w * 0.4
         rod((px, py, zb + 0.3), (px, py, up), 0.05, "cable", 4)
-    # The boxes: each hinged at its back top on the one over it.
+    # The boxes: each hinged on the one over it at its back top (curling back
+    # under the board, at its front).
     tilt = 0.0
-    hinge = Vector((x - fx * d * 0.5, y - fy * d * 0.5, zb))
+    e = -1 if curl[1] < 0 else 1
+    hinge = Vector((x - fx * e * d * 0.5, y - fy * e * d * 0.5, zb))
     for k in range(boxes):
-        tilt += math.radians(1.5 + 2.2 * k)
+        tilt += math.radians(curl[0] + curl[1] * k)
         down = Vector((fx * math.sin(tilt), fy * math.sin(tilt), -math.cos(tilt)))
         fwd = Vector((fx * math.cos(tilt), fy * math.cos(tilt), math.sin(tilt)))
-        c = hinge + fwd * (d / 2) + down * (h / 2)
+        c = hinge + fwd * (e * d / 2) + down * (h / 2)
         # Wider at the front, a trapezoid seen from above: kept a box, the
         # grille on its front.
         oriented_box(tuple(c), tuple(fwd), ay, tuple(-down), d / 2, w / 2, h / 2 * 0.96, ("grille", "cabinet"))
@@ -1343,6 +1351,102 @@ def facing_way(foot, i, half):
     return "End" if max(abs(a[1] - CY), abs(b[1] - CY)) < half else None
 
 
+# American Airlines Center's own (STYLE=skirt): four big screens, a little
+# bowed, nearly touching at the corners (26.25 x 44.29 ft along the court,
+# 26.25 x 31.17 across it), the building's name standing on each; set in under
+# them a strip of screens right round, leaning in toward its foot; behind that
+# a ring of screens facing in, tipped down to the floor. A long one (72.44 x
+# 21.5 ft) on the wall over each end, a sign on it too. The sizes: the maker's
+# figures; where it hangs, the strip, the speakers round it: from three photos
+# whose cameras are solved from the court's lines, 2026-12-22.
+SKIRT = {
+    "z": (44.4, 70.65),
+    # (Half as wide, how far out its ends are, how much more its middle.)
+    "long": (22.14, 16.0, 2.0),
+    "end": (15.58, 22.3, 1.4),
+    # The strip: how far its corners are out along the court and across it, z
+    # - at its foot, at its top.
+    "strip": ((20.9, 15.6, 39.3), (21.3, 16.0, 44.1)),
+    # The ones inside: the same, their feet, their tops.
+    "in": ((19.0, 13.0, 37.9), (15.0, 9.0, 46.8)),
+    # (Half as wide, its top and foot, how far from the middle, how far it
+    # leans.)
+    "wall": (36.22, 92.7, 114.2, 184.0, 1.6),
+    # The speakers: how far out, along the court and across it, their top.
+    "arrays": ((40.6, 23.4, 88.8), (0.0, 40.2, 86.0)),
+    "hang": 138.0,
+}
+
+
+def build_skirt():
+    z0, z1 = SKIRT["z"]
+    N, up = 6, SKIRT["hang"]
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    line = lambda o, w, d, bow, z: [(CX + o[0] * (d + bow * (1 - t * t)) + o[1] * w * t, CY + o[1] * (d + bow * (1 - t * t)) - o[0] * w * t, z) for t in (-1 + 2 * i / N for i in range(N + 1))]
+    for o in ways:
+        w, d, bow = SKIRT["end" if o[0] else "long"]
+        panel(line(o, w, d, bow, z0), line(o, w, d, bow, z1), "mainEnd" if o[0] else "mainLong", o, lip=0.2, thick=1.6)
+        name_sign(14.8, 2.7, z1 + 0.25, d + bow - 0.4, o, foot=z1 - 0.2)
+    region("name", 29.6, 2.7, "name")
+    # The strip, one ring; what's between it and the ones inside.
+    ring = lambda a, b, z: [p[:2] for o in ways for p in line(o, *((b, a, 1.5) if o[0] else (a, b, 2.1)), z)[:-1]]
+    (ax, ay, za), (bx, by, zb) = SKIRT["strip"]
+    lo, hi = ring(ax, ay, za), ring(bx, by, zb)
+    n = len(lo)
+    screens_of(lo, ["lower"] * n, math.hypot(zb - za, by - ay) - 0.4, "lower", 2, -N // 2)
+    level(lo, hi, za, zb, ["lower"] * n, lip=0.2, repeat=2, offset=-N // 2, cap_top=False, cap_bottom=False)
+    (cx, cy, zc), (dx, dy, zd) = SKIRT["in"]
+    foot, top = ring(cx, cy, zc), ring(dx, dy, zd)
+    out = ring(22.1, 16.2, z0)
+    for i in range(n):
+        j = (i + 1) % n
+        o = ((lo[i][0] + lo[j][0]) / 2 - CX, (lo[i][1] + lo[j][1]) / 2 - CY, 0)
+        # (Its lit edge.)
+        face([(*lo[i], za - 0.22), (*lo[j], za - 0.22), (*lo[j], za), (*lo[i], za)], "plate", o)
+        face([(*lo[i], za - 0.22), (*lo[j], za - 0.22), (*foot[j], zc), (*foot[i], zc)], "housing", (0, 0, -1))
+        face([(*hi[i], zb), (*hi[j], zb), (*out[j], z0), (*out[i], z0)], "housing", (0, 0, -1))
+    face([(*p, zd - 0.1) for p in top], "grille", (0, 0, -1))
+    for o in ways:
+        # (From the middle its left end is the far one's right.)
+        q = lambda a, b, z: line(o, *((b, a, 1.5) if o[0] else (a, b, 2.1)), z)[::-1]
+        panel(q(cx, cy, zc), q(dx, dy, zd), "wrap", (-o[0], -o[1]), lip=0.25, thick=0.4)
+    # The show lights under it.
+    for sx in (-1, 1):
+        for x, y in ((9.0, 16.4), (19.0, 15.2), (20.6, 5.0)):
+            for sy in (-1, 1):
+                a, b = CX + sx * x, CY + sy * y
+                rod((a, b, za - 0.2), (a, b, za - 1.4), 0.1, "cabinet", 4)
+                box((a - 0.45, b - 0.45, za - 3.2), (a + 0.45, b + 0.45, za - 1.4), "cabinet")
+    # On top: its deck, the truss it hangs from.
+    top = ring(20.6, 14.4, z1)
+    face([(*p, z1 - 1.2) for p in top], "deck", (0, 0, 1))
+    truss(box_foot(38, 26), z1 - 0.4, 2.8, "trim")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 13.0, CY + sy * 9.0
+            box((x - 0.8, y - 0.7, z1 - 1.2), (x + 0.8, y + 0.7, z1 + 1.4), "cabinet")
+            rod((x, y, z1 + 1.4), (x, y, up), 0.1, "cable", 4)
+    # The speakers round it: at each corner a long one curling in at its foot,
+    # a short one behind; one more off the middle of either side.
+    (x, y, t), (_, ym, tm) = SKIRT["arrays"]
+    big = {"boxes": 9, "w": 4.6, "h": 1.85, "d": 2.8, "up": up}
+    for sy in (-1, 1):
+        for sx in (-1, 1):
+            speaker(CX + sx * x, CY + sy * y, t, curl=(-1.0, -1.4), **big)
+            speaker(CX + sx * (x - 4.2), CY + sy * (y - 1.4), t - 1.6, boxes=4, w=3.6, h=1.8, d=2.6, up=up, curl=(0.0, 0.0))
+        speaker(CX, CY + sy * ym, tm, curl=(-0.5, -1.2), **big)
+    # The two on the ends' walls.
+    hw, a, b, d, lean = SKIRT["wall"]
+    for s in (-1, 1):
+        at = lambda d, z: [(CX + s * d, CY + s * hw * t, z) for t in (-1, 1)]
+        panel(at(d, a), at(d - lean, b), "wrap", (-s, 0), lip=0.3, thick=1.2)
+        name_sign(18.0, 3.3, b + 0.5, lean - d, (-s, 0), foot=b)
+        for t in (-0.8, -0.3, 0.3, 0.8):
+            y = CY + hw * t
+            rod((CX + s * (d - 0.8), y, b), (CX + s * (d - 0.8), y, up), 0.1, "cable", 4)
+    return None, z0
+
+
 def build_tower():
     top = box_foot(22, 22, 0.6)
     ring = box_foot(25, 25, 2.2)
@@ -1947,7 +2051,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "clocks": build_clocks}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "clocks": build_clocks}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
