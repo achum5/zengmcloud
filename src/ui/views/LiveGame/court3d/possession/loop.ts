@@ -145,6 +145,7 @@ const LOOSE = new Set<AnimName>([
 	"contestFace",
 	"reach",
 	"bump",
+	"getOver",
 ]);
 // What the man with the ball does wherever he is, working his man himself
 // (see handler.ts): facing up, a jab or a fake, a move put through where
@@ -1778,7 +1779,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			if (!P) {
 				return true;
 			}
-			if (a.anim === "bump") {
+			if (a.anim === "bump" || a.anim === "getOver") {
 				let near = Infinity;
 				for (const o of x.men) {
 					if (o.team !== tr.team) {

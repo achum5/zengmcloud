@@ -2907,7 +2907,8 @@ def speaker(x, y, top, fx, fy, boxes=5, w=2.8, h=1.0, d=1.7, hang=None):
     tilt = math.radians(4)
     hinge = Vector((x - fx * d * 0.5, y - fy * d * 0.5, top - 0.25))
     for k in range(boxes):
-        tilt += math.radians(2.0 + 2.5 * k)
+        # (A longer one bends as far over more boxes.)
+        tilt += math.radians(2.0 + 2.5 * k) * min(1.0, 5.0 / boxes)
         down = Vector((fx * math.sin(tilt), fy * math.sin(tilt), -math.cos(tilt)))
         fwd = Vector((fx * math.cos(tilt), fy * math.cos(tilt), math.sin(tilt)))
         box("black", tuple(hinge + fwd * (d / 2) + down * (h / 2)), (fwd, ay, -down), (d / 2, w / 2, h / 2 * 0.96))
@@ -3180,6 +3181,40 @@ elif not SHELL:
     # (TRUSS_PANEL: its web that long a panel.)
     PANEL = SPEC.get("TRUSS_PANEL", 12.0)
 
+    # (TRUSS_BELLY - the Kia Center's: how far down they come. Over the floor
+    # ("x" ft either way from center court along it, "y" across) their feet are
+    # all at "z", from there on out they slope up to "edge" where they land on
+    # the walls, "r" ft round the ends' middles and none past it.)
+    BELLY = SPEC.get("TRUSS_BELLY")
+
+    def foot(x, y):
+        if not BELLY:
+            return BOT
+        ex, ey = abs(x - CX), abs(y - CY)
+        fx = (ex - BELLY["x"]) / (COURT_W / 2 + BELLY["r"] - BELLY["x"])
+        fy = (ey - BELLY["y"]) / (BELLY["r"] - BELLY["y"])
+        return BELLY["z"] + (BELLY["edge"] - BELLY["z"]) * min(1.0, max(0.0, fx, fy))
+
+    def reach_y(x):
+        # How far each side of the middle a truss across runs, at x.
+        if not BELLY:
+            return BY0 + 10, BY1 - 10
+        h = math.sqrt(max(1.0, BELLY["r"] ** 2 - max(0.0, abs(x - CX) - COURT_W / 2) ** 2))
+        return CY - h, CY + h
+
+    def low_chord(a, b, w, h, step):
+        # A bottom chord: bent where the belly's edge is.
+        if not BELLY:
+            chord((*a, BOT), (*b, BOT), w, h, step)
+            return
+        ts = [0.0, 1.0]
+        for i, c, e in ((0, CX, BELLY["x"]), (1, CY, BELLY["y"])):
+            if abs(b[i] - a[i]) > 1e-6:
+                ts += [t for s_ in (-1, 1) if 0.0 < (t := (c + s_ * e - a[i]) / (b[i] - a[i])) < 1.0]
+        pts = [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) for t in sorted(ts)]
+        for p, q in zip(pts, pts[1:]):
+            beam("steel", (*p, foot(*p)), (*q, foot(*q)), w, h, step=step)
+
     def chord(a, b, w, h, step):
         # A chord, bent along the roof's own arch in pieces of a step.
         if not ROOF_ARCH:
@@ -3192,7 +3227,7 @@ elif not SHELL:
             beam("steel", p, q, w, h)
 
     # (Where what hangs from it is fixed to it.)
-    HANG = lambda x, y: BOT - 0.7 - sag(x, y)
+    HANG = lambda x, y: foot(x, y) - 0.7 - sag(x, y)
     if VAULT:
         # Trusses along the court, each `at` so far either side of its middle,
         # their web a purlin's bay a panel, both chords along the arch down to
@@ -3297,14 +3332,15 @@ elif not SHELL:
                 a, b = s2 * win, s2 * (win + 12.0)
                 face("plaster", [(CX + a, CY + y, sill - 4.0), (CX + b, CY + y, sill - 4.0), (CX + b, CY + y, top(b)), (CX + a, CY + y, top(a))], out)
     for x in () if VAULT else TRUSS_X:
-        chord((x, BY0 + 10, TOP), (x, BY1 - 10, TOP), 1.4, 1.4, PANEL)
-        chord((x, BY0 + 10, BOT), (x, BY1 - 10, BOT), 1.4, 1.4, PANEL)
-        ys = np.arange(BY0 + 10, BY1 - 10, PANEL)
+        ya, yb = reach_y(x)
+        chord((x, ya, TOP), (x, yb, TOP), 1.4, 1.4, PANEL)
+        low_chord((x, ya), (x, yb), 1.4, 1.4, PANEL)
+        ys = np.arange(ya, yb, PANEL)
         for i, y in enumerate(ys[:-1]):
-            z0, z1 = (TOP, BOT) if i % 2 else (BOT, TOP)
+            z0, z1 = (TOP, foot(x, ys[i + 1])) if i % 2 else (foot(x, y), TOP)
             sa, sb = sag(x, y), sag(x, ys[i + 1])
             beam("steel", (x, y, z0 - sa), (x, ys[i + 1], z1 - sb), 0.6, 0.6)
-            beam("steel", (x, y, BOT + 0.7 - sa), (x, y, TOP - 0.7 - sa), 0.5, 0.5)
+            beam("steel", (x, y, foot(x, y) + 0.7 - sa), (x, y, TOP - 0.7 - sa), 0.5, 0.5)
     for xa, xb in () if VAULT else zip(TRUSS_X, TRUSS_X[1:]):
         for y in np.arange(BY0 + 16, BY1 - 10, 24):
             beam("steel", (xa + 0.7, y, TOP - 1.2 - sag(xa, y)), (xb - 0.7, y, TOP - 1.2 - sag(xb, y)), 0.5, 1.0, step=PANEL)
@@ -3316,16 +3352,16 @@ elif not SHELL:
         for y, y_next in zip(GRID_AT, [*GRID_AT[1:], BY1]):
             if not BY0 + 12 < y < BY1 - 12:
                 continue
-            for z in (TOP, BOT):
-                chord((TRUSS_X[0], y, z), (TRUSS_X[-1], y, z), 0.9, 0.9, 17.0)
+            chord((TRUSS_X[0], y, TOP), (TRUSS_X[-1], y, TOP), 0.9, 0.9, 17.0)
+            low_chord((TRUSS_X[0], y), (TRUSS_X[-1], y), 0.9, 0.9, 17.0)
             for xa, xb in zip(TRUSS_X, TRUSS_X[1:]):
                 xm = (xa + xb) / 2
                 sa, sm, sb = sag(xa, y), sag(xm, y), sag(xb, y)
-                beam("steel", (xa, y, BOT - sa), (xm, y, TOP - sm), 0.6, 0.6)
-                beam("steel", (xm, y, TOP - sm), (xb, y, BOT - sb), 0.6, 0.6)
-                beam("steel", (xm, y, BOT - sm), (xm, y, TOP - sm), 0.5, 0.5)
+                beam("steel", (xa, y, foot(xa, y) - sa), (xm, y, TOP - sm), 0.6, 0.6)
+                beam("steel", (xm, y, TOP - sm), (xb, y, foot(xb, y) - sb), 0.6, 0.6)
+                beam("steel", (xm, y, foot(xm, y) - sm), (xm, y, TOP - sm), 0.5, 0.5)
                 # (Across the bay's foot, corner to corner.)
-                if y_next < BY1 - 12:
+                if y_next < BY1 - 12 and not BELLY:
                     beam("steel", (xa, y, BOT - sa), (xb, y_next, BOT - sag(xb, y_next)), 0.4, 0.4)
     if HUBS:
         for sd in (-1, 1):
@@ -3426,7 +3462,7 @@ elif not SHELL:
             hang = []
             for k in range(1, 6):
                 y = ya + (yb - ya) * k / 6
-                beam("steel", (xl + 0.7, y, BOT - 0.4), (xr - 0.7, y, BOT - 0.4), 0.6, 0.8, step=PANEL)
+                beam("steel", (xl + 0.7, y, foot(xl, y) - 0.4), (xr - 0.7, y, foot(xr, y) - 0.4), 0.6, 0.8, step=PANEL)
                 hang.append((xa, y))
         for hx, hy in hang:
             for sd in (-1, 1):
@@ -3469,12 +3505,36 @@ elif not SHELL:
 
 
     SPEAKER_TOP = CZ - 1.0
-    for x, y, fx, fy in [
+    # (SPEAKERS: where they are, each (x, y), the way it faces, its top and how
+    # many boxes long.)
+    for x, y, fx, fy, top, n in SPEC.get("SPEAKERS") or ():
+        ln = math.hypot(fx, fy)
+        speaker(x, y, top, fx / ln, fy / ln, boxes=n)
+    for x, y, fx, fy in [] if SPEC.get("SPEAKERS") is not None else [
         (COURT_W / 2 - 26, -26.0, 0, -1), (COURT_W / 2 + 26, -26.0, 0, -1),
         (COURT_W / 2 - 26, 76.0, 0, 1), (COURT_W / 2 + 26, 76.0, 0, 1),
         (-22.0, 25.0, -1, 0), (COURT_W + 22.0, 25.0, 1, 0),
     ]:
         speaker(x + fx * 0.3, y + fy * 0.3, SPEAKER_TOP, fx, fy)
+    # (LIGHT_TRUSS: [((x, y), (x, y), z), ...] box trusses hung low over the
+    # floor's corners, a row of moving lights under each - the Kia Center's.)
+    for a, b, z in SPEC.get("LIGHT_TRUSS", ()):
+        ln = math.hypot(b[0] - a[0], b[1] - a[1])
+        dx, dy = (b[0] - a[0]) / ln, (b[1] - a[1]) / ln
+        at_ = lambda t, s_, h: (a[0] + dx * t - dy * s_, a[1] + dy * t + dx * s_, z + h)
+        for s_ in (-1.1, 1.1):
+            for h in (0.0, 2.2):
+                beam("alum", at_(0, s_, h), at_(ln, s_, h), 0.2, 0.2, step=10)
+        n = int(round(ln / 3.2))
+        for i in range(n):
+            t0, t1 = ln * i / n, ln * (i + 1) / n
+            for s_ in (-1.1, 1.1):
+                beam("alum", at_(t0, s_, 2.2 * (i % 2)), at_(t1, s_, 2.2 * ((i + 1) % 2)), 0.12, 0.12)
+        for i in range(int(ln / 4.2)):
+            t = 2.4 + 4.2 * i
+            box("black", at_(t, 0.0, -1.5), ((dx, dy, 0), (-dy, dx, 0), (0, 0, 1)), (0.45, 0.45, 1.3))
+        for t in (ln * 0.2, ln * 0.8):
+            pipe("steel", at_(t, 0.0, 2.2), (*at_(t, 0.0, 0.0)[:2], HANG(*at_(t, 0.0, 0.0)[:2])), 0.06, 4)
     # The banners' pipe (see bannerData.ts: the banners hang from it over the
     # far side's upper deck), clamped under the bottom chords it crosses.
     BAN_Y = Y0 - (BANNERS_BACK or DBU + 18)
@@ -3487,14 +3547,14 @@ elif not SHELL:
             for i, (a, b) in enumerate(zip(_pts, _pts[1:])):
                 pipe("steel", (*a, BANNERS_END_Z), (*b, BANNERS_END_Z), 0.2, 6)
                 if i % 3 == 1:
-                    pipe("steel", (*a, BANNERS_END_Z), (*a, BOT - 0.7 - sag(*a)), 0.06, 4)
+                    pipe("steel", (*a, BANNERS_END_Z), (*a, HANG(*a)), 0.06, 4)
     for end_x, end_z in ((BANNERS_END, BANNERS_END_Z or BATTEN_Z), (BANNERS_NEXT, BANNERS_NEXT_Z or BANNERS_END_Z or BATTEN_Z)):
         if not end_x or BANNERS_ROUND:
             continue
         y0, y1 = (Y0 + Y1 - BANNERS_LONG) / 2 - 1, (Y0 + Y1 + BANNERS_LONG) / 2 + 1
         pipe("steel", (end_x, y0, end_z), (end_x, y1, end_z), 0.2, 8, step=12)
         for y in np.linspace(y0 + 1, y1 - 1, 7):
-            pipe("steel", (end_x, y, end_z), (end_x, y, BOT - 0.7 - sag(end_x, y)), 0.06, 4)
+            pipe("steel", (end_x, y, end_z), (end_x, y, HANG(end_x, y)), 0.06, 4)
     if (not BANNERS_END or BANNERS_END_Z) and not BANNERS_ROUND:
         far_z = BANNERS_Z or BATTEN_Z
         # (And one like it over the near side: BANNERS_NEAR.)
@@ -4228,6 +4288,8 @@ def face_the_floor(objs, seats=()):
     # (And from the seats themselves, some all over the building, at a sitting
     # fan's eyes: what lies up in the stands is seen from there first of all.)
     eyes += [Vector((st[0], -st[1], st[2] + 2.2)) for st in list(seats)[:: max(1, len(seats) // SEAT_EYES)]]
+    # (Many more of them, asked only about what none of these sees.)
+    more = [Vector((st[0], -st[1], st[2] + 2.2)) for st in list(seats)[3 :: max(1, len(seats) // (SEAT_EYES * 6))]]
     flipped = total = unseen = 0
     for o in objs:
         if o.name.split(".")[0] in SEE_THROUGH:
@@ -4243,7 +4305,9 @@ def face_the_floor(objs, seats=()):
             # (Its middle first - and, where that alone doesn't settle it (a long
             # tread's lies under an aisle's steps), out toward its corners.)
             pts = [c, *(c.lerp(v.co, 0.85) for v in f.verts)]
+            sides = [0.0, 0.0]
             for p in pts:
+                was = (front, back)
                 for e in eyes:
                     d = e - p
                     dist = d.length
@@ -4260,7 +4324,26 @@ def face_the_floor(objs, seats=()):
                             back += 1
                 if p is c and abs(front - back) >= 4 and min(front, back) * 4 <= max(front, back):
                     break
+                # (Each of these counts as much of it as another, however many
+                # see it: a way in's wall is seen by few, its top edge from
+                # behind by all the building.)
+                a, b = front - was[0], back - was[1]
+                for i, k in enumerate((a, b)):
+                    sides[i] += k / max(a + b, 4)
+            else:
+                if front and back:
+                    front, back = sides
             total += 1
+            if not front and not back:
+                for p in pts:
+                    for e in more:
+                        d = e - p
+                        dist = d.length
+                        d.normalize()
+                        side = n.dot(d)
+                        if abs(side) > 0.02 and tree.ray_cast(p + d * 0.02, d, dist - 0.05)[0] is None:
+                            front += side > 0
+                            back += side < 0
             if not front and not back:
                 # (None of them sees it: to the side there is more room on -
                 # out of the building, where nothing is met, is no room.)

@@ -183,6 +183,10 @@ export type Span = {
 	land: number;
 	ms: number;
 	free?: number;
+	// How long he really is on the floor before it and after it (ms), if his
+	// act does not go through it evenly (see Act.clock).
+	before?: number;
+	after?: number;
 };
 // (Whether a filmed one hangs on the rim: his hands let go of it some
 // while after the ball went down - see Marks.)
@@ -209,8 +213,11 @@ const POSE_MS = 28;
 export const keysOver = (fin: Finish, span: Span): Film => {
 	const { off, release, land, free } = fin.marks;
 	const { fps } = fin;
-	const before = Math.min(off, (span.off * span.ms * fps) / 1000);
-	const after = ((1 - span.land) * span.ms * fps) / 1000;
+	const before = Math.min(
+		off,
+		((span.before ?? span.off * span.ms) * fps) / 1000,
+	);
+	const after = ((span.after ?? (1 - span.land) * span.ms) * fps) / 1000;
 	// (Hung on the rim, the film's hands off it as the act's are; or none
 	// to go by: from the ball let go straight down to the floor.)
 	const [fi, fu] =
@@ -475,7 +482,15 @@ const turnBetween = (a: Vec, b: Vec): ((v: Vec) => Vec) => {
 const LAID_KEPT = 8;
 const laid = new Map<string, Film>();
 const laidOver = (fin: Finish, span: Span, anim: AnimName, own: Keys): Film => {
-	const at = [span.off, span.release, span.free ?? 0, span.land, span.ms];
+	const at = [
+		span.off,
+		span.release,
+		span.free ?? 0,
+		span.land,
+		span.ms,
+		span.before ?? 0,
+		span.after ?? 0,
+	];
 	const id = `${version} ${fin.name} ${anim} ${at.map((u) => u.toFixed(4)).join(" ")}`;
 	const film = laid.get(id) ?? balancedAs(keysOver(fin, span), own);
 	laid.delete(id);
