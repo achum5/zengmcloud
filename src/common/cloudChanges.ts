@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2048,
+		date: "2026-12-23",
+		text: "3D games: after a basket, the player taking the ball out is relaxed about it now. He walks or jogs straight out with the ball at his waist or chest, turns around as he steps over the baseline and throws it in, instead of holding it up over his head. How fast he goes and how high he carries it come from 1,154 real NBA inbounds.",
+	},
+	{
 		n: 2047,
 		date: "2026-12-23",
 		text: "3D games: pick and rolls move more like the NBA's. Ball handlers come into a screen quicker, a player coming for a handoff runs to it at full speed instead of drifting over, and a shooter hurrying to his spot no longer slides there faster than anyone can run.",
