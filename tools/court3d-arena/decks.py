@@ -67,6 +67,8 @@
 #     between two lines drawn over the rows, from point to point round it;
 #     mix {kind: [(kind, share), ...]} seats of that kind each one of these by
 #     chance: the Smoothie King Center's, of many colors),
+#     aisleKind: the chair beside an aisle's, at each end of a row, where it
+#     is another kind;
 #     seatW (ft); stepMats [(from row, step, riser), ...] its aisles'
 #     steps, where they change on the way up; stepFace: their uprights, if
 #     not the same; gaps [(span)] no rows there;
@@ -133,7 +135,8 @@
 #     ...], ...] (or {"at": those, "way": +1 or -1}: on that side of its
 #     middle alone, +1 to its left as it looks); kinds [(from row, kind),
 #     ...]; side: its sides' material; mid: half as wide as the walk left
-#     open through the middle of it.
+#     open through the middle of it; lean: its middle goes so many feet to the
+#     side for each one back.
 #   ports (on flats): a way in behind rows that stop short of it, a building
 #     of its own between the stairs - pale blocks each side of an opening, a
 #     beam over it (Target Center's): at, only; D (its floor's front, its
@@ -170,6 +173,8 @@
 #     top [(mat, r), ...] its top, one ring in another.
 #   lamps: a lamp at stations (a bar's, a wall lit from in front): at, D, z,
 #     lit (its share of a suite's).
+#   For all of it: railMat, railTop (its rails), stepLights: False, none on
+#     its steps, aisleW, bends.
 import math
 import random
 
@@ -195,6 +200,9 @@ def build(k, spec):
     AW = spec.get("aisleW", 3.6)
     # (Its rails: the roof's steel, unless another - railMat.)
     RAILS = spec.get("railMat", "steel")
+    # (Their top bar another's, a plank so wide and deep - railTop: (material,
+    # w, h).)
+    RAIL_TOP = spec.get("railTop")
     seats, exits, lamps, portal_lamps = [], [], [], []
     d_ = lambda D: D - SB
 
@@ -613,9 +621,10 @@ def build(k, spec):
     # ---- Rows of seats ----
     SW = k["SEAT_W"]
 
-    def seat_run(ua, ub, d, z, holes, kind, width=SW):
+    def seat_run(ua, ub, d, z, holes, kind, width=SW, last=None):
         # Seats along [ua, ub] as far out as d, but for the holes: each run
-        # between them filled evenly from its own two ends.
+        # between them filled evenly from its own two ends. last: (the kind of
+        # the one at an end by an aisle, the aisles' holes).
         for run in runs(ua, ub, holes, 2.0):
             pts = [P(u, d, 0) for u in run]
             s = [0.0]
@@ -631,7 +640,12 @@ def build(k, spec):
                 u = run[j] + (run[j + 1] - run[j]) * f
                 nx, ny = outward(u, d)
                 x, y, _ = P(u, d, 0)
-                seats.append((x, y, z + 1.45, -nx, -ny, kind(u) if callable(kind) else kind))
+                own = kind(u) if callable(kind) else kind
+                if last and i in (0, n - 1):
+                    e = run[-1] if i else run[0]
+                    if any(abs(near(e, c) - hw) < 1e-3 for c, hw in last[1]):
+                        own = last[0]
+                seats.append((x, y, z + 1.45, -nx, -ny, own))
 
     def deck(dk):
         front, rows, rd = dk["front"], dk["rows"], dk["rd"]
@@ -954,7 +968,7 @@ def build(k, spec):
                 for k0, k1, kd in styles(dk, r, region, a + pad, b - pad):
                     if kd == "none":
                         continue
-                    seat_run(k0, k1, d_(D[r + 1] - 1.1), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind) if mix and (kd or kind) in mix else kd or kind, dk.get("seatW", SW))
+                    seat_run(k0, k1, d_(D[r + 1] - 1.1), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind) if mix and (kd or kind) in mix else kd or kind, dk.get("seatW", SW), (dk["aisleKind"], ah) if "aisleKind" in dk else None)
             # The aisles' handrails, up the middle.
             if dk.get("handrails", True):
                 for a in aisles:
@@ -1059,6 +1073,8 @@ def build(k, spec):
         band(step, us, d_(dm), zm, d_(D1), zm)
         band(riser, us, d_(dm), z0, d_(dm), zm)
         band(riser, us, d_(D1) - 0.06, zm, d_(D1) - 0.06, z1 + 0.1)
+        if spec.get("stepLights") is False:
+            return
         hl = feet_to_u(u, d_(dm), 0.2)
         band("stepLight", [u - hl, u + hl], d_(dm) - 0.02, z0 + 0.05, d_(dm) - 0.02, z0 + 0.25)
 
@@ -1066,7 +1082,10 @@ def build(k, spec):
         pts = [P(u, d_(D), 0) for u in us]
         for zz in (z + h, z + h * 0.5):
             for a, b in zip(pts, pts[1:]):
-                pipe(mat, (a[0], a[1], zz), (b[0], b[1], zz), 0.07, 4)
+                if RAIL_TOP and zz == z + h:
+                    k["beam"](RAIL_TOP[0], (a[0], a[1], zz), (b[0], b[1], zz), *RAIL_TOP[1:])
+                else:
+                    pipe(mat, (a[0], a[1], zz), (b[0], b[1], zz), 0.07, 4)
         gone = post
         for i, p in enumerate(pts):
             if i:
@@ -1089,8 +1108,9 @@ def build(k, spec):
         if FLATS:
             return flat_way(dk, u, w, q, D, Z, zf, deep)
         us = us_of(u - hu, u + hu) if spec.get("bends") else [u - hu, u + hu]
-        zc = zf + w.get("door", 8.0)
         ztop = Z[r1] + w.get("lip", 0.4)
+        # (A low one's head no higher than the rows over it.)
+        zc = min(zf + w.get("door", 8.0), ztop - 0.4)
         accent = w.get("accent", dk.get("accent", "gold"))
         band("tunnelFloor", us, d0, zf, d1, zf)
         band("tunnelFloor", us, d1, zf, d2, zf)
@@ -1117,8 +1137,10 @@ def build(k, spec):
                     pipe(RAILS, (x, y, z), (x, y, z + w["rail"]), 0.08, 4)
                 for f in (0.5, 1.0):
                     pipe(RAILS, *((x, y, z + w["rail"] * f) for x, y, z in (foot[0], foot[-1])), 0.08, 4)
-        sign = w.get("sign", 2.2)
-        band(accent, us, d1, zc, d1, ztop - sign)
+        # (Its sign no lower than its head: two in one plane flicker.)
+        sign = min(w.get("sign", 2.2), ztop - zc)
+        if ztop - sign > zc + 0.05:
+            band(accent, us, d1, zc, d1, ztop - sign)
         band(w.get("signMat", "fascia"), us, d1, ztop - sign, d1, ztop)
         if w.get("lit"):
             band(w["lit"], us, d1 - 0.1, ztop - sign + 0.2, d1 - 0.1, ztop - 0.2)
@@ -1488,6 +1510,9 @@ def build(k, spec):
                             t = 2 * math.pi * (i + 0.5) / n
                             face(mat, [a[i], a[i2], b[i2], b[i]], (math.cos(t), math.sin(t), 0))
                 face(co["mat"], ring(1.0), (0, 0, 1))
+                if co.get("hung"):
+                    # (A lamp under a ceiling: its underside.)
+                    face(co["mat"], ring(0.0)[::-1], (0, 0, -1))
 
     def side_wall(sw):
         # A wall across the rows at a station (a profile of (D, z)).
@@ -1520,7 +1545,8 @@ def build(k, spec):
         pn = bl.get("panel")
         top, front = bl.get("mats", ("tread", "riser"))
         if bl.get("bent"):
-            bent(bl, bl["bent"], q3, (fx, fy), (ax, ay))
+            ln = bl["bent"].get("lean", 0.0)
+            bent(bl, bl["bent"], lambda a, b, z: q3(a + ln * b, b, z), (fx, fy), (ax, ay))
             return
         if bl.get("within"):
             within(bl, q3, w, rows, pitch, z0, rise, cuts, (fx, fy), (ax, ay))

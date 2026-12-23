@@ -1217,7 +1217,7 @@ export const Standings = ({
 								>
 									<td>
 										<a
-											className="d-flex align-items-center gap-2 text-reset text-decoration-none"
+											className="lift-link d-flex align-items-center gap-2 text-reset"
 											href={helpers.leagueUrl([
 												"roster",
 												`${t.abbrev}_${t.tid}`,

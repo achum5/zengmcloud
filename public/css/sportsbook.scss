@@ -172,6 +172,7 @@ section + section > .sb-title {
 }
 a.sb-bar {
 	transition: background-color $hover-time ease;
+	@include hover-out-inside;
 	&:hover {
 		color: var(--fp-fg);
 	}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLiveOfLevel } from "../../hooks/useLiveGames.ts";
 import { local, useLocal } from "../../util/local.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
@@ -28,12 +29,12 @@ export const usePlaysHere = ({
 	tonight: boolean;
 	watch: boolean;
 }) => {
-	const { lid, mpLiveGames, mpLiveOffer, ownLiveSim } = useLocal([
+	const { lid, mpLiveOffer, ownLiveSim } = useLocal([
 		"lid",
-		"mpLiveGames",
 		"mpLiveOffer",
 		"ownLiveSim",
 	]);
+	const liveGames = useLiveOfLevel(college);
 	const today = `${lid}-${season}-${day}${college ? "-college" : ""}`;
 	const [stopped, setStopped] = useState(() =>
 		safeLocalStorage.getItem(STOPPED_KEY),
@@ -48,7 +49,7 @@ export const usePlaysHere = ({
 	const any =
 		!ownLiveSim &&
 		!mpLiveOffer &&
-		mpLiveGames.some((game) => game.byName === undefined);
+		liveGames.some((game) => game.byName === undefined);
 	const asks = itself && !watch && any && !started;
 	useEffect(() => {
 		if (!asks) {

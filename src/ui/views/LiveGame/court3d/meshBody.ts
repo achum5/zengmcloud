@@ -1,7 +1,13 @@
 import { BODY_META } from "./bodyMesh.meta.ts";
 import type { Look } from "./figure.ts";
 import type { BODY_LODS } from "./bodyLods.data.ts";
-import { type ClothFit, clothFitOf, clothKey } from "./clothMoves.ts";
+import {
+	type ClothFit,
+	clothFitOf,
+	clothKey,
+	clothOff,
+	clothOn,
+} from "./clothMoves.ts";
 import type { ShoeCut } from "./gearEra.ts";
 import { HAND_META } from "./handMesh.meta.ts";
 import { type FingersOn, fingersAtRest, poseFingers } from "./handRig.ts";
@@ -9,9 +15,14 @@ import { type Neck, neckOf, neckPieces, newNeck } from "./neck.ts";
 import {
 	BALL,
 	type Body,
+	bodyOf,
 	footUnder,
 	type Limb,
+	MESH_BUILD,
+	mirrorSkeleton,
+	poseAt,
 	type Skeleton,
+	skeleton,
 	type V3,
 } from "./poses.ts";
 import { HEM_TODAY } from "./shortsEra.ts";
@@ -157,10 +168,8 @@ export type Mesh = {
 	streetFrom: number;
 	street?: StreetMesh;
 	streetWorn: Map<number, ReturnType<typeof streetFaces>>;
-	// His faces in his uniform with a T-shirt under his jersey (see WEAR),
-	// and where its points start - after the rest of his uniform's (none:
-	// staffFrom) - if the body was baked with one.
-	tee?: { tris: Uint16Array; kind: Uint8Array };
+	// Where the points of the T-shirt baked under his jersey start (see WEAR:
+	// nobody in it) - after the rest of his uniform's (none: staffFrom).
 	teeFrom: number;
 	// His coarser bodies, made once from the mesh as it is baked (see
 	// gpu/men.ts coarserWith, bodyLods.data.ts): not made again on each
@@ -425,9 +434,6 @@ export const loadMesh = (): Promise<void> =>
 			tris: bare.tris,
 			kind: bare.kind,
 			uniform: wornIn(all, wear, SHOWN[1]!),
-			...(teeFrom < staffFrom
-				? { tee: wornIn(all, wear, SHOWN[TEE_WEAR]!) }
-				: {}),
 			teeFrom,
 			all,
 			wear: wearAll,
@@ -478,9 +484,10 @@ const joinedAll = <T extends Uint8Array | Int16Array | Uint16Array>(
 // cloth of their own (tools/court3d-body clothes.py, garments.py), his
 // thighs under them - is in the mesh with the body it goes over. Each face
 // says what he wears it in: whatever he wears (0); not in his uniform (1:
-// the body's own shorts, his trunk under his jersey); only in it (2). And
-// a T-shirt some wear under the jersey: only with it (4); and his skin
-// under it, not with it (5). (And an official's or a coach's clothes made
+// the body's own shorts, his trunk under his jersey); only in it (2). (A
+// loose T-shirt baked under the jersey, 4, and his skin under that, 5: his
+// undershirt is one fitted to him now, painted on him - see worn.ts - and
+// nobody is in that one.) (And an official's or a coach's clothes made
 // as cloth, each face of them in an outfit of its own: see staffWear.ts,
 // Mesh.staff.)
 export const WEAR = {
@@ -505,12 +512,10 @@ export const inUniform = (look: Look) =>
 	CLOTH_ON && !look.outfit && !look.street;
 // What he is drawn in (gpu/men.ts: 0 none of his own, 1 his uniform, from
 // 2 an official's or a coach's clothes made as cloth - see staffWear.ts -
-// and after those his uniform with a T-shirt under his jersey, if his gear
-// has one; and after that, a player's street clothes made as cloth, each
-// top with each bottom - see streetWear.ts).
-export const TEE_WEAR = 2 + STAFF_CLOTHS.length;
-export const inStaffWear = (wear: number) => wear >= 2 && wear < TEE_WEAR;
-export const STREET_WEAR = TEE_WEAR + 1;
+// and after those, a player's street clothes made as cloth, each top with
+// each bottom - see streetWear.ts).
+export const STREET_WEAR = 2 + STAFF_CLOTHS.length;
+export const inStaffWear = (wear: number) => wear >= 2 && wear < STREET_WEAR;
 // (And after those, each top made to be worn over his uniform: see
 // Outfit.over, streetWear.ts STREET_KIT_TOPS.)
 export const OVER_KIT_WEAR =
@@ -606,18 +611,15 @@ export const streetIn = (m: Mesh, wear: number) => {
 	}
 	return f;
 };
-// (His uniform's cloth on him, a T-shirt under it or not.)
-export const inKitWear = (wear: number) => wear === 1 || wear === TEE_WEAR;
 // The faces each of those of his own shows, by what they are worn in (see
-// WEAR): out of his uniform, in it, in it with the T-shirt.
+// WEAR): out of his uniform, in it.
 const SHOWN: Record<number, readonly number[]> = {
 	0: [WEAR.always, WEAR.bare, WEAR.untee],
 	1: [WEAR.always, WEAR.uniform, WEAR.untee],
-	[TEE_WEAR]: [WEAR.always, WEAR.uniform, WEAR.tee],
 };
 export const wearOf = (look: Look): number => {
 	if (inUniform(look)) {
-		return look.gear?.tee && mesh?.tee ? TEE_WEAR : 1;
+		return 1;
 	}
 	// A top of his own over his uniform's shorts - his warm-up top - made
 	// as cloth hanging on him, as a shirt does: not painted on his skin,
@@ -641,11 +643,9 @@ export const facesIn = (
 ): { tris: Uint16Array; kind: Uint8Array } =>
 	wear === 1
 		? m.uniform
-		: wear === TEE_WEAR
-			? (m.tee ?? m.uniform)
-			: inStaffWear(wear)
-				? (m.staff?.[wear - 2] ?? m)
-				: (streetIn(m, wear) ?? m);
+		: inStaffWear(wear)
+			? (m.staff?.[wear - 2] ?? m)
+			: (streetIn(m, wear) ?? m);
 // His faces worn in one of `shown`.
 const wornIn = (
 	all: { tris: Uint16Array; kind: Uint8Array },
@@ -676,10 +676,6 @@ export const GARB = { jersey: 16, shorts: 17, thigh: 18, tee: 19 } as const;
 // (Its collar's rib, and its sleeves' hems: so far in from its edges -
 // heights - and as much darker.)
 export const TEE_HEM = { width: 0.011, line: 0.0016, tone: 0.05 } as const;
-// (How far down his upper arm, shoulder to elbow, its sleeves come: see
-// tools/court3d-body/clothes.py T_HEM - for where it is painted on him, not
-// made as cloth: see sculpt.ts.)
-export const TEE_SLEEVE = 0.52;
 // HIS SHORTS AS HE SITS: the cloth of their legs over the top of his thigh
 // lies on it, as cloth does - not stood off it as they hang when he stands,
 // open at the front. Each point of them is so far off his thigh at rest
@@ -1585,19 +1581,6 @@ export const SHOE_PART = Object.fromEntries(
 export const SHOE_PANEL = { toe: 1, heel: 2, stay: 3 } as const;
 // Where a canvas shoe's stripe goes round its sole's rubber, of the way up it.
 export const CANVAS_STRIPE = [0.6, 0.7] as const;
-// The stripe down each side of a leather shoe's upper: a straight band
-// the same width all along it (`half` over and under its middle, heights
-// off the floor), from just under his ankle (t, `from`) to short of its
-// toe box (`to`, where its side leans in and would draw it to a point),
-// coming down it from `top` to `low` - a plain stripe, no brand's mark -
-// at the same height on every cut.
-export const SHOE_STRIPE = {
-	from: 0,
-	to: 0.62,
-	top: 0.032,
-	low: 0.026,
-	half: 0.0055,
-} as const;
 // How a shoe's panels and eyelets are painted (sculptGl.ts, sculpt.ts): a
 // leather shoe's toe and heel panels a shade darker than its upper (the
 // leather laid over it), down the laces a little - a canvas shoe's toe cap
@@ -2777,8 +2760,8 @@ export const meshLocals = (
 export type ShoeShape = "low" | "mid" | "high" | "canvas";
 export const shoeShapeOf = (cut: ShoeCut | undefined): ShoeShape =>
 	cut === "low" || cut === "high" || cut === "canvas" ? cut : "mid";
-// (Added to the piece that carries a point of his uniform's shorts: see
-// meshTrunkOf. More than he has pieces.)
+// (Added to the piece that carries a point of his uniform: see meshTrunkOf.
+// More than he has pieces.)
 export const CARRIED_MADE = 64;
 // (And to that of a point of his shoes, which is where it is on them at
 // rest: the same.)
@@ -2812,6 +2795,65 @@ const downTheLeg = (points: V3[]) => {
 		p.u += (along - p.u) * t * t * (3 - 2 * t);
 	}
 };
+// HIS JERSEY AS HE STANDS IN IT: how far each point of it is, him stood with
+// his arms down, from where his trunk alone would have it (up his chest,
+// forward, to his left; as shares of its own size). He was made with his arms
+// out to his sides and his trunk longer than a player's is: come down from
+// there, the cloth by his shoulders is an inch higher on his chest than the
+// cloth in the middle of it, which his neck and his spine hold. Painted by
+// where it was as made, anything straight across his chest sagged in the
+// middle: every round collar was a V, its trim in little steps from point to
+// point (till 2026-12-23). Both ways round, so neither shoulder's more.
+const stoodIn = new WeakMap<Mesh, Float32Array>();
+const stoodOf = (m: Mesh, local: Float32Array, bone: Uint8Array) => {
+	const had = stoodIn.get(m);
+	if (had) {
+		return had;
+	}
+	const off = new Float32Array(m.n * 3);
+	const typical = bodyOf(undefined, undefined, MESH_BUILD);
+	const { H } = typical;
+	const as = skeleton(typical, poseAt("easy", 0));
+	const at = new Float32Array(m.n * 3);
+	for (const sk of [as, mirrorSkeleton(as)]) {
+		const bones = poseBones(sk, typical, typical);
+		skinned(bones, H, at, undefined, HEM_TODAY, 1, true);
+		const { fr, ax, rad } = bones[CHEST]!;
+		// (And how it lies as cloth on him, stood still.)
+		const floor = { x: 0, y: 0, z: 0, yaw: 0 };
+		const lies =
+			m.cloth &&
+			clothOff(m.cloth, 0, clothOn(m.cloth, bones, H, floor, undefined, 1).on);
+		for (let i = m.nBare; i < m.n; i++) {
+			if (garbOf(m, i) !== GARB.jersey) {
+				continue;
+			}
+			const d = v3(at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!);
+			const c = (m.clothPoint[i - m.nBare] ?? 0) - 1;
+			if (lies && c >= 0) {
+				d.f += lies[c * 3]! * H;
+				d.s += lies[c * 3 + 1]! * H;
+				d.u += lies[c * 3 + 2]! * H;
+			}
+			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+				const b = bones[bone[j]!]!;
+				const w = m.weight[j]!;
+				const la = w * local[j * 3]! * b.ax * H;
+				const lf = w * local[j * 3 + 1]! * b.rad * H;
+				const ls = w * local[j * 3 + 2]! * b.rad * H;
+				for (const c of ["f", "s", "u"] as const) {
+					d[c] -=
+						w * b.fr.h[c] + b.fr.a[c] * la + b.fr.f[c] * lf + b.fr.s[c] * ls;
+				}
+			}
+			off[i * 3] = off[i * 3]! + dot(d, fr.a) / (2 * ax * H);
+			off[i * 3 + 1] = off[i * 3 + 1]! + dot(d, fr.f) / (2 * rad * H);
+			off[i * 3 + 2] = off[i * 3 + 2]! + dot(d, fr.s) / (2 * rad * H);
+		}
+	}
+	stoodIn.set(m, off);
+	return off;
+};
 // (And where his trunk alone carries each point - see skinned: for each of
 // the pieces that hold it, the piece whose frame carries it - its own, a
 // piece of his trunk; his chest, any other - and where in that frame.)
@@ -2826,6 +2868,20 @@ export const meshTrunkOf = (LOCAL: Float32Array) => {
 		bone[j] = own ? bi : CHEST;
 		for (let k = 0; k < 3; k++) {
 			local[j * 3 + k] = own ? LOCAL[j * 3 + k]! : CR[j * 3 + k]!;
+		}
+	}
+	// HIS UNIFORM'S JERSEY, each point where it is as he stands in it (see
+	// stoodOf). Marked as his shorts' are, below.
+	const stood = stoodOf(m, local, bone);
+	for (let i = m.nBare; i < m.n; i++) {
+		if (garbOf(m, i) !== GARB.jersey) {
+			continue;
+		}
+		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+			bone[j] = bone[j]! + CARRIED_MADE;
+			for (let k = 0; k < 3; k++) {
+				local[j * 3 + k] = local[j * 3 + k]! + stood[i * 3 + k]!;
+			}
 		}
 	}
 	// HIS UNIFORM'S SHORTS, each point where it was as made (see Mesh.paint)
@@ -3852,18 +3908,13 @@ export const meshPoints = (
 			: street?.shown;
 	const worn = shown ? WEAR.staff : m.wear;
 	const cloth = worn === WEAR.uniform || shown !== undefined;
-	// (In his uniform with a T-shirt under it: its faces, not those of his
-	// skin under it - see WEAR.)
-	const tee = worn === WEAR.uniform && m.outfit === TEE_WEAR && !!me.tee;
 	const n = street
 		? street.upTo
 		: shown
 			? me.streetFrom
-			: tee
-				? me.staffFrom
-				: cloth
-					? me.teeFrom
-					: me.nBare;
+			: cloth
+				? me.teeFrom
+				: me.nBare;
 	if (pos.length < n * 3) {
 		pos = new Float32Array(n * 3);
 		posT = new Float32Array(n * 3);
@@ -3902,12 +3953,7 @@ export const meshPoints = (
 		// (Not in what he wears: not drawn.)
 		const wt = worn === undefined ? WEAR.always : WORN[t]!;
 		if (
-			shown
-				? !shown[t]
-				: wt !== WEAR.always &&
-					wt !== worn &&
-					(wt !== WEAR.untee || tee) &&
-					(wt !== WEAR.tee || !tee)
+			shown ? !shown[t] : wt !== WEAR.always && wt !== worn && wt !== WEAR.untee
 		) {
 			AWAY[t] = 1;
 			continue;
@@ -3939,7 +3985,6 @@ export const meshPoints = (
 		AWAY[t] =
 			wt !== WEAR.uniform &&
 			wt !== WEAR.staff &&
-			wt !== WEAR.tee &&
 			tw < -0.15 * Math.sqrt(nx * nx + ny * ny + nz * nz)
 				? 1
 				: 0;

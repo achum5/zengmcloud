@@ -245,7 +245,8 @@ const getActualPlayerInfo = async (
 				// Must have been traded before the draft... sadly we don't have an easy record of that, would have to search events database
 				tradeBeforeDraft = true;
 			}
-		} else if (foundCurrentTransaction) {
+		} else if (foundCurrentTransaction && row.tid !== tid) {
+			// (Signing with this team again is not leaving it.)
 			return row;
 		}
 	});

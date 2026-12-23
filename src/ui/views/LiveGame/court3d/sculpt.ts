@@ -8,6 +8,7 @@ import {
 import { benchGrip, benchPalmOut } from "./benchHeld.ts";
 import { project, type Camera } from "./camera.ts";
 import {
+	ART_DIGITS,
 	ART_H,
 	ART_JERSEY,
 	ART_PANELS,
@@ -19,8 +20,10 @@ import {
 	type ArtWrap,
 	chestSizeOf,
 	COURT_FIT,
+	type Glyphs,
 	type KitArt,
 	laidPixels,
+	LETTER_GAP,
 } from "./kitArt.ts";
 import {
 	armsDrawn,
@@ -39,15 +42,10 @@ import {
 	type Look,
 	underJaw,
 } from "./figure.ts";
-import {
-	KNEE_STYLES,
-	type KneeStyle,
-	type TightsLength,
-	type WristWidth,
-} from "../../../../common/playerGear.ts";
 import { SOCK_TOP } from "./gearEra.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
 import { type ShoeArt, shoeArtAt, shoeArtFor, shoeTopOf } from "./shoeArt.ts";
+import { lacesOn, shoeWing } from "./shoeLook.ts";
 import {
 	ballSurface,
 	type BallSurface,
@@ -72,12 +70,10 @@ import {
 	SHOE_ALONG,
 	SHOE_PANEL,
 	SHOE_PART,
-	SHOE_STRIPE,
 	SHOE_TONE,
 	type ShoeShape,
 	shoeShapeOf,
 	TEE_HEM,
-	TEE_SLEEVE,
 } from "./meshBody.ts";
 import { fingersOn, IN_HAND, palmDown } from "./bounce.ts";
 import { armMoved, palmClear, rodClear } from "./contact.ts";
@@ -95,6 +91,8 @@ import {
 	underPalm,
 	isLaid,
 	laidInto,
+	isTurned,
+	newTurn,
 	turnInto,
 	turnSums,
 	type AnimName,
@@ -104,6 +102,13 @@ import {
 	type Skeleton,
 	type V3,
 } from "./poses.ts";
+import {
+	BRACE_TOP,
+	SOCK_PIECE,
+	wornAt,
+	wornBy,
+	type WornLimbs,
+} from "./worn.ts";
 
 // HIS BODY FROM THE MESH OF A MAN (see meshBody.ts), where his look says
 // he is drawn as one (Look.real), not from masses: what he holds still
@@ -473,15 +478,16 @@ const sheetCanvas = (w: number, h: number) => {
 	return makeCanvas(w, h);
 };
 
-// A lettered picture's lettering (the part of it under the swatches), as a
+// A lettered picture's lettering (the part of it from its digits down), as a
 // picture to set characters from.
+const GLYPHS_FROM = ART_DIGITS.y - 2;
 const glyphPictures = new WeakMap<KitArt, PicCanvas | null>();
 const glyphPicture = (art: KitArt): PicCanvas | undefined => {
 	let cv = glyphPictures.get(art);
 	if (cv === undefined) {
 		cv = null;
 		const W = ART_W * art.scale;
-		const top = ART_H * art.scale;
+		const top = GLYPHS_FROM * art.scale;
 		const h = art.data.length / 4 / W - top;
 		if (h > 0 && typeof ImageData !== "undefined") {
 			const made = sheetCanvas(W, h);
@@ -501,9 +507,11 @@ const glyphPicture = (art: KitArt): PicCanvas | undefined => {
 const CAP = 0.72;
 const ARCH = 0.12;
 // The scoop of his jersey's neck behind him, under the tops of his
-// shoulders, and the width of its trim (see Cut), in heights; and how far
-// clear of that trim the lettering on his back stays.
-const BACK_NECK = { real: 0.036, plain: 0.03 } as const;
+// shoulders, in heights. A man made from the mesh: his collar goes all but
+// straight across the foot of his neck, as cloth (see tools/court3d-body/
+// nape.py) - painted no lower than it is cut, so it is trimmed along its own
+// edge, whatever his team's picture has there.
+const BACK_NECK = { real: 0.01, plain: 0.03 } as const;
 // The game's V (see Cut): this wide either side of the middle, times his
 // shoulders' width, this deep, times his height.
 const NECK_V = { real: 0.515, plain: 0.42, depth: 0.068 } as const;
@@ -534,7 +542,7 @@ const neckCutOf = (
 			neckRound: neck.round,
 			neckPoint: H * neck.point,
 			neckPointIn: neckIn * Math.max(0.01, neck.pointIn),
-			backAt: H * neck.back,
+			backAt: H * Math.min(neck.back, BACK_NECK.real),
 			neckTrim: neck.trim,
 		};
 	}
@@ -594,41 +602,34 @@ const backWidth = (cut: Cut, d: number) =>
 // streaks down him, 2026-12-05.) Mirrored in sculptGl.ts neckDist.
 const apartFrom = (a: number, b: number) =>
 	a <= 0 || b <= 0 ? 0 : (a * b) / Math.sqrt(a * a + b * b);
+// (Out past its top corner and down past the foot of it, the edge as if it
+// went on as it came there: all of its trim's outer line one curve, or two
+// straight ones to a point under a V. As far as from the corner or the foot
+// itself, as it was, the two ways of telling met in a step: a notch in a
+// round collar's trim either side of its foot and by each shoulder, a knob
+// under a V's point - 2026-12-23.)
 export const neckDist = (cut: Cut, aS: number, d: number, toFront: number) => {
 	const W = cut.neckIn;
-	if (aS >= W) {
-		// (Beside it: as far as across to it, or to its corner on his
-		// shoulder - and over the tops of his shoulders, as far as from
-		// the line up and out from that corner as steep as NECK_RISE.)
-		const wd =
-			d <= 0
-				? W
-				: backWidth(cut, d) +
-					(frontWidth(cut, d) - backWidth(cut, d)) * toFront;
-		const rise = (NECK_RISE * (aS - W) + d) / Math.hypot(1, NECK_RISE);
-		const beside = Math.min(aS - wd, Math.hypot(aS - W, Math.max(0, d)));
-		return d < 0
-			? rise
-			: aS - W > NECK_RISE * d
-				? Math.min(beside, rise)
-				: beside;
-	}
-	const drop =
-		backDrop(cut, aS) + (frontDrop(cut, aS) - backDrop(cut, aS)) * toFront;
-	const wd =
-		d <= 0
-			? W
-			: backWidth(cut, d) + (frontWidth(cut, d) - backWidth(cut, d)) * toFront;
-	if (d < drop) {
-		return -apartFrom(drop - d, Math.max(0, wd - aS));
+	const dropAt = (at: number) =>
+		backDrop(cut, at) + (frontDrop(cut, at) - backDrop(cut, at)) * toFront;
+	const widthAt = (at: number) =>
+		backWidth(cut, at) + (frontWidth(cut, at) - backWidth(cut, at)) * toFront;
+	if (aS >= W && d < 0) {
+		// (Over the tops of his shoulders, as far as from the line up and out
+		// from its corner there as steep as NECK_RISE.)
+		return (NECK_RISE * (aS - W) + d) / Math.hypot(1, NECK_RISE);
 	}
 	const deepest =
 		cut.backAt + (Math.max(cut.vAt, cut.neckPoint) - cut.backAt) * toFront;
-	if (d >= deepest || wd <= 0) {
-		// (Under the foot of it.)
-		return Math.min(d - drop, Math.hypot(aS, Math.max(0, d - deepest)));
+	const drop = aS < W ? dropAt(aS) : -dropAt(Math.max(0, 2 * W - aS));
+	const wd = d < deepest ? widthAt(d) : -widthAt(2 * deepest - d);
+	if (d < drop) {
+		return -apartFrom(drop - d, wd - aS);
 	}
-	return apartFrom(d - drop, Math.max(0, aS - wd));
+	const beside = apartFrom(d - drop, aS - wd);
+	return aS - W > NECK_RISE * d
+		? Math.min(beside, (NECK_RISE * (aS - W) + d) / Math.hypot(1, NECK_RISE))
+		: beside;
 };
 // Its front and its back met at the sides of his neck: how much of its
 // front's cut, F (feet, + in front) across him - from all its back's this
@@ -664,6 +665,11 @@ export const nearNeck = (
 ) => dNeck * trimArm <= dArm * trimNeck;
 export const TRIM = 0.0085;
 const UNDER_TRIM = 0.008;
+// How far under the tops of his shoulders the trim round the back of his neck
+// comes down (feet), it `trimWidth` times the usual.
+export const collarDown = (body: Body, real: boolean, trimWidth = 1) =>
+	neckHeight(body) * (real ? BACK_NECK.real : BACK_NECK.plain) +
+	body.H * TRIM * trimWidth;
 // The circle a real jersey's name is set round, over the number (see
 // backName): its radius, in the number's heights, at the arch most teams'
 // pictures have (a smaller arch, a bigger circle); the least it may be, in
@@ -683,6 +689,9 @@ const NAME_TURN = 1.85;
 // stands tall this many times, on average (the game's own type narrowed to
 // it).
 const NAME_ROOMS = [0.22, 0.3, 0.4, 0.47, 0.54, 0.61];
+// How far over where his jersey goes into his shorts his number's foot stays
+// (heights).
+const NUMBER_CLEAR = 0.007;
 const NAME_SMALLER = [1, 0.93, 0.86];
 // How narrowed a name's letters may be (see backName) to keep the number
 // close under it, as a real one's is: a little narrower, the number no
@@ -881,7 +890,12 @@ const letterSheet = (
 	const art = warmup ? undefined : look.kitArt;
 	const fit = art?.fit ?? COURT_FIT;
 	const glyphs = art?.glyphs;
-	const glyphPic = glyphs && art ? glyphPicture(art) : undefined;
+	// (His back number may be made otherwise than his chest's: see kitArt.ts
+	// ART_BACK_DIGITS.)
+	const backGlyphs = art?.backGlyphs ?? glyphs;
+	const glyphPic =
+		art && (glyphs || backGlyphs) ? glyphPicture(art) : undefined;
+	const nameGap = fit.nameGap ?? LETTER_GAP;
 	g.imageSmoothingEnabled = true;
 	g.imageSmoothingQuality = "high";
 	// The highest the lettering on his back reaches, a row of the sheet:
@@ -889,8 +903,8 @@ const letterSheet = (
 	const backTop =
 		(u0 -
 			shouldersOf(body) +
-			neckHeight(body) * (look.real ? BACK_NECK.real : BACK_NECK.plain) +
-			body.H * (TRIM * fit.trimWidth + UNDER_TRIM)) *
+			collarDown(body, look.real === true, fit.trimWidth) +
+			body.H * UNDER_TRIM) *
 		ppf;
 	// A line kept under the row `highest` (where it is given): its ends'
 	// middles at row `cy`, its middle risen `A` over them by its arch, its
@@ -909,12 +923,14 @@ const letterSheet = (
 		size: number,
 		maxW: number,
 		arch: number,
-		highest?: number,
+		highest: number | undefined,
+		type: Glyphs | undefined,
+		spaced: number,
 	): LineBox | undefined => {
-		if (!glyphs || !glyphPic) {
+		if (!type || !glyphPic) {
 			return undefined;
 		}
-		const top = ART_H * art!.scale;
+		const top = GLYPHS_FROM * art!.scale;
 		const boxes: (readonly [number, number, number, number] | undefined)[] = [];
 		let rowH = 0;
 		for (const ch of str.normalize("NFD").replaceAll(/[\u0300-\u036F]/g, "")) {
@@ -922,7 +938,7 @@ const letterSheet = (
 				boxes.push(undefined);
 				continue;
 			}
-			const b = glyphs[ch];
+			const b = type[ch];
 			if (!b) {
 				return undefined;
 			}
@@ -933,7 +949,7 @@ const letterSheet = (
 			return undefined;
 		}
 		const k = (size * ppf * CAP) / rowH;
-		const gap = rowH * 0.06;
+		const gap = rowH * spaced;
 		const space = rowH * 0.4;
 		let total = -gap;
 		for (const b of boxes) {
@@ -991,14 +1007,20 @@ const letterSheet = (
 		color = kit.number,
 		arch = 0,
 		highest?: number,
-		tall = false,
+		// (Tall: in a jersey's tall letters - see backName; in which of the
+		// team's own type, and how far apart.)
+		{
+			tall = false,
+			type = glyphs,
+			spaced = LETTER_GAP,
+		}: { tall?: boolean; type?: Glyphs; spaced?: number } = {},
 	): LineBox | undefined => {
-		// (Its box. Tall: in a jersey's tall letters - see backName.)
+		// (Its box.)
 		if (!str) {
 			return undefined;
 		}
 		const cy = (u0 - u) * ppf;
-		const set = setLine(str, x, cy, size, maxW, arch, highest);
+		const set = setLine(str, x, cy, size, maxW, arch, highest, type, spaced);
 		if (set !== undefined) {
 			return set;
 		}
@@ -1096,7 +1118,7 @@ const letterSheet = (
 		const rowH = Math.max(0, ...(boxes ?? []).map((b) => (b ? b[3] : 0)));
 		if (boxes && boxes.length > 0 && rowH > 0) {
 			// (In the team's own lettering.)
-			const top = ART_H * art!.scale;
+			const top = GLYPHS_FROM * art!.scale;
 			const k = (size * ppf * CAP) / rowH;
 			cap = rowH * k;
 			for (const b of boxes) {
@@ -1119,9 +1141,9 @@ const letterSheet = (
 							),
 					});
 				}
-				length += bw + rowH * 0.06 * k;
+				length += bw + rowH * nameGap * k;
 			}
-			length -= rowH * 0.06 * k;
+			length -= rowH * nameGap * k;
 		} else {
 			const px = size * ppf;
 			g.font = `bold ${px}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`;
@@ -1400,7 +1422,7 @@ const letterSheet = (
 		let free = true;
 		if (!art) {
 			over = T * L.wordmark.u - (printed * L.wordmark.size * CAP) / 2;
-		} else if (Math.abs(fit.numberAcross) >= 0.2) {
+		} else if (Math.abs(fit.numberAcross) >= 0.1) {
 			free = false;
 		} else {
 			const painted = paintedRows(ART_PANELS.front);
@@ -1565,12 +1587,23 @@ const letterSheet = (
 		// its size and never narrowed; in the game's own type, drawn 0.92 as
 		// wide as maxW is measured in.)
 		const typed =
-			glyphs !== undefined &&
+			backGlyphs !== undefined &&
 			glyphPic !== undefined &&
-			[...look.jerseyNumber].every((ch) => glyphs[ch] !== undefined);
+			[...look.jerseyNumber].every((ch) => backGlyphs[ch] !== undefined);
 		const most = aS * NUMBER_WIDEST;
 		const smaller = (str: string) => {
-			const wide = text(str, -w, numberU, numberSize, false, aS * 100);
+			const wide = text(
+				str,
+				-w,
+				numberU,
+				numberSize,
+				false,
+				aS * 100,
+				undefined,
+				0,
+				undefined,
+				{ type: backGlyphs },
+			);
 			const across = wide ? (2 * wide.half) / ppf : 0;
 			return across > most ? (most / across) ** NUMBER_GIVE : 1;
 		};
@@ -1632,6 +1665,7 @@ const letterSheet = (
 			warmup ? kit.chest : kit.number,
 			0,
 			backTop,
+			{ type: backGlyphs },
 		);
 	// (None, on a jersey that has no names - see KitFit.noName.)
 	const lastName = fit.noName ? "" : look.lastName.toUpperCase();
@@ -1643,10 +1677,15 @@ const letterSheet = (
 		// smaller than names were before they grew - see ON_BACK); and only
 		// then narrowed (see backName).
 		let best: { u: number; top: number; k: number; s: number } | undefined;
+		const numberLow = tuckOf(body) + body.H * NUMBER_CLEAR;
 		search: for (const k of NAME_SMALLER) {
 			for (const room of NAME_ROOMS) {
 				const top = nameAt(highest, nameCap * k);
 				const u = u0 - (top + numberH * (room + 0.5)) / ppf;
+				// (Never so far under it that it is down in his shorts.)
+				if (best && u - numberH / ppf / 2 < numberLow) {
+					break;
+				}
 				const box = numberAt(u, -w);
 				const s =
 					backName(
@@ -1706,7 +1745,7 @@ const letterSheet = (
 				nameColor,
 				fit.nameArch,
 				backTop,
-				true,
+				{ tall: true, spaced: nameGap },
 			);
 		}
 	}
@@ -1739,13 +1778,12 @@ export type Cut = {
 	backAt: number;
 	neckTrim?: number;
 	trim: number;
-	// How far up his shin from his ankle his socks come, as he stands (see
-	// sockLines).
+	// How far up his shin from his ankle his socks come, as he stands.
 	sockUp: number;
-	// How far up it a brace on his ankle comes (see BRACE_TOP).
+	// How far up it a brace on his ankle comes (see worn.ts BRACE_TOP).
 	braceUp: number;
-	// How far down his thigh compression shorts come (see SHORTS_BELOW).
-	shortsUnder: number;
+	// How far down his thigh his shorts come (of it).
+	hem: number;
 	sole: number;
 	// How high a sneaker comes up his ankle (the mesh's: see meshBody.ts).
 	shoeTop: number;
@@ -2262,6 +2300,11 @@ const gripFor = (
 	if (placed) {
 		return placed;
 	}
+	// (On his dribble, the hand that hasn't got it hangs loose off his arm,
+	// its fingers curled - nothing for it to be ready for.)
+	if (st.dribble !== undefined && st.dribbleHand !== which && !raised) {
+		return "relaxed";
+	}
 	// (On the bench: round his bottle, a fist, sat at rest - see
 	// benchHeld.ts.)
 	const bench = benchGrip(st, which);
@@ -2288,12 +2331,12 @@ export const turnShare = (t: number): number => {
 export const TURN_STEPS = 16;
 // (Each column: where his hips and a step along f, s or u go, less his
 // hips - in UNTWIST, nothing made on the way.)
-const UNTWIST = new Float64Array(6);
+const UNTWIST = newTurn();
 const UNTWISTED = v3(0, 0, 0);
 export const untwistTable = (q: Pose, pel: V3): Float64Array => {
 	const out = new Float64Array((TURN_STEPS + 1) * 9);
 	for (let i = 0; i <= TURN_STEPS; i++) {
-		const turns = turnSums(q, turnShare(i / TURN_STEPS), true, UNTWIST);
+		const turns = turnSums(q, 0, turnShare(i / TURN_STEPS), true, UNTWIST);
 		for (let c = 0; c < 3; c++) {
 			const pf = pel.f + (c === 0 ? 1 : 0);
 			const ps = pel.s + (c === 1 ? 1 : 0);
@@ -2547,20 +2590,20 @@ export const massesFor = (
 // and forward of it - and `up`, a point on his torso, t up the spine, s to
 // his left, f forward, turned on his hips as far up him as it is (see
 // turnUpper).
-const UP_TURN = new Float64Array(6);
+const UP_TURN = newTurn();
 export const torsoOf = (body: Body, q: Pose, pel: V3) => {
 	const T = body.torso;
 	const lean = (q.lean * Math.PI) / 180;
 	const spine = v3(Math.sin(lean), 0, Math.cos(lean));
 	const fwdT = v3(spine.u, 0, -spine.f);
-	const turned = q.twist !== 0 || q.tilt !== 0;
+	const turned = isTurned(q);
 	const laid = isLaid(q);
 	const [sF, sU] = [spine.f * T, spine.u * T];
 	const [fF, fU] = [fwdT.f, fwdT.u];
 	const up = (t: number, s: number, f = 0): V3 => {
 		const p = v3(pel.f + sF * t + fF * f, s, pel.u + sU * t + fU * f);
 		// (Turned where it is: it is his alone.)
-		if (turned && turnSums(q, turnShare(t), false, UP_TURN)) {
+		if (turned && turnSums(q, T * t, turnShare(t), false, UP_TURN)) {
 			turnInto(pel, UP_TURN, false, p.f, p.s, p.u, p);
 		}
 		return laid ? laidInto(q, pel, p) : p;
@@ -2913,7 +2956,7 @@ export const handMasses = ({
 										? [0.5 + 0.05 * i, 0.8, 0.55]
 										: grip === "hook"
 											? [0.75, 1.05, 0.7]
-											: [0.04 + 0.02 * i, 0.08, 0.05];
+											: [0.12 + 0.03 * i, 0.22 + 0.03 * i, 0.14];
 	const spread =
 		grip === "ball"
 			? b.ballSpread
@@ -4185,7 +4228,7 @@ export const build = (
 		trim: Math.max(H * TRIM, 1.2 / kMid),
 		sockUp: sockUpOf(look.gear?.sockTop ?? SOCK_TOP.crew, body),
 		braceUp: sockUpOf(BRACE_TOP, body),
-		shortsUnder: MESH_UNDER_HEM + hemOf(look) - HEM_TODAY + SHORTS_BELOW,
+		hem: MESH_UNDER_HEM + hemOf(look) - HEM_TODAY,
 		sole: body.ankleR * 0.6,
 		shoeTop: body.ankleH + body.ankleR * 1.4,
 		hipStripe: body.hipW + body.thighR * 0.8,
@@ -4245,16 +4288,6 @@ export const build = (
 	};
 };
 
-// HIS SOCKS, up each shin (right, then left): the way up it from his ankle,
-// and how far that way his ankle is - so a point of him is so far up his
-// shin as it would be were he standing, however his leg is bent or lifted
-// (his socks' top, Cut.sockUp, round it square, not cut flat by the floor's
-// level).
-export const sockLines = (sk: Skeleton): [number, number, number, number][] =>
-	[sk.legR, sk.legL].map((leg) => {
-		const d = unit(subV(leg.mid, leg.end), v3(0, 0, 1));
-		return [d.f, d.s, d.u, d.f * leg.end.f + d.s * leg.end.s + d.u * leg.end.u];
-	});
 // How far up his shin (feet) socks come whose top is so high on a real man
 // (gearEra.ts SOCK_TOP, of his height). Up to a crew sock's, as high as on a
 // real man: as much of them over his shoes. Higher, more and more under it,
@@ -4280,10 +4313,10 @@ export const sockUpOf = (
 // shin's length (on a real man 6'7", an inch and a quarter under it, an inch
 // wide, two thirds of an inch apart).
 export const SOCK_STRIPE = { from: 0.06, width: 0.05, gap: 0.033 };
-// Which of his socks' stripes (0 on) is so far under their top (feet), on a
-// shin so long with so many: -1, none.
-export const sockStripeAt = (down: number, shin: number, n: number): number => {
-	const x = down / shin - SOCK_STRIPE.from;
+// Which of his socks' stripes (0 on) is so far under their top (of his shin),
+// with so many: -1, none.
+export const sockStripeAt = (down: number, n: number): number => {
+	const x = down - SOCK_STRIPE.from;
 	if (x < 0) {
 		return -1;
 	}
@@ -4292,80 +4325,23 @@ export const sockStripeAt = (down: number, shin: number, n: number): number => {
 	return i < n && x - i * pitch < SOCK_STRIPE.width ? i : -1;
 };
 
-// THE REST OF WHAT HE WEARS ON HIS ARMS AND LEGS. A sleeve on his calf: up
-// his shin to just under his knee (of its length, from his ankle), its top
-// a hem a shade off it; the bottom of it under his sock. A brace on his
-// ankle, over his sock: its top so high on a real man (of his height, as
-// SOCK_TOP), bound with a strip a shade off it so wide (of his shin). A pad
-// round his elbow: so far down his upper arm (of it), and so far down his
-// forearm. Tape round a finger (each a bit of GearTape fingers, first finger
-// 1 to little finger 8): its two bones nearest the knuckle, all but their
-// ends, white.
-export const CALF_TOP = 0.86;
-// How far down his tights come: up his shin from his ankle to where they
-// stop (of its length; 0 to his ankle) - or, compression shorts (more than
-// 1), none of his shin and only so far down his thigh past his shorts' hem
-// (of his thigh, hip to knee).
-export const TIGHTS_STOP: Record<TightsLength, number> = {
-	full: 0,
-	three: 0.58,
-	knee: 0.8,
-	shorts: 2,
-};
-export const SHORTS_BELOW = 0.17;
-// A wristband from so far down his forearm (of it, elbow to wrist) to just
-// short of his wrist.
-export const WRIST_FROM: Record<WristWidth, number> = {
-	thin: 0.87,
-	wide: 0.76,
-	long: 0.5,
-};
-export const WRIST_TO = 0.97;
-// What is on his knee (see KNEE_STYLES): how far up his thigh (of it, from
-// his knee) and down his shin it comes; over the kneecap, how far round to
-// his front a pad is, and to his side a hinge (of the way out from the
-// middle of his leg there).
-export const KNEE_REACH: Record<KneeStyle, readonly [number, number]> = {
-	sleeve: [0.18, 0.2],
-	padded: [0.2, 0.22],
-	brace: [0.2, 0.22],
-	pad: [0.1, 0.12],
-};
-export const KNEE_CAP = 0.12;
-export const KNEE_FRONT = 0.45;
-export const KNEE_HINGE = 0.9;
-export const kneeStyleOf = (style: KneeStyle | undefined) =>
-	KNEE_STYLES.indexOf(style ?? "sleeve");
-// A brace's hinges: steel, light on a dark brace, dark on a light one.
-export const metalOn = (c: RGB): RGB =>
-	0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 128
-		? [72, 74, 80]
-		: [164, 168, 174];
+// Tape round a finger (each a bit of GearTape fingers, first finger 1 to
+// little finger 8): its two bones nearest the knuckle, all but their ends,
+// white. (The rest of what he wears on his arms and legs: see worn.ts.)
 // (Fingers: the thumb, 16.)
 export const THUMB = 4;
-export const CALF_HEM = 0.035;
-export const BRACE_TOP = 0.1;
-export const BRACE_EDGE = 0.035;
-export const ELBOW_PAD = { upper: 0.78, fore: 0.24 } as const;
 // (Where his upper arm's paint gives way to his forearm's: on the mesh, a
 // line round his elbow square to the way half between the two - for each
 // point of either so far along it, of his upper arm, or so near the start of
-// his forearm - not where the mesh's pieces of him meet, which zigzags.)
+// his forearm - not where the mesh's pieces of him meet, which zigzags. And
+// his thigh's to his shin's, round his knee.)
 export const ELBOW_NEAR = [0.7, 0.3] as const;
-export const TAPE = { from: 0.14, to: 0.86 } as const;
+export const KNEE_NEAR = [0.6, 0.4] as const;
+export const TAPE = { from: 0.14, to: 0.86, turn: 0.026 } as const;
 export const TAPE_RGB: RGB = [242, 240, 233];
 // (Of a bone of a finger, how long it is of the finger: past this, one of
 // the two nearest the knuckle.)
 export const TAPED_BONE = (FINGER_BONES[1] + FINGER_BONES[2]) / 2;
-// A shade off a color: darker if it is light, lighter if dark.
-export const shadeOff = (c: RGB): RGB =>
-	0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 128
-		? scaled(c, 0.8)
-		: [
-				c[0] + (255 - c[0]) * 0.22,
-				c[1] + (255 - c[1]) * 0.22,
-				c[2] + (255 - c[2]) * 0.22,
-			];
 // Whether a finger (0 the first, 3 the little one, 4 the thumb) is taped.
 export const tapedFinger = (fingers: number, i: number) =>
 	i >= 0 && i <= THUMB && ((fingers >> i) & 1) === 1;
@@ -4394,27 +4370,18 @@ export type Palette = {
 	// picture over them (see shoeArt.ts): on the mesh's shoes only, in his
 	// uniform.
 	shoeShape: ShoeShape;
+	// (Leather, not knit: see shoeLook.ts.)
+	shoeLeather: boolean;
 	shoeArt?: ShoeArt;
 	legs: [RGB, RGB];
 	upper: [RGB, RGB];
 	fore: [RGB, RGB];
-	wrist: [RGB | undefined, RGB | undefined];
-	knee: [RGB | undefined, RGB | undefined];
-	// A sleeve on a calf, a pad on an elbow, a brace on an ankle; the fingers
-	// taped on each hand (see tapedFinger).
-	calf: [RGB | undefined, RGB | undefined];
-	elbow: [RGB | undefined, RGB | undefined];
-	ankle: [RGB | undefined, RGB | undefined];
+	// The fingers taped on each hand (see tapedFinger).
 	tape: [number, number];
 	// A T-shirt under his jersey (in his uniform only: on the mesh's own -
 	// see meshBody.ts GARB).
 	tee?: RGB;
-	// Where his tights stop (see TIGHTS_STOP), where his wristband starts (see
-	// WRIST_FROM).
-	tightsStop: [number, number];
-	wristFrom: [number, number];
-	// What is on each knee (see kneeStyleOf), the color of his tape.
-	kneeStyle: [number, number];
+	// The color of his tape.
 	tapeColor: RGB;
 	shirt?: RGB;
 	tie?: RGB;
@@ -4423,16 +4390,6 @@ export type Palette = {
 	pin?: RGB;
 	lapel?: RGB;
 };
-
-// Laces a shade off the shoe: darker on a light one, lighter on a dark one.
-const lacesOn = (shoe: RGB): RGB =>
-	0.2126 * shoe[0] + 0.7152 * shoe[1] + 0.0722 * shoe[2] > 128
-		? scaled(shoe, 0.78)
-		: [
-				shoe[0] + (255 - shoe[0]) * 0.32,
-				shoe[1] + (255 - shoe[1]) * 0.32,
-				shoe[2] + (255 - shoe[2]) * 0.32,
-			];
 
 const palettes = new WeakMap<Look, Palette>();
 export const paletteOf = (look: Look): Palette => {
@@ -4446,8 +4403,13 @@ export const paletteOf = (look: Look): Palette => {
 	const skin = rgb(look.skin);
 	const jersey = rgb(kit.jersey);
 	const both = <T>(f: (w: "R" | "L") => T): [T, T] => [f("R"), f("L")];
-	const sleeve = (w: "R" | "L") =>
-		gear?.sleeve?.arms.includes(w) ? rgb(gear.sleeve.color) : undefined;
+	// (What he wears over his uniform's bare arms and legs: see wornOn. What
+	// covers them in anything else is what they are.)
+	const sleeve = outfit?.sleeves
+		? outfit.sleeveColor
+			? rgb(outfit.sleeveColor)
+			: jersey
+		: skin;
 	p = {
 		jersey,
 		trim: rgb(kit.trim),
@@ -4469,58 +4431,17 @@ export const paletteOf = (look: Look): Palette => {
 			? { sockStripes: gear.sockStripes.map(rgb) }
 			: {}),
 		shoeShape: shoeShapeOf(gear?.cut),
+		shoeLeather: gear?.leather === true || !!outfit || !!look.street,
 		...(gear?.shoeArt && look.real === true && !look.street && !outfit
 			? { shoeArt: shoeArtFor(gear.shoeArt, shoeShapeOf(gear.cut)) }
 			: {}),
 		legs: both((w) =>
-			gear?.tights?.legs.includes(w) ? rgb(gear.tights.color) : skin,
+			(outfit || look.street) && gear?.tights?.legs.includes(w)
+				? rgb(gear.tights.color)
+				: skin,
 		),
-		upper: both((w) =>
-			outfit?.sleeves
-				? outfit.sleeveColor
-					? rgb(outfit.sleeveColor)
-					: jersey
-				: gear?.sleeve?.arms.includes(w) && !gear.sleeve.elbow
-					? sleeve(w)!
-					: skin,
-		),
-		fore: both((w) =>
-			outfit?.sleeves === "long"
-				? outfit.sleeveColor
-					? rgb(outfit.sleeveColor)
-					: jersey
-				: gear?.sleeve?.upper
-					? skin
-					: (sleeve(w) ?? skin),
-		),
-		wrist: both((w) =>
-			gear?.wrist?.arms.includes(w) ? rgb(gear.wrist.color) : undefined,
-		),
-		knee: both((w) =>
-			gear?.knee?.legs.includes(w) ? rgb(gear.knee.color) : undefined,
-		),
-		calf: both((w) =>
-			gear?.calf?.legs.includes(w) && !outfit && !look.street
-				? rgb(gear.calf.color)
-				: undefined,
-		),
-		elbow: both((w) =>
-			gear?.elbow?.arms.includes(w) && !outfit && !look.street
-				? rgb(gear.elbow.color)
-				: undefined,
-		),
-		ankle: both((w) =>
-			gear?.ankle?.legs.includes(w) && !outfit && !look.street
-				? rgb(gear.ankle.color)
-				: undefined,
-		),
-		tightsStop: both((w) =>
-			gear?.tights?.legs.includes(w) && gear.tights.length
-				? TIGHTS_STOP[gear.tights.length]
-				: 0,
-		),
-		wristFrom: both(() => WRIST_FROM[gear?.wrist?.width ?? "wide"]),
-		kneeStyle: both(() => kneeStyleOf(gear?.knee?.style)),
+		upper: [sleeve, sleeve],
+		fore: outfit?.sleeves === "long" ? [sleeve, sleeve] : [skin, skin],
 		tapeColor: gear?.tape?.color ? rgb(gear.tape.color) : TAPE_RGB,
 		...(gear?.tee && !outfit && !look.street ? { tee: rgb(gear.tee) } : {}),
 		tape: both((w) =>
@@ -4538,6 +4459,31 @@ export const paletteOf = (look: Look): Palette => {
 	};
 	palettes.set(look, p);
 	return p;
+};
+
+// WHAT HE WEARS ON HIS ARMS AND LEGS (see worn.ts), as he is built and his
+// uniform is cut: kept as long as either is.
+const wornKept = new WeakMap<Look, { key: string; limbs: WornLimbs }>();
+export const wornOn = (look: Look, cut: Cut, body: Body): WornLimbs => {
+	const key = `${cut.sockUp}|${cut.braceUp}|${cut.hem}|${body.shin}`;
+	const was = wornKept.get(look);
+	if (was?.key === key) {
+		return was.limbs;
+	}
+	const pal = paletteOf(look);
+	const limbs = wornBy(
+		look.outfit || look.street ? undefined : look.gear,
+		// (His skin's own color - a man all one color - nothing on him.)
+		pal.sock === pal.skin ? undefined : pal.sock,
+		rgb,
+		{
+			sock: cut.sockUp / body.shin,
+			brace: cut.braceUp / body.shin,
+			hem: cut.hem,
+		},
+	);
+	wornKept.set(look, { key, limbs });
+	return limbs;
 };
 
 // The palms of his hands, whatever his skin.
@@ -5376,7 +5322,7 @@ export const sculpt = (
 
 	const { rt, dn, tw: tw3 } = b.frame;
 	const cut = b.cut;
-	const shins = sockLines(b.sk);
+	const worn = wornOn(look, cut, body);
 	const pel = b.pel;
 	const spine = b.spine;
 	const fw = b.fwd;
@@ -5522,14 +5468,6 @@ export const sculpt = (
 			} else if (edge < 0) {
 				c = pal.skin;
 				ink.cloth = false;
-				// (A sleeve on his arm is worn up under his jersey: what shows
-				// of his shoulder in its armhole, down to his armpit, is the
-				// sleeve - no sliver of him between the two.)
-				const upper = pal.upper[S > 0 ? 1 : 0]!;
-				if (!outfit && upper !== pal.skin && dArm <= dNeck && U >= cut.pit) {
-					c = upper;
-					ink.cloth = true;
-				}
 			} else if (
 				!outfit &&
 				(nearNeck(dNeck, dArm, trimNeck, trimW)
@@ -5661,7 +5599,7 @@ export const sculpt = (
 		c[2] + (to - c[2]) * k,
 	];
 	// The mesh's shoe, part by part (as sculptGl.ts paints it): its upper
-	// (the stripe down its side, none on canvas), the panels over it, the
+	// (the wing up its side, none on canvas), the panels over it, the
 	// midsole and the outsole under it (a canvas shoe's stripe round its
 	// rubber), the lining dark inside its collar, its eyelets, laces and pull
 	// tab - a real shoe's picture over all but the lining and the eyelets.
@@ -5710,14 +5648,7 @@ export const sculpt = (
 		} else if (
 			shoePart === SHOE_PART.upper &&
 			!canvas &&
-			t > SHOE_STRIPE.from &&
-			t < SHOE_STRIPE.to &&
-			Math.abs(
-				Pu / body.H -
-					SHOE_STRIPE.top -
-					((SHOE_STRIPE.low - SHOE_STRIPE.top) * (t - SHOE_STRIPE.from)) /
-						(SHOE_STRIPE.to - SHOE_STRIPE.from),
-			) < SHOE_STRIPE.half
+			shoeWing(t, Pu / body.H, shoeTopOf(pal.shoeShape)) >= 0
 		) {
 			c = pal.accent;
 		}
@@ -5852,38 +5783,16 @@ export const sculpt = (
 			case UPPER:
 			case FORE: {
 				let c = fc.kind === UPPER ? pal.upper[side]! : pal.fore[side]!;
-				const band = pal.wrist[side];
-				if (
-					fc.kind === FORE &&
-					band &&
-					t > pal.wristFrom[side]! &&
-					t < WRIST_TO &&
-					fc.len > 0
-				) {
-					c = band;
-				}
-				// A pad round his elbow.
-				const pad = pal.elbow[side];
-				if (
-					pad &&
-					(fc.kind === UPPER ? t > ELBOW_PAD.upper : t < ELBOW_PAD.fore)
-				) {
-					c = pad;
+				const len = len3(fc.B.f - fc.A.f, fc.B.s - fc.A.s, fc.B.u - fc.A.u);
+				const on = wornAt(worn.arms[side]!, fc.kind === UPPER ? t : 1 + t, len);
+				if (on) {
+					c = on.piece.color;
+					ink.tone = on.tone;
 				}
 				if (look.outfit?.sleeves === "short" && fc.kind === UPPER && t > 0.55) {
 					c = pal.skin;
 				}
-				// His T-shirt's sleeve, over all that: down to its hem.
-				const teeTo = TEE_SLEEVE - t;
-				if (pal.tee && fc.kind === UPPER && teeTo > 0) {
-					c = pal.tee;
-				}
 				ink.cloth = c !== pal.skin;
-				if (c === pal.tee) {
-					ink.tone = teeHem(
-						teeTo * len3(fc.B.f - fc.A.f, fc.B.s - fc.A.s, fc.B.u - fc.A.u),
-					);
-				}
 				if (!ink.cloth) {
 					// (His elbow, a shade darker.)
 					const into = fc.kind === UPPER ? 1 - t : t;
@@ -5899,61 +5808,20 @@ export const sculpt = (
 			case THIGH:
 			case SHIN: {
 				let c = pal.legs[side]!;
-				// Tights only so far down.
-				const stop = pal.tightsStop[side]!;
-				if (fc.kind === THIGH && stop > 1 && t > cut.shortsUnder) {
-					c = pal.skin;
-				}
-				if (fc.kind === SHIN) {
-					const l = shins[side]!;
-					const up = Pf * l[0] + Ps * l[1] + Pu * l[2] - l[3];
-					if (stop > 1 || up < body.shin * stop) {
-						c = pal.skin;
-					}
-					const calf = pal.calf[side];
-					if (up < cut.sockUp) {
-						c = pal.sock;
-						const stripes = pal.sockStripes;
-						const i = stripes
-							? sockStripeAt(cut.sockUp - up, body.shin, stripes.length)
-							: -1;
-						if (i >= 0) {
-							c = stripes![i]!;
-						}
-					} else if (calf && up < body.shin * CALF_TOP) {
-						c = up > body.shin * (CALF_TOP - CALF_HEM) ? shadeOff(calf) : calf;
-					}
-					const brace = pal.ankle[side];
-					if (brace && up < cut.braceUp) {
-						c =
-							up > cut.braceUp - body.shin * BRACE_EDGE
-								? shadeOff(brace)
-								: brace;
-					}
-				}
-				// A pad round the knee - and on a padded sleeve a pad over the
-				// kneecap, on a brace its hinges.
-				const pad = pal.knee[side];
-				const style = pal.kneeStyle[side]!;
-				const reach = KNEE_REACH[KNEE_STYLES[style]!];
 				const into = fc.kind === THIGH ? 1 - t : t;
-				if (pad && into < reach[fc.kind === THIGH ? 0 : 1]) {
-					c = pad;
-					if ((style === 1 || style === 2) && into < KNEE_CAP) {
-						const lf = fc.B.f - fc.A.f;
-						const ls = fc.B.s - fc.A.s;
-						const lu = fc.B.u - fc.A.u;
-						const of = Pf - fc.A.f - lf * t;
-						const os = Ps - fc.A.s - ls * t;
-						const ou = Pu - fc.A.u - lu * t;
-						const ol = Math.hypot(of, os, ou);
-						if (ol > 0) {
-							if (style === 1 && of / ol > KNEE_FRONT) {
-								c = shadeOff(pad);
-							} else if (style === 2 && Math.abs(os) / ol > KNEE_HINGE) {
-								c = metalOn(pad);
-							}
-						}
+				const s = fc.kind === THIGH ? t : 1 + t;
+				const on = wornAt(
+					worn.legs[side]!,
+					s,
+					len3(fc.B.f - fc.A.f, fc.B.s - fc.A.s, fc.B.u - fc.A.u),
+				);
+				if (on) {
+					c = on.piece.color;
+					ink.tone = on.tone;
+					const stripes = pal.sockStripes;
+					if (stripes && on.piece === worn.legs[side]![SOCK_PIECE]) {
+						const i = sockStripeAt(s - on.piece.from, stripes.length);
+						c = stripes[i] ?? c;
 					}
 				}
 				ink.cloth = c !== pal.skin;
@@ -6160,6 +6028,8 @@ export const sculpt = (
 		const shortsL = mk[MESH_KINDS.indexOf("shortsL")];
 		const thighR = mk[MESH_KINDS.indexOf("thighR")];
 		const thighL = mk[MESH_KINDS.indexOf("thighL")];
+		const shinR = mk[MESH_KINDS.indexOf("shinR")];
+		const shinL = mk[MESH_KINDS.indexOf("shinL")];
 		const foreR = mk[FORE_R_KIND];
 		const foreL = mk[FORE_L_KIND];
 		const massAt = (
@@ -6203,17 +6073,9 @@ export const sculpt = (
 				const l2 = lf * lf + ls * ls + lu * lu || 1;
 				return ((Pf - m.A.f) * lf + (Ps - m.A.s) * ls + (Pu - m.A.u) * lu) / l2;
 			};
-			// (His upper arm and forearm painted to a line round his elbow: see
-			// ELBOW_NEAR.)
-			if (
-				MESH_PAINTED &&
-				(fc.kind === UPPER || fc.kind === FORE) &&
-				foreR &&
-				foreL &&
-				(fc.kind === UPPER ? raw(fc) > ELBOW_NEAR[0] : raw(fc) < ELBOW_NEAR[1])
-			) {
-				const up = fc.side ? upperL : upperR;
-				const fo = fc.side ? foreL : foreR;
+			// (His upper arm and forearm painted to a line round his elbow, his
+			// thigh and shin round his knee: see ELBOW_NEAR.)
+			const overJoint = (up: Mass, fo: Mass) => {
 				const uf = up.B.f - up.A.f;
 				const us = up.B.s - up.A.s;
 				const uu = up.B.u - up.A.u;
@@ -6226,7 +6088,28 @@ export const sculpt = (
 					(Pf - fo.A.f) * (uf / ul + ff / fl) +
 					(Ps - fo.A.s) * (us / ul + fs / fl) +
 					(Pu - fo.A.u) * (uu / ul + fu / fl);
-				fc = d > 0 ? fo : up;
+				return d > 0 ? fo : up;
+			};
+			if (
+				MESH_PAINTED &&
+				(fc.kind === UPPER || fc.kind === FORE) &&
+				foreR &&
+				foreL &&
+				(fc.kind === UPPER ? raw(fc) > ELBOW_NEAR[0] : raw(fc) < ELBOW_NEAR[1])
+			) {
+				fc = overJoint(fc.side ? upperL : upperR, fc.side ? foreL : foreR);
+			}
+			if (
+				MESH_PAINTED &&
+				MESH_SHELLS[k] === "" &&
+				(fc.kind === THIGH || fc.kind === SHIN) &&
+				thighR &&
+				thighL &&
+				shinR &&
+				shinL &&
+				(fc.kind === THIGH ? raw(fc) > KNEE_NEAR[0] : raw(fc) < KNEE_NEAR[1])
+			) {
+				fc = overJoint(fc.side ? thighL : thighR, fc.side ? shinL : shinR);
 			}
 			// (His shorts, painted down his thighs to their hem - his trousers
 			// all one cloth to his shoes - and none of them past it.)

@@ -28,7 +28,6 @@ import {
 	facesIn,
 	GARB,
 	garbOf,
-	inKitWear,
 	inOwnCloth,
 	inStaffWear,
 	inStreetWear,
@@ -50,7 +49,6 @@ import {
 	SHOE_PANEL,
 	SHOE_PART,
 	shoeShapeOf,
-	TEE_WEAR,
 	THIGH_OUT,
 	TORSO_REST,
 	unpack,
@@ -65,6 +63,7 @@ import {
 	meshPaintOf,
 	REAL_CLOTH,
 	REAL_FOAM,
+	REAL_HIDE,
 	REAL_LEATHER,
 	REAL_LIT,
 	REAL_SKIN,
@@ -116,6 +115,9 @@ import {
 	paintParams,
 	SCULPT_AT,
 	SHEET_LOD_AT,
+	MORE_AT,
+	REACH_AT,
+	WORN_AT,
 } from "../sculptGl.ts";
 import { HEM_TODAY, shortsFlareFor } from "../shortsEra.ts";
 import { ONE_SKIN_GLSL } from "../skin.ts";
@@ -130,6 +132,7 @@ import { ByMaker } from "./turns.ts";
 import { coarseHere } from "../here.ts";
 import { detailNow } from "../detail.ts";
 import { seenPx } from "../resolution.ts";
+import { ARM_PIECES, LEG_PIECES, WORN_OUT_GLSL, WORN_PIECES } from "../worn.ts";
 
 // THE MEN AS ONE MESH EACH, BENT AND PAINTED ON THE GRAPHICS CARD: the body
 // as the court has it (see meshBody.ts), sent to the card once - each point,
@@ -204,8 +207,14 @@ const RIM_UNDER = {
 } as const;
 // (How much thinner than his legs his thighs in his shorts are made -
 // heights: tools/court3d-body/clothes.py THIGH_IN, and what the corners they
-// are cut in leave: thinner still up in them than they are ever bare.)
-const THIGH_THIN = { by: 0.0062, at: [0.37, 0.3] } as const;
+// are cut in leave: thinner still up in them than they are ever bare. Past
+// where his bare leg begins, `under`, less and less of it: his leg over them
+// there, no step between the two above his knee.)
+const THIGH_THIN = {
+	by: 0.005,
+	at: [0.37, 0.3],
+	under: [0.262, 0.29],
+} as const;
 // (His shorts kept off his thighs: never nearer than so much past his skin -
 // heights - which is so much further out each foot up his thigh; from his
 // hip, all of it so far down; and of a point part his thigh's, so many times
@@ -320,6 +329,55 @@ const EDGE_TOWARD = 0.5;
 // The inside of his uniform (seen up a leg of his shorts, in at an armhole):
 // so much of its cloth's color, out of the light.
 const INSIDE = 0.55;
+
+// Which of his arms and legs each kind of face is of - 0 and 1 his arms, right
+// and left, 2 and 3 his legs, and 4 more a hand's end of his forearm - and how
+// far off him what he wears there stands at a point of it, `at` as he is
+// posed and `y` as he is at rest: see worn.ts.
+const kindsOf = (names: string[]) =>
+	names.map((name) => MESH_KINDS.indexOf(name)).join(", ");
+const STOOD_OFF = `const int LIMB_OF[${MESH_KINDS.length}] = int[${MESH_KINDS.length}](${MESH_KINDS.map(
+	(name) => {
+		const side = name.endsWith("L") ? 1 : 0;
+		return /^(upper|fore)[LR]$/.test(name)
+			? side
+			: /^(thigh|shin)[LR]$/.test(name)
+				? 2 + side
+				: /^hand[LR]$/.test(name)
+					? 4 + side
+					: -1;
+	},
+).join(", ")});
+const ivec4 LIMB_UPPER = ivec4(${kindsOf(["upperR", "upperL", "thighR", "thighL"])});
+const ivec4 LIMB_LOWER = ivec4(${kindsOf(["foreR", "foreL", "shinR", "shinL"])});
+${WORN_OUT_GLSL}float stoodOff(vec3 at, vec3 y, int limb) {
+	// (Nothing on it: see worn.ts wornReach.)
+	vec4 reach = uP[${REACH_AT} + (limb & 1)];
+	bool leg = limb > 1;
+	vec2 on = leg ? reach.zw : reach.xy;
+	if (on.x > on.y) {
+		return 0.0;
+	}
+	int u = LIMB_UPPER[limb] * 2;
+	int l = LIMB_LOWER[limb] * 2;
+	vec3 a = uMK[u + 1].xyz - uMK[u].xyz;
+	vec3 b = uMK[l + 1].xyz - uMK[l].xyz;
+	float al = length(a);
+	float bl = length(b);
+	bool lower = dot(at - uMK[l].xyz, a / al + b / bl) > 0.0;
+	float s = lower
+		? 1.0 + dot(at - uMK[l].xyz, b) / (bl * bl)
+		: dot(at - uMK[u].xyz, a) / (al * al);
+	return s < on.x || s > on.y ? 0.0 : wornOut(
+		${WORN_AT} + (limb & 1) * ${WORN_PIECES} + (leg ? ${ARM_PIECES} : 0),
+		leg ? ${LEG_PIECES} : ${ARM_PIECES},
+		s,
+		lower ? bl : al,
+		y,
+		leg
+	);
+}
+`;
 
 // EACH DRAWING OF HIM, his points bent as posed on the way (as meshBody.ts
 // skinned does) - and of a batch of men at once, his row and theirs after
@@ -472,7 +530,7 @@ vec4 cap(int k, int e) {
 	return texelFetch(uBones, ivec2(${CAPS_AT} + k * 2 + e, row), 0);
 }`
 }
-${out(old || body, `${OCCLUDED_GLSL}\n`)}vec3 restAt(int b, vec3 l) {
+${out(old || body, `${OCCLUDED_GLSL}\n`)}${out(blocked, STOOD_OFF)}vec3 restAt(int b, vec3 l) {
 	vec4 r0 = uRest[b * 3];
 	vec4 r1 = uRest[b * 3 + 1];
 	vec4 r2 = uRest[b * 3 + 2];
@@ -715,13 +773,25 @@ ${out(painted, "\tvec3 turned = aN;\n")}	int cloth = int(aShade.w + 0.5) - 1;
 		// where they come out of them - see THIGH_THIN.)
 		vec3 on = 2.0 * cross(qv, aN);
 		moved = (aN + R.x * on + cross(qv, on)) * (${THIGH_THIN.by} * H * asCloth
-			* (1.0 - smoothstep(${THIGH_THIN.at[1].toFixed(2)} * H, ${THIGH_THIN.at[0]} * H, y.z)));
+			* (1.0 - smoothstep(${THIGH_THIN.at[1].toFixed(2)} * H, ${THIGH_THIN.at[0]} * H, y.z))
+			* smoothstep(${THIGH_THIN.under[0]} * H, ${THIGH_THIN.under[1]} * H, y.z));
 	}
 ${out(
 	painted,
 	`	vec3 tn = 2.0 * cross(qv, turned);
 	vec3 nn = turned + R.x * tn + cross(qv, tn);
-	vec3 made = vec3(aC0.w, aC1.w, aC2.w) * ${LOCAL_STEP_GLSL};
+${out(
+	blocked,
+	`	// (What he wears on his arms and his legs, as thick as it is.)
+	int limb = LIMB_OF[int(aMisc.x + 0.5)];
+	if (limb >= 0 && (limb < 4 || face.y < -1.0) &&
+		(face.y > 0.5 || face.x < ${GARB.jersey - 0.5} || abs(face.x - ${GARB.thigh}.0) < 0.5)) {
+		moved += normalize(nn) * stoodOff(p, y / H, limb & 3);
+	} else if (limb < 0 && uP[${MORE_AT}].w > 0.5 && (face.y > 0.5 || face.x < ${GARB.jersey - 0.5})) {
+		moved += normalize(nn) * undershirtOut(collarIn(y / H, H));
+	}
+`,
+)}	vec3 made = vec3(aC0.w, aC1.w, aC2.w) * ${LOCAL_STEP_GLSL};
 	vec3 tp = 2.0 * cross(qv, made);
 	vec3 pp = (made + R.x * tp + cross(qv, tp)) * H;
 	vP = p + pp;
@@ -736,9 +806,7 @@ ${out(
 		// straight - and how far round his team's picture it is (see
 		// clothPrint.ts), and how far across its front or its back.
 		cut /= tw;
-		if (face.x < ${GARB.jersey + 0.5}) {
-			cut += made.zxy * vec3(bt(int(aL0.w + 0.5), 2).w, 1.0, 1.0);
-		} else if (cut.x < 0.0) {
+		if (face.x > ${GARB.jersey + 0.5} && cut.x < 0.0) {
 			cut.x *= bt(${DRAPE_BONES[0]}, 2).w / bt(${MESH_BONES.indexOf("pelvis")}, 2).w;
 		}
 		vT = cut.xzy * H;
@@ -758,10 +826,9 @@ ${out(old || shine, "	vUp = p.z;\n")}	// (His creases' shade whatever he is draw
 	// only himself - not his reflection.)
 	vec4 lit = own(4);
 	vec4 more = own(3);
-	// (In his uniform, its own - a T-shirt under it or not; in anything
-	// else, out of it - an official's or a coach's clothes made as cloth
+	// (In his uniform, its own; in anything else, out of it - an official's or a coach's clothes made as cloth
 	// their own either way: see meshBody.ts loadMesh.)
-	float crease = abs(lit.w - 1.0) < 0.5 || abs(lit.w - ${TEE_WEAR}.0) < 0.5
+	float crease = abs(lit.w - 1.0) < 0.5
 		? aShade.y / 255.0
 		: aShade.x / 255.0;
 	// (His legs under shorts that move: shaded as they are bare, not where the
@@ -874,7 +941,7 @@ ${out(modes, "	if (uMode <= 1) {\n")}	if (int(aMisc.x + 0.5) == ${NECK_K}) {
 	// (Under his own clothes, too: his side in a T-shirt, his arm up.)
 	if (face.z > 0.0 && int(aMisc.x + 0.5) == ${TORSO_K} &&
 		(face.y > 0.5 || face.x < ${GARB.jersey}.0) &&
-		(abs(wears - 1.0) < 0.5 || wears > ${TEE_WEAR - 0.5})) {
+		(abs(wears - 1.0) < 0.5 || wears > ${STREET_WEAR - 0.5})) {
 		// (All of it at his waist, where his jersey goes in his shorts.)
 		under = max(under, loose * max(
 			smoothstep(0.0, ${CLOTH_UNDER.in} * 100.0, face.z),
@@ -883,7 +950,7 @@ ${out(modes, "	if (uMode <= 1) {\n")}	if (int(aMisc.x + 0.5) == ${NECK_K}) {
 	if (wears > 1.5 && (face.y > 0.5 || face.x < ${GARB.jersey}.0) &&
 		(${SLEEVE_KINDS.map((k) => `int(aMisc.x + 0.5) == ${k}`).join(" || ")})) {
 		// (His shoulders and his arms down the sleeves of whatever else he
-		// wears, or of a T-shirt under his jersey.)
+		// wears.)
 		under = max(under, mix(${CLOTH_UNDER.trunk}, loose,
 			1.0 - smoothstep(${CLOTH_UNDER.arm[0]} * H, ${CLOTH_UNDER.arm[1]} * H, abs(y.y))));
 	}
@@ -1005,9 +1072,7 @@ vec3 insideOf(int g) {
 		? uP[C_SHORTS].rgb
 		: g == ${GARB.thigh}
 			? uP[C_SKIN].rgb
-			: g == ${GARB.tee}
-				? rgbOf(uP[MORE].w - 1.0)
-				: g == ${STAFF_GARB.collar} ? uP[C_SHIRT].rgb : uP[C_JERSEY].rgb;
+			: g == ${STAFF_GARB.collar} ? uP[C_SHIRT].rgb : uP[C_JERSEY].rgb;
 }
 void main() {
 	// (How wide a pixel is on him, for his team's picture: see sculptGl.ts
@@ -1016,7 +1081,9 @@ void main() {
 	// (His skin: see skin.ts.)
 	skinHeat = vSkin.w;
 	skinAt = vSkin.xyz;
+	wornRest = vSkin.xyz;
 	skinPx = length(fwidth(vSkin.xyz));
+	wornKnown = true;
 ${
 	shine
 		? `	// (Upside down under him, his feet plain in it, his head hardly: in
@@ -1063,8 +1130,8 @@ ${
 	}
 	vec3 col;
 	if (uReal == 1) {
-		// (What it is: his shoe's upper leather - canvas, cloth, with a
-		// rubber toe cap and heel patch - its sole foam.)
+		// (What it is: his shoe's upper knit or leather, its panels leather -
+		// canvas, cloth, with a rubber toe cap and heel patch - its sole foam.)
 		int mat = cloth ? ${REAL_CLOTH} : ${REAL_SKIN};
 		if (!${MESH_LAYERED} && SHELL[vKind] == 3) {
 			int sp = int(vFace.x + 0.5);
@@ -1075,13 +1142,15 @@ ${
 					? ${REAL_CLOTH}
 					: canvas && (sp == ${SHOE_PART.panel} && vFace.z < ${SHOE_PANEL.stay - 0.5})
 						? ${REAL_LEATHER}
-						: canvas && sp != ${SHOE_PART.eyelet}
-							? ${REAL_CLOTH}
-							: ${REAL_LEATHER};
+						: sp == ${SHOE_PART.eyelet}
+							? ${REAL_LEATHER}
+							: canvas || (uP[SAME1].w < 0.5 && sp != ${SHOE_PART.panel})
+								? ${REAL_CLOTH}
+								: ${REAL_HIDE};
 		}
-		col = realLit(ink * (1.0 + tone), vN, uSee[2], uSee[0], vec3(0.0, 0.0, 1.0), mat, vShade);
+		col = realLit(ink * (1.0 + tone), vN + wornLean, uSee[2], uSee[0], vec3(0.0, 0.0, 1.0), mat, vShade);
 	} else {
-		col = meshLit(normalize(vN) * uSee);
+		col = meshLit(normalize(vN + wornLean) * uSee);
 	}
 	oCol = vec4(clamp(col / 255.0, 0.0, 1.0) * uTint * a, a);
 }`;
@@ -1890,19 +1959,17 @@ const ownLods = (m: Mesh, w: number) =>
 	!(
 		(w === 1 && !CLOTH_ON) ||
 		(inStaffWear(w) && !m.staff?.[w - 2]) ||
-		(w === TEE_WEAR && (!m.tee || !CLOTH_ON)) ||
 		(w >= OVER_KIT_WEAR && (!m.street || !CLOTH_ON))
 	);
 // (Those kept: every outfit worn in a game's every frame - his uniform, out
-// of it, an official's, a coach's, the T-shirt under his jersey - and the
-// top worn over his uniform on the bench, half the men in sight in a
+// of it, an official's, a coach's - and the top worn over his uniform on the bench, half the men in sight in a
 // broadcast's frame. Made in the game, those were his finest body, 16,000
 // faces, till they were made a few ms a frame: a dozen seconds of every
 // phone's game, the bench drawn as many faces as all the men on the floor
 // (a game at a phone's size in the cloud, 2026-12-21). A player's street
 // clothes, each top with each bottom, worn by few and seldom: made there.)
 const KEPT_WEARS = [
-	...Array.from({ length: TEE_WEAR + 1 }, (_, w) => w),
+	...Array.from({ length: STREET_WEAR }, (_, w) => w),
 	...Array.from({ length: WEARS - OVER_KIT_WEAR }, (_, k) => OVER_KIT_WEAR + k),
 ];
 // HIS COARSER BODIES AS THIS CODE MAKES THEM, whatever was kept (see
@@ -2216,13 +2283,11 @@ function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
 	const later: [number, Coarser[]][] = [];
 	// (And each outfit of an official's or a coach's made as cloth: see
 	// meshBody.ts wearOf.)
-	// (And his uniform with a T-shirt under it, after those - see
-	// meshBody.ts TEE_WEAR: none made for a body baked without it, nor
-	// those outfits for one baked without theirs.)
-	for (let w = 0; w <= TEE_WEAR; w++) {
+	// (None made for a body baked without them.)
+	for (let w = 0; w < STREET_WEAR; w++) {
 		if (!ownLods(m, w)) {
 			// (Nobody in it: see meshBody.ts inUniform, wearOf.)
-			wears.push(wears[w === TEE_WEAR ? 1 : 0]!);
+			wears.push(wears[0]!);
 			continue;
 		}
 		const lods: Faces[] = [];
@@ -2778,7 +2843,6 @@ const printOf = (m: Mesh): Int16Array => {
 	}
 	const LOCAL = meshLocals();
 	const trunk = meshTrunkOf(LOCAL);
-	const made = meshMadeOf(LOCAL);
 	const print = new Int16Array(m.n - m.nBare);
 	const wraps = wrapsFor(TYPICAL_BODY);
 	for (const garb of [GARB.jersey, GARB.shorts]) {
@@ -2798,12 +2862,8 @@ const printOf = (m: Mesh): Int16Array => {
 				f += w * trunk.local[j * 3 + 1]!;
 				s += w * trunk.local[j * 3 + 2]!;
 			}
-			if (garb === GARB.jersey) {
-				f += made[i * 3]!;
-				s += made[i * 3 + 1]!;
-				u += made[i * 3 + 2]!;
-			} else {
-				fork = Math.abs(s) < FORK ? Math.min(fork, u) : fork;
+			if (garb === GARB.shorts && Math.abs(s) < FORK) {
+				fork = Math.min(fork, u);
 			}
 			at.push(i - m.nBare);
 			points.push(u, s, f);
@@ -3252,7 +3312,7 @@ export const readyMan = (
 	}
 	const fit = meshData()?.cloth;
 	r.cloth =
-		fit && (r.wear === 1 || r.wear === TEE_WEAR)
+		fit && r.wear === 1
 			? clothOn(
 					fit,
 					rig.posed,
@@ -3421,35 +3481,40 @@ const mixBones = (
 	b: Float32Array,
 	k: number,
 ) => {
-	mix(to, a, b, k);
-	for (let i = 0; i < B; i++) {
-		const t = i * BONE * 4;
+	const on = 1 - k;
+	for (let t = 0; t < B * BONE * 4; t += BONE * 4) {
 		const dot =
 			a[t]! * b[t]! +
 			a[t + 1]! * b[t + 1]! +
 			a[t + 2]! * b[t + 2]! +
 			a[t + 3]! * b[t + 3]!;
 		const s = dot < 0 ? -k : k;
-		let l = 0;
-		for (let e = 0; e < 8; e++) {
-			to[t + e] = a[t + e]! * (1 - k) + b[t + e]! * s;
-			if (e < 4) {
-				l += to[t + e]! ** 2;
-			}
+		const r0 = a[t]! * on + b[t]! * s;
+		const r1 = a[t + 1]! * on + b[t + 1]! * s;
+		const r2 = a[t + 2]! * on + b[t + 2]! * s;
+		const r3 = a[t + 3]! * on + b[t + 3]! * s;
+		const l = 1 / Math.sqrt(r0 * r0 + r1 * r1 + r2 * r2 + r3 * r3 || 1);
+		to[t] = r0 * l;
+		to[t + 1] = r1 * l;
+		to[t + 2] = r2 * l;
+		to[t + 3] = r3 * l;
+		for (let e = t + 4; e < t + 8; e++) {
+			to[e] = (a[e]! * on + b[e]! * s) * l;
 		}
-		l = 1 / Math.sqrt(l || 1);
-		for (let e = 0; e < 8; e++) {
-			to[t + e]! *= l;
+		for (let e = t + 8; e < t + 12; e++) {
+			to[e] = a[e]! + (b[e]! - a[e]!) * k;
 		}
-		// (His axes.)
-		for (const e of [12, 16, 20]) {
-			const x = to[t + e]!;
-			const y = to[t + e + 1]!;
-			const z = to[t + e + 2]!;
+		// (His axes. The last of each row of four, his stretch round or none, is
+		// no part of its turn.)
+		for (let e = t + 12; e < t + 24; e += 4) {
+			const x = a[e]! + (b[e]! - a[e]!) * k;
+			const y = a[e + 1]! + (b[e + 1]! - a[e + 1]!) * k;
+			const z = a[e + 2]! + (b[e + 2]! - a[e + 2]!) * k;
 			const w = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
-			to[t + e] = x * w;
-			to[t + e + 1] = y * w;
-			to[t + e + 2] = z * w;
+			to[e] = x * w;
+			to[e + 1] = y * w;
+			to[e + 2] = z * w;
+			to[e + 3] = a[e + 3]! + (b[e + 3]! - a[e + 3]!) * k;
 		}
 	}
 };
@@ -3774,7 +3839,7 @@ const ownPut = (g: MenGl, k: number, man: ManReady) => {
 			? staffOpt(look)
 			: inStreetWear(man.wear)
 				? streetOpt(look)
-				: inKitWear(man.wear)
+				: man.wear === 1
 					? KIT_CLOTH_OPT
 					: face.opt,
 	);

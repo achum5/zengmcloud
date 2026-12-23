@@ -88,7 +88,12 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // and four more under them, one bent along the wall over each corner and a
 // long low one across each end (its build_bulge);
 // Foster Pavilion's none over the floor, a wide one with a gabled top before
-// each end wall (its build_gable).
+// each end wall (its build_gable); the Spanos Center's none over the floor either,
+// one on the wall over three of its corners' doors (its build_lodge);
+// the Robins Center's low drum with a round sheet under it, a big screen
+// between two signs over each corner (its build_disc);
+// Reese Court's none over the floor, a row of them flat on each end's wall (its
+// build_wall).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -122,6 +127,9 @@ export const BUILDING_BOARDS = [
 	"bulge",
 	"waist",
 	"gable",
+	"lodge",
+	"disc",
+	"wall",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -195,6 +203,46 @@ export type BoardData = BoardNote & {
 	lm: Uint16Array;
 	mat: Uint8Array;
 	index: Uint16Array | Uint32Array;
+	// Whether it goes right round the floor (see goesRound).
+	round: boolean;
+};
+
+// Whether a board goes right round the floor, out past its lines: seen from
+// above center court, some of it whichever way one looks (Los Angeles's,
+// "egg"). Boards on the walls behind the baskets, or hung over the corners,
+// have the floor inside the box round them too, but leave most of the way
+// round open.
+const WAYS = 72;
+const goesRound = ({
+	unit,
+	pos,
+	index,
+}: Pick<BoardData, "unit" | "pos" | "index">): boolean => {
+	const seen = new Set<number>();
+	const [cx, cy] = [COURT_W / 2, COURT_H / 2];
+	for (let i = 0; i < index.length; i += 3) {
+		const at = [0, 1, 2].map((k) => {
+			const v = index[i + k]! * 4;
+			return [pos[v]! * unit, pos[v + 1]! * unit] as const;
+		});
+		if (at.some(([x, y]) => x >= 0 && x <= COURT_W && y >= 0 && y <= COURT_H)) {
+			continue;
+		}
+		const [a, b, c] = at.map(
+			([x, y]) => (Math.atan2(y - cy, x - cx) * WAYS) / (2 * Math.PI),
+		) as [number, number, number];
+		// (The short way round from its first corner.)
+		const turn = (to: number) => to - a - WAYS * Math.round((to - a) / WAYS);
+		const last = a + Math.max(0, turn(b), turn(c));
+		for (
+			let k = Math.floor(a + Math.min(0, turn(b), turn(c)));
+			k <= last;
+			k++
+		) {
+			seen.add((k + 2 * WAYS) % WAYS);
+		}
+	}
+	return seen.size === WAYS;
 };
 
 export const parseBoard = (buf: ArrayBuffer): BoardData => {
@@ -244,6 +292,7 @@ export const parseBoard = (buf: ArrayBuffer): BoardData => {
 		lm,
 		mat,
 		index,
+		round: goesRound({ unit, pos, index }),
 	};
 };
 
@@ -282,6 +331,9 @@ const FILES: Record<BoardFile, number> = {
 	bulge: 1,
 	waist: 1,
 	gable: 1,
+	lodge: 1,
+	disc: 1,
+	wall: 1,
 	clocks: 1,
 	hoop: 1,
 	barrel: 1,
@@ -726,12 +778,11 @@ export const boardInSight = (m: Float32Array, b: BoardGl): boolean => {
 // A board hung right round the floor (Los Angeles's, "egg") between a camera
 // put up over it, out past it, and the floor it looks down on: nothing of the
 // game could be seen through it. (One over center court hides only what is
-// behind it.)
+// behind it, and those on the walls nothing.)
 export const boardInTheWay = (
 	{ pos, fwd }: Pick<Camera, "pos" | "fwd">,
-	{ box: [x0, y0, z0, x1, y1] }: Pick<BoardData, "box">,
+	{ box: [x0, y0, z0, x1, y1], round }: Pick<BoardData, "box" | "round">,
 ): boolean => {
-	const round = x0 < 0 && x1 > COURT_W && y0 < 0 && y1 > COURT_H;
 	const over = pos.x > x0 && pos.x < x1 && pos.y > y0 && pos.y < y1;
 	if (!round || over || pos.z < z0 || fwd.z >= 0) {
 		return false;

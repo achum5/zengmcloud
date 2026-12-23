@@ -16,6 +16,167 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2042,
+		date: "2026-12-23",
+		text: "College: a new 3D arena, built like Eastern Washington's Reese Court, with two decks on each side, balconies and scoreboards on the end walls, and a ceiling that drops over the stands. Eastern Washington plays there in its own colors, and other small schools get a gray one. In every arena, scoreboards on the end walls now stay in the picture from high cameras.",
+	},
+	{
+		n: 2041,
+		date: "2026-12-23",
+		text: "Several live 3D games at once on a computer look sharper: the small pictures are drawn with up to four times the detail, so faces, jerseys and numbers are clear instead of speckled.",
+	},
+	{
+		n: 2040,
+		date: "2026-12-23",
+		text: "3D players' gear looks like what NBA players really wear: arm sleeves that stop at the middle of the biceps, terrycloth wristbands, padded knee sleeves, hinged braces, ribbed socks, snug undershirts, knit shoes, and real headbands, goggles and face masks in place of ones drawn on. A face mask and goggles can be picked for a player under Gear, and players who wear glasses play in goggles.",
+	},
+	{
+		n: 2039,
+		date: "2026-12-23",
+		text: "3D games: players moving slowly step like real ones. A longer step takes longer, as NBA players' do on film, where a foot used to be snatched into place, walking, turning on the spot or pulling up.",
+	},
+	{
+		n: 2038,
+		date: "2026-12-23",
+		text: "Every NBA team's current home and away uniform in 3D games is redrawn to match the real one: side stripes, waistbands, hems, collars, team names, the real shape and place of the numbers front and back, and the league's logo at the back of the neck. Phoenix's sunburst and Washington's bands are the ones they really wear.",
+	},
+	{
+		n: 2037,
+		date: "2026-12-23",
+		text: "The menus along the top (NBA, Team, Players and the rest) now go away as soon as the window is too narrow for them, instead of squeezing out the date and the season. They're all in the side menu.",
+	},
+	{
+		n: 2036,
+		date: "2026-12-23",
+		text: "Watching several live 3D games at once on a computer: each game now runs on its own, so they no longer hold each other up and stutter together. If your computer can't keep every game at 60 frames a second, a game settles at an even 30 until it can. This is for Chrome and Edge on a computer; phones are as they were.",
+	},
+	{
+		n: 2035,
+		date: "2026-12-23",
+		text: "Point at a team, a player or a game card and it now comes slightly off the screen toward you: a touch bigger where it is, with a soft shadow under it. It no longer slides up the page.",
+	},
+	{
+		n: 2034,
+		date: "2026-12-23",
+		text: "Today's Daily Schedule keeps to its own level's live games: with college on, only college games play at the top and are in the list, and on the pro side only pro games.",
+	},
+	{
+		n: 2033,
+		date: "2026-12-23",
+		text: "3D faces: new expressions (taken back out).",
+		quiet: true,
+	},
+	{
+		n: 2032,
+		date: "2026-12-23",
+		text: "3D games: when a player goes from one way of moving into another, a slide into a backpedal or a contest into a run, his feet step over at a real pace. A foot used to flick across in a blink about twenty times a game.",
+	},
+	{
+		n: 2031,
+		date: "2026-12-23",
+		text: "Headlines on the Dashboard and in the News Feed take up less room: each one is only as tall as its words, so an injury is half the height it was, and nothing is cut off with dots any more.",
+	},
+	{
+		n: 2030,
+		date: "2026-12-23",
+		text: "In the second half of 3D games, players with the ball no longer turn their back to the play and stand there dribbling at the wrong basket.",
+	},
+	{
+		n: 2029,
+		date: "2026-12-23",
+		text: "A team's logo and its name are now one button that lifts together when you point at it, instead of a line under the name, and so are a player's face and name. That goes for the top of every game's page, standings, schedules, playoffs, rosters and everywhere else on the site.",
+	},
+	{
+		n: 2028,
+		date: "2026-12-23",
+		text: "3D faces: players have real jaws and chins. They no longer cave in from the cheeks to a tiny chin: every head's jaw is as wide as real NBA players' are, and each player still has his own, from narrow to square.",
+	},
+	{
+		n: 2027,
+		date: "2026-12-23",
+		text: "College games in 3D have another new building: Richmond's Robins Center, a dark bowl with a wood-fronted terrace and a big screen in each corner, a low ceiling with two lines of lights and the round board over center court. With the Team Info file (press Apply Team Info again), Richmond plays in it in navy. Other schools whose arenas hold about 7,000 to 8,500 play in a plain version of it or of Baylor's. And in any arena with a low ceiling, a raised camera no longer goes black.",
+	},
+	{
+		n: 2026,
+		date: "2026-12-23",
+		text: "3D games: players dribble with their whole body now. Shoulders, arms, back and ball all move together the way real NBA ball handlers do, instead of stiff arms jerking on their own. They get down over the ball, pound it off the hip with a long loose arm, and the free hand hangs relaxed.",
+	},
+	{
+		n: 2025,
+		date: "2026-12-23",
+		text: "3D game sound: the crowd reacts like a real NBA crowd. It rises while a big shot is in the air, stays loud after a home basket, longest late in a close game, and goes quiet when the road team hits a big one. There are new real recordings of groans, boos, gasps and roars, and a miss or a free throw gets its reaction right away instead of up to a second late.",
+	},
+	{
+		n: 2024,
+		date: "2026-12-23",
+		text: "College games in 3D have another new building: Pacific's real arena in Stockton, with its star of timber beams overhead, wood bleachers on one side, seats on top of a padded wall behind each basket, and screens over the corner doors. With the Team Info file (press Apply Team Info again), Pacific plays in it in orange and black. Other schools whose arenas hold fewer than 7,000 play in a plain version of it.",
+	},
+	{
+		n: 2023,
+		date: "2026-12-23",
+		text: "3D games: jersey collars have their real shape. Round collars are round again instead of sagging to a point, V-necks come to a clean point, and the trim follows them in one smooth line, on every team and in every season.",
+	},
+	{
+		n: 2022,
+		date: "2026-12-23",
+		text: "3D faces: no more coal smeared across players' faces. Stubble now grows where a real beard does, all the way round the jaw and up to the ears, in the player's own hair color, and shaved heads get the same treatment.",
+	},
+	{
+		n: 2021,
+		date: "2026-12-23",
+		text: "College games in 3D have a new building: Baylor's real arena, with its peaked screens at both ends, the open steel roof and the gold seats beside the benches. With the Team Info file (press Apply Team Info again), Baylor plays in it in green and gold. Other schools whose arenas hold about 7,000 to 8,500 play in a plain version of it.",
+	},
+	{
+		n: 2020,
+		date: "2026-12-23",
+		text: "3D games: the trim inside a wide jersey collar is one thin line again, not a thick wedge, and players far from the camera no longer have a gray mark under the back of the collar.",
+	},
+	{
+		n: 2019,
+		date: "2026-12-23",
+		text: "3D games: big men play with their back to the basket now. A man posts up, seals his defender for the pass, backs him down with real bumps a dribble at a time while the defender leans back into him, then goes to a hook, a drop step, a spin, a shoulder fake, an up and under or a turnaround jumper, or passes back out. Size, strength, inside scoring and where the help is decide who does it and which move, about as often as in today's NBA.",
+	},
+	{
+		n: 2018,
+		date: "2026-12-23",
+		text: "3D games run a little lighter, on phones above all: less for your device to work out in every frame, with the same picture. Players on the bench, coaches and photographers move more smoothly too.",
+	},
+	{
+		n: 2017,
+		date: "2026-12-23",
+		text: "3D games: shots after a dribble or two come in at real NBA speed. Shooters catch the pass farther from where they'll shoot and keep moving through the catch, so they pull up off a real drive instead of getting to their spot early and waiting on it.",
+	},
+	{
+		n: 2016,
+		date: "2026-12-23",
+		text: "3D games: players run with their whole body. Their hips tip with every step, the chest stays over the foot they are on, and the shoulders answer the hips, the way real players run. Before, the hips stayed dead level and the chest rocked from side to side.",
+	},
+	{
+		n: 2015,
+		date: "2026-12-23",
+		text: "3D players wearing an arm sleeve no longer have patches of the sleeve's color on the back of their neck, and no skin shows between the sleeve and the jersey.",
+	},
+	{
+		n: 2014,
+		date: "2026-12-23",
+		text: "The Warriors' jerseys look like the real ones from behind: blue names and numbers on the white one, gold on the blue one, in their own lettering, with the league logo at the back of the neck. And in 3D, every team's collar sits properly at the back of the neck instead of dipping in a deep V, with names and numbers higher up and out of the shorts.",
+	},
+	{
+		n: 2013,
+		date: "2026-12-23",
+		text: "3D games: bench players no longer walk straight through each other as they pass in front of the bench at a timeout. They go by on their own side.",
+	},
+	{
+		n: 2012,
+		date: "2026-12-23",
+		text: "3D games: when two players are up against each other, their legs go through each other much less. A player puts his foot down where there is room beside the other man's leg and swings his own leg round it, the way real players do.",
+	},
+	{
+		n: 2011,
+		date: "2026-12-23",
+		text: "Trade summaries: the trade tree is much cleaner. Each team starts with who and what it still has from the trade, then one short line for each player and pick with where he ended up and his win shares. Players who signed again with the same team no longer show as having left.",
+	},
+	{
 		n: 2010,
 		date: "2026-12-23",
 		text: "Hovering looks better everywhere: game cards, news stories and team names rise or light up under your mouse, instead of underlining every line. Plain links like player names still underline, with a thinner line that fades in.",

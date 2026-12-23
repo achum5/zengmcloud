@@ -12,6 +12,7 @@ import { helpers } from "../../util/helpers.ts";
 import { daysAndGamesText } from "../../../common/gamesOut.ts";
 import { useLocal } from "../../util/local.ts";
 import { usePlayerFace } from "../../util/playerFaces.ts";
+import { MaybeLink } from "../MaybeLink.tsx";
 import { PlayerPicture } from "../PlayerPicture.tsx";
 import { useHubContext, useHubTeam } from "./hubTeams.ts";
 
@@ -133,25 +134,16 @@ const PerformerRow = ({
 		</>
 	);
 	return (
-		<li className="lh-perf">
+		<li className="lh-perf lift-group">
 			<span className="lh-perf-rank">{rank}</span>
-			{/* (The face goes to the player too; the name is the link a
-			    keyboard or a screen reader gets.) */}
-			{linked ? (
-				<a
-					className="lh-face-link"
-					href={playerUrl}
-					tabIndex={-1}
-					aria-hidden="true"
-				>
-					<Face pid={p.pid} season={season} />
-				</a>
-			) : (
+			<div className="lh-face-link lift-pic">
 				<Face pid={p.pid} season={season} />
-			)}
+			</div>
 			<div className="lh-perf-main">
 				<div className="lh-perf-name">
-					{linked ? <a href={playerUrl}>{p.name}</a> : p.name}
+					<MaybeLink className="lift-name" href={playerUrl} linked={linked}>
+						{p.name}
+					</MaybeLink>
 				</div>
 				<div className="lh-perf-team">
 					<Logo tid={p.tid} size={16} /> {t?.abbrev}{" "}
@@ -393,9 +385,12 @@ export const HubStandings = ({
 									</td>
 								) : null}
 								<td className="lh-team">
-									<Logo tid={tid} size={16} />
-									<a href={rosterUrl(info?.abbrev ?? t.abbrev, tid, season)}>
-										{info?.region ?? t.region}
+									<a
+										className="lift-link"
+										href={rosterUrl(info?.abbrev ?? t.abbrev, tid, season)}
+									>
+										<Logo tid={tid} size={16} />
+										<span>{info?.region ?? t.region}</span>
 									</a>
 								</td>
 								<td>{t.won}</td>

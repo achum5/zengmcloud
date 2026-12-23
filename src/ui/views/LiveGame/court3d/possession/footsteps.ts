@@ -1,4 +1,16 @@
 import type { Pt } from "../geometry.ts";
+import {
+	LEG_KEPT,
+	heelUp,
+	legInto,
+	legsIn,
+	nearestRoom,
+	OWN_ROUND,
+	packGoes,
+	roundOwn,
+	SWING,
+	swingInto,
+} from "./legRoom.ts";
 import { supportLoad } from "./support.ts";
 
 // WHERE HIS FEET COME DOWN (see README.md, step 4): each step a spot on the
@@ -35,6 +47,9 @@ export type FootStep = {
 	// in as a step is, low - not as his stride's picture has a foot come
 	// through, the heel kicked up behind him on the run.
 	set?: true;
+	// On its way there it goes round the next man's leg: how far out of its way
+	// halfway, packed (see legRoom.ts packGoes).
+	round?: number;
 };
 
 // How he is going about it: stood, or stepping forward (walking, running),
@@ -96,6 +111,10 @@ export type StepIn = {
 	// How much he is up on the man with the ball, guarding him (0 to 1: see
 	// BALL_SPREAD).
 	onBall?: (t: number) => number;
+	// How much of his weight is on a man at his back (0 to 1: see
+	// postGame.ts): it is him he goes and stops against, not his feet - set
+	// under him, none of them out in front of where he pulls up.
+	leant?: (t: number) => number;
 	// Going across or back (see moves/slides.ts): how far ahead of his left
 	// foot his right one goes (feet, for a man 6 ft 6 in), and how long the
 	// stride he is starting is against his usual.
@@ -134,6 +153,10 @@ export type StepIn = {
 	// a foot swinging through then is driven on through, not reaching down
 	// for a step he never takes (see `beyond`).
 	off?: boolean;
+	// The legs of the men by a spot at t (see legRoom.ts), written end to end
+	// into `out`, as many as it holds; said back: how many. (Only men whose own
+	// steps never ask after his: see evaluate.ts legsBeside.)
+	beside?: (t: number, x: number, y: number, out: Float64Array) => number;
 };
 
 const G = 32.17;
@@ -182,6 +205,9 @@ const STANCE_SPREAD = 0.95;
 // guarding it, on the ball or off it: 2.2 ft from ankle to ankle on the
 // middle, against 1.6 facing it. Same film.)
 const GUARD_SPREAD = 1.08;
+// (His weight on a man at his back, this much less of any of it: see
+// StepIn.leant.)
+const LEANT = 0.85;
 // UP ON THE MAN WITH THE BALL, wider again (see StepIn.onBall): down over a
 // base he can push off either foot of, whichever way he goes with him, short
 // of running. (80 NBA men guarding the ball on film, 12-23: 2.7 ft from ankle
@@ -295,10 +321,43 @@ const dutyOf = (
 	}
 	return d0;
 };
-// A foot is up at least this long between one time down and the next (ms):
-// walking, sliding; running.
+// HOW LONG A FOOT TAKES TO GET THERE. Up off one spot and down on the next, it
+// is no quicker than men's feet are over that far: a short step a quick one, a
+// long one half a second, whatever pace he goes at (NBA men on film, 1500
+// steps at 0 to 20 feet a second: hardly a tenth quicker running than walking).
+// Feet from the one spot to the other, for a man 6 ft 6 in, then the ms it is
+// up at least: one step in five of theirs is no longer. (Ours was .18 s for a
+// step of a foot or of four: a foot left till late, then snatched into place
+// at 20 feet a second under a man walking at 3.)
+const SWING_TAKES: readonly (readonly [number, number])[] = [
+	[0, 90],
+	[1, 120],
+	[2, 200],
+	[3, 285],
+	[4, 350],
+	[5, 395],
+	[6, 425],
+	[8, 460],
+	[11, 500],
+];
+const swingTakes = (feet: number): number => {
+	let i = 1;
+	while (i < SWING_TAKES.length - 1 && feet > SWING_TAKES[i]![0]) {
+		i++;
+	}
+	const a = SWING_TAKES[i - 1]!;
+	const b = SWING_TAKES[i]!;
+	return a[1] + (b[1] - a[1]) * clamp01((feet - a[0]) / (b[0] - a[0]));
+};
+// (Run through to where it lands on his own beat, a runner's: as long at
+// least, whatever it takes - or no more than a moment's.)
 const SWING_LEAST = 180;
 const SWING_LEAST_RUN = 230;
+// (A first guess at how far off a foot comes down from under him, feet - to
+// tell whether there is any need to look.)
+const SWING_GUESS = 1;
+// (Off both feet, across or back, so long at the most for it, ms.)
+const OFF_BOTH = 80;
 // And down at least this long, once down (ms): a foot that comes down only
 // to go straight back up - a quick step round in a turn - touches the floor
 // for a moment, not for none (its heel flat as it lands and up on its toes
@@ -479,7 +538,8 @@ const REST_APART = 1;
 // quicker than TWO_PACE, to where he stops within TWO_LOOK - he doesn't patter
 // in over short steps: a foot out in front for it as he comes within TWO_FROM
 // (feet) of there, up to TWO_LATE of a step later than it was due; the other
-// down TWO_Q after, by TWO_AFTER past his stop at the latest; and both stay.
+// down TWO_Q after, as long as it takes him to bring it up, by TWO_AFTER past
+// his stop at the latest; and both stay.
 // NBA men take two steps from 6 ft/s to a stand, ours took three and four.
 // (The foot he is on ahead of there by TWO_HOLDS holds him already: only the
 // other to come.) Times in ms.
@@ -489,7 +549,7 @@ const TWO_LOOK = 650;
 const TWO_FROM = 1;
 const TWO_LATE = 0.9;
 const TWO_Q = 150;
-const TWO_AFTER = 100;
+const TWO_AFTER = 300;
 const TWO_HOLDS = 0.3;
 const SIDE_KEEP = 0.4;
 const LEAN_MOST = 0.9;
@@ -505,7 +565,8 @@ const SIDE_REACH = 1.7;
 // then it is up - and, running, the other down no more than so long after
 // (ms). (Looked for so far ahead, ms.) Running, further: a runner pushes
 // off a foot well behind him, his leg all but straight (see UNDER_RUN).
-const TRAIL = 2;
+// (Walking, one step in twenty of men's on film is as far behind as this.)
+const TRAIL = 1.85;
 const TRAIL_RUN = 2.4;
 const trailOf = (mode: StepMode) => (mode === "run" ? TRAIL_RUN : TRAIL);
 const FLIGHT_MOST = 160;
@@ -513,9 +574,9 @@ const OUTRUN_LOOK = 2000;
 // Walking or running, under him before halfway through its time down (a share
 // of it): he comes down on it less out in front than he leaves it behind. (NBA
 // men walking at 3 to 7 feet a second set a foot down .8 to 1.1 feet out in
-// front, two fifths of how far they go over it - ours, further out, let their
+// front, not half of how far they go over it - ours, further out, let their
 // hips down to every step.)
-const UNDER = 0.4;
+const UNDER = 0.44;
 // Running, under him hardly a third of the way through it: as people run,
 // a foot comes down a little out in front of his hips (about a foot, for a
 // typical player) and is behind him most of its time down, leaving the
@@ -619,6 +680,28 @@ const GATHER_HANG = 260;
 // (A free foot no further than this from where it would step to stays
 // where it is, feet.)
 const PIVOT_STAY = 0.15;
+
+// ROOM BESIDE THE NEXT MAN (see legRoom.ts). A step's leg is held against the
+// legs of the men by him at so much of its swing, and of its time down (stood,
+// he is on it for good: of so long, ms) - and each counted so much.
+const ROOM_SWING = [0.15, 0.35, 0.55, 0.75] as const;
+const ROOM_DOWN = [0, 0.25, 0.5, 0.75, 1] as const;
+const ROOM_STOOD = 700;
+const ROOM_COUNTS = [0.5, 0.5, 0.5, 0.5, 0.6, 0.6, 0.6, 0.6, 0.5] as const;
+// (No more legs than these looked at at once: four men's.)
+const ROOM_LEGS = 8;
+// A foot this far (feet) off where it was going weighs as much as a leg this
+// far in another.
+const ROOM_OFF = 0.8;
+const ROOM_IN = 0.12;
+// (Nor any further off it than this, and with so much air between the two.)
+const ROOM_MOST = 1;
+const ROOM_SPARE = 0.24;
+// (A foot stays on its own side of the other at least so far, feet - or as far
+// as it was going to be.)
+const ROOM_SIDE = 0.3;
+// (And swinging through, no nearer it than this.)
+const ROOM_PAST = 0.15;
 
 // WHERE A FOOT HOLDS HIM BEST: put down as his hips are at the a'th of the
 // points (xs, ys), and he stays over it through the b'th - as near `at` as
@@ -793,7 +876,8 @@ export type FootPlanner = {
 	steps: FootStep[];
 	feet: [FootStep[], FootStep[]];
 	// Plans on till his steps through t are settled.
-	through: (t: number) => void;
+	// (`past` it that far: see SETTLED.)
+	through: (t: number, past?: number) => void;
 	// Whether every step to the end of it is planned (and none will change).
 	done: () => boolean;
 };
@@ -1239,6 +1323,9 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				most += (SLIDE_MOST - LEAN_MOST) * scale * braking;
 			}
 		}
+		const leant = x.leant ? 1 - LEANT * x.leant(mid) : 1;
+		lx *= leant;
+		ly *= leant;
 		const l = Math.hypot(lx, ly);
 		if (l > most) {
 			lx *= most / l;
@@ -1920,6 +2007,10 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		}
 		return Infinity;
 	};
+	// How long a foot takes from one spot to another (see HOW LONG A FOOT TAKES
+	// TO GET THERE).
+	const takesTo = (a: Pt, b: Pt): number =>
+		swingTakes(Math.hypot(b.x - a.x, b.y - a.y) / scale);
 	// AS A STRETCH ENDS BETWEEN TWO STEPS (he goes up off the floor before
 	// the next would come down, or into a move with legs of its own): a foot
 	// whose time down is over by then comes up when it would and goes on with
@@ -2028,6 +2119,192 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		}
 		return undefined;
 	};
+	// Where a foot steps with room for his leg beside the men by him (see ROOM
+	// BESIDE THE NEXT MAN): as near `at` as leaves it, up at `lifts`, down from
+	// t0 to t1 there, pointing `yaw` - and how it goes round them on its way.
+	const byLegs = x.beside
+		? ROOM_COUNTS.map(() => new Float64Array(ROOM_LEGS * LEG_KEPT))
+		: [];
+	const byMany = ROOM_COUNTS.map(() => 0);
+	const byX = ROOM_COUNTS.map(() => 0);
+	const byY = ROOM_COUNTS.map(() => 0);
+	const byYaw = ROOM_COUNTS.map(() => 0);
+	const myLeg = new Float64Array(LEG_KEPT);
+	const roomed = (
+		foot: 0 | 1,
+		at: Pt,
+		lifts: number,
+		t0: number,
+		t1: number,
+		yaw: number,
+	): { x: number; y: number; yaw: number; round?: number } => {
+		const as = { x: at.x, y: at.y, yaw };
+		if (!x.beside || t0 <= from) {
+			return as;
+		}
+		const S = ROOM_SWING.length;
+		let any = 0;
+		for (let m = 0; m < ROOM_COUNTS.length; m++) {
+			const u =
+				m < S
+					? lifts + (t0 - lifts) * ROOM_SWING[m]!
+					: t0 +
+						(Number.isFinite(t1) ? t1 - t0 : ROOM_STOOD) * ROOM_DOWN[m - S]!;
+			posTo(Math.min(u, to));
+			byX[m] = posX;
+			byY[m] = posY;
+			byMany[m] = u <= to ? x.beside(u, posX, posY, byLegs[m]!) : 0;
+			any += byMany[m]!;
+		}
+		if (any === 0) {
+			return as;
+		}
+		const was = steps[last[foot]]!;
+		const o = steps[last[foot === 0 ? 1 : 0]]!;
+		const r = legsRight(foot, yaw, o);
+		const side = foot === 0 ? 1 : -1;
+		posTo(lifts);
+		const ax = posX;
+		const ay = posY;
+		const aYaw = yawAt(lifts);
+		for (let m = 0; m <= S; m++) {
+			byYaw[m] = yawAt(
+				Math.min(to, lifts + (t0 - lifts) * (ROOM_SWING[m] ?? 1)),
+			);
+		}
+		const inAt = (
+			m: number,
+			px: number,
+			py: number,
+			wx: number,
+			wy: number,
+		): number => {
+			const legs = byMany[m]!;
+			if (legs === 0) {
+				return 0;
+			}
+			let up = 0;
+			let toe = yaw;
+			if (m < S) {
+				const g = SWING;
+				g.sx = was.x;
+				g.sy = was.y;
+				g.sYaw = was.yaw;
+				g.nx = px;
+				g.ny = py;
+				g.nYaw = yaw;
+				roundOwn(was.x, was.y, px, py, yaw, o.x, o.y, foot);
+				g.wx = wx + OWN_ROUND.x;
+				g.wy = wy + OWN_ROUND.y;
+				g.ax = ax;
+				g.ay = ay;
+				g.aYaw = aYaw;
+				g.bx = byX[S]!;
+				g.by = byY[S]!;
+				g.bYaw = byYaw[S]!;
+				g.cx = byX[m]!;
+				g.cy = byY[m]!;
+				g.cYaw = byYaw[m]!;
+				g.u = ROOM_SWING[m]!;
+				g.ms = t0 - lifts;
+				swingInto();
+				px = g.x;
+				py = g.y;
+				up = g.up;
+				toe = g.yaw;
+			} else if (m === ROOM_COUNTS.length - 1 && Number.isFinite(t1)) {
+				up = heelUp(0);
+			}
+			legInto(
+				myLeg,
+				0,
+				x.height,
+				byX[m]!,
+				byY[m]!,
+				r.x,
+				r.y,
+				side,
+				px,
+				py,
+				up,
+				Math.cos(toe),
+				Math.sin(toe),
+			);
+			let all = 0;
+			for (let j = 0; j < legs; j++) {
+				const d = legsIn(myLeg, 0, byLegs[m]!, j * LEG_KEPT, ROOM_SPARE);
+				all += d * d;
+			}
+			return (ROOM_COUNTS[m]! * all) / (ROOM_IN * ROOM_IN);
+		};
+		// (All of it together, from the m'th to before the n'th - on top of
+		// `so`, till it is `most`.)
+		const inBy = (
+			m: number,
+			n: number,
+			px: number,
+			py: number,
+			wx: number,
+			wy: number,
+			so: number,
+			most: number,
+		): number => {
+			for (; m < n && so < most; m++) {
+				so += inAt(m, px, py, wx, wy);
+			}
+			return so;
+		};
+		const N = ROOM_COUNTS.length;
+		const here = inBy(0, N, at.x, at.y, 0, 0, 0, Infinity);
+		if (here === 0) {
+			return as;
+		}
+		const hx = byX[S]!;
+		const hy = byY[S]!;
+		const reach = Math.max(
+			REACH_MOST * scale,
+			Math.hypot(at.x - hx, at.y - hy),
+		);
+		const least = Math.min(ROOM_SIDE * scale, sideOf(foot, at, o, r));
+		const most = ROOM_MOST * scale;
+		const pivot =
+			pivotAt(t0)?.foot === o.foot ? PIVOT_STRIDE * scale : Infinity;
+		const off = nearestRoom((dx, dy, best) => {
+			const px = at.x + dx;
+			const py = at.y + dy;
+			const d2 = dx * dx + dy * dy;
+			if (
+				d2 > most * most ||
+				Math.hypot(px - hx, py - hy) > reach ||
+				Math.hypot(px - o.x, py - o.y) > pivot ||
+				((px - o.x) * r.x + (py - o.y) * r.y) * side < least
+			) {
+				return Infinity;
+			}
+			return inBy(0, N, px, py, 0, 0, d2 / (ROOM_OFF * ROOM_OFF), best);
+		}, here);
+		const spot = { x: at.x + off.x, y: at.y + off.y, yaw };
+		// (And on its way there, out round them - not in across his own other
+		// leg.)
+		const through = inBy(0, S, spot.x, spot.y, 0, 0, 0, Infinity);
+		if (through === 0) {
+			return spot;
+		}
+		const past =
+			(((was.x + spot.x) / 2 - o.x) * r.x +
+				((was.y + spot.y) / 2 - o.y) * r.y) *
+			side;
+		const go = nearestRoom((wx, wy, best) => {
+			const d2 = wx * wx + wy * wy;
+			const out = (wx * r.x + wy * r.y) * side;
+			return d2 > most * most || (out < 0 && past + out < ROOM_PAST * scale)
+				? Infinity
+				: inBy(0, S, spot.x, spot.y, wx, wy, d2 / (ROOM_OFF * ROOM_OFF), best);
+		}, through);
+		return go.x === 0 && go.y === 0
+			? spot
+			: { ...spot, round: packGoes(go.x, go.y) };
+	};
 	// How far his right foot is out to the right of his left, as he is turned
 	// at t (feet).
 	const across = (R: Pt, L: Pt, t: number): number => {
@@ -2046,11 +2323,11 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		done = true;
 	};
 	let upTo = from;
-	const through = (want: number) => {
-		if (done || want + SETTLED <= upTo) {
+	const through = (want: number, past = SETTLED) => {
+		if (done || want + past <= upTo) {
 			return;
 		}
-		upTo = Math.min(to, want + SETTLED);
+		upTo = Math.min(to, want + past);
 		planTo(upTo);
 		if (t >= to) {
 			finish();
@@ -2091,14 +2368,10 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					for (const u of [land, go.t]) {
 						at = keepSide(f, at, other, rightAt(u, "stand"), LOAD_WIDE * scale);
 					}
-					put({
-						foot: f,
-						t0: land,
-						t1: Infinity,
-						x: at.x,
-						y: at.y,
-						yaw: landYaw(toeAt(land, "stand", f), land, f),
-					});
+					const yaw = landYaw(toeAt(land, "stand", f), land, f);
+					const lifts = steps[last[f]]!.t1;
+					const spot = roomed(f, at, lifts, land, Infinity, yaw);
+					put({ foot: f, t0: land, t1: Infinity, ...spot });
 					landed = Math.max(landed, land);
 				};
 				// (Which is the one behind: the side away from where he goes - going
@@ -2117,7 +2390,8 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					f === rear ? Math.min(LOAD_BACK, LOAD_APART + lead) * go.hard : lead;
 				const up = [R, L].find((s) => s.t1 <= t);
 				if (up) {
-					const land = Math.max(t, up.t1 + SWING_LEAST);
+					const at = spot(up.foot, want(up.foot), t);
+					const land = Math.max(t, up.t1 + takesTo(up, at));
 					if (land <= go.t - LOAD_LEAST) {
 						set(up.foot, spot(up.foot, want(up.foot), land), land);
 						continue;
@@ -2136,7 +2410,12 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					const cross = across(R, L, go.t) < 0;
 					const f = cross || off[rear]! > LOAD_OFF ? rear : front;
 					const s = f === 0 ? R : L;
-					const land = t + LOAD_STEP;
+					const land =
+						t +
+						Math.max(
+							LOAD_STEP,
+							takesTo(s, spot(f, want(f), Math.min(to, t + LOAD_STEP))),
+						);
 					if (
 						(cross || off[f]! > LOAD_OFF) &&
 						go.steps < 2 &&
@@ -2188,25 +2467,31 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						s.t1 = Infinity;
 						continue;
 					}
-					const land = Math.min(to, Math.max(t, s.t1 + SWING_LEAST));
+					let land = Math.min(to, Math.max(t, s.t1 + SWING_LEAST));
 					const o = steps[last[f === 0 ? 1 : 0]]!;
 					const set = setAtOf(land);
-					const at = keepSide(
-						f,
-						(set ? setSpot(set, f, land) : ownAt(land)?.[f]) ??
-							spotFor(f, land, land + 400, "stand"),
-						o,
-						rightAt(land, "stand"),
-						SIDE_LEAST * scale,
-					);
-					put({
-						foot: f,
-						t0: land,
-						t1: Infinity,
-						x: at.x,
-						y: at.y,
-						yaw: set ? setToe(set, f) : toeAt(land, "stand", f),
-					});
+					const hisAt = () => (set ? setSpot(set, f, land) : ownAt(land)?.[f]);
+					let his = hisAt();
+					const under = () =>
+						keepSide(
+							f,
+							his ?? spotFor(f, land, land + 400, "stand"),
+							o,
+							rightAt(land, "stand"),
+							SIDE_LEAST * scale,
+						);
+					let at = under();
+					const takes = s.t1 + takesTo(s, at);
+					if (takes > land) {
+						land = Math.min(to, takes);
+						his = hisAt();
+						at = under();
+					}
+					const yaw = set ? setToe(set, f) : toeAt(land, "stand", f);
+					const spot = his
+						? { x: at.x, y: at.y, yaw }
+						: roomed(f, at, s.t1, land, Infinity, yaw);
+					put({ foot: f, t0: land, t1: Infinity, ...spot });
 					landed = Math.max(landed, land);
 				}
 				const R = steps[last[0]]!;
@@ -2245,14 +2530,21 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 							: 0
 						: (off[0]! > far ? 1 : 0) + (off[1]! > far ? 1 : 0);
 					const { end } = set;
+					const takes = Math.max(
+						OWN_SWING[0],
+						takesTo(steps[last[foot]]!, want),
+					);
 					const land = reachBy(
 						want,
-						Math.max(t + OWN_SWING[0], Math.min(set.by, end) - (k - 1) * SET_Q),
+						Math.max(
+							Math.min(t + takes, Math.max(end, t + OWN_SWING[0])),
+							Math.min(set.by, end) - (k - 1) * SET_Q,
+						),
 						end,
 						set.reach,
 					);
 					if (k > 0 && t - landed >= OWN_STAY && land <= end) {
-						if (land - t > OWN_SWING[1]) {
+						if (land - t > Math.max(OWN_SWING[1], takes)) {
 							t += GRID;
 							continue;
 						}
@@ -2303,8 +2595,9 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					) {
 						// (Down once his move has it still - or as late as a step
 						// takes.)
-						let land = t + OWN_SWING[0];
-						const most = Math.min(to, t + OWN_SWING[1]);
+						const takes = takesTo(steps[last[foot]]!, own[foot]!);
+						let land = Math.min(to - GRID, t + Math.max(OWN_SWING[0], takes));
+						const most = Math.min(to, t + Math.max(OWN_SWING[1], takes));
 						for (; land + GRID <= most; land += GRID) {
 							const a = ownAt(land)?.[foot];
 							const b = ownAt(land + GRID)?.[foot];
@@ -2396,7 +2689,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					(off > over || turning || narrow || settles) &&
 					t - landed >= step
 				) {
-					const land = Math.min(to, t + step);
+					let land = Math.min(to, t + step);
 					const want = ([0, 1] as const).map((f) =>
 						spotFor(f, land, land + 400, "stand"),
 					);
@@ -2448,15 +2741,14 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 							continue;
 						}
 					}
+					land = Math.min(
+						to,
+						Math.max(land, t + takesTo(steps[last[foot]]!, at)),
+					);
+					const yaw = toeAt(land, "stand", foot);
+					const spot = roomed(foot, at, t, land, Infinity, yaw);
 					steps[last[foot]]!.t1 = t;
-					put({
-						foot,
-						t0: land,
-						t1: Infinity,
-						x: at.x,
-						y: at.y,
-						yaw: toeAt(land, "stand", foot),
-					});
+					put({ foot, t0: land, t1: Infinity, ...spot });
 					landed = land;
 					next = foot === 0 ? 1 : 0;
 					t = land;
@@ -2577,10 +2869,12 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				: Math.max(t, landed + beat);
 			// (And down before he is past the foot he is on - or, running, only
 			// a moment's flight after it comes up.)
+			let past = Infinity;
 			{
 				const o = steps[last[next === 0 ? 1 : 0]]!;
 				if (o.t1 > t) {
 					const out = outrun(o, Math.max(t, o.t0), trail);
+					past = out;
 					// (A longer step than his own: the foot he is on down that
 					// much longer for it.)
 					if (beat > own && Number.isFinite(o.t1)) {
@@ -2590,10 +2884,9 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					// (Walking, down before the other comes up, too: a foot always on
 					// the floor, never both off it at once, a hop in his walk. A
 					// walker's stride has no
-					// flight in it; a runner's does. Sooner, rather than the other
-					// left down behind him past where his leg reaches.)
-					if (flight === 0 && mode === "walk" && Number.isFinite(o.t1)) {
-						land = Math.min(land, o.t1);
+					// flight in it; a runner's does.)
+					if (flight === 0 && mode === "walk" && o.t1 < land) {
+						o.t1 = land;
 					}
 					// (And it up off the floor as he gets past it, as any step's
 					// is, if that is before this one comes down - one set as he
@@ -2645,6 +2938,53 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				);
 				land = end;
 			}
+			// THE TIME IT TAKES (see HOW LONG A FOOT TAKES TO GET THERE): up sooner
+			// for it - as soon as he is on the other, or as long before as he is off
+			// both - and if that is not enough down later, he on the other so much
+			// longer, as far past it as he goes.
+			let spot0: Pt | undefined;
+			let spotLand = Number.NaN;
+			const mine = steps[last[next]]!;
+			const onto = steps[last[next === 0 ? 1 : 0]]!;
+			let soonest = Math.max(
+				mine.t0 + DOWN_LEAST,
+				setOff ? t : Math.min(t - flight, mine.t1),
+			);
+			{
+				const mid = land + down * UNDER;
+				posTo(mid);
+				const guess = Math.hypot(posX - mine.x, posY - mine.y) / scale;
+				if (land - soonest < swingTakes(guess + SWING_GUESS)) {
+					const most =
+						strides || beat !== own
+							? land
+							: (onto.t1 > t ? past : land) +
+								(mode === "walk" ? flight : Math.max(flight, OFF_BOTH));
+					for (let k = 0; k < 2; k++) {
+						spot0 = spotFor(next, land, land + down, mode);
+						spotLand = land;
+						const takes = takesTo(mine, spot0);
+						// (Setting off, both his feet still under him: up a moment
+						// sooner, him already on his way.)
+						while (
+							setOff &&
+							most - soonest < takes &&
+							soonest - GRID >=
+								Math.max(mine.t0 + DOWN_LEAST, onto.t0 + LOAD_DOWN) &&
+							paceAt(soonest - GRID) > STOOD
+						) {
+							soonest -= GRID;
+						}
+						if (land >= most || land - soonest >= takes) {
+							break;
+						}
+						land = Math.min(most, soonest + takes);
+					}
+					if (flight === 0 && onto.t1 < land) {
+						onto.t1 = land;
+					}
+				}
+			}
 			// HE STOPS ON TWO (see TWO_HARD).
 			const halt = go || setOff ? undefined : haltAt(t);
 			if (halt !== undefined && halt < to) {
@@ -2656,7 +2996,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				const onIt =
 					o.t1 > t && (o.x - c.x) * ux + (o.y - c.y) * uy >= TWO_HOLDS * scale;
 				const stood = spreadOf(halt, "stand") / scale;
-				const plant = (foot: 0 | 1, at: number) => {
+				const plantTo = (foot: 0 | 1, at: number): Pt => {
 					const rr = rightAt(at, "stand");
 					const w =
 						Math.max(stood, Math.min(BRACED_MOST, stood + BRAKED_SPREAD)) *
@@ -2665,7 +3005,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					const side = (ux * rr.y - uy * rr.x) * w;
 					const a = restAhead(foot, rr, ux, uy);
 					const other = steps[last[foot === 0 ? 1 : 0]]!;
-					const p = keepSide(
+					return keepSide(
 						foot,
 						within(
 							{ x: c.x + ux * a - uy * side, y: c.y + uy * a + ux * side },
@@ -2675,14 +3015,18 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						rr,
 						SIDE_LEAST * 2 * scale,
 					);
-					put({
+				};
+				const plant = (foot: 0 | 1, at: number, lifts: number) => {
+					const yaw = landYaw(toeAt(at, "stand", foot), at, foot);
+					const spot = roomed(
 						foot,
-						t0: at,
-						t1: Infinity,
-						x: p.x,
-						y: p.y,
-						yaw: landYaw(toeAt(at, "stand", foot), at, foot),
-					});
+						plantTo(foot, at),
+						lifts,
+						at,
+						Infinity,
+						yaw,
+					);
+					put({ foot, t0: at, t1: Infinity, ...spot });
 					landed = at;
 				};
 				const liftOf = (s: FootStep, by: number) =>
@@ -2698,29 +3042,36 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				}
 				if (onIt) {
 					const lift = liftOf(prev, t);
-					const l1 = Math.max(o.t0 + TWO_Q, lift + SWING_LEAST);
-					if (l1 < halt) {
+					const l1 = Math.max(
+						o.t0 + TWO_Q,
+						lift + takesTo(prev, plantTo(next, halt)),
+					);
+					if (l1 < Math.min(to, halt + TWO_AFTER)) {
 						prev.t1 = lift;
 						o.t1 = Infinity;
-						plant(next, l1);
+						plant(next, l1, lift);
 						next = next === 0 ? 1 : 0;
-						t = halt;
+						t = Math.max(halt, l1);
 						continue;
 					}
 				} else if (near <= land + beat * TWO_LATE) {
-					const lift = liftOf(prev, Math.max(t, near - swingLeast));
-					const l1 = Math.max(near, lift + SWING_LEAST);
+					const takes = takesTo(prev, plantTo(next, near));
+					const lift = liftOf(prev, Math.max(soonest, near - takes));
+					const l1 = Math.max(near, lift + takes);
 					if (l1 < halt) {
 						o.t1 = Math.max(
 							liftOf(o, l1),
 							Math.min(l1 - FLIGHT_MOST, outrun(o, Math.max(t, o.t0), trail)),
 						);
 						prev.t1 = lift;
-						plant(next, l1);
-						const l2 = Math.max(l1 + TWO_Q, o.t1 + SWING_LEAST);
+						plant(next, l1, lift);
+						const two = o.foot;
+						const l2 = Math.max(
+							l1 + TWO_Q,
+							o.t1 + takesTo(o, plantTo(two, halt)),
+						);
 						if (l2 < halt + TWO_AFTER) {
-							const two = o.foot;
-							plant(two, Math.min(l2, to));
+							plant(two, Math.min(l2, to), o.t1);
 							t = Math.max(halt, l2);
 						} else {
 							t = l1;
@@ -2772,14 +3123,16 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				if (hop && !pinned(two, l1)) {
 					l1 = Math.max(l1, reachBy(sf[two]!, l1, end, set.reach) - SET_HOP);
 				}
+				const takes1 = takesTo(prev, setSpot(set, next, l1));
 				let lift = Math.max(
-					prev.t0 + DOWN_LEAST,
+					soonest,
 					Math.min(
 						setOff || prev.t1 === Infinity ? t : prev.t1,
-						l1 - swingLeast,
+						l1 - Math.max(swingLeast, takes1),
 					),
 				);
-				l1 = Math.max(l1, lift + SET_SWING);
+				// (Down by the time he must be, if he has to be quick about it.)
+				l1 = Math.max(l1, lift + SET_SWING, Math.min(set.by, lift + takes1));
 				prev.t1 = lift;
 				const at1 = within(setSpot(set, next, l1), l1, set.reach);
 				put({
@@ -2815,7 +3168,11 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					);
 					lift = Math.max(
 						o.t0 + DOWN_LEAST,
-						Math.min(Number.isFinite(o.t1) ? o.t1 : l1, l2 - SET_SWING),
+						Math.min(
+							Number.isFinite(o.t1) ? o.t1 : l1,
+							l2 - SET_SWING,
+							Math.max(l1 - SET_HOP, l2 - takesTo(o, sf[two]!)),
+						),
 					);
 					o.t1 = lift;
 					const at2 = within(sf[two]!, l2, set.reach);
@@ -2843,7 +3200,13 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				const o = steps[last[next === 0 ? 1 : 0]]!;
 				const lift = prev.t1 === Infinity || prev.t1 > t ? t : prev.t1;
 				prev.t1 = Math.max(prev.t0 + DOWN_LEAST, lift);
-				const set = Math.min(to, Math.max(rest, prev.t1 + swingLeast));
+				const set = Math.min(
+					to,
+					Math.max(
+						rest,
+						prev.t1 + takesTo(prev, spotFor(next, rest, rest + 400, "stand")),
+					),
+				);
 				// (Where his move has it, if it has a stance of its own - or under
 				// him, at its side: behind him as far as the other is out in front
 				// braking, up to a stagger, so his weight is between them. A foot
@@ -2886,21 +3249,21 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					out < set && !pinned(o.foot, out)
 						? Math.max(o.t0 + DOWN_LEAST, out)
 						: Infinity;
-				put({
-					foot: next,
-					t0: set,
-					t1: Infinity,
-					x: at.x,
-					y: at.y,
-					yaw: toeAt(set, "stand", next),
-				});
+				const yaw = toeAt(set, "stand", next);
+				const spot = ownAt(set)
+					? { x: at.x, y: at.y, yaw }
+					: roomed(next, at, prev.t1, set, Infinity, yaw);
+				put({ foot: next, t0: set, t1: Infinity, ...spot });
 				landed = set;
 				next = next === 0 ? 1 : 0;
 				t = set;
 				continue;
 			}
 			const foot = next;
-			let at = spotFor(foot, land, land + down, mode);
+			let at =
+				spot0 && spotLand === land
+					? spot0
+					: spotFor(foot, land, land + down, mode);
 			// (Stood before the next would come: this one's his last going - out
 			// in front of where he pulls up, a short stagger, out to its side.)
 			// (Not if that is further out in front of him than such a step goes:
@@ -3002,12 +3365,12 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				}
 			}
 			const prev = steps[last[foot]]!;
-			// (Up a swing's worth before it comes down again.)
+			// (Up as long before it comes down again as it takes.)
 			const lift = Math.max(
-				prev.t0 + DOWN_LEAST,
+				soonest,
 				Math.min(
 					setOff || prev.t1 === Infinity ? t : prev.t1,
-					land - swingLeast,
+					land - Math.max(swingLeast, takesTo(prev, at)),
 				),
 			);
 			land = Math.max(land, lift + swingLeast);
@@ -3063,13 +3426,15 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				break;
 			}
 			prev.t1 = lift;
+			const spot =
+				planted < 0
+					? roomed(foot, at, lift, land, land + down, yaw)
+					: { x: at.x, y: at.y, yaw };
 			put({
 				foot,
 				t0: land,
-				t1: Math.min(land + down, outrun(at, land, trail)),
-				x: at.x,
-				y: at.y,
-				yaw,
+				t1: Math.min(land + down, outrun(spot, land, trail)),
+				...spot,
 			});
 			if (planted >= 0) {
 				const mine = steps[last[foot]]!;

@@ -22,12 +22,12 @@ import {
 	skinned,
 	STREET_WEAR,
 	streetIn,
-	TEE_WEAR,
 	UNDER_IN,
 	WEAR,
 	WEARS,
 } from "./meshBody.ts";
 import { BODY_META } from "./bodyMesh.meta.ts";
+import { clothOff, clothOn } from "./clothMoves.ts";
 import { HAND_META } from "./handMesh.meta.ts";
 import { HEM_TODAY } from "./shortsEra.ts";
 import { STAFF_GARB, STAFF_WEAR } from "./staffWear.ts";
@@ -50,7 +50,8 @@ import {
 	skeleton,
 	type V3,
 } from "./poses.ts";
-import { build } from "./sculpt.ts";
+import { build, type Cut, neckDist } from "./sculpt.ts";
+import { restOf as pointsAtRest } from "./gpu/men.ts";
 
 // (Which of his points faces of these kinds have.)
 const pointsOf = (kinds: RegExp): Set<number> => {
@@ -452,10 +453,9 @@ describe("mesh bodies", () => {
 		expect(widest).toBeGreaterThan(0.1);
 	});
 
-	// A T-shirt under his jersey (clothes.py tee, garments.py): its own
-	// points last of his uniform's, drawn only on him in it with one - and
-	// his skin under it then not; his sleeves carried by his upper arms.
-	test("a T-shirt under his jersey: worn only with it, over his skin", () => {
+	// A loose T-shirt baked under his jersey (clothes.py tee, garments.py): its
+	// own points last of his uniform's, and nobody in it (see WEAR).
+	test("the T-shirt baked under his jersey: in nothing he is drawn in, his skin under it in all", () => {
 		const m = meshData()!;
 		expect(m.teeFrom).toBeGreaterThan(m.nBare);
 		expect(m.teeFrom).toBeLessThan(m.staffFrom);
@@ -466,45 +466,55 @@ describe("mesh bodies", () => {
 			}
 			return set;
 		};
-		const tee = facesIn(m, TEE_WEAR);
-		expect(tee).toBe(m.tee);
-		const inTee = faces(tee);
 		const inUniform = faces(m.uniform);
 		const bare = faces(m);
-		let own = 0;
-		let under = 0;
 		for (let t = 0; t < m.wear.length; t++) {
 			const key = [...m.all.tris.subarray(t * 3, t * 3 + 3)].join(",");
 			const w = m.wear[t]!;
 			if (w === WEAR.tee) {
-				own += 1;
-				expect(inTee.has(key)).toBe(true);
 				expect(inUniform.has(key) || bare.has(key)).toBe(false);
 				for (let j = 0; j < 3; j++) {
-					const i = m.all.tris[t * 3 + j]!;
-					expect(i).toBeGreaterThanOrEqual(m.teeFrom);
-					expect(garbOf(m, i)).toBe(GARB.tee);
+					expect(m.all.tris[t * 3 + j]!).toBeGreaterThanOrEqual(m.teeFrom);
 				}
 			} else if (w === WEAR.untee) {
-				under += 1;
-				expect(inTee.has(key)).toBe(false);
 				expect(inUniform.has(key) && bare.has(key)).toBe(true);
-			} else if (w === WEAR.uniform) {
-				expect(inTee.has(key)).toBe(true);
 			}
 		}
-		expect(own).toBeGreaterThan(1000);
-		expect(under).toBeGreaterThan(300);
-		// (Its sleeves: on his upper arms, held by them.)
-		let sleeve = 0;
-		for (let i = m.teeFrom; i < m.staffFrom; i++) {
-			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
-				if (/^upper/.test(MESH_BONES[m.bone[j]!]!) && m.weight[j]! > 0.5) {
-					sleeve += 1;
+	});
+
+	// His leg on down into his shoes, all round (ankle.py): no tear in his
+	// sock over the lowest of them.
+	test("his shins open only inside his shoes", () => {
+		const m = meshData()!;
+		const rest = pointsAtRest(m);
+		for (const side of ["R", "L"] as const) {
+			const shin = MESH_KINDS.indexOf(`shin${side}`);
+			const edges = new Map<string, number>();
+			for (let t = 0; t < m.uniform.kind.length; t++) {
+				if (m.uniform.kind[t] === shin) {
+					const [a, b, c] = m.uniform.tris.subarray(t * 3, t * 3 + 3);
+					for (const [p, q] of [
+						[a!, b!],
+						[b!, c!],
+						[c!, a!],
+					] as const) {
+						const key = p < q ? `${p},${q}` : `${q},${p}`;
+						edges.set(key, (edges.get(key) ?? 0) + 1);
+					}
 				}
 			}
+			let low = 0;
+			for (const [key, n] of edges) {
+				for (const i of n === 1 ? key.split(",").map(Number) : []) {
+					const up = rest[i * 3 + 2]!;
+					if (up < 0.12) {
+						low += 1;
+						expect(up).toBeLessThan(0.032);
+					}
+				}
+			}
+			expect(low).toBeGreaterThan(8);
 		}
-		expect(sleeve).toBeGreaterThan(100);
 	});
 
 	// (See meshBody.ts UNDER_IN, garments.py cover.)
@@ -533,12 +543,13 @@ describe("mesh bodies", () => {
 			out += Math.max(...us) < 0 ? 1 : 0;
 		}
 		// Most of his trunk; a ring of faces at its edges; his shoulders and
-		// the top of his chest out of it.
+		// the top of his chest out of it (his back's top under it: his collar
+		// goes round the foot of his neck - tools/court3d-body/nape.py).
 		const trunk = m.kind.reduce((n, k) => n + (k === torso ? 1 : 0), 0);
 		expect(hid).toBeGreaterThan(trunk * 0.6);
 		expect(part).toBeGreaterThan(40);
 		expect(part).toBeLessThan(260);
-		expect(out).toBeGreaterThan(40);
+		expect(out).toBeGreaterThan(25);
 	});
 
 	test("his uniform's shorts as long as his season's", () => {
@@ -725,6 +736,11 @@ describe("mesh bodies", () => {
 						continue;
 					}
 					expect(shoes.has(i)).toBe(false);
+					if (i >= m.nBare && garbOf(m, i) === GARB.jersey) {
+						// (His jersey as he stands in it: see below.)
+						expect(trunk.bone[j]).toBeGreaterThanOrEqual(CARRIED_MADE);
+						continue;
+					}
 					if (!shorts) {
 						expect(trunk.bone[j]).toBeLessThan(CARRIED_MADE);
 						continue;
@@ -759,6 +775,106 @@ describe("mesh bodies", () => {
 			expect(Math.max(...hems) - Math.min(...hems)).toBeLessThan(0.0006);
 		}
 		expect(CARRIED_MADE).toBeGreaterThan(MESH_BONES.length);
+	});
+
+	// What is on his jersey is painted where each point of it is as he stands
+	// in it (see meshBody.ts stoodOf): straight across his chest, straight
+	// across the picture - it sagged an inch in the middle, and every round
+	// collar with it was a V (till 2026-12-23).
+	test("his jersey painted straight across his chest as he stands", () => {
+		const m = meshData()!;
+		const trunk = meshTrunkOf(meshLocals());
+		const typical = bodyOf(undefined, undefined, MESH_BUILD);
+		for (const [tall, weight] of [
+			[72, 170],
+			[79, 219],
+			[84, 280],
+		] as const) {
+			const body = bodyOf(tall, weight, MESH_BUILD);
+			const bones = poseBones(skeleton(body, poseAt("easy", 0)), body, typical);
+			const { fr, ax } = bones[boneIndex("chest")]!;
+			const out = new Float32Array(m.n * 3);
+			skinned(bones, body.H, out, undefined, undefined, 1, true);
+			const lies = clothOff(
+				m.cloth!,
+				0,
+				clothOn(
+					m.cloth!,
+					bones,
+					body.H,
+					{ x: 0, y: 0, z: 0, yaw: 0 },
+					undefined,
+					1,
+				).on,
+			);
+			// (How far up his chest each point round his collar is, less how far
+			// up the picture it is: heights, by how far out from his middle.)
+			const off: number[][] = [[], [], []];
+			for (let i = m.nBare; i < m.n; i++) {
+				if (garbOf(m, i) !== GARB.jersey) {
+					continue;
+				}
+				let up = 0;
+				let on = 0;
+				let side = 0;
+				for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+					up += m.weight[j]! * trunk.local[j * 3]!;
+					on += m.weight[j]! * trunk.local[j * 3 + 1]!;
+					side += m.weight[j]! * trunk.local[j * 3 + 2]!;
+				}
+				const c = (m.clothPoint[i - m.nBare]! - 1) * 3;
+				if (on < 0 || up < 0.23 || Math.abs(side) > 0.06) {
+					continue;
+				}
+				const at =
+					(out[i * 3]! - fr.h.f) * fr.a.f +
+					(out[i * 3 + 1]! - fr.h.s) * fr.a.s +
+					(out[i * 3 + 2]! - fr.h.u) * fr.a.u;
+				off[Math.floor(Math.abs(side) / 0.02001)]!.push(
+					at / (body.H * ax) + lies[c + 2]! / ax - up,
+				);
+			}
+			const all = off.flat();
+			expect(all.length).toBeGreaterThan(300);
+			const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+			const middle = mean(all);
+			for (const o of off) {
+				expect(Math.abs(mean(o) - middle), `${tall}`).toBeLessThan(0.002);
+			}
+			for (const v of all) {
+				expect(Math.abs(v - middle), `${tall}`).toBeLessThan(0.006);
+			}
+		}
+	});
+
+	// How far in from his neck a point of his jersey is goes on smoothly from
+	// each part of its edge to the next (see sculpt.ts neckDist): his trim's
+	// outer line has no step in it - a notch either side of a round collar's
+	// foot, a knob under a V's point (till 2026-12-23).
+	test("his neck's trim one line all the way round", () => {
+		for (const [name, neck] of [
+			["round", { neckRound: 2.2, vAt: 0.42, neckPoint: 0, neckPointIn: 0.4 }],
+			["a V", { neckRound: 1, vAt: 0.5, neckPoint: 0, neckPointIn: 0.4 }],
+			["notch", { neckRound: 2, vAt: 0.3, neckPoint: 0.4, neckPointIn: 0.3 }],
+		] as const) {
+			const cut = { neckIn: 0.42, backAt: 0.08, ...neck } as Cut;
+			const at = (aS: number, d: number) => neckDist(cut, aS, d, 1);
+			const step = 0.0005;
+			for (let aS = 0; aS < 0.6; aS += step * 7) {
+				for (let d = 0.004; d < 0.65; d += step * 3) {
+					const a = at(aS, d);
+					if (a <= 0 || a > 0.09) {
+						continue;
+					}
+					for (const b of [at(aS + step, d), at(aS, d + step)]) {
+						expect(
+							b <= 0 ? a : Math.abs(b - a),
+							`${name} ${aS} ${d}`,
+						).toBeLessThan(0.002);
+					}
+				}
+			}
+		}
 	});
 
 	// HE BENDS WHERE A MAN DOES. "We should make sure ... that our 3d bodies

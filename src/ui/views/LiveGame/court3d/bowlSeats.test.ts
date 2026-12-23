@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { type Bowl, parseBowl } from "./bowlData.ts";
+import { linear, seatSeen } from "./bowlGl.ts";
 import {
 	mixOf,
 	seatDrawn,
@@ -128,4 +129,21 @@ describe("as much of each seat as can be seen", async () => {
 			[0, 40, 50],
 		);
 	});
+});
+
+test("a light seat keeps its color, a dark one is seen as it was", () => {
+	const grey = (c: readonly number[]) =>
+		c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722;
+	for (const dark of ["#1c1d20", "#a81218", "#1f45a8", "#b5823c"]) {
+		const own = linear(dark);
+		const g = grey(own);
+		for (const [i, v] of seatSeen(dark).entries()) {
+			assert.closeTo(v, (own[i]! + g) / 2, 1e-9);
+		}
+	}
+	// Gold: hardly any blue in it, and no lighter than a dark seat's shine
+	// makes that.
+	const gold = seatSeen("#e0a526");
+	assert.isBelow(gold[2] / gold[0], 0.1);
+	assert.isBelow(grey(gold), 0.15);
 });
