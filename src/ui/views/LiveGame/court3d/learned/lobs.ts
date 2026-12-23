@@ -54,8 +54,9 @@ const LOB_AIR_MOST = 1000;
 // ours 10.7 to 10.9 - all of them caught at the one moment of it, 0.38 s off
 // the floor, and down 0.12 s later. Men catch it any time on their way up:
 // one on film 0.1 s off the floor, back behind his head with it and down 0.4 s
-// later. So anywhere from here to there, each his own.
-const LOB_CATCH: [number, number] = [0.42, 0.92];
+// later. So anywhere from here to there, each his own - no sooner, or the
+// least of the jumps has it under the 10 ft none of theirs were (0.42: 9.1).
+const LOB_CATCH: [number, number] = [0.6, 0.92];
 // The passer has had it this long at the least before he throws it (ms):
 // up over his head with it (LOB_WIND), not flicked on off the catch.
 export const LOB_HELD = 400;
