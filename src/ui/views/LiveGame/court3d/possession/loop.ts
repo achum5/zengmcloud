@@ -52,6 +52,7 @@ import {
 } from "./offense.ts";
 import {
 	ARMS_LENGTH,
+	IN_ALREADY,
 	COUNT,
 	goneIn,
 	outOfLane,
@@ -117,6 +118,8 @@ export type Together<M extends Man> = {
 	holderAt: (t: number) => number | undefined;
 	ball: readonly BallSeg[];
 	poss: readonly (readonly [number, 0 | 1])[];
+	// (Taken over from the part before at this, the ball in play - see Join.)
+	joined?: number;
 	cut: Spans;
 	// A shot in the air till it is rebounded; free throws; the ball in a
 	// man's hands on the floor.
@@ -1271,7 +1274,12 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				}
 				if (!out) {
 					if (!inSince.has(pid)) {
-						inSince.set(pid, c);
+						inSince.set(
+							pid,
+							x.joined !== undefined && c <= x.joined + STEP_MS
+								? c - IN_ALREADY * 100
+								: c,
+						);
 					}
 				} else if (wasOut.has(pid)) {
 					inSince.delete(pid);

@@ -4522,6 +4522,7 @@ export const stepTimeline = <T extends Stepped>(
 			holderAt,
 			ball: tl.ball,
 			poss: tl.poss,
+			joined: first?.t,
 			cut,
 			sharp,
 			ft,

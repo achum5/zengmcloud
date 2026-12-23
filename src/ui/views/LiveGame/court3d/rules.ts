@@ -42,6 +42,9 @@ export const toLeaveLane = (x: number, y: number): number =>
 // tenths). Stood by the line, that is a step at two and a half; in front of the
 // rim, off at a second and a half.
 export const COUNT = 26;
+// (Where one part of a game takes over from another in the middle of it, nobody
+// can say how long whoever is in there has been: half of that, for both.)
+export const IN_ALREADY = COUNT / 2;
 const OUT_PACE = 0.75;
 const OUT_TURN = 1;
 export const mayBeIn = (left: number): number =>

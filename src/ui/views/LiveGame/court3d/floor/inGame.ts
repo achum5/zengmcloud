@@ -5455,7 +5455,7 @@ export const spliceFloor = (
 			// out there and turned round by when he does - OUT_BEFORE, steps.)
 			const carries: [number, number][] = [];
 			let had = false;
-			for (const s of tl.ball) {
+			for (const [i, s] of tl.ball.entries()) {
 				if (s.t0 > latest + CUT_AHEAD) {
 					break;
 				}
@@ -5485,7 +5485,12 @@ export const spliceFloor = (
 							: undefined;
 				if (touch !== undefined && touch > R && touch < cutNext) {
 					const k = Math.round((touch - R) / STEP);
-					if (s.kind === "fly" && touch === s.t0 && live.deadAt(touch - 1)) {
+					if (
+						s.kind === "fly" &&
+						touch === s.t0 &&
+						isPassed(tl.ball, i) &&
+						live.deadAt(touch - 1)
+					) {
 						meets.push(Math.max(1, k - OUT_BEFORE));
 						throwsIn.push(k);
 					}
