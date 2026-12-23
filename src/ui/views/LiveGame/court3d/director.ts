@@ -1063,6 +1063,7 @@ export type ScreenNote = {
 	handoff?: true;
 };
 
+export type Rested = { t: number; pid: number; secs: number };
 export type CourtTimeline = {
 	// From when on the baskets are switched - the start of the game's first
 	// part in the second half (see geometry.ts, parts.ts's inSecondHalf).
@@ -1077,6 +1078,11 @@ export type CourtTimeline = {
 	dribbleLow?: Map<number, number>;
 	// And his eyes for a pass (-1 to 1: see passLook) - by his passing.
 	passEyes?: Map<number, number>;
+	// And how soon he is worn down, next to the ordinary man (1) - by his
+	// endurance (see tirednessAt).
+	tires?: Map<number, number>;
+	// When each was fresh again last, of the whole game so far.
+	rested?: Rested[];
 	// And his own way of getting about - how quickly his steps go round, how
 	// he carries himself (see possession/gait.ts): staged by the new
 	// possession sim only.
@@ -2229,6 +2235,10 @@ const TURN_LAG = 300;
 // and how much later and slower, all the way worn, he gets back.
 const TIRED_FROM = 4;
 const TIRED_SPAN = 8;
+// (How much sooner for a man short on endurance, 0 to 1, than for one who can
+// go all night. And how much of it a timeout gives him back, game seconds.)
+const TIMEOUT_RESTS = 85;
+const tiresBy = (endu: number): number => 1.2 - 0.8 * endu;
 const WORN_LATE = 250;
 const WORN_SLOWER = 0.12;
 // And to go in to the glass as a free throw leaves the shooter's hand, and
@@ -4462,6 +4472,12 @@ class Director {
 	private gameSecs = 0;
 	private clockSeen: number | undefined;
 	private readonly stint = new Map<number, number>();
+	// Each time anybody was fresh again - on for another, the start of a
+	// period, a timeout giving him some of it back: when, who, and the game
+	// seconds he is as fresh as he was at (see evaluate.ts tirednessAt). The
+	// whole game's, whatever part of it is staged: a clip of it has a man as
+	// worn down as the game does.
+	private readonly rested: Rested[] = [];
 	private overtime = false;
 	// `stretch`: may run on to the next cut (see finish).
 	readonly shots: (ArenaShot & { stretch?: boolean })[] = [];
@@ -7844,7 +7860,7 @@ class Director {
 		const mins = (this.gameSecs - (this.stint.get(pid) ?? 0)) / 60;
 		return Math.min(
 			1,
-			Math.max(0, (mins - TIRED_FROM) / TIRED_SPAN) * (1.2 - 0.8 * e),
+			Math.max(0, (mins - TIRED_FROM) / TIRED_SPAN) * tiresBy(e),
 		);
 	}
 
@@ -24182,7 +24198,7 @@ class Director {
 			this.overtime = e.type === "overtime";
 			// (Rested over the break.)
 			for (const pid of [...this.lineup[0], ...this.lineup[1]]) {
-				this.stint.set(pid, this.gameSecs);
+				this.comesFresh(pid);
 			}
 		}
 		if (!this.overtime && this.periodNo < 4) {
@@ -24241,6 +24257,11 @@ class Director {
 		return Math.round(full * 20) / 20;
 	}
 
+	private comesFresh(pid: number) {
+		this.stint.set(pid, this.gameSecs);
+		this.rested.push({ t: this.T, pid, secs: this.gameSecs });
+	}
+
 	private beat(i: number, type: string, actionStart: number, end: number) {
 		const preStart = this.T;
 		const a = Math.max(preStart, actionStart);
@@ -24261,6 +24282,7 @@ class Director {
 			preStart,
 			actionStart: a,
 			end: e,
+			secs: this.gameSecs,
 			...(type === "gameOver" && this.events[i]?.clipGap === true
 				? { cut: true as const }
 				: {}),
@@ -25405,6 +25427,16 @@ class Director {
 			}
 			case "timeout":
 			case "endOfPeriod": {
+				if (type === "timeout") {
+					for (const pid of [...this.lineup[0], ...this.lineup[1]]) {
+						const was = this.rested.findLast((r) => r.pid === pid)?.secs ?? 0;
+						this.rested.push({
+							t: this.T,
+							pid,
+							secs: Math.min(this.gameSecs, was + TIMEOUT_RESTS),
+						});
+					}
+				}
 				if (
 					type === "endOfPeriod" &&
 					this.peek(i, 1)[0]?.e.type === "gameOver"
@@ -30990,7 +31022,7 @@ class Director {
 		});
 		for (const pid of on) {
 			if (!this.lineup[team].includes(pid)) {
-				this.stint.set(pid, this.gameSecs);
+				this.comesFresh(pid);
 			}
 		}
 		this.lineup[team] = [
@@ -31024,7 +31056,7 @@ class Director {
 			}
 			for (const pid of on) {
 				if (!this.lineup[t].includes(pid)) {
-					this.stint.set(pid, this.gameSecs);
+					this.comesFresh(pid);
 				}
 			}
 			this.lineup[t] = [
@@ -41525,6 +41557,13 @@ class Director {
 				);
 			}
 		}
+		const tires = new Map<number, number>();
+		for (const pid of this.rated.keys()) {
+			const e = this.level(pid, "endu");
+			if (e !== undefined) {
+				tires.set(pid, tiresBy(e));
+			}
+		}
 		const gaits = new Map<number, OwnGait>();
 		if (this.possession) {
 			for (const [pid, r] of this.rated) {
@@ -41539,6 +41578,8 @@ class Director {
 			tracks: this.tracks,
 			dribbleLow: dribbleLow.size > 0 ? dribbleLow : undefined,
 			passEyes: passEyes.size > 0 ? passEyes : undefined,
+			tires: tires.size > 0 ? tires : undefined,
+			rested: this.rested,
 			gaits: gaits.size > 0 ? gaits : undefined,
 			ball: this.ball,
 			fx: this.fx,
