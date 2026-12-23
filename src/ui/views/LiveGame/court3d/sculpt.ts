@@ -95,6 +95,8 @@ import {
 	underPalm,
 	isLaid,
 	laidInto,
+	isTurned,
+	newTurn,
 	turnInto,
 	turnSums,
 	type AnimName,
@@ -2287,12 +2289,12 @@ export const turnShare = (t: number): number => {
 export const TURN_STEPS = 16;
 // (Each column: where his hips and a step along f, s or u go, less his
 // hips - in UNTWIST, nothing made on the way.)
-const UNTWIST = new Float64Array(6);
+const UNTWIST = newTurn();
 const UNTWISTED = v3(0, 0, 0);
 export const untwistTable = (q: Pose, pel: V3): Float64Array => {
 	const out = new Float64Array((TURN_STEPS + 1) * 9);
 	for (let i = 0; i <= TURN_STEPS; i++) {
-		const turns = turnSums(q, turnShare(i / TURN_STEPS), true, UNTWIST);
+		const turns = turnSums(q, 0, turnShare(i / TURN_STEPS), true, UNTWIST);
 		for (let c = 0; c < 3; c++) {
 			const pf = pel.f + (c === 0 ? 1 : 0);
 			const ps = pel.s + (c === 1 ? 1 : 0);
@@ -2546,20 +2548,20 @@ export const massesFor = (
 // and forward of it - and `up`, a point on his torso, t up the spine, s to
 // his left, f forward, turned on his hips as far up him as it is (see
 // turnUpper).
-const UP_TURN = new Float64Array(6);
+const UP_TURN = newTurn();
 export const torsoOf = (body: Body, q: Pose, pel: V3) => {
 	const T = body.torso;
 	const lean = (q.lean * Math.PI) / 180;
 	const spine = v3(Math.sin(lean), 0, Math.cos(lean));
 	const fwdT = v3(spine.u, 0, -spine.f);
-	const turned = q.twist !== 0 || q.tilt !== 0;
+	const turned = isTurned(q);
 	const laid = isLaid(q);
 	const [sF, sU] = [spine.f * T, spine.u * T];
 	const [fF, fU] = [fwdT.f, fwdT.u];
 	const up = (t: number, s: number, f = 0): V3 => {
 		const p = v3(pel.f + sF * t + fF * f, s, pel.u + sU * t + fU * f);
 		// (Turned where it is: it is his alone.)
-		if (turned && turnSums(q, turnShare(t), false, UP_TURN)) {
+		if (turned && turnSums(q, T * t, turnShare(t), false, UP_TURN)) {
 			turnInto(pel, UP_TURN, false, p.f, p.s, p.u, p);
 		}
 		return laid ? laidInto(q, pel, p) : p;

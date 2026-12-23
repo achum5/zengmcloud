@@ -4,8 +4,8 @@
 // fitted numbers are here, bearingNet.ts - never film). Told how he goes -
 // his path a quarter second either side of now, which way he turns, where
 // each foot is, was and will be and how far through its step, how low he is -
-// it says how the rest of him is: how his hips and shoulders turn, how he
-// leans, how high his hips ride, what his arms do, how a leg swings through.
+// it says how the rest of him is: how his hips and shoulders turn and tip, how
+// he leans, how high his hips ride, what his arms do, how a leg swings through.
 // The same net for every pace and way he goes, so there is no picture of a
 // walk to change into one of a run: a cut is what men's bodies did cutting.
 //
@@ -44,6 +44,8 @@ export const SAYS = [
 	"wrF",
 	"elbowN",
 	"elbowF",
+	"hipTilt",
+	"sideBend",
 	"hips",
 ] as const;
 // (Hip to ankle, feet.)
@@ -173,7 +175,7 @@ type Net = {
 const byFours = (w: Float32Array, nin: number, nout: number): Float32Array => {
 	const out = new Float32Array(w.length);
 	let o = 0;
-	for (let j = 0; j < nout;) {
+	for (let j = 0; j < nout; ) {
 		const many = j + 3 < nout ? 4 : 1;
 		for (let i = 0; i < nin; i++) {
 			for (let r = 0; r < many; r++) {
@@ -214,12 +216,14 @@ const netNow = (): Net => {
 	const most = take(n);
 	const zm = take(OWN);
 	const zc = take(OWN * OWN);
-	const layers = NET.layers.map(([nin, nout]): Layer => ({
-		nin,
-		nout,
-		w: byFours(take(nin * nout), nin, nout),
-		b: take(nout),
-	}));
+	const layers = NET.layers.map(
+		([nin, nout]): Layer => ({
+			nin,
+			nout,
+			w: byFours(take(nin * nout), nin, nout),
+			b: take(nout),
+		}),
+	);
 	net = {
 		fm,
 		fs,
