@@ -13,6 +13,7 @@ import { buffer, compileSoon, css, DrawnFrom, type Prog } from "./gl.ts";
 import { fetchedAgain, sendPicture } from "./cardSize.ts";
 import { eyeOf, SHINE_GLSL, shineCopy, shineReady } from "./shine.ts";
 import { leanNow } from "../detail.ts";
+import { coarseHere } from "../here.ts";
 import { seenPx } from "../resolution.ts";
 import { SCREEN_GLSL } from "../screenLight.ts";
 import { ByMaker, PerGame, putOn } from "./turns.ts";
@@ -200,21 +201,25 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 		pieceAt[i + 1] = pieceAt[i]! + next();
 	}
 	let from = 0;
-	const things = starts.map((start): Thing => {
-		let first = start;
-		return {
-			levels: off.map(() => {
-				const n = next();
-				first += n;
-				return { first: first - n, n };
-			}),
-			lots: Array.from({ length: next() }, () => {
-				const many = next();
-				from += many;
-				return { from: from - many, many, box: nextBox(0) };
-			}),
-		};
-	});
+	// (One that stands nowhere is the one before it made again for farther
+	// off: among that one's levels already - see propsPieces.mjs.)
+	const things = starts
+		.map((start): Thing => {
+			let first = start;
+			return {
+				levels: off.map(() => {
+					const n = next();
+					first += n;
+					return { first: first - n, n };
+				}),
+				lots: Array.from({ length: next() }, () => {
+					const many = next();
+					from += many;
+					return { from: from - many, many, box: nextBox(0) };
+				}),
+			};
+		})
+		.filter(({ lots }) => lots.length > 0);
 	return {
 		points,
 		unit,
@@ -239,10 +244,10 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 // otherwise).
 const FILES = {
 	baskets: { name: "props", v: 5 },
-	sideline: { name: "sideline", v: 5 },
-	courtside: { name: "courtside", v: 6 },
+	sideline: { name: "sideline", v: 6 },
+	courtside: { name: "courtside", v: 7 },
 	// What is on the table and round the benches (see extras.py).
-	extras: { name: "extras", v: 3 },
+	extras: { name: "extras", v: 4 },
 };
 export type PropSet = keyof typeof FILES;
 type Loaded = { props: Props; light: PicSource; lightUrl: string };
@@ -310,9 +315,13 @@ const load = (set: PropSet) => {
 // counter's top, its own top's picture, its face's.)
 export type PropsLook = {
 	pad: string;
+	// How much of the light on it the pads' color gives back at the least (0:
+	// as it is told).
+	padLeast?: number;
 	print: PicCanvas | undefined;
 	screen: PicCanvas | undefined;
-	// The logo on the backs of the chairs (see arena.ts paintChairCrest).
+	// The logo on the backs of the chairs, alone (see arena.ts
+	// paintChairCrest).
 	crest?: PicCanvas;
 	rings: [HoopRing, HoopRing];
 	out: boolean;
@@ -460,6 +469,8 @@ out vec3 vN;
 out vec3 vV;
 flat out float vLit;
 flat out int vMat;
+// (What is under the logo on it: its chair's own.)
+flat out int vOwn;
 flat out int vSide;
 void main() {
 	vec3 w = aPos.xyz * uUnit;
@@ -471,6 +482,7 @@ void main() {
 		n.xy = (1.0 - abs(fold.yx)) * vec2(fold.x < 0.0 ? -1.0 : 1.0, fold.y < 0.0 ? -1.0 : 1.0);
 	}
 	vMat = int(aMat.x + 0.5);
+	vOwn = vMat;
 	vUv = aUv;
 	vLit = 1.0;
 	if (uAs == 2) {
@@ -478,7 +490,8 @@ void main() {
 		w = vec3(w.x * f.y + w.y * f.x, w.y * f.y - w.x * f.x, w.z) + aAt * uUnit;
 		n.xy = vec2(n.x * f.y + n.y * f.x, n.y * f.y - n.x * f.x);
 		g = int(aOwn.x + 0.5);
-		vMat = vMat == ${id("any")} ? int(aOwn.y + 0.5) : vMat;
+		vOwn = int(aOwn.y + 0.5);
+		vMat = vMat == ${id("any")} ? vOwn : vMat;
 		vLit = aOwn.z * aOwn.z / ${(96 * 96).toFixed(1)};
 	} else if (uAs == 1) {
 		w.x = ${COURT_W.toFixed(1)} - w.x;
@@ -546,6 +559,7 @@ in vec3 vN;
 in vec3 vV;
 flat in float vLit;
 flat in int vMat;
+flat in int vOwn;
 flat in int vSide;
 uniform sampler2D uLight;
 uniform sampler2D uPrint;
@@ -590,23 +604,25 @@ void main() {
 		return;
 	}
 	vec3 c;
+	// (A logo: over the vinyl it is printed on.)
+	vec4 logo = vMat == ${id("crest")} ? texture(uCrest, vUv) : vec4(0.0);
+	int of = vMat == ${id("crest")} ? vOwn : vMat;
 	if (vMat == ${id("print")}) {
 		c = texture(uPrint, vUv).rgb * light;
-	} else if (vMat == ${id("crest")}) {
-		c = texture(uCrest, vUv).rgb * light;
 	} else if (vMat == ${id("screen")}) {
 		// (A board's: its own light - see screenLight.ts.)
 		o = vec4(screenLit(texture(uScreen, vUv).rgb), 1.0);
 		return;
-	} else if (vMat == ${id("trim")}) {
+	} else if (of == ${id("trim")}) {
 		c = (vSide > 0 ? uTeam[1] : uTeam[0]) * light;
 	} else if (vMat == ${id("glow")}) {
 		c = vec3(${GLOW.join(", ")});
 	} else if (vMat == ${id("horn")} && uOut > 0.5) {
 		c = vec3(${HORN_RED.map((v) => v.toFixed(3)).join(", ")});
 	} else {
-		c = uAlbedo[vMat] * light;
+		c = uAlbedo[of] * light;
 	}
+	c = mix(c, logo.rgb * light, logo.a);
 	if (uShown > 0.0) {
 		vec4 s = uSurface[vMat];
 		vec3 v = normalize(vV);
@@ -663,7 +679,8 @@ const tex2d = (gl: WebGL2RenderingContext) => {
 		0,
 		gl.RGBA,
 		gl.UNSIGNED_BYTE,
-		new Uint8Array([40, 40, 44, 255]),
+		// (Nothing of it: no logo, where there is none.)
+		new Uint8Array([40, 40, 44, 0]),
 	);
 	return t;
 };
@@ -965,6 +982,10 @@ const albedoOf = (key: string, look: PropsLook): Float32Array => {
 				i * 3,
 			);
 		}
+		const least = look.padLeast ?? 0;
+		for (let c = id("pad") * 3; c < id("pad") * 3 + 3; c++) {
+			albedo[c] = least + (1 - least) * albedo[c]!;
+		}
 		if (albedos.size > 64) {
 			albedos.clear();
 		}
@@ -1017,7 +1038,9 @@ const surfaces = new Float32Array(
 // phone's card gives a bottle's cap a few px. What is seen the same.) What
 // is next to each other in the indices, drawn at once: `runs`, each its
 // first index and how many. How many runs; nothing made for it.
-const OFF_PX = 0.75;
+// (A phone's, looked at from no nearer, three to four of its screen's to each
+// of these: one of them.)
+const OFF_PX = coarseHere() ? 1 : 0.75;
 // (And in a picture made soft once it is drawn, this much.)
 const OFF_PX_BLURRED = 3;
 const levelOf = (
@@ -1289,7 +1312,7 @@ export const propsDrawn = (
 		if (changed(t.rings, ringsNow)) {
 			gl.uniform3fv(prog.u("uRing"), t.rings);
 		}
-		const albedo = `${look.pad}|${look.cooler ?? ""}|${look.tape ?? ""}`;
+		const albedo = `${look.pad}|${look.padLeast ?? 0}|${look.cooler ?? ""}|${look.tape ?? ""}`;
 		if (t.albedo !== albedo) {
 			gl.uniform3fv(prog.u("uAlbedo"), albedoOf(albedo, look));
 			t.albedo = albedo;

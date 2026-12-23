@@ -1366,6 +1366,9 @@ export type MenGl = {
 	// would be, under a test of the card - see bench.ts.)
 	full: boolean;
 	coarse: number;
+	// Whose shorts the shadows of all in each thing they wear are drawn in
+	// (see drawCasts).
+	castIn: Map<number, Float32Array>;
 	// (None of his own shade on him as he is posed, under a test of the card.)
 	unshaded: boolean;
 	type: number;
@@ -1458,12 +1461,12 @@ const tex = (
 // (Alex's iPhone, 2026-12-02: thirty-odd men 70 to 130 pixels tall, at
 // 1500 and 3000 faces each, were 8 of the 17 ms the card spent on a frame
 // - a step coarser each, 4.5 ms less, hardly to be told apart.) His
-// reflection and his shadows two steps coarser than him (faint, soft,
-// drawn on a sheet a third the size: see scene.ts) - down to 300 faces,
-// a step for them alone: the most of the men a game shows, 750 faces
-// each, were two shadows of 750 each as well, 100,000 faces a frame on
-// that small sheet, twice the men's own (a game in the cloud, 2026-12-02).
-const COARSER = [6000, 3000, 1500, 750, 300];
+// reflection and his shadows are drawn on a sheet a third the size (see
+// scene.ts softOf), so by how tall he is THERE: down to 300 faces and then
+// 150, steps for them alone. (Two steps coarser than him till 2026-12-23: a
+// man 35 pixels tall on that sheet three times over in 300 to 750 faces,
+// a fifth of all the faces in a phone's picture.)
+const COARSER = [6000, 3000, 1500, 750, 300, 150];
 // (No man himself drawn with the last.)
 // (And his finest, on a phone, only for a man who all but fills the picture:
 // its picture's pixels are three to a point of its screen - see heads3d.ts
@@ -1472,22 +1475,27 @@ const COARSER = [6000, 3000, 1500, 750, 300];
 const LOD_TALL = [coarseHere() ? 860 : 322, 225, 140, 102];
 // (Held till he is a tenth past a step, so as not to flick between two.)
 const LOD_HOLD = 1.1;
-const levelAt = (tall: number) => {
+const levelAt = (tall: number, steps: readonly number[] = LOD_TALL) => {
 	let k = 0;
-	while (k < LOD_TALL.length && tall < LOD_TALL[k]!) {
+	while (k < steps.length && tall < steps[k]!) {
 		k += 1;
 	}
 	return k;
 };
-const lodFor = (tall: number, was: number) => {
-	const now = levelAt(tall);
+const lodFor = (tall: number, was: number, steps?: readonly number[]) => {
+	const now = levelAt(tall, steps);
 	if (was < 0 || now === was) {
 		return now;
 	}
 	return now < was
-		? Math.min(was, levelAt(tall / LOD_HOLD))
-		: Math.max(was, levelAt(tall * LOD_HOLD));
+		? Math.min(was, levelAt(tall / LOD_HOLD, steps))
+		: Math.max(was, levelAt(tall * LOD_HOLD, steps));
 };
+// (How many of the picture's pixels to one of the sheet his reflection and
+// his shadows are drawn on, and the steps for how tall he is on that: as
+// many faces to each pixel of him as his own.)
+export const CAST_SHEET = 3;
+const CAST_TALL = [...LOD_TALL, 64, 45];
 // A PHONE'S FACES SHARED OUT AMONG THEM: up close - a man interviewed, all
 // of them over the one who won it - every one of them is tall enough for his
 // finest, a dozen of them six times the faces of the whole floor from up
@@ -1547,14 +1555,11 @@ const shadeAt = (tall: number) =>
 		1,
 		Math.max(0, (tall - SHADE_TALL[0]) / (SHADE_TALL[1] - SHADE_TALL[0])),
 	);
-const fainter = (g: MenGl, wear: number, lod: number) => {
-	const lods = g.wears[wear] ?? g.wears[0]!;
-	return lods[g.full ? 0 : Math.min(lods.length - 1, lod + g.coarse + 2)]!;
-};
 const lodOf = (g: MenGl, wear: number, lod: number) => {
 	const lods = g.wears[wear] ?? g.wears[0]!;
 	return lods[g.full ? 0 : Math.min(lods.length - 1, lod + g.coarse)]!;
 };
+const castLod = (g: MenGl, man: ManReady) => lodOf(g, man.wear, man.castLod);
 // What else it costs for a point to go onto another (see lod.ts): unlike
 // bones moving them (so he bends where he did), unlike in how much they go
 // with his arm (where his jersey is cut) or his chest as it goes up. (His
@@ -2524,6 +2529,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		wears,
 		full: false,
 		coarse: 0,
+		castIn: new Map(),
 		unshaded: false,
 		type: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
 		byHem: new ByMaker(),
@@ -2981,6 +2987,8 @@ export type ManReady = {
 	// How coarse by how tall he is alone (`lod` coarser yet, a phone's faces
 	// shared out: see shareFaces).
 	own: number;
+	// The same of his shadows and his reflection (see CAST_SHEET).
+	castLod: number;
 	// His two shadows: so far across the floor and toward the camera for
 	// each foot up, each (see scene.ts castOf); how dark (0: none).
 	cast: Float32Array;
@@ -3069,6 +3077,7 @@ export const readyMan = (
 		row: -1,
 		lod: -1,
 		own: -1,
+		castLod: -1,
 		wear: 0,
 		cast: new Float32Array(4),
 		castA: 0,
@@ -3132,6 +3141,7 @@ export const readyMan = (
 	const tall = seenPx(b.k * body.H);
 	r.own = lodFor(tall, r.own);
 	r.lod = r.own;
+	r.castLod = lodFor(tall / CAST_SHEET, r.castLod, CAST_TALL);
 	r.shade = shadeAt(tall);
 	if (r.shade > 0) {
 		placeCapsules(
@@ -3436,22 +3446,43 @@ export const numbersBetween = (
 	};
 };
 
-const batchTurn = (men: readonly ManReady[], local: Float32Array) =>
-	men.findIndex((m) => m.local === local);
 // All the men's numbers onto the card, each man a row (and a block of what
-// is his alone of his paint, and a layer of his masses' table): the men in
-// batches by the length of their shorts (each its own vertex array) and
-// what they wear (see meshBody.ts WEAR), the nearest first in each - so a
-// batch is drawn at once (see drawEdges, drawCasts). Each man's row set on
-// him.
-export type MenBatch = {
-	local: Float32Array;
-	lod: number;
-	wear: number;
-	first: number;
-	n: number;
-	// (Those of them with shadows to cast, first: see drawCasts.)
-	casts: number;
+// is his alone of his paint, and a layer of his masses' table), set on him.
+// The rows are in the order that has as many as can be drawn at once one
+// after another (see runsOf): by what they wear (see meshBody.ts WEAR),
+// those casting shadows before those casting none - sat down, at the table,
+// in a room, more than a third of them - and by how coarse those are; then,
+// for their edges, by the length of their shorts (each its own points) and
+// how coarse they are themselves; the nearest first among those the same.
+// Given back in that order.
+export const rowOrder = (men: readonly ManReady[]): ManReady[] => {
+	const turn = new Map<Float32Array, number>();
+	for (const { local } of men) {
+		turn.set(local, turn.get(local) ?? turn.size);
+	}
+	return [...men].sort(
+		(a, b) =>
+			a.wear - b.wear ||
+			Number(b.castA > 0) - Number(a.castA > 0) ||
+			(a.castA > 0 ? a.castLod - b.castLod : 0) ||
+			turn.get(a.local)! - turn.get(b.local)! ||
+			a.lod - b.lod,
+	);
+};
+// Those one after another that go together, as [from, to).
+export const runsOf = (
+	men: readonly ManReady[],
+	together: (a: ManReady, b: ManReady) => boolean,
+): [number, number][] => {
+	const runs: [number, number][] = [];
+	for (let i = 0; i < men.length; i++) {
+		if (i > 0 && together(men[i - 1]!, men[i]!)) {
+			runs.at(-1)![1] = i + 1;
+		} else {
+			runs.push([i, i + 1]);
+		}
+	}
+	return runs;
 };
 // (`send`: false, under test - see bench.ts - their numbers not sent to the
 // card this frame, the last frame's drawn.)
@@ -3460,7 +3491,7 @@ export const menRows = (
 	g: MenGl,
 	men: readonly ManReady[],
 	send = true,
-): MenBatch[] => {
+): ManReady[] => {
 	const n = Math.min(ROWS, men.length);
 	// (A player's street clothes onto the card the first time a man is in
 	// them, and his coarser bodies in them a little at a time.)
@@ -3477,46 +3508,15 @@ export const menRows = (
 	// (None kept whole at all at a step that reads none whole: the lean
 	// step - see detail.ts.)
 	sheetsLetGo(gl, g, detailNow().lettering === 0);
-	const batches: MenBatch[] = [];
-	const same = (b: MenBatch, man: ManReady) =>
-		man.local === b.local && man.lod === b.lod && man.wear === b.wear;
-	for (let i = 0; i < n; i++) {
-		const { local, lod, wear } = men[i]!;
-		if (!batches.some((b) => same(b, men[i]!))) {
-			batches.push({ local, lod, wear, first: 0, n: 0, casts: 0 });
-		}
-	}
-	// (Those of the same points one after the other, the coarsest last: many
-	// of them the same body once they are only shadows - see drawCasts.)
-	batches.sort(
-		(a, b) =>
-			a.wear - b.wear ||
-			batchTurn(men, a.local) - batchTurn(men, b.local) ||
-			a.lod - b.lod,
-	);
-	// (In each, those casting shadows first - see drawCasts: the rest's not
-	// drawn at all, not each point of them worked out to be put nowhere.
-	// Those sat down, at the table, in a room: more than a third of them.)
-	let row = 0;
-	for (const b of batches) {
-		b.first = row;
-		for (const casting of [true, false]) {
-			for (let i = 0; i < n; i++) {
-				const man = men[i]!;
-				if (same(b, man) && man.castA > 0 === casting) {
-					man.row = row;
-					row += 1;
-					b.n += 1;
-					b.casts += casting ? 1 : 0;
-				}
-			}
-		}
+	const order = rowOrder(men.slice(0, n));
+	for (const [row, man] of order.entries()) {
+		man.row = row;
 	}
 	for (let i = n; i < men.length; i++) {
 		men[i]!.row = -1;
 	}
 	if (n === 0 || !send) {
-		return batches;
+		return order;
 	}
 	// (Those with hands to draw - see drawAllHands: their masses sent, a layer
 	// each, and only theirs. A game in the cloud, 2026-12-01: two or
@@ -3585,7 +3585,7 @@ export const menRows = (
 			);
 		}
 	}
-	return batches;
+	return order;
 };
 const massed: ManReady[] = [];
 // ROOM ON THE CARD FOR SO MANY MEN'S MASSES: two or three of those in a
@@ -4103,11 +4103,12 @@ function bind(
 
 const EDGE = OUTLINE.map((c) => c / 255);
 
-// The dark edge round each man (see VERT uMode 1): a batch at once.
+// The dark edge round each man (see VERT uMode 1), as many at once as are
+// the same (`men`: in the order of their rows - see menRows).
 export const drawEdges = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
-	batches: readonly MenBatch[],
+	men: readonly ManReady[],
 	W: number,
 	H: number,
 ) => {
@@ -4120,15 +4121,19 @@ export const drawEdges = (
 	gl.uniform1i(u("uOnce"), 0);
 	gl.uniform2f(u("uPx"), 2 / W, 2 / H);
 	gl.uniform4f(u("uInk"), EDGE[0]!, EDGE[1]!, EDGE[2]!, 1);
-	for (const b of batches) {
-		const l = lodOf(g, b.wear, b.lod);
-		const type = vaoFor(gl, g, b.local, b.wear, l.at);
-		gl.uniform1i(u("uFirst"), b.first);
-		gl.drawElementsInstanced(gl.TRIANGLES, l.count, type, l.at, b.n);
+	for (const [from, to] of runsOf(
+		men,
+		(a, b) => a.local === b.local && a.wear === b.wear && a.lod === b.lod,
+	)) {
+		const { local, wear, lod } = men[from]!;
+		const l = lodOf(g, wear, lod);
+		const type = vaoFor(gl, g, local, wear, l.at);
+		gl.uniform1i(u("uFirst"), from);
+		gl.drawElementsInstanced(gl.TRIANGLES, l.count, type, l.at, to - from);
 	}
 };
 // The shadows the men cast (see VERT uMode 2), both of each man's, so dark
-// (see menRows): a batch at once - `once`, each over each pixel once (see
+// (see menRows), as many at once as wear the same - `once`, each over each pixel once (see
 // PLAIN_FRAG), the depth cleared first and tested not equal.
 //
 // AND THEIR REFLECTIONS IN THE FLOOR, `shine` strong, DRAWN PLAINLY, where
@@ -4138,10 +4143,13 @@ export const drawEdges = (
 // than the colors of what he has on: so he is those, each point of him one,
 // none of what he is painted with read or lit - and drawn as a third shadow
 // of his, half what those two cost, not a message more to the card.
+//
+// (All of them who wear the same in the shorts of one of them: how long
+// each has his is a pixel on that sheet, and was half of the messages.)
 export const drawCasts = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
-	batches: readonly MenBatch[],
+	men: readonly ManReady[],
 	shine = 0,
 ) => {
 	const { u } = g.plain;
@@ -4154,30 +4162,31 @@ export const drawCasts = (
 	gl.uniform1f(u("uShine"), shine);
 	// (Not the old way, under a test: see menWork.)
 	const each = shine > 0 && u("uShine") ? 3 : 2;
-	for (let i = 0; i < batches.length; i++) {
-		const b = batches[i]!;
-		if (b.casts === 0) {
+	for (const [from, to] of runsOf(
+		men,
+		(a, b) =>
+			b.castA > 0 && a.wear === b.wear && castLod(g, a) === castLod(g, b),
+	)) {
+		const { wear, castA } = men[from]!;
+		if (castA <= 0) {
 			continue;
 		}
-		const l = fainter(g, b.wear, b.lod);
-		// (The next with it, if no one is between them who casts none.)
-		let { casts } = b;
-		for (let last = b; last.casts === last.n; i++) {
-			const next = batches[i + 1];
-			if (
-				!next ||
-				next.local !== b.local ||
-				next.wear !== b.wear ||
-				fainter(g, next.wear, next.lod) !== l
-			) {
-				break;
-			}
-			casts += next.casts;
-			last = next;
+		// (The same one's from frame to frame, while any of them has it.)
+		let local = g.castIn.get(wear);
+		if (!local || !men.some((m) => m.wear === wear && m.local === local)) {
+			({ local } = men[from]!);
+			g.castIn.set(wear, local);
 		}
-		const type = vaoFor(gl, g, b.local, b.wear, l.at);
-		gl.uniform1i(u("uFirst"), b.first);
-		gl.drawElementsInstanced(gl.TRIANGLES, l.count, type, l.at, casts * each);
+		const l = castLod(g, men[from]!);
+		const type = vaoFor(gl, g, local, wear, l.at);
+		gl.uniform1i(u("uFirst"), from);
+		gl.drawElementsInstanced(
+			gl.TRIANGLES,
+			l.count,
+			type,
+			l.at,
+			(to - from) * each,
+		);
 	}
 };
 // One shadow of one man (the `cast`th), where they can't be drawn a batch
@@ -4198,7 +4207,7 @@ export const drawCast = (
 	gl.uniform1i(u("uMode"), 2);
 	gl.uniform1i(u("uCast"), cast);
 	gl.uniform1i(u("uOnce"), 0);
-	const l = fainter(g, man.wear, man.lod);
+	const l = castLod(g, man);
 	const type = vaoFor(gl, g, man.local, man.wear, l.at);
 	gl.uniform1i(u("uFirst"), man.row);
 	gl.drawElements(gl.TRIANGLES, l.count, type, l.at);
@@ -4251,7 +4260,7 @@ export const menPaint = (
 	bind(gl, g, UNITS.uCloth, g.cloth, g.blank);
 	return true;
 };
-// (`faint`: his reflection - see fainter. `cull`: whether the faces away
+// (`faint`: his reflection - see castLod. `cull`: whether the faces away
 // from the camera are left out now - see drawMen. `asMade`: under a test of
 // the card, his faces in the order they were made - see faceOrder.ts.)
 export const drawMan = (
@@ -4271,7 +4280,7 @@ export const drawMan = (
 	if (!pr) {
 		return;
 	}
-	const l = faint ? fainter(g, man.wear, man.lod) : lodOf(g, man.wear, man.lod);
+	const l = faint ? castLod(g, man) : lodOf(g, man.wear, man.lod);
 	const made = faint || asMade ? l.shineAt : undefined;
 	const at = made ?? l.at;
 	const clothAt = made === undefined ? l.clothAt : made + l.clothAt - l.at;

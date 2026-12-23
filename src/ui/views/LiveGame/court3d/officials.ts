@@ -15,7 +15,7 @@ import {
 	yawTo,
 } from "./crewSense.ts";
 import type { CrewMember } from "./crew.ts";
-import type { BallEnd, CourtTimeline } from "./director.ts";
+import type { BallEnd, CourtTimeline, Track } from "./director.ts";
 import {
 	arenaShotAt,
 	atClock,
@@ -29,6 +29,7 @@ import {
 	type PlayerState,
 	poseOf,
 	type Stride,
+	whereIs,
 } from "./evaluate.ts";
 import {
 	atBreakOfficial,
@@ -52,6 +53,7 @@ import {
 import { loopPhase } from "./loopTime.ts";
 import {
 	depthOf,
+	type Heed,
 	type Move,
 	type Plan,
 	planFor,
@@ -66,6 +68,16 @@ import {
 } from "./officialsPlan.ts";
 import { quickPass } from "./passHands.ts";
 import { ANIMS, type AnimName, bodyOf } from "./poses.ts";
+import {
+	AT_MONITOR,
+	inBreak,
+	LISTENS,
+	MONITOR,
+	type Review,
+	reviewAt,
+	TELLS,
+	TELLS_TO,
+} from "./reviews.ts";
 import { type Walker, walkerOf, walkingAt } from "./walker.ts";
 
 // THE THREE OFFICIALS. What each is doing is worked out ahead (see
@@ -366,6 +378,34 @@ const overBreak = (tl: CourtTimeline, s: Shift, r: Ref, t: number): Goal => {
 		pace: 5.5,
 	};
 };
+// SOMETHING LOOKED AT AGAIN (see reviews.ts): the one with the ball stands
+// with it as over a break; the other two at the monitor, side by side - then
+// one of them out in front of the table to say what they have, the other
+// behind him.
+const lookingAgain = (
+	tl: CourtTimeline,
+	again: Review,
+	s: Shift,
+	r: Ref,
+	t: number,
+): Goal => {
+	if (r === s.trail) {
+		return withBreakBall(tl, t);
+	}
+	const k = r === s.lead ? 0 : 1;
+	if (t < again.t1) {
+		return {
+			at: AT_MONITOR[k],
+			face: MONITOR,
+			eyes: MONITOR,
+			by: again.t0 - 250,
+			set: true,
+		};
+	}
+	return k === 0
+		? { at: TELLS, face: TELLS_TO, eyes: TELLS_TO, set: true }
+		: { at: LISTENS, face: TELLS_TO, eyes: TELLS, set: true };
+};
 // (From the final horn, ms.)
 const REFS_OFF = 1200;
 // Which end of the floor the ball is given to the officials at, the horn
@@ -392,6 +432,8 @@ type Goal = {
 	// There by then, however fast it takes.
 	by?: number;
 	loose?: number;
+	// What he looks at there, if it is one thing.
+	eyes?: Pt;
 };
 // GIVING WAY: an official on his way anywhere sees who he is about to meet
 // and goes round him - a step or two to whichever side leaves the more room,
@@ -403,6 +445,14 @@ const GIVE_BY = 1;
 // (As fast as a man comes at him, about.)
 const GIVE_PACE = 20;
 const GIVE_ROOM = 2.6;
+// (One going down flat takes up all his own length of the floor: so much
+// more of it, from when he can see it coming, this long ahead, ms.)
+const DOWN_ROOM = 2.2;
+const DOWN_AHEAD = 900;
+const goingDown = (tr: Track, t: number): boolean => {
+	const a = tr.acts[lastIndex(tr.acts, t + DOWN_AHEAD, (x) => x.t0)];
+	return a?.fell !== undefined && t < a.t1;
+};
 const GIVE_MOST = 11;
 const GIVE_STEP = 4;
 const GIVE: Pt = { x: 0, y: 0 };
@@ -423,7 +473,10 @@ const giveWay = (
 		}
 		const x0 = p.x - MET.x;
 		const y0 = p.y - MET.y;
-		if (Math.hypot(x0, y0) > GIVE_ROOM + (pace + GIVE_PACE) * GIVE_BY) {
+		if (
+			Math.hypot(x0, y0) >
+			GIVE_ROOM + DOWN_ROOM + (pace + GIVE_PACE) * GIVE_BY
+		) {
 			continue;
 		}
 		// (Each as he goes: where that brings them nearest.)
@@ -441,7 +494,11 @@ const giveWay = (
 		let gx = x0 + wx * when;
 		let gy = y0 + wy * when;
 		const near = Math.hypot(gx, gy);
-		if (near >= GIVE_ROOM) {
+		if (near >= GIVE_ROOM + DOWN_ROOM) {
+			continue;
+		}
+		const room = GIVE_ROOM + (goingDown(tr, t) ? DOWN_ROOM : 0);
+		if (near >= room) {
 			continue;
 		}
 		// (Right at each other: to the side of the way he goes that he is
@@ -454,7 +511,7 @@ const giveWay = (
 			gy += (vx / pace) * s * over;
 		}
 		const g = Math.max(0.01, Math.hypot(gx, gy));
-		const by = (GIVE_ROOM - near) / when;
+		const by = (room - near) / when;
 		GIVE.x += (gx / g) * by;
 		GIVE.y += (gy / g) * by;
 	}
@@ -480,10 +537,17 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 		// the end the ball is given to them.
 		return { at: lastOfficials(ballInRight(tl, beat!.actionStart))[r] };
 	}
+	const again = reviewAt(tl, t);
+	if (again && (!inBreak(again) || t < again.over)) {
+		return lookingAgain(tl, again, s, r, t);
+	}
 	const team = setFor(tl, plan, t);
 	const shot = arenaShotAt(tl, t);
 	if (
-		(shot && shot !== tl.shots[0] && type !== "gameOver") ||
+		(shot &&
+			shot !== tl.shots[0] &&
+			(shot.kind === "wide" || shot.kind === "crowd") &&
+			type !== "gameOver") ||
 		(type === "timeout" && t >= beat!.actionStart)
 	) {
 		// (The one at the line with the ball for a free throw stays there
@@ -721,19 +785,34 @@ const refStep = (tl: CourtTimeline, track: RefPath, run: RefRun) => {
 		}
 		vel[v] = vx;
 		vel[v + 1] = vy;
-		// (Never out past where an official stands, off the floor.)
+		// (Never out past where an official stands, off the floor - but to the
+		// scorer's table, and back.)
 		const x = clamp(p.x + vx * dt, -2.8, COURT_W + 2.8);
-		const y = clamp(p.y + vy * dt, -0.9, COURT_H + 1.8);
+		const y = clamp(
+			p.y + vy * dt,
+			Math.min(-0.9, goal.at.y, p.y),
+			COURT_H + 1.8,
+		);
 		at[i] = x;
 		at[i + 1] = y;
 		const here = { x, y };
-		const eyes = eyesOn(tl, plan, r, t, here, ball, hoop, dead !== undefined);
+		const heed = heedAt(plan.heeds[r], t + STEP);
+		const to = heed && heedSpot(tl, heed, t);
+		const eyes =
+			goal.eyes ??
+			to ??
+			eyesOn(tl, plan, r, t, here, ball, hoop, dead !== undefined);
 		const pace = Math.hypot(vx, vy);
 		const [lo, hi] = dead ? FACE_GO_DEAD : FACE_GO;
 		const face =
 			move?.yaw ??
 			turnToward(
-				yawTo(here, goal.face ?? lerp(hoop, ball, FACE_BALL)),
+				yawTo(
+					here,
+					goal.face ??
+						(to && dead ? to : undefined) ??
+						lerp(hoop, ball, FACE_BALL),
+				),
 				Math.atan2(vy, vx),
 				move ? 0 : smooth01((pace - lo) / (hi - lo)),
 			);
@@ -756,6 +835,11 @@ const refStep = (tl: CourtTimeline, track: RefPath, run: RefRun) => {
 	run.at = at;
 	return at;
 };
+// (Who is talking to him.)
+const heedAt = (heeds: Heed[], t: number): Heed | undefined =>
+	heeds.findLast((h) => t >= h.t0 && t < h.t1);
+const heedSpot = (tl: CourtTimeline, h: Heed, t: number): Pt =>
+	typeof h.of === "number" ? whereIs(tl, h.of, t) : h.of;
 const eyesOn = (
 	tl: CourtTimeline,
 	plan: Plan,

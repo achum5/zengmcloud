@@ -34,7 +34,7 @@ describe("3D officials", () => {
 		let table = 0;
 		let across = 0;
 		const tl = game("a");
-		for (let t = 5000; t < 900_000; t += 400) {
+		for (let t = 5000; t < tl.end; t += 400) {
 			const type = tl.beats[lastIndex(tl.beats, t, (b) => b.preStart)]?.type;
 			if (!type?.startsWith("fga")) {
 				continue;

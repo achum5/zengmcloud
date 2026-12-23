@@ -1,6 +1,8 @@
 import type { Call, CourtTimeline } from "../director.ts";
-import { endSpotAt, seatsAt, tensionAt } from "../evaluate.ts";
+import { deadSpansOf, endSpotAt, seatsAt, tensionAt } from "../evaluate.ts";
+import { hash01 } from "./mix.ts";
 import { rimPt, type Side, switchedAt, withBaskets } from "../geometry.ts";
+import { inBreak } from "../reviews.ts";
 
 // THE CROWD: how loud the building is and what it lets out, from what the
 // game already knows - how tense it is late (the timeline's tension), how
@@ -18,7 +20,9 @@ export type ReactionKind =
 	| "groan"
 	| "ooh"
 	| "boo"
-	| "applause";
+	| "applause"
+	// A few of them near a microphone, not the building.
+	| "fans";
 
 export type Reaction = {
 	t: number;
@@ -52,6 +56,10 @@ export type Flight = {
 	from?: { x: number; y: number };
 	// How many times it hit the iron or the glass before it was decided.
 	touches: number;
+	// From the line.
+	free: boolean;
+	// Whose shot.
+	pid?: number;
 };
 const THREE_FROM = 22;
 
@@ -93,6 +101,9 @@ const basketSize = (big: boolean, dunk: boolean, late: number): number =>
 const flightsOf = (tl: CourtTimeline): Flight[] => {
 	const out: Flight[] = [];
 	const cheers = tl.fx.filter((f) => f.kind === "cheer");
+	// (A free throw that goes has no cheer of its own: only its net.)
+	const nets = tl.fx.filter((f) => f.kind === "swish").map((f) => f.t);
+	const lines = tl.beats.filter((b) => b.type === "ft" || b.type === "missFt");
 	const clanks = tl.fx.filter((f) => f.kind === "clank").map((f) => f.t);
 	for (let i = 0; i + 1 < tl.ball.length; i++) {
 		const a = tl.ball[i]!;
@@ -104,9 +115,11 @@ const flightsOf = (tl: CourtTimeline): Flight[] => {
 		if (team === undefined) {
 			continue;
 		}
-		const made = cheers.some(
-			(c) => c.team === team && c.t >= a.t0 && c.t <= b.t1 + MADE_WITHIN,
-		);
+		const made =
+			nets.some((t) => t >= a.t0 && t <= b.t1 + 100) ||
+			cheers.some(
+				(c) => c.team === team && c.t >= a.t0 && c.t <= b.t1 + MADE_WITHIN,
+			);
 		const from = endSpotAt(tl, a.from, a.t0);
 		const rim = withBaskets(switchedAt(tl, a.t0), () => rimPt(team));
 		const three =
@@ -120,6 +133,8 @@ const flightsOf = (tl: CourtTimeline): Flight[] => {
 			three,
 			from,
 			touches,
+			pid: "pid" in a.from ? a.from.pid : undefined,
+			free: lines.some((l) => a.t0 >= l.preStart && a.t0 <= l.end),
 		});
 	}
 	return out;
@@ -147,6 +162,8 @@ const FOR_HOME: Partial<Record<Call, number>> = {
 	clock: 0.6,
 };
 const CALL_LATE = 0.4;
+const TOLD_TURNED = 0.65;
+const TOLD_STANDS = 0.4;
 // A STEAL: the building up as the ball goes the other way - theirs a
 // roar, the road team's a groan.
 const STEAL_HOME = 0.75;
@@ -160,6 +177,21 @@ const STEAL_AFTER = 400;
 const MISS_THREE = 0.2;
 const MISS_RATTLED = 0.4;
 const RATTLES = 2;
+// AT THE LINE: the home side's that goes, a hand; the road team's that
+// doesn't, a cheer.
+const LINE_MADE = 0.3;
+const LINE_MISSED = 0.4;
+
+// A FEW OF THE HOME FANS, heard over the rest: on so many of their baskets,
+// and in so many possessions for no reason but the game.
+const POCKET_BASKET = 0.35;
+const POCKET_PLAY = 0.2;
+const pocket = (t: number): Reaction => ({
+	t,
+	kind: "fans",
+	home: true,
+	size: 0.25 + 0.4 * hash01(t, 75),
+});
 
 const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 	const out: Reaction[] = [];
@@ -180,7 +212,8 @@ const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 						);
 					} else {
 						out.push(
-							{ t: f.t, kind: "cheer", home: false, size: 0.7 },
+							{ t: f.t, kind: "fans", home: false, size: 1 },
+							{ t: f.t + 1400, kind: "fans", home: false, size: 0.8 },
 							{ t: f.t, kind: "groan", home: true, size: 0.5 },
 						);
 					}
@@ -196,20 +229,23 @@ const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 				}
 				out.push({
 					t: f.t,
-					kind: "cheer",
+					kind: home ? "cheer" : "fans",
 					home,
 					size: basketSize(false, false, late),
 				});
+				if (home && hash01(f.t, 71) < POCKET_BASKET) {
+					out.push(pocket(f.t + 300 + 900 * hash01(f.t, 72)));
+				}
 				break;
 			}
 			case "roar": {
 				if (over !== undefined && f.t >= over) {
 					break;
 				}
-				// (The road fans' few: a cheer, not the building's roar.)
+				// (The road fans' few, not the building's roar.)
 				out.push({
 					t: f.t,
-					kind: home ? "roar" : "cheer",
+					kind: home ? "roar" : "fans",
 					home,
 					size: basketSize(true, f.what === "dunk", late),
 				});
@@ -259,6 +295,27 @@ const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 				break;
 		}
 	}
+	// Somebody near a microphone on at them as they play.
+	for (const [t] of tl.poss) {
+		if (hash01(t, 73) < POCKET_PLAY && (over === undefined || t < over)) {
+			out.push(pocket(t + 1500 + 6000 * hash01(t, 74)));
+		}
+	}
+	// A call looked at again, as they are told: theirs, all the more if it
+	// was the other way to begin with - or not.
+	for (const r of tl.reviews ?? []) {
+		if (inBreak(r) || r.team === undefined) {
+			continue;
+		}
+		const late = tense(r.told);
+		const turned = r.first !== undefined && r.first !== r.team;
+		out.push({
+			t: r.told + 250,
+			kind: r.team === HOME ? (turned ? "roar" : "cheer") : "boo",
+			home: true,
+			size: Math.min(1, (turned ? TOLD_TURNED : TOLD_STANDS) + 0.3 * late),
+		});
+	}
 	// The ball stolen.
 	for (const b of tl.beats) {
 		if (b.type !== "stl") {
@@ -285,12 +342,20 @@ const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 					},
 		);
 	}
-	// A miss.
+	// A free throw, and a miss.
 	for (const fl of flights) {
+		const late = tense(fl.t1);
 		if (fl.made) {
+			if (fl.free && fl.team === HOME) {
+				out.push({
+					t: fl.t1,
+					kind: late > 0 ? "cheer" : "applause",
+					home: true,
+					size: LINE_MADE + 0.35 * late,
+				});
+			}
 			continue;
 		}
-		const late = tense(fl.t1);
 		if (fl.team === HOME) {
 			if (fl.touches >= RATTLES && (fl.three || late > 0)) {
 				out.push({
@@ -307,12 +372,13 @@ const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 					size: (fl.three ? MISS_THREE : 0.25) + 0.35 * late,
 				});
 			}
-		} else if (late > 0) {
+		} else if (late > 0 || fl.free) {
+			// (All that noise at him, and it worked.)
 			out.push({
 				t: fl.t1,
 				kind: "cheer",
 				home: true,
-				size: 0.3 + 0.35 * late,
+				size: (fl.free ? LINE_MISSED : 0.3) + 0.35 * late,
 			});
 		}
 	}
@@ -352,6 +418,7 @@ const LIFT: Record<ReactionKind, number> = {
 	ooh: 0.25,
 	boo: 0.2,
 	applause: 0.2,
+	fans: 0,
 };
 
 export type Crowd = {
@@ -459,6 +526,12 @@ const RUN_MOST = 0.2;
 // The shot in the air: up as it goes, the same whether it goes in or not.
 const FLIGHT_LIFT = 0.18;
 
+// The murmur in live play - and how much of it is gone, over so long (ms),
+// with the ball dead.
+const MURMUR = 0.27;
+const LULL = 0.4;
+const LULL_MS = 2500;
+
 export const levelAt = (
 	tl: CourtTimeline,
 	t: number,
@@ -466,13 +539,20 @@ export const levelAt = (
 ): number => {
 	const c = crowdOf(tl);
 	const late = tensionAt(tl, t);
-	let base = 0.3 + 0.25 * late + (night.playoffs ? 0.12 : 0);
+	let base = MURMUR + 0.25 * late + (night.playoffs ? 0.12 : 0);
 	// Sat back over a break.
 	for (const [a, b] of c.breaks) {
 		if (t >= a && t <= b) {
 			base = Math.min(base, 0.16 + 0.1 * late);
 			break;
 		}
+	}
+	// Between plays, sat back down: quieter the longer nothing goes on.
+	const live = base;
+	const dead = deadSpansOf(tl);
+	const d = lastAt(dead, t, (x) => x[0]!);
+	if (d >= 0 && t < dead[d]![1]!) {
+		base *= 1 - LULL * Math.min(1, (t - dead[d]![0]!) / LULL_MS);
 	}
 	// A man at the line.
 	const ln = lastAt(c.lines, t + LINE_EASE, (x) => x.a);
@@ -486,7 +566,7 @@ export const levelAt = (
 		if (k > 0) {
 			base = l.home
 				? base * (1 - k) + Math.min(base, LINE_HUSH + 0.06 * late) * k
-				: base + (LINE_NOISE + 0.2 * late) * k;
+				: base + (live - base + LINE_NOISE + 0.2 * late) * k;
 		}
 	}
 	// A run going.

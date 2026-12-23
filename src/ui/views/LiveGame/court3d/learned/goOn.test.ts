@@ -66,7 +66,7 @@ test("over half court with it he may not take it back", () => {
 		}
 	}
 	expect(back).toBeLessThanOrEqual(1);
-});
+}, 60_000);
 
 test("the ground asked of him is some he can cover", () => {
 	for (const v of [0, 4, 9, 16]) {

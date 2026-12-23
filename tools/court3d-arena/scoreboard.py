@@ -55,9 +55,13 @@
 #       - see build_sweep; hoop: another's, four in
 #       open towers of steel under a round band, a bigger ring of truss over
 #       all of it with the name on - see build_hoop; vault: another's, long
-#       and low, six more over the ends - see build_vault; barrel: another's,
+#       and low, six more over the ends - see build_vault; block: another's,
+#       four tall ones edge to edge, four more in under them facing in, the
+#       name standing on top - see build_block; barrel: another's,
 #       one bowed screen right round, open under, tall and long ones over the
-#       bowl's corners - see build_barrel; or clocks:
+#       bowl's corners - see build_barrel; crown: another's, four leaning in at
+#       their feet under four more, a ring round their tops with the name
+#       standing on it - see build_crown; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -166,8 +170,13 @@ if STYLE == "wedge":
 
 if STYLE == "vault":
     PX.update(main=13.2, bar=21, lower=18, name=22)
+if STYLE == "crown":
+    PX.update(main=20, bar=21, lower=17, name=22, belly=10)
 if STYLE == "flare":
     PX.update(main=20, bar=18, lower=18, name=20, belly=9)
+
+if STYLE == "block":
+    PX.update(main=19, bar=17.8, lower=17, name=22)
 
 if STYLE == "sweep":
     PX.update(main=13.5, name=16, belly=6)
@@ -2044,6 +2053,76 @@ BELT = {
 }
 
 
+# Barclays Center's own (STYLE=crown), the maker's first of 2012: four big
+# screens leaning in at their feet, the corners between them dark and wider
+# toward the top; over them four more for the score; a ring round the tops
+# of those, the building's name on another standing on it; a smaller ring
+# under it all round a picture that looks down, projectors hung round that.
+# Off 200 registered seat views; how high it hangs for a game off a photo of
+# one, solved from the court's lines, 2026-12-23.
+CROWN = {
+    # (Half as wide, how far out: at its foot, at its top; z.)
+    "main": (14.0, 14.7, 17.55, 39.0, 54.5),
+    "bar": (14.05, 17.55, 17.55, 55.6, 62.7),
+    # (How round, z.)
+    "ring": (19.7, 63.2, 66.4),
+    "name": (19.8, 66.4, 69.0),
+    "low": (12.8, 35.1, 38.6),
+    # (The projectors: how far out, their foot; how many.)
+    "lamps": (12.6, 32.4, 12),
+    "hang": 122.0,
+}
+
+
+def build_crown():
+    for k, a, b, corner in (("main", "mainLong", "mainEnd", None), ("bar", "barLong", "barEnd", None)):
+        half, d0, d1, z0, z1 = CROWN[k]
+        lo, hi = box_foot(2 * d0, 2 * d0, d0 - half), box_foot(2 * d1, 2 * d1, d1 - half)
+        mid = [((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) for p, q in zip(lo, hi)]
+        skins = skins_for(lo, a, b, corner)
+        screens_of(mid, skins, math.hypot(z1 - z0, d1 - d0) - 0.3, k)
+        level(lo, hi, z0, z1, skins, lip=0.15)
+    # (Dark between the two.)
+    d = CROWN["bar"][1] - 0.9
+    foot = box_foot(2 * d, 2 * d, 3.6)
+    level(foot, foot, CROWN["main"][4], CROWN["bar"][3], [None] * 8, cap_top=False, cap_bottom=False, other="bezel")
+    # The rings: four pictures round each, one to a side.
+    m = 48
+    for k, kind in (("low", "lower"), ("ring", "lower"), ("name", "name")):
+        r, z0, z1 = CROWN[k]
+        foot = oval_foot(2 * r, 2 * r, m)
+        skins = [kind] * m
+        if k != "low":
+            screens_of(foot, skins, z1 - z0 - 0.16, kind, 4, -m // 8)
+        level(foot, foot, z0, z1, skins, top="deck", bottom="grille", lip=0.08, repeat=4, offset=-m // 8, belly="belly" if k == "low" else None, cap_top=k != "ring", cap_bottom=k != "name")
+    # What holds the lower one, and the upper two on the box under them.
+    for r, z0, z1 in ((10.5, CROWN["low"][2], CROWN["main"][3]), (15.0, CROWN["bar"][4], CROWN["ring"][1])):
+        foot = oval_foot(2 * r, 2 * r, 16)
+        level(foot, foot, z0, z1, [None] * 16, cap_top=False, cap_bottom=False)
+    # The projectors and the speakers, turn about, round the lower ring.
+    r, z0, n = CROWN["lamps"]
+    for i in range(n):
+        a = 2 * math.pi * (i + 0.5) / n
+        c, k = math.cos(a), math.sin(a)
+        x, y = CX + c * (r - 0.4), CY + k * (r - 0.4)
+        top = CROWN["low"][1]
+        if i % 3 == 1:
+            oriented_box((x, y, top - 0.95), (c, k, 0.35), (-k, c, 0), (-0.35 * c, -0.35 * k, 1), 0.6, 1.5, 0.75, ("grille", "cabinet"))
+        else:
+            rod((x, y, z0), (x, y, top - 0.5), 0.42, "cabinet", 8)
+            box((x - 0.6, y - 0.6, top - 0.9), (x + 0.6, y + 0.6, top), "housing")
+    # What it hangs from.
+    zt = CROWN["name"][2]
+    truss(oval_foot(24.0, 24.0, 8), zt + 0.02)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 7.8, CY + sy * 7.8
+            box((x - 0.9, y - 0.7, zt + 2.2), (x + 0.9, y + 0.7, zt + 3.8), "cabinet")
+            for o in (-0.4, 0.4):
+                rod((x + o, y, zt + 3.8), (x + o * 2, y, CROWN["hang"]), 0.07, "cable", 4)
+    return None, CROWN["low"][1]
+
+
 def build_belt():
     for k in ("main", "bar", "lower"):
         lo, hi, z0, z1 = BELT[k]
@@ -2451,6 +2530,73 @@ def build_hoop():
             for k in (-0.75, 0.75):
                 rod(at(k, 0.0, zm + h / 2), at(k, 0.0, HOOP["roof"]), 0.09, "cable", 3)
     return None, HOOP["main"][0][1]
+
+
+# Little Caesars Arena's own (STYLE=block), of 2017: four alike screens edge to
+# edge, 39 ft long and 26 high, their lowest strip the score's; in under
+# their feet four more, leaning in as they go up, facing the floor; a plain
+# grey ceiling inside those; the building's name standing on it on each side.
+# A tall row of speakers off each of its corners. Every size from the building's
+# own seat tour's pictures, each placed against the court's lines, 2026-12-23.
+BLOCK = {
+    "half": 19.7,
+    "z": (46.3, 50.9, 72.2),  # its foot, the strip's top, its own
+    "in": ((19.2, 46.6), (17.0, 53.2)),  # the ones inside: how far out, z
+    "belly": (14.5, 54.0),
+    "name": (16.8, 3.1),
+    "arrays": (23.0, 42.0, 99.0),
+    "roof": 112.0,
+}
+
+
+def build_block():
+    h, (z0, zs, z1) = BLOCK["half"], BLOCK["z"]
+    line = lambda o, d, z, w: [(CX + o[0] * d + o[1] * w * k, CY + o[1] * d - o[0] * w * k, z) for k in (-1, 1)]
+    region("barLong", 2 * h, zs - z0, "bar")
+    region("mainLong", 2 * h, z1 - zs, "main")
+    (da, za), (db, zb) = BLOCK["in"]
+    region("barRound", da + db, math.hypot(da - db, zb - za), "lower")
+    dc, zc = BLOCK["belly"]
+    for o in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        out = (*o, 0)
+        # (Nothing between them, nor round their corners: a thin pale edge at
+        # the foot, one on top.)
+        for a, b, reg in ((z0, zs, "barLong"), (zs, z1, "mainLong")):
+            p, q = line(o, h, a, h), line(o, h, b, h)
+            SIDES.append((face([*p, *q[::-1]], "screen", out, uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), reg))
+        for a, b in ((z0 - 0.25, z0), (z1, z1 + 0.25)):
+            p, q = line(o, h + 0.04, a, h + 0.04), line(o, h + 0.04, b, h + 0.04)
+            face([*p, *q[::-1]], "plate", out)
+        # Its foot in to the ones inside, those, and in from them.
+        inn = (-o[0], -o[1], 0)
+        face([*line(o, h + 0.04, z0 - 0.25, h + 0.04), *line(o, da, za, da)[::-1]], "trim", (0, 0, -1))
+        p, q = line(o, da, za, da)[::-1], line(o, db, zb, db)[::-1]
+        SIDES.append((face([*p, *q[::-1]], "screen", inn, uvs=[(0.02, 1), (0.98, 1), (0.95, 0), (0.05, 0)]), "barRound"))
+        face([*line(o, db, zb, db), *line(o, dc, zc, dc)[::-1]], "grille", (0, 0, -1))
+        # (Grey cabinets round it, a dark lamp's box midway along each side.)
+        for i in range(9):
+            t = (i - 4) * 3.3
+            c = (db + dc) / 2
+            x, y = CX + o[0] * c + o[1] * t, CY + o[1] * c - o[0] * t
+            a, b = (0.8, 1.35) if o[0] else (1.35, 0.8)
+            box((x - a, y - b, zb - 0.5), (x + a, y + b, zc), "cabinet" if i == 4 else "steel")
+        hw, nh = BLOCK["name"]
+        letters(line(o, h - 0.6, z1 + 0.35, hw), line(o, h - 0.6, z1 + 0.35 + nh, hw), "name", o)
+        for t in (-0.8, 0.0, 0.8):
+            x, y = CX + o[0] * (h - 0.8) + o[1] * hw * t, CY + o[1] * (h - 0.8) - o[0] * hw * t
+            rod((x, y, z1), (x, y, z1 + 0.5), 0.12, "steel", 4)
+    face([(*p, zc) for p in box_foot(2 * dc, 2 * dc)], "back", (0, 0, -1))
+    # On top: its deck, the frame it hangs from.
+    face([(*p, z1 + 0.1) for p in box_foot(2 * h, 2 * h)], "deck", (0, 0, 1))
+    truss(box_foot(26, 26), z1 + 1.2, 2.6, "trim")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 11.0, CY + sy * 11.0
+            box((x - 0.8, y - 0.8, z1 + 0.1), (x + 0.8, y + 0.8, z1 + 2.6), "cabinet")
+            rod((x, y, z1 + 2.6), (x, y, BLOCK["roof"]), 0.1, "cable", 4)
+            ax, ay, t = BLOCK["arrays"]
+            speaker(CX + sx * ax, CY + sy * ay, t, boxes=12, w=5.0, h=1.65, d=2.8, up=BLOCK["roof"], curl=(0.0, 0.5), face_to=(0, sy))
+    return None, z0
 
 
 # State Farm Arena's own (STYLE=barrel), of 2018: one screen right round, 27.75
@@ -3261,7 +3407,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "crown": build_crown}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -3436,6 +3582,9 @@ CAMS = {
     "wedge": ((-33.4, 163.5, 70.5), (47, 25, 56), 32),
     "flare": ((116.0, -92.0, 34.0), (47, 25, 55), 34),
     "vault": ((-60.0, 100.0, 45.0), (47, 25, 56), 40),
+    # The crown's: from the photo it was checked on, and from the floor seats.
+    "crown": ((208.99, 115.8, 70.17), (47, 25, 52), 20),
+    "crownLow": ((60, 60, 6), (47, 25, 50), 60),
     "vaultLow": ((20.0, 62.0, 6.0), (47, 25, 48), 60),
     "flareLow": ((75.0, 62.0, 6.0), (47, 25, 52), 60),
     "wedgeEnd": ((205.0, 40.0, 62.0), (47, 25, 58), 34),
@@ -3447,6 +3596,9 @@ CAMS = {
     # The wrap's: where a photo of it was taken.
     "wrap": ((186.0, 147.0, 68.0), (47, 25, 55), 40),
     "wrapLow": ((70, 60, 6), (47, 25, 50), 55),
+    # The block's: from a lower bowl seat and from the floor.
+    "block": ((48.2, 113.8, 25.1), (47, 25, 60), 50),
+    "blockLow": ((-26.1, 6.9, 5.0), (47, 25, 55), 60),
     # The hoop's: where a photo of it was taken, and from the floor seats.
     "hoop": ((-113.2, -10.5, 36.1), (47, 25, 60), 34),
     "hoopLow": ((72, 62, 6), (47, 25, 52), 72),

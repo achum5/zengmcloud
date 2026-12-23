@@ -142,6 +142,13 @@ export type Pose = {
 	// he has down - see overFeet.
 	pitch: number;
 	roll: number;
+	// And all of him turned over, his legs with the rest: laid out on the
+	// floor on his chest, his side or his back. A turn about the one line
+	// (degrees, along each of forward, his left and up), from stood up to how
+	// he lies; he rests on whatever of him is lowest - see laidOver.
+	layF: number;
+	layS: number;
+	layU: number;
 	// Each hand on his hip, his elbow out to the side (0 to 1); each forearm
 	// folded across his chest, the hand at the other arm (0 to 1) - arms
 	// crossed; each hand on his knee, bent over (0 to 1); and each fist up
@@ -259,6 +266,9 @@ const BASE: Pose = {
 	tilt: 0,
 	pitch: 0,
 	roll: 0,
+	layF: 0,
+	layS: 0,
+	layU: 0,
 	onHipN: 0,
 	onHipF: 0,
 	foldN: 0,
@@ -340,6 +350,8 @@ export const mirror = (q: Pose): Pose => {
 		twist: -q.twist,
 		tilt: -q.tilt,
 		roll: -q.roll,
+		layF: -q.layF,
+		layU: -q.layU,
 		legs: -q.legs,
 		spinN: -q.spinF,
 		spinF: -q.spinN,
@@ -11824,6 +11836,162 @@ export const ANIMS = {
 			[1, pose({ shN: 91, elN: 3, abN: 84, shF: -5, elF: 22 })],
 		],
 	},
+	// LOOKED AT AGAIN (see reviews.ts): a finger up over his head, going
+	// round - the officials to their monitor, or a coach asking them to.
+	signalReview: {
+		kind: "loop",
+		n: 8,
+		fps: 11,
+		pose: (i) => {
+			const a = (i / 8) * Math.PI * 2;
+			return pose({
+				shN: 150 + 7 * Math.cos(a),
+				elN: 44 - 9 * Math.cos(a),
+				abN: 14 + 9 * Math.sin(a),
+				wrN: 6 * Math.sin(a),
+				shF: -4,
+				elF: 22,
+				lean: -1,
+			});
+		},
+	},
+	// Bent over the scorer's table at the monitor, both hands on it, watching.
+	atMonitor: {
+		kind: "loop",
+		n: 4,
+		fps: 0.6,
+		pose: (i) =>
+			pose({
+				shN: 22,
+				elN: 22,
+				abN: 11,
+				wrN: 42,
+				shF: 20,
+				elF: 25,
+				abF: 13,
+				wrF: 42,
+				lean: 32 + [0, 1, 1.5, 0.5][i]!,
+				nod: [2, 4, 0, 3][i]!,
+				tilt: [-1.5, 0, 1.5, 0][i]!,
+				hipN: 4,
+				kneeN: 8,
+				hipF: 6,
+				kneeF: 12,
+			}),
+	},
+	// The other, a hand down on the table, his right on his hip - and out at
+	// the screen now and then: there, that's off him.
+	showsMonitor: {
+		kind: "loop",
+		n: 8,
+		fps: 1.5,
+		pose: (i) => {
+			const out = [0, 0, 0.15, 1, 1, 0.85, 0.1, 0][i]!;
+			return pose({
+				shN: 8 + 40 * out,
+				elN: 50 - 30 * out,
+				abN: 26 - 16 * out,
+				wrN: 10 * out,
+				onHipN: Math.max(0, 1 - out * 1.6),
+				shF: 26,
+				elF: 14,
+				abF: 12,
+				wrF: 40,
+				lean: 27 + 3 * out,
+				nod: [3, 5, 4, 1, 2, 1, 3, 5][i]!,
+				tilt: 2,
+				hipN: 4,
+				kneeN: 10,
+				hipF: 4,
+				kneeF: 8,
+			});
+		},
+	},
+	// What they came to, told to the building: stood square, his arms down
+	// at his sides, a hand going a little with the words.
+	announce: {
+		kind: "loop",
+		n: 8,
+		fps: 1.6,
+		pose: (i) =>
+			pose({
+				shN: [2, 14, 22, 12, 4, 0, 8, 3][i]!,
+				elN: [22, 52, 66, 46, 26, 20, 38, 24][i]!,
+				abN: [7, 9, 10, 9, 7, 7, 8, 7][i]!,
+				wrN: [0, 10, 16, 8, 2, 0, 6, 0][i]!,
+				shF: -2,
+				elF: 20,
+				abF: 7,
+				lean: 0,
+				nod: [0, 3, 1, -1, 2, 0, 3, 1][i]!,
+			}),
+	},
+	// A word with a man about it: his hands low and open; then what he saw,
+	// the edge of one hand down on his other forearm, twice, looking down at
+	// it; and open again.
+	explain: {
+		kind: "loop",
+		n: 10,
+		fps: 2.6,
+		pose: (i) =>
+			pose({
+				shN: [20, 28, 34, 58, 46, 58, 46, 40, 26, 18][i]!,
+				elN: [62, 70, 78, 92, 72, 92, 72, 74, 66, 56][i]!,
+				abN: [10, 14, 8, -14, -20, -14, -20, -6, 12, 12][i]!,
+				wrN: [20, 28, 14, 0, -4, 0, -4, 6, 24, 20][i]!,
+				shF: [14, 18, 30, 42, 42, 42, 42, 34, 18, 12][i]!,
+				elF: [48, 58, 74, 84, 84, 84, 84, 76, 56, 44][i]!,
+				abF: [10, 13, 4, -8, -8, -8, -8, -2, 13, 11][i]!,
+				wrF: [18, 24, 10, 0, 0, 0, 0, 6, 22, 16][i]!,
+				lean: [2, 2, 4, 6, 6, 6, 6, 4, 2, 2][i]!,
+				nod: [0, 2, 6, 12, 12, 12, 12, 5, 1, 0][i]!,
+			}),
+	},
+	// Enough: his palms down in front of him, pressed toward the floor.
+	calm: {
+		kind: "loop",
+		n: 4,
+		fps: 3,
+		pose: (i) =>
+			pose({
+				shN: [38, 30, 36, 31][i]!,
+				elN: [62, 48, 60, 50][i]!,
+				abN: 12,
+				wrN: [34, 26, 32, 27][i]!,
+				shF: [36, 29, 35, 30][i]!,
+				elF: [60, 48, 58, 50][i]!,
+				abF: 12,
+				wrF: [34, 26, 32, 27][i]!,
+				lean: 1,
+				nod: [0, 3, 1, 2][i]!,
+			}),
+	},
+	// A man's side of it: his hands out low, his palms up; a hand to his own
+	// arm, where he says he never touched him; and out again.
+	plead: {
+		kind: "loop",
+		n: 8,
+		fps: 3,
+		pose: (i) =>
+			pose({
+				shN: [22, 34, 40, 30, 44, 38, 26, 18][i]!,
+				elN: [58, 62, 54, 72, 96, 92, 64, 50][i]!,
+				abN: [18, 24, 28, 14, -14, -12, 16, 16][i]!,
+				wrN: [30, 38, 42, 26, 4, 6, 30, 24][i]!,
+				shF: [16, 28, 36, 26, 30, 28, 18, 10][i]!,
+				elF: [46, 58, 52, 64, 78, 76, 48, 36][i]!,
+				abF: [16, 22, 28, 14, 2, 2, 14, 14][i]!,
+				wrF: [24, 34, 42, 24, 8, 8, 24, 18][i]!,
+				lean: [2, 3, 0, 4, 6, 5, 3, 2][i]!,
+				nod: [0, -3, -4, 2, 5, 4, 0, -1][i]!,
+				tilt: [0, 2, 0, -2, 0, 1, 0, 0][i]!,
+				hipN: 2,
+				kneeN: 6,
+				hipF: 5,
+				kneeF: 10,
+				wide: 0.2,
+			}),
+	},
 	// Both hands up on top of his head, the elbows out: he can't believe
 	// it.
 	headHands: {
@@ -18511,7 +18679,7 @@ const trunkOf = (
 // (feetAt none) - skeleton(b, { ...q0, feetAt: undefined }).head - without
 // the rest of him made and thrown away.
 export const headOf = (b: Body, q: Posed): V3 => {
-	if (q.moved) {
+	if (q.moved || isLaid(q)) {
 		return skeleton(b, { ...q, feetAt: undefined }).head;
 	}
 	const flex = flexOf(q, b);
@@ -18614,6 +18782,9 @@ const SOLE_LEAVES = 0.08;
 // (Upside down - down on his knees, the top of his foot on the floor - none
 // of it.)
 const FOOT_OVER = 0.35;
+// (Nor over on its side, lying down: its toes don't bend that way. From this
+// far over, further than any foot he stands on.)
+const FOOT_SIDE = 0.5;
 const footLies = (
 	b: Body,
 	e: V3,
@@ -18645,7 +18816,14 @@ const footLies = (
 	const nS = wS - dS * wd;
 	const nU = wU - dU * wd;
 	const n = Math.hypot(nF, nS, nU);
-	const right = n < 1e-6 ? 0 : smoothIn((nU / n + FOOT_OVER) / FOOT_OVER);
+	const flat = Math.hypot(dF, dS);
+	const side =
+		n < 1e-6 || flat < 1e-6 ? 0 : Math.abs(nS * dF - nF * dS) / (n * flat);
+	const right =
+		n < 1e-6
+			? 0
+			: smoothIn((nU / n + FOOT_OVER) / FOOT_OVER) *
+				(1 - smoothIn((side - FOOT_SIDE) / FOOT_SIDE));
 	if (right <= 0) {
 		return;
 	}
@@ -19399,7 +19577,8 @@ const limbUpperTurned = (pelvis: V3, turns: boolean, l: Limb): Limb => {
 // back and forth under him stride by stride, all of him hopping with it.
 // His feet stay just where they were, his legs bent or straightened to
 // reach them (see reachDown).
-const overFeet = (b: Body, q: Pose, sk: Skeleton): Skeleton => {
+const overFeet = (b: Body, q: Pose, sk0: Skeleton): Skeleton => {
+	const sk = isLaid(q) ? laidOver(b, q, sk0) : sk0;
 	const t = overFeetTip(b, q);
 	if (!t) {
 		return sk;
@@ -19423,6 +19602,100 @@ const overFeet = (b: Body, q: Pose, sk: Skeleton): Skeleton => {
 		armR: limbTippedOver(t, sk.armR),
 		armL: limbTippedOver(t, sk.armL),
 	};
+};
+// ALL OF HIM OVER ONTO THE FLOOR. A man lying down is the man stood up,
+// turned over: his back, his arms and his legs go on bending as they do on
+// his feet, whichever way up the rest of him is. The whole of him turned
+// about his hips (Pose.layF, layS, layU), and down till what is lowest of
+// him rests on the floor: his chest, a knee, a hip, his seat.
+export const isLaid = (q: Pose) => q.layF !== 0 || q.layS !== 0 || q.layU !== 0;
+// (A point of his turned over with him, about `o`: in place.)
+export const laidInto = (q: Pose, o: V3, p: V3): V3 => {
+	const by = Math.hypot(q.layF, q.layS, q.layU);
+	const c = Math.cos(by * RAD);
+	const sn = Math.sin(by * RAD);
+	const kf = q.layF / by;
+	const ks = q.layS / by;
+	const ku = q.layU / by;
+	const f = p.f - o.f;
+	const s = p.s - o.s;
+	const u = p.u - o.u;
+	const along = (kf * f + ks * s + ku * u) * (1 - c);
+	p.f = o.f + f * c + (ks * u - ku * s) * sn + kf * along;
+	p.s = o.s + s * c + (ku * f - kf * u) * sn + ks * along;
+	p.u = o.u + u * c + (kf * s - ks * f) * sn + ku * along;
+	return p;
+};
+// (How far each part's middle is off the floor with him resting on it: feet,
+// a man of the typical height's.)
+const RESTS_ON = {
+	hips: 0.42,
+	hip: 0.36,
+	chest: 0.42,
+	shoulder: 0.3,
+	head: 0.36,
+	knee: 0.21,
+	ankle: 0.2,
+	toes: 0.1,
+};
+// (Barely over yet, he is still on his feet: resting so by this many
+// degrees.)
+const LAID_FROM = 20;
+const laidOver = (b: Body, q: Pose, sk: Skeleton): Skeleton => {
+	const o = sk.pelvis;
+	const over = (p: V3) => laidInto(q, o, v3(p.f, p.s, p.u));
+	const limb = (m: Limb): Limb => {
+		const out: Limb = {
+			root: over(m.root),
+			mid: over(m.mid),
+			end: over(m.end),
+		};
+		if (m.tip) {
+			out.tip = over(m.tip);
+		}
+		return out;
+	};
+	const out: Skeleton = {
+		...sk,
+		pelvis: over(sk.pelvis),
+		chest: over(sk.chest),
+		head: over(sk.head),
+		legR: limb(sk.legR),
+		legL: limb(sk.legL),
+		armR: limb(sk.armR),
+		armL: limb(sk.armL),
+	};
+	const k = b.H / TYPICAL.H;
+	let low = Infinity;
+	const rests = (p: V3 | undefined, h: number) => {
+		if (p) {
+			low = Math.min(low, p.u - h * k);
+		}
+	};
+	rests(out.pelvis, RESTS_ON.hips);
+	rests(out.chest, RESTS_ON.chest);
+	rests(out.head, RESTS_ON.head);
+	for (const l of [out.legR, out.legL]) {
+		rests(l.root, RESTS_ON.hip);
+		rests(l.mid, RESTS_ON.knee);
+		rests(l.end, RESTS_ON.ankle);
+		rests(l.tip, RESTS_ON.toes);
+	}
+	for (const l of [out.armR, out.armL]) {
+		rests(l.root, RESTS_ON.shoulder);
+	}
+	low *= smoothIn(Math.hypot(q.layF, q.layS, q.layU) / LAID_FROM);
+	for (const p of [out.pelvis, out.chest, out.head]) {
+		p.u -= low;
+	}
+	for (const l of [out.legR, out.legL, out.armR, out.armL]) {
+		for (const p of [l.root, l.mid, l.end, l.tip]) {
+			if (p) {
+				p.u -= low;
+			}
+		}
+	}
+	return out;
 };
 // (overFeet's tip: round the floor under his hips, at the height of his
 // ankle `t[0]`, by his pitch's cosine and sine `t[1]`, `t[2]` and his

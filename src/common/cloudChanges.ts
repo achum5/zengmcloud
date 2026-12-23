@@ -16,6 +16,56 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1945,
+		date: "2026-12-23",
+		text: "3D games: Brooklyn plays in its own arena now, the real building part by part: black seats all the way round, the bar shaped like the Brooklyn Bridge high over one end with its stone towers and cables, the terraces with glowing edges under it, a warm ring of suites, and the four-sided scoreboard whose screens lean in at the bottom under a round sign with the arena's name. Titles hang on one side and retired numbers on the other. With the real Team Info file the sign is the arena's real one, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1944,
+		date: "2026-12-23",
+		text: "3D games: referees go to the monitor now. For a close out of bounds call late, a hard foul, a shot at the buzzer or a coach's challenge they look at it again at the scorer's table, the score bar says so, and one of them comes out and gives the ruling. They talk to people too: a player called for a foul comes over to plead his case and gets an answer, and coaches have a quiet word with them at free throws.",
+	},
+	{
+		n: 1943,
+		date: "2026-12-23",
+		text: "3D games: Detroit plays in its own arena now, the real building level by level: black seats and red walls all the way round, the long red decks hung high over both sides, the ceiling glowing blue, the lounge on the floor behind one basket, the bars up behind the other, and the giant scoreboard with the arena's name standing on top.",
+	},
+	{
+		n: 1942,
+		date: "2026-12-23",
+		text: "3D games: the courtside chairs were rebuilt. They have the home team's logo on their backs now, like the real ones, and look like padded chairs instead of flat black ovals along the bottom of the picture. The picture is lighter for a phone to draw too, with about one shape in seven gone and nothing you can see missing.",
+	},
+	{
+		n: 1941,
+		date: "2026-12-23",
+		text: "3D games: players waiting off the ball look like NBA players waiting. A player far from the ball stands up tall with his weight on one leg, and one near it sits down in a wide stance with his chest over his feet, and he holds it for a few seconds the way real players do. He turns only when there's something to turn for. Before, everybody stood in the same half crouch and kept fidgeting.",
+	},
+	{
+		n: 1940,
+		date: "2026-12-23",
+		text: "3D games: players dive for loose balls now. They lay out flat along the floor for one headed out of bounds or one somebody else is about to pick up, slide on their chest and scramble back up, or roll over at the sideline and get pulled up by a teammate while the front row claps. It happens two or three times a game, more from players who hustle, and never changes the score or who gets the ball.",
+	},
+	{
+		n: 1939,
+		date: "2026-12-23",
+		text: "3D games: teammates set their screens at the right moment and stand their ground, instead of running along with the defender, so the player with the ball waits for the screen and comes off it faster, more like NBA players do. A shooter who jumps right back up for his own miss no longer loses his shooting motion.",
+	},
+	{
+		n: 1938,
+		date: "2026-12-23",
+		text: "3D games: defenders go at a jump shooter the way NBA ones do. They used to slow down and stop short. Now they come at a run with a hand up, often leap past the shooter, leave him room to land, then turn around and get back into the play. Where each one goes comes from what a real NBA defender did from the same spot.",
+	},
+	{
+		n: 1937,
+		date: "2026-12-23",
+		text: "3D games: the black squares and strips on the arena steps are gone. Some steps, rows and walls never got any light, mostly beside the aisles, at the corners and over the ways in. All twelve arenas that had them are lit again: Boston (which is also everybody's who has no arena of his own yet), Charlotte, Chicago, Cleveland, Dallas, Denver, Golden State, Los Angeles, Miami, New York, Philadelphia and Phoenix. Charlotte and Phoenix are also lighter for phones to draw.",
+	},
+	{
+		n: 1936,
+		date: "2026-12-23",
+		text: '3D game sound, more like an NBA broadcast again. Every sound echoes the way it would in a real arena, an old hall or a small gym. There is about twice as much arena music, with an air horn, the band or the organ after a big home play. The crowd chants "M-V-P" for a home star at the line on a big night, "air ball", and "de-fense" on its own late in a close one. You hear players\' feet as they run by and land, a corner of road fans going up for their team\'s baskets, and the building getting quieter between plays. The home crowd also claps for made free throws now, and cheers when the road team misses one.',
+	},
+	{
 		n: 1935,
 		date: "2026-12-23",
 		text: "3D games: the fans in the seats nearest the camera, behind the benches and along the baselines look like real people on phones now, with round heads and real arms, hands and clothes, instead of dark blocky shapes. Players' reflections show in the wood of the floor, on phones too. And it all takes less work: about a sixth fewer shapes to draw in every picture on a phone.",

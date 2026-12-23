@@ -144,6 +144,8 @@ import {
 	stepPlay,
 	wipeAt,
 } from "./playback.ts";
+import type { BugNow } from "./bugWriter.ts";
+import { reviewSays } from "./reviews.ts";
 import { keyOutAt, type KeySegment, segmentAt } from "./keyPlays.ts";
 import type { CourtGame, HeadsPlan } from "./courtGame.ts";
 import type { CourtLooks } from "./courtLooks.ts";
@@ -285,6 +287,11 @@ const doing: {
 // (Said to the page as it changes - no more often than this, ms: a capture
 // is of what it was doing lately.)
 const DOING_SAY_MS = 1000;
+// (The sides are the bug's own: visitors first.)
+const noteAt = (tl: CourtTimeline, t: number): BugNow["note"] => {
+	const n = reviewSays(tl, t);
+	return n && { side: n.team, says: n.says };
+};
 export const doingText = () =>
 	doing.rows === undefined
 		? `court3d: not drawn yet; card ${glReport()}`
@@ -2759,6 +2766,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				counts: f && [f.fouls[1], f.fouls[0]],
 				bonus: f && [f.bonus[1], f.bonus[0]],
 				ball: offenseAt(tl, s.t),
+				note: noteAt(tl, s.t),
 			},
 		});
 	};

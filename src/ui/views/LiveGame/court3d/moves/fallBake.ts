@@ -4,10 +4,17 @@
 // joints (see library.ts) where they were on the floor - each frame the pose
 // that puts our man's bones the ways his went, his hands, his feet and his
 // seat on the floor where, and as long as, the filmed man's were: a hand
-// down holds him up, and stays put. Worked out ahead and kept with the game
+// down holds him up, and stays put. And a man gone down flat, the same way
+// from recorded movement (see layOf). Worked out ahead and kept with the game
 // (falls.tool.test.ts), never on the page.
 
-import { type Pose, skeleton, type V3 } from "../poses.ts";
+import {
+	footUnder,
+	type Limb,
+	type Pose,
+	skeleton,
+	type V3,
+} from "../poses.ts";
 import { posesNear } from "./finishBake.ts";
 import {
 	filmWays,
@@ -20,7 +27,7 @@ import {
 	smoothed,
 	TYPICAL,
 } from "./fit.ts";
-import type { Fall } from "./falls.ts";
+import { type Fall, FALL_PER } from "./falls.ts";
 import { AT, J, type JointName, type Move } from "./library.ts";
 
 // What touches the floor: each joint, whose of ours it is, how high it is
@@ -79,7 +86,12 @@ const DOWN_PACE = 2.2;
 const TOUCH_W = 5;
 const CLEAR_W = 5;
 const ROOT_W = 0.35;
+const THROWN_W = 2.2;
+const THROWN = 10;
 const NEAR_W = 6e-3;
+// (How high he is off it, going down flat.)
+const LOW_W = 2;
+const DOWN_W = 12;
 
 const LEG = TYPICAL.thigh + TYPICAL.shin;
 // (The filmed man's ankle, stood on that foot: feet.)
@@ -89,8 +101,9 @@ export const fallOf = (
 	m: Move,
 	// (How long his legs are, feet: everything of his is over that.)
 	filmLeg: number,
+	// (Whether he is laid out on the floor in it: see layOf.)
+	lies = false,
 ): { fall: Fall; off: number; slip: number } => {
-	const { at, poses } = fittedDown(() => posesNear(m, 1));
 	const P = (i: number, n: JointName) => {
 		const o = (i * J + AT[n]) * 3;
 		const [x, z, fx, fz] = m.root.subarray(i * 4, i * 4 + 4) as unknown as [
@@ -108,6 +121,9 @@ export const fallOf = (
 			u: m.joints[o + 1]! + ANKLE_FILM / filmLeg,
 		};
 	};
+	const lays = lies ? layOf(m, P) : undefined;
+	const stood = lays?.stood ?? m;
+	const { at, poses } = fittedDown(() => posesNear(stood, 1));
 	const [x0, z0, fx0, fz0] = [m.root[0]!, m.root[1]!, m.root[2]!, m.root[3]!];
 	// Every frame of the film: each touch's place (ours, feet), and whether
 	// it is down.
@@ -143,8 +159,8 @@ export const fallOf = (
 	);
 	const turned: number[] = [];
 	at.forEach((i, k) => {
-		const fx = m.root[i * 4 + 2]!;
-		const fz = m.root[i * 4 + 3]!;
+		const fx = stood.root[i * 4 + 2]!;
+		const fz = stood.root[i * 4 + 3]!;
 		const now = Math.atan2(fx0 * fz - fz0 * fx, fx0 * fx + fz0 * fz);
 		const was = turned[k - 1] ?? 0;
 		turned.push(was + Math.atan2(Math.sin(now - was), Math.cos(now - was)));
@@ -152,7 +168,7 @@ export const fallOf = (
 	const round = smoothed(turned.map((a) => [a])).map(([a]) => a!);
 	const films = at.map((i) => {
 		const film = new Array<number>(R).fill(0);
-		filmWays(m.joints.slice(i * J * 3, (i + 1) * J * 3), film);
+		filmWays(stood.joints.slice(i * J * 3, (i + 1) * J * 3), film);
 		return film;
 	});
 	const roots = at.map((i) => {
@@ -164,11 +180,27 @@ export const fallOf = (
 	// film's ways, what touches the floor, nothing through it.
 	const n = FIT.length;
 	const ways = new Array<number>(R).fill(0);
+	const lay = at.map((i) => lays?.lay[i] ?? [0, 0, 0]);
+	const posed = (x: number[], k: number): Pose => {
+		const q = poseFrom(x);
+		[q.layF, q.layS, q.layU] = lay[k]! as [number, number, number];
+		return q;
+	};
+	// (Thrown into it, his hips go on as the filmed man's did, and his foot
+	// gives.)
+	const rootsW = at.map((_, k) => {
+		const [a, b] = [
+			roots[Math.max(0, k - 1)]!,
+			roots[Math.min(k + 1, at.length - 1)]!,
+		];
+		const pace = (Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!) * m.fps) / 2;
+		return ROOT_W + (lies ? Math.min(1, pace / THROWN) * THROWN_W : 0);
+	});
 	const resid = (v: number[], k: number, near: number[] | undefined) => {
 		const x = v.slice(0, n);
 		offBy(x, films[k]!, ways);
 		const r = [...ways];
-		const sk = skeleton(TYPICAL, poseFrom(x));
+		const sk = skeleton(TYPICAL, posed(x, k));
 		const c = Math.cos(round[k]!);
 		const s = Math.sin(round[k]!);
 		const [rf, rs, lift] = v.slice(n) as [number, number, number];
@@ -188,11 +220,37 @@ export const fallOf = (
 		for (const [of, least] of CLEAR) {
 			r.push(Math.max(0, least - of(sk).u - lift) * CLEAR_W);
 		}
-		r.push((rf - roots[k]![0]!) * ROOT_W, (rs - roots[k]![1]!) * ROOT_W);
-		// (His hips as high as the filmed man's.)
+		r.push(
+			(rf - roots[k]![0]!) * rootsW[k]!,
+			(rs - roots[k]![1]!) * rootsW[k]!,
+		);
+		// (His hips as high as the filmed man's: all the more the more he is
+		// turned over.)
 		const hip =
 			((P(at[k]!, "lhipjoint").u + P(at[k]!, "rhipjoint").u) / 2) * LEG;
-		r.push((sk.pelvis.u + lift - hip) * 0.8);
+		const laid = Math.min(
+			1,
+			Math.max(0, (Math.hypot(...lay[k]!) - LEANS) / (LIES - LEANS)),
+		);
+		r.push((sk.pelvis.u + lift - hip) * (0.8 + LOW_W * laid));
+		if (lies) {
+			// (Turned over, he is already resting on whatever of him is lowest
+			// - poses.ts laidOver: up off that in the air, never down into it.
+			// And his shoulders: lying there, not held up off it by a leg under
+			// him.)
+			const neck =
+				((P(at[k]!, "lclavicle").u + P(at[k]!, "rclavicle").u) / 2) * LEG;
+			r.push(
+				Math.min(0, lift) * DOWN_W * laid,
+				((sk.armL.root.u + sk.armR.root.u) / 2 + lift - neck) * LOW_W * laid,
+			);
+		}
+		if (lies) {
+			// (His feet trailing behind him no further open than ankles go.)
+			for (const l of [sk.legR, sk.legL]) {
+				r.push(Math.max(0, opened(l) - OPENS) * OPENS_W);
+			}
+		}
 		if (near) {
 			v.forEach((a, i) => {
 				r.push(
@@ -252,7 +310,7 @@ export const fallOf = (
 	};
 	let all: number[][] = at.map((_, k) => {
 		const x = FIT.map((f) => poses[k]![f]);
-		const sk = skeleton(TYPICAL, poses[k]!);
+		const sk = skeleton(TYPICAL, posed(x, k));
 		const hip =
 			((P(at[k]!, "lhipjoint").u + P(at[k]!, "rhipjoint").u) / 2) * LEG;
 		return [...x, roots[k]![0]!, roots[k]![1]!, hip - sk.pelvis.u];
@@ -277,7 +335,7 @@ export const fallOf = (
 	let slips = 0;
 	let off = 0;
 	const put = all.map((v, k) => {
-		const sk = skeleton(TYPICAL, poseFrom(v.slice(0, n)));
+		const sk = skeleton(TYPICAL, posed(v.slice(0, n), k));
 		const c = Math.cos(round[k]!);
 		const s = Math.sin(round[k]!);
 		off += offBy(v.slice(0, n), films[k]!, ways);
@@ -300,15 +358,148 @@ export const fallOf = (
 			}
 		});
 	}
-	const rows = new Float32Array(at.length * (n + 4));
+	const rows = new Float32Array(at.length * FALL_PER);
 	all.forEach((v, k) => {
-		rows.set([...v.slice(0, n), round[k]!, ...v.slice(n)], k * (n + 4));
+		rows.set(
+			[...v.slice(0, n), round[k]!, ...v.slice(n), ...lay[k]!],
+			k * FALL_PER,
+		);
 	});
 	return {
 		fall: { name: m.name, fps: m.fps, at, rows },
 		off: off / all.length,
 		slip: slip / Math.max(1, slips),
 	};
+};
+// How far his ankle is open, his foot down from square to his shin (radians).
+const OPENS = 55 / 57.2958;
+const OPENS_W = 8;
+const opened = ({ mid, end, tip, toes = 0 }: Limb): number => {
+	const shin = [end.f - mid.f, end.s - mid.s, end.u - mid.u] as const;
+	const foot = [tip!.f - end.f, tip!.s - end.s, tip!.u - end.u] as const;
+	const along =
+		(shin[0] * foot[0] + shin[1] * foot[1] + shin[2] * foot[2]) /
+		(Math.hypot(...shin) * Math.hypot(...foot));
+	return Math.asin(Math.max(-1, Math.min(1, along))) + footUnder(toes);
+};
+// HOW HE IS TURNED OVER, a man who goes down flat: the frame of his hips -
+// across them, and up his back - turned back to stood up straight, facing
+// the way he does along the floor (on his feet or his side, the way his
+// front does; on his chest, where his head points; on his back, where his
+// feet do - so it goes round smoothly as he rolls from one to the other).
+// What is left is how he bends, as on his feet: `stood`, the same man turned
+// up onto them. (Turned less than LEANS he is only bent over: his back's to
+// do, eased into turning by LIES. And at either end of it, on his feet.)
+const LEANS = 35;
+const LIES = 65;
+const ENDS = 5;
+const layOf = (
+	m: Move,
+	P: (i: number, n: JointName) => { x: number; z: number; u: number },
+): { stood: Move; lay: number[][] } => {
+	type W = [number, number, number];
+	const dot = (a: W, b: W) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+	const less = (a: W, b: W, k: number): W => [
+		a[0] - b[0] * k,
+		a[1] - b[1] * k,
+		a[2] - b[2] * k,
+	];
+	const unit = (a: W): W => {
+		const l = Math.hypot(...a) || 1;
+		return [a[0] / l, a[1] / l, a[2] / l];
+	};
+	const cross = (a: W, b: W): W => [
+		a[1] * b[2] - a[2] * b[1],
+		a[2] * b[0] - a[0] * b[2],
+		a[0] * b[1] - a[1] * b[0],
+	];
+	// (The floor's own frame: x, -z, up - a man facing x has -z on his left.)
+	const at = (i: number, n: JointName): W => {
+		const p = P(Math.min(m.n - 1, Math.max(0, i)), n);
+		return [p.x, -p.z, p.u];
+	};
+	const mean = (i: number, of: (i: number) => W): W => {
+		const sum: W = [0, 0, 0];
+		for (const [d, w] of [
+			[-2, 1],
+			[-1, 2],
+			[0, 3],
+			[1, 2],
+			[2, 1],
+		] as const) {
+			const v = of(i + d);
+			sum[0] += v[0] * w;
+			sum[1] += v[1] * w;
+			sum[2] += v[2] * w;
+		}
+		return unit(sum);
+	};
+	const root = new Float32Array(m.root);
+	const joints = new Float32Array(m.joints);
+	const lay: number[][] = [];
+	for (let i = 0; i < m.n; i++) {
+		const across = mean(i, (k) =>
+			unit(less(at(k, "lhipjoint"), at(k, "rhipjoint"), 1)),
+		);
+		const back = mean(i, (k) => {
+			const c = [at(k, "lclavicle"), at(k, "rclavicle")] as const;
+			const h = [at(k, "lhipjoint"), at(k, "rhipjoint")] as const;
+			return unit([
+				c[0][0] + c[1][0] - h[0][0] - h[1][0],
+				c[0][1] + c[1][1] - h[0][1] - h[1][1],
+				c[0][2] + c[1][2] - h[0][2] - h[1][2],
+			]);
+		});
+		const up = unit(less(back, across, dot(back, across)));
+		const front = cross(across, up);
+		const face = Math.atan2(
+			front[1] - up[1] * front[2],
+			front[0] - up[0] * front[2],
+		);
+		const c = Math.cos(face);
+		const s = Math.sin(face);
+		// (Each of his ways, in that frame: forward, his left, up.)
+		const own = (v: W): W => [v[0] * c + v[1] * s, v[1] * c - v[0] * s, v[2]];
+		const [f, l, u] = [own(front), own(across), own(up)];
+		const turn = Math.acos(
+			Math.min(1, Math.max(-1, (f[0] + l[1] + u[2] - 1) / 2)),
+		);
+		const k = unit([l[2] - u[1], u[0] - f[2], f[1] - l[0]]);
+		const deg = (turn * 180) / Math.PI;
+		const ease = (x: number) => {
+			const w = Math.min(1, Math.max(0, x));
+			return w * w * (3 - 2 * w);
+		};
+		const by =
+			turn *
+			ease((deg - LEANS) / (LIES - LEANS)) *
+			ease(i / ENDS) *
+			ease((m.n - 1 - i) / ENDS);
+		lay.push(k.map((a) => (a * by * 180) / Math.PI));
+		root[i * 4 + 2] = c;
+		root[i * 4 + 3] = -s;
+		// (Turned back by it, about his hips.)
+		const cb = Math.cos(by);
+		const sb = Math.sin(by);
+		const [hr, hl] = [at(i, "rhipjoint"), at(i, "lhipjoint")];
+		const hips: W = [(hr[0] + hl[0]) / 2, (hr[1] + hl[1]) / 2, 0];
+		const high = (hr[2] + hl[2]) / 2;
+		for (const [name, o] of Object.entries(AT) as [JointName, number][]) {
+			const v = own(less(at(i, name), hips, 1));
+			v[2] -= high;
+			const x = cross(k, v);
+			const along = dot(k, v) * (1 - cb);
+			joints.set(
+				[
+					v[1] * cb - x[1] * sb + k[1] * along,
+					v[2] * cb - x[2] * sb + k[2] * along + high,
+					v[0] * cb - x[0] * sb + k[0] * along,
+				],
+				(i * J + o) * 3,
+			);
+		}
+	}
+	return { stood: { ...m, root, joints }, lay };
 };
 const solved = (A: number[][], y: number[]): number[] => {
 	const n = y.length;

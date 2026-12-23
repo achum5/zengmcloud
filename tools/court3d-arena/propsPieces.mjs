@@ -21,6 +21,10 @@
 //     many lots of it there are (u32 each); then each lot: how many stand in
 //     it (u32: one after another), its box (f32 each)
 //
+// A thing none of which stands anywhere is the one before it again, made in
+// fewer faces for farther off (see props.py many_of): that one's next level,
+// as it was made - it stays in the file, for the next time it is cut.
+//
 // A piece is whole things (what touches, kept together), so two pieces next
 // to each other, one coarser than the other, have no crack between them.
 import fs from "node:fs";
@@ -248,11 +252,18 @@ for (const file of files) {
 
 	// THE THINGS THERE ARE MANY OF: each at each level, and where they stand
 	// in lots of what is near each other.
-	for (const t of things) {
-		const finest = all.slice(t.first, t.first + t.n);
+	const finests = things.map((t) => all.slice(t.first, t.first + t.n));
+	for (const [k, t] of things.entries()) {
+		const finest = finests[k];
+		const made = [finest];
+		while (t.many > 0 && things[k + made.length]?.many === 0) {
+			made.push(finests[k + made.length]);
+		}
 		t.first = index.length;
-		t.levels = LEVELS.map((off) => {
-			const ix = coarser(finest, off);
+		t.levels = LEVELS.map((off, l) => {
+			// (Past the last it was made in, fewer of that one's.)
+			const ix =
+				l < made.length ? made[l] : coarser(made.at(-1), t.many > 0 ? off : 0);
 			for (const i of ix) {
 				index.push(i);
 			}
@@ -277,7 +288,9 @@ for (const file of files) {
 			return { lo, hi, o };
 		});
 		t.lots = [];
-		cut(each, t.lots);
+		if (each.length > 0) {
+			cut(each, t.lots);
+		}
 	}
 	const faces = counts.map((c) => c.reduce((s, v) => s + v, 0) / 3);
 	process.stdout.write(

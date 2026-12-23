@@ -108,6 +108,10 @@ export const BOWL_MATERIALS = [
 	"glowCool",
 	// (Crypto.com Arena's: the lit branches round its lounge.)
 	"glowGold",
+	// (Little Caesars Arena's: its ceiling's meshes, lit blue from over them.)
+	"louvre",
+	// (Barclays Center's: the light along its terraces' steps.)
+	"glowWhite",
 ] as const;
 export type BowlMaterial = (typeof BOWL_MATERIALS)[number];
 export const SEAT_DECKS = ["lower", "balcony", "upper"] as const;
@@ -163,6 +167,9 @@ const ANCHORS = [
 	// Whether the retired numbers hang over the near side, the titles alone over
 	// the far (1), or both over the far (0).
 	"bannersNear",
+	// (How high the retired numbers' own pipe across is, where that isn't as
+	// high as the titles'.)
+	"bannersNextZ",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
@@ -340,10 +347,10 @@ type ArenaBowl = {
 };
 export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// TD Garden (opened for 1995-96).
-	garden: { v: 5, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
+	garden: { v: 6, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
 	// Cleveland's, as rebuilt for 2019-20.
 	cleveland: {
-		v: 2,
+		v: 3,
 		homes: [{ abbrev: "CLE", region: "Cleveland", from: 2020 }],
 		colors: {
 			plaster: "#8d8169",
@@ -362,7 +369,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	// Charlotte's, as its bowl was rebuilt for 2025-26.
 	charlotte: {
-		v: 2,
+		v: 3,
 		homes: [
 			{ abbrev: "CHA", region: "Charlotte", from: 2026 },
 			// (The Hornets of 1989-2002, by the game's name and Team Info's.)
@@ -382,7 +389,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	// Madison Square Garden, as rebuilt for 2013-14.
 	newyork: {
-		v: 2,
+		v: 3,
 		homes: [
 			{ abbrev: "NYK", region: "New York", from: 2014 },
 			{ abbrev: "NYC", region: "New York", from: 2014 },
@@ -404,7 +411,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Crypto.com Arena (opened for 1999-2000; its ribbon boards are 2022's, its
 	// center board 2024's) - the Clippers' too, until they built their own.
 	losangeles: {
-		v: 2,
+		v: 3,
 		homes: [
 			{ abbrev: "LAL", region: "Los Angeles", from: 2000 },
 			{ abbrev: "LA", region: "Los Angeles", from: 2000 },
@@ -425,7 +432,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	// Chase Center (opened for 2019-20).
 	goldenstate: {
-		v: 1,
+		v: 2,
 		homes: [
 			{ abbrev: "GSW", region: "Golden State", from: 2020 },
 			{ abbrev: "GS", region: "Golden State", from: 2020 },
@@ -448,7 +455,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Kaseya Center (opened for 1999-2000 as American Airlines Arena; its
 	// boards are 2024's).
 	miami: {
-		v: 1,
+		v: 2,
 		homes: [{ abbrev: "MIA", region: "Miami", from: 2000 }],
 		colors: {
 			plaster: "#8f887c",
@@ -464,7 +471,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Xfinity Mobile Arena (opened in 1996 as the CoreStates Center, the Wells
 	// Fargo Center for most of its years).
 	philadelphia: {
-		v: 1,
+		v: 2,
 		homes: [{ abbrev: "PHI", region: "Philadelphia", from: 1997 }],
 		colors: {
 			plaster: "#77757a",
@@ -480,7 +487,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// The United Center (opened for 1994-95; its center board is 2019's, its
 	// top level 2025's).
 	chicago: {
-		v: 1,
+		v: 2,
 		homes: [{ abbrev: "CHI", region: "Chicago", from: 1995 }],
 		colors: {
 			plaster: "#9c8a73",
@@ -496,7 +503,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		board: "loop",
 	},
 	dallas: {
-		v: 1,
+		v: 2,
 		homes: [{ abbrev: "DAL", region: "Dallas", from: 2002 }],
 		colors: {
 			plaster: "#b3b1ab",
@@ -514,7 +521,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Ball Arena (opened for 1999-2000 as the Pepsi Center; its center board is
 	// 2013's).
 	denver: {
-		v: 1,
+		v: 2,
 		homes: [
 			{ abbrev: "DEN", region: "Denver", from: 2000 },
 			{ abbrev: "DNN", region: "Denver", from: 2000 },
@@ -534,7 +541,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Mortgage Matchup Center (opened in 1992 as America West Arena), as it was
 	// rebuilt in 2020.
 	phoenix: {
-		v: 1,
+		v: 2,
 		homes: [
 			{ abbrev: "PHX", region: "Phoenix", from: 1993 },
 			{ abbrev: "PHO", region: "Phoenix", from: 1993 },
@@ -676,6 +683,31 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "hoop",
 	},
+	// Little Caesars Arena (opened for 2017-18).
+	detroit: {
+		v: 1,
+		homes: [{ abbrev: "DET", region: "Detroit", from: 2018 }],
+		colors: {
+			plaster: "#b9b3ae",
+			panel: "#b01c22",
+			boxFront: "#a81f33",
+			trim: "#1d428a",
+			column: "#d8d4ce",
+			suiteWall: "#d6c9b4",
+			slab: "#7d7e82",
+			riserL: "#5f6064",
+			concreteL: "#b4b5b8",
+			cream: "#c9c4bd",
+			tanEdge: "#d9d8d6",
+			woodLight: "#c39a68",
+			tunnelFloor: "#a8a49b",
+			brick: "#b4471f",
+			green: "#4a4757",
+			steel: "#3a3b3f",
+			ceiling: "#39476b",
+		},
+		board: "block",
+	},
 	// Gainbridge Fieldhouse (Conseco, then Bankers Life; opened for 1999-2000).
 	indiana: {
 		v: 1,
@@ -721,6 +753,33 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#3a3734",
 		},
 		board: "barrel",
+	},
+	// Barclays Center (opened for 2012-13).
+	brooklyn: {
+		v: 1,
+		homes: [
+			{ abbrev: "BKN", region: "Brooklyn", from: 2013 },
+			// (The Team Info file's.)
+			{ abbrev: "BRK", region: "Brooklyn", from: 2013 },
+		],
+		colors: {
+			plaster: "#403f3e",
+			panel: "#757169",
+			trim: "#20293a",
+			column: "#4b4a48",
+			suiteWall: "#a39d92",
+			slab: "#6d6961",
+			riserL: "#4a4844",
+			concreteL: "#8f8b81",
+			cream: "#b7a88c",
+			woodLight: "#8a6236",
+			woodDark: "#2b2119",
+			boxFront: "#27282b",
+			brick: "#75685a",
+			steel: "#2c2d30",
+			ceiling: "#2a2b2d",
+		},
+		board: "crown",
 	},
 };
 export const DEFAULT_ARENA = "garden";

@@ -22,3 +22,7 @@ engine (`court3d/sound/`) into a wav, with no page and no 3D.
 
 It says how long the render took (the sound's cost, to compare a change by) and
 how much is held decoded.
+
+`echo/`: how the echo files were made. `arena.py arena|barn|gym` follows rays
+through a building's shape, `mkecho.py` turns what comes back into a sound file
+and prints how loud it is to be (`gain` in `sound/bank.ts`).

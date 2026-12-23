@@ -15,7 +15,7 @@ import { GameSound } from "../../src/ui/views/LiveGame/court3d/sound/engine.ts";
 	const ctx = new OfflineAudioContext(2, Math.ceil(SR * worked.secs), SR);
 	const bank = await loadBank(ctx, worked.era, undefined, 0);
 	const stems: Record<string, RegExp> = {
-		crowd: /^(bed|cheer|roar|groan|ooh|boo|applause)/,
+		crowd: /^(bed|cheer|roar|groan|ooh|boo|applause|fans|chant)/,
 		voices: /^(shout|call|yell|bench)/,
 		music: /^(music|organ)/,
 	};

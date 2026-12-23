@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { compile } from "../testGame.ts";
-import { ballIn, cuesOf, firstCueAt, squeaksIn } from "./cues.ts";
+import { ballIn, cuesOf, firstCueAt, squeaksIn, stepsIn } from "./cues.ts";
 import { crowdOf, HOME, levelAt } from "./crowd.ts";
 import { crowdLevelAt } from "./score.ts";
 import { riffsOf } from "./music.ts";
@@ -129,6 +129,48 @@ describe("game sound: what is heard, and when", () => {
 		);
 	});
 
+	test("feet put down on the run: some of them told apart, however it is asked", () => {
+		const all = stepsIn(tl, 0, tl.end).map((c) => ({ ...c }));
+		const perMin = all.length / (tl.end / 60000);
+		assert.isAbove(perMin, 40);
+		assert.isBelow(perMin, 400);
+		assert.isTrue(all.every((c) => c.fine && c.hard > 0 && c.hard <= 1));
+		const parts: typeof all = [];
+		for (let t = 0; t < tl.end; t += 137) {
+			parts.push(...stepsIn(tl, t, t + 137).map((c) => ({ ...c })));
+		}
+		assert.deepEqual(
+			parts.map((c) => c.t),
+			all.map((c) => c.t),
+		);
+	}, 30_000);
+
+	test("down out of a jump: as hard as he was high, where he lands", () => {
+		const lands = cues.filter((c) => c.kind === "land");
+		assert.isAbove(lands.length, 10);
+		assert.isTrue(lands.every((c) => c.fine && c.x !== undefined));
+		assert.isAbove(new Set(lands.map((c) => Math.round(c.hard * 10))).size, 2);
+	});
+
+	test("a free throw that goes is no miss: a hand for the home side's", () => {
+		const c = crowdOf(tl);
+		const free = c.flights.filter((f) => f.free);
+		const goes = tl.beats.filter((b) => b.type === "ft").length;
+		assert.isAbove(goes, 0);
+		assert.isAtLeast(free.filter((f) => f.made).length, goes * 0.9);
+		for (const f of free) {
+			const heard = c.reactions.filter((r) => r.home && r.t === f.t1);
+			if (f.made && f.team === HOME) {
+				assert.isTrue(
+					heard.some((r) => r.kind === "applause" || r.kind === "cheer"),
+				);
+			}
+			if (f.made) {
+				assert.isFalse(heard.some((r) => r.kind === "groan"));
+			}
+		}
+	});
+
 	test("voices: as busy as a real floor, never on top of each other", () => {
 		const voices = cues.filter(
 			(c) => c.kind === "shout" || c.kind === "call" || c.kind === "yell",
@@ -190,7 +232,9 @@ describe("game sound: what is heard, and when", () => {
 			const theirs = c.reactions.filter(
 				(r) =>
 					Math.abs(r.t - f.t) < 200 &&
-					(r.kind === "cheer" || r.kind === "roar"),
+					(f.team === HOME
+						? r.kind === "cheer" || r.kind === "roar"
+						: r.kind === "fans" && !r.home),
 			);
 			// (Each its fans' cheer - or the building's roar - as big as it is.)
 			assert.isAbove(theirs.length, 0);
