@@ -116,7 +116,13 @@ import {
 import { LOOSE } from "../possession/loop.ts";
 import { finishFrom, finishOdds, pickFinish } from "../finishes.ts";
 import { stage } from "./coach.ts";
-import { type Backer, backStep, helpBack, type Trip } from "./gettingBack.ts";
+import {
+	type Backer,
+	backStep,
+	helpBack,
+	type OnFloor,
+	type Trip,
+} from "./gettingBack.ts";
 import {
 	catchedBy,
 	learnedFrames,
@@ -3865,6 +3871,9 @@ export const spliceFloor = (
 		// The ball theirs after it: back on defense his own way (see
 		// gettingBack.ts).
 		back?: Backer;
+		// (Where he is after the last of `at`, the director's again: a step
+		// each, as they are asked for - see whereAt.)
+		after: Pt[];
 	};
 	// THE GLASS, a jumper up (see glass.ts): from the release, each man not
 	// in on the ball (the shooter, the man who gets it, a man after it, a
@@ -4381,7 +4390,16 @@ export const spliceFloor = (
 	const chasers = new Map<number, Chaser>();
 	// THE TRIP THE OTHER WAY, if the ball is theirs next, live or off a basket:
 	// each of the five who had it back on defense his own way (gettingBack.ts).
-	const theirs: Chaser[] = [];
+	const whereAt = (c: Chaser, k: number): Pt => {
+		const i = Math.max(0, Math.round(k));
+		const n = i - c.at.length;
+		if (n < 0 || !c.done) {
+			return c.at[Math.min(i, c.at.length - 1)]!;
+		}
+		return (c.after[n] ??= c.spotAt(R + i * STEP));
+	};
+	const onFloor = new Map<number, OnFloor>();
+	const theirs: OnFloor[] = [];
 	const trip = ((): Trip | undefined => {
 		const first = tl.ball.find((b) => b.kind === "hold" && b.t0 >= R - 1);
 		if (
@@ -4395,20 +4413,19 @@ export const spliceFloor = (
 		}
 		const segAt = (k: number) =>
 			tl.ball[Math.max(0, lastT0(tl.ball, R + k * STEP))]!;
-		const manAt = (pid: number) => chasers.get(pid);
 		const spotOf = (e: { pid: number } | Pt, k: number): Pt | undefined => {
 			if (!("pid" in e)) {
 				return e;
 			}
-			const at = manAt(e.pid)?.at;
-			return at?.[Math.max(0, Math.min(at.length - 1, Math.round(k)))];
+			const c = chasers.get(e.pid);
+			return c && whereAt(c, k);
 		};
 		return {
 			won: (first.t0 - R) / STEP,
 			quick: after.turn.quick,
 			rim: { x: rimX(other(win.team)), y: COURT_H / 2 },
 			theirs,
-			manAt,
+			manAt: (pid) => onFloor.get(pid),
 			holder: (k) => {
 				const s = segAt(k);
 				return s.kind === "hold" ? s.pid : undefined;
@@ -5050,6 +5067,7 @@ export const spliceFloor = (
 				done: false,
 				on: false,
 				at: [p],
+				after: [],
 				path,
 				len,
 				meets,
@@ -5086,9 +5104,13 @@ export const spliceFloor = (
 			// (Where a man pulling up is, as pushOf reads him: written afresh
 			// each time, never kept.)
 			const pushing: Mover = { x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, yaw: 0 };
-			theirs.push(
-				...all.flatMap(([, c]) => (c.tr.team === win.team ? [] : [c])),
-			);
+			for (const [pid, c] of trip ? all : []) {
+				const o: OnFloor = { at: (k) => whereAt(c, k) };
+				onFloor.set(pid, o);
+				if (c.tr.team !== win.team) {
+					theirs.push(o);
+				}
+			}
 			const five = all.flatMap(([, c]) =>
 				c.back ? [{ b: c.back, o: c }] : [],
 			);
@@ -5127,12 +5149,15 @@ export const spliceFloor = (
 					}
 					if (trip && c.back && k > c.back.from) {
 						for (let i = 0; i < all.length; i++) {
-							const { p, v } = all[i]![1];
+							const o = all[i]![1];
 							const S = seen[i]!;
+							// (Done with this already, and where the director has him.)
+							const p = o.done ? whereAt(o, k) : o.p;
+							const q = o.done ? whereAt(o, k - 1) : undefined;
 							S.x = p.x;
 							S.y = p.y;
-							S.vx = v.x;
-							S.vy = v.y;
+							S.vx = q ? (p.x - q.x) / dt : o.v.x;
+							S.vy = q ? (p.y - q.y) / dt : o.v.y;
 						}
 						const near = others.get(c)!;
 						const n = backStep(

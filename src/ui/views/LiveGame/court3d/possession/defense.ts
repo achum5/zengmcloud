@@ -544,7 +544,7 @@ export type Guarding = {
 const ROOM = [
 	0.5, 0.5, 0.48, 0.34, 0.25, 0.18, 0.13, 0.09, 0.07, 0.05, 0.03, 0,
 ];
-const ROOM_PLACE = 10;
+const ROOM_PLACE = 12;
 const ROOM_MOST = 9;
 const ROOM_AHEAD = 1;
 // (After a basket, nobody running at them, they mind it half as much: 2 to 4

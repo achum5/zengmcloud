@@ -38,9 +38,9 @@ import type { AnimName } from "../poses.ts";
 
 const STEP = STEP_S * 1000;
 
-// One of the ten, as the play goes on after the shot: where he is every STEP
-// from it.
-export type OnFloor = { readonly at: readonly Pt[] };
+// One of the ten, as the play goes on after the shot: where he is so many
+// STEPs from it - or, later than it has got to, the last he was.
+export type OnFloor = { readonly at: (k: number) => Pt };
 
 // One of the five getting back.
 export type Backer = {
@@ -79,10 +79,9 @@ export type Trip = {
 
 // (A man as he is seen at step k: where he was, and how he was going.)
 const seenAt = (o: OnFloor, k: number): Seen => {
-	const n = o.at.length - 1;
-	const i = Math.max(0, Math.min(n, Math.round(k)));
-	const P = o.at[i]!;
-	const Q = o.at[Math.max(0, i - 1)]!;
+	const i = Math.max(0, Math.round(k));
+	const P = o.at(i);
+	const Q = o.at(Math.max(0, i - 1));
 	return {
 		x: P.x,
 		y: P.y,
@@ -96,7 +95,7 @@ const TEAM_READ = 4;
 // The five as one: the ball on its way to the rim and nobody in its way, who
 // steps up into it - `was` still, if he was already.
 export const helpBack = (
-	five: readonly { b: Backer; o: OnFloor }[],
+	five: readonly { b: Backer; o: { at: readonly Pt[] } }[],
 	x: Trip,
 	k: number,
 	was: number | undefined,

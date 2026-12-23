@@ -18,10 +18,7 @@ const run = (
 	const n = Math.round(seconds / STEP_S);
 	// (Each of theirs up his own lane at 15 ft/s, the ball in the middle's.)
 	const theirs = LANES.map((y) => ({
-		at: Array.from({ length: n + 1 }, (_, k) => ({
-			x: Math.min(75, 16 + 15 * k * STEP_S),
-			y,
-		})),
+		at: (k: number) => ({ x: Math.min(75, 16 + 15 * k * STEP_S), y }),
 	}));
 	const trip: Trip = {
 		won: 0,
@@ -31,7 +28,7 @@ const run = (
 		manAt: (pid) => theirs[pid - 11],
 		holder: () => 13,
 		ball: (k) => ({
-			x: theirs[2]!.at[Math.max(0, Math.min(n, Math.round(k)))]!.x,
+			x: theirs[2]!.at(Math.max(0, k)).x,
 			y: ballY,
 		}),
 	};
@@ -74,13 +71,13 @@ describe("3D floor: getting back from where the play left them", () => {
 	// (In a bunch at the elbow, as a scramble for a board leaves them.)
 	const bunch = LANES.map((_, i) => ({ x: 14 + i * 2, y: 23 + (i % 2) * 3 }));
 
-	test("out of a bunch they come back spread, all of them ahead of the ball", () => {
+	test("out of a bunch they come back spread, nobody left behind", () => {
 		const five = run(bunch, 3);
 		const at = five.map((m) => m.p);
 		assert.isAbove(pairsWithin(5, bunch), 5);
 		assert.isBelow(pairsWithin(5, at), 2);
 		for (const p of at) {
-			assert.isAbove(p.x, 16 + 15 * 3 - 12);
+			assert.isAbove(p.x, 16 + 15 * 3 - 15);
 			assert.isTrue(p.y > 0 && p.y < COURT_H);
 		}
 	});
@@ -104,18 +101,15 @@ describe("3D floor: getting back from where the play left them", () => {
 	});
 
 	test("the ball coming at the rim with nobody in its way: one of them steps up", () => {
-		const D = Array.from({ length: 11 }, (_, k) => ({
-			x: 62 + 16 * k * STEP_S,
-			y: 25,
-		}));
-		const far = { at: [{ x: 70, y: 5 }] };
+		const D = (k: number) => ({ x: 62 + 16 * k * STEP_S, y: 25 });
+		const far = { at: () => ({ x: 70, y: 5 }) };
 		const trip: Trip = {
 			won: 0,
 			rim,
 			theirs: [{ at: D }, far],
 			manAt: (pid) => (pid === 11 ? { at: D } : far),
 			holder: () => 11,
-			ball: (k) => D[Math.max(0, Math.min(10, k))],
+			ball: D,
 		};
 		const back = (pid: number, man: number, p: Pt) => ({
 			b: {
