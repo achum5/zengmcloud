@@ -39,6 +39,8 @@ const NAMES = new Set([
 	"name",
 	"nameEnd",
 	"belly",
+	// (The logo too, beside a screen: Denver's corner boards.)
+	"sideWrap",
 	"ball",
 	"plate",
 ]);
