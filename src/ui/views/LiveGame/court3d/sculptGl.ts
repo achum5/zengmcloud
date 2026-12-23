@@ -138,6 +138,11 @@ import {
 // HIS BODY UNDER HIS UNIFORM MADE AS CLOTH: bare this far in from the
 // painted jersey's neck past its trim (heights - see kitCloth below).
 export const KIT_UNDER = 0.012;
+// (And his chest, his side and his shoulder this far in under it from its
+// armholes: what shows in through them is him, however his shoulder goes
+// - not a patch of his jersey's color on his skin where the painted one's
+// armhole was drawn, the cloth's own edge off it.)
+export const KIT_UNDER_ARM = 0.008;
 // (How far up his torso the cloth's collar is cut behind, of it - however
 // deep his chest, where the painted neck goes up with it.)
 const NAPE = 1.033;
@@ -755,6 +760,10 @@ float staffPx = 0.0;
 // where the cloth's sits lower and leaves him bare; and the rest the
 // jersey, so that wherever he shows through it, it is what shows.
 bool kitCloth = false;
+// How far in under his jersey made as cloth a point of his trunk or his
+// shoulder is (heights; 0 or less, out from under it - see meshBody.ts
+// UNDER_IN).
+float kitIn = 9.0;
 vec3 hexRgb(float v) {
 	return vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0));
 }
@@ -1628,6 +1637,7 @@ void torsoAt(float U_, float S, float F) {
 		if (under) {
 			dNeck -= trim * abs(uP[FLAG2].w) + ${f1(KIT_UNDER)} * uP[MISC].w
 				+ (1.0 - toFront) * max(0.0, top - backAt - ${f1(NAPE)} * uP[CUT3].z);
+			dArm = min(dArm, (kitIn - ${f1(KIT_UNDER_ARM)}) * uP[MISC].w);
 		}
 		if (jersey) {
 			// (Its armholes cut where they are cut, its trim along them -

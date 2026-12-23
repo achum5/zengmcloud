@@ -335,6 +335,7 @@ import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
 import { keepInBounds } from "./inBounds.ts";
 import { noFarContests } from "./farContests.ts";
+import { upAtTheRim } from "./rimWall.ts";
 import { isLefty, withHands } from "./lefty.ts";
 import { netsNow } from "./learned/load.ts";
 import { type TripWord, type UpMan, upPick } from "./upWith.ts";
@@ -41393,8 +41394,8 @@ const playedOut = (
 		if (floor || nets) {
 			withFloor(tl, events, players, gid ?? 0, nets, gid, era);
 		}
+		const rated = new Map(players.map((p) => [p.pid, p.ratings]));
 		if (nets) {
-			const rated = new Map(players.map((p) => [p.pid, p.ratings]));
 			const handle = (pid: number) => levelOf(rated.get(pid), ["drb"]);
 			handsThroughout(tl, handle, isLefty, from);
 			if (step && possession) {
@@ -41405,7 +41406,10 @@ const playedOut = (
 		// (Everybody in his spot on the lane before the shooter has it, however
 		// all that has left him getting there.)
 		setOnTheLane(tl, laneSets, from);
+		// (Who goes up at each shot, by where they all are now: nobody from way
+		// off it, everybody right there at the rim.)
 		noFarContests(tl, from);
+		upAtTheRim(tl, (pid, keys) => levelOf(rated.get(pid), keys), from);
 		meetAtJoins(tl);
 		// (The ball into his hands where he is, whatever has put him there.)
 		ballMeetsHands(tl, from);
@@ -41526,6 +41530,8 @@ export const stagedTakingBack = (
 				keepInBounds(tl);
 				setOnTheLane(tl, d.laneSets);
 				noFarContests(tl);
+				const rated = new Map(players.map((p) => [p.pid, p.ratings]));
+				upAtTheRim(tl, (pid, keys) => levelOf(rated.get(pid), keys));
 				ballMeetsHands(tl);
 				passHands(tl);
 				keepBodiesSolid(tl);

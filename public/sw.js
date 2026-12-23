@@ -1,12 +1,12 @@
 import { registerQuotaErrorCallback } from "workbox-core/registerQuotaErrorCallback.js";
 import { clientsClaim } from "workbox-core";
-import {
-	addPlugins,
-	createHandlerBoundToURL,
-	precacheAndRoute,
-} from "workbox-precaching";
+import { PrecacheController, PrecacheRoute } from "workbox-precaching";
 import { CacheFirst } from "workbox-strategies";
-import { NavigationRoute, registerRoute } from "workbox-routing";
+import {
+	NavigationRoute,
+	registerRoute,
+	setCatchHandler,
+} from "workbox-routing";
 
 // THE OFFLINE COPY HOLDS THIS BUILD'S OWN FILES AND NOTHING ELSE.
 //
@@ -107,46 +107,190 @@ const sameBytes = async (response, integrity) => {
 	return btoa(binary) === integrity.slice(dash + 1);
 };
 
-addPlugins([
-	{
-		async cacheWillUpdate({ request, response }) {
-			if (!response || response.status >= 400 || isThePage(request, response)) {
-				return null;
-			}
-			return response;
-		},
-		async cachedResponseWillBeUsed({ request, cachedResponse, event }) {
-			if (!cachedResponse || isThePage(request, cachedResponse)) {
-				return null;
-			}
-			if (event?.type === "install") {
-				const integrity = integrities.get(new URL(request.url).pathname);
-				if (integrity && !(await sameBytes(cachedResponse, integrity))) {
+// A FILE THE COPY SHOULD HAVE BUT DOESN'T COMES FROM THE SITE AS IT IS NOW.
+//
+// Workbox asks the site for it with this build's sha384 on the request. Once a
+// newer version is live the site has other bytes under the same address, the
+// browser refuses them, and that file fails for good. For index.html that was
+// every opening of the game: "FetchEvent.respondWith received an error:
+// TypeError: Load failed". So only the install asks for this build's very
+// bytes. Afterwards what the site has is served, and kept only if it is this
+// build's own.
+const controller = new PrecacheController({
+	plugins: [
+		{
+			async requestWillFetch({ request, event }) {
+				if (event?.type === "install" || !request.integrity) {
+					return request;
+				}
+				return new Request(request, { integrity: "" });
+			},
+			async cacheWillUpdate({ request, response, event }) {
+				if (
+					!response ||
+					response.status >= 400 ||
+					isThePage(request, response)
+				) {
 					return null;
 				}
-			}
-			return cachedResponse;
+				if (event?.type !== "install") {
+					const integrity = integrities.get(new URL(request.url).pathname);
+					if (integrity && !(await sameBytes(response, integrity))) {
+						return null;
+					}
+				}
+				return response;
+			},
+			async cachedResponseWillBeUsed({ request, cachedResponse, event }) {
+				if (!cachedResponse || isThePage(request, cachedResponse)) {
+					return null;
+				}
+				if (event?.type === "install") {
+					const integrity = integrities.get(new URL(request.url).pathname);
+					if (integrity && !(await sameBytes(cachedResponse, integrity))) {
+						return null;
+					}
+				}
+				return cachedResponse;
+			},
 		},
-	},
-]);
-
-precacheAndRoute(manifest);
-
-const handler = createHandlerBoundToURL("/index.html");
-const navigationRoute = new NavigationRoute(handler, {
-	denylist: [
-		new RegExp("^/files"),
-		new RegExp("^/fonts"),
-		new RegExp("^/gen"),
-		new RegExp("^/ico"),
-		new RegExp("^/img"),
-		new RegExp("^/manifest"),
-		new RegExp("^/robots.txt"),
-		new RegExp("^/sw.js"),
-		new RegExp("^/upgrade-"),
 	],
 });
-registerRoute(navigationRoute);
+controller.addToCacheList(manifest);
+
+// THE SAVED FILES ARE SHARED BY EVERY VERSION'S SERVICE WORKER.
+//
+// Workbox has each version, as it takes over, delete whatever isn't its own.
+// With versions going live minutes apart, "Update and refresh" can put one in
+// charge while the next is still being saved: the files saved for the next
+// one were deleted under it, and it took over later without them, index.html
+// included. So a version only clears up when no newer one is there (the newer
+// one does it in its turn), and an install isn't done until every file is
+// seen to be there.
+const openCopy = () => self.caches.open(controller.strategy.cacheName);
+
+const savedUrls = async () =>
+	new Set((await (await openCopy()).keys()).map((request) => request.url));
+
+const wholeCopy = async () => {
+	const saved = await savedUrls();
+	return [...controller.getURLsToCacheKeys().values()].every((url) =>
+		saved.has(url),
+	);
+};
+
+const install = async (event) => {
+	// The copy in use has lost its page: nothing to wait for, take over.
+	const pageLost =
+		!!self.registration.active &&
+		![...(await savedUrls())].some(
+			(url) => new URL(url).pathname === "/index.html",
+		);
+
+	let tries = 0;
+	do {
+		if (tries === 3) {
+			throw new Error("The offline copy lost files while it was being saved");
+		}
+		tries += 1;
+		await controller.install(event);
+	} while (!(await wholeCopy()));
+
+	if (pageLost) {
+		await self.skipWaiting();
+	}
+};
+
+self.addEventListener("install", (event) => {
+	event.waitUntil(install(event));
+});
+
+self.addEventListener("activate", (event) => {
+	if (!self.registration.installing && !self.registration.waiting) {
+		event.waitUntil(controller.activate(event));
+	}
+});
+
+// OPENING THE GAME ALWAYS ANSWERS WITH A PAGE: the saved one, or the site's,
+// or, with neither to be had, one that says so and can load again. An error
+// here is the browser's own error page, which an installed app has no way out
+// of.
+const noPage = () =>
+	new Response(
+		`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>The game didn't load</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<style>
+body { font: 16px system-ui, sans-serif; margin: 96px 15px; text-align: center; }
+button { font: inherit; color: #fff; background: #0d6efd; border: 0; border-radius: 6px; padding: 8px 16px; }
+</style>
+</head>
+<body>
+<p>The game didn't load. Check your connection.</p>
+<button type="button">Reload</button>
+<script>
+const load = () => location.replace(location.pathname + location.search);
+document.querySelector("button").onclick = load;
+addEventListener("online", load);
+</script>
+</body>
+</html>`,
+		{ status: 503, headers: { "content-type": "text/html; charset=utf-8" } },
+	);
+
+const PAGE_URL = "/index.html";
+const savedPage = controller.createHandlerBoundToURL(PAGE_URL);
+const pageIntegrity = integrities.get(PAGE_URL);
+
+const openPage = async (options) => {
+	try {
+		// (The integrity lets a lost page be saved again.)
+		const response = await savedPage({
+			...options,
+			params: { integrity: pageIntegrity },
+		});
+		if (response?.ok) {
+			return response;
+		}
+	} catch {
+		// (The phone's storage can fail too, not just the site.)
+	}
+	try {
+		const response = await fetch(PAGE_URL, { cache: "no-store" });
+		if (response.ok) {
+			return response;
+		}
+	} catch {
+		// Offline
+	}
+	return noPage();
+};
+
+// (Before the saved files' own route, which would take "/" for itself.)
+registerRoute(
+	new NavigationRoute(openPage, {
+		denylist: [
+			new RegExp("^/files"),
+			new RegExp("^/fonts"),
+			new RegExp("^/gen"),
+			new RegExp("^/ico"),
+			new RegExp("^/img"),
+			new RegExp("^/manifest"),
+			new RegExp("^/robots.txt"),
+			new RegExp("^/sw.js"),
+			new RegExp("^/upgrade-"),
+		],
+	}),
+);
+
+registerRoute(new PrecacheRoute(controller));
+
+// Any other file whose saved copy couldn't be read or written.
+setCatchHandler(({ request }) => fetch(request));
 
 self.addEventListener("message", (event) => {
 	if (event.data?.type === "SKIP_WAITING") {

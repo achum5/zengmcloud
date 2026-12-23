@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1865,
+		n: 1867,
 		date: "2026-12-22",
 		text: "3D games: players carry themselves like real athletes. They used to take a new random posture almost every second, with chests bobbing up and down and arms flying out for no reason. Now they hold themselves the way real players do on film, and it's their steps and speed that move them.",
+	},
+	{
+		n: 1866,
+		date: "2026-12-22",
+		text: "3D games: defenders protect the rim. Whoever is right there on a layup, floater or dunk now goes up with the shooter, hands high, instead of standing and watching the ball go in.",
+	},
+	{
+		n: 1865,
+		date: "2026-12-22",
+		text: "3D players' bodies move more like real ones: arms stay outside the body and hang off the shoulders, waists only turn as far as a real one does, muscles swell as they work, and chests no longer snap forward when a shot is contested. White patches on bare shoulders and throats are gone too.",
+	},
+	{
+		n: 1864,
+		date: "2026-12-22",
+		text: 'Fixed the game sometimes not opening at all on a phone ("Safari can\'t open the page"), every time you tried. It could happen after pressing Update and refresh while an even newer version was still downloading.',
 	},
 	{
 		n: 1863,

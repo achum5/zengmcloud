@@ -57,9 +57,11 @@ const OVER_LINE = lineHas("over");
 
 // How much his back bends (degrees), his trunk so far down on his thighs -
 // 30 degrees apart, from straight up: as measured, all of it, a man touching
-// his toes; and how much of that he lets go in play, his chest held up.
+// his toes; and how much of that he lets go in play, his chest held up: 428
+// looks at pros on film (their spines as a body model has them, 2026-12-22)
+// bend 8, 15, 20, 26 and 28 of them, their trunks 22, 37, 52, 67 and 85 down.
 const BENDS = [0, 23, 40, 50, 57, 62, 66] as const;
-export const HELD_UP = 0.6;
+export const HELD_UP = 0.57;
 // (Of his two legs, one up and one back - running, a knee driven up - the
 // one back keeps his pelvis where it is: this much its say.)
 const LEG_BACK_SAYS = 0.75;
@@ -70,21 +72,21 @@ const BACK_MOST = 22;
 const OVER_MORE = 1.3;
 const OVER_MOST = 32;
 
-// HIS SHOULDERS' OWN WAY (heights): up, his arm all the way up; back, that
-// arm out to his side - less of it, out in front; forward, his hand reaching
-// out ahead as far as it goes, or across him; back, his elbow behind him; and
-// in toward his neck as it goes up.
+// HIS SHOULDERS' OWN WAY (heights; how far up, off the same looks): up, his
+// arm all the way up; back, that arm out to his side - less of it, out in
+// front; forward, his hand reaching out ahead as far as it goes, or across
+// him; back, his elbow behind him; and in toward his neck as it goes up.
 const GIRDLE = {
-	up: 0.039,
-	upFrom: 25 * RAD,
-	upTo: 175 * RAD,
+	up: 0.052,
+	upFrom: 0,
+	upTo: 170 * RAD,
 	back: 0.024,
 	frontLess: 0.8,
 	reach: 0.034,
 	reachFrom: 0.8,
 	reachTo: 1.02,
 	across: 0.018,
-	behind: 0.018,
+	behind: 0.028,
 	in: 0.007,
 } as const;
 // (His elbow bent no more by it than this past what his pose has - and an arm
@@ -94,6 +96,24 @@ const ELBOW_GIVES = 12 * RAD;
 // poses.ts stretchOf - past all his shoulder gives: so much of the rest is
 // his shoulder's too.)
 const SHOULDER_TAKES = 0.75;
+
+// HIS ARMS OUTSIDE HIM. His hand where the game has it - on a ball at his far
+// hip, say - his elbow can be anywhere round the line from his shoulder to it;
+// but not in his ribs or his stomach, as a pose, a hold or one on its way to
+// another can have it. His trunk as an oval, up him from his hips (0) to his
+// neck (1): so deep and so wide (heights); points along his arm, of the way
+// down his upper arm (to 1) and on down his forearm (to 2), each so thick - no
+// more than a soft arm on a soft side gives. (None of it up where his arm is
+// on him: from, to.)
+const OVAL = { deep: 0.049, wide: 0.079, ahead: 0.003, top: [0.82, 0.94] };
+const ON_ARM = [
+	[0.55, 0.012],
+	[0.8, 0.011],
+	[1, 0.011],
+	[1.3, 0.01],
+	[1.6, 0.008],
+	[1.85, 0.006],
+] as const;
 
 const newV = (): V3 => ({ f: 0, s: 0, u: 0 });
 const set = (o: V3, f: number, s: number, u: number): V3 => {
@@ -502,13 +522,143 @@ export const armOnBlade = (
 	const kk = dot(elbow, tmp);
 	set(elbow, elbow.f - tmp.f * kk, elbow.s - tmp.s * kk, elbow.u - tmp.u * kk);
 	squareInto(tmp, elbow, reach, squareInto(goes, UP, reach, FORWARD));
-	set(
-		out.mid,
-		root.f + reach.f * along + tmp.f * off,
-		root.s + reach.s * along + tmp.s * off,
-		root.u + reach.u * along + tmp.u * off,
-	);
 	set(out.end, l.end.f, l.end.s, l.end.u);
+	outside(out, trunk, H, along, off);
 	return out;
+};
+// (How far outside his trunk a point of him is, of the oval of it there: less
+// than none, in it.)
+const offTrunk = (
+	trunk: Trunk,
+	H: number,
+	f: number,
+	s: number,
+	u: number,
+	thick: number,
+): number => {
+	const { pelvis, chest, spine, line } = trunk;
+	const f0 = f - pelvis.h.f;
+	const s0 = s - pelvis.h.s;
+	const u0 = u - pelvis.h.u;
+	const long =
+		(chest.h.f - pelvis.h.f) * line.f +
+		(chest.h.s - pelvis.h.s) * line.s +
+		(chest.h.u - pelvis.h.u) * line.u;
+	const t = (f0 * line.f + s0 * line.s + u0 * line.u) / long;
+	if (t < 0 || t > OVAL.top[1]!) {
+		return 1;
+	}
+	let i = 0;
+	while (i < N && SPINE[i]!.at < t) {
+		i += 1;
+	}
+	const a = i > 0 ? spine[i - 1]! : pelvis;
+	const b = i < N ? spine[i]! : chest;
+	const ta = i > 0 ? SPINE[i - 1]!.at : 0;
+	const w = (t - ta) / ((i < N ? SPINE[i]!.at : 1) - ta);
+	const df = f - (a.h.f + (b.h.f - a.h.f) * w);
+	const ds = s - (a.h.s + (b.h.s - a.h.s) * w);
+	const du = u - (a.h.u + (b.h.u - a.h.u) * w);
+	const at = w < 0.5 ? a : b;
+	OFF.f = (df * at.f.f + ds * at.f.s + du * at.f.u) / H - OVAL.ahead;
+	OFF.s = (df * at.s.f + ds * at.s.s + du * at.s.u) / H;
+	OFF.at = at;
+	const e =
+		Math.hypot(OFF.f / (OVAL.deep + thick), OFF.s / (OVAL.wide + thick)) - 1;
+	return e < 0
+		? e * (1 - smooth((t - OVAL.top[0]!) / (OVAL.top[1]! - OVAL.top[0]!)))
+		: e;
+};
+const OFF = { f: 0, s: 0, at: newPiece() };
+const mid0 = newV();
+const round = newV();
+// His elbow `along` the way from his shoulder to his hand and `off` it the way
+// `tmp` goes, into `arm` - or as little further round as has his arm outside
+// him: toward the way straight off him from there.
+const outside = (
+	arm: Limb,
+	trunk: Trunk,
+	H: number,
+	along: number,
+	off: number,
+) => {
+	const { root, mid, end } = arm;
+	const put = (by: number) => {
+		const c = Math.cos(by);
+		const n = Math.sin(by);
+		set(
+			mid,
+			mid0.f + (tmp.f * c + round.f * n) * off,
+			mid0.s + (tmp.s * c + round.s * n) * off,
+			mid0.u + (tmp.u * c + round.u * n) * off,
+		);
+	};
+	const clear = () => {
+		let least = 1;
+		for (const [at, thick] of ON_ARM) {
+			const a = at <= 1 ? root : mid;
+			const b = at <= 1 ? mid : end;
+			const k = at <= 1 ? at : at - 1;
+			least = Math.min(
+				least,
+				offTrunk(
+					trunk,
+					H,
+					a.f + (b.f - a.f) * k,
+					a.s + (b.s - a.s) * k,
+					a.u + (b.u - a.u) * k,
+					thick,
+				),
+			);
+		}
+		return least;
+	};
+	set(
+		mid0,
+		root.f + reach.f * along,
+		root.s + reach.s * along,
+		root.u + reach.u * along,
+	);
+	put(0);
+	if (off < 1e-6 || clear() >= 0) {
+		return;
+	}
+	// (Straight off him: out from the middle of him there, and the side of him
+	// his hand is on.)
+	crossInto(round, reach, tmp);
+	offTrunk(trunk, H, end.f, end.s, end.u, 0);
+	const ahead = OFF.f;
+	offTrunk(trunk, H, mid0.f, mid0.s, mid0.u, 0);
+	const f = (OFF.f + ahead) / (OVAL.deep * OVAL.deep);
+	const s = OFF.s / (OVAL.wide * OVAL.wide);
+	const { at } = OFF;
+	const outF = at.f.f * f + at.s.f * s;
+	const outS = at.f.s * f + at.s.s * s;
+	const outU = at.f.u * f + at.s.u * s;
+	const far = Math.atan2(
+		outF * round.f + outS * round.s + outU * round.u,
+		outF * tmp.f + outS * tmp.s + outU * tmp.u,
+	);
+	let lo = 0;
+	let hi = 1;
+	for (let k = 1; k <= 6; k++) {
+		put((far * k) / 6);
+		if (clear() >= 0) {
+			lo = (k - 1) / 6;
+			hi = k / 6;
+			break;
+		}
+		lo = 1;
+	}
+	for (let k = 0; k < 5 && lo < hi; k++) {
+		const m = (lo + hi) / 2;
+		put(far * m);
+		if (clear() >= 0) {
+			hi = m;
+		} else {
+			lo = m;
+		}
+	}
+	put(far * hi);
 };
 export const newArm = (): Limb => ({ root: newV(), mid: newV(), end: newV() });
