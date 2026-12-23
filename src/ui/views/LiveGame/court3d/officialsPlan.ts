@@ -19,11 +19,15 @@ import {
 	atBreakOfficial,
 	atThrowIn,
 	endX,
+	FT_LINE_DEPTH,
+	FT_OFFICIAL,
+	FT_SHOOTER_DEPTH,
 	ftOfficialBall,
 	type Pt,
 	type Pt3,
 	RIM_Z,
 	type Side,
+	spot,
 	throwInOfficial,
 } from "./geometry.ts";
 import type { AnimName } from "./poses.ts";
@@ -80,6 +84,8 @@ export type Post = {
 	// Near enough there, within so far of it: he stays where he is.
 	loose?: number;
 	ball?: Pt3;
+	// Well clear of the shooter's spot on the way (see ROUND in officials.ts).
+	round?: Pt;
 };
 // Something he signals. (`yaw`: turned so to make it. `mirror`: with his
 // left.)
@@ -94,7 +100,8 @@ export type Move = {
 export type Heed = { t0: number; t1: number; of: number | Pt };
 // Play stopped, from the whistle till the ball is live again (as far as the
 // officials go: thrown in and caught, or theirs to hand the shooter).
-export type Dead = { t0: number; t1: number };
+// (`line`: free throws to come of it, for them.)
+export type Dead = { t0: number; t1: number; line?: Side };
 
 export type Plan = {
 	from: number;
@@ -126,6 +133,28 @@ export const atLine = (p: BallEnd, team: Side): boolean => {
 	const ball = ftOfficialBall(team);
 	return !("pid" in p) && Math.hypot(p.x - ball.x, p.y - ball.y) < 0.6;
 };
+// When the one with the ball at the line next gives it to the shooter.
+export const givenAt = (
+	tl: CourtTimeline,
+	t: number,
+	team: Side,
+): number | undefined => {
+	for (
+		let i = Math.max(
+			0,
+			lastIndex(tl.ball, t, (s) => s.t0),
+		);
+		i < tl.ball.length && tl.ball[i]!.t0 < t + LINE_AHEAD;
+		i++
+	) {
+		const s = tl.ball[i]!;
+		if (s.kind === "fly" && s.t0 >= t && atLine(s.from, team)) {
+			return s.t0;
+		}
+	}
+	return undefined;
+};
+export const LINE_AHEAD = 15_000;
 type Resume = {
 	kind: "in" | "line" | "on";
 	t: number;
@@ -137,6 +166,8 @@ type Resume = {
 	has?: number;
 	// Given to him by the one who had it over a break (see hasThrowIn).
 	fromBreak?: boolean;
+	// Whose free throws they are, and when he gives the shooter the ball.
+	line?: { team: Side; gives: number };
 };
 const RESUME_MOST = 45_000;
 // (Thrown in from as near the line as this, feet, he is as good as off it.
@@ -191,7 +222,15 @@ const resumeAfter = (tl: CourtTimeline, t: number): Resume | undefined => {
 			continue;
 		}
 		if (atLine(s.to, 0) || atLine(s.to, 1)) {
-			return { kind: "line", t: s.t1, off: s.t0, at: s.to as Pt };
+			const team = atLine(s.to, 0) ? 0 : 1;
+			const gives = givenAt(tl, s.t1, team) ?? s.t1;
+			return {
+				kind: "line",
+				t: s.t1,
+				off: s.t0,
+				at: s.to as Pt,
+				line: { team, gives },
+			};
 		}
 		if (!("pid" in s.to) && atThrowIn(s.to)) {
 			given = {
@@ -277,9 +316,15 @@ const setTillOf = (tl: CourtTimeline, s: Start): number => {
 	}
 	return s.t === 0 ? 0 : (resumeAfter(tl, s.over)?.off ?? s.over);
 };
-// (Whose end the lead is set for till then.)
+// Whose free throws the ball is dead for at t, if it is for some.
+export const lineFor = (plan: Plan, t: number): Dead | undefined => {
+	const d = plan.dead[lastIndex(plan.dead, t, (x) => x.t0)];
+	return d?.line !== undefined && t < d.t1 ? d : undefined;
+};
+// (Whose end the lead is set for till then - and with free throws to come,
+// from the whistle on, the end they are at.)
 export const setFor = (tl: CourtTimeline, plan: Plan, t: number): Side =>
-	offenseAt(tl, Math.max(t, plan.setTill));
+	lineFor(plan, t)?.line ?? offenseAt(tl, Math.max(t, plan.setTill));
 
 // ---- whose it is ---------------------------------------------------------------------
 
@@ -326,6 +371,30 @@ const spotOf = (tl: CourtTimeline, s: Shift, r: Ref, team: Side, p: Pt): Pt => {
 			? { x: x(clamp(depthOf(team, p) + 9, 27, 80)), y: y(23) }
 			: { x: x(19), y: y(-23) };
 };
+
+// THE THREE OF THEM AT FREE THROWS: the lead under the basket, the ball in
+// his hands; the trail well back, on his side of the floor; the slot by the
+// line, a few steps in off the other sideline.
+const LINE_TRAIL = 28.5;
+const LINE_TRAIL_IN = 2.6;
+const LINE_IN = 4.5;
+export const linePlace = (
+	role: "lead" | "trail" | "slot",
+	side: 1 | -1,
+	team: Side,
+): Pt =>
+	role === "lead"
+		? spot(team, ...FT_OFFICIAL)
+		: role === "trail"
+			? spot(
+					team,
+					LINE_TRAIL,
+					COURT_H / 2 - side * (COURT_H / 2 - LINE_TRAIL_IN),
+				)
+			: spot(team, FT_LINE_DEPTH, COURT_H / 2 + side * (COURT_H / 2 - LINE_IN));
+
+export const shooterSpot = (team: Side): Pt =>
+	spot(team, FT_SHOOTER_DEPTH, COURT_H / 2);
 
 const busyAt = (plan: Plan, r: Ref, t: number): boolean =>
 	plan.moves[r].some((m) => m.t1 > t) ||
@@ -384,11 +453,10 @@ const REPORT_ALONG = 15;
 const REPORT_PACE = 11;
 const REPORT_MS = 1900;
 const SHOTS_MS = 850;
-// (With so long to spare to get back to the play, ms - or, free throws to
-// come, that far into them: he has no part in those; and before a word with
-// the man he called it on.)
+// (With so long to spare to get back to the play, ms, or before the shooter
+// is given the ball; and before a word with the man he called it on.)
 const WORD_SPARE = 500;
-const REPORT_SPARE = { in: 500, on: 500, line: -3500 } as const;
+const REPORT_SPARE = 500;
 
 const shiftTo = (plan: Plan, s: Shift) => {
 	plan.shifts.push({ ...s, t: Math.max(s.t, plan.shifts.at(-1)!.t) });
@@ -415,6 +483,84 @@ const callerToTable = (plan: Plan, r: Ref, t: number) => {
 	if (was !== r) {
 		endAt(plan.posts[was], t);
 		endAt(plan.heeds[was], t);
+	}
+	shiftTo(plan, to);
+};
+// FREE THROWS TO COME, they are where they belong for them BEFORE THE SHOOTER
+// HAS THE BALL, all three - the one with it waits on the other two. So who
+// goes where is settled as the call is made, not once it is reported: the
+// one who called it table side, behind the play, as ever, if that leaves
+// everybody the time to get where he is to be; if not, whichever way it does -
+// the least walking of those. (Their paces at it, feet a second; there with
+// so long to spare, ms; how much a second late, and his not going table side,
+// count for, in feet of walking.)
+const LINE_PACE = 9;
+const LINE_SPARE = 500;
+const LINE_OFF = 500;
+const LINE_LATE = 200;
+const LINE_NOT_TABLE = 60;
+const forTheLine = (
+	plan: Plan,
+	who: Ref,
+	from: (r: Ref) => Pt,
+	t: number,
+	// The one with the call on his way from there, all but the walk of it
+	// taking him so long (ms).
+	caller: { from: Pt; takes: number },
+	line: { team: Side; gives: number },
+): Shift => {
+	const was = shiftAt(plan, t);
+	const [a, b] = REFS.filter((r) => r !== who) as [Ref, Ref];
+	let best: Shift | undefined;
+	let least = Infinity;
+	for (const side of [1, -1] as const) {
+		for (const his of ["trail", "slot"] as const) {
+			for (const [lead, other] of [
+				[a, b],
+				[b, a],
+			] as const) {
+				const s: Shift = {
+					t,
+					lead,
+					trail: his === "trail" ? who : other,
+					slot: his === "slot" ? who : other,
+					side,
+				};
+				let cost = his === "trail" && side > 0 ? 0 : LINE_NOT_TABLE;
+				for (const r of REFS) {
+					const role = r === lead ? "lead" : r === s.trail ? "trail" : "slot";
+					const far = dist(
+						r === who ? caller.from : from(r),
+						linePlace(role, side, line.team),
+					);
+					const takes =
+						r === who
+							? caller.takes + (far / REPORT_PACE) * 1000
+							: LINE_OFF + (far / LINE_PACE) * 1000;
+					const late = takes - (line.gives - LINE_SPARE - t);
+					cost += far + (Math.max(0, late) / 1000) * LINE_LATE;
+				}
+				if (cost < least) {
+					least = cost;
+					best = s;
+				}
+			}
+		}
+	}
+	return best ?? was;
+};
+// Each to his new place, whatever he had on as he was done with - but for
+// the one still making the call.
+const takePlaces = (plan: Plan, to: Shift, who: Ref) => {
+	const was = plan.shifts.at(-1)!;
+	const roles = ["lead", "trail", "slot"] as const;
+	for (const role of roles) {
+		const r = to[role];
+		if (r !== who && was[role] !== r) {
+			endAt(plan.posts[r], to.t);
+			endAt(plan.moves[r], to.t);
+			endAt(plan.heeds[r], to.t);
+		}
 	}
 	shiftTo(plan, to);
 };
@@ -581,7 +727,11 @@ const whistled = (tl: CourtTimeline, plan: Plan, f: Fx) => {
 	const P = f.at ?? ballSpot(tl, f.t);
 	const next = resumeAfter(tl, f.t);
 	if (f.call !== "noBasket") {
-		plan.dead.push({ t0: f.t, t1: next?.t ?? f.t + 5000 });
+		plan.dead.push({
+			t0: f.t,
+			t1: next?.t ?? f.t + 5000,
+			...(next?.line ? { line: next.line.team } : {}),
+		});
 	}
 	if (f.call === "noBasket") {
 		// (Off after the horn: the one whose shot it was runs in waving it
@@ -689,18 +839,32 @@ const whistled = (tl: CourtTimeline, plan: Plan, f: Fx) => {
 		...(shooting || room < 5500 ? [] : way),
 	]);
 	post(plan, who, { t0: f.t, t1: told, at: stand, face: P, pace: 9 });
+	const line = next?.line;
+	// (Free throws: who goes where - and he reports it from there.)
+	const toTheLine = (caller: { from: Pt; takes: number }): Pt => {
+		const t = f.t + LINE_OFF;
+		const to = forTheLine(
+			plan,
+			who,
+			(r) => spotOf(tl, s, r, team, P),
+			t,
+			caller,
+			line!,
+		);
+		plan.later.push({ t, run: () => takePlaces(plan, to, who) });
+		return linePlace(to.trail === who ? "trail" : "slot", to.side, line!.team);
+	};
 	if (again) {
 		lookedAt(plan, again, who, shotsAfter(tl, f.t));
-		plan.later.push({ t: told, run: () => callerToTable(plan, who, told) });
+		if (line) {
+			const at = again.over;
+			toTheLine({ from: TELLS, takes: at - f.t - LINE_OFF });
+		} else {
+			plan.later.push({ t: told, run: () => callerToTable(plan, who, told) });
+		}
 		return;
 	}
 	const word = tl.words?.find((w) => w.call === f.t);
-	// (And over to report it.)
-	const to = {
-		x: clamp(stand.x, COURT_W / 2 - REPORT_ALONG, COURT_W / 2 + REPORT_ALONG),
-		y: REPORT_Y,
-	};
-	const far = dist(stand, to);
 	const shots = shooting ? shotsAfter(tl, f.t) : 0;
 	const says: Say[] = [
 		["report", REPORT_MS, { yaw: TABLE }],
@@ -711,13 +875,26 @@ const whistled = (tl: CourtTimeline, plan: Plan, f: Fx) => {
 			: []),
 	];
 	const saying = says.reduce((sum, x) => sum + x[1], 0);
+	// (And over to report it.)
+	const to = line
+		? toTheLine(
+				word
+					? { from: word.at, takes: word.t1 - f.t - LINE_OFF }
+					: { from: stand, takes: told + saying - f.t - LINE_OFF },
+			)
+		: {
+				x: clamp(
+					stand.x,
+					COURT_W / 2 - REPORT_ALONG,
+					COURT_W / 2 + REPORT_ALONG,
+				),
+				y: REPORT_Y,
+			};
+	const far = dist(stand, to);
 	const walk = clamp(
 		word
 			? word.t0 - told - saying - WORD_SPARE
-			: (next?.t ?? told + 9000) -
-					told -
-					saying -
-					REPORT_SPARE[next?.kind ?? "on"],
+			: (line?.gives ?? next?.t ?? told + 9000) - told - saying - REPORT_SPARE,
 		0,
 		(far / REPORT_PACE) * 1000,
 	);
@@ -733,11 +910,12 @@ const whistled = (tl: CourtTimeline, plan: Plan, f: Fx) => {
 		at: there,
 		face: { x: COURT_W / 2, y: -4 },
 		pace: REPORT_PACE + 3,
+		...(line ? { round: shooterSpot(line.team) } : {}),
 	});
 	if (word) {
 		hasWordWith(plan, who, word, done);
 	}
-	if (f.call !== "offensive") {
+	if (f.call !== "offensive" && !line) {
 		plan.later.push({
 			t: told,
 			run: () => callerToTable(plan, who, told),
@@ -926,18 +1104,20 @@ const heard = (tl: CourtTimeline, plan: Plan, p: Plea) => {
 // line, his hands behind him, his eyes on the floor and round to him.
 const besideCoach = (plan: Plan, a: Aside) => {
 	const s = shiftAt(plan, a.t0);
-	if (s.side < 0) {
+	// (Done making the call first.)
+	const t0 = Math.max(a.t0, ...plan.moves[s.trail].map((m) => m.t1 + 200));
+	if (s.side < 0 || a.t1 - t0 < 1500) {
 		return;
 	}
 	post(plan, s.trail, {
-		t0: a.t0,
+		t0,
 		t1: a.t1,
 		at: a.at,
 		face: { x: a.at.x, y: a.at.y + 10 },
 		pace: 5,
 	});
-	const long = a.t1 - a.t0;
-	say(plan, s.trail, a.t0 + long * 0.3, [
+	const long = a.t1 - t0;
+	say(plan, s.trail, t0 + long * 0.3, [
 		["handsBack", long * 0.35],
 		["crossed", long * 0.3],
 	]);
@@ -951,8 +1131,8 @@ const besideCoach = (plan: Plan, a: Aside) => {
 		[0.66, 0.9],
 	] as const) {
 		plan.heeds[s.trail].push({
-			t0: a.t0 + long * from,
-			t1: a.t0 + long * to,
+			t0: t0 + long * from,
+			t1: t0 + long * to,
 			of: coach,
 		});
 	}
@@ -1034,7 +1214,11 @@ const setOut = (tl: CourtTimeline, plan: Plan, s: Start) => {
 		lookedAt(plan, again, plan.shifts.at(-1)!.lead, 0);
 	}
 	const next = resumeAfter(tl, s.over);
-	plan.dead.push({ t0: s.t, t1: next?.t ?? s.over + 5000 });
+	plan.dead.push({
+		t0: s.t,
+		t1: next?.t ?? s.over + 5000,
+		...(next?.line ? { line: next.line.team } : {}),
+	});
 	if (next?.kind === "in") {
 		const { trail, lead, slot } = plan.shifts.at(-1)!;
 		const t = Math.max(s.t, next.t - CHOP_BEFORE);
@@ -1094,7 +1278,8 @@ const tick = (tl: CourtTimeline, plan: Plan) => {
 		(p) => p[0],
 		(p) => {
 			const s = plan.shifts.at(-1)!;
-			if (p[0] >= plan.setTill && p[0] > 0) {
+			// (Nor are the places they took for free throws at the other end.)
+			if (p[0] >= plan.setTill && p[0] > 0 && !lineFor(plan, p[0])) {
 				shiftTo(plan, { ...s, t: p[0], lead: s.trail, trail: s.lead });
 			}
 		},
