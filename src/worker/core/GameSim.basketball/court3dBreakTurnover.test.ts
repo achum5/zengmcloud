@@ -107,9 +107,13 @@ describe("3D court, a real game", () => {
 				j -= 1;
 			}
 			const had = s.t0 - tl.ball[j + 1]!.t0;
-			if (had > 2500) {
+			// (Bringing it up as he looks - so far, feet - not stood there with
+			// it.)
+			const Q = evalPlayer(tl, A.pid, tl.ball[j + 1]!.t0);
+			const up = (P.x - Q.x) * attackDir(A.team);
+			if (had > 2500 && up < 12) {
 				bad.push(
-					`${A.pid} at ${Math.round(s.t0)}, had it ${Math.round(had)} ms`,
+					`${A.pid} at ${Math.round(s.t0)}, had it ${Math.round(had)} ms, ${up.toFixed(1)} ft up`,
 				);
 			}
 		}

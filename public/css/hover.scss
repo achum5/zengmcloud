@@ -1,0 +1,123 @@
+// WHAT A LINK, A CARD OR A BUTTON DOES UNDER THE POINTER, for every page.
+//
+// Words are underlined, a thin quiet line that fades in. Anything that's more
+// than words is never underlined: it rises (hover-rise, hover-lift,
+// hover-grow), its ground gets lighter (hover-tint, hover-wash), or, for a
+// headline, it takes a link's color (hover-color).
+//
+// The underline is the weakest rule there is (:where), so a class that says
+// text-decoration: none means it, hovered too. Bootstrap's own a:hover beat
+// every such class, and a card's city, name, score and record all got a line.
+
+$hover-time: 0.14s;
+$hover-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+
+@mixin link-line {
+	text-decoration: underline;
+	text-decoration-color: color-mix(in srgb, currentcolor 50%, transparent);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.16em;
+}
+
+// Under a real pointer (a tap would leave it lit) or reached by the keyboard.
+@mixin hovered {
+	@media (hover: hover) {
+		&:hover {
+			@content;
+		}
+	}
+	&:focus-visible {
+		@content;
+	}
+}
+
+@mixin moves {
+	@media (prefers-reduced-motion: no-preference) {
+		@content;
+	}
+}
+
+// What's on it rises, all together. (Not the link itself: it would slip out
+// from under a pointer at its foot.)
+@mixin hover-rise-now {
+	@include moves {
+		> * {
+			transform: translateY(-3px);
+		}
+	}
+}
+@mixin hover-rise {
+	> * {
+		transition: transform $hover-time $hover-ease;
+	}
+	@include hovered {
+		@include hover-rise-now;
+	}
+}
+
+// A picture: a little bigger, from its foot.
+@mixin hover-grow {
+	transform-origin: 50% 100%;
+	transition: transform $hover-time $hover-ease;
+	@include hovered {
+		@include moves {
+			transform: scale(1.06);
+		}
+	}
+}
+
+// A whole card: up off the page.
+@mixin hover-lift-now {
+	box-shadow: 0 0.35rem 0.9rem rgb(0 0 0 / 0.28);
+	@include moves {
+		transform: scale(1.012);
+	}
+}
+@mixin hover-lift-time {
+	transition:
+		transform $hover-time $hover-ease,
+		box-shadow $hover-time $hover-ease,
+		border-color $hover-time $hover-ease;
+}
+
+// A ground in some color of its own, a little toward its lettering's.
+@mixin hover-tint($bg, $fg) {
+	background-color: color-mix(in srgb, $bg 90%, $fg);
+}
+
+// A row on the page: a faint ground behind it, a bit wider than its words.
+@mixin hover-wash {
+	transition:
+		background-color $hover-time ease,
+		box-shadow $hover-time ease;
+	@include hovered {
+		$wash: rgba(var(--bs-emphasis-color-rgb), 0.07);
+		background-color: $wash;
+		box-shadow:
+			-0.4rem 0 0 $wash,
+			0.4rem 0 0 $wash;
+	}
+}
+
+// A headline, which can run to three lines: a link's color.
+@mixin hover-color {
+	transition: color $hover-time ease;
+	@include hovered {
+		color: var(--bs-link-color);
+	}
+}
+
+a {
+	text-decoration-color: transparent;
+	transition: text-decoration-color $hover-time ease;
+}
+a:where(:hover) {
+	@include link-line;
+}
+// (A link with a picture in it is more than words.)
+a:where(:hover):where(:has(> :is(div, img, svg, picture))) {
+	text-decoration: none;
+}
+.btn-link:hover {
+	@include link-line;
+}

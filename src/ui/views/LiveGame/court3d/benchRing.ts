@@ -361,10 +361,29 @@ const carryBack = (seat: Pt, home: Chair, out: Chair): Step[] => {
 		{ ms: BENCH_EASE, path: [seat], yaw: Math.PI / 2, seat: "down" },
 	];
 };
+// How far out from the lane in front of the bench, or in from it, men go
+// along it the one way and the other (feet): clear of the knees of the men sat
+// there, and of those stood behind the chairs.
+const LANE_SIDES = [-0.7, 0.2] as const;
 // The way between the lane in front of the bench and somewhere round the
 // chairs: out past the end of the row, not through it.
-const roundTo = (team: Side, lane: Pt, to: Pt): Pt[] => {
+// (`back`: his way back from there, turned about by whoever asks. `over`: on
+// the other side of the lane from his own, that one not being clear.)
+const roundTo = (
+	team: Side,
+	seat: Pt,
+	to: Pt,
+	back = false,
+	over = false,
+): Pt[] => {
 	const cx = benchX(team);
+	const goes = to.y < 0.5 ? to.x - seat.x : to.x - cx;
+	// (Two men along it opposite ways each keep to his own side of it, and go
+	// by each other, not through.)
+	const lane = {
+		x: seat.x,
+		y: seat.y + LANE_SIDES[(goes >= 0 === back) !== over ? 1 : 0],
+	};
 	if (to.y < 0.5) {
 		// (Along the lane till he is behind it, then up to it.)
 		return [lane, { x: to.x, y: lane.y }, to];
@@ -710,7 +729,8 @@ function* planning(
 	type Part = {
 		pid: number;
 		at: number;
-		steps: (from: Pt) => Step[];
+		// (`over`: see roundTo.)
+		steps: (from: Pt, over: boolean) => Step[];
 		what: "out" | "in" | "back";
 		until?: number;
 	};
@@ -779,9 +799,13 @@ function* planning(
 			parts.push({
 				pid,
 				at: up,
-				steps: () => [
+				steps: (_, over) => [
 					rise,
-					{ pace: PACE.out, path: roundTo(team, lane, G), yaw: "along" },
+					{
+						pace: PACE.out,
+						path: roundTo(team, lane, G, false, over),
+						yaw: "along",
+					},
 				],
 				what: "out",
 			});
@@ -818,7 +842,10 @@ function* planning(
 			parts.push({
 				pid,
 				at: up,
-				steps: () => [rise, { path: roundTo(team, lane, spot), yaw: "along" }],
+				steps: (_, over) => [
+					rise,
+					{ path: roundTo(team, lane, spot, false, over), yaw: "along" },
+				],
 				what: "out",
 			});
 		}
@@ -827,9 +854,12 @@ function* planning(
 				pid,
 				// (Them first, out of the way of the five and of the chairs.)
 				at: firstUp - 800 + ownTime(pid, h.t1, 0, 900) + k * 30,
-				steps: () => [
+				steps: (_, over) => [
 					{
-						path: [...roundTo(team, lane, spot).reverse().slice(1), front],
+						path: [
+							...roundTo(team, lane, spot, true, over).reverse().slice(1),
+							front,
+						],
 						yaw: "along",
 						turn: 520,
 					},
@@ -979,17 +1009,25 @@ function* planning(
 				break;
 			}
 			const at = Math.max(t0 + k * LOOK * 1.5, last ? last.t1 : -Infinity);
-			const tried = legsOf(p.steps(P), at, P, yaw);
-			// (Waiting costs a little too: not for ever, for a brush past. And a
-			// chair not down for the man on his way to sit in it, far more.)
-			const waited = k * WAITS + Math.max(0, tried.at(-1)!.t0 - byThen) * LATE;
-			const near = crowds(m, tried, least - waited);
-			const over = near + waited;
-			if (over < least) {
-				legs = tried;
-				least = over;
+			// (On his own side of the lane, or - somebody in his way - the other.)
+			let clear = false;
+			for (const other of [false, true]) {
+				const tried = legsOf(p.steps(P, other), at, P, yaw);
+				// (Waiting costs a little too: not for ever, for a brush past. And
+				// a chair not down for the man on his way to sit in it, far more.)
+				const waited =
+					k * WAITS + Math.max(0, tried.at(-1)!.t0 - byThen) * LATE;
+				const near = crowds(m, tried, least - waited);
+				if (near + waited < least) {
+					legs = tried;
+					least = near + waited;
+				}
+				clear = near === 0;
+				if (clear || m.carries) {
+					break;
+				}
 			}
-			if (near === 0) {
+			if (clear) {
 				break;
 			}
 			yield;

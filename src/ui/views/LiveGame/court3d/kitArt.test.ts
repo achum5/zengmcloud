@@ -5,8 +5,10 @@ import { serializeUniform } from "../../../../common/uniform.ts";
 import { gearFor, kitsFor } from "./figure.ts";
 import { isLefty } from "./lefty.ts";
 import {
+	ART_BACK_DIGITS,
 	ART_DIGITS,
 	ART_H,
+	ART_H_BACK,
 	ART_H_LETTERED,
 	ART_JERSEY,
 	ART_LETTERS,
@@ -163,6 +165,7 @@ describe("uniforms drawn from a picture", () => {
 	test("a lettered picture keeps its settings, at any size", () => {
 		assert.strictEqual(artScaleOf(ART_W, ART_H_LETTERED), 1);
 		assert.strictEqual(artScaleOf(ART_W * 4, ART_H_LETTERED * 4), 4);
+		assert.strictEqual(artScaleOf(ART_W * 4, ART_H_BACK * 4), 4);
 		const fit: KitFit = {
 			numberSize: 1.3,
 			numberUp: -0.06,
@@ -254,6 +257,16 @@ describe("uniforms drawn from a picture", () => {
 		// Set on him, it is that size.
 		writeFit(data, W, scale, { ...old, numberSize: 0.9, drawn: undefined });
 		assert.closeTo(chestSizeOf(readFit(data, W, scale)!), 0.9, 0.01);
+	});
+
+	test("how far apart a name's letters are, only if a picture says", () => {
+		const scale = 4;
+		const W = ART_W * scale;
+		const data = new Uint8ClampedArray(W * ART_H_LETTERED * scale * 4);
+		writeFit(data, W, scale, { ...DEFAULT_FIT, nameGap: 0.24 });
+		assert.closeTo(readFit(data, W, scale)!.nameGap!, 0.24, 0.002);
+		writeFit(data, W, scale, DEFAULT_FIT);
+		assert.isUndefined(readFit(data, W, scale)!.nameGap);
 	});
 
 	test("lettering goes by the jersey, not by how tall he is", () => {
@@ -400,6 +413,44 @@ describe("uniforms drawn from a picture", () => {
 		)!;
 		assert.isUndefined(plain.glyphs);
 		assert.isUndefined(plain.fit);
+	});
+
+	test("a back number made otherwise than the chest's", () => {
+		const scale = 2;
+		const W = ART_W * scale;
+		const picture = (h: number) => {
+			const data = new Uint8ClampedArray(W * h * scale * 4);
+			for (const [row, rgb] of [
+				[ART_DIGITS, [255, 199, 44]],
+				[ART_LETTERS[0]!, [29, 66, 138]],
+				[ART_BACK_DIGITS, [29, 66, 138]],
+			] as const) {
+				if ((row.y + row.h) * scale > h * scale) {
+					continue;
+				}
+				// (Its second character, the row's middle half of its cell.)
+				for (let y = (row.y + 4) * scale; y < (row.y + 16) * scale; y++) {
+					for (
+						let x = (row.x + 1.25 * row.w) * scale;
+						x < (row.x + 1.75 * row.w) * scale;
+						x++
+					) {
+						data.set([...rgb, 255], (y * W + x) * 4);
+					}
+				}
+			}
+			return kitArtFromPixels(data, W, h * scale, "x")!;
+		};
+		const art = picture(ART_H_BACK);
+		assert.deepEqual(Object.keys(art.glyphs!).sort(), ["1", "B"]);
+		assert.strictEqual(art.glyphs!["1"]![1], (ART_DIGITS.y + 4) * scale);
+		assert.strictEqual(
+			art.backGlyphs!["1"]![1],
+			(ART_BACK_DIGITS.y + 4) * scale,
+		);
+		assert.deepEqual(art.backGlyphs!.B, art.glyphs!.B);
+		// A picture without the row: his back's are his chest's.
+		assert.isUndefined(picture(ART_H_LETTERED).backGlyphs);
 	});
 
 	test("laid on him: nothing of a picture along or past the template's edges, at any size", () => {

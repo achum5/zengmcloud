@@ -537,9 +537,10 @@ export const sharedJoins = (tl: CourtTimeline): void => {
 	}
 };
 // (By pid: his stretches one after another - each its start and end, how
-// many steps each foot takes, right then left, then each step: down from,
-// till, where, which way it points - and where each is in that, by its start
-// and end, "t0|t1". Read into steps only as each stretch is shown: see
+// many steps each foot takes, right then left, and how many go round
+// somebody's leg, then each step: down from, till, where, which way it points
+// - and those rounds (see evaluate.ts's KEPT_SPAN) - and where each is in
+// that, by its start and end, "t0|t1". Read into steps only as each stretch is shown: see
 // evaluate.ts's keptSteps.)
 export type KeptSteps = Map<
 	number,

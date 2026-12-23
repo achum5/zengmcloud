@@ -119,7 +119,9 @@ import { arenaTake } from "./arenaTakes.ts";
 import { refTake } from "./refTakes.ts";
 import { reviewAt, wordAt } from "./reviews.ts";
 import { bonesFor, handsOffAhead, handsOffBodies } from "./handsOff.ts";
+import { SECOND_ROW_BOX } from "./farFloor.ts";
 import {
+	COUNTER_TOP,
 	drawTableBack,
 	drawTableItems,
 	drawTableRow,
@@ -2972,8 +2974,8 @@ export const dressFloor = (
 	// shows is the benches and the seats in front of it.)
 	const table = shineOf(TABLE_FRONT, tableFrontOf(arena, screen));
 	p.plane(table.plane, table.img, 4, 1, BOARD_SHINE, true);
-	// Behind the scorer's table: its curtain, its second row.
-	if (arena.table && !built) {
+	// Behind the scorer's table: its second row, where it has one.
+	if (arena.table && !built && secondRowOf(f)) {
 		drawTableBack(p, cam, arena.table);
 	}
 	// The seats on the floor behind the baskets and in the far corners,
@@ -3022,13 +3024,18 @@ const STILL_RING = { shake: 0, rock: 0, bend: 0 };
 // (All of it in the light there is by the floor in this building: see
 // standsLight.ts.)
 const downOf = (f: Frame) => f.arena.bowl?.data.down.seats ?? 1;
+// Whether it has a second row behind it in this building (see farFloor.ts),
+// and who is at it.
+const secondRowOf = (f: Frame) => f.arena.bowl?.data.secondRow ?? true;
+export const tablePeopleOf = (f: Frame) =>
+	secondRowOf(f) ? f.arena.table?.solid : f.arena.table?.solidFront;
 export const tableLookOf = (
 	f: Frame,
 	screen: BoardScreen,
 ): PropsLook | undefined =>
 	f.arena.table
 		? {
-				pad: f.arena.table.felt,
+				pad: COUNTER_TOP,
 				print: f.arena.tableTop,
 				screen: f.arena.boards.table?.(screen) ?? f.arena.tableFront,
 				...(f.arena.chairCrest ? { crest: f.arena.chairCrest } : {}),
@@ -3037,6 +3044,7 @@ export const tableLookOf = (
 				...(f.arena.benchColors ? { teams: f.arena.benchColors } : {}),
 				carried: chairsOut(f),
 				light: downOf(f),
+				...(secondRowOf(f) ? {} : { without: SECOND_ROW_BOX }),
 			}
 		: undefined;
 
@@ -3090,6 +3098,7 @@ export const extrasLookOf = (f: Frame): PropsLook | undefined => {
 				cooler: c.cooler,
 				near: COURTSIDE_NEAR,
 				light: downOf(f),
+				...(secondRowOf(f) ? {} : { without: SECOND_ROW_BOX }),
 			}
 		: undefined;
 };

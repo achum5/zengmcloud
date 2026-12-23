@@ -34,7 +34,7 @@
 	text-decoration: none;
 	&:hover {
 		color: var(--bs-emphasis-color);
-		text-decoration: underline;
+		@include link-line;
 	}
 }
 .mw-team {
@@ -71,7 +71,7 @@
 }
 .mw-player:has(.mw-avatar:hover) .mw-name,
 .mw-rung:has(.mw-avatar:hover) .mw-name {
-	text-decoration: underline;
+	@include link-line;
 }
 .mw-sub {
 	font-size: 0.75rem;
