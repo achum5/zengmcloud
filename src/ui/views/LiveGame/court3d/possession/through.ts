@@ -2992,6 +2992,12 @@ export const throughJumpers = (
 			if (drift.some(m => !driveStrideClear(tracks, tr, m))) {
 				return;
 			}
+			// The landing also relocates the wait before the next run.
+			// A late closeout can cross that spot after braking is over.
+			const until = N?.t0 ?? moves.at(-1)?.t1 ?? end;
+			if (until > end && !driveWaitClear(tracks, tr, { t0: end, from: E }, until)) {
+				return;
+			}
 			return { T, E, end, p, drift };
 		};
 		// A provisional stop can cap the approach below the drift draw.
@@ -3896,13 +3902,13 @@ const runningCatch = (tr: Track, prev: Move | undefined, drive: Move) => {
 		? speed : 0;
 };
 
-// During a size-up the handler is stationary. Each defender stride
+// During a size-up or a post-landing wait, each defender stride
 // traces a line, so clip its endpoints to the wait using playback pace
 // and check the entire segment, including crossings between frames.
 const driveWaitClear = (
 	tracks: ReadonlyMap<number, Track>,
 	handler: Track,
-	move: Move,
+	move: Pick<Move, "t0" | "from">,
 	until: number,
 ) => {
 	for (const defender of tracks.values()) {

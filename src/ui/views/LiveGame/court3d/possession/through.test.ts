@@ -970,8 +970,13 @@ describe("on through the catch", () => {
 	});
 
 	test("a defender in the landing path shortens pull-up drift", () => {
-		// First obstacle intersects flight, second only the landing brake.
-		for (const [x, speed] of [[19, 1.5], [17.7, 3.8]] as const) {
+		// Cover flight, braking and a late closeout after the shooter stops.
+		for (const [x, speed, start] of [
+			[19, 1.5, 0],
+			[17.7, 3.8, 0],
+			[19, 1.5, 2800],
+			[19, 4.5, 4000],
+		] as const) {
 			const pickup = 1634;
 			const shooter = track(
 				[
@@ -993,14 +998,16 @@ describe("on through the catch", () => {
 					to: { x: 5.25, y: 25, z: 10 },
 				},
 			];
-			const defender = track([stand(0, 4000, x)]);
+			const defender = track(start
+				? [stand(0, start, 14), run(start, start + 500, 14, x)]
+				: [stand(0, 4000, x)]);
 			defender.pid = 2;
 			defender.team = 1;
 			tracks.set(2, defender);
 			throughPullUps(tracks, ball);
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
 			const air = shooter.moves.find(m => m.t0 === 1830)!;
-			assert.isAtLeast(spotAt(shooter, 2800).x - x, 1.5);
+			assert.isAtLeast(spotAt(shooter, 3300).x - spotAt(defender, 3300).x, 1.5);
 			assert.strictEqual(air.v0, speed);
 		}
 	});
