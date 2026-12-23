@@ -653,6 +653,29 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "sweep",
 	},
+	minnesota: {
+		v: 1,
+		homes: [
+			{ abbrev: "MIN", region: "Minnesota", from: 1991 },
+			// (The random players teams'.)
+			{ abbrev: "MIN", region: "Minneapolis", from: 1991 },
+		],
+		colors: {
+			plaster: "#8f8d88",
+			panel: "#6f6d69",
+			trim: "#27508c",
+			column: "#8d8c8a",
+			suiteWall: "#dcc4a0",
+			slab: "#82817e",
+			riserL: "#5a5a5b",
+			concreteL: "#8d8c88",
+			cream: "#8b8a87",
+			woodLight: "#a5825c",
+			steel: "#2b2d32",
+			ceiling: "#5f6167",
+		},
+		board: "hoop",
+	},
 	// Gainbridge Fieldhouse (Conseco, then Bankers Life; opened for 1999-2000).
 	indiana: {
 		v: 1,

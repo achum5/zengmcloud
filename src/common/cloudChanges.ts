@@ -16,6 +16,36 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1920,
+		date: "2026-12-23",
+		text: "3D games: defenders keep apart from each other the way NBA defenders do. Two or three of them used to end up on the same spot, mostly around screens and drives. Now they spread out, stay closer to their own men, and still help on drives.",
+	},
+	{
+		n: 1919,
+		date: "2026-12-23",
+		text: "3D games: Minnesota plays in its own arena now, the real building level by level: dark seats in eight straight sides, one ring of warm lit suites, a lit board over every way in upstairs, and the scoreboard with four big screens between open steel towers under a huge ring of bare truss. With the real Team Info file the arena's real name stands on that ring in lights, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1918,
+		date: "2026-12-23",
+		text: "3D games: players show what just happened to them, each in his own way. A man called for a foul turns to the ref with his palms up, a blown layup gets hands on the head or one hard clap, a bad pass gets a hand to the chest, and on a big home run somebody waves the crowd up. It builds during the game, so a guy who has been getting calls against him argues more and a guy who keeps scoring lets it out more. Most of the time it's just his face, as often as real NBA players do it.",
+	},
+	{
+		n: 1917,
+		date: "2026-12-23",
+		text: "3D games: the referees work the game like an NBA crew. Three of them split the floor, one under the basket and two up top, and trade jobs as the ball goes the other way. A raised fist stops play for a foul and an open hand for anything else, then the one who made the call shows what it was, reports it to the table and hands the ball in. They put three fingers up on a three and both arms when it drops, and they walk, jog and stay out of the players' way like real people.",
+	},
+	{
+		n: 1916,
+		date: "2026-12-23",
+		text: "3D games: a man who gets dunked on goes down and gets up like a real player now. If he stays on his feet, he staggers back a few steps before he catches his balance.",
+	},
+	{
+		n: 1915,
+		date: "2026-12-23",
+		text: '3D games: the sound is rebuilt to sound like an NBA game on TV. The crowd is minutes of real arena crowds now instead of short loops, so it rises and falls like one. The arena plays beats under possessions and gets "DE-FENSE" going, the refs\' whistles match real NBA whistles, and you can hear shoes, players and coaches shouting on the floor. Turn it on with the speaker button in a 3D game.',
+	},
+	{
 		n: 1914,
 		date: "2026-12-23",
 		text: "3D games look a little sharper on most phones and are less work to draw. The picture has up to a third more pixels in it, and the game now sends the graphics chip half as many instructions for every frame, with no more memory used. Computers get the lighter half too. If a phone can't keep up with the sharper picture, it goes back to the size it had before by itself.",

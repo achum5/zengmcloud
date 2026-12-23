@@ -61,7 +61,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // leaning out, narrow ones between them (its build_flare); Oklahoma City's four
 // edge to edge under a band out over their tops, more under them facing in,
 // one over each end (its build_wrap); Houston's one screen right round a box
-// with round corners, another round its inside (its build_sweep);
+// with round corners, another round its inside (its build_sweep); Minnesota's
+// four between open towers of steel, under a round band and a wider ring of truss
+// with the name on it (its build_hoop);
 // Indiana's long one, six more over the ends (its build_vault).
 export const BUILDING_BOARDS = [
 	"corners",
@@ -82,6 +84,7 @@ export const BUILDING_BOARDS = [
 	"flare",
 	"wrap",
 	"sweep",
+	"hoop",
 	"vault",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
@@ -106,6 +109,8 @@ export const BOARD_MATERIALS = [
 	"gold",
 	"plate",
 	"back",
+	"truss",
+	"letters",
 ] as const;
 type BoardMaterial = (typeof BOARD_MATERIALS)[number];
 const ALBEDO: Record<BoardMaterial, string> = {
@@ -121,8 +126,11 @@ const ALBEDO: Record<BoardMaterial, string> = {
 	gold: "#bcb39a",
 	plate: "#a7a69f",
 	back: "#5c6066",
+	truss: "#e4e3dd",
+	letters: "#000000",
 };
 const SCREEN = BOARD_MATERIALS.indexOf("screen");
+const LETTERS = BOARD_MATERIALS.indexOf("letters");
 const N = BOARD_MATERIALS.length;
 
 export type BoardRegion = {
@@ -232,6 +240,7 @@ const FILES: Record<BoardFile, number> = {
 	sweep: 1,
 	vault: 1,
 	clocks: 1,
+	hoop: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {
@@ -351,13 +360,24 @@ vec3 tone(vec3 c) {
 ${SCREEN_GLSL}
 void main() {
 	vec3 c;
-	if (vMat == ${SCREEN}) {
+	if (vMat == ${SCREEN} || vMat == ${LETTERS}) {
 		// (Nothing from behind: one on a wall of the near side's stands, when
 		// those aren't drawn.)
-		if (dot(vN, uEye - vW) < 0.0) {
+		if (vMat == ${SCREEN} && dot(vN, uEye - vW) < 0.0) {
 			discard;
 		}
 		c = texture(uAtlas, vUv).rgb;
+		if (vMat == ${LETTERS}) {
+			// (Letters on their own: seen through round them, from behind
+			// their dark backs.)
+			if (max(c.r, max(c.g, c.b)) < 0.22) {
+				discard;
+			}
+			if (dot(vN, uEye - vW) < 0.0) {
+				o = vec4(vec3(0.02), 1.0);
+				return;
+			}
+		}
 		// Its LEDs: each pixel of the picture a lit dot with dark between,
 		// seen only where a pixel is several of the screen's across.
 		vec2 px = vUv * uPx;

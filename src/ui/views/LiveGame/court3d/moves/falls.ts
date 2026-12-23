@@ -111,6 +111,18 @@ export const TAKES = {
 		],
 		free: 230,
 	},
+	// Knocked back and still on his feet: held back there, his arms out, as
+	// they step back under him, and up over them as he has them there. (His
+	// legs are his own steps': see balance.ts.)
+	reel: {
+		film: "down",
+		clock: [
+			[0, 5.8],
+			[200, 6.3],
+			[600, 5.2],
+		],
+		free: 0,
+	},
 } as const satisfies Record<
 	string,
 	{
@@ -124,20 +136,26 @@ export type TakeName = keyof typeof TAKES;
 // One man's going: which, the way he faced as it began (radians), how much
 // further round than the filmed man he is thrown as he goes (radians, to
 // his right), and how long he stays as he is on the floor, over how long
-// the filmed man did.
+// the filmed man did. (`ms`: all of it taken over this long instead.)
 export type Fell = {
 	take: TakeName;
 	yaw: number;
 	round?: number;
 	rest?: number;
+	ms?: number;
 };
 
-export const fellMs = ({ take, rest = 0 }: Fell): number =>
-	TAKES[take].clock.at(-1)![0] + rest;
+export const fellMs = ({ take, rest = 0, ms }: Fell): number =>
+	ms ?? TAKES[take].clock.at(-1)![0] + rest;
 export const freeMs = ({ take, rest = 0 }: Fell): number =>
 	TAKES[take].free + rest;
 // (The film's frame `ms` into it.)
-const frameAt = ({ take, rest = 0 }: Fell, ms: number): number => {
+const frameAt = (fell: Fell, into: number): number => {
+	const { take, rest = 0 } = fell;
+	const ms =
+		fell.ms === undefined
+			? into
+			: (into * TAKES[take].clock.at(-1)![0]) / fell.ms;
 	const t: { clock: readonly (readonly [number, number])[]; rest?: number } =
 		TAKES[take];
 	const from = t.rest ?? Infinity;

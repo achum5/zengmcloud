@@ -3142,11 +3142,15 @@ elif not SHELL:
     # hubs over the middle of the floor, "x" ft either way from center court and
     # "pitch" apart; from each hub on, "spokes" more fan out round its end of the
     # building like a wheel's, rings at "rings" (feet out) from one to the next.
+    # (TRUSS_AT, TRUSS_GRID_AT: where each is, in feet either way from center
+    # court, where they aren't evenly apart.)
     # Under each hub a low beam across the whole building, a shallow V: how
     # high in the middle and at its ends ("tie"), its posts fanned up to the
     # trusses.)
     HUBS = SPEC.get("TRUSS_HUBS")
-    if HUBS:
+    if SPEC.get("TRUSS_AT"):
+        TRUSS_X = [CX + x for x in SPEC["TRUSS_AT"]]
+    elif HUBS:
         _n = int(round(2 * HUBS["x"] / HUBS["pitch"]))
         TRUSS_X = [CX - HUBS["x"] + 2 * HUBS["x"] * i / _n for i in range(_n + 1)]
     else:
@@ -3288,7 +3292,8 @@ elif not SHELL:
     # as deep - a space frame of steel, not ribs; TRUSS_GRID_Y ft apart.)
     if SPEC.get("TRUSS_GRID"):
         GRID_Y = SPEC.get("TRUSS_GRID_Y", 42.0)
-        for y in [25.0 + GRID_Y * j for j in range(-4, 5)]:
+        GRID_AT = [25.0 + y for y in SPEC.get("TRUSS_GRID_AT", [GRID_Y * j for j in range(-4, 5)])]
+        for y, y_next in zip(GRID_AT, [*GRID_AT[1:], BY1]):
             if not BY0 + 12 < y < BY1 - 12:
                 continue
             for z in (TOP, BOT):
@@ -3300,8 +3305,8 @@ elif not SHELL:
                 beam("steel", (xm, y, TOP - sm), (xb, y, BOT - sb), 0.6, 0.6)
                 beam("steel", (xm, y, BOT - sm), (xm, y, TOP - sm), 0.5, 0.5)
                 # (Across the bay's foot, corner to corner.)
-                if y + GRID_Y < BY1 - 12:
-                    beam("steel", (xa, y, BOT - sa), (xb, y + GRID_Y, BOT - sag(xb, y + GRID_Y)), 0.4, 0.4)
+                if y_next < BY1 - 12:
+                    beam("steel", (xa, y, BOT - sa), (xb, y_next, BOT - sag(xb, y_next)), 0.4, 0.4)
     if HUBS:
         for sd in (-1, 1):
             hx, r0 = CX + sd * HUBS["x"], HUBS["r"]

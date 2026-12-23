@@ -1,0 +1,215 @@
+import { assert, describe, test } from "vitest";
+import { crewAt, crewFor } from "./crew.ts";
+import { ballSpot, lastIndex } from "./crewSense.ts";
+import type { CourtTimeline } from "./director.ts";
+import { cameraCuts, fastAt, offenseAt, shownAt, whereIs } from "./evaluate.ts";
+import { atBreakOfficial, atThrowIn, COURT_H, COURT_W } from "./geometry.ts";
+import { officialsAt, officialsPlanAt } from "./officials.ts";
+import { depthOf, strongOf } from "./officialsPlan.ts";
+import { compile, gidOf } from "./testGame.ts";
+
+const CREW = [0, 1, 2] as const;
+const games = new Map<string, CourtTimeline>();
+const game = (seed: string): CourtTimeline => {
+	let tl = games.get(seed);
+	if (!tl) {
+		games.set(seed, (tl = compile(seed).tl));
+	}
+	return tl;
+};
+const refsOf = (seed: string) =>
+	crewFor(gidOf(seed), undefined, undefined).filter((m) => m.role === "ref");
+const median = (xs: number[]) =>
+	xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+
+// The three of them, measured on film of an NBA crew (an uncut final, 1080p
+// from the TV seat): where the lead, the slot and the trail are with the ball
+// set up in the frontcourt.
+describe("3D officials", () => {
+	test("each is where NBA film has him, half court: lead, slot and trail", () => {
+		const lead: number[] = [];
+		const slot: number[] = [];
+		const trail: number[] = [];
+		let inLane = 0;
+		let table = 0;
+		let across = 0;
+		const tl = game("a");
+		for (let t = 5000; t < 900_000; t += 400) {
+			const type = tl.beats[lastIndex(tl.beats, t, (b) => b.preStart)]?.type;
+			if (!type?.startsWith("fga")) {
+				continue;
+			}
+			const team = offenseAt(tl, t);
+			// (Set up a while: not still coming up the floor.)
+			if (
+				[0, 1500, 3000].some(
+					(ago) =>
+						offenseAt(tl, t - ago) !== team ||
+						depthOf(team, ballSpot(tl, t - ago)) > 34,
+				)
+			) {
+				continue;
+			}
+			const s = officialsPlanAt(tl, t);
+			const at = officialsAt(tl, t);
+			lead.push(-depthOf(team, at[s.lead]!));
+			slot.push(depthOf(team, at[s.slot]!));
+			trail.push(depthOf(team, at[s.trail]!));
+			inLane += Math.abs(at[s.lead]!.y - COURT_H / 2) < 8 ? 1 : 0;
+			table += s.side > 0 ? 1 : 0;
+			// (Off on his own on the far side of the floor from the other two -
+			// but for a moment as he takes over there.)
+			across += strongOf(s.side, at[s.slot]!) < 0 ? 1 : 0;
+		}
+		assert.isAbove(lead.length, 100);
+		assert.closeTo(median(lead), 2.1, 1);
+		assert.closeTo(median(slot), 19.7, 2.5);
+		assert.closeTo(median(trail), 32, 4);
+		assert.isAbove(across / slot.length, 0.9);
+		assert.isBelow(inLane / lead.length, 0.15);
+		assert.isAbove(table / lead.length, 0.55);
+	}, 120_000);
+
+	test("his planted foot stays where it is, and he never goes through a man", () => {
+		const tl = game("a");
+		const refs = refsOf("a");
+		const cuts = cameraCuts(tl);
+		let through = 0;
+		let frames = 0;
+		let was: ReturnType<typeof crewAt>["states"] | undefined;
+		for (let t = 5000; t < 400_000; t += 33) {
+			const now = crewAt(tl, t, refs).states;
+			const cut = cuts.some((c) => c > t - 60 && c <= t + 20);
+			const men = [...tl.tracks.values()]
+				.filter((tr) => shownAt(tl, tr.pid, t))
+				.map((tr) => whereIs(tl, tr.pid, t));
+			now.forEach((r, i) => {
+				frames += 1;
+				through += men.some((p) => Math.hypot(p.x - r.x, p.y - r.y) < 1)
+					? 1
+					: 0;
+				r.feet?.forEach((f, k) => {
+					const q = was?.[i]?.feet?.[k];
+					if (!cut && q?.down && f.down) {
+						assert.isBelow(
+							Math.hypot(f.x - q.x, f.y - q.y),
+							0.05,
+							`${r.pid} ${t}`,
+						);
+					}
+				});
+			});
+			was = now;
+		}
+		assert.isBelow(through / frames, 0.0025);
+	}, 240_000);
+
+	test("the lead and the trail trade ends as the ball does, none of them the length of the floor twice", () => {
+		const tl = game("b");
+		let trades = 0;
+		for (const [t] of tl.poss) {
+			if (t < 10_000) {
+				continue;
+			}
+			const type = tl.beats[lastIndex(tl.beats, t, (b) => b.preStart)]?.type;
+			if (type !== "drb" && type !== "stl") {
+				continue;
+			}
+			const a = officialsPlanAt(tl, t - 100);
+			const b = officialsPlanAt(tl, t + 100);
+			if (a.slot === b.slot && a.side === b.side) {
+				assert.strictEqual(b.lead, a.trail, `${t}`);
+				assert.strictEqual(b.trail, a.lead, `${t}`);
+				trades += 1;
+			}
+		}
+		assert.isAbove(trades, 20);
+	}, 120_000);
+
+	// The ball tossed to an official after a whistle, or over a timeout, is
+	// never left hanging there for him: he has it in his hands, and gives it
+	// to the man taking it out.
+	test("the ball goes in out of an official's hands", () => {
+		let handed = 0;
+		let there = 0;
+		let breaks = 0;
+		let held = 0;
+		for (const seed of ["a", "b"]) {
+			const tl = game(seed);
+			const refs = refsOf(seed);
+			const has = (t: number, x: number, y: number) =>
+				crewAt(tl, t, refs).states.some(
+					(r) => r.holding && Math.hypot(r.x - x, r.y - y) < 2,
+				);
+			tl.ball.forEach((s, i) => {
+				if (s.kind !== "fly" || "pid" in s.to || !("pid" in s.from)) {
+					return;
+				}
+				const { x, y } = s.to;
+				if (atThrowIn(s.to)) {
+					handed += 1;
+					const to = tl.ball
+						.slice(i + 1)
+						.find((g) => g.kind === "fly" && "pid" in g.to);
+					assert.isTrue(to?.kind === "fly" && !("pid" in to.from));
+					there += has(s.t1 + 150, x, y) ? 1 : 0;
+				} else if (atBreakOfficial(s.to)) {
+					breaks += 1;
+					held += has((s.t1 + tl.ball[i + 1]!.t0) / 2, x, y) ? 1 : 0;
+				}
+			});
+		}
+		assert.isAbove(handed, 10);
+		assert.isAtLeast(there, handed * 0.95);
+		assert.isAbove(breaks, 6);
+		assert.strictEqual(held, breaks);
+	}, 120_000);
+
+	test("a foul gets a fist, anything else an open hand; a three tried an arm up", () => {
+		let fists = 0;
+		let hands = 0;
+		let tried = 0;
+		let threes = 0;
+		for (const seed of ["a", "b"]) {
+			const tl = game(seed);
+			const refs = refsOf(seed);
+			const doing = (t: number) =>
+				crewAt(tl, t, refs).states.map((r) => r.anim);
+			for (const f of tl.fx) {
+				if (f.kind !== "whistle" || fastAt(tl, f.t) > 1.01) {
+					continue;
+				}
+				if (f.call === "foul" || f.call === "shootingFoul") {
+					assert.include(doing(f.t + 400), "signalUp", `${seed} ${f.t}`);
+					fists += 1;
+				} else if (f.call === "out" || f.call === "travel") {
+					assert.include(doing(f.t + 400), "signalStop", `${seed} ${f.t}`);
+					hands += 1;
+				}
+			}
+			for (const b of tl.beats) {
+				if (b.type === "fgaTp") {
+					threes += 1;
+					tried += doing(b.actionStart + 500).includes("signalTry") ? 1 : 0;
+				}
+			}
+		}
+		assert.isAbove(fists, 6);
+		assert.isAbove(hands, 6);
+		assert.isAtLeast(tried, threes * 0.7);
+	}, 120_000);
+
+	test("at the tip the other two are out by a sideline each, whoever is to win it", () => {
+		for (const seed of ["a", "b", "c"]) {
+			const tl = game(seed);
+			const toss = tl.fx.find((f) => f.kind === "toss")!;
+			const at = officialsAt(tl, toss.t - 200);
+			const two = CREW.filter(
+				(r) => Math.hypot(at[r]!.x - COURT_W / 2, at[r]!.y - COURT_H / 2) > 6,
+			).map((r) => at[r]!);
+			assert.strictEqual(two.length, 2);
+			assert.isAbove(Math.abs(two[0]!.y - two[1]!.y), 40);
+			assert.closeTo(two[0]!.x + two[1]!.x, COURT_W, 2);
+		}
+	}, 120_000);
+});

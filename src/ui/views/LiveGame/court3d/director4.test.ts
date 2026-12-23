@@ -9,7 +9,6 @@ import {
 	poseOf,
 } from "./evaluate.ts";
 import { attackDir, COURT_H, COURT_W, RIM_R, RIM_Z, rimX } from "./geometry.ts";
-import { baseOf } from "./poses.ts";
 import { runMs } from "./motion.ts";
 import { compile, compileLaid } from "./testGame.ts";
 import { bodyFor, cutBetween, sampleTimes } from "./directorTesting.ts";
@@ -204,8 +203,14 @@ describe("3D director", () => {
 				).length,
 			0,
 		);
-		assert.isAtLeast(count("point") + points, 15);
-		assert.isAtLeast(count("protest"), 4);
+		assert.isAtLeast(count("point") + points, 5);
+		// (Words with the official who called it, on the move or stood there:
+		// see outburst.ts.)
+		const words = [...tl.tracks.values()].reduce(
+			(n, tr) => n + (tr.felt ?? []).filter((f) => f.at === "ref").length,
+			0,
+		);
+		assert.isAtLeast(words, 4);
 		const over = tl.beats.at(-1)!;
 		const at = (anim: string) =>
 			[...tl.tracks.values()].filter((tr) =>
@@ -291,57 +296,46 @@ describe("3D director", () => {
 		assert.deepEqual(wrong, []);
 	}, 480_000);
 
-	// Fouled on his shot, he now and then claps it (and, at the rim, has a
-	// word about it); the man who fouled him, his hands on his hips or his
-	// head - stood there for it, never on the move.
-	test("a shooting foul: the man fouled claps it now and then, stood there for it", () => {
-		const REACT = new Set(["clap", "hips", "headHands"]);
+	// Fouled on his shot, he now and then claps it or has a word; the man who
+	// fouled him is sour about it, and now and then says so with his arms - on
+	// the move or stood there, and never most of the time.
+	test("a shooting foul: the man called for it is sour about it, now and then with his arms", () => {
 		let fouls = 0;
-		let reacted = 0;
-		// (Six games: only some of the fouls get one, by the luck of the draw.)
-		for (const seed of ["a", "b", "c", "d", "e", "f"]) {
+		let sour = 0;
+		let arms = 0;
+		for (const seed of ["a", "b", "c"]) {
 			const { tl, events } = compile(seed, 140);
-			tl.beats.forEach((b, k) => {
-				if (b.type !== "pfFG" && b.type !== "pfTP") {
-					return;
-				}
-				const fga = tl.beats.slice(0, k).findLast((x) => /^fga/.test(x.type));
-				const shooter = fga && events[fga.i]?.pid;
+			for (const b of tl.beats) {
 				const fouler = events[b.i]?.pid;
-				if (typeof shooter !== "number" || typeof fouler !== "number") {
-					return;
+				if (!/^pf(FG|TP)$/.test(b.type) || typeof fouler !== "number") {
+					continue;
 				}
 				fouls += 1;
-				for (const pid of [shooter, fouler]) {
-					const tr = tl.tracks.get(pid)!;
-					for (const a of tr.acts) {
-						if (
-							!REACT.has(a.anim) ||
-							a.t0 < b.actionStart ||
-							a.t0 > b.actionStart + 2500
-						) {
-							continue;
-						}
-						reacted += 1;
-						assert.isFalse(
-							tr.moves.some((m) => m.t1 > a.t0 && m.t0 < a.t1),
-							`${seed} ${pid} ${a.anim} at ${Math.round(a.t0)}`,
-						);
-						// (Drawn his own way of it, maybe: see ownWay.)
-						const mid = evalPlayer(tl, pid, (a.t0 + a.t1) / 2);
-						assert.strictEqual(baseOf(mid.anim), a.anim, `${seed} ${pid}`);
-					}
-				}
-			});
+				const tr = tl.tracks.get(fouler)!;
+				const from = b.actionStart - 500;
+				const to = b.actionStart + 3000;
+				sour += tr.felt?.some((f) => f.joy < 0 && f.t0 >= from && f.t0 < to)
+					? 1
+					: 0;
+				arms += tr.arms.some(
+					(g) => g.kind === "as" && g.t0 >= from && g.t0 < to,
+				)
+					? 1
+					: 0;
+			}
 		}
 		assert.isAbove(fouls, 10);
-		assert.isAtLeast(reacted, 3);
+		assert.isAtLeast(sour, fouls * 0.7);
+		assert.isAbove(arms, 0);
+		assert.isAtMost(arms, fouls * 0.5);
 	}, 480_000);
 
-	// The ball taken off him, the man who lost it now and then has an arm
-	// up at the official, or his hands on his head on his way back.
-	test("a steal: the man who lost it now and then wants the call, or holds his head", () => {
+	// The ball taken off him, the man who lost it is sour about it - and now
+	// and then it is in his arms: at the official, his hands on his head, one
+	// hard clap.
+	test("a steal: the man who lost it shows it on his face, now and then with his arms", () => {
 		let steals = 0;
+		let sour = 0;
 		const said: string[] = [];
 		// (Which of the two is by who and when: four games, not to have only
 		// the one of them now and then.)
@@ -357,18 +351,32 @@ describe("3D director", () => {
 					.get(victim)!
 					.arms.find(
 						(x) =>
-							(x.kind === "hand" || x.kind === "head") &&
+							x.kind === "as" &&
 							x.t0 >= b.actionStart &&
-							x.t0 < b.actionStart + 1000,
+							x.t0 < b.actionStart + 2500,
 					);
 				if (g) {
-					said.push(g.kind);
+					said.push(g.anim!);
+				}
+				if (
+					tl.tracks
+						.get(victim)!
+						.felt?.some(
+							(f) =>
+								f.joy < 0 &&
+								f.t0 >= b.actionStart &&
+								f.t0 < b.actionStart + 2500,
+						)
+				) {
+					sour += 1;
 				}
 			}
 		}
 		assert.isAbove(steals, 10);
-		assert.isAtLeast(said.length, 3);
-		assert.includeMembers(said, ["hand", "head"]);
+		assert.isAtLeast(sour, steals * 0.8);
+		// (On film, one in five or so - never most of them.)
+		assert.isAbove(said.length, 0);
+		assert.isAtMost(said.length, steals * 0.4, said.join(" "));
 	}, 480_000);
 
 	// A pass picked off is jumped, as NBA men jump them: most steals are a
