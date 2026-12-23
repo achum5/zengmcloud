@@ -2231,6 +2231,12 @@ const CRASH_LAG = 220;
 // jumper's from this long (ms) after the shooter gathers it - see
 // crashTheGlass.)
 const FT_PLAY_LEAD = 250;
+// (The one before done with, how long till the official gives him the ball for
+// the next, ms; how far off to a side of him it comes down, of how far it would
+// have gone; and up off the floor into his hands, ms.)
+const FT_AGAIN = 1000;
+const FT_COMES_OFF = 0.3;
+const OFFICIAL_TAKES = 380;
 // ... the shooter's men up top at this pace (ft/s, his own draw between):
 // eased about, not on their way back. (NBA tracking, 6 games, the shooting
 // team's men out past 20 ft while a free throw is up: going a median 1.5
@@ -9175,6 +9181,14 @@ class Director {
 			return { x: p.x, y: p.y, z: 3.5 };
 		}
 		return this.ballAt;
+	}
+
+	// Up off the floor at `t` into the hands of the official who is there for
+	// it, at `at`: his till he gives it up. When he has it.
+	private officialTakes(t: number, at: Pt3): number {
+		this.fly(t, t + OFFICIAL_TAKES, this.ballAt, at);
+		this.official = { ...at };
+		return t + OFFICIAL_TAKES;
 	}
 
 	// Let go of the ball wherever it is: it drops to the floor and sits.
@@ -21085,19 +21099,24 @@ class Director {
 	// In: out of the net to the floor (the play at the rim from t0), up off
 	// it as hard as it came down (less what the hardwood takes), a smaller
 	// hop, and away to `settle`. Returns when it comes to rest.
-	private dropThrough(t0: number, play: ShotPlay, settle: Pt): number {
+	private dropThrough(
+		t0: number,
+		play: ShotPlay,
+		settle: Pt,
+		hops = 2,
+	): number {
 		const pts = play.pts;
 		const n = pts.length;
 		const out = t0 + (n / 3 - 1) * SAMPLE_MS;
 		const down = 0.75 * play.end.v.z;
 		const h0 = Math.max(0.8, Math.min(3.4, (down * down) / (2 * GRAVITY)));
-		const end = out + this.bounceSpan(h0, 2, 1150);
+		const end = out + this.bounceSpan(h0, hops, hops > 1 ? 1150 : 650);
 		this.bounce(
 			out,
 			end,
 			{ x: pts[n - 3]!, y: pts[n - 2]!, z: pts[n - 1]! },
 			settle,
-			2,
+			hops,
 			h0,
 		);
 		return end;
@@ -26635,7 +26654,10 @@ class Director {
 			// Tossed back out to the official.
 			this.fly(T, T + 650, this.ballOrigin(), official);
 			this.official = { ...official };
-			ready = T + 1000;
+			ready = T + FT_AGAIN;
+		} else {
+			// (His already, off the one before: see officialTakes.)
+			ready = T + FT_AGAIN;
 		}
 		// He bounces it in, and the shooter goes through his routine - his own,
 		// the same every trip to the line (see ftRoutine) - then sets, shoots
@@ -26750,7 +26772,7 @@ class Director {
 		});
 		// On the lane: with another to come, stood easy watching it - hands on
 		// his hips, on his knees, or just stood there, each as he feels like
-		// (the ball dead: see stoppedLife in evaluate.ts); on the last, stood
+		// (the ball dead: see atEase.ts); on the last, stood
 		// easy till the shooter has it, then - each in his own time - set, down
 		// in his legs, hands out in front, and as it leaves his hand, in to box
 		// out.
@@ -26841,21 +26863,35 @@ class Director {
 			}
 		}
 		if (made) {
-			const settle = { x: rimX(team) - dir * 2.5, y: 25 + this.rand(-2, 2) };
+			// (Another to come: down through the net and up off the floor into
+			// the hands of the official, back in for it.)
+			const off = this.rand(-2, 2);
+			const settle = more
+				? { x: official.x, y: official.y + off * FT_COMES_OFF }
+				: { x: rimX(team) - dir * 2.5, y: 25 + off };
 			let still = at + 700;
 			if (play) {
-				still = this.dropThrough(play.t0, play.found.play, settle);
+				still = this.dropThrough(
+					play.t0,
+					play.found.play,
+					settle,
+					more ? 1 : 2,
+				);
 			} else {
 				const top = rimPt(team, 0.35);
 				this.fly(at, at + 140, top, rimPt(team, -2.3));
 				this.bounce(at + 140, at + 800, rimPt(team, -2.3), settle, 2, 1.8);
+				still = at + 800;
+			}
+			if (more) {
+				still = this.officialTakes(still, official);
 			}
 			this.effect("swish", at + 20, { rim: attacks(team) });
 			// The last one in: his team gets back, as off any basket.
 			if (!more) {
 				this.backAfterMake(team, at, at + 700, i);
 			}
-			// (Another to come: on once it has come to rest, to go back out.)
+			// (Another to come: on once it is his again.)
 			this.beat(
 				i,
 				e.type,
@@ -26867,8 +26903,11 @@ class Director {
 				this.offense = other(team);
 			}
 		} else if (more) {
-			// Off the rim and away - nobody goes after it with another to come.
-			const away = { x: rimX(team) - dir * 3, y: 25 + this.rand(-4, 4) };
+			// Off the rim, and the official has it, with another to come.
+			const away = {
+				x: official.x,
+				y: official.y + this.rand(-4, 4) * FT_COMES_OFF,
+			};
 			let still = at + 700;
 			if (play) {
 				const end = play.found.play.end;
@@ -26879,6 +26918,7 @@ class Director {
 				this.effect("clank", at, { rim: attacks(team) });
 				this.bounce(at, at + 700, target, away, 2, 1.6);
 			}
+			still = this.officialTakes(still, official);
 			this.beat(i, e.type, at, Math.max(at + 650, still, fives));
 			this.phase = "ft";
 		} else if (play) {

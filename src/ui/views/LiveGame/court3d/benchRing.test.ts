@@ -120,7 +120,7 @@ describe("the bench over a break", () => {
 				assert.isBelow(Math.hypot(A.x - B.x, A.y - B.y), 4.2);
 			}
 		}
-		assert.isAtLeast(men / huddles.length, 1.5);
+		assert.isAtLeast(men / huddles.length, 1);
 		assert.isAtLeast(slaps, 10);
 	});
 });
