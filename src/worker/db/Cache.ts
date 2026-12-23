@@ -158,8 +158,8 @@ export const STORES: Store[] = [
 ];
 const AUTO_FLUSH_INTERVAL = 4000; // 4 seconds
 
-// See flushIfHeavy: two busy college nights' box scores and replays, about 50 MB.
-const MAX_HELD_TILL_SAVED = 400;
+// See flushIfHeavy: a busy college night's box scores and replays, about 100 MB (174 replays were 91 MB in the DBA, 2026-12-23).
+const MAX_HELD_TILL_SAVED = 200;
 
 // SCHOOLS' ROWS (the college level): a school is a row of the pro teams
 // store, and its season and its team stats rows of the pro teamSeasons and
