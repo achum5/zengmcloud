@@ -35,14 +35,15 @@ const rosterUrl = (x: { abbrev: string; tid: number }) =>
 	helpers.leagueUrl(["roster", `${x.abbrev}_${x.tid}`]);
 
 // "2nd of 6, DUR leads", "1st of 5", "Committed".
-export const Standing = ({ r }: { r: RecruitRow }) => {
+// (split: the school in the lead under your place, for a narrow column.)
+export const Standing = ({ r, split }: { r: RecruitRow; split?: boolean }) => {
 	const leader = r.schools[0];
 	if (r.committedToYou) {
 		return <span className="text-success fw-bold">Committed</span>;
 	}
 	if (r.committed) {
 		return (
-			<span className="text-nowrap">
+			<span className={split ? undefined : "text-nowrap"}>
 				Committed to <a href={rosterUrl(r.committed)}>{r.committed.abbrev}</a>
 			</span>
 		);
@@ -66,7 +67,7 @@ export const Standing = ({ r }: { r: RecruitRow }) => {
 			}
 		>
 			{helpers.ordinal(r.place)} of {r.suitors}
-			{r.place > 1 && leader ? (
+			{!split && r.place > 1 && leader ? (
 				<>
 					, <a href={rosterUrl(leader)}>{leader.abbrev}</a> leads
 				</>

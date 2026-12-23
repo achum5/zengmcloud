@@ -57,7 +57,13 @@ import {
 	SHOE_UNIT,
 } from "./meshGl.ts";
 import type { Body } from "./poses.ts";
-import { type ShoeArt, shoeArtFor, shoeTopOf } from "./shoeArt.ts";
+import {
+	SEAM_ON_DARK,
+	type ShoeArt,
+	shoeArtFor,
+	shoeTopOf,
+} from "./shoeArt.ts";
+import { SHOE_LONG } from "./shoeLook.ts";
 import { SHOE_GLSL } from "./shoeLook.ts";
 import { STAFF_GARB, STAFF_PAINT, STAFF_TIE } from "./staffWear.ts";
 import {
@@ -272,12 +278,14 @@ const names = [
 	// u0, a row of the sheet on the big one, how many times it is shrunk
 	"SHEET1",
 	// His shoe and a real shoe's picture on it (see shoeArt.ts): how high
-	// it stands at its collar, the picture's width and height (0: none);
+	// it stands at its collar, the picture's width (0: none) and height (less
+	// than 0: it says whose color each place is, not which);
 	// and how high again as a share of his height - less than 0 on canvas
 	// shoes, not leather
 	"SHOE_ART",
 	// The stripes round the top of his socks: how many, the first's color and
-	// the second's (each 0xRRGGBB); -
+	// the second's (each 0xRRGGBB); 1 if there are marks on his gear (see
+	// gearMarks.ts)
 	"SOCK",
 	// WHAT HE WEARS ON HIS ARMS AND LEGS (see worn.ts): each piece's place
 	// along the limb, its color (0xRRGGBB and 1 more, 0 none), what it is made
@@ -569,6 +577,7 @@ uniform sampler2D uSheet;
 uniform sampler2D uArt;
 uniform sampler2D uPrint;
 uniform sampler2D uShoe;
+uniform sampler2D uMarks;
 uniform vec4 uP[${NP}];
 uniform vec3 uT[${(TURN_STEPS + 1) * 3}];
 uniform int uN;
@@ -1666,8 +1675,10 @@ ${WORN_GLSL}${SHOE_GLSL}void torsoAt(float U_, float S, float F) {
 		}
 		float edge = min(dArm, dNeck);
 		if (staffTop) {
-			// (Cut where it is cut: its trim along its own edges.)
-			edge = garbEdge * uP[MISC].w;
+			// (Cut where it is cut: its trim along its own edges - and all of
+			// it cloth, a pixel only partly on it read as past its edge too:
+			// his skin there was a dotted line down the edges of his jacket.)
+			edge = max(0.0, garbEdge) * uP[MISC].w;
 		}
 		// (Round his neck, its own width if the picture says how it is cut -
 		// see sculpt.ts Cut. Its neck's trim or its armholes', whichever he
@@ -1827,33 +1838,22 @@ ${WORN_GLSL}${SHOE_GLSL}void torsoAt(float U_, float S, float F) {
 // painted, 0-255; a how much of it there is.)
 vec4 shoeArtColor(float u, float v) {
 	float W = uP[SHOE_ART].y;
-	float Hh = uP[SHOE_ART].z;
-	float px = clamp(u * W - 0.5, 0.0, W - 1.0);
-	float py = clamp((1.0 - v) * Hh - 0.5, 0.0, Hh - 1.0);
-	float x0 = floor(px);
-	float y0 = floor(py);
-	float x1 = min(W - 1.0, x0 + 1.0);
-	float y1 = min(Hh - 1.0, y0 + 1.0);
-	float fx = px - x0;
-	float fy = py - y0;
-	vec4 c00 = texelFetch(uShoe, ivec2(int(x0), int(y0)), 0);
-	vec4 c10 = texelFetch(uShoe, ivec2(int(x1), int(y0)), 0);
-	vec4 c01 = texelFetch(uShoe, ivec2(int(x0), int(y1)), 0);
-	vec4 c11 = texelFetch(uShoe, ivec2(int(x1), int(y1)), 0);
-	float w00 = (1.0 - fx) * (1.0 - fy) * c00.a;
-	float w10 = fx * (1.0 - fy) * c10.a;
-	float w01 = (1.0 - fx) * fy * c01.a;
-	float w11 = fx * fy * c11.a;
-	float a = w00 + w10 + w01 + w11;
-	if (a < 0.004) {
+	float H = uP[SHOE_ART].x / max(abs(uP[SHOE_ART].w), 1e-4);
+	// (As small as he is seen: a pixel of him to about one of the picture's.)
+	float lod = max(0.0, log2(max(W * artPx / (${f1(SHOE_LONG)} * H), 1e-4)) - 0.4);
+	vec4 c = textureLod(uShoe, vec2(u, 1.0 - v), lod);
+	if (c.a < 0.004) {
 		return vec4(0.0);
 	}
-	return vec4(
-		(c00.rgb * w00 + c10.rgb * w10 + c01.rgb * w01 + c11.rgb * w11) * 255.0 / a,
-		a
-	);
+	if (uP[SHOE_ART].z < 0.0) {
+		// (Whose color it is: see shoeArt.ts shoePainted.)
+		vec3 of = uP[C_SHOE].rgb;
+		float seam = max(0.0, 1.0 - c.r - c.g - c.b) * ${f1(SEAM_ON_DARK * 255)}
+			* clamp((90.0 - dot(of, vec3(0.2126, 0.7152, 0.0722))) / 50.0, 0.0, 1.0);
+		return vec4(of * c.r + uP[C_ACCENT].rgb * c.g + uP[C_SOLE].rgb * c.b + seam, c.a);
+	}
+	return vec4(c.rgb * 255.0, c.a);
 }
-
 
 // Where a point of his trunk is: up his spine from his hips' middle, out to
 // his left, forward.
@@ -2070,7 +2070,7 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 				&& shoeUp > ${f1(CANVAS_STRIPE[0])} && shoeUp < ${f1(CANVAS_STRIPE[1])}
 			) {
 				c = uP[C_ACCENT].rgb;
-			} else if (!canvas && shoeTread >= 0.0) {
+			} else if (!canvas && shoeTread >= 0.0 && uP[SHOE_ART].y <= 0.0) {
 				shoeSole(t, shoeUp);
 			}
 		} else if (shoePart == ${SHOE_PART.panel}) {
@@ -2091,7 +2091,7 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		} else if (shoePart == ${SHOE_PART.tab}) {
 			c = uP[C_ACCENT].rgb;
 			shoeTab(h, H);
-		} else if (shoePart == ${SHOE_PART.upper} && !canvas) {
+		} else if (shoePart == ${SHOE_PART.upper} && !canvas && uP[SHOE_ART].y <= 0.0) {
 			c = shoeUpper(c, uP[C_ACCENT].rgb, t, h, tall, side, H, uP[SAME1].w > 0.5);
 		}
 		if (
@@ -2658,6 +2658,28 @@ const texture = (gl: WebGL2RenderingContext, filter: number): WebGLTexture => {
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 	return t;
 };
+// A REAL SHOE'S PICTURE (or the marks on his gear) onto the card, into the
+// texture bound, and shrunk to half again and again under it: read as small as
+// he is seen (see shoeArtColor, gearMarks.ts markOn).
+export const shoeArtImage = (gl: WebGL2RenderingContext, art: ShoeArt) => {
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.RGBA,
+		art.w,
+		art.h,
+		0,
+		gl.RGBA,
+		gl.UNSIGNED_BYTE,
+		art.data,
+	);
+	gl.generateMipmap(gl.TEXTURE_2D);
+	gl.texParameteri(
+		gl.TEXTURE_2D,
+		gl.TEXTURE_MIN_FILTER,
+		gl.LINEAR_MIPMAP_LINEAR,
+	);
+};
 // HIS TEAM'S PICTURE ONTO THE CARD, into the texture bound: each pixel's
 // color times how much of it there is (so that blending two, a clear one
 // adds none of its color), and the picture shrunk to half again and again
@@ -2759,6 +2781,7 @@ const start = (): Gl | null => {
 	gl.uniform1i(gl.getUniformLocation(shade, "uMC"), MESH_COL_UNIT);
 	gl.uniform1i(gl.getUniformLocation(shade, "uMZ"), MESH_COL_UNIT + 1);
 	gl.uniform1i(gl.getUniformLocation(shade, "uShoe"), SHOE_UNIT);
+	gl.uniform1i(gl.getUniformLocation(shade, "uMarks"), SHOE_UNIT + 1);
 	gl.useProgram(rim);
 	gl.uniform1i(gl.getUniformLocation(rim, "uC"), 0);
 	gl.uniform1i(gl.getUniformLocation(rim, "uL"), 1);
@@ -3072,6 +3095,8 @@ export const paintParams = (
 	col(U.C_PALM, pal.palm);
 	col(U.C_SOCK, pal.sock);
 	const stripes = pal.sockStripes;
+	// (On his uniform's gear only.)
+	const marks = look.street || outfit ? undefined : look.gear?.marks;
 	const hex = (c: RGB | undefined) =>
 		c
 			? Math.round(c[0]) * 65536 + Math.round(c[1]) * 256 + Math.round(c[2])
@@ -3081,6 +3106,7 @@ export const paintParams = (
 		stripes?.length ?? 0,
 		hex(stripes?.[0]),
 		hex(stripes?.[1] ?? stripes?.[0]),
+		on(marks !== undefined),
 	);
 	// (1 more: 0 is none.)
 	const worn = (c: RGB | undefined) => (c ? hex(c) + 1 : 0);
@@ -3167,7 +3193,7 @@ export const paintParams = (
 		U.SHOE_ART,
 		body.H * top,
 		shoe?.w ?? 0,
-		shoe?.h ?? 0,
+		(shoe?.h ?? 0) * (shoe?.paint ? -1 : 1),
 		shape === "canvas" ? -top : top,
 	);
 
@@ -3178,6 +3204,7 @@ export const paintParams = (
 		art: wraps && art ? art : undefined,
 		print,
 		shoe,
+		marks,
 	};
 };
 
@@ -3247,6 +3274,7 @@ export const glSculpt = (
 		art: artOn,
 		print,
 		shoe,
+		marks,
 	} = paintParams(cam, st, body, look, b, late, lineW, margin, ball);
 	const art = artOn;
 	const wraps = artOn ? b.wraps : undefined;
@@ -3280,26 +3308,20 @@ export const glSculpt = (
 		}
 		sheetTex = t ?? g.blank;
 	}
-	let shoeTex = g.blank;
-	if (shoe) {
-		let t = g.shoes.get(shoe);
-		if (!t) {
-			t = texture(gl, gl.NEAREST);
-			gl.texImage2D(
-				gl.TEXTURE_2D,
-				0,
-				gl.RGBA,
-				shoe.w,
-				shoe.h,
-				0,
-				gl.RGBA,
-				gl.UNSIGNED_BYTE,
-				shoe.data,
-			);
-			g.shoes.set(shoe, t);
+	const wornTex = (art: ShoeArt | undefined) => {
+		if (!art) {
+			return g.blank;
 		}
-		shoeTex = t;
-	}
+		let t = g.shoes.get(art);
+		if (!t) {
+			t = texture(gl, gl.LINEAR);
+			shoeArtImage(gl, art);
+			g.shoes.set(art, t);
+		}
+		return t;
+	};
+	const shoeTex = wornTex(shoe);
+	const marksTex = wornTex(marks);
 	let artTex = g.blank;
 	if (wraps && art) {
 		let t = g.arts.get(art);
@@ -3367,6 +3389,8 @@ export const glSculpt = (
 	gl.bindTexture(gl.TEXTURE_2D, printTex);
 	gl.activeTexture(gl.TEXTURE0 + SHOE_UNIT);
 	gl.bindTexture(gl.TEXTURE_2D, shoeTex);
+	gl.activeTexture(gl.TEXTURE0 + SHOE_UNIT + 1);
+	gl.bindTexture(gl.TEXTURE_2D, marksTex);
 	// His body from the mesh, first.
 	let drawn: MeshDrawn | undefined;
 	if (mesh) {

@@ -40,7 +40,7 @@ import type { FaceConfig } from "facesjs";
 import type { PlayerAppearance } from "./playerAppearance.ts";
 import type { Hurt } from "./hurtGear.ts";
 import type { PlayerGear, TeamGear } from "./playerGear.ts";
-import type { RealShoe } from "./realShoes.ts";
+import type { RealShoe, ShoesCommon } from "./realShoes.ts";
 import type { RealBalls } from "./realBall.ts";
 import type { RealTrophyShapes } from "./realTrophyShapes.ts";
 import type { ReactNode } from "react";
@@ -1396,6 +1396,10 @@ export type GameAttributesLeague = {
 	// The real shoes Real Team Info lists, by "brand/shoe" (see
 	// common/realShoes.ts): to pick from in Customize Player.
 	realShoeList: Record<string, RealShoe>;
+	// What the rest of the league wore, season by season (common/realShoes.ts
+	// "common"), and the marks on its gear (common/realGear.ts "marks").
+	realShoesCommon: ShoesCommon;
+	realGearMarks: Record<string, string>;
 	// The real game balls Real Team Info lists, by the season each came in
 	// (see common/realBall.ts): the 3D game's ball for a game's season.
 	realBalls: RealBalls;
@@ -2133,8 +2137,14 @@ export type DistributiveOmit<T, K extends keyof T> = T extends any
 export type CollegeCarousel = {
 	season: number;
 	sid: number;
+	// The schools that would hire him today.
 	offers: number[];
 	fired?: boolean;
+	// This offseason's open jobs and each one's interest in him (0-1): the
+	// odds it hires him if he applies.
+	openings?: { sid: number; interest: number }[];
+	// The ones he's applied for, decided once the pro playoffs are over.
+	applied?: number[];
 };
 
 export type OwnerMood = {

@@ -96,6 +96,8 @@ type Context = {
 	levelAt: (pct: number) => number;
 	schools: Map<number, School>;
 	winPct: Map<number, number>;
+	// Schools whose coach took another job this offseason (coachMove.ts).
+	coachLeft: Set<number>;
 };
 
 // (`sids`: only those schools' records, for one school's roster.)
@@ -126,6 +128,11 @@ const loadContext = async (
 			] ?? 50,
 		schools: new Map(schoolsList.map((s) => [s.sid, s])),
 		winPct,
+		coachLeft: new Set(
+			schoolsList.flatMap((s) =>
+				s.coachFrom?.season === season ? [s.coachFrom.sid] : [],
+			),
+		),
 	};
 };
 
@@ -188,6 +195,11 @@ const riskFor = async (p: Player, ctx: Context) => {
 		risk += 0.08;
 		reasons.push("Losing");
 		why.push({ text: "Unhappy with the team's performance", risk: 0.08 });
+	}
+	if (ctx.coachLeft.has(sid)) {
+		risk += 0.2;
+		reasons.push("Coach left");
+		why.push({ text: "His coach left", risk: 0.2 });
 	}
 	// College Difficulty (Alex 12-07): a coached school's players are
 	// likelier to leave when it's harder, less when easier.
@@ -441,6 +453,19 @@ export const openStayFor = async (sid: number) => {
 	for (const p of await returningPlayers(season)) {
 		if (p.school!.sid === sid && !p.stay) {
 			p.stay = await makeStay(p, ctx, new Map());
+			await idb.cache.players.put(p);
+		}
+	}
+};
+
+// A school's coach leaves while the screen is open: the computer decides for
+// the players he hadn't settled, who weigh his leaving (riskFor) when the
+// portal opens. Those who'd agreed to come back, or are going pro, do.
+export const closeStayFor = async (sid: number) => {
+	const season = g.get("season");
+	for (const p of await returningPlayers(season)) {
+		if (p.school!.sid === sid && p.stay && !p.stay.answer && !p.stay.draft) {
+			delete p.stay;
 			await idb.cache.players.put(p);
 		}
 	}

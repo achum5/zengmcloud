@@ -2270,7 +2270,9 @@ const afterDBStream = async ({
 		await applyRealShoes(await getMetaAttribute("realShoes"), (x) =>
 			league.setGameAttributes(x),
 		);
-		await applyRealGear(await getMetaAttribute("realGear"));
+		await applyRealGear(await getMetaAttribute("realGear"), (x) =>
+			league.setGameAttributes(x),
+		);
 		await applyRealTrophyShapes(
 			await getMetaAttribute("realTrophyShapes"),
 			(x) => league.setGameAttributes(x),

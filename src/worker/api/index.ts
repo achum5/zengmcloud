@@ -314,14 +314,14 @@ import {
 	nationalPictureIds,
 	parseNationalBroadcasts,
 } from "../../common/nationalBroadcasts.ts";
-import { realGearFor } from "../../common/realGear.ts";
+import { leagueGearFor } from "../util/realGear.ts";
 import {
 	parseRealTeamInfo,
 	realTeamInfoChecked,
 	refreshRealTeamInfo,
 } from "../core/league/realTeamInfoFile.ts";
 import { putHands } from "../util/courtHands.ts";
-import { realShoeFor } from "../../common/realShoes.ts";
+import { leagueShoeFor } from "../util/realShoes.ts";
 import {
 	placeBet as sportsbookPlaceBetCore,
 	placeBetSlip as sportsbookPlaceBetSlipCore,
@@ -512,6 +512,7 @@ import {
 } from "../core/collegeLevel/manage.ts";
 import type { SchoolRecruitAction } from "../core/collegeLevel/recruiting.ts";
 import { collegeBoardAction } from "../core/collegeLevel/actions.ts";
+import { applyForJob } from "../core/collegeLevel/carousel.ts";
 import { updateCollegeAwards } from "../core/collegeLevel/awards.ts";
 import { updateAwards as updateAwardsCore } from "../core/awards/updateAwards.ts";
 import {
@@ -2803,11 +2804,11 @@ const getPlayerFaces = async (
 		if (gear) {
 			result[key].gear = gear;
 		}
-		const realShoe = realShoeFor(p.realShoes, season ?? currentSeason);
+		const realShoe = leagueShoeFor(p, season ?? currentSeason, jerseyTid);
 		if (realShoe !== undefined) {
 			result[key].realShoe = realShoe;
 		}
-		const realGear = realGearFor(p.realGear, season ?? currentSeason);
+		const realGear = leagueGearFor(p, season ?? currentSeason, jerseyTid);
 		if (realGear) {
 			result[key].realGear = realGear;
 		}
@@ -3450,6 +3451,15 @@ const collegeSchoolRecruitAction = async (action: SchoolRecruitAction) => {
 		await updatePlayMenu();
 	}
 	await toUI("realtimeUpdate", [["playerMovement"]]);
+	return result;
+};
+
+// The coaching carousel: apply for an opening, or take it back.
+const collegeApplyForJob = async (sid: number) => {
+	const result = await applyForJob(sid);
+	await updatePlayMenu();
+	await updateStatus();
+	await toUI("realtimeUpdate", [["gameAttributes"]]);
 	return result;
 };
 
@@ -9441,6 +9451,7 @@ const api = {
 		triviaTeamCatalog,
 		triviaSpinQuestion,
 		collegeRecruitAction: collegeRecruitActionApi,
+		collegeApplyForJob,
 		collegeSchoolRecruitAction,
 		collegeFollowSchool,
 		setCollegeWatchOnly,

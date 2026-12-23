@@ -5,6 +5,7 @@ import type {
 } from "../../../../common/playerGear.ts";
 import type { Gear } from "./figure.ts";
 import type { RGB } from "./gameBall.ts";
+import { MARK_GLSL, MARK_OF } from "./gearMarks.ts";
 import { MESH_BONES, MESH_REST } from "./meshBody.ts";
 
 // WHAT HE WEARS ON HIS ARMS AND LEGS: an undershirt's sleeves, his sleeve, his
@@ -222,6 +223,61 @@ export const wornAt = (
 	}
 };
 
+// ---- the marks on them ----------------------------------------------------------
+
+// Where on a piece its marks are (which are whose: see gearMarks.ts): how far
+// from its top or its bottom (feet; or a place along his limb: `at`), how far
+// round (from the point of his elbow or his kneecap to the outside of him,
+// 1.57), and how big the square it is in the middle of (feet).
+type MarkAt = { of: number; round: number; size: number } & (
+	| { top: number }
+	| { bottom: number }
+	| { middle: true }
+);
+const MARKS: {
+	leg: boolean;
+	piece: number;
+	// (The one nearer the top of it, then any other.)
+	marks: readonly MarkAt[];
+}[] = [
+	{
+		leg: false,
+		piece: 1,
+		marks: [
+			{ of: MARK_OF.sleeveTop, round: 1.5, size: 0.15, top: 0.17 },
+			{ of: MARK_OF.sleeveWrist, round: 2.05, size: 0.15, bottom: 0.16 },
+		],
+	},
+	{
+		leg: false,
+		piece: 3,
+		marks: [{ of: MARK_OF.wristband, round: 2.05, size: 0.14, middle: true }],
+	},
+	{
+		leg: true,
+		piece: 0,
+		marks: [{ of: MARK_OF.tights, round: 1.35, size: 0.17, bottom: 0.17 }],
+	},
+	{
+		leg: true,
+		piece: 1,
+		marks: [{ of: MARK_OF.calf, round: 1.3, size: 0.16, top: 0.17 }],
+	},
+	{
+		leg: true,
+		piece: 2,
+		marks: [{ of: MARK_OF.knee, round: 0.6, size: 0.15, bottom: 0.13 }],
+	},
+	{
+		leg: true,
+		piece: SOCK_PIECE,
+		marks: [
+			{ of: MARK_OF.sockTop, round: 1.65, size: 0.14, top: 0.115 },
+			{ of: MARK_OF.sockLow, round: 0.85, size: 0.15, top: 0.255 },
+		],
+	},
+];
+
 // ---- on the card ----------------------------------------------------------------
 
 const f = (x: number) => {
@@ -272,6 +328,32 @@ const FABRIC_GLSL = `const vec4 FABRIC[${FABRIC_NAMES.length}] = vec4[${FABRIC_N
 	},
 ).join(", ")});
 `;
+// (Of the marks on a piece, the one nearest there: which, how far round it is,
+// how far down from it, how big.)
+const markRows = (leg: boolean) =>
+	MARKS.filter((row) => row.leg === leg)
+		.map(({ piece, marks }) => {
+			const row = (m: MarkAt) => {
+				const down =
+					"top" in m
+						? `from - ${f(m.top)}`
+						: "bottom" in m
+							? `${f(m.bottom)} - to`
+							: "(from - to) * 0.5";
+				return `which = ${m.of}; at = vec3(${f(m.round)}, ${down}, ${f(m.size)});`;
+			};
+			const [first, second] = marks;
+			const split =
+				second &&
+				("top" in second && "top" in first!
+					? `from < ${f((first.top + second.top) / 2)}`
+					: "from < to");
+			return `			if (wornPiece == ${piece}) {
+				${split ? `if (${split}) { ${row(first!)} } else { ${row(second!)} }` : row(first!)}
+			}
+`;
+		})
+		.join("");
 // (A pad over his elbow or his kneecap: how far round it and up and down it
 // comes, feet.)
 const PAD = { leg: [0.21, 0.3], arm: [0.15, 0.22] } as const;
@@ -397,7 +479,8 @@ float wornLen = 1.0;
 vec3 wornAxis = vec3(0.0);
 vec3 wornOff = vec3(0.0);
 bool wornLeg = false;
-void wear(int first, int n, float s, vec3 l, vec3 o, bool leg, inout vec3 c, inout bool skin) {
+int wornPiece = 0;
+${MARK_GLSL}void wear(int first, int n, float s, vec3 l, vec3 o, bool leg, inout vec3 c, inout bool skin) {
 	float len = length(l);
 	float near = wornNear();
 	for (int i = 0; i < n; i++) {
@@ -417,6 +500,7 @@ void wear(int first, int n, float s, vec3 l, vec3 o, bool leg, inout vec3 c, ino
 			tone = mix(tone, d < m.y ? wornHem(of) : 0.0, on);
 			skin = skin && on < 0.5;
 			wornTop = w;
+			wornPiece = i;
 			wornInto = d;
 			wornEnd = low ? 1.0 : -1.0;
 			wornOn = on;
@@ -453,6 +537,22 @@ void wornMade(inout vec3 c) {
 	float a = atan(way.y, way.x);
 	float down = (wornS - 1.0) * wornLen;
 	float across = a * ol;
+	if (near > 0.0 && uP[SOCK].w > 0.5 && wornKnown) {
+		// The marks on it (see MARKS), the way up he is.
+		int which = -1;
+		vec3 at = vec3(0.0);
+		float from = max(0.0, wornS - wornTop.x) * wornLen;
+		// (Tights go on down into his sock: theirs over the top of it.)
+		float to = (min(wornTop.y, wornLeg ? 1.62 : 9.0) - wornS) * wornLen;
+		if (wornLeg) {
+${markRows(true)}		} else {
+${markRows(false)}		}
+		if (which >= 0) {
+			float flip = wornLeg == (wornRest.y < 0.0) ? -1.0 : 1.0;
+			vec2 off = vec2(flip * (a - at.x) * ol, at.y);
+			c = markOn(c / 255.0, uMarks, which, off / at.z, artPx / at.z, near * on) * 255.0;
+		}
+	}
 	if (near > 0.0) {
 		// Its edge, rolled over, and the stitching of its hem.
 		float e = max(0.0, 1.0 - d / m.z);

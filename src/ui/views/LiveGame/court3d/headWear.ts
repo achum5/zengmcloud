@@ -66,7 +66,13 @@ export type WearMesh = {
 	// (So many of them what is seen through nowhere, first; the rest clear.)
 	solid: number;
 };
-export type HeadWear = { lods: WearMesh[] };
+export type HeadWear = {
+	lods: WearMesh[];
+	// His headband, if he has one: how far round it is, and from its middle to
+	// its edge (as its points tell where on it they are: along it from the
+	// middle of his forehead) - for the marks on it (see gearMarks.ts).
+	band?: { round: number; half: number };
+};
 
 type Ink = { rgb: RGB; of: number };
 class Building {
@@ -230,10 +236,11 @@ const strapOn = (
 				b.faces(ink, a, a + nr, a + 1, a + 1, a + nr, a + nr + 1);
 			}
 		}
+		return along;
 	};
 	const from = s.from ?? 0;
 	if (s.to === undefined) {
-		lay(from, 2 * Math.PI - from);
+		return lay(from, 2 * Math.PI - from);
 	} else {
 		lay(from, s.to);
 		lay(-s.to, -from);
@@ -547,19 +554,22 @@ export const headWear = (
 	const eye = deep.eyes?.[1] ?? deep.eyes?.[0];
 	const ex = eye ? Math.abs(eye.x) : EYES_AT.x;
 	const ey = eye ? eye.y : EYES_AT.y;
+	let band: HeadWear["band"];
 	const lod = (fine: boolean): WearMesh => {
 		const b = new Building();
 		const round = fine ? 72 : 30;
 		if (worn.band) {
-			strapOn(
+			const on = worn.band.high ? BAND.high : BAND.low;
+			const along = strapOn(
 				b,
-				worn.band.high ? BAND.high : BAND.low,
+				on,
 				fit,
 				{ rgb: worn.band.color, of: WEAR_OF.terry },
 				7,
 				round,
 				fine,
 			);
+			band ??= { round: along ?? 0, half: on.half[0] };
 		}
 		if (worn.eyes && front) {
 			const { kind, frame } = worn.eyes;
@@ -696,5 +706,6 @@ export const headWear = (
 		}
 		return b.done();
 	};
-	return { lods: [lod(true), lod(false)] };
+	const lods = [lod(true), lod(false)];
+	return { lods, ...(band ? { band } : {}) };
 };

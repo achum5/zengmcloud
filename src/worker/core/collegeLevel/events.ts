@@ -53,7 +53,30 @@ export const logSchoolSigning = async (
 	return eid;
 };
 
-// A returning player's NIL deal for next season (Stay or Leave, stay.ts), as
+// A recruit's news for the coach on this device (he picked a school, or is
+// waiting on an offer): a heads-up, his name linked. Not saved: the
+// recruiting page's digest keeps it, and his page his recruitment.
+export const notifyRecruiting = async (
+	p: Player,
+	sid: number,
+	line: string,
+) => {
+	if (g.get("userSid") !== sid) {
+		return;
+	}
+	const name = `${p.firstName} ${p.lastName}`;
+	await logEvent({
+		type: "collegePortal",
+		text: line.replace(name, () => playerLink(p)),
+		showNotification: true,
+		saveToDb: false,
+		level: "college",
+		pids: [p.pid],
+		tids: [schoolTid(sid)],
+	});
+};
+
+// A returning player's NIL deal (Stay or Leave, stay.ts), as
 // a pro's re-signing: "The ... re-signed G ... for $450k NIL through 2028."
 export const logReSigned = async (
 	p: Player,

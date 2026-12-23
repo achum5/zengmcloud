@@ -56,12 +56,13 @@ test("against sinking, for it on a drive, and let be at the rim and by the ball"
 test("with the ball out past the arc they stand up at their men, not back at the rim", () => {
 	// (How much nearer the rim than his place each man on one off the ball is,
 	// ft; NBA defenders a tenth of a foot the other way.)
+	// (36 seeds: 12 read .51 where 36 read .39.)
 	const deep = (depthW: number) => {
 		const nets = { ...N, settings: { ...N.settings, depthW } };
 		let sum = 0;
 		let n = 0;
 		for (const [q, c] of cases.entries()) {
-			for (let seed = 1; seed <= 12; seed++) {
+			for (let seed = 1; seed <= 36; seed++) {
 				const g = playLearned(nets, c.start, c.result, q * 37 + seed);
 				for (let f = 15; f < g.frames.length; f += 3) {
 					const { xy, mu, holder } = g.frames[f]!;
@@ -101,4 +102,4 @@ test("with the ball out past the arc they stand up at their men, not back at the
 	const now = deep(1);
 	expect(before - now).toBeGreaterThan(0.3);
 	expect(Math.abs(now)).toBeLessThan(0.5);
-}, 120_000);
+}, 300_000);
