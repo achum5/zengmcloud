@@ -1,5 +1,5 @@
-// HOW OFTEN EVERYBODY IN A GAME IS WORKED OUT, with several games up at
-// once.
+// HOW OFTEN EVERYBODY IN A GAME IS WORKED OUT, on a phone and with several
+// games up at once.
 //
 // Most of the page's work on a frame is everybody in it: where each man is
 // and what he is at (see evaluate.ts), then his body posed for the card (see
@@ -14,8 +14,18 @@
 // the camera, the ball's place, the clocks, the picture itself - is every
 // frame's, as ever: the game moves at 60 frames a second, on half the work.
 //
-// (A game on its own: every frame, as it was. And a computer's games: only
-// once all of them take more of its thread than there is.)
+// And one game on a phone the same, the two halves of the work on a frame
+// each: where everybody is and what he is at on the one, their bodies posed
+// for the card on the next (`apart`). Every frame has half of what it had, and
+// what a phone doesn't spend here it has for its card, and its battery. What
+// is shown between two moments a thirtieth of a second apart is within a pixel
+// or so of what working it out would have shown (see poseBeat.test.ts, and
+// APART_STEP_MS): the ball alone has corners in its path in that time, where
+// it is bounced or knocked, and is worked out itself (see scene.ts
+// ballAlone).
+//
+// (A computer's games: only once all of them take more of its thread than
+// there is.)
 import type { BallState, PlayerState } from "./evaluate.ts";
 import type { Quat } from "./physics.ts";
 import { logLine } from "./runLog.ts";
@@ -23,6 +33,12 @@ import type { BenchMan, Moment } from "./scene.ts";
 
 // THE TURNS.
 export const SEVERAL_EVERY = 2;
+export const APART_EVERY = 2;
+// (Frames typically further on from each other than this, ms of the game - it
+// is run through quick, or the screen shows half as many: each worked out.)
+const APART_STEP_MS = 25;
+const STEP_USUAL = 0.1;
+const STEP_BACK = 0.5;
 // (Frames a few ms apart are the same one: see courtFrames.ts `ahead`, whose
 // frame is told a little before it is due.)
 const SAME_FRAME_MS = 6;
@@ -79,7 +95,8 @@ export type PoseBeat = {
 	// How many frames from one of this game's moments worked out to the next
 	// (1: each of them) - as of the frame at `now` - and whether this frame
 	// is one it is worked out on.
-	at: (now: number) => { every: number; turn: boolean };
+	// (`apart`: it has the page to itself - see above.)
+	at: (now: number) => { every: number; turn: boolean; apart: boolean };
 	// (The page's work on its frame, ms - and the other games' on the frame
 	// before.)
 	worked: (ms: number) => void;
@@ -93,9 +110,14 @@ export const joinPoseBeat = (phone: boolean): PoseBeat => {
 		at: (now) => {
 			game.at = now;
 			frameOf(now);
-			const every = up > 1 && (phone || busy) ? SEVERAL_EVERY : 1;
+			const apart = up <= 1 && phone;
+			const every = apart
+				? APART_EVERY
+				: up > 1 && (phone || busy)
+					? SEVERAL_EVERY
+					: 1;
 			const i = games.filter((g) => Math.abs(now - g.at) < GONE_MS);
-			return { every, turn: (frame + i.indexOf(game)) % every === 0 };
+			return { every, turn: (frame + i.indexOf(game)) % every === 0, apart };
 		},
 		worked: (ms) => {
 			work += ms;
@@ -126,6 +148,9 @@ export type Worked<W> = {
 	works: W;
 	crew: PlayerState[];
 	bench?: BenchMan[];
+	// (The ball itself at a moment between - see scene.ts ballAlone; none: on its
+	// way as everybody is.)
+	ballAlone?: (t: number) => BallState | undefined;
 };
 // The moment shown, on the way from one worked out to the next: how far
 // (`part`: 0 to 1 - there), and which it is on its way to.
@@ -136,6 +161,9 @@ export type Between<W> = Omit<Worked<W>, "at"> & { part: number };
 // next worked out, whoever's turn it is. And one frame further on from the
 // last than this, nothing to be on the way from.)
 const PAST = 0.75;
+// (Of two worked out `apart`, there already: up to this share of a frame past
+// the one they were on their way to.)
+const THERE = 0.25;
 const STEP_MOST_MS = 150;
 export type Shown<W> = {
 	// The moment to show at `at`, `step` on from the one shown before (ms of
@@ -144,7 +172,7 @@ export type Shown<W> = {
 	show: (
 		at: number,
 		step: number,
-		how: { every: number; turn: boolean; cold: boolean },
+		how: { every: number; turn: boolean; cold: boolean; apart?: boolean },
 		work: (at: number) => Omit<Worked<W>, "at" | "n">,
 	) => Between<W>;
 	forget: () => void;
@@ -152,15 +180,29 @@ export type Shown<W> = {
 export const makeShown = <W>(): Shown<W> => {
 	let was: Worked<W> | undefined;
 	let next: Worked<W> | undefined;
+	// (`apart`: the one after next, worked out on the frame `next` is shown,
+	// its bodies posed on the one after that.)
+	let soon: Worked<W> | undefined;
+	let usual = 0;
 	let n = 0;
 	return {
-		show: (at, step, { every, turn, cold }, work) => {
+		show: (at, step, { every, turn, cold, apart }, work) => {
 			const make = (to: number): Worked<W> => {
 				n += 1;
 				return { at: to, n, ...work(to) };
 			};
+			if (cold || step <= 0 || step > STEP_MOST_MS) {
+				usual = 0;
+			} else {
+				// (Back to real time from run through quick at once; a frame come
+				// late, still the time it was.)
+				usual +=
+					(step - usual) *
+					(usual === 0 ? 1 : step < usual ? STEP_BACK : STEP_USUAL);
+			}
 			if (
 				every <= 1 ||
+				(apart && usual > APART_STEP_MS) ||
 				cold ||
 				step <= 0 ||
 				step > STEP_MOST_MS ||
@@ -168,7 +210,25 @@ export const makeShown = <W>(): Shown<W> => {
 				at < (was ?? next).at
 			) {
 				was = undefined;
+				soon = undefined;
 				next = make(at);
+			} else if (apart) {
+				const near = usual * THERE;
+				if (soon && at > next.at + near) {
+					was = next;
+					next = soon;
+					soon = undefined;
+				}
+				if (at > next.at + near) {
+					// (None ready: the first after a cut, or a frame come late.)
+					was = next;
+					next = make(at + usual);
+					soon = undefined;
+				} else if (!soon && at + usual > next.at + near) {
+					// (Past it by the next frame: for the one after that, as the
+					// screen's frames are now.)
+					soon = make(at + usual * every);
+				}
 			} else if (turn || at - next.at > step * PAST) {
 				was = next;
 				next = make(at + step * (every - 1));
@@ -183,6 +243,8 @@ export const makeShown = <W>(): Shown<W> => {
 		forget: () => {
 			was = undefined;
 			next = undefined;
+			soon = undefined;
+			usual = 0;
 		},
 	};
 };
@@ -265,7 +327,7 @@ const between = <W>(
 		...b.moment,
 		t,
 		players: menBetween(a.moment.players, b.moment.players, k),
-		ball: ballBetween(a.moment.ball, b.moment.ball, k),
+		ball: b.ballAlone?.(t) ?? ballBetween(a.moment.ball, b.moment.ball, k),
 	},
 	crew: menBetween(a.crew, b.crew, k),
 	...(b.bench

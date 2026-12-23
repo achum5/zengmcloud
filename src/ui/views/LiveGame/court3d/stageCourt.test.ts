@@ -608,7 +608,9 @@ describe("3D: a game staged a period at a time", () => {
 
 	test("side by side: jumped on to a part begun already, that part gone on with, not staged again", async () => {
 		StagingWorker.fresh = true;
-		StagingWorker.finishMs = 600;
+		// (Each on its way far longer than one takes to stage here: the stand-in
+		// for a worker stages on this very thread, and holds up its timers.)
+		StagingWorker.finishMs = 4000;
 		const parts = partsOf(events);
 		const gid = 134;
 		const want = { at: 0 };
@@ -621,6 +623,7 @@ describe("3D: a game staged a period at a time", () => {
 		// (The one before it still on its way.)
 		assert.strictEqual(seen.length, 1);
 		want.at = 3;
+		StagingWorker.finishMs = 0;
 		stagingWantsMore();
 		await until(
 			() =>

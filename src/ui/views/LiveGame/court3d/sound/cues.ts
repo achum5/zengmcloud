@@ -33,6 +33,10 @@ export type CueKind =
 	// Two men into each other; one of them onto the floor (see contact.ts).
 	| "body"
 	| "fall"
+	// Two palms, or one on the wood; a chair of a bench picked up, put down
+	// (see bench.ts), or run into.
+	| "slap"
+	| "chair"
 	// The ball into a man's hands.
 	| "catch"
 	// Down through the net; off the iron, or the glass; slammed through.

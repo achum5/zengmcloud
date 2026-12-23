@@ -120,6 +120,7 @@ const HARD_SLOTS = new Set<Slot>([
 	"squeak",
 	"land",
 	"body",
+	"slap",
 ]);
 const HARD_SPREAD = 0.35;
 // How bright a take is: its sound's change sample to sample against the
