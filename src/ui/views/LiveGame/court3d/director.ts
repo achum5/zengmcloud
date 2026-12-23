@@ -958,6 +958,9 @@ export type FoulHow = "hit" | "hold" | "block" | "push";
 // seconds left), this close.
 const FEET_CLOCK = 60;
 const FEET_MARGIN = 5;
+// Or, the championship theirs at the horn of it, for the last of it however far
+// ahead they are.
+const FEET_TITLE_CLOCK = 90;
 // A BLOCK SHOWN AGAIN, the way a broadcast does it: when the ball goes
 // dead straight off it - swatted out of bounds, a whistle - not one the
 // game goes on from, which would be stopped mid-play for it (a replay holds
@@ -2462,6 +2465,11 @@ const PARTY_MS = 90_000;
 // there is room for up there.
 const TITLE_STORM_MS = 8200;
 const TITLE_HUG_MS = 2900;
+// (Then all of those round the two of them arm in arm, up and down together:
+// from so far in, so many leaps of it, so long each.)
+const TITLE_LINK_FROM = 4500;
+const TITLE_LINK_N = 5;
+const TITLE_LINK_MS = 620;
 const TITLE_HUGS_MS = 5400;
 const TITLE_LINE_MOST = 9000;
 const TITLE_MEN = 15;
@@ -4338,6 +4346,9 @@ class Director {
 	readonly tension: [number, number][] = [];
 	readonly seats: [number, number][] = [];
 	readonly feet: [number, number][] = [];
+	// A side all over each other, from when to when, a title won: nobody
+	// stepping off a teammate then (see titleStorm, keepApart).
+	private pile: { team: Side; t0: number; t1: number } | undefined;
 	readonly board: [number, number, number, number, number][] = [];
 	// Each with how short it may be and still be run through (ms; see
 	// hurried).
@@ -24026,7 +24037,16 @@ class Director {
 		const clock =
 			typeof e?.clock === "number" ? e.clock : (this.lastClock ?? 720);
 		const margin = Math.abs(this.score[0] - this.score[1]);
-		return clock <= FEET_CLOCK && margin <= FEET_MARGIN ? 1 : 0;
+		const stakes = this.stakes;
+		// (The home team's to win, and winning it.)
+		const theirs =
+			!!stakes?.finals &&
+			stakes.won[1] + 1 >= stakes.toWin &&
+			this.score[1] > this.score[0];
+		return (clock <= FEET_CLOCK && margin <= FEET_MARGIN) ||
+			(theirs && clock <= FEET_TITLE_CLOCK)
+			? 1
+			: 0;
 	}
 
 	// The seats: half of them still empty as the third quarter starts,
@@ -29579,6 +29599,7 @@ class Director {
 	// are through with the first of it.
 	private titleStorm(team: Side, core: number, heart: Pt, T: number): number {
 		const till = T + TITLE_STORM_MS;
+		this.pile = { team, t0: T, t1: till };
 		const five = this.slots(team)
 			.filter((pid) => pid !== core)
 			.sort(
@@ -29614,6 +29635,23 @@ class Director {
 				y: COURT_H + 20,
 			});
 		}
+		// (Beside himself on his own, then arm in arm with the rest of them.)
+		const joined = (pid: number, at: number, k: number) => {
+			const t0 = T + TITLE_LINK_FROM + k * 45;
+			if (at > t0 - 500) {
+				this.leaps(pid, at, till, heart);
+				return;
+			}
+			this.leaps(pid, at, t0, heart);
+			for (let n = 0; n < TITLE_LINK_N; n++) {
+				const t = t0 + n * TITLE_LINK_MS;
+				this.act(pid, "linkLeap", t, t + TITLE_LINK_MS, {
+					look: heart,
+					jump: [JOY_LEAP.off, JOY_LEAP.land, 0.5],
+				});
+			}
+			this.leaps(pid, t0 + TITLE_LINK_N * TITLE_LINK_MS, till, heart);
+		};
 		// (So many off the bench round them; the rest two and two, and one.)
 		const ring = Math.min(
 			bench.length,
@@ -29623,24 +29661,24 @@ class Director {
 		const inner = mobPlaces(
 			heart,
 			others.map((pid) => this.posOf(pid)),
+			true,
 		);
 		others.forEach((pid, k) => {
-			const at = run(pid, inner[k]!, from(pid, k));
-			this.leaps(pid, at, till, heart);
+			joined(pid, run(pid, inner[k]!, from(pid, k)), 0);
 		});
 		const outer = mobRows(
 			heart,
 			round.map((pid) => this.seatOf(pid)),
+			true,
 		);
 		round.forEach((pid, k) => {
-			const at = run(pid, outer[k]!, from(pid, k * 0.5));
-			this.leaps(pid, at, till, heart);
+			joined(pid, run(pid, outer[k]!, from(pid, k * 0.5)), 1);
 		});
 		const off = bench.slice(round.length);
 		const side = benchX(team) < heart.x ? -1 : 1;
 		for (let k = 0; k + 1 < off.length; k += 2) {
 			const M = clampPt({
-				x: heart.x + side * (k === 0 ? 11.5 : -11.5),
+				x: heart.x + side * (k === 0 ? 8.5 : -8.5),
 				y: heart.y + (k === 0 ? -5 : 2) + (k > 2 ? 8 : 0),
 			});
 			const [a, b] = [off[k]!, off[k + 1]!];
@@ -29680,9 +29718,16 @@ class Director {
 				: this.seatOf(pid);
 		// (Side on to the cameras, or near it: both their faces in it.)
 		const [pa, pb] = [at(a), at(b)];
+		const dy = (pa.y - pb.y) * 0.15;
+		const dx = pb.x - pa.x;
 		const { A, B, u } = stoodTo(
-			{ x: pa.x, y: M.y + (pa.y - pb.y) * 0.15 },
-			{ x: pb.x === pa.x ? pb.x + 1 : pb.x, y: M.y },
+			{ x: pa.x, y: M.y + dy },
+			{
+				x:
+					pa.x +
+					(dx < 0 ? -1 : 1) * Math.max(1, Math.abs(dx), 3 * Math.abs(dy)),
+				y: M.y,
+			},
 			M,
 			EMBRACE.manApart,
 			EMBRACE.manSide,
@@ -29726,7 +29771,9 @@ class Director {
 					continue;
 				}
 			}
-			const ms = 600 + u * 110;
+			// (The last of them till it is time for whatever is next.)
+			const each = 570 + 60 * hash01(pid, 92) + u * 90;
+			const ms = t1 - t - each < 350 ? t1 - t : each;
 			this.act(pid, "joyLeap", t, t + ms, {
 				look,
 				jump: [JOY_LEAP.off, JOY_LEAP.land, 0.75 + 0.55 * hash01(pid, 91)],
@@ -29739,6 +29786,9 @@ class Director {
 	// building - till when.
 	private titleHugs(team: Side, heart: Pt, t0: number): number {
 		const till = t0 + TITLE_HUGS_MS;
+		if (this.pile) {
+			this.pile.t1 = till;
+		}
 		const left = [...this.slots(team), ...this.benchMen(team)].filter(
 			(pid) => this.track(pid)?.shown.at(-1)?.[1] === true,
 		);
@@ -36302,6 +36352,7 @@ class Director {
 			const k = r.shown(t);
 			return k >= 0 && r.tr.shown[k]![1];
 		};
+		const { pile } = this;
 		const huddled = (team: Side, x: number, y: number) =>
 			Math.hypot(x - benchX(team), y - HUDDLE_Y) < 4.5;
 		const doing = (r: Reader, t: number): AnimName | undefined => {
@@ -36500,6 +36551,15 @@ class Director {
 								mates &&
 								huddled(A.team, px[ia]!, py[ia]!) &&
 								huddled(A.team, px[ib]!, py[ib]!)
+							) {
+								continue;
+							}
+							// (Nor all over each other, a title won.)
+							if (
+								mates &&
+								pile?.team === A.team &&
+								t >= pile.t0 &&
+								t <= pile.t1
 							) {
 								continue;
 							}
@@ -37036,6 +37096,7 @@ class Director {
 			"dap",
 			"dapPat",
 			"dapHug",
+			"embraceMan",
 			"shoot",
 			"setShot",
 			"heave",

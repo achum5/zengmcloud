@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1948,
+		date: "2026-12-23",
+		text: "Winning the title in 3D: the bench and the crowd are on their feet before the horn, the team piles together arm in arm with a real hug in the middle, and on the stage everyone packs in and reaches for the trophy as it goes up. The lift is filmed the way TV does it, the crowd soft behind them, and it runs smoother on phones. T-shirts no longer tear when somebody's arms go up.",
+	},
+	{
 		n: 1947,
 		date: "2026-12-23",
 		text: "3D games: screens look like NBA screens now. The big man gets there, plants his feet wide, sinks into it with his hands in low or folded across his chest, takes the hit without shuffling, and pushes off that wide base into his roll. The defender chasing the ball turns sideways to squeeze by, with an arm up over the screener. Before, the screener stood tall on narrow feet with his hands held out in front of him, still taking steps as he was run into.",
