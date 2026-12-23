@@ -11,18 +11,24 @@ import {
 	type Stakes,
 } from "./director.ts";
 import { COMMISSIONER } from "./draftStage.ts";
-import { whereIs } from "./evaluate.ts";
+import { holdOn } from "./embrace.ts";
+import { bodyPoint, poseOf, whereIs } from "./evaluate.ts";
 import { COURT_H, COURT_W } from "./geometry.ts";
-import { ANIMS } from "./poses.ts";
+import { ANIMS, bodyOf, skeleton } from "./poses.ts";
+import { momentAt } from "./scene.ts";
 import {
 	STAGE,
 	TITLE_SPOTS,
 	titleAnims,
+	titleCam,
 	titleCast,
+	titleFocus,
 	titleOn,
 	trophyWith,
 } from "./titleStage.ts";
 import { TITLE_AT } from "./titleTimes.ts";
+import { handsOnTrophy } from "./trophyHands.ts";
+import { trophyPlace } from "./trophyHold.ts";
 import { PLAIN_PLAQUE, PLAIN_TROPHY } from "./trophyShape.ts";
 
 // The last seconds of a game, side `side` winning it (1 the home team).
@@ -82,6 +88,89 @@ describe("a title won", () => {
 				tl.fx.some((f) => f.kind === "confetti"),
 				side === 1,
 			);
+		}
+	}, 60_000);
+
+	test("the best of them in another's arms, the rest arm in arm round them", () => {
+		const { tl, horn } = won(TITLE, 1);
+		const s = tl.title!;
+		const players = [0, 1].flatMap((t) =>
+			Array.from({ length: 13 }, (_, j) => ({
+				pid: t * 100 + j + 1,
+				team: t === 0 ? (1 as const) : (0 as const),
+			})),
+		);
+		const body = bodyOf();
+		const m = momentAt(tl, horn + 4900, players, () => body);
+		const all = holdOn(m.players, () => body);
+		const star = all.find((p) => p.pid === s.star)!;
+		assert.strictEqual(star.anim, "embraceMan");
+		assert.isDefined(star.hold?.R);
+		assert.isDefined(star.hold?.L);
+		const linked = all.filter((p) => p.anim === "linkLeap");
+		assert.isAtLeast(linked.length, 6);
+		for (const p of linked) {
+			assert.isTrue(!!p.hold?.R || !!p.hold?.L, `${p.pid}`);
+		}
+	}, 60_000);
+
+	test("hands on it as he holds it up, more than his own", () => {
+		const { tl } = won(TITLE, 1);
+		const s = tl.title!;
+		const body = bodyOf();
+		for (const u of [TITLE_AT.coachLift + 2500, TITLE_AT.starLift + 2000]) {
+			const { men, crew } = titleCast(s, s.t0 + u, []);
+			const all = handsOnTrophy(
+				[...men, ...crew],
+				s,
+				s.t0 + u,
+				0.42,
+				() => body,
+			);
+			const at = trophyPlace(s, s.t0 + u, 0.42, (pid) => {
+				const st = all.find((x) => x.pid === pid);
+				return st && { st, sk: skeleton(body, poseOf(st)) };
+			});
+			const near = all.filter((st) => {
+				if (st.anim !== "reachIn") {
+					return false;
+				}
+				const sk = skeleton(body, poseOf(st));
+				const arm = st.mirror ? sk.armL : sk.armR;
+				const p = bodyPoint(st, arm.tip ?? arm.end);
+				return (
+					Math.hypot(p.x - at.o[0], p.y - at.o[1]) < 1.3 && p.z > at.o[2] - 1.1
+				);
+			});
+			assert.isAtLeast(near.length, 2, `${u}`);
+		}
+	}, 60_000);
+
+	test("in focus as it is handed over: the two of them, nobody turning sharp or soft meanwhile", () => {
+		for (const side of [0, 1] as const) {
+			const s = won(TITLE, side).tl.title!;
+			const focusAt = (u: number) => {
+				const { men, crew } = titleCast(s, s.t0 + u, []);
+				return titleFocus(s, titleCam(s, s.t0 + u, true).deep, [
+					...men,
+					...crew,
+				]);
+			};
+			let was: string | undefined;
+			for (let u = TITLE_AT.pass - 200; u < TITLE_AT.starLift - 300; u += 50) {
+				const on = focusAt(u)!;
+				assert.include(on, s.star);
+				assert.include(on, -11 - s.side);
+				const now = on.toSorted((a, b) => a - b).join();
+				assert.strictEqual(now, was ?? now, `${side} ${u}`);
+				was = now;
+			}
+			// (All of them on the lift; the whole building in focus out wide.)
+			assert.isAtLeast(
+				focusAt(TITLE_AT.starLift + 2000)!.length,
+				s.men.length + 1,
+			);
+			assert.isUndefined(focusAt(2000));
 		}
 	}, 60_000);
 

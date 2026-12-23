@@ -311,11 +311,14 @@ export const focusVenue = (fo: Focus): Venue => ({
 // the edges round the men, once worked out in the whole picture's pixels
 // and drawn into the small one, came out twice as far from its corner and
 // twice as big - heads with no men under them); and them (and their ball)
-// alone, sharp over it.
+// alone, sharp over it. (Of the crew too, whoever of them is among them.)
 export const focusSplit = (
 	f: Frame,
 	pids: number | readonly number[],
 	fo: { w: number; h: number },
+	// (Of a title: in close on two of them, the stage soft with the rest of
+	// them who are on it.)
+	close = false,
 ): [Frame, Frame] => {
 	const on = new Set(typeof pids === "number" ? [pids] : pids);
 	const { moment } = f;
@@ -340,6 +343,7 @@ export const focusSplit = (
 			ball: rest[0] ?? away,
 			...(moment.balls ? { balls: rest.slice(1) } : {}),
 		},
+		...(f.crew ? { crew: f.crew.filter((c) => !on.has(c.st.pid)) } : {}),
 	};
 	delete back.soft;
 	const front: Frame = {
@@ -350,10 +354,17 @@ export const focusSplit = (
 			ball: mine[0] ?? away,
 			...(moment.balls ? { balls: mine.slice(1) } : {}),
 		},
-		crew: [],
+		crew: (f.crew ?? []).filter((c) => on.has(c.st.pid)),
 		flashes: [],
 		apart: true,
 	};
 	delete front.soft;
+	// (A title's stage, and what is lit and thrown round it: with them.)
+	if (f.title?.on) {
+		back.titleParts = close ? { house: true, stage: true } : { house: true };
+		back.flashes = [];
+		front.titleParts = close ? { trophy: true } : { stage: true, trophy: true };
+		front.flashes = f.flashes;
+	}
 	return [back, front];
 };
