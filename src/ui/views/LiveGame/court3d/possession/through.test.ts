@@ -4386,3 +4386,39 @@ test("a blocked size-up preserves the next attack only across a full stop", () =
 		assert.strictEqual(throughDrives(tracks), 0);
 	}
 });
+
+test("a planted setup keeps its pace and the downhill counter gets its own read", () => {
+	for (const origin of [22, 28, 32]) {
+		for (const covered of [false, true]) {
+			const retreat: Move = { ...run(0, 2000, origin, 32), anim: "dribble", v1: 0 };
+			if (origin === 32) {
+				retreat.from = { x: 32, y: 14 };
+			}
+			const counter: Move = { ...run(2000, 4400, 32, 22), anim: "dribble", v1: 4.8 };
+			const handler = track([retreat, counter]);
+			const before = structuredClone(handler.moves);
+			const tracks = new Map([[1, handler]]);
+			if (covered) {
+				const defender = track([{
+					...run(2000, 3200, 32, 32),
+					from: { x: 32, y: 14 }, to: { x: 32, y: 26 }, anim: "shuffle",
+				}]);
+				defender.pid = 2;
+				defender.team = 1;
+				tracks.set(2, defender);
+			}
+			assert.strictEqual(throughDrives(tracks), covered ? 0 : 1);
+			assert.deepEqual(retreat, before[0]);
+			if (covered) {
+				assert.deepEqual(counter, before[1]);
+			} else {
+				assert.isAbove(counter.t0, 2000);
+				assert.strictEqual(counter.t1, 4400);
+				const shape = runShape(10, (4400 - counter.t0) / 1000, 0, counter.v1);
+				assert.isAtLeast(shape.vc, 11);
+				assert.strictEqual(shape.v1, 4.8);
+			}
+			assert.strictEqual(throughDrives(tracks), 0);
+		}
+	}
+});

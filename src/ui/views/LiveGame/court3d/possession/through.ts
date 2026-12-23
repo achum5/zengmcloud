@@ -3934,6 +3934,14 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			continue;
 		}
 		const rim = { x: rimX(tr.team), y: COURT_H / 2 };
+		const downhill = (from: Move["from"], to: Move["to"]) => {
+			const dx = to.x - from.x;
+			const dy = to.y - from.y;
+			const rx = rim.x - from.x;
+			const ry = rim.y - from.y;
+			const scale = Math.max(Math.hypot(dx, dy), 1e-6) * Math.max(Math.hypot(rx, ry), 1e-6);
+			return (dx * rx + dy * ry) / scale >= DRIVE_AT;
+		};
 		const moves = tr.moves;
 		let restart = -1;
 		for (let i = 0; i < moves.length; i++) {
@@ -3969,9 +3977,11 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				) {
 					break;
 				}
-				// The running entry pins this approach, but a complete stop
-				// gives the next drive its own launch window and defender read.
-				if ((m.v0 || carry) && leg.t1 === o.t0 && plantedJoin(leg, o)) {
+				// A running entry pins the approach. A retreat or lateral setup
+				// also keeps its clock, even if the counter ends closer to the rim.
+				// Judge the attack from the plant in both cases.
+				if (leg.t1 === o.t0 && plantedJoin(leg, o) &&
+					(m.v0 || carry || !downhill(m.from, leg.to))) {
 					restart = k + 1;
 					break;
 				}
@@ -4008,17 +4018,11 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			};
 			const e = moves[j]!;
 			const t1 = e.t1;
-			const D = Math.hypot(e.to.x - m.from.x, e.to.y - m.from.y);
-			const rl = Math.hypot(rim.x - m.from.x, rim.y - m.from.y);
-			const cos =
-				((e.to.x - m.from.x) * (rim.x - m.from.x) +
-					(e.to.y - m.from.y) * (rim.y - m.from.y)) /
-				(Math.max(D, 1e-6) * Math.max(rl, 1e-6));
 			const occupied = tr.acts.some(a => a.t0 < t1 && actionFreeAt(a) > m.t0);
 			if (
 				L < DRIVE_LEAST ||
 				Math.hypot(e.to.x - rim.x, e.to.y - rim.y) > DRIVE_NEAR ||
-				cos < DRIVE_AT ||
+				!downhill(m.from, e.to) ||
 				occupied
 			) {
 				if (!occupied && restart === j + 1) {
