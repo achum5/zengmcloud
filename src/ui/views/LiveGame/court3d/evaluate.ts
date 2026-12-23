@@ -13605,7 +13605,9 @@ export const footOn = (
 		const left = s.t1 - t;
 		const over = Math.min(ROLL_MS, (s.t1 - s.t0) * ROLL_SHARE);
 		let roll =
-			i < 0 || !Number.isFinite(s.t1) ? 0 : clamp01(1 - left / over) ** ROLL_ON;
+			i < 0 || !Number.isFinite(s.t1)
+				? 0
+				: pow(clamp01(1 - left / over), ROLL_ON);
 		let heeled = 0;
 		if (roll > 0) {
 			const n = mine[i + 1];

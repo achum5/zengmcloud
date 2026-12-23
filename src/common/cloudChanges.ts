@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1987,
+		date: "2026-12-23",
+		text: "3D games: passes that get a crowd going. Players now throw it behind their back, wrap it around the man in front of them near the basket, drop it off in mid-air, whip it across the court with one hand, look one way and pass the other, and touch it straight on to the next man. The better the passer, the more you'll see, and only when the pass is there.",
+	},
+	{
 		n: 1986,
 		date: "2026-12-23",
 		text: "3D games: players looking around during a stoppage no longer whip their heads around in an instant, and a player knocked off his feet no longer spins halfway around in one frame. Overhead passes are stepped into instead of both feet sliding. When a player gets hurt, his teammates and the trainer go to where he is.",
