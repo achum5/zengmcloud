@@ -36,6 +36,7 @@ import type {
 	Player,
 } from "../../common/types.ts";
 import { SHORT_RACE, storiesOf } from "../views/dailyScheduleHub.ts";
+import { gidIn } from "./eventAges.ts";
 import { formatEventText } from "./formatEventText.ts";
 import g from "./g.ts";
 import {
@@ -178,12 +179,6 @@ const partOf = (e: EventBBGM, after: number) => {
 			? PHASE.DRAFT
 			: Math.max(said, PHASE.DRAFT_LOTTERY);
 	return Math.max(phase, after);
-};
-
-const GAME_IN = /game_log\/[^"/]+\/\d+\/(\d+)/;
-const gidIn = (text: string | undefined) => {
-	const m = text ? GAME_IN.exec(text) : undefined;
-	return m ? Number(m[1]) : undefined;
 };
 
 // THE SEASON IN SLOTS: its nights of games and its log's lines, each line in

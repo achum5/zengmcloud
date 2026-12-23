@@ -159,6 +159,7 @@ import { CORD_MIN_CSS, MAX_KNOTS, netDraw, netReady } from "./net.ts";
 import {
 	boardDraw,
 	boardInSight,
+	boardInTheWay,
 	boardPaint,
 	boardReady,
 } from "./scoreboard.ts";
@@ -1497,11 +1498,13 @@ export const prepGpu = (
 		cut !== "board";
 	const board =
 		boarded && jb?.board ? boardReady(gl, jb.board, jb.own) : undefined;
+	const boardSeen =
+		!!board && boardInSight(m, board) && !boardInTheWay(cam, board.data);
 	if (!side) {
 		sc.boardSent = 0;
 		sc.clocksSent = 0;
 	}
-	if (board && jb && boardInSight(m, board)) {
+	if (board && jb && boardSeen) {
 		const live = {
 			...(f.score ? { score: f.score } : {}),
 			clock: f.clock ?? "",
@@ -2117,7 +2120,7 @@ export const prepGpu = (
 		// The board over center court (see scoreboard.ts), solid: after the
 		// floor (laid down flat over all else), before the men (who go in
 		// front of it from under it).
-		if (board && boardInSight(m, board)) {
+		if (board && boardSeen) {
 			boardDraw(gl, board, m, cam);
 			if (sc.on.men) {
 				menUnknown(sc.on.men, true);

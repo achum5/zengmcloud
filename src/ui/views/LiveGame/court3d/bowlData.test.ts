@@ -380,7 +380,7 @@ describe("the real buildings", () => {
 			["LAC", 1985, "losangeles"],
 			["LAC", 2024, "losangeles"],
 			// (In a building of their own since.)
-			["LAC", 2025, DEFAULT_ARENA],
+			["LAC", 2025, "clippers"],
 		] as const) {
 			assert.strictEqual(
 				arenaBowlKey({ abbrev, region: "Los Angeles" }, season),

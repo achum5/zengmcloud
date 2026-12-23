@@ -130,7 +130,7 @@ declare global {
 	};
 }
 
-type ViewsKeys = keyof typeof views;
+export type ViewsKeys = keyof typeof views;
 
 export type View<Name extends ViewsKeys> = Exclude<
 	Awaited<
