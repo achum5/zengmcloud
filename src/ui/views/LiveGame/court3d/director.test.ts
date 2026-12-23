@@ -748,6 +748,11 @@ describe("3D director", () => {
 					if (!CLOSE.has(a.anim)) {
 						continue;
 					}
+					// (Off a back-down his man is on his back, body to body: see
+					// postGame.ts. Never closer than that.)
+					const on = tr.backs?.some((b) => b.t1 > a.t0 - 1000 && b.t0 < a.t1)
+						? 1
+						: 1.2;
 					shots += 1;
 					let hit: string | undefined;
 					for (let t = a.t0; t <= a.t1 && !hit; t += 40) {
@@ -757,7 +762,7 @@ describe("3D director", () => {
 								continue;
 							}
 							const Q = evalPlayer(tl, o.pid, t);
-							if (Math.hypot(Q.x - S.x, Q.y - S.y) < 1.2) {
+							if (Math.hypot(Q.x - S.x, Q.y - S.y) < on) {
 								hit = `${seed}: ${tr.pid} and ${o.pid} at ${t}`;
 							}
 						}

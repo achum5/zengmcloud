@@ -302,6 +302,9 @@ export default defineView({
 		const capSpace = (g.get("salaryCap") - payroll) / 1000;
 
 		return {
+			// (Said, not left out: coming from Stay or Leave it would still be
+			// on the page, what a view returns being laid over what it had.)
+			college: false as const,
 			capSpace,
 			draftPickAutoContract: g.get("draftPickAutoContract"),
 			numRosterSpots: g.get("maxRosterSize") - userPlayersAll.length,

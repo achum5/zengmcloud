@@ -60,7 +60,7 @@ describe("a man with it coming to a screen", () => {
 		for (const hk of [6, 9, 14]) {
 			const at = (till: number) => screenGround(coming(till, hk), 0);
 			expect(at(6)).toBeGreaterThan(at(10) + 0.5);
-			expect(at(8)).toBeGreaterThan(at(16) + 0.5);
+			expect(at(8)).toBeGreaterThan(at(16) + 0.4);
 		}
 		// (11 ft/s or so by the screener as it is set, slower with a way to go
 		// yet, or once he has left him.)

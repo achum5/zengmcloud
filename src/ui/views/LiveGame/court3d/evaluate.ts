@@ -297,7 +297,7 @@ import {
 	tellPath,
 	TOLD,
 } from "./moves/bearing.ts";
-import { ballWay } from "./moves/ballWay.ts";
+import { ballWay, type Held } from "./moves/ballWay.ts";
 import {
 	LOOK_MS,
 	PIECE_ARMS,
@@ -3583,6 +3583,18 @@ const plannedYawOf = (
 		return to;
 	}
 	const mv = runMoveOr(tr, here.moveIndex);
+	// Taking it out after a basket: the way he goes, and round past the line.
+	const out = act ? undefined : takingOut(tl, tr, t);
+	if (out && t < out.till) {
+		const w = smooth01((t - out.round) / OUT_ROUND);
+		const way =
+			t < out.round &&
+			here.moving &&
+			here.hx * here.hx + here.hy * here.hy > 1e-6
+				? Math.atan2(here.hy, here.hx)
+				: out.way;
+		return way + out.by * w;
+	}
 	// About to pass it, he turns to it first - as far as he will throw it
 	// from (see passFacing) - not round on it as it leaves his hands. (Or to
 	// reach for it - standing, or picking up his dribble for it: round to it
@@ -4585,9 +4597,12 @@ const turnBitOn = (
 	return yes;
 };
 // Going at a pace one way while still facing well round from it - turned
-// back on himself - he plants and spins round onto it, quicker than a man
-// turns where he stands: not run on with his legs going the wrong way.
-const RUSH_TURN = 1.25;
+// back on himself - he plants and comes round onto it, quicker than a man
+// turns where he stands: not run on with his legs going the wrong way. (NBA men
+// off film, 9 feet a second and more, 110 degrees or more round: at a peak of
+// 140 to 220 a second, over a second and more. At more than a pivot's rate ours
+// were spun round in a third of one, at up to 670.)
+const RUSH_TURN = 0.6;
 const RUSH_FTPS = 5;
 const rushed = (
 	tl: CourtTimeline,
@@ -4681,8 +4696,47 @@ const strollsRound = (
 // second on feet left pointing the old way. Unless rushed round onto where
 // he is going, with the ball in his hands or coming to him, or in a move of
 // his own or about to be (a catch, a shot) - each timed on a pivot's rate.
-const BODY_TURN = 0.5;
+// (NBA men off film turned over 200 degrees a second 3.3 times a minute, over
+// 250 1.3 times: ours, at half a pivot's rate, 4.7 and 1.7; at this 3.2 and .9.)
+const BODY_TURN = 0.42;
 const BODY_TURN_NEAR = 600;
+// TURNED IN TIME FOR WHAT. What a man has to be round to by a moment is what
+// his hands meet there: the ball, or another man's hand. Those are timed on a
+// pivot's rate, from BODY_TURN_NEAR before to the end of them. Nothing else he
+// does is - set in a screen, his man boxed out, round a screen, up at a shot, he
+// comes round to it as a body does - and none of them, once it is over, has him
+// in a hurry for what he faces next. (Any move of his at all, from 600 ms
+// before it to 600 ms after, he turned on a pivot's rate: his screen done with,
+// his pass gone, he was whipped right round at 540 degrees a second to watch
+// the ball. Three men in four turned over 300 a second were just out of
+// something, or in something like that. NBA men off film turn that quickly a
+// third of a time a minute; ours did 1.5 times.)
+const TURNS_BY = new Set<AnimName>([
+	...PASSES,
+	"catch",
+	"catchHigh",
+	"catchLow",
+	"catchSide",
+	"snatch",
+	"pickup",
+	"poke",
+	"reach",
+	"rebound",
+	"board",
+	"boardOne",
+	"boardHigh",
+	"tip",
+	"tipShot",
+	"block",
+	"blockSwat",
+	"blockTwo",
+	"chaseDown",
+	"lowFive",
+	"highFive",
+	"dap",
+	"dapHug",
+	"dapPat",
+]);
 const bodied = (tl: CourtTimeline, tr: Track, k: number): boolean => {
 	if (!tl.gaits?.has(tr.pid)) {
 		return false;
@@ -4698,7 +4752,7 @@ const bodied = (tl: CourtTimeline, tr: Track, k: number): boolean => {
 const committedAt = (tl: CourtTimeline, tr: Track, k: number): boolean => {
 	for (let i = lastT0(tr.acts, k + BODY_TURN_NEAR); i >= 0; i--) {
 		const a = tr.acts[i]!;
-		if (a.t1 > k - BODY_TURN_NEAR && !a.flash && !a.quiet) {
+		if (a.t1 > k && !a.flash && !a.quiet && TURNS_BY.has(a.anim)) {
 			return true;
 		}
 		if (a.t0 < k - 4 * BODY_TURN_NEAR) {
@@ -5081,10 +5135,10 @@ const yawFrom = (
 						? TURN_MAX * RUSH_TURN
 						: turnBitOn(bits, k, CALM_BIT, tl, tr)
 							? TURN_MAX * CALM_TURN
-							: turnBitOn(bits, k, SLIDE_BIT, tl, tr)
-								? TURN_MAX * SLIDE_TURN
-								: turnBitOn(bits, k, BODY_BIT, tl, tr)
-									? TURN_MAX * BODY_TURN
+							: turnBitOn(bits, k, BODY_BIT, tl, tr)
+								? TURN_MAX * BODY_TURN
+								: turnBitOn(bits, k, SLIDE_BIT, tl, tr)
+									? TURN_MAX * SLIDE_TURN
 									: TURN_MAX,
 			);
 			yaw = stepYaw;
@@ -5123,6 +5177,11 @@ const HOLD_LOOK = 800;
 const HOLD_EVERY = 2 * TURN_STEP;
 // (Agreed with now's this nearly - radians - it is now's, as it was.)
 const HOLD_SAME = Math.PI / 6;
+// COMING UP TO IT, HE TURNS TO IT. What he is about to do that his hands meet
+// nothing in - set a screen, box his man out, get round a screen - he knows of,
+// and is on his way round to it this long before it starts (ms): square as he
+// gets there, not swung round on it once he is in it.
+const TURNS_AHEAD = 320;
 // (Stretches of beats kept, played on the page - see beatGrid.ts.)
 const HOLD_KEEP = 2;
 // WHAT HE WOULD FACE, BY THE BEAT. Asked of each beat over and over: for
@@ -5290,6 +5349,17 @@ const heldOver = (
 	if (actAt(tr, k) || passComing(tl, tr.pid, k)) {
 		return want;
 	}
+	const next = tr.acts[lastT0(tr.acts, k + TURNS_AHEAD)];
+	if (
+		next?.look &&
+		next.t0 > k &&
+		!next.flash &&
+		!next.quiet &&
+		!TURNS_BY.has(next.anim) &&
+		!ballIsHis(tl, tr.pid, k)
+	) {
+		return angleTo(spotAt(tr, k), next.look, want);
+	}
 	const took = tookOver(tl, k);
 	const n = HOLD_N;
 	const offs = (holdRows[holdDepth] ??= new Float64Array(2 * HOLD_N + 1));
@@ -5424,7 +5494,8 @@ const openedUp = (
 			: Math.sign(d);
 	return heading + side * most;
 };
-// Down in his stance sliding with his man, he comes round slower - his head
+// Down in his stance sliding with his man, he comes round slower, whatever he
+// is about to do (a pivot's rate never his: see bodied) - his head
 // goes to a pass whipping by him (see lookAt), his body after it, a step at
 // a time: not swivelled half round in a third of a second on the foot he
 // is down on.
@@ -5464,7 +5535,7 @@ const TURN_EASE_SUM = 16;
 // (Each read every other beat: a turn is far slower than that. How much each of
 // those counts for, from ROUND_OUT of them back to as many on: 1 in all.)
 const ROUND_EVERY = 2;
-const HIPS_BELL = 8;
+const HIPS_BELL = 10;
 const CHEST_BELL = 16;
 const ROUND_OUT = CHEST_BELL / ROUND_EVERY - 1;
 const roundBell = (beats: number) =>
@@ -5477,26 +5548,20 @@ const roundBell = (beats: number) =>
 const ROUND_LEAST = 0.004;
 const HIPS_ROUND = roundBell(HIPS_BELL);
 const CHEST_ROUND = roundBell(CHEST_BELL);
-// (Going faster than the first of these he is on his way round already with
-// the way he runs, none of it from the second: feet a second.)
+// (His chest ahead of his hips: going faster than the first of these it has that
+// in the way he runs, all of it from the second: feet a second. How long his
+// hips take is the same whatever his pace - a man running comes round no
+// quicker than one stood.)
 const ROUND_PACE = [4.5, 9] as const;
 // How far nothing hurries his turning at beat g, 0 to 1: neither the ball his,
 // or on its way to him, nor a move of his own about (see bodied), any of the
-// time the bell takes in, nor him running.
+// time the bell takes in.
 const unhurriedAt = (
 	tl: CourtTimeline,
 	tr: Track,
 	g: number,
 	took: number,
 ): number => {
-	const pace =
-		1 -
-		smooth01(
-			(watchPace(tl, tr, g) - ROUND_PACE[0]) / (ROUND_PACE[1] - ROUND_PACE[0]),
-		);
-	if (pace <= 0) {
-		return 0;
-	}
 	let bits = turnBits.get(tr);
 	if (!bits) {
 		bits = new BeatGrid(3, BEATS_KEPT, true);
@@ -5509,7 +5574,7 @@ const unhurriedAt = (
 			w += CHEST_ROUND[i]!;
 		}
 	}
-	return w * pace;
+	return w;
 };
 // (And how much further round than that his chest is, radians: written here.)
 let chestRound = 0;
@@ -5569,7 +5634,14 @@ const yawEased = (
 	if (Math.abs(hips - off) + Math.abs(chest - off) > ROUND_LEAST) {
 		const w = unhurriedAt(tl, tr, g, took);
 		off += (hips - off) * w;
-		chestRound = (chest - off) * w;
+		chestRound =
+			(chest - off) *
+			w *
+			(1 -
+				smooth01(
+					(watchPace(tl, tr, g) - ROUND_PACE[0]) /
+						(ROUND_PACE[1] - ROUND_PACE[0]),
+				));
 	}
 	return c + off;
 };
@@ -5942,6 +6014,115 @@ const WAY_EASE = 260;
 const WAY_PACE = [5, 10] as const;
 const WAY_NEAR = 15;
 const WAY_KEY = 71;
+// (Nobody on him, he carries it on the go as well: gone by EASY_PACE.)
+const EASY_PACE = [10, 15] as const;
+// TAKING IT OUT AFTER A BASKET. A man who throws it in from behind the line,
+// nobody of theirs near him, is in no hurry and has nobody to look over: out he
+// goes the way he is going, his back to the floor, the ball at his belt or his
+// chest; round to the floor as he steps over the line; and in with it. (Cup
+// final film, every one of them. Ours went out side on and crouched, his eyes
+// up the floor, working the ball - over his head and all - as if guarded.) When
+// it came into his hands, when he starts round and is about to throw it, the
+// way he was going till then and how far round he has to come.
+const LEFT_ALONE = 9;
+const OUT_ROUND = 620;
+const OUT_ROUND_BY = 80;
+type TakingOut = {
+	from: number;
+	round: number;
+	till: number;
+	way: number;
+	by: number;
+};
+const takenOut = new WeakMap<BallSeg, { of: Track; out?: TakingOut }>();
+const takingOut = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): TakingOut | undefined => {
+	const bi = ballIndexAt(tl, t);
+	const seg = tl.ball[bi];
+	if (seg?.kind !== "hold" || seg.pid !== tr.pid || seg.style !== "hold") {
+		return undefined;
+	}
+	const known = takenOut.get(seg);
+	if (known?.of === tr) {
+		return known.out;
+	}
+	const out = takesItOut(tl, tr, bi);
+	takenOut.set(seg, { of: tr, ...(out ? { out } : {}) });
+	return out;
+};
+const takesItOut = (
+	tl: CourtTimeline,
+	tr: Track,
+	bi: number,
+): TakingOut | undefined => {
+	let k = bi;
+	for (; ; k++) {
+		const s = tl.ball[k];
+		if (
+			s?.kind !== "hold" ||
+			s.pid !== tr.pid ||
+			s.style !== "hold" ||
+			s.dead
+		) {
+			break;
+		}
+	}
+	const next = tl.ball[k];
+	if (next?.kind !== "fly" || !("pid" in next.to)) {
+		return undefined;
+	}
+	const at = spotAt(tr, next.t0, false);
+	if (at.x > 0 && at.x < COURT_W) {
+		return undefined;
+	}
+	for (const o of tl.tracks.values()) {
+		if (o.pid >= 0 && o.team !== tr.team) {
+			const q = spotAt(o, next.t0, false);
+			if (Math.hypot(q.x - at.x, q.y - at.y) < LEFT_ALONE) {
+				return undefined;
+			}
+		}
+	}
+	const { since } = heldSince(tl, tr.pid, bi);
+	const act = tr.acts[lastT0(tr.acts, next.t0)];
+	const till = act && PASSES.has(act.anim) && act.t0 > since ? act.t0 : next.t0;
+	// (Over the line: the last time he was in bounds with it.)
+	let over = since;
+	for (let s = till; s > since; s -= 50) {
+		const p = spotAt(tr, s, false);
+		if (p.x > 0 && p.x < COURT_W) {
+			over = s;
+			break;
+		}
+	}
+	const round = Math.max(
+		since,
+		Math.min(over - OUT_ROUND / 3, till - OUT_ROUND_BY - OUT_ROUND),
+	);
+	const a = spotAt(tr, Math.max(since, round - 150), false);
+	const ax = a.x;
+	const ay = a.y;
+	const b = spotAt(tr, round + 150, false);
+	const outward = at.x < COURT_W / 2 ? Math.PI : 0;
+	const way =
+		Math.hypot(b.x - ax, b.y - ay) > 0.3
+			? Math.atan2(b.y - ay, b.x - ax)
+			: outward;
+	const to = tl.tracks.get(next.to.pid);
+	const q = to
+		? spotAt(to, next.t1, false)
+		: { x: COURT_W / 2, y: COURT_H / 2 };
+	return {
+		from: since,
+		round,
+		till,
+		way,
+		by: wrapAngle(Math.atan2(q.y - at.y, q.x - at.x) - way),
+	};
+};
 const wayAt = (tl: CourtTimeline, tr: Track, t: number): BallAt | undefined => {
 	const bi = ballIndexAt(tl, t);
 	const mine = (s: BallSeg | undefined) =>
@@ -5988,20 +6169,26 @@ const wayAt = (tl: CourtTimeline, tr: Track, t: number): BallAt | undefined => {
 	if (t <= from || t >= to) {
 		return undefined;
 	}
+	const easy = takingOut(tl, tr, t) !== undefined;
+	const pace = easy ? EASY_PACE : WAY_PACE;
 	const w =
 		smooth01((t - from) / WAY_EASE) *
 		smooth01((to - t) / WAY_EASE) *
-		(1 -
-			smooth01((paceOver(tr, t) - WAY_PACE[0]) / (WAY_PACE[1] - WAY_PACE[0])));
+		(1 - smooth01((paceOver(tr, t) - pace[0]) / (pace[1] - pace[0])));
 	if (w <= 0) {
 		return undefined;
 	}
 	const p = spotAt(tr, since, false);
+	const held: Held = easy
+		? "easy"
+		: Math.hypot(rimXAt(tl, tr.team, since) - p.x, COURT_H / 2 - p.y) < WAY_NEAR
+			? "near"
+			: "far";
 	const { u, s } = ballWay(
 		hash01(tr.pid + WAY_KEY, since / 1000),
 		t - since,
 		till - since,
-		Math.hypot(rimXAt(tl, tr.team, since) - p.x, COURT_H / 2 - p.y) < WAY_NEAR,
+		held,
 	);
 	return [u, s, w];
 };

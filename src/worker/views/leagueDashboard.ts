@@ -30,6 +30,8 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { latestHeadlines, processEvents, schoolTeams } from "./news.ts";
 import type { School } from "../../common/collegeTypes.ts";
 import { nilBudgetOf } from "../core/collegeLevel/stay.ts";
+import { adGoals, jobSecurity } from "../core/collegeLevel/athleticDirector.ts";
+import { carouselSid } from "../core/collegeLevel/carousel.ts";
 import {
 	collegeTourneyPageOfRow,
 	isCollegePlayoffRow,
@@ -978,6 +980,31 @@ const updateSocial = async (
 	}
 };
 
+// What the athletic director asks of this school's coach this season, and how
+// safe his job is (athleticDirector.ts): his own school only, while an
+// athletic director judges him (carousel.ts).
+const updateCoachJob = async (
+	{ updateEvents }: ViewArgs,
+	{ own, school }: Dash,
+) => {
+	if (
+		updateEvents.has("firstRun") ||
+		updateEvents.has("gameSim") ||
+		updateEvents.has("newPhase") ||
+		updateEvents.has("gameAttributes")
+	) {
+		if (!own || !school || school.sid !== carouselSid()) {
+			return { coachJob: undefined };
+		}
+		return {
+			coachJob: {
+				goals: await adGoals(school.sid),
+				security: await jobSecurity(school.sid),
+			},
+		};
+	}
+};
+
 // The college level's dashboard (/dashboard/college, collegeDashboard.ts):
 // the school this device's user coaches, or coaching none, follows. A
 // college-only league (New League's college page: no pro team, spectator
@@ -1033,7 +1060,11 @@ const load = async (args: ViewArgs, dash: Dash) => {
 	);
 	// A fourth source is where Object.assign's typed overloads run out and
 	// the whole view becomes any, which is why it is its own part.
-	const part4 = Object.assign({}, await updateSocial(args, dash));
+	const part4 = Object.assign(
+		{},
+		await updateSocial(args, dash),
+		await updateCoachJob(args, dash),
+	);
 	// The new interface's home, on top of the dashboard (not a school's:
 	// the classic dashboard draws it).
 	const part5 = Object.assign(

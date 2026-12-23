@@ -63,10 +63,19 @@ const GO = [0, 0.53, 1.94, 2.5, 2.25, 2.19];
 // It leaves him in a shot; that, with a second or more to go.
 const SHOT = [-1.8, 1.98];
 // And a screen on its way to his man, so many tenths till it is set (less than
-// 0: set already): he waits on it with the ball in his hands, and puts it down
-// as it gets there. (4,574 catches; so much more than the rest has it.)
-const SCREEN_AT = [-1, 0, 3, 6, 8, 10, 13, 17, 25, 40];
-const SCREEN = [0.3, 0.5, 0.5, 0.65, 0.3, 0.25, -0.3, -0.35, -0.3, 0];
+// 0: set already). Far off yet, or by him, so much more than the rest has it.
+// With SCREEN_SOON or less to go he puts it down for the screen, not for where
+// he lets it go: this in place of how far that is. (4,574 catches.)
+const SCREEN_AT = [-1, 0, 13, 17, 25, 40];
+const SCREEN = [0.3, 0.5, -0.36, -0.1, -0.22, 0];
+const SCREEN_SOON = 13;
+const SOON_AT = [0, 2, 4, 6, 8, 10, 13];
+const SOON = [2.77, 2.72, 3.21, 3.22, 3.39, 3.16, 2.3];
+// And as he catches it, by how far it was thrown (ft): handed it, he was on his
+// way already and runs on with it, 57 in 100 at once; one thrown it across the
+// floor stops to see what he has, 22. (16,900 catches.)
+const THROWN_AT = [2, 4.7, 6.2, 8, 10.5, 14, 19, 30];
+const THROWN = [0.87, 0.36, 0.15, 0.18, -0.43, -0.5, -0.12, 0];
 
 export type InHand = {
 	// Had it (s), till it leaves him (s).
@@ -82,10 +91,14 @@ export type InHand = {
 	shot: boolean;
 	// Till a screen for him is set, tenths: none, undefined.
 	screen?: number;
+	// How far it was thrown to him (ft): not a pass, undefined.
+	thrown?: number;
 };
 
 export const goOdds = (a: InHand): number => {
 	const left = Math.max(0.1, a.left);
+	const soon =
+		a.screen !== undefined && a.screen >= 0 && a.screen <= SCREEN_SOON;
 	const z =
 		REST +
 		along(SINCE_AT, SINCE, a.since) +
@@ -95,10 +108,15 @@ export const goOdds = (a: InHand): number => {
 		(QUICKER * Math.max(-6, Math.min(6, a.pace - a.was))) / 10 +
 		along(RIM_AT, RIM, a.rim) +
 		along(ROOM_AT, ROOM, a.room) +
-		along(NEED_AT, NEED, a.go / left) +
-		along(GO_AT, GO, a.go) +
+		(soon
+			? along(SOON_AT, SOON, a.screen!)
+			: along(NEED_AT, NEED, a.go / left) +
+				along(GO_AT, GO, a.go) +
+				(a.screen === undefined ? 0 : along(SCREEN_AT, SCREEN, a.screen))) +
 		(a.shot ? SHOT[0]! + (left >= 1 ? SHOT[1]! : 0) : 0) +
-		(a.screen === undefined ? 0 : along(SCREEN_AT, SCREEN, a.screen));
+		(a.thrown === undefined || a.since > 0
+			? 0
+			: along(THROWN_AT, THROWN, a.thrown));
 	return 1 / (1 + Math.exp(-z));
 };
 
@@ -217,7 +235,7 @@ export const pushOff = (
 // ball leaves his hands, and his hips get no farther than PIVOT_REACH ft from it.
 // Stood, or once he goes slower than STOOD_PACE ft/s, it is down where he is.
 // Going faster than he can pull up from over it (STOPS, ft/s2), he puts the ball
-// on the floor before his other foot is down, SOON tenths - unless he is rid of it
+// on the floor before his other foot is down, PUT_SOON tenths - unless he is rid of it
 // (or up with it) before a third step anyway, ON_TWO s.
 // (Steps counted as noCarry.ts counts them, a foot down that much of one ahead of
 // him.)
@@ -227,7 +245,7 @@ export const STOOD_PACE = 1.5;
 export const PIVOT_REACH = 2;
 export const STOPS = 20;
 export const ON_TWO = 0.6;
-export const SOON = 1;
+export const PUT_SOON = 1;
 // (The steps in a tenth at v ft/s.)
 export const stepsAt = (v: number, inches: number): number =>
 	stepsPerSecond("walk", v, inches) / 10;

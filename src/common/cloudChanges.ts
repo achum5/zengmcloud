@@ -16,6 +16,46 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2052,
+		date: "2026-12-23",
+		text: "College games in 3D have another new building: George Washington's Smith Center, four stands in a white hall under a low ribbed ceiling, with rows stacked over both baskets and four screens in a black hood over center court. With the Team Info file (press Apply Team Info again), George Washington plays in it in navy and gold. Other schools whose arenas hold fewer than about 5,500 play in a plain version of it or of St. Bonaventure's.",
+	},
+	{
+		n: 2051,
+		date: "2026-12-23",
+		text: "3D players show real emotion on their faces: smiles, laughs, shouts, winces, nerves and tears, each measured on real NBA players' faces. A feeling builds and fades instead of switching on and off, and no two players take it quite the same way. You'll see it on draft night, at the podium, in the locker room, and in games after big shots, dunks, misses and fouls.",
+	},
+	{
+		n: 2050,
+		date: "2026-12-23",
+		text: "College games in 3D have another new building: St. Bonaventure's Reilly Center, a small, low gym with red seats down both sides, blue bleachers pulled out to the floor, open steel overhead and two big screens leaning back to back over center court. With the Team Info file (press Apply Team Info again), St. Bonaventure plays in it in its own colors. Other schools whose arenas hold fewer than about 5,500 play in a plain version of it.",
+	},
+	{
+		n: 2049,
+		date: "2026-12-23",
+		text: "3D games: players turn round like real ones. Coming out of a screen, a box-out or a pass, a man used to whip his whole body round in a third of a second; now he comes round a step at a time, as NBA players do on film, and he is already square as he gets to a screen.",
+	},
+	{
+		n: 2048,
+		date: "2026-12-23",
+		text: "3D games: after a basket, the player taking the ball out is relaxed about it now. He walks or jogs straight out with the ball at his waist or chest, turns around as he steps over the baseline and throws it in, instead of holding it up over his head. How fast he goes and how high he carries it come from 1,154 real NBA inbounds.",
+	},
+	{
+		n: 2047,
+		date: "2026-12-23",
+		text: "3D games: pick and rolls move more like the NBA's. Ball handlers come into a screen quicker, a player coming for a handoff runs to it at full speed instead of drifting over, and a shooter hurrying to his spot no longer slides there faster than anyone can run.",
+	},
+	{
+		n: 2046,
+		date: "2026-12-23",
+		text: "Coaching a college is a full career now. The coaching carousel shows every open job with how interested it is in you: take the sure offer, or apply for up to three bigger ones and hope. Some of your players and recruits can follow you to the new school. Your dashboard shows what the athletic director wants this season and how safe your job is. Recruiting and the transfer portal keep your whole list in one table with where you stand, your odds, your offer and your priority, beside next season's roster. Coach History lists your recruiting classes and who you sent to the draft.",
+	},
+	{
+		n: 2045,
+		date: "2026-12-23",
+		text: "Free throws in 3D games: the referees are in their places before the shooter gets the ball, and stand still while he shoots. They no longer walk across the floor right behind him.",
+	},
+	{
 		n: 2044,
 		date: "2026-12-23",
 		text: "3D games run steadier: far fewer short stops of the picture in the middle of a play. It looks the same as before.",

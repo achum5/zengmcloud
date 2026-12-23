@@ -27,7 +27,13 @@ import {
 	coachMoveError,
 	firstPick,
 	lastCoachedSid,
+	MAX_APPLICATIONS,
 } from "../core/collegeLevel/carousel.ts";
+import {
+	expectations,
+	goalsAt,
+	nilBudgetOf,
+} from "../core/collegeLevel/athleticDirector.ts";
 
 export const getTeamOvr = async (tid: number) => {
 	const playersAll = await idb.cache.players.indexGetAll("playersByTid", tid);
@@ -152,6 +158,67 @@ const addHistoryAndPicksAndPlayers = async <T extends { tid: number }>(
 	return teamsAugmented;
 };
 
+// The coaching carousel's jobs: the schools that would hire him today, and the
+// ones he can apply for, as he'd want to know them.
+const jobRows = async (
+	teams: {
+		tid: number;
+		cid: number;
+		region: string;
+		name: string;
+		abbrev: string;
+		imgURL?: string;
+		imgURLSmall?: string;
+		prestige: number;
+		prestigeRank: number;
+		roundsWonText: string;
+		seasonAttrs: { won: number; lost: number; winp: number };
+	}[],
+) => {
+	const carousel = g.get("collegeCarousel")!;
+	const expected = await expectations(g.get("season") + 1);
+	const interest = new Map(
+		(carousel.openings ?? []).map((row) => [row.sid, row.interest]),
+	);
+	const conf = new Map(
+		(g.get("collegeConfs") ?? []).map((conf) => [conf.cid, conf.abbrev]),
+	);
+	const rows = [];
+	for (const t of teams) {
+		const sid = sidOfTid(t.tid);
+		const offer = carousel.offers.includes(sid);
+		if (!offer && !interest.has(sid)) {
+			continue;
+		}
+		const s = await idb.cache.schools.get(sid);
+		rows.push({
+			sid,
+			tid: t.tid,
+			region: t.region,
+			name: t.name,
+			abbrev: t.abbrev,
+			imgURL: t.imgURLSmall ?? t.imgURL,
+			conf: conf.get(t.cid) ?? "",
+			prestige: t.prestige,
+			prestigeRank: t.prestigeRank,
+			won: t.seasonAttrs.won,
+			lost: t.seasonAttrs.lost,
+			winp: t.seasonAttrs.winp,
+			roundsWonText: t.roundsWonText,
+			nilBudget: s ? nilBudgetOf(s) : 0,
+			goal: goalsAt(expected, t.prestige).wins,
+			offer,
+			interest: interest.get(sid),
+			applied: !!carousel.applied?.includes(sid),
+		});
+	}
+	return {
+		rows: orderBy(rows, "prestige", "desc"),
+		numApplied: carousel.applied?.length ?? 0,
+		maxApplications: MAX_APPLICATIONS,
+	};
+};
+
 // The college level's school picker: every school no one in the league
 // coaches, as the pro page shows teams - this season's record and
 // tournament run, its Top 25 rank, prestige (a school's standing, where a
@@ -163,9 +230,17 @@ const newSchool = async <
 		tid: number;
 		region: string;
 		name: string;
+		abbrev: string;
 		cid: number;
+		imgURL?: string;
+		imgURLSmall?: string;
 		prestige?: number;
-		seasonAttrs: { playoffRoundsWon: number };
+		seasonAttrs: {
+			lost: number;
+			playoffRoundsWon: number;
+			winp: number;
+			won: number;
+		};
 	},
 >(
 	teamsAll: T[],
@@ -185,51 +260,30 @@ const newSchool = async <
 			i + 1,
 		]),
 	);
-	// The coaching carousel (collegeLevel/carousel.ts), as BBGM's page:
-	// fired, the schools that would still hire you; with offers, your school
-	// first, then the offers. Otherwise every school, to follow or to coach
-	// (Alex 12-08: Coach and Follow switched here any time): a coach with a
-	// school coaches another only on an offer or in God Mode, one with none
-	// only the worst few (carousel.ts coachMoveError).
-	const state = collegeCarouselState();
-	const offers = new Set(
-		(g.get("collegeCarousel")?.offers ?? []).map((sid) => schoolTid(sid)),
-	);
-	const carousel = state;
+	// Every school, to follow or to coach (Alex 12-08: Coach and Follow
+	// switched here any time): a coach with a school coaches another only on
+	// an offer (the coaching carousel, collegeLevel/carousel.ts) or in God
+	// Mode, one with none only the worst few (carousel.ts coachMoveError).
+	const carousel = collegeCarouselState();
 	// Coaching no school: every school, to follow (or coach, where no one
 	// does), like a spectator's Switch Team (Alex 12-06).
-	const follow = userTid === undefined && state === undefined;
-	let list = orderBy(teamsAll, ["region", "name", "tid"]);
-	if (state !== undefined) {
-		list = list.filter((t) => offers.has(t.tid));
-	}
-	if (state === "offers") {
-		const own = teamsAll.find((t) => t.tid === userTid);
-		if (own) {
-			list = [own, ...list];
-		}
-	}
+	const follow = userTid === undefined;
+	const list = orderBy(teamsAll, ["region", "name", "tid"]);
 	// The schools Coach takes: no one else's, and as the carousel allows.
 	const coachTids: number[] = [];
-	if (state === undefined) {
-		const bottom = await bottomSchools();
-		for (const t of list) {
-			if (
-				t.tid !== userTid &&
-				!coached.has(t.tid) &&
-				(await coachMoveError(sidOfTid(t.tid), bottom)) === undefined
-			) {
-				coachTids.push(t.tid);
-			}
+	const bottom = await bottomSchools();
+	for (const t of list) {
+		if (
+			t.tid !== userTid &&
+			!coached.has(t.tid) &&
+			(await coachMoveError(sidOfTid(t.tid), bottom)) === undefined
+		) {
+			coachTids.push(t.tid);
 		}
 	}
 	// With no school and no God Mode, the few that would hire him (BBGM's 5
 	// worst), listed first.
-	const hiring =
-		userTid === undefined &&
-		state === undefined &&
-		!g.get("godMode") &&
-		!firstPick();
+	const hiring = userTid === undefined && !g.get("godMode") && !firstPick();
 	const teams = list.map((t) => {
 		const ss = schoolSeasons.get(t.tid);
 		return {
@@ -258,6 +312,7 @@ const newSchool = async <
 	return {
 		college: true as const,
 		carousel,
+		jobs: carousel === undefined ? undefined : await jobRows(teams),
 		follow,
 		followTid,
 		followed: follow && followSid !== undefined,
@@ -461,6 +516,7 @@ export default defineView({
 			return {
 				college: false as const,
 				carousel: undefined,
+				jobs: undefined,
 				follow: false,
 				followTid: undefined,
 				followed: false,

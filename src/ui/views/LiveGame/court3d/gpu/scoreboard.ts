@@ -91,9 +91,12 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // each end wall (its build_gable); the Spanos Center's none over the floor either,
 // one on the wall over three of its corners' doors (its build_lodge);
 // the Robins Center's low drum with a round sheet under it, a big screen
-// between two signs over each corner (its build_disc);
-// Reese Court's none over the floor, a row of them flat on each end's wall (its
-// build_wall).
+// between two signs over each corner (its build_disc); the Reilly Center's two
+// back to back, together at their feet, one of the score on each end wall (its
+// build_fold); Reese Court's none over the floor, a row of them flat on each
+// end's wall (its build_wall); the Smith Center's four leaning in at their feet
+// under a black hood on its low ceiling, the score on a ring under them, a small
+// one on the wall by two corners (its build_hood).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -129,7 +132,9 @@ export const BUILDING_BOARDS = [
 	"gable",
 	"lodge",
 	"disc",
+	"fold",
 	"wall",
+	"hood",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -333,7 +338,9 @@ const FILES: Record<BoardFile, number> = {
 	gable: 1,
 	lodge: 1,
 	disc: 1,
+	fold: 1,
 	wall: 1,
+	hood: 1,
 	clocks: 1,
 	hoop: 1,
 	barrel: 1,
