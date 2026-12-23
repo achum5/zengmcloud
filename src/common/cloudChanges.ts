@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1875,
+		date: "2026-12-22",
+		text: "3D games: passes go around and over defenders the way NBA passes do. The passer throws from the hand on the open side, even when he is still turning, and with no way around the defender he throws it over the top. Far fewer passes slip right by a defender's body.",
+	},
+	{
 		n: 1874,
 		date: "2026-12-22",
 		text: "3D arenas: every title your team wins in the league now hangs in the rafters. With the real Team Info file, Charlotte, Memphis, Minnesota, New Orleans, Orlando and Utah were missing theirs, because the real teams have no title banner to copy.",

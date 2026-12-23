@@ -1,5 +1,11 @@
 import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
-import { BALL_R, facingAt, floorSpotTo, forgetTurns } from "./evaluate.ts";
+import {
+	BALL_R,
+	facingAt,
+	floorSpotTo,
+	forgetTurns,
+	yawTarget,
+} from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
 import { LOB_WIND } from "./learned/lobs.ts";
 import { PASS_AIR_LEAST } from "./learned/passAir.ts";
@@ -104,6 +110,9 @@ const AS_IS = 0.15;
 // (Nobody further off its way than AROUND_ROOM and this is in it, wherever
 // he lets it go from, ft.)
 const REACH_MOST = 3;
+// Its end is the one man's this far along it, and the other's from as far
+// back from where it is caught.
+const IN_HALF = 0.7;
 // Looked at every this far on its way (ft).
 const LOOK = 0.7;
 // The ball drawn back beside his hip, or out to his side, before he lets it
@@ -364,16 +373,8 @@ const pick = (
 	if (!floorSpotTo(catcher, t1, at)) {
 		return;
 	}
-	const yaw = facingAt(tl, passer.pid, t0);
-	const cy = Math.cos(yaw);
-	const sy = Math.sin(yaw);
 	const mx = at.x;
 	const my = at.y;
-	const to = facingAt(tl, catcher.pid, t1);
-	const cto = Math.cos(to);
-	const sto = Math.sin(to);
-	const bx = mx + cto * TAKEN.f;
-	const by = my + sto * TAKEN.f;
 	// (Out to a side of him only where he just takes it: not up high, off the
 	// floor or into a finish.)
 	const taking = catcher.acts.find((a) => a.t0 <= t1 && a.t1 > t1);
@@ -384,9 +385,11 @@ const pick = (
 	// Everybody of theirs near its way, at each look: where, and how far
 	// through its flight - and where the two of them are then.
 	const theirs: number[] = [];
+	let inFirst = false;
+	let inLast = false;
 	const ends: number[] = [];
-	const wx = bx - ax;
-	const wy = by - ay;
+	const wx = mx - ax;
+	const wy = my - ay;
 	const w2 = Math.max(1e-6, wx * wx + wy * wy);
 	const looks = Math.max(8, Math.ceil(Math.sqrt(w2) / LOOK));
 	for (let k = 0; k <= looks; k++) {
@@ -397,6 +400,13 @@ const pick = (
 		const py = at.y;
 		floorSpotTo(catcher, t, at);
 		ends.push(px, py, at.x, at.y);
+		// (The ball then, straight from the one to the other - out of both
+		// men's reach.)
+		const qx = ax + wx * u;
+		const qy = ay + wy * u;
+		const out =
+			Math.hypot(qx - px, qy - py) >= OVER_ENDS &&
+			Math.hypot(qx - at.x, qy - at.y) >= OVER_ENDS;
 		for (const tr of men) {
 			if (tr.team === passer.team || !floorSpotTo(tr, t, at)) {
 				continue;
@@ -409,10 +419,27 @@ const pick = (
 				Math.hypot(at.x - ax - wx * v, at.y - ay - wy * v) <
 				AROUND_ROOM + REACH_MOST
 			) {
+				if (out && Math.hypot(at.x - qx, at.y - qy) < AROUND_ROOM) {
+					inFirst ||= u < IN_HALF;
+					inLast ||= u > 1 - IN_HALF;
+				}
 				theirs.push(k, at.x, at.y);
 			}
 		}
 	}
+	// (How far round each of them is by then - come round slowly, he is not
+	// where he means to be: all of his turning worked through, so only where
+	// there is somebody by it on his end of its way.)
+	const yaw = inFirst
+		? facingAt(tl, passer.pid, t0)
+		: yawTarget(tl, passer, t0);
+	const cy = Math.cos(yaw);
+	const sy = Math.sin(yaw);
+	const to = inLast
+		? facingAt(tl, catcher.pid, t1)
+		: yawTarget(tl, catcher, t1);
+	const cto = Math.cos(to);
+	const sto = Math.sin(to);
 	const held = tl.ball[i - 1]!;
 	const before = tl.ball[i - 2];
 	const hand =
