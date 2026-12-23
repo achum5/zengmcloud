@@ -2835,10 +2835,10 @@ export const throughJumpers = (
 			const start = Math.min(f.t0 - 600, pickup);
 			// Preserve an aligned pre-plant stop. Otherwise retry the full
 			// drive whether the last bounce returns before or after arrival.
-			const direct = staged.anim === "dribble" && !staged.steady &&
+			const aligned = pickup === staged.t1 && pickup < pullUpPlantTime(f.t0);
+			const direct = !aligned && staged.anim === "dribble" && !staged.steady &&
 				staged.face === undefined && !staged.v0 && staged.t0 < start &&
 				!(entry && straightDribble(tr, entry, staged)) &&
-				(pickup !== staged.t1 || pickup >= pullUpPlantTime(f.t0)) &&
 				canRefitEntry(staged, pickup);
 			let index = direct ? a : entryIndex;
 			let full: Move | undefined;
@@ -2869,7 +2869,7 @@ export const throughJumpers = (
 				const earliest = driveStart(tr, index, full, dribbleStart(ball, b));
 				const retry = Math.max(earliest, f.t0 - 600 - runMs(len(full), TOP_RUN));
 				const launches = direct ? [] : [full.t0];
-				if (retry < full.t0) {
+				if (!aligned && retry < full.t0) {
 					launches.push(retry);
 				}
 				fit: for (const t0 of launches) {
@@ -2883,6 +2883,13 @@ export const throughJumpers = (
 							break fit;
 						}
 					}
+				}
+				// A redundant waypoint must not unlock an earlier launch
+				// when the direct route preserves the scheduled pickup.
+				if (aligned && !pullUp && !full.v0) {
+					merged = full;
+					mergeFrom = index;
+					approach = approachSpeed(full);
 				}
 			}
 		}

@@ -1268,6 +1268,31 @@ describe("on through the catch", () => {
 		}
 	});
 
+	test("a route marker cannot advance a drive ending at pre-plant pickup", () => {
+		const ball: BallSeg[] = [
+			{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
+			{ kind: "hold", t0: 1650, pid: 1, style: "hold" },
+			{ kind: "fly", t0: 2100, t1: 2950, from: { pid: 1 }, to: { x: 5.25, y: 25, z: 10 } },
+		];
+		const fit = (moves: Move[]) => {
+			const shooter = track([...moves, stand(1650, 4000, 22)],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })]);
+			const tracks = new Map([[1, shooter]]);
+			throughPullUps(tracks, ball);
+			assert.strictEqual(throughJumpers(tracks, ball), 1);
+			return shooter.moves;
+		};
+		const direct = fit([{ ...run(500, 1650, 38, 22), anim: "dribble" }]);
+		assert.strictEqual(direct[0]!.t0, 500);
+		for (const waypoint of [1500, 1550]) {
+			const x = 22 + (1650 - waypoint) * 5.7 / 1000;
+			assert.deepEqual(fit([
+				{ ...run(500, waypoint, 38, x), anim: "dribble", v1: 5.7 },
+				{ ...run(waypoint, 1650, x, 22), anim: "dribble", v0: 5.7 },
+			]), direct);
+		}
+	});
+
 	test("a continuous drive brakes across waypoints on either side of pickup", () => {
 		for (const [waypoint, arrival, pickup, extra, launch = 0] of [
 			[1600, 1830, 1400, false, 500], [1750, 1830, 1450, true, 500],
