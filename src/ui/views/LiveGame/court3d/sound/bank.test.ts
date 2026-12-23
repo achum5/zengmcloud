@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { joined, loudOf, onsetOf, soundEraOf } from "./bank.ts";
+import { joined, loudOf, soundEraOf, swellOf } from "./bank.ts";
 
 // (Enough of an AudioBuffer and its context for a loop's join.)
 class FakeBuffer {
@@ -70,9 +70,10 @@ describe("game sound: the recordings", () => {
 			const a = t < 0.8 ? 0.02 : t < 1.2 ? 0.02 + (t - 0.8) * 2.45 : 1;
 			x[i] = a * (i % 2 ? 1 : -1);
 		}
-		const at = onsetOf(buf as unknown as AudioBuffer);
+		const { at, loud } = swellOf(buf as unknown as AudioBuffer);
 		assert.isAbove(at, 0.8);
 		assert.isBelow(at, 1.2);
+		assert.approximately(loud, 0, 0.1);
 		const quiet = new FakeBuffer(1, sr, sr);
 		quiet.getChannelData(0).fill(0.1);
 		assert.approximately(loudOf(quiet as unknown as AudioBuffer), -20, 0.01);

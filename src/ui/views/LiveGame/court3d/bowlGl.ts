@@ -50,7 +50,7 @@ import {
 	paintedFansForced,
 } from "./fanPictures.ts";
 import { benchStep } from "./gpu/bench.ts";
-import { css } from "./gpu/gl.ts";
+import { css, DrawnFrom } from "./gpu/gl.ts";
 import { COURT_W } from "./geometry.ts";
 import {
 	ROW_LIGHT_GLSL,
@@ -978,12 +978,11 @@ type Works = {
 // A BUILDING ON IT, whoever plays there.
 type Built = {
 	shellVao: WebGLVertexArrayObject;
-	seatVao: WebGLVertexArrayObject;
+	// The seats, from any one of them on.
+	seatsFrom: DrawnFrom;
 	seatBuf: WebGLBuffer;
 	seatLBuf: WebGLBuffer;
 	bufs: WebGLBuffer[];
-	// What the seats read a seat at a time (see pointFrom).
-	seatInst: Inst[];
 	// A seat's triangles as they are drawn (see bowlSeats.ts).
 	seatParts: SeatParts;
 	// The lightmap, once it is in (see lightOf).
@@ -994,11 +993,9 @@ type Card = {
 	gl: WebGL2RenderingContext;
 	works: Works;
 	built: Built;
-	fanVao: WebGLVertexArrayObject;
-	fan3dVao?: WebGLVertexArrayObject;
-	// What each of those reads a seat at a time (see pointFrom).
-	fanInst: Inst[];
-	fan3dInst: Inst[];
+	// Those in its seats, from any one of them on: painted, and as rendered.
+	fansFrom: DrawnFrom;
+	fans3dFrom?: DrawnFrom;
 	// Their pictures, while they are wanted (see sheetsOf); each fan's
 	// colors, and whose they are; them all put together (see bakedOf), and
 	// whose, and where each is in it - or that they can't be here.
@@ -1105,39 +1102,18 @@ const attrib = (
 	gl.vertexAttribPointer(loc, size, type, normalized, stride, offset);
 	gl.vertexAttribDivisor(loc, divisor);
 };
-
-// An attribute read a seat at a time: where it is, and how it is read.
-type Inst = {
-	loc: number;
-	buf: WebGLBuffer;
-	size: number;
-	type: number;
-	norm: boolean;
-	stride: number;
-};
-const instOf = (
+// (One read a seat at a time, from seat `first` on.)
+const attribSeat = (
 	gl: WebGL2RenderingContext,
 	prog: Prog,
-	list: [string, WebGLBuffer, number, number, boolean, number][],
-): Inst[] =>
-	list.flatMap(([name, buf, size, type, norm, stride]) => {
-		const loc = gl.getAttribLocation(prog.p, name);
-		return loc < 0 ? [] : [{ loc, buf, size, type, norm, stride }];
-	});
-// (Read from seat `first` on: on the vertex array bound.)
-const pointFrom = (gl: WebGL2RenderingContext, inst: Inst[], first: number) => {
-	for (const a of inst) {
-		gl.bindBuffer(gl.ARRAY_BUFFER, a.buf);
-		gl.vertexAttribPointer(
-			a.loc,
-			a.size,
-			a.type,
-			a.norm,
-			a.stride,
-			first * a.stride,
-		);
-	}
-};
+	name: string,
+	buf: WebGLBuffer,
+	type: number,
+	normalized: boolean,
+	stride: number,
+	first: number,
+) =>
+	attrib(gl, prog, name, buf, 4, type, normalized, stride, first * stride, 1);
 
 const bufferOn = (
 	gl: WebGL2RenderingContext,
@@ -1489,8 +1465,7 @@ const builtOf = (w: Works, bowl: Bowl): Built => {
 	// The seats.
 	const seatBuf = buffer(bowl.seat);
 	const seatLBuf = buffer(bowl.seatLight);
-	const seatVao = gl.createVertexArray();
-	gl.bindVertexArray(seatVao);
+	gl.bindVertexArray(null);
 	// (Modeled, if the bowl has it; if not, its back and its pan.)
 	const hw = 0.75;
 	const model = bowl.seatModel ?? {
@@ -1523,42 +1498,31 @@ const builtOf = (w: Works, bowl: Bowl): Built => {
 		shade: new Uint8Array(8).fill(128),
 		index: new Uint16Array([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]),
 	};
-	attrib(gl, seats, "aLocal", buffer(model.pos), 3, gl.FLOAT, false, 12, 0);
-	attrib(
-		gl,
-		seats,
-		"aShade",
-		buffer(model.shade),
-		1,
-		gl.UNSIGNED_BYTE,
-		true,
-		1,
-		0,
-	);
-	attrib(gl, seats, "aSeat", seatBuf, 4, gl.SHORT, false, 8, 0, 1);
-	attrib(gl, seats, "aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4, 0, 1);
+	const localBuf = buffer(model.pos);
+	const shadeBuf = buffer(model.shade);
 	const parts = seatParts(model);
-	buffer(
+	const seatIndex = buffer(
 		Uint16Array.from([...parts.index, ...parts.behind.index]),
 		gl.ELEMENT_ARRAY_BUFFER,
 	);
-	const seatInst = instOf(gl, seats, [
-		["aSeat", seatBuf, 4, gl.SHORT, false, 8],
-		["aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4],
-	]);
-	gl.bindVertexArray(null);
+	const seatsFrom = new DrawnFrom(gl, (first) => {
+		attrib(gl, seats, "aLocal", localBuf, 3, gl.FLOAT, false, 12, 0);
+		attrib(gl, seats, "aShade", shadeBuf, 1, gl.UNSIGNED_BYTE, true, 1, 0);
+		attribSeat(gl, seats, "aSeat", seatBuf, gl.SHORT, false, 8, first);
+		attribSeat(gl, seats, "aSeatL", seatLBuf, gl.UNSIGNED_BYTE, true, 4, first);
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, seatIndex);
+	});
 	const built: Built = {
 		shellVao,
-		seatVao,
+		seatsFrom,
 		seatBuf,
 		seatLBuf,
 		bufs,
-		seatInst,
 		seatParts: parts,
 	};
 	return w.built.put(gl, bowl, built, () => {
 		gl.deleteVertexArray(shellVao);
-		gl.deleteVertexArray(seatVao);
+		seatsFrom.drop();
 		for (const b of bufs) {
 			gl.deleteBuffer(b);
 		}
@@ -1570,23 +1534,16 @@ const builtOf = (w: Works, bowl: Bowl): Built => {
 
 // (The fans in its seats, drawn by `prog`: where each sits, and who he is -
 // `fanBuf`, this game's.)
-const fanVaoOf = (w: Works, built: Built, fanBuf: WebGLBuffer, prog: Prog) => {
+const fansFrom = (w: Works, built: Built, fanBuf: WebGLBuffer, prog: Prog) => {
 	const { gl } = w;
-	const vao = gl.createVertexArray();
-	gl.bindVertexArray(vao);
-	attrib(gl, prog, "aCorner", w.cornerBuf, 2, gl.FLOAT, false, 8, 0);
 	const { seatBuf, seatLBuf } = built;
-	attrib(gl, prog, "aSeat", seatBuf, 4, gl.SHORT, false, 8, 0, 1);
-	attrib(gl, prog, "aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4, 0, 1);
-	attrib(gl, prog, "aFan", fanBuf, 4, gl.UNSIGNED_SHORT, false, 8, 0, 1);
-	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, w.quadBuf);
-	gl.bindVertexArray(null);
-	const inst = instOf(gl, prog, [
-		["aSeat", seatBuf, 4, gl.SHORT, false, 8],
-		["aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4],
-		["aFan", fanBuf, 4, gl.UNSIGNED_SHORT, false, 8],
-	]);
-	return { vao, inst };
+	return new DrawnFrom(gl, (first) => {
+		attrib(gl, prog, "aCorner", w.cornerBuf, 2, gl.FLOAT, false, 8, 0);
+		attribSeat(gl, prog, "aSeat", seatBuf, gl.SHORT, false, 8, first);
+		attribSeat(gl, prog, "aSeatL", seatLBuf, gl.UNSIGNED_BYTE, true, 4, first);
+		attribSeat(gl, prog, "aFan", fanBuf, gl.UNSIGNED_SHORT, false, 8, first);
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, w.quadBuf);
+	});
 };
 
 // A GAME IN IT: its crowd's places, its boards' pictures.
@@ -1601,7 +1558,6 @@ const gameIn = (w: Works, bowl: Bowl): Card => {
 		new Uint16Array(bowl.seats * 4),
 		gl.DYNAMIC_DRAW,
 	);
-	const fans = fanVaoOf(w, built, fanBuf, w.fans);
 	const pal = gl.createTexture();
 	gl.bindTexture(gl.TEXTURE_2D, pal);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -1611,9 +1567,7 @@ const gameIn = (w: Works, bowl: Bowl): Card => {
 		works: w,
 		built,
 		pal,
-		fanVao: fans.vao,
-		fanInst: fans.inst,
-		fan3dInst: [],
+		fansFrom: fansFrom(w, built, fanBuf, w.fans),
 		fanBuf,
 		slots: {
 			wall: { tex: texture2d(gl), kept: new Map() },
@@ -1630,10 +1584,8 @@ const gameIn = (w: Works, bowl: Bowl): Card => {
 const gameOut = (c: Card) => {
 	const { gl } = c;
 	gl.deleteBuffer(c.fanBuf);
-	gl.deleteVertexArray(c.fanVao);
-	if (c.fan3dVao) {
-		gl.deleteVertexArray(c.fan3dVao);
-	}
+	c.fansFrom.drop();
+	c.fans3dFrom?.drop();
 	for (const slot of Object.values(c.slots)) {
 		for (const tex of [slot.tex, ...(slot.kept?.values() ?? [])]) {
 			gl.deleteTexture(tex);
@@ -2552,7 +2504,7 @@ const seatsOn = (
 	m: Float32Array,
 	rows?: Pick<RowsLight, "from" | "to">,
 ) => {
-	const { gl, works, built } = c;
+	const { gl, works } = c;
 	gl.useProgram(works.seats.p);
 	gl.uniformMatrix4fv(works.seats.u("uM"), false, m);
 	gl.uniform1f(works.seats.u("uUnit"), bowl.unit);
@@ -2579,7 +2531,6 @@ const seatsOn = (
 		...linear(look.seatShell ?? look.seatColor),
 		look.seatShell && bowl.seatModel ? 1 : 0,
 	]);
-	gl.bindVertexArray(built.seatVao);
 };
 const shellOn = (
 	c: Card,
@@ -2657,7 +2608,7 @@ export const nearRowsOn = (
 	for (const ch of mine) {
 		const n = ch.rows!.seat[rows - 1]!;
 		if (n > 0) {
-			pointFrom(gl, built.seatInst, ch.seat[0]);
+			built.seatsFrom.bind(ch.seat[0]);
 			gl.drawElementsInstanced(
 				gl.TRIANGLES,
 				seatBehindDrawn(built.seatParts, ch.rows!.box[rows - 1]!, cam, W),
@@ -2767,10 +2718,8 @@ const paint = (
 		gl.bufferSubData(gl.ARRAY_BUFFER, 0, crowd.seat);
 	}
 	const fp = baked && works.fans3d ? works.fans3d : works.fans;
-	if (fp === works.fans3d && !c.fan3dVao) {
-		const { vao, inst } = fanVaoOf(works, built, c.fanBuf, fp);
-		c.fan3dVao = vao;
-		c.fan3dInst = inst;
+	if (fp === works.fans3d) {
+		c.fans3dFrom ??= fansFrom(works, built, c.fanBuf, fp);
 	}
 	gl.useProgram(fp.p);
 	if (baked) {
@@ -2814,11 +2763,10 @@ const paint = (
 	gl.uniform1f(fp.u("uTaken"), takenAt(crowd, shareAt(crowd, look.full)));
 	gl.uniform4fv(fp.u("uStand"), look.lag);
 	gl.uniform1f(fp.u("uNow"), (look.now / 1000) % 3600);
-	gl.bindVertexArray(fp === works.fans ? c.fanVao : c.fan3dVao!);
-	const inst = fp === works.fans ? c.fanInst : c.fan3dInst;
+	const seated = fp === works.fans ? c.fansFrom : c.fans3dFrom!;
 	gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
 	for (let i = 0; i < fans.length; i += 2) {
-		pointFrom(gl, inst, fans[i]!);
+		seated.bind(fans[i]!);
 		gl.drawElementsInstanced(
 			gl.TRIANGLES,
 			6,
@@ -2832,7 +2780,7 @@ const paint = (
 	// The seats.
 	seatsOn(c, bowl, look, m);
 	for (const { at, n, corners } of seats) {
-		pointFrom(gl, built.seatInst, at);
+		built.seatsFrom.bind(at);
 		gl.drawElementsInstanced(gl.TRIANGLES, corners, gl.UNSIGNED_SHORT, 0, n);
 	}
 

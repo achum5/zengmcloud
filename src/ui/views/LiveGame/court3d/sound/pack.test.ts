@@ -196,7 +196,7 @@ describe("game sound: sound packs", () => {
 				["musicBreak", [bytes("pack music:300")]],
 			]),
 		};
-		const bank = await loadBank(ctx, "system", pack);
+		const bank = await loadBank(ctx, "system", pack, 0.5);
 		const from = (slot: Parameters<typeof bank.get>[0]) =>
 			bank.get(slot)?.map((b) => (b as unknown as FakeBuffer).from);
 		assert.deepEqual(from("cheer"), ["pack cheer a", "pack cheer b"]);
@@ -207,8 +207,21 @@ describe("game sound: sound packs", () => {
 		assert.strictEqual(bank.get("bed2")![0]!.length, 19.5 * SR);
 		assert.strictEqual(bank.get("musicBreak")![0]!.length, 45 * SR);
 		// Sounds it hasn't: the game's own (its loop as the game cuts it).
-		assert.deepEqual(from("roar"), ["site roar-0", "site roar-1"]);
-		assert.strictEqual(bank.get("bed0")![0]!.length, 2 * SR);
+		assert.deepEqual(
+			bank.reels.get("roar")?.up.map((b) => (b as unknown as FakeBuffer).from),
+			["site roar-2", "site roar-3"],
+		);
+		// (The crowd's own layers in pieces - not the one the pack has.)
+		assert.deepEqual(
+			[...bank.reels.keys()].filter((slot) => slot.startsWith("bed")).sort(),
+			["bed0", "bed1"],
+		);
+		const { up, load, n } = bank.reels.get("bed0")!;
+		assert.strictEqual((up[0] as unknown as FakeBuffer).from, "site bed0-9");
+		assert.strictEqual(
+			((await load(n - 1)) as unknown as FakeBuffer).from,
+			"site bed0-17",
+		);
 		assert.isUndefined(bank.get("organ"));
 		forgetBank();
 	});

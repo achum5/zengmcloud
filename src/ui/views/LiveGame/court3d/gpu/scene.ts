@@ -174,6 +174,7 @@ import {
 } from "./floorLit.ts";
 import { LOOK } from "./look.ts";
 import { freeCard, keepTrackOf, keptOn } from "./cardFree.ts";
+import { toldOnce } from "./toldOnce.ts";
 import { leaveCard, putOn, turnOn } from "./turns.ts";
 import {
 	headsCloseLetGo,
@@ -559,6 +560,7 @@ const worksOnto = (canvas: PicCanvas): Works | undefined => {
 	if (!gl) {
 		return undefined;
 	}
+	toldOnce(gl);
 	// (All it is given noted, to be let go of when done with: see dropGpu.)
 	keepTrackOf(gl);
 	const flat = compile(gl, FLOOR_VERT, FLOOR_FRAG);
@@ -1807,7 +1809,7 @@ export const prepGpu = (
 				);
 				gl.enable(gl.DEPTH_TEST);
 				// (Under test, neither: see bench.ts.)
-				if (cut !== "under" && !plain) {
+				if (cut !== "under" && !plain && shines.size > 0) {
 					shineOn(g, true, onceOf());
 				}
 				lap("under", "shine");

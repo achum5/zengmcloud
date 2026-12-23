@@ -15,7 +15,7 @@ describe("the men's shaders, made to read all the men's numbers at once", () => 
 		expect(count(out, "texelFetch(uMA, ivec3(")).toBe(reads);
 		expect(count(out, "texelFetch(")).toBe(count(src, "texelFetch("));
 		expect(rowed("float a = texelFetch(uM, ivec2(c, f(i)), 0)[j & 3];")).toBe(
-			"float a = texelFetch(uMA, ivec3(ivec2(c, f(i)), uMRow), 0)[j & 3];",
+			"float a = texelFetch(uMA, ivec3(ivec2(c, f(i)), uMTable), 0)[j & 3];",
 		);
 		expect(rowed("vec4 b = texelFetch(uBones, ivec2(1, 2), 0);")).toBe(
 			"vec4 b = texelFetch(uBones, ivec2(1, 2), 0);",

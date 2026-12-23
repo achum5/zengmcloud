@@ -81,11 +81,10 @@ export const capPeak = (
 // are not: a champion's cap goes on once a game is won - see gpu/heads3d.ts
 // HeadDrawn `cap`.)
 const BINS = 24;
-export const capReach = (deep: HeadDeep): Float32Array =>
-	reachOf(deep.meshes[0]!.points);
-const reachOf = (pts: Float32Array): Float32Array => {
+export const capReach = (deep: HeadDeep): Float32Array => {
 	const P = CAP.peak;
 	const reach = new Float32Array(BINS + 1);
+	const pts = deep.meshes[0]!.points;
 	for (let i = 0; i < pts.length; i += HEAD_POINT) {
 		const x = pts[i]!;
 		const y = pts[i + 1]!;
@@ -235,58 +234,127 @@ export const peakOf = (
 	return { points, idx: new Uint16Array(idx) };
 };
 
-// A CAP ON A HEAD SEEN SMALL (see headCast.ts): its crown over his cast as
-// it is over his head as made - his cast's own points down to under its band,
-// as a head's are, the shell stood off them by the same program - and its
-// peak on it. So nobody's head as made is wanted for one.
-export const capOnCast = (cast: HeadCast) => {
-	const { across, down, unit } = CAST;
-	const row = across + 1;
-	const low = Math.max(CAP.band.front, CAP.band.side, CAP.band.back);
-	// (The rows of him with any of him over the band, and the one under.)
-	let rows = 1;
-	for (let i = 0; i < row * (down + 1); i++) {
-		if (cast.points[i * 4 + 1]! / unit < low) {
-			rows = Math.max(rows, Math.min(down, Math.floor(i / row) + 1));
+// A CAP ON A HEAD SEEN SMALL (see headCast.ts), nobody's head as made wanted
+// for it: a cast is his hair's outline as it stands, every lock of it, and a
+// cap presses that down. So its crown is a shell over a skull of his size,
+// his cast's hair over the band pressed in under it, what is under the band
+// (his sides, his nape) as it was.
+// (The skull at the band, all the way round from his front: measured off a
+// bald head's cast - and its top.)
+const SKULL = {
+	r: [142.4, -2.2, 21.75, 0, 3.4],
+	top: -201,
+	most: 1.1,
+} as const;
+const skullAt = (a: number) =>
+	SKULL.r.reduce<number>((sum, c, k) => sum + c * Math.cos(k * a), 0);
+// (How square its shoulders are: 2 an egg's.)
+const CROWN = 2.25;
+// (His hair kept in so much of the way out to the shell.)
+const PRESSED = 0.97;
+const crownOn = (cast: HeadCast) => {
+	const { unit } = CAST;
+	const P = cast.points;
+	// (How much bigger than that skull he is there, his hair on: what most of
+	// him round the band is, a thick head of it pressed in.)
+	const over: number[] = [];
+	for (let i = 0; i < P.length; i += 4) {
+		const x = P[i]! / unit;
+		const y = P[i + 1]! / unit;
+		const z = P[i + 2]! / unit - CAP.mid;
+		const a = Math.atan2(x, z);
+		const up = capBand(a) - y;
+		if (up > 2 && up < 22) {
+			over.push(Math.hypot(x, z) / skullAt(a));
 		}
 	}
-	const n = row * (rows + 1);
-	const points = new Float32Array(n * HEAD_POINT);
-	for (let i = 0; i < n; i++) {
-		const o = i * HEAD_POINT;
-		for (let k = 0; k < 3; k++) {
-			points[o + k] = cast.points[i * 4 + k]! / unit;
+	over.sort((p, q) => p - q);
+	const size = Math.max(
+		1,
+		Math.min(SKULL.most, over[Math.floor(over.length / 2)] ?? 1),
+	);
+	return {
+		round: (a: number) => skullAt(a) * size,
+		tall: (a: number) => capBand(a) - SKULL.top * (1 + (size - 1) / 2),
+	};
+};
+const ROUND_CROWN = 28;
+const UP_CROWN = 8;
+export const capOnCast = (cast: HeadCast) => {
+	const { unit } = CAST;
+	const { round, tall } = crownOn(cast);
+	// His hair pressed in.
+	const pts = cast.points.slice();
+	for (let i = 0; i < pts.length; i += 4) {
+		const x = pts[i]! / unit;
+		const y = pts[i + 1]! / unit;
+		const z = pts[i + 2]! / unit - CAP.mid;
+		const a = Math.atan2(x, z);
+		const up = capBand(a) - y;
+		if (up <= 0) {
+			continue;
 		}
-		// (Which way it faces: see gpu/headCasts.ts VERT.)
-		const way = cast.points[i * 4 + 3]! + 32768;
-		let x = (way >> 8) / 127.5 - 1;
-		let y = (way & 255) / 127.5 - 1;
-		const z = 1 - Math.abs(x) - Math.abs(y);
-		if (z < 0) {
-			[x, y] = [
-				(1 - Math.abs(y)) * (x < 0 ? -1 : 1),
-				(1 - Math.abs(x)) * (y < 0 ? -1 : 1),
-			];
+		const out =
+			((Math.hypot(x, z) / round(a)) ** CROWN + (up / tall(a)) ** CROWN) **
+			(1 / CROWN);
+		if (out > PRESSED) {
+			const k = PRESSED / out;
+			pts[i] = Math.round(x * k * unit);
+			pts[i + 1] = Math.round((capBand(a) - up * k) * unit);
+			pts[i + 2] = Math.round((z * k + CAP.mid) * unit);
 		}
-		const l = Math.hypot(x, y, z) || 1;
-		points[o + 3] = x / l;
-		points[o + 4] = y / l;
-		points[o + 5] = z / l;
+	}
+	// The crown: rings up it from just under the band (cut off there: see
+	// gpu/heads3d.ts CAP_FRAG).
+	const row = ROUND_CROWN + 1;
+	const points = new Float32Array(row * (UP_CROWN + 1) * HEAD_POINT);
+	for (let j = 0; j <= UP_CROWN; j++) {
+		const t = ((j / UP_CROWN) * 1.06 - 0.06) * (Math.PI / 2);
+		// (So far out and up of its reach and its height.)
+		const l =
+			(Math.abs(Math.cos(t)) ** CROWN + Math.abs(Math.sin(t)) ** CROWN) **
+			(1 / CROWN);
+		const out = Math.cos(t) / l;
+		const up = Math.sin(t) / l;
+		for (let i = 0; i <= ROUND_CROWN; i++) {
+			const a = (i / ROUND_CROWN) * 2 * Math.PI - Math.PI;
+			const r = round(a);
+			const h = tall(a);
+			const o = (j * row + i) * HEAD_POINT;
+			points[o] = Math.sin(a) * r * out;
+			points[o + 1] = capBand(a) - h * up;
+			points[o + 2] = CAP.mid + Math.cos(a) * r * out;
+			// (Which way it faces: as steep as its curve is there, turned as
+			// much as his skull's round is.)
+			const turn = (round(a + 0.05) - round(a - 0.05)) / 0.1 / r;
+			const side = out ** (CROWN - 1) / r;
+			const nx = (Math.sin(a) - Math.cos(a) * turn) * side;
+			const nz = (Math.cos(a) + Math.sin(a) * turn) * side;
+			const ny = -(Math.sign(up) * Math.abs(up) ** (CROWN - 1)) / h;
+			const n = Math.hypot(nx, ny, nz) || 1;
+			points[o + 3] = nx / n;
+			points[o + 4] = ny / n;
+			points[o + 5] = nz / n;
+		}
 	}
 	const idx: number[] = [];
-	for (let j = 0; j < rows; j++) {
-		for (let i = 0; i < across; i++) {
+	for (let j = 0; j < UP_CROWN; j++) {
+		for (let i = 0; i < ROUND_CROWN; i++) {
 			const a = j * row + i;
-			const c = a + row + 1;
-			if (j > 0) {
-				idx.push(a, a + 1, c);
+			const d = a + row;
+			idx.push(a, d + 1, a + 1);
+			if (j < UP_CROWN - 1) {
+				idx.push(a, d, d + 1);
 			}
-			idx.push(a, c, a + row);
 		}
 	}
+	const reach = new Float32Array(BINS + 1).map((_, k) =>
+		round(((k / BINS) * 2 - 1) * CAP.peak.round),
+	);
 	return {
+		under: { ...cast, points: pts },
 		points,
 		idx: new Uint16Array(idx),
-		peak: peakOf(reachOf(points)),
+		peak: peakOf(reach),
 	};
 };

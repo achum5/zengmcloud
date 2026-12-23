@@ -13,11 +13,14 @@ import {
 const NAMES: [string, string][] = [
 	[
 		"Floor",
-		"dribble, floor, squeak, catch, swish, rim, glass, dunk, block, whistle, whistleLong",
+		"dribble, floor, squeak, catch, swish, rim, glass, dunk, block, whistle, whistleLong, court (loop)",
 	],
 	["Horns", "horn, hornShort, buzzer"],
 	["Crowd", "bed0 to bed3 (loops), cheer, roar, groan, ooh, boo, applause"],
-	["Music", "musicBreak, musicDead, musicDefense, organ (loops), organSting"],
+	[
+		"Music",
+		"musicBreak, musicDead, musicOffense, musicDefense, organ, organOffense, organDefense (loops), organSting",
+	],
 ];
 
 const SHOWN_UNUSED = 3;

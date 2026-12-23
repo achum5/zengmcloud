@@ -1,6 +1,6 @@
 import type { Camera } from "../camera.ts";
 import type { CourtTimeline } from "../director.ts";
-import { onFeetAt } from "../evaluate.ts";
+import { deadSpansOf, onFeetAt } from "../evaluate.ts";
 import { stunnedAt, timeoutRoarAt } from "../scene.ts";
 import { COURT3D_SPEEDS } from "../setting.ts";
 import type { Slot, SoundEra } from "./bank.ts";
@@ -116,6 +116,31 @@ export const crowdLevelAt = (
 	return Math.min(1, Math.max(0, level));
 };
 
+// LIFE ON THE FLOOR (0 to 1): with the ball live, the ten of them calling
+// out to each other, both benches and both coaches on at them, their feet
+// going; between plays, and at the line, only some of it - and coming and
+// going over so long (ms) - and in a break, sat round the coach, hardly any.
+const LIFE_DEAD = 0.4;
+const LIFE_BREAK = 0.12;
+const LIFE_EASE = 500;
+export const lifeAt = (tl: CourtTimeline, t: number): number => {
+	if (tl.warmup) {
+		return 0.8;
+	}
+	let life = 1;
+	const lull = (spans: readonly (readonly number[])[], to: number) => {
+		for (const s of spans) {
+			const k = Math.min((t - s[0]!) / LIFE_EASE, (s[1]! - t) / LIFE_EASE);
+			if (k > 0) {
+				life = Math.min(life, 1 + (to - 1) * Math.min(1, k));
+			}
+		}
+	};
+	lull(deadSpansOf(tl), LIFE_DEAD);
+	lull(crowdOf(tl).breaks, LIFE_BREAK);
+	return life;
+};
+
 const slotOf = (c: Cue): Slot =>
 	c.kind === "whistle" && c.long
 		? "whistleLong"
@@ -207,7 +232,8 @@ export class SoundScorer {
 		this.score = {
 			at: 0,
 			level: 0,
-			tune: { musicBreak: 0, musicDead: 0, musicDefense: 0 },
+			life: 0,
+			tune: { musicBreak: 0, musicDead: 0, musicOffense: 0, musicDefense: 0 },
 			held: true,
 			on: false,
 			n: 0,
@@ -413,6 +439,7 @@ export class SoundScorer {
 		}
 		// The crowd and the music as the moment has them, whatever else.
 		sc.level = crowdLevelAt(tl, t, this.night);
+		sc.life = lifeAt(tl, t);
 		sc.tune = musicAt(tl, t, this.era);
 		sc.on = on;
 		sc.held = !on || rate <= 0;
@@ -451,6 +478,7 @@ export class SoundScorer {
 			levels.push({
 				when: (t - t0) / 1000 / rate,
 				level: crowdLevelAt(tl, t, this.night),
+				life: lifeAt(tl, t),
 				tune: musicAt(tl, t, this.era),
 			});
 		}

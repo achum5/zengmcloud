@@ -1,6 +1,7 @@
 import type { CueKind } from "./cues.ts";
 import { holdSize } from "../held.ts";
 import type { ReactionKind } from "./crowd.ts";
+import { fileBytes, keepOnly } from "./files.ts";
 import type { MusicKind } from "./music.ts";
 
 // THE SOUNDS THEMSELVES: real recordings, a few takes of each so nothing
@@ -15,33 +16,86 @@ export type Slot =
 	| "whistleLong"
 	// The scorer's horn: a short blast of the period's (a timeout, a sub).
 	| "hornShort"
+	// Life on the floor: the ten of them talking, the benches and the coaches
+	// shouting, their feet (see score.ts lifeAt).
+	| "court"
 	// The crowd's sound at four levels: a murmur, into it, loud, the
 	// building shaking (see engine.ts).
 	| `bed${BedLevel}`
 	| ReactionKind
 	// The building's music (see music.ts).
 	| MusicKind
-	// The old barns' organ, played through a break (see the eras below); and
-	// the organist's riff into a long dead ball, then and now.
+	// The old barns' organ, played through a break, under a possession and
+	// for the defense (see the eras below); and the organist's riff into a
+	// long dead ball, then and now.
 	| "organ"
+	| "organOffense"
+	| "organDefense"
 	| "organSting";
 
-export type Bank = Map<Slot, AudioBuffer[]>;
+// A SOUND WITH MORE OF IT THAN IS HELD AT ONCE: `n` files, tens of KB each,
+// fetched as they come up and kept on the device (files.ts), and only what
+// is about to be heard decoded, a few seconds of it, by `load`. A layer of the
+// crowd's, minutes of a real arena's cut in pieces heard one after another
+// (reels.ts), each as loud as the next (`loud`: dB of its mean power); the
+// takes of a cheer (takes.ts); the records of one of the sound system's
+// uses (records.ts), each going round over so long (`loops`, s). From the
+// `first` on - another each game - those of them wanted at once here
+// already (`up`).
+export type Reel = {
+	n: number;
+	loud: number;
+	loops?: readonly number[];
+	first: number;
+	up: AudioBuffer[];
+	load: (k: number) => Promise<AudioBuffer | undefined>;
+};
+
+// Every sound's takes, and what is in pieces.
+export class Bank extends Map<Slot, AudioBuffer[]> {
+	readonly reels = new Map<Slot, Reel>();
+}
 
 // The recordings chosen for each sound: its takes (paths under public/),
 // and for one that goes round and round, how long it runs before it comes
 // round (s). A loop's file runs on LOOP_JOIN past that - what came next
 // where it was cut - and that is faded in under its start, so it comes
 // round with no seam (an mp3 starts and ends with a few ms of nothing, so a
-// plain loop of one would tick). Or the same recordings as another sound's
-// (a sound pack's for that one too, unless it has its own: see loadBank).
-export type Sound = { files: string[]; loop?: number } | { like: Slot };
+// plain loop of one would tick). Or files only some of which are held at
+// once (see Reel): `up` of them from the start. Or the same recordings as another sound's (a sound pack's for that one too,
+// unless it has its own: see loadBank).
+export type Sound =
+	| { files: string[]; loop?: number }
+	| { reel: string[]; up: number; loud: number; loops?: number[] }
+	| { like: Slot };
 const DIR = "/audio/game/";
 // (Bumped when a file of the same name is cut again.)
-const V = 2;
+const V = 3;
 const takes = (name: string, n: number): string[] =>
 	Array.from({ length: n }, (_, k) => `${DIR}${name}-${k}.mp3?v=${V}`);
 const one = (name: string): string[] => [`${DIR}${name}.mp3?v=${V}`];
+// (Every piece of the crowd's is cut to this loudness.)
+const REEL_LOUD = -20.3;
+const reel = (name: string, n: number): Sound => ({
+	reel: takes(name, n),
+	up: 1,
+	loud: REEL_LOUD,
+});
+// (A cheer's: two at once, one from either side - see engine.ts SWELL_PAN.)
+const swell = (name: string, n: number): Sound => ({
+	reel: takes(name, n),
+	up: 2,
+	loud: REEL_LOUD,
+});
+// (Cut to whole bars, each as loud as the next to the ear - and running on
+// into its own start again: see records.ts.)
+const RECORD_LOUD = -20;
+const records = (name: string, loops: number[]): Sound => ({
+	reel: takes(name, loops.length),
+	up: 0,
+	loud: RECORD_LOUD,
+	loops,
+});
 export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	// A man's dribble, in a big gym; the loose ball's hops the same.
 	dribble: { files: takes("dribble", 6) },
@@ -55,30 +109,42 @@ export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	swish: { files: takes("swish", 5) },
 	rim: { files: takes("rim", 5) },
 	glass: { files: takes("glass", 5) },
-	// An official's whistle in a gym (two of them); a long blast for a foul.
-	whistle: { files: takes("whistle", 2) },
-	whistleLong: { files: takes("whistleLong", 1) },
+	// An official's whistle - three pitches at once, some of them blown in
+	// quick bursts, as an NBA game's are; a long blast for a foul.
+	whistle: { files: takes("whistle", 4) },
+	whistleLong: { files: takes("whistleLong", 4) },
 	// A real game horn: the period's in full, a short blast of it for the
 	// scorer (a timeout, a sub) and the shot clock.
 	horn: { files: takes("horn", 1) },
 	hornShort: { files: takes("hornShort", 1) },
 	buzzer: { files: takes("buzzer", 1) },
-	// The crowd at four levels (TD Garden, then a big crowd roaring).
-	bed0: { files: one("bed0"), loop: 10 },
-	bed1: { files: one("bed1"), loop: 10 },
-	bed2: { files: one("bed2"), loop: 10 },
-	bed3: { files: one("bed3"), loop: 10 },
-	cheer: { files: takes("cheer", 3) },
-	roar: { files: takes("roar", 2) },
-	groan: { files: takes("groan", 2) },
-	ooh: { files: takes("ooh", 3) },
-	boo: { files: takes("boo", 2) },
-	applause: { files: takes("applause", 1) },
-	// The building's music: a timeout's, a dead ball's, the defense's beat.
-	musicBreak: { files: one("musicBreak"), loop: 21.333 },
-	musicDead: { files: one("musicDead"), loop: 10.667 },
-	musicDefense: { files: one("musicDefense"), loop: 8.4 },
+	// A real game's floor, with its ball taken out: ours is the picture's.
+	court: reel("court", 13),
+	// The crowd at three levels: sat watching, into it, up and roaring
+	// (Madison Square Garden, TD Garden and others). A sound pack may have a
+	// fourth, the building shaking.
+	bed0: reel("bed0", 18),
+	bed1: reel("bed1", 14),
+	bed2: reel("bed2", 8),
+	cheer: swell("cheer", 5),
+	roar: swell("roar", 5),
+	groan: swell("groan", 2),
+	ooh: swell("ooh", 2),
+	boo: swell("boo", 2),
+	applause: swell("applause", 2),
+	// The building's music: a timeout's, a dead ball's, the beat under the
+	// home team's possession, and the defense's - "DE-FENSE" with the drums,
+	// with the organ, the stomps and the claps.
+	musicBreak: records("musicBreak", [21.33333, 21.33333, 21.33333]),
+	musicDead: records("musicDead", [11.42857, 9.6, 11.16279]),
+	musicOffense: records(
+		"musicOffense",
+		[9.41176, 10.78652, 8.80734, 10.66667, 9.23077],
+	),
+	musicDefense: records("musicDefense", [13.15068, 13.71429, 11.16279, 9.6]),
 	organ: { files: one("organ"), loop: 11.5 },
+	organOffense: records("organOffense", [15.48387]),
+	organDefense: records("organDefense", [13.71429]),
 	organSting: { files: takes("organSting", 2) },
 };
 const LOOP_JOIN = 0.5;
@@ -111,6 +177,7 @@ export const SLOTS: Slot[] = [
 	"horn",
 	"hornShort",
 	"buzzer",
+	"court",
 	"bed0",
 	"bed1",
 	"bed2",
@@ -123,21 +190,33 @@ export const SLOTS: Slot[] = [
 	"applause",
 	"musicBreak",
 	"musicDead",
+	"musicOffense",
 	"musicDefense",
 	"organ",
+	"organOffense",
+	"organDefense",
 	"organSting",
 ];
 // Only for one era.
 const ERA_ONLY: Partial<Record<Slot, SoundEra>> = {
 	musicBreak: "system",
 	musicDead: "system",
+	musicOffense: "system",
+	musicDefense: "system",
 	organ: "organ",
+	organOffense: "organ",
+	organDefense: "organ",
 };
+// What the organ has where the sound system has its music (see loadBank).
+const ORGANS: [Slot, Slot][] = [
+	["organ", "musicBreak"],
+	["organOffense", "musicOffense"],
+	["organDefense", "musicDefense"],
+];
 
 // DECODED AT THE RATE EACH WAS CUT AT, not the device's (a second of
 // sound at its own rate is about 190 KB): the floor's sounds, short and
-// sharp, at 32 kHz; the crowd and the music at 24 kHz. All of it held is
-// about 11 MB (see bankBytes).
+// sharp, at 32 kHz; the crowd and the music at 24 kHz.
 const FLOOR_RATE = 32000;
 const CROWD_RATE = 24000;
 const CROWD_SLOTS = new Set<Slot>([
@@ -147,12 +226,12 @@ const CROWD_SLOTS = new Set<Slot>([
 	"ooh",
 	"boo",
 	"applause",
-	"organSting",
 ]);
 export const rateOf = (slot: Slot): number =>
 	slot.startsWith("bed") ||
+	slot === "court" ||
 	slot.startsWith("music") ||
-	slot === "organ" ||
+	slot.startsWith("organ") ||
 	CROWD_SLOTS.has(slot)
 		? CROWD_RATE
 		: FLOOR_RATE;
@@ -175,12 +254,14 @@ const LOUD_EVERY = 4;
 // (Its loudness over a tenth of a second - four fortieths - every fortieth.)
 const ONSET_HOP = 0.025;
 const ONSET_HOPS = 4;
-const onsets = new WeakMap<AudioBuffer, number>();
-// When it is at full voice (s): first within 6 dB of its loudest. (Once a
-// recording, when it comes in: see engine.ts setBank.)
-export const onsetOf = (buf: AudioBuffer): number => {
-	let at = onsets.get(buf);
-	if (at === undefined) {
+type Swell = { at: number; loud: number };
+const swells = new WeakMap<AudioBuffer, Swell>();
+// When it is at full voice (s): first within 6 dB of its loudest - and how
+// loud that is (dB of its power then). (Once a recording, when it comes in:
+// see engine.ts setBank.)
+export const swellOf = (buf: AudioBuffer): Swell => {
+	let s = swells.get(buf);
+	if (s === undefined) {
 		const x = buf.getChannelData(0);
 		const hop = Math.max(1, Math.round(ONSET_HOP * buf.sampleRate));
 		const hops = Math.floor(x.length / hop);
@@ -203,16 +284,18 @@ export const onsetOf = (buf: AudioBuffer): number => {
 		for (let k = 0; k + ONSET_HOPS <= hops; k++) {
 			most = Math.max(most, win(k));
 		}
-		at = 0;
+		let at = 0;
 		for (let k = 0; k + ONSET_HOPS <= hops; k++) {
 			if (win(k) >= most / 4) {
 				at = (k * hop) / buf.sampleRate;
 				break;
 			}
 		}
-		onsets.set(buf, at);
+		const read = ONSET_HOPS * Math.ceil(hop / LOUD_EVERY);
+		s = { at, loud: 10 * Math.log10(Math.max(1e-12, most / read)) };
+		swells.set(buf, s);
 	}
-	return at;
+	return s;
 };
 const louds = new WeakMap<AudioBuffer, number>();
 // How loud all of it is (dB of its mean power).
@@ -240,7 +323,13 @@ export const sourceOf = (slot: Slot): Slot => {
 // One that goes round and round (the crowd's layers, the music).
 export const loopsRound = (slot: Slot): boolean => {
 	const sound = SOUNDS[sourceOf(slot)];
-	return !!sound && "loop" in sound && sound.loop !== undefined;
+	return (
+		slot.startsWith("bed") ||
+		slot === "court" ||
+		(!!sound &&
+			(("loop" in sound && sound.loop !== undefined) ||
+				("loops" in sound && sound.loops !== undefined)))
+	);
 };
 // NO LONGER THAN THIS HELD (s): a sound pack's recording past it is cut
 // there - a loop's at this and its join (all of the site's own are well
@@ -250,11 +339,20 @@ export const TAKE_LONGEST = 10;
 export const longestOf = (slot: Slot): number =>
 	loopsRound(slot) ? LOOP_LONGEST + LOOP_JOIN : TAKE_LONGEST;
 
-// What the bank holds (bytes), for the 3D log.
+// What the bank holds (bytes), for the 3D log: with, of what isn't held
+// whole, the piece of the crowd playing (its next one is here already) and
+// a record on.
 export const bankBytes = (bank: Bank): number => {
 	const seen = new Set<AudioBuffer>();
 	let n = 0;
-	for (const bufs of bank.values()) {
+	const reels = [...bank.reels.values()];
+	const bed = bank.reels.get("bed0")?.up[0];
+	n += bed ? bed.length * bed.numberOfChannels * 4 : 0;
+	n +=
+		Math.max(0, ...reels.flatMap((r) => r.loops ?? [])) *
+		rateOf("musicBreak") *
+		4;
+	for (const bufs of [...bank.values(), ...reels.map((r) => r.up)]) {
 		for (const b of bufs) {
 			if (!seen.has(b)) {
 				seen.add(b);
@@ -386,16 +484,7 @@ const decode = async (
 	slot: Slot,
 	loop: number | "whole" | undefined,
 ): Promise<AudioBuffer> => {
-	let data: ArrayBuffer;
-	if (typeof src === "string") {
-		const res = await fetch(src);
-		if (!res.ok) {
-			throw new Error(`${src}: ${res.status}`);
-		}
-		data = await res.arrayBuffer();
-	} else {
-		data = src;
-	}
+	const data = typeof src === "string" ? await fileBytes(src) : src;
 	const buf = fitted(
 		ctx,
 		await decodeBytes(data, slot, ctx),
@@ -436,6 +525,37 @@ const decodeKept = (
 	return p;
 };
 
+// A sound only some of which is held at once (see Reel), from `start` (0 to
+// 1) of the way through its files on. Left out if what it starts with can't
+// be had.
+const reelOf = async (
+	ctx: BaseAudioContext,
+	slot: Slot,
+	{ reel: files, up: held, loud, loops }: Extract<Sound, { reel: string[] }>,
+	start: number,
+): Promise<Reel | undefined> => {
+	const load = async (k: number): Promise<AudioBuffer | undefined> => {
+		try {
+			return await decodeBytes(await fileBytes(files[k]!), slot, ctx);
+		} catch {
+			// (Asked for again when it next comes up.)
+			return undefined;
+		}
+	};
+	const n = files.length;
+	const first = Math.min(n - 1, Math.floor(start * n));
+	const up: AudioBuffer[] = [];
+	for (const buf of await Promise.all(
+		Array.from({ length: Math.min(n, held) }, (_, k) => load((first + k) % n)),
+	)) {
+		if (!buf) {
+			return undefined;
+		}
+		up.push(buf);
+	}
+	return { n, loud, loops, first, up, load };
+};
+
 const heard = (bufs: (AudioBuffer | undefined)[]): AudioBuffer[] =>
 	bufs.filter((b): b is AudioBuffer => !!b);
 
@@ -447,14 +567,17 @@ export type PackTakes = { id: number; takes: Map<Slot, ArrayBuffer[]> };
 // (one that won't come is left out: not heard). A sound pack's recordings
 // for a sound in place of the site's - for one like another (see SOUNDS),
 // its own or else the other's - and the site's for all it hasn't. In an
-// old barn the organ is its music: its loop through a break, and its riff
-// into a long dead ball (see engine.ts).
+// old barn the organ is its music: its loop through a break, under a
+// possession and for the defense, and its riff into a long dead ball (see
+// music.ts). `start` (0 to 1): how far into what is in pieces the game
+// starts - each game somewhere else.
 export const loadBank = async (
 	ctx: BaseAudioContext,
 	era: SoundEra = "system",
 	pack?: PackTakes,
+	start = Math.random(),
 ): Promise<Bank> => {
-	const bank: Bank = new Map();
+	const bank = new Bank();
 	const slots = SLOTS.filter((slot) => (ERA_ONLY[slot] ?? era) === era);
 	await Promise.all(
 		slots.map(async (slot) => {
@@ -482,7 +605,12 @@ export const loadBank = async (
 			// (The site's, for one the pack hasn't - or has none of that would
 			// play here.)
 			const sound = SOUNDS[from];
-			if (bufs.length === 0 && sound && !("like" in sound)) {
+			if (bufs.length === 0 && sound && "reel" in sound) {
+				const r = await reelOf(ctx, slot, sound, start);
+				if (r) {
+					bank.reels.set(slot, r);
+				}
+			} else if (bufs.length === 0 && sound && "files" in sound) {
 				bufs = heard(
 					await Promise.all(
 						sound.files.map((u) => decodeKept(ctx, u, u, slot, sound.loop)),
@@ -495,11 +623,24 @@ export const loadBank = async (
 		}),
 	);
 	if (era === "organ") {
-		const organ = bank.get("organ");
-		if (organ) {
-			bank.set("musicBreak", organ);
+		for (const [organ, music] of ORGANS) {
+			const takes = bank.get(organ);
+			const reel = bank.reels.get(organ);
+			if (takes) {
+				bank.set(music, takes);
+			} else if (reel) {
+				bank.reels.set(music, reel);
+			}
+			bank.reels.delete(organ);
 		}
 	}
+	void keepOnly(
+		Object.values(SOUNDS).flatMap((s) =>
+			"reel" in s ? s.reel : "files" in s ? s.files : [],
+		),
+	).catch(() => {
+		// (Only the room they take.)
+	});
 	// (Counted while it is held: see held.ts.)
 	holdSize("sound", bank, bankBytes(bank));
 	return bank;

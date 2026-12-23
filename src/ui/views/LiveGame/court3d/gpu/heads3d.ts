@@ -93,6 +93,7 @@ import { HAIR3D } from "../hair3d.ts";
 import { LID_FACE } from "../faceReal.ts";
 import { holdSize, letGoHeld } from "../held.ts";
 import { RIG, RIG_GLSL, RIG_MOUTH_GLSL, rigAtRest } from "../faceRig.ts";
+import { seenPx } from "../resolution.ts";
 
 // THE MEN'S HEADS WITH DEPTH, ON THE GRAPHICS CARD (a trial - see look.ts
 // `head3d`, headGeo.ts): each man's head a mesh of its own, made from his
@@ -160,7 +161,7 @@ const FINEST_PHONE = 90;
 const FINER = [coarseHere() ? FINEST_PHONE : FINEST, 14, 9] as const;
 export const headLod = (r: number, meshes: number) => {
 	let i = 0;
-	while (i < FINER.length && r < FINER[i]!) {
+	while (i < FINER.length && seenPx(r) < FINER[i]!) {
 		i += 1;
 	}
 	return Math.min(meshes - 1, i);
@@ -988,6 +989,8 @@ type Made = {
 // had.)
 type Near = { seen: number; deep?: HeadDeep; none?: boolean };
 type CastCap = {
+	// (His cast with his hair pressed in under it.)
+	under: HeadCast;
 	crown: Lod;
 	peak: Lod;
 	bufs: WebGLBuffer[];
@@ -1952,6 +1955,7 @@ const castCapOf = (gl: WebGL2RenderingContext, h: HeadsGl, cast: HeadCast) => {
 		const made = capOnCast(cast);
 		const bufs: WebGLBuffer[] = [];
 		c = {
+			under: made.under,
 			crown: capPart(gl, h, made, bufs),
 			peak: capPart(gl, h, made.peak, bufs),
 			bufs,
@@ -2193,6 +2197,7 @@ export const headsDeepDraw = (
 	// (Those made small, their casts, all at once - or his head as made, once
 	// he is close and it is in: see CAST_R.)
 	const small: { cast: HeadCast; head: HeadDrawn }[] = [];
+	const caps: CapDrawn[] = [];
 	const heads: HeadDrawn[] = [];
 	for (const head of every) {
 		const { deep } = head;
@@ -2201,7 +2206,7 @@ export const headsDeepDraw = (
 			continue;
 		}
 		const near =
-			head.r > CAST_R * CAST_ASK || held(h, deep)
+			seenPx(head.r) > CAST_R * CAST_ASK || held(h, deep)
 				? nearOf(h, deep).deep
 				: undefined;
 		// (His cast till his hair's picture is in too: without it he went from
@@ -2209,28 +2214,22 @@ export const headsDeepDraw = (
 		const hair = near?.grown?.id;
 		if (
 			near &&
-			head.r > CAST_R &&
+			seenPx(head.r) > CAST_R &&
 			(hair === undefined ||
 				!Object.hasOwn(CARD_FILES, hair) ||
 				cardsReady(gl, h.cards, hair, near.first !== undefined))
 		) {
 			heads.push({ ...head, deep: near });
+		} else if (head.cap) {
+			const c = castCapOf(gl, h, deep.cast);
+			small.push({ cast: c.under, head });
+			caps.push({ head, crown: c.crown, peak: c.peak });
 		} else {
 			small.push({ cast: deep.cast, head });
 		}
 	}
 	castsDraw(gl, h.casts, small, view, tint, real, bones);
-	capsDraw(
-		gl,
-		h,
-		small.flatMap(({ cast, head }): CapDrawn[] =>
-			head.cap ? [{ head, ...castCapOf(gl, h, cast) }] : [],
-		),
-		view,
-		tint,
-		real,
-		bones,
-	);
+	capsDraw(gl, h, caps, view, tint, real, bones);
 	if (h.frame % 120 === 0) {
 		nearLetGo(gl, h, CLOSE_KEPT, h.hold);
 		castCapDrop(gl, h, KEPT);

@@ -25,15 +25,17 @@ export const MIX: Partial<Record<Slot, number>> = {
 	horn: 0.5,
 	hornShort: 0.42,
 	buzzer: 0.4,
+	court: 0.35,
 	cheer: 0.8,
 	roar: 0.9,
 	groan: 0.6,
 	ooh: 0.6,
 	boo: 0.6,
 	applause: 0.6,
-	musicBreak: 0.5,
-	musicDead: 0.4,
-	musicDefense: 0.45,
+	musicBreak: 0.7,
+	musicDead: 0.55,
+	musicOffense: 0.38,
+	musicDefense: 0.5,
 	organ: 0.5,
 	organSting: 0.45,
 };
@@ -44,7 +46,7 @@ export const MIX: Partial<Record<Slot, number>> = {
 export const ECHO_NEAR = 0.16;
 export const ECHO_FAR = 0.5;
 export const ECHO_CROWD = 0.08;
-export const ECHO_PA = 0.32;
+export const ECHO_PA = 0.5;
 
 // The same take, pitch and level for the same moment every time it plays.
 export const hash01 = (t: number, k: number) => {
@@ -94,7 +96,8 @@ export type Heard = {
 	tone: number;
 };
 
-// ONE FRAME'S SOUND: the crowd's level and the music's, whether the game is
+// ONE FRAME'S SOUND: the crowd's level, the floor's (`life`: see score.ts
+// lifeAt) and the music's, whether the game is
 // heard going on (`held`: paused, a replay showing, standing still - faded
 // to `on`'s level, nothing new put down), and the first `n` of `heard`, the
 // sounds put down this frame. `at`: when it was worked out (the court's
@@ -102,6 +105,7 @@ export type Heard = {
 export type SoundScore = {
 	at: number;
 	level: number;
+	life: number;
 	tune: MusicLevels;
 	held: boolean;
 	on: boolean;
@@ -109,10 +113,10 @@ export type SoundScore = {
 	heard: Heard[];
 };
 
-// A FILM'S SOUND (see film tooling): the crowd's level and the music's at
-// each tenth of a second of the game (`when`, s from the film's start), and
+// A FILM'S SOUND (see film tooling): the crowd's level, the floor's and the
+// music's at each tenth of a second of the game (`when`, s from the film's start), and
 // every sound of it, `after` the film's start - at the film's speed.
 export type SoundFilm = {
-	levels: { when: number; level: number; tune: MusicLevels }[];
+	levels: { when: number; level: number; life: number; tune: MusicLevels }[];
 	heard: Heard[];
 };
