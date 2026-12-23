@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1992,
+		date: "2026-12-23",
+		text: "3D games: players no longer skip across the floor. Now and then a defender would jump as much as 45 feet to the bench as a timeout started, or a sub would jump 10 feet running on. Everybody runs there now, and nobody runs faster than a real player can.",
+	},
+	{
 		n: 1991,
 		date: "2026-12-23",
 		text: "3D games on iPhones: the sound is built to come back after a call, a locked screen or another app, and if it doesn't, tapping the screen restarts it. Whistles and baskets from before you turned the sound on no longer all go off at once. Sound stays with the picture on Bluetooth earbuds, and leaving a game lets your own music play again.",
