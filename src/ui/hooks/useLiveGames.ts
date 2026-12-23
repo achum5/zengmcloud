@@ -1,5 +1,6 @@
 import isEqual from "fast-deep-equal";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isCollegeGid } from "../../common/college.ts";
 import { createLiveOrder } from "../../common/liveDirector.ts";
 import type { LiveBox, LiveGameFacts, MpLiveGame } from "../../common/types.ts";
 import { local } from "../util/local.ts";
@@ -9,6 +10,16 @@ import { toWorker } from "../util/toWorker.ts";
 // night there's a dozen at once, every one's clock moving every second: each
 // of these is drawn again only when what it asked for changes, so a second
 // going by redraws the scores on a page and not the page.
+
+// THE PROS' OR THE COLLEGES': the league's clock has both live at once, and
+// each level's today is its own games' alone.
+export const liveOfLevel = <T extends { gid: number }>(
+	games: readonly T[],
+	college: boolean,
+): T[] => games.filter(({ gid }) => isCollegeGid(gid) === college);
+
+export const useLiveOfLevel = (college: boolean): MpLiveGame[] =>
+	local((state) => liveOfLevel(state.mpLiveGames, college), isEqual);
 
 // One of them, as it stands.
 export const useLiveGame = (gid: number | undefined): MpLiveGame | undefined =>

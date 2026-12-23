@@ -1,12 +1,18 @@
 import { assert, describe, test } from "vitest";
+import { ON_AIR, onAirSpots } from "./broadcasters.ts";
 import {
 	CALL_MS,
 	calledAt,
 	CORE_MS,
 	coreMs,
+	closeSoon,
+	cutTo,
 	graphicAt,
+	LOOP_MS,
 	segAt,
 	startersAt,
+	WIPE_MS,
+	wipeAt,
 } from "./leadIn.ts";
 import { warmupMoment } from "./pregame.ts";
 import {
@@ -41,7 +47,7 @@ const keyed = (seed: string) => {
 };
 
 describe("the broadcast's lead-in", () => {
-	test("the building, the matchup bar, each side's key man, then each side's starters", () => {
+	test("the building, the matchup bar, each side's star's name, then his card, then each side's starters", () => {
 		assert.isUndefined(graphicAt(0));
 		assert.strictEqual(segAt(0).kind, "wide");
 		const seen = new Set<string | undefined>();
@@ -50,7 +56,16 @@ describe("the broadcast's lead-in", () => {
 		}
 		assert.deepEqual(
 			[...seen],
-			[undefined, "matchup", "key0", "key1", "starters0", "starters1"],
+			[
+				undefined,
+				"matchup",
+				"key0",
+				"key1",
+				"feat0",
+				"feat1",
+				"starters0",
+				"starters1",
+			],
 		);
 		// Still staging: more looks round the building, the bar back up.
 		assert.strictEqual(segAt(CORE_MS).kind, "wide");
@@ -76,7 +91,7 @@ describe("the broadcast's lead-in", () => {
 	test("what was up before the arena not up again: the matchup, the cards so far", () => {
 		const ups = (upYet?: { matchup: boolean; cards: number }) => {
 			const order: string[] = [];
-			for (let t = 0; t < CORE_MS; t += 50) {
+			for (let t = 0; t < CORE_MS + LOOP_MS; t += 50) {
 				const g = graphicAt(t, { cards: 3, ...(upYet ? { upYet } : {}) });
 				if (g !== undefined && order.at(-1) !== g) {
 					order.push(g);
@@ -84,25 +99,72 @@ describe("the broadcast's lead-in", () => {
 			}
 			return order;
 		};
-		assert.deepEqual(ups(), [
-			"matchup",
-			"key0",
-			"card0",
-			"key1",
-			"starters0",
-			"starters1",
-		]);
+		const rest = ["key0", "key1", "feat0", "feat1", "starters0", "starters1"];
+		assert.deepEqual(ups(), ["matchup", ...rest, "matchup", "card0", "card1"]);
 		assert.deepEqual(ups({ matchup: true, cards: 2 }), [
-			"key0",
+			...rest,
+			"matchup",
 			"card2",
-			"key1",
-			"starters0",
-			"starters1",
+			"card0",
 		]);
-		assert.notInclude(ups({ matchup: true, cards: 3 }).join(), "card");
 	});
 
-	test("a brief one: the same looks in the same order, less the two down among the warm-ups", () => {
+	test("wiped to and from each star's card, in his side's colors, all of it covered at the cut", () => {
+		const cuts = new Map<number, number>();
+		for (let t = 0; t < CORE_MS; t += 20) {
+			const w = wipeAt(t);
+			if (w) {
+				cuts.set(w.at, w.side);
+				assert.isAtMost(Math.abs(t - w.at), WIPE_MS / 2);
+			}
+		}
+		assert.deepEqual(
+			[...cuts],
+			[
+				[cutTo("feat0"), 0],
+				[cutTo("desk1"), 0],
+				[cutTo("feat1"), 1],
+				[cutTo("starters0"), 1],
+			],
+		);
+		for (let t = 0; t < coreMs({ brief: true }) + LOOP_MS; t += 20) {
+			assert.isUndefined(wipeAt(t, { brief: true }));
+		}
+	});
+
+	test("in close on the two on the air, everything else out of focus; and none of it sharp under a star's card", () => {
+		const plan = leadIn("lead-desk");
+		const aimAt = (t: number) =>
+			showAim(
+				plan,
+				t,
+				false,
+				warmupMoment(plan.warm, warmAt(t), () => ({}) as any),
+			);
+		const desk = aimAt(cutTo("desk0") + 1000);
+		assert.deepEqual(desk.focus, ON_AIR);
+		const { host, analyst } = onAirSpots();
+		for (const at of [host, analyst]) {
+			assert.isBelow(Math.hypot(desk.shot.x - at.x, desk.shot.y - at.y), 2);
+		}
+		assert.deepEqual(aimAt(cutTo("feat0") + 1000).focus, []);
+	});
+
+	test("their close-up heads wanted just before they are cut to, never all of them at once", () => {
+		const cast = leadIn("lead-soon").leadIn!;
+		const [road, home] = cast.closeOn;
+		assert.deepEqual(closeSoon(cast, 0), []);
+		assert.deepEqual(closeSoon(cast, cutTo("close0") - 1000), [road]);
+		assert.include(closeSoon(cast, cutTo("close1") - 1000), home);
+		for (const pid of ON_AIR) {
+			assert.include(closeSoon(cast, cutTo("desk0") - 1000), pid);
+		}
+		for (let t = 0; t < CORE_MS; t += 500) {
+			assert.isAtMost(closeSoon(cast, t).length, 3);
+		}
+	});
+
+	test("a brief one: the same looks in the same order, less those down among the warm-ups, the two on the air and the cards", () => {
 		for (const calls of [false, true]) {
 			const kinds = (brief: boolean) => {
 				const order: string[] = [];
@@ -116,7 +178,7 @@ describe("the broadcast's lead-in", () => {
 			};
 			assert.deepEqual(
 				kinds(true),
-				kinds(false).filter((k) => k !== "floor" && k !== "corner"),
+				kinds(false).filter((k) => !/^(floor|desk|feat)/.test(k)),
 			);
 			const at = startersAt({ calls, brief: true });
 			assert.strictEqual(segAt(at, { calls, brief: true }).kind, "starters0");
@@ -153,7 +215,8 @@ describe("the broadcast's lead-in", () => {
 		const man = m.players.find((p) => p.pid === plan.leadIn!.closeOn[1]);
 		assert.isTrue(aim.close);
 		assert.isDefined(man);
-		assert.isBelow(Math.hypot(aim.shot.x - man!.x, aim.shot.y - man!.y), 0.01);
+		// (Off to a side of the picture, by a tenth of it.)
+		assert.isBelow(Math.hypot(aim.shot.x - man!.x, aim.shot.y - man!.y), 1);
 		const at = aim.rig.at!;
 		// (On a long lens: a good way off - 27 ft at the most from the middle of
 		// where he goes in it, and him a few feet either way of that.)
@@ -181,23 +244,15 @@ describe("its graphics", () => {
 		assert.strictEqual(graphicAt(s0.t1 + 1, { joined: true }), "starters1");
 	});
 
-	test("the first card over the look from the corner, then the rest over the looks round the building", () => {
-		const core: string[] = [];
-		for (let t = 0; t < CORE_MS; t += 50) {
-			const g = graphicAt(t, { cards: 3 });
-			if (g?.startsWith("card") && core.at(-1) !== g) {
-				core.push(g);
-			}
-		}
-		assert.deepEqual(core, ["card0"]);
+	test("the cards over the looks round the building, each in turn", () => {
 		const later: string[] = [];
-		for (let t = CORE_MS; t < CORE_MS + 3 * 23_000; t += 50) {
+		for (let t = 0; t < CORE_MS + 3 * LOOP_MS; t += 50) {
 			const g = graphicAt(t, { cards: 3 });
 			if (g?.startsWith("card") && later.at(-1) !== g) {
 				later.push(g);
 			}
 		}
-		assert.deepEqual(later.slice(0, 4), ["card1", "card2", "card0", "card1"]);
+		assert.deepEqual(later.slice(0, 4), ["card0", "card1", "card2", "card0"]);
 		for (let t = 0; t < 120_000; t += 100) {
 			assert.isFalse(!!graphicAt(t)?.startsWith("card"));
 		}

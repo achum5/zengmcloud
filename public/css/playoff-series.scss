@@ -142,9 +142,17 @@
 	a.ps-mid:active {
 		transform: scale(0.97);
 	}
+	// (The logo, not the stripes behind it. The words from the logo's side.)
 	a.ps-team,
-	a.ps-cap {
-		@include hover-rise;
+	a.ps-cap img {
+		--out: 1.03;
+		@include hover-out;
+	}
+	a.ps-team {
+		--out-from: 0 50%;
+	}
+	a.ps-team-home {
+		--out-from: 100% 50%;
 	}
 	// (No gap between the two: all of the side a button.)
 	a.ps-team {
@@ -155,10 +163,10 @@
 	}
 	@media (hover: hover) {
 		&:has(a.ps-cap-away:hover, a.ps-team-away:hover)
-			:is(.ps-cap-away, .ps-team-away),
+			:is(.ps-cap-away img, .ps-team-away),
 		&:has(a.ps-cap-home:hover, a.ps-team-home:hover)
-			:is(.ps-cap-home, .ps-team-home) {
-			@include hover-rise-now;
+			:is(.ps-cap-home img, .ps-team-home) {
+			@include hover-out-now;
 		}
 	}
 }

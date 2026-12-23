@@ -7,7 +7,7 @@ import {
 	useState,
 	type ReactNode,
 } from "react";
-import { teamInfoByTid } from "../../../common/college.ts";
+import { isCollegeGid, teamInfoByTid } from "../../../common/college.ts";
 import {
 	createLiveDirector,
 	heatOf,
@@ -20,17 +20,20 @@ import { LiveScoreButton } from "../../components/LiveGames.tsx";
 import {
 	inLiveOrder,
 	LIVE_LIST,
+	liveOfLevel,
 	useLiveGame,
+	useLiveOfLevel,
 	useLiveOrder,
 } from "../../hooks/useLiveGames.ts";
 import { local, useLocal } from "../../util/local.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { toWorker } from "../../util/toWorker.ts";
-import { watchedHere } from "../../util/watchedHere.ts";
+import { watchedHere, watchHere } from "../../util/watchedHere.ts";
 import { setWatchedNext } from "./court3d/aheadAsk.ts";
 import { useSideGames, type SideGames } from "./SideGames.tsx";
 
-// THE LIVE GAMES ON TODAY'S PAGE: every game on now, and one picture that goes
+// THE LIVE GAMES ON TODAY'S PAGE: every game of its level (the pros', or the
+// colleges') on now, and one picture that goes
 // to whichever is worth watching (common/liveDirector.ts). Each one gone to is
 // joined just as a tap on its score joins it, so it is where every other device
 // has it, and only ever one is on. Not watching, nothing is joined: only which
@@ -38,6 +41,8 @@ import { useSideGames, type SideGames } from "./SideGames.tsx";
 // all go by the league's clock: there, it's the one with the sound.
 
 export type AllLive = {
+	// The colleges' today.
+	college: boolean;
 	// The one the picture is on, or would be.
 	gid: number | undefined;
 	// What it plays, once that's here.
@@ -64,9 +69,11 @@ const TICK_MS = 1000;
 const LAST_MS = 8000;
 
 export const useAllLive = ({
+	college,
 	here,
 	watching,
 }: {
+	college: boolean;
 	// On a page that has them.
 	here: boolean;
 	watching: boolean;
@@ -84,6 +91,7 @@ export const useAllLive = ({
 	const gameRef = useRef(game);
 	gameRef.current = game;
 	const sides = useSideGames({
+		college,
 		open: watching,
 		on: game?.initialBoxScore?.gid ?? gid,
 		chosen: gid,
@@ -161,7 +169,12 @@ export const useAllLive = ({
 		if (!watching) {
 			return;
 		}
-		const show = async () => {
+		const show = async (gid: number) => {
+			if (isCollegeGid(gid) !== college) {
+				// (The other level's: on its own today.)
+				watchHere(gid);
+				return false;
+			}
 			await reload();
 			return watchedHere.show === show;
 		};
@@ -177,7 +190,7 @@ export const useAllLive = ({
 			setWatchedNext(undefined);
 			toWorker("main", "setAllLiveOpen", false);
 		};
-	}, [reload, watching]);
+	}, [college, reload, watching]);
 
 	useEffect(() => {
 		if (!here) {
@@ -186,7 +199,14 @@ export const useAllLive = ({
 		let built = "";
 		let noneSince: number | undefined;
 		const look = () => {
-			const { mpLiveGames, mpLiveBroadcast, ownLiveSim } = local.getState();
+			const state = local.getState();
+			const { ownLiveSim } = state;
+			const mpLiveGames = liveOfLevel(state.mpLiveGames, college);
+			const mpLiveBroadcast =
+				state.mpLiveBroadcast &&
+				isCollegeGid(state.mpLiveBroadcast.gid) === college
+					? state.mpLiveBroadcast
+					: undefined;
 			// (One of its own playing: leaving it would end it.)
 			if (
 				going.current ||
@@ -305,7 +325,7 @@ export const useAllLive = ({
 		return () => {
 			clearInterval(interval);
 		};
-	}, [cut, director, go, here, watching]);
+	}, [college, cut, director, go, here, watching]);
 
 	const pick = useCallback(
 		(to: number) => {
@@ -366,6 +386,7 @@ export const useAllLive = ({
 	}, []);
 	return useMemo(
 		() => ({
+			college,
 			gid,
 			game,
 			auto,
@@ -377,7 +398,7 @@ export const useAllLive = ({
 			big,
 			sides,
 		}),
-		[auto, game, gid, pick, reload, show, sides, toPage],
+		[auto, college, game, gid, pick, reload, show, sides, toPage],
 	);
 };
 
@@ -423,7 +444,7 @@ export const AllLiveGames = ({
 	// The ones not live (LeagueHub/DayScores.tsx).
 	children?: ReactNode;
 }) => {
-	const { mpLiveGames } = useLocal(["mpLiveGames"]);
+	const mpLiveGames = useLiveOfLevel(all.college);
 	const order = useLiveOrder();
 	const id = useId();
 	// (One is no list.)

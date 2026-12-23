@@ -13,12 +13,17 @@ import type { LeadInBars } from "../../../../common/types.ts";
 import {
 	calledAt,
 	cardOf,
+	featSoon,
 	graphicAt,
 	leadInCalls,
 	type LeadInCall,
 	type LeadInGraphic,
 	type LeadInPace,
+	type LeadInWipe as WipeOn,
+	WIPE_MS,
+	wipeAt,
 } from "./leadIn.ts";
+import { LeadInFeature, LeadInName, LeadInWipe } from "./LeadInFeature.tsx";
 import {
 	LeadInBar,
 	leadInBarOutMs,
@@ -33,8 +38,9 @@ import { faceBox, headBox } from "./leadInHeads.ts";
 
 // THE BROADCAST'S LEAD-IN, its graphics (the shots: leadIn.ts, and
 // leadInFront.ts before the arena): the matchup bar over the city, or under
-// the look over the building; the story cards; each side's key man's line
-// under him, in close; each side's starters across the bottom. A college game's and a pro one's. The game's own look,
+// the look over the building; the story cards; each side's star's name
+// under him, in close, and his own card (LeadInFeature.tsx); each side's
+// starters across the bottom. A college game's and a pro one's. The game's own look,
 // nothing of a real network's (a network's own comes with the league's
 // file).
 
@@ -84,16 +90,28 @@ export type LeadInStarter = {
 	tid?: number;
 };
 
-// A side's key man, in close: his season's line going in.
-export type LeadInKey = {
-	pid: number;
-	name: string;
-	jerseyNumber?: string;
-	// His class or his position, his height.
+// A side's star, in close and on his own card (see LeadInFeature.tsx).
+export type LeadInStar = Pick<
+	LeadInStarter,
+	| "pid"
+	| "name"
+	| "jerseyNumber"
+	| "face"
+	| "imgURL"
+	| "head"
+	| "colors"
+	| "jersey"
+	| "tid"
+> & {
+	// His position, his class.
 	sub?: string;
-	// "Season averages", "Playoff averages".
-	label: string;
-	stats: [string, string][];
+	// What his figures are of ("This season" - none: who he is), and each
+	// with its place in the league, if it has one worth saying.
+	label?: string;
+	rows: { label: string; v: string; note?: string }[];
+	// Him, from the thigh up, off his 3D man, once taken (see leadInHeads.ts
+	// portraitFrame).
+	portrait?: string;
 };
 
 export type LeadInInfo = {
@@ -108,7 +126,7 @@ export type LeadInInfo = {
 	// Over the matchup bar: the game's conference, event or round ("": none).
 	title: string;
 	starters: [LeadInStarter[], LeadInStarter[]];
-	keys?: [LeadInKey | undefined, LeadInKey | undefined];
+	stars?: [LeadInStar | undefined, LeadInStar | undefined];
 	// The league's own logo, on the open's game ball.
 	leagueLogo?: string;
 	// The game's network's own bars, if its file has any; over them, the
@@ -618,139 +636,6 @@ const Starters = ({
 	);
 };
 
-// A SIDE'S KEY MAN, in close: low on the left, his team's color, his
-// number, his name, and his line going in - each figure on its own.
-const Key = ({
-	t,
-	k,
-	state,
-}: {
-	t: LeadInTeam | undefined;
-	k: LeadInKey;
-	state: BarState;
-}) => {
-	const c = mainOf(t);
-	const [first, last] = splitName(k.name);
-	return (
-		<Bar state={state} width="min(92cqw, 40em)" left>
-			<div
-				style={{ display: "flex", alignItems: "stretch", background: PANEL }}
-			>
-				<div
-					style={{
-						display: "flex",
-						alignItems: "center",
-						justifyContent: "center",
-						flex: "none",
-						width: "4.6em",
-						background: `linear-gradient(180deg, ${c}, ${shade(c, -0.45)})`,
-						color: inkOn(c),
-					}}
-				>
-					<Logo t={t} size="3.6em" />
-				</div>
-				<div
-					style={{
-						flex: "1 1 auto",
-						minWidth: 0,
-						padding: "0.45em 0.9em 0.4em",
-						borderTop: `0.16em solid ${c}`,
-					}}
-				>
-					<div
-						style={{
-							display: "flex",
-							alignItems: "baseline",
-							gap: "0.45em",
-							whiteSpace: "nowrap",
-							overflow: "hidden",
-						}}
-					>
-						{k.jerseyNumber ? (
-							<span
-								style={{
-									fontFamily: heavy,
-									fontSize: "1.5em",
-									color: DIM,
-								}}
-							>
-								{k.jerseyNumber}
-							</span>
-						) : null}
-						<span
-							style={{
-								fontFamily: heavy,
-								fontSize: "2.1em",
-								lineHeight: 1,
-								textTransform: "uppercase",
-								overflow: "hidden",
-								textOverflow: "ellipsis",
-							}}
-						>
-							{first ? (
-								<span style={{ fontSize: "0.62em", marginRight: "0.25em" }}>
-									{first}
-								</span>
-							) : null}
-							{last}
-						</span>
-						{k.sub ? (
-							<span
-								style={{
-									fontFamily: bold,
-									fontSize: "1em",
-									color: DIM,
-									textTransform: "uppercase",
-								}}
-							>
-								{k.sub}
-							</span>
-						) : null}
-					</div>
-					<div
-						style={{
-							display: "flex",
-							alignItems: "baseline",
-							gap: "1.1em",
-							marginTop: "0.2em",
-							whiteSpace: "nowrap",
-						}}
-					>
-						<span
-							style={{
-								fontFamily: bold,
-								fontSize: "0.9em",
-								letterSpacing: "0.08em",
-								color: DIM,
-								textTransform: "uppercase",
-							}}
-						>
-							{k.label}
-						</span>
-						{k.stats.map(([v, what]) => (
-							<span key={what} style={{ fontVariantNumeric: "tabular-nums" }}>
-								<span style={{ fontFamily: heavy, fontSize: "1.55em" }}>
-									{v}
-								</span>
-								<span
-									style={{
-										fontFamily: bold,
-										fontSize: "0.95em",
-										marginLeft: "0.2em",
-										color: DIM,
-									}}
-								>
-									{what}
-								</span>
-							</span>
-						))}
-					</div>
-				</div>
-			</div>
-		</Bar>
-	);
-};
-
 // What is up, and what is on its way down.
 export type Up = { now?: LeadInGraphic; was?: LeadInGraphic };
 
@@ -796,11 +681,19 @@ export const LeadIn = ({
 		brief,
 		...(upYet ? { upYet } : {}),
 	};
+	// (Wiped to or from a star's card, and how long into it as it came on;
+	// the cards coming up.)
+	const [wipe, setWipe] = useState<WipeOn | undefined>(undefined);
+	const wipeRef = useRef(wipe);
+	const wipeSince = useRef(0);
+	const [soon, setSoon] = useState(false);
 	const callRef = useRef(call);
 	callRef.current = call;
 	const upRef = useRef(up);
 	upRef.current = up;
 	useEffect(() => {
+		// (Before the arena there are none: see `at`.)
+		const own = atRef.current === graphicAt;
 		tickRef.current = (t: number) => {
 			const now = atRef.current(t, paceRef.current);
 			const c = calledAt(t, paceRef.current);
@@ -809,6 +702,13 @@ export const LeadIn = ({
 				callRef.current = c;
 				setCall(c);
 			}
+			const wiped = own ? wipeAt(t, paceRef.current) : undefined;
+			if (wiped?.at !== wipeRef.current?.at) {
+				wipeRef.current = wiped;
+				wipeSince.current = wiped ? t - (wiped.at - WIPE_MS / 2) : 0;
+				setWipe(wiped);
+			}
+			setSoon(own && featSoon(t, paceRef.current));
 			const cur = upRef.current;
 			if (now !== cur.now) {
 				const next = { now, was: cur.now };
@@ -863,12 +763,10 @@ export const LeadIn = ({
 	const lineupsState = lineupsStateOf(up);
 	// (Its broadcast's look for the story cards.)
 	const cardSkin = cardSkinOf(info.bars);
-	// (Their fonts in before the first goes up.)
+	// (Their fonts, and the stars' graphics', in before the first goes up.)
 	useEffect(() => {
-		if (info.cards?.length) {
-			void addFonts(cardFontsOf(cardSkinOf(info.bars), info.bars));
-		}
-	}, [info.bars, info.cards?.length]);
+		void addFonts(cardFontsOf(cardSkinOf(info.bars), info.bars));
+	}, [info.bars]);
 	const cardsUp = [cardOf(up.now), cardOf(up.was)];
 	return (
 		<div
@@ -894,10 +792,31 @@ export const LeadIn = ({
 				<Matchup info={info} state={stateOf("matchup")} />
 			) : null}
 			{([0, 1] as const).map((side) => {
-				const k = info.keys?.[side];
+				const star = info.stars?.[side];
 				const st = stateOf(side === 0 ? "key0" : "key1");
-				return k && st !== "hidden" ? (
-					<Key key={side} t={info.teams[side]} k={k} state={st} />
+				return star && st !== "hidden" ? (
+					<LeadInName
+						key={`n${side}`}
+						star={star}
+						t={info.teams[side]}
+						skin={cardSkin}
+						state={st}
+					/>
+				) : null;
+			})}
+			{/* (A star's card there from his close-up on, out of sight: his
+			    picture in and drawn before it is cut to. Gone with the cut.) */}
+			{([0, 1] as const).map((side) => {
+				const star = info.stars?.[side];
+				return star && (soon || up.now === "feat0" || up.now === "feat1") ? (
+					<LeadInFeature
+						key={`f${side}`}
+						star={star}
+						t={info.teams[side]}
+						side={side}
+						skin={cardSkin}
+						on={up.now === (side === 0 ? "feat0" : "feat1")}
+					/>
 				) : null;
 			})}
 			{info.cards?.map((card, k) =>
@@ -957,6 +876,15 @@ export const LeadIn = ({
 					/>
 				);
 			})}
+			{wipe ? (
+				<LeadInWipe
+					key={wipe.at}
+					t={info.teams[wipe.side]}
+					skin={cardSkin}
+					right={wipe.side === 1}
+					since={wipeSince.current}
+				/>
+			) : null}
 		</div>
 	);
 };

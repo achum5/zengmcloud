@@ -21,7 +21,7 @@ import {
 	useFullSize,
 } from "../../components/pictureControls.tsx";
 import { Watchers } from "../../components/Watchers.tsx";
-import { useLiveGame } from "../../hooks/useLiveGames.ts";
+import { liveOfLevel, useLiveGame } from "../../hooks/useLiveGames.ts";
 import { useOnScreen } from "../../util/gamesOnScreen.ts";
 import { helpers } from "../../util/helpers.ts";
 import { liveGameOver } from "../../util/liveGameOver.ts";
@@ -101,10 +101,13 @@ const LAYOUTS_ONE: readonly Layout[] = ["one", "several"];
 const LAYOUTS_ALL: readonly Layout[] = ["one", "several", "quad"];
 
 export const useSideGames = ({
+	college,
 	open,
 	on,
 	chosen,
 }: {
+	// Today's page is the colleges'.
+	college: boolean;
 	open: boolean;
 	// The game in the picture they are beside.
 	on: number | undefined;
@@ -130,9 +133,8 @@ export const useSideGames = ({
 	// and those up that were till a moment ago.
 	const readGames = useCallback((): Side[] => {
 		const { gids, gone, overAt } = now.current;
-		const games = local
-			.getState()
-			.mpLiveGames.filter(
+		const games = liveOfLevel(local.getState().mpLiveGames, college)
+			.filter(
 				(game) =>
 					game.byName === undefined && !game.gameOver && !gone.has(game.gid),
 			)
@@ -155,7 +157,7 @@ export const useSideGames = ({
 			}
 		}
 		return games;
-	}, []);
+	}, [college]);
 	const canNow = useCallback(
 		(games: readonly Side[]) =>
 			open &&
@@ -396,6 +398,7 @@ const Picture = ({
 	return (
 		<Court3D
 			flush
+			beside
 			quiet={quiet}
 			events={events}
 			cursor={cursor}

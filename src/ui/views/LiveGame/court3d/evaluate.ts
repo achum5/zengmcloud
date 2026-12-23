@@ -1176,12 +1176,15 @@ export const whileStill = <T>(f: () => T): T => {
 // a frame - 2026-12-23.) What is kept from frame to frame is still so.
 let showing = false;
 export const inOnePicture = <T>(f: () => T): T => {
-	const was = showing;
+	// (In one already: all it has found out is so in here too.)
+	if (showing) {
+		return f();
+	}
 	showing = true;
 	try {
 		return whileStill(() => inOneFrame(f));
 	} finally {
-		showing = was;
+		showing = false;
 	}
 };
 const forgetStill = (had: StillSeen): void => {
@@ -1771,6 +1774,20 @@ let wX = 0;
 let wY = 0;
 let wRun: Run | undefined;
 const whereAt = (tr: Track, t: number): void => {
+	// (Nobody moving, looked for here first: near all it is asked of is here,
+	// next to none of it in the frame's.)
+	let still: StillSeen | undefined;
+	let i = 0;
+	if (stillNow !== 0) {
+		still = stillOf(tr);
+		i = Math.round(t / STILL_EVERY) & (STILL_PLACES - 1);
+		if (still.at[i] === t) {
+			wX = still.x[i]!;
+			wY = still.y[i]!;
+			wRun = still.on[i];
+			return;
+		}
+	}
 	const kept = frameFrom >= 0 ? frameTableOf(tr)?.get(-1 - t) : undefined;
 	if (kept) {
 		wX = kept.x;
@@ -1778,19 +1795,10 @@ const whereAt = (tr: Track, t: number): void => {
 		wRun = kept.moving ? kept.run : undefined;
 		return;
 	}
-	if (stillNow === 0) {
-		whereNow(tr, t);
-		return;
-	}
-	const still = stillOf(tr);
-	const i = Math.round(t / STILL_EVERY) & (STILL_PLACES - 1);
-	if (still.at[i] === t) {
-		wX = still.x[i]!;
-		wY = still.y[i]!;
-		wRun = still.on[i];
-		return;
-	}
 	whereNow(tr, t);
+	if (!still) {
+		return;
+	}
 	still.at[i] = t;
 	still.x[i] = wX;
 	still.y[i] = wY;
@@ -3978,10 +3986,10 @@ const alongPts = (pts: [number, number][], v: number): number => {
 		return pts[0]![1];
 	}
 	for (let i = 1; i < pts.length; i++) {
-		const [x1, y1] = pts[i]!;
-		if (v <= x1) {
-			const [x0, y0] = pts[i - 1]!;
-			return y0 + ((y1 - y0) * (v - x0)) / (x1 - x0);
+		const b = pts[i]!;
+		if (v <= b[0]) {
+			const a = pts[i - 1]!;
+			return a[1] + ((b[1] - a[1]) * (v - a[0])) / (b[0] - a[0]);
 		}
 	}
 	return pts.at(-1)![1];
@@ -5286,6 +5294,11 @@ const heldOver = (
 	const n = HOLD_N;
 	const offs = (holdRows[holdDepth] ??= new Float64Array(2 * HOLD_N + 1));
 	let nan = false;
+	// (How many of them are further off now's than HOLD_SAME, one way and the
+	// other: no more than half of them either way, and the middle one is no
+	// further off either - most of the time, and no need to put them in order.)
+	let over = 0;
+	let under = 0;
 	// (Each beat's read where targetOnBeat keeps it, if it is kept there -
 	// as targetOnBeat would hand it back: only one not kept yet asked of it.
 	// The look either side asked of every man every beat, a call each was a
@@ -5302,17 +5315,30 @@ const heldOver = (
 				kept = beatTargets.get(tr);
 			}
 			const off = wrapAngle(y - want);
-			nan ||= Number.isNaN(off);
-			// (In order as they come: each put in after those no bigger.)
-			let i = j + n;
-			while (i > 0 && offs[i - 1]! > off) {
-				offs[i] = offs[i - 1]!;
-				i--;
+			if (off > HOLD_SAME) {
+				over++;
+			} else if (off < -HOLD_SAME) {
+				under++;
+			} else {
+				nan ||= Number.isNaN(off);
 			}
-			offs[i] = off;
+			offs[j + n] = off;
 		}
 	} finally {
 		holdDepth--;
+	}
+	if (!nan && over <= n && under <= n) {
+		return want;
+	}
+	// (In order: each put in after those no bigger.)
+	for (let j = 1; j <= 2 * n; j++) {
+		const off = offs[j]!;
+		let i = j;
+		while (i > 0 && offs[i - 1]! > off) {
+			offs[i] = offs[i - 1]!;
+			i--;
+		}
+		offs[i] = off;
 	}
 	let mid = offs[n]!;
 	if (nan) {
@@ -11044,6 +11070,18 @@ export const evalPlayer = (
 	}
 	return kept;
 };
+// A MAN RUN THROUGH QUICK (see scene.ts fastLegs): him as he is, but not eased
+// off the men round him - his arms drawn in, his head and his weight kept off
+// them or on them. Each of those is worked out every ROOM_STEP and eased
+// through six of them, and a frame of the game at eight times its speed is
+// past them all: every man's six steps worked out again for each picture, half
+// of all it took, for an ease nobody could see in it. (Not kept: asked for as
+// he goes at any other speed, he is all there.)
+export const evalQuick = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): PlayerState => hipsCarried(tl, pid, t, plainNow(tl, pid, t, true));
 // (In his hands, on his dribble, or his hands closing on it up off that -
 // kept off his man all through that, not over to that side of him in a frame
 // once he has it.)
@@ -11222,8 +11260,14 @@ const withWay = (
 	const ballAt = tr ? wayAt(tl, tr, t) : undefined;
 	return ballAt ? { ...st, ballAt } : st;
 };
-const plainNow = (tl: CourtTimeline, pid: number, t: number): PlayerState => {
-	let st = withWay(tl, playerAt(tl, pid, t), t);
+const plainNow = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+	// (See playerAt.)
+	bare = false,
+): PlayerState => {
+	let st = withWay(tl, playerAt(tl, pid, t, bare), t);
 	const style = ownStyleOf(tl, pid);
 	if (style) {
 		st = { ...st, style };
@@ -14035,7 +14079,8 @@ const BESIDE_NEAR = 3;
 // only till the next has come down.)
 const BESIDE_SURE = 800;
 // (Two men come at each other no quicker than about this, feet a second: one
-// so far off is not looked for again till he could be here.)
+// so far off is not looked for again till he could be here - nor for as long
+// before, a step's times looked at over again for the next.)
 const BESIDE_QUICK = 30;
 type Beside = {
 	men: Track[];
@@ -14065,16 +14110,21 @@ const legsBeside = (
 	}
 	const { men, far } = by;
 	let legs = 0;
+	let from = -Infinity;
 	let till = Infinity;
 	for (let i = 0; i < men.length; i++) {
-		if (t >= far[2 * i]! && t < far[2 * i + 1]!) {
-			till = Math.min(till, far[2 * i + 1]!);
+		const was = far[2 * i]!;
+		const on = far[2 * i + 1]!;
+		if (t >= was && t < on) {
+			from = Math.max(from, was);
+			till = Math.min(till, on);
 			continue;
 		}
 		const o = men[i]!;
 		const plan = footPlanOf(tl, o);
 		const k = plan ? lastT0(plan.spans, t) : -1;
 		let clear = 0;
+		let back = t;
 		let ox = 0;
 		let oy = 0;
 		if (!plan || k < 0 || t > plan.spans[k]!.t1) {
@@ -14085,15 +14135,24 @@ const legsBeside = (
 			ox = wX;
 			oy = wY;
 			const d = Math.hypot(ox - x, oy - y);
-			clear =
-				d > BESIDE_NEAR ? t + ((d - BESIDE_NEAR) * 1000) / BESIDE_QUICK : t;
+			const ms = Math.max(0, ((d - BESIDE_NEAR) * 1000) / BESIDE_QUICK);
+			clear = t + ms;
+			back = t - ms;
 		}
-		till = Math.min(till, clear);
 		if (clear > t) {
-			far[2 * i] = t;
+			// (On from the time before, if the two meet.)
+			if (back <= on && clear >= was) {
+				back = Math.min(back, was);
+				clear = Math.max(clear, on);
+			}
+			far[2 * i] = back;
 			far[2 * i + 1] = clear;
+			from = Math.max(from, back);
+			till = Math.min(till, clear);
 			continue;
 		}
+		// (One of them near.)
+		till = -Infinity;
 		if (!plan || (legs + 2) * LEG_KEPT > out.length) {
 			continue;
 		}
@@ -14162,7 +14221,7 @@ const legsBeside = (
 		}
 		legs = legsOn(out, legs, height, ox, oy);
 	}
-	by.from = t;
+	by.from = from;
 	by.till = till;
 	return legs;
 };
@@ -16009,15 +16068,23 @@ const playerAt = (
 				(1 - pl.w) +
 			pl.deg
 		: 0;
+	// (His hands on the ball, or closing on it, neither arm is out saying
+	// anything: an arm up against his man as he picks up his dribble comes
+	// in to the ball with the other - not still easing down as he goes up
+	// with it.)
+	const free =
+		(now.grip !== undefined ? 1 - now.grip : now.holding ? 0 : 1) *
+		clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1));
 	// (An arm a beat behind its reason never takes the hand his dribble has
 	// just come over into.)
 	// (On his dribble, his free arm is where a handler on film has it, that man's
 	// own man as near him and on the same side - see moves/handler.ts: not up
 	// between the two of them over that. As the game is staged off him, it is.)
 	const handled = shown && !plain ? handlerAt(tl, tr, t) : undefined;
-	const eased = shown
-		? easedArm(tl, tr, t, handled ? 1 - howHandled(handled, t) : 1)
-		: undefined;
+	const eased =
+		shown && free > 0
+			? easedArm(tl, tr, t, handled ? 1 - howHandled(handled, t) : 1)
+			: undefined;
 	const said =
 		eased?.hand === now.dribbleHand
 			? undefined
@@ -16029,13 +16096,6 @@ const playerAt = (
 						t,
 						eased?.other ? { ...eased, other: undefined } : eased,
 					);
-	// (His hands on the ball, or closing on it, neither arm is out saying
-	// anything: an arm up against his man as he picks up his dribble comes
-	// in to the ball with the other - not still easing down as he goes up
-	// with it.)
-	const free =
-		(now.grip !== undefined ? 1 - now.grip : now.holding ? 0 : 1) *
-		clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1));
 	const arm =
 		said && free < 1
 			? said.w * free > 0.02
@@ -16982,22 +17042,33 @@ export const stepOf = (t: number): number =>
 	Math.floor(t / ROOM_STEP) * ROOM_STEP;
 export const nextStepAhead = (
 	tl: CourtTimeline,
-	pid: number,
+	pids: readonly number[],
 	t: number,
-): (() => void) | undefined => {
-	const tr = tl.tracks.get(pid);
-	if (!tr) {
-		return undefined;
-	}
-	const h = stepOf(t) + 4 * ROOM_STEP;
-	return () => {
-		inOneFrame(() => {
-			tuckStep(tl, tr, perTrack(tuckSteps, tr), h);
-			roomStep(tl, tr, perTrack(roomSteps, tr), h);
-			pressStep(tl, h);
-			keepStep(tl, tr, h);
-		});
-	};
+): (() => void)[] => {
+	const g = stepOf(t) + ROOM_STEP;
+	return [
+		// (Everybody's at once: whom each is up against, whom he has a hand on.)
+		() => {
+			inOnePicture(() => {
+				pressStep(tl, g + 3 * ROOM_STEP);
+				feelStep(tl, g + (2 + FEEL_SPAN) * ROOM_STEP);
+			});
+		},
+		...pids.flatMap((pid) => {
+			const tr = tl.tracks.get(pid);
+			return tr
+				? [
+						() => {
+							inOnePicture(() => {
+								tuckAt(tl, tr, g);
+								roomAt(tl, tr, g);
+								keepAt(tl, pid, g);
+							});
+						},
+					]
+				: [];
+		}),
+	];
 };
 
 // WATCHING THE BALL. Off it - running, down in his stance, stood waiting

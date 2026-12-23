@@ -509,7 +509,7 @@ export const ScoreBox = memo(
 												imgURL={imgURL}
 												includePlaceholderIfNoLogo
 												size={small ? 24 : 36}
-												className="ms-1 flex-shrink-0 lift-part"
+												className="ms-1 flex-shrink-0 lift-pic"
 											/>
 										) : null}
 										<div
@@ -539,11 +539,11 @@ export const ScoreBox = memo(
 													href={rosterURL}
 													className={clsx("lift-name", !small && "fw-bold")}
 												>
-													<span className="lift-part">{teamName}</span>
+													{teamName}
 												</a>
 											)}
 											{!small && t.tid >= 0 ? (
-												<div className="text-body-secondary text-truncate lift-part">
+												<div className="text-body-secondary text-truncate">
 													{getRecord(t)}
 													{hasOvrs ? (
 														<>

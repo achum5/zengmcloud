@@ -1,4 +1,7 @@
-import { collegeStandingsUrlParts } from "../../common/college.ts";
+import {
+	collegeStandingsUrlParts,
+	isCollegeGid,
+} from "../../common/college.ts";
 import { WatchOnlyCheckbox } from "../components/WatchOnlyCheckbox.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
 import { Dropdown, type TitleBarDropdown } from "../components/Dropdown.tsx";
@@ -100,7 +103,7 @@ export const collegeHubTeams = (
 		helpers.leagueUrl(collegeStandingsUrlParts(season, cid)),
 });
 
-const DailySchedule = ({
+const Night = ({
 	calendar,
 	cid,
 	cids,
@@ -252,7 +255,11 @@ const DailySchedule = ({
 		start: startLive,
 		stop: stopLive,
 	} = usePlaysHere({ college, day, season, tonight, watch });
-	const allLive = useAllLive({ here: tonight, watching: livePlays });
+	const allLive = useAllLive({
+		college,
+		here: tonight,
+		watching: livePlays,
+	});
 	const watchHere = (gid: number) => {
 		allLive.pick(gid);
 		if (!livePlays) {
@@ -267,7 +274,11 @@ const DailySchedule = ({
 			return;
 		}
 		const pick = (gid: number) => {
+			if (isCollegeGid(gid) !== college) {
+				return false;
+			}
 			watchHereRef.current(gid);
+			return true;
 		};
 		watchedHere.pick = pick;
 		return () => {
@@ -275,7 +286,7 @@ const DailySchedule = ({
 				watchedHere.pick = undefined;
 			}
 		};
-	}, [tonight]);
+	}, [college, tonight]);
 	const liveActionHere = (gid: number) => {
 		const action = liveAction(gid);
 		return tonight && whosLive.has(gid)
@@ -1196,5 +1207,11 @@ const DailySchedule = ({
 		</HubTeamsContext.Provider>
 	);
 };
+
+// (Each level's nights are a page of their own: nothing of the one - the live
+// game its picture is on, above all - goes over to the other.)
+const DailySchedule = (props: View<"dailySchedule">) => (
+	<Night key={props.college ? "college" : "pro"} {...props} />
+);
 
 export default DailySchedule;
