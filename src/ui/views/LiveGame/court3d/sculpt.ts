@@ -367,7 +367,7 @@ const neckHeight = (body: Body) => (shouldersOf(body) - tuckOf(body)) / NECK_ON;
 // His jersey's armholes (see Cut): on a man, fitted - his straps out over
 // the tops of his shoulders, the armholes down the fronts of them to under
 // his arms, his chest covered, his deltoids bare (see meshBody.ts, armOf).
-const armholesOf = (body: Body, real: boolean) => ({
+export const armholesOf = (body: Body, real: boolean) => ({
 	strap: body.shoulderW * (real ? 0.69 : 0.62),
 	side: body.shoulderW * (real ? 1.14 : 1.32),
 	top: shouldersOf(body),
@@ -556,6 +556,16 @@ const neckCutOf = (
 		backAt: H * (look.real ? BACK_NECK.real : BACK_NECK.plain),
 	};
 };
+// WHICH OPENING OF HIS JERSEY HE SHOWS THROUGH: out from the middle of its
+// strap (so far out from the middle of him, of its outer edge - see Cut), an
+// armhole; in from it, its neck. Told by where on him it is, not by which
+// edge it is further past: at the foot of his neck one of those is only a
+// guess, and wrong it painted his sleeve's color up his neck (a green
+// sleeve, green specks: Alex, 2026-12-23). His strap where the cloth's is
+// (tools/court3d-body), whose neck is no wider than any team's: 0.455 to
+// 0.70 of his shoulders' width out, a real team's neck to 0.564 at most.
+// (Also in sculptGl.ts torsoAt.)
+export const STRAP_MIDDLE = 0.84;
 // How far below the tops of his shoulders his jersey's neck is cut, `aS`
 // from the middle (in front, a scoop as round as neckRound with a point
 // down its middle; behind, a shallow round one), and how far out from the
@@ -5570,9 +5580,15 @@ export const sculpt = (
 				ink.cloth = false;
 				// (A sleeve on his arm is worn up under his jersey: what shows
 				// of his shoulder in its armhole, down to his armpit, is the
-				// sleeve - no sliver of him between the two.)
+				// sleeve - no sliver of him between the two; see
+				// STRAP_MIDDLE.)
 				const upper = pal.upper[S > 0 ? 1 : 0]!;
-				if (!outfit && upper !== pal.skin && dArm <= dNeck && U >= cut.pit) {
+				if (
+					!outfit &&
+					upper !== pal.skin &&
+					aS > cut.strap * STRAP_MIDDLE &&
+					U >= cut.pit
+				) {
 					c = upper;
 					ink.cloth = true;
 				}
