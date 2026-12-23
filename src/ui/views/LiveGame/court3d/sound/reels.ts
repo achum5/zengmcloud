@@ -12,7 +12,7 @@ import { type Order, orderOf } from "./order.ts";
 // moment as ours did, up where voices and claps are).
 //
 // Only the pieces about to be heard are held: the one playing, and the next
-// of each layer - so minutes of it take no more of a phone's memory than a
+// of each layer (the one after that got ready once the one before is over) - so minutes of it take no more of a phone's memory than a
 // few seconds. The rest wait as they came, a few tens of KB a piece (see
 // bank.ts Reel).
 
@@ -48,6 +48,8 @@ export type CrowdLayer = {
 	// Both ears' own (or one channel, to be put either side).
 	wide: boolean;
 	next: (rand: () => number) => Stretch | undefined;
+	// One of them has been heard out.
+	over?: () => void;
 	// (A film's: all of it here first.)
 	all?: () => Promise<void>;
 };
@@ -62,6 +64,8 @@ export class ReelLayer implements CrowdLayer {
 	private up: AudioBuffer | undefined;
 	private last: AudioBuffer | undefined;
 	private coming = false;
+	// How many of its pieces are on the sound clock.
+	private on = 0;
 	private whole: (AudioBuffer | undefined)[] | undefined;
 
 	constructor(reel: Reel) {
@@ -95,7 +99,10 @@ export class ReelLayer implements CrowdLayer {
 			this.last = fresh;
 			this.up = undefined;
 			this.order.on();
-			this.fetch();
+			if (this.on === 0) {
+				this.fetch();
+			}
+			this.on++;
 			const from = rand() * Math.min(FROM_MOST, fresh.duration / 4);
 			return {
 				buf: fresh,
@@ -110,8 +117,18 @@ export class ReelLayer implements CrowdLayer {
 		if (!buf) {
 			return undefined;
 		}
+		this.on++;
 		const secs = buf.duration * 0.6;
 		return { buf, from: rand() * (buf.duration - secs - TAIL), secs };
+	}
+
+	// (The one before the last of them over: the next got ready - never three
+	// of them held.)
+	over() {
+		this.on--;
+		if (this.on <= 1) {
+			this.fetch();
+		}
 	}
 
 	async all() {
@@ -216,7 +233,8 @@ export class CrowdReels {
 	}
 
 	private piece(j: number, run: Run, at: number, rise: number): boolean {
-		const s = this.layers[j]!.next(this.rand);
+		const layer = this.layers[j]!;
+		const s = layer.next(this.rand);
 		if (!s) {
 			return false;
 		}
@@ -255,6 +273,7 @@ export class CrowdReels {
 		this.playing.add(src);
 		src.onended = () => {
 			this.playing.delete(src);
+			layer.over?.();
 			src.disconnect();
 			g.disconnect();
 			split?.disconnect();
@@ -289,6 +308,7 @@ export class CrowdReels {
 
 	stopAll() {
 		for (const src of this.playing) {
+			src.onended = null;
 			try {
 				src.stop();
 			} catch {

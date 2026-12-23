@@ -47,6 +47,7 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	utah: [0.079, 0.048],
 	portland: [0.061, 0.04],
 	sacramento: [0.056, 0.042],
+	clippers: [0.054, 0.035],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -189,6 +190,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	utah: [0.074, 0.87],
 	portland: [0.078, 1.27],
 	sacramento: [0.07, 1.14],
+	clippers: [0.063, 0.88],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;

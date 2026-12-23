@@ -924,6 +924,24 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "lantern",
 	},
+	clippers: {
+		v: 1,
+		// (Their own since the 2024-25 season; the Lakers' building before.)
+		homes: [{ abbrev: "LAC", region: "Los Angeles", from: 2025 }],
+		colors: {
+			concrete: "#3a3b40",
+			plaster: "#55524f",
+			panel: "#8b8783",
+			column: "#8a7a66",
+			suiteWall: "#d6c8ab",
+			slab: "#64615e",
+			concreteL: "#77746f",
+			fascia: "#17181b",
+			steel: "#26272b",
+			ceiling: "#1c1c1f",
+		},
+		board: "egg",
+	},
 };
 export const DEFAULT_ARENA = "garden";
 
