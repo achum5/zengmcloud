@@ -107,8 +107,16 @@ const GOES_MOST = 290;
 // (by its root: a long way down is gone quicker over).
 const BRING = 115;
 const BRING_FAR = 170;
+// (Wanted for what is next before that, no quicker than this much of it: a
+// ball taken over his head was at his hip two frames on.)
+const HURRIED = 0.67;
 // His hands back to whatever else he does over this much of that again.
 const EASE = 0.35;
+// And done with them no sooner than this after he has it, more the further
+// they have to go (ms, and for each foot) - this long of it letting go.
+const LET_GO = 100;
+const LET_GO_FAR = 40;
+const LET_GO_OVER = 130;
 
 const clamp = (x: number, a: number, b: number): number =>
 	x < a ? a : x > b ? b : x;
@@ -184,13 +192,18 @@ export const catchOf = (p: Pass): Catch => {
 	};
 	const bring = BRING + BRING_FAR * Math.sqrt(Math.abs(u - home.u));
 	const within = Math.max(50, p.within);
-	const brought = Math.min(bring, within);
+	const brought = Math.min(bring, Math.max(within, HURRIED * bring));
 	return {
 		up: Math.min(up, p.caught - goes),
 		goes: p.caught - goes,
 		caught: p.caught,
 		brought: p.caught + brought,
-		done: p.caught + Math.min(bring * (1 + EASE), within),
+		done:
+			p.caught +
+			Math.max(
+				LET_GO + LET_GO_FAR * Math.hypot(f - 1, u + 0.9),
+				Math.min(bring * (1 + EASE), within),
+			),
 		wait,
 		meet,
 		home,
@@ -225,7 +238,7 @@ export const handsAt = (c: Catch, t: number): Held | null => {
 	const x = clamp((t - c.caught) / D, 0, 1);
 	const k = smooth(x);
 	const back = (c.give * D * x * (1 - x) * (1 - x)) / 1000;
-	const from = c.caught + 0.45 * D;
+	const from = Math.min(c.caught + 0.45 * D, c.done - LET_GO_OVER);
 	return {
 		f: c.meet.f + (c.home.f - c.meet.f) * k - back,
 		s: c.meet.s + (c.home.s - c.meet.s) * k,
