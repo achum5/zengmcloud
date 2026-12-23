@@ -1,7 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { compile } from "../testGame.ts";
 import { crowdOf, HOME } from "./crowd.ts";
-import { bandsOf, crowdToneOf, HIGH_WANT, LOW_WANT } from "./tone.ts";
+import { bandsOf, crowdToneOf, HIGH_WANT, leanOf, LOW_WANT } from "./tone.ts";
 
 const RATE = 24000;
 // Noise, as bright or as dull as `k` (each sample this much the last -
@@ -112,4 +112,13 @@ describe("game sound: the crowd takes the game as its fans do", () => {
 		}
 		assert.isTrue(reactions.every((r) => r.size > 0 && r.size <= 1));
 	});
+});
+
+test("the louder the crowd, the less of it down low: none sat talking, all of it at the top", () => {
+	assert.strictEqual(leanOf(0), 0);
+	assert.strictEqual(leanOf(0.3), 0);
+	assert.strictEqual(leanOf(1), 1);
+	for (let v = 0; v < 1; v += 0.01) {
+		assert.isAtLeast(leanOf(v + 0.01), leanOf(v));
+	}
 });

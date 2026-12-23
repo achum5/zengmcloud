@@ -16,6 +16,61 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2028,
+		date: "2026-12-23",
+		text: "3D faces: players have real jaws and chins. They no longer cave in from the cheeks to a tiny chin: every head's jaw is as wide as real NBA players' are, and each player still has his own, from narrow to square.",
+	},
+	{
+		n: 2027,
+		date: "2026-12-23",
+		text: "College games in 3D have another new building: Richmond's Robins Center, a dark bowl with a wood-fronted terrace and a big screen in each corner, a low ceiling with two lines of lights and the round board over center court. With the Team Info file (press Apply Team Info again), Richmond plays in it in navy. Other schools whose arenas hold about 7,000 to 8,500 play in a plain version of it or of Baylor's. And in any arena with a low ceiling, a raised camera no longer goes black.",
+	},
+	{
+		n: 2026,
+		date: "2026-12-23",
+		text: "3D games: players dribble with their whole body now. Shoulders, arms, back and ball all move together the way real NBA ball handlers do, instead of stiff arms jerking on their own. They get down over the ball, pound it off the hip with a long loose arm, and the free hand hangs relaxed.",
+	},
+	{
+		n: 2025,
+		date: "2026-12-23",
+		text: "3D game sound: the crowd reacts like a real NBA crowd. It rises while a big shot is in the air, stays loud after a home basket, longest late in a close game, and goes quiet when the road team hits a big one. There are new real recordings of groans, boos, gasps and roars, and a miss or a free throw gets its reaction right away instead of up to a second late.",
+	},
+	{
+		n: 2024,
+		date: "2026-12-23",
+		text: "College games in 3D have another new building: Pacific's real arena in Stockton, with its star of timber beams overhead, wood bleachers on one side, seats on top of a padded wall behind each basket, and screens over the corner doors. With the Team Info file (press Apply Team Info again), Pacific plays in it in orange and black. Other schools whose arenas hold fewer than 7,000 play in a plain version of it.",
+	},
+	{
+		n: 2023,
+		date: "2026-12-23",
+		text: "3D games: jersey collars have their real shape. Round collars are round again instead of sagging to a point, V-necks come to a clean point, and the trim follows them in one smooth line, on every team and in every season.",
+	},
+	{
+		n: 2022,
+		date: "2026-12-23",
+		text: "3D faces: no more coal smeared across players' faces. Stubble now grows where a real beard does, all the way round the jaw and up to the ears, in the player's own hair color, and shaved heads get the same treatment.",
+	},
+	{
+		n: 2021,
+		date: "2026-12-23",
+		text: "College games in 3D have a new building: Baylor's real arena, with its peaked screens at both ends, the open steel roof and the gold seats beside the benches. With the Team Info file (press Apply Team Info again), Baylor plays in it in green and gold. Other schools whose arenas hold about 7,000 to 8,500 play in a plain version of it.",
+	},
+	{
+		n: 2020,
+		date: "2026-12-23",
+		text: "3D games: the trim inside a wide jersey collar is one thin line again, not a thick wedge, and players far from the camera no longer have a gray mark under the back of the collar.",
+	},
+	{
+		n: 2019,
+		date: "2026-12-23",
+		text: "3D games: big men play with their back to the basket now. A man posts up, seals his defender for the pass, backs him down with real bumps a dribble at a time while the defender leans back into him, then goes to a hook, a drop step, a spin, a shoulder fake, an up and under or a turnaround jumper, or passes back out. Size, strength, inside scoring and where the help is decide who does it and which move, about as often as in today's NBA.",
+	},
+	{
+		n: 2018,
+		date: "2026-12-23",
+		text: "3D games run a little lighter, on phones above all: less for your device to work out in every frame, with the same picture. Players on the bench, coaches and photographers move more smoothly too.",
+	},
+	{
 		n: 2017,
 		date: "2026-12-23",
 		text: "3D games: shots after a dribble or two come in at real NBA speed. Shooters catch the pass farther from where they'll shoot and keep moving through the catch, so they pull up off a real drive instead of getting to their spot early and waiting on it.",
