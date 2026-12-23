@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2048,
+		date: "2026-12-23",
+		text: "3D games: players turn round like real ones. Coming out of a screen, a box-out or a pass, a man used to whip his whole body round in a third of a second; now he comes round a step at a time, as NBA players do on film, and he is already square as he gets to a screen.",
+	},
+	{
 		n: 2047,
 		date: "2026-12-23",
 		text: "3D games: pick and rolls move more like the NBA's. Ball handlers come into a screen quicker, a player coming for a handoff runs to it at full speed instead of drifting over, and a shooter hurrying to his spot no longer slides there faster than anyone can run.",
