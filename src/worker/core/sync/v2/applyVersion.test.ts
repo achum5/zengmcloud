@@ -15,6 +15,7 @@ import {
 	readAppliedVersion,
 	stageVersion,
 } from "./applyVersion.ts";
+import { wireChange } from "./payloadParts.ts";
 import { APPLIED_VERSION_KEY, type VersionedChangeset } from "./protocol.ts";
 
 // The soundness core of v2: the data and the applied-version marker commit in
@@ -30,7 +31,13 @@ const makeLeagueDb = (
 ) => {
 	const stores = new Map<string, Map<any, any>>();
 	const pkOf = (row: any) =>
-		row.key ?? row.pid ?? row.tid ?? row.gid ?? row.rid ?? JSON.stringify(row);
+		row.key ??
+		row.pid ??
+		row.tid ??
+		row.gid ??
+		row.rid ??
+		row.season ??
+		JSON.stringify(row);
 	for (const [store, rows] of Object.entries(initial)) {
 		const m = new Map();
 		for (const row of rows) {
@@ -572,6 +579,67 @@ describe("applyVersionedChangeset", () => {
 		});
 		assert.deepEqual(here, { ...whole, hurt: 4 });
 		assert.deepEqual(waiting.value, here);
+	});
+
+	// Ours goes up after theirs and replaces it in the room. Theirs landed here
+	// all the same, and this device was left with a copy nobody else had.
+	test("both whole: this device keeps what the room is about to have", async () => {
+		(idb as any).league = makeLeagueDb({
+			players: [{ pid: 1, hurt: 7 }],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		const { here, waiting } = await landOver(ourSim({ pid: 1, hurt: 7 }), {
+			value: { pid: 1, hurt: 3 },
+		});
+		assert.strictEqual(await readAppliedVersion(), 8);
+		assert.deepEqual(here, { pid: 1, hurt: 7 });
+		assert.deepEqual(waiting.value, here);
+	});
+
+	// A round of the playoffs is one record, whoever plays which game of it.
+	test("two games of a round at once: both wins stay on the bracket", async () => {
+		const bracket = (first: number, second: number) => ({
+			season: 2026,
+			series: [[{ home: { won: first } }, { home: { won: second } }]],
+		});
+		(idb as any).league = makeLeagueDb({
+			playoffSeries: [bracket(1, 3)], // (with ours)
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		const put = {
+			store: "playoffSeries" as any,
+			id: 2026,
+			type: "put" as const,
+		};
+		const ours = {
+			id: "sim",
+			authorId: "me",
+			action: "playMenu.simGame",
+			changeset: {
+				changes: [
+					{
+						...put,
+						value: bracket(1, 3),
+						patch: [[["series", 0, 1, "home", "won"], 3]] as any,
+					},
+				],
+			},
+		};
+		const run = await openRun({ entries: [ours], save: async () => {} });
+		await stageVersion(run, {
+			...vcs(8, [{ ...put, value: bracket(2, 2) }]),
+			action: "playMenu.simGame",
+		});
+		await commitRun(run);
+		assert.deepEqual(
+			(await (idb as any).league.getAll("playoffSeries"))[0].series,
+			bracket(2, 3).series,
+		);
+		// And what goes up is the whole bracket, with both.
+		assert.deepEqual(wireChange(ours.changeset.changes[0]!), {
+			...put,
+			value: bracket(2, 3),
+		});
 	});
 
 	// Ours can leave this copy a shape their patch wasn't made from. It must

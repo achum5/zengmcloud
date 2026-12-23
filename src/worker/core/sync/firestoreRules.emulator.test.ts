@@ -646,6 +646,48 @@ describe.skipIf(!FIRESTORE_HOST || !AUTH_HOST)(
 					),
 				),
 			);
+			// Nor does it jump ahead, or step on with no change saved behind it:
+			// every device would wait for versions that never come.
+			const current = (await m.fs.getDocFromServer(v2state)).data()!.version;
+			const pointerAt = (version: unknown) => ({
+				holderId: stranger.uid,
+				version,
+				authorId: stranger.uid,
+			});
+			for (const version of [
+				current + 1,
+				current + 2,
+				999_999_999,
+				Number.MAX_SAFE_INTEGER,
+				String(current + 1),
+			]) {
+				assert.isTrue(
+					await refused(setDoc(v2state, pointerAt(version))),
+					`the pointer put at ${version}`,
+				);
+			}
+			// ... with the change of a version further on, either.
+			assert.isTrue(
+				await refused(
+					runTransaction(s, async (tx) => {
+						tx.set(
+							doc(s, "leagues", code, "control", `v2delta_${current + 2}_0`),
+							{ holderId: stranger.uid, version: current + 2, data: "x" },
+						);
+						tx.set(v2state, pointerAt(current + 2));
+					}),
+				),
+				"a version skipped",
+			);
+			// And a room starts at its start.
+			const newRoom = doc(s, "leagues", roomCode(), "control", "v2state");
+			assert.isTrue(
+				await refused(setDoc(newRoom, pointerAt(5))),
+				"a room begun further on",
+			);
+			assert.isTrue(await refused(setDoc(newRoom, pointerAt(1))));
+			assert.isFalse(await refused(setDoc(newRoom, pointerAt(0))));
+
 			// A version pointer has to say which version it is.
 			assert.isTrue(
 				await refused(
