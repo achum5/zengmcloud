@@ -58,6 +58,19 @@ export type HeldSpan =
 	| readonly [set: number, to: number]
 	| readonly [set: number, to: number, from: number, steps: number, on: number];
 
+// A time he plants himself to be run into: when he is, and how far each foot
+// is out from under him then (feet, for a man 6 ft 6 in).
+export type Brace = { at: number; wide: number };
+// SET ON BOTH FEET, for a while: where he has them, the way he is turned on
+// them, when he should be on them and the latest he can come down on them -
+// and till when he stays on them.
+type SetOn = {
+	feet: [Pt, Pt];
+	yaw: number;
+	by: number;
+	end: number;
+	till: number;
+};
 export type StepIn = {
 	// Over this stretch (ms), his legs are his own to step.
 	from: number;
@@ -107,6 +120,9 @@ export type StepIn = {
 	// And when he starts down into that jump (ms) - his dip, on both feet:
 	// set where his jump has them by then (see SET FOR HIS JUMP).
 	dip?: number;
+	// The times he plants himself to be run into (see SET TO BE RUN INTO), in
+	// order: set on both feet through each.
+	braces?: readonly Brace[];
 	// Up off the floor as it ends, any way (a jump shot, a layup, a block):
 	// a foot swinging through then is driven on through, not reaching down
 	// for a step he never takes (see `beyond`).
@@ -273,8 +289,37 @@ const SET_LOOK = 900;
 // turned more than this from the way they point, and he steps (a step this
 // long, ms) - the foot whose place under him is the further off.
 const STAY_OVER = 0.4;
+// (Or this much of how far apart they are across him, if that is more.)
+const STAY_WIDE = 0.24;
+// (And his feet nearer together than this much of how wide he means to stand,
+// or further apart: a step to put them there.)
+const SETTLE_OUT = 0.72;
+const SETTLE_IN = 1.45;
 const STAY_TURN = (35 * Math.PI) / 180;
 const SET_STEP = 260;
+// SET TO BE RUN INTO. A man setting a screen comes down on both feet, far
+// apart square across the other man's way, before he is there - and stays on
+// them till that is over, however his weight goes over them: in over the near
+// one to meet him, across toward where he goes next. His hips never stop dead
+// (a big man at an NBA screen is still easing on at 2 to 3 feet a second), and
+// a man who stepped to stay over his feet shuffled through the hit on feet a
+// foot and a half apart. So: the longest he is within reach of the one base
+// round the moment he is hit - his hips no further from either foot across him
+// than BRACE_REACH, no further ahead of the line between them or behind it
+// than BRACE_ON (feet, for a man 6 ft 6 in), turned no further off it than
+// BRACE_TURN - that base as wide as he sets it, or, going too fast for that,
+// drawn in as far as BRACE_IN of it, for BRACE_LEAST ms or more; no longer than
+// BRACE_BEFORE ahead of it nor BRACE_AFTER on. (Going on faster than that he
+// never sets himself: he runs by.)
+const BRACE_REACH = 2.2;
+const BRACE_ON = 0.75;
+const BRACE_TURN = (42 * Math.PI) / 180;
+const BRACE_IN = [1, 0.85, 0.7];
+const BRACE_LEAST = 300;
+const BRACE_BEFORE = 900;
+const BRACE_AFTER = 800;
+// (Both down so long before it is over, at the latest.)
+const BRACE_DOWN = 180;
 // (Turned - either foot so far off the way he will face as it comes down -
 // quicker: a step this long, and the next as soon after. A body turning
 // where it stands steps round with it, a foot at a time, the one on the
@@ -1248,8 +1293,8 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 	};
 	// Whether, the first down at t0, he is off again on them (see HeldSpan).
 	const goesFrom = (k: number, t0: number, beat: number): boolean =>
-		setFeet
-			? t0 + beat * GATHER_SLOW >= setBy
+		jump
+			? t0 + beat * GATHER_SLOW >= jump.by
 			: t0 + held[k]![4]! * beat + GATHER_HANG / 2 >= goneBy(k);
 	// How long after he has it (ms) the first of them must come down, at the
 	// soonest, for that - worked out the once, at his beat as he has it.
@@ -1330,11 +1375,86 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		}
 		return beat;
 	};
-	// Set for his jump (see SET FOR HIS JUMP): where each foot goes, and by
-	// when.
-	let setFeet: [Pt, Pt] | undefined;
-	let setBy = Infinity;
-	let setYaw = 0;
+	// His base for a time he is run into (see SET TO BE RUN INTO), from no
+	// sooner than `after` - if he is ever set for it.
+	const bracedFor = (b: Brace, after: number): SetOn | undefined => {
+		const yaw = yawAt(b.at);
+		const rx = -Math.sin(yaw);
+		const ry = Math.cos(yaw);
+		for (const k of BRACE_IN) {
+			const w = b.wide * k;
+			// (How far he goes over it: across, and on.)
+			const box = [Infinity, -Infinity, Infinity, -Infinity];
+			const holds = (s: number): boolean => {
+				if (Math.abs(wrap(yawAt(s) - yaw)) > BRACE_TURN) {
+					return false;
+				}
+				posTo(s);
+				const across = (posX * rx + posY * ry) / scale;
+				const on = (posX * ry - posY * rx) / scale;
+				const a0 = Math.min(box[0]!, across);
+				const a1 = Math.max(box[1]!, across);
+				const o0 = Math.min(box[2]!, on);
+				const o1 = Math.max(box[3]!, on);
+				const o = (o1 - o0) / 2;
+				if (o > BRACE_ON || Math.hypot(w + (a1 - a0) / 2, o) > BRACE_REACH) {
+					return false;
+				}
+				box[0] = a0;
+				box[1] = a1;
+				box[2] = o0;
+				box[3] = o1;
+				return true;
+			};
+			let t0 = b.at;
+			let t1 = b.at;
+			let back = holds(b.at);
+			let on = back;
+			while (back || on) {
+				back &&=
+					t0 - GRID >= Math.max(after, b.at - BRACE_BEFORE) && holds(t0 - GRID);
+				if (back) {
+					t0 -= GRID;
+				}
+				on &&=
+					t1 + GRID <= Math.min(to, b.at + BRACE_AFTER) && holds(t1 + GRID);
+				if (on) {
+					t1 += GRID;
+				}
+			}
+			if (t1 - t0 < BRACE_LEAST) {
+				continue;
+			}
+			const a = ((box[0]! + box[1]!) / 2) * scale;
+			const o = ((box[2]! + box[3]!) / 2) * scale;
+			const c = { x: a * rx + o * ry, y: a * ry - o * rx };
+			const out = w * scale;
+			return {
+				feet: [
+					{ x: c.x + rx * out, y: c.y + ry * out },
+					{ x: c.x - rx * out, y: c.y - ry * out },
+				],
+				yaw,
+				by: t0,
+				end: t1 - BRACE_DOWN,
+				till: t1,
+			};
+		}
+		return undefined;
+	};
+	// When he is set on both feet, in order: to be run into (see SET TO BE RUN
+	// INTO), and for his jump as it ends (see SET FOR HIS JUMP).
+	const sets: SetOn[] = [];
+	for (const b of x.braces ?? []) {
+		const set =
+			b.at > from && b.at < to
+				? bracedFor(b, Math.max(from, sets.at(-1)?.till ?? from))
+				: undefined;
+		if (set) {
+			sets.push(set);
+		}
+	}
+	let jump: SetOn | undefined;
 	if (x.up && x.dip !== undefined && x.dip < to) {
 		const dip = Math.max(from, x.dip);
 		// (Down on both from as he starts down, or later: as soon as his hips
@@ -1344,19 +1464,19 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		// past them, however quick he is going.)
 		const end = to - UP_SET;
 		let low = (dip + to) / 2;
-		setBy = end;
+		let by = end;
 		for (let s = dip; s < end; s += GRID) {
 			posTo(s);
 			const ax = posX;
 			const ay = posY;
 			posTo((s + to) / 2);
 			if (Math.hypot(ax - posX, ay - posY) <= SET_REACH * scale) {
-				setBy = s;
+				by = s;
 				low = (s + to) / 2;
 				break;
 			}
 		}
-		if (setBy === end) {
+		if (by === end) {
 			low = (end + to) / 2;
 		}
 		const feetThen = ownAt(low) ?? [
@@ -1366,19 +1486,34 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		// (Laid as he faces going up off them, about his hips then: still
 		// coming round to it at the bottom of his dip, his feet are already
 		// set square to it.)
-		setYaw = yawAt(to);
-		const turn = wrap(setYaw - yawAt(low));
+		const yaw = yawAt(to);
+		const turn = wrap(yaw - yawAt(low));
 		const c = posAt(low);
 		const cs = Math.cos(turn);
 		const sn = Math.sin(turn);
-		setFeet = feetThen.map((p) => ({
+		const feet = feetThen.map((p) => ({
 			x: c.x + (p.x - c.x) * cs - (p.y - c.y) * sn,
 			y: c.y + (p.x - c.x) * sn + (p.y - c.y) * cs,
 		})) as [Pt, Pt];
+		jump = { feet, yaw, by, end, till: to };
+		// (Never still planted for something else as he goes into it.)
+		while (sets.length > 0 && sets.at(-1)!.till > by - SET_LOOK / 2) {
+			sets.pop();
+		}
+		sets.push(jump);
 	}
-	// (The way a foot set for his jump points: as his jump has him face.)
-	const setToe = (foot: 0 | 1) =>
-		wrap(setYaw + (foot === 0 ? TOE_OUT : -TOE_OUT));
+	// The one he is on, or about to be (within SET_LOOK), at t.
+	const setAtOf = (t: number): SetOn | undefined => {
+		for (const set of sets) {
+			if (t < set.till) {
+				return t + SET_LOOK >= set.by ? set : undefined;
+			}
+		}
+		return undefined;
+	};
+	// (The way a foot set so points: as he is turned on it.)
+	const setToe = (set: SetOn, foot: 0 | 1) =>
+		wrap(set.yaw + (foot === 0 ? TOE_OUT : -TOE_OUT));
 	// Which foot steps next, and when the last came down.
 	let next: 0 | 1 = 0;
 	let t = from;
@@ -1514,8 +1649,8 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 	// be: this one stepping with the ball in his hands - see HIS PIVOT FOOT),
 	// beside that one as the jump has the two, square and as wide (not a
 	// second step of the pair, a walk with it).
-	const setSpot = (f: 0 | 1, t: number, pivot = false): Pt => {
-		const sf = setFeet!;
+	const setSpot = (set: SetOn, f: 0 | 1, t: number, pivot = false): Pt => {
+		const sf = set.feet;
 		const o = f === 0 ? 1 : 0;
 		if (!pivot && !pinned(o, t)) {
 			return sf[f]!;
@@ -1702,7 +1837,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			const go =
 				heldAt(t) < 0 &&
 				!(held.length > 0 && gathering(t)) &&
-				!(setFeet && t + SET_LOOK >= setBy) &&
+				!setAtOf(t) &&
 				!ownAt(t)
 					? burstAt(t)
 					: undefined;
@@ -1829,11 +1964,11 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					}
 					const land = Math.min(to, Math.max(t, s.t1 + SWING_LEAST));
 					const o = steps[last[f === 0 ? 1 : 0]]!;
+					const set = setAtOf(land);
 					const at = keepSide(
 						f,
-						(setFeet && land + SET_LOOK >= setBy
-							? setSpot(f, land)
-							: ownAt(land)?.[f]) ?? spotFor(f, land, land + 400, "stand"),
+						(set ? setSpot(set, f, land) : ownAt(land)?.[f]) ??
+							spotFor(f, land, land + 400, "stand"),
 						o,
 						rightAt(land, "stand"),
 						SIDE_LEAST * scale,
@@ -1844,22 +1979,20 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						t1: Infinity,
 						x: at.x,
 						y: at.y,
-						yaw:
-							setFeet && land + SET_LOOK >= setBy
-								? setToe(f)
-								: toeAt(land, "stand", f),
+						yaw: set ? setToe(set, f) : toeAt(land, "stand", f),
 					});
 					landed = Math.max(landed, land);
 				}
 				const R = steps[last[0]]!;
 				const L = steps[last[1]]!;
-				// ... about to go up off both feet, set for it: each foot off
-				// where his jump has it steps there, down by the time he must be
+				// ... about to go up off both feet, or be run into, set for it:
+				// each foot off where that has it steps there, down by the time he must be
 				// set (the further off first, the other SET_Q after) - and once
 				// he is, no step at all. (The ball in his hands, as the travel
 				// rule has him: only the free foot, beside his pivot foot - see
 				// setSpot.)
-				if (setFeet && t + SET_LOOK >= setBy) {
+				const set = setAtOf(t);
+				if (set) {
 					const k0 = heldAt(t);
 					const holding = k0 >= 0 && !broke[k0];
 					const pivot: 0 | 1 | undefined = pinned(0, t)
@@ -1867,14 +2000,14 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						: pinned(1, t)
 							? 1
 							: undefined;
-					const sf = setFeet;
+					const sf = set.feet;
 					const off = ([R, L] as const).map((s, f) =>
 						s.t0 <= t && f !== pivot
 							? Math.hypot(sf[f]!.x - s.x, sf[f]!.y - s.y)
 							: 0,
 					);
 					const foot = freeOf(off[0]! >= off[1]! ? 0 : 1, t);
-					const want = setSpot(foot, t, holding);
+					const want = setSpot(set, foot, t, holding);
 					off[foot] = Math.hypot(
 						want.x - steps[last[foot]]!.x,
 						want.y - steps[last[foot]]!.y,
@@ -1885,10 +2018,10 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 							? 1
 							: 0
 						: (off[0]! > far ? 1 : 0) + (off[1]! > far ? 1 : 0);
-					const end = to - UP_SET;
+					const { end } = set;
 					const land = reachBy(
 						want,
-						Math.max(t + OWN_SWING[0], Math.min(setBy, end) - (k - 1) * SET_Q),
+						Math.max(t + OWN_SWING[0], Math.min(set.by, end) - (k - 1) * SET_Q),
 						end,
 					);
 					if (k > 0 && t - landed >= OWN_STAY && land <= end) {
@@ -1896,7 +2029,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 							t += GRID;
 							continue;
 						}
-						const at = within(setSpot(foot, land, holding), land);
+						const at = within(setSpot(set, foot, land, holding), land);
 						steps[last[foot]]!.t1 = t;
 						put({
 							foot,
@@ -1904,7 +2037,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 							t1: Infinity,
 							x: at.x,
 							y: at.y,
-							yaw: setToe(foot),
+							yaw: setToe(set, foot),
 							set: true,
 						});
 						landed = land;
@@ -1912,11 +2045,11 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						t = land;
 						continue;
 					}
-					if (t >= setBy) {
+					if (t >= set.by) {
 						R.t1 = Infinity;
 						L.t1 = Infinity;
-						t = to;
-						break;
+						t = set.till;
+						continue;
 					}
 					t += GRID * 2;
 					continue;
@@ -2010,14 +2143,19 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						? spreadOf(t, "stand") / scale
 						: based(t, "stand", SPREAD.stand);
 				const rr = rightAt(t, "stand");
+				const apart = Math.abs((R.x - L.x) * rr.x + (R.y - L.y) * rr.y);
 				const narrow =
-					wide > SPREAD.stand * 1.15 &&
-					Math.abs((R.x - L.x) * rr.x + (R.y - L.y) * rr.y) <
-						BASE_KEEP * 2 * wide * scale;
+					wide > SPREAD.stand * 1.15 && apart < BASE_KEEP * 2 * wide * scale;
+				// (Or to settle: sinking into his stance as the ball comes his way,
+				// or standing up out of it. See moves/poise.ts.)
+				const waits = 2 * spreadOf(t, "stand");
+				const settles = apart < SETTLE_OUT * waits || apart > SETTLE_IN * waits;
+				// (Wide, his weight can go further over before he must.)
+				const over = Math.max(STAY_OVER, (STAY_WIDE * apart) / scale);
 				if (
 					R.t0 <= t &&
 					L.t0 <= t &&
-					(off > STAY_OVER || turning || narrow) &&
+					(off > over || turning || narrow || settles) &&
 					t - landed >= step
 				) {
 					const land = Math.min(to, t + step);
@@ -2268,16 +2406,21 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			// down early on his beat, a step or more ahead of his dip, where
 			// his hips will be at the bottom of it: planted out in front of him
 			// that far, and his hips run on over them.)
-			if (setFeet && land + beat / 2 >= setBy - SET_Q) {
-				const sf = setFeet;
-				const end = to - UP_SET;
+			// (Or into his base, to be run into: see SET TO BE RUN INTO.)
+			const set = setAtOf(land);
+			if (
+				set &&
+				land + beat / 2 >= set.by - SET_Q &&
+				(set === jump || t < set.end)
+			) {
+				const { feet: sf, end } = set;
 				const prev = steps[last[next]]!;
 				const o = steps[last[next === 0 ? 1 : 0]]!;
 				let l1 = reachBy(
-					setSpot(next, t),
+					setSpot(set, next, t),
 					Math.min(
 						end,
-						Math.max(t, prev.t0 + DOWN_LEAST + SET_SWING, setBy - SET_Q),
+						Math.max(t, prev.t0 + DOWN_LEAST + SET_SWING, set.by - SET_Q),
 					),
 					end,
 				);
@@ -2304,14 +2447,14 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				);
 				l1 = Math.max(l1, lift + SET_SWING);
 				prev.t1 = lift;
-				const at1 = within(setSpot(next, l1), l1);
+				const at1 = within(setSpot(set, next, l1), l1);
 				put({
 					foot: next,
 					t0: l1,
 					t1: Infinity,
 					x: at1.x,
 					y: at1.y,
-					yaw: setToe(next),
+					yaw: setToe(set, next),
 					set: true,
 				});
 				landed = l1;
@@ -2330,7 +2473,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 								end,
 								hop
 									? l1 + SET_HOP
-									: Math.max(l1 + SET_Q, Math.min(setBy, l1 + beat)),
+									: Math.max(l1 + SET_Q, Math.min(set.by, l1 + beat)),
 							),
 						),
 						end,
@@ -2347,15 +2490,15 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						t1: Infinity,
 						x: at2.x,
 						y: at2.y,
-						yaw: setToe(two),
+						yaw: setToe(set, two),
 						set: true,
 					});
 					landed = l2;
 				} else {
 					o.t1 = Infinity;
 				}
-				t = to;
-				break;
+				t = Math.max(landed, set.till);
+				continue;
 			}
 			// Pulling up before then: this foot comes down beside the other, set,
 			// and the other - braking - stays down.

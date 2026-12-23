@@ -210,7 +210,6 @@ import {
 	type ManReady,
 	numbersBetween,
 	numbersOf,
-	type MenBatch,
 	menCamera,
 	menFineLetGo,
 	menOnto,
@@ -221,6 +220,7 @@ import {
 	menRows,
 	BLURRED_FACES,
 	BLURRED_HEADS,
+	CAST_SHEET,
 	PHONE_FACES,
 	shareFaces,
 	STAGE_FACES,
@@ -1744,7 +1744,7 @@ export const prepGpu = (
 		let menAt:
 			| {
 					g: MenGl;
-					batches: MenBatch[];
+					rows: ManReady[];
 					soft: Soft | undefined;
 					glossy: boolean;
 			  }
@@ -1787,7 +1787,7 @@ export const prepGpu = (
 							: PHONE_FACES
 						: Infinity,
 			);
-			const batches = menRows(gl, g, men, cut !== "rows");
+			const rows = menRows(gl, g, men, cut !== "rows");
 			lap("under", "rows");
 			menCamera(gl, g, m);
 			// What is laid over the floor under them - their reflections in it,
@@ -1837,7 +1837,7 @@ export const prepGpu = (
 					drawCasts(
 						gl,
 						g,
-						batches,
+						rows,
 						plain && cut !== "shine" ? SHINE_SOFT * (f.venue?.shine ?? 1) : 0,
 					);
 				}
@@ -1847,7 +1847,7 @@ export const prepGpu = (
 				gl.viewport(0, 0, W, H);
 				lap("under", "casts");
 			}
-			menAt = { g, batches, soft, glossy };
+			menAt = { g, rows, soft, glossy };
 		}
 		const look = bowlLookOf(f);
 		const bowl =
@@ -2146,7 +2146,7 @@ export const prepGpu = (
 		};
 
 		if (menAt) {
-			const { g, batches, soft, glossy } = menAt;
+			const { g, rows, soft, glossy } = menAt;
 			// (The bowl and the floor have had the card's texture units.)
 			menUnknown(g, true);
 			const pool = () => {
@@ -2191,7 +2191,7 @@ export const prepGpu = (
 					gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 					gl.depthFunc(gl.NOTEQUAL);
 					if (!f.venue?.room) {
-						drawCasts(gl, g, batches);
+						drawCasts(gl, g, rows);
 					}
 					gl.depthMask(false);
 					gl.depthFunc(gl.LEQUAL);
@@ -2262,7 +2262,7 @@ export const prepGpu = (
 			gl.enable(gl.CULL_FACE);
 			gl.cullFace(EDGE_CULL);
 			if (cut !== "edges" && LOOK.edge) {
-				drawEdges(gl, g, batches, W, H);
+				drawEdges(gl, g, rows, W, H);
 			}
 			gl.cullFace(BODY_CULL);
 			menTint(gl, g, f.venue?.tint ?? WHITE);
@@ -2532,7 +2532,7 @@ const LATE_AFTER_MS = 25;
 // The shadows the men cast, drawn a third the size of the picture (on a
 // sheet of their own) and laid over the floor drawn back up, so soft-edged
 // (as sprite.ts darkOf has them today) - undefined if the card can't.
-const SOFT = 3;
+const SOFT = CAST_SHEET;
 type Soft = {
 	fb: WebGLFramebuffer;
 	tex: WebGLTexture;
@@ -3165,12 +3165,18 @@ type HeadPic = {
 // (The heads' own texture, so big on a side; the smallest square of it
 // handed out; and round each picture in its square, left clear - so
 // nothing of the next one is ever drawn in at its edge.)
+// (A phone's half as tall: its heads are smaller, and are here only till they
+// are in as light ones with depth - see headCasts.ts -, through the start of a
+// game, when it has least room. One there is no square left for has a texture
+// of its own.)
 const HEAD_ATLAS = 1024;
+const HEAD_HALF = coarseHere();
 const HEAD_LEAST = 16;
 const HEAD_CLEAR = 2;
 const headAtlasOf = (sc: Scene) => {
 	if (!sc.headAtlas) {
 		const { gl } = sc;
+		const a = atlasOf(HEAD_ATLAS, HEAD_LEAST, HEAD_HALF);
 		const tex = gl.createTexture();
 		gl.activeTexture(gl.TEXTURE0);
 		gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -3178,8 +3184,8 @@ const headAtlasOf = (sc: Scene) => {
 			gl.TEXTURE_2D,
 			0,
 			gl.RGBA8,
-			HEAD_ATLAS,
-			HEAD_ATLAS,
+			a.side,
+			a.tall,
 			0,
 			gl.RGBA,
 			gl.UNSIGNED_BYTE,
@@ -3191,7 +3197,7 @@ const headAtlasOf = (sc: Scene) => {
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 		sc.headAtlas = {
 			tex,
-			a: atlasOf(HEAD_ATLAS, HEAD_LEAST),
+			a,
 			clear: new Uint8Array(0),
 		};
 	}
@@ -3493,7 +3499,7 @@ const headsKept = (sc: Scene, hd: HeadsPut) => {
 				pic.slot = slot;
 				pic.tex = atlas.tex;
 				pic.tw = atlas.a.side;
-				pic.th = atlas.a.side;
+				pic.th = atlas.a.tall;
 				pic.ox = slot.x + HEAD_CLEAR;
 				pic.oy = slot.y + HEAD_CLEAR;
 			} else if (!made) {

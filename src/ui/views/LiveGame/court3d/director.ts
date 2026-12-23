@@ -350,6 +350,20 @@ import {
 	type CourtPart,
 	type Staged,
 } from "./parts.ts";
+import {
+	asksUntil,
+	flagrantReview,
+	type Asked,
+	hasWord,
+	WORD_HIS,
+	hornReview,
+	inBreak,
+	OFF_TO,
+	outReview,
+	type Review,
+	threeReview,
+	type Word,
+} from "./reviews.ts";
 import { dunkSideFrom, outAt, SLAM_OWN_SIDE } from "./dunkSide.ts";
 import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
@@ -732,6 +746,7 @@ const GLIMPSED = new Set<string>([
 	"fight",
 	"boxOut",
 	"bump",
+	"getOver",
 	"contest",
 	"reach",
 	"hack",
@@ -929,6 +944,8 @@ export type Fx = {
 	// the man who did it stood over him - before it is shown again.
 	on?: number;
 	seen?: number;
+	// (Looked at again, for how hard he was hit.)
+	looked?: true;
 	// Never shown again, however big: its line said so (`replay: false` -
 	// a page showing a reel of its own, the Nightly Recap's story, keeps
 	// its replays for the shot that won the game - see beat).
@@ -973,10 +990,14 @@ const blocksShownAgain = (fx: Fx[]) => {
 // a timeout, in close on a huddle. The picture cuts in and out of it.
 // "tip": the game's opening tip, from the floor (see tipOff.ts) - from the
 // men coming out to the circle till the ball has been won.
+// And the officials' own (see refTakes.ts): the coach who wants it looked at
+// again, two of them at the monitor, what they came to - and a word with a man
+// and his coach.
+export type CrewShot = "coach" | "monitor" | "ruling" | "word";
 export type ArenaShot = {
 	t0: number;
 	t1: number;
-	kind: "wide" | "crowd" | "tip";
+	kind: "wide" | "crowd" | "tip" | CrewShot;
 };
 // (Each line's beat, and reading the page's cursor: see timeline.ts.)
 export {
@@ -1106,6 +1127,10 @@ export type CourtTimeline = {
 	// A title won, the trophy presented on the floor (see titleStage.ts).
 	title?: TitleStage;
 	hurts?: Hurt[];
+	// What the officials looked at again, and their words with a man (see
+	// reviews.ts).
+	reviews?: Review[];
+	words?: Word[];
 	// The screens set, as the director staged them (for the scorecard: see
 	// tools/court3d-tape/scorecard.ts) - nothing in the picture reads it.
 	screens?: ScreenNote[];
@@ -1338,6 +1363,37 @@ const OFFICIAL_BOUNCE = 26;
 // the call (feet a second); has it at least so long; and bounces it to the
 // man taking it once he has been there so long.
 const HANDS_IN_FROM = 4300;
+// LOOKED AT AGAIN (see Director.lookAgain): the official by the table has the
+// ball so long after they are off to it, the two teams on their way to their
+// benches from so long after the whistle, the two of them seen at the monitor
+// from so long after they are off to it, and for so long (ms). Where the
+// five stand about by then - feet in from the middle of their bench toward
+// the table, up the floor -, and how.
+const LOOK_BALL = 4200;
+const LOOK_OFF = 1500;
+const LOOK_FROM = 5200;
+const LOOK_MS = 3100;
+const LOOK_BREAK_LEAST = 3000;
+const LOOK_TIMEOUT_LEAST = 7000;
+const LOOK_BACK_LINES = 4;
+const LOOK_STOOD: [number, number][] = [
+	[-5.5, 4.2],
+	[-1.2, 7.4],
+	[2.6, 3.4],
+	[7.2, 6],
+	[12.2, 4.4],
+];
+const LOOK_WAYS: AnimName[] = ["hips", "easy", "talk", "hips", "headDown"];
+// A WORD WITH AN OFFICIAL (see Director.wordWith): so far along the table from
+// its middle, and up the floor from the sideline (feet); where the man
+// stands from him; his pace there (feet a second); and from how long after
+// the whistle, and for how long (ms).
+const WORD_ALONG = 17;
+const WORD_UP = 2.4;
+const WORD_MAN = { x: 3.5, y: 2.6 } as const;
+const WORD_PACE = 7.5;
+const WORD_FROM = 6200;
+const WORD_MS = 4400;
 const HANDS_IN_WALK = 9;
 const HANDS_IN_HAS = 500;
 const HANDS_IN_SET = 300;
@@ -1396,6 +1452,16 @@ const CHARGE_DOWN_MS = 2400;
 // Fouled on his way up to dunk it: the man who fouls him is beside him this
 // share of the way from where he goes up to the rim.
 const AND_ONE_IN = 0.85;
+// Hit going up from there, as often as this one that could be looked at again
+// (see reviews.ts).
+const HIT_HARD: Partial<Record<Zone, number>> = {
+	atRim: 0.3,
+	putBack: 0.25,
+	tipIn: 0.2,
+	lowPost: 0.12,
+	three: 0.12,
+	midRange: 0.08,
+};
 const CHARGE_FALL_MS = 630;
 const HELP_UP_AT = 1100;
 const HELP_UP_FROM = 18;
@@ -2549,6 +2615,7 @@ const FOR_SHOW = new Set<AnimName>([
 	"callPlay",
 	"guard",
 	"bump",
+	"getOver",
 	"fight",
 	"screen",
 	"postUp",
@@ -3477,6 +3544,9 @@ const LANE_RUN = 30;
 // by a run from before it was called, a man goes only as deep as his spot
 // (see noDeeper) - looked for this finely (ms).
 const PAST_SPOT = 3;
+// (Feet from where one run of his ends to where the next begins: he did not go
+// there himself.)
+const PUT_ELSEWHERE = 6;
 const LEVEL_STEP = 50;
 // A trailer's way up to the top of the play keeps this far (feet) off the
 // man bringing the ball up, if it can.
@@ -4593,6 +4663,8 @@ class Director {
 	// How much its league shoots threes (threePointTendencyFactor), today's 1:
 	// see learned/spacing.ts.
 	private readonly era: number;
+	// The season it is played in (see reviews.ts), if anybody says.
+	private readonly season: number | undefined;
 
 	constructor(
 		events: RawEvent[],
@@ -4604,8 +4676,10 @@ class Director {
 		step = false,
 		possession = false,
 		era = 1,
+		season?: number,
 	) {
 		this.era = era;
+		this.season = season;
 		this.step = step;
 		this.possession = possession;
 		this.events = events;
@@ -9920,6 +9994,12 @@ class Director {
 	// When play was whistled dead, if that is what this inbound is for - not a
 	// timeout since, the ball with the official by the table for it.
 	private blownAt(): { t: number; at?: Pt } | undefined {
+		// (Looked at again since: the ball with the one of them by the table,
+		// to be handed in from as soon as he can have got it over there.)
+		const r = this.reviews.at(-1);
+		if (r && !inBreak(r) && this.official && r.over >= this.T - 1) {
+			return { t: r.over - HANDS_IN_FROM, at: BREAK_OFFICIALS[2] };
+		}
 		if (this.backFrom || this.official) {
 			return undefined;
 		}
@@ -9933,6 +10013,221 @@ class Director {
 			return undefined;
 		}
 		return { t: f.t, ...(f.at ? { at: f.at } : {}) };
+	}
+
+	// ---- the officials' own (see reviews.ts) ----------------------------------
+
+	private goingInto(line: number, e: RawEvent): Asked {
+		const college = this.gid !== undefined && isCollegeGid(this.gid);
+		return {
+			season: this.season,
+			college,
+			gid: this.gid,
+			line,
+			period: this.periodNo,
+			periods: college ? 2 : 4,
+			overtime: this.overtime,
+			clock: typeof e.clock === "number" ? e.clock : this.lastClock,
+			margin: Math.abs(this.score[0] - this.score[1]),
+		};
+	}
+
+	// LOOKED AT AGAIN, the whistle at `call`: the ball tossed to the one of
+	// them out in front of the table, the other two to the monitor (see
+	// officialsPlan.ts); both teams over toward their benches, stood about
+	// there; then what they came to, told - and play is on again from there,
+	// from where it was to be. The play itself is shown again while they look
+	// (see playback.ts).
+	private lookAgain(
+		what: Pick<Review, "kind" | "first" | "by" | "team">,
+		call: number,
+	): Review {
+		const asked = asksUntil({ ...what, call });
+		if (what.kind === "challenge") {
+			this.shots.push({
+				t0: call + OFF_TO,
+				t1: asked,
+				kind: "coach",
+				stretch: false,
+			});
+		}
+		const has = this.tossTo(
+			breakOfficialBall(this.posOf(this.slots(0)[0]!)),
+			call + 900,
+			asked + LOOK_BALL,
+		);
+		const spots = ([0, 1] as const).flatMap((t) => {
+			const at = LOOK_STOOD.map(([out, up]) => ({
+				x: benchX(t) + (t === 0 ? out : -out),
+				y: up,
+			}));
+			return this.nearestEach(this.slots(t), at).map(([pid, P]) => ({
+				pid,
+				at: P,
+			}));
+		});
+		this.walkTo(spots, call + LOOK_OFF);
+		const t0 = Math.max(has + 400, asked + LOOK_FROM);
+		const t1 = t0 + LOOK_MS;
+		const told = t1 + (what.kind === "flagrant" ? 2300 : 2700);
+		const over = told + 1700;
+		for (const { pid, at } of spots) {
+			const there = this.free.get(pid) ?? call;
+			const u = hash01(pid * 41 + 3, Math.round(call));
+			const v = hash01(pid * 43 + 7, Math.round(call));
+			const n = Math.floor(u * LOOK_WAYS.length);
+			// (To the table, or a word with the man next to him.)
+			const mate = spots.find(
+				(s) => s.pid !== pid && dist(s.at, at) < 6 && this.sameSide(s.pid, pid),
+			);
+			this.lookAt(pid, there + 1, v < 0.4 && mate ? mate.at : { x: 47, y: 0 });
+			const from = there + 150 + v * 1400;
+			const till = over + 100 + v * 500;
+			if (till - from > 900) {
+				this.act(pid, LOOK_WAYS[n]!, from, till);
+			}
+			this.free.set(pid, Math.max(there, over));
+		}
+		const r: Review = { ...what, call, t0, t1, told, over };
+		this.reviews.push(r);
+		this.shots.push(
+			{ t0, t1, kind: "monitor", stretch: false },
+			{ t0: t1, t1: over, kind: "ruling", stretch: false },
+		);
+		this.hurry(call + 1000, t0);
+		return r;
+	}
+	private sameSide(a: number, b: number): boolean {
+		return this.teamOf(a) === this.teamOf(b);
+	}
+	// Each of these men a spot of his own out of so many, nobody crossing
+	// anybody he needn't.
+	private nearestEach(men: number[], at: Pt[]): [number, Pt][] {
+		const left = [...at];
+		return men.map((pid) => {
+			const P = this.posOf(pid);
+			let k = 0;
+			left.forEach((q, j) => {
+				if (dist(q, P) < dist(left[k]!, P)) {
+					k = j;
+				}
+			});
+			return [pid, left.splice(k, 1)[0]!];
+		});
+	}
+
+	// OVER A BREAK, nobody waiting on it: a shot at the end of the period gone
+	// in time or not, a three from near the line.
+	private lookAtBreak(i: number, e: RawEvent, at: number, over: number) {
+		const g = this.goingInto(i, e);
+		// (The last shot before it, if it went in: a few lines back at most -
+		// the minutes and all the rest the sim notes between them are no lines.)
+		let last: RawEvent | undefined;
+		for (let k = i - 1, lines = 0; k >= 0 && lines < LOOK_BACK_LINES; k--) {
+			const x = this.events[k];
+			if (!x || !isLineItem(x)) {
+				continue;
+			}
+			lines += 1;
+			const shot = resultOf(x.type);
+			if (shot) {
+				last = shot.kind === "make" ? x : undefined;
+				break;
+			}
+		}
+		if (!last) {
+			return;
+		}
+		const period = e.type !== "timeout";
+		const kind = period
+			? hornReview(g, typeof last.clock === "number" ? last.clock : undefined)
+				? ("horn" as const)
+				: undefined
+			: /^tp/.test(last.type) && threeReview(g)
+				? ("three" as const)
+				: undefined;
+		if (!kind) {
+			return;
+		}
+		// (A period's: in place of the look round the building, what they are at
+		// - and the one of them saying it is good. A timeout's has no picture of
+		// its own: over well before the timeout is.)
+		const look = period ? this.shots.at(-1) : undefined;
+		const from = look?.t0 ?? at;
+		if (
+			(period && (!look || look.t0 < at)) ||
+			over - from < (period ? LOOK_BREAK_LEAST : LOOK_TIMEOUT_LEAST)
+		) {
+			return;
+		}
+		const t1 = from + (over - from) * (period ? 0.5 : 0.6);
+		this.reviews.push({
+			kind,
+			call: at,
+			t0: at + 1200,
+			t1,
+			told: t1 + 500,
+			over: Math.min(over, t1 + 3200),
+			team: last.t === 0 ? 1 : 0,
+		});
+		if (look) {
+			look.t1 = t1;
+			look.kind = "monitor";
+			this.shots.push({ ...look, t0: t1, t1: over, kind: "ruling" });
+		}
+	}
+
+	// A WORD about it, with the man called for one at `call`: over to the
+	// official as he is through at the table, and his coach up to the line, if
+	// that is at his end of it - the rest on their way to the lane all the
+	// while.
+	private wordWith(g: Asked, pid: number, call: number) {
+		if (!hasWord(g, pid) || (this.free.get(pid) ?? 0) > call + 2500) {
+			return;
+		}
+		const team = this.teamOf(pid);
+		const P = this.posOf(pid);
+		const end = P.x < COURT_W / 2 ? -1 : 1;
+		const at = { x: COURT_W / 2 + end * WORD_ALONG, y: WORD_UP };
+		const stand = { x: at.x + end * WORD_MAN.x, y: at.y + WORD_MAN.y };
+		const from = Math.max(call + 700, this.free.get(pid) ?? 0);
+		const walk = (dist(P, stand) / WORD_PACE) * 1000;
+		if (from + walk > call + WORD_FROM + 2500) {
+			return;
+		}
+		const there = this.go(pid, stand, from, WORD_PACE, "walk");
+		this.lookAt(pid, there + 1, at);
+		const t0 = Math.max(there + 200, call + WORD_FROM);
+		const t1 = t0 + WORD_MS;
+		this.act(pid, "plead", there + 100, t0 + WORD_HIS, { look: at });
+		this.act(pid, "hips", t0 + WORD_HIS, t1 + 200, { look: at });
+		// (Worked up over it, his eyes on him all the while.)
+		const tr = this.track(pid);
+		if (tr) {
+			const said = t0 + WORD_HIS;
+			const eyes = { at: "ref" as const, joy: -0.5 };
+			(tr.felt ??= []).push(
+				{
+					...eyes,
+					t0: there + 100,
+					t1: said,
+					fire: 0.6,
+					eyes: t1,
+					does: "talk",
+				},
+				{
+					...eyes,
+					t0: said,
+					t1: t1 + 200,
+					fire: 0.35,
+					eyes: t1,
+					does: hash01(pid * 17, Math.round(call)) < 0.5 ? "nod" : "shake",
+				},
+			);
+		}
+		this.free.set(pid, t1 + 200);
+		this.words.push({ t0, t1, pid, team, at, call });
+		this.shots.push({ t0, t1, kind: "word", stretch: false });
 	}
 
 	// A dead ball: everybody to his place for the inbound - the inbounder out
@@ -10082,7 +10377,8 @@ class Director {
 		// from there.
 		// (After a whistle it goes to the official there, who hands it in: he
 		// is the other side of the spot from whoever has it.)
-		const blown = holding !== undefined ? this.blownAt() : undefined;
+		const blown =
+			holding !== undefined || this.official ? this.blownAt() : undefined;
 		let handsIn = baseline
 			? oob.y < COURT_H / 2
 				? -1
@@ -21786,9 +22082,15 @@ class Director {
 		}
 		// (When they have him level with it: the last moment, going back
 		// from the end of them, he is still short of it - over the runs that
-		// take him there, the last of them that start short of it.)
+		// take him there, the last of them that start short of it. Not back
+		// past where he was put on the floor from somewhere else - on for
+		// somebody -: what he ran before he came off is long over.)
 		let k = tr.moves.length - 1;
-		while (k > 0 && (tr.moves[k]!.from.x - S.x) * dir > 0) {
+		while (
+			k > 0 &&
+			(tr.moves[k]!.from.x - S.x) * dir > 0 &&
+			dist(tr.moves[k - 1]!.to, tr.moves[k]!.from) < PUT_ELSEWHERE
+		) {
 			k -= 1;
 		}
 		const m = tr.moves[k];
@@ -24766,6 +25068,9 @@ class Director {
 				} = this.stageFoul(fouler, team, t, victim, deliberate);
 				this.effect("whistle", hit, { call: "foul", at: vp, team, how });
 				this.beat(i, type, hit, hit + 900);
+				if (type === "pfBonus" && !deliberate) {
+					this.wordWith(this.goingInto(i, e), fouler, hit);
+				}
 				this.inboundAt = {
 					x: vp.x,
 					y: vp.y < COURT_H / 2 ? -1.4 : COURT_H + 1.4,
@@ -24777,8 +25082,16 @@ class Director {
 			case "pfTP": {
 				// The shot already went up with the hand in his face (see stageShot).
 				const rimTeam = other(this.teamOf(e.pid));
+				// (Hit so hard, now and then, that they look at it again.)
+				const going = this.goingInto(i, e);
+				const hard =
+					inAir !== undefined &&
+					hash01(inAir.pid * 23 + 9, Math.round(T)) <
+						(HIT_HARD[inAir.zone] ?? 0) &&
+					flagrantReview(going);
 				this.effect("whistle", T, {
 					call: "shootingFoul",
+					...(hard ? { looked: true as const } : {}),
 					at:
 						typeof e.pidShooting === "number"
 							? this.posOf(e.pidShooting)
@@ -24796,7 +25109,14 @@ class Director {
 				this.effect("clank", hits, { rim: rimTeam });
 				// (Down off the rim from up there: as long as that takes.)
 				this.bounce(hits, hits + 2000, target, land, 2, 2.5);
+				if (hard) {
+					const r = this.lookAgain({ kind: "flagrant", team: rimTeam }, T);
+					this.beat(i, type, T, r.over);
+					this.phase = "ft";
+					break;
+				}
 				this.beat(i, type, T, T + 1100);
+				this.wordWith(going, e.pid, T);
 				this.phase = "ft";
 				break;
 			}
@@ -24811,10 +25131,11 @@ class Director {
 					t = this.knockedOut(touched, nextTeam, T, gap, e);
 				}
 				this.outOffMiss = false;
+				const again = outReview(this.goingInto(i, e), nextTeam);
 				this.effect("whistle", t, {
 					call: "out",
 					at: { x: this.ballAt.x, y: this.ballAt.y },
-					team: nextTeam,
+					team: again?.first ?? nextTeam,
 				});
 				const b = this.ballAt;
 				this.inboundAt =
@@ -24826,6 +25147,14 @@ class Director {
 						: { x: b.x, y: b.y < COURT_H / 2 ? -1.4 : COURT_H + 1.4 };
 				this.offense = nextTeam;
 				this.phase = "inboundSide";
+				if (again) {
+					// (Called the other way at first: the line is what they come
+					// back with.)
+					const r = this.lookAgain({ ...again, team: nextTeam }, t);
+					const turned = again.first !== nextTeam;
+					this.beat(i, type, turned ? r.told : t, r.over);
+					break;
+				}
 				this.beat(i, type, t, t + 700);
 				break;
 			}
@@ -24894,6 +25223,7 @@ class Director {
 					type === "timeout" ? inAt : undefined,
 				);
 				this.beat(i, type, at, Math.max(over, played.still));
+				this.lookAtBreak(i, e, at, over);
 				this.inboundAt = inAt;
 				this.phase = type === "timeout" ? "inboundSide" : "dead";
 				break;
@@ -24920,6 +25250,7 @@ class Director {
 				if (this.beats.at(-1)?.type !== "endOfPeriod") {
 					this.effect("whistle", T, { call: "stop", team: this.offense });
 					over = this.toHuddles(i, T, false);
+					this.lookAtBreak(i, e, T, over);
 				} else if (this.holder !== undefined) {
 					this.hold(this.holder, T, "hold");
 				}
@@ -26032,6 +26363,9 @@ class Director {
 			(next.e.type === "ft" || next.e.type === "missFt") &&
 			next.e.pid === shooter;
 		let ready = T;
+		// (Till when each has something else on.)
+		// (Who is having a word about it first, if anybody, and till when.)
+		const word = this.words.at(-1);
 		const official = ftOfficialBall(team);
 		// Each man's spot: the defense on the blocks, the shooter's men
 		// above them, the rest out past the arc, the shooter at the line.
@@ -26129,6 +26463,7 @@ class Director {
 				until: letGo,
 				men: spots.map((s) => s.pid),
 				at: spots.map((s) => s.at),
+				busy: word && word.t1 > T ? { pid: word.pid, t: word.t1 } : undefined,
 			});
 		}
 		// Off his fingers (a typical player's: up over his eyes, his elbow
@@ -26852,6 +27187,8 @@ class Director {
 	private interview: Interview | undefined;
 	private titleStage: TitleStage | undefined;
 	private readonly hurts: Hurt[] = [];
+	private readonly reviews: Review[] = [];
+	private readonly words: Word[] = [];
 	private readonly screens: ScreenNote[] = [];
 	// The ball sent out of bounds off a miss already (see missOut): the
 	// out-of-bounds line after it needs only the whistle.
@@ -35697,6 +36034,7 @@ class Director {
 			"fight",
 			"boxOut",
 			"bump",
+			"getOver",
 			"highFive",
 			"lowFive",
 			"chestBump",
@@ -36720,6 +37058,7 @@ class Director {
 			"fight",
 			"boxOut",
 			"bump",
+			"getOver",
 			"reach",
 			"hack",
 			"poke",
@@ -40527,12 +40866,17 @@ class Director {
 		if (this.step) {
 			this.groundNudges();
 		}
-		const fast = hurried([...this.fast, ...this.liveFast], this.beats);
+		const fast = hurried(
+			[...this.fast, ...this.liveFast],
+			this.beats,
+			this.reviews,
+			this.words,
+		);
 		// (What is worked out a step at a time and kept apart: all but the dead
 		// ball. The lead-ins run through fast by default are staged as if
 		// played at real speed - a device that watches whole possessions (see
 		// pacing.ts) plays them so, switched over at any point in the game.)
-		const calm = hurried(this.fast, this.beats);
+		const calm = hurried(this.fast, this.beats, this.reviews, this.words);
 		// (The new sim: a pass thrown and caught on the move, a pull-up
 		// gathered into, a closeout still coming as the shot goes up, a
 		// rebound gone up for on the way in, a loose ball grabbed on the
@@ -40745,6 +41089,8 @@ class Director {
 			interview: this.interview ? this.interview : undefined,
 			title: this.titleStage ? this.titleStage : undefined,
 			hurts: this.hurts.length > 0 ? this.hurts : undefined,
+			reviews: this.reviews.length > 0 ? this.reviews : undefined,
+			words: this.words.length > 0 ? this.words : undefined,
 			screens: this.screens.length > 0 ? this.screens : undefined,
 			tension: this.tension,
 			seats: this.seats,
@@ -40798,21 +41144,34 @@ const TAKE_IN = 800;
 const TAKE_IN_SCORE = 1500;
 const TAKE_IN_FT = 200;
 const FT_LINE = /^(ft|missFt)$/;
+// (Into a look at the officials and out of it, the picture is back at real
+// speed this long, ms, before the cut.)
+const LOOK_LEAD = 60;
 const HUDDLE_BEAT = /^(timeout|endOfPeriod|period|overtime)$/;
-const sunkIn = (b: Beat, next: Beat | undefined): number =>
+const sunkIn = (
+	b: Beat,
+	next: Beat | undefined,
+	reviews: readonly Review[],
+): number =>
 	b.type === "sub"
 		? b.actionStart
-		: // A timeout, the end of a period: the whistle is what happened - the
-			// walk off to the huddles that is the rest of it is hurried on
-			// through.
-			HUDDLE_BEAT.test(b.type)
-			? b.actionStart + TAKE_IN
-			: b.end +
-				(FT_LINE.test(b.type) && next && FT_LINE.test(next.type)
-					? TAKE_IN_FT
-					: resultOf(b.type)?.kind === "make" || b.type === "ft"
-						? TAKE_IN_SCORE
-						: TAKE_IN);
+		: // (Gone to look at again: the call and then off to the monitor - till
+			// that is done, more dead time.)
+			reviews.some(
+					(r) => !inBreak(r) && r.call >= b.preStart && r.over <= b.end,
+			  )
+			? b.actionStart
+			: // A timeout, the end of a period: the whistle is what happened - the
+				// walk off to the huddles that is the rest of it is hurried on
+				// through.
+				HUDDLE_BEAT.test(b.type)
+				? b.actionStart + TAKE_IN
+				: b.end +
+					(FT_LINE.test(b.type) && next && FT_LINE.test(next.type)
+						? TAKE_IN_FT
+						: resultOf(b.type)?.kind === "make" || b.type === "ft"
+							? TAKE_IN_SCORE
+							: TAKE_IN);
 // Too short a stretch to bother hurrying through (ms): run through fast, it
 // would only be a lurch - except in the dead time around the free throws,
 // with nobody else moving.
@@ -41040,12 +41399,49 @@ const SCREEN_SEEN = 400;
 const LIVE_SCREEN = 7500;
 const SCREEN_NEAR = 9;
 const BREAK_LIVE = 5000;
+// THE OFFICIALS' OWN MOMENTS in the dead time, seen as they are: the call and
+// what they do about it, the monitor and what they came to, a word with
+// somebody - whatever else goes on is hurried through only either side.
+const playedAsItIs = (
+	list: [number, number, number?][],
+	reviews: readonly Review[],
+	words: readonly Word[],
+): [number, number, number?][] => {
+	const seen = [
+		...reviews.flatMap((r): [number, number][] =>
+			inBreak(r)
+				? []
+				: [
+						[r.call, asksUntil(r)],
+						[r.t0 - LOOK_LEAD, r.over + LOOK_LEAD],
+					],
+		),
+		...words.map((w): [number, number] => [w.t0 - LOOK_LEAD, w.t1 + LOOK_LEAD]),
+	];
+	let out = list;
+	for (const [a, b] of seen) {
+		out = out.flatMap((x): [number, number, number?][] =>
+			x[1] <= a || x[0] >= b
+				? [x]
+				: (
+						[
+							[x[0], a, x[2]],
+							[b, x[1], x[2]],
+						] as [number, number, number?][]
+					).filter((y) => y[1] - y[0] > 1),
+		);
+	}
+	return out;
+};
 // The stretches the picture runs through fast, in order, run together where
 // they meet - each starting only once the line before it has sunk in.
 const hurried = (
-	list: [number, number, number?][],
+	all: [number, number, number?][],
 	beats: Beat[],
+	reviews: readonly Review[],
+	words: readonly Word[],
 ): [number, number][] => {
+	const list = playedAsItIs(all, reviews, words);
 	// (Each line's next, past any substitutions.)
 	const after: (Beat | undefined)[] = [];
 	for (let j = beats.length - 1; j >= 0; j--) {
@@ -41053,7 +41449,7 @@ const hurried = (
 		after[j] = n && n.type === "sub" ? after[j + 1] : n;
 	}
 	const ends = beats
-		.map((b, j) => [b.actionStart, sunkIn(b, after[j])] as const)
+		.map((b, j) => [b.actionStart, sunkIn(b, after[j], reviews)] as const)
 		.sort((x, y) => x[0] - y[0]);
 	const settled: [number, number, number][] = [];
 	let k = 0;
@@ -41122,6 +41518,9 @@ export type CourtInput = {
 	// How much its league shoots threes, if not as today's does (see
 	// FrozenRatings).
 	era?: number;
+	// The season it is played in (the year it ends): what the officials may
+	// look at again (see reviews.ts).
+	season?: number;
 	// Each team at the one end all game, the baskets never switched at
 	// halftime - as the whole game staged in one piece has it (tests: the
 	// parts put together against it).
@@ -41372,6 +41771,7 @@ const goingKey = (input: CourtInput): string =>
 		input.possession ?? null,
 		input.oneEnd ?? null,
 		input.era ?? null,
+		input.season ?? null,
 		input.players,
 		input.events.length,
 		input.events[0] ?? null,
@@ -41402,6 +41802,7 @@ const newDirector = ({
 	step,
 	possession,
 	era,
+	season,
 }: CourtInput) =>
 	new Director(
 		events,
@@ -41413,6 +41814,7 @@ const newDirector = ({
 		step,
 		possession,
 		era,
+		season,
 	);
 // THE LINES GONE THROUGH, up to a piece's last one: the director as he
 // stands there, all he put down for it on him yet to be finished.
@@ -41860,6 +42262,7 @@ export const stagedTakingBack = (
 		step,
 		possession,
 		era,
+		season,
 	}: CourtInput,
 	every = 1,
 ): { tl: CourtTimeline; bad: number[] } =>
@@ -41876,6 +42279,7 @@ export const stagedTakingBack = (
 					step,
 					possession,
 					era,
+					season,
 				);
 				const bad: number[] = [];
 				let n = 0;

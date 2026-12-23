@@ -469,10 +469,12 @@ const knockedOff = (
 		gait,
 	);
 	const lands = holds(LANDS_ON_HIS_FEET, str, hash01(on.pid * 7 + 5, beat));
-	if (knock > lands) {
+	// (One they look at again puts him down, whoever he is.)
+	const { looked } = f.fx;
+	if (knock > lands || looked) {
 		// (Over the way he is going and the way he was hit, the two together.)
 		const toward = { x: v.x + K.x, y: v.y + K.y };
-		const hard = knock > lands * RIGHT_DOWN;
+		const hard = looked || knock > lands * RIGHT_DOWN;
 		return goesDown(
 			tl,
 			on,
@@ -606,7 +608,7 @@ const meets = (
 	};
 	f.fx.how = m.front ? "block" : "push";
 
-	if (knock >= SHRUGS_OFF) {
+	if (knock >= SHRUGS_OFF || f.fx.looked) {
 		res.shooter = knockedOff(tl, f, m, knock, strength(on.pid), upTo);
 	}
 	const down = comesInto(tl, f, m, push, strength(by.pid), lane);

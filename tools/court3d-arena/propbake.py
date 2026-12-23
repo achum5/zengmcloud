@@ -178,8 +178,8 @@ def corners(me):
 
 def spread(me, kind, copies, but):
     """Everywhere else the things there are many of are (`but`: for each,
-    which one is the one kept, there already), as one object to shade it and
-    be lit round it."""
+    which are kept, there already), as one object to shade it and be lit
+    round it."""
     P, _, face = corners(me)
     mids = np.array([p.material_index for p in me.polygons])[face]
     kinds = kind[face]
@@ -191,7 +191,7 @@ def spread(me, kind, copies, but):
         f0 = many[0][1]
         base = turned(base, (-f0[0], f0[1]))
         for i, c in enumerate(many):
-            if i == but.get(k):
+            if i in but.get(k, ()):
                 continue
             out.append(turned(base, c[1]) + np.array(c[0]))
             mats.append(own)
@@ -227,10 +227,20 @@ def kinds_of(me):
     return a - 1
 
 
-def the_rest(me, copies):
+def made(copies, again):
+    """Which of each of the things there are many of are kept: the first, and
+    those another of its kind stands in place of (`again`: see props.py
+    many_of - itself nowhere else)."""
+    kept = {k: {0} for k in range(len(copies))}
+    for of, at in again.values():
+        kept[of - 1].add(at)
+    return kept
+
+
+def the_rest(me, copies, again):
     """All of them but the ones kept, stood where they are."""
     if copies:
-        spread(me, kinds_of(me), copies, dict.fromkeys(range(len(copies)), 0))
+        spread(me, kinds_of(me), copies, made(copies, again))
 
 
 def bake(ob, samples, target):
@@ -247,10 +257,10 @@ def bake(ob, samples, target):
     print("baked", ob.name, round(time.time() - t0, 1), "s", flush=True)
 
 
-def levels(props, kind, copies):
+def levels(props, kind, copies, again):
     """How much light each of the things there are many of has on it, beside
     the first of its kind (the one kept)."""
-    ob, whose = spread(props.data, kind, copies, {})
+    ob, whose = spread(props.data, kind, copies, {k - 1: {0} for k in again})
     m = ob.data
     m.color_attributes.new("lit", "FLOAT_COLOR", "CORNER")
     m.color_attributes.active_color_index = 0
@@ -266,7 +276,10 @@ def levels(props, kind, copies):
     each = np.bincount(whose, lit * area) / np.bincount(whose, area)
     bpy.data.objects.remove(ob)
     out, at = [], 0
-    for many in copies:
+    for k, many in enumerate(copies):
+        if k + 1 in again:
+            out.append([])
+            continue
         e = each[at : at + len(many)] / each[at]
         at += len(many)
         print("light on each", len(many), "of them", e.min().round(2), "-", e.max().round(2))
@@ -274,17 +287,19 @@ def levels(props, kind, copies):
     return out
 
 
-def export_props(props, path, LM, SAMPLES, weights, see, flags=0, copies=()):
+def export_props(props, path, LM, SAMPLES, weights, see, flags=0, copies=(), again={}):
     """The mesh's light baked, and its file and its light's picture written.
     `weights(part, x)`: a point's last three bytes; `see`: which of its
     materials are see-through; `copies`: of each of the things there are
     many of (the mesh has the first of each, its faces' "kind" the thing's
     number, from 1), where each is: ((x, y, z), the way it faces, whose, its
-    material)."""
+    material); `again`: those that are another of them in fewer faces (see
+    props.py many_of) - in the file as things none of which stands anywhere,
+    after the one they are."""
     me = props.data
     kind = kinds_of(me)
-    light_on = levels(props, kind, copies) if copies else []
-    the_rest(me, copies)
+    light_on = levels(props, kind, copies, again) if copies else []
+    the_rest(me, copies, again)
     lm = me.uv_layers.new(name="lm")
     me.uv_layers.active = lm
     for o in bpy.context.scene.objects:
@@ -338,5 +353,5 @@ def export_props(props, path, LM, SAMPLES, weights, see, flags=0, copies=()):
         (at, f) = many[0][:2]
         P[kinds == k] = turned(P[kinds == k] - np.array(at), (-f[0], f[1]))
     # (Pieces laid on each other never meet: points told apart as made.)
-    write_props(path, P, ids, corner_uv("uv"), corner_uv("lm"), mats, np.isin(mids, list(see)), bmax, LM, flags, kinds, [[(*c, light_on[k][i]) for i, c in enumerate(many)] for k, many in enumerate(copies)])
+    write_props(path, P, ids, corner_uv("uv"), corner_uv("lm"), mats, np.isin(mids, list(see)), bmax, LM, flags, kinds, [[(*c, e) for c, e in zip(many, light_on[k])] for k, many in enumerate(copies)])
     print("light", light_path, os.path.getsize(light_path), "bmax", round(bmax, 4), flush=True)

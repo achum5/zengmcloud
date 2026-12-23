@@ -62,6 +62,25 @@ describe("headAtlas", () => {
 		expect(overlap(first, next)).toBe(false);
 	});
 
+	test("half as tall: none under its middle, even once all are given back", () => {
+		const a = atlasOf(128, 16, true);
+		expect(a.tall).toBe(64);
+		for (const _ of [0, 1]) {
+			const two = [0, 1].map(() => slotIn(a, 64)!);
+			expect(two.map((s) => [s.x, s.y])).toEqual([
+				[0, 0],
+				[64, 0],
+			]);
+			expect(atlasUsed(a)).toBe(1);
+			expect(slotIn(a, 16)).toBeUndefined();
+			for (const s of two) {
+				slotOut(a, s);
+			}
+			expect(atlasUsed(a)).toBe(0);
+		}
+		expect(slotIn(a, 128)).toBeUndefined();
+	});
+
 	test("too big for it: none", () => {
 		expect(slotIn(atlasOf(64, 16), 128)).toBeUndefined();
 	});

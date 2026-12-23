@@ -2,6 +2,7 @@ import { joyOver } from "./afterHorn.ts";
 import type { CourtTimeline, Fx } from "./director.ts";
 import { cameraCuts, fastAt } from "./evaluate.ts";
 import type { Follow } from "./follow.ts";
+import { inBreak } from "./reviews.ts";
 import { WARMUP_MS } from "./pregame.ts";
 import {
 	attacks,
@@ -66,6 +67,8 @@ export type Replay = ShowReplay & {
 	slam?: number;
 	// And the man who sent it back, a block's - kept in the picture too.
 	also?: number;
+	// Looked at again by the officials: on the ball, wherever it is.
+	ball?: true;
 };
 
 // Who had the ball last at or before t: the man who dunked it (it leaves his
@@ -191,9 +194,34 @@ const hornOf = (tl: CourtTimeline): number | undefined => {
 	const over = tl.beats.at(-1);
 	return over?.type === "gameOver" && !over.cut ? over.actionStart : undefined;
 };
-const replaysOf = (tl: CourtTimeline): { f: Fx; cue: number }[] => {
+// (What they are looking at at the monitor: once they are seen to be - see
+// reviews.ts.)
+const REVIEW_CUE = 1500;
+const REVIEW_OF = {
+	out: { from: 1900, to: 260 },
+	flagrant: { from: 1500, to: 900 },
+} as const;
+const reviewReplays = (tl: CourtTimeline): Shown[] =>
+	(tl.reviews ?? [])
+		.filter((r) => !inBreak(r))
+		.map((r) => {
+			const span = REVIEW_OF[r.kind === "flagrant" ? "flagrant" : "out"];
+			const from = r.call - span.from;
+			return {
+				t: r.call,
+				cue: r.t0 + REVIEW_CUE,
+				replay: () => ({
+					at: from,
+					from,
+					to: r.call + span.to,
+					ball: true as const,
+				}),
+			};
+		});
+type Shown = { t: number; cue: number; replay: () => Replay };
+const replaysOf = (tl: CourtTimeline): Shown[] => {
 	const horn = hornOf(tl);
-	const out: { f: Fx; cue: number }[] = [];
+	const out: Shown[] = [];
 	for (const f of tl.fx) {
 		if (!replayed(f)) {
 			continue;
@@ -203,9 +231,12 @@ const replaysOf = (tl: CourtTimeline): { f: Fx; cue: number }[] => {
 			// (Two of them that late: one straight after the other.)
 			cue = Math.max(horn + joyOver(tl), (out.at(-1)?.cue ?? 0) + 1);
 		}
-		out.push({ f, cue });
+		out.push({ t: f.t, cue, replay: () => replayOf(tl, f) });
 	}
-	return out;
+	const looks = reviewReplays(tl);
+	return looks.length > 0
+		? [...out, ...looks].sort((a, b) => a.cue - b.cue)
+		: out;
 };
 const shows = new WeakMap<CourtTimeline, Show<Replay>>();
 export const courtShow = (tl: CourtTimeline): Show<Replay> => {
@@ -216,10 +247,7 @@ export const courtShow = (tl: CourtTimeline): Show<Replay> => {
 			fastAt: (t) => fastAt(tl, t),
 			cuts: cameraCuts(tl),
 			...(tl.gaps ? { gaps: tl.gaps } : {}),
-			replays: replaysOf(tl).map(({ f, cue }) => ({
-				cue,
-				replay: () => replayOf(tl, f),
-			})),
+			replays: replaysOf(tl),
 		};
 		shows.set(tl, show);
 	}
@@ -261,10 +289,10 @@ export const clipStopAt = (tl: CourtTimeline, cursor: number): number => {
 				Math.max(beat.end, tl.beats[k + 1]?.actionStart ?? Infinity),
 			);
 	// (Its last play - or, through the horn, the one before that.)
-	for (const { f, cue } of replaysOf(tl)) {
+	for (const { t, cue } of replaysOf(tl)) {
 		if (
-			f.t >= Math.min(beat.preStart, (horn ?? Infinity) - AT_THE_HORN) &&
-			f.t <= beat.end + 300
+			t >= Math.min(beat.preStart, (horn ?? Infinity) - AT_THE_HORN) &&
+			t <= beat.end + 300
 		) {
 			stop = Math.max(stop, cue + (toHorn ? HORN_TAIL : REPLAY_TAIL));
 		}

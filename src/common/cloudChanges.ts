@@ -16,6 +16,46 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1948,
+		date: "2026-12-23",
+		text: "3D games: Orlando plays in its own arena now, the real building level by level: royal blue seats all the way round, dark ones in the clubs, five tiers of wooden boxes on one side, the gold walls in the corners, the bar up at the top of one end, and the new scoreboard, one screen right round an oval with the arena's name standing on top and a long curved one over each corner of the stands.",
+	},
+	{
+		n: 1947,
+		date: "2026-12-23",
+		text: "3D games: screens look like NBA screens now. The big man gets there, plants his feet wide, sinks into it with his hands in low or folded across his chest, takes the hit without shuffling, and pushes off that wide base into his roll. The defender chasing the ball turns sideways to squeeze by, with an arm up over the screener. Before, the screener stood tall on narrow feet with his hands held out in front of him, still taking steps as he was run into.",
+	},
+	{
+		n: 1946,
+		date: "2026-12-23",
+		text: "3D game sound, closer again to a real NBA broadcast. The bounce of the ball, passes and players' feet were made again to match how they sound on TV, with far fewer sneaker squeaks. You can hear bodies bump on screens and box outs, a player hit the floor, and the rim spring back when a dunker lets go. The crowd is quieter as the ball is brought up, builds through the possession, rises early on a fast break, and roars bigger.",
+	},
+	{
+		n: 1945,
+		date: "2026-12-23",
+		text: "3D games: Brooklyn plays in its own arena now, the real building part by part: black seats all the way round, the bar shaped like the Brooklyn Bridge high over one end with its stone towers and cables, the terraces with glowing edges under it, a warm ring of suites, and the four-sided scoreboard whose screens lean in at the bottom under a round sign with the arena's name. Titles hang on one side and retired numbers on the other. With the real Team Info file the sign is the arena's real one, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1944,
+		date: "2026-12-23",
+		text: "3D games: referees go to the monitor now. For a close out of bounds call late, a hard foul, a shot at the buzzer or a coach's challenge they look at it again at the scorer's table, the score bar says so, and one of them comes out and gives the ruling. They talk to people too: a player called for a foul comes over to plead his case and gets an answer, and coaches have a quiet word with them at free throws.",
+	},
+	{
+		n: 1943,
+		date: "2026-12-23",
+		text: "3D games: Detroit plays in its own arena now, the real building level by level: black seats and red walls all the way round, the long red decks hung high over both sides, the ceiling glowing blue, the lounge on the floor behind one basket, the bars up behind the other, and the giant scoreboard with the arena's name standing on top.",
+	},
+	{
+		n: 1942,
+		date: "2026-12-23",
+		text: "3D games: the courtside chairs were rebuilt. They have the home team's logo on their backs now, like the real ones, and look like padded chairs instead of flat black ovals along the bottom of the picture. The picture is lighter for a phone to draw too, with about one shape in seven gone and nothing you can see missing.",
+	},
+	{
+		n: 1941,
+		date: "2026-12-23",
+		text: "3D games: players waiting off the ball look like NBA players waiting. A player far from the ball stands up tall with his weight on one leg, and one near it sits down in a wide stance with his chest over his feet, and he holds it for a few seconds the way real players do. He turns only when there's something to turn for. Before, everybody stood in the same half crouch and kept fidgeting.",
+	},
+	{
 		n: 1940,
 		date: "2026-12-23",
 		text: "3D games: players dive for loose balls now. They lay out flat along the floor for one headed out of bounds or one somebody else is about to pick up, slide on their chest and scramble back up, or roll over at the sideline and get pulled up by a teammate while the front row claps. It happens two or three times a game, more from players who hustle, and never changes the score or who gets the ball.",

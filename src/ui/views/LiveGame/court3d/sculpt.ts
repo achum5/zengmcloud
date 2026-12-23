@@ -1827,6 +1827,7 @@ const RELAXED = new Set<string>([
 	"hurtArm",
 	"fall",
 	"follow",
+	"screenWide",
 ]);
 // How far a thigh is from upright (0, upright, to 1, level) before the leg
 // of his shorts starts to hang off it, and how far (thigh widths) it hangs
@@ -1896,14 +1897,23 @@ const signalOf = (
 								? SHOTS_SHOWN[anim]
 								: anim === "signalPush"
 									? "splay"
-									: anim === "signalStop" || anim === "signalChop"
+									: FLAT_HANDS.has(anim)
 										? "flat"
 										: undefined;
+// (Open, the fingers together.)
+const FLAT_HANDS: ReadonlySet<string> = new Set([
+	"signalStop",
+	"signalChop",
+	"explain",
+	"calm",
+]);
 // (How many at the line, on his fingers.)
 const SHOTS_SHOWN: Partial<Record<string, Grip>> = {
 	signalOne: "point",
 	signalTwo: "two",
 	signalThree: "three",
+	// (A finger round in the air: to be looked at again.)
+	signalReview: "point",
 };
 // Hung on the rim this far (see onRim): his hands hooked over it.
 const HOOK_ON = 0.5;
@@ -1948,6 +1958,7 @@ const IN_PLAY = new Set<string>([
 	"boxOutHigh",
 	"boxOutWide",
 	"bump",
+	"getOver",
 	"callBall",
 	"carry",
 	"catch",
@@ -2232,7 +2243,8 @@ const gripFor = (
 		st.anim === "roarUp" ||
 		st.anim === "celebrateBoth" ||
 		st.anim === "chestPound" ||
-		st.anim === "jerseyTug"
+		st.anim === "jerseyTug" ||
+		st.anim === "screen"
 	) {
 		return "fist";
 	}

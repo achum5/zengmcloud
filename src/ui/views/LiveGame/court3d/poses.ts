@@ -5173,6 +5173,74 @@ export const ANIMS = {
 			[1, P.stance],
 		],
 	},
+	// Getting over a screen, the screener on his right: thin, up out of his
+	// stance and side on to him, his right arm up over the front of him and his
+	// left in against his own chest; his shoulder and his hips through; then
+	// down and after his man, that arm pulled through behind him.
+	getOver: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[0, P.stance],
+			[
+				0.34,
+				pose({
+					hipN: 16,
+					kneeN: 40,
+					hipF: 20,
+					kneeF: 42,
+					lean: 12,
+					tilt: 7,
+					twist: 14,
+					shN: 104,
+					elN: 58,
+					abN: 4,
+					shF: 34,
+					elF: 104,
+					abF: -6,
+					wide: 0.45,
+				}),
+			],
+			[
+				0.58,
+				pose({
+					hipN: 20,
+					kneeN: 46,
+					hipF: 28,
+					kneeF: 48,
+					lean: 21,
+					tilt: 4,
+					twist: -10,
+					shN: 74,
+					elN: 66,
+					abN: 16,
+					shF: 48,
+					elF: 92,
+					abF: 2,
+					wide: 0.45,
+				}),
+			],
+			[
+				0.8,
+				pose({
+					hipN: 24,
+					kneeN: 50,
+					hipF: 32,
+					kneeF: 52,
+					lean: 27,
+					twist: -14,
+					shN: 10,
+					elN: 62,
+					abN: 14,
+					shF: 58,
+					elF: 78,
+					abF: 8,
+					wide: 0.5,
+				}),
+			],
+			[1, P.stance],
+		],
+	},
 	// Fighting a box-out: leaning into the man in front, one arm up over him
 	// for the ball, the other hand on his back.
 	fight: {
@@ -5968,64 +6036,69 @@ export const ANIMS = {
 		stride: BACKPEDAL_STRIDE,
 		pose: (i) => runPose(i / 6, "slide"),
 	},
-	// Setting a screen: planted wide and low, arms folded in front to take
-	// the hit.
+	// Setting a screen: down over a wide base (his feet his steps' own - see
+	// footsteps.ts SET TO BE RUN INTO), near upright, his hands in together low
+	// in front of him, one holding the other's wrist, to take the hit.
 	screen: {
 		kind: "loop",
 		n: 2,
-		fps: 1.2,
+		fps: 0.8,
 		pose: (i) =>
 			pose({
-				hipN: -8,
-				kneeN: 30 + i * 4,
-				hipF: 12,
-				kneeF: 32 + i * 4,
-				lean: 6,
-				shN: 24,
+				hipN: -2,
+				kneeN: 44 + i * 4,
+				hipF: 2,
+				kneeF: 46 + i * 4,
+				lean: 9,
+				shN: -20,
 				elN: 74,
-				shF: 24,
-				elF: 74,
-				abN: -26,
-				abF: -26,
-				wide: 0.75,
+				elbowN: 60,
+				shF: -18,
+				elF: 80,
+				elbowF: 60,
+				abN: -20,
+				abF: -23,
+				wide: 1.35,
 			}),
 	},
 	// Set the same with his arms folded across his chest.
 	screenChest: {
 		kind: "loop",
 		n: 2,
-		fps: 1.2,
+		fps: 0.8,
 		pose: (i) =>
 			pose({
-				hipN: -8,
-				kneeN: 30 + i * 4,
-				hipF: 12,
-				kneeF: 32 + i * 4,
-				lean: 5,
+				hipN: -2,
+				kneeN: 44 + i * 4,
+				hipF: 2,
+				kneeF: 46 + i * 4,
+				lean: 8,
 				foldN: 0.9,
 				foldF: 0.9,
-				wide: 0.72,
+				wide: 1.35,
 			}),
 	},
-	// Or wide and square, his chest out, his hands at his sides.
+	// Or square, his chest out, his arms down at his sides, elbows bent.
 	screenWide: {
 		kind: "loop",
 		n: 2,
-		fps: 1.2,
+		fps: 0.8,
 		pose: (i) =>
 			pose({
-				hipN: -10,
-				kneeN: 34 + i * 4,
-				hipF: 10,
-				kneeF: 36 + i * 4,
-				lean: 2,
-				shN: 10,
-				elN: 46,
-				shF: 10,
-				elF: 46,
-				abN: 18,
-				abF: 18,
-				wide: 0.95,
+				hipN: -2,
+				kneeN: 46 + i * 4,
+				hipF: 2,
+				kneeF: 48 + i * 4,
+				lean: 7,
+				shN: -20,
+				elN: 54,
+				elbowN: 30,
+				shF: -16,
+				elF: 58,
+				elbowF: 30,
+				abN: 2,
+				abF: 2,
+				wide: 1.45,
 			}),
 	},
 	// Sealed in the post: low and wide, one arm holding his man off, the
@@ -11835,6 +11908,162 @@ export const ANIMS = {
 			[0.25, pose({ shN: 92, elN: 0, abN: 86, shF: -4, elF: 22 })],
 			[1, pose({ shN: 91, elN: 3, abN: 84, shF: -5, elF: 22 })],
 		],
+	},
+	// LOOKED AT AGAIN (see reviews.ts): a finger up over his head, going
+	// round - the officials to their monitor, or a coach asking them to.
+	signalReview: {
+		kind: "loop",
+		n: 8,
+		fps: 11,
+		pose: (i) => {
+			const a = (i / 8) * Math.PI * 2;
+			return pose({
+				shN: 150 + 7 * Math.cos(a),
+				elN: 44 - 9 * Math.cos(a),
+				abN: 14 + 9 * Math.sin(a),
+				wrN: 6 * Math.sin(a),
+				shF: -4,
+				elF: 22,
+				lean: -1,
+			});
+		},
+	},
+	// Bent over the scorer's table at the monitor, both hands on it, watching.
+	atMonitor: {
+		kind: "loop",
+		n: 4,
+		fps: 0.6,
+		pose: (i) =>
+			pose({
+				shN: 22,
+				elN: 22,
+				abN: 11,
+				wrN: 42,
+				shF: 20,
+				elF: 25,
+				abF: 13,
+				wrF: 42,
+				lean: 32 + [0, 1, 1.5, 0.5][i]!,
+				nod: [2, 4, 0, 3][i]!,
+				tilt: [-1.5, 0, 1.5, 0][i]!,
+				hipN: 4,
+				kneeN: 8,
+				hipF: 6,
+				kneeF: 12,
+			}),
+	},
+	// The other, a hand down on the table, his right on his hip - and out at
+	// the screen now and then: there, that's off him.
+	showsMonitor: {
+		kind: "loop",
+		n: 8,
+		fps: 1.5,
+		pose: (i) => {
+			const out = [0, 0, 0.15, 1, 1, 0.85, 0.1, 0][i]!;
+			return pose({
+				shN: 8 + 40 * out,
+				elN: 50 - 30 * out,
+				abN: 26 - 16 * out,
+				wrN: 10 * out,
+				onHipN: Math.max(0, 1 - out * 1.6),
+				shF: 26,
+				elF: 14,
+				abF: 12,
+				wrF: 40,
+				lean: 27 + 3 * out,
+				nod: [3, 5, 4, 1, 2, 1, 3, 5][i]!,
+				tilt: 2,
+				hipN: 4,
+				kneeN: 10,
+				hipF: 4,
+				kneeF: 8,
+			});
+		},
+	},
+	// What they came to, told to the building: stood square, his arms down
+	// at his sides, a hand going a little with the words.
+	announce: {
+		kind: "loop",
+		n: 8,
+		fps: 1.6,
+		pose: (i) =>
+			pose({
+				shN: [2, 14, 22, 12, 4, 0, 8, 3][i]!,
+				elN: [22, 52, 66, 46, 26, 20, 38, 24][i]!,
+				abN: [7, 9, 10, 9, 7, 7, 8, 7][i]!,
+				wrN: [0, 10, 16, 8, 2, 0, 6, 0][i]!,
+				shF: -2,
+				elF: 20,
+				abF: 7,
+				lean: 0,
+				nod: [0, 3, 1, -1, 2, 0, 3, 1][i]!,
+			}),
+	},
+	// A word with a man about it: his hands low and open; then what he saw,
+	// the edge of one hand down on his other forearm, twice, looking down at
+	// it; and open again.
+	explain: {
+		kind: "loop",
+		n: 10,
+		fps: 2.6,
+		pose: (i) =>
+			pose({
+				shN: [20, 28, 34, 58, 46, 58, 46, 40, 26, 18][i]!,
+				elN: [62, 70, 78, 92, 72, 92, 72, 74, 66, 56][i]!,
+				abN: [10, 14, 8, -14, -20, -14, -20, -6, 12, 12][i]!,
+				wrN: [20, 28, 14, 0, -4, 0, -4, 6, 24, 20][i]!,
+				shF: [14, 18, 30, 42, 42, 42, 42, 34, 18, 12][i]!,
+				elF: [48, 58, 74, 84, 84, 84, 84, 76, 56, 44][i]!,
+				abF: [10, 13, 4, -8, -8, -8, -8, -2, 13, 11][i]!,
+				wrF: [18, 24, 10, 0, 0, 0, 0, 6, 22, 16][i]!,
+				lean: [2, 2, 4, 6, 6, 6, 6, 4, 2, 2][i]!,
+				nod: [0, 2, 6, 12, 12, 12, 12, 5, 1, 0][i]!,
+			}),
+	},
+	// Enough: his palms down in front of him, pressed toward the floor.
+	calm: {
+		kind: "loop",
+		n: 4,
+		fps: 3,
+		pose: (i) =>
+			pose({
+				shN: [38, 30, 36, 31][i]!,
+				elN: [62, 48, 60, 50][i]!,
+				abN: 12,
+				wrN: [34, 26, 32, 27][i]!,
+				shF: [36, 29, 35, 30][i]!,
+				elF: [60, 48, 58, 50][i]!,
+				abF: 12,
+				wrF: [34, 26, 32, 27][i]!,
+				lean: 1,
+				nod: [0, 3, 1, 2][i]!,
+			}),
+	},
+	// A man's side of it: his hands out low, his palms up; a hand to his own
+	// arm, where he says he never touched him; and out again.
+	plead: {
+		kind: "loop",
+		n: 8,
+		fps: 3,
+		pose: (i) =>
+			pose({
+				shN: [22, 34, 40, 30, 44, 38, 26, 18][i]!,
+				elN: [58, 62, 54, 72, 96, 92, 64, 50][i]!,
+				abN: [18, 24, 28, 14, -14, -12, 16, 16][i]!,
+				wrN: [30, 38, 42, 26, 4, 6, 30, 24][i]!,
+				shF: [16, 28, 36, 26, 30, 28, 18, 10][i]!,
+				elF: [46, 58, 52, 64, 78, 76, 48, 36][i]!,
+				abF: [16, 22, 28, 14, 2, 2, 14, 14][i]!,
+				wrF: [24, 34, 42, 24, 8, 8, 24, 18][i]!,
+				lean: [2, 3, 0, 4, 6, 5, 3, 2][i]!,
+				nod: [0, -3, -4, 2, 5, 4, 0, -1][i]!,
+				tilt: [0, 2, 0, -2, 0, 1, 0, 0][i]!,
+				hipN: 2,
+				kneeN: 6,
+				hipF: 5,
+				kneeF: 10,
+				wide: 0.2,
+			}),
 	},
 	// Both hands up on top of his head, the elbows out: he can't believe
 	// it.

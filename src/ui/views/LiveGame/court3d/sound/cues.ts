@@ -7,8 +7,10 @@ import {
 } from "../evaluate.ts";
 import { lastT0 } from "../dribbleClock.ts";
 import { floorTouches } from "../floorRoll.ts";
-import { COURT_H, COURT_W, RIM_Z, endX } from "../geometry.ts";
+import { COURT_H, RIM_Z, endX } from "../geometry.ts";
 import { spotAt } from "../possession/through.ts";
+import { contactCues, letGoCues } from "./contact.ts";
+import { nearMic } from "./mics.ts";
 import { hash01 } from "./mix.ts";
 import { voiceCues } from "./voices.ts";
 
@@ -28,6 +30,9 @@ export type CueKind =
 	// A foot put down on the run; both of them, out of the air.
 	| "step"
 	| "land"
+	// Two men into each other; one of them onto the floor (see contact.ts).
+	| "body"
+	| "fall"
 	// The ball into a man's hands.
 	| "catch"
 	// Down through the net; off the iron, or the glass; slammed through.
@@ -35,6 +40,8 @@ export type CueKind =
 	| "rim"
 	| "glass"
 	| "dunk"
+	// The iron let go of by a man who hung on it (see contact.ts).
+	| "spring"
 	// Swatted.
 	| "block"
 	| "whistle"
@@ -460,9 +467,11 @@ const scorersHorn = (tl: CourtTimeline, out: Cue[]) => {
 // stopping short, changing direction down in his stance - at the moment he
 // turns hardest, read off where the picture has him, and for as long as he
 // turns that hard: his sole sliding on the wood, squeaking all the while
-// (a quick cut a chirp, a hard stop a long squeal). As often as the
-// footage has them (some 30 to 55 a minute of play), one a plant, and a
-// scramble only its hardest few. Worked out a stretch at a time, as the
+// (a quick cut a chirp, a hard stop a long squeal). Most plants don't: the
+// sole grips. The harder he plants the likelier it slips - and the nearer a
+// microphone, the likelier it is heard (see mics.ts): as many as stand clear
+// in real broadcasts with nobody talking over them (three games, 12-23: some
+// 10 to 30 a minute), and a scramble only its hardest few. Worked out a stretch at a time, as the
 // game gets there (every man, every moment, is too much at once).
 const SQUEAK_STRETCH = 2000;
 // (Where he is, read this often (ms); how fast he goes, over twice it; how
@@ -486,6 +495,10 @@ const SQUEAK_LONGEST = 0.35;
 // No more than so many in a stretch, the hardest; none on top of another.
 const SQUEAKS_MOST = 8;
 const SQUEAK_APART = 60;
+// How likely a plant's sole slips and is heard, by a microphone: at its
+// hardest, and just hard enough.
+const SLIP = 0.95;
+const SLIP_LEAST = 0.3;
 const squeakStretch = (tl: CourtTimeline, k: number): Cue[] => {
 	const t0 = k * SQUEAK_STRETCH;
 	const t1 = t0 + SQUEAK_STRETCH;
@@ -563,12 +576,19 @@ const squeakStretch = (tl: CourtTimeline, k: number): Cue[] => {
 		}
 	}
 	found.sort((p, q) => q.a - p.a);
+	const slips = (f: (typeof found)[number]) => {
+		const over = Math.min(1, (f.a - hard) / hard);
+		return (
+			hash01(f.t + f.pid, 63) <
+			SLIP * (SLIP_LEAST + (1 - SLIP_LEAST) * over) * nearMic(f.x, f.y)
+		);
+	};
 	const out: Cue[] = [];
 	for (const f of found) {
 		if (out.length >= SQUEAKS_MOST) {
 			break;
 		}
-		if (out.some((c) => Math.abs(c.t - f.t) < SQUEAK_APART)) {
+		if (!slips(f) || out.some((c) => Math.abs(c.t - f.t) < SQUEAK_APART)) {
 			continue;
 		}
 		out.push({
@@ -620,22 +640,10 @@ export const squeaksIn = (
 // it puts it down - as a broadcast hears them, off the microphones along
 // the baselines and at the table: the nearer a man goes by one and the
 // faster, the likelier it stands out of the rest, and the louder. (Ten men
-// put down some thirty a second; about one in three is told apart.)
+// put down some thirty a second; a few of them are told apart.)
 const STEP_LEAST = 8;
 const STEP_MOST = 22;
-const MIC_NEAR = 26;
-const MICS: readonly (readonly [number, number])[] = [
-	[-3, 25],
-	[COURT_W + 3, 25],
-	[COURT_W / 2, COURT_H + 3],
-];
-const nearMic = (x: number, y: number) => {
-	let least = Infinity;
-	for (const [mx, my] of MICS) {
-		least = Math.min(least, Math.hypot(x - mx, y - my));
-	}
-	return 1 / (1 + (least / MIC_NEAR) ** 2);
-};
+const STEP_HEARD = 0.6;
 export const stepsIn = (
 	tl: CourtTimeline,
 	from: number,
@@ -646,12 +654,12 @@ export const stepsIn = (
 	footsDown(tl, from, to, STEP_LEAST, (pid, t, at, pace) => {
 		const fast = Math.min(1, (pace - STEP_LEAST) / (STEP_MOST - STEP_LEAST));
 		const near = nearMic(at.x, at.y);
-		const stands = near * (0.35 + 0.65 * fast);
+		const stands = STEP_HEARD * near * (0.25 + 0.75 * fast);
 		if (hash01(t + pid, 61) < stands) {
 			out.push({
 				t,
 				kind: "step",
-				hard: Math.min(1, stands * (0.8 + 0.6 * hash01(t + pid, 62))),
+				hard: Math.min(1, fast * (0.6 + 0.6 * hash01(t + pid, 62))),
 				x: at.x,
 				y: at.y,
 				z: 0,
@@ -726,7 +734,7 @@ export const cuesOf = (tl: CourtTimeline): Cue[] => {
 		cues = [];
 		fxCues(tl, cues);
 		landings(tl, cues);
-		cues.push(...voiceCues(tl));
+		cues.push(...contactCues(tl), ...letGoCues(tl), ...voiceCues(tl));
 		cues.sort((a, b) => a.t - b.t);
 		made.set(tl, cues);
 	}

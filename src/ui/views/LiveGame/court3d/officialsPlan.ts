@@ -26,6 +26,21 @@ import {
 	throwInOfficial,
 } from "./geometry.ts";
 import type { AnimName } from "./poses.ts";
+import {
+	ASIDE_COACH,
+	type Aside,
+	asidesOf,
+	asksUntil,
+	WORD_HIS,
+	inBreak,
+	OFF_TO,
+	type Review,
+	TELLS,
+	TELLS_TO,
+	type Word,
+	WORD_LEAD,
+	wordAt,
+} from "./reviews.ts";
 
 // WHAT EACH OF THE THREE OFFICIALS IS DOING, all game: who is the lead, the
 // trail and the slot, and which side of the floor the two of them are on;
@@ -74,6 +89,8 @@ export type Move = {
 	yaw?: number;
 	mirror?: true;
 };
+// (A man; or a team's coach, at a spot.)
+export type Heed = { t0: number; t1: number; of: number | Pt };
 // Play stopped, from the whistle till the ball is live again (as far as the
 // officials go: thrown in and caught, or theirs to hand the shooter).
 export type Dead = { t0: number; t1: number };
@@ -85,6 +102,8 @@ export type Plan = {
 	shifts: Shift[];
 	posts: [Post[], Post[], Post[]];
 	moves: [Move[], Move[], Move[]];
+	// Who he looks to while they talk to him.
+	heeds: [Heed[], Heed[], Heed[]];
 	dead: Dead[];
 	// Yet to come of what has begun: when, and what then.
 	later: { t: number; run: () => void }[];
@@ -340,7 +359,9 @@ const REPORT_PACE = 11;
 const REPORT_MS = 1900;
 const SHOTS_MS = 850;
 // (With so long to spare to get back to the play, ms - or, free throws to
-// come, that far into them: he has no part in those.)
+// come, that far into them: he has no part in those; and before a word with
+// the man he called it on.)
+const WORD_SPARE = 500;
 const REPORT_SPARE = { in: 500, on: 500, line: -3500 } as const;
 
 const shiftTo = (plan: Plan, s: Shift) => {
@@ -416,6 +437,73 @@ const hasThrowIn = (
 	say(plan, who, Math.max(from, r.t - CHOP_BEFORE), [["signalChop", CHOP_MS]]);
 };
 
+// LOOKED AT AGAIN (see reviews.ts): the one with the call, a finger round in
+// the air to the table for it - or, a coach asking, his after the coach's.
+// Then, the lead and the slot at the monitor - one of them with the headset
+// on -, the trail with the ball; and the lead comes out in front of the table
+// and says what they have: that, and the signal for it.
+const REPEATS_MS = 800;
+const lookedAt = (plan: Plan, r: Review, who: Ref, shots: number) => {
+	const asks = r.call + OFF_TO;
+	const from = r.kind === "challenge" ? asks + REPEATS_MS : asks;
+	if (!inBreak(r)) {
+		say(plan, who, from, [
+			["signalReview", asksUntil(r) - from + 250, { yaw: TABLE }],
+		]);
+	}
+	const at = Math.max(r.t0 - 900, r.call + 10);
+	plan.later.push({
+		t: at,
+		run: () => {
+			const s = shiftAt(plan, at);
+			say(plan, s.lead, at, [["showsMonitor", r.t1 - at]]);
+			say(plan, s.slot, at, [["atMonitor", r.t1 - at]]);
+			const yaw = Math.atan2(TELLS_TO.y - TELLS.y, TELLS_TO.x - TELLS.x);
+			say(plan, s.lead, r.t1 + 150, [
+				["announce", r.told - r.t1 - 150, { yaw }],
+				...signalFor(r, shots),
+			]);
+			say(plan, s.slot, r.t1 + 150, [["handsBack", r.over - r.t1 - 150]]);
+		},
+	});
+};
+const signalFor = (r: Review, shots: number): Say[] => {
+	const left = r.over - r.told + 200;
+	const yaw = Math.PI / 2;
+	return r.kind === "flagrant"
+		? [
+				["signalHit", left * 0.55, { yaw }],
+				...(shots > 0
+					? ([
+							[SHOTS[Math.min(shots, 3) - 1]!, left * 0.45, { yaw }],
+						] satisfies Say[])
+					: []),
+			]
+		: r.kind === "three"
+			? [["threeUp", left, { yaw: TABLE }]]
+			: r.kind === "horn"
+				? [["signalCount", 900, { yaw: TABLE }]]
+				: r.team === undefined
+					? []
+					: [["signalSide", left, wayOf(TELLS, r.team)]];
+};
+// A WORD with the man he called it on: listening to him, then what he saw
+// (see poses.ts explain), and that is that.
+const hasWordWith = (plan: Plan, who: Ref, w: Word, from: number) => {
+	const end = Math.sign(w.at.x - COURT_W / 2) || 1;
+	post(plan, who, {
+		t0: from,
+		t1: w.t1 + 250,
+		at: w.at,
+		face: { x: w.at.x + end * 3, y: w.at.y + 0.4 },
+		by: w.t0 - 300,
+	});
+	say(plan, who, w.t0 + WORD_HIS, [
+		["explain", w.t1 - w.t0 - WORD_HIS - 700],
+		["calm", 800],
+	]);
+};
+
 const shotsAfter = (tl: CourtTimeline, t: number): number => {
 	let n = 0;
 	for (
@@ -481,6 +569,7 @@ const whistled = (tl: CourtTimeline, plan: Plan, f: Fx) => {
 	const from = spotOf(tl, s, who, team, P);
 	const way: Say[] =
 		f.team === undefined ? [] : [["signalSide", WAY_MS, wayOf(from, f.team)]];
+	const again = tl.reviews?.find((r) => r.call === f.t && !inBreak(r));
 	if (violation) {
 		const end = say(plan, who, f.t, [
 			["signalStop", STOP_MS],
@@ -491,6 +580,15 @@ const whistled = (tl: CourtTimeline, plan: Plan, f: Fx) => {
 					: []),
 			...way,
 		]);
+		if (again) {
+			post(plan, who, { t0: f.t, t1: end, at: from, face: P, loose: 10 });
+			lookedAt(plan, again, who, 0);
+			if (next?.kind === "in") {
+				const t = again.over;
+				plan.later.push({ t, run: () => hasThrowIn(tl, plan, t, next) });
+			}
+			return;
+		}
 		// (Out where he is: over to where it goes in as he makes the call.)
 		if (next?.has && f.call === "out" && dist(from, next.at) < ITS_HIS) {
 			hasThrowIn(tl, plan, f.t, next);
@@ -538,6 +636,12 @@ const whistled = (tl: CourtTimeline, plan: Plan, f: Fx) => {
 		...(shooting || room < 5500 ? [] : way),
 	]);
 	post(plan, who, { t0: f.t, t1: told, at: stand, face: P, pace: 9 });
+	if (again) {
+		lookedAt(plan, again, who, shotsAfter(tl, f.t));
+		plan.later.push({ t: told, run: () => callerToTable(plan, who, told) });
+		return;
+	}
+	const word = tl.words?.find((w) => w.call === f.t);
 	// (And over to report it.)
 	const to = {
 		x: clamp(stand.x, COURT_W / 2 - REPORT_ALONG, COURT_W / 2 + REPORT_ALONG),
@@ -555,7 +659,12 @@ const whistled = (tl: CourtTimeline, plan: Plan, f: Fx) => {
 	];
 	const saying = says.reduce((sum, x) => sum + x[1], 0);
 	const walk = clamp(
-		(next?.t ?? told + 9000) - told - saying - REPORT_SPARE[next?.kind ?? "on"],
+		word
+			? word.t0 - told - saying - WORD_SPARE
+			: (next?.t ?? told + 9000) -
+					told -
+					saying -
+					REPORT_SPARE[next?.kind ?? "on"],
 		0,
 		(far / REPORT_PACE) * 1000,
 	);
@@ -572,6 +681,9 @@ const whistled = (tl: CourtTimeline, plan: Plan, f: Fx) => {
 		face: { x: COURT_W / 2, y: -4 },
 		pace: REPORT_PACE + 3,
 	});
+	if (word) {
+		hasWordWith(plan, who, word, done);
+	}
 	if (f.call !== "offensive") {
 		plan.later.push({
 			t: told,
@@ -694,6 +806,105 @@ const waveOn = (plan: Plan, t: number) => {
 	}
 };
 
+// A MAN WITH SOMETHING TO SAY about it (see outburst.ts: his eyes on the
+// official nearest him): with the ball dead, and nothing else on, that one
+// turns and hears him - then tells him what he saw, or holds a hand down to
+// him: that is enough. Or has no more than a look for him.
+type Plea = { t0: number; t1: number; pid: number };
+const pleasOf = new WeakMap<CourtTimeline, Plea[]>();
+const pleas = (tl: CourtTimeline): Plea[] => {
+	let list = pleasOf.get(tl);
+	if (!list) {
+		list = [];
+		for (const [pid, tr] of tl.tracks) {
+			for (const f of tr.felt ?? []) {
+				if (f.at === "ref" && !wordAt(tl, f.t0, WORD_LEAD)) {
+					list.push({ t0: f.t0, t1: f.t1, pid });
+				}
+			}
+		}
+		list.sort((a, b) => a.t0 - b.t0);
+		pleasOf.set(tl, list);
+	}
+	return list;
+};
+const HEARD_FAR = 32;
+// (Told what he saw only from where they can talk: from farther off, a hand
+// held down to him, or a look.)
+const TOLD_FAR = 18;
+const HEARD_MS = 350;
+const heard = (tl: CourtTimeline, plan: Plan, p: Plea) => {
+	const dead = plan.dead.at(-1);
+	if (!dead || p.t0 + HEARD_MS + 600 > dead.t1) {
+		return;
+	}
+	const s = shiftAt(plan, p.t0);
+	const him = whereIs(tl, p.pid, p.t0);
+	const team = offenseAt(tl, p.t0);
+	const ball = ballSpot(tl, p.t0);
+	let who: Ref | undefined;
+	let near = HEARD_FAR;
+	for (const r of REFS) {
+		const on = plan.posts[r].findLast((x) => x.t0 <= p.t0 && x.t1 > p.t0);
+		const d = dist(on?.at ?? spotOf(tl, s, r, team, ball), him);
+		if (d < near) {
+			near = d;
+			who = r;
+		}
+	}
+	if (who === undefined) {
+		return;
+	}
+	// (Not in the middle of a signal: after it.)
+	const busy = plan.moves[who].findLast((m) => m.t0 <= p.t1)?.t1 ?? 0;
+	const t0 = Math.max(p.t0 + HEARD_MS, busy + 100);
+	const t1 = Math.min(Math.max(p.t1, t0 + 1300), dead.t1 - 300);
+	if (t0 > p.t1 || t1 - t0 < 500) {
+		return;
+	}
+	plan.heeds[who].push({ t0, t1, of: p.pid });
+	const u = unit(Math.round(p.t0 / 100), 61);
+	const tells = u < 0.4;
+	if (t1 - t0 > 1100 && (tells ? near < TOLD_FAR : u < 0.75)) {
+		say(plan, who, t0 + 250, [[tells ? "explain" : "calm", t1 - t0 - 250]]);
+	}
+};
+// AND A COACH, at the free throws (see reviews.ts Aside): beside him at the
+// line, his hands behind him, his eyes on the floor and round to him.
+const besideCoach = (plan: Plan, a: Aside) => {
+	const s = shiftAt(plan, a.t0);
+	if (s.side < 0) {
+		return;
+	}
+	post(plan, s.trail, {
+		t0: a.t0,
+		t1: a.t1,
+		at: a.at,
+		face: { x: a.at.x, y: a.at.y + 10 },
+		pace: 5,
+	});
+	const long = a.t1 - a.t0;
+	say(plan, s.trail, a.t0 + long * 0.3, [
+		["handsBack", long * 0.35],
+		["crossed", long * 0.3],
+	]);
+	const end = Math.sign(a.at.x - COURT_W / 2) || 1;
+	const coach = {
+		x: a.at.x + end * ASIDE_COACH.x,
+		y: a.at.y + ASIDE_COACH.y,
+	};
+	for (const [from, to] of [
+		[0.3, 0.52],
+		[0.66, 0.9],
+	] as const) {
+		plan.heeds[s.trail].push({
+			t0: a.t0 + long * from,
+			t1: a.t0 + long * to,
+			of: coach,
+		});
+	}
+};
+
 // ---- the ball over to the other side ------------------------------------------------------
 
 // THEY ROTATE. The ball over on the slot's side and staying there - over so
@@ -749,6 +960,7 @@ const begin = (tl: CourtTimeline, s: Start): Plan => ({
 	shifts: [startShift(tl, s)],
 	posts: [[], [], []],
 	moves: [[], [], []],
+	heeds: [[], [], []],
 	dead: [],
 	later: [],
 	setTill: setTillOf(tl, s),
@@ -760,6 +972,13 @@ const CALLED_OUT = 4200;
 const setOut = (tl: CourtTimeline, plan: Plan, s: Start) => {
 	if (s.jump || s.t === 0) {
 		return;
+	}
+	// (Something to be looked at while they are at it.)
+	const again = tl.reviews?.find(
+		(r) => inBreak(r) && r.over > s.t && r.call <= s.over,
+	);
+	if (again) {
+		lookedAt(plan, again, plan.shifts.at(-1)!.lead, 0);
 	}
 	const next = resumeAfter(tl, s.over);
 	plan.dead.push({ t0: s.t, t1: next?.t ?? s.over + 5000 });
@@ -777,7 +996,10 @@ const setOut = (tl: CourtTimeline, plan: Plan, s: Start) => {
 };
 const tick = (tl: CourtTimeline, plan: Plan) => {
 	const a = plan.upTo;
-	const b = a + TICK;
+	// (On the same beat wherever the plan was begun: the game come into later
+	// on is the same crew's, each where he would have been.)
+	const b = (Math.floor(a / TICK) + 1) * TICK;
+	let afresh = false;
 	// (All that happens in it, in order.)
 	const now: { t: number; run: () => void }[] = [];
 	const within = <T>(
@@ -803,9 +1025,12 @@ const tick = (tl: CourtTimeline, plan: Plan) => {
 				shiftTo(plan, fresh.shifts[0]!);
 				plan.setTill = fresh.setTill;
 				plan.later = [];
+				plan.weak = 0;
+				afresh = true;
 				for (const r of REFS) {
 					endAt(plan.posts[r], s.t);
 					endAt(plan.moves[r], s.t);
+					endAt(plan.heeds[r], s.t);
 				}
 			}
 			setOut(tl, plan, s);
@@ -851,13 +1076,24 @@ const tick = (tl: CourtTimeline, plan: Plan) => {
 		},
 	);
 	within(
+		pleas(tl),
+		(p) => p.t0,
+		(p) => heard(tl, plan, p),
+	);
+	within(
+		asidesOf(tl),
+		(x) => x.t0,
+		(x) => besideCoach(plan, x),
+	);
+	within(
 		beckons(tl),
 		(t) => t,
 		(t) => waveOn(plan, t),
 	);
 	for (const x of plan.later) {
 		if (x.t <= b) {
-			now.push(x);
+			// (Not what was to come of something from before a fresh start.)
+			now.push({ t: x.t, run: () => (afresh ? undefined : x.run()) });
 		}
 	}
 	plan.later = plan.later.filter((x) => x.t > b);

@@ -130,6 +130,10 @@ PART = bm.faces.layers.int.new("part")
 KIND = bm.faces.layers.int.new("kind")
 KIND_NOW = 0
 COPIES = []
+# Those that are another of them again in fewer faces, for farther off: each
+# made where so many-th of that one stands (see many_of) - this one of them,
+# whose it is and which of them it is made at.
+AGAIN = {}
 
 # What a face is part of: nothing that moves (0), or a basket's (1 + 16 x
 # its side + how it goes when the basket shakes after a dunk: STILL not at
@@ -789,12 +793,23 @@ def facing(at, f):
     return lambda p: game((at[0] + p[0] * rx + p[1] * f[0], at[1] + p[0] * ry + p[1] * f[1], at[2] + p[2]))
 
 
-def many_of(make, places):
-    """A thing there are many of: made at the first of its places."""
+def many_of(make, places, *farther):
+    """A thing there are many of: made at the first of its places. `farther`:
+    the same thing made again in fewer faces, each for farther off than the
+    one before it (see propsPieces.mjs) - at the places nearest the first,
+    so its light is as good as the same."""
     global KIND_NOW
     COPIES.append(places)
-    KIND_NOW = len(COPIES)
-    make(facing(*places[0][:2]))
+    of = len(COPIES)
+    x, y, _ = places[0][0]
+    near = sorted(range(1, len(places)), key=lambda i: math.hypot(places[i][0][0] - x, places[i][0][1] - y))
+    for i, one in enumerate((make, *farther)):
+        at = 0 if i == 0 else near[i - 1]
+        if i > 0:
+            COPIES.append([places[at]])
+            AGAIN[len(COPIES)] = (of, at)
+        KIND_NOW = len(COPIES)
+        one(facing(*places[at][:2]))
     KIND_NOW = 0
 
 
@@ -807,6 +822,7 @@ def many_of(make, places):
 # plate in each front corner; its feet shod. `best`: the benches', in front
 # of every camera; otherwise as few faces as show the same shape (the
 # seats' on the floor, two hundred of them, someone in nearly every one).
+# (And from as far off as a phone's picture has them, far_chair.)
 CHAIR_HW, CHAIR_YF, CHAIR_YB = 0.74, 0.72, -0.66
 CHAIR_B0, CHAIR_B1 = SEAT_Z + 0.74, SEAT_Z + 1.86
 # (Its back's faces, how far each side of upright.)
@@ -826,6 +842,54 @@ def chair_back(hw, grow, n):
         a = math.pi + math.pi * i / m
         pts.append(((hw + grow) * math.cos(a), side + (side - CHAIR_B0 + grow) * math.sin(a)))
     return pts
+
+
+CHAIR_LEAN = -0.13
+
+
+def chair_logo(front, rear, W):
+    """The logo, on its back's face and behind it."""
+    zc, h, w = CHAIR_B0 + 0.62, 0.23, 0.31
+    for y, way in ((front, 1), (rear, -1)):
+        quad([(sx * w, y + CHAIR_LEAN * (z - CHAIR_B0), z) for sx, z in ((-way, zc + h), (way, zc + h), (way, zc - h), (-way, zc - h))], "crest", 0, W, (0, way, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)])
+
+
+def far_chair(cushion):
+    """The chair in as few faces as show it a foot of it to twenty pixels: its
+    cushion a block, its back a lens (its edge one line, fuller to its middle
+    on both sides), its bars flat, turned halfway between the way it faces
+    and its side."""
+
+    def make(W):
+        z1 = SEAT_Z
+        hw, yb, yf = CHAIR_HW, CHAIR_YB, CHAIR_YF
+        block = [(-hw, yb), (hw, yb), (hw, yf - 0.16), (hw - 0.16, yf), (0.16 - hw, yf), (-hw, yf - 0.16)]
+        loft([[(x, y, z) for x, y in block] for z in (z1 - 0.28, z1 - 0.02)], cushion, 0, W, cap0=False)
+        lean = lambda z: CHAIR_LEAN * (z - CHAIR_B0)
+        d0, d1 = CHAIR_BACK
+        mid = (d0 + d1) / 2
+        edge = [(x, mid + lean(z), z) for x, z in chair_back(hw - 0.05, 0.0, 6)]
+        zc = CHAIR_B0 + 0.58
+        t = bmesh.new()
+        ring = [t.verts.new(p) for p in edge]
+        for y in (d0 - 0.03, d1 + 0.03):
+            c = t.verts.new((0, y + lean(zc), zc))
+            for a, b in zip(ring, ring[1:] + ring[:1]):
+                t.faces.new((a, b, c))
+        add(t, cushion, 0, W)
+        chair_logo(d1 + 0.05, d0 - 0.05, W)
+        x = hw + 0.03
+        hip = (x, -0.52, z1 - 0.05)
+        shoulder = CHAIR_B0 + 0.34
+        for s_ in (-1, 1):
+            across = Vector((s_, 1.0, 0.0)).normalized() * 0.042
+            for a, b in (((x, yf + 0.1, 0.0), hip), (hip, (hw - 0.02, mid + lean(shoulder) + 0.05, shoulder)), ((x - 0.07, yb - 0.3, 0.0), (x - 0.07, yf - 0.2, z1 - 0.26))):
+                a, b = (Vector((s_ * q[0], q[1], q[2])) for q in (a, b))
+                quad([a - across, a + across, b + across, b - across], "frame", 0, W, (s_, -1, 0))
+        front = lambda z: yf + 0.1 + (hip[1] - yf - 0.1) * z / hip[2]
+        quad([(-x, front(0.92), 0.92), (x, front(0.92), 0.92), (x, front(0.8), 0.8), (-x, front(0.8), 0.8)], "frame", 0, W, (0, 1, 0))
+
+    return make
 
 
 def chair(best, cushion):
@@ -850,7 +914,7 @@ def chair(best, cushion):
             rs = [at(ring(-0.05, 0.12), lambda x, y: z1 - 0.29), at(ring(-0.02, 0.12), lambda x, y: z1 - 0.21)]
             loft(rs, "frame", P, W, cap0=True, cap1=False)
         # THE BACK, leant back from its foot to its top.
-        lean = lambda z: -0.13 * (z - CHAIR_B0)
+        lean = lambda z: CHAIR_LEAN * (z - CHAIR_B0)
         d0, d1 = CHAIR_BACK
         bow = lambda x: 0.05 * (x / CHAIR_HW) ** 2
         lay = lambda grow, d, n: [(x, d + lean(z) + bow(x), z) for x, z in chair_back(CHAIR_HW - 0.05, grow, n)]
@@ -860,12 +924,7 @@ def chair(best, cushion):
         else:
             n = 6
             loft([lay(0.0, d0 + 0.02, n), lay(0.0, d1 - 0.03, n), lay(-0.05, d1, n)], cushion, P, W)
-        if best:
-            # (The logo, on its face and its back.)
-            zc, h = CHAIR_B0 + 0.62, 0.23
-            for y, way in ((d1 + 0.015 + 0.02, 1), (d0 - 0.02, -1)):
-                w = 0.31
-                quad([(sx * w, y + lean(z) + (0.0 if way > 0 else 0.0), z) for sx, z in ((-way, zc + h), (way, zc + h), (way, zc - h), (-way, zc - h))], "crest", P, W, (0, way, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)])
+        chair_logo(d1 + (0.035 if best else PROUD), d0 - (0.02 if best else 0.01), W)
         # THE FRAME: the tube from each front foot up past the seat and over
         # the back; the back legs, up to the seat's front.
         sides = 5 if best else 3
@@ -905,7 +964,7 @@ def benches():
     at = [(bench_start(t) + 0.78 + i * SEAT_GAP, t) for t in (0, 1) for i in range(BENCH_SEATS)]
     mid = at[BENCH_SEATS // 2]
     at.remove(mid)
-    many_of(chair(True, "black"), [((x, BENCH_Y + 1.0, 0.0), (0.0, 1.0), t + 1, MAT["black"]) for x, t in [mid, *at]])
+    many_of(chair(True, "black"), [((x, BENCH_Y + 1.0, 0.0), (0.0, 1.0), t + 1, MAT["black"]) for x, t in [mid, *at]], chair(False, "black"), far_chair("black"))
 
 
 # ---- THE SEATS ON THE FLOOR (as arena.ts courtsideSeats has them): rows of
@@ -1021,7 +1080,7 @@ def courtside():
         step_box(x0, x1, y0, y1, z, (25 - STANCHION_HALF - 0.1, 25 + STANCHION_HALF + 0.1) if end else None)
     # (The one kept: one of the front row's, in the middle of its row.)
     mid = seats.index(min((c for c in seats if c[0][1] > COURT_H), key=lambda c: abs(c[0][0] - 33) + c[0][1]))
-    many_of(chair(False, "any"), [(at, f, 0 if staff is None else staff + 1, MAT["pad" if staff is None else "trim"]) for at, f, staff in [seats[mid], *seats[:mid], *seats[mid + 1 :]]])
+    many_of(chair(False, "any"), [(at, f, 0 if staff is None else staff + 1, MAT["pad" if staff is None else "trim"]) for at, f, staff in [seats[mid], *seats[:mid], *seats[mid + 1 :]]], far_chair("any"))
 
 
 if SET == "courtside":
@@ -1076,6 +1135,28 @@ for c in CASTERS:
     caster(c)
 
 
+# ---- Who is in the seats on the floor: somebody in nearly every one of them,
+# drawn by the game - here only for the shade they are in under him (his seat
+# lit as an empty one, it was the brightest thing in the row) ----
+def sitters():
+    t = bmesh.new()
+    # (His trunk, his thighs, his shins: each its middle, how far out it goes.)
+    for at, out in (((0, -0.38, SEAT_Z + 1.2), (0.62, 0.4, 1.15)), ((-0.33, 0.45, SEAT_Z + 0.32), (0.3, 0.95, 0.27)), ((0.33, 0.45, SEAT_Z + 0.32), (0.3, 0.95, 0.27)), ((-0.33, 1.2, 0.85), (0.22, 0.24, 0.9)), ((0.33, 1.2, 0.85), (0.22, 0.24, 0.9))):
+        made = bmesh.ops.create_uvsphere(t, u_segments=12, v_segments=8, radius=1.0)["verts"]
+        for v in made:
+            v.co = Vector((v.co.x * out[0] + at[0], v.co.y * out[1] + at[1], v.co.z * out[2] + at[2]))
+    him = bpy.data.meshes.new("sitter")
+    t.to_mesh(him)
+    t.free()
+    him.materials.append(hexmat("sitterMat", "#4a4a50"))
+    for i, (at, f, *_) in enumerate(COPIES[0]):
+        W = facing(at, f)
+        m = him.copy()
+        for v in m.vertices:
+            v.co = W(tuple(v.co))
+        scene.collection.objects.link(bpy.data.objects.new(f"sitter{i}", m))
+
+
 # ---- What lights it: the bowl's court lights (as bowl.py has them), and
 # round it the building - the floor, the stands dark round it, the LED
 # boards along their front glowing ----
@@ -1104,6 +1185,9 @@ def slab(name, pts_list, mat):
     scene.collection.objects.link(o)
     return o
 
+
+if SET == "courtside":
+    sitters()
 
 X0, X1, Y0, Y1 = -13.0, COURT_W + 13.0, -12.0, 62.0
 ROOM = []
@@ -1226,7 +1310,7 @@ def camera(name):
 
 
 if PREVIEW:
-    the_rest(me, COPIES)
+    the_rest(me, COPIES, AGAIN)
     scene.cycles.samples = int(os.environ.get("SAMPLES", "48"))
     scene.cycles.use_denoising = True
     scene.render.resolution_x = int(os.environ.get("RES_X", "960"))
@@ -1336,4 +1420,4 @@ def bake_floor(path):
 if FLOOR_LIGHT:
     bake_floor(FLOOR_LIGHT)
 elif EXPORT:
-    export_props(props, EXPORT, LM, SAMPLES, weights, {MAT[n] for n in SEE_THROUGH}, PAIR if SET == "baskets" else 0, COPIES)
+    export_props(props, EXPORT, LM, SAMPLES, weights, {MAT[n] for n in SEE_THROUGH}, PAIR if SET == "baskets" else 0, COPIES, AGAIN)

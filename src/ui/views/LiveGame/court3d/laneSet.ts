@@ -32,6 +32,9 @@ export type LaneSet = {
 	until: number;
 	men: number[];
 	at: { x: number; y: number }[];
+	// One of them with something else on first (a word with an official), till
+	// `t`: what he does up to then is not his way there.
+	busy?: { pid: number; t: number };
 };
 
 // A run that goes no further than this (ft) takes him nowhere.
@@ -364,7 +367,7 @@ export const setOnTheLane = (
 	from = -Infinity,
 ) => {
 	const touched = new Set<Track>();
-	for (const { t0, by, until, men, at: spots } of sets) {
+	for (const { t0, by, until, men, at: spots, busy } of sets) {
 		if (t0 < from || by - t0 < SET_LEAST || until <= by) {
 			continue;
 		}
@@ -374,7 +377,8 @@ export const setOnTheLane = (
 			if (!tr || !spot) {
 				continue;
 			}
-			const way = wayThere(tr, t0, by, until, spot);
+			const off = busy?.pid === pid ? Math.max(t0, busy.t) : t0;
+			const way = wayThere(tr, off, by, until, spot);
 			const at = way ? sooner(tr, way[0], way[1], by) : AS_IT_WAS;
 			if (asideBy(tr, by, until, at) || way) {
 				touched.add(tr);
