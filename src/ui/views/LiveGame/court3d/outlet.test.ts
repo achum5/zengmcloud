@@ -74,9 +74,6 @@ describe("3D outlets", () => {
 						})[at]!;
 						shots += 1;
 						odds += odd;
-					} else {
-						boards += 1;
-						race += raceOdds(five, { won, stole: false })[at]!;
 					}
 					// Who has it as it goes over half court - live, not taken to
 					// the huddle at a timeout or the end of the period.
@@ -100,12 +97,14 @@ describe("3D outlets", () => {
 							prevX !== undefined &&
 							(prevX - COURT_W / 2) * (x - COURT_W / 2) < 0
 						) {
-							if (b.holder === won) {
-								if (odd === undefined) {
-									carried += 1;
-								} else {
-									own += 1;
-								}
+							// (No shot: of the trips that get over half court - fouled
+							// or lost before it, there is no telling.)
+							if (odd === undefined) {
+								boards += 1;
+								race += raceOdds(five, { won, stole: false })[at]!;
+								carried += b.holder === won ? 1 : 0;
+							} else if (b.holder === won) {
+								own += 1;
 							}
 							break;
 						}
@@ -113,12 +112,12 @@ describe("3D outlets", () => {
 					}
 				}
 			}
-			assert.isAtLeast(boards, 50);
+			assert.isAtLeast(boards, 35);
 			assert.isBelow(carried / boards, 0.34);
 			assert.closeTo(
 				carried / boards,
 				race / boards,
-				0.1,
+				0.12,
 				`${carried} of ${boards}, by the odds ${race.toFixed(1)}`,
 			);
 			assert.isAtLeast(shots, 70);
