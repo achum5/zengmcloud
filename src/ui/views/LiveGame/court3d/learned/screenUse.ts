@@ -27,6 +27,8 @@
 // before 6.4 -> 5.9 (5.3), as it is set 9.1 -> 9.6 (10.7); 5 ft nearer the rim
 // by it 44 -> 48 in 100 (47).
 
+import { byLeft, type ByLeft } from "./nextStep.ts";
+
 // (How hard he is kept to it; between his place less and more this.)
 export const USE_W = 1200;
 export const USE_BAND = 0.03;
@@ -815,6 +817,39 @@ const USE_IN: number[][][] = [
 		[0.19,0.52,0.65,0.74,0.82,0.88,0.91,0.95,0.97,0.99],
 	],
 ];
+
+// And in at all, or back out with it: that went by how long he still had it.
+// As he was about to shoot off it he went straighter in than the rest as quick,
+// and with 3 s and more to go he went across it, or out again. Told nothing of
+// that, ours went in off every screen as if it were the last.
+// USE_IN_LEFT: by the time left and the ft to the rim as STEP_LEFT is
+// (nextStep.ts), how many spreads from the middle of those as quick his way
+// fell. (58,525 rows in the 2 s after a set.)
+// prettier-ignore
+const USE_IN_LEFT: ByLeft = {
+	passes: [
+		[0.12, 0.11, 0.04, -0.12, -0.27, -0.41, -0.46, -0.46, -0.44, -0.41],
+		[0.1, 0.05, -0.02, -0.14, -0.26, -0.37, -0.41, -0.39, -0.35, -0.32],
+		[0.04, -0.02, -0.1, -0.18, -0.26, -0.33, -0.34, -0.31, -0.27, -0.23],
+		[-0.05, -0.1, -0.16, -0.21, -0.28, -0.32, -0.3, -0.25, -0.2, -0.14],
+		[-0.13, -0.18, -0.23, -0.27, -0.33, -0.36, -0.31, -0.23, -0.15, -0.06],
+		[-0.19, -0.27, -0.34, -0.39, -0.42, -0.43, -0.36, -0.25, -0.12, 0.02],
+		[-0.25, -0.34, -0.42, -0.48, -0.52, -0.52, -0.43, -0.28, -0.1, 0.08],
+		[-0.31, -0.4, -0.48, -0.56, -0.6, -0.59, -0.48, -0.31, -0.09, 0.15],
+	],
+	shoots: [
+		[0.7, 0.54, 0.35, 0.23, 0.24, 0.22, 0.17, 0.1, 0.01, -0.09],
+		[0.51, 0.45, 0.31, 0.18, 0.15, 0.15, 0.11, 0.04, -0.04, -0.12],
+		[0.3, 0.31, 0.29, 0.23, 0.15, 0.1, 0.04, -0.02, -0.08, -0.13],
+		[0.09, 0.12, 0.15, 0.16, 0.13, 0.04, -0.05, -0.1, -0.12, -0.14],
+		[-0.08, -0.08, -0.08, -0.08, -0.1, -0.15, -0.18, -0.18, -0.16, -0.13],
+		[-0.21, -0.26, -0.32, -0.38, -0.42, -0.39, -0.33, -0.26, -0.18, -0.1],
+		[-0.32, -0.42, -0.51, -0.59, -0.62, -0.55, -0.43, -0.31, -0.19, -0.07],
+		[-0.43, -0.56, -0.66, -0.72, -0.73, -0.66, -0.54, -0.37, -0.2, -0.03],
+	],
+};
+export const inLeft = (left: number, r: number, shoots: boolean): number =>
+	byLeft(USE_IN_LEFT, left, r, shoots);
 
 // (The shooter is kept to all of it as the rest are, till the last of his
 // shot's way, tenths before it: his stop and step in are pullUp.ts's and

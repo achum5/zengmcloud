@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1925,
+		n: 1926,
 		date: "2026-12-23",
 		text: "3D games: players no longer move together like a drill team when play stops. At free throws, whistles, made baskets, breaks and the final buzzer, each man reacts in his own time and does his own thing: one has his hands on his hips, one bends over to catch his breath, one just stands there.",
+	},
+	{
+		n: 1925,
+		date: "2026-12-23",
+		text: "3D games: the player with the ball stays out top while he has it, the way NBA players do, instead of drifting in toward the rim. So screens for him are set up top where they belong, and he doesn't take the ball back over half court any more.",
 	},
 	{
 		n: 1924,
