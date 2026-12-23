@@ -1372,6 +1372,12 @@ const upThrough = (
 					...m, t0: go, t1: reach, to: target, v1: v,
 					from: halt?.Q ?? m.from, v0: halt ? undefined : m.v0,
 				};
+				// Delaying launch to reach a higher contest speed leaves the
+				// defender stationary while the handler can cross his path.
+				const wait = { t0: halt?.t ?? m.t0, from: approach.from };
+				if (go > wait.t0 && !driveWaitClear(opponent, tr, wait, go)) {
+					continue;
+				}
 				if ((halt && !driveStrideClear(opponent, tr, {
 					t0: m.t0, t1: halt.t, from: m.from, to: halt.Q, anim: m.anim, v0,
 				})) || !driveStrideClear(opponent, tr, approach)) {
@@ -2115,6 +2121,11 @@ const lungeThrough = (
 				return false;
 			}
 		}
+		const t0 = Math.max(arrival, off - 2 * (L / Math.max(o.most, 1)) * 1000);
+		if (o.approachOpponent && t0 > arrival &&
+			!driveWaitClear(o.approachOpponent, tr, { t0: arrival, from: P }, t0)) {
+			return false;
+		}
 		if (o.approachOpponent && !driveStrideClear(o.approachOpponent, tr, {
 			...arrive, to: P, t1: arrival, v1: undefined,
 		})) {
@@ -2129,7 +2140,6 @@ const lungeThrough = (
 			stood.push({ ...moves[i]!, from: { ...P }, to: { ...P } });
 		}
 		const rest = moves.slice(a + 1 + stood.length);
-		const t0 = Math.max(arrive.t1, off - 2 * (L / Math.max(o.most, 1)) * 1000);
 		const lunge: Move = {
 			t0,
 			t1: Math.max(t0 + 1, off - 100),
