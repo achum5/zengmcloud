@@ -103,13 +103,13 @@ $tbd-lost: #b4252f;
 // on a click or tap, the day around it doesn't.
 @media (hover: hover) {
 	.tbd-team:hover .tbd-abbrev {
-		text-decoration: underline;
+		@include link-line;
 	}
 }
 
 .tbd-team:active .tbd-abbrev,
 .tbd-team:focus-visible .tbd-abbrev {
-	text-decoration: underline;
+	@include link-line;
 }
 
 // Hover or tap: the day stays as it is, no underline, only a little lighter

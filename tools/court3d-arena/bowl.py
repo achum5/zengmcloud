@@ -587,6 +587,7 @@ if RIBDOME:
     ZS_ = UZ[-1] + RIBDOME["wall"]
     ZROOF = max(ZS_ + RIBDOME["rise"], SPEC.get("ROOF_MIN", 0.0))
 ROOF_ANCHOR = None
+ROOF_GABLE = SPEC.get("ROOF_GABLE", 0.0)
 # (FAN - Madison Square Garden's: no steel to see - a round ceiling hung over
 # all of the building, its middle center court: panels of wood like a fan's
 # blades, `n` of them, a dark gap between each two and round it at `joints`
@@ -779,7 +780,7 @@ def mat_glass(name, color=(0.6, 0.7, 0.75, 1), strength=0.12):
 APRON = INFO["apron"]
 MATS = {
     "concrete": mat_diffuse("concrete", hexrgb("#3a3b40")),
-    "tread": mat_diffuse("tread", hexrgb("#2b2c31")),
+    "tread": mat_diffuse("tread", hexrgb(SPEC.get("TREAD", "#2b2c31"))),
     "riser": mat_diffuse("riser", hexrgb("#1c1d21")),
     "black": mat_diffuse("black", hexrgb("#0d0e11")),
     "fascia": mat_diffuse("fascia", hexrgb("#15161a")),
@@ -834,7 +835,7 @@ MATS = {
     "concreteL": mat_diffuse("concreteL", hexrgb(SPEC.get("STEPS", "#85827c"))),
     # (For the pictures only - the game colors the seats itself: a
     # building's black sections, see DARK_X.)
-    "seatDark": mat_diffuse("seatDark", hexrgb("#141518"), 0.7),
+    "seatDark": mat_diffuse("seatDark", hexrgb(SPEC.get("SEAT_DARK", "#141518")), 0.7),
     "seatUpper": mat_diffuse("seatUpper", hexrgb(SPEC.get("SEAT_UPPER", "#33414c")), 0.7),
     "seatThird": mat_diffuse("seatThird", hexrgb(SPEC.get("SEAT_THIRD", "#c4610f")), 0.7),
     "seatFourth": mat_diffuse("seatFourth", hexrgb(SPEC.get("SEAT_FOURTH", "#75716c")), 0.7),
@@ -2368,7 +2369,8 @@ for i in range(len(ring)):
 # floor's edge out to the foot of the stands, dark, for the game.
 if SPEC.get("FLOOR_RING"):
     _fe = (-13.0, -12.0, COURT_W + 13.0, 62.0)
-    FR = acc("tread")
+    # (FLOOR_RING: its material, where it isn't the dark one.)
+    FR = acc(SPEC["FLOOR_RING"] if isinstance(SPEC["FLOOR_RING"], str) else "tread")
     _ps = [P(u, 0, 0.0) for u in samples(0, L, 2.0)]
     _q = lambda p: (min(max(p[0], _fe[0]), _fe[2]), min(max(p[1], _fe[1]), _fe[3]), 0.0)
     i = 0
@@ -3161,6 +3163,11 @@ elif not SHELL:
     # come down from the middle to 190 ft along the court, 160 across it.)
     ROOF_ARCH = SPEC.get("ROOF_ARCH")
     sag = (lambda x, y: ROOF_ARCH[0] * ((x - COURT_W / 2) / 190.0) ** 2 + ROOF_ARCH[1] * ((y - 25.0) / 160.0) ** 2) if ROOF_ARCH else (lambda x, y: 0.0)
+    # (ROOF_GABLE - Foster Pavilion's: a pitched roof, its ridge along the
+    # court over the middle of the floor, the deck and its trusses so many feet
+    # down for each one out from it.)
+    if ROOF_GABLE:
+        sag = lambda x, y: ROOF_GABLE * abs(y - CY)
     # (VAULT - Gainbridge Fieldhouse's: a barrel roof, its trusses along the
     # court - see below. The deck no further out than its walls: it comes down
     # lower than the stands behind them.)
@@ -3168,12 +3175,17 @@ elif not SHELL:
     RG = 20.0
     gx = np.linspace(BX0, BX1, int(math.ceil((BX1 - BX0) / RG)) + 1)
     gy = np.linspace(BY0, BY1, int(math.ceil((BY1 - BY0) / RG)) + 1)
+    if ROOF_GABLE:
+        # (A line of it along the ridge; no further out than its walls.)
+        _hx, _hy = SPEC["ROOF_EDGE"]
+        gx = np.linspace(CX - _hx, CX + _hx, int(math.ceil(2 * _hx / RG)) + 1)
+        gy = CY + np.linspace(-_hy, _hy, 2 * int(math.ceil(_hy / RG)) + 1)
     if VAULT:
         gx = CX + np.linspace(-VAULT["end"], VAULT["end"], 21)
         gy = CY + np.linspace(-VAULT["window"][1], VAULT["window"][1], 21)
     for i in () if WHEEL else range(len(gx) - 1):
         for j in range(len(gy) - 1):
-            face("roof", [(x, y, ZROOF - sag(x, y)) for x, y in ((gx[i], gy[j]), (gx[i + 1], gy[j]), (gx[i + 1], gy[j + 1]), (gx[i], gy[j + 1]))], (0, 0, -1))
+            face(SPEC.get("DECK_MAT", "roof"), [(x, y, ZROOF - sag(x, y)) for x, y in ((gx[i], gy[j]), (gx[i + 1], gy[j]), (gx[i + 1], gy[j + 1]), (gx[i], gy[j + 1]))], (0, 0, -1))
     # The trusses across it: top and bottom chords, the web between them
     # (verticals and diagonals); the purlins along it from truss to truss under
     # the deck.
@@ -3196,7 +3208,7 @@ elif not SHELL:
     else:
         TRUSS_RUN = SPEC.get("TRUSS_RUN")
         TRUSS_X = [float(x) for x in (np.linspace(*TRUSS_RUN, int(round((TRUSS_RUN[1] - TRUSS_RUN[0]) / 34)) + 1) if TRUSS_RUN else np.arange(-110, 210, 34))]
-    TOP, BOT = ZROOF - 2, ZROOF - 14
+    TOP, BOT = ZROOF - 2, ZROOF - 2 - SPEC.get("TRUSS_DEEP", 12.0)
     # (TRUSS_PANEL: its web that long a panel.)
     PANEL = SPEC.get("TRUSS_PANEL", 12.0)
 
@@ -3216,6 +3228,8 @@ elif not SHELL:
 
     def reach_y(x):
         # How far each side of the middle a truss across runs, at x.
+        if ROOF_GABLE:
+            return CY - SPEC["ROOF_EDGE"][1], CY + SPEC["ROOF_EDGE"][1]
         if not BELLY:
             return BY0 + 10, BY1 - 10
         h = math.sqrt(max(1.0, BELLY["r"] ** 2 - max(0.0, abs(x - CX) - COURT_W / 2) ** 2))
@@ -3236,6 +3250,13 @@ elif not SHELL:
 
     def chord(a, b, w, h, step):
         # A chord, bent along the roof's own arch in pieces of a step.
+        if ROOF_GABLE:
+            # (Straight to the ridge and straight down again.)
+            pts = [a, *([((a[0] + b[0]) / 2, CY, a[2])] if (a[1] - CY) * (b[1] - CY) < 0 else []), b]
+            pts = [(x, y, z - sag(x, y)) for x, y, z in pts]
+            for p, q in zip(pts, pts[1:]):
+                beam("steel", p, q, w, h, step=step)
+            return
         if not ROOF_ARCH:
             beam("steel", a, b, w, h, step=step)
             return
@@ -3403,14 +3424,30 @@ elif not SHELL:
         chord((x, ya, TOP), (x, yb, TOP), 1.4, 1.4, PANEL)
         low_chord((x, ya), (x, yb), 1.4, 1.4, PANEL)
         ys = np.arange(ya, yb, PANEL)
+        if ROOF_GABLE:
+            # (Its web even from the ridge out both ways.)
+            _hp = int(round((yb - CY) / PANEL))
+            ys = CY + (yb - CY) * np.arange(-_hp, _hp + 1) / _hp
         for i, y in enumerate(ys[:-1]):
             z0, z1 = (TOP, foot(x, ys[i + 1])) if i % 2 else (foot(x, y), TOP)
             sa, sb = sag(x, y), sag(x, ys[i + 1])
             beam("steel", (x, y, z0 - sa), (x, ys[i + 1], z1 - sb), 0.6, 0.6)
             beam("steel", (x, y, foot(x, y) + 0.7 - sa), (x, y, TOP - 0.7 - sa), 0.5, 0.5)
     for xa, xb in () if VAULT or WHEEL else zip(TRUSS_X, TRUSS_X[1:]):
-        for y in np.arange(BY0 + 16, BY1 - 10, 24):
+        for y in CY + PANEL * np.arange(1 - _hp, _hp) if ROOF_GABLE else np.arange(BY0 + 16, BY1 - 10, 24):
             beam("steel", (xa + 0.7, y, TOP - 1.2 - sag(xa, y)), (xb - 0.7, y, TOP - 1.2 - sag(xb, y)), 0.5, 1.0, step=PANEL)
+    # (TRUSS_TIES - Foster Pavilion's: lines of steel along the court at the
+    # trusses' feet, so far either side of the ridge, and the middle two trusses
+    # braced to each other, corner to corner, from one of those to the next.)
+    TIES = [CY + s_ * y for y in SPEC.get("TRUSS_TIES", ()) for s_ in ((-1, 1) if y else (1,))]
+    for y in sorted(TIES):
+        for xa, xb in zip(TRUSS_X, TRUSS_X[1:]):
+            beam("steel", (xa + 0.7, y, BOT - sag(xa, y)), (xb - 0.7, y, BOT - sag(xb, y)), 0.5, 0.7, step=18.0)
+    if TIES:
+        xa, xb = (x for x in TRUSS_X if abs(x - CX) == min(abs(t - CX) for t in TRUSS_X))
+        for ya, yb in zip(sorted(TIES), sorted(TIES)[1:]):
+            for a, b in ((ya, yb), (yb, ya)):
+                beam("steel", (xa, a, BOT - sag(xa, a)), (xb, b, BOT - sag(xb, b)), 0.4, 0.4, step=20.0)
     # (TRUSS_GRID - Cleveland's: trusses the other way too, along the court,
     # as deep - a space frame of steel, not ribs; TRUSS_GRID_Y ft apart.)
     if SPEC.get("TRUSS_GRID"):
@@ -3513,6 +3550,19 @@ elif not SHELL:
         # (Past the corners by half its width, so the legs meet.)
         a0 = (xa - dx * CWW / 2, ya - dy * CWW / 2)
         b0 = (xb + dx * CWW / 2, yb + dy * CWW / 2)
+        if SPEC.get("CATWALK_TRUSS"):
+            # (CATWALK_TRUSS - Foster Pavilion's: nobody walks along it, a light
+            # box truss, its web up and down it, the lamps clamped under.)
+            n = max(1, int(round(ln / 5.0)))
+            at_ = lambda t, s_, h: (xa + dx * t + ox * s_, ya + dy * t + oy * s_, CZ + h)
+            for s_ in (-1.2, 1.2):
+                for h in (0.0, 2.4):
+                    beam(CWM, at_(0, s_, h), at_(ln, s_, h), 0.25, 0.25, step=20)
+                for i in range(n):
+                    beam(CWM, at_(ln * i / n, s_, 2.4 * (i % 2)), at_(ln * (i + 1) / n, s_, 2.4 * ((i + 1) % 2)), 0.14, 0.14)
+            for x in (x for x in TRUSS_X if min(xa, xb) < x < max(xa, xb)):
+                pipe("steel", (x, ya, CZ + 2.4), (x, ya, HANG(x, ya)), 0.09, 4)
+            continue
         beam(CWM, (a0[0], a0[1], CZ), (b0[0], b0[1], CZ), CWW, 0.35, step=CW_STEP)
         for sd in (-1, 1):
             ex, ey = ox * sd * (CWW / 2 - 0.05), oy * sd * (CWW / 2 - 0.05)
@@ -4187,12 +4237,20 @@ for (cx, cy, sx, sy) in [
     (X1 + 32, (Y0 + Y1) / 2, 40, Y1 - Y0 + 40),
 ]:
     add_area("house", (cx, cy, CZ + 10), (sx, sy), 260000 * HOUSE)
+HOUSE_OUT = SPEC.get("HOUSE_OUT", (100.0, 78.0))
 for (cx, cy, sx, sy) in [
     ((X0 + X1) / 2, Y0 - 95, X1 - X0 + 150, 40),
     ((X0 + X1) / 2, Y1 + 95, X1 - X0 + 150, 40),
     (X0 - 95, (Y0 + Y1) / 2, 40, Y1 - Y0 + 150),
     (X1 + 95, (Y0 + Y1) / 2, 40, Y1 - Y0 + 150),
 ]:
+    if ROOF_GABLE:
+        # (Under the roof's low edges, over the upper deck's front.)
+        cy = min(max(cy, CY - HOUSE_OUT[1]), CY + HOUSE_OUT[1])
+        cx = min(max(cx, CX - HOUSE_OUT[0]), CX + HOUSE_OUT[0])
+        across = abs(cy - CY) > 1
+        add_area("houseUp", (cx, cy, ZROOF - ROOF_GABLE * abs(cy - CY) - 8), (2 * HOUSE_OUT[0], 30) if across else (30, 2 * HOUSE_OUT[1] - 40), 160000 * HOUSE)
+        continue
     if DOME:
         # (Under the fabric, over the upper deck.)
         cx, cy = DOME_C[0] + (cx - DOME_C[0]) * 0.72, DOME_C[1] + (cy - DOME_C[1]) * 0.72
@@ -4250,9 +4308,10 @@ for i, sft in enumerate(np.arange(15.0, _run[-1], 30.0) if ZCOVE else []):
         continue
     add_area(f"cove{i}", P(u, DTOP - 1.5, ZCOVE), (28.0, 0.6), COVE, color=(1.0, 0.86, 0.7), aim=P(u, DTOP + 0.5, ZP + 2))
 ROOF_WASH = float(os.environ.get("ROOF_WASH", "40000")) * (RIBDOME.get("wash", 0.15) if RIBDOME else SPEC.get("ROOF_WASH", 1.0))
-# (WASHES: a building's own, each where it is, at what, how big, how strong.)
-for i, (at, aim, size, power) in enumerate(SPEC.get("WASHES", ())):
-    add_area(f"ownWash{i}", at, size, power, color=(1.0, 0.95, 0.88), aim=aim)
+# (WASHES: a building's own, each where it is, at what, how big, how strong -
+# and of what color, where that isn't a warm white.)
+for i, (at, aim, size, power, *own) in enumerate(SPEC.get("WASHES", ())):
+    add_area(f"ownWash{i}", at, size, power, color=own[0] if own else (1.0, 0.95, 0.88), aim=aim)
 if DOME:
     # (The fabric washed from on top of the ring truss, all round.)
     _ring = run_at(DRING)
@@ -4730,17 +4789,26 @@ def bake_lightmap(lm_objs):
         n.image = img
         m.node_tree.nodes.active = n
     scene.cycles.samples = int(os.environ.get("LM_SAMPLES", "128"))
-    scene.render.bake.margin = 2
+    # (No margin of Blender's: each object's is laid down over what those
+    # before it have there, the texels of thin patches a gap away too - the tops
+    # of walls went black by it. The smoothing grows the patches itself. And
+    # below nothing to start with: a texel still so afterwards, right on a
+    # patch's edge, was never lit, and is no part of it.)
+    scene.render.bake.margin = 0
     scene.render.bake.target = "IMAGE_TEXTURES"
+    img.pixels.foreach_set(np.full(LM * LM * 4, -1.0, dtype=np.float32))
     t0 = time.time()
     with bpy.context.temp_override(selected_objects=lm_objs, selected_editable_objects=lm_objs, active_object=lm_objs[0], object=lm_objs[0]):
-        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="IMAGE_TEXTURES", margin=2)
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="IMAGE_TEXTURES", margin=0, use_clear=False)
     print("lightmap baked", round(time.time() - t0, 1), "s")
     a = np.zeros(LM * LM * 4, dtype=np.float32)
     img.pixels.foreach_get(a)
     light = a.reshape(LM, LM, 4)[::-1, :, :3].copy()
     t0 = time.time()
     guides = lm_guides([o.data for o in lm_objs])
+    lit = light.min(axis=2) >= 0
+    print("lightmap texels never lit", int((guides[2] & ~lit).sum()), "of", int(guides[2].sum()))
+    guides = (guides[0], guides[1], guides[2] & lit)
     light = lm_denoise([o.data for o in lm_objs], guides, light)
     print("lightmap smoothed", round(time.time() - t0, 1), "s")
     return light, guides

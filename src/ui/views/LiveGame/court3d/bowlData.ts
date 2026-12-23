@@ -2,7 +2,15 @@ import { collegeArenaTier } from "../../../../common/collegeArenas.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import type { Camera } from "./camera.ts";
-import { type HouseLight, houseLight, STANDS_ON_TV } from "./standsLight.ts";
+import { farFloor } from "./farFloor.ts";
+import {
+	type DownLight,
+	downLight,
+	FLOOR_ON_TV,
+	type HouseLight,
+	houseLight,
+	STANDS_ON_TV,
+} from "./standsLight.ts";
 import { type NearRow, nearRowsOf } from "./nearRows.ts";
 import type { BoardStyle, BuildingBoard } from "./gpu/scoreboard.ts";
 
@@ -211,10 +219,15 @@ export type Bowl = {
 	brightest: number;
 	// How much of it there is on a game night (see standsLight.ts).
 	house: HouseLight;
+	// And down by the floor, and on it.
+	down: DownLight;
 	// How many of the opaque indices, the see-through ones and the seats
 	// are the near side's - past the near sideline's stands' front, the
 	// last of each.
 	near: { opaque: number; clear: number; seats: number };
+	// Whether there is the room behind the scorer's table for the second row
+	// of people at work there (see farFloor.ts).
+	secondRow: boolean;
 	// The near side's front rows (see nearRows.ts).
 	rows: NearRow[];
 	anchors: BowlAnchors;
@@ -310,12 +323,12 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 		index,
 		opaque,
 		clear,
-		seats,
-		seat,
-		seatLight,
+		// (Its rows along the far sideline as they are round the game's own.)
+		...farFloor({ unit, seats, seat, seatLight }),
 		seatModel,
 		brightest,
 		house: [1, 1] as const,
+		down: downLight(undefined),
 		near,
 		rows: [] as NearRow[],
 		anchors,
@@ -914,6 +927,30 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "lantern",
 	},
+	// Golden 1 Center (tools/court3d-arena/arenas.py's SACRAMENTO), Sacramento's
+	// since 2016.
+	sacramento: {
+		v: 1,
+		homes: [{ abbrev: "SAC", region: "Sacramento", from: 2017 }],
+		colors: {
+			tread: "#6c6c6b",
+			plaster: "#7c7976",
+			panel: "#43271d",
+			trim: "#3a2a63",
+			column: "#8f877b",
+			suiteWall: "#b09a80",
+			slab: "#767675",
+			riserL: "#5c5c5b",
+			concreteL: "#949493",
+			cream: "#9c9184",
+			boxFront: "#2b3346",
+			woodLight: "#8a6a48",
+			woodDark: "#2a2019",
+			steel: "#626467",
+			ceiling: "#2f2d2e",
+		},
+		board: "waist",
+	},
 	clippers: {
 		v: 1,
 		// (Their own since the 2024-25 season; the Lakers' building before.)
@@ -972,6 +1009,8 @@ export const COLLEGE_BOWLS: Record<
 	{
 		v: number;
 		tier: number;
+		// (What its materials are, where not as the others' - see ARENA_BOWLS.)
+		colors?: ArenaBowl["colors"];
 		board?: BoardStyle | BuildingBoard;
 	}
 > = {
@@ -1042,6 +1081,8 @@ export const buildingBoard = (
 	key: string,
 ): BoardStyle | BuildingBoard | undefined =>
 	ARENA_BOWLS[key]?.board ?? collegeBuilding(key)?.board;
+export const buildingColors = (key: string): ArenaBowl["colors"] =>
+	ARENA_BOWLS[key]?.colors ?? collegeBuilding(key)?.colors;
 // The college building a key is (a school's own copy of one, that one).
 export const collegeBuilding = (key: string) =>
 	COLLEGE_BOWLS[key.split("|")[0]!];
@@ -1132,6 +1173,7 @@ export const loadBowl = (key?: string): Promise<Bowl | undefined> => {
 				return {
 					...b,
 					house: houseLight(b, STANDS_ON_TV[from ?? ""]),
+					down: downLight(FLOOR_ON_TV[from ?? ""]),
 					key,
 					light,
 				};

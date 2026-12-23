@@ -113,7 +113,7 @@
 	text-align: right;
 }
 // (Each team's words a link to its page, in its colors hovered or not: the
-// name underlined when they or its logo are hovered or tapped.)
+// words rise when they or its logo are hovered.)
 .ps-hero {
 	a.ps-team {
 		text-decoration: none;
@@ -132,7 +132,7 @@
 		text-decoration: none;
 	}
 	a.ps-hero-tag:hover {
-		text-decoration: underline;
+		@include link-line;
 	}
 	a.ps-mid:hover {
 		background:
@@ -142,10 +142,14 @@
 	a.ps-mid:active {
 		transform: scale(0.97);
 	}
-	a.ps-team:hover .ps-team-name,
-	&:has(a.ps-cap-away:hover) .ps-team-away .ps-team-name,
-	&:has(a.ps-cap-home:hover) .ps-team-home .ps-team-name {
-		text-decoration: underline;
+	a.ps-team {
+		@include hover-rise;
+	}
+	@media (hover: hover) {
+		&:has(a.ps-cap-away:hover) .ps-team-away,
+		&:has(a.ps-cap-home:hover) .ps-team-home {
+			@include hover-rise-now;
+		}
 	}
 }
 .ps-team-seed {
@@ -320,7 +324,7 @@
 	}
 	&:hover .ps-leader-name {
 		color: var(--bs-link-hover-color);
-		text-decoration: underline;
+		@include link-line;
 	}
 }
 .ps-leader-home {
@@ -404,8 +408,9 @@
 	text-decoration: none;
 	font-variant-numeric: tabular-nums;
 	&:hover {
-		color: var(--bs-link-hover-color);
+		color: inherit;
 	}
+	@include hover-wash;
 }
 .ps-meeting-when {
 	flex: 0 0 3.6rem;

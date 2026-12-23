@@ -38,6 +38,12 @@ import { letGoOf } from "./letGo.ts";
 // name type, a character a cell, painted in its own colors and outlines.
 // What it has a character for is set in it; a name with any character it
 // hasn't, and a number or name on a picture with none, in the game's type.
+//
+// And one ART_H_BACK tall has his back number's digits in a row of their own
+// under all that, for a jersey whose back number isn't his chest number
+// again: one set in a logo or on a panel is made in colors that show up
+// there (the Warriors' gold on their logo's blue), and the one on the plain
+// cloth of his back is not (theirs the blue, on white).
 
 export const ART_W = 256;
 export const ART_H = 304;
@@ -93,6 +99,9 @@ export const ART_LETTERS: readonly GlyphRow[] = [
 	{ x: 8, y: 372, w: 16, h: 20, chars: "ABCDEFGHIJKLMNO" },
 	{ x: 8, y: 396, w: 16, h: 20, chars: "PQRSTUVWXYZ-'." },
 ];
+// (His back number's, where they aren't the chest's.)
+export const ART_H_BACK = 460;
+export const ART_BACK_DIGITS: GlyphRow = { ...ART_DIGITS, y: 426 };
 
 // Where his number and name go and how big, against the usual (see
 // LETTERING in sculpt.ts): sizes times the usual, heights in torso lengths
@@ -115,6 +124,9 @@ export type KitFit = {
 	trim: "game" | "picture";
 	trimWidth: number;
 	neckTrim: boolean;
+	// How far apart the letters of his name are set, in their own heights
+	// (none said: LETTER_GAP).
+	nameGap?: number;
 	// Its chest number's size measured down a flat drawing of the jersey (a
 	// strip from before the wider range), not set to look right on a man:
 	// see chestSizeOf.
@@ -160,6 +172,9 @@ export const DEFAULT_FIT: KitFit = {
 	neckTrim: false,
 };
 
+// How far apart a jersey's characters are set, in their own heights.
+export const LETTER_GAP = 0.06;
+
 // HOW BIG A REAL CHEST NUMBER IS on the court, whatever a picture was drawn
 // from: in 27 game photos taken from straight ahead, ten of them NBA
 // (2026-12-22), it stands 0.28 of the way from the bottom of the collar to
@@ -183,6 +198,7 @@ export const ART_GUIDE = "#ff00ff";
 const isGuide = (r: number, g: number, b: number) =>
 	r >= 232 && g <= 40 && b >= 232;
 
+export type Glyphs = Record<string, readonly [number, number, number, number]>;
 export type KitArt = {
 	// Tells pictures apart.
 	id: string;
@@ -196,7 +212,9 @@ export type KitArt = {
 	trim?: string;
 	// Its lettering: each character's box on the picture (in `data`'s own
 	// pixels), and where his number and name go.
-	glyphs?: Record<string, readonly [number, number, number, number]>;
+	glyphs?: Glyphs;
+	// ... and those his back is set in, where its digits aren't the same.
+	backGlyphs?: Glyphs;
 	fit?: KitFit;
 };
 
@@ -319,13 +337,14 @@ const hex = (r: number, g: number, b: number) =>
 		.join("")}`;
 
 // Whether a picture is the template's shape: ART_W x ART_H (or, lettered,
-// ART_H_LETTERED), or two, three or four times it.
+// ART_H_LETTERED - or ART_H_BACK, with a back number of its own), or two,
+// three or four times it.
 export const artScaleOf = (width: number, height: number) => {
 	const scale = width / ART_W;
 	return Number.isInteger(scale) &&
 		scale >= 1 &&
 		scale <= 4 &&
-		(height === ART_H * scale || height === ART_H_LETTERED * scale)
+		[ART_H, ART_H_LETTERED, ART_H_BACK].some((h) => height === h * scale)
 		? scale
 		: undefined;
 };
@@ -387,6 +406,9 @@ const NECK_KEYS = [
 	"trim",
 ] as const;
 export const NECK_SQUARES = NECK_KEYS.length;
+// And, last, how far apart his name's letters are, if the picture says.
+const GAP_SQUARE = FIT_SQUARES + NECK_SQUARES;
+const GAP_MOST = 0.5;
 const NECK_BYTES: Record<
 	(typeof NECK_KEYS)[number],
 	readonly [from: number, step: number]
@@ -458,7 +480,10 @@ export const writeFit = (
 	if (!fit.neck) {
 		clear(FIT_SQUARES, NECK_SQUARES);
 	}
-	fitBytes(fit).forEach((b, i) => {
+	if (fit.nameGap === undefined) {
+		clear(GAP_SQUARE, 1);
+	}
+	const square = (b: number, i: number) => {
 		const x0 = (ART_SETTINGS.x + i * ART_SETTINGS.size) * scale;
 		const y0 = ART_SETTINGS.y * scale;
 		for (let y = y0; y < y0 + S; y++) {
@@ -470,7 +495,14 @@ export const writeFit = (
 				data[o + 3] = 255;
 			}
 		}
-	});
+	};
+	fitBytes(fit).forEach(square);
+	if (fit.nameGap !== undefined) {
+		square(
+			clampTo(Math.round((fit.nameGap / GAP_MOST) * 255), 0, 255),
+			GAP_SQUARE,
+		);
+	}
 	// (Its size still the drawing's: no square of the wider range, which says
 	// it was set on a man.)
 	if (fit.drawn) {
@@ -559,10 +591,15 @@ export const readFit = (
 			NECK_KEYS.map((key, i) => [key, neckOf(key, neck[i]!)]),
 		) as KitNeck;
 	}
+	const nameGap = byteAt(GAP_SQUARE);
+	if (nameGap !== undefined) {
+		fit.nameGap = (nameGap / 255) * GAP_MOST;
+	}
 	return fit;
 };
 
-// The characters a lettered picture has, each one's box (in its own pixels):
+// The characters a lettered picture has in some of its rows (those of one
+// kind together), each one's box (in its own pixels):
 // as wide as what is painted in its cell, as tall as all the characters of
 // its kind (so they stand on one line). A cell's background, if it was
 // painted in (its corners all one color), is keyed out of it.
@@ -570,13 +607,14 @@ const glyphsOf = (
 	data: Uint8ClampedArray,
 	width: number,
 	scale: number,
-): Record<string, readonly [number, number, number, number]> | undefined => {
-	const out: Record<string, readonly [number, number, number, number]> = {};
+	kinds: (readonly GlyphRow[])[],
+): Glyphs | undefined => {
+	const out: Glyphs = {};
 	const dist = (o: number, c: readonly number[]) =>
 		Math.abs(data[o]! - c[0]!) +
 		Math.abs(data[o + 1]! - c[1]!) +
 		Math.abs(data[o + 2]! - c[2]!);
-	for (const rows of [[ART_DIGITS], ART_LETTERS]) {
+	for (const rows of kinds) {
 		const found: { ch: string; x0: number; x1: number; top: number }[] = [];
 		let relTop = Infinity;
 		let relBottom = -Infinity;
@@ -754,9 +792,15 @@ export const kitArtFromPixels = (
 	const numberEdge = swatch(ART_SWATCHES.numberEdge);
 	const name = swatch(ART_SWATCHES.name);
 	const trim = swatch(ART_SWATCHES.trim, true);
-	const lettered = height === ART_H_LETTERED * scale;
+	const lettered = height >= ART_H_LETTERED * scale;
 	const fit = lettered ? readFit(data, width, scale) : undefined;
-	const glyphs = lettered ? glyphsOf(data, width, scale) : undefined;
+	const glyphs = lettered
+		? glyphsOf(data, width, scale, [[ART_DIGITS], ART_LETTERS])
+		: undefined;
+	const backDigits =
+		height === ART_H_BACK * scale
+			? glyphsOf(data, width, scale, [[ART_BACK_DIGITS]])
+			: undefined;
 	clearGuides(data, width, height, scale);
 	return {
 		id,
@@ -767,6 +811,7 @@ export const kitArtFromPixels = (
 		...(name ? { name } : {}),
 		...(trim ? { trim } : {}),
 		...(glyphs ? { glyphs } : {}),
+		...(backDigits ? { backGlyphs: { ...glyphs, ...backDigits } } : {}),
 		...(fit ? { fit } : {}),
 	};
 };
@@ -799,9 +844,14 @@ export const templateSeen = (): Uint8Array => {
 // fillPast), and his trim is the game's, drawn along his jersey's own
 // edges (see sculptGl.ts torsoAt) - its bands as the trim swatch has them,
 // or the picture's own trim's, with that swatch left clear.
-const laidBy = (art: KitArt, fill: typeof fillPast): Uint8ClampedArray => {
+const laidBy = (
+	art: KitArt,
+	fill: typeof fillPast,
+): Uint8ClampedArray<ArrayBuffer> => {
 	const s = art.scale;
-	const data = art.data.slice(0, ART_W * s * ART_H * s * 4);
+	const data = new Uint8ClampedArray(
+		art.data.subarray(0, ART_W * s * ART_H * s * 4),
+	);
 	const seen = templateSeen();
 	const own = art.fit?.trim === "picture";
 	if (own && !art.trim) {
@@ -824,6 +874,10 @@ const once = (fill: typeof fillPast) => {
 	};
 };
 export const laidPixels = once((...on) => fillPast(...on));
+// ... made each time it is asked for, and not kept (5 MB a uniform): for what
+// is painted from it once.
+export const laidAnew = (art: KitArt): Uint8ClampedArray<ArrayBuffer> =>
+	laidBy(art, fillPast);
 // ... each pixel's color times how much of it there is (see sculptGl.ts
 // artTexImage). Made each time it is asked for, neither it nor what it is
 // made from kept: it is only ever sent to the card, once a card (10 MB a
@@ -1264,13 +1318,44 @@ export const kitArtsFor = async (
 				return undefined;
 			}
 			try {
-				return kitArtOf(await loadKitPicture(urls![id]!), id);
+				return await sharedArt(urls![id]!, id);
 			} catch {
 				return undefined;
 			}
 		}),
 	);
 	return [made[0], made[1]];
+};
+
+// (One picture wanted twice at once - the men in it and the jerseys on their
+// hangers -, or again while any of it is still up: read once, the same one
+// for both. Megabytes each, so kept by nothing here once nobody has it.)
+const artsMade = new Map<string, WeakRef<KitArt>>();
+const artsComing = new Map<string, Promise<KitArt | undefined>>();
+const sharedArt = (
+	url: string,
+	id: string,
+): Promise<KitArt | undefined> | KitArt | undefined => {
+	const had = artsMade.get(id)?.deref();
+	if (had) {
+		return had;
+	}
+	let coming = artsComing.get(id);
+	if (!coming) {
+		coming = loadKitPicture(url)
+			.then((img) => {
+				const art = kitArtOf(img, id);
+				if (art) {
+					artsMade.set(id, new WeakRef(art));
+				}
+				return art;
+			})
+			.finally(() => {
+				artsComing.delete(id);
+			});
+		artsComing.set(id, coming);
+	}
+	return coming;
 };
 
 // A loaded picture made into a KitArt (see kitArtFromPixels).

@@ -101,6 +101,7 @@ import {
 	playedOn,
 } from "./ownTouch.ts";
 import { caughtAtOdds, caughtOdds, reachLog } from "./catchWhere.ts";
+import { shotCatchLog } from "./shotCatch.ts";
 import { ownCatchRank, RIM_CATCH_W, rimCatchRank } from "./rimCatch.ts";
 import {
 	LINE_FROM,
@@ -4061,21 +4062,11 @@ export const playLearned = (
 		};
 		const farthest = front ? OVER_HALF : Infinity;
 		const first = draw(rng);
-		// (The shooter's catch, his jumper to follow: from where he can
-		// still be set at his spot in the time left after it - a few drawn,
-		// one kept as likely as each is, so.)
-		// (And for any pass to him before a jumper, none caught further in
-		// toward the rim than NBA shooters took theirs, that long before the
-		// shot (cfg.catchQ) - not caught on the arc's inside, for a three, to
-		// back out from.)
+		// (The shooter's catch, his jumper to follow: as far off his spot, and
+		// as far out, as NBA shooters caught theirs that long before - see
+		// shotCatch.ts - a few drawn, one kept as likely as each is, so.)
 		const draws = cfg.catchDraws ?? 0;
-		const setFor =
-			j === shooter &&
-			jumper &&
-			!!cfg.brakeA &&
-			rem - dtf <= (cfg.catchShoot ?? -1);
-		const CQ = j === shooter ? cfg.catchQ?.[kind] : undefined;
-		const floored = CQ !== undefined && CQ.length > 0;
+		const forJumper = j === shooter && jumper && !isEarly;
 		// (The shooter at the rim: as far out as his place among NBA men
 		// catching theirs that long before such a shot, drawn - see
 		// rimCatch.ts.)
@@ -4144,17 +4135,11 @@ export const playLearned = (
 		const kept = (r: Rng, one: [number, number]): [number, number] => {
 			if (
 				draws <= 1 ||
-				(!setFor && !floored && CR === undefined && rimAt === undefined)
+				(!forJumper && CR === undefined && rimAt === undefined)
 			) {
 				return one;
 			}
 			const tau = Math.max(0, rem - dtf) / 10;
-			const reach = setFor ? (cfg.brakeA! * tau * tau) / 4 : Infinity;
-			const floor = floored
-				? CQ[Math.min(CQ.length - 1, Math.max(0, Math.round(tau * 10) - 1))]!
-				: -Infinity;
-			const rSpot = Math.hypot(spot[0] - RIM_X, spot[1] - RIM_Y);
-			const cw = cfg.catchW ?? 1;
 			const room = CR ? CR[Math.min(CR.length - 1, dtf)]! : 0;
 			const kw = cfg.keepW ?? 1;
 			const cand = [one];
@@ -4194,18 +4179,23 @@ export const playLearned = (
 				}
 			}
 			const lw = Float64Array.from(cand, ([x, y], q) => {
-				const miss = Math.max(0, Math.hypot(x - spot[0], y - spot[1]) - reach);
-				const inside = Math.max(
-					0,
-					floor - (Math.hypot(x - RIM_X, y - RIM_Y) - rSpot),
-				);
 				const crowd = CR ? Math.max(0, room - roomAt(x, y)) : 0;
 				const off =
 					rimAt === undefined
 						? 0
 						: Math.hypot(x - spot[0], y - spot[1]) - rimAt;
 				const where =
-					whereOn && j !== shooter ? Math.log(caughtAtOdds(outs[q]!)) : 0;
+					whereOn && j !== shooter
+						? Math.log(caughtAtOdds(outs[q]!))
+						: forJumper
+							? shotCatchLog(
+									kind === KINDS.indexOf("three"),
+									tau,
+									Math.hypot(x - spot[0], y - spot[1]),
+									outs[q]!,
+									rSpot,
+								)
+							: 0;
 				// (... nor a mate's too far from where the shooter is going for
 				// the time to his own touch: ownWay.)
 				const way =
@@ -4225,11 +4215,7 @@ export const playLearned = (
 					way +
 					reachAtLog(j, x, y, dtf) +
 					ways[q]! -
-					(miss * miss +
-						cw * inside * inside +
-						kw * crowd * crowd +
-						rimW * off * off) /
-						soft
+					(kw * crowd * crowd + rimW * off * off) / soft
 				);
 			});
 			return cand[pickFrom(lw, r)]!;
@@ -7795,13 +7781,14 @@ export const playLearned = (
 				goal = [plan.lx, plan.ly];
 				dueAt = plan.c;
 				// (Not the man going up at the rim: NBA ones took it on the
-				// move, 8-9 ft a second, and went on in - see rimCatch.ts.)
-				settle = i === shooter && rimShot ? 0 : (cfg.stopC ?? 0);
-				// (The shooter's own catch, his jumper just after: set as it
-				// comes to him, as an NBA shooter is.)
-				if (i === shooter && jumper && rel - plan.c <= (cfg.catchShoot ?? -1)) {
-					brake = cfg.brakeA ?? 0;
-				}
+				// move, 8-9 ft a second, and went on in - see rimCatch.ts. Nor the
+				// one it is for a jumper: 5 to 8, and his way to the shot is
+				// already the one he is on - see shotRuns.ts. Told to be able to
+				// stop where he catches it, he was there early and stood on it.)
+				const onIn =
+					i === shooter &&
+					(rimShot || (jumper && !plan.early && rSpot >= SHOT_RUN_OUT));
+				settle = onIn ? 0 : (cfg.stopC ?? 0);
 			} else if (i === shooter && t < rel) {
 				goal = spot;
 				dueAt = rel;

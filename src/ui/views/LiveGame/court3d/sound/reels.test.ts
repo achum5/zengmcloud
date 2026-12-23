@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import type { Reel } from "./bank.ts";
-import { CrowdReels, ReelLayer, WholeLayer } from "./reels.ts";
+import { CrowdReels, earsOf, ReelLayer, WholeLayer } from "./reels.ts";
 
 // (Enough of a device's sound to see what is put on its clock.)
 type Played = {
@@ -224,6 +224,27 @@ describe("game sound: the crowd played straight through", () => {
 		}
 		assert.isAbove(played.length, 8);
 		assert.strictEqual(most, 2);
+	});
+
+	test("a layer an ear at a time: never the same recording in both", async () => {
+		const { ctx, played, till } = fakeCtx();
+		const { reel, bufs } = reelOf(8, 3);
+		reel.up.push(bufs[4]!);
+		const g = new CrowdReels(ctx, nodes(1), 7);
+		g.setLayers([earsOf(reel)]);
+		await minutes(g, 120, till);
+		const ears = [-1, 1].map((pan) => played.filter((p) => p.pan === pan));
+		assert.strictEqual(ears[0]!.length + ears[1]!.length, played.length);
+		assert.deepEqual(
+			ears.map((list) => bufs.indexOf(list[0]!.buf)),
+			[3, 4],
+		);
+		for (const [e, list] of ears.entries()) {
+			fits(list);
+			const files = new Set(list.map((p) => bufs.indexOf(p.buf)));
+			assert.strictEqual(files.size, 4);
+			assert.isTrue([...files].every((k) => k % 2 === (e + 1) % 2));
+		}
 	});
 
 	test("a pack's own loop: long stretches of it, both sides", () => {

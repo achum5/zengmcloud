@@ -28,6 +28,9 @@
 // fewer faces for farther off (see props.py many_of): that one's next level,
 // as it was made - it stays in the file, for the next time it is cut.
 //
+// What only some buildings have (farFloor.ts SECOND_ROW_BOX) is cut apart from
+// the rest first: no piece, and no lot, is part in it.
+//
 // A piece is whole things (what touches, kept together), so two pieces next
 // to each other, one coarser than the other, have no crack between them.
 import fs from "node:fs";
@@ -41,6 +44,14 @@ const { ALBEDO, PROP_MATERIALS } = await import(
 		path.join(
 			import.meta.dirname,
 			"../../src/ui/views/LiveGame/court3d/gpu/props.ts",
+		),
+	).href
+);
+const { SECOND_ROW_BOX } = await import(
+	pathToFileURL(
+		path.join(
+			import.meta.dirname,
+			"../../src/ui/views/LiveGame/court3d/farFloor.ts",
 		),
 	).href
 );
@@ -249,7 +260,20 @@ for (const file of files) {
 		}
 		out.push({ lo, hi, list });
 	};
-	cut([...whole.values()], pieces);
+	const cutApart = (list, out) => {
+		const inIt = ({ lo, hi }) =>
+			lo.every((v, c) => v > SECOND_ROW_BOX[c]) &&
+			hi.every((v, c) => v < SECOND_ROW_BOX[c + 3]);
+		for (const part of [
+			list.filter((t) => !inIt(t)),
+			list.filter((t) => inIt(t)),
+		]) {
+			if (part.length > 0) {
+				cut(part, out);
+			}
+		}
+	};
+	cutApart([...whole.values()], pieces);
 
 	for (const p of pieces) {
 		p.tris = p.list.flatMap((t) => t.tris).sort((x, y) => x - y);
@@ -546,7 +570,7 @@ for (const file of files) {
 		});
 		t.lots = [];
 		if (each.length > 0) {
-			cut(each, t.lots);
+			cutApart(each, t.lots);
 		}
 	}
 	const faces = counts.map((c) => c.reduce((s, v) => s + v, 0) / 3);

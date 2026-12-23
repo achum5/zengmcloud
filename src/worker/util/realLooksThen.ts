@@ -1,4 +1,5 @@
 import { courtOf, stockCourt } from "../../common/stockCourts.ts";
+import type { TeamGear } from "../../common/playerGear.ts";
 import type {
 	CourtStyle,
 	JerseySkinIds,
@@ -29,10 +30,11 @@ export const realLooksThen = (
 	return best?.realLooks;
 };
 
-// THE FLOOR AND 3D UNIFORMS A TEAM HAS IN A SEASON: its own as it is now, or
-// its stock floor (see stockCourts) - or, a past season Apply Team Info has
-// the look of, as then. (`rows`: the team's season rows; `row`, that
-// season's. Any league's - an exhibition game's teams are from others.)
+// THE FLOOR, 3D UNIFORMS AND GEAR A TEAM HAS IN A SEASON: its own as it is
+// now, or its stock floor (see stockCourts) - or, a past season Apply Team
+// Info has the look of, as then. Its gear (Team Gear) is this season's alone:
+// none was kept of it from before. (`rows`: the team's season rows; `row`,
+// that season's. Any league's - an exhibition game's teams are from others.)
 export const teamLookThen = ({
 	team,
 	row,
@@ -45,7 +47,7 @@ export const teamLookThen = ({
 	rows: readonly Pick<TeamSeason, "season" | "realLooks">[];
 	season: number;
 	currentSeason: number;
-}): { court?: CourtStyle; jerseySkins?: JerseySkinIds } => {
+}): { court?: CourtStyle; jerseySkins?: JerseySkinIds; gear?: TeamGear } => {
 	const then =
 		row && season < currentSeason ? realLooksThen(rows, season) : undefined;
 	const court = then
@@ -57,5 +59,6 @@ export const teamLookThen = ({
 	return {
 		...(court ? { court } : {}),
 		...(jerseySkins ? { jerseySkins } : {}),
+		...(season === currentSeason && team?.gear ? { gear: team.gear } : {}),
 	};
 };

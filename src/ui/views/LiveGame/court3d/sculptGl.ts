@@ -122,6 +122,7 @@ import {
 	THUMB,
 	SHOE,
 	SHORTS,
+	STRAP_MIDDLE,
 	T_ZIP,
 	THIGH,
 	TONGUE,
@@ -1596,7 +1597,7 @@ void torsoAt(float U_, float S, float F) {
 		c = uP[C_SHORTS].rgb;
 		if (wraps) {
 			c = artOver(WS0, U_, S, F, false, c);
-		} else if (!outfit) {
+		} else if (!outfit || shorts) {
 			c = mix(
 				c,
 				uP[C_STRIPE].rgb,
@@ -1656,9 +1657,16 @@ void torsoAt(float U_, float S, float F) {
 			// see meshBody.ts edgesApart; its neck as his team's is cut,
 			// what is past it on him his skin: see neckDist.)
 			dArm = garbMark * uP[MISC].w;
-			// (Behind him his collar is cut lower than his team's neck: its
-			// trim along its own edge there.)
-			dNeck = min(dNeck, garbNeck * uP[MISC].w);
+			// (Behind him his collar is as it is cut, whatever his team's neck:
+			// its trim along its own edge there, over his shoulders the one
+			// going into the other - one line round him, not two of them side
+			// by side on his straps under a wide neck.)
+			float cutNeck = garbNeck * uP[MISC].w;
+			dNeck = mix(
+				cutNeck,
+				min(cutNeck, neckDist(aS, top - U_, neckIn, vAt, backAt, 1.0)),
+				toFront
+			);
 		}
 		float edge = min(dArm, dNeck);
 		if (staffTop) {
@@ -1721,10 +1729,12 @@ void torsoAt(float U_, float S, float F) {
 			c = uP[C_SKIN].rgb;
 			cloth = false;
 			// (A sleeve on his arm is worn up under his jersey: what shows of
-			// his shoulder in its armhole, down to his armpit, is the sleeve -
-			// see sculpt.ts.)
+			// his shoulder in its armhole, down to his armpit, is the sleeve;
+			// what shows of him in its neck never is - see sculpt.ts
+			// STRAP_MIDDLE.)
 			bool sleeved = (S > 0.0 ? uP[SKIN_L].x : uP[SKIN_R].x) < 0.5;
-			if (!outfit && sleeved && dArm <= dNeck && U_ >= pit) {
+			bool inArmhole = aS > strap * ${f1(STRAP_MIDDLE)};
+			if (!outfit && !jersey && sleeved && inArmhole && U_ >= pit) {
 				c = S > 0.0 ? uP[C_UPPER_L].rgb : uP[C_UPPER_R].rgb;
 				cloth = true;
 			}
@@ -1805,7 +1815,8 @@ void torsoAt(float U_, float S, float F) {
 				// (Its hem ribbed.)
 				tone = -0.05 + 0.04 * sin(round * 90.0);
 			}
-			if (wraps && isJersey) {
+			// (Not over what he wears over it.)
+			if (wraps && isJersey && !outfit) {
 				c = artOver(WJ0, U_, S, F, false, c);
 			}
 			c = mix(c, band, soft);
@@ -1941,7 +1952,11 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 				r0.x * uP[FW].x + r0.z * uP[FW].z
 			);
 		}
-		vec3 c = mix(uP[C_SHORTS].rgb, uP[C_STRIPE].rgb, outfit ? 0.0 : striped);
+		vec3 c = mix(
+			uP[C_SHORTS].rgb,
+			uP[C_STRIPE].rgb,
+			outfit && garb != ${GARB.shorts} ? 0.0 : striped
+		);
 		if (uP[FLAG1].w > 0.5) {
 			vec3 a = l / ll;
 			vec3 x = vec3(-a.x * a.y, 1.0 - a.y * a.y, -a.z * a.y);

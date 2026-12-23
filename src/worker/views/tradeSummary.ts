@@ -1,5 +1,6 @@
 import { coarseRules } from "../util/proCollege.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
+import { isSchoolTid } from "../../common/college.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import type {
 	DiscriminateUnion,
@@ -65,6 +66,9 @@ const showRatings = (p: Player, row: MinimalPlayerRatings) => {
 		: { ovr, pot, coarse };
 };
 
+// What he did in the pro league after the trade. (His college seasons are rows
+// in the same array, and statsIndex counts them, so they are passed over here
+// rather than taken out first.)
 const findStatSum = (
 	allStats: PlayerStats[],
 	statsIndex: number | undefined, // undefined means it was a traded draft pick, so include all stats
@@ -103,6 +107,10 @@ const findStatSum = (
 	let statSumTeam = 0;
 	let seenOtherTeam = false;
 	for (const [i, row] of allStats.entries()) {
+		if (isSchoolTid(row.tid)) {
+			continue;
+		}
+
 		const stat = bySport({
 			baseball: row.war ?? 0,
 			basketball: (row.ows ?? 0) + (row.dws ?? 0),
@@ -237,7 +245,8 @@ const getActualPlayerInfo = async (
 				// Must have been traded before the draft... sadly we don't have an easy record of that, would have to search events database
 				tradeBeforeDraft = true;
 			}
-		} else if (foundCurrentTransaction) {
+		} else if (foundCurrentTransaction && row.tid !== tid) {
+			// (Signing with this team again is not leaving it.)
 			return row;
 		}
 	});

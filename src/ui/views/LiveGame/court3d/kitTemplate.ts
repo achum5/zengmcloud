@@ -9,10 +9,11 @@ import {
 import type { PlayerState } from "./evaluate.ts";
 import { kitsFor, type Look } from "./figure.ts";
 import {
+	ART_BACK_DIGITS,
 	ART_DIGITS,
 	ART_GUIDE,
 	ART_H,
-	ART_H_LETTERED,
+	ART_H_BACK,
 	ART_JERSEY,
 	ART_LETTERS,
 	ART_PANELS,
@@ -39,7 +40,8 @@ import { LETTERING, printedOf, sculpt, wrapsFor } from "./sculpt.ts";
 // and name and the swatches marked out in magenta too - all of which a
 // picture loses when it is read. Under them, the lettering: the settings
 // strip (as it is by default) and a cell for each character of the team's
-// own type, each marked with its character.
+// own type, each marked with its character, and one more for each digit on
+// his back, if that isn't his chest number again.
 
 // Which of the picture's pixels show on a player (1), and which the trim
 // covers (2): him seen from all round, from up in the stands and from low
@@ -202,9 +204,9 @@ export const templateOf = (
 ): PicCanvas => {
 	const cv = makeCanvas();
 	cv.width = ART_W;
-	cv.height = ART_H_LETTERED;
+	cv.height = ART_H_BACK;
 	const g = pen2d(cv)!;
-	const img = g.createImageData(ART_W, ART_H_LETTERED);
+	const img = g.createImageData(ART_W, ART_H_BACK);
 	const d = img.data;
 	// Where nothing shows, a check; where the trim goes, solid.
 	for (const band of [ART_JERSEY, ART_SHORTS]) {
@@ -278,8 +280,13 @@ export const templateOf = (
 	g.textBaseline = "bottom";
 	g.fillText("NUMBER", ART_DIGITS.x, ART_DIGITS.y - 1);
 	g.fillText("NAME", ART_LETTERS[0]!.x, ART_LETTERS[0]!.y - 1);
+	g.fillText(
+		"BACK NUMBER, IF DIFFERENT",
+		ART_BACK_DIGITS.x,
+		ART_BACK_DIGITS.y - 1,
+	);
 	g.textBaseline = "top";
-	for (const row of [ART_DIGITS, ...ART_LETTERS]) {
+	for (const row of [ART_DIGITS, ...ART_LETTERS, ART_BACK_DIGITS]) {
 		for (const [i, ch] of [...row.chars].entries()) {
 			const x = row.x + i * row.w;
 			g.strokeRect(x + 0.5, row.y + 0.5, row.w - 1, row.h - 1);

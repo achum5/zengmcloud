@@ -546,6 +546,9 @@ const MOST = 320;
 const HALF = 16384;
 // How much of the light they were made in is on them, in the arena.
 const GAIN = 1.05;
+// (And how many times that anybody's own can be told as, at the most: the
+// building's - see standsLight.ts courtsideLight.)
+export const LIT_MOST = 2;
 // (Their colors a little less so than they are told, as the bowl's crowd's:
 // see bowlGl.ts FAN3D_COLOR.)
 const VIVID = 0.82;
@@ -651,7 +654,7 @@ void main() {
 	vec3 t = 2.0 * cross(o.turn.xyz, v);
 	v += o.turn.w * t + cross(o.turn.xyz, t) + o.at.xyz;
 	gl_Position = uM * vec4(v, 1.0);
-	float light = p.w * p.w * ${(GAIN / (110 * 110)).toExponential(6)};
+	float light = p.w * p.w * ${((GAIN * LIT_MOST) / (110 * 110)).toExponential(6)};
 	int who = int(o.how.w & 0xffffu);
 	light *= float(o.how.w >> 16) / 65535.0;
 	vec3 own = colorOf(part, who);
@@ -908,7 +911,7 @@ export const peopleReady = (
 							},
 							WIDE_BITS,
 							WORN,
-							GAIN * (255 / 110) ** 2,
+							GAIN * LIT_MOST * (255 / 110) ** 2,
 						),
 					}
 				: {}),
@@ -1082,7 +1085,8 @@ const put = (
 	asInt[i + 8] = from;
 	asInt[i + 9] = to;
 	asInt[i + 10] = Math.round(Math.min(1, Math.max(0, part)) * 1023) + bent;
-	asInt[i + 11] = who + 65536 * Math.round(light * 65535);
+	asInt[i + 11] =
+		who + 65536 * Math.round(Math.min(1, light / LIT_MOST) * 65535);
 };
 
 // WHERE EACH OF THOSE IN SIGHT IS NOW: the floor under him, how he is turned
@@ -1366,18 +1370,20 @@ export const peopleDraw = (
 	people: readonly Person[],
 	m: Float32Array,
 	what: PeopleNow,
-	// (`rows`: so many of the stands' front rows, whoever wants his seat there
+	// (`light`: how much of it there is down on the floor tonight - see
+	// standsLight.ts. `rows`: so many of the stands' front rows, whoever wants his seat there
 	// no less than `taken` in it, so much of the light on each row - see
 	// nearRows.ts, bowlFans.ts takenAt.)
 	view: {
 		h: number;
 		blurred?: boolean;
+		light?: number;
 		rows?: number;
 		taken?: number;
 		lit?: readonly number[];
 	},
 ) => {
-	const { rows = 0, taken: still = 0, lit } = view;
+	const { light: down = 1, rows = 0, taken: still = 0, lit } = view;
 	eyeOf(m, eye);
 	const finest =
 		pxOf(m, seenPx(view.h)) / (view.blurred ? OFF_PX_BLURRED : OFF_PX);
@@ -1582,7 +1588,7 @@ export const peopleDraw = (
 	for (let s = 0; s < n; s++) {
 		const i = seen[s]!;
 		const { who, row, at, face } = people[i]!;
-		const light = row === undefined ? 1 : (lit?.[row] ?? 1);
+		const light = down * (row === undefined ? 1 : (lit?.[row] ?? 1));
 		const size = who.mirror ? -who.size : who.size;
 		const o = s * PLACED;
 		const from = placed[o + FROM]!;
@@ -1611,7 +1617,7 @@ export const peopleDraw = (
 				nearer,
 				OWN.has(BODIES[who.body]!) ? MODE_OWN : MODE_SHOES,
 				i,
-				light,
+				light / LIT_MOST,
 			);
 		} else if (!headOnly[s]) {
 			const bodyKey = keys[s * 2]!;
@@ -1646,7 +1652,7 @@ export const peopleDraw = (
 				nearer + 0.1,
 				MODE_HEAD,
 				i,
-				light,
+				light / LIT_MOST,
 			);
 			continue;
 		}

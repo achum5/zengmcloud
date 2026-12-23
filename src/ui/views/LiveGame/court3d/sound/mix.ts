@@ -14,7 +14,7 @@ import type { MusicLevels } from "./music.ts";
 export const MIX: Partial<Record<Slot, number>> = {
 	dribble: 0.25,
 	floor: 0.25,
-	squeak: 0.18,
+	squeak: 0.095,
 	catch: 0.18,
 	step: 0.2,
 	land: 0.3,
@@ -34,21 +34,21 @@ export const MIX: Partial<Record<Slot, number>> = {
 	hornShort: 0.12,
 	buzzer: 0.14,
 	court: 0.35,
-	shout: 0.6,
-	call: 0.6,
-	yell: 0.58,
-	bench: 0.52,
+	shout: 0.2,
+	call: 0.18,
+	yell: 0.26,
+	bench: 0.24,
 	cheer: 0.8,
 	roar: 0.9,
 	groan: 0.6,
 	ooh: 0.6,
 	boo: 0.6,
 	applause: 0.6,
-	fans: 0.5,
+	fans: 0.22,
 	musicBreak: 0.52,
 	musicDead: 0.45,
-	musicOffense: 0.3,
-	musicDefense: 0.31,
+	musicOffense: 0.74,
+	musicDefense: 0.72,
 	musicSting: 0.38,
 	chantMvp: 0.4,
 	chantAir: 0.42,
@@ -63,9 +63,9 @@ export const MIX: Partial<Record<Slot, number>> = {
 // of speakers up in the rafters.
 export const ECHO_NEAR = 0.16;
 export const ECHO_FAR = 0.5;
-export const ECHO_VOICE = 0.14;
-export const ECHO_CROWD = 0.08;
-export const ECHO_PA = 0.5;
+export const ECHO_VOICE = 0.4;
+export const ECHO_CROWD = 0.25;
+export const ECHO_PA = 0.8;
 
 // The same take, pitch and level for the same moment every time it plays.
 export const hash01 = (t: number, k: number) => {

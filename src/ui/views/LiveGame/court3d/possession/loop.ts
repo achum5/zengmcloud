@@ -419,6 +419,17 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 	}
 	// (His body: the same on either side of the ball.)
 	const bodyOf = (pid: number): Body => x.defending.defender(pid).body;
+	// (Whether he is still on the floor at t, his last step taken by `at`: a
+	// man is stepped only till he has no more to do, and stands there from
+	// then on - there for whoever is on him, or has to go round him.)
+	const byPid = new Map(x.men.map((tr) => [tr.pid, tr]));
+	const stoodSince = (pid: number, at: number, t: number): boolean => {
+		const tr = byPid.get(pid)!;
+		return (
+			at + STEP_MS >= x.endOf(tr) - 1 &&
+			!tr.shown.some(([when, on]) => !on && when > at && when <= t)
+		);
+	};
 	// (Which of his samples a man is at at t, as stepped so far - written to
 	// atS, atI, and atU: how far on from it to the next, NaN if just that
 	// one. False: none.)
@@ -454,7 +465,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		atI = i;
 		atU = Number.NaN;
 		if (i + 1 >= n) {
-			return t - at <= 2 * STEP_MS;
+			return t - at <= 2 * STEP_MS || stoodSince(pid, at, t);
 		}
 		const next = s.t(i + 1);
 		if (next - at > STEP_MS + 1) {
@@ -1898,7 +1909,20 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 						w.t = w.runs[w.k]?.a ?? Infinity;
 						continue;
 					}
+					const taken = S.n;
 					(w.off ? tickOff : tick)(w, r, w.t, mine, S);
+					if (S.n === taken) {
+						// (Nobody there for him to be on: the play's, this step -
+						// a man on the floor is somewhere every step of it.)
+						x.stepInto(
+							w.tr,
+							mergeIfHis(w.tr.pid, mine.want, w.t, x.helds.get(w.tr.pid)!),
+							mine.seeAt,
+							S,
+							w.t,
+							w.t + 1,
+						);
+					}
 					w.t += STEP_MS;
 					if (w.t > r.b) {
 						w.k += 1;
