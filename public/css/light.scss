@@ -5219,7 +5219,7 @@ tr.text-body-secondary {
 		border-color 0.12s ease;
 }
 .trivia-chip:hover:not(:disabled) {
-	transform: translateY(-2px);
+	transform: scale(1.03);
 	box-shadow: 0 0.35rem 0.7rem rgba(0, 0, 0, 0.2);
 	border-color: var(--bs-primary);
 }
@@ -5309,7 +5309,7 @@ tr.text-body-secondary {
 }
 .trading-card-tile:hover .trading-card,
 .trading-card-tile:focus-visible .trading-card {
-	transform: translateY(-3px);
+	transform: scale(1.03);
 }
 .trading-card-caption {
 	max-width: 100%;
@@ -6108,7 +6108,7 @@ body.has-league-ticker-collapsed {
 	}
 }
 .spin-option:hover:not(:disabled) {
-	transform: translateY(-3px);
+	transform: scale(1.03);
 	border-color: var(--bs-success);
 	box-shadow: 0 0.4rem 0.9rem rgba(0, 0, 0, 0.2);
 }
@@ -6408,7 +6408,7 @@ body.has-league-ticker-collapsed {
 }
 // (Its logo and words, only as wide as they are: all of it one button.)
 .mb-id {
-	--lift: 4px;
+	--out: 1.03;
 	display: flex;
 	flex-direction: inherit;
 	align-items: inherit;
@@ -7424,7 +7424,7 @@ body:has(.league-ticker) .recap-dock-wrap {
 // (The pinned score's sides, each to its team.)
 a.rsb-half {
 	color: inherit;
-	text-decoration: none;
+	@include hover-out-inside;
 }
 
 // A team's season, game by game (see TeamGames): little tiles - its number,

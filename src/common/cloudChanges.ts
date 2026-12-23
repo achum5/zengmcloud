@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2033,
+		date: "2026-12-23",
+		text: "Point at a team, a player or a game card and it now comes slightly off the screen toward you: a touch bigger where it is, with a soft shadow under it. It no longer slides up the page.",
+	},
+	{
 		n: 2032,
 		date: "2026-12-23",
 		text: "3D games: when a player goes from one way of moving into another, a slide into a backpedal or a contest into a run, his feet step over at a real pace. A foot used to flick across in a blink about twenty times a game.",
