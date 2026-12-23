@@ -8,6 +8,7 @@ import {
 	useState,
 } from "react";
 import clsx from "clsx";
+import { useLiveBroadcast } from "../../hooks/useLiveBroadcast.ts";
 import { localActions, useLocal } from "../../util/local.ts";
 import { useLevelSide } from "./LevelSwitch.tsx";
 import { helpers } from "../../util/helpers.ts";
@@ -289,16 +290,15 @@ const readOffset = (element: HTMLElement): number => {
 };
 
 const LeagueTickerBar = memo(() => {
+	const mpLiveBroadcast = useLiveBroadcast();
 	const {
 		lid,
 		liveGameInProgress,
-		mpLiveBroadcast,
 		tickerItems: proItems,
 		schoolTickerItems,
 	} = useLocal([
 		"lid",
 		"liveGameInProgress",
-		"mpLiveBroadcast",
 		"tickerItems",
 		"schoolTickerItems",
 	]);
