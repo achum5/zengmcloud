@@ -146,6 +146,7 @@ import {
 	poseOf,
 	ROOM_STEP,
 	stepOf,
+	ballIndexAt,
 	evalBall,
 	evalPlayer,
 	onFeetAt,
@@ -535,6 +536,25 @@ export const momentAt = (
 		: inOneFrame(() => momentNow(tl, t, roster, bodyFor, look));
 };
 
+// THE BALL ALONE AT A MOMENT nobody is worked out at (see poseBeat.ts): off
+// the floor, the iron or a hand its path turns a corner between two moments a
+// thirtieth of a second apart - straight from the one to the other, it would
+// turn back a hand's breadth over the floor. Held, it goes with the man who
+// has it (none).
+export const ballAlone = (
+	tl: CourtTimeline,
+	t: number,
+	bodyFor: (pid: number) => Body,
+): BallState | undefined => {
+	const seg = tl.ball[ballIndexAt(tl, t)];
+	return !seg || (seg.kind === "hold" && seg.style === "hold")
+		? undefined
+		: inOneFrame(() => ({
+				...evalBall(tl, t, bodyFor),
+				face: ballFaceAt(tl, t),
+			}));
+};
+
 // A CUT WORKED OUT AHEAD, A MAN AT A TIME. Just cut to (the next of the
 // key plays - see fromCut), nothing about anybody there is worked out yet:
 // each man's arms off the men round him over the steps either side, his
@@ -559,7 +579,7 @@ export const cutAhead = (
 		}),
 		// (How far each man's hands are drawn back off the men near him, the
 		// steps either side - see handsOff.ts.)
-		...[-3, -2, -1, 0, 1, 2, 3, 4].flatMap((k) =>
+		...[-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].flatMap((k) =>
 			handsOffAhead(tl, stepOf(t) + k * ROOM_STEP, bodyFor).map(
 				(piece) => () => {
 					fromCut(piece);
@@ -899,7 +919,7 @@ export type Frame = {
 	// On its way from one moment worked out to the next (see poseBeat.ts):
 	// which that is, and how far - everybody's `next` in it what he is on his
 	// way to. (Not said: worked out for this very frame.)
-	way?: { n: number; part: number };
+	way?: { n: number; part: number; apart?: boolean };
 	tl: CourtTimeline;
 	roster: { pid: number; team: Side }[];
 	bodyFor: (pid: number) => Body;
