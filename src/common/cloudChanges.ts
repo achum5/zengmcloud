@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1933,
+		date: "2026-12-23",
+		text: "3D games: players waiting off the ball look like NBA players waiting. A player far from the ball stands up tall with his weight on one leg, and one near it sits down in a wide stance with his chest over his feet, and he holds it for a few seconds the way real players do. He turns only when there's something to turn for. Before, everybody stood in the same half crouch and kept fidgeting.",
+	},
+	{
 		n: 1932,
 		date: "2026-12-23",
 		text: "3D games: chase-down blocks. On some fast breaks that end in a block, a defender sprints the ball handler down from behind, takes off on one foot and swats the shot at the rim. Alley-oops look more real too: the lob is caught at different points of the jump, and about half are caught and thrown down with both hands.",
