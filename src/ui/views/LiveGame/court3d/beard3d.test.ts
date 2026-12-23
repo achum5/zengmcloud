@@ -1,6 +1,12 @@
 import { svgsIndex } from "facesjs";
 import { describe, expect, test } from "vitest";
-import { BEARD_POINT, BEARDS, chartAt, hangAcross } from "./beard3d.ts";
+import {
+	BEARD_POINT,
+	BEARDS,
+	chartAt,
+	hangAcross,
+	stacheWide,
+} from "./beard3d.ts";
 import { headDeep, type HeadLayers, type HeadTone } from "./headGeo.ts";
 
 // A face drawn by hand, as faces.js would have it in layers: a head (an
@@ -211,5 +217,41 @@ describe("beards as real hair", () => {
 		for (const [, y] of b.braids!.at) {
 			expect(y).toBeGreaterThan(150);
 		}
+	});
+});
+
+describe("his mustache", () => {
+	const M = { w: 120, h: 60, x0: 0, y0: 0, scale: 1, a: new Uint8Array(0) };
+	const lip = { x: 60, y: 40, half: 30, tilt: 0, bow: 0 };
+	const box = (half: number) => {
+		const D = new Float32Array(M.w * M.h);
+		for (let y = 26; y < 36; y++) {
+			for (let x = 60 - half; x < 60 + half; x++) {
+				D[y * M.w + x] = 1;
+			}
+		}
+		return D;
+	};
+	const across = (D: Float32Array) => {
+		let n = 0;
+		for (let x = 0; x < M.w; x++) {
+			let on = false;
+			for (let y = 0; y < M.h; y++) {
+				on ||= D[y * M.w + x]! > 0.5;
+			}
+			n += on ? 1 : 0;
+		}
+		return n;
+	};
+
+	test("drawn only under his nose, out to the corners of his mouth", () => {
+		const n = across(stacheWide(box(12), M, lip));
+		expect(n).toBeGreaterThan(2 * lip.half);
+		expect(n).toBeLessThan(2.5 * lip.half);
+	});
+
+	test("drawn that wide or wider, as drawn", () => {
+		const D = box(40);
+		expect(stacheWide(D, M, lip)).toBe(D);
 	});
 });

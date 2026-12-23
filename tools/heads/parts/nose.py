@@ -59,8 +59,8 @@ IDS = {
 # WHAT THEY COME TO ON A MAN (mm, the least to the most drawn): half as wide
 # at its wings (real men's 16 - 24.5), its tip out from his cheek (a man's 17
 # or more past the foot of it - flatter, turned up, is an ape's).
-WIDE = ((15.5, 16.2), (37, 24.5))
-OUT = ((21, 18.8), (42, 24.5), (54, 28.5))
+WIDE = ((15.5, 13.8), (37, 25.5))
+OUT = ((21, 17.6), (42, 26.0), (54, 30.0))
 # THE SCULPT'S OWN (mm): its wings, its tip out, its root and foot down him.
 OWN = {"wide": 19.6, "out": 20.8, "root": 99.0, "foot": 157.0, "tip": 143.0}
 

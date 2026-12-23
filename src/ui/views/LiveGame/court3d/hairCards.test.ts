@@ -28,7 +28,11 @@ const kitOf = async (id: string): Promise<CardsKit> => {
 const N = 16;
 const C = [0, -50, 0] as const;
 const R = 150;
-const scalpOf = (grows: (x: number, y: number, z: number) => number) => {
+const scalpOf = (
+	grows: (x: number, y: number, z: number) => number,
+	// (His hair as drawn, so far off his skull.)
+	drawn = 30,
+) => {
 	const dirs: number[] = [];
 	const key = new Map<string, number>();
 	const grid = FACES.map(([o, u, v]) => {
@@ -69,6 +73,8 @@ const scalpOf = (grows: (x: number, y: number, z: number) => number) => {
 		rs,
 		dens,
 		ear: { top: 0, front: 90, back: 100, over: 0 },
+		headAt: (x: number, y: number) => R - Math.hypot(x - C[0], y - C[1]),
+		silAt: (x: number, y: number) => R + drawn - Math.hypot(x - C[0], y - C[1]),
 	} as unknown as Scalp;
 };
 
@@ -351,6 +357,31 @@ describe("hair cards", () => {
 			false,
 		);
 		expect(bald.lods[0]!.points.length).toBe(0);
+	});
+
+	test("as tall and as wide as his hair is drawn", async () => {
+		const kit = await kitOf("curly");
+		const far = (drawn: number) => {
+			const P = cardsBuild(
+				scalpOf(() => 1, drawn),
+				kit,
+				"curly",
+				false,
+			).lods[0]!.points;
+			let most = 0;
+			for (let i = 0; i < cardPoints(P); i++) {
+				const p = cardPointAt(P, i);
+				if (p.y < C[1]) {
+					most = Math.max(most, Math.hypot(p.x - C[0], p.y - C[1]) - R);
+				}
+			}
+			return most;
+		};
+		expect(far(30)).toBeGreaterThan(22);
+		expect(far(30)).toBeLessThan(42);
+		expect(far(45)).toBeGreaterThan(far(30) + 8);
+		// (Never none of it.)
+		expect(far(0)).toBeGreaterThan(5);
 	});
 
 	test("mirrored as his drawing is", async () => {

@@ -632,23 +632,25 @@ export const runMs = (
 };
 
 // The pace (feet a second) to go for to cover L feet in `ms` from a pace of
-// v0, pulling up at the end - no faster than `most`.
+// v0, pulling up at the end - or going straight `on` at it - no faster than
+// `most`.
 export const paceFor = (
 	L: number,
 	ms: number,
 	v0 = 0,
 	most = Infinity,
 	effort = 1,
+	on = false,
 ): number => {
 	const cap = Math.min(most, 60);
-	if (runMs(L, cap, v0, effort) >= ms) {
+	if (runMs(L, cap, v0, effort, on ? cap : 0) >= ms) {
 		return cap;
 	}
 	let a = 0.5;
 	let b = cap;
 	for (let n = 0; n < 22; n++) {
 		const m = (a + b) / 2;
-		if (runMs(L, m, v0, effort) > ms) {
+		if (runMs(L, m, v0, effort, on ? m : 0) > ms) {
 			a = m;
 		} else {
 			b = m;

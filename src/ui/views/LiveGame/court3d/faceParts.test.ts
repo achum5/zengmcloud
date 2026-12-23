@@ -204,9 +204,18 @@ describe("faces.js parts as 3D objects", () => {
 			for (const id of ids) {
 				const one = kit.ids[id]!;
 				expect(one.lods, `${part} ${id}`).toEqual([]);
+				const dark = Math.max(...one.relief!.d);
+				if (part === "smileLine") {
+					// (No line cut beside his mouth at rest: a soft fold of his
+					// cheek - Alex, 12-23.)
+					expect(one.relief!.lo, `${part} ${id}`).toBeGreaterThan(-0.3);
+					expect(one.relief!.top, `${part} ${id}`).toBeGreaterThan(0.8);
+					expect(dark, `${part} ${id}`).toBeLessThan(25);
+					continue;
+				}
 				// (Down into his face along it, and shaded there.)
 				expect(one.relief!.lo, `${part} ${id}`).toBeLessThan(-0.3);
-				expect(Math.max(...one.relief!.d), `${part} ${id}`).toBeGreaterThan(40);
+				expect(dark, `${part} ${id}`).toBeGreaterThan(40);
 			}
 		}
 		// (Blush and freckles the color of his skin, not lines.)

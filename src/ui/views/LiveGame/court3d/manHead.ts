@@ -216,12 +216,14 @@ const AS_A_MAN = {
 // his cheekbones: `men` as men's are, `by` how much one man's differs from
 // the next's (356 NBA players' own pictures, measured 12-23 - their faces
 // 144 mm across, their jaws 131 at the mouth: what calipers find on men);
-// `drawn` and `off` the same of the heads faces.js draws. Its heads run in a
+// `drawn` the same of the heads faces.js draws. Its heads run in a
 // straight line from cheek to a chin half as wide as a man's, all the more
 // once the mouth is up where a man's is: laid on him as drawn, his jaw caved
-// in (Alex, 12-23). So his drawing says which man he is and not how wide a
-// jaw is: as far from the usual drawing's as his is, so far from the usual
-// man's - at his jaw, and at his chin.
+// in (Alex, 12-23). So his drawing says how he differs from the usual man,
+// not how wide a jaw is: at each height as much wider or narrower than the
+// usual drawing as he is, so much (`as`) wider or narrower than the usual
+// man - less and less the nearer the widest and narrowest of men (`most`:
+// so many times what one differs by, in and out).
 export const JAWS = {
 	mm: [145, 157, 170, 182, 190, 200, 205, 210, 215, 220, 225, 230],
 	men: [
@@ -236,15 +238,8 @@ export const JAWS = {
 		0.969, 0.948, 0.916, 0.872, 0.827, 0.723, 0.654, 0.571, 0.476, 0.375, 0.27,
 		0.12,
 	],
-	off: [
-		0.017, 0.023, 0.031, 0.041, 0.053, 0.076, 0.083, 0.081, 0.074, 0.059, 0.045,
-		0.04,
-	],
-	// (Where each of the two is read off his drawing, mm down him, and no
-	// further from the usual than so many times what one differs by.)
-	jaw: [170, 200],
-	chin: [205, 222],
-	most: 2,
+	as: 1.1,
+	most: [2.2, 3.2],
 	// (His cheekbones; from his own outline over to this under them.)
 	cheek: 122,
 	under: [120, 160],
@@ -291,29 +286,18 @@ export const laidOn = (
 	}
 	const wide = its > 0 ? his / its : 1;
 	const down = (v: number) => crown + (v / M.chin) * (chin - crown);
-	// (His jaw and his chin among those faces.js draws, and so among men's.)
+	// (His jaw and his chin among those faces.js draws, and so among men's:
+	// height by height - a square jaw's corners, a point of a chin.)
 	const drawn = through(JAWS.mm, JAWS.drawn);
-	const off = through(JAWS.mm, JAWS.off);
 	const men = through(JAWS.mm, JAWS.men);
 	const by = through(JAWS.mm, JAWS.by);
 	const cheeks = Math.max(1, half(down(JAWS.cheek)));
-	const among = ([a, b]: readonly [number, number]) => {
-		let sum = 0;
-		let k = 0;
-		for (let v = a; v <= b; v += 2) {
-			sum += (half(down(v)) / cheeks - drawn(v)) / off(v);
-			k++;
-		}
-		return Math.min(JAWS.most, Math.max(-JAWS.most, sum / k));
+	const jaw = (v: number) => {
+		const k = by(v);
+		const z = (JAWS.as * (half(down(v)) / cheeks - drawn(v))) / k;
+		const most = z < 0 ? JAWS.most[0] : JAWS.most[1];
+		return men(v) + k * most * Math.tanh(z / most);
 	};
-	const jawIs = among(JAWS.jaw);
-	const chinIs = among(JAWS.chin);
-	const jaw = (v: number) =>
-		men(v) +
-		by(v) *
-			(jawIs +
-				(chinIs - jawIs) *
-					smooth((v - JAWS.jaw[1]) / (JAWS.chin[1] - JAWS.jaw[1])));
 	// (Row by row, once: his outline as drawn, and as laid.)
 	const n = Math.max(1, Math.ceil(chin - crown));
 	const from = new Float32Array(n + 1);

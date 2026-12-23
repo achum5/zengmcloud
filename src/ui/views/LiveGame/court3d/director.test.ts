@@ -988,7 +988,9 @@ describe("3D director", () => {
 	// the shooter's line to the rim; 83% now).
 	test("a contested jumper is met from in front, either side of the floor", () => {
 		const off: { far: number[]; near: number[] } = { far: [], near: [] };
-		for (const seed of ["a", "b", "c"]) {
+		// (Eight games: in three, a side is ~40 of them, either side of the line
+		// as they come out.)
+		for (const seed of "abcdefgh") {
 			const { tl } = compile(seed);
 			const tracks = [...tl.tracks.values()];
 			for (const tr of tracks) {
@@ -1036,7 +1038,7 @@ describe("3D director", () => {
 				`${side}: ${list.map((deg) => deg.toFixed(0)).join(" ")}`,
 			);
 		}
-	}, 240_000);
+	}, 480_000);
 
 	// With the ball in play, at real speed, everybody is on the floor: a
 	// corner man spacing or drifting keeps his feet in - not stood behind

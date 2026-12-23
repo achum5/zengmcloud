@@ -4,7 +4,7 @@ import { evalBall, evalPlayer } from "./evaluate.ts";
 import { COURT_W } from "./geometry.ts";
 import { bodyOf } from "./poses.ts";
 import { compile } from "./testGame.ts";
-import { upOdds } from "./upWith.ts";
+import { raceOdds, upOdds } from "./upWith.ts";
 
 const body = bodyOf();
 
@@ -16,12 +16,15 @@ describe("3D outlets", () => {
 			// Who brings a trip up that ends in a shot is drawn from the odds NBA
 			// men had of it (see upWith.ts) - the man who won the ball often
 			// enough, the more so when the shot is his: he takes it up himself as
-			// often as those odds say. Any other trip, he gives it up.
+			// often as those odds say. So is any other trip (raceOdds: of NBA
+			// boards with no shot after them, one in three brought up by whoever
+			// had it) - a man who isn't a ball handler, less often than that.
 			let shots = 0;
 			let odds = 0;
 			let own = 0;
 			let boards = 0;
 			let carried = 0;
+			let race = 0;
 			// (Six games: one game's few boards swing the share by seed - on
 			// master 3 of 76 over the first three, 12 of 172 over the next
 			// six, six of them in one game.)
@@ -40,28 +43,28 @@ describe("3D outlets", () => {
 					const next = tl.beats[k + 1];
 					const shot = next && events[next.i];
 					let odd: number | undefined;
+					const five = [...tl.tracks.values()]
+						.filter((tr) => {
+							if (teamOf(tr.pid) !== teamOf(won)) {
+								return false;
+							}
+							const st = evalPlayer(tl, tr.pid, beat.actionStart);
+							return st.shown && st.y > 0;
+						})
+						.map((tr) => {
+							const p = byPid.get(tr.pid)!;
+							return {
+								pid: p.pid,
+								rank: POS_RANK[p.pos ?? ""] ?? 4,
+								pss: p.ratings?.pss,
+								skills: p.skills,
+							};
+						});
+					const at = five.findIndex((p) => p.pid === won);
+					assert.strictEqual(five.length, 5);
+					assert.isAtLeast(at, 0);
 					if (shot && String(shot.type).startsWith("fga")) {
 						const result = events[next.i + 1];
-						const five = [...tl.tracks.values()]
-							.filter((tr) => {
-								if (teamOf(tr.pid) !== teamOf(won)) {
-									return false;
-								}
-								const st = evalPlayer(tl, tr.pid, beat.actionStart);
-								return st.shown && st.y > 0;
-							})
-							.map((tr) => {
-								const p = byPid.get(tr.pid)!;
-								return {
-									pid: p.pid,
-									rank: POS_RANK[p.pos ?? ""] ?? 4,
-									pss: p.ratings?.pss,
-									skills: p.skills,
-								};
-							});
-						const at = five.findIndex((p) => p.pid === won);
-						assert.strictEqual(five.length, 5);
-						assert.isAtLeast(at, 0);
 						odd = upOdds(five, {
 							shooter: shot.pid as number,
 							made: /^(fg|tp)/.test(String(result?.type)),
@@ -71,8 +74,6 @@ describe("3D outlets", () => {
 						})[at]!;
 						shots += 1;
 						odds += odd;
-					} else {
-						boards += 1;
 					}
 					// Who has it as it goes over half court - live, not taken to
 					// the huddle at a timeout or the end of the period.
@@ -96,12 +97,14 @@ describe("3D outlets", () => {
 							prevX !== undefined &&
 							(prevX - COURT_W / 2) * (x - COURT_W / 2) < 0
 						) {
-							if (b.holder === won) {
-								if (odd === undefined) {
-									carried += 1;
-								} else {
-									own += 1;
-								}
+							// (No shot: of the trips that get over half court - fouled
+							// or lost before it, there is no telling.)
+							if (odd === undefined) {
+								boards += 1;
+								race += raceOdds(five, { won, stole: false })[at]!;
+								carried += b.holder === won ? 1 : 0;
+							} else if (b.holder === won) {
+								own += 1;
 							}
 							break;
 						}
@@ -109,8 +112,14 @@ describe("3D outlets", () => {
 					}
 				}
 			}
-			assert.isAtLeast(boards, 50);
-			assert.isAtMost(carried / boards, 0.1, `${carried} of ${boards}`);
+			assert.isAtLeast(boards, 35);
+			assert.isBelow(carried / boards, 0.34);
+			assert.closeTo(
+				carried / boards,
+				race / boards,
+				0.12,
+				`${carried} of ${boards}, by the odds ${race.toFixed(1)}`,
+			);
 			assert.isAtLeast(shots, 70);
 			assert.closeTo(
 				own / shots,
