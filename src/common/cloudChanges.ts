@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2070,
+		date: "2026-12-23",
+		text: "3D players' shoulders sit lower. With their arms down, their traps used to ride up toward their ears and hide their necks. Now they come out about where real NBA players' do, and still rise when a player raises his arms. Jerseys were refitted to match.",
+	},
+	{
 		n: 2069,
 		date: "2026-12-23",
 		text: "College schedules: schools no longer play a conference opponent three times. Conferences that changed size play the number of games real ones do (the new Pac-12: 16, everybody once at home and once away), home and away games come out even, and rematches are at least about two weeks apart. Starts with the next season's schedule.",
