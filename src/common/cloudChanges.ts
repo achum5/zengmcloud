@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2041,
+		n: 2042,
 		date: "2026-12-23",
 		text: "3D games open more like a real broadcast: two announcers talk with microphones on the floor while the teams warm up, and each team's star gets a close-up, then a full-screen card with his numbers and where they rank in the league, with team-colored wipes in between.",
+	},
+	{
+		n: 2041,
+		date: "2026-12-23",
+		text: "Several live 3D games at once on a computer look sharper: the small pictures are drawn with up to four times the detail, so faces, jerseys and numbers are clear instead of speckled.",
 	},
 	{
 		n: 2040,

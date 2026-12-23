@@ -1,5 +1,5 @@
 import { detailNow, detailTop } from "./detail.ts";
-import { dprHere } from "./here.ts";
+import { besideHere, dprHere } from "./here.ts";
 import {
 	askBeat,
 	beatKnown,
@@ -439,7 +439,12 @@ const CEIL_KEYS_WAS = [
 	"court3dCardBetter",
 	"court3dCardAwake",
 ];
-const ceilKey = (touch: boolean) => (touch ? CEIL_KEY : CEIL_KEY_COMPUTER);
+// (Found with several games' pictures drawn at once, theirs alone: kept with
+// the rest, one big game's was drawn no finer than four small ones could be,
+// for days.)
+const CEIL_KEY_BESIDE = "court3dCardBeside";
+const ceilKey = (touch: boolean) =>
+	touch ? CEIL_KEY : besideHere() ? CEIL_KEY_BESIDE : CEIL_KEY_COMPUTER;
 export const ceilKept = (place: string, touch = true): number => {
 	try {
 		for (const was of touch ? CEIL_KEYS_WAS : [...CEIL_KEYS_WAS, CEIL_KEY]) {
@@ -588,9 +593,49 @@ export const cardLooking = (res: CardRes, now: number): boolean =>
 // (see TRIAL_SHARE) - and only them: what is in the picture is made no finer
 // for it (see seenPx). (Not a computer's, whose card is not known to be so.)
 let sized: { px: number; most: number; sizes: readonly number[] } | undefined;
+// ONE OF SEVERAL GAMES UP AT ONCE ON A COMPUTER (on a thread of its own, see
+// courtHost.ts), FINER THAN THE SCREEN: a man in a picture 423 x 317 is some
+// 35 of a 1x screen's pixels tall, his number four of them wide - each drawn
+// once, whatever fell in the middle of it. So it is drawn with up to twice
+// the screen's pixels each way and laid on the page smoothed down: each of the
+// screen's the whole of what is in it. As many as a quarter of what one big
+// game's picture may have - four of them no more than that one - and none
+// over a screen that has two to each of the page's already. What is in it is
+// made no finer for it (see seenAt), and a card they are too many for goes
+// back to the screen's own, a size at a time (see adjustCard).
+const BESIDE_FINEST = 2;
+const BESIDE_SHARE = 1 / 4;
+// (Not worth it for less.)
+const BESIDE_LEAST = 1.15;
+let sizedBeside:
+	| { px: number; dpr: number; most: number; sizes: readonly number[] }
+	| undefined;
+const besideSizes = (px: number): readonly number[] => {
+	const dpr = dprHere();
+	const most = cardPixelsMost(false) * BESIDE_SHARE;
+	if (
+		sizedBeside?.px !== px ||
+		sizedBeside.dpr !== dpr ||
+		sizedBeside.most !== most
+	) {
+		const finest = Math.min(BESIDE_FINEST / dpr, Math.sqrt(most / px));
+		sizedBeside = {
+			px,
+			dpr,
+			most,
+			sizes:
+				finest < BESIDE_LEAST
+					? CARD_SCALES
+					: finest > BESIDE_LEAST ** 2
+						? [finest, Math.sqrt(finest), ...CARD_SCALES]
+						: [finest, ...CARD_SCALES],
+		};
+	}
+	return sizedBeside.sizes;
+};
 const sizesOf = (px: number, touch: boolean): readonly number[] => {
 	if (!touch) {
-		return CARD_SCALES;
+		return besideHere() ? besideSizes(px) : CARD_SCALES;
 	}
 	const most = cardPixelsMost(touch);
 	if (sized?.px !== px || sized.most !== most) {
@@ -960,10 +1005,12 @@ export const cardHeld = (res: CardRes, now: number) => {
 // screen's), however many it has. So many of the picture's pixels, as they
 // count for that.
 const SEEN_FINEST = 1.8;
+// (And a computer's finer than its screen, as if it had the screen's - see
+// besideSizes. `finer`: how many of its pixels to each of the screen's.)
 let seen = 1;
 export const seenPx = (px: number): number => px * seen;
-export const seenAt = (cssPx: number, touch: boolean) => {
-	seen = touch ? Math.min(1, SEEN_FINEST / cssPx) : 1;
+export const seenAt = (cssPx: number, touch: boolean, finer = 1) => {
+	seen = touch ? Math.min(1, SEEN_FINEST / cssPx) : 1 / Math.max(1, finer);
 };
 
 // THE CARD'S CANVAS, SIZED TO ITS PICTURE: `res`'s size of the screen's
@@ -1015,6 +1062,6 @@ export const sizeCard = (
 		laid.h = size.h;
 		layAt(canvas, size.w, size.h, lay);
 	}
-	seenAt(dpr * scale, touch);
+	seenAt(dpr * scale, touch, scale);
 	return { art: 1 / scale, dpr, fw, fh };
 };
