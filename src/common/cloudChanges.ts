@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1866,
+		n: 1867,
 		date: "2026-12-22",
 		text: "3D games: passes are thrown like NBA passes now, hard and on a line instead of floated. How fast each one goes comes from more than 4,000 real NBA passes, by distance, and better passers put more on it. Players also load the ball at the hip before they let it go.",
+	},
+	{
+		n: 1866,
+		date: "2026-12-22",
+		text: "3D games: defenders protect the rim. Whoever is right there on a layup, floater or dunk now goes up with the shooter, hands high, instead of standing and watching the ball go in.",
 	},
 	{
 		n: 1865,
