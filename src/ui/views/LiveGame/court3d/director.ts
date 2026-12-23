@@ -572,6 +572,8 @@ export type Act = {
 	// What he looks at while he does it: the rim he shoots at, the man he
 	// passes to.
 	look?: Pt;
+	// A pass with his eyes somewhere else: there (see flair.ts).
+	eyes?: Pt;
 	// Knocked over backwards up in the air by the man who came through him
 	// (see poster.ts): the way across the court, and how fast all of him goes
 	// over that way (degrees a second) - till he lands, and how long he takes
@@ -42629,7 +42631,7 @@ const playedOut = (
 		// (The ball into his hands where he is, whatever has put him there.)
 		ballMeetsHands(tl, from);
 		// (Each pass out of the hand that has it clear of the men in its way.)
-		passHands(tl, from);
+		passHands(tl, from, level);
 		return laid;
 	});
 const playsHere = (

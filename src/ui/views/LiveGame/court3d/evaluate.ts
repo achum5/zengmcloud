@@ -2974,6 +2974,11 @@ const PASSES = new Set<AnimName>([
 	"passBounceWide",
 	"passBehind",
 	"passNoLook",
+	"passWrap",
+	"passBounceWrap",
+	"passWhip",
+	"passTouch",
+	"passDump",
 ]);
 export const PASS_TURN = 250;
 const PASS_OWN_MS = 300;
@@ -14312,8 +14317,10 @@ const followOf = (
 		}
 		const act = actAt(tr, s.t0 - 1);
 		const shot = !("pid" in s.to) && s.to.z >= 6;
+		// (Flicked off the end of one arm out there: straight back in with it.)
 		if (
 			!act ||
+			FLICKED.has(act.anim) ||
 			!(shot
 				? PULLUP_SHOTS.has(act.anim) || TOUCH_SHOTS.has(act.anim)
 				: PASSES.has(act.anim))
@@ -14331,6 +14338,13 @@ const followOf = (
 	}
 	return undefined;
 };
+const FLICKED = new Set<AnimName>([
+	"passBehind",
+	"passNoLook",
+	"passWrap",
+	"passBounceWrap",
+	"passDump",
+]);
 // (Flipped up there with the one hand, his other out for his balance.)
 const TOUCH_SHOTS = new Set<AnimName>([
 	"hook",
@@ -15771,7 +15785,10 @@ const passLook = (
 	// before it goes; a fine one sees it late - and now and then throws it
 	// without a look at all.
 	const eyes = tl.passEyes?.get(pid) ?? 0;
-	if (eyes > NO_LOOK_FROM && t < pass.t0) {
+	// (Or has his eyes on somebody else through it: see flair.ts.)
+	const me = tl.tracks.get(pid);
+	const other = me && actAt(me, pass.t0 - 1)?.eyes;
+	if (!other && eyes > NO_LOOK_FROM && t < pass.t0) {
 		const x = Math.sin(pid * 12.9898 + pass.t0 * 0.0137) * 43758.5453;
 		if (
 			x - Math.floor(x) <
@@ -15790,7 +15807,7 @@ const passLook = (
 					smooth01(since / set),
 				)
 			: 1 - smooth01((t - pass.t0) / PASS_LOOK_OFF);
-	const at = spotAt(to, Math.min(t, pass.t0));
+	const at = other ?? spotAt(to, Math.min(t, pass.t0));
 	const rel =
 		(wrapAngle(Math.atan2(at.y - here.y, at.x - here.x) - yaw) * 180) / Math.PI;
 	const a = Math.abs(rel);
@@ -17235,6 +17252,10 @@ const STRIDE_ACTS = new Set<AnimName>([
 	"passBounceWide",
 	"passBehind",
 	"passNoLook",
+	"passWrap",
+	"passBounceWrap",
+	"passWhip",
+	"passTouch",
 	"reach",
 	"reachSwipe",
 	"poke",
