@@ -4319,3 +4319,39 @@ test("matching a perimeter catch cannot force a faster approach to the plant", (
 	assert.strictEqual(first.v0, undefined);
 	assert.isAbove(handler.moves[2]!.t0, 2800);
 });
+
+test("pressure on the incoming catch cannot cancel an independent planted restart", () => {
+	for (const blocked of [false, true]) {
+		const handler = track([
+			run(0, 1000, 64, 58),
+			{ ...run(1000, 2800, 58, 48), anim: "dribble", v0: 5.6, v1: 0 },
+			{ ...run(2800, 7400, 48, 22), anim: "dribble", v0: 0, v1: 4.8 },
+		], [act(800, 1000, "catch")]);
+		const before = structuredClone(handler.moves);
+		const trailer = track([run(0, 1000, 65.6, 59.6)]);
+		trailer.pid = 2;
+		trailer.team = 1;
+		const tracks = new Map([[1, handler], [2, trailer]]);
+		if (blocked) {
+			const help = track([{
+				...run(2800, 5200, 48, 48),
+				from: { x: 48, y: 14 }, to: { x: 48, y: 26 }, anim: "shuffle",
+			}]);
+			assert.isAbove(48 - spotAt(handler, 4000).x, 1.5);
+			help.pid = 3;
+			help.team = 1;
+			tracks.set(3, help);
+		}
+		assert.strictEqual(throughDrives(tracks), blocked ? 0 : 1);
+		assert.deepEqual(handler.moves.slice(0, 2), before.slice(0, 2));
+		const restart = handler.moves[2]!;
+		if (blocked) {
+			assert.deepEqual(restart, before[2]);
+		} else {
+			assert.isAbove(restart.t0, 2800);
+			assert.strictEqual(restart.t1, 7400);
+			assert.strictEqual(restart.v1, 4.8);
+		}
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});

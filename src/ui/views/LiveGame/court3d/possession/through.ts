@@ -3940,12 +3940,6 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			const m = moves[i]!;
 			const prev = moves[i - 1];
 			const carry = runningCatch(tr, prev, m);
-			// Matching the catch speed can change either side of the catch
-			// even when the clock stays fixed. Check only changed strides.
-			if (carry && prev && prev.v1 !== carry &&
-				!driveStrideClear(tracks, tr, { ...prev, v1: carry })) {
-				continue;
-			}
 			if (
 				m.anim !== "dribble" ||
 				// Staged ramps already integrate their endpoint speeds over time.
@@ -3988,6 +3982,13 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				}
 				L += len(o);
 				j = k + 1;
+			}
+			// Find the next plant before checking the incoming stride. A
+			// blocked catch adjustment only vetoes movement up to that stop.
+			if (carry && prev && prev.v1 !== carry &&
+				!driveStrideClear(tracks, tr, { ...prev, v1: carry })) {
+				i = j;
+				continue;
 			}
 			// The catch can still match on the original clock when a plant
 			// splits off the downhill drive or a later cut prevents retiming.
