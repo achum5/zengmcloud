@@ -1,42 +1,38 @@
 import { useEffect, useState } from "react";
 import { toWorker } from "../../util/toWorker.ts";
 import { helpers } from "../../util/helpers.ts";
-import { formatGameDate } from "../../../common/calendarDates.ts";
 import { useLocal } from "../../util/local.ts";
 import { usePlayerFace } from "../../util/playerFaces.ts";
 import { PlayerPicture } from "../../components/PlayerPicture.tsx";
+import { TeamLogoInline } from "../../components/TeamLogoInline.tsx";
+import { treeLeft, treeRows, type TreeLine } from "./treeRows.ts";
 import type {
 	TradeTree as Tree,
 	TreeAsset,
-	TreeEnd,
-	TreeTrade,
 	getTradeTrees,
 } from "../../../worker/util/tradeTree.ts";
 
-// THE TRADE TREE: what each team ended up with because of this trade - what
-// it got, what it later turned those into, and so on, to where each branch
-// ends. Worked out after the page is up, and shown only when something from
-// the trade was traded on.
+// THE TRADE TREE: what each team ended up with because of this trade. First
+// who and what it still has from it, then everything that came of it, a line
+// each: what it got, what it later turned those into, and so on, to where
+// each branch ends. Worked out after the page is up, and shown only when
+// something from the trade was traded on.
+
+// (Spelled out, so that the production CSS keeps them.)
+const LINE_CLASS: Record<TreeLine, string> = {
+	none: "tt-line",
+	through: "tt-line tt-line-through",
+	tee: "tt-line tt-line-tee",
+	elbow: "tt-line tt-line-elbow",
+};
 
 type Data = Awaited<ReturnType<typeof getTradeTrees>>;
-
-const Logo = ({ tid }: { tid: number }) => {
-	const { teamInfoCache } = useLocal(["teamInfoCache"]);
-	const t = teamInfoCache[tid];
-	const url = t?.imgURLSmall ?? t?.imgURL;
-	return url ? <img className="tt-logo" src={url} alt="" /> : null;
-};
 
 const Face = ({ pid }: { pid: number }) => {
 	const { lid } = useLocal(["lid"]);
 	const face = usePlayerFace(pid, undefined, lid);
 	return (
-		<a
-			className="tt-face"
-			href={helpers.leagueUrl(["player", pid])}
-			tabIndex={-1}
-			aria-hidden="true"
-		>
+		<span className="tt-face" aria-hidden="true">
 			{face && (face.face || face.imgURL) ? (
 				<PlayerPicture
 					face={face.face}
@@ -47,167 +43,164 @@ const Face = ({ pid }: { pid: number }) => {
 					lazy
 				/>
 			) : null}
-		</a>
+		</span>
 	);
 };
 
-const pickLine = (asset: TreeAsset) => {
-	const pick = asset.pick;
-	if (!pick) {
-		return null;
-	}
-	const from = pick.abbrev ? `, from ${pick.abbrev}` : "";
-	if (asset.pid !== undefined && pick.pick !== undefined) {
-		return `${pick.season} ${helpers.draftSlot(pick.round, pick.pick)}${from}`;
-	}
-	return pick.abbrev ? `From ${pick.abbrev}` : null;
+// "2030 1st (WAS)"
+const pickName = ({ name, pick }: TreeAsset) =>
+	pick?.abbrev ? `${name} (${pick.abbrev})` : name;
+
+const Left = ({ tree }: { tree: Tree }) => {
+	const { players, picks } = treeLeft(tree.got);
+	return (
+		<div className="tt-left">
+			<div className="tt-label">
+				{players.length + picks.length > 0 ? "Still has" : "Nothing left"}
+			</div>
+			{players.length > 0 ? (
+				<div className="tt-men">
+					{players.map((asset) => (
+						<a
+							key={asset.key}
+							className="tt-man"
+							href={helpers.leagueUrl(["player", asset.pid!])}
+						>
+							<Face pid={asset.pid!} />
+							<span>{asset.name}</span>
+						</a>
+					))}
+				</div>
+			) : null}
+			{picks.length > 0 ? <div>{picks.map(pickName).join(", ")}</div> : null}
+		</div>
+	);
 };
 
-const End = ({ end, abbrev }: { end: TreeEnd; abbrev: string }) => {
+const Deal = ({
+	abbrev,
+	eid,
+	season,
+}: {
+	abbrev: string;
+	eid: number;
+	season: number;
+}) => (
+	<>
+		Traded to{" "}
+		<a href={helpers.leagueUrl(["trade_summary", eid])}>
+			{abbrev}, {season}
+		</a>
+	</>
+);
+
+const End = ({
+	asset: { end },
+	elsewhere,
+}: {
+	asset: TreeAsset;
+	elsewhere: boolean;
+}) => {
 	switch (end.type) {
 		case "still":
-			return <span className="tt-end tt-end-still">On {abbrev} now</span>;
-		case "retired":
-			return <span className="tt-end">Retired {end.season}</span>;
-		case "signed":
-			return (
-				<span className="tt-end">
-					Signed with {end.abbrev}, {end.season}
-				</span>
-			);
-		case "released":
-			return <span className="tt-end">Released</span>;
+			return <span className="tt-still">Still on team</span>;
 		case "pick":
-			return <span className="tt-end tt-end-still">Not used yet</span>;
+			return <span className="tt-still">Not used yet</span>;
+		case "retired":
+			return `Retired, ${end.season}`;
+		case "signed":
+			return `Left for ${end.abbrev}, ${end.season}`;
+		case "released":
+			return "Released";
 		case "tradedWith":
 			return (
-				<span className="tt-end">
-					Traded with {end.name}
-					<span className="tt-up"> ↑</span>
-				</span>
+				<>
+					<Deal {...end} />
+					{elsewhere ? ` with ${end.name}` : null}
+				</>
 			);
+		case "traded": {
+			const { alsoSent, got } = end.trade;
+			return (
+				<>
+					<Deal {...end.trade} />{" "}
+					{alsoSent.length > 0 ? (
+						<span className="tt-others" title={alsoSent.join(", ")}>
+							with {alsoSent.length}{" "}
+							{alsoSent.length === 1 ? "other" : "others"}
+						</span>
+					) : null}
+					{got.length === 0 ? " for nothing" : null}
+				</>
+			);
+		}
 		default:
 			return null;
 	}
 };
 
-const Deal = ({ trade }: { trade: TreeTrade }) => (
-	<div className="tt-deal">
-		<Logo tid={trade.tid} />
-		<span>
-			{trade.alsoSent.length > 0 ? (
-				<>Traded with {trade.alsoSent.join(", ")} to </>
-			) : (
-				"Traded to "
-			)}
-			<a href={helpers.leagueUrl(["trade_summary", trade.eid])}>
-				{trade.abbrev}{" "}
-				{trade.date !== undefined
-					? `on ${formatGameDate(trade.date, "withYear")}`
-					: `in ${trade.season}`}
-			</a>{" "}
-			for
-		</span>
-	</div>
-);
-
-const Node = ({
-	asset,
-	abbrev,
-	stat,
-}: {
-	asset: TreeAsset;
-	abbrev: string;
-	stat: string;
-}) => {
-	const sub = pickLine(asset);
-	const traded = asset.end.type === "traded" ? asset.end.trade : undefined;
+const Side = ({ tree, stat }: { tree: Tree; stat: string }) => {
+	const { teamInfoCache } = useLocal(["teamInfoCache"]);
+	const t = teamInfoCache[tree.tid];
 	return (
-		<li className="tt-node">
-			<div className="tt-asset">
-				{asset.pid !== undefined ? (
-					<Face pid={asset.pid} />
-				) : (
-					<span className="tt-pick" aria-hidden="true">
-						{asset.pick ? helpers.ordinal(asset.pick.round) : "?"}
-					</span>
-				)}
-				<div className="tt-main">
-					<div className="tt-name">
-						{asset.pid !== undefined ? (
-							<a href={helpers.leagueUrl(["player", asset.pid])}>
-								{asset.name}
-							</a>
-						) : (
-							`${asset.name} round pick`
-						)}
-					</div>
-					{sub ? <div className="tt-sub">{sub}</div> : null}
-					<End end={asset.end} abbrev={abbrev} />
+		<section className="tt-side">
+			<div className="tt-head">
+				<TeamLogoInline
+					imgURL={t?.imgURL}
+					imgURLSmall={t?.imgURLSmall}
+					size={32}
+				/>
+				<h3 className="tt-team">
+					{tree.region} {tree.name}
+				</h3>
+				<div className="tt-total">
+					{helpers.roundStat(tree.stat, "ws")} {stat}
 				</div>
-				{asset.stat !== undefined ? (
-					<div className="tt-stat">
-						<b>{helpers.roundStat(asset.stat, "ws")}</b>
-						<span>{stat}</span>
-					</div>
-				) : null}
 			</div>
-			{traded ? (
-				<div className="tt-branch">
-					<Deal trade={traded} />
-					<Kids assets={traded.got} abbrev={abbrev} stat={stat} />
-				</div>
-			) : null}
-		</li>
+			<Left tree={tree} />
+			<ul className="tt-rows">
+				{treeRows(tree.got).map(({ assets, elsewhere, lines }, i) => {
+					const [asset] = assets;
+					const drafted =
+						asset.pid !== undefined && asset.pick?.pick !== undefined
+							? `${asset.pick.season} ${helpers.draftSlot(asset.pick.round, asset.pick.pick)}`
+							: undefined;
+					return (
+						<li key={i} className="tt-row">
+							{lines.map((line, j) => (
+								<span key={j} className={LINE_CLASS[line]} />
+							))}
+							<div
+								className={
+									assets.length > 1 ? "tt-what tt-what-several" : "tt-what"
+								}
+							>
+								<div className="tt-name">
+									{asset.pid !== undefined ? (
+										<a href={helpers.leagueUrl(["player", asset.pid])}>
+											{asset.name}
+										</a>
+									) : (
+										assets.map(pickName).join(", ")
+									)}
+									{drafted ? <span className="tt-slot">{drafted}</span> : null}
+								</div>
+								<div className="tt-end">
+									<End asset={asset} elsewhere={elsewhere} />
+								</div>
+							</div>
+							<div className="tt-stat">
+								{asset.stat !== undefined
+									? helpers.roundStat(asset.stat, "ws")
+									: null}
+							</div>
+						</li>
+					);
+				})}
+			</ul>
+		</section>
 	);
 };
-
-const Kids = ({
-	assets,
-	abbrev,
-	stat,
-}: {
-	assets: TreeAsset[];
-	abbrev: string;
-	stat: string;
-}) =>
-	assets.length === 0 ? (
-		<ul className="tt-kids">
-			<li className="tt-node">
-				<div className="tt-asset tt-nothing">Nothing</div>
-			</li>
-		</ul>
-	) : (
-		<ul className="tt-kids">
-			{assets.map((asset) => (
-				<Node key={asset.key} asset={asset} abbrev={abbrev} stat={stat} />
-			))}
-		</ul>
-	);
-
-const TreeCard = ({ tree, stat }: { tree: Tree; stat: string }) => (
-	<section className="lh-card tt-card">
-		<div className="tt-root">
-			<Logo tid={tree.tid} />
-			<div className="tt-root-main">
-				<h3 className="tt-root-title">{tree.abbrev}'s side</h3>
-				<div className="tt-root-sub">
-					{tree.players} {tree.players === 1 ? "player" : "players"}
-					{tree.trades > 0
-						? ` · ${tree.trades} more ${tree.trades === 1 ? "trade" : "trades"}`
-						: null}
-				</div>
-			</div>
-			<div className="tt-stat tt-root-stat">
-				<b>{helpers.roundStat(tree.stat, "ws")}</b>
-				<span>
-					{stat} with {tree.abbrev}
-				</span>
-			</div>
-		</div>
-		<Kids assets={tree.got} abbrev={tree.abbrev} stat={stat} />
-	</section>
-);
 
 const TradeTree = ({ eid, stat }: { eid: number; stat: string }) => {
 	const { gameSimInProgress } = useLocal(["gameSimInProgress"]);
@@ -239,7 +232,7 @@ const TradeTree = ({ eid, stat }: { eid: number; stat: string }) => {
 			<h2>Trade tree</h2>
 			<div className="tt-cols">
 				{trees.map((tree) => (
-					<TreeCard key={tree.tid} tree={tree} stat={stat} />
+					<Side key={tree.tid} tree={tree} stat={stat} />
 				))}
 			</div>
 		</div>

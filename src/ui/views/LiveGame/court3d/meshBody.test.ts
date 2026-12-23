@@ -533,12 +533,13 @@ describe("mesh bodies", () => {
 			out += Math.max(...us) < 0 ? 1 : 0;
 		}
 		// Most of his trunk; a ring of faces at its edges; his shoulders and
-		// the top of his chest out of it.
+		// the top of his chest out of it (his back's top under it: his collar
+		// goes round the foot of his neck - tools/court3d-body/nape.py).
 		const trunk = m.kind.reduce((n, k) => n + (k === torso ? 1 : 0), 0);
 		expect(hid).toBeGreaterThan(trunk * 0.6);
 		expect(part).toBeGreaterThan(40);
 		expect(part).toBeLessThan(260);
-		expect(out).toBeGreaterThan(40);
+		expect(out).toBeGreaterThan(25);
 	});
 
 	test("his uniform's shorts as long as his season's", () => {

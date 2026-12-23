@@ -80,6 +80,7 @@ import {
 	extrasLookOf,
 	floorScreens,
 	tableLookOf,
+	tablePeopleOf,
 } from "../scene.ts";
 import { warmupLook } from "../warmup.ts";
 import { FACE_LIFT } from "../sculpt.ts";
@@ -2044,7 +2045,7 @@ export const prepGpu = (
 			if (people) {
 				const here = everybody(
 					seated ? f.arena.courtside?.fans : undefined,
-					tabled ? f.arena.table?.solid : undefined,
+					tabled ? tablePeopleOf(f) : undefined,
 					rows > 0 ? stands!.front : undefined,
 				);
 				peopleDraw(gl, people, here, m, courtsideNow(f), {
