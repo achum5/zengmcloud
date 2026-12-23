@@ -4822,7 +4822,9 @@ export const spliceFloor = (
 				};
 				let after = wayDown();
 				spotAt = (t: number): Pt => {
-					if (way && t <= go) {
+					// (The moment he goes, on his leg already: it starts where he has
+					// got to, which his way before it may be well off.)
+					if (way && t < go) {
 						return way(t);
 					}
 					if (t <= top) {
