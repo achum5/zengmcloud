@@ -3096,6 +3096,8 @@ const wayOn = (
 		};
 	};
 };
+// (As fast as a man goes flat out, ft/s.)
+const FLAT_OUT = 28;
 const intoHisJump = (
 	tl: CourtTimeline,
 	win: ShotWindow,
@@ -3211,12 +3213,13 @@ const intoHisJump = (
 	};
 	const from = Math.max(first, d0 - intoSpotFor(Math.hypot(dp.x, dp.y), pace));
 	const W = d0 - from;
-	for (const f of inWin) {
+	const was: Pt[] = inWin.map((f) => ({ x: f.p[k]![1], y: f.p[k]![2] }));
+	const to = inWin.map((f, n): Pt => {
 		const t = at(f);
+		const q = was[n]!;
 		if (t <= from) {
-			continue;
+			return q;
 		}
-		const q = f.p[k]!;
 		let x: number;
 		let y: number;
 		if (t >= up) {
@@ -3231,9 +3234,52 @@ const intoHisJump = (
 			const s = (t - from) / W;
 			const h01 = s * s * (3 - 2 * s);
 			const h11 = s * s * (s - 1) * (W / 1000);
-			x = q[1] + dp.x * h01 + dv.x * h11;
-			y = q[2] + dp.y * h01 + dv.y * h11;
+			x = q.x + dp.x * h01 + dv.x * h11;
+			y = q.y + dp.y * h01 + dv.y * h11;
 		}
+		return { x, y };
+	});
+	// (Too little time to be there and pull up, off to beat the clock from far
+	// out: only as much of that as leaves him no quicker than a man goes flat
+	// out, the rest of his run still on him as he lets it go.)
+	const goes = (much: number): number => {
+		let most = 0;
+		for (let n = 1; n < to.length; n++) {
+			const a = was[n - 1]!;
+			const b = was[n]!;
+			const c = to[n - 1]!;
+			const d = to[n]!;
+			most = Math.max(
+				most,
+				(Math.hypot(
+					(b.x - a.x) * (1 - much) + (d.x - c.x) * much,
+					(b.y - a.y) * (1 - much) + (d.y - c.y) * much,
+				) *
+					1000) /
+					Math.max(1, at(inWin[n]!) - at(inWin[n - 1]!)),
+			);
+		}
+		return most;
+	};
+	const most = Math.max(FLAT_OUT, goes(0));
+	let much = 1;
+	if (goes(1) > most) {
+		let lo = 0;
+		for (let n = 0; n < 6; n++) {
+			const mid = (lo + much) / 2;
+			if (goes(mid) <= most) {
+				lo = mid;
+			} else {
+				much = mid;
+			}
+		}
+		much = lo;
+	}
+	for (const [n, f] of inWin.entries()) {
+		const a = was[n]!;
+		const b = to[n]!;
+		const x = a.x + (b.x - a.x) * much;
+		const y = a.y + (b.y - a.y) * much;
 		f.p = f.p.map((p, j) => (j === k ? [p[0], x, y, p[3], p[4], p[5]] : p));
 	}
 };
