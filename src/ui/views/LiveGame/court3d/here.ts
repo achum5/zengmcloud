@@ -10,6 +10,9 @@ export type Here = {
 	dpr: number;
 	coarse: boolean;
 	build: string;
+	// One of several games up side by side, on a thread of its own: a small
+	// picture (see detail.ts BESIDE_STEPS, pace.ts).
+	beside?: boolean;
 };
 
 let told: Here | undefined;
@@ -61,6 +64,9 @@ export const dprHere = (): number => {
 
 // Pointed at by a finger (a phone, a tablet).
 export const coarseHere = (): boolean => (told ? told.coarse : fingerNow());
+
+// One of several games up, on a thread of its own.
+export const besideHere = (): boolean => told?.beside ?? false;
 
 // This build (see tools/build/generateVersionNumber.ts).
 export const buildHere = (): string =>
