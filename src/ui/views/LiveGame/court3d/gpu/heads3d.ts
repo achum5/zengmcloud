@@ -318,6 +318,44 @@ vec3 rigLid(vec3 q, float lid) {
 	float z1 = rigBallZ(xy - b.xy, b.w, iris);
 	return vec3(xy, q.z + (z1 - z0 + abs(dv) * ${RIG.lid.lift.toFixed(3)}) * lid);
 }
+// (What is seen of his eyeball: no more of it than his lids are open now - as
+// far under their edges as it was - or his cheek pushed up over what they had
+// covered of it leaves it bare under them.)
+vec3 rigBall(vec3 q) {
+	int i = rigEyeOf(q.xy);
+	vec2 tv = rigEyeAt(i, q.xy);
+	float t = clamp(tv.x, 0.0, 1.0);
+	vec2 now = rigLidsNow(i, t);
+	float hu = rigLidEdge(i, 0, t);
+	float hl = rigLidEdge(i, 1, t);
+	float v = min(max(tv.y, now.y - max(-hl - tv.y, 0.0)), max(now.x, now.y) + max(tv.y - hu, 0.0));
+	vec2 xy = q.xy + rigEyeUp(i) * (v - tv.y);
+	vec4 b = uEye[i];
+	float iris = i == 0 ? uIris[0] : uIris[1];
+	return b.w <= 0.0 ? q
+		: vec3(xy, q.z + rigBallZ(xy - b.xy, b.w, iris) - rigBallZ(q.xy - b.xy, b.w, iris));
+}
+// (His skin under and over his lids never up over their edges as they are,
+// whatever his cheeks and his brows do: pressed together there, a point so
+// far off an edge at rest no less than a part of it off it now.)
+const float RIG_PRESS = 0.35;
+vec2 rigPress(vec2 q, vec2 p) {
+	int i = rigEyeOf(q);
+	vec4 e = uRig[4 + i];
+	float wide = distance(e.xy, e.zw);
+	if (wide < 1.0 || distance(q, (e.xy + e.zw) * 0.5) > wide * 1.2) {
+		return p;
+	}
+	vec2 tv = rigEyeAt(i, q);
+	float t = clamp(tv.x, 0.0, 1.0);
+	float past = abs(tv.x - t) * wide;
+	vec2 now = rigLidsNow(i, t);
+	float v = rigEyeAt(i, p).y;
+	float to = tv.y < 0.0
+		? min(v, now.y + past - max(-tv.y - rigLidEdge(i, 1, t), 0.0) * RIG_PRESS)
+		: max(v, now.x - past + max(tv.y - rigLidEdge(i, 0, t), 0.0) * RIG_PRESS);
+	return p + rigEyeUp(i) * (to - v);
+}
 // The shade of his cap's peak on a point of his head below its band, q
 // (faces.js units, see capGeo.ts): of the light from all round, as much
 // as it hides of the sky in front of him; of the lights over him (key,
@@ -358,13 +396,16 @@ void main() {
 	}
 	// (His eyeballs as they are: they turn in him - see FRAG.)
 	if (abs(aBack - ${PART3D.ball.toFixed(2)}) < 0.05) {
-		vP = q;
+		vP = rigBall(q);
 		vAx = vec3(1.0, 0.0, 0.0);
 		vAy = vec3(0.0, 1.0, 0.0);
 		vRig = vec4(0.0);
 	} else {
 		float turn;
 		rigFrame(q, much, vP, vAx, vAy, turn);
+		if (uRig[18].w > 0.5 && rigFront(q) > 0.0) {
+			vP.xy = rigPress(aPos.xy, vP.xy);
+		}
 		// (His lids never into his eyeballs, whatever his cheeks do.)
 		if (abs(aBack - ${PART3D.lid.toFixed(2)}) < 0.02) {
 			int i = rigEyeOf(q.xy);
@@ -387,7 +428,7 @@ void main() {
 	vUv = aUv;
 	vBack = aBack;
 	vFace = aNor.z;
-	vQ = aPos;
+	vQ = abs(aBack - ${PART3D.ball.toFixed(2)}) < 0.05 ? vP : aPos;
 	float c = cos(uAt.w);
 	float s = sin(uAt.w);
 	gl_Position = uView * vec4(
