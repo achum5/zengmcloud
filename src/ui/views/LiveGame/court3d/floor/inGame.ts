@@ -5695,6 +5695,11 @@ export const spliceFloor = (
 					delete act.caught;
 					if (act.anim === "dunk1" && lobBoth(win.shooter, R)) {
 						act.anim = "dunk";
+						// (Both of them down there with it, so both on the rim.)
+						if (act.rim) {
+							const { at, grip } = act.rim;
+							act.rim = { at, grip };
+						}
 					}
 					if (hisCatch) {
 						const { acts } = tl.tracks.get(win.shooter)!;
