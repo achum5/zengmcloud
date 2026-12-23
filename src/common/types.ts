@@ -42,6 +42,7 @@ import type { Hurt } from "./hurtGear.ts";
 import type { PlayerGear, TeamGear } from "./playerGear.ts";
 import type { RealShoe } from "./realShoes.ts";
 import type { RealBalls } from "./realBall.ts";
+import type { RealTrophyShapes } from "./realTrophyShapes.ts";
 import type { ReactNode } from "react";
 import type { LiveGameChatMessage } from "./liveGameChat.ts";
 import type { RecapReel } from "./recapReel.ts";
@@ -1394,6 +1395,9 @@ export type GameAttributesLeague = {
 	// The real game balls Real Team Info lists, by the season each came in
 	// (see common/realBall.ts): the 3D game's ball for a game's season.
 	realBalls: RealBalls;
+	// And the championship trophy's shapes, by the season each came in (see
+	// common/realTrophyShapes.ts): the 3D game's, as a title is won.
+	realTrophyShapes: RealTrophyShapes;
 	aiTradesFactor: number;
 	allStarGame: number | null;
 	allStarNum: number;

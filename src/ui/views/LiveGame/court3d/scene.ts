@@ -1,5 +1,7 @@
 import type { CourtInk } from "../../../../common/courtInks.ts";
 import type { Person } from "./courtsidePeople.ts";
+import type { TitleStage } from "./titleTimes.ts";
+import type { TrophyShape } from "./trophyShape.ts";
 import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
 import {
 	ballAtRim,
@@ -40,6 +42,7 @@ import {
 	hoopRing,
 } from "./arena.ts";
 import { isJumperAnim } from "./jumpers.ts";
+import type { Confetti } from "./gpu/confetti.ts";
 import type { PropsLook, StoodOut } from "./gpu/props.ts";
 import {
 	drawJumbotron,
@@ -143,7 +146,7 @@ import {
 	type Blend,
 	type PlayerState,
 } from "./evaluate.ts";
-import { lightness, type Look, shade } from "./figure.ts";
+import { lightness, type Look, rgbOf, shade } from "./figure.ts";
 import {
 	BENCH_SAT,
 	benchLife,
@@ -953,6 +956,16 @@ export type Frame = {
 	// they are first seen (see gpu/heads3d.ts headsAhead).
 	crewAll?: ReadonlyMap<number, { look: Look }>;
 	flashes?: Pt3[];
+	// A title won, the trophy to be presented or being presented (see
+	// titleStage.ts): what the trophy is, whether they are on the stage now,
+	// and a college one's wall behind them.
+	title?: {
+		stage: TitleStage;
+		t: number;
+		on: boolean;
+		trophy: TrophyShape;
+		wall?: PicCanvas;
+	};
 	// Each side's colors [road, home] (main, trim), for the lights swept over
 	// the floor at the starting lineups.
 	teamColors?: [string, string][];
@@ -2980,6 +2993,50 @@ const STRIP_LEAST = 0.9;
 const STRIP_NEAR = 11;
 // Its side turned from the light.
 const STRIP_DARK = -0.28;
+// (Whose it is, theirs: the side the game has it for.)
+export const confettiColors = (
+	f: Pick<Frame, "tl" | "moment" | "teamColors">,
+): string[] => {
+	const side = recentFx(f.tl, f.moment.t, ["confetti"], 30 * 60_000)?.team ?? 1;
+	return [
+		...(f.teamColors?.[side] ?? DEFAULT_TEAM_COLORS[side]!),
+		"#ffffff",
+		"#f5cf4a",
+	];
+};
+// All of it there is at the moment, as the card draws it (see
+// gpu/confetti.ts): what went up, how long since. (Asked for before any of
+// it has: none of it out of the cannons yet - its programs made ready.)
+const CONFETTI_AHEAD_MS = 40_000;
+export const confettiOf = (
+	f: Pick<Frame, "tl" | "moment" | "teamColors">,
+): Confetti[] => {
+	const { t } = f.moment;
+	const out: Confetti[] = [];
+	const from = f.tl.clips?.findLast((c) => c <= t) ?? -Infinity;
+	for (let i = f.tl.fx.length - 1; i >= 0; i--) {
+		const fx = f.tl.fx[i]!;
+		if (fx.t < t - 30 * 60_000 || fx.t < from) {
+			break;
+		}
+		if (fx.kind !== "confetti" || fx.t > t + CONFETTI_AHEAD_MS) {
+			continue;
+		}
+		const own =
+			f.teamColors?.[fx.team ?? 1] ?? DEFAULT_TEAM_COLORS[fx.team ?? 1]!;
+		out.push({
+			t: (t - fx.t) / 1000,
+			share: fx.share ?? 1,
+			seed: i * 65_537,
+			colors: new Float32Array(
+				[own[0], "#f7f7f5", own[1], "#e9bd4b"].flatMap((c) =>
+					rgbOf(c).map((x) => x / 255),
+				),
+			),
+		});
+	}
+	return out;
+};
 const drawConfetti = (
 	ctx: PicPen,
 	cam: Camera,
@@ -3621,6 +3678,8 @@ export const overlays = (
 	// (The board over center court drawn by the card - see
 	// gpu/scoreboard.ts - not here.)
 	boardOnCard = false,
+	// (The confetti too - see gpu/confetti.ts.)
+	confettiOnCard = false,
 ): FrameItem[] => {
 	const { cam, tl, arena } = f;
 	const { t, players, ball } = f.moment;
@@ -3629,12 +3688,8 @@ export const overlays = (
 	const H = cam.viewH;
 	const all: [number, number, number, number] = [0, 0, W, H];
 	const out: FrameItem[] = [];
-	const confetti = [
-		...(f.teamColors?.[1] ?? DEFAULT_TEAM_COLORS[1]!),
-		"#ffffff",
-		"#f5cf4a",
-	];
-	if (recentFx(tl, t, ["confetti"], 30 * 60_000)) {
+	const confetti = confettiColors(f);
+	if (!confettiOnCard && recentFx(tl, t, ["confetti"], 30 * 60_000)) {
 		out.push({
 			depth: 0,
 			// (Drawn by the card: on the page's sheet, all of the picture sent
@@ -3958,11 +4013,7 @@ export const drawFrame = (f: Frame) => {
 		drawGlints(painter, cam);
 	}
 	drawDroppedTops(ctx, cam, tl, t, f.warmups);
-	const confetti = [
-		...(f.teamColors?.[1] ?? DEFAULT_TEAM_COLORS[1]!),
-		"#ffffff",
-		"#f5cf4a",
-	];
+	const confetti = confettiColors(f);
 	drawConfetti(ctx, cam, tl, t, confetti, false);
 
 	const crew = crewAll.filter((c) => !atTable(c.st.pid));

@@ -395,6 +395,7 @@ export const KEPT = new Set([
 	"lastFtShooter",
 	"outOffMiss",
 	"interview",
+	"titleStage",
 	// (A college game's chairs kept for its assistant coaches, and its
 	// handshake line - see handshake.ts.)
 	"kept",
@@ -1292,6 +1293,9 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 	}
 	if (b.interview) {
 		out.interview = b.interview;
+	}
+	if (b.title) {
+		out.title = b.title;
 	}
 	if (b.line) {
 		out.line = b.line;

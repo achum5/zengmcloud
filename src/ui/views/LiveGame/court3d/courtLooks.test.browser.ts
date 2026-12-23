@@ -43,6 +43,8 @@ const looksOf = (o: Partial<LooksOf> = {}): LooksOf => ({
 	boardAds: undefined,
 	ownScene: false,
 	roster,
+	title: false,
+	trophy: undefined,
 	starters: [
 		roster
 			.filter((p) => p.team === 0)
