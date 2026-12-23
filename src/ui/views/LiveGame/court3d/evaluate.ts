@@ -65,6 +65,8 @@ import {
 import {
 	COURT_H,
 	COURT_W,
+	RIM_Z,
+	rimPt,
 	endX,
 	rimX,
 	type Pt,
@@ -207,6 +209,22 @@ import {
 	SLIDE_OFF,
 	SLIDE_UNDER,
 } from "./possession/footsteps.ts";
+import {
+	armsFor,
+	type Catch,
+	catchOf,
+	handsAt,
+	takenIn,
+	type Taking,
+} from "./moves/catch.ts";
+import {
+	type Follow,
+	followAt,
+	followed,
+	followFor,
+	type Following,
+	thrownFor,
+} from "./moves/follow.ts";
 import { libraryNow } from "./moves/load.ts";
 import {
 	type Film,
@@ -491,6 +509,11 @@ export type PlayerState = {
 	// A finish caught on his way into it: how far his arms are out in front
 	// for the ball (0 to 1 - see caughtArms).
 	catching?: number;
+	// A pass on its way to him, or just into his hands: where they are for it,
+	// and how he goes with it (see takingAt, moves/catch.ts).
+	taking?: Taking;
+	// His jumper gone, his arms left up after it (see moves/follow.ts).
+	follows?: Following;
 	// Up for the ball where it will be: the jump a typical player makes to
 	// get his hands there (feet) - his own reach decides how high he really
 	// goes (see withBody).
@@ -2416,6 +2439,9 @@ const TARGET_LEAD = 240;
 const TARGET_RAMP = 180;
 const CHAIN_GAP = 20;
 const targetAt = (tl: CourtTimeline, pid: number, t: number): number => {
+	if (!plain && !touchesIt(tl, pid, t)) {
+		return 0;
+	}
 	const i = ballIndexAt(tl, t);
 	let from: number | undefined;
 	// (Far enough on to see a bounce pass off the dribble coming: the
@@ -8694,6 +8720,11 @@ const armAt = (
 	}
 	const u = (t - g.t0) / (g.t1 - g.t0);
 	if (g.kind === "follow") {
+		// (As it is drawn, his arms after his shot have reasons of their own:
+		// see followOf.)
+		if (!plain) {
+			return undefined;
+		}
 		// Held up from the moment he lands - his shooting hand, if it is
 		// free - and let down slowly at the end.
 		const w = smooth01((1 - u) / 0.45);
@@ -12253,6 +12284,389 @@ const roomed = (
 		st.roomSide = [left ?? ROOM_FAR, right ?? ROOM_FAR];
 	}
 };
+// HOW HE TAKES THE PASS COMING TO HIM, or just come: worked out once a pass,
+// from the pass itself, how he goes as it gets to him and what he does with
+// it (see moves/catch.ts). None for one taken on his way up into a finish,
+// say: that move has its own way of it (see Act.caught) - nor a ball handed
+// him at a dead ball.
+// (No further back than this has he still got to do with one, ms.)
+const TAKING_FOR = 900;
+const catches = new WeakMap<
+	BallSeg,
+	{ of: CourtTimeline; then: BallSeg; c: Catch | undefined }
+>();
+const catchBy = (
+	tl: CourtTimeline,
+	tr: Track,
+	k: number,
+): Catch | undefined => {
+	const seg = tl.ball[k]!;
+	const then = tl.ball[k + 1];
+	if (
+		seg.kind !== "fly" ||
+		seg.dead ||
+		then?.kind !== "hold" ||
+		then.pid !== tr.pid
+	) {
+		return undefined;
+	}
+	const kept = catches.get(seg);
+	if (kept && kept.of === tl && kept.then === then) {
+		return kept.c;
+	}
+	const c = catchNow(tl, tr, k);
+	catches.set(seg, { of: tl, then, c });
+	return c;
+};
+const catchNow = (
+	tl: CourtTimeline,
+	tr: Track,
+	k: number,
+): Catch | undefined => {
+	const seg = tl.ball[k] as Extract<BallSeg, { kind: "fly" }>;
+	const caught = seg.t1;
+	const act = actAt(tr, caught);
+	if (act && act.anim !== "catch" && !STANDING.has(act.anim)) {
+		return undefined;
+	}
+	// (Off the floor, it is thrown when it leaves the passer - see targetAt.)
+	let j = k;
+	while (j > 0) {
+		const x = tl.ball[j - 1]!;
+		if (
+			x.kind !== "fly" ||
+			"pid" in x.to ||
+			x.t1 < tl.ball[j]!.t0 - CHAIN_GAP
+		) {
+			break;
+		}
+		j--;
+	}
+	const first = tl.ball[j] as Extract<BallSeg, { kind: "fly" }>;
+	// (Come loose to him - tipped, off the rim - it is from where it was.)
+	const by = "pid" in first.from ? first.from.pid : undefined;
+	const from = by === undefined ? undefined : tl.tracks.get(by);
+	if (by === tr.pid || (by !== undefined && !from)) {
+		return undefined;
+	}
+	// What he does with it, and when his hands are wanted for that.
+	let n = k + 1;
+	while (n < tl.ball.length) {
+		const x = tl.ball[n]!;
+		if (x.kind !== "hold" || x.pid !== tr.pid || x.style !== "hold") {
+			break;
+		}
+		n++;
+	}
+	const after = tl.ball[n];
+	const next =
+		after?.kind === "hold" && after.pid === tr.pid
+			? "dribble"
+			: after?.kind === "fly"
+				? "pid" in after.to || after.to.z < 1
+					? "pass"
+					: "shot"
+				: "hold";
+	const goes = after?.t0 ?? Infinity;
+	const move = tr.acts.find(
+		(a) => a.t0 > caught - 60 && a.anim !== "catch" && !STANDING.has(a.anim),
+	);
+	const within =
+		Math.min(
+			next === "shot" ? goes - SHOT_WANTS : goes,
+			next === "pass" ? (move ? move.t0 + 40 : Infinity) : Infinity,
+			move && next !== "shot" && next !== "pass" ? move.t0 + 40 : Infinity,
+		) - caught;
+	const face = yawAt(tl, tr, caught);
+	const fx = Math.cos(face);
+	const fy = Math.sin(face);
+	let px: number;
+	let py: number;
+	if (from) {
+		whereAt(from, first.t0);
+		px = wX;
+		py = wY;
+	} else {
+		({ x: px, y: py } = first.from as Pt3);
+	}
+	whereAt(tr, caught + 60);
+	const ax = wX;
+	const ay = wY;
+	whereAt(tr, caught - 60);
+	const vx = (ax - wX) / 0.12;
+	const vy = (ay - wY) / 0.12;
+	whereAt(tr, caught);
+	const dx = px - wX;
+	const dy = py - wY;
+	const far = Math.hypot(dx, dy);
+	const at = act?.catchAt;
+	const luck = (i: number): number =>
+		2 *
+		(hash01((by ?? -9) + i, first.t0 / 97) +
+			hash01(tr.pid + 2 * i, caught / 89) +
+			hash01(i + 5, (caught - first.t0) / 7 + far) -
+			1.5);
+	return catchOf({
+		thrown: first.t0,
+		caught,
+		comes:
+			j < k
+				? "low"
+				: at === "high" || at === "low" || at === "side"
+					? at
+					: "straight",
+		side: act?.mirror ? -1 : 1,
+		far,
+		on: vx * fx + vy * fy,
+		across: vy * fx - vx * fy,
+		from: far > 1 ? (dy * fx - dx * fy) / far : 0,
+		next,
+		within,
+		luck: [luck(1), luck(2), luck(3)],
+	});
+};
+const takingAt = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): { c: Catch; now: Taking | undefined } | undefined => {
+	const i = ballIndexAt(tl, t);
+	// (Just come to him: his in his hands, held on straight from it.)
+	for (let k = i; k >= 0; k--) {
+		const s = tl.ball[k]!;
+		if (s.kind === "hold") {
+			if (s.pid !== tr.pid || s.t0 < t - TAKING_FOR) {
+				break;
+			}
+			continue;
+		}
+		if (s.kind === "fly" && k < i) {
+			const c = catchBy(tl, tr, k);
+			const h = c && handsAt(c, t);
+			if (h) {
+				return { c, now: armsFor(h) };
+			}
+		}
+		break;
+	}
+	// (Or on its way: see targetAt.)
+	for (let k = i; k < tl.ball.length && k <= i + 4; k++) {
+		const s = tl.ball[k]!;
+		if (s.t0 > t + TARGET_LEAD && s.kind !== "fly") {
+			break;
+		}
+		if (s.kind === "fly" && s.t1 > t && "pid" in s.to && s.to.pid === tr.pid) {
+			const c = catchBy(tl, tr, k);
+			const h = c && handsAt(c, t);
+			return c && { c, now: h ? armsFor(h) : undefined };
+		}
+	}
+	return undefined;
+};
+// HIS ARMS LEFT UP AFTER HIS SHOT, till he has a reason to bring them down:
+// worked out once a jumper, from how it goes, how he comes down and what he
+// does next (see moves/follow.ts).
+// (No jumper's follow-through is looked for further back than this, ms; and
+// he is off running at this pace, feet a second.)
+const FOLLOWS_FOR = 3600;
+const RUNS_OFF = 8;
+const follows = new WeakMap<
+	BallSeg,
+	{ of: CourtTimeline; act: Act; f: Follow }
+>();
+const followOf = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): { f: Follow; left: boolean } | undefined => {
+	for (let k = ballIndexAt(tl, t); k >= 0; k--) {
+		const s = tl.ball[k]!;
+		if (s.t0 < t - FOLLOWS_FOR) {
+			return undefined;
+		}
+		if (s.kind !== "fly" || !("pid" in s.from) || s.from.pid !== tr.pid) {
+			continue;
+		}
+		if (s.dead) {
+			return undefined;
+		}
+		const act = actAt(tr, s.t0 - 1);
+		const shot = !("pid" in s.to) && s.to.z >= 6;
+		if (!act || !(shot ? PULLUP_SHOTS : PASSES).has(act.anim)) {
+			return undefined;
+		}
+		const left = act.mirror === true || act.oneHand === "L";
+		const kept = follows.get(s);
+		if (kept && kept.of === tl && kept.act === act) {
+			return { f: kept.f, left };
+		}
+		const f = (shot ? followNow : thrownNow)(tl, tr, k, act);
+		follows.set(s, { of: tl, act, f });
+		return { f, left };
+	}
+	return undefined;
+};
+const followNow = (
+	tl: CourtTimeline,
+	tr: Track,
+	k: number,
+	act: Act,
+): Follow => {
+	const shot = tl.ball[k] as Extract<BallSeg, { kind: "fly" }>;
+	const release = shot.t0;
+	const ms = act.t1 - act.t0;
+	const landed = act.jump ? act.t0 + act.jump[1] * ms : release + 250;
+	// (His wrist through, as the picture of it has it: see jumpers.ts.)
+	const at = clamp01((release - act.t0) / ms);
+	const through = Math.min(0.09, 1 - at);
+	const last = release + FOLLOWS_FOR;
+	let runs = Infinity;
+	for (let t = landed + 60; t < last; t += 80) {
+		whereAt(tr, t + 80);
+		const x = wX;
+		const y = wY;
+		whereAt(tr, t - 40);
+		if (Math.hypot(x - wX, y - wY) / 0.12 > RUNS_OFF) {
+			runs = t - 60;
+			break;
+		}
+	}
+	return followFor({
+		release,
+		landed,
+		rim: shot.t1,
+		runs,
+		busy: busyFrom(tr, release),
+		ball: backTo(tl, tr, k),
+		made: droppedIn(tl, k),
+		falling: act.anim === "fade" || act.anim === "fadeOne",
+		own: hash01(tr.pid, 41.3),
+		both: hash01(tr.pid, 57.9),
+		draw: hash01(tr.pid + 0.5, release / 1000),
+		arms: poseNow(actAnimOf(tl, tr.pid, act), at + through),
+		through: through * ms,
+	});
+};
+// (On to something else of his after it has gone, at `t`; and the ball on its
+// way back to him, after the k'th of its segments.)
+const busyFrom = (tr: Track, t: number): number => {
+	const next = tr.acts.find(
+		(a) => a.t0 > t && a.anim !== "follow" && !STANDING.has(a.anim),
+	);
+	return next ? next.t0 - 120 : Infinity;
+};
+const backTo = (tl: CourtTimeline, tr: Track, k: number): number => {
+	const last = tl.ball[k]!.t0 + FOLLOWS_FOR;
+	for (let i = k + 1; i < tl.ball.length; i++) {
+		const s = tl.ball[i]!;
+		if (s.t0 > last) {
+			break;
+		}
+		if (s.kind === "hold" && s.pid === tr.pid) {
+			return s.t0 - 350;
+		}
+		if (s.kind === "fly" && "pid" in s.to && s.to.pid === tr.pid) {
+			return catchBy(tl, tr, i)?.up ?? s.t0;
+		}
+	}
+	return Infinity;
+};
+// (The same for a pass of his.)
+const PASS_THROUGH = 0.32;
+const thrownNow = (
+	tl: CourtTimeline,
+	tr: Track,
+	k: number,
+	act: Act,
+): Follow => {
+	const pass = tl.ball[k] as Extract<BallSeg, { kind: "fly" }>;
+	const release = pass.t0;
+	const ms = act.t1 - act.t0;
+	const at = clamp01((release - act.t0) / ms);
+	const through = Math.min(PASS_THROUGH, Math.max(0.1, 0.8 - at));
+	// (Off the floor to him, as far as both of the ways it goes.)
+	const next = tl.ball[k + 1];
+	const end = "pid" in pass.to || next?.kind !== "fly" ? pass : next;
+	whereAt(tr, release - 60);
+	const x = wX;
+	const y = wY;
+	whereAt(tr, release + 60);
+	const pace = Math.hypot(wX - x, wY - y) / 0.12;
+	const to = "pid" in end.to ? tl.tracks.get(end.to.pid) : undefined;
+	const hereX = wX;
+	const hereY = wY;
+	if (to) {
+		whereAt(to, end.t1);
+	}
+	return thrownFor({
+		release,
+		far: Math.hypot(wX - hereX, wY - hereY),
+		pace,
+		busy: busyFrom(tr, release),
+		ball: backTo(tl, tr, k),
+		own: hash01(tr.pid, 63.7),
+		draw: hash01(tr.pid + 0.5, release / 1000),
+		arms: poseNow(actAnimOf(tl, tr.pid, act), at + through),
+		through: through * ms,
+	});
+};
+// (Down through the ring, off the rim or not, soon after it got there.)
+const droppedIn = (tl: CourtTimeline, k: number): boolean => {
+	const shot = tl.ball[k] as Extract<BallSeg, { kind: "fly" }>;
+	for (let i = k + 1; i <= k + 2; i++) {
+		const s = tl.ball[i];
+		if (s?.kind !== "path") {
+			continue;
+		}
+		for (let j = 5; j < s.pts.length; j += 3) {
+			if (s.pts[j - 3]! >= RIM_Z && s.pts[j]! < RIM_Z) {
+				const to = shot.to as Pt3;
+				const rim = rimPt(
+					to.x > COURT_W / 2 === rimPt(0).x > COURT_W / 2 ? 0 : 1,
+				);
+				return Math.hypot(s.pts[j - 2]! - rim.x, s.pts[j - 1]! - rim.y) < 0.8;
+			}
+		}
+	}
+	return false;
+};
+// (Whose hands it is in, going to or gone from about then - nobody else's
+// arms are any of this: asked of every man many times a frame, answered
+// once for each move of the ball's. The last few kept.)
+const TOUCHES_KEPT = 8;
+type Touched = { i: number; n: number; by: number[] };
+const touches = new WeakMap<readonly BallSeg[], Touched[]>();
+const touchesIt = (tl: CourtTimeline, pid: number, t: number): boolean => {
+	const list = tl.ball;
+	const i = ballIndexAt(tl, t);
+	let last = touches.get(list);
+	if (!last) {
+		last = [];
+		touches.set(list, last);
+	}
+	let x = last[i % TOUCHES_KEPT];
+	if (!x || x.i !== i || x.n !== list.length) {
+		const by: number[] = [];
+		const from = (list[i]?.t0 ?? 0) - FOLLOWS_FOR;
+		let k = Math.min(list.length - 1, i + 4);
+		for (; k >= 0 && (k >= i || list[k]!.t0 >= from); k--) {
+			const s = list[k]!;
+			if (s.kind === "fly") {
+				if ("pid" in s.to) {
+					by.push(s.to.pid);
+				}
+				if ("pid" in s.from) {
+					by.push(s.from.pid);
+				}
+			}
+		}
+		x = { i, n: list.length, by };
+		last[i % TOUCHES_KEPT] = x;
+	}
+	return x.by.includes(pid);
+};
+// (A shot wants his hands from his dip on: this long before it goes, ms.)
+const SHOT_WANTS = 300;
 const playerAt = (
 	tl: CourtTimeline,
 	pid: number,
@@ -12401,6 +12815,27 @@ const playerAt = (
 		const hit = finishImpactAt(tl, tr, t, yaw, leap.t0);
 		if (hit) {
 			out.finishHit = hit;
+		}
+	}
+	if (shown && !plain && touchesIt(tl, pid, t)) {
+		const took = takingAt(tl, tr, t);
+		if (took) {
+			if (took.now) {
+				out.taking = took.now;
+			}
+			// (His hands up for it no sooner than he has them up: on the run,
+			// his arms his stride's till it gets near.)
+			if (out.target !== undefined && t < took.c.caught) {
+				out.target = Math.min(out.target, took.now?.w ?? 0) || undefined;
+			}
+		}
+		const after = followOf(tl, tr, t);
+		const f = after && followAt(after.f, t);
+		if (f) {
+			if (after.left) {
+				f.left = true;
+			}
+			out.follows = f;
 		}
 	}
 	if (over) {
@@ -16450,7 +16885,8 @@ const ownPoseOf = (st: PlayerState): Posed => {
 		st.hold,
 	);
 	const p = borne(p0, st, lookTwist(st), st.breath ?? 0);
-	const q: Posed = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
+	const q1: Posed = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
+	const q = st.taking ? { ...q1, taken: st.taking.w } : q1;
 	// (How far below him the floor is - see poses.ts footLies.)
 	const up = st.z === 0 ? {} : { up: st.z };
 	if (!st.feet) {
@@ -16729,6 +17165,22 @@ const ownMove = (st: PlayerState, style: RunStyle, ownW: number): Pose => {
 	const all = borne ? borneUnder(q, borne) : q;
 	return free ? easedFrom(all, free, 0, 1 - waves) : all;
 };
+// (Down in his knees for a pass that comes to him low.)
+const takenDown = (p: Pose, a: Taking): Pose => {
+	const sink = a.knee * a.w;
+	if (sink <= 0) {
+		return p;
+	}
+	const near = braceLeg(p.hipN, p.kneeN, sink);
+	const far = braceLeg(p.hipF, p.kneeF, sink);
+	return {
+		...p,
+		hipN: near.hip,
+		kneeN: near.knee,
+		hipF: far.hip,
+		kneeF: far.knee,
+	};
+};
 const poseFor = (st: PlayerState): Pose => {
 	const style = st.style ?? runStyleOf(st.pid);
 	// (On steps of his own as far as his hips ride them - see ridingOf.)
@@ -16747,12 +17199,16 @@ const poseFor = (st: PlayerState): Pose => {
 			: undefined;
 	const blended = from ? easedFrom(qc, from, f!.w, f!.arms) : qc;
 	// (Backpedalling at a pace, up out of its crouch - see BACK_UP.)
-	const eased = st.upright
+	const upped = st.upright
 		? {
 				...blended,
 				lean: blended.lean - BACK_LEAN_OFF * st.upright * ownW * (1 - borne),
 			}
 		: blended;
+	const took = st.taking
+		? takenDown(takenIn(upped, st.taking), st.taking)
+		: upped;
+	const eased = st.follows ? followed(took, st.follows) : took;
 	const fw = f && f.w > 0 ? f.w : 0;
 	const ground = groundedAt(st.z);
 	// (Not on steps of his own out of a move whose legs were still going -
