@@ -52,19 +52,26 @@ const walked = (way: number, n: number, j: number) => {
 	return way < 0.8 ? at : -at;
 };
 
-// `seed`: his own (so men doing the same are none of them in step).
-export const loopPhase = (anim: AnimName, t: number, seed: number): number => {
-	const a = ANIMS[anim];
-	if (a.kind !== "loop") {
-		return t / 1000;
-	}
-	if (!isEasyLoop(anim)) {
-		return (t / 1000) * (a.fps / a.n) + seed;
-	}
-	const own = 1000 / a.fps;
-	const span = own * longOf(a.fps);
-	const h = Math.round(seed * 1000);
-	const T = t / span + hash01(h, 17) * 64;
+// The stretch he is in at T (in stretches, `off` his own way into them):
+// from when to when, how long the move at the start of it takes (ms), and
+// from which frame to which.
+type Stretch = {
+	off: number;
+	from: number;
+	to: number;
+	move: number;
+	f0: number;
+	f1: number;
+};
+const stretchAt = (
+	fps: number,
+	n: number,
+	h: number,
+	T: number,
+	off: number,
+): Stretch => {
+	const own = 1000 / fps;
+	const span = own * longOf(fps);
 	// (Where the k-th stretch begins.)
 	const edge = (k: number) => k + UNEVEN * (hash01(h, 2 * k + 101) * 2 - 1);
 	let k = Math.floor(T);
@@ -74,17 +81,53 @@ export const loopPhase = (anim: AnimName, t: number, seed: number): number => {
 		k++;
 	}
 	const from = edge(k);
-	const move = Math.min(
-		(edge(k + 1) - from) * span,
-		Math.max(MOVE.least, Math.min(MOVE.most, own * MOVE.of)),
-	);
-	const u = Math.min(1, ((T - from) * span) / move);
-	const round = Math.floor(k / a.n);
-	const j = k - round * a.n;
+	const to = edge(k + 1);
+	const round = Math.floor(k / n);
+	const j = k - round * n;
 	const way = hash01(h, 2 * round + 100);
-	const f0 = walked(way, a.n, j);
-	const f1 = walked(way, a.n, j + 1);
-	return (f0 + (f1 - f0) * u * u * (3 - 2 * u)) / a.n;
+	return {
+		off,
+		from,
+		to,
+		move: Math.min(
+			(to - from) * span,
+			Math.max(MOVE.least, Math.min(MOVE.most, own * MOVE.of)),
+		),
+		f0: walked(way, n, j),
+		f1: walked(way, n, j + 1),
+	};
+};
+// (The one each was last in, by what he does and his seed: they are in it
+// for seconds, asked every frame.)
+const STRETCHES = new Map<AnimName, Map<number, Stretch>>();
+
+// `seed`: his own (so men doing the same are none of them in step).
+export const loopPhase = (anim: AnimName, t: number, seed: number): number => {
+	const a = ANIMS[anim];
+	if (a.kind !== "loop") {
+		return t / 1000;
+	}
+	if (!isEasyLoop(anim)) {
+		return (t / 1000) * (a.fps / a.n) + seed;
+	}
+	const span = (1000 / a.fps) * longOf(a.fps);
+	const h = Math.round(seed * 1000);
+	let mine = STRETCHES.get(anim);
+	if (!mine) {
+		mine = new Map();
+		STRETCHES.set(anim, mine);
+	}
+	let s = mine.get(h);
+	const T = t / span + (s ? s.off : hash01(h, 17) * 64);
+	if (!s || T < s.from || T >= s.to) {
+		s = stretchAt(a.fps, a.n, h, T, s?.off ?? hash01(h, 17) * 64);
+		if (mine.size > 200) {
+			mine.clear();
+		}
+		mine.set(h, s);
+	}
+	const u = Math.min(1, ((T - s.from) * span) / s.move);
+	return (s.f0 + (s.f1 - s.f0) * u * u * (3 - 2 * u)) / a.n;
 };
 
 // HIS BREATH AT EASE (-1 breathed out, 1 in): in quicker than out, a dozen

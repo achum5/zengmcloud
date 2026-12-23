@@ -6,7 +6,8 @@ import {
 	type RawEvent,
 } from "./director.ts";
 import { makeCamera, project, REPLAY_RIG } from "./camera.ts";
-import { ballSpot, TOSS } from "./crew.ts";
+import { ballSpot } from "./crewSense.ts";
+import { TOSS } from "./officials.ts";
 import { cameraCuts, whereIs } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt, type Pt3 } from "./geometry.ts";
 import { tipView } from "./tipOff.ts";

@@ -61,6 +61,8 @@ import {
 	ftDefenseSpot,
 	laneFacing,
 	ftOfficialBall,
+	throwInBall,
+	throwInOfficial,
 	BREAK_OFFICIALS,
 	lastOfficialBall,
 	breakOfficialBall,
@@ -1268,6 +1270,14 @@ const JAB = 0;
 // An official gives a man the ball off a bounce from closer than this
 // (feet), and throws it to him from further.
 const OFFICIAL_BOUNCE = 26;
+// An official with the ball to hand in after a whistle is there for it so
+// long after it (ms), and as long again as it takes him to walk there from
+// the call (feet a second); has it at least so long; and bounces it to the
+// man taking it once he has been there so long.
+const HANDS_IN_FROM = 4300;
+const HANDS_IN_WALK = 9;
+const HANDS_IN_HAS = 500;
+const HANDS_IN_SET = 300;
 // A basketball's radius, feet: its middle when it touches the floor.
 const BALL_R = 0.39;
 // How near a body's middle a ball in the air at his height goes by him
@@ -9920,6 +9930,24 @@ class Director {
 		}
 	}
 
+	// When play was whistled dead, if that is what this inbound is for - not a
+	// timeout since, the ball with the official by the table for it.
+	private blownAt(): { t: number; at?: Pt } | undefined {
+		if (this.backFrom || this.official) {
+			return undefined;
+		}
+		const f = this.fx.findLast((x) => x.kind === "whistle");
+		if (
+			!f?.call ||
+			f.call === "stop" ||
+			f.call === "noBasket" ||
+			this.beats.some((b) => b.type === "timeout" && b.end > f.t)
+		) {
+			return undefined;
+		}
+		return { t: f.t, ...(f.at ? { at: f.at } : {}) };
+	}
+
 	// A dead ball: everybody to his place for the inbound - the inbounder out
 	// of bounds where it went out, with the ball - and it is thrown in. In the
 	// frontcourt they set up around it; back in the backcourt the point guard
@@ -10065,6 +10093,16 @@ class Director {
 		// Whoever picked it up doesn't stand on the spot it goes in from, for
 		// the inbounder to walk into: a step aside and in, and he gives it up
 		// from there.
+		// (After a whistle it goes to the official there, who hands it in: he
+		// is the other side of the spot from whoever has it.)
+		const blown = holding !== undefined ? this.blownAt() : undefined;
+		let handsIn = baseline
+			? oob.y < COURT_H / 2
+				? -1
+				: 1
+			: oob.x < COURT_W / 2
+				? 1
+				: -1;
 		if (holding !== undefined) {
 			const hp = this.posOf(holding);
 			if (dist(hp, oob) < 5) {
@@ -10075,6 +10113,12 @@ class Director {
 					: hp.x >= oob.x
 						? 1
 						: -1;
+				const o = throwInOfficial(oob, -side);
+				if (
+					baseline ? o.y > 1 && o.y < COURT_H - 1 : o.x > 2 && o.x < COURT_W - 2
+				) {
+					handsIn = -side;
+				}
 				const step = inside(3);
 				this.go(
 					holding,
@@ -10102,17 +10146,41 @@ class Director {
 		});
 		// The ball to him from the official - as he gets there, but not
 		// long before the rest are set: he doesn't stand holding it.
-		const has = this.ballTo(
-			inbounder,
-			Math.max(t + 300, (this.free.get(inbounder) ?? t) - 1200, ready - 1500),
+		let from = Math.max(
+			t + 300,
+			(this.free.get(inbounder) ?? t) - 1200,
+			ready - 1500,
 		);
+		if (blown !== undefined) {
+			// (Tossed to the official once he can be there, and out of his hands
+			// to the man taking it once that one is.)
+			const ball = throwInBall(oob, handsIn);
+			const far = blown.at ? dist(blown.at, oob) : 0;
+			const there = this.tossTo(
+				ball,
+				t + 200,
+				blown.t + HANDS_IN_FROM + (far / HANDS_IN_WALK) * 1000,
+			);
+			from = Math.max(
+				there + HANDS_IN_HAS,
+				(this.free.get(inbounder) ?? t) + HANDS_IN_SET,
+				ready - 1500,
+			);
+			this.officialStands.push({
+				at: throwInOfficial(oob, handsIn),
+				t0: there - 800,
+				t1: from + 300,
+			});
+		}
+		const has = this.ballTo(inbounder, from);
 		if (holding !== undefined) {
 			const j = off.indexOf(holding);
+			const rid = blown !== undefined ? (this.free.get(holding) ?? has) : has;
 			if (j >= 0) {
-				placeOff(holding, j, has);
+				placeOff(holding, j, rid);
 			} else if (def.includes(holding)) {
 				const k = off.findIndex((m) => this.defenderOf(m) === holding);
-				placeDef(holding, k >= 0 ? k : def.indexOf(holding), has);
+				placeDef(holding, k >= 0 ? k : def.indexOf(holding), rid);
 			}
 		}
 		this.hold(inbounder, Math.max(has, this.free.get(inbounder) ?? 0), "hold");
