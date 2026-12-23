@@ -177,6 +177,7 @@ import {
 	type RunStyle,
 	guideHand,
 	ownWay,
+	tripleWith,
 	shotWith,
 	styledRun,
 	styledStance,
@@ -5601,7 +5602,7 @@ const offBall = (
 // engine's holds, laid a step at a time - his body says the same.
 // (Facing the rim within this (radians), this near it (feet): facing up.)
 const FACE_UP_TURN = 1.15;
-const FACE_UP_FAR = 30;
+const FACE_UP_FAR = 40;
 // (In close he only fakes going up; out past this no shot fake; with a man
 // of theirs this near to sell it to - as liveHands has them.)
 const HELD_CLOSE = 9;
@@ -5613,6 +5614,15 @@ const HELD_SET = 350;
 const HELD_EVERY = 1500;
 const HELD_SOME = 0.6;
 const HELD_DONE = 120;
+// (He moves the ball about as he looks for something to do with it: from the
+// one way he has of sitting there with it to another, every so often.)
+const HELD_WAY = 2000;
+const HELD_STANCES = new Set<AnimName>([
+	"hold",
+	"triple",
+	"tripleHigh",
+	"tripleSweep",
+]);
 const FACING_UP = new Set<AnimName>([
 	"triple",
 	"tripleHigh",
@@ -5678,14 +5688,13 @@ const heldStance = (
 	// (Straight on from facing up already - his own triple threat, a jab, a
 	// fake, laid as acts - he stays in it.)
 	const [since, until] = heldSpan(tl, tr, t);
+	const way = () => tripleWith(tr.pid, since, (t - since) / HELD_WAY);
 	const before = tr.acts[lastT0(tr.acts, t)];
 	if (before && before.t1 >= since - 1 && FACING_UP.has(before.anim)) {
-		return ownWay("triple", tr.pid, 0);
+		return way();
 	}
 	const set = Math.min(since + HELD_SET, (since + until) / 2);
-	return facesUp(tl, tr, Number.isFinite(set) ? set : t, here)
-		? ownWay("triple", tr.pid, 0)
-		: "hold";
+	return facesUp(tl, tr, Number.isFinite(set) ? set : t, here) ? way() : "hold";
 };
 const heldLife = (
 	tl: CourtTimeline,
@@ -10903,6 +10912,13 @@ const BEARS = new Set<AnimName>([
 	"ready",
 	"help",
 	"guard",
+	// (Stood with the ball in his hands, those his stance's, the rest of him as
+	// alive as any man waiting: his weight from one foot to the other, his chest
+	// and his knees never still.)
+	"hold",
+	"triple",
+	"tripleHigh",
+	"tripleSweep",
 ]);
 // (Up on a man throwing it in, his arms waving, eased into and out of it over
 // this long, ms.)
@@ -10919,6 +10935,11 @@ const wavesAt = (tr: Track, t: number): number => {
 // Film: men sliding .26 below it on
 // the middle, one in ten 1.2 below; backpedalling, right on it.)
 const BEARS_LOW = new Set<AnimName>(["slide", "shuffle", "guard"]);
+// (Sat down in his triple threat, this much below men on the middle, and at the
+// least so far down in how he waits: he is about to go. See moves/poise.ts.)
+const FACED_UP = new Set<AnimName>(["triple", "tripleHigh", "tripleSweep"]);
+const LOW_FACED = 1.4;
+const POISE_FACED = 0.9;
 const LOW_DOWN = 0.6;
 const LOW_OWN = 0.45;
 // (And on the ball, this much lower again: film's men on it 2.8 feet up at the
@@ -11721,10 +11742,12 @@ const bearsAt = (
 	}
 	let w = 0;
 	let low = 0;
+	let faced = 0;
 	for (const [m, share] of easedOutOf(st)) {
 		if (BEARS.has(m.anim)) {
 			w += share;
 			low += BEARS_LOW.has(m.anim) ? share : 0;
+			faced += FACED_UP.has(m.anim) ? share : 0;
 		}
 	}
 	const under =
@@ -11744,6 +11767,8 @@ const bearsAt = (
 	const on = easy < 1 ? guardingAt(tl, tr, t, from, to) : 0;
 	const body = ownBody(own.inches);
 	doesAt(tl, tr, plan, (body.thigh + body.shin) / LEG, t);
+	const up = w > 0 ? faced / w : 0;
+	const poise = easy < 1 ? poiseAt(tl, tr, t) * (1 - easy) : 0;
 	const goes = goingAs(
 		new PlayerGoer(tl, tr),
 		t,
@@ -11754,11 +11779,12 @@ const bearsAt = (
 		own.inches,
 		easy,
 		LOW_DOWN * (w > 0 ? low / w : 0) +
+			LOW_FACED * up +
 			LOW_ON * on +
 			LOW_OWN * (st.style ?? RUN_STYLE_MID).low,
 		on,
 		DOES,
-		easy < 1 ? poiseAt(tl, tr, t) * (1 - easy) : 0,
+		poise + Math.max(0, POISE_FACED - poise) * up,
 	);
 	return goes && { ...goes, w, easy, waves: wavesAt(tr, now) };
 };
@@ -15527,10 +15553,13 @@ const passLook = (
 // From how fine a passer (eyes), how long on each look (ms) and how long
 // his head takes to come round to the next, and how often the next is his
 // man in front of him.
+// And stood with it in his hands every man looks for somebody to give it to:
+// it is what he is holding it for (SCAN_HELD of the finest's at the least).
 const SCAN_FROM = 0.15;
 const SCAN_EVERY = 900;
 const SCAN_TURN = 300;
 const SCAN_AHEAD = 0.35;
+const SCAN_HELD = 0.8;
 // (How long after he puts it down, and before he picks it up, his head is
 // still down - and how long it takes to come up and go back down.)
 const SCAN_IN = 150;
@@ -15547,17 +15576,21 @@ const scanLook = (
 	now: Doing,
 ): number => {
 	const eyes = tl.passEyes?.get(tr.pid) ?? 0;
+	const holds = HELD_STANCES.has(now.anim);
 	const fast =
-		eyes > SCAN_FROM ? clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1)) : 0;
-	if (fast <= 0 || now.holding) {
+		holds || eyes > SCAN_FROM
+			? clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1))
+			: 0;
+	if (fast <= 0 || (now.holding && !holds)) {
 		return 0;
 	}
 	// On his dribble: from a beat after he puts it down to a beat before he
 	// picks it up - and not in a move of his, a crossover or a jab, his eyes
 	// on his man for it - his head coming up and going back down, not
 	// snapped there.
+	const style = holds ? "hold" : "dribble";
 	const dribbling = (s: BallSeg | undefined) =>
-		s?.kind === "hold" && s.pid === tr.pid && s.style === "dribble";
+		s?.kind === "hold" && s.pid === tr.pid && s.style === style && !s.dead;
 	const i = ballIndexAt(tl, t);
 	if (!dribbling(tl.ball[i])) {
 		return 0;
@@ -15618,7 +15651,10 @@ const scanLook = (
 		return Math.sign(rel) * Math.min(a, LOOK_MOST) * reach;
 	};
 	const u = smooth01(((k - n) * SCAN_EVERY) / SCAN_TURN);
-	const amt = clamp01((eyes - SCAN_FROM) / (1 - SCAN_FROM)) * 0.5 + 0.5;
+	const amt = Math.max(
+		holds ? SCAN_HELD : 0,
+		clamp01((eyes - SCAN_FROM) / (1 - SCAN_FROM)) * 0.5 + 0.5,
+	);
 	return (at(n - 1) * (1 - u) + at(n) * u) * amt * fast * edge;
 };
 // Off the floor - sat on the bench, stood at it - the same: his head turned

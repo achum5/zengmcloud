@@ -787,24 +787,41 @@ export const screenPlace = (at: AtScreen, back: number, ft: number): number =>
 // one before, and new). Begun, it is how he has been going: his places by the
 // pace of his last 0.2 s and the 0.2 s before. And as far as he has gone
 // otherwise than he was to, he is so much that man instead (Z_GOING).
+//
+// All that of a man already on his dribble. One who has only just put it on
+// the floor (inHand.ts) is quicker than how he has been going, stood there with
+// it, would have him: so much farther up among them so many tenths after
+// (Z_OFF), and a little each time he looks till Z_OFF_TILL.
 const Z_ON = [1.42, -0.54, 0.31];
 const Z_FIRST = [0.8, 0.56, 0.48];
 const Z_GOING = 0.15;
+const Z_OFF_AT = [0, 3, 6, 9];
+const Z_OFF = [0.21, 0.19, 0.12, 0.05];
+const Z_OFF_ON = 0.05;
+const Z_OFF_TILL = 8;
 export const screenZ = (
 	last: [number, number] | undefined,
 	going: [number, number],
 	draw: number,
+	// (Tenths since he put it on the floor.)
+	off = Infinity,
 ): number => {
 	if (!last) {
+		const [k, w] = between(Z_OFF_AT, off);
 		return zIn(
-			Z_FIRST[0]! * going[0] +
+			Z_OFF[k]! * (1 - w) +
+				(Z_OFF[k + 1] ?? 0) * w +
+				Z_FIRST[0]! * going[0] +
 				Z_FIRST[1]! * (going[0] - going[1]) +
 				Z_FIRST[2]! * draw,
 		);
 	}
 	const by = Z_GOING * (going[0] - (last[0] + last[1]) / 2);
 	return zIn(
-		Z_ON[0]! * (last[0] + by) + Z_ON[1]! * (last[1] + by) + Z_ON[2]! * draw,
+		Z_ON[0]! * (last[0] + by) +
+			Z_ON[1]! * (last[1] + by) +
+			Z_ON[2]! * draw +
+			(off < Z_OFF_TILL ? Z_OFF_ON : 0),
 	);
 };
 

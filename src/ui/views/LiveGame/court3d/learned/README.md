@@ -264,6 +264,16 @@ changing as he is, he may turn as far as that asks (`goOn.ts` held him to the wa
 he had been going, and a hard cut died in the brake), and the nearest move he
 knows is put right to it. Hard cuts across his man, 3 ft/s each way: 1.7 -> 5.3 a
 minute, NBA men 5.3. `settings.stepW` 0 turns it off.
+
+**The ball in his hands** (`inHand.ts`, `withIt` in `engine.ts`). A man who has
+caught it and not bounced it stands on his pivot foot with it; on his dribble he
+goes. The engine knows which he is at each tenth, and says so (`dribbles` in its
+frames). He puts it down as NBA men did, most of all when where he lets it go is
+farther off than he can get to standing there. One law for both had men drifting
+about with it in their hands, so having to bounce it, and others bouncing it on
+one spot. Of a touch of 3 s and more it is in his hands 32% of the time (it was
+15%; NBA men 34%). What he looks like stood there: `heldStance` in
+`../evaluate.ts`.
 And he is on his way to where he lets it go: his shot, or the place he was laid
 at his catch to throw it from (`throwFrom.ts`), his for all of the hold. The
 less time he has left the harder he makes for it (`STEP_GO_TO`, `STEP_NEED`),

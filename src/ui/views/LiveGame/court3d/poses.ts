@@ -21308,10 +21308,16 @@ export const pokeWith = (pid: number): AnimName => {
 	const r = x - Math.floor(x);
 	return r < 0.5 ? "poke" : r < 0.75 ? "pokeSwipe" : "pokeChop";
 };
-// Each man's own way of facing up with it, the same every game.
-export const tripleWith = (pid: number): AnimName => {
+const TRIPLES = ["triple", "tripleHigh", "tripleSweep"] as const;
+// Each man's own way of facing up with it, the same every game - and, having
+// held it a while (since t0; so many turns of it gone), another and back.
+export const tripleWith = (pid: number, t0 = 0, turns = 0): AnimName => {
 	const r = styleUnit(pid, 18);
-	return r < 0.55 ? "triple" : r < 0.8 ? "tripleHigh" : "tripleSweep";
+	const own = r < 0.55 ? 0 : r < 0.8 ? 1 : 2;
+	const k = Math.floor(turns);
+	const x = Math.sin(pid * 9.13 + t0 * 0.0053 + k * 4.71) * 43758.5453;
+	const other = k % 2 === 1 ? (x - Math.floor(x) < 0.5 ? 1 : 2) : 0;
+	return TRIPLES[(own + other) % 3]!;
 };
 // Each man's own way of boxing out, the same every game.
 export const boxOutWith = (pid: number): AnimName => {
