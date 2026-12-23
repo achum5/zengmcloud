@@ -13121,7 +13121,9 @@ class Director {
 			!transition &&
 			wait >= MOVE_BACK &&
 			bh !== undefined &&
-			this.holder === bh
+			this.holder === bh &&
+			// (Out of bounds with it, to throw it in: his to throw.)
+			!/^[bs]lob$/.test(run.play.cat)
 		) {
 			t = this.moveIt(run, bh, t, t + wait);
 			wait = 0;
@@ -14030,9 +14032,10 @@ class Director {
 			],
 			t,
 		);
+		// (His no sooner than they are about set for it: he has five seconds.)
 		const has = this.ballTo(
 			bh,
-			Math.max(t + 300, (this.free.get(bh) ?? t) - 1200),
+			Math.max(t + 300, (this.free.get(bh) ?? t) - 1200, ready - 1200),
 		);
 		const set = Math.max(ready, has);
 		this.hold(bh, Math.max(has, this.free.get(bh) ?? 0), "hold");
