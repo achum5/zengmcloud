@@ -932,6 +932,27 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "egg",
 	},
+	// Moda Center (the Rose Garden till 2013; opened in 1995).
+	portland: {
+		v: 1,
+		homes: [{ abbrev: "POR", region: "Portland", from: 1996 }],
+		colors: {
+			tread: "#5f5b55",
+			plaster: "#8a8478",
+			panel: "#5d5b59",
+			trim: "#8c1420",
+			column: "#8f8a82",
+			suiteWall: "#94806a",
+			slab: "#7d7973",
+			riserL: "#6b6862",
+			concreteL: "#989389",
+			cream: "#b3ada3",
+			boxFront: "#2a2624",
+			steel: "#4a4a4e",
+			ceiling: "#d9c8ad",
+		},
+		board: "bulge",
+	},
 };
 export const DEFAULT_ARENA = "garden";
 
