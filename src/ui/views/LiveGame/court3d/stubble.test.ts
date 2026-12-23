@@ -1,7 +1,7 @@
 import { generate } from "facesjs";
 import { describe, expect, test } from "vitest";
 import { headPlan } from "./faceLayers.ts";
-import { stubbleAt, stubbleOf } from "./stubble.ts";
+import { scalpShadeAt, stubbleAt, stubbleOf } from "./stubble.ts";
 
 const DARK = [39, 36, 33] as const;
 const PALE = [242, 214, 203] as const;
@@ -39,10 +39,22 @@ describe("his stubble", () => {
 		}
 	});
 	test("on his scalp only with his head shaved", () => {
-		expect(stubbleAt(his(), 0, -170, 0, 0)).toBe(0);
+		expect(scalpShadeAt(his(), 0, -170, 0)).toBe(0);
 		const S = his({ shaved: true });
-		expect(stubbleAt(S, 0, -170, 0, 0)).toBeCloseTo(S.cover);
-		expect(stubbleAt(S, 0, -40, 100, 0)).toBe(0);
+		expect(scalpShadeAt(S, 0, -170, 0)).toBeCloseTo(S.cover);
+		expect(scalpShadeAt(S, 0, -40, 100)).toBe(0);
+	});
+	test("faded: a shade on the sides of his head, less and less of it down to his ear, clean shaven or not", () => {
+		const S = his({ stubble: 0, faded: "fade" });
+		expect(S.cover).toBe(0);
+		const side = [-90, -50, -20, 10].map((y) => scalpShadeAt(S, 110, y, 20));
+		for (const [i, much] of side.entries()) {
+			expect(much).toBeLessThan(side[i - 1] ?? 1);
+		}
+		expect(side[0]).toBeGreaterThan(0.6);
+		// (None on his brow, nor under his ear.)
+		expect(scalpShadeAt(S, 0, -60, 100)).toBe(0);
+		expect(scalpShadeAt(S, 110, 60, 20)).toBe(0);
 	});
 	test("not drawn on a drawn head: only told to it", async () => {
 		const face = generate({ hair: { id: "bald" } }, { gender: "male" });
