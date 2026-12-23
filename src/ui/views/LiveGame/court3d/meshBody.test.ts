@@ -8,6 +8,7 @@ import {
 	loadMesh,
 	MESH_BONES,
 	MESH_KINDS,
+	MESH_REST,
 	meshData,
 	meshLocals,
 	meshMadeOf,
@@ -50,8 +51,9 @@ import {
 	skeleton,
 	type V3,
 } from "./poses.ts";
-import { build } from "./sculpt.ts";
+import { armholesOf, build, STRAP_MIDDLE } from "./sculpt.ts";
 
+type V3Of = [number, number, number];
 // (Which of his points faces of these kinds have.)
 const pointsOf = (kinds: RegExp): Set<number> => {
 	const m = meshData()!;
@@ -450,6 +452,85 @@ describe("mesh bodies", () => {
 		// middle a good way from both.)
 		expect(strap).toBeGreaterThan(0.02);
 		expect(widest).toBeGreaterThan(0.1);
+	});
+
+	// Which of its openings he shows through (see sculpt.ts STRAP_MIDDLE): a
+	// sleeve's color goes on him in an armhole and never up his neck,
+	// however his jersey is baked again.
+	test("his skin in his jersey's neck and in its armholes, told apart", () => {
+		const m = meshData()!;
+		const body = bodyOf(undefined, undefined, MESH_BUILD);
+		const at = (i: number) => {
+			const p: [number, number, number] = [0, 0, 0];
+			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+				const b = m.bone[j]! * 12;
+				for (let k = 0; k < 3; k++) {
+					let x = MESH_REST[b + k]!;
+					for (let a = 0; a < 3; a++) {
+						x += MESH_REST[b + 3 + a * 3 + k]! * m.local[j * 3 + a]!;
+					}
+					p[k]! += x * m.weight[j]!;
+				}
+			}
+			return p;
+		};
+		const onNeck: V3Of[] = [];
+		const onArm: V3Of[] = [];
+		const his = new Set<number>();
+		const { tris, kind } = m.uniform;
+		for (let t = 0; t < kind.length; t++) {
+			const [a, b, c] = [tris[t * 3]!, tris[t * 3 + 1]!, tris[t * 3 + 2]!];
+			if (a === b || b === c || c === a) {
+				continue;
+			}
+			for (const i of [a, b, c]) {
+				if (i >= m.nBare) {
+					if (garbOf(m, i) === GARB.jersey) {
+						if (m.face[i * 4 + 2] === 0) {
+							onNeck.push(at(i));
+						} else if (m.face[i * 4 + 3] === 0) {
+							onArm.push(at(i));
+						}
+					}
+				} else if (
+					/^(torso|neck|upper)/.test(MESH_KINDS[kind[t]!]!) &&
+					m.face[i * 4 + 2]! < UNDER_IN * 100000
+				) {
+					his.add(i);
+				}
+			}
+		}
+		const near = (p: V3Of, to: V3Of[]) =>
+			Math.min(
+				...to.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])),
+			);
+		const { strap, pit } = armholesOf(body, true);
+		const middle = (strap * STRAP_MIDDLE) / body.H;
+		// (From his hips up, as the jersey's cut is: see sculpt.ts armholesOf.)
+		const hips = MESH_REST[MESH_BONES.indexOf("pelvis") * 12 + 2]!;
+		let inNeck = 0;
+		let inArm = 0;
+		for (const i of his) {
+			const p = at(i);
+			if (p[2] < hips + pit / body.H) {
+				continue;
+			}
+			const toArm = near(p, onArm);
+			const toNeck = near(p, onNeck);
+			// (Not one right at the strap's middle, as far from both.)
+			if (Math.abs(toArm - toNeck) < 0.002) {
+				continue;
+			}
+			const arm = toArm < toNeck;
+			expect(Math.abs(p[1]) > middle, `${i} ${p}`).toBe(arm);
+			if (arm) {
+				inArm += 1;
+			} else {
+				inNeck += 1;
+			}
+		}
+		expect(inNeck).toBeGreaterThan(100);
+		expect(inArm).toBeGreaterThan(100);
 	});
 
 	// A T-shirt under his jersey (clothes.py tee, garments.py): its own

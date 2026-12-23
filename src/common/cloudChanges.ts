@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2015,
+		n: 2018,
 		date: "2026-12-23",
 		text: "3D games: big men play with their back to the basket now. A man posts up, seals his defender for the pass, backs him down with real bumps a dribble at a time while the defender leans back into him, then goes to a hook, a drop step, a spin, a shoulder fake, an up and under or a turnaround jumper, or passes back out. Size, strength, inside scoring and where the help is decide who does it and which move, about as often as in today's NBA.",
+	},
+	{
+		n: 2017,
+		date: "2026-12-23",
+		text: "3D games: shots after a dribble or two come in at real NBA speed. Shooters catch the pass farther from where they'll shoot and keep moving through the catch, so they pull up off a real drive instead of getting to their spot early and waiting on it.",
+	},
+	{
+		n: 2016,
+		date: "2026-12-23",
+		text: "3D games: players run with their whole body. Their hips tip with every step, the chest stays over the foot they are on, and the shoulders answer the hips, the way real players run. Before, the hips stayed dead level and the chest rocked from side to side.",
+	},
+	{
+		n: 2015,
+		date: "2026-12-23",
+		text: "3D players wearing an arm sleeve no longer have patches of the sleeve's color on the back of their neck, and no skin shows between the sleeve and the jersey.",
 	},
 	{
 		n: 2014,

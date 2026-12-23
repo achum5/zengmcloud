@@ -19,7 +19,7 @@ import { pow } from "../sameMath.ts";
 // NBA ones were, by how far from the rim - and each man as likely as his
 // places are, all told: a pass in to a man on the block goes to another
 // instead, or to him further out. (The shooter's catches have their own: see
-// rimCatch.ts, and cfg.catchQ.)
+// rimCatch.ts and shotCatch.ts.)
 
 // Every 4 ft from 2 ft out, the last from 38 ft on: how much each place is to
 // count for the planner's catches to come out as theirs, against the shooter's
