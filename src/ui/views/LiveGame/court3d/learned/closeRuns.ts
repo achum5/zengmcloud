@@ -20,7 +20,7 @@
 
 import { DIGITS, RUNS } from "./closeRunWays.ts";
 
-type Pt = { x: number; y: number };
+export type Pt = { x: number; y: number };
 
 // (A run, ms from the ball leaving his hand.)
 export const RUN_FROM = -1600;
@@ -80,15 +80,15 @@ const runs = (): Runs => {
 	return read;
 };
 
-// (Through n knots of q from o on, EVERY apart, at t: smooth, on each.)
-const along = (
+// Through n knots of q from o on, x of them on: smooth, on each.
+export const onKnots = (
 	q: Float32Array,
 	o: number,
 	n: number,
-	t: number,
+	at: number,
 	out: Pt,
 ): Pt => {
-	const x = Math.min(n - 1, Math.max(0, (t - RUN_FROM) / EVERY));
+	const x = Math.min(n - 1, Math.max(0, at));
 	const k = Math.min(n - 2, Math.floor(x));
 	const f = x - k;
 	const f2 = f * f;
@@ -100,15 +100,18 @@ const along = (
 	const b = a + 2;
 	const before = o + Math.max(0, k - 1) * 2;
 	const after = o + Math.min(n - 1, k + 2) * 2;
-	const at = (c: number) =>
+	const by = (c: number) =>
 		q[a + c]! * (1 - h1) +
 		q[b + c]! * h1 +
 		(q[b + c]! - q[before + c]!) * g0 +
 		(q[after + c]! - q[a + c]!) * g1;
-	out.x = at(0);
-	out.y = at(1);
+	out.x = by(0);
+	out.y = by(1);
 	return out;
 };
+// (The same, knots EVERY apart from RUN_FROM, at t.)
+const along = (q: Float32Array, o: number, n: number, t: number, out: Pt): Pt =>
+	onKnots(q, o, n, (t - RUN_FROM) / EVERY, out);
 // Where the man on run i is, and the shooter he went out at (till it left).
 export const runAt = (i: number, t: number, out: Pt): Pt =>
 	along(runs().way, i * KNOTS * 2, KNOTS, t, out);
