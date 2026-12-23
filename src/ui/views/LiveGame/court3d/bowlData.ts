@@ -860,6 +860,34 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "tiers",
 	},
+	// Smoothie King Center (New Orleans Arena till 2014; opened in 1999, the
+	// team's from 2002-03).
+	neworleans: {
+		v: 1,
+		homes: [
+			{ abbrev: "NOP", region: "New Orleans", from: 2003 },
+			// (The game's own; the Hornets' years there.)
+			{ abbrev: "NOL", region: "New Orleans", from: 2003 },
+			{ abbrev: "NOH", region: "New Orleans", from: 2003 },
+		],
+		colors: {
+			tread: "#1a2238",
+			plaster: "#8f877b",
+			panel: "#6d6862",
+			trim: "#2a4690",
+			column: "#8f897f",
+			suiteWall: "#8a5a38",
+			slab: "#66635e",
+			riserL: "#5f5b55",
+			concreteL: "#6f6a60",
+			cream: "#8d8474",
+			boxFront: "#1f2f66",
+			green: "#171d33",
+			steel: "#3b3a3d",
+			ceiling: "#3f3e40",
+		},
+		board: "brow",
+	},
 };
 export const DEFAULT_ARENA = "garden";
 

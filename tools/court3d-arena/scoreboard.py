@@ -63,7 +63,9 @@
 #       round an oval, another round its inside, a long one bent round each
 #       corner of the bowl - see build_oval; crown: another's, four leaning in at
 #       their feet under four more, a ring round their tops with the name
-#       standing on it - see build_crown; or clocks:
+#       standing on it - see build_crown; brow: another's, two wide ones set
+#       deep in between two end slabs, a band right round over them - see
+#       build_brow; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -186,8 +188,12 @@ if STYLE == "sweep":
 if STYLE == "barrel":
     PX.update(main=12.6, bar=16, name=15, belly=5)
 
+if STYLE == "brow":
+    PX.update(main=16, bar=20, name=22, belly=8)
+
 if STYLE == "cushion":
     PX.update(main=13.2, lower=13, name=22)
+
 if STYLE == "oval":
     PX.update(main=12.8, bar=15.5, lower=15, name=20)
 
@@ -2806,6 +2812,83 @@ def build_barrel():
     return None, z0
 
 
+# Smoothie King Center's own (STYLE=brow), of 2016: two wide screens along the
+# court, set five feet in under a band of screen that runs right round the top;
+# at each end a slab with a screen of its own as wide as all of it, its edges
+# coming out past them, so each long one sits in a deep frame; the building's
+# name in letters standing on the band along each side; a row of moving lights
+# under it; and one board over each corner of the bowl. Its shape off the
+# team's own seat views (three of them at once), where it hangs for a game off
+# a real photo whose camera is solved from the court's lines, 2026-12-23.
+BROW = {
+    # (Half as long, half as deep.)
+    "band": (24.2, 12.35),
+    # (The screens' foot, the band's, its top.)
+    "z": (31.9, 52.3, 56.7),
+    # (How far out the long screens are, how thick the slabs at the ends.)
+    "in": (6.9, 2.3),
+    # (The name: half as wide, as tall.)
+    "name": (16.2, 3.6),
+    # (A corner's: its middle, half as wide, its foot, its top.)
+    "corner": ((118.4, 76.0), 8.3, 77.3, 85.5),
+    "up": 112.0,
+}
+
+
+def build_brow():
+    a, b = BROW["band"]
+    z0, zb, z1 = BROW["z"]
+    d, t = BROW["in"]
+    w = a - t
+    for oy in (1, -1):
+        L = lambda x, y, z: [(CX - oy * x, CY + oy * y, z), (CX + oy * x, CY + oy * y, z)]
+        panel(L(w, d, z0), L(w, d, zb), "mainLong", (0, oy), lip=0.15, thick=0.5)
+        panel(L(a, b, zb), L(a, b, z1), "barLong", (0, oy), lip=0.06, thick=0.5)
+        # (The underside of the band out over it, a lamp's box under each
+        # stretch of its foot.)
+        face([*L(w, d, zb), *L(w, b, zb)[::-1]], "back", (0, 0, -1))
+        for i in range(7):
+            x, y = CX + (i - 3) * 6.6, CY + oy * (d + 0.9)
+            box((x - 0.55, y - 0.5, z0 - 1.5), (x + 0.55, y + 0.5, z0 + 0.1), "cabinet")
+            box((x - 1.2, y - 1.0, z0 + 0.1), (x + 1.2, y + 0.4, z0 + 0.3), "trim")
+    for ox in (1, -1):
+        L = lambda x, y, z: [(CX + ox * x, CY + ox * y, z), (CX + ox * x, CY - ox * y, z)]
+        panel(L(a, b, z0), L(a, b, zb), "mainEnd", (ox, 0), lip=0.12, thick=t, mat="trim")
+        panel(L(a, b, zb), L(a, b, z1), "barEnd", (ox, 0), lip=0.06, thick=0.5)
+    # Its floor, the picture on it; its deck.
+    x0, y0 = w, d - 0.2
+    region("belly", 2 * x0 - 6.0, 2 * y0 - 1.0, "belly")
+    face([(CX - x0, CY - y0, z0 + 0.3), (CX + x0, CY - y0, z0 + 0.3), (CX + x0, CY + y0, z0 + 0.3), (CX - x0, CY + y0, z0 + 0.3)], "housing", (0, 0, -1))
+    q = [(CX + sx * (x0 - 3.0), CY + sy * (y0 - 0.5), z0 + 0.18) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    SIDES.append((face(q, "screen", (0, 0, -1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "belly"))
+    face([(*p, z1 - 0.3) for p in box_foot(2 * a - 0.6, 2 * b - 0.6)], "deck", (0, 0, 1))
+    truss(box_foot(36, 14), z1 + 0.6, 2.2, "trim")
+    # The name along each side, its letters standing free.
+    hw, h = BROW["name"]
+    region("name", 2 * hw, h, "name")
+    for oy in (1, -1):
+        L = lambda z: [(CX - oy * hw, CY + oy * (b - 0.5), z), (CX + oy * hw, CY + oy * (b - 0.5), z)]
+        letters(L(z1 + 0.45), L(z1 + 0.45 + h), "name", (0, oy))
+        for u in (-0.8, -0.3, 0.3, 0.8):
+            rod((CX + hw * u, CY + oy * (b - 0.7), z1 - 0.3), (CX + hw * u, CY + oy * (b - 0.7), z1 + 0.6), 0.12, "steel", 4)
+    up = BROW["up"]
+    for x in (-17.0, -5.7, 5.7, 17.0):
+        for y in (-6.0, 6.0):
+            rod((CX + x, CY + y, z1 + 0.6), (CX + x, CY + y, up), 0.1, "cable", 4)
+    # Over the bowl's corners.
+    (mx, my), hc, c0, c1 = BROW["corner"]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            c = (CX + sx * mx, CY + sy * my)
+            o = norm2(CX - c[0], CY - c[1])
+            L = lambda z: [(c[0] + o[1] * hc * k, c[1] - o[0] * hc * k, z) for k in (-1, 1)]
+            panel(L(c0), L(c1), "wrap", o, lip=0.15, thick=0.8)
+            for k in (-0.8, 0.8):
+                x, y = c[0] + o[1] * hc * k - o[0] * 0.4, c[1] - o[0] * hc * k - o[1] * 0.4
+                rod((x, y, c1), (x, y, up), 0.1, "cable", 4)
+    return None, z0 - 1.5
+
+
 # Kia Center's own (STYLE=oval), of 2025: one screen 27 ft tall right round an
 # oval nearly square at its corners (176 ft round, the maker's figures), a band
 # of scores along its top, one of sponsors along its foot; a black band over
@@ -3790,7 +3873,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})

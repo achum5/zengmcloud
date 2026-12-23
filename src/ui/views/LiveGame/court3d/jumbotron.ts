@@ -1366,44 +1366,41 @@ const paintFireOn = (ctx: PicPen, w: number, h: number, color: string) => {
 	const g = w / 2;
 	for (let i = 0; i < 2; i++) {
 		const x0 = i * g;
-		ctx.save();
-		ctx.beginPath();
-		ctx.rect(x0, 0, g, h);
-		ctx.clip();
-		for (const [hot, tall, wide] of [
-			[HOT, 0.92, 0.135],
-			[HOTTEST, 0.72, 0.07],
-		] as const) {
-			ctx.fillStyle = `rgba(${hot}, 0.9)`;
-			for (let k = 0; k < 3; k++) {
-				// (Each its own height, bent over the one way and back.)
-				const x = x0 + g * (0.2 + 0.3 * k);
-				const up = tall * (0.7 + 0.3 * Math.sin(2.9 * k + 2.3 * i + 1));
-				const bend = g * 0.2 * (k % 2 === i ? 1 : -1);
-				const half = g * wide;
-				const y = (part: number) => h * (1 - up * part);
-				ctx.beginPath();
-				ctx.moveTo(x - half, h);
-				ctx.bezierCurveTo(
-					x - half + bend,
-					y(0.35),
-					x - half - bend,
-					y(0.65),
-					x + bend * 0.6,
-					y(1),
-				);
-				ctx.bezierCurveTo(
-					x + half - bend * 0.4,
-					y(0.65),
-					x + half + bend,
-					y(0.35),
-					x + half,
-					h,
-				);
-				ctx.fill();
+		cutPaint(ctx, { x: x0, y: 0, w: g, h }, (ctx) => {
+			for (const [hot, tall, wide] of [
+				[HOT, 0.92, 0.135],
+				[HOTTEST, 0.72, 0.07],
+			] as const) {
+				ctx.fillStyle = `rgba(${hot}, 0.9)`;
+				for (let k = 0; k < 3; k++) {
+					// (Each its own height, bent over the one way and back.)
+					const x = x0 + g * (0.2 + 0.3 * k);
+					const up = tall * (0.7 + 0.3 * Math.sin(2.9 * k + 2.3 * i + 1));
+					const bend = g * 0.2 * (k % 2 === i ? 1 : -1);
+					const half = g * wide;
+					const y = (part: number) => h * (1 - up * part);
+					ctx.beginPath();
+					ctx.moveTo(x - half, h);
+					ctx.bezierCurveTo(
+						x - half + bend,
+						y(0.35),
+						x - half - bend,
+						y(0.65),
+						x + bend * 0.6,
+						y(1),
+					);
+					ctx.bezierCurveTo(
+						x + half - bend * 0.4,
+						y(0.65),
+						x + half + bend,
+						y(0.35),
+						x + half,
+						h,
+					);
+					ctx.fill();
+				}
 			}
-		}
-		ctx.restore();
+		});
 	}
 	ctx.fillStyle = "#050506";
 	const seam = Math.max(1.5, w * 0.035);

@@ -13,7 +13,7 @@ import {
 	type Operator,
 } from "./camera.ts";
 import { benchX, COURT_H, COURT_W, HUDDLE_Y, type Side } from "./geometry.ts";
-import { evalBall } from "./evaluate.ts";
+import { evalBall, shownAt } from "./evaluate.ts";
 import { bodyOf } from "./poses.ts";
 import {
 	aimFor,
@@ -111,6 +111,7 @@ describe("3D camera", () => {
 		const body = bodyOf();
 		const [w, h] = [1280, 720];
 		const fit = courtFit(w / h);
+		const OFF_IN = 6000;
 		for (const seed of ["a", "b"]) {
 			const { tl, players } = game(seed);
 			const over = tl.beats.find((b) => b.type === "gameOver")!;
@@ -126,11 +127,21 @@ describe("3D camera", () => {
 				let sum = 0;
 				let n = 0;
 				for (const st of m.players) {
+					// (Off to the locker room, his greetings done, or about there:
+					// the picture is on those still out there.)
+					if (st.y < 0 || st.x < 0 || st.x > COURT_W) {
+						continue;
+					}
 					const p = project(cam, { x: st.x, y: st.y, z: 0 });
-					assert.isAbove(p.x, w * 0.05, `${seed} @${Math.round(t)}`);
-					assert.isBelow(p.x, w * 0.95, `${seed} @${Math.round(t)}`);
+					if (shownAt(tl, st.pid, t + OFF_IN)) {
+						assert.isAbove(p.x, w * 0.05, `${seed} @${Math.round(t)}`);
+						assert.isBelow(p.x, w * 0.95, `${seed} @${Math.round(t)}`);
+					}
 					sum += p.x;
 					n += 1;
+				}
+				if (n === 0) {
+					continue;
 				}
 				assert.isBelow(
 					Math.abs(sum / n - w / 2),
