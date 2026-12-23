@@ -107,6 +107,41 @@ export const keptWith = (
 	const w = x * x * (3 - 2 * x) * KEEP_STEP;
 	return armMoved(arm, { f: k[0] * w, s: k[1] * w, u: k[2] * w });
 };
+// How much of that the arms on it can go: none of them drawn out past its own
+// length by it. (Worked out for a moment and eased over: his arm further out
+// by then, going up with it over a man, it was stretched after the ball.)
+export const keptWithin = (
+	arms: readonly Limb[],
+	ball: V3,
+	k: readonly [number, number, number],
+): readonly [number, number, number] => {
+	const by = keepOf(k);
+	let most = 1;
+	for (const arm of arms) {
+		if (offBall(arm, ball) >= OFF_BALL) {
+			continue;
+		}
+		const { root, mid, end } = arm;
+		const f = end.f - root.f;
+		const s = end.s - root.s;
+		const u = end.u - root.u;
+		const now = f * f + s * s + u * u;
+		const all =
+			Math.hypot(mid.f - root.f, mid.s - root.s, mid.u - root.u) +
+			Math.hypot(end.f - mid.f, end.s - mid.s, end.u - mid.u);
+		const room = Math.max(0, all * all - now);
+		// (Out along it by `x` of the way: now + 2x(out) + x*x(far).)
+		const out = f * by.f + s * by.s + u * by.u;
+		const far = by.f * by.f + by.s * by.s + by.u * by.u;
+		if (far > 0 && 2 * out + far > room) {
+			most = Math.min(
+				most,
+				Math.max(0, (Math.sqrt(out * out + far * room) - out) / far),
+			);
+		}
+	}
+	return most < 1 ? [k[0] * most, k[1] * most, k[2] * most] : k;
+};
 
 // How far the ball and the hands on it go (his own frame, feet) to be out
 // of the men on him - undefined if they are in none of them, or his arms

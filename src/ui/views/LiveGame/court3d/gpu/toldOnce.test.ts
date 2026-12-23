@@ -384,6 +384,49 @@ describe("the card told each thing once", () => {
 		expect(card.asked).toBe(1);
 	});
 
+	test("where a program has its blocks is asked once, till it is made again", () => {
+		const asks: string[] = [];
+		class Blocks extends Card {
+			linkProgram() {
+				asks.push("link");
+			}
+			getUniformBlockIndex(p: Thing, name: string) {
+				asks.push(`where ${p.n} ${name}`);
+				return name === "None" ? 0xffffffff : 3;
+			}
+			uniformBlockBinding(p: Thing, k: number, to: number) {
+				asks.push(`by ${p.n} ${k} ${to}`);
+			}
+		}
+		const gl = new Blocks();
+		toldOnce(gl as unknown as WebGL2RenderingContext);
+		const p = gl.createProgram();
+		const q = gl.createProgram();
+		const frame = (of: Thing) => {
+			const k = gl.getUniformBlockIndex(of, "Own");
+			expect(k).toBe(3);
+			gl.uniformBlockBinding(of, k, 5);
+		};
+		for (let i = 0; i < 3; i++) {
+			frame(p);
+			frame(q);
+		}
+		const once = (of: Thing) => [`where ${of.n} Own`, `by ${of.n} 3 5`];
+		expect(asks).toEqual([...once(p), ...once(q)]);
+		asks.length = 0;
+		gl.uniformBlockBinding(p, 3, 4);
+		expect(asks).toEqual([`by ${p.n} 3 4`]);
+		asks.length = 0;
+		(gl.linkProgram as (p: Thing) => void)(p);
+		frame(p);
+		frame(q);
+		expect(asks).toEqual(["link", ...once(p)]);
+		asks.length = 0;
+		gl.getUniformBlockIndex(p, "None");
+		expect(gl.getUniformBlockIndex(p, "None")).toBe(0xffffffff);
+		expect(asks).toHaveLength(2);
+	});
+
 	test("the meter counts what is really asked of the card", () => {
 		const card = new Card();
 		const gl = asGl(card);

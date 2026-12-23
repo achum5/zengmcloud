@@ -160,6 +160,7 @@ import {
 	PASS_TURN,
 	PASS_PICK_UP,
 	SEP_MS,
+	SEP_STEP,
 	TURN_RATE,
 	airIn,
 	brakeFrom,
@@ -1062,6 +1063,7 @@ export type ScreenNote = {
 	handoff?: true;
 };
 
+export type Rested = { t: number; pid: number; secs: number };
 export type CourtTimeline = {
 	// From when on the baskets are switched - the start of the game's first
 	// part in the second half (see geometry.ts, parts.ts's inSecondHalf).
@@ -1076,6 +1078,11 @@ export type CourtTimeline = {
 	dribbleLow?: Map<number, number>;
 	// And his eyes for a pass (-1 to 1: see passLook) - by his passing.
 	passEyes?: Map<number, number>;
+	// And how soon he is worn down, next to the ordinary man (1) - by his
+	// endurance (see tirednessAt).
+	tires?: Map<number, number>;
+	// When each was fresh again last, of the whole game so far.
+	rested?: Rested[];
 	// And his own way of getting about - how quickly his steps go round, how
 	// he carries himself (see possession/gait.ts): staged by the new
 	// possession sim only.
@@ -1406,6 +1413,15 @@ const OFFICIAL_BOUNCE = 26;
 // the call (feet a second); has it at least so long; and bounces it to the
 // man taking it once he has been there so long.
 const HANDS_IN_FROM = 4300;
+// GIVEN TO AN OFFICIAL from so far (feet): tossed up easy to him - or, within
+// an arm's length or so of each other, put in his hands (ms).
+const HANDED = 3;
+const TOSSED = 9;
+const givenMs = (d: number): number =>
+	Math.max(
+		200 + 350 * Math.min(1, Math.max(0, (d - HANDED) / (TOSSED - HANDED))),
+		passMs(d) * 1.4,
+	);
 // LOOKED AT AGAIN (see Director.lookAgain): the official by the table has the
 // ball so long after they are off to it, the two teams on their way to their
 // benches from so long after the whistle, the two of them seen at the monitor
@@ -2219,6 +2235,10 @@ const TURN_LAG = 300;
 // and how much later and slower, all the way worn, he gets back.
 const TIRED_FROM = 4;
 const TIRED_SPAN = 8;
+// (How much sooner for a man short on endurance, 0 to 1, than for one who can
+// go all night. And how much of it a timeout gives him back, game seconds.)
+const TIMEOUT_RESTS = 85;
+const tiresBy = (endu: number): number => 1.2 - 0.8 * endu;
 const WORN_LATE = 250;
 const WORN_SLOWER = 0.12;
 // And to go in to the glass as a free throw leaves the shooter's hand, and
@@ -2232,10 +2252,12 @@ const CRASH_LAG = 220;
 const FT_PLAY_LEAD = 250;
 // (The one before done with, how long till the official gives him the ball for
 // the next, ms; how far off to a side of him it comes down, of how far it would
-// have gone; and up off the floor into his hands, ms.)
+// have gone; up off the floor so far over his hands at least, feet, and over
+// to him no faster than this, feet a second.)
 const FT_AGAIN = 1000;
 const FT_COMES_OFF = 0.3;
-const OFFICIAL_TAKES = 380;
+const OFFICIAL_OVER = 0.25;
+const OFFICIAL_FROM = 14;
 // ... the shooter's men up top at this pace (ft/s, his own draw between):
 // eased about, not on their way back. (NBA tracking, 6 games, the shooting
 // team's men out past 20 ft while a free throw is up: going a median 1.5
@@ -4450,6 +4472,12 @@ class Director {
 	private gameSecs = 0;
 	private clockSeen: number | undefined;
 	private readonly stint = new Map<number, number>();
+	// Each time anybody was fresh again - on for another, the start of a
+	// period, a timeout giving him some of it back: when, who, and the game
+	// seconds he is as fresh as he was at (see evaluate.ts tirednessAt). The
+	// whole game's, whatever part of it is staged: a clip of it has a man as
+	// worn down as the game does.
+	private readonly rested: Rested[] = [];
 	private overtime = false;
 	// `stretch`: may run on to the next cut (see finish).
 	readonly shots: (ArenaShot & { stretch?: boolean })[] = [];
@@ -7832,7 +7860,7 @@ class Director {
 		const mins = (this.gameSecs - (this.stint.get(pid) ?? 0)) / 60;
 		return Math.min(
 			1,
-			Math.max(0, (mins - TIRED_FROM) / TIRED_SPAN) * (1.2 - 0.8 * e),
+			Math.max(0, (mins - TIRED_FROM) / TIRED_SPAN) * tiresBy(e),
 		);
 	}
 
@@ -9148,12 +9176,41 @@ class Director {
 		return this.ballAt;
 	}
 
-	// Up off the floor at `t` into the hands of the official who is there for
-	// it, at `at`: his till he gives it up. When he has it.
-	private officialTakes(t: number, at: Pt3): number {
-		this.fly(t, t + OFFICIAL_TAKES, this.ballAt, at);
+	// Just let go to bounce (see bounce), it comes up off the floor into the
+	// hands of the official who is there for it, at `at`: his till he gives it
+	// up. As high as it would come up anyway, or as it takes to reach him - and
+	// no faster over to him than a ball bounces. When he has it.
+	private officialTakes(at: Pt3): number {
+		const n = this.ball.length;
+		const drop = this.ball[n - 2];
+		if (this.ball[n - 1]?.kind !== "rest" || drop?.kind !== "bounce") {
+			return this.tossTo(at, this.ball.at(-1)?.t0 ?? 0);
+		}
+		this.ball.length = n - 2;
+		const { from } = drop;
+		const down = Math.sqrt((2 * Math.max(0, from.z - BALL_R)) / GRAVITY) * 1000;
+		const land = drop.t0 + down;
+		const u = down / Math.max(1, drop.t1 - drop.t0);
+		const F = {
+			x: from.x + (drop.to.x - from.x) * u,
+			y: from.y + (drop.to.y - from.y) * u,
+			z: BALL_R,
+		};
+		if (down > 0) {
+			this.fly(drop.t0, land, from, F);
+		}
+		const up = at.z - BALL_R;
+		const v = Math.sqrt(2 * GRAVITY * Math.max(drop.h0, up + OFFICIAL_OVER));
+		const has =
+			land +
+			1000 *
+				Math.max(
+					(v + Math.sqrt(v * v - 2 * GRAVITY * up)) / GRAVITY,
+					dist(F, at) / OFFICIAL_FROM,
+				);
+		this.fly(land, has, F, at);
 		this.official = { ...at };
-		return t + OFFICIAL_TAKES;
+		return has;
 	}
 
 	// Let go of the ball wherever it is: it drops to the floor and sits.
@@ -9505,7 +9562,7 @@ class Director {
 	// changes: he is still the man with it, as far as anyone's plans go, and
 	// has it back from the official as it is next his (see pushBall).
 	private toOfficial(pid: number, spot: Pt3, at: number) {
-		const flight = Math.max(550, passMs(dist(this.posOf(pid), spot)) * 1.4);
+		const flight = givenMs(dist(this.posOf(pid), spot));
 		// (And not before it is in his hands: handed to him, picked up.)
 		const last = this.ball.at(-1);
 		const has =
@@ -9629,7 +9686,10 @@ class Director {
 			start = this.pickUp(pid, t, JOG) + 350;
 		}
 		start = Math.max(start, this.free.get(pid) ?? 0);
-		const flight = Math.max(550, passMs(dist(this.posOf(pid), to)) * 1.4);
+		// (On his way somewhere, he throws it from wherever he has got to by
+		// then: not put in the official's hands.)
+		const near = dist(this.posOf(pid), to);
+		const flight = givenMs(wait ? near : Math.max(near, TOSSED));
 		const goes = start;
 		start = Math.max(start, lands - flight - 120);
 		this.act(pid, "pass", start, start + 300, { look: { x: to.x, y: to.y } });
@@ -21068,24 +21128,19 @@ class Director {
 	// In: out of the net to the floor (the play at the rim from t0), up off
 	// it as hard as it came down (less what the hardwood takes), a smaller
 	// hop, and away to `settle`. Returns when it comes to rest.
-	private dropThrough(
-		t0: number,
-		play: ShotPlay,
-		settle: Pt,
-		hops = 2,
-	): number {
+	private dropThrough(t0: number, play: ShotPlay, settle: Pt): number {
 		const pts = play.pts;
 		const n = pts.length;
 		const out = t0 + (n / 3 - 1) * SAMPLE_MS;
 		const down = 0.75 * play.end.v.z;
 		const h0 = Math.max(0.8, Math.min(3.4, (down * down) / (2 * GRAVITY)));
-		const end = out + this.bounceSpan(h0, hops, hops > 1 ? 1150 : 650);
+		const end = out + this.bounceSpan(h0, 2, 1150);
 		this.bounce(
 			out,
 			end,
 			{ x: pts[n - 3]!, y: pts[n - 2]!, z: pts[n - 1]! },
 			settle,
-			hops,
+			2,
 			h0,
 		);
 		return end;
@@ -24143,7 +24198,7 @@ class Director {
 			this.overtime = e.type === "overtime";
 			// (Rested over the break.)
 			for (const pid of [...this.lineup[0], ...this.lineup[1]]) {
-				this.stint.set(pid, this.gameSecs);
+				this.comesFresh(pid);
 			}
 		}
 		if (!this.overtime && this.periodNo < 4) {
@@ -24202,6 +24257,11 @@ class Director {
 		return Math.round(full * 20) / 20;
 	}
 
+	private comesFresh(pid: number) {
+		this.stint.set(pid, this.gameSecs);
+		this.rested.push({ t: this.T, pid, secs: this.gameSecs });
+	}
+
 	private beat(i: number, type: string, actionStart: number, end: number) {
 		const preStart = this.T;
 		const a = Math.max(preStart, actionStart);
@@ -24222,6 +24282,7 @@ class Director {
 			preStart,
 			actionStart: a,
 			end: e,
+			secs: this.gameSecs,
 			...(type === "gameOver" && this.events[i]?.clipGap === true
 				? { cut: true as const }
 				: {}),
@@ -25366,6 +25427,16 @@ class Director {
 			}
 			case "timeout":
 			case "endOfPeriod": {
+				if (type === "timeout") {
+					for (const pid of [...this.lineup[0], ...this.lineup[1]]) {
+						const was = this.rested.findLast((r) => r.pid === pid)?.secs ?? 0;
+						this.rested.push({
+							t: this.T,
+							pid,
+							secs: Math.min(this.gameSecs, was + TIMEOUT_RESTS),
+						});
+					}
+				}
 				if (
 					type === "endOfPeriod" &&
 					this.peek(i, 1)[0]?.e.type === "gameOver"
@@ -26610,10 +26681,8 @@ class Director {
 			ready = Math.max(there, has, T + OFFICIALS_SETTLE) + 300;
 			this.hurry(T, ready - 300, true);
 		} else if (dist(this.ballPoint(), official) > 1) {
-			// Tossed back out to the official.
-			this.fly(T, T + 650, this.ballOrigin(), official);
-			this.official = { ...official };
-			ready = T + FT_AGAIN;
+			// (A timeout since, say: whoever has it gives it to the official.)
+			ready = Math.max(T + FT_AGAIN, this.tossTo(official, T) + 350);
 		} else {
 			// (His already, off the one before: see officialTakes.)
 			ready = T + FT_AGAIN;
@@ -26830,12 +26899,7 @@ class Director {
 				: { x: rimX(team) - dir * 2.5, y: 25 + off };
 			let still = at + 700;
 			if (play) {
-				still = this.dropThrough(
-					play.t0,
-					play.found.play,
-					settle,
-					more ? 1 : 2,
-				);
+				still = this.dropThrough(play.t0, play.found.play, settle);
 			} else {
 				const top = rimPt(team, 0.35);
 				this.fly(at, at + 140, top, rimPt(team, -2.3));
@@ -26843,7 +26907,7 @@ class Director {
 				still = at + 800;
 			}
 			if (more) {
-				still = this.officialTakes(still, official);
+				still = this.officialTakes(official);
 			}
 			this.effect("swish", at + 20, { rim: attacks(team) });
 			// The last one in: his team gets back, as off any basket.
@@ -26877,7 +26941,7 @@ class Director {
 				this.effect("clank", at, { rim: attacks(team) });
 				this.bounce(at, at + 700, target, away, 2, 1.6);
 			}
-			still = this.officialTakes(still, official);
+			still = this.officialTakes(official);
 			this.beat(i, e.type, at, Math.max(at + 650, still, fives));
 			this.phase = "ft";
 		} else if (play) {
@@ -30958,7 +31022,7 @@ class Director {
 		});
 		for (const pid of on) {
 			if (!this.lineup[team].includes(pid)) {
-				this.stint.set(pid, this.gameSecs);
+				this.comesFresh(pid);
 			}
 		}
 		this.lineup[team] = [
@@ -30992,7 +31056,7 @@ class Director {
 			}
 			for (const pid of on) {
 				if (!this.lineup[t].includes(pid)) {
-					this.stint.set(pid, this.gameSecs);
+					this.comesFresh(pid);
 				}
 			}
 			this.lineup[t] = [
@@ -37329,8 +37393,6 @@ class Director {
 	// bends his way round rather than going through.
 	private keepOff(fast: [number, number][]) {
 		const DT = SEP_MS;
-		// (Pushed over no faster than this, feet a sample.)
-		const SEP_STEP = 0.7;
 		// (The new sim's, see softFor: pushed aside no harder than this, feet
 		// a second, a second. A step eased in over a bell this wide is pushed
 		// at most this much of its height over its width squared.)
@@ -41495,6 +41557,13 @@ class Director {
 				);
 			}
 		}
+		const tires = new Map<number, number>();
+		for (const pid of this.rated.keys()) {
+			const e = this.level(pid, "endu");
+			if (e !== undefined) {
+				tires.set(pid, tiresBy(e));
+			}
+		}
 		const gaits = new Map<number, OwnGait>();
 		if (this.possession) {
 			for (const [pid, r] of this.rated) {
@@ -41509,6 +41578,8 @@ class Director {
 			tracks: this.tracks,
 			dribbleLow: dribbleLow.size > 0 ? dribbleLow : undefined,
 			passEyes: passEyes.size > 0 ? passEyes : undefined,
+			tires: tires.size > 0 ? tires : undefined,
+			rested: this.rested,
 			gaits: gaits.size > 0 ? gaits : undefined,
 			ball: this.ball,
 			fx: this.fx,
