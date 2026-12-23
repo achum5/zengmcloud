@@ -434,6 +434,10 @@ export default defineView({
 				realShoeList: Object.hasOwn(g, "realShoeList")
 					? g.get("realShoeList")
 					: {},
+				// (What the league wore of them, for gear at random.)
+				realShoesCommon: Object.hasOwn(g, "realShoesCommon")
+					? g.get("realShoesCommon")
+					: {},
 				initialAutoPos,
 				originalTid,
 				p,

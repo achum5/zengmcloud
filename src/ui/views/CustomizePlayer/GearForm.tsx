@@ -40,6 +40,7 @@ import type { GearBrands } from "../../../common/realGear.ts";
 import {
 	readShoe,
 	type RealShoe,
+	type ShoesCommon,
 	wornShoe,
 } from "../../../common/realShoes.ts";
 import {
@@ -595,6 +596,8 @@ export const GearForm = ({
 	realGear,
 	age,
 	realShoeList,
+	realShoesCommon,
+	shoeMaker,
 	realGearBrands,
 	copyFrom,
 	footer,
@@ -625,6 +628,9 @@ export const GearForm = ({
 	realGear?: PlayerGear;
 	age?: number;
 	realShoeList: Record<string, RealShoe>;
+	// And what the league wore of them, and whose he is known to wear.
+	realShoesCommon: ShoesCommon;
+	shoeMaker?: string;
 	// The makers the rest of it can be picked from (see common/realGear.ts).
 	realGearBrands: GearBrands;
 	// Whose gear his can be copied from: the players with picks of their own.
@@ -676,6 +682,24 @@ export const GearForm = ({
 			next[key] = value;
 		}
 		onChange(Object.keys(next).length > 0 ? next : undefined);
+	};
+
+	// Gear he could really have on (see court3d/randomGear.ts).
+	const randomize = async () => {
+		const { randomGear } = await import("../LiveGame/court3d/randomGear.ts");
+		onChange(
+			randomGear(Math.floor(Math.random() * 2 ** 31), {
+				pid: pid ?? 0,
+				dress: gearTeam,
+				colors,
+				season,
+				age,
+				hand: picks.hand,
+				real: realGear,
+				shoes: { list: realShoeList, common: realShoesCommon },
+				maker: shoeMaker,
+			}),
+		);
 	};
 
 	// The real shoes to pick from, by brand.
@@ -1061,6 +1085,14 @@ export const GearForm = ({
 							))}
 						</select>
 					) : null}
+					<button
+						type="button"
+						className="btn btn-light-bordered btn-sm"
+						title="Realistic random gear"
+						onClick={randomize}
+					>
+						Random
+					</button>
 					{piecesOf(gear) ? (
 						<button
 							type="button"

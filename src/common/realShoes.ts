@@ -309,6 +309,21 @@ export const realShoeFor = (
 	return shoe !== undefined && LINK.test(shoe) ? shoe : undefined;
 };
 
+// Whose shoes he is known to wear in `season` (the brand of their ids), if it
+// is known.
+export const makerFor = (
+	list: Record<string, RealShoe>,
+	seasons: Record<string, string> | undefined,
+	season: number,
+): string | undefined => {
+	const listed = listedFor(seasons, season);
+	if (listed === undefined || listed.startsWith(DEAL)) {
+		return listed?.slice(DEAL.length);
+	}
+	const id = Object.keys(list).find((i) => wornShoe(list[i]!) === listed);
+	return id === undefined ? undefined : brandOf(id);
+};
+
 // The real shoes he has on in `season`: his own, one of those of the maker he
 // was with, or - nobody having said - one of those the rest of the league wore.
 export const shoeWornIn = (

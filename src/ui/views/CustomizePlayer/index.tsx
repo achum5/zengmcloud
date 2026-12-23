@@ -40,6 +40,7 @@ import { roundContract } from "../../../common/roundContract.ts";
 import { Face } from "./Face.tsx";
 import { GearForm } from "./GearForm.tsx";
 import { cleanPlayerGear } from "../../../common/playerGear.ts";
+import { makerFor } from "../../../common/realShoes.ts";
 import ImageUploader from "../../components/ImageUploader.tsx";
 import { CurrencyInputGroup } from "../../components/CurrencyInputGroup.tsx";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
@@ -1796,6 +1797,12 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 									realGear={gearThen ? gearThen.realGear : props.realGear}
 									age={gearSeason - Number(p.born?.year)}
 									realShoeList={props.realShoeList}
+									realShoesCommon={props.realShoesCommon}
+									shoeMaker={makerFor(
+										props.realShoeList,
+										p.realShoes,
+										gearSeason,
+									)}
 									realGearBrands={props.realGearBrands}
 									copyFrom={props.gearFrom}
 									footer={

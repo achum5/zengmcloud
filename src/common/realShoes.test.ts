@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
 import {
+	makerFor,
 	readShoe,
 	realShoeFor,
 	realShoesOf,
@@ -175,6 +176,12 @@ describe("real shoes", () => {
 					"https://example.com/b-one.png",
 				);
 			}
+			assert.strictEqual(makerFor(shoes.list, his, 2001), "b");
+			assert.strictEqual(
+				makerFor(shoes.list, { "2000": "https://example.com/a-one.png" }, 2001),
+				"a",
+			);
+			assert.isUndefined(makerFor(shoes.list, undefined, 2001));
 			// With one that had none out: whatever the league wore.
 			assert.isDefined(shoeWornIn(shoes, { "2000": "brand:z" }, 1, 2001));
 			// Before anything is known: nothing.
