@@ -6,6 +6,7 @@ import {
 	SAYS,
 	stoodAt,
 	tellFoot,
+	tellHoop,
 	tellLow,
 	tellPath,
 	TOLD,
@@ -14,7 +15,15 @@ import {
 // A man going `f` ahead and `s` to his left (feet a second), his stride's
 // round `u` through (0 to 1, his right foot down as it starts), as his feet
 // would be for it.
-const goingSo = (f: number, s: number, u: number, turn = 0): Float32Array => {
+// (`hoop` the way to the near hoop from the way he faces, radians: none near,
+// left out.)
+const goingSo = (
+	f: number,
+	s: number,
+	u: number,
+	turn = 0,
+	hoop?: number,
+): Float32Array => {
 	const told = new Float64Array(TOLD);
 	PATH_AT.forEach((ms, i) => {
 		tellPath(told, i, f, s, (turn * ms) / 1000, 1);
@@ -50,6 +59,8 @@ const goingSo = (f: number, s: number, u: number, turn = 0): Float32Array => {
 			1,
 		);
 	}
+	const off = hoop === undefined ? 60 : 18;
+	tellHoop(told, off * Math.cos(hoop ?? 0), off * Math.sin(hoop ?? 0), 0);
 	tellLow(told, 0);
 	const out = new Float32Array(SAYS.length);
 	bearing(told, middling, out);
@@ -125,5 +136,23 @@ test("nothing he does jumps from one moment to the next", () => {
 			}
 			was = q;
 		}
+	}
+});
+
+test("a man with his back to the hoop is bent further over than one facing it", () => {
+	const lean = (f: number, s: number, hoop: number) => {
+		let sum = 0;
+		for (let u = 0; u < 1; u += 0.05) {
+			sum += says(goingSo(f, s, u, 0, hoop), "lean") / 20;
+		}
+		return sum;
+	};
+	for (const [f, s] of [
+		[0, 0],
+		[0, 6],
+		[0, -6],
+		[9, 0],
+	] as const) {
+		expect(lean(f, s, Math.PI) - lean(f, s, 0), `${f},${s}`).toBeGreaterThan(2);
 	}
 });

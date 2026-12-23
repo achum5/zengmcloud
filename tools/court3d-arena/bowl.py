@@ -3935,6 +3935,13 @@ if ENDS:
     SEEN_FROM += [(-END_BACK + 8, 25, 18), (COURT_W + END_BACK - 8, 25, 18)]
 if SIDES:
     SEEN_FROM += [(47, -_SB + 6, 12), (47, 50 + _SB - 6, 12)]
+# (A building of DECKS: over the seats down there all the way round, and from
+# out over its stands - the ways in at its corners have a wall each that nobody
+# over the court sees.)
+if DECKS:
+    _e, _s, _h = END_BACK - 8, _SB - 6, min(62.0, ZROOF - 8.0)
+    SEEN_FROM += [(x, y, z) for x in (-_e, COURT_W + _e) for y, z in ((25, 18), (-_s, 16), (50 + _s, 16), (-_s, 40), (50 + _s, 40))]
+    SEEN_FROM += [(47, -_s, 12), (47, 50 + _s, 12), (47, -50, _h), (47, 100, _h), (-55, 25, _h), (149, 25, _h)]
 
 
 def face_the_floor(objs):
@@ -3949,7 +3956,7 @@ def face_the_floor(objs):
         polys += [[k + i for i in p.vertices] for p in o.data.polygons]
     tree = BVHTree.FromPolygons(verts, polys)
     eyes = [Vector((x, -y, z)) for x, y, z in SEEN_FROM]
-    flipped = total = 0
+    flipped = total = unseen = 0
     for o in objs:
         if o.name.split(".")[0] in SEE_THROUGH:
             continue
@@ -3976,6 +3983,19 @@ def face_the_floor(objs):
                     else:
                         back += 1
             total += 1
+            if DECKS and not front and not back:
+                # (None of them sees it: to the side there is more room on -
+                # out of the building, where nothing is met, is no room.)
+                unseen += 1
+                room = [0.0, 0.0]
+                u = n.orthogonal().normalized()
+                v = n.cross(u)
+                for i in range(2):
+                    m = -n if i else n
+                    for a, b in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (0.5, 0.5), (-0.5, -0.5)):
+                        hit = tree.ray_cast(c + m * 0.02, (m + u * a + v * b).normalized(), 40.0)
+                        room[i] += hit[3] or 0.0
+                front, back = room[0] * 1.2, room[1]
             if back > front:
                 turn.append(f)
         if turn:
@@ -3983,7 +4003,7 @@ def face_the_floor(objs):
             flipped += len(turn)
         bm.to_mesh(o.data)
         bm.free()
-    print("faced the floor:", flipped, "of", total, "faces turned")
+    print("faced the floor:", flipped, "of", total, "faces turned,", unseen, "seen by none")
 
 
 # LM=2048: the light of the stands and the suites baked into a picture as

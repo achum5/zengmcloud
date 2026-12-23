@@ -20,9 +20,10 @@ export type NearRow = {
 };
 
 // A row's seats are no further apart, front to back, than this (feet); the
-// next one no further back or up from it than these - or it is the next deck.
+// next one no further back or up from it than these (a walk across between two
+// of them no wider) - or it is the next deck.
 const SAME_ROW = 0.5;
-const NEXT_BACK = 5;
+const NEXT_BACK = 6;
 export const NEXT_UP = 3;
 // No more of them than this.
 const MOST_ROWS = 12;

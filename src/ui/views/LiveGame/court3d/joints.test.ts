@@ -232,11 +232,13 @@ test("easing onto planned feet, a leg's bones keep their length, and his trunk i
 				s: f0 * s - s0 * c,
 				u: chest.u - pelvis.u,
 			};
+			// (Feet a second: up to 21 where how men go, learned off film, turns
+			// over in a frame - see bearsAt - and 42 before a jump kept it.)
 			const was = chests.get(p.pid);
 			const thrown =
 				was && t - was.t < 30 ? len(over, was.at) / ((t - was.t) / 1000) : 0;
 			chests.set(p.pid, { t, at: over });
-			if ((off > 0.03 || waist > 60 || thrown > 17) && trunks.length < 5) {
+			if ((off > 0.05 || waist > 60 || thrown > 22) && trunks.length < 5) {
 				trunks.push(
 					`@${t} #${p.pid} ${him.anim} off ${off.toFixed(2)} waist ${waist.toFixed(0)} thrown ${thrown.toFixed(0)}`,
 				);

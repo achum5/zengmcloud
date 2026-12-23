@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1860,
+		n: 1863,
 		date: "2026-12-22",
 		text: "3D players' bodies move more like real ones: arms stay outside the body and hang off the shoulders, waists only turn as far as a real one does, muscles swell as they work, and chests no longer snap forward when a shot is contested. White patches on bare shoulders and throats are gone too.",
+	},
+	{
+		n: 1862,
+		date: "2026-12-22",
+		text: "3D games: players who are standing, waiting, helping or guarding now hold themselves more like NBA players on film. Men guarding the basket set their feet wider and bend over more than men on offense, and arms hang the way real ones do when a player is walking or standing around.",
+	},
+	{
+		n: 1861,
+		date: "2026-12-22",
+		text: "3D games: after the final buzzer, and whenever play is stopped, players now walk like people do: up straight, heel first, arms swinging. No more creeping around in a crouch, spinning on the spot, or legs snapping into place when they stop to shake hands.",
+	},
+	{
+		n: 1860,
+		date: "2026-12-22",
+		text: "Golden State has its own arena in 3D: Chase Center, built from photos of the real one, with its big leaning scoreboard, the screens over the stands, the lit boxes along the sides and the wood bar over one end. The Warriors play in it from 2020 on. With the real Team Info file the scoreboard has the arena's real sign.",
 	},
 	{
 		n: 1859,
