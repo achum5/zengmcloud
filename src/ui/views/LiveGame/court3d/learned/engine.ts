@@ -182,6 +182,16 @@ import {
 } from "./place.ts";
 import { REC_FROM, recBy, recKind } from "./recover.ts";
 import { type Frame, type MoveSums, sumsFor } from "./scoreSums.ts";
+import {
+	MEET_RIM_FROM,
+	MEET_RIM_IN,
+	MEET_RIM_OFF,
+	MEET_RIM_W,
+	meetRimBy,
+	UP_RIM_FROM,
+	UP_RIM_SHOT,
+	upRimBy,
+} from "./meetRim.ts";
 import { ROT_HELP, ROT_KEEP, ROT_OPEN, rotBy } from "./rotate.ts";
 import { throwFromOf, throwFromRow } from "./throwFrom.ts";
 import {
@@ -8174,6 +8184,88 @@ export const playLearned = (
 						rnSin = Math.sin(a);
 					}
 				}
+			});
+			// THE NEAREST GOES TO MEET HIM (meetRim.ts): the man with it coming in
+			// at the rim and nobody on him, the defender nearest to him - his own
+			// man or not - as near him 0.4 s on as NBA ones in his place came. And
+			// once he is going up there, all five.
+			const mrW = cfg.meetRimW ?? MEET_RIM_W;
+			apart(() => {
+				if (mrW <= 0 || off[i] || holder < 0 || i === onShooter) {
+					return;
+				}
+				const up =
+					holder === shooter &&
+					toRel >= 1 &&
+					toRel <= UP_RIM_FROM &&
+					Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y) < UP_RIM_SHOT;
+				const d0 = manApart(t, i, holder);
+				const r = rimFrom(t, holder);
+				const t2 = Math.max(0, t - 2);
+				const vin = (rimFrom(t2, holder) - r) / 0.2;
+				if (
+					!up &&
+					(cvK >= 0 ||
+						r >= MEET_RIM_FROM ||
+						vin < MEET_RIM_IN ||
+						d0 < MEET_RIM_OFF)
+				) {
+					return;
+				}
+				let nearer = 0;
+				let mine = -1;
+				for (let j = 0; j < 10; j++) {
+					if (!off[j] && j !== i && manApart(t, j, holder) < d0) {
+						nearer++;
+					} else if (off[j] && S.MU[t * 10 + j] === i) {
+						mine = j;
+					}
+				}
+				if (!up && nearer > 0) {
+					return;
+				}
+				if (cH === 0 || cvK >= 0) {
+					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+					hustle[i] =
+						keepU * hustle[i]! +
+						Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
+				}
+				cH = up ? Math.min(AHEAD, toRel) : AHEAD;
+				const u = normalCdf(hustle[i]!);
+				const band = cfg.closeBand ?? CLOSE_BAND;
+				const vc = (manApart(t2, i, holder) - d0) / 0.2;
+				const rd = rimFrom(t, i);
+				const om = mine < 0 ? 16 : manApart(t, i, mine);
+				const mr = mine < 0 ? 16 : rimFrom(t, mine);
+				const by = (at: number) =>
+					Math.max(
+						0,
+						d0 +
+							(up
+								? upRimBy(
+										toRel,
+										d0,
+										vc,
+										rd,
+										r,
+										vin,
+										mine === holder,
+										nearer,
+										om,
+										mr,
+										at,
+										cH,
+									)
+								: meetRimBy(d0, vc, rd, r, vin, mine === holder, at, cH)),
+					);
+				cW = mrW;
+				cA = by(u - band);
+				cB = by(u + band);
+				cX = wayAt(holder, t + cH, 0);
+				cY = wayAt(holder, t + cH, 1);
+				// (Something new to him: off his own man, not on with the move he
+				// was in.)
+				shotOn = true;
 			});
 			// OVER IT OR UNDER IT (screenRoute.ts): the man a ball screen is
 			// set on - or is coming for, from SCREEN_SIDE.lead tenths before it

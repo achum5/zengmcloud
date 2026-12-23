@@ -42,7 +42,7 @@ describe("3D possession sim: a defender's spot", () => {
 		const far = guardSpot(
 			man,
 			rim,
-			{ x: man.x + 10, y: man.y - 38 },
+			{ x: man.x + 4, y: man.y - 38 },
 			false,
 			mid,
 			d,
@@ -56,6 +56,16 @@ describe("3D possession sim: a defender's spot", () => {
 		for (const p of [near, mid20, far]) {
 			assert.isBelow(dist(p, rim), dist(man, rim));
 		}
+		// (The ball that far off but still coming up the floor: nearer him.)
+		const up = guardSpot(
+			man,
+			rim,
+			{ x: man.x + 36, y: man.y - 14 },
+			false,
+			mid,
+			d,
+		);
+		assert.isBelow(dist(up, man), dist(far, man) - 2);
 	});
 
 	test("off a man who can't shoot he sinks farther; on a shooter he stays closer", () => {
