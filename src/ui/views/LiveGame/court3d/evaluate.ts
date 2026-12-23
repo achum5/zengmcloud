@@ -848,7 +848,7 @@ const lastBallAt = (list: readonly BallSeg[], t: number): number => {
 	ballSeenAt = lastT0(list, t);
 	return ballSeenAt;
 };
-const ballIndexAt = (tl: CourtTimeline, t: number): number =>
+export const ballIndexAt = (tl: CourtTimeline, t: number): number =>
 	Math.max(0, lastBallAt(tl.ball, t));
 const ballSegAt = (tl: CourtTimeline, t: number): BallSeg | undefined =>
 	tl.ball[ballIndexAt(tl, t)];
@@ -1900,6 +1900,8 @@ const hashI32 = new Int32Array(hashF64.buffer);
 const frameTables: SpotTable[] = [];
 const frameMen: Track[] = [];
 let frameFrom = -1;
+// (Which of them it is: for what is looked over once in each.)
+let frameNo = 0;
 const frameTableOf = (tr: Track): SpotTable | undefined => {
 	for (let i = frameFrom; i < frameMen.length; i++) {
 		if (frameMen[i] === tr) {
@@ -1928,6 +1930,9 @@ const framesTablesEnd = (mark: number): void => {
 export const inOneFrame = <T>(f: () => T): T => {
 	const was = frameFrom;
 	const mark = frameTables.length;
+	if (was < 0) {
+		frameNo += 1;
+	}
 	frameFrom = mark;
 	try {
 		return f();
@@ -4627,6 +4632,8 @@ const forgetSteps = (tr: Track) => {
 	roomSteps.delete(tr);
 	roomCurves.delete(tr);
 	bareSteps.delete(tr);
+	stepStates.delete(tr);
+	fars.delete(tr);
 	tuckSteps.delete(tr);
 	tuckCurves.delete(tr);
 };
@@ -8997,14 +9004,20 @@ const onlyLegs = (before: Doing, now: Doing, once: boolean): boolean =>
 	(before.dribble === undefined) === (now.dribble === undefined);
 // HIS HANDS ONLY SO FAST. Out of one move into the next his arms go over as
 // the rest of him does - but with a long way to go, from down at his sides
-// to up over his head for a rebound, no quicker than HAND_MS a foot of it:
-// flung up there in the tenth of a second or two the rest of him eases
-// over, his hands went a foot and a half in a frame. (Up there by the time
-// the ball is in them, though - and with it in them, it is the move's to
-// say.)
+// to up over his head for a rebound, no quicker than a man's arms get up
+// speed and stop again: flung up there in the tenth of a second or two the
+// rest of him eases over, his hands went a foot and a half in a frame. (Up
+// there by the time the ball is in them, though - and with it in them, it is
+// the move's to say.) Eased from still to still over `far` feet, a hand
+// pulls hardest at the ends: no harder than ARM_PUSH there (feet a second,
+// each second), so the time it takes goes by the root of how far it is.
 // (No longer than what he was doing before is looked back for: START_MS, or
-// this, his arms going up - see blendInto.)
+// this, his arms going up - see blendInto.) As the game is staged off him
+// (see `plain`), HAND_MS a foot: how his arms are drawn moves nobody.
+const ARM_PUSH = 400;
 const HAND_MS = 50;
+const armMs = (far: number): number =>
+	plain ? far * HAND_MS : 1000 * Math.sqrt((6 * far) / ARM_PUSH);
 const ARMS_FAR_MS = 320;
 const throwsUp = (from: AnimName, to: AnimName): boolean =>
 	ARMS_UP.has(to) && !ARMS_UP.has(from);
@@ -9057,12 +9070,102 @@ const handFar = (a: Pose, b: Pose, side: "N" | "F"): number => {
 	);
 	return Math.hypot(P - Q, (turn * (P + Q)) / 2);
 };
+const fars = new WeakMap<
+	Track,
+	{
+		hi: number;
+		within: number;
+		before: AnimName;
+		from: number;
+		now: AnimName;
+		far: number;
+	}
+>();
+// (How far his hands have to go from the one move to where the next has them
+// `within` ms on: feet, the further of the two.)
+const handsFar = (
+	tl: CourtTimeline,
+	tr: Track,
+	hi: number,
+	before: Doing,
+	now: Doing,
+	within = BLEND_MS,
+): number => {
+	// (The same all the way over, and asked for every frame of it: kept.)
+	const kept = fars.get(tr);
+	if (
+		!plain &&
+		kept &&
+		kept.hi === hi &&
+		kept.within === within &&
+		kept.before === before.anim &&
+		kept.from === before.phase &&
+		kept.now === now.anim
+	) {
+		return kept.far;
+	}
+	const there = doingAt(tl, tr, hi + within);
+	const same = there.anim === now.anim;
+	const a = poseNow(before.anim, before.phase);
+	const b = poseNow(now.anim, same ? there.phase : now.phase);
+	const far = Math.max(handFar(a, b, "N"), handFar(a, b, "F"));
+	if (same && !plain) {
+		fars.set(tr, {
+			hi,
+			within,
+			before: before.anim,
+			from: before.phase,
+			now: now.anim,
+			far,
+		});
+	}
+	return far;
+};
+// Into a pass, his arms are its by the time it goes - or a way they have to
+// go too far for that, some of the way on into his follow-through.
+const PASS_LATE = 1.5;
+const passArms = (
+	tl: CourtTimeline,
+	tr: Track,
+	hi: number,
+	before: Doing,
+	now: Doing,
+): number => {
+	const goes = letGoIn(tl, tr.pid, hi);
+	if (plain) {
+		return Math.min(ARMS_FAR_MS, Math.max(PASS_ARMS_MS, goes));
+	}
+	const far = handsFar(tl, tr, hi, before, now, Math.min(goes, ARMS_FAR_MS));
+	return Math.min(
+		ARMS_FAR_MS,
+		Math.max(PASS_ARMS_MS, goes, Math.min(goes * PASS_LATE, armMs(far))),
+	);
+};
+// Into a catch, they are out for it by the time it comes.
+const catchArms = (
+	tl: CourtTimeline,
+	tr: Track,
+	hi: number,
+	before: Doing,
+	now: Doing,
+): number =>
+	plain
+		? CATCH_ARMS_MS
+		: Math.max(
+				CATCH_ARMS_MS,
+				Math.min(
+					BLEND_MS,
+					armMs(handsFar(tl, tr, hi, before, now, CATCH_ARMS_MS)),
+					comesIn(tl, tr.pid, hi),
+				),
+			);
 const armsFar = (
 	tl: CourtTimeline,
 	tr: Track,
 	hi: number,
 	before: Doing,
 	now: Doing,
+	whole: number,
 ): number => {
 	if (
 		before.holding ||
@@ -9072,20 +9175,44 @@ const armsFar = (
 	) {
 		return 0;
 	}
-	const there = doingAt(tl, tr, hi + BLEND_MS);
-	const a = poseNow(before.anim, before.phase);
-	const b = poseNow(
-		now.anim,
-		there.anim === now.anim ? there.phase : now.phase,
-	);
-	const far = Math.max(handFar(a, b, "N"), handFar(a, b, "F"));
+	const far = handsFar(tl, tr, hi, before, now);
 	const ms = Math.min(
 		throwsUp(before.anim, now.anim) ? ARMS_FAR_MS : START_MS,
-		far * HAND_MS,
+		armMs(far),
 	);
-	return ms <= BLEND_MS
+	const free = comesIn(tl, tr.pid, hi);
+	// (Settling on his feet, the rest of him takes longer over it than that:
+	// his arms with it, nothing to hurry for.)
+	return ms <=
+		(!plain && STOOD.has(now.anim) ? Math.min(whole, free) : BLEND_MS)
 		? 0
-		: Math.max(BLEND_MS, Math.min(ms, comesIn(tl, tr.pid, hi)));
+		: Math.max(BLEND_MS, Math.min(ms, free));
+};
+// AND ON THE WAY IT WAS GOING. An act broken off part way - a shot faked and
+// brought down, a reach given up on - does not stop dead where it was as the
+// next move takes over, his arms standing still for a frame or two and off
+// again: it goes on, slower and slower, over about COASTS ms, while the next
+// comes in over it. (All of what he eases out of is its move still: as fast
+// as his arms were going as it changed, they go on from there.)
+const COASTS = 70;
+const goesOn = (
+	tl: CourtTimeline,
+	tr: Track,
+	was: Doing,
+	at: number,
+	since: number,
+): number => {
+	if (plain || ANIMS[was.anim].kind !== "act") {
+		return was.phase;
+	}
+	const act = actAt(tr, at);
+	if (!act || at >= act.t1 - 1 || actAnimOf(tl, tr.pid, act) !== was.anim) {
+		return was.phase;
+	}
+	const on = at + COASTS * (1 - Math.exp(-since / COASTS));
+	const ms = act.t1 - act.t0;
+	const u = actClock(act, clamp01((on - act.t0) / ms));
+	return was.keys ? u : actPhase(was.anim, u, ms);
 };
 const blendInto = (
 	tl: CourtTimeline,
@@ -9283,17 +9410,16 @@ const blendInto = (
 	const stepOff =
 		startsOff(before.anim, anim) ||
 		(crossesOver(before.anim, anim) && paceAt(tr, lo) < STEP_OFF_PACE);
-	const w = ease(
-		stance
-			? STANCE_MS
-			: regait && !stepOff
-				? STRIDE_MS
-				: blendMsOf(
-						stepOff,
-						slowOver(before.anim, anim),
-						STOOD.has(anim) && PIVOTS.has(before.anim),
-					),
-	);
+	const whole = stance
+		? STANCE_MS
+		: regait && !stepOff
+			? STRIDE_MS
+			: blendMsOf(
+					stepOff,
+					slowOver(before.anim, anim),
+					STOOD.has(anim) && PIVOTS.has(before.anim),
+				);
+	const w = ease(whole);
 	const slowArms = armsComeDown(tr, t, before.anim, anim);
 	const legsOnly = onlyLegs(before, now, once);
 	// (His arms still going after the rest of him is there.)
@@ -9304,13 +9430,12 @@ const blendInto = (
 			: PASSES.has(baseOf(anim))
 				? PASSES.has(baseOf(before.anim))
 					? 0
-					: Math.min(
-							ARMS_FAR_MS,
-							Math.max(PASS_ARMS_MS, letGoIn(tl, tr.pid, hi)),
-						)
+					: passArms(tl, tr, hi, before, now)
 				: CATCHES.has(baseOf(anim))
-					? 0
-					: armsFar(tl, tr, hi, before, now);
+					? CATCHES.has(baseOf(before.anim))
+						? 0
+						: catchArms(tl, tr, hi, before, now)
+					: armsFar(tl, tr, hi, before, now, whole);
 	if (
 		w <= 0.02 &&
 		!(armsMs > 0 && ease(armsMs) > 0.02) &&
@@ -9408,7 +9533,7 @@ const blendInto = (
 	}
 	return {
 		anim: before.anim,
-		phase: before.phase,
+		phase: goesOn(tl, tr, before, lo, t - hi),
 		// Only carry stride lift here. stillUp owns the height of a jump.
 		strideLift:
 			(isGait(before.anim) ? before.z * (1 - (prior?.w ?? 0)) : 0) +
@@ -9464,13 +9589,13 @@ const blendInto = (
 				: actBack(before.anim) && PIVOTS.has(anim)
 					? { arms: ease(BLEND_MS) }
 					: armsMs > 0
-						? { arms: ease(armsMs), armsMs }
-						: CATCHES.has(baseOf(anim)) && !CATCHES.has(baseOf(before.anim))
-							? {
-									arms: Math.min(w, ease(CATCH_ARMS_MS)),
-									armsMs: CATCH_ARMS_MS,
-								}
-							: {}),
+						? {
+								arms: CATCHES.has(baseOf(anim))
+									? Math.min(w, ease(armsMs))
+									: ease(armsMs),
+								armsMs,
+							}
+						: {}),
 		...(on ? { arms: on.arms, armsMs: on.ms } : {}),
 		...(prior
 			? { from: legsOnly && armsLeft > 0.02 ? { ...prior, arms: 1 } : prior }
@@ -10226,35 +10351,25 @@ const armNow = (
 // in and out, the way a man's are.
 const ARM_GRID = 50;
 const ARM_TAPS = 4;
+// (As he is drawn, over more of them - and in to the start and the end of it
+// as an arm gets going and stops, a point let fall from up at his shoulder to
+// his side in a tenth of a second no more. As the game is staged off him,
+// the few.)
+const ARM_DRAWN = 6;
 const ARM_KEEP = 64;
-const armGrids = new WeakMap<
-	CourtTimeline,
-	Map<number, Map<number, ArmPose | null>>
->();
+const armGrids = new WeakMap<Track, Map<number, ArmPose | null>>();
 const armOnGrid = (
 	tl: CourtTimeline,
 	tr: Track,
+	kept: Map<number, ArmPose | null>,
 	k: number,
 ): ArmPose | undefined => {
-	let byPid = armGrids.get(tl);
-	if (!byPid) {
-		byPid = new Map();
-		armGrids.set(tl, byPid);
-	}
-	let kept = byPid.get(tr.pid);
-	if (!kept) {
-		kept = new Map();
-		byPid.set(tr.pid, kept);
-	}
 	const had = kept.get(k);
 	if (had !== undefined) {
 		return had ?? undefined;
 	}
 	const a = armNow(tl, tr, k * ARM_GRID);
-	if (kept.size >= ARM_KEEP) {
-		kept.clear();
-	}
-	kept.set(k, a ?? null);
+	keepIn(kept, k, a ?? null, ARM_KEEP);
 	return a;
 };
 // Two of those the same arms doing the same: their angles run from one to the
@@ -10265,8 +10380,8 @@ const sameArms = (a: ArmPose, b: ArmPose): boolean =>
 		a.both === b.both &&
 		a.as?.anim === b.as?.anim &&
 		a.as?.mirror === b.as?.mirror);
-const armTap = (j: number, f: number): number =>
-	(j === 0 ? 1 - f : j === ARM_TAPS ? f : 1) / ARM_TAPS;
+const armTap = (j: number, f: number, n: number): number =>
+	(j === 0 ? 1 - f : j === n ? f : 1) / n;
 const easedArm = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -10274,15 +10389,20 @@ const easedArm = (
 ): ArmPose | undefined => {
 	const k = Math.floor(t / ARM_GRID);
 	const f = t / ARM_GRID - k;
+	const n = plain ? ARM_TAPS : ARM_DRAWN;
+	// (As far behind its reason either way: the more of them, the further on
+	// it looks too.)
+	const first = k + 1 - (ARM_TAPS + n) / 2;
 	// How much each grid moment counts: the last ARM_TAPS up to k, run on
 	// toward the ARM_TAPS up to k + 1. (Every man, every frame: summed as it
 	// goes, next to nothing made on the way - and nothing of it shared, as
 	// working one out asks after other men, and them after theirs.)
+	const kept = perTrack(armGrids, tr);
 	let taps: (ArmPose | undefined)[] | undefined;
 	let total = 0;
-	for (let j = 0; j <= ARM_TAPS; j++) {
-		const c = armTap(j, f);
-		const a = c > 0 ? armOnGrid(tl, tr, k - ARM_TAPS + 1 + j) : undefined;
+	for (let j = 0; j <= n; j++) {
+		const c = armTap(j, f, n);
+		const a = c > 0 ? armOnGrid(tl, tr, kept, first + j) : undefined;
 		if (a && a.w > 0) {
 			taps ??= [];
 			taps[j] = a;
@@ -10296,16 +10416,16 @@ const easedArm = (
 	// arms - and its angles as they run.
 	let all = 0;
 	let most: ArmPose | undefined;
-	for (let i = 0; i <= ARM_TAPS && all <= total / 2; i++) {
+	for (let i = 0; i <= n && all <= total / 2; i++) {
 		const x = taps[i];
 		if (!x) {
 			continue;
 		}
 		let of = 0;
-		for (let j = 0; j <= ARM_TAPS; j++) {
+		for (let j = 0; j <= n; j++) {
 			const a = taps[j];
 			if (a && sameArms(x, a)) {
-				of += armTap(j, f) * a.w;
+				of += armTap(j, f, n) * a.w;
 			}
 		}
 		if (of > all) {
@@ -10315,7 +10435,8 @@ const easedArm = (
 	}
 	// (Going over from one of those to another, the one comes down before the
 	// other goes up: never from the one to the other in a frame.)
-	const w = 2 * all - total;
+	const share = 2 * all - total;
+	const w = plain ? share : smooth01(share);
 	if (!most || w <= 0.02) {
 		return undefined;
 	}
@@ -10336,12 +10457,12 @@ const easedArm = (
 	let oab = 0;
 	let owr = 0;
 	let also = 0;
-	for (let j = 0; j <= ARM_TAPS; j++) {
+	for (let j = 0; j <= n; j++) {
 		const a = taps[j];
 		if (!a || !sameArms(most, a)) {
 			continue;
 		}
-		const c = armTap(j, f) * a.w;
+		const c = armTap(j, f, n) * a.w;
 		sh += a.sh * c;
 		el += a.el * c;
 		ab += a.ab * c;
@@ -10515,7 +10636,9 @@ const keptStates = new WeakMap<PlayerState, PlayerState>();
 // see him (see handsOff.ts): as he is bare at it (see bareAtStep - worked
 // out already, for his arms drawn in off the men round him), his arms drawn
 // in as they are there, on the beat of his steps, the ball he has kept off
-// the men on him - not his feet worked out under him (see plainNow).
+// the men on him - not his feet worked out under him (see plainNow). (Kept:
+// his own hands off the men, theirs off him and the ball off them all ask.)
+const stepStates = new WeakMap<Track, Map<number, PlayerState>>();
 export const evalStep = (
 	tl: CourtTimeline,
 	pid: number,
@@ -10525,6 +10648,19 @@ export const evalStep = (
 	if (!tr) {
 		return playerAt(tl, pid, h, true);
 	}
+	if (plain) {
+		return stepNow(tl, tr, h);
+	}
+	const kept = perTrack(stepStates, tr);
+	let st = kept.get(h);
+	if (!st) {
+		st = stepNow(tl, tr, h);
+		keepIn(kept, h, st, STEPS_KEPT);
+	}
+	return st;
+};
+const stepNow = (tl: CourtTimeline, tr: Track, h: number): PlayerState => {
+	const { pid } = tr;
 	let st = bareAtStep(tl, tr, h).st;
 	if (!st.shown) {
 		return st;
@@ -10554,6 +10690,19 @@ export const evalStep = (
 					: {}),
 			};
 		}
+	}
+	// (And as men on film go, his arms, his chest and his weight on his steps
+	// theirs - see plainNow: kept off a man as his stride's own picture has
+	// them, it is arms he does not have that are, and his own are thrown out
+	// of the man in the frame they get to him.)
+	const bears = feetAct(tr, h) ? undefined : bearsAt(tl, tr, h, st);
+	if (bears) {
+		st = {
+			...st,
+			goes: bears,
+			x: st.x + bears.onX * bears.w,
+			y: st.y + bears.onY * bears.w,
+		};
 	}
 	const w = tuckStep(tl, tr, perTrack(tuckSteps, tr), h);
 	if (w[0] > 0 || w[1] > 0) {
@@ -11123,19 +11272,18 @@ const LOW_OWN = 0.45;
 // hips to 3.0 for ours.)
 const LOW_ON = 0.6;
 // (His arms his own to swing: no ball in them, or on its way in or out.)
+// (Closing on it, or coming off it, they are his move's only as far as his
+// hands are on it - see gripped: given up all at once, they were thrown from
+// how he was swinging them to how his stride's picture has them, and back, in
+// a frame.)
 const armsFree = (x: {
 	anim: AnimName;
 	dribble?: number;
 	holding?: boolean;
 	held?: unknown;
 	grip?: number;
-	catching?: number;
-}): boolean =>
-	x.dribble === undefined &&
-	!x.holding &&
-	!x.held &&
-	x.grip === undefined &&
-	!x.catching;
+}): number =>
+	x.dribble === undefined && !x.holding && !x.held ? 1 - (x.grip ?? 0) : 0;
 // (With the ball: his arms his move's, the rest of him as men go.)
 const BORNE_KEYS = [
 	"legs",
@@ -11238,11 +11386,8 @@ const onBallOnBeat = (tl: CourtTimeline, b: number): OnBall => {
 	const kept = together(onBallKept, tl);
 	let on = kept.get(b);
 	if (!on) {
-		if (kept.size >= ON_KEEP) {
-			kept.clear();
-		}
 		on = onBallWorked(tl, b * ON_STEP);
-		kept.set(b, on);
+		keepIn(kept, b, on, ON_KEEP);
 	}
 	return on;
 };
@@ -11357,11 +11502,8 @@ const handsOnBeat = (
 	}
 	let q = kept.get(b);
 	if (q === undefined) {
-		if (kept.size >= ON_KEEP) {
-			kept.clear();
-		}
 		q = handsWorked(tl, tr, b) ?? null;
-		kept.set(b, q);
+		keepIn(kept, b, q, ON_KEEP);
 	}
 	return q;
 };
@@ -11641,11 +11783,10 @@ const pieceOf = (
 	}
 	let piece = kept.get(i);
 	if (!piece) {
-		if (kept.size >= DOES_KEEP) {
-			kept.clear();
-		}
+		// (The oldest let go as one comes - not all of them, the ones he is in
+		// worked out again: that was a third of all of this.)
 		piece = doesWorked(tl, tr, plan, size, i);
-		kept.set(i, piece);
+		keepIn(kept, i, piece, DOES_KEEP);
 	}
 	return piece;
 };
@@ -14685,8 +14826,18 @@ const playerAt = (
 			}
 			// (His hands up for it no sooner than he has them up: on the run,
 			// his arms his stride's till it gets near.)
-			if (out.target !== undefined && took.c && t < took.c.caught) {
-				out.target = Math.min(out.target, took.now?.w ?? 0) || undefined;
+			// (In whatever he is easing out of too: his hands were no further up
+			// for it in that.)
+			if (took.c && t < took.c.caught) {
+				const up = took.now?.w ?? 0;
+				if (out.target !== undefined) {
+					out.target = Math.min(out.target, up) || undefined;
+				}
+				for (let x = from; x; x = x.from) {
+					if (x.target !== undefined) {
+						x.target = Math.min(x.target, up) || undefined;
+					}
+				}
 			}
 		}
 		const after = followOf(tl, tr, t);
@@ -14994,11 +15145,14 @@ export const stepMeans = (
 	at: (h: number) => ArrayLike<number>,
 ): Float64Array => {
 	const m = new Float64Array(n * 4);
-	for (let i = 0; i < n; i++) {
-		for (let k = 0; k < 4; k++) {
-			const h = g + (k - 1) * ROOM_STEP;
-			m[i * 4 + k] =
-				(at(h - ROOM_STEP)[i]! + at(h)[i]! + at(h + ROOM_STEP)[i]!) / 3;
+	// (Each step asked for once.)
+	const steps = [-2, -1, 0, 1, 2, 3].map((k) => at(g + k * ROOM_STEP));
+	for (let k = 0; k < 4; k++) {
+		const a = steps[k]!;
+		const b = steps[k + 1]!;
+		const c = steps[k + 2]!;
+		for (let i = 0; i < n; i++) {
+			m[i * 4 + k] = (a[i]! + b[i]! + c[i]!) / 3;
 		}
 	}
 	return m;
@@ -17359,9 +17513,10 @@ const blendOwn = (
 ): Pose => {
 	const borne = bears && BEARS.has(f.anim) ? bears.q : undefined;
 	const waves = f.anim === "guard" ? (bears?.waves ?? 0) : 0;
+	const loose = borne ? armsFree(f) : 0;
 	const free =
-		borne && armsFree(f) ? targetHands(borne, f.anim, f.target) : undefined;
-	if (free && waves <= 0) {
+		borne && loose > 0 ? targetHands(borne, f.anim, f.target) : undefined;
+	if (free && waves <= 0 && loose >= 1) {
 		return free;
 	}
 	// (Drawn the other way round, his right leg's picture is his left.)
@@ -17412,7 +17567,7 @@ const blendOwn = (
 		? styledStance(own1, f.anim, style, f.dribble !== undefined || !!f.held)
 		: own1;
 	const all = borne ? borneUnder(own, borne) : own;
-	return free ? easedFrom(all, free, 0, 1 - waves) : all;
+	return free ? easedFrom(all, free, 0, (1 - waves) * loose) : all;
 };
 // A pose `q` part the way back to what he was (`was`): `w` of the way - his
 // arms and shoulders, `arms` of it, if they go on their own time. Any
@@ -19408,9 +19563,10 @@ const humane = (p: Pose): Pose =>
 const ownMove = (st: PlayerState, style: RunStyle, ownW: number): Pose => {
 	const borne = st.goes && BEARS.has(st.anim) ? st.goes.q : undefined;
 	const waves = st.anim === "guard" ? (st.goes?.waves ?? 0) : 0;
+	const loose = borne ? armsFree(st) : 0;
 	const free =
-		borne && armsFree(st) ? targetHands(borne, st.anim, st.target) : undefined;
-	if (free && waves <= 0) {
+		borne && loose > 0 ? targetHands(borne, st.anim, st.target) : undefined;
+	if (free && waves <= 0 && loose >= 1) {
 		return free;
 	}
 	// (Drawn the other way round, his right leg's picture is his left.)
@@ -19482,7 +19638,7 @@ const ownMove = (st: PlayerState, style: RunStyle, ownW: number): Pose => {
 		st.dribble !== undefined || st.holding === true || st.grip !== undefined,
 	);
 	const all = borne ? borneUnder(q, borne) : q;
-	return free ? easedFrom(all, free, 0, 1 - waves) : all;
+	return free ? easedFrom(all, free, 0, (1 - waves) * loose) : all;
 };
 // (Down in his knees for a pass that comes to him low.)
 const takenDown = (p: Pose, a: Taking): Pose => {
@@ -21425,8 +21581,16 @@ export const ballFaceAt = (tl: CourtTimeline, t: number): number => {
 // round. For each piece of its timeline, the way it faces as the piece
 // takes it, and - in a man's hands - how far round from the way he faces
 // it is; worked out as far as asked, and kept as long as the pieces stand.
-// (`warm`: as far as warmFaces has looked.)
-type Faces = { segs: BallSeg[]; inn: number[]; off: number[]; warm: number };
+// (`warm`: as far as warmFaces has looked. `sure`, `in`: its pieces are the
+// timeline's as far as this one, seen in this frame - see inOneFrame.)
+type Faces = {
+	segs: BallSeg[];
+	inn: number[];
+	off: number[];
+	warm: number;
+	sure: number;
+	in: number;
+};
 const facesMemo = new WeakMap<CourtTimeline, Faces>();
 // Before anybody has had it.
 const FIRST_FACE = 0.6;
@@ -21444,13 +21608,20 @@ export const facingAt = (tl: CourtTimeline, pid: number, t: number): number => {
 const facesOf = (tl: CourtTimeline): Faces => {
 	let f = facesMemo.get(tl);
 	if (!f) {
-		f = { segs: [], inn: [], off: [], warm: 0 };
+		f = { segs: [], inn: [], off: [], warm: 0, sure: -1, in: -1 };
 		facesMemo.set(tl, f);
 	}
 	return f;
 };
 const facesTo = (tl: CourtTimeline, i: number): Faces => {
 	const f = facesOf(tl);
+	if (frameFrom >= 0 && !staging) {
+		if (f.in === frameNo && i <= f.sure && f.segs[i] !== undefined) {
+			return f;
+		}
+		f.sure = f.in === frameNo ? Math.max(f.sure, i) : i;
+		f.in = frameNo;
+	}
 	// (Pieces changed since - the game staged further on: worked out again
 	// from the first of them.)
 	let had = f.segs.length;
@@ -21636,6 +21807,8 @@ export const carryFaces = (
 		inn: f.inn.slice(0, n),
 		off: f.off.slice(0, n),
 		warm: n,
+		sure: -1,
+		in: -1,
 	});
 };
 

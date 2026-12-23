@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1975,
+		n: 1977,
 		date: "2026-12-23",
 		text: "3D games: Utah plays in its own arena now, the real building the way it looks this season: steep black stands right down to the floor on all four sides, four terraces with glowing edges stacked over one end, lounges hung high over both sides, warm suites between two ribbon boards, and the new eight-sided scoreboard with the arena's name under it and a long screen over each corner of the stands. With the real Team Info file the building has its real name and sign.",
+	},
+	{
+		n: 1976,
+		date: "2026-12-23",
+		text: "3D games run lighter on phones. The page now does about a fifth less work on every frame, so there is more room before it stutters, and players move a touch smoother between frames. Something that could make Safari stop and wait in the middle of every frame is gone too.",
+	},
+	{
+		n: 1975,
+		date: "2026-12-23",
+		text: "3D games: players' hands and elbows move smoothly from one thing into the next now. Arms used to jump to a new spot in an instant, going up for a catch, letting go of the ball or squeezing past somebody. They carry on from where they were going, and a caught ball is brought down instead of blinking from over his head to his chest.",
 	},
 	{
 		n: 1974,
