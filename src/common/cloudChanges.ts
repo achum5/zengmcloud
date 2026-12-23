@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1922,
+		n: 1923,
 		date: "2026-12-23",
 		text: "3D games: Indiana plays in its own arena now, the real building level by level: the curved barn roof on its green steel trusses, the big windows, the two levels of suites, the terraces and bar over one end, and the long, low scoreboard with its underside full of screens. Retired numbers hang on one side and titles on the other. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1922,
+		date: "2026-12-23",
+		text: "3D games: players turn the way people do. A player's head goes first, then his chest, then his hips and feet. A slow turn takes its time and a hard one is quick, timed to real NBA game film. Before, everybody turned in one piece at one speed. Phones also have less to work out for every frame.",
 	},
 	{
 		n: 1921,
