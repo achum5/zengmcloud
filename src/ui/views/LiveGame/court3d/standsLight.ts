@@ -45,6 +45,7 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	utah: [0.056, 0.04],
 	portland: [0.046, 0.032],
 	sacramento: [0.045, 0.036],
+	clippers: [0.054, 0.035],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
