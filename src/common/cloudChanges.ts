@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1934,
+		n: 1935,
 		date: "2026-12-23",
 		text: "3D games: the fans in the seats nearest the camera, behind the benches and along the baselines look like real people on phones now, with round heads and real arms, hands and clothes, instead of dark blocky shapes. Players' reflections show in the wood of the floor, on phones too. And it all takes less work: about a sixth fewer shapes to draw in every picture on a phone.",
+	},
+	{
+		n: 1934,
+		date: "2026-12-23",
+		text: "3D games: everybody runs at real NBA pace. Fast breaks and runs back on defense get up to the speeds NBA players really reach, men build up to it over a couple of seconds instead of hitting a wall, whole teams no longer rush up the floor after a timeout faster than people can run, and nobody skips across the floor when he gets the ball right back. Results don't change.",
 	},
 	{
 		n: 1933,

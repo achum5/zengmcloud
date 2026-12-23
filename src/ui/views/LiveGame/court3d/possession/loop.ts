@@ -256,10 +256,50 @@ type Catch = { at: number; from: number };
 // the next thing of his that pins him: this long before it - but never
 // quicker than this share of his top speed: a man still well short of it as
 // it starts does it from where he has got to, on his way, not whisked there).
+// And the play's way and the shift together no quicker than he goes flat out
+// while there is time for it: sent back up the floor at 17 ft/s from 15 ft
+// behind, four or five men at once went up it at 30.
 const MERGE_LEAST = 600;
 const MERGE_MOST = 2000;
+const MERGE_LONGEST = 5000;
 const MERGE_BEFORE = 150;
 const MERGE_HARD = 0.8;
+// (Looked at this often, ms.)
+const MERGE_LOOK = 100;
+// How much of the shift is left, `u` (0 to 1) of the way through it.
+const shiftLeft = (u: number) => 1 - u * u * (3 - 2 * u);
+const mergeA = { x: 0, y: 0 };
+const mergeB = { x: 0, y: 0 };
+const mergesTooQuick = (
+	want: Wanted["want"],
+	from: number,
+	ox: number,
+	oy: number,
+	T: number,
+	top: number,
+): boolean => {
+	if (!want(from, mergeA)) {
+		return false;
+	}
+	let k = 1;
+	for (let t = from + MERGE_LOOK; t < from + T; t += MERGE_LOOK) {
+		if (!want(t, mergeB)) {
+			return false;
+		}
+		const k1 = shiftLeft((t - from) / T);
+		const d = Math.hypot(
+			mergeB.x - mergeA.x + ox * (k1 - k),
+			mergeB.y - mergeA.y + oy * (k1 - k),
+		);
+		if (d * 1000 > top * MERGE_LOOK) {
+			return true;
+		}
+		mergeA.x = mergeB.x;
+		mergeA.y = mergeB.y;
+		k = k1;
+	}
+	return false;
+};
 const mergedFrom = (
 	want: Wanted["want"],
 	q: Sample,
@@ -276,7 +316,7 @@ const mergedFrom = (
 	if (gap < 0.05) {
 		return want;
 	}
-	const T = Math.max(
+	let T = Math.max(
 		STEP_MS * 2,
 		// (Half as quick again through the middle of it as over the whole.)
 		(1500 * gap) / (MERGE_HARD * top),
@@ -286,6 +326,10 @@ const mergedFrom = (
 			next - q.t - MERGE_BEFORE,
 		),
 	);
+	const longest = Math.min(MERGE_LONGEST, next - q.t - MERGE_BEFORE);
+	while (T < longest && mergesTooQuick(want, q.t, ox, oy, T, top)) {
+		T = Math.min(longest, T * 1.25);
+	}
 	return (t, out) => {
 		if (!want(t, out)) {
 			return false;
@@ -294,7 +338,7 @@ const mergedFrom = (
 			return true;
 		}
 		const u = t <= q.t ? 0 : (t - q.t) / T;
-		const k = 1 - u * u * (3 - 2 * u);
+		const k = shiftLeft(u);
 		out.x = out.x + ox * k;
 		out.y = out.y + oy * k;
 		return true;
@@ -465,7 +509,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		if (!q || mine === undefined || mine !== q.t || from - q.t > STEP_MS + 1) {
 			return want;
 		}
-		return mergedFrom(want, q, bodyOf(pid).top, held.next(q.t + 1));
+		return mergedFrom(want, q, bodyOf(pid).run, held.next(q.t + 1));
 	};
 	// A pass in the air, from one of them to another (bounced to him: from
 	// the throw till it is in his hands).
