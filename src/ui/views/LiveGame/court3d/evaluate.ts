@@ -10911,6 +10911,8 @@ type FootEdge = "air" | "act";
 type FootSpan = {
 	t0: number;
 	t1: number;
+	// (On the floor from when to when round it - see PlayerGoer.)
+	on: readonly [number, number];
 	into?: FootEdge;
 	out?: FootEdge;
 	// (Up off both feet as it ends - a jump shot - not off one: from his
@@ -11940,7 +11942,7 @@ const bearsAt = (
 	const body = ownBody(own.inches);
 	doesAt(tl, tr, plan, (body.thigh + body.shin) / LEG, t);
 	const goes = goingAs(
-		new PlayerGoer(tl, tr),
+		new PlayerGoer(tl, tr, plan.spans[k]!.on),
 		t,
 		from,
 		to,
@@ -12762,6 +12764,7 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 				spans.push({
 					t0: from,
 					t1: x.t0,
+					on: [a, b],
 					into,
 					out: x.edge,
 					...(x.anim && UP_BOTH(x.anim) ? { upBoth: true, dip: x.dip } : {}),
@@ -12773,7 +12776,7 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 			}
 		}
 		if (b - from >= FOOT_SPAN_LEAST) {
-			spans.push({ t0: from, t1: b, into });
+			spans.push({ t0: from, t1: b, on: [a, b], into });
 		}
 	}
 	plan = { spans, plans: spans.map(() => undefined), from: [], upTo: [] };
@@ -13292,17 +13295,26 @@ export type Goer = {
 class PlayerGoer implements Goer {
 	readonly tl: CourtTimeline;
 	readonly tr: Track;
-	constructor(tl: CourtTimeline, tr: Track) {
+	// (On the floor from when to when, this time - no further back, or on:
+	// before he steps onto it his track has him on the bench. A foot in the
+	// air as he does was off his hips over there, flung out after him.)
+	readonly on: readonly [number, number];
+	constructor(tl: CourtTimeline, tr: Track, on: readonly [number, number]) {
 		this.tl = tl;
 		this.tr = tr;
+		this.on = on;
 	}
 	spot(t: number, out: Pt): void {
-		whereAt(this.tr, t);
+		whereAt(this.tr, Math.max(this.on[0], Math.min(this.on[1], t)));
 		out.x = wX;
 		out.y = wY;
 	}
 	yaw(t: number): number {
-		return yawAt(this.tl, this.tr, t);
+		return yawAt(
+			this.tl,
+			this.tr,
+			Math.max(this.on[0], Math.min(this.on[1], t)),
+		);
 	}
 }
 export const footOn = (
@@ -13520,7 +13532,7 @@ const feetUp = (
 	const at = roll > 0 ? span.t1 : span.t0;
 	const [R, L] = stepsIn(tl, tr, plan, k, at);
 	const easy = strollAt(tl, tr, at);
-	const who = new PlayerGoer(tl, tr);
+	const who = new PlayerGoer(tl, tr, span.on);
 	const r = footOn(R, at, who, undefined, undefined, undefined, easy);
 	const l = footOn(L, at, who, undefined, undefined, undefined, easy);
 	if (!r || !l || w <= 0) {
@@ -13659,9 +13671,9 @@ const feetAt = (
 		return undefined;
 	}
 	const [R, L] = stepsIn(tl, tr, plan, k, t);
-	const turn = (at: number) => yawAt(tl, tr, at);
+	const who = new PlayerGoer(tl, tr, span.on);
+	const turn = (at: number) => who.yaw(at);
 	const easy = strollAt(tl, tr, t);
-	const who = new PlayerGoer(tl, tr);
 	const r = footOn(R, t, who, L, 0, turn, easy);
 	const l = footOn(L, t, who, R, 1, turn, easy);
 	if (!r || !l) {
@@ -13677,11 +13689,9 @@ const feetAt = (
 	if (w <= 0) {
 		return undefined;
 	}
-	whereAt(tr, t - 50);
-	const x0 = wX;
-	const y0 = wY;
-	whereAt(tr, t + 50);
-	const pace = Math.hypot(wX - x0, wY - y0) * 10;
+	const h0 = hipsInto(who, t - 50, hipC0);
+	const h1 = hipsInto(who, t + 50, hipC1);
+	const pace = Math.hypot(h1.x - h0.x, h1.y - h0.y) * 10;
 	const eased = (p: FootHere): FootHere => ({
 		...p,
 		w: p.w * w,
