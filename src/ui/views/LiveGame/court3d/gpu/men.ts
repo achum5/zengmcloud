@@ -112,6 +112,7 @@ import {
 	PAINT_COMMON,
 	PAINT_HEAD,
 	artTexImage,
+	shoeArtImage,
 	paintParams,
 	SCULPT_AT,
 	SHEET_LOD_AT,
@@ -1353,6 +1354,8 @@ const UNITS = {
 	uCloth: 11,
 	// The ball in his hands as built in Blender (see ballMap.ts).
 	uBallMap: 10,
+	// The marks on his gear (see gearMarks.ts). (Past headCasts.ts's, on 12.)
+	uMarks: 13,
 } as const;
 // (And every man's masses' table: see menRows.)
 const TABLES_UNIT = 8;
@@ -1364,6 +1367,7 @@ const TABLES_UNIT = 8;
 // meshOcclude.ts HEAD_OF). (1, 1: none - a man too small on the picture for
 // it, see SHADE_TALL.)
 export const MAN_BONES_UNIT = UNITS.uBones;
+export const MARKS_UNIT = UNITS.uMarks;
 export const MAN_SHADE_GLSL = `uniform sampler2D uBones;
 uniform int uMRow;
 vec4 own(int j) {
@@ -3097,6 +3101,7 @@ export type ManReady = {
 	art?: KitArt;
 	print?: PrintLevel;
 	shoe?: ShoeArt;
+	marks?: ShoeArt;
 	// His hands' masses (see massTable): how many, and the box round them
 	// on the picture (none: x1 < x0).
 	// (None till he has any: 36 KB, and most men never do. And which layer of
@@ -3257,6 +3262,7 @@ export const readyMan = (
 	r.art = p.art;
 	r.print = p.print;
 	r.shoe = p.shoe;
+	r.marks = p.marks;
 	r.masses = t?.n ?? 0;
 	r.ball = t?.ball ?? 0;
 	if (t && t.n > 0) {
@@ -4148,6 +4154,9 @@ const picturesSent = (gl: WebGL2RenderingContext, g: MenGl, man: ManReady) => {
 	if (man.shoe) {
 		shoeTex(gl, g, man.shoe);
 	}
+	if (man.marks) {
+		shoeTex(gl, g, man.marks);
+	}
 };
 const artTex = (gl: WebGL2RenderingContext, g: MenGl, art: KitArt) => {
 	let t = g.arts.get(gl, art);
@@ -4158,22 +4167,22 @@ const artTex = (gl: WebGL2RenderingContext, g: MenGl, art: KitArt) => {
 	}
 	return t;
 };
+// (For what is drawn apart from him with marks on it too - his headband: on
+// their unit, whatever has been on it or made active since.)
+export const marksOn = (
+	gl: WebGL2RenderingContext,
+	g: MenGl,
+	marks: ShoeArt,
+) => {
+	menUnknown(g, true);
+	bind(gl, g, UNITS.uMarks, shoeTex(gl, g, marks), g.blank);
+};
 const shoeTex = (gl: WebGL2RenderingContext, g: MenGl, shoe: ShoeArt) => {
 	let t = g.shoes.get(gl, shoe);
 	if (!t) {
-		const made = tex(gl, g, UNITS.uShoe, gl.NEAREST);
+		const made = tex(gl, g, UNITS.uShoe, gl.LINEAR);
 		t = g.shoes.put(gl, shoe, made, () => gl.deleteTexture(made));
-		gl.texImage2D(
-			gl.TEXTURE_2D,
-			0,
-			gl.RGBA,
-			shoe.w,
-			shoe.h,
-			0,
-			gl.RGBA,
-			gl.UNSIGNED_BYTE,
-			shoe.data,
-		);
+		shoeArtImage(gl, shoe);
 	}
 	return t;
 };
@@ -4458,6 +4467,7 @@ export const drawMan = (
 		bind(gl, g, UNITS.uArt, man.art && artTex(gl, g, man.art), g.blank);
 		bind(gl, g, UNITS.uPrint, man.print && printTex(gl, g, man.print), g.blank);
 		bind(gl, g, UNITS.uShoe, man.shoe && shoeTex(gl, g, man.shoe), g.blank);
+		bind(gl, g, UNITS.uMarks, man.marks && shoeTex(gl, g, man.marks), g.blank);
 		bind(gl, g, UNITS.uFeat, face?.feat, g.blank);
 		bind(gl, g, UNITS.uHairA, face?.hair, g.blank);
 	}
@@ -4569,6 +4579,7 @@ export const drawAllHands = (
 	bind(gl, g, UNITS.uSheet, undefined, g.blank);
 	bind(gl, g, UNITS.uArt, undefined, g.blank);
 	bind(gl, g, UNITS.uShoe, undefined, g.blank);
+	bind(gl, g, UNITS.uMarks, undefined, g.blank);
 	gl.activeTexture(gl.TEXTURE0 + UNITS.uBallMap);
 	const ball = ballMapOn(gl);
 	gl.bindTexture(gl.TEXTURE_CUBE_MAP, ball.tex);

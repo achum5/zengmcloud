@@ -44,7 +44,13 @@ import {
 } from "./figure.ts";
 import { SOCK_TOP } from "./gearEra.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
-import { type ShoeArt, shoeArtAt, shoeArtFor, shoeTopOf } from "./shoeArt.ts";
+import {
+	type ShoeArt,
+	shoeArtAt,
+	shoeArtFor,
+	shoePainted,
+	shoeTopOf,
+} from "./shoeArt.ts";
 import { lacesOn, shoeWing } from "./shoeLook.ts";
 import {
 	ballSurface,
@@ -5659,6 +5665,9 @@ export const sculpt = (
 			shoePart !== SHOE_PART.eyelet
 		) {
 			const a = shoeArtAt(pal.shoeArt, Math.min(1, Math.max(0, t)), v, shoePx);
+			if (pal.shoeArt.paint) {
+				shoePainted(a, pal.shoe, pal.accent, pal.sole);
+			}
 			if (a[3] > 0) {
 				c = [
 					c[0] + (a[0] - c[0]) * a[3],
@@ -5883,6 +5892,9 @@ export const sculpt = (
 						Pu / (body.H * shoeTopOf(pal.shoeShape)),
 						shoePx,
 					);
+					if (pal.shoeArt.paint) {
+						shoePainted(a, pal.shoe, pal.accent, pal.sole);
+					}
 					if (a[3] > 0) {
 						c = [
 							c[0] + (a[0] - c[0]) * a[3],

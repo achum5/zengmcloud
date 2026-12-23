@@ -18,14 +18,21 @@ import { cleanPlayerGear, type Hand, type PlayerGear } from "./playerGear.ts";
 //         "2001": { "sleeve": { "arm": "shoot", "length": "full", "color": "white" }, "hand": "L" },
 //         "2011": {}
 //       }
-//     }
+//     },
+//     "marks": { "2018": "https://..." }
 //   }
+//
+// "marks": the makers' and the league's marks on everybody's gear - his
+// headband, his sleeves, his socks - from that season until the next one
+// listed: a sheet of them (see court3d/gearMarks.ts for how it is laid out).
 
 export type RealGear = {
 	players: Record<string, Record<string, PlayerGear>>;
+	marks?: Record<string, string>;
 };
 
 const SEASON = /^\d{4}$/;
+const LINK = /^https?:\/\/\S{1,2000}$/;
 
 export const realGearSchema = z
 	.object({
@@ -36,6 +43,14 @@ export const realGearSchema = z
 				z.unknown(),
 			),
 		),
+		marks: z
+			.record(
+				z.string().regex(SEASON, { message: "A season is a year." }),
+				z.string().refine((url) => LINK.test(url), {
+					message: "gear: its marks should be a link (https://...).",
+				}),
+			)
+			.exactOptional(),
 	})
 	.transform((gear, ctx): RealGear => {
 		const players: RealGear["players"] = {};
@@ -68,8 +83,24 @@ export const realGearSchema = z
 				players[srID] = kept;
 			}
 		}
-		return { players };
+		return { players, ...(gear.marks ? { marks: gear.marks } : {}) };
 	});
+
+// The marks on the league's gear in `season`: the latest listed from that
+// season or before.
+export const gearMarksFor = (
+	marks: Record<string, string> | undefined,
+	season: number,
+): string | undefined => {
+	let best = -Infinity;
+	for (const key of Object.keys(marks ?? {})) {
+		const s = Number(key);
+		if (s <= season && s > best) {
+			best = s;
+		}
+	}
+	return marks?.[String(best)];
+};
 
 // A player's gear as a league keeps it (see Player.realGear): by the season
 // each starts.

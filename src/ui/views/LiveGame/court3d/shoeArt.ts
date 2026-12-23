@@ -7,19 +7,56 @@
 //
 // Each is named by a link (https://...) or "pic:<id>", a picture kept in the
 // league (see getJerseySkins), and loaded once a session - by the page (see
-// useShoeArts.ts), never in the worker.
+// shoeArtLoad.ts), never in the worker. What else is said of it after a "#"
+// (see common/realShoes.ts wornShoe) is no part of where it is loaded from.
+//
+// PAINTED: a picture may say not what color each place on the shoe is, but
+// whose: red as much of his shoe's own, green the stripe's, blue the sole's -
+// and less of all three, a shade darker (a seam, a hole of its mesh), or on a
+// black shoe a shade lighter, as they are seen there (see shoePainted). So
+// one picture is every pair of that shoe there is.
 
+import { readShoe } from "../../../../common/realShoes.ts";
+import { coarseHere } from "./here.ts";
 import type { ShoeShape } from "./meshBody.ts";
+import type { RGB } from "./gameBall.ts";
 
 export type ShoeArt = {
 	// RGBA, top row first.
 	data: Uint8Array;
 	w: number;
 	h: number;
+	// Says whose color each place on it is, not which (see above).
+	paint?: true;
 };
 
-// (The most a shoe's picture is kept to, across.)
-export const SHOE_ART_W = 160;
+// (The most a shoe's picture is kept to, across: on a phone less, its men
+// seen smaller and its memory dearer.)
+export const SHOE_ART_W = 320;
+const SHOE_ART_W_PHONE = 128;
+export const shoeArtW = () => (coarseHere() ? SHOE_ART_W_PHONE : SHOE_ART_W);
+
+// How much lighter (of white) a seam is on a black shoe than the shoe.
+export const SEAM_ON_DARK = 0.34;
+// The color a painted picture is there: \`p\` as it says (0-255), on his shoe's
+// colors, into it.
+export const shoePainted = (
+	p: [number, number, number, number],
+	shoe: RGB,
+	stripe: RGB,
+	sole: RGB,
+) => {
+	const [r, g, b] = [p[0] / 255, p[1] / 255, p[2] / 255];
+	const seam =
+		Math.max(0, 1 - r - g - b) *
+		SEAM_ON_DARK *
+		255 *
+		Math.min(1, Math.max(0, (90 - lightOf(shoe)) / 50));
+	for (const c of [0, 1, 2] as const) {
+		p[c] = Math.min(255, shoe[c] * r + stripe[c] * g + sole[c] * b + seam);
+	}
+};
+const lightOf = (c: RGB) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
 const PIC = "pic:";
 const LINK = /^https?:\/\/\S+$/;
@@ -27,6 +64,7 @@ const LINK = /^https?:\/\/\S+$/;
 export const isShoeArtName = (name: string) =>
 	LINK.test(name) || (name.startsWith(PIC) && name.length > PIC.length);
 
+// (By where each is loaded from, and as what: see artOf.)
 const loaded = new Map<string, ShoeArt | null>();
 const loading = new Set<string>();
 const listeners = new Set<() => void>();
@@ -188,7 +226,7 @@ const standUp = (pic: ShoeArt, shape: ShoeShape): ShoeArt => {
 			}
 		}
 	}
-	return { data, w, h };
+	return { ...pic, data };
 };
 
 // (Each picture as it came, and as stood up to each cut: see shoeArtFor.)
@@ -198,7 +236,7 @@ const cuts = new WeakMap<
 >();
 
 // The pixels of a picture of a shoe, its see-through margin cut off, made no
-// wider than SHOE_ART_W, and stood up to the mid shoe's shape (see
+// wider than shoeArtW, and stood up to the mid shoe's shape (see
 // shoeArtFor). Undefined: nothing of it shows.
 export const shoeArtFromPixels = (
 	pixels: Uint8ClampedArray | Uint8Array,
@@ -212,6 +250,7 @@ export const shoeArtFromPixels = (
 		toW: number,
 		toH: number,
 	) => Uint8ClampedArray | Uint8Array,
+	paint?: true,
 ): ShoeArt | undefined => {
 	let x0 = width;
 	let y0 = height;
@@ -232,7 +271,7 @@ export const shoeArtFromPixels = (
 	}
 	const w = x1 - x0 + 1;
 	const h = y1 - y0 + 1;
-	const toW = Math.min(SHOE_ART_W, w);
+	const toW = Math.min(shoeArtW(), w);
 	const toH = Math.max(1, Math.round((h * toW) / w));
 	let pic: ShoeArt;
 	if (resize && (toW !== w || toH !== h)) {
@@ -240,6 +279,7 @@ export const shoeArtFromPixels = (
 			data: new Uint8Array(resize(x0, y0, w, h, toW, toH)),
 			w: toW,
 			h: toH,
+			...(paint ? { paint } : {}),
 		};
 	} else {
 		const data = new Uint8Array(w * h * 4);
@@ -247,7 +287,7 @@ export const shoeArtFromPixels = (
 			const from = ((y0 + y) * width + x0) * 4;
 			data.set(pixels.subarray(from, from + w * 4), y * w * 4);
 		}
-		pic = { data, w, h };
+		pic = { data, w, h, ...(paint ? { paint } : {}) };
 	}
 	const art = standUp(pic, "mid");
 	cuts.set(art, { pic });
@@ -312,40 +352,53 @@ export const shoeArtAt = (
 	return out;
 };
 
-// How a picture is loaded, as the page has it (see useShoeArts.ts): its
-// pixels as a ShoeArt, undefined if it can't be. (Not in the worker.)
-let loader: ((name: string) => Promise<ShoeArt | undefined>) | undefined;
-export const setShoeArtLoader = (
-	load: (name: string) => Promise<ShoeArt | undefined>,
-) => {
+// How a picture is loaded, as the page has it (see shoeArtLoad.ts): its
+// pixels as a ShoeArt, undefined if it can't be. (Not in the worker.) Or, the
+// same way, a sheet of the marks on his gear (see gearMarks.ts).
+export type WornArtKind = "shoe" | "painted" | "marks";
+type Loader = (
+	picture: string,
+	kind: WornArtKind,
+) => Promise<ShoeArt | undefined>;
+let loader: Loader | undefined;
+export const setShoeArtLoader = (load: Loader) => {
 	loader = load;
 };
 
-const load = async (name: string) => {
-	loading.add(name);
+const load = async (key: string, picture: string, kind: WornArtKind) => {
+	loading.add(key);
 	let art: ShoeArt | undefined;
 	try {
-		art = await loader?.(name);
+		art = await loader?.(picture, kind);
 	} catch {
-		// Cosmetic: his shoes are painted in their colors instead.
+		// Cosmetic: his shoes are painted in their colors instead, his gear has
+		// no marks.
 	}
-	loading.delete(name);
-	loaded.set(name, art ?? null);
+	loading.delete(key);
+	loaded.set(key, art ?? null);
 	for (const cb of listeners) {
 		cb();
 	}
 };
 
-// A shoe's picture if it is in - asked for if not (see useShoeArts).
+// A picture if it is in - asked for if not (see useShoeArts).
+export const wornArtOf = (
+	picture: string,
+	kind: WornArtKind,
+): ShoeArt | undefined => {
+	const key = `${kind} ${picture}`;
+	const art = loaded.get(key);
+	if (art === undefined && !loading.has(key) && loader) {
+		void load(key, picture, kind);
+	}
+	return art ?? undefined;
+};
 export const shoeArtOf = (name: string | undefined): ShoeArt | undefined => {
 	if (name === undefined || !isShoeArtName(name)) {
 		return undefined;
 	}
-	const art = loaded.get(name);
-	if (art === undefined && !loading.has(name) && loader) {
-		void load(name);
-	}
-	return art ?? undefined;
+	const { picture, paint } = readShoe(name);
+	return wornArtOf(picture, paint ? "painted" : "shoe");
 };
 
 // Told each time a shoe's picture comes in (see useShoeArts.ts); the

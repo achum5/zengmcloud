@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2054,
+		date: "2026-12-23",
+		text: "3D games: fast breaks are fast. After a rebound or a steal the ball gets up the floor about as quickly as in the NBA, the man who won it brings it up himself as often as NBA players do, and the others spread out and run up their own sides instead of in a bunch up the middle.",
+	},
+	{
+		n: 2053,
+		date: "2026-12-23",
+		text: "With the Team Info file (press Apply Team Info again), 3D players wear real gear: 88 real shoes, each player's own signature shoes where he has them and what the league really wore that season for everybody else, back to 1947. Headbands, sleeves, wristbands, tights and socks have the real marks on them from the seasons that had them.",
+	},
+	{
 		n: 2052,
 		date: "2026-12-23",
 		text: "College games in 3D have another new building: George Washington's Smith Center, four stands in a white hall under a low ribbed ceiling, with rows stacked over both baskets and four screens in a black hood over center court. With the Team Info file (press Apply Team Info again), George Washington plays in it in navy and gold. Other schools whose arenas hold fewer than about 5,500 play in a plain version of it or of St. Bonaventure's.",

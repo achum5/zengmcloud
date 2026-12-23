@@ -40,7 +40,7 @@ import type { FaceConfig } from "facesjs";
 import type { PlayerAppearance } from "./playerAppearance.ts";
 import type { Hurt } from "./hurtGear.ts";
 import type { PlayerGear, TeamGear } from "./playerGear.ts";
-import type { RealShoe } from "./realShoes.ts";
+import type { RealShoe, ShoesCommon } from "./realShoes.ts";
 import type { RealBalls } from "./realBall.ts";
 import type { RealTrophyShapes } from "./realTrophyShapes.ts";
 import type { ReactNode } from "react";
@@ -1396,6 +1396,10 @@ export type GameAttributesLeague = {
 	// The real shoes Real Team Info lists, by "brand/shoe" (see
 	// common/realShoes.ts): to pick from in Customize Player.
 	realShoeList: Record<string, RealShoe>;
+	// What the rest of the league wore, season by season (common/realShoes.ts
+	// "common"), and the marks on its gear (common/realGear.ts "marks").
+	realShoesCommon: ShoesCommon;
+	realGearMarks: Record<string, string>;
 	// The real game balls Real Team Info lists, by the season each came in
 	// (see common/realBall.ts): the 3D game's ball for a game's season.
 	realBalls: RealBalls;
@@ -3853,9 +3857,8 @@ type PlayerFormatOptionValue<
 	Key extends keyof PlayerFormatOptions,
 	Default,
 > = Key extends keyof Options
-	?
-			| Exclude<Options[Key], undefined>
-			| (undefined extends Options[Key] ? Default : never)
+	? | Exclude<Options[Key], undefined>
+		| (undefined extends Options[Key] ? Default : never)
 	: Default;
 
 type PlayerFilteredWithSeasonType<

@@ -382,7 +382,9 @@ export const applyRealTeamInfoNow = async (): Promise<{
 	await applyRealShoes(await getMetaAttribute("realShoes"), (x) =>
 		setGameAttributes(x),
 	);
-	await applyRealGear(await getMetaAttribute("realGear"));
+	await applyRealGear(await getMetaAttribute("realGear"), (x) =>
+		setGameAttributes(x),
+	);
 	await applyRealTrophyShapes(await getMetaAttribute("realTrophyShapes"), (x) =>
 		setGameAttributes(x),
 	);

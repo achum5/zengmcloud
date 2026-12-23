@@ -69,6 +69,7 @@ import {
 	castsOnto,
 	castsReady,
 } from "./headCasts.ts";
+import type { ShoeArt } from "../shoeArt.ts";
 import { wearDrop, wearsDraw, type WearsGl, wearsOnto } from "./headWear.ts";
 import { HEAD_OF } from "../meshOcclude.ts";
 import { FACE_LIFT } from "../sculpt.ts";
@@ -2222,6 +2223,8 @@ export type HeadDrawn = {
 	// A cap put on over his own hair, his hair drawn cut short under it (see
 	// champs.ts) - not one he was made in (see HeadDeep `cap`).
 	cap?: HeadDeep["cap"];
+	// The marks on his headband (see gearMarks.ts).
+	marks?: ShoeArt;
 };
 const capOf = (head: HeadDrawn) => head.cap ?? head.deep.cap;
 // (Which of his meshes so big round a head is drawn with: one made small has
@@ -2382,6 +2385,8 @@ export const headsDeepDraw = (
 	// The men's numbers (see men.ts MenGl bones) - none: no shade of his own
 	// on his head.
 	bones: WebGLTexture | null,
+	// (The marks on his gear put on the card: see headWear.ts wearsDraw.)
+	marksOn: (marks: ShoeArt) => void,
 	// (So many faces between them at most: see shareHeads.)
 	most = Infinity,
 ) => {
@@ -2679,6 +2684,7 @@ export const headsDeepDraw = (
 		gl,
 		h.wears,
 		heads.filter((head) => !capOf(head)),
+		marksOn,
 		view,
 		tint,
 		real,

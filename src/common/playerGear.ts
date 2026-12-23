@@ -99,6 +99,10 @@ export type PlayerGear = {
 	// man in ten a left-hander (see court3d lefty.ts). Not a piece he wears,
 	// but kept with them: picked in the same place, kept the same ways.
 	hand?: Hand;
+	// The makers' and the league's marks on his gear, as they were that season:
+	// a sheet of them (a link: see court3d/gearMarks.ts). Real Team Info's,
+	// never picked.
+	marks?: string;
 };
 
 export const HANDS = ["R", "L"] as const;
@@ -171,6 +175,7 @@ const colorOf = (raw: unknown): GearColor | undefined => {
 
 // (A picture: a link, or one kept in the league.)
 const ART = /^(?:https?:\/\/\S{1,2000}|pic:[\w-]{1,100})$/;
+const LINK = /^https?:\/\/\S{1,2000}$/;
 
 const sideOf = (raw: unknown): GearSide | undefined =>
 	GEAR_SIDES.includes(raw as GearSide) ? (raw as GearSide) : undefined;
@@ -285,6 +290,9 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 	}
 	if ((HANDS as readonly unknown[]).includes(raw.hand)) {
 		out.hand = raw.hand as Hand;
+	}
+	if (typeof raw.marks === "string" && LINK.test(raw.marks)) {
+		out.marks = raw.marks;
 	}
 	if (typeof raw.goggles === "boolean") {
 		out.goggles = raw.goggles;
