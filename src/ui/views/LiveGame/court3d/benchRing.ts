@@ -73,6 +73,8 @@ const LOOK = 100;
 const STANDS_CLEAR = 3000;
 const TRIES = 30;
 const WAITS = 0.04;
+const LATE = 0.02;
+const FURTHER = 2.5;
 // Out meeting them: this near the way of a man coming in (feet: not in it,
 // and near enough to slap his hand).
 const MEET: [number, number] = [2, 3.7];
@@ -145,6 +147,14 @@ const smooth = (x: number) => {
 };
 const mix = (a: number, b: number, u: number) => a + (b - a) * u;
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
+// (From a man to the nearest of a straight way.)
+const fromLine = (P: Pt, a: Pt, b: Pt) => {
+	const x = b.x - a.x;
+	const y = b.y - a.y;
+	const u = ((P.x - a.x) * x + (P.y - a.y) * y) / (x * x + y * y || 1);
+	const k = Math.min(1, Math.max(0, u));
+	return Math.hypot(a.x + x * k - P.x, a.y + y * k - P.y);
+};
 const yawTo = (a: Pt, b: Pt) => Math.atan2(b.y - a.y, b.x - a.x);
 const lengthOf = (path: Pt[]) => {
 	let len = 0;
@@ -156,10 +166,16 @@ const lengthOf = (path: Pt[]) => {
 // (Into a walk and out of it, not at its full pace from the first step.)
 const gone = (u: number) => 0.55 * u + 0.45 * smooth(u);
 
-const legPlace = (l: Leg, t: number): Pt & { yaw: number; s: number } => {
+// Where he is on it, and how far along.
+const legAt = (l: Leg, t: number): Pt & { s: number } => {
 	const u = Math.min(1, Math.max(0, (t - l.t0) / Math.max(1, l.t1 - l.t0)));
 	const s = gone(u) * l.len;
-	const p = l.len > 0 ? pathAt(l.path, s / l.len) : l.path[0]!;
+	const { x, y } = l.len > 0 ? pathAt(l.path, s / l.len) : l.path[0]!;
+	return { x, y, s };
+};
+const legPlace = (l: Leg, t: number): Pt & { yaw: number; s: number } => {
+	const p = legAt(l, t);
+	const { s } = p;
 	let yaw: number;
 	if (l.yaw === "along") {
 		const a = pathAt(l.path, Math.max(0, s - 0.9) / l.len);
@@ -232,7 +248,7 @@ const whereMan = (m: RingMan, t: number): Pt => {
 		}
 		last = l;
 	}
-	return last ? legPlace(last, t) : (m.legs[0]?.path[0] ?? m.seat);
+	return last ? legAt(last, t) : (m.legs[0]?.path[0] ?? m.seat);
 };
 
 // In his hands: where a chair is, from where he is.
@@ -265,6 +281,7 @@ const behind = (out: Chair): Pt[] => {
 const carryOut = (seat: Pt, home: Chair, out: Chair): Step[] => {
 	const lane = { x: seat.x, y: Math.max(seat.y, benchLaneY()) };
 	const at = { x: seat.x, y: home.y + CARRY.ahead };
+	const there = [...behind(out).reverse(), outTo(out, CARRY.ahead)];
 	return [
 		{ ms: 420, path: [at], yaw: Math.PI / 2, seat: "up" },
 		{
@@ -287,12 +304,9 @@ const carryOut = (seat: Pt, home: Chair, out: Chair): Step[] => {
 		},
 		{
 			// (Further to go, quicker about it: the five are on their way.)
-			pace: Math.max(
-				PACE.carry,
-				dist(lane, outTo(out, CARRY.ahead)) / CARRY_LONGEST,
-			),
+			pace: Math.max(PACE.carry, lengthOf([lane, ...there]) / CARRY_LONGEST),
 			// (Straight in behind it, between those either side.)
-			path: [...behind(out).reverse(), outTo(out, CARRY.ahead)],
+			path: there,
 			yaw: "along",
 			turn: 560,
 			chair: { hands: ALL, down: NO, lift: ALL, spin: IN },
@@ -387,12 +401,64 @@ const pastEnd = (team: Side, side: 1 | -1, k: 0 | 1 | 2): Pt => ({
 	y: END[k].y,
 });
 
+// Worked out once: all of it in one go the moment it is needed, if it has not
+// been a little at a time on the frames before (ringAhead) - it is a few
+// frames' worth of work, and nobody waits for it as the whistle goes.
 const rings = new WeakMap<Huddle, Ring>();
+const ahead = new WeakMap<
+	Huddle,
+	{ of: string; steps: Generator<void, Ring> }
+>();
+// (What it is worked out from. More of the game in since: begun again.)
+const madeOf = ({ tl }: BenchFrame) =>
+	[tl.huddles, tl.checkIns, tl.sitDowns].map((l) => l?.length ?? 0).join();
 export const ringPlan = (f: BenchFrame, h: Huddle, chairs: Chairs): Ring => {
-	const had = rings.get(h);
-	if (had) {
-		return had;
+	let ring = rings.get(h);
+	if (!ring) {
+		const begun = ahead.get(h);
+		const steps =
+			begun?.of === madeOf(f) ? begun.steps : planning(f, h, chairs);
+		let step = steps.next();
+		while (!step.done) {
+			step = steps.next();
+		}
+		ring = step.value;
+		rings.set(h, ring);
+		ahead.delete(h);
 	}
+	return ring;
+};
+const AHEAD = 6000;
+const AHEAD_MS = 0.6;
+export const ringAhead = (f: BenchFrame, chairs: Chairs) => {
+	const { t } = f.moment;
+	const h = f.tl.huddles?.find(
+		(x) => x.called > t && x.called < t + AHEAD && !rings.has(x),
+	);
+	if (!h) {
+		return;
+	}
+	const of = madeOf(f);
+	let begun = ahead.get(h);
+	if (begun?.of !== of) {
+		begun = { of, steps: planning(f, h, chairs) };
+		ahead.set(h, begun);
+	}
+	const till = performance.now() + AHEAD_MS;
+	do {
+		const step = begun.steps.next();
+		if (step.done) {
+			rings.set(h, step.value);
+			ahead.delete(h);
+			return;
+		}
+	} while (performance.now() < till);
+};
+function* planning(
+	f: BenchFrame,
+	h: Huddle,
+	chairs: Chairs,
+): Generator<void, Ring> {
 	const { tl } = f;
 	const team = h.team;
 	const cx = benchX(team);
@@ -476,7 +542,25 @@ export const ringPlan = (f: BenchFrame, h: Huddle, chairs: Chairs): Ring => {
 		taken.every((o) => dist(o, s) > 1.4),
 	);
 	const rest = free.filter((m) => !carries.has(m.pid));
-	const open = spots.slice(0, rest.length).sort((a, b) => a.x - b.x);
+	// (The one nearest each of them, the places at the ends of the row before
+	// those behind it: nobody from one end of the bench round to the other.)
+	const open: Pt[] = [];
+	for (const m of rest) {
+		const { x } = seatSpot(team, m.k);
+		let best: Pt | undefined;
+		let least = Infinity;
+		for (const [i, s] of spots.entries()) {
+			const far = Math.abs(s.x - x) + i * FURTHER;
+			if (far < least && !open.includes(s)) {
+				best = s;
+				least = far;
+			}
+		}
+		if (best) {
+			open.push(best);
+		}
+	}
+	open.sort((a, b) => a.x - b.x);
 	const spotOf = new Map<number, Pt>(
 		rest.slice(0, open.length).map((m, i) => [m.pid, open[i]!]),
 	);
@@ -492,45 +576,54 @@ export const ringPlan = (f: BenchFrame, h: Huddle, chairs: Chairs): Ring => {
 	const n = Math.ceil((to - from) / LOOK) + 1;
 	const sampled = (at: (t: number) => Pt | undefined) =>
 		Array.from({ length: n }, (_, k) => at(from + k * LOOK));
-	const five = h.seats.map(({ pid }) => ({
-		pid,
-		at: sampled((t) => whereIs(tl, pid, t)) as Pt[],
-	}));
-	const others: { pid: number; at: (Pt | undefined)[] }[] = [
-		...five,
-		...(tl.sitDowns ?? [])
-			.filter(
-				(sd) =>
-					sd.team === team &&
-					!sat.has(sd.pid) &&
-					sd.t > h.called &&
-					sd.t - 6000 < to,
-			)
-			.map((sd) => ({
+	const five: { pid: number; at: Pt[] }[] = [];
+	for (const { pid } of h.seats) {
+		five.push({ pid, at: sampled((t) => whereIs(tl, pid, t)) as Pt[] });
+		yield;
+	}
+	const others: { pid: number; at: (Pt | undefined)[] }[] = [...five];
+	for (const sd of tl.sitDowns ?? []) {
+		if (
+			sd.team === team &&
+			!sat.has(sd.pid) &&
+			sd.t > h.called &&
+			sd.t - 6000 < to
+		) {
+			others.push({
 				pid: sd.pid,
 				at: sampled((t) =>
 					t > sd.t - 6000 && t <= sd.t ? whereIs(tl, sd.pid, t) : undefined,
 				),
-			})),
-		...(tl.checkIns ?? [])
-			.filter(
-				(c) => c.team === team && c.path.length > 1 && c.t1 > from && c.t0 < to,
-			)
-			.map((c) => ({
+			});
+			yield;
+		}
+	}
+	for (const c of tl.checkIns ?? []) {
+		if (c.team === team && c.path.length > 1 && c.t1 > from && c.t0 < to) {
+			others.push({
 				pid: c.pid,
 				at: sampled((t) =>
 					t >= c.t0 && t <= c.t1
 						? pathAt(c.path, (t - c.t0) / Math.max(1, c.kneel - c.t0))
 						: undefined,
 				),
-			})),
-	];
+			});
+		}
+	}
+	// (And those on into the game from it, once they are.)
+	for (const [pid, c] of on) {
+		others.push({
+			pid,
+			at: sampled((t) => (t > c.t1 ? whereIs(tl, pid, t) : undefined)),
+		});
+		yield;
+	}
 	// (When each of the five is at his chair, about to sit.)
-	const seatedAt = (pid: number) =>
+	const downOf = (pid: number) =>
 		tl.tracks
 			.get(pid)
-			?.acts.find((a) => a.anim === "chairDown" && a.t0 >= h.called)?.t1 ??
-		h.t0 + 1500;
+			?.acts.find((a) => a.anim === "chairDown" && a.t0 >= h.called);
+	const seatedAt = (pid: number) => downOf(pid)?.t1 ?? h.t0 + 1500;
 	const upAt = (pid: number) =>
 		tl.tracks
 			.get(pid)
@@ -546,13 +639,11 @@ export const ringPlan = (f: BenchFrame, h: Huddle, chairs: Chairs): Ring => {
 	const met = new Map<number, number>();
 	// (Not where the last of his way out there goes by another of them.)
 	const goesBy = (G: Pt, o: Pt) => {
-		const last = [pastEnd(team, G.x >= cx ? 1 : -1, 2), shortOf(team, G), G];
-		for (let u = 0; u <= 1; u += 0.05) {
-			if (dist(pathAt(last, u), o) < CLEAR) {
-				return true;
-			}
-		}
-		return false;
+		const S = shortOf(team, G);
+		return (
+			fromLine(o, pastEnd(team, G.x >= cx ? 1 : -1, 2), S) < CLEAR ||
+			fromLine(o, S, G) < CLEAR
+		);
 	};
 	const meetAt = (
 		pid: number,
@@ -563,6 +654,7 @@ export const ringPlan = (f: BenchFrame, h: Huddle, chairs: Chairs): Ring => {
 		if (settled) {
 			return undefined;
 		}
+		const down = Math.min(n - 1, Math.floor((lastDown - from) / LOOK));
 		let best: Pt | undefined;
 		let most = 0.35;
 		for (let y = 7.8; y <= 13; y += 0.9) {
@@ -586,17 +678,16 @@ export const ringPlan = (f: BenchFrame, h: Huddle, chairs: Chairs): Ring => {
 				for (const { pid: who, at } of five) {
 					let near = Infinity;
 					let when = 0;
-					for (let k = 0; k < n; k++) {
-						const t = from + k * LOOK;
-						if (t > lastDown) {
-							break;
-						}
-						const d = dist(at[k]!, G);
-						if (d < near && t > there - 900) {
+					const k0 = Math.floor((there - 900 - from) / LOOK) + 1;
+					for (let k = Math.max(0, k0); k <= down; k++) {
+						const P = at[k]!;
+						const d = (P.x - G.x) ** 2 + (P.y - G.y) ** 2;
+						if (d < near) {
 							near = d;
-							when = t;
+							when = from + k * LOOK;
 						}
 					}
+					near = Math.sqrt(near);
 					if (near < MEET[0]) {
 						good = -Infinity;
 						break;
@@ -630,6 +721,7 @@ export const ringPlan = (f: BenchFrame, h: Huddle, chairs: Chairs): Ring => {
 	for (const m of men) {
 		const { pid } = m;
 		const seat = seatSpot(team, m.k);
+		yield;
 		const c = carries.get(pid);
 		const spot = c ? behindChair(c.out) : spotOf.get(pid);
 		if (!spot) {
@@ -761,13 +853,21 @@ export const ringPlan = (f: BenchFrame, h: Huddle, chairs: Chairs): Ring => {
 	};
 	for (const m of plan.values()) {
 		retrack(m);
+		yield;
 	}
 	const hands: Hands[] = [];
-	// (How much too near anybody his way takes him: 0, all of it clear.)
-	const crowds = (m: RingMan, legs: Leg[]): number => {
+	// (How much too near anybody his way takes him: 0, all of it clear. No
+	// further than `most`, past which it is no use to him.)
+	const crowds = (m: RingMan, legs: Leg[], most: number): number => {
 		let sum = 0;
 		const near = (Q: Pt, P: Pt) => {
-			const d = dist(Q, P);
+			const x = Q.x - P.x;
+			const y = Q.y - P.y;
+			const dd = x * x + y * y;
+			if (dd >= CLEAR * CLEAR) {
+				return;
+			}
+			const d = Math.sqrt(dd);
 			sum += Math.max(0, CLEAR - d) ** 2 + Math.max(0, BRUSH - d) * 12;
 		};
 		const own = m.carries?.for;
@@ -780,7 +880,7 @@ export const ringPlan = (f: BenchFrame, h: Huddle, chairs: Chairs): Ring => {
 				if (k < 0 || k >= n) {
 					continue;
 				}
-				const P = legPlace(l, t);
+				const P = legAt(l, t);
 				for (const [pid, at] of track) {
 					if (pid !== m.pid) {
 						near(at[k]!, P);
@@ -791,6 +891,9 @@ export const ringPlan = (f: BenchFrame, h: Huddle, chairs: Chairs): Ring => {
 					if (Q) {
 						near(Q, P);
 					}
+				}
+				if (sum >= most) {
+					return sum;
 				}
 			}
 		}
@@ -836,6 +939,7 @@ export const ringPlan = (f: BenchFrame, h: Huddle, chairs: Chairs): Ring => {
 	};
 	const queue = [...parts];
 	while (queue.length > 0) {
+		yield;
 		// (The chairs before anybody on the way out: the five are on their way
 		// to them. Those out to meet them next. And the chairs after everybody
 		// on the way back.)
@@ -864,14 +968,23 @@ export const ringPlan = (f: BenchFrame, h: Huddle, chairs: Chairs): Ring => {
 				: legPlace(last, last.t1).yaw
 			: Math.PI / 2;
 		const t0 = settled && p.what === "out" ? h.called - 30_000 : p.at;
+		const byThen =
+			p.what === "out" && m.carries
+				? (downOf(m.carries.for)?.t0 ?? Infinity) + 350
+				: Infinity;
 		let legs: Leg[] = [];
 		let least = Infinity;
 		for (let k = 0; k < (t0 < h.called ? 1 : TRIES); k++) {
+			if (k * WAITS >= least) {
+				break;
+			}
 			const at = Math.max(t0 + k * LOOK * 1.5, last ? last.t1 : -Infinity);
 			const tried = legsOf(p.steps(P), at, P, yaw);
-			const near = crowds(m, tried);
-			// (Waiting costs a little too: not for ever, for a brush past.)
-			const over = near + k * WAITS;
+			// (Waiting costs a little too: not for ever, for a brush past. And a
+			// chair not down for the man on his way to sit in it, far more.)
+			const waited = k * WAITS + Math.max(0, tried.at(-1)!.t0 - byThen) * LATE;
+			const near = crowds(m, tried, least - waited);
+			const over = near + waited;
 			if (over < least) {
 				legs = tried;
 				least = over;
@@ -879,6 +992,7 @@ export const ringPlan = (f: BenchFrame, h: Huddle, chairs: Chairs): Ring => {
 			if (near === 0) {
 				break;
 			}
+			yield;
 		}
 		m.legs.push(...legs);
 		retrack(m);
@@ -928,9 +1042,8 @@ export const ringPlan = (f: BenchFrame, h: Huddle, chairs: Chairs): Ring => {
 			})),
 		h,
 	};
-	rings.set(h, ring);
 	return ring;
-};
+}
 // When the last of a huddle's ring is back sat in his chair.
 export const ringDone = (f: BenchFrame, h: Huddle, chairs: Chairs): number =>
 	ringPlan(f, h, chairs).done;

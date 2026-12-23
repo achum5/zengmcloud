@@ -97,6 +97,7 @@ import { slapsAlong } from "./slaps.ts";
 import {
 	chairsOf,
 	RING_KEEP,
+	ringAhead,
 	ringDone,
 	ringHuddle,
 	ringState,
@@ -2306,6 +2307,7 @@ export const benchStates = (
 	const greets = greetsFor(tl, f.roster);
 	// Who sits where (see benchChairs.ts).
 	const chairs = chairsFor(tl, f.roster, onFloor);
+	ringAhead(f, chairs);
 	// (Sat through the plays each his own way - see benchLife.ts - but for
 	// an intro call, the horn, a tight finish.)
 	const moods = ([0, 1] as const).map((team) =>

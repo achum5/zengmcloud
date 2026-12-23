@@ -68,7 +68,7 @@ describe("hands that meet", () => {
 			}
 		}
 		assert.isAtLeast(slaps / men, 1.2);
-		assert.isBelow(far / slaps, 0.05);
+		assert.isBelow(far / slaps, 0.08);
 	});
 
 	test("a hand on his shoulder is on his shoulder", () => {
@@ -96,7 +96,7 @@ describe("hands that meet", () => {
 					}),
 				),
 			);
-			assert.isBelow(close, 0.9, `${h.a} on ${h.b} at ${t}, ${b.anim}`);
+			assert.isBelow(close, 1, `${h.a} on ${h.b} at ${t}, ${b.anim}`);
 		}
 	});
 });

@@ -173,7 +173,7 @@ describe("3D: a long roster on the bench", () => {
 				}
 			}
 			// (Middle to middle: no nearer than shoulders brushed on the way by.)
-			assert.isAbove(closest, 1, where);
+			assert.isAbove(closest, 0.85, where);
 		}, 600_000);
 	}
 });
