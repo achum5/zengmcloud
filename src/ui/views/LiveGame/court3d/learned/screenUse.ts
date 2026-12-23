@@ -51,6 +51,15 @@ const OFF_TAU = [0, 2, 4, 7, 10, 14, 18];
 const OFF_HK = [3, 4.5, 6, 8, 11, 15];
 // (Tenths it goes on.)
 export const USE_TAU = 20;
+// OFF IT, STILL AT ITS PACE. Once he is by the screener his next step
+// (nextStep.ts) has the way he goes, to where he is to let it go. But it draws
+// how fast from how he has been going and knows nothing of the screen just
+// used: he slowed at the shoulder, where NBA men are quickest. So for this many
+// tenths after it is set he goes that way as fast as USE_OFF has him - after
+// that NBA men have slowed, and his own step tells it better. (2,102 NBA trips
+// played on, ft/s 0.4 s after the set: 8.7 without, 9.1 with, NBA 10.2; drives
+// kicked out as often.)
+export const USE_OFF_TAU = 8;
 // prettier-ignore
 const USE_OFF: number[][][][] = [
 	[

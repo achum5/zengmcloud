@@ -244,10 +244,10 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 // otherwise).
 const FILES = {
 	baskets: { name: "props", v: 5 },
-	sideline: { name: "sideline", v: 6 },
-	courtside: { name: "courtside", v: 7 },
+	sideline: { name: "sideline", v: 7 },
+	courtside: { name: "courtside", v: 8 },
 	// What is on the table and round the benches (see extras.py).
-	extras: { name: "extras", v: 4 },
+	extras: { name: "extras", v: 5 },
 };
 export type PropSet = keyof typeof FILES;
 type Loaded = { props: Props; light: PicSource; lightUrl: string };

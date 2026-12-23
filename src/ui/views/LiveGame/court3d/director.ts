@@ -1018,6 +1018,18 @@ export type CloseUp = {
 	cam: Pt3;
 	aim?: Pt3;
 };
+// A MAN OVER THE LINE after a ball he couldn't get to or stop for (see
+// hustle.ts): off his feet, there, on them again (or as far as it is seen,
+// if sooner: the ball in play again by then); where he ends up, and whether
+// that is in among the people sat there.
+export type Chase = {
+	pid: number;
+	t0: number;
+	there: number;
+	t1: number;
+	at: Pt;
+	seats?: boolean;
+};
 // A man down hurt (see the injury's beat), from when to when, where - for
 // his team's trainer to come out to him (see crew's trainerState).
 export type Hurt = { pid: number; team: Side; t0: number; t1: number; at: Pt };
@@ -1127,6 +1139,8 @@ export type CourtTimeline = {
 	intro?: Intro;
 	// In close on the interview after the game.
 	closeUps?: CloseUp[];
+	// Each man off his feet over the line after a ball (see hustle.ts).
+	chases?: Chase[];
 	interview?: Interview;
 	// A title won, the trophy presented on the floor (see titleStage.ts).
 	title?: TitleStage;
@@ -26738,7 +26752,7 @@ class Director {
 		});
 		// On the lane: with another to come, stood easy watching it - hands on
 		// his hips, on his knees, or just stood there, each as he feels like
-		// (the ball dead: see stoppedLife in evaluate.ts); on the last, stood
+		// (the ball dead: see atEase.ts); on the last, stood
 		// easy till the shooter has it, then - each in his own time - set, down
 		// in his legs, hands out in front, and as it leaves his hand, in to box
 		// out.
@@ -42537,83 +42551,62 @@ const bodiesOf = (
 // taken back and staged again - see takeBack.ts. The lines that did not
 // come back to exactly where things stood, and the game as it came out.)
 export const stagedTakingBack = (
-	{
-		events,
-		players,
-		gid,
-		gender = "male",
-		intro,
-		stakes,
-		step,
-		possession,
-		era,
-		season,
-	}: CourtInput,
+	input: CourtInput,
 	every = 1,
-): { tl: CourtTimeline; bad: number[] } =>
-	sameEverywhere(() =>
-		plainly(() =>
-			withHands(players, () => {
-				const d = new Director(
-					events,
-					players,
-					gid,
-					gender,
-					intro,
-					stakes,
-					step,
-					possession,
-					era,
-					season,
-				);
-				const bad: number[] = [];
-				let n = 0;
-				for (let i = 0; i < events.length; i++) {
-					const e = events[i];
-					if (!e || typeof e.type !== "string") {
-						continue;
-					}
-					if (!isLineItem(e)) {
-						d.trackScore(e);
-						continue;
-					}
-					if (e.clipStart === true) {
-						d.newClip(e);
-					}
-					if (n++ % every === 0) {
-						const was = d.fingerprint();
-						const back = d.standing();
-						d.onTime(e, i);
-						d.noteClock(e);
-						back();
-						if (d.fingerprint() !== was) {
-							bad.push(i);
-						}
-					}
-					d.onTime(e, i);
-					d.noteClock(e);
+): { tl: CourtTimeline; bad: number[] } => {
+	const { events, players, gid, gender = "male" } = input;
+	const bad: number[] = [];
+	const laid = staging(players, () => {
+		const d = new Director(
+			events,
+			players,
+			gid,
+			gender,
+			input.intro,
+			input.stakes,
+			input.step,
+			input.possession,
+			input.era,
+			input.season,
+		);
+		let n = 0;
+		for (let i = 0; i < events.length; i++) {
+			const e = events[i];
+			if (!e || typeof e.type !== "string") {
+				continue;
+			}
+			if (!isLineItem(e)) {
+				d.trackScore(e);
+				continue;
+			}
+			if (e.clipStart === true) {
+				d.newClip(e);
+			}
+			if (n++ % every === 0) {
+				const was = d.fingerprint();
+				const back = d.standing();
+				d.onTime(e, i);
+				d.noteClock(e);
+				back();
+				if (d.fingerprint() !== was) {
+					bad.push(i);
 				}
-				const tl = d.finish();
-				keepInBounds(tl);
-				setOnTheLane(tl, d.laneSets);
-				const rated = new Map(players.map((p) => [p.pid, p.ratings]));
-				const level = (pid: number, keys: RatingKey[]) =>
-					levelOf(rated.get(pid), keys);
-				runsHimDown(tl, level);
-				noFarContests(tl);
-				upAtTheShot(tl, level);
-				dunkedOn(tl, level);
-				goesAfterIt(tl, level);
-				handsOnTheWayOut(tl, level);
-				talkThroughout(tl, level);
-				ballMeetsHands(tl);
-				passHands(tl);
-				keepBodiesSolid(tl);
-				noCarry(tl);
-				return { tl, bad };
-			}),
-		),
-	);
+			}
+			d.onTime(e, i);
+			d.noteClock(e);
+		}
+		return playedOut(input, {
+			tl: d.finish(),
+			from: undefined,
+			upTo: undefined,
+			goesOn: false,
+			laneSets: d.laneSets,
+			turns: d.turns,
+			learned: false,
+		});
+	});
+	return { tl: bodiesOf(laid, players), bad };
+};
 
 // How dark the picture is at t for a cut between clips of a highlight reel:
 // a quick dip to black and back across each.

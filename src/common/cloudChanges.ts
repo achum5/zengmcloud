@@ -16,9 +16,49 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1958,
+		n: 1966,
 		date: "2026-12-23",
 		text: "3D games: players no longer stand like statues when play stops. At free throws and after whistles they shift their weight, look round, wipe their hands, tug at their shorts, lean on their knees and say something to the man next to them, each in his own time. Between free throws the referee now steps in and takes the ball as it comes off the net. Before, it hung in the air waiting for him.",
+	},
+	{
+		n: 1965,
+		date: "2026-12-23",
+		text: "3D games: tidied up after tonight's updates. A left-handed player's body no longer drops a couple of inches for a moment as he lands with the ball, the referees' review screen no longer blinks out at the edge of the picture, and after the final buzzer the camera stays on the players still out on the floor instead of following the ones leaving.",
+	},
+	{
+		n: 1964,
+		date: "2026-12-23",
+		text: "3D games: a man setting a screen gets both feet down wide before he is hit, and stays on them a moment after, the way NBA screeners do. Before, his second foot often came down just as he was hit, so he looked like he was still sliding into it. The man with the ball also keeps his speed coming off the screen instead of slowing down at the screener's shoulder.",
+	},
+	{
+		n: 1963,
+		date: "2026-12-23",
+		text: "3D games: a man who catches the ball and goes somewhere with it dribbles as soon as he sets off. Now and then one stood still holding it while his defender ran off guarding nobody, then flew across the floor at 28 to 34 feet a second to catch up, usually right after his pass.",
+	},
+	{
+		n: 1962,
+		date: "2026-12-23",
+		text: "3D games: New Orleans plays in its own arena now, the real building level by level: blue seats down low with pale green and grey ones mixed in, blue steps on the sides, a warm ring of suites between two ribbon boards, the dim upper deck with its tan and grey seats, clusters of bright lights under the roof, and the scoreboard with two wide screens set deep between its ends, the score running right round over them and the arena's name standing on top. With the real Team Info file the sign is the arena's real one, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1961,
+		date: "2026-12-23",
+		text: "3D games: Memphis plays in its own arena now, the real building level by level: charcoal seats round twelve straight sides, suites at two levels, the red terrace at one end with rows of white and wooden counters going up behind it, the blue way out to the floor, a dark dome on trusses like a wheel's, and the real scoreboard, one screen right round a square with the arena's name standing on top and a big one over each corner of the stands.",
+	},
+	{
+		n: 1960,
+		date: "2026-12-23",
+		text: "3D games: players run like real people. A runner's back leg now drives out behind him and follows through, the way NBA men's do from a jog to a full sprint, instead of everyone running as if they were sitting down. Hips also no longer drop or jerk for a split second as a foot leaves the floor.",
+	},
+	{
+		n: 1959,
+		date: "2026-12-23",
+		text: "3D games: a player chasing a loose ball too fast to stop can end up in the front row now. He catches himself on the people sitting there or lands in somebody's lap; they lean out of the way with their hands out, the photographers duck back, and a teammate pulls him up. The picture cuts to a camera down on the floor for it and shows it again in slow motion, and dives along the near sideline that the crowd used to hide get that replay too.",
+	},
+	{
+		n: 1958,
+		date: "2026-12-23",
+		text: "3D games: Washington plays in its own arena now, built the way it looks this season: black seats with red steps up top, dark blue walls, two rows of suites over the sides, the boxes down low across the far side and at the two ends, a ring of screens under the roof, and the big scoreboard in four tiers with the arena's name around the top and four more screens over the corners. The arena's real sign shows once you press Apply Team Info.",
 	},
 	{
 		n: 1957,
