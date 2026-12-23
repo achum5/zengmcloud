@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1876,
+		date: "2026-12-22",
+		text: "3D games: Dallas plays in its own arena now, the real building level by level: its stacked decks, the bowed scoreboard with more screens tucked underneath, and the big video boards over both ends. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1875,
 		date: "2026-12-22",
 		text: "3D games: Chicago plays in its own arena, built from real photos and seat views: the big oval scoreboard, the steep upper levels, the suites and the lit boards around the building. With real team info loaded, the real signs show too.",

@@ -12,6 +12,9 @@
 #   CEILING: "vaults" - between the trusses, the roof's underside in grey
 #     acoustic vaults (VAULTS a bay, each VAULT_RISE ft from its foot to its
 #     crown; CEIL: their color).
+#   ROOF_ARCH: how far the roof and its trusses come down from the middle to
+#     190 ft along the court, and to 160 ft across it (ft); TRUSS_RUN: from
+#     where to where along the court the trusses stand; STEEL: their color.
 #   WALL: "plain" - no LED screens round the floor, a plain dark wall.
 #   RC: how round the stands' front is at the corners (ft).
 #   ENDS: floor seats behind the baskets - the stands' front moved back
@@ -2413,3 +2416,318 @@ CHICAGO = {
     },
 }
 ARENAS["chicago"] = CHICAGO
+
+
+# AMERICAN AIRLINES CENTER, Dallas (as it was in 2025-26), measured
+# (2026-12-23) off its seat views, whose places are known exactly, and off
+# three real photos solved from their own courts' and rinks' lines: the views
+# are drawn about 1/16 too wide and 1/5 too tall (_dal and _dal_z put them
+# right; the ribbon boards' heights are the photos').
+#   118 and 119 are the scorer's table's side (the far one here), 101 and 124
+# the right end, 112 and 113 the left one. The lower bowl's sides come down to
+# the floor; its ends are up on a wall, higher at the left end's corners
+# (black curtains under them), a block of rows on wheels between them behind
+# each basket. A ribbon board and the suites all the way round, a second board
+# over them; the 200s along the sides, a row of boxes behind them, and round
+# the right end; two more rings of suites round the left one. The third board
+# is on the front of the 300s, higher along the sides than round the right
+# end: a few rows, a pale wall the ways in come through, the rest over it, and
+# round the ends one bank. Pale walls behind, higher blocks let into them; dark
+# green steel under white barrels of roof.
+def _dal(x, y):
+    # A place in the seat views (feet from the court's middle, out along it and
+    # across it) as (D, station).
+    dx, dy = 0.937 * x - 70.0, 0.937 * y - 15.0
+    if dx <= 0:
+        return dy - 10.0, S(dx + 70.0)
+    if dy <= 0:
+        return dx - 10.0, E(dy + 15.0)
+    return math.hypot(dx, dy) - 10.0, C(math.degrees(math.atan2(dy, dx)))
+
+
+def _dal_z(z):
+    # A height in the views as the real one: the photos' boards, and between.
+    pts = [(0.0, 0.0), (24.3, 19.6), (38.5, 29.9), (50.5, 39.1), (79.0, 64.3), (200.0, 165.0)]
+    for (a, za), (b, zb) in zip(pts, pts[1:]):
+        if z <= b:
+            return za + (zb - za) * (z - a) / (b - a)
+    return pts[-1][1]
+
+
+_DAL_MATS = ("slab", "riserL", "concreteL")
+_DAL_300 = {"front": 130.0, "rd": 2.75, "z0": 80.8, "rise": 1.45}  # the sides', over their wall
+_DAL_END = {"front": 98.0, "rd": 2.75, "z0": 57.4, "rise": 1.4}  # the right end's bank
+_DAL_LEFT = {"front": 104.4, "rd": 2.75, "z0": 65.3, "rise": 1.2}  # the left end's
+_dal_up = lambda u, n: u["z0"] + n * u["rise"]
+_dal_out = lambda u, n: u["front"] + n * u["rd"]
+_DAL_STEP = C(53.5)  # where the ends' 300s meet the sides'
+_DAL_200 = C(57)  # where the right end's 200s meet the sides'
+_DAL_SUITES = C(53)  # and the left end's suites
+_DAL_DEEP = C(74)  # how far round the sides' upper rows go all the way back
+_DAL_SIDE = lambda st: ("from", "fl", st, "fr", st), lambda st: ("from", "nr", st, "nl", st)
+_DAL_VOM = {"door": 7.6, "h0": 1.2, "h1": 1.2, "stairs": (-1, 1), "stairW": 2.8, "lit": "glowWarm"}
+_DAL_TRUCK = ("corner", C(43), C(75), "fl", "nl")
+
+
+def _dal_slope(only, near_, far_):
+    # The wall under the sides' upper rows drops to each way in through it, a
+    # stair up behind it: the pale slope of its front, its rail.
+    return {"from": (near_, 127.4), "to": (far_, 127.4), "z": ((70.6, 73.0), (70.6, 80.6)), "mat": "panel", "only": only, "rail": 2.6}
+
+
+DALLAS = {
+    "SIDE_BACK": 20.4,
+    "END_BACK": 53.4,
+    "RC": 30.4,
+    "WALL": "plain",
+    "SEAT": "#1c1d20",
+    "PLASTER": "#b3b1ab",
+    "PANEL": "#bfbdb6",
+    "TRIM": "#1c2a5e",
+    "COLUMN": "#a3a099",
+    "SUITE_WALL": "#8a7458",
+    "SLAB": "#8f8d88",
+    "RISER_L": "#6e6c69",
+    "STEPS": "#6b6965",
+    "STEEL": "#1d2a27",
+    "CEIL": "#a6a6a3",
+    "TRUSS_GRID": True,
+    "TRUSS_GRID_Y": 42.0,
+    "TRUSS_PANEL": 17.0,
+    "TRUSS_RUN": (-139.0, 233.0),
+    "ROOF_Z": 158.0,
+    "ROOF_ARCH": (12.0, 16.0),
+    "CEILING": "vaults",
+    "VAULTS": 1,
+    "VAULT_RISE": 6.0,
+    "FLOOR_RING": True,
+    "BANNERS_BACK": 53.0,
+    "CATWALK": (-25.0, 119.0, -36.5, 86.5),
+    "CATWALK_SIDES": True,
+    "CATWALK_Z": 111.0,
+    "DECKS": {
+        "at": {"ribbon": 81.5, "ribbons": [(28.75, 31.05), (37.9, 40.3)], "upper": (111.8, 66.0), "top": (163.0, 97.0)},
+        "bends": True,
+        "aisleW": 3.8,
+        "decks": [
+            # The lower bowl's sides.
+            {
+                "span": ("side", C(79)), "edge": [(20.4, C(79.5)), (70.0, C(74.0))], "front": 20.4, "rows": 18, "rd": 2.75, "z0": 3.0, "rises": [(1, 0.92), (9, 1.0), (14, 1.06)], "seatW": 1.8, "kind": "dark",
+                "mats": _DAL_MATS, "wall": "slab", "ends": [(20.4, "slab", 0.6)], "accent": "slab",
+                "aisles": [S(0), S(31.2), S(62.4)],
+                "ways": [{"at": [S(0)], "only": ("fl", "fr"), "w": 6.4, "rows": (0, 6), "foot": 0.05, "door": 7.4, "sign": 1.9, "lip": 0.7, "h0": 1.6, "h1": 1.0, "stairs": (-1, 1), "stairW": 3.0, "lit": "glowCool"}],
+            },
+            # Its ends, up on their wall (the left one's between the ways out
+            # at its corners).
+            *(
+                {
+                    "span": sp, **({"edge": e} if e else {}), "front": f, "rows": n, "rd": 2.69, "z0": round(9.9 + (17 - n) * 0.65, 2), "rise": (0.65, 0.0), "seatW": 1.8, "kind": "dark",
+                    "foot": round(8.6 + (17 - n) * 0.65, 2), "wall": "panel", "lip": 0.5, "cap": "slab", "mats": _DAL_MATS, "ends": [(20.0, "panel", 0.7)], "accent": "slab",
+                    "aisles": [E(0), [(20.8, C(24)), (66.0, C(19.5))], C(45.5)], "rail": 2.6,
+                }
+                for sp, e, f, n in (
+                    (("end", C(78), "right"), [(20.8, C(78.5)), (66.0, C(73.3))], 20.8, 17),
+                    (("end", C(56), "left"), None, 20.8, 17),
+                    (("corner", C(56), C(73.6), "fl", "nl"), None, 36.94, 11),
+                )
+            ),
+            # The rows and the platforms behind the sides' walk.
+            *(
+                {"span": sp, "front": f, "rows": n, "rd": 2.45, "z0": z, "rise": (0.95, 0.0), "seatW": 1.8, "kind": "dark", "foot": 20.4, "wall": w, "lip": 0.2, "mats": _DAL_MATS, "handrails": False, "rail": r}
+                for sp, f, n, z, w, r in (
+                    *((sp, 71.6, 4, 21.2, "riserL", 0) for sp in (("from", "fl", S(26), "fl", S(6.5)), ("from", "fr", S(37), "fr", S(56)), ("from", "nr", S(57), "nr", S(38)), ("from", "nl", S(38), "nl", S(57)), ("from", "nr", C(75), "nr", S(68)), ("from", "nl", S(68), "nl", C(75)))),
+                    *((sp, 74.05, 2, 23.6, "black", 2.6) for sp in (("from", "fl", S(60), "fl", S(36)), ("from", "fl", C(75), "fl", S(68)), ("from", "fr", S(68), "fr", C(75)))),
+                )
+            ),
+            # The 200s, along the sides (cameras in place of a block of them
+            # on the near one).
+            *(
+                {
+                    "span": sp, "front": 87.2, "rows": 8, "rd": 2.7, "z0": 42.2, "rise": (1.26, 0.0), "seatW": 1.8, "kind": "upper",
+                    "foot": 40.3, "wall": "slab", "mats": _DAL_MATS, "accent": "panel", "ends": [(87.0, "panel", 1.6)],
+                    "aisles": [{"at": s, "rows": (0, 2)} for s in (S(0), S(32.9), S(67.5), C(72))],
+                    "ways": [{**_DAL_VOM, "at": [S(0), S(32.9), S(67.5), C(72)], "w": 4.6, "rows": (2, 8), "door": 7.0, "lip": 0.4, "sign": 1.4}],
+                    **({"pens": [{"from": S(4.5), "to": S(28.5), "rows": (2, 8), "only": ("nr",), "wall": "panel", "lip": 1.0}]} if sp[1] == "nr" else {}),
+                }
+                for sp in (("from", "fl", _DAL_SUITES, "fr", _DAL_200), ("from", "nr", _DAL_200, "nl", _DAL_SUITES))
+            ),
+            # And round the right end.
+            {
+                "span": ("end", _DAL_200, "right"), "front": 87.2, "rows": 8, "rd": 2.75, "z0": 42.2, "rise": (1.42, 0.0), "seatW": 1.8, "kind": "upper",
+                "foot": 40.3, "wall": "slab", "mats": _DAL_MATS, "ends": [(87.0, "slab", 1.6)],
+                "aisles": [E(12.5), C(18.5), C(34), C(51)],
+            },
+            # The 300s' front rows along the sides.
+            *(
+                {
+                    "span": sp, "front": 115.4, "rows": 4, "rd": 2.75, "z0": 67.0, "rise": (1.25, 0.0), "seatW": 1.8, "kind": "upper",
+                    "foot": 65.9, "wall": None, "mats": _DAL_MATS, "ends": [(110.0, "panel", 1.6)], "handrails": False,
+                    "aisles": [S(0), S(32.9), S(67.5), C(72.5), C(61.5)],
+                    **({"pens": [{"from": S(28.0), "to": S(3.5), "rows": (1, 4), "only": ("nl", "nr"), "wall": "panel", "lip": 1.0}]} if sp[1] == "nr" else {"pens": [{"from": S(3.5), "to": S(28.0), "rows": (1, 4), "only": ("fr",), "wall": "panel", "lip": 1.0}]}),
+                }
+                for sp in (f(_DAL_STEP) for f in _DAL_SIDE)
+            ),
+            # The rest of them, over the wall: all the way back along the
+            # middle, seven rows on round to the ends.
+            *(
+                {
+                    "span": sp, "front": _DAL_300["front"], "rows": n, "rd": _DAL_300["rd"], "z0": _DAL_300["z0"], "rise": (_DAL_300["rise"], 0.0), "seatW": 1.8, "kind": "upper",
+                    "foot": 70.6, "wall": "panel", "lip": 0.6, "cap": "slab", "mats": _DAL_MATS, "accent": "panel",
+                    "short": [(("corner", _DAL_DEEP, _DAL_STEP), 7)],
+                    "aisles": [S(14.5), S(50), {"at": C(84.5)}, C(66.5)],
+                    "ways": [{**_DAL_VOM, "at": [S(32.9), S(67.5), C(72.5), C(61.5)], "w": 6.4, "rows": (0, 4), "foot": 70.65, "door": 8.0, "lip": 0.9, "sign": 1.8, "stairs": ()}],
+                }
+                for sp, n in zip((f(_DAL_STEP) for f in _DAL_SIDE), (12, 11))
+            ),
+            # The right end's bank, and the left one's; past the last of their
+            # ways in only the front rows, and a block over the wall.
+            *(
+                {
+                    "span": ("end", _DAL_STEP, side), "front": u["front"], "rows": n, "rd": u["rd"], "z0": u["z0"], "rise": (u["rise"], 0.0), "seatW": 1.8, "kind": "upper",
+                    "foot": f, "wall": "slab", "mats": _DAL_MATS, "accent": "panel", "ends": [(90.0, "panel", 1.6)],
+                    "short": [(("corner", C(30.5), _DAL_STEP, *q), m)],
+                    "aisles": [E(16), C(15), C(31.5), C(48.5)],
+                    "ways": [{**_DAL_VOM, "at": [E(16), C(15)], "w": 5.0, "rows": (m, m + 4), "stairs": (-1, 1)}],
+                }
+                for side, q, u, n, m, f in (("right", ("fr", "nr"), _DAL_END, 14, 9, 55.4), ("left", ("fl", "nl"), _DAL_LEFT, 10, 5, 63.6))
+            ),
+            *(
+                {
+                    "span": ("corner", C(32.6), C(39.6), *q), "front": f, "rows": n, "rd": 2.75, "z0": z, "rise": (1.45, 0.0), "seatW": 1.8, "kind": "upper",
+                    "foot": z - 8.6, "wall": "panel", "lip": 0.6, "cap": "slab", "mats": _DAL_MATS, "handrails": False,
+                }
+                for q, f, n, z in ((("fr", "nr"), 126.5, 6, 78.6), (("fl", "nl"), 122.0, 6, 80.0))
+            ),
+        ],
+        "rooms": [
+            # The suites under the 200s, all the way round, seats out in front.
+            {"span": ("ring",), "D": (82.6, 99.0), "ceilD": 84.4, "z": (31.8, 37.4), "every": 14.0, "rows": 2, "step": 0.4, "mats": ("panel", "suiteWall", "column"), "ceil": "fascia", "lights": 2, "lit": 0.6},
+            # The boxes behind the 200s.
+            *({"span": f(C(58)), "D": (109.4, 121.0), "ceilD": 112.4, "z": (56.4, 62.0), "every": 14.0, "rows": 1, "step": 0.3, "mats": ("fascia", "suiteWall", "column"), "ceil": "fascia", "lights": 2, "lit": 0.5} for f in _DAL_SIDE),
+            # The dark walk behind the right end's.
+            {"span": ("end", _DAL_200, "right"), "D": (110.4, 122.0), "ceilD": 98.0, "z": (53.6, 55.0), "every": 34.0, "rows": 0, "mats": ("column", "suiteWall", "column"), "counter": False, "ceil": "fascia", "lights": 3, "lit": 0.4},
+            # The left end's two rings of suites.
+            *({"span": ("end", _DAL_SUITES, "left"), "D": (D, 104.0), "z": z, "every": 14.0, "rows": 2, "step": 0.6, "mats": ("panel", "suiteWall", "column"), "ceil": "fascia", "lights": 2, "lit": 0.8} for D, z in ((85.6, (41.6, 49.4)), (90.6, (52.2, 60.6)))),
+        ],
+        "strips": [
+            # The walk behind the lower bowl, its wall, dark doors in it.
+            {"span": ("ring",), "mat": "slab", "pts": [(66.4, 20.4), (81.6, 20.4)]},
+            *({"span": f(C(74)), "mat": "slab", "pts": [(69.85, 19.8), (69.85, 20.4)]} for f in _DAL_SIDE),
+            {"span": ("ring",), "mat": "panel", "pts": [(81.6, 20.4), (81.6, 28.4)]},
+            *({"span": ("at", s, 2.6, *q), "mat": "black", "pts": [(81.45, 20.5), (81.45, 27.6)]} for s, q in ((S(0), ("fl",)), (S(31.2), ()), (S(62.4), ()), (E(0), ()), (C(20.5), ()), (C(73), ()))),
+            # The black curtains under the ends' rows.
+            {"span": ("end", C(78), "right"), "mat": "black", "pts": [(22.0, 0.0), (22.0, 8.6), (20.8, 8.6)], "n": 1},
+            {"span": ("end", C(56), "left"), "mat": "black", "pts": [(22.0, 0.0), (22.0, 8.6), (20.8, 8.6)], "n": 1},
+            {"span": ("corner", C(56), C(79), "fl", "nl"), "mat": "black", "pts": [(38.4, 0.0), (38.4, 12.5), (36.9, 12.5)]},
+            {"span": ("corner", C(56), C(79), "fl", "nl"), "mat": "tunnelFloor", "pts": [(20.4, 0.02), (38.4, 0.02)]},
+            # The ribbon boards, a slab behind each.
+            *(
+                {"span": sp, "mat": m, "pts": p}
+                for sp, D, z, h, back in (
+                    (("ring",), 81.4, 28.75, 2.3, 99.0),
+                    (("ring",), 83.4, 37.9, 2.4, 99.0),
+                    (_DAL_SIDE[0](_DAL_STEP), 111.8, 62.6, 3.3, 121.0),
+                    (_DAL_SIDE[1](_DAL_STEP), 111.8, 62.6, 3.3, 121.0),
+                    (("end", _DAL_STEP, "right"), 96.4, 53.2, 2.9, 122.0),
+                    (("end", _DAL_STEP, "left"), 102.4, 61.2, 3.0, 106.0),
+                )
+                for m, p in (("fascia", [(back, z - 0.5), (D, z - 0.5), (D, z)]), ("ribbon", [(D, z), (D, z + h)]), ("slab", [(D, z + h), (D, z + h + 0.3), (D + 0.6, z + h + 0.3), (D + 0.6, z)]))
+            ),
+            # The walks along the fronts over them.
+            *({"span": f(_DAL_STEP), "mat": "slab", "pts": [(112.4, 65.9), (115.4, 65.9), (115.4, 67.0)]} for f in _DAL_SIDE),
+            *({"span": f(C(55)), "mat": "slab", "pts": [(84.0, 40.3), (87.2, 40.3)]} for f in _DAL_SIDE),
+            {"span": ("end", _DAL_200, "right"), "mat": "slab", "pts": [(84.0, 40.3), (87.2, 40.3)]},
+            {"span": ("end", _DAL_STEP, "right"), "mat": "slab", "pts": [(97.0, 55.9), (98.0, 55.9)]},
+            {"span": ("end", _DAL_STEP, "left"), "mat": "slab", "pts": [(103.0, 64.1), (104.4, 64.1)]},
+            # Behind the sides' 200s: the pale wall up to the boxes.
+            *({"span": f(C(57.5)), "mat": "panel", "pts": [(108.8, 51.0), (108.8, 58.0), (109.4, 58.0), (109.4, 56.0)]} for f in _DAL_SIDE),
+            # The left end's pale front between its suites.
+            {"span": ("end", _DAL_SUITES, "left"), "mat": "panel", "pts": [(104.0, 49.4), (89.6, 49.4), (89.6, 52.6), (90.2, 52.6), (90.2, 51.0)]},
+            {"span": ("end", _DAL_SUITES, "left"), "mat": "slab", "pts": [(84.0, 40.3), (85.6, 40.3)]},
+            # The walk behind the 300s' front rows, along the wall.
+            *({"span": f(_DAL_STEP), "mat": "slab", "pts": [(126.4, 70.6), (130.0, 70.6)]} for f in _DAL_SIDE),
+        ],
+        "walls": [],
+        "boxes": [],
+        "slants": [
+            # The sides' upper wall, down to each way in.
+            *(_dal_slope(("fl", "fr", "nl", "nr"), a, b) for a, b in ((S(29.0), S(17.0)), (S(37.0), S(47.6)), (S(63.6), S(52.4)))),
+        ],
+        "blocks": [
+            # Chairs on the floor: two rows along each side, three behind each
+            # basket and the rows on wheels behind them.
+            {"at": (47.0, 64.0), "face": 270, "w": 122.0, "rows": 2, "pitch": 3.0, "z0": 0.35, "rise": 0.35, "aisles": (-31.2, 0.0, 31.2), "aisleW": 3.6},
+            {"at": (47.0, -14.0), "face": 90, "w": 122.0, "rows": 2, "pitch": 3.0, "z0": 0.35, "rise": 0.35, "aisles": (-31.2, 0.0, 31.2), "aisleW": 3.6},
+            *(
+                b
+                for x, f, s in ((47.0 + 57.6, 180, 1), (47.0 - 57.6, 0, -1))
+                for b in (
+                    {"at": (x, 25.0), "face": f, "w": 51.0, "rows": 3, "pitch": 3.0, "z0": 0.35, "rise": 0.35, "aisles": (0.0,), "aisleW": 3.0},
+                    {"at": (x + s * 9.4, 25.0), "face": f, "w": 58.0, "rows": 12, "pitch": 2.78, "z0": 2.7, "rise": 0.58, "aisles": (-20.5, 0.0, 20.5), "aisleW": 3.6, "within": 20.7, "side": "fascia"},
+                )
+            ),
+        ],
+    },
+}
+
+
+def _dal_walls():
+    # What closes the 300s: the pale wall behind their last rows under a flat
+    # ledge, and the wall up from its edge to the roof - straight along each
+    # side and each end, whatever curves under it.
+    k = DALLAS["DECKS"]
+    top = 154.0
+    d7, z7 = _dal_out(_DAL_300, 7), _dal_up(_DAL_300, 6)
+    for side, n in (("far", 12), ("near", 11)):
+        d, z = _dal_out(_DAL_300, n), _dal_up(_DAL_300, n - 1)
+        k["strips"].append({"span": ("side", _DAL_DEEP, side), "mat": "plaster", "n": 3, "pts": [(d, z), (170.0, z), (170.0, 110.0)]})
+        q = ("fl", "fr") if side == "far" else ("nl", "nr")
+        # (Where the wall comes in from there: across the rows.)
+        k["walls"].append({"at": C(73.8), "only": q, "mat": "plaster", "pts": [(d7, z7 - 1.0), (d, z - 1.0), (170.0, z - 1.0), (170.0, 110.0), (d7, 110.0)]})
+        edge, back = (-129.7, -171.0) if side == "far" else (179.7, 221.0)
+        out = -0.4 if side == "far" else 0.4
+        k["boxes"] += [
+            {"x": (-57.0, 151.0), "y": tuple(sorted((edge, back))), "z": (110.0, 110.5), "mat": "panel"},
+            *({"x": (a, b), "y": tuple(sorted((edge, edge + out))), "z": (110.0, top), "mat": "plaster"} for a, b in ((-74.0, 6.7), (6.7, 87.3), (87.3, 168.0))),
+        ]
+        if side == "far":
+            # (The dark windows in it.)
+            k["boxes"] += [{"x": x, "y": (-129.7, -129.2), "z": (112.0, 117.6), "mat": "black"} for x in ((-50.3, -39.1), (-32.0, -20.6), (43.8, 61.4), (112.7, 122.7), (131.7, 141.0))]
+    k["strips"].append({"span": ("corner", _DAL_DEEP, C(53)), "mat": "plaster", "n": 3, "pts": [(d7, z7), (d7 + 1.5, z7), (d7 + 1.5, top)]})
+    for q, u, m, n, f, z in ((("fr", "nr"), _DAL_END, 9, 14, 126.5, 78.6), (("fl", "nl"), _DAL_LEFT, 5, 10, 122.0, 80.0)):
+        dm, zm = _dal_out(u, m), _dal_up(u, m - 1)
+        dn, zn = _dal_out(u, n), _dal_up(u, n - 1)
+        db, zb = f + 6 * 2.75, z + 5 * 1.45
+        right = q[0] == "fr"
+        x = lambda v: v if right else 94.0 - v
+        # The ends' back wall and its ledge, the board's wall over it; the
+        # corners' wall behind the block over their rows, a gap either side.
+        k["strips"] += [
+            {"span": ("end", C(30.5), "right" if right else "left"), "mat": "plaster", "n": 3, "pts": [(dn, zn), (dn + 1.5, zn), (dn + 1.5, 90.4)]},
+            {"span": ("corner", C(30.5), C(32.4), *q), "mat": "black", "pts": [(dm, zm), (db + 1.0, zm)]},
+            {"span": ("corner", C(30.8), C(32.3), *q), "mat": "black", "pts": [(f, zm), (f, zm + 7.8)]},
+            {"span": ("corner", C(30.8), C(32.4), *q), "mat": "panel", "pts": [(f - 0.05, zm + 7.8), (f - 0.05, z + 0.6), (db + 1.0, z + 0.6)]},
+            {"span": ("corner", C(32.4), C(39.8), *q), "mat": "slab", "pts": [(dm, zm), (f, zm)]},
+            {"span": ("corner", C(39.8), _DAL_STEP, *q), "mat": "slab", "pts": [(dm, zm), (db + 1.0, zm)]},
+            {"span": ("corner", C(30.5), _DAL_STEP, *q), "mat": "plaster", "n": 3, "pts": [(db + 1.0, zm), (db + 1.0, top)]},
+        ]
+        k["boxes"] += [
+            {"x": tuple(sorted((x(233.0), x(270.0)))), "y": (-62.0, 112.0), "z": (90.4, 90.9), "mat": "panel"},
+            *({"x": tuple(sorted((x(233.0), x(233.4)))), "y": (a, b), "z": (90.4, top), "mat": "plaster"} for a, b in ((-66.0, -4.0), (-4.0, 54.0), (54.0, 116.0))),
+        ]
+        k["walls"] += [
+            {"at": C(30.6), "only": q, "mat": "panel", "pts": [(dm, zm - 1.0), (db + 1.0, zm - 1.0), (db + 1.0, zn + 3.0), (dn, zn + 2.0), (dm, zm + 2.0)]},
+            *({"at": C(v), "only": q, "mat": "panel", "pts": [(f, zm), (db, zm), (db, zb + 2.0), (f, z + 1.6)]} for v in (32.45, 39.75)),
+            # Where the sides' rows over the wall end: the wall under them,
+            # the one behind.
+            {"at": _DAL_STEP, "only": q, "mat": "panel", "pts": [(_DAL_300["front"], 60.0), (d7 + 1.5, 60.0), (d7 + 1.5, z7 + 2.4), (_DAL_300["front"], _DAL_300["z0"] + 1.6)]},
+            {"at": C(53.3), "only": q, "mat": "plaster", "pts": [(db + 1.0, z7), (d7 + 1.5, z7), (d7 + 1.5, top), (db + 1.0, top)]},
+            # And the step in the 300s' front.
+            {"at": C(53.4), "only": q, "mat": "panel", "pts": [(u["front"] - 2.0, 52.0), (130.0, 52.0), (130.0, 71.6), (111.8, 66.2), (u["front"] - 2.0, 60.0)]},
+        ]
+    k["walls"].append({"at": C(57), "only": ("fr", "nr"), "mat": "panel", "pts": [(87.2, 40.3), (122.0, 40.3), (122.0, 62.6), (109.4, 62.6), (108.8, 58.0), (87.2, 44.5)]})
+    k["walls"].append({"at": C(53), "only": ("fl", "nl"), "mat": "panel", "pts": [(84.4, 40.3), (122.0, 40.3), (122.0, 62.6), (102.4, 62.6), (90.0, 52.6), (84.4, 44.5)]})
+
+
+_dal_walls()
+ARENAS["dallas"] = DALLAS
