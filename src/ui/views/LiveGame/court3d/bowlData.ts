@@ -309,9 +309,10 @@ export const LIGHT_URL = "/img/arena/bowl-light.webp?v=3";
 // THE REAL BUILDINGS (bowl.py ARENA=<key>, see tools/court3d-arena/
 // arenas.py): each its own bowl and lightmap, bowl-<key>.bin and
 // bowl-<key>-light.webp - for the team that plays there, from the season it
-// opened. Every other home team plays in the first one built
-// (DEFAULT_ARENA) until its own is; the made-up one is what's left if it
-// won't load.
+// opened, and in the seasons before that too, unless an older one of its own
+// is built (see ownArena: `from` is always the season it really opened).
+// Every other home team plays in the first one built (DEFAULT_ARENA) until
+// its own is; the made-up one is what's left if it won't load.
 type ArenaBowl = {
 	v: number;
 	// (to: the last season there, of a team that has moved out.)
@@ -347,7 +348,12 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Charlotte's, as its bowl was rebuilt for 2025-26.
 	charlotte: {
 		v: 1,
-		homes: [{ abbrev: "CHA", region: "Charlotte", from: 2026 }],
+		homes: [
+			{ abbrev: "CHA", region: "Charlotte", from: 2026 },
+			// (The Hornets of 1989-2002, by the game's name and Team Info's.)
+			{ abbrev: "CHQ", region: "Charlotte", from: 2026 },
+			{ abbrev: "CHH", region: "Charlotte", from: 2026 },
+		],
 		colors: {
 			plaster: "#2e2e33",
 			panel: "#d9dbdc",
@@ -526,6 +532,34 @@ export const isHomeOf = (
 		(h) => h.abbrev === home?.abbrev && h.region === home.region,
 	);
 
+// A team's own building in a season: the one it played in then or, before
+// any of its built ones opened, the first of them to. (Its own by its town
+// too: a team that moved doesn't take the new town's back with it. And none
+// it has moved out of.)
+export const ownArena = (
+	arenas: Record<string, Pick<ArenaBowl, "homes">>,
+	home: { abbrev?: string; region?: string },
+	season = Infinity,
+): string | undefined => {
+	let then: { key: string; from: number } | undefined;
+	let next: { key: string; from: number } | undefined;
+	for (const [key, { homes }] of Object.entries(arenas)) {
+		for (const { abbrev, region, from, to = Infinity } of homes) {
+			if (abbrev !== home.abbrev || region !== home.region || season > to) {
+				continue;
+			}
+			if (from <= season) {
+				if (!then || from > then.from) {
+					then = { key, from };
+				}
+			} else if (!next || from < next.from) {
+				next = { key, from };
+			}
+		}
+	}
+	return (then ?? next)?.key;
+};
+
 export const arenaBowlKey = (
 	home: { abbrev?: string; region?: string } | undefined,
 	season: number | undefined,
@@ -539,23 +573,7 @@ export const arenaBowlKey = (
 			collegeBowlKey(school.seats, school.sid)
 		);
 	}
-	if (home) {
-		for (const [key, a] of Object.entries(ARENA_BOWLS)) {
-			if (
-				a.homes.some(
-					(h) =>
-						h.abbrev === home.abbrev &&
-						h.region === home.region &&
-						(season === undefined
-							? h.to === undefined
-							: season >= h.from && season <= (h.to ?? Infinity)),
-				)
-			) {
-				return key;
-			}
-		}
-	}
-	return DEFAULT_ARENA;
+	return (home && ownArena(ARENA_BOWLS, home, season)) ?? DEFAULT_ARENA;
 };
 const urlsOf = (key: string | undefined) => {
 	const own = key ? OWN_FILES.get(key) : undefined;

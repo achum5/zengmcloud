@@ -91,6 +91,19 @@ const NEW_YORK: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	jumbotron: { style: "cube", board: "cube" },
 };
 
+// Charlotte's (as rebuilt for 2025-26): black seats all through, the wall
+// over its open end in blue.
+const CHARLOTTE: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#191a1e",
+		seatDark: "#191a1e",
+		trim: "#3d8397",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "wide" },
+};
+
 // Los Angeles's: purple seats in the second deck's sides and up top, black
 // ones in all the rest, its walls in the color of whoever is home.
 const losAngeles = (
@@ -142,18 +155,9 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 		},
 		jumbotron: { style: "cube", board: "wide" },
 	},
-	// Charlotte's (as rebuilt for 2025-26): black seats all through, the wall
-	// over its open end in blue.
-	"CHA|Charlotte": {
-		stands: {
-			seat: "#191a1e",
-			seatDark: "#191a1e",
-			trim: "#3d8397",
-			signShare: 0.03,
-			tunnelEvery: 2,
-		},
-		jumbotron: { style: "cube", board: "wide" },
-	},
+	"CHA|Charlotte": CHARLOTTE,
+	"CHQ|Charlotte": CHARLOTTE,
+	"CHH|Charlotte": CHARLOTTE,
 	// New York's: seats of the darkest blue all through.
 	"NYK|New York": NEW_YORK,
 	"NYC|New York": NEW_YORK,
