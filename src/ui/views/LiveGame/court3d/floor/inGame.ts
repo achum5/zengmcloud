@@ -1241,6 +1241,34 @@ const reactAfter = (pid: number, R: number): number => {
 };
 const SETTLE_FT = 250;
 const SETTLE_MOST = 3000;
+// (Eased onto it on the run, longer if that would have him faster on the way
+// than CHASE_TOP - or than this much, ft/s, over the director's own pace: two
+// feet made up in half a second by a man going 19 had him at 26.)
+const SETTLE_ADD = 2;
+const quickA: Pt = { x: 0, y: 0 };
+const quickB: Pt = { x: 0, y: 0 };
+const tooQuickOn = (tr: Track, from: number, left: Pt, ms: number): boolean => {
+	const k = 1000 / STEP;
+	runSpotTo(tr, from, quickA);
+	let w = 1;
+	for (let t = STEP; t < ms + STEP; t += STEP) {
+		runSpotTo(tr, from + t, quickB);
+		const vx = (quickB.x - quickA.x) * k;
+		const vy = (quickB.y - quickA.y) * k;
+		const w1 = 1 - ease(Math.min(1, t / ms));
+		const by = (w1 - w) * k;
+		if (
+			Math.hypot(vx + left.x * by, vy + left.y * by) >
+			Math.max(CHASE_TOP, Math.hypot(vx, vy) + SETTLE_ADD)
+		) {
+			return true;
+		}
+		quickA.x = quickB.x;
+		quickA.y = quickB.y;
+		w = w1;
+	}
+	return false;
+};
 // When the director has a man off for the other end, from the shot (at `from`)
 // on: his first move that has him this far (feet) nearer it this long (ms)
 // after he starts it.
@@ -4959,10 +4987,17 @@ export const spliceFloor = (
 				long && chase.length > 0
 					? { x: chase.at(-1)!.x - dEnd.x, y: chase.at(-1)!.y - dEnd.y }
 					: { x: 0, y: 0 };
-			const settle = Math.min(
+			let settle = Math.min(
 				SETTLE_MOST,
 				Math.max(SETTLE, Math.hypot(left.x, left.y) * SETTLE_FT),
 			);
+			while (
+				settle < SETTLE_MOST &&
+				(left.x !== 0 || left.y !== 0) &&
+				tooQuickOn(tr, cEnd, left, settle)
+			) {
+				settle = Math.min(SETTLE_MOST, settle * 1.25);
+			}
 			let B = g0 + chase.length * STEP + (long ? settle : 0);
 			let Rt = B;
 			for (const m of old) {

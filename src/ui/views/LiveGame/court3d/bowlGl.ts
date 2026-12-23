@@ -398,6 +398,7 @@ uniform float uBright;
 uniform vec3 uSeat;
 uniform vec3 uSeatDark;
 uniform vec3 uSeatThird;
+uniform vec3 uSeatUpper;
 uniform vec3 uBench;
 uniform vec4 uShell;
 out vec3 vLight;
@@ -419,7 +420,7 @@ void main() {
 	gl_Position = kind == 5 ? vec4(2.0, 2.0, 2.0, 1.0) : uM * vec4(p, 1.0);
 	airTo(gl_Position.w);
 	vLight = aSeatL.rgb * aSeatL.rgb * uBright * aShade * ${SEAT_LIGHT.toFixed(2)} * rowLight(p);
-	vColor = kind == 4 ? uBench : kind == 3 ? uSeatDark : kind == 6 ? uSeatThird : uSeat;
+	vColor = kind == 4 ? uBench : kind == 3 ? uSeatDark : kind == 6 ? uSeatThird : kind == 2 ? uSeatUpper : uSeat;
 	// (Its shell its own color, where it has one: all of the seat but the
 	// front of its back - the first of its faces, four corners each, in
 	// bowl.py's seat_faces.)
@@ -1977,6 +1978,8 @@ export type BowlLook = {
 	seatDark?: string;
 	// (And its third.)
 	seatThird?: string;
+	// (And its upper deck's.)
+	seatUpper?: string;
 	// (And its benches', where it has its own: see ArenaSpec.stands.)
 	benchColor?: string;
 	// (And its seats' shells': see ArenaSpec.stands.)
@@ -2563,6 +2566,10 @@ const seatsOn = (
 	gl.uniform3fv(
 		works.seats.u("uSeatThird"),
 		linear(look.seatThird ?? look.seatColor),
+	);
+	gl.uniform3fv(
+		works.seats.u("uSeatUpper"),
+		linear(look.seatUpper ?? look.seatColor),
 	);
 	gl.uniform3fv(
 		works.seats.u("uBench"),

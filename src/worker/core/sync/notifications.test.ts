@@ -337,10 +337,7 @@ describe("buildNotifications", () => {
 			{ changes: [gameWithBoxScore()] },
 			opts,
 		);
-		assert.strictEqual(
-			notifs[0]!.title,
-			"Lakers (5-2) 110 vs. Celtics (3-4) 86",
-		);
+		assert.strictEqual(notifs[0]!.title, "Lakers 110 vs. Celtics 86");
 	});
 
 	test("a road win reads @ instead of vs.", async () => {
@@ -483,6 +480,88 @@ describe("buildNotifications", () => {
 				assert.deepEqual(await buildNotifications(label, rest, opts), []);
 			}
 		}
+	});
+
+	describe("a day whose games weren't all played together", () => {
+		const own = (gameWithBoxScore() as { value: any }).value;
+		const late = (
+			gamePut(9, { tid: 2, pts: 90 }, { tid: 3, pts: 99 }, 34) as any
+		).value;
+		const dayEnd: Changeset["changes"][number] = {
+			store: "gameAttributes",
+			id: "lastDailyCountdownDay",
+			type: "put",
+			value: {
+				key: "lastDailyCountdownDay",
+				value: { season: 2026, phase: PHASE.REGULAR_SEASON, day: 34 },
+			},
+		};
+		const putGame = (value: any): Changeset["changes"][number] => ({
+			store: "games",
+			id: value.gid,
+			type: "put",
+			value,
+		});
+		beforeEach(async () => {
+			own.day = 34;
+			await idb.cache.games.put(own);
+			await idb.cache.games.put(late);
+		});
+
+		test("the user's own, played before the rest of the day, is told at its end", async () => {
+			const notifs = await buildNotifications(
+				"playMenu.sim",
+				{ changes: [putGame(late), dayEnd] },
+				{ ...opts, told: new Set() },
+			);
+			assert.strictEqual(notifs.length, 1);
+			assert.deepEqual(notifs[0]!.targetTids, [0]);
+			assert.include(notifs[0]!.title, "Lakers");
+			assert.include(notifs[0]!.body, "Star Guy");
+		});
+
+		test("told as it was played, it isn't told again, nor called a bye", async () => {
+			const told = new Set<string>();
+			// Watched live, with another game of the day still to play: the
+			// other user's team isn't told the day was a bye.
+			g.setWithoutSavingToDB("userTids", [0, 4]);
+			await idb.cache.games.delete(late.gid);
+			await idb.cache.schedule.put({
+				gid: 9,
+				day: 34,
+				homeTid: 2,
+				awayTid: 3,
+			} as any);
+			const first = await buildNotifications(
+				"playMenu.simGame",
+				{ changes: [putGame(own)] },
+				{ ...opts, told },
+			);
+			assert.deepEqual(
+				first.map(({ targetTids }) => targetTids),
+				[[0]],
+			);
+			await idb.cache.schedule.delete(9);
+			await idb.cache.games.put(late);
+			const end = await buildNotifications(
+				"playMenu.sim",
+				{ changes: [putGame(late), dayEnd] },
+				{ ...opts, told },
+			);
+			assert.deepEqual(
+				end.map(({ targetTids }) => targetTids),
+				[[4]],
+			);
+			// The end of it once more, on its own: all told.
+			assert.lengthOf(
+				await buildNotifications(
+					"playMenu.sim",
+					{ changes: [dayEnd] },
+					{ ...opts, told },
+				),
+				0,
+			);
+		});
 	});
 
 	test("a free agency day tells the room, whatever sent it", async () => {
@@ -807,6 +886,7 @@ describe("buildNotifications", () => {
 			tid,
 			firstName,
 			lastName,
+			valueFuzz: ovr,
 			ratings: [{ ovr, pot: ovr, pos: "PG" }],
 			...extra,
 		},
@@ -859,17 +939,13 @@ describe("buildNotifications", () => {
 			opts,
 		);
 		assert.strictEqual(notifs.length, 1);
-		assert.strictEqual(notifs[0]!.title, "Trade");
-		assert.strictEqual(notifs[0]!.targetTids, null);
-		const body = notifs[0]!.body;
-		// Both sides named, both players and the pick described (direction follows
-		// changeset order, so assert on content, not which team is listed first).
-		assert.ok(body.includes("acquire"), body);
-		assert.ok(body.includes("LA Lakers"), body);
-		assert.ok(body.includes("Boston Celtics"), body);
-		assert.ok(body.includes("Role Player (74/74)"), body);
-		assert.ok(body.includes("Star Wing (88/88)"), body);
-		assert.ok(body.includes("2027 1st-round pick"), body);
+		// To the Lakers, as theirs: the best man in it leads.
+		assert.strictEqual(notifs[0]!.title, "Boston gets Star Wing");
+		assert.strictEqual(
+			notifs[0]!.body,
+			"You get Role Player and a 2027 first.",
+		);
+		assert.deepEqual(notifs[0]!.targetTids, [0]);
 		// Straight to this trade's own summary, keyed by the event's eid - which
 		// rides along in the synced row, so it resolves on the recipient too.
 		assert.strictEqual(notifs[0]!.path, "trade_summary/100");
@@ -919,12 +995,8 @@ describe("buildNotifications", () => {
 			},
 			opts,
 		);
-		assert.strictEqual(notifs[0]!.title, "Trade");
-		const body = notifs[0]!.body;
-		assert.ok(body.includes("acquire"), body);
-		assert.ok(body.includes("Chaney Johnson"), body);
-		assert.ok(body.includes("LA Lakers"), body);
-		assert.ok(body.includes("Boston Celtics"), body);
+		assert.strictEqual(notifs[0]!.title, "You get Chaney Johnson");
+		assert.strictEqual(notifs[0]!.body, "Boston gets nothing back.");
 	});
 
 	test("a trade INSIDE a sim day is announced alongside the game results", async () => {
@@ -947,15 +1019,11 @@ describe("buildNotifications", () => {
 			},
 			opts,
 		);
-		const trade = notifs.find((n) => n.title === "Trade");
-		assert.ok(trade, JSON.stringify(notifs));
-		assert.ok(trade!.body.includes("Traded Guy"), trade!.body);
-		assert.ok(trade!.body.includes("Other Guy"), trade!.body);
-		// The game summary is still there too.
-		assert.ok(
-			notifs.some((n) => n.title !== "Trade"),
-			JSON.stringify(notifs),
+		assert.deepEqual(
+			notifs.map(({ title }) => title),
+			["You get Traded Guy", "Lakers 110 vs. Celtics 86"],
 		);
+		assert.strictEqual(notifs[0]!.body, "Boston gets Other Guy.");
 	});
 
 	test("the draft lottery result is announced (who won the #1 pick)", async () => {
@@ -1065,11 +1133,10 @@ describe("buildNotifications", () => {
 				{ changes: [draftEvent] },
 				opts,
 			);
-			const clock = notifs.find((n) => n.title === "You're on the clock!");
+			const clock = notifs.find((n) => n.title === "You're on the clock at 3");
 			assert.ok(clock, JSON.stringify(notifs));
 			// Boston owns the first remaining pick, so only Boston is pinged.
 			assert.deepStrictEqual(clock!.targetTids, [1]);
-			assert.ok(clock!.body.includes("Boston Celtics"), clock!.body);
 			assert.strictEqual(clock!.path, "draft");
 		});
 
@@ -1091,7 +1158,7 @@ describe("buildNotifications", () => {
 				opts,
 			);
 			assert.ok(
-				!afterPick.some((n) => n.title === "You're on the clock!"),
+				!afterPick.some((n) => n.title.startsWith("You're on the clock")),
 				JSON.stringify(afterPick),
 			);
 
@@ -1108,7 +1175,7 @@ describe("buildNotifications", () => {
 				opts,
 			);
 			assert.ok(
-				!noPicks.some((n) => n.title === "You're on the clock!"),
+				!noPicks.some((n) => n.title.startsWith("You're on the clock")),
 				JSON.stringify(noPicks),
 			);
 		});
@@ -1138,7 +1205,7 @@ describe("buildNotifications", () => {
 				},
 				opts,
 			);
-			const clock = notifs.find((n) => n.title === "You're on the clock!");
+			const clock = notifs.find((n) => n.title === "You're on the clock at 1");
 			assert.ok(clock, JSON.stringify(notifs));
 			assert.deepStrictEqual(clock!.targetTids, [0]);
 			assert.ok(clock!.body.includes("1st pick"), clock!.body);

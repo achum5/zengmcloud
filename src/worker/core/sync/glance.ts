@@ -28,11 +28,11 @@ import { idb } from "../../db/index.ts";
 import { g, helpers, lock, local, sim, toUI } from "../../util/index.ts";
 import { getTeamInfoBySeason } from "../../util/getTeamInfoBySeason.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
+import { standingsPlaces } from "../../util/standingsPlaces.ts";
 import { getLiveShown } from "../../util/liveGameShown.ts";
 import {
 	ORDER_TEAMS_SEASON_ATTRS,
 	ORDER_TEAMS_STATS,
-	orderTeams,
 } from "../../util/orderTeams.ts";
 import { getMaxPlayoffSeed } from "../../views/standings.ts";
 import { draft, league, player, season, team } from "../index.ts";
@@ -971,31 +971,15 @@ export const buildGlance = async (): Promise<Omit<Glance, "at">> => {
 		currentSeason,
 		playoffsByConf,
 	);
-	const usePts = g.get("pointsFormula", currentSeason) !== "";
 	const confs = g.get("confs", currentSeason);
 
 	// Places and games back, by conference or across the league as the
 	// playoffs are seeded.
-	const groups =
-		playoffsByConf === false
-			? [teams]
-			: confs.map((conf) =>
-					teams.filter((t) => t.seasonAttrs.cid === conf.cid),
-				);
-	const rankByTid = new Map<number, { rank: number; gb: number }>();
-	for (const group of groups) {
-		const ordered = await orderTeams(group, teams, {
-			season: currentSeason,
-			liveShown,
-		});
-		const gb = helpers.gbFromBest(ordered.map((t) => t.seasonAttrs));
-		for (const [i, t] of ordered.entries()) {
-			rankByTid.set(t.tid, {
-				rank: i + 1,
-				gb: usePts ? 0 : gb(t.seasonAttrs),
-			});
-		}
-	}
+	const rankByTid = await standingsPlaces(teams, {
+		byConf: playoffsByConf !== false,
+		season: currentSeason,
+		liveShown,
+	});
 
 	// The season's played games, newest first.
 	const over = (await idb.cache.games.getAll()).filter(

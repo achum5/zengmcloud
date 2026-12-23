@@ -14,6 +14,7 @@
 // How often a hold is written again while it lasts. The function believes
 // one for ten of these (LIVE_HOLD_LEASE_MS in functions/hold.js).
 export const LIVE_HOLD_REFRESH_MS = 2 * 60 * 1000;
+export const LIVE_HOLD_LEASE_MS = 5 * LIVE_HOLD_REFRESH_MS;
 
 export const createLiveHoldLease = ({
 	write,

@@ -6,12 +6,21 @@ import {
 import { PHASE, PHASE_TEXT, PLAYER } from "../../../common/constants.ts";
 import { helpers } from "../../../common/helpers.ts";
 import { g } from "../../util/index.ts";
-import { clockGamesLiveTill, liveClockGame } from "../../util/clockGames.ts";
+import { clockGamesLiveTill } from "../../util/clockGames.ts";
 import { getPhaseShown } from "../../util/liveGameGate.ts";
 import { idb } from "../../db/index.ts";
 import getOrder from "../draft/getOrder.ts";
 import type { Game, GameAttributesLeague } from "../../../common/types.ts";
 import type { Changeset } from "./changeset.ts";
+import {
+	injuryNotices,
+	milestoneNotices,
+	onTheClockText,
+	tradeNotices,
+	waitingFor,
+	weekNotices,
+	type TradeEvent,
+} from "./newsNotices.ts";
 import { contractSummaryOfRecord } from "./normalizeRecords.ts";
 import {
 	atAnyLevel,
@@ -24,7 +33,7 @@ import {
 } from "../../../common/recapNotification.ts";
 import { getAutoRecapsForDay } from "../../util/getDayGamesForRecap.ts";
 import { formatNumericDateRange } from "../../../common/calendarDates.ts";
-import { isAllStarGame } from "../../../common/specialGames.ts";
+import { isAllStarGame, isOffDay } from "../../../common/specialGames.ts";
 import {
 	isCollegeEvent,
 	isCollegeGid,
@@ -57,17 +66,6 @@ export type SyncNotification = {
 	notBefore?: number;
 };
 
-// The same, waiting for the last of the games it's news of to be over.
-const waitingFor = (
-	notification: SyncNotification,
-	games: readonly { gid: number }[],
-): SyncNotification => {
-	const ends = games.flatMap(({ gid }) => liveClockGame(gid)?.endsAt ?? []);
-	return ends.length === 0
-		? notification
-		: { ...notification, notBefore: Math.max(...ends) };
-};
-
 // A league mate's school on the college level: the one their device coaches,
 // or coaching none, follows (userSid ?? followSid, kept per device and
 // written on its member doc beside its pro team). Their own school's games
@@ -79,7 +77,24 @@ export type NotificationOpts = {
 	authorName: string;
 	// The room's members' schools. Read only when a sim played college games.
 	memberSchools?: () => Promise<MemberSchool[]>;
+	// What this device has told the room already (toldGame, toldBye), added to
+	// here: a day's end tells of all of its games, and some were told as they
+	// were played.
+	told?: Set<string>;
 };
+
+// Whether a changeset is the end of a day (its countdown, game/play.ts).
+export const endsDay = (changeset: Changeset) =>
+	changeset.changes.some(
+		(change) =>
+			change.type === "put" &&
+			change.store === "gameAttributes" &&
+			change.id === "lastDailyCountdownDay",
+	);
+
+const toldGame = (gid: number) => `game:${gid}`;
+const toldBye = (season: number, day: number | undefined, tid: number) =>
+	`bye:${season}:${day}:${tid}`;
 
 // The page a "your turn" notification for a given phase should open.
 const phasePath = (phase: number): string => {
@@ -817,13 +832,18 @@ const buildSchoolGameNotifications = async (
 	return notifications;
 };
 
-// Under auto play's real clock a day's games go out as they tip, telling
-// nobody, and the day's end is a changeset of its own (game/dayClose.ts): the
-// day's news is told then, so its games are put with it.
-const withClockGames = async (
+// A DAY'S NEWS IS TOLD AS THE DAY ENDS, all of its games', however each was
+// played. Some went out before then telling nobody: one simmed or played on
+// its own, a league mate's own, all of a day's under auto play's real clock as
+// they tip. The day's end can be a changeset of its own, or come with only
+// what was left of the day (game/dayClose.ts), so the rest of the day's games
+// are put with it (`added`: which, as some of them may have been told - a game
+// watched live is, once it's over).
+const withDaysGames = async (
 	changeset: Changeset,
 	season: number,
-): Promise<Changeset> => {
+): Promise<{ changeset: Changeset; added: ReadonlySet<number> }> => {
+	const added = new Set<number>();
 	let day: number | undefined;
 	const gids = new Set<unknown>();
 	for (const change of changeset.changes) {
@@ -844,16 +864,17 @@ const withClockGames = async (
 		}
 	}
 	if (day === undefined) {
-		return changeset;
+		return { changeset, added };
 	}
 	const changes: Changeset["changes"] = [];
 	for (const game of await idb.cache.games.getAll()) {
 		if (
-			game.onClock &&
 			game.season === season &&
 			game.day === day &&
+			!isCollegeGid(game.gid) &&
 			!gids.has(game.gid)
 		) {
+			added.add(game.gid);
 			changes.push({ store: "games", id: game.gid, type: "put", value: game });
 			if (isAllStarGame(game.teams[0].tid, game.teams[1].tid)) {
 				const allStars = await idb.cache.allStars.get(season);
@@ -868,20 +889,81 @@ const withClockGames = async (
 			}
 		}
 	}
-	return changes.length === 0
-		? changeset
-		: { ...changeset, changes: [...changeset.changes, ...changes] };
+	return {
+		changeset: { ...changeset, changes: [...changeset.changes, ...changes] },
+		added,
+	};
+};
+
+// Which teams have a game on a day, played or still to play, and whether any
+// of the day's are still to play: a bye is told once the day is over, to a
+// team that had no game in it.
+const daysTeams = async (season: number, day: number | undefined) => {
+	const tids = new Set<number>();
+	let over = true;
+	if (day !== undefined) {
+		for (const game of await idb.cache.games.getAll()) {
+			if (
+				game.season === season &&
+				game.day === day &&
+				!isCollegeGid(game.gid)
+			) {
+				for (const { tid } of game.teams) {
+					tids.add(tid);
+				}
+			}
+		}
+		for (const game of await idb.cache.schedule.getAll()) {
+			if (
+				game.day === day &&
+				!isCollegeGid(game.gid) &&
+				!isOffDay(game.homeTid, game.awayTid)
+			) {
+				over = false;
+			}
+		}
+	}
+	return { tids, over };
+};
+
+// What else a team's games were news of (newsNotices.ts). The scores go out
+// whatever becomes of it.
+const teamNews = async (tid: number, teamGames: Game[]) => {
+	try {
+		return [
+			...(await injuryNotices(tid, teamGames)),
+			...(g.get("phase") === PHASE.PLAYOFFS
+				? []
+				: await milestoneNotices(tid, teamGames)),
+		];
+	} catch (error) {
+		console.error("Team news notifications failed", error);
+		return [];
+	}
+};
+
+const weekNews = async (tids: number[], latest: Game, dayGames: Game[]) => {
+	try {
+		return await weekNotices(tids, latest, dayGames);
+	} catch (error) {
+		console.error("Week notifications failed", error);
+		return [];
+	}
 };
 
 const buildSimNotifications = async (
 	label: string,
 	changeset: Changeset,
-	memberSchools?: () => Promise<MemberSchool[]>,
+	// The games not in this changeset itself (withDaysGames).
+	added: ReadonlySet<number>,
+	{ memberSchools, told }: Pick<NotificationOpts, "memberSchools" | "told">,
 ): Promise<SyncNotification[]> => {
 	const period = simPeriod(label);
 	const phase = g.get("phase");
 	const season = g.get("season");
 	const userTids = g.get("userTids");
+	const alreadyTold = (gid: number) =>
+		added.has(gid) && told?.has(toldGame(gid)) === true;
 
 	// A day sims the college level's nights with the pros' (one clock). The
 	// pros' pushes are about the pros' games: a school in one read "???" (its
@@ -894,15 +976,15 @@ const buildSimNotifications = async (
 	const teams = await idb.cache.teams.getAll();
 	const teamById = new Map(teams.map((t) => [t.tid, t]));
 
-	// " (25-12)" - a team's season record (post-sim), or "" if unavailable.
-	const recordParen = async (recTid: number): Promise<string> => {
+	// "25-12" - a team's season record (post-sim), or "" if unavailable.
+	const recordOf = async (recTid: number): Promise<string> => {
 		try {
 			const teamSeason = await idb.cache.teamSeasons.indexGet(
 				"teamSeasonsBySeasonTid",
 				[season, recTid],
 			);
 			if (teamSeason) {
-				return ` (${teamSeason.won}-${teamSeason.lost})`;
+				return `${teamSeason.won}-${teamSeason.lost}`;
 			}
 		} catch {
 			// The record is a nicety, not essential.
@@ -975,25 +1057,33 @@ const buildSimNotifications = async (
 	// user team, so without this everyone would just see a silent bye. When this
 	// fires, the per-team loop below skips its bye-day notices (isAllStarSim).
 	const allStars = simAllStars(changeset, season);
+	const isAllStarSim = allStars !== undefined;
 	if (allStars) {
 		const allStarGames = changesToValues(changeset, "games").filter(
 			(game) =>
 				game?.season === season &&
 				isAllStarGame(game.teams?.[0]?.tid, game.teams?.[1]?.tid),
 		);
-		notifications.push(
-			waitingFor(
-				{
-					title: withDate(gamesDateLabel(allStarGames), "All-Star Weekend"),
-					body: allStarBody(allStars),
-					targetTids: null,
-					path: "all_star/history",
-				},
-				allStarGames,
-			),
-		);
+		if (
+			allStarGames.length === 0 ||
+			!allStarGames.every(({ gid }) => alreadyTold(gid))
+		) {
+			notifications.push(
+				waitingFor(
+					{
+						title: withDate(gamesDateLabel(allStarGames), "All-Star Weekend"),
+						body: allStarBody(allStars),
+						targetTids: null,
+						path: "all_star/history",
+					},
+					allStarGames,
+				),
+			);
+		}
+		for (const { gid } of allStarGames) {
+			told?.add(toldGame(gid));
+		}
 	}
-	const isAllStarSim = allStars !== undefined;
 
 	// During the playoffs, EVERY device gets the bracket - eliminated teams and
 	// teams with an off day included, as ONE room-wide notification (not one
@@ -1053,6 +1143,9 @@ const buildSimNotifications = async (
 		}
 		return latest === undefined || day > latest ? day : latest;
 	}, undefined);
+	// (The rest of a day told already, in a changeset of its own.)
+	const freshGames = games.some(({ gid }) => !added.has(gid));
+	const slateTeams = await daysTeams(season, slateDay);
 	const slatePath =
 		slateDay === undefined
 			? "standings"
@@ -1108,7 +1201,11 @@ const buildSimNotifications = async (
 		const gameLogPath = abbrev ? `game_log/${abbrev}/${season}` : "standings";
 
 		const teamGames = games
-			.filter((game) => game.won.tid === tid || game.lost.tid === tid)
+			.filter(
+				(game) =>
+					(game.won.tid === tid || game.lost.tid === tid) &&
+					!alreadyTold(game.gid),
+			)
 			.sort((a, b) => a.gid - b.gid);
 
 		// No game for this team in this span - a bye. Only worth mentioning during
@@ -1123,6 +1220,9 @@ const buildSimNotifications = async (
 			if (
 				!isAllStarSim &&
 				games.length > 0 &&
+				slateTeams.over &&
+				!slateTeams.tids.has(tid) &&
+				(freshGames || !told?.has(toldBye(season, slateDay, tid))) &&
 				phase !== PHASE.PLAYOFFS &&
 				GAME_PHASES.has(phase)
 			) {
@@ -1137,6 +1237,7 @@ const buildSimNotifications = async (
 				if (around === undefined) {
 					continue;
 				}
+				told?.add(toldBye(season, slateDay, tid));
 				notifications.push(
 					waitingFor(
 						{
@@ -1161,6 +1262,10 @@ const buildSimNotifications = async (
 				);
 			}
 			continue;
+		}
+
+		for (const { gid } of teamGames) {
+			told?.add(toldGame(gid));
 		}
 
 		const wins = teamGames.filter((game) => game.won.tid === tid).length;
@@ -1190,10 +1295,15 @@ const buildSimNotifications = async (
 			const game = teamGames[0]!;
 			const winner = teamById.get(game.won.tid);
 			const loser = teamById.get(game.lost.tid);
-			const winnerRec = await recordParen(game.won.tid);
-			const loserRec = await recordParen(game.lost.tid);
+			const winnerRec = await recordOf(game.won.tid);
+			const loserRec = await recordOf(game.lost.tid);
 			const separator = scoreSeparator(game);
-			title = `${headlineName(winner)}${winnerRec} ${game.won.pts} ${separator} ${headlineName(loser)}${loserRec} ${game.lost.pts}`;
+			// (Their records go under it: in the title, a phone cut the score off.)
+			title = `${headlineName(winner)} ${game.won.pts} ${separator} ${headlineName(loser)} ${game.lost.pts}`;
+			const records =
+				winnerRec !== "" && loserRec !== ""
+					? `${headlineName(winner)} ${winnerRec}, ${headlineName(loser)} ${loserRec}`
+					: undefined;
 
 			if (abbrev) {
 				path = `game_log/${abbrev}/${season}/${game.gid}`;
@@ -1218,7 +1328,7 @@ const buildSimNotifications = async (
 			// (e.g. a non-basketball league where Game Score doesn't apply).
 			body =
 				lines.length > 0
-					? lines.join("\n")
+					? [...(records ? [records] : []), ...lines].join("\n")
 					: `Final: ${headlineName(winner)} ${game.won.pts} ${separator} ${headlineName(loser)} ${game.lost.pts}.`;
 		} else {
 			// Multiple games: the record is the title; detailed blocks for the first
@@ -1243,7 +1353,15 @@ const buildSimNotifications = async (
 				},
 				teamGames,
 			),
+			...(await teamNews(tid, teamGames)),
 		);
+	}
+
+	if (slateTeams.over) {
+		const latest = games.find((game) => game.day === slateDay);
+		if (latest) {
+			notifications.push(...(await weekNews(userTids, latest, games)));
+		}
 	}
 
 	if (collegeGames.length > 0 && memberSchools) {
@@ -1293,26 +1411,6 @@ const playerName = (p: any): string =>
 
 const currentRating = (p: any): any =>
 	Array.isArray(p.ratings) ? p.ratings.at(-1) : undefined;
-
-// " (58/78)" (ovr/pot), or " (58 ovr)" if pot is missing, or "" if neither.
-const ratingParen = (p: any): string => {
-	const rating = currentRating(p);
-	const text = ratingPair(rating?.ovr, rating?.pot, {
-		prospect: isProspect(p),
-	});
-	return text ? ` (${text})` : "";
-};
-
-// "X", "X and Y", or "X, Y and Z".
-const joinAssets = (assets: string[]): string => {
-	if (assets.length === 0) {
-		return "cash considerations";
-	}
-	if (assets.length === 1) {
-		return assets[0]!;
-	}
-	return `${assets.slice(0, -1).join(", ")} and ${assets.at(-1)}`;
-};
 
 const changesToValues = (changeset: Changeset, store: string): any[] =>
 	changeset.changes
@@ -1552,10 +1650,9 @@ const buildDraftNotifications = (
 // happen INSIDE a sim day, which the record-based path never reached because a
 // sim short-circuits to game summaries. Every trade gets a ping, human or not.
 const MAX_TRADE_NOTIFS = 6;
-const describeTradesFromEvents = (
+const describeTradesFromEvents = async (
 	changeset: Changeset,
-	teamById: Map<number, TeamInfo>,
-): SyncNotification[] => {
+): Promise<SyncNotification[]> => {
 	const events = changesToValues(changeset, "events").filter(
 		(e) =>
 			e &&
@@ -1568,23 +1665,21 @@ const describeTradesFromEvents = (
 		return [];
 	}
 
-	// Traded players' records ride in the same changeset, so tag them with ovr/pot.
+	// Traded players' records ride in the same changeset: who the biggest name
+	// in it is.
 	const playerByPid = new Map<number, any>();
 	for (const p of changesToValues(changeset, "players")) {
 		if (typeof p?.pid === "number") {
 			playerByPid.set(p.pid, p);
 		}
 	}
-	const assetLabel = (asset: any): string => {
-		if (typeof asset?.pid === "number") {
-			const p = playerByPid.get(asset.pid);
-			return `${asset.name ?? "a player"}${p ? ratingParen(p) : ""}`;
-		}
-		const round = typeof asset?.round === "number" ? asset.round : 1;
-		const season = typeof asset?.season === "number" ? asset.season : "future";
-		return `a ${season} ${helpers.ordinal(round)}-round pick`;
-	};
 
+	// Straight to THIS trade's summary. The eid survives the trip: an event
+	// row carries its own `eid` (keyPath), and a receiver applies the row
+	// verbatim, so the author's key is the key it lands under. Falls back to
+	// the filtered transaction list if the event somehow has no eid, and
+	// tradeSummary itself renders an error rather than the wrong page if the
+	// eid doesn't resolve to a trade.
 	const allTradesPath = `transactions/all/${g.get("season")}/trade`;
 	const tradePath = (eid: unknown) =>
 		typeof eid === "number" ? `trade_summary/${eid}` : allTradesPath;
@@ -1595,34 +1690,15 @@ const describeTradesFromEvents = (
 		if (shown >= MAX_TRADE_NOTIFS) {
 			break;
 		}
-		const [a, b] = e.tids as [number, number];
-		// event.teams[i].assets = what team event.tids[i] RECEIVED (see processTrade).
-		const aGets = (e.teams[0]?.assets ?? []).map(assetLabel);
-		const bGets = (e.teams[1]?.assets ?? []).map(assetLabel);
-		if (aGets.length === 0 && bGets.length === 0) {
-			continue;
+		const notices = await tradeNotices(
+			e as TradeEvent,
+			playerByPid,
+			tradePath(e.eid),
+		);
+		if (notices.length > 0) {
+			out.push(...notices);
+			shown += 1;
 		}
-		let body: string;
-		if (aGets.length > 0 && bGets.length > 0) {
-			body = `The ${teamLabel(teamById, a)} acquire ${joinAssets(aGets)} from the ${teamLabel(teamById, b)} in exchange for ${joinAssets(bGets)}.`;
-		} else if (aGets.length > 0) {
-			body = `The ${teamLabel(teamById, a)} acquire ${joinAssets(aGets)} from the ${teamLabel(teamById, b)}.`;
-		} else {
-			body = `The ${teamLabel(teamById, b)} acquire ${joinAssets(bGets)} from the ${teamLabel(teamById, a)}.`;
-		}
-		out.push({
-			title: "Trade",
-			body,
-			targetTids: null,
-			// Straight to THIS trade's summary. The eid survives the trip: an event
-			// row carries its own `eid` (keyPath), and a receiver applies the row
-			// verbatim, so the author's key is the key it lands under. Falls back to
-			// the filtered transaction list if the event somehow has no eid, and
-			// tradeSummary itself renders an error rather than the wrong page if the
-			// eid doesn't resolve to a trade.
-			path: tradePath(e.eid),
-		});
-		shown += 1;
 	}
 	const more = events.length - shown;
 	if (more > 0) {
@@ -1683,9 +1759,7 @@ const describeLottery = (
 // the post-pick state - the first remaining pick is whoever is up next. Only
 // called when this changeset made picks or started the draft, so a random
 // mid-draft change (a trade, a note) doesn't re-ping.
-const buildOnTheClockNotifications = async (
-	teamById: Map<number, TeamInfo>,
-): Promise<SyncNotification[]> => {
+const buildOnTheClockNotifications = async (): Promise<SyncNotification[]> => {
 	const phase = g.get("phase");
 	if (phase !== PHASE.DRAFT && phase !== PHASE.FANTASY_DRAFT) {
 		return [];
@@ -1705,8 +1779,7 @@ const buildOnTheClockNotifications = async (
 	const overall = (next.round - 1) * g.get("numActiveTeams") + next.pick;
 	return [
 		{
-			title: "You're on the clock!",
-			body: `The ${teamLabel(teamById, next.tid)} are up with the ${helpers.ordinal(overall)} pick (round ${next.round}, pick ${next.pick}).`,
+			...(await onTheClockText(overall)),
 			targetTids: [next.tid],
 			path: phase === PHASE.FANTASY_DRAFT ? "fantasy_draft" : "draft",
 		},
@@ -1742,7 +1815,7 @@ const NOTE_ONLY_LABELS = new Set([
 const buildBaseNotifications = async (
 	label: string,
 	changeset: Changeset,
-	{ isHost, memberSchools }: NotificationOpts,
+	{ isHost, memberSchools, told }: NotificationOpts,
 ): Promise<SyncNotification[]> => {
 	// Note edits (filing an AI game recap, player/game notes, etc.) rewrite whole
 	// game/player records, which would otherwise look like a sim. The note still
@@ -1752,7 +1825,7 @@ const buildBaseNotifications = async (
 	}
 
 	// A sim is told by its CONTENT, never its label: the games it played (or the
-	// end of a day whose games went out as they tipped - withClockGames), or a
+	// end of a day whose games went out as they tipped - withDaysGames), or a
 	// free agency day counted off. Sims arrive via several actions (playMenu.day,
 	// but also actions.simToGame, live games, etc.), and a sim's writes can go up
 	// in more than one changeset - whatever call finishes while it runs takes
@@ -1760,7 +1833,8 @@ const buildBaseNotifications = async (
 	// has no games in it and no news: read as a day by its label, it told every
 	// team "Bye day ... No other games recently" right after the day's real push
 	// (Alex, 2026-12-23).
-	changeset = await withClockGames(changeset, g.get("season"));
+	const withDay = await withDaysGames(changeset, g.get("season"));
+	changeset = withDay.changeset;
 	const isSim = changeset.changes.some(
 		(change) =>
 			change.type === "put" &&
@@ -1803,7 +1877,10 @@ const buildBaseNotifications = async (
 		if (newPhase !== undefined) {
 			return buildPhaseChangeNotifications(newPhase);
 		}
-		return buildSimNotifications(label, changeset, memberSchools);
+		return buildSimNotifications(label, changeset, withDay.added, {
+			memberSchools,
+			told,
+		});
 	}
 
 	// A manual phase advance (not via a sim).
@@ -1868,7 +1945,7 @@ export const buildNotifications = async (
 
 	const extras = [
 		...(holdLottery ? [] : lotteryNotifs),
-		...describeTradesFromEvents(changeset, teamById),
+		...(await describeTradesFromEvents(changeset)),
 	];
 
 	// "You're on the clock" whenever picks were just made (the order advanced) or
@@ -1879,7 +1956,7 @@ export const buildNotifications = async (
 		newPhase === PHASE.DRAFT ||
 		newPhase === PHASE.FANTASY_DRAFT
 	) {
-		extras.push(...(await buildOnTheClockNotifications(teamById)));
+		extras.push(...(await buildOnTheClockNotifications()));
 	}
 
 	const base = await buildBaseNotifications(label, changeset, opts);

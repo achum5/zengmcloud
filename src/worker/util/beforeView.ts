@@ -17,6 +17,7 @@ import {
 	ERROR_MESSAGE_LEAGUE_NOT_FOUND,
 } from "../../common/constants.ts";
 import { env } from "./env.ts";
+import { endExhibition } from "./exhibitionPlayers.ts";
 import { initUILocalGames } from "./initUILocalGames.ts";
 import { repairAwardLabels } from "../core/awards/repairAwardLabels.ts";
 import { errorText, loadLog, loadLogEnd, loadLogStart } from "./loadLog.ts";
@@ -107,6 +108,10 @@ export const beforeLeague = async (newLid: number, conditions?: Conditions) => {
 };
 
 const beforeLeagueSteps = async (newLid: number, conditions?: Conditions) => {
+	// (Leaving a league keeps it loaded, so coming back to it skips
+	// league.close, which would do this.)
+	endExhibition();
+
 	// Make sure league template FOR THE CURRENT LEAGUE is showing
 	loadingNewLid = newLid;
 	const previousLid = g.get("lid");

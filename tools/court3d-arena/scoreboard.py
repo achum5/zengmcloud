@@ -39,13 +39,16 @@
 #       inside, one over each end - see build_skirt;
 #       quad: another's, four bowed ones edge to edge, more along the sides and
 #       over the ends - see build_quad;
+#       belt: another's, four leaning ones between two belts of screen - see
+#       build_belt;
 #       bow: another's, two long ones bent in at the middle, two more bent out over
 #       them - see build_bow; loop: another's, four screens round a drum between
 #       two rings - see build_loop; wedge: another's, two long ones between two
 #       end slabs, a band round the top - see build_wedge; tilt:
 #       another's, four leaning screens with narrow ones between, a band over
 #       them, more under it facing in, four out over the corners - see
-#       build_tilt; or clocks:
+#       build_tilt; flare: another's, four alike leaning
+#       out, narrow ones between - see build_flare; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -127,6 +130,8 @@ if STYLE == "skirt":
     PX.update(main=13.6, lower=14, name=16)
 if STYLE == "quad":
     PX.update(main=12.8, name=15, belly=8)
+if STYLE == "belt":
+    PX.update(main=20, bar=27, lower=20, name=19)
 if STYLE == "bay":
     # (Its screens the biggest of all, and so many: no more pixels in all.)
     PX.update(main=10.8, bar=14, name=14)
@@ -138,6 +143,10 @@ if STYLE == "tilt":
 
 if STYLE == "wedge":
     PX.update(main=16, bar=18, name=18, belly=8)
+
+if STYLE == "flare":
+    PX.update(main=20, bar=18, lower=18, name=20, belly=9)
+
 
 def hexrgb(h, a=1.0):
     h = h.lstrip("#")
@@ -852,11 +861,11 @@ BAY = {
 }
 
 
-def panel(lo, hi, reg, out, lip=0.35, thick=1.0, back=None, mat="housing"):
+def panel(lo, hi, reg, out, lip=0.35, thick=1.0, back=None, mat="housing", behind=None):
     """A screen in its frame through two lines of points, its foot and its
     top (left to right from in front), as bowed, sagging or leaning as they
     are; facing `out` (x, y); back: what it shows behind (a region), if it is
-    seen from both sides."""
+    seen from both sides; behind: its back's material, if not."""
     lo, hi = [Vector(p) for p in lo], [Vector(p) for p in hi]
     n = len(lo) - 1
     o = Vector((*out, 0.0))
@@ -894,7 +903,7 @@ def panel(lo, hi, reg, out, lip=0.35, thick=1.0, back=None, mat="housing"):
     for i in range(n):
         j = i + 1
         if not back:
-            face([at(p + d) for p in (lo[i], lo[j], hi[j], hi[i])], "back" if mat == "back" else "deck", -o)
+            face([at(p + d) for p in (lo[i], lo[j], hi[j], hi[i])], behind or ("back" if mat == "back" else "deck"), -o)
         face([at(lo[i]), at(lo[j]), at(lo[j] + d), at(lo[i] + d)], mat, (0, 0, -1))
         face([at(hi[i]), at(hi[j]), at(hi[j] + d), at(hi[i] + d)], mat, (0, 0, 1))
     for i, k in ((0, n), (n, 0)):
@@ -1303,6 +1312,101 @@ def build_wedge():
             for t in (0.1, 0.5, 0.9):
                 x, y = at(t)
                 rod((x - nx * 0.6, y - ny * 0.6, cz1), (x - nx * 0.6, y - ny * 0.6, CZ + 16), 0.1, "cable", 4)
+    return None, z0
+
+
+# Fiserv Forum's own (STYLE=flare), of 2018: four big screens the same size,
+# bowed a little and leaning out as they go up, a tall narrow one filling each
+# corner between them; on each a band over the picture and one under it. Open on
+# top, a ring of truss with the building's name standing on each side; open
+# underneath, screens round its inside. Its size and lean solved from three photos
+# at once (28.4 x 24.6 ft each; the maker says 29 x 25), 2026-12-23, how high
+# it hangs from the one of an open house. And four long boards hung over the
+# stands' corners, from two of them.
+FLARE = {
+    # (Half how wide, how far out: at its foot, at its top; its bow.)
+    "lo": (14.3, 16.4),
+    "hi": (14.2, 18.4),
+    "bow": 0.8,
+    # (Its foot, the band under the picture's top, the one over it's foot, top.)
+    "z": (41.6, 44.4, 60.2, 66.2),
+    "in": (10.6, 12.2, 5.4),  # the ones inside: half how wide, out, how high
+    "name": (8.5, 5.0),
+    # (Each corner's: how far out along, across; half how wide; foot, top; the
+    # way it faces, degrees round from the ends toward the sides.)
+    "corner": (88.4, 73.9, 15.6, 77.5, 85.5, 59.7),
+}
+
+
+def build_flare():
+    (w0, d0), (w1, d1), bow = FLARE["lo"], FLARE["hi"], FLARE["bow"]
+    z0, za, zb, z1 = FLARE["z"]
+    N = 6
+
+    def line(o, z):
+        # Across one face at z, left to right from in front of it.
+        t = (z - z0) / (z1 - z0)
+        w, d = w0 + (w1 - w0) * t, d0 + (d1 - d0) * t
+        r = (o[1], -o[0])
+        return [(CX + o[0] * (d + bow * (1 - k * k)) + r[0] * w * k, CY + o[1] * (d + bow * (1 - k * k)) + r[1] * w * k, z) for k in (-1 + 2 * i / N for i in range(N + 1))]
+
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    # (Fewer pixels for the tall narrow ones and those over the corners, so the
+    # atlas stays 512 high.)
+    region("cornerMain", 4.2, z1 - z0 - 0.2, "main", px=16)
+    region("wrap", 2 * FLARE["corner"][2] - 0.24, FLARE["corner"][4] - FLARE["corner"][3] - 0.24, "main", px=14)
+    for o in ways:
+        for a, b, reg in ((z0, za, "lower"), (za, zb, "mainLong"), (zb, z1, "barLong")):
+            panel(line(o, a), line(o, b), reg, o, lip=0.1, thick=1.0)
+        # The ones inside, tipped down a little.
+        hw, out, h = FLARE["in"]
+        r = (-o[1], o[0])
+        P = lambda k, d, z: (CX + o[0] * d + r[0] * hw * k, CY + o[1] * d + r[1] * hw * k, z)
+        panel([P(-1, out, z0 + 0.5), P(1, out, z0 + 0.5)], [P(-1, out - 1.2, z0 + 0.5 + h), P(1, out - 1.2, z0 + 0.5 + h)], "belly", (-o[0], -o[1]), lip=0.15, thick=0.5)
+        # The name, standing on its top.
+        nw, nh = FLARE["name"]
+        name_sign(nw, nh, z1 + 0.5, d1 + bow - 0.5, o, foot=z1)
+    region("name", 2 * FLARE["name"][0], FLARE["name"][1], "name")
+    # The corners' (from one face's right edge to the next one's left).
+    for o, q in zip(ways, ways[1:] + ways[:1]):
+        # (Whichever of its two neighbours is on the reader's right.)
+        lo = [line(o, z0)[-1], line(q, z0)[0]]
+        hi = [line(o, z1)[-1], line(q, z1)[0]]
+        if math.dist(lo[0], lo[1]) > 10:
+            raise SystemExit("flare: its faces go round the other way")
+        panel(lo, hi, "cornerMain", (o[0] + q[0], o[1] + q[1]), lip=0.12, thick=1.0)
+    # Open on top: a truss round it, two across; dark over the inside screens.
+    zt = z1 - 0.4
+    c = [(CX + x * 15.5, CY + y * 15.5) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    for a, b in zip(c, c[1:] + c[:1]):
+        for z in (zt - 2.6, zt):
+            rod((*a, z), (*b, z), 0.16, "steel", 4)
+        for i in range(6):
+            p = lambda t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+            rod((*p(i / 6), zt if i % 2 else zt - 2.6), (*p((i + 1) / 6), zt - 2.6 if i % 2 else zt), 0.1, "steel", 4)
+    for s in (-5.0, 5.0):
+        rod((CX - 15.5, CY + s, zt), (CX + 15.5, CY + s, zt), 0.16, "steel", 4)
+        rod((CX + s, CY - 15.5, zt), (CX + s, CY + 15.5, zt), 0.16, "steel", 4)
+    zi = z0 + FLARE["in"][2] + 1.0
+    face([(CX + x * 14.6, CY + y * 14.6, zi) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], "grille", (0, 0, -1))
+    face([(CX + x * 14.6, CY + y * 14.6, zi + 0.3) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], "deck", (0, 0, 1))
+    for x, y in ((-5, -15), (5, -15), (-5, 15), (5, 15), (-15, -5), (-15, 5), (15, -5), (15, 5)):
+        rod((CX + x, CY + y, zt), (CX + x, CY + y, CZ + 10), 0.08, "cable", 4)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            speaker(CX + sx * 27.0, CY + sy * 25.0, 86.0, boxes=9, up=CZ + 8)
+    # The four over the stands.
+    mx, my, hw, c0, c1, turn = FLARE["corner"]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * mx, CY + sy * my
+            nx, ny = -sx * math.cos(math.radians(turn)), -sy * math.sin(math.radians(turn))
+            # (The reader's left end first: looking along -n.)
+            at = lambda k: (x + ny * hw * k, y - nx * hw * k)
+            panel([(*at(-1), c0), (*at(1), c0)], [(*at(-1), c1), (*at(1), c1)], "wrap", (nx, ny), lip=0.12, thick=1.0)
+            for k in (-0.8, 0.8):
+                p = at(k)
+                rod((p[0] - nx * 0.5, p[1] - ny * 0.5, c1), (p[0] - nx * 0.5, p[1] - ny * 0.5, CZ + 12), 0.1, "cable", 4)
     return None, z0
 
 
@@ -1730,6 +1834,77 @@ def build_tilt():
                 p = (CX + sx * x + o[1] * hw * t - o[0] * 0.4, CY + sy * y - o[0] * hw * t - o[1] * 0.4)
                 rod((*p, b), (*p, up), 0.08, "cable", 4)
     return None, z0
+
+
+# Scotiabank Arena's own (STYLE=belt), of 2015: four big screens (32.3 x 18.9
+# ft, the maker's figures) leaning out as they go up, the home team's colors
+# down the corners between them; a belt of screens round over them (44.1 a
+# side), one round under them with the score (38.6 a side); the building's
+# name under that on each side, and inside four more (14.2 x 7.9) that look
+# down and in, their pale backs out. How far out and how high each is: off
+# two game photos whose cameras are solved, 2026-12-23. And the name again on
+# the dark wall on either side of the right end's suites.
+BELT = {
+    # (As DRUM's.)
+    "main": ((19.1, 16.15), (21.1, 16.15), 52.6, 71.35),
+    "bar": ((19.5, 18.5), (19.8, 18.8), 48.3, 52.25),
+    "lower": ((22.2, 21.2), (22.4, 21.4), 71.7, 75.65),
+    "bow": 1.2,
+    "name": (13.5, 2.35, 45.75, 20.1),
+    # (Half its width; its foot: how far out, z; its top.)
+    "inner": (7.1, (18.2, 42.6), (12.6, 48.2)),
+    "roof": 119.0,
+    # (The wall: from and to, x and y, the near side's; the sign on it.)
+    "wall": ((203.1, 98.5), (230.2, 150.8), (0.46, 0.83), (86.0, 88.35)),
+}
+
+
+def build_belt():
+    for k in ("main", "bar", "lower"):
+        lo, hi, z0, z1 = BELT[k]
+        lip = 0.2 if k == "main" else 0.12
+        flo, fhi = bowed_foot(*lo, BELT["bow"], 6), bowed_foot(*hi, BELT["bow"], 6)
+        n = len(flo) // 4
+        corner = {"main": "cornerMain", "lower": "cornerBar"}.get(k)
+        # (The same picture each way: its four sides are as wide.)
+        side = {"main": "mainLong", "bar": "barLong"}.get(k, k)
+        skins = [corner if i % n == n - 1 else side for i in range(len(flo))]
+        mid = [((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) for p, q in zip(flo, fhi)]
+        screens_of(mid, skins, math.hypot(z1 - z0, hi[0] - lo[0]) - 2 * lip, k)
+        level(flo, fhi, z0, z1, skins, top="deck", bottom="housing", lip=lip)
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    nw, nh, zn, off = BELT["name"]
+    hw, (d0, z0), (d1, z1) = BELT["inner"]
+    region("name", 2 * nw, nh, "name")
+    for ox, oy in ways:
+        name_sign(nw, nh, zn, off, (ox, oy), foot=BELT["bar"][2])
+        L = lambda d, z: [(CX + ox * d + oy * u, CY + oy * d - ox * u, z) for u in (hw, -hw)]
+        panel(L(d0, z0), L(d1, z1), "wrap", (-ox, -oy), lip=0.3, thick=0.7, mat="plate", behind="plate")
+        for u in (-hw * 0.8, hw * 0.8):
+            at = lambda d, z: (CX + ox * d + oy * u, CY + oy * d - ox * u, z)
+            rod(at(d0 + 0.7, z0 + 0.6), at(d0 + 0.7, BELT["bar"][2]), 0.1, "steel", 4)
+    # What it hangs from: a truss on it, its cables up to the roof; the
+    # speakers round it, a long one off each corner.
+    zt = BELT["lower"][3]
+    truss(bowed_foot(15.0, 12.5, 0.6, 2), zt + 0.02, 2.4, "steel")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 11.0, CY + sy * 11.0
+            box((x - 0.8, y - 0.7, zt + 2.4), (x + 0.8, y + 0.7, zt + 4.0), "cabinet")
+            for o in (-0.4, 0.4):
+                rod((x + o, y, zt + 4.0), (x + o * 2, y, BELT["roof"]), 0.07, "cable", 4)
+            speaker(CX + sx * 40.0, CY + sy * 24.0, 90.0, boxes=11, up=BELT["roof"] - 14)
+    # The name on the end's two walls.
+    a, b, (t0, t1), (za, zb) = BELT["wall"]
+    for s in (1, -1):
+        p, q = (tuple(m + (n - m) * t for m, n in zip(a, b)) for t in (t0, t1))
+        if s < 0:
+            p, q = (q[0], 2 * CY - q[1]), (p[0], 2 * CY - p[1])
+        o = (-(b[1] - a[1]), s * (b[0] - a[0]))
+        k = 0.35 / math.hypot(*o)
+        (px, py), (qx, qy) = ((v[0] + o[0] * k, v[1] + o[1] * k) for v in (p, q))
+        SIDES.append((face([(px, py, za), (qx, qy, za), (qx, qy, zb), (px, py, zb)], "screen", (*o, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "name"))
+    return bowed_foot(*BELT["bar"][0]), z0
 
 
 def build_tower():
@@ -2336,7 +2511,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "tilt": build_tilt, "clocks": build_clocks, "wedge": build_wedge}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -2502,7 +2677,12 @@ CAMS = {
     "bow": ((13.4, 148.3, 55.5), (47, 25, 61), 40),
     # The wedge's: where the photo it was measured on was taken.
     "wedge": ((-33.4, 163.5, 70.5), (47, 25, 56), 32),
+    "flare": ((116.0, -92.0, 34.0), (47, 25, 55), 34),
+    "flareLow": ((75.0, 62.0, 6.0), (47, 25, 52), 60),
     "wedgeEnd": ((205.0, 40.0, 62.0), (47, 25, 58), 34),
+    # The belts': where a real photo of it was taken, and from the floor seats.
+    "belt": ((-67.8, -87.5, 39.7), (47, 25, 60), 26),
+    "beltLow": ((58, 62, 6), (47, 25, 58), 60),
     "bowLow": ((100, 62, 8), (47, 25, 62), 62),
     "leanLow": ((68, 60, 6), (47, 25, 60), 75),
     # The two rings': where three real photos of it were taken.

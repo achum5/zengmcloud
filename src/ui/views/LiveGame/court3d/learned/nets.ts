@@ -273,6 +273,10 @@ export type Settings = {
 	// gives it straight to the shooter as often as NBA ones did -
 	// ownTouch.ts assistFirst; on if unsaid, 0 off.)
 	assistFirst?: number;
+	// (How much of a man's own patience with the ball goes on top - patience.ts:
+	// the time to his pass, his own touch before his shot, his keeping it all
+	// the way; 1 each if unsaid, 0 off.)
+	patience?: [number, number, number];
 	closeBand?: number;
 	closeKeep?: number;
 	// (How hard the man on the man with it is kept to staying on him as NBA
@@ -284,6 +288,9 @@ export type Settings = {
 	// (How hard a mate is kept to going in behind the help as NBA ones did -
 	// behindHelp.ts; IN_W if unsaid, 0 off.)
 	behindW?: number;
+	// (How hard he is kept to going round the rim as the ball comes as they did -
+	// roundRim.ts; ROUND_W if unsaid, 0 off.)
+	roundW?: number;
 	// (And how the five are laid round him - FORM_ROOM if unsaid.)
 	formRoom?: number[][][];
 	// (How hard a mate with nothing else asked of him is kept to the smooth way

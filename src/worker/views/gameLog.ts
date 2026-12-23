@@ -7,8 +7,10 @@ import type {
 	AllStars,
 	CourtStyle,
 	Game,
+	JerseySkinIds,
 	TeamSeason,
 } from "../../common/types.ts";
+import type { TeamGear } from "../../common/playerGear.ts";
 import {
 	defineView,
 	keepType,
@@ -79,6 +81,9 @@ export type TeamSeasonOverride = {
 	// rather than a team, so the court cannot be looked up - see
 	// boxScoreToLiveSim.
 	court?: CourtStyle;
+	// And its 3D uniforms (each a picture, or its link) and Team Gear.
+	jerseySkins?: JerseySkinIds;
+	gear?: TeamGear;
 };
 
 // A team's row for a season. The cache only holds the last few seasons, so a

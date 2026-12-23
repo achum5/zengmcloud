@@ -571,6 +571,41 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "tilt",
 	},
+	// Scotiabank Arena (opened in February 1999 as the Air Canada Centre; its
+	// center board is 2015's).
+	toronto: {
+		v: 1,
+		homes: [{ abbrev: "TOR", region: "Toronto", from: 1999 }],
+		colors: {
+			plaster: "#2b2c31",
+			panel: "#4d4e54",
+			column: "#5a564f",
+			suiteWall: "#b7a27f",
+			slab: "#7f7c75",
+			riserL: "#5d5a56",
+			concreteL: "#6f6b64",
+			cream: "#b7ad98",
+			tanEdge: "#b9bbbd",
+			steel: "#6f7573",
+		},
+		board: "belt",
+	},
+	// Fiserv Forum (opened for 2018-19).
+	milwaukee: {
+		v: 1,
+		homes: [{ abbrev: "MIL", region: "Milwaukee", from: 2019 }],
+		colors: {
+			plaster: "#6f6b66",
+			panel: "#98958f",
+			column: "#77736d",
+			suiteWall: "#6e5a45",
+			slab: "#5f5d59",
+			riserL: "#4a4946",
+			concreteL: "#85827b",
+			cream: "#8b877f",
+		},
+		board: "flare",
+	},
 };
 export const DEFAULT_ARENA = "garden";
 

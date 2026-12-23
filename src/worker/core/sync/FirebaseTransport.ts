@@ -41,6 +41,8 @@ import {
 	settleAdvanceClaim,
 	type AdvanceClaimDoc,
 } from "./advanceClaimPolicy.ts";
+import { roomNow } from "../../../common/roomClock.ts";
+import { LIVE_HOLD_LEASE_MS } from "./liveHoldLease.ts";
 import { claimBeatWatch } from "./claimBeat.ts";
 import type { ClaimBeatTarget } from "../../../common/stepBeat.ts";
 import { decideSimDayClaim, type SimDayClaimDoc } from "./simDayClaimPolicy.ts";
@@ -692,7 +694,17 @@ export class FirebaseTransport implements SyncTransport {
 		);
 		return snapshot.docs.map((d) => {
 			const data = d.data();
-			return { uid: d.id, tid: data.tid, sid: data.sid };
+			return {
+				uid: d.id,
+				tid: data.tid,
+				sid: data.sid,
+				// In the middle of a live game: its pushes wait for the end of it
+				// (setLiveHold).
+				holding:
+					data.gameHold === true &&
+					data.gameHoldAt instanceof Timestamp &&
+					roomNow() - data.gameHoldAt.toMillis() < LIVE_HOLD_LEASE_MS,
+			};
 		});
 	}
 

@@ -56,7 +56,8 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // round the top (its build_wedge); Phoenix's four bowed ones edge to edge, more
 // along the sides and over the ends (its build_quad); San Antonio's four
 // leaning ones, a band over them, more under it facing in, one out over each
-// corner (its build_tilt).
+// corner (its build_tilt); Milwaukee's four alike
+// leaning out, narrow ones between them (its build_flare).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -70,8 +71,10 @@ export const BUILDING_BOARDS = [
 	"loop",
 	"skirt",
 	"wedge",
+	"belt",
 	"quad",
 	"tilt",
+	"flare",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -213,8 +216,10 @@ const FILES: Record<BoardFile, number> = {
 	loop: 1,
 	skirt: 1,
 	wedge: 1,
+	belt: 1,
 	quad: 1,
 	tilt: 1,
+	flare: 1,
 	clocks: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
