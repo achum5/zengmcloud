@@ -37,6 +37,7 @@ export default defineConfig(
 	globalIgnores([
 		"analysis/",
 		"build/",
+		"facesjs/", // Kept in the style of the original faces.js
 		"public/upgrade-50/",
 		"tools/playoff-seed-odds-winning.js",
 	]),

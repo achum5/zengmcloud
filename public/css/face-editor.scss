@@ -1,0 +1,26 @@
+// The face editor (PlayerFaceModal): his face, and the photo he has now if he
+// has one, over the controls on a phone - small enough to leave room for them -
+// and beside them where there is room.
+.player-face-top {
+	background: var(--bs-modal-bg);
+	// (Up past the space at the top of what scrolls: nothing seen over him.)
+	top: calc(-1 * var(--bs-modal-padding));
+}
+.player-face-preview {
+	height: 180px;
+	width: 120px;
+}
+.player-face-photo img {
+	max-height: 150px;
+	max-width: 120px;
+}
+@include media-breakpoint-up(md) {
+	.player-face-preview {
+		height: 300px;
+		width: 200px;
+	}
+	.player-face-photo img {
+		max-height: 300px;
+		max-width: 200px;
+	}
+}

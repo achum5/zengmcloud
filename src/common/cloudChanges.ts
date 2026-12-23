@@ -16,6 +16,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2072,
+		date: "2026-12-23",
+		text: "College Daily Schedule: the games come first, with the standings under them. Your school's game can be watched or simmed until the day ends at midnight, even after the last NBA game of the night has tipped off. Every game to come has a headline.",
+	},
+	{
+		n: 2071,
+		date: "2026-12-23",
+		text: "Many more ways to make players look: 19 new haircuts (locs, box braids, twists, waves, a mullet, a man bun and more), 12 new beards and mustaches, and new sliders for the jaw, chin, hairline, hair volume, beard length, eyes, eyebrows, nose and lips, plus beard and eyebrow colors of their own. They're all in the face editor and all in 3D games. New players get them about as often as real players wear them; nobody already in your league changes.",
+	},
+	{
+		n: 2070,
+		date: "2026-12-23",
+		text: "3D players' shoulders sit lower. With their arms down, their traps used to ride up toward their ears and hide their necks. Now they come out about where real NBA players' do, and still rise when a player raises his arms. Jerseys were refitted to match.",
+	},
+	{
+		n: 2069,
+		date: "2026-12-23",
+		text: "College schedules: schools no longer play a conference opponent three times. Conferences that changed size play the number of games real ones do (the new Pac-12: 16, everybody once at home and once away), home and away games come out even, and rematches are at least about two weeks apart. Starts with the next season's schedule.",
+	},
+	{
+		n: 2068,
+		date: "2026-12-23",
+		text: "Online leagues: when two of you do something at the same moment, everybody's league comes out the same. Two moves at once each keep their own line in the news, a signing's new roster order reaches everyone, and two playoff games played at once both count on the bracket.",
+	},
+	{
 		n: 2067,
 		date: "2026-12-23",
 		text: "3D games: when players on the bench stand up, at the end of a game or any other time, they stand in front of their chairs, not inside them. A man coming off the floor turns around and backs up to his chair before he sits.",

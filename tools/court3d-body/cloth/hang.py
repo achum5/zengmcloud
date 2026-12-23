@@ -37,7 +37,7 @@ class Garment:
 		s.idx = np.where(m.garb == g)[0]
 		# (Points baked twice where two kinds meet are one in the cloth.)
 		made = m.P[s.idx] + m.made[s.idx]
-		key = np.round(made * 1e5).astype(np.int64)
+		key = np.round((m.baked[s.idx] + m.made[s.idx]) * 1e5).astype(np.int64)
 		_, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
 		s.weld = inv.reshape(-1); s.first = first
 		s.n = len(first)

@@ -7,8 +7,8 @@
 // facesjs ever redraws something, re-derive with tools/faceFromPhoto/renderSheets.mjs.
 export const FACE_CROPS: Record<string, [number, number, number, number]> = {
 	head: [0, 40, 400, 420],
-	hair: [0, 20, 400, 400],
-	hairBg: [0, 20, 400, 400],
+	hair: [0, 10, 400, 470],
+	hairBg: [0, 10, 400, 470],
 	ear: [0, 60, 400, 380],
 	eye: [95, 240, 210, 95],
 	eyebrow: [95, 212, 210, 85],
@@ -24,7 +24,7 @@ export const FACE_CROPS: Record<string, [number, number, number, number]> = {
 	// exactly the part that distinguishes it from a goatee, and half the
 	// thumbnail is spent on eyes that never change. This runs from the top of
 	// the sideburns down past the jaw, and out wide enough for mutton chops.
-	facialHair: [60, 320, 280, 200],
+	facialHair: [50, 320, 300, 255],
 	// Wider and taller than the eye window it used to share: eyeLine's marks are
 	// crow's feet, under-eye lines and cheek lines, and half of them fell
 	// outside a window sized for the eye itself.

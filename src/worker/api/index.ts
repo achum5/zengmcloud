@@ -590,8 +590,9 @@ const acceptContractNegotiation = async ({
 		return response;
 	}
 
-	// Only do this if there was no error, and don't await because it makes the UI slow
-	void contractNegotiation.afterAccept(negotiation.tid);
+	// Only do this if there was no error. Awaited: it sorts the roster, and what
+	// is written after this call returns is never sent to the league mates.
+	await contractNegotiation.afterAccept(negotiation.tid);
 
 	return local.undoLog.add(response, [
 		"advanceDay",

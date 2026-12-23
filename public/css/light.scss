@@ -156,6 +156,7 @@ $link-hover-decoration: underline;
 @import "sync-catchup";
 @import "link-preview";
 @import "gear-editor";
+@import "face-editor";
 
 @each $color, $value in $table-variants {
 	.table-#{$color} {

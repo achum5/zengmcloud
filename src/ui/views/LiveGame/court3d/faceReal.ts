@@ -1006,6 +1006,7 @@ export const MOUTH_REST = {
 	thin: 0.15,
 	upper: 0.13,
 	lower: 0.16,
+	full: [0.55, 1.6] as const,
 	lip: [0.86, 0.6, 0.6] as const,
 	tint: 0.8,
 	// (A smile drawn with its middle so far under its corners, of its width:
@@ -1017,6 +1018,7 @@ export type ShutMouth = {
 	half: number;
 	upper: number;
 	lower: number;
+	full: number;
 	lip: readonly [number, number, number];
 	tint: number;
 	// The line between his lips (faces.js units, in its box): its middle,
@@ -1034,6 +1036,39 @@ export type ShutMouth = {
 		teeth: boolean;
 	};
 };
+// (How far across each line drawn in it goes, at each pixel of it.)
+const linesAcross = (parts: Uint8Array, w: number, h: number) => {
+	const out = new Uint16Array(w * h);
+	const seen = new Uint8Array(w * h);
+	for (let from = 0; from < w * h; from++) {
+		if (seen[from] || parts[from] !== 4) {
+			continue;
+		}
+		const line = [from];
+		seen[from] = 1;
+		let a = w;
+		let b = 0;
+		for (let i = 0; i < line.length; i++) {
+			const x = line[i]! % w;
+			const y = (line[i]! - x) / w;
+			a = Math.min(a, x);
+			b = Math.max(b, x);
+			for (let yy = Math.max(0, y - 1); yy <= Math.min(h - 1, y + 1); yy++) {
+				for (let xx = Math.max(0, x - 1); xx <= Math.min(w - 1, x + 1); xx++) {
+					const k = yy * w + xx;
+					if (!seen[k] && parts[k] === 4) {
+						seen[k] = 1;
+						line.push(k);
+					}
+				}
+			}
+		}
+		for (const k of line) {
+			out[k] = b - a + 1;
+		}
+	}
+	return out;
+};
 export const closedMouthOf = (
 	m: {
 		w: number;
@@ -1047,6 +1082,8 @@ export const closedMouthOf = (
 	},
 	// (How far apart his pupils are, faces.js units.)
 	pupils?: number,
+	// (His lips so many times as tall as most: his mouth drawn taller.)
+	full = 1,
 ): ShutMouth | undefined => {
 	const { w, h } = m;
 	// (Teeth, inside: its opening; a line drawn: 4 - see MOUTH_PART.)
@@ -1058,6 +1095,7 @@ export const closedMouthOf = (
 			break;
 		}
 	}
+	const across = open ? undefined : linesAcross(m.parts, w, h);
 	const at = new Float32Array(w).fill(Number.NaN);
 	// (How much further down the line his mouth's own curve is there.)
 	const under = new Float32Array(w);
@@ -1065,6 +1103,7 @@ export const closedMouthOf = (
 		let top = -1;
 		let bot = -1;
 		const runs: number[] = [];
+		const wide: number[] = [];
 		for (let y = 0; y < h; y++) {
 			const p = m.parts[y * w + x]!;
 			if (open ? opening(p) : p === 4) {
@@ -1079,6 +1118,7 @@ export const closedMouthOf = (
 						e++;
 					}
 					runs.push((y + e + 1) / 2);
+					wide.push(across![y * w + x]!);
 					y = e;
 				}
 			}
@@ -1087,8 +1127,18 @@ export const closedMouthOf = (
 			at[x] = top + MOUTH_REST.shut * (bot - top);
 			under[x] = (MOUTH_REST.smile - MOUTH_REST.shut) * (bot - top);
 		} else if (runs.length > 0) {
-			// (Lines drawn round a shut mouth's lips: the middle one.)
-			at[x] = runs[Math.floor(runs.length / 2)]!;
+			// (Lines drawn round a shut mouth's lips: the middle one - or, one of
+			// them too thin here to be seen, small as it is drawn, the one that
+			// goes furthest across.)
+			const mid = Math.floor(runs.length / 2);
+			at[x] =
+				runs[
+					runs.length % 2 === 1
+						? mid
+						: wide[mid - 1]! > wide[mid]!
+							? mid - 1
+							: mid
+				]!;
 		}
 	}
 	let xa = -1;
@@ -1157,11 +1207,17 @@ export const closedMouthOf = (
 		}
 	}
 	const H = half / m.scale;
+	const fuller = Math.max(
+		MOUTH_REST.full[0],
+		Math.min(MOUTH_REST.full[1], full),
+	);
+	const tall = 2 * H * (1 - MOUTH_REST.thin * smiling) * fuller;
 	return {
 		parts,
 		half: H,
-		upper: MOUTH_REST.upper * 2 * H * (1 - MOUTH_REST.thin * smiling),
-		lower: MOUTH_REST.lower * 2 * H * (1 - MOUTH_REST.thin * smiling),
+		upper: MOUTH_REST.upper * tall,
+		lower: MOUTH_REST.lower * tall,
+		full: fuller,
 		lip: MOUTH_REST.lip,
 		tint: MOUTH_REST.tint,
 		at: {

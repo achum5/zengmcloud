@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { DEFAULT_JERSEY, DEFAULT_TEAM_COLORS } from "../../common/constants.ts";
 import { faceOverrides } from "../util/faceSvg.ts";
 import { usePortraitJersey } from "../util/portraitJerseys.ts";
-import { stubbleShave } from "../../common/stubbleShade.ts";
+import { stubbleShave, whiskerColor } from "../../common/stubbleShade.ts";
 import { completeFace } from "../../common/faceSlots.ts";
 import { Face } from "./Face.tsx";
 
@@ -44,7 +44,7 @@ export const MyFace = ({
 
 	// Stubble tinted to the hair (see stubbleShade). Keyed on the two inputs so
 	// a face facesjs has already merged the tint into does not re-render.
-	const shave = stubbleShave(stableFace?.head?.shave, stableFace?.hair?.color);
+	const shave = stubbleShave(stableFace?.head?.shave, whiskerColor(stableFace));
 
 	// The team's own jersey, if the league has a picture of it.
 	const pictured = usePortraitJersey(colors, jersey, plainJersey, season, tid);

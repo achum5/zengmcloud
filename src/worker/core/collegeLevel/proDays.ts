@@ -17,6 +17,7 @@ import {
 } from "./calendar.ts";
 import { PRO_SEASON_CALENDAR_DAYS } from "./schedule.ts";
 import { nbaCalendarLeague } from "../game/calendarTicks.ts";
+import { getDayDue } from "../game/dayDue.ts";
 import {
 	collegeDayDate,
 	isCollegeGid,
@@ -433,10 +434,19 @@ export const collegeDaysShownAs = (season: number, shown: number) => {
 // on (collegeOnly), that night alone. Undefined once the pro regular season
 // has no days left. `save`: a season started before the shared clock keeps the
 // map made for it (only where a day is played, not where a page is read).
-export const collegeClock = async ({ save }: { save?: boolean } = {}) => {
+//
+// A pro day with its games all played is still today until it has ended
+// (game/dayDue.ts): its college nights are played as it ends, so till then
+// they're tonight's, to watch or sim. `dayOver`: for the day's end itself,
+// that day as done and the next one as today.
+export const collegeClock = async ({
+	dayOver,
+	save,
+}: { dayOver?: boolean; save?: boolean } = {}) => {
 	const season = g.get("season");
 	const schedule = await seasonCore.getSchedule();
-	const proToday = schedule[0]?.day;
+	const due = dayOver ? undefined : await getDayDue();
+	const proToday = due?.day ?? schedule[0]?.day;
 	const proDate = schedule[0]?.date;
 	if (proToday === undefined) {
 		return;
@@ -478,7 +488,7 @@ export const collegeClock = async ({ save }: { save?: boolean } = {}) => {
 	// a pro day already played isn't one: it's played with that day's end,
 	// playCollegeDay.)
 	let collegeOnly: { night: number; date: string } | undefined;
-	if (map.dated && proDate !== undefined) {
+	if (map.dated && proDate !== undefined && !due) {
 		let first = Infinity;
 		for (const game of await idb.cache.collegeSchedule()) {
 			first = Math.min(first, game.day);

@@ -481,7 +481,8 @@ in by the floor's splice. Turnovers stay the director's.
 
 The same game on every device: the sums are float32, every product and sum
 rounded the same way, by the SIMD kernel (`lin.wat`) or the plain version
-beside it, which agree to the bit (see `nets.test.ts`, `../sameMath.ts`).
+beside it, which agree to the bit (see `nets.test.ts`, `../sameMath.ts`). So are
+the sums each man's thousand moves are scored by (`score.wat`, `scoreSums.ts`).
 
 The weights come as one float16 blob, `public/img/possessions/engine.bin`: a
 u32 length, a JSON manifest (each array's name, shape and offset, and the

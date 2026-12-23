@@ -32,10 +32,16 @@ export type PayloadPart = {
 	rest: SyncChange[];
 };
 
-// A change as it goes up: a record carrying a patch (fieldPaths.ts PatchSet)
-// goes as the patch alone. The outbox keeps it whole.
+// A change as it goes up: a player carrying a patch (fieldPaths.ts PatchSet)
+// goes as the patch alone. The outbox keeps it whole. The other records a sim
+// keeps a patch of (changeTracker.ts SIM_BASE_STORES) are few and small, and go
+// whole, so each one that goes up puts every copy right again.
 export const wireChange = (change: SyncChange): unknown => {
 	if (change.type === "put" && change.patch !== undefined) {
+		if (change.store !== "players") {
+			const { patch: _patch, ...whole } = change;
+			return whole;
+		}
 		return {
 			store: change.store,
 			id: change.id,

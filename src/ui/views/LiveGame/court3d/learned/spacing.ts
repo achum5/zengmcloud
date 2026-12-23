@@ -59,6 +59,22 @@ export const cellPlaces = (n: number, ny: number, gw: number): Uint8Array => {
 	return cells.at;
 };
 
+// The middle of each of n spots, ny of them across the floor, gw ft square.
+let middles: { key: number; x: Float64Array; y: Float64Array } | undefined;
+export const cellMiddles = (n: number, ny: number, gw: number) => {
+	const key = n * 1000 + ny * 10 + gw;
+	if (middles?.key !== key) {
+		const x = new Float64Array(n);
+		const y = new Float64Array(n);
+		for (let c = 0; c < n; c++) {
+			x[c] = (Math.floor(c / ny) + 0.5) * gw;
+			y[c] = ((c % ny) + 0.5) * gw;
+		}
+		middles = { key, x, y };
+	}
+	return middles;
+};
+
 // TODAY'S FLOOR. Every net here learned from 2015-16, when a man took 28 of
 // 100 shots from three; the league's take 42 now. What moves with that is
 // where men stand: the ones who shoot more threes than their ratings said

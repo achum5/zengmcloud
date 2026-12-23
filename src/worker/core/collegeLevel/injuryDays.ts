@@ -156,7 +156,7 @@ const loadCollegeGamesOut = async (
 				openAfter: last,
 			});
 	}
-	const from = next ?? (await collegeClock())?.proToday;
+	const from = next ?? (await collegeClock({ dayOver: true }))?.proToday;
 	if (from === undefined) {
 		return NONE;
 	}

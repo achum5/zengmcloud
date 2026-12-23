@@ -50,20 +50,34 @@ service cloud.firestore {
     }
 
     // The version pointer is the whole protocol: one integer that every change
-    // claims by compare-and-set. It only ever moves FORWARD - the client
-    // refuses a commit whose base has moved, so a lower version can only come
-    // from a device running stale code, a zombie writer that woke up late, or
-    // someone editing the room by hand. Any of those rewinds the league for
-    // everyone, so the rule refuses it outright rather than trusting the
-    // client's own check.
+    // claims by compare-and-set. It only ever moves FORWARD, ONE STEP AT A TIME,
+    // and only with that version's change saved behind it (the first chunk of
+    // it, written in the same transaction). Every device applies exactly the
+    // version after the one it has, so:
+    // - a lower version (stale code, a zombie writer that woke up late, or
+    //   someone editing the room by hand) would rewind the league for everyone;
+    // - a jump ahead, or a step with nothing behind it, would have every device
+    //   waiting for versions that will never come: the room locked for good, by
+    //   one bad write from anybody with its code.
     //
-    // `>=`, not `>`, and that matters: on an update `request.resource.data` is
-    // the document as it WILL BE, so a partial write that never mentions
-    // `version` (committing a checkpoint stamps only the checkpoint fields)
-    // compares the current version against itself. Tightening this to `>` would
-    // refuse every checkpoint in the room.
-    function versionNeverGoesBackwards() {
-      return request.resource.data.version >= resource.data.version;
+    // The same version again is allowed, and that matters: on an update
+    // `request.resource.data` is the document as it WILL BE, so a partial write
+    // that never mentions `version` (committing a checkpoint stamps only the
+    // checkpoint fields) compares the current version against itself.
+    function versionStepsByOne(code) {
+      let next = request.resource.data.version;
+      let current = resource.data.version;
+      return next == current
+        || (next == current + 1 && versionIsSaved(code, next));
+    }
+    // A room's first pointer: version 0, which has no change to it - or
+    // version 1, by a device that found none.
+    function versionStarts(code) {
+      let first = request.resource.data.version;
+      return first == 0 || (first == 1 && versionIsSaved(code, first));
+    }
+    function versionIsSaved(code, version) {
+      return existsAfter(/databases/$(database)/documents/leagues/$(code)/control/$('v2delta_' + string(int(version)) + '_0'));
     }
 
     // The schedule-day fence (simDayClaimPolicy.ts) is a claim AND a record of
@@ -99,10 +113,11 @@ service cloud.firestore {
       // delta and checkpoint chunks it points at).
       match /control/{docId} {
         allow read: if signedIn();
-        allow create: if signedIn() && stampedByMe();
+        allow create: if signedIn() && stampedByMe()
+                      && (docId != 'v2state' || versionStarts(code));
         allow update: if signedIn()
                       && (stampedByMe() || onlyMarksGamesDone(docId))
-                      && (docId != 'v2state' || versionNeverGoesBackwards());
+                      && (docId != 'v2state' || versionStepsByOne(code));
         // Housekeeping: superseded checkpoint generations, spent delta chunks,
         // and a finished broadcast's payload are cleaned up by whoever wrote
         // them next.
