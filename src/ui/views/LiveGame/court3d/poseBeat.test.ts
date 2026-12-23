@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { PlayerState } from "./evaluate.ts";
-import { joinPoseBeat, makeShown, turnBetween } from "./poseBeat.ts";
+import {
+	APART_EVERY,
+	joinPoseBeat,
+	makeShown,
+	turnBetween,
+} from "./poseBeat.ts";
+import type { Moment } from "./scene.ts";
 
 const FRAME = 1000 / 60;
 const man = (pid: number, x: number, yaw = 0) =>
@@ -21,16 +27,24 @@ const run = (asked: number[]) => (t: number) => {
 
 describe("how often a game's men are worked out", () => {
 	const frames = (beats: ReturnType<typeof joinPoseBeat>[], n: number) => {
-		const out: { every: number; turn: boolean }[][] = [];
+		const out: ReturnType<(typeof beats)[number]["at"]>[][] = [];
 		for (let i = 0; i < n; i++) {
 			out.push(beats.map((b) => b.at(1000 + i * FRAME)));
 		}
 		return out;
 	};
 
-	it("is every frame, for a game on its own", () => {
-		const beat = joinPoseBeat(true);
+	it("is every frame on a computer, for a game on its own", () => {
+		const beat = joinPoseBeat(false);
 		expect(frames([beat], 5).every(([a]) => a!.every === 1)).toBe(true);
+		beat.leave();
+	});
+
+	it("is every other on a phone, its two halves apart", () => {
+		const beat = joinPoseBeat(true);
+		expect(
+			frames([beat], 5).every(([a]) => a!.every === APART_EVERY && a!.apart),
+		).toBe(true);
 		beat.leave();
 	});
 
@@ -74,11 +88,15 @@ describe("how often a game's men are worked out", () => {
 		}
 	});
 
-	it("goes back to every frame once the others are gone", () => {
+	it("has its two halves apart again once the others are gone", () => {
 		const beats = [joinPoseBeat(true), joinPoseBeat(true)];
-		frames(beats, 4);
+		expect(
+			frames(beats, 4)
+				.at(-1)!
+				.some((b) => b.apart),
+		).toBe(false);
 		beats[1]!.leave();
-		expect(beats[0]!.at(1000 + 60 * FRAME).every).toBe(1);
+		expect(beats[0]!.at(1000 + 60 * FRAME).apart).toBe(true);
 		beats[0]!.leave();
 	});
 });
@@ -178,6 +196,90 @@ describe("between two moments", () => {
 		shown.show(0, 0, { ...how, turn: true }, work);
 		const b = shown.show(FRAME, FRAME, { ...how, turn: true }, work);
 		expect(b.moment.players[0]!.x).toBe(40);
+	});
+});
+
+describe("one game on a phone, its two halves on a frame each", () => {
+	const how = { every: APART_EVERY, turn: true, cold: false, apart: true };
+
+	it("works them out on the one frame and has them to pose on the next", () => {
+		const asked: number[] = [];
+		const shown = makeShown<undefined>();
+		const work = run(asked);
+		shown.show(0, 0, { ...how, cold: true }, work);
+		// (Which one is on its way to on each frame, and whether it was worked
+		// out on it.)
+		const was: { n: number; worked: boolean; part: number }[] = [];
+		for (let i = 1; i <= 24; i++) {
+			const had = asked.length;
+			const b = shown.show(i * FRAME, FRAME, how, work);
+			was.push({ n: b.n, worked: asked.length > had, part: b.part });
+			expect(b.moment.players[0]!.x).toBeCloseTo(i * FRAME * 0.02, 6);
+		}
+		const late = was.slice(6);
+		for (const [i, f] of late.entries()) {
+			const fresh = i > 0 && f.n !== late[i - 1]!.n;
+			// (New to pose: nobody worked out on that frame.)
+			expect(fresh && f.worked).toBe(false);
+			if (i > 0) {
+				expect(f.worked).not.toBe(late[i - 1]!.worked);
+			}
+		}
+	});
+
+	it("works each one out while the game is run through quick, then not", () => {
+		const asked: number[] = [];
+		const shown = makeShown<undefined>();
+		const work = run(asked);
+		let at = 0;
+		const go = (n: number, step: number) => {
+			const had = asked.length;
+			for (let i = 0; i < n; i++) {
+				at += step;
+				const b = shown.show(at, step, how, work);
+				expect(b.moment.players[0]!.x).toBeCloseTo(at * 0.02, 6);
+			}
+			return asked.length - had;
+		};
+		shown.show(0, 0, { ...how, cold: true }, work);
+		go(10, 60);
+		expect(go(20, 60)).toBe(20);
+		go(10, FRAME);
+		expect(go(20, FRAME)).toBeLessThanOrEqual(11);
+	});
+
+	it("is no more work for frames unevenly spaced, or one come late", () => {
+		const asked: number[] = [];
+		const shown = makeShown<undefined>();
+		const work = run(asked);
+		let at = 0;
+		for (let i = 0; i < 60; i++) {
+			const step = i % 20 === 19 ? 2 * FRAME : i % 3 === 0 ? 16 : 17;
+			at += step;
+			const b = shown.show(at, step, how, work);
+			expect(Math.abs(b.moment.players[0]!.x - at * 0.02)).toBeLessThan(0.05);
+		}
+		expect(asked.length).toBeLessThanOrEqual(38);
+	});
+
+	it("has the ball where it is itself, not across the corners of its path", () => {
+		const shown = makeShown<undefined>();
+		const bounce = (t: number) => Math.abs(Math.sin(t / 60)) * 3;
+		const work = (t: number) => ({
+			moment: {
+				t,
+				players: [man(1, t * 0.02)],
+				ball: { x: 0, y: 0, z: bounce(t) },
+			},
+			works: undefined,
+			crew: [],
+			ballAlone: (at: number) =>
+				({ x: 0, y: 0, z: bounce(at) }) as Moment["ball"],
+		});
+		for (let i = 0; i < 40; i++) {
+			const b = shown.show(i * FRAME, i === 0 ? 0 : FRAME, how, work);
+			expect(b.moment.ball.z).toBeCloseTo(bounce(i * FRAME), 6);
+		}
 	});
 });
 

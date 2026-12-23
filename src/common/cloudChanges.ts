@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1976,
+		n: 1977,
 		date: "2026-12-23",
 		text: "3D games: defenders who start close to a jump shooter come out at him like NBA defenders too. They keep their speed all the way to the shot and run on past him more often, instead of pulling up in front of him. And while the pass is still on its way to an open shooter, the man guarding him no longer heads back early.",
+	},
+	{
+		n: 1976,
+		date: "2026-12-23",
+		text: "3D games run lighter on phones. The page now does about a fifth less work on every frame, so there is more room before it stutters, and players move a touch smoother between frames. Something that could make Safari stop and wait in the middle of every frame is gone too.",
 	},
 	{
 		n: 1975,

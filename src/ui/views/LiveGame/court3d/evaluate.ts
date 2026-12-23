@@ -848,7 +848,7 @@ const lastBallAt = (list: readonly BallSeg[], t: number): number => {
 	ballSeenAt = lastT0(list, t);
 	return ballSeenAt;
 };
-const ballIndexAt = (tl: CourtTimeline, t: number): number =>
+export const ballIndexAt = (tl: CourtTimeline, t: number): number =>
 	Math.max(0, lastBallAt(tl.ball, t));
 const ballSegAt = (tl: CourtTimeline, t: number): BallSeg | undefined =>
 	tl.ball[ballIndexAt(tl, t)];
@@ -1900,6 +1900,8 @@ const hashI32 = new Int32Array(hashF64.buffer);
 const frameTables: SpotTable[] = [];
 const frameMen: Track[] = [];
 let frameFrom = -1;
+// (Which of them it is: for what is looked over once in each.)
+let frameNo = 0;
 const frameTableOf = (tr: Track): SpotTable | undefined => {
 	for (let i = frameFrom; i < frameMen.length; i++) {
 		if (frameMen[i] === tr) {
@@ -1928,6 +1930,9 @@ const framesTablesEnd = (mark: number): void => {
 export const inOneFrame = <T>(f: () => T): T => {
 	const was = frameFrom;
 	const mark = frameTables.length;
+	if (was < 0) {
+		frameNo += 1;
+	}
 	frameFrom = mark;
 	try {
 		return f();
@@ -21576,8 +21581,16 @@ export const ballFaceAt = (tl: CourtTimeline, t: number): number => {
 // round. For each piece of its timeline, the way it faces as the piece
 // takes it, and - in a man's hands - how far round from the way he faces
 // it is; worked out as far as asked, and kept as long as the pieces stand.
-// (`warm`: as far as warmFaces has looked.)
-type Faces = { segs: BallSeg[]; inn: number[]; off: number[]; warm: number };
+// (`warm`: as far as warmFaces has looked. `sure`, `in`: its pieces are the
+// timeline's as far as this one, seen in this frame - see inOneFrame.)
+type Faces = {
+	segs: BallSeg[];
+	inn: number[];
+	off: number[];
+	warm: number;
+	sure: number;
+	in: number;
+};
 const facesMemo = new WeakMap<CourtTimeline, Faces>();
 // Before anybody has had it.
 const FIRST_FACE = 0.6;
@@ -21595,13 +21608,20 @@ export const facingAt = (tl: CourtTimeline, pid: number, t: number): number => {
 const facesOf = (tl: CourtTimeline): Faces => {
 	let f = facesMemo.get(tl);
 	if (!f) {
-		f = { segs: [], inn: [], off: [], warm: 0 };
+		f = { segs: [], inn: [], off: [], warm: 0, sure: -1, in: -1 };
 		facesMemo.set(tl, f);
 	}
 	return f;
 };
 const facesTo = (tl: CourtTimeline, i: number): Faces => {
 	const f = facesOf(tl);
+	if (frameFrom >= 0 && !staging) {
+		if (f.in === frameNo && i <= f.sure && f.segs[i] !== undefined) {
+			return f;
+		}
+		f.sure = f.in === frameNo ? Math.max(f.sure, i) : i;
+		f.in = frameNo;
+	}
 	// (Pieces changed since - the game staged further on: worked out again
 	// from the first of them.)
 	let had = f.segs.length;
@@ -21787,6 +21807,8 @@ export const carryFaces = (
 		inn: f.inn.slice(0, n),
 		off: f.off.slice(0, n),
 		warm: n,
+		sure: -1,
+		in: -1,
 	});
 };
 
