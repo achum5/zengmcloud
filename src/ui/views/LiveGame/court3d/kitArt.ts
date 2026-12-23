@@ -799,9 +799,14 @@ export const templateSeen = (): Uint8Array => {
 // fillPast), and his trim is the game's, drawn along his jersey's own
 // edges (see sculptGl.ts torsoAt) - its bands as the trim swatch has them,
 // or the picture's own trim's, with that swatch left clear.
-const laidBy = (art: KitArt, fill: typeof fillPast): Uint8ClampedArray => {
+const laidBy = (
+	art: KitArt,
+	fill: typeof fillPast,
+): Uint8ClampedArray<ArrayBuffer> => {
 	const s = art.scale;
-	const data = art.data.slice(0, ART_W * s * ART_H * s * 4);
+	const data = new Uint8ClampedArray(
+		art.data.subarray(0, ART_W * s * ART_H * s * 4),
+	);
 	const seen = templateSeen();
 	const own = art.fit?.trim === "picture";
 	if (own && !art.trim) {
@@ -824,6 +829,10 @@ const once = (fill: typeof fillPast) => {
 	};
 };
 export const laidPixels = once((...on) => fillPast(...on));
+// ... made each time it is asked for, and not kept (5 MB a uniform): for what
+// is painted from it once.
+export const laidAnew = (art: KitArt): Uint8ClampedArray<ArrayBuffer> =>
+	laidBy(art, fillPast);
 // ... each pixel's color times how much of it there is (see sculptGl.ts
 // artTexImage). Made each time it is asked for, neither it nor what it is
 // made from kept: it is only ever sent to the card, once a card (10 MB a
@@ -1264,13 +1273,44 @@ export const kitArtsFor = async (
 				return undefined;
 			}
 			try {
-				return kitArtOf(await loadKitPicture(urls![id]!), id);
+				return await sharedArt(urls![id]!, id);
 			} catch {
 				return undefined;
 			}
 		}),
 	);
 	return [made[0], made[1]];
+};
+
+// (One picture wanted twice at once - the men in it and the jerseys on their
+// hangers -, or again while any of it is still up: read once, the same one
+// for both. Megabytes each, so kept by nothing here once nobody has it.)
+const artsMade = new Map<string, WeakRef<KitArt>>();
+const artsComing = new Map<string, Promise<KitArt | undefined>>();
+const sharedArt = (
+	url: string,
+	id: string,
+): Promise<KitArt | undefined> | KitArt | undefined => {
+	const had = artsMade.get(id)?.deref();
+	if (had) {
+		return had;
+	}
+	let coming = artsComing.get(id);
+	if (!coming) {
+		coming = loadKitPicture(url)
+			.then((img) => {
+				const art = kitArtOf(img, id);
+				if (art) {
+					artsMade.set(id, new WeakRef(art));
+				}
+				return art;
+			})
+			.finally(() => {
+				artsComing.delete(id);
+			});
+		artsComing.set(id, coming);
+	}
+	return coming;
 };
 
 // A loaded picture made into a KitArt (see kitArtFromPixels).

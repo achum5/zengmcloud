@@ -1596,7 +1596,7 @@ void torsoAt(float U_, float S, float F) {
 		c = uP[C_SHORTS].rgb;
 		if (wraps) {
 			c = artOver(WS0, U_, S, F, false, c);
-		} else if (!outfit) {
+		} else if (!outfit || shorts) {
 			c = mix(
 				c,
 				uP[C_STRIPE].rgb,
@@ -1805,7 +1805,8 @@ void torsoAt(float U_, float S, float F) {
 				// (Its hem ribbed.)
 				tone = -0.05 + 0.04 * sin(round * 90.0);
 			}
-			if (wraps && isJersey) {
+			// (Not over what he wears over it.)
+			if (wraps && isJersey && !outfit) {
 				c = artOver(WJ0, U_, S, F, false, c);
 			}
 			c = mix(c, band, soft);
@@ -1941,7 +1942,11 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 				r0.x * uP[FW].x + r0.z * uP[FW].z
 			);
 		}
-		vec3 c = mix(uP[C_SHORTS].rgb, uP[C_STRIPE].rgb, outfit ? 0.0 : striped);
+		vec3 c = mix(
+			uP[C_SHORTS].rgb,
+			uP[C_STRIPE].rgb,
+			outfit && garb != ${GARB.shorts} ? 0.0 : striped
+		);
 		if (uP[FLAG1].w > 0.5) {
 			vec3 a = l / ll;
 			vec3 x = vec3(-a.x * a.y, 1.0 - a.y * a.y, -a.z * a.y);

@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2007,
+		date: "2026-12-23",
+		text: "3D games: a player's whole body carries on from one move into the next. His hips no longer pop up or drop for a split second as he goes from a pass into a run, a run into a contest, or up off the floor for a jump.",
+	},
+	{
+		n: 2006,
+		date: "2026-12-23",
+		text: "3D cutscenes: players wear your team's own custom uniforms in the locker room now, home and road, instead of a plain version. The jerseys hanging in the stalls match too, and so do the shorts under their warm-up shirts, in games as well. Past seasons show the uniforms the team wore then.",
+	},
+	{
+		n: 2005,
+		date: "2026-12-23",
+		text: "Trade summaries: win shares after a trade count only what a player did as a pro. His college seasons were being added in, and what he did for his new team showed as 0. The same mix-up is fixed in redrafts, trivia, trading cards, game recaps, and the lists by college, country, jersey number and draft pick.",
+	},
+	{
 		n: 2004,
 		date: "2026-12-23",
 		text: "3D games: the sound is rebuilt so it's a full NBA arena, not a small gym. A big crowd all around you carries it, with the ball, the shoes and the shouts inside it instead of on top, and the arena's music plays during play with new beats and a real drum line.",

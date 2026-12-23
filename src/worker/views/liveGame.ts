@@ -408,11 +408,6 @@ export const boxScoreToLiveSim = async ({
 			if (!override && t.tid >= 0) {
 				try {
 					const team = await idb.cache.teams.get(t.tid);
-					// (This season's games only: a replay keeps its own, and an
-					// older game with none kept wears none.)
-					if (boxScore.season === g.get("season")) {
-						teamGear = team?.gear;
-					}
 					jerseyNow = team?.jersey;
 					// (A past season's, for a replay saved before replays kept
 					// their own.)
@@ -428,6 +423,9 @@ export const boxScoreToLiveSim = async ({
 					});
 					teamCourt = look.court;
 					jerseySkins = look.jerseySkins;
+					// (This season's games only: a replay keeps its own, and an
+					// older game with none kept wears none.)
+					teamGear = look.gear;
 				} catch {
 					// Court styling is cosmetic; fall back to defaults.
 				}
