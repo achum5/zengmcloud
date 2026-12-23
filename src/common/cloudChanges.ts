@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1886,
+		date: "2026-12-22",
+		text: "3D games: San Antonio plays in its own arena now, the real building level by level: its eight-sided bowl, the boxes and party rooms over the corners, the open end, and the scoreboard with four leaning screens and more tucked underneath. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1885,
 		date: "2026-12-22",
 		text: "3D games: defenders contest jump shots like NBA defenders. Whoever gets close to the shooter puts a hand up at the shot, and most of them leave their feet. Running out at a man who just caught it, they often come with a hand up too. Before, more than half just watched the shot go up.",
