@@ -50,6 +50,7 @@ export const PUSH: Partial<Record<AnimName, number>> = {
 	postUpSeal: 1,
 	postUpTarget: 1,
 	bump: 1,
+	getOver: 0.8,
 	// (Set, and held there: the other man comes to him.)
 	screen: 0.45,
 	screenChest: 0.45,

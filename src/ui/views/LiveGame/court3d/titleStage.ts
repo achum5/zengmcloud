@@ -8,7 +8,7 @@ import {
 import { COURT_W, dist, type Pt, type Pt3 } from "./geometry.ts";
 import { hash01 } from "./stepper.ts";
 import { mobPlaces, mobRows } from "./mob.ts";
-import { ANIMS, TROPHY_PASS, type AnimName } from "./poses.ts";
+import { ANIMS, JOY_LEAP, TROPHY_PASS, type AnimName } from "./poses.ts";
 import type { PlayerState } from "./evaluate.ts";
 import { TITLE_AT, type TitleStage } from "./titleTimes.ts";
 
@@ -30,7 +30,7 @@ import { TITLE_AT, type TitleStage } from "./titleTimes.ts";
 
 // THE STAGE (feet, on the floor): its edges, its height; the steps up each
 // end of it.
-export const STAGE = { x0: 32, x1: 62, y0: 16.5, y1: 31, z: 2.6 } as const;
+export const STAGE = { x0: 33, x1: 59, y0: 16.5, y1: 31, z: 2.6 } as const;
 export const STEPS = { wide: 4.5, y: 24, n: 3, run: 0.95 } as const;
 // The stand the trophy waits on, and its height.
 export const STAND = { x: 40.6, y: 29, z: 2.75, wide: 1.5 } as const;
@@ -95,10 +95,27 @@ type Plan = {
 	men: Map<number, Beat[]>;
 	crew: Map<number, Beat[]>;
 };
-// Leaping up and down with it, or an arm up to it, or both - his own way of
-// it, in turns, on and on to the end (and, held on the last of it, round
-// again: see roundAt).
-const LEAP_MS = 640;
+// Leaping up and down with it, or an arm up to it, or arm in arm with the men
+// beside him - his own way of it, in turns, on and on to the end (and, held on
+// the last of it, round again: see roundAt). His own leaps at his own pace; the
+// ones arm in arm all together, on the same beat (TOGETHER_MS).
+const TOGETHER_MS = 620;
+const leapMs = (pid: number) => 560 + 190 * hash01(pid, 612);
+const beatAfter = (t: number) => Math.ceil(t / TOGETHER_MS) * TOGETHER_MS;
+const together = (t: number, n: number, at: Pt, look: Pt): Beat[] => {
+	const t0 = beatAfter(t);
+	return [
+		...(t0 - t > 60 ? [beat(t, t0, at, look, "linkStand")] : []),
+		...again(
+			t0 - t > 60 ? t0 : t,
+			t0 + n * TOGETHER_MS,
+			TOGETHER_MS,
+			at,
+			look,
+			"linkLeap",
+		),
+	];
+};
 const mad = (
 	pid: number,
 	t0: number,
@@ -110,17 +127,25 @@ const mad = (
 	let t = t0;
 	for (let k = 0; t < TITLE_AT.end; k++) {
 		const u = hash01(pid * 7 + k, 611);
-		if (near ? u < 0.62 : u < 0.3) {
-			const t1 = Math.min(TITLE_AT.end, t + 1800 + u * 2400);
-			out.push(beat(t, t1, at, look, "reachIn"));
+		// (In next to him: a hand on it first, and most of the time.)
+		if (near ? k === 0 || u < 0.68 : u < 0.12) {
+			const t1 = Math.min(TITLE_AT.end, t + 2600 + u * 3200);
+			out.push(
+				beat(t, t1, at, look, "reachIn", pid % 3 === 0 ? { mirror: true } : {}),
+			);
 			t = t1;
-		} else if (u < 0.82) {
-			const n = 3 + Math.floor(u * 5);
-			out.push(...again(t, t + n * LEAP_MS, LEAP_MS, at, look, "joyLeap"));
-			t += n * LEAP_MS;
+		} else if (near ? u < 0.9 : u < 0.4) {
+			const n = 2 + Math.floor(u * 4);
+			const each = leapMs(pid);
+			out.push(...again(t, t + n * each, each, at, look, "joyLeap"));
+			t += n * each;
+		} else if (!near && u < 0.86) {
+			const all = together(t, 5 + Math.floor(u * 5), at, look);
+			out.push(...all);
+			t = all.at(-1)!.t1;
 		} else {
-			const t1 = t + 1500;
-			out.push(beat(t, t1, at, look, "celebrateBoth"));
+			const t1 = t + 1500 + 500 * u;
+			out.push(beat(t, t1, at, look, u < 0.93 ? "celebrateBoth" : "skyPoint"));
 			t = t1;
 		}
 	}
@@ -137,8 +162,8 @@ const planOf = (s: TitleStage): Plan => {
 	const A = TITLE_AT;
 	const men = new Map<number, Beat[]>();
 	const crew = new Map<number, Beat[]>();
-	// The rest of the team, stood in two rows across the back of it till the
-	// star has the trophy, then all in round him.
+	// The rest of the team, packed in behind the two of them shoulder to
+	// shoulder till the star has the trophy, then all in round him.
 	const rest = s.men.filter((pid) => pid !== s.star);
 	const rows = [Math.ceil(rest.length / 2), Math.floor(rest.length / 2)];
 	const stood = rest.map((_, i): Pt => {
@@ -146,8 +171,12 @@ const planOf = (s: TitleStage): Plan => {
 		const k = row === 0 ? i : i - rows[0]!;
 		const n = rows[row]!;
 		return {
-			x: STAR.x + 0.6 + (k - (n - 1) / 2) * 3.05 + (row ? 0.4 : 0),
-			y: (row === 0 ? 23.4 : 20) + hash01(i, 77) * 0.7,
+			x:
+				(COACH.x + STAR.x) / 2 +
+				(k - (n - 1) / 2) * 2.05 +
+				(row ? 0.35 : 0) +
+				(hash01(i, 78) - 0.5) * 0.3,
+			y: (row === 0 ? 24.95 : 22.9) + hash01(i, 77) * 0.3,
 		};
 	});
 	const from = [COACH, ...stood];
@@ -160,12 +189,14 @@ const planOf = (s: TitleStage): Plan => {
 	mobPlaces(
 		STAR,
 		first.map((i) => from[i]!),
+		true,
 	).forEach((q, k) => {
 		at[first[k]!] = q;
 	});
 	mobRows(
 		STAR,
 		later.map((i) => from[i]!),
+		true,
 	).forEach((q, k) => {
 		at[later[k]!] = q;
 	});
@@ -178,67 +209,107 @@ const planOf = (s: TitleStage): Plan => {
 	const inTo = (pid: number, a: Pt, b0: Pt, t: number): Beat[] => {
 		const b = onIt(b0);
 		const d = dist(a, b);
+		const near = dist(b, STAR) < 3;
+		if (d < 0.4) {
+			return mad(pid, t, a, STAR, near);
+		}
+		// (A step or two: up and down as he comes in on him, not walked over.)
+		if (d < 5.5) {
+			const each = leapMs(pid);
+			const n = Math.ceil(d / 2.4);
+			const on = (k: number): Pt => ({
+				x: a.x + ((b.x - a.x) * k) / n,
+				y: a.y + ((b.y - a.y) * k) / n,
+			});
+			return [
+				...Array.from({ length: n }, (_, k) =>
+					beat(t + k * each, t + (k + 1) * each, on(k), STAR, "joyLeap", {
+						to: on(k + 1),
+						hop: [JOY_LEAP.off, JOY_LEAP.land],
+					}),
+				),
+				...mad(pid, t + n * each, b, STAR, near),
+			];
+		}
 		const t1 = t + Math.max(300, (d / WALKS) * 1000);
-		return d < 0.4
-			? mad(pid, t, a, STAR, true)
-			: [
-					{ t0: t, t1, at: a, to: b, yaw: yawTo(a, b), anim: "walk" },
-					...mad(pid, t1, b, STAR, dist(b, STAR) < 4),
-				];
+		return [
+			{ t0: t, t1, at: a, to: b, yaw: yawTo(a, b), anim: "walk" },
+			...mad(pid, t1, b, STAR, near),
+		];
 	};
 	rest.forEach((pid, i) => {
 		const q = stood[i]!;
 		const u = (k: number) => hash01(pid * 3 + k, 95);
 		const set = A.crowd + u(0) * 700;
+		// (Two or three next to each other, arm in arm through all of it.)
+		const row = i < rows[0]! ? 0 : 1;
+		const pals = hash01(row * 10 + Math.floor((i - row * rows[0]!) / 3), 96);
+		const arms = pals < 0.62;
+		const up = A.coachLift + 150 + u(4) * 450;
+		const down = A.coachDown + u(5) * 500;
+		const by = dist(q, COACH) < 3.4;
+		const each = leapMs(pid);
+		const t1 = 2600 + u(1) * 1500;
 		men.set(pid, [
-			// Clapping, or stood taking it in, as it is said.
-			beat(0, 2600 + u(1) * 1500, q, FRONT, u(2) < 0.6 ? "clap" : "easy"),
-			beat(2600 + u(1) * 1500, A.pick + 600, q, COMM, "easy"),
-			beat(A.pick + 600, A.coachLift + 250, q, COACH, "clap"),
-			...(u(3) < 0.5
-				? again(
-						A.coachLift + 250 + u(4) * 250,
-						A.coachDown + u(5) * 500,
-						LEAP_MS,
-						q,
-						COACH,
-						"joyLeap",
-					)
+			// Arm in arm, clapping, or stood taking it in, as it is said.
+			...(arms
+				? [beat(0, A.pick + 600 + u(1) * 900, q, FRONT, "linkStand")]
 				: [
-						beat(
-							A.coachLift + 250 + u(4) * 250,
-							A.coachDown + u(5) * 500,
-							q,
-							COACH,
-							u(6) < 0.5 ? "celebrateBoth" : "reachIn",
-						),
+						beat(0, t1, q, FRONT, u(2) < 0.6 ? "photoClap" : "easy"),
+						beat(t1, A.pick + 600 + u(1) * 900, q, COMM, "easy"),
 					]),
-			beat(A.coachDown + u(5) * 500, set, q, STAR, "clap"),
+			beat(A.pick + 600 + u(1) * 900, up, q, COACH, "photoClap"),
+			...(by
+				? [beat(up, down, q, COACH, "reachIn")]
+				: arms
+					? together(up, Math.round((down - up) / TOGETHER_MS), q, COACH)
+					: u(3) < 0.6
+						? again(up, down, each, q, COACH, "joyLeap")
+						: [beat(up, down, q, COACH, "celebrateBoth")]),
+			beat(
+				arms && !by
+					? beatAfter(up) + Math.round((down - up) / TOGETHER_MS) * TOGETHER_MS
+					: down,
+				set,
+				q,
+				STAR,
+				arms && u(6) < 0.5 ? "linkStand" : "photoClap",
+			),
 			...inTo(pid, q, at[i + 1]!, set),
 		]);
 	});
 	men.set(s.star, [
 		beat(0, A.pick, STAR, FRONT, "easy"),
-		beat(A.pick, A.coachLift + 300, STAR, COACH, "clap"),
+		beat(A.pick, A.coachLift + 300, STAR, COACH, "photoClap"),
 		...again(
 			A.coachLift + 300,
 			A.coachDown - 300,
-			LEAP_MS,
+			leapMs(s.star),
 			STAR,
 			COACH,
 			"joyLeap",
 		),
-		beat(A.coachDown - 300, A.pass, STAR, COACH, "clap"),
+		beat(A.coachDown - 300, A.pass, STAR, COACH, "photoClap"),
 		beat(A.pass, A.pass + PASS_MS, STAR, COACH, "trophyTake"),
 		beat(A.pass + PASS_MS, A.starLift, STAR, FRONT, "trophyHold", {
 			turn: 500,
 		}),
 		beat(A.starLift, A.starLift + LIFT_MS, STAR, FRONT, "trophyLift"),
-		beat(A.starLift + LIFT_MS, FOREVER, STAR, FRONT, "trophyHigh"),
+		// (Shown to the whole building: to one end of it, the other, the front.)
+		...[0, 2900, 5200, 7900].map((t, k, all) =>
+			beat(
+				A.starLift + LIFT_MS + t,
+				k < all.length - 1 ? A.starLift + LIFT_MS + all[k + 1]! : FOREVER,
+				STAR,
+				[FRONT, { x: 15, y: 62 }, { x: 78, y: 64 }, FRONT][k]!,
+				"trophyHigh",
+				{ turn: 1100 },
+			),
+		),
 	]);
 	const coach = -11 - s.side;
 	crew.set(coach, [
-		beat(0, A.turn, COACH, COMM, "clap"),
+		beat(0, A.turn, COACH, COMM, "photoClap"),
 		beat(A.turn, A.give, COACH, COMM, "easy"),
 		beat(A.give, A.give + PASS_MS, COACH, COMM, "trophyTake"),
 		beat(A.give + PASS_MS, A.coachLift, COACH, FRONT, "trophyHold", {
@@ -258,7 +329,7 @@ const planOf = (s: TitleStage): Plan => {
 		beat(A.pick, A.pick + PICK_MS, COMM, FRONT, "trophyPick"),
 		beat(A.pick + PICK_MS, A.give, COMM, COACH, "trophyHold", { turn: 600 }),
 		beat(A.give, A.give + PASS_MS, COMM, COACH, "trophyGive"),
-		beat(A.give + PASS_MS, FOREVER, COMM, COACH, "clap"),
+		beat(A.give + PASS_MS, FOREVER, COMM, COACH, "photoClap"),
 	]);
 	crew.set(HOST_PID, [
 		beat(0, A.pick, HOST, COMM, "mic"),
@@ -312,17 +383,20 @@ export const titleDipAt = (tl: { title?: TitleStage }, t: number): number => {
 	return Math.max(0, 1 - (d < 0 ? -d / DIP_IN_MS : d / DIP_OUT_MS));
 };
 
+// (How high: by himself; arm in arm, all of them alike.)
 const LEAP_UP = 1.15;
+const LINK_UP = 0.5;
 const leapt = (st: PlayerState): PlayerState => {
-	if (st.anim !== "joyLeap") {
+	const link = st.anim === "linkLeap";
+	if (st.anim !== "joyLeap" && !link) {
 		return st;
 	}
 	// (Off the floor and back onto it, as anything thrown up is.)
-	const k = (st.phase - 0.32) / (0.8 - 0.32);
+	const k = (st.phase - JOY_LEAP.off) / (JOY_LEAP.land - JOY_LEAP.off);
 	if (k <= 0 || k >= 1) {
 		return st;
 	}
-	const high = LEAP_UP * (0.65 + 0.35 * hash01(st.pid, 31));
+	const high = link ? LINK_UP : LEAP_UP * (0.5 + 0.5 * hash01(st.pid, 31));
 	const up = 4 * k * (1 - k) * high;
 	return { ...st, z: st.z + up, aloft: 1 };
 };
@@ -409,8 +483,11 @@ export const trophyWith = (s: TitleStage, t: number): Holding => {
 };
 
 // THE CAMERAS on it, each till so far in: out wide on all of it; in on the
-// commissioner with it; low, on the coach lifting it; close on the two of
-// them; low again and in, on the man himself; and round it, out wide.
+// commissioner with it; on a long lens from across the floor,
+// level with it, on the coach lifting it; close on the two of them; the long
+// lens again and in, on the man himself (as it is shown on television, the
+// crowd down in the dark behind him - and nothing of the upper stands in it to
+// draw); and round it, out wide.
 type Shot = {
 	till: number;
 	from: Pt3;
@@ -419,6 +496,9 @@ type Shot = {
 	wide: [number, number];
 	// (On a phone: this much of it across.)
 	narrow: number;
+	// On a long lens (see gpu/focus.ts): the building behind them out of
+	// focus - or whoever is behind the two of them as well.
+	deep?: "all" | "two";
 };
 const M = STAR.x;
 const SHOTS: readonly Shot[] = [
@@ -443,17 +523,19 @@ const SHOTS: readonly Shot[] = [
 		],
 		wide: [13.5, 11.5],
 		narrow: 0.8,
+		deep: "all",
 	},
 	{
 		till: TITLE_AT.pass - 300,
-		from: { x: 46.5, y: 45, z: 4.1 },
-		to: { x: 45.6, y: 43, z: 3.8 },
+		from: { x: 38.5, y: 66, z: 7.6 },
+		to: { x: 39.4, y: 65, z: 7.3 },
 		look: [
-			{ x: COACH.x, y: 26, z: 7.7 },
-			{ x: COACH.x, y: 26, z: 8.2 },
+			{ x: COACH.x + 0.2, y: 26.4, z: 7.6 },
+			{ x: COACH.x + 0.2, y: 26.4, z: 8 },
 		],
-		wide: [18, 15.5],
-		narrow: 0.7,
+		wide: [16.5, 14],
+		narrow: 0.92,
+		deep: "all",
 	},
 	{
 		till: TITLE_AT.starLift - 250,
@@ -464,18 +546,20 @@ const SHOTS: readonly Shot[] = [
 			{ x: 46.8, y: 27, z: 7 },
 		],
 		wide: [11, 9.6],
-		narrow: 0.82,
+		narrow: 1.08,
+		deep: "two",
 	},
 	{
 		till: TITLE_AT.starLift + 5400,
-		from: { x: M - 1, y: 46.5, z: 3.9 },
-		to: { x: M + 0.6, y: 42.5, z: 3.7 },
+		from: { x: M + 5, y: 68, z: 7.2 },
+		to: { x: M + 2.6, y: 66, z: 6.8 },
 		look: [
-			{ x: M, y: 26, z: 8.1 },
-			{ x: M, y: 26, z: 8.7 },
+			{ x: M, y: 26.6, z: 7.8 },
+			{ x: M, y: 26.6, z: 8.45 },
 		],
-		wide: [21, 15],
-		narrow: 0.7,
+		wide: [18, 14],
+		narrow: 0.92,
+		deep: "all",
 	},
 	{
 		till: Infinity,
@@ -497,7 +581,7 @@ export const titleCam = (
 	s: TitleStage,
 	t: number,
 	narrow: boolean,
-): { cam: Cam; from: number } => {
+): { cam: Cam; from: number; deep?: "all" | "two" } => {
 	const u = Math.max(0, t - s.t0);
 	const i = SHOTS.findIndex((x) => u < x.till);
 	const shot = SHOTS[i]!;
@@ -518,7 +602,60 @@ export const titleCam = (
 				(narrow ? shot.narrow : 1),
 		},
 		from: s.t0 + t0,
+		...(shot.deep ? { deep: shot.deep } : {}),
 	};
+};
+
+// Who of them (`all`) is in focus, on a long lens: everybody - or the two of
+// them, and whoever is nearer the camera than they are, or hardly further,
+// any time in it: worked out once for all of it, so that nobody shifting on
+// his feet turns sharp or soft before our eyes.
+const AS_NEAR = 1.2;
+const nearTwo = new WeakMap<TitleStage, ReadonlySet<number>>();
+const nearOf = (s: TitleStage): ReadonlySet<number> => {
+	let on = nearTwo.get(s);
+	if (!on) {
+		const near = new Set<number>();
+		const i = SHOTS.findIndex((x) => x.deep === "two");
+		const from = SHOTS[i - 1]!.till;
+		const { till } = SHOTS[i]!;
+		const two = [-11 - s.side, s.star];
+		for (let k = 0; k < 8; k++) {
+			const t = s.t0 + from + ((till - from) * (k + 0.5)) / 8;
+			const { at, look } = titleCam(s, t, false).cam;
+			const l = Math.hypot(look.x - at.x, look.y - at.y);
+			const far = (p: { x: number; y: number }) =>
+				((p.x - at.x) * (look.x - at.x) + (p.y - at.y) * (look.y - at.y)) / l;
+			const { men, crew } = titleCast(s, t, []);
+			const all = [...men, ...crew];
+			const most =
+				Math.max(...all.filter((p) => two.includes(p.pid)).map(far)) + AS_NEAR;
+			for (const p of all) {
+				if (far(p) <= most) {
+					near.add(p.pid);
+				}
+			}
+		}
+		on = near;
+		nearTwo.set(s, on);
+	}
+	return on;
+};
+export const titleFocus = (
+	s: TitleStage,
+	deep: "all" | "two" | undefined,
+	all: readonly { pid: number }[],
+	press: readonly number[] = [],
+): number[] | undefined => {
+	if (!deep) {
+		return undefined;
+	}
+	const pids = all.map((p) => p.pid);
+	if (deep === "all") {
+		return pids;
+	}
+	const near = nearOf(s);
+	return pids.filter((pid) => near.has(pid) || press.includes(pid));
 };
 
 // THE HOUSE LIGHTS: how far down they are (0 up, 1 down), and up a little

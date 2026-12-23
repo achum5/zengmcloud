@@ -1733,15 +1733,20 @@ const LOSE_ACT = 300;
 // THE MAN A SCREEN IS SET ON, AND THE HIT. Of the other side, the man a
 // screener comes nearest in the frames he is set (from j0 to j1): where he
 // is as they meet, when (the frames' own time), how near, how fast he was
-// coming at him over the HIT_LOOK ms before, and where the screener is. Run into it - middles within HIT_GAP ft, closing at
-// HIT_CLOSE ft/s or more - he takes the hit: knocked back a step, the
-// shoulder down and on round it (poses.ts bump), from HIT_LEAD ms before
-// they meet to HIT_ON after, as the director's screens have it.
-const HIT_GAP = 2;
-const HIT_CLOSE = 2;
-const HIT_LOOK = 200;
-const HIT_LEAD = 60;
-const HIT_ON = 360;
+// coming at him over the HIT_LOOK ms before, and where the screener is.
+// Coming by it - middles within HIT_GAP ft, closing at HIT_CLOSE ft/s or more
+// - he gets over it: turned side on to the screener to go by him thin, the
+// near arm up over him, his eyes on the man he is chasing (poses.ts getOver),
+// from HIT_LEAD ms before they meet to HIT_ON after.
+const HIT_GAP = 2.6;
+const HIT_CLOSE = 1.5;
+const HIT_LOOK = 400;
+const HIT_LEAD = 280;
+const HIT_ON = 420;
+// (His man: the one of the screener's side nearest him HIS_MAN ms before, not
+// the screener - looked at where he is LOOKS_ON ms after they meet.)
+const HIS_MAN = 700;
+const LOOKS_ON = 350;
 type ScreenHit = {
 	pid: number;
 	t: number;
@@ -1750,6 +1755,8 @@ type ScreenHit = {
 	d: number;
 	close: number;
 	at: Pt;
+	// Where the man he is chasing goes, if there is one.
+	after?: Pt;
 };
 const screenMet = (
 	tl: CourtTimeline,
@@ -1792,10 +1799,52 @@ const screenMet = (
 			}
 		}
 	}
+	if (best) {
+		const met = best;
+		const at = (t: number) =>
+			(frames.find((f) => f.t >= t) ?? frames.at(-1)!).p;
+		const was = at(met.t - HIS_MAN);
+		const him = was.find((q) => q[0] === met.pid)!;
+		let man: number | undefined;
+		let least = Infinity;
+		for (let m = 0; m < was.length; m++) {
+			const q = was[m]!;
+			const d = Math.hypot(q[1] - him[1], q[2] - him[2]);
+			if (m !== k && tl.tracks.get(q[0])?.team === team && d < least) {
+				least = d;
+				man = m;
+			}
+		}
+		if (man !== undefined) {
+			const q = at(met.t + LOOKS_ON)[man]!;
+			met.after = { x: q[1], y: q[2] };
+		}
+	}
 	return best;
 };
 // The least of a screen held worth his planting himself for it, in ms.
 const SET_LEAST = 200;
+// Still on his way to it faster than this (ft/s), he runs yet: he gathers
+// himself for it as he slows, SET_BEFORE ms before they meet at the latest.
+const SET_PACE = 7;
+const SET_BEFORE = 250;
+// The first of the frames he is set for a screen in, from j0, the two meeting
+// at `t`.
+const setFrom = (frames: TapeFrame[], k: number, j0: number, t: number) => {
+	let j = j0;
+	while (j > 0 && j + 1 < frames.length && frames[j + 1]!.t <= t - SET_BEFORE) {
+		const a = frames[j - 1]!;
+		const b = frames[j + 1]!;
+		const pace =
+			(Math.hypot(b.p[k]![1] - a.p[k]![1], b.p[k]![2] - a.p[k]![2]) * 1000) /
+			(b.t - a.t);
+		if (pace <= SET_PACE) {
+			break;
+		}
+		j++;
+	}
+	return j;
+};
 
 // The screen a passer goes on to set once it has left his hands (`left`, by
 // the floor's frames): his arms are the pass's till it is thrown and followed
@@ -1823,7 +1872,17 @@ const takeHits = (tl: CourtTimeline, hits: ScreenHit[]): void => {
 		const t0 = h.t - HIT_LEAD;
 		const t1 = h.t + HIT_ON;
 		if (!tr.acts.some((x) => x.t1 > t0 && x.t0 < t1)) {
-			tr.acts.push({ t0, t1, anim: "bump", look: { ...h.at } });
+			const to = h.after ?? h.at;
+			// (The screener on his left, his left arm.)
+			const left =
+				(to.x - h.x) * (h.at.y - h.y) - (to.y - h.y) * (h.at.x - h.x) < 0;
+			tr.acts.push({
+				t0,
+				t1,
+				anim: "getOver",
+				look: { ...to },
+				...(left ? { mirror: true } : {}),
+			});
 		}
 	}
 };
@@ -5482,7 +5541,7 @@ export const spliceFloor = (
 					if (t - set >= SET_LEAST) {
 						const met = screenMet(tl, tr.team, inWin, k, setJ, j);
 						const act: Act = {
-							t0: set,
+							t0: met ? at(inWin[setFrom(inWin, k, setJ, met.t)]!) : set,
 							t1: t,
 							anim: "screen",
 							...(met ? { look: { x: met.x, y: met.y } } : {}),
@@ -5498,7 +5557,7 @@ export const spliceFloor = (
 			}
 		}
 	});
-	// Each screen run into: the jolt of it, for the man who ran into it.
+	// Each screen a man of theirs has to get over.
 	takeHits(tl, hits);
 	// The ball: as the floor has it from the window's start till the shot.
 	const segs: BallSeg[] = [];
