@@ -106,6 +106,7 @@ import {
 	wantsOf,
 } from "./mingle.ts";
 import { HELP_UP_FRONT, HELP_UP_MS } from "./balance.ts";
+import type { Backed } from "./backed.ts";
 import { losesHisFeet } from "./beaten.ts";
 import type { Beat } from "./timeline.ts";
 import type { Fell } from "./moves/falls.ts";
@@ -382,6 +383,7 @@ import { type Signal, talkThroughout } from "./signals.ts";
 import { noFarContests } from "./farContests.ts";
 import { takesTheHit } from "./fouled.ts";
 import { goesAfterIt } from "./hustle.ts";
+import { backToTheBasket } from "./postGame.ts";
 import { dunkedOn } from "./poster.ts";
 import { upAtTheShot } from "./rimWall.ts";
 import { isLefty, withHands } from "./lefty.ts";
@@ -535,9 +537,10 @@ export const sharedJoins = (tl: CourtTimeline): void => {
 	}
 };
 // (By pid: his stretches one after another - each its start and end, how
-// many steps each foot takes, right then left, then each step: down from,
-// till, where, which way it points - and where each is in that, by its start
-// and end, "t0|t1". Read into steps only as each stretch is shown: see
+// many steps each foot takes, right then left, and how many go round
+// somebody's leg, then each step: down from, till, where, which way it points
+// - and those rounds (see evaluate.ts's KEPT_SPAN) - and where each is in
+// that, by its start and end, "t0|t1". Read into steps only as each stretch is shown: see
 // evaluate.ts's keptSteps.)
 export type KeptSteps = Map<
 	number,
@@ -693,6 +696,9 @@ export type Track = {
 	nudges?: Nudge[];
 	// Kept off a man he would still be in (see keepOff), in order.
 	sep?: Sep[];
+	// His back to the basket: how he is turned through it (see postGame.ts),
+	// in order.
+	backs?: Backed[];
 };
 // (A man, laid out as every man is: all that reads him is compiled for it.)
 const trackOf = (t: Track): Track => ({
@@ -708,6 +714,7 @@ const trackOf = (t: Track): Track => ({
 	shown: t.shown,
 	nudges: t.nudges,
 	sep: t.sep,
+	backs: t.backs,
 });
 // From t0, how far over he is kept (feet), every SEP_MS - and how far that
 // has taken him all told.
@@ -42715,6 +42722,9 @@ const playedOut = (
 		// (A man beaten so badly off the dribble that his feet can't go with
 		// it, off them: where he is from then on, that is where he is.)
 		losesHisFeet(tl, level, from);
+		// (Down by the basket with it and his man on him: his back to him, and
+		// what he goes into off it.)
+		backToTheBasket(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (Who goes up at each shot, by where they all are now: nobody from way
 		// off it, everybody right there. And a hand up on the way out at a man
 		// who has just caught it.)

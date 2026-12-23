@@ -3,6 +3,7 @@ import { floorSpotOf } from "../evaluate.ts";
 import { compile } from "../testGame.ts";
 import { ballIn, cuesOf, firstCueAt, squeaksIn, stepsIn } from "./cues.ts";
 import { crowdOf, HOME, levelAt } from "./crowd.ts";
+import { CROWD_SPAN } from "./engine.ts";
 import { crowdLevelAt } from "./score.ts";
 import { musicAt, riffsOf } from "./music.ts";
 
@@ -104,9 +105,9 @@ describe("game sound: what is heard, and when", () => {
 	test("sneakers squeak about as often as on a real floor, however it is asked", () => {
 		const all = squeaksIn(tl, 0, tl.end);
 		const perMin = all.length / (tl.end / 60000);
-		// (About 10 a minute on a broadcast's own floor microphones.)
-		assert.isAbove(perMin, 3);
-		assert.isBelow(perMin, 18);
+		// (One a second and more on a broadcast's own floor microphones.)
+		assert.isAbove(perMin, 50);
+		assert.isBelow(perMin, 130);
 		assert.isTrue(all.every((c) => c.fine && c.hard > 0 && c.hard <= 1));
 		// (Whose, and as long as his sole slides: a quick cut a chirp, a hard
 		// stop a long squeal.)
@@ -289,9 +290,17 @@ describe("game sound: what is heard, and when", () => {
 			assert.isAtLeast(v, 0);
 			assert.isAtMost(v, 1);
 		}
-		const cheer = c.reactions.find((r) => r.home && r.kind === "cheer");
+		// (For a basket: a cheer for a road man's miss from the line comes out of
+		// all that noise at him.)
+		const cheer = c.reactions.find(
+			(r) =>
+				r.home &&
+				r.kind === "cheer" &&
+				tl.fx.some((f) => f.kind === "cheer" && Math.abs(f.t - r.t) < 1),
+		);
 		assert.isDefined(cheer);
-		const before = levelAt(tl, cheer!.t - 50, night);
+		// (From before the shot went up: they see it coming.)
+		const before = levelAt(tl, cheer!.t - 3000, night);
 		const after = levelAt(tl, cheer!.t + 800, night);
 		assert.isAbove(after, before);
 	});
@@ -317,22 +326,42 @@ describe("game sound: what is heard, and when", () => {
 			);
 			// (Each its fans' cheer - or the building's roar - as big as it is.)
 			assert.isAbove(theirs.length, 0);
-			assert.isTrue(theirs.every((r) => r.size >= 0.6 && r.size <= 1));
+			assert.isTrue(theirs.every((r) => r.size >= 0.6 && r.size <= 1.4));
 			if (f.team === HOME) {
 				home++;
-				// The whole building up on it, within a fifth of a second, and
-				// still up a second and a half on (less so: it is no longer hushed
-				// between plays - see LULL - so there is less to be up from).
-				const was = levelAt(tl, f.t - 100, night);
+				// The whole building up on it (from before the shot went up), and
+				// still up three seconds on.
+				const was = levelAt(tl, f.t - 3000, night);
 				if (
-					levelAt(tl, f.t + 250, night) - was > 0.25 &&
-					levelAt(tl, f.t + 1500, night) - was > 0.2
+					(levelAt(tl, f.t + 250, night) - was) * CROWD_SPAN > 3.5 &&
+					(levelAt(tl, f.t + 3000, night) - was) * CROWD_SPAN > 2.5
 				) {
 					lifted++;
 				}
 			}
 		}
 		assert.isAtLeast(lifted, Math.ceil(home * 0.8));
+	});
+
+	test("the building sees a shot coming, whether it goes in or not", () => {
+		const c = crowdOf(tl);
+		const night = { playoffs: false, full: 1 };
+		const shots = c.flights.filter(
+			(f) =>
+				!f.free &&
+				f.team === HOME &&
+				(c.won === undefined || f.t1 < c.won.t) &&
+				// (Nothing else going on just before it.)
+				!c.reactions.some((r) => r.home && r.t > f.t0 - 9000 && r.t < f.there),
+		);
+		assert.isAbove(shots.length, 5);
+		for (const f of shots) {
+			assert.isAbove(f.there, f.t0);
+			assert.isAtLeast(f.t1, f.there);
+			const up =
+				levelAt(tl, f.there - 20, night) - levelAt(tl, f.t0 - 800, night);
+			assert.isAbove(up * CROWD_SPAN, 0.8);
+		}
 	});
 
 	test("the crowd as the stands show it, and the organ's riffs", () => {

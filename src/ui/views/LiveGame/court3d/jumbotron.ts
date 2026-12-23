@@ -845,6 +845,53 @@ const paintCornerMainOn = (
 	});
 };
 
+// A TEAM'S PANEL beside the big picture (Foster Pavilion's), on its color:
+// its logo and its name along the top, its score under them.
+const paintTeamPanel = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	i: 0 | 1,
+	teams: JumboTeams,
+	pts: number | undefined,
+	face: Letters["face"],
+) => {
+	const team = i === 0 ? teams.away : teams.home;
+	const c = colorsOf(team, i === 0 ? "#1d3461" : "#8c1d40");
+	const g = ctx.createLinearGradient(0, 0, 0, h);
+	g.addColorStop(0, shade(c.main, 0.12));
+	g.addColorStop(1, shade(c.main, -0.25));
+	ctx.fillStyle = g;
+	ctx.fillRect(0, 0, w, h);
+	const top = h * 0.34;
+	ctx.fillStyle = shade(c.main, -0.45);
+	ctx.fillRect(0, 0, w, top);
+	ctx.fillStyle = c.accent;
+	ctx.fillRect(0, top, w, Math.max(1, h * 0.02));
+	const logo = teams.logos[i];
+	const left = logo ? top * 1.1 : 0;
+	if (logo) {
+		drawLogo(ctx, logo, top * 0.6, top / 2, top * 0.86);
+	}
+	const name = (team?.region ?? team?.abbrev ?? (i === 0 ? "AWAY" : "HOME"))
+		.trim()
+		.toUpperCase();
+	const mid = left + (w - left) / 2;
+	fitText(ctx, name, mid, top / 2, top * 0.86, (w - left) * 0.9, "#ffffff", {
+		face,
+	});
+	fitText(
+		ctx,
+		pts === undefined ? "" : String(pts),
+		w / 2,
+		(h + top) / 2,
+		(h - top) * 1.15,
+		w * 0.8,
+		inkOn(c.main),
+		{ face: digitsFace(face) },
+	);
+};
+
 // THE BIG SCREENS. Over a break, the score - each team's logo over its
 // score, the clock between - or the home team's logo on its colors; on the
 // building's cues (see boardAt) what the other boards shout; and its
@@ -1501,6 +1548,25 @@ export const boardPicture = (
 						logo,
 					),
 			};
+		case "teamHome":
+		case "teamAway": {
+			const i = name === "teamHome" ? 1 : 0;
+			const pts = live?.score?.[i];
+			return {
+				key: `${name}|${pts ?? ""}|${!!j.teams.logos[i]}`,
+				paint: (ctx, w, h) =>
+					paintTeamPanel(ctx, w, h, i, j.teams, pts, home.face),
+			};
+		}
+		case "field":
+			// (A screen's ground, round the pictures laid out on it.)
+			return {
+				key: "field",
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = shade(home.main, -0.12);
+					ctx.fillRect(0, 0, w, h);
+				},
+			};
 		case "name":
 		case "nameEnd":
 		case "plate":
@@ -1536,6 +1602,47 @@ export const boardPicture = (
 							face: home.face,
 						},
 					);
+				},
+			};
+		}
+		case "band": {
+			// Letters on a building's own wall (the wall showing between them):
+			// what School Info says they are, else its town.
+			const at = j.teams.host ?? j.teams.home;
+			const says = (at?.own?.band ?? at?.region ?? "").toUpperCase();
+			return {
+				key: `band|${says}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#000";
+					ctx.fillRect(0, 0, w, h);
+					// (Cut in metal, set wide along the wall.)
+					const face = '900 100px Georgia, "Times New Roman", serif';
+					ctx.font = face;
+					const chars = [...says];
+					const ats = chars.map(
+						(_, i) => ctx.measureText(chars.slice(0, i).join("")).width / 100,
+					);
+					const wide = ctx.measureText(says).width / 100;
+					const size = Math.min(h * 1.25, (w * 0.98) / Math.max(wide, 0.1));
+					const gap =
+						chars.length > 1
+							? Math.min(
+									size * 0.5,
+									(w * 0.98 - wide * size) / (chars.length - 1),
+								)
+							: 0;
+					ctx.font = face.replace("100px", `${size}px`);
+					ctx.fillStyle = "#c4c3bd";
+					ctx.strokeStyle = "#c4c3bd";
+					ctx.lineWidth = size * 0.03;
+					ctx.textAlign = "left";
+					ctx.textBaseline = "alphabetic";
+					const x0 = (w - wide * size - gap * (chars.length - 1)) / 2;
+					for (const [i, c] of chars.entries()) {
+						const x = x0 + ats[i]! * size + gap * i;
+						ctx.fillText(c, x, h * 0.93);
+						ctx.strokeText(c, x, h * 0.93);
+					}
 				},
 			};
 		}
@@ -1599,6 +1706,21 @@ export const boardPicture = (
 				},
 			};
 		}
+		case "sheet":
+			// The home team's logo printed on a pale sheet, in the room's light
+			// (the Robins Center's).
+			return {
+				key: `sheet|${!!logo}|${home.main}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#77777a";
+					ctx.fillRect(0, 0, w, h);
+					if (logo) {
+						ctx.globalAlpha = 0.85;
+						drawLogo(ctx, logo, w / 2, h / 2, Math.min(w, h) * 0.72);
+						ctx.globalAlpha = 1;
+					}
+				},
+			};
 		case "ball":
 			// (A quarter of the ball in the middle of it.)
 			return {

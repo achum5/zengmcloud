@@ -86,7 +86,12 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // its outside and another round its inside, the name under it (its build_egg);
 // Portland's four bowed out a little with the score along their feet, a ring
 // and four more under them, one bent along the wall over each corner and a
-// long low one across each end (its build_bulge).
+// long low one across each end (its build_bulge);
+// Foster Pavilion's none over the floor, a wide one with a gabled top before
+// each end wall (its build_gable); the Spanos Center's none over the floor either,
+// one on the wall over three of its corners' doors (its build_lodge);
+// the Robins Center's low drum with a round sheet under it, a big screen
+// between two signs over each corner (its build_disc).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -119,6 +124,9 @@ export const BUILDING_BOARDS = [
 	"egg",
 	"bulge",
 	"waist",
+	"gable",
+	"lodge",
+	"disc",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -278,6 +286,9 @@ const FILES: Record<BoardFile, number> = {
 	egg: 1,
 	bulge: 1,
 	waist: 1,
+	gable: 1,
+	lodge: 1,
+	disc: 1,
 	clocks: 1,
 	hoop: 1,
 	barrel: 1,

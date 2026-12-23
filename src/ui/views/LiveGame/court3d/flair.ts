@@ -1,5 +1,11 @@
 import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
-import { facingAt, floorSpotTo, forgetTurns, yawTarget } from "./evaluate.ts";
+import {
+	facingAt,
+	floorSpotTo,
+	forgetTurns,
+	whileStill,
+	yawTarget,
+} from "./evaluate.ts";
 import { COURT_H, type Pt, rimX } from "./geometry.ts";
 import type { AnimName } from "./poses.ts";
 import type { RatingKey } from "./ratings.ts";
@@ -442,7 +448,7 @@ export const throwsItShowy = (
 		// it, how far he has got - all of his turning worked through.)
 		const yaw =
 			act.eyes === undefined
-				? facingAt(tl, passer.pid, t0)
+				? whileStill(() => facingAt(tl, passer.pid, t0))
 				: yawTarget(tl, passer, t0);
 		const now = wrapPi(dir - yaw) * (left ? -1 : 1);
 		if (

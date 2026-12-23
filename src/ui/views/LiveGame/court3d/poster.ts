@@ -190,6 +190,7 @@ const meetOf = (d: Dunk, tr: Track, most: number): Meet | undefined => {
 // his way at b, for what is laid next to bring him back onto it - from then on
 // his runs still have him where he was going to be.)
 const LAID = 80;
+const DRIFT = 0.04;
 export const layRuns = (
 	tr: Track,
 	a: number,
@@ -233,21 +234,27 @@ export const layRuns = (
 		const q = spots[j]!;
 		return (Math.hypot(q.x - p.x, q.y - p.y) * 1000) / (T(j) - T(i));
 	};
+	// (Where he has got to: as good as still, he is left stood there till he
+	// has drifted off it, and goes on from it - never hopped over what he was
+	// let off.)
+	let stood = spots[0]!;
 	for (let k = 0; k < n; k++) {
 		const v = (pace(k) + pace(k + 1)) / 2;
-		if (v < 0.35) {
+		const to = spots[k + 1]!;
+		if (v < 0.35 && Math.hypot(to.x - stood.x, to.y - stood.y) < DRIFT) {
 			continue;
 		}
 		laid.push({
 			t0: T(k),
 			t1: T(k + 1),
-			from: spots[k]!,
-			to: spots[k + 1]!,
+			from: stood,
+			to,
 			anim: animOf(v, T(k)),
 			v0: pace(k),
 			v1: pace(k + 1),
 			steady: true,
 		});
+		stood = to;
 	}
 	tr.moves = [...kept, ...laid, ...after];
 	forgetTurns([tr]);

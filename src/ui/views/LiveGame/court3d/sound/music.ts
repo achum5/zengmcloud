@@ -521,6 +521,6 @@ export const musicAt = (
 	const own =
 		kind === "musicDefense" &&
 		hash01(since, 22) < CROWDS_OWN + CROWDS_OWN_LATE * late;
-	out[own ? "chantDefense" : kind] = level * (0.7 + 0.3 * late);
+	out[own ? "chantDefense" : kind] = level * (0.7 + 0.1 * late);
 	return out;
 };

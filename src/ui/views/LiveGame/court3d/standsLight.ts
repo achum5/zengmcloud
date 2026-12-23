@@ -11,41 +11,48 @@ import type { Bowl, BowlMaterial } from "./bowlData.ts";
 // So each is measured, off its own TV broadcasts (a dozen and more plays of
 // up to ten games, 2026-27: tools and stills' numbers in the project's files):
 // how light the crowd across the court is on the picture, a share of the white
-// of the uniforms - its first rows, then the ones over them. What light on the
-// seats makes them so (LIGHT_FOR) against what its bake has there
-// (`bakedAt`) is how much the house lights are turned up or down: worked out
-// here, so a building baked again, or its lamps moved, comes out the same.
+// of the uniforms - its first rows, then the ones over them -, as far up from
+// where the floor ends as the game's own picture of the building is measured,
+// and set so that has them as light. What light on the seats makes them so
+// (lightFor) against what its bake has there (`bakedAt`) is how much the
+// house lights are turned up or down: worked out here, so a building baked
+// again, or its lamps moved, comes out the same.
 export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
-	garden: [0.063, 0.05],
-	cleveland: [0.031, 0.017],
-	charlotte: [0.031, 0.015],
-	newyork: [0.042, 0.022],
-	losangeles: [0.028, 0.01],
-	goldenstate: [0.068, 0.049],
-	miami: [0.03, 0.011],
-	philadelphia: [0.053, 0.019],
-	chicago: [0.04, 0.028],
-	dallas: [0.049, 0.033],
-	denver: [0.071, 0.072],
-	phoenix: [0.072, 0.043],
-	sanantonio: [0.011, 0.003],
-	toronto: [0.056, 0.045],
-	milwaukee: [0.06, 0.04],
-	oklahomacity: [0.047, 0.029],
-	houston: [0.055, 0.034],
-	minnesota: [0.028, 0.015],
-	detroit: [0.062, 0.04],
-	indiana: [0.039, 0.029],
-	atlanta: [0.052, 0.031],
-	orlando: [0.085, 0.033],
-	memphis: [0.059, 0.04],
-	brooklyn: [0.007, 0.005],
-	washington: [0.047, 0.035],
-	neworleans: [0.05, 0.032],
-	utah: [0.056, 0.04],
-	portland: [0.046, 0.032],
-	sacramento: [0.045, 0.036],
-	clippers: [0.054, 0.035],
+	garden: [0.101, 0.06],
+	cleveland: [0.042, 0.016],
+	charlotte: [0.053, 0.013],
+	newyork: [0.129, 0.023],
+	losangeles: [0.046, 0.008],
+	goldenstate: [0.129, 0.047],
+	miami: [0.034, 0.007],
+	philadelphia: [0.04, 0.006],
+	chicago: [0.038, 0.025],
+	dallas: [0.096, 0.035],
+	denver: [0.075, 0.068],
+	phoenix: [0.053, 0.031],
+	sanantonio: [0.022, 0.005],
+	toronto: [0.072, 0.044],
+	milwaukee: [0.077, 0.033],
+	oklahomacity: [0.05, 0.021],
+	houston: [0.051, 0.023],
+	minnesota: [0.035, 0.016],
+	detroit: [0.048, 0.024],
+	indiana: [0.051, 0.02],
+	atlanta: [0.092, 0.029],
+	orlando: [0.126, 0.028],
+	memphis: [0.056, 0.03],
+	brooklyn: [0.017, 0.005],
+	washington: [0.047, 0.023],
+	neworleans: [0.084, 0.034],
+	utah: [0.079, 0.048],
+	portland: [0.061, 0.04],
+	sacramento: [0.056, 0.042],
+	clippers: [0.07, 0.048],
+	// (College ones: twelve of Baylor's home games, four of Pacific's.)
+	foster: [0.099, 0.044],
+	spanos: [0.072, 0.047],
+	// (College: the Robins Center, 39 plays of 16 games.)
+	robins: [0.052, 0.025],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -145,3 +152,71 @@ export const houseTold = (bowl: Pick<Bowl, "brightest" | "house">) =>
 		bowl.brightest * bowl.house[0],
 		bowl.brightest * bowl.house[1],
 	] as const;
+
+// DOWN BY THE FLOOR, off the same broadcasts: Golden State's and Los Angeles's
+// front rows sit in the light of the floor, Chicago's and Minnesota's back in
+// the dark. The people, the chairs and the table there are the same in every
+// building, in one light they were all made in - so each building's is turned
+// up or down by how light those along the far side of its floor are on the
+// picture (a share of the white of the uniforms) next to the middle building's.
+//
+// And the floor itself: the court's picture lies in every building in the
+// same light, and is mostly painted in the same maple. How light a real one
+// looks isn't the same: Washington's is under two thirds of Golden State's. So,
+// how light its bare wood is on TV (a share of that white) for the picture's.
+// (One nobody has measured: as the middle one is.)
+export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
+	garden: [0.078, 1.37],
+	cleveland: [0.069, 1.14],
+	charlotte: [0.069, 0.96],
+	newyork: [0.075, 1.01],
+	losangeles: [0.093, 1.17],
+	goldenstate: [0.115, 1.23],
+	miami: [0.055, 0.88],
+	philadelphia: [0.073, 1.03],
+	chicago: [0.046, 0.98],
+	dallas: [0.087, 1.02],
+	denver: [0.082, 1.02],
+	phoenix: [0.064, 1.17],
+	sanantonio: [0.054, 1.06],
+	toronto: [0.086, 1.08],
+	milwaukee: [0.084, 0.98],
+	oklahomacity: [0.072, 0.96],
+	houston: [0.062, 1.19],
+	minnesota: [0.052, 0.92],
+	detroit: [0.068, 0.88],
+	indiana: [0.058, 1.11],
+	atlanta: [0.07, 1.03],
+	orlando: [0.087, 1.12],
+	memphis: [0.087, 1.44],
+	brooklyn: [0.056, 1.68],
+	washington: [0.07, 0.75],
+	neworleans: [0.089, 1.2],
+	utah: [0.074, 0.99],
+	portland: [0.078, 1.18],
+	sacramento: [0.07, 1.07],
+	clippers: [0.063, 0.9],
+	foster: [0.081, 0.9],
+	spanos: [0.08, 1.04],
+	robins: [0.074, 1.12],
+};
+// (The middle building's; what the game's own floor shows with nothing done.)
+const DOWN_MIDDLE = 0.072;
+const FLOOR_SHOWS = 1.02;
+// (Nobody down there in the dark, nor lit like the players. A floor never so
+// light that the uniforms on it are darker than it is.)
+const DOWN_TURNED = [0.7, 1.4] as const;
+const FLOOR_TURNED = [0.7, 1.18] as const;
+const within = (x: number, [least, most]: readonly [number, number]) =>
+	Math.min(most, Math.max(least, x));
+// (`floor` is on the picture as it is shown, not on the light in it.)
+export type DownLight = { seats: number; floor: number };
+export const downLight = (
+	tv: readonly [number, number] | undefined,
+): DownLight =>
+	tv
+		? {
+				seats: within((tv[0] / DOWN_MIDDLE) ** (1 / SHOWS.power), DOWN_TURNED),
+				floor: within(tv[1] / FLOOR_SHOWS, FLOOR_TURNED) ** (1 / 2.2),
+			}
+		: { seats: 1, floor: 1 };

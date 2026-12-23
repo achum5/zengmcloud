@@ -13,13 +13,14 @@ import {
 } from "./canvases.ts";
 import type { Camera } from "./camera.ts";
 import {
-	ARENA_BOWLS,
+	buildingColors,
 	type Bowl,
 	BOWL_MATERIALS,
 	type BowlAnchors,
 	type BowlMaterial,
 	bowlMatrix,
 	LIGHT_URL,
+	ceilingOver,
 } from "./bowlData.ts";
 import { boxInSight } from "./bowlChunks.ts";
 import {
@@ -196,6 +197,12 @@ const SEAT_LIGHT = 9;
 // (And so much of their color: a camera set for the floor sees the rows up in
 // the dim as grey more than as the team's.)
 const SEAT_COLOR = 0.5;
+// (A dark seat shows by that shine far more than by its color. A light one,
+// gold or yellow, shows by its color, and shines no more for it: with a dark
+// one's share of the light it would come out white. From how light a color
+// is to where it is all its own, its share of the light then, and of its
+// color.)
+const LIGHT_SEAT = { from: 0.27, to: 0.4, light: 0.25, color: 0.95 };
 // (Their clothes as a camera set for the floor sees them, up in the dimmer
 // light over the stands: so much of their color - as they are put together,
 // once a game.)
@@ -301,6 +308,22 @@ export const linear = (color: string): [number, number, number] => {
 	return [r, g, b].map((v) =>
 		v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
 	) as [number, number, number];
+};
+
+// A seat's color as it is drawn: the grey the dim makes of it, or its own
+// where it is a light one.
+export const seatSeen = (color: string): [number, number, number] => {
+	const c = linear(color);
+	const grey = c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+	const { from, to, light, color: own } = LIGHT_SEAT;
+	const k = Math.min(1, Math.max(0, (grey - from) / (to - from)));
+	const t = k * k * (3 - 2 * k);
+	const share = SEAT_COLOR + (own - SEAT_COLOR) * t;
+	return c.map((v) => (grey + (v - grey) * share) * (1 + (light - 1) * t)) as [
+		number,
+		number,
+		number,
+	];
 };
 
 const M = BOWL_MATERIALS.length;
@@ -460,7 +483,6 @@ void main() {
 	if (uShell.a > 0.5 && (kind < 3 || kind > 6) && gl_VertexID > 3) {
 		vColor = uShell.rgb;
 	}
-	vColor = mix(vec3(dot(vColor, vec3(0.2126, 0.7152, 0.0722))), vColor, ${SEAT_COLOR.toFixed(2)});
 }`;
 const SEAT_FRAG = `#version 300 es
 precision highp float;
@@ -1033,6 +1055,8 @@ type Built = {
 	seatParts: SeatParts;
 	// The lightmap, once it is in (see lightOf).
 	light?: WebGLTexture;
+	// How low its ceiling comes over the floor (see bowlData.ts ceilingOver).
+	ceiling: number;
 };
 // AND A GAME'S OWN IN IT: its crowd, what is on its boards.
 type Card = {
@@ -1457,14 +1481,15 @@ const shellColors = (w: Works, bowl: Bowl) => {
 	const albedo = new Float32Array(M * 3);
 	BOWL_MATERIALS.forEach((name, i) => {
 		const a =
-			(bowl.key ? ARENA_BOWLS[bowl.key]?.colors?.[name] : undefined) ??
-			ALBEDO[name];
+			(bowl.key ? buildingColors(bowl.key)?.[name] : undefined) ?? ALBEDO[name];
 		if (a) {
 			albedo.set(linear(a), i * 3);
 		}
 	});
 	w.gl.uniform3fv(w.shell.u("uAlbedo"), albedo);
 };
+
+const CEILING_FALLS = 6;
 
 // A BUILDING ONTO THE CARD: its points, its seats.
 const builtOf = (w: Works, bowl: Bowl): Built => {
@@ -1570,6 +1595,7 @@ const builtOf = (w: Works, bowl: Bowl): Built => {
 		seatLBuf,
 		bufs,
 		seatParts: parts,
+		ceiling: ceilingOver(bowl),
 	};
 	return w.built.put(gl, bowl, built, () => {
 		gl.deleteVertexArray(shellVao);
@@ -2598,33 +2624,33 @@ const seatsOn = (
 	gl.uniform1f(works.seats.u("uUnit"), bowl.unit);
 	gl.uniform3fv(works.seats.u("uHouse"), houseTold(bowl));
 	rowsLit(gl, works.seats, bowl, rows);
-	gl.uniform3fv(works.seats.u("uSeat"), linear(look.seatColor));
+	gl.uniform3fv(works.seats.u("uSeat"), seatSeen(look.seatColor));
 	gl.uniform3fv(
 		works.seats.u("uSeatDark"),
-		linear(look.seatDark ?? look.seatColor),
+		seatSeen(look.seatDark ?? look.seatColor),
 	);
 	gl.uniform3fv(
 		works.seats.u("uSeatThird"),
-		linear(look.seatThird ?? look.seatColor),
+		seatSeen(look.seatThird ?? look.seatColor),
 	);
 	gl.uniform3fv(
 		works.seats.u("uSeatUpper"),
-		linear(look.seatUpper ?? look.seatColor),
+		seatSeen(look.seatUpper ?? look.seatColor),
 	);
 	gl.uniform3fv(
 		works.seats.u("uSeatFourth"),
-		linear(look.seatFourth ?? look.seatColor),
+		seatSeen(look.seatFourth ?? look.seatColor),
 	);
 	gl.uniform3fv(
 		works.seats.u("uSeatFifth"),
-		linear(look.seatFifth ?? look.seatColor),
+		seatSeen(look.seatFifth ?? look.seatColor),
 	);
 	gl.uniform3fv(
 		works.seats.u("uBench"),
-		linear(look.benchColor ?? look.seatColor),
+		seatSeen(look.benchColor ?? look.seatColor),
 	);
 	gl.uniform4fv(works.seats.u("uShell"), [
-		...linear(look.seatShell ?? look.seatColor),
+		...seatSeen(look.seatShell ?? look.seatColor),
 		look.seatShell && bowl.seatModel ? 1 : 0,
 	]);
 };
@@ -2938,10 +2964,21 @@ const paint = (
 	c.coming =
 		(!!c.bowl.lm && !light) ||
 		(!!bake && !baked && !!works.fanBake && !!works.bakeVao && !c.bakeFails);
+	// (From over a low building's ceiling, down through it: its faces turned
+	// the other way not drawn. It falls away on the way out to the walls.)
+	const over = cam.pos.z > built.ceiling - CEILING_FALLS;
+	if (over) {
+		gl.enable(gl.CULL_FACE);
+		// (Wound the other way round: y goes toward the camera.)
+		gl.cullFace(gl.FRONT);
+	}
 	for (let i = 0; i < tris.length; i += 2) {
 		shellDrawn(gl, tris[i + 1]!, type, tris[i]! * (wide ? 4 : 2));
 	}
 	shellDraws.draw(gl, type);
+	if (over) {
+		gl.disable(gl.CULL_FACE);
+	}
 
 	// The pictures laid in it: the score on the ribbon.
 	gl.useProgram(works.card.p);

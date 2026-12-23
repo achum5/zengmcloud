@@ -2977,7 +2977,8 @@ export const jumpFlightOf = (
 // (learned/shotRuns.ts): the way the engine had him on to his shot - or, not
 // on one, the way a man where he is, going as he is ON_HIS_WAY before it,
 // went on - onto the spot it is let go from. Off that where he is then, and
-// how he is going, which goes over the next ONTO_WAY; and in the air at one
+// how he is going, which goes over the next ONTO_WAY (longer, further off it:
+// at INTO_PACE more than that man goes); and in the air at one
 // pace the one way, as that man was from here to there: so his last steps
 // (over PUT_UP before it) are to where that has him leave the floor.
 const ON_HIS_WAY = 1200;
@@ -3030,7 +3031,13 @@ export const wayInto = (
 	const h2 = his(ts - 50);
 	const dvx = v0.x - (h1.x - h2.x) / 0.1;
 	const dvy = v0.y - (h1.y - h2.y) / 0.1;
-	const over = Math.min(ONTO_WAY, up - ts);
+	const over = Math.min(
+		up - ts,
+		Math.max(
+			ONTO_WAY,
+			(1500 * Math.hypot(p0.x - h0.x, p0.y - h0.y)) / INTO_PACE,
+		),
+	);
 	const put = Math.min(PUT_UP, up - ts);
 	return (t) => {
 		if (t >= up) {
@@ -5937,9 +5944,13 @@ export const spliceFloor = (
 			// the hand-back, below).
 			const old = tr.moves;
 			let L = A;
-			for (const m of old) {
+			// (The last such, looked for from the last back: each looked at is
+			// his place worked out.)
+			for (let i = old.length - 1; i >= 0; i--) {
+				const m = old[i]!;
 				if (m.t0 <= A - 200 && throughKnot(tr, m)) {
 					L = m.t0;
+					break;
 				}
 			}
 			// (Not from before the picture's last cut: from his first knot after

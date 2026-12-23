@@ -43,6 +43,7 @@ import {
 } from "../court3d/sculpt.ts";
 import {
 	skeleton,
+	isTurned,
 	turnUpper,
 	type Body,
 	type Limb,
@@ -59,7 +60,9 @@ import {
 	artWrap,
 	DEFAULT_FIT,
 	type ArtWrap,
+	type Glyphs,
 	type KitArt,
+	LETTER_GAP,
 } from "../court3d/kitArt.ts";
 import type { BareHead, FieldLook } from "./kit.ts";
 
@@ -364,7 +367,11 @@ const jerseySheet = (
 	const art = look.kitArt;
 	const fit = art?.fit ?? DEFAULT_FIT;
 	const glyphs = art?.glyphs;
-	const glyphPic = glyphs && art ? glyphPicture(art) : undefined;
+	// (His back number may be made otherwise than his chest's: see kitArt.ts
+	// ART_BACK_DIGITS.)
+	const backGlyphs = art?.backGlyphs ?? glyphs;
+	const glyphPic =
+		art && (glyphs || backGlyphs) ? glyphPicture(art) : undefined;
 	g.imageSmoothingEnabled = true;
 	g.imageSmoothingQuality = "high";
 	// A line set in the team's own lettering: each character as wide as it
@@ -376,8 +383,10 @@ const jerseySheet = (
 		size: number,
 		maxW: number,
 		arch: number,
+		type: Glyphs | undefined,
+		spaced: number,
 	) => {
-		if (!glyphs || !glyphPic) {
+		if (!type || !glyphPic) {
 			return false;
 		}
 		const top = ART_H * art!.scale;
@@ -388,7 +397,7 @@ const jerseySheet = (
 				boxes.push(undefined);
 				continue;
 			}
-			const box = glyphs[ch];
+			const box = type[ch];
 			if (!box) {
 				return false;
 			}
@@ -399,7 +408,7 @@ const jerseySheet = (
 			return false;
 		}
 		const k = (size * ppf * CAP) / rowH;
-		const gap = rowH * 0.06;
+		const gap = rowH * spaced;
 		const space = rowH * 0.4;
 		let total = -gap;
 		for (const box of boxes) {
@@ -443,12 +452,14 @@ const jerseySheet = (
 		block: boolean,
 		color: string,
 		arch = 0,
+		type = glyphs,
+		spaced = LETTER_GAP,
 	) => {
 		if (!str) {
 			return;
 		}
 		const cy = (u0 - u) * ppf;
-		if (setLine(str, x, cy, size, maxW, arch)) {
+		if (setLine(str, x, cy, size, maxW, arch, type, spaced)) {
 			return;
 		}
 		const px = size * ppf;
@@ -516,6 +527,8 @@ const jerseySheet = (
 			aS * L.backNumber.maxW * Math.max(1, fit.backSize),
 			true,
 			kit.number,
+			0,
+			backGlyphs,
 		);
 		text(
 			look.lastName.toUpperCase(),
@@ -526,6 +539,8 @@ const jerseySheet = (
 			false,
 			kit.name,
 			fit.nameArch,
+			glyphs,
+			fit.nameGap,
 		);
 	}
 	const sheet = {
@@ -725,7 +740,7 @@ const MASKS: Record<FieldLook["gear"]["mask"], Bar[]> = {
 // back, the way a man down in a stance holds his head up to see.
 const NECK_UP = 0.45;
 export const helmetAt = (body: Body, q: Pose): V3 => {
-	const sk = skeleton(body, { ...q, twist: 0, tilt: 0 });
+	const sk = skeleton(body, { ...q, twist: 0, tilt: 0, sideBend: 0 });
 	const L = (q.lean * Math.PI) / 180;
 	const Ln = L * (1 - NECK_UP);
 	const reach = body.neck * 0.45 + body.headR * HELMET * 0.95;
@@ -734,7 +749,7 @@ export const helmetAt = (body: Body, q: Pose): V3 => {
 		0,
 		sk.chest.u + Math.cos(Ln) * reach,
 	);
-	return q.twist !== 0 || q.tilt !== 0 ? turnUpper(q, sk.pelvis)(c) : c;
+	return isTurned(q) ? turnUpper(q, sk.pelvis, body.torso)(c) : c;
 };
 
 // His hand: the court's (see handMasses), a glove on it - a touch fuller,

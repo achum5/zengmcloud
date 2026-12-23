@@ -93,6 +93,7 @@ import { type AdPlan, adOn, type AdScreen } from "./arenaAds.ts";
 import { AD_SECONDS } from "./clock.ts";
 import { type Cut, cutsAfter } from "./afterHorn.ts";
 import { asksAt, atTable } from "./crew.ts";
+import { ballSpot } from "./crewSense.ts";
 import { slapsAlong } from "./slaps.ts";
 import {
 	chairsOf,
@@ -119,7 +120,9 @@ import { arenaTake } from "./arenaTakes.ts";
 import { refTake } from "./refTakes.ts";
 import { reviewAt, wordAt } from "./reviews.ts";
 import { bonesFor, handsOffAhead, handsOffBodies } from "./handsOff.ts";
+import { SECOND_ROW_BOX } from "./farFloor.ts";
 import {
+	COUNTER_TOP,
 	drawTableBack,
 	drawTableItems,
 	drawTableRow,
@@ -152,7 +155,7 @@ import {
 	onFeetAt,
 	handWorld,
 	fromCut,
-	inOneFrame,
+	inOnePicture,
 	shownAt,
 	offenseAt,
 	warmBall,
@@ -167,7 +170,7 @@ import {
 	type Blend,
 	type PlayerState,
 } from "./evaluate.ts";
-import { lightness, type Look, rgbOf, shade } from "./figure.ts";
+import { type Look, rgbOf, shade } from "./figure.ts";
 import {
 	BENCH_SAT,
 	benchLife,
@@ -193,6 +196,7 @@ import {
 import { type NameTag, nameTag } from "./nameTag.ts";
 import { tipView } from "./tipOff.ts";
 import { namedAt } from "./tagged.ts";
+import { warmupLook } from "./warmup.ts";
 import { chairsFor, type Chairs } from "./benchChairs.ts";
 import { isBreak, isFinal } from "./scoreBug.ts";
 import { officialsAt } from "./officials.ts";
@@ -532,8 +536,8 @@ export const momentAt = (
 	// runs.ts.)
 	sweepRuns();
 	return cut
-		? fromCut(() => inOneFrame(() => momentNow(tl, t, roster, bodyFor, look)))
-		: inOneFrame(() => momentNow(tl, t, roster, bodyFor, look));
+		? fromCut(() => inOnePicture(() => momentNow(tl, t, roster, bodyFor, look)))
+		: inOnePicture(() => momentNow(tl, t, roster, bodyFor, look));
 };
 
 // THE BALL ALONE AT A MOMENT nobody is worked out at (see poseBeat.ts): off
@@ -549,7 +553,7 @@ export const ballAlone = (
 	const seg = tl.ball[ballIndexAt(tl, t)];
 	return !seg || (seg.kind === "hold" && seg.style === "hold")
 		? undefined
-		: inOneFrame(() => ({
+		: inOnePicture(() => ({
 				...evalBall(tl, t, bodyFor),
 				face: ballFaceAt(tl, t),
 			}));
@@ -575,7 +579,7 @@ export const cutAhead = (
 		// time - then each man at `t` from them.)
 		...on.flatMap((p) => cutStepsAhead(tl, p.pid, t)),
 		...on.map((p) => () => {
-			fromCut(() => inOneFrame(() => evalPlayer(tl, p.pid, t)));
+			fromCut(() => inOnePicture(() => evalPlayer(tl, p.pid, t)));
 		}),
 		// (How far each man's hands are drawn back off the men near him, the
 		// steps either side - see handsOff.ts.)
@@ -588,7 +592,7 @@ export const cutAhead = (
 		),
 		() => {
 			fromCut(() =>
-				inOneFrame(() => {
+				inOnePicture(() => {
 					evalBall(tl, t, bodyFor);
 					ballFaceAt(tl, t);
 					warmBall(tl, t, bodyFor);
@@ -1134,41 +1138,6 @@ const fxLevel = (
 ): number => {
 	const f = recentFx(tl, t, [kind], ms, rim);
 	return f ? Math.max(0, 1 - (t - f.t) / ms) : 0;
-};
-
-// The bench's warm-up top: a long-sleeved shirt in the warm-up color, the
-// team's logo on the front - or its name, in whichever of its colors stands
-// out on it - and his name and number on the back in that color; not the
-// uniform's own picture. A shooting shirt made as cloth, worn over his
-// uniform and hanging on him as a shirt does (see figure.ts Outfit.over) -
-// painted on him only where there is no cloth to draw it with.
-const warmups = new WeakMap<Look, Look>();
-export const warmupLook = (look: Look, top: string): Look => {
-	if (look.street) {
-		return look;
-	}
-	let out = warmups.get(look);
-	if (!out || out.kit.jersey !== top) {
-		const k = look.kit;
-		const logo = [k.chest ?? k.number, k.jersey, k.trim, "#f4f4f4"].sort(
-			(a, b) =>
-				Math.abs(lightness(b) - lightness(top)) -
-				Math.abs(lightness(a) - lightness(top)),
-		)[0]!;
-		const shirt: Look = {
-			...look,
-			kit: { ...k, jersey: top, trim: top, chest: logo },
-			outfit: {
-				sleeves: "long",
-				plain: true,
-				over: { top: "shooter", topStyle: "printed" },
-			},
-		};
-		delete shirt.kitArt;
-		out = shirt;
-		warmups.set(look, out);
-	}
-	return out;
 };
 
 // A cheap hash to a number in [0, 1), so the same flashes go off every time.
@@ -3006,8 +2975,8 @@ export const dressFloor = (
 	// shows is the benches and the seats in front of it.)
 	const table = shineOf(TABLE_FRONT, tableFrontOf(arena, screen));
 	p.plane(table.plane, table.img, 4, 1, BOARD_SHINE, true);
-	// Behind the scorer's table: its curtain, its second row.
-	if (arena.table && !built) {
+	// Behind the scorer's table: its second row, where it has one.
+	if (arena.table && !built && secondRowOf(f)) {
 		drawTableBack(p, cam, arena.table);
 	}
 	// The seats on the floor behind the baskets and in the far corners,
@@ -3053,13 +3022,21 @@ export const dressFloor = (
 // How the scorer's table built in Blender looks tonight (see gpu/props.ts):
 // its counter's top, its own top's picture, its face's.
 const STILL_RING = { shake: 0, rock: 0, bend: 0 };
+// (All of it in the light there is by the floor in this building: see
+// standsLight.ts.)
+const downOf = (f: Frame) => f.arena.bowl?.data.down.seats ?? 1;
+// Whether it has a second row behind it in this building (see farFloor.ts),
+// and who is at it.
+const secondRowOf = (f: Frame) => f.arena.bowl?.data.secondRow ?? true;
+export const tablePeopleOf = (f: Frame) =>
+	secondRowOf(f) ? f.arena.table?.solid : f.arena.table?.solidFront;
 export const tableLookOf = (
 	f: Frame,
 	screen: BoardScreen,
 ): PropsLook | undefined =>
 	f.arena.table
 		? {
-				pad: f.arena.table.felt,
+				pad: COUNTER_TOP,
 				print: f.arena.tableTop,
 				screen: f.arena.boards.table?.(screen) ?? f.arena.tableFront,
 				...(f.arena.chairCrest ? { crest: f.arena.chairCrest } : {}),
@@ -3067,6 +3044,8 @@ export const tableLookOf = (
 				out: false,
 				...(f.arena.benchColors ? { teams: f.arena.benchColors } : {}),
 				carried: chairsOut(f),
+				light: downOf(f),
+				...(secondRowOf(f) ? {} : { without: SECOND_ROW_BOX }),
 			}
 		: undefined;
 
@@ -3093,6 +3072,7 @@ export const courtsideLookOf = (f: Frame): PropsLook | undefined => {
 				cooler: c.cooler,
 				near: COURTSIDE_NEAR,
 				tape: photoTape(photoFloorOf(f)),
+				light: downOf(f),
 			}
 		: undefined;
 };
@@ -3118,6 +3098,8 @@ export const extrasLookOf = (f: Frame): PropsLook | undefined => {
 				teams: f.arena.benchColors,
 				cooler: c.cooler,
 				near: COURTSIDE_NEAR,
+				light: downOf(f),
+				...(secondRowOf(f) ? {} : { without: SECOND_ROW_BOX }),
 			}
 		: undefined;
 };
@@ -4138,11 +4120,12 @@ export const aimFor = (
 const LEAD_MS = 800;
 const LEAD_FROM = 6;
 const LEAD_K = 0.8;
-let leadBodyOf: Body | undefined;
-const leadBody = (): Body => (leadBodyOf ??= bodyOf());
 // (Where the ball will be, worked out at whole steps of the game this far
-// apart and eased between - not afresh every frame, the man with it and his
-// hands and all: the camera eases after its aim anyway.)
+// apart and eased between - not afresh every frame. And along the floor only,
+// in a man's hands where he is: till 2026-12-23 he was worked out whole for
+// it, posed to his fingers a second before he was wanted, some 4 ms (in a
+// cloud browser) on one frame in six - for the inches from him to his hands,
+// of the feet the camera goes by.)
 const LEAD_STEP_MS = 100;
 const leadSamples = new WeakMap<CourtTimeline, Map<number, number>>();
 const aheadX = (tl: CourtTimeline, t: number): number => {
@@ -4154,7 +4137,7 @@ const aheadX = (tl: CourtTimeline, t: number): number => {
 	const at = (k: number) => {
 		let x = samples.get(k);
 		if (x === undefined) {
-			x = evalBall(tl, Math.min(tl.end, k), leadBody).x;
+			x = ballSpot(tl, Math.min(tl.end, k)).x;
 			samples.set(k, x);
 			// (Only the last few: the picture only goes on.)
 			if (samples.size > 8) {

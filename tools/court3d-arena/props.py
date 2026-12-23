@@ -11,9 +11,9 @@
 # shooter's square, the strip of lights round the inside of the frame (red
 # at the horn), its padding, the rim's bracket, the round shot clock on top.
 # The scorer's table (see scorers_table): its LED face between a padded
-# rail and a kick plate, its top; the counter behind it (its top the home
-# team's), the step the second row sits up on, the curtain hung behind
-# them all. (What is on the table and the counter - the monitors, laptops,
+# rail and a kick plate, its top; the counter behind it, the step the second
+# row sits up on - both left out by the game in a building without the room
+# for them (farFloor.ts). (What is on the table and the counter - the monitors, laptops,
 # consoles, bottles - and round the benches - the towels, the coolers, the
 # bottles - is extras.py's, its own set.)
 #
@@ -706,7 +706,7 @@ def basket():
 # court, a black padded rail along its top standing a little proud of it, a
 # black kick plate set back at its foot; its top dark, papers and all (the
 # game's picture); behind, the counter the second row works at, the step
-# they sit up on, the black curtain on its pipe. (What is on them is
+# they sit up on. (What is on them is
 # extras.py's.)
 TX0 = 32.5
 TX1 = COURT_W - TX0
@@ -716,8 +716,6 @@ TABLE_SEATS = [42.6, 44.8, 49.2, 51.4]
 FRONT_X = [x for x in ((TX0 + TX1) / 2 + (i - 6) * 2.2 for i in range(13)) if all(abs(s - x) > 0.5 for s in TABLE_SEATS)]
 COUNTER_Y0, COUNTER_Y1, COUNTER_Z = -9.25, -10.05, 4.0
 BACK_N, RISER_Y1, RISER_Z = 12, -11.5, 1.6
-CURTAIN_Y, CURTAIN_H = -11.6, 7.6
-CX0, CX1 = TX0 - 0.4, TX1 + 0.4
 
 
 def game(p):
@@ -748,28 +746,11 @@ def scorers_table():
     fz0, fz1 = KICK_H + 0.01, TH - RAIL_H
     corners = [(TX0 + 0.02, TY - 0.025, fz1), (TX1 - 0.02, TY - 0.025, fz1), (TX1 - 0.02, TY - 0.025, fz0), (TX0 + 0.02, TY - 0.025, fz0)]
     quad_uv(corners, [((c[0] - TX0) / (TX1 - TX0), c[2] / TH) for c in corners], "screen", (0, 1, 0))
-    # BEHIND IT: the counter, its top in the home color.
+    # BEHIND IT: the counter, its top (what it is, the game says: "pad").
     box((TX0, COUNTER_Y1, 0.0), (TX1, COUNTER_Y0, COUNTER_Z - 0.07), "black", 0, W)
     box((TX0 - 0.06, COUNTER_Y1 - 0.06, COUNTER_Z - 0.07), (TX1 + 0.06, COUNTER_Y0 + 0.1, COUNTER_Z), "pad", 0, W, bevel=0.025, segs=2)
     # The step the second row sits on.
     box((TX0, RISER_Y1, 0.0), (TX1, COUNTER_Y1, RISER_Z), "black", 0, W)
-    # THE CURTAIN: in folds, from its pipe to the floor.
-    tmp = bmesh.new()
-    n = int((CX1 - CX0) / 0.1375)
-    cols = []
-    for i in range(n + 1):
-        x = CX0 + (CX1 - CX0) * i / n
-        y = CURTAIN_Y + 0.09 * math.sin(2 * math.pi * (x - CX0) / 1.1)
-        cols.append([tmp.verts.new((x, y, z)) for z in (0.0, CURTAIN_H * 0.5, CURTAIN_H)])
-    for i in range(n):
-        for k in range(2):
-            tmp.faces.new((cols[i][k], cols[i + 1][k], cols[i + 1][k + 1], cols[i][k + 1]))
-    new = add(tmp, "curtain", 0, W, closed=False)
-    for f in new:
-        f.normal_update()
-        if f.normal.dot(game((0, 1, 0)) - game((0, 0, 0))) < 0:
-            f.normal_flip()
-    rod((CX0, CURTAIN_Y, CURTAIN_H + 0.06), (CX1, CURTAIN_Y, CURTAIN_H + 0.06), 0.06, "steel", 0, W, n=8)
 
 
 # ---- THE BENCHES: each team's row of chairs ----
