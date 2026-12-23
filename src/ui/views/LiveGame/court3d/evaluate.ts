@@ -556,6 +556,9 @@ export type PlayerState = {
 	// His head turned from the way he faces, to keep the ball in sight
 	// (degrees, the way his yaw turns - see lookAt).
 	look?: number;
+	// How far round ahead of his hips his chest is, coming round to
+	// something (degrees, his right +): see CHEST BEFORE HIPS.
+	ahead?: number;
 	// Shuffling, the way he goes - ahead, and across to his left (a length
 	// up to 1, as much of it as counts: none all but stood still): partly
 	// ahead or behind as well as across, each foot steps out along it (see
@@ -4293,7 +4296,7 @@ const strollsRound = (
 // second on feet left pointing the old way. Unless rushed round onto where
 // he is going, with the ball in his hands or coming to him, or in a move of
 // his own or about to be (a catch, a shot) - each timed on a pivot's rate.
-const BODY_TURN = 0.42;
+const BODY_TURN = 0.5;
 const BODY_TURN_NEAR = 600;
 const bodied = (tl: CourtTimeline, tr: Track, k: number): boolean => {
 	if (!tl.gaits?.has(tr.pid)) {
@@ -4958,6 +4961,74 @@ const sliding = (tr: Track, t: number): boolean => {
 // by a pass or a shot as the director counted on (TURN_RATE).
 const TURN_EASE = [1, 4, 6, 4, 1];
 const TURN_EASE_SUM = 16;
+// COMING ROUND AS PEOPLE DO. That is a man turning to something at once - a
+// pass, a shot, the ball in his hands. With nothing hurrying him he comes round
+// over most of a second, however far it is: under way before he goes, quickest
+// halfway, settling at the end of it - so a small turn is a slow one and a big
+// one quick, no two alike. (NBA men off film, slow or stood, 70 degrees or
+// more: their hips a tenth to nine tenths of the way round in .61 s at the
+// median, their chests in .82, at a peak of anywhere from 170 to 360 degrees a
+// second. Ours, through the short bell: .42 and .49, every one of them at the
+// 230 a second his turning was held to - a turret's.) So, as far as nothing
+// hurries him (see unhurriedAt), it is run through a longer bell, out to
+// HIPS_BELL beats either side: halfway round when he was, all the same.
+//
+// CHEST BEFORE HIPS. His shoulders come round over longer still (CHEST_BELL):
+// they are on their way while his feet are still planted, and his hips come
+// after them and by them (see chestAhead). As he runs, how he is told to carry
+// himself has that in it (see moves/bearing.ts).
+//
+// (Each read every other beat: a turn is far slower than that. How much each of
+// those counts for, from ROUND_OUT of them back to as many on: 1 in all.)
+const ROUND_EVERY = 2;
+const HIPS_BELL = 8;
+const CHEST_BELL = 16;
+const ROUND_OUT = CHEST_BELL / ROUND_EVERY - 1;
+const roundBell = (beats: number) =>
+	Float64Array.from({ length: 2 * ROUND_OUT + 1 }, (_, i) => {
+		const u = Math.min(1, Math.abs((i - ROUND_OUT) * ROUND_EVERY) / beats);
+		return ((0.5 + 0.5 * Math.cos(Math.PI * u)) * ROUND_EVERY) / beats;
+	});
+// (Less than this between them and the short bell, all told: radians.)
+const ROUND_LEAST = 0.004;
+const HIPS_ROUND = roundBell(HIPS_BELL);
+const CHEST_ROUND = roundBell(CHEST_BELL);
+// (Going faster than the first of these he is on his way round already with
+// the way he runs, none of it from the second: feet a second.)
+const ROUND_PACE = [4.5, 9] as const;
+// How far nothing hurries his turning at beat g, 0 to 1: neither the ball his,
+// or on its way to him, nor a move of his own about (see bodied), any of the
+// time the bell takes in, nor him running.
+const unhurriedAt = (
+	tl: CourtTimeline,
+	tr: Track,
+	g: number,
+	took: number,
+): number => {
+	const pace =
+		1 -
+		smooth01(
+			(watchPace(tl, tr, g) - ROUND_PACE[0]) / (ROUND_PACE[1] - ROUND_PACE[0]),
+		);
+	if (pace <= 0) {
+		return 0;
+	}
+	let bits = turnBits.get(tr);
+	if (!bits) {
+		bits = new BeatGrid(2, BEATS_KEPT, true);
+		turnBits.set(tr, bits);
+	}
+	let w = 0;
+	for (let i = 0; i < CHEST_ROUND.length; i++) {
+		const k = g + (i - ROUND_OUT) * ROUND_EVERY * TURN_STEP;
+		if (turnBitOn(bits, Math.max(took, k), BODY_BIT, tl, tr)) {
+			w += CHEST_ROUND[i]!;
+		}
+	}
+	return w * pace;
+};
+// (And how much further round than that his chest is, radians: written here.)
+let chestRound = 0;
 const yawEased = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -4980,14 +5051,51 @@ const yawEased = (
 				);
 		}
 	}
-	return c + off / TURN_EASE_SUM;
+	off /= TURN_EASE_SUM;
+	chestRound = 0;
+	if (tl.gaits?.has(tr.pid) !== true) {
+		return c + off;
+	}
+	// (Not from the far side of a cut.)
+	let from = took;
+	let to = Infinity;
+	for (const x of tl.cuts) {
+		if (x <= g) {
+			from = Math.max(from, turnBeat(x));
+		} else {
+			to = Math.min(to, turnBeat(x) - TURN_STEP);
+		}
+	}
+	let hips = 0;
+	let chest = 0;
+	for (let i = 0; i < CHEST_ROUND.length; i++) {
+		const k = g + (i - ROUND_OUT) * ROUND_EVERY * TURN_STEP;
+		const d = wrapAngle(
+			onBeatKept(
+				tl,
+				tr,
+				k < g ? Math.max(Math.min(from, g), k) : Math.min(Math.max(to, g), k),
+				kept,
+			) - c,
+		);
+		hips += HIPS_ROUND[i]! * d;
+		chest += CHEST_ROUND[i]! * d;
+	}
+	// (Not turning, or as good as: nothing to ask how hurried it is of.)
+	if (Math.abs(hips - off) + Math.abs(chest - off) > ROUND_LEAST) {
+		const w = unhurriedAt(tl, tr, g, took);
+		off += (hips - off) * w;
+		chestRound = (chest - off) * w;
+	}
+	return c + off;
 };
 // (Each beat's kept: asked of every man many times a frame - his room,
 // the arms of the men near him, his lean - and five beats round it each
-// time, each of those back through its anchors. And each beat's own, the
+// time, each of those back through its anchors; as many as 14 out, his turning
+// unhurried. And each beat's own, the
 // last few: the five round one beat are four of the five round the next -
 // worked out once, not five times over.)
-const ON_BEAT_KEPT = 16;
+const ON_BEAT_KEPT = 64;
 type Eased = {
 	tl: CourtTimeline;
 	at: BeatGrid;
@@ -4995,6 +5103,10 @@ type Eased = {
 	// NaN none.)
 	beats: Float64Array;
 	yaws: Float64Array;
+	// (The last moment between two beats asked for, and which way he was
+	// turned: asked a dozen times over of every man in a frame.)
+	t: number;
+	yaw: number;
 };
 const easedYaws = new WeakMap<Track, Eased>();
 const onBeatKept = (
@@ -5016,38 +5128,70 @@ const onBeatKept = (
 	kept.yaws[slot] = y;
 	return y;
 };
-const yawEasedKept = (tl: CourtTimeline, tr: Track, g: number): number => {
+const easedOf = (tl: CourtTimeline, tr: Track): Eased => {
 	let kept = easedYaws.get(tr);
 	if (kept?.tl !== tl) {
 		kept = {
 			tl,
-			at: new BeatGrid(1, 2),
+			at: new BeatGrid(2, 2),
 			beats: new Float64Array(ON_BEAT_KEPT).fill(Number.NaN),
 			yaws: new Float64Array(ON_BEAT_KEPT),
+			t: Number.NaN,
+			yaw: 0,
 		};
 		easedYaws.set(tr, kept);
 	}
+	return kept;
+};
+const yawEasedKept = (
+	tl: CourtTimeline,
+	tr: Track,
+	g: number,
+	kept: Eased,
+): number => {
 	let y = kept.at.get(g / TURN_STEP);
 	if (Number.isNaN(y)) {
 		y = yawEased(tl, tr, g, kept);
+		const chest = chestRound;
 		kept.at.set(g / TURN_STEP, 0, y);
+		kept.at.set(g / TURN_STEP, 1, chest);
 	}
 	return y;
 };
 const yawAt = (tl: CourtTimeline, tr: Track, t: number): number => {
+	const kept = easedOf(tl, tr);
+	if (kept.t === t) {
+		return kept.yaw;
+	}
 	const start = freshAt(tl, t);
 	const g = Math.max(start, Math.floor(t / TURN_STEP) * TURN_STEP);
-	const a = yawEasedKept(tl, tr, g);
+	const a = yawEasedKept(tl, tr, g, kept);
 	const u = (t - g) / TURN_STEP;
 	if (u <= 0) {
 		return a;
 	}
-	const b = yawEasedKept(tl, tr, g + TURN_STEP);
+	const b = yawEasedKept(tl, tr, g + TURN_STEP, kept);
 	// A fresh clip starts at rest. Never borrow a tangent from a
 	// previous possession that won't be present on standalone playback.
-	const prev = g === start ? a : yawEasedKept(tl, tr, g - TURN_STEP);
-	const next = yawEasedKept(tl, tr, g + 2 * TURN_STEP);
-	return turnBetween(prev, a, b, next, u);
+	const prev = g === start ? a : yawEasedKept(tl, tr, g - TURN_STEP, kept);
+	const next = yawEasedKept(tl, tr, g + 2 * TURN_STEP, kept);
+	kept.yaw = turnBetween(prev, a, b, next, u);
+	kept.t = t;
+	return kept.yaw;
+};
+// How far round ahead of the way he is turned his chest is at t (see CHEST
+// BEFORE HIPS), degrees, his right +. (Less than CHEST_LEAST of it, nobody
+// sees.)
+const CHEST_LEAST = 0.5;
+const chestAhead = (tl: CourtTimeline, tr: Track, t: number): number => {
+	const kept = easedOf(tl, tr);
+	const g = Math.max(freshAt(tl, t), Math.floor(t / TURN_STEP) * TURN_STEP);
+	yawEasedKept(tl, tr, g, kept);
+	const a = kept.at.get(g / TURN_STEP, 1);
+	yawEasedKept(tl, tr, g + TURN_STEP, kept);
+	const b = kept.at.get(g / TURN_STEP + 1, 1);
+	const deg = ((a + ((b - a) * (t - g)) / TURN_STEP) * 180) / Math.PI;
+	return Math.abs(deg) <= CHEST_LEAST ? 0 : deg - Math.sign(deg) * CHEST_LEAST;
 };
 // Round in a spin move: from the way he faces as he plants to the way he
 // faces coming out of it - the long way, right round, the way his right
@@ -8323,6 +8467,22 @@ const sameDoing = (d: Doing, now: Doing, once: boolean): boolean =>
 	(d.dribble === undefined) === (now.dribble === undefined) &&
 	d.stride?.anim === now.stride?.anim &&
 	!(once && d.phase > now.phase + 0.02);
+// What he was doing at `t`, as against `now`. A man goes on doing what he is
+// doing nearly all the time, and every frame asks it of him several times over,
+// each at moments of its own: so first at the FLICK_MS moment of the game before
+// it, the same for every frame and worked out already as the frames came by it
+// (see doingAt). The same as now there, it is taken to be the same at `t`;
+// something else, and it is worked out at `t` itself.
+const doingAgo = (
+	tl: CourtTimeline,
+	tr: Track,
+	now: Doing,
+	once: boolean,
+	t: number,
+): Doing => {
+	const d = doingAt(tl, tr, Math.floor(t / FLICK_MS) * FLICK_MS);
+	return sameDoing(d, now, once) ? d : doingAt(tl, tr, t);
+};
 // (The first of the two moments `a` and `b` he was doing something else
 // at - `dropping`, down into his stance off it or up out of it too - and
 // what.)
@@ -8337,8 +8497,8 @@ const unlike = (
 ): { at: number; d: Doing } | undefined => {
 	const by =
 		dropping === true ? dropsIn : dropping === false ? undefined : dropping;
-	const da = doingAt(tl, tr, a);
-	const db = doingAt(tl, tr, b);
+	const da = doingAgo(tl, tr, now, once, a);
+	const db = doingAgo(tl, tr, now, once, b);
 	if (!sameDoing(da, now, once) && (!by || by(da.anim, now.anim))) {
 		return { at: a, d: da };
 	}
@@ -8471,7 +8631,7 @@ const blendInto = (
 	const anim = now.anim;
 	// (Back as far as the longest of these eases goes - stepping off, too.)
 	let lo = t - Math.max(BLEND_MS, START_MS);
-	let before = doingAt(tl, tr, lo);
+	let before = doingAgo(tl, tr, now, once, lo);
 	let settling = false;
 	let stancing = false;
 	let striding = false;
@@ -13525,7 +13685,7 @@ const playerAt = (
 	// of it: a jerk of 30 degrees as it went.)
 	const told = shown ? talkLook(tl, tr, t, here, yaw) : NOT_TOLD;
 	const look = shown
-		? ((lookAt(tl, t, here, yaw, now, from, tr) +
+		? ((lookAt(tl, t, here, yaw, now, from, tr, side) +
 				scanLook(tl, tr, t, here, yaw - side, now) -
 				(Math.max(-SIDE_LOOK, Math.min(SIDE_LOOK, side)) * 180) / Math.PI) *
 				(1 - told.w) +
@@ -13652,6 +13812,10 @@ const playerAt = (
 	}
 	if (look !== 0) {
 		out.look = arm?.as ? look * (1 - faceInHand(arm)) : look;
+	}
+	const ahead = shown && !plain ? chestAhead(tl, tr, t) : 0;
+	if (ahead !== 0) {
+		out.ahead = ahead;
 	}
 	if (way !== undefined) {
 		out.way = way;
@@ -14550,6 +14714,8 @@ const FREE_HEAD = new Set<AnimName>([
 	"soleWipe",
 	"crouch",
 ]);
+const LED_HEAD = new Set<AnimName>([...FREE_HEAD, "dribble", "dribbleWalk"]);
+const LED_SIDE = 0.35;
 const lookAt = (
 	tl: CourtTimeline,
 	t: number,
@@ -14557,7 +14723,8 @@ const lookAt = (
 	yaw: number,
 	now: Doing,
 	from: Blend | undefined,
-	tr?: Track,
+	tr: Track,
+	side: number,
 ): number => {
 	// (Easing out of one move, itself easing out of another: as free as
 	// each of them, as much as each still shows.)
@@ -14568,11 +14735,27 @@ const lookAt = (
 			? own * (1 - f.w) +
 				freed(f.from, free(f.anim, f.held, f.dribbleHand)) * f.w
 			: own;
-	const w =
-		freed(from, free(now.anim, now.holding, now.dribbleHand)) *
+	const loose =
 		(1 - huddledAt(tl, t)) *
 		clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1));
-	return w > 0 ? lookToward(tl, t, here, yaw, tr) * w : 0;
+	if (loose <= 0) {
+		return 0;
+	}
+	const w = freed(from, free(now.anim, now.holding, now.dribbleHand));
+	// (And with the ball his, his eyes ahead of him as he turns all the same:
+	// see EYES FIRST. Not turning side on to his man, his eyes on him.)
+	const led = (f: Blend | undefined, own: number): number =>
+		f ? own * (1 - f.w) + led(f.from, LED_HEAD.has(f.anim) ? 1 : 0) * f.w : own;
+	const more =
+		tr && !plain && w < 1
+			? Math.max(0, led(from, LED_HEAD.has(now.anim) ? 1 : 0) - w) *
+				(1 - clamp01(Math.abs(side) / LED_SIDE))
+			: 0;
+	if (w <= 0 && more <= 0) {
+		return 0;
+	}
+	const look = lookToward(tl, t, here, yaw, tr);
+	return (look * w + eyesRound * more) * loose;
 };
 // EYES ON THE PASS. With the ball, a man's head comes round to the one he
 // is about to pass it to - over the last PASS_LOOK ms before it goes, all
@@ -14832,6 +15015,21 @@ const GLANCE_TURN = [200, 400] as const;
 const GLANCE_EVERY_LOOK = 100;
 const GLANCE_TURN_LOOKS = 5;
 const GLANCES_KEPT = 16;
+// EYES FIRST. A man about to turn has looked where he is turning to before his
+// shoulders start round, and they before his hips: his head is off ahead of
+// the rest of him and stays ahead of it till he is nearly round. (NBA men off
+// film turning 70 degrees or more: their heads 24 degrees ahead of their hips a
+// fifth of a second before they are halfway round, 18 ahead halfway. Ours, on
+// the ball whatever his body was about to do, 15 and 6.) So where his head goes
+// is worked out from the way he will be turned EYES_LEAD beats on - the mean of
+// them: a head comes round over a moment, never thrown - as far as his neck
+// takes it from the way he is turned now. A ball he can see before and after it
+// he goes on watching all the way round; one he turns away from he lets go of
+// first.
+const EYES_LEAD = [1, 3, 5, 7, 9, 11, 13, 15] as const;
+// (His head's turn for that alone, nothing to look at, degrees: written by
+// lookToward.)
+let eyesRound = 0;
 // His head's turn to the ball, as far as it goes (degrees).
 const lookToward = (
 	tl: CourtTimeline,
@@ -14841,13 +15039,62 @@ const lookToward = (
 	tr?: Track,
 ): number => {
 	const b = ballBearing(tl, t, here);
-	if (!b) {
+	const ahead = tr !== undefined && !plain;
+	eyesRound = 0;
+	if (!b && !ahead) {
 		return 0;
 	}
-	const rel = (wrapAngle(b.yaw - yaw) * 180) / Math.PI;
-	const a = Math.abs(rel);
-	const reach = a <= LOOK_BACK ? 1 : Math.max(0, (180 - a) / (180 - LOOK_BACK));
-	const front = Math.sign(rel) * Math.min(a, LOOK_MOST) * reach * b.near;
+	let front = 0;
+	let a = 0;
+	let round = 0;
+	const kept = ahead ? easedOf(tl, tr) : undefined;
+	const start = ahead ? freshAt(tl, t) : 0;
+	const beat = Math.max(start, Math.floor(t / TURN_STEP) * TURN_STEP);
+	const u = (t - beat) / TURN_STEP;
+	// (Not into what comes after a cut: how many beats on that is.)
+	let last = Infinity;
+	if (ahead) {
+		for (const x of tl.cuts) {
+			if (x > t) {
+				last = Math.min(
+					last,
+					Math.max(0, (turnBeat(x) - beat) / TURN_STEP - 2),
+				);
+			}
+		}
+	}
+	// (Which way he is turned so many beats on from now: near enough for his
+	// eyes, straight from one beat to the next.)
+	const turned = (beats: number): number => {
+		const k = beat + beats * TURN_STEP;
+		const y = yawEasedKept(tl, tr!, k, kept!);
+		return y + wrapAngle(yawEasedKept(tl, tr!, k + TURN_STEP, kept!) - y) * u;
+	};
+	let was = ahead ? turned(0) : 0;
+	const n = ahead ? EYES_LEAD.length : 1;
+	for (let i = 0; i < n; i++) {
+		if (ahead) {
+			// (Turn on turn: spun round on it, further than half round, it is
+			// still the way he is turning.)
+			const next = turned(Math.min(last, EYES_LEAD[i]!));
+			round += wrapAngle(next - was);
+			was = next;
+		}
+		let to = (round * 180) / Math.PI;
+		eyesRound += Math.max(-LOOK_MOST, Math.min(LOOK_MOST, to)) / n;
+		if (b) {
+			const rel = (wrapAngle(b.yaw - yaw - round) * 180) / Math.PI;
+			const off = Math.abs(rel);
+			const reach =
+				off <= LOOK_BACK ? 1 : Math.max(0, (180 - off) / (180 - LOOK_BACK));
+			to += Math.sign(rel) * Math.min(off, LOOK_MOST) * reach * b.near;
+			a += off / n;
+		}
+		front += Math.max(-LOOK_MOST, Math.min(LOOK_MOST, to)) / n;
+	}
+	if (!b) {
+		return front;
+	}
 	const back = smooth01((a - LOOK_BACK + GLANCE_FROM) / GLANCE_FROM);
 	if (tr === undefined || back <= 0) {
 		return front;
@@ -17570,8 +17817,19 @@ const lookTwist = (st: PlayerState): number => {
 // His head's turn on his neck, from his shoulders (degrees, his right +):
 // his look less what his shoulders turned with it - as much of that as is
 // still his own, not the captured man's (see poseOf).
+// (And less what they are ahead of his hips, and HEAD_STILL of how they swing
+// with his arms as he goes: his eyes stay on what he looks at, his shoulders
+// going round under them - film's heads follow two thirds of a quick swing of
+// the chest at the most, some of that only how film is read. Ours went with
+// all of it: nodded round at every step.)
+const HEAD_STILL = 0.5;
 export const neckLook = (st: PlayerState): number =>
-	(st.look ?? 0) + lookTwist(st) * (1 - (st.moved?.w ?? 0));
+	(st.look ?? 0) +
+	(lookTwist(st) - (st.ahead ?? 0)) * (1 - (st.moved?.w ?? 0)) +
+	(st.goes ? HEAD_STILL * st.goes.q.twist * st.goes.w : 0);
+// (How far round his shoulders are for the two of them, as a pose's twist.)
+const turnedTwist = (st: PlayerState): number =>
+	lookTwist(st) - (st.ahead ?? 0);
 
 // His pose: his move's, eased in from the last one's just after a change -
 // and an arm in whatever it is saying.
@@ -17596,7 +17854,7 @@ export const poseOf = (st: PlayerState): Posed => {
 // worked out for that one his too.)
 export const samePose = (of: PlayerState, st: PlayerState): void => {
 	const q = poses.get(of);
-	if (q && st.from === of.from && lookTwist(st) === lookTwist(of)) {
+	if (q && st.from === of.from && turnedTwist(st) === turnedTwist(of)) {
 		poses.set(st, borne(q, st, 0, 0));
 	}
 };
@@ -17720,7 +17978,7 @@ const ownPoseOf = (st: PlayerState): Posed => {
 		absorbFinish(hanging(poseFor(st), st.aloft ?? aloftAt(st.z)), st),
 		st.hold,
 	);
-	const p = borne(p0, st, lookTwist(st), st.breath ?? 0);
+	const p = borne(p0, st, turnedTwist(st), st.breath ?? 0);
 	const q1: Posed = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
 	const q = st.taking ? { ...q1, taken: st.taking.w } : q1;
 	// (How far below him the floor is - see poses.ts footLies.)
