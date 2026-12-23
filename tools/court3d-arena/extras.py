@@ -1320,7 +1320,7 @@ def camera(name):
 
 
 if PREVIEW:
-    the_rest(me, COPIES)
+    the_rest(me, COPIES, {})
     scene.cycles.samples = int(os.environ.get("SAMPLES", "48"))
     scene.cycles.use_denoising = True
     scene.render.resolution_x = int(os.environ.get("RES_X", "960"))

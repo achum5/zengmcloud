@@ -84,8 +84,8 @@ test("his jean jacket hangs open however small he is", async () => {
 		ReturnType<typeof coarserMadeHere>[number],
 	];
 	expect(made.length).toBeGreaterThan(2);
-	// (Not the last: no man himself is drawn with it - men.ts COARSER.)
-	for (const [k, { tris }] of made.slice(0, -1).entries()) {
+	// (Not the last two: no man himself is drawn with them - men.ts COARSER.)
+	for (const [k, { tris }] of made.slice(0, -2).entries()) {
 		let closed = 0;
 		for (let z = 0.54; z < 0.7; z += 0.01) {
 			// (The frontmost of the jacket there, and the paint number on it.)
