@@ -14,8 +14,8 @@ const hash01 = (a: number, b: number) => {
 
 // Players play like their ratings: the same game, everybody rated the same
 // way, and what they do at the rim shows it.
-const play = (seed: string, ratings: CourtRatings) => {
-	const { events, players } = fakeGame(seed, 150);
+const play = (seed: string, ratings: CourtRatings, possessions = 150) => {
+	const { events, players } = fakeGame(seed, possessions);
 	return compileCourt({
 		events,
 		players: players.map((p) => ({ ...p, ratings })),
@@ -146,6 +146,8 @@ describe("3D: players play like their ratings", () => {
 		assert.isAbove(peaks(all(85)), peaks(all(30)) * 1.2);
 	});
 
+	// (By a little: real men timed at the same job, the quickest are 4% faster
+	// than the slowest - see director.ts quick.)
 	test("a quick man runs the floor faster than a slow one", () => {
 		const pace = (ratings: CourtRatings) => {
 			let feet = 0;
@@ -165,7 +167,7 @@ describe("3D: players play like their ratings", () => {
 		};
 		assert.isAbove(
 			pace({ ...all(50), spd: 85 }),
-			pace({ ...all(50), spd: 30 }) * 1.08,
+			pace({ ...all(50), spd: 30 }) * 1.015,
 		);
 	});
 
@@ -505,15 +507,26 @@ describe("3D: players play like their ratings", () => {
 		);
 	});
 	test("worn down deep into a long stretch, a man short on endurance is bent over getting his breath in the stoppages", () => {
-		// (How many of the moments they stand about with the ball dead they are
-		// bent over their knees - see atEase.ts.)
+		// (How many of the moments they stand about with the ball dead, three
+		// minutes and more since they were last fresh, they are bent over their
+		// knees - see atEase.ts. A game long enough to have such stretches: in
+		// one of the usual length here a period is three minutes and a half, and
+		// nobody is ever worn down.)
 		const bent = (endu: number) => {
 			let on = 0;
 			let n = 0;
-			for (const seed of ["r1", "r2"]) {
-				const tl = play(seed, { ...all(60), endu });
-				for (let t = 0; t < tl.end; t += 1000) {
+			const tl = play("r1", { ...all(60), endu }, 440);
+			const fresh = new Map<number, number>();
+			let r = 0;
+			for (const b of tl.beats) {
+				for (; r < tl.rested!.length && tl.rested![r]!.t <= b.preStart; r++) {
+					fresh.set(tl.rested![r]!.pid, tl.rested![r]!.secs);
+				}
+				for (let t = b.preStart; t < b.end; t += 1000) {
 					for (const pid of tl.tracks.keys()) {
+						if (b.secs! - (fresh.get(pid) ?? 0) < 200) {
+							continue;
+						}
 						const { ease } = evalPlayer(tl, pid, t);
 						if (ease) {
 							n += 1;

@@ -203,8 +203,12 @@ describe("3D dribble: the hand on the ball, the other arm, his base", () => {
 		const stood = (base: number): StepIn => ({
 			from: 0,
 			to: 3000,
-			// (A step in to where he stands, then stood.)
-			at: (t) => ({ x: Math.min(t, 600) * 0.004, y: 25 }),
+			// (A step in to where he stands, eased up into - pulled up out of it
+			// hard, he stays out on the feet he braked on - then stood.)
+			at: (t) => {
+				const u = Math.min(t / 1800, 1);
+				return { x: 2.4 * (2 * u - u * u), y: 25 };
+			},
 			yaw: () => 0,
 			stance: () => false,
 			base: () => base,
