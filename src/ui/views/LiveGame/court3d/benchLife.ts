@@ -247,6 +247,8 @@ const KIND_HEAT: Record<Kind, number> = {
 	miss: 0,
 };
 const POSTER = 0.22;
+// (Through a man who went up with him, on top of it: all of them up.)
+const THROUGH = 0.12;
 // THE MOMENT: from the footage, a bench sits through most of a game -
 // claps for a three, up for a dunk on somebody - and is on its feet and
 // going for everything in a close finish; a run, the lead taken, a shot at
@@ -326,10 +328,18 @@ const heatOf = (
 	team: 0 | 1,
 	kind: Kind,
 	t: number,
-	o: { pts?: number; poster?: boolean; pid?: number; first?: boolean },
+	o: {
+		pts?: number;
+		poster?: boolean;
+		through?: boolean;
+		pid?: number;
+		first?: boolean;
+	},
 ): number => {
 	let h =
-		KIND_HEAT[kind] + (o.poster ? (kind === "theirs" ? 0.08 : POSTER) : 0);
+		KIND_HEAT[kind] +
+		(o.poster ? (kind === "theirs" ? 0.08 : POSTER) : 0) +
+		(o.through && kind === "dunk" ? THROUGH : 0);
 	const s = standAt(tl, team, t);
 	if (!s) {
 		// (An older saved game: the building's own read of the finish.)
@@ -420,16 +430,25 @@ const plays = (tl: CourtTimeline, team: 0 | 1): Play[] => {
 						g.kind === "roar" && g.team === f.team && Math.abs(g.t - f.t) < 400,
 				);
 				const kind: Kind = roar?.what ?? "make";
-				const poster =
-					kind === "dunk" &&
-					fx.some(
-						(g) => g.kind === "dunk" && g.big && Math.abs(g.t - f.t) < 800,
-					);
+				const dunk =
+					kind === "dunk"
+						? fx.find(
+								(g) => g.kind === "dunk" && g.big && Math.abs(g.t - f.t) < 800,
+							)
+						: undefined;
+				const poster = dunk !== undefined;
+				const through = dunk?.on !== undefined;
 				const first = f.pid !== undefined && !scored.has(f.pid);
 				if (f.pid !== undefined) {
 					scored.add(f.pid);
 				}
-				const o = { pts: kind === "three" ? 3 : 2, poster, pid: f.pid, first };
+				const o = {
+					pts: kind === "three" ? 3 : 2,
+					poster,
+					through,
+					pid: f.pid,
+					first,
+				};
 				add(f.team, kind, o);
 				// (Theirs: a three, a dunk, an and-one a little more.)
 				add(f.team === 0 ? 1 : 0, "theirs", {

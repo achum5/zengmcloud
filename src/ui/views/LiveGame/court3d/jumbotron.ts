@@ -1540,6 +1540,38 @@ export const boardPicture = (
 				},
 			};
 		}
+		case "lamp":
+			// (One of the floodlights along its foot: Houston's.)
+			return {
+				key: "lamp",
+				paint: (ctx, w, h) => {
+					const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w);
+					g.addColorStop(0.3, "#ffffff");
+					g.addColorStop(1, "#aebccb");
+					ctx.fillStyle = g;
+					ctx.fillRect(0, 0, w, h);
+				},
+			};
+		case "tarp": {
+			// The cloth under its ceiling (Houston's): the home team's name.
+			const at = j.teams.host ?? j.teams.home;
+			const called = (
+				j.teams.host ? arenaSign(at) : `${at?.region ?? ""} ${at?.name ?? ""}`
+			)
+				.trim()
+				.toUpperCase();
+			return {
+				key: `tarp|${called}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#3f3b36";
+					ctx.fillRect(0, 0, w, h);
+					const ink = luminance(home.main) < 0.16 ? home.accent : home.vivid;
+					fitText(ctx, called, w / 2, h / 2, h * 0.5, w * 0.94, ink, {
+						face: home.face,
+					});
+				},
+			};
+		}
 		case "ball":
 			// (A quarter of the ball in the middle of it.)
 			return {
