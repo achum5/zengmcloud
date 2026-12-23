@@ -882,7 +882,6 @@ const buildSimNotifications = async (
 	const phase = g.get("phase");
 	const season = g.get("season");
 	const userTids = g.get("userTids");
-	changeset = await withClockGames(changeset, season);
 
 	// A day sims the college level's nights with the pros' (one clock). The
 	// pros' pushes are about the pros' games: a school in one read "???" (its
@@ -892,9 +891,6 @@ const buildSimNotifications = async (
 	const allGames = simGames(changeset, season);
 	const games = allGames.filter((game) => !isCollegeGid(game.gid));
 	const collegeGames = allGames.filter((game) => isCollegeGid(game.gid));
-	// A date only college plays on (the All-Star break, holidays): the pros
-	// had no night to tell anyone about.
-	const collegeOnlyDay = games.length === 0 && collegeGames.length > 0;
 	const teams = await idb.cache.teams.getAll();
 	const teamById = new Map(teams.map((t) => [t.tid, t]));
 
@@ -1003,7 +999,7 @@ const buildSimNotifications = async (
 	// teams with an off day included, as ONE room-wide notification (not one
 	// copy per team, and not gated on being alive in the bracket). Teams that
 	// played also get their own detailed game result below.
-	if (phase === PHASE.PLAYOFFS) {
+	if (phase === PHASE.PLAYOFFS && games.length > 0) {
 		let playoffSeries;
 		try {
 			playoffSeries = await idb.cache.playoffSeries.get(season);
@@ -1121,10 +1117,12 @@ const buildSimNotifications = async (
 		// nobody plays, so stay silent - the phase-change notification already
 		// covered the advance. During All-Star Weekend the room-wide All-Star
 		// notification above already covers everyone, so skip the bye notice.
+		// Nor is there a bye where no pro game was played at all: a date only
+		// college plays on (the All-Star break, holidays).
 		if (teamGames.length === 0) {
 			if (
 				!isAllStarSim &&
-				!collegeOnlyDay &&
+				games.length > 0 &&
 				phase !== PHASE.PLAYOFFS &&
 				GAME_PHASES.has(phase)
 			) {
@@ -1136,6 +1134,9 @@ const buildSimNotifications = async (
 				const recap = await getDayRecap();
 				const around =
 					recap.body ?? biggestGamesText(games, teamById, MAX_BYE_DAY_GAMES);
+				if (around === undefined) {
+					continue;
+				}
 				notifications.push(
 					waitingFor(
 						{
@@ -1149,7 +1150,7 @@ const buildSimNotifications = async (
 								),
 								recap.title ?? `Bye day for the ${team?.name ?? "team"}`,
 							),
-							body: around ?? `No other games ${period}.`,
+							body: around,
 							targetTids: [tid],
 							// The body is about everyone else's games, so open the slate
 							// they were played on rather than the standings.
@@ -1750,15 +1751,24 @@ const buildBaseNotifications = async (
 		return [];
 	}
 
-	// Detect a sim by CONTENT, not just the label: only simulating games writes
-	// `games` records, and sims arrive via several actions (playMenu.day, but also
-	// actions.simToGame, live games, etc.). Relying on the label alone let a sim
-	// slip through to the trade check below - and since a sim re-writes players on
-	// every team, that mislabeled it "trade completed".
-	const hasGames = changeset.changes.some(
-		(change) => change.store === "games" && change.type === "put",
+	// A sim is told by its CONTENT, never its label: the games it played (or the
+	// end of a day whose games went out as they tipped - withClockGames), or a
+	// free agency day counted off. Sims arrive via several actions (playMenu.day,
+	// but also actions.simToGame, live games, etc.), and a sim's writes can go up
+	// in more than one changeset - whatever call finishes while it runs takes
+	// what is written so far (afterAction). The rest, under the sim's own label,
+	// has no games in it and no news: read as a day by its label, it told every
+	// team "Bye day ... No other games recently" right after the day's real push
+	// (Alex, 2026-12-23).
+	changeset = await withClockGames(changeset, g.get("season"));
+	const isSim = changeset.changes.some(
+		(change) =>
+			change.type === "put" &&
+			(change.store === "games" ||
+				(change.store === "gameAttributes" &&
+					change.id === "daysLeft" &&
+					g.get("phase") === PHASE.FREE_AGENCY)),
 	);
-	const isSim = hasGames || label.startsWith("playMenu.");
 
 	const newPhase = newPhaseFromChangeset(changeset);
 
@@ -1799,6 +1809,11 @@ const buildBaseNotifications = async (
 	// A manual phase advance (not via a sim).
 	if (newPhase !== undefined) {
 		return buildPhaseChangeNotifications(newPhase);
+	}
+
+	// What's left of a sim, its games already told: nobody's roster move.
+	if (label.startsWith("playMenu.")) {
+		return [];
 	}
 
 	// Re-signings (only notable players ping). Handled before the small-changeset
