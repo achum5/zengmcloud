@@ -213,6 +213,9 @@ export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	// Chest on chest, a shoulder into a screen; a man onto the wood.
 	body: { files: takes("body", 4) },
 	fall: { files: takes("fall", 3) },
+	// Palm on palm; a bench's folding chair up off the wood, and set down on it.
+	slap: { files: takes("slap", 5) },
+	chair: { files: takes("chair", 3) },
 	// The iron let go of, sprung back up.
 	spring: { files: takes("spring", 2) },
 	// Only the net: its cords whipped up and through (no thump of a ball).
@@ -322,6 +325,8 @@ export const SLOTS: Slot[] = [
 	"land",
 	"body",
 	"fall",
+	"slap",
+	"chair",
 	"spring",
 	"whistle",
 	"whistleLong",
@@ -578,7 +583,41 @@ export const decodeBytes = async (
 // ONE CHANNEL, NO LONGER THAN `most` (s): every sound is put in its place
 // by the engine (see placeOf), so a pair of channels would only be twice
 // the held; one cut short dies away over its last moment, not with a click.
+// Nor (`fade`: one heard once through) any of the silence round it. After it:
+// what is never again within QUIET of its loudest isn't held. Before it: an
+// mp3 starts with up to 46 ms of nothing, which some devices' decoders take off
+// and some don't (WebKit's on Linux, Apple's before iOS 15) - left on, every
+// bounce comes that much after its ball. So each starts where it is first
+// within BEFORE of its loudest, whatever decoded it.
 const FADE_CUT = 0.03;
+const QUIET = 10 ** (-50 / 20);
+const BEFORE = 10 ** (-40 / 20);
+const heardIn = (buf: AudioBuffer): [number, number] => {
+	const chans = Array.from({ length: buf.numberOfChannels }, (_, c) =>
+		buf.getChannelData(c),
+	);
+	let most = 0;
+	for (const x of chans) {
+		for (let i = 0; i < x.length; i++) {
+			most = Math.max(most, Math.abs(x[i]!));
+		}
+	}
+	let end = buf.length;
+	while (end > 1 && chans.every((x) => Math.abs(x[end - 1]!) < QUIET * most)) {
+		end--;
+	}
+	let from = 0;
+	while (
+		from < end - 1 &&
+		chans.every((x) => Math.abs(x[from]!) < BEFORE * most)
+	) {
+		from++;
+	}
+	return [
+		from,
+		Math.min(buf.length, end + Math.round(FADE_CUT * buf.sampleRate)),
+	];
+};
 export const fitted = (
 	ctx: BaseAudioContext,
 	buf: AudioBuffer,
@@ -586,7 +625,8 @@ export const fitted = (
 	fade: boolean,
 ): AudioBuffer => {
 	const sr = buf.sampleRate;
-	const len = Math.min(buf.length, Math.round(most * sr));
+	const [from, till] = fade ? heardIn(buf) : [0, buf.length];
+	const len = Math.min(till - from, Math.round(most * sr));
 	if (buf.numberOfChannels === 1 && len === buf.length) {
 		return buf;
 	}
@@ -595,10 +635,10 @@ export const fitted = (
 	for (let c = 0; c < chans; c++) {
 		const x = buf.getChannelData(c);
 		for (let i = 0; i < len; i++) {
-			y[i] = y[i]! + x[i]! / chans;
+			y[i] = y[i]! + x[from + i]! / chans;
 		}
 	}
-	if (fade && len < buf.length) {
+	if (fade && from + len < buf.length) {
 		const n = Math.min(len, Math.round(FADE_CUT * sr));
 		for (let i = 0; i < n; i++) {
 			y[len - 1 - i] = y[len - 1 - i]! * (i / n);

@@ -2,6 +2,7 @@ import { collegeArenaTier } from "../../../../common/collegeArenas.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import type { Camera } from "./camera.ts";
+import { type HouseLight, houseLight, STANDS_ON_TV } from "./standsLight.ts";
 import { type NearRow, nearRowsOf } from "./nearRows.ts";
 import type { BoardStyle, BuildingBoard } from "./gpu/scoreboard.ts";
 
@@ -208,6 +209,8 @@ export type Bowl = {
 	seatModel?: { pos: Float32Array; shade: Uint8Array; index: Uint16Array };
 	// The light a byte of 255 stands for.
 	brightest: number;
+	// How much of it there is on a game night (see standsLight.ts).
+	house: HouseLight;
 	// How many of the opaque indices, the see-through ones and the seats
 	// are the near side's - past the near sideline's stands' front, the
 	// last of each.
@@ -312,6 +315,7 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 		seatLight,
 		seatModel,
 		brightest,
+		house: [1, 1] as const,
 		near,
 		rows: [] as NearRow[],
 		anchors,
@@ -910,6 +914,24 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "lantern",
 	},
+	clippers: {
+		v: 1,
+		// (Their own since the 2024-25 season; the Lakers' building before.)
+		homes: [{ abbrev: "LAC", region: "Los Angeles", from: 2025 }],
+		colors: {
+			concrete: "#3a3b40",
+			plaster: "#55524f",
+			panel: "#8b8783",
+			column: "#8a7a66",
+			suiteWall: "#d6c8ab",
+			slab: "#64615e",
+			concreteL: "#77746f",
+			fascia: "#17181b",
+			steel: "#26272b",
+			ceiling: "#1c1c1f",
+		},
+		board: "egg",
+	},
 };
 export const DEFAULT_ARENA = "garden";
 
@@ -1084,7 +1106,15 @@ export const loadBowl = (key?: string): Promise<Bowl | undefined> => {
 		const { bin, light } = urlsOf(from);
 		return fetch(bin)
 			.then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("none"))))
-			.then((buf) => ({ ...parseBowl(buf), key, light }));
+			.then((buf) => {
+				const b = parseBowl(buf);
+				return {
+					...b,
+					house: houseLight(b, STANDS_ON_TV[from ?? ""]),
+					key,
+					light,
+				};
+			});
 	};
 	loadingKey = key;
 	loaded = undefined;

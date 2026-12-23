@@ -1546,6 +1546,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					rate,
 					!pc.paused && !s.replay && (!reel || live),
 					soundCam,
+					game.roster,
 				);
 			// (Just cut to: his feet as his dribble comes down asked for as
 			// the frame about to be worked out has them - see fromCut.)

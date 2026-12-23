@@ -1,5 +1,12 @@
 import { assert, describe, test } from "vitest";
-import { buildingOf, joined, loudOf, soundEraOf, swellOf } from "./bank.ts";
+import {
+	buildingOf,
+	fitted,
+	joined,
+	loudOf,
+	soundEraOf,
+	swellOf,
+} from "./bank.ts";
 
 // (Enough of an AudioBuffer and its context for a loop's join.)
 class FakeBuffer {
@@ -58,6 +65,36 @@ describe("game sound: the recordings", () => {
 		const buf = new FakeBuffer(1, 1200, 1000);
 		const out = joined(ctx, buf as unknown as AudioBuffer, 1);
 		assert.strictEqual(out as unknown, buf);
+	});
+
+	test("the silence after a sound isn't held", () => {
+		const sr = 1000;
+		const buf = new FakeBuffer(1, sr, sr);
+		buf.getChannelData(0).fill(0.5, 0, 400);
+		const take = buf as unknown as AudioBuffer;
+		const cut = fitted(ctx, take, 10, true);
+		assert.isAtLeast(cut.length, 400);
+		assert.isAtMost(cut.length, 440);
+		assert.strictEqual(cut.getChannelData(0)[399], buf.data[0]![399]);
+		// (A loop's is its own.)
+		assert.strictEqual(fitted(ctx, take, 10, false), take);
+	});
+
+	test("nor the silence before it, that some devices' decoders leave on", () => {
+		const sr = 1000;
+		const at = (from: number) => {
+			const buf = new FakeBuffer(1, sr, sr);
+			// (What an mp3 has ahead of a sound: next to nothing.)
+			buf.getChannelData(0).fill(0.001, 0, from);
+			buf.getChannelData(0).fill(0.5, from, from + 300);
+			return fitted(ctx, buf as unknown as AudioBuffer, 10, true);
+		};
+		// (The same sound, whichever device decoded it.)
+		assert.strictEqual(at(46).getChannelData(0)[0], 0.5);
+		assert.deepEqual(
+			at(46).getChannelData(0).slice(0, 300),
+			at(0).getChannelData(0).slice(0, 300),
+		);
 	});
 
 	test("a crowd's recording: where it gets there, and how loud", () => {

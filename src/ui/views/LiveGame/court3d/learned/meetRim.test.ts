@@ -50,13 +50,14 @@ test("as he goes up the ones far off come in, and the one on him stays", () => {
 });
 
 test("defenders are nearer a man letting a layup go than without it", () => {
-	// (The mean of how far off him the nearest two are as he lets it go, ft.)
+	// (The mean of how far off him the nearest two are as he lets it go, ft:
+	// .25 less with it, over enough layups to tell.)
 	const off = (meetRimW: number) => {
 		const nets = { ...N, settings: { ...N.settings, meetRimW } };
 		let sum = 0;
 		let n = 0;
 		for (const [q, c] of cases.entries()) {
-			for (let seed = 1; seed <= 16; seed++) {
+			for (let seed = 1; seed <= 40; seed++) {
 				const g = playLearned(nets, c.start, c.result, q * 37 + seed);
 				const { xy, holder } = g.frames.at(-1)!;
 				if (holder < 0) {
@@ -83,4 +84,4 @@ test("defenders are nearer a man letting a layup go than without it", () => {
 	expect(UP_RIM_FROM).toBeGreaterThan(4);
 	expect(n).toBeGreaterThan(20);
 	expect(now).toBeLessThan(was);
-}, 120_000);
+}, 240_000);

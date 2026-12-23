@@ -51,8 +51,10 @@ describe("3D possession sim: how quickly his steps go round", () => {
 		}
 	});
 
-	test("walking, a step a second and a half to two", () => {
-		assert.closeTo(stepsPerSecond("walk", 4.4, 69.3), 1.86, 0.05);
+	test("walking, two steps a second and more - strolling, a step and a half", () => {
+		assert.closeTo(stepsPerSecond("walk", 4.4, 69.3), 2.13, 0.05);
+		assert.closeTo(stepsPerSecond("stroll", 4.4, 69.3), 1.86, 0.05);
+		assert.isAbove(stepsPerSecond("walk", 2, 79), 1.8);
 		assert.isBelow(
 			stepsPerSecond("walk", 2, 79),
 			stepsPerSecond("walk", 5, 79),

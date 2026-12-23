@@ -208,6 +208,29 @@ const sitsThere = (
 	return !BUSY.test(how.anim);
 };
 
+// THE HANDS SLAPPED ALONG A BENCH from a to b (ms), as heard: every one
+// worked out by then (see sound/bench.ts) - with his coach's only once the
+// picture has it.
+export const benchSlaps = (
+	f: BenchFrame,
+	a: number,
+	b: number,
+	each: (s: { a: number; b: number; t: number }) => void,
+) => {
+	for (const sd of f.tl.sitDowns ?? []) {
+		if (a < sd.t && b > sd.t - ALONG.back) {
+			const chairs = chairsFor(f.tl, f.roster, NOBODY);
+			for (const list of [slapsAlong(f, chairs, sd), coachOf.get(sd)]) {
+				for (const s of list ?? []) {
+					if (s.t >= a && s.t < b) {
+						each(s);
+					}
+				}
+			}
+		}
+	}
+};
+
 // Everything hands are doing at t (none: nobody's).
 export const handsAt = (f: BenchFrame, coachAt?: CoachAt): Hands[] => {
 	const { tl } = f;
