@@ -1,8 +1,8 @@
 import { assert, describe, test } from "vitest";
 import {
 	adjustCard,
-	CARD_SCALES,
 	cardBeat,
+	cardScale,
 	makeCardRes,
 	sizeCard,
 } from "./resolution.ts";
@@ -27,7 +27,7 @@ const phone = (
 	const to = s.t + ms;
 	let rested = 0;
 	while (s.t < to) {
-		const share = (CARD_SCALES[s.res.level]! / CARD_SCALES[s.from]!) ** 2;
+		const share = (cardScale(s.res) / s.from) ** 2;
 		const busy = s.drew ? Math.max(beat, drawing * share) : beat;
 		// (Frames come on the screen's own refreshes.)
 		s.t += Math.ceil(busy / beat - 1e-6) * beat;
@@ -41,7 +41,7 @@ const phone = (
 		}
 		s.drew = true;
 		s.n += 1;
-		const px = s.res.px * CARD_SCALES[s.res.level]! ** 2;
+		const px = s.res.px * cardScale(s.res) ** 2;
 		const reading = s.n % 20 === 0 ? { ms: cardMs * share, px } : undefined;
 		if (adjustCard(s.res, s.t - s.shown, 7, s.t, reading, s.beat)) {
 			s.changes.push(s.res.why);
@@ -62,7 +62,7 @@ const start = () => {
 	return {
 		res,
 		beat: makeScreenBeat(),
-		from: res.level,
+		from: cardScale(res),
 		t: 0,
 		shown: 0,
 		n: 0,

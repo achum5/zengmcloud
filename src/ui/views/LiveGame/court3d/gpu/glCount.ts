@@ -8,6 +8,8 @@
 // a phone's card can stop the page's frames a while over those (see
 // meter.ts). Only with the meter on: each call gone through a count first.
 
+import { underOf } from "./toldOnce.ts";
+
 export type GlCount = {
 	calls: number;
 	draws: number;
@@ -366,7 +368,8 @@ export const glCounted = (gl: WebGL2RenderingContext): GlCount => {
 	};
 	counts.set(gl, n);
 	const { bind, hold } = heldBy(gl, n);
-	const own = gl as unknown as Record<string, unknown>;
+	// (What is really asked of it, not what it is spared: see toldOnce.ts.)
+	const under = underOf(gl);
 	const seen = new Set<string>();
 	for (
 		let p = Object.getPrototypeOf(gl) as object | null;
@@ -384,6 +387,10 @@ export const glCounted = (gl: WebGL2RenderingContext): GlCount => {
 				continue;
 			}
 			seen.add(k);
+			const own = (under && k in under ? under : gl) as unknown as Record<
+				string,
+				unknown
+			>;
 			// (Its own, if it has one already - see cardFree.ts - else the
 			// prototype's.)
 			const f = own[k] as (...a: unknown[]) => unknown;

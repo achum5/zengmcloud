@@ -13,6 +13,7 @@ import {
 	type Person,
 } from "../courtsidePeople.ts";
 import { leanNow } from "../detail.ts";
+import { seenPx } from "../resolution.ts";
 import { coarseHere } from "../here.ts";
 import type { Pt3 } from "../geometry.ts";
 import { KEEP_MS, letGoOf, unusedFor } from "../letGo.ts";
@@ -20,6 +21,7 @@ import { sliced, type Sliced } from "../slices.ts";
 import { TONE_N } from "../toneTable.ts";
 import { fetchedAgain, sendPicture } from "./cardSize.ts";
 import { buffer, compileSoon, css, type Prog } from "./gl.ts";
+import { ManyDraws } from "./manyDraws.ts";
 import { EXPOSURE, pxOf, TONE_HI, TONE_LO, toneOn } from "./props.ts";
 import { eyeOf } from "./shine.ts";
 import { PerGame, putOn } from "./turns.ts";
@@ -1023,7 +1025,8 @@ export const peopleDraw = (
 ) => {
 	const { rows = 0, taken: still = 0, lit } = view;
 	eyeOf(m, eye);
-	const finest = pxOf(m, view.h) / (view.blurred ? OFF_PX_BLURRED : OFF_PX);
+	const finest =
+		pxOf(m, seenPx(view.h)) / (view.blurred ? OFF_PX_BLURRED : OFF_PX);
 	const low = eye[2]! < BY_LOW;
 	// Who may be in sight, as far up as anyone ever comes.
 	let asked = 0;
@@ -1333,13 +1336,7 @@ export const peopleDraw = (
 					]!;
 				const draw = (from: number, n: number, people: number) => {
 					if (n > 0 && people > 0) {
-						gl.drawElementsInstanced(
-							gl.TRIANGLES,
-							n,
-							set.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
-							(level.first + from) * (set.wide ? 4 : 2),
-							people,
-						);
+						draws.add(n, (level.first + from) * (set.wide ? 4 : 2), people);
 					}
 				};
 				// (Those with legs first of them: see everybody.)
@@ -1353,11 +1350,14 @@ export const peopleDraw = (
 					draw(upper, level.legs, legged);
 				}
 			}
+			draws.draw(gl, set.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT);
 		}
 	}
 	gl.bindVertexArray(null);
 	gl.activeTexture(gl.TEXTURE0);
 };
+// (Each kind of them as fine as the rest: two draws of each at the most.)
+const draws = new ManyDraws();
 const taken = (gl: WebGL2RenderingContext, set: Set, m: Float32Array) => {
 	gl.useProgram(set.prog.p);
 	gl.bindVertexArray(set.vao);
