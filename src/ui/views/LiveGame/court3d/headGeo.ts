@@ -8,6 +8,7 @@ import {
 	browsBuild,
 	type HeadBeard,
 } from "./beard3d.ts";
+import { stubbleOf, type Stubble } from "./stubble.ts";
 import {
 	cutOf,
 	grownPic,
@@ -142,6 +143,12 @@ export type HeadTone = {
 		coil: boolean;
 		color: readonly [number, number, number];
 	};
+	// How dark the stubble on his face is (faces.js's own number for it, 0 -
+	// 1), not drawn on it: grown where a man's beard is (see stubble.ts), and
+	// his hair, his head shaved - in his hair's own color, none of it on him.
+	stubble?: number;
+	stubbleHair?: readonly [number, number, number];
+	shaved?: boolean;
 	// His hair real hair grown out of his head (see hairGrown.ts): his head
 	// bald under it, his skull - nothing of his hair's drawing in his shape,
 	// only on his picture, where it grows (see hairMass.ts).
@@ -250,6 +257,8 @@ export type HeadDeep = {
 	// first) - none that side if it does not come out to his edge there
 	// (see beardRound).
 	beardTop?: readonly [number | undefined, number | undefined];
+	// The stubble on his face (see stubble.ts).
+	stubble?: Stubble;
 	// His beard, real hair (see beard3d.ts) - and his brows.
 	beard?: HeadBeard;
 	brows?: HeadBeard;
@@ -554,6 +563,9 @@ export const PIC_CLOTH = 32;
 // behind his ears, where the sides of his head go on round the back of
 // him, it is left off: his skin there - see gpu/heads3d.ts.)
 export const PIC_BEARD = 160;
+// (His lips: his skin, but no stubble on them - see stubble.ts. Past where any
+// hair is told: see hairGrown.ts PIC_GROWN.)
+export const PIC_LIP = 250;
 // HIS BEARD ON THE SIDES OF HIS HEAD (see the picture's sides, under the
 // back of it): no higher than so far down the drawing by his edge, so much
 // lower so far in from it (faces.js units) - softly, over so much - and
@@ -1376,6 +1388,7 @@ type Field = {
 	picScale: number;
 	backAt: number;
 	beardTop?: HeadDeep["beardTop"];
+	stubble?: Stubble;
 	// His face's parts, objects of their own (see PART3D): each where
 	// faces.js puts it.
 	parts?: PlacedPart[];
@@ -2982,24 +2995,19 @@ const bonesOf = (parts: FaceParts | undefined): ManBones => {
 	};
 };
 // HIS SKIN, not one flat color: uneven, a little darker and lighter here and
-// there (so much, over so far, faces.js units); darker under his eyes; and
-// where he shaves - his lip, his chin, along his jaw up to his ears - the
-// shadow of his beard, more on some men than on others, his skin under it
-// greyer. What of his skin's red, green and blue is left at (X, Y), so far
-// out across him (0 - 1).
+// there (so much, over so far, faces.js units); darker under his eyes. (His
+// stubble is grown on him apart from it: see stubble.ts.) How much of his
+// skin's color is left at (X, Y).
 const COMPLEXION = {
 	uneven: [
 		[0.035, 22],
 		[0.022, 7],
 	],
 	eyes: { dark: 0.1, down: 15, across: 24, tall: 9 },
-	shaved: { most: 0.16, red: 1.25, blue: 0.75 },
 } as const;
 const complexionOf = (
 	parts: FaceParts | undefined,
 	eyes: readonly RealEye[],
-	noseFoot: number,
-	low: HeadLow,
 ) => {
 	const C = COMPLEXION;
 	const seed = seedOf(parts);
@@ -3014,14 +3022,11 @@ const complexionOf = (
 			(v(0, 1) * (1 - tx) + v(1, 1) * tx) * ty
 		);
 	};
-	const shaved = parts?.woman
-		? 0
-		: C.shaved.most * hash2(seed & 0xffff, 77) ** 1.5;
 	const under = eyes.map((e) => [
 		(e.inner[0] + e.outer[0]) / 2,
 		(e.inner[1] + e.outer[1]) / 2 + C.eyes.down,
 	]);
-	return (X: number, Y: number, u: number, lip: number) => {
+	return (X: number, Y: number) => {
 		let f = 1;
 		C.uneven.forEach(([k, over], i) => {
 			f += k * patches(X / over, Y / over, (seed & 1023) + i * 57);
@@ -3033,28 +3038,11 @@ const complexionOf = (
 					-(((X - x!) / C.eyes.across) ** 2) - ((Y - y!) / C.eyes.tall) ** 2,
 				);
 		}
-		// (Where he shaves: over his lip, his chin; back along his jaw; up in
-		// front of his ear, gone by the back of his jaw.)
-		const top =
-			noseFoot +
-			6 +
-			(low.mouth - noseFoot) * 0.8 * smooth((u - 0.32) / 0.25) -
-			(low.mouth - 330) * smooth((u - 0.72) / 0.24);
-		const s =
-			shaved *
-			smooth((Y - top + 12) / 44) *
-			(1 - lip) *
-			(1 - smooth((u - 0.8) / 0.18));
-		return [
-			f * (1 - s * C.shaved.red),
-			f * (1 - s),
-			f * (1 - s * C.shaved.blue),
-		];
+		return f;
 	};
 };
 // (How much of its shade is on him.)
 const MAN_SHADE = 0.85;
-const ONE = [1, 1, 1] as const;
 // HIS LIPS on a real man's face (see manHead.ts): their own shape in it, so
 // here only their color, a pixel at a time - and the line between them,
 // thin, fainter to his mouth's corners.
@@ -3388,9 +3376,7 @@ const field = (
 	const placed = face
 		? drawnParts.map((p) => (p.pins ? noseOn(p, face.noseRoot, noseFoot) : p))
 		: drawnParts;
-	const complexion = face
-		? complexionOf(tone.parts, realEyes, noseFoot, low)
-		: undefined;
+	const complexion = face ? complexionOf(tone.parts, realEyes) : undefined;
 	const skullSide = face
 		? face.side(HEAD_MID.y)
 		: headShapeAt(HEAD_MID.y, HEAD_LOW, cartoon).side;
@@ -3772,15 +3758,14 @@ const field = (
 				const p = face.at(X - rowOf(rowMid, Y), Y);
 				z += p.z - atField(zf, X, Y);
 				shadeOn![k] = p.shade * bare;
-				const own = complexion!(
-					X,
-					Y,
-					Math.abs(X - rowOf(rowMid, Y)) / rowOf(rowHalf, Y),
-					p.lip,
-				);
+				const own = 1 + (complexion!(X, Y) - 1) * bare;
 				const o = (y * pw + x) * 4;
 				for (let c = 0; c < 3; c++) {
-					data[o + c] = data[o + c]! * (1 + (own[c]! - 1) * bare);
+					data[o + c] = data[o + c]! * own;
+				}
+				// (No stubble on his lips: see PIC_LIP.)
+				if (p.lip > 0 && data[o + 3] === PIC_SKIN) {
+					data[o + 3] = Math.round(PIC_SKIN - (PIC_SKIN - PIC_LIP) * p.lip);
 				}
 				if (shut) {
 					paintLip(L, data, pw, tone.skin, shut, k, X, Y, p.lip);
@@ -4085,12 +4070,10 @@ const field = (
 			if (pc) {
 				const g = shadeIn && head[k] ? 1 - MAN_SHADE * shadeIn[k]! : 1;
 				const own =
-					complexion && head[k] && pa === PIC_SKIN
-						? complexion(Xs, Y, Math.abs(Xs - rowMid[y]!) / rowHalf[y]!, 0)
-						: ONE;
-				data[q] = pc[0]! * g ** FOLD.r * own[0]!;
-				data[q + 1] = pc[1]! * g * own[1]!;
-				data[q + 2] = pc[2]! * g ** FOLD.b * own[2]!;
+					complexion && head[k] && pa === PIC_SKIN ? complexion(Xs, Y) : 1;
+				data[q] = pc[0]! * g ** FOLD.r * own;
+				data[q + 1] = pc[1]! * g * own;
+				data[q + 2] = pc[2]! * g ** FOLD.b * own;
 				data[q + 3] = pa;
 				plainKnown[k] = 1;
 			}
@@ -4393,6 +4376,13 @@ const field = (
 		picScale: L.scale,
 		backAt,
 		beardTop,
+		stubble: tone.parts?.woman
+			? undefined
+			: stubbleOf(tone, {
+					foot: noseFoot - HEAD_MID.y,
+					mouth: low.mouth - HEAD_MID.y,
+					chin: low.chin - HEAD_MID.y,
+				}),
 		parts: placed,
 		...(grown && { beard: grown }),
 		...(bald && silSd && { grow: tone.grow!, sil: silSd }),
@@ -5427,6 +5417,7 @@ export const headMeshes = (
 		...(F.rig && { rig: F.rig }),
 		reach,
 		beardTop: F.beardTop,
+		...(F.stubble && { stubble: F.stubble }),
 		...(beard && { beard }),
 		...(brows && { brows }),
 		...(mass && F.grow && { mass, grown: F.grow }),

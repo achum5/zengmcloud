@@ -58,6 +58,7 @@ import {
 } from "./bodyLean.ts";
 import { dunkHeight } from "./dunkFlight.ts";
 import { type HuddleWay, huddleSitting, huddleWays } from "./benchLife.ts";
+import { backedAt, backedYaw } from "./backed.ts";
 import { bankBy } from "./bank.ts";
 import { BeatGrid } from "./beatGrid.ts";
 export { bankFrom } from "./bank.ts";
@@ -5589,7 +5590,7 @@ const yawEasedKept = (
 ): number => {
 	let y = kept.at.get(g / TURN_STEP);
 	if (Number.isNaN(y)) {
-		y = yawEased(tl, tr, g, kept);
+		y = backedYaw(tr.backs, g, yawEased(tl, tr, g, kept));
 		const chest = chestRound;
 		kept.at.set(g / TURN_STEP, 0, y);
 		kept.at.set(g / TURN_STEP, 1, chest);
@@ -11662,6 +11663,9 @@ const wavesAt = (tr: Track, t: number): number => {
 		? smooth01(Math.min(t - act.t0, act.t1 - t) / WAVES_IN)
 		: 0;
 };
+// (His back to the basket, and through what he goes into off it: down in his
+// legs, this much on that scale - see postGame.ts.)
+const LOW_BACKED = 2;
 // (Of those, down in his stance as he goes, LOW_DOWN below the middle of
 // men going as fast - in .3 of a foot, as all he is told of how low he is; his own way of it, LOW_OWN of how low that has him; and up
 // and down as he goes, as a man on film did - see WHAT HE DOES OF HIS OWN.
@@ -12569,6 +12573,7 @@ const bearsAt = (
 		LOW_DOWN * down +
 			LOW_FACED * up * sunk +
 			LOW_ON * on +
+			LOW_BACKED * backedAt(tr.backs, t) +
 			LOW_OWN * ownLow(st.style ?? RUN_STYLE_MID, Math.max(on, down)),
 		on,
 		DOES,
@@ -13660,7 +13665,8 @@ const stepsIn = (
 			stance: (at) => STANCE_FEET.has(moveAt(at)?.anim ?? "ready"),
 			base: (at) => handlerBase(tl, tr, at),
 			wide: (at) => poiseWide(poiseAt(tl, tr, at)),
-			guards: (at) => guardsHoop(tl, tr, at),
+			guards: (at) => guardsHoop(tl, tr, at) * (1 - backedAt(tr.backs, at)),
+			...(tr.backs ? { leant: (at) => backedAt(tr.backs, at) } : {}),
 			onBall: (at) => guardsBall(tl, tr, at),
 			ahead: (at) => footAhead(tr.pid, at),
 			uneven: (at) => strideOwn(tr.pid, at),

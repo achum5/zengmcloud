@@ -1046,6 +1046,29 @@ export const COLLEGE_BOWLS: Record<
 	// a fabric dome on cables over a two-deck bowl; the four-sided board over
 	// center court.
 	redbird: { v: 2, tier: 5, board: "cube" },
+	// Foster Pavilion's (Alex's seat views, arenas/college/6-mid-foster, and a
+	// real game photo): eight-sided under a gabled roof on open trusses; no
+	// board over center court, a peaked one hung before each end wall.
+	foster: {
+		v: 1,
+		tier: 6,
+		colors: {
+			slab: "#a19f9a",
+			riserL: "#6f6d69",
+			concreteL: "#8d8b86",
+			cream: "#d2d0ca",
+			plaster: "#85878b",
+			panel: "#a9aea2",
+			boxFront: "#5a5c5e",
+			column: "#6d6f73",
+			slats: "#a58a5c",
+			suiteWall: "#a9a59c",
+			steel: "#6e6c66",
+			ceiling: "#46484a",
+			woodLight: "#c9ac7f",
+		},
+		board: "gable",
+	},
 	// The Spanos Center's (Alex's photos, arenas/college/7-small-spanos): a
 	// small one under a star of timber trusses, bleachers pulled out along
 	// the near side, the ends' seats on a padded wall; a screen over three of
@@ -1192,14 +1215,16 @@ export const loadBowl = (key?: string): Promise<Bowl | undefined> => {
 	}
 	const fetchBowl = (from: string | undefined) => {
 		const { bin, light } = urlsOf(from);
+		// (A school's own copy: in the building's own light.)
+		const building = from?.split("|")[0] ?? "";
 		return fetch(bin)
 			.then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("none"))))
 			.then((buf) => {
 				const b = parseBowl(buf);
 				return {
 					...b,
-					house: houseLight(b, STANDS_ON_TV[from ?? ""]),
-					down: downLight(FLOOR_ON_TV[from ?? ""]),
+					house: houseLight(b, STANDS_ON_TV[building]),
+					down: downLight(FLOOR_ON_TV[building]),
 					key,
 					light,
 				};

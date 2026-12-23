@@ -9127,7 +9127,7 @@ def _fos_far():
         },
         {
             "span": ("side", S(_fos_x(26.2, 0.6), 26.2), "far"), "front": 26.2, "rows": 10, "rd": 2.75, "z0": 5.6, "rise": (1.11, 0.0), "edge": _fos_side((26.2, 53.7)), "kind": "lower", "seatW": 1.75, "mats": _FOS_MATS,
-            "wall": "slab", "foot": 0.0, "lip": 3.7, "cap": "slab", "aisles": [S(20.0), S(48.0)], "handrails": False,
+            "wall": "trim", "foot": 0.0, "lip": 3.7, "cap": "slab", "aisles": [S(20.0), S(48.0)], "handrails": False,
             "short": [(("corner", S(50.4), S(_fos_x(60.0) + 4.0), "fr"), 6)],
         },
         # (The box over the last of them at the right.)
@@ -9155,8 +9155,8 @@ def _fos_ends():
             **low, "span": ("end", _fos_c(23.4, 11.0), "left"), "wall": "black", "ends": [(0.0, "black", 0.1)], "stepMats": [(0, "black", "alum"), (7, "concreteL", "concreteL")],
             "short": [(("corner", E(2.4, 38.0), _fos_f(38.0, 2.4), "fl"), 8), (("corner", E(2.4, 39.0), E(29.0, 39.0), "nl"), 10)],
         },
-        {**loge, "span": ("corner", E(3.0, 36.0), _fos_f(36.0, 2.6), "fl"), "front": 33.1, "z0": 18.6, "foot": 15.0, "lip": 3.2},
-        {**loge, "span": ("corner", E(3.0, 41.0), _fos_f(41.0, 2.6), "fl"), "front": 38.3, "z0": 22.4, "foot": 18.6, "lip": 3.8},
+        {**loge, "span": ("corner", E(3.0, 36.0), _fos_f(36.0, 2.6), "fl"), "front": 33.1, "z0": 18.6, "foot": 15.0, "lip": 2.6},
+        {**loge, "span": ("corner", E(3.0, 41.0), _fos_f(41.0, 2.6), "fl"), "front": 38.3, "z0": 22.4, "foot": 18.6, "lip": 2.8},
         *pen,
     ]
 
@@ -9234,6 +9234,8 @@ def _fos_strips():
         # The wide lintel over each of the near side's ways in.
         {"span": ("corner", S(27.0, 42.2), S(41.7, 42.2), "nl", "nr"), "mat": "cream", "pts": [(42.2, 13.9), (42.2, 16.65), (42.7, 16.65), (42.7, 13.8)]},
         {"span": ("corner", S(27.0, 42.2), S(41.7, 42.2), "nl", "nr"), "mat": "black", "pts": [(42.15, 11.3), (42.15, 13.9)]},
+        # (Its passages' tops, seen from over them.)
+        *({"span": ("corner", S(a, 45.0), S(b, 45.0), "nl", "nr"), "mat": "slab", "pts": [(42.7, 14.2), (48.2, 14.2)]} for a, b in ((22.8, 27.0), (41.7, 45.7))),
         # (The white wall at the back of the few rows in the middle of it.)
         {"span": ("corner", S(27.0, 39.6), S(41.7, 39.6), "nl", "nr"), "mat": "cream", "pts": [(39.6, 11.2), (39.6, 13.7), (40.1, 13.7), (40.1, 11.2)]},
         # The camera platforms over the sides' last rows.
@@ -9313,7 +9315,8 @@ def _fos_panels():
             out.append({"mat": "boxFront", "pts": [P3(a, yb, 62.0), P3(b, yb, 62.0), P3(b, back(b), 62.0), P3(a, back(a), 62.0)]})
             out.append({"mat": "boxFront", "pts": [P3(a, yb, 62.0), P3(b, yb, 62.0), P3(b, yb, roof(90.4)), P3(a, yb, roof(90.4))], "out": (0, -s, 0)})
         for e in (-1, 1):
-            out.append({"mat": "plaster", "pts": [P3(e * x0, yb, 61.4), P3(e * x0, yb + s * 14.0, 61.4), P3(e * x0, yb + s * 14.0, roof(104.0)), P3(e * x0, yb, roof(90.4))], "out": (e, 0, 0)})
+            for x, o in ((x0, e), (x0 - 0.5, -e)):  # (seen from either side)
+                out.append({"mat": "plaster", "pts": [P3(e * x, yb, 61.4), P3(e * x, yb + s * 14.0, 61.4), P3(e * x, yb + s * 14.0, roof(104.0)), P3(e * x, yb, roof(90.4))], "out": (o, 0, 0)})
     # The end walls: pale panels between dark joints up to the roof, on a grey
     # wall at the left, over windows at the right.
     for e, sill in ((-1, 50.8), (1, 53.0)):
@@ -9323,6 +9326,15 @@ def _fos_panels():
             out.append({"mat": "panel", "pts": [P3(e * hx, a + 0.12, sill), P3(e * hx, b - 0.12, sill), P3(e * hx, b - 0.12, roof(b)), P3(e * hx, a + 0.12, roof(a))], "out": (-e, 0, 0)})
         out.append({"mat": "plaster", "pts": [P3(e * hx, -104.0, 30.0), P3(e * hx, 104.0, 30.0), P3(e * hx, 104.0, sill), P3(e * hx, -104.0, sill)], "out": (-e, 0, 0)})
         out.append({"mat": "black", "pts": [P3(e * (hx + 0.6), -104.0, sill), P3(e * (hx + 0.6), 104.0, sill), P3(e * (hx + 0.6), 0.0, 90.0)], "out": (-e, 0, 0)})
+    # The pale cloths slung under the deck either side of the ridge, two rows a
+    # side, one between each two of the middle trusses.
+    for s in (-1, 1):
+        for y0, y1 in ((2.6, 12.0), (12.8, 25.0)):
+            n = 6
+            sag = [(y0 + (y1 - y0) * k / n, 87.2 - slope * (y0 + (y1 - y0) * k / n) - 1.36 * (y1 - y0) * (k / n) * (1 - k / n)) for k in range(n + 1)]
+            for x0, x1 in ((-51.5, -18.5), (-16.5, 16.5), (18.5, 51.5)):
+                for (ya, za), (yb, zb) in zip(sag, sag[1:]):
+                    out.append({"mat": "cream", "pts": [P3(x0, s * ya, za), P3(x1, s * ya, za), P3(x1, s * yb, zb), P3(x0, s * yb, zb)]})
     # The windows under the right one, either side of its suites.
     for s in (-1, 1):
         for i in range(5):
@@ -9362,6 +9374,19 @@ def _fos_ducts():
     return out
 
 
+def _fos_washes(up, power):
+    # The end walls lit from their sills: pale all along them, colored lights
+    # (up) in pairs between their columns.
+    out = []
+    for e in (-1, 1):
+        for y in (-67.0, -33.5, 0.0, 33.5, 67.0):
+            out.append(((47.0 + e * 128.0, 25.0 + y, 54.0), (47.0 + e * 137.0, 25.0 + y, 72.0), (30.0, 1.5), 1100.0))
+        for y in (-61.0, -44.5, -27.5, -11.0, 11.0, 27.5, 44.5, 61.0):
+            top = 89.4 - 0.18 * abs(y)
+            out.append(((47.0 + e * 132.6, 25.0 + y, top - 24.0), (47.0 + e * 137.0, 25.0 + y, top - 10.0), (2.0, 1.0), power, up))
+    return out
+
+
 def _fos_floor():
     # The chairs on the floor: behind each basket, along both sides.
     ch = {"rows": 1, "pitch": 3.0, "z0": 0.2, "rise": 0.0, "mats": ("black", "black")}
@@ -9378,7 +9403,7 @@ FOSTER = {
     "RC": 4.0,
     "FACETS": [(56.22, 35.0), (64.5, 26.72)],
     "WALL": "plain",
-    "SEAT": "#1c2b25",
+    "SEAT": "#1d3a2c",
     "SEAT_DARK": "#17181a",
     "SEAT_THIRD": "#c8961e",
     "TRIM": "#1f4636",
@@ -9392,7 +9417,7 @@ FOSTER = {
     "COLUMN": "#6d6f73",
     "SLATS": "#a58a5c",
     "SUITE_WALL": "#a9a59c",
-    "STEEL": "#827d70",
+    "STEEL": "#6e6c66",
     "HOUSE": 0.24,
     "ROOF_Z": 90.0,
     "ROOF_GABLE": 0.18,
@@ -9405,7 +9430,8 @@ FOSTER = {
     "CATWALK_TRUSS": True,
     "CATWALK_Z": 65.4,
     "LAMP_LONG": 1.5,
-    "ROOF_WASH": 0.5,
+    "ROOF_WASH": 1.2,
+    "WASHES": _fos_washes((0.12, 1.0, 0.22), 5000.0),
     "SPEAKERS": [(47.0 + x, 25.0 + s * 25.5, 0.0, s, 66.0, 9) for x in (-52.5, -17.5, 17.5, 52.5) for s in (-1, 1)] + [(47.0 + s * 62.0, 25.0, s, 0.0, 70.0, 10) for s in (-1, 1)] + [(47.0 + s * 4.0, 25.0, s, 0.0, 76.0, 10) for s in (-1, 1)],
     "SPEAKER": {"w": 3.6, "h": 1.0, "d": 1.9, "curl": 46.0},
     "FLOOR_RING": "woodLight",
@@ -9441,7 +9467,7 @@ FOSTER = {
     },
 }
 # (Grey: any school's of its size. Its own name, green and gold: Team Info's.)
-ARENAS["foster"] = {**FOSTER, "SEAT": NEUTRAL_SEAT, "SEAT_DARK": "#26282c", "SEAT_THIRD": "#5d626b", "TRIM": "#3b4049"}
+ARENAS["foster"] = {**FOSTER, "SEAT": NEUTRAL_SEAT, "SEAT_DARK": "#26282c", "SEAT_THIRD": "#5d626b", "WASHES": _fos_washes((1.0, 0.95, 0.88), 800.0), "TRIM": "#3b4049"}
 ARENAS["school-WAC"] = FOSTER
 
 
