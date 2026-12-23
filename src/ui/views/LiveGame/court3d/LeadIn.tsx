@@ -37,8 +37,8 @@ import type { LeadInCard as LeadInCardData } from "../../../../common/leadInCard
 import { faceBox, headBox } from "./leadInHeads.ts";
 
 // THE BROADCAST'S LEAD-IN, its graphics (the shots: leadIn.ts, and
-// leadInFront.ts before the arena): the matchup bar over the city, or under
-// the look over the building; the story cards; each side's star's name
+// leadInFront.ts before the arena): the matchup bar under the look over the
+// building; the story cards; each side's star's name
 // under him, in close, and his own card (LeadInFeature.tsx); each side's
 // starters across the bottom. A college game's and a pro one's. The game's own look,
 // nothing of a real network's (a network's own comes with the league's

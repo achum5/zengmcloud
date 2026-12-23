@@ -6,22 +6,18 @@ import { PictureSpace } from "../../../components/pictureControls.tsx";
 import { useLocal } from "../../../util/local.ts";
 import { type CityPlay, cityPlay } from "./city/cityPlay.ts";
 import { courtRosterOf, courtTeamsOf } from "./courtInput.ts";
-import { addFonts, family } from "./CustomScoreBug.tsx";
 import { coarseHere } from "./here.ts";
 import { LeadIn, type LeadInInfo, openOf } from "./LeadIn.tsx";
-import { BUILT_IN_SKIN, cardFontsOf, cardSkinOf } from "./LeadInCard.tsx";
 import { LeadInDoors } from "./LeadInDoors.tsx";
 import {
+	cityAt,
 	coverOf,
 	type Front,
 	type FrontCover,
 	frontGraphic,
 	frontOf,
 	frontOn,
-	placeUp,
-	SHUT_ACROSS,
 	skipFront,
-	viewOf,
 } from "./leadInFront.ts";
 import { leadInInfoOf } from "./leadInInfo.ts";
 import { LeadInSkip } from "./LeadInSkip.tsx";
@@ -47,81 +43,7 @@ const NEAR_MS = 3300;
 
 // What of it has been up by the time the court takes over (see leadIn.ts
 // LeadInPace), and how long it took.
-export type FrontTold = { matchup: boolean; cards: number; ms: number };
-
-// WHERE IT IS, in its broadcast's look (see LeadInCard.tsx).
-const PlaceTag = ({
-	town,
-	state,
-	arena,
-	color,
-	bars,
-	up,
-}: {
-	town: string;
-	state?: string;
-	arena?: string;
-	color: string;
-	bars: LeadInBars | undefined;
-	up: boolean;
-}) => {
-	const own = cardSkinOf(bars);
-	const skin = { ...BUILT_IN_SKIN, ...own };
-	const fonts = cardFontsOf(own, bars);
-	const fontKey = fonts.map((f) => f.name).join("|");
-	useEffect(() => {
-		void addFonts(fonts);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [fontKey]);
-	return (
-		<div
-			style={{
-				position: "absolute",
-				left: "4cqw",
-				bottom: "5cqw",
-				fontSize: "clamp(9px, 1.55cqw, 26px)",
-				padding: "0.45em 1em 0.5em",
-				background: skin.background,
-				borderLeft: `0.3em solid ${color}`,
-				borderRadius: skin.radius,
-				boxShadow: skin.shadow,
-				textTransform: skin.upper ? "uppercase" : undefined,
-				fontStyle: skin.italic ? "italic" : undefined,
-				whiteSpace: "nowrap",
-				opacity: up ? 1 : 0,
-				clipPath: up ? "inset(-20% -20% -20% 0)" : "inset(-20% 100% -20% 0)",
-				transition: up
-					? "opacity 0.15s linear, clip-path 0.55s cubic-bezier(0.2, 0.7, 0.3, 1)"
-					: "opacity 0.3s ease-in 0.05s, clip-path 0.35s ease-in",
-			}}
-		>
-			<div
-				style={{
-					fontFamily: family(skin.font),
-					fontSize: `${2.3 * skin.fontScale}em`,
-					lineHeight: 1.05,
-					letterSpacing: "0.02em",
-					color: skin.ink,
-				}}
-			>
-				{town}
-				{state ? `, ${state}` : ""}
-			</div>
-			{arena ? (
-				<div
-					style={{
-						fontFamily: family(skin.bodyFont),
-						fontSize: "1.2em",
-						letterSpacing: "0.04em",
-						color: skin.dim,
-					}}
-				>
-					{arena}
-				</div>
-			) : null}
-		</div>
-	);
-};
+export type FrontTold = { cards: number; ms: number };
 
 export const LeadInFront = ({
 	boxScore,
@@ -213,22 +135,18 @@ export const LeadInFront = ({
 	const front = useRef<Front>(undefined);
 	front.current ??= frontOf(plain);
 	const graphic = useRef(() => frontGraphic(front.current!));
-	// (What is on the page of it, besides what is drawn: its turn, where it is
-	// up or not, and the town.)
+	// (What is on the page of it, besides what is drawn.)
 	const [on, setOn] = useState<{
 		turn: Front["turn"];
 		doors: boolean;
-		place: boolean;
 		city: boolean;
-	}>({ turn: front.current.turn, doors: plain, place: false, city: false });
-	const [town, setTown] = useState<string | undefined>(undefined);
+	}>({ turn: front.current.turn, doors: plain, city: false });
 
 	const now = { done, ready, there, paused, skipped, over, onCover, onGone };
 	const nowRef = useRef(now);
 	nowRef.current = now;
 	const cards = info.cards?.length ?? 0;
 	const toldOf = (f: Front): FrontTold => ({
-		matchup: f.had.has("matchup"),
 		cards: Math.min(cards, f.cards),
 		ms: f.t,
 	});
@@ -267,7 +185,6 @@ export const LeadInFront = ({
 					} else if (got) {
 						city = got;
 						filmIs = "here";
-						setTown(got.town);
 					} else {
 						noFilm("no graphics card for it");
 					}
@@ -292,8 +209,6 @@ export const LeadInFront = ({
 
 		let raf = 0;
 		let last: number | undefined;
-		let cityFor = 0;
-		let citySecs = 0;
 		let shown = { ...on };
 		let cover: FrontCover | undefined | null = null;
 		let over = false;
@@ -357,40 +272,33 @@ export const LeadInFront = ({
 			if (f.turn === "open" && wasTurn !== "open") {
 				logLine(`lead-in: open on the arena ${(f.t / 1000).toFixed(1)} s in`);
 			}
-			const cityOn =
-				!!city &&
-				f.view.n >= 0 &&
-				(!f.doors || (f.turn === "shut" && f.at <= SHUT_ACROSS));
+			const cityOn = !!city && f.city;
 			if (city && cityOn) {
-				cityFor += ms;
-				citySecs += ms / 1000;
-				const u = Math.min(1, cityFor / FADE_IN);
+				const u = Math.min(1, f.cityFor / FADE_IN);
 				city.draw(
 					stamp,
-					{ ...viewOf(f, city.shots), secs: citySecs },
+					{ shot: 0, u: cityAt(f), secs: f.cityFor / 1000 },
 					u * u * (3 - 2 * u),
 					box.clientWidth,
 					box.clientHeight,
 				);
-			} else if (city && f.doors) {
-				// (Behind the doors: let go of.)
+			} else if (city && f.cityFor > 0) {
+				// (Cut away from: let go of.)
 				city.drop();
 				city = undefined;
 				canvas.width = 1;
 				canvas.height = 1;
 			}
-			paint.current?.(f, filmIs !== "here");
+			paint.current?.(f, !cityOn);
 			tick.current?.(f.t);
 			const next = {
 				turn: f.turn,
 				doors: f.doors,
-				place: placeUp(f),
 				city: cityOn,
 			};
 			if (
 				next.turn !== shown.turn ||
 				next.doors !== shown.doors ||
-				next.place !== shown.place ||
 				next.city !== shown.city
 			) {
 				shown = next;
@@ -427,8 +335,6 @@ export const LeadInFront = ({
 		}
 	}, [skipped]);
 
-	const site = boxScore?.leadIn?.site;
-	const name: string | undefined = site?.city ?? town;
 	const going = on.turn === "open" || on.turn === "gone";
 	return (
 		<PictureSpace flush={flush} clear={going}>
@@ -467,16 +373,6 @@ export const LeadInFront = ({
 					>
 						Map data © OpenStreetMap contributors, Overture Maps
 					</span>
-				) : null}
-				{film && name && !on.doors ? (
-					<PlaceTag
-						town={name}
-						state={site?.state}
-						arena={site?.arena}
-						color={homeColor}
-						bars={info.bars}
-						up={on.place}
-					/>
 				) : null}
 				<LeadInDoors info={open} paintRef={paint} />
 				<div
