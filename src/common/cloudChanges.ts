@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2023,
+		date: "2026-12-23",
+		text: "3D games: jersey collars have their real shape. Round collars are round again instead of sagging to a point, V-necks come to a clean point, and the trim follows them in one smooth line, on every team and in every season.",
+	},
+	{
 		n: 2022,
 		date: "2026-12-23",
 		text: "3D faces: no more coal smeared across players' faces. Stubble now grows where a real beard does, all the way round the jaw and up to the ears, in the player's own hair color, and shaved heads get the same treatment.",
