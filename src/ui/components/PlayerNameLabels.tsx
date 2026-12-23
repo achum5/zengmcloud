@@ -197,8 +197,7 @@ export const PlayerNameLabels = (props: Props) => {
 		props.season,
 		localState.lid,
 	);
-	// (The face goes to the player too, wherever the name does. The name stays
-	// the link a keyboard or a screen reader gets.)
+	// (His face and his name are one link: they rise together.)
 	const playerHref =
 		!props.disableNameLink && props.pid !== undefined
 			? helpers.leagueUrl(["player", props.pid])
@@ -228,17 +227,7 @@ export const PlayerNameLabels = (props: Props) => {
 			/>
 		) : null;
 	const faceEl =
-		facePicture === null ? null : playerHref !== undefined ? (
-			<a
-				href={playerHref}
-				className="d-inline-block"
-				style={faceStyle}
-				tabIndex={-1}
-				aria-hidden="true"
-			>
-				{facePicture}
-			</a>
-		) : (
+		facePicture === null ? null : (
 			<span className="d-inline-block" style={faceStyle}>
 				{facePicture}
 			</span>
@@ -336,9 +325,8 @@ export const PlayerNameLabels = (props: Props) => {
 		);
 	}
 
-	const nameLabelsBlock = (
-		<span style={style}>
-			{faceEl}
+	const numberEl = (
+		<>
 			{Object.hasOwn(props, "jerseyNumber") ? (
 				<span
 					className={`text-body-secondary jersey-number-name text-start${
@@ -348,8 +336,29 @@ export const PlayerNameLabels = (props: Props) => {
 					{jerseyNumber}
 				</span>
 			) : null}
-			{typeof pos === "string" ? `${pos} ` : null}
-			{playerHref !== undefined ? <a href={playerHref}>{name}</a> : name}
+		</>
+	);
+	const posText = typeof pos === "string" ? `${pos} ` : null;
+
+	const nameLabelsBlock = (
+		<span style={style}>
+			{playerHref !== undefined && faceEl !== null ? (
+				<a href={playerHref} className="lift-link">
+					{faceEl}
+					{numberEl}
+					{posText !== null ? (
+						<span className="text-body">{posText}</span>
+					) : null}
+					<span>{name}</span>
+				</a>
+			) : (
+				<>
+					{faceEl}
+					{numberEl}
+					{posText}
+					{playerHref !== undefined ? <a href={playerHref}>{name}</a> : name}
+				</>
+			)}
 			<InjuryIcon injury={injury} />
 			<SkillsBlock
 				skills={skills}

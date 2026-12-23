@@ -3,7 +3,7 @@ import { useCollegeBrand } from "../components/CollegeBrand.tsx";
 import { helpers } from "../util/helpers.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
-import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
+import { LogoLink } from "../components/LogoLink.tsx";
 import { getCols } from "../../common/getCols.ts";
 import type { View } from "../../common/types.ts";
 
@@ -175,11 +175,13 @@ const Top25Ballots = ({
 		<>
 			{t ? (
 				<div className="mb-3">
-					<div className="d-flex align-items-center gap-1">
-						<TeamLogoInline imgURL={t.imgURL} />
-						<a href={helpers.leagueUrl(["roster", teamPart(t), season])}>
+					<div className="d-flex align-items-center">
+						<LogoLink
+							href={helpers.leagueUrl(["roster", teamPart(t), season])}
+							imgURL={t.imgURL}
+						>
 							{t.region} {t.name}
-						</a>
+						</LogoLink>
 					</div>
 					<div>
 						{[
