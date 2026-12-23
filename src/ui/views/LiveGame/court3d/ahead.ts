@@ -2,8 +2,15 @@ import { clockGame, clockGameLive } from "../../../../common/clockGame.ts";
 import { roomNow } from "../../../../common/roomClock.ts";
 import { local } from "../../../util/local.ts";
 import { toWorker } from "../../../util/toWorker.ts";
-import { builtAhead, courtsUp, onCourts } from "./aheadAsk.ts";
+import {
+	builtAhead,
+	courtsUp,
+	freeNow,
+	onCourts,
+	whenFree,
+} from "./aheadAsk.ts";
 import { makeClockJoin } from "./clockJoin.ts";
+import { headsAhead } from "./headsAhead.ts";
 import { courtInputOf } from "./prestage.ts";
 import { logLine } from "./runLog.ts";
 import { GAMES_KEPT } from "./savedParts.ts";
@@ -34,24 +41,6 @@ let going = false;
 // (Each tried once a page load: one that will not stage is not tried again
 // and again.)
 const tried = new Set<number>();
-
-const freeNow = () =>
-	courtsUp().length === 0 &&
-	!local.getState().gameSimInProgress &&
-	local.getState().lid !== undefined &&
-	(typeof document === "undefined" || document.visibilityState === "visible");
-const CHECK_MS = 2000;
-const whenFree = () =>
-	new Promise<void>((resolve) => {
-		const check = () => {
-			if (freeNow()) {
-				resolve();
-			} else {
-				setTimeout(check, CHECK_MS);
-			}
-		};
-		check();
-	});
 
 // (Its plays not here yet: asked for again after this long, then twice as
 // long each time.)
@@ -103,6 +92,8 @@ const stageOne = async (
 				: `game ${gid} saved on this device already`,
 		);
 		builtAhead(gid);
+		// (And its men's heads: made once nothing is being built.)
+		headsAhead(feed.initialBoxScore).catch(() => {});
 		return "done";
 	} catch (error) {
 		if (aside) {

@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1904,
+		n: 1906,
 		date: "2026-12-23",
 		text: "3D games: players look alive above the waist now. Their arms, shoulders and chest move the way NBA players' do, taken from real game film: hands come up and drop, arms swing and shake out, shoulders turn, each player in his own way. Before, their arms mostly hung in one place while their legs did the work.",
+	},
+	{
+		n: 1905,
+		date: "2026-12-23",
+		text: "3D heads in every 3D game and clip on phones. Recap clips used to play with flat drawn faces from start to finish, and a new game could take a minute or more to get its heads. Now each man's head is made once and kept on your phone, tonight's players get theirs before you open a game, and from then on he has it from the first second of any game or clip. The first night takes a few minutes to make them all. They're also lighter than before.",
+	},
+	{
+		n: 1904,
+		date: "2026-12-23",
+		text: "3D games: catches no longer all look the same. A player reaches for a pass where it gets to him, high, low or off to a side, and takes longer to bring down one he caught over his head. After a jump shot he leaves his hand up and watches the ball until he has a reason to move, some players with both hands up, and passers follow through on long passes. Results don't change.",
 	},
 	{
 		n: 1903,

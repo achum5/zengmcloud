@@ -41,6 +41,20 @@ export const overridesOf = (
 	return overrides;
 };
 
+// WHETHER ANYTHING DRAWN ON HIS HEAD IS IN HIS TEAM'S COLORS: a headband, some
+// glasses, a few beards. (Not his shoulders or his jersey: the body draws its
+// own.)
+export const teamColored = (face: FaceConfig): boolean =>
+	Object.entries(face).some(([name, part]) => {
+		if (name === "body" || name === "jersey") {
+			return false;
+		}
+		const drawing = (
+			svgs as unknown as Record<string, Record<string, string> | undefined>
+		)[name]?.[(part as { id?: string } | undefined)?.id ?? ""];
+		return !!drawing && /\$\[(?:primary|secondary|accent)]/.test(drawing);
+	});
+
 // faces.js's drawing of a face, as it writes it (an SVG, 400 x 600): just
 // his head - no shoulders or jersey, no neck, the body draws its own.
 // (Written here, not laid out in the page - see faceSvg.ts.)

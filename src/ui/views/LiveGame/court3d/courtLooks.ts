@@ -442,7 +442,7 @@ export type CourtLooks = {
 	// come in, and heads come in, all told (see courtFrames.ts warming).
 	heads: Map<number, Head>;
 	faces: Map<number, PlayerFace | null>;
-	headsDue: number;
+	readonly headsDue: number;
 	facesDue: number;
 	// A scene of its own whose picture waits for its heads (see authored.ts
 	// headsFirst): some of them still to come in.
@@ -555,11 +555,13 @@ export const makeCourtLooks = ({
 			}
 		},
 	);
+	// (The players' heads asked for, not come back yet.)
+	let headsDue = 0;
 	let officialsLeft = Infinity;
 	const menAsked = () => {
 		if (
 			officialsLeft <= 0 &&
-			l.headsDue === 0 &&
+			headsDue === 0 &&
 			(of.roster as { pid: number }[]).every((p) => l.faces.has(p.pid))
 		) {
 			menSet.asked();
@@ -692,7 +694,9 @@ export const makeCourtLooks = ({
 		faced: false,
 		heads: new Map(),
 		faces: new Map(),
-		headsDue: 0,
+		get headsDue() {
+			return headsDue + menSet.painting;
+		},
 		facesDue: 0,
 		get headsWait() {
 			return !!scene.current?.headsFirst && !menSet.shown;
@@ -745,7 +749,7 @@ export const makeCourtLooks = ({
 			const team = of.roster.find((p) => p.pid === pid)?.team;
 			const colors = team === 0 ? of.teams[1]?.colors : of.teams[0]?.colors;
 			const sc = scene.current;
-			l.headsDue += 1;
+			headsDue += 1;
 			void (
 				sc?.head
 					? sc.head(pid, face?.face, face?.colors ?? colors, {
@@ -777,7 +781,7 @@ export const makeCourtLooks = ({
 					}
 				})
 				.finally(() => {
-					l.headsDue -= 1;
+					headsDue -= 1;
 					menAsked();
 				});
 		},
@@ -1778,10 +1782,10 @@ export const makeCourtLooks = ({
 			crewHeads = new Map();
 			const heads = crewHeads;
 			const sc = scene.current;
-			const asked = sc?.crew;
+			const roles = sc?.crew;
 			const cast = new Set((sc?.cast ?? []).map((m) => m.pid));
-			const there = asked
-				? crew.filter((m) => cast.has(m.pid) || asked(m.role))
+			const there = roles
+				? crew.filter((m) => cast.has(m.pid) || roles(m.role))
 				: crew;
 			// (Those a scene is about first - see authored.ts leads; in a game,
 			// those the picture goes in close on: the officials, the coaches,
@@ -1821,31 +1825,34 @@ export const makeCourtLooks = ({
 				withMen(m) ? menSet : m.extra ? back : rest;
 			officialsLeft = wanted.filter(withMen).length;
 			menAsked();
+			const colorsOf = (m: CrewMember) =>
+				m.role === "coach" || m.role === "assistant"
+					? sides[m.team === 0 ? 0 : 1]?.colors
+					: undefined;
+			const load = (m: CrewMember) =>
+				loadHead(
+					m.face,
+					colorsOf(m),
+					false,
+					false,
+					deep,
+					// (The officials on the floor with the starters - and
+					// those a scene is about -, the coaches with the
+					// benches; the rest of the crew after them.)
+					m.role === "ref" || lead(m) ? 0 : withMen(m) ? 1 : 2,
+					signal,
+					setOf(m),
+				);
+			// (A game's all asked for at once: those on the device already are
+			// read back in one go, nothing to paint for them - see faces.ts
+			// castFor -, and the rest wait their turns there.)
+			const asked = typeof deep === "string" ? wanted.map(load) : undefined;
 			void (async () => {
 				for (const [k, m] of wanted.entries()) {
 					if (!alive) {
 						return;
 					}
-					const team =
-						m.role === "coach" || m.role === "assistant"
-							? sides[m.team === 0 ? 0 : 1]
-							: undefined;
-					heads.set(
-						m.pid,
-						await loadHead(
-							m.face,
-							team?.colors,
-							false,
-							false,
-							deep,
-							// (The officials on the floor with the starters - and
-							// those a scene is about -, the coaches with the
-							// benches; the rest of the crew after them.)
-							m.role === "ref" || lead(m) ? 0 : withMen(m) ? 1 : 2,
-							signal,
-							setOf(m),
-						),
-					);
+					heads.set(m.pid, await (asked?.[k] ?? load(m)));
 					if (withMen(m)) {
 						officialsLeft -= 1;
 						menAsked();
