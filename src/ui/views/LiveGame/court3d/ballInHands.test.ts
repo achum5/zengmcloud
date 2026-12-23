@@ -235,9 +235,10 @@ describe("the ball in his hands", () => {
 			) {
 				continue;
 			}
-			// (Changed this long before it goes: the same change found then.)
+			// (Changed this long before it goes: the same change found then - the
+			// move broken off gone on a little way, slowing: see goesOn.)
 			const then = evalPlayer(tl, pid, seg.t0 - 100.1).from;
-			if (then?.anim !== f.anim || then.phase !== f.phase) {
+			if (then?.anim !== f.anim || Math.abs(then.phase - f.phase) > 0.2) {
 				continue;
 			}
 			assert.isBelow(f.arms ?? f.w, 0.01);

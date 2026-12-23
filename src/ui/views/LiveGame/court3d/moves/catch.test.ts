@@ -36,11 +36,18 @@ describe("a pass taken", () => {
 		assert.isAbove(straight, 150);
 	});
 
-	test("done with it by when his hands are wanted for something else", () => {
+	test("on to what is next as his hands are wanted for it, never let go of in a frame", () => {
 		for (const within of [80, 160, 300]) {
 			const c = catchOf(pass({ comes: "high", next: "dribble", within }));
-			assert.isAtMost(c.done, c.caught + within);
-			assert.isNull(handsAt(c, c.caught + within));
+			assert.isAtMost(c.done, c.caught + within + 150);
+			assert.isBelow(handsAt(c, c.caught + within + 10)?.w ?? 0, 1);
+			assert.isNull(handsAt(c, c.done));
+			let was = 1;
+			for (let t = c.caught; t < c.done; t += 1000 / 60) {
+				const { w } = handsAt(c, t)!;
+				assert.isBelow(was - w, 0.25);
+				was = w;
+			}
 		}
 	});
 
