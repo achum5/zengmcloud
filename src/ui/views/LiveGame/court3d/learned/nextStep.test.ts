@@ -34,7 +34,6 @@ const him = (...went: [number, number][]): HandlerStep => ({
 	far: 4,
 	mate: 20,
 	left: 2,
-	shoots: false,
 });
 
 test("a man who brakes across his man comes back the other way", () => {
@@ -68,23 +67,92 @@ test("a man at a stand mostly stays there; his draw says how far", () => {
 	}
 });
 
-test("with it a while yet he stays out; about to shoot it he goes in", () => {
+test("he heads for where he lets it go, the harder the less time he has", () => {
 	const jog = him([0, 3], [0, 3], [0, 3], [0, 3]);
-	const into = (p: Partial<HandlerStep>) =>
-		likeliestStep({ ...jog, ...p }).into;
-	for (const shoots of [false, true]) {
-		for (const r of [14, 20, 26]) {
-			expect(into({ r, shoots, left: 6 })).toBeLessThan(
-				into({ r, shoots, left: 1.4 }),
-			);
-		}
+	const step = (p: Partial<HandlerStep>) => likeliestStep({ ...jog, ...p });
+	// (12 ft in, and to one side of him and the other.)
+	for (const left of [0.7, 1.2, 2]) {
+		const nowhere = step({ left });
+		expect(step({ left, to: [0, 12] }).into).toBeGreaterThan(
+			nowhere.into + 0.5,
+		);
+		expect(step({ left, to: [8, 0] }).across).toBeGreaterThan(0.5);
+		expect(step({ left, to: [-8, 0] }).across).toBeLessThan(-0.5);
 	}
-	expect(into({ r: 22, left: 1.7, shoots: true })).toBeGreaterThan(
-		into({ r: 22, left: 1.7 }),
+	expect(step({ left: 1, to: [0, 12] }).into).toBeGreaterThan(
+		step({ left: 3, to: [0, 12] }).into + 1,
 	);
+	// (Going in with a while to go yet and nowhere to be, he slows.)
+	const run = him([0, 8], [0, 8], [0, 8], [0, 8]);
+	expect(
+		likeliestStep({ ...run, r: 18, left: 5, to: [0, 0] }).into,
+	).toBeLessThan(7);
 	// (No jump between one row and the next, nor past the last.)
-	expect(into({ left: 3.499 })).toBeCloseTo(into({ left: 3.501 }), 1);
-	expect(into({ left: 60 })).toBeCloseTo(into({ left: 8 }), 6);
+	const to: [number, number] = [4, 10];
+	expect(step({ to, left: 3.199 }).into).toBeCloseTo(
+		step({ to, left: 3.201 }).into,
+		1,
+	);
+	expect(step({ left: 60 }).into).toBeCloseTo(step({ left: 8 }).into, 6);
+	// (He shoots it from there, he throws it from about there: no braking hard
+	// for the inch of it at the last, all the same on his way.)
+	const there = { left: 0.3, to: [0, 0] as [number, number] };
+	const brake = (throws: boolean) =>
+		run.went[0]![1] - likeliestStep({ ...run, ...there, throws }).into;
+	expect(brake(true)).toBeLessThan(0.5 * brake(false));
+	expect(step({ left: 2.5, to, throws: true }).into).toBeCloseTo(
+		step({ left: 2.5, to }).into,
+		6,
+	);
+});
+
+test("step after step he is there as he lets it go, and not before", () => {
+	// (Out top, to throw it from 9 ft from the rim: NBA men threw from 13 ft
+	// with .5 s left, and were 24 ft out with 2 s to go and 26 with 3.)
+	const out: number[][] = [];
+	for (let draw = 0; draw < 60; draw++) {
+		let x = 0;
+		let y = 27;
+		const went: [number, number][] = Array.from({ length: 4 }, () => [0, 0]);
+		const by: number[] = [];
+		for (let left = 3.6; left > 0.3; left -= 0.2) {
+			// (The rim straight up the floor from the start, at 0, 0.)
+			const r = Math.hypot(x, y);
+			by.push(r);
+			const e = [-x / r, -y / r] as const;
+			const inHis = ([vx, vy]: readonly [number, number]): [number, number] => [
+				vy * e[0] - vx * e[1],
+				vx * e[0] + vy * e[1],
+			];
+			const draws = [7, 13].map(
+				(k) => ((draw + 0.5) * k * 0.618 + left * k) % 1,
+			);
+			const [a, b] = stepTo(
+				{
+					went: went.map(inHis),
+					r,
+					far: 4,
+					mate: 20,
+					left,
+					to: inHis([-x, 9 - y]),
+				},
+				draws[0]!,
+				draws[1]!,
+			);
+			const v: [number, number] = [b * e[0] - a * e[1], b * e[1] + a * e[0]];
+			x += v[0] / 5;
+			y += v[1] / 5;
+			went.unshift(v);
+			went.pop();
+		}
+		by.push(Math.hypot(x, y));
+		out.push(by);
+	}
+	const mean = (k: number) =>
+		out.reduce((sum, by) => sum + by.at(k)!, 0) / out.length;
+	expect(mean(-1)).toBeLessThan(14);
+	expect(mean(-10)).toBeGreaterThan(18);
+	expect(mean(-15)).toBeGreaterThan(22);
 });
 
 test("bringing it up he walks it steadily, by the rim he does not", () => {

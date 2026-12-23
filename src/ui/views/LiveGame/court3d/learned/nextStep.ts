@@ -66,19 +66,43 @@ export type HandlerStep = {
 	r: number;
 	far: number;
 	mate: number;
-	// (And how long he still has it, s, and whether to his own shot.)
+	// (And how long he still has it, s, and how far it is from here to where he
+	// lets it go, ft: across and in, as above. None, nowhere he has to be.)
 	left: number;
-	shoots: boolean;
+	to?: [number, number];
+	// (He throws it from there, or shoots it: THROW_NEAR.)
+	throws?: boolean;
 };
 
-// The likeliest, fitted (see above). Across: for how he goes across, and that
-// times his pace / 10; how it is changing (to 9 either way), and that times
-// his pace / 10; and how it was the 0.2 s before that, and before that.
-const ACROSS_ON = [0.935, -0.0, 0.709, -0.091, 0.155, -0.248];
-// In at the rim: for how he goes in, and that times his pace / 10; how it is
-// changing, and that times his pace / 10; his pace; and how it was changing
-// before, as above. (And STEP_LEFT.)
-const INTO_ON = [0.871, 0.036, 0.439, 0.172, 0.027, 0.142, -0.224];
+// The likeliest, fitted (see above): what he keeps of how he goes, his pace
+// KEPT_PACE[p] ft/s, so long before he lets it go, KEPT_AT[l] s - a man at a
+// walk or a jog slows, one on the run stays on it, and least of all with a
+// while to go yet. (Kept alike at every pace, ours crept in a little at each
+// step and were 2 ft nearer the rim than NBA men 2 s on.)
+const KEPT_AT = [0.3, 1, 2, 3.5, 6];
+const KEPT_PACE = [1.5, 4, 7, 10, 15];
+const STEP_KEPT = [
+	[0.882, 0.918, 0.928, 0.93, 0.926],
+	[0.861, 0.911, 0.929, 0.941, 0.953],
+	[0.86, 0.946, 0.965, 0.966, 0.971],
+	[0.84, 0.921, 0.93, 0.95, 0.963],
+	[0.818, 0.92, 0.919, 0.943, 0.96],
+];
+// (Going in, so much more or less of that part of it, IN_FT[r] ft from the
+// rim: with 2 s and more to go he brakes there, not on in to wait under it.)
+const IN_FT = [8, 13, 18, 24, 32];
+const IN_KEPT = [
+	[-0.023, -0.059, -0.051, -0.059, -0.035],
+	[0.027, -0.029, -0.031, -0.018, -0.065],
+	[-0.015, -0.054, -0.025, -0.036, -0.074],
+	[-0.065, -0.122, -0.109, -0.095, -0.056],
+	[-0.081, -0.134, -0.122, -0.102, -0.057],
+];
+// And how it is changing (to 9 either way), and that times his pace / 10; and
+// how it was the 0.2 s before that, and before that. In at the rim, his pace
+// / 10 too. (And STEP_GO_TO, STEP_RIM.)
+const CHANGE_ACROSS = [0.454, -0.045, 0.135, -0.2];
+const CHANGE_INTO = [0.335, 0.068, 0.14, -0.189, 0.497];
 
 // How far, ft/s: at a stand; for the pace of the likeliest, his own, how much
 // he is changing, and the first times the last / 10; and for what is over each
@@ -110,44 +134,66 @@ const MATE_ON = [
 ];
 const MAN_ON = [0.067, -0.193];
 
-// HOW LONG HE STILL HAS IT. It says little about one step and the most about
-// where he ends up: NBA men with it a while yet stayed out where they were,
-// and went in as they were about to let it go, or shoot it. Told nothing of
-// that, ours wandered in at 2 to 3 ft/s all through a hold: on the same 2,102
-// trips from the same places, a man who started one and still had it 3 s on
-// was 24.8 ft from the rim where the NBA's was 29.5 (28.3 with this). The
-// screen on its way to him came to a man in at the elbow, or was called off
-// for that (screenOff.ts), 4 in 10 of them.
+// WHERE HE IS GOING WITH IT. A man with the ball is on his way to where he
+// lets it go: his shot, or the spot he throws it from. NBA men who caught it,
+// drove and kicked it within 2 s of the catch - a third of all who threw into
+// a catch and shoot that soon threw it from inside 16 ft - went straight
+// there from the catch. Ours took steps like theirs one after the other with
+// nowhere to be: those men threw it from outside, 7 in 100 from inside 16 ft,
+// and 1 in 100 had driven to 10 ft (NBA 13). Told only how long he still had
+// it (as he was before), he stayed out as long as the average man, which no
+// man is: some wait and go, most throw it from where they are.
 //
-// STEP_LEFT[he throws it, or shoots it][l][r]: so long still in his hands, LEFT_S[l] s,
-// so far from the rim, LEFT_FT[r] ft - how much more he went in than the
-// likeliest above, ft/s. No screen by him; 60 SportVU games. On the 21 held out,
-// with 5 s and more left -0.21 ft/s off before, 0.02 after.
-const LEFT_S = [0.2, 0.7, 1.2, 1.7, 2.5, 3.5, 5, 8];
+// So how far he is off it says how he goes, the sooner he lets it go the
+// more. MISS is what is left between how he goes and how he would have to
+// go from now on to be there as he lets it go (ft/s, a vector): his next
+// step turns that much toward making it up, STEP_GO_TO[l][m] ft/s, so long
+// still in his hands, LEFT_AT[l] s, so much to make up, MISS_FT[m] ft/s.
+// Early he does little about it, in the last half second the most. The same for a pass and a shot, across and in: one table, fitted
+// on 97 SportVU games of 2015-16 (718,730 steps). On the 16 held out what is
+// left over of a step half a second before is 0.6 of what it was, 0.9 at 2 s.
+// (Off a screen as anywhere: it says how they went from there as well.)
+const LEFT_AT = [0.2, 0.4, 0.7, 1.1, 1.6, 2.3, 3.2, 4.5, 7];
+const MISS_FT = [0, 1.5, 3, 5, 8, 12, 18, 26];
+const STEP_GO_TO = [
+	[0, 0.85, 1.75, 2.91, 3.42, 3.27, 2.88, 2.44],
+	[0, 0.66, 1.29, 2.22, 2.97, 2.94, 2.61, 2.21],
+	[0, 0.4, 0.78, 1.39, 2.33, 2.63, 2.35, 1.99],
+	[0, 0.27, 0.49, 0.82, 1.53, 2.13, 2.0, 1.73],
+	[0, 0.19, 0.34, 0.54, 0.9, 1.4, 1.49, 1.44],
+	[0, 0.09, 0.21, 0.28, 0.43, 0.73, 0.95, 1.11],
+	[0, 0.02, 0.05, 0.08, 0.14, 0.32, 0.55, 0.78],
+	[0, -0.02, -0.04, -0.05, -0.01, 0.08, 0.24, 0.42],
+	[0, -0.08, -0.12, -0.15, -0.11, -0.04, 0.02, 0.08],
+];
+// (And toward it by how fast he has to go to be there in time, MISS_FT too:
+// so far to go yet, they waited and then went.)
+const STEP_NEED = [
+	[0, 0.2, 0.22, 0.28, 0.46, 0.78, 1.24, 1.71],
+	[0, 0.18, 0.3, 0.44, 0.62, 0.9, 1.33, 1.69],
+	[0, 0.21, 0.4, 0.59, 0.8, 1.02, 1.35, 1.61],
+	[0, 0.2, 0.41, 0.67, 0.99, 1.1, 1.29, 1.48],
+	[0, 0.17, 0.28, 0.51, 1.01, 1.2, 1.27, 1.31],
+	[0, 0.18, 0.26, 0.43, 0.81, 0.96, 1.06, 1.09],
+	[0, 0.17, 0.27, 0.41, 0.57, 0.64, 0.74, 0.8],
+	[0, 0.17, 0.28, 0.37, 0.38, 0.4, 0.43, 0.46],
+	[0, 0.15, 0.25, 0.32, 0.29, 0.2, 0.14, 0.09],
+];
+// THROWN FROM ABOUT THERE. A shot is taken from its spot. A man throwing it
+// lets it go in his stride when the man he throws it to is open, near where he
+// was on his way to, not on it: told NBA men's to within 3 ft, not to the
+// inch, THROW_NEAR[l] of the above is what told how they went, so long before
+// they let it go, LEFT_AT[l] s. (Held to the inch, ours put the last of it
+// right by braking and cutting back in the last second: at 7 ft/s and more, 1
+// in 10 were 2.6 ft and more off where going on would have had them 0.4 s on;
+// NBA men throwing it, 1.7.)
+const THROW_NEAR = [0.04, 0.15, 0.37, 0.71, 0.93, 1, 1, 1, 1];
+// (And in at the rim, ft/s, by how far from it he is, ft: one going nowhere
+// drifts out, a little.)
 const LEFT_FT = [10, 14, 18, 22, 26, 30, 34, 38, 42, 48];
-// prettier-ignore
-const STEP_LEFT: ByLeft = {
-	passes: [
-		[-0.24, -0.27, -0.19, -0.06, 0.03, 0.14, 0.28, 0.4, 0.55, 0.73],
-		[-0.2, -0.2, -0.12, 0.02, 0.07, 0.08, 0.17, 0.28, 0.43, 0.61],
-		[-0.14, -0.11, -0.02, 0.1, 0.13, 0.09, 0.12, 0.22, 0.34, 0.52],
-		[-0.14, -0.07, 0.01, 0.12, 0.13, 0.11, 0.12, 0.2, 0.31, 0.5],
-		[-0.17, -0.1, -0.02, 0.04, 0.05, 0.09, 0.14, 0.19, 0.29, 0.47],
-		[-0.23, -0.17, -0.13, -0.1, -0.05, 0.02, 0.09, 0.17, 0.28, 0.44],
-		[-0.3, -0.28, -0.26, -0.22, -0.15, -0.06, 0.04, 0.12, 0.25, 0.42],
-		[-0.38, -0.4, -0.4, -0.36, -0.26, -0.13, -0.04, 0.03, 0.18, 0.39],
-	],
-	shoots: [
-		[-0.27, -0.29, -0.25, -0.15, -0.11, -0.1, -0.03, 0.09, 0.22, 0.36],
-		[-0.01, 0.06, 0.09, 0.13, 0.16, 0.19, 0.2, 0.25, 0.31, 0.37],
-		[0.17, 0.34, 0.47, 0.57, 0.55, 0.48, 0.42, 0.4, 0.39, 0.39],
-		[0.13, 0.36, 0.5, 0.66, 0.69, 0.63, 0.55, 0.49, 0.45, 0.42],
-		[0.04, 0.2, 0.27, 0.32, 0.38, 0.44, 0.48, 0.46, 0.44, 0.43],
-		[-0.09, 0, 0.03, 0, 0.03, 0.14, 0.25, 0.3, 0.35, 0.43],
-		[-0.22, -0.18, -0.18, -0.2, -0.16, -0.05, 0.07, 0.14, 0.24, 0.4],
-		[-0.34, -0.36, -0.38, -0.37, -0.28, -0.17, -0.07, -0.03, 0.11, 0.35],
-	],
-};
+const STEP_RIM = [
+	0.09, 0.05, -0.04, -0.07, -0.08, -0.07, -0.08, -0.12, -0.13, -0.06,
+];
 
 // STEP_FAR[k][a][q]: him likeliest to go STEP_LIKELY[k] ft/s, his going lately
 // changed by STEP_CHANGE[a] ft/s, how fast NBA men went, in 100 of that, at
@@ -315,19 +361,36 @@ const changed = (p: HandlerStep, k: number) => {
 	return Math.hypot(a - c, b - d);
 };
 
-// (What such a table has for him, between its rows.)
-export type ByLeft = { passes: number[][]; shoots: number[][] };
-export const byLeft = (
-	by: ByLeft,
-	left: number,
-	r: number,
-	shoots: boolean,
-): number => {
-	const table = shoots ? by.shoots : by.passes;
-	const [l, lw] = between(LEFT_S, left);
-	const [k, kw] = between(LEFT_FT, r);
-	const at = (row: number[]) => row[k]! * (1 - kw) + row[k + 1]! * kw;
-	return at(table[l]!) * (1 - lw) + at(table[l + 1]!) * lw;
+const row = (of: number[], [k, w]: [number, number]) =>
+	of[k]! * (1 - w) + of[k + 1]! * w;
+
+// How much of what he is off his way to where he lets it go he makes up in
+// this step, ft/s, across and in.
+const goTo = (p: HandlerStep): [number, number] => {
+	if (!p.to) {
+		return [0, 0];
+	}
+	const left = Math.max(LEFT_AT[0]!, p.left);
+	const [l, lw] = between(LEFT_AT, left);
+	const need: [number, number] = [p.to[0] / left, p.to[1] / left];
+	const by = (table: number[][], ft: number): number => {
+		const m = between(MISS_FT, ft);
+		return (
+			(row(table[l]!, m) * (1 - lw) + row(table[l + 1]!, m) * lw) /
+			Math.max(ft, 1e-6)
+		);
+	};
+	const miss: [number, number] = [
+		need[0] - p.went[0]![0],
+		need[1] - p.went[0]![1],
+	];
+	const more = by(STEP_GO_TO, Math.hypot(...miss));
+	const on = by(STEP_NEED, Math.hypot(...need));
+	const near = p.throws ? row(THROW_NEAR, [l, lw]) : 1;
+	return [
+		(miss[0] * more + need[0] * on) * near,
+		(miss[1] * more + need[1] * on) * near,
+	];
 };
 
 // The likeliest: across and in, ft/s, and how fast.
@@ -339,18 +402,25 @@ export const likeliestStep = (
 	const tens = Math.min(own, 16) / 10;
 	const by9 = (k: number, way: 0 | 1) =>
 		clamp(p.went[k]![way] - p.went[k + 1]![way], -9, 9);
-	const across =
-		across0 * (ACROSS_ON[0]! + ACROSS_ON[1]! * tens) +
-		by9(0, 0) * (ACROSS_ON[2]! + ACROSS_ON[3]! * tens) +
-		by9(1, 0) * ACROSS_ON[4]! +
-		by9(2, 0) * ACROSS_ON[5]!;
+	const [toA, toI] = goTo(p);
+	const [l, lw] = between(KEPT_AT, p.left);
+	const atPace = between(KEPT_PACE, own);
+	const rim = between(IN_FT, p.r);
+	const kept =
+		row(STEP_KEPT[l]!, atPace) * (1 - lw) + row(STEP_KEPT[l + 1]!, atPace) * lw;
+	const turned = (by: number[], way: 0 | 1) =>
+		by9(0, way) * (by[0]! + by[1]! * tens) +
+		by9(1, way) * by[2]! +
+		by9(2, way) * by[3]!;
+	const across = across0 * kept + turned(CHANGE_ACROSS, 0) + toA;
 	const into =
-		into0 * (INTO_ON[0]! + INTO_ON[1]! * tens) +
-		by9(0, 1) * (INTO_ON[2]! + INTO_ON[3]! * tens) +
-		INTO_ON[4]! * own +
-		by9(1, 1) * INTO_ON[5]! +
-		by9(2, 1) * INTO_ON[6]! +
-		byLeft(STEP_LEFT, p.left, p.r, p.shoots);
+		into0 * kept +
+		Math.max(0, into0) *
+			(row(IN_KEPT[l]!, rim) * (1 - lw) + row(IN_KEPT[l + 1]!, rim) * lw) +
+		turned(CHANGE_INTO, 1) +
+		CHANGE_INTO[4]! * tens +
+		row(STEP_RIM, between(LEFT_FT, p.r)) +
+		toI;
 	const as = Math.hypot(across, into);
 	const change = changed(p, 0);
 	const by = Math.min(as, 12) / 10;
@@ -382,6 +452,11 @@ const STRAY = {
 	across: [1, 1, 0.98, 0.88, 0.73],
 	into: [1.13, 0.98, 0.74, 0.62, 0.54],
 };
+// (And of that, so long before he lets it go, s: he knows where by then.)
+const SURE_AT = [0.25, 0.65, 1, 1.5, 2.2, 3.2];
+const SURE = [0.57, 0.63, 0.73, 0.83, 0.93, 1];
+// (Throwing it, he knows it only so well: THROW_NEAR.)
+const SURE_THROWN = [0.98, 0.9, 0.84, 0.83, 0.9, 1];
 
 // How he goes over his next 0.2 s, ft/s, across and in: his draws among them,
 // 0..1, of how far (u) and which way (v).
@@ -408,7 +483,10 @@ export const stepTo = (
 	);
 	const way = Math.atan2(across, into) + (across < 0 ? -off : off);
 	const [k, w] = between(STRAY_FT, p.r);
-	const stray = (by: number[]) => by[k]! + (by[k + 1]! - by[k]!) * w;
+	const sure = p.to
+		? row(p.throws ? SURE_THROWN : SURE, between(SURE_AT, p.left))
+		: 1;
+	const stray = (by: number[]) => row(by, [k, w]) * sure;
 	return [
 		across + (go * Math.sin(way) - across) * stray(STRAY.across),
 		into + (go * Math.cos(way) - into) * stray(STRAY.into),

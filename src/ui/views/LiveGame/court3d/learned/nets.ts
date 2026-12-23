@@ -398,10 +398,6 @@ export type Settings = {
 	// (With none, to his own next step among theirs - nextStep.ts STEP_W if unsaid, 0
 	// off.)
 	stepW?: number;
-	// (How hard he is kept to going off it the way NBA men as quick went -
-	// USE_IN_W if unsaid, 0 off - between his draw less and more useInBand.)
-	useInW?: number;
-	useInBand?: number;
 	// (How many times as often as passScreen.ts has it a ball screen comes with
 	// a pass, settled as it is thrown - 1 if unsaid, 0 none.)
 	passScreen?: number;

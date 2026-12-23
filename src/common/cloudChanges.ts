@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1951,
+		date: "2026-12-23",
+		text: "3D games: more drives end in a pass out to a shooter. A player with the ball now knows where he is driving to as soon as he gets it, so he catches, goes, draws the help and kicks it out in a second or two, the way NBA players do. Before, he mostly drifted around with it and hardly ever threw it back out.",
+	},
+	{
 		n: 1950,
 		date: "2026-12-23",
 		text: "3D games: rebounds, layups, hooks and loose balls fit the moment now. A man with nobody on him brings a rebound down and goes. In a crowd he tucks it under his chin with his elbows out, or a big man keeps it over his head till he finds somebody. Layups and hooks go up quicker or hang longer depending on who is shooting, how fast he is going and who is there to meet him. Before, each of them took the same time every time.",
