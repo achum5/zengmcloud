@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { ownHoldLogs } from "./ownTouch.ts";
 import {
 	atRate,
+	nextToStarters,
 	passRate,
 	patienceOf,
 	shotRate,
@@ -36,6 +37,12 @@ describe("how patient a man is with the ball", () => {
 			expect(p).toBeCloseTo(of([MAN, MAN, MAN, MAN, MAN])[0]!);
 			expect(Math.abs(p)).toBeLessThan(0.1);
 		}
+	});
+	test("the man who has it first is next to the usual starter", () => {
+		const [p, m] = of([POINT, MAN, MAN, MAN, BIG]);
+		expect(nextToStarters(p!)).toBeLessThan(p!);
+		expect(nextToStarters(m!)).toBeLessThan(0);
+		expect(nextToStarters(0)).toBe(0);
 	});
 	test("nobody known, nobody told apart", () => {
 		expect(of([POINT, MAN, MAN, MAN, [0, 0, 0, 0, 0, 0]])).toEqual([

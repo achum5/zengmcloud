@@ -198,6 +198,9 @@ export type Settings = {
 	// (A mate's catch weighed by the time and the way left to the shooter's
 	// own touch - ownTouch.ts ownWay; on if unsaid, 0 off.)
 	ownWay?: number;
+	// (How much sooner than the planner's catch he looks to throw it, for the
+	// waits for the way to be in it - engine.ts READY; 1 if unsaid, 0 off.)
+	readyW?: number;
 	// How much the length of the pass counts in where the man throwing it is
 	// laid (mateRoom.ts PASS_LEN); 0: none.
 	passLen?: number;

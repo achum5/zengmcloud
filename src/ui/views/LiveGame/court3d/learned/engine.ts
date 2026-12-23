@@ -206,6 +206,7 @@ import {
 	atRate,
 	keepMore,
 	passRate,
+	nextToStarters,
 	patienceOf,
 	shotRate,
 } from "./patience.ts";
@@ -534,6 +535,17 @@ const LANE_WAIT = {
 	from: 1,
 	look: 6,
 };
+// HE IS READY TO THROW IT BEFORE HE THROWS IT. The planner's time from a man's
+// catch to the next one is the NBA's from ball in hand to ball in hand, the
+// tenths they looked and held on to it in it. Ours began to wait for the way
+// only once that time was up, so each wait came on top of it: planned as NBA
+// men, a man passing to a mate not to shoot it threw it 0.25 s late (2,102
+// NBA trips played on from their own starts). So he looks to throw it this
+// long before, tenths, one drawn: how long the engine's men then wait
+// (twenty quantiles, those trips, 1,642 such passes) - no more than half
+// the time he has it. The waits as they fall, the ball gets there when the
+// planner has it. (settings.readyW)
+const READY = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 4, 6, 8, 13, 20];
 // (How near a defender was to an NBA pass's way, its ends not counted, by
 // how far from the rim it was thrown: the median, ft, every 2 ft from 1 ft
 // out - 6,300 passes, 81 SportVU games, set half court.)
@@ -3044,12 +3056,15 @@ export const playLearned = (
 					st.hist[0]![st.holder]![1] - RIM_Y,
 				)
 			: -1;
+	// (The man who has it first, next to the usual one - off a board, anybody.)
+	const startPatience =
+		boardRim >= 0 ? patience[st.holder]! : nextToStarters(patience[st.holder]!);
 	if (ast < 0 && r.made !== undefined && (cfg.ownTouch ?? 1) !== 0) {
 		const ownRng = rngOf((seed ^ 0x9e3779b9) >>> 0);
 		const first = holder === shooter;
 		if (
 			first &&
-			ownRng.next() < ownKeep(r.made, trip, keepMore(patience[shooter]!, PT[2]))
+			ownRng.next() < ownKeep(r.made, trip, keepMore(startPatience, PT[2]))
 		) {
 			ownL = Infinity;
 		} else {
@@ -3127,6 +3142,8 @@ export const playLearned = (
 	// 0.44 / 0.47 / 0.48 and 4.7%, 6 whole games, with the pass for the shot
 	// below.) The tenth it started.
 	let clockAt = t0;
+	// (How long before he is to throw it he looks to: READY.)
+	const readyRng = rngOf((seed ^ 0x428a2f98) >>> 0);
 	const LW0 = { ...LANE_WAIT, ...cfg.laneWait };
 	// (The nearest defender to the line from the man with it to man j - each
 	// where he is going to be `ahead` seconds on, its ends not counted - ft.)
@@ -3238,7 +3255,11 @@ export const playLearned = (
 			}
 		} else {
 			// (As long as he keeps it, who he is - patience.ts.)
-			const lets = passRate(patience[holder]!, npass === 0, PT[0]);
+			const lets = passRate(
+				npass === 0 ? startPatience : patience[holder]!,
+				npass === 0,
+				PT[0],
+			);
 			for (const d of dt) {
 				atRate(d, lets);
 			}
@@ -3728,7 +3749,17 @@ export const playLearned = (
 			}
 			const b = pickFrom(dl, rng);
 			const drawn = (b + rng.next()) * 0.2 - since / 10;
-			const rest = drawn - wc / 10;
+			// (Ready before then, to have the waits for the way in it: READY.)
+			const ready =
+				j !== shooter && now === 0 && waited === 0
+					? Math.min(
+							drawn / 2,
+							((cfg.readyW ?? 1) *
+								READY[Math.floor(readyRng.next() * READY.length)]!) /
+								10,
+						)
+					: 0;
+			const rest = drawn - wc / 10 - ready;
 			const dtf0 = Math.max(2, Math.round(rest * 10));
 			dtf = Math.max(soon[k]!, Math.min(dtf0, late[k]!), 2);
 			dts = dtf === dtf0 && rest >= 0.2 ? rest : dtf / 10;
@@ -5402,30 +5433,11 @@ export const playLearned = (
 					hipY - gen[(t * 10 + sc.s) * 2 + 1]!,
 				),
 			);
-		// (And the next pass with it, as far as that leaves it time: thrown
-		// when it was to be, the screen just set, he had no time to use it.
-		// Not one to the shooter: how long he has it before his shot is his.)
-		if (
-			free > was &&
-			plan &&
-			plan.j !== holder &&
-			plan.j !== shooter &&
-			t < plan.c
-		) {
-			const by = Math.min(free - was, plan.by - plan.c);
-			if (by > 0) {
-				plan.c += by;
-				scrUntil += by;
-				const kt = Math.min(plan.c, n - 1);
-				if (kt > keysAt) {
-					S.KXY.copyWithin(kt * 20, keysAt * 20, keysAt * 20 + 20);
-					for (let f = t; f <= kt; f++) {
-						S.TE[f] = kt - f;
-					}
-					keysAt = kt;
-				}
-			}
-		}
+		// (Not the next pass with it: the planner timed that by NBA men with
+		// screens coming as late as theirs came, and put back with each late
+		// one it was thrown a second and more after they threw it, one touch
+		// in ten. He has a tenth of a second less to use it, and as many are
+		// set.)
 		// (Set by the man who has it next, and he can't be there and off it by
 		// the throw to him: not set.)
 		if (

@@ -86,6 +86,15 @@ const SHOTS = {
 // (log odds; 1,844 trips, +-.4).
 const KEEPS = 1;
 
+// A trip mostly starts with the man who runs the team, so the plan's times from
+// the start are already such a man's: he is next to the usual one of them, not
+// next to his mates. This is the NBA's (.19 to a pass, .20 to a shot of his
+// own; 2,102 trips); a man who catches it is .01, near enough the average man.
+const STARTER = 0.19;
+// (0: no ratings, nothing known of him.)
+export const nextToStarters = (patience: number): number =>
+	patience === 0 ? 0 : patience - STARTER;
+
 // The rate he lets it go next to an ordinary man's.
 export const passRate = (patience: number, first: boolean, w = 1): number =>
 	Math.exp(-w * PASSES[first ? 0 : 1]! * patience);
