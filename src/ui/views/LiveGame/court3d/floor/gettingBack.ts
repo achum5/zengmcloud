@@ -18,6 +18,8 @@ import { COURT_H, COURT_W, type Pt } from "../geometry.ts";
 import {
 	BACK_PUSH,
 	BACK_PUSH_MS,
+	BALL_OVER,
+	ballOn,
 	COMMIT_MOST,
 	commitLead,
 	type Defender,
@@ -147,8 +149,12 @@ export const backStep = (
 		return undefined;
 	}
 	const see = k - b.me.react / STEP;
-	const man = seenOf(seenAt(M, see), b.me);
-	const ball = x.ball(see);
+	const man = seenOf(seenAt(M, see), b.me, 1);
+	const { ball, ballV } = ballOn(
+		x.ball(see),
+		x.ball(see - BALL_OVER / STEP),
+		b.me,
+	);
 	const m: Mover =
 		b.m && b.mk === k - 1
 			? { ...b.m, x: p.x, y: p.y, vx: v.x, vy: v.y }
@@ -197,6 +203,7 @@ export const backStep = (
 			man,
 			on: x.holder(see) === b.man,
 			ball,
+			ballV,
 			rim: x.rim,
 			threat: b.threat,
 			handTo,
@@ -212,6 +219,7 @@ export const backStep = (
 			quick: x.quick,
 			since: (k - x.won) * STEP_S,
 			mates,
+			gettingBack: true,
 		},
 		b.me,
 	);

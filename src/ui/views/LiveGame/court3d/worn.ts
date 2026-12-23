@@ -254,6 +254,16 @@ const MARKS: {
 		marks: [{ of: MARK_OF.wristband, round: 2.05, size: 0.14, middle: true }],
 	},
 	{
+		leg: false,
+		piece: 2,
+		marks: [{ of: MARK_OF.elbow, round: 1.3, size: 0.13, middle: true }],
+	},
+	{
+		leg: true,
+		piece: 4,
+		marks: [{ of: MARK_OF.ankle, round: 1.5, size: 0.12, top: 0.09 }],
+	},
+	{
 		leg: true,
 		piece: 0,
 		marks: [{ of: MARK_OF.tights, round: 1.35, size: 0.17, bottom: 0.17 }],

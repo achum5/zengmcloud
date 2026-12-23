@@ -4,6 +4,7 @@ import {
 	gearMarksFor,
 	realGearFor,
 	realGearOf,
+	type GearBrands,
 	type RealGear,
 } from "../../common/realGear.ts";
 import type { PlayerGear } from "../../common/playerGear.ts";
@@ -20,7 +21,9 @@ import g from "./g.ts";
 export const applyRealGear = async (
 	gear: RealGear | undefined,
 	save: (
-		attributes: Pick<GameAttributesLeague, "realGearMarks">,
+		attributes: Partial<
+			Pick<GameAttributesLeague, "realGearMarks" | "realGearBrands">
+		>,
 	) => Promise<unknown>,
 ): Promise<boolean> => {
 	if (gear === undefined) {
@@ -30,6 +33,11 @@ export const applyRealGear = async (
 	const marks = gear.marks ?? {};
 	if (!fastDeepEqual(leagueMarks(), marks)) {
 		await save({ realGearMarks: marks });
+		changed = true;
+	}
+	const brands = gear.brands ?? {};
+	if (!fastDeepEqual(leagueGearBrands(), brands)) {
+		await save({ realGearBrands: brands });
 		changed = true;
 	}
 	for (const p of await idb.cache.players.getAll()) {
@@ -50,6 +58,10 @@ export const applyRealGear = async (
 
 const leagueMarks = (): Record<string, string> =>
 	Object.hasOwn(g, "realGearMarks") ? g.get("realGearMarks") : {};
+
+// The makers gear can be picked from in this league.
+export const leagueGearBrands = (): GearBrands =>
+	Object.hasOwn(g, "realGearBrands") ? g.get("realGearBrands") : {};
 
 // What the real man wore in a season of this league (see realGearFor), and the
 // marks everybody's gear had then - on a school's players none: they are the

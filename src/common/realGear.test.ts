@@ -58,4 +58,21 @@ describe("realGear", () => {
 			assert.isFalse(realGearSchema.safeParse({ players }).success);
 		}
 	});
+
+	test("the makers to pick from", () => {
+		const brands = { "brand-a": { name: "A", mark: "https://x.com/a.png" } };
+		assert.deepStrictEqual(
+			realGearSchema.parse({ players: {}, brands }).brands,
+			brands,
+		);
+		for (const bad of [
+			{ "Brand A": brands["brand-a"] },
+			{ a: { name: "A", mark: "a.png" } },
+			{ a: { name: "", mark: "https://x.com/a.png" } },
+		]) {
+			assert.isFalse(
+				realGearSchema.safeParse({ players: {}, brands: bad }).success,
+			);
+		}
+	});
 });

@@ -1937,14 +1937,13 @@ td.fp-ladder-who {
 .gs p {
 	margin: 0;
 }
-.gs-label,
 .gs-close-label {
 	font-size: 0.72rem;
 	font-weight: 700;
 	text-transform: uppercase;
 	color: var(--bs-secondary-color);
 }
-// A man or a play: his whole face on his team's color, then its lines.
+// A play: the man's whole face on his team's color, then its lines.
 .gs-row {
 	display: flex;
 	align-items: center;
@@ -1972,39 +1971,10 @@ td.fp-ladder-who {
 	font-size: 0.8rem;
 	color: var(--bs-secondary-color);
 }
-.gs-men {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 0 1.5rem;
-	margin-top: 1rem;
-	padding: 0.5rem 0;
-	border-top: 1px solid var(--bs-border-color);
-	border-bottom: 1px solid var(--bs-border-color);
-	a.gs-row-title {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-}
-.gs-man-line {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0 0.6rem;
-	margin-top: 0.1rem;
-	font-size: 0.9rem;
-	white-space: nowrap;
-	b {
-		font-weight: 700;
-	}
-}
-.gs-plays-box {
-	margin-top: 1rem;
-}
 .gs-plays {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	column-gap: 1.5rem;
-	margin-top: 0.3rem;
 }
 .gs-play {
 	width: 100%;
@@ -2060,20 +2030,9 @@ td.fp-ladder-who {
 	}
 }
 @include media-breakpoint-down(md) {
-	.gs-men {
-		gap: 0 0.9rem;
-		margin-top: 0.75rem;
-	}
-	.gs-men .gs-row {
-		gap: 0.6rem;
-	}
 	.fp-story-pic.gs-pic {
 		flex-basis: 2.4rem;
 		height: 3.6rem;
-	}
-	.gs-man-line {
-		gap: 0 0.45rem;
-		font-size: 0.85rem;
 	}
 	.gs-plays {
 		grid-template-columns: minmax(0, 1fr);
@@ -2089,9 +2048,6 @@ td.fp-ladder-who {
 		width: 1.7rem;
 		height: 1.7rem;
 		padding: 0.4rem 0.35rem 0.4rem 0.45rem;
-	}
-	.gs-label {
-		text-align: left;
 	}
 	.gs-close {
 		text-align: left;

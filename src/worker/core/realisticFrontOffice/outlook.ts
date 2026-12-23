@@ -250,7 +250,7 @@ export type LeagueOutlook = {
 	// The first season whose free agency is still to come or under way: from
 	// then on, teams refill with their cap room (payroll.ts).
 	firstRefillSeason: number;
-	// Season lines already worked out, for this outlook's lifetime.
+	// Season lines worked out lately.
 	lines: SeasonLines;
 	// The same for picks (pickLineAt); null for a pick worth nothing.
 	pickLines: Map<string, PickAt | null>;
@@ -879,59 +879,111 @@ type PlayerLines = {
 	boom: boolean;
 	byYear: (SeasonLine | undefined)[];
 };
-export type SeasonLines = Map<number, Map<number, PlayerLines[]>>;
+type LinesByPlayer = Map<number, Map<number, PlayerLines[]>>;
 
-const playerLines = (
-	lines: SeasonLines,
-	p: Player,
-	season: number,
-	gamesRemaining: number,
-	retention: number,
-	boom = false,
-) => {
-	let byRetention = lines.get(p.pid);
-	if (!byRetention) {
-		byRetention = new Map();
-		lines.set(p.pid, byRetention);
+// How many of a league's PlayerLines are asked for again and again in a market
+// moment, about: every player with his team, and the re-signing chances the
+// deals being weighed give him.
+const LINES_KEPT = 2000;
+
+// THE LINES LAST ASKED FOR. Every deal weighed moves its teams' record, and so
+// the re-signing chance of everybody on them, each chance its own lines: kept
+// for as long as the outlook, one night's deals in the DBA made 350,000 (200
+// MB), most of them never asked for again, and the next day's ratings made all
+// of them useless - what a sim device's memory ran out on (2026-12-23). So
+// they're kept in two halves: what is asked for moves to the new half, and
+// once that is full the old half is let go, with whatever nobody has asked for
+// since it was started. Never more than twice `max`, whatever the league.
+export class SeasonLines {
+	private lately: LinesByPlayer = new Map();
+	private before: LinesByPlayer = new Map();
+	private count = 0;
+	private max: number;
+
+	constructor(max = LINES_KEPT) {
+		this.max = max;
 	}
-	let list = byRetention.get(retention);
-	if (!list) {
-		list = [];
-		byRetention.set(retention, list);
-	}
-	const injury = p.injury.gamesRemaining;
-	const exp = contractOf(p).exp;
-	const ovr = last(p.ratings).ovr;
-	const valueNoPot = p.valueNoPot;
-	const playoffs = g.get("phase") === PHASE.PLAYOFFS;
-	for (const entry of list) {
-		if (
-			entry.season === season &&
-			entry.injury === injury &&
-			entry.gamesRemaining === gamesRemaining &&
-			entry.playoffs === playoffs &&
-			entry.exp === exp &&
-			entry.ovr === ovr &&
-			entry.valueNoPot === valueNoPot &&
-			entry.boom === boom
-		) {
-			return entry;
+
+	of(
+		p: Player,
+		season: number,
+		gamesRemaining: number,
+		retention: number,
+		boom: boolean,
+	): PlayerLines {
+		const injury = p.injury.gamesRemaining;
+		const exp = contractOf(p).exp;
+		const ovr = last(p.ratings).ovr;
+		const valueNoPot = p.valueNoPot;
+		const playoffs = g.get("phase") === PHASE.PLAYOFFS;
+		const find = (list: PlayerLines[] | undefined) => {
+			if (list) {
+				for (const entry of list) {
+					if (
+						entry.season === season &&
+						entry.injury === injury &&
+						entry.gamesRemaining === gamesRemaining &&
+						entry.playoffs === playoffs &&
+						entry.exp === exp &&
+						entry.ovr === ovr &&
+						entry.valueNoPot === valueNoPot &&
+						entry.boom === boom
+					) {
+						return entry;
+					}
+				}
+			}
+		};
+
+		const had = find(this.lately.get(p.pid)?.get(retention));
+		if (had) {
+			return had;
 		}
+		const entry = find(this.before.get(p.pid)?.get(retention)) ?? {
+			season,
+			injury,
+			gamesRemaining,
+			playoffs,
+			exp,
+			ovr,
+			valueNoPot,
+			boom,
+			byYear: [],
+		};
+
+		if (this.count >= this.max) {
+			this.before = this.lately;
+			this.lately = new Map();
+			this.count = 0;
+		}
+		let byRetention = this.lately.get(p.pid);
+		if (!byRetention) {
+			byRetention = new Map();
+			this.lately.set(p.pid, byRetention);
+		}
+		const list = byRetention.get(retention);
+		if (list) {
+			list.push(entry);
+		} else {
+			byRetention.set(retention, [entry]);
+		}
+		this.count += 1;
+		return entry;
 	}
-	const entry = {
-		season,
-		injury,
-		gamesRemaining,
-		playoffs,
-		exp,
-		ovr,
-		valueNoPot,
-		boom,
-		byYear: [],
-	};
-	list.push(entry);
-	return entry;
-};
+
+	// How many are held.
+	get size() {
+		let n = 0;
+		for (const half of [this.lately, this.before]) {
+			for (const byRetention of half.values()) {
+				for (const list of byRetention.values()) {
+					n += list.length;
+				}
+			}
+		}
+		return n;
+	}
+}
 
 export const seasonLine = (
 	lines: SeasonLines,
@@ -942,7 +994,7 @@ export const seasonLine = (
 	gamesRemaining: number,
 	retention: number,
 ) =>
-	(playerLines(lines, p, season, gamesRemaining, retention).byYear[y] ??=
+	(lines.of(p, season, gamesRemaining, retention, false).byYear[y] ??=
 		computeSeasonLine(p, season, offset, y, gamesRemaining, retention));
 
 export const retentionKey = (pid: number, tid: number) => `${pid}:${tid}`;
@@ -2927,14 +2979,7 @@ export const teamPoints = (
 	const retention = players.map(retentionFor);
 	const boom = outlookSettingFor(tid, "boom");
 	const byPlayer = players.map((p, i) =>
-		playerLines(
-			outlook.lines,
-			p,
-			outlook.season,
-			gamesRemaining,
-			retention[i]!,
-			boom,
-		),
+		outlook.lines.of(p, outlook.season, gamesRemaining, retention[i]!, boom),
 	);
 	const byPick = picks.map((dp) => pickYearsOf(outlook, dp, tid));
 	// Each pick's key, made once rather than every season.
@@ -4437,7 +4482,7 @@ export const buildOutlook = async ({
 		// During free agency too: room not yet spent is worth what it can still
 		// buy, so money paid out this coming season is not free.
 		firstRefillSeason: season + 1,
-		lines: new Map() as SeasonLines,
+		lines: new SeasonLines(),
 		pickLines: new Map<string, PickAt | null>(),
 		pickYears: new WeakMap<PickLike, PickYears>(),
 		futurePicks: new Map<number, FuturePickAt[][]>(),

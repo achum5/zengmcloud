@@ -83,6 +83,25 @@ describe("3D floor: getting back from where the play left them", () => {
 		}
 	});
 
+	test("the ball at the arc they go on in with it, not pulling up at their places", () => {
+		// (Theirs are 28 ft from the rim, the ball with them, at about 3 s.)
+		const k = Math.round((COURT_W - 5.25 - 28 - 16) / 15 / STEP_S);
+		const out = (p: Pt) => Math.hypot(p.x - rim.x, p.y - rim.y);
+		const five = run(
+			LANES.map((y) => ({ x: 40, y })),
+			k * STEP_S + 1,
+		);
+		const deep = (at: number) =>
+			five
+				.map((m) => out(m.o.at[at]!))
+				.sort((a, b) => a - b)
+				.slice(0, 3)
+				.reduce((a, b) => a + b, 0) / 3;
+		// (Seen late, the ball and their men had them in 4.4 ft in half a second.)
+		assert.isAbove(deep(k) - deep(k + 10), 6);
+		assert.isBelow(deep(k + 20), 11);
+	});
+
 	test("nobody jumps, or runs faster than a man can", () => {
 		for (const { o } of run(bunch, 4)) {
 			for (let k = 1; k < o.at.length; k++) {
