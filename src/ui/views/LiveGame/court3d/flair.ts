@@ -1,5 +1,5 @@
 import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
-import { facingAt, floorSpotTo, forgetTurns } from "./evaluate.ts";
+import { facingAt, floorSpotTo, forgetTurns, yawTarget } from "./evaluate.ts";
 import { COURT_H, type Pt, rimX } from "./geometry.ts";
 import type { AnimName } from "./poses.ts";
 import type { RatingKey } from "./ratings.ts";
@@ -373,7 +373,7 @@ export const throwsItShowy = (
 		}
 		// (On the go his chest goes the way he does.)
 		yaw0 ??=
-			pace > GOING ? Math.atan2(vy, vx) : facingAt(tl, passer.pid, t0 - BEFORE);
+			pace > GOING ? Math.atan2(vy, vx) : yawTarget(tl, passer, t0 - BEFORE);
 		const round = wrapPi(dir - yaw0);
 		const left =
 			how.s <= 0 || kind === "whip"
@@ -438,7 +438,12 @@ export const throwsItShowy = (
 		forgetTurns([passer]);
 		// (Turned as he really is as it goes: still there, that far round him,
 		// and the way to him open from there?)
-		const yaw = facingAt(tl, passer.pid, t0);
+		// (Going on as he was, that is the way he means to face; coming round to
+		// it, how far he has got - all of his turning worked through.)
+		const yaw =
+			act.eyes === undefined
+				? facingAt(tl, passer.pid, t0)
+				: yawTarget(tl, passer, t0);
 		const now = wrapPi(dir - yaw) * (left ? -1 : 1);
 		if (
 			now > how.from - SLACK &&

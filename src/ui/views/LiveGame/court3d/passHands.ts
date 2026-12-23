@@ -123,6 +123,7 @@ const LET = 0.4;
 // With less time than this for it (ms) it goes from where he holds it.
 const LOAD_LEAST = 130;
 
+const SHOWN_OFF = new Set<AnimName>(["passBehind", "passNoLook"]);
 // (Off his dribble, in his hands this long before it goes, at the least - and
 // no dribble shorter than this put down for it, ms.)
 const PICK_UP = 150;
@@ -178,7 +179,8 @@ export const passHands = (
 		const catcher = tl.tracks.get(on.to.pid);
 		const act = passer?.acts.findLast(
 			(a) =>
-				(FLAT.has(a.anim) || (level && a.anim === "passOverhead")) &&
+				(FLAT.has(a.anim) ||
+					(level && (a.anim === "passOverhead" || SHOWN_OFF.has(a.anim)))) &&
 				a.t0 < seg.t0 &&
 				a.t1 > seg.t0,
 		);
@@ -190,6 +192,15 @@ export const passHands = (
 			act.outlet
 		) {
 			continue;
+		}
+		// (Laid as a fancy one before anybody was where he ends up: whether it is
+		// one, and which, is picked here - see flair.ts.)
+		if (SHOWN_OFF.has(act.anim)) {
+			act.anim = "pid" in seg.to ? "pass" : "passBounce";
+			delete act.mirror;
+			if (floorSpotTo(catcher, on.t1, at)) {
+				act.look = { x: at.x, y: at.y };
+			}
 		}
 		// (Thrown straight out of his dribble: picked up for it first - never
 		// gone from down by his knees, wherever the bounce has it then.)
