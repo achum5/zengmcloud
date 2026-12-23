@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2069,
+		date: "2026-12-23",
+		text: "College schedules: schools no longer play a conference opponent three times. Conferences that changed size play the number of games real ones do (the new Pac-12: 16, everybody once at home and once away), home and away games come out even, and rematches are at least about two weeks apart. Starts with the next season's schedule.",
+	},
+	{
 		n: 2068,
 		date: "2026-12-23",
 		text: "Online leagues: when two of you do something at the same moment, everybody's league comes out the same. Two moves at once each keep their own line in the news, a signing's new roster order reaches everyone, and two playoff games played at once both count on the bracket.",
