@@ -16,9 +16,44 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1933,
+		n: 1940,
 		date: "2026-12-23",
 		text: "3D games: players waiting off the ball look like NBA players waiting. A player far from the ball stands up tall with his weight on one leg, and one near it sits down in a wide stance with his chest over his feet, and he holds it for a few seconds the way real players do. He turns only when there's something to turn for. Before, everybody stood in the same half crouch and kept fidgeting.",
+	},
+	{
+		n: 1939,
+		date: "2026-12-23",
+		text: "3D games: teammates set their screens at the right moment and stand their ground, instead of running along with the defender, so the player with the ball waits for the screen and comes off it faster, more like NBA players do. A shooter who jumps right back up for his own miss no longer loses his shooting motion.",
+	},
+	{
+		n: 1938,
+		date: "2026-12-23",
+		text: "3D games: defenders go at a jump shooter the way NBA ones do. They used to slow down and stop short. Now they come at a run with a hand up, often leap past the shooter, leave him room to land, then turn around and get back into the play. Where each one goes comes from what a real NBA defender did from the same spot.",
+	},
+	{
+		n: 1937,
+		date: "2026-12-23",
+		text: "3D games: the black squares and strips on the arena steps are gone. Some steps, rows and walls never got any light, mostly beside the aisles, at the corners and over the ways in. All twelve arenas that had them are lit again: Boston (which is also everybody's who has no arena of his own yet), Charlotte, Chicago, Cleveland, Dallas, Denver, Golden State, Los Angeles, Miami, New York, Philadelphia and Phoenix. Charlotte and Phoenix are also lighter for phones to draw.",
+	},
+	{
+		n: 1936,
+		date: "2026-12-23",
+		text: '3D game sound, more like an NBA broadcast again. Every sound echoes the way it would in a real arena, an old hall or a small gym. There is about twice as much arena music, with an air horn, the band or the organ after a big home play. The crowd chants "M-V-P" for a home star at the line on a big night, "air ball", and "de-fense" on its own late in a close one. You hear players\' feet as they run by and land, a corner of road fans going up for their team\'s baskets, and the building getting quieter between plays. The home crowd also claps for made free throws now, and cheers when the road team misses one.',
+	},
+	{
+		n: 1935,
+		date: "2026-12-23",
+		text: "3D games: the fans in the seats nearest the camera, behind the benches and along the baselines look like real people on phones now, with round heads and real arms, hands and clothes, instead of dark blocky shapes. Players' reflections show in the wood of the floor, on phones too. And it all takes less work: about a sixth fewer shapes to draw in every picture on a phone.",
+	},
+	{
+		n: 1934,
+		date: "2026-12-23",
+		text: "3D games: everybody runs at real NBA pace. Fast breaks and runs back on defense get up to the speeds NBA players really reach, men build up to it over a couple of seconds instead of hitting a wall, whole teams no longer rush up the floor after a timeout faster than people can run, and nobody skips across the floor when he gets the ball right back. Results don't change.",
+	},
+	{
+		n: 1933,
+		date: "2026-12-23",
+		text: "3D games: Atlanta plays in its own arena now, the real building part by part: black seats all the way round, the floor club sunk between the stands behind one basket, a lounge along one side and two floors of lit suites under a wooden canopy on the other, tall screens in the far corners and wide ones over the near ones, and one giant scoreboard screen that wraps all the way round. With the real Team Info file the arena's real name stands on top of it in lights, and that part gets there with Apply Team Info in League Settings.",
 	},
 	{
 		n: 1932,

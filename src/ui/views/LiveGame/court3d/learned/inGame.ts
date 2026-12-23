@@ -439,11 +439,12 @@ const wordsOf = (
 // the engine's way for him taken up again from there, eased back onto it
 // over EASE_BACK tenths - or as long as it takes to get back on it no
 // faster than EASE_TOP ft/s, his own way's pace and the easing together,
-// where the engine's way had gone on far from where he stood (a man pinned through a long hold, then 30-50 ft/s back
-// onto his way as he let it go: 63 of the 65 tenths over 30 ft/s in four
-// whole games). The shooter who lets it go from his hands, no
-// bounce, is planted where he lets it go (the game's spot), eased onto it
-// through his gather. A man going on with it, past his gather, bounces it -
+// where the engine's way had gone on far from where he stood (a man pinned
+// through a long hold, then 30-50 ft/s back onto his way as he let it go: 63
+// of the 65 tenths over 30 ft/s in four whole games). Given it again before he
+// is back on it, he has it where he is. The shooter who lets it go from his
+// hands, no bounce, is planted where he lets it go (the game's spot), eased
+// onto it through his gather. A man going on with it, past his gather, bounces it -
 // see firstBounce.ts (how far he has come with it, how fast) and noCarry.ts.
 // (Steps counted as noCarry.ts counts them; slower than STOOD_PACE ft/s, he
 // has stopped.)
@@ -464,7 +465,11 @@ const plantHolds = (
 	inchesFor: (m: number) => number | undefined,
 ): void => {
 	const n = frames.length;
+	// (The engine's way for each - eased, his eased way: see the end.)
 	const eng = frames.map((fr) => Float32Array.from(fr.xy));
+	// (The game's spot for the shot.)
+	const spotX = frames[n - 1]?.xy[2 * shooter] ?? 0;
+	const spotY = frames[n - 1]?.xy[2 * shooter + 1] ?? 0;
 	const move = (f: number, m: number, dx: number, dy: number) => {
 		const fr = frames[f]!;
 		fr.xy[2 * m] = eng[f]![2 * m]! + dx;
@@ -539,8 +544,8 @@ const plantHolds = (
 		// faster than EASE_TOP ft/s, his plant put off till then where the
 		// engine had him catch it far from it - or start with it, stopped,
 		// far from it: off a board, say.)
-		const px = shot ? eng[e]![2 * m]! : eng[g]![2 * m]!;
-		const py = shot ? eng[e]![2 * m + 1]! : eng[g]![2 * m + 1]!;
+		const px = shot ? spotX : eng[g]![2 * m]!;
+		const py = shot ? spotY : eng[g]![2 * m + 1]!;
 		if (shot) {
 			const late = (): boolean => {
 				const ox = px - eng[g]![2 * m]!;
@@ -600,7 +605,11 @@ const plantHolds = (
 			back++;
 		}
 		for (let k = r; k < n && k < r + back; k++) {
-			move(k, m, ox * left(k), oy * left(k));
+			const x = eng[k]![2 * m]! + ox * left(k);
+			const y = eng[k]![2 * m + 1]! + oy * left(k);
+			move(k, m, x - eng[k]![2 * m]!, y - eng[k]![2 * m + 1]!);
+			eng[k]![2 * m] = x;
+			eng[k]![2 * m + 1] = y;
 		}
 		f = e + 1;
 	}

@@ -500,7 +500,7 @@ export type Guarding = {
 export const HAND_MS = 700;
 const HAND_MOST = 2500;
 export const handLead = (gap: number, d: Pick<Defender, "body">): number =>
-	Math.min(HAND_MOST, HAND_MS + (1000 * gap) / (0.5 * d.body.top));
+	Math.min(HAND_MOST, HAND_MS + (1000 * gap) / (0.5 * d.body.run));
 // How long getting to `to` takes him from the way he is going now (ms):
 // what he has going the other way (or across) taken out first, then up to
 // a good running pace (this much of his top) at this much of his push - not
@@ -522,7 +522,7 @@ export const reachMs = (
 	const along = (m.vx * dx + m.vy * dy) / gap;
 	const across = Math.abs(m.vx * dy - m.vy * dx) / gap;
 	const A = REACH_GO * b.go;
-	const V = REACH_PACE * b.top;
+	const V = REACH_PACE * b.run;
 	let t = across / b.side;
 	let D = gap;
 	let v0 = along;
@@ -718,7 +718,7 @@ export const decide = (
 		: run
 			? pace === undefined
 				? { to, toV, effort }
-				: { to, toV, effort, most: pace + (d.body.top - pace) * (1 - w) }
+				: { to, toV, effort, most: pace + (d.body.run - pace) * (1 - w) }
 			: { to, toV, effort, face, most: d.slide };
 	// What it looks like.
 	const v = Math.hypot(m.vx, m.vy);
@@ -899,7 +899,7 @@ export const moveOn = (
 					to: way,
 					toV: undefined,
 					// (Going by at the pace he means to go, not stopping there.)
-					arrive: Math.min(goal.most ?? Infinity, d.body.top),
+					arrive: Math.min(goal.most ?? Infinity, d.body.run),
 				};
 	let n = step(m, g, d.body, STEP_S);
 	// (Coming up on a man faster than he could still pull up from before he

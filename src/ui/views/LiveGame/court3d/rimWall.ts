@@ -90,6 +90,10 @@ const HAND_SURE = 5.5;
 const HAND_FAR = 0.5;
 const HAND_NEAR = 0.88;
 const LEAP_FT = 6.5;
+// (Or he will be, going as he is, this much on, ms: no more than this, ft,
+// farther off.)
+const LEAP_ON = 250;
+const LEAP_RUN = 4;
 // (Only the one nearest it, or right there on him as well.)
 const ON_HIM_FT = 4;
 // The share who leave the floor (a poor defender, and that much more a sharp
@@ -100,10 +104,14 @@ const OUT_FT = 1.15;
 const OUT_BEFORE = 280;
 // The latest he goes up at it, after it has gone, and has a hand up at it (ms).
 const LEAP_LATE = 160;
+// (And this much sooner than he would be, if his way is evener then, ms.)
+const LEAP_EARLY = 100;
 const HAND_LATE = 330;
 // Up in the air a man goes on as he was: his way there turned or braked more
 // than this (ft/s) while he would be up, he stays on his feet.
 const AIR_TURN = 4.5;
+// Going by the shooter, he looks this far (ft) on past where he comes down.
+const LOOK_ON = 5;
 // (Looked at this often, ms, from this long before it goes.)
 const LOOK_MS = 40;
 const LOOK_FROM = 420;
@@ -262,8 +270,16 @@ const upOut = (
 		if (d <= HAND_FT) {
 			hand ??= t;
 		}
-		if (d <= LEAP_FT) {
-			leap ??= t;
+		if (leap === undefined && d <= LEAP_FT + LEAP_RUN) {
+			// (On the run he goes up from farther off: he is there in the air.)
+			const v = goingAt(tr, t);
+			const on = LEAP_ON / 1000;
+			if (
+				d <= LEAP_FT ||
+				(v && gone({ x: P.x + v.x * on, y: P.y + v.y * on }, S) <= LEAP_FT)
+			) {
+				leap = t;
+			}
 		}
 	}
 	if (hand === undefined || (!nearest && near > ON_HIM_FT)) {
@@ -283,17 +299,24 @@ const upOut = (
 	const share =
 		(OUT_LEAP[0] + OUT_LEAP[1] * iq) * (chasing ? CHASING_SHARE : 1);
 	if (leap !== undefined && hash01(tr.pid * 7 + 1, beat) < share) {
-		const at = Math.max(late, leap);
 		const high =
 			OUT_FT * (0.7 + 0.6 * jmp) * (0.8 + 0.35 * hash01(tr.pid * 7 + 4, beat));
-		const v0 = goingAt(tr, at);
-		const v1 = goingAt(tr, at + airOf(high));
-		if (
-			at <= release + LEAP_LATE &&
-			v0 &&
-			v1 &&
-			Math.hypot(v1.x - v0.x, v1.y - v0.y) <= AIR_TURN
-		) {
+		// (Off the floor where his way is straightest and most even for as long
+		// as he is up: a man going up at a shot does it out of his run, and
+		// pulls up or turns once he is down.)
+		let at: number | undefined;
+		let least = AIR_TURN;
+		const last = release + LEAP_LATE;
+		for (let t = Math.max(late - LEAP_EARLY, leap); t <= last; t += LOOK_MS) {
+			const v0 = goingAt(tr, t);
+			const v1 = goingAt(tr, t + airOf(high));
+			const turn = v0 && v1 ? gone(v0, v1) : Infinity;
+			if (turn < least) {
+				least = turn;
+				at = t;
+			}
+		}
+		if (at !== undefined) {
 			return { at, high, before: OUT_BEFORE, chasing };
 		}
 	}
@@ -303,6 +326,24 @@ const upOut = (
 		before: OUT_BEFORE,
 		chasing,
 	};
+};
+
+// Where he looks, up at a jumper till t1: at the shooter - and on ahead past
+// him, going by. A man on the run by him doesn't spin round to face him as he
+// passes, and back again.
+const lookOut = (tr: Track, S: Pt, release: number, t1: number): Pt => {
+	const P = floorSpotOf(tr, release);
+	const end = floorSpotOf(tr, t1);
+	const v = goingAt(tr, release);
+	const pace = v ? Math.hypot(v.x, v.y) : 0;
+	if (P && end && v && pace > 0) {
+		const on = (p: Pt) => ((p.x - S.x) * v.x + (p.y - S.y) * v.y) / pace;
+		if (on(P) < 0 && on(end) > 0) {
+			const far = (on(end) + LOOK_ON) / pace;
+			return { x: S.x + v.x * far, y: S.y + v.y * far };
+		}
+	}
+	return { x: S.x, y: S.y };
 };
 
 // One man at one shot.
@@ -334,6 +375,13 @@ const goUp = (
 			return at !== undefined && at > up - 200 && at < up + 100;
 		})
 	) {
+		if (out) {
+			tr.acts = tr.acts.map((a) =>
+				old.includes(a) && a.look
+					? { ...a, look: lookOut(tr, S, release, a.t1) }
+					: a,
+			);
+		}
 		return;
 	}
 	const beat = Math.round(release / 11);
@@ -403,7 +451,7 @@ const goUp = (
 			: !chasing && hash01(tr.pid * 7 + 5, beat) < 0.5
 				? "contestTwo"
 				: "contest",
-		look: { x: S.x, y: S.y },
+		look: out ? lookOut(tr, S, release, t1) : { x: S.x, y: S.y },
 		...(high > 0
 			? {
 					jump: [(at - t0) / D, (down - t0) / D, high] as [

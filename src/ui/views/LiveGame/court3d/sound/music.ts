@@ -1,7 +1,8 @@
 import type { CourtTimeline } from "../director.ts";
 import { deadSpansOf, tensionAt } from "../evaluate.ts";
 import type { SoundEra } from "./bank.ts";
-import { HOME, crowdOf, possAt } from "./crowd.ts";
+import { COURT_H, endX } from "../geometry.ts";
+import { HOME, crowdOf, flightAt, possAt, runAt } from "./crowd.ts";
 import { hash01 } from "./mix.ts";
 
 // WHAT THE BUILDING PLAYS: the arena's own music, the way an NBA game
@@ -18,14 +19,41 @@ export type MusicKind =
 	| "musicBreak"
 	| "musicDead"
 	| "musicOffense"
-	| "musicDefense";
+	| "musicDefense"
+	// The hit after a big home basket.
+	| "musicSting"
+	// And what the crowd takes up by itself: the star at the line, a shot
+	// that hit nothing, the defense late in a close one.
+	| "chantMvp"
+	| "chantAir"
+	| "chantDefense";
 export const MUSIC_KINDS: MusicKind[] = [
 	"musicBreak",
 	"musicDead",
 	"musicOffense",
 	"musicDefense",
+	"musicSting",
+	"chantMvp",
+	"chantAir",
+	"chantDefense",
 ];
+// (Out of the stands, not the building's speakers.)
+export const CHANTS: ReadonlySet<MusicKind> = new Set<MusicKind>([
+	"chantMvp",
+	"chantAir",
+	"chantDefense",
+]);
 export type MusicLevels = Record<MusicKind, number>;
+export const noMusic = (): MusicLevels => ({
+	musicBreak: 0,
+	musicDead: 0,
+	musicOffense: 0,
+	musicDefense: 0,
+	musicSting: 0,
+	chantMvp: 0,
+	chantAir: 0,
+	chantDefense: 0,
+});
 
 const smooth = (u: number) => {
 	const v = Math.min(1, Math.max(0, u));
@@ -58,9 +86,11 @@ const PLAY_UP = 120;
 const PLAY_CUT = 300;
 // Under so many of its possessions - the defense's more the tighter it is
 // late.
-const OFFENSE_SHARE = 0.45;
-const DEFENSE_SHARE = 0.5;
-const DEFENSE_SHARE_LATE = 0.45;
+const OFFENSE_SHARE = 0.55;
+const DEFENSE_SHARE = 0.55;
+const DEFENSE_SHARE_LATE = 0.4;
+// (Late, so many of those the crowd's own, nothing out of the speakers.)
+const CROWDS_OWN = 0.45;
 // The warm-ups, and after a home win.
 const WARMUP_LEVEL = 0.75;
 const WIN_AFTER = 2500;
@@ -78,6 +108,165 @@ const organs = (a: number) => {
 	return (h >>> 0) % ORGAN_EVERY === 0;
 };
 
+// THE HIT AFTER A BIG ONE at home - a slam, one through contact, a three
+// with the building already up, a shot sent back: an air horn, the band, the
+// organ running up - so soon after it (ms), over in a couple of seconds,
+// cut if the other side is up the floor and shooting by then; not after
+// every one, nor so soon after the last.
+const STING_AFTER = [280, 650] as const;
+const STING_MS = 2700;
+const STING_APART = 14_000;
+const STING_OUT = 250;
+const STING_SHARE = { dunk: 0.75, andOne: 0.65, three: 0.3, block: 0.45 };
+// (More likely with each of theirs in a row before it, and late.)
+const STING_RUN = 0.2;
+const STING_LATE = 0.3;
+// "M-V-P": the home side's top scorer at the line, on a big night - this
+// many points, and nobody of theirs with more.
+const MVP_POINTS = 24;
+const MVP_IN = 500;
+const MVP_UP = 900;
+const MVP_OUT = 400;
+// "AIR - BALL": the road team's shot that touched nothing (not from so far
+// out, feet, that nobody thought it would): the crowd on him a moment later,
+// a couple of times round.
+const AIR_AFTER = 900;
+const AIR_MS = 5200;
+const AIR_UP = 350;
+const AIR_OUT = 900;
+const AIR_FROM = 34;
+
+// Something said over what is going on in the game, from when to when.
+type Said = {
+	a: number;
+	b: number;
+	kind: "musicSting" | "chantMvp" | "chantAir";
+	up: number;
+	down: number;
+	level: number;
+};
+
+const saidOf = (tl: CourtTimeline, breaks: [number, number][]): Said[] => {
+	const crowd = crowdOf(tl);
+	const over = tl.beats.findLast((b) => b.type === "gameOver")?.actionStart;
+	const out: Said[] = [];
+	// The stings.
+	let last = -Infinity;
+	for (const f of tl.fx) {
+		const what =
+			f.kind === "block" ? "block" : f.kind === "roar" ? f.what : undefined;
+		if (!what || f.team !== HOME || (over !== undefined && f.t >= over)) {
+			continue;
+		}
+		const share =
+			STING_SHARE[what] +
+			STING_RUN * Math.max(0, runAt(tl, f.t + 1) - 1) +
+			STING_LATE * tensionAt(tl, f.t);
+		if (f.t - last < STING_APART || hash01(f.t, 81) >= share) {
+			continue;
+		}
+		const a =
+			f.t +
+			STING_AFTER[0] +
+			(STING_AFTER[1] - STING_AFTER[0]) * hash01(f.t, 82);
+		const shot = crowd.flights.find((x) => x.t0 > a)?.t0 ?? Infinity;
+		const b = Math.min(a + STING_MS, shot);
+		if (b - a > 1000) {
+			last = f.t;
+			out.push({
+				a,
+				b,
+				kind: "musicSting",
+				up: 1,
+				down: STING_OUT,
+				level: 0.8 + 0.2 * tensionAt(tl, f.t),
+			});
+		}
+	}
+	// The star at the line.
+	const points = new Map<number, number>();
+	const baskets = tl.fx.filter(
+		(f) => f.kind === "cheer" && f.team === HOME && f.pid !== undefined,
+	);
+	let k = 0;
+	for (const beat of tl.beats) {
+		if (!AT_LINE.has(beat.type)) {
+			continue;
+		}
+		for (; k < baskets.length && baskets[k]!.t < beat.preStart; k++) {
+			const f = baskets[k]!;
+			const from = flightAt(tl, f.t);
+			points.set(
+				f.pid!,
+				(points.get(f.pid!) ?? 0) + (from?.made && from.three ? 3 : 2),
+			);
+		}
+		if (possAt(tl, beat.actionStart) !== HOME) {
+			continue;
+		}
+		const pid = crowd.flights.find(
+			(f) => f.free && f.t0 >= beat.preStart && f.t0 <= beat.end,
+		)?.pid;
+		const his = pid === undefined ? 0 : (points.get(pid) ?? 0);
+		const most = Math.max(0, ...points.values());
+		if (pid !== undefined && beat.type === "ft") {
+			points.set(pid, his + 1);
+		}
+		if (his < MVP_POINTS || his < most) {
+			continue;
+		}
+		out.push({
+			a: beat.preStart + MVP_IN,
+			b: beat.end,
+			kind: "chantMvp",
+			up: MVP_UP,
+			down: MVP_OUT,
+			level: 0.8,
+		});
+	}
+	// One that hit nothing.
+	for (const f of crowd.flights) {
+		if (
+			f.team === HOME ||
+			f.made ||
+			f.free ||
+			f.touches > 0 ||
+			!f.from ||
+			Math.min(
+				Math.hypot(f.from.x - endX(0), f.from.y - COURT_H / 2),
+				Math.hypot(f.from.x - endX(1), f.from.y - COURT_H / 2),
+			) > AIR_FROM ||
+			tl.fx.some(
+				(x) => x.kind === "block" && x.t > f.t0 - 300 && x.t <= f.t1 + 300,
+			)
+		) {
+			continue;
+		}
+		out.push({
+			a: f.t1 + AIR_AFTER,
+			b: f.t1 + AIR_AFTER + AIR_MS,
+			kind: "chantAir",
+			up: AIR_UP,
+			down: AIR_OUT,
+			level: 0.9,
+		});
+	}
+	// ONE THING AT A TIME: none once a break's music is in, nor over the last
+	// one.
+	out.sort((x, y) => x.a - y.a);
+	const kept: Said[] = [];
+	for (const s of out) {
+		const cut = breaks.find(([a, b]) => b > s.a && a + BREAK_IN < s.b);
+		if (cut) {
+			s.b = cut[0] + BREAK_IN;
+		}
+		if (s.b - s.a > 1000 && s.a >= (kept.at(-1)?.b ?? -Infinity)) {
+			kept.push(s);
+		}
+	}
+	return kept;
+};
+
 type MusicPlan = {
 	breaks: [number, number][];
 	dead: [number, number][];
@@ -86,6 +275,8 @@ type MusicPlan = {
 	// Every shot in play, whosever.
 	shots: number[];
 	homeWin?: number;
+	// Over all of it but a break's: in order, one at a time.
+	said: Said[];
 };
 const plans = new WeakMap<CourtTimeline, MusicPlan>();
 const planOf = (tl: CourtTimeline): MusicPlan => {
@@ -103,6 +294,7 @@ const planOf = (tl: CourtTimeline): MusicPlan => {
 		b: number,
 		list: readonly (readonly [number, number])[],
 	) => list.some(([c, d]) => c < b && d > a);
+	const said = saidOf(tl, breaks);
 	const dead = deadSpansOf(tl)
 		.filter(
 			([a, b]) =>
@@ -110,7 +302,11 @@ const planOf = (tl: CourtTimeline): MusicPlan => {
 				!overlaps(a, b, breaks) &&
 				!overlaps(a, b, lines),
 		)
-		.map(([a, b]): [number, number] => [a, b]);
+		.map(([a, b]): [number, number] => {
+			// (In once anything said over the start of it is over.)
+			const s = said.find((x) => x.a < a + DEAD_IN && x.b > a);
+			return [s ? Math.max(a, s.b - DEAD_IN) : a, b];
+		});
 	const shots = crowd.flights.map((f) => f.t0).sort((a, b) => a - b);
 	const over = tl.beats.findLast((b) => b.type === "gameOver")?.actionStart;
 	const homeWin =
@@ -118,9 +314,24 @@ const planOf = (tl: CourtTimeline): MusicPlan => {
 		tl.fx.some((f) => f.kind === "cheer" && f.t >= over && f.team === HOME)
 			? over + WIN_AFTER
 			: undefined;
-	plan = { breaks, dead, organ: dead.map(([a]) => organs(a)), shots, homeWin };
+	plan = {
+		breaks,
+		dead,
+		organ: dead.map(([a]) => organs(a)),
+		shots,
+		homeWin,
+		said,
+	};
 	plans.set(tl, plan);
 	return plan;
+};
+
+const lastSaid = (list: Said[], t: number): number => {
+	let k = list.length - 1;
+	while (k >= 0 && list[k]!.a > t) {
+		k--;
+	}
+	return k;
 };
 
 // The last of a sorted list at or before t.
@@ -192,12 +403,7 @@ export const musicAt = (
 	t: number,
 	era: SoundEra = "system",
 ): MusicLevels => {
-	const out: MusicLevels = {
-		musicBreak: 0,
-		musicDead: 0,
-		musicOffense: 0,
-		musicDefense: 0,
-	};
+	const out = noMusic();
 	if (tl.warmup) {
 		out.musicBreak = WARMUP_LEVEL;
 		return out;
@@ -216,6 +422,12 @@ export const musicAt = (
 		}
 	}
 	if (out.musicBreak > 0) {
+		return out;
+	}
+	const k = lastSaid(plan.said, t);
+	const s0 = k >= 0 ? plan.said[k]! : undefined;
+	if (s0 && t < s0.b) {
+		out[s0.kind] = s0.level * window01(t, s0.a, s0.b, s0.up, s0.down);
 		return out;
 	}
 	for (const [k, [a, b]] of plan.dead.entries()) {
@@ -249,6 +461,12 @@ export const musicAt = (
 	if (s >= 0 && plan.shots[s]! >= since) {
 		level *= 1 - smooth((t - plan.shots[s]!) / PLAY_CUT);
 	}
-	out[kind] = level * (0.7 + 0.3 * late);
+	// (Not over what was said, but on from it.)
+	if (s0) {
+		level *= smooth((t - s0.b) / PLAY_UP);
+	}
+	const own =
+		kind === "musicDefense" && late > 0 && hash01(since, 22) < CROWDS_OWN;
+	out[own ? "chantDefense" : kind] = level * (0.7 + 0.3 * late);
 	return out;
 };

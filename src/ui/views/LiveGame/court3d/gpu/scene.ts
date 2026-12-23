@@ -148,7 +148,12 @@ import {
 	propsSend,
 	RIM_MIN_CSS,
 } from "./props.ts";
-import { everybody, peopleDraw, peopleReady } from "./courtsidePeople.ts";
+import {
+	everybody,
+	peopleDraw,
+	peopleReady,
+	peopleTaken,
+} from "./courtsidePeople.ts";
 import { CORD_MIN_CSS, MAX_KNOTS, netDraw, netReady } from "./net.ts";
 import {
 	boardDraw,
@@ -1716,6 +1721,15 @@ export const prepGpu = (
 			gl.depthFunc(gl.LEQUAL);
 			gl.disable(gl.STENCIL_TEST);
 		};
+		// The pictures of the people round the floor asked for last frame, taken
+		// (see peoplePictures.ts).
+		if (people && peopleTaken(gl, !!f.warm)) {
+			gl.bindFramebuffer(gl.FRAMEBUFFER, sc.target ?? null);
+			gl.viewport(0, 0, W, H);
+			if (sc.on.men) {
+				menUnknown(sc.on.men, true);
+			}
+		}
 		// THE MEN'S PART AHEAD OF THE PICTURE: their numbers for this frame
 		// sent (see menRows) and - lit as a render has them - their
 		// reflections and the shadows they cast drawn on the small sheet laid
@@ -1819,7 +1833,13 @@ export const prepGpu = (
 				gl.depthMask(true);
 				gl.depthFunc(gl.NOTEQUAL);
 				if (!f.venue?.room && cut !== "under") {
-					drawCasts(gl, g, batches);
+					// (A game drawn plainly, their reflections with them.)
+					drawCasts(
+						gl,
+						g,
+						batches,
+						plain && cut !== "shine" ? SHINE_SOFT * (f.venue?.shine ?? 1) : 0,
+					);
 				}
 				gl.depthFunc(gl.LEQUAL);
 				gl.disable(gl.BLEND);
