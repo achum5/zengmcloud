@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2028,
+		date: "2026-12-23",
+		text: "3D faces: players have real jaws and chins. They no longer cave in from the cheeks to a tiny chin: every head's jaw is as wide as real NBA players' are, and each player still has his own, from narrow to square.",
+	},
+	{
 		n: 2027,
 		date: "2026-12-23",
 		text: "College games in 3D have another new building: Richmond's Robins Center, a dark bowl with a wood-fronted terrace and a big screen in each corner, a low ceiling with two lines of lights and the round board over center court. With the Team Info file (press Apply Team Info again), Richmond plays in it in navy. Other schools whose arenas hold about 7,000 to 8,500 play in a plain version of it or of Baylor's. And in any arena with a low ceiling, a raised camera no longer goes black.",
