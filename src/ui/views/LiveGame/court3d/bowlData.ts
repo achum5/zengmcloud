@@ -631,6 +631,25 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "wrap",
 	},
+	// Toyota Center (opened in October 2003; its center board is 2024's).
+	houston: {
+		v: 1,
+		homes: [{ abbrev: "HOU", region: "Houston", from: 2004 }],
+		colors: {
+			plaster: "#3a3c41",
+			panel: "#a3a5a6",
+			column: "#c4c5c4",
+			suiteWall: "#978a78",
+			slab: "#7b7974",
+			riserL: "#6a6864",
+			concreteL: "#a09d95",
+			cream: "#cbc1b0",
+			tanEdge: "#dcdcd8",
+			steel: "#59626a",
+			ceiling: "#b5ae9f",
+		},
+		board: "sweep",
+	},
 };
 export const DEFAULT_ARENA = "garden";
 
