@@ -41534,7 +41534,6 @@ class Director {
 			huddles: this.huddles,
 			end: this.T,
 			from: undefined,
-			ownFrom: undefined,
 			enters: undefined,
 			gaps: undefined,
 			live: undefined,
@@ -42539,7 +42538,6 @@ const laidHere = <R>(
 			if (join) {
 				tl.live = true;
 			} else {
-				tl.ownFrom = ownFrom;
 				tl.enters = enters;
 			}
 		}
