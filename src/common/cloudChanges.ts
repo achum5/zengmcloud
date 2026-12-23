@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1896,
+		date: "2026-12-23",
+		text: "Phone notifications in a shared league tell you a lot more. New ones: a close finish while there's still time to watch it (\"Down 1 in Dallas, 2:10 left\"), an injury to one of your regulars and when he's back, a player about to reach a big career number, and your week every Sunday with your place and next games. Trades lead with who got the best player and where that team stands next to you, the draft tells you who's left when you're on the clock, and a final score no longer gets cut off.",
+	},
+	{
 		n: 1895,
 		date: "2026-12-23",
 		text: "Exhibition games show the right players and teams again. Faces used to come from whichever league you had open last, or were missing. Now real historical players have their photos, shoes and gear from Global Settings, players from your leagues look as they do there, and each team has its own uniforms, court, arena and score bug from that season.",

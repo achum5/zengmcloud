@@ -6,12 +6,21 @@ import {
 import { PHASE, PHASE_TEXT, PLAYER } from "../../../common/constants.ts";
 import { helpers } from "../../../common/helpers.ts";
 import { g } from "../../util/index.ts";
-import { clockGamesLiveTill, liveClockGame } from "../../util/clockGames.ts";
+import { clockGamesLiveTill } from "../../util/clockGames.ts";
 import { getPhaseShown } from "../../util/liveGameGate.ts";
 import { idb } from "../../db/index.ts";
 import getOrder from "../draft/getOrder.ts";
 import type { Game, GameAttributesLeague } from "../../../common/types.ts";
 import type { Changeset } from "./changeset.ts";
+import {
+	injuryNotices,
+	milestoneNotices,
+	onTheClockText,
+	tradeNotices,
+	waitingFor,
+	weekNotices,
+	type TradeEvent,
+} from "./newsNotices.ts";
 import { contractSummaryOfRecord } from "./normalizeRecords.ts";
 import {
 	atAnyLevel,
@@ -55,17 +64,6 @@ export type SyncNotification = {
 	// is over, by the room's time (roomClock.ts). Till then it waits
 	// (lateNotices.ts).
 	notBefore?: number;
-};
-
-// The same, waiting for the last of the games it's news of to be over.
-const waitingFor = (
-	notification: SyncNotification,
-	games: readonly { gid: number }[],
-): SyncNotification => {
-	const ends = games.flatMap(({ gid }) => liveClockGame(gid)?.endsAt ?? []);
-	return ends.length === 0
-		? notification
-		: { ...notification, notBefore: Math.max(...ends) };
 };
 
 // A league mate's school on the college level: the one their device coaches,
@@ -928,6 +926,31 @@ const daysTeams = async (season: number, day: number | undefined) => {
 	return { tids, over };
 };
 
+// What else a team's games were news of (newsNotices.ts). The scores go out
+// whatever becomes of it.
+const teamNews = async (tid: number, teamGames: Game[]) => {
+	try {
+		return [
+			...(await injuryNotices(tid, teamGames)),
+			...(g.get("phase") === PHASE.PLAYOFFS
+				? []
+				: await milestoneNotices(tid, teamGames)),
+		];
+	} catch (error) {
+		console.error("Team news notifications failed", error);
+		return [];
+	}
+};
+
+const weekNews = async (tids: number[], latest: Game, dayGames: Game[]) => {
+	try {
+		return await weekNotices(tids, latest, dayGames);
+	} catch (error) {
+		console.error("Week notifications failed", error);
+		return [];
+	}
+};
+
 const buildSimNotifications = async (
 	label: string,
 	changeset: Changeset,
@@ -953,15 +976,15 @@ const buildSimNotifications = async (
 	const teams = await idb.cache.teams.getAll();
 	const teamById = new Map(teams.map((t) => [t.tid, t]));
 
-	// " (25-12)" - a team's season record (post-sim), or "" if unavailable.
-	const recordParen = async (recTid: number): Promise<string> => {
+	// "25-12" - a team's season record (post-sim), or "" if unavailable.
+	const recordOf = async (recTid: number): Promise<string> => {
 		try {
 			const teamSeason = await idb.cache.teamSeasons.indexGet(
 				"teamSeasonsBySeasonTid",
 				[season, recTid],
 			);
 			if (teamSeason) {
-				return ` (${teamSeason.won}-${teamSeason.lost})`;
+				return `${teamSeason.won}-${teamSeason.lost}`;
 			}
 		} catch {
 			// The record is a nicety, not essential.
@@ -1272,10 +1295,15 @@ const buildSimNotifications = async (
 			const game = teamGames[0]!;
 			const winner = teamById.get(game.won.tid);
 			const loser = teamById.get(game.lost.tid);
-			const winnerRec = await recordParen(game.won.tid);
-			const loserRec = await recordParen(game.lost.tid);
+			const winnerRec = await recordOf(game.won.tid);
+			const loserRec = await recordOf(game.lost.tid);
 			const separator = scoreSeparator(game);
-			title = `${headlineName(winner)}${winnerRec} ${game.won.pts} ${separator} ${headlineName(loser)}${loserRec} ${game.lost.pts}`;
+			// (Their records go under it: in the title, a phone cut the score off.)
+			title = `${headlineName(winner)} ${game.won.pts} ${separator} ${headlineName(loser)} ${game.lost.pts}`;
+			const records =
+				winnerRec !== "" && loserRec !== ""
+					? `${headlineName(winner)} ${winnerRec}, ${headlineName(loser)} ${loserRec}`
+					: undefined;
 
 			if (abbrev) {
 				path = `game_log/${abbrev}/${season}/${game.gid}`;
@@ -1300,7 +1328,7 @@ const buildSimNotifications = async (
 			// (e.g. a non-basketball league where Game Score doesn't apply).
 			body =
 				lines.length > 0
-					? lines.join("\n")
+					? [...(records ? [records] : []), ...lines].join("\n")
 					: `Final: ${headlineName(winner)} ${game.won.pts} ${separator} ${headlineName(loser)} ${game.lost.pts}.`;
 		} else {
 			// Multiple games: the record is the title; detailed blocks for the first
@@ -1325,7 +1353,15 @@ const buildSimNotifications = async (
 				},
 				teamGames,
 			),
+			...(await teamNews(tid, teamGames)),
 		);
+	}
+
+	if (slateTeams.over) {
+		const latest = games.find((game) => game.day === slateDay);
+		if (latest) {
+			notifications.push(...(await weekNews(userTids, latest, games)));
+		}
 	}
 
 	if (collegeGames.length > 0 && memberSchools) {
@@ -1375,26 +1411,6 @@ const playerName = (p: any): string =>
 
 const currentRating = (p: any): any =>
 	Array.isArray(p.ratings) ? p.ratings.at(-1) : undefined;
-
-// " (58/78)" (ovr/pot), or " (58 ovr)" if pot is missing, or "" if neither.
-const ratingParen = (p: any): string => {
-	const rating = currentRating(p);
-	const text = ratingPair(rating?.ovr, rating?.pot, {
-		prospect: isProspect(p),
-	});
-	return text ? ` (${text})` : "";
-};
-
-// "X", "X and Y", or "X, Y and Z".
-const joinAssets = (assets: string[]): string => {
-	if (assets.length === 0) {
-		return "cash considerations";
-	}
-	if (assets.length === 1) {
-		return assets[0]!;
-	}
-	return `${assets.slice(0, -1).join(", ")} and ${assets.at(-1)}`;
-};
 
 const changesToValues = (changeset: Changeset, store: string): any[] =>
 	changeset.changes
@@ -1634,10 +1650,9 @@ const buildDraftNotifications = (
 // happen INSIDE a sim day, which the record-based path never reached because a
 // sim short-circuits to game summaries. Every trade gets a ping, human or not.
 const MAX_TRADE_NOTIFS = 6;
-const describeTradesFromEvents = (
+const describeTradesFromEvents = async (
 	changeset: Changeset,
-	teamById: Map<number, TeamInfo>,
-): SyncNotification[] => {
+): Promise<SyncNotification[]> => {
 	const events = changesToValues(changeset, "events").filter(
 		(e) =>
 			e &&
@@ -1650,23 +1665,21 @@ const describeTradesFromEvents = (
 		return [];
 	}
 
-	// Traded players' records ride in the same changeset, so tag them with ovr/pot.
+	// Traded players' records ride in the same changeset: who the biggest name
+	// in it is.
 	const playerByPid = new Map<number, any>();
 	for (const p of changesToValues(changeset, "players")) {
 		if (typeof p?.pid === "number") {
 			playerByPid.set(p.pid, p);
 		}
 	}
-	const assetLabel = (asset: any): string => {
-		if (typeof asset?.pid === "number") {
-			const p = playerByPid.get(asset.pid);
-			return `${asset.name ?? "a player"}${p ? ratingParen(p) : ""}`;
-		}
-		const round = typeof asset?.round === "number" ? asset.round : 1;
-		const season = typeof asset?.season === "number" ? asset.season : "future";
-		return `a ${season} ${helpers.ordinal(round)}-round pick`;
-	};
 
+	// Straight to THIS trade's summary. The eid survives the trip: an event
+	// row carries its own `eid` (keyPath), and a receiver applies the row
+	// verbatim, so the author's key is the key it lands under. Falls back to
+	// the filtered transaction list if the event somehow has no eid, and
+	// tradeSummary itself renders an error rather than the wrong page if the
+	// eid doesn't resolve to a trade.
 	const allTradesPath = `transactions/all/${g.get("season")}/trade`;
 	const tradePath = (eid: unknown) =>
 		typeof eid === "number" ? `trade_summary/${eid}` : allTradesPath;
@@ -1677,34 +1690,15 @@ const describeTradesFromEvents = (
 		if (shown >= MAX_TRADE_NOTIFS) {
 			break;
 		}
-		const [a, b] = e.tids as [number, number];
-		// event.teams[i].assets = what team event.tids[i] RECEIVED (see processTrade).
-		const aGets = (e.teams[0]?.assets ?? []).map(assetLabel);
-		const bGets = (e.teams[1]?.assets ?? []).map(assetLabel);
-		if (aGets.length === 0 && bGets.length === 0) {
-			continue;
+		const notices = await tradeNotices(
+			e as TradeEvent,
+			playerByPid,
+			tradePath(e.eid),
+		);
+		if (notices.length > 0) {
+			out.push(...notices);
+			shown += 1;
 		}
-		let body: string;
-		if (aGets.length > 0 && bGets.length > 0) {
-			body = `The ${teamLabel(teamById, a)} acquire ${joinAssets(aGets)} from the ${teamLabel(teamById, b)} in exchange for ${joinAssets(bGets)}.`;
-		} else if (aGets.length > 0) {
-			body = `The ${teamLabel(teamById, a)} acquire ${joinAssets(aGets)} from the ${teamLabel(teamById, b)}.`;
-		} else {
-			body = `The ${teamLabel(teamById, b)} acquire ${joinAssets(bGets)} from the ${teamLabel(teamById, a)}.`;
-		}
-		out.push({
-			title: "Trade",
-			body,
-			targetTids: null,
-			// Straight to THIS trade's summary. The eid survives the trip: an event
-			// row carries its own `eid` (keyPath), and a receiver applies the row
-			// verbatim, so the author's key is the key it lands under. Falls back to
-			// the filtered transaction list if the event somehow has no eid, and
-			// tradeSummary itself renders an error rather than the wrong page if the
-			// eid doesn't resolve to a trade.
-			path: tradePath(e.eid),
-		});
-		shown += 1;
 	}
 	const more = events.length - shown;
 	if (more > 0) {
@@ -1765,9 +1759,7 @@ const describeLottery = (
 // the post-pick state - the first remaining pick is whoever is up next. Only
 // called when this changeset made picks or started the draft, so a random
 // mid-draft change (a trade, a note) doesn't re-ping.
-const buildOnTheClockNotifications = async (
-	teamById: Map<number, TeamInfo>,
-): Promise<SyncNotification[]> => {
+const buildOnTheClockNotifications = async (): Promise<SyncNotification[]> => {
 	const phase = g.get("phase");
 	if (phase !== PHASE.DRAFT && phase !== PHASE.FANTASY_DRAFT) {
 		return [];
@@ -1787,8 +1779,7 @@ const buildOnTheClockNotifications = async (
 	const overall = (next.round - 1) * g.get("numActiveTeams") + next.pick;
 	return [
 		{
-			title: "You're on the clock!",
-			body: `The ${teamLabel(teamById, next.tid)} are up with the ${helpers.ordinal(overall)} pick (round ${next.round}, pick ${next.pick}).`,
+			...(await onTheClockText(overall)),
 			targetTids: [next.tid],
 			path: phase === PHASE.FANTASY_DRAFT ? "fantasy_draft" : "draft",
 		},
@@ -1954,7 +1945,7 @@ export const buildNotifications = async (
 
 	const extras = [
 		...(holdLottery ? [] : lotteryNotifs),
-		...describeTradesFromEvents(changeset, teamById),
+		...(await describeTradesFromEvents(changeset)),
 	];
 
 	// "You're on the clock" whenever picks were just made (the order advanced) or
@@ -1965,7 +1956,7 @@ export const buildNotifications = async (
 		newPhase === PHASE.DRAFT ||
 		newPhase === PHASE.FANTASY_DRAFT
 	) {
-		extras.push(...(await buildOnTheClockNotifications(teamById)));
+		extras.push(...(await buildOnTheClockNotifications()));
 	}
 
 	const base = await buildBaseNotifications(label, changeset, opts);

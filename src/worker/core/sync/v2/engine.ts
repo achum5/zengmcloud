@@ -1409,6 +1409,19 @@ export class SyncEngineV2 {
 		return out;
 	}
 
+	// The teams with a device in the middle of a live game, whose pushes wait
+	// for the end of it.
+	async readHoldingTids(): Promise<Set<number>> {
+		const tids = new Set<number>();
+		for (const { tid, holding } of (await this.transport.readMembers?.()) ??
+			[]) {
+			if (holding && typeof tid === "number") {
+				tids.add(tid);
+			}
+		}
+		return tids;
+	}
+
 	async registerMember(member: SyncMember) {
 		this.localName = member.name || this.localName;
 		await this.transport.registerMember?.(this.transport.clientId, member);
