@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1954,
+		date: "2026-12-23",
+		text: "3D games: players stop out of a sprint the way NBA players do. They plant their feet out in front, sit back into it with their arms down by their sides, and stop side on. Then they turn to find the ball. Before, they spun round to the ball while they were still braking, over three or four short steps with their fists up in front.",
+	},
+	{
 		n: 1953,
 		date: "2026-12-23",
 		text: "3D games on phones: players' arms and legs are as thick as they should be from far off, and their shadows follow their real outline. They came out a little thin before. All of it is drawn with a fifth fewer shapes a frame, so there is less work for your phone.",
