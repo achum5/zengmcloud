@@ -593,6 +593,9 @@ type Props = {
 	flush?: boolean;
 	// Never a sound from it (one beside another: see SideGames.tsx).
 	quiet?: boolean;
+	// One of several up at once, in a small picture: on a computer, drawn on
+	// a thread of its own (see courtHost.ts).
+	beside?: boolean;
 	// A game on the league's clock (see clockReel.ts): what it plays by -
 	// and whether its picture is up and on the moment the clock is at, as
 	// that changes. Its page shows something else till it is, and none of
@@ -667,6 +670,7 @@ const CourtHere = ({
 	onShowable,
 	flush = false,
 	quiet = false,
+	beside = false,
 	clock,
 	onLive,
 	onTime,
@@ -1623,6 +1627,7 @@ const CourtHere = ({
 			}
 			const there = openCourtThread({
 				...startedAs.current,
+				beside,
 				broke: (why) => {
 					threadBroke(why);
 					if (alive) {
@@ -1642,7 +1647,7 @@ const CourtHere = ({
 		if (!ownThread) {
 			onPage();
 		} else {
-			void courtThreadHere().then((ok) => {
+			void courtThreadHere(beside).then((ok) => {
 				if (alive) {
 					if (ok) {
 						onThread();
