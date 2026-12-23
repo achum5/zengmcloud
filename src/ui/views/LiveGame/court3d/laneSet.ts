@@ -57,17 +57,18 @@ const RAMP_LEAST = 100;
 // quickest stride well short of flat out. (One going faster already is
 // left so.)
 const TOP = 13;
-// Runs at a run already - quickest in the middle, slower at either end -
-// are left as quick as they were. (Going at a run, that is: not one only
-// called one, gone at a walk's pace - brought back onto the director's run
-// over seconds from where the play before left him, say. That one is gone
-// through quicker, as any walk.)
-const FLAT_OUT = new Set<string>(["run", "sprint"]);
 // Walked quicker than this (ft/s), it is a jog.
 const WALK_MOST = 7.5;
 
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) =>
 	Math.hypot(a.x - b.x, a.y - b.y);
+
+// A pause counts as gone through at this pace (ft/s): cut short with the
+// slowest of his walk, not gone.
+const PAUSE = 0.5;
+// Where one run meets the next, no more than this many times the pace they
+// are all gone through at - or than it was already.
+const JOIN_MOST = 1.5;
 
 // Where each moment goes.
 type Sooner = (t: number) => number;
@@ -75,62 +76,49 @@ const AS_IT_WAS: Sooner = (t) => t;
 
 // His runs from `first` to `last` (and his turns and looks over the same
 // time) gone through between the first's start and `by` instead of the end
-// of the last: every stretch of it - each run, each pause between - the
-// same share quicker, but none run faster than a man runs (TOP) or than it
-// was already; what that leaves over taken off the rest. (Short of time
-// even so, as quick as he can go.)
+// of the last: the slow of it picked up to the one pace that gets him there -
+// a creep, a drift, a pause - and whatever goes quicker than that left as it
+// was. (Every stretch the same share quicker, a last foot eased away over
+// five seconds had all he did before it gone through three and four times
+// quicker: off at 28 ft/s, then stood there.) Never faster than a man runs
+// (TOP): short of time even so, as quick as he can go.
 const sooner = (tr: Track, first: number, last: number, by: number): Sooner => {
 	const moves = tr.moves;
 	const s = moves[first]!.t0;
 	// The stretches: a run, or the pause before the next.
 	const from: number[] = [];
 	const len: number[] = [];
-	const flat: boolean[] = [];
 	for (let j = first; j <= last; j++) {
 		const m = moves[j]!;
 		const prev = moves[j - 1];
 		if (j > first && prev && m.t0 > prev.t1) {
 			from.push(prev.t1);
 			len.push(0);
-			flat.push(false);
 		}
 		from.push(m.t0);
 		len.push(dist(m.from, m.to));
-		flat.push(
-			FLAT_OUT.has(m.anim) &&
-				m.t1 > m.t0 &&
-				(dist(m.from, m.to) / (m.t1 - m.t0)) * 1000 > WALK_MOST,
-		);
 	}
 	const e = moves[last]!.t1;
 	const was = from.map((t, i) => (from[i + 1] ?? e) - t);
-	// The least each can take.
-	const least = was.map((d, i) =>
-		flat[i] ? d : Math.min(d, (len[i]! / TOP) * 1000),
-	);
-	const now = [...was];
-	const fixed = new Set<number>();
-	for (;;) {
-		const room = by - s - [...fixed].reduce((sum, i) => sum + now[i]!, 0);
-		const free = was.reduce((sum, d, i) => sum + (fixed.has(i) ? 0 : d), 0);
-		const k = free > 0 ? Math.max(0, room / free) : 0;
-		let more = false;
-		was.forEach((d, i) => {
-			if (fixed.has(i)) {
-				return;
-			}
-			if (d * k < least[i]!) {
-				now[i] = least[i]!;
-				fixed.add(i);
-				more = true;
+	const at1 = (pace: number) =>
+		was.map((d, i) =>
+			Math.min(d, Math.max(len[i]!, (PAUSE * d) / 1000) * (1000 / pace)),
+		);
+	const over = (pace: number) =>
+		at1(pace).reduce((sum, d) => sum + d, 0) > by - s;
+	let pace = TOP;
+	if (!over(TOP)) {
+		let lo = PAUSE;
+		for (let k = 0; k < 24; k++) {
+			const mid = (lo + pace) / 2;
+			if (over(mid)) {
+				lo = mid;
 			} else {
-				now[i] = d * k;
+				pace = mid;
 			}
-		});
-		if (!more) {
-			break;
 		}
 	}
+	const now = at1(pace);
 	const starts = [s];
 	for (const d of now) {
 		starts.push(starts.at(-1)! + d);
@@ -153,17 +141,19 @@ const sooner = (tr: Track, first: number, last: number, by: number): Sooner => {
 		return d > 0 ? (m.t1 - m.t0) / d : 1;
 	});
 	const quicker = (j: number) => factor[j - first] ?? 1;
+	const joinedAt = (v: number, times: number) =>
+		Math.max(v, Math.min(JOIN_MOST * pace, v * times));
 	const was0 = moves.slice(first, last + 1);
 	was0.forEach((m, i) => {
 		const j = first + i;
 		const t0 = at(m.t0);
 		const t1 = at(m.t1);
-		const pace = t1 > t0 ? (dist(m.from, m.to) / (t1 - t0)) * 1000 : 0;
+		const goes = t1 > t0 ? (dist(m.from, m.to) / (t1 - t0)) * 1000 : 0;
 		const out: Move = {
 			...m,
 			t0,
 			t1,
-			...(m.anim === "walk" && pace > WALK_MOST ? { anim: "jog" } : {}),
+			...(m.anim === "walk" && goes > WALK_MOST ? { anim: "jog" } : {}),
 		};
 		// (Going from one run straight into the next as fast as the slower
 		// of the two has it now: the two agreeing on it, as they did.)
@@ -171,12 +161,16 @@ const sooner = (tr: Track, first: number, last: number, by: number): Sooner => {
 		const next = was0[i + 1] ?? moves[j + 1];
 		const k = quicker(j);
 		if (m.v0 !== undefined) {
-			out.v0 =
-				m.v0 * (prev && prev.t1 >= m.t0 - 1 ? Math.min(k, quicker(j - 1)) : k);
+			out.v0 = joinedAt(
+				m.v0,
+				prev && prev.t1 >= m.t0 - 1 ? Math.min(k, quicker(j - 1)) : k,
+			);
 		}
 		if (m.v1 !== undefined) {
-			out.v1 =
-				m.v1 * (next && next.t0 <= m.t1 + 1 ? Math.min(k, quicker(j + 1)) : k);
+			out.v1 = joinedAt(
+				m.v1,
+				next && next.t0 <= m.t1 + 1 ? Math.min(k, quicker(j + 1)) : k,
+			);
 		}
 		moves[j] = out;
 	});

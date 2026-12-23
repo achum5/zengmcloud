@@ -114,7 +114,7 @@ export const stagedAs = (tl: CourtTimeline & { opening?: number }): string => {
 // to its last but one. Not from the last play of the part before to its
 // first, or into its own last and on to the next's: each man's run there is
 // one part's or the other's, or the two joined, as the parts were put
-// together (see parts.ts joinTrack, runsJoinAt) - and a court that has only
+// together (see parts.ts joinTrack) - and a court that has only
 // one of the two, a part behind or staged from a part on, was told it was
 // showing another game.
 // Said with what it opened with and the build that staged it: two courts

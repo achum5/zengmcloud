@@ -20,12 +20,14 @@ import {
 	bowlMatrix,
 	LIGHT_URL,
 } from "./bowlData.ts";
-import { type BowlChunk, boxInSight } from "./bowlChunks.ts";
+import { boxInSight } from "./bowlChunks.ts";
 import {
-	seatBehindDrawn,
+	mixOf,
 	seatDrawn,
 	seatParts,
+	seatsAlong,
 	type SeatParts,
+	type SeatRun,
 } from "./bowlSeats.ts";
 import { CROWD_BLOCKS, CROWD_LAG_N, FAN_PACE } from "./crowdLag.ts";
 import { FAN_PARTS, FAN_SHEET } from "./bowlFanModels.ts";
@@ -1552,10 +1554,7 @@ const builtOf = (w: Works, bowl: Bowl): Built => {
 	const localBuf = buffer(model.pos);
 	const shadeBuf = buffer(model.shade);
 	const parts = seatParts(model);
-	const seatIndex = buffer(
-		Uint16Array.from([...parts.index, ...parts.behind.index]),
-		gl.ELEMENT_ARRAY_BUFFER,
-	);
+	const seatIndex = buffer(parts.index, gl.ELEMENT_ARRAY_BUFFER);
 	const seatsFrom = new DrawnFrom(gl, (first) => {
 		attrib(gl, seats, "aLocal", localBuf, 3, gl.FLOAT, false, 12, 0);
 		attrib(gl, seats, "aShade", shadeBuf, 1, gl.UNSIGNED_BYTE, true, 1, 0);
@@ -2530,18 +2529,21 @@ export const nearShown = (cam: Camera, bowl: Bowl) =>
 	cam.pos.y < bowl.anchors.y1 + 0.5 || cam.fwd.y > -0.25;
 
 // What of the bowl to draw, in runs (where from, how many): of its opaque
-// indices, of the fans in its seats, of the seats (each run of them with as
-// many of a seat's corners as `corners` says) - the pieces of it in sight,
-// the near side's left out if `away` (see nearShown).
+// indices, of the fans in its seats, of the seats (each run of them with the
+// sides of a seat that show there: see bowlSeats.ts, on a picture `W` across)
+// - the pieces of it in sight, the near side's left out if `away` (see
+// nearShown).
 const runsOf = (
 	bowl: Bowl,
 	m: Float32Array,
 	away: boolean,
-	corners: (ch: BowlChunk) => number,
+	parts: SeatParts,
+	cam: Camera,
+	W: number,
 ) => {
 	const tris: number[] = [];
 	const fans: number[] = [];
-	const seats: { at: number; n: number; corners: number }[] = [];
+	const seats: SeatRun[] = [];
 	const add = (runs: number[], at: number, n: number) => {
 		const k = runs.length;
 		if (n === 0) {
@@ -2561,13 +2563,7 @@ const runsOf = (
 		add(fans, ...ch.seat);
 		const [at, n] = ch.seat;
 		if (n > 0) {
-			const last = seats.at(-1);
-			const much = corners(ch);
-			if (last?.corners === much && last.at + last.n === at) {
-				last.n += n;
-			} else {
-				seats.push({ at, n, corners: much });
-			}
+			seatsAlong(parts, seats, at, n, seatDrawn(parts, bowl, at, n, cam, W));
 		}
 	}
 	return { tris, fans, seats };
@@ -2707,12 +2703,13 @@ export const nearRowsOn = (
 	for (const ch of mine) {
 		const n = ch.rows!.seat[rows - 1]!;
 		if (n > 0) {
+			const mix = seatDrawn(built.seatParts, bowl, ch.seat[0], n, cam, W);
 			built.seatsFrom.bind(ch.seat[0]);
 			gl.drawElementsInstanced(
 				gl.TRIANGLES,
-				seatBehindDrawn(built.seatParts, ch.rows!.box[rows - 1]!, cam, W),
+				mixOf(built.seatParts, mix),
 				gl.UNSIGNED_SHORT,
-				built.seatParts.index.length * 2,
+				built.seatParts.at[mix]! * 2,
 				n,
 			);
 		}
@@ -2888,9 +2885,7 @@ const paint = (
 	// (And of that, only the pieces of it in sight - see bowlChunks.ts: so
 	// many runs of them, of its triangles, of its fans, of its seats - and how
 	// much of each seat, see bowlSeats.ts.)
-	const { tris, fans, seats } = runsOf(bowl, m, away, (ch) =>
-		seatDrawn(built.seatParts, ch, cam, W),
-	);
+	const { tris, fans, seats } = runsOf(bowl, m, away, built.seatParts, cam, W);
 
 	const wide = bowl.index instanceof Uint32Array;
 	const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
@@ -2915,9 +2910,15 @@ const paint = (
 
 	// The seats.
 	seatsOn(c, bowl, look, m);
-	for (const { at, n, corners } of seats) {
+	for (const { at, n, mix } of seats) {
 		built.seatsFrom.bind(at);
-		gl.drawElementsInstanced(gl.TRIANGLES, corners, gl.UNSIGNED_SHORT, 0, n);
+		gl.drawElementsInstanced(
+			gl.TRIANGLES,
+			mixOf(built.seatParts, mix),
+			gl.UNSIGNED_SHORT,
+			built.seatParts.at[mix]! * 2,
+			n,
+		);
 	}
 
 	// The shell.
