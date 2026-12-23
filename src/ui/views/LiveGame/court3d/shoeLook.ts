@@ -66,14 +66,14 @@ float shoeWing(float t, float h, float tall, float H) {
 vec3 shoeUpper(vec3 c, vec3 accent, float t, float h, float tall, float side, float H, bool leather) {
 	float d = shoeWing(t, h, tall, H);
 	float on = inkIn(d);
-	bool dark = dot(c, vec3(0.2126, 0.7152, 0.0722)) < 90.0;
-	float lines = dark ? 2.2 : 1.0;
-	if (artPx > 0.0) {
+	float close = wornNear();
+	if (close > 0.0) {
+		float lines = dot(c, vec3(0.2126, 0.7152, 0.0722)) < 90.0 ? 2.2 : 1.0;
 		if (leather) {
 			// Two rows of stitches inside its edge.
 			float near = wornSeen(0.012);
 			float dash = mix(0.6, smoothstep(0.2, 0.4, abs(fract((t * ${f(LONG)} + h) * H * 60.0) - 0.5) + 0.1), near);
-			tone -= 0.2 * dash * (wornLine(d - 0.009, 0.004) + wornLine(d - 0.017, 0.004));
+			tone -= 0.2 * close * dash * (wornLine(d - 0.009, 0.004) + wornLine(d - 0.017, 0.004));
 		} else {
 			// Knit: a mesh of six-sided cells, their holes open over his toes.
 			vec2 q = vec2(t * ${f(LONG)} * H, h * H - abs(side));
@@ -86,15 +86,16 @@ vec3 shoeUpper(vec3 c, vec3 accent, float t, float h, float tall, float side, fl
 		}
 		// The wing's shade on the shoe, close by its edge; the line behind it.
 		float by = clamp(1.0 + min(d, 0.0) / 0.014, 0.0, 1.0);
-		tone -= 0.16 * by * by * (1.0 - on);
-		tone -= 0.12 * lines * wornLine(d + ${f(WING.line)} * H, ${f(WING.half * 2)} * H) * step(t, 0.52);
-		tone += 0.05 * wornLine(d - 0.004, 0.005);
+		tone -= 0.16 * close * by * by * (1.0 - on);
+		tone -= 0.12 * close * lines * wornLine(d + ${f(WING.line)} * H, ${f(WING.half * 2)} * H) * step(t, 0.52);
+		tone += 0.05 * close * wornLine(d - 0.004, 0.005);
 	}
 	return mix(c, accent, on);
 }
 // And the side of its sole: \`up\` from its bottom to its top.
 void shoeSole(float t, float up) {
-	if (artPx <= 0.0) {
+	float close = wornNear();
+	if (close <= 0.0) {
 		return;
 	}
 	// (A long cut low at his toes and up round his heel, the foam under it set
@@ -102,11 +103,11 @@ void shoeSole(float t, float up) {
 	float at = mix(0.86, 0.56, smoothstep(0.0, 0.62, t));
 	float px = max(artPx / 0.09, 1e-4);
 	float cut = clamp((0.035 - abs(up - at)) / px + 0.5, 0.0, 1.0) * min(1.0, 0.07 / px);
-	tone -= 0.05 * smoothstep(at + 0.02, at - 0.02, up) + 0.2 * cut;
+	tone -= close * (0.05 * smoothstep(at + 0.02, at - 0.02, up) + 0.2 * cut);
 	for (int i = 0; i < 2; i++) {
 		float a = 0.7 - 0.13 * float(i) - 0.25 * t;
 		float c = clamp((0.024 - abs(up - a)) / px + 0.5, 0.0, 1.0) * min(1.0, 0.05 / px);
-		tone -= 0.14 * c * smoothstep(0.4 - 0.1 * float(i), 0.3 - 0.1 * float(i), t);
+		tone -= 0.14 * close * c * smoothstep(0.4 - 0.1 * float(i), 0.3 - 0.1 * float(i), t);
 	}
 }
 // And its pull tab: a strap, woven.

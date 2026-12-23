@@ -365,7 +365,7 @@ ${WORN_OUT_GLSL}float stoodOff(vec3 at, vec3 y, int limb) {
 			? 1.0 + dot(at - uMK[l].xyz, b) / (bl * bl)
 			: dot(at - uMK[u].xyz, a) / (al * al),
 		lower ? bl : al,
-		wornWay(y, leg),
+		y,
 		leg
 	);
 }

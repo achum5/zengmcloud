@@ -265,11 +265,14 @@ const PAD = { leg: [0.21, 0.3], arm: [0.15, 0.22] } as const;
 // his knee, half as wide; the ring round his kneecap.
 const HINGE = { half: 0.034, round: 0.062, to: 0.33 } as const;
 const STRAP = { at: 0.34, half: 0.062 } as const;
+// How wide a pixel is on him (feet) as what his gear is made like starts to go,
+// seen from further off, and is gone.
+const NEAR = [0.03, 0.05] as const;
 const RING = { round: 0.125, half: 0.024 } as const;
 
 // How far off him what he wears stands (feet), so far along his arm or leg:
 // `first` of his numbers the first piece on it, `n` how many.
-export const WORN_OUT_GLSL = `${FABRIC_GLSL}${WORN_WAY_GLSL}float wornOut(int first, int n, float s, float len, vec2 way, bool leg) {
+export const WORN_OUT_GLSL = `${FABRIC_GLSL}${WORN_WAY_GLSL}float wornOut(int first, int n, float s, float len, vec3 y, bool leg) {
 	float to = 0.0;
 	for (int i = 0; i < n; i++) {
 		vec4 w = uP[first + i];
@@ -280,6 +283,7 @@ export const WORN_OUT_GLSL = `${FABRIC_GLSL}${WORN_WAY_GLSL}float wornOut(int fi
 		vec4 m = FABRIC[int(w.w + 0.5)];
 		to += m.x * smoothstep(0.0, m.z + m.x, d);
 		if (m.w > 0.0) {
+			vec2 way = wornWay(y, leg);
 			vec2 at = vec2(
 				atan(way.y, way.x) * ${f(0.17)},
 				(s - 1.0) * len
@@ -320,6 +324,11 @@ float wornLine(float d, float w) {
 float wornSeen(float big) {
 	return artPx > 0.0 ? 1.0 - smoothstep(0.28, 0.6, artPx / big) : 0.0;
 }
+// (And of how a thing is made at all - its hem's stitches, its rolled edge, its
+// shade, its knit: none of it worked out from further off than it is seen.)
+float wornNear() {
+	return artPx > 0.0 ? 1.0 - smoothstep(${f(NEAR[0])}, ${f(NEAR[1])}, artPx) : 0.0;
+}
 // (Where in its cell a point is - cells of six sides, 1 across - and how
 // far in from its side.)
 vec3 wornCell(vec2 p) {
@@ -343,17 +352,16 @@ float wornGrain(vec2 p) {
 	return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
 }
 void wear(int first, int n, float s, float len, vec3 axis, vec3 o, bool leg, inout vec3 c, inout bool skin) {
-	float ol = length(o);
-	o = ol > 1e-5 ? o / ol : vec3(1.0, 0.0, 0.0);
-	vec3 round = cross(axis, o);
-	vec2 way = wornKnown ? wornWay(wornRest, leg) : vec2(0.0);
-	float a = wornKnown ? atan(way.y, way.x) : 0.0;
-	// (Which way round \`round\` is, on his left and his right.)
-	float hand = wornRest.y < 0.0 ? -1.0 : 1.0;
-	round *= leg ? -hand : hand;
+	float near = wornNear();
+	// (Round him there: worked out for the first piece that asks.)
+	bool told = false;
+	float ol = 0.0;
+	vec3 round = vec3(0.0);
+	vec2 way = vec2(0.0);
+	float a = 0.0;
 	// (How far down from the middle of his joint, and round from its point.)
 	float down = (s - 1.0) * len;
-	float across = a * ol;
+	float across = 0.0;
 	for (int i = 0; i < n; i++) {
 		vec4 w = uP[first + i];
 		if (w.z < 0.5) {
@@ -364,10 +372,10 @@ void wear(int first, int n, float s, float len, vec3 axis, vec3 o, bool leg, ino
 		bool low = w.y - s < s - w.x;
 		float d = (low ? w.y - s : s - w.x) * len;
 		float on = inkIn(d);
-		if (artPx > 0.0 && on < 1.0) {
+		if (near > 0.0 && on < 1.0) {
 			// (Its shade on what is under it, close by its edge.)
 			float shade = clamp(1.0 + min(d, 0.0) / (m.x * 1.4 + 0.012), 0.0, 1.0);
-			tone -= (0.1 + 6.0 * m.x) * shade * shade;
+			tone -= near * (0.1 + 6.0 * m.x) * shade * shade;
 		}
 		if (on <= 0.0) {
 			continue;
@@ -379,26 +387,38 @@ void wear(int first, int n, float s, float len, vec3 axis, vec3 o, bool leg, ino
 		float lines = dark ? 2.6 : 1.0;
 		float t1 = d < m.y ? -${f(HEM_TONE)} * (dark ? -4.0 : 1.0) : 0.0;
 		vec3 lean = vec3(0.0);
-		if (artPx > 0.0) {
+		if (!told && (near > 0.0 || of == ${fabric("hinged")})) {
+			told = true;
+			ol = length(o);
+			round = cross(axis, ol > 1e-5 ? o / ol : vec3(1.0, 0.0, 0.0));
+			// (Which way round that is, on his left and his right.)
+			round *= leg == (wornRest.y < 0.0) ? 1.0 : -1.0;
+			if (wornKnown) {
+				way = wornWay(wornRest, leg);
+				a = atan(way.y, way.x);
+			}
+			across = a * ol;
+		}
+		if (near > 0.0) {
 			// Its edge, rolled over, and the stitching of its hem.
 			float e = max(0.0, 1.0 - d / m.z);
-			lean += axis * ((low ? 1.0 : -1.0) * 0.9 * e * e);
+			lean += axis * ((low ? 1.0 : -1.0) * 0.9 * near * e * e);
 			if (m.y > 0.0) {
-				t1 -= 0.16 * lines * wornLine(d - m.y, 0.006);
+				t1 -= 0.16 * near * lines * wornLine(d - m.y, 0.006);
 			}
 			if (of == ${fabric("terry")}) {
 				// Loops of cotton; and the fold it is doubled at.
-				float near = wornSeen(0.012);
-				if (near > 0.0) {
+				float loops = wornSeen(0.012);
+				if (loops > 0.0) {
 					vec2 q = vec2(across, down) * 105.0;
 					float g = wornGrain(q);
-					t1 += (g - 0.55) * 0.12 * near;
+					t1 += (g - 0.55) * 0.12 * loops;
 					lean += (round * (wornGrain(q + vec2(0.5, 0.0)) - g)
-						+ axis * (wornGrain(q + vec2(0.0, 0.5)) - g)) * 0.5 * near;
+						+ axis * (wornGrain(q + vec2(0.0, 0.5)) - g)) * 0.5 * loops;
 				}
 				float fold = s - mix(w.x, w.y, 0.46) + 0.012 * sin(a * 2.0 + 1.0);
-				t1 -= 0.09 * lines * wornLine(fold * len, 0.014);
-				lean += axis * (0.35 * fold * len / 0.03 * exp(-pow(fold * len / 0.03, 2.0)));
+				t1 -= 0.09 * near * lines * wornLine(fold * len, 0.014);
+				lean += axis * (0.35 * near * fold * len / 0.03 * exp(-pow(fold * len / 0.03, 2.0)));
 			} else if (of == ${fabric("rib")}) {
 				// Ribs up and down it, under a flat welt round its top; and
 				// where it has slid down, folds round it.
@@ -465,17 +485,17 @@ void wear(int first, int n, float s, float len, vec3 axis, vec3 o, bool leg, ino
 				t1 = mix(t1, -0.2 * wornLine(tie - 0.014, 0.005), k2);
 				lean = mix(lean, axis * (sign(abs(down) - ${f(STRAP.at)}) * sign(down) * e), k2);
 			}
-		} else if (of == ${fabric("straps")} && wornKnown && artPx > 0.0) {
+		} else if (of == ${fabric("straps")} && wornKnown && near > 0.0) {
 			// Two straps crossed over the front of his ankle, one round it.
 			float x1 = d - 0.13 - a * 0.045;
 			float x2 = d - 0.13 + a * 0.045;
 			float tie = max(0.034 - abs(x2), 0.034 - abs(x1));
 			float k = inkIn(tie);
-			ink1 = mix(ink1, dark ? ink1 + 26.0 : ink1 * 0.86, k);
+			ink1 = mix(ink1, dark ? ink1 + 26.0 : ink1 * 0.86, k * near);
 			float e = clamp(1.0 - abs(tie) / 0.008, 0.0, 1.0);
-			t1 -= 0.14 * e * (1.0 - k);
+			t1 -= 0.14 * near * e * (1.0 - k);
 		}
-		if (artPx > 0.0 && wornBend > 0.05 && (of == ${fabric("knit")} || of == ${fabric("cells")} || of == ${fabric("hinged")})) {
+		if (near > 0.0 && wornBend > 0.05 && (of == ${fabric("knit")} || of == ${fabric("cells")} || of == ${fabric("hinged")})) {
 			// Folds in the crook of his elbow, the back of his knee, bent.
 			float in1 = smoothstep(0.1, -0.75, way.x / max(1e-6, length(way)))
 				* exp(-down * down * ${f(1 / 0.17 ** 2)}) * wornBend * wornSeen(0.05);
@@ -495,17 +515,18 @@ void wear(int first, int n, float s, float len, vec3 axis, vec3 o, bool leg, ino
 // of its collar (less than none: over it).
 void undershirt(float d, vec3 of, inout vec3 c, inout bool skin) {
 	float on = inkIn(d);
-	if (artPx > 0.0 && on < 1.0) {
+	float near = wornNear();
+	if (near > 0.0 && on < 1.0) {
 		float shade = clamp(1.0 + min(d, 0.0) / 0.02, 0.0, 1.0);
-		tone -= 0.14 * shade * shade;
+		tone -= 0.14 * near * shade * shade;
 	}
 	if (on <= 0.0) {
 		return;
 	}
 	bool dark = dot(of, vec3(0.2126, 0.7152, 0.0722)) < 90.0;
 	float t1 = d < ${f(UNDERSHIRT.rib)} ? -${f(HEM_TONE)} * (dark ? -4.0 : 1.0) : 0.0;
-	if (artPx > 0.0) {
-		t1 -= 0.16 * (dark ? 2.6 : 1.0) * wornLine(d - ${f(UNDERSHIRT.rib)}, 0.006);
+	if (near > 0.0) {
+		t1 -= 0.16 * near * (dark ? 2.6 : 1.0) * wornLine(d - ${f(UNDERSHIRT.rib)}, 0.006);
 	}
 	c = mix(c, of, on);
 	tone = mix(tone, t1, on);
