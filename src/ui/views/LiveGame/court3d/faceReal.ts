@@ -981,8 +981,8 @@ export const irisOf = (
 // between his lips where his mouth would close - open, so far down from
 // the top of its opening (his upper lip stays, his jaw comes up); drawn as
 // a line, its middle - from corner to corner as wide as drawn, curved so
-// much as drawn (a smile's corners up, a smirk's to one side; each a little,
-// as a man's are at rest); as a line of its own (MOUTH_PART.line) - so his
+// much as drawn (a smile's corners up; a smirk's level, as a man's are at
+// rest); as a line of its own (MOUTH_PART.line) - so his
 // lips are made round it (see headGeo.ts paintMouth) - and how wide half
 // of it is (faces.js units: as drawn, so much of the way to a man's - his
 // mouth so much as wide as his pupils are apart, Farkas's 50 mm of 63 -
@@ -1113,6 +1113,13 @@ export const closedMouthOf = (
 	const was = at.slice();
 	for (let x = xa + 1; x < xb; x++) {
 		at[x] = (was[x - 1]! + 2 * was[x]! + was[x + 1]!) / 4;
+	}
+	// (Level, the one half of it as the other: a mouth drawn to one side is a
+	// smirk, a look of his now and then - see faceLooks.ts -, not how his
+	// mouth rests.)
+	for (let x = xa, y = xb; x < y; x++, y--) {
+		at[x] = at[y] = (at[x]! + at[y]!) / 2;
+		under[x] = under[y] = (under[x]! + under[y]!) / 2;
 	}
 	const parts = new Uint8Array(w * h);
 	const ya = at[xa]!;

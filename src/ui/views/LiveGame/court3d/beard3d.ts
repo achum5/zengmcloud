@@ -268,6 +268,9 @@ export type BeardSource = {
 		a: Uint8Array;
 		rgba?: Uint8ClampedArray;
 	};
+	// (The line between his lips, as laid: see faceReal.ts ShutMouth `at`,
+	// half as wide - in the mask's own units.)
+	lip?: { x: number; y: number; half: number; tilt: number; bow: number };
 };
 export type BeardShape = {
 	w: number;
@@ -450,12 +453,77 @@ const tornAt = (
 		step >
 	FLAT.unit * TORN;
 
+// HIS MUSTACHE AS WIDE AS HIS MOUTH: hair grows all along a man's upper lip,
+// out to the corners of his mouth, but faces.js draws a young man's only
+// under his nose - on a real mouth, wider than drawn, a small square of it.
+// Drawn narrower than so much of his mouth, it is drawn out sideways to it
+// (no more than so many times), along his lip as it lies, thinner down to so
+// much of its height at its ends. What there is of it: so much, 0 - 1, so
+// far over the line between his lips at the most (of half his mouth).
+const STACHE = { wide: 1.12, most: 3, ends: 0.45, least: 0.25, up: 0.95 };
+export const stacheWide = (
+	D: Float32Array,
+	M: BeardSource["mask"],
+	lip: NonNullable<BeardSource["lip"]>,
+): Float32Array => {
+	const line = (X: number) => {
+		const u = Math.min(1, Math.abs(X - lip.x) / lip.half);
+		return lip.y + lip.tilt * (X - lip.x) + lip.bow * (1 - u * u);
+	};
+	const tall = STACHE.up * lip.half;
+	const X = (i: number) => M.x0 + (i + 0.5) / M.scale;
+	const row = (Y: number) => (Y - M.y0) * M.scale - 0.5;
+	// (How far out of the middle of his mouth it is drawn.)
+	let out = 0;
+	for (let i = 0; i < M.w; i++) {
+		const to = line(X(i));
+		const j1 = Math.min(M.h - 1, Math.floor(row(to)));
+		for (let j = Math.max(0, Math.ceil(row(to - tall))); j <= j1; j++) {
+			if (D[j * M.w + i]! > STACHE.least) {
+				out = Math.max(out, Math.abs(X(i) - lip.x));
+			}
+		}
+	}
+	const want = STACHE.wide * lip.half;
+	if (out <= 0 || out >= want) {
+		return D;
+	}
+	const k = Math.min(STACHE.most, want / out);
+	const o = D.slice();
+	for (let i = 0; i < M.w; i++) {
+		const x = X(i);
+		const from = lip.x + (x - lip.x) / k;
+		const fi = (from - M.x0) * M.scale - 0.5;
+		const i0 = Math.floor(fi);
+		const t = fi - i0;
+		const u = Math.min(1, Math.abs(x - lip.x) / want);
+		// (As tall as drawn at his middle; the more it is drawn out, the more
+		// it thins to its ends.)
+		const low = 1 - (1 - STACHE.ends) * u * u * Math.min(1, k - 1);
+		const to = line(x);
+		const was = line(from);
+		const j1 = Math.min(M.h - 1, Math.floor(row(to)));
+		for (let j = Math.max(0, Math.ceil(row(to - tall))); j <= j1; j++) {
+			const over = to - (M.y0 + (j + 0.5) / M.scale);
+			const fj = row(was - over / low);
+			const j0 = Math.floor(fj);
+			const at = (a: number, b: number) =>
+				a < 0 || b < 0 || a >= M.w || b >= M.h ? 0 : D[b * M.w + a]!;
+			const v = fj - j0;
+			o[j * M.w + i] =
+				(at(i0, j0) * (1 - t) + at(i0 + 1, j0) * t) * (1 - v) +
+				(at(i0, j0 + 1) * (1 - t) + at(i0 + 1, j0 + 1) * t) * v;
+		}
+	}
+	return o;
+};
+
 // HIS BEARD AS DRAWN, ALONE (not the beads on it: see braids), 0 - 1: its
 // edge softened over (wispy: the hair between its drawn lines).
 const drawnAlone = (src: BeardSource, style: BeardStyle) => {
 	const M = src.mask;
 	const c = src.color;
-	let D = new Float32Array(M.w * M.h);
+	let D: Float32Array = new Float32Array(M.w * M.h);
 	for (let i = 0; i < D.length; i++) {
 		if (M.a[i] === 0) {
 			continue;
@@ -470,6 +538,9 @@ const drawnAlone = (src: BeardSource, style: BeardStyle) => {
 			much *= 1 - smooth((far - 50) / 40);
 		}
 		D[i] = much;
+	}
+	if (src.lip) {
+		D = stacheWide(D, M, src.lip);
 	}
 	if (style.thin) {
 		D = blur(D, M.w, M.h, THIN_SPREAD * M.scale);

@@ -4466,7 +4466,20 @@ const field = (
 					chin: low.chin - HEAD_MID.y,
 				}),
 		parts: placed,
-		...(grown && { beard: grown }),
+		...(grown && {
+			beard: shut
+				? {
+						...grown,
+						lip: {
+							x: shut.at.x,
+							y: shut.at.y,
+							half: shut.half,
+							tilt: shut.at.tilt,
+							bow: shut.at.bow,
+						},
+					}
+				: grown,
+		}),
 		...(bald && silSd && { grow: tone.grow!, sil: silSd }),
 	};
 };
