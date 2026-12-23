@@ -232,7 +232,7 @@ describe("3D possession sim: where his feet come down", () => {
 		// (Whenever both are on the floor: quick, the one that leads is up off
 		// it and on its way out again as the other closes.)
 		let both = 0;
-		for (let t = 200; t <= 4000; t += 25) {
+		for (let t = 200; t <= 4000; t += 5) {
 			const R = steps.find((s) => s.foot === 0 && s.t0 <= t && s.t1 >= t);
 			const L = steps.find((s) => s.foot === 1 && s.t0 <= t && s.t1 >= t);
 			if (!R || !L) {
@@ -242,9 +242,10 @@ describe("3D possession sim: where his feet come down", () => {
 			// (Facing +y, his left is +x: see bodyPoint in evaluate.ts.)
 			assert.isAbove(L.x - R.x, 0.4, `at ${t}`);
 		}
-		// (A tenth of a second of it is plenty to look at: turned back all at once,
-		// he sets the one foot out and is off it.)
-		assert.isAbove(both, 3);
+		// (Not much of it: at this pace men slide in hops, both feet up as often as
+		// both down. Turned back all at once, he sets the one foot out and is off
+		// it.)
+		assert.isAbove(both, 5);
 	});
 
 	test("sliding: his lead foot out, the other closing only as he is past it", () => {
