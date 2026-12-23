@@ -97,3 +97,24 @@ test("come down with off the rim, it is his to go with", () => {
 	assert.isTrue(L.deadAt(1999));
 	assert.isFalse(L.deadAt(2000));
 });
+
+test("bounced on his way to toss it to the official, it is dead still", () => {
+	const ball: BallSeg[] = [
+		{ kind: "rest", t0: 0, at },
+		{ kind: "hold", t0: 2000, pid: 1, style: "dribble" },
+		{ kind: "hold", t0: 4000, pid: 1, style: "hold" },
+		{
+			kind: "fly",
+			t0: 5000,
+			t1: 5600,
+			from: { pid: 1 },
+			to: { ...at, z: 3.6 },
+		},
+		{ kind: "hold", t0: 6500, pid: 2, style: "hold" },
+		{ kind: "fly", t0: 7500, t1: 7900, from: { pid: 2 }, to: { pid: 1 } },
+	];
+	const L = live(ball, [beat("tov", 1000)]);
+	assert.isTrue(L.deadAt(3000));
+	assert.isTrue(L.deadAt(7000));
+	assert.isFalse(L.deadAt(7500));
+});

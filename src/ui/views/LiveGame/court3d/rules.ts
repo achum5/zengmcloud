@@ -74,6 +74,9 @@ export const outOfLane = (
 // A defender is excused while he guards somebody: within an arm's length of an
 // attacker (Rule 10 VII), hips to hips.
 export const ARMS_LENGTH = 5;
+// (And where what he plays is only worked out, not yet played: this near, for a
+// step either of them is moved after to leave him excused.)
+export const WELL_WITHIN = 4;
 
 // How far a move that ends at (x, y), going on (dx, dy) ft a tenth, leaves him
 // from legal: nearer a line than `room` as it ends, or than `stop` where he

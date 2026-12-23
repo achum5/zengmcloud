@@ -30,6 +30,25 @@ export const isPassed = (ball: readonly BallSeg[], j: number): boolean => {
 	);
 };
 
+// Whether he who bounces it from the j'th piece on tosses it to an official
+// after: to hand-high somewhere, nobody's of theirs.
+const HAND_HIGH = 6;
+const tossedAway = (ball: readonly BallSeg[], j: number): boolean => {
+	const { pid } = ball[j] as Extract<BallSeg, { kind: "hold" }>;
+	let k = j;
+	while (ball[k]?.kind === "hold" && (ball[k] as { pid: number }).pid === pid) {
+		k++;
+	}
+	const n = ball[k];
+	return (
+		n?.kind === "fly" &&
+		"pid" in n.from &&
+		!("pid" in n.to) &&
+		n.to.z >= BOUNCED &&
+		n.to.z < HAND_HIGH
+	);
+};
+
 export const liveBall = (
 	tl: Pick<CourtTimeline, "ball" | "beats"> &
 		Partial<Pick<CourtTimeline, "fx">>,
@@ -58,7 +77,8 @@ export const liveBall = (
 			s.style !== "hold" &&
 			!s.dead &&
 			j > 0 &&
-			!(his && p.style !== "hold")
+			!(his && p.style !== "hold") &&
+			!tossedAway(ball, j)
 		) {
 			put.push({ t: s.t0, had });
 		}

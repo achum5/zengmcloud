@@ -604,6 +604,8 @@ const holdOf = (
 export const learnedLoss = (win: ShotWindow): boolean =>
 	win.lose?.how === "keep";
 
+// (Tenths: half the count.)
+const IN_ALREADY = 13;
 // Since when `team` have had it over half court by t, nobody else on it since:
 // from when the count in the lane runs (Rule 10 VI). As far back as it takes.
 const overSince = (tl: CourtTimeline, team: Side, t: number): number => {
@@ -722,8 +724,12 @@ export const learnedFrames = (
 	// (And how long each has been in the lane by then with nothing to excuse
 	// him, since they have had it over half court: rules.ts.)
 	const laned = new Array<number>(10).fill(0);
+	// (Taken over in the middle of it, with nothing of what went before: in there
+	// since a while before that, as far as anybody knows.)
 	const over = overSince(tl, win.team, ta);
+	const unseen = tl.ball[0] !== undefined && over <= tl.ball[0].t0;
 	for (const [m, man] of men.entries()) {
+		let out = false;
 		for (let k = 0; k <= COUNT && ta - k * FRAME >= over; k++) {
 			const at = (pid: number, else_: Pt): [number, number] => {
 				const tr = tl.tracks.get(pid);
@@ -738,9 +744,13 @@ export const learnedFrames = (
 						return o.off && Math.hypot(ox - x, oy - y) < ARMS_LENGTH;
 					}))
 			) {
+				out = true;
 				break;
 			}
 			laned[m] = k;
+		}
+		if (unseen && !out && laned[m]! > 0) {
+			laned[m] = Math.min(COUNT, laned[m]! + IN_ALREADY);
 		}
 	}
 	// (The man it starts with: on his dribble if the director has him on it

@@ -191,7 +191,7 @@ import {
 	roundBy,
 } from "./roundRim.ts";
 import {
-	ARMS_LENGTH,
+	WELL_WITHIN,
 	breaks,
 	COUNT,
 	goneIn,
@@ -7186,7 +7186,7 @@ export const playLearned = (
 			const y = gen[(t * 10 + m) * 2 + 1]!;
 			let out = toLeaveLane(x, y) === 0 || m === ob;
 			for (let a = 0; !out && !off[m] && a < 10; a++) {
-				out = !!off[a] && manApart(t, a, m) < ARMS_LENGTH;
+				out = !!off[a] && manApart(t, a, m) < WELL_WITHIN;
 			}
 			if (!out) {
 				inSince[m] = Math.min(inSince[m]!, t);
@@ -7295,7 +7295,7 @@ export const playLearned = (
 			for (let a = 0; a < near && to > 0; a++) {
 				const dx = guardX[a]! - x;
 				const dy = guardY[a]! - y;
-				to = Math.min(to, Math.sqrt(dx * dx + dy * dy) - ARMS_LENGTH - may);
+				to = Math.min(to, Math.sqrt(dx * dx + dy * dy) - WELL_WITHIN - may);
 			}
 			l[k] = l[k]! - breaks(to);
 		}

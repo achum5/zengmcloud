@@ -3863,6 +3863,15 @@ export const stepTimeline = <T extends Stepped>(
 			}),
 		);
 	}
+	// The ball up for a jump: each where the play has him till it is tipped, and
+	// nobody sees before then who has it and where that takes him (into the
+	// circle for it is a violation).
+	const tips = tl.beats.flatMap((b) =>
+		b.type === "jumpBall" ? [b.actionStart] : [],
+	);
+	const tillTipped = tips.map((tip): [number, number] => [tip - STEP_MS, tip]);
+	const tossed = (t: number) =>
+		tips.some((tip) => t < tip && t > tip - LOOK_MOST * 1000 - STEP_MS);
 	// (The moment he goes off the floor: there for it, as for one of his
 	// acts, where whatever takes him from there has him.)
 	const offFloor = (tr: (typeof men)[number]): [number, number][] =>
@@ -3894,10 +3903,14 @@ export const stepTimeline = <T extends Stepped>(
 		return rows;
 	};
 	for (const tr of men) {
-		// (His acts - and the moment he goes off the floor.)
+		// (His acts - the moment he goes off the floor, and a jump ball tipped.)
 		helds.set(
 			tr.pid,
-			spansAt([...tr.acts.map((x) => [x.t0, x.t1] as const), ...offFloor(tr)]),
+			spansAt([
+				...tr.acts.map((x) => [x.t0, x.t1] as const),
+				...offFloor(tr),
+				...tillTipped,
+			]),
 		);
 	}
 	// Who has the ball, from when.
@@ -4346,13 +4359,6 @@ export const stepTimeline = <T extends Stepped>(
 			...off,
 		].sort((a, b) => a.t0 - b.t0);
 	};
-	// The ball up for a jump: nobody sees who has it, and where that takes him,
-	// before it is tipped (into the circle for it then is a violation).
-	const tips = tl.beats.flatMap((b) =>
-		b.type === "jumpBall" ? [b.actionStart] : [],
-	);
-	const tossed = (t: number) =>
-		tips.some((tip) => t < tip && t > tip - LOOK_MOST * 1000 - STEP_MS);
 	// (With the new sim's defense: what each man wants, all stepped together
 	// after.)
 	const wanted = new Map<number, Wanted>();

@@ -1331,6 +1331,20 @@ const OUT_BEFORE = 6;
 // line, ft - he goes on out: the rest of his way as much later, this many steps
 // at the most, and made up a step in so many once he has.)
 const OUT_THERE = 1.9;
+const OUT_SPOT = 2.4;
+const outThere = (P: Pt): Pt | undefined => {
+	const ways = [-P.x, P.x - COURT_W, -P.y, P.y - COURT_H];
+	const over = Math.max(...ways);
+	const by = OUT_SPOT - over;
+	return over >= OUT_THERE
+		? undefined
+		: [
+				{ x: -by, y: 0 },
+				{ x: by, y: 0 },
+				{ x: 0, y: -by },
+				{ x: 0, y: by },
+			][ways.indexOf(over)]!;
+};
 const OUT_LATE = 16;
 const OUT_MADE_UP = 4;
 // (Never so late he is not there for his part in it: going after it this
@@ -5476,6 +5490,15 @@ export const spliceFloor = (
 						throwsIn.push(k);
 					}
 					meets.push(k);
+				}
+			}
+			// (Behind on his own legs, the director's way for him may turn back in
+			// before it was over the line at all: out there by the throw all the
+			// same.)
+			for (const k of throwsIn) {
+				const out = path[k] && outThere(path[k]);
+				for (let j = Math.max(1, k - OUT_BEFORE); out && j <= k; j++) {
+					path[j] = { x: path[j]!.x + out.x, y: path[j]!.y + out.y };
 				}
 			}
 			if (over === latest) {
