@@ -62,6 +62,7 @@ import {
 	CAP_PIECES,
 	capBy,
 } from "../benchHeld.ts";
+import { APART_EVERY } from "../poseBeat.ts";
 import {
 	benchStates,
 	boardsNow,
@@ -196,7 +197,7 @@ import {
 } from "./heads3d.ts";
 import type { HeadDeep } from "../headGeo.ts";
 import { HAIR3D } from "../hair3d.ts";
-import { heatAt } from "../skin.ts";
+import { heatNow } from "../skin.ts";
 import { faceFrame } from "../faceLife.ts";
 import { hairDraw, type HairGl, hairOnto } from "./hair3d.ts";
 import {
@@ -517,11 +518,14 @@ type Scene = {
 	// (And what of the arena it wanted it didn't have yet, if anything - for
 	// them to wait for that too, if not for long: see Court3D.tsx warming.)
 	coming: string | undefined;
-	// FOR THE LOG (see gpu/meter.ts lateText): each frame's end marked on
-	// the card, and a frame begun late asked whether the card was through
-	// the one before yet - and how long the asking took, the card's own
-	// thread still working through what it was sent.
+	// FOR THE LOG (see gpu/meter.ts lateText): now and then a frame's end
+	// marked on the card, and the next, begun late, asked whether the card was
+	// through it yet - and how long the asking took, the card's own thread
+	// still working through what it was sent. (`ended`: how many frames' ends.
+	// Not each of them marked: Safari's page stands still for the mark till the
+	// card's process is through all of the frame.)
 	fences: boolean;
+	ended: number;
 	fence?: WebGLSync;
 	fencedAt: number;
 	lateCard?: { done: boolean; ms: number };
@@ -706,6 +710,7 @@ export const gpuScene = (
 		behind: 0,
 		coming: undefined,
 		fences: false,
+		ended: 0,
 		fencedAt: -Infinity,
 		boardSent: 0,
 		clocksSent: 0,
@@ -1222,7 +1227,10 @@ export const prepGpu = (
 		}
 		// (Under test - see bench.ts: every man every frame; or none of them
 		// once he is made ready.)
-		const every = cut === "every" ? 1 : SLOW_EVERY;
+		// (Of a game on its own whose men are worked out every other frame: every
+		// so many of those, as often as he was.)
+		const slowly = f.way?.apart ? SLOW_EVERY / APART_EVERY : SLOW_EVERY;
+		const every = cut === "every" ? 1 : slowly;
 		if (!side) {
 			sc.menCount = { made: 0, seen: 0, fresh: 0 };
 		}
@@ -1278,7 +1286,7 @@ export const prepGpu = (
 				? stageGround(one.st.x, one.st.y)
 				: (f.venue?.ground?.(one.st.x, one.st.y) ?? 0);
 			// (A player worked up by his game so far: see skin.ts.)
-			r.heat = one.plays ? heatAt(f.tl, one.st.pid, f.moment.t) : 0;
+			r.heat = one.plays ? heatNow(f.tl, one.st.pid, f.moment.t) : 0;
 			// (His face now, and his head tipped after his eyes: see
 			// faceLife.ts.)
 			if (f.posed) {
@@ -2488,9 +2496,13 @@ export const prepGpu = (
 		if (sc.fences && !side) {
 			if (sc.fence) {
 				gl.deleteSync(sc.fence);
+				sc.fence = undefined;
 			}
-			sc.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) ?? undefined;
-			sc.fencedAt = performance.now();
+			sc.ended += 1;
+			if (sc.ended % FENCE_EVERY === 0) {
+				sc.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) ?? undefined;
+				sc.fencedAt = performance.now();
+			}
 		}
 		if (timing && !side) {
 			const done = waitCard();
@@ -2534,6 +2546,10 @@ const titleOf = (
 const PUT_UNSEEN = 6;
 // (A frame begun this long after the one before: late - see Scene.fences.)
 const LATE_AFTER_MS = 25;
+// (One frame's end in so many marked: see Scene.fences. An odd number, not
+// always the same one of the two a game's men are worked out over - see
+// poseBeat.ts.)
+const FENCE_EVERY = 9;
 
 // The shadows the men cast, drawn a third the size of the picture (on a
 // sheet of their own) and laid over the floor drawn back up, so soft-edged
