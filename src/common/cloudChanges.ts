@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1882,
+		date: "2026-12-22",
+		text: "3D games: the arenas in Los Angeles, New York, Charlotte and Cleveland no longer have pitch black walls, floors and steps in the corners of the stands. Charlotte's stands also got some missing aisles.",
+	},
+	{
 		n: 1881,
 		date: "2026-12-22",
 		text: "3D games: passes go around and over defenders the way NBA passes do. The passer throws from the hand on the open side, even when he is still turning, and with no way around the defender he throws it over the top. Far fewer passes slip right by a defender's body.",
