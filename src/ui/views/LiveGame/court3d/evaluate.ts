@@ -341,6 +341,7 @@ import {
 	KEEP_STEP,
 	keptArm,
 	keptWith,
+	keptWithin,
 	keptBy,
 } from "./keepBall.ts";
 
@@ -5935,10 +5936,29 @@ export const deadSpansOf = (tl: CourtTimeline): Stoppage[] => {
 			out.push([r.t0, t1, shots.has(t1) ? LINE_LEAD : DEAD_LEAD]);
 		}
 	}
+	// (Each period begins afresh - see parts.ts: the break before it over with
+	// the one, and begun again with the other, as each has it staged on its
+	// own.)
+	const enters = (tl as { enters?: number }).enters;
+	const own = [
+		...(enters === undefined ? [] : [[-Infinity, enters] as const]),
+		...(tl.gaps ?? []),
+	].reduce(
+		(list, [g0, g1]) =>
+			list.flatMap((s): Stoppage[] =>
+				s[0] < g1 && s[1] > g0
+					? [
+							...(s[0] < g0 ? [[s[0], g0, HUDDLE_LEAD] as Stoppage] : []),
+							...(s[1] > g1 ? [[g1, s[1], s[2]] as Stoppage] : []),
+						]
+					: [s],
+			),
+		out,
+	);
 	// (In time order, one where two run into each other.)
-	out.sort((a, b) => a[0] - b[0]);
+	own.sort((a, b) => a[0] - b[0]);
 	const merged: Stoppage[] = [];
-	for (const s of out) {
+	for (const s of own) {
 		const last = merged.at(-1);
 		if (last && s[0] <= last[1]) {
 			if (s[1] > last[1]) {
@@ -6015,41 +6035,34 @@ const easeAt = (
 	}
 	return NO_BALL;
 };
-// How worn down he is (0 fresh, 1 run ragged): the trips up and down the
-// floor - changes of possession - since he came on, or since the break
-// between periods, from this many on to this many; a timeout gives him back
-// this many of them.
-const FRESH_TRIPS = 6;
-const SPENT_TRIPS = 30;
-const TIMEOUT_TRIPS = 6;
-const breaksOf = new WeakMap<
-	CourtTimeline,
-	{ ends: number[]; outs: number[] }
->();
+// How worn down he is (0 fresh, 1 run ragged): the game seconds since he
+// was fresh (see director.ts rested), from this many on to this many - and
+// sooner the shorter he is on endurance (see tires). By the game's own
+// clock, not by what is staged before it: the same in a clip of the game as
+// in all of it.
+const FRESH_SECS = 85;
+const SPENT_SECS = 430;
 const tirednessAt = (tl: CourtTimeline, tr: Track, t: number): number => {
-	let breaks = breaksOf.get(tl);
-	if (!breaks) {
-		const endsOf = (type: string) =>
-			tl.beats
-				.filter((b) => b.type === type)
-				.map((b) => b.end)
-				.sort((x, y) => x - y);
-		breaks = { ends: endsOf("endOfPeriod"), outs: endsOf("timeout") };
-		breaksOf.set(tl, breaks);
+	const { rested, beats } = tl;
+	let since = 0;
+	for (let i = (rested?.length ?? 0) - 1; i >= 0; i--) {
+		const r = rested![i]!;
+		if (r.pid === tr.pid && r.t <= t) {
+			since = r.secs;
+			break;
+		}
 	}
-	const { ends, outs } = breaks;
-	const si = lastFirst(tr.shown, t);
-	let from = si >= 0 && tr.shown[si]![1] ? tr.shown[si]![0] : -Infinity;
-	const ei = lastIndex(ends, t, (e) => e);
-	if (ei >= 0) {
-		from = Math.max(from, ends[ei]!);
-	}
-	const trips =
-		lastFirst(tl.poss, t) -
-		lastFirst(tl.poss, from) -
-		TIMEOUT_TRIPS *
-			(lastIndex(outs, t, (e) => e) - lastIndex(outs, from, (e) => e));
-	return clamp01((trips - FRESH_TRIPS) / (SPENT_TRIPS - FRESH_TRIPS));
+	const b =
+		beats[
+			Math.max(
+				0,
+				lastIndex(beats, t, (x) => x.preStart),
+			)
+		];
+	return clamp01(
+		(((b?.secs ?? 0) - since - FRESH_SECS) / (SPENT_SECS - FRESH_SECS)) *
+			(tl.tires?.get(tr.pid) ?? 1),
+	);
 };
 // WHAT HE DOES THROUGH A STOPPAGE (see atEase.ts): each man's own, planned as
 // it is come to, the last few stoppages' of his kept.
@@ -20120,12 +20133,12 @@ export const holdOf = (
 	q: Pose,
 ): { sk: Skeleton; ball: V3 } => {
 	const h = holdAsMoved(st, body, q);
-	const k = st.keep;
-	if (!k) {
+	if (!st.keep) {
 		return h;
 	}
 	// (Kept off the men on him - see keepBall.ts: the ball, and the hands
-	// on it with it.)
+	// on it with it, as far as his arms go.)
+	const k = keptWithin([h.sk.armR, h.sk.armL], h.ball, st.keep);
 	const on = (arm: Limb) => keptWith(arm, h.ball, k);
 	return {
 		sk: { ...h.sk, armR: on(h.sk.armR), armL: on(h.sk.armL) },
