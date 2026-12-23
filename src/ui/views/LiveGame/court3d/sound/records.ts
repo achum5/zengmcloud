@@ -1,4 +1,5 @@
 import type { Reel } from "./bank.ts";
+import { type Order, orderOf } from "./order.ts";
 
 // THE BUILDING'S SOUND SYSTEM, one of its uses (a timeout's music, the
 // beat under a possession, the defense's: see music.ts): a few records for
@@ -20,7 +21,9 @@ export class Records {
 	private readonly reel: Reel | undefined;
 	private readonly whole: readonly (AudioBuffer | undefined)[];
 	private readonly n: number;
-	private at: number;
+	// (Which is next; a sound pack's one after another.)
+	private readonly order: Order | undefined;
+	private at = 0;
 	private src: AudioBufferSourceNode | undefined;
 	private wantedAt = -Infinity;
 	private coming = false;
@@ -38,7 +41,15 @@ export class Records {
 		this.reel = "load" in of ? of : undefined;
 		this.whole = "load" in of ? [] : of;
 		this.n = "load" in of ? of.n : of.length;
-		this.at = "load" in of ? of.first : 0;
+		if (this.reel) {
+			this.order = orderOf(this.reel, 1);
+			this.at = this.order.get();
+		}
+	}
+
+	private on() {
+		this.order?.on();
+		this.at = this.order?.get() ?? (this.at + 1) % this.n;
 	}
 
 	private start(buf: AudioBuffer, when: number) {
@@ -50,6 +61,7 @@ export class Records {
 			src.loopStart = ON;
 			src.loopEnd = ON + secs;
 		}
+		src.playbackRate.value = this.reel?.pitch ?? 1;
 		src.connect(this.into);
 		src.start(when);
 		this.src = src;
@@ -73,7 +85,7 @@ export class Records {
 					const now = this.ctx.currentTime;
 					if (!buf) {
 						// (It didn't come: another, next time.)
-						this.at = (this.at + 1) % this.n;
+						this.on();
 					} else if (!this.src && now - this.wantedAt < OVER) {
 						this.start(buf, now);
 					}
@@ -84,7 +96,7 @@ export class Records {
 			this.src = undefined;
 			src.onended = () => src.disconnect();
 			src.stop(when);
-			this.at = (this.at + 1) % this.n;
+			this.on();
 		}
 	}
 

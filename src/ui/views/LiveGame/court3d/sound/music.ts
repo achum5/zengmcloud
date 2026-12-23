@@ -1,5 +1,6 @@
 import type { CourtTimeline } from "../director.ts";
 import { tensionAt } from "../evaluate.ts";
+import { type ArenaSound, arenaSoundOf } from "./arena.ts";
 import type { SoundEra } from "./bank.ts";
 import { COURT_H, endX } from "../geometry.ts";
 import { HOME, crowdOf, flightAt, possAt, runAt } from "./crowd.ts";
@@ -104,16 +105,17 @@ const AT_LINE = new Set(["ft", "missFt"]);
 // THE ORGANIST: in an old barn every long dead ball's; in today's arenas
 // (TD Garden, Staples Center) one in so many - a riff ("Charge!") where a
 // snatch of the sound system's music would be.
-const ORGAN_EVERY = 3;
-// (Which ones: the same on every device.)
-const organs = (a: number) => {
+// (Which ones: the same on every device. How many, and in which arenas at all:
+// see arena.ts.)
+const organs = (a: number, arena: ArenaSound) => {
 	let h = Math.imul(Math.round(a) ^ 0x2c1b3c6d, 0x297a2d39);
 	h ^= h >>> 15;
-	return (h >>> 0) % ORGAN_EVERY === 0;
+	return arena.organ > 0 && (h >>> 0) % arena.organ === 0;
 };
 
 // (Whether today's arena puts anything in a dead ball at all.)
-const plays = (a: number) => hash01(a, 83) < DEAD_SHARE;
+const plays = (a: number, arena: ArenaSound) =>
+	hash01(a, 83) < DEAD_SHARE * arena.dead;
 
 // THE HIT AFTER A BIG ONE at home - a slam, one through contact, a three
 // with the building already up, a shot sent back: an air horn, the band, the
@@ -153,7 +155,11 @@ type Said = {
 	level: number;
 };
 
-const saidOf = (tl: CourtTimeline, breaks: [number, number][]): Said[] => {
+const saidOf = (
+	tl: CourtTimeline,
+	breaks: [number, number][],
+	arena: ArenaSound,
+): Said[] => {
 	const crowd = crowdOf(tl);
 	const over = tl.beats.findLast((b) => b.type === "gameOver")?.actionStart;
 	const out: Said[] = [];
@@ -166,7 +172,7 @@ const saidOf = (tl: CourtTimeline, breaks: [number, number][]): Said[] => {
 			continue;
 		}
 		const share =
-			STING_SHARE[what] +
+			STING_SHARE[what] * arena.sting +
 			STING_RUN * Math.max(0, runAt(tl, f.t + 1) - 1) +
 			STING_LATE * tensionAt(tl, f.t);
 		if (f.t - last < STING_APART || hash01(f.t, 81) >= share) {
@@ -275,10 +281,13 @@ const saidOf = (tl: CourtTimeline, breaks: [number, number][]): Said[] => {
 };
 
 type MusicPlan = {
+	arena: ArenaSound;
 	breaks: [number, number][];
 	dead: [number, number][];
-	// The dead balls today's organist has (see organs).
+	// The dead balls today's organist has (see organs), and those with
+	// anything in them.
 	organ: boolean[];
+	plays: boolean[];
 	// Every shot in play, whosever.
 	shots: number[];
 	homeWin?: number;
@@ -286,9 +295,9 @@ type MusicPlan = {
 	said: Said[];
 };
 const plans = new WeakMap<CourtTimeline, MusicPlan>();
-const planOf = (tl: CourtTimeline): MusicPlan => {
+const planOf = (tl: CourtTimeline, arena: ArenaSound): MusicPlan => {
 	let plan = plans.get(tl);
-	if (plan) {
+	if (plan?.arena === arena) {
 		return plan;
 	}
 	const crowd = crowdOf(tl);
@@ -301,7 +310,7 @@ const planOf = (tl: CourtTimeline): MusicPlan => {
 		b: number,
 		list: readonly (readonly [number, number])[],
 	) => list.some(([c, d]) => c < b && d > a);
-	const said = saidOf(tl, breaks);
+	const said = saidOf(tl, breaks, arena);
 	const dead = stopsOf(tl)
 		.filter(
 			([a, b]) =>
@@ -322,9 +331,11 @@ const planOf = (tl: CourtTimeline): MusicPlan => {
 			? over + WIN_AFTER
 			: undefined;
 	plan = {
+		arena,
 		breaks,
 		dead,
-		organ: dead.map(([a]) => organs(a)),
+		organ: dead.map(([a]) => organs(a, arena)),
+		plays: dead.map(([a]) => plays(a, arena)),
 		shots,
 		homeWin,
 		said,
@@ -386,21 +397,22 @@ const possSince = (tl: CourtTimeline, t: number): number | undefined => {
 // The organist's riff into a long dead ball, where the sound system's
 // snatch of music would come in (timeline ms, in order): an old barn's
 // every one, today's some (see organs).
-const riffs = new WeakMap<CourtTimeline, Record<SoundEra, number[]>>();
+const riffs = new WeakMap<MusicPlan, Record<SoundEra, number[]>>();
 export const riffsOf = (
 	tl: CourtTimeline,
 	era: SoundEra = "organ",
+	arena: ArenaSound = arenaSoundOf(undefined),
 ): number[] => {
-	let out = riffs.get(tl);
+	const plan = planOf(tl, arena);
+	let out = riffs.get(plan);
 	if (!out) {
-		const plan = planOf(tl);
 		out = {
 			organ: plan.dead.map(([a]) => a + DEAD_IN),
 			system: plan.dead
-				.filter(([a], k) => plan.organ[k] && plays(a))
+				.filter((_, k) => plan.organ[k] && plan.plays[k])
 				.map(([a]) => a + DEAD_IN),
 		};
-		riffs.set(tl, out);
+		riffs.set(plan, out);
 	}
 	return out[era];
 };
@@ -409,13 +421,14 @@ export const musicAt = (
 	tl: CourtTimeline,
 	t: number,
 	era: SoundEra = "system",
+	arena: ArenaSound = arenaSoundOf(undefined),
 ): MusicLevels => {
 	const out = noMusic();
 	if (tl.warmup) {
 		out.musicBreak = WARMUP_LEVEL;
 		return out;
 	}
-	const plan = planOf(tl);
+	const plan = planOf(tl, arena);
 	if (plan.homeWin !== undefined && t >= plan.homeWin) {
 		out.musicBreak = BREAK_LEVEL * smooth((t - plan.homeWin) / BREAK_UP);
 		return out;
@@ -440,7 +453,7 @@ export const musicAt = (
 	for (const [k, [a, b]] of plan.dead.entries()) {
 		if (t > a && t < b) {
 			// (The organist's, not the sound system's.)
-			if (era === "system" && !plan.organ[k] && plays(a)) {
+			if (era === "system" && !plan.organ[k] && plan.plays[k]) {
 				out.musicDead =
 					DEAD_LEVEL * window01(t, a + DEAD_IN, b, DEAD_UP, DEAD_OUT);
 			}
@@ -462,7 +475,9 @@ export const musicAt = (
 	const kind = side === HOME ? "musicOffense" : "musicDefense";
 	const late = tensionAt(tl, since);
 	const share =
-		side === HOME ? OFFENSE_SHARE : DEFENSE_SHARE + DEFENSE_SHARE_LATE * late;
+		side === HOME
+			? OFFENSE_SHARE * arena.offense
+			: DEFENSE_SHARE * arena.defense + DEFENSE_SHARE_LATE * late;
 	if (hash01(since, 21) >= share) {
 		return out;
 	}

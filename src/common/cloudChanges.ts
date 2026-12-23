@@ -16,6 +16,46 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1968,
+		date: "2026-12-23",
+		text: "3D games: players no longer jerk every couple of minutes. A 3D game is built in pieces, and where one ended and the next began, everyone's hips, head and arms used to jump for an instant, now and then a player spun right round. They carry straight on now, step and all. A rebounder no longer blinks across the floor as he goes for the ball either.",
+	},
+	{
+		n: 1967,
+		date: "2026-12-23",
+		text: "3D games: players look planted on the floor now. Each shoe has its own soft shade under it that gets fainter as the foot comes up, where before there was one gray smudge under the whole player. Jersey numbers are a little crisper from far off. Phones also draw about a seventh fewer shapes a frame, out of the seats, the basket and what stands round the court.",
+	},
+	{
+		n: 1966,
+		date: "2026-12-23",
+		text: "3D games: the sound breathes like a real broadcast now. When the ball is walked up the floor it goes quiet for a moment, then comes back up as everyone gets round the basket. The crowd, cheers and voices no longer come round in the same order over and over, with new crowd, cheer and floor recordings added. And no two arenas sound the same: each has its own horn, its own music and how much of it is played, an organist or none, and a louder or quieter crowd.",
+	},
+	{
+		n: 1965,
+		date: "2026-12-23",
+		text: "3D games: tidied up after tonight's updates. A left-handed player's body no longer drops a couple of inches for a moment as he lands with the ball, the referees' review screen no longer blinks out at the edge of the picture, and after the final buzzer the camera stays on the players still out on the floor instead of following the ones leaving.",
+	},
+	{
+		n: 1964,
+		date: "2026-12-23",
+		text: "3D games: a man setting a screen gets both feet down wide before he is hit, and stays on them a moment after, the way NBA screeners do. Before, his second foot often came down just as he was hit, so he looked like he was still sliding into it. The man with the ball also keeps his speed coming off the screen instead of slowing down at the screener's shoulder.",
+	},
+	{
+		n: 1963,
+		date: "2026-12-23",
+		text: "3D games: a man who catches the ball and goes somewhere with it dribbles as soon as he sets off. Now and then one stood still holding it while his defender ran off guarding nobody, then flew across the floor at 28 to 34 feet a second to catch up, usually right after his pass.",
+	},
+	{
+		n: 1962,
+		date: "2026-12-23",
+		text: "3D games: New Orleans plays in its own arena now, the real building level by level: blue seats down low with pale green and grey ones mixed in, blue steps on the sides, a warm ring of suites between two ribbon boards, the dim upper deck with its tan and grey seats, clusters of bright lights under the roof, and the scoreboard with two wide screens set deep between its ends, the score running right round over them and the arena's name standing on top. With the real Team Info file the sign is the arena's real one, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1961,
+		date: "2026-12-23",
+		text: "3D games: Memphis plays in its own arena now, the real building level by level: charcoal seats round twelve straight sides, suites at two levels, the red terrace at one end with rows of white and wooden counters going up behind it, the blue way out to the floor, a dark dome on trusses like a wheel's, and the real scoreboard, one screen right round a square with the arena's name standing on top and a big one over each corner of the stands.",
+	},
+	{
 		n: 1960,
 		date: "2026-12-23",
 		text: "3D games: players run like real people. A runner's back leg now drives out behind him and follows through, the way NBA men's do from a jog to a full sprint, instead of everyone running as if they were sitting down. Hips also no longer drop or jerk for a split second as a foot leaves the floor.",

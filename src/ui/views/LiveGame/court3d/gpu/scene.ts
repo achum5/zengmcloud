@@ -3029,6 +3029,19 @@ const castOf = (
 
 // Soft pools of shadow round their feet, shrinking as they leave the floor
 // (as scene.ts lays them), and under the ball.
+// WHERE A SHOE TOUCHES THE FLOOR IT IS DARKEST: the lights are all over the
+// building, and right beside a sole none of them reach. So each shoe has a
+// shade of its own, its own shape and a little more (SHOE_REACH, feet) -
+// wider and fainter as it lifts, gone at SHOE_GONE. And the broad one under
+// all of him is what his body keeps off the floor from up there, faint: as
+// dark as his shoes' till 2026-12-23, it was a gray patch between two feet
+// with none under either, and he hung over the floor.
+const SHOE_REACH = 0.24;
+const SHOE_WIDE = 0.17;
+const SHOE_ENDS = 0.24;
+const SHOE_DARK = 1.5;
+const SHOE_GONE = 1.1;
+const BODY_DARK = 0.45;
 const pools = (
 	sc: Scene,
 	fl: FloorGl,
@@ -3036,38 +3049,48 @@ const pools = (
 	men: readonly ManReady[],
 	m: Float32Array,
 ) => {
-	const list = men.map(({ here, ground }) => {
-		const lift = Math.min(1, Math.max(0, here[2] - ground) / 4);
-		return {
-			x: here[0],
-			y: here[1],
-			z: ground,
-			r: 1.25 * (1 - lift * 0.35),
-			dark: 1 - lift * 0.6,
-		};
-	});
-	// The broad pool follows his center. Add tight contact at each shoe
-	// using the already posed legs, fading each independently as it lifts.
+	const list: Parameters<typeof floorPools>[2][number][] = men.map(
+		({ here, ground }) => {
+			const lift = Math.min(1, Math.max(0, here[2] - ground) / 4);
+			return {
+				x: here[0],
+				y: here[1],
+				z: ground,
+				r: 1.35 * (1 - lift * 0.35),
+				dark: BODY_DARK * (1 - lift * 0.6),
+			};
+		},
+	);
 	for (const { st, ground, body, b } of men) {
 		for (const leg of [b.sk.legR, b.sk.legL]) {
 			const heel = leg.end;
 			const toe = leg.tip ?? heel;
-			const gap =
-				st.z - ground + Math.min(heel.u - body.ankleH, toe.u - body.ankleR);
-			if (gap >= 0.42) {
+			const gap = Math.max(
+				0,
+				st.z - ground + Math.min(heel.u - body.ankleH, toe.u - body.ankleR),
+			);
+			if (gap >= SHOE_GONE) {
 				continue;
 			}
-			const at = bodyPoint(st, {
-				f: (heel.f + toe.f) / 2,
-				s: (heel.s + toe.s) / 2,
-				u: 0,
-			});
+			const from = bodyPoint(st, { f: heel.f, s: heel.s, u: 0 });
+			const to = bodyPoint(st, { f: toe.f, s: toe.s, u: 0 });
+			const dx = (to.x - from.x) / 2;
+			const dy = (to.y - from.y) / 2;
+			const half = Math.hypot(dx, dy);
+			const reach = SHOE_REACH + gap * 0.5;
+			const long = half + SHOE_ENDS + reach;
+			// (Its share of what it was on the floor: the same shade, over more
+			// of it.)
+			const less = SHOE_REACH / reach;
 			list.push({
-				x: at.x,
-				y: at.y,
+				x: (from.x + to.x) / 2,
+				y: (from.y + to.y) / 2,
 				z: ground,
-				r: 0.53,
-				dark: 0.46 * (1 - Math.max(0, gap) / 0.42),
+				r: SHOE_WIDE + reach,
+				dark: SHOE_DARK * less * (1 - gap / SHOE_GONE),
+				...(half > 0.05
+					? { along: { x: (dx / half) * long, y: (dy / half) * long } }
+					: {}),
 			});
 		}
 	}

@@ -70,6 +70,8 @@ type SetOn = {
 	by: number;
 	end: number;
 	till: number;
+	// How far off from under him (feet) a foot may be as it comes down there.
+	reach: number;
 };
 export type StepIn = {
 	// Over this stretch (ms), his legs are his own to step.
@@ -315,9 +317,17 @@ const SET_STEP = 260;
 // drawn in as far as BRACE_IN of it, for BRACE_LEAST ms or more; no longer than
 // BRACE_BEFORE ahead of it nor BRACE_AFTER on. (Going on faster than that he
 // never sets himself: he runs by.)
-const BRACE_REACH = 2.2;
-const BRACE_ON = 0.75;
-const BRACE_TURN = (42 * Math.PI) / 180;
+// A foot comes down on it from as far off as he stays on it - out ahead of
+// him, his weight still on its way: he is planted from the first moment his
+// legs span it, not only once he is over the middle of it. (A foot that had to
+// be as near under him as any step's, REACH_MOST, came down on a base that wide
+// just as he was hit.) At NBA screens on film both feet are down some 0.3 s
+// before he is hit and as long after: his hips over one foot, the other leg
+// long behind them, his shoulders and hips turned well off his feet as he opens
+// up to go.
+const BRACE_REACH = 2.5;
+const BRACE_ON = 1;
+const BRACE_TURN = (60 * Math.PI) / 180;
 const BRACE_IN = [1, 0.85, 0.7];
 const BRACE_LEAST = 300;
 const BRACE_BEFORE = 900;
@@ -1206,12 +1216,11 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 	};
 	// (No further out from under him as it comes down, at t0, than he
 	// reaches.)
-	const within = (at: Pt, t0: number): Pt => {
+	const within = (at: Pt, t0: number, reach = REACH_MOST * scale): Pt => {
 		posTo(t0);
 		const c0x = posX;
 		const c0y = posY;
 		const d = Math.hypot(at.x - c0x, at.y - c0y);
-		const reach = REACH_MOST * scale;
 		return d <= reach
 			? at
 			: {
@@ -1572,6 +1581,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				by: t0,
 				end: t1 - BRACE_DOWN,
 				till: t1,
+				reach: BRACE_REACH * scale,
 			};
 		}
 		return undefined;
@@ -1629,7 +1639,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			x: c.x + (p.x - c.x) * cs - (p.y - c.y) * sn,
 			y: c.y + (p.x - c.x) * sn + (p.y - c.y) * cs,
 		})) as [Pt, Pt];
-		jump = { feet, yaw, by, end, till: to };
+		jump = { feet, yaw, by, end, till: to, reach: REACH_MOST * scale };
 		// (Never still planted for something else as he goes into it.)
 		while (sets.length > 0 && sets.at(-1)!.till > by - SET_LOOK / 2) {
 			sets.pop();
@@ -1768,8 +1778,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 	// he gets to it - not short of it, pulled in toward his hips, and so in
 	// toward the other: coming in sideways, the lead foot down beside the
 	// trailing one, his legs crossed through the dip.)
-	const reachBy = (p: Pt, u: number, u2: number): number => {
-		const reach = REACH_MOST * scale;
+	const reachBy = (p: Pt, u: number, u2: number, reach: number): number => {
 		for (let s = u; s < u2; s += GRID) {
 			posTo(s);
 			if (Math.hypot(p.x - posX, p.y - posY) <= reach) {
@@ -2157,13 +2166,18 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						want,
 						Math.max(t + OWN_SWING[0], Math.min(set.by, end) - (k - 1) * SET_Q),
 						end,
+						set.reach,
 					);
 					if (k > 0 && t - landed >= OWN_STAY && land <= end) {
 						if (land - t > OWN_SWING[1]) {
 							t += GRID;
 							continue;
 						}
-						const at = within(setSpot(set, foot, land, holding), land);
+						const at = within(
+							setSpot(set, foot, land, holding),
+							land,
+							set.reach,
+						);
 						steps[last[foot]]!.t1 = t;
 						put({
 							foot,
@@ -2650,6 +2664,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						Math.max(t, prev.t0 + DOWN_LEAST + SET_SWING, set.by - SET_Q),
 					),
 					end,
+					set.reach,
 				);
 				const two = o.foot;
 				// (One of his two steps with it taken already: both down as the
@@ -2663,7 +2678,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						!pivots[k],
 				);
 				if (hop && !pinned(two, l1)) {
-					l1 = Math.max(l1, reachBy(sf[two]!, l1, end) - SET_HOP);
+					l1 = Math.max(l1, reachBy(sf[two]!, l1, end, set.reach) - SET_HOP);
 				}
 				let lift = Math.max(
 					prev.t0 + DOWN_LEAST,
@@ -2674,7 +2689,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				);
 				l1 = Math.max(l1, lift + SET_SWING);
 				prev.t1 = lift;
-				const at1 = within(setSpot(set, next, l1), l1);
+				const at1 = within(setSpot(set, next, l1), l1, set.reach);
 				put({
 					foot: next,
 					t0: l1,
@@ -2704,13 +2719,14 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 							),
 						),
 						end,
+						set.reach,
 					);
 					lift = Math.max(
 						o.t0 + DOWN_LEAST,
 						Math.min(Number.isFinite(o.t1) ? o.t1 : l1, l2 - SET_SWING),
 					);
 					o.t1 = lift;
-					const at2 = within(sf[two]!, l2);
+					const at2 = within(sf[two]!, l2, set.reach);
 					put({
 						foot: two,
 						t0: l2,

@@ -27,14 +27,13 @@ describe("3D: a game staged a period at a time", () => {
 	const input = { events, players, gid: 3, step: stepped, oneEnd: true };
 	const parts = partsOf(events);
 
-	test("a piece of about a minute, each through a break, the first of two free throws or a line with time after it", () => {
+	test("a piece of about a minute, each through a break or a line with time after it", () => {
 		assert.isAbove(parts.length, 3);
 		assert.strictEqual(parts[0]!.from, 0);
 		assert.strictEqual(parts.at(-1)!.to, events.length - 1);
 		const clock = (i: number) =>
 			(events.slice(i).find((e: any) => typeof e.clock === "number") as any)
 				.clock as number;
-		let atLine = 0;
 		let live = 0;
 		for (let k = 1; k < parts.length; k++) {
 			assert.strictEqual(parts[k]!.from, parts[k - 1]!.to + 1);
@@ -54,30 +53,17 @@ describe("3D: a game staged a period at a time", () => {
 			const next = events
 				.slice(parts[k]!.from)
 				.find((e: any) => e.type !== "stat" && e.type !== "timeouts") as any;
-			if (joinsLive(events, parts[k - 1]!.to)) {
-				live += 1;
-				assert.isAtLeast(end.clock - next.clock, LIVE_GAP);
-				assert.notInclude(["ft", "missFt"], next.type);
-				continue;
-			}
-			// (Between the free throws of one trip to the line.)
-			atLine += 1;
-			assert.include(["ft", "missFt"], end.type);
-			assert.include(["ft", "missFt"], next.type);
-			assert.strictEqual(next.pid, end.pid);
+			live += 1;
+			assert.isTrue(joinsLive(events, parts[k - 1]!.to));
+			assert.isAtLeast(end.clock - next.clock, LIVE_GAP);
+			assert.notInclude(["ft", "missFt"], next.type);
 		}
-		assert.isAbove(atLine, 0);
 		assert.isAbove(live, 0);
-		// (No trip with two shots by one man in it, and no more than 10 s
-		// between two lines: a piece a period.)
-		let n = 0;
+		// (No more than 10 s between any two lines: a piece a period.)
 		let at = 0;
 		const whole = partsOf(
 			events.map((e: any) => ({
 				...e,
-				...((e.type === "ft" || e.type === "missFt") && n++ % 2 === 1
-					? { pid: -1 }
-					: {}),
 				...(typeof e.clock === "number" ? { clock: 700 - 10 * at++ } : {}),
 			})),
 		);

@@ -1,7 +1,8 @@
 // The sound of a staged game (see stage.test.ts) worked out as the court
 // works it out, written down for listen.mjs to play.
 //   score.mjs <tl.bin> <from s> <secs> <out.json> [speed] [playoffs]
-// (SOUND_ERA=organ: in an old barn.)
+// (SOUND_ERA=organ: in an old barn; SOUND_ARENA="Any Name": that building's own
+// sound, see sound/arena.ts.)
 import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { deserialize } from "node:v8";
@@ -15,7 +16,11 @@ import { SoundScorer } from "../../src/ui/views/LiveGame/court3d/sound/score.ts"
 const [file, from, secs, out, speed = "1", playoffs = ""] =
 	process.argv.slice(2);
 const tl = deserialize(readFileSync(file!));
-const night = { playoffs: !!playoffs, full: 0.95 };
+const night = {
+	playoffs: !!playoffs,
+	full: 0.95,
+	arena: process.env.SOUND_ARENA,
+};
 const cam = makeCamera({ x: 47, y: 25, width: 62 }, 1280, 720, MAIN_RIG);
 const t0 = Number(from) * 1000;
 const era = process.env.SOUND_ERA === "organ" ? "organ" : "system";

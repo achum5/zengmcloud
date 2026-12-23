@@ -209,7 +209,7 @@ describe("game sound: sound packs", () => {
 		// Sounds it hasn't: the game's own (its loop as the game cuts it).
 		assert.deepEqual(
 			bank.reels.get("roar")?.up.map((b) => (b as unknown as FakeBuffer).from),
-			["site roar-2", "site roar-3"],
+			["site roar-5", "site roar-6"],
 		);
 		// (The crowd's own layers in pieces - not the one the pack has.)
 		assert.deepEqual(
@@ -217,10 +217,10 @@ describe("game sound: sound packs", () => {
 			["bed0", "bed1"],
 		);
 		const { up, load, n } = bank.reels.get("bed0")!;
-		assert.strictEqual((up[0] as unknown as FakeBuffer).from, "site bed0-9");
+		assert.strictEqual((up[0] as unknown as FakeBuffer).from, "site bed0-12");
 		assert.strictEqual(
 			((await load(n - 1)) as unknown as FakeBuffer).from,
-			"site bed0-17",
+			"site bed0-23",
 		);
 		assert.isUndefined(bank.get("organ"));
 		forgetBank();

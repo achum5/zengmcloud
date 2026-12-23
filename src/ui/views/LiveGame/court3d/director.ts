@@ -41364,7 +41364,6 @@ class Director {
 			huddles: this.huddles,
 			end: this.T,
 			from: undefined,
-			ownFrom: undefined,
 			enters: undefined,
 			gaps: undefined,
 			live: undefined,
@@ -42369,7 +42368,6 @@ const laidHere = <R>(
 			if (join) {
 				tl.live = true;
 			} else {
-				tl.ownFrom = ownFrom;
 				tl.enters = enters;
 			}
 		}
@@ -42511,83 +42509,62 @@ const bodiesOf = (
 // taken back and staged again - see takeBack.ts. The lines that did not
 // come back to exactly where things stood, and the game as it came out.)
 export const stagedTakingBack = (
-	{
-		events,
-		players,
-		gid,
-		gender = "male",
-		intro,
-		stakes,
-		step,
-		possession,
-		era,
-		season,
-	}: CourtInput,
+	input: CourtInput,
 	every = 1,
-): { tl: CourtTimeline; bad: number[] } =>
-	sameEverywhere(() =>
-		plainly(() =>
-			withHands(players, () => {
-				const d = new Director(
-					events,
-					players,
-					gid,
-					gender,
-					intro,
-					stakes,
-					step,
-					possession,
-					era,
-					season,
-				);
-				const bad: number[] = [];
-				let n = 0;
-				for (let i = 0; i < events.length; i++) {
-					const e = events[i];
-					if (!e || typeof e.type !== "string") {
-						continue;
-					}
-					if (!isLineItem(e)) {
-						d.trackScore(e);
-						continue;
-					}
-					if (e.clipStart === true) {
-						d.newClip(e);
-					}
-					if (n++ % every === 0) {
-						const was = d.fingerprint();
-						const back = d.standing();
-						d.onTime(e, i);
-						d.noteClock(e);
-						back();
-						if (d.fingerprint() !== was) {
-							bad.push(i);
-						}
-					}
-					d.onTime(e, i);
-					d.noteClock(e);
+): { tl: CourtTimeline; bad: number[] } => {
+	const { events, players, gid, gender = "male" } = input;
+	const bad: number[] = [];
+	const laid = staging(players, () => {
+		const d = new Director(
+			events,
+			players,
+			gid,
+			gender,
+			input.intro,
+			input.stakes,
+			input.step,
+			input.possession,
+			input.era,
+			input.season,
+		);
+		let n = 0;
+		for (let i = 0; i < events.length; i++) {
+			const e = events[i];
+			if (!e || typeof e.type !== "string") {
+				continue;
+			}
+			if (!isLineItem(e)) {
+				d.trackScore(e);
+				continue;
+			}
+			if (e.clipStart === true) {
+				d.newClip(e);
+			}
+			if (n++ % every === 0) {
+				const was = d.fingerprint();
+				const back = d.standing();
+				d.onTime(e, i);
+				d.noteClock(e);
+				back();
+				if (d.fingerprint() !== was) {
+					bad.push(i);
 				}
-				const tl = d.finish();
-				keepInBounds(tl);
-				setOnTheLane(tl, d.laneSets);
-				const rated = new Map(players.map((p) => [p.pid, p.ratings]));
-				const level = (pid: number, keys: RatingKey[]) =>
-					levelOf(rated.get(pid), keys);
-				runsHimDown(tl, level);
-				noFarContests(tl);
-				upAtTheShot(tl, level);
-				dunkedOn(tl, level);
-				goesAfterIt(tl, level);
-				handsOnTheWayOut(tl, level);
-				talkThroughout(tl, level);
-				ballMeetsHands(tl);
-				passHands(tl);
-				keepBodiesSolid(tl);
-				noCarry(tl);
-				return { tl, bad };
-			}),
-		),
-	);
+			}
+			d.onTime(e, i);
+			d.noteClock(e);
+		}
+		return playedOut(input, {
+			tl: d.finish(),
+			from: undefined,
+			upTo: undefined,
+			goesOn: false,
+			laneSets: d.laneSets,
+			turns: d.turns,
+			learned: false,
+		});
+	});
+	return { tl: bodiesOf(laid, players), bad };
+};
 
 // How dark the picture is at t for a cut between clips of a highlight reel:
 // a quick dip to black and back across each.

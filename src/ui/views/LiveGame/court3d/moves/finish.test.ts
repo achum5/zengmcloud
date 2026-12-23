@@ -193,13 +193,12 @@ describe("finishes at the rim from film", () => {
 		}
 	});
 
-	// In a game: finishes that go the way a filmed one does play it, those
-	// none does (a scoop, a clutch layup's ball down low and back up) their
+	// In a game: finishes that go the way a filmed one does play it (a scoop
+	// or a clutch layup too, where one goes its way), those none does their
 	// own keys; and through each filmed one the ball as drawn never jumps.
 	test("played in a game, the ball in his hand", { timeout: 120_000 }, () => {
 		const { tl } = compile("film", 90);
 		const film = new Map<string, number>();
-		const own = new Map<string, number>();
 		let worst = 0;
 		for (const tr of tl.tracks.values()) {
 			for (const a of tr.acts) {
@@ -208,12 +207,11 @@ describe("finishes at the rim from film", () => {
 					continue;
 				}
 				const mid = evalPlayer(tl, tr.pid, a.t0 + (a.t1 - a.t0) * 0.45);
-				const tally = mid.keys ? film : own;
-				const kind = a.rim ? "a dunk" : mid.anim;
-				tally.set(kind, (tally.get(kind) ?? 0) + 1);
 				if (!mid.keys) {
 					continue;
 				}
+				const kind = a.rim ? "a dunk" : mid.anim;
+				film.set(kind, (film.get(kind) ?? 0) + 1);
 				let was = drawn(tl, a.t0);
 				for (let t = a.t0 + 16; t <= a.t1; t += 16) {
 					const now = drawn(tl, t);
@@ -227,7 +225,6 @@ describe("finishes at the rim from film", () => {
 		}
 		expect(film.get("layup") ?? 0).toBeGreaterThan(0);
 		expect(film.get("a dunk") ?? 0).toBeGreaterThan(0);
-		expect(film.has("scoop") || film.has("layupClutch")).toBe(false);
 		expect(worst).toBeLessThan(1);
 	});
 });

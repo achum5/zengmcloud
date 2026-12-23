@@ -3,6 +3,7 @@ import type { CourtTimeline } from "../director.ts";
 import { onFeetAt } from "../evaluate.ts";
 import { stunnedAt, timeoutRoarAt } from "../scene.ts";
 import { COURT3D_SPEEDS } from "../setting.ts";
+import { type ArenaSound, arenaSoundOf } from "./arena.ts";
 import type { Slot, SoundEra } from "./bank.ts";
 import {
 	ballIn,
@@ -30,7 +31,7 @@ import {
 	type SoundFilm,
 	type SoundScore,
 } from "./mix.ts";
-import { lineMicsAt, micGain, micsAt } from "./mics.ts";
+import { lifeAt, lineMicsAt, micGain, micsAt } from "./mics.ts";
 import { musicAt, noMusic, riffsOf } from "./music.ts";
 
 // THE GAME'S SOUND, WORKED OUT: each frame, as the picture is drawn, the
@@ -209,6 +210,7 @@ export const placeOf = (
 export class SoundScorer {
 	private readonly night: CrowdNight;
 	private readonly era: SoundEra;
+	private readonly arena: ArenaSound;
 	// The building's sounds have its organist's riffs (see riffsOf).
 	private readonly organ: boolean;
 	private tl: CourtTimeline | undefined;
@@ -233,12 +235,14 @@ export class SoundScorer {
 	constructor(night: CrowdNight, era: SoundEra = "system", organ = true) {
 		this.night = night;
 		this.era = era;
+		this.arena = arenaSoundOf(night.arena);
 		this.organ = organ;
 		this.score = {
 			at: 0,
 			level: 0,
 			mics: 0,
 			line: 0,
+			life: 1,
 			tune: noMusic(),
 			held: true,
 			on: false,
@@ -331,7 +335,9 @@ export class SoundScorer {
 			HORNS.has(c.kind) ? HORN_BUS : FLOOR_BUS,
 			!!c.fine,
 			c.pid === undefined
-				? 1
+				? c.kind === "horn"
+					? this.arena.horn
+					: 1
 				: voice
 					? voiceOf(c.pid)
 					: c.kind === "squeak"
@@ -403,7 +409,7 @@ export class SoundScorer {
 		}
 		// The organist: a riff into a long dead ball.
 		if (this.organ) {
-			const riffs = riffsOf(tl, this.era);
+			const riffs = riffsOf(tl, this.era, this.arena);
 			for (; this.riff < riffs.length && riffs[this.riff]! < to; this.riff++) {
 				const r = riffs[this.riff]!;
 				if (r < from || rate > ANY_MOST) {
@@ -437,7 +443,7 @@ export class SoundScorer {
 			}
 		}
 		this.reaction = lo;
-		const riffs = riffsOf(tl, this.era);
+		const riffs = riffsOf(tl, this.era, this.arena);
 		this.riff = riffs.findIndex((r) => r >= t);
 		if (this.riff < 0) {
 			this.riff = riffs.length;
@@ -471,7 +477,8 @@ export class SoundScorer {
 		sc.level = crowdLevelAt(tl, t, this.night);
 		sc.mics = micsAt(tl, t);
 		sc.line = lineMicsAt(crowdOf(tl).lines, t);
-		sc.tune = musicAt(tl, t, this.era);
+		sc.life = lifeAt(tl, t);
+		sc.tune = musicAt(tl, t, this.era, this.arena);
 		sc.on = on;
 		sc.held = !on || rate <= 0;
 		if (sc.held) {
@@ -511,7 +518,8 @@ export class SoundScorer {
 				level: crowdLevelAt(tl, t, this.night),
 				mics: micsAt(tl, t),
 				line: lineMicsAt(crowdOf(tl).lines, t),
-				tune: musicAt(tl, t, this.era),
+				life: lifeAt(tl, t),
+				tune: musicAt(tl, t, this.era, this.arena),
 			});
 		}
 		this.n = 0;

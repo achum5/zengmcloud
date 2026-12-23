@@ -19,19 +19,18 @@ export type MoveSeg = {
 };
 export type Moves = Map<number, MoveSeg[]>;
 
-// The game so far's, and a part's from when each man's is its own (`own`,
-// see parts.ts's mergeCourt).
+// The game so far's, and a part's from when it takes over (`c`: see parts.ts's
+// mergeCourt).
 export const joinedMoves = (
 	a: Moves | undefined,
 	b: Moves | undefined,
-	ownOf: (pid: number) => number,
+	c: number,
 ): Moves | undefined => {
 	if (!a || !b) {
 		return undefined;
 	}
 	const out: Moves = new Map();
 	for (const pid of new Set([...a.keys(), ...b.keys()])) {
-		const c = ownOf(pid);
 		const segs = [
 			...(a.get(pid) ?? [])
 				.filter((s) => s.lo < c)

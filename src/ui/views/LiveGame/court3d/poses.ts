@@ -21880,6 +21880,7 @@ export const holdBall = (
 			yaw: -p.yaw,
 			...(p.land ? { land: { ...p.land, s: -p.land.s } } : {}),
 			...(p.lifted ? { lifted: { ...p.lifted, s: -p.lifted.s } } : {}),
+			...(p.landed ? { landed: { ...p.landed, s: -p.landed.s } } : {}),
 		});
 		const q1: Posed = feet
 			? { ...mirror(q0), feetAt: [flip(feet[1]), flip(feet[0])] }

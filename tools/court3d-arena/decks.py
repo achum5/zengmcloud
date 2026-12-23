@@ -57,7 +57,9 @@
 #     from one point on the plan to another, as "P"]; kind
 #     (the seats'; kinds [(span, first row, last, kind)] some of them
 #     another; paint [(kind, [(quarter, st, from row, to row), ...])] another
-#     between two lines drawn over the rows, from point to point round it),
+#     between two lines drawn over the rows, from point to point round it;
+#     mix {kind: [(kind, share), ...]} seats of that kind each one of these by
+#     chance: the Smoothie King Center's, of many colors),
 #     seatW (ft); stepMats [(from row, step, riser), ...] its aisles'
 #     steps, where they change on the way up; stepFace: their uprights, if
 #     not the same; gaps [(span)] no rows there;
@@ -91,7 +93,9 @@
 #     ribbon board; spots (ft): small lamps let into it (a ceiling), so far
 #     apart, a row down the middle of each of its pieces.
 #   rooms: a run of open boxes: span, D (front, back), z (floor, ceiling),
-#     every (ft), rows (of seats in front), mats, glow (the materials, in
+#     every (ft), gaps [span, ...] none there (a way through between two),
+#     cheek [(D, z), ...] what each run's end walls are out in front of it,
+#     rows (of seats in front), mats, glow (the materials, in
 #     turn, of a bar of light down each wall's front), lit (how bright its
 #     lamp), cove (how bright what lights its ceiling), lamps (how many
 #     along it: a long one's).
@@ -153,6 +157,7 @@
 #   lamps: a lamp at stations (a bar's, a wall lit from in front): at, D, z,
 #     lit (its share of a suite's).
 import math
+import random
 
 QUARTERS = ("fl", "fr", "nl", "nr")
 
@@ -700,6 +705,7 @@ def build(k, spec):
             aisles = kept
 
             paint = [(kd, [(at(q, st) % L, lo, hi) for q, st, lo, hi in pts]) for kd, pts in dk.get("paint", ())]
+            mix = dk.get("mix")
             prev = []
             for r in range(rows):
                 rr = row_runs(r)
@@ -816,7 +822,7 @@ def build(k, spec):
                 a, b = ends(Dm)
                 pad = feet_to_u(a, d_(Dm), dk.get("pad", 0.6)) if edge else 0.0
                 for k0, k1, kd in styles(dk, r, region, a + pad, b - pad):
-                    seat_run(k0, k1, d_(D[r + 1] - 1.1), z, hs, painted(paint, r, kind) if paint and not kd else kd or kind, dk.get("seatW", SW))
+                    seat_run(k0, k1, d_(D[r + 1] - 1.1), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind) if mix and (kd or kind) in mix else kd or kind, dk.get("seatW", SW))
             # The aisles' handrails, up the middle.
             if dk.get("handrails", True):
                 for a in aisles:
@@ -825,9 +831,10 @@ def build(k, spec):
                         if len(rows_) < 3:
                             continue
                         pts = [P(line(D[r] + rd / 2, a), d_(D[r] + rd / 2), Z[r] + 2.9) for r in (rows_[0], rows_[-1])]
-                        pipe(RAILS, pts[0], pts[1], 0.07, 4)
+                        rm = dk.get("railMat", RAILS)
+                        pipe(rm, pts[0], pts[1], 0.07, 4)
                         for r, p in zip((rows_[0], rows_[-1]), pts):
-                            pipe(RAILS, (p[0], p[1], Z[r]), p, 0.06, 4)
+                            pipe(rm, (p[0], p[1], Z[r]), p, 0.06, 4)
             for u, hu, w, q in ways:
                 way(dk, u, hu, w, q, D, Z)
             for u, hu, p in pens:
@@ -870,6 +877,16 @@ def build(k, spec):
                 if a[1] + (b[1] - a[1]) * f <= r + 0.5 < a[2] + (b[2] - a[2]) * f:
                     own = k_
             return own
+
+        return kd
+
+    def mixed(mix, r, kind):
+        # (mix: seats of many colors, no two alike in a row's order - each its
+        # own by chance, the same every time.)
+        kds, ws = zip(*mix[kind])
+
+        def kd(u):
+            return random.Random(f"{r} {u % L:.3f}").choices(kds, ws)[0]
 
         return kd
 
@@ -1015,6 +1032,8 @@ def build(k, spec):
         if ztop - sign > zc + 0.05:
             fc(accent, (-hw, D1, zc), (hw, D1, zc), (hw, D1, ztop - sign), (-hw, D1, ztop - sign))
         fc(w.get("signMat", "fascia"), (-hw, D1, ztop - sign), (hw, D1, ztop - sign), (hw, D1, ztop), (-hw, D1, ztop))
+        if w.get("lit"):
+            fc(w["lit"], (-hw + 0.2, D1 - 0.1, ztop - sign + 0.2), (hw - 0.2, D1 - 0.1, ztop - sign + 0.2), (hw - 0.2, D1 - 0.1, ztop - 0.2), (-hw + 0.2, D1 - 0.1, ztop - 0.2))
         fc("black", (-hw, D1, ztop), (hw, D1, ztop), (hw, D1 + 0.4, ztop), (-hw, D1 + 0.4, ztop))
         for zz in (1.5, 3.0):
             pipe(RAILS, pt(-hw, D1 + 0.3, Z[r1] + zz), pt(hw, D1 + 0.3, Z[r1] + zz), 0.07, 4)
@@ -1181,8 +1200,16 @@ def build(k, spec):
                     zm, m = z0 + min(3.4, (zc - z0) * 0.6), rm.get("ends", wall) if j in (0, n) else wall
                     side_poly(m, e, [(d_(Dc + 0.6), z0 - 1.5), (d_(D1), z0 - 1.5), (d_(D1), zm), (d_(Dc + 0.6), zm)])
                     side_poly(m, e, [(d_(Dc + 0.6), zm), (d_(D1), zm), (d_(D1), zc), (d_(Dc + 0.6), zc)])
+                    if j in (0, n) and rm.get("cheek"):
+                        # (Beside a way through: its other side, in the room.)
+                        ei = e + feet_to_u(e, d_(Dc), 0.7) * (1 if j == 0 else -1)
+                        side_poly(wall, ei, [(d_(Dc + 0.6), z0 - 1.5), (d_(D1), z0 - 1.5), (d_(D1), zm), (d_(Dc + 0.6), zm)])
+                        side_poly(wall, ei, [(d_(Dc + 0.6), zm), (d_(D1), zm), (d_(D1), zc), (d_(Dc + 0.6), zc)])
+                    if j in (0, n) and rm.get("cheek"):
+                        # (It runs on out to the front, beside a way through.)
+                        side_poly(m, e, [(d_(De), ze) for De, ze in rm["cheek"]])
                     if post:
-                        h = feet_to_u(e, d_(Dc), rm.get("postW", 0.7))
+                        h = about(e, Dc, rm.get("postW", 0.7))[1]
                         # (In three, corners up its middle: as the walls.)
                         k["bands"](post, [e - h, e + h], d_(Dc + 0.5), z0 - 1.5, d_(Dc + 0.5), zc, 3)
                 for j in range(n):
