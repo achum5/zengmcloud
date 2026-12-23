@@ -2187,3 +2187,229 @@ PHILADELPHIA = {
     },
 }
 ARENAS["philadelphia"] = PHILADELPHIA
+
+
+# UNITED CENTER, Chicago (its board of 2019, its top level as it was rebuilt for
+# 2025), measured (2026-12-22) off its seat views, whose places are known
+# exactly, and checked for size against four real photos solved together with
+# its three ribbon boards: the views are the right size across and a tenth too
+# tall, so every height here is taken down by it. 101 and 122 are the scorer's
+# table's side (the far one here), 106 and 309 the right end, 111 and 112 the
+# near side, under the press box.
+#   A stadium's shape: every row and ring round the same two half circles, the
+# middles of them 154 ft apart along the court and 38 across. A lower bowl of 18
+# rows, a way out to the floor cut into each of its corners and a landing for
+# wheelchairs over it; a ring of suites; the 200s, 8 rows; a second ring of
+# suites; the 300s, 15 rows - 10 on the near side, the press box in the place of
+# the rest; and over their last rows a top level hung out all the way round,
+# its ceiling turned down at its front in a ring of pale slanted panels. A
+# ribbon board along the front of each of the upper three. Sand-colored concrete,
+# black steel over it all.
+_CHI_LOW = {"front": 17.3, "rd": 2.98, "z0": 2.65, "rise": (0.85, 0.016)}
+_CHI_MID = {"front": 82.0, "rd": 2.75, "z0": 31.5, "rise": 1.57}
+_CHI_UP = {"front": 109.8, "rd": 2.82, "z0": 57.0, "rise": 1.72}
+_CHI_BACK = _CHI_UP["front"] + 15 * _CHI_UP["rd"]
+_CHI_TOP = _CHI_UP["z0"] + 14 * _CHI_UP["rise"]
+# The near side's 300s: how many rows, how far out and how high behind them.
+_CHI_PRESS = ("side", C(75), "near")
+_CHI_PD = _CHI_UP["front"] + 10 * _CHI_UP["rd"]
+_CHI_PZ = _CHI_UP["z0"] + 9 * _CHI_UP["rise"]
+# The ways out to the floor, a corner each: from the first to the second along
+# the path.
+_CHI_WAYS = {"fl": (55.0, 70.0), "fr": (70.0, 55.0), "nr": (55.0, 70.0), "nl": (70.0, 55.0)}
+_CHI_SIDES = [("from", "fl", C(70), "fr", C(70)), ("from", "nr", C(70), "nl", C(70))]
+# The building's name along the top board's line, a sign at each end in the
+# board's place, a little to the far side (the signs themselves are the
+# board's: see scoreboard.py).
+_CHI_SIGNS = [("from", "nl", E(6), "fl", C(10.2)), ("from", "fr", C(10.2), "nr", E(6))]
+_CHI_200 = [S(0), S(36), S(73), C(77), C(62), C(46.2), C(29.9), C(16), E(17)]
+_CHI_300 = [S(0), S(36), S(73), C(76.8), C(60.8), C(14.7), E(18)]
+# The slanted panels' joints, the dark square in each one's middle between.
+_CHI_JOINTS = [S(15.4), S(46), *(C(v) for v in (90, 73.4, 56.8, 40.2, 23.6, 7)), E(0)]
+_CHI_SQUARES = [S(0), S(30.7), S(61.4), *(C(v) for v in (81.7, 65.1, 48.5, 31.9, 15.3)), E(16)]
+
+
+def _chi_panels():
+    """The slanted panels, with the dark joints and squares let into them (not
+    laid on them: they'd shade the panels round them), and the ceiling behind,
+    all of them in the same lengths so that they meet."""
+    a, b = (116.5, 102.0), (107.0, 112.0)
+    at = lambda f: (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)
+    joints = [("at", s, 0.5) for s in _CHI_JOINTS]
+    squares = [("at", s, 2.6) for s in _CHI_SQUARES]
+    out = []
+    for pts, joint, square in (
+        ([(134.8, 103.0), a], "panel", "panel"),
+        ([a, at(0.32)], "black", "panel"),
+        ([at(0.32), at(0.68)], "black", "black"),
+        ([at(0.68), b], "black", "panel"),
+    ):
+        out.append({"span": ("ring",), "mat": "panel", "pts": pts, "gaps": joints + squares})
+        out += [{"span": sp, "mat": m, "pts": pts} for sps, m in ((joints, joint), (squares, square)) for sp in sps]
+    return out
+
+
+CHICAGO = {
+    "SIDE_BACK": 17.3,
+    "END_BACK": 53.3,
+    "RC": 23.3,
+    "WALL": "plain",
+    "SEAT": "#5a1218",
+    "PLASTER": "#9c8a73",
+    "PANEL": "#ddd8d2",
+    "TRIM": "#b3101f",
+    "COLUMN": "#cfcac2",
+    "SUITE_WALL": "#a58c6c",
+    "SLAB": "#857d72",
+    "RISER_L": "#766b5f",
+    "STEPS": "#958976",
+    "CREAM": "#a08d75",
+    "TRUSS_GRID": True,
+    "TRUSS_GRID_Y": 60.0,
+    "TRUSS_PANEL": 24.0,
+    "ROOF_Z": 156.0,
+    "CATWALK_Z": 108.0,
+    "FLOOR_RING": True,
+    # (Banners: across the left end, in over its floor seats, where two photos
+    # have them.)
+    "BANNERS_BACK": 92.0,
+    "BANNERS_END": -49.0,
+    "BANNERS_LONG": 150.0,
+    "DECKS": {
+        "at": {"ribbon": 80.8, "ribbons": [(30.4, 32.8), (54.6, 57.2)], "upper": (109.8, 57.0), "top": (_CHI_BACK, _CHI_TOP)},
+        "aisleW": 4.0,
+        "decks": [
+            # The lower bowl.
+            {
+                "span": ("ring",), "front": _CHI_LOW["front"], "rows": 18, "rd": _CHI_LOW["rd"], "z0": _CHI_LOW["z0"], "rise": _CHI_LOW["rise"], "seatW": 1.9, "kind": "lower",
+                "mats": ("slab", "riserL", "concreteL"), "wall": "slab", "accent": "plaster",
+                "aisles": [*({"at": s, "rows": (0, 11)} for s in (S(0), S(34.3), S(68.6), C(28.5), E(12.5))), {"at": C(46), "rows": (15, 18)}],
+                "ways": [
+                    {"at": [S(0), S(34.3), S(68.6), E(12.5)], "w": 5.5, "rows": (11, 17), "door": 7.2, "h0": 1.6, "h1": 1.6, "stairs": (-1, 1), "stairW": 3.0},
+                    {"at": [C(61.5)], "w": 5.5, "rows": (11, 17), "door": 7.2, "h0": 1.6, "h1": 1.6, "stairs": (-1,), "stairW": 3.0},
+                    {"at": [C(28.5)], "w": 5.5, "rows": (11, 17), "door": 7.2, "h0": 1.6, "h1": 1.6, "stairs": (1,), "stairW": 3.0},
+                ],
+                "pens": [
+                    {"from": C(58.6), "to": C(31.4), "rows": (11, 15), "wall": "plaster", "lip": 0.6},
+                    {"from": C(70), "to": C(55), "rows": (6, 8), "wall": "panel", "lip": 0.5},
+                ],
+                "cuts": [{"q": q, "rows": (0, 6), "a": [(17.3, C(a))], "b": [(17.3, C(b))]} for q, (a, b) in _CHI_WAYS.items()],
+            },
+            # The 200s.
+            {
+                "span": ("ring",), "front": _CHI_MID["front"], "rows": 8, "rd": _CHI_MID["rd"], "z0": _CHI_MID["z0"], "rise": (_CHI_MID["rise"], 0.0), "kind": "upper", "seatW": 1.95,
+                "foot": 31.3, "wall": None, "mats": ("slab", "riserL", "concreteL"), "accent": "plaster",
+                "aisles": [{"at": s, "rows": (0, 3)} for s in _CHI_200],
+                "ways": [{"at": _CHI_200, "w": 5.5, "rows": (3, 8), "door": 7.4, "h0": 1.6, "h1": 1.6, "stairs": (-1, 1), "stairW": 2.8}],
+            },
+            # The 300s.
+            {
+                "span": ("ring",), "front": _CHI_UP["front"], "rows": 15, "rd": _CHI_UP["rd"], "z0": _CHI_UP["z0"], "rise": (_CHI_UP["rise"], 0.0), "kind": "upper", "seatW": 1.95,
+                "foot": 56.8, "wall": None, "mats": ("slab", "riserL", "concreteL"), "accent": "plaster",
+                "short": [(_CHI_PRESS, 10)],
+                "aisles": [*({"at": s, "rows": (7, 15)} for s in _CHI_300), {"at": C(46), "rows": (0, 15)}, {"at": C(27.7), "rows": (0, 15)}],
+                "ways": [
+                    {"at": _CHI_300, "w": 5.5, "rows": (1, 7), "door": 7.4, "h0": 1.6, "h1": 1.6, "stairs": (-1, 1), "stairW": 2.8},
+                    {"at": [C(41.5), C(32)], "w": 13.0, "rows": (1, 6), "door": 7.4, "h0": 1.6, "h1": 1.6, "stairs": ()},
+                ],
+                "pens": [{"from": C(44.4), "to": C(29.2), "rows": (6, 8), "wall": "plaster", "lip": 0.6}],
+            },
+            # The top level's one row, behind its rail.
+            {
+                "span": ("ring",), "front": 131.6, "rows": 1, "rd": 3.2, "z0": 93.7, "rise": (0.0, 0.0), "kind": "dark", "seatW": 2.1, "foot": 93.6, "wall": None,
+                "mats": ("slab", "riserL", "concreteL"), "handrails": False, "aisles": _CHI_JOINTS,
+            },
+        ],
+        "rooms": [
+            # The suites, two rings of them.
+            {"span": ("ring",), "D": (71.4, 91.0), "z": (22.2, 30.0), "every": 17.0, "rows": 2, "step": 0.7, "mats": ("suiteWall", "suiteWall", "column"), "lights": 3, "lit": 1.5, "ceilD": 82.0},
+            {"span": ("ring",), "D": (105.4, 122.0), "z": (46.4, 54.2), "every": 17.0, "rows": 1, "step": 0.6, "mats": ("suiteWall", "suiteWall", "column"), "lights": 3, "lit": 1.5, "ceilD": 109.0},
+            # The press box, open in front.
+            {"span": _CHI_PRESS, "D": (_CHI_PD + 0.8, 157.0), "z": (76.4, 90.6), "every": 34.0, "rows": 0, "mats": ("panel", "plaster", "column"), "ceil": "cream", "lights": 2, "lit": 0.25, "counter": False},
+            # The top level's.
+            {"span": ("ring",), "D": (134.8, 152.0), "z": (93.8, 103.0), "every": 22.0, "rows": 0, "mats": ("panel", "suiteWall", "column"), "ceil": "cream", "lights": 2, "lit": 0.6},
+        ],
+        "strips": [
+            # In front of the lower bowl: a low wall, red along its top, open
+            # at each aisle; round the corners a white rail.
+            *(
+                {"span": sp, "mat": m, "pts": p, "gaps": [("at", s, 2.0) for s in (S(0), S(34.3), S(68.6))]}
+                for sp in _CHI_SIDES
+                for m, p in (("slab", [(17.2, 0.0), (17.2, 3.7)]), ("trim", [(17.2, 3.7), (17.7, 3.7)]), ("slab", [(17.7, 3.7), (17.7, 2.6)]))
+            ),
+            {"span": ("corner", C(33), C(55)), "mat": "slab", "pts": [(17.25, 2.6), (17.3, 2.66)], "rail": 3.0, "railMat": "alum"},
+            # Behind the lower bowl: the suites' front.
+            {"span": ("ring",), "mat": "riserL", "pts": [(70.95, 19.0), (70.95, 22.6), (70.4, 22.6)]},
+            {"span": ("ring",), "mat": "slab", "pts": [(70.4, 22.6), (70.4, 24.1), (71.3, 24.1), (71.3, 20.8)]},
+            # Behind the 200s: the second ring's.
+            {"span": ("ring",), "mat": "riserL", "pts": [(104.05, 42.4), (104.05, 46.0), (104.6, 46.0)]},
+            {"span": ("ring",), "mat": "slab", "pts": [(104.6, 46.0), (104.6, 47.8), (105.4, 47.8), (105.4, 45.6)]},
+            # The boards along the front of the two decks, a rail over each.
+            *(
+                {"span": ("ring",), "mat": m, "pts": p, **more}
+                for D, z, back, zt in ((80.8, 30.4, 82.0, 31.5), (108.2, 54.6, 109.8, 57.0))
+                for m, p, more in (
+                    ("cream", [(back + 1.0, z - 0.4), (D, z - 0.4), (D, z)], {}),
+                    ("ribbon", [(D, z), (D, z + 2.6)], {}),
+                    ("fascia", [(D, z + 2.6), (D, z + 2.8), (D + 0.7, z + 2.8), (D + 0.7, zt), (back, zt)], {}),
+                )
+            ),
+            # Behind the 300s: a wall up to the level over them, the underside
+            # of that.
+            *(
+                {"span": sp, "mat": "plaster", "pts": [(_CHI_BACK, _CHI_TOP - 0.2), (_CHI_BACK, 90.6)], "n": 2}
+                for sp in (("side", C(75), "far"), ("end", C(75)))
+            ),
+            # (Its lamps clear of where its light is worked out.)
+            {"span": ("ring",), "mat": "cream", "pts": [(130.0, 90.6), (157.0, 90.6)], "n": 4},
+            *({"span": ("at", s, 0.45), "mat": "suiteLight", "pts": [(D, 90.55), (D + 0.9, 90.55)]} for s in _CHI_JOINTS + _CHI_SQUARES for D in (139.7, 146.4)),
+            # The press box's front, its desks in steps.
+            {"span": _CHI_PRESS, "mat": "panel", "pts": [(_CHI_PD, _CHI_PZ), (_CHI_PD, 77.8), (_CHI_PD + 0.8, 77.8), (_CHI_PD + 0.8, 76.4)]},
+            *(
+                {"span": _CHI_PRESS, "mat": m, "pts": p}
+                for D, z in ((143.5, 78.0), (148.5, 80.4))
+                for m, p in (("panel", [(D, 76.4), (D, z + 2.4)]), ("black", [(D, z + 2.4), (D + 1.6, z + 2.4)]), ("slab", [(D + 1.6, z), (D + 5.0, z)]))
+            ),
+            # The top level's front: its board, a low pale wall over it in
+            # lengths, a lamp between them.
+            {"span": ("ring",), "mat": "ribbon", "pts": [(130.0, 90.9), (130.0, 93.5)], "gaps": _CHI_SIGNS},
+            *({"span": sp, "mat": "black", "pts": [(130.0, 90.9), (130.0, 93.5)]} for sp in _CHI_SIGNS),
+            {"span": ("ring",), "mat": "fascia", "pts": [(130.0, 90.6), (130.0, 90.9)]},
+            {"span": ("ring",), "mat": "slab", "pts": [(130.0, 93.5), (134.8, 93.6)]},
+            {"span": ("ring",), "mat": "panel", "pts": [(130.7, 93.5), (130.7, 95.9), (131.3, 95.9), (131.3, 93.6)], "gaps": [("at", s, 2.4) for s in _CHI_JOINTS]},
+            *({"span": ("at", s, 0.35), "mat": "suiteLight", "pts": [(130.6, 94.0), (130.6, 94.7)]} for s in _CHI_JOINTS),
+            # Its ceiling, turned down and in at its front: the slanted
+            # panels.
+            *_chi_panels(),
+            {"span": ("ring",), "mat": "black", "pts": [(107.0, 112.0), (107.0, 113.0), (118.0, 117.0), (118.0, 156.0)]},
+            # The ways out: the floor on in, a lit way under the rows behind.
+            *(
+                {"span": ("corner", C(55), C(70)), "mat": m, "pts": p}
+                for m, p in (("tunnelFloor", [(17.3, 0.02), (52.0, 0.02)]), ("suiteCeil", [(35.2, 6.6), (52.0, 6.6)]), ("concourse", [(52.0, 0.0), (52.0, 6.6)]), ("panel", [(35.2, 6.6), (35.2, 8.6), (35.7, 8.6), (35.7, 7.0)]))
+            ),
+        ],
+        "walls": [
+            # The sides of the ways out, up over the rows beside them.
+            {"at": C(55), "mat": "slab", "pts": [(17.3, 0.0), (52.0, 0.0), (52.0, 6.6), (35.2, 8.6), (17.3, 3.0)]},
+            {"at": C(70), "mat": "slab", "pts": [(17.3, 0.0), (52.0, 0.0), (52.0, 6.6), (35.2, 8.6), (17.3, 3.0)]},
+            # The ends of the press box.
+            {"at": C(75), "only": ("nl", "nr"), "mat": "plaster", "pts": [(_CHI_PD, _CHI_PZ), (_CHI_BACK, _CHI_TOP), (157.0, _CHI_TOP), (157.0, 90.6), (_CHI_PD, 90.6)]},
+        ],
+        "slants": [
+            # White rails along the ways out and round the landings over them.
+            *({"from": (C(v), 17.3), "to": (C(v), 35.2), "z": ((2.9, 3.0), (8.5, 8.6)), "mat": "slab", "rail": 3.0, "railMat": "alum"} for v in (55, 70)),
+        ],
+        "blocks": [
+            # Chairs on the floor: two rows along each side; behind each
+            # basket twelve, the first four black, the rest the stands' own.
+            {"at": (47.0, 61.9), "face": 270, "w": 122.0, "rows": 2, "pitch": 2.65, "z0": 0.45, "rise": 0.45, "aisles": (-34.3, 0.0, 34.3), "aisleW": 3.6, "mats": ("panel", "slab")},
+            {"at": (47.0, -11.9), "face": 90, "w": 122.0, "rows": 2, "pitch": 2.65, "z0": 0.45, "rise": 0.45, "aisles": (-34.3, 0.0, 34.3), "aisleW": 3.6, "mats": ("panel", "slab")},
+            *(
+                {"at": (x, 25.0), "face": f, "w": 62.0, "rows": n, "pitch": 2.8, "z0": z, "rise": 0.2, "aisles": (-12.5, 12.5), "aisleW": 4.6, "kind": kd, "mats": m, "rail": (3.0, "alum") if kd == "lower" else None}
+                for f, xs in ((180, (113.0, 124.2)), (0, (-19.0, -30.2)))
+                for x, n, z, kd, m in ((xs[0], 4, 0.35, "dark", ("panel", "slab")), (xs[1], 8, 1.15, "lower", ("slab", "riserL")))
+            ),
+        ],
+    },
+}
+ARENAS["chicago"] = CHICAGO

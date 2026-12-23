@@ -144,7 +144,7 @@ const ANCHORS = [
 	// How far behind the front its banners hang (0: over the upper deck's
 	// front rows).
 	"bannersBack",
-	// Where the banners hang over the right end instead (its x), and along how
+	// Where the banners hang over an end instead (its x), and along how
 	// much of it, middle to the floor's (none: over the far side first).
 	"bannersEnd",
 	"bannersLong",
@@ -466,6 +466,24 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			concreteL: "#b9b7b1",
 		},
 		board: "bow",
+	},
+	// The United Center (opened for 1994-95; its center board is 2019's, its
+	// top level 2025's).
+	chicago: {
+		v: 1,
+		homes: [{ abbrev: "CHI", region: "Chicago", from: 1995 }],
+		colors: {
+			plaster: "#9c8a73",
+			panel: "#ddd8d2",
+			column: "#cfcac2",
+			suiteWall: "#a58c6c",
+			slab: "#857d72",
+			riserL: "#766b5f",
+			concreteL: "#958976",
+			cream: "#a08d75",
+			woodDark: "#2a211d",
+		},
+		board: "loop",
 	},
 };
 export const DEFAULT_ARENA = "garden";

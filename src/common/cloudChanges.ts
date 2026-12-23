@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1875,
+		date: "2026-12-22",
+		text: "3D games: Chicago plays in its own arena, built from real photos and seat views: the big oval scoreboard, the steep upper levels, the suites and the lit boards around the building. With real team info loaded, the real signs show too.",
+	},
+	{
 		n: 1874,
 		date: "2026-12-22",
 		text: "3D arenas: every title your team wins in the league now hangs in the rafters. With the real Team Info file, Charlotte, Memphis, Minnesota, New Orleans, Orlando and Utah were missing theirs, because the real teams have no title banner to copy.",

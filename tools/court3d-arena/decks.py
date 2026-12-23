@@ -70,10 +70,12 @@
 #     rise, aisles (from the middle), aisleW, within (none of it further out
 #     than this D: its rows cut to the stands' curve behind it), open
 #     [(rows, from, to), ...] none there; panel (a low front before each
-#     row, or the first panelRows), kind (None: no seats, only the steps).
+#     row, or the first panelRows), kind (None: no seats, only the steps),
+#     mats (its floors', its fronts'), rail (ft, material: down each side).
 #   walls: a wall across the rows at a station: at, pts [(D, z), ...], mat.
 #   slants: an upright from one (st, D) to another: from, to, z (or a z at
-#     each end), mat; rail on it (ft).
+#     each end), mat; rail on it (ft; railMat: its material, here and on a
+#     deck's or a strip's).
 #   boxes: x, y, z (from, to), mat.
 #   hung: a run of seats hung from the roof (a bridge over the stands): line
 #     [(x, y), ...] its front on the plan, side (+1 its back is to the left
@@ -518,7 +520,7 @@ def build(k, spec):
                             if lp:
                                 band(dk.get("cap", "black"), part, d_(D[r]), z1, d_(D[r] + 0.5), z1)
                         if dk.get("rail") and not r:
-                            rail(part, D[r] + 0.25, z + lip, dk["rail"])
+                            rail(part, D[r] + 0.25, z + lip, dk["rail"], dk.get("railMat", "steel"))
                 for c in cuts_:
                     # (The corners of the treads left out along a cut.)
                     if c[0][0] <= r < c[0][1]:
@@ -900,7 +902,7 @@ def build(k, spec):
                     for e in (run[0], run[-1]):
                         side_poly(st["ends"], e, [(d_(D), z) for D, z in st["pts"]])
                 if st.get("rail"):
-                    rail(run, st["pts"][-1][0], st["pts"][-1][1], st["rail"])
+                    rail(run, st["pts"][-1][0], st["pts"][-1][1], st["rail"], st.get("railMat", "steel"))
 
     def slant_wall(sl):
         # An upright from one station and distance out to another.
@@ -910,13 +912,13 @@ def build(k, spec):
             (z0, z1), (z2, z3) = sl["z"] if isinstance(sl["z"][0], tuple) else (sl["z"], sl["z"])
             acc(sl["mat"]).poly([(a[0], a[1], z0), (b[0], b[1], z2), (b[0], b[1], z3), (a[0], a[1], z1)])
             if sl.get("rail"):
-                h = sl["rail"]
+                h, rm = sl["rail"], sl.get("railMat", "steel")
                 for f in (0.5, 1.0):
-                    pipe("steel", (a[0], a[1], z1 + h * f), (b[0], b[1], z3 + h * f), 0.07, 4)
+                    pipe(rm, (a[0], a[1], z1 + h * f), (b[0], b[1], z3 + h * f), 0.07, 4)
                 n = max(1, int(math.hypot(b[0] - a[0], b[1] - a[1]) / 7.0))
                 for i in range(n + 1):
                     x, y, z = [p + (q_ - p) * i / n for p, q_ in ((a[0], b[0]), (a[1], b[1]), (z1, z3))]
-                    pipe("steel", (x, y, z), (x, y, z + h), 0.06, 4)
+                    pipe(rm, (x, y, z), (x, y, z + h), 0.06, 4)
 
     def uprights(po):
         for st in po["at"]:
@@ -950,6 +952,7 @@ def build(k, spec):
         z0, rise = bl.get("z0", 0.0), bl.get("rise", 0.0)
         cuts = [(c, bl.get("aisleW", 3.6) / 2) for c in bl.get("aisles", ())]
         pn = bl.get("panel")
+        top, front = bl.get("mats", ("tread", "riser"))
         if bl.get("within"):
             within(bl, q3, w, rows, pitch, z0, rise, cuts, (fx, fy), (ax, ay))
             return
@@ -959,10 +962,10 @@ def build(k, spec):
             pieces = k["runs_x"](-w / 2, w / 2, cuts, 12.0)
             if z > 0.02:
                 for a0, a1, _ in pieces:
-                    face("tread", [q3(a0, b0, z), q3(a1, b0, z), q3(a1, b1, z), q3(a0, b1, z)], (0, 0, 1))
-                    face("riser", [q3(a0, b0, z - rise if r else 0.0), q3(a1, b0, z - rise if r else 0.0), q3(a1, b0, z), q3(a0, b0, z)], (fx, fy, 0))
+                    face(top, [q3(a0, b0, z), q3(a1, b0, z), q3(a1, b1, z), q3(a0, b1, z)], (0, 0, 1))
+                    face(front, [q3(a0, b0, z - rise if r else 0.0), q3(a1, b0, z - rise if r else 0.0), q3(a1, b0, z), q3(a0, b0, z)], (fx, fy, 0))
                 for a0, s in ((-w / 2, -1), (w / 2, 1)):
-                    face("riser", [q3(a0, b0, 0), q3(a0, b1, 0), q3(a0, b1, z), q3(a0, b0, z)], (ax * s, ay * s, 0))
+                    face(front, [q3(a0, b0, 0), q3(a0, b1, 0), q3(a0, b1, z), q3(a0, b0, z)], (ax * s, ay * s, 0))
             for a0, a1, gap in _merge(pieces):
                 if gap:
                     continue
@@ -982,8 +985,18 @@ def build(k, spec):
                     x, y, _ = q3(a, b1 - 1.0, 0)
                     seats.append((x, y, z + 1.45, fx, fy, bl.get("kind", "dark")))
         ztop = z0 + (rows - 1) * rise
+        if bl.get("rail"):
+            # (One down each side of it.)
+            h, rm = bl["rail"]
+            for a0 in (-w / 2, w / 2):
+                a, b = q3(a0, 0.3, z0), q3(a0, rows * pitch, ztop)
+                for f in (0.5, 1.0):
+                    pipe(rm, (a[0], a[1], a[2] + h * f), (b[0], b[1], b[2] + h * f), 0.07, 4)
+                for i in range(5):
+                    x, y, z = [p + (q_ - p) * i / 4 for p, q_ in zip(a, b)]
+                    pipe(rm, (x, y, z), (x, y, z + h), 0.06, 4)
         if ztop > 0.02:
-            face("riser", [q3(-w / 2, rows * pitch, 0), q3(w / 2, rows * pitch, 0), q3(w / 2, rows * pitch, ztop), q3(-w / 2, rows * pitch, ztop)], (-fx, -fy, 0))
+            face(front, [q3(-w / 2, rows * pitch, 0), q3(w / 2, rows * pitch, 0), q3(w / 2, rows * pitch, ztop), q3(-w / 2, rows * pitch, ztop)], (-fx, -fy, 0))
 
     def within(bl, q3, w, rows, pitch, z0, rise, cuts, f, a_):
         # A block whose rows are cut to a curve behind them: each row's floor

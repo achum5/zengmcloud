@@ -590,8 +590,8 @@ FAN = SPEC.get("FAN")
 # (BANNERS_BACK: how far behind the stands' front the banners hang, where that
 # is not over the upper deck's front rows.)
 BANNERS_BACK = FAN["bannersBack"] if FAN else SPEC.get("BANNERS_BACK", 0.0)
-# (BANNERS_END: they hang over the right end instead, their pipe across it at
-# this x, BANNERS_LONG of it.)
+# (BANNERS_END: they hang over an end instead - the right one, or the left -
+# their pipe across it at this x, BANNERS_LONG of it.)
 BANNERS_END = SPEC.get("BANNERS_END", 0.0)
 BANNERS_LONG = SPEC.get("BANNERS_LONG", 120.0)
 # (BANNERS_END_Z: that pipe's own height, where it hangs lower than the far

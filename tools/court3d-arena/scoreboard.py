@@ -36,7 +36,8 @@
 #       ring, more out over the stands - see build_bay; rings: another's, two rings
 #       over four curved screens, a ball in the middle - see build_rings;
 #       bow: another's, two long ones bent in at the middle, two more bent out over
-#       them - see build_bow; or clocks:
+#       them - see build_bow; loop: another's, four screens round a drum between
+#       two rings - see build_loop; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -111,6 +112,8 @@ if STYLE == "round":
     PX.update(main=18, bar=22, name=20, belly=10)
 if STYLE == "rings":
     PX.update(main=18, bar=20, lower=16, name=20, ball=9)
+if STYLE == "loop":
+    PX.update(main=16.5, bar=20, name=19, lower=18)
 
 if STYLE == "bay":
     # (Its screens the biggest of all, and so many: no more pixels in all.)
@@ -118,7 +121,6 @@ if STYLE == "bay":
 
 if STYLE == "bow":
     PX.update(main=14.4, name=13)
-
 
 def hexrgb(h, a=1.0):
     h = h.lstrip("#")
@@ -419,11 +421,11 @@ def skins_for(foot, long, end, corner):
     return [long if facing(foot, i) == "long" else end if facing(foot, i) == "end" else corner for i in range(len(foot))]
 
 
-def screens_of(foot, skins, h, kind, repeat=1, offset=0):
+def screens_of(foot, skins, h, kind, repeat=1, offset=0, px=None):
     """Each region the sides show, its size: the longest run of it (each run
     of a region shows the whole of its picture)."""
     for reg, ln in run_lengths(foot, skins, repeat, offset).items():
-        region(reg, ln - 2 * RECESS, h, kind)
+        region(reg, ln - 2 * RECESS, h, kind, px)
 
 
 # ---- THE SPEAKERS: a line array - boxes hung one under another, each
@@ -1201,6 +1203,146 @@ def build_bow():
     return None, z0
 
 
+# The United Center's own (STYLE=loop), of 2019: a ring of screen right
+# round, wider along the court than across, a smaller one under it, open in its
+# middle with a screen round its inside; between them a drum of screen, and in
+# front of the drum on each of its four ways a big flat one leaning out as it
+# goes up; lamps under the upper ring's edge. Every size of it fitted at once to
+# three game photos whose cameras are solved from the court's lines,
+# 2026-12-22. And the building's name at each end of the stands, along the line
+# of the top level's board.
+#   (Rings: half as long, half as wide, how square, z from, to.)
+LOOP = {
+    "top": (35.4, 26.5, 3.1, 69.0, 76.0),
+    "low": (29.0, 21.1, 2.8, 40.2, 48.6),
+    "drum": ((25.4, 18.6), (27.2, 21.2), 3.0, 48.6, 69.8),
+    # (Each way's screen: half its width, how far out its foot and top are.)
+    "screens": {"Long": (15.3, 19.8, 22.4), "End": (15.7, 26.0, 28.1)},
+    "z": (50.8, 68.4),
+    "roof": 141.0,
+}
+# (The names: round the middle of each end's curves - see arenas.py CHICAGO -
+# how far out from it, from and to: feet across the court; z.)
+LOOP_NAME = {"half": (77.0, 19.0), "r": 135.6, "y": (-17.0, 30.0), "z": (90.95, 93.65)}
+
+
+def square_oval(a, b, n, m=48):
+    """An outline between an oval (n 2) and a box, its first corner half a
+    side to the left of the middle of the side facing the main camera."""
+    out = []
+    for i in range(m):
+        t = math.pi / 2 - 2 * math.pi * (i - 0.5) / m
+        c, k = math.cos(t), math.sin(t)
+        out.append((CX + a * math.copysign(abs(c) ** (2 / n), c), CY + b * math.copysign(abs(k) ** (2 / n), k)))
+    return out
+
+
+def build_loop():
+    m = 48
+    a, b, n, z0, z1 = LOOP["top"]
+    top = square_oval(a, b, n, m)
+    screens_of(top, ["lower"] * m, z1 - z0 - 0.16, "lower", 4, 0)
+    level(top, top, z0, z1, ["lower"] * m, top="deck", bottom="grille", lip=0.08, repeat=4, offset=-5)
+    a, b, n, z0, z1 = LOOP["low"]
+    low = square_oval(a, b, n, m)
+    # (A score on each of the four ways, its team's colors round the corners
+    # between.)
+    way = [facing_way(low, i, 10.5) for i in range(m)]
+    skins = ["cornerBar" if w is None else "bar" + w for w in way]
+    k = next(i for i in range(m) if skins[i] != skins[i - 1])
+    turn = lambda q: q[k:] + q[:k]
+    screens_of(turn(low), turn(skins), z1 - z0 - 0.16, "bar")
+    level(turn(low), turn(low), z0, z1, turn(skins), top="deck", lip=0.08, cap_bottom=False)
+    # Its middle, open from under: a dark edge, the screen round the inside,
+    # dark over it.
+    inn = [(CX + (x - CX) * 0.84, CY + (y - CY) * 0.8) for x, y in low]
+    lens = [math.dist(inn[i], inn[(i + 1) % m]) for i in range(m)]
+    for i in range(m):
+        j = (i + 1) % m
+        o = outward(low[i], low[j])
+        face([(*low[i], z0), (*low[j], z0), (*inn[j], z0), (*inn[i], z0)], "housing", (0, 0, -1))
+        face([(*inn[i], z0), (*inn[j], z0), (*inn[j], z0 + 0.5), (*inn[i], z0 + 0.5)], "bezel", (-o[0], -o[1], 0))
+    for g in range(4):
+        # (Read from inside it: the other way round.)
+        run = [(g * (m // 4) + t - 5) % m for t in range(m // 4)][::-1]
+        total, at = sum(lens[i] for i in run), 0.0
+        for i in run:
+            j = (i + 1) % m
+            o = outward(low[i], low[j])
+            u0, u1 = at / total, (at + lens[i]) / total
+            at += lens[i]
+            SIDES.append((face([(*inn[j], z0 + 0.5), (*inn[i], z0 + 0.5), (*inn[i], z1 - 1.4), (*inn[j], z1 - 1.4)], "screen", (-o[0], -o[1], 0), uvs=[(u0, 1), (u1, 1), (u1, 0), (u0, 0)]), "lower"))
+    face([(*q, z1 - 1.4) for q in inn], "grille", (0, 0, -1))
+    # The drum.
+    (a0, b0), (a1, b1), n, z0, z1 = LOOP["drum"]
+    lo, hi = square_oval(a0, b0, n, m), square_oval(a1, b1, n, m)
+    skins = ["cornerMain" if facing_way(lo, i, 13.0) is None else None for i in range(m)]
+    k = next(i for i in range(m) if skins[i] != skins[i - 1])
+    screens_of(turn(lo), turn(skins), z1 - z0 - 0.1, "main", px=10)
+    level(turn(lo), turn(hi), z0, z1, turn(skins), lip=0.05, cap_top=False, cap_bottom=False, other="bezel")
+    # The big screens, each a slab leaning out, on arms to the drum.
+    z0, z1 = LOOP["z"]
+    for ox, oy in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        reg = "Long" if oy else "End"
+        w, d0, d1 = LOOP["screens"][reg]
+        rx, ry = oy, -ox
+        P = lambda u, d, z: (CX + ox * d + rx * u, CY + oy * d + ry * u, z)
+        lean = (d1 - d0) / (z1 - z0)
+        out = (ox, oy, -lean)
+        pts = [P(-w, d0, z0), P(w, d0, z0), P(w, d1, z1), P(-w, d1, z1)]
+        back = [P(-w, d0 - 0.8, z0), P(w, d0 - 0.8, z0), P(w, d1 - 0.8, z1), P(-w, d1 - 0.8, z1)]
+        ins = lambda u, t: P(u * (w - 0.15), d0 + (d1 - d0) * t + 0.03, z0 + (z1 - z0) * t + 0.01)
+        region("main" + reg, 2 * w - 0.3, math.hypot(z1 - z0, d1 - d0) - 0.3, "main")
+        SIDES.append((face([ins(-1, 0.01), ins(1, 0.01), ins(1, 0.99), ins(-1, 0.99)], "screen", out, uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "main" + reg))
+        face(pts, "bezel", out)
+        face(back, "housing", (-ox, -oy, lean))
+        for i, o in ((0, (0, 0, -1)), (1, (rx, ry, 0)), (2, (0, 0, 1)), (3, (-rx, -ry, 0))):
+            j = (i + 1) % 4
+            face([pts[i], pts[j], back[j], back[i]], "housing", o)
+        # The lamps over it, under the ring's edge.
+        a, b, _, zt, _ = LOOP["top"]
+        for u in (-0.75, 0.0, 0.75):
+            x, y, _ = P(u * w, (b if oy else a) - 2.2, 0)
+            box((x - 0.7, y - 0.7, zt - 0.6), (x + 0.7, y + 0.7, zt), "plate")
+    # What it hangs from: a truss on it, its cables up to the roof's.
+    a, b, n, _, zt = LOOP["top"]
+    truss(square_oval(a * 0.72, b * 0.72, n, 16), zt + 0.02)
+    for sx in (-1, 1):
+        for sy in (-1, 0, 1):
+            x, y = CX + sx * a * 0.5, CY + sy * b * 0.5
+            box((x - 0.9, y - 0.7, zt + 2.2), (x + 0.9, y + 0.7, zt + 3.8), "cabinet")
+            for o in (-0.4, 0.4):
+                rod((x + o, y, zt + 3.8), (x + o * 2, y, LOOP["roof"]), 0.07, "cable", 4)
+    # The building's name, at each end.
+    e = LOOP_NAME
+    (hx, hy), r, (y0, y1), (za, zb) = e["half"], e["r"], e["y"], e["z"]
+    k = 14
+    ys = [y0 + (y1 - y0) * i / k for i in range(k + 1)]
+    off = lambda y: math.sqrt(max(0.0, r * r - max(0.0, abs(y - CY) - hy) ** 2))
+    for s in (-1, 1):
+        pts = [(CX + s * (hx + off(y)), y) for y in ys]
+        if s < 0:
+            pts = pts[::-1]
+        ln = [math.dist(p, q) for p, q in zip(pts, pts[1:])]
+        region("name", sum(ln), zb - za, "name")
+        at = 0.0
+        for (p, q), l in zip(zip(pts, pts[1:]), ln):
+            u0, u1 = at / sum(ln), (at + l) / sum(ln)
+            at += l
+            SIDES.append((face([(*p, za), (*q, za), (*q, zb), (*p, zb)], "screen", (-s, 0, 0), uvs=[(u0, 1), (u1, 1), (u1, 0), (u0, 0)]), "name"))
+    return low, LOOP["low"][3]
+
+
+def facing_way(foot, i, half):
+    """Which way a round outline's side faces, so far either way of the
+    middle of it: along the court's sides, its ends, or (None) between."""
+    a, b = foot[i], foot[(i + 1) % len(foot)]
+    nx, ny = outward(a, b)
+    if abs(ny) > abs(nx):
+        return "Long" if max(abs(a[0] - CX), abs(b[0] - CX)) < half else None
+    return "End" if max(abs(a[1] - CY), abs(b[1] - CY)) < half else None
+
+
 def build_tower():
     top = box_foot(22, 22, 0.6)
     ring = box_foot(25, 25, 2.2)
@@ -1805,7 +1947,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "clocks": build_clocks}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "clocks": build_clocks}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -1971,6 +2113,10 @@ CAMS = {
     "bow": ((13.4, 148.3, 55.5), (47, 25, 61), 40),
     "bowLow": ((100, 62, 8), (47, 25, 62), 62),
     "leanLow": ((68, 60, 6), (47, 25, 60), 75),
+    # The two rings': where three real photos of it were taken.
+    "loopK": ((-81.9, -44.6, 23.8), (47, 25, 58), 32),
+    "loopF": ((191.9, -39.5, 35.1), (47, 25, 58), 32),
+    "loopLow": ((60, 62, 6), (47, 25, 55), 75),
     # The left stanchion's clock, from the near side, low.
     "clock": ((-1, 38, 11), (-8.7, 25, 13), 30),
     # And from the far side, toward the right end.
@@ -2191,8 +2337,9 @@ def export_board(path):
     nv = len(pos)
     wide = nv > 65535
     # (Feet in units of 1/256 - or, a board out over the corners of the
-    # bowl, 1/128.)
-    POS = 256.0 if np.abs(np.array(pos)).max() < 120 else 128.0
+    # bowl, 1/128; out at its ends, 1/64.)
+    far = np.abs(np.array(pos)).max()
+    POS = 256.0 if far < 120 else 128.0 if far < 255 else 64.0
     p = np.array(pos) * POS
     assert np.abs(p).max() < 32767, "too big for its units"
     P = np.array(pos)

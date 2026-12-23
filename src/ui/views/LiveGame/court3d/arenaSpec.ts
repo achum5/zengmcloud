@@ -198,6 +198,19 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"GS|Golden State": GOLDEN_STATE,
 	"SF|San Francisco": GOLDEN_STATE,
 	"PHI|Philadelphia": PHILADELPHIA,
+	// Chicago's: dark red seats in black shells, black chairs on the floor and
+	// in the suites, red along the top of its low wall.
+	"CHI|Chicago": {
+		stands: {
+			seat: "#6b121b",
+			seatDark: "#17181b",
+			seatShell: "#1b1c1f",
+			trim: "#b3101f",
+			signShare: 0.03,
+			tunnelEvery: 2,
+		},
+		jumbotron: { style: "halo", board: "ring" },
+	},
 };
 
 // A school in a college building's neutral copy (see bowlData.ts
