@@ -55,7 +55,16 @@ import {
 	periodAt,
 	shotClockAt,
 } from "./clock.ts";
+import { champLook } from "./champs.ts";
 import { clipDipAt, type CourtTimeline } from "./director.ts";
+import { NO_BALL, shotOf } from "./draftStage.ts";
+import {
+	titleCam,
+	titleCast,
+	titleDipAt,
+	titleOn,
+	TITLE_AHEAD_MS,
+} from "./titleStage.ts";
 import { crewAt } from "./crew.ts";
 import { meshReady } from "./meshBody.ts";
 import { crowdFacesComing } from "./crowdFaces.ts";
@@ -176,6 +185,7 @@ import {
 	shotClockText,
 } from "./scoreBug.ts";
 import { easedAt, makeActors } from "./acting.ts";
+import { holdOn } from "./embrace.ts";
 import { tagScale } from "./nameTag.ts";
 import { makeFloorMoods } from "./mood.ts";
 import { onCard } from "./authored.ts";
@@ -225,6 +235,10 @@ const MESH_FIXED = 0.6;
 // In close on a man, the building behind him this far out of focus
 // (picture pixels - see drawFrame).
 const CLOSE_SOFT = 1.1;
+// (Held black no longer than so far into it, a title's stage being made.)
+const TITLE_MADE_MS = 1500;
+// (Its cameras this close or closer - feet across - a long lens's.)
+const TITLE_CLOSE = 16;
 // On the card, on a long lens (see gpu/focus.ts): how far it is spread, a
 // share of the picture's width.
 const FOCUS_SOFT = 0.012;
@@ -900,6 +914,13 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	let settledOnTime = 0;
 	// (Since when the players' heads with depth have waited for a cut.)
 	let headsDueAt: number | undefined;
+	// (The stage a title is presented on last drawn, and whether any of it
+	// was made ready yet.)
+	let stageFor: unknown;
+	let stageSeen = false;
+	// (The building's photographers there are.)
+	const pressHere = () =>
+		lk.crew.flatMap((m) => (m.role === "photo" ? [m.pid] : []));
 	// What is still being made for the picture - a program, the men (their
 	// first frame on the card each, a few at a time under black: see
 	// gpu/scene.ts), their heads, their faces still to come in - if
@@ -1686,6 +1707,27 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			);
 			// (For the frame rate meter: the moment worked out.)
 			evalMs += performance.now() - from;
+			// (A title won, the trophy presented: those on the stage, and
+			// nobody else - see titleStage.ts.)
+			const stage = replay ? undefined : titleOn(tl, staged.t);
+			if (stage) {
+				const on = titleCast(stage, staged.t, pressHere());
+				const n = on.men.length;
+				const acted = s.actors.act(
+					staged.t,
+					[...on.men, ...on.crew],
+					[],
+					true,
+					s.floorMoods(tl, staged.t, game.stake),
+				);
+				const crew = acted.slice(n);
+				return {
+					moment: { ...staged, players: acted.slice(0, n), ball: NO_BALL },
+					works: { states: crew, flashes: on.flashes, ballLift: 0 },
+					crew,
+					bench: [],
+				};
+			}
 			const works = workersAt(staged.t);
 			const atEase = easedAt(tl, staged.t);
 			const eased = atEase || s.actors.any();
@@ -1701,12 +1743,16 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			}
 			const n = staged.players.length;
 			const m = n + works.states.length;
-			const acted = s.actors.act(
-				staged.t,
-				[...staged.players, ...works.states, ...sat.map((q) => q.st)],
-				[staged.ball],
-				atEase,
-				s.floorMoods(tl, staged.t, game.stake),
+			// (And two of them in each other's arms, their arms round each other.)
+			const acted = holdOn(
+				s.actors.act(
+					staged.t,
+					[...staged.players, ...works.states, ...sat.map((q) => q.st)],
+					[staged.ball],
+					atEase,
+					s.floorMoods(tl, staged.t, game.stake),
+				),
+				bodyOfPid,
 			);
 			return {
 				moment: { ...staged, players: acted.slice(0, n) },
@@ -1783,16 +1829,23 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		// Over a break, a look round the building; in close on a man at the
 		// line; at the starting lineups, each man called.
-		const arenaView = replay
-			? undefined
-			: arenaAim(tl, s.t, pc.narrow, !!card && !!p.gym);
+		const stage = replay || staging ? undefined : titleOn(tl, moment.t);
+		const stageCam = stage ? titleCam(stage, moment.t, pc.narrow) : undefined;
+		const arenaView =
+			replay || stage
+				? undefined
+				: arenaAim(tl, s.t, pc.narrow, !!card && !!p.gym);
 		const closeView =
-			replay || arenaView ? undefined : closeUpAim(tl, moment, pc.narrow);
+			replay || arenaView || stage
+				? undefined
+				: closeUpAim(tl, moment, pc.narrow);
 		const view = replay
 			? undefined
 			: staging && p.authored
 				? p.authored.aim(s.t, pc.narrow, moment)
-				: (arenaView ?? closeView ?? introAim(tl, moment, pc.narrow));
+				: stageCam
+					? shotOf(stageCam.cam)
+					: (arenaView ?? closeView ?? introAim(tl, moment, pc.narrow));
 		// (What the picture is on, for the log - the game's own picture
 		// unsaid.)
 		const shotName = staging
@@ -1801,11 +1854,13 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				? "replay"
 				: arenaView
 					? arenaKindAt(tl, s.t)
-					: closeView
-						? "close-up"
-						: view
-							? "lineups"
-							: undefined;
+					: stage
+						? "trophy"
+						: closeView
+							? "close-up"
+							: view
+								? "lineups"
+								: undefined;
 		// (The timeline's time: a scene of its own keeps its own clock -
 		// see pregameShow's.)
 		const tNow = staging && p.authored ? moment.t : s.t;
@@ -1882,8 +1937,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		// (In close on a man, onto the next, and back out: straight there, a
 		// cut.)
-		if (closeView?.from !== s.closeOn) {
-			s.closeOn = closeView?.from;
+		const closeOn = stageCam?.from ?? closeView?.from;
+		if (closeOn !== s.closeOn) {
+			s.closeOn = closeOn;
 			s.snapCam = true;
 		}
 		// (The tip won, onto the game's own camera: a straight cut too, and
@@ -2031,7 +2087,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						)
 					: 0,
 			...(p.keyQuick ? { keyIn: CONDENSED_IN_MS } : {}),
-			also: clipDipAt(tl, s.t),
+			also: replay ? 0 : Math.max(clipDipAt(tl, s.t), titleDipAt(tl, s.t)),
 		});
 		darkAndPace(
 			s,
@@ -2137,7 +2193,20 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const pt = lk.paint;
 		const cr = lk;
 		const drawStart = performance.now();
-		const black = o >= 0.999 || flash >= 0.999 || s.wipe.hold === now;
+		// (Onto the stage a title is presented on: black till those up there
+		// are made ready, a few of them a frame.)
+		const making = !!stage && !!card && moment.t - stage.t0 < TITLE_MADE_MS;
+		if (making && stageFor !== stage) {
+			stageFor = stage;
+			stageSeen = false;
+		}
+		const unready = making && (!stageSeen || (gpu?.behind ?? 0) > 0);
+		if (unready) {
+			s.keyHold = now;
+			stageSeen = true;
+		}
+		const black =
+			o >= 0.999 || flash >= 0.999 || s.wipe.hold === now || unready;
 		// (The players' heads with depth, all in: put on while nothing of the
 		// men is seen, or none of them is at play - or once no cut has come
 		// this long.)
@@ -2166,9 +2235,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			bodyFor: bodyOfPid,
 			// (A scene of its own changing what somebody wears as it goes -
 			// a draft pick's cap put on: see authored.ts.)
-			lookFor: p.authored?.lookAt
-				? (pid: number) => p.authored!.lookAt!(pid, moment.t, lookOf(pid))
-				: lookOf,
+			lookFor: stage
+				? (pid: number) => champLook(pid, lookOf(pid), lk.champs[stage.side])
+				: p.authored?.lookAt
+					? (pid: number) => p.authored!.lookAt!(pid, moment.t, lookOf(pid))
+					: lookOf,
 			padColor: p.homePad,
 			lineInk: p.lineInk,
 			collegeLines: p.collegeLines,
@@ -2205,8 +2276,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			textScale: tagScale(cam.viewW, dpr / art),
 			cssPx: dpr / art,
 			tagClear: s.covers,
-			away: !!view || !!replay,
+			away: !!view || !!replay || !!stage,
 			...(closeView ||
+			(stageCam && stageCam.cam.width < TITLE_CLOSE) ||
 			shooter ||
 			(view as { close?: boolean } | undefined)?.close
 				? { soft: CLOSE_SOFT }
@@ -2220,7 +2292,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 							{
 								st,
 								body: c.body,
-								look: c.look,
+								// (The champions' coach in their shirt, as they are.)
+								look:
+									stage && st.pid === -11 - stage.side
+										? champLook(st.pid, c.look, lk.champs[stage.side], true)
+										: c.look,
 								...(c.extra ? { extra: true as const } : {}),
 							},
 						]
@@ -2243,7 +2319,23 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			// up they were not only a freeze as it did, the start was never over
 			// - see SETTLED_ON_TIME - and a phone's staging waited out all of
 			// START_HELD_MOST_MS on them, 15 s of a recap's card.)
-			...(warm || (black && !!gpu && gpu.behind > 0) ? { warm: true } : {}),
+			...(warm || unready || (black && !!gpu && gpu.behind > 0)
+				? { warm: true }
+				: {}),
+			...(tl.title &&
+			card &&
+			!staging &&
+			moment.t > tl.title.t0 - TITLE_AHEAD_MS
+				? {
+						title: {
+							stage: tl.title,
+							t: moment.t,
+							on: !!stage,
+							trophy: lk.trophyShape,
+							...(lk.titleWall ? { wall: lk.titleWall(tl.title.side) } : {}),
+						},
+					}
+				: {}),
 		};
 		// The step of detail (see detail.ts): a step up only at a quiet
 		// moment - black, the pregame, a break, a dead ball (the game clock

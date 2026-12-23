@@ -1,9 +1,11 @@
+import type { PicCanvas } from "../canvases.ts";
 import type { Neck } from "../neck.ts";
 import type { HeadCast } from "../headCast.ts";
 import {
 	CAP,
 	CAP_BAND_GLSL,
-	capPeak,
+	capReach,
+	peakOf,
 	PEAK_OUT_GLSL,
 	PEAK_UNDER,
 } from "../capGeo.ts";
@@ -970,7 +972,8 @@ type Made = {
 	fine?: Fine;
 	// His cap's peak, and his team's logo for its crown (see capGeo.ts).
 	peak?: Lod;
-	crest?: WebGLTexture;
+	// (How far out his head is, for a cap's peak to go on: see capGeo.ts.)
+	reach: Float32Array;
 	seen: number;
 	// (How big his head was drawn when last it was - the biggest first,
 	// his close-up parts come in: see headsCloseIn.)
@@ -990,6 +993,7 @@ export type HeadsGl = {
 	// (Its program, asked for with the rest - see headsOnto: undefined while
 	// still being made, null if it can't be.)
 	cap: () => Prog | null | undefined;
+	crests: WeakMap<PicCanvas, WebGLTexture>;
 	made: Map<HeadDeep, Made>;
 	frame: number;
 	// Their beards, real hair (see beard3d.ts).
@@ -1629,6 +1633,7 @@ export const headsOnto = (gl: WebGL2RenderingContext): HeadsGl | undefined => {
 				own,
 				cap: compileSoon(gl, capVert(), CAP_FRAG, LOCS),
 				beards: beardsOnto(gl),
+				crests: new WeakMap(),
 				casts: castsOnto(gl),
 				near: new Map(),
 				hairs: hairsOnto(gl),
@@ -1671,9 +1676,6 @@ const drop = (gl: WebGL2RenderingContext, m: Made) => {
 	}
 	if (m.peak) {
 		gl.deleteVertexArray(m.peak.vao!);
-	}
-	if (m.crest) {
-		gl.deleteTexture(m.crest);
 	}
 };
 // EVERY HEAD'S FINEST HAIR LET GO OF AT ONCE (see fineCards): those the
@@ -1887,6 +1889,7 @@ const make = (
 			);
 		}),
 		seen: h.frame,
+		reach: capReach(deep),
 		...(full && { full }),
 		...(far && { far }),
 		...(parts.length > 0 && { parked: new Blob(parts) }),
@@ -1897,46 +1900,60 @@ const make = (
 	if (made.parked) {
 		holdSize("heads", made.parked, made.parked.size);
 	}
-	const cap = deep.cap;
-	if (cap) {
-		const peak = capPeak(deep);
-		const vao = gl.createVertexArray();
-		gl.bindVertexArray(vao);
-		const pts = buffer(gl, peak.points);
-		const stride = HEAD_POINT * 4;
-		attrib(gl, h.prog, "aPos", pts, 3, stride, 0);
-		attrib(gl, h.prog, "aNor", pts, 3, stride, 12);
-		attrib(gl, h.prog, "aUv", pts, 4, stride, 24);
-		attrib(gl, h.prog, "aBack", pts, 1, stride, 40);
-		const idx = buffer(gl, peak.idx, gl.ELEMENT_ARRAY_BUFFER);
-		bufs.push(pts, idx);
-		made.peak = { vao, n: peak.idx.length, head: peak.idx.length };
-		if (cap.crest && cap.crest.width > 0 && cap.crest.height > 0) {
-			made.crest = gl.createTexture();
-			gl.activeTexture(gl.TEXTURE0 + UNIT);
-			gl.bindTexture(gl.TEXTURE_2D, made.crest);
-			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-			gl.texImage2D(
-				gl.TEXTURE_2D,
-				0,
-				gl.RGBA,
-				gl.RGBA,
-				gl.UNSIGNED_BYTE,
-				cap.crest,
-			);
-			gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-			gl.generateMipmap(gl.TEXTURE_2D);
-			gl.texParameteri(
-				gl.TEXTURE_2D,
-				gl.TEXTURE_MIN_FILTER,
-				gl.LINEAR_MIPMAP_LINEAR,
-			);
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-		}
-	}
 	gl.bindVertexArray(null);
 	return made;
+};
+
+// HIS CAP'S PEAK, on the card with him from when he is first in one: a draft
+// pick's in his team's from the start (see HeadDeep `cap`), a champion's
+// put on over his own hair (see HeadDrawn `cap`).
+const peakOn = (gl: WebGL2RenderingContext, h: HeadsGl, m: Made) => {
+	if (m.peak) {
+		return m.peak;
+	}
+	const peak = peakOf(m.reach);
+	const vao = gl.createVertexArray();
+	gl.bindVertexArray(vao);
+	const pts = buffer(gl, peak.points);
+	const stride = HEAD_POINT * 4;
+	attrib(gl, h.prog, "aPos", pts, 3, stride, 0);
+	attrib(gl, h.prog, "aNor", pts, 3, stride, 12);
+	attrib(gl, h.prog, "aUv", pts, 4, stride, 24);
+	attrib(gl, h.prog, "aBack", pts, 1, stride, 40);
+	const idx = buffer(gl, peak.idx, gl.ELEMENT_ARRAY_BUFFER);
+	m.bufs.push(pts, idx);
+	gl.bindVertexArray(null);
+	m.peak = { vao, n: peak.idx.length, head: peak.idx.length };
+	return m.peak;
+};
+// (The logo on the front of it: the one picture for all in the same cap.)
+const crestOn = (
+	gl: WebGL2RenderingContext,
+	h: HeadsGl,
+	crest: PicCanvas | undefined,
+): WebGLTexture | undefined => {
+	if (!crest || crest.width === 0 || crest.height === 0) {
+		return undefined;
+	}
+	let tex = h.crests.get(crest);
+	if (!tex) {
+		tex = gl.createTexture();
+		gl.activeTexture(gl.TEXTURE0 + UNIT);
+		gl.bindTexture(gl.TEXTURE_2D, tex);
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, crest);
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+		gl.generateMipmap(gl.TEXTURE_2D);
+		gl.texParameteri(
+			gl.TEXTURE_2D,
+			gl.TEXTURE_MIN_FILTER,
+			gl.LINEAR_MIPMAP_LINEAR,
+		);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+		h.crests.set(crest, tex);
+	}
+	return tex;
 };
 
 // (Made, and on the card for the games that show him - see turns.ts.)
@@ -1976,7 +1993,11 @@ export type HeadDrawn = {
 	heat: number;
 	// His face now (see faceRig.ts rigNow) - none: at rest.
 	face?: Float32Array;
+	// A cap put on over his own hair, his hair drawn cut short under it (see
+	// champs.ts) - not one he was made in (see HeadDeep `cap`).
+	cap?: HeadDeep["cap"];
 };
+const capOf = (head: HeadDrawn) => head.cap ?? head.deep.cap;
 // (Which of his meshes so big round a head is drawn with: one made small has
 // none of the finest - see headGeo.ts HEAD_SMALL.)
 const headLodOf = (r: number, deep: HeadDeep) => {
@@ -2071,7 +2092,7 @@ export const headsDeepDraw = (
 			continue;
 		}
 		const near =
-			head.r > CAST_R * CAST_ASK || held(h, deep)
+			head.r > CAST_R * CAST_ASK || head.cap || held(h, deep)
 				? nearOf(h, deep).deep
 				: undefined;
 		// (His cast till his hair's picture is in too: without it he went from
@@ -2079,7 +2100,7 @@ export const headsDeepDraw = (
 		const hair = near?.grown?.id;
 		if (
 			near &&
-			head.r > CAST_R &&
+			(head.r > CAST_R || head.cap) &&
 			(hair === undefined ||
 				!Object.hasOwn(CARD_FILES, hair) ||
 				cardsReady(gl, h.cards, hair, near.first !== undefined))
@@ -2187,7 +2208,8 @@ export const headsDeepDraw = (
 		const fine = want === 0 && m.fine ? fineCards(gl, h, m.fine) : undefined;
 		const lodCards = li === 0 && m.fine ? (fine ?? cardsAt(1)) : cardsAt(li);
 		if (grown && (lod.hair || lodCards) && m.ear) {
-			if (lod.hair && m.full) {
+			// (In a cap: none of it but what is painted on his head under it.)
+			if (lod.hair && m.full && !head.cap) {
 				hairs.push({
 					head,
 					grown,
@@ -2198,7 +2220,7 @@ export const headsDeepDraw = (
 					lod: li,
 				});
 			}
-			if (lodCards) {
+			if (lodCards && !head.cap) {
 				cards.push({
 					head,
 					id: grown.id,
@@ -2272,7 +2294,7 @@ export const headsDeepDraw = (
 		ownOne(own, k, "uHeat", head.heat);
 		ownPut(own, k, "uRig", head.face ?? rigAtRest(head.deep.rig));
 		ownInt(own, k, "uMRow", head.row);
-		ownInt(own, k, "uCap", m.peak ? 1 : 0);
+		ownInt(own, k, "uCap", capOf(head) ? 1 : 0);
 		draws.push({
 			k,
 			vao: lod.vao,
@@ -2314,7 +2336,7 @@ export const headsDeepDraw = (
 		beardsDraw(gl, h.beards, heads, drawn, view, tint, real);
 	}
 	// Their caps, those in one (see capGeo.ts).
-	if (heads.some((head) => head.deep.cap)) {
+	if (heads.some(capOf)) {
 		const cap = h.cap();
 		if (cap) {
 			const v = cap.u;
@@ -2328,11 +2350,13 @@ export const headsDeepDraw = (
 			gl.activeTexture(gl.TEXTURE0 + UNIT);
 			heads.forEach((head, i) => {
 				const m = h.made.get(head.deep);
-				const c = head.deep.cap;
+				const c = capOf(head);
 				const lod = m?.lods[drawn[i]!];
-				if (!m?.peak?.vao || !c || !lod?.vao) {
+				if (!m || !c || !lod?.vao) {
 					return;
 				}
+				const peak = peakOn(gl, h, m);
+				const logo = crestOn(gl, h, c.crest);
 				const { at, pose, see } = head;
 				gl.uniform4f(v("uAt"), at[0], at[1], at[2], at[3]);
 				gl.uniform3f(v("uMid"), pose[0]!, pose[1]!, pose[2]!);
@@ -2346,12 +2370,12 @@ export const headsDeepDraw = (
 				gl.uniform3f(v("uPanel"), ...rgb(c.panel));
 				gl.uniform3f(v("uTrim"), ...rgb(c.trim));
 				const crest = c.crest;
-				if (m.crest && crest) {
+				if (logo && crest) {
 					const fit = Math.min(
 						CAP.crest.w / crest.width,
 						CAP.crest.h / crest.height,
 					);
-					gl.bindTexture(gl.TEXTURE_2D, m.crest);
+					gl.bindTexture(gl.TEXTURE_2D, logo);
 					gl.uniform4f(
 						v("uCrestAt"),
 						0,
@@ -2365,8 +2389,8 @@ export const headsDeepDraw = (
 				// (The crown: his head's own mesh, without his ears.)
 				gl.bindVertexArray(lod.vao);
 				gl.drawElements(gl.TRIANGLES, lod.head, gl.UNSIGNED_SHORT, 0);
-				gl.bindVertexArray(m.peak.vao);
-				gl.drawElements(gl.TRIANGLES, m.peak.n, gl.UNSIGNED_SHORT, 0);
+				gl.bindVertexArray(peak.vao ?? null);
+				gl.drawElements(gl.TRIANGLES, peak.n, gl.UNSIGNED_SHORT, 0);
 			});
 		}
 	}

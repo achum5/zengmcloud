@@ -74,11 +74,14 @@ export const PEAK_UNDER = -3;
 // faces, then across and out along it, and its kind).
 export const capPeak = (
 	deep: HeadDeep,
-): { points: Float32Array; idx: Uint16Array } => {
+): { points: Float32Array; idx: Uint16Array } => peakOf(capReach(deep));
+// How far out his head is at its band, each way round (bins over the
+// peak's reach) - its furthest point there. (Kept of him, where his meshes
+// are not: a champion's cap goes on once a game is won - see gpu/heads3d.ts
+// HeadDrawn `cap`.)
+const BINS = 24;
+export const capReach = (deep: HeadDeep): Float32Array => {
 	const P = CAP.peak;
-	// How far out his head is at its band, each way round (bins over the
-	// peak's reach) - its furthest point there.
-	const BINS = 24;
 	const reach = new Float32Array(BINS + 1);
 	const m = deep.meshes[0]!;
 	const pts = m.points;
@@ -113,6 +116,12 @@ export const capPeak = (
 		}
 		reach[k] = near;
 	}
+	return reach;
+};
+export const peakOf = (
+	reach: Float32Array,
+): { points: Float32Array; idx: Uint16Array } => {
+	const P = CAP.peak;
 	const reachAt = (t: number) => {
 		const u = ((t + 1) / 2) * BINS;
 		const k = Math.min(BINS - 1, Math.floor(u));

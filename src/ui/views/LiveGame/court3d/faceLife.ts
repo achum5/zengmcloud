@@ -65,6 +65,8 @@ const SMILE = (k: number): Express => ({ smile: k, squint: 0.35 * k });
 // pulled in till he is let go of: smiling, his brows up in the middle of it.
 const HUG_SHUT = [0.17, 0.77] as const;
 const HUGGED: Express = { ...SMILE(0.5), brow: 0.3, shut: 0.94 };
+// Shouting for joy, not at anybody.
+const JOY: Express = { smile: 0.9, brow: 0.35, squint: 0.45 };
 const EXPRESS: Partial<Record<AnimName, Express>> = {
 	sprint: effort(0.35),
 	boxOut: effort(0.65),
@@ -129,6 +131,15 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	chestBump: SHOUT,
 	celebrate: { ...SHOUT, smile: 0.4 },
 	celebrateBoth: { ...SHOUT, smile: 0.4 },
+	joyLeap: JOY,
+	reachIn: JOY,
+	trophyHold: SMILE(0.8),
+	trophyLift: JOY,
+	trophyHigh: JOY,
+	trophyDown: SMILE(0.8),
+	trophyGive: SMILE(0.7),
+	trophyTake: SMILE(0.7),
+	trophyPick: SMILE(0.5),
 	skyPoint: { brow: 0.4, squint: 0.3 },
 	cheer: { ...SMILE(0.5), brow: 0.4 },
 	takeCharge: { squint: 1, frown: 0.5 },
@@ -501,6 +512,10 @@ const OWN_EYES = new Set<AnimName>([
 	"raiseRoof",
 	"celebrate",
 	"celebrateBoth",
+	"joyLeap",
+	"overcome",
+	"trophyLift",
+	"trophyHigh",
 	"hurt",
 	"hurtKnee",
 	"hurtAnkle",

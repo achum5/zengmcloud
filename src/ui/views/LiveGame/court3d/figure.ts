@@ -1,3 +1,4 @@
+import type { HeadDeep } from "./headGeo.ts";
 import { type PicCanvas, type PicPen } from "./canvases.ts";
 import type { Hurt, HurtPart } from "../../../../common/hurtGear.ts";
 import {
@@ -249,6 +250,9 @@ export type Look = {
 	wordmark: string;
 	// The team's logo, drawn: on the front of his warm-up top.
 	crest?: PicCanvas;
+	// All there is on his shirt the same as on everyone's with this - laid
+	// out once for the lot of them (the champions' shirts: see champs.ts).
+	printed?: object;
 	head?: HeadSprite;
 	// Drawn as a man (see meshBody.ts), not the court's cartoon of one - and
 	// his face for his head, apart from his head's picture (which stays on
@@ -260,6 +264,8 @@ export type Look = {
 	street?: true;
 	// A team's cap on his head (see cap.ts): a draft pick's.
 	cap?: Cap;
+	// One put on over his own hair, his head with depth (see champs.ts).
+	champCap?: HeadDeep["cap"];
 	// Where his shorts come down to, of the way from his hip to his knee:
 	// his season's (see shortsEra.ts) - today's, if unsaid.
 	hem?: number;
@@ -1123,6 +1129,10 @@ const YELLS: Partial<Record<string, [number, number, number?]>> = {
 	chestBump: [0.2, 0.8],
 	celebrate: [0.15, 0.85],
 	celebrateBoth: [0.15, 0.85],
+	joyLeap: [0.05, 0.95],
+	reachIn: [0.1, 0.9],
+	trophyLift: [0.4, 1],
+	trophyHigh: [0, 1],
 };
 export const yellOf = (st: {
 	anim: string;
