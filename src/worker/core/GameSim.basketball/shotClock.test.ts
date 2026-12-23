@@ -170,7 +170,9 @@ test("the court shows the sim's shot clock, and never 0 with the ball alive", ()
 	for (let k = 0; k + 1 < lines.length; k++) {
 		const a = lines[k]!;
 		const b = lines[k + 1]!;
-		if (b.e.shotClock < 1) {
+		// (Off the rim already, it is anybody's: it can run out up there, and
+		// whoever comes down with it has a fresh one.)
+		if (b.e.shotClock < 1 || a.e.type.startsWith("miss")) {
 			continue;
 		}
 		for (let t = a.t + 100; t < b.t; t += 250) {
