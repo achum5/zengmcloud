@@ -72,10 +72,10 @@ const FASTEST = 20;
 // nor of it the other way round.
 const APART = 24;
 
-// The moves of each man of a part of the game, from when it is his own (see
-// parts.ts's ownFrom) to its end.
+// The moves of each man of a part of the game, from when it takes over to its
+// end.
 export const movesOf = (
-	tl: CourtTimeline & { from?: number; ownFrom?: Map<number, number> },
+	tl: CourtTimeline & { from?: number },
 	bank: Bank,
 	// Paced whole (see pacing.ts): the ball brought up at real speed too.
 	whole = false,
@@ -94,7 +94,7 @@ export const movesOf = (
 			continue;
 		}
 		stagingBeat();
-		const t0 = tl.ownFrom?.get(tr.pid) ?? tl.from ?? 0;
+		const t0 = tl.from ?? 0;
 		const t1 = tl.end;
 		const n = Math.max(0, Math.floor((t1 - t0) / KEY_MS) + 1);
 		if (n === 0) {
@@ -228,7 +228,6 @@ export const withMovesAsked =
 		T extends CourtTimeline & {
 			moves?: Moves;
 			from?: number;
-			ownFrom?: Map<number, number>;
 		},
 	>(
 		compile: (input: StageInput) => T,
