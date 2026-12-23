@@ -94,7 +94,9 @@
 #     lit exit sign over it (its own board is there; signMat, endMat: its sign's
 #     material, that of the wall at its far end; accent, wayMat: its walls',
 #     inside and out, if not the deck's; face (on flats): the way it runs back,
-#     in degrees from a side's, where the flat it is on is a short one); wash: (color, power)
+#     in degrees from a side's, where the flat it is on is a short one); low (on
+#     flats): the side, +1 or -1 as side has it, whose wall goes no higher than
+#     the rows beside it; wash: (color, power)
 #     of a light at its head, down over the walls of it.
 #   pens: a row for wheelchairs between two ways: from, to (st), rows, wall;
 #     z: up on a platform instead, its floor so high, its chairs along the
@@ -149,7 +151,8 @@
 #   walls: a wall across the rows at a station: at, pts [(D, z), ...], mat;
 #     thick: how many feet, where it is seen from both sides.
 #   slants: an upright from one (st, D) to another: from, to, z (or a z at
-#     each end), mat; rail on it (ft; railMat: its material, here and on a
+#     each end), mat; thick (ft: two faces of it, its top and ends between
+#     them); rail on it (ft; railMat: its material, here and on a
 #     deck's or a strip's).
 #   boxes: x, y, z (from, to), mat.
 #   panels: a flat piece anywhere: mat, pts [(x, y, z), ...], out (the way it
@@ -1155,8 +1158,12 @@ def build(k, spec):
         fc("suiteCeil", (-hw, D1, zc), (hw, D1, zc), (hw, D2, zc), (-hw, D2, zc))
         fc(w.get("endMat", dk.get("endMat", "concourse")), (-hw, D2, zf), (hw, D2, zf), (hw, D2, zc), (-hw, D2, zc))
         h0, h1 = Z[r0] + w.get("h0", 2.6), Z[r1] + w.get("hb", 2.8)
+        low = w.get("low", 0) * sense(q)
+        over = h0, h1
         for sd in (-1, 1):
             e, t = sd * hw, sd * (hw + 0.5)
+            # (low: this side's wall no higher than the rows beside it.)
+            h0, h1 = (Z[r0] + 0.05, Z[r1 - 1] + 0.05) if sd == low else over
             fc(accent if s in (0, sd) else out, (e, D0, zf), (e, D1, zf), (e, D1, h1), (e, D0, h0))
             fc(out, (e, D0, h0), (e, D1, h1), (t, D1, h1), (t, D0, h0))
             fc(out, (e, D0, zf), (t, D0, zf), (t, D0, h0), (e, D0, h0))
@@ -1418,7 +1425,21 @@ def build(k, spec):
         for q in sl.get("only", QUARTERS):
             a, b = P(at(q, sa, Da), d_(Da), 0), P(at(q, sb, Db), d_(Db), 0)
             (z0, z1), (z2, z3) = sl["z"] if isinstance(sl["z"][0], tuple) else (sl["z"], sl["z"])
-            acc(sl["mat"]).poly([(a[0], a[1], z0), (b[0], b[1], z2), (b[0], b[1], z3), (a[0], a[1], z1)])
+            if sl.get("thick"):
+                # (Two faces, its ends and its top between them.)
+                ln = math.hypot(b[0] - a[0], b[1] - a[1])
+                hx, hy = -(b[1] - a[1]) / ln * sl["thick"] / 2, (b[0] - a[0]) / ln * sl["thick"] / 2
+                n = max(1, int(math.ceil(ln / 9.0)))
+                mid = lambda f, s_, i: (a[0] + (b[0] - a[0]) * f + hx * s_, a[1] + (b[1] - a[1]) * f + hy * s_, (z0 + (z2 - z0) * f, z1 + (z3 - z1) * f)[i])
+                for i in range(n):
+                    f, g = i / n, (i + 1) / n
+                    for s_ in (-1, 1):
+                        face(sl["mat"], [mid(f, s_, 0), mid(g, s_, 0), mid(g, s_, 1), mid(f, s_, 1)], (hx * s_, hy * s_, 0))
+                    face(sl["mat"], [mid(f, -1, 1), mid(g, -1, 1), mid(g, 1, 1), mid(f, 1, 1)], (0, 0, 1))
+                for f, s_ in ((0, -1), (1, 1)):
+                    face(sl["mat"], [mid(f, -1, 0), mid(f, 1, 0), mid(f, 1, 1), mid(f, -1, 1)], ((b[0] - a[0]) * s_, (b[1] - a[1]) * s_, 0))
+            else:
+                acc(sl["mat"]).poly([(a[0], a[1], z0), (b[0], b[1], z2), (b[0], b[1], z3), (a[0], a[1], z1)])
             if sl.get("rail"):
                 h, rm = sl["rail"], sl.get("railMat", RAILS)
                 for f in (0.5, 1.0):
