@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1951,
+		n: 1952,
 		date: "2026-12-23",
 		text: "3D games: great players pace themselves the way NBA stars do. When the play doesn't need them they take it easier than their teammates getting up and down the floor, guarding away from the ball and going after loose balls. On the ball they go as hard as anybody, so you can see them switch it on. A player who picks off a pass now takes it up the floor in stride instead of stopping first.",
+	},
+	{
+		n: 1951,
+		date: "2026-12-23",
+		text: "3D games: more drives end in a pass out to a shooter. A player with the ball now knows where he is driving to as soon as he gets it, so he catches, goes, draws the help and kicks it out in a second or two, the way NBA players do. Before, he mostly drifted around with it and hardly ever threw it back out.",
 	},
 	{
 		n: 1950,

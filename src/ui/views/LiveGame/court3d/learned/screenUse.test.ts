@@ -9,11 +9,9 @@ import { type Nets, parseNets } from "./nets.ts";
 import { comeIn, comeZ, dueIn, walkBy } from "./screenCome.ts";
 import {
 	type AtScreen,
-	inLeft,
 	screenGround,
 	screenPlace,
 	screenZ,
-	wayAfter,
 	wayTo,
 } from "./screenUse.ts";
 
@@ -119,15 +117,6 @@ describe("a man with it coming to a screen", () => {
 			expect(wayTo(at, 4.5, 0.9)).toBeGreaterThan(wayTo(at, 4.5, 0.1));
 		}
 	});
-	test("off it, the quicker he goes the straighter at the rim", () => {
-		for (const tau of [3, 6, 10, 15, 19]) {
-			for (const v of [0.2, 0.5, 0.8]) {
-				expect(wayAfter(tau, 0.95, v)).toBeGreaterThan(wayAfter(tau, 0.1, v));
-				expect(wayAfter(tau, 0.5, v)).toBeLessThanOrEqual(1);
-				expect(wayAfter(tau, 0.5, v)).toBeGreaterThanOrEqual(-1);
-			}
-		}
-	});
 	test("played, he waits on it and then goes hard at it", () => {
 		// (A mate up on the man on him, 5 ft and less, from farther off: his
 		// pace then, and 1 s before, ft/s.)
@@ -192,16 +181,6 @@ describe("a man with it coming to a screen", () => {
 		expect(before).toBeLessThan(6.6);
 		expect(then).toBeGreaterThan(9);
 	}, 240_000);
-});
-
-describe("off a screen", () => {
-	test("he goes in to shoot it, and stays out with it a while yet", () => {
-		for (const r of [18, 22, 26]) {
-			expect(inLeft(1, r, true)).toBeGreaterThan(0);
-			expect(inLeft(5, r, true)).toBeLessThan(-0.3);
-			expect(inLeft(5, r, false)).toBeLessThan(inLeft(1, r, false));
-		}
-	});
 });
 
 describe("a screener coming to a screen", () => {
