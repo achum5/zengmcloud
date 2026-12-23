@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1946,
+		date: "2026-12-23",
+		text: "3D game sound, closer again to a real NBA broadcast. The bounce of the ball, passes and players' feet were made again to match how they sound on TV, with far fewer sneaker squeaks. You can hear bodies bump on screens and box outs, a player hit the floor, and the rim spring back when a dunker lets go. The crowd is quieter as the ball is brought up, builds through the possession, rises early on a fast break, and roars bigger.",
+	},
+	{
 		n: 1945,
 		date: "2026-12-23",
 		text: "3D games: Brooklyn plays in its own arena now, the real building part by part: black seats all the way round, the bar shaped like the Brooklyn Bridge high over one end with its stone towers and cables, the terraces with glowing edges under it, a warm ring of suites, and the four-sided scoreboard whose screens lean in at the bottom under a round sign with the arena's name. Titles hang on one side and retired numbers on the other. With the real Team Info file the sign is the arena's real one, and that part gets there with Apply Team Info in League Settings.",
