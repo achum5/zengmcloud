@@ -8386,8 +8386,12 @@ export const playLearned = (
 						IN_KEEP * behindU[i]! +
 						Math.sqrt(1 - IN_KEEP * IN_KEEP) * behindRng.normal();
 					const u = normalCdf(behindU[i]!);
-					cA = r + inBy(row, r, v, u - IN_BAND);
-					cB = r + inBy(row, r, v, u + IN_BAND);
+					const ex = (cX - x0) / Math.max(r, 0.1);
+					const ey = (cY - y0) / Math.max(r, 0.1);
+					// (Stepping out from it, no farther than the lines.)
+					const most = r + lineRoom(x0, y0, -ex, -ey, LINE_IN);
+					cA = Math.min(most, r + inBy(row, r, v, u - IN_BAND));
+					cB = Math.min(most, r + inBy(row, r, v, u + IN_BAND));
 					const hx = x0 - gen[(t * 10 + holder) * 2]!;
 					const hy = y0 - gen[(t * 10 + holder) * 2 + 1]!;
 					const d = Math.hypot(hx, hy);
@@ -8396,8 +8400,6 @@ export const playLearned = (
 					// their way in went. Farther out, round the rim as the ball has
 					// him go: above.)
 					if (!rdOn && rdW > 0 && r > 0.1 && d > IN_PASS) {
-						const ex = (cX - x0) / r;
-						const ey = (cY - y0) / r;
 						const side = (RIM_Y - y0) * ex - (RIM_X - x0) * ey >= 0 ? 1 : -1;
 						const ux = -ey * side;
 						const uy = ex * side;
@@ -8406,10 +8408,15 @@ export const playLearned = (
 						ringU[i] =
 							IN_KEEP * ringU[i]! +
 							Math.sqrt(1 - IN_KEEP * IN_KEEP) * ringRng.normal();
-						const over =
-							IN_ACROSS * va +
-							IN_STEER * (r - (cA + cB) / 2) +
-							IN_OFF * ringU[i]!;
+						const over = Math.min(
+							lineRoom(x0, y0, ux, uy, LINE_IN),
+							Math.max(
+								-lineRoom(x0, y0, -ux, -uy, LINE_IN),
+								IN_ACROSS * va +
+									IN_STEER * (r - (cA + cB) / 2) +
+									IN_OFF * ringU[i]!,
+							),
+						);
 						rdOn = true;
 						rdX = x0 + ROUND_OFF * ux;
 						rdY = y0 + ROUND_OFF * uy;
