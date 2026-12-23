@@ -376,6 +376,11 @@ const callerToTable = (plan: Plan, r: Ref, t: number) => {
 	const to = { ...s, t, trail: r, side: 1 as const };
 	if (s.lead === r) {
 		to.lead = was;
+		// (The free throws are his now, or the end line: whatever he had on as
+		// the trail - a word with a coach - is over.)
+		endAt(plan.posts[was], t);
+		endAt(plan.moves[was], t);
+		endAt(plan.heeds[was], t);
 	} else if (s.slot === r) {
 		to.slot = was;
 	}
