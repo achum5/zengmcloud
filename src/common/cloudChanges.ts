@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1972,
+		n: 1975,
 		date: "2026-12-23",
 		text: "3D games: defenders slide and backpedal like NBA players now. Each slide is a push and a hop: the body drops onto the lead foot, goes up and across as the other foot catches up, and no two are quite alike. One foot stays a little ahead of the other instead of both on one line, the feet no longer nearly touch, and the hands keep working. Before, they glided sideways at one height with their hands still.",
+	},
+	{
+		n: 1974,
+		date: "2026-12-23",
+		text: "3D games: the sound was checked against 13 real NBA broadcasts, and it is wider now. The crowd and the floor spread out left to right the way they do on TV, where before most of it came from one spot in the middle. The arena plays something under most possessions, with seven new beats, and starts it up again after an offensive rebound. There is a low rumble of a full building under everything, and the floor no longer drops away so far at a whistle.",
+	},
+	{
+		n: 1973,
+		date: "2026-12-23",
+		text: "3D games: a player knocked to the floor stays where he fell instead of sliding back along it, players lined up for a free throw don't wander off across the lane while the shooter has the ball, and a player who stops for a split second or picks up a loose ball no longer snaps upright before he runs off.",
+	},
+	{
+		n: 1972,
+		date: "2026-12-23",
+		text: "3D games: players near the basket are physical with each other, like in the NBA. A man next to an opponent puts a hand or forearm on him and keeps it there as they move, and two men leaning into each other for position really lean. Before, they mostly stood side by side with their arms down.",
 	},
 	{
 		n: 1971,
