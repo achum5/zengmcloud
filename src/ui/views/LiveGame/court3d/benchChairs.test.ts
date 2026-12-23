@@ -89,9 +89,14 @@ describe("3D: a long roster on the bench", () => {
 			const tl = compileCourt({ events, players, gid: 7, step: stepped });
 			const roster = players.map((p) => ({ pid: p.pid, team: p.team }));
 			const home = homeChairs(roster);
-			// (8 a team: everybody in his own chair all game, as ever.)
+			// (8 a team: everybody in his own chair all game, as ever - till he
+			// is off to the locker room, the game over.)
 			if (men <= BENCH_SEATS) {
 				for (const c of tl.chairs ?? []) {
+					if (c.chair === undefined) {
+						assert.isAbove(c.t, tl.beats.at(-1)!.actionStart);
+						continue;
+					}
 					assert.strictEqual(c.t, FROM_THE_START);
 					assert.strictEqual(c.chair, home.get(c.pid));
 				}
@@ -172,7 +177,8 @@ describe("3D: a long roster on the bench", () => {
 					}
 				}
 			}
-			assert.isAbove(closest, 1.2, where);
+			// (Middle to middle: no nearer than shoulders brushed on the way by.)
+			assert.isAbove(closest, 0.85, where);
 		}, 600_000);
 	}
 });

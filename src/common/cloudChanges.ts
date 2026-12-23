@@ -16,6 +16,51 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1973,
+		date: "2026-12-23",
+		text: "3D games: players hold the ball without dribbling about twice as often as before, like NBA players do. They catch it, face up, jab, fake, move the ball around and look for a teammate, then go hard when they put it on the floor.",
+	},
+	{
+		n: 1972,
+		date: "2026-12-23",
+		text: "3D games: players near the basket are physical with each other, like in the NBA. A man next to an opponent puts a hand or forearm on him and keeps it there as they move, and two men leaning into each other for position really lean. Before, they mostly stood side by side with their arms down.",
+	},
+	{
+		n: 1971,
+		date: "2026-12-23",
+		text: "3D games: fouls on a shot are real hits now. The defender gets to the spot, sets himself and takes it in the chest, and a hard one puts him flat on his back, feet up and sliding, till a teammate pulls him up. The shooter gets the shot off through it and is knocked off his line, sometimes onto a hand or down on the floor, and the whistle on an and-one goes as the contact happens. Men also step round anybody down on the floor now, not over his legs. At free throws, nobody rushes to his spot at a sprint or drifts off it before the shot.",
+	},
+	{
+		n: 1970,
+		date: "2026-12-23",
+		text: "3D games: the benches come alive at timeouts and subs. When a timeout is called the bench gets up, carries the chairs out onto the floor, and goes out to slap hands with the five coming in. In the huddle they stand round with a hand on a teammate's shoulder, clap as it breaks up, and carry the chairs back. A player going in after a timeout comes straight out of the huddle, and a player coming off slaps hands down the bench on the way to his seat.",
+	},
+	{
+		n: 1969,
+		date: "2026-12-23",
+		text: "3D games: players no longer stand like statues when play stops. At free throws and after whistles they shift their weight, look round, wipe their hands, tug at their shorts, lean on their knees and say something to the man next to them, each in his own time. Between free throws the referee now steps in and takes the ball as it comes off the net. Before, it hung in the air waiting for him.",
+	},
+	{
+		n: 1968,
+		date: "2026-12-23",
+		text: "3D games: players no longer jerk every couple of minutes. A 3D game is built in pieces, and where one ended and the next began, everyone's hips, head and arms used to jump for an instant, now and then a player spun right round. They carry straight on now, step and all. A rebounder no longer blinks across the floor as he goes for the ball either.",
+	},
+	{
+		n: 1967,
+		date: "2026-12-23",
+		text: "3D games: players look planted on the floor now. Each shoe has its own soft shade under it that gets fainter as the foot comes up, where before there was one gray smudge under the whole player. Jersey numbers are a little crisper from far off. Phones also draw about a seventh fewer shapes a frame, out of the seats, the basket and what stands round the court.",
+	},
+	{
+		n: 1966,
+		date: "2026-12-23",
+		text: "3D games: the sound breathes like a real broadcast now. When the ball is walked up the floor it goes quiet for a moment, then comes back up as everyone gets round the basket. The crowd, cheers and voices no longer come round in the same order over and over, with new crowd, cheer and floor recordings added. And no two arenas sound the same: each has its own horn, its own music and how much of it is played, an organist or none, and a louder or quieter crowd.",
+	},
+	{
+		n: 1965,
+		date: "2026-12-23",
+		text: "3D games: tidied up after tonight's updates. A left-handed player's body no longer drops a couple of inches for a moment as he lands with the ball, the referees' review screen no longer blinks out at the edge of the picture, and after the final buzzer the camera stays on the players still out on the floor instead of following the ones leaving.",
+	},
+	{
 		n: 1964,
 		date: "2026-12-23",
 		text: "3D games: a man setting a screen gets both feet down wide before he is hit, and stays on them a moment after, the way NBA screeners do. Before, his second foot often came down just as he was hit, so he looked like he was still sliding into it. The man with the ball also keeps his speed coming off the screen instead of slowing down at the screener's shoulder.",

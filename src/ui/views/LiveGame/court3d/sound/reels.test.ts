@@ -141,27 +141,33 @@ const fits = (list: Played[]) => {
 	}
 	for (const p of list) {
 		assert.isAtLeast(p.from, 0);
-		assert.isAtMost(p.from + (p.stop - p.at), p.buf.duration + 1e-9);
+		assert.isAtMost(p.from + (p.stop - p.at) * p.rate, p.buf.duration + 1e-9);
 	}
 };
 
 describe("game sound: the crowd played straight through", () => {
-	test("a layer's pieces in order, each fading into the next, one at a time", async () => {
+	test("a layer's pieces one at a time, each fading into the next, never the same order again", async () => {
 		const { ctx, played } = fakeCtx();
 		const { reel, bufs, asked } = reelOf(5, 3);
 		const g = new CrowdReels(ctx, nodes(1), 7);
 		g.setLayers([new ReelLayer(reel)]);
 		await minutes(g, 60);
 		fits(played);
-		assert.deepEqual(
-			played.slice(0, 7).map((p) => bufs.indexOf(p.buf)),
-			[3, 4, 0, 1, 2, 3, 4],
-		);
-		// (Each from its start to its end - not a stretch out of it - and in
-		// the middle: it has both sides of the building in it.)
-		assert.isTrue(played.every((p) => p.from === 0 && p.pan === 0));
+		const order = played.map((p) => bufs.indexOf(p.buf));
+		assert.strictEqual(order[0], 3);
+		assert.strictEqual(new Set(order).size, 5);
+		// (None again till at least a couple of others have been.)
+		for (let k = 1; k < order.length; k++) {
+			assert.notInclude(order.slice(Math.max(0, k - 2), k), order[k]);
+		}
+		const pairs = new Set(order.slice(1).map((j, k) => `${order[k]} ${j}`));
+		assert.isAbove(pairs.size, 5);
+		// (Nearly all of each, and in the middle: it has both sides of the
+		// building in it - and no two times quite the same.)
+		assert.isTrue(played.every((p) => p.from <= 1.2 && p.pan === 0));
+		assert.strictEqual(new Set(played.map((p) => p.rate)).size, played.length);
 		// (Each asked for once a time round, only as the one before it starts.)
-		assert.deepEqual(asked.slice(0, 5), [4, 0, 1, 2, 3]);
+		assert.deepEqual(asked.slice(0, 5), order.slice(1, 6));
 		assert.isAtMost(asked.length, played.length);
 	});
 
@@ -213,9 +219,8 @@ describe("game sound: the crowd played straight through", () => {
 		g.setLayers([new ReelLayer(reel)]);
 		await g.all();
 		g.run([true], 0, 40);
-		assert.deepEqual(
-			played.slice(0, 6).map((p) => bufs.indexOf(p.buf)),
-			[0, 1, 2, 3, 0, 1],
-		);
+		assert.isAtLeast(played.length, 6);
+		assert.isTrue(played.every((p) => bufs.includes(p.buf)));
+		fits(played);
 	});
 });

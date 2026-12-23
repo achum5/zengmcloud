@@ -176,10 +176,12 @@ describe("a man with it coming to a screen", () => {
 			expect(n).toBeGreaterThan(10);
 			return [before / n, then / n];
 		};
-		// (NBA men 5.6 and 10.6; without all this, 6.6 and 9.)
+		// (NBA men 5.6 and 10.6, 5 quicker; without all this, 6.6 and 9: 2.4.
+		// A hundred screens: each half a foot a second either way by the draw.)
 		const [before, then] = into();
 		expect(before).toBeLessThan(6.6);
-		expect(then).toBeGreaterThan(9);
+		expect(then).toBeGreaterThan(8.5);
+		expect(then - before).toBeGreaterThan(3.2);
 	}, 240_000);
 });
 

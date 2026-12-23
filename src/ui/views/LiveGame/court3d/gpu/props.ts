@@ -243,11 +243,11 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 // its v when props.py's export is run again: the browser keeps the old one
 // otherwise).
 const FILES = {
-	baskets: { name: "props", v: 5 },
-	sideline: { name: "sideline", v: 7 },
-	courtside: { name: "courtside", v: 8 },
+	baskets: { name: "props", v: 6 },
+	sideline: { name: "sideline", v: 8 },
+	courtside: { name: "courtside", v: 9 },
 	// What is on the table and round the benches (see extras.py).
-	extras: { name: "extras", v: 4 },
+	extras: { name: "extras", v: 6 },
 };
 export type PropSet = keyof typeof FILES;
 type Loaded = { props: Props; light: PicSource; lightUrl: string };
@@ -344,9 +344,18 @@ export type PropsLook = {
 	// huddleChairs).
 	carried?: readonly StoodOut[];
 };
-// One of them carried out: where its middle is, the way it faces, whose it
-// is (its number in PropsLook.teams).
-export type StoodOut = { x: number; y: number; yaw: number; team: 0 | 1 };
+// One of them carried out: where its middle is, how high off the floor, the
+// way it faces, whose it is (its number in PropsLook.teams) - and which of
+// those that stand there it is, by where that stands: gone from there for as
+// long as it is out.
+export type StoodOut = {
+	x: number;
+	y: number;
+	z: number;
+	yaw: number;
+	team: 0 | 1;
+	from?: { x: number; y: number };
+};
 // The picture they are drawn into (px; none: the whole canvas's), and
 // whether all of it is to be made soft after (see focus.ts): no finer than
 // shows then.
@@ -362,7 +371,7 @@ const RIM_T = 0.028;
 const RIM_GROW = 3;
 
 // Their own colors (sRGB).
-const ALBEDO: Record<PropMaterial, string> = {
+export const ALBEDO: Record<PropMaterial, string> = {
 	pad: "#1d428a",
 	print: "#1d428a",
 	arm: "#8e9299",
@@ -652,6 +661,10 @@ export type PropsGl = {
 	// (The same points, with where each of a thing there are many of stands
 	// beside them: as `copies` has them.)
 	many?: DrawnFrom;
+	// (Where they are, on the card - and those of them carried off from there
+	// for now, by number: see goneFrom.)
+	stood?: WebGLBuffer;
+	gone: number[];
 	standing: (copies: WebGLBuffer) => DrawnFrom;
 	// Those of them carried out onto the floor (see PropsLook.carried): as
 	// they were last written for the card, so many, the box round them.
@@ -741,8 +754,8 @@ const start = (
 				gl.vertexAttribDivisor(loc, 1);
 			}
 		});
-	const many =
-		props.things.length > 0 ? standing(buffer(gl, props.copies)) : undefined;
+	const stood = props.things.length > 0 ? buffer(gl, props.copies) : undefined;
+	const many = stood && standing(stood);
 
 	// Its light: as it was baked, no color taken out of it - smooth, as
 	// coarse as the step of detail has the pictures round the game (see
@@ -770,6 +783,8 @@ const start = (
 		prog,
 		vao,
 		many,
+		stood,
+		gone: [],
 		standing,
 		carried: new PerGame(),
 		props,
@@ -1123,6 +1138,11 @@ export const carriedOut = (
 		);
 		dv.setInt16(o, Math.round(c.x / props.unit), true);
 		dv.setInt16(o + 2, Math.round(c.y / props.unit), true);
+		dv.setInt16(
+			o + 4,
+			dv.getInt16(o + 4, true) + Math.round(c.z / props.unit),
+			true,
+		);
 		dv.setInt8(o + 6, Math.round(Math.cos(c.yaw) * 127));
 		dv.setInt8(o + 7, Math.round(Math.sin(c.yaw) * 127));
 		copies[o + 8] = c.team + 1;
@@ -1137,11 +1157,68 @@ export const carriedOut = (
 		box[1] = Math.min(box[1]!, c.y - deep);
 		box[3] = Math.max(box[3]!, c.x + deep);
 		box[4] = Math.max(box[4]!, c.y + deep);
+		box[5] = Math.max(box[5]!, b[5]! + c.z);
 	}
 	return {
 		copies,
 		thing: { levels: thing.levels, lots },
 	};
+};
+// Those of the first thing there are many of whose place is empty while they
+// are out, by number: the one that stands nearest each `from`.
+const NEAR_IT = 0.5;
+export const goneFrom = (
+	props: Pick<Props, "things" | "copies" | "unit">,
+	at: readonly StoodOut[],
+): number[] => {
+	const { copies, unit } = props;
+	const dv = new DataView(copies.buffer, copies.byteOffset);
+	const out: number[] = [];
+	for (const { from: P } of at) {
+		if (!P) {
+			continue;
+		}
+		for (const { from, many } of props.things[0]?.lots ?? []) {
+			for (let i = from; i < from + many; i++) {
+				const o = i * COPY_BYTES;
+				if (
+					Math.hypot(
+						dv.getInt16(o, true) * unit - P.x,
+						dv.getInt16(o + 2, true) * unit - P.y,
+					) < NEAR_IT
+				) {
+					out.push(i);
+				}
+			}
+		}
+	}
+	return out;
+};
+// (Out of sight, down under the floor.)
+const AWAY = new Int16Array([-32_768, -32_768, -32_768]);
+// Their places on the bench, on the card: empty for as long as they are out,
+// the ones no longer out back in theirs. (Asked by each game drawn with it.)
+const emptied = (
+	gl: WebGL2RenderingContext,
+	p: PropsGl,
+	at: readonly StoodOut[] | undefined,
+) => {
+	if (!p.stood || (!at && p.gone.length === 0)) {
+		return;
+	}
+	const gone = goneFrom(p.props, at ?? []);
+	if (gone.join(" ") === p.gone.join(" ")) {
+		return;
+	}
+	gl.bindBuffer(gl.ARRAY_BUFFER, p.stood);
+	for (const i of p.gone) {
+		const o = i * COPY_BYTES;
+		gl.bufferSubData(gl.ARRAY_BUFFER, o, p.props.copies.subarray(o, o + 6));
+	}
+	for (const i of gone) {
+		gl.bufferSubData(gl.ARRAY_BUFFER, i * COPY_BYTES, AWAY);
+	}
+	p.gone = gone;
 };
 const carriedNow = (
 	gl: WebGL2RenderingContext,
@@ -1387,6 +1464,7 @@ export const propsDrawn = (
 			continue;
 		}
 		let on = false;
+		emptied(gl, p, look.carried);
 		const carried = carriedNow(gl, p, look.carried);
 		for (const thing of carried
 			? [...props.things, carried.thing]

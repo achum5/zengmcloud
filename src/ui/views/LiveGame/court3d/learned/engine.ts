@@ -915,6 +915,9 @@ export type LearnedResult = {
 	// Whom he has to be on, if not the shooter: the man he fouls away from
 	// the ball, held on his way somewhere (index into men).
 	onTo?: number;
+	// He fouls him on it: up on him, body to body - and at the rim, the man
+	// come over to help, or still in front of him, steps in his way (ON_FRONT).
+	onFoul?: true;
 	// Or where he has to be, not on a man: in the lane of the pass he jumps.
 	onAt?: [number, number];
 };
@@ -927,6 +930,30 @@ const ON_FROM = 30;
 const ON_RUN = 13;
 const ON_GOAL = 2.5;
 const ON_CLOSE = 1.5;
+// (In his way to foul him at the rim: this far on from where he lets it go,
+// the way he comes to it from this far off or more - nearer, from him to the
+// rim, ft.)
+const ON_FRONT = 1.5;
+const ON_FRONT_FROM = 2;
+// (There, or on him to foul him, this near as he lets it go: ft.)
+const ON_THERE = 0.7;
+const ON_FOULS = 1.6;
+
+// (Where he steps in: see ON_FRONT.)
+const inFrontOf = (
+	x: number,
+	y: number,
+	at: readonly [number, number],
+): [number, number] => {
+	let dx = at[0] - x;
+	let dy = at[1] - y;
+	if (Math.hypot(dx, dy) < ON_FRONT_FROM) {
+		dx = RIM_X - at[0];
+		dy = RIM_Y - at[1];
+	}
+	const d = Math.hypot(dx, dy) || 1;
+	return [at[0] + (dx / d) * ON_FRONT, at[1] + (dy / d) * ON_FRONT];
+};
 
 export type LearnedFrame = {
 	t: number; // s from the start
@@ -7971,14 +7998,14 @@ export const playLearned = (
 					shotOn = true;
 					// (On the shooter - or, the man in on it, on whom he has to be.)
 					const to = i === onShooter ? onTo : shooter;
-					const spot = i === onShooter ? onAt : undefined;
+					let spot = i === onShooter ? onAt : undefined;
 					const apart = (f: number) =>
 						Math.hypot(
 							gen[(f * 10 + i) * 2]! - (spot?.[0] ?? gen[(f * 10 + to) * 2]!),
 							gen[(f * 10 + i) * 2 + 1]! -
 								(spot?.[1] ?? gen[(f * 10 + to) * 2 + 1]!),
 						);
-					const d0 = apart(t);
+					let d0 = apart(t);
 					const vc = (apart(t - 2) - d0) / 0.2;
 					const band = cfg.closeBand ?? CLOSE_BAND;
 					// (His draw wanders, as theirs did: kept CLOSE_KEEP of itself
@@ -8038,12 +8065,31 @@ export const playLearned = (
 						cB = RUN_BAND;
 						return;
 					}
+					let front = false;
 					if (i === onShooter) {
+						if (
+							r.onFoul &&
+							cls === 1 &&
+							(g >= 0 || i !== S.MU[t * 10 + shooter])
+						) {
+							const [fx, fy] = inFrontOf(
+								gen[(t * 10 + shooter) * 2]!,
+								gen[(t * 10 + shooter) * 2 + 1]!,
+								S.spot,
+							);
+							spot = [fx, fy];
+							front = true;
+							d0 = apart(t);
+						}
 						// (On to a spot, he may get right on it.)
 						cA = spot ? 0 : ON_CLOSE;
 						cB = Math.max(
 							cA,
-							Math.min(d0 + 1, ON_GOAL + (ON_RUN * (toRel - cH)) / 10),
+							Math.min(
+								d0 + 1,
+								(front ? ON_THERE : r.onFoul ? ON_FOULS : ON_GOAL) +
+									(ON_RUN * (toRel - cH)) / 10,
+							),
 						);
 					} else if (
 						holder < 0 &&

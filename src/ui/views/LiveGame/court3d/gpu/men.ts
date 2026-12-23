@@ -1471,7 +1471,7 @@ const tex = (
 
 // HOW COARSE A BODY HE IS DRAWN WITH: the whole body's faces (his shoes'
 // laces and all, for him up close - 14,000 to 19,000 of them), then 6000,
-// 2400 (his fingers still), 1100, 550 (see lod.ts) - by how tall he is on
+// 2400 (his fingers still), 1100, 550, 350 (see lod.ts) - by how tall he is on
 // the picture, so many pixels for each step: none of them faces over only
 // a pixel or two, which cost a phone's card as much as faces over a dozen.
 // (Alex's iPhone, 2026-12-02: thirty-odd men 70 to 130 pixels tall, at
@@ -1484,21 +1484,21 @@ const tex = (
 // a fifth of all the faces in a phone's picture. And 3000, 1500, 750, 300
 // and 150 till then, picked as he stood: as he plays, and by what is seen of
 // him, a third fewer hold his outline better - see lodPoses.ts.)
-const COARSER = [6000, 2400, 1100, 550, 250, 120];
+const COARSER = [6000, 2400, 1100, 550, 350, 250, 120];
 // A BODY OF FEW FACES IS A THIN ONE: their points are on him, so what is
 // between them is cut in from the round of him - the coarser, the more. So
 // each of its points stands out from him by so much (heights), his finest's
 // first: him as thick as he is, measured over a game's poses with his finest
 // beside each (2026-12-23 - his arms and legs were a tenth too thin at the
 // 750 faces he had then, his shadow's a quarter).
-const LOD_SWELL = [0, 0, 0.0005, 0.001, 0.002, 0.005, 0.01];
+const LOD_SWELL = [0, 0, 0.0005, 0.001, 0.002, 0.0035, 0.005, 0.01];
 const swellOf = (lod: number) => LOD_SWELL[lod] ?? 0;
-// (No man himself drawn with the last.)
+// (No man himself drawn with the last two.)
 // (And his finest, on a phone, only for a man who all but fills the picture:
 // its picture's pixels are three to a point of its screen - see heads3d.ts
 // FINEST_PHONE. The backs of a press conference's reporters, twenty of them
 // close by in a picture 140 points across, were 300,000 faces a frame.)
-const LOD_TALL = [coarseHere() ? 860 : 322, 225, 140, 102];
+const LOD_TALL = [coarseHere() ? 860 : 322, 225, 140, 102, 80];
 // (Held till he is a tenth past a step, so as not to flick between two.)
 const LOD_HOLD = 1.1;
 const levelAt = (tall: number, steps: readonly number[] = LOD_TALL) => {
@@ -1597,7 +1597,7 @@ const UNLIKE = 2e-4;
 // let go, the jacket closed over it in blocks. And off along their edge
 // before away from it, by how far in from it each is.)
 const INNER_ACROSS = 1;
-const INNER_EDGE = 0.003;
+const INNER_EDGE = 0.1;
 const LIKE_BONE = MESH_BONES.map((name, b) =>
 	/^(thumb|index|middle|ring|little)\d[LR]$/.test(name)
 		? MESH_BONES.indexOf(`hand${name.slice(-1)}`)
@@ -1778,7 +1778,7 @@ export type PosedAs = (
 };
 // (Which way of making them this is: another number whenever it, or the poses
 // they are made by, changes - so those kept are made again.)
-const LODS_MADE = 2;
+const LODS_MADE = 3;
 // What his coarser bodies in an outfit are made from - each point's bones
 // and where it is held in them, how much each goes with his arm (and
 // which), what each is (his shoes' parts), his faces in it and how many
