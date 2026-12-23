@@ -316,6 +316,7 @@ export type Settings = {
 	// (A handoff called is the next pass, and no other pass is one -
 	// handoff.ts; on if unsaid, 0 off.)
 	handoffs?: number;
+	handUse?: number;
 	// (What the offense runs, how often: engine.ts ACT_ODDS if unsaid.)
 	actOdds?: number[];
 	// (Who sets the ball screens, by how many of his mates are taller, and how

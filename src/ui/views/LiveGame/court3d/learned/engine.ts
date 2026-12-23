@@ -386,6 +386,22 @@ import {
 import { type TeamSystems, tiltAtLevel } from "./systems.ts";
 import { HAND_FT, handAt } from "./handoff.ts";
 import {
+	HAND_LATE,
+	HAND_REACH,
+	HAND_MAN_LEAD,
+	HAND_TO_BAND,
+	HAND_USE_BAND,
+	HAND_USE_FROM,
+	HAND_USE_KEEP,
+	HAND_USE_LEAD,
+	handCall,
+	handDue,
+	handGo,
+	handManBy,
+	handPlace,
+	handTo,
+} from "./handUse.ts";
+import {
 	type Nets,
 	formLogits,
 	moverLogitsMany,
@@ -512,8 +528,11 @@ const FORM_OUT = {
 // screenOff.ts - so more are called, and only out where they are set: at 3.5,
 // 71 per 100 of the NBA's own trips played on; now that he stays out with it
 // till he goes (nextStep.ts STEP_LEFT), 66 at 2.2; now that screeners set
-// theirs on time (screenCome.ts), 62 at 2.2 and 64 at this, NBA men 64.)
-const ACT_ODDS = [0, 2.7, 0, 0.15, 0, 0, 0, -0.2];
+// theirs on time (screenCome.ts), 62 at 2.2 and 64 at 2.7, NBA men 64;
+// at 3 now that fewer are left on nearer in. And handoffs are called by the
+// pass to come, handUse.ts handCall: at 0 a few more than NBA teams', those
+// that just happen on top.)
+const ACT_ODDS = [0, 3, -0.6, 0.15, 0, 0, 0, -0.2];
 // WHO SETS A BALL SCREEN: added to the planner's odds of one by how many of
 // his mates on the floor are taller than the man setting it. NBA screeners
 // were the tallest of the five or the next 9 times in 10 (21 SportVU games of
@@ -855,7 +874,7 @@ const airReal = (d: number) => passAirMs("straight", d, 0.5) / 100;
 // spot, ft/s; and how long before it he goes to where the passer will be
 // rather than to the spot itself (tenths).
 const HAND_DRAWS = 8;
-const HAND_PACE = { to: 16, from: 15, on: 8 };
+const HAND_PACE = { to: 12, from: 10, on: 8 };
 const HAND_SEE = 10;
 
 export type Kind = "rim" | "post" | "mid" | "three";
@@ -2727,6 +2746,12 @@ export const playLearned = (
 	let stepU = 0;
 	// (And for which way he goes by it.)
 	const inRng = rngOf((seed ^ 0xa54ff53a) >>> 0);
+	// (The man coming for a handoff: handUse.ts.)
+	const handURng = rngOf((seed ^ 0xcbbb9d5d) >>> 0);
+	const handUse = (cfg.handoffs ?? 1) !== 0 && cfg.handUse !== 0;
+	// (The pass last asked if it is one: the touch, and to whom.)
+	let handAsked = { at: -1, j: -1, late: -1 };
+	let handZ = { who: -1, t: -1, z: 0, to: 0 };
 	// (And a screen that comes with a pass, settled as it is thrown:
 	// passScreen.ts.)
 	const passRng = rngOf((seed ^ 0x3b9acb07) >>> 0);
@@ -4624,6 +4649,19 @@ export const playLearned = (
 		S.KXY[(keysAt * 10 + m) * 2] = x;
 		S.KXY[(keysAt * 10 + m) * 2 + 1] = y;
 	};
+	// (Whether the pass to go to his next man is one: handUse.ts handCall.)
+	const handAsk = (t: number): boolean => {
+		const odds =
+			handCall(
+				plan!.c - t,
+				manApart(t, plan!.j, holder),
+				taller[holder]!,
+				taller[plan!.j]!,
+			) +
+			(sysO ? sysO[kindOfOption(5)]! : 0) +
+			(cfg.actOdds ?? ACT_ODDS)[2]!;
+		return handURng.next() < 1 / (1 + Math.exp(-odds));
+	};
 	const byHand = (t: number) => {
 		const p = plan!;
 		const at = (m: number): [number, number] => [
@@ -4694,6 +4732,20 @@ export const playLearned = (
 		const hx = gen[(t * 10 + holder) * 2]! + back(gen, 20, t, 2 * holder) * f;
 		const hy =
 			gen[(t * 10 + holder) * 2 + 1]! + back(gen, 20, t, 2 * holder + 1) * f;
+		// (None called, but he is to get it an arm's length from the man who
+		// has it: then it is one, and he comes for it as for any.)
+		if (
+			handUse &&
+			!plan.hand &&
+			plan.c > t + 2 &&
+			Math.hypot(plan.lx - hx, plan.ly - hy) < HAND_FT &&
+			handAsked.late !== touchAt
+		) {
+			handAsked.late = touchAt;
+			if (handAsk(t)) {
+				byHand(t);
+			}
+		}
 		let [dx, dy] = plan.hand ?? [plan.lx - hx, plan.ly - hy];
 		if (!plan.hand) {
 			// (No handoff called: an arm's length and more from him.)
@@ -4721,6 +4773,61 @@ export const playLearned = (
 		}
 		plan.lx += (x - plan.lx) * w;
 		plan.ly += (y - plan.ly) * w;
+	};
+	// (Not there by then: it waits on him, and the five's keys and the action
+	// with it.)
+	const handWait = (t: number) => {
+		if (
+			!handUse ||
+			!plan?.hand ||
+			flight ||
+			holder < 0 ||
+			plan.c - t > HAND_SEE
+		) {
+			return;
+		}
+		// (Still out of his reach: not yet.)
+		const d = Math.hypot(
+			plan.lx - gen[(t * 10 + holder) * 2]!,
+			plan.ly - gen[(t * 10 + holder) * 2 + 1]!,
+		);
+		const due = Math.max(
+			manApart(t, plan.j, holder) > HAND_REACH
+				? Math.max(flightFrames(d), airLeast(d)) + 1
+				: 0,
+			handDue(
+				Math.hypot(
+					plan.lx - gen[(t * 10 + plan.j) * 2]!,
+					plan.ly - gen[(t * 10 + plan.j) * 2 + 1]!,
+				),
+			),
+		);
+		const to = Math.min(
+			t + due,
+			plan.c + HAND_LATE - plan.held,
+			plan.by,
+			n - 1,
+		);
+		const late = to - plan.c;
+		if (late > 0) {
+			for (const p of plansA) {
+				if (p.ty === 1 && p.men[1] === plan.j && p.at >= t) {
+					p.at += late;
+				}
+			}
+			if (actAt >= t && ranTy === 2) {
+				actAt += late;
+			}
+			plan.c = to;
+			plan.held += late;
+			if (to > keysAt) {
+				S.KXY.copyWithin(to * 20, keysAt * 20, keysAt * 20 + 20);
+				for (let f = t; f <= to; f++) {
+					S.TE[f] = to - f;
+				}
+				keysAt = to;
+			}
+		}
 	};
 	const planNone = (t: number) => {
 		plansA.push({ made: t, at: -1, ty: -1, cov: -1, men: [], wx: [], wy: [] });
@@ -5081,9 +5188,21 @@ export const playLearned = (
 				logit[y] = logit[y]! + sysO[kindOfOption(y)]!;
 			}
 		}
-		// (A handoff only to the man the ball plan has it go to next.)
+		// (A handoff only to the man the ball plan has it go to next - and one or
+		// not by how soon that is and how far off he is now, asked once a pass:
+		// handUse.ts handCall.)
+		let handY = -1;
+		if (handUse && plan && plan.j !== holder && !came) {
+			const y5 = 4 + 3 * mates.indexOf(plan.j) + 1;
+			if (y5 > 4 && (handAsked.at !== touchAt || handAsked.j !== plan.j)) {
+				handAsked = { ...handAsked, at: touchAt, j: plan.j };
+				if (handAsk(t)) {
+					handY = y5;
+				}
+			}
+		}
 		for (let k = 0; k < 4; k++) {
-			if (!plan || plan.j !== mates[k]) {
+			if (handUse || !plan || plan.j !== mates[k]) {
 				logit[4 + 3 * k + 1] = -Infinity;
 			}
 		}
@@ -5222,7 +5341,11 @@ export const playLearned = (
 			}
 			logit[y] = logit[y]! + Math.log(after / all);
 		}
-		const y = came ? 4 + 3 * mates.indexOf(came.s) : pickFrom(logit, rng);
+		const y = came
+			? 4 + 3 * mates.indexOf(came.s)
+			: handY >= 0
+				? handY
+				: pickFrom(logit, rng);
 		const hands = handOn && actTy(y) === 2;
 		if (handOn && !hands && t === touchAt) {
 			notHands();
@@ -7195,6 +7318,7 @@ export const playLearned = (
 			lookOff(t);
 		}
 		handWhere(t);
+		handWait(t);
 		if (!flight && plan && holder >= 0) {
 			const d = Math.hypot(
 				plan.lx - gen[(t * 10 + holder) * 2]!,
@@ -8111,6 +8235,39 @@ export const playLearned = (
 						cX = wayAt(shooter, t + cH, 0);
 						cY = wayAt(shooter, t + cH, 1);
 					}
+				}
+			});
+			// WITH HIS MAN TO A HANDOFF (handUse.ts): as far off him 0.4 s on as
+			// NBA men on one coming for it.
+			apart(() => {
+				if (
+					cH === 0 &&
+					handUse &&
+					closeW > 0 &&
+					!off[i] &&
+					!flight &&
+					holder >= 0 &&
+					plan?.hand &&
+					i === S.MU[t * 10 + plan.j] &&
+					plan.c > t &&
+					plan.c - t <= HAND_MAN_LEAD
+				) {
+					const d0 = manApart(t, i, plan.j);
+					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+					hustle[i] =
+						keepU * hustle[i]! +
+						Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
+					const u = normalCdf(hustle[i]!);
+					const band = cfg.closeBand ?? CLOSE_BAND;
+					const till = plan.c - t;
+					cH = AHEAD;
+					cW = closeW;
+					// (Something new to him: not on with the move he was in.)
+					shotOn = true;
+					cA = Math.max(0, d0 + handManBy(till, d0, Math.max(0, u - band)));
+					cB = Math.max(cA, d0 + handManBy(till, d0, Math.min(1, u + band)));
+					cX = wayAt(plan.j, t + cH, 0);
+					cY = wayAt(plan.j, t + cH, 1);
 				}
 			});
 			// BACK TO HIS MAN BEFORE THE THROW (recover.ts): the man on the
@@ -9894,6 +10051,53 @@ export const playLearned = (
 						ofD = Math.max(1, f - t);
 						ofW = cfg.offManW ?? MAN_W;
 					}
+				}
+			});
+			// (COMING FOR A HANDOFF, handUse.ts: the ground he covers and how
+			// straight at the giver he goes, at his own place among NBA men as
+			// far off it and as long before.)
+			apart(() => {
+				if (
+					plan?.hand &&
+					plan.j === i &&
+					holder >= 0 &&
+					!flight &&
+					handUse &&
+					plan.c > t &&
+					plan.c - t <= HAND_USE_LEAD &&
+					(i !== shooter || rel - t > USE_SHOT_LAST)
+				) {
+					const till = plan.c - t;
+					const x = plan.lx - x0;
+					const y = plan.ly - y0;
+					const d = Math.max(1e-6, Math.hypot(x, y));
+					const now = 4 * Math.hypot(tx, ty);
+					const goingOn = handZ.who === i && t - handZ.t <= 2;
+					const keep = goingOn ? HAND_USE_KEEP : HAND_USE_FROM;
+					const rest = Math.sqrt(1 - keep * keep);
+					handZ = {
+						who: i,
+						t,
+						z:
+							keep * (goingOn ? handZ.z : handPlace(till + 3, d, now)) +
+							rest * handURng.normal(),
+						to:
+							(goingOn ? keep * handZ.to : 0) +
+							(goingOn ? rest : 1) * handURng.normal(),
+					};
+					const { z } = handZ;
+					const to = handGo(till, d, z);
+					usA = (handGo(till, d, z - HAND_USE_BAND) * AHEAD) / 4;
+					usB = (handGo(till, d, z + HAND_USE_BAND) * AHEAD) / 4;
+					usOn = true;
+					usW = cfg.useW ?? USE_W;
+					atScr = true;
+					ofOn = false;
+					uiA = handTo(till, d, to, handZ.to - HAND_TO_BAND);
+					uiB = handTo(till, d, to, handZ.to + HAND_TO_BAND);
+					uiX = (x * c + y * s) / d;
+					uiY = (-x * s + y * c) / d;
+					uiW = cfg.useToW ?? USE_TO_W;
 				}
 			});
 			// (A MATE'S MAN RUN INTO HIM, offScreen.ts: off the ball and no
