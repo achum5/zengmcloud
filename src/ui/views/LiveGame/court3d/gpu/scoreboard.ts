@@ -64,7 +64,8 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // with round corners, another round its inside (its build_sweep); Minnesota's
 // four between open towers of steel, under a round band and a wider ring of truss
 // with the name on it (its build_hoop);
-// Indiana's long one, six more over the ends (its build_vault).
+// Detroit's four tall ones edge to edge, four more in under them (its
+// build_block); Indiana's long one, six more over the ends (its build_vault).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -85,6 +86,7 @@ export const BUILDING_BOARDS = [
 	"wrap",
 	"sweep",
 	"hoop",
+	"block",
 	"vault",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
