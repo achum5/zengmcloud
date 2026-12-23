@@ -45,6 +45,7 @@ import {
 import { SOCK_TOP } from "./gearEra.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
 import { type ShoeArt, shoeArtAt, shoeArtFor, shoeTopOf } from "./shoeArt.ts";
+import { lacesOn, shoeWing } from "./shoeLook.ts";
 import {
 	ballSurface,
 	type BallSurface,
@@ -69,12 +70,10 @@ import {
 	SHOE_ALONG,
 	SHOE_PANEL,
 	SHOE_PART,
-	SHOE_STRIPE,
 	SHOE_TONE,
 	type ShoeShape,
 	shoeShapeOf,
 	TEE_HEM,
-	TEE_SLEEVE,
 } from "./meshBody.ts";
 import { fingersOn, IN_HAND, palmDown } from "./bounce.ts";
 import { armMoved, palmClear, rodClear } from "./contact.ts";
@@ -4340,7 +4339,7 @@ export const THUMB = 4;
 // his thigh's to his shin's, round his knee.)
 export const ELBOW_NEAR = [0.7, 0.3] as const;
 export const KNEE_NEAR = [0.6, 0.4] as const;
-export const TAPE = { from: 0.14, to: 0.86 } as const;
+export const TAPE = { from: 0.14, to: 0.86, turn: 0.026 } as const;
 export const TAPE_RGB: RGB = [242, 240, 233];
 // (Of a bone of a finger, how long it is of the finger: past this, one of
 // the two nearest the knuckle.)
@@ -4373,6 +4372,8 @@ export type Palette = {
 	// picture over them (see shoeArt.ts): on the mesh's shoes only, in his
 	// uniform.
 	shoeShape: ShoeShape;
+	// (Leather, not knit: see shoeLook.ts.)
+	shoeLeather: boolean;
 	shoeArt?: ShoeArt;
 	legs: [RGB, RGB];
 	upper: [RGB, RGB];
@@ -4391,16 +4392,6 @@ export type Palette = {
 	pin?: RGB;
 	lapel?: RGB;
 };
-
-// Laces a shade off the shoe: darker on a light one, lighter on a dark one.
-const lacesOn = (shoe: RGB): RGB =>
-	0.2126 * shoe[0] + 0.7152 * shoe[1] + 0.0722 * shoe[2] > 128
-		? scaled(shoe, 0.78)
-		: [
-				shoe[0] + (255 - shoe[0]) * 0.32,
-				shoe[1] + (255 - shoe[1]) * 0.32,
-				shoe[2] + (255 - shoe[2]) * 0.32,
-			];
 
 const palettes = new WeakMap<Look, Palette>();
 export const paletteOf = (look: Look): Palette => {
@@ -4442,6 +4433,7 @@ export const paletteOf = (look: Look): Palette => {
 			? { sockStripes: gear.sockStripes.map(rgb) }
 			: {}),
 		shoeShape: shoeShapeOf(gear?.cut),
+		shoeLeather: gear?.leather === true || !!outfit || !!look.street,
 		...(gear?.shoeArt && look.real === true && !look.street && !outfit
 			? { shoeArt: shoeArtFor(gear.shoeArt, shoeShapeOf(gear.cut)) }
 			: {}),
@@ -5609,7 +5601,7 @@ export const sculpt = (
 		c[2] + (to - c[2]) * k,
 	];
 	// The mesh's shoe, part by part (as sculptGl.ts paints it): its upper
-	// (the stripe down its side, none on canvas), the panels over it, the
+	// (the wing up its side, none on canvas), the panels over it, the
 	// midsole and the outsole under it (a canvas shoe's stripe round its
 	// rubber), the lining dark inside its collar, its eyelets, laces and pull
 	// tab - a real shoe's picture over all but the lining and the eyelets.
@@ -5658,14 +5650,7 @@ export const sculpt = (
 		} else if (
 			shoePart === SHOE_PART.upper &&
 			!canvas &&
-			t > SHOE_STRIPE.from &&
-			t < SHOE_STRIPE.to &&
-			Math.abs(
-				Pu / body.H -
-					SHOE_STRIPE.top -
-					((SHOE_STRIPE.low - SHOE_STRIPE.top) * (t - SHOE_STRIPE.from)) /
-						(SHOE_STRIPE.to - SHOE_STRIPE.from),
-			) < SHOE_STRIPE.half
+			shoeWing(t, Pu / body.H, shoeTopOf(pal.shoeShape)) >= 0
 		) {
 			c = pal.accent;
 		}
@@ -5817,15 +5802,7 @@ export const sculpt = (
 				if (look.outfit?.sleeves === "short" && fc.kind === UPPER && t > 0.55) {
 					c = pal.skin;
 				}
-				// His T-shirt's sleeve, over all that: down to its hem.
-				const teeTo = TEE_SLEEVE - t;
-				if (pal.tee && fc.kind === UPPER && teeTo > 0) {
-					c = pal.tee;
-				}
 				ink.cloth = c !== pal.skin;
-				if (c === pal.tee) {
-					ink.tone = teeHem(teeTo * len);
-				}
 				if (!ink.cloth) {
 					// (His elbow, a shade darker.)
 					const into = fc.kind === UPPER ? 1 - t : t;

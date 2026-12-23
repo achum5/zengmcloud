@@ -65,6 +65,7 @@ import {
 	meshPaintOf,
 	REAL_CLOTH,
 	REAL_FOAM,
+	REAL_HIDE,
 	REAL_LEATHER,
 	REAL_LIT,
 	REAL_SKIN,
@@ -116,6 +117,7 @@ import {
 	paintParams,
 	SCULPT_AT,
 	SHEET_LOD_AT,
+	MORE_AT,
 	WORN_AT,
 } from "../sculptGl.ts";
 import { HEM_TODAY, shortsFlareFor } from "../shortsEra.ts";
@@ -780,6 +782,8 @@ ${out(
 	if (limb >= 0 && (limb < 4 || face.y < -1.0) &&
 		(face.y > 0.5 || face.x < ${GARB.jersey - 0.5} || abs(face.x - ${GARB.thigh}.0) < 0.5)) {
 		moved += normalize(nn) * stoodOff(p, y / H, limb & 3);
+	} else if (limb < 0 && uP[${MORE_AT}].w > 0.5 && (face.y > 0.5 || face.x < ${GARB.jersey - 0.5})) {
+		moved += normalize(nn) * undershirtOut(collarIn(y / H, H));
 	}
 `,
 )}	vec3 made = vec3(aC0.w, aC1.w, aC2.w) * ${LOCAL_STEP_GLSL};
@@ -1126,8 +1130,8 @@ ${
 	}
 	vec3 col;
 	if (uReal == 1) {
-		// (What it is: his shoe's upper leather - canvas, cloth, with a
-		// rubber toe cap and heel patch - its sole foam.)
+		// (What it is: his shoe's upper knit or leather, its panels leather -
+		// canvas, cloth, with a rubber toe cap and heel patch - its sole foam.)
 		int mat = cloth ? ${REAL_CLOTH} : ${REAL_SKIN};
 		if (!${MESH_LAYERED} && SHELL[vKind] == 3) {
 			int sp = int(vFace.x + 0.5);
@@ -1138,9 +1142,11 @@ ${
 					? ${REAL_CLOTH}
 					: canvas && (sp == ${SHOE_PART.panel} && vFace.z < ${SHOE_PANEL.stay - 0.5})
 						? ${REAL_LEATHER}
-						: canvas && sp != ${SHOE_PART.eyelet}
-							? ${REAL_CLOTH}
-							: ${REAL_LEATHER};
+						: sp == ${SHOE_PART.eyelet}
+							? ${REAL_LEATHER}
+							: canvas || (uP[SAME1].w < 0.5 && sp != ${SHOE_PART.panel})
+								? ${REAL_CLOTH}
+								: ${REAL_HIDE};
 		}
 		col = realLit(ink * (1.0 + tone), normalize(vN) + wornLean, uSee[2], uSee[0], vec3(0.0, 0.0, 1.0), mat, vShade);
 	} else {

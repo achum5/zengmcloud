@@ -7,8 +7,8 @@ import type { Gear } from "./figure.ts";
 import type { RGB } from "./gameBall.ts";
 import { MESH_BONES, MESH_REST } from "./meshBody.ts";
 
-// WHAT HE WEARS ON HIS ARMS AND LEGS: his sleeve, his wristband, a pad on his
-// elbow; his tights, a sleeve on his calf or his knee, his socks, a brace on
+// WHAT HE WEARS ON HIS ARMS AND LEGS: an undershirt's sleeves, his sleeve, his
+// wristband, a pad on his elbow; his tights, a sleeve on his calf or his knee, his socks, a brace on
 // his ankle. Each is one piece of cloth on a limb, from so far along it to so
 // far along it, made of something - and all of them drawn the one way, by
 // what they are made of: as thick as it is (the piece stands off him by so
@@ -70,6 +70,17 @@ export type Worn = { from: number; to: number; color: RGB; fabric: number };
 // past the end of the limb.)
 const ON = 9;
 
+// The sleeves of an undershirt: tight to his arm, to the middle of his
+// biceps. And how high it comes round his neck: a level (of his height, as he
+// is at rest) in the middle of it, so much lower for each so much forward -
+// the neck it goes round (so much of his height either side of its middle),
+// and the rib of its collar, so wide (feet).
+export const UNDERSHIRT = {
+	to: 0.52,
+	neck: [0.7305, 0.32],
+	round: 0.042,
+	rib: 0.062,
+} as const;
 // His sleeve: to his wrist from the middle of his biceps, as every one of
 // them is worn (his shoulder bare over it); to his wrist from just under his
 // elbow; or on his upper arm alone.
@@ -113,7 +124,7 @@ export const BRACE_TOP = 0.1;
 
 // The pieces on each limb, in the order he puts them on (a place for each,
 // `undefined` one he has not on): his arms (right, left), his legs.
-export const ARM_PIECES = 3;
+export const ARM_PIECES = 4;
 export const LEG_PIECES = 5;
 export const WORN_PIECES = ARM_PIECES + LEG_PIECES;
 // (Which of his legs' his sock is: a brace on his ankle over it, the next.)
@@ -138,8 +149,9 @@ export const wornBy = (
 	): Worn | undefined =>
 		on ? { from, to, color: rgb(on.color), fabric: fabric(of) } : undefined;
 	const arm = (w: "R" | "L") => {
-		const { sleeve, elbow, wrist } = gear ?? {};
+		const { tee, sleeve, elbow, wrist } = gear ?? {};
 		return [
+			piece(tee ? { color: tee } : undefined, [-ON, UNDERSHIRT.to], "knit"),
 			piece(
 				sleeve?.arms.includes(w) && sleeve,
 				SLEEVE[
@@ -223,7 +235,14 @@ const THIGH_AT = restOf("thighL");
 // Which way out of his arm or his leg a point of him is, as he is at rest
 // (`y`, heights): x toward the point of his elbow or his kneecap, y toward
 // his side - for both programs, his points' and his pixels'.
-export const WORN_WAY_GLSL = `vec2 wornWay(vec3 y, bool leg) {
+// (And how far past the edge of an undershirt's collar he is, feet: down
+// his neck, or out over his shoulders from it.)
+export const WORN_WAY_GLSL = `float collarIn(vec3 y, float H) {
+	float d = (${f(UNDERSHIRT.neck[0])} - ${f(UNDERSHIRT.neck[1])} * y.x - y.z)
+		* ${f(1 / Math.hypot(1, UNDERSHIRT.neck[1]))};
+	return (d > 0.0 ? max(d, abs(y.y) - ${f(UNDERSHIRT.round)}) : d) * H;
+}
+vec2 wornWay(vec3 y, bool leg) {
 	y.y = abs(y.y);
 	if (leg) {
 		vec3 d = y - ${v(THIGH_AT.from)};
@@ -279,6 +298,11 @@ export const WORN_OUT_GLSL = `${FABRIC_GLSL}${WORN_WAY_GLSL}float wornOut(int fi
 		}
 	}
 	return to;
+}
+// (And his undershirt off his trunk, d feet under the edge of its collar.)
+float undershirtOut(float d) {
+	vec4 m = FABRIC[${fabric("knit")}];
+	return m.x * smoothstep(0.0, m.z + m.x, d);
 }
 `;
 
@@ -472,5 +496,25 @@ void wear(int first, int n, float s, float len, vec3 axis, vec3 o, bool leg, ino
 		wornLean = mix(wornLean, lean, on);
 		skin = skin && on < 0.5;
 	}
+}
+// His undershirt on his trunk and round his neck, \`d\` feet under the edge
+// of its collar (less than none: over it).
+void undershirt(float d, vec3 of, inout vec3 c, inout bool skin) {
+	float on = inkIn(d);
+	if (artPx > 0.0 && on < 1.0) {
+		float shade = clamp(1.0 + min(d, 0.0) / 0.02, 0.0, 1.0);
+		tone -= 0.14 * shade * shade;
+	}
+	if (on <= 0.0) {
+		return;
+	}
+	bool dark = dot(of, vec3(0.2126, 0.7152, 0.0722)) < 90.0;
+	float t1 = d < ${f(UNDERSHIRT.rib)} ? -${f(HEM_TONE)} * (dark ? -4.0 : 1.0) : 0.0;
+	if (artPx > 0.0) {
+		t1 -= 0.16 * (dark ? 2.6 : 1.0) * wornLine(d - ${f(UNDERSHIRT.rib)}, 0.006);
+	}
+	c = mix(c, of, on);
+	tone = mix(tone, t1, on);
+	skin = skin && on < 0.5;
 }
 `;

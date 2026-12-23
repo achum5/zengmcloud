@@ -617,7 +617,7 @@ const SHOWN: Record<number, readonly number[]> = {
 };
 export const wearOf = (look: Look): number => {
 	if (inUniform(look)) {
-		return look.gear?.tee && mesh?.tee ? TEE_WEAR : 1;
+		return 1;
 	}
 	// A top of his own over his uniform's shorts - his warm-up top - made
 	// as cloth hanging on him, as a shirt does: not painted on his skin,
@@ -1585,19 +1585,6 @@ export const SHOE_PART = Object.fromEntries(
 export const SHOE_PANEL = { toe: 1, heel: 2, stay: 3 } as const;
 // Where a canvas shoe's stripe goes round its sole's rubber, of the way up it.
 export const CANVAS_STRIPE = [0.6, 0.7] as const;
-// The stripe down each side of a leather shoe's upper: a straight band
-// the same width all along it (`half` over and under its middle, heights
-// off the floor), from just under his ankle (t, `from`) to short of its
-// toe box (`to`, where its side leans in and would draw it to a point),
-// coming down it from `top` to `low` - a plain stripe, no brand's mark -
-// at the same height on every cut.
-export const SHOE_STRIPE = {
-	from: 0,
-	to: 0.62,
-	top: 0.032,
-	low: 0.026,
-	half: 0.0055,
-} as const;
 // How a shoe's panels and eyelets are painted (sculptGl.ts, sculpt.ts): a
 // leather shoe's toe and heel panels a shade darker than its upper (the
 // leather laid over it), down the laces a little - a canvas shoe's toe cap

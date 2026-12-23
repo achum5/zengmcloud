@@ -411,6 +411,7 @@ void handPaint(vec4 face, int side) {
 	float best = 1e9;
 	float u = 0.0;
 	int fc = 0;
+	float bl = 0.0;
 	vec3 off = vec3(0.0, 1.0, 0.0);
 	for (int c = 0; c < 5; c++) {
 		for (int k = 0; k < 3; k++) {
@@ -428,6 +429,7 @@ void handPaint(vec4 face, int side) {
 				u = float(k) + t;
 				fc = c;
 				off = d;
+				bl = dot(ab, ab);
 			}
 		}
 	}
@@ -460,17 +462,26 @@ void handPaint(vec4 face, int side) {
 	}
 #endif
 	// Tape round a finger: its two bones nearest his palm, the joints left
-	// bare (his thumb's two past his palm) - see sculpt.ts tapedFinger.
+	// bare (his thumb's two past his palm) - see sculpt.ts tapedFinger. Wound
+	// round it, each turn half over the last.
 	int finger = fc == 0 ? ${THUMB} : fc - 1;
 	float bone = fc == 0 ? u - 1.0 : u;
 	float inBone = fract(bone);
 	if (
 		((int((side == 0 ? uP[MORE].y : uP[MORE].z) + 0.5) >> finger) & 1) == 1
 		&& bone >= 0.0 && bone < 2.0
-		&& inBone > ${f1(TAPE.from)} && inBone < ${f1(TAPE.to)}
 	) {
-		ink = uP[MORE].x > 0.0 ? rgbOf(uP[MORE].x - 1.0) : ${v3(TAPE_RGB)};
-		cloth = true;
+		float len = sqrt(bl) * uP[MISC].w;
+		float d = min(inBone - ${f1(TAPE.from)}, ${f1(TAPE.to)} - inBone) * len;
+		float on = inkIn(d);
+		if (artPx > 0.0) {
+			float shade = clamp(1.0 + min(d, 0.0) / 0.012, 0.0, 1.0);
+			tone = -0.2 * shade * shade * (1.0 - on);
+			float turn = inBone * len / ${f1(TAPE.turn)} + 0.3 * pad;
+			tone -= 0.13 * on * wornLine((fract(turn) - 0.5) * ${f1(TAPE.turn)}, 0.003);
+		}
+		ink = mix(ink, uP[MORE].x > 0.0 ? rgbOf(uP[MORE].x - 1.0) : ${v3(TAPE_RGB)}, on);
+		cloth = on > 0.5;
 	}
 }
 float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
@@ -619,6 +630,8 @@ export const REAL_LEATHER = 2;
 export const REAL_FOAM = 3;
 // (Hair: a sheen across it, broad and soft - dark hair is dark but for it.)
 export const REAL_HAIR = 4;
+// (Leather not polished: a shoe's.)
+export const REAL_HIDE = 5;
 export const REAL_LIT = `${SKIN_GLSL}${LIT_GLSL}vec3 realLit(vec3 c, vec3 n, vec3 v, vec3 right, vec3 up, int mat, vec2 shade) {
 	float nl = length(n);
 	n = nl > 0.0 ? n / nl : up;
@@ -659,8 +672,8 @@ export const REAL_LIT = `${SKIN_GLSL}${LIT_GLSL}vec3 realLit(vec3 c, vec3 n, vec
 	vec3 h = normalize(K + v);
 	// (Wet skin's shine sharper and stronger, and the rows of lights over
 	// him in it as a broad sheen.)
-	float gl = mat == ${REAL_LEATHER} ? 56.0 : skin ? mix(26.0, ${f1(SWEAT.gloss)}, wet) : mat == ${REAL_HAIR} ? 14.0 : mat == ${REAL_FOAM} ? 10.0 : 7.0;
-	float ks = mat == ${REAL_LEATHER} ? 0.2 : skin ? mix(0.09, ${f1(SWEAT.shine)}, wet) : mat == ${REAL_HAIR} ? 0.075 : mat == ${REAL_FOAM} ? 0.04 : ${f1(LIGHTS.clothShine)};
+	float gl = mat == ${REAL_LEATHER} ? 56.0 : mat == ${REAL_HIDE} ? 24.0 : skin ? mix(26.0, ${f1(SWEAT.gloss)}, wet) : mat == ${REAL_HAIR} ? 14.0 : mat == ${REAL_FOAM} ? 10.0 : 7.0;
+	float ks = mat == ${REAL_LEATHER} ? 0.2 : mat == ${REAL_HIDE} ? 0.1 : skin ? mix(0.09, ${f1(SWEAT.shine)}, wet) : mat == ${REAL_HAIR} ? 0.075 : mat == ${REAL_FOAM} ? 0.04 : ${f1(LIGHTS.clothShine)};
 	float nh = max(0.0, dot(n, h));
 	float sp = pow(nh, gl) * ks * (gl + 8.0) / 25.0;
 	if (skin) {

@@ -36,7 +36,6 @@ import {
 	meshReady,
 	SHOE_PANEL,
 	SHOE_PART,
-	SHOE_STRIPE,
 	SHOE_TONE,
 	shoeShapeOf,
 	TEE_HEM,
@@ -59,6 +58,7 @@ import {
 } from "./meshGl.ts";
 import type { Body } from "./poses.ts";
 import { type ShoeArt, shoeArtFor, shoeTopOf } from "./shoeArt.ts";
+import { SHOE_GLSL } from "./shoeLook.ts";
 import { STAFF_GARB, STAFF_PAINT, STAFF_TIE } from "./staffWear.ts";
 import {
 	STREET_BOTTOM_GARB,
@@ -128,6 +128,7 @@ import {
 	ARM_PIECES,
 	LEG_PIECES,
 	SOCK_PIECE,
+	UNDERSHIRT,
 	WORN_GLSL,
 	WORN_PIECES,
 } from "./worn.ts";
@@ -217,7 +218,8 @@ const names = [
 	"LATE",
 	// the same color as his jersey: stripes, sides, tie, shirt
 	"SAME0",
-	// the same as his jersey: trim; as his skin: sock; sole as shoe; -
+	// the same as his jersey: trim; as his skin: sock; sole as shoe; his shoes
+	// leather, not knit
 	"SAME1",
 	// his skin showing (right, then left): upper arm, forearm, leg; -
 	"SKIN_R",
@@ -299,6 +301,7 @@ const NP = names.length;
 export const SHEET_LOD_AT = U.SHEET1 * 4 + 2;
 // (And where what he wears on his arms and legs is: see worn.ts.)
 export const WORN_AT = U.WORN;
+export const MORE_AT = U.MORE;
 // (Read this many sizes finer than that: a pixel of the sheet to each of the
 // picture's is his number already half run together with what is round it -
 // it falls between two of them, and the picture is smoothed again over the
@@ -1482,7 +1485,11 @@ float neckDist(float aS, float d, float neckIn, float vAt, float backAt, float t
 	}
 	return apartFrom(d - drop, max(0.0, aS - wd));
 }
-void torsoAt(float U_, float S, float F) {
+// A color told as 0xRRGGBB.
+vec3 rgbOf(float v) {
+	return vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0));
+}
+${WORN_GLSL}${SHOE_GLSL}void torsoAt(float U_, float S, float F) {
 	cloth = true;
 	bool outfit = uP[FLAG0].x > 0.5;
 	bool shirt = uP[FLAG0].y > 0.5;
@@ -1714,9 +1721,17 @@ void torsoAt(float U_, float S, float F) {
 			// tools/court3d-body/collar.py - past its neck as his team's is
 			// cut, over his T-shirt if he wears one: its color, up to where it
 			// comes out over the collar.)
-			if (jersey && dNeck < dArm && uP[MORE].w > 0.0) {
-				c = hexRgb(uP[MORE].w - 1.0);
-				cloth = true;
+			if (staff == 0 && uP[MORE].w > 0.0) {
+				bool bare = true;
+				undershirt(
+					wornKnown
+						? collarIn(wornRest, uP[MISC].w)
+						: top - backAt * 0.8 - ${f1(UNDERSHIRT.neck[1])} * F - U_,
+					rgbOf(uP[MORE].w - 1.0),
+					c,
+					bare
+				);
+				cloth = !bare;
 			}
 			c = mix(c, band, soft);
 			cloth = cloth || soft > 0.5;
@@ -1832,15 +1847,6 @@ vec4 shoeArtColor(float u, float v) {
 	);
 }
 
-// A color told as 0xRRGGBB; a shade off one (see sculpt.ts shadeOff).
-vec3 rgbOf(float v) {
-	return vec3(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0));
-}
-vec3 shadeOff(vec3 c) {
-	return dot(c, vec3(0.2126, 0.7152, 0.0722)) > 128.0
-		? c * 0.8
-		: c + (255.0 - c) * 0.22;
-}
 
 // Where a point of his trunk is: up his spine from his hips' middle, out to
 // his left, forward.
@@ -1868,7 +1874,7 @@ vec3 onTrunk(vec3 P) {
 	);
 }
 
-${WORN_GLSL}void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
+void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 	int kind = int(m2.z + 0.5);
 	if (asCut) {
 		torsoAt(P.x, P.y, P.z);
@@ -2039,13 +2045,19 @@ ${WORN_GLSL}void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		}
 		ink = c;
 	} else if (kind == ${SHOE} && shoePart >= 0) {
-		// The mesh's shoe, part by part: its upper (the stripe down its
-		// side, none on canvas), the panels over it, the midsole and the
-		// outsole under it (a canvas shoe's stripe round its rubber), the
-		// lining dark inside its collar, its eyelets, laces and pull tab.
+		// The mesh's shoe, part by part (see shoeLook.ts): its upper (the
+		// wing up its side, none on canvas), the panels over it, the midsole
+		// and the outsole under it (a canvas shoe's stripe round its rubber),
+		// the lining dark inside its collar, its eyelets, laces and pull tab.
 		bool canvas = uP[SHOE_ART].w < 0.0;
 		vec3 c = uP[C_SHOE].rgb;
 		float v = P.z / uP[SHOE_ART].x;
+		// (How far off the floor, heights; and out from the middle of it.)
+		float tall = max(abs(uP[SHOE_ART].w), 1e-4);
+		float h = v * tall;
+		float H = uP[SHOE_ART].x / tall;
+		vec2 way = normalize((B - A).xy + vec2(1e-6, 0.0));
+		float side = dot((P - A).xy, vec2(-way.y, way.x));
 		if (shoePart == ${SHOE_PART.sole}) {
 			c = shoeTread < 0.0 ? uP[C_TREAD].rgb : uP[C_SOLE].rgb;
 			if (
@@ -2053,6 +2065,8 @@ ${WORN_GLSL}void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 				&& shoeUp > ${f1(CANVAS_STRIPE[0])} && shoeUp < ${f1(CANVAS_STRIPE[1])}
 			) {
 				c = uP[C_ACCENT].rgb;
+			} else if (!canvas && shoeTread >= 0.0) {
+				shoeSole(t, shoeUp);
 			}
 		} else if (shoePart == ${SHOE_PART.panel}) {
 			bool stay = shoeTread > ${f1(SHOE_PANEL.stay - 0.5)};
@@ -2071,17 +2085,9 @@ ${WORN_GLSL}void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 			v -= 0.07;
 		} else if (shoePart == ${SHOE_PART.tab}) {
 			c = uP[C_ACCENT].rgb;
-		} else if (
-			shoePart == ${SHOE_PART.upper} && !canvas
-			&& t > ${f1(SHOE_STRIPE.from)} && t < ${f1(SHOE_STRIPE.to)}
-		) {
-			float off = abs(v * abs(uP[SHOE_ART].w) - mix(
-				${f1(SHOE_STRIPE.top)}, ${f1(SHOE_STRIPE.low)},
-				(t - ${f1(SHOE_STRIPE.from)}) / ${f1(SHOE_STRIPE.to - SHOE_STRIPE.from)}
-			));
-			c = mix(c, uP[C_ACCENT].rgb, inkIn(
-				(${f1(SHOE_STRIPE.half)} - off) * uP[SHOE_ART].x / max(abs(uP[SHOE_ART].w), 1e-4)
-			));
+			shoeTab(h, H);
+		} else if (shoePart == ${SHOE_PART.upper} && !canvas) {
+			c = shoeUpper(c, uP[C_ACCENT].rgb, t, h, tall, side, H, uP[SAME1].w > 0.5);
 		}
 		if (
 			uP[SHOE_ART].y > 0.0
@@ -2089,6 +2095,7 @@ ${WORN_GLSL}void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		) {
 			vec4 a = shoeArtColor(clamp(t, 0.0, 1.0), v);
 			c += (a.rgb - c) * a.a;
+			tone *= 1.0 - a.a;
 		}
 		cloth = true;
 		ink = c;
@@ -2204,6 +2211,11 @@ ${WORN_GLSL}void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 #endif
 		}
 		ink = uP[C_SKIN].rgb;
+		if (kind == ${NECK} && wornKnown && staff == 0 && uP[MORE].w > 0.0) {
+			bool bare = true;
+			undershirt(collarIn(wornRest, uP[MISC].w), rgbOf(uP[MORE].w - 1.0), ink, bare);
+			cloth = !bare;
+		}
 	}
 }
 
@@ -3028,6 +3040,7 @@ export const paintParams = (
 		same(pal.trim, pal.jersey),
 		same(pal.sock, pal.skin),
 		same(pal.sole, pal.shoe),
+		on(pal.shoeLeather),
 	);
 	for (const s of [0, 1] as const) {
 		set(

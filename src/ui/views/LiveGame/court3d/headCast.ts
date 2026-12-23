@@ -17,6 +17,7 @@ import {
 	PIC_SKIN,
 	type HeadDeep,
 } from "./headGeo.ts";
+import { WEAR_POINT, type WearMesh } from "./headWear.ts";
 
 // HIS HEAD SEEN SMALL, CAST FROM HIS OWN: what is seen of it from every way
 // round - his face, his ears, his hair, his beard - as one skin with one
@@ -610,6 +611,34 @@ const beardLook = (
 	}
 };
 
+// What he wears on his head (see headWear.ts): all of it not seen through.
+const wearLook = (
+	seen: Seen,
+	C: readonly [number, number, number],
+	W: WearMesh,
+) => {
+	const per = WEAR_POINT / 4;
+	const P = new Float32Array(W.points.buffer);
+	const N = new Int8Array(W.points.buffer);
+	look(
+		seen,
+		C,
+		xyzOf(P, per),
+		W.idx.subarray(0, W.solid),
+		(a, b, c, ba, bb, bc, ink) => {
+			const at = (from: ArrayLike<number>, k: number) =>
+				from[a * WEAR_POINT + k]! * ba +
+				from[b * WEAR_POINT + k]! * bb +
+				from[c * WEAR_POINT + k]! * bc;
+			for (let k = 0; k < 3; k++) {
+				ink[k] = at(W.points, 16 + k);
+				ink[4 + k] = at(N, 12 + k) / 127;
+			}
+			ink[3] = 0;
+			return true;
+		},
+	);
+};
 const xyzOf = (P: Float32Array, per: number) => {
 	const n = P.length / per;
 	const out = new Float32Array(n * 3);
@@ -742,6 +771,9 @@ export const castHead = (
 		if (b) {
 			beardLook(seen, C, b);
 		}
+	}
+	if (deep.wear) {
+		wearLook(seen, C, deep.wear.lods[0]!);
 	}
 	look(seen, C, xyzOf(P, HEAD_POINT), m.idx, headPaint(deep, P));
 	look(
@@ -878,6 +910,9 @@ export const letGoWhole = (deep: HeadDeep) => {
 		for (const { points, idx } of hair?.lods ?? []) {
 			all.push(points, idx);
 		}
+	}
+	for (const { points, idx } of deep.wear?.lods ?? []) {
+		all.push(points, idx);
 	}
 	for (const { buffer } of all) {
 		// (Where the browser can: Safari from 17.4.)
