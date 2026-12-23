@@ -6,7 +6,9 @@
 // onto his hands, up out of it into his stance. And, from recorded movement
 // (Carnegie Mellon University's motion capture library, mocap.cs.cmu.edu), a
 // man flat out through the air, sliding on his chest, and up off it, or over
-// onto his back and sat up. Each frame the pose, how far
+// onto his back and sat up. And, off film again, one up off a run and down
+// into the front row's laps; pulled up out of them by a teammate, and one who
+// pulls up over them, his hands down onto them (recorded, both). Each frame the pose, how far
 // round he is turned, how far he has gone over the floor and how far up off
 // his feet he is - his hands, his seat and his feet on the floor where the
 // filmed man's were, and staying there.
@@ -176,6 +178,38 @@ export const TAKES = {
 		],
 		rest: 2000,
 		free: 2500,
+	},
+	// Up off one foot after a ball on its way into the seats, down among the
+	// people sat there, round on that foot as they give, and back into their
+	// laps, his feet up; sat there; and pulled up out of it by the hand.
+	laps: {
+		film: "laps",
+		clock: [
+			[0, 0],
+			[3240, 97],
+		],
+		rest: 1540,
+		free: 3000,
+	},
+	// (The teammate who pulls him up: the two of them recorded together.)
+	pulls: {
+		film: "pulls",
+		clock: [
+			[0, 0],
+			[1670, 50],
+		],
+		free: 1300,
+	},
+	// Stopping as hard as he can and it isn't enough: in among the front row
+	// on his feet, bent over them, his hands out onto them; and pushed off up
+	// again.
+	row: {
+		film: "row",
+		clock: [
+			[0, 0],
+			[1770, 53],
+		],
+		free: 1300,
 	},
 } as const satisfies Record<
 	string,

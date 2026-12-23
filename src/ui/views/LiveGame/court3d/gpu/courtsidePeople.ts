@@ -1,6 +1,7 @@
 import { loadSource, type PicSource, sourceDecoded } from "../canvases.ts";
 import { nearInSight } from "../bowlChunks.ts";
 import {
+	type Among,
 	BODIES,
 	breathOf,
 	breathTo,
@@ -15,7 +16,7 @@ import {
 import { leanNow } from "../detail.ts";
 import { seenPx } from "../resolution.ts";
 import { coarseHere } from "../here.ts";
-import type { Pt, Pt3 } from "../geometry.ts";
+import type { Pt3 } from "../geometry.ts";
 import { KEEP_MS, letGoOf, unusedFor } from "../letGo.ts";
 import { sliced, type Sliced } from "../slices.ts";
 import { TONE_N } from "../toneTable.ts";
@@ -568,6 +569,26 @@ vec3 toned(vec3 c) {
 	vec3 t = clamp((log2(max(c * ${EXPOSURE.toFixed(6)}, vec3(1e-9))) - (${TONE_LO.toFixed(5)})) / ${(TONE_HI - TONE_LO).toFixed(5)}, 0.0, 1.0);
 	return textureLod(uTone, t * ${((TONE_N - 1) / TONE_N).toFixed(6)} + ${(0.5 / TONE_N).toFixed(6)}, 0.0).rgb;
 }`;
+// BENT FROM THE WAIST, out of somebody's way (see ../courtsidePeople.ts
+// gives): his back over that way, all of it from this far above his waist
+// (feet), what is under it as it was. Told in the 22 bits over how far he is
+// from one pose to the other: how far ahead and across (8 each, from
+// 128: none), and how high his waist is.
+const BENT_STEP = 0.8 / 127;
+const BENT_BY = BENT_STEP.toExponential(6);
+const WAIST_STEP = 1 / 14;
+const BENT_UP = WAIST_STEP.toExponential(6);
+const BENT_OVER = 1.1;
+const bentOf = (ahead: number, across: number, waist: number) => {
+	const a = Math.round(ahead / BENT_STEP);
+	const l = Math.round(across / BENT_STEP);
+	return a === 0 && l === 0
+		? 0
+		: (Math.min(255, Math.max(0, a + 128)) |
+				(Math.min(255, Math.max(0, l + 128)) << 8) |
+				(Math.min(63, Math.max(0, Math.round(waist / WAIST_STEP))) << 16)) *
+				1024;
+};
 const VERT = (fine: boolean) => `#version 300 es
 precision highp float;
 precision highp int;
@@ -575,8 +596,9 @@ precision highp isampler2D;
 precision highp sampler3D;
 struct One {
 	// Where he is, how big (less than nothing: the other way round); the way
-	// he is turned; his two poses' points, how far from one to the other,
-	// which of them he is (and, over that, how much of the light is on him).
+	// he is turned; his two poses' points, how far from one to the other (and,
+	// over that, how he is bent from the waist: see BENT), which of them he is
+	// (and, over that, how much of the light is on him).
 	vec4 at;
 	vec4 turn;
 	uvec4 how;
@@ -611,9 +633,21 @@ void main() {
 	int kind = int(aAux.x + 0.5);
 	int part = kind & 15;
 	One o = uOf[uFirst[kind >> 4] + gl_InstanceID];
-	vec4 p = mix(pointOf(o.how.x), pointOf(o.how.y), uintBitsToFloat(o.how.z));
+	vec4 p = mix(pointOf(o.how.x), pointOf(o.how.y), float(o.how.z & 1023u) / 1023.0);
 	vec3 v = p.xyz * uUnit * abs(o.at.w);
 	v.y = o.at.w < 0.0 ? v.y : -v.y;
+	uint bent = o.how.z >> 10;
+	if (bent > 0u) {
+		vec2 by = (vec2(bent & 255u, (bent >> 8) & 255u) - 128.0) * ${BENT_BY};
+		float waist = float(bent >> 16) * ${BENT_UP};
+		float all = length(by);
+		float a = all * smoothstep(0.0, ${BENT_OVER.toFixed(2)}, v.z - waist);
+		vec2 way = by / max(all, 1e-5);
+		float up = v.z - waist;
+		float along = dot(v.xy, way);
+		v.xy += way * (along * cos(a) + up * sin(a) - along);
+		v.z = waist + up * cos(a) - along * sin(a);
+	}
 	vec3 t = 2.0 * cross(o.turn.xyz, v);
 	v += o.turn.w * t + cross(o.turn.xyz, t) + o.at.xyz;
 	gl_Position = uM * vec4(v, 1.0);
@@ -941,8 +975,6 @@ const FINER = 2;
 const castNow = new ArrayBuffer(HALF * 2);
 const asFloat = new Float32Array(castNow);
 const asInt = new Uint32Array(castNow);
-const partNow = new Float32Array(1);
-const partBits = new Uint32Array(partNow.buffer);
 const keys = new Int32Array(MOST * 2);
 // (Any who may be in sight, before it is known what they are doing: see
 // peopleDraw.)
@@ -1036,6 +1068,7 @@ const put = (
 	part: number,
 	who: number,
 	light: number,
+	bent = 0,
 ) => {
 	const i = at / 4;
 	asFloat[i] = placed[here]!;
@@ -1048,8 +1081,7 @@ const put = (
 	asFloat[i + 7] = placed[turn + 3]!;
 	asInt[i + 8] = from;
 	asInt[i + 9] = to;
-	partNow[0] = part;
-	asInt[i + 10] = partBits[0]!;
+	asInt[i + 10] = Math.round(Math.min(1, Math.max(0, part)) * 1023) + bent;
 	asInt[i + 11] = who + 65536 * Math.round(light * 65535);
 };
 
@@ -1062,7 +1094,11 @@ const HEAD_TURNED = 10;
 const FROM = 14;
 const TO = 15;
 const PART = 16;
-const PLACED = 17;
+const BENT = 17;
+const PLACED = 18;
+// (His waist this far under his neck, feet, as he was made.)
+const WAIST = 1.75;
+const HEAD_BENT = 0.8;
 const placed = new Float64Array(MOST * PLACED);
 const placeOne = (
 	p: PeopleGl,
@@ -1128,6 +1164,36 @@ const placeOne = (
 	const by = q[1]!;
 	const bz = q[2]!;
 	const bw = q[3]!;
+	// (Bent over from the waist, his neck where that has it.)
+	const bentA = d.bentA[i]!;
+	// (His left is less than nothing across here.)
+	const bentL = -d.bentL[i]!;
+	let mx = nx;
+	let my = ny;
+	let mz = nz;
+	// (And his head over with it, not quite as far: however it is turned.)
+	let ox = 0;
+	let oy = 0;
+	let ow = 1;
+	placed[o + BENT] = 0;
+	if (bentA !== 0 || bentL !== 0) {
+		const waist = Math.max(nz - WAIST * abs, 0);
+		placed[o + BENT] = bentOf(bentA, bentL, waist);
+		const all = Math.hypot(bentA, bentL);
+		const wx = bentA / all;
+		const wy = bentL / all;
+		const c = Math.cos(all);
+		const s = Math.sin(all);
+		const along = nx * wx + ny * wy;
+		const over = along * c + (nz - waist) * s - along;
+		mx = nx + wx * over;
+		my = ny + wy * over;
+		mz = waist + (nz - waist) * c - along * s;
+		const h2 = Math.sin((all * HEAD_BENT) / 2);
+		ox = -wy * h2;
+		oy = wx * h2;
+		ow = Math.cos((all * HEAD_BENT) / 2);
+	}
 	// (Round to his left - less than nothing across, as the court has it -
 	// then up.)
 	const t = -d.turn[i]! / 2;
@@ -1137,13 +1203,16 @@ const placeOne = (
 	const se = Math.sin(e);
 	const ce = Math.cos(e);
 	after(q, 0, -st * se, ct * se, st * ce, ct * ce, hx, hy, hz, hw);
+	if (ow !== 1) {
+		after(q, 0, ox, oy, 0, ow, q[0]!, q[1]!, q[2]!, q[3]!);
+	}
 	const lx = q[0]!;
 	const ly = q[1]!;
 	const lz = q[2]!;
 	const lw = q[3]!;
-	const vx = nx + 2 * (lx * lz + lw * ly) * down;
-	const vy = ny + 2 * (ly * lz - lw * lx) * down;
-	const vz = nz + (1 - 2 * (lx * lx + ly * ly)) * down;
+	const vx = mx + 2 * (lx * lz + lw * ly) * down;
+	const vy = my + 2 * (ly * lz - lw * lx) * down;
+	const vz = mz + (1 - 2 * (lx * lx + ly * ly)) * down;
 	after(q, 0, bx, by, bz, bw, lx, ly, lz, lw);
 	// (That much of him, turned as he is.)
 	const cx = 2 * (by * vz - bz * vy);
@@ -1285,8 +1354,8 @@ export type PeopleNow = {
 	lag: ArrayLike<number>;
 	hands: readonly [boolean, boolean];
 	look: Pt3 | undefined;
-	// (Where a man flat out over the line is.)
-	down?: Pt;
+	// (Who is off his feet and in among them.)
+	down?: Among;
 };
 
 // THEM ALL, as they are now: solid, each as near as he is (see props.ts
@@ -1400,7 +1469,10 @@ export const peopleDraw = (
 		}
 		for (let s = 0; s < n; s++) {
 			const i = seen[s]!;
-			const as = away[s]! > feet * (own.pictured![i] ? PICTURED_STAYS : 1);
+			// (Nobody bent over: there is no picture of him so.)
+			const as =
+				away[s]! > feet * (own.pictured![i] ? PICTURED_STAYS : 1) &&
+				placed[s * PLACED + BENT] === 0;
 			own.pictured![i] = as ? 1 : 0;
 			if (!as) {
 				keptBody[s] = -1;
@@ -1448,11 +1520,14 @@ export const peopleDraw = (
 			}
 			const { who, row } = people[seen[k >> 1]!]!;
 			const model = k & 1 ? N_BODIES + who.head : who.body;
+			// (One bent out of somebody's way, no coarser for how many there
+			// are: he is who is being looked at, and there is no picture.)
+			const bent = placed[(k >> 1) * PLACED + BENT] !== 0;
 			const l = levelOf(
 				p,
 				model,
 				away[k >> 1]!,
-				k & 1 ? Math.min(finest, px * HEADS_FINER) : px,
+				bent ? finest : k & 1 ? Math.min(finest, px * HEADS_FINER) : px,
 			);
 			keys[k] = l * N_MODELS + model;
 			counts[keys[k]!]! += 1;
@@ -1463,7 +1538,7 @@ export const peopleDraw = (
 			if (row === undefined) {
 				whole[keys[k]!]! += 1;
 			}
-			least &&= l === LEVELS - 1;
+			least &&= bent || l === LEVELS - 1;
 		}
 		return faces <= most || least;
 	};
@@ -1553,6 +1628,7 @@ export const peopleDraw = (
 				placed[o + PART]!,
 				i,
 				light,
+				placed[o + BENT]!,
 			);
 			counts[bodyKey]! += 1;
 		}

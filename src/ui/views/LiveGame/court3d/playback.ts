@@ -1,7 +1,8 @@
 import { joyOver } from "./afterHorn.ts";
-import type { CourtTimeline, Fx } from "./director.ts";
+import type { Chase, CourtTimeline, Fx } from "./director.ts";
 import { cameraCuts, fastAt } from "./evaluate.ts";
 import type { Follow } from "./follow.ts";
+import { chaseShown, chaseSpan } from "./lens.ts";
 import { inBreak } from "./reviews.ts";
 import { WARMUP_MS } from "./pregame.ts";
 import {
@@ -69,6 +70,8 @@ export type Replay = ShowReplay & {
 	also?: number;
 	// Looked at again by the officials: on the ball, wherever it is.
 	ball?: true;
+	// A man gone over the line after a ball: of him (see scene.ts chaseAgain).
+	chase?: Chase;
 };
 
 // Who had the ball last at or before t: the man who dunked it (it leaves his
@@ -218,6 +221,21 @@ const reviewReplays = (tl: CourtTimeline): Shown[] =>
 				}),
 			};
 		});
+// A MAN GONE INTO THE SEATS AFTER A BALL is shown again too, and so is one
+// down along the near sideline: the game's own camera is up behind the
+// people he went in among, and their backs are all it has of it.
+// (Not with the game about to be over.)
+const chaseReplays = (tl: CourtTimeline, horn = Infinity): Shown[] =>
+	(tl.chases ?? [])
+		.filter((c) => chaseShown(c) && horn - c.t1 > AT_THE_HORN)
+		.map((c) => {
+			const [from, to] = chaseSpan(c);
+			return {
+				t: c.there,
+				cue: c.t1,
+				replay: () => ({ at: from, from, to, pid: c.pid, chase: c }),
+			};
+		});
 type Shown = { t: number; cue: number; replay: () => Replay };
 const replaysOf = (tl: CourtTimeline): Shown[] => {
 	const horn = hornOf(tl);
@@ -233,7 +251,7 @@ const replaysOf = (tl: CourtTimeline): Shown[] => {
 		}
 		out.push({ t: f.t, cue, replay: () => replayOf(tl, f) });
 	}
-	const looks = reviewReplays(tl);
+	const looks = [...reviewReplays(tl), ...chaseReplays(tl, horn)];
 	return looks.length > 0
 		? [...out, ...looks].sort((a, b) => a.cue - b.cue)
 		: out;
