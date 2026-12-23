@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2067,
+		date: "2026-12-23",
+		text: "3D games: when players on the bench stand up, at the end of a game or any other time, they stand in front of their chairs, not inside them. A man coming off the floor turns around and backs up to his chair before he sits.",
+	},
+	{
+		n: 2066,
+		date: "2026-12-23",
+		text: "Fixes from the original BBGM: PER and BPM come out right when players change teams during the season. A player finishing his rookie deal now asks your team for more if he's unhappy, as everybody else does. Saved leagues on iPhones ask Safari not to clear them when a new season starts. Late putback tries show up in the play-by-play, salaries line up in their columns, and Ctrl+K or Cmd+K works while you're typing.",
+	},
+	{
+		n: 2065,
+		date: "2026-12-23",
+		text: "3D games get to the arena much sooner. The skyline at the start is one short look with no graphics over it, then the title and the teams. The matchup goes up once you are inside, and the first story graphic over the warm-ups.",
+	},
+	{
+		n: 2064,
+		date: "2026-12-23",
+		text: "A computer left simming the league for days shouldn't run out of memory and crash any more. Every night CPU teams weighed trades, the game held on to hundreds of thousands of player outlooks nobody needed again. Now it keeps only the ones still in use.",
+	},
+	{
 		n: 2063,
 		date: "2026-12-23",
 		text: "Shared leagues: players' 3D heads for the next games are made ahead of time again when you open the league. Loading them could be turned away while the league was still connecting, so a game watched right after it was simmed could start with flat faces, on phones above all.",

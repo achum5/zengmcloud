@@ -35,7 +35,10 @@ import {
 	wrappedMaybeBold,
 } from "./common.tsx";
 import { wrappedTeamAbbrevLink } from "../../components/TeamAbbrevLink.tsx";
-import { wrappedCurrency } from "../../components/wrappedCurrency.ts";
+import {
+	formatCurrencyForColumn,
+	wrappedCurrency,
+} from "../../components/wrappedCurrency.ts";
 import { groupAwards } from "../../util/groupAwards.ts";
 import { InjuryIcon } from "../../components/InjuryIcon.tsx";
 import { wrappedSkillsBlock } from "../../components/SkillsBlock.tsx";
@@ -696,7 +699,7 @@ const Player2 = ({
 									data: [
 										"Total",
 										null,
-										helpers.formatCurrency(player.salariesTotal, "M"),
+										formatCurrencyForColumn(player.salariesTotal, "M"),
 										...(showContractValue ? [null] : []),
 									],
 								}}

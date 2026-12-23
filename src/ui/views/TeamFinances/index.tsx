@@ -19,6 +19,10 @@ import { hardCapForTid } from "../../../common/getHardCap.ts";
 import type { View } from "../../../common/types.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { wrappedPlayerNameLabels } from "../../components/PlayerNameLabels.tsx";
+import {
+	formatCurrencyForColumn,
+	wrappedCurrency,
+} from "../../components/wrappedCurrency.ts";
 import type { Col, DataTableRow } from "../../components/DataTable/index.tsx";
 import {
 	DEFAULT_LEVEL,
@@ -807,7 +811,7 @@ const PayrollInfo = ({
 };
 
 const highlightZeroNegative = (amount: number) => {
-	const formattedValue = helpers.formatCurrency(amount, "M");
+	const formattedValue = formatCurrencyForColumn(amount, "M");
 
 	if (amount === 0) {
 		return { classNames: "text-body-secondary", value: formattedValue };
@@ -1195,11 +1199,13 @@ const TeamFinances = ({
 					"Cap%": { title: "NIL%", desc: "Percentage of NIL Budget" },
 				})
 			: getCols(["Pos", "Name", "Cap%", "Contract Value"])),
-		...salariesSeasons.map((season): Col => ({
-			title: String(season),
-			sortSequence: ["desc", "asc"],
-			sortType: "number",
-		})),
+		...salariesSeasons.map(
+			(season): Col => ({
+				title: String(season),
+				sortSequence: ["desc", "asc"],
+				sortType: "number",
+			}),
+		),
 	]);
 
 	const playerRows = contracts.map((p, i) => {
@@ -1258,28 +1264,15 @@ const TeamFinances = ({
 		for (let j = 0; j < salariesSeasons.length; j++) {
 			const amount = p.amounts[j];
 			if (amount !== undefined) {
-				const formattedAmount = helpers.formatCurrency(amount, "M");
-				// Struck through when he's unchecked, so a total that no longer adds
-				// up down the column says which money it left out.
-				const classNames = signedCounts
-					? undefined
-					: "text-body-secondary text-decoration-line-through";
-
-				if (p.released) {
-					data.push({
-						classNames,
-						value: <i>{formattedAmount}</i>,
-						sortValue: amount,
-						searchValue: formattedAmount,
-					});
-				} else {
-					data.push({
-						classNames,
-						value: formattedAmount,
-						sortValue: amount,
-						searchValue: formattedAmount,
-					});
-				}
+				data.push({
+					...wrappedCurrency(amount, "M"),
+					// Struck through when he's unchecked, so a total that no longer adds
+					// up down the column says which money it left out.
+					classNames: clsx({
+						"fst-italic": p.released,
+						"text-body-secondary text-decoration-line-through": !signedCounts,
+					}),
+				});
 			} else {
 				// Past the end of his deal: what keeping him would cost. Muted and
 				// asterisked so it never reads as money already committed - until
@@ -1287,7 +1280,7 @@ const TeamFinances = ({
 				// the plan, and reads like the rest of the money on the books.
 				const projected = p.amountsProjected?.[j];
 				if (projected !== undefined) {
-					const formattedAmount = helpers.formatCurrency(projected, "M");
+					const formattedAmount = formatCurrencyForColumn(projected, "M");
 					data.push({
 						classNames: projectedCounts ? "fw-bold" : "text-body-secondary",
 						value: `${formattedAmount}*`,
@@ -1383,7 +1376,7 @@ const TeamFinances = ({
 				data.push(null);
 				continue;
 			}
-			const formatted = helpers.formatCurrency(amount, "M");
+			const formatted = formatCurrencyForColumn(amount, "M");
 			data.push({
 				classNames: counted ? "fw-bold" : "text-body-secondary",
 				value: `${formatted}*`,

@@ -480,6 +480,16 @@ const decreasingAt = (rows: { x: number; p: number }[], n: number) => {
 	return at;
 };
 
+// A team's own part of what is kept by team.
+const byTeam = <K, V>(kept: Map<number, Map<K, V>>, tid: number) => {
+	let own = kept.get(tid);
+	if (!own) {
+		own = new Map();
+		kept.set(tid, own);
+	}
+	return own;
+};
+
 // What the league looks like to the GM, for as long as the outlook it was
 // made with: every team's holdings, read afresh from the league each time
 // (trades, signings, the draft and humans' moves are seen at once), and its
@@ -527,8 +537,8 @@ export class SmartView {
 	// each of the hundreds of thousands of values a market moment reads.
 	private values = new Map<number, Map<string, Map<string, number>>>();
 	// Each team's strength path on its holdings, and deals' margins.
-	private paths = new Map<string, number[]>();
-	private margins = new Map<string, number>();
+	private paths = new Map<number, Map<string, number[]>>();
+	private margins = new Map<number, Map<string, number>>();
 	// The market's price tables, worked out once a view: each coming draft's
 	// prospects as rookies (classPrices), and the next draft's picks by where
 	// they land (slotPricesNow) - the whole league's bids.
@@ -589,6 +599,9 @@ export class SmartView {
 		}
 		const h = { players, picks };
 		this.holdings.set(tid, { sig, h, terms: termsNow(h), read });
+		if (had) {
+			this.forgetOwn(tid);
+		}
 		this.version += 1;
 		this.leagueBids.clear();
 		this.roughs.clear();
@@ -596,6 +609,17 @@ export class SmartView {
 		// It changes only as the team trades, and so what it holds.
 		this.tradedAway.set(tid, await tradedAwayOf(tid));
 		return h;
+	}
+
+	// All worked out for what a team held until now, that nobody can ask for
+	// again: a view lives as long as its outlook (all of free agency), and
+	// its teams' holdings change many times in it.
+	private forgetOwn(tid: number) {
+		this.values.delete(tid);
+		this.incoming.delete(tid);
+		this.paths.delete(tid);
+		this.margins.delete(tid);
+		this.uses.delete(tid);
 	}
 
 	// Players each team has traded away, as the game counts them for its
@@ -667,15 +691,11 @@ export class SmartView {
 		const sig =
 			dead.length === 0 ? this.sigOf(tid, h) : this.keyOf(h, dead, tid);
 		const key = trading ? `${sig}#gone${gone}` : sig;
-		let byTeam = this.values.get(tid);
-		if (!byTeam) {
-			byTeam = new Map();
-			this.values.set(tid, byTeam);
-		}
-		let byOwn = byTeam.get(ownSig);
+		const values = byTeam(this.values, tid);
+		let byOwn = values.get(ownSig);
 		if (!byOwn) {
 			byOwn = new Map();
-			byTeam.set(ownSig, byOwn);
+			values.set(ownSig, byOwn);
 		}
 		let v = byOwn.get(key);
 		if (v !== undefined) {
@@ -735,8 +755,8 @@ export class SmartView {
 	// on each roster was 45% of a market moment's time (a veteran's re-signing
 	// is weighed over every season ahead, and a deal's rosters are many).
 	private incoming = new Map<
-		string,
-		Map<string, { gone: boolean; room: number }>
+		number,
+		Map<string, Map<string, { gone: boolean; room: number }>>
 	>();
 	// What each team holds, by its players' terms and its picks, while it
 	// holds it.
@@ -784,15 +804,15 @@ export class SmartView {
 			}
 			return added;
 		};
-		const keyFor = (a: Holdings) =>
-			`${tid}#${own.sig}#${this.keyOf(a, [], tid)}`;
+		const incoming = byTeam(this.incoming, tid);
+		const keyFor = (a: Holdings) => `${own.sig}#${this.keyOf(a, [], tid)}`;
 		// The roster valued is the one to decide on - what it holds with him
 		// alone (a signing, nearly always): decided as it is valued.
 		const only = arriving.length === 1 ? arriving[0]! : undefined;
 		if (
 			only &&
 			dead.length === 0 &&
-			!this.incoming.has(keyFor(only)) &&
+			!incoming.has(keyFor(only)) &&
 			this.keyOf(this.swappedFrom(own.h, none, only), [], tid) ===
 				this.keyOf(h, [], tid)
 		) {
@@ -803,13 +823,13 @@ export class SmartView {
 			};
 			return {
 				letGo: trying,
-				after: () => this.incoming.set(keyFor(only), addedFrom(trying)),
+				after: () => incoming.set(keyFor(only), addedFrom(trying)),
 			};
 		}
 		const decisions = new Map(known.decisions);
 		for (const a of arriving) {
 			const key = keyFor(a);
-			let added = this.incoming.get(key);
+			let added = incoming.get(key);
 			if (!added) {
 				const trying: LetGoDecisions = {
 					decisions: new Map(known.decisions),
@@ -829,7 +849,7 @@ export class SmartView {
 					true,
 				);
 				added = addedFrom(trying);
-				this.incoming.set(key, added);
+				incoming.set(key, added);
 			}
 			for (const [k, d] of added) {
 				decisions.set(k, d);
@@ -1052,16 +1072,13 @@ export class SmartView {
 	marginNow(tid: number, give: Holdings, get: Holdings) {
 		const h = this.heldNow(tid);
 		const sig = this.sigOf(tid, h);
-		const key = `${tid}#${sig}#${this.keyOf(give, [], tid)}#${this.keyOf(get, [], tid)}`;
-		let m = this.margins.get(key);
+		const key = `${sig}#${this.keyOf(give, [], tid)}#${this.keyOf(get, [], tid)}`;
+		const margins = byTeam(this.margins, tid);
+		let m = margins.get(key);
 		if (m !== undefined) {
 			return m;
 		}
-		let path = this.paths.get(`${tid}#${sig}`);
-		if (!path) {
-			path = teamStrengths(this.outlook, tid, h.players, h.picks);
-			this.paths.set(`${tid}#${sig}`, path);
-		}
+		const path = this.pathOf(tid, h, sig);
 		const assets = (x: Holdings) => [
 			...x.players.map((p) => ({ kind: "player" as const, p })),
 			...x.picks.map((dp) => ({ kind: "pick" as const, dp })),
@@ -1073,7 +1090,7 @@ export class SmartView {
 			assets(get),
 			{ tid, onCourtError: SMART_ON_COURT_ERROR },
 		);
-		this.margins.set(key, m);
+		margins.set(key, m);
 		return m;
 	}
 
@@ -1081,11 +1098,14 @@ export class SmartView {
 	// margin's paths).
 	pathNow(tid: number) {
 		const h = this.heldNow(tid);
-		const key = `${tid}#${this.sigOf(tid, h)}`;
-		let path = this.paths.get(key);
+		return this.pathOf(tid, h, this.sigOf(tid, h));
+	}
+	private pathOf(tid: number, h: Holdings, sig: string) {
+		const paths = byTeam(this.paths, tid);
+		let path = paths.get(sig);
 		if (!path) {
 			path = teamStrengths(this.outlook, tid, h.players, h.picks);
-			this.paths.set(key, path);
+			paths.set(sig, path);
 		}
 		return path;
 	}
@@ -1162,16 +1182,17 @@ export class SmartView {
 	}
 
 	// Each of a team's players' use to it, on what it holds.
-	private uses = new Map<string, Map<number, number>>();
+	private uses = new Map<number, Map<string, Map<number, number>>>();
 	usesOf(tid: number, h: Holdings) {
-		const key = `${tid}#${this.sigOf(tid, h)}`;
-		let uses = this.uses.get(key);
+		const key = this.sigOf(tid, h);
+		const usesByKey = byTeam(this.uses, tid);
+		let uses = usesByKey.get(key);
 		if (!uses) {
 			uses = new Map();
 			for (const p of h.players) {
 				uses.set(p.pid, this.useOfNow(tid, { players: [p], picks: [] }, h));
 			}
-			this.uses.set(key, uses);
+			usesByKey.set(key, uses);
 		}
 		return uses;
 	}
