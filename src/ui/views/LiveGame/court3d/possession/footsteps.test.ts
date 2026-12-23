@@ -115,7 +115,8 @@ describe("3D possession sim: where his feet come down", () => {
 			x: (13 * t) / 1000 - 10 * (Math.max(0, t - 100) / 1000) ** 2,
 			y: 0,
 		});
-		const duty = 0.38 - (0.14 * 6) / 13;
+		// (As much of a stride down as a run at 13 ft/s has: see DUTY_RUN.)
+		const duty = 0.28 - (0.03 * 3) / 3.5;
 		const plant = (down: number) =>
 			footsteps({
 				...inOf(at, 1000, () => 0),
@@ -590,5 +591,49 @@ describe("3D possession sim: where his feet come down", () => {
 				`caught at ${has}`,
 			);
 		}
+	});
+
+	// Off from a stand (see HE LOADS, AND GOES), straight on, side on or back
+	// the way he faces away from: both feet down as he starts to move, one of
+	// them well behind him and the other not left back with it - and up one
+	// after the other once he is on his way, never crossed.
+	test("off from a stand: he pushes off a foot set behind him, both down", () => {
+		const set = 1500;
+		for (const push of [12, 18]) {
+			for (const way of [0, 1.2, -1.2]) {
+				const at = pathOf({ x: 40, y: 25 }, 4000, (t) => {
+					const v = Math.min(15, (Math.max(0, t - set) / 1000) * push);
+					return [v * Math.cos(way), v * Math.sin(way)];
+				});
+				const yaw = (t: number) => way * clamp01((t - set + 200) / 400);
+				const steps = run(at, 4000, yaw);
+				const said = `push ${push} way ${way.toFixed(1)}`;
+				// (As he passes 2.5 feet a second.)
+				const go = set + 2500 / push;
+				const down = steps.filter((s) => s.t0 <= go && s.t1 > go);
+				assert.strictEqual(down.length, 2, said);
+				const his = at(go);
+				const behind = down.map(
+					(s) => (his.x - s.x) * Math.cos(way) + (his.y - s.y) * Math.sin(way),
+				);
+				assert.isAbove(Math.max(...behind), 1.2, said);
+				assert.isBelow(Math.min(...behind), 0.7, said);
+				// (Up off both of them in good time, one and then the other.)
+				const ups = down.map((s) => s.t1).sort((a, b) => a - b);
+				assert.isAbove(ups[0]!, go, said);
+				assert.isBelow(ups[1]!, go + 500, said);
+				assert.isAbove(ups[1]! - ups[0]!, 40, said);
+			}
+		}
+	});
+
+	// (Strolling off, he only steps.)
+	test("off at a walk: nothing set behind him for it", () => {
+		const at = pathOf({ x: 40, y: 25 }, 4000, (t) => [
+			4 * clamp01((t - 1500) / 800),
+			0,
+		]);
+		const before = run(at, 4000, () => 0).filter((s) => s.t0 < 1500);
+		assert.isTrue(before.every((s) => s.t0 <= 0));
 	});
 });

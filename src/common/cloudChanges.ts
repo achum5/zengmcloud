@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1929,
+		date: "2026-12-23",
+		text: "3D games: players explode into their first steps. Before a player takes off he sets one foot behind him, gets low and leans the way he's going, then drives off that foot with his arms pumping, matched to real NBA game film. Before, he just stepped off nearly upright, often still turned sideways.",
+	},
+	{
 		n: 1928,
 		date: "2026-12-23",
 		text: "3D games: you can hear the players now. They shout out screens and switches and call for the ball as they signal for it, coaches yell from the sideline, and the bench gets up and yells at a dunk, a block or a big three. The net, the rim and dunks have new recordings too, and the sound takes up less memory on phones.",
