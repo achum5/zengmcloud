@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2017,
+		date: "2026-12-23",
+		text: "3D games: shots after a dribble or two come in at real NBA speed. Shooters catch the pass farther from where they'll shoot and keep moving through the catch, so they pull up off a real drive instead of getting to their spot early and waiting on it.",
+	},
+	{
 		n: 2016,
 		date: "2026-12-23",
 		text: "3D games: players run with their whole body. Their hips tip with every step, the chest stays over the foot they are on, and the shoulders answer the hips, the way real players run. Before, the hips stayed dead level and the chest rocked from side to side.",
