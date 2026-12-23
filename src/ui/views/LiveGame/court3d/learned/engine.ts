@@ -178,6 +178,8 @@ import {
 	HALF_COURT,
 	offFloor,
 } from "./goOn.ts";
+import { legsOf, spared } from "../legs.ts";
+import type { CourtRatings, RatingKey } from "../ratings.ts";
 import { depthTilt } from "./depth.ts";
 import {
 	PLACE_BAND,
@@ -1696,6 +1698,7 @@ type Scoring = {
 	plW: number;
 	dpX: number;
 	dpY: number;
+	legs: number;
 	nxOn: boolean;
 	nxX: number;
 	nxY: number;
@@ -1868,6 +1871,9 @@ const rowsFor = (n: number): Float64Array[] => {
 	}
 	return scoreRows;
 };
+// (How likely he makes a move, in the log a foot of it, a share more of his
+// pace: such that what he covers, playing on from it, is that much more.)
+const LEGS_W = 14;
 // EACH MOVE HE MIGHT MAKE, SCORED: what the nets make of it, then each thing
 // asked of it taken off in turn, over all K of them at a time. Each thing its
 // own function, one after the other in a set order, not all in one great loop:
@@ -1910,6 +1916,15 @@ const scoreDepth = (m: Scoring): void => {
 	const d = 2 * (AHEAD - 1);
 	for (let k = 0; k < K; k++) {
 		l[k] = l[k]! - (dpX * C4[k * 8 + d]! + dpY * C4[k * 8 + d + 1]!);
+	}
+};
+const scoreLegs = (m: Scoring): void => {
+	// (And as hard as a man like him goes when the play does not need him: so
+	// much for each foot it takes him, or against it. See ../legs.ts.)
+	const { K, l, legs } = m;
+	const { far } = m.sums;
+	for (let k = 0; k < K; k++) {
+		l[k] = l[k]! + legs * far[k]!;
 	}
 };
 const scoreNext = (m: Scoring): void => {
@@ -2438,6 +2453,9 @@ const scoreMoves = (m: Scoring): void => {
 	if (m.dpX !== 0 || m.dpY !== 0) {
 		scoreDepth(m);
 	}
+	if (m.legs !== 0) {
+		scoreLegs(m);
+	}
 	if (m.nxOn) {
 		scoreNext(m);
 	}
@@ -2805,6 +2823,27 @@ export const playLearned = (
 		const each = patienceOf(S.RT, five, cfg.rt.keys, cfg.rt.sd);
 		for (const [k, m] of five.entries()) {
 			patience[m] = each[k]!;
+		}
+	}
+	// (How hard each defender goes off the ball, next to the four with him:
+	// ../legs.ts.)
+	const legsW = cfg.legsW ?? LEGS_W;
+	const legs = new Array<number>(10).fill(0);
+	if (cfg.rt && legsW !== 0) {
+		const { keys, sd } = cfg.rt;
+		const five = st.men.map((_, m) => m).filter((m) => !off[m]);
+		const has = five.map((m): CourtRatings | undefined => {
+			if (S.RT[(m + 1) * S.NR - 1] !== 1) {
+				return undefined;
+			}
+			const r: CourtRatings = {};
+			for (const [k, key] of keys.entries()) {
+				r[key as RatingKey] = sd[k]! * S.RT[m * S.NR + k]!;
+			}
+			return r;
+		});
+		for (const [k, m] of five.entries()) {
+			legs[m] = legsOf(has[k], has, "guard");
 		}
 	}
 	const fedRate = shotRate(
@@ -8937,6 +8976,13 @@ export const playLearned = (
 					}
 				}
 			});
+			// (The ball his man's, or near him: all he has.)
+			const gLegs =
+				legs[i] === 0 || off[i]
+					? 0
+					: legsW *
+						legs[i]! *
+						spared(Math.hypot(x0 - gball[t * 3]!, y0 - gball[t * 3 + 1]!));
 			// OFF THE MAN IT GOES TO NEXT (nextOff.ts): in the 3 s before the
 			// throw his man leaves him as NBA men did - till he goes back at
 			// him for it (recover.ts), above.
@@ -9798,6 +9844,7 @@ export const playLearned = (
 				plW,
 				dpX,
 				dpY,
+				legs: gLegs,
 				nxOn,
 				nxX,
 				nxY,

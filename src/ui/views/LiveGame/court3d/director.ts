@@ -274,6 +274,7 @@ import {
 import { ownSpan, ownTime, ownTurns } from "./ownTime.ts";
 import { clearOfTheBall } from "./possession/clear.ts";
 import { byClip } from "./byClip.ts";
+import { type Job, legsOf } from "./legs.ts";
 import { runBackPace, transitionAim, transitionQ } from "./transitionD.ts";
 import { bodyOf as ownBodyOf } from "./possession/body.ts";
 import {
@@ -1307,6 +1308,11 @@ const DRIBBLE = 19;
 // at it, and with more, near flat out. (None back - a breakaway - too few
 // in the tracking to read: as with one.)
 const UP_PACE = [18.4, 18.4, 17.2, 16.7, 15.4, 10.2] as const;
+// How much higher among NBA men at it (0 to 1) going harder than most at a job
+// puts him, a share of his pace: from the slowest of them to the quickest is
+// most of half as much again. (Up the floor: 81 games' men, and ours the same
+// next to their mates.)
+const LEGS_AMONG = { up: 3.5, back: 2 };
 // (Making up what he stood with it - see Director.ownPace: up to this many
 // times his own pace, with this far [ft] to half court or more.)
 const UP_MAKE_UP = 1.4;
@@ -2441,6 +2447,8 @@ const JUMP_F: [number, number] = [0.3, 0.95];
 // ours at 1.24 on whole-game tapes (a lane got to sooner when the trip is
 // short of time - see QUICK_SLACK).
 const JUMP_SOFT = 2;
+// Off with it by this long (ms) after it, he never pulls up.
+const JUMP_KEPT = 400;
 // One in six of them only a hand got to, knocked on, and run down: how far
 // on (feet) and how long after (ms) he has it - at the 25th, 50th and 75th
 // percentiles (15 of the 89).
@@ -5373,7 +5381,7 @@ class Director {
 			const up = runnerPace(
 				out!.gap,
 				out!.u,
-				hash01(pid * 19 + 11, Math.round(out!.won)),
+				this.among(pid, "up", hash01(pid * 19 + 11, Math.round(out!.won))),
 			);
 			let t = out!.off.get(pid) ?? t0;
 			const k = this.paceK;
@@ -5471,7 +5479,10 @@ class Director {
 			// the floor (see setRunnerPace), unless the shot is only seconds on.)
 			const most =
 				left === undefined || left > UP_HURRIED
-					? setRunnerPace(left, hash01(m.pid * 19 + 11, Math.round(t0)))
+					? setRunnerPace(
+							left,
+							this.among(m.pid, "up", hash01(m.pid * 19 + 11, Math.round(t0))),
+						)
 					: SPRINT;
 			const pace = Math.max(
 				UP_LEAST_PACE,
@@ -5574,7 +5585,13 @@ class Director {
 					how,
 					who,
 					Math.abs(rimX(team) - this.posAt(pid, won).x),
-					hash01(pid * 29 + 7, Math.round(won)),
+					// (The later off, the further down among them.)
+					1 -
+						this.among(
+							pid,
+							who === "run" ? "up" : "back",
+							1 - hash01(pid * 29 + 7, Math.round(won)),
+						),
 				),
 		);
 	}
@@ -7409,7 +7426,10 @@ class Director {
 				let d = by.get(pid);
 				if (!d) {
 					const r = this.rated.get(pid);
-					d = defenderOf(pid, r, ownBodyOf(r));
+					d = {
+						...defenderOf(pid, r, ownBodyOf(r)),
+						back: this.backDraw(pid),
+					};
 					by.set(pid, d);
 				}
 				return d;
@@ -7456,10 +7476,34 @@ class Director {
 	}
 
 	// How much quicker than most (or slower) he gets about the floor: speed
-	// times this.
+	// times this. (81 SportVU games: the quickest go 4% faster than the slowest
+	// at the same job, everything else about them the same. What they have more
+	// of is a burst and a top speed - see possession/body.ts.)
 	private quick(pid: number): number {
 		const q = this.level(pid, "spd");
-		return q === undefined ? 1 : 0.88 + 0.24 * q;
+		return q === undefined ? 1 : 0.978 + 0.044 * q;
+	}
+
+	// How much harder he goes at a job off the ball than most would (or, less
+	// than 0, less hard), next to those with him: see legs.ts.
+	private legs(pid: number, job: Job): number {
+		return legsOf(
+			this.rated.get(pid),
+			this.slotsOf(this.teamOf(pid)).map((p) => this.rated.get(p)),
+			job,
+		);
+	}
+
+	// His place among NBA men at a job, slowest (0) to quickest (1): his draw
+	// `u` - further down among them the more he saves his legs, by who he is.
+	private among(pid: number, job: "up" | "back", u: number): number {
+		return Math.min(1, Math.max(0, u + LEGS_AMONG[job] * this.legs(pid, job)));
+	}
+
+	// And among those getting back (see backOf): 0 deep and quick about it, 1
+	// high up the floor and in no hurry.
+	private backDraw(pid: number): number {
+		return 1 - this.among(pid, "back", 1 - backOf(pid));
 	}
 
 	// When he gets there, setting off at `from` for somewhere most would be
@@ -9650,7 +9694,7 @@ class Director {
 			const P = this.posOf(pid);
 			const near = spotAt(0);
 			const pace = runBackPace(
-				1 - backOf(pid),
+				1 - this.backDraw(pid),
 				false,
 				dist(P, { x: rimX(them), y: COURT_H / 2 }),
 				0,
@@ -9722,10 +9766,14 @@ class Director {
 			clampPt(to),
 			from + Math.round(WORN_LATE * worn),
 			(u === undefined
-				? runBackPace(1 - backOf(pid), flatOut, out, ahead)
+				? runBackPace(1 - this.backDraw(pid), flatOut, out, ahead)
 				: Math.min(
 						RUN_OUT_TOP / this.quick(pid),
-						upPace(this.posOf(pid), to, getBackPace(out, u, 1 - backOf(pid))),
+						upPace(
+							this.posOf(pid),
+							to,
+							getBackPace(out, u, 1 - this.backDraw(pid)),
+						),
 					)) *
 				(1 - WORN_SLOWER * worn),
 			"run",
@@ -15512,14 +15560,21 @@ class Director {
 		},
 	): number {
 		if (!at) {
-			return transitionQ(TABLE, TABLE, TABLE, false, backOf(d), Infinity);
+			return transitionQ(
+				TABLE,
+				TABLE,
+				TABLE,
+				false,
+				this.backDraw(d),
+				Infinity,
+			);
 		}
 		return transitionQ(
 			at.man,
 			at.ball,
 			{ x: rimX(at.team), y: COURT_H / 2 },
 			at.onBall,
-			backOf(d),
+			this.backDraw(d),
 			at.since,
 			at.me,
 		);
@@ -27399,7 +27454,9 @@ class Director {
 
 	// JUMPING THE LANE (see JUMP_*): off from wherever he is as late as
 	// gets him to `I` going `pace` at `at` - his run there, not a walk up and
-	// a wait - and on through it this far (feet) as he takes it, pulling up.
+	// a wait - and on through it this far (feet) as he takes it, pulling up -
+	// or, his to keep and off with it by `on.off`, in stride: the way he was
+	// going turned up the floor, no slower for it.
 	// Returns where he set off from.
 	private jumpLane(
 		pid: number,
@@ -27407,7 +27464,7 @@ class Director {
 		at: number,
 		pace: number,
 		// (Or on to here, by then: a ball he has knocked on ahead of him.)
-		on: number | { to: Pt; tc: number },
+		on: number | { to: Pt; tc: number } | { off: number },
 	) {
 		const by = at - JUMP_EARLY;
 		let go = by - 600;
@@ -27431,22 +27488,34 @@ class Director {
 			anim: "run",
 			v1: pace,
 		});
-		const P =
-			typeof on === "number"
-				? clampPt({ x: I.x + u.x * on, y: I.y + u.y * on })
-				: on.to;
-		const end = Math.max(
-			Math.max(by, start + 120) + runMs(dist(I, P), pace, pace, 1, 0),
-			typeof on === "number" ? 0 : on.tc - 200,
-		);
+		const there = Math.max(by, start + 120);
+		let P: Pt;
+		let end: number;
+		let v1 = 0;
+		if (typeof on === "number") {
+			P = clampPt({ x: I.x + u.x * on, y: I.y + u.y * on });
+			end = there + runMs(dist(I, P), pace, pace, 1, 0);
+		} else if ("off" in on) {
+			end = Math.max(there + 120, on.off);
+			const w = unitVec(
+				{ x: 0, y: 0 },
+				{ x: u.x + attackDir(this.teamOf(pid)), y: u.y },
+			);
+			const L = (pace * (end - there)) / 1000;
+			P = inPlay({ x: I.x + w.x * L, y: I.y + w.y * L });
+			v1 = pace;
+		} else {
+			P = on.to;
+			end = Math.max(there + runMs(dist(I, P), pace, pace, 1, 0), on.tc - 200);
+		}
 		tr.moves.push({
-			t0: Math.max(by, start + 120),
+			t0: there,
 			t1: end,
 			from: { ...I },
 			to: P,
 			anim: "run",
 			v0: pace,
-			v1: 0,
+			v1,
 		});
 		tr.faces.push([start, face]);
 		this.pos.set(pid, P);
@@ -27938,7 +28007,15 @@ class Director {
 							};
 						})()
 					: undefined;
-				this.jumpLane(thief, I, tI, thrown.lane.pace, carry ?? thrown.lane.on);
+				// (His, and off with it as soon as NBA men are: he never stops.)
+				const off = tI + Math.max(GATHER_MS, this.offAt(thief, "steal", tI));
+				this.jumpLane(
+					thief,
+					I,
+					tI,
+					thrown.lane.pace,
+					carry ?? (oob || off - tI > JUMP_KEPT ? thrown.lane.on : { off }),
+				);
 				if (carry) {
 					const I3 = { ...I, z: 3.6 };
 					this.fly(release, tI, { pid: victim }, I3);
@@ -27962,12 +28039,7 @@ class Director {
 					this.hold(thief, tI + GATHER_MS, "dribble");
 					this.setOffense(tI, other(team));
 					this.phase = "loose";
-					this.beat(
-						i,
-						e.type,
-						tI,
-						tI + Math.max(GATHER_MS, this.offAt(thief, "steal", tI)),
-					);
+					this.beat(i, e.type, tI, off);
 					return true;
 				}
 				// Got a hand on it - and on it goes, off the hands of the man
