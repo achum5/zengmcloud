@@ -266,6 +266,17 @@ import {
 	playPiece,
 } from "./moves/pieces.ts";
 import {
+	bellOf,
+	POISE_READS,
+	poiseLean,
+	poiseLow,
+	poiseNear,
+	poiseOwn,
+	poiseWide,
+	waiting,
+	weightOver,
+} from "./moves/poise.ts";
+import {
 	leanGoing,
 	leanStopping,
 	lowGoing,
@@ -4302,6 +4313,38 @@ const committedAt = (tl: CourtTimeline, tr: Track, k: number): boolean => {
 	}
 	return passComing(tl, tr.pid, k);
 };
+// HE TURNS WHEN THERE IS SOMETHING TO TURN FOR. A man waiting off the ball
+// keeps the feet he is stood on: what he watches moves about in front of him
+// and his eyes and his head go with it (see lookToward). Only once it is
+// STAY_ROUND off the way he faces (radians) does he come round to it - and then
+// all the way. Shuffled after it instead, a few degrees at a time, he was
+// always turning a little, and his feet never still under him. (NBA men stood
+// or easing about off film come round a third less than ours did.) None of it
+// going anywhere, from STAY_PACE feet a second.
+const STAY_ROUND = (26 * Math.PI) / 180;
+const STAY_PACE = 2.2;
+const STAY_KNOWN = 1;
+const STAY_CAN = 2;
+const staysPut = (
+	tl: CourtTimeline,
+	tr: Track,
+	k: number,
+	yaw: number,
+	want: number,
+	bits: BeatGrid,
+): boolean => {
+	if (Math.abs(wrapAngle(want - yaw)) >= STAY_ROUND) {
+		return false;
+	}
+	const f = turnBitsAt(bits, k, 2);
+	if ((f & STAY_KNOWN) !== 0) {
+		return (f & STAY_CAN) !== 0;
+	}
+	const can =
+		turnBitOn(bits, k, BODY_BIT, tl, tr) && watchPace(tl, tr, k) < STAY_PACE;
+	bits.set(k / TURN_STEP, 2, STAY_KNOWN | (can ? STAY_CAN : 0));
+	return can;
+};
 // Worked-out beats, kept per player: by the beat, and which settling
 // moment it was worked out from - the way he faces and which way he is
 // turning (see beatGrid.ts). A beat is worked out from a moment no more
@@ -4335,6 +4378,7 @@ const forgetSteps = (tr: Track) => {
 	forgotten += 1;
 	openSteps.delete(tr);
 	strollKept.delete(tr);
+	poiseKept.delete(tr);
 	easedYaws.delete(tr);
 	sideKept.delete(tr);
 	endSteps.delete(tr);
@@ -4570,7 +4614,7 @@ const yawFrom = (
 	// asked again by the next - see inOneFrame.)
 	let bits = turnBits.get(tr);
 	if (!bits) {
-		bits = new BeatGrid(2, BEATS_KEPT, true);
+		bits = new BeatGrid(3, BEATS_KEPT, true);
 		turnBits.set(tr, bits);
 	}
 	// (In the frame being worked out, if there is one - or one of its own:
@@ -4585,14 +4629,22 @@ const yawFrom = (
 			const want = own
 				? heldTarget(tl, tr, k, yaw)
 				: targetOnBeat(tl, tr, k, yaw);
-			const target = openedUp(tl, tr, k, yaw, want, bits);
+			const target = openedUp(
+				tl,
+				tr,
+				k,
+				yaw,
+				own && sense === 0 && staysPut(tl, tr, k, yaw, want, bits) ? yaw : want,
+				bits,
+			);
 			turnStep(
 				yaw,
 				sense,
 				target,
 				strollsRound(tl, tr, k, bits)
 					? TURN_MAX * STROLL_TURN
-					: target !== want || rushed(tl, tr, k, yaw, target, bits)
+					: (target !== want && target !== yaw) ||
+						  rushed(tl, tr, k, yaw, target, bits)
 						? TURN_MAX * RUSH_TURN
 						: turnBitOn(bits, k, CALM_BIT, tl, tr)
 							? TURN_MAX * CALM_TURN
@@ -4995,7 +5047,7 @@ const unhurriedAt = (
 	}
 	let bits = turnBits.get(tr);
 	if (!bits) {
-		bits = new BeatGrid(2, BEATS_KEPT, true);
+		bits = new BeatGrid(3, BEATS_KEPT, true);
 		turnBits.set(tr, bits);
 	}
 	let w = 0;
@@ -10927,6 +10979,8 @@ const offHim = (
 // Where a foot is at `t`, on its way between its steps or down on one (x, y,
 // the way it points), and how far through its round it is (see stoodAt).
 const BEAR_STEP = new Float64Array(4);
+// (Both of his as they are now: see goingAs.)
+const NOW_STEPS = new Float64Array(8);
 const stepAt = (steps: readonly FootStep[], t: number): void => {
 	const i = Math.max(0, lastT0(steps, t));
 	const a = steps[i]!;
@@ -11396,14 +11450,24 @@ const bearsAt = (
 			LOW_OWN * (st.style ?? RUN_STYLE_MID).low,
 		on,
 		DOES,
+		easy < 1 ? poiseAt(tl, tr, t) * (1 - easy) : 0,
 	);
 	return goes && { ...goes, w, easy, waves: wavesAt(tr, now) };
 };
+// (Waiting, where his path has his hips between his feet counts this much less:
+// they stay where he has his weight, his path easing this way and that under
+// him - never further over than WAIT_SHIFT feet.)
+// And how low he is and how far his chest is over are his poise's to hold, not
+// his to go through as he likes: WAIT_HELD less of that. (See moves/pieces.ts.)
+const WAIT_HELD = 0.5;
+const WAIT_STEADY = 0.5;
+const WAIT_SHIFT = 0.4;
 // How anybody on steps of his own carries himself at `t` (see Goer), on the
 // floor so from `from` till `to`: `feet`, his steps through a moment, each
 // foot's; `easy`, how much of a stroll he is on; `down`, how much lower than
 // men on the middle; `on`, how much he is on the ball (see guardingAt);
-// `does`, what he does of his own as he goes (see doesAt).
+// `does`, what he does of his own as he goes (see doesAt); `poise`, how he waits
+// (see poiseAt).
 export const goingAs = (
 	who: Goer,
 	t: number,
@@ -11416,6 +11480,7 @@ export const goingAs = (
 	down: number,
 	on: number,
 	does?: Float32Array,
+	poise = 0,
 ): Pick<Bears, "q" | "hips" | "onX" | "onY"> | undefined => {
 	const body = ownBody(inches);
 	const size = (body.thigh + body.shin) / LEG;
@@ -11484,22 +11549,55 @@ export const goingAs = (
 	const ago = Math.max(Math.min(from, t), t + PATH_AT[0]);
 	const next = Math.min(Math.max(to - 1, t), t + PATH_AT[4]);
 	const feet = steps(next);
+	// (Waiting, his weight on one foot more than the other: his hips over that
+	// way between his feet, and his feet told from there.)
+	const slow = waiting(Math.hypot(nowX, nowY)) * (1 - easy);
+	let shiftX = 0;
+	let shiftY = 0;
+	if (feet[0].length === 0 || feet[1].length === 0) {
+		return undefined;
+	}
+	stepAt(feet[0], t);
+	NOW_STEPS.set(BEAR_STEP, 0);
+	stepAt(feet[1], t);
+	NOW_STEPS.set(BEAR_STEP, 4);
+	if (slow > 0) {
+		const rx = NOW_STEPS[0]!;
+		const ry = NOW_STEPS[1]!;
+		const x = NOW_STEPS[4]! - rx;
+		const y = NOW_STEPS[5]! - ry;
+		// (Where the way he drifts has him between them counts for less.)
+		const has =
+			((hereX - rx) * x + (hereY - ry) * y) / Math.max(1, x * x + y * y) - 0.5;
+		const by =
+			weightOver(pid, t, poise) -
+			WAIT_STEADY * Math.max(-0.5, Math.min(0.5, has));
+		const over =
+			(slow * by) / Math.max(1, (Math.hypot(x, y) * Math.abs(by)) / WAIT_SHIFT);
+		shiftX = x * over;
+		shiftY = y * over;
+	}
+	const [shiftOn, shiftBy] = offHim(shiftX, shiftY, c, s);
+	const footOff = (p: [number, number]): [number, number] => {
+		p[0] -= shiftOn;
+		p[1] -= shiftBy;
+		return p;
+	};
 	for (const foot of [0, 1] as const) {
 		const mine = feet[foot];
-		if (mine.length === 0) {
-			return undefined;
-		}
 		stepAt(mine, ago);
-		const came = fromHim(who, ago, BEAR_STEP[0]!, BEAR_STEP[1]!);
+		const came = footOff(fromHim(who, ago, BEAR_STEP[0]!, BEAR_STEP[1]!));
 		stepAt(mine, next);
-		const goes = fromHim(who, next, BEAR_STEP[0]!, BEAR_STEP[1]!);
-		stepAt(mine, t);
-		const toes = toesOff(foot, yaw - BEAR_STEP[2]!);
+		const goes = footOff(fromHim(who, next, BEAR_STEP[0]!, BEAR_STEP[1]!));
+		const o = foot * 4;
+		const toes = toesOff(foot, yaw - NOW_STEPS[o + 2]!);
+		const now = offHim(NOW_STEPS[o]! - hereX, NOW_STEPS[o + 1]! - hereY, c, s);
+		const ahead = now[0];
 		tellFoot(
 			told,
 			foot,
-			BEAR_STEP[3]!,
-			offHim(BEAR_STEP[0]! - hereX, BEAR_STEP[1]! - hereY, c, s),
+			NOW_STEPS[o + 3]!,
+			footOff(now),
 			came,
 			goes,
 			toes,
@@ -11507,8 +11605,7 @@ export const goingAs = (
 		);
 		const step = mine[Math.max(0, lastT0(mine, t))]!;
 		const strides = STROLL_FEET[foot];
-		strides.ahead =
-			offHim(BEAR_STEP[0]! - hereX, BEAR_STEP[1]! - hereY, c, s)[0] / size;
+		strides.ahead = ahead / size;
 		strides.since = t < step.t0 ? 9000 : t - step.t0;
 		strides.until = Number.isFinite(step.t1) ? step.t1 - t : 9000;
 		strides.yaw = toes;
@@ -11522,11 +11619,19 @@ export const goingAs = (
 			COURT_H / 2 - hereY,
 			yaw,
 		);
-		tellLow(told, (does ? does[PIECE_LOW]! : 0) - down);
+		tellLow(
+			told,
+			(does ? does[PIECE_LOW]! * (1 - WAIT_HELD * slow) : 0) -
+				down -
+				poiseLow(poise) * slow,
+		);
 		DOES_MORE.fill(0);
 		if (does) {
 			doesMore(does, DOES_MORE, 1, false);
+			DOES_MORE[SAYS_AT.lean]! *= 1 - WAIT_HELD * slow;
+			DOES_MORE[SAYS_AT.hips]! *= 1 - WAIT_HELD * slow;
 		}
+		DOES_MORE[SAYS_AT.lean]! += poiseLean(poise) * slow;
 		bearing(told, ownBearing(pid), DOES_MORE, says);
 		// (His weight on it - see weighsOn - and no further than men go for it.)
 		const { lean, hips } = SAYS_AT;
@@ -11565,8 +11670,8 @@ export const goingAs = (
 			TYPICAL.ankleH +
 			((says[SAYS.length - 1]! - FILM_ANKLE) * (TYPICAL.thigh + TYPICAL.shin)) /
 				LEG,
-		onX: WEIGHS[1]! * size * (1 - easy),
-		onY: WEIGHS[2]! * size * (1 - easy),
+		onX: WEIGHS[1]! * size * (1 - easy) + shiftX,
+		onY: WEIGHS[2]! * size * (1 - easy) + shiftY,
 	};
 };
 // (How high his hips ride: as men's do going so, as much as he goes as they
@@ -11879,26 +11984,46 @@ const STANCE_FEET = new Set<AnimName>([
 	"stanceDeny",
 	"stancePoint",
 ]);
-// HOW WIDE HE SETS HIS FEET, next to men on the middle: his own way of it,
-// WIDE_OWN of it (the spread between men, as a share), and from one time he
-// sets them to another, WIDE_WHILE - as wide as men on film spread, short of
-// their widest lunges.
-const WIDE_OWN = 0.15;
-const WIDE_WHILE = 0.28;
-const WIDE_MS = 2500;
-const WIDE_MOST = 1.6;
-const bellOf = (pid: number, k: number): number =>
-	(styleUnit(pid, k) + styleUnit(pid, k + 1) + styleUnit(pid, k + 2) - 1.5) * 2;
-const stoodWide = (pid: number, t: number): number => {
-	const i = Math.floor(t / WIDE_MS);
-	const u = t / WIDE_MS - i;
-	const e = u * u * (3 - 2 * u);
-	const a = bellOf(pid + 0.37 * i, 143);
-	const b = bellOf(pid + 0.37 * (i + 1), 143);
-	const w = Math.exp(
-		WIDE_OWN * bellOf(pid, 140) + WIDE_WHILE * (a + (b - a) * e),
-	);
-	return Math.min(WIDE_MOST, Math.max(1 / WIDE_MOST, w));
+// HOW HE WAITS. Between one thing and the next a man has one way of standing,
+// and keeps to it: up straight on his legs with his feet under him and his arms
+// hung, the ball the far side of the floor - or sat down over a wide base, his
+// chest over his knees, it a pass away - for seconds on end, all of him together
+// (see moves/poise.ts). Read every POISE_STEP ms, kept, eased between.
+const POISE_STEP = 200;
+const poiseKept = new WeakMap<Track, BeatGrid>();
+const poiseOnBeat = (
+	tl: CourtTimeline,
+	tr: Track,
+	kept: BeatGrid,
+	b: number,
+): number => {
+	let p = kept.get(b);
+	if (Number.isNaN(p)) {
+		// (How near the ball is, over the last of it and the next: he sinks as
+		// it comes his way and stands up after it has gone.)
+		const t = b * POISE_STEP;
+		let near = 0;
+		for (const at of POISE_READS) {
+			const from = Math.max(t + at, tookOver(tl, t));
+			const ball = ballNear(tl, from);
+			whereAt(tr, from);
+			near += poiseNear(Math.hypot(ball.x - wX, ball.y - wY));
+		}
+		p = near / POISE_READS.length + poiseOwn(tr.pid, t);
+		kept.set(b, 0, p);
+	}
+	return p;
+};
+const poiseAt = (tl: CourtTimeline, tr: Track, t: number): number => {
+	let kept = poiseKept.get(tr);
+	if (!kept) {
+		kept = new BeatGrid(1, 2);
+		poiseKept.set(tr, kept);
+	}
+	const b = Math.floor(t / POISE_STEP);
+	const u = t / POISE_STEP - b;
+	const p = poiseOnBeat(tl, tr, kept, b);
+	return p + (poiseOnBeat(tl, tr, kept, b + 1) - p) * u;
 };
 // How much he has the hoop he is nearer at his back or his side (see
 // possession/footsteps.ts GUARD_SPREAD): all of it square to it or further
@@ -12128,7 +12253,7 @@ const stepsIn = (
 			yaw: (at) => yawAt(tl, tr, at),
 			stance: (at) => STANCE_FEET.has(moveAt(at)?.anim ?? "ready"),
 			base: (at) => handlerBase(tl, tr, at),
-			wide: (at) => stoodWide(tr.pid, at),
+			wide: (at) => poiseWide(poiseAt(tl, tr, at)),
 			guards: (at) => guardsHoop(tl, tr, at),
 			onBall: (at) => guardsBall(tl, tr, at),
 			stroll: (at) => strollAt(tl, tr, at),

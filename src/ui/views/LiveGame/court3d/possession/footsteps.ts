@@ -249,6 +249,12 @@ const SET_LOOK = 900;
 // turned more than this from the way they point, and he steps (a step this
 // long, ms) - the foot whose place under him is the further off.
 const STAY_OVER = 0.4;
+// (Or this much of how far apart they are across him, if that is more.)
+const STAY_WIDE = 0.24;
+// (And his feet nearer together than this much of how wide he means to stand,
+// or further apart: a step to put them there.)
+const SETTLE_OUT = 0.72;
+const SETTLE_IN = 1.45;
 const STAY_TURN = (35 * Math.PI) / 180;
 const SET_STEP = 260;
 // (Turned - either foot so far off the way he will face as it comes down -
@@ -1773,14 +1779,19 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						? spreadOf(t, "stand") / scale
 						: based(t, "stand", SPREAD.stand);
 				const rr = rightAt(t, "stand");
+				const apart = Math.abs((R.x - L.x) * rr.x + (R.y - L.y) * rr.y);
 				const narrow =
-					wide > SPREAD.stand * 1.15 &&
-					Math.abs((R.x - L.x) * rr.x + (R.y - L.y) * rr.y) <
-						BASE_KEEP * 2 * wide * scale;
+					wide > SPREAD.stand * 1.15 && apart < BASE_KEEP * 2 * wide * scale;
+				// (Or to settle: sinking into his stance as the ball comes his way,
+				// or standing up out of it. See moves/poise.ts.)
+				const waits = 2 * spreadOf(t, "stand");
+				const settles = apart < SETTLE_OUT * waits || apart > SETTLE_IN * waits;
+				// (Wide, his weight can go further over before he must.)
+				const over = Math.max(STAY_OVER, (STAY_WIDE * apart) / scale);
 				if (
 					R.t0 <= t &&
 					L.t0 <= t &&
-					(off > STAY_OVER || turning || narrow) &&
+					(off > over || turning || narrow || settles) &&
 					t - landed >= step
 				) {
 					const land = Math.min(to, t + step);
