@@ -98,6 +98,8 @@ import {
 	underPalm,
 	isLaid,
 	laidInto,
+	isTurned,
+	newTurn,
 	turnInto,
 	turnSums,
 	type AnimName,
@@ -365,7 +367,7 @@ const neckHeight = (body: Body) => (shouldersOf(body) - tuckOf(body)) / NECK_ON;
 // His jersey's armholes (see Cut): on a man, fitted - his straps out over
 // the tops of his shoulders, the armholes down the fronts of them to under
 // his arms, his chest covered, his deltoids bare (see meshBody.ts, armOf).
-const armholesOf = (body: Body, real: boolean) => ({
+export const armholesOf = (body: Body, real: boolean) => ({
 	strap: body.shoulderW * (real ? 0.69 : 0.62),
 	side: body.shoulderW * (real ? 1.14 : 1.32),
 	top: shouldersOf(body),
@@ -554,6 +556,16 @@ const neckCutOf = (
 		backAt: H * (look.real ? BACK_NECK.real : BACK_NECK.plain),
 	};
 };
+// WHICH OPENING OF HIS JERSEY HE SHOWS THROUGH: out from the middle of its
+// strap (so far out from the middle of him, of its outer edge - see Cut), an
+// armhole; in from it, its neck. Told by where on him it is, not by which
+// edge it is further past: at the foot of his neck one of those is only a
+// guess, and wrong it painted his sleeve's color up his neck (a green
+// sleeve, green specks: Alex, 2026-12-23). His strap where the cloth's is
+// (tools/court3d-body), whose neck is no wider than any team's: 0.455 to
+// 0.70 of his shoulders' width out, a real team's neck to 0.564 at most.
+// (Also in sculptGl.ts torsoAt.)
+export const STRAP_MIDDLE = 0.84;
 // How far below the tops of his shoulders his jersey's neck is cut, `aS`
 // from the middle (in front, a scoop as round as neckRound with a point
 // down its middle; behind, a shallow round one), and how far out from the
@@ -600,41 +612,34 @@ const backWidth = (cut: Cut, d: number) =>
 // streaks down him, 2026-12-05.) Mirrored in sculptGl.ts neckDist.
 const apartFrom = (a: number, b: number) =>
 	a <= 0 || b <= 0 ? 0 : (a * b) / Math.sqrt(a * a + b * b);
+// (Out past its top corner and down past the foot of it, the edge as if it
+// went on as it came there: all of its trim's outer line one curve, or two
+// straight ones to a point under a V. As far as from the corner or the foot
+// itself, as it was, the two ways of telling met in a step: a notch in a
+// round collar's trim either side of its foot and by each shoulder, a knob
+// under a V's point - 2026-12-23.)
 export const neckDist = (cut: Cut, aS: number, d: number, toFront: number) => {
 	const W = cut.neckIn;
-	if (aS >= W) {
-		// (Beside it: as far as across to it, or to its corner on his
-		// shoulder - and over the tops of his shoulders, as far as from
-		// the line up and out from that corner as steep as NECK_RISE.)
-		const wd =
-			d <= 0
-				? W
-				: backWidth(cut, d) +
-					(frontWidth(cut, d) - backWidth(cut, d)) * toFront;
-		const rise = (NECK_RISE * (aS - W) + d) / Math.hypot(1, NECK_RISE);
-		const beside = Math.min(aS - wd, Math.hypot(aS - W, Math.max(0, d)));
-		return d < 0
-			? rise
-			: aS - W > NECK_RISE * d
-				? Math.min(beside, rise)
-				: beside;
-	}
-	const drop =
-		backDrop(cut, aS) + (frontDrop(cut, aS) - backDrop(cut, aS)) * toFront;
-	const wd =
-		d <= 0
-			? W
-			: backWidth(cut, d) + (frontWidth(cut, d) - backWidth(cut, d)) * toFront;
-	if (d < drop) {
-		return -apartFrom(drop - d, Math.max(0, wd - aS));
+	const dropAt = (at: number) =>
+		backDrop(cut, at) + (frontDrop(cut, at) - backDrop(cut, at)) * toFront;
+	const widthAt = (at: number) =>
+		backWidth(cut, at) + (frontWidth(cut, at) - backWidth(cut, at)) * toFront;
+	if (aS >= W && d < 0) {
+		// (Over the tops of his shoulders, as far as from the line up and out
+		// from its corner there as steep as NECK_RISE.)
+		return (NECK_RISE * (aS - W) + d) / Math.hypot(1, NECK_RISE);
 	}
 	const deepest =
 		cut.backAt + (Math.max(cut.vAt, cut.neckPoint) - cut.backAt) * toFront;
-	if (d >= deepest || wd <= 0) {
-		// (Under the foot of it.)
-		return Math.min(d - drop, Math.hypot(aS, Math.max(0, d - deepest)));
+	const drop = aS < W ? dropAt(aS) : -dropAt(Math.max(0, 2 * W - aS));
+	const wd = d < deepest ? widthAt(d) : -widthAt(2 * deepest - d);
+	if (d < drop) {
+		return -apartFrom(drop - d, wd - aS);
 	}
-	return apartFrom(d - drop, Math.max(0, aS - wd));
+	const beside = apartFrom(d - drop, aS - wd);
+	return aS - W > NECK_RISE * d
+		? Math.min(beside, (NECK_RISE * (aS - W) + d) / Math.hypot(1, NECK_RISE))
+		: beside;
 };
 // Its front and its back met at the sides of his neck: how much of its
 // front's cut, F (feet, + in front) across him - from all its back's this
@@ -2306,6 +2311,11 @@ const gripFor = (
 	if (placed) {
 		return placed;
 	}
+	// (On his dribble, the hand that hasn't got it hangs loose off his arm,
+	// its fingers curled - nothing for it to be ready for.)
+	if (st.dribble !== undefined && st.dribbleHand !== which && !raised) {
+		return "relaxed";
+	}
 	// (On the bench: round his bottle, a fist, sat at rest - see
 	// benchHeld.ts.)
 	const bench = benchGrip(st, which);
@@ -2332,12 +2342,12 @@ export const turnShare = (t: number): number => {
 export const TURN_STEPS = 16;
 // (Each column: where his hips and a step along f, s or u go, less his
 // hips - in UNTWIST, nothing made on the way.)
-const UNTWIST = new Float64Array(6);
+const UNTWIST = newTurn();
 const UNTWISTED = v3(0, 0, 0);
 export const untwistTable = (q: Pose, pel: V3): Float64Array => {
 	const out = new Float64Array((TURN_STEPS + 1) * 9);
 	for (let i = 0; i <= TURN_STEPS; i++) {
-		const turns = turnSums(q, turnShare(i / TURN_STEPS), true, UNTWIST);
+		const turns = turnSums(q, 0, turnShare(i / TURN_STEPS), true, UNTWIST);
 		for (let c = 0; c < 3; c++) {
 			const pf = pel.f + (c === 0 ? 1 : 0);
 			const ps = pel.s + (c === 1 ? 1 : 0);
@@ -2591,20 +2601,20 @@ export const massesFor = (
 // and forward of it - and `up`, a point on his torso, t up the spine, s to
 // his left, f forward, turned on his hips as far up him as it is (see
 // turnUpper).
-const UP_TURN = new Float64Array(6);
+const UP_TURN = newTurn();
 export const torsoOf = (body: Body, q: Pose, pel: V3) => {
 	const T = body.torso;
 	const lean = (q.lean * Math.PI) / 180;
 	const spine = v3(Math.sin(lean), 0, Math.cos(lean));
 	const fwdT = v3(spine.u, 0, -spine.f);
-	const turned = q.twist !== 0 || q.tilt !== 0;
+	const turned = isTurned(q);
 	const laid = isLaid(q);
 	const [sF, sU] = [spine.f * T, spine.u * T];
 	const [fF, fU] = [fwdT.f, fwdT.u];
 	const up = (t: number, s: number, f = 0): V3 => {
 		const p = v3(pel.f + sF * t + fF * f, s, pel.u + sU * t + fU * f);
 		// (Turned where it is: it is his alone.)
-		if (turned && turnSums(q, turnShare(t), false, UP_TURN)) {
+		if (turned && turnSums(q, T * t, turnShare(t), false, UP_TURN)) {
 			turnInto(pel, UP_TURN, false, p.f, p.s, p.u, p);
 		}
 		return laid ? laidInto(q, pel, p) : p;
@@ -2957,7 +2967,7 @@ export const handMasses = ({
 										? [0.5 + 0.05 * i, 0.8, 0.55]
 										: grip === "hook"
 											? [0.75, 1.05, 0.7]
-											: [0.04 + 0.02 * i, 0.08, 0.05];
+											: [0.12 + 0.03 * i, 0.22 + 0.03 * i, 0.14];
 	const spread =
 		grip === "ball"
 			? b.ballSpread
@@ -5568,9 +5578,15 @@ export const sculpt = (
 				ink.cloth = false;
 				// (A sleeve on his arm is worn up under his jersey: what shows
 				// of his shoulder in its armhole, down to his armpit, is the
-				// sleeve - no sliver of him between the two.)
+				// sleeve - no sliver of him between the two; see
+				// STRAP_MIDDLE.)
 				const upper = pal.upper[S > 0 ? 1 : 0]!;
-				if (!outfit && upper !== pal.skin && dArm <= dNeck && U >= cut.pit) {
+				if (
+					!outfit &&
+					upper !== pal.skin &&
+					aS > cut.strap * STRAP_MIDDLE &&
+					U >= cut.pit
+				) {
 					c = upper;
 					ink.cloth = true;
 				}

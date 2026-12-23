@@ -20,6 +20,7 @@ import {
 	type BowlMaterial,
 	bowlMatrix,
 	LIGHT_URL,
+	ceilingOver,
 } from "./bowlData.ts";
 import { boxInSight } from "./bowlChunks.ts";
 import {
@@ -1054,6 +1055,8 @@ type Built = {
 	seatParts: SeatParts;
 	// The lightmap, once it is in (see lightOf).
 	light?: WebGLTexture;
+	// How low its ceiling comes over the floor (see bowlData.ts ceilingOver).
+	ceiling: number;
 };
 // AND A GAME'S OWN IN IT: its crowd, what is on its boards.
 type Card = {
@@ -1486,6 +1489,8 @@ const shellColors = (w: Works, bowl: Bowl) => {
 	w.gl.uniform3fv(w.shell.u("uAlbedo"), albedo);
 };
 
+const CEILING_FALLS = 6;
+
 // A BUILDING ONTO THE CARD: its points, its seats.
 const builtOf = (w: Works, bowl: Bowl): Built => {
 	const { gl, shell, seats } = w;
@@ -1590,6 +1595,7 @@ const builtOf = (w: Works, bowl: Bowl): Built => {
 		seatLBuf,
 		bufs,
 		seatParts: parts,
+		ceiling: ceilingOver(bowl),
 	};
 	return w.built.put(gl, bowl, built, () => {
 		gl.deleteVertexArray(shellVao);
@@ -2958,10 +2964,21 @@ const paint = (
 	c.coming =
 		(!!c.bowl.lm && !light) ||
 		(!!bake && !baked && !!works.fanBake && !!works.bakeVao && !c.bakeFails);
+	// (From over a low building's ceiling, down through it: its faces turned
+	// the other way not drawn. It falls away on the way out to the walls.)
+	const over = cam.pos.z > built.ceiling - CEILING_FALLS;
+	if (over) {
+		gl.enable(gl.CULL_FACE);
+		// (Wound the other way round: y goes toward the camera.)
+		gl.cullFace(gl.FRONT);
+	}
 	for (let i = 0; i < tris.length; i += 2) {
 		shellDrawn(gl, tris[i + 1]!, type, tris[i]! * (wide ? 4 : 2));
 	}
 	shellDraws.draw(gl, type);
+	if (over) {
+		gl.disable(gl.CULL_FACE);
+	}
 
 	// The pictures laid in it: the score on the ribbon.
 	gl.useProgram(works.card.p);
