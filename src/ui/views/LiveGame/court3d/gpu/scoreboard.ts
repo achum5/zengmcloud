@@ -78,13 +78,17 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // New Orleans's two wide ones set deep in between two end slabs, a band right
 // round over them (its build_brow); Utah's eight leaning in at their feet, the
 // name under the big ones, four small ones tipped down under them, a long one
-// over each corner (its build_lantern); Los Angeles's other one, a ring round
-// the whole floor, a screen right round its outside and another round its
-// inside, the name under it (its build_egg);
-// Portland's four bowed out a little with
-// the score along their feet, a ring and four more under them, one bent along
-// the wall over each corner and a long low one across each end (its build_bulge); Foster Pavilion's none over the floor, a
-// wide one with a gabled top before each end wall (its build_gable).
+// over each corner (its build_lantern);
+// Sacramento's four leaning in at their feet under a long ring whose sides bend
+// in, a tall one either side of each wide one, the name standing on it (its
+// build_waist);
+// Los Angeles's other one, a ring round the whole floor, a screen right round
+// its outside and another round its inside, the name under it (its build_egg);
+// Portland's four bowed out a little with the score along their feet, a ring
+// and four more under them, one bent along the wall over each corner and a
+// long low one across each end (its build_bulge);
+// Foster Pavilion's none over the floor, a wide one with a gabled top before
+// each end wall (its build_gable).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -116,6 +120,7 @@ export const BUILDING_BOARDS = [
 	"lantern",
 	"egg",
 	"bulge",
+	"waist",
 	"gable",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
@@ -275,6 +280,7 @@ const FILES: Record<BoardFile, number> = {
 	lantern: 1,
 	egg: 1,
 	bulge: 1,
+	waist: 1,
 	gable: 1,
 	clocks: 1,
 	hoop: 1,

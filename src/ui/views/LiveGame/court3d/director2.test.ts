@@ -1048,7 +1048,13 @@ describe("3D director", () => {
 					a -= 1;
 				}
 				// At the top of his slam.
-				const top = beatOf.get(a)!.actionStart + 1300 * 0.42;
+				const up = beatOf.get(a)!.actionStart;
+				let top = up;
+				for (let t = up; t < up + 1500; t += 20) {
+					if (evalPlayer(tl, e.pid, t).z > evalPlayer(tl, e.pid, top).z) {
+						top = t;
+					}
+				}
 				const dunker = evalPlayer(tl, e.pid, top);
 				const near = [...tl.tracks.values()]
 					.filter((tr) => tr.team !== dunker.team)
@@ -1062,8 +1068,9 @@ describe("3D director", () => {
 				const victim = near[0]!;
 				assert.strictEqual(victim.pid, e.pidDefense, `line ${i}`);
 				assert.isBelow(
+					// (Right under him, or a step to the side, up at the ball.)
 					Math.hypot(victim.x - dunker.x, victim.y - dunker.y),
-					2.5,
+					3.2,
 					`line ${i}`,
 				);
 				assert.isAbove(victim.z, 0.5, `line ${i}`);
@@ -1195,12 +1202,22 @@ describe("3D director", () => {
 				assert.isAtLeast(s.t0, prev);
 				prev = s.t1;
 				for (const seg of tl.ball) {
-					if (seg.kind === "fly" && seg.t0 < s.t1 && seg.t1 > s.t0) {
+					// (The one of the tip is of the ball going up.)
+					if (
+						s.kind !== "tip" &&
+						seg.kind === "fly" &&
+						seg.t0 < s.t1 &&
+						seg.t1 > s.t0
+					) {
 						assert.fail(`the ball flies during an arena shot at ${s.t0}`);
 					}
 				}
 				for (const b of tl.beats) {
-					if (b.actionStart > s.t0 && b.actionStart < s.t1) {
+					if (
+						s.kind !== "tip" &&
+						b.actionStart > s.t0 &&
+						b.actionStart < s.t1
+					) {
 						const type = events[b.i]!.type;
 						assert.include(
 							[
@@ -1209,6 +1226,7 @@ describe("3D director", () => {
 								"period",
 								"overtime",
 								"sub",
+								"outOfBounds",
 								"gameOver",
 							],
 							type,

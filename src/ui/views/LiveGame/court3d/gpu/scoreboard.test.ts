@@ -99,6 +99,7 @@ describe("the boards over center court built in Blender", () => {
 		"lantern",
 		"egg",
 		"bulge",
+		"waist",
 		"gable",
 	] as const) {
 		test(`${style}: read as the card draws it`, async () => {

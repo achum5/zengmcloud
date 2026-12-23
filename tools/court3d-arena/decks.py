@@ -1280,6 +1280,11 @@ def build(k, spec):
             band(mat, us, d0 + 0.5, z, d0 + 0.5, z + lip)
             for e in (us[0], us[-1]):
                 side_poly(mat, e, [(d0, zf), (d1, zf), (d1, z), (d0, z + lip)])
+            # (Rows go on behind it: the wall up to them, and round its ends.)
+            if r1 < len(D) - 1 and Z[r1] > z + 0.5:
+                band(mat, us, d1, z, d1, Z[r1])
+                for e in (us[0], us[-1]):
+                    side_poly(mat, e, [(d0, z), (d1, z), (d1, Z[r1]), (d0, max(z, Z[r0]))])
             if p.get("bare"):
                 # (Only a landing: its front is its rail, nobody sits on it.)
                 return
@@ -1797,6 +1802,17 @@ def build(k, spec):
     for lp in spec.get("lamps", ()):
         bowed(lp, lamp)
     for pn in spec.get("panels", ()):
+        if pn["mat"] == "ribbon":
+            # (A ribbon board off the rings: the picture along it by the feet
+            # as on theirs, its middle in the middle, the right way round for
+            # whoever it faces. Its foot's two corners first, then its top's.)
+            q = list(pn["pts"])
+            if (q[1][0] - q[0][0]) * pn["out"][1] - (q[1][1] - q[0][1]) * pn["out"][0] < 0:
+                q = [q[1], q[0], q[3], q[2]]
+            h = math.dist(q[0], q[1]) / 2 / k["RIBBON_ROUND"]
+            m = k["RIBBON_MID"] / k["RIBBON_ROUND"]
+            acc("ribbon").poly(q[::-1], [(m - h, 1), (m + h, 1), (m + h, 0), (m - h, 0)])
+            continue
         face(pn["mat"], pn["pts"], pn.get("out", (0, 0, -1)))
     for cb in spec.get("cables", ()):
         for a, b in zip(cb["line"], cb["line"][1:]):

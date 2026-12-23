@@ -61,7 +61,8 @@ in vec2 vAt;
 uniform sampler2D uPic;
 uniform vec4 uColor;
 uniform float uPicOn;
-// The light baked on the floor (over all of FLOOR_EDGE), once it is in.
+// The light baked on the floor (over all of FLOOR_EDGE), once it is in: how
+// much lighter or darker this building's floor is (0: not in yet).
 uniform sampler2D uLight;
 uniform float uLit;
 // Where the camera is; how strong the lights are in the floor, and how
@@ -90,8 +91,8 @@ void main() {
 	// (Bare wood: paint covers the boards' own color, not their tilt.)
 	float wood = clamp((c.r - c.b) * 5.0, 0.0, 1.0) * clamp(1.6 - (c.r - c.g) * 4.0, 0.0, 1.0);
 	c.rgb *= 1.0 + own * ${f(BOARD_TONE)} * uBoards * mix(0.15, 1.0, wood);
-	if (uLit > 0.5) {
-		c.rgb *= texture(uLight, (vAt - vec2(${f(E.x0)}, ${f(E.y0)})) * vec2(${f(1 / (E.x1 - E.x0))}, ${f(1 / (E.y1 - E.y0))})).rgb;
+	if (uLit > 0.0) {
+		c.rgb *= texture(uLight, (vAt - vec2(${f(E.x0)}, ${f(E.y0)})) * vec2(${f(1 / (E.x1 - E.x0))}, ${f(1 / (E.y1 - E.y0))})).rgb * uLit;
 	}
 	vec3 v = vec3(vAt, 0.0) - uEye;
 	vec2 up = vAt + v.xy * (${f(L.z)} / uEye.z);
