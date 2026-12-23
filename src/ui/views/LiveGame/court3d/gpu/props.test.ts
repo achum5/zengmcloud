@@ -239,6 +239,7 @@ describe("chairs carried out for a huddle", () => {
 		const at = [0, 1, 2, 3, 4].map((k) => ({
 			x: 70 + k * 2.8,
 			y: 1 + k * 0.1,
+			z: 0,
 			yaw: Math.PI / 2 + (2 - k) * 0.3,
 			team: 1 as const,
 		}));
