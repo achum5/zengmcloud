@@ -1,5 +1,6 @@
 import type { CourtTimeline } from "../director.ts";
 import { COURT_H, COURT_W } from "../geometry.ts";
+import { floorSpotOf } from "../evaluate.ts";
 import { stopAt } from "./stops.ts";
 
 // THE FLOOR'S MICROPHONES: a broadcast hears the floor through ones along
@@ -27,6 +28,56 @@ const MIC_MIDDLING = 0.5;
 const MIC_POWER = 0.8;
 export const micGain = (x: number, y: number): number =>
 	(nearMic(x, y) / MIC_MIDDLING) ** MIC_POWER;
+
+// THE TEN OF THEM, AS THEY HEAR IT: shoes, voices, breath - loud with everybody
+// round one basket, and gone for a moment with the ball walked up and nobody
+// within forty feet of a microphone. (A broadcast's quiet moments in play are
+// just those: a second or less, 4 to 7 dB down, the ball out by the middle.)
+// How loud against the usual (a gain), read off where they all are every so
+// often (ms); each microphone's own pick up of what is right by it makes the
+// swing so much wider than the distance alone.
+const LIFE_EVERY = 200;
+const LIFE_USUAL = -4.9;
+const LIFE_SWING = 2.1;
+const LIFE_MOST = 5;
+// (Only the last few kept.)
+const LIFE_KEPT = 32;
+const lives = new WeakMap<CourtTimeline, Map<number, number>>();
+const lifeDb = (tl: CourtTimeline, k: number): number => {
+	let kept = lives.get(tl);
+	if (!kept) {
+		kept = new Map();
+		lives.set(tl, kept);
+	}
+	let v = kept.get(k);
+	if (v === undefined) {
+		let sum = 0;
+		let n = 0;
+		for (const tr of tl.tracks.values()) {
+			const p = floorSpotOf(tr, k * LIFE_EVERY);
+			if (p) {
+				sum += nearMic(p.x, p.y) ** 2;
+				n++;
+			}
+		}
+		const db = n > 0 ? 10 * Math.log10(sum / n) : LIFE_USUAL;
+		v = Math.max(
+			-LIFE_MOST,
+			Math.min(LIFE_MOST, LIFE_SWING * (db - LIFE_USUAL)),
+		);
+		if (kept.size >= LIFE_KEPT) {
+			kept.clear();
+		}
+		kept.set(k, v);
+	}
+	return v;
+};
+export const lifeAt = (tl: CourtTimeline, t: number): number => {
+	const u = Math.max(0, t) / LIFE_EVERY;
+	const k = Math.floor(u);
+	const a = lifeDb(tl, k);
+	return 10 ** ((a + (lifeDb(tl, k + 1) - a) * (u - k)) / 20);
+};
 
 // THE HAND ON THEM. Whoever mixes a broadcast has the floor's microphones up
 // while the ball is in play, and pulls them down once a whistle stops it: so

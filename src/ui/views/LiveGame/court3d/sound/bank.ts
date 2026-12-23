@@ -1,3 +1,4 @@
+import { type ArenaSound, arenaSoundOf } from "./arena.ts";
 import type { CueKind } from "./cues.ts";
 import { holdSize } from "../held.ts";
 import type { ReactionKind } from "./crowd.ts";
@@ -49,6 +50,11 @@ export type Reel = {
 	loud: number;
 	loops?: readonly number[];
 	first: number;
+	// Which of them this building has (all, unsaid), what pitch it plays them
+	// at, and what order they come in (see arena.ts and order.ts).
+	own?: readonly number[];
+	pitch?: number;
+	seed?: number;
 	up: AudioBuffer[];
 	load: (k: number) => Promise<AudioBuffer | undefined>;
 };
@@ -89,9 +95,12 @@ export const buildingOf = (
 // (An mp3 may start with a few hundredths of nothing: from its first knock,
 // so the echo never comes late.)
 const ECHO_FROM = 0.05;
+// (How far one dies away over its file, dB.)
+const RING_DB = 60;
 const echoOf = async (
 	ctx: BaseAudioContext,
 	building: Building,
+	ring: number,
 ): Promise<AudioBuffer | undefined> => {
 	const { file, gain } = ECHOES[building];
 	try {
@@ -118,10 +127,15 @@ const echoOf = async (
 			Math.max(1, buf.length - from),
 			buf.sampleRate,
 		);
+		// (A building that rings shorter: dying away that much sooner, no
+		// quieter at first.)
+		const secs = out.length / buf.sampleRate;
+		const sooner =
+			(RING_DB / secs) * (1 / ring - 1) * (Math.LN10 / 20 / buf.sampleRate);
 		for (const [c, x] of chans.entries()) {
 			const y = x.slice(from);
 			for (let i = 0; i < y.length; i++) {
-				y[i]! *= gain;
+				y[i]! *= gain * Math.exp(-sooner * i);
 			}
 			out.copyToChannel(y, c);
 		}
@@ -145,7 +159,7 @@ export type Sound =
 	| { like: Slot };
 const DIR = "/audio/game/";
 // (Bumped when a file of the same name is cut again.)
-const V = 6;
+const V = 7;
 const takes = (name: string, n: number): string[] =>
 	Array.from({ length: n }, (_, k) => `${DIR}${name}-${k}.mp3?v=${V}`);
 const one = (name: string): string[] => [`${DIR}${name}.mp3?v=${V}`];
@@ -219,7 +233,7 @@ export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	hornShort: { files: takes("hornShort", 1) },
 	buzzer: { files: takes("buzzer", 1) },
 	// A real game's floor, with its ball taken out: ours is the picture's.
-	court: reel("court", 13),
+	court: reel("court", 21),
 	// Voices off the floor and the benches, real ones out of real games (see
 	// voices.ts): never the same one twice running.
 	shout: voices("shout", SHOUTS, 4),
@@ -229,13 +243,13 @@ export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	// The crowd at three levels: sat watching, into it, up and roaring
 	// (Madison Square Garden, TD Garden and others). A sound pack may have a
 	// fourth, the building shaking.
-	bed0: reel("bed0", 18),
-	bed1: reel("bed1", 14),
-	bed2: reel("bed2", 8),
-	cheer: swell("cheer", 5),
-	roar: swell("roar", 5),
+	bed0: reel("bed0", 24),
+	bed1: reel("bed1", 20),
+	bed2: reel("bed2", 10),
+	cheer: swell("cheer", 11),
+	roar: swell("roar", 10),
 	groan: swell("groan", 2),
-	ooh: swell("ooh", 2),
+	ooh: swell("ooh", 4),
 	boo: swell("boo", 2),
 	applause: swell("applause", 2),
 	// A few fans near a microphone, not the building: the road team's, up at
@@ -685,6 +699,7 @@ const reelOf = async (
 	slot: Slot,
 	{ reel: files, up: held, loud, loops }: Extract<Sound, { reel: string[] }>,
 	start: number,
+	arena: ArenaSound,
 ): Promise<Reel | undefined> => {
 	const load = async (k: number): Promise<AudioBuffer | undefined> => {
 		try {
@@ -695,17 +710,31 @@ const reelOf = async (
 		}
 	};
 	const n = files.length;
-	const first = Math.min(n - 1, Math.floor(start * n));
+	const own = arena.own(slot, n);
+	const of = own ?? files.map((_, k) => k);
+	const from = Math.min(of.length - 1, Math.floor(start * of.length));
 	const up: AudioBuffer[] = [];
 	for (const buf of await Promise.all(
-		Array.from({ length: Math.min(n, held) }, (_, k) => load((first + k) % n)),
+		Array.from({ length: Math.min(of.length, held) }, (_, k) =>
+			load(of[(from + k) % of.length]!),
+		),
 	)) {
 		if (!buf) {
 			return undefined;
 		}
 		up.push(buf);
 	}
-	return { n, loud, loops, first, up, load };
+	return {
+		n,
+		loud,
+		loops,
+		first: of[from]!,
+		own,
+		...(loops && !slot.startsWith("chant") ? { pitch: arena.pitch } : {}),
+		seed: Math.floor(start * 0x3fffffff),
+		up,
+		load,
+	};
 };
 
 const heard = (bufs: (AudioBuffer | undefined)[]): AudioBuffer[] =>
@@ -729,9 +758,10 @@ export const loadBank = async (
 	pack?: PackTakes,
 	start = Math.random(),
 	building: Building = buildingOf(undefined, era),
+	arena: ArenaSound = arenaSoundOf(undefined),
 ): Promise<Bank> => {
 	const bank = new Bank();
-	const echo = echoOf(ctx, building);
+	const echo = echoOf(ctx, building, arena.ring);
 	const slots = SLOTS.filter((slot) => (ERA_ONLY[slot] ?? era) === era);
 	await Promise.all(
 		slots.map(async (slot) => {
@@ -760,7 +790,7 @@ export const loadBank = async (
 			// play here.)
 			const sound = SOUNDS[from];
 			if (bufs.length === 0 && sound && "reel" in sound) {
-				const r = await reelOf(ctx, slot, sound, start);
+				const r = await reelOf(ctx, slot, sound, start, arena);
 				if (r) {
 					bank.reels.set(slot, r);
 				}
