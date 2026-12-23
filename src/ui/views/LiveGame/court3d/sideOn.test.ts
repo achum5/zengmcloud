@@ -109,15 +109,12 @@ test("up on a man in front of him, stood with it, he turns side on to him", () =
 		150,
 		`moments up on a man, stood with it: ${hips.length}`,
 	);
-	// Side on: his hips and his shoulders some 20 to 60 degrees round from him.
+	// Side on: his hips and his shoulders 20 to 60 degrees round from him.
 	const h = median(hips);
 	const s = median(shoulders);
 	assert.isAbove(h, 20, `hips ${h.toFixed(1)}`);
 	assert.isBelow(h, 60, `hips ${h.toFixed(1)}`);
-	// (His shoulders a degree less: with his man bent in at him as men are on
-	// film, he works the ball round that much nearer - 19.6, 20.3 with him
-	// held up straight.)
-	assert.isAbove(s, 19, `shoulders ${s.toFixed(1)}`);
+	assert.isAbove(s, 20, `shoulders ${s.toFixed(1)}`);
 	assert.isBelow(s, 65, `shoulders ${s.toFixed(1)}`);
 	// His head back round from his shoulders, where it was looking.
 	assert.isBelow(median(neck), -15, "head");

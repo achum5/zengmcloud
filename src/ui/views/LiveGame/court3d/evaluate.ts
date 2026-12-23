@@ -4179,7 +4179,12 @@ const BEATS_KEPT = 6;
 // on, his legs stretched out after them.)
 // (His steps and what they were worked out from: of use only while his own
 // are - see startsIn. Which way he is turned is asked of him by others too.)
+// (And what is kept of all of them together - see onBallKept, stoodSteps:
+// kept since this many were forgotten.)
+let forgotten = 0;
 const forgetSteps = (tr: Track) => {
+	forgotten += 1;
+	openSteps.delete(tr);
 	strollKept.delete(tr);
 	easedYaws.delete(tr);
 	sideKept.delete(tr);
@@ -4199,6 +4204,24 @@ const forgetSteps = (tr: Track) => {
 	bareSteps.delete(tr);
 	tuckSteps.delete(tr);
 	tuckCurves.delete(tr);
+};
+// What is kept of all of a game's men together, by the step - none of it from
+// before any of theirs was forgotten.
+type Together<V> = Map<number, V> & { since?: number };
+const together = <V>(
+	all: WeakMap<CourtTimeline, Together<V>>,
+	tl: CourtTimeline,
+): Together<V> => {
+	let kept = all.get(tl);
+	if (!kept) {
+		kept = new Map();
+		all.set(tl, kept);
+	}
+	if (kept.since !== forgotten) {
+		kept.clear();
+		kept.since = forgotten;
+	}
+	return kept;
 };
 // (All that is kept of each man's runs: see director.ts's KEPT OF HIS RUNS.)
 export const forgetRuns = (tracks: Iterable<Track>) => {
@@ -10156,7 +10179,7 @@ const ON_SIDE = 1.2;
 const ON_RUNS = [7, 11] as const;
 type OnBall = { guard: number; man: number; w: number };
 const NOBODY_ON: OnBall = { guard: -1, man: -1, w: 0 };
-const onBallKept = new WeakMap<CourtTimeline, Map<number, OnBall>>();
+const onBallKept = new WeakMap<CourtTimeline, Together<OnBall>>();
 const ON_KEEP = 32;
 const onBallWorked = (tl: CourtTimeline, t: number): OnBall => {
 	const seg = ballSegAt(tl, t);
@@ -10193,11 +10216,11 @@ const onBallWorked = (tl: CourtTimeline, t: number): OnBall => {
 			};
 };
 const onBallOnBeat = (tl: CourtTimeline, b: number): OnBall => {
-	let kept = onBallKept.get(tl);
-	if (!kept) {
-		kept = new Map();
-		onBallKept.set(tl, kept);
+	// (A game being staged, its ball still being written: as it is now.)
+	if (plain) {
+		return onBallWorked(tl, b * ON_STEP);
 	}
+	const kept = together(onBallKept, tl);
 	let on = kept.get(b);
 	if (!on) {
 		if (kept.size >= ON_KEEP) {
@@ -12464,11 +12487,11 @@ const openAtStep = (tl: CourtTimeline, tr: Track, t: number): Open => {
 	}
 	return o;
 };
+const openPose = (o: Open): Posed => (o.pose ??= poseOf(o.st));
 const openHead = (tl: CourtTimeline, tr: Track, t: number): Pt3 => {
 	const o = openAtStep(tl, tr, t);
 	if (!o.head) {
-		o.pose ??= poseOf(o.st);
-		o.head = bodyPoint(o.st, headOf(TYPICAL, o.pose));
+		o.head = bodyPoint(o.st, headOf(TYPICAL, openPose(o)));
 	}
 	return o.head;
 };
@@ -12495,11 +12518,32 @@ const headsRoom = (
 	return 2 * (most + clear) + Math.max(0, aside - 2 * clear) * 6;
 };
 // (Half as much as they need, in head radii: a hand's breadth between them.)
-const HEADS_FACING = 1.35;
+const HEADS_FACING = 1.5;
 // (Men no further off than this ahead of him, and to the side, feet: past it
 // their heads can't meet.)
 const HEADS_NEAR = 5;
 const HEADS_ASIDE = 3;
+// Where everybody on the floor stands at a step: asked by each of them, for
+// the men round him (see roomNow, tuckNow, pressNow) - worked out once.
+type Stood = { tr: Track; x: number; y: number };
+const stoodSteps = new WeakMap<CourtTimeline, Together<readonly Stood[]>>();
+const stoodAtStep = (tl: CourtTimeline, t: number): readonly Stood[] => {
+	const steps = together(stoodSteps, tl);
+	let men = steps.get(t);
+	if (!men) {
+		const on: Stood[] = [];
+		for (const tr of tl.tracks.values()) {
+			const si = lastFirst(tr.shown, t);
+			if (si >= 0 && tr.shown[si]![1]) {
+				const p = spotAt(tr, t, false);
+				on.push({ tr, x: p.x, y: p.y });
+			}
+		}
+		men = on;
+		keepIn(steps, t, men, STEPS_KEPT);
+	}
+	return men;
+};
 const roomNow = (tl: CourtTimeline, tr: Track, t: number): Rooms => {
 	const here = spotAt(tr, t, false);
 	const yaw = spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t);
@@ -12508,15 +12552,11 @@ const roomNow = (tl: CourtTimeline, tr: Track, t: number): Rooms => {
 	let ahead = ROOM_FAR;
 	let left = ROOM_FAR;
 	let right = ROOM_FAR;
-	for (const o of tl.tracks.values()) {
+	for (const p of stoodAtStep(tl, t)) {
+		const o = p.tr;
 		if (o === tr) {
 			continue;
 		}
-		const si = lastFirst(o.shown, t);
-		if (si < 0 || !o.shown[si]![1]) {
-			continue;
-		}
-		const p = spotAt(o, t, false);
 		const dx = p.x - here.x;
 		const dy = p.y - here.y;
 		const along = dx * fx + dy * fy;
@@ -12825,6 +12865,8 @@ const seenOff = (h: Pt3, head: Pt3): number =>
 // theirs. (His pose and skeleton only once something asks for them.)
 type Bare = {
 	st: PlayerState;
+	// (Him with no room told him, and his pose so: see openAtStep.)
+	open: Open;
 	pose?: Pose;
 	sk?: Skeleton;
 	body?: { hip: Pt3; chest: Pt3; head: Pt3 };
@@ -12841,22 +12883,25 @@ const bareAtStep = (tl: CourtTimeline, tr: Track, t: number): Bare => {
 	let b = steps.get(t);
 	if (!b) {
 		const open = openAtStep(tl, tr, t);
-		b = { st: open.st };
+		b = { st: open.st, open };
 		const rooms = open.st.shown
 			? roomsFor(tl, tr, t, open.st, open.st.from)
 			: undefined;
 		if (rooms) {
 			b.st = { ...open.st };
 			roomed(b.st, rooms);
-		} else if (open.pose) {
-			b.pose = open.pose;
 		}
 		keepIn(steps, t, b, STEPS_KEPT);
 	}
 	return b;
 };
 const bareSkeleton = (b: Bare): Skeleton => {
-	b.pose ??= poseOf(b.st);
+	// (Posed the once: his head kept in the room he has is all there is to it
+	// past how he would be with none told him - see ownPoseOf.)
+	b.pose ??=
+		b.st.moved || b.st.feet
+			? poseOf(b.st)
+			: headKept(openPose(b.open), b.st.room, b.st.roomSide);
 	b.sk ??= skeleton(TYPICAL, b.pose);
 	return b.sk;
 };
@@ -12986,15 +13031,11 @@ const tuckNow = (
 	// for every man every step whether or not anybody was near him.)
 	const me = spotAt(tr, t, false);
 	const by: Track[] = [];
-	for (const o of tl.tracks.values()) {
+	for (const p of stoodAtStep(tl, t)) {
+		const o = p.tr;
 		if (o === tr) {
 			continue;
 		}
-		const si = lastFirst(o.shown, t);
-		if (si < 0 || !o.shown[si]![1]) {
-			continue;
-		}
-		const p = spotAt(o, t, false);
 		if (Math.hypot(p.x - me.x, p.y - me.y) < TUCK_NEAR) {
 			by.push(o);
 		}
@@ -15672,14 +15713,7 @@ const pressStep = (
 	return r;
 };
 const pressNow = (tl: CourtTimeline, h: number): ReadonlyMap<number, Press> => {
-	const men: { tr: Track; x: number; y: number }[] = [];
-	for (const tr of tl.tracks.values()) {
-		const si = tr.pid < 0 ? -1 : lastFirst(tr.shown, h);
-		if (si >= 0 && tr.shown[si]![1]) {
-			const p = spotAt(tr, h, false);
-			men.push({ tr, x: p.x, y: p.y });
-		}
-	}
+	const men = stoodAtStep(tl, h).filter((m) => m.tr.pid >= 0);
 	let out: Map<number, [number, number, number, number]> | undefined;
 	let still: boolean | undefined;
 	const pace = (tr: Track): Pt => {
