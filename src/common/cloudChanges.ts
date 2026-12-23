@@ -16,9 +16,54 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1982,
+		n: 1991,
 		date: "2026-12-23",
 		text: "3D games: players hold the ball without dribbling about twice as often as before, like NBA players do. They catch it, face up, swing the ball from hip to hip, bring it up over their heads to look for a teammate, then go hard when they put it on the floor. The ball moves in their hands the way it did in real NBA players' hands, instead of sitting on one hip.",
+	},
+	{
+		n: 1990,
+		date: "2026-12-23",
+		text: "3D games: players battle longer inside. A defender near the basket moves with his man now, step for step, instead of a beat behind him, and when a shot goes up he gets into his man and stays on him for the rebound.",
+	},
+	{
+		n: 1989,
+		date: "2026-12-23",
+		text: "3D games: a player turning around could come out a hair different on an iPhone than on a computer, enough for the two to drift into showing different plays. Everybody sees the same game again.",
+	},
+	{
+		n: 1988,
+		date: "2026-12-23",
+		text: "3D games: passes that get a crowd going. Players now throw it behind their back, wrap it around the man in front of them near the basket, drop it off in mid-air, whip it across the court with one hand, look one way and pass the other, and touch it straight on to the next man. The better the passer, the more you'll see, and only when the pass is there.",
+	},
+	{
+		n: 1987,
+		date: "2026-12-23",
+		text: "3D games: every arena's stands are lit the way that building is on TV now. Brooklyn's crowd sits in the dark behind a bright floor, Denver's is bright all the way up, and in most buildings the light fades the higher you look. Games also ask less of a phone's graphics chip on every frame.",
+	},
+	{
+		n: 1986,
+		date: "2026-12-23",
+		text: "3D games: players looking around during a stoppage no longer whip their heads around in an instant, and a player knocked off his feet no longer spins halfway around in one frame. Overhead passes are stepped into instead of both feet sliding. When a player gets hurt, his teammates and the trainer go to where he is.",
+	},
+	{
+		n: 1985,
+		date: "2026-12-23",
+		text: "3D games: defenders slide and backpedal like NBA players now. Each slide is a push and a hop: the body drops onto the lead foot, goes up and across as the other foot catches up, and no two are quite alike. One foot stays a little ahead of the other instead of both on one line, the feet no longer nearly touch, and the hands keep working. Before, they glided sideways at one height with their hands still.",
+	},
+	{
+		n: 1984,
+		date: "2026-12-23",
+		text: "3D games: players carry themselves like NBA players at every speed. A man getting somewhere without hurrying walks tall now, with long steps from heel to toe, where before he jogged along bent over with his knees bent. The faster he runs, the further he leans into it.",
+	},
+	{
+		n: 1983,
+		date: "2026-12-23",
+		text: "3D games: defenders get back on fast breaks like an NBA team. After a rebound or a steal they spread out across the floor, each with his own man, instead of running back in a bunch, and the last man back gets to the rim in time to help.",
+	},
+	{
+		n: 1982,
+		date: "2026-12-23",
+		text: "3D games: you can hear the new moments now, not just see them. Teammates slap hands at the free throw line and along the bench, chairs clack as they are carried out for a timeout and back, the team shouts as the huddle breaks, and a man hitting the floor or landing in the front row gets a gasp and brings his bench up. A player letting out a yell or arguing with a referee has a voice. When the home team wins it all, the crowd stays up through the trophy; when the visitors do, the arena goes quiet but for them and their fans, instead of chanting for defense.",
 	},
 	{
 		n: 1981,

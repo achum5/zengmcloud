@@ -139,7 +139,7 @@ const NONE_PLANNED: readonly (readonly [number, number])[] = [];
 // the jolt of a screen.)
 const AT_NEAR = 8;
 const BUMP_NEAR = 3.5;
-const LOOSE = new Set<AnimName>([
+export const LOOSE = new Set<AnimName>([
 	"contest",
 	"contestTwo",
 	"contestFace",
@@ -174,6 +174,10 @@ const WITH_BALL = new Set<AnimName>([
 	"passBounceWide",
 	"passBehind",
 	"passNoLook",
+	"passWrap",
+	"passBounceWrap",
+	"passWhip",
+	"passTouch",
 	"passSnap",
 	"passBounceSnap",
 ]);
@@ -842,6 +846,9 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		const k = lastAtOrBefore(changes, t, itself);
 		return k < 0 ? Infinity : (t - changes[k]!) / 1000;
 	};
+	// (And when.)
+	const changedAt = (t: number): number | undefined =>
+		changes[lastAtOrBefore(changes, t, itself)];
 	// When the ball last left his hands, at or before t, if it has.
 	const letGo = (pid: number, t: number): number | undefined => {
 		const list = holdsOf.get(pid) ?? [];
@@ -1068,6 +1075,9 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			sure?: number;
 			// (When he last stepped with the ball himself.)
 			ballT?: number;
+			// (Where he was as the ball last changed hands, and when that was:
+			// see Guarding.set.)
+			set?: { t: number; out: number; ahead: number };
 		};
 		const who: Who[] = [];
 		let first = Infinity;
@@ -1260,6 +1270,23 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 					);
 				}
 			}
+			const c = changedAt(see);
+			if (c !== undefined && w.set?.t !== c) {
+				w.set = undefined;
+				let first = Infinity;
+				for (const o of x.men) {
+					if (teamOf.get(o.pid) === O && atInto(o.pid, c, aheadOf)) {
+						first = Math.min(
+							first,
+							Math.hypot(aheadOf.x - rim.x, aheadOf.y - rim.y),
+						);
+					}
+				}
+				if (first < Infinity && atInto(pid, c, aheadOf)) {
+					const out = Math.hypot(aheadOf.x - rim.x, aheadOf.y - rim.y);
+					w.set = { t: c, out, ahead: first - out };
+				}
+			}
 			const ballOut = ball ? Math.hypot(ball.x - rim.x, ball.y - rim.y) : 0;
 			const was = ball ? ballAt(see - BACK_PUSH_MS) : undefined;
 			const pushed =
@@ -1287,7 +1314,8 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 							: undefined,
 					pushed,
 					quick: guard?.quick,
-					since: sinceChange(see),
+					set: w.set,
+					since: sinceChange(see) + (t - see) / 1000,
 					mates: matesNow(pid, t),
 				},
 				me,

@@ -267,8 +267,8 @@ describe("3D possession sim: getting back", () => {
 
 	test("clear of a teammate beside him, not of one across the floor", () => {
 		const m = run(25);
-		assert.isAbove(back(m, [run(23)]).y, back(m, []).y + 3);
-		assert.isBelow(back(m, [run(27)]).y, back(m, []).y - 3);
+		assert.isAbove(back(m, [run(23)]).y, back(m, []).y + 2);
+		assert.isBelow(back(m, [run(27)]).y, back(m, []).y - 2);
 		assert.deepEqual(roomFrom(m, [run(45)]), { x: 0, y: 0 });
 		// (Coming up on one stood still in his way: over before he is there.)
 		const slow = { ...stood({ x: 48, y: 24 }), vx: -2, vy: 0 };

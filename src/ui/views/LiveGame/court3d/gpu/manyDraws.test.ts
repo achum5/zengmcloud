@@ -1,5 +1,5 @@
 import { assert, test } from "vitest";
-import { ManyDraws } from "./manyDraws.ts";
+import { DRAW_ID_GLSL, drawIds, ManyDraws } from "./manyDraws.ts";
 
 // (A card that has them all at once, none of it, or says it has and takes
 // none: what was drawn on it, in order, and how many messages it took.)
@@ -100,4 +100,31 @@ test("full: said so, and the rest of them drawn all the same", () => {
 	draws.draw(gl, gl.UNSIGNED_INT);
 	assert.strictEqual(drawn.length, n);
 	assert.isTrue(draws.add(3, 0, 1));
+});
+
+test("a program that goes by which draw it is: told before each where the card can't", () => {
+	const draws = new ManyDraws();
+	const { gl, drawn } = cardOf("none");
+	assert.isFalse(drawIds(gl));
+	assert.include(DRAW_ID_GLSL(false), "uniform highp int drawId;");
+	draws.add(30, 0, 4);
+	draws.add(60, 120, 1);
+	draws.draw(gl, gl.UNSIGNED_INT, (i) => drawn.push(`told ${i}`));
+	assert.deepEqual(drawn, ["told 0", THREE[0], "told 1", THREE[1]]);
+});
+
+test("a card that says it can and can't show it: told before each too", () => {
+	// (No program can be made on this one, let alone drawn and read back.)
+	const { gl } = cardOf("all");
+	assert.isFalse(drawIds(gl));
+});
+
+test("one alone is asked for the same way, where the program goes by it", () => {
+	const draws = new ManyDraws();
+	const { gl, drawn, card } = cardOf("all");
+	draws.add(30, 0, 4);
+	assert.strictEqual(draws.size, 1);
+	draws.draw(gl, gl.UNSIGNED_INT, "known");
+	assert.deepEqual(drawn, [THREE[0]]);
+	assert.strictEqual(card.messages, 1);
 });

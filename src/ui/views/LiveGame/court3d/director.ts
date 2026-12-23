@@ -573,6 +573,8 @@ export type Act = {
 	// What he looks at while he does it: the rim he shoots at, the man he
 	// passes to.
 	look?: Pt;
+	// A pass with his eyes somewhere else: there (see flair.ts).
+	eyes?: Pt;
 	// Knocked over backwards up in the air by the man who came through him
 	// (see poster.ts): the way across the court, and how fast all of him goes
 	// over that way (degrees a second) - till he lands, and how long he takes
@@ -4690,6 +4692,8 @@ class Director {
 		men: Map<number, number>;
 		// (Off a ball won live: how quick a trip up the floor it is.)
 		quick?: number;
+		// Each of the five's place among NBA men getting back (see backDraw).
+		back: Map<number, number>;
 	}[] = [];
 	// Men on the ball letting them dribble out the clock: where they stand
 	// off him, from when till when (see concede).
@@ -5933,6 +5937,16 @@ class Director {
 		}
 	}
 
+	// Whether he is hurt where he stands before his next move: his mates and his
+	// trainer are on their way to him there, so nothing put in after the fact
+	// moves him off it.
+	private hurtThere(tr: Track, t: number, next: Move | undefined): boolean {
+		return tr.acts.some(
+			(a) =>
+				a.t0 >= t && a.t0 < (next?.t0 ?? Infinity) && a.anim.startsWith("hurt"),
+		);
+	}
+
 	// AFTER HIS MISS. Come down off a jumper from out on the floor that is
 	// off the rim, the shooter isn't stood stock still where he landed till
 	// somebody has it: he goes the way an NBA man did from where he comes
@@ -5950,6 +5964,7 @@ class Director {
 			const next = at < 0 ? undefined : tr.moves[at];
 			if (
 				(next && next.t0 < t0 + MISS_LEAST_MS) ||
+				this.hurtThere(tr, t0, next) ||
 				tr.acts.some(
 					(a) =>
 						a.t1 > t0 &&
@@ -6029,6 +6044,7 @@ class Director {
 			const next = at < 0 ? undefined : tr.moves[at];
 			if (
 				(next && next.t0 < t0 + CLOSE_MISS_LEAST) ||
+				this.hurtThere(tr, t0, next) ||
 				tr.acts.some(
 					(a) => a !== shot && a.t1 > t0 && a.t0 < t0 + CLOSE_MISS_LEAST,
 				) ||
@@ -12783,6 +12799,9 @@ class Director {
 				def: other(team),
 				men: this.menOf(team),
 				quick: this.outOn(team, from)?.u,
+				back: new Map(
+					this.slots(other(team)).map((pid) => [pid, this.backDraw(pid)]),
+				),
 			});
 			if (this.guarding.size === 0) {
 				this.matchUp(team);
@@ -42700,7 +42719,7 @@ const playedOut = (
 		// (The ball into his hands where he is, whatever has put him there.)
 		ballMeetsHands(tl, from);
 		// (Each pass out of the hand that has it clear of the men in its way.)
-		passHands(tl, from);
+		passHands(tl, from, level);
 		return laid;
 	});
 const playsHere = (
