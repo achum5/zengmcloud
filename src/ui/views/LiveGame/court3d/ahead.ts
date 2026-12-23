@@ -68,6 +68,12 @@ const stageOne = async (
 	if (!feed?.events || !feed.initialBoxScore) {
 		return "done";
 	}
+	// (Its plays took a while to come, and something else is on by now: a
+	// game opened meanwhile. Alex's iPhone, 2026-12-23: the game after his
+	// own built all through his own's picture.)
+	if (!freeNow()) {
+		return "put aside";
+	}
 	const input = courtInputOf(
 		feed.events,
 		feed.initialBoxScore,
@@ -90,7 +96,7 @@ const stageOne = async (
 		logLine(
 			`staging game ${gid} ahead, nothing else on${at > 0 ? `, from part ${at + 1}: where the league's clock is` : ""}`,
 		);
-		const staged = await stageAhead(input, at);
+		const staged = await stageAhead(input, at, () => !aside);
 		logLine(
 			staged
 				? `game ${gid} staged ahead in ${((performance.now() - from) / 1000).toFixed(1)} s, saved on this device`

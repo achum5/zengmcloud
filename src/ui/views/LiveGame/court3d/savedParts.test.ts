@@ -14,8 +14,10 @@ import {
 import {
 	dropStagedCourt,
 	leftToBuild,
+	pagePlaying,
 	stageAhead,
 	stageCourt,
+	stagingWantsMore,
 } from "./stageCourt.ts";
 import { startsOf } from "./starts.ts";
 
@@ -153,6 +155,54 @@ describe("3D: a game's parts saved on the device", () => {
 		const got = await watched(ahead);
 		assert.strictEqual(asked(62), 0);
 		assert.deepEqual(got.beats, partByPart(ahead).beats);
+	}, 120_000);
+
+	test("saved here: the part its page is on read back during the page's own start, the rest after it", async () => {
+		const saved = { ...input, gid: 65 };
+		assert.isTrue(await stageAhead(saved));
+		StagingWorker.asked = [];
+		const parts = partsOf(events);
+		assert.isAbove(parts.length, 1);
+		const want = { at: 0, held: true };
+		const seen: Staged[] = [];
+		const first = await stageCourt(saved, {
+			more: (tl) => seen.push(tl),
+			wants: () => want,
+		});
+		assert.strictEqual(first.upTo, parts[0]!.to + 1);
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		assert.strictEqual(seen.length, 0);
+		want.held = false;
+		stagingWantsMore();
+		await until(() => seen.length > 0 && seen.at(-1)!.upTo === undefined);
+		assert.strictEqual(asked(65), 0);
+	}, 120_000);
+
+	test("staged ahead, a picture playing on a phone: nothing of it till the picture stops", async () => {
+		// (A phone's page: one builder or two - see stagersHere.)
+		vi.stubGlobal("navigator", {
+			userAgent: "iPhone",
+			maxTouchPoints: 5,
+			hardwareConcurrency: 4,
+		});
+		const over = pagePlaying();
+		const ahead = { ...input, gid: 66 };
+		const done = stageAhead(ahead);
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		assert.strictEqual(asked(66), 0);
+		over();
+		assert.isTrue(await done);
+		assert.strictEqual(asked(66), partsOf(events).length);
+	}, 120_000);
+
+	test("staged ahead, no longer wanted as it is about to begin: not begun", async () => {
+		const ahead = { ...input, gid: 67 };
+		let said = false;
+		await stageAhead(ahead, 0, () => false).catch(() => {
+			said = true;
+		});
+		assert.isTrue(said);
+		assert.strictEqual(asked(67), 0);
 	}, 120_000);
 
 	test("staged ahead from where it is on the league's clock: the rest of it, from there", async () => {

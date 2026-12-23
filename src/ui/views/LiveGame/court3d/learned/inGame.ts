@@ -438,8 +438,8 @@ const wordsOf = (
 // him he stays put till the ball leaves his hands or goes to the floor -
 // the engine's way for him taken up again from there, eased back onto it
 // over EASE_BACK tenths - or as long as it takes to get back on it no
-// faster than EASE_TOP ft/s, where the engine's way had gone on far from
-// where he stood (a man pinned through a long hold, then 30-50 ft/s back
+// faster than EASE_TOP ft/s, his own way's pace and the easing together,
+// where the engine's way had gone on far from where he stood (a man pinned through a long hold, then 30-50 ft/s back
 // onto his way as he let it go: 63 of the 65 tenths over 30 ft/s in four
 // whole games). The shooter who lets it go from his hands, no
 // bounce, is planted where he lets it go (the game's spot), eased onto it
@@ -473,6 +473,28 @@ const plantHolds = (
 			fr.ball[0] += dx;
 			fr.ball[1] += dy;
 		}
+	};
+	// (Whether man m goes no faster than EASE_TOP from tenth a to tenth b,
+	// put off the engine's way for him by (ox, oy) as much as w says - or no
+	// faster than it had him going anyway.)
+	const easy = (
+		m: number,
+		a: number,
+		b: number,
+		ox: number,
+		oy: number,
+		w: (k: number) => number,
+	): boolean => {
+		let top = EASE_TOP;
+		let goes = 0;
+		for (let k = a; k < b; k++) {
+			const dx = eng[k + 1]![2 * m]! - eng[k]![2 * m]!;
+			const dy = eng[k + 1]![2 * m + 1]! - eng[k]![2 * m + 1]!;
+			const d = w(k + 1) - w(k);
+			top = Math.max(top, Math.hypot(dx, dy) * 10);
+			goes = Math.max(goes, Math.hypot(dx + ox * d, dy + oy * d) * 10);
+		}
+		return goes <= top;
 	};
 	let f = 0;
 	while (f < n) {
@@ -520,11 +542,14 @@ const plantHolds = (
 		const px = shot ? eng[e]![2 * m]! : eng[g]![2 * m]!;
 		const py = shot ? eng[e]![2 * m + 1]! : eng[g]![2 * m + 1]!;
 		if (shot) {
-			while (
-				g < e &&
-				Math.hypot(px - eng[g]![2 * m]!, py - eng[g]![2 * m + 1]!) * 10 >
-					EASE_TOP * (g - c)
-			) {
+			const late = (): boolean => {
+				const ox = px - eng[g]![2 * m]!;
+				const oy = py - eng[g]![2 * m + 1]!;
+				return g === c
+					? ox !== 0 || oy !== 0
+					: !easy(m, c, g, ox, oy, (k) => (k - c) / (g - c));
+			};
+			while (g < e && late()) {
 				g++;
 			}
 		}
@@ -563,14 +588,19 @@ const plantHolds = (
 		const ox = px - eng[r - 1]![2 * m]!;
 		const oy = py - eng[r - 1]![2 * m + 1]!;
 		// (A smoothstep's top pace is 1.5 times its mean.)
-		const back = Math.max(
+		let back = Math.max(
 			EASE_BACK,
 			Math.ceil((15 * Math.hypot(ox, oy)) / EASE_TOP) - 1,
 		);
+		const left = (k: number): number => {
+			const u = Math.min(1, (k - r + 1) / (back + 1));
+			return 1 - u * u * (3 - 2 * u);
+		};
+		while (r + back < n && !easy(m, r - 1, r + back, ox, oy, left)) {
+			back++;
+		}
 		for (let k = r; k < n && k < r + back; k++) {
-			const u = (k - r + 1) / (back + 1);
-			const w = 1 - u * u * (3 - 2 * u);
-			move(k, m, ox * w, oy * w);
+			move(k, m, ox * left(k), oy * left(k));
 		}
 		f = e + 1;
 	}
