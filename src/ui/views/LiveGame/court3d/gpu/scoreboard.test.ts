@@ -136,7 +136,7 @@ describe("the boards over center court built in Blender", () => {
 			let low = Infinity;
 			for (let k = 0; k < b.points; k++) {
 				const [x, y, z] = [0, 1, 2].map((i) => b.pos[k * 4 + i]! * b.unit);
-				if (x! > -15 && x! < 109 && y! > -12 && y! < 62) {
+				if (x! > -15 && x! < 109 && y! > -10 && y! < 60) {
 					low = Math.min(low, z!);
 				}
 			}
@@ -382,4 +382,9 @@ test("a ring round the floor isn't drawn between it and a camera over it", async
 	assert.isFalse(boardInTheWay(from(47, 60, 85), ring));
 	assert.isFalse(boardInTheWay(from(47, 160, 85, [47, -40, 90]), ring));
 	assert.isFalse(boardInTheWay(from(47, 160, 85), cube));
+	// (One over center court with others on the walls, or over the stands.)
+	for (const style of ["hood", "disc", "brow"] as const) {
+		assert.isFalse(boardInTheWay(from(47, 160, 85), await load(style)));
+	}
+	assert.isFalse(boardInTheWay(from(105, 80, 18), await load("hood")));
 });

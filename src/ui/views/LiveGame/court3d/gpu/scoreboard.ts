@@ -203,6 +203,8 @@ export type BoardData = BoardNote & {
 	lm: Uint16Array;
 	mat: Uint8Array;
 	index: Uint16Array | Uint32Array;
+	// Whether any of it hangs over the floor (not all of it round it).
+	over: boolean;
 };
 
 export const parseBoard = (buf: ArrayBuffer): BoardData => {
@@ -240,6 +242,12 @@ export const parseBoard = (buf: ArrayBuffer): BoardData => {
 		indexBytes === 4
 			? new Uint32Array(buf.slice(at, at + count * 4))
 			: new Uint16Array(buf.slice(at, at + count * 2));
+	let over = false;
+	for (let k = 0; k < points && !over; k++) {
+		const x = pos[k * 4]! * unit;
+		const y = pos[k * 4 + 1]! * unit;
+		over = x > 0 && x < COURT_W && y > 0 && y < COURT_H;
+	}
 	return {
 		...note,
 		points,
@@ -252,6 +260,7 @@ export const parseBoard = (buf: ArrayBuffer): BoardData => {
 		lm,
 		mat,
 		index,
+		over,
 	};
 };
 
@@ -737,12 +746,13 @@ export const boardInSight = (m: Float32Array, b: BoardGl): boolean => {
 // A board hung right round the floor (Los Angeles's, "egg") between a camera
 // put up over it, out past it, and the floor it looks down on: nothing of the
 // game could be seen through it. (One over center court hides only what is
-// behind it.)
+// behind it, whatever else of it hangs out over the stands: its box alone
+// took Milwaukee's or the Smith Center's for a ring.)
 export const boardInTheWay = (
 	{ pos, fwd }: Pick<Camera, "pos" | "fwd">,
-	{ box: [x0, y0, z0, x1, y1] }: Pick<BoardData, "box">,
+	{ box: [x0, y0, z0, x1, y1], over: mid }: Pick<BoardData, "box" | "over">,
 ): boolean => {
-	const round = x0 < 0 && x1 > COURT_W && y0 < 0 && y1 > COURT_H;
+	const round = !mid && x0 < 0 && x1 > COURT_W && y0 < 0 && y1 > COURT_H;
 	const over = pos.x > x0 && pos.x < x1 && pos.y > y0 && pos.y < y1;
 	if (!round || over || pos.z < z0 || fwd.z >= 0) {
 		return false;

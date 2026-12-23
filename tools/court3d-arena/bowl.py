@@ -4927,10 +4927,40 @@ def lm_sparks(layer, nrm, cov, R=2, most=3.0):
     return out
 
 
+def lm_even(layer, guides, texel, steps=(2, 4), near=0.12):
+    """What grain that leaves, blotches a foot or two across on a white wall,
+    out as well: the mean of texels farther round (each step twice as far
+    apart as the last), counting only those on the same flat of the bowl and
+    lit about as this one is (`near`: of its light) - so a shadow's edge, the
+    dark under a seat and a lamp's pool stay as they are."""
+    pos, nrm, cov = guides
+    out = np.where(cov[..., None], layer, 0).astype(np.float32)
+    kern = (1 / 16, 1 / 4, 3 / 8, 1 / 4, 1 / 16)
+    for step in steps:
+        R = 2 * step
+        pad = lambda a: np.pad(a, [(R, R), (R, R)] + [(0, 0)] * (a.ndim - 2))
+        lum = out.mean(axis=2)
+        P_, Nn, C, L_, l_ = pad(pos), pad(nrm), pad(cov), pad(out), pad(lum)
+        acc = np.zeros_like(out)
+        wsum = np.zeros((LM, LM), dtype=np.float32)
+        for dy in range(-2, 3):
+            for dx in range(-2, 3):
+                sl = (slice(R + dy * step, R + dy * step + LM), slice(R + dx * step, R + dx * step + LM))
+                # (Beside it on the picture and yet far off: another patch.)
+                by = 1.5 * texel * step * math.hypot(dx, dy) + 1e-3
+                ok = C[sl] & cov & ((Nn[sl] * nrm).sum(axis=2) > 0.99) & (((P_[sl] - pos) ** 2).sum(axis=2) < by * by)
+                d = (l_[sl] - lum) / np.maximum(np.maximum(lum, l_[sl]), 1e-4)
+                w = kern[dy + 2] * kern[dx + 2] * ok * np.exp(-d * d / (2 * near * near))
+                wsum += w
+                acc += w[..., None] * L_[sl]
+        out = np.where(cov[..., None], acc / np.maximum(wsum, 1e-9)[..., None], 0).astype(np.float32)
+    return out
+
+
 def lm_denoise(meshes, guides, layer, R=3):
     """The bake's grain smoothed out: its sparks (lm_sparks), then each texel
     the mean of those round it on the lightmap near it on the bowl and facing
-    the same way; then the patches grown out over the gaps between them (so
+    the same way, then what blotches are left (lm_even); then the patches grown out over the gaps between them (so
     the card's filtering at a patch's edge takes no black from beyond it)."""
     pos, nrm, cov = guides
     layer = lm_sparks(layer, nrm, cov)
@@ -4952,6 +4982,7 @@ def lm_denoise(meshes, guides, layer, R=3):
             wsum += w
             acc += w[..., None] * L_[sl]
     o = np.where(cov[..., None], acc / np.maximum(wsum, 1e-6)[..., None], 0)
+    o = lm_even(o, guides, texel)
     have = cov.copy()
     for _ in range(4):
         s_ = np.zeros_like(o)
@@ -4995,9 +5026,10 @@ def lm_corners(light, guides, uv, mid, P, Pmid, N, own, R=2, IN=(0.0, 0.2, 0.4))
     return np.where(n[:, None] >= 3, acc / np.maximum(n, 1)[:, None], own)
 
 
-def bake_lightmap(lm_objs):
+def bake_lightmap(lm_objs, share=1.0):
     """The lightmap's patches laid out and its light baked (Cycles, the
-    same lights as the corners'), the bake's grain smoothed out."""
+    same lights as the corners'; `share` of LM_SAMPLES), the bake's grain
+    smoothed out."""
     import time
 
     t0 = time.time()
@@ -5084,7 +5116,7 @@ def bake_lightmap(lm_objs):
         n = m.node_tree.nodes.new("ShaderNodeTexImage")
         n.image = img
         m.node_tree.nodes.active = n
-    scene.cycles.samples = int(os.environ.get("LM_SAMPLES", "128"))
+    scene.cycles.samples = max(4, round(int(os.environ.get("LM_SAMPLES", "128")) * share))
     # (No margin of Blender's: each object's is laid down over what those
     # before it have there, the texels of thin patches a gap away too - the tops
     # of walls went black by it. The smoothing grows the patches itself. And
@@ -5183,9 +5215,15 @@ def export_bowl(path):
     with bpy.context.temp_override(selected_objects=objs, selected_editable_objects=objs, active_object=objs[0], object=objs[0]):
         bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
     print("baked", round(time.time() - t0, 1), "s")
-    # (The near side, seen from the floor only, keeps its corners' light.)
-    lm_objs = [o for o in objs if o is not probe and o.name.split(".")[0] in LM_MATS and not o.name.endswith(".near")] if LM else []
+    # (The near side, seen from the floor only, keeps its corners' light - off
+    # a lightmap of its own that goes no farther than this: a corner by itself
+    # lies in under a row or up behind a beam as often as not, and its walls
+    # went black by that.)
+    lm_all = [o for o in objs if o is not probe and o.name.split(".")[0] in LM_MATS] if LM else []
+    lm_objs = [o for o in lm_all if not o.name.endswith(".near")]
+    lm_near = [o for o in lm_all if o.name.endswith(".near")]
     lm_light, guides = bake_lightmap(lm_objs) if lm_objs else (None, None)
+    near_light, near_guides = bake_lightmap(lm_near, 0.25) if lm_near else (None, None)
 
     def light_of(o):
         me = o.data
@@ -5211,7 +5249,7 @@ def export_bowl(path):
                 out[li] = lt[same].mean(axis=0)
         return out
 
-    def off_lightmap(me, lt):
+    def off_lightmap(me, lt, light, guides):
         # (Its corners' light where the lightmap has their faces.)
         lay = me.uv_layers["lm"].data
         uv = np.array([(lay[i].uv[0], 1 - lay[i].uv[1]) for i in range(len(lt))]) * LM - 0.5
@@ -5222,7 +5260,7 @@ def export_bowl(path):
             N_[lis] = tuple(poly.normal)
             P_[lis] = [tuple(me.vertices[v].co) for v in poly.vertices]
             Pm_[lis] = P_[lis].mean(axis=0)
-        return lm_corners(lm_light, guides, uv, mid, P_, Pm_, N_, lt)
+        return lm_corners(light, guides, uv, mid, P_, Pm_, N_, lt)
 
     # Each seat's light: its probe's four corners.
     pl = light_of(probe).reshape(-1, 4, 3).mean(axis=1)
@@ -5246,7 +5284,11 @@ def export_bowl(path):
         mid = GAME_MATS.index(name)
         me = o.data
         lt = light_of(o)
-        lt = smooth(me, off_lightmap(me, lt) if o in lm_objs else lt)
+        if o in lm_objs:
+            lt = off_lightmap(me, lt, lm_light, guides)
+        elif o in lm_near:
+            lt = off_lightmap(me, lt, near_light, near_guides)
+        lt = smooth(me, lt)
         uvl = me.uv_layers["uv"].data if "uv" in me.uv_layers else None
         lml = me.uv_layers["lm"].data if o in lm_objs else None
         out = clear if name in SEE_THROUGH else opaque
