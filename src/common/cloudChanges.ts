@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1968,
+		date: "2026-12-23",
+		text: "3D games: the benches come alive at timeouts and subs. When a timeout is called the bench gets up, carries the chairs out onto the floor, and goes out to slap hands with the five coming in. In the huddle they stand round with a hand on a teammate's shoulder, clap as it breaks up, and carry the chairs back. A player going in after a timeout comes straight out of the huddle, and a player coming off slaps hands down the bench on the way to his seat.",
+	},
+	{
 		n: 1967,
 		date: "2026-12-23",
 		text: "3D games: players look planted on the floor now. Each shoe has its own soft shade under it that gets fainter as the foot comes up, where before there was one gray smudge under the whole player. Jersey numbers are a little crisper from far off. Phones also draw about a seventh fewer shapes a frame, out of the seats, the basket and what stands round the court.",
