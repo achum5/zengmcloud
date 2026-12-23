@@ -16,9 +16,29 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1913,
+		n: 1917,
 		date: "2026-12-23",
 		text: "3D games: the referees work the game like an NBA crew. Three of them split the floor, one under the basket and two up top, and trade jobs as the ball goes the other way. A raised fist stops play for a foul and an open hand for anything else, then the one who made the call shows what it was, reports it to the table and hands the ball in. They put three fingers up on a three and both arms when it drops, and they walk, jog and stay out of the players' way like real people.",
+	},
+	{
+		n: 1916,
+		date: "2026-12-23",
+		text: "3D games: a man who gets dunked on goes down and gets up like a real player now. If he stays on his feet, he staggers back a few steps before he catches his balance.",
+	},
+	{
+		n: 1915,
+		date: "2026-12-23",
+		text: '3D games: the sound is rebuilt to sound like an NBA game on TV. The crowd is minutes of real arena crowds now instead of short loops, so it rises and falls like one. The arena plays beats under possessions and gets "DE-FENSE" going, the refs\' whistles match real NBA whistles, and you can hear shoes, players and coaches shouting on the floor. Turn it on with the speaker button in a 3D game.',
+	},
+	{
+		n: 1914,
+		date: "2026-12-23",
+		text: "3D games look a little sharper on most phones and are less work to draw. The picture has up to a third more pixels in it, and the game now sends the graphics chip half as many instructions for every frame, with no more memory used. Computers get the lighter half too. If a phone can't keep up with the sharper picture, it goes back to the size it had before by itself.",
+	},
+	{
+		n: 1913,
+		date: "2026-12-23",
+		text: "3D games: ankle breakers. When a crossover or a cut really catches a defender leaning the wrong way, and the play pays off, he rocks back on his heels, puts a hand down, or goes all the way to the floor, then gets up and runs back into the play. How badly he is caught, his quickness and strength, and the ball handler's dribbling decide it. It comes a bit more than once a game, a full fall much less often, and it never changes a result.",
 	},
 	{
 		n: 1912,
