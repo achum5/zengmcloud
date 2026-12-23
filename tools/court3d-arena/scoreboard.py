@@ -63,7 +63,9 @@
 #       round an oval, another round its inside, a long one bent round each
 #       corner of the bowl - see build_oval; crown: another's, four leaning in at
 #       their feet under four more, a ring round their tops with the name
-#       standing on it - see build_crown; or clocks:
+#       standing on it - see build_crown; brow: another's, two wide ones set
+#       deep in between two end slabs, a band right round over them - see
+#       build_brow; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -186,8 +188,17 @@ if STYLE == "sweep":
 if STYLE == "barrel":
     PX.update(main=12.6, bar=16, name=15, belly=5)
 
+if STYLE == "brow":
+    PX.update(main=16, bar=20, name=22, belly=8)
+
+if STYLE == "cushion":
+    PX.update(main=13.2, lower=13, name=22)
+
 if STYLE == "oval":
     PX.update(main=12.8, bar=15.5, lower=15, name=20)
+
+if STYLE == "tiers":
+    PX.update(main=20, bar=20, lower=14, name=16)
 
 
 def hexrgb(h, a=1.0):
@@ -2801,6 +2812,83 @@ def build_barrel():
     return None, z0
 
 
+# Smoothie King Center's own (STYLE=brow), of 2016: two wide screens along the
+# court, set five feet in under a band of screen that runs right round the top;
+# at each end a slab with a screen of its own as wide as all of it, its edges
+# coming out past them, so each long one sits in a deep frame; the building's
+# name in letters standing on the band along each side; a row of moving lights
+# under it; and one board over each corner of the bowl. Its shape off the
+# team's own seat views (three of them at once), where it hangs for a game off
+# a real photo whose camera is solved from the court's lines, 2026-12-23.
+BROW = {
+    # (Half as long, half as deep.)
+    "band": (24.2, 12.35),
+    # (The screens' foot, the band's, its top.)
+    "z": (31.9, 52.3, 56.7),
+    # (How far out the long screens are, how thick the slabs at the ends.)
+    "in": (6.9, 2.3),
+    # (The name: half as wide, as tall.)
+    "name": (16.2, 3.6),
+    # (A corner's: its middle, half as wide, its foot, its top.)
+    "corner": ((118.4, 76.0), 8.3, 77.3, 85.5),
+    "up": 112.0,
+}
+
+
+def build_brow():
+    a, b = BROW["band"]
+    z0, zb, z1 = BROW["z"]
+    d, t = BROW["in"]
+    w = a - t
+    for oy in (1, -1):
+        L = lambda x, y, z: [(CX - oy * x, CY + oy * y, z), (CX + oy * x, CY + oy * y, z)]
+        panel(L(w, d, z0), L(w, d, zb), "mainLong", (0, oy), lip=0.15, thick=0.5)
+        panel(L(a, b, zb), L(a, b, z1), "barLong", (0, oy), lip=0.06, thick=0.5)
+        # (The underside of the band out over it, a lamp's box under each
+        # stretch of its foot.)
+        face([*L(w, d, zb), *L(w, b, zb)[::-1]], "back", (0, 0, -1))
+        for i in range(7):
+            x, y = CX + (i - 3) * 6.6, CY + oy * (d + 0.9)
+            box((x - 0.55, y - 0.5, z0 - 1.5), (x + 0.55, y + 0.5, z0 + 0.1), "cabinet")
+            box((x - 1.2, y - 1.0, z0 + 0.1), (x + 1.2, y + 0.4, z0 + 0.3), "trim")
+    for ox in (1, -1):
+        L = lambda x, y, z: [(CX + ox * x, CY + ox * y, z), (CX + ox * x, CY - ox * y, z)]
+        panel(L(a, b, z0), L(a, b, zb), "mainEnd", (ox, 0), lip=0.12, thick=t, mat="trim")
+        panel(L(a, b, zb), L(a, b, z1), "barEnd", (ox, 0), lip=0.06, thick=0.5)
+    # Its floor, the picture on it; its deck.
+    x0, y0 = w, d - 0.2
+    region("belly", 2 * x0 - 6.0, 2 * y0 - 1.0, "belly")
+    face([(CX - x0, CY - y0, z0 + 0.3), (CX + x0, CY - y0, z0 + 0.3), (CX + x0, CY + y0, z0 + 0.3), (CX - x0, CY + y0, z0 + 0.3)], "housing", (0, 0, -1))
+    q = [(CX + sx * (x0 - 3.0), CY + sy * (y0 - 0.5), z0 + 0.18) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    SIDES.append((face(q, "screen", (0, 0, -1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "belly"))
+    face([(*p, z1 - 0.3) for p in box_foot(2 * a - 0.6, 2 * b - 0.6)], "deck", (0, 0, 1))
+    truss(box_foot(36, 14), z1 + 0.6, 2.2, "trim")
+    # The name along each side, its letters standing free.
+    hw, h = BROW["name"]
+    region("name", 2 * hw, h, "name")
+    for oy in (1, -1):
+        L = lambda z: [(CX - oy * hw, CY + oy * (b - 0.5), z), (CX + oy * hw, CY + oy * (b - 0.5), z)]
+        letters(L(z1 + 0.45), L(z1 + 0.45 + h), "name", (0, oy))
+        for u in (-0.8, -0.3, 0.3, 0.8):
+            rod((CX + hw * u, CY + oy * (b - 0.7), z1 - 0.3), (CX + hw * u, CY + oy * (b - 0.7), z1 + 0.6), 0.12, "steel", 4)
+    up = BROW["up"]
+    for x in (-17.0, -5.7, 5.7, 17.0):
+        for y in (-6.0, 6.0):
+            rod((CX + x, CY + y, z1 + 0.6), (CX + x, CY + y, up), 0.1, "cable", 4)
+    # Over the bowl's corners.
+    (mx, my), hc, c0, c1 = BROW["corner"]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            c = (CX + sx * mx, CY + sy * my)
+            o = norm2(CX - c[0], CY - c[1])
+            L = lambda z: [(c[0] + o[1] * hc * k, c[1] - o[0] * hc * k, z) for k in (-1, 1)]
+            panel(L(c0), L(c1), "wrap", o, lip=0.15, thick=0.8)
+            for k in (-0.8, 0.8):
+                x, y = c[0] + o[1] * hc * k - o[0] * 0.4, c[1] - o[0] * hc * k - o[1] * 0.4
+                rod((x, y, c1), (x, y, up), 0.1, "cable", 4)
+    return None, z0 - 1.5
+
+
 # Kia Center's own (STYLE=oval), of 2025: one screen 27 ft tall right round an
 # oval nearly square at its corners (176 ft round, the maker's figures), a band
 # of scores along its top, one of sponsors along its foot; a black band over
@@ -2831,11 +2919,12 @@ OVAL = {
 }
 
 
-def oval_ring(back=0.0, M=(12, 10)):
+def oval_ring(back=0.0, M=(12, 10), shape=None):
     """The screen's outline, `back` in from it: each side from the middle of the
     corner on its left to the middle of the one on its right, M points along (the
-    long ones, the ends), closest where it bends; where each side starts."""
-    a, b, p = OVAL["ring"]
+    long ones, the ends), closest where it bends; where each side starts.
+    shape: another's (half as long, half as deep, how square)."""
+    a, b, p = shape or OVAL["ring"]
     out, starts = [], []
     N = 240
     for k in range(4):
@@ -2961,6 +3050,216 @@ def build_oval():
     for sy in (-1, 1):
         lit((CX, CY + sy * (CY + D)), (0, -sy), z2, hw2, h2, "door")
     return None, zr
+
+
+# FedExForum's own (STYLE=cushion), of 2017: one screen 16.5 ft tall right round
+# a square with bowed sides and round corners (156 ft round, the maker's
+# figures), a picture on each side and a column at each corner; the building's
+# name standing over it on every side; open under, black inside, two more
+# screens in there leaning down at the seats along the sides, its lamps round
+# its foot. Over the bowl's four corners a big one each (20 x 37.5 ft). Lit
+# boards on the right end's black walls and over the box between them, on the
+# wall behind the left end's deck, over its way out to the floor. Where it
+# hangs: fitted at once to three photos of a game there whose cameras are
+# solved from the court's lines, 2026-12-23.
+CUSHION = {
+    "ring": (20.75, 21.0, 4.6),
+    "z": (39.2, 56.1),
+    "column": 2,  # how many of a side's twelve pieces its corners' columns take, each end
+    "name": (9.9, 3.0, 56.7),  # half as wide, as tall, its foot
+    "in": (2.4, 53.6),  # its inner wall: how far in, the ceiling in it
+    # (The two inside: half as wide, how far from the middle at the foot and at
+    # the top, foot, top.)
+    "under": (7.3, 13.2, 17.6, 41.0, 50.6),
+    # (The bowl's corners': its middle, half as wide, foot, top.)
+    "corner": ((144.4, 83.2), 18.75, 84.2, 104.2),
+    # (The walls': the middle of each, how it faces, half as wide, foot, tall.)
+    "wall": (
+        *(((138.0, 25.0 + s * 40.6), (-0.86, -0.5 * s), 4.6, 12.2, 3.2) for s in (-1, 1)),
+        ((198.2, 25.0), (-1.0, 0.0), 14.0, 45.2, 3.4),
+        *(((-83.6, 25.0 + s * 19.0), (1.0, 0.0), 11.6, 32.8, 4.1) for s in (-1, 1)),
+        *(((-82.2, 25.0 + s * 48.6), (0.866, -0.5 * s), 9.6, 32.6, 4.1) for s in (-1, 1)),
+    ),
+    "up": 112.0,
+}
+
+
+def build_cushion():
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    shape = CUSHION["ring"]
+    a, b, p = shape
+    z0, z1 = CUSHION["z"]
+    M = (12, 12)
+    ring, starts = oval_ring(M=M, shape=shape)
+    n = len(ring)
+    c = CUSHION["column"]
+    # (A corner's column: the end of one side and the start of the next.)
+    sk = ["cornerMain" if min((i - s) % n for s in starts) < c or min((s - 1 - i) % n for s in starts) < c else "mainLong" for i in range(n)]
+    # (Turned so that no column is cut at the outline's start.)
+    ring, sk = ring[c:] + ring[:c], sk[c:] + sk[:c]
+    screens_of(ring, sk, z1 - z0 - 0.1, "main")
+    level(ring, ring, z0, z1, sk, lip=0.05, cap_top=False, cap_bottom=False)
+    bi, zc = CUSHION["in"]
+    turn = lambda k: (lambda r: r[c:] + r[:c])(oval_ring(k, M=M, shape=shape)[0])
+    inn, lip_ = turn(bi), turn(0.5)
+    for i in range(n):
+        j = (i + 1) % n
+        o = (*outward(ring[i], ring[j]), 0)
+        inw = (-o[0], -o[1], 0)
+        q = lambda f, za, g, zb: [(*f[i], za), (*f[j], za), (*g[j], zb), (*g[i], zb)]
+        # (Its foot, in under it; the black wall inside; its top, a pale rim.)
+        face(q(ring, z0, inn, z0 + 0.4), "housing", (0, 0, -1))
+        face(q(inn, z0 + 0.4, inn, zc), "grille", inw)
+        face(q(ring, z1, lip_, z1 + 0.25), "steel", (0, 0, 1))
+        face(q(lip_, z1 + 0.25, lip_, zc), "housing", inw)
+    face([(*q, zc) for q in inn], "grille", (0, 0, -1))
+    face([(*q, zc) for q in lip_], "deck", (0, 0, 1))
+    # The two inside, leaning down at the seats across the floor from them.
+    hw, f0, f1, u0, u1 = CUSHION["under"]
+    region("inner", 2 * hw, math.hypot(f1 - f0, u1 - u0), "main", px=14)
+    for s in (-1, 1):
+        lo, hi = (CY + s * f1, u0), (CY + s * f0, u1)
+        L = lambda e: [(CX - s * t * hw, e[0], e[1]) for t in (-1, 1)]
+        panel(L(lo), L(hi), "inner", (0, -s), lip=0.2, thick=0.6)
+    # Its lamps, round the foot; the trusses across its top.
+    for k in range(12):
+        x, y = inn[k * n // 12]
+        box((x - 0.55, y - 0.55, z0 - 1.5), (x + 0.55, y + 0.55, z0 + 0.4), "cabinet")
+    for d in (-11.0, 11.0):
+        box((CX - a + 2.6, CY + d - 0.35, zc + 0.6), (CX + a - 2.6, CY + d + 0.35, zc + 1.3), "cabinet")
+        box((CX + d - 0.35, CY - b + 2.6, zc + 0.6), (CX + d + 0.35, CY + b - 2.6, zc + 1.3), "cabinet")
+    # The name on every side, its letters standing free.
+    hn, h, zn = CUSHION["name"]
+    region("name", 2 * hn, h, "name")
+    for o in ways:
+        d = b if o[1] else a
+        L = [(CX + o[0] * (d - 0.7) + o[1] * t * hn, CY + o[1] * (d - 0.7) - o[0] * t * hn) for t in (-1, 1)]
+        letters([(*q, zn) for q in L], [(*q, zn + h) for q in L], "name", o)
+        for t in (-0.6, 0.0, 0.6):
+            x, y = L[0][0] + (L[1][0] - L[0][0]) * (0.5 + t / 2), L[0][1] + (L[1][1] - L[0][1]) * (0.5 + t / 2)
+            rod((x - o[0] * 0.3, y - o[1] * 0.3, zc), (x - o[0] * 0.3, y - o[1] * 0.3, zn + h * 0.7), 0.1, "steel", 4)
+    up = CUSHION["up"]
+    for x in (-11.0, 11.0):
+        for y in (-11.0, 11.0):
+            rod((CX + x, CY + y, zc), (CX + x * 0.8, CY + y * 0.8, up), 0.12, "cable", 4)
+    box((CX - 0.3, CY - 0.3, zc), (CX + 0.3, CY + 0.3, up), "cabinet")
+    # Over the bowl's corners.
+    (cx, cy), hw, za, zb = CUSHION["corner"]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            m, o = (CX + sx * cx, CY + sy * cy), (-0.866 * sx, -0.5 * sy)
+            L = [(m[0] + o[1] * hw * t, m[1] - o[0] * hw * t) for t in (-1, 1)]
+            panel([(*q, za) for q in L], [(*q, zb) for q in L], "mainLong", o, lip=0.4, thick=1.4)
+            for t in (-0.6, 0.6):
+                x, y = m[0] + o[1] * hw * t - o[0] * 0.8, m[1] - o[0] * hw * t - o[1] * 0.8
+                rod((x, y, zb), (x, y, zb + 9.0), 0.12, "cable", 4)
+    # The lit boards on the walls.
+    region("doorWide", 24.0, 4.0, "lower")
+    region("door", 9.0, 3.0, "lower")
+    for (x, y), o, hw, z, h in CUSHION["wall"]:
+        o = norm2(*o)
+        L = [(x + o[1] * hw * t, y - o[0] * hw * t) for t in (-1, 1)]
+        panel([(*q, z) for q in L], [(*q, z + h) for q in L], "door" if hw < 6 else "doorWide", o, lip=0.12, thick=0.5)
+    return None, z0
+
+
+# Capital One Arena's own (STYLE=tiers), of 2019: four rings of screen one
+# under another, each further in than the one over it - the building's name
+# round the top one, the picture, the score, a round one under them - open in
+# the middle, more screen round the inside of that; square with their corners
+# cut off, screens on those too. Over each of the bowl's corners a big flat one
+# facing the floor. Its sizes: fitted at once to seven views from the team's own
+# seat tour, whose seats' places are known to a tenth of a foot, 2026-12-23
+# (the speakers off three real photos).
+TIERS = {
+    # (How far out its sides are, how much its corners take off, foot, top.)
+    "name": (25.6, 7.7, 82.5, 88.5),
+    "main": (23.0, 9.5, 63.0, 82.5),
+    "bar": (19.9, 8.2, 51.3, 63.0),
+    "round": (18.1, 45.2, 51.3),  # how far round, foot, top
+    "in": (16.2, 45.5, 50.0),  # the inside's
+    # (The corners': their middle from the floor's, half as wide, foot, top.)
+    "corner": (114.4, 90.35, 25.5, 83.4, 99.7),
+    "up": 102.0,
+}
+
+
+def build_tiers():
+    foot = lambda k: box_foot(2 * TIERS[k][0], 2 * TIERS[k][0], TIERS[k][1])
+    tiers = [foot(k) for k in ("name", "main", "bar")]
+    n = len(tiers[0])
+    half = lambda k: (TIERS[k][0] - TIERS[k][1], TIERS[k][1] * math.sqrt(2))
+    # (Each side its own picture; the ones on the cut corners, the team's.)
+    for ft, k, long, corner, kind in ((tiers[1], "main", "mainLong", "sideWrap", "main"), (tiers[2], "bar", "barLong", "crest", "bar")):
+        z0, z1 = TIERS[k][2:]
+        sk = skins_for(ft, long, long, corner)
+        a, c = half(k)
+        region(long, 2 * a, z1 - z0, kind)
+        region(corner, c, z1 - z0, kind, 10)
+        level(ft, ft, z0, z1, sk, lip=0.08, cap_top=False, cap_bottom=False)
+    # The top one: the name over each side, its band run on round the corners.
+    z0, z1 = TIERS["name"][2:]
+    a, c = half("name")
+    region("name", 2 * a, z1 - z0, "name")
+    level(tiers[0], tiers[0], z0, z1, skins_for(tiers[0], "name", "name", None), lip=0.08, cap_top=False, cap_bottom=False)
+    # The ledges under each, in to the one below it.
+    N = 32
+    r, zf, zt = TIERS["round"]
+    ri, zi, zc = TIERS["in"]
+    ring = lambda q: [(CX + q * math.sin(2 * math.pi * (i - 2) / N), CY + q * math.cos(2 * math.pi * (i - 2) / N)) for i in range(N)]
+    for up, lo in zip(tiers, tiers[1:]):
+        z = TIERS["name"][2] if up is tiers[0] else TIERS["main"][2]
+        for i in range(n):
+            j = (i + 1) % n
+            face([(*up[i], z), (*up[j], z), (*lo[j], z), (*lo[i], z)], "housing", (0, 0, -1))
+    face([(*p, TIERS["bar"][2]) for p in tiers[2]], "housing", (0, 0, -1))
+    # The round one: four pictures round it, the same inside.
+    out, rim, hole = ring(r), ring(r - 0.9), ring(ri)
+    region("lower", 2 * math.pi * r / 4, zt - zf, "lower")
+    level(out, out, zf, zt, ["lower"] * N, lip=0.1, cap_top=False, cap_bottom=False, repeat=4)
+    region("inner", 2 * math.pi * ri / 4, zc - zi, "main", 9)
+    for i in range(N):
+        j = (i + 1) % N
+        face([(*out[i], zf), (*out[j], zf), (*rim[j], zf - 0.4), (*rim[i], zf - 0.4)], "housing", (0, 0, -1))
+        face([(*rim[i], zf - 0.4), (*rim[j], zf - 0.4), (*hole[j], zi), (*hole[i], zi)], "trim", (0, 0, -1))
+        o = outward(hole[i], hole[j])
+        u = lambda t: 1 - t / 8
+        SIDES.append((face([(*hole[i], zi), (*hole[j], zi), (*hole[j], zc), (*hole[i], zc)], "screen", (-o[0], -o[1], 0), uvs=[(u(i % 8), 1), (u(i % 8 + 1), 1), (u(i % 8 + 1), 0), (u(i % 8), 0)]), "inner"))
+    face([(*p, zc) for p in hole], "deck", (0, 0, -1))
+    # Its top, what it hangs from.
+    face([(*p, TIERS["name"][3]) for p in tiers[0]], "deck", (0, 0, 1))
+    top, up = TIERS["name"][3], TIERS["up"]
+    truss(box_foot(34, 34), top + 1.0, 2.6, "trim")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 13.0, CY + sy * 13.0
+            box((x - 1.0, y - 1.0, top), (x + 1.0, y + 1.0, top + 2.2), "cabinet")
+            rod((x, y, top + 2.2), (x, y, up), 0.12, "cable", 4)
+    # Two rows of speakers off each corner of it, one to the side, one to the
+    # end.
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for x, y, o in ((30.0, 34.0, (0, sy)), (36.0, 26.0, (sx, 0))):
+                speaker(CX + sx * x, CY + sy * y, 92.5, boxes=9, w=4.4, h=1.35, d=2.4, up=up, curl=(0.0, 0.9), face_to=o)
+    # Over the bowl's corners, the frames behind them bare.
+    x, y, hw, za, zb = TIERS["corner"]
+    region("barRound", 2 * hw - 0.4, zb - za - 0.4, "bar", px=11.4)
+    ex, ey = norm2(19.6, -16.35)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            o = (-sx * abs(ey), -sy * abs(ex))
+            at = lambda t, back=0.0: (CX + sx * x - o[1] * -t * hw - o[0] * back, CY + sy * y + o[0] * -t * hw - o[1] * back)
+            line = lambda z: [(*at(t), z) for t in (-1, 1)]
+            panel(line(za), line(zb), "barRound", o, lip=0.2, thick=1.2)
+            for t in (-0.96, -0.32, 0.32, 0.96):
+                p, q = at(t, 1.4), at(t, 4.0)
+                rod((*q, za + 0.5), (*q, zb - 0.5), 0.14, "steel", 4)
+                for z in (za + 0.5, (za + zb) / 2, zb - 0.5):
+                    rod((*p, z), (*q, z), 0.1, "steel", 4)
+                rod((*q, zb - 0.5), (*q, up), 0.1, "cable", 4)
+            for z in (za + 0.5, (za + zb) / 2, zb - 0.5):
+                rod((*at(-0.96, 4.0), z), (*at(0.96, 4.0), z), 0.14, "steel", 4)
+    return None, zf - 0.4
 
 
 def facing_floor(line):
@@ -3574,7 +3873,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "crown": build_crown}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -3774,8 +4073,13 @@ CAMS = {
     "loopF": ((191.9, -39.5, 35.1), (47, 25, 58), 32),
     "loopLow": ((60, 62, 6), (47, 25, 55), 75),
     # The oval's: where two photos of it were taken, and from the floor seats.
+    # The cushion's: from the floor seats, from where a photo of it was taken.
+    "cushion": ((60, 64, 6), (47, 25, 48), 72),
+    "cushionHigh": ((26.2, 178.1, 78.4), (47, 25, 48), 40),
     "oval": ((76.2, -74.8, 23.0), (47, 25, 52), 50),
     "ovalHigh": ((45.2, -165.6, 100.4), (47, 25, 50), 40),
+    # The tiers': from a lower bowl seat's.
+    "tiers": ((-60.0, 95.0, 30.0), (47, 25, 66), 40),
     "ovalLow": ((62, 62, 6), (47, 25, 52), 72),
     # The left stanchion's clock, from the near side, low.
     "clock": ((-1, 38, 11), (-8.7, 25, 13), 30),

@@ -265,11 +265,12 @@ describe("game sound: what is heard, and when", () => {
 			if (f.team === HOME) {
 				home++;
 				// The whole building up on it, within a fifth of a second, and
-				// still up a second and a half on.
+				// still up a second and a half on (less so: it is no longer hushed
+				// between plays - see LULL - so there is less to be up from).
 				const was = levelAt(tl, f.t - 100, night);
 				if (
 					levelAt(tl, f.t + 250, night) - was > 0.25 &&
-					levelAt(tl, f.t + 1500, night) - was > 0.25
+					levelAt(tl, f.t + 1500, night) - was > 0.2
 				) {
 					lifted++;
 				}

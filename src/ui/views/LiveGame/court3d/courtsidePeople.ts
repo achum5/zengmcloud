@@ -278,6 +278,13 @@ export type Doing = {
 	// Rocking a little on his feet, or in his seat (radians: ahead, over).
 	lean: Float32Array;
 	over: Float32Array;
+	// Bent over from the waist, out of the way of somebody (radians: ahead,
+	// to his left).
+	bentA: Float32Array;
+	bentL: Float32Array;
+	// (Who they have all just had in among them, and till when they have: see
+	// Among.)
+	had?: { at: Pt; till: number };
 	// (Working it out: when he started on it, how long it takes, how often a
 	// second; whether he comes into it moving, and goes on out of it; the
 	// halves of an over-and-back done.)
@@ -303,6 +310,8 @@ export const doingFor = (
 	nod: new Float32Array(n),
 	lean: new Float32Array(n),
 	over: new Float32Array(n),
+	bentA: new Float32Array(n),
+	bentL: new Float32Array(n),
 	since: new Float64Array(n),
 	takes: new Float32Array(n),
 	hz: new Float32Array(n),
@@ -480,13 +489,75 @@ const BREATH = 0.07;
 
 // A PLAYER COMING IN AMONG THEM: those whose feet he is at half up out of
 // their seats, or right up, out of his way; those round them watching him,
-// and giving him a hand for it. (Within so far of him: feet.)
+// and giving him a hand for it, and once he is up and away. (Within so far
+// of him: feet; for so long after: ms.)
+export type Among = {
+	// Where he is, his hips, and his head: over the floor.
+	at: Pt;
+	head: Pt;
+};
 const AT_FEET = 5.5;
 const AT_HIM = 13;
+const AFTER_MS = 2600;
+// And those he comes down on or beside - no room to stand in: their hands up
+// in front of them to him, and what they can of themselves out of his way,
+// bent over from the waist away from him, the more the nearer they have him
+// (from this near, feet, till he is on them; no further over than this, nor
+// back into a chair, radians).
+const BESIDE = 2.9;
+const GIVES_FROM = 3.4;
+const GIVES_AT = 1.1;
+const GIVES = 0.62;
+const GIVES_BACK = 0.3;
+// (Quickly out of his way, and back in his own time: ms.)
+const GIVES_MS = 110;
+const RIGHTS_MS = 380;
 const dist2 = (a: Pt, b: Pt) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 const lookOut = (more: number, close: boolean) => {
 	goal = close ? (more < 0.45 ? F.up : F.rise2) : F.satClap;
 	goalHz = close ? 0 : 1.1 + more;
+};
+// The nearest of him to `p`, from his hips to his head.
+const nearest: Pt = { x: 0, y: 0 };
+const nearestOf = ({ at, head }: Among, p: Pt): number => {
+	const dx = head.x - at.x;
+	const dy = head.y - at.y;
+	const l2 = dx * dx + dy * dy;
+	const u =
+		l2 > 0
+			? Math.min(1, Math.max(0, ((p.x - at.x) * dx + (p.y - at.y) * dy) / l2))
+			: 0;
+	nearest.x = at.x + dx * u;
+	nearest.y = at.y + dy * u;
+	return dist2(nearest, p);
+};
+const gives = (
+	d: Doing,
+	i: number,
+	{ at, face }: Person,
+	// (How near he is - `nearest` left where - or nobody.)
+	off2: number,
+	gone: number,
+) => {
+	let a = 0;
+	let l = 0;
+	if (off2 < GIVES_FROM ** 2) {
+		const off = Math.sqrt(off2);
+		const w = Math.min(1, (GIVES_FROM - off) / (GIVES_FROM - GIVES_AT));
+		const x = at.x - nearest.x;
+		const y = at.y - nearest.y;
+		const by = (GIVES * w * w * (3 - 2 * w)) / Math.max(off, 0.3);
+		a = Math.max(-GIVES_BACK, (x * face.x + y * face.y) * by);
+		l = (x * face.y - y * face.x) * by;
+	}
+	const more = Math.hypot(a, l) > Math.hypot(d.bentA[i]!, d.bentL[i]!);
+	const by = 1 - Math.exp(-gone / (more ? GIVES_MS : RIGHTS_MS));
+	d.bentA[i]! += (a - d.bentA[i]!) * by;
+	d.bentL[i]! += (l - d.bentL[i]!) * by;
+	if (Math.abs(d.bentA[i]!) + Math.abs(d.bentL[i]!) < 1e-3) {
+		d.bentA[i] = 0;
+		d.bentL[i] = 0;
+	}
 };
 
 // THEM ALL AT `now` (the wall clock, ms): the crowd a moment ago and before
@@ -503,10 +574,15 @@ export const peopleDo = (
 	// while out of it is there at once, as after a jump of the clock.)
 	n = people.length,
 	which?: ArrayLike<number>,
-	// (A man flat out over the line, coming at them: where he is.)
-	down?: Pt,
+	// (A man off his feet over the line, coming in at them.)
+	down?: Among,
 ) => {
 	d.now = now;
+	if (down) {
+		d.had = { at: { x: down.at.x, y: down.at.y }, till: now + AFTER_MS };
+	} else if (d.had && !(now < d.had.till && now > d.had.till - 2 * AFTER_MS)) {
+		d.had = undefined;
+	}
 	for (let k = 0; k < n; k++) {
 		const i = which ? which[k]! : k;
 		const p = people[i]!;
@@ -518,10 +594,18 @@ export const peopleDo = (
 		const when = d.own[i * 4 + 2]!;
 		const more = d.own[i * 4 + 3]!;
 		aim(p, lag, now, hands[p.home ? 1 : 0], quick, u, when, more);
-		const off = down && !p.works ? dist2(down, p.at) : Infinity;
-		if (off < AT_HIM ** 2) {
+		const off = down && !p.works ? nearestOf(down, p.at) : Infinity;
+		if (off < BESIDE ** 2) {
+			goal = F.satClapOut;
+			goalHz = 0;
+		} else if (off < AT_HIM ** 2) {
 			lookOut(more, off < AT_FEET ** 2);
+		} else if (d.had && !down && !p.works) {
+			if (dist2(d.had.at, p.at) < AT_HIM ** 2) {
+				lookOut(more, false);
+			}
 		}
+		gives(d, i, p, off, jumped ? Infinity : gone);
 		if (jumped) {
 			begin(d, i, goal, goal, now, 0, 0, 0);
 		}
@@ -608,7 +692,7 @@ export const peopleDo = (
 		// at the board, at who is beside him) - or in his phone.
 		let turn = 0;
 		let nod = 0;
-		const at = off < AT_HIM ** 2 ? { ...down!, z: 1 } : look;
+		const at = off < AT_HIM ** 2 ? { ...down!.at, z: 2.5 } : look;
 		if (from !== F.satPhone && at) {
 			const r = chance(
 				p.cell + 977,

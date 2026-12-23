@@ -345,6 +345,7 @@ import {
 	USE_CLOSE,
 	USE_KEEP,
 	USE_KG_MAX,
+	USE_OFF_TAU,
 	USE_SHOT_LAST,
 	USE_TAU,
 	USE_TO_BAND,
@@ -9341,6 +9342,8 @@ export const playLearned = (
 			let usKey = 0;
 			// (At a screen of his own.)
 			let atScr = false;
+			// (By one set for him: how far he goes in the next 0.4 s, ft.)
+			let offGround = -1;
 			let ofOn = false;
 			let ofX = 0;
 			let ofY = 0;
@@ -9433,8 +9436,9 @@ export const playLearned = (
 					}
 					const hk = usK >= 0 ? manApart(t, usK, i) : 0;
 					const closing = usK >= 0 ? manApart(t - 2, usK, i) - hk : 0;
-					// (Set, and he is by it: his next step has him from there.)
-					if (tau >= 0 ? tau <= USE_TO_TAU && closing > 0.1 : kg < USE_KG_MAX) {
+					// (Set, and he is by it: his next step has the way he goes from there.)
+					const by = tau >= 0 && !(tau <= USE_TO_TAU && closing > 0.1);
+					if (tau >= 0 || kg < USE_KG_MAX) {
 						const at: AtScreen = {
 							since: tau,
 							till: ts,
@@ -9470,32 +9474,38 @@ export const playLearned = (
 							: inRng.normal();
 						useZ.who = i;
 						useZ.t = t;
-						const b = cfg.useBand ?? USE_BAND;
 						const to = screenGround(at, z);
-						usA = (screenGround(at, z - b) * AHEAD) / 4;
-						usB = (screenGround(at, z + b) * AHEAD) / 4;
-						// (That quick the way he is going he would be off the floor: he
-						// may slow for the line.)
-						const now = Math.hypot(tx, ty);
-						const up = now > 0.05 ? Math.max(1, to / 4 / now) : 1;
-						if (offFloor(x0, y0, tx * up, ty * up, farthest)) {
-							usA = 0;
+						if (by) {
+							if (tau <= USE_OFF_TAU) {
+								offGround = to;
+							}
+						} else {
+							const b = cfg.useBand ?? USE_BAND;
+							usA = (screenGround(at, z - b) * AHEAD) / 4;
+							usB = (screenGround(at, z + b) * AHEAD) / 4;
+							// (That quick the way he is going he would be off the floor: he
+							// may slow for the line.)
+							const now = Math.hypot(tx, ty);
+							const up = now > 0.05 ? Math.max(1, to / 4 / now) : 1;
+							if (offFloor(x0, y0, tx * up, ty * up, farthest)) {
+								usA = 0;
+							}
+							usOn = true;
+							atScr = true;
+							const toW = cfg.useToW ?? USE_TO_W;
+							if (toW > 0 && (ts > 0 || tau >= 0)) {
+								const v = normalCdf(useZ.toU);
+								uiA = wayTo(at, to, Math.max(0, v - USE_TO_BAND));
+								uiB = wayTo(at, to, Math.min(1, v + USE_TO_BAND));
+								const x = gen[(t * 10 + usK) * 2]! - x0;
+								const y = gen[(t * 10 + usK) * 2 + 1]! - y0;
+								const d = Math.max(1e-6, Math.hypot(x, y));
+								uiX = (x * c + y * s) / d;
+								uiY = (-x * s + y * c) / d;
+								uiW = toW;
+							}
+							usKey = 1 + usK + (tau >= 0 ? 20 : ts > 0 ? 0 : 10);
 						}
-						usOn = true;
-						atScr = true;
-						const toW = cfg.useToW ?? USE_TO_W;
-						if (toW > 0 && (ts > 0 || tau >= 0)) {
-							const v = normalCdf(useZ.toU);
-							uiA = wayTo(at, to, Math.max(0, v - USE_TO_BAND));
-							uiB = wayTo(at, to, Math.min(1, v + USE_TO_BAND));
-							const x = gen[(t * 10 + usK) * 2]! - x0;
-							const y = gen[(t * 10 + usK) * 2 + 1]! - y0;
-							const d = Math.max(1e-6, Math.hypot(x, y));
-							uiX = (x * c + y * s) / d;
-							uiY = (-x * s + y * c) / d;
-							uiW = toW;
-						}
-						usKey = 1 + usK + (tau >= 0 ? 20 : ts > 0 ? 0 : 10);
 					}
 				}
 			});
@@ -9725,9 +9735,12 @@ export const playLearned = (
 						normalCdf(stepU),
 						normalCdf(stepRng.normal()),
 					);
+					// (Just off a screen, as quick as men are off one: USE_OFF_TAU.)
+					const go = Math.hypot(a, b);
+					const quick = offGround >= 0 && go > 0.5 ? offGround / 0.4 / go : 1;
 					// (Out over a line he may not go: he stops for it.)
-					let sx = (b * ex - a * ey) / 10;
-					let sy = (b * ey + a * ex) / 10;
+					let sx = (quick * (b * ex - a * ey)) / 10;
+					let sy = (quick * (b * ey + a * ex)) / 10;
 					if (offFloor(x0, y0, sx, 0, farthest)) {
 						sx = 0;
 					}
