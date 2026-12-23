@@ -28,7 +28,12 @@ export const handOut = (
 	const f = Math.max(0.02, (level * Math.cos(out / DEG)) / c);
 	const u = (far * Math.sin(up / DEG)) / c;
 	const el = 2 * Math.acos(Math.min(0.995, Math.hypot(f, u)));
-	return { sh: (Math.atan2(f, -u) - el / 2) * DEG, el: el * DEG, ab: Math.asin(s) * DEG, wr };
+	return {
+		sh: (Math.atan2(f, -u) - el / 2) * DEG,
+		el: el * DEG,
+		ab: Math.asin(s) * DEG,
+		wr,
+	};
 };
 
 // Up in so long, down in so long (ms) - or, a quick one, this share of it.
@@ -38,8 +43,7 @@ const smooth = (u: number) => {
 	const v = u <= 0 ? 0 : u >= 1 ? 1 : u;
 	return v * v * (3 - 2 * v);
 };
-const within = (v: number, a: number, b: number) =>
-	Math.max(a, Math.min(b, v));
+const within = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export const signalArm = (
 	say: Signal,
@@ -129,9 +133,7 @@ export const signalArm = (
 			{
 				grip: "target",
 				yell: 0.2,
-				...(both
-					? { other: { sh: 14, el: 82, ab: 46, wr: 0, w: 0.8 } }
-					: {}),
+				...(both ? { other: { sh: 14, el: 82, ab: 46, wr: 0, w: 0.8 } } : {}),
 			},
 		);
 	}

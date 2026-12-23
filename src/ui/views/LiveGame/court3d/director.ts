@@ -9843,11 +9843,7 @@ class Director {
 			const off = sent
 				? t
 				: readyAt(pid, scored + 250 + j * 80, t + 250 + j * 80);
-			this.runBack(
-				pid,
-				guardSpot(team, spots[j] ?? spots[0]!),
-				off,
-			);
+			this.runBack(pid, guardSpot(team, spots[j] ?? spots[0]!), off);
 			this.marks(pid, man, n, off);
 		});
 		this.backAfter.clear();
@@ -25632,6 +25628,12 @@ class Director {
 				showed = true;
 				if (mate && mate.d < 16) {
 					this.chestBump(shot.pid, mate.p, free + 80);
+					// (And with play on, lets it out going back from it - or
+					// instead of it, one of them needed back before they met.)
+					if (!dead) {
+						const from = Math.max(free, this.free.get(shot.pid) ?? 0) + 60;
+						cheered = this.cheer(shot.pid, cel, from, team);
+					}
 				} else if (dead) {
 					this.act(shot.pid, cel, free + 100, free + 900, {
 						face: -dir as 1 | -1,

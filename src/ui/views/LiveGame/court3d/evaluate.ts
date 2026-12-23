@@ -8806,9 +8806,7 @@ const talkLook = (
 	const a = Math.abs(rel);
 	const reach = a <= LOOK_BACK ? 1 : Math.max(0, (180 - a) / (180 - LOOK_BACK));
 	const w =
-		told.w *
-		TELL_OF_IT *
-		clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1));
+		told.w * TELL_OF_IT * clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1));
 	return { deg: Math.sign(rel) * Math.min(a, TELL_MOST) * reach * w, w };
 };
 const armAt = (
@@ -8863,9 +8861,7 @@ const armAt = (
 	// the way through.
 	const t0 = Math.min(g.t1, g.t0 + 120);
 	const side: Hand =
-		bearingOf(tl, g.at, t0, spotAt(tr, t0), yawAt(tl, tr, t0)) >= 0
-			? "R"
-			: "L";
+		bearingOf(tl, g.at, t0, spotAt(tr, t0), yawAt(tl, tr, t0)) >= 0 ? "R" : "L";
 	const hand: Hand = free === "both" ? side : free;
 	// Out from that shoulder (degrees): across his body, a little at most.
 	const out = Math.max(
@@ -9483,6 +9479,8 @@ const armOnGrid = (
 	kept.set(k, a ?? null);
 	return a;
 };
+const armTap = (j: number, f: number): number =>
+	(j === 0 ? 1 - f : j === ARM_TAPS ? f : 1) / ARM_TAPS;
 const easedArm = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -9491,75 +9489,120 @@ const easedArm = (
 	const k = Math.floor(t / ARM_GRID);
 	const f = t / ARM_GRID - k;
 	// How much each grid moment counts: the last ARM_TAPS up to k, run on
-	// toward the ARM_TAPS up to k + 1.
-	const taps: { a: ArmPose; c: number }[] = [];
-	for (let j = k - ARM_TAPS + 1; j <= k + 1; j++) {
-		const c = (j === k - ARM_TAPS + 1 ? 1 - f : j === k + 1 ? f : 1) / ARM_TAPS;
-		const a = c > 0 ? armOnGrid(tl, tr, j) : undefined;
-		if (a && a.w > 0) {
-			taps.push({ a, c: c * a.w });
-		}
-	}
-	if (taps.length === 0) {
-		return undefined;
-	}
-	// The hand most of it is in, and its angles as they run.
+	// toward the ARM_TAPS up to k + 1. (Every man, every frame: summed as it
+	// goes, next to nothing made on the way - and nothing of it shared, as
+	// working one out asks after other men, and them after theirs.)
+	let taps: (ArmPose | undefined)[] | undefined;
 	let r = 0;
 	let l = 0;
-	for (const x of taps) {
-		if (x.a.hand === "R") {
-			r += x.c;
-		} else {
-			l += x.c;
+	for (let j = 0; j <= ARM_TAPS; j++) {
+		const c = armTap(j, f);
+		const a = c > 0 ? armOnGrid(tl, tr, k - ARM_TAPS + 1 + j) : undefined;
+		if (a && a.w > 0) {
+			taps ??= [];
+			taps[j] = a;
+			if (a.hand === "R") {
+				r += c * a.w;
+			} else {
+				l += c * a.w;
+			}
 		}
 	}
-	// (Going over from one arm to the other, the one comes down before the
-	// other goes up.)
+	if (!taps) {
+		return undefined;
+	}
+	// The hand most of it is in, and its angles as they run. (Going over from
+	// one arm to the other, the one comes down before the other goes up.)
 	const hand: Hand = r >= l ? "R" : "L";
-	const mine = taps.filter((x) => x.a.hand === hand);
 	const w = Math.abs(r - l);
 	if (w <= 0.02) {
 		return undefined;
 	}
 	const all = hand === "R" ? r : l;
-	const mean = (get: (a: ArmPose) => number) =>
-		mine.reduce((sum, x) => sum + get(x.a) * x.c, 0) / all;
-	const tucked = mine.some((x) => x.a.tuck !== undefined);
-	const last = mine.at(-1)!.a;
-	const others = mine.filter((x) => x.a.other);
-	const other = others.at(-1)?.a.other;
-	const also = others.reduce((sum, x) => sum + x.a.other!.w * x.c, 0);
-	const meanOther = (get: (a: NonNullable<ArmPose["other"]>) => number) =>
-		others.reduce((sum, x) => sum + get(x.a.other!) * x.a.other!.w * x.c, 0) /
-		also;
-	return {
+	let sh = 0;
+	let el = 0;
+	let ab = 0;
+	let wr = 0;
+	let tuck = 0;
+	let yell = 0;
+	let tucked = false;
+	let say = false;
+	let last: ArmPose | undefined;
+	let other: ArmPose["other"];
+	let osh = 0;
+	let oel = 0;
+	let oab = 0;
+	let owr = 0;
+	let also = 0;
+	for (let j = 0; j <= ARM_TAPS; j++) {
+		const a = taps[j];
+		if (a?.hand !== hand) {
+			continue;
+		}
+		const c = armTap(j, f) * a.w;
+		sh += a.sh * c;
+		el += a.el * c;
+		ab += a.ab * c;
+		wr += a.wr * c;
+		tuck += (a.tuck ?? 0) * c;
+		yell += (a.yell ?? 0) * c;
+		tucked ||= a.tuck !== undefined;
+		say ||= a.say === true;
+		last = a;
+		const o = a.other;
+		if (o && o.w > 0) {
+			const oc = c * o.w;
+			osh += o.sh * oc;
+			oel += o.el * oc;
+			oab += o.ab * oc;
+			owr += o.wr * oc;
+			also += oc;
+			other = o;
+		}
+	}
+	const out: ArmPose = {
 		hand,
-		sh: mean((a) => a.sh),
-		el: mean((a) => a.el),
-		ab: mean((a) => a.ab),
-		wr: mean((a) => a.wr),
+		sh: sh / all,
+		el: el / all,
+		ab: ab / all,
+		wr: wr / all,
 		w: Math.min(1, w),
-		...(tucked ? { tuck: mean((a) => a.tuck ?? 0) } : {}),
-		...(last.point ? { point: true } : {}),
-		...(mine.some((x) => x.a.say) ? { say: true } : {}),
-		...(last.grip ? { grip: last.grip } : {}),
-		...(mine.some((x) => x.a.yell) ? { yell: mean((a) => a.yell ?? 0) } : {}),
-		...(other && also > 0
-			? {
-					other: {
-						...other,
-						sh: meanOther((a) => a.sh),
-						el: meanOther((a) => a.el),
-						ab: meanOther((a) => a.ab),
-						wr: meanOther((a) => a.wr),
-						w: also / all,
-					},
-				}
-			: {}),
-		...(last.both ? { both: true } : {}),
-		...(last.head ? { head: true } : {}),
-		...(last.hips ? { hips: true } : {}),
 	};
+	if (tucked) {
+		out.tuck = tuck / all;
+	}
+	if (last!.point) {
+		out.point = true;
+	}
+	if (say) {
+		out.say = true;
+	}
+	if (last!.grip) {
+		out.grip = last!.grip;
+	}
+	if (yell > 0) {
+		out.yell = yell / all;
+	}
+	if (other) {
+		out.other = {
+			...other,
+			sh: osh / also,
+			el: oel / also,
+			ab: oab / also,
+			wr: owr / also,
+			w: also / all,
+		};
+	}
+	if (last!.both) {
+		out.both = true;
+	}
+	if (last!.head) {
+		out.head = true;
+	}
+	if (last!.hips) {
+		out.hips = true;
+	}
+	return out;
 };
 
 // The hand his dribble is in at t (none, not dribbling it).

@@ -179,7 +179,11 @@ const waysOf = (n: number): number[][] => {
 		return [[]];
 	}
 	return waysOf(n - 1).flatMap((w) =>
-		Array.from({ length: n }, (_, k) => [...w.slice(0, k), n - 1, ...w.slice(k)]),
+		Array.from({ length: n }, (_, k) => [
+			...w.slice(0, k),
+			n - 1,
+			...w.slice(k),
+		]),
 	);
 };
 let WAYS: number[][] | undefined;
@@ -202,7 +206,10 @@ const whoHasWhom = (n: number, rim: number) => {
 			for (let d = 0; d < 5; d++) {
 				const far = Math.min(
 					30,
-					Math.hypot(ox + rx * k - xs[5 + d]![i]!, oy + ry * k - ys[5 + d]![i]!),
+					Math.hypot(
+						ox + rx * k - xs[5 + d]![i]!,
+						oy + ry * k - ys[5 + d]![i]!,
+					),
 				);
 				const j = d * 5 + o;
 				had[j] = i === 0 ? far : had[j]! * keep + far * (1 - keep);
@@ -523,9 +530,16 @@ const thingsToSay = (
 			) {
 				if (off < 34) {
 					const away = apart(m, h, there) > off + 4;
-					say(h, i, away ? "sweep" : "point", 0.65 + 0.4 * sees(h), [-250, 350], {
-						at: away ? pidOf(m) : spotOf(m, there),
-					});
+					say(
+						h,
+						i,
+						away ? "sweep" : "point",
+						0.65 + 0.4 * sees(h),
+						[-250, 350],
+						{
+							at: away ? pidOf(m) : spotOf(m, there),
+						},
+					);
 				}
 				const d = mans[m]![i]!;
 				if (d >= 5 && goneBy(d, i, there) < 8) {
@@ -553,7 +567,13 @@ const thingsToSay = (
 			say(
 				h,
 				i,
-				roll < 0.5 ? "point" : roll < 0.7 ? "wave" : roll < 0.85 ? "sweep" : "settle",
+				roll < 0.5
+					? "point"
+					: roll < 0.7
+						? "wave"
+						: roll < 0.85
+							? "sweep"
+							: "settle",
 				0.65 + 0.4 * sees(h),
 				[0, 800],
 				{ at: pidOf(m) },
@@ -608,7 +628,8 @@ const armFree = (
 			}
 			continue;
 		}
-		const now = s.kind === "hold" && s.style === "dribble" ? (s.hand ?? "R") : "";
+		const now =
+			s.kind === "hold" && s.style === "dribble" ? (s.hand ?? "R") : "";
 		if (now === "" || (hand !== undefined && now !== hand)) {
 			return Math.max(a, s.t0 + (s.kind === "fly" ? 120 : -40));
 		}
@@ -653,18 +674,19 @@ export const talkThroughout = (
 		roomFor(n);
 		const { team } = p;
 		const rim = withBaskets(switchedAt(tl, mid), () => rimX(team));
+		// (One man all the way through, then the next: his runs read in order.)
+		for (const [m, w] of men.entries()) {
+			const x = xs[m]!;
+			const y = ys[m]!;
+			for (let i = 0; i < n; i++) {
+				const seen = floorSpotTo(w.tr, p.t0 + i * STEP, spot);
+				x[i] = seen ? spot.x : i > 0 ? x[i - 1]! : rim;
+				y[i] = seen ? spot.y : i > 0 ? y[i - 1]! : COURT_H / 2;
+			}
+		}
 		let k = Math.max(0, lastBy(tl.ball, p.t0));
 		for (let i = 0; i < n; i++) {
 			const t = p.t0 + i * STEP;
-			for (const [m, w] of men.entries()) {
-				if (floorSpotTo(w.tr, t, spot)) {
-					xs[m]![i] = spot.x;
-					ys[m]![i] = spot.y;
-				} else {
-					xs[m]![i] = i > 0 ? xs[m]![i - 1]! : rim;
-					ys[m]![i] = i > 0 ? ys[m]![i - 1]! : COURT_H / 2;
-				}
-			}
 			while (k + 1 < tl.ball.length && tl.ball[k + 1]!.t0 <= t) {
 				k += 1;
 			}
@@ -703,7 +725,7 @@ export const talkThroughout = (
 				tl,
 				x.who,
 				a,
-				Math.min(a + short + (long - short) * u * u, x.till ?? Infinity),
+				Math.min(a + short + (long - short) * u * u, x.till ?? p.t1, p.t1),
 			);
 			if (b - a < LEAST) {
 				continue;
