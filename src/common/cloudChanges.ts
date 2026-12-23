@@ -16,6 +16,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2027,
+		date: "2026-12-23",
+		text: "College games in 3D have another new building: Richmond's Robins Center, a dark bowl with a wood-fronted terrace and a big screen in each corner, a low ceiling with two lines of lights and the round board over center court. With the Team Info file (press Apply Team Info again), Richmond plays in it in navy. Other schools whose arenas hold about 7,000 to 8,500 play in a plain version of it or of Baylor's. And in any arena with a low ceiling, a raised camera no longer goes black.",
+	},
+	{
+		n: 2026,
+		date: "2026-12-23",
+		text: "3D games: players dribble with their whole body now. Shoulders, arms, back and ball all move together the way real NBA ball handlers do, instead of stiff arms jerking on their own. They get down over the ball, pound it off the hip with a long loose arm, and the free hand hangs relaxed.",
+	},
+	{
+		n: 2025,
+		date: "2026-12-23",
+		text: "3D game sound: the crowd reacts like a real NBA crowd. It rises while a big shot is in the air, stays loud after a home basket, longest late in a close game, and goes quiet when the road team hits a big one. There are new real recordings of groans, boos, gasps and roars, and a miss or a free throw gets its reaction right away instead of up to a second late.",
+	},
+	{
+		n: 2024,
+		date: "2026-12-23",
+		text: "College games in 3D have another new building: Pacific's real arena in Stockton, with its star of timber beams overhead, wood bleachers on one side, seats on top of a padded wall behind each basket, and screens over the corner doors. With the Team Info file (press Apply Team Info again), Pacific plays in it in orange and black. Other schools whose arenas hold fewer than 7,000 play in a plain version of it.",
+	},
+	{
+		n: 2023,
+		date: "2026-12-23",
+		text: "3D games: jersey collars have their real shape. Round collars are round again instead of sagging to a point, V-necks come to a clean point, and the trim follows them in one smooth line, on every team and in every season.",
+	},
+	{
 		n: 2022,
 		date: "2026-12-23",
 		text: "3D faces: no more coal smeared across players' faces. Stubble now grows where a real beard does, all the way round the jaw and up to the ears, in the player's own hair color, and shaved heads get the same treatment.",

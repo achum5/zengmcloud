@@ -39,6 +39,7 @@ import {
 	IN_HAND,
 	type InHand,
 	LIES_LOW,
+	palmDown,
 	STROKE,
 } from "./bounce.ts";
 import { armMoved } from "./contact.ts";
@@ -17926,7 +17927,7 @@ const flipLimb = (l: Limb): Limb => ({
 });
 // His skeleton the other way round - the skeleton of his pose the other way
 // round (see mirror).
-const mirrorSkeleton = (sk: Skeleton): Skeleton => ({
+export const mirrorSkeleton = (sk: Skeleton): Skeleton => ({
 	pelvis: flipV(sk.pelvis),
 	chest: flipV(sk.chest),
 	head: flipV(sk.head),
@@ -23446,6 +23447,31 @@ export const dribbleOver = (
 	return x.dribbleFrom && x.dribbleBy && x.dribbleBy !== "front"
 		? moveOver(on, x.dribbleBy, x.dribbleFrom, x.dribble)
 		: on;
+};
+
+// HIS ARMS AS A HANDLER ON FILM HAD HIS (`q`: see moves/handler.ts), his hand on
+// the ball: laid over it as it lies through a bounce, whatever his arm does -
+// and taking it across, the one off it and the other onto it.
+export const handled = (
+	q: Pose,
+	x: Parameters<typeof dribbleOver>[1],
+): Pose => {
+	const ph = x.dribble ?? 0;
+	const inHand = x.inHand ?? IN_HAND;
+	const lies = handLies(ph, inHand);
+	const out = { ...q };
+	const palm = (side: "N" | "F", w: number) => {
+		const on = lies - q[`sh${side}`] - q[`el${side}`];
+		out[`wr${side}`] += (on - out[`wr${side}`]) * w;
+	};
+	const from = x.dribbleFrom;
+	if (from) {
+		palm(from === "R" ? "N" : "F", palmDown(ph, inHand, true));
+		palm(from === "R" ? "F" : "N", palmDown(ph, inHand, false));
+		return out;
+	}
+	palm(x.dribbleHand === "L" ? "F" : "N", 1);
+	return out;
 };
 
 // His hands up for a pass on its way to him, `target` of the way (0 to 1),
