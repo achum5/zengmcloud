@@ -85,6 +85,7 @@ import {
 	STEP_MS as CUT_STEP_MS,
 	toMoves,
 } from "../stepper.ts";
+import { goesOffOne, letGoBy } from "../dunkUp.ts";
 import {
 	BOX_FROM,
 	BOX_LEAST,
@@ -563,13 +564,14 @@ export const shotWindows = (
 		}
 		// (Let go as the director has it: the ball off his hands to the rim.)
 		let release: number | undefined;
+		const by = letGoBy(tl.tracks.get(shooter)?.acts ?? [], b.actionStart);
 		for (
 			let k = Math.max(0, lastT0(tl.ball, b.actionStart - 2500));
 			k < tl.ball.length;
 			k++
 		) {
 			const s = tl.ball[k]!;
-			if (s.t0 > b.actionStart + 800) {
+			if (s.t0 > by) {
 				break;
 			}
 			// (Blocked, off his hand into the blocker's.)
@@ -2868,6 +2870,15 @@ const intoHisFlight = (
 	// (The floor's own take-off: where, how fast - and what is off.)
 	const F = spot(up);
 	const F0 = spot(up - STEP);
+	// (A dunk off one foot or both, by how fast the floor really has him come
+	// in to it: see dunkUp.ts. One thrown up to him he goes up off both for.)
+	if (act?.rim && act.zKeys) {
+		if (act.caught === undefined && goesOffOne(win.shooter, act.t0, pace)) {
+			act.oneFoot = true;
+		} else {
+			delete act.oneFoot;
+		}
+	}
 	const dp = { x: fly.at.x - F.x, y: fly.at.y - F.y };
 	const dv = {
 		x: fly.v.x - (F.x - F0.x) / (STEP / 1000),
@@ -7080,6 +7091,7 @@ export const spliceFloor = (
 					thrown.look = { ...rim };
 					setAfter(sets, passer, had, thrown);
 					delete act.caught;
+					delete act.oneFoot;
 					// (Not a slam swung from back behind his head: that one is still
 					// back there as the lob gets to him, and he caught it at the
 					// height of his ear.)

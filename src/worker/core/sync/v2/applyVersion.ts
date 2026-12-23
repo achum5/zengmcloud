@@ -32,20 +32,28 @@ import {
 } from "../fieldPaths.ts";
 import { isTimelineAdvanceLabel } from "../actionLabels.ts";
 import type { ChangesetEntry } from "../types.ts";
+import {
+	inRoomAfter,
+	recordKey,
+	roomRowsOf,
+	turnedDownMoves,
+	type TurnedDown,
+} from "./moves.ts";
 
 type Change = VersionedChangeset["changeset"]["changes"][number];
 type PendingEntry = Omit<ChangesetEntry, "seq">;
 
 // This device's own changes still waiting to publish, and a way to store one
 // rewritten - so a version arriving underneath them can be layered under
-// them (see resolveWrites).
+// them (see resolveWrites). `takeBack` notes a move that can't stand any more
+// (moves.ts) before the version it lost to is written, and `takenBack` is told
+// once it is.
 export type PendingRebase = {
 	entries: PendingEntry[];
 	save: (entry: PendingEntry) => Promise<void>;
+	takeBack?: (entry: PendingEntry, version: number) => Promise<void>;
+	takenBack?: (move: TurnedDown) => Promise<void>;
 };
-
-const recordKey = (store: unknown, id: unknown) =>
-	`${String(store)}:${String(id)}`;
 
 // Those changes by the record they are to, in the order they publish.
 type OwnChanges = ReadonlyMap<
@@ -123,6 +131,13 @@ const resolveWrites = async (
 	for (const change of changes) {
 		const k = recordKey(change.store, change.id);
 		const ownChanges = ours.get(k) ?? [];
+		// What a move of ours has under it from here on (moves.ts).
+		const madeFrom = (entry: PendingEntry, row: unknown) => {
+			if (entry.before && Object.hasOwn(entry.before, k)) {
+				entry.before[k] = structuredClone(row ?? null);
+				rewritten.add(entry);
+			}
+		};
 		const goWhole = (entry: PendingEntry, own: Change) => {
 			if (own.type === "put" && (own.patch || own.paths)) {
 				delete own.patch;
@@ -133,10 +148,13 @@ const resolveWrites = async (
 		if (change.type === "delete") {
 			// An edit of ours with fields stands over a delete (it publishes
 			// after it, whole); otherwise as ever.
+			let under: unknown;
 			for (const { entry, change: own } of ownChanges) {
+				madeFrom(entry, under);
 				if (own.type === "put" && own.patch) {
 					goWhole(entry, own);
 				}
+				under = own.type === "put" ? own.value : undefined;
 			}
 			if (
 				!ownChanges.some(({ change: own }) => own.type === "put" && own.paths)
@@ -162,6 +180,7 @@ const resolveWrites = async (
 		// up, here and in the room.
 		let boardsApart = false;
 		for (const { entry, change: own } of ownChanges) {
+			madeFrom(entry, deleted ? undefined : next);
 			if (own.type === "delete") {
 				deleted = true;
 				continue;
@@ -403,6 +422,10 @@ export type VersionRun = {
 	fields: Map<string, FieldPath[]>;
 	rebase?: PendingRebase;
 	rewritten: Set<PendingEntry>;
+	// Moves of ours that a version of the run got ahead of, and what their
+	// records went back to.
+	takenBack: TurnedDown[];
+	restored: Change[];
 	// Versions up to this one are a walk back over versions this device had
 	// (REPLAY_THROUGH_KEY), laid loosely.
 	replayThrough?: number;
@@ -444,6 +467,8 @@ export const openRun = async (rebase?: PendingRebase): Promise<VersionRun> => ({
 	fields: new Map(),
 	rebase,
 	rewritten: new Set(),
+	takenBack: [],
+	restored: [],
 	replayThrough: await readReplayThrough(),
 });
 
@@ -461,6 +486,59 @@ export const landedInRoom = (run: VersionRun, entryId: string) => {
 			run.rewritten.delete(entry);
 		}
 	}
+};
+
+// Our waiting moves that this version got ahead of (moves.ts), out of the
+// queue as the run has it. Given back: what they had written.
+const takeBackMoves = (
+	run: VersionRun,
+	vcs: VersionedChangeset,
+	roomRows: Map<string, Record<string, any> | null>,
+	advance: boolean,
+) => {
+	const taken = {
+		out: [] as TurnedDown[],
+		cut: new Set<PendingEntry>(),
+		changes: [] as Change[],
+		keys: new Set<string>(),
+	};
+	const { rebase } = run;
+	if (!rebase || roomRows.size === 0) {
+		return taken;
+	}
+	const room = new Map<string, Record<string, any> | null>();
+	for (const change of vcs.changeset.changes) {
+		const k = recordKey(change.store, change.id);
+		const had = roomRows.get(k);
+		if (had !== undefined) {
+			room.set(
+				k,
+				inRoomAfter(had, change, {
+					patch: change.type === "put" ? change.patch : undefined,
+					advance,
+				}),
+			);
+		}
+	}
+	const { out, cut } = turnedDownMoves(rebase.entries, room);
+	taken.out = out;
+	taken.cut = cut;
+	if (out.length === 0) {
+		return taken;
+	}
+	const gone = new Set(out.map(({ entry }) => entry));
+	run.rebase = {
+		...rebase,
+		entries: rebase.entries.filter((entry) => !gone.has(entry)),
+	};
+	for (const entry of gone) {
+		run.rewritten.delete(entry);
+		for (const change of entry.changeset.changes) {
+			taken.changes.push(change);
+			taken.keys.add(recordKey(change.store, change.id));
+		}
+	}
+	return taken;
 };
 
 // Lay one version on the run, exactly as applying it alone would land it
@@ -498,9 +576,16 @@ export const stageVersion = async (
 		return decision.type;
 	}
 
-	const local = (store: string, id: number | string) =>
-		runRecord(run, store, id);
 	const advance = isTimelineAdvanceLabel(vcs.action);
+	// This device's copy - or, of a record a waiting move of ours wrote, what
+	// the room has of it.
+	const roomRows = roomRowsOf(run.rebase?.entries ?? []);
+	const local = async (store: string, id: number | string) => {
+		const k = recordKey(store, id);
+		return roomRows.has(k)
+			? (roomRows.get(k) ?? undefined)
+			: runRecord(run, store, id);
+	};
 
 	// Records that came as patches, made whole from this device's copy - the
 	// one the version was made from - before anything reads them.
@@ -511,6 +596,7 @@ export const stageVersion = async (
 	// publish: its copy isn't the one the version was made from either.
 	const walkingBack =
 		run.replayThrough !== undefined && vcs.version <= run.replayThrough;
+	const taken = takeBackMoves(run, vcs, roomRows, advance);
 	const ours = ownChangesOf(run.rebase);
 	const theirPatches = new Map<string, PatchSet[]>();
 	const theirFields = new Map<string, FieldPath[]>();
@@ -555,6 +641,23 @@ export const stageVersion = async (
 	// one), in the shape this build stores. See normalizeRecords.ts.
 	const upgraded = await upgradeLegacyChanges(kept);
 	const incoming = await withoutPlayedSchedule(upgraded, vcs.version, run);
+	// The records of a move taken back that this version doesn't write.
+	const arriving = new Set(
+		incoming.map((change) => recordKey(change.store, change.id)),
+	);
+	const restored: Change[] = [];
+	for (const { store, id } of taken.changes) {
+		const k = recordKey(store, id);
+		if (!arriving.has(k)) {
+			arriving.add(k);
+			const row = roomRows.get(k);
+			restored.push(
+				row
+					? { store, id, type: "put", value: structuredClone(row) }
+					: { store, id, type: "delete" },
+			);
+		}
+	}
 	for (const change of incoming) {
 		if (change.store === "players" && change.type === "put" && change.value) {
 			await preserveLocalWatch(change.value, local);
@@ -578,7 +681,7 @@ export const stageVersion = async (
 	changeTracker.beginApply();
 	try {
 		({ writes: changes, rewritten } = await resolveWrites(
-			incoming,
+			[...incoming, ...restored],
 			advance,
 			ours,
 			theirPatches,
@@ -596,7 +699,8 @@ export const stageVersion = async (
 		const k = recordKey(change.store, change.id);
 		// (Fields laid on a record that an earlier version of the run sent whole
 		// aren't on this device's own copy.)
-		const fields = theirFields.get(k);
+		// (Nor on what a move of ours was taken back to.)
+		const fields = taken.keys.has(k) ? undefined : theirFields.get(k);
 		if (fields === undefined) {
 			run.fields.delete(k);
 		} else if (!run.writes.has(k) || run.fields.has(k)) {
@@ -605,9 +709,11 @@ export const stageVersion = async (
 		run.writes.delete(k);
 		run.writes.set(k, change);
 	}
-	for (const entry of rewritten) {
+	for (const entry of [...rewritten, ...taken.cut]) {
 		run.rewritten.add(entry);
 	}
+	run.takenBack.push(...taken.out);
+	run.restored.push(...restored);
 	run.versions.push({ vcs, timing, ms: Date.now() - startedAt });
 	run.records += vcs.changeset.changes.length;
 	run.next = vcs.version + 1;
@@ -638,6 +744,31 @@ export const commitRun = async (run: VersionRun): Promise<void> => {
 		]),
 	];
 
+	// Our waiting changes, laid over what arrives: stored so they publish so.
+	// And the moves it got ahead of, noted as over. Both before it is written,
+	// so that an app closed right after has them as they go with it. (Laid over
+	// it and it never written: it is applied again, over the same.)
+	for (const entry of run.rewritten) {
+		try {
+			await run.rebase!.save(entry);
+		} catch (error) {
+			syncDebugLog("v2:pending-rebase-save-failed", {
+				version: last,
+				action: entry.action,
+				error: String(error),
+			});
+		}
+	}
+	if (run.rewritten.size > 0) {
+		syncDebugLog("v2:pending-rebased", {
+			version: last,
+			entries: run.rewritten.size,
+		});
+	}
+	for (const { entry } of run.takenBack) {
+		await run.rebase!.takeBack?.(entry, last);
+	}
+
 	// THE transaction: everything or nothing, marker included.
 	// The walk back is over once the marker reaches where it went to.
 	const walkDone = run.replayThrough !== undefined && last >= run.replayThrough;
@@ -667,23 +798,8 @@ export const commitRun = async (run: VersionRun): Promise<void> => {
 		syncDebugLog("v2:cache-patch-failed", { version: last, error });
 	}
 
-	// Our waiting changes, laid over what arrived: stored so they publish so.
-	for (const entry of run.rewritten) {
-		try {
-			await run.rebase!.save(entry);
-		} catch (error) {
-			syncDebugLog("v2:pending-rebase-save-failed", {
-				version: last,
-				action: entry.action,
-				error: String(error),
-			});
-		}
-	}
-	if (run.rewritten.size > 0) {
-		syncDebugLog("v2:pending-rebased", {
-			version: last,
-			entries: run.rewritten.size,
-		});
+	for (const move of run.takenBack) {
+		await run.rebase!.takenBack?.(move);
 	}
 
 	const writeMs = Date.now() - startedAt;

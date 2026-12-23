@@ -20,11 +20,17 @@
 //
 // Only the picture: where the ball goes, and when, is the game's.
 
-import { ANIMS, type AnimName, type Pose, skeleton } from "../poses.ts";
+import {
+	ANIMS,
+	type AnimName,
+	holdBall,
+	type Pose,
+	skeleton,
+} from "../poses.ts";
 import type { V3 } from "../poses.ts";
 import { FIT, poseFrom, TYPICAL } from "./fit.ts";
 
-export const FINISHES_URL = "/img/moves/finishes.bin?v=5";
+export const FINISHES_URL = "/img/moves/finishes.bin?v=6";
 // (What a filmed one is: a dunk, a man running another down from behind to
 // block it - the ball "let go" as his hand gets to it - or laid in.)
 export const DUNK = "dunk";
@@ -36,7 +42,36 @@ type Keys = [number, Pose][];
 // A filmed finish laid over an act: his poses through it (as an act's own
 // keys are), and how far round he is turned through it (radians, round to
 // his right - see Finish's turn), each at its fraction of the act.
-export type Film = { keys: Keys; turn: [number, number][] };
+export type Film = {
+	keys: Keys;
+	turn: [number, number][];
+	// (A dunk: see overRim.)
+	over?: Over;
+};
+// OVER THE RIM. The game sends a man up at the rim where his own way of it
+// has the ball over it as he throws it down; the filmed man had his arm his
+// own way - straighter up, further out in front - and was turned as he was. So
+// he goes up drawn as far off that as puts the ball in his hand where the
+// game's is, there as it is thrown down: carried that way from the moment he
+// is off the floor (nothing in the air to carry him any other), and back by
+// the time he is down. `f` ahead and `s` to his left, the way he goes in
+// facing, and `u` up, feet - and through which fractions of the act.
+type Over = V3 & { off: number; release: number; free: number; land: number };
+// (How much of it he is at `u` of the act.)
+export const overAt = (o: Over, u: number): number => {
+	if (u <= o.off || u >= o.land) {
+		return 0;
+	}
+	if (u <= o.release) {
+		return (u - o.off) / (o.release - o.off);
+	}
+	const w = clamp((o.land - u) / (o.land - o.free));
+	return w * w * (3 - 2 * w);
+};
+// (Up no more than this, though: a filmed man lets go of it with his arms
+// bent, the ball down in the rim already.)
+const OVER_UP = 0.3;
+const clamp = (x: number) => Math.min(1, Math.max(0, x));
 // (How far round he is turned at `u` of the act.)
 export const filmTurnAt = (film: Film, u: number): number => {
 	const t = film.turn;
@@ -286,11 +321,18 @@ export const keysOver = (fin: Finish, span: Span): Film => {
 // WHAT A FINISH IS, as either its own keys or a filmed one has it: off
 // both feet or one - and if one, which - and the shooting hand's way up
 // (how high over his head, how far out from his chest - whichever way, as
-// he turns in the air - through the rise and as it goes); a dunk's, the
-// other hand's too, on the ball with it or not (a two-handed dunk, a
-// one-handed one). All on a typical man stood up straight: how he leans is
-// neither here nor there (see balancedAs).
-type Shape = { two: boolean; left: boolean; hand: number[] };
+// he turns in the air - through the rise and as it goes); and whether the
+// other hand is up there on the ball with it (a two-handed dunk, or a
+// one-handed one: where that arm goes then is his own way of it). All on a
+// typical man stood up straight: how he leans is neither here nor there (see
+// balancedAs). And a dunk's `way`: where his hand is halfway up.
+type Shape = {
+	two: boolean;
+	left: boolean;
+	hand: number[];
+	both: boolean;
+	way: [number, number];
+};
 const keyedAt = (keys: Keys, u: number): Pose => {
 	for (let k = 1; k < keys.length; k++) {
 		if (keys[k]![0] >= u) {
@@ -310,14 +352,16 @@ const keyedAt = (keys: Keys, u: number): Pose => {
 // time on the floor, this much of the act.)
 const BOTH_DOWN = 0.3;
 const LAST_DOWN = 0.08;
-// (The hands looked at so far up through the rise, and at the top. A
-// dunk's only over the last of it: where the ball goes up there - on up
-// with both hands or one, cocked back behind his head, round from down by
-// his hip - is which dunk it is; on the way up the act's own keys only
-// roughly have it, the ball up over his head from the off where the men
-// on film carry it up close and only throw it up at the top.)
+// (The hand looked at so far up through the rise, and at the top. A dunk's
+// over the last of it: how he gets it over the rim there is which dunk it is -
+// on the way up it only has to go much the same way, up in front of him or
+// round from down by his hip.)
 const RISE_AT = [0.25, 0.5, 0.75, 1];
 const DUNK_RISE_AT = [0.75, 1];
+const DUNK_WAY_AT = 0.45;
+const DUNK_WAY_OFF = 1.2;
+// (Both hands on it: no further apart than this, feet.)
+const HANDS_ON = 2.5;
 const shapeOf = (at: (u: number) => Pose, span: Span, dunk: boolean): Shape => {
 	const sk = (u: number) => skeleton(TYPICAL, { ...at(u), lean: 0, tilt: 0 });
 	let both = 0;
@@ -330,16 +374,28 @@ const shapeOf = (at: (u: number) => Pose, span: Span, dunk: boolean): Shape => {
 		left += up;
 	}
 	const hand: number[] = [];
-	for (const r of dunk ? DUNK_RISE_AT : RISE_AT) {
-		const s = sk(span.off + (span.release - span.off) * r);
-		for (const arm of dunk ? [s.armR, s.armL] : [s.armR]) {
-			hand.push(
-				arm.end.u - s.head.u,
-				Math.hypot(arm.end.f - s.chest.f, arm.end.s - s.chest.s),
-			);
-		}
+	let on = 0;
+	const rise = dunk ? DUNK_RISE_AT : RISE_AT;
+	const handAt = (r: number) => {
+		const { armR, armL, head, chest } = sk(
+			span.off + (span.release - span.off) * r,
+		);
+		const { f, s, u } = armR.end;
+		return {
+			up: u - head.u,
+			out: Math.hypot(f - chest.f, s - chest.s),
+			apart: Math.hypot(f - armL.end.f, s - armL.end.s, u - armL.end.u),
+		};
+	};
+	for (const r of rise) {
+		const { up, out, apart } = handAt(r);
+		hand.push(up, out);
+		on += apart;
 	}
+	const way = handAt(DUNK_WAY_AT);
 	return {
+		way: [way.up, way.out],
+		both: on < HANDS_ON * rise.length,
 		two: both * 2 > looks,
 		left: left > 0,
 		hand,
@@ -360,7 +416,7 @@ const shapeOfFilm = (fin: Finish): Shape => {
 	return s;
 };
 // (An act's own: the same span for the same act, near enough.)
-const ownShapes = new Map<string, Shape>();
+const ownShapes = new WeakMap<Keys, Map<string, Shape>>();
 const shapeOfOwn = (
 	anim: AnimName,
 	keys: Keys,
@@ -368,10 +424,20 @@ const shapeOfOwn = (
 	dunk: boolean,
 ): Shape => {
 	const id = `${anim} ${span.off.toFixed(2)} ${span.release.toFixed(2)} ${dunk}`;
-	let s = ownShapes.get(id);
+	let of = ownShapes.get(keys);
+	if (!of) {
+		of = new Map();
+		ownShapes.set(keys, of);
+	}
+	let s = of.get(id);
 	if (!s) {
 		s = shapeOf((u) => keyedAt(keys, u), span, dunk);
-		ownShapes.set(id, s);
+		if (dunk) {
+			// (Which his move says: both his hands are put on the ball after,
+			// wherever his arms' own way with it has them - see holdBall.)
+			s.both = !("oneArmRim" in ANIMS[anim]);
+		}
+		of.set(id, s);
 	}
 	return s;
 };
@@ -476,12 +542,39 @@ const turnBetween = (a: Vec, b: Vec): ((v: Vec) => Vec) => {
 	};
 };
 
+// (See Over: where the ball is as he lets it go, his own way of it and the
+// film's.)
+const overRim = (film: Film, own: Keys, span: Span, anim: AnimName): Over => {
+	const at = (keys: Keys) =>
+		holdBall(TYPICAL, keyedAt(keys, span.release), anim).ball;
+	const a = at(own);
+	const b = at(film.keys);
+	const turn = filmTurnAt(film, span.release);
+	const c = Math.cos(turn);
+	const sn = Math.sin(turn);
+	return {
+		f: a.f - (b.f * c + b.s * sn),
+		s: a.s - (b.s * c - b.f * sn),
+		u: Math.min(OVER_UP, a.u - b.u),
+		off: span.off,
+		release: span.release,
+		free: span.free ?? span.release,
+		land: span.land,
+	};
+};
+
 // (The last few laid, kept: most finishes of a kind take the same time over
 // each part of it, so the next one from the same film is the same poses - a
 // hundred kilobytes or more of them, not made again for each.)
 const LAID_KEPT = 8;
 const laid = new Map<string, Film>();
-const laidOver = (fin: Finish, span: Span, anim: AnimName, own: Keys): Film => {
+const laidOver = (
+	fin: Finish,
+	span: Span,
+	anim: AnimName,
+	own: Keys,
+	dunk = false,
+): Film => {
 	const at = [
 		span.off,
 		span.release,
@@ -492,7 +585,13 @@ const laidOver = (fin: Finish, span: Span, anim: AnimName, own: Keys): Film => {
 		span.after ?? 0,
 	];
 	const id = `${version} ${fin.name} ${anim} ${at.map((u) => u.toFixed(4)).join(" ")}`;
-	const film = laid.get(id) ?? balancedAs(keysOver(fin, span), own);
+	let film = laid.get(id);
+	if (!film) {
+		film = balancedAs(keysOver(fin, span), own);
+		if (dunk) {
+			film.over = overRim(film, own, span, anim);
+		}
+	}
 	laid.delete(id);
 	laid.set(id, film);
 	if (laid.size > LAID_KEPT) {
@@ -514,6 +613,14 @@ const laidOver = (fin: Finish, span: Span, anim: AnimName, own: Keys): Film => {
 const HAND_OFF = 0.5;
 // - and a plain layup's no further than this.
 const HAND_ANY = 1.4;
+// - and a plain dunk's (over the last of it, up at the rim) than this.
+const HAND_DUNK = 0.8;
+const PLAIN_DUNKS = new Set<AnimName>([
+	"dunk",
+	"dunkKnee",
+	"dunk1",
+	"dunk1Wing",
+]);
 const PLAIN = new Set<AnimName>(["layup", "layupHop", "powerLayup"]);
 // How much a man's pace in, against the filmed man's, counts beside that
 // (feet a second, for as much as a foot of the hands' way).
@@ -533,8 +640,9 @@ export const finishFor = (
 	pace: number,
 	draw: number,
 	kind?: typeof DUNK | typeof BLOCK | typeof LOB,
+	// (His keys for it, if not the move's own: a dunk off the one foot.)
+	own = ownKeysOf(anim),
 ): Film | undefined => {
-	const own = ownKeysOf(anim);
 	if (!own || ready.length === 0) {
 		return undefined;
 	}
@@ -543,9 +651,13 @@ export const finishFor = (
 		// (Any of them: there is the one way to go and get it.)
 		const all = ready.filter((fin) => fin.kind === kind);
 		const fin = all[Math.floor(draw * all.length)];
-		return fin && laidOver(fin, span, anim, own);
+		return fin && laidOver(fin, span, anim, own, kind === LOB);
 	}
-	const most = PLAIN.has(anim) ? HAND_ANY : HAND_OFF;
+	const most = PLAIN.has(anim)
+		? HAND_ANY
+		: PLAIN_DUNKS.has(anim)
+			? HAND_DUNK
+			: HAND_OFF;
 	const want = shapeOfOwn(anim, own, span, dunk);
 	const fits: [Finish, number][] = [];
 	let sum = 0;
@@ -559,7 +671,13 @@ export const finishFor = (
 			continue;
 		}
 		const s = shapeOfFilm(fin);
-		if (s.two !== want.two) {
+		if (
+			s.two !== want.two ||
+			(dunk &&
+				(s.both !== want.both ||
+					Math.hypot(s.way[0] - want.way[0], s.way[1] - want.way[1]) >
+						DUNK_WAY_OFF))
+		) {
 			continue;
 		}
 		let d = 0;
@@ -578,11 +696,13 @@ export const finishFor = (
 		fits.push([fin, odds]);
 		sum += odds;
 	}
-	let x = draw * sum;
+	// (A dunk as his move has it, as good as any of them: a few filmed ones
+	// are not every way men dunk.)
+	let x = draw * (dunk && fits.length > 0 ? sum * (1 + 1 / fits.length) : sum);
 	for (const [fin, odds] of fits) {
 		x -= odds;
 		if (x <= 0) {
-			return laidOver(fin, span, anim, own);
+			return laidOver(fin, span, anim, own, dunk);
 		}
 	}
 	return undefined;

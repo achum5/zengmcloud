@@ -182,6 +182,7 @@ import {
 	speedInto,
 } from "./evaluate.ts";
 import { dunkHeight } from "./dunkFlight.ts";
+import { dunkUp, goesOffOne, letGoBy, UP_G } from "./dunkUp.ts";
 import {
 	JUMPER_LIBRARY,
 	jumperAnim,
@@ -228,6 +229,9 @@ import {
 	poseAt,
 	fadeWith,
 	releaseAt,
+	type ActKeys,
+	dunkKeysOf,
+	keyedPose,
 	shotWith,
 	type ShotArms,
 	skeleton,
@@ -646,6 +650,9 @@ export type Act = {
 	// then) and laid in from up there - the same act, at the same moments:
 	// only the picture of it differs (see ARMS_LOBBED).
 	lobbed?: number;
+	// A dunk he goes up for off the one foot, as men on the run do (see
+	// dunkUp.ts) - the same act: only the picture of it differs.
+	oneFoot?: true;
 };
 // Something he says with an arm while the rest of him goes on with whatever
 // it is doing - running, sliding, dribbling: a point (at the man he has, or
@@ -2763,9 +2770,24 @@ const pokeHand = (mirrored: boolean): V3 => {
 	return mirrored ? sk.armL.end : sk.armR.end;
 };
 // A dunk, for a typical player (taller ones jump less to get there, shorter
-// ones more - see withBody): how high he gets (feet) - his hands well over
-// the rim.
-const DUNK_LEAP = RIM_Z + 1.45 - standingReach(bodyOf());
+// ones more - see withBody): how high he gets (feet) - his hands up over the
+// rim far enough to have the ball down through it, and no further.
+const DUNK_LEAP = RIM_Z + 1.4 - standingReach(bodyOf());
+// (And one of this height, inches.)
+const dunkLeapOf = (inches: number): number =>
+	DUNK_LEAP + standingReach(bodyOf()) - standingReach(bodyOf(inches));
+// (How high the ball is over the rim as he throws it down: over the iron on
+// its way, however he has his arms - both of them up with it reach less high
+// than the one, his shoulder up under it - so he gets up that much more or
+// less for it: see slamLeap.)
+const SLAM_OVER = 0.7;
+// (What takes him longer up there: something done with it before it goes down.)
+const SHOW_DUNKS = new Set<AnimName>([
+	"dunkPump",
+	"dunkPump1",
+	"windmill",
+	"tomahawk",
+]);
 // WHERE HIS HAND IS AS HE SLAMS IT. Every dunk goes up in the one hand
 // (see poses.ts gripOf), the ball out at the end of that arm - a foot and a
 // half out to that side of him, not straight out in front - so he goes up
@@ -2774,77 +2796,155 @@ const DUNK_LEAP = RIM_Z + 1.45 - standingReach(bodyOf());
 // rim, his arm up over it, not square to the middle of it with the ball
 // out over the glass.
 const SLAM_IN = 0.45;
-const slamHands = new Map<AnimName, V3>();
-const slamHand = (anim: AnimName, left: boolean): V3 => {
-	let v = slamHands.get(anim);
+// (Out of his hand and down into the ring, ms.)
+const SLAM_IN_MS = 40;
+const slamHands = new Map<ActKeys, V3>();
+const slamHand = (anim: AnimName, keys: ActKeys, left: boolean): V3 => {
+	let v = slamHands.get(keys);
 	if (!v) {
-		v = releaseAt(anim, DUNK_SLAM);
-		slamHands.set(anim, v);
+		v = holdBall(bodyOf(), keyedPose(keys, DUNK_SLAM), anim).ball;
+		slamHands.set(keys, v);
 	}
 	return left ? { ...v, s: -v.s } : v;
 };
+const slamLeap = (anim: AnimName, keys: ActKeys): number =>
+	RIM_Z + SLAM_OVER - slamHand(anim, keys, false).u;
 // The steps of his gather into a dunk, at the quickest (feet a second).
 const DUNK_STEPS_FTPS = 24;
-// A dunk, start to finish (ms), and through it: off the floor, at the top,
-// thrown down, and back on the floor. He gets up as fast as a man can -
-// his feet four feet and more off the floor, the most of half a second up
-// - and comes down the same: not popped up there and back in a quarter of
-// one. (The lob for an alley-oop meets him just short of the top.)
-const DUNK_MS = 1750;
+// (Gone straight on into them off his run in - see runsOnTo: from up to so
+// long before he gathers it, ms, looked at every so often; on his way in by
+// then, feet a second; and his pace over the way there no more than this off
+// one evened out from the one to the other, feet a second.)
+const RUNS_ON_FOR = 2000;
+const RUNS_ON_STEP = 50;
+const RUNS_ON_PACE = 3;
+const RUNS_ON_OFF = 3;
+// (Near enough: no further back for a better one.)
+const RUNS_ON_NEAR = 0.8;
+// A DUNK, AS FAR THROUGH IT AS ITS MOVE HAS HIM (see poses.ts): off the floor,
+// the ball up at the top, thrown down, his hands on the rim and all his weight
+// on them if he hangs on it (see HANG_GRIP), still hung, off it, and down on
+// the floor again. When each of those comes is his own, dunk by dunk: how long
+// he loads for it and how long he is on his way up to the rim, from the man and
+// how he comes in to it (see dunkUp.ts); and from the slam on, as below.
 const DUNK_OFF = 0.16;
 const DUNK_TOP = 0.4;
 const DUNK_SLAM = 0.445;
-// A dunk he does not hang on: the hit on the rim - or the hand that blocks
-// it - takes his way in from the top of his jump until this far through.
-const DUNK_HIT = 0.502;
-const DUNK_LANDS = 0.9;
-// A made one, hung on the rim (as far through his move): his hands on it
-// from the slam, all his weight on them by HANG_GRAB, held till HANG_HELD,
-// off it by HANG_OFF - and how high he is through it all. Held on only as
-// long as his swing on under it lets him (see dunkTravel): his hang
-// hurried through, all that comes after it sooner (see Act.clock).
 const HANG_GRAB = 0.502;
 const HANG_HELD = 0.651;
 const HANG_OFF = 0.72;
+const DUNK_LANDS = 0.9;
+// (ms: his hands on it from the slam, held up on them, down from there, and up
+// again out of his landing. Held on only as long as his swing on under it
+// lets him - see dunkTravel: his hang hurried through, all that comes after
+// it sooner.)
+const GRAB_MS = 100;
+const HELD_MS = 260;
+const DROP_MS = 400;
+const OUT_MS = 220;
 const HANG_GRIP: readonly (readonly [number, number])[] = [
 	[DUNK_SLAM, 0],
 	[HANG_GRAB, 1],
 	[HANG_HELD, 1],
 	[HANG_OFF, 0],
 ];
+// (How high he is through it: at the top of his jump as he throws it down; down
+// from there as he would come down anyway, his arms bent on the rim, until they
+// are out straight and it has him.)
+const HANG_TAKES = 0.56;
 const HANG_Z: readonly (readonly [number, number])[] = [
 	[0, 0],
 	[DUNK_OFF, 0],
-	[DUNK_TOP, DUNK_LEAP],
-	[DUNK_SLAM, DUNK_LEAP - 0.05],
-	[HANG_GRAB, DUNK_LEAP - 0.55],
-	[0.66, DUNK_LEAP - 0.68],
+	[DUNK_SLAM, DUNK_LEAP],
+	[HANG_GRAB, DUNK_LEAP - 0.2],
+	[HANG_TAKES, DUNK_LEAP - 0.62],
+	[HANG_HELD, DUNK_LEAP - 0.72],
 	[DUNK_LANDS, 0],
 	[1, 0],
 ];
+// (Up `leap` for it as he throws it down, that much of it still on him as his
+// hands get to the rim.)
+const GRABS_STILL = 0.6;
+const hangZ = (leap: number): [number, number][] =>
+	HANG_Z.map(([p, z]) => [
+		p,
+		z +
+			(p === DUNK_SLAM ? 1 : p === HANG_GRAB ? GRABS_STILL : 0) *
+				(leap - DUNK_LEAP),
+	]);
+// One he does not hang on - missed, or blocked: down from the top of it as
+// from any jump, his arms down out of it as he comes (as far through his move
+// by so much of his way down).
+const MISS_DOWN: readonly (readonly [number, number])[] = [
+	[HANG_GRAB, 0.25],
+	[HANG_OFF, 0.5],
+	[0.78, 0.7],
+	[DUNK_LANDS, 1],
+];
+const fallMs = (feet: number): number =>
+	1000 * Math.sqrt((2 * Math.max(0, feet)) / UP_G);
+// When each part of his move comes (ms from when he gathers it), a dunk he
+// `hangs` on or not, loaded for `loads` and `up` till it is thrown down.
+type DunkClock = readonly (readonly [number, number])[];
+const dunkClock = (
+	loads: number,
+	up: number,
+	hangs: boolean,
+	leap: number,
+): DunkClock => {
+	const slam = loads + up;
+	const lands = slam + fallMs(leap);
+	return [
+		[0, 0],
+		[DUNK_OFF, loads],
+		[DUNK_SLAM, slam],
+		...(hangs
+			? ([
+					[HANG_GRAB, slam + GRAB_MS],
+					[HANG_HELD, slam + GRAB_MS + HELD_MS],
+					[DUNK_LANDS, slam + GRAB_MS + HELD_MS + DROP_MS],
+					[1, slam + GRAB_MS + HELD_MS + DROP_MS + OUT_MS],
+				] as const)
+			: ([
+					...MISS_DOWN.map(([p, w]) => [p, slam + w * (lands - slam)] as const),
+					[1, lands + OUT_MS],
+				] as const)),
+	];
+};
+// (Through pairs of keys, straight between: from the `i` one of each to the
+// other.)
+const alongClock = (
+	keys: readonly (readonly [number, number])[],
+	x: number,
+	i: 0 | 1,
+): number => {
+	const j = i === 0 ? 1 : 0;
+	for (let k = 1; k < keys.length; k++) {
+		if (x <= keys[k]![i]) {
+			const a = keys[k - 1]!;
+			const b = keys[k]!;
+			const d = b[i] - a[i];
+			return d > 0 ? a[j] + ((b[j] - a[j]) * Math.max(0, x - a[i])) / d : b[j];
+		}
+	}
+	return keys.at(-1)![j];
+};
 // The quickest his hang goes by, as a share of its own time: his move
 // hurried through it, not skipped from one end of it to the other.
 const HANG_LEAST = 1 / 3;
+// Less of his weight on it than this, he doesn't hang on it at all: he throws
+// it down and goes on through, his hands down out of it with him.
+const HANG_WEIGHT = 0.35;
 // How far his swing on under the rim can pull his hands back off it (feet)
 // before they come off it: by then the arm on it is past where it can hold
 // his body (see evaluate's shortOfRim), and its last pull on him gives
 // back into his swing as he lets go - no snap.
 const HANG_PULL = 0.25;
-// A dunk he does not hang on, how high he is through it, and when he is
-// back on the floor (as far through his move) - and as much of his pace as
-// he keeps through the hit on the rim, or the hand that blocks it (the
-// missed dunks of 21 SportVU games: 7.3 ft/s as it left his hand, 5.8 a
-// third of a second on).
-const MISS_LANDS = 0.81;
+// A dunk he does not hang on: as much of his pace as he keeps through the hit
+// on the rim, or the hand that blocks it - over the first GRAB_MS after - (the
+// missed dunks of 21 SportVU games: 7.3 ft/s as it left his hand, 5.8 a third
+// of a second on).
 const MISS_KEEP = 0.8;
-const MISS_Z: readonly (readonly [number, number])[] = [
-	[0, 0],
-	[DUNK_OFF, 0],
-	[0.419, DUNK_LEAP],
-	[0.567, DUNK_LEAP - 0.8],
-	[MISS_LANDS, 0],
-	[1, 0],
-];
 // Kept out of the glass, round his head, and round a hand or an elbow up
 // there with it (feet, so much of a typical man's build - see bodyOf).
 const HEAD_R = 0.0693 * bodyOf().H;
@@ -6724,25 +6824,35 @@ class Director {
 		poster: boolean,
 		{
 			gather,
-			dur,
+			times,
+			keys,
 			top,
 			has,
 			lets,
 		}: {
 			gather: number;
-			dur: number;
+			times: DunkClock;
+			keys: ActKeys;
 			top: number;
 			has: number;
 			lets: number;
 		},
 	): {
-		clock?: [number, number][];
+		ms: number;
+		clock: [number, number][];
 		zKeys: [number, number][];
 		one: boolean;
 		grip: [number, number][];
 		path: { t: number; at: Pt; v: number }[];
+		// (How much of his weight the rim takes: see weightOf.)
+		weight: number;
 	} {
 		const body = bodyOf();
+		// (How far through his act he is by each part of his move, all of his
+		// hang in it - see dunkClock.)
+		const dur = times.at(-1)![1];
+		const full = times.map(([p, ms]) => [ms / dur, p] as [number, number]);
+		const shareOf = (p: number) => alongClock(full, p, 1);
 		const c = Math.cos(yaw);
 		const sn = Math.sin(yaw);
 		// (Off his body - forward, to his left - flat on the floor.)
@@ -6751,6 +6861,8 @@ class Director {
 			y: o.f * sn - o.s * c,
 		});
 		const ownOne = "oneArmRim" in ANIMS[anim];
+		const leap = slamLeap(anim, keys);
+		const heightsHung = hangZ(leap);
 		const room = (from: Pt) =>
 			Math.min(
 				floorAhead(from, way),
@@ -6777,7 +6889,7 @@ class Director {
 		const at = (o: V3): At => ({ ...flat(o), u: o.u });
 		for (let i = 0; i <= n; i++) {
 			const p = p0 + i * DUNK_STEP;
-			const q = poseAt(anim, p);
+			const q = keyedPose(keys, p);
 			const sk = skeleton(body, left ? mirrorPose(q) : q);
 			const hk = holdBall(body, q, anim, true, left).sk;
 			chests.push(sk.chest);
@@ -7000,12 +7112,29 @@ class Director {
 		};
 
 		if (!hang) {
-			const down = gather + dur * MISS_LANDS;
+			const zKeys: [number, number][] = [
+				[0, 0],
+				[shareOf(DUNK_OFF), 0],
+				[shareOf(DUNK_SLAM), leap],
+				[shareOf(DUNK_LANDS), 0],
+				[1, 0],
+			];
+			const down = gather + dur * shareOf(DUNK_LANDS);
 			const missRoom = (t: number) => {
 				const u = (t - gather) / dur;
-				return glassRoom(u, dunkHeight(MISS_Z, u), false, 0, under, holding(t));
+				return glassRoom(
+					alongClock(full, u, 0),
+					dunkHeight(zKeys, u),
+					false,
+					0,
+					under,
+					holding(t),
+				);
 			};
-			let hit = Math.max(0, Math.min(down, gather + dur * DUNK_HIT) - top);
+			let hit = Math.max(
+				0,
+				Math.min(down, gather + dur * shareOf(DUNK_SLAM) + GRAB_MS) - top,
+			);
 			const fall = (down - top - hit) / 1000;
 			const space = room(under);
 			// (Over the hit he slows evenly, so goes half of what he loses on
@@ -7033,40 +7162,33 @@ class Director {
 			});
 			const on = Math.max(down, top + hit);
 			return {
-				zKeys: MISS_Z.map(([p, z]) => [p, z]),
+				ms: dur,
+				clock: full,
+				zKeys,
 				one: false,
 				grip: [],
 				path: legs([top, top + hit, on], spot, speed(hit, after), on, way),
+				weight: 0,
 			};
 		}
 
-		const held = HANG_HELD - HANG_GRAB;
+		const held = shareOf(HANG_HELD) - shareOf(HANG_GRAB);
 		// (His move with the share `cut` of his hang left out, and back on
 		// the floor as far through his act as `lands`: all that comes after
 		// his hang as much sooner.)
 		const clockOf = (
 			cut: number,
-			lands = DUNK_LANDS - cut,
+			lands = shareOf(DUNK_LANDS) - cut,
 		): [number, number][] => [
-			[0, 0],
-			[HANG_GRAB, HANG_GRAB],
-			[HANG_HELD - cut, HANG_HELD],
+			...full.filter(([, p]) => p <= HANG_GRAB),
+			[shareOf(HANG_HELD) - cut, HANG_HELD],
 			[lands, DUNK_LANDS],
 			[1, 1],
 		];
-		const uOfWith =
-			(cut: number, lands = DUNK_LANDS - cut) =>
-			(p: number): number =>
-				p <= HANG_GRAB
-					? p
-					: p <= HANG_HELD
-						? HANG_GRAB + ((p - HANG_GRAB) * (held - cut)) / held
-						: p <= DUNK_LANDS
-							? HANG_HELD -
-								cut +
-								((p - HANG_HELD) * (lands - HANG_HELD + cut)) /
-									(DUNK_LANDS - HANG_HELD)
-							: lands + ((p - DUNK_LANDS) * (1 - lands)) / (1 - DUNK_LANDS);
+		const uOfWith = (cut: number, lands?: number) => {
+			const ck = clockOf(cut, lands);
+			return (p: number): number => alongClock(ck, p, 1);
+		};
 		// HOW HIGH HE IS THROUGH IT. Up off the floor he comes down as
 		// anything thrown up does, from the top of his jump - unless the rim
 		// takes his weight. Hung on it, all of his weight on his hands, he
@@ -7089,20 +7211,20 @@ class Director {
 			cut: number,
 			hung: boolean,
 		): { keys: [number, number][]; lands: number } => {
-			const keys = HANG_Z.map(
-				([p, z]) => [uOfWith(cut)(p), z] as [number, number],
-			);
+			const uOf = uOfWith(cut);
+			const keys = heightsHung.map(([p, z]) => [uOf(p), z] as [number, number]);
 			const w = hung ? 1 : weightOf(cut);
 			if (w >= 1) {
-				return { keys, lands: DUNK_LANDS - cut };
+				return { keys, lands: shareOf(DUNK_LANDS) - cut };
 			}
 			const s = dur / 1000;
+			const u0 = shareOf(DUNK_SLAM);
 			const at = (u: number) =>
 				w * dunkHeight(keys, u) +
-				(1 - w) * (DUNK_LEAP - (GRAVITY / 2) * ((u - DUNK_TOP) * s) ** 2);
+				(1 - w) * (leap - (UP_G / 2) * ((u - u0) * s) ** 2);
 			const du = DUNK_LOOK_MS / dur;
-			const out = keys.filter(([u]) => u <= DUNK_TOP);
-			let u = DUNK_TOP;
+			const out = keys.filter(([u]) => u <= u0);
+			let u = u0;
 			while (at(u + du) > 0) {
 				u += du;
 				out.push([u, at(u)]);
@@ -7123,19 +7245,10 @@ class Director {
 		};
 		const phaseWith = (cut: number, lands?: number) => {
 			const ck = clockOf(cut, lands);
-			return (u: number): number => {
-				for (let i = 1; i < ck.length; i++) {
-					const [u1, q1] = ck[i]!;
-					if (u <= u1) {
-						const [u0, q0] = ck[i - 1]!;
-						return u1 > u0 ? q0 + ((q1 - q0) * (u - u0)) / (u1 - u0) : q1;
-					}
-				}
-				return 1;
-			};
+			return (u: number): number => alongClock(ck, u, 0);
 		};
-		const slamT = Math.max(top, gather + dur * DUNK_SLAM);
-		const grabT = Math.max(slamT + 1, gather + dur * HANG_GRAB);
+		const slamT = Math.max(top, gather + dur * shareOf(DUNK_SLAM));
+		const grabT = Math.max(slamT + 1, gather + dur * shareOf(HANG_GRAB));
 		// His hang with the share `cut` of it left out, taken `off` his way in
 		// (see caught) - kept out of the glass (`glass`), his hands on the rim
 		// as his move has them or as `held` says, and as high as the rim
@@ -7214,13 +7327,14 @@ class Director {
 		// the one): as far as his arms are short of it then - in under it, up
 		// to it from off to the side or still short of it - but never back
 		// against the way he is going. That is the hang (see holds).
+		const grabZ = keyAt(heightsHung, HANG_GRAB);
 		const caught = [false, true].map((one) => {
 			const P = planWith(0, one, { x: 0, y: 0 }).spot(grabT);
 			const D = flat(
 				shortOfRim(
 					body,
 					{ chest: chestAt(HANG_GRAB) } as Skeleton,
-					{ ...P, z: dunkHeight(HANG_Z, HANG_GRAB), yaw },
+					{ ...P, z: grabZ, yaw },
 					rimAt,
 					one,
 					left,
@@ -7336,11 +7450,17 @@ class Director {
 		});
 		const grip = gripFor(plan);
 		const on = Math.max(plan.lands, top + plan.ramp);
+		// (Done with it DOWN_MS after he is back on the floor, however long he
+		// hung there: on to what he does next.)
+		const end = Math.min(dur, dur * plan.landU + DOWN_MS);
+		const shorter = (ks: [number, number][]): [number, number][] =>
+			ks.map(([u, x]) => [Math.min(1, (u * dur) / end), x]);
 		return {
-			...(cut > 0 ? { clock: clockOf(cut, plan.landU) } : {}),
-			zKeys: plan.keys,
+			ms: end,
+			clock: shorter(clockOf(cut, plan.landU)),
+			zKeys: shorter(plan.keys),
 			one: one && !ownOne,
-			grip,
+			grip: shorter(grip),
 			path: legs(
 				[top, slamT, grabT, top + plan.ramp, on],
 				plan.spot,
@@ -7348,6 +7468,7 @@ class Director {
 				on,
 				way,
 			),
+			weight: weightOf(cut),
 		};
 	}
 
@@ -9484,13 +9605,14 @@ class Director {
 			return undefined;
 		}
 		let release: number | undefined;
+		const by = letGoBy(this.track(shooter)?.acts ?? [], b.actionStart);
 		for (
 			let k = Math.max(0, lastT0(this.ball, b.actionStart - 2500));
 			k < this.ball.length;
 			k++
 		) {
 			const s = this.ball[k]!;
-			if (s.t0 > b.actionStart + 800) {
+			if (s.t0 > by) {
 				break;
 			}
 			if (
@@ -18945,7 +19067,12 @@ class Director {
 				: ms;
 		const flight = (x: number) =>
 			Math.max(700, 380 + dist(this.posAt(lobber, x), rim) * 20);
-		const lead = DUNK_MS * DUNK_CATCH + 60 - RELEASE_MS - OVERHEAD_WIND - 200;
+		const lead =
+			alongClock(this.dunkTimes(shooter, 0, "lob"), DUNK_CATCH, 0) +
+			60 -
+			RELEASE_MS -
+			OVERHEAD_WIND -
+			200;
 		this.cutFrom(shooter, cut);
 		let go = this.setOff(shooter, P, cut.tQ, -Infinity, speed, false);
 		const up = go.there - go.ms + gathered(go.ms) + lead;
@@ -19879,11 +20006,22 @@ class Director {
 		// A slam when the words say so: "throws it down", "blocked the dunk
 		// attempt", "blows the dunk".
 		const dunk = slam;
+		// (Off one foot on the run - not up for a lob, off a move on the block
+		// or straight back up with a board, both feet under him.)
+		const oneFoot =
+			dunk &&
+			lobber === undefined &&
+			!putback &&
+			postMove === undefined &&
+			goesOffOne(shooter, gather, this.paceInto(shooter, gather));
 		// The lob, timed to meet him at the top of his jump.
 		const caught =
 			lobber === undefined
 				? -Infinity
-				: gather + (dunk ? DUNK_MS * DUNK_CATCH : 760 * 0.45);
+				: gather +
+					(dunk
+						? alongClock(this.dunkTimes(shooter, 0, "lob"), DUNK_CATCH, 0)
+						: 760 * 0.45);
 		if (lobber !== undefined) {
 			const catchT = caught;
 			const flight = Math.max(
@@ -19911,7 +20049,6 @@ class Director {
 		const look = { x: rim.x, y: rim.y };
 
 		if (dunk) {
-			const dur = DUNK_MS;
 			// A made dunk hangs on the rim; one that is stuffed or rattles out
 			// comes straight back down.
 			const hang = plan.kind === "make";
@@ -19938,6 +20075,25 @@ class Director {
 					: plan.finish === "poster" && own === "dunkPump"
 						? "dunkPump1"
 						: own;
+			// How he goes up for it, and when each part of it comes.
+			const drawn = ownWay(anim, shooter, gather);
+			const keys = dunkKeysOf(drawn, oneFoot, hang);
+			const timesOf = (on: boolean) =>
+				this.dunkTimes(
+					shooter,
+					gather,
+					lobber !== undefined
+						? "lob"
+						: SHOW_DUNKS.has(anim)
+							? "show"
+							: "plain",
+					oneFoot,
+					on,
+					lobber !== undefined ? undefined : slamLeap(drawn, keys),
+				);
+			const times = timesOf(hang);
+			const comes = (p: number) => gather + alongClock(times, p, 0);
+			const slamAt = comes(DUNK_SLAM);
 			// He goes up in front of the rim, on the side he comes at it from
 			// (see dunkSide.ts) - where his run in has brought him from, not
 			// where he stands as he gathers it, a step from it and maybe
@@ -19961,7 +20117,7 @@ class Director {
 				-dir * back.x < Math.cos(SLAM_OWN_SIDE)
 					? !outsideRight
 					: this.shootsLeft(shooter, anim, gather, look);
-			const hand = slamHand(ownWay(anim, shooter, gather), left);
+			const hand = slamHand(drawn, keys, left);
 			const over = {
 				x: rim.x + back.x * (RIM_R - SLAM_IN),
 				y: rim.y + back.y * (RIM_R - SLAM_IN),
@@ -20003,10 +20159,7 @@ class Director {
 					d > 6 ? "run" : "slide",
 					-faceRim as 1 | -1,
 				);
-				const leap = blockLeap(
-					gather + DUNK_MS * DUNK_CATCH,
-					this.leap(victim, 2.3),
-				);
+				const leap = blockLeap(comes(DUNK_CATCH), this.leap(victim, 2.3));
 				this.act(victim, "block", leap.t0, leap.t1, {
 					face: -faceRim as 1 | -1,
 					look: { ...P1 },
@@ -20055,9 +20208,9 @@ class Director {
 						}),
 						this.clears.at(-1)!,
 					);
-					this.goBy(d, B, gather - 150, gather + 420, "run");
+					this.goBy(d, B, gather - 150, slamAt - 360, "run");
 					if (d === had) {
-						this.act(d, "hack", gather + 300, gather + 300 + HACK_MS, {
+						this.act(d, "hack", slamAt - 480, slamAt - 480 + HACK_MS, {
 							look: { x: rim.x, y: rim.y },
 							jump: HACK_JUMP,
 							...(this.leftToBall(B, shooter, under)
@@ -20090,30 +20243,23 @@ class Director {
 					const B = clampPt({ x: at.x + u.x * 2.6, y: at.y + u.y * 2.6 });
 					// (The man who fouls him gets there, from wherever he is -
 					// setting off in time to.)
+					const by = slamAt - 400;
 					let from = gather - 300;
 					for (let n = 0; andOne && n < 4; n++) {
 						const need =
 							runMs(dist(this.posAt(onHim, from), B), SPRINT, 0, BURST) + 60;
-						if (gather + 380 - from >= need) {
+						if (by - from >= need) {
 							break;
 						}
-						from = gather + 380 - need;
+						from = by - need;
 					}
 					if ((this.free.get(onHim) ?? 0) > from) {
 						this.cutShort(onHim, from);
 					}
-					const there = this.goBy(
-						onHim,
-						B,
-						from,
-						gather + 380,
-						"run",
-						undefined,
-						BURST,
-					);
-					if (there < gather + 700) {
+					const there = this.goBy(onHim, B, from, by, "run", undefined, BURST);
+					if (there < slamAt - 80) {
 						// (Up after it from behind him.)
-						const t0 = Math.max(there - 100, gather + 300);
+						const t0 = Math.max(there - 100, slamAt - 480);
 						this.act(onHim, "hack", t0, t0 + HACK_MS, {
 							look: { x: rim.x, y: rim.y },
 							jump: HACK_JUMP,
@@ -20137,11 +20283,12 @@ class Director {
 			// up to in the time carries him (DUNK_AIR at the most), never
 			// further out than he is: stood in close, he goes straight up.
 			const from = this.posOf(shooter);
-			const top =
-				gather +
-				60 +
-				Math.max(240, (dist(from, under) / SPRINT) * 1000, dur * DUNK_TOP - 60);
-			const tOff = Math.min(gather + dur * DUNK_OFF, top - 120);
+			const top = Math.max(
+				gather + 300,
+				gather + 60 + (dist(from, under) / SPRINT) * 1000,
+				slamAt,
+			);
+			const tOff = Math.min(comes(DUNK_OFF), top - 120);
 			const way = { x: -back.x, y: -back.y };
 			const out = Math.max(
 				0,
@@ -20172,47 +20319,75 @@ class Director {
 					: this.holder === shooter
 						? Number.NEGATIVE_INFINITY
 						: Number.POSITIVE_INFINITY;
-			const contact = Math.max(gather + dur * DUNK_TOP, caught + 100);
+			const contact = Math.max(comes(DUNK_TOP), caught + 100);
 			const blocked = plan.kind === "block" && plan.blocker !== undefined;
 			const lets = blocked
 				? contact - BLOCK_FLY_MS
 				: plan.kind === "miss"
-					? gather + dur * DUNK_SLAM - MISS_FLY_MS
-					: gather + dur * DUNK_SLAM;
-			const go = this.dunkTravel(
-				ownWay(anim, shooter, gather),
-				left,
-				hang,
-				under,
-				way,
-				facing,
-				rim,
-				rimAt,
-				v,
-				plan.finish === "poster",
-				{ gather, dur, top, has, lets },
-			);
-			this.act(shooter, anim, gather, gather + dur, {
+					? slamAt - MISS_FLY_MS
+					: slamAt;
+			const travel = (on: boolean) =>
+				this.dunkTravel(
+					drawn,
+					left,
+					on,
+					under,
+					way,
+					facing,
+					rim,
+					rimAt,
+					v,
+					plan.finish === "poster",
+					{
+						gather,
+						times: on === hang ? times : timesOf(on),
+						keys: on === hang ? keys : dunkKeysOf(drawn, oneFoot, on),
+						top,
+						has,
+						lets,
+					},
+				);
+			// (Coming in too fast for the rim to hold him, he throws it down
+			// and goes on through.)
+			const held = travel(hang);
+			const go = hang && held.weight < HANG_WEIGHT ? travel(false) : held;
+			this.act(shooter, anim, gather, gather + go.ms, {
 				face: faceRim,
 				hand: left ? "L" : "R",
 				look: slamLook,
 				zKeys: go.zKeys,
 				rim: {
 					at: rimAt,
-					grip: hang ? go.grip : [],
+					grip: go.grip,
 					...(go.one ? { one: true as const } : {}),
 				},
-				...(go.clock ? { clock: go.clock } : {}),
+				clock: go.clock,
+				...(oneFoot ? { oneFoot: true as const } : {}),
 			});
 			// (From further out than a gather's steps cover in the time, he
 			// sets off for it sooner - as soon as he is free to - not shot
 			// across the floor to it.)
-			const s0 = Math.max(
-				this.free.get(shooter) ?? -Infinity,
-				Math.min(gather + 60, tOff - (dist(from, T) / DUNK_STEPS_FTPS) * 1000),
-			);
+			// (Coming in on the run, his run goes on into his last strides -
+			// not pulled up at the spot he gathers it on and off again.)
+			const on =
+				!putback && postMove === undefined
+					? this.runsOnTo(shooter, T, gather, tOff, v)
+					: undefined;
+			if (on) {
+				this.cutShort(shooter, on.t);
+			}
+			const s0 =
+				on?.t ??
+				Math.max(
+					this.free.get(shooter) ?? -Infinity,
+					Math.min(
+						gather + 60,
+						tOff - (dist(from, T) / DUNK_STEPS_FTPS) * 1000,
+					),
+				);
 			this.carry(shooter, T, s0, Math.max(120, tOff - s0), "run", faceRim, {
 				onFrom: true,
+				...(on ? { v0: on.v } : {}),
 				v1: v,
 			});
 			this.carry(shooter, under, tOff, top - tOff, "run", faceRim, {
@@ -20276,20 +20451,20 @@ class Director {
 				target = { x: rim.x - dir * 1.4, y: 25, z: RIM_Z - 0.3 };
 			} else if (plan.kind === "miss") {
 				// Hammered off the back iron.
-				decided = gather + dur * DUNK_SLAM;
+				decided = slamAt;
 				arrive = decided;
 				target = { x: rim.x + dir * (RIM_R + 0.1), y: 25, z: RIM_Z + 0.25 };
 				this.fly(lets, decided, { pid: shooter }, target);
 			} else {
 				// Thrown down at the top of the slam.
-				decided = gather + dur * DUNK_SLAM;
+				decided = slamAt;
 				arrive = decided;
 				target = rimPt(team, 0.45);
 			}
 			// (Whoever of theirs is right there goes up with him - see wallUp.
 			// Not round a man dunked on: the room there is cleared.)
 			if (plan.finish !== "poster" && plan.kind !== "block") {
-				this.walls.push({ shooter, release: gather + dur * 0.35 });
+				this.walls.push({ shooter, release: slamAt - 165 });
 			}
 		} else {
 			// "Tips it in": a one-handed tap at the top of the jump.
@@ -22557,6 +22732,65 @@ class Director {
 				hash01(shooter * 41 + 13, at),
 			],
 		});
+	}
+
+	// RUN STRAIGHT ON INTO IT: from when on his run in to where he gathers it,
+	// at t, he can go straight on to `T` instead, there at tOff going `v1` - at
+	// the pace he has then, eased evenly onto that one - and that pace. (None:
+	// he is not coming in on the run, or not from where that would have him
+	// there in time.)
+	private runsOnTo(
+		pid: number,
+		T: Pt,
+		t: number,
+		tOff: number,
+		v1: number,
+	): { t: number; v: number } | undefined {
+		let best: { t: number; v: number } | undefined;
+		let least = RUNS_ON_OFF;
+		for (let k = t - RUNS_ON_STEP; k >= t - RUNS_ON_FOR; k -= RUNS_ON_STEP) {
+			const P = this.posAt(pid, k, false, true);
+			const v =
+				dist(this.posAt(pid, k - RUNS_ON_STEP, false, true), P) /
+				(RUNS_ON_STEP / 1000);
+			if (v < RUNS_ON_PACE) {
+				continue;
+			}
+			const off = Math.abs(dist(P, T) / ((tOff - k) / 1000) - (v + v1) / 2);
+			if (off < least) {
+				least = off;
+				best = { t: k, v };
+			}
+			if (off < RUNS_ON_NEAR) {
+				break;
+			}
+		}
+		return best;
+	}
+
+	// When each part of his dunk comes, gathered at t (see dunkUp.ts) - one
+	// thrown up to him the same whenever he goes up for it: the lob is timed
+	// to it before he has set off.
+	private dunkTimes(
+		shooter: number,
+		t: number,
+		how: "plain" | "show" | "lob",
+		one = false,
+		hangs = true,
+		leap = DUNK_LEAP,
+	): DunkClock {
+		const lob = how === "lob";
+		const at = lob ? 0 : Math.round(t);
+		const { loads, up } = dunkUp({
+			one,
+			show: how === "show",
+			lob,
+			pace: lob ? 0 : this.paceInto(shooter, t),
+			needs:
+				dunkLeapOf(inchesOf(this.rated.get(shooter)?.hgt)) + leap - DUNK_LEAP,
+			draw: [hash01(shooter * 43 + 17, at), hash01(shooter * 47 + 19, at)],
+		});
+		return dunkClock(loads, up, hangs, leap);
 	}
 
 	private layupFor(shooter: number, t: number, plan: ShotPlan): FinishName {
@@ -26478,11 +26712,12 @@ class Director {
 		}
 		const dir = attackDir(team);
 		if (kind === "make") {
-			const top = rimPt(team, 0.35);
+			// (Slammed, straight down through it out of his hand.)
+			const top = rimPt(team, shot.dunk ? 0.1 : 0.35);
 			const under = rimPt(team, -2.3);
 			if (shot.dunk) {
-				this.fly(at, at + 70, { pid: shot.pid }, top);
-				this.effect("dunk", at + 50, {
+				this.fly(at, at + SLAM_IN_MS, { pid: shot.pid }, top);
+				this.effect("dunk", at + SLAM_IN_MS - 20, {
 					rim: attacks(team),
 					big:
 						shot.finish === "poster" ||
@@ -26490,7 +26725,7 @@ class Director {
 						typeof e.pidFoul === "number",
 				});
 			}
-			const t0 = shot.dunk ? at + 70 : at;
+			const t0 = shot.dunk ? at + SLAM_IN_MS : at;
 			let settle = clampPt({
 				x: rim.x - dir * this.rand(1.5, 4),
 				y: 25 + this.rand(-3, 3),
