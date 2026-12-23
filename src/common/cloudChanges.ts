@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2078,
+		n: 2079,
 		date: "2026-12-23",
 		text: "Players in 3D games now play by the rules: no more taking the ball back over half court, stepping out of bounds with it, double dribbles, standing in the lane too long or throwing the ball in from on the court. When somebody does break a rule, it's in the play-by-play.",
+	},
+	{
+		n: 2078,
+		date: "2026-12-23",
+		text: "3D players holding the ball keep their balance. A player on his pivot foot used to lean way over to one side with nothing under him and never fall. Now his weight has to be held up by where his feet are as he pivots, jabs and pump fakes, and his free foot comes down a real stance away from his pivot foot.",
 	},
 	{
 		n: 2077,

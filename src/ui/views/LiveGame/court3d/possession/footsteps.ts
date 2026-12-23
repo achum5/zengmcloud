@@ -692,7 +692,9 @@ export const gatherRate = (
 const GATHER_HANG = 260;
 // (A free foot no further than this from where it would step to stays
 // where it is, feet.)
-const PIVOT_STAY = 0.15;
+// (His weight goes over to them that much - see moves/footing.ts - sooner than
+// he shuffles it out and in after him.)
+const PIVOT_STAY = 0.4;
 
 // INSIDE: the ball his, a foot on the line is out of bounds (Rule 8 II) - so
 // along a line or in the corner he sets it down in from it, all of his shoe:
@@ -2937,20 +2939,30 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						);
 					} else {
 						// The free foot, set so his hips are over the middle of the
-						// two - and, near enough there already and not turned off,
-						// left there.
+						// two, and as far off the other as he stands, on its own side
+						// of it: a base to hold it on, his weight over near the pivot
+						// foot or on past it, never the one right up against the other
+						// - and, near enough there already and not turned off, left
+						// there.
 						foot = pivot === 0 ? 1 : 0;
 						const P = pivot === 0 ? R : L;
 						const F = pivot === 0 ? L : R;
 						const c1 = posAt(land);
+						const on = { x: 2 * c1.x - P.x, y: 2 * c1.y - P.y };
+						const r = rightAt(land, "stand");
+						const ahead = (on.x - P.x) * r.y - (on.y - P.y) * r.x;
+						const base = 2 * spreadOf(land, "stand");
 						at = offPivot(
 							foot,
 							keepSide(
 								foot,
-								{ x: 2 * c1.x - P.x, y: 2 * c1.y - P.y },
+								on,
 								P,
-								rightAt(land, "stand"),
-								SIDE_LEAST * scale,
+								r,
+								Math.max(
+									SIDE_LEAST * scale,
+									Math.sqrt(Math.max(0, base * base - ahead * ahead)),
+								),
 							),
 							t,
 						);
