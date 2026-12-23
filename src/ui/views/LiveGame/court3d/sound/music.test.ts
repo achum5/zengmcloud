@@ -39,8 +39,31 @@ describe("game sound: the building's music", () => {
 		}
 		assert.isAbove(road, 20);
 		assert.isAbove(home, 20);
-		// (Not wall to wall: about a third of a broadcast's play.)
-		assert.isBelow((road + home) / samples.length, 0.45);
+		// (Most of it, but not wall to wall.)
+		assert.isAbove((road + home) / samples.length, 0.2);
+		assert.isBelow((road + home) / samples.length, 0.7);
+	});
+
+	test("in again once a miss comes back to them", () => {
+		const { flights } = crowdOf(tl);
+		let again = 0;
+		let kept = 0;
+		for (const [k, f] of flights.entries()) {
+			const next = flights[k + 1];
+			if (f.made || f.free || next?.team !== f.team || next.free) {
+				continue;
+			}
+			if (next.t0 - f.t1 < 5000) {
+				continue;
+			}
+			kept++;
+			const m = musicAt(tl, next.t0 - 100);
+			again +=
+				m.musicOffense + m.musicDefense + m.chantDefense + m.musicSting > 0
+					? 1
+					: 0;
+		}
+		assert.isTrue(kept === 0 || again > 0);
 	});
 
 	test("cut as the shot goes up", () => {
