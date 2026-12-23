@@ -385,4 +385,10 @@ test("a ring round the floor isn't drawn between it and a camera over it", async
 	assert.isFalse(boardInTheWay(from(47, 60, 85), ring));
 	assert.isFalse(boardInTheWay(from(47, 160, 85, [47, -40, 90]), ring));
 	assert.isFalse(boardInTheWay(from(47, 160, 85), cube));
+	// (On the end walls, and over the corners: drawn from anywhere.)
+	for (const style of ["wall", "gable", "corners", "wrap"] as const) {
+		const board = await load(style);
+		assert.isFalse(boardInTheWay(from(-35, 100, 90), board), style);
+		assert.isFalse(boardInTheWay(from(47, 230, 90), board), style);
+	}
 });
