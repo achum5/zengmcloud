@@ -42,6 +42,8 @@ export const courtInputOf = (
 			gameOver: boxScore?.gameOver,
 			won: boxScore?.won,
 			teams: boxScore?.teams,
+			season: boxScore?.season,
+			nationalTitle: boxScore?.nationalTitle,
 		}),
 		// (Staged the way the device that simmed it stages a game, as the
 		// court does - see switches.ts.)

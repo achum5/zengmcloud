@@ -4803,3 +4803,382 @@ MINNESOTA = {
 
 
 ARENAS["minnesota"] = MINNESOTA
+
+
+# INDIANA - Gainbridge Fieldhouse (opened November 1999, made over 2020-22):
+# an octagon, one long flat across each corner, under a barrel roof whose
+# green trusses run the length of the court and come down on piers in the
+# ends' upper rows; tall windows over the last rows along both sides. Off 61
+# seat views (their plan and heights agree with the maker's 1,000 ft of ribbon
+# board and with two photos solved from the court's lines), the left end's
+# terraces, the floor and the board off the photos (they are newer),
+# 2026-12-23.
+_IND_FACETS = [(60.9, 43.9), (76.9, 27.9)]
+_IND_B = [_facet_c(_IND_FACETS, 10.0, i) for i in range(2)]
+_IND_0, _IND_1 = C(_IND_B[0]), C(_IND_B[1])  # a corner's two bends: a side's end, an end's
+_IND_LOW = {"front": 18.9, "rd": 2.88, "rows": 16, "z0": 1.8, "rises": [(1, 0.72), (6, 0.83), (11, 0.95)]}
+_IND_MID = {"front": 64.9, "rd": 2.93, "rows": 12, "z0": 29.4, "rise": (1.075, 0.0)}
+_IND_UP = {"front": 103.8, "rd": 2.936, "rows": 22, "z0": 62.1, "rise": (2.043, 0.0)}
+_IND_MATS = ("slab", "riserL", "concreteL")
+_IND_RING = ("from", "fl", _IND_1, "nl", _IND_1)  # all round but the left end
+_IND_LEFT = ("from", "nl", _IND_1, "fl", _IND_1)
+_IND_RIGHT = ("from", "fr", _IND_1, "nr", _IND_1)
+_IND_BACK = _IND_UP["front"] + 22 * _IND_UP["rd"]
+_IND_ENDB = _IND_UP["front"] + 11 * _IND_UP["rd"]
+
+
+def _ind_b(i, ft, D):
+    # So many feet from bend i toward the side, at D.
+    return ("C", _IND_B[i], D, ft)
+
+
+def _ind_z(dk, r):
+    # Row r's tread.
+    if "rise" in dk:
+        return dk["z0"] + r * dk["rise"][0]
+    return dk["z0"] + sum([h for r0, h in dk["rises"] if r0 <= j][-1] for j in range(1, r + 1))
+
+
+def _ind_low():
+    f, back = 18.9, 18.9 + 16 * 2.88
+    way = {"door": 7.2, "sign": 2.0, "signMat": "ribbon", "lip": 0.5, "stairW": 3.4, "exit": False}
+    return {
+        "span": ("ring",), **_IND_LOW, "kind": "lower", "seatW": 1.75, "mats": _IND_MATS, "wall": "riserL", "accent": "panel", "wayMat": "panel", "lip": 0.2,
+        "aisles": [
+            {"at": S(18.8), "rows": (0, 4)}, {"at": S(18.8), "rows": (8, 16)},
+            {"at": S(66.5), "rows": (8, 16), "only": ("fr", "nr")},
+            {"at": [(f, _ind_b(0, 2.6, f)), (back, _ind_b(0, 2.6, back))], "rows": (0, 16), "only": ("fl", "nl")},
+            {"at": [(f, _ind_b(0, 2.6, f)), (back, _ind_b(0, 2.6, back))], "rows": (0, 9), "only": ("fr", "nr")},
+            {"at": E(18.5), "only": ("fr", "nr")},
+            {"at": E(0), "only": ("fl", "nl")},
+            {"at": [(f, _ind_b(1, -2.6, f)), (back, _ind_b(1, -2.6, back))], "only": ("fl", "nl")},
+            {"at": F(13.0, 50.0), "rows": (4, 16), "only": ("fr", "nr")}, {"at": F(-10.6, 50.0), "rows": (5, 16), "only": ("fr", "nr")},
+        ],
+        "ways": [
+            {"at": [S(18.8)], "w": 5.0, "rows": (4, 8), **way},
+            # The big one at the right of each side, open from the floor.
+            {"at": [S(49.3)], "w": 10.5, "rows": (0, 8), "only": ("fr", "nr"), "foot": 0.05, **{**way, "door": 9.0, "stairs": (), "h0": 1.6, "h1": 2.0}},
+            {"at": [E(0)], "w": 11.5, "rows": (0, 7), "only": ("fr", "nr"), "foot": 0.05, **{**way, "door": 8.6, "stairs": (), "h0": 1.6, "h1": 2.0}},
+        ],
+        "pens": [
+            {"from": S(33.0), "to": S(43.7), "rows": (0, 2), "only": ("fr", "nr"), "wall": "panel", "z": 3.2, "lip": 0.5},
+            # A dark platform in the right end's last rows.
+            {"from": E(8.0), "to": E(0.0), "rows": (11, 16), "only": ("fr", "nr"), "wall": "riserL", "z": _ind_z(_IND_LOW, 12), "lip": 0.5},
+        ],
+        # The left corners, open to the floor: rows go on over the way in.
+        "cuts": [
+            {"q": "fl", "rows": (0, 7), "a": [(f, _IND_1), (39.1, F(-6.0, 39.1))], "b": [(f, _IND_0), (39.1, F(7.0, 39.1))], "open": 9.0},
+            {"q": "nl", "rows": (0, 11), "a": [(f, _IND_0), (50.6, F(12.0, 50.6))], "b": [(f, _IND_1), (50.6, F(-7.0, 50.6))], "open": 11.4},
+        ],
+    }
+
+
+def _ind_mid():
+    way = {"door": 7.0, "sign": 1.4, "signMat": "panel", "lip": 0.6, "stairW": 3.2, "exit": True}
+    return {
+        "span": _IND_RING, **_IND_MID, "kind": "bal", "seatW": 1.75, "mats": _IND_MATS, "wall": "panel", "accent": "panel", "wayMat": "panel", "foot": 27.6, "lip": 0.5, "rail": 1.6,
+        "aisles": [
+            S(55.0), {"at": S(19.0), "only": ("fl", "fr")}, {"at": S(23.5), "only": ("nl", "nr")},
+            {"at": S(73.0), "rows": (8, 12), "only": ("fr", "nr")},
+            {"at": [(64.9, _ind_b(0, 2.6, 64.9)), (100.0, _ind_b(0, 2.6, 100.0))], "only": ("fl", "nl")},
+            {"at": [(64.9, _ind_b(1, 3.0, 64.9)), (100.0, _ind_b(1, 3.0, 100.0))], "only": ("fl", "nl")},
+            {"at": F(0, 80.0), "only": ("fl", "nl")},
+            {"at": F(-1.4, 82.0), "rows": (9, 12), "only": ("fr", "nr")},
+            {"at": [(64.9, _ind_b(1, 2.6, 64.9)), (100.0, _ind_b(1, 2.6, 100.0))], "only": ("fr", "nr")},
+            {"at": E(17.3), "rows": (0, 10), "only": ("fr", "nr")},
+        ],
+        "ways": [
+            {"at": [F(-1.4, 82.0)], "w": 7.0, "rows": (3, 9), "only": ("fr", "nr"), **way},
+            {"at": [E(44.0)], "w": 7.0, "rows": (1, 8), "only": ("fr", "nr"), **way},
+        ],
+        "pens": [
+            {"from": S(60.5), "to": S(86.0), "rows": (0, 8), "only": ("fr", "nr"), "wall": "riserL", "lip": 0.8},
+            {"from": S(21.0), "to": S(0.0), "rows": (0, 6), "only": ("nl", "nr"), "wall": "panel", "lip": 0.8},
+        ],
+        "gaps": [("end", E(14.9), "right")],
+        "late": [(("corner", F(-7.0, 68.0), F(9.0, 68.0), "fr", "nr"), 2)],
+        "short": [(_IND_RIGHT, 10)],
+    }
+
+
+def _ind_up():
+    f = _IND_UP["front"]
+    way = {"door": 7.2, "sign": 1.2, "signMat": "panel", "lip": 0.6, "stairW": 3.4, "exit": True}
+    pen = {"rows": (1, 4), "wall": "panel", "lip": 0.6}
+    return {
+        "span": ("ring",), **_IND_UP, "kind": "upper", "seatW": 1.75, "mats": _IND_MATS, "wall": "panel", "accent": "panel", "wayMat": "panel", "foot": 61.9, "lip": 0.4, "rail": 2.2,
+        "aisles": [
+            *({"at": s, "rows": (6, 22)} for s in (S(0), S(44.0), S(93.0))),
+            {"at": F(0, 114.0), "rows": (6, 22)}, {"at": F(37.5, 114.0), "rows": (6, 22)}, {"at": F(-37.5, 114.0), "rows": (6, 22)},
+            {"at": E(0), "rows": (6, 11)}, {"at": E(45.0), "rows": (6, 11)},
+            {"at": [(f, _ind_b(0, -2.6, f)), (_IND_BACK, _ind_b(0, -2.6, _IND_BACK))], "rows": (6, 22)},
+        ],
+        "ways": [
+            {"at": [S(0), S(44.0), S(93.0)], "w": 6.0, "rows": (1, 6), **way},
+            {"at": [E(0), E(45.0)], "w": 6.0, "rows": (1, 6), **way},
+            {"at": [F(0, 114.0), F(37.5, 114.0), F(-37.5, 114.0)], "w": 6.0, "rows": (1, 6), **way},
+        ],
+        "pens": [
+            {"from": S(6.5), "to": S(37.5), "only": ("fl", "nl", "nr"), **pen},
+            {"from": E(6.5), "to": E(38.5), **pen},
+            {"from": F(7.0, 111.0), "to": F(30.5, 111.0), "only": ("fl", "nl", "nr"), **pen},
+            {"from": F(-30.5, 111.0), "to": F(-7.0, 111.0), "only": ("fl", "fr", "nr"), **pen},
+        ],
+        # A straight wall across each corner cuts its last rows, the ends' stop
+        # under the roof.
+        "short": [
+            (("from", "fr", _IND_1, "nr", _IND_1), 11), (("from", "nl", _IND_1, "fl", _IND_1), 11),
+            (("corner", S(70.0), _IND_0, "nl"), 20),
+        ],
+        "cuts": [
+            {"q": q, "rows": (11, 22), **dict(zip(("a", "b") if q in ("fr", "nl") else ("b", "a"), ([(D, F(_ind_wall(D), D)) for D in (_IND_ENDB, 163.3, _IND_BACK)], [(_IND_ENDB, _IND_1), (_IND_BACK, _IND_1)])))}
+            for q in QUARTERS_
+        ],
+    }
+
+
+def _ind_wall(D):
+    # Where the wall across a corner is, so far out: feet along its flat.
+    return min(-57.3 + (D - 135.7) * 4.84, 68.0)
+
+
+def _ind_corner_walls():
+    out = []
+    n = 9
+    for q in QUARTERS_:
+        for i in range(n):
+            Da, Db = (135.7 + 27.6 * t / n for t in (i, i + 1))
+            row = lambda D: _ind_z(_IND_UP, (D - _IND_UP["front"]) / _IND_UP["rd"])
+            # (The roof over it, there.)
+            up = lambda D: 158.0 - 70.0 * ((192.0 - (D - 135.7) / 27.6 * 75.0) / 190.0) ** 2
+            for m, z in (("plaster", lambda D: (row(D) - 3.0, row(D) + 6.0)), ("black", lambda D: (row(D) + 6.0, up(D)))):
+                a, b = z(Da), z(Db)
+                if m == "black" and b[1] - b[0] < 0.5:
+                    continue
+                out.append({"from": (F(_ind_wall(Da), Da), Da), "to": (F(_ind_wall(Db), Db), Db), "z": ((a[0], max(a)), (b[0], max(b))), "mat": m, "only": (q,)})
+    return out
+
+
+def _ind_tunnels():
+    """The two ways out to the floor at the left corners: their walls, on in
+    under the rows, what's lit at their ends."""
+    f = 18.9
+    out = {"slants": [], "strips": []}
+    for q, D, e, s, h in (("fl", 39.1, -6.0, 7.0, 9.0), ("nl", 50.6, -7.0, 12.0, 11.4)):
+        n = 3
+        for st0, v in ((_IND_1, e), (_IND_0, s)):
+            for i in range(n):
+                # (Along the cut's line, up with the rows beside it.)
+                half = 0.4142 * (f - 18.9) + 11.3
+                w = lambda t: (-half if v == e else half) + (v - (-half if v == e else half)) * t
+                Da, Db = f + (D - f) * i / n, f + (D - f) * (i + 1) / n
+                r = lambda D_: _ind_z(_IND_LOW, int((D_ - f) / 2.88 + 0.01)) + 1.6
+                out["slants"].append({"from": (F(w(i / n), Da), Da), "to": (F(w((i + 1) / n), Db), Db), "z": ((0.0, r(Da)), (0.0, r(Db - 0.1))), "mat": "panel", "rail": 2.4, "only": (q,)})
+            out["slants"].append({"from": (F(v, D), D), "to": (F(v, D + 22.0), D + 22.0), "z": (0.0, h), "mat": "tunnelWall", "only": (q,)})
+        sp = ("corner", F(e, D), F(s, D), q)
+        out["strips"] += [
+            {"span": ("corner", _IND_1, _IND_0, q), "mat": "tunnelFloor", "pts": [(f, 0.02), (D, 0.02)]},
+            {"span": sp, "mat": "tunnelFloor", "pts": [(D, 0.02), (D + 22.0, 0.02)]},
+            {"span": sp, "mat": "suiteCeil", "pts": [(D, h), (D + 22.0, h)]},
+            {"span": sp, "mat": "tunnelWall", "pts": [(D + 22.0, 0.0), (D + 22.0, h)]},
+        ]
+    return out
+
+
+_IND_T = _ind_tunnels()
+_IND_TIERS = [(92.0, 43.7), (98.0, 47.4), (104.0, 51.9)]  # the left end's table boxes: where each is, how high
+
+
+def _ind_left():
+    """The left end over the lower suites: three rows, a standing terrace, the
+    bar behind it; over that the table boxes, step by step."""
+    e = lambda a, D=80.0: ("end", E(a, D), "left")
+    out = [
+        {"span": _IND_LEFT, "mat": "slab", "pts": [(73.7, 31.2), (76.0, 31.2), (76.0, 33.4), (98.0, 33.4)]},
+        {"span": _IND_LEFT, "mat": "panel", "pts": [(75.9, 31.0), (75.9, 33.6)]},
+        {"span": _IND_LEFT, "mat": "slab", "pts": [(76.6, 33.4), (76.1, 33.4)], "rail": 3.4},
+        # (A solid wall behind the near half's rows.)
+        {"span": ("from", "nl", E(44.0, 74.0), "nl", E(2.0, 74.0)), "mat": "panel", "pts": [(73.9, 31.0), (73.9, 33.6), (74.4, 33.6), (74.4, 31.2)]},
+        # The bar, its back wall lit, the slats beside it.
+        {"span": _IND_LEFT, "mat": "cream", "pts": [(98.0, 33.4), (98.0, 41.6)]},
+        {"span": _IND_LEFT, "mat": "cream", "pts": [(98.0, 41.6), (91.0, 41.6)]},
+        {"span": _IND_LEFT, "mat": "concourse", "pts": [(97.9, 37.4), (97.9, 39.6)], "gaps": [("at", E(8.0, 98.0), 16.0, "fl")]},
+        *(
+            {"span": ("from", q, E(a, 90.0), q, E(b, 90.0)), "mat": m, "pts": p}
+            for q, a, b in (("fl", 24.0, 50.0), ("nl", 52.0, 26.0))
+            for m, p in (("panel", [(90.0, 33.4), (90.0, 36.8)]), ("counterTop", [(89.4, 36.8), (92.0, 36.8)]))
+        ),
+        {"span": ("from", "nl", E(5.0, 92.0), "fl", E(17.0, 92.0)), "mat": "boxFront", "pts": [(92.0, 33.4), (92.0, 41.6)]},
+        # The boxes' slab.
+        {"span": _IND_LEFT, "mat": "boxFront", "pts": [(91.4, 41.6), (91.4, 46.4), (92.0, 46.4), (92.0, 43.7)]},
+        *({"span": e(54.0, D), "mat": "boxFront", "pts": [(D - 0.3, z0), (D - 0.3, z + 2.8), (D + 0.3, z + 2.8), (D + 0.3, z)], "gaps": [("at", E(v, D), 2.2, q) for q, v in (("fl", 38.0), ("fl", 12.0), ("nl", 12.0), ("nl", 38.0))]} for (_, z0), (D, z) in zip(_IND_TIERS, _IND_TIERS[1:])),
+        {"span": _IND_LEFT, "mat": "slab", "pts": [(107.0, 51.9), (120.0, 51.9)]},
+        {"span": _IND_LEFT, "mat": "suiteWall", "pts": [(120.0, 51.9), (120.0, 58.6)]},
+        {"span": _IND_LEFT, "mat": "cream", "pts": [(120.0, 58.6), (102.0, 58.6)]},
+    ]
+    # Its stairs, each step's edge lit.
+    for q, v in (("fl", 38.0), ("fl", 12.0), ("nl", 12.0), ("nl", 38.0)):
+        for (_, za), (Db, zb) in zip(_IND_TIERS, _IND_TIERS[1:]):
+            n = 5
+            for i in range(n):
+                D, z, dz = Db - 3.6 + 3.6 * i / n, za + (zb - za) * i / n, (zb - za) / n
+                sp = ("at", E(v, Db), 2.0, q)
+                out += [{"span": sp, "mat": "woodLight", "pts": [(D, z), (D, z + dz)]}, {"span": sp, "mat": "boxFront", "pts": [(D, z + dz), (D + 3.6 / n, z + dz)]}]
+    return out
+
+
+def _ind_floor():
+    """The chairs on the floor: behind the baskets back to the fence, and two
+    rows on steps along each side (the game's own are in front of them)."""
+    mats = ("riserL", "riser")
+    out = [
+        {"at": (47.0, 59.2), "face": 270, "w": 108.0, "rows": 2, "pitch": 2.85, "z0": 0.9, "rise": 0.8, "aisles": (-18.8, 18.8), "aisleW": 3.6, "mats": mats},
+        {"at": (47.0, -12.2), "face": 90, "w": 108.0, "rows": 2, "pitch": 2.7, "z0": 0.7, "rise": 0.7, "aisles": (-18.8, 18.8), "aisleW": 3.6, "mats": mats},
+    ]
+    for sg in (-1, 1):
+        for y in (-15.4, 15.4):
+            out.append({"at": (47.0 + sg * 59.4, 25.0 + y), "face": 0 if sg < 0 else 180, "w": 21.0, "rows": 4, "pitch": 2.9, "z0": 1.1, "rise": 0.3, "mats": mats})
+    return out
+
+
+def _ind_fence():
+    """What stands along the front of the lower rows: a fence of gray panels
+    along the sides and round the right end, open rails at the left's."""
+    out = []
+    for sp in (("fl", _IND_0, "fr", S(33.0)), ("fr", S(54.8), "fr", E(6.0)), ("nr", E(6.0), "nr", S(54.8)), ("nr", S(33.0), "nl", _IND_0)):
+        sp = ("from", *sp)
+        out += [
+            {"span": sp, "mat": "steel", "pts": [(18.7, 1.7), (18.7, 4.5), (19.0, 4.5), (19.0, 1.9)]},
+            {"span": sp, "mat": "riserL", "pts": [(18.66, 2.0), (18.66, 2.2)]},
+        ]
+    out.append({"span": ("end", E(27.9), "left"), "mat": "slab", "pts": [(19.0, 2.0), (18.9, 2.0)], "rail": 2.6})
+    return out
+
+
+INDIANA = {
+    "SIDE_BACK": 18.9,
+    "END_BACK": 29.9,
+    "RC": 10.0,
+    "FACETS": _IND_FACETS,
+    "WALL": "plain",
+    "SEAT": "#1b1c1f",
+    "TRIM": "#002d62",
+    "PLASTER": "#7d7972",
+    "PANEL": "#8d8981",
+    "COLUMN": "#857a6c",
+    "SUITE_WALL": "#574f47",
+    "BOX_FRONT": "#37383b",
+    "BRICK": "#7d5a4a",
+    "SLATS": "#6a5038",
+    "WOOD_LIGHT": "#8f7152",
+    "SLAB": "#5d5b57",
+    "RISER_L": "#45443f",
+    "STEPS": "#96928a",
+    "CREAM": "#a89880",
+    "GREEN": "#1f4a38",
+    "STEEL": "#8b8a84",
+    "CEIL": "#a9a79f",
+    "ROOF_Z": 158.0,
+    "ROOF_ARCH": (70.0, 0.0),
+    "ROOF_WASH": 0.5,
+    # Its trusses along the court, so far either side of the middle; the sails
+    # between the purlins, out to `sails` from it and none over the board
+    # (`open`: along, across); the windows (half as wide, how far out, their
+    # sills).
+    "VAULT": {"at": (22.7, 68.0, 113.5, 159.0), "depth": 10.5, "bay": 12.4, "sails": 124.0, "open": (24.8, 22.7), "end": 197.0, "feet": 178.0, "window": (112.0, 197.0, 108.4)},
+    "CATWALK": [(-53.0, 147.0, -36.0, 86.0), (-53.0, 147.0, -87.0, 137.0)],
+    "CATWALK_SIDES": True,
+    "CATWALK_Z": 114.0,
+    "CATWALK_MAT": "boxFront",
+    "SPEAKERS": False,
+    # The brick over the right end's rows, lit from up under its trusses.
+    "WASHES": [((170.0, y, 98.0), (199.4, y, 43.0), (34.0, 3.0), 30000.0) for y in (-14.0, 64.0)],
+    # Titles along the far side, the retired numbers along the near one.
+    "BANNERS_BACK": 93.1,
+    "BANNERS_Z": 108.4,
+    "BANNERS_NEAR": True,
+    "FLOOR_RING": True,
+    "DECKS": {
+        "at": {"ribbon": 64.6, "ribbons": [(25.6, 28.2), (59.2, 61.9)], "upper": (103.8, 61.9), "top": (_IND_BACK, _ind_z(_IND_UP, 21))},
+        "bends": True,
+        "aisleW": 4.0,
+        "decks": [
+            _ind_low(),
+            _ind_mid(),
+            _ind_up(),
+            # One more row on the wall behind the sides' and the corners' middle deck.
+            {"span": ("from", "fl", _IND_1, "fr", _IND_1), "front": 100.06, "rows": 1, "rd": 2.4, "z0": 45.4, "rise": (1.0, 0.0), "kind": "bal", "seatW": 1.75, "mats": _IND_MATS, "wall": "plaster", "foot": 41.0, "lip": 0.6, "handrails": False},
+            {"span": ("from", "nr", _IND_1, "nl", _IND_1), "front": 100.06, "rows": 1, "rd": 2.4, "z0": 45.4, "rise": (1.0, 0.0), "kind": "bal", "seatW": 1.75, "mats": _IND_MATS, "wall": "plaster", "foot": 41.0, "lip": 0.6, "handrails": False},
+            # The left end's rows, its table boxes' chairs.
+            {"span": ("end", E(46.0, 70.0), "left"), "front": 64.9, "rows": 3, "rd": 2.93, "z0": 28.6, "rise": (0.9, 0.0), "kind": "bal", "seatW": 1.75, "mats": _IND_MATS, "wall": "panel", "foot": 27.6, "lip": 0.5, "rail": 1.8, "aisles": [E(2.0), E(30.0)], "handrails": False},
+            {"span": ("end", E(53.0, 95.0), "left"), "front": 92.0, "rows": 3, "rd": 6.0, "z0": 43.7, "rises": [(1, 3.7), (2, 4.5)], "kind": "bal", "seatW": 2.1, "mats": ("slab", "boxFront", "slab"), "wall": "boxFront", "foot": 41.6, "gaps": [("at", E(v, 98.0), 2.2) for v in (12.0, 38.0)], "handrails": False},
+        ],
+        "rooms": [
+            # The lower suites, open boxes of tables all the way round.
+            {"span": ("ring",), "D": (65.6, 82.0), "z": (17.6, 25.2), "every": 14.0, "rows": 1, "step": 0.6, "mats": ("suiteWall", "suiteWall", "column"), "lights": 2, "lit": 0.6, "ceilD": 65.4},
+            # The upper ones: over the sides and the corners, over the right end.
+            *({"span": sp, "D": (103.0, 119.0), "z": (50.0, 58.6), "every": 13.0, "rows": 1, "step": 0.6, "mats": ("suiteWall", "suiteWall", "column"), "lights": 2, "lit": 1.0, "ceilD": 102.6} for sp in (("from", "fl", _IND_1, "fr", _IND_1), ("from", "nr", _IND_1, "nl", _IND_1))),
+            {"span": _IND_RIGHT, "D": (98.6, 114.0), "z": (49.6, 58.6), "every": 10.2, "rows": 1, "step": 0.6, "mats": ("suiteWall", "suiteWall", "column"), "lights": 2, "lit": 1.0, "ceilD": 102.6},
+        ],
+        "strips": [
+            # The lower suites' front, the slab over them and its boards.
+            {"span": ("ring",), "mat": "panel", "pts": [(65.0, 14.0), (65.0, 19.1), (65.5, 19.1), (65.5, 17.0)]},
+            {"span": ("ring",), "mat": "ribbon", "pts": [(64.6, 25.6), (64.6, 28.2)]},
+            {"span": ("ring",), "mat": "panel", "pts": [(64.6, 28.2), (64.6, 28.5), (65.1, 28.5)]},
+            {"span": ("ring",), "mat": "panel", "pts": [(66.0, 25.2), (64.6, 25.3), (64.6, 25.6)]},
+            # The upper suites' white front; the ribbon board over them.
+            *({"span": sp, "mat": "panel", "pts": [(102.4, 45.4), (102.4, 52.4), (102.9, 52.4), (102.9, 49.4)]} for sp in (("from", "fl", _IND_1, "fr", _IND_1), ("from", "nr", _IND_1, "nl", _IND_1))),
+            {"span": ("ring",), "mat": "ribbon", "pts": [(102.0, 59.2), (102.0, 61.9)]},
+            {"span": ("ring",), "mat": "panel", "pts": [(103.8, 58.6), (102.0, 58.9), (102.0, 59.2)]},
+            {"span": ("ring",), "mat": "slab", "pts": [(102.0, 61.9), (103.9, 61.9)]},
+            # The right end: brick over its rows, the suites' white front.
+            {"span": _IND_RIGHT, "mat": "slab", "pts": [(94.0, 40.0), (94.6, 40.0)]},
+            {"span": _IND_RIGHT, "mat": "brick", "pts": [(94.4, 39.8), (94.4, 46.6)]},
+            {"span": _IND_RIGHT, "mat": "panel", "pts": [(94.4, 46.6), (94.2, 46.6), (94.2, 48.6), (94.7, 48.6), (94.7, 47.0), (98.0, 47.0), (98.0, 51.8), (98.5, 51.8), (98.5, 49.2)]},
+            # Its club's white front among the rows.
+            {"span": ("end", E(14.5, 70.0), "right"), "mat": "slab", "pts": [(64.9, 29.4), (85.0, 29.4)], "rail": None},
+            {"span": ("end", E(14.5, 70.0), "right"), "mat": "panel", "pts": [(64.9, 27.6), (64.9, 30.2), (65.4, 30.2), (65.4, 29.4)]},
+            {"span": ("end", E(14.5, 70.0), "right"), "mat": "cream", "pts": [(85.0, 29.4), (85.0, 37.0)]},
+            {"span": ("end", E(12.0, 70.0), "right"), "mat": "concourse", "pts": [(84.9, 30.4), (84.9, 36.4)]},
+            {"span": ("end", E(14.5, 70.0), "right"), "mat": "trim", "pts": [(84.9, 37.0), (84.6, 37.0), (84.6, 39.0)]},
+            {"span": ("end", E(13.6, 70.0), "right"), "mat": "panel", "pts": [(70.0, 29.4), (70.0, 32.2), (70.4, 32.2), (70.4, 29.4)]},
+            {"span": ("end", E(14.9, 70.0), "right"), "mat": "panel", "pts": [(85.0, 39.0), (84.6, 39.0), (84.6, 42.8), (94.4, 42.8)]},
+            # Behind the upper rows: the sills under the windows, the ends' wall.
+            *({"span": ("side", S(117.0), s), "mat": "plaster", "pts": [(_IND_BACK, 104.8), (_IND_BACK, 107.6), (172.0, 107.6), (172.0, 108.6)]} for s in ("far", "near")),
+            *({"span": sp, "mat": "plaster", "pts": [(_IND_ENDB, _ind_z(_IND_UP, 10)), (_IND_ENDB, 89.0)]} for sp in (_IND_LEFT, _IND_RIGHT)),
+            *_ind_left(),
+            *_ind_fence(),
+            *_IND_T["strips"],
+        ],
+        "walls": [
+            *({"at": E(v, 80.0), "only": ("fr", "nr"), "mat": "panel", "pts": [(65.0, 27.6), (94.4, 27.6), (94.4, 42.8), (84.6, 42.8), (66.0, 32.6), (65.0, 32.0)]} for v in (14.5, 14.9)),
+            # Where the middle deck ends at the left, and the brick at the right.
+            {"at": _ind_b(1, 0.2, 80.0), "only": ("fl", "nl"), "mat": "panel", "pts": [(64.9, 27.6), (102.4, 27.6), (102.4, 49.4), (64.9, 32.4)]},
+            {"at": _ind_b(1, -0.2, 80.0), "only": ("fl", "nl"), "mat": "plaster", "pts": [(64.9, 27.6), (102.4, 27.6), (102.4, 49.4), (64.9, 32.4)]},
+            {"at": _IND_1, "only": ("fl", "nl"), "mat": "panel", "pts": [(102.4, 45.4), (120.0, 45.4), (120.0, 58.7), (102.4, 58.7)]},
+            {"at": _IND_1, "only": ("fr", "nr"), "mat": "suiteWall", "pts": [(94.2, 46.0), (120.0, 46.0), (120.0, 58.7), (102.0, 58.7), (102.0, 52.4), (98.0, 51.8), (94.2, 48.6)]},
+        ],
+        "slants": [*_ind_corner_walls(), *_IND_T["slants"]],
+        "lamps": [
+            # The left end's bar, the table boxes over it; the right end's club.
+            {"at": [E(9.0), E(26.0), E(43.0)], "D": 95.0, "z": 41.2, "lit": 4.0, "only": ("fl", "nl")},
+            {"at": [E(14.0), E(40.0)], "D": 112.0, "z": 58.2, "lit": 2.0, "only": ("fl", "nl")},
+            {"at": [E(7.0)], "D": 82.0, "z": 37.4, "lit": 4.0, "only": ("fr", "nr")},
+        ],
+        "posts": [
+            {"at": [E(v, 91.5)], "D": 91.5, "z": (33.4, 41.6), "half": (0.36, 0.3), "mat": "slats", "only": (q,)}
+            for q, v in [*(("nl", 0.7 + 1.4 * i) for i in range(3)), *(("fl", 0.7 + 1.4 * i) for i in range(12))]
+        ] + [{"at": [_IND_0, _IND_1], "D": 66.2, "z": (17.0, 25.6), "half": (2.6, 1.0), "mat": "panel"}],
+        "blocks": _ind_floor(),
+        "boxes": [
+            # The piers the trusses come down on, in the ends' upper rows.
+            *(
+                {"mat": "boxFront", "x": tuple(sorted((47.0 + s * a, 47.0 + s * b))), "y": (25.0 + y - 3.9, 25.0 + y + 3.9), "z": (62.0, z)}
+                for s in (-1, 1)
+                for y in (-68.0, -22.7, 22.7, 68.0)
+                for a, b, z in ((176.8, 184.5, 84.6), (184.5, 193.8, 86.6))
+            ),
+        ],
+    },
+}
+ARENAS["indiana"] = INDIANA
