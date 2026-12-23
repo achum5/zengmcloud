@@ -3,7 +3,7 @@ import type { CourtTimeline, Track } from "../director.ts";
 import { ANIMS, type AnimName } from "../poses.ts";
 import { type TakeName, TAKES } from "../moves/falls.ts";
 import { benchIn } from "./bench.ts";
-import { clapsOf, contactCues, downsOf } from "./contact.ts";
+import { clapsOf, contactCues, downsOf, intoSeatsHard } from "./contact.ts";
 import { compile } from "../testGame.ts";
 
 describe("game sound: hands, bodies, the floor", () => {
@@ -34,6 +34,19 @@ describe("game sound: hands, bodies, the floor", () => {
 		assert.include(on("hands"), "hand");
 		assert.notInclude(on("hands"), "hips");
 		assert.notInclude(on("reel"), "hips");
+	});
+
+	test("on his feet into the front row, not as hard as in their laps", () => {
+		const hard = (take: "laps" | "row") =>
+			intoSeatsHard(
+				{
+					tracks: new Map([
+						[1, { acts: [{ t0: 0, t1: 900, fell: { take, yaw: 0 } }] }],
+					]),
+				} as unknown as CourtTimeline,
+				{ pid: 1, there: 500 },
+			);
+		assert.isBelow(hard("row"), hard("laps"));
 	});
 
 	test("two men's hands: the one slap", () => {

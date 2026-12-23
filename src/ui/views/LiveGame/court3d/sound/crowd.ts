@@ -5,7 +5,7 @@ import { hash01 } from "./mix.ts";
 import { rimPt, type Side, switchedAt, withBaskets } from "../geometry.ts";
 import { inBreak } from "../reviews.ts";
 import { TITLE_AT } from "../titleTimes.ts";
-import { downsOf } from "./contact.ts";
+import { downsOf, intoSeatsHard } from "./contact.ts";
 import { LINE_LET_GO, stopAt } from "./stops.ts";
 
 // THE CROWD: how loud the building is and what it lets out, from what the
@@ -407,7 +407,7 @@ const reactionsOf = (
 				break;
 			}
 			case "dunk":
-				if (f.on !== undefined && !home) {
+				if (f.on !== undefined && tl.tracks.get(f.on)?.team === HOME) {
 					out.push({ t: f.t + 120, kind: "ooh", home: true, size: POSTER_OOH });
 				}
 				break;
@@ -581,7 +581,7 @@ const reactionsOf = (
 				t: c.there,
 				kind: "ooh",
 				home: true,
-				size: SEATS_OOH,
+				size: SEATS_OOH * intoSeatsHard(tl, c),
 				at: c.at,
 			});
 		}

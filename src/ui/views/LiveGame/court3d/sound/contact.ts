@@ -201,6 +201,20 @@ const touching = (
 	return false;
 };
 
+// INTO THE FRONT ROW: down in their laps off the floor, all of him - or on his
+// feet between them, his hands out onto them and most of it gone by then
+// (see hustle.ts intoSeats).
+const ON_HIS_FEET = 0.45;
+export const intoSeatsHard = (
+	tl: CourtTimeline,
+	c: { pid: number; there: number },
+): number => {
+	const a = tl.tracks
+		.get(c.pid)
+		?.acts.find((x) => x.fell && x.t0 <= c.there && c.there < x.t1);
+	return a?.fell?.take === "row" ? ON_HIS_FEET : 1;
+};
+
 export const contactCues = (tl: CourtTimeline): Cue[] => {
 	if (tl.warmup) {
 		return [];
@@ -294,8 +308,9 @@ export const contactCues = (tl: CourtTimeline): Cue[] => {
 	for (const c of tl.chases ?? []) {
 		const tr = c.seats ? tl.tracks.get(c.pid) : undefined;
 		if (tr) {
-			add(into, "body", tr, c.there, 0.9, 2);
-			add(out, "chair", tr, c.there + 40, 1, 1);
+			const hard = intoSeatsHard(tl, c);
+			add(into, "body", tr, c.there, 0.9 * hard, 2);
+			add(out, "chair", tr, c.there + 40, hard, 1);
 		}
 	}
 	// (Two men's hands on each other: the one slap.)

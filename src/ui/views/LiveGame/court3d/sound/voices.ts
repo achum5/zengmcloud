@@ -182,11 +182,11 @@ export const voiceCues = (tl: CourtTimeline): Cue[] => {
 	}
 
 	// AS HE FEELS: letting it out, having his say with an official.
-	let let0 = -Infinity;
+	let lastOut = -Infinity;
 	const letOut = (tr: Track, t: number, hard: number) => {
-		const loud = t - let0 >= YELLS_APART;
+		const loud = t - lastOut >= YELLS_APART;
 		if (loud) {
-			let0 = t;
+			lastOut = t;
 		}
 		say(
 			loud ? "yell" : hash01(t + tr.pid, 24) < 0.4 ? "call" : "shout",
@@ -354,11 +354,13 @@ export const voiceCues = (tl: CourtTimeline): Cue[] => {
 			-41,
 		);
 	}
-	// Down on the floor for them.
+	// Down on the floor for them. (Not one who is hurt.)
+	const hurt = (pid: number, t: number) =>
+		(tl.hurts ?? []).some((h) => h.pid === pid && t > h.t0 - 3000 && t < h.t1);
 	for (const tr of tl.tracks.values()) {
 		for (const a of tr.acts) {
 			const down = downsOf(a).find((d) => d.on === "hips");
-			if (down) {
+			if (down && !hurt(tr.pid, a.t0)) {
 				const t = a.t0 + down.at + between(a.t0, 29, DOWN_AFTER);
 				say("bench", t, DOWN_FOR_IT, benchAt(tr.team), -41);
 			}

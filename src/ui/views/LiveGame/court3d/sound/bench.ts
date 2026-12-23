@@ -22,7 +22,7 @@ import { hash01 } from "./mix.ts";
 // slaps.ts), which is worked out as the game gets there - so, like the ball's
 // own sounds, asked for a stretch at a time and never before its time.
 
-const HARD = { up: 0.15, down: 0.8, slap: 0.5, clap: 0.35 } as const;
+const HARD = { up: 0.15, down: 0.8, slap: 0.65, clap: 0.45 } as const;
 const HAND_Z = 3.5;
 // (No two chairs go down as hard.)
 const SPREAD = 0.4;
