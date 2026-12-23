@@ -2320,22 +2320,19 @@ export const benchStates = (
 		benchMoodAt(tl, t, team, 2, false),
 	);
 	// Who is sat in each chair all through a span: nothing else on.
-	const satIn = ([0, 1] as const).map(
-		(team): BenchSeat =>
-			(k, a, b) => {
-				for (const pid of chairs.men[team]) {
-					if (
-						chairs.at(pid, a) === k &&
-						chairs.at(pid, b) === k &&
-						!chairs.moved(pid, a, b) &&
-						benchFree(tl, greets, pid, team, a, b)
-					) {
-						return pid;
-					}
-				}
-				return undefined;
-			},
-	);
+	const satIn = ([0, 1] as const).map((team): BenchSeat => (k, a, b) => {
+		for (const pid of chairs.men[team]) {
+			if (
+				chairs.at(pid, a) === k &&
+				chairs.at(pid, b) === k &&
+				!chairs.moved(pid, a, b) &&
+				benchFree(tl, greets, pid, team, a, b)
+			) {
+				return pid;
+			}
+		}
+		return undefined;
+	});
 	const line = tl.line && t >= tl.line.t0 ? tl.line : undefined;
 	for (const p of f.roster) {
 		if (onFloor.has(p.pid)) {
