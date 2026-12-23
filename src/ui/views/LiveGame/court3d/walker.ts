@@ -12,7 +12,7 @@ import {
 } from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
 import { SAYS } from "./moves/bearing.ts";
-import { stepsPerSecond } from "./possession/gait.ts";
+import { stepKindOf, stepsPerSecond } from "./possession/gait.ts";
 import { type FootPlanner, footPlanner } from "./possession/footsteps.ts";
 
 // ANYBODY ON THE FLOOR WHO IS NO PLAYER, WALKING IT AS THE PLAYERS DO: given
@@ -166,12 +166,7 @@ const stepsOf = (tl: CourtTimeline, w: Walker, t: number): FootPlanner => {
 		stance: () => false,
 		own: (at) => stoodFeet(w, at),
 		stroll: (at) => strolling(pace(at)),
-		cadence: (mode, v) =>
-			stepsPerSecond(
-				mode === "walk" ? "walk" : mode === "back" ? "backpedal" : "run",
-				v,
-				legs,
-			),
+		cadence: (mode, v) => stepsPerSecond(stepKindOf(mode), v, legs),
 		height: legs / 12,
 	});
 	w.plan = plan;
