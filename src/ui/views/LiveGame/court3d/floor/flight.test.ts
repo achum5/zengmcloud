@@ -1,5 +1,5 @@
 import { assert, test } from "vitest";
-import { flightOf, jumpFlightOf } from "./inGame.ts";
+import { flightOf, jumpFlightOf, wayInto } from "./inGame.ts";
 
 // Up at the rim off his run, a finisher flies on in a straight line at the
 // pace his last strides leave him (floor/inGame.ts intoHisFlight): NBA
@@ -55,4 +55,43 @@ test("a shooter stood on his spot drifts up a little, as NBA shooters do", () =>
 	assert.isAtLeast(fly.keep, 0.9 - 1e-9);
 	assert.isAtMost(fly.keep, 2.1 + 1e-9);
 	assert.isAtLeast(fly.from, 0);
+});
+
+// A jumper from farther out: his last steps and his flight one NBA man's
+// (floor/inGame.ts wayInto).
+test("a shooter comes on from where he is, up through his spot, one way in the air", () => {
+	const R = 10_000;
+	const S = { x: 30, y: 12 };
+	const p0 = { x: 34, y: 15 };
+	const v0 = { x: -5, y: -2 };
+	for (const hisRun of [undefined, 3, 250, 600]) {
+		const way = wayInto(
+			{ team: 0, shooter: 7, ...(hisRun === undefined ? {} : { hisRun }) },
+			S,
+			R,
+			R - 150,
+			R + 350,
+			R - 1200,
+			p0,
+			v0,
+			0.8,
+		)!;
+		// (From where he is, on to his spot as he lets it go.)
+		const a = way(R - 1199);
+		assert.isBelow(Math.hypot(a.x - p0.x, a.y - p0.y), 0.1);
+		const s = way(R);
+		assert.isBelow(Math.hypot(s.x - S.x, s.y - S.y), 1e-6);
+		// (No jump on the way, and one pace, one way, off the floor.)
+		let was = a;
+		for (let t = R - 1150; t <= R + 350; t += 50) {
+			const q = way(t);
+			assert.isBelow(Math.hypot(q.x - was.x, q.y - was.y), 25 * 0.05);
+			was = q;
+		}
+		const up = way(R - 150);
+		const mid = way(R + 100);
+		const down = way(R + 350);
+		assert.closeTo(mid.x, (up.x + down.x) / 2, 1e-6);
+		assert.closeTo(mid.y, (up.y + down.y) / 2, 1e-6);
+	}
 });
