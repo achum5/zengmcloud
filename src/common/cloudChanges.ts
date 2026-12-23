@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1961,
+		date: "2026-12-23",
+		text: "3D games: Memphis plays in its own arena now, the real building level by level: charcoal seats round twelve straight sides, suites at two levels, the red terrace at one end with rows of white and wooden counters going up behind it, the blue way out to the floor, a dark dome on trusses like a wheel's, and the real scoreboard, one screen right round a square with the arena's name standing on top and a big one over each corner of the stands.",
+	},
+	{
 		n: 1960,
 		date: "2026-12-23",
 		text: "3D games: players run like real people. A runner's back leg now drives out behind him and follows through, the way NBA men's do from a jog to a full sprint, instead of everyone running as if they were sitting down. Hips also no longer drop or jerk for a split second as a foot leaves the floor.",
