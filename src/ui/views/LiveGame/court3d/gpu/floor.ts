@@ -473,7 +473,8 @@ export const floorPainter = (
 
 // A SOFT POOL OF SHADOW (see arena.ts drawShadow) round each of these on the
 // floor - (x, y) its middle, r its radius (feet), so dark - each over what is
-// under it, after all else on the list.
+// under it, after all else on the list. (`along`: longer one way than across,
+// a shoe's - so far from its middle to its end that way, feet.)
 const POOL_PX = 128;
 export const floorPools = (
 	gl: WebGL2RenderingContext,
@@ -485,6 +486,7 @@ export const floorPools = (
 		z?: number;
 		r: number;
 		dark: number;
+		along?: { x: number; y: number };
 	}[],
 ) => {
 	if (!fl.pool) {
@@ -523,7 +525,7 @@ export const floorPools = (
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 		fl.pool = t;
 	}
-	for (const { x, y, z: under = 0, r, dark } of pools) {
+	for (const { x, y, z: under = 0, r, dark, along } of pools) {
 		if (dark <= 0.01) {
 			continue;
 		}
@@ -531,12 +533,18 @@ export const floorPools = (
 		// (A hair over the floor.)
 		const z = under + 0.005;
 		runFor(fl, fl.pool, false, false, false, 6);
-		point(fl, x - r, y - r, z, c, 0, 0);
-		point(fl, x + r, y - r, z, c, 1, 0);
-		point(fl, x + r, y + r, z, c, 1, 1);
-		point(fl, x - r, y - r, z, c, 0, 0);
-		point(fl, x + r, y + r, z, c, 1, 1);
-		point(fl, x - r, y + r, z, c, 0, 1);
+		// (Its end one way, its side.)
+		const ex = along?.x ?? r;
+		const ey = along?.y ?? 0;
+		const long = Math.hypot(ex, ey) || 1;
+		const sx = (-ey / long) * r;
+		const sy = (ex / long) * r;
+		point(fl, x - ex - sx, y - ey - sy, z, c, 0, 0);
+		point(fl, x + ex - sx, y + ey - sy, z, c, 1, 0);
+		point(fl, x + ex + sx, y + ey + sy, z, c, 1, 1);
+		point(fl, x - ex - sx, y - ey - sy, z, c, 0, 0);
+		point(fl, x + ex + sx, y + ey + sy, z, c, 1, 1);
+		point(fl, x - ex + sx, y - ey + sy, z, c, 0, 1);
 	}
 };
 

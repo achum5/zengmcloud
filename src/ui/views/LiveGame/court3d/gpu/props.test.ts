@@ -484,7 +484,7 @@ describe("each set cut into pieces", () => {
 		});
 		test(`${name}: from up close as built, from far off fewer, looking away none`, async () => {
 			const p = await load(name);
-			const { n, at } = p.pieces;
+			const { n, at, off } = p.pieces;
 			const drawn = (m: Float32Array, H = 700) => {
 				const out: number[] = [];
 				const runs = piecesInSight(p.pieces, m, H, out);
@@ -496,7 +496,10 @@ describe("each set cut into pieces", () => {
 			};
 			// (All of it in sight: small, and big.)
 			const over = downFrom(COURT_W / 2, COURT_H / 2, 1000);
-			assert.strictEqual(drawn(over), at[3 * n]! - at[2 * n]!);
+			assert.strictEqual(
+				drawn(over),
+				at[off.length * n]! - at[(off.length - 1) * n]!,
+			);
 			assert.strictEqual(drawn(over, 1e5), at[n]!);
 			assert.strictEqual(drawn(downFrom(5000, 0, 100)), 0);
 		});
@@ -515,12 +518,13 @@ describe("each set cut into pieces", () => {
 					return { runs, many, levels: [...levels] };
 				};
 				const { levels } = thing;
-				assert.isAtMost(levels[1]!.n, levels[0]!.n);
-				assert.isAtMost(levels[2]!.n, levels[1]!.n);
+				for (const [l, { n }] of levels.entries()) {
+					assert.isAtMost(n, levels[Math.max(0, l - 1)]!.n);
+				}
 				const over = downFrom(COURT_W / 2, COURT_H / 2, 1000);
 				// (All of them, at once.)
 				const all = { runs: 1, many: standing(p)[i]! };
-				assert.deepEqual(seen(over), { ...all, levels: [2] });
+				assert.deepEqual(seen(over), { ...all, levels: [levels.length - 1] });
 				assert.deepEqual(seen(over, 1e5), { ...all, levels: [0] });
 				assert.strictEqual(seen(downFrom(5000, 0, 100)).runs, 0);
 			}
