@@ -4497,6 +4497,13 @@ export const drawAllHands = (
 	gl.uniform1i(u("uShade"), LOOK.light && LOOK.shade && !g.unshaded ? 1 : 0);
 	bind(gl, g, UNITS.uBones, g.bones, g.blank);
 	bind(gl, g, UNITS.uCloth, g.cloth, g.blank);
+	// (AND EVERY OTHER PICTURE ITS PROGRAM KNOWS OF, read here or not: the card
+	// refuses the whole draw while a unit of any of them holds another kind of
+	// picture - whole numbers, say, left there by the heads drawn before
+	// (headCasts.ts) - and the ball in his hands was drawn nowhere.)
+	bind(gl, g, UNITS.uSheet, undefined, g.blank);
+	bind(gl, g, UNITS.uArt, undefined, g.blank);
+	bind(gl, g, UNITS.uShoe, undefined, g.blank);
 	gl.activeTexture(gl.TEXTURE0 + UNITS.uBallMap);
 	const ball = ballMapOn(gl);
 	gl.bindTexture(gl.TEXTURE_CUBE_MAP, ball.tex);

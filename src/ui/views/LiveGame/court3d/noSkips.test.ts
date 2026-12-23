@@ -1,9 +1,10 @@
 import { afterAll, assert, beforeAll, test } from "vitest";
 import { compileCourt } from "./director.ts";
+import { floorSpotOf } from "./evaluate.ts";
 import { setNets } from "./learned/load.ts";
 import { parseNets } from "./learned/nets.ts";
 import { movesOf } from "./runs.ts";
-import { fakeGame, gidOf } from "./testGame.ts";
+import { fakeGame, gidOf, inParts } from "./testGame.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 beforeAll(async () => {
@@ -86,3 +87,57 @@ test("a man on the floor sets off from where his last run left him, and never fl
 	assert.deepEqual(skips, []);
 	assert.isAtMost(flies.length, 1, flies.join("; "));
 }, 300_000);
+
+// NOR IN ANY FRAME OF IT. The game as every device plays it, in its parts,
+// drawn sixty times a second: no man on the floor further on from one frame
+// to the next than a man can run in it, whatever put him there. The games
+// here each had one that was: a defender gone after his man into a timeout
+// was put in his huddle from 45 feet off (e3), a man coming on ran to where
+// the far corner of the arc had him and jumped 8 feet round it (h6), and a
+// man getting back on defense was hurried 40 feet at 35 ft/s (e12)
+// (2026-12-23). In the breaks between periods, where the clock itself skips,
+// nobody is looked at.
+const FASTEST = 32;
+const FRAME = 1000 / 60;
+test.each(["e3", "h6", "e12"])(
+	"no man goes further in a frame than a man can run (%s)",
+	(seed) => {
+		const { events, players } = fakeGame(seed, 160);
+		const tl = inParts({
+			events,
+			players,
+			gid: gidOf(seed),
+			step: true,
+			possession: true,
+			learned: true,
+		});
+		const gaps = tl.gaps ?? [];
+		const far: string[] = [];
+		let frames = 0;
+		for (const [pid, tr] of tl.tracks) {
+			// (Not the referees.)
+			if (pid < 0) {
+				continue;
+			}
+			let was: { x: number; y: number } | undefined;
+			for (let t = 0; t < tl.end; t += FRAME) {
+				const at = floorSpotOf(tr, t);
+				if (
+					at &&
+					was &&
+					!gaps.some(([a, b]) => t - FRAME < b + 1 && t > a - 1)
+				) {
+					frames += 1;
+					const went = Math.hypot(at.x - was.x, at.y - was.y);
+					if (went * 1000 > FASTEST * FRAME) {
+						far.push(`${pid} ${went.toFixed(2)} ft at ${Math.round(t)}`);
+					}
+				}
+				was = at;
+			}
+		}
+		assert.isAbove(frames, 1_000_000);
+		assert.deepEqual(far, []);
+	},
+	300_000,
+);
