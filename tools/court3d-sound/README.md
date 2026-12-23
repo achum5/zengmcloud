@@ -11,6 +11,9 @@ engine (`court3d/sound/`) into a wav, with no page and no 3D.
    	npx vitest run --project basketball tools/court3d-sound/stage.test.ts
    ```
 
+   `SOUND_PARTS=-2,-1` for its last two; `SOUND_TITLE=1` makes it game seven of
+   the finals, the trophy given on the floor after it.
+
 3. Render a stretch of it, from the repo's root (90 s takes about 10 s):
 
    ```

@@ -20,6 +20,8 @@ export const MIX: Partial<Record<Slot, number>> = {
 	land: 0.3,
 	body: 0.34,
 	fall: 0.65,
+	slap: 0.24,
+	chair: 0.34,
 	spring: 0.4,
 	swish: 0.6,
 	rim: 0.6,

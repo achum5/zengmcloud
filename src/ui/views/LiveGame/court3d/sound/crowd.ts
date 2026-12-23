@@ -4,6 +4,8 @@ import { lastT0 } from "../dribbleClock.ts";
 import { hash01 } from "./mix.ts";
 import { rimPt, type Side, switchedAt, withBaskets } from "../geometry.ts";
 import { inBreak } from "../reviews.ts";
+import { TITLE_AT } from "../titleTimes.ts";
+import { downsOf } from "./contact.ts";
 import { LINE_LET_GO, stopAt } from "./stops.ts";
 
 // THE CROWD: how loud the building is and what it lets out, from what the
@@ -93,6 +95,8 @@ export type Reaction = {
 	home: boolean;
 	// How big (0 to 1).
 	size: number;
+	// Those sat here, not the building (along the floor and across it, feet).
+	at?: { x: number; y: number };
 };
 
 // The building's night: a playoff game is louder from the tip; a building
@@ -204,9 +208,33 @@ const flightsOf = (tl: CourtTimeline): Flight[] => {
 	return out;
 };
 
-// When the game is over, and who won it.
-const gameOverOf = (tl: CourtTimeline): number | undefined =>
-	tl.beats.findLast((b) => b.type === "gameOver")?.actionStart;
+// WHEN IT IS WON, and by whom: at the horn that ends it - the building doesn't
+// wait for anything said after it - or, a shot still up as it went, as that
+// comes down.
+export type Won = { t: number; home: boolean };
+const HORN_BEFORE = 5000;
+const wonOf = (tl: CourtTimeline, flights: Flight[]): Won | undefined => {
+	const over = tl.beats.findLast((b) => b.type === "gameOver")?.actionStart;
+	const cheer =
+		over !== undefined &&
+		tl.fx.find(
+			(f) => f.kind === "cheer" && f.t >= over && f.team !== undefined,
+		);
+	if (over === undefined || !cheer) {
+		return undefined;
+	}
+	const horn = tl.beats.findLast((b) => b.type === "endOfPeriod")?.actionStart;
+	let t =
+		horn !== undefined && horn < over && over - horn < HORN_BEFORE
+			? horn
+			: over;
+	for (const f of flights) {
+		if (f.t0 < t && f.t1 > t && f.t1 < over) {
+			t = f.t1;
+		}
+	}
+	return { t, home: cheer.team === HOME };
+};
 
 // A CALL, AS THE FANS TAKE IT: one against their own side (the ball to the
 // road team) they let the officials hear about - a foul most; one the road
@@ -257,9 +285,41 @@ const pocket = (t: number): Reaction => ({
 	size: 0.25 + 0.4 * hash01(t, 75),
 });
 
-const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
+// A MAN GOING DOWN HARD, as they see it: an "ooh" - so much the bigger the
+// harder he lands, and more for one of theirs put down there on his own two
+// feet. One gone in among them, those he lands on; and a hand for a man of
+// theirs who went after it.
+const DOWN_OOH = [0.2, 0.5] as const;
+const DOWN_THEIRS = 0.2;
+const SEATS_OOH = 0.6;
+const HUSTLE = 0.45;
+// (Nothing for it if they are at something already, this near it, ms.)
+const TAKEN = [700, 500] as const;
+// Slammed on by the road team, one of theirs under it: they can't help it.
+const POSTER_OOH = 0.55;
+// ASKED FOR MORE by one of theirs, his arms going up and down (or by one of
+// the others: told what they think of him).
+const ASKS = /crowdUp|raiseRoof/;
+const ASKED = 0.4;
+const ASKED_AFTER = 450;
+// HURT: hushed while he is down, and a hand for him as he gets up, whosever.
+const HURT_UP = 0.5;
+// The play up on the big screen while the officials look at it: everybody has
+// seen what it was, this far into it, before they are told.
+const SHOWN = 0.45;
+const SHOWN_SIZE = 0.3;
+// THE TROPHY: given to them, and lifted.
+const GIVEN = 0.7;
+// The road fans who came to see it won, at it again this often (ms).
+const ROAD_AGAIN = 3400;
+
+const reactionsOf = (
+	tl: CourtTimeline,
+	flights: Flight[],
+	won: Won | undefined,
+): Reaction[] => {
 	const out: Reaction[] = [];
-	const over = gameOverOf(tl);
+	const over = won?.t;
 	const tense = (t: number) => tensionAt(tl, t);
 	for (const f of tl.fx) {
 		const home = f.team === HOME;
@@ -267,20 +327,6 @@ const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 		switch (f.kind) {
 			case "cheer": {
 				if (over !== undefined && f.t >= over) {
-					// The final horn: the building up for a home win, the
-					// road fans for theirs while the rest sit stunned.
-					if (home) {
-						out.push(
-							{ t: f.t, kind: "roar", home: true, size: 1 },
-							{ t: f.t + 1500, kind: "applause", home: true, size: 0.8 },
-						);
-					} else {
-						out.push(
-							{ t: f.t, kind: "fans", home: false, size: 1 },
-							{ t: f.t + 1400, kind: "fans", home: false, size: 0.8 },
-							{ t: f.t, kind: "groan", home: true, size: 0.5 },
-						);
-					}
 					break;
 				}
 				// A big one (a roar at the same moment) is the roar's.
@@ -304,6 +350,15 @@ const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 			}
 			case "roar": {
 				if (over !== undefined && f.t >= over) {
+					// (The horn's is its own: below. The trophy lifted, theirs.)
+					if (f.t > over + WON_FOR) {
+						out.push({
+							t: f.t,
+							kind: home ? "roar" : "fans",
+							home,
+							size: 1,
+						});
+					}
 					break;
 				}
 				// (The road fans' few, not the building's roar.)
@@ -351,13 +406,44 @@ const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 				}
 				break;
 			}
-			case "clinch":
-			case "confetti":
-				out.push({ t: f.t, kind: "roar", home: f.team === HOME, size: 1 });
+			case "dunk":
+				if (f.on !== undefined && !home) {
+					out.push({ t: f.t + 120, kind: "ooh", home: true, size: POSTER_OOH });
+				}
 				break;
 			default:
 				break;
 		}
+	}
+	// THE FINAL HORN: the building up for a home win, the road fans for theirs
+	// while the rest sit stunned.
+	if (won?.home) {
+		out.push(
+			{ t: won.t + 100, kind: "roar", home: true, size: 1 },
+			{ t: won.t + 1700, kind: "applause", home: true, size: 0.8 },
+		);
+	} else if (won) {
+		out.push(
+			{ t: won.t + 100, kind: "fans", home: false, size: 1 },
+			{ t: won.t + 1500, kind: "fans", home: false, size: 0.8 },
+			{ t: won.t + 100, kind: "groan", home: true, size: 0.5 },
+		);
+		// (A title: they don't stop.)
+		for (
+			let t = won.t + ROAD_AGAIN;
+			tl.title && t < tl.title.t0 - 500;
+			t += ROAD_AGAIN * (0.8 + 0.5 * hash01(t, 76))
+		) {
+			out.push({ t, kind: "fans", home: false, size: 0.7 });
+		}
+	}
+	if (won && tl.title) {
+		out.push({
+			t: tl.title.t0 + TITLE_AT.give,
+			kind: won.home ? "cheer" : "fans",
+			home: won.home,
+			size: GIVEN,
+		});
 	}
 	// Somebody near a microphone on at them as they play.
 	for (const [t] of tl.poss) {
@@ -372,6 +458,12 @@ const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 			continue;
 		}
 		const late = tense(r.told);
+		out.push({
+			t: r.t0 + (r.told - r.t0) * SHOWN,
+			kind: r.team === HOME ? "cheer" : "groan",
+			home: true,
+			size: SHOWN_SIZE + 0.3 * late,
+		});
 		const turned = r.first !== undefined && r.first !== r.team;
 		out.push({
 			t: r.told + 250,
@@ -446,6 +538,60 @@ const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 			});
 		}
 	}
+	// THE MEN THEMSELVES: down hard, in among them, hurt, asking for more.
+	const busy = out.map((x) => x.t).sort((a, b) => a - b);
+	const free = (t: number) =>
+		(over === undefined || t < over) &&
+		!busy.some((b) => b > t - TAKEN[0] && b < t + TAKEN[1]);
+	for (const tr of tl.tracks.values()) {
+		const theirs = tr.team === HOME;
+		for (const a of tr.acts) {
+			const down = downsOf(a).find((d) => d.on === "hips");
+			if (down && free(a.t0 + down.at)) {
+				out.push({
+					t: a.t0 + down.at,
+					kind: "ooh",
+					home: true,
+					size:
+						DOWN_OOH[0] +
+						(DOWN_OOH[1] - DOWN_OOH[0]) * down.hard +
+						(theirs ? 0 : DOWN_THEIRS),
+				});
+			}
+		}
+		const asks = [
+			...tr.arms.map((g) => ({ t0: g.t0, anim: g.anim })),
+			...tr.acts,
+		].filter((g) => g.anim && ASKS.test(g.anim));
+		for (const g of asks) {
+			const t = g.t0 + ASKED_AFTER;
+			if (over === undefined || t < over) {
+				out.push({
+					t,
+					kind: theirs ? "cheer" : "boo",
+					home: true,
+					size: ASKED,
+				});
+			}
+		}
+	}
+	for (const c of tl.chases ?? []) {
+		if (c.seats) {
+			out.push({
+				t: c.there,
+				kind: "ooh",
+				home: true,
+				size: SEATS_OOH,
+				at: c.at,
+			});
+		}
+		if (tl.tracks.get(c.pid)?.team === HOME) {
+			out.push({ t: c.t1, kind: "applause", home: true, size: HUSTLE });
+		}
+	}
+	for (const h of tl.hurts ?? []) {
+		out.push({ t: h.t1, kind: "applause", home: true, size: HURT_UP });
+	}
 	out.sort((a, b) => a.t - b.t);
 	return out;
 };
@@ -488,6 +634,8 @@ const LIFT: Record<ReactionKind, number> = {
 export type Crowd = {
 	reactions: Reaction[];
 	flights: Flight[];
+	// Over, and who has won it (see wonOf).
+	won?: Won;
 	// The home side's baskets in a row, by when each was.
 	run: { t: number; n: number }[];
 	// The road team's big ones late: the building goes quiet.
@@ -509,6 +657,7 @@ export const crowdOf = (tl: CourtTimeline): Crowd => {
 	let c = made.get(tl);
 	if (!c) {
 		const flights = flightsOf(tl);
+		const won = wonOf(tl, flights);
 		const run: { t: number; n: number }[] = [];
 		let n = 0;
 		const hush: number[] = [];
@@ -535,8 +684,9 @@ export const crowdOf = (tl: CourtTimeline): Crowd => {
 			}))
 			.filter((l) => l.b > l.a);
 		c = {
-			reactions: reactionsOf(tl, flights),
+			reactions: reactionsOf(tl, flights, won),
 			flights,
+			won,
 			run,
 			hush,
 			breaks,
@@ -626,6 +776,21 @@ const LULL_MS = 8000;
 // (A timeout called, they sit down for it over so long - a basket just before
 // it still has them up.)
 const SIT_MS = 4000;
+// (The officials at the monitor: everybody talking about it.)
+const REVIEW_BUZZ = 1.25;
+// A man down hurt: hushed, this much of it left.
+const HURT_HUSH = 0.45;
+const HURT_EASE = 1500;
+// WON: up on their feet and staying there - a win like any other (from so much
+// to so much, over so long, ms), or a title, for all of it. Lost: as good as
+// silent, and on their way out.
+const WON_FOR = 3000;
+const WON_LEVEL = [0.62, 0.36] as const;
+const WON_MS = 25_000;
+// (While the trophy is given, a little less of it: up again as it is lifted.)
+const TITLE_LEVEL = [0.72, 0.5] as const;
+const LOST_LEVEL = 0.26;
+const LOST_MS = 2500;
 
 export const levelAt = (
 	tl: CourtTimeline,
@@ -648,6 +813,23 @@ export const levelAt = (
 	const stop = stopAt(tl, t);
 	if (stop && t < stop[1]) {
 		base *= 1 - LULL * Math.min(1, (t - stop[0]) / LULL_MS);
+	}
+	if ((tl.reviews ?? []).some((r) => t > r.t0 && t < r.told && !inBreak(r))) {
+		base *= REVIEW_BUZZ;
+	}
+	for (const h of tl.hurts ?? []) {
+		const k = Math.min(1, (t - h.t0) / HURT_EASE, (h.t1 - t) / HURT_EASE);
+		if (k > 0) {
+			base *= 1 - (1 - HURT_HUSH) * k;
+		}
+	}
+	if (c.won && t >= c.won.t) {
+		const e = t - c.won.t;
+		base = c.won.home
+			? tl.title
+				? TITLE_LEVEL[t < tl.title.t0 ? 0 : 1]
+				: WON_LEVEL[0] + (WON_LEVEL[1] - WON_LEVEL[0]) * Math.min(1, e / WON_MS)
+			: base + (LOST_LEVEL - base) * Math.min(1, e / LOST_MS);
 	}
 	// A man at the line.
 	const ln = lastAt(c.lines, t + LINE_EASE, (x) => x.a);
@@ -689,7 +871,7 @@ export const levelAt = (
 	}
 	// The road team's big one late: quiet for a few seconds.
 	const h = lastAt(c.hush, t, (x) => x);
-	if (h >= 0) {
+	if (h >= 0 && !(c.won && t >= c.won.t)) {
 		base -= 0.25 * envelope(t - c.hush[h]! - 400);
 	}
 	// What just happened.
@@ -699,7 +881,7 @@ export const levelAt = (
 		if (t - x.t > REACH_MS) {
 			break;
 		}
-		if (x.home) {
+		if (x.home && !x.at) {
 			lift += LIFT[x.kind] * x.size * envelope(t - x.t);
 		}
 	}

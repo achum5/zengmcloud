@@ -4,6 +4,7 @@ import { type ArenaSound, arenaSoundOf } from "./arena.ts";
 import type { SoundEra } from "./bank.ts";
 import { COURT_H, endX } from "../geometry.ts";
 import { HOME, crowdOf, flightAt, possAt, runAt } from "./crowd.ts";
+import { TITLE_AT } from "../titleTimes.ts";
 import { hash01 } from "./mix.ts";
 import { stopAt, stopsOf } from "./stops.ts";
 
@@ -79,6 +80,8 @@ const BREAK_LEVEL = 0.9;
 // first 17 of a night in Boston).
 const DEAD_LEAST = 4000;
 const DEAD_SHARE = 0.25;
+// (One this long - the officials at the monitor, a man down - always.)
+const DEAD_LONG = 10_000;
 const DEAD_IN = 600;
 const DEAD_UP = 200;
 const DEAD_OUT = 1000;
@@ -99,9 +102,15 @@ const DEFENSE_SHARE_LATE = 0.1;
 // (So many of those the crowd's own, nothing out of the speakers: more, late.)
 const CROWDS_OWN = 0.1;
 const CROWDS_OWN_LATE = 0.3;
-// The warm-ups, and after a home win.
+// The warm-ups. And once it is over: after a home win its loudest, down while
+// a trophy is given on the floor and up again as it is lifted; after a loss,
+// something quiet to go home to, later (ms after it is won).
 const WARMUP_LEVEL = 0.75;
 const WIN_AFTER = 2500;
+const LOSS_AFTER = 7000;
+const LOSS_LEVEL = 0.4;
+const GIVEN_LEVEL = 0.45;
+const GIVEN_EASE = 1200;
 
 const AT_LINE = new Set(["ft", "missFt"]);
 
@@ -117,8 +126,8 @@ const organs = (a: number, arena: ArenaSound) => {
 };
 
 // (Whether today's arena puts anything in a dead ball at all.)
-const plays = (a: number, arena: ArenaSound) =>
-	hash01(a, 83) < DEAD_SHARE * arena.dead;
+const plays = (a: number, b: number, arena: ArenaSound) =>
+	b - a >= DEAD_LONG || hash01(a, 83) < DEAD_SHARE * arena.dead;
 
 // THE HIT AFTER A BIG ONE at home - a slam, one through contact, a three
 // with the building already up, a shot sent back: an air horn, the band, the
@@ -294,7 +303,6 @@ type MusicPlan = {
 	// Every shot in play, whosever; and when each that missed came off.
 	shots: number[];
 	misses: number[];
-	homeWin?: number;
 	// Over all of it but a break's: in order, one at a time.
 	said: Said[];
 };
@@ -332,21 +340,14 @@ const planOf = (tl: CourtTimeline, arena: ArenaSound): MusicPlan => {
 		.filter((f) => !f.made)
 		.map((f) => f.t1)
 		.sort((a, b) => a - b);
-	const over = tl.beats.findLast((b) => b.type === "gameOver")?.actionStart;
-	const homeWin =
-		over !== undefined &&
-		tl.fx.some((f) => f.kind === "cheer" && f.t >= over && f.team === HOME)
-			? over + WIN_AFTER
-			: undefined;
 	plan = {
 		arena,
 		breaks,
 		dead,
 		organ: dead.map(([a]) => organs(a, arena)),
-		plays: dead.map(([a]) => plays(a, arena)),
+		plays: dead.map(([a, b]) => plays(a, b, arena)),
 		shots,
 		misses,
-		homeWin,
 		said,
 	};
 	plans.set(tl, plan);
@@ -438,8 +439,24 @@ export const musicAt = (
 		return out;
 	}
 	const plan = planOf(tl, arena);
-	if (plan.homeWin !== undefined && t >= plan.homeWin) {
-		out.musicBreak = BREAK_LEVEL * smooth((t - plan.homeWin) / BREAK_UP);
+	// OVER: nothing in play from the horn on, whoever had the ball.
+	const { won } = crowdOf(tl);
+	if (won && t >= won.t) {
+		const at = won.t + (won.home ? WIN_AFTER : LOSS_AFTER);
+		let level = won.home ? BREAK_LEVEL : LOSS_LEVEL;
+		if (tl.title) {
+			const from = tl.title.t0;
+			level +=
+				(Math.min(level, GIVEN_LEVEL) - level) *
+				window01(
+					t,
+					from,
+					from + TITLE_AT.coachLift + GIVEN_EASE,
+					GIVEN_EASE,
+					GIVEN_EASE,
+				);
+		}
+		out.musicBreak = level * smooth((t - at) / BREAK_UP);
 		return out;
 	}
 	for (const [a, b] of plan.breaks) {

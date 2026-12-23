@@ -1,9 +1,10 @@
 import { assert, describe, test } from "vitest";
+import { floorSpotOf } from "../evaluate.ts";
 import { compile } from "../testGame.ts";
 import { ballIn, cuesOf, firstCueAt, squeaksIn, stepsIn } from "./cues.ts";
 import { crowdOf, HOME, levelAt } from "./crowd.ts";
 import { crowdLevelAt } from "./score.ts";
-import { riffsOf } from "./music.ts";
+import { musicAt, riffsOf } from "./music.ts";
 
 describe("game sound: what is heard, and when", () => {
 	const { tl } = compile("sound", 140);
@@ -210,12 +211,65 @@ describe("game sound: what is heard, and when", () => {
 		);
 	});
 
-	test("a slam or a block: the bench up right after it", () => {
+	test("the bench up: at a slam or a block, for a man on the floor, as a huddle breaks, when it is won", () => {
 		const benches = cues.filter((c) => c.kind === "bench");
 		const big = tl.fx.filter((f) => f.kind === "roar" || f.kind === "block");
-		assert.isAbove(benches.length, 0);
+		const falls = cues.filter((c) => c.kind === "fall");
+		const { won } = crowdOf(tl);
+		const after = (t: number, a: number, b: number) => (c: { t: number }) =>
+			c.t - t > a && c.t - t < b;
+		for (const f of big) {
+			if (f.team !== undefined && !(won && f.t >= won.t)) {
+				assert.isTrue(benches.some(after(f.t, 100, 400)), `up at ${f.t}`);
+			}
+		}
 		for (const b of benches) {
-			assert.isTrue(big.some((f) => b.t - f.t > 100 && b.t - f.t < 400));
+			assert.isTrue(
+				big.some((f) => after(f.t, 100, 400)(b)) ||
+					falls.some((f) => after(f.t, 200, 600)(b)) ||
+					(tl.huddles ?? []).some((h) => after(h.t1, -1200, 0)(b)) ||
+					(won !== undefined && b.t > won.t),
+				`the bench at ${b.t}`,
+			);
+		}
+		for (const h of tl.huddles ?? []) {
+			assert.isTrue(benches.some(after(h.t1, -1200, 0)));
+		}
+	});
+
+	test("hands slapped at the line and at a sub: heard once, as they meet", () => {
+		const slaps = cues.filter((c) => c.kind === "slap");
+		let met = 0;
+		for (const tr of tl.tracks.values()) {
+			for (const [t, own] of [
+				...tr.acts
+					.filter((a) => a.anim === "lowFive")
+					.map((a) => [(a.t0 + a.t1) / 2, tr] as const),
+				...tr.arms
+					.filter((g) => g.kind === "slap")
+					.map((g) => [(g.t0 + g.t1) / 2, tr] as const),
+			]) {
+				if (t < 0 || t >= tl.end || !floorSpotOf(own, t)) {
+					continue;
+				}
+				met++;
+				assert.isTrue(
+					slaps.some((c) => Math.abs(c.t - t) < 90),
+					`a slap at ${t}`,
+				);
+			}
+		}
+		assert.isAbove(met, 0);
+	});
+
+	test("nothing in play once it is won: no beat, no chant", () => {
+		const { won } = crowdOf(tl);
+		if (won) {
+			for (let t = won.t; t < tl.end; t += 100) {
+				const { musicBreak, ...rest } = musicAt(tl, t);
+				assert.isAtMost(musicBreak, 1);
+				assert.isTrue(Object.values(rest).every((v) => v === 0));
+			}
 		}
 	});
 
@@ -245,8 +299,10 @@ describe("game sound: what is heard, and when", () => {
 	test("every basket heard: the building up for the home side's, the road fans for theirs", () => {
 		const c = crowdOf(tl);
 		const night = { playoffs: false, full: 1 };
+		// (The last of them, as it is won: the horn's - see crowd.ts wonOf.)
+		const till = Math.min(tl.end - 5000, c.won?.t ?? Infinity);
 		const makes = tl.fx.filter(
-			(f) => f.kind === "cheer" && f.team !== undefined && f.t < tl.end - 5000,
+			(f) => f.kind === "cheer" && f.team !== undefined && f.t < till,
 		);
 		assert.isAbove(makes.length, 10);
 		let lifted = 0;

@@ -1,5 +1,12 @@
 import { assert, describe, test } from "vitest";
-import { buildingOf, joined, loudOf, soundEraOf, swellOf } from "./bank.ts";
+import {
+	buildingOf,
+	fitted,
+	joined,
+	loudOf,
+	soundEraOf,
+	swellOf,
+} from "./bank.ts";
 
 // (Enough of an AudioBuffer and its context for a loop's join.)
 class FakeBuffer {
@@ -58,6 +65,19 @@ describe("game sound: the recordings", () => {
 		const buf = new FakeBuffer(1, 1200, 1000);
 		const out = joined(ctx, buf as unknown as AudioBuffer, 1);
 		assert.strictEqual(out as unknown, buf);
+	});
+
+	test("the silence after a sound isn't held", () => {
+		const sr = 1000;
+		const buf = new FakeBuffer(1, sr, sr);
+		buf.getChannelData(0).fill(0.5, 0, 400);
+		const take = buf as unknown as AudioBuffer;
+		const cut = fitted(ctx, take, 10, true);
+		assert.isAtLeast(cut.length, 400);
+		assert.isAtMost(cut.length, 440);
+		assert.strictEqual(cut.getChannelData(0)[399], buf.data[0]![399]);
+		// (A loop's is its own.)
+		assert.strictEqual(fitted(ctx, take, 10, false), take);
 	});
 
 	test("a crowd's recording: where it gets there, and how loud", () => {

@@ -9,8 +9,12 @@ import {
 	switchedAt,
 	withBaskets,
 } from "../geometry.ts";
+import { ANIMS, type AnimName } from "../poses.ts";
 import type { Signal } from "../signals.ts";
-import { crowdOf } from "./crowd.ts";
+import { STAGE } from "../titleStage.ts";
+import { TITLE_AT } from "../titleTimes.ts";
+import { downsOf } from "./contact.ts";
+import { crowdOf, HOME } from "./crowd.ts";
 import type { Cue } from "./cues.ts";
 import { hash01 } from "./mix.ts";
 
@@ -77,6 +81,50 @@ const BY_BENCH = 15;
 // A shot in the air: a defender yelling to box out, this often.
 const BOX_OUT = 0.4;
 
+// WHAT HIS FACE HAS HIM SHOUTING: every move with his mouth wide open in it
+// (see poses.ts `yell`), from so far into it - a man's leap as it is won, the
+// trophy up over his head.
+const WIDE = 0.5;
+const wides = new Map<AnimName, number | undefined>();
+const yellsFrom = (anim: AnimName): number | undefined => {
+	if (!wides.has(anim)) {
+		const a = ANIMS[anim];
+		let at: number | undefined;
+		if (a.kind === "act") {
+			const k = a.keys.findIndex(([, p]) => p.yell > WIDE);
+			at =
+				k < 0
+					? undefined
+					: (a.keys[Math.max(0, k - 1)]![0] + a.keys[k]![0]) / 2;
+		} else if (a.pose(0).yell > WIDE) {
+			at = 0;
+		}
+		wides.set(anim, at);
+	}
+	return wides.get(anim);
+};
+// (All of them at it at once: a man letting it all out no sooner than this
+// after the last (ms), the rest a shout or a few words of it.)
+const YELLS_APART = 2300;
+// (He is into it so soon after it comes over him, ms.)
+const FELT_AFTER = 90;
+// A WORD WITH AN OFFICIAL: his piece said, not shouted - and again, going on
+// about it, this often (ms).
+const REF_HARD = [0.1, 0.4] as const;
+const REF_AGAIN = 1500;
+const REF_SAYS = 0.7;
+// THE HUDDLE BREAKS: all of them, their hands in the middle, just before.
+const TEAM_BEFORE = 1150;
+const TEAM_HARD = 0.35;
+// A MAN OF THEIRS ON THE FLOOR for it - he took the hit, he went after the
+// ball: his bench is up.
+const DOWN_FOR_IT = 0.55;
+const DOWN_AFTER = [250, 500] as const;
+// IT IS WON: the bench out onto the floor, yelling - over and over, this long
+// apart, for so long (ms); a title, till they are done jumping on each other.
+const STORM_EVERY = [2300, 3600] as const;
+const STORM_MS = 6000;
+
 // A BIG ONE: his bench up, a beat after it (ms), and the man himself.
 const BENCH_AFTER = [120, 380] as const;
 const HIMSELF_AFTER = [260, 700] as const;
@@ -133,6 +181,53 @@ export const voiceCues = (tl: CourtTimeline): Cue[] => {
 		}
 	}
 
+	// AS HE FEELS: letting it out, having his say with an official.
+	let let0 = -Infinity;
+	const letOut = (tr: Track, t: number, hard: number) => {
+		const loud = t - let0 >= YELLS_APART;
+		if (loud) {
+			let0 = t;
+		}
+		say(
+			loud ? "yell" : hash01(t + tr.pid, 24) < 0.4 ? "call" : "shout",
+			t,
+			hard,
+			floorSpotOf(tr, t),
+			tr.pid,
+		);
+	};
+	const lets: { tr: Track; t: number; hard: number }[] = [];
+	for (const tr of tl.tracks.values()) {
+		for (const f of tr.felt ?? []) {
+			if (f.does === "yell") {
+				lets.push({ tr, t: f.t0 + FELT_AFTER, hard: 0.35 + 0.65 * f.fire });
+			} else if (f.does === "talk" && f.at === "ref") {
+				for (let t = f.t0 + FELT_AFTER; t < f.t1 - 300; t += REF_AGAIN) {
+					if (hash01(t + tr.pid, 25) < REF_SAYS) {
+						const hard =
+							REF_HARD[0] +
+							(REF_HARD[1] - REF_HARD[0]) * hash01(t + tr.pid, 26);
+						say("call", t, hard, floorSpotOf(tr, t), tr.pid);
+					}
+				}
+			}
+		}
+		for (const a of tr.acts) {
+			const from = yellsFrom(a.anim);
+			if (from !== undefined) {
+				lets.push({
+					tr,
+					t: a.t0 + (a.t1 - a.t0) * from,
+					hard: 0.5 + 0.5 * hash01(a.t0 + tr.pid, 27),
+				});
+			}
+		}
+	}
+	lets.sort((a, b) => a.t - b.t);
+	for (const { tr, t, hard } of lets) {
+		letOut(tr, t, hard);
+	}
+
 	// THE COACHES. (Told apart from the players, and from each other, by an
 	// id of their own.)
 	const coach = (s: Side, t: number, hard: number) =>
@@ -151,8 +246,9 @@ export const voiceCues = (tl: CourtTimeline): Cue[] => {
 	}
 
 	// SHOTS GOING UP.
-	const over = tl.beats.findLast((b) => b.type === "gameOver")?.actionStart;
-	for (const f of crowdOf(tl).flights) {
+	const { flights, won } = crowdOf(tl);
+	const over = won?.t;
+	for (const f of flights) {
 		const them = otherOf(f.team);
 		const bench = benchAt(them);
 		if (
@@ -173,6 +269,27 @@ export const voiceCues = (tl: CourtTimeline): Cue[] => {
 			);
 		}
 	}
+
+	// (In the middle of the winners, wherever they are at it.)
+	const heart = (t: number): Pt | undefined => {
+		let x = 0;
+		let y = 0;
+		let n = 0;
+		for (const tr of tl.tracks.values()) {
+			if (
+				(tr.team === HOME) === won?.home &&
+				tr.acts.some((a) => a.t0 <= t && a.t1 > t)
+			) {
+				const p = floorSpotOf(tr, t);
+				if (p) {
+					x += p.x;
+					y += p.y;
+					n++;
+				}
+			}
+		}
+		return n > 0 ? { x: x / n, y: y / n } : undefined;
+	};
 
 	// WHAT GETS THEM UP: a slam, a three, one through contact, a block - the
 	// man's own bench, and him.
@@ -225,9 +342,42 @@ export const voiceCues = (tl: CourtTimeline): Cue[] => {
 				break;
 		}
 	}
-	// A timeout yelled for, just before it is given.
+	// A timeout yelled for, just before it is given; and the team as its huddle
+	// breaks.
 	for (const h of tl.huddles ?? []) {
 		coach(h.team, h.called - 350, 0.9);
+		say(
+			"bench",
+			h.t1 - TEAM_BEFORE + 500 * hash01(h.t1 + h.team, 28),
+			TEAM_HARD,
+			{ x: benchX(h.team), y: BENCH_Y + COACH_OUT },
+			-41,
+		);
+	}
+	// Down on the floor for them.
+	for (const tr of tl.tracks.values()) {
+		for (const a of tr.acts) {
+			const down = downsOf(a).find((d) => d.on === "hips");
+			if (down) {
+				const t = a.t0 + down.at + between(a.t0, 29, DOWN_AFTER);
+				say("bench", t, DOWN_FOR_IT, benchAt(tr.team), -41);
+			}
+		}
+	}
+	// The trophy up: all of them on the stage under it.
+	if (tl.title) {
+		const on = { x: (STAGE.x0 + STAGE.x1) / 2, y: (STAGE.y0 + STAGE.y1) / 2 };
+		for (const at of [TITLE_AT.give, TITLE_AT.coachLift, TITLE_AT.starLift]) {
+			say("bench", tl.title.t0 + at + 150, 0.9, on, -41);
+		}
+	}
+	if (won) {
+		const s: Side = won.home ? HOME : otherOf(HOME);
+		const till = tl.title ? tl.title.t0 : won.t + STORM_MS;
+		for (let t = won.t + 250; t < till; t += between(t, 30, STORM_EVERY)) {
+			const first = t < won.t + 1500;
+			say("bench", t, first ? 1 : 0.75, first ? benchAt(s) : heart(t), -41);
+		}
 	}
 
 	// NEVER ON TOP OF EACH OTHER, nor the same man again at once. (A bench is
