@@ -131,6 +131,7 @@ import {
 	UNDERSHIRT,
 	WORN_GLSL,
 	WORN_PIECES,
+	wornReach,
 } from "./worn.ts";
 
 // HIS BODY UNDER HIS UNIFORM MADE AS CLOTH: bare this far in from the
@@ -286,6 +287,10 @@ const names = [
 		{ length: WORN_PIECES * 2 - 1 },
 		(_, i) => `WORN${i + 1}` as const,
 	),
+	// From where to where anything at all is worn on his right arm and leg, and
+	// on his left (see worn.ts wornReach).
+	"REACH_R",
+	"REACH_L",
 	// The color of his tape (0xRRGGBB and 1 more, 0 white); the fingers taped
 	// on his right hand and his left (see sculpt.ts tapedFinger); the color of
 	// the T-shirt under his jersey (0xRRGGBB and 1 more, 0 none: see
@@ -304,6 +309,7 @@ const NP = names.length;
 export const SHEET_LOD_AT = U.SHEET1 * 4 + 2;
 // (And where what he wears on his arms and legs is: see worn.ts.)
 export const WORN_AT = U.WORN;
+export const REACH_AT = U.REACH_R;
 export const MORE_AT = U.MORE;
 // (Read this many sizes finer than that: a pixel of the sheet to each of the
 // picture's is his number already half run together with what is round it -
@@ -1726,7 +1732,7 @@ ${WORN_GLSL}${SHOE_GLSL}void torsoAt(float U_, float S, float F) {
 				bool bare = true;
 				undershirt(
 					wornKnown
-						? collarIn(wornRest, uP[MISC].w)
+						? collarIn(wornRest / uP[MISC].w, uP[MISC].w)
 						: top - backAt * 0.8 - ${f1(UNDERSHIRT.neck[1])} * F - U_,
 					rgbOf(uP[MORE].w - 1.0),
 					c,
@@ -1876,6 +1882,7 @@ vec3 onTrunk(vec3 P) {
 }
 
 void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
+	wornOn = 0.0;
 	int kind = int(m2.z + 0.5);
 	if (asCut) {
 		torsoAt(P.x, P.y, P.z);
@@ -1982,13 +1989,11 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		} else if (garb == ${STAFF_GARB.quarterZip} && garbEdge < 0.014) {
 			tone = -0.05 + 0.04 * sin(atan((P - A).y, (P - A).x) * 14.0);
 		}
-		if (staff == 0 && garb < 0) {
+		float s = upper ? t : 1.0 + t;
+		if (staff == 0 && garb < 0 && s > uP[REACH_R + side].x && s < uP[REACH_R + side].y) {
 			// (What he wears on it: see worn.ts.)
 			vec3 l = B - A;
-			wear(
-				WORN + side * ${WORN_PIECES}, ${ARM_PIECES},
-				upper ? t : 1.0 + t, length(l), normalize(l), P - A - l * t, false, c, skin
-			);
+			wear(WORN + side * ${WORN_PIECES}, ${ARM_PIECES}, s, l, P - A - l * t, false, c, skin);
 		}
 		cloth = !skin;
 		if (skin) {
@@ -2007,15 +2012,14 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		vec3 c = side == 0 ? uP[C_LEGS_R].rgb : uP[C_LEGS_L].rgb;
 		bool skin = skinOf.z > 0.5;
 		float into = kind == ${THIGH} ? 1.0 - t : t;
-		if (garb < 0 || garb == ${GARB.thigh}) {
+		float s = kind == ${THIGH} ? t : 1.0 + t;
+		if ((garb < 0 || garb == ${GARB.thigh}) && s > uP[REACH_R + side].z && s < uP[REACH_R + side].w) {
 			// (What he wears on it: see worn.ts - and the stripes round the
 			// top of his socks: see sculpt.ts sockStripeAt.)
 			vec3 l = B - A;
-			float ll = length(l);
-			float s = kind == ${THIGH} ? t : 1.0 + t;
 			wear(
 				WORN + side * ${WORN_PIECES} + ${ARM_PIECES}, ${LEG_PIECES},
-				s, ll, l / max(ll, 1e-6), P - A - l * t, true, c, skin
+				s, l, P - A - l * t, true, c, skin
 			);
 			vec4 sock = uP[WORN + side * ${WORN_PIECES} + ${ARM_PIECES + SOCK_PIECE}];
 			vec4 brace = uP[WORN + side * ${WORN_PIECES} + ${ARM_PIECES + SOCK_PIECE + 1}];
@@ -2030,7 +2034,7 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 				c = mix(
 					c,
 					rgbOf(i == 1.0 ? uP[SOCK].z : uP[SOCK].y),
-					inkIn(min(x, ${f1(SOCK_STRIPE.width)} - x) * ll)
+					inkIn(min(x, ${f1(SOCK_STRIPE.width)} - x) * wornLen)
 				);
 			}
 		}
@@ -2100,6 +2104,10 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		}
 		cloth = true;
 		ink = c;
+	// (None of these on the mesh, in the game - see gpu/men.ts: its shoes are told
+	// part by part, its hands painted by handPaint, what he holds drawn by
+	// itself.)
+#ifndef AS_CUT
 	} else if (kind == ${SHOE}) {
 		float sole = uP[CUT2].w;
 		vec3 c = P.z < sole ? uP[C_SOLE].rgb : uP[C_SHOE].rgb;
@@ -2199,6 +2207,7 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		}
 	} else if (kind == ${CAM_LENS}) {
 		ink = ${v3(CAM_LENS_RGB)};
+#endif
 	} else {
 		if (kind == ${NECK}) {
 			float e = clamp(
@@ -2214,9 +2223,12 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		ink = uP[C_SKIN].rgb;
 		if (kind == ${NECK} && wornKnown && staff == 0 && uP[MORE].w > 0.0) {
 			bool bare = true;
-			undershirt(collarIn(wornRest, uP[MISC].w), rgbOf(uP[MORE].w - 1.0), ink, bare);
+			undershirt(collarIn(wornRest / uP[MISC].w, uP[MISC].w), rgbOf(uP[MORE].w - 1.0), ink, bare);
 			cloth = !bare;
 		}
+	}
+	if (wornOn > 0.0) {
+		wornMade(ink);
 	}
 }
 
@@ -3081,6 +3093,7 @@ export const paintParams = (
 	);
 	const on1 = wornOn(look, cut, body);
 	for (const s of [0, 1] as const) {
+		set(U.REACH_R + s, ...wornReach(on1.arms[s]), ...wornReach(on1.legs[s]));
 		let at = U.WORN + s * WORN_PIECES;
 		for (const pieces of [on1.arms[s], on1.legs[s]]) {
 			for (const piece of pieces) {

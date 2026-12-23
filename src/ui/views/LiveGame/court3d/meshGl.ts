@@ -257,16 +257,17 @@ int massAt(int k, vec3 P, float arm) {
 		mi = arm < 0.5 ? ${TORSO_K} : P.y > 0.0 ? ${UPPER_L_K} : ${UPPER_R_K};
 	}
 	// (His upper arm and forearm painted to a line round his elbow: see
-	// sculpt.ts ELBOW_NEAR.)
+	// sculpt.ts ELBOW_NEAR - and his thigh and his shin to one round his knee,
+	// anything on it.)
+	ivec2 joint = ivec2(-1);
 	int ak = mKind(mi);
 	if (
 		${MESH_PAINTED} && (ak == ${UPPER} || ak == ${FORE})
 		&& (ak == ${UPPER} ? raw(mi, P) > ${f1(ELBOW_NEAR[0])} : raw(mi, P) < ${f1(ELBOW_NEAR[1])})
 	) {
-		bool left = mSide(mi) > 0.5;
-		int u = left ? ${UPPER_L_K} : ${UPPER_R_K};
-		int f = left ? ${FORE_L_K} : ${FORE_R_K};
-		mi = overJoint(P, u, f);
+		joint = mSide(mi) > 0.5
+			? ivec2(${UPPER_L_K}, ${FORE_L_K})
+			: ivec2(${UPPER_R_K}, ${FORE_R_K});
 	}
 	// (His uniform's shorts, and his thighs under them, what they are:
 	// not as the one skin is painted, his thigh where it is. In shorts made
@@ -278,18 +279,18 @@ int massAt(int k, vec3 P, float arm) {
 	) {
 		mi = mSide(mi) > 0.5 ? ${THIGH_L_K} : ${THIGH_R_K};
 	}
-	// (And his thigh and his shin to one round his knee.)
 	int lk = mKind(mi);
 	if (
 		${MESH_PAINTED} && SHELL[k] == 0 && (lk == ${THIGH} || lk == ${SHIN})
+		&& uP[REACH_R + int(mSide(mi) + 0.5)].z < ${f1(1 + KNEE_NEAR[1])}
 		&& (lk == ${THIGH} ? raw(mi, P) > ${f1(KNEE_NEAR[0])} : raw(mi, P) < ${f1(KNEE_NEAR[1])})
 	) {
-		bool left = mSide(mi) > 0.5;
-		mi = overJoint(
-			P,
-			left ? ${THIGH_L_K} : ${THIGH_R_K},
-			left ? ${SHIN_L_K} : ${SHIN_R_K}
-		);
+		joint = mSide(mi) > 0.5
+			? ivec2(${THIGH_L_K}, ${SHIN_L_K})
+			: ivec2(${THIGH_R_K}, ${SHIN_R_K});
+	}
+	if (joint.x >= 0) {
+		mi = overJoint(P, joint.x, joint.y);
 	}
 	if (${MESH_PAINTED} && mKind(mi) == ${THIGH} && uOpt.x < 0.5 && garb < 0 && !kitCloth) {
 		int sh = ${SHORTS_AT} + k;

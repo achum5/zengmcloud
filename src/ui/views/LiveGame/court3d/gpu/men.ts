@@ -116,6 +116,7 @@ import {
 	SCULPT_AT,
 	SHEET_LOD_AT,
 	MORE_AT,
+	REACH_AT,
 	WORN_AT,
 } from "../sculptGl.ts";
 import { HEM_TODAY, shortsFlareFor } from "../shortsEra.ts";
@@ -350,6 +351,13 @@ const STOOD_OFF = `const int LIMB_OF[${MESH_KINDS.length}] = int[${MESH_KINDS.le
 const ivec4 LIMB_UPPER = ivec4(${kindsOf(["upperR", "upperL", "thighR", "thighL"])});
 const ivec4 LIMB_LOWER = ivec4(${kindsOf(["foreR", "foreL", "shinR", "shinL"])});
 ${WORN_OUT_GLSL}float stoodOff(vec3 at, vec3 y, int limb) {
+	// (Nothing on it: see worn.ts wornReach.)
+	vec4 reach = uP[${REACH_AT} + (limb & 1)];
+	bool leg = limb > 1;
+	vec2 on = leg ? reach.zw : reach.xy;
+	if (on.x > on.y) {
+		return 0.0;
+	}
 	int u = LIMB_UPPER[limb] * 2;
 	int l = LIMB_LOWER[limb] * 2;
 	vec3 a = uMK[u + 1].xyz - uMK[u].xyz;
@@ -357,13 +365,13 @@ ${WORN_OUT_GLSL}float stoodOff(vec3 at, vec3 y, int limb) {
 	float al = length(a);
 	float bl = length(b);
 	bool lower = dot(at - uMK[l].xyz, a / al + b / bl) > 0.0;
-	bool leg = limb > 1;
-	return wornOut(
+	float s = lower
+		? 1.0 + dot(at - uMK[l].xyz, b) / (bl * bl)
+		: dot(at - uMK[u].xyz, a) / (al * al);
+	return s < on.x || s > on.y ? 0.0 : wornOut(
 		${WORN_AT} + (limb & 1) * ${WORN_PIECES} + (leg ? ${ARM_PIECES} : 0),
 		leg ? ${LEG_PIECES} : ${ARM_PIECES},
-		lower
-			? 1.0 + dot(at - uMK[l].xyz, b) / (bl * bl)
-			: dot(at - uMK[u].xyz, a) / (al * al),
+		s,
 		lower ? bl : al,
 		y,
 		leg
@@ -1073,8 +1081,8 @@ void main() {
 	// (His skin: see skin.ts.)
 	skinHeat = vSkin.w;
 	skinAt = vSkin.xyz;
+	wornRest = vSkin.xyz;
 	skinPx = length(fwidth(vSkin.xyz));
-	wornRest = vSkin.xyz / uP[MISC].w;
 	wornKnown = true;
 ${
 	shine
@@ -1140,7 +1148,7 @@ ${
 								? ${REAL_CLOTH}
 								: ${REAL_HIDE};
 		}
-		col = realLit(ink * (1.0 + tone), normalize(vN) + wornLean, uSee[2], uSee[0], vec3(0.0, 0.0, 1.0), mat, vShade);
+		col = realLit(ink * (1.0 + tone), vN + wornLean, uSee[2], uSee[0], vec3(0.0, 0.0, 1.0), mat, vShade);
 	} else {
 		col = meshLit(normalize(vN + wornLean) * uSee);
 	}
