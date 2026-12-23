@@ -185,7 +185,18 @@ const SAG: readonly (readonly [number, number])[] = [
 	[20, 0.32],
 	[30, 0.4],
 	[40, 0.45],
+	[52, 0.54],
 ];
+// The ball still on its way up, though, nothing is coming at the rim to be
+// helped on, and they stand up nearer their men: so much less of the way a
+// foot the ball is farther out from the rim than this (feet), down to this
+// much of it. (81 SportVU games, trips up the floor: his man 35-45 ft from the
+// ball, 0.45 of the way with it 25-30 ft from the rim, then 0.40, 0.35, 0.29
+// and 0.23 with it 55 out. Ours, sunk as with the ball there, stood 3 ft
+// farther off every man who had run on ahead of it.)
+const SAG_BALL = 27;
+const SAG_FOOT = 0.01;
+const SAG_LEAST = 0.21;
 const SHADE: readonly (readonly [number, number])[] = [
 	[11, 0.42],
 	[20, 1.12],
@@ -273,9 +284,13 @@ const guardNear = (
 		return backOff(man.x + ux * c, man.y + uy * c, rim, B.x, line, ux, uy);
 	}
 	const far = Math.hypot(ball.x - man.x, ball.y - man.y);
+	const share = along(SAG, far);
+	const up = Math.hypot(ball.x - rim.x, ball.y - rim.y) - SAG_BALL;
 	const sag = Math.min(
 		Math.max(0, out - SAG_RIM),
-		along(SAG, far) *
+		(up > 0
+			? Math.max(Math.min(share, SAG_LEAST), share - SAG_FOOT * up)
+			: share) *
 			(1 - 2 * SAG_SHOOTER * (rangeThreat(threat, out) - MID)) *
 			out,
 	);
@@ -556,6 +571,9 @@ export const roomFrom = (m: Mover, mates: readonly Seen[]): Pt => {
 // 0.82, 0.57, 0.35, 0.20 and 0.13.)
 const LANE_KEPT = -0.163;
 const LANE_LEAST = 1;
+// (The man with the ball his: this near him, ft, he is on him and nothing
+// else; this far off, on his way back like the rest.)
+const ON_NEAR = [12, 28] as const;
 export const laneFrom = (m: Pt, spot: Pt, rim: Pt, pace: number): number => {
 	const sx = spot.x - rim.x;
 	const sy = spot.y - rim.y;
@@ -730,14 +748,22 @@ export const decide = (
 			}
 		}
 	}
-	// (Off the ball, his man still up the floor: down his own lane, and clear
-	// of the other four.)
+	// (His man still up the floor: down his own lane, and clear of the other
+	// four. On the man with the ball too, till he is near him.)
 	const back = transShare(Math.hypot(g.man.x - g.rim.x, g.man.y - g.rim.y));
-	if (g.mates && back > 0 && !g.on && !g.help) {
+	const own =
+		back *
+		(g.on
+			? smooth01(
+					(Math.hypot(g.man.x - m.x, g.man.y - m.y) - ON_NEAR[0]) /
+						(ON_NEAR[1] - ON_NEAR[0]),
+				)
+			: 1);
+	if (g.mates && own > 0 && !g.help) {
 		const L = laneFrom(m, spot, g.rim, Math.max(8, Math.hypot(m.vx, m.vy)));
-		spot = { x: spot.x, y: spot.y + L * back };
+		spot = { x: spot.x, y: spot.y + L * own };
 		const R = roomFrom(m, g.mates);
-		spot = inside({ x: spot.x + R.x * back, y: spot.y + R.y * back });
+		spot = inside({ x: spot.x + R.x * own, y: spot.y + R.y * own });
 	}
 	let to = spot;
 	// Beaten on the ball: get back in front of him, between him and the rim.
