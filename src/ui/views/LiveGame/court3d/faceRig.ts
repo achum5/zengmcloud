@@ -113,6 +113,19 @@ export const RIG = {
 	// How far apart two points of him are, for the way he faces between them
 	// (units).
 	apart: 3,
+	// The way he faces: by so many of his units, the most of them (each costs
+	// the card two more looks at its map for every point of his face), where
+	// they move him so far (mm, all of them); none of it but his jaw's turn
+	// with his head so many px round on the picture, all of it from so many.
+	leads: 5,
+	still: 0.2,
+	turns: [70, 110],
+	// (None of his units where he faces away from whoever looks at him, so
+	// far: the dot of the two.)
+	away: -0.35,
+	// (Inside his mouth, so far from both his lips, their edges looked for
+	// once: units.)
+	inside: 5,
 	// His skin's creases: so deep at all of it (mm), so dark down in one.
 	fold: { deep: 0.85, dark: 0.34 },
 } as const;
@@ -318,6 +331,7 @@ export const rigSeen = (face: Float32Array, r: number) => {
 		n--;
 	}
 	face[75] = n;
+	face[9] = clamp((r - RIG.turns[0]) / (RIG.turns[1] - RIG.turns[0]), 0, 1);
 };
 
 const g = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
@@ -359,6 +373,12 @@ uniform vec4 uRig[${RIG_VEC4}];
 uniform sampler2DArray uUnits;
 // (How much his skin folds there, each kind of crease: see rigUnits.)
 vec2 rigFolds = vec2(0.0);
+// (How many of his units are looked at, the most of them first; how much they
+// all move him there, mm; and how far the first ${RIG.leads} of them do, units: see
+// rigFrameOf.)
+int rigMost = ${RIG.units};
+float rigStir = 0.0;
+vec3 rigLead = vec3(0.0);
 // (The line between his lips at x, at rest.)
 float rigSlit(float x) {
 	vec4 m = uRig[0];
@@ -427,8 +447,10 @@ float rigMeet(float x, float left) {
 }
 // How far his muscles move his skin there (units), and what it folds.
 vec3 rigUnits(vec2 q, float low) {
-	int n = int(uRig[18].w + 0.5);
+	int n = min(int(uRig[18].w + 0.5), rigMost);
 	rigFolds = vec2(0.0);
+	rigStir = 0.0;
+	rigLead = vec3(0.0);
 	if (n == 0) {
 		return vec3(0.0);
 	}
@@ -444,19 +466,26 @@ vec3 rigUnits(vec2 q, float low) {
 	float sg = o.z < 0.0 ? -1.0 : 1.0;
 	float left = 0.5 + 0.5 * sg * smoothstep(0.0, 5.0, o.x);
 	vec3 d = vec3(0.0);
+	vec3 lead = vec3(0.0);
 	for (int i = 0; i < n; i++) {
 		vec4 u = uRig[${FIRST} + i];
 		bool one = u.x < 0.0;
 		vec4 a = textureLod(uUnits, vec3(uv, one ? -u.x - 1.0 : u.x), 0.0);
 		float k = mix(u.y, u.z, left);
 		d += a.xyz * k * vec3(one ? 1.0 : sg, 1.0, 1.0);
+		rigStir += dot(abs(a.xyz), vec3(abs(k)));
+		lead = i < ${RIG.leads} ? d : lead;
 		float f = max(a.w * k * abs(u.w), 0.0);
 		rigFolds += u.w > 0.0 ? vec2(f, 0.0) : vec2(0.0, f);
 	}
-	if (low > 0.5) {
-		d.y -= rigMeet(o.x, left) * (1.0 - smoothstep(0.0, ${g(RIG.meet.over)}, ${g(UNIT_MAN.mouth)} - o.y));
-	}
-	return d * vec3(1.0, -1.0, 1.0) * mix(uRig[18].y, uRig[18].x, o.w);
+	float meet = low > 0.5
+		? rigMeet(o.x, left) * (1.0 - smoothstep(0.0, ${g(RIG.meet.over)}, ${g(UNIT_MAN.mouth)} - o.y))
+		: 0.0;
+	d.y -= meet;
+	lead.y -= meet;
+	vec3 s = vec3(1.0, -1.0, 1.0) * mix(uRig[18].y, uRig[18].x, o.w);
+	rigLead = lead * s;
+	return d * s;
 }
 float rigLow(vec3 q) {
 	return step(rigSlit(q.x), q.y);
@@ -483,10 +512,24 @@ void rigFrameOf(vec3 q, float low, float much, out vec3 p, out vec3 ax, out vec3
 		return;
 	}
 	p = rigged(q, low, much);
+	ay = vec3(0.0, cos(turn), -sin(turn));
+	// (Small on the picture - see rigSeen -, or none of him moving there: as
+	// his jaw turns him, no more.)
+	float fine = uRig[2].y;
+	bool stirred = rigStir > ${g(RIG.still)};
+	if (fine <= 0.0 || (!stirred && turn <= 0.0)) {
+		return;
+	}
+	// (By the most of his units only: each is a look at its map. The small
+	// ones don't turn his skin.)
 	vec2 folds = rigFolds;
+	vec3 at = stirred ? q + rigLead * rigFront(q) * much : q;
+	at = turn > 0.0 ? rigTurn(at, turn) : at;
+	rigMost = stirred ? ${RIG.leads} : 0;
 	const float h = ${g(RIG.apart)};
-	ax = (rigged(q + vec3(h, 0.0, 0.0), low, much) - p) / h;
-	ay = (rigged(q + vec3(0.0, h, 0.0), low, much) - p) / h;
+	ax = mix(ax, (rigged(q + vec3(h, 0.0, 0.0), low, much) - at) / h, fine);
+	ay = mix(ay, (rigged(q + vec3(0.0, h, 0.0), low, much) - at) / h, fine);
+	rigMost = ${RIG.units};
 	rigFolds = folds;
 }
 void rigFrame(vec3 q, float much, out vec3 p, out vec3 ax, out vec3 ay, out float turn) {
@@ -639,6 +682,10 @@ float rigMouth(vec3 p, inout vec3 q, inout float side, out vec3 gap, float px) {
 		el = rigged(vec3(xl, rigSlit(xl), q.z), 1.0, 1.0);
 		xu += p.x - eu.x;
 		xl += p.x - el.x;
+		// (Well inside it, near enough.)
+		if (min(p.y - eu.y, el.y - p.y) > ${g(RIG.inside)}) {
+			break;
+		}
 	}
 	float du = p.y - eu.y;
 	float dl = el.y - p.y;

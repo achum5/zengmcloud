@@ -402,6 +402,8 @@ void main() {
 		vAy = vec3(0.0, 1.0, 0.0);
 		vRig = vec4(0.0);
 	} else {
+		// (Not looked for on the side of him turned well away: not seen.)
+		much *= step(${RIG.away.toFixed(2)}, dot(uTurn * aNor, uSee[2]));
 		float turn;
 		rigFrame(q, much, vP, vAx, vAy, turn);
 		if (aNor.z > 0.0 && dot(vP.xy - q.xy, vP.xy - q.xy) > 0.01) {
@@ -860,7 +862,7 @@ void main() {
 		// mouth, as his skin has gone there.)
 		vec3 now = rigFaces(fn, vAx, vAy, vRig.y);
 		float mid = 1.0 - smoothstep(0.75, 1.0, abs(rq.x - uRig[0].x) / max(uRig[0].z, 1.0));
-		if (mid > 0.0 && vRig.x > 0.002 && vRig.x < 0.998 && uRig[16].w > 0.5) {
+		if (mid > 0.0 && inside < 1.0 && vRig.x > 0.002 && vRig.x < 0.998 && uRig[16].w > 0.5) {
 			vec3 lp;
 			vec3 lx;
 			vec3 ly;
