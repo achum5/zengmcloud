@@ -169,8 +169,8 @@ const wayTo = (P: Pt, V: Pt, Q: Pt, W: Pt, s: number): Way => {
 	const c = (p: number, v: number, q: number, w: number) => {
 		const d = q - p;
 		return [
-			(3 * d) / s ** 2 - (2 * v + w) / s,
-			(v + w) / s ** 2 - (2 * d) / s ** 3,
+			(3 * d) / (s * s) - (2 * v + w) / s,
+			(v + w) / (s * s) - (2 * d) / (s * s * s),
 		] as const;
 	};
 	const [ax, bx] = c(P.x, V.x, Q.x, W.x);
@@ -185,8 +185,8 @@ const wayTo = (P: Pt, V: Pt, Q: Pt, W: Pt, s: number): Way => {
 	}
 	return {
 		at: (t) => ({
-			x: P.x + V.x * t + ax * t * t + bx * t ** 3,
-			y: P.y + V.y * t + ay * t * t + by * t ** 3,
+			x: P.x + V.x * t + ax * t * t + bx * t * t * t,
+			y: P.y + V.y * t + ay * t * t + by * t * t * t,
 		}),
 		fast,
 		hard: Math.max(2 * len(ax, ay), 2 * len(ax + 3 * bx * s, ay + 3 * by * s)),
