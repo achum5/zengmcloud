@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1871,
+		date: "2026-12-22",
+		text: "Catching up on a shared league is a lot quicker, most of all on phones. Devices were sometimes sending other people's games back to the league as if they were new, which made everyone download them again and could put an injury back a day. That's fixed, and when two people play a game at the same moment, both games' stats now count.",
+	},
+	{
 		n: 1870,
 		date: "2026-12-22",
 		text: "3D games: the man with the ball changes pace like an NBA player. He slows right down to look his man over, then bursts and keeps going, instead of jogging along at one middling speed.",
