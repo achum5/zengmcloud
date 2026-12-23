@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2015,
+		date: "2026-12-23",
+		text: "College games in 3D have a new building: Baylor's real arena, with its peaked screens at both ends, the open steel roof and the gold seats beside the benches. With the Team Info file (press Apply Team Info again), Baylor plays in it in green and gold. Other schools whose arenas hold about 7,000 to 8,500 play in a plain version of it.",
+	},
+	{
 		n: 2014,
 		date: "2026-12-23",
 		text: "The Warriors' jerseys look like the real ones from behind: blue names and numbers on the white one, gold on the blue one, in their own lettering, with the league logo at the back of the neck. And in 3D, every team's collar sits properly at the back of the neck instead of dipping in a deep V, with names and numbers higher up and out of the shorts.",
