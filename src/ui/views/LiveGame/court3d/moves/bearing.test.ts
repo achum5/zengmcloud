@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 import {
 	bearing,
-	bearingAWhile,
 	bearingOwn,
 	PATH_AT,
 	SAYS,
@@ -11,7 +10,6 @@ import {
 	tellLow,
 	tellPath,
 	TOLD,
-	WHILE,
 } from "./bearing.ts";
 
 // A man going `f` ahead and `s` to his left (feet a second), his stride's
@@ -66,10 +64,11 @@ const toldSo = (
 	tellLow(told, 0);
 	return told;
 };
+const nothing = new Float32Array(SAYS.length);
 const middling = bearingOwn((k) => (k % 2 === 0 ? 1 : 0));
 const goingSo = (...how: Parameters<typeof toldSo>): Float32Array => {
 	const out = new Float32Array(SAYS.length);
-	bearing(toldSo(...how), middling, out);
+	bearing(toldSo(...how), middling, nothing, out);
 	return out;
 };
 const says = (out: Float32Array, name: (typeof SAYS)[number]) =>
@@ -144,12 +143,10 @@ test("nothing he does jumps from one moment to the next", () => {
 	}
 });
 
-// (What a man does of his own - see bearingOwn and bearingAWhile - goes no
-// further than men on film do, and no quicker: film's upper arms out from
-// their sides 10 to 12 degrees either way of the middle, both held wide 1 to
-// 2% of the time. It had them out half as far again, a new way of it every
-// .8 s: arms flung about, a chest pumping, for no reason anybody could see.)
-test("a man's own carriage is as wide as men's on film, and changes as slowly", () => {
+// (His own way of it, all game: film's upper arms out from their sides 10 to
+// 12 degrees either way of the middle, what he does of his own as he goes - see
+// pieces.ts - in that too.)
+test("a man's own carriage is no wider than men's on film", () => {
 	let seed = 7;
 	const unit = () => {
 		seed = (seed * 16807) % 2147483647;
@@ -158,42 +155,35 @@ test("a man's own carriage is as wide as men's on film, and changes as slowly", 
 	const told = toldSo(3, 0, 0.3);
 	const out = new Float32Array(SAYS.length);
 	const abs: number[] = [];
-	const leans: number[] = [];
 	let wide = 0;
 	const men = 1500;
 	for (let i = 0; i < men; i++) {
-		const own = bearingOwn(unit);
-		const was = bearingAWhile(unit);
-		const next = bearingAWhile(unit);
-		// Half way from the one to the next, and a third of a second on.
-		const at = (u: number) => {
-			const e = u * u * (3 - 2 * u);
-			bearing(
-				told,
-				own.map((v, k) => v + was[k]! + (next[k]! - was[k]!) * e),
-				out,
-			);
-			return out;
-		};
-		const u = unit();
-		const now = at(u);
-		const lean = says(now, "lean");
-		const n = says(now, "abN");
-		const f = says(now, "abF");
+		bearing(told, bearingOwn(unit), nothing, out);
+		const n = says(out, "abN");
+		const f = says(out, "abF");
 		abs.push(n, f);
 		wide += n > 25 && f > 25 ? 1 : 0;
-		leans.push(says(at(Math.min(1, u + 333 / WHILE)), "lean") - lean);
 	}
 	const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
-	const spread = (a: number[]) => {
-		const m = mean(a);
-		return Math.sqrt(mean(a.map((v) => (v - m) ** 2)));
-	};
-	expect(spread(abs)).toBeGreaterThan(6);
-	expect(spread(abs)).toBeLessThan(13);
+	const m = mean(abs);
+	const spread = Math.sqrt(mean(abs.map((v) => (v - m) ** 2)));
+	expect(spread).toBeGreaterThan(3);
+	expect(spread).toBeLessThan(12);
 	expect(wide / men).toBeLessThan(0.05);
-	// (By his own carriage alone, his steps and pace the same.)
-	expect(leans.filter((d) => Math.abs(d) > 12).length / men).toBeLessThan(0.03);
+});
+
+test("whatever more he does, he goes no further than men do", () => {
+	const more = new Float32Array(SAYS.length);
+	const out = new Float32Array(SAYS.length);
+	for (const by of [-400, 400]) {
+		more.fill(by);
+		bearing(toldSo(9, 0, 0.3), middling, more, out);
+		for (const elbow of ["elN", "elF"] as const) {
+			expect(says(out, elbow)).toBeGreaterThan(-3);
+			expect(says(out, elbow)).toBeLessThan(150);
+		}
+		expect(Math.abs(says(out, "lean"))).toBeLessThan(75);
+	}
 });
 
 test("a man with his back to the hoop is bent further over than one facing it", () => {

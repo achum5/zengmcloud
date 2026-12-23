@@ -34,6 +34,26 @@ export const onCourts = (fn: () => void): (() => void) => {
 	};
 };
 
+// NOTHING ELSE ON: no 3D picture up, the league not simming, the page in
+// front - what is done ahead is done then.
+export const freeNow = () =>
+	courtsUp().length === 0 &&
+	!local.getState().gameSimInProgress &&
+	local.getState().lid !== undefined &&
+	(typeof document === "undefined" || document.visibilityState === "visible");
+const CHECK_MS = 2000;
+export const whenFree = () =>
+	new Promise<void>((resolve) => {
+		const check = () => {
+			if (freeNow()) {
+				resolve();
+			} else {
+				setTimeout(check, CHECK_MS);
+			}
+		};
+		check();
+	});
+
 // THE LEAGUE'S GAMES PLAYED - simmed here, or a league-mate's results come
 // in: the games this device is likely to watch next (its own team's, the
 // one it is asked to watch - see the worker's courtGamesAhead) staged ahead
@@ -50,6 +70,17 @@ const liveOnClock = (state: Pick<LocalStateUI, "mpLiveGames">) =>
 // those it is likeliest to go to - see AllLive.tsx.)
 let watchedNext: readonly number[] | undefined;
 const SETTLE_MS = 3000;
+// The heads of the day's games still to be played (see headsAhead.ts
+// headsNext), as the league is opened and after each day of it: a game simmed
+// and watched at once is built beside its own picture, and on a phone no head
+// is made till that is done.
+const headsForNext = async () => {
+	const games = await toWorker("main", "courtGamesNext", undefined);
+	if (games.length > 0) {
+		const { headsNext } = await import("./headsAhead.ts");
+		headsNext(games);
+	}
+};
 let soon: ReturnType<typeof setTimeout> | undefined;
 const gamesPlayed = () => {
 	if (__SPORT !== "basketball") {
@@ -80,6 +111,7 @@ const gamesPlayed = () => {
 					const { stageGamesAhead } = await import("./ahead.ts");
 					stageGamesAhead(gids);
 				}
+				await headsForNext();
 			} catch (error) {
 				console.error("3D: games to stage ahead", error);
 			}
@@ -114,7 +146,20 @@ export const builtAhead = (gid: number) => {
 export const watchGamesPlayed = () => {
 	onGamesPlayed(gamesPlayed);
 	let live = "";
+	let lid: number | undefined;
 	local.subscribe((state) => {
+		if (state.lid !== lid) {
+			lid = state.lid;
+			if (lid !== undefined && __SPORT === "basketball") {
+				setTimeout(() => {
+					if (local.getState().lid === state.lid) {
+						headsForNext().catch((error) => {
+							console.error("3D: heads made ahead", error);
+						});
+					}
+				}, SETTLE_MS);
+			}
+		}
 		const now = liveOnClock(state).join(",");
 		if (now !== live) {
 			live = now;

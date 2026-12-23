@@ -7,7 +7,7 @@ import {
 } from "./director.ts";
 import { setNets } from "./learned/load.ts";
 import { parseNets } from "./learned/nets.ts";
-import { evalPlayer } from "./evaluate.ts";
+import { evalPlayer, whereIs } from "./evaluate.ts";
 import { switchedAt, withBaskets } from "./geometry.ts";
 import {
 	joinsLive,
@@ -747,7 +747,9 @@ describe("3D: the same game staged on every device", () => {
 	// till his next run had him there). No faster than a man runs - a fifth
 	// of a foot a frame either side of the cut - and, once every man has
 	// set off on the part's next run of his, the part on its own (a clip of
-	// it) is the game played on into it.
+	// it) is the game played on into it: every man on the very same way, and
+	// drawn on it within a couple of inches - his steps taken up afresh from
+	// the cut, and his hips riding on them (see moves/weight.ts).
 	test("the parts of a period go on into each other, nobody hopping at the cut", async () => {
 		const real = await realGame();
 		const gid = 4242;
@@ -790,6 +792,7 @@ describe("3D: the same game staged on every device", () => {
 			const at = alone.from!;
 			let hop = 0;
 			let far = 0;
+			let rode = 0;
 			for (const pid of alone.tracks.keys()) {
 				for (let t = at - near; t < at + near; t += 20) {
 					const a = evalPlayer(into, pid, t);
@@ -802,12 +805,16 @@ describe("3D: the same game staged on every device", () => {
 					const a = evalPlayer(alone, pid, t);
 					const b = evalPlayer(into, pid, t);
 					if (a.shown) {
-						far = Math.max(far, Math.hypot(a.x - b.x, a.y - b.y));
+						rode = Math.max(rode, Math.hypot(a.x - b.x, a.y - b.y));
+						const p = whereIs(alone, pid, t);
+						const q = whereIs(into, pid, t);
+						far = Math.max(far, Math.hypot(p.x - q.x, p.y - q.y));
 					}
 				}
 			}
 			assert.isBelow(hop, most, kind);
 			assert.isBelow(far, 0.01, kind);
+			assert.isBelow(rode, 0.2, kind);
 		}
 	}, 240_000);
 

@@ -384,26 +384,20 @@ export type Settings = {
 	// (How hard the man a screen is set on is kept to his side of it - see
 	// screenRoute.ts SCREEN_SIDE.)
 	screenSideW?: number;
-	// (How hard the man with it is kept to the ground NBA men covered
-	// coming into and off a screen for them - screenUse.ts USE_W if unsaid,
-	// 0 off - between his draw less and more useBand, USE_BAND if unsaid.)
+	// (How hard the man with it is kept to the ground NBA men covered coming
+	// to a screen for them and off it - screenUse.ts USE_W if unsaid, 0 off -
+	// between his place among them less and more useBand, USE_BAND if unsaid;
+	// and to going at its screener as straight as they did, USE_TO_W if unsaid.)
 	useW?: number;
 	useBand?: number;
-	// (How hard the man with it is kept to the ground NBA men going as he is,
-	// quickening or slowing, covered - changePace.ts CHANGE_W if unsaid, 0
-	// off.)
-	changeW?: number;
-	// (And to his own next step among theirs - nextStep.ts STEP_W if unsaid, 0
+	useToW?: number;
+	// (With none, to his own next step among theirs - nextStep.ts STEP_W if unsaid, 0
 	// off.)
 	stepW?: number;
 	// (How hard he is kept to going off it the way NBA men as quick went -
 	// USE_IN_W if unsaid, 0 off - between his draw less and more useInBand.)
 	useInW?: number;
 	useInBand?: number;
-	// (How hard he is kept to how far in NBA men went as a screen came -
-	// COME_IN_W if unsaid, 0 off - between his draw less and more comeInBand.)
-	comeInW?: number;
-	comeInBand?: number;
 	// (How many times as often as passScreen.ts has it a ball screen comes with
 	// a pass, settled as it is thrown - 1 if unsaid, 0 none.)
 	passScreen?: number;

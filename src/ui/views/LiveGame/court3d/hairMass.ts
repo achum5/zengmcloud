@@ -490,6 +490,74 @@ export const FACES = [
 	],
 ] as const;
 
+// THE POINTS OF ANY SCALP: each way out from the middle of a skull, once -
+// the same for every head, so worked out for the first of them only. (Its
+// grid copied for each: a head is handed from thread to thread, all of it.)
+const pointsOf = () => {
+	const N = GRID;
+	const key = new Map<string, number>();
+	const dirs: number[] = [];
+	const grid = FACES.map(() => new Int32Array((N + 1) * (N + 1)));
+	FACES.forEach(([o, u, v], f) => {
+		for (let j = 0; j <= N; j++) {
+			for (let i = 0; i <= N; i++) {
+				const a = Math.tan(((i / N) * 2 - 1) * (Math.PI / 4));
+				const b = Math.tan(((j / N) * 2 - 1) * (Math.PI / 4));
+				let dx = o[0] + u[0] * a + v[0] * b;
+				let dy = o[1] + u[1] * a + v[1] * b;
+				let dz = o[2] + u[2] * a + v[2] * b;
+				const l = Math.hypot(dx, dy, dz);
+				dx /= l;
+				dy /= l;
+				dz /= l;
+				const k = `${Math.round(dx * 1e5)},${Math.round(dy * 1e5)},${Math.round(dz * 1e5)}`;
+				let id = key.get(k);
+				if (id === undefined) {
+					id = dirs.length / 3;
+					key.set(k, id);
+					dirs.push(dx, dy, dz);
+				}
+				grid[f]![j * (N + 1) + i] = id;
+			}
+		}
+	});
+	const nv = dirs.length / 3;
+	// (The cells of the finest, each a pair of faces - for its neighbors and
+	// which way his scalp faces.)
+	const quads = (step: number) => {
+		const out: number[] = [];
+		for (let f = 0; f < 6; f++) {
+			const G = grid[f]!;
+			for (let j = 0; j < N; j += step) {
+				for (let i = 0; i < N; i += step) {
+					out.push(
+						G[j * (N + 1) + i]!,
+						G[j * (N + 1) + i + step]!,
+						G[(j + step) * (N + 1) + i + step]!,
+						G[(j + step) * (N + 1) + i]!,
+					);
+				}
+			}
+		}
+		return out;
+	};
+	const Q0 = quads(1);
+	const near: Set<number>[] = Array.from({ length: nv }, () => new Set());
+	for (let q = 0; q < Q0.length; q += 4) {
+		for (let k = 0; k < 4; k++) {
+			const a = Q0[q + k]!;
+			near[a]!.add(Q0[q + ((k + 1) % 4)]!);
+			near[a]!.add(Q0[q + ((k + 3) % 4)]!);
+		}
+	}
+	return { dirs, grid, nv, quads, Q0, near };
+};
+let ways: ReturnType<typeof pointsOf> | undefined;
+const scalpWays = () => {
+	ways ??= pointsOf();
+	return ways;
+};
+
 // HIS SCALP, each way out from the middle of his skull (a cube's faces
 // each a grid, pushed out round him): how far out his skull is that way,
 // the root there, which way it faces, where on his picture, and how much
@@ -598,63 +666,10 @@ export const scalpOf = (
 	const kWD = wide > 0 && deepThere > 0 ? wide / deepThere : 0.85;
 	const C = [0, MID_Y, zMid(MID_Y)] as const;
 
-	// THE POINTS: each way out from the middle of his skull, once.
+	// (Every way out from the middle of it, and who is beside whom.)
 	const N = GRID;
-	const key = new Map<string, number>();
-	const dirs: number[] = [];
-	const grid = FACES.map(() => new Int32Array((N + 1) * (N + 1)));
-	FACES.forEach(([o, u, v], f) => {
-		for (let j = 0; j <= N; j++) {
-			for (let i = 0; i <= N; i++) {
-				const a = Math.tan(((i / N) * 2 - 1) * (Math.PI / 4));
-				const b = Math.tan(((j / N) * 2 - 1) * (Math.PI / 4));
-				let dx = o[0] + u[0] * a + v[0] * b;
-				let dy = o[1] + u[1] * a + v[1] * b;
-				let dz = o[2] + u[2] * a + v[2] * b;
-				const l = Math.hypot(dx, dy, dz);
-				dx /= l;
-				dy /= l;
-				dz /= l;
-				const k = `${Math.round(dx * 1e5)},${Math.round(dy * 1e5)},${Math.round(dz * 1e5)}`;
-				let id = key.get(k);
-				if (id === undefined) {
-					id = dirs.length / 3;
-					key.set(k, id);
-					dirs.push(dx, dy, dz);
-				}
-				grid[f]![j * (N + 1) + i] = id;
-			}
-		}
-	});
-	const nv = dirs.length / 3;
-	// (The cells of the finest, each a pair of faces - for its neighbors and
-	// which way his scalp faces.)
-	const quads = (step: number) => {
-		const out: number[] = [];
-		for (let f = 0; f < 6; f++) {
-			const G = grid[f]!;
-			for (let j = 0; j < N; j += step) {
-				for (let i = 0; i < N; i += step) {
-					out.push(
-						G[j * (N + 1) + i]!,
-						G[j * (N + 1) + i + step]!,
-						G[(j + step) * (N + 1) + i + step]!,
-						G[(j + step) * (N + 1) + i]!,
-					);
-				}
-			}
-		}
-		return out;
-	};
-	const Q0 = quads(1);
-	const near: Set<number>[] = Array.from({ length: nv }, () => new Set());
-	for (let q = 0; q < Q0.length; q += 4) {
-		for (let k = 0; k < 4; k++) {
-			const a = Q0[q + k]!;
-			near[a]!.add(Q0[q + ((k + 1) % 4)]!);
-			near[a]!.add(Q0[q + ((k + 3) % 4)]!);
-		}
-	}
+	const { dirs, nv, quads, Q0, near } = scalpWays();
+	const grid = scalpWays().grid.map((g) => g.slice());
 
 	// HIS SKULL, each way: how far out (from its middle), and the point -
 	// his skull as his mesh has it, as it is drawn (the field's own,

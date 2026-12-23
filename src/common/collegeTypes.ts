@@ -18,7 +18,7 @@ import type {
 	ScheduleGame,
 	Team,
 	TeamSeason,
-	TeamVenue,
+	VenueName,
 } from "./types.ts";
 import type { TeamLocation } from "./teamLocation.ts";
 
@@ -78,7 +78,7 @@ export type School = Omit<
 	// Its home floor's building as broadcasts name it, and the town they
 	// put it in ("Sandy & John Black Pavilion", "Oxford", "MS"), from School
 	// Info: a network's lead-in writes it (court3d/LeadInBar.tsx).
-	venue?: TeamVenue;
+	venue?: VenueName;
 	// Its logo (School Info's, schoolInfo.ts) in imgURL; the built-in letter
 	// mark if none (collegeLogo.ts).
 	// A school someone coaches: its recruiting this season (recruiting.ts),

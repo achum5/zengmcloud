@@ -102,6 +102,13 @@ describe("3D crew", () => {
 			crew.find((m) => m.role === "coach" && m.team === team)!;
 		assert.deepEqual(coach(b, 1).face, coach(a, 0).face);
 		assert.deepEqual(coach(b, 0).face, coach(a, 1).face);
+		// Those who work the building are there every night (their heads made
+		// once: see headStore.ts).
+		const c = crewFor(912, AWAY, HOME);
+		const faces = (crew: CrewMember[]) =>
+			crew.filter((m) => m.role === "photo").map((m) => JSON.stringify(m.face));
+		const known = new Set(faces(a));
+		assert.isTrue(faces(c).every((f) => known.has(f)));
 		const { tl, crew } = working("crew");
 		for (const t of [500, 40_000, 120_000]) {
 			assert.deepEqual(crewAt(tl, t, crew), crewAt(tl, t, crew));

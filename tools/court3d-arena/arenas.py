@@ -4123,3 +4123,204 @@ MILWAUKEE = {
     },
 }
 ARENAS["milwaukee"] = MILWAUKEE
+
+# OKLAHOMA CITY - Paycom Center (2002; Ford Center and Chesapeake Energy
+# Arena before). Its plan (2026-12-23) from its own seat views, unrolled deck
+# by deck onto the path round the floor; its size (the views draw it a seventh
+# too big all over) from six photographs solved together against the court's
+# lines - at which its corners come out a hockey rink's to the foot.
+# Older than the building in two places, there the photographs win: the stands
+# on wheels come right up behind the floor's chairs, the corners' ways out are
+# narrower.
+# 105-107 are the scorer's table's side, 114-117 the near one.
+#   Round corners, everything alike all the way round: 19 rows from the
+# floor, a rink's length of stands on wheels at each end in front of them, a
+# way out to the floor at each corner with a board over it; a blue wall with
+# white panels; eight rows of 200s, suites over them along the sides, open
+# terraces at the ends; the ribbon board; fifteen rows of 300s, wheelchair
+# platforms in every other section; white panels between blue posts behind.
+C = lambda v: ("C", v)  # noqa: E731
+_OK_MATS = ("slab", "riserL", "concreteL")
+_OK_LOW = {"front": 20.4, "rd": 3.16, "z0": 0.35, "rises": [(1, 0.3), (2, 0.4), (3, 1.17)]}
+_ok_low = lambda n: _OK_LOW["front"] + n * _OK_LOW["rd"]  # noqa: E731
+_ok_lowz = lambda n: 1.05 + (n - 2) * 1.17  # noqa: E731  (the tread of row n)
+_OK_WALK = 20.4  # the walk behind the lower rows
+_OK_MID = {"front": 85.6, "rd": 2.98, "z0": 27.0, "rise": (1.12, 0.0)}
+_ok_mid = lambda n: _OK_MID["front"] + n * _OK_MID["rd"]  # noqa: E731
+_OK_UP = {"front": 113.6, "rd": 2.95, "z0": 55.9, "rise": (2.0, 0.0)}
+_OK_BACK = 158.4
+_OK_RISE = ("fl", "nr")  # the corners the path comes into off an end
+_OK_FALL = ("fr", "nl")
+# The 200s' ways in, their aisles; the lower rows' boards on the wall.
+_OK_WAYS = (S(0), S(41.0), C(85.2), C(49.7), C(16.2), E(0))
+_OK_STAIRS = (S(20.8), S(62.0), C(73.8), C(58.3), C(40.8), C(23.2), E(13.4))
+_OK_BOARDS = (
+    ("from", "fr", S(2.6), "fr", S(39.2)),
+    ("from", "nl", S(2.6), "nl", S(39.2)),
+    ("from", "nr", S(39.2), "nr", S(2.6)),
+    ("corner", C(33.5), C(44.0)),
+    ("corner", C(48.0), C(62.0)),
+    ("from", "fr", C(12.0), "fr", E(2.6)),
+    ("from", "nl", C(12.0), "nl", E(2.6)),
+)
+# Where the suites are, the ends' terraces.
+_OK_SUITES = (("from", "fl", C(23.2), "fr", C(40.8)), ("from", "nr", C(40.8), "nl", C(23.2)))
+_OK_LEFT, _OK_RIGHT = ("from", "nl", C(23.2), "fl", C(23.2)), ("from", "fr", C(23.2), "nr", C(23.2))
+_OK_LOGE = ("corner", C(24.6), C(39.4), "fr", "nr")
+_ok_tier = lambda span, D, z, gaps, mat: [  # noqa: E731  (a terrace: its front, its floor)
+    {"span": span, "mat": mat, "pts": [(D, z - 2.6), (D, z + 2.7), (D + 0.7, z + 2.7), (D + 0.7, z)], "gaps": list(gaps)},
+    {"span": span, "mat": "slab", "pts": [(D + 0.7, z), (D + 6.3, z)], "gaps": list(gaps)},
+]
+_OK_TIERS = [(_OK_LOGE, 85.2, 27.0, ()), (_OK_LOGE, 91.4, 29.8, ()), (_OK_LOGE, 97.6, 32.6, ()), (_OK_LOGE, 103.8, 35.4, ())]
+_OK_TIERS += [(g, D, z, (("at", E(13.4), 2.4), ("at", E(0), 2.4))) for g in (_OK_LEFT, _OK_RIGHT) for D, z in ((100.6, 32.6), (106.0, 35.4))]
+_OK_PRESS = ("from", "nr", C(52), "nl", C(48))  # the openings high on the near side
+
+OKLAHOMA_CITY = {
+    "SIDE_BACK": 17.5,
+    "END_BACK": 53.3,
+    "RC": 26.8,
+    "WALL": "plain",
+    "SEAT": "#17181c",
+    "PLASTER": "#c4c5c4",
+    "PANEL": "#35618f",
+    "TRIM": "#8f9396",
+    "COLUMN": "#35618f",
+    "SUITE_WALL": "#b99a6a",
+    "SLAB": "#7d7c79",
+    "RISER_L": "#4a4a4b",
+    "STEPS": "#8a8986",
+    "CREAM": "#a9a8a4",
+    "WOOD_LIGHT": "#b08e62",
+    "BOX_FRONT": "#6a2320",
+    "BRICK": "#4b3a33",
+    "STEEL": "#3a3c42",
+    "CEIL": "#5f6167",
+    "TRUSS_GRID": True,
+    "TRUSS_GRID_Y": 42.0,
+    "TRUSS_PANEL": 17.0,
+    "ROOF_Z": 142.0,
+    "ROOF_ARCH": (15.0, 19.0),
+    "FLOOR_RING": True,
+    "CATWALK": (-14.0, 108.0, -24.0, 74.0),
+    "CATWALK_SIDES": True,
+    "CATWALK_Z": 112.0,
+    # (Where its own hang: one row along the far side, from a solved photo.)
+    "BANNERS_BACK": 42.5,
+    "BANNERS_Z": 93.5,
+    "DECKS": {
+        "at": {"ribbon": 107.6, "ribbons": [(21.6, 24.8), (50.4, 54.5)], "upper": (113.6, 55.9), "top": (157.9, 85.9)},
+        "bends": True,
+        "aisleW": 3.8,
+        "decks": [
+            # The lower rows, all the way round: the ends' first six are the
+            # stands on wheels', below.
+            {
+                "span": ("ring",), **_OK_LOW, "rows": 19, "seatW": 1.83, "kind": "dark",
+                "mats": _OK_MATS, "stepMats": [(0, "cream", "cream"), (9, "concreteL", "riserL")], "wall": "mullion", "accent": "mullion", "wayMat": "mullion",
+                "late": [(("end", C(45.5)), 6)],
+                "short": [(b, 17) for b in _OK_BOARDS],
+                "aisles": [S(0), S(42.3), [(20.4, C(68.0)), (52.0, C(77.5)), (80.0, C(80.5))], {"at": C(46.0), "rows": (10, 19)}, [(39.0, C(17.5)), (56.0, C(15.2)), (80.0, C(14.6))], E(0)],
+                "ways": [{"at": [C(45.5)], "w": 10.5, "rows": (0, 9), "foot": 0.05, "door": 8.2, "sign": 3.2, "signMat": "ribbon", "lip": 1.4, "h0": 1.0, "h1": 1.2, "endMat": "suiteWall", "stairs": (), "exit": False}],
+            },
+            # The 200s.
+            {
+                "span": ("ring",), **_OK_MID, "rows": 8, "seatW": 1.83, "kind": "dark",
+                "foot": 27.0, "wall": None, "mats": _OK_MATS, "accent": "panel", "wayMat": "panel",
+                "gaps": [_OK_LOGE],
+                "short": [(_OK_LEFT, 5), (_OK_RIGHT, 5)],
+                "aisles": list(_OK_STAIRS),
+                "ways": [{"at": list(_OK_WAYS), "w": 5.2, "rows": (0, 5), "foot": _OK_WALK, "door": 7.6, "sign": 1.2, "lip": 0.9, "signMat": "panel", "h0": 0.8, "stairs": ()}],
+            },
+            # The terraces' chairs.
+            *(
+                {
+                    "span": g, "front": D + 2.4, "rows": 1, "rd": 3.4, "z0": z, "rise": (0.0, 0.0), "seatW": 2.1, "kind": "dark",
+                    "wall": None, "mats": _OK_MATS, "handrails": False, "gaps": list(gaps),
+                }
+                for g, D, z, gaps in _OK_TIERS
+            ),
+            # The 300s.
+            {
+                "span": ("ring",), **_OK_UP, "rows": 15, "seatW": 1.83, "kind": "upper",
+                "foot": 54.5, "wall": "slab", "mats": _OK_MATS, "accent": "slab", "wayMat": "slab",
+                "aisles": [S(0), S(43.5), C(83.8), C(67.0), C(50.0), C(33.5), C(17.0), E(15.6)],
+                "ways": [
+                    {"at": st, "only": q, "w": 8.4, "rows": (0, 7), "foot": 54.5, "door": 7.6, "sign": 0.8, "signMat": "slab", "lip": 0.6, "stairs": ()}
+                    for st, q in (
+                        ([S(36.2), C(86.9), C(70.3), C(53.2), C(36.7), C(20.2), C(4.2)], _OK_RISE),
+                        ([S(7.6), S(51.4), C(80.6), C(63.8), C(46.8), C(30.2), C(13.7), E(8.0)], _OK_FALL),
+                    )
+                ],
+                "pens": [
+                    *({"from": a, "to": b, "rows": (0, 3), "only": _OK_RISE, "wall": "slab", "lip": 0.6} for a, b in ((S(73.0), S(46.4)), (C(55.4), C(65.4)), (C(22.4), C(32.0)), (C(6.4), C(15.5)))),
+                    *({"from": a, "to": b, "rows": (0, 3), "only": _OK_FALL, "wall": "slab", "lip": 0.6} for a, b in ((S(12.6), S(40.8)), (C(61.6), C(51.6)), (C(28.0), C(18.5)))),
+                ],
+            },
+        ],
+        "rooms": [
+            # The suites.
+            *({"span": g, "D": (109.8, 122.0), "ceilD": 109.8, "z": (38.2, 50.4), "every": 20.6, "rows": 1, "step": 0.0, "mats": ("plaster", "suiteWall", "plaster"), "lights": 3, "lit": 2.2} for g in _OK_SUITES),
+            # Behind the ends' terraces: one long open room each.
+            *({"span": g, "D": (112.4, 126.0), "ceilD": 109.8, "z": (35.4, 50.4), "every": 60.0, "rows": 0, "mats": ("suiteWall", "suiteWall", None), "lights": 6, "lamps": 3, "lit": 2.0} for g in (_OK_LEFT, ("from", "fr", C(40.8), "nr", C(40.8)))),
+            # High on the near side: the press's.
+            {"span": _OK_PRESS, "D": (_OK_BACK, 168.0), "z": (91.0, 98.4), "every": 41.0, "rows": 0, "mats": ("suiteWall", "suiteWall", "panel"), "lights": 3, "lamps": 2, "lit": 1.4},
+        ],
+        "strips": [
+            # The walk behind the lower rows, the boards on the last ones'.
+            {"span": ("ring",), "mat": "slab", "pts": [(80.44, _OK_WALK), (85.0, _OK_WALK)], "gaps": list(_OK_BOARDS)},
+            *(
+                {"span": g, "mat": m, "pts": p}
+                for g in _OK_BOARDS
+                for m, p in (("panel", [(_ok_low(17), _ok_lowz(16)), (_ok_low(17), 21.6)]), ("ribbon", [(_ok_low(17), 21.6), (_ok_low(17), 24.8)]), ("slab", [(_ok_low(17), 24.8), (_ok_low(17) + 0.5, 24.8), (_ok_low(17) + 0.5, 20.4), (84.6, 20.4)]))
+            ),
+            # The blue wall in front of the 200s, its white panels.
+            *(
+                {"span": ("ring",), "mat": m, "pts": p, "gaps": [("at", s, 2.6) for s in _OK_WAYS]}
+                for m, p in (("panel", [(84.6, _OK_WALK), (84.6, 25.0)]), ("plaster", [(84.6, 25.0), (84.6, 28.0)]), ("panel", [(84.6, 28.0), (84.6, 29.3), (85.1, 29.3), (85.1, 27.0)]), ("slab", [(85.1, 27.0), (85.6, 27.0)]))
+            ),
+            *(t for g, D, z, gaps in _OK_TIERS for t in _ok_tier(g, D, z, gaps, "boxFront" if g is _OK_LOGE else "plaster")),
+            # The suites' front, the dark ways through between them.
+            *({"span": g, "mat": "panel", "pts": [(109.44, 34.4), (109.44, 41.0), (109.8, 41.0), (109.8, 38.2)], "gaps": [("at", s, 2.3) for s in _OK_STAIRS]} for g in _OK_SUITES),
+            *({"span": ("at", s, 2.3), "mat": "mullion", "pts": [(109.44, 34.4), (109.44, 50.4)]} for s in (S(20.8), S(62.0), C(73.8), C(58.3))),
+            # The ribbon board.
+            {"span": ("ring",), "mat": "fascia", "pts": [(122.0, 50.4), (108.0, 50.4), (107.6, 50.4)]},
+            {"span": ("ring",), "mat": "ribbon", "pts": [(107.6, 50.4), (107.6, 54.5)]},
+            {"span": ("ring",), "mat": "slab", "pts": [(107.6, 54.5), (113.6, 54.5)], "rail": 2.6},
+            # Behind the 300s: a blue wall, its white panels, the drapes over.
+            {"span": ("ring",), "mat": "slab", "pts": [(157.85, 85.9), (_OK_BACK, 85.9)]},
+            *(
+                {"span": ("ring",), "mat": m, "pts": p, "gaps": g}
+                for m, p, g in (
+                    ("panel", [(_OK_BACK, 85.9), (_OK_BACK, 90.6)], []),
+                    ("plaster", [(_OK_BACK, 90.6), (_OK_BACK, 102.0)], [_OK_PRESS]),
+                    ("fascia", [(_OK_BACK, 102.0), (_OK_BACK, 108.8), (_OK_BACK - 3.0, 122.0)], []),
+                )
+            ),
+            *({"span": _OK_PRESS, "mat": "panel", "pts": p} for p in ([(_OK_BACK, 90.6), (_OK_BACK, 91.0)], [(_OK_BACK, 98.4), (_OK_BACK, 102.0)])),
+        ],
+        "walls": [
+            # Down the terraces' sides.
+            *({"at": C(v), "only": ("fr", "nr"), "mat": "boxFront", "pts": [(85.1, 24.0), (109.8, 34.0), (109.8, 38.2), (85.1, 29.4)]} for v in (24.4, 39.6)),
+        ],
+        "posts": [
+            {"at": [S(20.9), S(62.0), C(75.0), C(58.5), C(41.5), C(25.0), C(8.0), E(0)], "D": _OK_BACK - 0.6, "z": (85.0, 108.8), "half": (1.3, 0.6), "mat": "panel"},
+            {"at": [E(0), E(13.4), C(8.0), C(23.2), C(32.0), C(40.8)], "only": ("fr", "nr"), "D": 111.6, "z": (35.4, 50.4), "half": (1.2, 1.0), "mat": "panel"},
+            {"at": [E(0), E(13.4), C(8.0), C(23.2)], "only": ("fl", "nl"), "D": 111.6, "z": (35.4, 50.4), "half": (1.2, 1.0), "mat": "panel"},
+        ],
+        "boxes": [],
+        "blocks": [
+            # The stands on wheels at the ends.
+            *(
+                {"at": (47.0 + s * 73.6, 25.0), "face": f, "w": 72.0, "rows": 15, "pitch": 3.2, "z0": 0.6, "rise": 0.42, "aisles": (0.0, -28.0, 28.0), "aisleW": 3.6, "within": 39.2, "mats": ("cream", "cream")}
+                for s, f in ((1, 180), (-1, 0))
+            ),
+            # Chairs on the floor: two rows along each side, four behind each
+            # basket.
+            *({"at": (47.0, y), "face": f, "w": 96.0, "rows": 2, "pitch": 3.1, "z0": 0.05, "rise": 0.0, "aisles": (0.0, -42.3, 42.3), "aisleW": 3.6} for y, f in ((63.0, 270), (-13.0, 90))),
+            *({"at": (47.0 + s * 54.6, 25.0), "face": f, "w": 50.0, "rows": 4, "pitch": 3.0, "z0": 0.05, "rise": 0.35, "aisles": (0.0,), "aisleW": 9.0} for s, f in ((1, 180), (-1, 0))),
+        ],
+    },
+}
+
+
+ARENAS["oklahomacity"] = OKLAHOMA_CITY

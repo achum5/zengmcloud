@@ -106,6 +106,34 @@ describe("heads kept on the device", () => {
 		at.db.close();
 	});
 
+	test("a whole game's casts asked for at once: read in one go, each man his own", async () => {
+		served("make heads, one way");
+		const s = await fresh();
+		const places = await Promise.all(
+			[1, 2, 3, 4].map(async (n) => (await s.headPlace(ask(n)))!),
+		);
+		for (const n of [1, 2, 4]) {
+			const cast = {
+				points: new Int16Array([n]),
+				pic: new Uint8Array([n]),
+				reach: n,
+			};
+			s.storeCast(places[n - 1]!, { ...head(n), cast }, 100);
+		}
+		await settle();
+		const db = places[0]!.db;
+		const reads = vi.spyOn(db, "transaction");
+		const back = await Promise.all(places.map((at) => s.storedCast(at)));
+		assert.deepEqual(
+			back.map((d) => d?.cast?.reach),
+			[1, 2, undefined, 4],
+		);
+		assert.strictEqual(reads.mock.calls.length, 1);
+		assert.isTrue(await s.castKept(places[0]!));
+		assert.isFalse(await s.castKept(places[2]!));
+		db.close();
+	});
+
 	test("a head made small: its cast read back by itself, without the rest of it", async () => {
 		served("make heads, one way");
 		const s = await fresh();
