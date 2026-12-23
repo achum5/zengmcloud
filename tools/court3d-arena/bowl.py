@@ -911,8 +911,11 @@ RIBBON_MID = 3.5 * BOARD_P
 
 
 def ribbon_ft(ua, ub, d):
-    run = run_at(d)
-    at = lambda u: float(np.interp(u % L, _US, run))
+    # (Measured at the bends themselves too: between two points either side
+    # of one, a row far back comes out a quarter foot short or long.)
+    us = np.union1d(_US[_US < L], [*SEG_U, *corner_us(), L])
+    run = run_at(d, us)
+    at = lambda u: float(np.interp(u % L, us, run))
     along = lambda u: (at(u) - at(BOARD_SEAM)) % run[-1]
     fa = RIBBON_MID + along(ua) - along(u_of_x_far(COURT_W / 2))
     return fa, fa + (at(ub) - at(ua)) % run[-1]
@@ -1497,8 +1500,8 @@ if SIDES:
 _US = np.arange(0.0, L + 0.25, 0.25)
 
 
-def run_at(d):
-    pts = np.array([P(u, d, 0)[:2] for u in _US])
+def run_at(d, us=None):
+    pts = np.array([P(u, d, 0)[:2] for u in (_US if us is None else us)])
     s = np.concatenate([[0.0], np.cumsum(np.hypot(*(pts[1:] - pts[:-1]).T))])
     return s
 
@@ -4169,8 +4172,8 @@ KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5, "t
 # FACE_FIX=1: every face of the shell turned to the side it is seen from
 # (bands are laid facing down, or away from the floor, so the bake lit
 # their backs). The side that sees more of a few points over the floor -
-# where the cameras are - through what is solid (the glass seen through)
-# is its front.
+# where the cameras are - and from the seats, through what is solid (the
+# glass seen through) is its front.
 FACE_FIX = os.environ.get("FACE_FIX") == "1"
 SEEN_FROM = [(47, 25, 10), (47, 25, 35), (12, 25, 20), (82, 25, 20), (47, 2, 22), (47, 48, 22), (22, 40, 50), (72, 10, 50), (47, 25, 70)]
 # (Under a low roof, no higher than under it.)
@@ -4195,7 +4198,11 @@ if DECKS:
     SEEN_FROM += [(47, -45, _r), (47, 95, _r), (-45, 25, _r - _fall), (139, 25, _r - _fall)]
 
 
-def face_the_floor(objs):
+# How many of the seats a face is looked at from.
+SEAT_EYES = 60
+
+
+def face_the_floor(objs, seats=()):
     import bmesh
     from mathutils.bvhtree import BVHTree
 
@@ -4207,6 +4214,9 @@ def face_the_floor(objs):
         polys += [[k + i for i in p.vertices] for p in o.data.polygons]
     tree = BVHTree.FromPolygons(verts, polys)
     eyes = [Vector((x, -y, z)) for x, y, z in SEEN_FROM]
+    # (And from the seats themselves, some all over the building, at a sitting
+    # fan's eyes: what lies up in the stands is seen from there first of all.)
+    eyes += [Vector((st[0], -st[1], st[2] + 2.2)) for st in list(seats)[:: max(1, len(seats) // SEAT_EYES)]]
     flipped = total = unseen = 0
     for o in objs:
         if o.name.split(".")[0] in SEE_THROUGH:
@@ -4219,13 +4229,10 @@ def face_the_floor(objs):
             c = f.calc_center_median()
             n = f.normal
             front = back = 0
-            # (Its middle first - and, of a building of DECKS, where none sees
-            # that - a long tread's lies under an aisle's steps - out toward
-            # its corners.)
-            pts = [c, *((c.lerp(v.co, 0.85) for v in f.verts) if DECKS else ())]
+            # (Its middle first - and, where that alone doesn't settle it (a long
+            # tread's lies under an aisle's steps), out toward its corners.)
+            pts = [c, *(c.lerp(v.co, 0.85) for v in f.verts)]
             for p in pts:
-                if front or back:
-                    break
                 for e in eyes:
                     d = e - p
                     dist = d.length
@@ -4240,8 +4247,10 @@ def face_the_floor(objs):
                             front += 1
                         else:
                             back += 1
+                if p is c and abs(front - back) >= 4 and min(front, back) * 4 <= max(front, back):
+                    break
             total += 1
-            if DECKS and not front and not back:
+            if not front and not back:
                 # (None of them sees it: to the side there is more room on -
                 # out of the building, where nothing is met, is no room.)
                 unseen += 1
@@ -4256,7 +4265,7 @@ def face_the_floor(objs):
                         hit = tree.ray_cast(c + m * 0.02, (m + u * a + v * b).normalized(), 400.0)
                         room[i] += min(hit[3] or 0.0, 40.0)
                 front, back = room[0] * 1.2, room[1]
-            if DECKS and front and back:
+            if front and back:
                 # (Seen from both sides, one of them only through the crack
                 # under it: what lies all over on something looks away from it.)
                 lies = [all(tree.ray_cast(p + m * 0.005, m, 0.3)[0] is not None for p in pts) for m in (n, -n)]
@@ -4547,7 +4556,7 @@ def export_bowl(path):
             bm.to_mesh(o.data)
             bm.free()
     if FACE_FIX:
-        face_the_floor([o for o in objs if o is not probe and o.name != "seatm"])
+        face_the_floor([o for o in objs if o is not probe and o.name != "seatm"], seats)
     for o in objs:
         # (On each face's corners: where a row's tread meets its riser the
         # two are lit differently.)
