@@ -316,6 +316,13 @@ const NP = names.length;
 // sheet is read at is: how many times the big sheet is shrunk (see
 // gpu/men.ts SHEET_COARSE).
 export const SHEET_LOD_AT = U.SHEET1 * 4 + 2;
+// (And what he is in one color each: see gpu/men.ts drawCasts.)
+export const COLOR_AT = {
+	skin: U.C_SKIN * 4,
+	top: U.C_JERSEY * 4,
+	bottoms: U.C_SHORTS * 4,
+	shoe: U.C_SHOE * 4,
+} as const;
 
 const f1 = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 // (A number for each of a player's street clothes - see streetWear.ts

@@ -384,12 +384,13 @@ describe("the people rendered in Blender", () => {
 	});
 
 	test.each([
-		// (As tall as it comes out: not much more than the painted crowd's.)
-		[FAN_SHEET, 1600],
-		[FAN_SHEET_SMALL, 680],
+		// (As big as it comes out, in 1000 px: MB of the card, four times that
+		// and a third.)
+		[FAN_SHEET, 3100],
+		[FAN_SHEET_SMALL, 1020],
 	] as const)(
 		"put together once a game: a block for each way he is, his every picture in it fitting his cell, none over another: %#",
-		(sheet, tall) => {
+		(sheet, most) => {
 			const n = 114;
 			const lay = bakeLayout(n, sheet);
 			// (Each way in FAN_POSES' order, then sat from half way round to his
@@ -411,15 +412,15 @@ describe("the people rendered in Blender", () => {
 			for (const b of lay.blocks) {
 				assert.isAtLeast(b.y, below);
 				const rows = Math.ceil(n / b.cols);
-				assert.isAtMost(b.cols * b.bw + (b.cols - 1) * 4, lay.w);
-				below = b.y + rows * (b.bh + 4);
+				assert.isAtMost(b.cols * b.bw + (b.cols - 1) * lay.gap, lay.w);
+				below = b.y + rows * (b.bh + lay.gap);
 				for (const c of b.cells) {
 					assert.isAtMost(c.wPx * b.scale, b.bw);
 					assert.isAtMost(c.hPx * b.scale, b.bh);
 				}
 			}
 			assert.isAtMost(below, lay.h);
-			assert.isBelow(lay.h, tall);
+			assert.isBelow((lay.w * lay.h) / 1000, most);
 		},
 	);
 
