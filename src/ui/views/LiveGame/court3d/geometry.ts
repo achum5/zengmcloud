@@ -271,25 +271,44 @@ export const huddleChairs = (t: Side): Chair[] => {
 		return { x, y, yaw: Math.atan2(f.y - y, f.x - x) };
 	});
 };
-// And the rest of them up off the bench, stood round them: a row behind
-// the chairs, one round each end of the row, and a second row behind -
-// nearest the middle first.
-export const huddleRing = (t: Side): Pt[] => {
+// And the rest of them up off the bench, stood round them: one behind each
+// chair, one round each end of the row, and a second row behind, looking in
+// between those in front - nearest the middle first.
+const BEHIND_CHAIR = 1.7;
+export const behindChair = (c: Chair): Pt => ({
+	x: c.x - Math.cos(c.yaw) * BEHIND_CHAIR,
+	y: c.y - Math.sin(c.yaw) * BEHIND_CHAIR,
+});
+export const huddleFlanks = (t: Side): [Pt, Pt] => {
 	const cx = benchX(t);
-	const y = HUDDLE_IN - 2;
+	// (The one nearer the table first.)
+	const s = t === 0 ? 1 : -1;
 	return [
-		...[0, -2.2, 2.2, -4.4, 4.4].map((dx) => ({
-			x: cx + dx,
-			y: y - Math.abs(dx) * 0.06,
-		})),
-		{ x: cx - 7.6, y: HUDDLE_IN + 1.4 },
-		{ x: cx + 7.6, y: HUDDLE_IN + 1.4 },
-		...[-1.1, 1.1, -3.3, 3.3, -5.5, 5.5].map((dx) => ({
-			x: cx + dx,
-			y: y - 1.8,
-		})),
+		{ x: cx + s * 7.8, y: 4 },
+		{ x: cx - s * 7.8, y: 4 },
 	];
 };
+// (And where a man on into the game straight from it waits, off the end of the
+// row, out of the way of the five as they go: see the director's outOfHuddle.)
+export const huddleExits = (t: Side): [Pt, Pt] => {
+	const cx = benchX(t);
+	const s = t === 0 ? 1 : -1;
+	return [
+		{ x: cx + s * 9.1, y: -0.7 },
+		{ x: cx - s * 9.1, y: -0.7 },
+	];
+};
+export const huddleSecondRow = (t: Side): Pt[] =>
+	(
+		[
+			[1.8, -2.75],
+			[5.2, -1.8],
+			[3.5, -3],
+		] as const
+	).flatMap(([dx, y]) => [
+		{ x: benchX(t) - dx, y },
+		{ x: benchX(t) + dx, y },
+	]);
 
 // Free throw alignment, by depth from the shooting team's baseline: the
 // defense takes the spaces nearest the rim, the offense the spaces between.

@@ -2,7 +2,7 @@
 // into the game's language ahead (fallBake.ts) and written to falls.data.ts.
 // The filmed men themselves - 19 joints a frame, where they were on the
 // floor (feet, y up) - are kept in tools/court3d-falls/film.json.gz (joint
-// numbers only, never film). Those who go down flat ("dive", "over"), the two
+// numbers only, never film). Those who go down flat ("dive", "over", "flat"), the two
 // of "pulls" and the end of "laps" (one pulls the other up), and "row" are put
 // together from Carnegie Mellon University's motion capture library
 // (mocap.cs.cmu.edu, funded by NSF EIA-0196217). Skipped unless asked for:
@@ -23,7 +23,7 @@ const env =
 	).process?.env ?? {};
 
 // (Those who go down flat.)
-const LAID = new Set(["dive", "over"]);
+const LAID = new Set(["dive", "over", "flat"]);
 
 test.skipIf(!env.BAKE_FALLS)(
 	"put the filmed falls into the game's language",

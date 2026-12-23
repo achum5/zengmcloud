@@ -38,7 +38,7 @@ export const micGain = (x: number, y: number): number =>
 // swing so much wider than the distance alone.
 const LIFE_EVERY = 200;
 const LIFE_USUAL = -4.9;
-const LIFE_SWING = 2.1;
+const LIFE_SWING = 2.4;
 const LIFE_MOST = 5;
 // (Only the last few kept.)
 const LIFE_KEPT = 32;
@@ -82,11 +82,12 @@ export const lifeAt = (tl: CourtTimeline, t: number): number => {
 // THE HAND ON THEM. Whoever mixes a broadcast has the floor's microphones up
 // while the ball is in play, and pulls them down once a whistle stops it: so
 // play sits right up against you, close and steady, and in between it falls
-// away to the building. (Off two networks' own broadcasts, March and June
-// 2026, the arena's sound by itself in the channels the announcers aren't in:
-// a second on from a whistle the floor starts down, and three later is 14 dB
-// under where it was, the crowd - they hear it too - some 3;
-// the crowd's own microphones never move. Up again as the ball comes in.)
+// away to the building. (Off 13 broadcasts, two networks and 11 cities, March
+// to November 2026, the arena's sound by itself in the channels the announcers
+// aren't in: a second on from a whistle the floor starts down. How far is up to
+// who is mixing it - some leave it near where it was, some take 10 dB and more
+// off it, most a few; the crowd's own microphones never move, and the crowd
+// in them, they hear it too, comes up. Up again as the ball comes in.)
 // How far up they are (0 to 1), as play has them.
 const DOWN_AFTER = 1000;
 const DOWN_MS = 3000;
@@ -130,8 +131,8 @@ export const lineMicsAt = (
 	return up;
 };
 // What is left of the floor with them down, and of all else (dB).
-const FLOOR_DOWN = -14;
-const HALL_DOWN = -3;
+const FLOOR_DOWN = -8;
+const HALL_DOWN = 0;
 export const floorGain = (up: number): number =>
 	10 ** ((FLOOR_DOWN * (1 - up)) / 20);
 export const hallGain = (up: number): number =>
