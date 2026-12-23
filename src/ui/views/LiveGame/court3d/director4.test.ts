@@ -725,7 +725,9 @@ describe("3D director", () => {
 	// for him to be back in front of him again, the man with the ball still
 	// out there (picked up coming at him, he ran on past him; or expected to
 	// pull up at the end of a run he went straight on from). (Four games:
-	// eight or nine a game at most, where it was twelve and more before.)
+	// eight or nine a game at most, where it was twelve and more before - and
+	// two more since the ball comes up the floor off a board or a steal as
+	// fast as NBA teams bring it: past more of them still on their way back.)
 	test("the man with the ball does not get by his man for nothing", () => {
 		let times = 0;
 		const by: string[] = [];
@@ -824,7 +826,7 @@ describe("3D director", () => {
 			}
 		}
 		assert.isAbove(times, 40);
-		assert.isAtMost(by.length, 34, by.join("; "));
+		assert.isAtMost(by.length, 42, by.join("; "));
 	}, 900_000);
 
 	test("a man backing down in the post backs into his man, not nobody", () => {
@@ -1532,7 +1534,10 @@ describe("3D director", () => {
 				// (A run quicker at an end than through its middle - its pace
 				// there said: getting going or pulling up through it - goes at
 				// the quicker end's gait: see runAnim in evaluate.ts.)
-				const ramp = Math.max(m.v0 ?? 0, m.v1 ?? 0) > fastest + 1;
+				const end = Math.max(m.v0 ?? 0, m.v1 ?? 0);
+				const ramp =
+					end > fastest + 1 ||
+					(end > fastest && gaitOf(end) !== gaitOf(fastest));
 				const sure =
 					Math.min(Math.abs(fastest - 19), Math.abs(fastest - 11)) > 0.75 &&
 					gaitOf(joined) === gaitOf(fastest) &&

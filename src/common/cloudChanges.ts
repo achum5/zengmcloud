@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2040,
+		date: "2026-12-23",
+		text: "3D games: fast breaks are fast. After a rebound or a steal the ball gets up the floor about as quickly as in the NBA, the man who won it brings it up himself as often as NBA players do, and the others spread out and run up their own sides instead of in a bunch up the middle.",
+	},
+	{
 		n: 2039,
 		date: "2026-12-23",
 		text: "3D games: players moving slowly step like real ones. A longer step takes longer, as NBA players' do on film, where a foot used to be snatched into place, walking, turning on the spot or pulling up.",
