@@ -18,7 +18,7 @@ import {
 	type SoundFilm,
 	type SoundScore,
 } from "./mix.ts";
-import { MUSIC_KINDS, type MusicLevels } from "./music.ts";
+import { CHANTS, MUSIC_KINDS, type MusicLevels } from "./music.ts";
 import { Records } from "./records.ts";
 import { CrowdReels, ReelLayer, WholeLayer } from "./reels.ts";
 import { Takes } from "./takes.ts";
@@ -28,7 +28,7 @@ import { crowdTone, crowdToneOf } from "./tone.ts";
 // crowd the court put down for a frame (see score.ts - what and when, and
 // where it is heard from) put on the device's own sound clock just ahead of
 // the picture, and the crowd's level and the building's music set every
-// frame. The whole building rings with it (see arenaEcho). It runs on the
+// frame. The whole building rings with it (see bank.ts echoOf). It runs on the
 // device's audio thread, started from the page's - the only thread a
 // device's sound can be played from: the court says each frame's sound in a
 // message (see ../wall.ts), wherever the court is.
@@ -45,6 +45,10 @@ const TUNE_HEARD = 0.01;
 // round the bowl, as much of it off the building (ECHO_PA) as straight from
 // them - straight, this much of it.
 const TUNE_STRAIGHT = 0.6;
+// THE CROWD CHANTING, HEARD FROM THE FLOOR: from all the way round the bowl,
+// a hundred feet off and more - most of it off the building.
+const CHANT_STRAIGHT = 0.5;
+const CHANT_ECHO = 1.1;
 // The four layers of the crowd, from a murmur up (see bank.ts).
 const BEDS: BedLevel[] = [0, 1, 2, 3];
 // THE FLOOR AS A BROADCAST HAS IT: microphones by the baskets and along the
@@ -77,6 +81,7 @@ const HARD_SLOTS = new Set<Slot>([
 	"glass",
 	"block",
 	"squeak",
+	"land",
 ]);
 const HARD_SPREAD = 0.35;
 // How bright a take is: its sound's change sample to sample against the
@@ -114,8 +119,8 @@ const CUT_FADE = 0.03;
 // at. Heard through one layer at a time (see reels.ts), each for its share
 // of the range, but where one gives way to the next (`LAYER_CROSS` of the
 // level either side); under `LAYER_FROM` always the quietest.
-const CROWD_QUIET = -31;
-const CROWD_SPAN = 12;
+const CROWD_QUIET = -33;
+const CROWD_SPAN = 14;
 const LAYER_FROM = 0.15;
 const LAYER_CROSS = 0.05;
 const MAKEUP_MOST = 8;
@@ -148,72 +153,6 @@ export const bedMix = (
 	return w;
 };
 
-// THE BUILDING'S ECHO: how an arena rings - the first few hard reflections
-// off the floor and the glass of the boxes, then a long wash dying away
-// (about two seconds; the highs sooner, soaked up by the crowd), a little
-// different in each ear. Made, not recorded: once for a device's sound.
-const ECHO_SECS = 2.2;
-const ECHO_LOW = 1.9;
-const ECHO_HIGH = 0.85;
-const ECHO_WAIT = 0.022;
-const REFLECTIONS: [number, number][] = [
-	[0.011, 0.55],
-	[0.019, 0.42],
-	[0.027, 0.35],
-	[0.041, 0.3],
-	[0.058, 0.22],
-	[0.079, 0.18],
-];
-const echoes = new WeakMap<BaseAudioContext, AudioBuffer>();
-export const arenaEcho = (ctx: BaseAudioContext): AudioBuffer => {
-	const kept = echoes.get(ctx);
-	if (kept) {
-		return kept;
-	}
-	const sr = ctx.sampleRate;
-	const n = Math.floor(ECHO_SECS * sr);
-	const buf = ctx.createBuffer(2, n, sr);
-	for (let c = 0; c < 2; c++) {
-		const x = buf.getChannelData(c);
-		let s = 0x9e3779b9 ^ (c * 0x85ebca6b);
-		const rand = () => {
-			s ^= s << 13;
-			s ^= s >>> 17;
-			s ^= s << 5;
-			return (s >>> 0) / 4294967296 - 0.5;
-		};
-		// (The low wash: noise through a gentle low pass.)
-		let low = 0;
-		const k = 1 - Math.exp((-2 * Math.PI * 1800) / sr);
-		const w = Math.floor(ECHO_WAIT * sr);
-		for (let i = w; i < n; i++) {
-			const t = (i - w) / sr;
-			const r = rand();
-			low += k * (r - low);
-			const swell = Math.min(1, t / 0.03);
-			x[i] =
-				swell *
-				(1.6 * low * Math.exp((-6.91 * t) / ECHO_LOW) +
-					0.5 * r * Math.exp((-6.91 * t) / ECHO_HIGH));
-		}
-		for (const [at, a] of REFLECTIONS) {
-			const i = Math.floor((at + 0.003 * c) * sr);
-			x[i]! += a * (rand() < 0 ? -1 : 1) * 4;
-		}
-		// (As loud out as in, all told.)
-		let e = 0;
-		for (let i = 0; i < n; i++) {
-			e += x[i]! * x[i]!;
-		}
-		const g = e > 0 ? 1 / Math.sqrt(e) : 0;
-		for (let i = 0; i < n; i++) {
-			x[i]! *= g;
-		}
-	}
-	echoes.set(ctx, buf);
-	return buf;
-};
-
 export class GameSound {
 	private readonly ctx: BaseAudioContext;
 	// The game's own fade (in as it plays, out paused) into how loud the
@@ -235,6 +174,7 @@ export class GameSound {
 	private readonly bedWant: number[] = BEDS.map(() => -Infinity);
 	private readonly music: GainNode;
 	private readonly musicGains: GainNode[];
+	private readonly chant: GainNode;
 	// Each sound out through its own (see mix.ts Bus).
 	private readonly buses: GainNode[];
 	// The building's echo, and what goes into it.
@@ -294,9 +234,9 @@ export class GameSound {
 		this.out.connect(this.master);
 		this.echoIn = ctx.createGain();
 		if (typeof ctx.createConvolver === "function") {
+			// (What it rings with comes in with the sounds: see setBank.)
 			const c = ctx.createConvolver();
 			c.normalize = false;
-			c.buffer = arenaEcho(ctx);
 			this.echoIn.connect(c);
 			c.connect(this.out);
 			this.echo = c;
@@ -339,16 +279,24 @@ export class GameSound {
 		musicEcho.gain.value = ECHO_PA;
 		this.music.connect(musicEcho);
 		musicEcho.connect(this.echoIn);
-		this.musicGains = MUSIC_KINDS.map(() => {
+		this.chant = ctx.createGain();
+		this.chant.gain.value = CHANT_STRAIGHT;
+		this.chant.connect(this.crowd);
+		const chantEcho = ctx.createGain();
+		chantEcho.gain.value = CHANT_ECHO / CHANT_STRAIGHT;
+		this.chant.connect(chantEcho);
+		chantEcho.connect(this.echoIn);
+		this.musicGains = MUSIC_KINDS.map((kind) => {
 			const g = ctx.createGain();
 			g.gain.value = 0;
-			g.connect(this.music);
+			g.connect(CHANTS.has(kind) ? this.chant : this.music);
 			return g;
 		});
 		this.buses = [this.floor, this.crowd, this.music];
 		if (night.empty) {
 			this.crowd.gain.value = 0;
 			this.music.gain.value = 0;
+			this.chant.gain.value = 0;
 		}
 	}
 
@@ -366,6 +314,9 @@ export class GameSound {
 			return;
 		}
 		this.bank = bank;
+		if (this.echo && bank.echo) {
+			this.echo.buffer = bank.echo;
+		}
 		const layerOf = (slot: Slot) => {
 			const whole = bank.get(slot);
 			const reel = bank.reels.get(slot);

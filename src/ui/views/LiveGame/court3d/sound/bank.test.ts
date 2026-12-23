@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { joined, loudOf, soundEraOf, swellOf } from "./bank.ts";
+import { buildingOf, joined, loudOf, soundEraOf, swellOf } from "./bank.ts";
 
 // (Enough of an AudioBuffer and its context for a loop's join.)
 class FakeBuffer {
@@ -84,5 +84,13 @@ describe("game sound: the recordings", () => {
 		assert.strictEqual(soundEraOf(1989), "organ");
 		assert.strictEqual(soundEraOf(1990), "system");
 		assert.strictEqual(soundEraOf(undefined), "system");
+	});
+
+	test("the building it rings like: by how many it holds, and when", () => {
+		assert.strictEqual(buildingOf(19_000, "system"), "arena");
+		assert.strictEqual(buildingOf(undefined, "system"), "arena");
+		assert.strictEqual(buildingOf(12_000, "system"), "hall");
+		assert.strictEqual(buildingOf(18_000, "organ"), "hall");
+		assert.strictEqual(buildingOf(6_000, "system"), "gym");
 	});
 });
