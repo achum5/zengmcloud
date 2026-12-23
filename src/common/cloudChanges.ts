@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2075,
+		date: "2026-12-23",
+		text: "Live 3D games on phones: a game you join on today's page comes up in 3D as soon as the part being played is ready, instead of waiting for the whole rest of the game. And it plays smoother: the scores, stories and recaps on the page aren't redrawn several times a second behind the picture any more. Auto switch also stays with a game longer on a phone, so you see more 3D and less waiting between games.",
+	},
+	{
 		n: 2074,
 		date: "2026-12-23",
 		text: "Online leagues: a player can't end up in two moves at once any more. If two of you sign the same free agent, or trade for the same player, in the same moment, the first one gets him. The other move is undone completely, never half of it, and that GM is told who has him now.",

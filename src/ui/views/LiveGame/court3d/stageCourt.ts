@@ -256,11 +256,15 @@ export type StagingWatch = {
 // (see START ORDER).
 // `through`: no further than that part for now (see ENOUGH OF A GAME FIRST).
 // `waits`: at the end of what is staged of it, stood still for the next part.
+// `hand`: how many parts' worth of time there is before it needs part `k` -
+// for a game that goes by a clock, not by how long its parts take to watch
+// (see clockJoin.ts).
 export type Wants = {
 	at: number;
 	held?: boolean;
 	through?: number;
 	waits?: boolean;
+	hand?: (k: number) => number;
 };
 
 // A GAME STAGED A PIECE AT A TIME, STRAIGHT ON. Its parts are pieces of a
@@ -977,7 +981,11 @@ const run = async (
 	// one it is on counted: none, that one not in yet - or played to its end.)
 	const inHand = (k: number): number => {
 		const { at = 0, waits } = wantsOf(st);
-		return Math.max(0, k - at - (waits && at <= last ? 1 : 0));
+		const parts = Math.max(0, k - at - (waits && at <= last ? 1 : 0));
+		return Math.min(
+			parts,
+			...[...st.watching].map((one) => one.w?.wants?.()?.hand?.(k) ?? parts),
+		);
 	};
 	// (Parts being looked for on this device: about to be asked for.)
 	let reading = 0;

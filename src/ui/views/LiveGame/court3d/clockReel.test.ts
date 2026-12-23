@@ -5,13 +5,8 @@ import {
 	type ClockGame,
 } from "../../../../common/clockGame.ts";
 import { COURT3D_SPEEDS } from "../../../../common/court3dSpeeds.ts";
-import {
-	haveOf,
-	joinTakes,
-	joinTook,
-	makeClockJoin,
-	type Have,
-} from "./clockJoin.ts";
+import { haveOf, makeClockJoin, type Have } from "./clockJoin.ts";
+import { joinTakes, joinTook } from "./joinTime.ts";
 import {
 	clockReelAt,
 	clockSegments,
@@ -482,6 +477,15 @@ describe("coming in on it", () => {
 		const again = join(later, undefined, takes);
 		assert.isAbove(again, 5);
 		assert.strictEqual(join(later + 1000, undefined, takes), again);
+	});
+
+	test("what is in hand is time, not parts", () => {
+		const join = makeClockJoin(game, g.events);
+		const now = into(2) + 500;
+		assert.strictEqual(join.hand(2, now), 0);
+		assert.approximately(join.hand(3, now), (into(3) - now) / 30_000, 0.1);
+		assert.isAbove(join.hand(5, now), join.hand(4, now));
+		assert.strictEqual(join.hand(3, into(4)), 0);
 	});
 
 	test("built already: where the clock is, however late its picture", () => {
