@@ -501,6 +501,27 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "skirt",
 	},
+	// Mortgage Matchup Center (opened in 1992 as America West Arena), as it was
+	// rebuilt in 2020.
+	phoenix: {
+		v: 1,
+		homes: [
+			{ abbrev: "PHX", region: "Phoenix", from: 1993 },
+			{ abbrev: "PHO", region: "Phoenix", from: 1993 },
+		],
+		colors: {
+			plaster: "#35353a",
+			panel: "#8f8a81",
+			column: "#a59c8a",
+			suiteWall: "#b09d7e",
+			slab: "#8d8c89",
+			riserL: "#5b5a58",
+			concreteL: "#74665e",
+			woodDark: "#4b2318",
+			steel: "#2a2147",
+		},
+		board: "quad",
+	},
 };
 export const DEFAULT_ARENA = "garden";
 

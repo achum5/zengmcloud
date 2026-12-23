@@ -52,7 +52,8 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // them (its build_bow); Chicago's four big ones round a drum of screen
 // between two rings, the name at each end of the stands (its build_loop);
 // Dallas's four bowed ones over a strip of them, more inside, one over each
-// end (its build_skirt).
+// end (its build_skirt); Phoenix's four bowed ones edge to edge, more along
+// the sides and over the ends (its build_quad).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -65,6 +66,7 @@ export const BUILDING_BOARDS = [
 	"bow",
 	"loop",
 	"skirt",
+	"quad",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -205,6 +207,7 @@ const FILES: Record<BoardFile, number> = {
 	bow: 1,
 	loop: 1,
 	skirt: 1,
+	quad: 1,
 	clocks: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };

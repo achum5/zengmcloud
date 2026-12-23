@@ -2731,3 +2731,163 @@ def _dal_walls():
 
 _dal_walls()
 ARENAS["dallas"] = DALLAS
+
+# ---- MORTGAGE MATCHUP CENTER, Phoenix (as rebuilt in 2020) ----
+# Its size off three photos solved together (a wide one of the whole building
+# empty, a fan's from the other corner, one out of a suite): both ribbon
+# boards ran through all three, 2026-12-23. The rows, aisles, ways in and
+# floor chairs off its own seat views, which are right across to 2% and a
+# tenth too tall over the first deck.
+#   An octagon: each side and end straight, a flat cut square across each
+# corner, every row and ring behind the first the same (FACETS). One lower
+# bowl of 29 rows, ways in cut in over the 19th; two rings of suites, a
+# ribbon board under the front of each; one upper deck of 12, its front rows
+# in from the suites. Its own: a bar on the open floor in both left corners
+# in place of the back rows, a tier of tables over the left end, a dark
+# terrace in place of the lower suites round the right one.
+_PHX_MATS = ("slab", "riserL", "concreteL")
+_PHX_LOW = {"front": 23.0, "rd": 3.2, "z0": 1.5}
+_PHX_UP = {"front": 106.8, "rd": 3.9, "z0": 59.6, "rise": 2.55, "rows": 12}
+_PHX_BACK = _PHX_UP["front"] + _PHX_UP["rows"] * _PHX_UP["rd"]
+_PHX_TOP = _PHX_UP["z0"] + (_PHX_UP["rows"] - 1) * _PHX_UP["rise"]
+_PHX_BEND_S, _PHX_BEND_E = C(82.1), C(7.9)  # where a corner's flat meets the side's, the end's
+_PHX_DARK = ("from", "fr", C(45), "nr", C(45))  # the terrace round the right end
+_PHX_LIT = ("from", "nr", C(45), "fr", C(45))
+_PHX_BARS = ("corner", _PHX_BEND_S, _PHX_BEND_E, "fl", "nl")
+_PHX_VOM = {"w": 5.4, "door": 7.4, "stairs": (-1, 1), "stairW": 3.0, "sign": 1.5, "lip": 0.4}
+_PHX_OUT = {"rows": (0, 7), "foot": 0.05, "door": 7.2, "sign": 2.0, "signMat": "glowCool", "lip": 0.8, "h0": 1.6, "h1": 1.0, "stairs": (), "exit": False}
+# (The back wall's piers: out from its face, the wall cut round each.)
+_PHX_PIERS = [("S", 0.0, _PHX_BACK), ("S", 37.0, _PHX_BACK), ("S", 74.0, _PHX_BACK), ("C", 80.9, _PHX_BACK), ("C", 45.0, _PHX_BACK), ("C", 9.1, _PHX_BACK), ("E", 32.0, _PHX_BACK)]
+PHOENIX = {
+    "SIDE_BACK": 23.0,
+    "END_BACK": 34.0,
+    "RC": 6.0,
+    "FACETS": [(65.1, 48.0), (81.0, 32.1)],
+    "WALL": "plain",
+    "SEAT": "#17181b",
+    "SLAB": "#8d8c89",
+    "RISER_L": "#5b5a58",
+    "STEPS": "#74665e",
+    "PLASTER": "#45454b",
+    "PANEL": "#8f8a81",
+    "COLUMN": "#a59c8a",
+    "SUITE_WALL": "#b09d7e",
+    "WOOD_DARK": "#4b2318",
+    "TRIM": "#251a4a",
+    "STEEL": "#2a2147",
+    "TRUSS_GRID": True,
+    "TRUSS_GRID_Y": 34.0,
+    "TRUSS_PANEL": 17.0,
+    "TRUSS_RUN": (-137.0, 231.0),
+    "ROOF_Z": 126.0,
+    "CATWALK_Z": 102.0,
+    "FLOOR_RING": True,
+    "BANNERS_BACK": 72.0,
+    "DECKS": {
+        "at": {"ribbon": 105.1, "ribbons": [(43.9, 46.8), (55.1, 58.2)], "upper": (105.1, 58.5), "top": (_PHX_BACK, _PHX_TOP)},
+        "aisleW": 3.8,
+        "railMat": "alum",
+        "decks": [
+            # The lower bowl.
+            {
+                "span": ("ring",), **_PHX_LOW, "rows": 29, "rises": [(1, 1.03), (19, 1.28)], "rise": (1.03, 0.0), "seatW": 1.68, "kind": "dark",
+                "foot": 0.0, "mats": _PHX_MATS, "wall": "slab", "accent": "plaster", "wayMat": "plaster", "rail": 2.8,
+                "short": [(_PHX_BARS, 17), (("end", _PHX_BEND_E, "left"), 18)],
+                "aisles": [S(21.1), S(54.0), _PHX_BEND_S, C(45), _PHX_BEND_E, E(21.1)],
+                "ways": [
+                    {**_PHX_OUT, "at": [S(37.7)], "w": 6.4, "only": ("fl", "nl")},
+                    {**_PHX_OUT, "at": [S(41.2)], "w": 6.4, "only": ("fr", "nr")},
+                    {**_PHX_OUT, "at": [E(0)], "w": 9.0},
+                    {**_PHX_VOM, "at": [S(21.1), S(54.0), ("S", 86.5, 94.0)], "rows": (19, 26)},
+                    {**_PHX_VOM, "at": [C(45), E(21.1), ("E", 52.5, 94.0)], "rows": (19, 26), "only": ("fr", "nr")},
+                ],
+                "pens": [
+                    {"from": S(27.0), "to": S(48.0), "rows": (19, 21), "wall": "plaster", "lip": 1.4},
+                    {"from": S(15.0), "to": S(-15.0), "rows": (19, 21), "only": ("fl", "nl"), "wall": "plaster", "lip": 1.4},
+                    {"from": ("C", 74.5, 86.0), "to": ("C", 80.6, 86.0), "rows": (19, 21), "only": ("fr", "nr"), "wall": "plaster", "lip": 1.4},
+                    {"from": ("C", 15.5, 86.0), "to": ("C", 9.4, 86.0), "rows": (19, 21), "only": ("fr", "nr"), "wall": "plaster", "lip": 1.4},
+                ],
+            },
+            # The tier of tables' chairs over the left end.
+            {
+                "span": ("end", _PHX_BEND_E, "left"), "front": 87.0, "rows": 4, "rd": 4.6, "z0": 21.6, "rise": (1.6, 0.0), "seatW": 2.5, "kind": "dark",
+                "foot": 19.0, "wall": "fascia", "lip": 0.4, "mats": _PHX_MATS, "accent": "plaster", "wayMat": "plaster", "handrails": False, "rail": 2.4,
+                "aisles": [E(21.1)], "ends": [(80.0, "plaster", 1.6)],
+            },
+            # The upper deck.
+            {
+                "span": ("ring",), "front": _PHX_UP["front"], "rows": _PHX_UP["rows"], "rd": _PHX_UP["rd"], "z0": _PHX_UP["z0"], "rise": (_PHX_UP["rise"], 0.0), "seatW": 1.68, "kind": "upper",
+                "foot": 58.5, "mats": _PHX_MATS, "wall": None, "accent": "plaster", "wayMat": "plaster", "rail": 2.8,
+                "aisles": [S(21.5), S(54.0), ("S", 94.4, 112.0), ("C", 80.3, 130.0), C(45), ("C", 9.7, 130.0), ("E", 60.4, 112.0), E(21.5)],
+                "ways": [
+                    {**_PHX_VOM, "at": [S(21.5), S(54.0), C(45), E(21.5)], "rows": (0, 4)},
+                    {**_PHX_VOM, "at": [("S", 99.4, 112.0), ("E", 65.8, 112.0)], "rows": (0, 4), "stairs": ()},
+                ],
+                "pens": [
+                    {"from": S(60.0), "to": S(90.0), "rows": (0, 3), "wall": "plaster", "lip": 1.2},
+                    {"from": S(15.0), "to": S(-15.0), "rows": (0, 3), "only": ("fl", "nl"), "wall": "plaster", "lip": 1.2},
+                    {"from": E(14.5), "to": E(-14.5), "rows": (0, 3), "only": ("fl", "fr"), "wall": "plaster", "lip": 1.2},
+                ],
+            },
+        ],
+        "rooms": [
+            # The suites, two rows of seats out in front of each.
+            {"span": _PHX_LIT, "D": (116.3, 134.0), "ceilD": 110.0, "z": (36.6, 43.4), "every": 14.5, "rows": 2, "step": 0.5, "mats": ("suiteWall", "suiteWall", "column"), "lights": 3, "lit": 1.5},
+            {"span": ("ring",), "D": (110.9, 130.0), "ceilD": 105.9, "z": (47.4, 54.7), "every": 14.5, "rows": 2, "step": 0.5, "mats": ("suiteWall", "suiteWall", "column"), "lights": 3, "lit": 1.5},
+            # The terrace round the right end: a dark room, a row at its rail.
+            {"span": _PHX_DARK, "D": (116.3, 134.0), "ceilD": 110.0, "z": (37.6, 43.4), "every": 29.0, "rows": 1, "mats": ("fascia", "fascia", "column"), "ceil": "fascia", "lights": 4, "lit": 0.5},
+            # The bars in the left corners.
+            {"span": ("corner", C(80.5), C(9.5), "fl", "nl"), "D": (82.5, 117.0), "ceilD": 112.5, "z": (19.0, 32.6), "every": 30.0, "rows": 0, "floor": "tunnelFloor", "mats": ("fascia", "woodDark", None), "ceil": "fascia", "lights": 4, "lit": 2.6},
+        ],
+        "strips": [
+            # The wall in front of the lower suites, over the last row.
+            {"span": _PHX_LIT, "mat": "panel", "pts": [(115.75, 33.4), (115.75, 37.3), (116.3, 37.3), (116.3, 35.6)]},
+            {"span": _PHX_DARK, "mat": "panel", "pts": [(115.75, 33.4), (115.75, 37.3)]},
+            {"span": _PHX_DARK, "mat": "fascia", "pts": [(115.75, 37.3), (115.75, 39.6), (116.3, 39.6), (116.3, 37.6)]},
+            # Each ribbon board, a slab behind it.
+            *(
+                {"span": ("ring",), "mat": m, "pts": p}
+                for D, z, h, back, zu in ((109.3, 43.9, 2.9, 110.9, 46.4), (105.1, 55.1, 3.1, 106.5, 59.6))
+                for m, p in (("fascia", [(D + 0.9, z - 0.5), (D, z - 0.5), (D, z)]), ("ribbon", [(D, z), (D, z + h)]), ("fascia", [(D, z + h), (D, z + h + 0.3), (back, z + h + 0.3), (back, zu)]))
+            ),
+            # The bars: the counter along the back of the rows in front, a
+            # lit front to it, their black head.
+            {"span": _PHX_BARS, "mat": "slab", "pts": [(77.4, 18.0), (77.4, 19.0), (82.5, 19.0)]},
+            {"span": _PHX_BARS, "mat": "column", "pts": [(78.4, 19.0), (78.4, 22.4), (80.2, 22.4)], "rail": None},
+            {"span": _PHX_BARS, "mat": "fascia", "pts": [(80.2, 22.4), (80.2, 19.0)]},
+            {"span": _PHX_BARS, "mat": "black", "pts": [(112.6, 32.6), (112.6, 36.9), (115.75, 36.9)]},
+            # The walk under the left end's tables, their back.
+            {"span": ("end", _PHX_BEND_E, "left"), "mat": "slab", "pts": [(80.6, 18.4), (80.6, 19.0), (87.0, 19.0)]},
+            {"span": ("end", _PHX_BEND_E, "left"), "mat": "fascia", "pts": [(105.4, 26.9), (105.4, 30.2)]},
+            {"span": ("end", _PHX_BEND_E, "left"), "mat": "slab", "pts": [(105.4, 30.2), (115.75, 30.2)], "n": 2},
+            {"span": ("end", _PHX_BEND_E, "left"), "mat": "plaster", "pts": [(115.7, 30.2), (115.7, 33.4)]},
+            # Behind the upper deck: a dark wall, a band of concrete round it.
+            *(
+                {"span": ("ring",), "mat": m, "pts": [(_PHX_BACK, a), (_PHX_BACK, b)], "gaps": [("at", s, 1.0) for s in _PHX_PIERS]}
+                for m, a, b in (("plaster", _PHX_TOP, 92.6), ("riserL", 92.6, 95.2), ("plaster", 95.2, 103.0), ("plaster", 103.0, 112.0))
+            ),
+        ],
+        "posts": [
+            {"at": _PHX_PIERS, "D": _PHX_BACK - 0.1, "z": (_PHX_TOP, 112.0), "half": (1.0, 0.7), "mat": "riserL"},
+            # The columns between the tables and the club behind them.
+            {"at": [E(14.5), E(43.0)], "D": 113.0, "z": (30.2, 43.4), "half": (0.9, 0.9), "mat": "woodDark", "only": ("fl", "nl")},
+        ],
+        "walls": [
+            # Where the back rows end beside the bars and the left end.
+            {"at": _PHX_BEND_S, "only": ("fl", "nl"), "mat": "plaster", "pts": [(77.4, 18.4), (117.0, 18.4), (117.0, 36.9), (112.6, 36.9), (83.0, 23.2), (77.4, 20.4)]},
+            {"at": _PHX_BEND_E, "only": ("fl", "nl"), "mat": "plaster", "pts": [(77.4, 18.4), (117.0, 18.4), (117.0, 36.9), (105.4, 31.4), (87.0, 24.0), (77.4, 20.4)]},
+        ],
+        "slants": [],
+        "boxes": [],
+        "blocks": [
+            # Chairs on the floor: three rows along the near side in three
+            # blocks, two behind the benches either side of the table, four
+            # behind each basket, a few turned in at each corner.
+            *({"at": (x, 62.2), "face": 270, "w": w, "rows": 3, "pitch": 3.0} for x, w in ((10.0, 28.0), (47.5, 33.0), (85.0, 27.0))),
+            *({"at": (x, -14.0), "face": 90, "w": w, "rows": 2, "pitch": 3.0} for x, w in ((3.0, 16.0), (23.0, 14.0), (69.5, 15.0), (90.5, 17.0))),
+            *({"at": (x, y), "face": f, "w": 22.0, "rows": 4, "pitch": 3.2} for x, f in ((-16.6, 0), (110.6, 180)) for y in (11.6, 39.2)),
+            *({"at": (47.0 + sx * 61.5, 25.0 + sy * 30.5), "face": f, "w": 12.0, "rows": 3, "pitch": 3.0} for sx, sy, f in ((-1, -1, 45), (1, -1, 135), (1, 1, 225), (-1, 1, 315))),
+        ],
+    },
+}
+ARENAS["phoenix"] = PHOENIX

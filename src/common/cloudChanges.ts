@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1882,
+		date: "2026-12-23",
+		text: "3D games: Phoenix plays in its own arena now, the real building level by level: its eight-sided bowl, two rings of lit suites, the big square scoreboard, and video boards hung over all four sides under purple steel. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1881,
 		date: "2026-12-22",
 		text: "3D games: passes go around and over defenders the way NBA passes do. The passer throws from the hand on the open side, even when he is still turning, and with no way around the defender he throws it over the top. Far fewer passes slip right by a defender's body.",

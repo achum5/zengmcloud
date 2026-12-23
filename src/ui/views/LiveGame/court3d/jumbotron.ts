@@ -1501,15 +1501,17 @@ export const boardPicture = (
 			};
 		case "name":
 		case "nameEnd":
-		case "plate": {
+		case "plate":
+		case "under": {
 			// The sign over it: the building's name, in white on its black head.
-			// (Or on the plate at its foot.)
+			// (Or on the plate at its foot, or the pale lit panel underneath.)
+			const pale = name === "under";
 			const sign = arenaSign(j.teams.host ?? j.teams.home);
 			const own = j.teams.sign;
 			return {
-				key: `sign|${sign}|${!!own}`,
+				key: `sign|${sign}|${!!own}|${pale}`,
 				paint: (ctx, w, h) => {
-					ctx.fillStyle = "#000";
+					ctx.fillStyle = pale ? "#8d8268" : "#000";
 					ctx.fillRect(0, 0, w, h);
 					if (own) {
 						const k = Math.min((w * 0.95) / own.width, (h * 0.94) / own.height);
@@ -1520,9 +1522,18 @@ export const boardPicture = (
 						ctx.drawImage(own, (w - sw) / 2, (h - sh) / 2, sw, sh);
 						return;
 					}
-					fitText(ctx, sign, w / 2, h / 2, h * 1.3, w * 0.96, "#f4f6f8", {
-						face: home.face,
-					});
+					fitText(
+						ctx,
+						sign,
+						w / 2,
+						h / 2,
+						h * (pale ? 0.3 : 1.3),
+						w * 0.96,
+						"#f4f6f8",
+						{
+							face: home.face,
+						},
+					);
 				},
 			};
 		}
