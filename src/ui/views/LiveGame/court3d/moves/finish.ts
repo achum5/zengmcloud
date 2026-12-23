@@ -24,9 +24,13 @@ import { ANIMS, type AnimName, type Pose, skeleton } from "../poses.ts";
 import type { V3 } from "../poses.ts";
 import { FIT, poseFrom, TYPICAL } from "./fit.ts";
 
-export const FINISHES_URL = "/img/moves/finishes.bin?v=4";
-// (What a filmed one is: a dunk, or laid in.)
+export const FINISHES_URL = "/img/moves/finishes.bin?v=5";
+// (What a filmed one is: a dunk, a man running another down from behind to
+// block it - the ball "let go" as his hand gets to it - or laid in.)
 export const DUNK = "dunk";
+export const BLOCK = "block";
+// (And a dunk off a lob, caught up there in both hands.)
+export const LOB = "lob";
 
 type Keys = [number, Pose][];
 // A filmed finish laid over an act: his poses through it (as an act's own
@@ -513,11 +517,18 @@ export const finishFor = (
 	span: Span,
 	pace: number,
 	draw: number,
-	dunk = false,
+	kind?: typeof DUNK | typeof BLOCK | typeof LOB,
 ): Film | undefined => {
 	const own = ownKeysOf(anim);
 	if (!own || ready.length === 0) {
 		return undefined;
+	}
+	const dunk = kind === DUNK;
+	if (kind === BLOCK || kind === LOB) {
+		// (Any of them: there is the one way to go and get it.)
+		const all = ready.filter((fin) => fin.kind === kind);
+		const fin = all[Math.floor(draw * all.length)];
+		return fin && laidOver(fin, span, anim, own);
 	}
 	const most = PLAIN.has(anim) ? HAND_ANY : HAND_OFF;
 	const want = shapeOfOwn(anim, own, span, dunk);
@@ -525,6 +536,8 @@ export const finishFor = (
 	let sum = 0;
 	for (const fin of ready) {
 		if (
+			fin.kind === BLOCK ||
+			fin.kind === LOB ||
 			(fin.kind === DUNK) !== dunk ||
 			hangs(fin) !== (span.free !== undefined)
 		) {

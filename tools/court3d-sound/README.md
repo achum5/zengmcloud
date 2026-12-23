@@ -17,7 +17,7 @@ engine (`court3d/sound/`) into a wav, with no page and no 3D.
    node tools/court3d-sound/listen.mjs /tmp/tl.bin 60 90 /tmp/out.wav all,crowd,floor,music
    ```
 
-   One wav a stem: `all`, `crowd`, `floor`, `music`, or a slot's own name
+   One wav a stem: `all`, `crowd`, `floor`, `music`, `voices`, or a slot's own name
    (`court`, `whistle`...). `SOUND_ERA=organ` for an old barn.
 
 It says how long the render took (the sound's cost, to compare a change by) and
