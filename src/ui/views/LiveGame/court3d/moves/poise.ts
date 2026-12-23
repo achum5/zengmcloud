@@ -74,7 +74,7 @@ export const poiseLow = (poise: number): number =>
 // (And his chest that much further over them, degrees, past what his feet and
 // his hips say of it.)
 const LEAN = 3;
-const LEAN_ALL = 4;
+const LEAN_ALL = 2;
 export const poiseLean = (poise: number): number =>
 	LEAN_ALL + LEAN * Math.max(-1.5, Math.min(2, poise));
 
@@ -82,8 +82,8 @@ export const poiseLean = (poise: number): number =>
 // pulling up so hard (ft/s a second): all of it stood or easing about, none of
 // it from GOES - or once he loads up to burst off somewhere, his weight his
 // first step's then (see possession/footsteps.ts HE LOADS, AND GOES).
-const EASES = 2.5;
-const GOES = 6.5;
+const EASES = 2;
+const GOES = 4.5;
 const PUSHES = [3, 9] as const;
 export const waiting = (pace: number, push: number): number =>
 	(1 - smooth((pace - EASES) / (GOES - EASES))) *

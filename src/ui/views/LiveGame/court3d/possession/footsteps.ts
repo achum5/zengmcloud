@@ -98,7 +98,7 @@ export type StepIn = {
 	// line under him, not set apart ready for anything.
 	stroll?: (t: number) => number;
 	// His steps a second, going v (feet a second) that way.
-	cadence: (mode: Exclude<StepMode, "stand">, v: number) => number;
+	cadence: (mode: Exclude<StepMode, "stand"> | "stroll", v: number) => number;
 	// How tall he is (feet).
 	height: number;
 	// Where his feet are as it starts, if he is coming out of something
@@ -150,15 +150,19 @@ const STANCE_RUN = 11.5;
 // to .3.)
 const SPREAD: Record<StepMode, number> = {
 	stand: 0.75,
-	walk: 0.4,
+	walk: 0.24,
 	run: 0.2,
 	back: 0.42,
 	slide: 0.85,
 };
-// (Easing about, hardly going, a man's feet stay near as wide as he stands:
-// .75 out from him at 1.5 to 4 feet a second on film. As close as a walk's
-// from this pace.)
-const WALK_CLOSE = 6;
+// (Easing about, hardly getting anywhere, a man's feet stay near as wide as he
+// stands: .75 out from him on film. Walking somewhere, they come in near one
+// line under him, two thirds of a foot from ankle to ankle from 3.5 feet a
+// second on. Which it is goes by how far he gets, not by how fast he goes just
+// now: as wide as he stands getting nowhere to speak of, half a second either
+// side, close from the second of these, feet a second.)
+const WALK_CLOSE = [1.5, 4.2] as const;
+const GETS_OVER = 500;
 // (Strolling, the ball dead, his feet land as people's do: four inches or so
 // from one to the other across his line, each turned out 7 degrees.)
 const STROLL_SPREAD = 0.17;
@@ -207,13 +211,13 @@ const BASE_KEEP = 0.75;
 // How much of a stride each foot is down (see poses.ts GAITS: a walk over
 // half - a foot always down - a run under it), going slow to quick.
 const DUTY: Record<"walk" | "back" | "slide", [number, number]> = {
-	walk: [0.62, 0.58],
+	walk: [0.65, 0.55],
 	back: [0.62, 0.42],
 	slide: [0.64, 0.33],
 };
 // (Slow and quick, for those: feet a second.)
 const DUTY_V: Record<"walk" | "back" | "slide", [number, number]> = {
-	walk: [2, 6.5],
+	walk: [3, 6.5],
 	back: [2, 10],
 	slide: [2, 10],
 };
@@ -439,18 +443,21 @@ const LEAN_MOST = 0.9;
 const REACH_MOST = 1.7;
 // A foot down holds him only till his hips are this far past it (feet):
 // then it is up - and, running, the other down no more than so long after
-// (ms). (Looked for so far ahead, ms.) Running, further: a runner pushes
-// off a foot well behind him, his leg all but straight (see UNDER_RUN).
+// (ms). (Looked for so far ahead, ms.) Going on, walking or running, further:
+// he pushes off a foot well behind him, his leg all but straight (see
+// UNDER_RUN).
 const TRAIL = 2;
-const TRAIL_RUN = 2.4;
-const trailOf = (mode: StepMode) => (mode === "run" ? TRAIL_RUN : TRAIL);
+const TRAIL_ON = 2.4;
+const trailOf = (mode: StepMode) =>
+	mode === "run" || mode === "walk" ? TRAIL_ON : TRAIL;
 const FLIGHT_MOST = 160;
 const OUTRUN_LOOK = 2000;
-// Walking or running, under him a little before halfway through its time
-// down (a share of it): he comes down on it a touch less out in front than
-// he leaves it behind (walking, half a step out in front as it comes down,
-// and up off it as the other has been down a moment).
-const UNDER = 0.46;
+// Walking or running, under him before halfway through its time down (a share
+// of it): he comes down on it less out in front than he leaves it behind. (NBA
+// men walking at 3 to 7 feet a second set a foot down .8 to 1.1 feet out in
+// front, two fifths of how far they go over it - ours, further out, let their
+// hips down to every step.)
+const UNDER = 0.4;
 // Running, under him hardly a third of the way through it: as people run,
 // a foot comes down a little out in front of his hips (about a foot, for a
 // typical player) and is behind him most of its time down, leaving the
@@ -464,7 +471,7 @@ const HIPS = 0.55;
 // as the step to come comes down: getting going hard, the step after a
 // walking one is a running one (a foot down a run's short time, not a
 // walk's, out in front of him only as far as a runner's).
-const RUN_FROM = 6;
+const RUN_FROM = 7.2;
 // Walking or running, his legs - his hips, his toes, his feet put out to
 // either side of them - go the way he goes from this pace on (feet a
 // second), and the way he faces up to so much: part the way round between.
@@ -904,6 +911,19 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		}
 		return p;
 	};
+	// How fast he gets anywhere: from GETS_OVER before to as long after.
+	const getsAt = (t: number) => {
+		const a = Math.max(from, t - GETS_OVER);
+		const b = Math.min(to, t + GETS_OVER);
+		if (b <= a) {
+			return 0;
+		}
+		posTo(a);
+		const x0 = posX;
+		const y0 = posY;
+		posTo(b);
+		return (Math.hypot(posX - x0, posY - y0) * 1000) / (b - a);
+	};
 	// Stood over the next moment.
 	const stoodAt = (t: number) => {
 		for (let s = t; s <= Math.min(to, t + STOOD_LOOK); s += GRID * 2) {
@@ -984,8 +1004,12 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		} else if (mode === "stand") {
 			spread = stood() * wideAt(t);
 		} else if (mode === "walk") {
-			const slow = clamp01((WALK_CLOSE - paceAt(t)) / (WALK_CLOSE - STOOD));
-			spread += (stood() * wideAt(t) - spread) * slow;
+			const slow = clamp01(
+				(WALK_CLOSE[1] - getsAt(t)) / (WALK_CLOSE[1] - WALK_CLOSE[0]),
+			);
+			if (slow > 0) {
+				spread += (stood() * wideAt(t) - spread) * slow;
+			}
 			spread += (STROLL_SPREAD - spread) * (x.stroll?.(t) ?? 0);
 		}
 		const wide = BALL_SPREAD[mode];
@@ -1349,9 +1373,18 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 	};
 	// His beat going that way at that pace (ms a step), and how long each
 	// foot is down for it.
-	const beatOf = (mode: Exclude<StepMode, "stand">, pace: number) => {
-		const rate =
-			mode === "slide" ? slidesPerSecond(pace) : x.cadence(mode, pace);
+	const beatOf = (
+		mode: Exclude<StepMode, "stand">,
+		pace: number,
+		t: number,
+	) => {
+		let rate = mode === "slide" ? slidesPerSecond(pace) : x.cadence(mode, pace);
+		if (mode === "walk") {
+			const easy = x.stroll?.(t) ?? 0;
+			if (easy > 0) {
+				rate += (x.cadence("stroll", pace) - rate) * easy;
+			}
+		}
 		const beat = 1000 / Math.max(0.8, rate);
 		return { beat, down: dutyOf(mode, pace) * 2 * beat };
 	};
@@ -1642,7 +1675,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		// before it leaves his hands.
 		const on = x.set ? modeAt(from) : "stand";
 		if (on !== "stand") {
-			const { beat } = beatOf(on, paceAt(from));
+			const { beat } = beatOf(on, paceAt(from), from);
 			for (let k = 0; k < held.length; k++) {
 				const h = held[k]!;
 				if (
@@ -1660,7 +1693,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		// Under way as it starts: mid-stride - his right foot come down a
 		// moment ago, his left a step before that (where he was then, going
 		// as he goes now).
-		const { beat, down } = beatOf(going, paceAt(from));
+		const { beat, down } = beatOf(going, paceAt(from), from);
 		const a0 = from - 0.25 * down;
 		const a1 = a0 - beat;
 		velAtTo(from);
@@ -2039,7 +2072,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			// step pointing the way he goes - back behind him, his foot down
 			// the wrong way round: backpedalled, his toes the way he faces.)
 			if (how === "walk" || how === "run" || how === "slide") {
-				const at = Math.min(to, t + beatOf(how, paceAt(t)).beat);
+				const at = Math.min(to, t + beatOf(how, paceAt(t), t).beat);
 				const then = modeAt(at);
 				if (
 					(then === "slide") !== (how === "slide") &&
@@ -2340,19 +2373,20 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			// starts: getting going hard, his steps quicken with him.)
 			const mode: Exclude<StepMode, "stand"> =
 				how === "walk" &&
-				paceAt(Math.min(to, t + beatOf(how, paceAt(t)).beat)) >= RUN_FROM
+				paceAt(Math.min(to, t + beatOf(how, paceAt(t), t).beat)) >= RUN_FROM
 					? "run"
 					: how;
-			const { beat: beat0 } = beatOf(mode, paceAt(t));
+			const { beat: beat0 } = beatOf(mode, paceAt(t), t);
 			const { beat: even, down } = beatOf(
 				mode,
 				paceAt(Math.min(to, t + beat0 / 2)),
+				t,
 			);
 			const own = mode === "slide" ? even * 2 * slideShare(next, t) : even;
 			// (His steps with the ball in his hands, taken as strides - and as
 			// far past a foot as a runner goes.)
 			const strides = held.length > 0 && gathering(landed);
-			const trail = (strides ? TRAIL_RUN : trailOf(mode)) * scale;
+			const trail = (strides ? TRAIL_ON : trailOf(mode)) * scale;
 			const beat =
 				held.length > 0
 					? beatInto(
@@ -2501,7 +2535,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				const o = steps[last[next === 0 ? 1 : 0]]!;
 				o.t1 = Math.max(
 					o.t1,
-					Math.min(end, outrun(o, Math.max(t, o.t0), TRAIL_RUN * scale)),
+					Math.min(end, outrun(o, Math.max(t, o.t0), TRAIL_ON * scale)),
 				);
 				land = end;
 			}

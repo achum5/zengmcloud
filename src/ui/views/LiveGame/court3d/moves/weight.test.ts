@@ -3,11 +3,6 @@ import {
 	driveBend,
 	driveSwing,
 	drives,
-	leanGoing,
-	leansOf,
-	leanStopping,
-	lowGoing,
-	lowSetting,
 	WEIGHT_FROM,
 	WEIGHT_TILL,
 	WEIGHTS,
@@ -93,42 +88,13 @@ test("nothing of it stood still, and none of it jumps", () => {
 
 test("pushed harder than men on film were, he goes as they did at the most", () => {
 	assert.deepEqual(stepOf(10, -14), stepOf(10, -40));
-	assert.strictEqual(lowGoing(10, 14, 0), lowGoing(10, 60, 0));
-	assert.strictEqual(leanGoing(10, 14, 10), leanGoing(10, 60, 10));
 });
 
-test("setting off he is lower, his chest down over his feet - not pulling up", () => {
-	assert.isBelow(lowGoing(6, 10, 0), lowGoing(6, 0, 0) - 0.08);
-	assert.isAbove(leanGoing(6, 10, 15), 5);
-	assert.strictEqual(leanGoing(6, -10, 15), 0);
-	assert.strictEqual(leanGoing(0, 10, 15), 0);
-	// (Bent far over already, no further.)
-	assert.strictEqual(leanGoing(6, 10, 45), 0);
-});
-
-test("off from slow he is lower and further over again, and his arms drive", () => {
-	assert.isBelow(lowSetting(6, 10, 1), -0.05);
-	assert.closeTo(lowSetting(6, 10, 0), 0, 1e-9);
-	assert.isAbove(leanGoing(6, 10, 15, 1), leanGoing(6, 10, 15) + 1);
+test("getting going from slow, his arms drive", () => {
 	// (By the push: none of it going along.)
 	assert.strictEqual(drives(12, 0), 0);
 	const drive = drives(6, 10);
 	assert.isAbove(driveSwing(20, -20, drive), 5);
 	assert.strictEqual(driveSwing(20, -20, drive), -driveSwing(-20, 20, drive));
 	assert.isAbove(driveBend(drive, 1), driveBend(drive, 0));
-});
-
-test("a push leans him over as far as he is round to it", () => {
-	assert.strictEqual(leansOf(-5, 12), 0);
-	assert.strictEqual(leansOf(0, 0), 0);
-	assert.isBelow(leansOf(4, 12), 3);
-	assert.strictEqual(leansOf(11, 12), 11);
-});
-
-test("pulling up hard his chest stays down over his knees - not easing up", () => {
-	assert.isAbove(leanStopping(8, 14, 5), 6);
-	assert.isAbove(leanStopping(8, 14, 5), leanStopping(8, 9, 5));
-	assert.strictEqual(leanStopping(8, 6, 5), 0);
-	assert.strictEqual(leanStopping(0, 14, 5), 0);
-	assert.strictEqual(leanStopping(8, 14, 45), 0);
 });

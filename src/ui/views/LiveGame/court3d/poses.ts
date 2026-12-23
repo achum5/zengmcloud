@@ -17874,6 +17874,9 @@ export type FootAt = {
 	// how much his hips still give to that, 0 to 1 - see reachFeet.)
 	landed?: { f: number; s: number; w: number; drop?: number; roll?: number };
 	keep?: number;
+	// (How much this step of his is a walking man's, on over it with the other
+	// foot still down, 0 to 1 - see KNEE_LAND.)
+	walks?: number;
 	// (How much his legs go to his feet at all, as w is before a stride's
 	// own picture takes a foot swinging through.)
 	on?: number;
@@ -17886,9 +17889,6 @@ export type Posed = Pose & {
 	holdOn?: HoldOn;
 	feetAt?: readonly [FootAt, FootAt];
 	hips?: readonly [number, number];
-	// (How far his knee is bent landing on a foot out in front, degrees - see
-	// KNEE_LAND, landKneeOf.)
-	kneeLand?: number;
 	// Real movement on him (see moves/): a captured man's, as much of him as
 	// `w` says, and where he is on the floor - his feet held where they come
 	// down (see plant.ts).
@@ -17958,14 +17958,10 @@ const SINK_OUT = 0.5;
 // KNEE_LAND_WALK at most, and gives only once he is on it: reached for on a
 // runner's bent knee his hips are let down 3 to 4 inches onto every step and
 // thrown back up off it, where a walking man's rise and fall is a smooth 2.
+// Which it is goes by the step itself, his other foot still down as this one
+// lands or not (`walks`) - not by what he is said to be doing.
 const KNEE_LAND = 25;
 const KNEE_LAND_WALK = 5;
-export const landKneeOf = (anim: AnimName): number => {
-	const mode = gaitModeOf(anim);
-	return mode && isGait(mode) && GAITS[mode].duty >= 0.5
-		? KNEE_LAND_WALK
-		: KNEE_LAND;
-};
 const bentReach = (b: Body, knee = KNEE_LAND): number =>
 	Math.sqrt(
 		b.thigh * b.thigh +
@@ -18176,7 +18172,6 @@ const reachFeet = (
 	legs: [Limb, Limb],
 	hips: number,
 	tipped: readonly [number, number] = [0, 0],
-	kneeLand = KNEE_LAND,
 ): number => {
 	const rad = Math.PI / 180;
 	const most = (b.thigh + b.shin) * 0.995;
@@ -18200,8 +18195,11 @@ const reachFeet = (
 		const u1 = p.s * sr + du * cr;
 		return v3(p.f * cp - u1 * sp, s1, b.ankleH + p.f * sp + u1 * cp);
 	};
-	const bent = bentReach(b, kneeLand);
 	const feet = turnedOn(b, planned, hips);
+	// (How far each leg reaches, landing: see KNEE_LAND.)
+	const bent = feet.map((p) =>
+		bentReach(b, KNEE_LAND + (KNEE_LAND_WALK - KNEE_LAND) * (p.walks ?? 0)),
+	);
 	// (Part the way from where his pose has each, as he eases over to them.)
 	const toe = b.foot * 0.72;
 	// (A foot rolling up onto its toes rolls over them: they stay where they
@@ -18344,14 +18342,22 @@ const reachFeet = (
 	// they need not - or if no letting down would get it there) - riding
 	// `drop` lower by then (a typical man's feet), for a foot still to come
 	// down or just come up.
-	const needOf = (l: Limb, E: V3, drop = 0, leave = 0, deep = SINK_MOST) => {
+	const needOf = (
+		i: number,
+		E: V3,
+		drop = 0,
+		leave = 0,
+		deep = SINK_MOST,
+	): number => {
+		const l = legs[i]!;
 		const df = E.f - l.root.f;
 		const h = Math.hypot(df, E.s - l.root.s);
 		// (Out in front of him, his knee still bent - see KNEE_LAND - eased
 		// in over the first few inches out in front: not one he is leaving, his
 		// leg going out straight behind it.)
 		const r =
-			most - (most - bent) * Math.min(1, Math.max(0, df / 0.3)) * (1 - leave);
+			most -
+			(most - bent[i]!) * Math.min(1, Math.max(0, df / 0.3)) * (1 - leave);
 		// (How far down his hips would come for it right out at r.)
 		const top = l.root.u - (drop * b.hipH) / TYPICAL.hipH - E.u;
 		const cap = Math.min(
@@ -18370,19 +18376,16 @@ const reachFeet = (
 			? top - Math.sqrt(r * r - h * h)
 			: sunk * (1 - ease(short / SINK_FADE));
 	};
-	// (Walking, how much - see KNEE_LAND_WALK.)
-	const walked = Math.min(
-		1,
-		Math.max(0, (KNEE_LAND - kneeLand) / (KNEE_LAND - KNEE_LAND_WALK)),
-	);
+	// (Walking, how much.)
+	const walked = ((feet[0].walks ?? 0) + (feet[1].walks ?? 0)) / 2;
 	let sink = Number.NEGATIVE_INFINITY;
 	legs.forEach((l, i) => {
 		const p = feet[i]!;
 		if (p.down) {
-			let need = needOf(l, at[i]!, 0, p.leave, p.deep);
+			let need = needOf(i, at[i]!, 0, p.leave, p.deep);
 			// (Walking, just down on it: as far down as he came for it, kept
 			// as much as `keep` says - see evaluate.ts LOAD_MS.)
-			if (p.landed && p.keep && walked > 0) {
+			if (p.landed && p.keep && p.walks) {
 				const w = Math.min(1, Math.max(0, p.landed.w));
 				const { f, s } = p.landed;
 				const [E0] = rolledUp(
@@ -18391,8 +18394,8 @@ const reachFeet = (
 					(deg) => place(l.end, w, f, s, 0, p.yaw, deg),
 					(p.landed.roll ?? 0) * POINT,
 				);
-				const then = needOf(l, E0, p.landed.drop, 0, p.deep);
-				need += Math.max(0, then - need) * p.keep * walked;
+				const then = needOf(i, E0, p.landed.drop, 0, p.deep);
+				need += Math.max(0, then - need) * p.keep * p.walks;
 			}
 			sink = Math.max(sink, need);
 			return;
@@ -18410,7 +18413,7 @@ const reachFeet = (
 					(deg) => place(o, w, p.f, p.s, 0, p.yaw, deg),
 					rolls[i]!,
 				);
-				sink = Math.max(sink, k * needOf(l, E));
+				sink = Math.max(sink, k * needOf(i, E));
 			}
 			return;
 		}
@@ -18432,7 +18435,7 @@ const reachFeet = (
 				(deg) => place(o, w, f, s, 0, p.yaw, deg),
 				(p.land.roll ?? 0) * POINT,
 			);
-			sink = Math.max(sink, k * needOf(l, E, p.land.drop, 0, p.land.deep));
+			sink = Math.max(sink, k * needOf(i, E, p.land.drop, 0, p.land.deep));
 		}
 		// (Just up: where it came up off the floor, up on its toes.)
 		const j = 1 - ease(p.swing / SINK_OUT);
@@ -18446,7 +18449,7 @@ const reachFeet = (
 				(p.lifted.roll ?? 1) * POINT,
 				1,
 			);
-			sink = Math.max(sink, j * needOf(l, E, p.lifted.drop, 1));
+			sink = Math.max(sink, j * needOf(i, E, p.lifted.drop, 1));
 		}
 	});
 	// (Up off the last of it, walking, eased over SINK_TOP: his hips round
@@ -19677,14 +19680,10 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 		}
 	}
 	const sink = Array.isArray(q.feetAt)
-		? reachFeet(
-				b,
-				q.feetAt,
-				[legR as Limb, legL as Limb],
-				q.legs,
-				[q.pitch, q.roll],
-				q.kneeLand,
-			)
+		? reachFeet(b, q.feetAt, [legR as Limb, legL as Limb], q.legs, [
+				q.pitch,
+				q.roll,
+			])
 		: 0;
 	const { pelvis, chest, head } = trunkOf(b, q, b.hipH + off - sink);
 	// (Sat down in trousers made as cloth - see Body.over - his arms folded,
@@ -21090,6 +21089,9 @@ export type RunStyle = {
 	lean: number;
 	roll: number;
 	low: number;
+	// And how low he goes along whatever he does, next to other men (-1, up
+	// tall, to 1).
+	rides: number;
 	// Up on the man with the ball, how he carries his hands (0 to 1): most
 	// one high at the ball and one low, some both out at about their chest,
 	// working (see GUARD_HANDS).
@@ -21113,6 +21115,7 @@ export const RUN_STYLE_MID: RunStyle = {
 	lean: 0.5,
 	roll: 1,
 	low: 0,
+	rides: 0,
 	hands: 0.5,
 };
 export const runStyleOf = (pid: number): RunStyle => ({
@@ -21122,6 +21125,7 @@ export const runStyleOf = (pid: number): RunStyle => ({
 	lean: -4 + 9 * styleUnit(pid, 4),
 	roll: 0.5 + styleUnit(pid, 5),
 	low: -1 + 2 * styleUnit(pid, 6),
+	rides: -1 + 2 * styleUnit(pid, 8),
 	hands: styleUnit(pid, 7),
 });
 // (Running free - not with the ball, nor in his stance.)
