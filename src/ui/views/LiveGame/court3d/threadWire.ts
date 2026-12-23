@@ -1,6 +1,7 @@
 import type { SvgPaint } from "./canvases.ts";
 import type { Carried, Carrier } from "./carry.ts";
 import type { Here } from "./here.ts";
+import type { PageFont } from "./pictureFonts.ts";
 import type { PartsSaid } from "./threadParts.ts";
 import type { Probed } from "./threadProbe.ts";
 import type { CourtPicture } from "./courtTexture.ts";
@@ -9,8 +10,8 @@ import type { CourtSays, FloorSaid, PageSays } from "./wall.ts";
 // WHAT CROSSES BETWEEN THE PAGE AND THE COURT ON A THREAD OF ITS OWN (see
 // courtThread.ts, courtHost.ts): the wall's messages (see wall.ts) - the
 // court's a frame's worth at a time - and round them what the court there
-// can't have but from the page: the device as the page has it, this
-// browser's settings and the court's own kept on it (written back as it
+// can't have but from the page: the device as the page has it, the fonts its
+// stylesheets declare (see pictureFonts.ts), this browser's settings and the court's own kept on it (written back as it
 // keeps them), the log's lines, a drawing in SVG painted (see canvases.ts
 // svgPainted), the home floor's picture, a worker of its own (the heads' -
 // see headWorker.ts: made by the page, not by the court there, and joined
@@ -34,6 +35,7 @@ export type ToThread =
 	| {
 			t: "make";
 			here: Here;
+			fonts: PageFont[];
 			store: Record<string, string>;
 			origin: number;
 			paused: boolean;

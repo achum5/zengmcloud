@@ -28,7 +28,8 @@ const GAMES = "games";
 // they were swapped for.
 export const GAMES_KEPT = 3;
 const GAMES_KEPT_COMPUTER = 8;
-const gamesKept = () => (coarseHere() ? GAMES_KEPT : GAMES_KEPT_COMPUTER);
+export const gamesKept = () =>
+	coarseHere() ? GAMES_KEPT : GAMES_KEPT_COMPUTER;
 
 type GameRow = { id: string; gid: number | undefined; at: number };
 export type SavedPart = {

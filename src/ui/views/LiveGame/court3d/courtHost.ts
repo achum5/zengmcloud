@@ -2,6 +2,7 @@ import { pen2d, svgForCourt } from "./canvases.ts";
 import { CARRIERS, carried, carryTest, type Carrier } from "./carry.ts";
 import { gpuHere } from "./gpu/setting.ts";
 import { coarseHere, pageHere, workerScript } from "./here.ts";
+import { pageFontsHere } from "./pictureFonts.ts";
 import { logFailed, logLine, logLineAt } from "./runLog.ts";
 import { keepParts } from "./stageCourt.ts";
 import { partsTeller } from "./threadParts.ts";
@@ -45,10 +46,11 @@ const threadSetting = (): "on" | "force" | "off" | undefined => {
 
 // (What several games' courts need of a computer to have a thread each: a
 // processor for each of them, the memory for each to hold a game's things
-// of its own - and Chrome or a browser made of it, the ones they have been
+// of its own - some 300 MB more each than on the page, where they share
+// them - and Chrome or a browser made of it, the ones they have been
 // seen to draw the same in as on the page.)
 const BESIDE_CORES = 4;
-const BESIDE_MEMORY_GB = 4;
+const BESIDE_MEMORY_GB = 8;
 const besideThreads = (): boolean => {
 	if (coarseHere() || typeof navigator === "undefined") {
 		return false;
@@ -394,6 +396,7 @@ export const openCourtThread = ({
 		{
 			t: "make",
 			here: { ...pageHere(), beside },
+			fonts: pageFontsHere(),
 			store: settingsHere(),
 			origin: performance.timeOrigin,
 			paused,

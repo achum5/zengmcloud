@@ -4,6 +4,7 @@ import { makeCourt } from "./court.ts";
 import { headsLineBy } from "./headWorker.ts";
 import { tellHere } from "./here.ts";
 import { watchMemory } from "./memory.ts";
+import { declareFonts } from "./pictureFonts.ts";
 import { logFailed, logLine, logTo, pageAway } from "./runLog.ts";
 import { partsHearer } from "./threadParts.ts";
 import type { FromThread, Handed, ToThread } from "./threadWire.ts";
@@ -44,6 +45,7 @@ export const serveCourt = (
 		out.log.push([at, text]);
 		out.soon();
 	});
+	declareFonts(make.fonts);
 	// A drawing in SVG: painted by the page, asked of it (see canvases.ts) -
 	// its pixels.
 	let asked = 0;
