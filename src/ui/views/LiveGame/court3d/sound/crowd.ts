@@ -93,7 +93,7 @@ export type Reaction = {
 	kind: ReactionKind;
 	// The home fans, or the road fans' few.
 	home: boolean;
-	// How big (0 to 1).
+	// How big (0 to 1; a big basket late in a close one, over it).
 	size: number;
 	// Those sat here, not the building (along the floor and across it, feet).
 	at?: { x: number; y: number };
@@ -111,11 +111,13 @@ export type CrowdNight = {
 	arena?: string;
 };
 
-// A shot up in the air: from when he lets it go to when it is decided at
-// the rim, and whose. (A pass into a play at the rim - see physics.ts.)
+// A shot up in the air: from when he lets it go to when it is seen to go in
+// or not (in, or off the rim for the last time), and whose. (A pass into a play at the rim - see physics.ts.)
 // (`three`: from out past where the arc is nearest the rim.)
+// (`there`: when it gets to the rim.)
 export type Flight = {
 	t0: number;
+	there: number;
 	t1: number;
 	team: Side;
 	made: boolean;
@@ -151,6 +153,8 @@ export const possAt = (tl: CourtTimeline, t: number): Side | undefined => {
 
 // A basket's cheer comes this soon after the ball is decided at the rim.
 const MADE_WITHIN = 1500;
+// ...and a miss is plain to see this long after it last touched the rim.
+const SEEN_OFF = 150;
 
 // A BASKET, AS THE FANS TAKE IT (how big their reaction, 0 to 1): a plain
 // one, a big one (a three, a slam, one through contact - the court's roar),
@@ -159,12 +163,9 @@ const MADE_WITHIN = 1500;
 const BASKET = 0.6;
 const BASKET_BIG = 0.8;
 const BASKET_SLAM = 0.1;
-const BASKET_LATE = 0.3;
+const BASKET_LATE = 0.5;
 const basketSize = (big: boolean, dunk: boolean, late: number): number =>
-	Math.min(
-		1,
-		(big ? BASKET_BIG + (dunk ? BASKET_SLAM : 0) : BASKET) + BASKET_LATE * late,
-	);
+	(big ? BASKET_BIG + (dunk ? BASKET_SLAM : 0) : BASKET) + BASKET_LATE * late;
 
 const flightsOf = (tl: CourtTimeline): Flight[] => {
 	const out: Flight[] = [];
@@ -183,8 +184,9 @@ const flightsOf = (tl: CourtTimeline): Flight[] => {
 		if (team === undefined) {
 			continue;
 		}
+		const net = nets.find((t) => t >= a.t0 && t <= b.t1 + 100);
 		const made =
-			nets.some((t) => t >= a.t0 && t <= b.t1 + 100) ||
+			net !== undefined ||
 			cheers.some(
 				(c) => c.team === team && c.t >= a.t0 && c.t <= b.t1 + MADE_WITHIN,
 			);
@@ -192,15 +194,18 @@ const flightsOf = (tl: CourtTimeline): Flight[] => {
 		const rim = withBaskets(switchedAt(tl, a.t0), () => rimPt(team));
 		const three =
 			!!from && Math.hypot(from.x - rim.x, from.y - rim.y) >= THREE_FROM;
-		const touches = clanks.filter((t) => t >= a.t1 && t <= b.t1).length;
+		const touched = clanks.filter((t) => t >= a.t1 && t <= b.t1);
+		// Seen as it goes through, or as it comes off for the last time.
+		const off = touched.length > 0 ? Math.max(...touched) + SEEN_OFF : b.t1;
 		out.push({
 			t0: a.t0,
-			t1: b.t1,
+			there: a.t1,
+			t1: Math.min(b.t1, made ? (net ?? b.t1) : off),
 			team,
 			made,
 			three,
 			from,
-			touches,
+			touches: touched.length,
 			pid: "pid" in a.from ? a.from.pid : undefined,
 			free: lines.some((l) => a.t0 >= l.preStart && a.t0 <= l.end),
 		});
@@ -266,12 +271,14 @@ const STEAL_AFTER = 400;
 // let down after it went up with the shot; one that rattled round the iron
 // and out, an "ooh"; late in a close one any home miss a groan, and a road
 // team's a cheer of relief.
-const MISS_THREE = 0.2;
+const MISS_THREE = 0.4;
 const MISS_RATTLED = 0.4;
 const RATTLES = 2;
+// (A road team's big one, as the home fans groan at it.)
+const ROAD_BIG = 0.4;
 // AT THE LINE: the home side's that goes, a hand; the road team's that
 // doesn't, a cheer.
-const LINE_MADE = 0.3;
+const LINE_MADE = 0.35;
 const LINE_MISSED = 0.4;
 
 // A FEW OF THE HOME FANS, heard over the rest: on so many of their baskets,
@@ -368,14 +375,14 @@ const reactionsOf = (
 					home,
 					size: basketSize(true, f.what === "dunk", late),
 				});
-				// A big one from the road team late: the home fans let out a
-				// groan - then the building goes quiet (see levelAt).
-				if (!home && late > 0) {
+				// A big one from the road team: the home fans let out a groan -
+				// then the building goes quiet (see levelAt).
+				if (!home) {
 					out.push({
 						t: f.t + 150,
 						kind: "groan",
 						home: true,
-						size: 0.3 + 0.3 * late,
+						size: ROAD_BIG + 0.3 * late,
 					});
 				}
 				break;
@@ -599,35 +606,55 @@ const reactionsOf = (
 // THE HOME FANS' LEVEL over the night (0 to 1): what sets the crowd sound's
 // layer, from a murmur to the building shaking (see engine.ts).
 //
-// From the footage: a big home basket brings the place up within a fifth
-// of a second, keeps it up about two seconds, and it falls back over the
-// next few.
+// Up within a fifth of a second - and there it stays. Off the crowd's own
+// channels of 13 broadcasts, 90 baskets read off their scoreboards: a home
+// basket holds the building up for 3 or 4 seconds, and it is 8 or 9 before it
+// has sat all the way back down; one that ties a Finals game late, all of ten
+// seconds with nothing off it. So the bigger, the longer: for so long (ms),
+// and so much longer for each bit of its size over a plain big one's - then
+// dying away over so long.
 const UP_MS = 200;
-const HOLD_MS = 1800;
-const DOWN_MS = 3500;
-const envelope = (e: number): number =>
+const STAYS: Record<ReactionKind, readonly [hold: number, down: number]> = {
+	cheer: [4000, 4000],
+	roar: [4200, 4000],
+	groan: [1500, 1300],
+	ooh: [700, 1100],
+	boo: [2600, 1800],
+	applause: [2200, 2000],
+	fans: [0, 1],
+};
+const STAYS_MORE = 22_000;
+const STAYS_FROM = 1;
+const envelope = (e: number, hold: number, down: number): number =>
 	e < 0
 		? 0
 		: e < UP_MS
 			? e / UP_MS
-			: e < HOLD_MS
+			: e < hold
 				? 1
-				: Math.exp(-(e - HOLD_MS) / DOWN_MS);
-// (Long enough after that it no longer counts.)
-const REACH_MS = HOLD_MS + DOWN_MS * 4;
+				: Math.exp(-(e - hold) / down);
+const stillUp = (x: Reaction, t: number): number => {
+	const [hold, down] = STAYS[x.kind];
+	return envelope(
+		t - x.t,
+		hold + STAYS_MORE * Math.max(0, x.size - STAYS_FROM),
+		down,
+	);
+};
+// (Long enough after that none of them counts.)
+const REACH_MS = 24_000;
 
 // How much each kind lifts the building (a groan or a boo is noise too) -
-// its crowd's level, evenly in loudness (see engine.ts bedMix): a home
-// basket's cheer all of the building up on it, as the footage has a
-// basket (some 5 to 11 dB over the murmur in a full arena, within a fifth
-// of a second).
+// its crowd's level, evenly in loudness (see engine.ts bedMix): on those
+// broadcasts a home basket some 4 to 6 dB over the murmur, and the biggest
+// 10 to 15.
 const LIFT: Record<ReactionKind, number> = {
-	cheer: 0.55,
-	roar: 0.65,
-	groan: 0.1,
-	ooh: 0.25,
-	boo: 0.2,
-	applause: 0.2,
+	cheer: 0.28,
+	roar: 0.31,
+	groan: 0.25,
+	ooh: 0.3,
+	boo: 0.3,
+	applause: 0.3,
 	fans: 0,
 };
 
@@ -638,17 +665,17 @@ export type Crowd = {
 	won?: Won;
 	// The home side's baskets in a row, by when each was.
 	run: { t: number; n: number }[];
-	// The road team's big ones late: the building goes quiet.
-	hush: number[];
+	// The road team's baskets, and how much each takes out of the building.
+	sunk: { t: number; size: number }[];
 	// The breaks (timeouts, between periods): the crowd sits back.
 	breaks: [number, number][];
 	// The home side out ahead of the defense, from when it is to when the
 	// shot goes up, or they are back.
 	rushes: [number, number][];
-	// A man at the line, from when he gets there to when he lets it go, and
-	// whose: the building hushed for its own, loud behind the basket - arms
+	// A man at the line, from when he gets there to when he lets it go (and it
+	// has dropped, or hasn't: `till`), and whose: the building hushed for its own, loud behind the basket - arms
 	// waving - for the road team's.
-	lines: { a: number; b: number; home: boolean }[];
+	lines: { a: number; b: number; till: number; home: boolean }[];
 };
 
 // (Worked out once a timeline.)
@@ -660,16 +687,25 @@ export const crowdOf = (tl: CourtTimeline): Crowd => {
 		const won = wonOf(tl, flights);
 		const run: { t: number; n: number }[] = [];
 		let n = 0;
-		const hush: number[] = [];
+		const sunk: Crowd["sunk"] = [];
 		for (const f of tl.fx) {
 			if (f.kind !== "cheer" || f.team === undefined) {
 				continue;
 			}
+			if (f.team !== HOME) {
+				const big = flights.some(
+					(x) => x.three && x.made && x.there <= f.t + 200 && x.t1 >= f.t - 200,
+				);
+				sunk.push({
+					t: f.t,
+					size:
+						(big ? SUNK_THREE : SUNK) +
+						SUNK_RUN * Math.min(4, Math.max(0, n - 1)) +
+						SUNK_LATE * tensionAt(tl, f.t),
+				});
+			}
 			n = f.team === HOME ? n + 1 : 0;
 			run.push({ t: f.t, n });
-			if (f.team !== HOME && tensionAt(tl, f.t) > 0) {
-				hush.push(f.t);
-			}
 		}
 		const breaks: [number, number][] = (tl.huddles ?? []).map((h) => [
 			h.called,
@@ -680,6 +716,9 @@ export const crowdOf = (tl: CourtTimeline): Crowd => {
 			.map((b) => ({
 				a: b.preStart,
 				b: Math.max(b.preStart, b.actionStart - LINE_LET_GO),
+				till:
+					flights.find((f) => f.free && f.t0 >= b.preStart && f.t0 <= b.end)
+						?.t1 ?? b.actionStart,
 				home: possAt(tl, b.actionStart) === HOME,
 			}))
 			.filter((l) => l.b > l.a);
@@ -688,7 +727,7 @@ export const crowdOf = (tl: CourtTimeline): Crowd => {
 			flights,
 			won,
 			run,
-			hush,
+			sunk,
 			breaks,
 			rushes: rushesOf(tl, flights),
 			lines,
@@ -731,65 +770,99 @@ export const flightAt = (tl: CourtTimeline, t: number): Flight | undefined => {
 };
 
 // AT THE LINE (see Crowd's lines): the building comes round to it over so
-// long either side (ms).
+// long either side (ms). For its own man, next to nothing till it is through
+// the net; for the road team's, all it has till the ball is there.
 const LINE_EASE = 700;
-const LINE_HUSH = 0.14;
-const LINE_NOISE = 0.18;
+const LINE_EASE_OUT = 250;
+const LINE_HUSH = 0.07;
+const LINE_NOISE = 0.11;
+const LINE_NOISE_LATE = 0.16;
 
 // A run of home baskets lifts the building a little more with each.
-const RUN_STEP = 0.05;
-const RUN_MOST = 0.2;
-// The shot in the air: up as it goes, the same whether it goes in or not.
-const FLIGHT_LIFT = 0.18;
+const RUN_STEP = 0.035;
+const RUN_MOST = 0.15;
+// A SHOT GOING UP: the building sees it coming - on the broadcasts it is 2 or
+// 3 dB up a second before a home basket drops, and the road team's threes have
+// it up on its toes too. From so long before he lets it go (ms), more and more
+// till it gets to the rim, and there till it is decided - the same whether it
+// goes in or not. So much for any shot, for one from out there, and late.
+const RISE_LEAD = 700;
+const RISE_FALL = 900;
+const RISE_REACH = 8000;
+const RISE = {
+	home: { any: 0.08, three: 0.06, late: 0.14 },
+	road: { any: 0.03, three: 0.09, late: 0.08 },
+};
 // Out on the break: up over so long (ms), and as long to sit back.
-const RUSH_LIFT = 0.22;
+const RUSH_LIFT = 0.16;
 const RUSH_EASE = 900;
+// A ROAD BASKET TAKES IT OUT OF THEM: so much for any, for a three, for each of
+// the home side's in a row that it ended, and late - gone quiet a moment after
+// it, over so long, for so long, and coming back.
+const SUNK = 0.03;
+const SUNK_THREE = 0.1;
+const SUNK_RUN = 0.02;
+const SUNK_LATE = 0.12;
+const SUNK_AFTER = 2000;
+const SUNK_MS: readonly [number, number, number] = [1800, 5000, 3500];
 
 // The murmur in live play - and how much of it is gone, over so long (ms),
 // with the ball dead.
-const MURMUR = 0.27;
+const MURMUR = 0.29;
 // A POSSESSION BUILDS: sat back as the ball is brought up, more and more into
 // it the longer it goes - from so much of the murmur to so much, over so long
 // into it (ms). The ball the other way, and they sit back again over so long.
-const STIR: readonly [number, number] = [0.6, 1.35];
+const STIR: readonly [number, number] = [0.75, 1.25];
 const STIR_MS: readonly [number, number] = [2500, 15_000];
-const STIR_BACK_MS = 4000;
+const STIR_BACK_MS = 6000;
 const stirred = (into: number) =>
 	STIR[0] +
 	(STIR[1] - STIR[0]) *
 		Math.min(1, Math.max(0, (into - STIR_MS[0]) / (STIR_MS[1] - STIR_MS[0])));
-const stirAt = (tl: CourtTimeline, t: number): number => {
+// How stirred they are at t - and how much of it is their own side defending
+// (0 to 1: a building gets behind its defense, and lets its offense play).
+const stirAt = (tl: CourtTimeline, t: number): [number, number] => {
 	const k = lastAt(tl.poss, t, (x) => x[0]);
 	if (k < 0) {
-		return STIR[0];
+		return [STIR[0], 0];
 	}
-	const from = tl.poss[k]![0];
+	const [from, side] = tl.poss[k]!;
 	const now = stirred(t - from);
-	const back = (t - from) / STIR_BACK_MS;
+	const back = Math.min(1, (t - from) / STIR_BACK_MS);
 	const was = k > 0 && back < 1 ? stirred(from - tl.poss[k - 1]![0]) : 0;
-	return was > now ? was + (now - was) * back : now;
+	const turned = k > 0 && tl.poss[k - 1]![1] !== side;
+	return [
+		was > now ? was + (now - was) * back : now,
+		side === HOME ? (turned ? 1 - back : 0) : turned ? back : 1,
+	];
 };
+// The game close and late: louder all through, more on defense.
+const LATE = 0.03;
+const LATE_DEFENSE = 0.05;
+const PLAYOFFS = 0.085;
 // (The crowd itself: most of the quiet between plays is the microphones'
 // - see mics.ts - and it is at its loudest about a whistle just after it.)
-const LULL = 0.3;
+const LULL = 0.25;
 const LULL_MS = 8000;
 // (A timeout called, they sit down for it over so long - a basket just before
 // it still has them up.)
 const SIT_MS = 4000;
+const SAT = 0.21;
+const SAT_LATE = 0.07;
 // (The officials at the monitor: everybody talking about it.)
-const REVIEW_BUZZ = 1.25;
+const REVIEW_BUZZ = 1.2;
 // A man down hurt: hushed, this much of it left.
-const HURT_HUSH = 0.45;
+const HURT_HUSH = 0.4;
 const HURT_EASE = 1500;
 // WON: up on their feet and staying there - a win like any other (from so much
 // to so much, over so long, ms), or a title, for all of it. Lost: as good as
 // silent, and on their way out.
 const WON_FOR = 3000;
-const WON_LEVEL = [0.62, 0.36] as const;
+const WON_LEVEL = [0.72, 0.4] as const;
 const WON_MS = 25_000;
 // (While the trophy is given, a little less of it: up again as it is lifted.)
-const TITLE_LEVEL = [0.72, 0.5] as const;
-const LOST_LEVEL = 0.26;
+const TITLE_LEVEL = [0.8, 0.52] as const;
+const LOST_LEVEL = 0.2;
 const LOST_MS = 2500;
 
 export const levelAt = (
@@ -799,11 +872,15 @@ export const levelAt = (
 ): number => {
 	const c = crowdOf(tl);
 	const late = tensionAt(tl, t);
-	let base = MURMUR * stirAt(tl, t) + 0.25 * late + (night.playoffs ? 0.12 : 0);
+	const [stir, defense] = stirAt(tl, t);
+	let base =
+		MURMUR * stir +
+		(LATE + LATE_DEFENSE * defense) * late +
+		(night.playoffs ? PLAYOFFS : 0);
 	// Sat back over a break.
 	for (const [a, b] of c.breaks) {
 		if (t >= a && t <= b) {
-			const sat = Math.min(base, 0.16 + 0.1 * late);
+			const sat = Math.min(base, SAT + SAT_LATE * late);
 			base += (sat - base) * Math.min(1, (t - a) / SIT_MS);
 			break;
 		}
@@ -838,12 +915,12 @@ export const levelAt = (
 		const k = Math.min(
 			1,
 			Math.max(0, (t - l.a + LINE_EASE) / LINE_EASE),
-			Math.max(0, (l.b + LINE_EASE - t) / LINE_EASE),
+			Math.max(0, (l.till + (l.home ? 0 : LINE_EASE) - t) / LINE_EASE_OUT),
 		);
 		if (k > 0) {
 			base = l.home
-				? base * (1 - k) + Math.min(base, LINE_HUSH + 0.06 * late) * k
-				: base + (live - base + LINE_NOISE + 0.2 * late) * k;
+				? base * (1 - k) + Math.min(base, LINE_HUSH) * k
+				: base + (live - base + LINE_NOISE + LINE_NOISE_LATE * late) * k;
 		}
 	}
 	// A run going.
@@ -851,28 +928,40 @@ export const levelAt = (
 	if (r >= 0) {
 		base += Math.min(RUN_MOST, RUN_STEP * Math.max(0, c.run[r]!.n - 1));
 	}
-	// A home shot up late, or any home three, in the air.
-	const fl = lastAt(c.flights, t, (x) => x.t0);
-	if (fl >= 0) {
-		const f = c.flights[fl]!;
-		if (f.team === HOME && t <= f.t1 && f.t1 > f.t0) {
-			const u = (t - f.t0) / (f.t1 - f.t0);
-			base += FLIGHT_LIFT * (0.4 + 0.6 * late) * u;
+	// Something coming: a shot going up...
+	let coming = 0;
+	for (
+		let k = lastAt(c.flights, t + RISE_LEAD, (x) => x.t0);
+		k >= 0 && c.flights[k]!.t0 > t - RISE_REACH;
+		k--
+	) {
+		const f = c.flights[k]!;
+		if (f.free || t > f.t1 + RISE_FALL) {
+			continue;
 		}
+		const up = RISE[f.team === HOME ? "home" : "road"];
+		const from = f.t0 - RISE_LEAD;
+		coming =
+			(up.any + (f.three ? up.three : 0) + up.late * late) *
+			Math.min(1, (t - from) / (f.there - from), 1 - (t - f.t1) / RISE_FALL);
+		break;
 	}
-	// Out on the break, nobody back.
+	// ...or out on the break, nobody back.
 	const ru = lastAt(c.rushes, t, (x) => x[0]);
 	if (ru >= 0) {
 		const [a, b] = c.rushes[ru]!;
 		const k = Math.min((t - a) / RUSH_EASE, 1 - (t - b) / RUSH_EASE);
-		if (k > 0) {
-			base += RUSH_LIFT * Math.min(1, k);
-		}
+		coming = Math.max(coming, RUSH_LIFT * Math.min(1, k));
 	}
-	// The road team's big one late: quiet for a few seconds.
-	const h = lastAt(c.hush, t, (x) => x);
+	base += coming;
+	// The road team's last basket: quieter for a few seconds.
+	const h = lastAt(c.sunk, t, (x) => x.t);
 	if (h >= 0 && !(c.won && t >= c.won.t)) {
-		base -= 0.25 * envelope(t - c.hush[h]! - 400);
+		const e = t - c.sunk[h]!.t - SUNK_AFTER;
+		const [down, stay, back] = SUNK_MS;
+		base -=
+			c.sunk[h]!.size *
+			Math.max(0, Math.min(1, e / down, 1 - (e - down - stay) / back));
 	}
 	// What just happened.
 	let lift = 0;
@@ -882,7 +971,7 @@ export const levelAt = (
 			break;
 		}
 		if (x.home && !x.at) {
-			lift += LIFT[x.kind] * x.size * envelope(t - x.t);
+			lift += LIFT[x.kind] * x.size * stillUp(x, t);
 		}
 	}
 	// Fewer in the seats: thinner.
