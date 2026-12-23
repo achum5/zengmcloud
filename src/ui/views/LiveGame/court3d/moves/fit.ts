@@ -103,8 +103,17 @@ const MOST: Partial<Record<keyof Pose, number>> = {
 // (A man losing his feet goes past what one on them ever does: sat back on
 // his hands, over sideways on the one - see falls.ts. Fitted, so, within
 // these.)
-const DOWN_LEAST: typeof LEAST = { ...LEAST, lean: -80, tilt: -75, twist: -70 };
-const DOWN_MOST: typeof MOST = { ...MOST, lean: 85, tilt: 75, twist: 70 };
+// (And out flat on his chest, his legs behind him: his thighs as far back
+// from straight down as his back is forward from straight up.)
+const DOWN_LEAST: typeof LEAST = {
+	...LEAST,
+	lean: -80,
+	tilt: -75,
+	twist: -70,
+	hipN: -125,
+	hipF: -125,
+};
+const DOWN_MOST: typeof MOST = { ...MOST, lean: 105, tilt: 75, twist: 70 };
 let bounds = [LEAST, MOST] as const;
 export const fittedDown = <T>(fit: () => T): T => {
 	bounds = [DOWN_LEAST, DOWN_MOST];

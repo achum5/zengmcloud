@@ -19,6 +19,7 @@ import {
 import {
 	type Fell,
 	fellMs,
+	type Gone,
 	goneAt,
 	spreadAt,
 	type TakeName,
@@ -56,6 +57,8 @@ const WAY: Record<TakeName, number> = {
 	hand: 90 * DEG,
 	hands: 0,
 	reel: Math.PI,
+	dive: 0,
+	over: 0,
 };
 // Thrown further round than the filmed man, to go the way he is going to,
 // no more than this.
@@ -184,7 +187,7 @@ const NEXT_MS = 600;
 
 // His legs, of a typical man's: how far the filmed man's going takes him.
 const TYPICAL_HIPS = bodyOf().hipH;
-const legsOf = (tl: CourtTimeline, pid: number): number => {
+export const legsOf = (tl: CourtTimeline, pid: number): number => {
 	const inches = tl.gaits?.get(pid)?.inches;
 	return inches === undefined ? 1 : bodyOf(inches).hipH / TYPICAL_HIPS;
 };
@@ -195,7 +198,7 @@ const gait = (v: number): Move["anim"] =>
 
 // THE SHORTEST WAY BACK from where he is up, going as he is then: every
 // STEP_MS of it. He sees where the play is going and cuts across to it.
-const shortestBack = (
+export const shortestBack = (
 	tr: Track,
 	up: number,
 	P: Pt,
@@ -267,6 +270,8 @@ const curve = (
 
 export type Lost = {
 	act: Act;
+	// (And what has him on his feet, if his own hands don't.)
+	then?: Act;
 	// On his feet again, and back where the play has him.
 	up: number;
 	back: number;
@@ -432,6 +437,343 @@ export const howHeFalls = (
 	return { act, up, back: way.at(-1)!.t, way };
 };
 
+// OFF HIS FEET ON PURPOSE. From where he was going at `from`, at a run to
+// where he leaves them at `off`, low and out along the way he dives, down and
+// along the floor - and back up, and back to it. The dive is so that his
+// leading hand is at `reach` at `touch`; `carry`: how fast he goes into it, to
+// the filmed man. (Undefined: no man could get there so.)
+export type Dive = {
+	take: "dive" | "over";
+	from: number;
+	touch: number;
+	reach: Pt;
+	// The way he goes (radians, across the court).
+	way: number;
+	carry: number;
+	left: boolean;
+	rest?: number;
+};
+// (How long after he leaves his feet his hands are down there: ms.)
+export const REACHED_MS = 470;
+// Pushing off, turning and stopping no harder than this going after a ball
+// (ft/s2), nor faster than this (ft/s).
+const AFTER_PUSH = 24;
+const AFTER_TOP = 21;
+// (A typical man's, straight ahead along the x: where he is, his leading
+// hand at REACHED_MS, how he is going as he starts.)
+const divings = new Map<
+	string,
+	{ turn: number; hips: number; hand: number; pace: number }
+>();
+const divingOf = (take: Dive["take"]) => {
+	let d = divings.get(take);
+	if (!d) {
+		const fell: Fell = { take, yaw: 0 };
+		const g = goneAt(fell, REACHED_MS, false);
+		const c = Math.cos(g.turn);
+		const s = Math.sin(g.turn);
+		// (Which way he goes, from the way he faces: to his right.)
+		const turn = Math.atan2(-g.s, g.f);
+		const along = (f: number, r: number) =>
+			f * Math.cos(turn) + r * Math.sin(turn);
+		const hand = Math.max(
+			...spreadAt(fell, REACHED_MS, false)
+				.slice(0, 2)
+				.map((p) => along(g.f + p.f * c - p.r * s, -g.s + p.f * s + p.r * c)),
+		);
+		const e = goneAt(fell, 2 * STEP_MS, false);
+		d = {
+			turn,
+			hips: Math.hypot(g.f, g.s),
+			hand,
+			pace: (Math.hypot(e.f, e.s) * 1000) / (2 * STEP_MS),
+		};
+		divings.set(take, d);
+	}
+	return d;
+};
+// (Going after it from `from`: how he is going then looked at once, for
+// however many ways to it are tried from there.)
+export const divesFrom = (
+	tl: CourtTimeline,
+	tr: Track,
+	{ take, from, left, rest }: Pick<Dive, "take" | "from" | "left" | "rest">,
+) => {
+	const P = floorSpotOf(tr, from);
+	const B = floorSpotOf(tr, from - STEP_MS);
+	const k = legsOf(tl, tr.pid);
+	const fell0: Fell = { take, yaw: 0, ...(rest ? { rest } : {}) };
+	const ms = fellMs(fell0);
+	const gone = Array.from({ length: Math.ceil(ms / STEP_MS) + 1 }, (_, i) =>
+		goneAt(fell0, Math.min(ms, i * STEP_MS), left),
+	);
+	return (
+		how: Pick<Dive, "touch" | "reach" | "way" | "carry">,
+		fits?: (down: Lost) => boolean,
+	): Lost | undefined =>
+		P && B
+			? howHeDives(
+					tr,
+					{ ...how, from, take, left, fell0, ms },
+					P,
+					B,
+					k,
+					gone,
+					fits,
+				)
+			: undefined;
+};
+const howHeDives = (
+	tr: Track,
+	{
+		take,
+		from,
+		touch,
+		reach,
+		way,
+		carry,
+		left,
+		fell0,
+		ms,
+	}: Omit<Dive, "rest"> & { fell0: Fell; ms: number },
+	P: Pt,
+	B: Pt,
+	k: number,
+	gone: Gone[],
+	// (Whether there is the room for it, once it is known where it takes him:
+	// asked before his way back is looked for.)
+	fits: (down: Lost) => boolean = () => true,
+): Lost | undefined => {
+	const at = touch - REACHED_MS;
+	const n = Math.round((at - from) / STEP_MS);
+	if (n < 2) {
+		return undefined;
+	}
+	const secs = STEP_MS / 1000;
+	const d = divingOf(take);
+	const ux = Math.cos(way);
+	const uy = Math.sin(way);
+	// (His arm goes no further for his going faster: his hips do.)
+	const far = k * (d.hips * carry + d.hand - d.hips);
+	const Q = { x: reach.x - ux * far, y: reach.y - uy * far };
+	const v = d.pace * k * carry;
+	const T = n * secs;
+	const cx = curve(P.x, (P.x - B.x) / secs, Q.x, ux * v, T);
+	const cy = curve(P.y, (P.y - B.y) / secs, Q.y, uy * v, T);
+	if (Math.max(cx.push(0, cy), cx.push(T, cy)) > AFTER_PUSH) {
+		return undefined;
+	}
+	for (let i = 1; i < 8; i++) {
+		if (cx.pace((i * T) / 8, cy) > AFTER_TOP) {
+			return undefined;
+		}
+	}
+	const t0 = from + n * STEP_MS;
+	const yaw = way - d.turn * (left ? -1 : 1);
+	const fell: Fell = { ...fell0, yaw };
+	const c = Math.cos(yaw) * k * carry;
+	const s = Math.sin(yaw) * k * carry;
+	const spot = (i: number): Pt => {
+		const g = gone[i]!;
+		return { x: Q.x + g.f * c + g.s * s, y: Q.y + g.f * s - g.s * c };
+	};
+	const steps: Sample[] = [];
+	const put = (t: number, p: Pt) => steps.push({ t, ...p, vx: 0, vy: 0 });
+	for (let i = 0; i < n; i++) {
+		put(from + i * STEP_MS, { x: cx.at(i * secs), y: cy.at(i * secs) });
+	}
+	const last = gone.length - 1;
+	const up = t0 + last * STEP_MS;
+	for (let i = 0; i < last; i++) {
+		put(t0 + i * STEP_MS, spot(i));
+	}
+	const down: Lost = {
+		act: {
+			t0,
+			t1: up,
+			anim: "offFeet",
+			fell,
+			...(left ? { mirror: true as const } : {}),
+		},
+		up,
+		back: up,
+		way: steps,
+	};
+	if (!fits(down)) {
+		return undefined;
+	}
+	const q1 = spot(last);
+	const q0 = spot(last - 1);
+	const wayBack = shortestBack(tr, up, q1, {
+		x: (q1.x - q0.x) / secs,
+		y: (q1.y - q0.y) / secs,
+	});
+	if (!wayBack) {
+		return undefined;
+	}
+	steps.push(...wayBack);
+	down.back = steps.at(-1)!.t;
+	return down;
+};
+
+// (Each moment of each going worked out once: they are asked for over and
+// over while the room for one is looked for.)
+type Spread = { turn: number; at: { f: number; r: number }[] };
+const spreads = new Map<string, Spread>();
+const spreadNow = (fell: Fell, ms: number, left: boolean): Spread => {
+	const key = `${fell.take} ${fell.rest ?? 0} ${ms} ${left ? 1 : 0}`;
+	let at = spreads.get(key);
+	if (!at) {
+		if (spreads.size > 500) {
+			spreads.clear();
+		}
+		at = {
+			turn: goneAt(fell, ms, left).turn,
+			at: [{ f: 0, r: 0 }, ...spreadAt(fell, ms, left)],
+		};
+		spreads.set(key, at);
+	}
+	return at;
+};
+// WHERE ALL OF HIM IS through it, from when he leaves his feet: his hips,
+// hands, feet and head, every so often - the last three of `at` (court feet).
+export const laysOut = (
+	tl: CourtTimeline,
+	tr: Track,
+	{ act, up, way }: Lost,
+	every = ROOM_MS,
+): { t: number; at: Pt[] }[] => {
+	const { yaw, round = 0 } = act.fell!;
+	const left = act.mirror === true;
+	const k = legsOf(tl, tr.pid);
+	const out: { t: number; at: Pt[] }[] = [];
+	for (let i = 0; i < way.length && way[i]!.t <= up; i++) {
+		const q = way[i]!;
+		const ms = q.t - act.t0;
+		if (ms < 0 || Math.round(ms) % every !== 0) {
+			continue;
+		}
+		const spread = spreadNow(act.fell!, ms, left);
+		const turned = yaw + round + spread.turn;
+		const c = k * Math.cos(turned);
+		const s = k * Math.sin(turned);
+		out.push({
+			t: q.t,
+			at: spread.at.map((p) => ({
+				x: q.x + p.f * c - p.r * s,
+				y: q.y + p.f * s + p.r * c,
+			})),
+		});
+	}
+	return out;
+};
+
+// The teammate helping him up stands at his feet, this far out in front of
+// him (feet), and gives him both hands: leaning in to him, hands gripped,
+// and pulling him up (ms, the grip HELP_UP_GRIP of the way in) - the two of
+// them made for each other there, hand in hand all the way (see helpUp and
+// pulledUp in poses.ts).
+export const HELP_UP_FRONT = 3.6;
+export const HELP_UP_MS = 1300;
+// UP OFF THE FLOOR BY A TEAMMATE'S HANDS, sat there out of a dive ("over"):
+// the mate goes to him at a run and gets hold of him, and pulls him up onto
+// his feet; both back to where the play has them. (Undefined: he isn't there
+// in time, or either is wanted for something else.)
+// (The mate sees him go down, and is off, this long after he leaves his
+// feet; has had this long at his feet before he reaches down; and he waits
+// no longer sat there than this: ms.)
+const MATE_SEES = 500;
+const MATE_SET = 200;
+const SAT_MOST = 2400;
+const MATE_PUSH = 13;
+const MATE_TOP = 13;
+export type HelpedUp = { him: Lost; mate: Track; from: number; his: Lost };
+export const helpedUp = (
+	tl: CourtTimeline,
+	tr: Track,
+	lost: Lost,
+	mate: Track,
+): HelpedUp | undefined => {
+	const fell = lost.act.fell!;
+	const take = TAKES[fell.take];
+	if (!("rest" in take)) {
+		return undefined;
+	}
+	const { t0 } = lost.act;
+	const left = lost.act.mirror === true;
+	const sat = t0 + take.rest;
+	const S = lost.way.find((q) => q.t >= sat);
+	const from = t0 + MATE_SEES;
+	const P = floorSpotOf(mate, from);
+	const B = floorSpotOf(mate, from - STEP_MS);
+	if (!S || !P || !B) {
+		return undefined;
+	}
+	const faces = fell.yaw + goneAt(fell, take.rest, left).turn;
+	const F = { x: S.x, y: S.y };
+	const spot = {
+		x: F.x + Math.cos(faces) * HELP_UP_FRONT,
+		y: F.y + Math.sin(faces) * HELP_UP_FRONT,
+	};
+	const secs = STEP_MS / 1000;
+	for (let there = sat; there <= sat + SAT_MOST; there += 2 * STEP_MS) {
+		const T = (there - from) / 1000;
+		const cx = curve(P.x, (P.x - B.x) / secs, spot.x, 0, T);
+		const cy = curve(P.y, (P.y - B.y) / secs, spot.y, 0, T);
+		if (
+			Math.max(cx.push(0, cy), cx.push(T, cy)) > MATE_PUSH ||
+			[1, 2, 3, 4, 5, 6, 7].some((k) => cx.pace((k * T) / 8, cy) > MATE_TOP)
+		) {
+			continue;
+		}
+		const pull = there + MATE_SET;
+		const up = pull + HELP_UP_MS;
+		const still = (way: Sample[], a: number, p: Pt) => {
+			for (let t = a; t < up; t += STEP_MS) {
+				way.push({ t, x: p.x, y: p.y, vx: 0, vy: 0 });
+			}
+		};
+		const mates: Sample[] = [];
+		for (let t = from; t < there; t += STEP_MS) {
+			const u = (t - from) / 1000;
+			mates.push({ t, x: cx.at(u), y: cy.at(u), vx: 0, vy: 0 });
+		}
+		still(mates, there, spot);
+		const his = lost.way.filter((q) => q.t < sat);
+		still(his, sat, F);
+		const none = { x: 0, y: 0 };
+		const mateBack = shortestBack(mate, up, spot, none);
+		const hisBack = shortestBack(tr, up, F, none);
+		if (!mateBack || !hisBack) {
+			return undefined;
+		}
+		mates.push(...mateBack);
+		his.push(...hisBack);
+		return {
+			mate,
+			from,
+			his: {
+				act: { t0: pull, t1: up, anim: "helpUp", look: F },
+				up,
+				back: mates.at(-1)!.t,
+				way: mates,
+			},
+			him: {
+				act: {
+					...lost.act,
+					t1: pull,
+					fell: { ...fell, rest: pull - sat, till: pull - t0 },
+				},
+				then: { t0: pull, t1: up, anim: "pulledUp", look: spot },
+				up,
+				back: his.at(-1)!.t,
+				way: his,
+			},
+		};
+	}
+	return undefined;
+};
+
 // ROOM TO GO DOWN IN. How near anybody else comes to him - his hips, his
 // hands and feet, his head - from when it takes him till he is up (feet, to
 // the middle of the other man).
@@ -483,10 +825,9 @@ export const fallsOn = (
 	at: number,
 	how: Falling,
 	lost = howHeFalls(tl, tr, at, how),
-): number | undefined => {
-	if (!lost) {
-		return undefined;
-	}
+): number | undefined => (lost ? goesOff(tr, at, lost) : undefined);
+// (However he goes: laid into his play from `at`.)
+export const goesOff = (tr: Track, at: number, lost: Lost): number => {
 	const { act, way } = lost;
 	// Laid from the start of the run he is on then to the end of the one he
 	// comes back into - and of any ease aside he is on at either end: what
@@ -563,8 +904,65 @@ export const fallsOn = (
 			.filter((a) => a.t0 < at || a.t0 >= lost.back)
 			.map((a) => (a.t0 < at && a.t1 > at ? { ...a, t1: at } : a)),
 		act,
+		...(lost.then ? [lost.then] : []),
 	].sort((a, b) => a.t0 - b.t0);
 	tr.arms = tr.arms.filter((a) => a.t1 <= at || a.t0 >= lost.back);
 	forgetTurns([tr]);
 	return lost.back;
 };
+
+// What he can be up to around it and still lose his feet: a hand up at the
+// shot he never gets to (it went in: nobody blocked it), stood about after
+// it. Anything else - a foul,
+// a board, his hands on the ball - the game has him do, and he is on
+// his feet for it.
+const NO_MATTER = new Set<string>([
+	"contest",
+	"contestTwo",
+	"contestFace",
+	"block",
+	"blockTwo",
+	"chaseDown",
+	"blockSwat",
+	"closeout",
+	"hips",
+	"boxOut",
+	"boxOutHigh",
+	"boxOutWide",
+	"bump",
+	"headHands",
+	"headHip",
+	"headDown",
+]);
+
+// Nothing else for him to do till he is back in it (ms): no hand on the
+// ball, none of the game's.
+export const nothingElse = (
+	tl: CourtTimeline,
+	tr: Track,
+	t0: number,
+	t1: number,
+): boolean =>
+	!tr.acts.some(
+		(a) => a.t1 > t0 - 200 && a.t0 < t1 && !NO_MATTER.has(a.anim),
+	) &&
+	!tl.ball.some((s, i) => {
+		const until = "t1" in s ? s.t1 : (tl.ball[i + 1]?.t0 ?? tl.end);
+		return (
+			until > t0 &&
+			s.t0 < t1 &&
+			(s.kind === "hold"
+				? s.pid === tr.pid
+				: s.kind === "fly" &&
+					(("pid" in s.to && s.to.pid === tr.pid) ||
+						("pid" in s.from && s.from.pid === tr.pid)))
+		);
+	}) &&
+	!tr.shown.some(([t]) => t > t0 && t < t1) &&
+	!tl.cuts.some((t) => t > t0 && t < t1) &&
+	!tl.clips?.some((t) => t > t0 && t < t1);
+
+// Clear of everybody by this much (ft), that far round for it at the most
+// (radians), the nearest first.
+export const ROOM = 1.15;
+export const ASIDE = [0, 0.35, -0.35, 0.7, -0.7];

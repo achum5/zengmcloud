@@ -15,7 +15,7 @@ import {
 	yawTo,
 } from "./crewSense.ts";
 import type { CrewMember } from "./crew.ts";
-import type { BallEnd, CourtTimeline } from "./director.ts";
+import type { BallEnd, CourtTimeline, Track } from "./director.ts";
 import {
 	arenaShotAt,
 	atClock,
@@ -403,6 +403,14 @@ const GIVE_BY = 1;
 // (As fast as a man comes at him, about.)
 const GIVE_PACE = 20;
 const GIVE_ROOM = 2.6;
+// (One going down flat takes up all his own length of the floor: so much
+// more of it, from when he can see it coming, this long ahead, ms.)
+const DOWN_ROOM = 2.2;
+const DOWN_AHEAD = 900;
+const goingDown = (tr: Track, t: number): boolean => {
+	const a = tr.acts[lastIndex(tr.acts, t + DOWN_AHEAD, (x) => x.t0)];
+	return a?.fell !== undefined && t < a.t1;
+};
 const GIVE_MOST = 11;
 const GIVE_STEP = 4;
 const GIVE: Pt = { x: 0, y: 0 };
@@ -423,7 +431,10 @@ const giveWay = (
 		}
 		const x0 = p.x - MET.x;
 		const y0 = p.y - MET.y;
-		if (Math.hypot(x0, y0) > GIVE_ROOM + (pace + GIVE_PACE) * GIVE_BY) {
+		if (
+			Math.hypot(x0, y0) >
+			GIVE_ROOM + DOWN_ROOM + (pace + GIVE_PACE) * GIVE_BY
+		) {
 			continue;
 		}
 		// (Each as he goes: where that brings them nearest.)
@@ -441,7 +452,11 @@ const giveWay = (
 		let gx = x0 + wx * when;
 		let gy = y0 + wy * when;
 		const near = Math.hypot(gx, gy);
-		if (near >= GIVE_ROOM) {
+		if (near >= GIVE_ROOM + DOWN_ROOM) {
+			continue;
+		}
+		const room = GIVE_ROOM + (goingDown(tr, t) ? DOWN_ROOM : 0);
+		if (near >= room) {
 			continue;
 		}
 		// (Right at each other: to the side of the way he goes that he is
@@ -454,7 +469,7 @@ const giveWay = (
 			gy += (vx / pace) * s * over;
 		}
 		const g = Math.max(0.01, Math.hypot(gx, gy));
-		const by = (GIVE_ROOM - near) / when;
+		const by = (room - near) / when;
 		GIVE.x += (gx / g) * by;
 		GIVE.y += (gy / g) * by;
 	}

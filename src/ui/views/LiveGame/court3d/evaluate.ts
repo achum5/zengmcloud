@@ -2822,7 +2822,8 @@ const fallYaw = (tl: CourtTimeline, tr: Track, act: Act, t: number): number => {
 		fell.yaw +
 		(fell.round ?? 0) * smooth01(ms / FALL_THROWN_MS) +
 		goneNow(act, Math.min(t, act.t1)).turn;
-	const free = freeMs(fell);
+	// (Never free, if it isn't his own hands that get him up.)
+	const free = Math.min(freeMs(fell), act.t1 - act.t0);
 	const w =
 		smooth01(ms / FALL_TAKES_MS) *
 		(1 - smooth01((ms - free) / (act.t1 - act.t0 + FALL_TURNS_MS - free)));
@@ -20155,6 +20156,14 @@ const underHand = (st0: PlayerState, body: Body, hand: Hand): Pt3 => {
 	);
 };
 
+export const ballSpotAt = (
+	tl: CourtTimeline,
+	t: number,
+	bodyFor: (pid: number) => Body,
+): Pt3 =>
+	tl.ball.length === 0
+		? { x: 47, y: 25, z: 0 }
+		: ballOn(tl, ballIndexAt(tl, t), t, bodyFor, 0);
 export const evalBall = (
 	tl: CourtTimeline,
 	t: number,

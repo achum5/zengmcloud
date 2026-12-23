@@ -188,6 +188,40 @@ describe("the people courtside", () => {
 		assert.isAtLeast(d.from[2]!, pose("up"));
 	});
 
+	test("a player sliding in among them: at his feet, up out of the way; near him, looking at him", () => {
+		const people = seats(40).map((p, i) => ({
+			...p,
+			at: { x: i < 20 ? 47 : 57, y: -8, z: 0 },
+		}));
+		const d = doingFor(people);
+		const down = { x: 47, y: -3 };
+		const far = { x: 5, y: 20, z: 5 };
+		for (let now = 0; now < 1500; now += 16) {
+			peopleDo(
+				people,
+				d,
+				now,
+				crowd(0, 0),
+				[false, false],
+				far,
+				people.length,
+				undefined,
+				down,
+			);
+		}
+		people.forEach((_, i) => {
+			if (i < 20) {
+				assert.isAtLeast(d.from[i]!, pose("rise1"));
+			} else {
+				assert.isBelow(d.from[i]!, pose("rise1"));
+			}
+		});
+		// (Most of them at him, not at the ball far off that way: some have a
+		// look at each other.)
+		const at = people.slice(0, 20).filter((_, i) => Math.abs(d.turn[i]!) < 0.1);
+		assert.isAbove(at.length, 10);
+	});
+
 	test("he looks at the ball, as far as his neck goes", () => {
 		const people = seats(40).map((p) => ({ ...p, at: { x: 47, y: -8, z: 0 } }));
 		const d = doingFor(people);

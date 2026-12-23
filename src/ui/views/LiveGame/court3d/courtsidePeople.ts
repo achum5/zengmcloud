@@ -478,6 +478,17 @@ const TURN_MOST = 1.05;
 const TURN_MS = 260;
 const BREATH = 0.07;
 
+// A PLAYER COMING IN AMONG THEM: those whose feet he is at half up out of
+// their seats, or right up, out of his way; those round them watching him,
+// and giving him a hand for it. (Within so far of him: feet.)
+const AT_FEET = 5.5;
+const AT_HIM = 13;
+const dist2 = (a: Pt, b: Pt) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+const lookOut = (more: number, close: boolean) => {
+	goal = close ? (more < 0.45 ? F.up : F.rise2) : F.satClap;
+	goalHz = close ? 0 : 1.1 + more;
+};
+
 // THEM ALL AT `now` (the wall clock, ms): the crowd a moment ago and before
 // that (`lag`, see crowdLag.ts), whether the home fans and the visitors' are
 // giving a hand, and where they look (the ball).
@@ -492,6 +503,8 @@ export const peopleDo = (
 	// while out of it is there at once, as after a jump of the clock.)
 	n = people.length,
 	which?: ArrayLike<number>,
+	// (A man flat out over the line, coming at them: where he is.)
+	down?: Pt,
 ) => {
 	d.now = now;
 	for (let k = 0; k < n; k++) {
@@ -505,6 +518,10 @@ export const peopleDo = (
 		const when = d.own[i * 4 + 2]!;
 		const more = d.own[i * 4 + 3]!;
 		aim(p, lag, now, hands[p.home ? 1 : 0], quick, u, when, more);
+		const off = down && !p.works ? dist2(down, p.at) : Infinity;
+		if (off < AT_HIM ** 2) {
+			lookOut(more, off < AT_FEET ** 2);
+		}
 		if (jumped) {
 			begin(d, i, goal, goal, now, 0, 0, 0);
 		}
@@ -591,13 +608,14 @@ export const peopleDo = (
 		// at the board, at who is beside him) - or in his phone.
 		let turn = 0;
 		let nod = 0;
-		if (from !== F.satPhone && look) {
+		const at = off < AT_HIM ** 2 ? { ...down!, z: 1 } : look;
+		if (from !== F.satPhone && at) {
 			const r = chance(
 				p.cell + 977,
 				Math.floor(now / (2600 + 2600 * u) + when),
 			);
-			const x = look.x - p.at.x;
-			const y = look.y - p.at.y;
+			const x = at.x - p.at.x;
+			const y = at.y - p.at.y;
 			const ahead = x * p.face.x + y * p.face.y;
 			const left = x * p.face.y - y * p.face.x;
 			const far = Math.hypot(x, y);
@@ -610,7 +628,7 @@ export const peopleDo = (
 			} else {
 				turn = Math.atan2(left, ahead);
 				nod = Math.atan2(
-					look.z - p.at.z - (isSat(from) ? 4 : 5.5),
+					at.z - p.at.z - (isSat(from) ? 4 : 5.5),
 					Math.max(far, 6),
 				);
 			}

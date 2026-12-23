@@ -93,6 +93,8 @@ import {
 	JUMPER,
 	MESH_BUILD,
 	underPalm,
+	isLaid,
+	laidInto,
 	turnInto,
 	turnSums,
 	type AnimName,
@@ -2530,17 +2532,21 @@ export const torsoOf = (body: Body, q: Pose, pel: V3) => {
 	const spine = v3(Math.sin(lean), 0, Math.cos(lean));
 	const fwdT = v3(spine.u, 0, -spine.f);
 	const turned = q.twist !== 0 || q.tilt !== 0;
+	const laid = isLaid(q);
+	const [sF, sU] = [spine.f * T, spine.u * T];
+	const [fF, fU] = [fwdT.f, fwdT.u];
 	const up = (t: number, s: number, f = 0): V3 => {
-		const p = v3(
-			pel.f + spine.f * T * t + fwdT.f * f,
-			s,
-			pel.u + spine.u * T * t + fwdT.u * f,
-		);
+		const p = v3(pel.f + sF * t + fF * f, s, pel.u + sU * t + fU * f);
 		// (Turned where it is: it is his alone.)
-		return turned && turnSums(q, turnShare(t), false, UP_TURN)
-			? turnInto(pel, UP_TURN, false, p.f, p.s, p.u, p)
-			: p;
+		if (turned && turnSums(q, turnShare(t), false, UP_TURN)) {
+			turnInto(pel, UP_TURN, false, p.f, p.s, p.u, p);
+		}
+		return laid ? laidInto(q, pel, p) : p;
 	};
+	if (laid) {
+		laidInto(q, v3(0, 0, 0), spine);
+		laidInto(q, v3(0, 0, 0), fwdT);
+	}
 	return { T, spine, fwdT, turned, up };
 };
 

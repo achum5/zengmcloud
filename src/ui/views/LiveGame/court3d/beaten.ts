@@ -12,7 +12,15 @@
 // the plays the man who cut him up went on to score on, or set up. Only
 // the picture: who guarded whom, the shot and its result are the game's.
 
-import { type Falling, fallsOn, howHeFalls, roomFor } from "./balance.ts";
+import {
+	ASIDE,
+	type Falling,
+	fallsOn,
+	howHeFalls,
+	nothingElse,
+	ROOM,
+	roomFor,
+} from "./balance.ts";
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
 import { evalPlayer, floorSpotOf } from "./evaluate.ts";
 import type { RatingKey } from "./ratings.ts";
@@ -165,35 +173,6 @@ const REST_MOST = 500;
 const TURNS_ON = [450, 3500] as const;
 // Off the pass he makes, up with it within this long (ms).
 const SET_UP = 2500;
-// What he can be up to around it and still lose his feet: a hand up at the
-// shot he never gets to (it went in: nobody blocked it), stood about after
-// it. Anything else - a foul,
-// a board, his hands on the ball - the game has him do, and he is on
-// his feet for it.
-const NO_MATTER = new Set<string>([
-	"contest",
-	"contestTwo",
-	"contestFace",
-	"block",
-	"blockTwo",
-	"chaseDown",
-	"blockSwat",
-	"closeout",
-	"hips",
-	"boxOut",
-	"boxOutHigh",
-	"boxOutWide",
-	"bump",
-	"headHands",
-	"headHip",
-	"headDown",
-]);
-
-// Clear of everybody by this much (ft), that far round for it at the most
-// (radians), the nearest first.
-const ROOM = 1.15;
-const ASIDE = [0, 0.35, -0.35, 0.7, -0.7];
-
 type Dribbled = {
 	by: Track;
 	t0: number;
@@ -256,33 +235,6 @@ const paidOff = (tl: CourtTimeline, from: number): Dribbled[] => {
 	}
 	return out;
 };
-
-// Nothing else for him to do till he is back in it (ms): no hand on the
-// ball, none of the game's.
-const nothingElse = (
-	tl: CourtTimeline,
-	tr: Track,
-	t0: number,
-	t1: number,
-): boolean =>
-	!tr.acts.some(
-		(a) => a.t1 > t0 - 200 && a.t0 < t1 && !NO_MATTER.has(a.anim),
-	) &&
-	!tl.ball.some((s, i) => {
-		const until = "t1" in s ? s.t1 : (tl.ball[i + 1]?.t0 ?? tl.end);
-		return (
-			until > t0 &&
-			s.t0 < t1 &&
-			(s.kind === "hold"
-				? s.pid === tr.pid
-				: s.kind === "fly" &&
-					(("pid" in s.to && s.to.pid === tr.pid) ||
-						("pid" in s.from && s.from.pid === tr.pid)))
-		);
-	}) &&
-	!tr.shown.some(([t]) => t > t0 && t < t1) &&
-	!tl.cuts.some((t) => t > t0 && t < t1) &&
-	!tl.clips?.some((t) => t > t0 && t < t1);
 
 // WHICH WAY IT TAKES HIM. Going back, he goes over backward, and pitched
 // on, forward: the way he was going. Going across, his feet slide on the
