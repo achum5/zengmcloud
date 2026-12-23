@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1928,
+		date: "2026-12-23",
+		text: "3D games: you can hear the players now. They shout out screens and switches and call for the ball as they signal for it, coaches yell from the sideline, and the bench gets up and yells at a dunk, a block or a big three. The net, the rim and dunks have new recordings too, and the sound takes up less memory on phones.",
+	},
+	{
 		n: 1927,
 		date: "2026-12-23",
 		text: "3D games: referees no longer drop into a split on the floor for a moment. It happened now and then as they ran up the floor, and after jumping ahead in a game.",
