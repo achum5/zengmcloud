@@ -1385,6 +1385,13 @@ const upThrough = (
 				}
 			}
 			const Y = Pt(X.x + w.x * v * air, X.y + w.y * v * air);
+			// An early contest can cross the dribble or plant before the
+			// shared flight begins. Use playback pace across those turns.
+			if (opponent && !driveStrideClear(opponent, tr, {
+				t0: off, t1: down, from: X, to: Y, anim: m.anim, v0: v, v1: v,
+			})) {
+				continue;
+			}
 			// Both airborne paths are linear. In relative coordinates the
 			// nearest point to zero gives their minimum simultaneous gap.
 			if (o.flight) {

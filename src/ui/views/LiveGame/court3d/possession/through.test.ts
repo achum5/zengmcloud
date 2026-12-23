@@ -2142,10 +2142,10 @@ describe("closing out through the shot", () => {
 		to: { x: 60, y: 25 },
 		anim: "closeout",
 	});
-	const checkDriveContest = (shooter: Track, man: Track) => {
+	const checkDriveContest = (shooter: Track, man: Track, until = 1700) => {
 		const gap = () => {
 			let min = Infinity;
-			for (let t = 200; t <= 1700; t++) {
+			for (let t = 200; t <= until; t++) {
 				const a = spotAt(shooter, t);
 				const b = spotAt(man, t);
 				min = Math.min(min, Math.hypot(a.x - b.x, a.y - b.y));
@@ -2157,6 +2157,20 @@ describe("closing out through the shot", () => {
 		assert.strictEqual(throughContests(new Map([[1, shooter], [man.pid, man]]), pullUp), 1);
 		assert.isAtLeast(gap(), 1.5);
 	};
+
+	test("an early airborne contest clears the final dribble before lift", () => {
+		const shooter = shooterAt(43, 26.8);
+		shooter.moves = [{
+			...run(200, 1800, 43, 62.2), anim: "dribble",
+			from: { x: 43, y: 26.8 }, to: { x: 62.2, y: 26.8 },
+			steady: true, v0: 12, v1: 12,
+		}];
+		shooter.acts.push(act(1600, 2600, "shoot", { jump: [0.2, 0.8, 1.4] }));
+		const man = defender([closeout()], [
+			act(1400, 2400, "contest", { jump: [0.1, 0.9, 1.46] }),
+		]);
+		checkDriveContest(shooter, man, 2300);
+	});
 
 	test("a delayed closeout must vacate the lane before the drive crosses", () => {
 		const shooter = shooterAt(52, 30);
