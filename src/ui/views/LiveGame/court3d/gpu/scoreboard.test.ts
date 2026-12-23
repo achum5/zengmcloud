@@ -106,6 +106,7 @@ describe("the boards over center court built in Blender", () => {
 		"gable",
 		"lodge",
 		"disc",
+		"wall",
 	] as const) {
 		test(`${style}: read as the card draws it`, async () => {
 			const b = await load(style);
@@ -144,8 +145,11 @@ describe("the boards over center court built in Blender", () => {
 				low = z0;
 			}
 			assert.isAbove(low, 20);
-			// (A small building's, nothing but screens over its doors: not as tall.)
-			assert.isAbove(z1, low + (style === "lodge" ? 10 : 15));
+			// (A small building's, nothing but screens on its walls: not as tall.)
+			assert.isAbove(
+				z1,
+				low + (style === "lodge" || style === "wall" ? 10 : 15),
+			);
 		});
 
 		test(`${style}: a phone's screens coarser only where finer than it shows, none on another's`, async () => {
