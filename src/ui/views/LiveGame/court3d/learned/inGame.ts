@@ -604,7 +604,7 @@ export const learnedFrames = (
 	era?: number,
 	// (Whom each defender has this trip: see ../pickUps.ts.)
 	onWhom?: ReadonlyMap<number, number>,
-): TapeFrame[] | undefined => {
+): { frames: TapeFrame[]; out?: ShotWindow["out"] } | undefined => {
 	const ta = learnedTa(win);
 	const n = Math.round((win.release - ta) / FRAME);
 	const toE = framer(win.team);
@@ -759,6 +759,7 @@ export const learnedFrames = (
 		...(shot ? { catchBy: (win.release - catchedBy(shot)) / 1000 } : {}),
 	};
 	let got: LearnedFrame[] | undefined;
+	let gotOut: { m: number; run: number } | undefined;
 	let gotSets: { m: number; a: number; b: number; u?: number }[] = [];
 	const near = (g: { frames: LearnedFrame[] }) => {
 		const xy = g.frames.at(-1)!.xy;
@@ -781,6 +782,7 @@ export const learnedFrames = (
 		) {
 			got = g.frames;
 			gotSets = g.sets;
+			gotOut = g.out;
 		}
 	}
 	if (!got) {
@@ -844,5 +846,8 @@ export const learnedFrames = (
 			});
 		}
 	}
-	return out;
+	return {
+		frames: out,
+		...(gotOut ? { out: { pid: pids[gotOut.m]!, run: gotOut.run } } : {}),
+	};
 };
