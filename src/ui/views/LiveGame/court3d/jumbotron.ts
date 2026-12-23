@@ -845,6 +845,53 @@ const paintCornerMainOn = (
 	});
 };
 
+// A TEAM'S PANEL beside the big picture (Foster Pavilion's), on its color:
+// its logo and its name along the top, its score under them.
+const paintTeamPanel = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	i: 0 | 1,
+	teams: JumboTeams,
+	pts: number | undefined,
+	face: Letters["face"],
+) => {
+	const team = i === 0 ? teams.away : teams.home;
+	const c = colorsOf(team, i === 0 ? "#1d3461" : "#8c1d40");
+	const g = ctx.createLinearGradient(0, 0, 0, h);
+	g.addColorStop(0, shade(c.main, 0.12));
+	g.addColorStop(1, shade(c.main, -0.25));
+	ctx.fillStyle = g;
+	ctx.fillRect(0, 0, w, h);
+	const top = h * 0.34;
+	ctx.fillStyle = shade(c.main, -0.45);
+	ctx.fillRect(0, 0, w, top);
+	ctx.fillStyle = c.accent;
+	ctx.fillRect(0, top, w, Math.max(1, h * 0.02));
+	const logo = teams.logos[i];
+	const left = logo ? top * 1.1 : 0;
+	if (logo) {
+		drawLogo(ctx, logo, top * 0.6, top / 2, top * 0.86);
+	}
+	const name = (team?.region ?? team?.abbrev ?? (i === 0 ? "AWAY" : "HOME"))
+		.trim()
+		.toUpperCase();
+	const mid = left + (w - left) / 2;
+	fitText(ctx, name, mid, top / 2, top * 0.86, (w - left) * 0.9, "#ffffff", {
+		face,
+	});
+	fitText(
+		ctx,
+		pts === undefined ? "" : String(pts),
+		w / 2,
+		(h + top) / 2,
+		(h - top) * 1.15,
+		w * 0.8,
+		inkOn(c.main),
+		{ face: digitsFace(face) },
+	);
+};
+
 // THE BIG SCREENS. Over a break, the score - each team's logo over its
 // score, the clock between - or the home team's logo on its colors; on the
 // building's cues (see boardAt) what the other boards shout; and its
@@ -1500,6 +1547,25 @@ export const boardPicture = (
 						j.teams.host ?? j.teams.home,
 						logo,
 					),
+			};
+		case "teamHome":
+		case "teamAway": {
+			const i = name === "teamHome" ? 1 : 0;
+			const pts = live?.score?.[i];
+			return {
+				key: `${name}|${pts ?? ""}|${!!j.teams.logos[i]}`,
+				paint: (ctx, w, h) =>
+					paintTeamPanel(ctx, w, h, i, j.teams, pts, home.face),
+			};
+		}
+		case "field":
+			// (A screen's ground, round the pictures laid out on it.)
+			return {
+				key: "field",
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = shade(home.main, -0.12);
+					ctx.fillRect(0, 0, w, h);
+				},
 			};
 		case "name":
 		case "nameEnd":

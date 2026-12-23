@@ -166,6 +166,18 @@ const UTAH: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	jumbotron: { style: "cube", board: "wide" },
 };
 
+// Sacramento's: every seat black.
+const SACRAMENTO: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#17181c",
+		seatDark: "#141518",
+		trim: "#5a2d81",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+};
+
 // New Orleans's: blue seats in navy shells, pale green and grey ones mixed in
 // round the corners and the ends, tan and grey ones up top, tan in the suites.
 const NEW_ORLEANS: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
@@ -190,6 +202,21 @@ const MEMPHIS: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 		seat: "#23262f",
 		seatThird: "#2b2e37",
 		trim: "#5d76a9",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+};
+
+// Portland's: charcoal seats down low, black ones along the club, red ones
+// everywhere else.
+const PORTLAND: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#2c2d30",
+		seatDark: "#1a1b1e",
+		seatUpper: "#66121f",
+		seatThird: "#1a1a1c",
+		trim: "#b01e2e",
 		signShare: 0.03,
 		tunnelEvery: 2,
 	},
@@ -448,10 +475,12 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"MEM|Memphis": MEMPHIS,
 	"MIN|Minneapolis": MINNESOTA,
 	"NOK|New Orleans/Oklahoma City": OKLAHOMA_CITY,
+	"SAC|Sacramento": SACRAMENTO,
 	"NOP|New Orleans": NEW_ORLEANS,
 	"NOL|New Orleans": NEW_ORLEANS,
 	"NOH|New Orleans": NEW_ORLEANS,
 	"UTA|Utah": UTAH,
+	"POR|Portland": PORTLAND,
 	"HOU|Houston": HOUSTON,
 	"IND|Indiana": INDIANA,
 	"DET|Detroit": DETROIT,
@@ -581,6 +610,7 @@ export const arenaSpecFor = (
 			...spec.stands,
 			seat: own?.seat ?? SCHOOL_NEUTRAL.seat,
 			seatDark: own?.seatDark ?? SCHOOL_NEUTRAL.seatDark,
+			...(own?.seatThird ? { seatThird: own.seatThird } : {}),
 			...(own?.bench ? { bench: own.bench } : {}),
 			// (Its own building's: the file's, or the school's color.)
 			trim: own ? own.trim : SCHOOL_NEUTRAL.trim,

@@ -6378,7 +6378,9 @@ const LOOK_BEATS = 6;
 const offActs = (tr: Track, t: number): number => {
 	const i = lastT0(tr.acts, t);
 	let off = Infinity;
-	for (let j = i; j >= 0 && t - tr.acts[j]!.t0 < 6000; j--) {
+	// (The one he is in, however long he has been at it: past the first six
+	// seconds of it he was free of it from one frame to the next.)
+	for (let j = i; j >= 0 && (j === i || t - tr.acts[j]!.t0 < 6000); j--) {
 		const a = tr.acts[j]!;
 		if (!easesIn(a.anim)) {
 			off = Math.max(0, t - a.t1);
@@ -16108,7 +16110,12 @@ const lookAt = (
 	if (loose <= 0) {
 		return 0;
 	}
-	const w = freed(from, free(now.anim, now.holding, now.dribbleHand));
+	// (His hands closing on it, as much as they have: let go of all at once as
+	// it was in them, his head jumped.)
+	const w = freed(
+		from,
+		free(now.anim, now.holding, now.dribbleHand) * (1 - (now.grip ?? 0)),
+	);
 	// (And with the ball his, his eyes ahead of him as he turns all the same:
 	// see EYES FIRST. Not turning side on to his man, his eyes on him.)
 	const led = (f: Blend | undefined, own: number): number =>
@@ -16217,7 +16224,7 @@ const passLook = (
 	// (Or has his eyes on somebody else through it: see flair.ts.)
 	const me = tl.tracks.get(pid);
 	const other = me && actAt(me, pass.t0 - 1)?.eyes;
-	if (!other && eyes > NO_LOOK_FROM && t < pass.t0) {
+	if (!other && eyes > NO_LOOK_FROM) {
 		const x = Math.sin(pid * 12.9898 + pass.t0 * 0.0137) * 43758.5453;
 		if (
 			x - Math.floor(x) <
@@ -16381,8 +16388,10 @@ export const benchLook = (
 // (Eased in over the GLANCE_FROM degrees before LOOK_BACK: not a look over
 // the one shoulder thrown to the other in a frame as the ball comes round.)
 const GLANCE_EVERY = 1500;
-const GLANCE_ON = 1000;
-const GLANCE_EASE = 200;
+const GLANCE_ON = 1180;
+// (Over in a fifth of a second, his head came off the one shoulder and round
+// to the ball on the other side of him at 1300 degrees a second.)
+const GLANCE_EASE = 380;
 const GLANCE_FROM = 45;
 const GLANCE_KEY = 41;
 // (Round as far as a neck goes, looking back over a shoulder.)
