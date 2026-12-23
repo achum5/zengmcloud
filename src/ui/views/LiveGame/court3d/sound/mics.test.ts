@@ -46,7 +46,9 @@ describe("game sound: a stop in play, and the microphones over it", () => {
 		}
 		assert.strictEqual(floorGain(1), 1);
 		assert.strictEqual(hallGain(1), 1);
+		// (The floor's pulled down, never off; the building stays.)
 		assert.isBelow(floorGain(0), hallGain(0));
+		assert.isAbove(floorGain(0), 0.25);
 	});
 
 	test("the shooter's own basket open while he is at the line", () => {

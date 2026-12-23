@@ -56,12 +56,17 @@ describe("game sound: the crowd through the building's microphones", () => {
 		}
 		// (Never lifted further than a phone's speaker takes.)
 		assert.isAtMost(bright.low, 8);
+		assert.isAtMost(bright.deep, 13);
+		// (A thin one given the building's rumble; one with it, no more.)
+		assert.isAbove(bright.deep, 3);
+		assert.isBelow(dull.deep, bright.deep);
 		assert.isAtMost(dull.high, 9);
 		assert.isAtMost(dull.top, 10);
 		assert.isBelow(LOW_WANT, 0);
 		assert.isBelow(HIGH_WANT, 0);
 		// (None in: nothing done.)
 		assert.deepEqual(crowdToneOf([undefined]), {
+			deep: 0,
 			low: 0,
 			high: 0,
 			top: 0,
