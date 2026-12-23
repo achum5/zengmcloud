@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1897,
+		date: "2026-12-23",
+		text: "3D games: Milwaukee plays in its own arena now, built from real photos and seat views: black seats all the way up, a tunnel to the floor in every corner with a lit board over it, suites under a ribbon board that runs around the building, the open bar on top of one end, and the big four-sided scoreboard with four more boards over the corners. With the real Team Info file it says the arena's real name.",
+	},
+	{
 		n: 1896,
 		date: "2026-12-23",
 		text: "Phone notifications in a shared league tell you a lot more. New ones: a close finish while there's still time to watch it (\"Down 1 in Dallas, 2:10 left\"), an injury to one of your regulars and when he's back, a player about to reach a big career number, and your week every Sunday with your place and next games. Trades lead with who got the best player and where that team stands next to you, the draft tells you who's left when you're on the clock, and a final score no longer gets cut off.",

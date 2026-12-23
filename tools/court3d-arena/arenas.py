@@ -2809,7 +2809,7 @@ def _den_floor_end(sg):
         {"at": (x(13.6), 25.0), "face": f, "w": 54.0, "rows": 3, "pitch": 3.1, "aisles": (0.0,), "aisleW": 4.0},
         {"at": (x(31.6), 25.0), "face": f, "w": 47.0, "rows": 8, "pitch": 2.85, "z0": 0.12, "rise": 0.12, "aisles": (0.0,), "aisleW": 5.6, "mats": ("riserL", "black")},
         *(
-            {"at": (x(35.6), 25.0 + s * 29.6), "face": (-s * 26) if sg < 0 else (180 + s * 26), "w": 15.0, "rows": 6, "pitch": 2.85, "z0": 0.46, "rise": 0.12, "within": 18.6, "mats": ("riserL", "black")}
+            {"at": (x(35.6), 25.0 + s * 29.6), "face": (-s * 26) if sg < 0 else (180 + s * 26), "w": 15.0, "rows": 6, "pitch": 2.85, "z0": 0.46, "rise": 0.12, "within": 18.6}
             for s in (-1, 1)
         ),
     ]
@@ -3719,3 +3719,407 @@ TORONTO = {
     },
 }
 ARENAS["toronto"] = TORONTO
+
+
+# FISERV FORUM, Milwaukee (2018-), measured (2026-12-23) off its seat views,
+# whose places are known exactly, laid out flat by flat; two real photos solved
+# off the court agree with the views' plan and heights up to the lower bowl's
+# last rows, and say the views stand taller over them: every height there is the
+# photos'.
+#   Three flats to each corner, 22.5 degrees from one to the next. One lower
+# bowl of black seats in four stands: each side's comes down to the floor, each
+# end's starts on a wall behind the floor's seats and stands higher, the two
+# meeting along a line up each corner, a stair down either side of it and a way
+# out to the floor under it. Over the sides a ring of suites on a white slab;
+# round the right end, lower, its lofts with a ribbon board of their own; at the
+# left end the rows run on up to a few boxes right under the upper deck. A
+# ribbon board all round, the upper deck in four pieces between the corners'
+# towers - at the right end's, a suite and a board in each - and over its last
+# rows a white band all round with the concourse open behind it.
+def _facet_c(facets, rc, i, ft=0.0):
+    """The C of bend i of a corner of flats (0 the side's end), or of so many
+    feet from it toward the side along the front."""
+    v = [(0.0, facets[0][1]), *facets, (facets[-1][0], 0.0)]
+    way = [math.atan2(a[1] - b[1], b[0] - a[0]) for a, b in zip(v, v[1:])]
+    th = [b - a for a, b in zip(way, way[1:])]
+    trim = [rc * math.tan(t / 2) for t in th]
+    ln = [math.dist(a, b) for a, b in zip(facets, facets[1:])]
+    u, at_ = 0.0, []
+    for j, t in enumerate(th):
+        at_.append(u + rc * t / 2)
+        u += rc * t + (ln[j] - trim[j] - trim[j + 1] if j < len(ln) else 0.0)
+    b = at_[i]
+    if ft:
+        b -= rc * th[i] / 2 + max(0.0, abs(ft) - trim[i]) if ft > 0 else -(rc * th[i] / 2 + max(0.0, abs(ft) - trim[i]))
+    return 90.0 * (1.0 - b / u)
+
+
+_MIL_FACETS = [(57.8, 35.5), (74.7, 28.5), (81.9, 21.3), (87.2, 8.5)]
+_MIL_B = [_facet_c(_MIL_FACETS, 10.0, i) for i in range(4)]
+# (Where each end's stand starts, out past the line up the corner.)
+_MIL_X = C(_facet_c(_MIL_FACETS, 10.0, 1, 16.0))
+_MIL_M = 12.0  # that line: so far from the corner's first bend, on the side's flat
+_MIL_LOW = {"front": 10.5, "rd": 2.75, "z0": 1.0, "rises": [(1, 0.85), (6, 1.05), (11, 1.2), (16, 1.25), (22, 1.1)]}
+_MIL_END = {"front": 18.6, "rd": 2.82, "z0": 5.4, "rises": [(1, 1.2), (9, 1.15), (14, 1.35)]}
+_MIL_UP = {"front": 103.0, "rd": 3.12, "z0": 52.6, "rise": 1.93}
+
+
+def _mil_b(i, ft, D=0.0):
+    # So many feet from bend i toward the side, at D.
+    return ("C", _MIL_B[i], D, ft)
+
+
+def _mil_z(dk, D):
+    # The tread at D.
+    z = dk["z0"]
+    for r in range(1, int((D - dk["front"]) / dk["rd"] + 1e-6) + 1):
+        z += [h for r0, h in dk["rises"] if r0 <= r][-1]
+    return z
+
+
+_MIL_WAY = _mil_z(_MIL_LOW, _MIL_LOW["front"] + 14 * _MIL_LOW["rd"] + 0.1) + 7.2  # the top of a side's way in
+
+
+def _mil_up(rows):
+    # How far back, how high so many rows of the upper deck reach.
+    return _MIL_UP["front"] + rows * _MIL_UP["rd"], _MIL_UP["z0"] + (rows - 1) * _MIL_UP["rise"]
+
+
+def _mil_cut(q, rows, side, end, **more):
+    # No rows in quarter q between two lines, the one toward the side first
+    # here whichever way the path goes.
+    a, b = (side, end) if q in ("fr", "nl") else (end, side)
+    return {"q": q, "rows": rows, "a": a, "b": b, **more}
+
+
+_MIL_ENDS = lambda D0, D1, st: [(D0, st), (D1, st)]
+_MIL_SIDES_ROUND = [("from", "fl", C(_MIL_B[1]), "fr", C(_MIL_B[1])), ("from", "nr", C(_MIL_B[1]), "nl", C(_MIL_B[1]))]
+_MIL_RIGHT = ("from", "fr", C(_MIL_B[1]), "nr", C(_MIL_B[1]))
+# All round but the right end.
+_MIL_LEFT_ROUND = ("from", "nr", C(_MIL_B[1]), "fr", C(_MIL_B[1]))
+_MIL_LEFT = ("from", "nl", C(_MIL_B[1]), "fl", C(_MIL_B[1]))
+_MIL_LEFT_IN = ("from", "nl", C(_MIL_B[2]), "fl", C(_MIL_B[2]))
+# The upper deck's towers at the right: from the side's pier to the other's.
+_MIL_TOWER = 25.0
+
+
+def _mil_low(which):
+    """One side's lower stand, or one end's."""
+    if which in ("far", "near"):
+        qs = ("fl", "fr") if which == "far" else ("nr", "nl")
+        n = 26 if which == "far" else 23
+        back = _MIL_LOW["front"] + n * _MIL_LOW["rd"]
+        return {
+            "span": ("from", qs[0], C(_MIL_B[1]), qs[1], C(_MIL_B[1])), **_MIL_LOW, "rows": n, "seatW": 1.95, "kind": "lower",
+            "mats": ("slab", "riserL", "concreteL"), "wall": "black", "accent": "panel", "wayMat": "panel", "lip": 0.3,
+            "aisles": [
+                {"at": S(20.8), "rows": (0, 14)},
+                [(10.5, _mil_b(0, 8.0, 10.5)), (back, _mil_b(0, 9.0, back))],
+                [(10.5, _mil_b(1, _MIL_M + 2.9, 10.5)), (back, _mil_b(1, _MIL_M + 2.9, back))],
+            ],
+            "cuts": [_mil_cut(q, (0, n), _MIL_ENDS(10.5, back, _mil_b(1, _MIL_M + 0.05)), _MIL_ENDS(10.5, back, C(_MIL_B[1]))) for q in qs],
+            "short": [(("side", S(18.0), "far"), 24)] if which == "far" else [],
+            # The ways in, a trench down through the rows.
+            "ways": [{"at": [S(20.8)], "w": 5.6, "rows": (14, 20), "door": 7.2, "h0": 1.6, "h1": 1.8, "stairs": (), "exit": False}],
+        }
+    qs = ("fr", "nr") if which == "right" else ("nl", "fl")
+    n = 22 if which == "right" else 26
+    f, back = _MIL_END["front"], _MIL_END["front"] + n * _MIL_END["rd"]
+    out = {
+        "span": ("from", qs[0], _MIL_X, qs[1], _MIL_X), **_MIL_END, "rows": n, "seatW": 1.95, "kind": "lower",
+        "mats": ("slab", "riserL", "concreteL"), "wall": "panel", "accent": "panel", "wayMat": "panel", "lip": 0.4,
+        "aisles": [
+            {"at": [(f, _mil_b(3, 0.5, f)), (back, _mil_b(3, 0.5, back))], "rows": (0, 20)},
+            {"at": [(f, _mil_b(2, 5.0, f)), (back, _mil_b(2, 5.0, back))], "rows": (0, 20)},
+            *({"at": [(f, _mil_b(1, _MIL_M - 2.9, f)), (back, _mil_b(1, _MIL_M - 2.9, back))], "rows": (7, n), "only": (q,)} for q in qs),
+        ],
+        "cuts": [
+            *(_mil_cut(q, (0, n), _MIL_ENDS(f, back, _MIL_X), _MIL_ENDS(f, back, _mil_b(1, _MIL_M - 0.05))) for q in qs),
+            # The way out to the floor at the corner: under these rows, its
+            # mouth their wall's.
+            *(
+                _mil_cut(q, (0, 7), _MIL_ENDS(f, back, _MIL_X), _MIL_ENDS(f, 38.34, _mil_b(2, 7.8)), open=9.0)
+                for q in qs
+            ),
+        ],
+    }
+    if which == "right":
+        out["short"] = [(("end", E(16.0), "right"), 20), *((("corner", C(_MIL_B[2]), _MIL_X, q), 20) for q in qs)]
+    else:
+        out["ways"] = [{"at": [("C", _MIL_B[3], 82.0, 0.5), ("C", _MIL_B[2], 82.0, 5.0)], "w": 5.0, "rows": (20, 26), "door": 7.0, "h0": 1.6, "h1": 1.6, "stairs": (), "exit": True}]
+    return out
+
+
+def _mil_upper():
+    """The upper deck: its cuts at the corners, a low front all round."""
+    f, (back, _) = _MIL_UP["front"], _mil_up(13)
+    side = lambda ft: [(f, _mil_b(1, ft))]
+    return {
+        "span": ("ring",), "front": f, "rows": 13, "rd": _MIL_UP["rd"], "z0": _MIL_UP["z0"], "rise": (_MIL_UP["rise"], 0.0), "kind": "upper", "seatW": 1.95, "foot": 50.9,
+        "mats": ("slab", "riserL", "concreteL"), "wall": "plaster", "lip": 1.4, "accent": "panel",
+        "aisles": [
+            S(21.5), S(64.5), ("C", _MIL_B[1], 103.0, 28.9), E(21.0),
+            {"at": ("C", _MIL_B[2], 103.0, 6.0), "only": ("fl", "nl")}, {"at": ("C", _MIL_B[3], 103.0, 21.0), "only": ("fl", "nl")},
+            {"at": ("C", _MIL_B[2], 103.0, -9.5), "only": ("fr", "nr")},
+        ],
+        "cuts": [
+            *(_mil_cut(q, (0, 13), side(1.6), side(-1.6)) for q in ("fl", "nl")),
+            *(_mil_cut(q, (0, 2), side(1.6), side(-1.6)) for q in ("fr", "nr")),
+            *(_mil_cut(q, (2, 13), side(1.6), side(-_MIL_TOWER - 1.0)) for q in ("fr", "nr")),
+        ],
+        "short": [
+            (("side", S(76.0), "far"), 12), (("corner", S(76.0), C(_MIL_B[1]), "fl", "fr"), 12),
+            (("from", "fr", C(_MIL_B[1]), "nr", C(_MIL_B[1])), 11),
+            (("side", ("S", 18.4, 135.0), "far"), 9), (("end", ("E", 17.9, 135.0), "left"), 9), (("end", ("E", 17.9, 135.0), "right"), 8),
+            (("corner", ("C", _MIL_B[1], 135.0, 26.0), C(_MIL_B[1]), "nl", "nr"), 8),
+        ],
+    }
+
+
+def _mil_platforms():
+    # Places for wheelchairs in the upper deck where its rows stop short: a
+    # white front, a floor, a rail.
+    out = []
+    for sp, n in ((("side", ("S", 18.4, 135.0), "far"), 9), (("end", ("E", 17.9, 135.0), "left"), 9), (("end", ("E", 17.9, 135.0), "right"), 8), (("corner", ("C", _MIL_B[1], 135.0, 26.0), ("C", _MIL_B[1], 103.0, 1.8), "nl", "nr"), 8)):
+        d, z = _mil_up(n)
+        out += [
+            {"span": sp, "mat": "panel", "pts": [(d, z), (d, z + 4.6)], "ends": None},
+            {"span": sp, "mat": "slab", "pts": [(d + 14.0, z + 4.4), (d, z + 4.4)], "rail": 3.0},
+        ]
+    return out
+
+
+def _mil_corner_line():
+    """The line up each corner where a side's rows and an end's meet: the wall
+    under and between them, a rail on it."""
+    out = []
+    Ds = [10.5, 18.6, 29.9, 38.34, 55.0, 68.0, 80.0]
+    for q in QUARTERS_:
+        last = 80.0 if q[0] == "f" else 73.0
+        for a, b in zip(Ds, Ds[1:]):
+            if a >= last:
+                break
+            b = min(b, last)
+            m = 38.34
+            open_ = a < m - 0.1
+            z0 = [0.0 if open_ else _mil_z(_MIL_LOW, D) - 0.4 for D in (a, b)]
+            z1 = [_mil_z(_MIL_LOW, D) + 1.2 if open_ else _mil_z(_MIL_END, D) + 0.4 for D in (a, b)]
+            out.append({"from": (_mil_b(1, _MIL_M, a), a), "to": (_mil_b(1, _MIL_M, b), b), "z": ((z0[0], z1[0]), (z0[1], z1[1])), "mat": "panel", "rail": 2.6, "only": (q,)})
+        # In under the rows: the way's own walls.
+        a = 38.34
+        h = 9.0
+        out.append({"from": (_mil_b(1, _MIL_M, a), a), "to": (_mil_b(1, _MIL_M, 60.0), 60.0), "z": (0.0, h), "mat": "tunnelWall", "only": (q,)})
+        end = _mil_b(2, 7.8, a)
+        out.append({"from": (end, a), "to": (_mil_b(2, 7.8, 60.0), 60.0), "z": (0.0, h), "mat": "tunnelWall", "only": (q,)})
+        # And the end's rows' own wall beside its mouth.
+        out.append({"from": (_mil_b(2, 7.8, 18.6), 18.6), "to": (end, a), "z": ((0.0, 6.4), (0.0, _mil_z(_MIL_END, a) + 0.4)), "mat": "panel", "rail": 2.6, "only": (q,)})
+    return out
+
+
+QUARTERS_ = ("fl", "fr", "nl", "nr")
+
+
+def _mil_towers():
+    """What stands between the upper deck's pieces at each corner: at the left
+    a pier; at the right two, under and between them three rows, a wall, a lit
+    board, a suite over it."""
+    f = 103.0
+    top = 100.0
+    out = {"walls": [], "strips": [], "slants": []}
+    side = lambda ft: ("C", _MIL_B[1], f, ft)
+    prof = [(f + 0.3, 50.9), (160.0, 50.9), (160.0, top), (131.5, top), (131.5, 84.0), (118.0, 70.0), (112.0, 62.5), (f + 0.3, 54.8)]
+    tall = [(110.0, 54.0), (160.0, 54.0), (160.0, top), (110.0, top)]
+    for q in QUARTERS_:
+        right = q[1] == "r"
+        out["walls"].append({"at": side(1.6), "only": (q,), "mat": "plaster", "pts": prof})
+        if not right:
+            # (Its top slopes up and back to a wall as wide again.)
+            out["walls"].append({"at": side(-1.6), "only": (q,), "mat": "plaster", "pts": prof})
+            pier = [(131.5, top), (131.5, 84.0), (118.0, 70.0), (112.0, 62.5), (f + 0.3, 54.8), (f + 0.3, 50.9)]
+            out["strips"].append({"span": ("corner", side(1.6), side(-1.6), q), "mat": "plaster", "pts": pier})
+            out["strips"].append({"span": ("corner", side(-1.6), side(-10.0), q), "mat": "plaster", "pts": [(131.4, 83.6), (131.4, 70.0)]})
+            out["walls"].append({"at": side(-10.0), "only": (q,), "mat": "plaster", "pts": [(131.4, 70.0), (145.0, 70.0), (145.0, 83.6), (131.4, 83.6)]})
+            continue
+        t = -_MIL_TOWER
+        out["walls"] += [
+            {"at": side(-1.6), "only": (q,), "mat": "plaster", "pts": [(f + 0.3, 50.9), (125.0, 50.9), (125.0, top), (112.0, top), (112.0, 62.5), (f + 0.3, 54.8)]},
+            {"at": side(t - 1.0), "only": (q,), "mat": "plaster", "pts": tall},
+            {"at": side(t), "only": (q,), "mat": "plaster", "pts": [(110.0, 54.0), (125.0, 54.0), (125.0, top), (110.0, top)]},
+        ]
+        mid = ("corner", side(-1.6), side(t), q)
+        out["strips"] += [
+            {"span": ("corner", side(1.6), side(-1.6), q), "mat": "plaster", "pts": [(112.0, top), (112.0, 62.5), (f + 0.3, 54.8), (f + 0.3, 50.9)]},
+            {"span": ("corner", side(t), side(t - 1.0), q), "mat": "plaster", "pts": [(110.0, top), (110.0, 54.0)]},
+            {"span": mid, "mat": "plaster", "pts": [(112.4, 54.0), (112.4, 67.6), (111.0, 67.6)]},
+            {"span": mid, "mat": "ribbon", "pts": [(111.0, 67.6), (111.0, 72.4)]},
+            {"span": mid, "mat": "plaster", "pts": [(111.0, 72.4), (111.0, 73.2), (111.6, 73.2), (111.6, 71.6)]},
+            {"span": mid, "mat": "plaster", "pts": [(112.4, 84.6), (112.4, 90.4), (113.4, 90.4)]},
+            {"span": mid, "mat": "black", "pts": [(121.0, 90.4), (121.0, top)]},
+            {"span": mid, "mat": "slab", "pts": [(121.0, 90.2), (112.6, 90.2)], "rail": 3.2},
+        ]
+    return out
+
+
+_MIL_T = _mil_towers()
+_MIL_BAND = (83.4, 89.4)  # the white band over the upper deck's last rows
+
+
+def _mil_dots(sts, D, z):
+    return [{"span": ("at", s, 0.42), "mat": "suiteLight", "pts": [(D, z), (D + 0.84, z)]} for s in sts]
+
+
+def _mil_floor_end(sg):
+    # Behind a basket: two rows of chairs (the game's own are before them), a
+    # walk, then eight low steps of them, pale, up to the stand's wall.
+    f = 0 if sg < 0 else 180
+    x = lambda b: -b if sg < 0 else 94.0 + b
+    return [
+        {"at": (x(12.6), 25.0), "face": f, "w": 50.0, "rows": 2, "pitch": 2.9, "aisles": (0.0,), "aisleW": 6.0},
+        {"at": (x(23.6), 25.0), "face": f, "w": 56.0, "rows": 8, "pitch": 2.98, "z0": 0.6, "rise": 0.6, "aisles": (0.0,), "aisleW": 5.0, "within": 17.8, "mats": ("concreteL", "riserL")},
+    ]
+
+
+_MIL_IN = [S(0), S(32), S(66), ("C", _MIL_B[1], 134.0, 22.0), ("C", _MIL_B[2], 134.0, 2.0), ("C", _MIL_B[3], 134.0, 28.0), E(8.0)]
+MILWAUKEE = {
+    "SIDE_BACK": 10.5,
+    "END_BACK": 40.2,
+    "RC": 10.0,
+    "FACETS": _MIL_FACETS,
+    "WALL": "plain",
+    "SEAT": "#17181b",
+    "TRIM": "#00471b",
+    "PLASTER": "#6f6b66",
+    "PANEL": "#98958f",
+    "COLUMN": "#77736d",
+    "SLATS": "#8d8982",
+    "SUITE_WALL": "#6e5a45",
+    "SLAB": "#5f5d59",
+    "RISER_L": "#3d3c3a",
+    "STEPS": "#85827b",
+    "CREAM": "#8b877f",
+    "ROOF_Z": 122.0,
+    "TRUSS_PANEL": 17.0,
+    "TRUSS_GRID": True,
+    "TRUSS_GRID_Y": 45.0,
+    "CATWALK": (-26.0, 120.0, -34.0, 84.0),
+    "CATWALK_Z": 94.0,
+    # Banners over the left end first, then along the far side.
+    "BANNERS_END": -90.0,
+    "BANNERS_END_Z": 94.0,
+    "BANNERS_LONG": 108.0,
+    "BANNERS_BACK": 52.0,
+    "FLOOR_RING": True,
+    "DECKS": {
+        "at": {"ribbon": 102.2, "ribbons": [(41.0, 43.6), (51.2, 53.8)], "upper": (103.0, 53.8), "top": _mil_up(13)},
+        "bends": True,
+        "aisleW": 4.6,
+        "decks": [_mil_low("far"), _mil_low("near"), _mil_low("right"), _mil_low("left"), _mil_upper()],
+        "rooms": [
+            # The sides' suites, two rows of seats before each.
+            *({"span": sp, "D": (89.0, 107.0), "z": (42.0, 50.4), "every": 13.5, "rows": 2, "step": 0.7, "mats": ("plaster", "suiteWall", "column"), "glow": ("tunnelLight",), "lights": 3, "lit": 1.4, "ceilD": 95.0} for sp in _MIL_SIDES_ROUND),
+            # The right end's lofts: three rows stepping up.
+            {"span": _MIL_RIGHT, "D": (83.0, 107.0), "z": (44.6, 50.4), "every": 15.0, "rows": 3, "step": 0.8, "mats": ("plaster", "suiteWall", "column"), "lights": 3, "lit": 1.4, "ceilD": 94.0},
+            # The left end's few.
+            {"span": _MIL_LEFT_IN, "D": (103.0, 118.0), "z": (43.6, 50.4), "every": 21.0, "rows": 1, "step": 0.6, "mats": ("plaster", "suiteWall", "column"), "lights": 3, "lit": 1.4, "ceilD": 103.6},
+            # The suite in each of the right end's towers.
+            {"span": ("corner", ("C", _MIL_B[1], 103.0, -1.6), ("C", _MIL_B[1], 103.0, -_MIL_TOWER), "fr", "nr"), "D": (111.6, 124.9), "z": (73.0, 84.6), "every": 30.0, "rows": 2, "step": 0.7, "mats": ("plaster", "plaster", None), "lights": 3, "lit": 1.6, "ceilD": 112.4},
+        ],
+        "strips": [
+            # A rail along each side behind its first four rows, but at the stairs.
+            *(
+                {"span": ("from", p, _mil_b(1, _MIL_M + 5.4, 21.6), q, _mil_b(1, _MIL_M + 5.4, 21.6)), "mat": "panel", "pts": [(21.8, 4.45), (21.6, 4.45)], "rail": 2.7, "gaps": [("at", S(20.8), 2.6), ("at", _mil_b(0, 8.4, 21.6), 2.6)]}
+                for p, q in (("fl", "fr"), ("nr", "nl"))
+            ),
+            # A small lit board over each side's ways in.
+            *(
+                {"span": ("at", S(20.8), 2.8), "mat": m, "pts": [(D, _MIL_WAY + a), (D, _MIL_WAY + b)]}
+                for m, D, a, b in (("ribbon", 64.6, 0.2, 3.2), ("black", 64.9, 3.3, 0.0))
+            ),
+            # The suites' slab, its underside.
+            *({"span": sp, "mat": "panel", "pts": [(88.2, 38.6), (87.8, 39.0), (88.4, 41.6), (89.0, 41.6), (89.0, 40.6)]} for sp in _MIL_SIDES_ROUND),
+            *({"span": sp, "mat": "cream", "pts": [(98.0, 38.6), (88.2, 38.6)]} for sp in _MIL_SIDES_ROUND),
+            # Behind the sides' last rows: a walk, its wall.
+            {"span": _MIL_SIDES_ROUND[0], "mat": "slab", "pts": [(98.0, 29.4), (76.5, 29.4)], "rail": None},
+            {"span": ("side", S(18.0), "far"), "mat": "panel", "pts": [(76.5, 26.4), (76.5, 29.8)]},
+            {"span": ("side", S(18.0), "far"), "mat": "slab", "pts": [(77.0, 29.4), (76.6, 29.4)], "rail": 3.0},
+            {"span": _MIL_SIDES_ROUND[0], "mat": "plaster", "pts": [(98.0, 29.4), (98.0, 38.6)]},
+            {"span": _MIL_SIDES_ROUND[1], "mat": "slab", "pts": [(98.0, 26.2), (73.7, 26.2)]},
+            {"span": _MIL_SIDES_ROUND[1], "mat": "plaster", "pts": [(98.0, 26.2), (98.0, 38.6)]},
+            {"span": ("side", S(25.0), "near"), "mat": "panel", "pts": [(73.9, 25.6), (73.9, 31.8)], "ends": None},
+            {"span": ("side", S(25.0), "near"), "mat": "slab", "pts": [(88.0, 31.6), (73.9, 31.6)], "rail": 3.0},
+            {"span": ("side", S(25.0), "near"), "mat": "cream", "pts": [(88.0, 31.6), (88.0, 38.6)]},
+            *_mil_dots([S(8), S(28), S(48), S(66), ("C", _MIL_B[0], 90.0, -18.0), ("C", _MIL_B[1], 90.0, 14.0)], 91.0, 38.5),
+            # The lofts' board, what's under them.
+            {"span": _MIL_RIGHT, "mat": "ribbon", "pts": [(81.8, 41.0), (81.8, 43.6)]},
+            {"span": _MIL_RIGHT, "mat": "panel", "pts": [(81.8, 43.6), (81.8, 43.9), (82.4, 43.9), (82.4, 42.2), (83.0, 42.2)]},
+            {"span": _MIL_RIGHT, "mat": "cream", "pts": [(92.0, 40.7), (81.8, 40.7), (81.8, 41.0)]},
+            {"span": _MIL_RIGHT, "mat": "slab", "pts": [(92.0, 32.6), (75.0, 32.6)]},
+            {"span": ("end", E(16.0), "right"), "mat": "panel", "pts": [(75.0, 29.6), (75.0, 33.0)]},
+            {"span": ("end", E(16.0), "right"), "mat": "slab", "pts": [(75.6, 32.6), (75.1, 32.6)], "rail": 3.0},
+            {"span": ("corner", ("C", _MIL_B[2], 75.0, 7.5), ("C", _MIL_B[1], 75.0, 8.0), "fr", "nr"), "mat": "slab", "pts": [(75.6, 32.6), (75.1, 32.6)], "rail": 3.0},
+            {"span": _MIL_RIGHT, "mat": "slats", "pts": [(92.0, 32.6), (92.0, 40.7)]},
+            # The left end's: its board right under the other, the rows' wall.
+            {"span": _MIL_LEFT_IN, "mat": "ribbon", "pts": [(102.2, 40.2), (102.2, 43.6)]},
+            {"span": _MIL_LEFT_IN, "mat": "panel", "pts": [(102.2, 43.6), (102.2, 44.0), (102.8, 44.0), (102.8, 42.6), (103.0, 42.6)]},
+            {"span": _MIL_LEFT_IN, "mat": "cream", "pts": [(110.0, 39.9), (102.2, 39.9), (102.2, 40.2)]},
+            {"span": _MIL_LEFT, "mat": "slab", "pts": [(110.0, 37.4), (91.9, 37.4)]},
+            {"span": _MIL_LEFT_IN, "mat": "plaster", "pts": [(110.0, 37.4), (110.0, 39.9)]},
+            {"span": ("corner", C(_MIL_B[1]), C(_MIL_B[2]), "fl", "nl"), "mat": "plaster", "pts": [(97.0, 37.4), (97.0, 50.6), (102.2, 50.8)]},
+            # The ribbon board all round, but at the towers' piers.
+            *(
+                {"span": ("ring",), "mat": m, "pts": p, "gaps": [("at", ("C", _MIL_B[1], 102.2), 1.9)]}
+                for m, p in (("ribbon", [(102.2, 51.2), (102.2, 53.8)]), ("panel", [(102.2, 53.8), (102.2, 54.1), (102.7, 54.1), (102.7, 53.0), (103.0, 53.0)]), ("panel", [(107.0, 50.4), (102.2, 50.9), (102.2, 51.2)]))
+            ),
+            {"span": ("at", ("C", _MIL_B[1], 102.2), 1.9), "mat": "plaster", "pts": [(103.0, 50.6), (102.2, 50.9), (102.2, 54.1), (103.4, 54.8)]},
+            *_MIL_T["strips"],
+            *_mil_platforms(),
+            # Behind the last rows: the concourse, open under the band; the
+            # band, its lit underside, the dark over it up to the roof.
+            {"span": ("ring",), "mat": "slab", "pts": [(158.0, 74.8), (143.4, 74.8)], "gaps": [("from", "fr", C(_MIL_B[1]), "nr", C(_MIL_B[1]))]},
+            {"span": _MIL_RIGHT, "mat": "slab", "pts": [(158.0, 72.2), (137.2, 72.2)]},
+            {"span": ("ring",), "mat": "plaster", "pts": [(158.0, 72.0), (158.0, 84.6)], "n": 2},
+            {"span": ("ring",), "mat": "cream", "pts": [(158.0, 84.6), (146.0, 84.4), (132.6, _MIL_BAND[0])]},
+            {"span": ("ring",), "mat": "panel", "pts": [(132.6, _MIL_BAND[0]), (132.0, _MIL_BAND[0] + 0.5), (132.0, _MIL_BAND[1]), (133.0, _MIL_BAND[1])]},
+            {"span": _MIL_LEFT_ROUND, "mat": "black", "pts": [(133.0, _MIL_BAND[1]), (134.5, 100.0), (150.0, 122.0)], "n": 2},
+            # On top of the right end's band, open to the floor: a bar.
+            {"span": _MIL_RIGHT, "mat": "slab", "pts": [(150.0, _MIL_BAND[1]), (133.0, _MIL_BAND[1])], "rail": 3.2},
+            {"span": _MIL_RIGHT, "mat": "concourse", "pts": [(150.0, _MIL_BAND[1]), (150.0, 95.0)]},
+            {"span": _MIL_RIGHT, "mat": "tunnelLight", "pts": [(150.0, 95.0), (150.0, 97.0)]},
+            {"span": _MIL_RIGHT, "mat": "concourse", "pts": [(150.0, 97.0), (150.0, 101.0)]},
+            {"span": _MIL_RIGHT, "mat": "black", "pts": [(150.0, 101.0), (134.0, 103.0), (150.0, 122.0)]},
+            *_mil_dots([(k, v, d, f) for k, v, d, f in (("C", _MIL_B[1], 140.0, -12.0), ("C", _MIL_B[2], 140.0, 12.0), ("C", _MIL_B[2], 140.0, -20.0), ("C", _MIL_B[3], 140.0, 14.0))] + [E(12.0)], 141.0, 101.9),
+            *_mil_dots(_MIL_IN, 138.0, 83.85),
+            *_mil_dots([S(16), S(50), ("C", _MIL_B[1], 134.0, 38.0), ("C", _MIL_B[2], 134.0, -14.0), ("C", _MIL_B[3], 134.0, 10.0)], 150.0, 84.45),
+            # The floor out to each end's wall, on in under its rows at the
+            # corners; the ways' ceilings and lit ends.
+            *({"span": ("from", *sp), "mat": "tunnelFloor", "pts": [(10.5, 0.02), (18.7, 0.02)]} for sp in (("fr", _MIL_X, "nr", _MIL_X), ("nl", _MIL_X, "fl", _MIL_X))),
+            {"span": ("corner", _MIL_X, C(_MIL_B[2])), "mat": "tunnelFloor", "pts": [(18.7, 0.02), (60.0, 0.02)]},
+            *(
+                {"span": ("corner", _mil_b(1, _MIL_M, 36.0), C(_MIL_B[2])), "mat": m, "pts": p}
+                for m, p in (("suiteCeil", [(38.6, 9.0), (60.0, 9.0)]), ("concourse", [(60.0, 0.0), (60.0, 9.0)]))
+            ),
+            # A lit board over each of them (photos of three of the four), the
+            # wall beside it.
+            *(
+                {"span": ("corner", _mil_b(1, 1.6, 38.0), _mil_b(2, 8.0, 38.0)), "mat": m, "pts": p}
+                for m, p in (("ribbon", [(37.6, 9.2), (37.6, 11.8)]), ("panel", [(37.6, 11.8), (37.6, 12.0), (38.3, 12.0)]), ("panel", [(38.3, 9.0), (37.6, 9.0), (37.6, 9.2)]))
+            ),
+            {"span": ("corner", _mil_b(1, _MIL_M, 38.3), _mil_b(1, 1.6, 38.3)), "mat": "plaster", "pts": [(38.3, 0.0), (38.3, 9.2)]},
+        ],
+        "walls": [
+            *_MIL_T["walls"],
+            # Where a side's suites end and the end's lofts or rows begin.
+            {"at": C(_MIL_B[1]), "only": ("fr", "nr"), "mat": "plaster", "pts": [(81.8, 40.7), (107.0, 40.7), (107.0, 51.0), (101.0, 51.0), (94.0, 47.0), (81.8, 44.6)]},
+            {"at": C(_MIL_B[1]), "only": ("fl", "nl"), "mat": "plaster", "pts": [(80.0, 27.0), (107.0, 27.0), (107.0, 51.0), (101.0, 51.0), (92.0, 45.0), (88.0, 42.4), (87.8, 33.0), (80.0, 32.4)]},
+            {"at": C(_MIL_B[2]), "only": ("fl", "nl"), "mat": "plaster", "pts": [(97.0, 37.4), (118.0, 37.4), (118.0, 51.0), (97.0, 51.0)]},
+        ],
+        "slants": _mil_corner_line(),
+        "posts": [
+            {"at": [("C", _MIL_B[2], 140.0, 0.0), ("C", _MIL_B[3], 140.0, 0.0)], "D": 136.0, "z": (_MIL_BAND[1], 103.0), "half": (1.6, 1.2), "mat": "plaster", "only": ("fr", "nr")},
+            {"at": [S(0), S(40), S(76), ("C", _MIL_B[1], 144.0, 22.0), ("C", _MIL_B[2], 144.0, 4.0), ("C", _MIL_B[2], 144.0, -28.0), E(26)], "D": 145.5, "z": (72.0, 84.5), "half": (1.1, 1.1), "mat": "column"},
+            {"at": [S(28), S(56), ("C", _MIL_B[0], 91.0, -10.0)], "D": 90.8, "z": (26.0, 38.7), "half": (1.1, 1.1), "mat": "column"},
+        ],
+        "blocks": [*_mil_floor_end(-1), *_mil_floor_end(1)],
+    },
+}
+ARENAS["milwaukee"] = MILWAUKEE
