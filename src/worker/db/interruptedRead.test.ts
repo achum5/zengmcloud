@@ -2,7 +2,8 @@ import { assert, describe, test } from "vitest";
 import {
 	isAbortError,
 	isTransientTransactionError,
-} from "./connectIndexedDB.ts";
+	readAgain,
+} from "./interruptedRead.ts";
 
 describe("isTransientTransactionError", () => {
 	test("matches the iOS inactive-transaction hiccup that self-heals", () => {
@@ -80,5 +81,58 @@ describe("isAbortError", () => {
 			isAbortError({ name: "UnknownError", message: "Internal error" }),
 		);
 		assert.isFalse(isAbortError(null));
+	});
+});
+
+describe("reads cut off as the phone puts the app away", () => {
+	const cutOff = new DOMException(
+		"Attempt to iterate a cursor that doesn't exist",
+		"UnknownError",
+	);
+
+	test("a cursor gone with its transaction is the same hiccup", () => {
+		assert.isTrue(isTransientTransactionError(cutOff));
+	});
+
+	test("are asked again", async () => {
+		let tries = 0;
+		const value = await readAgain(async () => {
+			tries += 1;
+			if (tries < 3) {
+				throw cutOff;
+			}
+			return "row";
+		});
+		assert.strictEqual(value, "row");
+		assert.strictEqual(tries, 3);
+	});
+
+	test("but not forever, and nothing else is", async () => {
+		const failing = async (error: Error) => {
+			let tries = 0;
+			let thrown;
+			try {
+				await readAgain(async () => {
+					tries += 1;
+					throw error;
+				});
+			} catch (error_) {
+				thrown = error_;
+			}
+			assert.strictEqual(thrown, error);
+			return tries;
+		};
+		assert.strictEqual(await failing(cutOff), 5);
+		assert.strictEqual(await failing(new Error("Some bug")), 1);
+		// Another league was opened: this connection stays closed.
+		assert.strictEqual(
+			await failing(
+				new DOMException(
+					"The database connection is closing.",
+					"InvalidStateError",
+				),
+			),
+			1,
+		);
 	});
 });

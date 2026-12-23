@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1887,
+		date: "2026-12-22",
+		text: "On iPhones, leaving the game while a league was still opening and coming back to it no longer ends in an error (\"Attempt to iterate a cursor that doesn't exist\"): it picks up where it was. With college basketball on, a league also opens without waiting for the whole college season's box scores to be read; your school's next line on the scores bar fills in a moment later.",
+	},
+	{
 		n: 1886,
 		date: "2026-12-22",
 		text: "3D games: San Antonio plays in its own arena now, the real building level by level: its eight-sided bowl, the boxes and party rooms over the corners, the open end, and the scoreboard with four leaning screens and more tucked underneath. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
