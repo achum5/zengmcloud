@@ -42,6 +42,7 @@ import {
 	normalAt,
 	normalCdf,
 } from "./closeouts.ts";
+import { DEF_ROOM } from "./defRoom.ts";
 import { BEAT_TAB, BEAT_W, CUT_TAB, beatAt, beatRank } from "./beat.ts";
 import { PULL_TAB, PULL_W, pullClass } from "./pullUp.ts";
 import { holdLogs } from "./rimHold.ts";
@@ -6817,6 +6818,7 @@ export const playLearned = (
 	};
 	const OL0 = { ...OPEN_LANE, ...cfg.openLane };
 	const PR = cfg.pairRoom;
+	const defRoom = cfg.defRoom ?? DEF_ROOM;
 	const LO = { ...LINGER_OUT, ...cfg.lingerOut };
 	const LW = LO.w;
 	// (Since what tenth each two mates off the ball, one out at the arc,
@@ -7452,23 +7454,24 @@ export const playLearned = (
 						j === i || off[i] !== off[j] || inPlay(i, j, t) || inPlay(j, i, t)
 							? undefined
 							: !off[i]
-								? PR.dd
+								? defRoom
 								: i === holder || j === holder
 									? PR.oh
 									: PR.oo;
 					if (!tab) {
 						continue;
 					}
+					const max = off[i] ? PR.max : (tab.length - 1) * PR.step;
 					for (let d = 0; d < AHEAD; d++) {
 						const rx = wayAt(j, t + d + 1, 0) - x0;
 						const ry = wayAt(j, t + d + 1, 1) - y0;
-						if (Math.hypot(rx, ry) >= reachAt[d]! + PR.max) {
+						if (Math.hypot(rx, ry) >= reachAt[d]! + max) {
 							continue;
 						}
 						const ax = rx * c + ry * s;
 						const ay = -rx * s + ry * c;
 						// (Only the moves that end up near him.)
-						sums.pairsNear(d, ax, ay, PR.max, PR.step, tab);
+						sums.pairsNear(d, ax, ay, max, PR.step, tab);
 					}
 				}
 				// (Out at the arc, stood on top of a mate off the ball a while: he

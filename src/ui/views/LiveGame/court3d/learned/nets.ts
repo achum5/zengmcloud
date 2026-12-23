@@ -105,6 +105,8 @@ export type Settings = {
 		oo: number[];
 		dd: number[];
 	};
+	// (Two defenders' own, fitted since, in dd's place: defRoom.ts.)
+	defRoom?: number[];
 	// (Out at the arc - one of two mates off the ball `rout` ft or more
 	// from the rim - the formation lays them apart every `step` ft out to
 	// `max`, in logits, and stood near each other a while they move on:
