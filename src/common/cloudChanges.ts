@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1865,
+		date: "2026-12-22",
+		text: "3D games: players carry themselves like real athletes. They used to take a new random posture almost every second, with chests bobbing up and down and arms flying out for no reason. Now they hold themselves the way real players do on film, and it's their steps and speed that move them.",
+	},
+	{
 		n: 1863,
 		date: "2026-12-22",
 		text: "3D games: teams with their own arena now play in it in older seasons too, instead of Boston's building. The Warriors, for example, are at home in their own arena in any season, not just from 2020 on.",
