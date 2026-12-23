@@ -636,6 +636,23 @@ def fan_z(x, y):
 # (`soffit`, as deck), and just inside it a ring of lamps (`lamps`: feet out,
 # how high, how many).)
 WHEEL = SPEC.get("ROOF_WHEEL")
+# (TIMBER, ROOF "timber" - the Spanos Center's: a roof on glued timber trusses
+# that spread like a star from a square over center court, its corners `hub`
+# feet out toward the sides' and the ends' middles. From each corner three
+# trusses: one straight on out, one along each of the square's two sides, to
+# the walls. `top`: [(feet out from the square, how high), ...], their upper
+# chords, the deck on them; `foot`: how high their lower chords' middles are,
+# level all over; `chord`, `web`: how wide and deep a chord and a web member
+# is; `panel`: a post so far apart, two diagonals up between each two; round it
+# a beam from truss to truss at every post, `purlins` thin ones on out between
+# them. `edge`: the deck's outline, a quarter of it, from a side's middle to an
+# end's; `arms`: how far out the three go, a side's, a diagonal, an end's. `lamps`: [(x, y), ...] from the middle of the floor, a quarter of
+# them, each hung with its mouth at `lampZ`; `cases`: speakers in cases,
+# [(x, y, z, the way it faces in degrees, w, h, d), ...]; `rim`: [((x, y),
+# (x, y)), ...] a shallow truss along each of its walls; `duct`: (its middle's
+# height, how thick, [(x, y), ...]) a round one all the way round, up between
+# the trusses' chords.)
+TIMBER = SPEC.get("TIMBER")
 
 
 def wheel_z(x, y, part="deck"):
@@ -2937,7 +2954,201 @@ def speaker(x, y, top, fx, fy, boxes=5, w=2.8, h=1.0, d=1.7, hang=None, mat="bla
 
 
 ROOF = SPEC.get("ROOF")
-PENDANTS = []  # (x, y, z of the lamp's mouth): see ROOF "frames"
+PENDANTS = []  # (x, y, z of the lamp's mouth): see ROOF "frames" and "timber"
+
+
+def hang_banners(up_at):
+    # What the banners hang from, up to the roof's steel (up_at: how high that
+    # is over a point).
+    global BAN_Y, BATTEN_Z
+    hangers = TRUSS_X or list(np.linspace(COURT_W / 2 - 72, COURT_W / 2 + 72, 7))
+    # The banners' pipe (see bannerData.ts: the banners hang from it over the
+    # far side's upper deck), clamped under the bottom chords it crosses.
+    BAN_Y = Y0 - (BANNERS_BACK or DBU + 18)
+    BATTEN_Z = min(ZROOF - 15.8, CZ + 10.0)
+    if BANNERS_ROUND:
+        _half = (BANNERS_LONG / 2 + 1) / BANNERS_ROUND
+        for sd in (-1, 1):
+            _mid = COURT_W / 2 + sd * (abs(BANNERS_END - COURT_W / 2) - BANNERS_ROUND)
+            _pts = [(_mid + sd * BANNERS_ROUND * math.cos(t), (Y0 + Y1) / 2 + BANNERS_ROUND * math.sin(t)) for t in np.linspace(-_half, _half, 19)]
+            for i, (a, b) in enumerate(zip(_pts, _pts[1:])):
+                pipe("steel", (*a, BANNERS_END_Z), (*b, BANNERS_END_Z), 0.2, 6)
+                if i % 3 == 1:
+                    pipe("steel", (*a, BANNERS_END_Z), (*a, up_at(*a)), 0.06, 4)
+    for end_x, end_z in ((BANNERS_END, BANNERS_END_Z or BATTEN_Z), (BANNERS_NEXT, BANNERS_NEXT_Z or BANNERS_END_Z or BATTEN_Z)):
+        if not end_x or BANNERS_ROUND:
+            continue
+        y0, y1 = (Y0 + Y1 - BANNERS_LONG) / 2 - 1, (Y0 + Y1 + BANNERS_LONG) / 2 + 1
+        pipe("steel", (end_x, y0, end_z), (end_x, y1, end_z), 0.2, 8, step=12)
+        for y in np.linspace(y0 + 1, y1 - 1, 7):
+            pipe("steel", (end_x, y, end_z), (end_x, y, up_at(end_x, y)), 0.06, 4)
+    if (not BANNERS_END or BANNERS_END_Z) and not BANNERS_ROUND:
+        far_z = BANNERS_Z or BATTEN_Z
+        # (And one like it over the near side: BANNERS_NEAR.)
+        for by in (BAN_Y, Y0 + Y1 - BAN_Y)[: 2 if BANNERS_NEAR else 1]:
+            pipe("steel", (COURT_W / 2 - 76, by, far_z), (COURT_W / 2 + 76, by, far_z), 0.2, 8, step=12)
+            for x in hangers:
+                if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
+                    pipe("steel", (x, by, far_z), (x, by, up_at(x, by)), 0.06, 4)
+
+
+def hang_lamps(top, mat):
+    # The PENDANTS: each a dome (of mat) on a stem down from `top` there.
+    for x, y, z in PENDANTS:
+        pipe("steel", (x, y, z + 1.3), (x, y, top(x, y)), 0.05, 4)
+        for k in range(8):
+            a0, a1 = 2 * math.pi * k / 8, 2 * math.pi * (k + 1) / 8
+            o0, o1 = (math.cos(a0), math.sin(a0)), (math.cos(a1), math.sin(a1))
+            # The dome: wide at its mouth, to the stem; its mouth lit.
+            face(mat, [(x + o0[0] * 1.1, y + o0[1] * 1.1, z), (x + o1[0] * 1.1, y + o1[1] * 1.1, z), (x + o1[0] * 0.35, y + o1[1] * 0.35, z + 1.3), (x + o0[0] * 0.35, y + o0[1] * 0.35, z + 1.3)], ((o0[0] + o1[0]), (o0[1] + o1[1]), 0.6))
+        face("fixture", [(x + math.cos(2 * math.pi * k / 8) * 0.9, y + math.sin(2 * math.pi * k / 8) * 0.9, z + 0.05) for k in range(8)], (0, 0, -1))
+        if -30 < x < COURT_W + 30 and -25 < y < 75:
+            LIGHTS.append((x, y, z))
+
+
+def timber_out(x, y):
+    # How far out from the square, along the trusses either side, (x, y) is
+    # (TIMBER).
+    a, b, h = abs(x - CX), abs(y - CY), TIMBER["hub"]
+    a, b = max(a, b), min(a, b)
+    if a - h >= b:
+        return a - h + (math.sqrt(2) - 1) * b
+    return max(0.0, (a + b - h) / math.sqrt(2))
+
+
+def timber_z(x, y):
+    t = TIMBER["top"]
+    return float(np.interp(timber_out(x, y), [q[0] for q in t], [q[1] for q in t]))
+
+
+def build_timber():
+    T, W, CL = TIMBER, "woodDark", SPEC.get("ROOF_MAT", "ceiling")
+    h, foot, pan = T["hub"], T["foot"], T["panel"]
+    (cw, ch), (ww, wh) = T["chord"], T["web"]
+    top = lambda s: float(np.interp(s, [q[0] for q in T["top"]], [q[1] for q in T["top"]]))
+    r2 = math.sqrt(0.5)
+    # The trusses round the middle in turn: where each starts, the way it goes,
+    # how far. (The square's four corners, a corner's three one after another.)
+    side, diag, end = T["arms"]
+    arms = []
+    for k in range(4):
+        c, s_ = (1, 0, -1, 0)[k], (0, 1, 0, -1)[k]
+        for t, ln in ((-1, diag), (0, side if k % 2 else end), (1, diag)):
+            d = (c, s_) if not t else ((c - t * s_) * r2, (s_ + t * c) * r2)
+            arms.append(((CX + h * c, CY + h * s_), d, ln))
+    at_ = lambda a, s, z: (a[0][0] + a[1][0] * s, a[0][1] + a[1][1] * s, z)
+    under = ch * 0.4 + 0.1  # (an upper chord's middle, under the deck)
+    # The square: its two chords along each side, a post at each corner.
+    for k in range(4):
+        a, b = arms[3 * k][0], arms[(3 * k + 3) % 12][0]
+        beam(W, (*a, foot), (*b, foot), cw, ch)
+        beam(W, (*a, top(0) - under), (*b, top(0) - under), cw, ch)
+        beam(W, (*a, foot), (*a, top(0) - under), cw, cw)
+    for a in arms:
+        ln = a[2]
+        beam(W, at_(a, 0, foot), at_(a, ln, foot), cw, ch, step=pan)
+        ks = [q[0] for q in T["top"] if 0 < q[0] < ln]
+        cuts = sorted({0.0, ln, *ks})
+        for s0, s1 in zip(cuts, cuts[1:]):
+            beam(W, at_(a, s0, top(s0) - under), at_(a, s1, top(s1) - under), cw, ch * 0.8, step=pan)
+        # Its web: a post at each panel's end, two diagonals up from the posts'
+        # feet to the middle between them.
+        n = int(ln / pan)
+        for k in range(1, n + 1):
+            beam(W, at_(a, pan * k, foot), at_(a, pan * k, top(pan * k) - under), ww, wh)
+        for k in range(n + 1):
+            m = pan * (k + 0.5)
+            for s0 in (pan * k, pan * (k + 1)):
+                if m < ln and s0 < ln and top(m) - foot > ch * 1.6:
+                    beam(W, at_(a, s0, foot + ch * 0.3), at_(a, m, top(m) - under), ww, wh)
+    # The beams round it, from post to post; the thin ones out between them
+    # under the deck; the deck, a piece to each stretch of them.
+    rings = [0.0, *(pan * k for k in range(1, int(max(a[2] for a in arms) / pan) + 1))]
+    outline = [(CX + sx * x, CY + sy * y) for sx, sy, o in ((1, 1, 1), (-1, 1, -1), (-1, -1, 1), (1, -1, -1)) for x, y in (T["edge"][::-1] if o > 0 else T["edge"])]
+    ang = lambda p: math.atan2(p[1] - CY, p[0] - CX) % (2 * math.pi)
+    # (The ends' arm is the first by its angle: the outline round from there.)
+    outline = sorted({(round(x, 4), round(y, 4)) for x, y in outline}, key=ang)
+    np_ = T["purlins"]
+    for i, a in enumerate(arms):
+        b = arms[(i + 1) % 12]
+        for s in rings[1:]:
+            if s < min(a[2], b[2]) - 1.0:
+                beam(W, at_(a, s, top(s) - under * 0.8), at_(b, s, top(s) - under * 0.8), ww * 1.1, wh * 1.1, step=22.0)
+        last = max(s for s in rings if s < min(a[2], b[2]))
+        mix = lambda s, f: tuple(p + (q - p) * f for p, q in zip(at_(a, s, top(s)), at_(b, s, top(s))))
+        same = a[0] == b[0]
+        for s0, s1 in zip(rings, rings[1:]):
+            if s1 > last:
+                break
+            for f0, f1 in zip(range(np_), range(1, np_ + 1)):
+                q = [mix(s0, f0 / np_), mix(s0, f1 / np_), mix(s1, f1 / np_), mix(s1, f0 / np_)]
+                if same and s0 == 0.0:
+                    q = q[1:]
+                face(CL, q, (0, 0, -1))
+            for f in range(1, np_):
+                p, q = mix(s0, f / np_), mix(s1, f / np_)
+                beam(W, (*p[:2], p[2] - 0.3), (*q[:2], q[2] - 0.3), 0.35, 0.6)
+        # (Out to the walls.)
+        ta, tb = ang(at_(a, a[2], 0)), ang(at_(b, b[2], 0))
+        turn = (tb - ta) % (2 * math.pi)
+        # (Whose arm ends short of its walls' corner goes on to the outline.)
+        mids = [p for p in outline if 1e-3 < (ang(p) - ta) % (2 * math.pi) < turn - 1e-3]
+        e = [at_(a, a[2], 0)[:2], *mids, at_(b, b[2], 0)[:2]]
+        rim = [(*p, timber_z(*p)) for p in e]
+        n = len(rim) - 1
+        for j in range(n):
+            # (Not flat, these: in two, or its middle is off it - see
+            # face_the_floor.)
+            q = [mix(last, j / n), mix(last, (j + 1) / n), rim[j + 1], rim[j]]
+            face(CL, q[:3], (0, 0, -1))
+            face(CL, [q[0], *q[2:]], (0, 0, -1))
+    # The square's own deck, flat.
+    q = [(*arms[3 * k][0], top(0)) for k in range(4)]
+    for k in range(4):
+        face(CL, [q[k], q[(k + 1) % 4], (CX, CY, top(0))], (0, 0, -1))
+    turned = [(sx, sy) for sx in (1, -1) for sy in (1, -1)]
+    # The shallow trusses along the walls, up to the deck.
+    for (xa, ya), (xb, yb) in T.get("rim", ()):
+        for sx, sy in turned:
+            p, q = (CX + sx * xa, CY + sy * ya), (CX + sx * xb, CY + sy * yb)
+            n = max(1, int(round(math.dist(p, q) / 7.0)))
+            pt = lambda i: (p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n)
+            beam(W, (*p, foot - 0.6), (*q, foot - 0.6), 0.7, 1.2, step=pan)
+            for i in range(n):
+                a, b = pt(i), pt(i + 1)
+                za, zb = (foot - 0.4, timber_z(*b) - 0.3) if i % 2 else (timber_z(*a) - 0.3, foot - 0.4)
+                beam(W, (*a, za), (*b, zb), 0.5, 0.7)
+    if T.get("duct"):
+        z, r, pts = T["duct"]
+        run = [*pts, *((x, -y) for x, y in pts[::-1])]
+        run += [(-x, y) for x, y in run[::-1]]
+        for a, b in zip(run, run[1:] + run[:1]):
+            if a != b:
+                # (On a little past each bend, or it gapes there.)
+                k = 0.42 * r / math.dist(a, b)
+                (ax, ay), (bx, by) = ((p[0] + (p[0] - q[0]) * k, p[1] + (p[1] - q[1]) * k) for p, q in ((a, b), (b, a)))
+                pipe("pilaster", (CX + ax, CY + ay, z), (CX + bx, CY + by, z), r, 8, step=pan)
+    # The speakers in their cases.
+    for x, y, z, way_, w, hh, d in T.get("cases", ()):
+        t = math.radians(way_)
+        ax = (math.cos(t), math.sin(t), 0)
+        for sx in {1, -1} if x else {1}:
+            for sy in {1, -1} if y else {1}:
+                f = (ax[0] * sx, ax[1] * sy, 0)
+                c = (CX + sx * x, CY + sy * y, z)
+                box("pilaster", c, (f, (-f[1], f[0], 0), (0, 0, 1)), (d / 2, w / 2, hh / 2))
+                m = (c[0] + f[0] * (d / 2 + 0.02), c[1] + f[1] * (d / 2 + 0.02))
+                face("black", [(m[0] - f[1] * u, m[1] + f[0] * u, z + v) for u, v in ((-w * 0.42, -hh * 0.42), (w * 0.42, -hh * 0.42), (w * 0.42, hh * 0.42), (-w * 0.42, hh * 0.42))], f)
+                pipe("steel", (c[0], c[1], z + hh / 2), (c[0], c[1], timber_z(c[0], c[1])), 0.06, 4)
+    # The lamps.
+    for x, y in T["lamps"]:
+        for sx in {1, -1} if x else {1}:
+            for sy in {1, -1} if y else {1}:
+                PENDANTS.append((CX + sx * x, CY + sy * y, T["lampZ"]))
+    hang_lamps(timber_z, "steel")
+    print("timber: trusses", len(arms), "lamps", len(PENDANTS))
+
+
 if DOME:
     _edge = run_at(DEDGE)
     NCAB = DM["cables"]
@@ -3092,6 +3303,10 @@ elif FAN:
     BATTEN_Z = FAN["banners"]
     ROOF_ANCHOR = BATTEN_Z + 15.8
     pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
+elif ROOF == "timber":
+    TRUSS_X, CW_LEGS, LIGHTS = [], [], []
+    build_timber()
+    hang_banners(lambda x, y: TIMBER["foot"])
 elif ROOF == "frames":
     # The deck: the ceiling's boards (ROOF_MAT), in squares.
     RG = 20.0
@@ -3140,16 +3355,7 @@ elif ROOF == "frames":
             x = xa + (xb - xa) * (k + 0.5) / n
             for y in np.arange(_yw0 + 8.0, _yw1 - 4.0, 13.0):
                 PENDANTS.append((x, float(y), _zl))
-    for x, y, z in PENDANTS:
-        pipe("steel", (x, y, z + 1.3), (x, y, ZROOF - 0.05), 0.05, 4)
-        for k in range(8):
-            a0, a1 = 2 * math.pi * k / 8, 2 * math.pi * (k + 1) / 8
-            o0, o1 = (math.cos(a0), math.sin(a0)), (math.cos(a1), math.sin(a1))
-            # The dome: wide at its mouth, to the stem; its mouth lit.
-            face("cream", [(x + o0[0] * 1.1, y + o0[1] * 1.1, z), (x + o1[0] * 1.1, y + o1[1] * 1.1, z), (x + o1[0] * 0.35, y + o1[1] * 0.35, z + 1.3), (x + o0[0] * 0.35, y + o0[1] * 0.35, z + 1.3)], ((o0[0] + o1[0]), (o0[1] + o1[1]), 0.6))
-        face("fixture", [(x + math.cos(2 * math.pi * k / 8) * 0.9, y + math.sin(2 * math.pi * k / 8) * 0.9, z + 0.05) for k in range(8)], (0, 0, -1))
-        if -30 < x < COURT_W + 30 and -25 < y < 75:
-            LIGHTS.append((x, y, z))
+    hang_lamps(lambda x, y: ZROOF - 0.05, "cream")
     print("frames", len(FRAME_X), "lamps", len(PENDANTS), "over the court", len(LIGHTS))
     # The banners' pipe (see bannerData.ts), ten feet over CATWALK_Z - the
     # game hangs them from there.
@@ -3664,34 +3870,7 @@ elif not SHELL:
             box("black", at_(t, 0.0, -1.5), ((dx, dy, 0), (-dy, dx, 0), (0, 0, 1)), (0.45, 0.45, 1.3))
         for t in (ln * 0.2, ln * 0.8):
             pipe("steel", at_(t, 0.0, 2.2), (*at_(t, 0.0, 0.0)[:2], HANG(*at_(t, 0.0, 0.0)[:2])), 0.06, 4)
-    # The banners' pipe (see bannerData.ts: the banners hang from it over the
-    # far side's upper deck), clamped under the bottom chords it crosses.
-    BAN_Y = Y0 - (BANNERS_BACK or DBU + 18)
-    BATTEN_Z = min(ZROOF - 15.8, CZ + 10.0)
-    if BANNERS_ROUND:
-        _half = (BANNERS_LONG / 2 + 1) / BANNERS_ROUND
-        for sd in (-1, 1):
-            _mid = COURT_W / 2 + sd * (abs(BANNERS_END - COURT_W / 2) - BANNERS_ROUND)
-            _pts = [(_mid + sd * BANNERS_ROUND * math.cos(t), (Y0 + Y1) / 2 + BANNERS_ROUND * math.sin(t)) for t in np.linspace(-_half, _half, 19)]
-            for i, (a, b) in enumerate(zip(_pts, _pts[1:])):
-                pipe("steel", (*a, BANNERS_END_Z), (*b, BANNERS_END_Z), 0.2, 6)
-                if i % 3 == 1:
-                    pipe("steel", (*a, BANNERS_END_Z), (*a, HANG(*a)), 0.06, 4)
-    for end_x, end_z in ((BANNERS_END, BANNERS_END_Z or BATTEN_Z), (BANNERS_NEXT, BANNERS_NEXT_Z or BANNERS_END_Z or BATTEN_Z)):
-        if not end_x or BANNERS_ROUND:
-            continue
-        y0, y1 = (Y0 + Y1 - BANNERS_LONG) / 2 - 1, (Y0 + Y1 + BANNERS_LONG) / 2 + 1
-        pipe("steel", (end_x, y0, end_z), (end_x, y1, end_z), 0.2, 8, step=12)
-        for y in np.linspace(y0 + 1, y1 - 1, 7):
-            pipe("steel", (end_x, y, end_z), (end_x, y, HANG(end_x, y)), 0.06, 4)
-    if (not BANNERS_END or BANNERS_END_Z) and not BANNERS_ROUND:
-        far_z = BANNERS_Z or BATTEN_Z
-        # (And one like it over the near side: BANNERS_NEAR.)
-        for by in (BAN_Y, Y0 + Y1 - BAN_Y)[: 2 if BANNERS_NEAR else 1]:
-            pipe("steel", (COURT_W / 2 - 76, by, far_z), (COURT_W / 2 + 76, by, far_z), 0.2, 8, step=12)
-            for x in TRUSS_X:
-                if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
-                    pipe("steel", (x, by, far_z), (x, by, HANG(x, by)), 0.06, 4)
+    hang_banners(HANG)
 
 
 if SHELL:
@@ -3846,9 +4025,10 @@ if SHELL:
     ]:
         speaker(x + fx * 0.3, y + fy * 0.3, CZ - 1.0, fx, fy, hang=SHELL["disc"])
 
-def text_polys(body, size):
+def text_polys(body, size, bold=0.0, lean=0.0, fine=None):
     """`body` set in Blender's own font: its letters as triangles (x, y),
-    the middle of it at 0."""
+    the middle of it at 0. (bold: each letter's edge so far out; lean: how
+    far over it leans; fine: how many pieces a curve is in.)"""
     import bmesh
 
     cu = bpy.data.curves.new("t", "FONT")
@@ -3856,6 +4036,9 @@ def text_polys(body, size):
     cu.size = size
     cu.align_x = "CENTER"
     cu.align_y = "CENTER"
+    cu.offset, cu.shear = bold, lean
+    if fine:
+        cu.resolution_u = fine
     ob = bpy.data.objects.new("t", cu)
     scene.collection.objects.link(ob)
     dg = bpy.context.evaluated_depsgraph_get()
@@ -3897,6 +4080,23 @@ def exit_sign(x, y, z, fx, fy):
 
 for e in EXITS:
     exit_sign(*e)
+# (LETTERS: words standing on a wall - Pacific's, a school's own copy only:
+# text, at (its middle), facing (the way it is read from), w, h, mat, bold,
+# lean; edge: (material, how much bolder), another behind them that shows round
+# them.)
+for lt in SPEC.get("LETTERS", ()):
+    f = Vector((*lt["facing"], 0)).normalized()
+    r = Vector((f.y, -f.x, 0))
+    c, b0 = Vector(lt["at"]), lt.get("bold", 0.03)
+    size = None
+    for mat, b, off in ((lt["mat"], b0, 0.28), *([(lt["edge"][0], b0 + lt["edge"][1], 0.16)] if lt.get("edge") else [])):
+        tr = text_polys(lt["text"], 1.0, b, lt.get("lean", 0.0), 2)
+        if not size:
+            xs, ys = [p[0] for t in tr for p in t], [p[1] for t in tr for p in t]
+            size = lt["w"] / (max(xs) - min(xs)), lt["h"] / (max(ys) - min(ys)), (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
+        kx, ky, mx, my = size
+        for t in tr:
+            face(mat, [c + f * off + r * ((px - mx) * kx) + Vector((0, 0, (py - my) * ky)) for px, py in t], f)
 for x, y, z, fx, fy in TVS:
     # A TV under the concourse's ceiling: its dark case, its lit face.
     f = Vector((fx, fy, 0)).normalized()
@@ -4211,7 +4411,7 @@ def add_area(name, at, size, power, color=(1, 0.95, 0.88), aim=None):
 
 
 COURT_POWER = float(os.environ.get("COURT_POWER", "90000"))
-if ROOF == "frames":
+if PENDANTS:
     # (Each lamp straight down, a wide cone; the ones out over the stands
     # dimmer - their light is the house's.)
     LAMP = float(os.environ.get("LAMP_POWER", str(SPEC.get("LAMP_POWER", 20000))))
@@ -4256,7 +4456,7 @@ for (cx, cy, sx, sy) in [
         cx, cy = DOME_C[0] + (cx - DOME_C[0]) * 0.72, DOME_C[1] + (cy - DOME_C[1]) * 0.72
         add_area("houseUp", (cx, cy, dome_z(cx, cy) - 5), (sx * 0.8, sy * 0.8), 160000 * HOUSE)
         continue
-    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else (wheel_z(cx, cy, "foot") - 4) if WHEEL else ZROOF - 8), (sx, sy), 160000 * HOUSE)
+    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else (wheel_z(cx, cy, "foot") - 4) if WHEEL else (timber_z(cx, cy) - 5) if TIMBER else ZROOF - 8), (sx, sy), 160000 * HOUSE)
 # (Under a dome, the light trusses' lamps out over the stands.)
 TRUSS_LAMP = float(os.environ.get("TRUSS_LAMP", "9000"))
 for i, (x, y, z, aim) in enumerate(RIB_LAMPS):

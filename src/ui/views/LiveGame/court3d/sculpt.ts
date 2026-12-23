@@ -612,41 +612,34 @@ const backWidth = (cut: Cut, d: number) =>
 // streaks down him, 2026-12-05.) Mirrored in sculptGl.ts neckDist.
 const apartFrom = (a: number, b: number) =>
 	a <= 0 || b <= 0 ? 0 : (a * b) / Math.sqrt(a * a + b * b);
+// (Out past its top corner and down past the foot of it, the edge as if it
+// went on as it came there: all of its trim's outer line one curve, or two
+// straight ones to a point under a V. As far as from the corner or the foot
+// itself, as it was, the two ways of telling met in a step: a notch in a
+// round collar's trim either side of its foot and by each shoulder, a knob
+// under a V's point - 2026-12-23.)
 export const neckDist = (cut: Cut, aS: number, d: number, toFront: number) => {
 	const W = cut.neckIn;
-	if (aS >= W) {
-		// (Beside it: as far as across to it, or to its corner on his
-		// shoulder - and over the tops of his shoulders, as far as from
-		// the line up and out from that corner as steep as NECK_RISE.)
-		const wd =
-			d <= 0
-				? W
-				: backWidth(cut, d) +
-					(frontWidth(cut, d) - backWidth(cut, d)) * toFront;
-		const rise = (NECK_RISE * (aS - W) + d) / Math.hypot(1, NECK_RISE);
-		const beside = Math.min(aS - wd, Math.hypot(aS - W, Math.max(0, d)));
-		return d < 0
-			? rise
-			: aS - W > NECK_RISE * d
-				? Math.min(beside, rise)
-				: beside;
-	}
-	const drop =
-		backDrop(cut, aS) + (frontDrop(cut, aS) - backDrop(cut, aS)) * toFront;
-	const wd =
-		d <= 0
-			? W
-			: backWidth(cut, d) + (frontWidth(cut, d) - backWidth(cut, d)) * toFront;
-	if (d < drop) {
-		return -apartFrom(drop - d, Math.max(0, wd - aS));
+	const dropAt = (at: number) =>
+		backDrop(cut, at) + (frontDrop(cut, at) - backDrop(cut, at)) * toFront;
+	const widthAt = (at: number) =>
+		backWidth(cut, at) + (frontWidth(cut, at) - backWidth(cut, at)) * toFront;
+	if (aS >= W && d < 0) {
+		// (Over the tops of his shoulders, as far as from the line up and out
+		// from its corner there as steep as NECK_RISE.)
+		return (NECK_RISE * (aS - W) + d) / Math.hypot(1, NECK_RISE);
 	}
 	const deepest =
 		cut.backAt + (Math.max(cut.vAt, cut.neckPoint) - cut.backAt) * toFront;
-	if (d >= deepest || wd <= 0) {
-		// (Under the foot of it.)
-		return Math.min(d - drop, Math.hypot(aS, Math.max(0, d - deepest)));
+	const drop = aS < W ? dropAt(aS) : -dropAt(Math.max(0, 2 * W - aS));
+	const wd = d < deepest ? widthAt(d) : -widthAt(2 * deepest - d);
+	if (d < drop) {
+		return -apartFrom(drop - d, wd - aS);
 	}
-	return apartFrom(d - drop, Math.max(0, aS - wd));
+	const beside = apartFrom(d - drop, aS - wd);
+	return aS - W > NECK_RISE * d
+		? Math.min(beside, (NECK_RISE * (aS - W) + d) / Math.hypot(1, NECK_RISE))
+		: beside;
 };
 // Its front and its back met at the sides of his neck: how much of its
 // front's cut, F (feet, + in front) across him - from all its back's this

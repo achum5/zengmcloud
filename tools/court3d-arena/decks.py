@@ -133,7 +133,8 @@
 #     ...], ...] (or {"at": those, "way": +1 or -1}: on that side of its
 #     middle alone, +1 to its left as it looks); kinds [(from row, kind),
 #     ...]; side: its sides' material; mid: half as wide as the walk left
-#     open through the middle of it.
+#     open through the middle of it; lean: its middle goes so many feet to the
+#     side for each one back.
 #   ports (on flats): a way in behind rows that stop short of it, a building
 #     of its own between the stairs - pale blocks each side of an opening, a
 #     beam over it (Target Center's): at, only; D (its floor's front, its
@@ -170,6 +171,8 @@
 #     top [(mat, r), ...] its top, one ring in another.
 #   lamps: a lamp at stations (a bar's, a wall lit from in front): at, D, z,
 #     lit (its share of a suite's).
+#   For all of it: railMat, railTop (its rails), stepLights: False, none on
+#     its steps, aisleW, bends.
 import math
 import random
 
@@ -195,6 +198,9 @@ def build(k, spec):
     AW = spec.get("aisleW", 3.6)
     # (Its rails: the roof's steel, unless another - railMat.)
     RAILS = spec.get("railMat", "steel")
+    # (Their top bar another's, a plank so wide and deep - railTop: (material,
+    # w, h).)
+    RAIL_TOP = spec.get("railTop")
     seats, exits, lamps, portal_lamps = [], [], [], []
     d_ = lambda D: D - SB
 
@@ -1059,6 +1065,8 @@ def build(k, spec):
         band(step, us, d_(dm), zm, d_(D1), zm)
         band(riser, us, d_(dm), z0, d_(dm), zm)
         band(riser, us, d_(D1) - 0.06, zm, d_(D1) - 0.06, z1 + 0.1)
+        if spec.get("stepLights") is False:
+            return
         hl = feet_to_u(u, d_(dm), 0.2)
         band("stepLight", [u - hl, u + hl], d_(dm) - 0.02, z0 + 0.05, d_(dm) - 0.02, z0 + 0.25)
 
@@ -1066,7 +1074,10 @@ def build(k, spec):
         pts = [P(u, d_(D), 0) for u in us]
         for zz in (z + h, z + h * 0.5):
             for a, b in zip(pts, pts[1:]):
-                pipe(mat, (a[0], a[1], zz), (b[0], b[1], zz), 0.07, 4)
+                if RAIL_TOP and zz == z + h:
+                    k["beam"](RAIL_TOP[0], (a[0], a[1], zz), (b[0], b[1], zz), *RAIL_TOP[1:])
+                else:
+                    pipe(mat, (a[0], a[1], zz), (b[0], b[1], zz), 0.07, 4)
         gone = post
         for i, p in enumerate(pts):
             if i:
@@ -1520,7 +1531,8 @@ def build(k, spec):
         pn = bl.get("panel")
         top, front = bl.get("mats", ("tread", "riser"))
         if bl.get("bent"):
-            bent(bl, bl["bent"], q3, (fx, fy), (ax, ay))
+            ln = bl["bent"].get("lean", 0.0)
+            bent(bl, bl["bent"], lambda a, b, z: q3(a + ln * b, b, z), (fx, fy), (ax, ay))
             return
         if bl.get("within"):
             within(bl, q3, w, rows, pitch, z0, rise, cuts, (fx, fy), (ax, ay))
