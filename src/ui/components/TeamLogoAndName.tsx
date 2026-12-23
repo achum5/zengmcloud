@@ -1,4 +1,4 @@
-import { TeamLogoInline } from "./TeamLogoInline.tsx";
+import { LogoLink } from "./LogoLink.tsx";
 
 type Team = {
 	seasonAttrs: {
@@ -23,23 +23,19 @@ const TeamLogoAndName = ({
 	noLogo?: boolean;
 }) => {
 	return (
-		<div className="d-flex align-items-center gap-1">
-			{!noLogo ? (
-				<TeamLogoInline
-					imgURL={t.seasonAttrs.imgURL}
-					imgURLSmall={t.seasonAttrs.imgURLSmall}
-				/>
-			) : null}
-			<div>
-				<a href={url}>
-					<span className={noAbbrev ? "" : "d-none d-sm-inline"}>
-						{t.seasonAttrs.region} {t.seasonAttrs.name}
-					</span>
-					<span className={noAbbrev ? "d-none" : "d-sm-none"}>
-						{t.seasonAttrs.abbrev}
-					</span>
-				</a>
-			</div>
+		<div className="d-flex align-items-center">
+			<LogoLink
+				href={url}
+				imgURL={noLogo ? undefined : t.seasonAttrs.imgURL}
+				imgURLSmall={noLogo ? undefined : t.seasonAttrs.imgURLSmall}
+			>
+				<span className={noAbbrev ? "" : "d-none d-sm-inline"}>
+					{t.seasonAttrs.region} {t.seasonAttrs.name}
+				</span>
+				<span className={noAbbrev ? "d-none" : "d-sm-none"}>
+					{t.seasonAttrs.abbrev}
+				</span>
+			</LogoLink>
 		</div>
 	);
 };

@@ -1,4 +1,4 @@
-import { coarseHere } from "./here.ts";
+import { besideHere, coarseHere } from "./here.ts";
 import {
 	detailCardReading,
 	detailCardSlow,
@@ -42,7 +42,7 @@ import {
 	sizeCard,
 } from "./resolution.ts";
 import { frameTold, makeFrameLine } from "./frameLine.ts";
-import { FAST, lateNow, makePace } from "./pace.ts";
+import { FAST, lateNow, makeEvenPace, makePace } from "./pace.ts";
 import { joinPoseBeat, makeShown } from "./poseBeat.ts";
 import { makeScreenBeat, USUAL_BEAT_MS } from "./screenBeat.ts";
 import { makeFarm } from "./farm.ts";
@@ -424,9 +424,9 @@ const STRIDES_HELD_MS = 30;
 const SEAM_AHEAD_MS = 3000;
 // (Held no longer, once the reel has not asked in this long - ms.)
 const CUT_HELD_ASKED_MS = 250;
-// A frame worked out ahead (see tick): for the next, about this long on
-// (ms) - and not drawn if it comes this much later than that.
-const FRAME_MS = 1000 / 60;
+// A frame worked out ahead (see tick): for the next, a frame's time on at
+// the pace it is drawn (see pace.ts) - and not drawn if it comes this much
+// later than that (ms).
 const AHEAD_STALE_MS = 250;
 // (How often the page's thread is looked in on between frames - see
 // `other` in the frame loop.)
@@ -1060,11 +1060,15 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	let shownTl: CourtTimeline | undefined;
 	// How often it is drawn (see pace.ts) - and whether this frame says
 	// anything about how fast the device draws (not held back, paused).
-	const pacing = makePace(performance.now() + 1500, touch);
+	const pacing = besideHere()
+		? makeEvenPace(performance.now() + 1500)
+		: makePace(performance.now() + 1500, touch);
+	const frameMs = () => 1000 / pacing.fps;
+	let paceTold: number = pacing.fps;
 	const beat = makeScreenBeat();
 	// (Drawn on the card, a test: at 60 whatever, for the readout to say
 	// whether it keeps up.)
-	pacing.fixed = gpu !== undefined;
+	pacing.fixed = gpu !== undefined && !pacing.even;
 	// The size the canvas is laid on the page at (CSS px) - by the page as
 	// it is told, a picture drawn off it.
 	const laid = { w: 0, h: 0 };
@@ -1879,7 +1883,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				(t) =>
 					gameAt(
 						t,
-						t === at ? now : now + (how.apart ? 2 : 1) * FRAME_MS,
+						t === at ? now : now + (how.apart ? 2 : 1) * frameMs(),
 						fewer,
 					),
 			);
@@ -2912,7 +2916,16 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			const step = benchStep();
 			lag = 0;
 			if (draw && !still && !step) {
-				frameTold(tally, now, a, 1000 / pacing.fps);
+				frameTold(tally, now, a, frameMs());
+			}
+			pacing.before = a?.spent;
+			if (pacing.fps !== paceTold) {
+				paceTold = pacing.fps;
+				logLine(
+					paceTold === FAST
+						? "back to 60 frames a second"
+						: `an even ${paceTold} frames a second: ${Math.round(100 * (pacing.even?.late ?? 0))}% of them late at 60`,
+				);
 			}
 			if (!draw || !gpu || (step && !step.ahead)) {
 				tick(now, draw, still);
@@ -2932,7 +2945,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				// (Not over the page out of sight: no slow frame then - see
 				// meter.ts.)
 				missed =
-					(a || unbegun) && !awayIn(a ? a.at - FRAME_MS : aheadAsked, now)
+					(a || unbegun) && !awayIn(a ? a.at - frameMs() : aheadAsked, now)
 						? {
 								ahead: a?.spent ?? 0,
 								...(a?.parts
@@ -2948,7 +2961,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				tick(now, draw, still);
 				missed = undefined;
 			}
-			const next = now + FRAME_MS - lag;
+			const next = now + frameMs() - lag;
 			// (Under test, in the frame itself: what the card is to draw
 			// sent on its way first.)
 			if (step?.flush) {

@@ -180,7 +180,7 @@ export const ToWatch = ({
 			<div className="lh-gc-team-players">
 				<div className="lh-gc-leader">
 					<a
-						className="lh-gc-player"
+						className="lh-gc-player lift-link"
 						href={helpers.leagueUrl(["player", p.pid])}
 					>
 						<Face pid={p.pid} season={season} />

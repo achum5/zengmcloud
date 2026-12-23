@@ -16,6 +16,62 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2039,
+		date: "2026-12-23",
+		text: "3D games: players moving slowly step like real ones. A longer step takes longer, as NBA players' do on film, where a foot used to be snatched into place, walking, turning on the spot or pulling up.",
+	},
+	{
+		n: 2038,
+		date: "2026-12-23",
+		text: "Every NBA team's current home and away uniform in 3D games is redrawn to match the real one: side stripes, waistbands, hems, collars, team names, the real shape and place of the numbers front and back, and the league's logo at the back of the neck. Phoenix's sunburst and Washington's bands are the ones they really wear.",
+	},
+	{
+		n: 2037,
+		date: "2026-12-23",
+		text: "The menus along the top (NBA, Team, Players and the rest) now go away as soon as the window is too narrow for them, instead of squeezing out the date and the season. They're all in the side menu.",
+	},
+	{
+		n: 2036,
+		date: "2026-12-23",
+		text: "Watching several live 3D games at once on a computer: each game now runs on its own, so they no longer hold each other up and stutter together. If your computer can't keep every game at 60 frames a second, a game settles at an even 30 until it can. This is for Chrome and Edge on a computer; phones are as they were.",
+	},
+	{
+		n: 2035,
+		date: "2026-12-23",
+		text: "Point at a team, a player or a game card and it now comes slightly off the screen toward you: a touch bigger where it is, with a soft shadow under it. It no longer slides up the page.",
+	},
+	{
+		n: 2034,
+		date: "2026-12-23",
+		text: "Today's Daily Schedule keeps to its own level's live games: with college on, only college games play at the top and are in the list, and on the pro side only pro games.",
+	},
+	{
+		n: 2033,
+		date: "2026-12-23",
+		text: "3D faces: new expressions (taken back out).",
+		quiet: true,
+	},
+	{
+		n: 2032,
+		date: "2026-12-23",
+		text: "3D games: when a player goes from one way of moving into another, a slide into a backpedal or a contest into a run, his feet step over at a real pace. A foot used to flick across in a blink about twenty times a game.",
+	},
+	{
+		n: 2031,
+		date: "2026-12-23",
+		text: "Headlines on the Dashboard and in the News Feed take up less room: each one is only as tall as its words, so an injury is half the height it was, and nothing is cut off with dots any more.",
+	},
+	{
+		n: 2030,
+		date: "2026-12-23",
+		text: "In the second half of 3D games, players with the ball no longer turn their back to the play and stand there dribbling at the wrong basket.",
+	},
+	{
+		n: 2029,
+		date: "2026-12-23",
+		text: "A team's logo and its name are now one button that lifts together when you point at it, instead of a line under the name, and so are a player's face and name. That goes for the top of every game's page, standings, schedules, playoffs, rosters and everywhere else on the site.",
+	},
+	{
 		n: 2028,
 		date: "2026-12-23",
 		text: "3D faces: players have real jaws and chins. They no longer cave in from the cheeks to a tiny chin: every head's jaw is as wide as real NBA players' are, and each player still has his own, from narrow to square.",

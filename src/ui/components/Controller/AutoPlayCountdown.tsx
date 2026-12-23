@@ -230,7 +230,7 @@ const AutoPlayCountdown = () => {
 				{" · "}
 			</span>
 			<a
-				className="text-warning text-decoration-none"
+				className="auto-play-timer text-warning text-decoration-none"
 				href={helpers.leagueUrl(["auto_play_schedule"])}
 				title="Auto Play Scheduler"
 			>
