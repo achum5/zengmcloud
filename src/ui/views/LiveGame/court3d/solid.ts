@@ -53,7 +53,7 @@
 // post or a screen has them.
 
 import { legsOf, liesOut } from "./balance.ts";
-import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
+import type { Act, BallSeg, CourtTimeline, Nudge, Track } from "./director.ts";
 import type { Pt, Pt3 } from "./geometry.ts";
 import {
 	BALL_R,
@@ -684,6 +684,33 @@ export const keepBodiesSolid = (
 	};
 	let steps = 0;
 	const touched = new Set<Track>();
+	// The steps aside each man has been given here, and how far all of them
+	// he would be on his way over for, or back from, at once with one of `len`
+	// from t0 to t1 take him, it and all.
+	const asides = new Map<Track, (Nudge & { ramp: number })[]>();
+	const rampFor = (len: number) =>
+		Math.max(ASIDE_LEAST, (1.5 * len * 1000) / ASIDE_FTPS);
+	const withHis = (
+		tr: Track | undefined,
+		len: number,
+		t0: number,
+		t1: number,
+	): number => {
+		if (!tr || len <= 0) {
+			return 0;
+		}
+		const r = rampFor(len);
+		let all = len;
+		for (const o of asides.get(tr) ?? []) {
+			// (Both of them going over, or back, at some moment.)
+			const both = (a: number, b: number) =>
+				(o.t0 < b && o.t0 + o.ramp > a) || (o.t1 - o.ramp < b && o.t1 > a);
+			if (both(t0 - r, t0) || both(t1, t1 + r)) {
+				all += Math.hypot(o.dx, o.dy);
+			}
+		}
+		return all;
+	};
 	// (The first go looks at everybody everywhere; each after it only at the
 	// men just stepped aside, where they were.)
 	let moved: Uint8Array | undefined;
@@ -849,7 +876,23 @@ export const keepBodiesSolid = (
 			// halfway each.
 			const shareA = r.wa === r.wb ? 0.5 : r.wa < r.wb ? 1 : 0;
 			const len = r.most;
-			const ramp = Math.max(ASIDE_LEAST, (1.5 * len * 1000) / ASIDE_FTPS);
+			// (All a man is being stepped aside just then, this on top, at no
+			// more than ASIDE_FTPS - not each of them at it: round a man down on
+			// the floor and the men round him he was off five ways in a quarter
+			// of a second, over at 20 ft/s and more on top of his run.)
+			// (As slow as that as the part's start leaves room for.)
+			const ramp = Math.max(
+				rampFor(len),
+				Math.min(
+					r.t0 - from,
+					rampFor(
+						Math.max(
+							withHis(r.a, shareA * len, r.t0, r.t1),
+							withHis(r.b, (1 - shareA) * len, r.t0, r.t1),
+						),
+					),
+				),
+			);
 			const n0 = r.t0 - ramp;
 			const n1 = r.t1 + ramp;
 			// (Not back into a part of the game staged already.)
@@ -868,6 +911,24 @@ export const keepBodiesSolid = (
 				const dx = sx * len * share;
 				const dy = sy * len * share;
 				const list = (tr.nudges ??= []);
+				const i = index.get(tr)!;
+				const anew = (a: number, b: number) => {
+					const s0 = Math.max(0, Math.floor((a - t0) / BODY_STEP));
+					const s1 = Math.min(n, Math.ceil((b - t0) / BODY_STEP) + 1);
+					nowWhere.fill(1, s0, s1);
+					again.push([i, s0, s1]);
+				};
+				// (Those he was on already, going over with this: as slowly.)
+				const his = asides.get(tr) ?? [];
+				for (const o of his) {
+					const more = ramp - o.ramp;
+					if (more > 0 && o.t0 < n1 && o.t1 > n0 && o.t0 - more >= from) {
+						o.t0 -= more;
+						o.t1 += more;
+						o.ramp = ramp;
+						anew(o.t0, o.t1);
+					}
+				}
 				// (In pieces no longer than a nudge lasts - each going as the
 				// next comes, so together they hold him over all the way.)
 				let a = n0;
@@ -876,15 +937,16 @@ export const keepBodiesSolid = (
 					list.push({ t0: a, t1: b + ramp, dx, dy, ramp });
 					a = b;
 				}
-				list.push({ t0: a, t1: n1, dx, dy, ramp });
+				const last = { t0: a, t1: n1, dx, dy, ramp };
+				list.push(last);
+				if (a === n0) {
+					his.push(last);
+					asides.set(tr, his);
+				}
 				touched.add(tr);
 				steps++;
-				const i = index.get(tr)!;
 				nowMoved[i] = 1;
-				const s0 = Math.max(0, Math.floor((n0 - t0) / BODY_STEP));
-				const s1 = Math.min(n, Math.ceil((n1 - t0) / BODY_STEP) + 1);
-				nowWhere.fill(1, s0, s1);
-				again.push([i, s0, s1]);
+				anew(n0, n1);
 			};
 			add(r.a, shareA, ux, uy);
 			add(r.b, 1 - shareA, -ux, -uy);

@@ -30,9 +30,14 @@ import { GameSound } from "../../src/ui/views/LiveGame/court3d/sound/engine.ts";
 	if (keep) {
 		for (const slot of [...bank.keys(), ...bank.reels.keys()]) {
 			const is =
-				keep === "floor"
-					? !stems.crowd!.test(slot) && !stems.music!.test(slot)
-					: (stems[keep] ?? new RegExp(`^${keep}`)).test(slot);
+				keep === "acts"
+					? !stems.crowd!.test(slot) &&
+						!stems.music!.test(slot) &&
+						!stems.voices!.test(slot) &&
+						slot !== "court"
+					: keep === "floor"
+						? !stems.crowd!.test(slot) && !stems.music!.test(slot)
+						: (stems[keep] ?? new RegExp(`^${keep}`)).test(slot);
 			if (!is) {
 				bank.set(slot, []);
 				bank.reels.delete(slot);

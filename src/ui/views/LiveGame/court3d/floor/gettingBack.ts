@@ -51,8 +51,9 @@ export type Backer = {
 	threat: Threat;
 	// Off back from this step on (from the shot).
 	from: number;
-	// What the play has him do on the way, soonest first: by which step, where.
-	due: readonly { k: number; at: Pt }[];
+	// What the play has him do on the way, soonest first: by which step, where
+	// (and going how, if not stood there).
+	due: readonly { k: number; at: Pt; v?: Pt }[];
 	// (Set off for the one due then.)
 	sure?: number;
 	m?: Mover;
@@ -170,7 +171,7 @@ export const backStep = (
 			b.sure = due.k;
 			handTo = {
 				at: due.at,
-				v: { x: 0, y: 0 },
+				v: due.v ?? { x: 0, y: 0 },
 				until,
 				lead: Math.min(lead, COMMIT_MOST),
 				commit: true,

@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { assert, describe, test } from "vitest";
 import { ARENA_BOWLS, BOWL_MATERIALS, parseBowl } from "./bowlData.ts";
+import { LIT_MOST } from "./gpu/courtsidePeople.ts";
 import {
+	downLight,
+	FLOOR_ON_TV,
 	HOUSE_FROM,
 	HOUSE_TO,
 	houseLight,
@@ -36,6 +39,7 @@ describe("how light the stands are", () => {
 	test("every real building's is measured off its own broadcasts", () => {
 		for (const key of Object.keys(ARENA_BOWLS)) {
 			assert.isDefined(STANDS_ON_TV[key], key);
+			assert.isDefined(FLOOR_ON_TV[key], key);
 		}
 	});
 
@@ -51,7 +55,7 @@ describe("how light the stands are", () => {
 	test("San Antonio's and Brooklyn's crowds sit in the dark, Denver's and Phoenix's don't", () => {
 		for (const dark of ["sanantonio", "brooklyn"]) {
 			for (const light of ["denver", "phoenix"]) {
-				assert.isBelow(litAt(dark, 0, 6) * 3, litAt(light, 0, 6));
+				assert.isBelow(litAt(dark, 0, 6) * 2, litAt(light, 0, 6));
 				assert.isBelow(litAt(dark, 6, 12) * 3, litAt(light, 6, 12));
 			}
 		}
@@ -84,5 +88,24 @@ describe("how light the stands are", () => {
 		assert.lengthOf(own, BOWL_MATERIALS.length);
 		assert.equal(own[BOWL_MATERIALS.indexOf("suiteWall")], "true");
 		assert.equal(own[BOWL_MATERIALS.indexOf("concrete")], "false");
+	});
+
+	test("down by the floor each building's own: Golden State's front row in the light, Chicago's not", () => {
+		const all = Object.values(FLOOR_ON_TV).map((tv) => downLight(tv));
+		const seats = all.map((d) => d.seats).sort((a, b) => a - b);
+		// (The middle one's as they were made.)
+		assert.closeTo(seats[seats.length >> 1]!, 1, 0.05);
+		assert.isAbove(
+			downLight(FLOOR_ON_TV.goldenstate).seats,
+			downLight(FLOOR_ON_TV.chicago).seats * 1.5,
+		);
+		for (const { seats, floor } of all) {
+			// (What the card can be told of it: see gpu/courtsidePeople.ts.)
+			assert.isAtMost(seats, LIT_MOST);
+			// (No floor lighter than the white on it: a maple floor's most.)
+			assert.isAtMost(floor ** 2.2 * 0.66, 0.8);
+			assert.isAtLeast(floor, 0.8);
+		}
+		assert.deepEqual(downLight(undefined), { seats: 1, floor: 1 });
 	});
 });

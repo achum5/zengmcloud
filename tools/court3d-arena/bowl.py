@@ -587,6 +587,7 @@ if RIBDOME:
     ZS_ = UZ[-1] + RIBDOME["wall"]
     ZROOF = max(ZS_ + RIBDOME["rise"], SPEC.get("ROOF_MIN", 0.0))
 ROOF_ANCHOR = None
+ROOF_GABLE = SPEC.get("ROOF_GABLE", 0.0)
 # (FAN - Madison Square Garden's: no steel to see - a round ceiling hung over
 # all of the building, its middle center court: panels of wood like a fan's
 # blades, `n` of them, a dark gap between each two and round it at `joints`
@@ -779,7 +780,7 @@ def mat_glass(name, color=(0.6, 0.7, 0.75, 1), strength=0.12):
 APRON = INFO["apron"]
 MATS = {
     "concrete": mat_diffuse("concrete", hexrgb("#3a3b40")),
-    "tread": mat_diffuse("tread", hexrgb("#2b2c31")),
+    "tread": mat_diffuse("tread", hexrgb(SPEC.get("TREAD", "#2b2c31"))),
     "riser": mat_diffuse("riser", hexrgb("#1c1d21")),
     "black": mat_diffuse("black", hexrgb("#0d0e11")),
     "fascia": mat_diffuse("fascia", hexrgb("#15161a")),
@@ -834,7 +835,7 @@ MATS = {
     "concreteL": mat_diffuse("concreteL", hexrgb(SPEC.get("STEPS", "#85827c"))),
     # (For the pictures only - the game colors the seats itself: a
     # building's black sections, see DARK_X.)
-    "seatDark": mat_diffuse("seatDark", hexrgb("#141518"), 0.7),
+    "seatDark": mat_diffuse("seatDark", hexrgb(SPEC.get("SEAT_DARK", "#141518")), 0.7),
     "seatUpper": mat_diffuse("seatUpper", hexrgb(SPEC.get("SEAT_UPPER", "#33414c")), 0.7),
     "seatThird": mat_diffuse("seatThird", hexrgb(SPEC.get("SEAT_THIRD", "#c4610f")), 0.7),
     "seatFourth": mat_diffuse("seatFourth", hexrgb(SPEC.get("SEAT_FOURTH", "#75716c")), 0.7),
@@ -2368,7 +2369,8 @@ for i in range(len(ring)):
 # floor's edge out to the foot of the stands, dark, for the game.
 if SPEC.get("FLOOR_RING"):
     _fe = (-13.0, -12.0, COURT_W + 13.0, 62.0)
-    FR = acc("tread")
+    # (FLOOR_RING: its material, where it isn't the dark one.)
+    FR = acc(SPEC["FLOOR_RING"] if isinstance(SPEC["FLOOR_RING"], str) else "tread")
     _ps = [P(u, 0, 0.0) for u in samples(0, L, 2.0)]
     _q = lambda p: (min(max(p[0], _fe[0]), _fe[2]), min(max(p[1], _fe[1]), _fe[3]), 0.0)
     i = 0
@@ -2913,10 +2915,11 @@ def dome_z(x, y):
     return best[1] if best else ZEDGE
 
 
-def speaker(x, y, top, fx, fy, boxes=5, w=2.8, h=1.0, d=1.7, hang=None):
+def speaker(x, y, top, fx, fy, boxes=5, w=2.8, h=1.0, d=1.7, hang=None, mat="black", curl=None):
     # A line array hung under the catwalk at (x, y), aimed out at the upper
     # deck: its frame, the boxes each hinged at its back top on the one
-    # over it, a little more down each.
+    # over it, a little more down each (curl: how far the last one is tipped
+    # in all, degrees).
     ax, ay = (fx, fy, 0.0), (-fy, fx, 0.0)
     box("steel", (x, y, top - 0.12), (ax, ay, (0, 0, 1)), (d * 0.55, w * 0.55, 0.12))
     for sd in (-1, 1):
@@ -2926,10 +2929,10 @@ def speaker(x, y, top, fx, fy, boxes=5, w=2.8, h=1.0, d=1.7, hang=None):
     hinge = Vector((x - fx * d * 0.5, y - fy * d * 0.5, top - 0.25))
     for k in range(boxes):
         # (A longer one bends as far over more boxes.)
-        tilt += math.radians(2.0 + 2.5 * k) * min(1.0, 5.0 / boxes)
+        tilt += math.radians(curl) * 2 * (k + 1) / (boxes * (boxes + 1)) if curl else math.radians(2.0 + 2.5 * k) * min(1.0, 5.0 / boxes)
         down = Vector((fx * math.sin(tilt), fy * math.sin(tilt), -math.cos(tilt)))
         fwd = Vector((fx * math.cos(tilt), fy * math.cos(tilt), math.sin(tilt)))
-        box("black", tuple(hinge + fwd * (d / 2) + down * (h / 2)), (fwd, ay, -down), (d / 2, w / 2, h / 2 * 0.96))
+        box(mat, tuple(hinge + fwd * (d / 2) + down * (h / 2)), (fwd, ay, -down), (d / 2, w / 2, h / 2 * 0.96))
         hinge = hinge + down * h
 
 
@@ -3160,6 +3163,11 @@ elif not SHELL:
     # come down from the middle to 190 ft along the court, 160 across it.)
     ROOF_ARCH = SPEC.get("ROOF_ARCH")
     sag = (lambda x, y: ROOF_ARCH[0] * ((x - COURT_W / 2) / 190.0) ** 2 + ROOF_ARCH[1] * ((y - 25.0) / 160.0) ** 2) if ROOF_ARCH else (lambda x, y: 0.0)
+    # (ROOF_GABLE - Foster Pavilion's: a pitched roof, its ridge along the
+    # court over the middle of the floor, the deck and its trusses so many feet
+    # down for each one out from it.)
+    if ROOF_GABLE:
+        sag = lambda x, y: ROOF_GABLE * abs(y - CY)
     # (VAULT - Gainbridge Fieldhouse's: a barrel roof, its trusses along the
     # court - see below. The deck no further out than its walls: it comes down
     # lower than the stands behind them.)
@@ -3167,12 +3175,17 @@ elif not SHELL:
     RG = 20.0
     gx = np.linspace(BX0, BX1, int(math.ceil((BX1 - BX0) / RG)) + 1)
     gy = np.linspace(BY0, BY1, int(math.ceil((BY1 - BY0) / RG)) + 1)
+    if ROOF_GABLE:
+        # (A line of it along the ridge; no further out than its walls.)
+        _hx, _hy = SPEC["ROOF_EDGE"]
+        gx = np.linspace(CX - _hx, CX + _hx, int(math.ceil(2 * _hx / RG)) + 1)
+        gy = CY + np.linspace(-_hy, _hy, 2 * int(math.ceil(_hy / RG)) + 1)
     if VAULT:
         gx = CX + np.linspace(-VAULT["end"], VAULT["end"], 21)
         gy = CY + np.linspace(-VAULT["window"][1], VAULT["window"][1], 21)
     for i in () if WHEEL else range(len(gx) - 1):
         for j in range(len(gy) - 1):
-            face("roof", [(x, y, ZROOF - sag(x, y)) for x, y in ((gx[i], gy[j]), (gx[i + 1], gy[j]), (gx[i + 1], gy[j + 1]), (gx[i], gy[j + 1]))], (0, 0, -1))
+            face(SPEC.get("DECK_MAT", "roof"), [(x, y, ZROOF - sag(x, y)) for x, y in ((gx[i], gy[j]), (gx[i + 1], gy[j]), (gx[i + 1], gy[j + 1]), (gx[i], gy[j + 1]))], (0, 0, -1))
     # The trusses across it: top and bottom chords, the web between them
     # (verticals and diagonals); the purlins along it from truss to truss under
     # the deck.
@@ -3195,7 +3208,7 @@ elif not SHELL:
     else:
         TRUSS_RUN = SPEC.get("TRUSS_RUN")
         TRUSS_X = [float(x) for x in (np.linspace(*TRUSS_RUN, int(round((TRUSS_RUN[1] - TRUSS_RUN[0]) / 34)) + 1) if TRUSS_RUN else np.arange(-110, 210, 34))]
-    TOP, BOT = ZROOF - 2, ZROOF - 14
+    TOP, BOT = ZROOF - 2, ZROOF - 2 - SPEC.get("TRUSS_DEEP", 12.0)
     # (TRUSS_PANEL: its web that long a panel.)
     PANEL = SPEC.get("TRUSS_PANEL", 12.0)
 
@@ -3215,6 +3228,8 @@ elif not SHELL:
 
     def reach_y(x):
         # How far each side of the middle a truss across runs, at x.
+        if ROOF_GABLE:
+            return CY - SPEC["ROOF_EDGE"][1], CY + SPEC["ROOF_EDGE"][1]
         if not BELLY:
             return BY0 + 10, BY1 - 10
         h = math.sqrt(max(1.0, BELLY["r"] ** 2 - max(0.0, abs(x - CX) - COURT_W / 2) ** 2))
@@ -3235,6 +3250,13 @@ elif not SHELL:
 
     def chord(a, b, w, h, step):
         # A chord, bent along the roof's own arch in pieces of a step.
+        if ROOF_GABLE:
+            # (Straight to the ridge and straight down again.)
+            pts = [a, *([((a[0] + b[0]) / 2, CY, a[2])] if (a[1] - CY) * (b[1] - CY) < 0 else []), b]
+            pts = [(x, y, z - sag(x, y)) for x, y, z in pts]
+            for p, q in zip(pts, pts[1:]):
+                beam("steel", p, q, w, h, step=step)
+            return
         if not ROOF_ARCH:
             beam("steel", a, b, w, h, step=step)
             return
@@ -3402,14 +3424,30 @@ elif not SHELL:
         chord((x, ya, TOP), (x, yb, TOP), 1.4, 1.4, PANEL)
         low_chord((x, ya), (x, yb), 1.4, 1.4, PANEL)
         ys = np.arange(ya, yb, PANEL)
+        if ROOF_GABLE:
+            # (Its web even from the ridge out both ways.)
+            _hp = int(round((yb - CY) / PANEL))
+            ys = CY + (yb - CY) * np.arange(-_hp, _hp + 1) / _hp
         for i, y in enumerate(ys[:-1]):
             z0, z1 = (TOP, foot(x, ys[i + 1])) if i % 2 else (foot(x, y), TOP)
             sa, sb = sag(x, y), sag(x, ys[i + 1])
             beam("steel", (x, y, z0 - sa), (x, ys[i + 1], z1 - sb), 0.6, 0.6)
             beam("steel", (x, y, foot(x, y) + 0.7 - sa), (x, y, TOP - 0.7 - sa), 0.5, 0.5)
     for xa, xb in () if VAULT or WHEEL else zip(TRUSS_X, TRUSS_X[1:]):
-        for y in np.arange(BY0 + 16, BY1 - 10, 24):
+        for y in CY + PANEL * np.arange(1 - _hp, _hp) if ROOF_GABLE else np.arange(BY0 + 16, BY1 - 10, 24):
             beam("steel", (xa + 0.7, y, TOP - 1.2 - sag(xa, y)), (xb - 0.7, y, TOP - 1.2 - sag(xb, y)), 0.5, 1.0, step=PANEL)
+    # (TRUSS_TIES - Foster Pavilion's: lines of steel along the court at the
+    # trusses' feet, so far either side of the ridge, and the middle two trusses
+    # braced to each other, corner to corner, from one of those to the next.)
+    TIES = [CY + s_ * y for y in SPEC.get("TRUSS_TIES", ()) for s_ in ((-1, 1) if y else (1,))]
+    for y in sorted(TIES):
+        for xa, xb in zip(TRUSS_X, TRUSS_X[1:]):
+            beam("steel", (xa + 0.7, y, BOT - sag(xa, y)), (xb - 0.7, y, BOT - sag(xb, y)), 0.5, 0.7, step=18.0)
+    if TIES:
+        xa, xb = (x for x in TRUSS_X if abs(x - CX) == min(abs(t - CX) for t in TRUSS_X))
+        for ya, yb in zip(sorted(TIES), sorted(TIES)[1:]):
+            for a, b in ((ya, yb), (yb, ya)):
+                beam("steel", (xa, a, BOT - sag(xa, a)), (xb, b, BOT - sag(xb, b)), 0.4, 0.4, step=20.0)
     # (TRUSS_GRID - Cleveland's: trusses the other way too, along the court,
     # as deep - a space frame of steel, not ribs; TRUSS_GRID_Y ft apart.)
     if SPEC.get("TRUSS_GRID"):
@@ -3512,6 +3550,19 @@ elif not SHELL:
         # (Past the corners by half its width, so the legs meet.)
         a0 = (xa - dx * CWW / 2, ya - dy * CWW / 2)
         b0 = (xb + dx * CWW / 2, yb + dy * CWW / 2)
+        if SPEC.get("CATWALK_TRUSS"):
+            # (CATWALK_TRUSS - Foster Pavilion's: nobody walks along it, a light
+            # box truss, its web up and down it, the lamps clamped under.)
+            n = max(1, int(round(ln / 5.0)))
+            at_ = lambda t, s_, h: (xa + dx * t + ox * s_, ya + dy * t + oy * s_, CZ + h)
+            for s_ in (-1.2, 1.2):
+                for h in (0.0, 2.4):
+                    beam(CWM, at_(0, s_, h), at_(ln, s_, h), 0.25, 0.25, step=20)
+                for i in range(n):
+                    beam(CWM, at_(ln * i / n, s_, 2.4 * (i % 2)), at_(ln * (i + 1) / n, s_, 2.4 * ((i + 1) % 2)), 0.14, 0.14)
+            for x in (x for x in TRUSS_X if min(xa, xb) < x < max(xa, xb)):
+                pipe("steel", (x, ya, CZ + 2.4), (x, ya, HANG(x, ya)), 0.09, 4)
+            continue
         beam(CWM, (a0[0], a0[1], CZ), (b0[0], b0[1], CZ), CWW, 0.35, step=CW_STEP)
         for sd in (-1, 1):
             ex, ey = ox * sd * (CWW / 2 - 0.05), oy * sd * (CWW / 2 - 0.05)
@@ -3584,10 +3635,10 @@ elif not SHELL:
 
     SPEAKER_TOP = CZ - 1.0
     # (SPEAKERS: where they are, each (x, y), the way it faces, its top and how
-    # many boxes long.)
+    # many boxes long; SPEAKER: the boxes', w, h, d, mat, curl.)
     for x, y, fx, fy, top, n in SPEC.get("SPEAKERS") or ():
         ln = math.hypot(fx, fy)
-        speaker(x, y, top, fx / ln, fy / ln, boxes=n)
+        speaker(x, y, top, fx / ln, fy / ln, boxes=n, **SPEC.get("SPEAKER", {}))
     for x, y, fx, fy in [] if SPEC.get("SPEAKERS") is not None else [
         (COURT_W / 2 - 26, -26.0, 0, -1), (COURT_W / 2 + 26, -26.0, 0, -1),
         (COURT_W / 2 - 26, 76.0, 0, 1), (COURT_W / 2 + 26, 76.0, 0, 1),
@@ -4186,12 +4237,20 @@ for (cx, cy, sx, sy) in [
     (X1 + 32, (Y0 + Y1) / 2, 40, Y1 - Y0 + 40),
 ]:
     add_area("house", (cx, cy, CZ + 10), (sx, sy), 260000 * HOUSE)
+HOUSE_OUT = SPEC.get("HOUSE_OUT", (100.0, 78.0))
 for (cx, cy, sx, sy) in [
     ((X0 + X1) / 2, Y0 - 95, X1 - X0 + 150, 40),
     ((X0 + X1) / 2, Y1 + 95, X1 - X0 + 150, 40),
     (X0 - 95, (Y0 + Y1) / 2, 40, Y1 - Y0 + 150),
     (X1 + 95, (Y0 + Y1) / 2, 40, Y1 - Y0 + 150),
 ]:
+    if ROOF_GABLE:
+        # (Under the roof's low edges, over the upper deck's front.)
+        cy = min(max(cy, CY - HOUSE_OUT[1]), CY + HOUSE_OUT[1])
+        cx = min(max(cx, CX - HOUSE_OUT[0]), CX + HOUSE_OUT[0])
+        across = abs(cy - CY) > 1
+        add_area("houseUp", (cx, cy, ZROOF - ROOF_GABLE * abs(cy - CY) - 8), (2 * HOUSE_OUT[0], 30) if across else (30, 2 * HOUSE_OUT[1] - 40), 160000 * HOUSE)
+        continue
     if DOME:
         # (Under the fabric, over the upper deck.)
         cx, cy = DOME_C[0] + (cx - DOME_C[0]) * 0.72, DOME_C[1] + (cy - DOME_C[1]) * 0.72
@@ -4221,8 +4280,10 @@ PORTAL_POWER = {
     "down": float(os.environ.get("PASSAGE_LAMP", "200")),
     "wall": float(os.environ.get("CONCOURSE_LAMP", "150")),
 }
-for i, (at, aim, size, kind) in enumerate(PORTAL_LAMPS):
-    add_area(f"portal{i}", at, size, PORTAL_POWER[kind], color=(1.0, 0.82, 0.62), aim=aim)
+for i, (at, aim, size, kind, *own) in enumerate(PORTAL_LAMPS):
+    # (own: its color and power, a way's "wash".)
+    color, power = own[0] if own else ((1.0, 0.82, 0.62), PORTAL_POWER[kind])
+    add_area(f"portal{i}", at, size, power, color=color, aim=aim)
 # A cove of light along the top of the upper deck's back wall, washing
 # down it; and lights on top of the catwalk washing up over the roof's
 # steel and deck (dim: there to be seen, not to light the game).
@@ -4544,12 +4605,43 @@ def lm_guides(meshes):
     return pos, nrm, cov
 
 
-def lm_denoise(meshes, layer, R=3):
-    """The bake's grain smoothed out: each texel the mean of those round it
-    on the lightmap near it on the bowl and facing the same way; then the
-    patches grown out over the gaps between them (so the card's filtering
-    at a patch's edge takes no black from beyond it)."""
-    pos, nrm, cov = lm_guides(meshes)
+def lm_sparks(layer, nrm, cov, R=2, most=3.0):
+    """The bake's sparks taken out: a texel one of whose few samples found a
+    small bright lamp by chance (a roof a colored light's glow only just
+    reaches, all specks of it) held to `most` times the middle one of those
+    round it that face the same way, color by color - smoothed with the rest
+    it would spread into a spot."""
+    out = layer.copy()
+    pad = lambda a: np.pad(a, [(R, R), (R, R)] + [(0, 0)] * (a.ndim - 2))
+    L_, Nn, C = pad(layer), pad(nrm), pad(cov)
+    near = [(dy, dx) for dy in range(-R, R + 1) for dx in range(-R, R + 1)]
+    n = 0
+    for y0 in range(0, LM, 256):
+        y1 = min(LM, y0 + 256)
+        ys, xs = np.nonzero(cov[y0:y1])
+        if not len(ys):
+            continue
+        ys += y0
+        at = [(ys + R + dy, xs + R + dx) for dy, dx in near]
+        ok = np.stack([C[p] & ((Nn[p] * nrm[ys, xs]).sum(axis=1) > 0.99) for p in at])
+        k = (ok.sum(axis=0) - 1) // 2
+        for c in range(3):
+            v = np.sort(np.where(ok, np.stack([L_[p[0], p[1], c] for p in at]), np.inf), axis=0)
+            top = most * v[k, np.arange(len(ys))]
+            was = layer[ys, xs, c]
+            n += int((was > top).sum())
+            out[ys, xs, c] = np.minimum(was, top)
+    print("lightmap sparks", n)
+    return out
+
+
+def lm_denoise(meshes, guides, layer, R=3):
+    """The bake's grain smoothed out: its sparks (lm_sparks), then each texel
+    the mean of those round it on the lightmap near it on the bowl and facing
+    the same way; then the patches grown out over the gaps between them (so
+    the card's filtering at a patch's edge takes no black from beyond it)."""
+    pos, nrm, cov = guides
+    layer = lm_sparks(layer, nrm, cov)
     area3 = sum(p.area for me in meshes for p in me.polygons)
     texel = math.sqrt(area3 / max(1, cov.sum()))
     sp, ss = 2.0 * texel, R / 2.0
@@ -4580,6 +4672,30 @@ def lm_denoise(meshes, layer, R=3):
         have |= grow
     print("lightmap texel", round(texel, 4), "ft; covered", int(cov.sum()), "of", LM * LM)
     return o.astype(np.float32)
+
+
+def lm_corners(light, guides, uv, mid, P, N, own, R=2):
+    """What the lightmap has at corners of the bowl's faces: the mean of its
+    texels round each, a little way in toward the middle of its face, on the
+    same face - so what is far off, drawn by its corners' light, is lit as it
+    is up close (one point's own few hundred samples put a red glow on a roof
+    panel wherever one of them found a colored lamp). uv, mid: the corners'
+    and their faces' middles', in texels; P, N: where they are, which way they
+    face; own: their light where the lightmap has too little of it."""
+    pos, nrm, cov = guides
+    v = mid - uv
+    ln = np.linalg.norm(v, axis=1, keepdims=True)
+    at = np.round(uv + v * np.minimum(1.0, (R + 0.5) / np.maximum(ln, 1e-6))).astype(int)
+    texel = np.linalg.norm(np.diff(pos, axis=1), axis=2)[cov[:, 1:] & cov[:, :-1]]
+    reach = np.median(texel) * (2 * R + 2)
+    acc, n = np.zeros((len(uv), 3)), np.zeros(len(uv))
+    for dy in range(-R, R + 1):
+        for dx in range(-R, R + 1):
+            y, x = np.clip(at[:, 1] + dy, 0, LM - 1), np.clip(at[:, 0] + dx, 0, LM - 1)
+            ok = cov[y, x] & ((nrm[y, x] * N).sum(axis=1) > 0.99) & (np.linalg.norm(pos[y, x] - P, axis=1) < reach)
+            acc += light[y, x] * ok[:, None]
+            n += ok
+    return np.where(n[:, None] >= 3, acc / np.maximum(n, 1)[:, None], own)
 
 
 def bake_lightmap(lm_objs):
@@ -4682,9 +4798,10 @@ def bake_lightmap(lm_objs):
     img.pixels.foreach_get(a)
     light = a.reshape(LM, LM, 4)[::-1, :, :3].copy()
     t0 = time.time()
-    light = lm_denoise([o.data for o in lm_objs], light)
+    guides = lm_guides([o.data for o in lm_objs])
+    light = lm_denoise([o.data for o in lm_objs], guides, light)
     print("lightmap smoothed", round(time.time() - t0, 1), "s")
-    return light
+    return light, guides
 
 
 def export_bowl(path):
@@ -4745,6 +4862,10 @@ def export_bowl(path):
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.samples = int(os.environ.get("BAKE_SAMPLES", "128"))
+    # (No one sample worth much: the near side is lit by these alone, each one
+    # point with nothing round it to smooth it by - and Cycles' own 10 let a
+    # chance look at a colored lamp's pool turn a whole roof panel red.)
+    scene.cycles.sample_clamp_indirect = 2.0
     scene.render.bake.target = "VERTEX_COLORS"
     for o in bpy.context.view_layer.objects:
         o.select_set(o.type == "MESH")
@@ -4758,7 +4879,7 @@ def export_bowl(path):
     print("baked", round(time.time() - t0, 1), "s")
     # (The near side, seen from the floor only, keeps its corners' light.)
     lm_objs = [o for o in objs if o is not probe and o.name.split(".")[0] in LM_MATS and not o.name.endswith(".near")] if LM else []
-    lm_light = bake_lightmap(lm_objs) if lm_objs else None
+    lm_light, guides = bake_lightmap(lm_objs) if lm_objs else (None, None)
 
     def light_of(o):
         me = o.data
@@ -4784,6 +4905,18 @@ def export_bowl(path):
                 out[li] = lt[same].mean(axis=0)
         return out
 
+    def off_lightmap(me, lt):
+        # (Its corners' light where the lightmap has their faces.)
+        lay = me.uv_layers["lm"].data
+        uv = np.array([(lay[i].uv[0], 1 - lay[i].uv[1]) for i in range(len(lt))]) * LM - 0.5
+        mid, P_, N_ = np.zeros_like(uv), np.zeros((len(lt), 3)), np.zeros((len(lt), 3))
+        for poly in me.polygons:
+            lis = list(poly.loop_indices)
+            mid[lis] = uv[lis].mean(axis=0)
+            N_[lis] = tuple(poly.normal)
+            P_[lis] = [tuple(me.vertices[v].co) for v in poly.vertices]
+        return lm_corners(lm_light, guides, uv, mid, P_, N_, lt)
+
     # Each seat's light: its probe's four corners.
     pl = light_of(probe).reshape(-1, 4, 3).mean(axis=1)
     # The modeled seat's light at each of its corners, over its probe's:
@@ -4805,7 +4938,8 @@ def export_bowl(path):
         name = o.name.split(".")[0]
         mid = GAME_MATS.index(name)
         me = o.data
-        lt = smooth(me, light_of(o))
+        lt = light_of(o)
+        lt = smooth(me, off_lightmap(me, lt) if o in lm_objs else lt)
         uvl = me.uv_layers["uv"].data if "uv" in me.uv_layers else None
         lml = me.uv_layers["lm"].data if o in lm_objs else None
         out = clear if name in SEE_THROUGH else opaque
