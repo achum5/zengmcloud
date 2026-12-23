@@ -78,6 +78,10 @@ const OUT = 1.06;
 // man for a frame, his hand hardly moving, was half of all that jolted.)
 const LEFT_ALL = 0.3;
 const LEFT_NONE = 0.5;
+// (This much more of it, a hand on its way onto a man or off him: what the
+// steps have for it is let go as it lands - see handsOnThem - as smoothly as
+// it does.)
+const LEFT_HELD = 0.5;
 // A hand on the ball is let be: on it (its middle no further than this
 // from the ball's, feet), not moved at all; from there out over this much
 // more, more and more of the way (see offBall).
@@ -1051,7 +1055,8 @@ export const handsOffBodies = (
 							Math.hypot(more[0], more[1], more[2]),
 							Math.hypot(more[3], more[4], more[5]),
 						) -
-							LEFT_ALL) /
+							LEFT_ALL -
+							held * LEFT_HELD) /
 							LEFT_NONE,
 					)
 				: 0;

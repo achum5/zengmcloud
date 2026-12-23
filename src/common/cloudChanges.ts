@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1975,
+		date: "2026-12-23",
+		text: "3D games: players' hands and elbows move smoothly from one thing into the next now. Arms used to jump to a new spot in an instant, going up for a catch, letting go of the ball or squeezing past somebody. They carry on from where they were going, and a caught ball is brought down instead of blinking from over his head to his chest.",
+	},
+	{
 		n: 1974,
 		date: "2026-12-23",
 		text: "3D games: the sound was checked against 13 real NBA broadcasts, and it is wider now. The crowd and the floor spread out left to right the way they do on TV, where before most of it came from one spot in the middle. The arena plays something under most possessions, with seven new beats, and starts it up again after an offensive rebound. There is a low rumble of a full building under everything, and the floor no longer drops away so far at a whistle.",
