@@ -29,6 +29,7 @@ const BUILDINGS = [
 	"bowl-losangeles",
 	"bowl-goldenstate",
 	"bowl-miami",
+	"bowl-philadelphia",
 	"bowl-college2",
 ];
 

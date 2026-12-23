@@ -150,6 +150,9 @@ const ANCHORS = [
 	"bannersLong",
 	// (And how high, where that is lower than over the far side.)
 	"bannersEndZ",
+	// (Where the retired numbers hang, on a pipe of their own across, the
+	// titles on the first - 0: all of them on the first, then the far side.)
+	"bannersNext",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
@@ -447,6 +450,22 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			concreteL: "#97928a",
 		},
 		board: "rings",
+	},
+	// Xfinity Mobile Arena (opened in 1996 as the CoreStates Center, the Wells
+	// Fargo Center for most of its years).
+	philadelphia: {
+		v: 1,
+		homes: [{ abbrev: "PHI", region: "Philadelphia", from: 1997 }],
+		colors: {
+			plaster: "#77757a",
+			panel: "#d9d6d0",
+			column: "#6f6d70",
+			suiteWall: "#4d4846",
+			slab: "#bdb9b0",
+			riserL: "#9b9995",
+			concreteL: "#b9b7b1",
+		},
+		board: "bow",
 	},
 };
 export const DEFAULT_ARENA = "garden";

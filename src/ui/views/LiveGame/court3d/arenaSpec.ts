@@ -135,6 +135,19 @@ const GOLDEN_STATE: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	jumbotron: { style: "halo", board: "halo" },
 };
 
+// Philadelphia's: black seats all through since 2020 (its board is the
+// building's own).
+const PHILADELPHIA: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#1c1d20",
+		seatDark: "#17181b",
+		trim: "#1d4fa0",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "wide" },
+};
+
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there.
 const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
@@ -184,6 +197,7 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"GSW|Golden State": GOLDEN_STATE,
 	"GS|Golden State": GOLDEN_STATE,
 	"SF|San Francisco": GOLDEN_STATE,
+	"PHI|Philadelphia": PHILADELPHIA,
 };
 
 // A school in a college building's neutral copy (see bowlData.ts

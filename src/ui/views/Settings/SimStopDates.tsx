@@ -26,11 +26,8 @@ const MONTHS: { month: number; name: string; days: number }[] = [
 	{ month: 6, name: "Jun", days: 30 },
 ];
 
-// Summer signings can be traded (game/tradableOn.ts), then re-signings.
-const PRESET_DATES: SimStopDate[] = [
-	{ month: 12, day: 15 },
-	{ month: 1, day: 15 },
-];
+// The offseason's signings can be traded (game/tradableOn.ts).
+const PRESET_DATES: SimStopDate[] = [{ month: 12, day: 15 }];
 
 const withDate = (stops: SimStopDays, date: SimStopDate) =>
 	// Through the parser: in order, and once.

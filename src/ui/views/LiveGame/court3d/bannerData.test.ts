@@ -173,6 +173,20 @@ describe("where the banners hang", () => {
 		assert.isTrue(hung.slice(0, onFar.length).every((h) => h.y === far.y));
 	});
 
+	test("the titles on their own run, the numbers on the next", () => {
+		const banners = [
+			{ w: 6, variants: 2, number: true },
+			{ w: 6, variants: 2 },
+			{ w: 6, variants: 2, number: true },
+			{ w: 6, variants: 2 },
+		];
+		const hung = hangBanners(banners, [{ ...far, titles: true }, end]);
+		for (const [i, b] of banners.entries()) {
+			assert.strictEqual(hung[i]!.y === far.y, !b.number);
+			assert.strictEqual(hung[i]!.x === end.x, !!b.number);
+		}
+	});
+
 	test("as wide as each is", () => {
 		const hung = hangBanners(
 			[

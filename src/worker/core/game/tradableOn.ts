@@ -17,12 +17,10 @@ import { getInjuryClock, seasonStartClock } from "./classicDays.ts";
 // THE NBA'S TRADE DATES, on the NBA calendar (owner, 2026-11-24: "research
 // what the actual NBA rule on this is"). A player who signs can't be traded
 // until (the CBA, as Hoops Rumors sets it out each summer):
-//  - signed in the offseason: December 15, or three months after he signed
-//    if that is later (a signing after September 15) - so a preseason
-//    signing, at training camp (October 1), January 1;
-//  - re-signed: January 15 (the NBA's is for a raise over 20% with his team
-//    over the cap; the owner, 2026-11-24: "just simplify and make all
-//    re-signs Jan 15");
+//  - signed before the season, re-signings and preseason signings too:
+//    December 15 (the NBA has later dates for some of them; the owner,
+//    2026-12-22: "All offseason signings available for trade Dec 15" - one
+//    date, so a league stops once for them);
 //  - signed during the season: three months on.
 // A classic league keeps the game's 14 games. The engine still counts the
 // wait in classic days (gamesUntilTradable), so it plays the same on every
@@ -54,25 +52,33 @@ const openingNightGuess = (year: number) => makeDate(year, 10, 21);
 export const signedTradableOn = ({
 	phase,
 	signedOn,
-	resigned,
 }: {
 	phase: number;
 	// In season: the night he signed before (the next to be played).
 	signedOn?: string;
-	// Re-signed by his own team.
-	resigned: boolean;
 }) => {
 	const year = startYear(phase);
 	if (phase >= PHASE.REGULAR_SEASON && phase <= PHASE.PLAYOFFS) {
 		return threeMonthsAfter(signedOn ?? openingNightGuess(year));
 	}
-	if (resigned) {
-		return makeDate(year + 1, 1, 15);
-	}
-	if (phase === PHASE.PRESEASON) {
-		return threeMonthsAfter(makeDate(year, 10, 1));
-	}
 	return makeDate(year, 12, 15);
+};
+
+// The night a player's kept wait ends. One made before every offseason
+// signing went by December 15 (2026-12-22) may be kept with a later date: a
+// re-signing's January 15 or a preseason signing's January 1. Those are
+// December 15's now. (A signing in the season's first days can come to
+// January 15 as well, three months on: that one stays.)
+export const keptTradableOn = (p: Pick<Player, "contracts" | "tradableOn">) => {
+	const on = p.tradableOn;
+	if (on === undefined) {
+		return undefined;
+	}
+	const day = on.slice(5);
+	return day === "01-01" ||
+		(day === "01-15" && p.contracts.at(-1)?.type === "reSign")
+		? makeDate(Number(on.slice(0, 4)) - 1, 12, 15)
+		: on;
 };
 
 // The classic days from tonight to that night (the wait ends with the night
@@ -114,10 +120,8 @@ export const classicDaysTo = (
 // days to it, else the game's 14 games.
 export const coolOffForSigning = async ({
 	phase,
-	resigned,
 }: {
 	phase: number;
-	resigned: boolean;
 }): Promise<{ games: number; on?: string }> => {
 	if (!nbaCalendarLeague()) {
 		return { games: classicCoolOff() };
@@ -135,26 +139,17 @@ export const coolOffForSigning = async ({
 			.sort()[0];
 		signedOn = next ?? (now.lastNight ? addDays(now.lastNight, 1) : undefined);
 	}
-	const on = signedTradableOn({ phase, signedOn, resigned });
+	const on = signedTradableOn({ phase, signedOn });
 	return { games: Math.max(1, await ticksTo(on)), on };
 };
 
 // A wait from before the NBA's dates (a classic count, no date) that hasn't
-// begun, the summer's: to December 15 of the season starting in `year`, or a
-// summer re-signing's (his deal, a re-signing's, starts that season) to
-// January 15.
+// begun, the summer's: to December 15 of the season starting in `year`.
 const summerTradableOn = (
-	p: Pick<Player, "gamesUntilTradable" | "contracts">,
+	p: Pick<Player, "gamesUntilTradable">,
 	year: number,
-) => {
-	if (p.gamesUntilTradable < classicCoolOff()) {
-		return undefined;
-	}
-	const contract = p.contracts.at(-1);
-	return contract?.type === "reSign" && contract.start === year + 1
-		? makeDate(year + 1, 1, 15)
-		: makeDate(year, 12, 15);
-};
+) =>
+	p.gamesUntilTradable < classicCoolOff() ? undefined : makeDate(year, 12, 15);
 
 // The night a player's wait ends, as the game shows it: his date, or before
 // the season's schedule is made, the one a wait from before the NBA's dates
@@ -165,8 +160,9 @@ export const shownTradableOn = (
 	if (!(p.gamesUntilTradable > 0)) {
 		return undefined;
 	}
-	if (p.tradableOn !== undefined) {
-		return p.tradableOn;
+	const on = keptTradableOn(p);
+	if (on !== undefined) {
+		return on;
 	}
 	const phase = g.get("phase");
 	if (
@@ -181,9 +177,8 @@ export const shownTradableOn = (
 // As a season's schedule is made: each wait to a date, the classic days to
 // it on this season's own dates. A wait from before the NBA's dates (a
 // classic count, no date): one that hasn't started, the summer's, to
-// December 15, or a re-signing's to January 15; one left over from last
-// season, over - its three months ran out in the summer. Off the calendar,
-// the dates go.
+// December 15; one left over from last season, over - its three months ran
+// out in the summer. Off the calendar, the dates go.
 export const tradableOnForNewSeason = async (calendar: boolean) => {
 	const players = await idb.cache.players.indexGetAll("playersByTid", [
 		0,
@@ -203,7 +198,7 @@ export const tradableOnForNewSeason = async (calendar: boolean) => {
 		if (p.gamesUntilTradable <= 0 && p.tradableOn === undefined) {
 			continue;
 		}
-		const on = p.tradableOn ?? summerTradableOn(p, year);
+		const on = keptTradableOn(p) ?? summerTradableOn(p, year);
 		const games =
 			on === undefined
 				? 0

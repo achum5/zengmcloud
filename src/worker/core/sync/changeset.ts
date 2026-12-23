@@ -1435,13 +1435,19 @@ export const summarizeChangesetForRefresh = (
 // v2/applyVersion.ts): a patch that doesn't line up is laid loosely
 // (applyPatch's loose), and one for a record this device doesn't have is
 // dropped - the record is one a later version in the walk removes, as the room
-// had it when the patch was made. Returns how many changes didn't line up.
+// had it when the patch was made. Each change that didn't line up goes to
+// `onMisfit`.
 export const expandPatches = async (
 	changes: SyncChange[],
 	lookup?: LocalLookup,
-	{ loose = false }: { loose?: boolean } = {},
-): Promise<number> => {
-	let misfits = 0;
+	{
+		loose = () => false,
+		onMisfit,
+	}: {
+		loose?: (change: SyncChange) => boolean;
+		onMisfit?: (change: SyncChange) => void;
+	} = {},
+): Promise<void> => {
 	for (let i = 0; i < changes.length; i++) {
 		const change = changes[i]!;
 		if (change.type !== "put" || change.patch === undefined) {
@@ -1461,8 +1467,8 @@ export const expandPatches = async (
 			}
 		}
 		if (local === undefined) {
-			if (loose) {
-				misfits += 1;
+			if (loose(change)) {
+				onMisfit?.(change);
 				changes.splice(i, 1);
 				i -= 1;
 				continue;
@@ -1474,15 +1480,14 @@ export const expandPatches = async (
 		try {
 			change.value = applyPatch(local, change.patch);
 		} catch (error) {
-			if (!loose || !(error instanceof PatchMismatchError)) {
+			if (!loose(change) || !(error instanceof PatchMismatchError)) {
 				throw error;
 			}
-			misfits += 1;
+			onMisfit?.(change);
 			change.value = applyPatch(local, change.patch, { loose: true });
 		}
 		delete change.patch;
 	}
-	return misfits;
 };
 
 export const applyChangeset = async (

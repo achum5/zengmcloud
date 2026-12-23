@@ -35,7 +35,8 @@
 #       right round - see build_round; bay: another's, four bowed ones under a
 #       ring, more out over the stands - see build_bay; rings: another's, two rings
 #       over four curved screens, a ball in the middle - see build_rings;
-#       or clocks:
+#       bow: another's, two long ones bent in at the middle, two more bent out over
+#       them - see build_bow; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -115,6 +116,8 @@ if STYLE == "bay":
     # (Its screens the biggest of all, and so many: no more pixels in all.)
     PX.update(main=10.8, bar=14, name=14)
 
+if STYLE == "bow":
+    PX.update(main=14.4, name=13)
 
 
 def hexrgb(h, a=1.0):
@@ -1129,6 +1132,75 @@ def build_rings():
     return circle(26.0), z0
 
 
+# Philadelphia's own (STYLE=bow, 2019): two screens as long as the court's
+# sides see them, 28.5 ft high, bent in at the middle until they all but meet,
+# the ends closed by two flat ones; the building's name round a black box on
+# top; over it all two long bands bent the other way, one over each long side,
+# seen from both sides, lamps under them (they come down over the screens for
+# a show: here where they hang in a game). Fitted to three real photos whose
+# cameras are solved from the court and the ribbon boards, 2026-12-23; the
+# maker's figures (62 x 28 ft, 22 ft ends, 65 ft bands) agree.
+BOW = {
+    # Half its long side, half its end, how far in the long ones bend, z.
+    "main": (28.0, 11.2, 9.6, (42.0, 70.5)),
+    # The box: half its long side, half its end, z.
+    "name": (17.8, 7.0, (71.4, 75.1)),
+    # A band: half its length, how far out its ends are, how much further its
+    # middle, z.
+    "band": (30.7, 15.4, 5.9, (76.5, 81.5)),
+}
+
+
+def build_bow():
+    hx, hy, bow, (z0, z1) = BOW["main"]
+    N = 12
+    # (A line of points left to right from in front of the side oy faces, y
+    # out from the middle by d at its ends and by d + b at its middle.)
+    line = lambda oy, w, d, b, z: [(CX + oy * w * t, CY + oy * (d + b * (1 - t * t)), z) for t in (-1 + 2 * i / N for i in range(N + 1))]
+    for oy in (1, -1):
+        panel(line(oy, hx, hy, -bow, z0), line(oy, hx, hy, -bow, z1), "mainLong", (0, oy), lip=0.2)
+    for ox in (1, -1):
+        # (Its edges short of the long ones' faces, which bend in from there.)
+        L = [(CX + ox * hx, CY - ox * w) for w in (-hy + 0.35, 0.0, hy - 0.35)]
+        panel([(*p, z0) for p in L], [(*p, z1) for p in L], "mainEnd", (ox, 0), lip=0.15, thick=0.35)
+    # Its floor and its top, between the two long ones.
+    for z, m, nz in ((z0 + 0.6, "housing", -1), (z1 - 0.6, "deck", 1)):
+        a, b = line(1, hx - 0.5, hy - 0.9, -bow, z), line(-1, hx - 0.5, hy - 0.9, -bow, z)[::-1]
+        for i in range(N):
+            face([a[i], a[i + 1], b[i + 1], b[i]], m, (0, 0, nz))
+    # The beam under it, end to end, its lamps.
+    truss(box_foot(2 * hx - 12, 4.6), z0 - 1.4, 1.2, "trim")
+    for x in range(-20, 21, 5):
+        box((CX + x - 0.5, CY - 0.5, z0 - 2.7), (CX + x + 0.5, CY + 0.5, z0 - 1.4), "cabinet")
+    # The box with the name on it.
+    nx, ny, (n0, n1) = BOW["name"]
+    box((CX - nx + 0.03, CY - ny + 0.03, n0), (CX + nx - 0.03, CY + ny - 0.03, n1), "housing")
+    for w, o, reg in ((nx, (0, 1), "name"), (nx, (0, -1), "name"), (ny, (1, 0), "nameEnd"), (ny, (-1, 0), "nameEnd")):
+        off = ny if o[1] else nx
+        r = (o[1], -o[0])
+        P = lambda u, z: (CX + r[0] * u + o[0] * off, CY + r[1] * u + o[1] * off, z)
+        SIDES.append((face([P(-w, n1), P(w, n1), P(w, n0), P(-w, n0)], "screen", (*o, 0), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), reg))
+        region(reg, 2 * w, n1 - n0, "name")
+    # What holds them: down through the box to the screens' own frame.
+    for x in (-24.0, -8.0, 8.0, 24.0):
+        for y in (-3.0, 3.0) if abs(x) < 20 else (-6.5, 6.5):
+            rod((CX + x, CY + y, z1 - 0.6), (CX + x, CY + y, CZ + 2), 0.09, "cable", 4)
+    # The bands.
+    bx, by, bb, (b0, b1) = BOW["band"]
+    for oy in (1, -1):
+        lo, hi = line(oy, bx, by, bb, b0), line(oy, bx, by, bb, b1)
+        panel(lo, hi, "barLong", (0, oy), lip=0.2, thick=1.6, back="barLong")
+        for i in range(1, N, 2):
+            x, y, _ = lo[i]
+            box((x - 0.55, y - oy * 0.8 - 0.55, b0 - 1.6), (x + 0.55, y - oy * 0.8 + 0.55, b0 - 0.1), "cabinet")
+            rod((x, y - oy * 0.8, b1), (x, y - oy * 0.8, CZ + 2), 0.07, "cable", 4)
+    # The speakers, off its corners.
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            speaker(CX + sx * 38.0, CY + sy * 25.0, 91.0, boxes=9)
+    return None, z0
+
+
 def build_tower():
     top = box_foot(22, 22, 0.6)
     ring = box_foot(25, 25, 2.2)
@@ -1733,7 +1805,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "clocks": build_clocks}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "clocks": build_clocks}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -1895,6 +1967,9 @@ CAMS = {
     "bayEnd": ((255, 40, 104), (47, 25, 62), 40),
     "bayWide": ((190, 190, 110), (47, 25, 66), 52),
     "bayLow": ((47, 60, 5), (47, 20, 48), 62),
+    # The bow's: from a side seat, from under a corner of it.
+    "bow": ((13.4, 148.3, 55.5), (47, 25, 61), 40),
+    "bowLow": ((100, 62, 8), (47, 25, 62), 62),
     "leanLow": ((68, 60, 6), (47, 25, 60), 75),
     # The left stanchion's clock, from the near side, low.
     "clock": ((-1, 38, 11), (-8.7, 25, 13), 30),

@@ -1500,6 +1500,7 @@ export const boardPicture = (
 					),
 			};
 		case "name":
+		case "nameEnd":
 		case "plate": {
 			// The sign over it: the building's name, in white on its black head.
 			// (Or on the plate at its foot.)
@@ -1513,6 +1514,8 @@ export const boardPicture = (
 					if (own) {
 						const k = Math.min((w * 0.95) / own.width, (h * 0.94) / own.height);
 						const [sw, sh] = [own.width * k, own.height * k];
+						// (On a ground of its own, that all over: its corner's.)
+						ctx.drawImage(own, 0, 0, 1, 1, 0, 0, w, h);
 						ctx.imageSmoothingQuality = "high";
 						ctx.drawImage(own, (w - sw) / 2, (h - sh) / 2, sw, sh);
 						return;

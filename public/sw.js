@@ -179,13 +179,34 @@ const wholeCopy = async () => {
 	);
 };
 
-const install = async (event) => {
-	// The copy in use has lost its page: nothing to wait for, take over.
-	const pageLost =
-		!!self.registration.active &&
+// NOBODY IS IN THE GAME, so the copy in use couldn't open it: the browser
+// looks for a new version after every opening, failed ones too. (With the game
+// open the page itself is there.) Nor could it with its page gone.
+const cantOpen = async () => {
+	if (!self.registration.active) {
+		return false;
+	}
+	const windows = await self.clients.matchAll({
+		type: "window",
+		includeUncontrolled: true,
+	});
+	return (
+		windows.length === 0 ||
 		![...(await savedUrls())].some(
 			(url) => new URL(url).pathname === "/index.html",
-		);
+		)
+	);
+};
+
+const install = async (event) => {
+	// Take over now, and save the files once the game is open (fillCopy). A
+	// browser soon stops a service worker with no page of its own, so with a
+	// download to finish first this one would never get to: the game stayed
+	// shut however often it was tried.
+	if (await cantOpen()) {
+		await self.skipWaiting();
+		return;
+	}
 
 	let tries = 0;
 	do {
@@ -195,10 +216,30 @@ const install = async (event) => {
 		tries += 1;
 		await controller.install(event);
 	} while (!(await wholeCopy()));
+};
 
-	if (pageLost) {
-		await self.skipWaiting();
-	}
+// Whatever the copy still lacks, saved a file at a time. Cut short (a newer
+// version live, the browser stopping it), the next opening goes on from there.
+let filling;
+const fillCopy = () => {
+	filling ??= (async () => {
+		const copy = await openCopy();
+		const saved = await savedUrls();
+		for (const [url, cacheKey] of controller.getURLsToCacheKeys()) {
+			if (!saved.has(cacheKey)) {
+				const response = await fetch(url, {
+					integrity: controller.getIntegrityForCacheKey(cacheKey),
+				});
+				if (!response.ok) {
+					throw new Error(`Couldn't save ${url}`);
+				}
+				await copy.put(cacheKey, response);
+			}
+		}
+	})().catch(() => {
+		filling = undefined;
+	});
+	return filling;
 };
 
 self.addEventListener("install", (event) => {
@@ -247,6 +288,8 @@ const savedPage = controller.createHandlerBoundToURL(PAGE_URL);
 const pageIntegrity = integrities.get(PAGE_URL);
 
 const openPage = async (options) => {
+	options.event.waitUntil(fillCopy());
+
 	try {
 		// (The integrity lets a lost page be saved again.)
 		const response = await savedPage({

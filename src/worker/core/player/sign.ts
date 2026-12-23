@@ -95,11 +95,6 @@ const sign = async (
 		p.draft.year === g.get("season") &&
 		p.draft.tid === tid;
 
-	// Re-signed by his own team: on the NBA calendar, tradable a month later
-	// than the summer's free agents (game/tradableOn.ts). (A CPU team's
-	// re-signing has no negotiation: he is its own already.)
-	const resigned = negotiation?.resigning === true || revert.before.tid === tid;
-
 	p.tid = tid;
 	p.numDaysFreeAgent = 0;
 	// 14 games for basketball, 3 for football; on the NBA calendar, the NBA's
@@ -108,10 +103,7 @@ const sign = async (
 		p.gamesUntilTradable = 0;
 		delete p.tradableOn;
 	} else {
-		const wait = await coolOffForSigning({
-			phase,
-			resigned,
-		});
+		const wait = await coolOffForSigning({ phase });
 		p.gamesUntilTradable = wait.games;
 		if (wait.on === undefined) {
 			delete p.tradableOn;

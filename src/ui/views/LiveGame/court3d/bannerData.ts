@@ -169,32 +169,37 @@ export type BannerRun = {
 	dy: number;
 	length: number;
 	yaw: number;
+	// Only the titles' hang on it, none of the retired numbers'.
+	titles?: boolean;
 };
 // (The least a banner is shrunk to on a run before the rest go on to the
 // next.)
 const FULL_ENOUGH = 0.8;
 export const hangBanners = (
 	// Each banner's width (feet, as it is to hang) and its shape's variants.
-	banners: { w: number; variants: number }[],
+	banners: { w: number; variants: number; number?: boolean }[],
 	runs: BannerRun[],
 ): BannerHung[] => {
 	const out: BannerHung[] = [];
-	let i = 0;
+	let left = banners.map((_, i) => i);
 	runs.forEach((run, r) => {
 		const last = r === runs.length - 1;
 		const on: number[] = [];
 		let width = 0;
-		while (i < banners.length) {
-			const w = banners[i]!.w;
-			const gap = 0.42 * w;
-			const next = width + w + (on.length > 0 ? gap : 0);
+		for (const i of left) {
+			const b = banners[i]!;
+			if (run.titles && b.number) {
+				continue;
+			}
+			const gap = 0.42 * b.w;
+			const next = width + b.w + (on.length > 0 ? gap : 0);
 			if (!last && on.length > 0 && next * FULL_ENOUGH > run.length) {
 				break;
 			}
 			on.push(i);
 			width = next;
-			i++;
 		}
+		left = left.filter((i) => !on.includes(i));
 		if (on.length === 0) {
 			return;
 		}

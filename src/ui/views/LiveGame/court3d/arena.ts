@@ -2578,7 +2578,7 @@ type BannerPaint = (
 const bannersOf = (
 	info: RafterInfo | undefined,
 	logos?: Map<string, PicCanvas>,
-): { colors?: readonly string[]; paint: BannerPaint }[] => {
+): { colors?: readonly string[]; number?: boolean; paint: BannerPaint }[] => {
 	const titles = info?.titles ?? [];
 	const retired = info?.retired ?? [];
 	const per = Math.max(1, Math.ceil(titles.length / 12));
@@ -2633,6 +2633,7 @@ const bannersOf = (
 		})),
 		...retired.map((r) => ({
 			colors: r.colors,
+			number: true,
 			paint: ((ctx, at, s, ink) => {
 				const [cx] = at(91, 0);
 				ctx.fillStyle = ink;
@@ -2733,8 +2734,9 @@ export type BannerSheet = {
 	cellW: number;
 	cellH: number;
 	px: number;
-	// Each banner's shape and size, in the order they hang.
-	banners: { shape: BannerShape; scale: number }[];
+	// Each banner's shape and size, and if it is a retired number's, in the
+	// order they hang.
+	banners: { shape: BannerShape; scale: number; number: boolean }[];
 };
 export const BANNER_GUTTER = 2;
 export const BANNER_SWATCH = 6;
@@ -2753,9 +2755,10 @@ export const paintBanners = (
 	const own = bannerColors(home);
 	const faces: BannerFace[] =
 		styled ??
-		bannersOf(info, logos).map(({ colors, paint }) => ({
+		bannersOf(info, logos).map(({ colors, number, paint }) => ({
 			shape: "notch",
 			scale: 1,
+			number,
 			back: colors?.[0] || own[0],
 			paint: (ctx, px) => {
 				// (The game's banner in its own units, its bar's top left
@@ -2815,7 +2818,11 @@ export const paintBanners = (
 		cellW,
 		cellH,
 		px,
-		banners: faces.map((f) => ({ shape: f.shape, scale: f.scale })),
+		banners: faces.map((f) => ({
+			shape: f.shape,
+			scale: f.scale,
+			number: !!f.number,
+		})),
 	};
 };
 
