@@ -167,6 +167,8 @@ const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
 	glowWarm: [1, 0.24, 0.04, 1.6],
 	glowCool: [0.06, 0.2, 1, 1.6],
 	glowGold: [1, 0.4, 0.04, 0.6],
+	louvre: [0.013, 0.065, 0.5, 0.5],
+	glowWhite: [0.84, 0.92, 1, 1.1],
 };
 // The glass: mostly see-through, a little of the room's light on it.
 const GLASS: Partial<Record<BowlMaterial, number>> = { glass: 0.12, rail: 0.2 };
@@ -2254,7 +2256,9 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 					},
 				]
 			: []),
-		...(a.bannersNext ? [across(a.bannersNext, a.bannersEndZ || z)] : []),
+		...(a.bannersNext
+			? [across(a.bannersNext, a.bannersNextZ || a.bannersEndZ || z)]
+			: []),
 		// (Curved round one end: round the other too.)
 		...(a.bannersRound
 			? [across(COURT_W - a.bannersEnd, a.bannersEndZ || z)]

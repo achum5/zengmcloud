@@ -48,7 +48,43 @@ export type BugRefs = {
 	bug?: RefObject<HTMLDivElement | null>;
 	// Its own word for a break, where it isn't its clock's (see "break").
 	break?: RefObject<HTMLElement | null>;
+	// A call being looked at again (see BugNote).
+	note?: RefObject<HTMLDivElement | null>;
 };
+
+// A CALL BEING LOOKED AT AGAIN, and how it came out: a strip on top of the
+// bug, shown and written by the frame loop (see writeBug).
+export const BugNote = ({
+	refs,
+	away,
+	home,
+	fontSize,
+}: {
+	refs: BugRefs;
+	away: BugTeam | undefined;
+	home: BugTeam | undefined;
+	fontSize: string;
+}) => (
+	<div
+		ref={refs.note}
+		data-away={away?.abbrev ?? ""}
+		data-home={home?.abbrev ?? ""}
+		style={{
+			display: "none",
+			padding: "0.34em 0.8em",
+			background: "#f2c14e",
+			color: "#141414",
+			fontFamily: FONT,
+			fontWeight: 800,
+			fontSize,
+			lineHeight: 1,
+			letterSpacing: "0.08em",
+			textAlign: "center",
+			textTransform: "uppercase",
+			whiteSpace: "nowrap",
+		}}
+	/>
+);
 
 const FONT = "system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
 const MAX_TIMEOUTS = 7;
@@ -281,6 +317,7 @@ export const ScoreBug = ({
 				whiteSpace: "nowrap",
 			}}
 		>
+			<BugNote refs={refs} away={away} home={home} fontSize={small(0.72)} />
 			{series ? (
 				<div
 					style={{

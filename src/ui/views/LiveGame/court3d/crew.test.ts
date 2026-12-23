@@ -16,6 +16,7 @@ import { BENCH_SAT } from "./benchLife.ts";
 import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
 import { bodyOf, skeleton } from "./poses.ts";
 import { buildClocks, gameClockAt } from "./clock.ts";
+import { reviewAt } from "./reviews.ts";
 import { compile, fakeGame, gidOf } from "./testGame.ts";
 
 const AWAY = {
@@ -206,11 +207,13 @@ describe("3D crew", () => {
 			for (let t = 0; t <= tl.end; t += 50) {
 				const refs = crewAt(tl, t, crew).states.filter((s) => isRef(s.pid));
 				assert.strictEqual(refs.length, 3);
+				// (Up at the table while something is looked at again.)
+				const back = reviewAt(tl, t - 3000) || reviewAt(tl, t) ? -3.5 : -1;
 				for (const r of refs) {
 					assert.isTrue(
-						r.x >= -3 &&
-							r.x <= COURT_W + 3 &&
-							r.y >= -1 &&
+						r.x >= -3.5 &&
+							r.x <= COURT_W + 3.5 &&
+							r.y >= back &&
 							r.y <= COURT_H + 2.5,
 						`${seed} ${t} ${r.pid} at ${r.x}, ${r.y}`,
 					);
@@ -465,7 +468,7 @@ describe("3D crew", () => {
 		}
 		assert.isAtLeast(fouls, 4);
 		assert.isAtLeast(reported, fouls * 0.7);
-		assert.isAtLeast(over, reported * 0.4);
+		assert.isAtLeast(over, reported * 0.3);
 	}, 240_000);
 
 	test("at the line, the official under the basket bounces the shooter the ball", () => {

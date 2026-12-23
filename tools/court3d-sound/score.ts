@@ -9,6 +9,7 @@ import {
 	makeCamera,
 	MAIN_RIG,
 } from "../../src/ui/views/LiveGame/court3d/camera.ts";
+import { MIX } from "../../src/ui/views/LiveGame/court3d/sound/mix.ts";
 import { SoundScorer } from "../../src/ui/views/LiveGame/court3d/sound/score.ts";
 
 const [file, from, secs, out, speed = "1", playoffs = ""] =
@@ -26,6 +27,27 @@ const film = scorer.film(
 	cam,
 	Number(speed),
 );
+// (Put in on top of the game's own, to hear one: SOUND_ADD=horn@10,fall@20.5)
+for (const add of (process.env.SOUND_ADD ?? "").split(",").filter(Boolean)) {
+	const [slot, at] = add.split("@") as [keyof typeof MIX, string];
+	const speaker = slot === "horn" || slot === "hornShort";
+	film.heard.push({
+		slot,
+		after: Number(at),
+		gain: MIX[slot] ?? 0.5,
+		near: 1,
+		pan: 0,
+		echo: speaker ? 0.5 : 0.16,
+		key: Number(at) * 1000,
+		bus: 0,
+		fine: false,
+		pace: 1,
+		rate: 1,
+		lasts: 0,
+		hard: 1,
+		tone: 0,
+	});
+}
 writeFileSync(
 	out!,
 	JSON.stringify({

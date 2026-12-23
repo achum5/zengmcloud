@@ -108,6 +108,10 @@ export const BOWL_MATERIALS = [
 	"glowCool",
 	// (Crypto.com Arena's: the lit branches round its lounge.)
 	"glowGold",
+	// (Little Caesars Arena's: its ceiling's meshes, lit blue from over them.)
+	"louvre",
+	// (Barclays Center's: the light along its terraces' steps.)
+	"glowWhite",
 ] as const;
 export type BowlMaterial = (typeof BOWL_MATERIALS)[number];
 export const SEAT_DECKS = ["lower", "balcony", "upper"] as const;
@@ -163,6 +167,9 @@ const ANCHORS = [
 	// Whether the retired numbers hang over the near side, the titles alone over
 	// the far (1), or both over the far (0).
 	"bannersNear",
+	// (How high the retired numbers' own pipe across is, where that isn't as
+	// high as the titles'.)
+	"bannersNextZ",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
@@ -676,6 +683,31 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "hoop",
 	},
+	// Little Caesars Arena (opened for 2017-18).
+	detroit: {
+		v: 1,
+		homes: [{ abbrev: "DET", region: "Detroit", from: 2018 }],
+		colors: {
+			plaster: "#b9b3ae",
+			panel: "#b01c22",
+			boxFront: "#a81f33",
+			trim: "#1d428a",
+			column: "#d8d4ce",
+			suiteWall: "#d6c9b4",
+			slab: "#7d7e82",
+			riserL: "#5f6064",
+			concreteL: "#b4b5b8",
+			cream: "#c9c4bd",
+			tanEdge: "#d9d8d6",
+			woodLight: "#c39a68",
+			tunnelFloor: "#a8a49b",
+			brick: "#b4471f",
+			green: "#4a4757",
+			steel: "#3a3b3f",
+			ceiling: "#39476b",
+		},
+		board: "block",
+	},
 	// Gainbridge Fieldhouse (Conseco, then Bankers Life; opened for 1999-2000).
 	indiana: {
 		v: 1,
@@ -721,6 +753,33 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#3a3734",
 		},
 		board: "barrel",
+	},
+	// Barclays Center (opened for 2012-13).
+	brooklyn: {
+		v: 1,
+		homes: [
+			{ abbrev: "BKN", region: "Brooklyn", from: 2013 },
+			// (The Team Info file's.)
+			{ abbrev: "BRK", region: "Brooklyn", from: 2013 },
+		],
+		colors: {
+			plaster: "#403f3e",
+			panel: "#757169",
+			trim: "#20293a",
+			column: "#4b4a48",
+			suiteWall: "#a39d92",
+			slab: "#6d6961",
+			riserL: "#4a4844",
+			concreteL: "#8f8b81",
+			cream: "#b7a88c",
+			woodLight: "#8a6236",
+			woodDark: "#2b2119",
+			boxFront: "#27282b",
+			brick: "#75685a",
+			steel: "#2c2d30",
+			ceiling: "#2a2b2d",
+		},
+		board: "crown",
 	},
 };
 export const DEFAULT_ARENA = "garden";

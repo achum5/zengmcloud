@@ -111,6 +111,18 @@ export const stakesOf = (bs: SeriesBox): Stakes | undefined => {
 	};
 };
 
+// The season it is played in, the year it ends - an exhibition between teams
+// of two of them, the later one's.
+export const seasonOf = (bs: unknown): number | undefined => {
+	const of = bs as
+		| { season?: unknown; teams?: { season?: unknown }[] }
+		| undefined;
+	const years = [of?.season, ...(of?.teams ?? []).map((t) => t?.season)].filter(
+		(y): y is number => typeof y === "number",
+	);
+	return years.length > 0 ? Math.max(...years) : undefined;
+};
+
 // A box score team's starters (pids), for the college lead-in's starters
 // bar (see LeadIn.tsx): those who started - or, not known, the first five
 // dressed - in the order a broadcast lists them, guards first, the center

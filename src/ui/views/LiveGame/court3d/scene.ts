@@ -92,13 +92,15 @@ import {
 import { type AdPlan, adOn, type AdScreen } from "./arenaAds.ts";
 import { AD_SECONDS } from "./clock.ts";
 import { type Cut, cutsAfter } from "./afterHorn.ts";
-import { atTable } from "./crew.ts";
+import { asksAt, atTable } from "./crew.ts";
 import { detailNow, detailTop } from "./detail.ts";
 import { cameraFor, type Lens } from "./lens.ts";
 import { coarseHere } from "./here.ts";
 import { lineManOf, lineSpan, lineState } from "./handshake.ts";
 import { huddleTake } from "./huddleTakes.ts";
 import { arenaTake } from "./arenaTakes.ts";
+import { refTake } from "./refTakes.ts";
+import { reviewAt, wordAt } from "./reviews.ts";
 import { bonesFor, handsOffAhead, handsOffBodies } from "./handsOff.ts";
 import {
 	drawTableBack,
@@ -112,6 +114,7 @@ import {
 	type Beat,
 	type CheckIn,
 	type CourtTimeline,
+	type CrewShot,
 	type Fx,
 	type FxKind,
 	type Huddle,
@@ -3380,6 +3383,11 @@ export const tableLookOf = (
 			}
 		: undefined;
 
+// (Black vinyl gives back some 2 in 100 of the light on it, as the clothes of
+// the people in them do - see gpu/courtsidePeople.ts DARKEST. Told #16171b it
+// was 0.8, and the chairs in the rows under the camera, their backs to it,
+// were holes in the picture.)
+const VINYL_LEAST = 0.022;
 // THE SEATS ON THE FLOOR BUILT IN BLENDER (see gpu/props.ts): the chairs in
 // the building's color, the staff's behind each bench in their team's, the
 // coolers in theirs - none of it at the camera, if it is in among them.
@@ -3388,8 +3396,10 @@ export const courtsideLookOf = (f: Frame): PropsLook | undefined => {
 	return c
 		? {
 				pad: c.chair,
+				padLeast: VINYL_LEAST,
 				print: undefined,
 				screen: undefined,
+				...(f.arena.chairCrest ? { crest: f.arena.chairCrest } : {}),
 				rings: [STILL_RING, STILL_RING],
 				out: false,
 				teams: c.staffChairs,
@@ -4583,12 +4593,22 @@ const REPLAY_FILL = 0.76;
 // bug along its foot, not behind it.
 const REPLAY_MIDDLE = 46;
 const IRON_Z = RIM_Z + 0.4;
+const REVIEW_WIDE = 21;
 export const replayAim = (
 	m: Moment,
 	r: Replay | undefined,
 	aspect: number,
 ): Shot => {
 	const { ball } = m;
+	// (Looked at again by the officials: the ball, and whoever is at it.)
+	if (r?.ball) {
+		return {
+			x: ball.x,
+			y: Math.min(46, Math.max(4, ball.y)),
+			z: 3.6,
+			width: REVIEW_WIDE * Math.max(0.62, Math.min(1, aspect / 1.7)),
+		};
+	}
 	const rim: Side = r?.rim ?? (ball.x < COURT_W / 2 ? 0 : 1);
 	const rimX = rim === 0 ? 5.25 : COURT_W - 5.25;
 	const him =
@@ -4974,6 +4994,22 @@ export const arenaAim = (
 		const { at, shot } = tipView(tl, s, t, narrow);
 		return { shot, rig: { ...REPLAY_RIG, at } };
 	}
+	// The officials' own (see refTakes.ts).
+	const crew = crewShotOf(s);
+	if (crew) {
+		const word = crew === "word" ? wordAt(tl, s.t0) : undefined;
+		const by = crew === "coach" ? reviewAt(tl, s.t0)?.by : undefined;
+		return refTake(
+			crew,
+			word ?? {
+				at: by === undefined ? undefined : asksAt(tl, by, t),
+				side: by,
+			},
+			u,
+			narrow || !richHere(s),
+			narrow,
+		);
+	}
 	const huddle = s.kind === "wide" ? huddleOf(tl, s.t0) : undefined;
 	if (huddle !== undefined) {
 		return huddleTake(
@@ -5017,16 +5053,25 @@ export const arenaKindAt = (
 	tl: CourtTimeline,
 	t: number,
 	gym = false,
-): "huddle" | "building" | "tip" | undefined => {
+): "huddle" | "building" | "tip" | CrewShot | undefined => {
 	const s = arenaShotAt(tl, t);
 	return (
 		s &&
 		(opensOn(tl, t, gym) ??
+			crewShotOf(s) ??
 			(s.kind === "wide" && huddleOf(tl, s.t0) !== undefined
 				? "huddle"
 				: "building"))
 	);
 };
+
+const crewShotOf = (s: ArenaShot): CrewShot | undefined =>
+	s.kind === "coach" ||
+	s.kind === "monitor" ||
+	s.kind === "ruling" ||
+	s.kind === "word"
+		? s.kind
+		: undefined;
 
 // Whether this look has the richer cameras (see huddleTakes.ts): as it is
 // when it opens, all through it.
