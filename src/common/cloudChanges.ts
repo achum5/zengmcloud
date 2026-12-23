@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1938,
+		date: "2026-12-23",
+		text: "3D games: defenders go at a jump shooter the way NBA ones do. They used to slow down and stop short. Now they come at a run with a hand up, often leap past the shooter, leave him room to land, then turn around and get back into the play. Where each one goes comes from what a real NBA defender did from the same spot.",
+	},
+	{
 		n: 1937,
 		date: "2026-12-23",
 		text: "3D games: the black squares and strips on the arena steps are gone. Some steps, rows and walls never got any light, mostly beside the aisles, at the corners and over the ways in. All twelve arenas that had them are lit again: Boston (which is also everybody's who has no arena of his own yet), Charlotte, Chicago, Cleveland, Dallas, Denver, Golden State, Los Angeles, Miami, New York, Philadelphia and Phoenix. Charlotte and Phoenix are also lighter for phones to draw.",
