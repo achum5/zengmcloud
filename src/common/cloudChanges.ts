@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1922,
+		n: 1925,
 		date: "2026-12-23",
 		text: "3D games: the player with the ball stays out top while he has it, the way NBA players do, instead of drifting in toward the rim. So screens for him are set up top where they belong, and he doesn't take the ball back over half court any more.",
+	},
+	{
+		n: 1924,
+		date: "2026-12-23",
+		text: "3D games on phones: the stands are full of real people now. They used to be rows of round heads with no faces or arms until a phone had room for more, and now everybody sits, claps, stands up and waves from the first second. They are easier on the phone too, and games start smoother when a hurt player is on the bench in his own clothes. Highlight clips get the same crowd on every device.",
+	},
+	{
+		n: 1923,
+		date: "2026-12-23",
+		text: "3D games: Indiana plays in its own arena now, the real building level by level: the curved barn roof on its green steel trusses, the big windows, the two levels of suites, the terraces and bar over one end, and the long, low scoreboard with its underside full of screens. Retired numbers hang on one side and titles on the other. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1922,
+		date: "2026-12-23",
+		text: "3D games: players turn the way people do. A player's head goes first, then his chest, then his hips and feet. A slow turn takes its time and a hard one is quick, timed to real NBA game film. Before, everybody turned in one piece at one speed. Phones also have less to work out for every frame.",
 	},
 	{
 		n: 1921,

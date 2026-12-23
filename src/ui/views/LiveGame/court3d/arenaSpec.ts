@@ -110,6 +110,18 @@ const OKLAHOMA_CITY: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	jumbotron: { style: "cube", board: "ring" },
 };
 
+// Indiana's: near-black seats all through.
+const INDIANA: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#1b1c1f",
+		seatDark: "#1b1c1f",
+		trim: "#002d62",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+};
+
 // Minnesota's: darkest blue-grey seats all through.
 const MINNESOTA: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	stands: {
@@ -310,6 +322,7 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"MIN|Minneapolis": MINNESOTA,
 	"NOK|New Orleans/Oklahoma City": OKLAHOMA_CITY,
 	"HOU|Houston": HOUSTON,
+	"IND|Indiana": INDIANA,
 	// New York's: seats of the darkest blue all through.
 	"NYK|New York": NEW_YORK,
 	"NYC|New York": NEW_YORK,
