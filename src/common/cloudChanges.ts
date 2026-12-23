@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2034,
+		date: "2026-12-23",
+		text: "College: a new 3D arena, built like Eastern Washington's Reese Court: two decks on each side, balconies and scoreboards on the end walls and a ceiling that drops over the stands. Eastern Washington plays in it in its own colors, and other small schools play in a gray one.",
+	},
+	{
 		n: 2033,
 		date: "2026-12-23",
 		text: "3D faces: players show what they feel now. Eyes, brows, cheeks, lips and jaw all move the way real muscles do, and a feeling builds, mixes with others and fades instead of switching on and off. You'll see it on draft night, at the podium and in the locker room, and in games after dunks, misses, big shots and fouls. No two players take it quite the same way.",
