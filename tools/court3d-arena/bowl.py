@@ -4700,6 +4700,8 @@ SEAT_EYES = 60
 # From how big (square feet) a face is always looked at all over: its middle
 # alone, seen by a few, doesn't speak for it.
 ALL_OVER = 8.0
+# (And so far in from its edges, feet.)
+EDGE_IN = 0.1
 # A sheet seen from both sides (a wall between a way in and the stands) has a
 # light on each of them: where its back too is open to this many of the looks
 # at it, it gets a back of its own, this far behind it (feet: two of the file's
@@ -4735,6 +4737,11 @@ def cut_up(me):
 # (feet: more than a step), or out, if there is none of it to see beside the
 # first.
 APART = 0.07
+# As good as level with each other: which is in front is for what they are to
+# say. And of two alike (an arch's pieces, overlapping at their joints) neither
+# has to be: only not in one plane - or each piece of a row goes further back
+# than the one before it, a ring of them up a stair.
+LEVEL = 0.02
 UPWARD = {"suiteFloor", "tread", "treadL", "floor", "tunnelFloor", "counterTop"}
 DOWNWARD = {"suiteCeil", "ceiling"}
 
@@ -4753,14 +4760,29 @@ def pull_apart(faces):
         polys.append([k + i for i in range(len(f[3]))])
     tree = BVHTree.FromPolygons(verts, polys)
 
-    def order(i):
-        name, _, n, _, area, _ = faces[i]
+    def role(i):
+        name, _, n, _, _, _ = faces[i]
         name = name.split(".")[0]
-        role = (1 if name in UPWARD else -1 if name in DOWNWARD else 0) * (1 if n.z > 0.7 else -1 if n.z < -0.7 else 0)
-        # (Of two of a kind the smaller is the one laid on the other.)
-        return (-role, round(area, 2), i)
+        return (1 if name in UPWARD else -1 if name in DOWNWARD else 0) * (1 if n.z > 0.7 else -1 if n.z < -0.7 else 0)
 
-    # Who is in front of whom, and by how much, at each point looked at.
+    def order(i):
+        # (Of two of a kind the smaller is the one laid on the other.)
+        return (-role(i), round(faces[i][4], 2), i)
+
+    def ahead(i, j, gap):
+        """Whether j goes in front of i, it being `gap` in front of it now: 1,
+        -1 (behind it), or 0 (either way will do)."""
+        if abs(gap) > LEVEL:
+            return 1 if gap > 0 else -1
+        a, b = role(i), role(j)
+        if a != b:
+            return 1 if b > a else -1
+        a, b = faces[i][4], faces[j][4]
+        if max(a, b) < 1.5 * min(a, b):
+            return 0
+        return 1 if b < a else -1
+
+    # Who is in front of whom (or may be), and by how much, at each point looked at.
     # (Of a big one none may be where the small one lies on it: the small one's
     # own points tell - `under`.)
     over, under = {}, {}
@@ -4775,10 +4797,10 @@ def pull_apart(faces):
                 gap = to.dot(n)
                 if j == i or faces[j][2].dot(n) < 0.999 or (to - n * gap).length > 0.01:
                     continue
-                if gap > 0.004 or (gap > -0.004 and order(j) < order(i)):
-                    here[j] = max(gap, 0.0)
-                else:
-                    under.setdefault(j, {})[i] = max(-gap, 0.0)
+                if ahead(i, j, gap) >= 0:
+                    here[j] = gap
+                if ahead(j, i, -gap) >= 0:
+                    under.setdefault(j, {})[i] = -gap
             at.append(here)
         if any(at):
             over[i] = at
@@ -4787,16 +4809,31 @@ def pull_apart(faces):
 
     def settle(i):
         if i in done:
-            return done[i]
+            return
         done[i] = 0.0
-        at = over.get(i, [{}])
-        for h in (*at, under.get(i, {})):
-            for j in h:
-                settle(j)
-        near = [{j: g for j, g in h.items() if done[j] not in ("out", "back")} for h in (*at, under.get(i, {}))]
-        by = max((done[j] + APART - g for h in near for j, g in h.items()), default=0.0)
+        spots = [*over.get(i, [{}]), under.get(i, {})]
+        for h in spots:
+            for j, g in h.items():
+                if ahead(i, j, g) == 1:
+                    settle(j)
+        # (Those of its like not settled yet will go by where it is.)
+        near = [{j: g for j, g in h.items() if done.get(j, "out") not in ("out", "back")} for h in spots]
+        # The least it can go back: behind all that go in front of it, and in
+        # one plane with none.
+        least, taken = 0.0, []
+        for h in near:
+            for j, g in h.items():
+                at = done[j] - g
+                if ahead(i, j, g) == 1:
+                    least = max(least, at + APART)
+                else:
+                    taken.append(at)
+        by = least
+        for at in sorted(taken):
+            if abs(by - at) < APART - 0.004:
+                by = at + APART
         if by < 0.004:
-            return 0.0
+            return
         close = [{j for j, g in h.items() if g < APART} for h in near[:-1]]
         if all(close):
             front = set().union(*close)
@@ -4807,9 +4844,8 @@ def pull_apart(faces):
                 done[i] = "out"
         else:
             done[i] = by
-        return done[i]
 
-    for i in {**over, **under}:
+    for i in sorted({**over, **under}, key=order):
         settle(i)
     return {i: v for i, v in done.items() if v}, backed
 
@@ -5013,6 +5049,24 @@ def out_of_sight(objs, seats):
     # wall would show.)
     more = eyes + [Vector((st[0], -st[1], st[2] + 2.2)) for st in list(seats)[3 :: max(1, len(seats) // (SEAT_EYES * 6))]]
 
+    def all_over(f, me):
+        """A big one's face at every couple of feet: a wall behind a counter may
+        be in sight only between that and the next. And close along its edges:
+        a frame shows only what comes out past the thing in it."""
+        q = [me.vertices[i].co for i in f.vertices]
+        for a, b in zip(q, q[1:] + q[:1]):
+            run = b - a
+            n = max(1, math.ceil(run.length / 2.0))
+            to = f.normal.cross(run)
+            to = to.normalized() * EDGE_IN if to.length > 1e-6 else to
+            for i in range(n):
+                yield a + run * ((i + 0.5) / n) + to
+        for a, b, c in ((q[0], q[k], q[k + 1]) for k in range(1, len(q) - 1)):
+            n = max(2, math.ceil(max((b - a).length, (c - a).length, (c - b).length) / 2.0))
+            for i in range(n):
+                for j in range(n - i):
+                    yield a + (b - a) * ((i + 1 / 3) / n) + (c - a) * ((j + 1 / 3) / n)
+
     def seen(p, eyes):
         for e in eyes:
             d = e - p
@@ -5029,7 +5083,9 @@ def out_of_sight(objs, seats):
             continue
         for f in o.data.polygons:
             c = f.center
-            if not any(seen(p, eyes if steel else more) for p in (c, *(c.lerp(o.data.vertices[i].co, 0.9) for i in f.vertices))):
+            if not any(seen(p, eyes if steel else more) for p in (c, *(c.lerp(o.data.vertices[i].co, 0.9) for i in f.vertices))) and (
+                steel or f.area < ALL_OVER or not any(seen(p, more) for p in all_over(f, o.data))
+            ):
                 out.setdefault(o.name, set()).add(f.index)
     print("out of sight:", sum(len(v) for v in out.values()), "faces, from", len(eyes), "places")
     return out
