@@ -77,6 +77,7 @@ import {
 	huddleFace,
 	huddleExits,
 	inPlay,
+	CREW_AT_LINE,
 	OFFICIALS_SETTLE,
 	SIDELINE_GAP,
 	huddleSpots,
@@ -26720,8 +26721,15 @@ class Director {
 				);
 			});
 			this.lookAt(shooter, there + 1, rimSpot);
-			// (And the official there to hand it to him.)
-			ready = Math.max(there, has, T + OFFICIALS_SETTLE) + 300;
+			// (And the official there to hand it to him - who holds on to it
+			// till the other two are where they belong, the call reported.)
+			const blown = this.fx.findLast(
+				(f) => f.kind === "whistle" && f.call !== "noBasket",
+			);
+			ready = Math.max(
+				Math.max(there, has, T + OFFICIALS_SETTLE) + 300,
+				blown ? blown.t + CREW_AT_LINE : 0,
+			);
 			this.hurry(T, ready - 300, true);
 		} else if (dist(this.ballPoint(), official) > 1) {
 			// (A timeout since, say: whoever has it gives it to the official.)
