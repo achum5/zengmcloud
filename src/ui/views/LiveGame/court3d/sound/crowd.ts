@@ -1,7 +1,15 @@
 import type { Call, CourtTimeline } from "../director.ts";
-import { deadSpansOf, endSpotAt, seatsAt, tensionAt } from "../evaluate.ts";
+import {
+	deadSpansOf,
+	endSpotAt,
+	floorSpotOf,
+	seatsAt,
+	tensionAt,
+} from "../evaluate.ts";
+import { lastT0 } from "../dribbleClock.ts";
 import { hash01 } from "./mix.ts";
 import { rimPt, type Side, switchedAt, withBaskets } from "../geometry.ts";
+import { inBreak } from "../reviews.ts";
 
 // THE CROWD: how loud the building is and what it lets out, from what the
 // game already knows - how tense it is late (the timeline's tension), how
@@ -9,6 +17,66 @@ import { rimPt, type Side, switchedAt, withBaskets } from "../geometry.ts";
 // nothing it decides. Two crowds: the home fans, nearly all of it, and the
 // road fans in a corner. The same for the device playing it (see
 // engine.ts) and a film made of it.
+
+// OUT ON THE BREAK: the home side has just got the ball and is on its way
+// with it, and next to nobody is back - the building sees it coming, and is
+// up before the shot is. Read off where everybody is (every so often, ms,
+// for the first few seconds they have it): the ball past the middle and
+// going at least so fast (feet a second) at a rim this near (feet), no more
+// than so many of the other side nearer it than the ball is. (Whether it goes
+// in or not, the same. The ball where the man with it is, or the one it is on
+// its way to.)
+const RUSH_EVERY = 500;
+const RUSH_FROM = 1000;
+const RUSH_TILL = 5000;
+const RUSH_PACE = 13;
+const RUSH_NEAR = 45;
+const RUSH_BACK = 1;
+const RUSH_MOST = 3500;
+const withBallAt = (tl: CourtTimeline, t: number) => {
+	for (let k = Math.max(0, lastT0(tl.ball, t)); k < tl.ball.length; k++) {
+		const s = tl.ball[k]!;
+		if (s.kind === "hold") {
+			const tr = tl.tracks.get(s.pid);
+			return tr && floorSpotOf(tr, t);
+		}
+	}
+};
+const rushesOf = (tl: CourtTimeline, flights: Flight[]): [number, number][] => {
+	const out: [number, number][] = [];
+	const them = [...tl.tracks.values()].filter((tr) => tr.team !== HOME);
+	for (const [k, [t0, side]] of tl.poss.entries()) {
+		if (side !== HOME || k === 0) {
+			continue;
+		}
+		const over = Math.min(tl.poss[k + 1]?.[0] ?? tl.end, t0 + RUSH_TILL);
+		let was: number | undefined;
+		for (let t = t0 + RUSH_FROM - RUSH_EVERY; t < over; t += RUSH_EVERY) {
+			const rim = withBaskets(switchedAt(tl, t), () => rimPt(HOME));
+			const ball = withBallAt(tl, t);
+			if (!ball) {
+				was = undefined;
+				continue;
+			}
+			const far = Math.hypot(ball.x - rim.x, ball.y - rim.y);
+			const pace = was === undefined ? 0 : ((was - far) * 1000) / RUSH_EVERY;
+			was = far;
+			if (pace < RUSH_PACE || far > RUSH_NEAR) {
+				continue;
+			}
+			const back = them.filter((tr) => {
+				const p = floorSpotOf(tr, t);
+				return p && Math.hypot(p.x - rim.x, p.y - rim.y) < far;
+			}).length;
+			if (back <= RUSH_BACK) {
+				const shot = flights.find((f) => f.t0 >= t)?.t0 ?? Infinity;
+				out.push([t, Math.min(shot + 500, t + RUSH_MOST)]);
+				break;
+			}
+		}
+	}
+	return out;
+};
 
 // The home side, as the 3D court lays the teams out.
 export const HOME: Side = 1;
@@ -161,6 +229,8 @@ const FOR_HOME: Partial<Record<Call, number>> = {
 	clock: 0.6,
 };
 const CALL_LATE = 0.4;
+const TOLD_TURNED = 0.65;
+const TOLD_STANDS = 0.4;
 // A STEAL: the building up as the ball goes the other way - theirs a
 // roar, the road team's a groan.
 const STEAL_HOME = 0.75;
@@ -298,6 +368,21 @@ const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 			out.push(pocket(t + 1500 + 6000 * hash01(t, 74)));
 		}
 	}
+	// A call looked at again, as they are told: theirs, all the more if it
+	// was the other way to begin with - or not.
+	for (const r of tl.reviews ?? []) {
+		if (inBreak(r) || r.team === undefined) {
+			continue;
+		}
+		const late = tense(r.told);
+		const turned = r.first !== undefined && r.first !== r.team;
+		out.push({
+			t: r.told + 250,
+			kind: r.team === HOME ? (turned ? "roar" : "cheer") : "boo",
+			home: true,
+			size: Math.min(1, (turned ? TOLD_TURNED : TOLD_STANDS) + 0.3 * late),
+		});
+	}
 	// The ball stolen.
 	for (const b of tl.beats) {
 		if (b.type !== "stl") {
@@ -412,6 +497,9 @@ export type Crowd = {
 	hush: number[];
 	// The breaks (timeouts, between periods): the crowd sits back.
 	breaks: [number, number][];
+	// The home side out ahead of the defense, from when it is to when the
+	// shot goes up, or they are back.
+	rushes: [number, number][];
 	// A man at the line, from when he gets there to when he lets it go, and
 	// whose: the building hushed for its own, loud behind the basket - arms
 	// waving - for the road team's.
@@ -455,6 +543,7 @@ export const crowdOf = (tl: CourtTimeline): Crowd => {
 			run,
 			hush,
 			breaks,
+			rushes: rushesOf(tl, flights),
 			lines,
 		};
 		made.set(tl, c);
@@ -507,11 +596,35 @@ const RUN_STEP = 0.05;
 const RUN_MOST = 0.2;
 // The shot in the air: up as it goes, the same whether it goes in or not.
 const FLIGHT_LIFT = 0.18;
+// Out on the break: up over so long (ms), and as long to sit back.
+const RUSH_LIFT = 0.22;
+const RUSH_EASE = 900;
 
 // The murmur in live play - and how much of it is gone, over so long (ms),
 // with the ball dead.
 const MURMUR = 0.27;
-const LULL = 0.4;
+// A POSSESSION BUILDS: sat back as the ball is brought up, more and more into
+// it the longer it goes - from so much of the murmur to so much, over so long
+// into it (ms). The ball the other way, and they sit back again over so long.
+const STIR: readonly [number, number] = [0.6, 1.35];
+const STIR_MS: readonly [number, number] = [2500, 15_000];
+const STIR_BACK_MS = 4000;
+const stirred = (into: number) =>
+	STIR[0] +
+	(STIR[1] - STIR[0]) *
+		Math.min(1, Math.max(0, (into - STIR_MS[0]) / (STIR_MS[1] - STIR_MS[0])));
+const stirAt = (tl: CourtTimeline, t: number): number => {
+	const k = lastAt(tl.poss, t, (x) => x[0]);
+	if (k < 0) {
+		return STIR[0];
+	}
+	const from = tl.poss[k]![0];
+	const now = stirred(t - from);
+	const back = (t - from) / STIR_BACK_MS;
+	const was = k > 0 && back < 1 ? stirred(from - tl.poss[k - 1]![0]) : 0;
+	return was > now ? was + (now - was) * back : now;
+};
+const LULL = 0.55;
 const LULL_MS = 2500;
 
 export const levelAt = (
@@ -521,7 +634,7 @@ export const levelAt = (
 ): number => {
 	const c = crowdOf(tl);
 	const late = tensionAt(tl, t);
-	let base = MURMUR + 0.25 * late + (night.playoffs ? 0.12 : 0);
+	let base = MURMUR * stirAt(tl, t) + 0.25 * late + (night.playoffs ? 0.12 : 0);
 	// Sat back over a break.
 	for (const [a, b] of c.breaks) {
 		if (t >= a && t <= b) {
@@ -563,6 +676,15 @@ export const levelAt = (
 		if (f.team === HOME && t <= f.t1 && f.t1 > f.t0) {
 			const u = (t - f.t0) / (f.t1 - f.t0);
 			base += FLIGHT_LIFT * (0.4 + 0.6 * late) * u;
+		}
+	}
+	// Out on the break, nobody back.
+	const ru = lastAt(c.rushes, t, (x) => x[0]);
+	if (ru >= 0) {
+		const [a, b] = c.rushes[ru]!;
+		const k = Math.min((t - a) / RUSH_EASE, 1 - (t - b) / RUSH_EASE);
+		if (k > 0) {
+			base += RUSH_LIFT * Math.min(1, k);
 		}
 	}
 	// The road team's big one late: quiet for a few seconds.

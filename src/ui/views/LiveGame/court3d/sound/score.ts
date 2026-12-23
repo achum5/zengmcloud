@@ -29,6 +29,7 @@ import {
 	type SoundFilm,
 	type SoundScore,
 } from "./mix.ts";
+import { micGain } from "./mics.ts";
 import { musicAt, noMusic, riffsOf } from "./music.ts";
 
 // THE GAME'S SOUND, WORKED OUT: each frame, as the picture is drawn, the
@@ -94,6 +95,19 @@ const VOICE_OCTAVES = 0.3;
 export const voiceOf = (pid: number): number =>
 	2 ** ((hash01(pid, 19) - 0.5) * VOICE_OCTAVES);
 const VOICES = new Set<Cue["kind"]>(["shout", "call", "yell"]);
+
+// WHAT IS DOWN ON THE FLOOR is heard by the microphones round it (see
+// mics.ts), as well as from where the picture is taken.
+const ON_FLOOR = new Set<Cue["kind"]>([
+	"dribble",
+	"floor",
+	"squeak",
+	"step",
+	"land",
+	"catch",
+	"body",
+	"fall",
+]);
 
 // A FEW FANS TOGETHER, near one microphone or another, never the middle of
 // the building: the road team's (always the same corner of a game's), and
@@ -320,6 +334,9 @@ export class SoundScorer {
 		}
 		const slot = slotOf(c);
 		const place = placeOf(this.cam, c.x, c.y, c.z, this.place);
+		if (ON_FLOOR.has(c.kind) && c.x !== undefined && c.y !== undefined) {
+			place.gain *= micGain(c.x, c.y);
+		}
 		const voice = VOICES.has(c.kind);
 		if (voice || c.kind === "bench") {
 			place.echo += ECHO_VOICE;

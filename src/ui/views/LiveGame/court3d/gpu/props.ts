@@ -247,7 +247,7 @@ const FILES = {
 	sideline: { name: "sideline", v: 6 },
 	courtside: { name: "courtside", v: 7 },
 	// What is on the table and round the benches (see extras.py).
-	extras: { name: "extras", v: 3 },
+	extras: { name: "extras", v: 4 },
 };
 export type PropSet = keyof typeof FILES;
 type Loaded = { props: Props; light: PicSource; lightUrl: string };

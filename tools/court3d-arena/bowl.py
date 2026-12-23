@@ -833,6 +833,9 @@ MATS = {
     # (Little Caesars Arena's: the ceiling's meshes where they are lit blue
     # from over them.)
     "louvre": mat_emit("louvre", (0.04, 0.18, 1.0, 1), 0.25),
+    # (Barclays Center's: the white light along its terraces' steps and round
+    # its bridge.)
+    "glowWhite": mat_emit("glowWhite", (0.86, 0.93, 1.0, 1), 1.6),
     # (Cameron Indoor's: its oak - the parapets, the wall under them, the
     # student bleachers and the floor round the court - its plastered walls
     # and the cream of its roof's steel.)
@@ -4231,7 +4234,7 @@ GAME_MATS = [
     "slats", "tanEdge", "leather", "brick", "panel", "trim", "alum",
     "slab", "treadL", "riserL", "concreteL",
     "wood", "woodDark", "woodLight", "plaster", "cream", "gold", "glowWarm", "glowCool", "glowGold",
-    "louvre",
+    "louvre", "glowWhite",
 ]
 SEE_THROUGH = {"glass", "rail"}
 KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5, "third": 6}

@@ -15,6 +15,7 @@ import {
 	yawTo,
 } from "./crewSense.ts";
 import { refStates } from "./officials.ts";
+import { ASIDE_COACH, asidesOf, asksUntil, WORD_HIS } from "./reviews.ts";
 import type { CourtTimeline, Huddle } from "./director.ts";
 import {
 	arenaShotAt,
@@ -1205,6 +1206,20 @@ const coachState = (
 			return st;
 		}
 	}
+	if (!paced) {
+		const on = errandsOf(tl, m, ball).find(
+			(x) => t >= x.off && t < x.home + COACH_EASE,
+		);
+		if (on) {
+			return t < on.home
+				? errandState(on, t, base)
+				: easedOut(
+						coachState(tl, t, m, ball, true),
+						errandState(on, on.home - 1, base),
+						t - on.home,
+					);
+		}
+	}
 	const j = Math.floor(t / PACE_MS);
 	const from = spotOf(j - 1);
 	const to = spotOf(j);
@@ -1267,7 +1282,7 @@ const coachState = (
 			y: p.y,
 			yaw,
 			anim: "walk",
-			phase: (t / 1000) * 0.85,
+			phase: (t / 1000) * COACH_STRIDE,
 			moving: true,
 			...(Math.abs(look) > 0.5 ? { look } : {}),
 			...(fw > 0 ? { from: { ...was, w: fw } } : {}),
@@ -1302,7 +1317,7 @@ const coachState = (
 					// (The stride he stopped in, not walking on through it: his
 					// legs come in from where they were.)
 					anim: "walk",
-					phase: ((j * PACE_MS + walkMs) / 1000) * 0.85,
+					phase: ((j * PACE_MS + walkMs) / 1000) * COACH_STRIDE,
 					w: fw,
 					...(into > 0
 						? { from: { ...standing(j * PACE_MS - 1), w: into } }
@@ -1320,6 +1335,223 @@ const coachState = (
 		moving: false,
 		...(eased && eased.w > 0 ? { from: eased } : {}),
 	};
+};
+// UP TO THE LINE FOR IT (see reviews.ts): asking for one to be looked at
+// again, a finger round in the air at the officials - then, his arms folded,
+// till they have it -, or over to hear what one of his was called for.
+type Errand = {
+	// Off, there, on his way back, and back.
+	off: number;
+	there: number;
+	done: number;
+	home: number;
+	at: Pt;
+	face: Pt;
+	// What he is at there, from when on.
+	doing: [number, AnimName][];
+	// How he was as he set off, and how he is once back.
+	was: PlayerState;
+	is: PlayerState;
+};
+// `st`, so long (ms) after it took over from how he was at the end of `was`:
+// out of all of that - still easing out of something himself, that too.
+const easedOut = (
+	st: PlayerState,
+	was: PlayerState,
+	since: number,
+): PlayerState => {
+	const w = 1 - smooth01(since / COACH_EASE);
+	if (w <= 0) {
+		return st;
+	}
+	const before: Blend = {
+		anim: was.anim,
+		phase: was.phase,
+		w,
+		...(was.from ? { from: was.from } : {}),
+	};
+	return { ...st, from: st.from ? over(st.from, before) : before };
+};
+const ERRAND_PACE = 5;
+const ERRAND_LEAD = 300;
+const ASKS_FROM = -1.3;
+const WORD_COACH = { x: 1.5, y: -3.3 } as const;
+const WORD_NEAR = 16;
+const errands = new WeakMap<CourtTimeline, [Errand[]?, Errand[]?]>();
+const errandsOf = (tl: CourtTimeline, m: Coach, ball: Pt): Errand[] => {
+	const quiet = asidesOf(tl);
+	if (!tl.reviews && !tl.words && quiet.length === 0) {
+		return NO_ERRANDS;
+	}
+	let kept = errands.get(tl);
+	if (!kept) {
+		kept = [];
+		errands.set(tl, kept);
+	}
+	const had = kept[m.team];
+	if (had) {
+		return had;
+	}
+	const out: Errand[] = [];
+	const add = (
+		at: Pt,
+		face: Pt,
+		by: number | undefined,
+		off0: number,
+		done: number,
+		doing: (there: number) => [number, AnimName][],
+	) => {
+		const walk = (P: Pt) => (dist(P, at) / ERRAND_PACE) * 1000;
+		let off = off0;
+		if (by !== undefined) {
+			off = by - walk(coachState(tl, by - 3000, m, ball, true)) - ERRAND_LEAD;
+		}
+		const was = coachState(tl, off, m, ball, true);
+		const there = off + walk(was);
+		// (To where he would be pacing it by the time he is back.)
+		let home = done + 2500;
+		let to: PlayerState = was;
+		for (let k = 0; k < 4; k++) {
+			to = coachState(tl, home, m, ball, true);
+			home = done + walk(to) + 1;
+		}
+		if ((out.at(-1)?.home ?? -Infinity) > off) {
+			return;
+		}
+		out.push({
+			off,
+			there,
+			done,
+			home,
+			at,
+			face,
+			doing: doing(there),
+			was,
+			is: to,
+		});
+	};
+	const toMiddle = m.team === 0 ? 1 : -1;
+	const asks = (tl.reviews ?? []).map((r) => ({ t: r.call, r, w: undefined }));
+	const words = (tl.words ?? []).map((w) => ({ t: w.call, r: undefined, w }));
+	const by = quiet.map((q) => ({ t: q.t0, r: undefined, w: undefined, q }));
+	for (const { r, w, q } of [
+		...asks.map((x) => ({ ...x, q: undefined })),
+		...words.map((x) => ({ ...x, q: undefined })),
+		...by,
+	].sort((a, b) => a.t - b.t)) {
+		if (q?.team === m.team) {
+			const x = q.at.x - toMiddle * ASIDE_COACH.x;
+			add(
+				{ x, y: q.at.y + ASIDE_COACH.y },
+				{ x: q.at.x + toMiddle * 2, y: q.at.y + 5 },
+				undefined,
+				q.t0,
+				q.t1,
+				(there) => [
+					[there, "talk"],
+					[there + (q.t1 - there) * 0.55, "crossed"],
+				],
+			);
+			continue;
+		}
+		if (r?.by === m.team && r.kind === "challenge") {
+			const was = coachState(tl, r.call + 350, m, ball, true);
+			add(
+				{ x: was.x + toMiddle * 2.5, y: ASKS_FROM },
+				{ x: COURT_W / 2, y: 12 },
+				undefined,
+				r.call + 350,
+				r.over + 700,
+				(there) => [
+					[there, "signalReview"],
+					[asksUntil(r) + 150, "crossed"],
+					[r.told + 250, "clap"],
+				],
+			);
+		} else if (
+			w?.team === m.team &&
+			Math.abs(benchX(m.team) - w.at.x) < WORD_NEAR
+		) {
+			const end = Math.sign(w.at.x - COURT_W / 2) || 1;
+			add(
+				{ x: w.at.x + end * WORD_COACH.x, y: w.at.y + WORD_COACH.y },
+				{ x: w.at.x - end * 0.3, y: w.at.y + 0.4 },
+				w.t0,
+				0,
+				w.t1 + 300,
+				(there) => [
+					[there, "plead"],
+					[w.t0 + WORD_HIS - 300, "hips"],
+				],
+			);
+		}
+	}
+	kept[m.team] = out;
+	return out;
+};
+const NO_ERRANDS: Errand[] = [];
+// Where the coach who wants it looked at again is, for the camera on him.
+export const asksAt = (tl: CourtTimeline, team: Side, t: number): Pt => {
+	const st = coachState(tl, t, { pid: -11 - team, team }, ballSpot(tl, t));
+	return { x: st.x, y: st.y };
+};
+const errandState = (
+	e: Errand,
+	t: number,
+	base: Pick<PlayerState, "pid" | "team" | "shown" | "z">,
+): PlayerState => {
+	const faces = yawTo(e.at, e.face);
+	// (Turned the way he goes as he sets off, and to what he is there for - or
+	// back to the play - as he gets there.)
+	const going = (
+		A: Pt,
+		B: Pt,
+		yaw0: number,
+		yaw1: number,
+		a: number,
+		b: number,
+	): PlayerState => {
+		const turn = Math.min(COACH_TURN, (b - a) / 2);
+		return {
+			...base,
+			...lerp(A, B, clamp((t - a) / Math.max(1, b - a), 0, 1)),
+			yaw: turnToward(
+				turnToward(yaw0, yawTo(A, B), smooth01((t - a) / turn)),
+				yaw1,
+				smooth01((t - (b - turn)) / turn),
+			),
+			anim: "walk",
+			phase: (t / 1000) * COACH_STRIDE,
+			moving: true,
+		};
+	};
+	if (t < e.there) {
+		return easedOut(
+			going(e.was, e.at, e.was.yaw, faces, e.off, e.there),
+			e.was,
+			t - e.off,
+		);
+	}
+	if (t >= e.done) {
+		return easedOut(
+			going(e.at, e.is, faces, e.is.yaw, e.done, e.home),
+			errandState(e, e.done - 1, base),
+			t - e.done,
+		);
+	}
+	const [from, anim] = e.doing.findLast(([on]) => t >= on) ?? e.doing[0]!;
+	return easedOut(
+		{
+			...base,
+			...e.at,
+			yaw: faces,
+			anim,
+			phase: loopPhase(anim, t - from, 0),
+			moving: false,
+		},
+		errandState(e, from - 1, base),
+		t - from,
+	);
 };
 // A break: over to his five sat on their chairs - round the end of the
 // row, not through it nor the men stood behind it - and down on a knee in
@@ -1563,7 +1795,7 @@ const coachAfter = (
 			y: p.y,
 			yaw: Math.atan2(B.y - A.y, B.x - A.x),
 			anim: "walk",
-			phase: (t / 1000) * 0.85,
+			phase: (t / 1000) * COACH_STRIDE,
 			moving: true,
 		};
 	};
@@ -1583,7 +1815,7 @@ const coachAfter = (
 	// (Out of the stride he stopped in at `end`.)
 	const outOfWalk = (end: number): Blend => ({
 		anim: "walk",
-		phase: (end / 1000) * 0.85,
+		phase: (end / 1000) * COACH_STRIDE,
 		w: 1,
 	});
 	if (t < met) {
@@ -1642,6 +1874,8 @@ const coachAfter = (
 // his walk - ms.)
 const COACH_TURN = 300;
 const COACH_EASE = 250;
+// (And his stride: so many a second.)
+const COACH_STRIDE = 0.85;
 
 // ---- the scorer's table ---------------------------------------------------------
 

@@ -5863,6 +5863,428 @@ DETROIT = {
 ARENAS["detroit"] = DETROIT
 
 
+# BROOKLYN - Barclays Center (opened September 2012), as it is since the left
+# end was made over in 2025: a true octagon, one long flat across each corner,
+# every deck the same way round the floor. Off 200 seat views registered on
+# each other to a quarter of a foot, the plan and the heights checked on two
+# photos solved from the court's lines; the left end's bridge and terraces off
+# photos, 2026-12-23. (An end's stands are 11.6 ft further from the middle
+# than a side's.)
+_BKN_FACETS = [(59.9, 43.3), (76.9, 26.3)]
+_BKN_RC = 22.0
+_BKN_B = [_facet_c(_BKN_FACETS, _BKN_RC, i) for i in range(2)]
+_BKN_0, _BKN_1 = C(_BKN_B[0]), C(_BKN_B[1])  # a corner's two bends: a side's end, an end's
+_BKN_LOW = {"front": 18.3, "rd": 2.83, "rows": 21, "z0": 1.9, "rises": [(1, 0.70), (3, 0.79), (5, 0.88), (8, 0.93), (12, 0.975), (14, 1.02), (17, 1.08), (20, 1.13)]}
+_BKN_MID = {"front": 83.5, "rd": 2.83, "rows": 6, "z0": 25.4, "rise": (1.6, 0.0)}
+_BKN_SIDE = {"front": 102.8, "rd": 2.767, "rows": 22, "z0": 60.1, "rise": (2.067, 0.0)}
+_BKN_UP = {"front": 96.3, "rd": 2.856, "rows": 13, "z0": 51.5, "rises": [(1, 1.84), (10, 1.98)]}
+_BKN_MATS = ("slab", "riserL", "concreteL")
+_BKN_WALK = 20.66  # the walk over the lower rows
+_BKN_LB = 18.3 + 21 * 2.83
+_BKN_SB = 102.8 + 22 * 2.767
+_BKN_UB = 96.3 + 13 * 2.856
+_BKN_RING = ("from", "fl", _BKN_1, "nl", F(-16.5, 88.0))  # all but the left end and its terraces
+_BKN_FAR, _BKN_NEAR = ("from", "fl", _BKN_0, "fr", _BKN_0), ("from", "nr", _BKN_0, "nl", _BKN_0)
+_BKN_ROUND = (("from", "fr", _BKN_0, "nr", _BKN_0), ("from", "nl", _BKN_0, "fl", _BKN_0))  # the ends with their corners
+_BKN_SLANT = [(102.8, 50.0), (120.0, 46.0), (157.0, 37.0), (_BKN_SB, 36.0)]  # where the sides' upper rows end in the corners
+
+
+def _bkn_b(i, ft, D):
+    # So many feet from bend i toward the side, at D.
+    return ("C", _BKN_B[i], D, ft)
+
+
+def _bkn_z(dk, r):
+    # Row r's tread.
+    if "rise" in dk:
+        return dk["z0"] + r * dk["rise"][0]
+    return dk["z0"] + sum([h for r0, h in dk["rises"] if r0 <= j][-1] for j in range(1, r + 1))
+
+
+def _bkn_slant(D):
+    for (a, u), (b, v) in zip(_BKN_SLANT, _BKN_SLANT[1:]):
+        if D <= b:
+            return u + (v - u) * (D - a) / (b - a)
+    return _BKN_SLANT[-1][1]
+
+
+def _bkn_low():
+    f, back = 18.3, _BKN_LB
+    big = {"door": 8.6, "sign": 2.4, "signMat": "ribbon", "lip": 0.6, "stairs": (), "h0": 1.8, "h1": 2.0, "exit": False, "foot": 0.05, "deep": 24.0, "endMat": "tunnelWall"}
+    pen = {"wall": "slab", "z": _BKN_WALK, "lip": 0.5}
+    return {
+        "span": ("ring",), **_BKN_LOW, "kind": "lower", "seatW": 1.75, "mats": _BKN_MATS, "wall": "riserL", "accent": "fascia", "wayMat": "fascia", "lip": 0.0,
+        "aisles": [
+            S(18.0), S(54.2), {"at": S(73.0), "rows": (11, 21)}, F(9.0, 45.0),
+            {"at": [(f, _bkn_b(1, -2.6, f)), (back, _bkn_b(1, -2.6, back))], "rows": (10, 21), "only": ("fr", "nr")},
+            {"at": [(f, _bkn_b(1, -2.6, f)), (back, _bkn_b(1, -2.6, back))], "rows": (0, 21), "only": ("fl",)},
+            {"at": [(f, _bkn_b(1, -2.6, f)), (back, _bkn_b(1, -2.6, back))], "rows": (9, 21), "only": ("nl",)},
+            {"at": E(18.4), "only": ("fr", "nr")},
+            {"at": E(0), "only": ("fl", "nl")},
+        ],
+        "ways": [
+            # The ways out to the floor: the middle of the right end, the left
+            # end's near half, the far left corner.
+            {"at": [E(0)], "w": 12.0, "rows": (0, 9), "only": ("fr", "nr"), **big},
+            {"at": [E(26.4)], "w": 9.0, "rows": (0, 9), "only": ("nl",), **big},
+            {"at": [F(1.4, 31.0)], "w": 10.0, "rows": (0, 9), "only": ("fl",), **big},
+        ],
+        "pens": [
+            {"from": S(19.8), "to": S(52.4), "rows": (19, 21), "only": ("fr", "nr", "nl"), **pen},
+            {"from": F(4.0, 74.0), "to": F(-26.0, 74.0), "rows": (19, 21), "only": ("fl", "fr"), **pen},
+            {"from": E(16.0), "to": E(0.0), "rows": (19, 21), "only": ("fr", "nr"), **pen},
+            {"from": E(24.0), "to": E(3.0), "rows": (19, 21), "only": ("nl",), **pen},
+        ],
+    }
+
+
+def _bkn_mid():
+    way = {"door": 7.6, "sign": 1.9, "signMat": "ribbon", "lip": 1.6, "stairs": (), "foot": _BKN_WALK, "exit": False, "h0": 1.4, "endMat": "woodDark"}
+    return {
+        "span": _BKN_RING, **_BKN_MID, "kind": "bal", "seatW": 1.75, "mats": _BKN_MATS, "wall": "slab", "accent": "panel", "wayMat": "panel", "foot": _BKN_WALK, "lip": 0.4, "rail": 1.6,
+        "aisles": [S(18.0), S(54.2), {"at": S(73.0), "rows": (0, 6)}, F(25.8, 90.0), F(-13.0, 90.0)],
+        "ways": [
+            {"at": [S(36.0), S(0)], "w": 6.6, "rows": (0, 3), **way},
+            {"at": [F(7.6, 87.0)], "w": 6.6, "rows": (0, 3), **way},
+            {"at": [F(-36.5, 87.0)], "w": 6.6, "rows": (0, 3), "only": ("fr", "nr"), **way},
+        ],
+        "gaps": [("from", "fr", E(49.0, 90.0), "nr", E(24.0, 90.0))],
+    }
+
+
+def _bkn_side(side):
+    way = {"door": 7.2, "sign": 1.2, "signMat": "panel", "lip": 0.6, "stairW": 3.4, "exit": True, "endMat": "woodDark"}
+    f = lambda D: F(_bkn_slant(D), D)
+    return {
+        "span": ("side", f(102.8), side), "edge": [(D, f(D)) for D, _ in _BKN_SLANT], "ends": [(0.0, "panel", 3.0)],
+        **_BKN_SIDE, "kind": "upper", "seatW": 1.75, "mats": _BKN_MATS, "wall": "fascia", "accent": "cream", "wayMat": "panel", "foot": 58.0, "lip": 0.4, "rail": 2.2,
+        "aisles": [{"at": s, "rows": (6, 22)} for s in (S(0), S(46.5), S(92.5))],
+        "ways": [{"at": [S(0), S(46.5), S(92.5)], "w": 6.0, "rows": (2, 6), **way}],
+        "pens": [{"from": S(7.4), "to": S(39.6), "rows": (3, 6), "wall": "panel", "lip": 0.6}],
+        "short": [(("corner", S(98.0, 150.0), F(30.0, 150.0), "fr", "nr"), 15)],
+    }
+
+
+def _bkn_up():
+    way = {"door": 7.2, "sign": 1.2, "signMat": "panel", "lip": 0.6, "stairW": 3.4, "exit": True, "endMat": "woodDark"}
+    out = []
+    for sp, left in zip(_BKN_ROUND, (False, True)):
+        qa, qb = sp[1], sp[3]
+        out.append({
+            "span": ("from", qa, F(46.0, 110.0), qb, F(46.0, 110.0)),
+            **_BKN_UP, "kind": "upper", "seatW": 1.75, "mats": _BKN_MATS, "wall": "fascia", "accent": "cream", "wayMat": "panel", "foot": 51.1, "lip": 0.4, "rail": 2.2,
+            "aisles": [
+                *({"at": F(v, 122.0), "rows": (0, 8)} for v in (36.8, -1.2, -37.2)),
+                *(() if left else ({"at": E(0), "rows": (0, 6)}, {"at": E(46.0), "rows": (0, 7)})),
+            ],
+            "ways": [
+                {"at": [F(v, 122.0) for v in (36.8, -1.2, -37.2)], "w": 6.0, "rows": (8, 12), **way},
+                *(() if left else ({"at": [E(46.0)], "w": 6.0, "rows": (7, 11), **way},)),
+            ],
+            "pens": [
+                {"from": F(29.4, 120.0), "to": F(6.2, 120.0), "rows": (7, 11), "wall": "panel", "lip": 0.6},
+                {"from": F(-8.6, 120.0), "to": F(-29.8, 120.0), "rows": (7, 11), "wall": "panel", "lip": 0.6},
+            ],
+            "short": [(("from", "fr", E(23.0, 118.0), "nr", E(23.0, 118.0)), 6)] if not left else [(("from", "nl", E(41.0, 105.0), "fl", E(41.0, 105.0)), 4), (("from", "nl", E(46.0, 115.0), "fl", E(46.0, 115.0)), 8), (("from", "nl", E(50.0, 130.0), "fl", E(50.0, 130.0)), 11)],
+            "gaps": [("from", "nl", E(36.5, 96.3), "fl", E(36.5, 96.3))] if left else [],
+        })
+    return out
+
+
+def _bkn_terrace():
+    """The left end over its lower rows: dark banquettes on four broad steps,
+    their edges lit, a wing of them on into the near corner; the bar behind."""
+    lit = "glowWhite"
+    main, wing = ("from", "nl", E(47.6, 80.0), "fl", E(3.0, 80.0)), ("from", "nl", F(-16.5, 88.0), "nl", E(49.4, 88.0))
+    t = lambda D0, z0, n: [(D0 + 6.75 * i, z0 + 3.97 * i) for i in range(n)]
+    decks, strips, walls = [], [], []
+    for sp, D0, z0, n in ((main, 76.3, 24.6, 4), (wing, 83.05, 28.57, 3)):
+        decks.append({"span": sp, "front": D0, "rows": n, "rd": 6.75, "z0": z0, "rise": (3.97, 0.0), "kind": "bal", "seatW": 2.3, "mats": ("boxFront", "trim", "boxFront"), "wall": "boxFront", "foot": z0 - 3.0, "lip": 1.1, "handrails": False, "gaps": [("at", E(24.6, D0), 2.0, "nl"), ("at", E(1.2, D0), 1.8, "fl")] if sp is main else []})
+        # (Each step's own back, low, a banquette on it.)
+        for i, (D, z) in enumerate(t(D0, z0, n)):
+            strips.append({"span": sp, "mat": "trim", "pts": [(D + 5.6, z), (D + 5.6, z + 1.5), (D + 6.7, z + 1.5)], "gaps": decks[-1]["gaps"]})
+        strips.append({"span": sp, "mat": lit, "pts": [(D0 - 0.12, z0 + 0.6), (D0 - 0.12, z0 + 1.2), (D0 + 0.3, z0 + 1.2)]})
+    main_t = t(76.3, 24.6, 4)
+
+    def edge(q, st, pts, half=0.3):
+        # A line of light up beside a stair, step by step.
+        line = []
+        for (D, z), (Db, zb) in zip(pts, [*pts[1:], (pts[-1][0] + 6.75, pts[-1][1])]):
+            line += [(D, z + 1.15), (Db, z + 1.15)]
+        strips.append({"span": ("at", st, half, q), "mat": lit, "pts": line})
+
+    for q, v in (("nl", 46.9), ("nl", 26.8), ("nl", 22.4), ("fl", 3.0)):
+        edge(q, E(v, 90.0), main_t)
+    for v in (("nl", E(50.0, 95.0)),):
+        edge(v[0], v[1], t(83.05, 28.57, 3))
+    edge("nl", F(-16.8, 95.0), t(83.05, 28.57, 3))
+    # Its sides down to the walk.
+    walls += [
+        {"at": E(3.1, 80.0), "only": ("fl",), "mat": "boxFront", "pts": [(76.3, 21.5), (103.3, 21.5), (103.3, 37.6), (96.6, 37.6), (76.3, 25.7)]},
+        {"at": F(-16.4, 95.0), "only": ("nl",), "mat": "boxFront", "pts": [(83.0, 21.0), (103.3, 21.0), (103.3, 37.6), (96.6, 37.6), (83.0, 29.7)]},
+    ]
+    both = ("from", "nl", F(-16.5, 88.0), "fl", E(3.0, 80.0))
+    strips += [
+        {"span": both, "mat": "boxFront", "pts": [(103.3, 36.5), (118.0, 36.5)]},
+        {"span": both, "mat": "woodLight", "pts": [(118.0, 36.5), (118.0, 47.8)]},
+        {"span": both, "mat": "fascia", "pts": [(118.0, 47.8), (94.8, 47.8)], "spots": 9.0},
+        # The bar along its back, what's lit over it.
+        {"span": ("from", "nl", E(40.0, 112.0), "nl", E(8.0, 112.0)), "mat": "woodLight", "pts": [(110.5, 36.5), (110.5, 40.0), (112.5, 40.0)]},
+        {"span": ("from", "nl", E(38.0, 118.0), "nl", E(10.0, 118.0)), "mat": "glowGold", "pts": [(117.8, 42.2), (117.8, 43.6)]},
+        *({"span": ("at", E(v, 104.0), 0.2, q), "mat": lit, "pts": [(103.6, 37.4), (103.6, 46.6)]} for q, v in (("nl", 16.4), ("nl", 3.0))),
+        {"span": ("from", "nl", E(16.0, 104.0), "nl", E(3.4, 104.0)), "mat": "boxFront", "pts": [(103.7, 36.5), (103.7, 47.6)]},
+        {"span": ("from", "nl", E(14.6, 104.0), "nl", E(4.8, 104.0)), "mat": "tv", "pts": [(103.5, 41.6), (103.5, 45.4)]},
+    ]
+    return decks, strips, walls
+
+
+_BKN_TD, _BKN_TS, _BKN_TW = _bkn_terrace()
+
+
+def _bkn_bridge():
+    """The bar over the left end built as the Brooklyn Bridge: two stone
+    towers, the deck between them with a lit arch under it, cables down to it
+    and stays, behind a black front with lit panels."""
+    X = lambda t, y, z: (47.0 - t, 25.0 + y, z)  # (feet out from the middle)
+    boxes, panels, cables = [], [], []
+    quad = lambda m, pts, out: panels.append({"mat": m, "pts": pts, "out": out})
+    bx = lambda m, t0, t1, y0, y1, z0, z1: boxes.append({"mat": m, "x": (47.0 - t1, 47.0 - t0), "y": (25.0 + y0, 25.0 + y1), "z": (z0, z1)})
+    # The front: black, its two ends set back at a slant, a row of lit panels
+    # low on it.
+    line = [(171.0, -43.0), (156.0, -33.0), (156.0, 33.0), (171.0, 43.0)]
+    for (ta, ya), (tb, yb) in zip(line, line[1:]):
+        ln = math.hypot(tb - ta, yb - ya)
+        n = (yb - ya) / ln, (tb - ta) / ln  # (toward the floor, along it)
+        out = (n[0], n[1], 0.0) if ta == tb else (0.55, 0.83 * (1 if ya > 0 else -1), 0.0)
+        quad("black", [X(ta, ya, 51.0), X(tb, yb, 51.0), X(tb, yb, 63.4), X(ta, ya, 63.4)], out)
+        k = max(1, int(round(ln / 9.4)))
+        for i in range(k):
+            for m, g, dz, o in (("glowWhite", 0.35, 0.0, 0.10), ("panel", 0.62, 0.27, 0.16)):
+                a, b = [(p + (q - p) * f) for f in ((i * 1.0 + g / 9.4) / k, (i + 1.0 - g / 9.4) / k) for p, q in ((0.0, 1.0),)]
+                p, q = [(ta + (tb - ta) * f - out[0] * o, ya + (yb - ya) * f + out[1] * o) for f in (a, b)]
+                quad(m, [X(*p, 53.7 + dz), X(*q, 53.7 + dz), X(*q, 57.9 - dz), X(*p, 57.9 - dz)], out)
+        quad("glass", [X(ta, ya, 63.4), X(tb, yb, 63.4), X(tb, yb, 66.9), X(ta, ya, 66.9)], out)
+        cables.append({"mat": "steel", "line": [X(ta, ya, 66.9), X(tb, yb, 66.9)], "r": 0.1})
+    quad("slab", [X(156.0, -33.0, 63.4), X(156.0, 33.0, 63.4), X(171.0, 43.0, 63.4), X(171.0, -43.0, 63.4)], (0, 0, 1))
+    quad("slab", [X(171.0, -48.0, 63.4), X(171.0, 48.0, 63.4), X(190.0, 48.0, 63.4), X(190.0, -48.0, 63.4)], (0, 0, 1))
+    # Behind it: the bar, screens over it, windows at both ends of it.
+    quad("fascia", [X(189.8, -48.0, 63.4), X(189.8, 48.0, 63.4), X(189.8, 48.0, 73.0), X(189.8, -48.0, 73.0)], (1, 0, 0))
+    quad("suiteCeil", [X(170.0, -48.0, 72.9), X(170.0, 48.0, 72.9), X(190.0, 48.0, 72.9), X(190.0, -48.0, 72.9)], (0, 0, -1))
+    bx("woodDark", 180.0, 182.4, -31.0, 31.0, 63.4, 67.0)
+    quad("glowGold", [X(179.9, -31.0, 66.5), X(179.9, 31.0, 66.5), X(179.9, 31.0, 66.8), X(179.9, -31.0, 66.8)], (1, 0, 0))
+    for i in range(3):
+        y = -12.4 + 8.2 * i
+        quad("tv", [X(181.0, y - 3.7, 69.4), X(181.0, y + 3.7, 69.4), X(181.0, y + 3.7, 72.2), X(181.0, y - 3.7, 72.2)], (1, 0, 0))
+    for s in (-1, 1):
+        for i in range(4):
+            y = s * (31.5 + 4.0 * i)
+            bx("mullion", 189.2, 189.7, y - 0.15, y + 0.15, 63.4, 72.8)
+        # The walls at its two ends, down along the stairs.
+        bx("panel", 170.0, 190.0, s * 48.0 - 0.4, s * 48.0 + 0.4, 63.4, 76.0)
+        bx("panel", 170.0, 170.8, s * 48.0 - 0.4, s * 48.0 + 0.4, 76.0, 88.6)
+    # The deck across: pale, a rail of glass on it; the arch under its middle.
+    bx("panel", 170.0, 173.0, -48.0, 48.0, 72.8, 75.7)
+    quad("glass", [X(170.2, -48.0, 75.7), X(170.2, 48.0, 75.7), X(170.2, 48.0, 79.0), X(170.2, -48.0, 79.0)], (1, 0, 0))
+    quad("slab", [X(173.0, -48.0, 75.6), X(173.0, 48.0, 75.6), X(192.0, 48.0, 75.6), X(192.0, -48.0, 75.6)], (0, 0, 1))
+    quad("fascia", [X(192.0, -48.0, 75.6), X(192.0, 48.0, 75.6), X(192.0, 48.0, 96.0), X(192.0, -48.0, 96.0)], (1, 0, 0))
+    # (The drape hung across over all of it.)
+    bx("black", 169.0, 170.0, -62.0, 62.0, 88.4, 96.0)
+    n = 10
+    arch = [(-19.4 + 38.8 * i / n, 72.75 - 1.25 * (1.0 - (1.0 - abs(2.0 * i / n - 1.0) ** 2))) for i in range(n + 1)]
+    for (ya, za), (yb, zb) in zip(arch, arch[1:]):
+        quad("panel", [X(169.9, ya, za), X(169.9, yb, zb), X(169.9, yb, 73.2), X(169.9, ya, 73.2)], (1, 0, 0))
+        quad("glowCool", [X(169.8, ya, za - 0.3), X(169.8, yb, zb - 0.3), X(169.8, yb, zb), X(169.8, ya, za)], (1, 0, 0))
+    # The towers: rough stone feet, two legs, a cornice lit from under.
+    for s in (-1, 1):
+        y = s * 22.6
+        bx("brick", 167.6, 175.0, y - 3.4, y + 3.4, 63.4, 71.2)
+        for e in (-1, 1):
+            bx("brick", 168.4, 174.0, *sorted((y + e * 1.1, y + e * 3.0)), 71.2, 84.6)
+            for g in (1.02, 3.08):
+                quad("glowWhite", [X(168.3, y + e * g - 0.12, 71.6), X(168.3, y + e * g + 0.12, 71.6), X(168.3, y + e * g + 0.12, 84.4), X(168.3, y + e * g - 0.12, 84.4)], (1, 0, 0))
+        bx("brick", 168.4, 174.0, y - 3.0, y + 3.0, 84.6, 86.2)
+        bx("panel", 167.6, 174.8, y - 3.9, y + 3.9, 86.4, 87.6)
+        quad("glowWhite", [X(167.9, y - 3.6, 86.3), X(167.9, y + 3.6, 86.3), X(174.4, y + 3.6, 86.3), X(174.4, y - 3.6, 86.3)], (0, 0, -1))
+        # (Its lattice, lit blue; the building's own post in front of it.)
+        quad("glowCool", [X(171.0, y - 1.1, 73.0), X(171.0, y + 1.1, 73.0), X(171.0, y + 1.1, 84.4), X(171.0, y - 1.1, 84.4)], (1, 0, 0))
+        bx("steel", 166.2, 167.4, y - 0.7, y + 0.7, 63.4, 104.0)
+        # The cables, the stays down from its head.
+        for way_, far_, low in ((-1, 22.6, 77.4), (1, 25.0, 76.4)):
+            pts = []
+            for i in range(9):
+                f = i / 8.0
+                pts.append(X(170.6, y + s * way_ * (3.0 + (far_ - 3.0) * f), low + (85.4 - low) * (1.0 - f) ** 2))
+            cables.append({"mat": "panel", "line": pts, "r": 0.12})
+            for i in range(1, 7):
+                f = i / 7.0
+                cables.append({"mat": "panel", "line": [X(170.6, y + s * way_ * 3.0, 84.8), X(170.6, y + s * way_ * (3.0 + (far_ - 4.0) * f), 75.8)], "r": 0.05})
+    return boxes, panels, cables
+
+
+_BKN_BX, _BKN_PN, _BKN_CB = _bkn_bridge()
+
+
+def _bkn_floor():
+    """The chairs on the floor: three rows on low steps along each side (the
+    game's own are in front of them), two behind each basket each side of the
+    way through."""
+    mats = ("riserL", "riser")
+    out = [
+        {"at": (47.0, 59.5), "face": 270, "w": 112.0, "rows": 3, "pitch": 2.86, "z0": 0.45, "rise": 0.45, "aisles": (-18.0, 18.0), "aisleW": 3.6, "mats": mats},
+        {"at": (47.0, -12.4), "face": 90, "w": 112.0, "rows": 2, "pitch": 2.86, "z0": 0.7, "rise": 0.6, "aisles": (-18.0, 18.0), "aisleW": 3.6, "mats": mats},
+    ]
+    for sg in (-1, 1):
+        for y in (-15.5, 15.5):
+            out.append({"at": (47.0 + sg * 56.2, 25.0 + y), "face": 0 if sg < 0 else 180, "w": 20.0, "rows": 2, "pitch": 2.9})
+    # And the stools along the bridge's front.
+    out.append({"at": (47.0 - 157.4, 25.0), "face": 0, "w": 62.0, "rows": 1, "pitch": 3.0, "z0": 63.6, "foot": 63.4})
+    return out
+
+
+def _bkn_apron():
+    """The rows pulled out in front of the ends and the corners."""
+    base = {"front": 5.3, "rows": 4, "rd": 3.25, "z0": 0.7, "rise": (0.36, 0.0), "kind": "lower", "seatW": 1.75, "mats": ("riserL", "riser", "riserL"), "wall": "riser", "handrails": False}
+    return [
+        {"span": ("from", "fr", _bkn_b(0, -3.0, 18.0), "nr", _bkn_b(0, -3.0, 18.0)), **base, "aisles": [E(18.4)], "gaps": [("at", E(0, 10.0), 6.6, "fr")]},
+        {"span": ("from", "nl", _bkn_b(0, -3.0, 18.0), "nl", E(31.2, 12.0)), **base},
+        {"span": ("from", "nl", E(21.6, 12.0), "fl", E(24.0, 12.0)), **base, "aisles": [E(0)]},
+    ]
+
+
+BROOKLYN = {
+    "SIDE_BACK": 18.3,
+    "END_BACK": 29.9,
+    "RC": _BKN_RC,
+    "FACETS": _BKN_FACETS,
+    "WALL": "plain",
+    "SEAT": "#17181a",
+    "TRIM": "#20293a",
+    "PLASTER": "#403f3e",
+    "PANEL": "#757169",
+    "COLUMN": "#4b4a48",
+    "SUITE_WALL": "#a39d92",
+    "BOX_FRONT": "#27282b",
+    "BRICK": "#75685a",
+    "WOOD_LIGHT": "#8a6236",
+    "WOOD_DARK": "#2b2119",
+    "SLAB": "#6d6961",
+    "RISER_L": "#4a4844",
+    "STEPS": "#8f8b81",
+    "CREAM": "#b7a88c",
+    "STEEL": "#2c2d30",
+    "CEIL": "#2a2b2d",
+    "ROOF_Z": 132.0,
+    "ROOF_ARCH": (36.0, 0.0),
+    "ROOF_WASH": 0.8,
+    # The bridge: its stone washed from in front, from under the drape.
+    "WASHES": [((-101.0, 25.0 + y, 86.0), (-124.0, 25.0 + y * 0.9, 77.0), (8.0, 2.0), 6000.0) for y in (-34.0, -12.0, 12.0, 34.0)],
+    "TRUSS_AT": (-132.0, -88.0, -44.0, 0.0, 44.0, 88.0, 132.0),
+    "TRUSS_GRID": True,
+    "TRUSS_GRID_AT": (-110.0, -61.0, 61.0, 110.0),
+    "CATWALK": [(-38.0, 132.0, -36.0, 86.0), (-38.0, 132.0, -85.0, 135.0)],
+    "CATWALK_SIDES": True,
+    "CATWALK_Z": 107.0,
+    "SPEAKERS": False,
+    # Titles along the far side, the retired numbers along the near one.
+    "BANNERS_BACK": 66.7,
+    "BANNERS_Z": 101.5,
+    "BANNERS_NEAR": True,
+    "FLOOR_RING": True,
+    "DECKS": {
+        "at": {"ribbon": 94.8, "ribbons": [(48.4, 51.1), (58.4, 61.1)], "upper": (102.8, 60.1), "top": (_BKN_SB, _bkn_z(_BKN_SIDE, 21))},
+        "bends": True,
+        "aisleW": 4.0,
+        "railMat": "alum",
+        "decks": [
+            _bkn_low(),
+            *_bkn_apron(),
+            _bkn_mid(),
+            _bkn_side("far"),
+            _bkn_side("near"),
+            *_bkn_up(),
+            # The rows between the walk's two halves: beside the sides' outer
+            # aisles, in the right end's near half, on the left end's far one.
+            *({"span": sp, "front": _BKN_LB, "rows": n, "rd": 2.86, "z0": 22.2, "rise": (1.6, 0.0), "kind": "bal", "seatW": 1.75, "mats": _BKN_MATS, "wall": "riserL", "handrails": False} for sp, n in ((("corner", S(56.4), S(71.0)), 2), (("from", "nr", E(24.0, 80.0), "nr", E(49.0, 80.0)), 8), (("from", "fl", E(12.0, 80.0), "fl", E(47.0, 80.0)), 4))),
+            # The right end's far half: tables on broad steps.
+            {"span": ("from", "fr", E(48.0, 90.0), "fr", E(22.0, 90.0)), "front": 81.0, "rows": 5, "rd": 4.5, "z0": 22.4, "rise": (2.6, 0.0), "kind": "bal", "seatW": 2.6, "mats": ("boxFront", "fascia", "boxFront"), "wall": "boxFront", "foot": _BKN_WALK, "lip": 0.4, "rail": 2.2, "aisles": [E(35.0)], "handrails": False},
+            *_BKN_TD,
+        ],
+        "rooms": [
+            # The suites, all the way round but over the terraces.
+            {"span": ("from", "fl", F(-34.0, 100.0), "nl", F(-14.0, 100.0)), "D": (103.2, 119.0), "z": (40.7, 48.0), "every": 13.4, "rows": 1, "step": 0.6, "mats": ("suiteWall", "suiteWall", "column"), "lights": 2, "lit": 7.0, "ceilD": 102.6},
+            # The clubs over them along the sides: gold light on the far one,
+            # the near one dimmer.
+            {"span": _BKN_FAR, "D": (102.0, 119.0), "z": (51.8, 58.0), "every": 17.5, "rows": 1, "step": 0.6, "mats": ("woodLight", "woodLight", "woodDark"), "lights": 3, "lit": 1.0, "ceilD": 101.4},
+            {"span": _BKN_NEAR, "D": (102.0, 119.0), "z": (51.8, 58.0), "every": 17.5, "rows": 1, "step": 0.6, "mats": ("woodDark", "woodDark", "woodDark"), "lights": 2, "lit": 0.6, "ceilD": 101.4},
+        ],
+        "strips": [
+            # The walk over the lower rows.
+            {"span": ("ring",), "mat": "slab", "pts": [(_BKN_LB - 0.05, _BKN_WALK), (83.6, _BKN_WALK)]},
+            # Behind the middle rows, the suites' front.
+            {"span": _BKN_RING, "mat": "plaster", "pts": [(102.2, 32.6), (102.2, 41.6), (102.9, 41.6), (102.9, 40.1)]},
+            # The two ribbon boards: the lower one all round (further in over
+            # the ends and the corners), the upper one along the sides.
+            *({"span": sp, "mat": m, "pts": p} for sp in (_BKN_FAR, _BKN_NEAR) for m, p in (("fascia", [(102.6, 48.0), (99.3, 48.0), (99.3, 48.4)]), ("ribbon", [(99.3, 48.4), (99.3, 51.1)]), ("fascia", [(99.3, 51.1), (99.3, 52.4), (99.8, 52.4), (99.8, 51.2), (102.2, 51.2)]), ("fascia", [(102.0, 58.0), (101.0, 58.0), (101.0, 58.4)]), ("ribbon", [(101.0, 58.4), (101.0, 61.1)]), ("fascia", [(101.0, 61.1), (102.9, 61.1)]))),
+            *({"span": sp, "mat": m, "pts": p} for sp in _BKN_ROUND for m, p in (("fascia", [(102.8, 48.0), (94.8, 48.0), (94.8, 48.4)]), ("ribbon", [(94.8, 48.4), (94.8, 51.1)]), ("fascia", [(94.8, 51.1), (96.4, 51.1)]))),
+            # Behind the upper rows: dark walls up to the roof.
+            *({"span": ("from", qa, F(43.0, 133.0), qb, F(43.0, 133.0)), "mat": "plaster", "pts": [(_BKN_UB, _bkn_z(_BKN_UP, 12)), (_BKN_UB, 100.0)], "n": 2, **({"gaps": [("from", "nl", E(48.0, 133.0), "fl", E(48.0, 133.0))]} if qa == "nl" else {})} for _, qa, _, qb, _ in _BKN_ROUND),
+            *({"span": ("side", F(36.0, _BKN_SB), s), "mat": "plaster", "pts": [(_BKN_SB, _bkn_z(_BKN_SIDE, 21)), (_BKN_SB, 122.0)], "n": 2} for s in ("far", "near")),
+            # The right end: a room lit red behind the walk, a dark wall over it.
+            {"span": ("from", "fr", E(21.0, 90.0), "nr", E(19.0, 90.0)), "mat": "suiteAccent", "pts": [(83.5, _BKN_WALK + 0.02), (100.0, _BKN_WALK + 0.02)]},
+            {"span": ("from", "fr", E(21.0, 90.0), "nr", E(19.0, 90.0)), "mat": "boxFront", "pts": [(100.0, _BKN_WALK), (100.0, 35.3)]},
+            # (Its bar: what stands lit along its back, the screens over it.)
+            {"span": ("from", "fr", E(12.0, 90.0), "nr", E(12.0, 90.0)), "mat": "woodDark", "pts": [(95.0, _BKN_WALK), (95.0, _BKN_WALK + 3.6), (97.0, _BKN_WALK + 3.6)]},
+            {"span": ("from", "fr", E(12.0, 90.0), "nr", E(12.0, 90.0)), "mat": "glowGold", "pts": [(99.9, 27.6), (99.9, 28.3)]},
+            *({"span": ("from", qa, E(a, 90.0), qb, E(b, 90.0)), "mat": "tv", "pts": [(99.8, 29.6), (99.8, 33.2)]} for qa, a, qb, b in (("fr", 11.4, "fr", 5.0), ("fr", 3.2, "nr", 3.2), ("nr", 5.0, "nr", 11.4))),
+            {"span": ("from", "fr", E(21.0, 90.0), "nr", E(19.0, 90.0)), "mat": "fascia", "pts": [(100.0, 35.3), (88.0, 35.3), (88.0, 41.0), (102.3, 41.0)], "spots": 8.0},
+            # (Its platform up in the upper rows, the pale panels over it.)
+            {"span": ("end", E(22.6, 118.0), "right"), "mat": "slab", "pts": [(113.4, 66.8), (128.0, 66.8)]},
+            {"span": ("end", E(22.6, 118.0), "right"), "mat": "panel", "pts": [(113.4, 61.0), (113.4, 67.0), (113.8, 67.0)], "rail": 2.8},
+            {"span": ("end", E(22.6, 118.0), "right"), "mat": "fascia", "pts": [(128.0, 66.8), (128.0, 79.0)]},
+            {"span": ("end", E(22.6, 118.0), "right"), "mat": "cream", "pts": [(127.9, 79.0), (127.9, 82.0)]},
+            {"span": ("end", E(22.6, 118.0), "right"), "mat": "fascia", "pts": [(128.0, 82.0), (128.0, 100.0)]},
+            # The left end's far half: a floor open to the dark, curtains over it.
+            {"span": ("from", "fl", E(3.2, 90.0), "fl", E(50.0, 90.0)), "mat": "boxFront", "pts": [(89.0, 27.0), (120.0, 27.0)]},
+            {"span": ("from", "fl", E(3.2, 90.0), "fl", E(50.0, 90.0)), "mat": "plaster", "pts": [(120.0, 27.0), (120.0, 48.0)]},
+            {"span": ("from", "fl", E(3.2, 90.0), "fl", E(50.0, 90.0)), "mat": "black", "pts": [(95.6, 48.0), (95.6, 39.6), (96.1, 39.6)]},
+            *_BKN_TS,
+            # Rails along the wheelchair rows' fronts, and across the sides'
+            # sections beside them.
+            *({"span": ("corner", S(a), S(b)), "mat": "slab", "pts": [(111.4, 64.27), (111.2, 64.27)], "rail": 3.0, "railMat": "alum"} for a, b in ((7.6, 39.4), (50.0, 89.0))),
+            *({"span": ("corner", F(a, 116.0), F(b, 116.0)), "mat": "slab", "pts": [(116.7, 62.56), (116.5, 62.56)], "rail": 3.0, "railMat": "alum"} for a, b in ((29.2, 6.4), (-8.8, -29.6))),
+            # The tables on the right end's far half.
+            *({"span": ("from", "fr", E(a, 90.0), "fr", E(b, 90.0)), "mat": "counterTop", "pts": [(81.4 + 4.5 * i, 24.9 + 2.6 * i), (82.8 + 4.5 * i, 24.9 + 2.6 * i)]} for i in range(5) for a, b in ((47.0, 37.4), (32.6, 23.0))),
+        ],
+        "walls": [
+            {"at": E(21.0, 90.0), "only": ("fr",), "mat": "panel", "pts": [(81.0, _BKN_WALK), (102.3, _BKN_WALK), (102.3, 40.0), (88.0, 40.0), (81.0, 24.0)]},
+            {"at": E(20.6, 90.0), "only": ("nr",), "mat": "panel", "pts": [(83.5, _BKN_WALK), (102.3, _BKN_WALK), (102.3, 40.0), (88.0, 40.0), (83.5, 24.0)]},
+            *({"at": E(23.6, 118.0), "only": ("fr", "nr"), "mat": "panel", "pts": [(112.0, 60.0), (_BKN_UB, 74.0), (_BKN_UB, 82.0), (127.0, 82.0), (112.0, 65.0)]} for _ in (0,)),
+        ],
+        "slants": [
+            # Up each side of the bridge, the ends of the rows.
+            {"from": (E(36.4, 96.3), 96.3), "to": (E(50.0, 133.0), _BKN_UB), "z": ((51.0, 54.0), (70.0, 78.0)), "mat": "panel", "only": ("fl", "nl"), "rail": 2.4},
+        ],
+        "columns": [{"at": [E(24.0, 98.0), E(46.0, 98.0)], "D": 98.0, "z": (27.0, 48.0), "r": 1.3, "mat": "panel", "only": ("fl",), "seams": 0.0, "n": 10}],
+        "lamps": [
+            {"at": [E(12.0, 112.0), E(26.0, 112.0), E(40.0, 112.0)], "D": 109.0, "z": 46.8, "lit": 6.0, "only": ("nl",)},
+            {"at": [F(-30.0, 108.0)], "D": 108.0, "z": 46.8, "lit": 4.0, "only": ("nl",)},
+            {"at": [E(10.0, 95.0)], "D": 94.0, "z": 34.6, "lit": 6.0, "only": ("fr", "nr")},
+            {"at": [E(14.0, 105.0), E(36.0, 105.0)], "D": 108.0, "z": 46.0, "lit": 2.4, "only": ("fl",)},
+            {"at": [E(10.0, 110.0), E(34.0, 110.0)], "D": 117.0, "z": 72.0, "lit": 7.0, "only": ("fl", "nl")},
+        ],
+        "blocks": _bkn_floor(),
+        "boxes": _BKN_BX,
+        "panels": _BKN_PN,
+        "cables": [
+            *_BKN_CB,
+            # The black drape rolled up over the ends and the corners.
+            *({"mat": "black", "line": [(47.0 + s * x, 25.0 + y, 86.0) for x, y in ((78.0, -82.0), (117.0, -43.0), (117.0, 43.0), (78.0, 82.0))], "r": 2.2, "n": 8} for s in (-1, 1)),
+        ],
+    },
+}
+ARENAS["brooklyn"] = BROOKLYN
+
+
 # KIA CENTER (Orlando; Amway Center till 2023, opened October 2010). Measured
 # from the arena's own seat tour (a look round from 256 seats, each put right
 # on the court's painted lines and on each other), and four photos of October

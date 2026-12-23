@@ -6217,6 +6217,7 @@ const STANDING = new Set<AnimName>([
 	"waveBall",
 	"clap",
 	"talk",
+	"plead",
 	"interview",
 ]);
 // How his feet go on a run at t: the gait for its pace, and how far through

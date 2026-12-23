@@ -145,7 +145,7 @@ export type Sound =
 	| { like: Slot };
 const DIR = "/audio/game/";
 // (Bumped when a file of the same name is cut again.)
-const V = 5;
+const V = 6;
 const takes = (name: string, n: number): string[] =>
 	Array.from({ length: n }, (_, k) => `${DIR}${name}-${k}.mp3?v=${V}`);
 const one = (name: string): string[] => [`${DIR}${name}.mp3?v=${V}`];
@@ -184,7 +184,7 @@ const records = (name: string, loops: number[]): Sound => ({
 });
 export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	// A man's dribble, in a big gym; the loose ball's hops the same.
-	dribble: { files: takes("dribble", 6) },
+	dribble: { files: takes("dribble", 8) },
 	floor: { like: "dribble" },
 	// Sneakers on a wood floor: the sole planting, then sliding - one
 	// steady pitch, the slip pulses' (pitched to the same one: each man's
@@ -196,6 +196,11 @@ export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	// coming down out of the air.
 	step: { files: takes("step", 6) },
 	land: { files: takes("land", 3) },
+	// Chest on chest, a shoulder into a screen; a man onto the wood.
+	body: { files: takes("body", 4) },
+	fall: { files: takes("fall", 3) },
+	// The iron let go of, sprung back up.
+	spring: { files: takes("spring", 2) },
 	// Only the net: its cords whipped up and through (no thump of a ball).
 	swish: { files: takes("swish", 6) },
 	// A ball off a real rim, the hoop's own ring under it.
@@ -295,6 +300,9 @@ export const SLOTS: Slot[] = [
 	"block",
 	"step",
 	"land",
+	"body",
+	"fall",
+	"spring",
 	"whistle",
 	"whistleLong",
 	"horn",

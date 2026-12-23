@@ -11836,6 +11836,162 @@ export const ANIMS = {
 			[1, pose({ shN: 91, elN: 3, abN: 84, shF: -5, elF: 22 })],
 		],
 	},
+	// LOOKED AT AGAIN (see reviews.ts): a finger up over his head, going
+	// round - the officials to their monitor, or a coach asking them to.
+	signalReview: {
+		kind: "loop",
+		n: 8,
+		fps: 11,
+		pose: (i) => {
+			const a = (i / 8) * Math.PI * 2;
+			return pose({
+				shN: 150 + 7 * Math.cos(a),
+				elN: 44 - 9 * Math.cos(a),
+				abN: 14 + 9 * Math.sin(a),
+				wrN: 6 * Math.sin(a),
+				shF: -4,
+				elF: 22,
+				lean: -1,
+			});
+		},
+	},
+	// Bent over the scorer's table at the monitor, both hands on it, watching.
+	atMonitor: {
+		kind: "loop",
+		n: 4,
+		fps: 0.6,
+		pose: (i) =>
+			pose({
+				shN: 22,
+				elN: 22,
+				abN: 11,
+				wrN: 42,
+				shF: 20,
+				elF: 25,
+				abF: 13,
+				wrF: 42,
+				lean: 32 + [0, 1, 1.5, 0.5][i]!,
+				nod: [2, 4, 0, 3][i]!,
+				tilt: [-1.5, 0, 1.5, 0][i]!,
+				hipN: 4,
+				kneeN: 8,
+				hipF: 6,
+				kneeF: 12,
+			}),
+	},
+	// The other, a hand down on the table, his right on his hip - and out at
+	// the screen now and then: there, that's off him.
+	showsMonitor: {
+		kind: "loop",
+		n: 8,
+		fps: 1.5,
+		pose: (i) => {
+			const out = [0, 0, 0.15, 1, 1, 0.85, 0.1, 0][i]!;
+			return pose({
+				shN: 8 + 40 * out,
+				elN: 50 - 30 * out,
+				abN: 26 - 16 * out,
+				wrN: 10 * out,
+				onHipN: Math.max(0, 1 - out * 1.6),
+				shF: 26,
+				elF: 14,
+				abF: 12,
+				wrF: 40,
+				lean: 27 + 3 * out,
+				nod: [3, 5, 4, 1, 2, 1, 3, 5][i]!,
+				tilt: 2,
+				hipN: 4,
+				kneeN: 10,
+				hipF: 4,
+				kneeF: 8,
+			});
+		},
+	},
+	// What they came to, told to the building: stood square, his arms down
+	// at his sides, a hand going a little with the words.
+	announce: {
+		kind: "loop",
+		n: 8,
+		fps: 1.6,
+		pose: (i) =>
+			pose({
+				shN: [2, 14, 22, 12, 4, 0, 8, 3][i]!,
+				elN: [22, 52, 66, 46, 26, 20, 38, 24][i]!,
+				abN: [7, 9, 10, 9, 7, 7, 8, 7][i]!,
+				wrN: [0, 10, 16, 8, 2, 0, 6, 0][i]!,
+				shF: -2,
+				elF: 20,
+				abF: 7,
+				lean: 0,
+				nod: [0, 3, 1, -1, 2, 0, 3, 1][i]!,
+			}),
+	},
+	// A word with a man about it: his hands low and open; then what he saw,
+	// the edge of one hand down on his other forearm, twice, looking down at
+	// it; and open again.
+	explain: {
+		kind: "loop",
+		n: 10,
+		fps: 2.6,
+		pose: (i) =>
+			pose({
+				shN: [20, 28, 34, 58, 46, 58, 46, 40, 26, 18][i]!,
+				elN: [62, 70, 78, 92, 72, 92, 72, 74, 66, 56][i]!,
+				abN: [10, 14, 8, -14, -20, -14, -20, -6, 12, 12][i]!,
+				wrN: [20, 28, 14, 0, -4, 0, -4, 6, 24, 20][i]!,
+				shF: [14, 18, 30, 42, 42, 42, 42, 34, 18, 12][i]!,
+				elF: [48, 58, 74, 84, 84, 84, 84, 76, 56, 44][i]!,
+				abF: [10, 13, 4, -8, -8, -8, -8, -2, 13, 11][i]!,
+				wrF: [18, 24, 10, 0, 0, 0, 0, 6, 22, 16][i]!,
+				lean: [2, 2, 4, 6, 6, 6, 6, 4, 2, 2][i]!,
+				nod: [0, 2, 6, 12, 12, 12, 12, 5, 1, 0][i]!,
+			}),
+	},
+	// Enough: his palms down in front of him, pressed toward the floor.
+	calm: {
+		kind: "loop",
+		n: 4,
+		fps: 3,
+		pose: (i) =>
+			pose({
+				shN: [38, 30, 36, 31][i]!,
+				elN: [62, 48, 60, 50][i]!,
+				abN: 12,
+				wrN: [34, 26, 32, 27][i]!,
+				shF: [36, 29, 35, 30][i]!,
+				elF: [60, 48, 58, 50][i]!,
+				abF: 12,
+				wrF: [34, 26, 32, 27][i]!,
+				lean: 1,
+				nod: [0, 3, 1, 2][i]!,
+			}),
+	},
+	// A man's side of it: his hands out low, his palms up; a hand to his own
+	// arm, where he says he never touched him; and out again.
+	plead: {
+		kind: "loop",
+		n: 8,
+		fps: 3,
+		pose: (i) =>
+			pose({
+				shN: [22, 34, 40, 30, 44, 38, 26, 18][i]!,
+				elN: [58, 62, 54, 72, 96, 92, 64, 50][i]!,
+				abN: [18, 24, 28, 14, -14, -12, 16, 16][i]!,
+				wrN: [30, 38, 42, 26, 4, 6, 30, 24][i]!,
+				shF: [16, 28, 36, 26, 30, 28, 18, 10][i]!,
+				elF: [46, 58, 52, 64, 78, 76, 48, 36][i]!,
+				abF: [16, 22, 28, 14, 2, 2, 14, 14][i]!,
+				wrF: [24, 34, 42, 24, 8, 8, 24, 18][i]!,
+				lean: [2, 3, 0, 4, 6, 5, 3, 2][i]!,
+				nod: [0, -3, -4, 2, 5, 4, 0, -1][i]!,
+				tilt: [0, 2, 0, -2, 0, 1, 0, 0][i]!,
+				hipN: 2,
+				kneeN: 6,
+				hipF: 5,
+				kneeF: 10,
+				wide: 0.2,
+			}),
+	},
 	// Both hands up on top of his head, the elbows out: he can't believe
 	// it.
 	headHands: {

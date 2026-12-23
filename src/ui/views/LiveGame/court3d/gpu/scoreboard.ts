@@ -68,7 +68,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // build_block); Indiana's long one, six more over the ends (its build_vault);
 // Atlanta's one bowed screen right round, open under, boards over all four
 // corners (its build_barrel); Orlando's one right round an oval, another round
-// its inside, a long one bent round each corner (its build_oval).
+// its inside, a long one bent round each corner (its build_oval); Brooklyn's
+// four leaning in at their feet under four more and a ring with the name
+// standing on it (its build_crown).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -93,6 +95,7 @@ export const BUILDING_BOARDS = [
 	"vault",
 	"barrel",
 	"oval",
+	"crown",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -246,6 +249,7 @@ const FILES: Record<BoardFile, number> = {
 	wrap: 1,
 	sweep: 1,
 	vault: 1,
+	crown: 1,
 	clocks: 1,
 	hoop: 1,
 	barrel: 1,

@@ -1,4 +1,5 @@
 import type { CourtTimeline, RawEvent } from "./director.ts";
+import { whistledAt } from "./reviews.ts";
 import { clockAt } from "./timeline.ts";
 import { shownFast } from "./evaluate.ts";
 
@@ -253,12 +254,16 @@ export const buildClocks = (
 		}
 		// The reading on the line - a shot's, as it goes up (see shotAt).
 		const after = /^fga/.test(e.type) ? nextTimed(tl, events, j) : undefined;
-		const at = shotAt(
-			tl.ball,
-			b,
-			e,
-			after ? { e: events[after.i]!, at: after.actionStart } : undefined,
-		);
+		// (One called the other way at first, told once it has been looked at
+		// again: the clock stopped at the whistle.)
+		const at =
+			whistledAt(tl.reviews, b.actionStart) ??
+			shotAt(
+				tl.ball,
+				b,
+				e,
+				after ? { e: events[after.i]!, at: after.actionStart } : undefined,
+			);
 		// The lead-in runs the clock from the last line's reading to this one's -
 		// unless the clock went up, which is a new period starting.
 		if (last !== undefined && e.clock <= last) {

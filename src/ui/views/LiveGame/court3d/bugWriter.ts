@@ -28,6 +28,9 @@ export type BugNow = {
 	// out on the play: FLAG in their place.
 	down?: string;
 	flag?: boolean;
+	// A call being looked at again, and how it came out: whose side it is
+	// said of, in the bug's order, and what is said (see reviewSays).
+	note?: { side?: 0 | 1; says: string };
 };
 
 // The bug's elements the frames write into, one set a game for good: the
@@ -42,6 +45,7 @@ export const useBugRefs = (down = false): BugRefs =>
 		bonus: [createRef(), createRef()],
 		bug: createRef(),
 		break: createRef(),
+		note: createRef(),
 		...(down ? { down: createRef() } : {}),
 	}))[0];
 
@@ -62,6 +66,7 @@ export type BugShown = {
 	when: string;
 	ball: number;
 	down: string;
+	note: string;
 };
 
 export const bugShown = (): BugShown => ({
@@ -75,6 +80,7 @@ export const bugShown = (): BugShown => ({
 	when: "",
 	ball: -1,
 	down: "",
+	note: "",
 });
 
 // A league's own bug's way with the clocks (data-colon): under a minute,
@@ -160,6 +166,7 @@ export const writeBug = (refs: BugRefs, shown: BugShown, now: BugNow) => {
 		refs.bonus?.[1].current ?? null,
 		refs.bug?.current ?? null,
 		refs.break?.current ?? null,
+		refs.note?.current ?? null,
 	];
 	if (into.some((el, i) => el !== shown.into[i])) {
 		Object.assign(shown, bugShown(), { into });
@@ -176,6 +183,16 @@ export const writeBug = (refs: BugRefs, shown: BugShown, now: BugNow) => {
 	if (breakEl && word !== shown.break) {
 		shown.break = word;
 		writeBreak(breakEl, word);
+	}
+	const noteEl = refs.note?.current;
+	const side = now.note?.side;
+	const note = now.note
+		? `${side === undefined ? "" : `${noteEl?.dataset[side === 0 ? "away" : "home"] ?? ""} `}${now.note.says}`
+		: "";
+	if (noteEl && note !== shown.note) {
+		shown.note = note;
+		noteEl.textContent = note;
+		noteEl.style.display = note ? "block" : "none";
 	}
 	const shotEl = refs.shot.current;
 	if (now.shot !== shown.shot && shotEl) {
