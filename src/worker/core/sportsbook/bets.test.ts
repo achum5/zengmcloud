@@ -4,7 +4,8 @@ import { mockIDBLeague, resetCache, resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
 import { idb } from "../../db/index.ts";
 import { placeBetSlip, settleBets } from "./bets.ts";
-import type { SportsbookBet } from "../../../common/types.ts";
+import { PHASE } from "../../../common/constants.ts";
+import type { SportsbookBet, SportsbookMarket } from "../../../common/types.ts";
 
 // Regression coverage for the sportsbook money-moving code (placeBet(Slip),
 // settleBets/resolveBet). Before the concurrency fix, none of this
@@ -372,6 +373,119 @@ describe("sportsbook bets", () => {
 			const wallet = await getWallet(0);
 			assert.strictEqual(wallet.history[0]!.result, "push");
 			assert.strictEqual(wallet.balance, 1000 + 300); // stake back, same as void
+		});
+	});
+
+	describe("a playoff series", () => {
+		const season = 2026;
+		// LAL beat BOS in 1, 3, 4 and 6: 3-1 up, then 4-2.
+		const play = async (winners: number[]) => {
+			g.setWithoutSavingToDB("phase", PHASE.PLAYOFFS);
+			g.setWithoutSavingToDB("numGamesPlayoffSeries", [7]);
+			for (const [i, winner] of winners.entries()) {
+				await idb.cache.games.put({
+					gid: 100 + i,
+					season,
+					day: i,
+					playoffs: true,
+					teams: [{ tid: i % 2 }, { tid: 1 - (i % 2) }],
+					won: { tid: winner, pts: 100 },
+					lost: { tid: 1 - winner, pts: 90 },
+				} as any);
+			}
+			const won = (tid: number) => winners.filter((x) => x === tid).length;
+			await idb.cache.playoffSeries.put({
+				season,
+				currentRound: 0,
+				series: [
+					[
+						{
+							home: { tid: 0, cid: 0, seed: 1, won: won(0) },
+							away: { tid: 1, cid: 1, seed: 1, won: won(1) },
+						},
+					],
+				],
+			} as any);
+		};
+		const pick = (
+			betID: number,
+			pick: Extract<SportsbookMarket, { type: "series" }>["pick"],
+		) =>
+			moneylineBet({
+				betID,
+				market: { type: "series", season, tids: [0, 1], pick },
+			});
+		const results = async () => {
+			const { bets, history } = await getWallet(0);
+			return {
+				open: bets.map((bet) => bet.betID),
+				settled: Object.fromEntries(
+					history.map(({ betID, market, result }) => [
+						betID,
+						[result, market.type === "series" ? market.decidedGid : undefined],
+					]),
+				),
+			};
+		};
+
+		test("each bet settles on the game that decides it", async () => {
+			await setWallet(0, 0, [
+				pick(1, { on: "winner", tid: 0 }),
+				pick(2, { on: "games", side: "over", line: 5.5 }),
+				pick(3, { on: "exact", tid: 0, games: 5 }),
+				pick(4, { on: "spread", tid: 1, line: 1.5 }),
+			]);
+			await play([0, 1, 0, 0]);
+			await settleBets();
+			assert.deepStrictEqual(await results(), {
+				open: [1, 2, 3, 4],
+				settled: {},
+			});
+			await play([0, 1, 0, 0, 1]);
+			await settleBets();
+			assert.deepStrictEqual(await results(), {
+				open: [1, 4],
+				settled: { 2: ["won", 104], 3: ["lost", 104] },
+			});
+			await play([0, 1, 0, 0, 1, 0]);
+			await settleBets();
+			assert.deepStrictEqual((await results()).settled, {
+				1: ["won", 105],
+				2: ["won", 104],
+				3: ["lost", 104],
+				4: ["lost", 105],
+			});
+			assert.strictEqual((await getWallet(0)).balance, 4000);
+		});
+
+		test("the same when they're all settled late", async () => {
+			await setWallet(0, 0, [
+				pick(2, { on: "games", side: "over", line: 5.5 }),
+				pick(1, { on: "winner", tid: 0 }),
+			]);
+			await play([0, 1, 0, 0, 1, 0]);
+			await settleBets();
+			assert.deepStrictEqual((await results()).settled, {
+				1: ["won", 105],
+				2: ["won", 104],
+			});
+		});
+
+		test("refunded when the series isn't in the bracket any more", async () => {
+			await play([0]);
+			await setWallet(0, 0, [
+				moneylineBet({
+					market: {
+						type: "series",
+						season,
+						tids: [0, 5],
+						pick: { on: "winner", tid: 0 },
+					},
+				}),
+			]);
+			await settleBets();
+			assert.strictEqual((await getWallet(0)).history[0]!.result, "void");
+			assert.strictEqual((await getWallet(0)).balance, 1000);
 		});
 	});
 

@@ -771,6 +771,10 @@ export const getCollegeLines = async (): Promise<SportsbookBoard> => {
 		);
 	const out: SportsbookBoard = {
 		games,
+		// (No series: every round of every tournament is a single game.)
+		series: [],
+		seriesRound: "",
+		seriesHeld: false,
 		championship: liveHold ? [] : championship,
 		conferences: liveHold ? [] : conferences,
 		divisions: liveHold ? [] : divisions,

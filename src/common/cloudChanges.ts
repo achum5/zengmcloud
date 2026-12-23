@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1,
+		date: "2026-12-23",
+		text: "The Sportsbook takes bets on playoff series. A new Series tab in the playoffs has who wins each series, by how many games, whether it goes over or under a number of games, and the exact result, like Boston in 6. The odds move after every game, and each bet pays as soon as the series decides it.",
+	},
+	{
 		n: 1900,
 		date: "2026-12-23",
 		text: "3D games on phones should stutter less. The phone could be building the next live game in the background the whole time you watched one, and now it never does that while a 3D game is playing. A game that was already built when you open it also gets ready on its own opening picture, so it starts sooner and without the freeze in its first second.",

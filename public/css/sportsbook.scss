@@ -357,6 +357,16 @@ a.sb-bar:hover {
 		text-align: center;
 	}
 }
+// (A series, by how many games it goes.)
+.sb-exact {
+	--sb-price: 4rem;
+	--sb-row: 2.1rem;
+	margin-top: 0.4rem;
+	.sb-game-head > b {
+		flex: 1 1 0;
+		font-weight: 600;
+	}
+}
 .sb .sb-live {
 	color: var(--bs-danger);
 }

@@ -100,6 +100,92 @@ export const gameOffers = (game: BookGame): GameOffers => {
 	return { away: of("away"), home: of("home") };
 };
 
+// --- A playoff series ----------------------------------------------------------
+
+type BookSeries = View<"sportsbook">["board"]["series"][number];
+
+export type SeriesOffers = Record<
+	Side,
+	{
+		spread?: Offer;
+		games?: Offer;
+		winner?: Offer;
+		// By how many games it takes.
+		exact: Map<number, Offer>;
+	}
+>;
+
+export const seriesOffers = (
+	series: BookSeries,
+	season: number,
+): SeriesOffers => {
+	const { exact, games, nextGid, spread, tids, winner } = series;
+	const sub = `${series.home.abbrev} vs ${series.away.abbrev} series`;
+	const id = tids.join("-");
+	const market = (
+		pick: Extract<SportsbookMarket, { type: "series" }>["pick"],
+	) => ({
+		type: "series" as const,
+		season,
+		tids,
+		pick,
+		...(nextGid === undefined ? {} : { nextGid }),
+	});
+	const of = (side: Side) => {
+		const { abbrev, tid } = series[side];
+		const line = spread && (side === "home" ? spread.line : -spread.line);
+		// (As a game's: the over is the top row's.)
+		const ou = side === "away" ? "over" : "under";
+		return {
+			spread:
+				spread && line !== undefined
+					? {
+							key: `srs-${id}-${tid}`,
+							market: market({ on: "spread", tid, line }),
+							odds: spread[side],
+							line: signed(line),
+							title: `${abbrev} ${signed(line)} games`,
+							sub,
+						}
+					: undefined,
+			games: games
+				? {
+						key: `srg-${id}-${ou}`,
+						market: market({ on: "games", side: ou, line: games.line }),
+						odds: games[ou],
+						line: `${ou === "over" ? "O" : "U"} ${games.line}`,
+						title: `${ou === "over" ? "Over" : "Under"} ${games.line} games`,
+						sub,
+					}
+				: undefined,
+			winner: winner
+				? {
+						key: `srw-${id}-${tid}`,
+						market: market({ on: "winner", tid }),
+						odds: winner[side],
+						title: `${abbrev} to win`,
+						sub,
+					}
+				: undefined,
+			exact: new Map(
+				exact
+					.filter((result) => result.tid === tid)
+					.map((result) => [
+						result.games,
+						{
+							key: `srx-${id}-${tid}-${result.games}`,
+							market: market({ on: "exact", tid, games: result.games }),
+							odds: result.americanOdds,
+							title: `${abbrev} in ${result.games}`,
+							sub,
+						},
+					]),
+			),
+		};
+	};
+	return { away: of("away"), home: of("home") };
+};
+
 // --- Futures and awards --------------------------------------------------------
 
 export type MarketRow = {
@@ -428,37 +514,33 @@ export const gamePropOffers = (board: GameBoard) => {
 					// (Live, in the order it opened in: they'd change places under a
 					// finger.)
 					.sort(({ row: a }, { row: b }) => placeOf(b) - placeOf(a))
-					.map(
-						({ p, row }): PropOffers => ({
-							key: `${key}-${p.pid}`,
-							pid: p.pid,
-							name: p.name,
-							now: row.now,
-							offers: overUnder(row, suspended, (ou, word) => ({
-								key: `pp-${gid}-${p.pid}-${key}-${ou}`,
-								market: {
-									type: "playerProp",
-									gid,
-									pid: p.pid,
-									stat: key as any,
-									side: ou,
-									line: row.line,
-								},
-								title: `${p.name} ${word} ${long}`,
-								sub,
-							})),
-						}),
-					),
+					.map(({ p, row }): PropOffers => ({
+						key: `${key}-${p.pid}`,
+						pid: p.pid,
+						name: p.name,
+						now: row.now,
+						offers: overUnder(row, suspended, (ou, word) => ({
+							key: `pp-${gid}-${p.pid}-${key}-${ou}`,
+							market: {
+								type: "playerProp",
+								gid,
+								pid: p.pid,
+								stat: key as any,
+								side: ou,
+								line: row.line,
+							},
+							title: `${p.name} ${word} ${long}`,
+							sub,
+						})),
+					})),
 			]),
 		) as Record<string, PropOffers[]>,
-		milestones: t.players.map(
-			(p): PropOffers => ({
-				key: `ms-${p.pid}`,
-				pid: p.pid,
-				name: p.name,
-				offers: [milestone(p, "dd"), milestone(p, "td")],
-			}),
-		),
+		milestones: t.players.map((p): PropOffers => ({
+			key: `ms-${p.pid}`,
+			pid: p.pid,
+			name: p.name,
+			offers: [milestone(p, "dd"), milestone(p, "td")],
+		})),
 		team: t.teamProps.map((row): PropOffers => {
 			const label = TEAM_PROPS[row.stat] ?? row.stat;
 			return {
@@ -512,6 +594,7 @@ export const offersOf = (
 
 export const TAB_NAMES: Record<SportsbookTab, string> = {
 	games: "Games",
+	series: "Series",
 	futures: "Futures",
 	awards: "Awards",
 	mybets: "My Bets",
