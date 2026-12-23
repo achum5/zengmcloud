@@ -3771,21 +3771,24 @@ const driveStart = (tr: Track, index: number, move: Move, start: number) => {
 // Work back through uninterrupted dribbles, keeping the original path
 // and velocity at each cut. Only shorten a step if the next one needs it.
 const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
-	const steps: { move: Move; duration: number }[] = [];
+	const steps: { move: Move; source: Move; duration: number }[] = [];
 	let next = approach;
 	for (let i = index - 1; i >= 0 && next.v0; i--) {
 		const move = tr.moves[i]!;
 		const turn = driveTurn(move, next);
 		if (
 			turn === undefined || move.anim !== "dribble" || move.steady ||
-			move.face !== undefined || move.v1 !== next.v0 ||
+			move.face !== undefined || (move.v1 !== undefined && move.v1 !== next.v0) ||
 			next.v0 > driveTurnLimit(turn) || move.t0 < start ||
 			tr.acts.some((act) => act.t0 < move.t1 && actionFreeAt(act) > move.t0)
 		) {
 			break;
 		}
-		steps.push({ move, duration: runMs(len(move), TOP_RUN, move.v0, 1, next.v0) });
-		next = move;
+		// A continuous cut may carry its speed only on the outgoing leg.
+		// Stage the matching exit until the whole fit succeeds.
+		const fitted = move.v1 === undefined ? { ...move, v1: next.v0 } : move;
+		steps.push({ move: fitted, source: move, duration: runMs(len(move), TOP_RUN, move.v0, 1, next.v0) });
+		next = fitted;
 	}
 	if (!steps.length) {
 		return;
@@ -3825,10 +3828,10 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			balanceDrive(legs, [], savings, 0, legs.length - 1, clock);
 			durations = legs.map((leg, k) => leg.t1 - leg.t0 - savings[k]!);
 		}
-		const edits: { move: Move; t0: number; t1: number }[] = [];
+		const edits: { move: Move; t0: number; t1: number; v1: number }[] = [];
 		let t1 = launch;
 		let remaining = earliest - first;
-		for (const [k, { move, duration }] of steps.entries()) {
+		for (const [k, { move, source, duration }] of steps.entries()) {
 			const budget = remaining;
 			remaining -= duration;
 			// At a fixed launch, look past legal cuts for an earlier burst.
@@ -3837,8 +3840,11 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 				const original = runShape(len(move), (t1 - move.t0) / 1000, move.v0, move.v1);
 				// On retry, reserve enough time for earlier steps before
 				// leaving a slow cut untouched. Possession may pin the start.
-				if (original.vc <= TOP_RUN && !(compress && earliest <= launch &&
+				if (original.vc <= TOP_RUN && original.v1 === move.v1 && original.v0 === (move.v0 ?? 0) && !(compress && earliest <= launch &&
 					move.t0 < first + remaining)) {
+					if (source !== move) {
+						edits.push({ move: source, t0: move.t0, t1, v1: original.v1 });
+					}
 					t1 = move.t0;
 					continue;
 				}
@@ -3863,7 +3869,7 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			)) {
 				return;
 			}
-			edits.push({ move, t0, t1 });
+			edits.push({ move: source, t0, t1, v1: shape.v1 });
 			if (launch !== approach.t0 && t0 === move.t0) {
 				break;
 			}
@@ -3873,6 +3879,7 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			for (const edit of edits) {
 				edit.move.t0 = edit.t0;
 				edit.move.t1 = edit.t1;
+				edit.move.v1 = edit.v1;
 			}
 		};
 	};

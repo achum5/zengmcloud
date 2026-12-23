@@ -691,8 +691,17 @@ describe("on through the catch", () => {
 					assert.isAtMost(runShape(2, (cross.t1 - cross.t0) / 1000, entry, entry).vc, 18);
 					rushed.moves.unshift(first, cut);
 					rushed.start = { ...first.from };
+					const stopped = structuredClone(rushed);
+					stopped.moves[1]!.v1 = 0;
+					throughJumpers(new Map([[5, stopped]]), ball);
+					assert.strictEqual(stopped.moves[1]!.v1, 0);
+					assert.strictEqual(stopped.moves[1]!.t0, 900);
+					const partial = structuredClone(rushed);
+					delete partial.moves[1]!.v1;
+					throughJumpers(new Map([[5, partial]]), ball);
 					throughJumpers(new Map([[5, rushed]]), ball);
 					assert.isBelow(cut.t0, 900);
+					assert.deepEqual(partial.moves, rushed.moves);
 					assert.strictEqual(first.t1, cut.t0);
 					assert.strictEqual(cut.t1, 1000);
 					assert.strictEqual(rushed.moves[2]!.t0, cut.t1);
