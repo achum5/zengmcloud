@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2029,
+		n: 2032,
 		date: "2026-12-23",
 		text: "3D games: pick and rolls move more like the NBA's. Ball handlers come into a screen quicker, a player coming for a handoff runs to it at full speed instead of drifting over, and a shooter hurrying to his spot no longer slides there faster than anyone can run.",
+	},
+	{
+		n: 2031,
+		date: "2026-12-23",
+		text: "Headlines on the Dashboard and in the News Feed take up less room: each one is only as tall as its words, so an injury is half the height it was, and nothing is cut off with dots any more.",
+	},
+	{
+		n: 2030,
+		date: "2026-12-23",
+		text: "In the second half of 3D games, players with the ball no longer turn their back to the play and stand there dribbling at the wrong basket.",
+	},
+	{
+		n: 2029,
+		date: "2026-12-23",
+		text: "A team's logo and its name are now one button that lifts together when you point at it, instead of a line under the name, and so are a player's face and name. That goes for the top of every game's page, standings, schedules, playoffs, rosters and everywhere else on the site.",
 	},
 	{
 		n: 2028,

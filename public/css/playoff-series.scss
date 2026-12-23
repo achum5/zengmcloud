@@ -142,12 +142,22 @@
 	a.ps-mid:active {
 		transform: scale(0.97);
 	}
-	a.ps-team {
+	a.ps-team,
+	a.ps-cap {
 		@include hover-rise;
 	}
+	// (No gap between the two: all of the side a button.)
+	a.ps-team {
+		align-self: stretch;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+	}
 	@media (hover: hover) {
-		&:has(a.ps-cap-away:hover) .ps-team-away,
-		&:has(a.ps-cap-home:hover) .ps-team-home {
+		&:has(a.ps-cap-away:hover, a.ps-team-away:hover)
+			:is(.ps-cap-away, .ps-team-away),
+		&:has(a.ps-cap-home:hover, a.ps-team-home:hover)
+			:is(.ps-cap-home, .ps-team-home) {
 			@include hover-rise-now;
 		}
 	}
@@ -321,10 +331,6 @@
 	&,
 	&:hover {
 		text-decoration: none;
-	}
-	&:hover .ps-leader-name {
-		color: var(--bs-link-hover-color);
-		@include link-line;
 	}
 }
 .ps-leader-home {

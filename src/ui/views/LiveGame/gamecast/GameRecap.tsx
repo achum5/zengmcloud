@@ -120,7 +120,7 @@ const ScoreBarSide = ({
 	const className = side === 0 ? "rsb-half rsb-0" : "rsb-half rsb-1";
 	return t.tid >= 0 ? (
 		<a
-			className={className}
+			className={`${className} lift-link`}
 			href={teamUrl(t, season)}
 			tabIndex={shown ? undefined : -1}
 		>
