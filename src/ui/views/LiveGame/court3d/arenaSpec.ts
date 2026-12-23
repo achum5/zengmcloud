@@ -135,6 +135,18 @@ const ATLANTA: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	jumbotron: { style: "cube", board: "cube" },
 };
 
+// Orlando's: royal blue seats, near black ones in the club corners and boxes.
+const ORLANDO: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#1f3f97",
+		seatThird: "#33363e",
+		trim: "#2f78b8",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+};
+
 // Minnesota's: darkest blue-grey seats all through.
 const MINNESOTA: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	stands: {
@@ -345,6 +357,7 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"OKC|Oklahoma City": OKLAHOMA_CITY,
 	"MIN|Minnesota": MINNESOTA,
 	"ATL|Atlanta": ATLANTA,
+	"ORL|Orlando": ORLANDO,
 	"MIN|Minneapolis": MINNESOTA,
 	"NOK|New Orleans/Oklahoma City": OKLAHOMA_CITY,
 	"HOU|Houston": HOUSTON,

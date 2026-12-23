@@ -425,6 +425,8 @@ describe("the real buildings", () => {
 			["IND", "Indiana", 2000, "indiana"],
 			["ATL", "Atlanta", 2026, "atlanta"],
 			["ATL", "Atlanta", 1990, "atlanta"],
+			["ORL", "Orlando", 2026, "orlando"],
+			["ORL", "Orlando", 1996, "orlando"],
 		] as const) {
 			assert.strictEqual(arenaBowlKey({ abbrev, region }, season), key);
 		}
