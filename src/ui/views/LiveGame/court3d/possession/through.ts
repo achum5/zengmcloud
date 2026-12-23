@@ -2819,8 +2819,10 @@ export const throughJumpers = (
 			}
 			const prior = moves[entryIndex - 1];
 			if (recentDrive && entry && entry.t0 < start && staged.t0 < start &&
-				(!prior || prior.t1 < entry.t0 || !(entry.v0 ?? prior.v1)) &&
-				moveShape(entry, len(entry)).vc > TOP_RUN) {
+				moveShape(entry, len(entry)).vc > TOP_RUN &&
+				// Keep the timing of a real turn. Only a continuous straight
+				// lead can share this stride's timing before the last marker.
+				(!prior || !(entry.v0 ?? prior.v1) || !straightDribble(tr, prior, entry))) {
 				rushed = straightDribble(tr, entry, staged);
 			}
 			if (!rushed) {

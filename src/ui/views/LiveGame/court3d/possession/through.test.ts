@@ -1292,10 +1292,25 @@ describe("on through the catch", () => {
 				// Include markers just before the 400 ms approach lookback.
 				for (const waypoint of [1350, 1400, 1429, 1430, 1500, 1550]) {
 					const x = 22 + (pickup - waypoint) * 5.7 / 1000;
-					assert.deepEqual(fit([
+					const split: Move[] = [
 						{ ...run(500, waypoint, 38, x), anim: "dribble", v0, v1: 5.7 },
 						{ ...run(waypoint, pickup, x, 22), anim: "dribble", v0: 5.7 },
-					]), direct);
+					];
+					assert.deepEqual(fit(structuredClone(split)), direct);
+					if (!v0) {
+						continue;
+					}
+					for (const y of [18, 22]) {
+						const cut: Move = {
+							...run(0, 500, 41, 38), from: { x: 41, y },
+							anim: "dribble", v1: v0,
+						};
+						const continuous = fit([
+							{ ...cut }, { ...run(500, pickup, 38, 22), anim: "dribble", v0 },
+						]);
+						assert.deepEqual(continuous[0], cut);
+						assert.deepEqual(fit([cut, ...structuredClone(split)]), continuous);
+					}
 				}
 			}
 		}
