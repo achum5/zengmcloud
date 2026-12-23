@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2003,
+		date: "2026-12-23",
+		text: "3D games: each arena's floor and the people around it are lit the way that arena looks on TV. Golden State's front row sits in bright light and Chicago's in the dark, Boston's and Portland's floors are lighter, and Washington's and Miami's are darker.",
+	},
+	{
 		n: 2002,
 		date: "2026-12-23",
 		text: "3D games: players' heads turn at a real person's speed when they look back over a shoulder at the ball. They used to whip from one side to the other in a blink.",
