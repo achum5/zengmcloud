@@ -1541,7 +1541,7 @@ const contrast = (a: string, b: string) =>
 // A team's two uniforms: at home, white with its main color on it; on the
 // road, its main color (or its darkest, if the main one is light) with white
 // on it.
-type Edition = "home" | "road";
+export type Edition = "home" | "road";
 
 const WHITE = "#f4f1ea";
 const INK_DARK = "#1b1b20";

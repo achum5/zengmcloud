@@ -875,13 +875,14 @@ export type ReplayLooks = {
 // its neutral copy) by key, and - its branded copy, kept with the file,
 // not the game (Alex, 2026-12-06) - that building baked again in its
 // colors (bowl .bin and lightmap .webp, https) and the colors its seats
-// (and second seats, benches, and box-front stripes) are drawn in.
+// (and second and third seats, benches, and box-front stripes) are drawn in.
 export type SchoolArena = {
 	building: string;
 	bin?: string;
 	light?: string;
 	seat?: string;
 	seatDark?: string;
+	seatThird?: string;
 	bench?: string;
 	trim?: string;
 };
@@ -5982,6 +5983,7 @@ export const realSchoolInfoSchema = z.object({
 						light: z.string().startsWith("https://").exactOptional(),
 						seat: z.string().exactOptional(),
 						seatDark: z.string().exactOptional(),
+						seatThird: z.string().exactOptional(),
 						bench: z.string().exactOptional(),
 						trim: z.string().exactOptional(),
 					})

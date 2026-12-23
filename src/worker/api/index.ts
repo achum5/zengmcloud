@@ -525,6 +525,7 @@ import {
 	updateSchoolBudget,
 } from "../core/collegeLevel/budget.ts";
 import {
+	atLevel,
 	COLLEGE_SEASONS,
 	collegeClassLabel,
 	createdPlayerYear0,
@@ -2941,7 +2942,7 @@ const getGoatBreakdown = async ({
 	const info: GoatInfo =
 		season === undefined ? { type: "career" } : { type: "season", season };
 
-	const variables = goatFormula.getVariables(p, info);
+	const variables = goatFormula.getVariables(atLevel(p, "pro"), info);
 	if (variables === undefined) {
 		return;
 	}
