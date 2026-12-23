@@ -2225,6 +2225,7 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 			dy: side,
 			length: a.bannersLong,
 			yaw: (side * Math.PI) / 2,
+			round: a.bannersRound,
 		};
 	};
 	return [
@@ -2237,6 +2238,10 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 				]
 			: []),
 		...(a.bannersNext ? [across(a.bannersNext, a.bannersEndZ || z)] : []),
+		// (Curved round one end: round the other too.)
+		...(a.bannersRound
+			? [across(COURT_W - a.bannersEnd, a.bannersEndZ || z)]
+			: []),
 		{
 			x: COURT_W / 2,
 			y: a.y0 - back,

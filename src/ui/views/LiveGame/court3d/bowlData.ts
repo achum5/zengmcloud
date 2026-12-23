@@ -153,6 +153,9 @@ const ANCHORS = [
 	// (Where the retired numbers hang, on a pipe of their own across, the
 	// titles on the first - 0: all of them on the first, then the far side.)
 	"bannersNext",
+	// (How round that end's pipe is, its radius: it curves along the ends of
+	// the building, the other end's the same - 0: straight.)
+	"bannersRound",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
@@ -500,6 +503,47 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#a6a6a3",
 		},
 		board: "skirt",
+	},
+	// Ball Arena (opened for 1999-2000 as the Pepsi Center; its center board is
+	// 2013's).
+	denver: {
+		v: 1,
+		homes: [
+			{ abbrev: "DEN", region: "Denver", from: 2000 },
+			{ abbrev: "DNN", region: "Denver", from: 2000 },
+		],
+		colors: {
+			plaster: "#575759",
+			panel: "#6c6b69",
+			column: "#5d5a56",
+			suiteWall: "#6e5a45",
+			slab: "#66645f",
+			riserL: "#4a4946",
+			concreteL: "#74726c",
+			cream: "#77736c",
+		},
+		board: "wedge",
+	},
+	// Mortgage Matchup Center (opened in 1992 as America West Arena), as it was
+	// rebuilt in 2020.
+	phoenix: {
+		v: 1,
+		homes: [
+			{ abbrev: "PHX", region: "Phoenix", from: 1993 },
+			{ abbrev: "PHO", region: "Phoenix", from: 1993 },
+		],
+		colors: {
+			plaster: "#45454b",
+			panel: "#8f8a81",
+			column: "#a59c8a",
+			suiteWall: "#b09d7e",
+			slab: "#8d8c89",
+			riserL: "#5b5a58",
+			concreteL: "#74665e",
+			woodDark: "#4b2318",
+			steel: "#2a2147",
+		},
+		board: "quad",
 	},
 };
 export const DEFAULT_ARENA = "garden";

@@ -20,6 +20,8 @@
 # where it says it is at the distance out it's asked for, and what runs back
 # from it - an aisle, a way in - runs square to its flat, not out along the
 # corner's fan. A third entry in a station, the D it was measured at.
+# A fourth, there: so many feet on from it toward the side, along the flat it
+# is on.
 #   Round an oval (bowl.py's OVAL), one more: ("A", 50), the way out from the
 # floor there, in degrees from the way a side's middle faces (0) to an end's
 # (90) - the same however far out it is. ("S" and "E" at the D of their third
@@ -58,7 +60,9 @@
 #     stand over the rows beside it, at its mouth and at its back; foot: its
 #     floor, where that is lower than the deck's first row; exit: False, no
 #     lit exit sign over it (its own board is there).
-#   pens: a row for wheelchairs between two ways: from, to (st), rows, wall.
+#   pens: a row for wheelchairs between two ways: from, to (st), rows, wall;
+#     z: up on a platform instead, its floor so high, its chairs along the
+#     rail at its front.
 #   strips: a section laid along a span: mat, pts [(D, z), ...]; period: a
 #     ribbon board.
 #   rooms: a run of open boxes: span, D (front, back), z (floor, ceiling),
@@ -107,6 +111,8 @@ def build(k, spec):
     CORNERS = k["CORNERS"]
     SB = k["Y0"] * -1.0
     AW = spec.get("aisleW", 3.6)
+    # (Its rails: the roof's steel, unless another - railMat.)
+    RAILS = spec.get("railMat", "steel")
     seats, exits, lamps, portal_lamps = [], [], [], []
     d_ = lambda D: D - SB
 
@@ -154,6 +160,13 @@ def build(k, spec):
         return u + ((v - u + L / 2) % L - L / 2)
 
     def at(q, st, D=None):
+        if len(st) > 3:
+            # (So many feet on from it along its flat, toward the side.)
+            u = at(q, st[:3], st[2])
+            s = -1 if q in ("fr", "nl") else 1
+            i, t = lateral(u + 1e-3 * s * (1 if st[3] > 0 else -1), st[2])
+            u = along(i, t + s * st[3], st[2])
+            return u if D is None else sq(u, st[2], D)
         kind, v = st[0], float(st[1])
         left = q[1] == "l"
         far = q[0] == "f"
@@ -236,7 +249,9 @@ def build(k, spec):
             return [between(at(span[1], span[2]), at(span[3], span[4]))]
         if span[0] == "at":
             us = sorted({round(at(q, span[1]) % L, 3) for q in span[3:] or QUARTERS})
-            return [(c - h, c + h) for c, h in (about(u, d_(60.0), span[2]) for u in us)]
+            # (So wide where the station is told off, if it says how far out.)
+            D = span[1][2] if len(span[1]) > 2 else 60.0
+            return [(c - h, c + h) for c, h in (about(u, d_(D), span[2]) for u in us)]
         out = []
         for r in regions(span):
             if r == "ring":
@@ -520,7 +535,7 @@ def build(k, spec):
                             if lp:
                                 band(dk.get("cap", "black"), part, d_(D[r]), z1, d_(D[r] + 0.5), z1)
                         if dk.get("rail") and not r:
-                            rail(part, D[r] + 0.25, z + lip, dk["rail"], dk.get("railMat", "steel"))
+                            rail(part, D[r] + 0.25, z + lip, dk["rail"], dk.get("railMat", RAILS))
                 for c in cuts_:
                     # (The corners of the treads left out along a cut.)
                     if c[0][0] <= r < c[0][1]:
@@ -599,9 +614,9 @@ def build(k, spec):
                         if len(rows_) < 3:
                             continue
                         pts = [P(line(D[r] + rd / 2, a), d_(D[r] + rd / 2), Z[r] + 2.9) for r in (rows_[0], rows_[-1])]
-                        pipe("steel", pts[0], pts[1], 0.07, 4)
+                        pipe(RAILS, pts[0], pts[1], 0.07, 4)
                         for r, p in zip((rows_[0], rows_[-1]), pts):
-                            pipe("steel", (p[0], p[1], Z[r]), p, 0.06, 4)
+                            pipe(RAILS, (p[0], p[1], Z[r]), p, 0.06, 4)
             for u, hu, w, q in ways:
                 way(dk, u, hu, w, q, D, Z)
             for u, hu, p in pens:
@@ -780,7 +795,7 @@ def build(k, spec):
         fc(w.get("signMat", "fascia"), (-hw, D1, ztop - sign), (hw, D1, ztop - sign), (hw, D1, ztop), (-hw, D1, ztop))
         fc("black", (-hw, D1, ztop), (hw, D1, ztop), (hw, D1 + 0.4, ztop), (-hw, D1 + 0.4, ztop))
         for zz in (1.5, 3.0):
-            pipe("steel", pt(-hw, D1 + 0.3, Z[r1] + zz), pt(hw, D1 + 0.3, Z[r1] + zz), 0.07, 4)
+            pipe(RAILS, pt(-hw, D1 + 0.3, Z[r1] + zz), pt(hw, D1 + 0.3, Z[r1] + zz), 0.07, 4)
         if w.get("exit", True):
             exits.append((*pt(0, D1 - 0.12, zc + 0.75), -nx, -ny))
         portal_lamps.append((pt(0, (D1 + D2) / 2, zc - 0.3), pt(0, (D1 + D2) / 2, zf), (4.0, 6.0), "down"))
@@ -797,6 +812,19 @@ def build(k, spec):
         d0, d1 = d_(D[r0]), d_(D[r1])
         ztop = Z[r1] + p.get("lip", 2.6)
         us = us_of(u - hu, u + hu)
+        if "z" in p:
+            # (Up on a platform, z its floor: a low wall down its front to the
+            # row before it, a rail on it, its chairs along that; its ends.)
+            z, lip = p["z"], p.get("lip", 0.6)
+            band("tread", us, d0, z, d1, z)
+            band(mat, us, d0, zf, d0, z + lip)
+            band(mat, us, d0, z + lip, d0 + 0.5, z + lip)
+            band(mat, us, d0 + 0.5, z, d0 + 0.5, z + lip)
+            for e in (us[0], us[-1]):
+                side_poly(mat, e, [(d0, zf), (d1, zf), (d1, z), (d0, z + lip)])
+            k["pipe_rail"](us, d0 + 0.25, z + lip, h=2.6 - lip, post=7.0)
+            seat_run(u - hu * 0.9, u + hu * 0.9, d0 + 2.4, z, [], "dark", 2.6)
+            return
         band("tread", us, d0, zf, d1, zf)
         band(mat, us, d1, zf, d1, ztop)
         band(mat, us, d1, ztop, d1 + 0.6, ztop)
@@ -902,7 +930,7 @@ def build(k, spec):
                     for e in (run[0], run[-1]):
                         side_poly(st["ends"], e, [(d_(D), z) for D, z in st["pts"]])
                 if st.get("rail"):
-                    rail(run, st["pts"][-1][0], st["pts"][-1][1], st["rail"], st.get("railMat", "steel"))
+                    rail(run, st["pts"][-1][0], st["pts"][-1][1], st["rail"], st.get("railMat", RAILS))
 
     def slant_wall(sl):
         # An upright from one station and distance out to another.
@@ -912,7 +940,7 @@ def build(k, spec):
             (z0, z1), (z2, z3) = sl["z"] if isinstance(sl["z"][0], tuple) else (sl["z"], sl["z"])
             acc(sl["mat"]).poly([(a[0], a[1], z0), (b[0], b[1], z2), (b[0], b[1], z3), (a[0], a[1], z1)])
             if sl.get("rail"):
-                h, rm = sl["rail"], sl.get("railMat", "steel")
+                h, rm = sl["rail"], sl.get("railMat", RAILS)
                 for f in (0.5, 1.0):
                     pipe(rm, (a[0], a[1], z1 + h * f), (b[0], b[1], z3 + h * f), 0.07, 4)
                 n = max(1, int(math.hypot(b[0] - a[0], b[1] - a[1]) / 7.0))

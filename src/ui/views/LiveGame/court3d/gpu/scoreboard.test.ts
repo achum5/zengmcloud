@@ -39,14 +39,17 @@ const NAMES = new Set([
 	"name",
 	"nameEnd",
 	"belly",
+	// (The logo too, beside a screen: Denver's corner boards.)
+	"sideWrap",
 	"ball",
 	"plate",
+	"under",
 ]);
 
 describe("the boards over center court built in Blender", () => {
 	// (Cleveland's, Charlotte's, New York's, Los Angeles's, San Francisco's,
-	// Miami's, Philadelphia's and Chicago's own - see bowlData.ts buildingBoard -
-	// with them.)
+	// Miami's, Philadelphia's, Chicago's, Dallas's, Denver's and Phoenix's own -
+	// see bowlData.ts buildingBoard - with them.)
 	for (const style of [
 		...BOARD_STYLES,
 		"lean",
@@ -58,6 +61,8 @@ describe("the boards over center court built in Blender", () => {
 		"bow",
 		"loop",
 		"skirt",
+		"wedge",
+		"quad",
 	] as const) {
 		test(`${style}: read as the card draws it`, async () => {
 			const b = await load(style);

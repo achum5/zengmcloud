@@ -704,7 +704,10 @@ export const paintScoreBar = (
 
 // The middle, the scores, and each side's name: shares of the width.
 const scoreBarParts = (w: number, h: number) => {
-	const mid = Math.min(w * 0.22, h * 2.6);
+	// (A tall one - an end's, deeper than the band beside it: more of its
+	// width to the clock.)
+	const tall = Math.min(1, Math.max(0, 3 - w / h));
+	const mid = Math.min(w * (0.22 + 0.12 * tall), h * 2.6);
 	const score = Math.min(w * 0.13, h * 1.55);
 	const side = (w - mid - 2 * score) / 2;
 	const pad = Math.max(1, Math.round(h * 0.07));
@@ -756,7 +759,7 @@ export const paintScoreBarClock = (
 				mx + mid / 2,
 				pad + inner * 0.68,
 				inner * 0.62,
-				mid * 0.86,
+				Math.min(mid * 0.86, bw * 0.97),
 				"#ffffff",
 				{ face: digitsFace(face) },
 			);
@@ -1501,15 +1504,17 @@ export const boardPicture = (
 			};
 		case "name":
 		case "nameEnd":
-		case "plate": {
+		case "plate":
+		case "under": {
 			// The sign over it: the building's name, in white on its black head.
-			// (Or on the plate at its foot.)
+			// (Or on the plate at its foot, or the pale lit panel underneath.)
+			const pale = name === "under";
 			const sign = arenaSign(j.teams.host ?? j.teams.home);
 			const own = j.teams.sign;
 			return {
-				key: `sign|${sign}|${!!own}`,
+				key: `sign|${sign}|${!!own}|${pale}`,
 				paint: (ctx, w, h) => {
-					ctx.fillStyle = "#000";
+					ctx.fillStyle = pale ? "#8d8268" : "#000";
 					ctx.fillRect(0, 0, w, h);
 					if (own) {
 						const k = Math.min((w * 0.95) / own.width, (h * 0.94) / own.height);
@@ -1520,9 +1525,18 @@ export const boardPicture = (
 						ctx.drawImage(own, (w - sw) / 2, (h - sh) / 2, sw, sh);
 						return;
 					}
-					fitText(ctx, sign, w / 2, h / 2, h * 1.3, w * 0.96, "#f4f6f8", {
-						face: home.face,
-					});
+					fitText(
+						ctx,
+						sign,
+						w / 2,
+						h / 2,
+						h * (pale ? 0.3 : 1.3),
+						w * 0.96,
+						"#f4f6f8",
+						{
+							face: home.face,
+						},
+					);
 				},
 			};
 		}
