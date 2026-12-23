@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1959,
+		date: "2026-12-23",
+		text: "3D games: a man setting a screen gets both feet down wide before he is hit, and stays on them a moment after, the way NBA screeners do. Before, his second foot often came down just as he was hit, so he looked like he was still sliding into it. The man with the ball also keeps his speed coming off the screen instead of slowing down at the screener's shoulder.",
+	},
+	{
 		n: 1958,
 		date: "2026-12-23",
 		text: "3D games: Washington plays in its own arena now, built the way it looks this season: black seats with red steps up top, dark blue walls, two rows of suites over the sides, the boxes down low across the far side and at the two ends, a ring of screens under the roof, and the big scoreboard in four tiers with the arena's name around the top and four more screens over the corners. The arena's real sign shows once you press Apply Team Info.",
