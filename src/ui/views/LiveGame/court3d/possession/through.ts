@@ -408,6 +408,7 @@ export const carryThrough = (
 	caught = false,
 	shot?: Act,
 	receptionTime?: number,
+	tracks?: ReadonlyMap<number, Track>,
 ): boolean => {
 	// A quick catch can arrive after the shooting dip has started.
 	// Use the same plant deadline as a live dribble pickup, and never
@@ -629,11 +630,8 @@ export const carryThrough = (
 	const S = { ...m.to };
 	const C = { x: S.x - ux * g, y: S.y - uy * g };
 	const end = tc + T2 * 1000;
-	// (The run, kept - other things know it by itself - to the catch.)
-	m.to = C;
-	m.t1 = tc;
-	m.v1 = p;
-	fitStride(m);
+	const approach = { ...m, to: C, t1: tc, v1: p };
+	fitStride(approach);
 	const gather: Move = {
 		// Match the integrated slowdown (g = p * T2 / 2) in staging and playback.
 		steady: true,
@@ -646,6 +644,13 @@ export const carryThrough = (
 		v1: 0,
 		...(m.face !== undefined ? { face: m.face } : {}),
 	};
+	// This provisional stop survives if the later moving jump cannot
+	// fit. Check both sides of pickup before changing shared moves.
+	if (tracks && (!driveStrideClear(tracks, tr, approach) ||
+		!driveStrideClear(tracks, tr, gather))) {
+		return planted;
+	}
+	Object.assign(m, approach);
 	// (What had him stood on his spot meanwhile starts once he is.)
 	const after: Move[] = [];
 	for (let i = k + 1; i < moves.length; i++) {
@@ -822,7 +827,7 @@ export const throughPullUps = (
 		);
 		const jumper = shot?.anim.startsWith("shoot") ? shot : undefined;
 		const reception = jumper && receptionAt(ball, k, pid);
-		if (tr && shot && carryThrough(tr, up.t0, spacing, false, jumper, reception)) {
+		if (tr && shot && carryThrough(tr, up.t0, spacing, false, jumper, reception, tracks)) {
 			n++;
 		}
 	}

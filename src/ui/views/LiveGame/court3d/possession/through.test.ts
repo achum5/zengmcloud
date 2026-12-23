@@ -195,6 +195,41 @@ describe("on through the catch", () => {
 		assert.deepEqual(shooter.moves, before);
 	});
 
+	test("a provisional pickup respects a defender crossing the incoming run", () => {
+		const shooter = track(
+			[run(0, 1500, 40, 60), stand(1500, 4000, 60)],
+			[act(1900, 2900, "shoot", { jump: [0.28, 0.87, 1.5] })],
+		);
+		const ball: BallSeg[] = [
+			{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
+			{ kind: "hold", t0: 1700, pid: 1, style: "hold" },
+			{
+				kind: "fly",
+				t0: 2100,
+				t1: 3100,
+				from: { pid: 1 },
+				to: { x: 88, y: 25, z: 10 },
+			},
+		];
+		const free = structuredClone(shooter);
+		assert.strictEqual(throughPullUps(new Map([[1, free]]), ball), 1);
+		const x = spotAt(free, 1200).x;
+		const defender = track([{
+			...run(700, 1700, x, x),
+			from: { x, y: 10 }, to: { x, y: 30 }, steady: true, v0: 20, v1: 20,
+		}]);
+		defender.team = 1;
+		defender.pid = 2;
+		for (let t = 700; t <= 1700; t++) {
+			assert.isAbove(Math.hypot(spotAt(shooter, t).x - x, spotAt(defender, t).y - 20), 1.5);
+		}
+		const original = structuredClone(shooter.moves);
+		const spacing = new Set([shooter.moves[0]!]);
+		assert.strictEqual(throughPullUps(new Map([[1, shooter], [2, defender]]), ball, spacing), 0);
+		assert.deepEqual(shooter.moves, original);
+		assert.strictEqual(spacing.size, 1);
+	});
+
 	test("a pull-up is gathered into off the dribble, stopped on the spot before he goes up", () => {
 		const shooter = track(
 			[run(0, 1500, 40, 60), stand(1500, 4000, 60)],
