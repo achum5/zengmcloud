@@ -18,7 +18,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 2076,
 		date: "2026-12-23",
-		text: "Live 3D games on phones: a game you join on today's page comes up in 3D as soon as the part being played is ready, instead of waiting for the whole rest of the game. And it plays smoother: the scores, stories and recaps on the page aren't redrawn several times a second behind the picture any more. Auto switch also stays with a game longer on a phone, so you see more 3D and less waiting between games.",
+		text: "Live 3D games on phones: a game you join on today's page comes up in 3D as soon as the part being played is ready, instead of waiting for the whole rest of the game. And it plays smoother: the scores, stories and recaps on the page aren't redrawn several times a second behind the picture any more.",
 	},
 	{
 		n: 2075,
