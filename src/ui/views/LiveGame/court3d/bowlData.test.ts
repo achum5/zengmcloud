@@ -8,6 +8,7 @@ import {
 	COLLEGE_BOWLS,
 	buildingColors,
 	ceilingOver,
+	overCeiling,
 	collegeBowlKey,
 	collegeBuilding,
 	DEFAULT_ARENA,
@@ -565,7 +566,9 @@ describe("the real buildings", () => {
 				last = least;
 				at = tier;
 			}
-			assert.isBelow(bowl.seats, last);
+			// (Each one's rows counted off photos, not its seats set: the Reilly
+			// Center's come out a tenth more than Reese Court's.)
+			assert.isBelow(bowl.seats, last * 1.15);
 			least = Math.min(least, bowl.seats);
 		}
 	});
@@ -575,6 +578,19 @@ describe("the real buildings", () => {
 		assert.isAbove(robins, 50);
 		assert.isBelow(robins, 58);
 		assert.isAbove(ceilingOver(await load("bowl-garden.bin")), 70);
+	});
+
+	test("a low building's roof is in pieces of its own, all of it over the seats", async () => {
+		const reilly = await load("bowl-reilly.bin");
+		const roof = reilly.chunks.filter((ch) => ch.roof);
+		assert.isTrue(roof.some((ch) => ch.near) && roof.some((ch) => !ch.near));
+		for (const ch of roof) {
+			assert.isAtLeast(ch.box[2]!, reilly.anchors.catwalk);
+			assert.strictEqual(ch.seat[1], 0);
+		}
+		assert.isTrue(overCeiling(MAIN_RIG.high, ceilingOver(reilly)));
+		const garden = await load("bowl-garden.bin");
+		assert.isFalse(garden.chunks.some((ch) => ch.roof));
 	});
 
 	test("TD Garden: the Loge's 23 rows, the Balcony's 15, the boxes, the Rafters out over the Balcony under their canopy, the roof's vaults", async () => {

@@ -1,7 +1,7 @@
 import { collegeArenaTier } from "../../../../common/collegeArenas.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
-import type { Camera } from "./camera.ts";
+import { type Camera, MAIN_RIG } from "./camera.ts";
 import { farFloor } from "./farFloor.ts";
 import { COURT_H, COURT_W } from "./geometry.ts";
 import {
@@ -335,7 +335,12 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 		anchors,
 	};
 	bowl.rows = nearRowsOf(bowl);
-	return { ...bowl, chunks: chunkBowl(bowl) };
+	// (The game's own camera is up over a low one's roof: that is in pieces of
+	// its own.)
+	const roofFrom = overCeiling(MAIN_RIG.high, ceilingOver(bowl))
+		? anchors.catwalk
+		: undefined;
+	return { ...bowl, chunks: chunkBowl({ ...bowl, roofFrom }) };
 };
 
 // Fetched once a visit (bump the v when bowl.py's export is run again: the
@@ -1135,6 +1140,32 @@ export const COLLEGE_BOWLS: Record<
 			cream: "#ded9d2",
 		},
 	},
+	// The Reilly Center's (Alex's photos, arenas/college/8-small-reilly): a box,
+	// two stands alike down its long sides behind a walk over the pulled-out
+	// bleachers, flat walls at its ends, a flat steel roof; two screens back to
+	// back over center court, a board of the score on each end wall.
+	reilly: {
+		v: 1,
+		tier: 8,
+		board: "fold",
+		colors: {
+			slab: "#8a9093",
+			riserL: "#7b8084",
+			concreteL: "#727d88",
+			plaster: "#dfd9cd",
+			cream: "#d8d2c4",
+			panel: "#d6cdbd",
+			brick: "#8f9aa0",
+			pilaster: "#2b2a2c",
+			ceiling: "#a89a82",
+			column: "#6f6a60",
+			steel: "#837b6e",
+			woodLight: "#d9b67c",
+			gold: "#8a7434",
+			slats: "#a7a098",
+			tunnelWall: "#b7b0a2",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
@@ -1270,6 +1301,12 @@ export const ceilingOver = (
 	}
 	return low;
 };
+// Whether a camera this high up is over it: down through it he sees the floor,
+// so its faces turned the other way aren't drawn, nor what is hung under it
+// (see bowlChunks.ts roofFrom). (It falls away on the way out to the walls.)
+const CEILING_FALLS = 6;
+export const overCeiling = (z: number, ceiling: number) =>
+	z > ceiling - CEILING_FALLS;
 
 // One building kept at a time (each is a few MB): the one last asked for.
 let loadingKey: string | undefined;
