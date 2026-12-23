@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2066,
+		date: "2026-12-23",
+		text: "Fixes from the original BBGM: PER and BPM come out right when players change teams during the season. A player finishing his rookie deal now asks your team for more if he's unhappy, as everybody else does. Saved leagues on iPhones ask Safari not to clear them when a new season starts. Late putback tries show up in the play-by-play, salaries line up in their columns, and Ctrl+K or Cmd+K works while you're typing.",
+	},
+	{
 		n: 2065,
 		date: "2026-12-23",
 		text: "3D games get to the arena much sooner. The skyline at the start is one short look with no graphics over it, then the title and the teams. The matchup goes up once you are inside, and the first story graphic over the warm-ups.",
