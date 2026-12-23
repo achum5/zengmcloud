@@ -7,6 +7,7 @@ import { toWorker } from "../../util/toWorker.ts";
 import { fileToDataURL } from "../../util/uploadToImgbb.ts";
 import {
 	ART_H,
+	ART_H_BACK,
 	ART_H_LETTERED,
 	ART_W,
 	artScaleOf,
@@ -57,7 +58,7 @@ export const toSkinURL = async (file: File | string): Promise<string> => {
 	const scale = artScaleOf(img.width, img.height);
 	if (scale === undefined) {
 		throw new Error(
-			`The picture must be ${ART_W} × ${ART_H} (or ${ART_W} × ${ART_H_LETTERED}) pixels, or 2, 3 or 4 times that.`,
+			`The picture must be ${ART_W} × ${ART_H} (or ${ART_W} × ${ART_H_LETTERED} or ${ART_H_BACK}) pixels, or 2, 3 or 4 times that.`,
 		);
 	}
 	const full = document.createElement("canvas");
@@ -100,7 +101,7 @@ const withFit = async (url: string, fit: KitFit): Promise<string> => {
 	const scale = artScaleOf(img.width, img.height) ?? 1;
 	const cv = document.createElement("canvas");
 	cv.width = img.width;
-	cv.height = ART_H_LETTERED * scale;
+	cv.height = Math.max(img.height, ART_H_LETTERED * scale);
 	const g = cv.getContext("2d", { willReadFrequently: true })!;
 	g.drawImage(img, 0, 0);
 	const pixels = g.getImageData(0, 0, cv.width, cv.height);

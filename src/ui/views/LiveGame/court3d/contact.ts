@@ -171,6 +171,11 @@ export const rodClear = (
 // takes past it is straight, stretched evenly along it.)
 // (How much, feet - see armMoved.)
 const POLE = 0.03;
+// (An elbow less than this far off that line, feet, as he had it - an arm all
+// but straight, brought in - is bent that way the more the nearer the line it
+// is: a hair to the one side of it or the other of a dribbler's straight arm
+// threw his elbow a foot across.)
+const POLE_NEAR = 0.3;
 // `elbow`: which way his elbow is bent as well, that far gone (feet) from
 // where it was (see handsOff.ts).
 export const armMoved = (l: Limb, by: V3, elbow?: V3): Limb => {
@@ -220,7 +225,16 @@ export const armMoved = (l: Limb, by: V3, elbow?: V3): Limb => {
 	of -= uf * k;
 	os -= us * k;
 	ou -= uu * k;
-	const n = Math.hypot(of, os, ou);
+	let n = Math.hypot(of, os, ou);
+	if (n < POLE_NEAR) {
+		const w = POLE_NEAR - n;
+		const out = side * 0.6;
+		const m = out * us - uf - 0.5 * uu;
+		of -= w * (1 + uf * m);
+		os += w * (out - us * m);
+		ou -= w * (0.5 + uu * m);
+		n = Math.hypot(of, os, ou);
+	}
 	if (n < 1e-6) {
 		return armMoved({ ...l, mid: { ...l.mid, u: l.mid.u - 0.01 } }, by, elbow);
 	}

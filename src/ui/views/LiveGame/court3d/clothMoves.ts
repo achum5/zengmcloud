@@ -222,6 +222,32 @@ export const clothTexels = (fit: ClothFit) => {
 	return { w: CLOTH_W, h, data: out };
 };
 
+// Where each point of a garment of his goes, so much of each way (see
+// clothOn: heights, three to a point): the card's own work (see gpu/men.ts
+// clothMoved), done here for where he is painted as he stands in it.
+export const clothOff = (
+	fit: ClothFit,
+	garment: number,
+	on: Float32Array,
+): Float32Array => {
+	const q = new Int8Array(bytes(fit.data.ways).buffer);
+	let from = 0;
+	let way = 0;
+	for (const g of fit.garments.slice(0, garment)) {
+		from += g.points * g.ways * 3;
+		way += g.ways;
+	}
+	const { points, ways } = fit.garments[garment]!;
+	const out = new Float32Array(points * 3);
+	for (let w = 0; w < ways; w++) {
+		const much = on[way + w]! / 127;
+		for (let i = 0; i < out.length; i++) {
+			out[i] = out[i]! + q[from + w * out.length + i]! * much;
+		}
+	}
+	return out;
+};
+
 // HOW HE HAS JUST BEEN MOVING, kept from frame to frame (and how much of
 // each way he is in, as last worked out).
 export type ClothKept = {

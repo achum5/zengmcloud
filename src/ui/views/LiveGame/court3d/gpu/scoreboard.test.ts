@@ -62,6 +62,9 @@ const NAMES = new Set([
 	"teamHome",
 	"teamAway",
 	"field",
+	// (The Robins Center's: the sheet under its drum, the letters on its walls.)
+	"sheet",
+	"band",
 ]);
 
 describe("the boards over center court built in Blender", () => {
@@ -101,6 +104,8 @@ describe("the boards over center court built in Blender", () => {
 		"bulge",
 		"waist",
 		"gable",
+		"lodge",
+		"disc",
 	] as const) {
 		test(`${style}: read as the card draws it`, async () => {
 			const b = await load(style);
@@ -139,7 +144,8 @@ describe("the boards over center court built in Blender", () => {
 				low = z0;
 			}
 			assert.isAbove(low, 20);
-			assert.isAbove(z1, low + 15);
+			// (A small building's, nothing but screens over its doors: not as tall.)
+			assert.isAbove(z1, low + (style === "lodge" ? 10 : 15));
 		});
 
 		test(`${style}: a phone's screens coarser only where finer than it shows, none on another's`, async () => {
@@ -272,6 +278,30 @@ describe("a building's own boards", () => {
 			assert.isAbove(nx * (47 - x) + ny * (25 - y), 0);
 		}
 		assert.strictEqual(corners.size, 4);
+	});
+
+	test("Foster Pavilion's: one before each end wall, facing the floor, none over it, each team's own panel on it", async () => {
+		const b = await load("gable");
+		assert.sameMembers(Object.keys(b.regions), [
+			"mainLong",
+			"teamHome",
+			"teamAway",
+			"field",
+		]);
+		const screen = BOARD_MATERIALS.indexOf("screen");
+		const ends = new Set<boolean>();
+		for (let k = 0; k < b.points; k++) {
+			if (b.mat[k * 4] !== screen) {
+				continue;
+			}
+			const x = b.pos[k * 4]! * b.unit;
+			assert.isTrue(x < -60 || x > 154, `x ${x}`);
+			assert.isAbove(b.pos[k * 4 + 2]! * b.unit, 40);
+			const nx = b.mat[k * 4 + 1]! / 127.5 - 1;
+			assert.isAbove(nx * (47 - x), 0);
+			ends.add(x < 47);
+		}
+		assert.strictEqual(ends.size, 2);
 	});
 });
 

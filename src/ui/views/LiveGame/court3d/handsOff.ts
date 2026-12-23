@@ -43,6 +43,7 @@ import {
 	EMBRACES,
 	evalStep,
 	feelsAt,
+	handDribbles,
 	holdOf,
 	holdOnto,
 	inOneFrame,
@@ -141,14 +142,9 @@ const keptShare = (
 	body: Body,
 	ball: Pt3 | undefined,
 ): number => {
-	if (
-		p.dribble !== undefined &&
-		(p.dribbleHand === hand || p.dribbleFrom === hand)
-	) {
-		return 0;
-	}
-	if (!p.holding && p.grip === undefined) {
-		return 1;
+	const on = handDribbles(p, hand);
+	if (on === 1 || (!p.holding && p.grip === undefined)) {
+		return 1 - on;
 	}
 	return offBall(end, ball ?? bodyPoint(p, holdOf(p, body, poseOf(p)).ball));
 };
