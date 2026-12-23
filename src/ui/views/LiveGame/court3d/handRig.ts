@@ -130,8 +130,9 @@ const THUMB_ROUND: Thumb = {
 	bend: [0.1, 0.15],
 };
 export const HELD: Record<FingerGrip, Held> = {
+	// (Open, not stretched out: nobody's fingers are straight at rest.)
 	open: {
-		fingers: (i) => [0.04 + 0.02 * i, 0.08, 0.05],
+		fingers: (i) => [0.12 + 0.03 * i, 0.22 + 0.03 * i, 0.14],
 		apart: 1.2,
 		thumb: { across: 0, out: 0.05, turn: 0, bend: [0.05, 0.05] },
 	},

@@ -25,12 +25,13 @@ const row = (season: number, tid: number, ws: number) => ({
 
 const COLLEGE = [2026, 2027].map((season) => row(season, schoolTid(3), 7));
 
-const setUp = async (stats: any[]) => {
+const setUp = async (stats: any[], attrs: any = {}) => {
 	const p: any = {
 		pid: 0,
 		...player.generate(NEW, 22, 2027, false, DEFAULT_LEVEL),
 	};
 	p.stats = stats;
+	Object.assign(p, attrs);
 	p.draft = { ...p.draft, year: 2027, round: 1, pick: 23, dpid: 9 };
 	await resetCache({ players: [p] });
 
@@ -65,7 +66,12 @@ const received = async (asset: any, season: number, phase: number) => {
 		0,
 		bySeason,
 	);
-	return { ws: info.stat, withTeam: info.statTeam, bySeason: bySeason[0] };
+	return {
+		ws: info.stat,
+		withTeam: info.statTeam,
+		bySeason: bySeason[0],
+		outcome: info.outcome,
+	};
 };
 
 const traded = (statsIndex: number) => ({
@@ -109,5 +115,22 @@ describe("win shares after a trade", () => {
 		const out = await received(traded(3), 2028, PHASE.REGULAR_SEASON);
 		assert.strictEqual(out.ws, 1);
 		assert.strictEqual(out.withTeam, 1);
+	});
+
+	test("signing with the same team again is not leaving it", async () => {
+		const deal = { season: 2028, phase: PHASE.REGULAR_SEASON };
+		const transactions: any[] = [
+			{ ...deal, type: "trade", tid: NEW, fromTid: OLD, eid: 0 },
+			{ ...deal, type: "freeAgent", tid: NEW },
+		];
+		await setUp([row(2028, NEW, 1)], { tid: NEW, transactions });
+		const stayed = await received(traded(0), 2028, PHASE.REGULAR_SEASON);
+		assert.deepStrictEqual(stayed.outcome, { type: "stillOnTeam" });
+
+		transactions.push({ ...deal, season: 2029, type: "freeAgent", tid: OLD });
+		await setUp([row(2028, NEW, 1)], { tid: OLD, transactions });
+		const left = await received(traded(0), 2028, PHASE.REGULAR_SEASON);
+		assert.strictEqual(left.outcome.type, "freeAgent");
+		assert.strictEqual(left.outcome.tid, OLD);
 	});
 });

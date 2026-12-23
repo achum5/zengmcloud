@@ -16,6 +16,7 @@ import {
 	type HeadDeep,
 	IRIS,
 	PIC_BEARD,
+	PIC_LIP,
 	PIC_CLOTH,
 	PIC_HAIR,
 	PIC_SKIN,
@@ -32,6 +33,7 @@ import {
 	type HairCards,
 	loadCards,
 } from "../hairCards.ts";
+import { STUBBLE_GLSL } from "../stubble.ts";
 import { coarseHere } from "../here.ts";
 import { LIT_GLSL } from "../lamps.ts";
 import { REAL_CLOTH, REAL_HAIR, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
@@ -401,7 +403,8 @@ void main() {
 // and blue more than so much of his skin's, and less than so much, none
 // more than so much apart from the others.)
 const SKIN_NEAR = 0.22;
-const SKIN_SHARE = [0.45, 1.12, 0.45] as const;
+// (Its red its green's to so much: what a byte of a dark skin's tells.)
+const SKIN_SHARE = [0.45, 1.12, 0.45, 0.02] as const;
 // WHERE A FACE HAS EACH OF ITS OWN (faces.js's, his head's frame - see
 // headGeo.ts HEAD_MID): the tip of his nose, and how far round it it is
 // all nose, and to none; each cheek, and how far across it and up and
@@ -499,6 +502,13 @@ uniform float uUnder;
 // CARD_FILES.)
 uniform float uBare;
 uniform vec4 uPart;
+// The stubble on his face (see stubble.ts): what of his skin it leaves, how
+// much of it it covers (none: 0); where his nose, his mouth, his chin are,
+// how much of it is single hairs.
+uniform vec4 uStubble;
+uniform vec4 uStubbleAt;
+// (On his scalp too, his head shaved: 1.)
+uniform float uScalp;
 // His head seen small (see Far): his picture without its finest level, its
 // fine without its two finest - and what of the finest is read as it is
 // (his ears' strip and his face's parts, beside each other) on uInset: the
@@ -529,7 +539,7 @@ vec3 glintWay() {
 		? lampWay(uLamps[0].xyz, uSee[2], uSee[0], vec3(0.0, 0.0, 1.0))
 		: vec3(0.0, 0.0, 1.0);
 }
-${grownGlsl(false, "texture", "picSkin()")}${RIG_GLSL}${RIG_MOUTH_GLSL}${RIG_FOLD_GLSL}
+${grownGlsl(false, "texture", "picSkin()")}${RIG_GLSL}${RIG_MOUTH_GLSL}${RIG_FOLD_GLSL}${STUBBLE_GLSL}
 const vec3 IRIS_C = vec3(${IRIS.c.map(pic).join(", ")});
 const vec3 IRIS_RING = vec3(${IRIS.ring.map(pic).join(", ")});
 const vec3 IRIS_PUPIL = vec3(${IRIS.pupilC.map(pic).join(", ")});
@@ -586,7 +596,14 @@ void main() {
 		smoothstep(0.0, 0.1, (1.0 - side.a) * ${(255 / (PIC_SKIN - PIC_BEARD)).toFixed(4)});
 	vec3 skin = picSkin();
 	side = mix(side, vec4(skin, 1.0), shorn);
-	vec4 t = mix(mix(side, texture(uPic, ruv.xy), front), texture(uPic, ruv.zw), back);
+	vec4 ahead = texture(uPic, ruv.xy);
+	// (His skin, where stubble may be: not his hair, a band - nor his lips.)
+	float bearded = mix(
+		smoothstep(0.6, 0.95, side.a),
+		smoothstep(${(PIC_LIP / 255).toFixed(4)}, 1.0, ahead.a),
+		front
+	);
+	vec4 t = mix(mix(side, ahead, front), texture(uPic, ruv.zw), back);
 	// (An ear: its color off its own strip of the picture, as it is - not
 	// from a smaller copy of the picture, there blurred into what is beside
 	// it, where its color changes fast across it: dark lines round its bowl
@@ -668,6 +685,12 @@ void main() {
 				grown *= 1.0 - k;
 			}
 		}
+	}
+	// (His stubble: see stubble.ts.)
+	if (uStubble.w > 0.0 && vBack > -0.5) {
+		float s = stubbleAt(rq, (transpose(uTurn) * normalize(vN)).y / length(uTurn[1]), length(fwidth(rq))) *
+			bearded * (1.0 - clamp(grown, 0.0, 1.0));
+		c *= 1.0 - s * (1.0 - uStubble.rgb);
 	}
 	// HIS EYES: through the opening of each, his eyeball (see headGeo.ts
 	// HeadEye) - what of it the way from the camera through here meets
@@ -758,7 +781,7 @@ void main() {
 	float sLo = min(sq.r, min(sq.g, sq.b));
 	float sHi = max(sq.r, max(sq.g, sq.b));
 	bool skinLike = distance(c, uSkin) < ${SKIN_NEAR}
-		|| (sLo > ${SKIN_SHARE[0]} && sHi < ${SKIN_SHARE[1]} && sHi - sLo < ${SKIN_SHARE[2]} && sq.r >= sq.g);
+		|| (sLo > ${SKIN_SHARE[0]} && sHi < ${SKIN_SHARE[1]} && sHi - sLo < ${SKIN_SHARE[2]} && sq.r >= sq.g - ${SKIN_SHARE[3]});
 	int mat = t.a > ${pic((PIC_SKIN + PIC_HAIR) / 2)}
 		? (skinLike ? ${REAL_SKIN} : ${REAL_CLOTH})
 		: t.a > ${pic((PIC_HAIR + PIC_CLOTH) / 2)} ? ${REAL_HAIR} : ${REAL_CLOTH};
@@ -990,6 +1013,9 @@ const HEAD_OWN = [
 	"uUnder",
 	"uBare",
 	"uPart",
+	"uStubble",
+	"uStubbleAt",
+	"uScalp",
 	"uFar",
 	"uInsetAt",
 	"uInsetOff",
@@ -2461,6 +2487,18 @@ export const headsDeepDraw = (
 			ownPut(own, k, "uEar", ea);
 		} else {
 			ownPut(own, k, "uGrown", NONE4);
+		}
+		const stubble = head.deep.stubble;
+		ownPut(
+			own,
+			k,
+			"uStubble",
+			stubble ? [...stubble.left, stubble.cover] : NONE4,
+		);
+		if (stubble) {
+			const { foot, mouth, chin, grain, scalp } = stubble;
+			ownPut(own, k, "uStubbleAt", [foot, mouth, chin, grain]);
+			ownOne(own, k, "uScalp", scalp ? 1 : 0);
 		}
 		// (None on a sculpted head: as fine as its meshes.)
 		const fineK = head.deep.sculpted
