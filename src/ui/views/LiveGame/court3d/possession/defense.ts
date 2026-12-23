@@ -568,6 +568,9 @@ export type Guarding = {
 	// he waits on his man where they were that long after (see transitionAim).
 	// Not given: long since.
 	since?: number;
+	// Where his man and the ball will have got to `ms` from now, as he reads
+	// them coming up the floor: what he gets back to (see THE GLIDE IN).
+	soon?: { man: Pt; ball: Pt | undefined; on: boolean; ms: number };
 	// Where the other four on defense are.
 	mates?: readonly Seen[];
 	// On his way back, his place in the half court not taken up yet: clear of
@@ -642,19 +645,36 @@ const LANE_LEAST = 1;
 // (The man with the ball his: this near him, ft, he is on him and nothing
 // else; this far off, on his way back like the rest.)
 const ON_NEAR = [12, 28] as const;
+// (How far across the floor he is off the straight line in to that spot.)
+const offLane = (m: Pt, spot: Pt, rim: Pt): number => {
+	const s = Math.hypot(spot.x - rim.x, spot.y - rim.y);
+	const out = Math.hypot(m.x - rim.x, m.y - rim.y);
+	return s < 1e-6 ? 0 : m.y - rim.y - (out * (spot.y - rim.y)) / s;
+};
 export const laneFrom = (m: Pt, spot: Pt, rim: Pt, pace: number): number => {
-	const sx = spot.x - rim.x;
-	const sy = spot.y - rim.y;
-	const s = Math.hypot(sx, sy);
-	if (s < 1e-6) {
-		return 0;
-	}
-	const mx = m.x - rim.x;
-	const my = m.y - rim.y;
-	const off = my - (Math.hypot(mx, my) * sy) / s;
+	const off = offLane(m, spot, rim);
 	const T = Math.max(LANE_LEAST, Math.hypot(spot.x - m.x, spot.y - m.y) / pace);
 	return off * sameExp(LANE_KEPT * T);
 };
+
+// THE GLIDE IN. Getting back, he does not chase the spot he would guard from
+// this moment: he makes for the one he will want SOON_MS from now, his man and
+// the ball come on that much farther, at the pace that has him there by then.
+// So as the play up the floor settles he is already easing up, and he comes
+// into his place on one run that fades out. (81 SportVU games: a defender on
+// his way back at 15 ft/s was at 13, 11, 9, 7, 5, 4 and 3 over the last second
+// or so, and stopped 2.4 times a minute on the way. Ours, on the spot as it
+// was, had its pace to the end: his man pulled up, the spot stopped, and he
+// ran 2 to 3 ft on past it, stood, and came back out to it - 4.5 stops a
+// minute, and the five of them at the same moment.)
+export const SOON_MS = 1000;
+// (Of how far he is off his line in, how much he still is by then - NBA men's
+// 0.82, 0.61, 0.41 and 0.26 of it, a second apart - and how much of the room he
+// wants from the other four he has to aim for: with a second to make it in,
+// not a third of one, just as much let two of the five in within 5 ft of each
+// other 36% of the time 4 s after a change of ball - NBA 23, twice as much 24.)
+const SOON_LANE = 0.67;
+const SOON_ROOM = 2;
 
 // Before he hands over to the plan (ms), he makes for where it has him:
 // this long at the least, and as long again as getting there at half his
@@ -725,24 +745,16 @@ const smooth01 = (u: number) => {
 	return x * x * (3 - 2 * x);
 };
 
-// His goal this step, and how he goes about it.
-export const decide = (
+// Where he guards from this moment, and how fast that spot is going. (`near`:
+// see decide.)
+const placeNow = (
 	m: Mover,
 	g: Guarding,
 	d: Defender,
-): { goal: Goal; anim: AnimName } => {
-	// (His place among NBA men waiting on a man up the floor: back further
-	// than his own draw already, where he is - see transitionQ.)
-	const since = g.since ?? Infinity;
-	const q = transitionQ(
-		g.man,
-		g.ball ?? g.man,
-		g.rim,
-		g.on || !g.ball,
-		d.back ?? MID,
-		since,
-		m,
-	);
+	q: number,
+	since: number,
+	near: number,
+): { spot: Pt; toV: Pt } => {
 	let spot = guardSpot(g.man, g.rim, g.ball, g.on, g.threat, d, q, since);
 	// (How fast that spot is going: not his man's pace - sunk toward the
 	// rim off a man cutting in to it, it slows as he gets there. Giving
@@ -838,12 +850,6 @@ export const decide = (
 	// clear of them all the way to his place: let go of as his man came in,
 	// two of the five were on one spot as the ball got there twice as often as
 	// on their way.)
-	const near = g.on
-		? smooth01(
-				(Math.hypot(g.man.x - m.x, g.man.y - m.y) - ON_NEAR[0]) /
-					(ON_NEAR[1] - ON_NEAR[0]),
-			)
-		: 1;
 	const back = transShare(Math.hypot(g.man.x - g.rim.x, g.man.y - g.rim.y));
 	const own = back * near;
 	const clear = g.gettingBack ? near : own;
@@ -852,6 +858,89 @@ export const decide = (
 		spot = { x: spot.x, y: spot.y + L * own };
 		const R = roomFrom(m, g.mates, g.quick === undefined ? ROOM_WALK : 1);
 		spot = inside({ x: spot.x + R.x * clear, y: spot.y + R.y * clear });
+	}
+	return { spot, toV };
+};
+
+// Where he will want to be `soon.ms` from now, down his lane and clear of the
+// other four as in placeNow: see THE GLIDE IN.
+const placeSoon = (
+	m: Mover,
+	g: Guarding,
+	soon: NonNullable<Guarding["soon"]>,
+	d: Defender,
+	q: number,
+	since: number,
+): Pt => {
+	const s = soon.ms / 1000;
+	let S = guardSpot(
+		soon.man,
+		g.rim,
+		soon.ball,
+		soon.on,
+		g.threat,
+		d,
+		q + Math.max(0, (d.back ?? MID) - q) * BACK_UP * s,
+		since + s,
+	);
+	// (Nor out to meet a man still up the floor: as deep as he is now, as far
+	// over to the side as it is.)
+	const sx = S.x - g.rim.x;
+	const sy = S.y - g.rim.y;
+	const so = Math.hypot(sx, sy);
+	const mo = Math.hypot(m.x - g.rim.x, m.y - g.rim.y);
+	const up = transShare(Math.hypot(soon.man.x - g.rim.x, soon.man.y - g.rim.y));
+	if (so > mo && up > 0) {
+		const y = Math.max(-0.9 * mo, Math.min(0.9 * mo, sy));
+		const x = Math.sign(sx) * Math.sqrt(mo * mo - y * y);
+		S = {
+			x: g.rim.x + sx + (x - sx) * up,
+			y: g.rim.y + sy + (y - sy) * up,
+		};
+	}
+	if (g.mates) {
+		const L = offLane(m, S, g.rim) * SOON_LANE * up;
+		const R = roomFrom(m, g.mates, g.quick === undefined ? ROOM_WALK : 1);
+		S = inside({ x: S.x + R.x * SOON_ROOM, y: S.y + L + R.y * SOON_ROOM });
+	}
+	return S;
+};
+
+// His goal this step, and how he goes about it.
+export const decide = (
+	m: Mover,
+	g: Guarding,
+	d: Defender,
+): { goal: Goal; anim: AnimName } => {
+	// (His place among NBA men waiting on a man up the floor: back further
+	// than his own draw already, where he is - see transitionQ.)
+	const since = g.since ?? Infinity;
+	const q = transitionQ(
+		g.man,
+		g.ball ?? g.man,
+		g.rim,
+		g.on || !g.ball,
+		d.back ?? MID,
+		since,
+		m,
+	);
+	// (Up near the man with it, 0: he goes as that man goes.)
+	const near = g.on
+		? smooth01(
+				(Math.hypot(g.man.x - m.x, g.man.y - m.y) - ON_NEAR[0]) /
+					(ON_NEAR[1] - ON_NEAR[0]),
+			)
+		: 1;
+	let spot: Pt;
+	let toV: Pt;
+	// (On his glide in, how far off it he is is how fast he goes.)
+	let glide: number | undefined;
+	if (g.soon && near === 1 && !g.help && !g.drive && !g.handTo && !g.planted) {
+		spot = placeSoon(m, g, g.soon, d, q, since);
+		toV = { x: 0, y: 0 };
+		glide = Math.hypot(spot.x - m.x, spot.y - m.y) / (g.soon.ms / 1000);
+	} else {
+		({ spot, toV } = placeNow(m, g, d, q, since, near));
 	}
 	let to = spot;
 	// Beaten on the ball: get back in front of him, between him and the rim.
@@ -887,7 +976,7 @@ export const decide = (
 	// How fast getting there asks him to go (closing the gap over about
 	// CLOSE_S): past his slide, he runs.
 	const gap = Math.hypot(to.x - m.x, to.y - m.y);
-	const need = Math.hypot(toV.x, toV.y) + gap / CLOSE_S;
+	const need = glide ?? Math.hypot(toV.x, toV.y) + gap / CLOSE_S;
 	const run =
 		beaten ||
 		need > d.slide + 1 ||
@@ -902,6 +991,7 @@ export const decide = (
 	// 14.1 ft/s; ours at 11.7, 15.0 and 16.6 - off a missed free throw the
 	// men up top at 12, to the NBA's 6.)
 	const out = Math.hypot(m.x - g.rim.x, m.y - g.rim.y);
+	const back = transShare(Math.hypot(g.man.x - g.rim.x, g.man.y - g.rim.y));
 	const w = g.ahead === undefined || beaten || g.handTo?.commit ? 0 : back;
 	// (That up the floor: over to his man as he goes, he covers more ground.)
 	const pace =
@@ -926,6 +1016,9 @@ export const decide = (
 				? { to, toV, effort }
 				: { to, toV, effort, most: pace + (d.body.run - pace) * (1 - w) }
 			: { to, toV, effort, face, most: d.slide };
+	if (glide !== undefined && !beaten) {
+		goal.most = Math.min(goal.most ?? Infinity, glide);
+	}
 	// What it looks like.
 	const v = Math.hypot(m.vx, m.vy);
 	const engaged =
