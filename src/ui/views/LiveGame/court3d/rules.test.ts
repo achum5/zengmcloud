@@ -1,4 +1,5 @@
 import { assert, test } from "vitest";
+import { COURT_W } from "./geometry.ts";
 import {
 	breaks,
 	COUNT,
@@ -10,6 +11,7 @@ import {
 	outOfLane,
 	OVER_HALF,
 	overIn,
+	pullUpShort,
 	toLeaveLane,
 } from "./rules.ts";
 
@@ -61,4 +63,31 @@ test("in the lane he is always near enough out of it to be gone in time", () => 
 		const [a, b] = outOfLane(x, y, 25, 40);
 		assert.strictEqual(toLeaveLane(a, b), 0);
 	}
+});
+
+test("with it over half court, he is stopped short of the line however he comes", () => {
+	const dt = 0.05;
+	for (const base of [0, COURT_W]) {
+		const s = base === 0 ? 1 : -1;
+		for (const v of [6, 12, 20]) {
+			// (On at it from 25 ft off the baseline, as hard as he goes.)
+			let x = base + s * 25;
+			let vx = s * v;
+			let most = 0;
+			for (let n = 0; n < 200; n++) {
+				const p = { x: x + s * v * dt, vx: s * v };
+				pullUpShort(p, x, vx, base, dt);
+				most = Math.max(most, Math.abs(p.vx - vx) / dt);
+				x = p.x;
+				vx = p.vx;
+			}
+			assert.isAtMost(Math.abs(x - base), OVER_HALF + 0.1);
+			assert.isAtMost(most, 45);
+		}
+	}
+	// Away from it, or never over: as he was going.
+	const away = { x: 40, vx: -10 };
+	assert.isFalse(pullUpShort(away, 40.5, -10, 0, dt));
+	const back = { x: 60.5, vx: 10 };
+	assert.isFalse(pullUpShort(back, 60, 10, 0, dt));
 });
