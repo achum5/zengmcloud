@@ -50,6 +50,15 @@ export const GO_ON_MOST = 0.99;
 // is told of his pace is told him as he can do it (goOnGround).
 export const GO_ON_BALL_W = 100;
 export const GO_ON_BALL_DUE = 8;
+// (And what he is told by a screen, or his own next step, he may turn as far as
+// it takes, and this much more, ft. By a screen: so much of the way round to
+// where it has him go at each look, and at his hardest as at this draw of
+// theirs. Let round all the way at once, as hard as any of them ever did, he
+// was off going on by 2.05 ft at the 90th percentile by a screen and 3.1 at
+// the 99th; so, 1.90 and 2.8, NBA men 1.89 and 2.7, and as quick into it.)
+export const GO_ON_MORE = 0.15;
+export const GO_ON_ROUND = 0.5;
+export const GO_ON_HARD = 0.9;
 // And where he is due, at his shot or at a catch, he is kept where he can
 // still turn to it from the way he is going, at this at the hardest, ft/s/s,
 // and so hard. (Jumpers he was to stop for at 18, and the rest had no such

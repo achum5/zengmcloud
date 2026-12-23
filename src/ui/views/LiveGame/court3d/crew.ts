@@ -832,12 +832,12 @@ const dancesOf = (tl: CourtTimeline, share: number): Dance[] => {
 	}
 	const out: Dance[] = [];
 	for (const b of tl.beats) {
-		// (When the picture is on the whole floor for it, not the crowd.)
+		// (When the picture is on the building for it, not in on a huddle.)
 		if (
 			b.type === "timeout" &&
 			b.end - b.actionStart >= DANCE_LONGEST &&
 			tl.shots.some(
-				(x) => x.kind === "wide" && x.t0 < b.end && x.t1 > b.actionStart,
+				(x) => x.kind === "crowd" && x.t0 < b.end && x.t1 > b.actionStart,
 			) &&
 			unit(Math.round(b.preStart), 4242) < share
 		) {

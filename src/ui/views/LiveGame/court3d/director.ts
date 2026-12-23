@@ -916,9 +916,8 @@ const blocksShownAgain = (fx: Fx[]) => {
 	}
 };
 // A look round the building while play is stopped - before the opening tip,
-// through a timeout, between periods: the whole arena wide, or low in the
-// seats looking up at the crowd and the rafters. The picture cuts in and out
-// of it.
+// through a timeout, between periods (see arenaTakes.ts) - or, "wide" through
+// a timeout, in close on a huddle. The picture cuts in and out of it.
 // "tip": the game's opening tip, from the floor (see tipOff.ts) - from the
 // men coming out to the circle till the ball has been won.
 export type ArenaShot = {
@@ -1385,7 +1384,9 @@ const CHAIR_STEP = 1.3;
 const CHAIR_TURN_MS = 320;
 const CHAIR_DOWN_MS = 700;
 const CHAIR_UP_MS = 650;
-const CHAIR_LONGER = 400;
+// The look over a break, all of them sat (ms): a timeout's on a huddle, most
+// of them; between periods, the building.
+const BREAK_LOOK_MS = { timeout: 2100, period: 3000 };
 // (Out from the start of the break, and gone this long after it; and a man
 // on his way to his own, round the other side's this far out from it.)
 const CHAIRS_CLEAR = 50;
@@ -28711,7 +28712,7 @@ class Director {
 		});
 		this.hurry(at + 800, sat);
 		const tc = Math.max(at + 800, sat);
-		const over = tc + (long ? 1700 : 1300) + CHAIR_LONGER;
+		const over = tc + BREAK_LOOK_MS[long ? "timeout" : "period"];
 		// Up as the break ends, all together, onto their feet where they
 		// were before they sat. (The end of a period, his part's: sat there
 		// still as it ends - see beginsPeriod.)

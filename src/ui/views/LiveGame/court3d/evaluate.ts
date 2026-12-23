@@ -237,11 +237,11 @@ import { stagingBeat } from "./stagingTick.ts";
 import { type Moved, movedAt, type Moves } from "./moves/read.ts";
 import { trunkOf } from "./moves/retarget.ts";
 import {
+	asMenGo,
 	bearing,
-	bearingAWhile,
 	bearingOwn,
+	facesHoop,
 	LEG,
-	OWN,
 	PATH_AT,
 	SAYS,
 	stoodAt,
@@ -251,8 +251,28 @@ import {
 	tellLow,
 	tellPath,
 	TOLD,
-	WHILE,
 } from "./moves/bearing.ts";
+import {
+	LOOK_MS,
+	PIECE_ARMS,
+	PIECE_AT,
+	PIECE_LOW,
+	PIECE_SAYS,
+	PIECE_TOLD,
+	type Piece,
+	pickPiece,
+	playPiece,
+} from "./moves/pieces.ts";
+import {
+	leanGoing,
+	leanStopping,
+	lowGoing,
+	WEIGHT_FROM,
+	WEIGHT_TILL,
+	WEIGHTS,
+	weighStep,
+	weightAt,
+} from "./moves/weight.ts";
 import {
 	HANDS_SAYS,
 	HANDS_WHILE,
@@ -9763,8 +9783,16 @@ const plainNow = (tl: CourtTimeline, pid: number, t: number): PlayerState => {
 		// - see feetUp - not his hips dropped to where those put them in a
 		// frame as he leaves the floor, a foot left hanging under him
 		// dropped with them; and back into it as fast, coming down.)
+		// (And the rest of him where his weight on his steps has him: checked
+		// as each foot bites, his feet where they came down.)
 		if (bears) {
-			st = { ...st, goes: bears };
+			const on = bears.w * (feet.ease ?? 0);
+			st = {
+				...st,
+				goes: bears,
+				x: st.x + bears.onX * on,
+				y: st.y + bears.onY * on,
+			};
 		}
 		const ride =
 			aloft && !feet.up
@@ -10082,6 +10110,10 @@ export type Bears = {
 	w: number;
 	easy: number;
 	waves: number;
+	// How far his weight on his steps has him from where his path does (x, y:
+	// feet, on the floor) - see weighsOn.
+	onX: number;
+	onY: number;
 };
 const BEARS = new Set<AnimName>([
 	"walk",
@@ -10111,13 +10143,12 @@ const wavesAt = (tr: Track, t: number): number => {
 };
 // (Of those, down in his stance as he goes, LOW_DOWN below the middle of
 // men going as fast - in .3 of a foot, as all he is told of how low he is; his own way of it, LOW_OWN of how low that has him; and up
-// and down a little as he goes, LOW_WHILE. Film: men sliding .26 below it on
-// the middle, one in ten 1.2 below; backpedalling, right on it; a man's own
-// ups and downs over a stretch .25 to .35.)
+// and down as he goes, as a man on film did - see WHAT HE DOES OF HIS OWN.
+// Film: men sliding .26 below it on
+// the middle, one in ten 1.2 below; backpedalling, right on it.)
 const BEARS_LOW = new Set<AnimName>(["slide", "shuffle", "guard"]);
 const LOW_DOWN = 0.6;
 const LOW_OWN = 0.45;
-const LOW_WHILE = 0.6;
 // (And on the ball, this much lower again: film's men on it 2.8 feet up at the
 // hips to 3.0 for ours.)
 const LOW_ON = 0.6;
@@ -10164,50 +10195,14 @@ const borneUnder = (q: Pose, borne: Pose): Pose => {
 	}
 	return out;
 };
-// (His own way of it, the same all game - and what he does of his own as he
-// goes, from one while to the next: each as men on film were.)
-type OwnBearing = {
-	way: Float32Array;
-	while: number;
-	was: Float32Array;
-	next: Float32Array;
-	now: Float32Array;
-	low: [number, number, number];
-};
-const ownBearings = new Map<number, OwnBearing>();
-const awhile = (pid: number, i: number): Float32Array =>
-	bearingAWhile((k) => styleUnit(pid + 0.37 * i, 110 + k));
-const lowAwhile = (pid: number, i: number): number =>
-	LOW_WHILE *
-	(styleUnit(pid + 0.37 * i, 130) + styleUnit(pid + 0.37 * i, 131) - 1);
-const ownBearing = (pid: number, t: number): OwnBearing => {
-	// (Each man's whiles his own, not all ten men's changing at once.)
-	const at = t / WHILE + styleUnit(pid, 140);
-	const i = Math.floor(at);
+// (His own way of it, the same all game, as men on film were.)
+const ownBearings = new Map<number, Float32Array>();
+const ownBearing = (pid: number): Float32Array => {
 	let own = ownBearings.get(pid);
 	if (!own) {
-		own = {
-			way: bearingOwn((k) => styleUnit(pid, 90 + k)),
-			while: i,
-			was: awhile(pid, i),
-			next: awhile(pid, i + 1),
-			now: new Float32Array(OWN),
-			low: [lowAwhile(pid, i), lowAwhile(pid, i + 1), 0],
-		};
+		own = bearingOwn((k) => styleUnit(pid, 90 + k));
 		ownBearings.set(pid, own);
-	} else if (own.while !== i) {
-		own.was = own.while === i - 1 ? own.next : awhile(pid, i);
-		own.next = awhile(pid, i + 1);
-		own.low[0] = lowAwhile(pid, i);
-		own.low[1] = lowAwhile(pid, i + 1);
-		own.while = i;
 	}
-	const u = at - i;
-	const e = u * u * (3 - 2 * u);
-	for (let k = 0; k < OWN; k++) {
-		own.now[k] = own.way[k]! + own.was[k]! + (own.next[k]! - own.was[k]!) * e;
-	}
-	own.low[2] = own.low[0] + (own.low[1] - own.low[0]) * e;
 	return own;
 };
 // ON THE BALL: how he has his hands and his chest guarding the man with it, as
@@ -10546,6 +10541,368 @@ const BEAR_SPOTS = PATH_AT.length + 1;
 const BEAR_SPOT = 400 / 6;
 const BEAR_LEAST = 20;
 const BEAR_PATH = new Float64Array(BEAR_SPOTS * 3);
+// WHAT HE DOES OF HIS OWN AS HE GOES, as men on film did (see
+// moves/pieces.ts): as one of them did for a while, one going as he goes all
+// through it, then as another, DOES_EASE either side of going over (ms) - his
+// trunk slower, DOES_SWAY: film's men keep theirs far longer than their hands.
+// Each man's whiles his own, some longer than others - never two men's hands
+// moving over together.
+const DOES_WHILE = 1800;
+const DOES_SHIFT = 200;
+const DOES_EASE = 230;
+const DOES_SWAY = 450;
+const doesFrom = (pid: number, i: number): number =>
+	(i + styleUnit(pid, 140)) * DOES_WHILE +
+	(styleUnit(pid + 0.37 * i, 142) * 2 - 1) * DOES_SHIFT;
+// (How he goes is told every DOES_STEP looks of it: his way over DOES_PATH
+// either side, ms, his turn from the look before to the one after - as film's
+// were. The way he faces is the way his feet point, between the two of them:
+// they are kept with the game, and the way he turns over them is worked out
+// from well back for every moment asked for ahead - it was most of what this
+// took.)
+const DOES_STEP = 3;
+const DOES_MOST = 16;
+const DOES_TOLD = new Float32Array(PIECE_TOLD * DOES_MOST);
+const DOES_YAWS = new Float64Array(DOES_MOST + 2);
+const DOES_FEET = new Float64Array((DOES_MOST + 2) * 2);
+const DOES_PATH = 67;
+const doesWorked = (
+	tl: CourtTimeline,
+	tr: Track,
+	plan: FootPlan,
+	size: number,
+	i: number,
+): Piece => {
+	const t0 = doesFrom(tr.pid, i) - DOES_EASE;
+	const t1 = doesFrom(tr.pid, i + 1) + DOES_EASE;
+	const long = Math.ceil((t1 - t0) / LOOK_MS) + 1;
+	const n = Math.floor((long - 1) / DOES_STEP) + 1;
+	// (Nothing told across a cut: as he is that side of it the middle of this
+	// is.)
+	const [from, to] = clearRound(tl, tr, (t0 + t1) / 2);
+	const every = DOES_STEP * LOOK_MS;
+	const within = (at: number) => Math.max(from, Math.min(to - 1, at));
+	for (let k = 0; k < n + 2; k++) {
+		const t = within(t0 + (k - 1) * every);
+		const span = lastT0(plan.spans, t);
+		const on = span >= 0 && t <= plan.spans[span]!.t1;
+		const [R, L] = on ? stepsIn(tl, tr, plan, span, t) : [];
+		if (R && L && R.length > 0 && L.length > 0) {
+			stepAt(R, t);
+			const right = BEAR_STEP[2]!;
+			DOES_FEET[k * 2] = BEAR_STEP[3]!;
+			stepAt(L, t);
+			DOES_FEET[k * 2 + 1] = BEAR_STEP[3]!;
+			DOES_YAWS[k] = right + wrapAngle(BEAR_STEP[2]! - right) / 2;
+		} else {
+			// (Up off the floor between steps: no say on where his feet are.)
+			DOES_FEET[k * 2] = Number.NaN;
+			DOES_FEET[k * 2 + 1] = Number.NaN;
+			DOES_YAWS[k] = yawAt(tl, tr, t);
+		}
+	}
+	const pace = 1 / Math.sqrt(size);
+	for (let k = 0; k < n; k++) {
+		const t = within(t0 + k * every);
+		const a = Math.max(from, t - DOES_PATH);
+		const b = Math.min(to - 1, t + DOES_PATH);
+		whereAt(tr, a);
+		const ax = wX;
+		const ay = wY;
+		whereAt(tr, b);
+		const ms = Math.max(BEAR_LEAST, b - a);
+		const vx = ((wX - ax) * 1000) / ms;
+		const vy = ((wY - ay) * 1000) / ms;
+		const jumps = Math.hypot(vx, vy) >= TIP_JUMP;
+		const yaw = DOES_YAWS[k + 1]!;
+		const c = Math.cos(yaw);
+		const s = Math.sin(yaw);
+		const o = k * PIECE_TOLD;
+		DOES_TOLD[o] = jumps ? 0 : (vx * c + vy * s) * pace;
+		DOES_TOLD[o + 1] = jumps ? 0 : (vx * s - vy * c) * pace;
+		DOES_TOLD[o + 2] =
+			((wrapAngle(DOES_YAWS[k]! - yaw) + wrapAngle(yaw - DOES_YAWS[k + 2]!)) *
+				1000) /
+			(2 * every);
+		const x = (ax + wX) / 2;
+		const y = (ay + wY) / 2;
+		DOES_TOLD[o + 3] = facesHoop(
+			endX(x < COURT_W / 2 ? 0 : 1) - x,
+			COURT_H / 2 - y,
+			yaw,
+		);
+		DOES_TOLD[o + 4] = DOES_FEET[k * 2 + 2]!;
+		DOES_TOLD[o + 5] = DOES_FEET[k * 2 + 3]!;
+	}
+	return pickPiece(
+		DOES_TOLD,
+		n,
+		DOES_STEP,
+		long,
+		styleUnit(tr.pid, 143),
+		styleUnit(tr.pid + 0.37 * i, 144),
+	);
+};
+const DOES_KEEP = 8;
+const doesKept = new WeakMap<FootPlan, Map<number, Piece>>();
+const pieceOf = (
+	tl: CourtTimeline,
+	tr: Track,
+	plan: FootPlan,
+	size: number,
+	i: number,
+): Piece => {
+	let kept = doesKept.get(plan);
+	if (!kept) {
+		kept = new Map();
+		doesKept.set(plan, kept);
+	}
+	let piece = kept.get(i);
+	if (!piece) {
+		if (kept.size >= DOES_KEEP) {
+			kept.clear();
+		}
+		piece = doesWorked(tl, tr, plan, size, i);
+		kept.set(i, piece);
+	}
+	return piece;
+};
+// What he does so at `t`, left in DOES: PIECE_SAYS numbers.
+const DOES = new Float32Array(PIECE_SAYS);
+const doesAt = (
+	tl: CourtTimeline,
+	tr: Track,
+	plan: FootPlan,
+	size: number,
+	t: number,
+) => {
+	DOES.fill(0);
+	let i = Math.floor(t / DOES_WHILE - styleUnit(tr.pid, 140));
+	if (t < doesFrom(tr.pid, i)) {
+		i--;
+	} else if (t >= doesFrom(tr.pid, i + 1)) {
+		i++;
+	}
+	const from = doesFrom(tr.pid, i);
+	const to = doesFrom(tr.pid, i + 1);
+	const over = (since: number, ease: number) =>
+		smooth01((since + ease) / (2 * ease));
+	const play = (j: number, start: number, w: number, trunk: number) => {
+		if (trunk > 0) {
+			playPiece(
+				pieceOf(tl, tr, plan, size, j),
+				(t - start + DOES_EASE) / LOOK_MS,
+				w,
+				trunk,
+				DOES,
+			);
+		}
+	};
+	const arms0 = over(t - from, DOES_EASE);
+	const arms1 = over(t - to, DOES_EASE);
+	const trunk0 = over(t - from, DOES_SWAY);
+	const trunk1 = over(t - to, DOES_SWAY);
+	play(i - 1, doesFrom(tr.pid, i - 1), 1 - arms0, 1 - trunk0);
+	play(i, from, arms0 - arms1, trunk0 - trunk1);
+	play(i + 1, to, arms1, trunk1);
+};
+// (And how much of it with his hands on his man with the ball, over how he
+// has them - see onTheBall - or strolling, the ball dead.)
+const DOES_ON = 0.6;
+const DOES_STROLL = 0.5;
+const DOES_MORE = new Float32Array(SAYS.length);
+const doesMore = (
+	does: Float32Array,
+	says: Float32Array,
+	w: number,
+	arms: boolean,
+) => {
+	for (let k = 0; k < PIECE_LOW; k++) {
+		if (!arms || PIECE_ARMS[k]) {
+			const at = PIECE_AT[k]!;
+			says[at] = says[at]! + does[k]! * w;
+		}
+	}
+};
+// From when to when he is on the floor round `t`, no cut in it.
+const CLEAR: [number, number] = [0, 0];
+const clearRound = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): readonly [number, number] => {
+	let from = Number.NEGATIVE_INFINITY;
+	let to = Number.POSITIVE_INFINITY;
+	for (const x of tl.cuts) {
+		if (x <= t) {
+			from = Math.max(from, x);
+		} else {
+			to = Math.min(to, x);
+		}
+	}
+	const si = lastFirst(tr.shown, t);
+	if (si >= 0) {
+		from = Math.max(from, tr.shown[si]![0]);
+		to = Math.min(to, tr.shown[si + 1]?.[0] ?? Number.POSITIVE_INFINITY);
+	}
+	CLEAR[0] = from;
+	CLEAR[1] = to;
+	return CLEAR;
+};
+// What each of a man's last steps weighs on him (see moves/weight.ts): worked
+// out once, off his path round it, and kept while it is felt - WEIGHT_STEPS of
+// them, more than are felt at once.
+const WEIGHT_STEPS = 8;
+type Weighed = {
+	// Which steps, and where each one's go (0 to WEIGHT_STEPS).
+	steps: (FootStep | undefined)[];
+	next: number;
+	own: Float32Array;
+	// Which way he was going as each came down (x, y).
+	way: Float32Array;
+};
+const weighed = new WeakMap<object, Weighed>();
+// (His pace and way as a step comes down, off his path WEIGHT_PACE ms either
+// side of it; how hard he is pushed over it, off how that changes WEIGHT_PUSH
+// ms either side of WEIGHT_MID after - as smooth as film's men's were.)
+const WEIGHT_PACE = 350;
+const WEIGHT_MID = 100;
+const WEIGHT_PUSH = 500;
+const weighedOf = (who: Goer): Weighed => {
+	const key = who.tr ?? who;
+	let his = weighed.get(key);
+	if (!his) {
+		his = {
+			steps: new Array<FootStep | undefined>(WEIGHT_STEPS).fill(undefined),
+			next: 0,
+			own: new Float32Array(WEIGHT_STEPS * WEIGHTS * 2),
+			way: new Float32Array(WEIGHT_STEPS * 2),
+		};
+		weighed.set(key, his);
+	}
+	return his;
+};
+const weighedAt = (
+	who: Goer,
+	his: Weighed,
+	step: FootStep,
+	from: number,
+	to: number,
+): number => {
+	const had = his.steps.indexOf(step);
+	if (had >= 0) {
+		return had;
+	}
+	const i = his.next;
+	his.next = (i + 1) % WEIGHT_STEPS;
+	his.steps[i] = step;
+	const within = (t: number) => Math.max(from, Math.min(to - 1, t));
+	// (How fast he goes from one moment to another: not at all over a jump
+	// of his path, or no time.)
+	const over = (a: number, b: number): [number, number] => {
+		if (b - a < BEAR_LEAST) {
+			return [0, 0];
+		}
+		who.spot(a, BEAR_AT);
+		const { x, y } = BEAR_AT;
+		who.spot(b, BEAR_AT);
+		const vx = ((BEAR_AT.x - x) * 1000) / (b - a);
+		const vy = ((BEAR_AT.y - y) * 1000) / (b - a);
+		return Math.hypot(vx, vy) < TIP_JUMP ? [vx, vy] : [0, 0];
+	};
+	const [vx, vy] = over(
+		within(step.t0 - WEIGHT_PACE),
+		within(step.t0 + WEIGHT_PACE),
+	);
+	const mid = within(step.t0 + WEIGHT_MID);
+	const before = within(mid - WEIGHT_PUSH);
+	const after = within(mid + WEIGHT_PUSH);
+	const came = over(before, mid);
+	const goes = over(mid, after);
+	const s = Math.max(BEAR_LEAST, after - before) / 2000;
+	const ax = (goes[0] - came[0]) / s;
+	const ay = (goes[1] - came[1]) / s;
+	const pace = Math.hypot(vx, vy);
+	const ux = pace > 0 ? vx / pace : 0;
+	const uy = pace > 0 ? vy / pace : 0;
+	his.way[i * 2] = ux;
+	his.way[i * 2 + 1] = uy;
+	weighStep(
+		his.own,
+		i * WEIGHTS * 2,
+		pace,
+		ax * ux + ay * uy,
+		ax * uy - ay * ux,
+	);
+	return i;
+};
+// (How fast he goes from one of BEAR_PATH's spots to another: as over.)
+const BEAR_PACE: [number, number] = [0, 0];
+const bearPace = (i: number, j: number): [number, number] => {
+	const at = (k: number, n: number) => BEAR_PATH[k * 3 + n]!;
+	const s = (at(j, 0) - at(i, 0)) / 1000;
+	const on = s * 1000 > BEAR_LEAST ? 1 / s : 0;
+	BEAR_PACE[0] = (at(j, 1) - at(i, 1)) * on;
+	BEAR_PACE[1] = (at(j, 2) - at(i, 2)) * on;
+	if (Math.hypot(BEAR_PACE[0], BEAR_PACE[1]) >= TIP_JUMP) {
+		BEAR_PACE.fill(0);
+	}
+	return BEAR_PACE;
+};
+// HIS WEIGHT ON HIS STEPS at `t` (see moves/weight.ts): how much higher his
+// hips ride for it, how far on it has him (x, y) - feet, a man with legs LEG
+// long - how hard he is getting going (x, y - ft/s a second), at what pace,
+// and how hard he is pulling up.
+const WEIGHS = new Float64Array(7);
+const weighsOn = (
+	who: Goer,
+	feet: readonly [readonly FootStep[], readonly FootStep[]],
+	t: number,
+	from: number,
+	to: number,
+): void => {
+	WEIGHS.fill(0);
+	// (Low as he is pushed, whatever step he is on: off his way over the first
+	// half of BEAR_PATH's spots and the last.)
+	const mid = BEAR_SPOTS >> 1;
+	const came = bearPace(0, mid - 1);
+	const [cx, cy] = [came[0], came[1]];
+	const goes = bearPace(mid, BEAR_SPOTS - 1);
+	const s = (BEAR_SPOT * mid * 2) / 1000;
+	const ux = (cx + goes[0]) / 2;
+	const uy = (cy + goes[1]) / 2;
+	const pace = Math.hypot(ux, uy);
+	WEIGHS[5] = pace;
+	if (pace > 0) {
+		const ax = (goes[0] - cx) / s;
+		const ay = (goes[1] - cy) / s;
+		const along = (ax * ux + ay * uy) / pace;
+		WEIGHS[0] = lowGoing(pace, along, (ax * uy - ay * ux) / pace);
+		WEIGHS[3] = (ux * Math.max(0, along)) / pace;
+		WEIGHS[4] = (uy * Math.max(0, along)) / pace;
+		WEIGHS[6] = Math.max(0, -along);
+	}
+	const his = weighedOf(who);
+	for (const steps of feet) {
+		for (let i = lastT0(steps, t - WEIGHT_FROM); i >= 0; i--) {
+			const step = steps[i]!;
+			const ms = t - step.t0;
+			// (None across a cut.)
+			if (ms > WEIGHT_TILL || step.t0 < from) {
+				break;
+			}
+			if (step.t0 >= to) {
+				continue;
+			}
+			const k = weighedAt(who, his, step, from, to);
+			const at = k * WEIGHTS * 2;
+			const on = weightAt(his.own, at + WEIGHTS, ms);
+			WEIGHS[0]! += weightAt(his.own, at, ms);
+			WEIGHS[1]! += on * his.way[k * 2]!;
+			WEIGHS[2]! += on * his.way[k * 2 + 1]!;
+		}
+	}
+};
 // How he carries himself at `now` (see HOW HE CARRIES HIMSELF). Up off the
 // floor - into a jump off his steps - it is how he was going as he left it,
 // as far as he is still easing out of that. (Forgotten in the
@@ -10581,22 +10938,11 @@ const bearsAt = (
 		return undefined;
 	}
 	const t = Math.min(now, plan.spans[k]!.t1);
-	let from = -Infinity;
-	let to = Infinity;
-	for (const x of tl.cuts) {
-		if (x <= t) {
-			from = Math.max(from, x);
-		} else {
-			to = Math.min(to, x);
-		}
-	}
-	const si = lastFirst(tr.shown, t);
-	if (si >= 0) {
-		from = Math.max(from, tr.shown[si]![0]);
-		to = Math.min(to, tr.shown[si + 1]?.[0] ?? Infinity);
-	}
+	const [from, to] = clearRound(tl, tr, t);
 	const easy = strollAt(tl, tr, t);
 	const on = easy < 1 ? guardingAt(tl, tr, t, from, to) : 0;
+	const body = ownBody(own.inches);
+	doesAt(tl, tr, plan, (body.thigh + body.shin) / LEG, t);
 	const goes = goingAs(
 		new PlayerGoer(tl, tr),
 		t,
@@ -10610,13 +10956,15 @@ const bearsAt = (
 			LOW_ON * on +
 			LOW_OWN * (st.style ?? RUN_STYLE_MID).low,
 		on,
+		DOES,
 	);
 	return goes && { ...goes, w, easy, waves: wavesAt(tr, now) };
 };
 // How anybody on steps of his own carries himself at `t` (see Goer), on the
 // floor so from `from` till `to`: `feet`, his steps through a moment, each
 // foot's; `easy`, how much of a stroll he is on; `down`, how much lower than
-// men on the middle; `on`, how much he is on the ball (see guardingAt).
+// men on the middle; `on`, how much he is on the ball (see guardingAt);
+// `does`, what he does of his own as he goes (see doesAt).
 export const goingAs = (
 	who: Goer,
 	t: number,
@@ -10628,7 +10976,8 @@ export const goingAs = (
 	easy: number,
 	down: number,
 	on: number,
-): Pick<Bears, "q" | "hips"> | undefined => {
+	does?: Float32Array,
+): Pick<Bears, "q" | "hips" | "onX" | "onY"> | undefined => {
 	const body = ownBody(inches);
 	const size = (body.thigh + body.shin) / LEG;
 	const told = BEAR_TOLD;
@@ -10726,6 +11075,7 @@ export const goingAs = (
 		strides.yaw = toes;
 	}
 	const says = BEAR_SAYS;
+	weighsOn(who, feet, t, Math.min(from, t), Math.max(to, t + 1));
 	if (easy < 1) {
 		tellHoop(
 			told,
@@ -10733,11 +11083,27 @@ export const goingAs = (
 			COURT_H / 2 - hereY,
 			yaw,
 		);
-		const his = ownBearing(pid, t);
-		tellLow(told, his.low[2] - down);
-		bearing(told, his.now, says);
+		tellLow(told, (does ? does[PIECE_LOW]! : 0) - down);
+		DOES_MORE.fill(0);
+		if (does) {
+			doesMore(does, DOES_MORE, 1, false);
+		}
+		bearing(told, ownBearing(pid), DOES_MORE, says);
+		// (His weight on it - see weighsOn - and no further than men go for it.)
+		const { lean, hips } = SAYS_AT;
+		const over = says[lean]!;
+		says[lean] = asMenGo(
+			lean,
+			over +
+				leanGoing(WEIGHS[5]!, WEIGHS[3]! * c + WEIGHS[4]! * s, over) +
+				leanStopping(WEIGHS[5]!, WEIGHS[6]!, over),
+		);
+		says[hips] = asMenGo(hips, says[hips]! + WEIGHS[0]!);
 		if (on > 0) {
 			onTheBall(says, on);
+			if (does) {
+				doesMore(does, says, on * DOES_ON, true);
+			}
 		}
 	}
 	if (easy > 0) {
@@ -10745,6 +11111,9 @@ export const goingAs = (
 		for (let i = 0; i < SAYS.length; i++) {
 			const q = STROLL[SAYS[i]!];
 			says[i] = easy < 1 ? says[i]! + (q - says[i]!) * easy : q;
+		}
+		if (does) {
+			doesMore(does, says, easy * DOES_STROLL, true);
 		}
 	}
 	const q = pose({ plant: 0 });
@@ -10757,6 +11126,8 @@ export const goingAs = (
 			TYPICAL.ankleH +
 			((says[SAYS.length - 1]! - FILM_ANKLE) * (TYPICAL.thigh + TYPICAL.shin)) /
 				LEG,
+		onX: WEIGHS[1]! * size * (1 - easy),
+		onY: WEIGHS[2]! * size * (1 - easy),
 	};
 };
 // (How high his hips ride: as men's do going so, as much as he goes as they
@@ -11694,6 +12065,8 @@ const hipsInto = (who: Goer, t: number, out: Pt): Pt => {
 // track; anybody else - an official - off wherever he is worked out (see
 // walker.ts). His feet, how he carries himself going: the same for all.
 export type Goer = {
+	// (A player's own track: what is kept of him is kept by it.)
+	readonly tr?: Track;
 	spot: (t: number, out: Pt) => void;
 	yaw: (t: number) => number;
 };

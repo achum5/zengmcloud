@@ -1174,7 +1174,11 @@ export const refStates = (
 		const r = i as Ref;
 		const walk = walkingAt(tl, who[i]!, t);
 		refHere(tl, r, t);
-		const p = { x: HERE[0]!, y: HERE[1]! };
+		// (Him where his weight on his steps has him: see evaluate.ts weighsOn.)
+		const p = {
+			x: HERE[0]! + (walk.goes?.onX ?? 0),
+			y: HERE[1]! + (walk.goes?.onY ?? 0),
+		};
 		const yaw = HERE[2]!;
 		const eyes = HERE[3]!;
 		const doing: Doing[] = [];

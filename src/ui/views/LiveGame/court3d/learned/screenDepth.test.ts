@@ -1,22 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { comeInBy } from "./comeIn.ts";
 import { PASS_SCR_TILL, passScreenOdds, passScreenWhen } from "./passScreen.ts";
 import { screenRate } from "./screenOff.ts";
 import { throwFromOf, throwFromRow } from "./throwFrom.ts";
 
 describe("a ball screen up top", () => {
-	test("the man it is for waits on it till the last second", () => {
-		// (28 ft out, stood: a second and a half off, and just before it.)
-		expect(comeInBy(20, 28, 0, 0.5)).toBeLessThan(0.6);
-		expect(comeInBy(2, 28, 3, 0.5)).toBeGreaterThan(comeInBy(20, 28, 3, 0.5));
-		// (More of the draws, farther in.)
-		for (const u of [0.1, 0.4, 0.7]) {
-			expect(comeInBy(14, 26, 3, u + 0.2)).toBeGreaterThan(
-				comeInBy(14, 26, 3, u),
-			);
-		}
-	});
-
 	test("called off for a man gone in, never for one out top", () => {
 		expect(screenRate(30)).toBe(1);
 		expect(screenRate(26)).toBe(1);

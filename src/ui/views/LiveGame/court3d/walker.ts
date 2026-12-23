@@ -190,7 +190,12 @@ const between = (a: Carried, b: Carried, u: number): Carried => {
 		const k = SAID[i]!;
 		q[k] += (b.q[k] - q[k]) * u;
 	}
-	return { q, hips: a.hips + (b.hips - a.hips) * u };
+	return {
+		q,
+		hips: a.hips + (b.hips - a.hips) * u,
+		onX: a.onX + (b.onX - a.onX) * u,
+		onY: a.onY + (b.onY - a.onY) * u,
+	};
 };
 
 // His feet at t and how he carries himself over them, for his state (see
