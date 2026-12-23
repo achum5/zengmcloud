@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1995,
+		n: 1996,
 		date: "2026-12-23",
 		text: "The money icon on a game now opens the Sportsbook in a big pop-up, right on the page you're on: that game's lines, every prop, same game parlays and your bet slip, before the game and while it's live. Also fixed: Done and Clear on the bet slip now really clear it after a bet.",
+	},
+	{
+		n: 1995,
+		date: "2026-12-23",
+		text: "Headlines only has recent news now. A preseason trade or signing could sit at the top for months, as if it had just happened. Every headline now counts for less each day and is gone after three, so a quiet stretch shows fewer of them instead of old ones.",
 	},
 	{
 		n: 1994,

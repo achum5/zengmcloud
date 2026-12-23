@@ -138,3 +138,54 @@ test("each story's man is the one its headline names first, its headline without
 	}
 	assert.isAbove(named, 0);
 }, 600_000);
+
+test("a preseason move is no headline months in, today's is", async () => {
+	const season = g.get("season");
+	const roster = await idb.cache.players.indexGetAll("playersByTid", 0);
+	const signed = (pid: number) => ({
+		type: "freeAgent" as const,
+		text: "signed",
+		pids: [pid],
+		tids: [0],
+		season,
+		score: 0,
+	});
+	const [old, fresh] = [roster[0]!, roster[1]!];
+	for (const p of [old, fresh]) {
+		p.valueFuzz = 90;
+		await idb.cache.players.put(p);
+	}
+	const day = await lastDayPlayed();
+	const last = (await idb.cache.games.getAll()).find((x) => x.day === day)!;
+	// (Put on a calendar, a night a week: the preseason's line has no date.)
+	const dateOf = (n: number) =>
+		new Date(Date.UTC(2027, 9, 19) + n * 7 * 86400000)
+			.toISOString()
+			.slice(0, 10);
+	for (const x of await idb.cache.games.getAll()) {
+		x.date = dateOf(x.day!);
+		await idb.cache.games.put(x);
+	}
+	for (const e of await idb.cache.events.getAll()) {
+		await idb.cache.events.delete(e.eid);
+	}
+	const oldEid = await idb.cache.events.add(signed(old.pid) as any);
+	const newEid = await idb.cache.events.add({
+		...signed(fresh.pid),
+		date: last.date,
+	} as any);
+	const { front } = (await (dailySchedule as any).load({
+		inputs: { season, day, cid: undefined, college: false },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions,
+	})) as View<"dailySchedule">;
+	const news = front!.news.map((x) => x.key);
+	assert.include(news, `signing${newEid}`);
+	assert.notInclude(news, `signing${oldEid}`);
+	assert.deepStrictEqual(
+		front!.wire.map((x) => x.eid),
+		[newEid],
+	);
+}, 600_000);
