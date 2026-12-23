@@ -114,7 +114,7 @@ import {
 	turnsOf,
 } from "./physics.ts";
 import { floorRollAt } from "./floorRoll.ts";
-import { pow, sameExp, sameHypot, sameLog } from "./sameMath.ts";
+import { pow, sameCos, sameExp, sameHypot, sameLog } from "./sameMath.ts";
 import {
 	LEG_SHARE,
 	type OwnGait,
@@ -5319,7 +5319,8 @@ const ROUND_OUT = CHEST_BELL / ROUND_EVERY - 1;
 const roundBell = (beats: number) =>
 	Float64Array.from({ length: 2 * ROUND_OUT + 1 }, (_, i) => {
 		const u = Math.min(1, Math.abs((i - ROUND_OUT) * ROUND_EVERY) / beats);
-		return ((0.5 + 0.5 * Math.cos(Math.PI * u)) * ROUND_EVERY) / beats;
+		// (Worked out before anybody stages: by name.)
+		return ((0.5 + 0.5 * sameCos(Math.PI * u)) * ROUND_EVERY) / beats;
 	});
 // (Less than this between them and the short bell, all told: radians.)
 const ROUND_LEAST = 0.004;
