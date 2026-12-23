@@ -1,0 +1,30 @@
+name: 3D tests at commits (branch)
+on:
+  push:
+    branches: [claude/project-thread-bjk33g]
+permissions:
+  contents: read
+jobs:
+  at:
+    name: ${{ matrix.sha }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        sha: ["5325241a4ad299d543bbd0e0ba364074ab7accce", "189b7428bc0262f127be9143ad44736df4d2a3f4", "e395203dcb9bfbde202299362d4a8646db55caf5", "89491749e2940adbe1e6c34d77ec89c825426148", "242accccbd4e81ef5ee5a92c27706581fbfae995", "2f99bf529426e3fed1cb42dfeac5bb5d60e544f2", "bdb81cbba39a6c4140b0d2ea8daf9a7ace6bd45b", "99a0382c5ee8f86a6fb757cb4de8efa21433c5d7", "36082e8d65c505a3cb126038f7a9acbf02055cb0", "d36febc3ba796c3ff6c57e2654c294f3594970fc", "f215b6d5778a6d95c3860d41e20a48458cf2ff0b", "e7e121fe220cb3988bcefcb1be41e89b8c74a8c8", "c7145df0ee556d0ae5c13f4a57d91f383bec5ca2", "38ef1a7fc96ca910c2f00b04ef9b77bce52f2ea6"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.sha }}
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          cache: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22.x"
+      - run: VERCEL=1 pnpm install --frozen-lockfile
+      - run: node --run pre-test
+      - run: npx vitest --run --project basketball src/ui/views/LiveGame/court3d/outOfBounds.test.ts src/ui/views/LiveGame/court3d/possession/staged.test.ts src/ui/views/LiveGame/court3d/joints.test.ts src/ui/views/LiveGame/court3d/keepOff.test.ts src/ui/views/LiveGame/court3d/sound/cues.test.ts src/ui/views/LiveGame/court3d/shotSpots.test.ts src/ui/views/LiveGame/court3d/benchChairs.test.ts src/ui/views/LiveGame/court3d/moves/finish.test.ts src/ui/views/LiveGame/court3d/takeBack.test.ts src/ui/views/LiveGame/court3d/learned/screenUse.test.ts src/ui/views/LiveGame/court3d/laneSet.test.ts src/ui/views/LiveGame/court3d/camera.test.ts src/ui/views/LiveGame/court3d/canvases.test.ts src/ui/views/LiveGame/court3d/gpu/props.test.ts src/ui/views/LiveGame/court3d/parts.test.ts --maxWorkers=3 --testTimeout=900000 --reporter=verbose || true
+
