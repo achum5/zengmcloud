@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1979,
+		n: 1981,
 		date: "2026-12-23",
 		text: "3D games: players carry themselves like NBA players at every speed. A man getting somewhere without hurrying walks tall now, with long steps from heel to toe, where before he jogged along bent over with his knees bent. The faster he runs, the further he leans into it.",
+	},
+	{
+		n: 1980,
+		date: "2026-12-23",
+		text: "3D games: the ball never hangs in the air between plays any more. At free throws, whistles, throw-ins, breaks, the opening tip and the final buzzer the ball is in somebody's hands, bouncing or rolling, and the referee turns to whoever is throwing it to him and catches it.",
+	},
+	{
+		n: 1979,
+		date: "2026-12-23",
+		text: "3D games: when play stops, a clip or a game you join late now shows every player doing exactly what everyone else saw him do. Players with low endurance are bent over their knees catching their breath sooner again.",
 	},
 	{
 		n: 1978,

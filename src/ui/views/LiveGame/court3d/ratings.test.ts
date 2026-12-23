@@ -1,4 +1,5 @@
 import { assert, describe, test } from "vitest";
+import { easedSink } from "./atEase.ts";
 import { compileCourt, dunkOf } from "./director.ts";
 import { evalBall, evalPlayer } from "./evaluate.ts";
 import { jumperTimingOf } from "./jumpers.ts";
@@ -503,30 +504,31 @@ describe("3D: players play like their ratings", () => {
 			JSON.stringify({ poor, good }),
 		);
 	});
-	test("worn down deep into a long stretch, a man short on endurance is bent over getting his breath at the line", () => {
-		// (The game's minutes drawn out, so its free throws come late in
-		// each period.)
-		const crouched = (endu: number) => {
-			const { events, players } = fakeGame("r1", 150);
-			const tl = compileCourt({
-				events: events.map((e) =>
-					typeof e.clock === "number"
-						? { ...e, clock: Math.max(0, 720 - (720 - e.clock) * 3) }
-						: e,
-				),
-				players: players.map((p) => ({ ...p, ratings: { ...all(60), endu } })),
-				gid: gidOf("r1"),
-			});
+	test("worn down deep into a long stretch, a man short on endurance is bent over getting his breath in the stoppages", () => {
+		// (How many of the moments they stand about with the ball dead they are
+		// bent over their knees - see atEase.ts.)
+		const bent = (endu: number) => {
+			let on = 0;
 			let n = 0;
-			for (const tr of tl.tracks.values()) {
-				n += tr.acts.filter((a) => a.anim === "crouch").length;
+			for (const seed of ["r1", "r2"]) {
+				const tl = play(seed, { ...all(60), endu });
+				for (let t = 0; t < tl.end; t += 1000) {
+					for (const pid of tl.tracks.keys()) {
+						const { ease } = evalPlayer(tl, pid, t);
+						if (ease) {
+							n += 1;
+							on += easedSink(ease) > 0.1 ? 1 : 0;
+						}
+					}
+				}
 			}
-			return n;
+			assert.isAbove(n, 300);
+			return on / n;
 		};
-		const short = crouched(30);
-		const long = crouched(85);
-		assert.isAbove(short, long + 10, `${short} ${long}`);
-	});
+		const short = bent(30);
+		const long = bent(85);
+		assert.isAbove(short, long * 1.3, `${short} ${long}`);
+	}, 300_000);
 	test("a smart man off the ball keeps moving to where he's open; a poor one stands and watches more", () => {
 		// How much of the time the ball is in a man's hands his teammates
 		// are on the move.
