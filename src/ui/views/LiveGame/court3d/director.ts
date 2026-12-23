@@ -99,7 +99,9 @@ import {
 	stoodTo,
 	wantsOf,
 } from "./mingle.ts";
+import { losesHisFeet } from "./beaten.ts";
 import type { Beat } from "./timeline.ts";
+import type { Fell } from "./moves/falls.ts";
 import type { PackedRuns, StrideCols } from "./runs.ts";
 import {
 	ASSISTANTS,
@@ -516,6 +518,9 @@ export type Act = {
 	// A tip: the ball his hand goes up to meet, and over the act how far
 	// his hand is on its way to it (0 to 1).
 	tap?: { at: Pt3; w: [number, number][] };
+	// Losing his feet, from film (see balance.ts): how he goes, the way he
+	// faced as it began.
+	fell?: Fell;
 	// Up for the ball where it will be: the jump is a typical player's, to
 	// get his hands there - his own reach decides how high he really goes.
 	reach?: true;
@@ -2037,12 +2042,6 @@ const CHASE_BEHIND = 3;
 const CHASE_BACK = 1.2;
 const CHASE_SIDE = 1.4;
 const CHASE_LATE = 140;
-// Crossed up so badly his feet go out from under him: this often, the game
-// knowing nothing of either of them - and, if it does, hardly ever but by
-// a great handler, and most of all with a slow man on him (see driveTo).
-const ANKLES_ANY = 0.22;
-const ANKLES_LEAST = 0.03;
-const ANKLES_MOST = 0.35;
 // A great shooter's own three, now and then, from way out - a few steps
 // back of where anybody else shoots it from (feet further out, at the
 // most): never by most, now and then by a good shooter, more by the best.
@@ -3381,6 +3380,7 @@ const STOP_BUSY = new Set<string>([
 	"fall",
 	"takeCharge",
 	"chargeDown",
+	"offFeet",
 	"sitFloor",
 	"stumble",
 	"hurtKnee",
@@ -3551,6 +3551,7 @@ type Body2 = {
 // feet this far out the way he faces.
 const ON_FLOOR = new Set<AnimName>([
 	"chargeDown",
+	"offFeet",
 	"sitFloor",
 	"hurtKnee",
 	"hurtAnkle",
@@ -16654,34 +16655,16 @@ class Director {
 				start,
 			);
 			if (bit) {
-				// Now and then he is crossed up so badly his feet go out from
-				// under him - and he is that much later after it.
-				let late = 80;
-				const h = this.level(pid, "drb");
-				const q = this.level(guard, "spd", "diq");
-				const ankles =
-					h === undefined || q === undefined
-						? ANKLES_ANY
-						: ANKLES_LEAST +
-							ANKLES_MOST * Math.max(0, (h - 0.5) / 0.5) ** 2 * (1.25 - q);
-				if (hash01(guard, t) < ankles) {
-					this.act(guard, "stumble", t - 60, t + 640, {
-						face: -dir as 1 | -1,
-						look: this.posOf(pid),
-					});
-					this.free.set(guard, Math.max(this.free.get(guard) ?? 0, t + 640));
-					late = 640;
-				}
 				// Then turned, chasing him to the rim from behind.
 				const u = unitVec(from, P);
 				this.shadow(
 					guard,
 					inPlay({
-						x: P.x - u.x * (late > 80 ? 4.5 : 2.6),
-						y: P.y - u.y * (late > 80 ? 4.5 : 2.6),
+						x: P.x - u.x * 2.6,
+						y: P.y - u.y * 2.6,
 					}),
-					t + late,
-					t + runMs(dist(from, P), DRIBBLE) + 200 + late,
+					t + 80,
+					t + runMs(dist(from, P), DRIBBLE) + 280,
 					this.teamOf(pid),
 					pid,
 				);
@@ -32744,7 +32727,8 @@ class Director {
 						(a) =>
 							(FOR_IT.has(a.anim) ||
 								a.anim === "takeCharge" ||
-								a.anim === "chargeDown") &&
+								a.anim === "chargeDown" ||
+								a.anim === "offFeet") &&
 							a.t0 > m.t1 &&
 							a.t0 <= until,
 					)
@@ -34410,6 +34394,7 @@ class Director {
 			"fall",
 			"takeCharge",
 			"chargeDown",
+			"offFeet",
 			"sitFloor",
 			"chairDown",
 			"chairSit",
@@ -35317,6 +35302,7 @@ class Director {
 		const MEANT_TO_MEET = new Set<AnimName>([
 			"takeCharge",
 			"chargeDown",
+			"offFeet",
 			"strip",
 			"poke",
 			"reach",
@@ -35575,6 +35561,7 @@ class Director {
 			"fall",
 			"takeCharge",
 			"chargeDown",
+			"offFeet",
 			"sitFloor",
 			"chairDown",
 			"chairSit",
@@ -35599,6 +35586,7 @@ class Director {
 			"fall",
 			"takeCharge",
 			"chargeDown",
+			"offFeet",
 			"sitFloor",
 			"chairDown",
 			"chairSit",
@@ -36553,6 +36541,7 @@ class Director {
 			"fall",
 			"takeCharge",
 			"chargeDown",
+			"offFeet",
 			"sitFloor",
 			"chairDown",
 			"chairSit",
@@ -36591,6 +36580,7 @@ class Director {
 			"fall",
 			"takeCharge",
 			"chargeDown",
+			"offFeet",
 			"sitFloor",
 			"chairDown",
 			"chairSit",
@@ -36605,6 +36595,7 @@ class Director {
 			"fall",
 			"takeCharge",
 			"chargeDown",
+			"offFeet",
 			"sitFloor",
 			"chairDown",
 			"chairSit",
@@ -41426,12 +41417,15 @@ const playedOut = (
 		// (Everybody in his spot on the lane before the shooter has it, however
 		// all that has left him getting there.)
 		setOnTheLane(tl, laneSets, from);
+		const level = (pid: number, keys: RatingKey[]) =>
+			levelOf(rated.get(pid), keys);
+		// (A man beaten so badly off the dribble that his feet can't go with
+		// it, off them: where he is from then on, that is where he is.)
+		losesHisFeet(tl, level, from);
 		// (Who goes up at each shot, by where they all are now: nobody from way
 		// off it, everybody right there. And a hand up on the way out at a man
 		// who has just caught it.)
 		noFarContests(tl, from);
-		const level = (pid: number, keys: RatingKey[]) =>
-			levelOf(rated.get(pid), keys);
 		upAtTheShot(tl, level, from);
 		handsOnTheWayOut(tl, level, from);
 		meetAtJoins(tl);

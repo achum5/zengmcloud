@@ -9562,6 +9562,20 @@ export const ANIMS = {
 			[1, { ...SAT_DOWN, lean: -18, shN: 2, shF: -4 }],
 		],
 	},
+	// Losing his feet: off balance, a hand down, or all the way down and up.
+	// His poses through it are a filmed man's (see moves/falls.ts and Act's
+	// fell); these stand in where there is no film to go by.
+	offFeet: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[0, P.stance],
+			[0.2, CHARGE_FALLING],
+			[0.4, SAT_DOWN],
+			[0.6, SAT_DOWN],
+			[1, P.stance],
+		],
+	},
 	pulledUp: {
 		kind: "act",
 		n: 10,

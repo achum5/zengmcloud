@@ -2002,6 +2002,7 @@ const IN_PLAY = new Set<string>([
 	"layupHop",
 	"lobLayup",
 	"lobLayupTwo",
+	"offFeet",
 	"pass",
 	"passBehind",
 	"passBounce",

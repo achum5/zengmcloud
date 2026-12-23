@@ -133,6 +133,7 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	cheer: { ...SMILE(0.5), brow: 0.4 },
 	takeCharge: { squint: 1, frown: 0.5 },
 	takeChargeFold: { squint: 1, frown: 0.5 },
+	offFeet: { squint: 0.6, frown: 0.6 },
 	chargeDown: { squint: 0.9, frown: 0.6, jaw: 0.25 },
 	chargeDownFold: { squint: 0.9, frown: 0.6, jaw: 0.25 },
 	fall: { brow: 0.7, squint: 0.5, jaw: 0.3 },
