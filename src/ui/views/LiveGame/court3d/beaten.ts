@@ -151,8 +151,11 @@ const HANDLE = 0.25;
 // Asked for this many times what they hold: off balance, his hand down to
 // the floor, or him.
 const OFF_BALANCE = 1;
-const HAND_DOWN = 1.45;
-const HIM_DOWN = 1.8;
+const BADLY = [
+	["down", 1.55],
+	["hand", 1.3],
+	["step", OFF_BALANCE],
+] as const;
 // It takes him this long (ms) after what he is asked for shows.
 const GOES_AFTER = 50;
 // Sat there looking on as it goes in: up to this much longer (ms).
@@ -290,17 +293,17 @@ const goingDown = (
 	tr: Track,
 	t: number,
 	b: Beaten,
-	over: number,
+	bad: Falling["bad"],
+	luck: number,
 ): Falling => {
 	const { yaw } = evalPlayer(tl, tr.pid, t);
 	const ahead =
 		(b.was.x * Math.cos(yaw) + b.was.y * Math.sin(yaw)) / len(b.was);
-	const bad = over >= HIM_DOWN ? "down" : over >= HAND_DOWN ? "hand" : "step";
 	return {
 		toward:
 			bad === "hand" && ahead < ACROSS[0] && ahead > ACROSS[1] ? b.need : b.was,
 		bad,
-		rest: REST_MOST * hash01(b.by * 31 + b.man, Math.round(over * 1000)),
+		rest: REST_MOST * luck,
 	};
 };
 
@@ -313,8 +316,7 @@ export const losesHisFeet = (
 ): void => {
 	for (const { by, t0, t1, pays } of paidOff(tl, from)) {
 		const handle = level(by.pid, ["drb"]) ?? 0.5;
-		// The one who has it worst, once a play.
-		let worst: { b: Beaten; over: number } | undefined;
+		const beaten: { b: Beaten; over: number; luck: number }[] = [];
 		for (const b of caught(tl, by, t0, t1)) {
 			const till = pays - b.t;
 			if (
@@ -330,30 +332,36 @@ export const losesHisFeet = (
 				HOLDS_MORE * (level(b.man, ["spd", "stre", "diq"]) ?? 0.5) +
 				HOLDS_LUCK * (2 * luck - 1);
 			const over = (b.asks * (1 + HANDLE * (handle - 0.5))) / holds;
-			if (over >= OFF_BALANCE && !(worst && worst.over >= over)) {
-				worst = { b, over };
+			if (over >= OFF_BALANCE) {
+				beaten.push({ b, over, luck });
 			}
 		}
-		if (!worst) {
-			continue;
-		}
-		const { b, over } = worst;
-		const tr = tl.tracks.get(b.man)!;
-		const at = b.t + GOES_AFTER;
-		const way = goingDown(tl, tr, at, b, over);
-		// (Clear of everybody: a little one way or the other of the way it
-		// takes him, if he has to. No room at all, and he stays up.)
-		for (const aside of ASIDE) {
-			const how = { ...way, aside };
-			const lost = howHeFalls(tl, tr, at, how);
-			if (
-				lost &&
-				roomFor(tl, tr, lost) >= ROOM &&
-				lost.back < tl.end &&
-				nothingElse(tl, tr, at, lost.back)
-			) {
-				fallsOn(tl, tr, at, how, lost);
-				break;
+		// The one who has it worst, once a play, as badly as he has it - or
+		// less, if he is wanted for something before he could be up from that
+		// and back. (Clear of everybody: a little one way or the other of the
+		// way it takes him, if he has to. No room at all, and he stays up.)
+		beaten.sort((p, q) => q.over - p.over);
+		goes: for (const { b, over, luck } of beaten) {
+			const tr = tl.tracks.get(b.man)!;
+			const at = b.t + GOES_AFTER;
+			for (const [bad, least] of BADLY) {
+				if (over < least) {
+					continue;
+				}
+				const way = goingDown(tl, tr, at, b, bad, luck);
+				for (const aside of ASIDE) {
+					const how = { ...way, aside };
+					const lost = howHeFalls(tl, tr, at, how);
+					if (
+						lost &&
+						lost.back < tl.end &&
+						nothingElse(tl, tr, at, lost.back) &&
+						roomFor(tl, tr, lost) >= ROOM
+					) {
+						fallsOn(tl, tr, at, how, lost);
+						break goes;
+					}
+				}
 			}
 		}
 	}

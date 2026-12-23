@@ -57,18 +57,16 @@ const ROUND_MOST = 45 * DEG;
 // The pace he has that the filmed man had not goes out of him like this
 // (s): his feet sliding under him, no harder than shoes hold a floor.
 const SKID_S = 0.2;
-// His way back: how fast he runs, how hard he gets going and turns (feet a
-// second, and a second more of it), the time ahead he runs at (s), and as
-// good as back in it: this near and this near the pace of it.
+// His way back: no faster than he runs, getting going and turning no harder
+// than he can (feet a second, and a second more of it) - and as soon as he
+// can be where the play will have him by then, going as it has him going.
+// (Looked for from this soon to this long after he is up, this far apart,
+// ms.)
 const BACK_TOP = 17;
-const BACK_PUSH = 15;
-const BACK_AHEAD = 0.55;
-const BACK_NEAR = 0.35;
-const BACK_WITH = 2;
-// Eased onto the play's own way over the last of it (ms), and no longer
-// than this at it all told.
-const BACK_EASE = 250;
+const BACK_PUSH = 20;
+const BACK_LEAST = 300;
 const BACK_MOST = 9000;
+const BACK_STEP = 2 * STEP_MS;
 // (Laid as he went, curves and all: see stepper.ts toMoves.)
 const CURVED = 0.03;
 
@@ -78,10 +76,6 @@ const wrap = (a: number) => {
 };
 const clamp = (v: number, lo: number, hi: number) =>
 	Math.min(hi, Math.max(lo, v));
-const smooth = (u: number) => {
-	const c = clamp(u, 0, 1);
-	return c * c * (3 - 2 * c);
-};
 
 // WHICH WAY HE GOES DOWN: the takes that go near enough the way it took him,
 // as he was facing, one way round or the other.
@@ -113,6 +107,7 @@ const goes = (
 // round he is thrown.)
 const TURN_COUNTS = 0.4;
 const FAR_OFF = 3;
+const NEXT_MS = 600;
 
 // His legs, of a typical man's: how far the filmed man's going takes him.
 const TYPICAL_HIPS = bodyOf().hipH;
@@ -124,6 +119,78 @@ const legsOf = (tl: CourtTimeline, pid: number): number => {
 // What he does by his pace alone.
 const gait = (v: number): Move["anim"] =>
 	v < 4.5 ? "walk" : v < 9 ? "jog" : v < 15 ? "run" : "sprint";
+
+// THE SHORTEST WAY BACK from where he is up, going as he is then: every
+// STEP_MS of it. He sees where the play is going and cuts across to it.
+const shortestBack = (
+	tr: Track,
+	up: number,
+	P: Pt,
+	V: Pt,
+): Sample[] | undefined => {
+	for (let ms = BACK_LEAST; ms <= BACK_MOST; ms += BACK_STEP) {
+		const A = floorSpotOf(tr, up + ms);
+		const N = floorSpotOf(tr, up + ms + STEP_MS);
+		if (!A || !N) {
+			return undefined;
+		}
+		const T = ms / 1000;
+		const W = {
+			x: ((N.x - A.x) * 1000) / STEP_MS,
+			y: ((N.y - A.y) * 1000) / STEP_MS,
+		};
+		// (From the one, going so, to the other, going so: a curve with the
+		// least push it takes, start to end.)
+		const cx = curve(P.x, V.x, A.x, W.x, T);
+		const cy = curve(P.y, V.y, A.y, W.y, T);
+		// (The push goes evenly from one end to the other: most at an end.)
+		if (Math.max(cx.push(0, cy), cx.push(T, cy)) > BACK_PUSH) {
+			continue;
+		}
+		let top = 0;
+		for (let k = 1; k < 12; k++) {
+			top = Math.max(top, cx.pace((k * T) / 12, cy));
+		}
+		if (top > Math.max(BACK_TOP, Math.hypot(W.x, W.y))) {
+			continue;
+		}
+		return Array.from({ length: ms / STEP_MS + 1 }, (_, k) => {
+			const t = (k * STEP_MS) / 1000;
+			return { t: up + k * STEP_MS, x: cx.at(t), y: cy.at(t), vx: 0, vy: 0 };
+		});
+	}
+	return undefined;
+};
+type Curve = {
+	c: number;
+	d: number;
+	v: number;
+	at: (t: number) => number;
+	pace: (t: number, o: Curve) => number;
+	push: (t: number, o: Curve) => number;
+};
+const curve = (
+	p: number,
+	v: number,
+	q: number,
+	w: number,
+	T: number,
+): Curve => {
+	const c = (3 * (q - p)) / T ** 2 - (2 * v + w) / T;
+	const d = (-2 * (q - p)) / T ** 3 + (v + w) / T ** 2;
+	return {
+		c,
+		d,
+		v,
+		at: (t) => p + v * t + c * t * t + d * t ** 3,
+		pace: (t, o) =>
+			Math.hypot(
+				v + 2 * c * t + 3 * d * t * t,
+				o.v + 2 * o.c * t + 3 * o.d * t * t,
+			),
+		push: (t, o) => Math.hypot(2 * c + 6 * d * t, 2 * o.c + 6 * o.d * t),
+	};
+};
 
 export type Lost = {
 	act: Act;
@@ -166,7 +233,7 @@ export const howHeFalls = (
 		};
 		const ms = fellMs(fell);
 		const E = film(ms);
-		const N = floorSpotOf(tr, at + ms + BACK_AHEAD * 1000);
+		const N = floorSpotOf(tr, at + ms + NEXT_MS);
 		const dx = N ? N.x - P.x - E.x : 0;
 		const dy = N ? N.y - P.y - E.y : 0;
 		const next =
@@ -209,66 +276,24 @@ export const howHeFalls = (
 		const q = spot(t - at);
 		put(t, q.x, q.y);
 	}
-	// Back to it: after where the play has him a little on from now, with
-	// the pace it has him at.
-	let { x, y } = spot(ms);
+	// Back to it.
+	const q1 = spot(ms);
 	const q0 = spot(ms - STEP_MS);
-	let vx = (x - q0.x) / secs;
-	let vy = (y - q0.y) / secs;
-	put(up, x, y);
-	let back = -1;
-	for (let t = up; t - up < BACK_MOST; t += STEP_MS) {
-		const A = floorSpotOf(tr, t);
-		const N = floorSpotOf(tr, t + STEP_MS);
-		if (!A || !N) {
-			return undefined;
-		}
-		const px = (N.x - A.x) / secs;
-		const py = (N.y - A.y) / secs;
-		if (
-			Math.hypot(A.x - x, A.y - y) < BACK_NEAR &&
-			Math.hypot(px - vx, py - vy) < BACK_WITH
-		) {
-			back = t;
-			break;
-		}
-		let wx = px + (A.x - x) / BACK_AHEAD;
-		let wy = py + (A.y - y) / BACK_AHEAD;
-		const w = Math.hypot(wx, wy);
-		if (w > BACK_TOP) {
-			wx *= BACK_TOP / w;
-			wy *= BACK_TOP / w;
-		}
-		const dx = wx - vx;
-		const dy = wy - vy;
-		const d = Math.hypot(dx, dy);
-		const by = d > 0 ? Math.min(1, (BACK_PUSH * secs) / d) : 0;
-		vx += dx * by;
-		vy += dy * by;
-		x += vx * secs;
-		y += vy * secs;
-		put(t + STEP_MS, x, y);
-	}
-	if (back < 0) {
+	const v1 = { x: (q1.x - q0.x) / secs, y: (q1.y - q0.y) / secs };
+	const wayBack = shortestBack(tr, up, q1, v1);
+	if (!wayBack) {
 		return undefined;
 	}
-	const A = floorSpotOf(tr, back)!;
-	const off = { x: x - A.x, y: y - A.y };
-	for (let t = back + STEP_MS; t <= back + BACK_EASE; t += STEP_MS) {
-		const Q = floorSpotOf(tr, t);
-		if (!Q) {
-			return undefined;
-		}
-		const w = 1 - smooth((t - back) / BACK_EASE);
-		put(t, Q.x + off.x * w, Q.y + off.y * w);
-	}
+	way.push(...wayBack);
 	return { act, up, back: way.at(-1)!.t, way };
 };
 
 // ROOM TO GO DOWN IN. How near anybody else comes to him - his hips, his
 // hands and feet, his head - from when it takes him till he is up (feet, to
 // the middle of the other man).
+// (Not as it begins: he is on his feet yet, a man among others.)
 const ROOM_MS = 100;
+const ROOM_FROM = 200;
 export const roomFor = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -278,7 +303,11 @@ export const roomFor = (
 	const left = act.mirror === true;
 	const k = legsOf(tl, tr.pid);
 	let least = Infinity;
-	for (let i = 0; i < way.length && way[i]!.t <= up; i += ROOM_MS / STEP_MS) {
+	for (
+		let i = ROOM_FROM / STEP_MS;
+		i < way.length && way[i]!.t <= up;
+		i += ROOM_MS / STEP_MS
+	) {
 		const q = way[i]!;
 		const near = [...tl.tracks.values()].flatMap((o) => {
 			const O = o === tr || o.pid < 0 ? undefined : floorSpotOf(o, q.t);
