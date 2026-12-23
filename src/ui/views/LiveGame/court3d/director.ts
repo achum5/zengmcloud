@@ -9087,11 +9087,15 @@ class Director {
 						);
 					})()
 				: from;
-		// (Not off a bounce: he takes it once it has come to rest.)
+		// (Not off a bounce: he takes it once it has come to rest. Nor while he
+		// is still getting up off the floor himself.)
 		const last = this.ball.at(-1);
 		const got = Math.max(
 			this.go(pid, stop, t, speed, "run", undefined, { effort }),
 			last?.kind === "rest" ? last.t0 - 150 : -Infinity,
+			...(this.track(pid)?.acts ?? [])
+				.filter((a) => FLOORED.has(a.anim) && a.t1 > t - 200)
+				.map((a) => a.t1 + 200),
 		);
 		// (Nowhere till he has it, there before it is still or not.)
 		this.free.set(pid, Math.max(this.free.get(pid) ?? 0, got));

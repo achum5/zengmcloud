@@ -45,8 +45,10 @@ describe("3D shooting fouls", () => {
 					[],
 					`${seed} ${tr.pid}`,
 				);
-				// Sat on the floor a moment...
-				const mid = a.anim === "takeCharge" ? a.t0 + (a.t1 - a.t0) * 0.4 : a.t1;
+				// Sat on the floor a moment... (The fall goes on into him sat: down
+				// the last of it over the first of that.)
+				const mid =
+					a.anim === "takeCharge" ? a.t0 + (a.t1 - a.t0) * 0.4 : a.t1 + 200;
 				const st = withBody(evalPlayer(tl, tr.pid, mid), body);
 				assert.isBelow(
 					skeleton(body, poseOf(st)).pelvis.u,
