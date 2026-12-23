@@ -6105,6 +6105,12 @@ export const spliceFloor = (
 					thrown.look = { ...rim };
 					setAfter(sets, passer, had, thrown);
 					delete act.caught;
+					// (Not a slam swung from back behind his head: that one is still
+					// back there as the lob gets to him, and he caught it at the
+					// height of his ear.)
+					if (act.anim === "tomahawk" || act.anim === "windmill") {
+						act.anim = "dunk1";
+					}
 					if (act.anim === "dunk1" && lobBoth(win.shooter, R)) {
 						act.anim = "dunk";
 						// (Both of them down there with it, so both on the rim.)

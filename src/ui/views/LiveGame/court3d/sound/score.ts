@@ -1,3 +1,4 @@
+import type { BenchFrame } from "../benchStand.ts";
 import type { Camera } from "../camera.ts";
 import type { CourtTimeline } from "../director.ts";
 import { onFeetAt } from "../evaluate.ts";
@@ -5,6 +6,7 @@ import { stunnedAt, timeoutRoarAt } from "../scene.ts";
 import { COURT3D_SPEEDS } from "../setting.ts";
 import { type ArenaSound, arenaSoundOf } from "./arena.ts";
 import type { Slot, SoundEra } from "./bank.ts";
+import { benchIn } from "./bench.ts";
 import {
 	ballIn,
 	cuesOf,
@@ -110,12 +112,16 @@ const ON_FLOOR = new Set<Cue["kind"]>([
 	"catch",
 	"body",
 	"fall",
+	"slap",
+	"chair",
 ]);
 
 // A FEW FANS TOGETHER, near one microphone or another, never the middle of
 // the building: the road team's (always the same corner of a game's), and
 // the home crowd's.
 const FANS_PAN = 0.6;
+// (The front row's heads, feet off the floor.)
+const SAT_Z = 4;
 
 // THE BUILDING AS THE PICTURE HAS IT TOO (see scene.ts): roaring into a
 // timeout called against a run, up on its feet for the last possessions of
@@ -225,6 +231,8 @@ export class SoundScorer {
 	private readonly score: SoundScore;
 	private readonly place: Place = { gain: 1, pan: 0, echo: ECHO_NEAR, tone: 0 };
 	private readonly fine: Cue[] = [];
+	// (Everybody on the two teams: who is on the benches.)
+	private roster: BenchFrame["roster"] | undefined;
 	private cam: Camera | undefined;
 	private cueT = 0;
 	private cueRate = 1;
@@ -374,6 +382,11 @@ export class SoundScorer {
 					this.cueOut(c);
 				}
 			}
+			if (this.roster) {
+				for (const c of benchIn(tl, this.roster, from, to, this.fine)) {
+					this.cueOut(c);
+				}
+			}
 		}
 		const reactions: Reaction[] = crowdOf(tl).reactions;
 		const place = this.place;
@@ -386,15 +399,20 @@ export class SoundScorer {
 			if (r.t < from || rate > ANY_MOST) {
 				continue;
 			}
-			place.gain = 1;
-			place.pan =
-				r.kind !== "fans"
-					? 0
-					: r.home
-						? (hash01(r.t, 4) - 0.5) * 2 * FANS_PAN
-						: hash01(reactions[0]!.t, 4) < 0.5
-							? -FANS_PAN
-							: FANS_PAN;
+			if (r.at) {
+				// (Those sat there: from where they are.)
+				placeOf(this.cam, r.at.x, r.at.y, SAT_Z, place);
+			} else {
+				place.gain = 1;
+				place.pan =
+					r.kind !== "fans"
+						? 0
+						: r.home
+							? (hash01(r.t, 4) - 0.5) * 2 * FANS_PAN
+							: hash01(reactions[0]!.t, 4) < 0.5
+								? -FANS_PAN
+								: FANS_PAN;
+			}
 			place.echo = ECHO_CROWD;
 			place.tone = 0;
 			this.put(
@@ -455,7 +473,7 @@ export class SoundScorer {
 	// ONE FRAME, as the picture is drawn: the picture at `t` (timeline ms)
 	// going `rate` times real time through it (0 standing still), playing
 	// (`on`: not paused, nothing shown again in place of the game), seen
-	// from `cam`. (The score is kept and filled in again each frame: said
+	// from `cam`, with these on the two teams. (The score is kept and filled in again each frame: said
 	// to the page before the next.)
 	frame(
 		tl: CourtTimeline,
@@ -463,7 +481,9 @@ export class SoundScorer {
 		rate: number,
 		on: boolean,
 		cam: Camera | undefined,
+		roster?: BenchFrame["roster"],
 	): SoundScore {
+		this.roster = roster;
 		const sc = this.score;
 		sc.at = performance.now();
 		this.n = 0;
@@ -507,7 +527,9 @@ export class SoundScorer {
 		t1: number,
 		cam: Camera | undefined,
 		rate = 1,
+		roster?: BenchFrame["roster"],
 	): SoundFilm {
+		this.roster = roster;
 		this.tl = tl;
 		this.cam = cam;
 		this.jumpTo(tl, t0);
@@ -524,7 +546,11 @@ export class SoundScorer {
 		}
 		this.n = 0;
 		this.into = [];
-		this.putDown(tl, t0, t1, t0, rate);
+		// (As a frame would, a little at a time: what is worked out as the game
+		// gets there is asked for then - see bench.ts.)
+		for (let t = t0; t < t1; t += LOOK_MS) {
+			this.putDown(tl, t, Math.min(t1, t + LOOK_MS), t0, rate);
+		}
 		return { levels, heard: this.into.slice(0, this.n) };
 	}
 }
