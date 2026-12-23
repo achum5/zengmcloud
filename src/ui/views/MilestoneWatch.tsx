@@ -62,12 +62,7 @@ const Avatar = ({ pid, season }: { pid: number; season: number }) => {
 	const { lid } = useLocal(["lid"]);
 	const face = usePlayerFace(pid, season, lid);
 	return (
-		<a
-			className="mw-avatar"
-			href={playerUrl(pid)}
-			tabIndex={-1}
-			aria-hidden="true"
-		>
+		<div className="mw-avatar lift-part">
 			{face && (face.face || face.imgURL) ? (
 				<PlayerPicture
 					face={face.face}
@@ -78,7 +73,7 @@ const Avatar = ({ pid, season }: { pid: number; season: number }) => {
 					lazy
 				/>
 			) : null}
-		</a>
+		</div>
 	);
 };
 
@@ -88,9 +83,9 @@ const TeamTag = ({ tid, season }: { tid: number; season: number }) => {
 		return <span className="mw-team">FA</span>;
 	}
 	return (
-		<a className="mw-team" href={team.url}>
+		<a className="mw-team lift-link" href={team.url}>
 			{team.logo ? <img src={team.logo} alt="" width={16} height={16} /> : null}
-			{team.abbrev}
+			<span>{team.abbrev}</span>
 		</a>
 	);
 };
@@ -146,11 +141,11 @@ const PlayerCell = ({
 	tid: number;
 	season: number;
 }) => (
-	<div className="mw-player">
+	<div className="mw-player lift-group">
 		<Avatar pid={pid} season={season} />
 		<div className="mw-player-text">
-			<a className="mw-name" href={playerUrl(pid)}>
-				{name}
+			<a className="mw-name lift-name" href={playerUrl(pid)}>
+				<span className="lift-part">{name}</span>
 			</a>
 			<TeamTag tid={tid} season={season} />
 		</div>
@@ -318,7 +313,7 @@ const Ladder = ({
 					<li
 						key={r.key}
 						className={clsx(
-							"mw-rung",
+							"mw-rung lift-group",
 							r.row ? "mw-rung-on" : "mw-rung-ghost",
 							i > 0 && r.rank - (list[i - 1]?.rank ?? 0) > 1 && "mw-rung-gap",
 						)}
@@ -326,8 +321,8 @@ const Ladder = ({
 						<span className="mw-rung-rank">{r.rank}</span>
 						<Avatar pid={r.pid} season={season} />
 						<div className="mw-rung-main">
-							<a className="mw-name" href={playerUrl(r.pid)}>
-								{r.name}
+							<a className="mw-name lift-name" href={playerUrl(r.pid)}>
+								<span className="lift-part">{r.name}</span>
 							</a>
 							{r.row ? (
 								<div className="mw-rung-sub">

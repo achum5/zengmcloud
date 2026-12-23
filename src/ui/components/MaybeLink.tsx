@@ -4,10 +4,19 @@ import type { ReactNode } from "react";
 // link's quick look (see LinkPreview), where nothing is a link of its own.
 export const MaybeLink = ({
 	children,
+	className,
 	href,
 	linked,
 }: {
 	children: ReactNode;
+	className?: string;
 	href: string;
 	linked: boolean;
-}) => (linked ? <a href={href}>{children}</a> : <>{children}</>);
+}) =>
+	linked ? (
+		<a className={className} href={href}>
+			{children}
+		</a>
+	) : (
+		<>{children}</>
+	);

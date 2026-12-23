@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2030,
+		date: "2026-12-23",
+		text: "In the second half of 3D games, players with the ball no longer turn their back to the play and stand there dribbling at the wrong basket.",
+	},
+	{
+		n: 2029,
+		date: "2026-12-23",
+		text: "A team's logo and its name are now one button that lifts together when you point at it, instead of a line under the name, and so are a player's face and name. That goes for the top of every game's page, standings, schedules, playoffs, rosters and everywhere else on the site.",
+	},
+	{
 		n: 2028,
 		date: "2026-12-23",
 		text: "3D faces: players have real jaws and chins. They no longer cave in from the cheeks to a tiny chin: every head's jaw is as wide as real NBA players' are, and each player still has his own, from narrow to square.",
