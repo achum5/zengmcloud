@@ -21,7 +21,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		text: "3D games: the ball moves on as soon as it does in the NBA. Players were waiting an extra beat before passing, most of all the man who brings it up, for a lane or a screen they had already waited for. Now it leaves his hands on time, and there are fewer possessions where one player holds it for more than six seconds. Results don't change.",
 	},
 	{
-		n: 1,
+		n: 1901,
 		date: "2026-12-23",
 		text: "The Sportsbook takes bets on playoff series. A new Series tab in the playoffs has who wins each series, by how many games, whether it goes over or under a number of games, and the exact result, like Boston in 6. The odds move after every game, and each bet pays as soon as the series decides it.",
 	},
