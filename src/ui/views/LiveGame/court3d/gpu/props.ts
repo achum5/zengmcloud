@@ -243,11 +243,11 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 // its v when props.py's export is run again: the browser keeps the old one
 // otherwise).
 const FILES = {
-	baskets: { name: "props", v: 5 },
-	sideline: { name: "sideline", v: 7 },
-	courtside: { name: "courtside", v: 8 },
+	baskets: { name: "props", v: 6 },
+	sideline: { name: "sideline", v: 8 },
+	courtside: { name: "courtside", v: 9 },
 	// What is on the table and round the benches (see extras.py).
-	extras: { name: "extras", v: 5 },
+	extras: { name: "extras", v: 6 },
 };
 export type PropSet = keyof typeof FILES;
 type Loaded = { props: Props; light: PicSource; lightUrl: string };
@@ -371,7 +371,7 @@ const RIM_T = 0.028;
 const RIM_GROW = 3;
 
 // Their own colors (sRGB).
-const ALBEDO: Record<PropMaterial, string> = {
+export const ALBEDO: Record<PropMaterial, string> = {
 	pad: "#1d428a",
 	print: "#1d428a",
 	arm: "#8e9299",

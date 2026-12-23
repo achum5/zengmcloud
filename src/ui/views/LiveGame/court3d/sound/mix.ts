@@ -31,11 +31,11 @@ export const MIX: Partial<Record<Slot, number>> = {
 	horn: 0.11,
 	hornShort: 0.12,
 	buzzer: 0.14,
-	court: 0.26,
-	shout: 0.52,
-	call: 0.52,
-	yell: 0.52,
-	bench: 0.46,
+	court: 0.42,
+	shout: 0.6,
+	call: 0.6,
+	yell: 0.58,
+	bench: 0.52,
 	cheer: 0.8,
 	roar: 0.9,
 	groan: 0.6,
@@ -121,8 +121,8 @@ export type Heard = {
 
 // ONE FRAME'S SOUND: the crowd's level, how far up the floor's microphones
 // are (`mics`, and those under a shooter's basket at the line, `line`: see
-// mics.ts) and the music's, whether the game is
-// heard going on (`held`: paused, a replay showing, standing still - faded
+// mics.ts), how loud the ten of them are to them (`life`) and the music's,
+// whether the game is heard going on (`held`: paused, a replay showing, standing still - faded
 // to `on`'s level, nothing new put down), and the first `n` of `heard`, the
 // sounds put down this frame. `at`: when it was worked out (the court's
 // clock, ms - performance.now()): on another thread, how late it came.
@@ -131,6 +131,7 @@ export type SoundScore = {
 	level: number;
 	mics: number;
 	line: number;
+	life: number;
 	tune: MusicLevels;
 	held: boolean;
 	on: boolean;
@@ -147,6 +148,7 @@ export type SoundFilm = {
 		level: number;
 		mics: number;
 		line: number;
+		life: number;
 		tune: MusicLevels;
 	}[];
 	heard: Heard[];

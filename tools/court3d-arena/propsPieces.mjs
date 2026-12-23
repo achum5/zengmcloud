@@ -36,6 +36,17 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 const [lib, ...files] = process.argv.slice(2);
+const { ALBEDO, PROP_MATERIALS } = await import(
+	pathToFileURL(
+		path.join(
+			import.meta.dirname,
+			"../../src/ui/views/LiveGame/court3d/gpu/props.ts",
+		),
+	).href
+);
+const COLORS = PROP_MATERIALS.map((name) =>
+	[1, 3, 5].map((k) => Number.parseInt(ALBEDO[name].slice(k, k + 2), 16) / 255),
+);
 const { MeshoptEncoder, MeshoptSimplifier } = await import(
 	pathToFileURL(path.join(lib, "node_modules/meshoptimizer/index.js")).href
 );
@@ -43,19 +54,34 @@ await MeshoptEncoder.ready;
 await MeshoptSimplifier.ready;
 
 // How far off its finest each level is let be (feet).
-const LEVELS = [0, 0.05, 0.1];
+const LEVELS = [0, 0.05, 0.075, 0.12];
 // A piece no longer than this, unless it is one thing (feet).
 const PIECE = 12;
 // ... and no opaque face longer than this along any side of it (feet).
 const FACE = 12;
-// Left as built at every level: the rims, drawn fatter far off by their own
-// shape (see props.ts uRimPx).
-const WHOLE = new Set([11]);
+// The rims, drawn fatter far off by their own shape, up to so many times as
+// thick (see props.ts uRimPx, RIM_GROW): what is off them grows with them.
+const GROWS = new Set([11]);
+const GROW = 3;
 // How much its light and its material hold it: a tenth of the light's
-// picture off, as a foot off.
+// picture off, as a foot off. (Another material, any: further off than any
+// level may be. No more than that - at ten times it, the sums the simplifier
+// does were nearly all its rounding, and kept twice the faces they had to.)
 const LIGHT = 10;
-const MATERIAL = 100;
+const MATERIAL = 10;
 const SHAKE = 1;
+// AND THE SAME TO LOOK AT: a stripe laid on a towel is under it once the towel
+// is a little fatter than it was, a band of another color thinner than a
+// level may be off gone - so each is drawn beside its finest from all round,
+// as big as it ever is at its level (what it may be off a pixel), and made
+// finer, a step at a time, till no more than this much of its color is off,
+// over all of it (of black to white).
+const SEEN_OFF = 0.04;
+const FINER = 0.75;
+// (From how far round and up; so many points to a pixel each way.)
+const ROUND = 8;
+const UP = [0.17, 0.61];
+const POINTS = 3;
 // Where one of a thing there are many of stands, so many bytes.
 const COPY = 12;
 
@@ -286,31 +312,167 @@ for (const file of files) {
 		more[i * 6 + 4] = mat[i * 4 + 2] / 255;
 		more[i * 6 + 5] = mat[i * 4 + 3] / 255;
 	}
+	// What `ix` looks like from one side, `px` pixels to a foot, over `box`.
+	const drawn = (ix, box, px, way, up) => {
+		const [cw, sw, cu, su] = [
+			Math.cos(way),
+			Math.sin(way),
+			Math.cos(up),
+			Math.sin(up),
+		];
+		// (Across, down, nearer.)
+		const seen = (x, y, z) => [
+			x * -sw + y * cw,
+			(x * cw + y * sw) * su - z * cu,
+			(x * cw + y * sw) * cu + z * su,
+		];
+		let [x0, y0, x1, y1] = [1e9, 1e9, -1e9, -1e9];
+		for (let k = 0; k < 8; k++) {
+			const [x, y] = seen(
+				...[0, 1, 2].map((c) => (k & (1 << c) ? box.hi[c] : box.lo[c])),
+			);
+			[x0, x1] = [Math.min(x0, x), Math.max(x1, x)];
+			[y0, y1] = [Math.min(y0, y), Math.max(y1, y)];
+		}
+		const k = px * POINTS;
+		const w = (Math.ceil((x1 - x0) * px) + 1) * POINTS;
+		const h = (Math.ceil((y1 - y0) * px) + 1) * POINTS;
+		const deep = new Float32Array(w * h).fill(-1e9);
+		const what = new Uint8Array(w * h);
+		for (let t = 0; t < ix.length; t += 3) {
+			const [a, b, c] = [0, 1, 2].map((j) => {
+				const i = ix[t + j] * 3;
+				const [x, y, d] = seen(xyz[i], xyz[i + 1], xyz[i + 2]);
+				return [(x - x0) * k, (y - y0) * k, d];
+			});
+			const area =
+				(b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+			if (Math.abs(area) < 1e-9) {
+				continue;
+			}
+			const m = mat[ix[t] * 4] + 1;
+			const top = Math.max(0, Math.ceil(Math.min(a[1], b[1], c[1]) - 0.5));
+			const foot = Math.min(h - 1, Math.max(a[1], b[1], c[1]) - 0.5);
+			const left = Math.max(0, Math.ceil(Math.min(a[0], b[0], c[0]) - 0.5));
+			const right = Math.min(w - 1, Math.max(a[0], b[0], c[0]) - 0.5);
+			for (let y = top; y <= foot; y++) {
+				for (let x = left; x <= right; x++) {
+					const [px, py] = [x + 0.5, y + 0.5];
+					const v =
+						((px - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (py - a[1])) / area;
+					const u =
+						((b[0] - a[0]) * (py - a[1]) - (px - a[0]) * (b[1] - a[1])) / area;
+					if (v < 0 || u < 0 || v + u > 1) {
+						continue;
+					}
+					const d = a[2] + (b[2] - a[2]) * v + (c[2] - a[2]) * u;
+					if (d > deep[y * w + x]) {
+						deep[y * w + x] = d;
+						what[y * w + x] = m;
+					}
+				}
+			}
+		}
+		// (Each pixel's color, and how much of it there is.)
+		const [W, H] = [w / POINTS, h / POINTS];
+		const out = new Float32Array(W * H * 4);
+		for (let y = 0; y < h; y++) {
+			for (let x = 0; x < w; x++) {
+				const m = what[y * w + x];
+				if (m > 0) {
+					const o = (Math.floor(y / POINTS) * W + Math.floor(x / POINTS)) * 4;
+					for (let j = 0; j < 3; j++) {
+						out[o + j] += COLORS[m - 1][j] / POINTS ** 2;
+					}
+					out[o + 3] += 1 / POINTS ** 2;
+				}
+			}
+		}
+		return out;
+	};
+	// How much of its color one of them is off the other, from all round.
+	// (Where one is and the other isn't: half of black to white.)
+	const sides = UP.flatMap((up) =>
+		Array.from({ length: ROUND }, (_, r) => [(r / ROUND) * 2 * Math.PI, up]),
+	);
+	const offBy = (as, ix, box, px) => {
+		let off = 0;
+		let all = 0;
+		for (const [k, side] of sides.entries()) {
+			const a = as[k];
+			const b = drawn(ix, box, px, ...side);
+			for (let i = 0; i < a.length; i += 4) {
+				all += Math.max(a[i + 3], b[i + 3]);
+				let most = Math.abs(a[i + 3] - b[i + 3]) / 2;
+				if (a[i + 3] > 0 && b[i + 3] > 0) {
+					for (let j = 0; j < 3; j++) {
+						most = Math.max(
+							most,
+							Math.abs(a[i + j] / a[i + 3] - b[i + j] / b[i + 3]) *
+								Math.min(a[i + 3], b[i + 3]),
+						);
+					}
+				}
+				off += most;
+			}
+		}
+		return off / (all || 1);
+	};
+	const boxAround = (ix) => {
+		const lo = [1e9, 1e9, 1e9];
+		const hi = [-1e9, -1e9, -1e9];
+		for (const i of ix) {
+			for (let c = 0; c < 3; c++) {
+				lo[c] = Math.min(lo[c], xyz[i * 3 + c]);
+				hi[c] = Math.max(hi[c], xyz[i * 3 + c]);
+			}
+		}
+		return { lo, hi };
+	};
 	// Its faces, no more than so far off.
-	const coarser = (finest, off) => {
+	// (Or the level before it, `was`, where that is no more.)
+	const coarser = (finest, off, was = finest) => {
+		if (off === 0 || finest.length === 0) {
+			return finest;
+		}
+		const box = boxAround(finest);
+		const as = sides.map((side) => drawn(finest, box, 1 / off, ...side));
+		for (let o = off; o > off / 20; o *= FINER) {
+			const ix = coarserAt(finest, o);
+			const by = offBy(as, ix, box, 1 / off);
+			if (by <= SEEN_OFF) {
+				return ix.length < was.length ? ix : was;
+			}
+		}
+		return was;
+	};
+	const coarserAt = (finest, off) => {
 		if (off === 0) {
 			return finest;
 		}
-		const asBuilt = [];
+		const grows = [];
 		const rest = [];
 		for (let k = 0; k < finest.length; k += 3) {
-			(WHOLE.has(mat[finest[k] * 4]) ? asBuilt : rest).push(
+			(GROWS.has(mat[finest[k] * 4]) ? grows : rest).push(
 				...finest.slice(k, k + 3),
 			);
 		}
-		const [less] = MeshoptSimplifier.simplifyWithAttributes(
-			Uint32Array.from(rest),
-			xyz,
-			3,
-			more,
-			6,
-			[LIGHT, LIGHT, MATERIAL, MATERIAL, SHAKE, SHAKE],
-			null,
-			0,
-			off,
-			["ErrorAbsolute", "Permissive", "Prune", "Sparse"],
-		);
-		const ix = [...asBuilt, ...less];
+		const fewer = (list, off) =>
+			list.length === 0
+				? []
+				: MeshoptSimplifier.simplifyWithAttributes(
+						Uint32Array.from(list),
+						xyz,
+						3,
+						more,
+						6,
+						[LIGHT, LIGHT, MATERIAL, MATERIAL, SHAKE, SHAKE],
+						null,
+						0,
+						off,
+						["ErrorAbsolute", "Permissive", "Prune", "Sparse"],
+					)[0];
+		const ix = [...fewer(grows, off / GROW), ...fewer(rest, off)];
 		if (ix.length === 0) {
 			return ix;
 		}
@@ -330,13 +492,9 @@ for (const file of files) {
 	const counts = LEVELS.map(() => []);
 	for (const [l, off] of LEVELS.entries()) {
 		for (const [i, p] of pieces.entries()) {
-			const ix =
-				l === 0
-					? shorts[i]
-					: coarser(
-							p.tris.flatMap((k) => [all[k], all[k + 1], all[k + 2]]),
-							off,
-						);
+			p.finest ??= p.tris.flatMap((k) => [all[k], all[k + 1], all[k + 2]]);
+			const ix = l === 0 ? shorts[i] : coarser(p.finest, off, p.was);
+			p.was = ix;
 			for (const i of ix) {
 				index.push(i);
 			}
@@ -355,10 +513,14 @@ for (const file of files) {
 			made.push(finests[k + made.length]);
 		}
 		t.first = index.length;
+		let was = made.at(-1);
 		t.levels = LEVELS.map((off, l) => {
 			// (Past the last it was made in, fewer of that one's.)
 			const ix =
-				l < made.length ? made[l] : coarser(made.at(-1), t.many > 0 ? off : 0);
+				l < made.length
+					? made[l]
+					: coarser(made.at(-1), t.many > 0 ? off : 0, was);
+			was = l < made.length ? was : ix;
 			for (const i of ix) {
 				index.push(i);
 			}

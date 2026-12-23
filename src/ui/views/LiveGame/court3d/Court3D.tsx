@@ -16,6 +16,7 @@ import type { ReplayLooks } from "../../../../common/types.ts";
 import { weekdayName } from "../../../../common/calendarDates.ts";
 import LiveCourt from "../LiveCourt.tsx";
 import { PictureSpace } from "../../../components/pictureControls.tsx";
+import { arenaSoundOf } from "./sound/arena.ts";
 import { GameSound } from "./sound/engine.ts";
 import {
 	bankBytes,
@@ -1288,6 +1289,9 @@ const CourtHere = ({
 	const attNight: number | undefined = boxScore?.att;
 	const capacityNight: number | undefined = boxScore?.arena?.capacity;
 	const hypeNight: number | undefined = boxScore?.arena?.hype;
+	const buildingNight = gym
+		? undefined
+		: arenaNamed(boxScore?.arena, home)?.name;
 	useEffect(() => {
 		if (!soundOn) {
 			return;
@@ -1303,6 +1307,7 @@ const CourtHere = ({
 			ctx.destination,
 			{
 				...(gym ? { empty: true } : {}),
+				arena: buildingNight,
 				playoffs: playoffsNight,
 				full: houseFill({
 					att: attNight,
@@ -1327,6 +1332,7 @@ const CourtHere = ({
 				pack,
 				Math.random(),
 				gym ? "gym" : buildingOf(capacityNight, era),
+				arenaSoundOf(buildingNight),
 			);
 			if (!gone) {
 				const held = bankBytes(bank);

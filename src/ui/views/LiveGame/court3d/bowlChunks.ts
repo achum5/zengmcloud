@@ -40,10 +40,6 @@ export type BowlChunk = {
 	// front so many of them, so many of its indices and of its seats, and what
 	// is round those (as `box`).
 	rows?: { tri: number[]; seat: number[]; box: Float32Array[] };
-	// The way its seats face (radians: 0 to the right along the floor, a
-	// quarter turn toward the near side), and how far off it any of them is.
-	faces: number;
-	spread: number;
 };
 
 const keyOf = (x: number, y: number, z: number) => {
@@ -235,22 +231,6 @@ export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 			}
 			const tFrom = t0 + tAt[k]!;
 			const sFrom = s0 + sAt[k]!;
-			const angle = (s: number) => (bowl.seat[s * 4 + 3]! / 32767) * Math.PI;
-			let fx = 0;
-			let fy = 0;
-			for (let s = sFrom; s < sFrom + ns; s++) {
-				fx += Math.cos(angle(s));
-				fy += Math.sin(angle(s));
-			}
-			const faces = Math.atan2(fy, fx);
-			let spread = 0;
-			for (let s = sFrom; s < sFrom + ns; s++) {
-				const d = angle(s) - faces;
-				spread = Math.max(
-					spread,
-					Math.abs(Math.atan2(Math.sin(d), Math.cos(d))),
-				);
-			}
 			// What is round it: added to it, those of its triangles and seats
 			// from so many of them on.
 			const box = new Float32Array([
@@ -309,8 +289,6 @@ export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 				seat: [sFrom, ns],
 				near: side.near,
 				...(rows ? { rows } : {}),
-				faces,
-				spread,
 			});
 		}
 		t0 += side.tris.length;

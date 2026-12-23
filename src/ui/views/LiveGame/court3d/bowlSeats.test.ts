@@ -1,6 +1,12 @@
 import { assert, describe, test } from "vitest";
 import { type Bowl, parseBowl } from "./bowlData.ts";
-import { seatDrawn, seatParts } from "./bowlSeats.ts";
+import {
+	mixOf,
+	seatDrawn,
+	seatParts,
+	seatsAlong,
+	type SeatRun,
+} from "./bowlSeats.ts";
 import { MAIN_RIG, makeCamera } from "./camera.ts";
 
 // The bowl as bowl.py exports it.
@@ -24,38 +30,102 @@ describe("as much of each seat as can be seen", async () => {
 	const bowl = await load();
 	const model = bowl.seatModel!;
 	const parts = seatParts(model);
-
-	test("the seat's own triangles, all of them, the thickest seen first", () => {
-		assert.deepEqual(triangles(parts.index), triangles(model.index));
-		assert.isBelow(parts.thin.length, model.index.length / 3);
-		assert.deepEqual(
-			parts.thin,
-			[...parts.thin].sort((a, b) => b - a),
+	const all = (1 << parts.flats.length) - 1;
+	const drawn = (mix: number) =>
+		parts.index.subarray(parts.at[mix]!, parts.at[mix + 1]!);
+	// (Which way each of them looks: the front of its back, its pan.)
+	const looks = (d: readonly [number, number, number]) =>
+		parts.flats.reduce(
+			(bits, f, k) =>
+				(f.n[0] * d[0] + f.n[1] * d[1] + f.n[2] * d[2]) / Math.hypot(...f.n) >
+				0.95
+					? bits | (1 << k)
+					: bits,
+			0,
 		);
+	const front = looks([0, 1, 0]);
+	const rear = looks([0, -1, 0]);
+	const cam = makeCamera({ x: 47, y: 25, width: 50 }, 390, 293, MAIN_RIG);
+	const from = (x: number, y: number, z: number) => ({
+		...cam,
+		pos: { ...cam.pos, x, y, z },
+	});
+	const see = (ch: Bowl["chunks"][number], c: typeof cam, W = 780) =>
+		seatDrawn(parts, bowl, ...ch.seat, c, W);
+
+	test("each flat of it once, every mixture of them its own triangles", () => {
+		assert.strictEqual(parts.flats.length, model.index.length / 6);
+		assert.deepEqual(triangles(drawn(all)), triangles(model.index));
+		assert.strictEqual(drawn(0).length, 0);
+		for (let mix = 0; mix <= all; mix++) {
+			assert.deepEqual(
+				triangles(drawn(mix)),
+				parts.flats
+					.flatMap((f, k) =>
+						mix & (1 << k)
+							? f.tris.map((t) => [...model.index.subarray(t, t + 3)].join())
+							: [],
+					)
+					.sort(),
+			);
+			assert.strictEqual(mixOf(parts, mix), drawn(mix).length);
+		}
 	});
 
-	test("from behind, all but what faces the floor", () => {
-		const { index, thin } = parts.behind;
-		assert.strictEqual(index.length, thin.length * 3);
-		assert.isBelow(index.length, model.index.length);
-		const all = new Set(triangles(model.index));
-		assert.isTrue(triangles(index).every((t) => all.has(t)));
+	const far = bowl.chunks
+		.filter((ch) => !ch.near && ch.seat[1] > 0 && ch.box[4]! < 0)
+		.sort((a, b) => a.box[2]! - b.box[2]!);
+
+	test("across the floor the front of its back, never the rear of it", () => {
+		for (const ch of far) {
+			const mix = see(ch, cam);
+			assert.strictEqual(mix & front, front);
+			assert.strictEqual(mix & rear, 0);
+			assert.isBelow(mixOf(parts, mix), mixOf(parts, all));
+		}
 	});
 
-	test("across the floor its front, fewer further off; all of it from behind", () => {
-		const cam = makeCamera({ x: 47, y: 25, width: 50 }, 390, 293, MAIN_RIG);
-		const far = bowl.chunks
-			.filter((ch) => !ch.near && ch.seat[1] > 0 && ch.box[4]! < 0)
-			.sort((a, b) => a.box[2]! - b.box[2]!);
-		const front = seatDrawn(parts, far[0]!, cam, 780);
-		const back = seatDrawn(parts, far.at(-1)!, cam, 780);
-		assert.isAtMost(back, front);
-		assert.isAtMost(front, parts.thin.length * 3);
-		assert.isAbove(back, 0);
-		const behind = bowl.chunks.find((ch) => ch.near && ch.seat[1] > 0)!;
-		assert.strictEqual(
-			seatDrawn(parts, behind, { ...cam, pos: { x: 47, y: 400, z: 20 } }, 780),
-			parts.index.length,
+	test("from behind it the rear of its back, never the front of it", () => {
+		const ch = far[0]!;
+		const mix = see(ch, from((ch.box[0]! + ch.box[3]!) / 2, -120, 20));
+		assert.strictEqual(mix & rear, rear);
+		assert.strictEqual(mix & front, 0);
+	});
+
+	test("the pan from over it, not from level with it", () => {
+		const pan = looks([0, 0, 1]);
+		const ch = far[0]!;
+		const x = (ch.box[0]! + ch.box[3]!) / 2;
+		const flat = see(ch, from(x, 60, 6), 780);
+		const over = see(ch, from(x, 5, 60), 1500);
+		assert.strictEqual(over & pan, pan);
+		assert.notStrictEqual(flat & pan, pan);
+	});
+
+	test("fewer of them the smaller the picture, never none", () => {
+		for (const ch of far) {
+			let was = all;
+			for (const W of [3000, 1500, 780, 390, 100, 10]) {
+				const mix = see(ch, cam, W);
+				assert.isAbove(mix, 0);
+				assert.isAtMost(mixOf(parts, mix), mixOf(parts, was));
+				was = mix;
+			}
+		}
+	});
+
+	test("the next ones along in the same draw, where that is cheaper", () => {
+		const few = 1;
+		const runs: SeatRun[] = [];
+		seatsAlong(parts, runs, 0, 10, few);
+		seatsAlong(parts, runs, 10, 10, few | 2);
+		assert.deepEqual(runs, [{ at: 0, n: 20, mix: few | 2 }]);
+		// (Not next to them; far more of them.)
+		seatsAlong(parts, runs, 40, 10, few | 2);
+		seatsAlong(parts, runs, 50, 1000, few);
+		assert.deepEqual(
+			runs.map((r) => r.at),
+			[0, 40, 50],
 		);
 	});
 });
