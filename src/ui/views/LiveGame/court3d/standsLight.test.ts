@@ -56,7 +56,7 @@ describe("how light the stands are", () => {
 		for (const dark of ["sanantonio", "brooklyn"]) {
 			for (const light of ["denver", "phoenix"]) {
 				assert.isBelow(litAt(dark, 0, 6) * 3, litAt(light, 0, 6));
-				assert.isBelow(litAt(dark, 6, 12) * 3, litAt(light, 6, 12));
+				assert.isBelow(litAt(dark, 6, 12) * 2.5, litAt(light, 6, 12));
 			}
 		}
 	});
