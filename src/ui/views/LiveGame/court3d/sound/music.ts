@@ -11,11 +11,13 @@ import { stopAt, stopsOf } from "./stops.ts";
 // operations crew runs it. Loud in a timeout and between periods (and
 // through the warm-ups, and after a home win); a snatch of something in a
 // dead ball; and in live play, once a team is set up in the half court, a
-// beat under about half the possessions - the home team's to a groove, the
-// road team's to "DE-FENSE", late in a close one nearly every time - cut
-// the moment the shot goes up. (Of a broadcast's live play about a third
-// has the building's music under it.) Read off the timeline like everything
-// else (see crowd.ts); the same for the device and a film.
+// beat under most of the possessions - the home team's to a groove, the
+// road team's to "DE-FENSE", late in a close one every time - cut
+// the moment the shot goes up. (Of 13 broadcasts, 11 cities, none has less
+// than four in five of its five-second stretches of play with a beat, an organ
+// or a chant somewhere in it; most have it nearly all the time.) Read off the
+// timeline like everything else (see crowd.ts); the same for the device and a
+// film.
 
 export type MusicKind =
 	| "musicBreak"
@@ -84,18 +86,19 @@ const DEAD_LEVEL = 0.9;
 // A side set up in the half court this long after it got the ball: the beat
 // drops, and is cut this quickly when the shot goes up.
 const SET_UP: Record<"musicOffense" | "musicDefense", number> = {
-	musicOffense: 2500,
-	musicDefense: 3200,
+	musicOffense: 1800,
+	musicDefense: 2000,
 };
 const PLAY_UP = 120;
 const PLAY_CUT = 300;
 // Under so many of its possessions - the defense's more the tighter it is
 // late.
-const OFFENSE_SHARE = 0.55;
-const DEFENSE_SHARE = 0.55;
-const DEFENSE_SHARE_LATE = 0.4;
-// (Late, so many of those the crowd's own, nothing out of the speakers.)
-const CROWDS_OWN = 0.45;
+const OFFENSE_SHARE = 0.95;
+const DEFENSE_SHARE = 0.95;
+const DEFENSE_SHARE_LATE = 0.1;
+// (So many of those the crowd's own, nothing out of the speakers: more, late.)
+const CROWDS_OWN = 0.1;
+const CROWDS_OWN_LATE = 0.3;
 // The warm-ups, and after a home win.
 const WARMUP_LEVEL = 0.75;
 const WIN_AFTER = 2500;
@@ -288,8 +291,9 @@ type MusicPlan = {
 	// anything in them.
 	organ: boolean[];
 	plays: boolean[];
-	// Every shot in play, whosever.
+	// Every shot in play, whosever; and when each that missed came off.
 	shots: number[];
+	misses: number[];
 	homeWin?: number;
 	// Over all of it but a break's: in order, one at a time.
 	said: Said[];
@@ -324,6 +328,10 @@ const planOf = (tl: CourtTimeline, arena: ArenaSound): MusicPlan => {
 			return [s ? Math.max(a, s.b - DEAD_IN) : a, b];
 		});
 	const shots = crowd.flights.map((f) => f.t0).sort((a, b) => a - b);
+	const misses = crowd.flights
+		.filter((f) => !f.made)
+		.map((f) => f.t1)
+		.sort((a, b) => a - b);
 	const over = tl.beats.findLast((b) => b.type === "gameOver")?.actionStart;
 	const homeWin =
 		over !== undefined &&
@@ -337,6 +345,7 @@ const planOf = (tl: CourtTimeline, arena: ArenaSound): MusicPlan => {
 		organ: dead.map(([a]) => organs(a, arena)),
 		plays: dead.map(([a]) => plays(a, arena)),
 		shots,
+		misses,
 		homeWin,
 		said,
 	};
@@ -466,12 +475,14 @@ export const musicAt = (
 	if (side === undefined || got === undefined) {
 		return out;
 	}
-	// (Stopped, nothing; and from the ball back in, begun again.)
+	// (Stopped, nothing; and from the ball back in, begun again - as it is
+	// from a miss that came back to them.)
 	const stop = stopAt(tl, t);
 	if (stop && t < stop[1]) {
 		return out;
 	}
-	const since = Math.max(got, stop?.[1] ?? got);
+	const missed = plan.misses[lastAt(plan.misses, t)] ?? got;
+	const since = Math.max(got, stop?.[1] ?? got, missed);
 	const kind = side === HOME ? "musicOffense" : "musicDefense";
 	const late = tensionAt(tl, since);
 	const share =
@@ -491,7 +502,8 @@ export const musicAt = (
 		level *= smooth((t - s0.b) / PLAY_UP);
 	}
 	const own =
-		kind === "musicDefense" && late > 0 && hash01(since, 22) < CROWDS_OWN;
+		kind === "musicDefense" &&
+		hash01(since, 22) < CROWDS_OWN + CROWDS_OWN_LATE * late;
 	out[own ? "chantDefense" : kind] = level * (0.7 + 0.3 * late);
 	return out;
 };

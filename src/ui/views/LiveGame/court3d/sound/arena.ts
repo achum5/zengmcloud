@@ -45,8 +45,8 @@ const ANY: ArenaSound = {
 // (Horns run from about two tones under ours to a tone over it.)
 const HORN: readonly [number, number] = [0.8, 1.12];
 const PITCH: readonly [number, number] = [0.95, 1.05];
-const OFFENSE: readonly [number, number] = [0.6, 1.35];
-const DEFENSE: readonly [number, number] = [0.75, 1.3];
+const OFFENSE: readonly [number, number] = [0.8, 1.05];
+const DEFENSE: readonly [number, number] = [0.8, 1.05];
 const DEAD: readonly [number, number] = [0.4, 1.7];
 const STING: readonly [number, number] = [0.6, 1.3];
 // So many buildings have an organist: his, one dead ball in two; the rest
@@ -55,10 +55,11 @@ const ORGANISTS = 0.3;
 const ORGANIST_EVERY = 2;
 const LOUD: readonly [number, number] = [-1.5, 1.5];
 const RING: readonly [number, number] = [0.8, 1];
-// Of each kind of record, a building has so many of them (its share, and
-// never under the least).
+// Of each kind of record, a building has so many of them (its share, never
+// under the least nor over the most: what a device fetches in a game).
 const OWN_SHARE = 0.65;
 const OWN_LEAST = 3;
+const OWN_MOST = 5;
 const OWN_KINDS = new Set([
 	"musicBreak",
 	"musicDead",
@@ -96,7 +97,10 @@ export const arenaSoundOf = (name: string | undefined): ArenaSound => {
 			loud: at(8, LOUD),
 			ring: at(9, RING),
 			own: (slot, n) => {
-				const m = Math.max(OWN_LEAST, Math.round(n * OWN_SHARE));
+				const m = Math.min(
+					OWN_MOST,
+					Math.max(OWN_LEAST, Math.round(n * OWN_SHARE)),
+				);
 				if (!OWN_KINDS.has(slot) || m >= n) {
 					return undefined;
 				}

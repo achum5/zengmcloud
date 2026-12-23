@@ -16,6 +16,41 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1980,
+		date: "2026-12-23",
+		text: "3D games: the ball never hangs in the air between plays any more. At free throws, whistles, throw-ins, breaks, the opening tip and the final buzzer the ball is in somebody's hands, bouncing or rolling, and the referee turns to whoever is throwing it to him and catches it.",
+	},
+	{
+		n: 1979,
+		date: "2026-12-23",
+		text: "3D games: when play stops, a clip or a game you join late now shows every player doing exactly what everyone else saw him do. Players with low endurance are bent over their knees catching their breath sooner again.",
+	},
+	{
+		n: 1978,
+		date: "2026-12-23",
+		text: "3D games: defenders who start close to a jump shooter come out at him like NBA defenders too. They keep their speed all the way to the shot and run on past him more often, instead of pulling up in front of him. And while the pass is still on its way to an open shooter, the man guarding him no longer heads back early.",
+	},
+	{
+		n: 1977,
+		date: "2026-12-23",
+		text: "3D games: Utah plays in its own arena now, the real building the way it looks this season: steep black stands right down to the floor on all four sides, four terraces with glowing edges stacked over one end, lounges hung high over both sides, warm suites between two ribbon boards, and the new eight-sided scoreboard with the arena's name under it and a long screen over each corner of the stands. With the real Team Info file the building has its real name and sign.",
+	},
+	{
+		n: 1976,
+		date: "2026-12-23",
+		text: "3D games run lighter on phones. The page now does about a fifth less work on every frame, so there is more room before it stutters, and players move a touch smoother between frames. Something that could make Safari stop and wait in the middle of every frame is gone too.",
+	},
+	{
+		n: 1975,
+		date: "2026-12-23",
+		text: "3D games: players' hands and elbows move smoothly from one thing into the next now. Arms used to jump to a new spot in an instant, going up for a catch, letting go of the ball or squeezing past somebody. They carry on from where they were going, and a caught ball is brought down instead of blinking from over his head to his chest.",
+	},
+	{
+		n: 1974,
+		date: "2026-12-23",
+		text: "3D games: the sound was checked against 13 real NBA broadcasts, and it is wider now. The crowd and the floor spread out left to right the way they do on TV, where before most of it came from one spot in the middle. The arena plays something under most possessions, with seven new beats, and starts it up again after an offensive rebound. There is a low rumble of a full building under everything, and the floor no longer drops away so far at a whistle.",
+	},
+	{
 		n: 1973,
 		date: "2026-12-23",
 		text: "3D games: a player knocked to the floor stays where he fell instead of sliding back along it, players lined up for a free throw don't wander off across the lane while the shooter has the ball, and a player who stops for a split second or picks up a loose ball no longer snaps upright before he runs off.",

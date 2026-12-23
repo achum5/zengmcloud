@@ -78,6 +78,23 @@ const DESK_THRESHOLD = -19;
 const DESK_KNEE = 8;
 const DESK_RATIO = 4;
 const DESK_TRIM = 0.78;
+// AS WIDE AS A BROADCAST: its microphones are a court apart, one side's in the
+// left and the other's in the right, so the two are never the same sound -
+// alike by about 0.4 (13 broadcasts, 12-23: from not at all to 0.8), where a
+// floor recorded through one microphone is alike by 1, all of it a point
+// between the speakers. What is in the middle is put to the sides as well, a
+// little later (s) and up on one as much as it is down on the other: apart
+// in two ears, and out of a phone's one speaker exactly what it was. So much
+// of the crowd and the floor's life, and of what stands out on the floor (it
+// has its own place: see score.ts placeOf); none of the deep (Hz: a room's
+// rumble comes from nowhere); the later the higher or lower it is, turning
+// here (Hz), so that no one note of it is lost.
+const WIDE_CROWD = 0.42;
+const WIDE_LIFE = 0.6;
+const WIDE_FLOOR = 0.4;
+const WIDE_AFTER = 0.0113;
+const WIDE_FROM = 170;
+const WIDE_TURN = 900;
 // A sound this long (s) or longer lasts (see Heard): a dribble's or a
 // catch's is over as it lands, whatever the speed.
 const LASTS_FROM = 0.5;
@@ -187,6 +204,8 @@ export class GameSound {
 	private readonly out: GainNode;
 	private readonly master: GainNode;
 	private readonly desk: DynamicsCompressorNode | undefined;
+	// What of each goes to the sides (see WIDE_CROWD).
+	private readonly sides: GainNode | undefined;
 	private readonly floor: GainNode;
 	private readonly floorMics: DynamicsCompressorNode | undefined;
 	// (Out of them, as far up as they are.)
@@ -274,6 +293,7 @@ export class GameSound {
 		} else {
 			this.out.connect(this.master);
 		}
+		this.sides = this.apart();
 		this.hall = ctx.createGain();
 		this.hall.connect(this.out);
 		this.echoIn = ctx.createGain();
@@ -299,6 +319,7 @@ export class GameSound {
 			top = shelf;
 		}
 		this.up.connect(top);
+		this.aside(this.up, WIDE_FLOOR);
 		if (typeof ctx.createDynamicsCompressor === "function") {
 			const c = ctx.createDynamicsCompressor();
 			c.threshold.value = FLOOR_THRESHOLD;
@@ -315,11 +336,13 @@ export class GameSound {
 		this.life = ctx.createGain();
 		this.life.gain.value = MIX.court ?? 0.35;
 		this.life.connect(top);
+		this.aside(this.life, WIDE_LIFE);
 		this.court = new CrowdReels(ctx, [this.life], 0x1b56c4e9);
 		this.crowd = ctx.createGain();
 		this.tone = crowdTone(ctx);
 		this.crowd.connect(this.tone.into);
 		this.tone.out.connect(this.hall);
+		this.aside(this.tone.out, WIDE_CROWD);
 		this.bedGains = BEDS.map(() => {
 			const g = ctx.createGain();
 			g.gain.value = 0;
@@ -369,6 +392,50 @@ export class GameSound {
 			this.crowd.gain.value = 0;
 			this.music.gain.value = 0;
 			this.chant.gain.value = 0;
+		}
+	}
+
+	// The way to the sides: into it what is in the middle, out of it the same
+	// a little later, up on the left as much as down on the right.
+	private apart(): GainNode | undefined {
+		const ctx = this.ctx;
+		if (
+			typeof ctx.createDelay !== "function" ||
+			typeof ctx.createChannelMerger !== "function" ||
+			typeof ctx.createBiquadFilter !== "function"
+		) {
+			return undefined;
+		}
+		const into = ctx.createGain();
+		// (Both ears' as one.)
+		into.channelCount = 1;
+		into.channelCountMode = "explicit";
+		const later = ctx.createDelay(0.05);
+		later.delayTime.value = WIDE_AFTER;
+		const deep = ctx.createBiquadFilter();
+		deep.type = "highpass";
+		deep.frequency.value = WIDE_FROM;
+		const turn = ctx.createBiquadFilter();
+		turn.type = "allpass";
+		turn.frequency.value = WIDE_TURN;
+		const other = ctx.createGain();
+		other.gain.value = -1;
+		const both = ctx.createChannelMerger(2);
+		into.connect(later);
+		later.connect(deep);
+		deep.connect(turn);
+		turn.connect(both, 0, 0);
+		turn.connect(other);
+		other.connect(both, 0, 1);
+		both.connect(this.out);
+		return into;
+	}
+	private aside(from: AudioNode, much: number) {
+		if (this.sides) {
+			const g = this.ctx.createGain();
+			g.gain.value = much;
+			from.connect(g);
+			g.connect(this.sides);
 		}
 	}
 

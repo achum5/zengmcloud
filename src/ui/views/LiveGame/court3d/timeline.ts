@@ -12,6 +12,9 @@ export type Beat = {
 	preStart: number;
 	actionStart: number;
 	end: number;
+	// Game seconds played by then, since the tip (a game stored before there
+	// was one has none).
+	secs?: number;
 	// The horn of a reel, with lines cut out between the last play in it and
 	// the end of the game (see common/recapReel.ts).
 	cut?: true;
