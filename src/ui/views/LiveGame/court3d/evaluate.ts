@@ -306,6 +306,7 @@ import {
 	handsPick,
 	onBallHands,
 } from "./moves/onBall.ts";
+import { footAhead, slideStep, strideOwn } from "./moves/slides.ts";
 import { acrossOf, heelOver, leftBehind, toesUp } from "./moves/swing.ts";
 import {
 	type Stroll,
@@ -11492,17 +11493,31 @@ const doesAt = (
 };
 // (And how much of it with his hands on his man with the ball, over how he
 // has them - see onTheBall - or strolling, the ball dead.)
-const DOES_ON = 0.6;
+const DOES_ON = 1;
 const DOES_STROLL = 0.5;
+// (And his arms that much more of it going across or back, all of it from the
+// second of these on, feet a second: read off film ten times a second and one
+// man eased into the next, what a slide does to a man's hands comes out short.)
+const DOES_ACROSS = 0.35;
+const DOES_ACROSS_PACE = [1.5, 3.5] as const;
+const acrossHands = (vx: number, vy: number, c: number, s: number): number => {
+	const pace = Math.hypot(vx, vy);
+	const w = smooth01(
+		(pace - DOES_ACROSS_PACE[0]) / (DOES_ACROSS_PACE[1] - DOES_ACROSS_PACE[0]),
+	);
+	const ahead = w > 0 ? Math.max(0, (vx * c + vy * s) / pace) : 0;
+	return 1 + DOES_ACROSS * w * (1 - ahead * ahead);
+};
 const DOES_MORE = new Float32Array(SAYS.length);
 const doesMore = (
 	does: Float32Array,
 	says: Float32Array,
-	w: number,
-	arms: boolean,
+	arms: number,
+	trunk: number,
 ) => {
 	for (let k = 0; k < PIECE_LOW; k++) {
-		if (!arms || PIECE_ARMS[k]) {
+		const w = PIECE_ARMS[k] ? arms : trunk;
+		if (w > 0) {
 			const at = PIECE_AT[k]!;
 			says[at] = says[at]! + does[k]! * w;
 		}
@@ -11617,6 +11632,16 @@ const weighedAt = (
 		pace,
 		ax * ux + ay * uy,
 		ax * uy - ay * ux,
+	);
+	// (Across or back, that much more: see moves/slides.ts.)
+	const yaw = who.yaw(within(step.t0));
+	const [ahead, left] = offHim(ux, uy, Math.cos(yaw), Math.sin(yaw));
+	slideStep(
+		his.own,
+		i * WEIGHTS * 2,
+		pace,
+		ahead,
+		step.foot === 0 ? -left : left,
 	);
 	return i;
 };
@@ -11949,6 +11974,7 @@ export const goingAs = (
 	}
 	const says = BEAR_SAYS;
 	if (easy < 1) {
+		const hands = acrossHands(nowX, nowY, c, s);
 		tellHoop(
 			told,
 			endX(hereX < COURT_W / 2 ? 0 : 1) - hereX,
@@ -11963,7 +11989,7 @@ export const goingAs = (
 		);
 		DOES_MORE.fill(0);
 		if (does) {
-			doesMore(does, DOES_MORE, 1, false);
+			doesMore(does, DOES_MORE, hands, 1);
 			DOES_MORE[SAYS_AT.lean]! *= 1 - WAIT_HELD * slow;
 			DOES_MORE[SAYS_AT.hips]! *= 1 - WAIT_HELD * slow;
 		}
@@ -12007,7 +12033,7 @@ export const goingAs = (
 		if (on > 0) {
 			onTheBall(says, on);
 			if (does) {
-				doesMore(does, says, on * DOES_ON, true);
+				doesMore(does, says, on * DOES_ON * hands, 0);
 			}
 		}
 	}
@@ -12018,7 +12044,7 @@ export const goingAs = (
 			says[i] = easy < 1 ? says[i]! + (q - says[i]!) * easy : q;
 		}
 		if (does) {
-			doesMore(does, says, easy * DOES_STROLL, true);
+			doesMore(does, says, easy * DOES_STROLL, 0);
 		}
 	}
 	const q = pose({ plant: 0 });
@@ -12618,6 +12644,8 @@ const stepsIn = (
 			wide: (at) => poiseWide(poiseAt(tl, tr, at)),
 			guards: (at) => guardsHoop(tl, tr, at),
 			onBall: (at) => guardsBall(tl, tr, at),
+			ahead: (at) => footAhead(tr.pid, at),
+			uneven: (at) => strideOwn(tr.pid, at),
 			stroll: (at) => strollAt(tl, tr, at),
 			// (Set with the ball in his hands: his pivot foot.)
 			held: pivotHolds(tl, tr.pid, from, to),
