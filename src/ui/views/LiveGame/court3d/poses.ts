@@ -15840,24 +15840,43 @@ export const ANIMS = {
 				camera: 1,
 			}),
 	},
-	// Talking into a microphone held up at his chin, the other hand making
-	// the point.
+	// Talking into a microphone held up at his chin, his weight easy from
+	// leg to leg, the other hand coming up to make a point and back down.
 	mic: {
 		kind: "loop",
+		n: 6,
+		fps: 1.5,
+		pose: (i) => ({
+			...EASY_SWAY[[0, 1, 2, 3, 2, 1][i]!]!,
+			shN: 34,
+			elN: 104,
+			abN: -14,
+			wrN: 30,
+			shF: [10, 26, 18, 32, 14, 9][i]!,
+			elF: [24, 64, 46, 74, 34, 20][i]!,
+			abF: [9, 11, 9, 13, 9, 9][i]!,
+			lean: 3,
+			nod: [0, 3, -2, 2, 0, -1][i]!,
+		}),
+	},
+	// Listening to whoever he is on the air with, his microphone down in
+	// front of his chest, nodding along.
+	micLow: {
+		kind: "loop",
 		n: 4,
-		fps: 1.8,
-		pose: (i) =>
-			pose({
-				shN: 34,
-				elN: 104,
-				abN: -14,
-				wrN: 30,
-				shF: [10, 26, 16, 32][i]!,
-				elF: [24, 58, 36, 70][i]!,
-				abF: 6,
-				lean: 3,
-				wide: 0.25,
-			}),
+		fps: 0.9,
+		pose: (i) => ({
+			...EASY_SWAY[i]!,
+			shN: [16, 18, 16, 14][i]!,
+			elN: [92, 94, 92, 90][i]!,
+			abN: -10,
+			wrN: 18,
+			shF: [7, 9, 6, 8][i]!,
+			elF: [16, 20, 14, 18][i]!,
+			abF: 9,
+			lean: 2,
+			nod: [0, 5, 1, 4][i]!,
+		}),
 	},
 	// ---- ON THE BENCH (see benchLife.ts and the ways of sitting above) ----
 	// Watching, each his own way.

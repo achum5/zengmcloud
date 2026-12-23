@@ -97,7 +97,7 @@ const Face = ({ pid }: { pid: number }) => {
 	const { lid } = useLocal(["lid"]);
 	const face = usePlayerFace(pid, undefined, lid);
 	return (
-		<div className="atr-face lift-part">
+		<div className="atr-face lift-pic">
 			{face && (face.face || face.imgURL) ? (
 				<PlayerPicture
 					face={face.face}
@@ -136,7 +136,7 @@ const Rung = ({
 			<Face pid={row.pid} />
 			<div className="atr-rung-main">
 				<a className="atr-rung-name lift-name" href={playerUrl(row.pid)}>
-					<span className="lift-part">{row.name}</span>
+					{row.name}
 				</a>
 				<div className="atr-rung-sub">
 					{team ? `${team} · ` : null}

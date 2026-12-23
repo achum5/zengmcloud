@@ -6,6 +6,8 @@ import { toWorker } from "../../../util/toWorker.ts";
 import { makeCamera, MAIN_RIG, project } from "./camera.ts";
 import { bodyPoint, type PlayerState, poseOf } from "./evaluate.ts";
 import type { Pt3 } from "./geometry.ts";
+import { faceInGear } from "./courtFace.ts";
+import { type OnFace, onFaceOf } from "./faceLayers.ts";
 import type { HeadSprite } from "./faces.ts";
 import { headColors, loadHead, profileOf } from "./faces.ts";
 import {
@@ -47,8 +49,9 @@ import {
 // legs or his shoes.
 export type GearView = "full" | "upper" | "lower" | "feet";
 
-// What he has on, his own and picked together, and how long his shorts are.
-export type Worn = { gear: Gear; hem: number };
+// What he has on, his own and picked together - on his face too - and how long
+// his shorts are.
+export type Worn = { gear: Gear; hem: number; onFace?: OnFace };
 
 // FRAMED ON HIS POSE. A view shows points of him (each with the room round
 // it, feet: a head, a hand, a shoe), and keeps them in the picture whichever
@@ -250,7 +253,7 @@ const kitArtOfUrl = async (url: string): Promise<KitArt | undefined> => {
 // or starts his turning.
 const GearPreview = ({
 	pid,
-	face,
+	face: his,
 	picks,
 	realShoe,
 	real,
@@ -300,6 +303,13 @@ const GearPreview = ({
 }) => {
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const lefty = leftyOf(pid, picks?.hand ?? real?.hand);
+	// (His face with what he plays in on it.)
+	const face = useMemo(
+		() =>
+			his && faceInGear(pid, his, { gear: picks, realGear: real, age, season }),
+		[pid, his, picks, real, age, season],
+	);
+	const onFace = face && onFaceOf(face);
 
 	// Which way he faces, kept through every change to what he wears; whether
 	// he is turning by himself; a drag under way; and the drawing woken for a
@@ -464,9 +474,9 @@ const GearPreview = ({
 	const { gear, hem } = look;
 	useEffect(() => {
 		if (gear && hem !== undefined) {
-			onWorn?.({ gear, hem });
+			onWorn?.({ gear, hem, ...(onFace ? { onFace } : {}) });
 		}
-	}, [gear, hem, onWorn]);
+	}, [gear, hem, onFace, onWorn]);
 
 	const body = useMemo(
 		() => bodyOf(hgt, weight, mesh === "ok" ? MESH_BUILD : undefined),
