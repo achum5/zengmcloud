@@ -16,6 +16,107 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2052,
+		date: "2026-12-23",
+		text: "College games in 3D have another new building: George Washington's Smith Center, four stands in a white hall under a low ribbed ceiling, with rows stacked over both baskets and four screens in a black hood over center court. With the Team Info file (press Apply Team Info again), George Washington plays in it in navy and gold. Other schools whose arenas hold fewer than about 5,500 play in a plain version of it or of St. Bonaventure's.",
+	},
+	{
+		n: 2051,
+		date: "2026-12-23",
+		text: "3D players show real emotion on their faces: smiles, laughs, shouts, winces, nerves and tears, each measured on real NBA players' faces. A feeling builds and fades instead of switching on and off, and no two players take it quite the same way. You'll see it on draft night, at the podium, in the locker room, and in games after big shots, dunks, misses and fouls.",
+	},
+	{
+		n: 2050,
+		date: "2026-12-23",
+		text: "College games in 3D have another new building: St. Bonaventure's Reilly Center, a small, low gym with red seats down both sides, blue bleachers pulled out to the floor, open steel overhead and two big screens leaning back to back over center court. With the Team Info file (press Apply Team Info again), St. Bonaventure plays in it in its own colors. Other schools whose arenas hold fewer than about 5,500 play in a plain version of it.",
+	},
+	{
+		n: 2049,
+		date: "2026-12-23",
+		text: "3D games: players turn round like real ones. Coming out of a screen, a box-out or a pass, a man used to whip his whole body round in a third of a second; now he comes round a step at a time, as NBA players do on film, and he is already square as he gets to a screen.",
+	},
+	{
+		n: 2048,
+		date: "2026-12-23",
+		text: "3D games: after a basket, the player taking the ball out is relaxed about it now. He walks or jogs straight out with the ball at his waist or chest, turns around as he steps over the baseline and throws it in, instead of holding it up over his head. How fast he goes and how high he carries it come from 1,154 real NBA inbounds.",
+	},
+	{
+		n: 2047,
+		date: "2026-12-23",
+		text: "3D games: pick and rolls move more like the NBA's. Ball handlers come into a screen quicker, a player coming for a handoff runs to it at full speed instead of drifting over, and a shooter hurrying to his spot no longer slides there faster than anyone can run.",
+	},
+	{
+		n: 2046,
+		date: "2026-12-23",
+		text: "Coaching a college is a full career now. The coaching carousel shows every open job with how interested it is in you: take the sure offer, or apply for up to three bigger ones and hope. Some of your players and recruits can follow you to the new school. Your dashboard shows what the athletic director wants this season and how safe your job is. Recruiting and the transfer portal keep your whole list in one table with where you stand, your odds, your offer and your priority, beside next season's roster. Coach History lists your recruiting classes and who you sent to the draft.",
+	},
+	{
+		n: 2045,
+		date: "2026-12-23",
+		text: "Free throws in 3D games: the referees are in their places before the shooter gets the ball, and stand still while he shoots. They no longer walk across the floor right behind him.",
+	},
+	{
+		n: 2044,
+		date: "2026-12-23",
+		text: "3D games run steadier: far fewer short stops of the picture in the middle of a play. It looks the same as before.",
+	},
+	{
+		n: 2043,
+		date: "2026-12-23",
+		text: "3D games open more like a real broadcast: two announcers talk with microphones on the floor while the teams warm up, and each team's star gets a close-up, then a full-screen card with his numbers and where they rank in the league, with team-colored wipes in between.",
+	},
+	{
+		n: 2042,
+		date: "2026-12-23",
+		text: "College: a new 3D arena, built like Eastern Washington's Reese Court, with two decks on each side, balconies and scoreboards on the end walls, and a ceiling that drops over the stands. Eastern Washington plays there in its own colors, and other small schools get a gray one. In every arena, scoreboards on the end walls now stay in the picture from high cameras.",
+	},
+	{
+		n: 2041,
+		date: "2026-12-23",
+		text: "Several live 3D games at once on a computer look sharper: the small pictures are drawn with up to four times the detail, so faces, jerseys and numbers are clear instead of speckled.",
+	},
+	{
+		n: 2040,
+		date: "2026-12-23",
+		text: "3D players' gear looks like what NBA players really wear: arm sleeves that stop at the middle of the biceps, terrycloth wristbands, padded knee sleeves, hinged braces, ribbed socks, snug undershirts, knit shoes, and real headbands, goggles and face masks in place of ones drawn on. A face mask and goggles can be picked for a player under Gear, and players who wear glasses play in goggles.",
+	},
+	{
+		n: 2039,
+		date: "2026-12-23",
+		text: "3D games: players moving slowly step like real ones. A longer step takes longer, as NBA players' do on film, where a foot used to be snatched into place, walking, turning on the spot or pulling up.",
+	},
+	{
+		n: 2038,
+		date: "2026-12-23",
+		text: "Every NBA team's current home and away uniform in 3D games is redrawn to match the real one: side stripes, waistbands, hems, collars, team names, the real shape and place of the numbers front and back, and the league's logo at the back of the neck. Phoenix's sunburst and Washington's bands are the ones they really wear.",
+	},
+	{
+		n: 2037,
+		date: "2026-12-23",
+		text: "The menus along the top (NBA, Team, Players and the rest) now go away as soon as the window is too narrow for them, instead of squeezing out the date and the season. They're all in the side menu.",
+	},
+	{
+		n: 2036,
+		date: "2026-12-23",
+		text: "Watching several live 3D games at once on a computer: each game now runs on its own, so they no longer hold each other up and stutter together. If your computer can't keep every game at 60 frames a second, a game settles at an even 30 until it can. This is for Chrome and Edge on a computer; phones are as they were.",
+	},
+	{
+		n: 2035,
+		date: "2026-12-23",
+		text: "Point at a team, a player or a game card and it now comes slightly off the screen toward you: a touch bigger where it is, with a soft shadow under it. It no longer slides up the page.",
+	},
+	{
+		n: 2034,
+		date: "2026-12-23",
+		text: "Today's Daily Schedule keeps to its own level's live games: with college on, only college games play at the top and are in the list, and on the pro side only pro games.",
+	},
+	{
+		n: 2033,
+		date: "2026-12-23",
+		text: "3D faces: new expressions (taken back out).",
+		quiet: true,
+	},
+	{
 		n: 2032,
 		date: "2026-12-23",
 		text: "3D games: when a player goes from one way of moving into another, a slide into a backpedal or a contest into a run, his feet step over at a real pace. A foot used to flick across in a blink about twenty times a game.",

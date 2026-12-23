@@ -6,6 +6,7 @@ import {
 	type GearShoe,
 	type PlayerGear,
 	type KneeStyle,
+	type MaskKind,
 	type TeamGear,
 	type TightsLength,
 	type WristWidth,
@@ -44,6 +45,7 @@ import {
 } from "./gearEra.ts";
 import { leftyOf } from "./lefty.ts";
 import { shoeArtOf, type ShoeArt } from "./shoeArt.ts";
+import { KNIT_FROM } from "./shoeLook.ts";
 import { SHORTS_HEM, shortsHemOf } from "./shortsEra.ts";
 import { neckOf } from "./neck.ts";
 import { skeleton, type Body, type Pose, type V3 } from "./poses.ts";
@@ -102,8 +104,10 @@ export type Gear = {
 	knee?: { legs: "R" | "L" | "RL"; color: string; style?: KneeStyle };
 	shoe: string;
 	sole: string;
-	// The stripe down the side of his shoes.
+	// The wing up the side of his shoes; and them leather, not knit (see
+	// shoeLook.ts).
 	accent?: string;
+	leather?: true;
 	// A real shoe's picture over them, once it is in (see shoeArt.ts).
 	shoeArt?: ShoeArt;
 	// Their cut: low under his ankle bone, mid at it (the one the body is
@@ -123,12 +127,12 @@ export type Gear = {
 	tee?: string;
 	// Worn for an injury (see hurtGear below): a pad on his elbow, tape round
 	// fingers of a hand (which: see tapeFingers), a brace on his ankle over
-	// the sock, a clear mask over a broken nose, goggles (the last two not
-	// yet drawn).
+	// the sock, a mask over a broken nose, goggles (these two on his head:
+	// see courtFace.ts, headWear.ts).
 	elbow?: { arms: "R" | "L" | "RL"; color: string };
 	tape?: { hands: "R" | "L" | "RL"; fingers: number; color?: string };
 	ankle?: { legs: "R" | "L" | "RL"; color: string };
-	mask?: true;
+	mask?: MaskKind;
 	goggles?: true;
 };
 
@@ -2023,10 +2027,20 @@ export const gearFor = (
 	const lefty = leftyOf(pid, picks?.hand ?? real?.hand);
 	const [auto, own] = autoGear(pid, kit, season, hurt, age, lefty);
 	const his = real
-		? pickedGear(auto, pid, kit, colors, real, shoePick(real, road), own, lefty)
+		? pickedGear(
+				auto,
+				pid,
+				kit,
+				colors,
+				real,
+				shoePick(real, road),
+				own,
+				lefty,
+				season,
+			)
 		: auto;
 	const gear = picks
-		? pickedGear(his, pid, kit, colors, picks, shoe, own, lefty)
+		? pickedGear(his, pid, kit, colors, picks, shoe, own, lefty, season)
 		: his;
 	if (!shoe && realShoe !== undefined) {
 		const art = shoeArtOf(realShoe);
@@ -2095,6 +2109,14 @@ const NEXT_SEASON = 0.7;
 // Of those who ever wore goggles for an eye, the ones who kept them on for
 // good.
 const GOGGLES_KEPT = 0.2;
+
+// A mask is clear, or black: carbon, some of them since about 2012.
+const BLACK_MASKS = { from: 2012, share: 0.4 };
+export const maskOf = (pid: number, season: number | undefined): MaskKind =>
+	(season ?? BLACK_MASKS.from) >= BLACK_MASKS.from &&
+	gearTrait(pid, "mask") < BLACK_MASKS.share
+		? "black"
+		: "clear";
 
 type Sides = "R" | "L" | "RL";
 const withSide = (had: Sides | undefined, side: "R" | "L"): Sides =>
@@ -2234,6 +2256,10 @@ const autoGear = (
 	// A T-shirt under his jersey: white, or the color of the team's gear.
 	if (gearHabit(pid, "tee", s) < gearShare("tee", s)) {
 		gear.tee = s >= TEAM_GEAR_FROM ? teamGear() : WHITE;
+	}
+
+	if (s < KNIT_FROM) {
+		gear.leather = true;
 	}
 
 	// HIS SHOES - unless his team has its own, worn by everybody.
@@ -2466,7 +2492,7 @@ const autoGear = (
 				}
 				break;
 			case "nose":
-				gear.mask = true;
+				gear.mask = maskOf(pid, s);
 				break;
 			case "eye":
 				gear.goggles = true;
@@ -2528,6 +2554,7 @@ const pickedGear = (
 	// The color of his own gear, for a piece picked with none.
 	own: () => string,
 	lefty: boolean,
+	season: number | undefined,
 ): Gear => {
 	// (No colors of the team's to go by: the uniform's own.)
 	const team = colors ?? ([kit.trim, kit.number, kit.numberEdge] as const);
@@ -2648,12 +2675,15 @@ const pickedGear = (
 	} else if (picks.ankle) {
 		gear.ankle = { legs: picks.ankle.legs, color: hex(picks.ankle.color) };
 	}
-	for (const key of ["mask", "goggles"] as const) {
-		if (picks[key] === true) {
-			gear[key] = true;
-		} else if (picks[key] === false) {
-			delete gear[key];
-		}
+	if (picks.goggles === true) {
+		gear.goggles = true;
+	} else if (picks.goggles === false) {
+		delete gear.goggles;
+	}
+	if (picks.mask === false) {
+		delete gear.mask;
+	} else if (picks.mask) {
+		gear.mask = picks.mask === true ? maskOf(pid, season) : picks.mask;
 	}
 	if (shoe) {
 		gear.shoe = hex(shoe.color);

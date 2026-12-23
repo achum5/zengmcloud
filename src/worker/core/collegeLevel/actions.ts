@@ -2,6 +2,7 @@ import { idb } from "../../db/index.ts";
 import { portalRules, startPortalListMidway } from "./portal.ts";
 import { schoolRecruitAction, type SchoolRecruitAction } from "./recruiting.ts";
 import { openStayFor } from "./stay.ts";
+import { bringPlayersAlong } from "./coachMove.ts";
 import { afterCoachMove, coachMoveError, lastCoachedSid } from "./carousel.ts";
 import { g } from "../../util/index.ts";
 
@@ -26,6 +27,13 @@ export const collegeBoardAction = async (action: SchoolRecruitAction) => {
 			return result;
 		}
 		await afterCoachMove(prevSid, action.sid, returning);
+		if (
+			prevSid !== undefined &&
+			action.sid !== undefined &&
+			prevSid !== action.sid
+		) {
+			await bringPlayersAlong(prevSid, action.sid);
+		}
 		if (action.sid !== undefined) {
 			await openStayFor(action.sid);
 			await startPortalListMidway(action.sid);

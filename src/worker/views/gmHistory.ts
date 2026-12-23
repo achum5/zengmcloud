@@ -14,7 +14,35 @@ import { defineView } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { schoolTid } from "../../common/college.ts";
 import { userSidIn } from "../core/collegeLevel/userSidHistory.ts";
-import { firstCollegeSeason } from "../core/collegeLevel/read.ts";
+import {
+	firstCollegeSeason,
+	getSchoolSeason,
+} from "../core/collegeLevel/read.ts";
+
+// The recruiting classes this device's user signed as a coach, latest first. A
+// season's class signs once it's over: with the school he coaches the next.
+const signedClasses = async () => {
+	const classes = [];
+	for (
+		let season = g.get("season");
+		season >= firstCollegeSeason() - 1;
+		season--
+	) {
+		const sid = userSidIn(season + 1);
+		const ss =
+			sid === undefined ? undefined : await getSchoolSeason(sid, season);
+		if (ss?.signed) {
+			classes.push({
+				season,
+				tid: ss.tid,
+				abbrev: ss.abbrev,
+				region: ss.region,
+				...ss.signed,
+			});
+		}
+	}
+	return classes;
+};
 
 export default defineView({
 	id: "gmHistory",
@@ -152,6 +180,7 @@ export default defineView({
 
 			return {
 				...teamHistory,
+				classes: college ? await signedClasses() : [],
 				players: addFirstNameShort(players),
 				stats: historyStats,
 				teamHistories,

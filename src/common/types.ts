@@ -2133,8 +2133,14 @@ export type DistributiveOmit<T, K extends keyof T> = T extends any
 export type CollegeCarousel = {
 	season: number;
 	sid: number;
+	// The schools that would hire him today.
 	offers: number[];
 	fired?: boolean;
+	// This offseason's open jobs and each one's interest in him (0-1): the
+	// odds it hires him if he applies.
+	openings?: { sid: number; interest: number }[];
+	// The ones he's applied for, decided once the pro playoffs are over.
+	applied?: number[];
 };
 
 export type OwnerMood = {
@@ -3847,8 +3853,9 @@ type PlayerFormatOptionValue<
 	Key extends keyof PlayerFormatOptions,
 	Default,
 > = Key extends keyof Options
-	? | Exclude<Options[Key], undefined>
-		| (undefined extends Options[Key] ? Default : never)
+	?
+			| Exclude<Options[Key], undefined>
+			| (undefined extends Options[Key] ? Default : never)
 	: Default;
 
 type PlayerFilteredWithSeasonType<

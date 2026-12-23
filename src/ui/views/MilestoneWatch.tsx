@@ -62,7 +62,7 @@ const Avatar = ({ pid, season }: { pid: number; season: number }) => {
 	const { lid } = useLocal(["lid"]);
 	const face = usePlayerFace(pid, season, lid);
 	return (
-		<div className="mw-avatar lift-part">
+		<div className="mw-avatar lift-pic">
 			{face && (face.face || face.imgURL) ? (
 				<PlayerPicture
 					face={face.face}
@@ -145,7 +145,7 @@ const PlayerCell = ({
 		<Avatar pid={pid} season={season} />
 		<div className="mw-player-text">
 			<a className="mw-name lift-name" href={playerUrl(pid)}>
-				<span className="lift-part">{name}</span>
+				{name}
 			</a>
 			<TeamTag tid={tid} season={season} />
 		</div>
@@ -322,7 +322,7 @@ const Ladder = ({
 						<Avatar pid={r.pid} season={season} />
 						<div className="mw-rung-main">
 							<a className="mw-name lift-name" href={playerUrl(r.pid)}>
-								<span className="lift-part">{r.name}</span>
+								{r.name}
 							</a>
 							{r.row ? (
 								<div className="mw-rung-sub">

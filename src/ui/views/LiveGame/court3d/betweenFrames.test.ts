@@ -1,6 +1,7 @@
 import { afterEach, assert, describe, test, vi } from "vitest";
 import {
 	betweenFrames,
+	dueNow,
 	frameDrawn,
 	nextFrameAt,
 	screenFrame,
@@ -272,6 +273,60 @@ describe("betweenFrames", () => {
 			await new Promise((resolve) => setTimeout(resolve, 0));
 		}
 	});
+	test("what has to be done in time goes a share a turn, none of it late", () => {
+		// (Eleven pieces wanted within four turns: three, three, three, two.)
+		let left = Array.from({ length: 11 }, () => 4);
+		const went: number[] = [];
+		for (let turn = 1; turn <= 4; turn++) {
+			const n = dueNow(left, turn);
+			went.push(n);
+			left = left.slice(n);
+		}
+		assert.deepEqual(went, [3, 3, 3, 2]);
+		// (Some of an earlier lot still there: those first.)
+		assert.strictEqual(dueNow([5, 5, 8, 8, 8, 8], 5), 2);
+		assert.strictEqual(dueNow([], 5), 0);
+		assert.strictEqual(dueNow([3, 3], 5), 2);
+	});
+
+	test("and goes with no time left after a frame for any of it", async () => {
+		let clock = 0;
+		vi.spyOn(performance, "now").mockImplementation(() => clock);
+		let waiting: ((t: number) => void)[] = [];
+		vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => {
+			waiting.push(cb);
+			return 0;
+		});
+		const went: number[] = [];
+		let frame = 0;
+		const ask = betweenFrames();
+		for (let k = 0; k < 8; k++) {
+			ask(
+				() => {
+					clock += 1;
+					went.push(frame);
+				},
+				undefined,
+				4,
+			);
+		}
+		for (; frame < 4; frame++) {
+			const at = 10_000 + (frame * 1000) / 60;
+			clock = at;
+			screenFrame(at);
+			frameDrawn(at, 1000 / 60);
+			// (The game's own frame, all there is and more.)
+			clock += 17;
+			const now = waiting;
+			waiting = [];
+			for (const cb of now) {
+				cb(at);
+			}
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		}
+		assert.deepEqual(went, [0, 0, 1, 1, 2, 2, 3, 3]);
+	});
+
 	test("a piece that fails stops nothing waiting behind it", async () => {
 		vi.stubGlobal("requestAnimationFrame", undefined);
 		const said = vi.spyOn(console, "error").mockImplementation(() => {});

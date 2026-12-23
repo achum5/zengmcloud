@@ -136,20 +136,26 @@ describe("the ball in his hands", () => {
 	}, 900_000);
 
 	test("a loose ball drops from the hand the pass reached", () => {
-		const { tl } = compile("b", 50);
+		// (Not every game has one: the first that does.)
 		let contacts = 0;
-		for (const [i, seg] of tl.ball.entries()) {
-			const prev = tl.ball[i - 1];
-			if (
-				seg.kind === "bounce" &&
-				prev?.kind === "fly" &&
-				"pid" in prev.to &&
-				prev.t1 === seg.t0
-			) {
-				const before = evalBall(tl, seg.t0 - 0.01, () => body);
-				const after = evalBall(tl, seg.t0 + 0.01, () => body);
-				assert.isBelow(gap(before, after), 0.01);
-				contacts++;
+		for (const game of ["b", "c", "d", "e", "f", "g"]) {
+			if (contacts > 0) {
+				break;
+			}
+			const { tl } = compile(game, 50);
+			for (const [i, seg] of tl.ball.entries()) {
+				const prev = tl.ball[i - 1];
+				if (
+					seg.kind === "bounce" &&
+					prev?.kind === "fly" &&
+					"pid" in prev.to &&
+					prev.t1 === seg.t0
+				) {
+					const before = evalBall(tl, seg.t0 - 0.01, () => body);
+					const after = evalBall(tl, seg.t0 + 0.01, () => body);
+					assert.isBelow(gap(before, after), 0.01);
+					contacts++;
+				}
 			}
 		}
 		assert.isAbove(contacts, 0);

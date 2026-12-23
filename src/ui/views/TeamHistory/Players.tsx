@@ -103,6 +103,9 @@ const Players = ({
 		});
 	};
 
+	// A school's: who made it to the pros.
+	const showDrafted =
+		isSchoolTid(tid) || players.some((p) => p.drafted !== undefined);
 	const cols = getCols(
 		[
 			"Name",
@@ -110,6 +113,7 @@ const Players = ({
 			...stats.map((stat) => `stat:${stat}`),
 			"Titles",
 			"Last Season",
+			...(showDrafted ? ["Drafted"] : []),
 			"Actions",
 		],
 		{
@@ -119,6 +123,12 @@ const Players = ({
 			},
 			Titles: {
 				titleReact: <span className="ring" />,
+			},
+			Drafted: {
+				align: "right",
+				desc: "Draft year and pick",
+				sortSequence: ["asc", "desc"],
+				sortType: "number",
 			},
 		},
 	);
@@ -169,6 +179,16 @@ const Players = ({
 				...stats.map((stat) => helpers.roundStat(p.careerStats[stat], stat)),
 				p.numRings,
 				p.lastYr,
+				...(showDrafted
+					? [
+							p.drafted
+								? {
+										value: `${p.drafted.year} (${p.drafted.round}-${p.drafted.pick})`,
+										sortValue: 100 * p.drafted.round + p.drafted.pick,
+									}
+								: null,
+						]
+					: []),
 				...(includeRetireJerseyButton
 					? [
 							// d-inline-grid stuff is from https://x.com/wesbos/status/1834242925401694490

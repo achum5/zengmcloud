@@ -6,6 +6,7 @@
 // ahead (where the game is staged) and kept as keys - read back at any
 // moment by time alone, nothing carried from one frame to the next.
 
+import { pow } from "../sameMath.ts";
 import { J, jointsAt, type Move } from "./library.ts";
 import {
 	AT_HIPS_V,
@@ -103,8 +104,8 @@ export const play = (
 	let oy = 0;
 	let oa = 0;
 	const keep = {
-		at: 0.5 ** (1 / KEY_HZ / HALF.at),
-		yaw: 0.5 ** (1 / KEY_HZ / HALF.yaw),
+		at: pow(0.5, 1 / KEY_HZ / HALF.at),
+		yaw: pow(0.5, 1 / KEY_HZ / HALF.yaw),
 	};
 	const goOf = (j: number) => {
 		const now = at(j);

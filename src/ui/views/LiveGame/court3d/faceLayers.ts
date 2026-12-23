@@ -4,6 +4,7 @@ import { beardOf } from "./beard3d.ts";
 import { facePartsOf, undrawnOf } from "./faceParts.ts";
 import { irisOf } from "./faceReal.ts";
 import { faceSvgString } from "./faceSvg.ts";
+import { strapsOf, type HeadWorn } from "./headWear.ts";
 import { cutOf, grownOf } from "./hairGrown.ts";
 import { CARD_FILES } from "./hairCards.ts";
 import {
@@ -897,6 +898,43 @@ export const headColors = (
 	};
 };
 
+// WHAT HE WEARS ON HIS HEAD, as his face has it: a headband in his team's
+// first color, all of it as today's are; glasses - goggles on a strap, on a
+// player (`worn`: see courtFace.ts); a mask, clear or black.
+export type OnFace = "goggles" | "clear" | "black";
+export const onFaceOf = (face: FaceConfig): OnFace | undefined =>
+	(face.glasses as { worn?: OnFace } | undefined)?.worn;
+export const wornOnHead = (
+	face: FaceConfig,
+	colors: [string, string, string] | undefined,
+): HeadWorn | undefined => {
+	const acc = face.accessories?.id;
+	const id = face.glasses?.id ?? "none";
+	const how = onFaceOf(face);
+	const worn: HeadWorn = {
+		...(BANDS.has(acc) && {
+			band: {
+				high: acc === "headband-high",
+				color: bytes(colors?.[0], face.teamColors?.[0] ?? "#ffffff"),
+			},
+		}),
+		...(id === "facemask"
+			? { mask: { clear: how !== "black" } }
+			: id !== "none" && {
+					eyes: {
+						kind:
+							how === "goggles"
+								? "goggles"
+								: id.startsWith("glasses2")
+									? "half"
+									: "full",
+						frame: id.endsWith("secondary") ? [196, 199, 204] : [28, 28, 31],
+					},
+				}),
+	};
+	return worn.band || worn.eyes || worn.mask ? worn : undefined;
+};
+
 // HIS HEAD WITH DEPTH, ASKED FOR: his face and his team's colors; a cap on
 // (as worn - see cap.ts); his hair drawn elsewhere, his head bald (see
 // faces.ts headHair); his hair real hair grown out of his head (see
@@ -929,26 +967,25 @@ export const headPlan = async ({
 	sculpt,
 	small,
 }: HeadAsk): Promise<HeadPlan> => {
-	// (Nor his headband: drawn with his hair, round it.)
+	// (What he wears on his head not drawn on it: a headband, goggles, a
+	// mask - see headWear.ts.)
+	const worn = drawnHead || bare ? wornOnHead(face, colors) : undefined;
 	// (Nor hair cut to a shade: faces.js draws no hair of it, a shadow on his
 	// scalp - see stubble.ts.)
 	const shade = drawnHead && grow && !bare && !!hairStyle(face.hair?.id).thin;
-	const drawn: FaceConfig = shade
-		? {
-				...face,
-				hair: { ...face.hair, id: "bald" },
-				hairBg: { ...face.hairBg, id: "none" },
-			}
-		: bare
-			? {
-					...face,
-					hair: { ...face.hair, id: "bald" },
-					hairBg: { ...face.hairBg, id: "none" },
-					...(BANDS.has(face.accessories?.id)
-						? { accessories: { ...face.accessories, id: "none" } }
-						: {}),
-				}
-			: face;
+	const drawn: FaceConfig = {
+		...face,
+		...((bare || shade) && {
+			hair: { ...face.hair, id: "bald" },
+			hairBg: { ...face.hairBg, id: "none" },
+		}),
+		...(worn?.band && { accessories: { ...face.accessories, id: "none" } }),
+		...(drawnHead &&
+			(worn?.eyes || worn?.mask) && {
+				glasses: { ...face.glasses, id: "none" },
+			}),
+	};
+	const straps = strapsOf(worn);
 	// (No cap off the court: as drawn - see overridesOf.)
 	const parts = drawnHead
 		? facePartsOf(
@@ -1026,6 +1063,9 @@ export const headPlan = async ({
 				},
 			)
 		: undefined;
+	if (grown && straps.length > 0) {
+		grown.under = straps;
+	}
 	const skin = bytes(tone.skin, DEFAULT_SKIN);
 	const hair = bytes(tone.hair, DEFAULT_HAIR);
 	return {
@@ -1060,6 +1100,7 @@ export const headPlan = async ({
 				}),
 			}),
 			...(grown && { grow: grown }),
+			...(worn && drawnHead && { worn }),
 		},
 	};
 };

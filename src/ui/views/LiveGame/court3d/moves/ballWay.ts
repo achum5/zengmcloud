@@ -8,8 +8,13 @@
 // half to five seconds each (ballWayFilm.ts) - how high it was and how far to
 // a side of him. His hands go with it (see poses.ts carryAt), and the rest of
 // him: down over it held low, up on his feet with it over his head.
+//
+// All of that is for the man on him: to keep it from him, to get him going, to
+// see over him. With NOBODY ON HIM - taking it out after a basket, 25 ft of
+// floor to the nearest of theirs - he just carries it: at his belt or his
+// chest, hardly moving it. Those go as it went in ways of their own.
 
-import { BALL_WAYS } from "./ballWayFilm.ts";
+import { BALL_WAYS, EASY_WAYS } from "./ballWayFilm.ts";
 
 // (Feet: how high off the floor, how far to his left.)
 export type BallPlace = { u: number; s: number };
@@ -17,16 +22,22 @@ export type BallPlace = { u: number; s: number };
 const EVERY = 100;
 // (Never fewer of them to pick from than this.)
 const LEAST = 16;
-let ways: { near: Uint8Array[]; far: Uint8Array[] } | undefined;
+// Whose ways: a man's near the rim, further out, or nobody on him.
+export type Held = "near" | "far" | "easy";
+let ways: Record<Held, Uint8Array[]> | undefined;
 const waysOf = () => {
 	if (!ways) {
-		const bytes = Uint8Array.from(atob(BALL_WAYS), (c) => c.charCodeAt(0));
-		ways = { near: [], far: [] };
-		for (let i = 0; i < bytes.length;) {
-			const near = bytes[i]! >= 128;
-			const n = bytes[i]! & 127;
-			ways[near ? "near" : "far"].push(bytes.subarray(i + 1, i + 1 + n * 2));
-			i += 1 + n * 2;
+		ways = { near: [], far: [], easy: [] };
+		for (const film of [BALL_WAYS, EASY_WAYS]) {
+			const bytes = Uint8Array.from(atob(film), (c) => c.charCodeAt(0));
+			for (let i = 0; i < bytes.length;) {
+				const near = bytes[i]! >= 128;
+				const n = bytes[i]! & 127;
+				ways[film === EASY_WAYS ? "easy" : near ? "near" : "far"].push(
+					bytes.subarray(i + 1, i + 1 + n * 2),
+				);
+				i += 1 + n * 2;
+			}
 		}
 	}
 	return ways;
@@ -55,16 +66,16 @@ const between = (at: Uint8Array, x: number, what: 0 | 1): number => {
 	);
 };
 
-// Where it is `ms` into a hold of `long`, near the rim or not: as it was in
+// Where it is `ms` into a hold of `long`, held so: as it was in
 // the hands of one man who held it that long, if any did (`pick`, 0 to 1:
 // which).
 export const ballWay = (
 	pick: number,
 	ms: number,
 	long: number,
-	near: boolean,
+	held: Held,
 ): BallPlace => {
-	const list = waysOf()[near ? "near" : "far"];
+	const list = waysOf()[held];
 	// (Shortest first.)
 	const n = long / EVERY + 1;
 	let from = 0;

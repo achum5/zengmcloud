@@ -633,6 +633,9 @@ export type RunOptions = {
 	// During the draft, before the phase ends (to make the picks: without
 	// it nobody is drafted).
 	atDraft?: () => Promise<void> | void;
+	// Before each week of the regular season, played a week at a time then
+	// (a coach's moves: coachSkillProbe.test.ts).
+	beforeWeek?: () => Promise<void> | void;
 };
 
 // Every college game of a season with its day, for the calendar audit
@@ -688,6 +691,7 @@ export const runSeasons = async ({
 	atDraftLottery,
 	afterPhase,
 	atDraft,
+	beforeWeek,
 }: RunOptions) => {
 	const target = g.get("season") + SEASONS;
 	let started = performance.now();
@@ -710,10 +714,15 @@ export const runSeasons = async ({
 			ph === PHASE.REGULAR_SEASON ||
 			ph === PHASE.AFTER_TRADE_DEADLINE
 		) {
-			await game.play(
-				(await seasonCore.getDaysLeftSchedule()) + 10,
-				conditions,
-			);
+			if (beforeWeek) {
+				await beforeWeek();
+				await game.play(7, conditions);
+			} else {
+				await game.play(
+					(await seasonCore.getDaysLeftSchedule()) + 10,
+					conditions,
+				);
+			}
 		} else if (ph === PHASE.PLAYOFFS) {
 			// College rosters during the season (the season's leavers go at
 			// the draft lottery, before the snapshot).

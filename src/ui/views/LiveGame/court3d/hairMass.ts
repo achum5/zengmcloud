@@ -7,7 +7,6 @@ import {
 	grownSide,
 	type HairCut,
 	type HeadGrown,
-	PIC_GROWN,
 	picGrown,
 } from "./hairGrown.ts";
 
@@ -780,12 +779,7 @@ export const scalpOf = (
 		uv[p * 4 + 3] = ((Y - F.y0) * scale) / ph;
 		back[p] = z < bil(F.zm, X, Y, 0) ? 1 : 0;
 		const face = rootN[p * 3 + 2]!;
-		// (None through a band round his head: under it, on round the sides and
-		// the back of him as in front.)
-		const cloth =
-			picAt(uv[p * 4 + 2]!, uv[p * 4 + 3]! + (back[p] ? 0 : 0.5), 3) <
-			PIC_GROWN.cloth;
-		const side = cloth ? 0 : grownSide(x, y, z, g, ear);
+		const side = grownSide(x, y, z, g, ear);
 		dens[p] =
 			!back[p] && !g.thin && face > FACE_FRONT[0]
 				? grownFront(drawnAt(uv[p * 4]!, uv[p * 4 + 1]!), side, face, g.crown)

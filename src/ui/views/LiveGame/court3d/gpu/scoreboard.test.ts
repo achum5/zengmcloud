@@ -106,6 +106,9 @@ describe("the boards over center court built in Blender", () => {
 		"gable",
 		"lodge",
 		"disc",
+		"fold",
+		"wall",
+		"hood",
 	] as const) {
 		test(`${style}: read as the card draws it`, async () => {
 			const b = await load(style);
@@ -135,7 +138,7 @@ describe("the boards over center court built in Blender", () => {
 			let low = Infinity;
 			for (let k = 0; k < b.points; k++) {
 				const [x, y, z] = [0, 1, 2].map((i) => b.pos[k * 4 + i]! * b.unit);
-				if (x! > -15 && x! < 109 && y! > -12 && y! < 62) {
+				if (x! > -15 && x! < 109 && y! > -10 && y! < 60) {
 					low = Math.min(low, z!);
 				}
 			}
@@ -144,8 +147,11 @@ describe("the boards over center court built in Blender", () => {
 				low = z0;
 			}
 			assert.isAbove(low, 20);
-			// (A small building's, nothing but screens over its doors: not as tall.)
-			assert.isAbove(z1, low + (style === "lodge" ? 10 : 15));
+			// (A small building's, nothing but screens on its walls: not as tall.)
+			assert.isAbove(
+				z1,
+				low + (style === "lodge" || style === "wall" ? 10 : 15),
+			);
 		});
 
 		test(`${style}: a phone's screens coarser only where finer than it shows, none on another's`, async () => {
@@ -381,4 +387,15 @@ test("a ring round the floor isn't drawn between it and a camera over it", async
 	assert.isFalse(boardInTheWay(from(47, 60, 85), ring));
 	assert.isFalse(boardInTheWay(from(47, 160, 85, [47, -40, 90]), ring));
 	assert.isFalse(boardInTheWay(from(47, 160, 85), cube));
+	// (On the end walls, and over the corners: drawn from anywhere.)
+	for (const style of ["wall", "gable", "corners", "wrap"] as const) {
+		const board = await load(style);
+		assert.isFalse(boardInTheWay(from(-35, 100, 90), board), style);
+		assert.isFalse(boardInTheWay(from(47, 230, 90), board), style);
+	}
+	// (One over center court with others on the walls, or over the stands.)
+	for (const style of ["hood", "disc", "brow"] as const) {
+		assert.isFalse(boardInTheWay(from(47, 160, 85), await load(style)));
+	}
+	assert.isFalse(boardInTheWay(from(105, 80, 18), await load("hood")));
 });

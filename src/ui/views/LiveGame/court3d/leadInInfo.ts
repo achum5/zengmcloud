@@ -1,24 +1,28 @@
 import { schoolConfWL } from "../../../../common/collegeTypes.ts";
-import { leadInCardsOf } from "../../../../common/leadInCards.ts";
+import {
+	leadInCardsOf,
+	type StarLine,
+} from "../../../../common/leadInCards.ts";
 import type { ScoreBugStyle } from "../../../../common/types.ts";
-import type { GameLeader } from "../../../../worker/views/liveGameInfo.ts";
 import { helpers } from "../../../util/helpers.ts";
 import type { PlayerFace } from "../../../util/playerFaces.ts";
 import { seriesLine } from "../gamecast/seriesLine.ts";
 import { startersOf } from "./courtInput.ts";
 import type {
 	LeadInInfo,
-	LeadInKey,
+	LeadInStar,
 	LeadInStarter,
 	LeadInTeam,
 } from "./LeadIn.tsx";
 import { bugTeamOf, standingOf } from "./Picture.tsx";
 
 // WHAT THE BROADCAST'S LEAD-IN PUTS UP (see LeadIn.tsx), off the game's box
-// score: the two teams, the game's own line, each side's starters and key
-// man, the league's name and logo, and the broadcast's own bars, if it has
+// score: the two teams, the game's own line, each side's starters and star,
+// the league's name and logo, and the broadcast's own bars, if it has
 // any - the same over the 3D court's shots (Court3D.tsx) as before there is a
 // court to show (LeadInFront.tsx).
+
+const SHORT_NAME = 5;
 
 export type LeadInInputs = {
 	boxScore: any;
@@ -30,11 +34,10 @@ export type LeadInInputs = {
 	faceOf: (pid: number) => PlayerFace | undefined;
 	// His headshot off his 3D man, once taken (see leadInHeads.ts).
 	headshots: Record<number, string>;
-	// Each side's man the lead-in is in close on: his line goes up only if
-	// he's its key man.
+	// A star's picture for his card, once taken.
+	portraits: Record<number, string>;
+	// Each side's man the lead-in is in close on, road first.
 	closeOn: readonly (number | undefined)[];
-	// Each side's leading scorer going in, road first (see leadersOf).
-	leaders: readonly [GameLeader, GameLeader] | undefined;
 	college: boolean;
 	leagueLogo?: string;
 	collegeLeagueLogo?: string;
@@ -45,15 +48,14 @@ export type LeadInInputs = {
 	scoreBug?: ScoreBugStyle | null;
 };
 
-// Each side's leading scorer going in, road first.
-export const leadersOf = (
+// Each side's star, road first (see worker/views/leadInStars.ts).
+export const starsOf = (
 	boxScore: any,
-): readonly [GameLeader, GameLeader] | undefined => {
-	const ls: GameLeader[] | undefined = boxScore?.gamecast?.leaders;
-	const bt = boxScore?.teams;
-	const road = ls?.find((l) => l.tid === bt?.[1]?.tid);
-	const homeL = ls?.find((l) => l.tid === bt?.[0]?.tid);
-	return road && homeL ? ([road, homeL] as const) : undefined;
+): readonly [StarLine | undefined, StarLine | undefined] => {
+	const ls: (StarLine | undefined)[] | undefined = boxScore?.gamecast?.stars;
+	const of = (tid: unknown) =>
+		ls?.find((l) => l !== undefined && l.tid === tid);
+	return [of(boxScore?.teams?.[1]?.tid), of(boxScore?.teams?.[0]?.tid)];
 };
 
 // The broadcast's own bars (see LeadInBars): a national network's, or the
@@ -75,8 +77,8 @@ export const leadInInfoOf = ({
 	roster,
 	faceOf,
 	headshots,
+	portraits,
 	closeOn,
-	leaders,
 	college,
 	leagueLogo,
 	collegeLeagueLogo,
@@ -163,33 +165,59 @@ export const leadInInfoOf = ({
 		: ((real && boxScore?.playoffs
 				? seriesLine(info, true, [bt[1], bt[0]])
 				: undefined) ?? (boxScore?.playoffs ? "Playoffs" : ""));
-	// Each side's key man, in close on him: his line going in.
-	const keyOf = (side: 0 | 1): LeadInKey | undefined => {
-		const l = leaders?.[side];
-		if (!l || closeOn[side] !== l.pid || !(l.gp > 0)) {
+	// Each side's star, in close on him and on his own card: what he has done
+	// going in - who he is, for a man nothing says that of.
+	const lines = starsOf(boxScore);
+	// ("3rd in NBA": a league with a short name to say.)
+	const among =
+		!college && leagueName && leagueName.length <= SHORT_NAME
+			? ` in ${leagueName}`
+			: "";
+	const starOf = (side: 0 | 1): LeadInStar | undefined => {
+		const pid = closeOn[side];
+		if (pid === undefined) {
 			return undefined;
 		}
-		const p = roster.find((r) => r.pid === l.pid);
-		const f = faceOf(l.pid);
-		const per = (n: number) => n.toFixed(1);
-		const cls = classes[l.pid];
+		const p = roster.find((r) => r.pid === pid);
+		const f = faceOf(pid);
+		const line = lines[side]?.pid === pid ? lines[side] : undefined;
+		const cls = classes[pid];
 		const hgt = f?.hgt;
+		const jerseyNumber = f?.jerseyNumber ?? p?.jerseyNumber;
+		const pos = p?.pos;
 		return {
-			pid: l.pid,
-			name: p?.name ?? l.name,
-			jerseyNumber: f?.jerseyNumber ?? p?.jerseyNumber,
-			sub: [
-				cls ?? p?.pos,
-				hgt ? `${Math.floor(hgt / 12)}'${Math.round(hgt) % 12}"` : undefined,
-			]
-				.filter(Boolean)
-				.join(" "),
-			label: boxScore?.playoffs ? "Playoffs" : "Season",
-			stats: [
-				[per(l.pts), "PPG"],
-				[per(l.trb), "RPG"],
-				[per(l.ast), "APG"],
-			],
+			pid,
+			name: p?.name ?? line?.name ?? "",
+			...(jerseyNumber ? { jerseyNumber } : {}),
+			sub: [pos, cls].filter(Boolean).join(" "),
+			...(line?.label ? { label: line.label } : {}),
+			rows: line
+				? line.rows.map(({ label, v, rank }) => ({
+						label,
+						v,
+						...(rank !== undefined
+							? { note: `${helpers.ordinal(rank)}${among}` }
+							: {}),
+					}))
+				: [
+						...(pos ? [{ label: "Position", v: pos }] : []),
+						...(hgt
+							? [
+									{
+										label: "Height",
+										v: `${Math.floor(hgt / 12)}'${Math.round(hgt) % 12}"`,
+									},
+								]
+							: []),
+						...(jerseyNumber ? [{ label: "Number", v: jerseyNumber }] : []),
+					],
+			...(portraits[pid] ? { portrait: portraits[pid] } : {}),
+			...(headshots[pid] ? { head: headshots[pid] } : {}),
+			face: f?.face,
+			imgURL: f?.imgURL,
+			colors: f?.colors,
+			jersey: f?.jersey,
+			...(f?.tid !== undefined ? { tid: f.tid } : {}),
 		};
 	};
 	const logo = college ? collegeLeagueLogo : leagueLogo;
@@ -213,7 +241,7 @@ export const leadInInfoOf = ({
 		title,
 		...(cards.length > 0 ? { cards } : {}),
 		starters: [menOf(away), menOf(home)],
-		keys: [keyOf(0), keyOf(1)],
+		stars: [starOf(0), starOf(1)],
 		...(logo ? { leagueLogo: logo } : {}),
 		...(!college && leagueName ? { leagueName } : {}),
 		// Where it's played (a network's bars write it; the game's own bar

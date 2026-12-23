@@ -66,20 +66,25 @@ const BACKPEDAL: readonly [number, number][] = [
 	[16, 3.8],
 ];
 
+// (Read by place, not taken apart by a list's own steps: asked a hundred
+// thousand times over of a part of a game as it is staged, that was one part
+// in twenty-five of all his steps took.)
 const along = (keys: readonly [number, number][], v: number): number => {
-	if (v <= keys[0]![0]) {
-		return keys[0]![1];
+	const first = keys[0]!;
+	if (v <= first[0]) {
+		return first[1];
 	}
-	for (let i = 1; i < keys.length; i++) {
-		const [x1, y1] = keys[i]!;
-		if (v <= x1) {
-			const [x0, y0] = keys[i - 1]!;
-			return y0 + ((y1 - y0) * (v - x0)) / (x1 - x0);
+	const n = keys.length;
+	for (let i = 1; i < n; i++) {
+		const b = keys[i]!;
+		if (v <= b[0]) {
+			const a = keys[i - 1]!;
+			return a[1] + ((b[1] - a[1]) * (v - a[0])) / (b[0] - a[0]);
 		}
 	}
-	const [x0, y0] = keys.at(-2)!;
-	const [x1, y1] = keys.at(-1)!;
-	return y1 + ((y1 - y0) * (v - x1)) / (x1 - x0);
+	const a = keys[n - 2]!;
+	const b = keys[n - 1]!;
+	return b[1] + ((b[1] - a[1]) * (v - b[0])) / (b[0] - a[0]);
 };
 
 export type StepKind = "walk" | "stroll" | "run" | "backpedal" | "stance";

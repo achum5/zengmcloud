@@ -44,6 +44,7 @@ import {
 } from "./faceReal.ts";
 import { HINGE, LID_SAMPLES } from "./faceRest.ts";
 import type { FaceRig } from "./faceRig.ts";
+import type { HeadWear, HeadWorn } from "./headWear.ts";
 import {
 	type Laid,
 	laidOn,
@@ -156,6 +157,8 @@ export type HeadTone = {
 	// bald under it, his skull - nothing of his hair's drawing in his shape,
 	// only on his picture, where it grows (see hairMass.ts).
 	grow?: HeadGrown;
+	// What he wears on his head, made to fit it (see headWear.ts).
+	worn?: HeadWorn;
 	// Made small (see HEAD_SMALL).
 	small?: boolean;
 	// Made only to be cast (see headCast.ts): its cast all there is of it.
@@ -243,8 +246,9 @@ export type HeadDeep = {
 	// It seen small, cast from it (see headCast.ts).
 	cast?: HeadCast;
 	// Only its cast here (see headCast.ts castOf): how his head as made is
-	// had once he is close (see gpu/heads3d.ts nearOf).
-	close?: () => Promise<HeadDeep | undefined>;
+	// had once he is close (see gpu/heads3d.ts nearOf) - `first`: the picture
+	// about to be close on him, so ahead of everybody else's.
+	close?: (first?: boolean) => Promise<HeadDeep | undefined>;
 	// Never who the picture is of (the people at the back of a scene - see
 	// crew.ts CrewMember `extra`), or made with no room for more:
 	// drawn as a head seen small is however big he
@@ -273,6 +277,8 @@ export type HeadDeep = {
 	// no mass of it then.
 	cards?: HairCards;
 	colors?: [string, string, string];
+	// What he wears on it: a headband, goggles, a mask (see headWear.ts).
+	wear?: HeadWear;
 	// The cap on his head, if he is in one - a draft pick's (see capHead.ts,
 	// capGeo.ts): its crown, its panels and its button (0 - 255), and his
 	// team's logo for the front of its crown. (Put on him on the page: his
@@ -537,64 +543,8 @@ const BACK_IN = 34;
 // His hair comes down the back of his head to here (hanging long, to
 // here), lower in the middle than by his ears by so much.
 const NAPE = { short: 455, long: 640, dip: 45, across: 110, soft: 22 };
-// A BAND ROUND HIS HEAD, all the way round: drawn only as seen from in front,
-// its ends there an outline of their own. So near its ends (faces.js units) it
-// goes on as it is just in from them, up or down the way it was going; and
-// round the back of him level, from the one end of it to the other. At least
-// so much of the picture across - not a stripe on his glasses' arm.
-const BAND = { end: 9, over: 12, across: 0.3 };
-// (Where on the drawing what is at a pixel of the side of him is, and of the
-// back of him: none, no band there.)
-const bandRound = (band: Uint8Array, w: number, h: number, scale: number) => {
-	const top = new Int16Array(w).fill(-1);
-	const low = new Int16Array(w);
-	let l = -1;
-	let r = -1;
-	for (let x = 0; x < w; x++) {
-		for (let y = 0; y < h; y++) {
-			if (band[y * w + x]) {
-				if (top[x]! < 0) {
-					top[x] = y;
-				}
-				low[x] = y;
-			}
-		}
-		if (top[x]! >= 0) {
-			l = l < 0 ? x : l;
-			r = x;
-		}
-	}
-	const end = Math.round(BAND.end * scale);
-	const over = Math.round(BAND.over * scale);
-	if (l < 0 || r - l < BAND.across * w || r - l < 2 * (end + over) + 4) {
-		return;
-	}
-	const mid = (x: number) => (top[x]! + low[x]!) / 2;
-	const ends = [
-		{ x: l + end, slope: (mid(l + end) - mid(l + end + over)) / over },
-		{ x: r - end, slope: (mid(r - end) - mid(r - end - over)) / over },
-	] as const;
-	// (Down past its end, so much further on.)
-	const down = (e: (typeof ends)[number], x: number) =>
-		e.slope * Math.min(end, Math.abs(x - e.x));
-	const on = (x: number, y: number): readonly [number, number] | undefined => {
-		const yy = Math.round(y);
-		return yy >= top[x]! && yy <= low[x]! ? [x, yy] : undefined;
-	};
-	return {
-		side: (x: number, y: number) => {
-			const e = x < ends[0].x ? ends[0] : x > ends[1].x ? ends[1] : undefined;
-			return e ? on(e.x, y - down(e, x)) : on(x, y);
-		},
-		// (Level, between the two of them; as the one of them is.)
-		back: (y: number) => {
-			const e = ends[0];
-			const level =
-				(mid(e.x) + down(e, l) + mid(ends[1].x) + down(ends[1], r)) / 2;
-			return on(e.x, y - level + mid(e.x));
-		},
-	};
-};
+// (A band round his head: a row of it across so much of him.)
+const BAND_ACROSS = 0.5;
 // His haircut from behind, as figure.ts fillHair draws it (faces.js units):
 // bald on top inside so much of the back of his head; faded from so far
 // down to his nape, toward his skin (so much of it, then so much); a strip
@@ -4090,17 +4040,44 @@ const field = (
 			beardC = [r / c, g / c, b / c];
 		}
 	}
-	const worn = bandRound(band, w, h, L.scale);
 	for (let y = 0; y < h; y++) {
 		const Y = L.y0 + (y + 0.5) * px;
+		let l = -1;
+		let r = -1;
+		for (let x = 0; x < w; x++) {
+			if (all[y * w + x]) {
+				if (l < 0) {
+					l = x;
+				}
+				r = x;
+			}
+		}
+		// (A row of it: across at least half of him there - not a stripe on
+		// his glasses' arm.)
+		let round: (readonly [number, number, number])[] | undefined;
+		if (l >= 0) {
+			let bl = -1;
+			let br = -1;
+			for (let x = l; x <= r; x++) {
+				if (band[y * w + x]) {
+					if (bl < 0) {
+						bl = x;
+					}
+					br = x;
+				}
+			}
+			if (bl >= 0 && br - bl >= BAND_ACROSS * (r - l) && br - bl >= 4) {
+				round = [drawn(bl + 1, y), drawn(br - 1, y)];
+			}
+		}
 		for (let x = 0; x < w; x++) {
 			const k = y * w + x;
 			const o = (y * pw + backAt + x) * 4;
 			let c: readonly number[] = tone.skin;
 			let a = PIC_SKIN;
-			const behind = worn?.back(y);
-			if (behind) {
-				c = drawn(behind[0], behind[1]);
+			if (round) {
+				const u = clamp01((x - l) / Math.max(1, r - l));
+				c = [0, 1, 2].map((e) => round[0]![e]! * (1 - u) + round[1]![e]! * u);
 				a = PIC_CLOTH;
 			} else if (!tone.bald && !bald) {
 				const X = L.x0 + (x + 0.5) * px;
@@ -4125,9 +4102,8 @@ const field = (
 			let pc: readonly number[] | undefined;
 			let pa = PIC_SKIN;
 			const Xs = L.x0 + (x + 0.5) * px;
-			const beside = worn?.side(x, y);
-			if (beside) {
-				pc = drawn(beside[0], beside[1]);
+			if (band[k]) {
+				pc = drawn(x, y);
 				pa = PIC_CLOTH;
 			} else if (cartoon && CARTOON.sideHair > 0 && !tone.long && head[k]) {
 				const on =
@@ -5521,7 +5497,7 @@ export const headMeshes = (
 			: undefined;
 	const cards =
 		scalp && kit && F.grow
-			? cardsBuild(scalp, kit, F.grow.id, F.grow.flip)
+			? cardsBuild(scalp, kit, F.grow.id, F.grow.flip, F.grow.under)
 			: undefined;
 	if (cards) {
 		reach = Math.max(reach, cards.reach);

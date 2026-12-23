@@ -77,6 +77,7 @@ import {
 	huddleFace,
 	huddleExits,
 	inPlay,
+	CREW_AT_LINE,
 	OFFICIALS_SETTLE,
 	SIDELINE_GAP,
 	huddleSpots,
@@ -404,6 +405,7 @@ import {
 } from "./runOut.ts";
 import { upFloorPace } from "./upFloor.ts";
 import { laneAtHalf, sideInCatch, throwInCatch } from "./bringLane.ts";
+import { takeOutTimes, takesOutAt } from "./takeOut.ts";
 import { OUTLET_CATCH_PACE, outletMeet, outletRelease } from "./outletCatch.ts";
 import {
 	OVER_ROOM,
@@ -2410,9 +2412,6 @@ const NET_SET_MS = 120;
 const NET_STEP = 2.5;
 const NET_STEP_MS = 320;
 const NET_READ = 0;
-// (Not quick about it, taken out no sooner than this long (ms) after he would
-// have been on with it off the floor.)
-const NET_HOLD = 400;
 // The point guard taking it in after a basket: up the floor this far
 // (feet), then back to the ball.
 const COME_BACK = 7;
@@ -10027,11 +10026,6 @@ class Director {
 			nearest(off.filter((p) => p !== pg && p !== not)) ??
 			nearest(off.filter((p) => p !== pg)) ??
 			pg;
-		const side = b.y < COURT_H / 2 ? -1 : 1;
-		const out = {
-			x: dir === 1 ? -1.4 : COURT_W + 1.4,
-			y: COURT_H / 2 + side * this.rand(4, 9),
-		};
 		// When it went through: everybody is on with what comes next from a
 		// moment after that - once he is done with what he is doing (coming
 		// down from the shot, a bump with a teammate).
@@ -10062,25 +10056,18 @@ class Director {
 		const had =
 			this.outOfNet(inb, onNet, rimPt(other(team))) ??
 			this.offTheHop(inb, onNet);
-		// (Had that soon, he has it a beat under the basket: out with it no
-		// sooner than he went off the floor for it, the rest of the trip as
-		// it was - unless the clock is on them.)
 		const got =
-			had !== undefined
-				? quick
-					? had
-					: Math.max(had, on + NET_HOLD)
-				: this.pickUp(inb, Math.max(on, still - 700), quick ? RUN : JOG);
-		// (In a rush, out with it as he takes it.)
-		if (rush) {
-			this.free.set(inb, Math.min(this.free.get(inb) ?? 0, got + 60));
-		}
-		const there = rush
-			? this.go(inb, out, got + 60, RUN, "run")
-			: quick
-				? this.go(inb, out, got + 120, JOG, "run")
-				: this.go(inb, out, got + 350, WALK * 1.5, "walk");
-		this.turn(inb, there, dir);
+			had ?? this.pickUp(inb, Math.max(on, still - 700), quick ? RUN : JOG);
+		// (Out with it as he takes it.)
+		this.free.set(inb, Math.min(this.free.get(inb) ?? 0, got + 60));
+		// Straight out from where he got it, a step past the line, as briskly as
+		// NBA men are about it (see takeOut.ts).
+		const from = this.posOf(inb);
+		const spot = takesOutAt(from.y - COURT_H / 2, this.rng(), this.rng());
+		const out = {
+			x: dir === 1 ? -spot.deep : COURT_W + spot.deep,
+			y: COURT_H / 2 + spot.wide,
+		};
 		// The point guard comes back for it on the side of the floor he is on,
 		// where NBA men take it (see bringLane.ts).
 		const own = this.posOf(pg).y < COURT_H / 2 ? -1 : 1;
@@ -10090,11 +10077,33 @@ class Director {
 			y: COURT_H / 2 + own * takes.wide,
 		});
 		// (Held until the sim's moment for it, if he is out there early.)
-		const dwell = there + (rush ? 0 : quick ? 60 : 250);
-		const throwAt =
+		const due =
 			catchBy === undefined
-				? dwell
-				: Math.max(dwell, catchBy - passMs(dist(out, gets)) - RELEASE_MS);
+				? undefined
+				: catchBy - passMs(dist(out, gets)) - RELEASE_MS;
+		const off0 = got + 60;
+		const far = dist(from, out);
+		const times = takeOutTimes(
+			// (As far as the line.)
+			far - spot.deep,
+			this.rng(),
+			this.rng(),
+			quick,
+			due === undefined ? undefined : due - off0 - OUT_SET,
+			runMs(far, JOG, this.carried(inb, out, off0, RUN)),
+		);
+		const there = this.go(
+			inb,
+			out,
+			off0,
+			paceFor(far, times.going, this.carried(inb, out, off0, RUN), RUN),
+			"run",
+		);
+		this.turn(inb, there, dir);
+		const throwAt = Math.max(
+			there + OUT_SET + (rush ? 0 : times.dwell),
+			due ?? 0,
+		);
 		let curled: Move[] = [];
 		if (rush) {
 			this.go(pg, gets, readyAt(pg, scored + 150, t + 150), RUN, "run");
@@ -26720,8 +26729,15 @@ class Director {
 				);
 			});
 			this.lookAt(shooter, there + 1, rimSpot);
-			// (And the official there to hand it to him.)
-			ready = Math.max(there, has, T + OFFICIALS_SETTLE) + 300;
+			// (And the official there to hand it to him - who holds on to it
+			// till the other two are where they belong, the call reported.)
+			const blown = this.fx.findLast(
+				(f) => f.kind === "whistle" && f.call !== "noBasket",
+			);
+			ready = Math.max(
+				Math.max(there, has, T + OFFICIALS_SETTLE) + 300,
+				blown ? blown.t + CREW_AT_LINE : 0,
+			);
 			this.hurry(T, ready - 300, true);
 		} else if (dist(this.ballPoint(), official) > 1) {
 			// (A timeout since, say: whoever has it gives it to the official.)
@@ -41840,6 +41856,9 @@ const AWAY_ON = 100;
 // than this, on the run.
 const IN_QUICK = 3400;
 const IN_RUSH = 2500;
+// (Out there with it, he has pulled up and is round to the floor this long
+// (ms) after he gets there: not thrown in on the stride, over the line or not.)
+const OUT_SET = 300;
 // (The sim's own: the most it runs off taking the ball out. Its full shot
 // clock is the game's - see Director.shotClockFull.)
 const IN_MOST = 6;
