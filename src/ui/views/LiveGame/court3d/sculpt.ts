@@ -1860,8 +1860,9 @@ const REACH = new Set<string>([
 ]);
 const REACH_UP = 0.3;
 // AN OFFICIAL'S HANDS, as the signal has them: the whistle a fist straight
-// up; a charge a fist punched out; a travel the fists rolled; a three
-// three fingers up; a push both palms out.
+// up, or, no foul, his hand flat; a charge a fist punched out; a travel the
+// fists rolled; a three three fingers up; a push both palms out; so many
+// shots, so many fingers.
 const SIGNAL_UP = 0.5;
 const signalOf = (
 	anim: string,
@@ -1881,11 +1882,21 @@ const signalOf = (
 					? "fist"
 					: anim === "signalUp" && up > SIGNAL_UP
 						? "fist"
-						: anim === "threeUp" && up > SIGNAL_UP
+						: (anim === "threeUp" || anim === "signalTry") && up > SIGNAL_UP
 							? "three"
-							: anim === "signalPush"
-								? "splay"
-								: undefined;
+							: which === "R" && SHOTS_SHOWN[anim]
+								? SHOTS_SHOWN[anim]
+								: anim === "signalPush"
+									? "splay"
+									: anim === "signalStop" || anim === "signalChop"
+										? "flat"
+										: undefined;
+// (How many at the line, on his fingers.)
+const SHOTS_SHOWN: Partial<Record<string, Grip>> = {
+	signalOne: "point",
+	signalTwo: "two",
+	signalThree: "three",
+};
 // Hung on the rim this far (see onRim): his hands hooked over it.
 const HOOK_ON = 0.5;
 // Hands clasped with another man's, from when to when, and which: a dap's
@@ -2063,6 +2074,7 @@ const IN_PLAY = new Set<string>([
 	"signalHit",
 	"signalHold",
 	"signalSide",
+	"signalCount",
 	"slide",
 	"snatch",
 	"spinMove",
@@ -2643,6 +2655,7 @@ export type HandGrip =
 	| "splay"
 	| "clasp"
 	| "hook"
+	| "two"
 	| "three";
 export type HandBuild = {
 	halfW: number;
@@ -2806,9 +2819,10 @@ export const handMasses = ({
 	const restOf = (i: number): number[] =>
 		grip === "fist" ||
 		(grip === "point" && i > 0) ||
+		(grip === "two" && i > 1) ||
 		(grip === "three" && i > 2)
 			? [1.45, 1.75, 1.05]
-			: grip === "point" || grip === "three"
+			: grip === "point" || grip === "two" || grip === "three"
 				? [0.02, 0.04, 0.02]
 				: grip === "relaxed"
 					? [0.24 + 0.06 * i, 0.5 + 0.08 * i, 0.32 + 0.05 * i]
@@ -2839,7 +2853,13 @@ export const handMasses = ({
 							: grip === "relaxed"
 								? 0.05
 								: 0.02;
-	if (fingerR * kMid < 0.9 && grip !== "point" && grip !== "three" && !onto) {
+	if (
+		fingerR * kMid < 0.9 &&
+		grip !== "point" &&
+		grip !== "two" &&
+		grip !== "three" &&
+		!onto
+	) {
 		// Too small to tell apart: the four as one, flat like the palm, bent
 		// as the middle two are.
 		for (const o of [-1, 1]) {
@@ -2877,6 +2897,7 @@ export const handMasses = ({
 	const thumb =
 		grip === "fist" ||
 		grip === "point" ||
+		grip === "two" ||
 		grip === "three" ||
 		grip === "clasp" ||
 		grip === "hook"

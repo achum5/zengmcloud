@@ -1,5 +1,6 @@
 import type { Shot } from "./camera.ts";
-import { ballSpot, TOSS, tossedOut } from "./crew.ts";
+import { ballSpot } from "./crewSense.ts";
+import { TOSS, tossedOut } from "./officials.ts";
 import type { ArenaShot, CourtTimeline } from "./director.ts";
 import { BALL_R, whereIs } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt, type Pt3 } from "./geometry.ts";

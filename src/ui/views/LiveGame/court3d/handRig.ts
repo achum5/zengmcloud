@@ -153,6 +153,11 @@ export const HELD: Record<FingerGrip, Held> = {
 		apart: 0.4,
 		thumb: THUMB_IN,
 	},
+	two: {
+		fingers: (i) => (i < 2 ? STRAIGHT : FIST),
+		apart: 0.8,
+		thumb: THUMB_IN,
+	},
 	three: {
 		fingers: (i) => (i < 3 ? STRAIGHT : FIST),
 		apart: 0.6,
