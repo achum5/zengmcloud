@@ -9,6 +9,7 @@ import {
 } from "../../../common/calendarDates.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { useHeaderHeight } from "../../hooks/useHeaderHeight.ts";
+import { useTopMenusFit } from "../../hooks/useTopMenusFit.ts";
 import { useNumLiveGames } from "../../hooks/useLiveGames.ts";
 import { helpers } from "../../util/helpers.ts";
 import { localActions, useLocal } from "../../util/local.ts";
@@ -192,7 +193,7 @@ const PhaseStatusBlock = () => {
 		// height: the outer one is 16px shorter and cut the tile's edges off.)
 		return (
 			<div
-				className="dropdown-links navbar-nav flex-shrink-1 text-nowrap"
+				className="phase-status dropdown-links navbar-nav flex-shrink-1 text-nowrap"
 				style={{ minWidth: 0 }}
 			>
 				<div
@@ -265,7 +266,7 @@ const PhaseStatusBlock = () => {
 	);
 
 	return (
-		<div className="dropdown-links navbar-nav flex-shrink-1 overflow-hidden text-nowrap">
+		<div className="phase-status dropdown-links navbar-nav flex-shrink-1 overflow-hidden text-nowrap">
 			<div className="nav-item">
 				<a
 					href={helpers.leagueUrl(urlParts)}
@@ -307,6 +308,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 		"popup",
 	]);
 	const headerRef = useHeaderHeight();
+	const barRef = useTopMenusFit();
 	const viewInfo = useViewData();
 	// (The Sportsbook is the pros'.)
 	const collegeSide = useLevelSide() === "college";
@@ -346,7 +348,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 				catchUp || liveScores ? "flex-wrap pb-0" : "flex-nowrap",
 			)}
 		>
-			<div className="container-fluid flex-nowrap">
+			<div ref={barRef} className="container-fluid flex-nowrap">
 				<button
 					className="navbar-toggler me-1 me-sm-2 d-block"
 					onClick={() => {
@@ -376,7 +378,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 				{inLeague ? <LevelSwitch /> : null}
 				{inLeague ? <PhaseReadyControl /> : null}
 				{inLeague ? <NavBarRosterComposition /> : null}
-				<div className="top-menus d-none d-sm-flex">
+				<div className="top-menus">
 					<DropdownLinks
 						godMode={godMode}
 						inLeague={inLeague}
@@ -386,9 +388,9 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 						)}
 					/>
 				</div>
-				{/* (On a phone it's in the sidebar's Stats, with the menus.) */}
+				{/* (It goes when the menus do: it's in the sidebar's Stats.) */}
 				{inLeague && !collegeSide ? (
-					<Nav navbar className="d-none d-sm-flex">
+					<Nav navbar className="top-menus">
 						<Nav.Link
 							href={helpers.leagueUrl(["sportsbook"])}
 							aria-label="Sportsbook"

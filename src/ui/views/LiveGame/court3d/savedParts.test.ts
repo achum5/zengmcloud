@@ -6,7 +6,7 @@ import { haveOf } from "./clockJoin.ts";
 import { mergeCourt, partsOf, type Staged } from "./parts.ts";
 import {
 	allSaved,
-	GAMES_KEPT,
+	gamesKept,
 	openSaved,
 	savedGameOf,
 	savePart,
@@ -238,19 +238,33 @@ describe("3D: a game's parts saved on the device", () => {
 		assert.isAtMost(line, to);
 	}, 120_000);
 
-	test("the last few games kept, the oldest let go of", async () => {
-		await openSaved();
-		const part = { from: 0, to: 1 };
-		const games = Array.from({ length: GAMES_KEPT + 1 }, (_, i) =>
-			savedGameOf(`old-${i}`, 900 + i),
-		);
-		for (const game of games) {
-			savePart(game, part, "tl", { i: game.gid }, 1);
-			savePart(game, part, "starts", { i: game.gid }, 1);
-			await new Promise((resolve) => setTimeout(resolve, 30));
-		}
-		await new Promise((resolve) => setTimeout(resolve, 100));
-		assert.isFalse(await allSaved(games[0]!, [part]));
-		assert.isTrue(await allSaved(games.at(-1)!, [part]));
-	});
+	test.each([
+		["a phone", true, 3],
+		["a computer", false, 8],
+	])(
+		"%s: the last few games kept, the oldest let go of",
+		async (what, finger, kept) => {
+			vi.stubGlobal("matchMedia", (query: string) => ({
+				matches: finger && query.includes("coarse"),
+				addEventListener: () => {},
+				removeEventListener: () => {},
+			}));
+			assert.strictEqual(gamesKept(), kept);
+			await openSaved();
+			const part = { from: 0, to: 1 };
+			const games = Array.from({ length: kept + 1 }, (_, i) =>
+				savedGameOf(`${what}-${i}`, 900 + i),
+			);
+			for (const game of games) {
+				savePart(game, part, "tl", { i: game.gid }, 1);
+				savePart(game, part, "starts", { i: game.gid }, 1);
+				await new Promise((resolve) => setTimeout(resolve, 30));
+			}
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			assert.isFalse(await allSaved(games[0]!, [part]));
+			for (const game of games.slice(1)) {
+				assert.isTrue(await allSaved(game, [part]));
+			}
+		},
+	);
 });

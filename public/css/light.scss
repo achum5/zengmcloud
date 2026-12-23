@@ -8062,6 +8062,41 @@ a.rsb-half {
 	}
 }
 
+// The top bar's menus: their names, their letters, or none, whichever there is
+// room for (useTopMenusFit).
+.top-menus {
+	display: flex;
+}
+.menu-short,
+.menus-short .menu-long,
+.menus-none .top-menus {
+	display: none;
+}
+.menus-short .menu-short {
+	display: inline;
+}
+.menus-short .dropdown-header.menu-short {
+	display: block;
+}
+// As wide as everything in the bar would like to be. (The season and phase
+// always count the same, or the menus would come and go with what they say.)
+.navbar > .menus-measuring {
+	flex: none;
+	width: max-content;
+	// (Counted before it's there too, or it would push the menus out again
+	// where it comes in.)
+	.navbar-brand {
+		display: inline !important;
+	}
+	.phase-status {
+		flex: none;
+		width: 10.5rem;
+	}
+	.phase-status:has(.auto-play-timer) {
+		width: 16rem;
+	}
+}
+
 // The top bar's menus a little closer together till the screen is wide
 // enough for everything (Windows' scrollbar and wider fonts take some).
 @media (max-width: 1199.98px) {
