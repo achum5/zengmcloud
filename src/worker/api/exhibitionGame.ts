@@ -29,6 +29,17 @@ import {
 	FIELD_RATING_KEYS,
 	freezeRatings,
 } from "../util/courtRatings.ts";
+import { putHands } from "../util/courtHands.ts";
+import {
+	keepExhibitionTeams,
+	nextExhibitionPids,
+} from "../util/exhibitionPlayers.ts";
+import {
+	dressRealTeams,
+	exhibitionBroadcast,
+	exhibitionLook,
+	onCourt,
+} from "../util/exhibitionLooks.ts";
 import { boxScoreToLiveSim } from "../views/liveGame.ts";
 import { getPlayoffsByConfFromSettings } from "../core/season/getPlayoffsByConf.ts";
 import { unwrapGameAttribute } from "../../common/unwrapGameAttribute.ts";
@@ -308,6 +319,7 @@ const getSeasonInfoLeague = async ({
 				jersey: teamSeason.jersey ?? t.jersey,
 				stadiumCapacity: teamSeason.stadiumCapacity ?? t.stadiumCapacity,
 				tid,
+				lid,
 				season,
 				seasonInfo: {
 					won: teamSeason.won,
@@ -341,18 +353,22 @@ export const getSeasonInfo = async (
 		| {
 				type: "real";
 				season: number;
-				pidOffset: number;
+				// The side of the Exhibition page they are for, to play a game
+				// with (see exhibitionPlayers.ts). None: just to look at.
+				side?: number;
 		  }
 		| {
 				type: "league";
 				lid: number;
 				season: number;
-				pidOffset: number;
+				side?: number;
 		  },
 ) => {
 	let gameAttributes: Partial<GameAttributesLeague>;
 	let teams: ExhibitionTeamWithPop[];
-	if (options.type === "real") {
+	const { side, ...from } = options;
+	const pidOffset = side === undefined ? 0 : nextExhibitionPids();
+	if (from.type === "real") {
 		const info = await realRosters.getLeagueInfo({
 			phase: PHASE.PLAYOFFS,
 			randomDebuts: false,
@@ -361,12 +377,16 @@ export const getSeasonInfo = async (
 			realStats: "lastSeason",
 			includeSeasonInfo: true,
 			includePlayers: false,
-			...options,
+			...from,
+			pidOffset,
 		});
 		gameAttributes = info.gameAttributes;
 		teams = info.teams as any;
+		if (side !== undefined) {
+			await dressRealTeams(teams, from.season);
+		}
 	} else {
-		const info = await getSeasonInfoLeague(options);
+		const info = await getSeasonInfoLeague({ ...from, pidOffset });
 		gameAttributes = info.gameAttributes;
 		teams = info.teams;
 	}
@@ -404,10 +424,10 @@ export const getSeasonInfo = async (
 		if (__SPORT === "baseball" && !hasCompleteBaseballDepth(t)) {
 			t.depth = await team.genDepth(t.players);
 		}
+	}
 
-		for (const p of t.players) {
-			local.exhibitionGamePlayers[p.pid] = p;
-		}
+	if (side !== undefined) {
+		keepExhibitionTeams(side, teams);
 	}
 
 	return {
@@ -535,6 +555,11 @@ export const simExhibitionGame = async (
 		DEFAULT_STADIUM_CAPACITY,
 	);
 
+	const looks = [
+		await exhibitionLook(teams[0]),
+		await exhibitionLook(teams[1]),
+	] as const;
+
 	const liveSim = await boxScoreToLiveSim({
 		allStars: undefined,
 		confetti: false,
@@ -549,13 +574,30 @@ export const simExhibitionGame = async (
 			),
 		} as typeof boxScore,
 		playByPlay: result.playByPlay as any,
-		teamSeasonOverrides: teams,
+		teamSeasonOverrides: [
+			{ ...teams[0], ...onCourt(looks[0]) },
+			{ ...teams[1], ...onCourt(looks[1]) },
+		],
 	});
 	for (const i of [0, 1] as const) {
 		liveSim.initialBoxScore.teams[i].season = teams[i].season;
 	}
 
 	liveSim.initialBoxScore.exhibition = true;
+
+	// The home team's building and ball, both teams' broadcasts, and the hand
+	// each man shoots with: as loadLiveGame has a league's game.
+	if (__SPORT === "basketball") {
+		const { arena, ball } = looks[0];
+		Object.assign(liveSim.initialBoxScore, {
+			arena,
+			...(ball ? { ball } : {}),
+			...exhibitionBroadcast(looks),
+		});
+		for (const t of liveSim.initialBoxScore.teams) {
+			await putHands({ teams: [t] }, undefined, t.season);
+		}
+	}
 
 	await toUI(
 		"realtimeUpdate",

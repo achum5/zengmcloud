@@ -590,6 +590,22 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "belt",
 	},
+	// Fiserv Forum (opened for 2018-19).
+	milwaukee: {
+		v: 1,
+		homes: [{ abbrev: "MIL", region: "Milwaukee", from: 2019 }],
+		colors: {
+			plaster: "#6f6b66",
+			panel: "#98958f",
+			column: "#77736d",
+			suiteWall: "#6e5a45",
+			slab: "#5f5d59",
+			riserL: "#4a4946",
+			concreteL: "#85827b",
+			cream: "#8b877f",
+		},
+		board: "flare",
+	},
 };
 export const DEFAULT_ARENA = "garden";
 

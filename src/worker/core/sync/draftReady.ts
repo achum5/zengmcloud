@@ -65,6 +65,7 @@ import {
 	stepClaimQuiet,
 	type ReadyPosition,
 } from "./stepClaim.ts";
+import { onTheClockText, teamPlace } from "./newsNotices.ts";
 import { stillSyncOwner, syncRunId } from "./instanceOwner.ts";
 import { runIsGone } from "./runAlive.ts";
 import { StepTurns, type TurnOutcome } from "./stepTurn.ts";
@@ -303,6 +304,8 @@ export const readyMapKey = (
 type StageInfo = {
 	nextStep: number;
 	nextLabel: string;
+	// The same as what the room is waiting to do: "to start free agency".
+	waitingTo: string;
 	// Once every team is ready, this step is left to the room's ordinary sim
 	// (the auto play timer) instead of being run here - see timerCrossesStop.
 	timerCrosses?: boolean;
@@ -346,6 +349,7 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 		return {
 			nextStep: 1,
 			nextLabel: "Start regular season",
+			waitingTo: "start the season",
 			onClockUser: false,
 			waypoints: [],
 			options: [],
@@ -371,13 +375,14 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 		}
 
 		if (stop.kind === "day") {
+			const day =
+				stop.date !== undefined
+					? formatGameDate(stop.date, "monthDay")
+					: `day ${stop.day}`;
 			return {
 				nextStep: stopStep(stop),
-				nextLabel: `Play ${
-					stop.date !== undefined
-						? formatGameDate(stop.date, "monthDay")
-						: `day ${stop.day}`
-				}`,
+				nextLabel: `Play ${day}`,
+				waitingTo: `play ${day}`,
 				onClockUser: false,
 				waypoints: [],
 				options: [],
@@ -401,6 +406,7 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 		return {
 			nextStep: stopStep(stop),
 			nextLabel: "Cross the trade deadline",
+			waitingTo: "get past the trade deadline",
 			onClockUser: false,
 			waypoints: [],
 			options: [],
@@ -432,6 +438,7 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 		return {
 			nextStep: 1,
 			nextLabel: "Advance past the lottery",
+			waitingTo: "get past the lottery",
 			onClockUser: false,
 			waypoints: [],
 			options: [],
@@ -502,6 +509,7 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 		return {
 			nextStep: overallPickNumber(next, numActiveTeams),
 			nextLabel: helpers.draftSlot(next.round, next.pick),
+			waitingTo: "get to the next pick",
 			onClockUser: userTids.includes(next.tid),
 			onClockTid: next.tid,
 			waypoints: uniqueWaypoints,
@@ -525,6 +533,7 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 		return {
 			nextStep: 1,
 			nextLabel: "Start free agency",
+			waitingTo: "start free agency",
 			onClockUser: false,
 			waypoints: [],
 			options: [],
@@ -558,6 +567,7 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 			// with the "ready through…" list below it (28 left, 27 left, …).
 			nextLabel:
 				daysLeft - 1 === 0 ? "Final day" : `Next day (${daysLeft - 1} left)`,
+			waitingTo: "play the next day of free agency",
 			onClockUser: false,
 			waypoints: [],
 			options,
@@ -823,12 +833,9 @@ const maybeNotifyLastHoldout = async (
 		tradeMark,
 	);
 
-	let teamName = "your team";
+	let teamName = "you";
 	try {
-		const team = await idb.cache.teams.get(holdoutTid);
-		if (team) {
-			teamName = `${team.region} ${team.name}`;
-		}
+		teamName = teamPlace(await idb.cache.teams.getAll(), holdoutTid).text;
 	} catch {
 		// The name is a nicety; a generic body still delivers the nudge.
 	}
@@ -838,7 +845,7 @@ const maybeNotifyLastHoldout = async (
 			title: "Everyone's ready but you",
 			body: `${
 				byTrade ? "A trade took back your ready. " : ""
-			}The league is waiting on the ${teamName} to ready up.`,
+			}The league is waiting on ${teamName} to ${stage.waitingTo}.`,
 			targetTids: [holdoutTid],
 			path: holdoutNotifPath(g.get("phase")),
 			onceId: key,
@@ -884,20 +891,9 @@ const maybeNotifyOnTheClock = async (
 	}
 	lastOnClockNotifKey = key;
 
-	let teamName = "Your team";
-	try {
-		const team = await idb.cache.teams.get(tid);
-		if (team) {
-			teamName = `The ${team.region} ${team.name}`;
-		}
-	} catch {
-		// The name is a nicety; the body still delivers the nudge.
-	}
-
 	try {
 		const sent = await engine.publishNotification({
-			title: "You're on the clock",
-			body: `${teamName} are up with the ${helpers.ordinal(stage.nextStep)} pick of the ${g.get("season")} draft.`,
+			...(await onTheClockText(stage.nextStep)),
 			targetTids: [tid],
 			path: "draft",
 			onceId: key,

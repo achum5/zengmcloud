@@ -32,7 +32,6 @@ import type {
 	ArenaLooks,
 	ReplayLooks,
 	CourtStyle,
-	JerseySkinIds,
 	FrozenRatings,
 	Game,
 	GameSite,
@@ -51,8 +50,7 @@ import { formatClock } from "../../common/formatClock.ts";
 import { getPeriodName } from "../../common/getPeriodName.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { courtOf, stockCourt } from "../../common/stockCourts.ts";
-import { realLooksThen } from "../util/realLooksThen.ts";
+import { teamLookThen } from "../util/realLooksThen.ts";
 import {
 	replayBuilding,
 	replayTeamBugs,
@@ -225,9 +223,8 @@ const playoffRoundOf = async (game: Game) => {
 // TD Garden rails, which came from tid 1. Half one court, half another.
 //
 // An override is a synthetic game saying who its teams really are, so it
-// settles the court too, INCLUDING saying there is not one: an exhibition
-// between two historical teams belongs on neutral hardwood, not on whatever
-// floor tid 0 owns today.
+// settles the court too, INCLUDING saying there is not one (plain
+// hardwood), never whatever floor tid 0 owns today.
 export const liveSimCourt = ({
 	override,
 	teamCourt,
@@ -377,14 +374,13 @@ export const boxScoreToLiveSim = async ({
 		// half another.
 		//
 		// An override is a synthetic game saying who its teams really are, so
-		// it settles the court too, INCLUDING saying there is not one: an
-		// exhibition between two historical teams belongs on neutral hardwood,
-		// not on whatever floor tid 0 owns today.
+		// it settles the court too, INCLUDING saying there is not one.
 		if (__SPORT === "basketball") {
 			const override = teamSeasonOverrides?.[i];
 			let teamCourt: CourtStyle | undefined;
-			let worn: { jersey?: string; jerseySkins?: JerseySkinIds } | undefined;
-			let teamGear: TeamGear | undefined;
+			let jerseySkins = override?.jerseySkins;
+			let jerseyNow: string | undefined;
+			let teamGear: TeamGear | undefined = override?.gear;
 			// Only worth asking when the tid is a real team AND nothing has
 			// already said otherwise - the lookup is the whole fault above.
 			if (!override && t.tid >= 0) {
@@ -395,26 +391,21 @@ export const boxScoreToLiveSim = async ({
 					if (boxScore.season === g.get("season")) {
 						teamGear = team?.gear;
 					}
-					// (Its own court, or its stock floor - see stockCourts. Or,
-					// a past season Apply Team Info has the look of, as then: a
-					// replay saved before replays kept their own - see
-					// realLooks, realLooksThen.)
-					const then =
-						seasonRow && boxScore.season < g.get("season")
-							? realLooksThen(
-									await idb.merged.teamSeasons.getAll({ tid: t.tid }),
-									boxScore.season,
-								)
-							: undefined;
-					teamCourt = then
-						? (then.court ?? stockCourt(seasonRow!))
-						: team
-							? courtOf(team)
-							: undefined;
-					worn =
-						then?.jerseySkins !== undefined
-							? { jersey: team?.jersey, jerseySkins: then.jerseySkins }
-							: team;
+					jerseyNow = team?.jersey;
+					// (A past season's, for a replay saved before replays kept
+					// their own.)
+					const look = teamLookThen({
+						team,
+						row: seasonRow,
+						rows:
+							boxScore.season < g.get("season")
+								? await idb.merged.teamSeasons.getAll({ tid: t.tid })
+								: [],
+						season: boxScore.season,
+						currentSeason: g.get("season"),
+					});
+					teamCourt = look.court;
+					jerseySkins = look.jerseySkins;
 				} catch {
 					// Court styling is cosmetic; fall back to defaults.
 				}
@@ -440,12 +431,12 @@ export const boxScoreToLiveSim = async ({
 			// What the team wears in the 3D game: the jersey it wore that
 			// season, or the one it has made its own now, and its uniforms
 			// drawn from pictures.
-			const jersey = seasonRow?.jersey ?? worn?.jersey;
+			const jersey = seasonRow?.jersey ?? jerseyNow;
 			if (jersey !== undefined) {
 				t.jersey = jersey;
 			}
-			if (worn?.jerseySkins !== undefined) {
-				t.jerseySkins = worn.jerseySkins;
+			if (jerseySkins !== undefined) {
+				t.jerseySkins = jerseySkins;
 			}
 			// Its own gear (Team Gear), as it is now.
 			if (teamGear) {

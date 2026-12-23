@@ -179,13 +179,11 @@ const SelectTeam = ({
 				? {
 						type: "real",
 						season,
-						pidOffset: 0,
 					}
 				: {
 						type: "league",
 						lid: league.lid,
 						season,
-						pidOffset: 0,
 					},
 		);
 

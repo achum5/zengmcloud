@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1897,
+		date: "2026-12-23",
+		text: "3D games: Milwaukee plays in its own arena now, built from real photos and seat views: black seats all the way up, a tunnel to the floor in every corner with a lit board over it, suites under a ribbon board that runs around the building, the open bar on top of one end, and the big four-sided scoreboard with four more boards over the corners. With the real Team Info file it says the arena's real name.",
+	},
+	{
+		n: 1896,
+		date: "2026-12-23",
+		text: "Phone notifications in a shared league tell you a lot more. New ones: a close finish while there's still time to watch it (\"Down 1 in Dallas, 2:10 left\"), an injury to one of your regulars and when he's back, a player about to reach a big career number, and your week every Sunday with your place and next games. Trades lead with who got the best player and where that team stands next to you, the draft tells you who's left when you're on the clock, and a final score no longer gets cut off.",
+	},
+	{
+		n: 1895,
+		date: "2026-12-23",
+		text: "Exhibition games show the right players and teams again. Faces used to come from whichever league you had open last, or were missing. Now real historical players have their photos, shoes and gear from Global Settings, players from your leagues look as they do there, and each team has its own uniforms, court, arena and score bug from that season.",
+	},
+	{
+		n: 1894,
+		date: "2026-12-23",
+		text: "3D games: you can tell more from watching who runs a team. Players with the passing, dribbling and quickness for it keep the ball longer, before a pass and before their own shot, and the men who play off them move it on sooner, by as much as in real NBA games. Results don't change.",
+	},
+	{
 		n: 1893,
 		date: "2026-12-23",
 		text: "3D games: when somebody drives, the players in the corner and on the wing on that side read it like NBA players. They let the drive come and slide up behind it to stay open for the kick-out, instead of running down to the corner ahead of it. Also, players running back no longer shoot forward faster than a person can run, and a screener no longer skips a few feet as he leaves his screen.",
