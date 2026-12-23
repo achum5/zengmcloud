@@ -780,6 +780,30 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "oval",
 	},
+	memphis: {
+		v: 1,
+		homes: [{ abbrev: "MEM", region: "Memphis", from: 2005 }],
+		colors: {
+			plaster: "#8f8b83",
+			panel: "#8a121c",
+			column: "#7f7b73",
+			suiteWall: "#c79c6c",
+			slab: "#6f6b64",
+			riserL: "#4d4a46",
+			concreteL: "#a39c8a",
+			cream: "#a5a097",
+			tanEdge: "#b9b6b0",
+			trim: "#23304f",
+			woodDark: "#3a2a22",
+			woodLight: "#8c6540",
+			boxFront: "#232838",
+			green: "#232c4e",
+			steel: "#2f2e30",
+			ceiling: "#3b3937",
+			tunnelFloor: "#8b877f",
+		},
+		board: "cushion",
+	},
 	// Barclays Center (opened for 2012-13).
 	brooklyn: {
 		v: 1,
@@ -835,6 +859,34 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#4b4a48",
 		},
 		board: "tiers",
+	},
+	// Smoothie King Center (New Orleans Arena till 2014; opened in 1999, the
+	// team's from 2002-03).
+	neworleans: {
+		v: 1,
+		homes: [
+			{ abbrev: "NOP", region: "New Orleans", from: 2003 },
+			// (The game's own; the Hornets' years there.)
+			{ abbrev: "NOL", region: "New Orleans", from: 2003 },
+			{ abbrev: "NOH", region: "New Orleans", from: 2003 },
+		],
+		colors: {
+			tread: "#1a2238",
+			plaster: "#8f877b",
+			panel: "#6d6862",
+			trim: "#2a4690",
+			column: "#8f897f",
+			suiteWall: "#8a5a38",
+			slab: "#66635e",
+			riserL: "#5f5b55",
+			concreteL: "#6f6a60",
+			cream: "#8d8474",
+			boxFront: "#1f2f66",
+			green: "#171d33",
+			steel: "#3b3a3d",
+			ceiling: "#3f3e40",
+		},
+		board: "brow",
 	},
 };
 export const DEFAULT_ARENA = "garden";

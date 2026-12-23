@@ -627,6 +627,20 @@ def fan_z(x, y):
     return float(np.interp(math.hypot(x - CX, y - CY), [q[0] for q in _p], [q[1] for q in _p]))
 
 
+# (ROOF_WHEEL - FedExForum's: a low dome on trusses like a wheel's spokes, `n`
+# of them round the middle of the floor. `deck`, `foot`: [(feet out, how high),
+# ...], the deck's underside and the trusses' lower chords; a ring of steel
+# between them at each of `foot`'s. Round its edge a dark band hung down
+# (`skirt`: feet out, foot, top), from there out to the walls a pale ceiling
+# (`soffit`, as deck), and just inside it a ring of lamps (`lamps`: feet out,
+# how high, how many).)
+WHEEL = SPEC.get("ROOF_WHEEL")
+
+
+def wheel_z(x, y, part="deck"):
+    return float(np.interp(math.hypot(x - CX, y - CY), *zip(*WHEEL[part])))
+
+
 # (TOP "shell" - the Maravich Center's: no roof deck, trusses or catwalk; a
 # dome over it all, its crown the roof - see SHELL below.)
 SHELL = SPEC.get("SHELL") if SPEC.get("TOP") == "shell" else None
@@ -823,6 +837,9 @@ MATS = {
     "seatDark": mat_diffuse("seatDark", hexrgb("#141518"), 0.7),
     "seatUpper": mat_diffuse("seatUpper", hexrgb(SPEC.get("SEAT_UPPER", "#33414c")), 0.7),
     "seatThird": mat_diffuse("seatThird", hexrgb(SPEC.get("SEAT_THIRD", "#c4610f")), 0.7),
+    "seatFourth": mat_diffuse("seatFourth", hexrgb(SPEC.get("SEAT_FOURTH", "#75716c")), 0.7),
+    "seatFifth": mat_diffuse("seatFifth", hexrgb(SPEC.get("SEAT_FIFTH", "#9fb0a0")), 0.7),
+    "seatShell": mat_diffuse("seatShell", hexrgb(SPEC.get("SEAT_SHELL", "#17181b")), 0.7),
     # (Cleveland's: the gold walls of its ways in.)
     "gold": mat_diffuse("gold", hexrgb(SPEC.get("GOLD", "#c08a1c"))),
     # (Madison Square Garden's: the bars of colored light between its suites.)
@@ -3152,7 +3169,7 @@ elif not SHELL:
     if VAULT:
         gx = CX + np.linspace(-VAULT["end"], VAULT["end"], 21)
         gy = CY + np.linspace(-VAULT["window"][1], VAULT["window"][1], 21)
-    for i in range(len(gx) - 1):
+    for i in () if WHEEL else range(len(gx) - 1):
         for j in range(len(gy) - 1):
             face("roof", [(x, y, ZROOF - sag(x, y)) for x, y in ((gx[i], gy[j]), (gx[i + 1], gy[j]), (gx[i + 1], gy[j + 1]), (gx[i], gy[j + 1]))], (0, 0, -1))
     # The trusses across it: top and bottom chords, the web between them
@@ -3228,6 +3245,54 @@ elif not SHELL:
 
     # (Where what hangs from it is fixed to it.)
     HANG = lambda x, y: foot(x, y) - 0.7 - sag(x, y)
+    if WHEEL:
+        HANG = lambda x, y: wheel_z(x, y, "foot") - 0.4
+        TRUSS_X = [CX + 30.0 * i for i in range(-4, 5)]
+        n = WHEEL["n"]
+        at_ = lambda i, r, z: (CX + r * math.cos(2 * math.pi * i / n), CY + r * math.sin(2 * math.pi * i / n), z)
+        # The deck, three pieces from spoke to spoke, the middle one darker.
+        for i in range(n):
+            for k, m in enumerate(("roof", "ceiling", "roof")):
+                a, b = i + k / 3, i + (k + 1) / 3
+                for (r0, z0), (r1, z1) in zip(WHEEL["deck"], WHEEL["deck"][1:]):
+                    q = [at_(a, r0, z0), at_(b, r0, z0), at_(b, r1, z1), at_(a, r1, z1)]
+                    face(m, q if r0 else [q[0], *q[2:]], (0, 0, -1))
+        # The spokes: both chords, posts and diagonals between them.
+        rs = [r for r, _ in WHEEL["foot"]]
+        for i in range(n):
+            ro = sorted({*rs, *((a + b) / 2 for a, b in zip(rs, rs[1:]))})
+            lo = [at_(i, r, float(np.interp(r, *zip(*WHEEL["foot"])))) for r in ro]
+            hi = [at_(i, r, float(np.interp(r, *zip(*WHEEL["deck"]))) - 1.2) for r in ro]
+            for p, q in zip(lo[::2], lo[2::2]):
+                beam("steel", p, q, 0.9, 0.9)
+            for p, q in zip(hi, hi[1:]):
+                beam("steel", p, q, 0.8, 0.8)
+            for j in range(len(ro)):
+                beam("steel", lo[j], hi[j], 0.5, 0.5)
+                if j + 1 < len(ro):
+                    beam("steel", *((lo[j], hi[j + 1]) if j % 2 else (hi[j], lo[j + 1])), 0.5, 0.5)
+        # The rings: at the lower chords, and under the deck.
+        for r, z in WHEEL["foot"][:-1]:
+            for i in range(n):
+                beam("steel", at_(i, r, z), at_(i + 1, r, z), 0.8, 0.8)
+                beam("steel", at_(i, r, wheel_z(CX + r, CY) - 1.2), at_(i + 1, r, wheel_z(CX + r, CY) - 1.2), 0.6, 0.6)
+        r, z0, z1 = WHEEL["skirt"]
+        for i in range(n * 2):
+            a, b = i / 2, (i + 1) / 2
+            o = at_((a + b) / 2, 1.0, 0.0)
+            o = (o[0] - CX, o[1] - CY, 0.0)
+            for d, sg in ((-0.5, -1), (0.5, 1)):
+                face("fascia", [at_(a, r + d, z0), at_(b, r + d, z0), at_(b, r + d, z1), at_(a, r + d, z1)], (o[0] * sg, o[1] * sg, 0.0))
+            face("fascia", [at_(a, r - 0.5, z0), at_(b, r - 0.5, z0), at_(b, r + 0.5, z0), at_(a, r + 0.5, z0)], (0, 0, -1))
+            for (r0, za), (r1, zb) in zip(WHEEL["soffit"], WHEEL["soffit"][1:]):
+                for t0, t1 in ((0.0, 0.5), (0.5, 1.0)):
+                    e = lambda c, t: at_(c, r0 + (r1 - r0) * t, za + (zb - za) * t)
+                    face("plaster", [e(a, t0), e(b, t0), e(b, t1), e(a, t1)], (0, 0, -1))
+        r, z, k = WHEEL["lamps"]
+        for i in range(k):
+            x, y = CX + r * math.cos(2 * math.pi * (i + 0.5) / k), CY + r * math.sin(2 * math.pi * (i + 0.5) / k)
+            box("steel", (x, y, z + 0.6), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), (0.8, 0.8, 0.55))
+            face("fixture", [(x - 0.65, y - 0.65, z), (x + 0.65, y - 0.65, z), (x + 0.65, y + 0.65, z), (x - 0.65, y + 0.65, z)], (0, 0, -1))
     if VAULT:
         # Trusses along the court, each `at` so far either side of its middle,
         # their web a purlin's bay a panel, both chords along the arch down to
@@ -3331,7 +3396,7 @@ elif not SHELL:
             for s2 in (-1, 1):
                 a, b = s2 * win, s2 * (win + 12.0)
                 face("plaster", [(CX + a, CY + y, sill - 4.0), (CX + b, CY + y, sill - 4.0), (CX + b, CY + y, top(b)), (CX + a, CY + y, top(a))], out)
-    for x in () if VAULT else TRUSS_X:
+    for x in () if VAULT or WHEEL else TRUSS_X:
         ya, yb = reach_y(x)
         chord((x, ya, TOP), (x, yb, TOP), 1.4, 1.4, PANEL)
         low_chord((x, ya), (x, yb), 1.4, 1.4, PANEL)
@@ -3341,7 +3406,7 @@ elif not SHELL:
             sa, sb = sag(x, y), sag(x, ys[i + 1])
             beam("steel", (x, y, z0 - sa), (x, ys[i + 1], z1 - sb), 0.6, 0.6)
             beam("steel", (x, y, foot(x, y) + 0.7 - sa), (x, y, TOP - 0.7 - sa), 0.5, 0.5)
-    for xa, xb in () if VAULT else zip(TRUSS_X, TRUSS_X[1:]):
+    for xa, xb in () if VAULT or WHEEL else zip(TRUSS_X, TRUSS_X[1:]):
         for y in np.arange(BY0 + 16, BY1 - 10, 24):
             beam("steel", (xa + 0.7, y, TOP - 1.2 - sag(xa, y)), (xb - 0.7, y, TOP - 1.2 - sag(xb, y)), 0.5, 1.0, step=PANEL)
     # (TRUSS_GRID - Cleveland's: trusses the other way too, along the court,
@@ -3470,10 +3535,19 @@ elif not SHELL:
                 pipe(CWM, (px, py, CZ - 0.1), (px, py, HANG(px, py)), 0.06, 4, step=7)
                 beam("steel", (px - ox * sd * 0.4, py - oy * sd * 0.4, CZ - 0.25), (px + ox * sd * 0.2, py + oy * sd * 0.2, CZ - 0.25), 0.3, 0.2)
     LIGHTS = []
+    # (LAMP_GROUPS: not one every 9 ft but in clusters, along the sides and
+    # along the ends: {"side": [(feet from the middle, how many, how far
+    # apart), ...], "end": [...]} - Smoothie King Center's.)
+    LAMPS_IN = SPEC.get("LAMP_GROUPS")
+    even = 0
     for (xa, ya), (xb, yb) in CW_LEGS:
-        n = int(math.hypot(xb - xa, yb - ya) / 9)
-        for k in range(n):
-            t = (k + 0.5) / n
+        ln = math.hypot(xb - xa, yb - ya)
+        n = int(ln / 9)
+        even += n
+        at_ts = [(k + 0.5) / n for k in range(n)]
+        if LAMPS_IN:
+            at_ts = [0.5 + (m + (i - (c - 1) / 2) * gap) / ln for m, c, gap in LAMPS_IN["side" if ya == yb else "end"] for i in range(c)]
+        for t in at_ts:
             x, y = xa + (xb - xa) * t, ya + (yb - ya) * t
             # (Of several, the innermost light the court.)
             if CATWALKS[0][2] - 1 < y < CATWALKS[0][3] + 1:
@@ -3897,7 +3971,7 @@ if SPEC.get("DARK_X") or SPEC.get("BENCH_END"):
             SEATS[i] = (x, y, z, fx, fy, "dark")
         elif _be and abs(fx) > 0.99 and fx * _be < 0 and Y0 + RC <= y <= Y1 - RC:
             SEATS[i] = (x, y, z, fx, fy, "bench")
-print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper", "dark", "bench", "plank", "third")})
+print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper", "dark", "bench", "plank", "third", "fourth", "fifth")})
 
 # THE SEAT, modeled (an arena's plastic seat, as the real refs have it):
 # its shell's back leant back, its back behind it and its top; the pan, its front rolled down; at its right the standard down
@@ -3941,16 +4015,16 @@ for x, y, z, fx, fy, kind in EXPORT_SEATS if EXPORT else SEATS:
     rx, ry = -fy, fx
     # (In the pictures: the black ones black, a bench the pan alone end to
     # end - as the game draws them; in the bake every seat the same.)
-    if not EXPORT and kind in ("dark", "bench", "third"):
+    if not EXPORT and kind in ("dark", "bench", "third", "fourth", "fifth", *(("upper",) if "SEAT_UPPER" in SPEC else ())):
         for k, pts in enumerate(SEAT_FACES):
             if kind == "bench":
                 pts = [(a * 1.19, b, min(c, 0.04)) for a, b, c in pts]
-            acc({"dark": "seatDark", "third": "seatThird", **({"upper": "seatUpper"} if "SEAT_UPPER" in SPEC else {})}.get(kind, "seat")).poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
+            acc({"dark": "seatDark", "third": "seatThird", "fourth": "seatFourth", "fifth": "seatFifth", **({"upper": "seatUpper"} if "SEAT_UPPER" in SPEC else {})}.get(kind, "seat") if not k or kind in ("dark", "third") or "SEAT_SHELL" not in SPEC else "seatShell").poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
         continue
     for pts in SEAT_FACES:
         S.poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
 
-FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88, "dark": 0.94, "bench": 0.97, "plank": 0.94, "third": 0.94}
+FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88, "dark": 0.94, "bench": 0.97, "plank": 0.94, "third": 0.94, "fourth": 0.94, "fifth": 0.94}
 FANS = []
 if EXPORT:
     FILL = {k: 0.0 for k in FILL}
@@ -4090,12 +4164,14 @@ if ROOF == "frames":
         over = -30 < x < COURT_W + 30 and -25 < y < 75
         add_spot(f"lamp{i}", (x, y, z - 0.2), (x, y, 0.0), LAMP * (1.0 if over else 0.35), 100, 0.7, color=tuple(SPEC.get("LAMP_COLOR", (1.0, 0.93, 0.82))))
     LIGHTS = []
+# (In clusters: as much light in all as the even ones give.)
+LAMP_SHARE = even / len(LIGHTS) if SPEC.get("LAMP_GROUPS") else 1.0
 for i, (x, y, z) in enumerate(LIGHTS):
     # Each at the court, a little past the middle of it from where it hangs.
     ax = min(COURT_W - 6, max(6, x)) * 0.6 + COURT_W / 2 * 0.4
     ay = min(44, max(6, y)) * 0.6 + 25 * 0.4
     # (FAN: from further off, each narrower, and so many more of them.)
-    add_spot(f"court{i}", (x, y, z), (ax, ay, 0), COURT_POWER * (FAN.get("power", 1.0) if FAN else 1.0), 34 if FAN else 62, 0.55)
+    add_spot(f"court{i}", (x, y, z), (ax, ay, 0), COURT_POWER * (FAN.get("power", 1.0) if FAN else LAMP_SHARE), 34 if FAN else 62, 0.55)
 HOUSE = float(os.environ.get("HOUSE_POWER", str(SPEC.get("HOUSE", 0.3))))
 # House lights over the seats, turned down for the game: brighter over the
 # lower bowl, dim up top.
@@ -4117,7 +4193,7 @@ for (cx, cy, sx, sy) in [
         cx, cy = DOME_C[0] + (cx - DOME_C[0]) * 0.72, DOME_C[1] + (cy - DOME_C[1]) * 0.72
         add_area("houseUp", (cx, cy, dome_z(cx, cy) - 5), (sx * 0.8, sy * 0.8), 160000 * HOUSE)
         continue
-    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else ZROOF - 8), (sx, sy), 160000 * HOUSE)
+    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else (wheel_z(cx, cy, "foot") - 4) if WHEEL else ZROOF - 8), (sx, sy), 160000 * HOUSE)
 # (Under a dome, the light trusses' lamps out over the stands.)
 TRUSS_LAMP = float(os.environ.get("TRUSS_LAMP", "9000"))
 for i, (x, y, z, aim) in enumerate(RIB_LAMPS):
@@ -4237,7 +4313,7 @@ GAME_MATS = [
     "louvre", "glowWhite",
 ]
 SEE_THROUGH = {"glass", "rail"}
-KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5, "third": 6}
+KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5, "third": 6, "fourth": 7, "fifth": 8}
 
 
 # FACE_FIX=1: every face of the shell turned to the side it is seen from

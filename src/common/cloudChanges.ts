@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1963,
+		date: "2026-12-23",
+		text: "3D games: a man who catches the ball and goes somewhere with it dribbles as soon as he sets off. Now and then one stood still holding it while his defender ran off guarding nobody, then flew across the floor at 28 to 34 feet a second to catch up, usually right after his pass.",
+	},
+	{
+		n: 1962,
+		date: "2026-12-23",
+		text: "3D games: New Orleans plays in its own arena now, the real building level by level: blue seats down low with pale green and grey ones mixed in, blue steps on the sides, a warm ring of suites between two ribbon boards, the dim upper deck with its tan and grey seats, clusters of bright lights under the roof, and the scoreboard with two wide screens set deep between its ends, the score running right round over them and the arena's name standing on top. With the real Team Info file the sign is the arena's real one, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1961,
+		date: "2026-12-23",
+		text: "3D games: Memphis plays in its own arena now, the real building level by level: charcoal seats round twelve straight sides, suites at two levels, the red terrace at one end with rows of white and wooden counters going up behind it, the blue way out to the floor, a dark dome on trusses like a wheel's, and the real scoreboard, one screen right round a square with the arena's name standing on top and a big one over each corner of the stands.",
+	},
+	{
+		n: 1960,
+		date: "2026-12-23",
+		text: "3D games: players run like real people. A runner's back leg now drives out behind him and follows through, the way NBA men's do from a jog to a full sprint, instead of everyone running as if they were sitting down. Hips also no longer drop or jerk for a split second as a foot leaves the floor.",
+	},
+	{
 		n: 1959,
 		date: "2026-12-23",
 		text: "3D games: a player chasing a loose ball too fast to stop can end up in the front row now. He catches himself on the people sitting there or lands in somebody's lap; they lean out of the way with their hands out, the photographers duck back, and a teammate pulls him up. The picture cuts to a camera down on the floor for it and shows it again in slow motion, and dives along the near sideline that the crowd used to hide get that replay too.",
