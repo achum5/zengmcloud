@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1968,
+		n: 1969,
 		date: "2026-12-23",
 		text: "3D games: a player knocked to the floor stays where he fell instead of sliding back along it, players lined up for a free throw don't wander off across the lane while the shooter has the ball, and a player who stops for a split second or picks up a loose ball no longer snaps upright before he runs off.",
+	},
+	{
+		n: 1968,
+		date: "2026-12-23",
+		text: "3D games: players no longer jerk every couple of minutes. A 3D game is built in pieces, and where one ended and the next began, everyone's hips, head and arms used to jump for an instant, now and then a player spun right round. They carry straight on now, step and all. A rebounder no longer blinks across the floor as he goes for the ball either.",
 	},
 	{
 		n: 1967,

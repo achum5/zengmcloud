@@ -805,9 +805,7 @@ export const reelCursors = (
 // end of what is in, or near enough to be joined to what comes next (see
 // merge), could still run on into that once it is in - left out till it
 // is, so what was planned of the game so far stays as it was. (A part that
-// ends in a break between periods ends long after its last play; one cut
-// between two free throws, on the first of them - see parts.ts's
-// sameCut.)
+// ends in a break between periods ends long after its last play.)
 export const settledSoFar = <T extends { t1: number }>(
 	list: T[],
 	tl: { end: number },

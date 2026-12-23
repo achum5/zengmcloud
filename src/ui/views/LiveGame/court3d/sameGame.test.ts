@@ -7,10 +7,9 @@ import {
 } from "./director.ts";
 import { setNets } from "./learned/load.ts";
 import { parseNets } from "./learned/nets.ts";
-import { evalPlayer, whereIs } from "./evaluate.ts";
+import { evalPlayer } from "./evaluate.ts";
 import { switchedAt, withBaskets } from "./geometry.ts";
 import {
-	joinsLive,
 	mergeCourt,
 	partsOf,
 	startsPeriod,
@@ -305,8 +304,7 @@ describe("3D: the same game staged on every device", () => {
 				...switches,
 			};
 			const parts = partsOf(game.events);
-			// (The second period's: one cut between two free throws - the
-			// opening period's second part - the test after next.)
+			// (The second period's first.)
 			const k = periodStarts(game.events, parts)[1]!;
 			assert.isAtLeast(parts.length, k + 2);
 			const end = parts.at(-1)!.to;
@@ -738,85 +736,8 @@ describe("3D: the same game staged on every device", () => {
 		assert.isBelow(looked, 0.01);
 	}, 240_000);
 
-	// AND TWO PARTS OF A PERIOD, CUT BETWEEN TWO FREE THROWS (see partsOf) OR
-	// JOINED LIVE (see parts.ts, A LIVE JOIN): the second put on the end of the first goes on from it with
-	// nobody hopping across the cut - each man on from the game so far's
-	// walk to his spot on the lane, or the part's, where the two meet (see
-	// parts.ts's runsJoinAt: joined where the part takes over, a lane man
-	// went a foot between two frames, and one stood six feet off his spot
-	// till his next run had him there). No faster than a man runs - a fifth
-	// of a foot a frame either side of the cut - and, once every man has
-	// set off on the part's next run of his, the part on its own (a clip of
-	// it) is the game played on into it: every man on the very same way, and
-	// drawn on it within a couple of inches - his steps taken up afresh from
-	// the cut, and his hips riding on them (see moves/weight.ts).
-	test("the parts of a period go on into each other, nobody hopping at the cut", async () => {
-		const real = await realGame();
-		const gid = 4242;
-		const events = structuredClone(real.events);
-		pickShotSpots(events, gid);
-		const game = {
-			events: withShotsAt(events),
-			players: real.players,
-			gid,
-			gender: "male" as const,
-			step: true,
-			possession: true,
-			floor: false,
-			learned: true,
-			moves: false,
-		};
-		const parts = partsOf(game.events);
-		const own = new Map<string, number>();
-		const staged = (k: number) =>
-			stage({ ...game, part: parts[k]!, last: false }, own);
-		// (The first of each kind.)
-		const kinds = parts.map((part, k) =>
-			k === 0 || startsPeriod(game.events, part.from)
-				? ""
-				: joinsLive(game.events, part.from - 1)
-					? "live"
-					: "line",
-		);
-		// (Joined live, as long either side of it as it has anybody on his way
-		// to it: the ball in play, men sprint soon after.)
-		for (const [kind, most, near] of [
-			["line", 0.4, 3000],
-			["live", 0.5, 1500],
-		] as const) {
-			const k = kinds.indexOf(kind);
-			assert.isAbove(k, 0, kind);
-			const first = staged(k - 1);
-			const alone = staged(k);
-			const into = mergeCourt(first, structuredClone(alone));
-			const at = alone.from!;
-			let hop = 0;
-			let far = 0;
-			let rode = 0;
-			for (const pid of alone.tracks.keys()) {
-				for (let t = at - near; t < at + near; t += 20) {
-					const a = evalPlayer(into, pid, t);
-					const b = evalPlayer(into, pid, t + 20);
-					if (a.shown && b.shown) {
-						hop = Math.max(hop, Math.hypot(b.x - a.x, b.y - a.y));
-					}
-				}
-				for (let t = at + 6000; t < at + 40_000; t += 100) {
-					const a = evalPlayer(alone, pid, t);
-					const b = evalPlayer(into, pid, t);
-					if (a.shown) {
-						rode = Math.max(rode, Math.hypot(a.x - b.x, a.y - b.y));
-						const p = whereIs(alone, pid, t);
-						const q = whereIs(into, pid, t);
-						far = Math.max(far, Math.hypot(p.x - q.x, p.y - q.y));
-					}
-				}
-			}
-			assert.isBelow(hop, most, kind);
-			assert.isBelow(far, 0.01, kind);
-			assert.isBelow(rode, 0.2, kind);
-		}
-	}, 240_000);
+	// (Two parts of a period, the second put on the end of the first: every
+	// such join of a game in joins.test.ts.)
 
 	// A recap's plays from two periods with none between them (see
 	// stageCourt.ts's stageLines): the period between left out, the later
