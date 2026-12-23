@@ -493,6 +493,10 @@ const LEAN_MOST = 0.9;
 // about half as far as his leg is long (a hard stop's plant - further, and
 // his hips would have to sink a long way down to get to it).
 const REACH_MOST = 1.7;
+// (One foot set up ahead of the other as he slides, no further than this.)
+const AHEAD_REACH = 1.4;
+// (Nor kept to its own side of the other further out than this.)
+const SIDE_REACH = 1.7;
 // A foot down holds him only till his hips are this far past it (feet):
 // then it is up - and, running, the other down no more than so long after
 // (ms). (Looked for so far ahead, ms.) Running, further: a runner pushes
@@ -1244,18 +1248,28 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const want =
 			foot === 0 ? Math.max(w + lat, keep) : Math.min(w + lat, -keep);
 		const by = want - w - lat;
-		// (Across or back, one of them up ahead of the other: see StepIn.ahead.)
-		const up =
-			x.ahead && (mode === "slide" || mode === "back")
-				? (x.ahead(mid) / 2) * scale * (foot === 0 ? 1 : -1)
-				: 0;
-		return within(
-			{
-				x: c.x + lx + r.x * (w + by) + r.y * up,
-				y: c.y + ly + r.y * (w + by) - r.x * up,
-			},
-			t0,
-		);
+		const at = {
+			x: c.x + lx + r.x * (w + by),
+			y: c.y + ly + r.y * (w + by),
+		};
+		if (x.ahead && (mode === "slide" || mode === "back")) {
+			// (Across or back, one of them up ahead of the other: see
+			// StepIn.ahead - none of it that puts a foot further out than
+			// AHEAD_REACH.)
+			const up = (x.ahead(mid) / 2) * scale * (foot === 0 ? 1 : -1);
+			posTo(t0);
+			const ox = at.x - posX;
+			const oy = at.y - posY;
+			// (How far on along that way it is already, and how far off it.)
+			const on = (ox * r.y - oy * r.x) * Math.sign(up);
+			const off = ox * r.x + oy * r.y;
+			const reach = AHEAD_REACH * scale;
+			const room = Math.sqrt(Math.max(0, reach * reach - off * off)) - on;
+			const go = Math.sign(up) * Math.max(0, Math.min(Math.abs(up), room));
+			at.x += r.y * go;
+			at.y -= r.x * go;
+		}
+		return within(at, t0);
 	};
 	// (No further out from under him as it comes down, at t0, than he
 	// reaches.)
@@ -2922,6 +2936,11 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				}
 				at = keepSide(foot, at, by, rightAt(land, mode), least);
 				at = keepSide(foot, at, by, legsRight(foot, yaw, o), least);
+				// (But not so far out from under him, sliding or backing off as he
+				// turns, that his hips drop to get to it.)
+				if (mode === "slide" || mode === "back") {
+					at = within(at, land, SIDE_REACH * scale);
+				}
 			}
 			at = offPivot(foot, at, land);
 			// (The first step he takes with it: off again on it, or planted
