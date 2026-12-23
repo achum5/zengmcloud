@@ -453,13 +453,11 @@ const LEAN_MOST = 0.9;
 const REACH_MOST = 1.7;
 // A foot down holds him only till his hips are this far past it (feet):
 // then it is up - and, running, the other down no more than so long after
-// (ms). (Looked for so far ahead, ms.) Going on, walking or running, further:
-// he pushes off a foot well behind him, his leg all but straight (see
-// UNDER_RUN).
+// (ms). (Looked for so far ahead, ms.) Running, further: a runner pushes
+// off a foot well behind him, his leg all but straight (see UNDER_RUN).
 const TRAIL = 2;
-const TRAIL_ON = 2.4;
-const trailOf = (mode: StepMode) =>
-	mode === "run" || mode === "walk" ? TRAIL_ON : TRAIL;
+const TRAIL_RUN = 2.4;
+const trailOf = (mode: StepMode) => (mode === "run" ? TRAIL_RUN : TRAIL);
 const FLIGHT_MOST = 160;
 const OUTRUN_LOOK = 2000;
 // Walking or running, under him before halfway through its time down (a share
@@ -2400,7 +2398,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			// (His steps with the ball in his hands, taken as strides - and as
 			// far past a foot as a runner goes.)
 			const strides = held.length > 0 && gathering(landed);
-			const trail = (strides ? TRAIL_ON : trailOf(mode)) * scale;
+			const trail = (strides ? TRAIL_RUN : trailOf(mode)) * scale;
 			const beat =
 				held.length > 0
 					? beatInto(
@@ -2549,7 +2547,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				const o = steps[last[next === 0 ? 1 : 0]]!;
 				o.t1 = Math.max(
 					o.t1,
-					Math.min(end, outrun(o, Math.max(t, o.t0), TRAIL_ON * scale)),
+					Math.min(end, outrun(o, Math.max(t, o.t0), TRAIL_RUN * scale)),
 				);
 				land = end;
 			}

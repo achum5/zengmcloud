@@ -1,5 +1,6 @@
 import { assert, test } from "vitest";
 import {
+	brakeLow,
 	driveBend,
 	driveSwing,
 	drives,
@@ -49,6 +50,23 @@ test("pulling up, he comes down onto each foot, lowest just after it lands", () 
 		assert.isAbove(hard.by, 0.08);
 		assert.isBelow(hard.low.at, ride(pace, 0).low.at - 0.1);
 	}
+});
+
+test("pulling up, his steps are up and down round where he rides, not under it", () => {
+	const EVERY = 320;
+	for (const pace of [6, 10, 14]) {
+		for (const brake of [6, 12]) {
+			const own = new Float32Array(WEIGHTS * 2);
+			weighStep(own, 0, pace, -brake, 0);
+			let sum = 0;
+			for (let ms = WEIGHT_FROM; ms < WEIGHT_TILL; ms += 10) {
+				sum += weightAt(own, 0, ms) * 10;
+			}
+			assert.closeTo(sum / EVERY + brakeLow(pace, brake), 0, 0.06);
+		}
+	}
+	assert.strictEqual(brakeLow(10, 0), 0);
+	assert.strictEqual(brakeLow(0.5, 14), 0);
 });
 
 test("he checks as a foot bites pulling up, and comes back to his path", () => {

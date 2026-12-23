@@ -49,6 +49,11 @@ const CHECK: readonly (readonly number[])[] = [
 // (Nothing of it stood still: from the first of these paces, all of it by
 // the second, ft/s.)
 const STEP_PACE = [1, 3] as const;
+const stepsAt = (pace: number): number =>
+	Math.max(
+		0,
+		Math.min(1, (pace - STEP_PACE[0]) / (STEP_PACE[1] - STEP_PACE[0])),
+	);
 
 // (Pushed no harder than this, for any of it, ft/s a second: past where all
 // but one step in fifty on film was, it is not known how they go.)
@@ -71,10 +76,7 @@ export const weighStep = (
 	along: number,
 	across: number,
 ): void => {
-	const w = Math.max(
-		0,
-		Math.min(1, (pace - STEP_PACE[0]) / (STEP_PACE[1] - STEP_PACE[0])),
-	);
+	const w = stepsAt(pace);
 	const v = pace / 10;
 	const brake = Math.min(PUSH_MOST, Math.max(0, -along)) / 10;
 	const go = Math.min(PUSH_MOST, Math.max(0, along)) / 10;
@@ -112,6 +114,13 @@ export const weightAt = (
 	}
 	return sum;
 };
+
+// (How far down all of that has him on the middle, pulling up - feet, for each
+// 10 ft/s a second of it. How low men ride pulling up is in moves/level.ts:
+// his steps are up and down round that, not under it.)
+const BRAKE_LOW = 0.15;
+export const brakeLow = (pace: number, brake: number): number =>
+	stepsAt(pace) * BRAKE_LOW * (Math.min(PUSH_MOST, Math.max(0, brake)) / 10);
 
 // (And his arms drive with his legs: swung further apart than what
 // bearing.ts says of his feet, by the same push - NBA men 1.3 to 1.5 times as

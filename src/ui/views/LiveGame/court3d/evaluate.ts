@@ -282,9 +282,10 @@ import {
 	waiting,
 	weightOver,
 } from "./moves/poise.ts";
-import { levelOf, paceLean } from "./moves/level.ts";
+import { levelOf, paceLean, setLean } from "./moves/level.ts";
 import {
 	backStopping,
+	brakeLow,
 	driveBend,
 	driveSwing,
 	drives,
@@ -11652,8 +11653,8 @@ const bearPace = (i: number, j: number): [number, number] => {
 // HIS WEIGHT ON HIS STEPS at `t` (see moves/weight.ts): how much higher his
 // hips ride for it, how far on it has him (x, y) - feet, a man with legs LEG
 // long - how hard he is getting going (x, y - ft/s a second), at what pace,
-// how hard he is pulling up, and from what pace, and how much of his pace he
-// is only now getting.
+// how hard he is pulling up, and from what pace, how much of his pace he is
+// only now getting, and how tall and how far over that has him (degrees).
 const WEIGHS = new Float64Array(11);
 const weighsOn = (
 	who: Goer,
@@ -11698,7 +11699,9 @@ const weighsOn = (
 	}
 	// (And how tall that has him, and how far over - see moves/level.ts.)
 	const ahead = pace > 0 ? (ux * Math.cos(yaw) + uy * Math.sin(yaw)) / pace : 0;
-	WEIGHS[10] = paceLean(pace, ahead);
+	WEIGHS[10] =
+		paceLean(pace, ahead) + setLean(on, go * Math.max(0, ahead), WEIGHS[8]!);
+	WEIGHS[0] = brakeLow(off, WEIGHS[6]!);
 	WEIGHS[9] = levelOf(
 		pace,
 		Math.max(on, off),
@@ -12974,10 +12977,10 @@ const strolled = (
 	);
 	return pace * (1 - across);
 };
-// WALKING ONTO A STEP: down on it with the other foot still on the floor for
-// WALK_BOTH ms or more, going on the way he faces, WALK_FROM feet a second to
-// speak of - 0 to 1. A runner lands with nothing under him but it.
-const WALK_BOTH = 40;
+// WALKING ONTO A STEP: down on it with the other foot still on the floor, or
+// only just off it, going on the way he faces, WALK_FROM feet a second to speak
+// of - 0 to 1. A runner lands on it out of the air, WALK_AIR ms of it or more.
+const WALK_AIR = 60;
 const WALK_FROM = 1;
 const overlaps = (
 	other: readonly FootStep[] | undefined,
@@ -12988,7 +12991,7 @@ const overlaps = (
 	const o = other ? lastT0(other, n.t0) : -1;
 	return o < 0
 		? 0
-		: clamp01((other![o]!.t1 - n.t0) / WALK_BOTH) *
+		: clamp01(1 + (other![o]!.t1 - n.t0) / WALK_AIR) *
 				clamp01(pace / WALK_FROM - 1) *
 				(1 - across);
 };

@@ -63,12 +63,25 @@ const share = (x: number, [from, to]: readonly [number, number]): number =>
 // his hips, a runner's out ahead of them, and bearing.ts, that has learnt all
 // paces at once, evens that out. (Our men against those 227, both read off
 // the same picture the same way, pushed as hard.)
-const LEAN_PACE = [2, 4, 6, 8, 13] as const;
-const BY_LEAN = [0, -3, -3, 0, 2.3] as const;
+const LEAN_PACE = [2, 4, 6, 8, 13, 18] as const;
+const BY_LEAN = [0, -3, -2.7, 0, 2.3, 1.2] as const;
 export const paceLean = (pace: number, ahead: number): number =>
 	pace > LEAN_PACE[0]
 		? along(LEAN_PACE, BY_LEAN, pace) * Math.max(0, ahead)
 		: 0;
+// SETTING OFF from slow, or back the way he came, he throws his chest down over
+// his feet and stays down in it through his first steps, where a push as hard
+// from a man already going doesn't: this much further, degrees, from the first
+// of these pushes to all of it by the second - as much as SET_NEW of the pace
+// he is getting to is `fresh` to him, and as he gets to PUSH_PACE.
+const SET_LEAN = 6;
+const SET_PUSH = [5, 11] as const;
+const SET_NEW = 0.5;
+export const setLean = (to: number, going: number, fresh: number): number =>
+	SET_LEAN *
+	share(going, SET_PUSH) *
+	Math.min(1, fresh / SET_NEW) *
+	Math.min(1, to / PUSH_PACE);
 
 // How much taller than men going as fast mostly are, at `pace` (`most`, the
 // more of what it was and what it will be), `ahead` of it the way he faces (1

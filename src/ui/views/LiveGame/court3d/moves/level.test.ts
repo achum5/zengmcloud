@@ -1,5 +1,5 @@
 import { assert, test } from "vitest";
-import { levelOf, paceLean } from "./level.ts";
+import { levelOf, paceLean, setLean } from "./level.ts";
 
 const even = (pace: number) => levelOf(pace, pace, 1, 0, 0, 0);
 
@@ -46,7 +46,15 @@ test("nothing of it jumps, pace by pace and push by push", () => {
 test("a walker's chest is up over him, a runner's on ahead", () => {
 	assert.strictEqual(paceLean(1, 1), 0);
 	assert.isBelow(paceLean(5, 1), -2);
-	assert.isAbove(paceLean(15, 1), 2);
+	assert.isAbove(paceLean(13, 1), 2);
 	// (Backing off, neither.)
 	assert.strictEqual(paceLean(15, -1), 0);
+});
+
+test("setting off from slow he throws his chest down, going already he doesn't", () => {
+	assert.isAbove(setLean(8, 12, 1), 4);
+	assert.strictEqual(setLean(8, 12, 0), 0);
+	assert.strictEqual(setLean(8, 3, 1), 0);
+	assert.strictEqual(setLean(0, 12, 1), 0);
+	assert.isAbove(setLean(8, 12, 0.3), setLean(8, 12, 0.1));
 });
