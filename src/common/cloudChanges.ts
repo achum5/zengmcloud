@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1912,
+		n: 1913,
 		date: "2026-12-23",
 		text: "3D games: players show what just happened to them, each in his own way. A man called for a foul turns to the ref with his palms up, a blown layup gets hands on the head or one hard clap, a bad pass gets a hand to the chest, and on a big home run somebody waves the crowd up. It builds during the game, so a guy who has been getting calls against him argues more and a guy who keeps scoring lets it out more. Most of the time it's just his face, as often as real NBA players do it.",
+	},
+	{
+		n: 1912,
+		date: "2026-12-23",
+		text: "3D games: players talk with their hands now, about as often as in a real NBA game. They call for the ball when they're open, show a target before a pass, point out screens and switches, call the play coming up the floor and wave teammates to their spots. Every signal comes from what's happening in the play, and some players talk a lot more than others.",
 	},
 	{
 		n: 1911,

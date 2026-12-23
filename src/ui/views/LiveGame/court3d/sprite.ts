@@ -717,6 +717,18 @@ const armSteps = (a: PlayerState["arm"], k: Steps): PlayerState["arm"] => {
 				...(a.as
 					? { as: { ...a.as, phase: Math.round(a.as.phase * 12) / 12 } }
 					: {}),
+				...(a.other
+					? {
+							other: {
+								...a.other,
+								sh: by(a.other.sh, 6),
+								el: by(a.other.el, 8),
+								ab: by(a.other.ab, 10),
+								wr: by(a.other.wr, 10),
+								w: Math.round(a.other.w * 4) / 4,
+							},
+						}
+					: {}),
 				...(a.yell ? { yell: Math.round(a.yell * 4) / 4 } : {}),
 			}
 		: undefined;
@@ -1129,7 +1141,7 @@ const planOf = (
 		plan.id = id;
 		plan.key = `${fine ? "f" : ""}${id}|${st.anim}${st.mirror ? "m" : ""}|${pose.phase}${pose.stepLen ? `l${pose.stepLen}` : ""}${pose.drive ? `v${pose.drive}` : ""}${pose.bank ? `z${pose.bank}` : ""}${pose.over ? `j${pose.over[0]},${pose.over[1]}` : ""}${pose.chest ? `C${pose.chest}` : ""}${pose.aloft ? `u${pose.aloft}` : ""}|${pose.turn}|${scale}|${px}|${st.holding ? 1 : 0}${pose.grip ?? ""}|${pose.legs ?? ""}${pose.way === undefined ? "" : `w${pose.way}`}${pose.pivot ? `p${pose.pivot}` : ""}${pose.lock ? `k${pose.lock}` : ""}${pose.slip ? `s${pose.slip}` : ""}${pose.look ? `h${pose.look}` : ""}${pose.down ? `d${pose.down}` : ""}|${pose.dribble ?? ""}${st.dribbleHand ?? ""}${st.dribbleFrom ?? ""}${st.dribbleBy ?? ""}${st.inHand ? `B${Math.round(st.inHand[0] * 50)},${Math.round(st.inHand[1] * 50)}` : ""}${pose.tight ? `t${pose.tight}` : ""}${pose.low ? `o${pose.low}` : ""}${pose.calm ? `e${pose.calm}` : ""}${pose.room === undefined ? "" : `r${pose.room}`}${pose.roomSide ? `R${pose.roomSide[0]},${pose.roomSide[1]}` : ""}${pose.armsIn ? `i${pose.armsIn[0]},${pose.armsIn[1]}` : ""}${strideKey(pose.stride)}|${pose.target ?? ""}${pose.face === undefined ? "" : `q${Math.round(pose.face / FACE_STEP)}`}${st.ballBy ? `b${Math.round(st.ballBy.x * 10)},${Math.round(st.ballBy.y * 10)},${Math.round(st.ballBy.z * 10)}${st.ballBy.held ? "h" : ""}` : ""}${st.palmOn ? `n${st.palmOn.R ? "R" : ""}${st.palmOn.L ? "L" : ""}` : ""}${st.handsOff ? `H${st.handsOff.R ?? ""};${st.handsOff.L ?? ""}` : ""}${st.keep ? `K${st.keep}` : ""}${st.hold ? holdKey(st.hold) : ""}${st.push ? `P${pushKey(st.push.R)};${pushKey(st.push.L)}` : ""}${st.tap?.rel ? `a${Math.round(st.tap.rel.f * 5)},${Math.round(st.tap.rel.s * 5)},${Math.round(st.tap.rel.u * 5)},${Math.round(st.tap.w * 8)}` : ""}${
 			f ? `|${blendKey(f)}` : ""
-		}${a ? `|${a.hand}${a.point ? "p" : ""}${a.tuck ? `t${a.tuck}` : ""}${a.grip ?? ""}${a.yell ? `y${a.yell}` : ""}${a.as ? `s${a.as.anim}${a.as.phase}${a.both ? "b" : ""}` : ""}${a.sh},${a.el},${a.ab},${a.wr}~${a.w}` : ""}${
+		}${a ? `|${a.hand}${a.point ? "p" : ""}${a.tuck ? `t${a.tuck}` : ""}${a.grip ?? ""}${a.yell ? `y${a.yell}` : ""}${a.as ? `s${a.as.anim}${a.as.phase}${a.both ? "b" : ""}` : ""}${a.sh},${a.el},${a.ab},${a.wr}~${a.w}${a.other ? `+${a.other.point ? "p" : ""}${a.other.grip ?? ""}${a.other.sh},${a.other.el},${a.other.ab},${a.other.wr}~${a.other.w}` : ""}` : ""}${
 			close
 				? `|c${Math.round(box.left - base.x)},${Math.round(box.upper - base.y)},${Math.round(box.right - base.x)},${Math.round(box.lower - base.y)}`
 				: ""

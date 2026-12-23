@@ -1,5 +1,6 @@
 import type { Acting } from "./acting.ts";
 import type { Tended } from "./embrace.ts";
+import { signalArm } from "./signalArms.ts";
 import {
 	bounceOf,
 	crossHand,
@@ -678,9 +679,20 @@ export type ArmPose = {
 	say?: boolean;
 	// Its hand balled into a fist, or three fingers up - and, letting it out,
 	// how far his mouth is open with it (0 to 1, at all of the arm).
-	grip?: "fist" | "three";
+	grip?: "fist" | "three" | "target";
 	yell?: number;
-	// Both arms at it.
+	// His other arm saying something of its own with it (so much of it as `w`
+	// of this one's): a helper's, one at the ball and one at his man.
+	other?: {
+		sh: number;
+		el: number;
+		ab: number;
+		wr: number;
+		w: number;
+		point?: true;
+		grip?: "target";
+	};
+	// Both arms the same way.
 	both?: boolean;
 	// As an act has his arms (see poses.ts), so far through it, whatever the
 	// rest of him is doing - and as much of how it has him lean and turn
@@ -5006,34 +5018,26 @@ const spinTurned = (u: number) => 1 - pow(1 - pow(u, 1.15), 2.5);
 // OFF THE BALL.
 //
 // Standing his ground while the ball is in play somewhere else, a man is no
-// statue: a shooter sinks into his stance and shows his hands, a man calls
-// for it or claps for it; a defender works his hands into the lane, or
-// points out his man. Which, and when, comes from who he is and when he
-// stopped - the same every viewing.
-const OFF_BALL: Record<"ready" | "stance" | "help", [AnimName, number][]> = {
+// statue: a shooter sinks into his stance and shows his hands, a defender
+// works his hands into the lane. Which, and when, comes from who he is and
+// when he stopped - the same every viewing. (What he says to the others is
+// no matter of luck: see signals.ts.)
+const OFF_BALL: Record<"ready" | "stance", [AnimName, number][]> = {
 	ready: [
 		["spotUp", 1500],
-		["callBall", 1100],
-		["clapCall", 900],
 		["spotUp", 1800],
-		["direct", 1000],
-		["waveBall", 1300],
 	],
 	stance: [
 		["stanceHands", 1100],
-		["stancePoint", 1000],
 		["stanceHands", 1400],
 		["stanceDeny", 1300],
 		["floorSlap", 900],
 		["stanceWide", 1500],
 	],
-	// (Up on his feet off the ball: now and then pointing out his man, or
-	// where a screen is coming - see LIFE_HELP.)
-	help: [["direct", 1000]],
 };
-// (Up on his feet, a beat of standing has a moment of his only this much of
-// the time.)
-const LIFE_HELP = 0.25;
+// (As often as he did either before he talked with his hands instead: so
+// much of the time none of it, a beat of standing.)
+const LIFE_NONE = { ready: 0.8, stance: 0.5 } as const;
 // HIS OWN RHYTHM. A loop of his - bouncing in his stance, swaying where he
 // stands - goes at its own pace for him, a little quicker or slower than
 // the next man's (up to LOOP_OWN either way), and drifts a little over
@@ -5061,7 +5065,7 @@ const offBall = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
-	base: "ready" | "stance" | "help",
+	base: "ready" | "stance",
 ): { anim: AnimName; phase: number } | undefined => {
 	// Only with the ball in play: in a man's hands, or on its way between
 	// two - not at a free throw.
@@ -5084,7 +5088,7 @@ const offBall = (
 		return undefined;
 	}
 	const h = hash01(tr.pid, since / 1000 + k);
-	if (h < (base === "help" ? 1 - LIFE_HELP : 0.4)) {
+	if (h < LIFE_NONE[base]) {
 		return undefined;
 	}
 	const list = OFF_BALL[base];
@@ -7590,7 +7594,7 @@ const doingNow = (
 			| { anim: AnimName; phase: number; mirror?: boolean }
 			| undefined = jumpBallAt(tl, t)
 			? undefined
-			: anim === "ready" || anim === "stance" || anim === "help"
+			: anim === "ready" || anim === "stance"
 				? offBall(tl, tr, t, anim)
 				: anim === "guard" && seg?.kind === "hold"
 					? swipeAt(tl, tr, t, seg.pid)
@@ -8725,6 +8729,89 @@ const smooth01 = (u: number) => {
 	const v = clamp01(u);
 	return v * v * (3 - 2 * v);
 };
+// Where what he says it to is, at t - and which way that is from the way he
+// faces (to his right, positive), and how far.
+const saidTo = (
+	tl: CourtTimeline,
+	at: Gesture["at"],
+	t: number,
+): Pt | undefined => {
+	if (typeof at !== "number") {
+		return at;
+	}
+	const who = tl.tracks.get(at);
+	return who && spotAt(who, t);
+};
+const bearingOf = (
+	tl: CourtTimeline,
+	at: Gesture["at"],
+	t: number,
+	from: Pt,
+	facing: number,
+): number => {
+	const P = saidTo(tl, at, t);
+	return P ? wrapAngle(Math.atan2(P.y - from.y, P.x - from.x) - facing) : 0;
+};
+const farOf = (
+	tl: CourtTimeline,
+	at: Gesture["at"],
+	t: number,
+	from: Pt,
+): number => {
+	const P = saidTo(tl, at, t);
+	return P ? Math.hypot(P.x - from.x, P.y - from.y) : 0;
+};
+// WHOM HE IS TELLING, at t: his head round to him as he says it (see
+// talkLook) and his eyes with it (see faceLife.ts) - a helper looking from
+// the ball to his man and back.
+const TELLING = new Set(["point", "wave", "sweep", "guide"]);
+const TELL_IN = 200;
+const TELL_OUT = 280;
+const TELL_BEFORE = 120;
+export const tellsAt = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): { at: Pt; w: number } | undefined => {
+	const g = tr.arms[lastT0(tr.arms, t + TELL_BEFORE)];
+	if (
+		g?.kind !== "talk" ||
+		t >= g.t1 ||
+		!TELLING.has(g.say!) ||
+		!seenOnScreen(tl, g)
+	) {
+		return undefined;
+	}
+	const at = saidTo(tl, g.at, t);
+	const w =
+		smooth01((t - g.t0 + TELL_BEFORE) / TELL_IN) *
+		smooth01((g.t1 - t) / Math.min(TELL_OUT, (g.t1 - g.t0) * 0.5));
+	return at && { at, w };
+};
+const TELL_MOST = 75;
+const TELL_OF_IT = 0.85;
+const NOT_TOLD = { deg: 0, w: 0 } as const;
+const talkLook = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	here: Pt,
+	yaw: number,
+): { deg: number; w: number } => {
+	const told = tr.arms.length > 0 ? tellsAt(tl, tr, t) : undefined;
+	if (!told) {
+		return NOT_TOLD;
+	}
+	const rel =
+		(wrapAngle(Math.atan2(told.at.y - here.y, told.at.x - here.x) - yaw) *
+			180) /
+		Math.PI;
+	const a = Math.abs(rel);
+	const reach = a <= LOOK_BACK ? 1 : Math.max(0, (180 - a) / (180 - LOOK_BACK));
+	const w =
+		told.w * TELL_OF_IT * clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1));
+	return { deg: Math.sign(rel) * Math.min(a, TELL_MOST) * reach * w, w };
+};
 const armAt = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -8789,21 +8876,12 @@ const armAt = (
 					as: { anim: g.anim, phase: u, mirror: hand === "L" },
 				};
 	}
-	// Which way it is from the way he faces: to his right, positive.
-	const bearingAt = (when: number, from: Pt, facing: number): number => {
-		if (g.at === undefined) {
-			return 0;
-		}
-		const who = typeof g.at === "number" ? tl.tracks.get(g.at) : undefined;
-		const P = typeof g.at === "number" ? who && spotAt(who, when) : g.at;
-		return P ? wrapAngle(Math.atan2(P.y - from.y, P.x - from.x) - facing) : 0;
-	};
-	const bearing = bearingAt(t, here, yaw);
+	const bearing = bearingOf(tl, g.at, t, here, yaw);
 	// The arm on that side as he started, if it is free - the same arm all
 	// the way through.
 	const t0 = Math.min(g.t1, g.t0 + 120);
 	const side: Hand =
-		bearingAt(t0, spotAt(tr, t0), yawAt(tl, tr, t0)) >= 0 ? "R" : "L";
+		bearingOf(tl, g.at, t0, spotAt(tr, t0), yawAt(tl, tr, t0)) >= 0 ? "R" : "L";
 	const hand: Hand = free === "both" ? side : free;
 	// Out from that shoulder (degrees): across his body, a little at most.
 	const out = Math.max(
@@ -8824,6 +8902,23 @@ const armAt = (
 					point: true,
 				}
 			: { hand, sh: 98, el: 4, ab: out, wr: 8, w, point: true };
+	}
+	if (g.kind === "talk") {
+		const far = farOf(tl, g.at, t, here);
+		return signalArm(
+			g.say ?? "point",
+			tr.pid,
+			g.t0,
+			t - g.t0,
+			g.t1 - g.t0,
+			hand,
+			(bearing * 180) / Math.PI,
+			far,
+			free === "both",
+			g.to === undefined
+				? 0
+				: (bearingOf(tl, g.to, t, here, yaw) * 180) / Math.PI,
+		);
 	}
 	if (g.kind === "bar") {
 		// A forearm in a man's back: out in front of him, bent, at his chest.
@@ -9407,6 +9502,8 @@ const sameArms = (a: ArmPose, b: ArmPose): boolean =>
 		a.hips === b.hips &&
 		a.as?.anim === b.as?.anim &&
 		a.as?.mirror === b.as?.mirror);
+const armTap = (j: number, f: number): number =>
+	(j === 0 ? 1 - f : j === ARM_TAPS ? f : 1) / ARM_TAPS;
 const easedArm = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -9415,68 +9512,137 @@ const easedArm = (
 	const k = Math.floor(t / ARM_GRID);
 	const f = t / ARM_GRID - k;
 	// How much each grid moment counts: the last ARM_TAPS up to k, run on
-	// toward the ARM_TAPS up to k + 1.
-	const taps: { a: ArmPose; c: number }[] = [];
-	for (let j = k - ARM_TAPS + 1; j <= k + 1; j++) {
-		const c = (j === k - ARM_TAPS + 1 ? 1 - f : j === k + 1 ? f : 1) / ARM_TAPS;
-		const a = c > 0 ? armOnGrid(tl, tr, j) : undefined;
+	// toward the ARM_TAPS up to k + 1. (Every man, every frame: summed as it
+	// goes, next to nothing made on the way - and nothing of it shared, as
+	// working one out asks after other men, and them after theirs.)
+	let taps: (ArmPose | undefined)[] | undefined;
+	let total = 0;
+	for (let j = 0; j <= ARM_TAPS; j++) {
+		const c = armTap(j, f);
+		const a = c > 0 ? armOnGrid(tl, tr, k - ARM_TAPS + 1 + j) : undefined;
 		if (a && a.w > 0) {
-			taps.push({ a, c: c * a.w });
+			taps ??= [];
+			taps[j] = a;
+			total += c * a.w;
 		}
 	}
-	if (taps.length === 0) {
+	if (!taps) {
 		return undefined;
 	}
 	// What most of it is - the one arm, the other, both on his hips, an act's
 	// arms - and its angles as they run.
 	let all = 0;
-	let total = 0;
-	let most = taps[0]!.a;
-	for (const x of taps) {
-		total += x.c;
+	let most: ArmPose | undefined;
+	for (let i = 0; i <= ARM_TAPS && all <= total / 2; i++) {
+		const x = taps[i];
+		if (!x) {
+			continue;
+		}
 		let of = 0;
-		for (const y of taps) {
-			if (sameArms(x.a, y.a)) {
-				of += y.c;
+		for (let j = 0; j <= ARM_TAPS; j++) {
+			const a = taps[j];
+			if (a && sameArms(x, a)) {
+				of += armTap(j, f) * a.w;
 			}
 		}
 		if (of > all) {
 			all = of;
-			most = x.a;
+			most = x;
 		}
 	}
 	// (Going over from one of those to another, the one comes down before the
 	// other goes up: never from the one to the other in a frame.)
 	const w = 2 * all - total;
-	if (w <= 0.02) {
+	if (!most || w <= 0.02) {
 		return undefined;
 	}
 	const { hand } = most;
-	const mine = taps.filter((x) => sameArms(most, x.a));
-	const mean = (get: (a: ArmPose) => number) =>
-		mine.reduce((sum, x) => sum + get(x.a) * x.c, 0) / all;
-	const tucked = mine.some((x) => x.a.tuck !== undefined);
-	const last = mine.at(-1)!.a;
-	return {
+	let sh = 0;
+	let el = 0;
+	let ab = 0;
+	let wr = 0;
+	let tuck = 0;
+	let yell = 0;
+	let phase = 0;
+	let tucked = false;
+	let say = false;
+	let last: ArmPose | undefined;
+	let other: ArmPose["other"];
+	let osh = 0;
+	let oel = 0;
+	let oab = 0;
+	let owr = 0;
+	let also = 0;
+	for (let j = 0; j <= ARM_TAPS; j++) {
+		const a = taps[j];
+		if (!a || !sameArms(most, a)) {
+			continue;
+		}
+		const c = armTap(j, f) * a.w;
+		sh += a.sh * c;
+		el += a.el * c;
+		ab += a.ab * c;
+		wr += a.wr * c;
+		tuck += (a.tuck ?? 0) * c;
+		yell += (a.yell ?? 0) * c;
+		phase += (a.as?.phase ?? 0) * c;
+		tucked ||= a.tuck !== undefined;
+		say ||= a.say === true;
+		last = a;
+		const o = a.other;
+		if (o && o.w > 0) {
+			const oc = c * o.w;
+			osh += o.sh * oc;
+			oel += o.el * oc;
+			oab += o.ab * oc;
+			owr += o.wr * oc;
+			also += oc;
+			other = o;
+		}
+	}
+	const out: ArmPose = {
 		hand,
-		sh: mean((a) => a.sh),
-		el: mean((a) => a.el),
-		ab: mean((a) => a.ab),
-		wr: mean((a) => a.wr),
+		sh: sh / all,
+		el: el / all,
+		ab: ab / all,
+		wr: wr / all,
 		w: Math.min(1, w),
-		...(tucked ? { tuck: mean((a) => a.tuck ?? 0) } : {}),
-		...(last.point ? { point: true } : {}),
-		...(mine.some((x) => x.a.say) ? { say: true } : {}),
-		...(last.grip ? { grip: last.grip } : {}),
-		...(mine.some((x) => x.a.yell) ? { yell: mean((a) => a.yell ?? 0) } : {}),
-		...(last.both ? { both: true } : {}),
-		...(last.as
-			? {
-					as: { ...last.as, phase: mean((a) => a.as?.phase ?? last.as!.phase) },
-				}
-			: {}),
-		...(last.hips ? { hips: true } : {}),
 	};
+	if (tucked) {
+		out.tuck = tuck / all;
+	}
+	if (last!.point) {
+		out.point = true;
+	}
+	if (say) {
+		out.say = true;
+	}
+	if (last!.grip) {
+		out.grip = last!.grip;
+	}
+	if (yell > 0) {
+		out.yell = yell / all;
+	}
+	if (other) {
+		out.other = {
+			...other,
+			sh: osh / also,
+			el: oel / also,
+			ab: oab / also,
+			wr: owr / also,
+			w: also / all,
+		};
+	}
+	if (last!.both) {
+		out.both = true;
+	}
+	if (last!.as) {
+		out.as = { ...last!.as, phase: phase / all };
+	}
+	if (last!.hips) {
+		out.hips = true;
+	}
+	return out;
 };
 
 // The hand his dribble is in at t (none, not dribbling it).
@@ -13135,10 +13301,13 @@ const playerAt = (
 	// (His eyes on the man he passes to, nothing else of his looking about -
 	// his head free the instant it is out of his hands looked round on top
 	// of it: a jerk of 30 degrees as it went.)
+	const told = shown ? talkLook(tl, tr, t, here, yaw) : NOT_TOLD;
 	const look = shown
-		? (lookAt(tl, t, here, yaw, now, from, tr) +
+		? ((lookAt(tl, t, here, yaw, now, from, tr) +
 				scanLook(tl, tr, t, here, yaw - side, now) -
 				(Math.max(-SIDE_LOOK, Math.min(SIDE_LOOK, side)) * 180) / Math.PI) *
+				(1 - told.w) +
+				told.deg) *
 				(1 - pl.w) +
 			pl.deg
 		: 0;
@@ -13150,7 +13319,12 @@ const playerAt = (
 			? undefined
 			: now.dribbleHand === undefined
 				? eased
-				: clearOf(tl, pid, t, eased);
+				: clearOf(
+						tl,
+						pid,
+						t,
+						eased?.other ? { ...eased, other: undefined } : eased,
+					);
 	// (His hands on the ball, or closing on it, neither arm is out saying
 	// anything: an arm up against his man as he picks up his dribble comes
 	// in to the ball with the other - not still easing down as he goes up
@@ -13937,8 +14111,12 @@ const tuckNow = (
 	const said = st.arm?.say && st.arm.w > SAYING ? st.arm : undefined;
 	const saying = (hand: Hand) => !!said && (said.both || said.hand === hand);
 	return [
-		st.dribbleHand === "R" || saying("R") ? 0 : way(sk0.armR, sk1.armR),
-		st.dribbleHand === "L" || saying("L") ? 0 : way(sk0.armL, sk1.armL),
+		st.dribbleHand === "R" || saying("R") || said?.other
+			? 0
+			: way(sk0.armR, sk1.armR),
+		st.dribbleHand === "L" || saying("L") || said?.other
+			? 0
+			: way(sk0.armL, sk1.armL),
 	];
 };
 const tuckSteps = new WeakMap<Track, Map<number, readonly [number, number]>>();
@@ -17795,8 +17973,22 @@ const poseFor = (st: PlayerState): Pose => {
 			foldF: mix(p.foldF, 0),
 		};
 	}
-	// (Off his hip, or out of his folded arms, as it does.)
-	return a.hand === "R"
+	const one = armed(p, a.hand, a, a.w);
+	const both = a.other
+		? armed(one, otherHand(a.hand), a.other, a.other.w * a.w)
+		: one;
+	return tuck === p.tuck ? both : { ...both, tuck };
+};
+// One arm of his in what it is saying - off his hip, or out of his folded
+// arms, as it does.
+const armed = <P extends Pose>(
+	p: P,
+	hand: Hand,
+	a: { sh: number; el: number; ab: number; wr: number },
+	w: number,
+): P => {
+	const mix = (v: number, to: number) => v + (to - v) * w;
+	return hand === "R"
 		? {
 				...p,
 				shN: mix(p.shN, a.sh),
@@ -17810,7 +18002,6 @@ const poseFor = (st: PlayerState): Pose => {
 				onHeadN: mix(p.onHeadN, 0),
 				onKneeN: mix(p.onKneeN, 0),
 				flexN: mix(p.flexN, 0),
-				tuck,
 			}
 		: {
 				...p,
@@ -17825,7 +18016,6 @@ const poseFor = (st: PlayerState): Pose => {
 				onHeadF: mix(p.onHeadF, 0),
 				onKneeF: mix(p.onKneeF, 0),
 				flexF: mix(p.flexF, 0),
-				tuck,
 			};
 };
 

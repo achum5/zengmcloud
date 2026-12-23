@@ -2177,8 +2177,10 @@ const gripFor = (
 			ACT_GRIP[on.as.anim] ?? (q && placedGrip(q, which === "R")) ?? "open"
 		);
 	}
+	// (What that hand is saying: one arm's, or his other one's with it.)
+	const said = st.arm?.hand === which ? st.arm : st.arm?.other;
 	if (
-		(st.arm?.point && st.arm.hand === which && st.arm.w > 0.5) ||
+		(said?.point && st.arm!.w > 0.5) ||
 		(which === "R" &&
 			(st.anim === "point" ||
 				st.anim === "stancePoint" ||
@@ -2192,8 +2194,8 @@ const gripFor = (
 		return "ball";
 	}
 	// (Celebrating on the run: a fist, three fingers.)
-	if (st.arm?.grip && st.arm.hand === which && st.arm.w > 0.5) {
-		return st.arm.grip;
+	if (said?.grip && st.arm!.w > 0.5) {
+		return said.grip;
 	}
 	// Up for a pass on its way to him: spread wide and cupped for it.
 	if ((st.target ?? 0) > 0.4) {

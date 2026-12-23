@@ -1173,11 +1173,16 @@ describe("3D director", () => {
 			flex: 0,
 			pound: 0,
 			as: 0,
+			talk: 0,
 		};
+		const said = new Set<string>();
 		let onTheMove = 0;
 		for (const tr of tl.tracks.values()) {
 			tr.arms.forEach((g, i) => {
 				kinds[g.kind] += 1;
+				if (g.say) {
+					said.add(g.say);
+				}
 				assert.isAbove(g.t1, g.t0);
 				// One thing at a time.
 				if (i > 0) {
@@ -1202,8 +1207,9 @@ describe("3D director", () => {
 					}
 					return;
 				}
-				const still =
-					st.arm.hand === "R"
+				const still = st.arm.other
+					? []
+					: st.arm.hand === "R"
 						? (["shF", "elF", "abF", "wrF"] as const)
 						: (["shN", "elN", "abN", "wrN"] as const);
 				for (const k of [
@@ -1225,9 +1231,11 @@ describe("3D director", () => {
 				}
 			});
 		}
-		assert.isAtLeast(kinds.point, 40);
-		assert.isAtLeast(kinds.hand, 40);
-		assert.isAtLeast(kinds.wave, 2);
+		assert.isAtLeast(kinds.talk, 200);
+		assert.includeMembers(
+			[...said],
+			["point", "hand", "show", "guide", "wave", "sweep", "play"],
+		);
 		// Two to a substitution: going on and coming off, they slap hands.
 		const subs = tl.beats.filter((b) => b.type === "sub").length;
 		assert.isAtLeast(kinds.slap, subs);
