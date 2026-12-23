@@ -6,7 +6,9 @@ import {
 	decide,
 	defenderOf,
 	guardSpot,
+	laneFrom,
 	moveOn,
+	roomFrom,
 	threatOf,
 } from "./defense.ts";
 import { stood } from "./movement.ts";
@@ -40,7 +42,7 @@ describe("3D possession sim: a defender's spot", () => {
 		const far = guardSpot(
 			man,
 			rim,
-			{ x: man.x + 10, y: man.y - 38 },
+			{ x: man.x + 4, y: man.y - 38 },
 			false,
 			mid,
 			d,
@@ -54,6 +56,16 @@ describe("3D possession sim: a defender's spot", () => {
 		for (const p of [near, mid20, far]) {
 			assert.isBelow(dist(p, rim), dist(man, rim));
 		}
+		// (The ball that far off but still coming up the floor: nearer him.)
+		const up = guardSpot(
+			man,
+			rim,
+			{ x: man.x + 36, y: man.y - 14 },
+			false,
+			mid,
+			d,
+		);
+		assert.isBelow(dist(up, man), dist(far, man) - 2);
 	});
 
 	test("off a man who can't shoot he sinks farther; on a shooter he stays closer", () => {
@@ -221,5 +233,63 @@ describe("3D possession sim: a defender going about it", () => {
 		const dull = defenderOf(31, { diq: 35 }, bodyOf(undefined));
 		assert.isBelow(a.react, dull.react - 80);
 		assert.isAbove(a.lead, dull.lead);
+	});
+});
+
+describe("3D possession sim: getting back", () => {
+	const run = (y: number, x = 60) => ({ ...stood({ x, y }), vx: -14, vy: 0 });
+	// (His man on the way up the floor, the ball well behind him.)
+	const back = (m: ReturnType<typeof run>, mates: ReturnType<typeof run>[]) =>
+		decide(
+			m,
+			{
+				man: { x: 55, y: 25, vx: -14, vy: 0 },
+				on: false,
+				ball: { x: 75, y: 25 },
+				rim,
+				threat: mid,
+				since: 2,
+				mates,
+			},
+			d,
+		).goal.to;
+
+	test("down his own side of the floor, over to his spot as he goes", () => {
+		const spot = { x: 30, y: 25 };
+		const far = laneFrom({ x: 72, y: 40 }, spot, rim, 14);
+		const near = laneFrom({ x: 36, y: 40 }, spot, rim, 14);
+		assert.isAbove(far, 3);
+		assert.isBelow(far, near);
+		assert.isBelow(near, 15);
+		assert.closeTo(laneFrom({ x: 60, y: 25 }, spot, rim, 14), 0, 1e-9);
+		assert.isAbove(back(run(40), []).y, back(run(25), []).y + 2);
+	});
+
+	test("clear of a teammate beside him, not of one across the floor", () => {
+		const m = run(25);
+		assert.isAbove(back(m, [run(23)]).y, back(m, []).y + 3);
+		assert.isBelow(back(m, [run(27)]).y, back(m, []).y - 3);
+		assert.deepEqual(roomFrom(m, [run(45)]), { x: 0, y: 0 });
+		// (Coming up on one stood still in his way: over before he is there.)
+		const slow = { ...stood({ x: 48, y: 24 }), vx: -2, vy: 0 };
+		assert.isAbove(roomFrom(m, [slow]).y, 0.5);
+	});
+
+	test("in the half court his spot is as it was", () => {
+		const m = stood({ x: 18, y: 25 });
+		const at = (mates: ReturnType<typeof stood>[]) =>
+			decide(
+				m,
+				{
+					man: { x: 26, y: 20, vx: 0, vy: 0 },
+					on: false,
+					ball: { x: 26, y: 35 },
+					rim,
+					threat: mid,
+					mates,
+				},
+				d,
+			).goal.to;
+		assert.deepEqual(at([stood({ x: 19, y: 25 })]), at([]));
 	});
 });

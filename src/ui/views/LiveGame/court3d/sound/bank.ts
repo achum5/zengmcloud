@@ -16,7 +16,7 @@ export type Slot =
 	// The scorer's horn: a short blast of the period's (a timeout, a sub).
 	| "hornShort"
 	// Life on the floor: the ten of them talking, the benches and the coaches
-	// shouting, their feet (see score.ts lifeAt).
+	// shouting, their feet (see mics.ts).
 	| "court"
 	// A foot put down on his run (see cues.ts stepsIn).
 	| "step"

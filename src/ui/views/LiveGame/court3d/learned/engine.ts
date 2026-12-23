@@ -178,6 +178,8 @@ import {
 	HALF_COURT,
 	offFloor,
 } from "./goOn.ts";
+import { legsOf, spared } from "../legs.ts";
+import type { CourtRatings, RatingKey } from "../ratings.ts";
 import { depthTilt } from "./depth.ts";
 import {
 	PLACE_BAND,
@@ -189,6 +191,16 @@ import {
 } from "./place.ts";
 import { REC_FROM, recBy, recKind } from "./recover.ts";
 import { type Frame, type MoveSums, sumsFor } from "./scoreSums.ts";
+import {
+	MEET_RIM_FROM,
+	MEET_RIM_IN,
+	MEET_RIM_OFF,
+	MEET_RIM_W,
+	meetRimBy,
+	UP_RIM_FROM,
+	UP_RIM_SHOT,
+	upRimBy,
+} from "./meetRim.ts";
 import { ROT_HELP, ROT_KEEP, ROT_OPEN, rotBy } from "./rotate.ts";
 import {
 	throwFromOf,
@@ -837,6 +849,10 @@ export type LearnedStart = {
 	// before the start (k = 20 .. 0), engine frame.
 	hist: [number, number][][];
 	holder: number; // index into men
+	// The man each defender has as it starts (index into men), -1 for the
+	// offense: whom he picked up coming back (../pickUps.ts). Unsaid, or not
+	// five for five, whoever is nearest where he would guard him.
+	has?: number[];
 	// How long he has had it (tenths), caught just before the start (less
 	// than 0: still on its way to him, the director's pass): his hands
 	// through that catch before it goes on (HOLD_LEAST). Unsaid, long.
@@ -998,6 +1014,11 @@ const PERMS: number[][] = (() => {
 })();
 
 const matchC = new Float64Array(25);
+// (How long a defender goes on with the man he had as it began, coming back,
+// steps of a tenth: by then all but two in a hundred are the nearest to him -
+// and re-sorted at once by who was nearest whom on the way, one in four had
+// another than the one he was running to.)
+const BEGIN_KEPT = 25;
 class Match {
 	o: number[];
 	d: number[];
@@ -1011,6 +1032,16 @@ class Match {
 	// otherwise, `a` has the man `i` and `b` the man `j` for so many steps.)
 	traded: { a: number; i: number; b: number; j: number } | undefined;
 	left = 0;
+	// Coming back on a man he has: his own for so many steps, however near
+	// another of them he is on his way.
+	begin(has: readonly number[], steps: number): void {
+		const cur = this.d.map((d) => this.o.indexOf(has[d]!));
+		if (new Set(cur).size === 5 && !cur.includes(-1)) {
+			this.cur = cur;
+			this.kept = steps;
+		}
+	}
+	kept = 0;
 	trade(a: number, i: number, b: number, j: number, steps: number): void {
 		this.traded = {
 			a: this.d.indexOf(a),
@@ -1064,7 +1095,9 @@ class Match {
 			for (let k = 0; k < 5; k++) {
 				same &&= best[k] === this.cur[k];
 			}
-			if (!same && cc - bc > 3.0) {
+			if (this.kept > 0 && !tr) {
+				this.kept--;
+			} else if (!same && cc - bc > 3.0) {
 				this.better++;
 				if (this.better >= 5) {
 					this.cur = best;
@@ -1696,6 +1729,7 @@ type Scoring = {
 	plW: number;
 	dpX: number;
 	dpY: number;
+	legs: number;
 	nxOn: boolean;
 	nxX: number;
 	nxY: number;
@@ -1868,6 +1902,9 @@ const rowsFor = (n: number): Float64Array[] => {
 	}
 	return scoreRows;
 };
+// (How likely he makes a move, in the log a foot of it, a share more of his
+// pace: such that what he covers, playing on from it, is that much more.)
+const LEGS_W = 14;
 // EACH MOVE HE MIGHT MAKE, SCORED: what the nets make of it, then each thing
 // asked of it taken off in turn, over all K of them at a time. Each thing its
 // own function, one after the other in a set order, not all in one great loop:
@@ -1910,6 +1947,15 @@ const scoreDepth = (m: Scoring): void => {
 	const d = 2 * (AHEAD - 1);
 	for (let k = 0; k < K; k++) {
 		l[k] = l[k]! - (dpX * C4[k * 8 + d]! + dpY * C4[k * 8 + d + 1]!);
+	}
+};
+const scoreLegs = (m: Scoring): void => {
+	// (And as hard as a man like him goes when the play does not need him: so
+	// much for each foot it takes him, or against it. See ../legs.ts.)
+	const { K, l, legs } = m;
+	const { far } = m.sums;
+	for (let k = 0; k < K; k++) {
+		l[k] = l[k]! + legs * far[k]!;
 	}
 };
 const scoreNext = (m: Scoring): void => {
@@ -2438,6 +2484,9 @@ const scoreMoves = (m: Scoring): void => {
 	if (m.dpX !== 0 || m.dpY !== 0) {
 		scoreDepth(m);
 	}
+	if (m.legs !== 0) {
+		scoreLegs(m);
+	}
 	if (m.nxOn) {
 		scoreNext(m);
 	}
@@ -2806,6 +2855,27 @@ export const playLearned = (
 			patience[m] = each[k]!;
 		}
 	}
+	// (How hard each defender goes off the ball, next to the four with him:
+	// ../legs.ts.)
+	const legsW = cfg.legsW ?? LEGS_W;
+	const legs = new Array<number>(10).fill(0);
+	if (cfg.rt && legsW !== 0) {
+		const { keys, sd } = cfg.rt;
+		const five = st.men.map((_, m) => m).filter((m) => !off[m]);
+		const has = five.map((m): CourtRatings | undefined => {
+			if (S.RT[(m + 1) * S.NR - 1] !== 1) {
+				return undefined;
+			}
+			const r: CourtRatings = {};
+			for (const [k, key] of keys.entries()) {
+				r[key as RatingKey] = sd[k]! * S.RT[m * S.NR + k]!;
+			}
+			return r;
+		});
+		for (const [k, m] of five.entries()) {
+			legs[m] = legsOf(has[k], has, "guard");
+		}
+	}
 	const fedRate = shotRate(
 		patience[r.shooter] ?? 0,
 		"fed",
@@ -2866,6 +2936,9 @@ export const playLearned = (
 		S.SC[f] = Math.max(0, st.sc - (f - H) / 10);
 	}
 	const match = new Match(off);
+	if (st.has) {
+		match.begin(st.has, H + BEGIN_KEPT);
+	}
 	for (let f = 0; f <= H; f++) {
 		S.MU.set(
 			match.step(
@@ -8245,6 +8318,88 @@ export const playLearned = (
 					}
 				}
 			});
+			// THE NEAREST GOES TO MEET HIM (meetRim.ts): the man with it coming in
+			// at the rim and nobody on him, the defender nearest to him - his own
+			// man or not - as near him 0.4 s on as NBA ones in his place came. And
+			// once he is going up there, all five.
+			const mrW = cfg.meetRimW ?? MEET_RIM_W;
+			apart(() => {
+				if (mrW <= 0 || off[i] || holder < 0 || i === onShooter) {
+					return;
+				}
+				const up =
+					holder === shooter &&
+					toRel >= 1 &&
+					toRel <= UP_RIM_FROM &&
+					Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y) < UP_RIM_SHOT;
+				const d0 = manApart(t, i, holder);
+				const r = rimFrom(t, holder);
+				const t2 = Math.max(0, t - 2);
+				const vin = (rimFrom(t2, holder) - r) / 0.2;
+				if (
+					!up &&
+					(cvK >= 0 ||
+						r >= MEET_RIM_FROM ||
+						vin < MEET_RIM_IN ||
+						d0 < MEET_RIM_OFF)
+				) {
+					return;
+				}
+				let nearer = 0;
+				let mine = -1;
+				for (let j = 0; j < 10; j++) {
+					if (!off[j] && j !== i && manApart(t, j, holder) < d0) {
+						nearer++;
+					} else if (off[j] && S.MU[t * 10 + j] === i) {
+						mine = j;
+					}
+				}
+				if (!up && nearer > 0) {
+					return;
+				}
+				if (cH === 0 || cvK >= 0) {
+					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+					hustle[i] =
+						keepU * hustle[i]! +
+						Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
+				}
+				cH = up ? Math.min(AHEAD, toRel) : AHEAD;
+				const u = normalCdf(hustle[i]!);
+				const band = cfg.closeBand ?? CLOSE_BAND;
+				const vc = (manApart(t2, i, holder) - d0) / 0.2;
+				const rd = rimFrom(t, i);
+				const om = mine < 0 ? 16 : manApart(t, i, mine);
+				const mr = mine < 0 ? 16 : rimFrom(t, mine);
+				const by = (at: number) =>
+					Math.max(
+						0,
+						d0 +
+							(up
+								? upRimBy(
+										toRel,
+										d0,
+										vc,
+										rd,
+										r,
+										vin,
+										mine === holder,
+										nearer,
+										om,
+										mr,
+										at,
+										cH,
+									)
+								: meetRimBy(d0, vc, rd, r, vin, mine === holder, at, cH)),
+					);
+				cW = mrW;
+				cA = by(u - band);
+				cB = by(u + band);
+				cX = wayAt(holder, t + cH, 0);
+				cY = wayAt(holder, t + cH, 1);
+				// (Something new to him: off his own man, not on with the move he
+				// was in.)
+				shotOn = true;
+			});
 			// OVER IT OR UNDER IT (screenRoute.ts): the man a ball screen is
 			// set on - or is coming for, from SCREEN_SIDE.lead tenths before it
 			// is to be set - kept to his side of the screener while near him.
@@ -8942,6 +9097,13 @@ export const playLearned = (
 					}
 				}
 			});
+			// (The ball his man's, or near him: all he has.)
+			const gLegs =
+				legs[i] === 0 || off[i]
+					? 0
+					: legsW *
+						legs[i]! *
+						spared(Math.hypot(x0 - gball[t * 3]!, y0 - gball[t * 3 + 1]!));
 			// OFF THE MAN IT GOES TO NEXT (nextOff.ts): in the 3 s before the
 			// throw his man leaves him as NBA men did - till he goes back at
 			// him for it (recover.ts), above.
@@ -9803,6 +9965,7 @@ export const playLearned = (
 				plW,
 				dpX,
 				dpY,
+				legs: gLegs,
 				nxOn,
 				nxX,
 				nxY,

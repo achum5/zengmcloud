@@ -103,8 +103,9 @@ describe("game sound: what is heard, and when", () => {
 	test("sneakers squeak about as often as on a real floor, however it is asked", () => {
 		const all = squeaksIn(tl, 0, tl.end);
 		const perMin = all.length / (tl.end / 60000);
-		assert.isAbove(perMin, 5);
-		assert.isBelow(perMin, 25);
+		// (About 10 a minute on a broadcast's own floor microphones.)
+		assert.isAbove(perMin, 3);
+		assert.isBelow(perMin, 18);
 		assert.isTrue(all.every((c) => c.fine && c.hard > 0 && c.hard <= 1));
 		// (Whose, and as long as his sole slides: a quick cut a chirp, a hard
 		// stop a long squeal.)

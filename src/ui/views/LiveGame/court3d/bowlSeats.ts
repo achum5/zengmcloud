@@ -1,5 +1,6 @@
 import type { BowlChunk } from "./bowlChunks.ts";
 import type { Camera } from "./camera.ts";
+import { coarseHere } from "./here.ts";
 
 // AS MUCH OF EACH SEAT AS CAN BE SEEN. Twenty thousand seats, each modeled
 // (see bowl.py): its back, front and rear, its pan, its side, and the thin
@@ -9,8 +10,11 @@ import type { Camera } from "./camera.ts";
 // last, and each piece of the stands (see bowlChunks.ts) draws as many of
 // them as show on the picture from where the camera is.
 
-// A part of it thinner than this on the picture (px) is left out.
-const LEAST_PX = 1;
+// A part of it thinner than this on the picture (px) is left out. (On a
+// phone's, whose pixels are three to a point of its screen, twice that: the
+// bright edges of eighteen hundred seats, each a pixel of light here and none
+// there as the camera goes by, and a fifth of the stands' faces.)
+const LEAST_PX = coarseHere() ? 2 : 1;
 
 export type SeatParts = {
 	// Its triangles, in that order.

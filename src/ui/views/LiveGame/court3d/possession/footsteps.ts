@@ -404,14 +404,43 @@ const LEAN_TURN = 0.44;
 // And on a wider base the harder he is pushed, whichever way: this much
 // further out to either side (feet) by the second of PUSHED (ft/s a second),
 // from the first - most on the last steps of a stop, set wide to hold him.
-const PUSHED_SPREAD = { walk: 0.32, run: 0.17 };
+const PUSHED_SPREAD = { walk: 0.5, run: 0.25 };
 const PUSHED = [3, 8] as const;
 // (Stood out of a stop, his feet stay as wide as he set them pulling up: off
 // how hard he did over this long before, ms - 2 ft and more from one to the
 // other on film half a second after, against 1.5 stood waiting. No further
 // out than BRACED_MOST, a side.)
 const BRACED_OVER = 450;
+const BRAKED_SPREAD = 0.8;
 const BRACED_MOST = 1.1;
+// (And come in from there only little by little, over this long, ms.)
+const BRACED_FOR = 1600;
+// PULLING UP, HIS FEET GO OUT IN FRONT OF HIM: leaned back off how hard he
+// brakes - this much of what it takes to balance it, up to SLIDE_MOST ahead of
+// where he would have set it (feet) - turned side on to his way, the back foot
+// too.
+const SLIDE_BRAKE = 0.8;
+const SLIDE_MOST = 1.4;
+// (And stood out of it, this far ahead of his hips, feet: both of them, and the
+// one on the side he was going so much of its way out further.)
+const REST_AHEAD = 0.3;
+const REST_APART = 1;
+// HE STOPS ON TWO: pulling up hard - TWO_HARD ft/s a second and more, from no
+// quicker than TWO_PACE, to where he stops within TWO_LOOK - he doesn't patter
+// in over short steps: a foot out in front for it as he comes within TWO_FROM
+// (feet) of there, up to TWO_LATE of a step later than it was due; the other
+// down TWO_Q after, by TWO_AFTER past his stop at the latest; and both stay.
+// NBA men take two steps from 6 ft/s to a stand, ours took three and four.
+// (The foot he is on ahead of there by TWO_HOLDS holds him already: only the
+// other to come.) Times in ms.
+const TWO_HARD = 8;
+const TWO_PACE = 9;
+const TWO_LOOK = 650;
+const TWO_FROM = 1;
+const TWO_LATE = 0.9;
+const TWO_Q = 150;
+const TWO_AFTER = 100;
+const TWO_HOLDS = 0.3;
 const SIDE_KEEP = 0.4;
 const LEAN_MOST = 0.9;
 // And no further out from under him, as a foot comes down, than this (feet):
@@ -1013,8 +1042,8 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			: yaw;
 	};
 	// (How much further out he sets a foot, pushed so hard.)
-	const pushedWide = (mode: "walk" | "run", push: number) =>
-		PUSHED_SPREAD[mode] * clamp01((push - PUSHED[0]) / (PUSHED[1] - PUSHED[0]));
+	const pushedHard = (push: number) =>
+		clamp01((push - PUSHED[0]) / (PUSHED[1] - PUSHED[0]));
 	// (How much further out he sets a foot than he stands, pulled up at `t`,
 	// his stance `stood` out to a side.)
 	const bracedAt = (t: number, stood: number): number => {
@@ -1024,9 +1053,62 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			0,
 			Math.min(
 				BRACED_MOST - stood,
-				pushedWide("walk", (paceAt(before) - paceAt(t)) / s),
+				BRAKED_SPREAD * pushedHard((paceAt(before) - paceAt(t)) / s),
 			),
 		);
+	};
+	// (When he stops going the way he goes at `t`, haltX, haltY, pulling up hard
+	// for it - with nothing else to set his feet for.)
+	let haltX = 0;
+	let haltY = 0;
+	const haltAt = (t: number): number | undefined => {
+		const v = paceAt(t);
+		if (
+			v < STOOD ||
+			v > TWO_PACE ||
+			heldAt(t) >= 0 ||
+			(held.length > 0 && gathering(t)) ||
+			setAtOf(t) !== undefined ||
+			ownAt(t)
+		) {
+			return undefined;
+		}
+		velAtTo(t);
+		haltX = velX / v;
+		haltY = velY / v;
+		for (let s = t + GRID; s <= Math.min(to, t + TWO_LOOK); s += GRID) {
+			velAtTo(s);
+			if (velX * haltX + velY * haltY < STOOD * 0.6) {
+				return (v * 1000) / (s - t) >= TWO_HARD && heldAt(s) < 0
+					? s
+					: undefined;
+			}
+		}
+		return undefined;
+	};
+	// (And how much of how wide he set them pulling up he still has.)
+	const bracedLately = (t: number, stood: number): number => {
+		let most = 0;
+		for (let ago = 0; ago < BRACED_FOR; ago += BRACED_OVER / 2) {
+			if (t - ago > from) {
+				most = Math.max(
+					most,
+					bracedAt(t - ago, stood) * (1 - ago / BRACED_FOR),
+				);
+			}
+		}
+		return most;
+	};
+	// (How far ahead of his hips a foot of his comes to rest, off the way
+	// ux, uy he pulls up from.)
+	const restAhead = (foot: 0 | 1, r: Pt, ux: number, uy: number): number =>
+		(REST_AHEAD + REST_APART * (foot === 0 ? 1 : -1) * (r.x * ux + r.y * uy)) *
+		scale;
+	// (How hard he has pulled up by `t`: 0, not to speak of; 1, all of it.)
+	const brakedAt = (t: number): number => {
+		const before = Math.max(from, t - BRACED_OVER);
+		const s = Math.max(GRID, t - before) / 1000;
+		return pushedHard((paceAt(before) - paceAt(t)) / s);
 	};
 	// Where a foot comes down for a time down over [t0, t1]: under him
 	// halfway through it, out to its side, and leaned off how hard his going
@@ -1054,8 +1136,22 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				ly = uy * along - ux * across;
 			}
 		}
+		// (Pulling up on the move, out in front of him: see SLIDE_BRAKE.)
+		let most = LEAN_MOST * scale;
+		let braking = 0;
+		if (mode === "slide") {
+			velAtTo(mid);
+			const v = Math.hypot(velX, velY);
+			const on = v > 0.1 ? (ax * velX + ay * velY) / v : 0;
+			if (on < 0) {
+				const more = (-h / G) * (SLIDE_BRAKE - LEAN_SHARE) * on;
+				lx += (velX / v) * more;
+				ly += (velY / v) * more;
+				braking = pushedHard(-on);
+				most += (SLIDE_MOST - LEAN_MOST) * scale * braking;
+			}
+		}
 		const l = Math.hypot(lx, ly);
-		const most = LEAN_MOST * scale;
 		if (l > most) {
 			lx *= most / l;
 			ly *= most / l;
@@ -1068,16 +1164,21 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			lx -= (velX / Math.max(v, 1e-6)) * back;
 			ly -= (velY / Math.max(v, 1e-6)) * back;
 		}
-		const spread =
+		let spread =
 			spreadOf(mid, mode) +
-			(strides ? pushedWide(strides, Math.hypot(ax, ay)) * scale : 0);
+			(strides
+				? PUSHED_SPREAD[strides] * pushedHard(Math.hypot(ax, ay)) * scale
+				: 0);
+		if (mode === "stand") {
+			spread += bracedLately(t0, spread / scale) * scale;
+		}
 		const w = spread * (foot === 0 ? 1 : -1);
 		// (His lean out to the side carries the foot on the inside of it in
 		// toward the other only so far - no nearer the line he goes along
 		// than SIDE_KEEP of how far out it goes: not across under him to the
 		// far side of his hips, leaning into a tight corner, his legs crossed.)
 		const lat = lx * r.x + ly * r.y;
-		const keep = SIDE_KEEP * spread;
+		const keep = SIDE_KEEP * spread - SLIDE_MOST * scale * braking;
 		const want =
 			foot === 0 ? Math.max(w + lat, keep) : Math.min(w + lat, -keep);
 		const by = want - w - lat;
@@ -2163,7 +2264,14 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				// (Or to settle: sinking into his stance as the ball comes his way,
 				// or standing up out of it. See moves/poise.ts.)
 				const waits = 2 * spreadOf(t, "stand");
-				const settles = apart < SETTLE_OUT * waits || apart > SETTLE_IN * waits;
+				// (Just stopped, he stands as wide as he set them for that: they come
+				// in from there little by little.)
+				const settles =
+					apart < SETTLE_OUT * waits ||
+					(apart > SETTLE_IN * waits &&
+						apart >
+							SETTLE_IN *
+								(waits + 2 * bracedLately(t, waits / 2 / scale) * scale));
 				// (Wide, his weight can go further over before he must.)
 				const over = Math.max(STAY_OVER, (STAY_WIDE * apart) / scale);
 				if (
@@ -2411,6 +2519,91 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				);
 				land = end;
 			}
+			// HE STOPS ON TWO (see TWO_HARD).
+			const halt = go || setOff ? undefined : haltAt(t);
+			if (halt !== undefined && halt < to) {
+				const c = posAt(halt);
+				const ux = haltX;
+				const uy = haltY;
+				const o = steps[last[next === 0 ? 1 : 0]]!;
+				const prev = steps[last[next]]!;
+				const onIt =
+					o.t1 > t && (o.x - c.x) * ux + (o.y - c.y) * uy >= TWO_HOLDS * scale;
+				const stood = spreadOf(halt, "stand") / scale;
+				const plant = (foot: 0 | 1, at: number) => {
+					const rr = rightAt(at, "stand");
+					const w =
+						Math.max(stood, Math.min(BRACED_MOST, stood + BRAKED_SPREAD)) *
+						scale *
+						(foot === 0 ? 1 : -1);
+					const side = (ux * rr.y - uy * rr.x) * w;
+					const a = restAhead(foot, rr, ux, uy);
+					const other = steps[last[foot === 0 ? 1 : 0]]!;
+					const p = keepSide(
+						foot,
+						within(
+							{ x: c.x + ux * a - uy * side, y: c.y + uy * a + ux * side },
+							at,
+						),
+						other,
+						rr,
+						SIDE_LEAST * 2 * scale,
+					);
+					put({
+						foot,
+						t0: at,
+						t1: Infinity,
+						x: p.x,
+						y: p.y,
+						yaw: landYaw(toeAt(at, "stand", foot), at, foot),
+					});
+					landed = at;
+				};
+				const liftOf = (s: FootStep, by: number) =>
+					Math.max(s.t0 + DOWN_LEAST, Math.min(s.t1, by));
+				// (When he is near enough where he stops to plant for it.)
+				let near = t;
+				while (near < halt) {
+					posTo(near);
+					if ((c.x - posX) * ux + (c.y - posY) * uy <= TWO_FROM * scale) {
+						break;
+					}
+					near += GRID;
+				}
+				if (onIt) {
+					const lift = liftOf(prev, t);
+					const l1 = Math.max(o.t0 + TWO_Q, lift + SWING_LEAST);
+					if (l1 < halt) {
+						prev.t1 = lift;
+						o.t1 = Infinity;
+						plant(next, l1);
+						next = next === 0 ? 1 : 0;
+						t = halt;
+						continue;
+					}
+				} else if (near <= land + beat * TWO_LATE) {
+					const lift = liftOf(prev, Math.max(t, near - swingLeast));
+					const l1 = Math.max(near, lift + SWING_LEAST);
+					if (l1 < halt) {
+						o.t1 = Math.max(
+							liftOf(o, l1),
+							Math.min(l1 - FLIGHT_MOST, outrun(o, Math.max(t, o.t0), trail)),
+						);
+						prev.t1 = lift;
+						plant(next, l1);
+						const l2 = Math.max(l1 + TWO_Q, o.t1 + SWING_LEAST);
+						if (l2 < halt + TWO_AFTER) {
+							const two = o.foot;
+							plant(two, Math.min(l2, to));
+							t = Math.max(halt, l2);
+						} else {
+							t = l1;
+							next = o.foot;
+						}
+						continue;
+					}
+				}
+			}
 			// HIS 1-2 INTO HIS JUMP (see SET FOR HIS JUMP): this step comes down
 			// nearer SET_Q before he must be set than the next would - so it is
 			// his last but one, down then (a little later or sooner than his
@@ -2541,13 +2734,19 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						const ahead = ((o.x - c.x) * vx + (o.y - c.y) * vy) / p;
 						const k = Math.min(Math.max(0, ahead), STAGGER * scale) / p;
 						at = { x: at.x - vx * k, y: at.y - vy * k };
+						const hard = brakedAt(set);
+						if (hard > 0) {
+							const on = ((at.x - c.x) * vx + (at.y - c.y) * vy) / p;
+							const by =
+								(Math.max(
+									0,
+									restAhead(next, rightAt(set, "stand"), vx / p, vy / p) - on,
+								) *
+									hard) /
+								p;
+							at = { x: at.x + vx * by, y: at.y + vy * by };
+						}
 					}
-					const r = rightAt(set, "stand");
-					const w =
-						bracedAt(set, spreadOf(set, "stand") / scale) *
-						scale *
-						(next === 0 ? 1 : -1);
-					at = { x: at.x + r.x * w, y: at.y + r.y * w };
 				}
 				at = offPivot(
 					next,
@@ -2592,10 +2791,18 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				const w =
 					(stood + bracedAt(stops, stood)) * scale * (foot === 0 ? 1 : -1);
 				const ahead = p > 0.1 ? (STAGGER * scale) / p : 0;
-				const last = {
+				let last = {
 					x: c.x + vx * ahead + rr.x * w,
 					y: c.y + vy * ahead + rr.y * w,
 				};
+				if (p > 0.1) {
+					const on = ((last.x - c.x) * vx + (last.y - c.y) * vy) / p;
+					const by =
+						(restAhead(foot, rr, vx / p, vy / p) - on) * brakedAt(stops);
+					if (by > 0) {
+						last = { x: last.x + (vx / p) * by, y: last.y + (vy / p) * by };
+					}
+				}
 				const c0 = posAt(land);
 				if (Math.hypot(last.x - c0.x, last.y - c0.y) <= STAGGER_REACH * scale) {
 					at = last;

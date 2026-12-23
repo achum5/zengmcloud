@@ -16,6 +16,36 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1957,
+		date: "2026-12-23",
+		text: "3D games: dunks and putbacks at the rim look right. A man dunking on a defender runs straight at the rim from his own side, instead of being swept around it faster than anyone can run. And a man who grabs a miss and goes right back up gets to the basket first, instead of the ball shooting in from wherever he caught it.",
+	},
+	{
+		n: 1956,
+		date: "2026-12-23",
+		text: "3D games: teams get back on defense like NBA teams. Each man picks up the man he should and stays with him, they come back spread across the floor instead of in a bunch up the middle, and they stay close to the men who run ahead of the ball. When someone gets loose going to the rim, the nearest defender steps over to him and the others close in.",
+	},
+	{
+		n: 1955,
+		date: "2026-12-23",
+		text: "3D game sound now follows how TV really mixes a game, worked out from real broadcasts with the announcers taken off. When a whistle stops play the floor goes quiet and you hear the building, then the floor comes back up as the ball is thrown in, and at the free throw line you hear the shooter's dribbles and the net. Shouts, whistles, horns and big cheers no longer jump out so far over the game, the crowd is brighter, and there are fewer sneaker squeaks.",
+	},
+	{
+		n: 1954,
+		date: "2026-12-23",
+		text: "3D games: players stop out of a sprint the way NBA players do. They plant their feet out in front, sit back into it with their arms down by their sides, and stop side on. Then they turn to find the ball. Before, they spun round to the ball while they were still braking, over three or four short steps with their fists up in front.",
+	},
+	{
+		n: 1953,
+		date: "2026-12-23",
+		text: "3D games on phones: players' arms and legs are as thick as they should be from far off, and their shadows follow their real outline. They came out a little thin before. All of it is drawn with a fifth fewer shapes a frame, so there is less work for your phone.",
+	},
+	{
+		n: 1952,
+		date: "2026-12-23",
+		text: "3D games: great players pace themselves the way NBA stars do. When the play doesn't need them they take it easier than their teammates getting up and down the floor, guarding away from the ball and going after loose balls. On the ball they go as hard as anybody, so you can see them switch it on. A player who picks off a pass now takes it up the floor in stride instead of stopping first.",
+	},
+	{
 		n: 1951,
 		date: "2026-12-23",
 		text: "3D games: more drives end in a pass out to a shooter. A player with the ball now knows where he is driving to as soon as he gets it, so he catches, goes, draws the help and kicks it out in a second or two, the way NBA players do. Before, he mostly drifted around with it and hardly ever threw it back out.",

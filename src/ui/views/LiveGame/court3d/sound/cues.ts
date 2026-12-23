@@ -6,8 +6,8 @@ import {
 	footsDown,
 } from "../evaluate.ts";
 import { lastT0 } from "../dribbleClock.ts";
-import { floorTouches } from "../floorRoll.ts";
-import { COURT_H, RIM_Z, endX } from "../geometry.ts";
+import { floorTouches, OUT_CAP, wallHitAt } from "../floorRoll.ts";
+import { COURT_H, COURT_W, RIM_Z, endX } from "../geometry.ts";
 import { spotAt } from "../possession/through.ts";
 import { contactCues, letGoCues } from "./contact.ts";
 import { nearMic } from "./mics.ts";
@@ -79,6 +79,8 @@ export type Cue = {
 	// no longer than that.
 	pid?: number;
 	lasts?: number;
+	// Its top end gone from here up (Hz): off something soft.
+	dull?: number;
 };
 
 // THE BALL'S OWN SOUNDS - its dribble, its hops, into a man's hands - are
@@ -119,6 +121,31 @@ const dribbleCues = (
 const pieceBefore = (tl: CourtTimeline, from: number) =>
 	Math.max(0, lastT0(tl.ball, from) - 1);
 
+// THE BALL INTO THE FRONT ROW: out past a line and stopped there - the
+// padding under the basket, the boards along the table, the first seats -
+// it goes in with a dull thump and the ball's own ring, none of the slap it
+// has off hardwood. As hard as it was going (feet a second, at its most).
+const PAD_HARD = 45;
+const PAD_LEAST = 5;
+const PAD_DULL = 900;
+const PAD_Z = 2;
+const intoFrontRow = (
+	t: number,
+	fast: number,
+	at: { x: number; y: number },
+	out: Cue[],
+) => {
+	if (fast < PAD_LEAST) {
+		return;
+	}
+	const hard = Math.min(1, fast / PAD_HARD);
+	const { x, y } = at;
+	const it = { t, hard, x, y, z: PAD_Z, fine: true };
+	out.push({ ...it, kind: "body" }, { ...it, kind: "floor", dull: PAD_DULL });
+};
+const pastLine = (p: { x: number; y: number }) =>
+	Math.max(-p.x, p.x - COURT_W, -p.y, p.y - COURT_H);
+
 // The loose ball's hops (see evaluate's bounce, and floorRoll for one with
 // nobody after it): each time it comes down, as hard as it came down.
 const G = 32.2;
@@ -158,6 +185,13 @@ const bounceCues = (
 						z: 0,
 						fine: true,
 					});
+				}
+			}
+			const wall = wallHitAt(s.free);
+			if (wall) {
+				const t = s.t0 + wall.s * 1000;
+				if (t <= last && t >= from && t < to) {
+					intoFrontRow(t, wall.fast, s.to, out);
 				}
 			}
 			continue;
@@ -253,6 +287,16 @@ const catchCues = (tl: CourtTimeline, from: number, to: number, out: Cue[]) => {
 				z: 4.5,
 				fine: true,
 			});
+		} else if (pastLine(s.to) >= OUT_CAP - 0.1) {
+			const a = spot(s, s.t0);
+			if (a) {
+				intoFrontRow(
+					s.t1,
+					(Math.hypot(s.to.x - a.x, s.to.y - a.y) * 1000) / (s.t1 - s.t0),
+					s.to,
+					out,
+				);
+			}
 		} else if (
 			s.to.z <= BALL_R + 0.5 &&
 			next?.kind === "fly" &&
@@ -470,9 +514,10 @@ const scorersHorn = (tl: CourtTimeline, out: Cue[]) => {
 // (a quick cut a chirp, a hard stop a long squeal). Most plants don't: the
 // sole grips. The harder he plants the likelier it slips - and the nearer a
 // microphone, the likelier it is heard (see mics.ts): as many as stand clear
-// in real broadcasts with nobody talking over them (three games, 12-23: some
-// 10 to 30 a minute), and a scramble only its hardest few. Worked out a stretch at a time, as the
-// game gets there (every man, every moment, is too much at once).
+// of the crowd on real broadcasts' own floor microphones (two games without
+// their announcers, 12-23: about 10 a minute), and a scramble only its
+// hardest few. Worked out a stretch at a time, as the game gets there (every
+// man, every moment, is too much at once).
 const SQUEAK_STRETCH = 2000;
 // (Where he is, read this often (ms); how fast he goes, over twice it; how
 // hard that changes, over four times it.)
@@ -497,8 +542,8 @@ const SQUEAKS_MOST = 8;
 const SQUEAK_APART = 60;
 // How likely a plant's sole slips and is heard, by a microphone: at its
 // hardest, and just hard enough.
-const SLIP = 0.95;
-const SLIP_LEAST = 0.3;
+const SLIP = 0.6;
+const SLIP_LEAST = 0.15;
 const squeakStretch = (tl: CourtTimeline, k: number): Cue[] => {
 	const t0 = k * SQUEAK_STRETCH;
 	const t1 = t0 + SQUEAK_STRETCH;
