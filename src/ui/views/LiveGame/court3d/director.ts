@@ -334,8 +334,9 @@ import { dunkSideFrom, outAt, SLAM_OWN_SIDE } from "./dunkSide.ts";
 import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
 import { keepInBounds } from "./inBounds.ts";
+import { handsOnTheWayOut } from "./closeHands.ts";
 import { noFarContests } from "./farContests.ts";
-import { upAtTheRim } from "./rimWall.ts";
+import { upAtTheShot } from "./rimWall.ts";
 import { isLefty, withHands } from "./lefty.ts";
 import { netsNow } from "./learned/load.ts";
 import { type TripWord, type UpMan, upPick } from "./upWith.ts";
@@ -41426,9 +41427,13 @@ const playedOut = (
 		// all that has left him getting there.)
 		setOnTheLane(tl, laneSets, from);
 		// (Who goes up at each shot, by where they all are now: nobody from way
-		// off it, everybody right there at the rim.)
+		// off it, everybody right there. And a hand up on the way out at a man
+		// who has just caught it.)
 		noFarContests(tl, from);
-		upAtTheRim(tl, (pid, keys) => levelOf(rated.get(pid), keys), from);
+		const level = (pid: number, keys: RatingKey[]) =>
+			levelOf(rated.get(pid), keys);
+		upAtTheShot(tl, level, from);
+		handsOnTheWayOut(tl, level, from);
 		meetAtJoins(tl);
 		// (The ball into his hands where he is, whatever has put him there.)
 		ballMeetsHands(tl, from);
@@ -41550,7 +41555,10 @@ export const stagedTakingBack = (
 				setOnTheLane(tl, d.laneSets);
 				noFarContests(tl);
 				const rated = new Map(players.map((p) => [p.pid, p.ratings]));
-				upAtTheRim(tl, (pid, keys) => levelOf(rated.get(pid), keys));
+				const level = (pid: number, keys: RatingKey[]) =>
+					levelOf(rated.get(pid), keys);
+				upAtTheShot(tl, level);
+				handsOnTheWayOut(tl, level);
 				ballMeetsHands(tl);
 				passHands(tl);
 				keepBodiesSolid(tl);
