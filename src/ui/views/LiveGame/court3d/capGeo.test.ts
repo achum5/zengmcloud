@@ -1,6 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { hairUnderCap } from "./capHead.ts";
-import { CAP, capBand, capPeak, PEAK_TOP, PEAK_UNDER } from "./capGeo.ts";
+import {
+	CAP,
+	capBand,
+	capOnCast,
+	capPeak,
+	PEAK_TOP,
+	PEAK_UNDER,
+} from "./capGeo.ts";
+import { CAST, CAST_POINTS, wayIn, type HeadCast } from "./headCast.ts";
 import { headDeep, HEAD_POINT, type HeadLayers } from "./headGeo.ts";
 
 // A head drawn as an oval of skin, as faces.js would have it in layers.
@@ -101,5 +109,70 @@ describe("a cap on his head with depth", () => {
 		expect(hairUnderCap("dreads")).toBe("short-fade");
 		expect(hairUnderCap("crop")).toBe("crop");
 		expect(hairUnderCap("bald")).toBe("bald");
+	});
+});
+
+// A head seen small, its hair standing up in spikes off its crown.
+const spiky = (): HeadCast => {
+	const points = new Int16Array(CAST_POINTS * 4);
+	for (let i = 0; i < CAST_POINTS; i++) {
+		const a = ((i % (CAST.across + 1)) / CAST.across) * 2 * Math.PI - Math.PI;
+		const f = (Math.floor(i / (CAST.across + 1)) / CAST.down) * Math.PI;
+		const r = 170 + (Math.cos(f) > 0.3 && i % 3 === 0 ? 90 : 0);
+		const way = [
+			Math.sin(f) * Math.sin(a),
+			-Math.cos(f),
+			Math.sin(f) * Math.cos(a),
+		] as const;
+		points.set(
+			way.map((w) => Math.round(w * r * CAST.unit)),
+			i * 4,
+		);
+		points[i * 4 + 3] = wayIn(...way);
+	}
+	return {
+		points,
+		pic: new Uint8Array(CAST.pic.w * CAST.pic.h * 4),
+		reach: 260,
+	};
+};
+describe("a cap on a head seen small", () => {
+	const cast = spiky();
+	const cap = capOnCast(cast);
+	const at = (P: ArrayLike<number>, i: number, per: number, unit: number) =>
+		[
+			P[i * per]! / unit,
+			P[i * per + 1]! / unit,
+			P[i * per + 2]! / unit,
+		] as const;
+	const crown = Array.from({ length: cap.points.length / HEAD_POINT }, (_, i) =>
+		at(cap.points, i, HEAD_POINT, 1),
+	);
+
+	test("smooth whatever his hair is, faced outward all over", () => {
+		const top = Math.min(...crown.map((p) => p[1]));
+		expect(top).toBeGreaterThan(-215);
+		expect(top).toBeLessThan(-195);
+		for (const [i, [x, y, z]] of crown.entries()) {
+			const [nx, ny, nz] = at(cap.points, i, HEAD_POINT, 1).map(
+				(_, k) => cap.points[i * HEAD_POINT + 3 + k]!,
+			) as [number, number, number];
+			expect(Math.hypot(nx, ny, nz)).toBeCloseTo(1, 4);
+			expect(nx * x + ny * (y + 40) + nz * (z - CAP.mid)).toBeGreaterThan(0);
+		}
+	});
+
+	test("his hair pressed in under it, none of him moved below its band", () => {
+		for (let i = 0; i < CAST_POINTS; i++) {
+			const was = at(cast.points, i, 4, CAST.unit);
+			const now = at(cap.under.points, i, 4, CAST.unit);
+			const a = Math.atan2(was[0], was[2] - CAP.mid);
+			if (was[1] >= capBand(a)) {
+				expect(now).toEqual(was);
+			} else {
+				expect(now[1]).toBeGreaterThan(-212);
+				expect(Math.hypot(now[0], now[2] - CAP.mid)).toBeLessThan(185);
+			}
+		}
 	});
 });

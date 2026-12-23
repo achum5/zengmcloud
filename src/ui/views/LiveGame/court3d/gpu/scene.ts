@@ -66,6 +66,7 @@ import {
 	benchStates,
 	boardsNow,
 	bowlLookOf,
+	confettiOf,
 	drawStands,
 	courtsideNow,
 	dressFloor,
@@ -117,6 +118,15 @@ import {
 	slotIn,
 	slotOut,
 } from "./headAtlas.ts";
+import { confettiDraw, confettiReady } from "./confetti.ts";
+import {
+	titleSetReady,
+	titleStageDraw,
+	trophyDraw,
+	type TitleSet,
+} from "./titleSet.ts";
+import { houseDown, stageGround } from "../titleStage.ts";
+import { trophyPlace } from "../trophyHold.ts";
 import { benchStep, benchTick, BUSY_MS, busyFor } from "./bench.ts";
 import { cardSpeed } from "./cardSpeed.ts";
 import { fetchedAgain, sendPicture } from "./cardSize.ts";
@@ -208,6 +218,7 @@ import {
 	BLURRED_HEADS,
 	PHONE_FACES,
 	shareFaces,
+	STAGE_FACES,
 	menUnknown,
 	menWork,
 	headTurned,
@@ -354,6 +365,9 @@ void main() {
 // the other way round.
 const BODY_CULL = WebGL2RenderingContext.BACK;
 const WHITE = [1, 1, 1] as const;
+// The thinnest a piece of confetti is drawn, from its middle to its edge
+// (the page's px).
+const PAPER_MIN_CSS = 0.55;
 // (Each net's knots where they are, made again each frame.)
 const KNOTS_AT = [
 	new Float32Array(MAX_KNOTS * 3),
@@ -1143,6 +1157,9 @@ export const prepGpu = (
 			: undefined;
 	// (A phone's game, drawn plainly: see detail.ts `plain`.)
 	const plain = !f.venue && detailNow().plain;
+	// (No cameras in anybody's hands then - but those of the men taking
+	// pictures of a trophy, right in front of it: the lighter ones.)
+	const bareHands = plain && !f.title?.on;
 	// Who shows in the floor (his shadows, his reflection) - not a man sat
 	// down, nor the four at the table - and who has a pool of shadow round
 	// his feet (not those four).
@@ -1252,7 +1269,9 @@ export const prepGpu = (
 				continue;
 			}
 			// (On a stage, its floor under him - see scene.ts Venue.)
-			r.ground = f.venue?.ground?.(one.st.x, one.st.y) ?? 0;
+			r.ground = f.title?.on
+				? stageGround(one.st.x, one.st.y)
+				: (f.venue?.ground?.(one.st.x, one.st.y) ?? 0);
 			// (A player worked up by his game so far: see skin.ts.)
 			r.heat = one.plays ? heatAt(f.tl, one.st.pid, f.moment.t) : 0;
 			// (His face now, and his head tipped after his eyes: see
@@ -1363,12 +1382,12 @@ export const prepGpu = (
 				}
 				continue;
 			}
-			if (!HELD.has(man.look) || plain) {
+			if (!HELD.has(man.look) || bareHands) {
 				continue;
 			}
 			const at = ofOne();
 			heldAt(man.st, man.b.sk.armR.end, man.b.q, at);
-			gearOnes.push({ piece: heldPiece(man.st.pid, man.b.k), at });
+			gearOnes.push({ piece: heldPiece(man.st.pid, plain ? 0 : man.b.k), at });
 			kOf.set(man.st.pid, man.b.k);
 		}
 		if (!f.venue && !plain) {
@@ -1425,7 +1444,9 @@ export const prepGpu = (
 				rimPx: RIM_MIN_CSS * (f.cssPx ?? 1),
 				...(tinted
 					? { light: ((tinted[0] + tinted[1] + tinted[2]) / 3) ** 2.5 }
-					: {}),
+					: f.title?.on
+						? { light: 1 - 0.65 * houseDown(f.title.stage, f.title.t) }
+						: {}),
 			}
 		: undefined;
 	// And the scorer's table, the rows behind it (see props.ts).
@@ -1540,7 +1561,21 @@ export const prepGpu = (
 		: [];
 	const hoops = itemsPut(sheet, cam, penned ? penPut(pen, cam, under) : under);
 	const penUnder = pen.ops.length;
-	const above = shown ? overlays(f, main, !!board) : [];
+	const paper = shown && penned ? confettiOf(f) : [];
+	const papered = paper.length > 0 && confettiReady(gl);
+	const paperView = {
+		phone: coarseHere(),
+		eye: cam.pos,
+		right: cam.right,
+		up: cam.up,
+		px: cam.f,
+		least: PAPER_MIN_CSS * (f.cssPx ?? 1),
+		tint: f.venue?.tint ?? WHITE,
+	};
+	// A title won: what it is presented on, and the trophy, made ahead of it
+	// - and where it is now (see titleSet.ts).
+	const titled = titleOf(f, gl, men);
+	const above = shown ? overlays(f, main, !!board, paper.length > 0) : [];
 	const over = itemsPut(sheet, cam, penned ? penPut(pen, cam, above) : above);
 	lap("pen");
 	// (A man whose head is a shape with depth - see heads3d.ts - has none
@@ -1729,7 +1764,14 @@ export const prepGpu = (
 			}
 			shareFaces(
 				men,
-				f.blurred ? BLURRED_FACES : coarseHere() ? PHONE_FACES : Infinity,
+				f.blurred
+					? BLURRED_FACES
+					: coarseHere()
+						? // (A whole team of them on a stage, and the stage: a few less.)
+							f.title?.on
+							? STAGE_FACES
+							: PHONE_FACES
+						: Infinity,
 			);
 			const batches = menRows(gl, g, men, cut !== "rows");
 			lap("under", "rows");
@@ -2023,6 +2065,20 @@ export const prepGpu = (
 				f.arena.court?.mid,
 			);
 		}
+		// (The house lights down over all of that, and the stage: see
+		// titleSet.ts. The confetti lies in the light round it.)
+		if (titled) {
+			titleStageDraw(gl, titled, m, cam.pos);
+			if (sc.on.men) {
+				menUnknown(sc.on.men, true);
+			}
+		}
+		// The confetti lying on it (see confetti.ts).
+		if (papered && floorNear(cam)) {
+			for (const c of paper) {
+				confettiDraw(gl, m, c, "floor", paperView);
+			}
+		}
 		lap("floor");
 		// The board over center court (see scoreboard.ts), solid: after the
 		// floor (laid down flat over all else), before the men (who go in
@@ -2226,6 +2282,7 @@ export const prepGpu = (
 									skin: css(man.look.skin),
 									r: man.headR * (f.blurred ? BLURRED_HEADS : 1),
 									heat: man.heat,
+									...(man.look.champCap ? { cap: man.look.champCap } : {}),
 									...(man.face && { face: man.face.face }),
 								},
 							]
@@ -2261,6 +2318,12 @@ export const prepGpu = (
 						lap("bodies", "heads");
 					}
 				}
+			}
+			// The trophy, in the hands of whoever has it (see trophyHold.ts):
+			// their fingers over it.
+			if (titled?.at) {
+				trophyDraw(gl, titled, m, cam.pos);
+				menUnknown(g, true);
 			}
 			// Their hands, over them (blended in at their soft edges).
 			gl.enable(gl.BLEND);
@@ -2314,6 +2377,14 @@ export const prepGpu = (
 					f.venue?.tint ?? WHITE,
 				);
 			}
+		}
+		// The confetti in the air, and the jets it goes up on (see
+		// confetti.ts): in front of whoever is behind it.
+		if (papered) {
+			for (const c of paper) {
+				confettiDraw(gl, m, c, "air", paperView);
+			}
+			lap("over", "confetti");
 		}
 		// Their glass, over whoever is behind it.
 		if (built && builtLook) {
@@ -2405,6 +2476,33 @@ export const prepGpu = (
 	};
 };
 const ONE_PIXEL = new Uint8Array(4);
+const titleOf = (
+	f: Frame,
+	gl: WebGL2RenderingContext,
+	men: readonly ManReady[],
+): TitleSet | undefined => {
+	const { title } = f;
+	if (!title) {
+		return undefined;
+	}
+	const [r, g, b] = css(f.teamColors?.[title.stage.side]?.[0] ?? "#808080");
+	const set: TitleSet = {
+		college: !!title.stage.college,
+		trophy: title.trophy,
+		team: [r, g, b],
+		down: houseDown(title.stage, title.t),
+		...(title.wall ? { wall: title.wall } : {}),
+		...(title.on ? {} : { ahead: true as const }),
+	};
+	if (!titleSetReady(gl, set) || !title.on) {
+		return undefined;
+	}
+	set.at = trophyPlace(title.stage, title.t, title.trophy.grip ?? 0, (pid) => {
+		const man = men.find((x) => x.st.pid === pid);
+		return man && { st: man.st, sk: man.b.sk };
+	});
+	return set;
+};
 // (Heads' close-up parts put on the card a frame under black: see
 // headsCloseIn.)
 const PUT_UNSEEN = 6;
@@ -2816,6 +2914,16 @@ const AT0: Projected = { x: 0, y: 0, depth: 0, k: 0 };
 const AT1: Projected = { x: 0, y: 0, depth: 0, k: 0 };
 const AT2: Projected = { x: 0, y: 0, depth: 0, k: 0 };
 const AT3: Projected = { x: 0, y: 0, depth: 0, k: 0 };
+// Whether the picture has any floor near enough in it for a scrap of paper
+// lying there to show: how far off its bottom edge meets the floor (feet).
+const PAPER_SEEN = 60;
+const floorNear = (cam: Frame["cam"]) => {
+	const k = (cam.viewH - cam.cy) / cam.f;
+	const z = cam.fwd.z - cam.up.z * k;
+	const flat = Math.hypot(cam.fwd.x - cam.up.x * k, cam.fwd.y - cam.up.y * k);
+	return cam.upright || (z < 0 && (cam.pos.z * flat) / -z < PAPER_SEEN);
+};
+
 // (`carpet`: a floor nothing of him shows in - himself alone, no wider than
 // his arms reach, and no taller, sat, than he sits. A camera in among tables
 // of people had half of those just out of its picture drawn, all of them.)

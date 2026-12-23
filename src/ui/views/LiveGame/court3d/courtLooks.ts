@@ -115,6 +115,10 @@ import {
 } from "./teamDay/gymGame.ts";
 import type { RoomData } from "./teamDay/room.ts";
 import type { Side } from "./geometry.ts";
+import type { ChampsTeam } from "./champs.ts";
+import { COMMISSIONER, commissioner } from "./draftStage.ts";
+import { paintTitleWall } from "./titleWall.ts";
+import { PLAIN_PLAQUE, PLAIN_TROPHY, type TrophyShape } from "./trophyShape.ts";
 import type {
 	Answered,
 	Ask,
@@ -180,6 +184,11 @@ export type LooksOf = {
 	ownScene: boolean;
 	roster: RosterPlayer[];
 	starters: [number[], number[]];
+	// A title can be won tonight, the trophy to be presented on the floor
+	// (see titleStage.ts).
+	title: boolean;
+	// The league's own trophy that season, if it has one.
+	trophy: TrophyShape | undefined;
 };
 
 const sameList = (a: readonly unknown[], b: readonly unknown[]) =>
@@ -201,6 +210,8 @@ export const sameLooks = (a: LooksOf | undefined, b: LooksOf): boolean =>
 	a.boardAds === b.boardAds &&
 	a.ownScene === b.ownScene &&
 	a.roster === b.roster &&
+	a.title === b.title &&
+	a.trophy === b.trophy &&
 	sameList(a.starters[0], b.starters[0]) &&
 	sameList(a.starters[1], b.starters[1]);
 
@@ -218,6 +229,8 @@ const NO_LOOKS: LooksOf = {
 	ownScene: false,
 	roster: [],
 	starters: [[], []],
+	title: false,
+	trophy: undefined,
 };
 
 // What goes across the back of his jersey: everything after his first name.
@@ -438,6 +451,11 @@ export type CourtLooks = {
 	around: FloorAround | undefined;
 	// (Painted with the crowd's faces - or with nobody to have them.)
 	faced: boolean;
+	// A title won: each side's shirts and caps (see champs.ts), the trophy
+	// (see trophyShape.ts) and a college one's wall.
+	champs: [ChampsTeam, ChampsTeam];
+	trophyShape: TrophyShape;
+	titleWall?: (side: Side) => PicCanvas | undefined;
 	// The players' heads and faces; heads still being made, faces still to
 	// come in, and heads come in, all told (see courtFrames.ts warming).
 	heads: Map<number, Head>;
@@ -646,11 +664,17 @@ export const makeCourtLooks = ({
 		bodies: Map<number, Body>;
 	}>();
 	const crewOf = memoCell<CrewMember[]>();
+	const workingOf = memoCell<CrewMember[]>();
+	let everyCrew: CrewMember[] = [];
 	const crewLooksOf = memoCell<Map<number, CrewLook>>();
 	const sceneCrewOf = memoCell<CrewMember[]>();
 	const lineInkOf = memoCell<CourtInk>();
 	const warmupsOf = memoCell<[string, string]>();
 	const teamColorsOf = memoCell<[string, string][]>();
+	const champsOf = memoCell<{
+		teams: [ChampsTeam, ChampsTeam];
+		wall: (side: Side) => PicCanvas | undefined;
+	}>();
 	const onGymRoom = effectCell();
 	const onGymLogo = effectCell();
 	const onArts = effectCell();
@@ -685,6 +709,8 @@ export const makeCourtLooks = ({
 	const l: CourtLooks = {
 		looks: new Map(),
 		bodies: new Map(),
+		champs: [{ college: false }, { college: false }],
+		trophyShape: PLAIN_TROPHY,
 		crew: [],
 		crewLooks: new Map(),
 		sceneCrew: [],
@@ -1367,7 +1393,9 @@ export const makeCourtLooks = ({
 		// The officials, the coaches and the photographers, picked once a
 		// game, and their heads drawn from their faces as they come. (And a
 		// scene's own people - see authored.ts.)
-		const crew = crewOf([gid, season, gymOn], () => [
+		// (A title that can be won tonight: whoever hands the trophy over there
+		// too, his head ready - see titleStage.ts.)
+		const crew = crewOf([gid, season, gymOn, of.title], () => [
 			...crewFor(
 				gid ?? 0,
 				away,
@@ -1379,8 +1407,13 @@ export const makeCourtLooks = ({
 				gid !== undefined && isCollegeGid(gid),
 			).filter((m) => !gymOn || inGym(m)),
 			...(sc?.cast ?? []),
+			...(of.title ? [commissioner()] : []),
 		]);
-		l.crew = crew;
+		everyCrew = crew;
+		// (Not him, working the game: only up there.)
+		l.crew = workingOf([crew], () =>
+			crew.filter((m) => m.pid !== COMMISSIONER),
+		);
 		l.crewLooks = crewLooksOf([crew, crewVersion], () => {
 			const out = new Map<number, CrewLook>();
 			for (const m of crew) {
@@ -1448,6 +1481,30 @@ export const makeCourtLooks = ({
 			shade(kits[0].jersey, -0.3),
 			shade(kits[1].trim, -0.2),
 		]);
+		const college = typeof gid === "number" && isCollegeGid(gid);
+		const champs = champsOf([away, home, crests, season, of.title], () => {
+			const one = (side: Side): ChampsTeam => ({
+				colors: (side === 0 ? away : home)?.colors,
+				crest: crests[side],
+				season,
+				college,
+			});
+			const teams: [ChampsTeam, ChampsTeam] = [one(0), one(1)];
+			// (Painted once it is wanted: one side's.)
+			const walls: (PicCanvas | undefined)[] = [];
+			return {
+				teams,
+				wall: (side: Side) =>
+					(walls[side] ??= paintTitleWall(
+						teams[side].colors,
+						teams[side].crest,
+						season,
+					)),
+			};
+		});
+		l.champs = champs.teams;
+		l.titleWall = college ? champs.wall : undefined;
+		l.trophyShape = of.trophy ?? (college ? PLAIN_PLAQUE : PLAIN_TROPHY);
 		const teamColors = teamColorsOf([away, home], () =>
 			[away, home].map((t): [string, string] => [
 				t?.colors?.[0] ?? "#ffffff",
@@ -1776,7 +1833,8 @@ export const makeCourtLooks = ({
 		// The crew's heads, one at a time, each a task of its own: all of
 		// them at once held up the first frames of the game. (A scene of its
 		// own: only those in it - see authored.ts.)
-		const crew = l.crew;
+		// (Whoever hands a trophy over too: his the same.)
+		const crew = everyCrew;
 		onCrew.run([crew], () => {
 			let alive = true;
 			crewHeads = new Map();
@@ -1801,7 +1859,7 @@ export const makeCourtLooks = ({
 						: 0
 					: m.role === "ref"
 						? 0
-						: m.role === "coach"
+						: m.role === "coach" || m.pid === COMMISSIONER
 							? 1
 							: m.role === "staff"
 								? 2
@@ -1814,7 +1872,10 @@ export const makeCourtLooks = ({
 			const withMen = (m: CrewMember) =>
 				leads
 					? lead(m)
-					: m.role === "ref" || m.role === "coach" || m.role === "assistant";
+					: m.role === "ref" ||
+						m.role === "coach" ||
+						m.role === "assistant" ||
+						m.pid === COMMISSIONER;
 			// (As the players': see above.)
 			const deep = headsWith(!!sc);
 			const rest = headSet("the crew round the floor", () => touch());

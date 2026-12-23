@@ -1441,6 +1441,7 @@ const lodFor = (tall: number, was: number) => {
 // of his pixels, till they are within it: the near ones finest still, the
 // ones behind them the first to go - none of them to the coarsest.
 export const PHONE_FACES = 44_000;
+export const STAGE_FACES = 36_000;
 // (And so many on any device between those only ever seen through a blur -
 // everything but the man in close up, see focus.ts: nothing finer shows.)
 export const BLURRED_FACES = 18_000;

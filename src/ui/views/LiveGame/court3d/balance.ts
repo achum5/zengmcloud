@@ -250,7 +250,7 @@ const curve = (
 	T: number,
 ): Curve => {
 	const c = (3 * (q - p)) / T ** 2 - (2 * v + w) / T;
-	const d = (-2 * (q - p)) / (T * T * T) + (v + w) / (T * T);
+	const d = (-2 * (q - p)) / (T * T * T) + (v + w) / T ** 2;
 	return {
 		c,
 		d,
