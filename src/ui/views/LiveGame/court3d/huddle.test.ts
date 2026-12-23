@@ -20,11 +20,11 @@ describe("the huddle at a break", () => {
 			assert.strictEqual(h.seats.length, 5);
 			const seated = new Set(h.seats.map((s) => s.pid));
 			// The look at them over the break: all five sat in their own
-			// chairs till it is nearly over - then up, all together.
+			// chairs till it is nearly over - then up, each in his own time.
 			const shot = tl.shots.find((s) => s.t0 > h.t0 && s.t0 < h.t1);
 			assert.isDefined(shot);
 			const ways = new Set<string>();
-			for (let t = shot!.t0; t < shot!.t1 - 700; t += 100) {
+			for (let t = shot!.t0; t < shot!.t1 - 1600; t += 100) {
 				looked += 1;
 				for (const { pid, at } of h.seats) {
 					const st = evalPlayer(tl, pid, t);
@@ -42,9 +42,18 @@ describe("the huddle at a break", () => {
 			}
 			// (Each his own way, not five of the same man.)
 			assert.isAtLeast(ways.size, 3);
-			for (const { pid } of h.seats) {
-				assert.strictEqual(evalPlayer(tl, pid, shot!.t1 - 300).anim, "chairUp");
-			}
+			// (No two up in the same moment to the eye, all of them in the end.)
+			const ups = h.seats
+				.map(({ pid }) => {
+					let t = shot!.t1 - 1600;
+					while (t < h.t1 && evalPlayer(tl, pid, t).anim !== "chairUp") {
+						t += 20;
+					}
+					assert.isBelow(t, h.t1, `${pid} never gets up`);
+					return t;
+				})
+				.sort((a, b) => a - b);
+			assert.isAbove(ups.at(-1)! - ups[0]!, 300);
 			// Nobody else in a chair, nor through them, while they are out.
 			for (let t = h.t0; t < h.t1; t += 100) {
 				for (const tr of tl.tracks.values()) {
