@@ -779,7 +779,7 @@ def mat_glass(name, color=(0.6, 0.7, 0.75, 1), strength=0.12):
 APRON = INFO["apron"]
 MATS = {
     "concrete": mat_diffuse("concrete", hexrgb("#3a3b40")),
-    "tread": mat_diffuse("tread", hexrgb("#2b2c31")),
+    "tread": mat_diffuse("tread", hexrgb(SPEC.get("TREAD", "#2b2c31"))),
     "riser": mat_diffuse("riser", hexrgb("#1c1d21")),
     "black": mat_diffuse("black", hexrgb("#0d0e11")),
     "fascia": mat_diffuse("fascia", hexrgb("#15161a")),
@@ -1893,7 +1893,8 @@ if not SLS and not RIBBON:
     RIBBONS = [(ZW + 0.4, ZW + 0.4)]
 RIBBONS = (RIBBONS * 2)[:2]
 if DECKS:
-    RIBBONS = DECKS["at"]["ribbons"]
+    # (A building with one ribbon: that one twice, as above.)
+    RIBBONS = (DECKS["at"]["ribbons"] * 2)[:2]
 if UF:
     # (None: the game puts no score on one - see bowlGl.ts scoreCorners.)
     RIBBONS = [(ZW, ZW), (ZW, ZW)]
@@ -2912,10 +2913,11 @@ def dome_z(x, y):
     return best[1] if best else ZEDGE
 
 
-def speaker(x, y, top, fx, fy, boxes=5, w=2.8, h=1.0, d=1.7, hang=None):
+def speaker(x, y, top, fx, fy, boxes=5, w=2.8, h=1.0, d=1.7, hang=None, mat="black", curl=None):
     # A line array hung under the catwalk at (x, y), aimed out at the upper
     # deck: its frame, the boxes each hinged at its back top on the one
-    # over it, a little more down each.
+    # over it, a little more down each (curl: how far the last one is tipped
+    # in all, degrees).
     ax, ay = (fx, fy, 0.0), (-fy, fx, 0.0)
     box("steel", (x, y, top - 0.12), (ax, ay, (0, 0, 1)), (d * 0.55, w * 0.55, 0.12))
     for sd in (-1, 1):
@@ -2925,10 +2927,10 @@ def speaker(x, y, top, fx, fy, boxes=5, w=2.8, h=1.0, d=1.7, hang=None):
     hinge = Vector((x - fx * d * 0.5, y - fy * d * 0.5, top - 0.25))
     for k in range(boxes):
         # (A longer one bends as far over more boxes.)
-        tilt += math.radians(2.0 + 2.5 * k) * min(1.0, 5.0 / boxes)
+        tilt += math.radians(curl) * 2 * (k + 1) / (boxes * (boxes + 1)) if curl else math.radians(2.0 + 2.5 * k) * min(1.0, 5.0 / boxes)
         down = Vector((fx * math.sin(tilt), fy * math.sin(tilt), -math.cos(tilt)))
         fwd = Vector((fx * math.cos(tilt), fy * math.cos(tilt), math.sin(tilt)))
-        box("black", tuple(hinge + fwd * (d / 2) + down * (h / 2)), (fwd, ay, -down), (d / 2, w / 2, h / 2 * 0.96))
+        box(mat, tuple(hinge + fwd * (d / 2) + down * (h / 2)), (fwd, ay, -down), (d / 2, w / 2, h / 2 * 0.96))
         hinge = hinge + down * h
 
 
@@ -3583,10 +3585,10 @@ elif not SHELL:
 
     SPEAKER_TOP = CZ - 1.0
     # (SPEAKERS: where they are, each (x, y), the way it faces, its top and how
-    # many boxes long.)
+    # many boxes long; SPEAKER: the boxes', w, h, d, mat, curl.)
     for x, y, fx, fy, top, n in SPEC.get("SPEAKERS") or ():
         ln = math.hypot(fx, fy)
-        speaker(x, y, top, fx / ln, fy / ln, boxes=n)
+        speaker(x, y, top, fx / ln, fy / ln, boxes=n, **SPEC.get("SPEAKER", {}))
     for x, y, fx, fy in [] if SPEC.get("SPEAKERS") is not None else [
         (COURT_W / 2 - 26, -26.0, 0, -1), (COURT_W / 2 + 26, -26.0, 0, -1),
         (COURT_W / 2 - 26, 76.0, 0, 1), (COURT_W / 2 + 26, 76.0, 0, 1),
@@ -4220,8 +4222,10 @@ PORTAL_POWER = {
     "down": float(os.environ.get("PASSAGE_LAMP", "200")),
     "wall": float(os.environ.get("CONCOURSE_LAMP", "150")),
 }
-for i, (at, aim, size, kind) in enumerate(PORTAL_LAMPS):
-    add_area(f"portal{i}", at, size, PORTAL_POWER[kind], color=(1.0, 0.82, 0.62), aim=aim)
+for i, (at, aim, size, kind, *own) in enumerate(PORTAL_LAMPS):
+    # (own: its color and power, a way's "wash".)
+    color, power = own[0] if own else ((1.0, 0.82, 0.62), PORTAL_POWER[kind])
+    add_area(f"portal{i}", at, size, power, color=color, aim=aim)
 # A cove of light along the top of the upper deck's back wall, washing
 # down it; and lights on top of the catwalk washing up over the roof's
 # steel and deck (dim: there to be seen, not to light the game).
@@ -4543,12 +4547,43 @@ def lm_guides(meshes):
     return pos, nrm, cov
 
 
-def lm_denoise(meshes, layer, R=3):
-    """The bake's grain smoothed out: each texel the mean of those round it
-    on the lightmap near it on the bowl and facing the same way; then the
-    patches grown out over the gaps between them (so the card's filtering
-    at a patch's edge takes no black from beyond it)."""
-    pos, nrm, cov = lm_guides(meshes)
+def lm_sparks(layer, nrm, cov, R=2, most=3.0):
+    """The bake's sparks taken out: a texel one of whose few samples found a
+    small bright lamp by chance (a roof a colored light's glow only just
+    reaches, all specks of it) held to `most` times the middle one of those
+    round it that face the same way, color by color - smoothed with the rest
+    it would spread into a spot."""
+    out = layer.copy()
+    pad = lambda a: np.pad(a, [(R, R), (R, R)] + [(0, 0)] * (a.ndim - 2))
+    L_, Nn, C = pad(layer), pad(nrm), pad(cov)
+    near = [(dy, dx) for dy in range(-R, R + 1) for dx in range(-R, R + 1)]
+    n = 0
+    for y0 in range(0, LM, 256):
+        y1 = min(LM, y0 + 256)
+        ys, xs = np.nonzero(cov[y0:y1])
+        if not len(ys):
+            continue
+        ys += y0
+        at = [(ys + R + dy, xs + R + dx) for dy, dx in near]
+        ok = np.stack([C[p] & ((Nn[p] * nrm[ys, xs]).sum(axis=1) > 0.99) for p in at])
+        k = (ok.sum(axis=0) - 1) // 2
+        for c in range(3):
+            v = np.sort(np.where(ok, np.stack([L_[p[0], p[1], c] for p in at]), np.inf), axis=0)
+            top = most * v[k, np.arange(len(ys))]
+            was = layer[ys, xs, c]
+            n += int((was > top).sum())
+            out[ys, xs, c] = np.minimum(was, top)
+    print("lightmap sparks", n)
+    return out
+
+
+def lm_denoise(meshes, guides, layer, R=3):
+    """The bake's grain smoothed out: its sparks (lm_sparks), then each texel
+    the mean of those round it on the lightmap near it on the bowl and facing
+    the same way; then the patches grown out over the gaps between them (so
+    the card's filtering at a patch's edge takes no black from beyond it)."""
+    pos, nrm, cov = guides
+    layer = lm_sparks(layer, nrm, cov)
     area3 = sum(p.area for me in meshes for p in me.polygons)
     texel = math.sqrt(area3 / max(1, cov.sum()))
     sp, ss = 2.0 * texel, R / 2.0
@@ -4579,6 +4614,30 @@ def lm_denoise(meshes, layer, R=3):
         have |= grow
     print("lightmap texel", round(texel, 4), "ft; covered", int(cov.sum()), "of", LM * LM)
     return o.astype(np.float32)
+
+
+def lm_corners(light, guides, uv, mid, P, N, own, R=2):
+    """What the lightmap has at corners of the bowl's faces: the mean of its
+    texels round each, a little way in toward the middle of its face, on the
+    same face - so what is far off, drawn by its corners' light, is lit as it
+    is up close (one point's own few hundred samples put a red glow on a roof
+    panel wherever one of them found a colored lamp). uv, mid: the corners'
+    and their faces' middles', in texels; P, N: where they are, which way they
+    face; own: their light where the lightmap has too little of it."""
+    pos, nrm, cov = guides
+    v = mid - uv
+    ln = np.linalg.norm(v, axis=1, keepdims=True)
+    at = np.round(uv + v * np.minimum(1.0, (R + 0.5) / np.maximum(ln, 1e-6))).astype(int)
+    texel = np.linalg.norm(np.diff(pos, axis=1), axis=2)[cov[:, 1:] & cov[:, :-1]]
+    reach = np.median(texel) * (2 * R + 2)
+    acc, n = np.zeros((len(uv), 3)), np.zeros(len(uv))
+    for dy in range(-R, R + 1):
+        for dx in range(-R, R + 1):
+            y, x = np.clip(at[:, 1] + dy, 0, LM - 1), np.clip(at[:, 0] + dx, 0, LM - 1)
+            ok = cov[y, x] & ((nrm[y, x] * N).sum(axis=1) > 0.99) & (np.linalg.norm(pos[y, x] - P, axis=1) < reach)
+            acc += light[y, x] * ok[:, None]
+            n += ok
+    return np.where(n[:, None] >= 3, acc / np.maximum(n, 1)[:, None], own)
 
 
 def bake_lightmap(lm_objs):
@@ -4681,9 +4740,10 @@ def bake_lightmap(lm_objs):
     img.pixels.foreach_get(a)
     light = a.reshape(LM, LM, 4)[::-1, :, :3].copy()
     t0 = time.time()
-    light = lm_denoise([o.data for o in lm_objs], light)
+    guides = lm_guides([o.data for o in lm_objs])
+    light = lm_denoise([o.data for o in lm_objs], guides, light)
     print("lightmap smoothed", round(time.time() - t0, 1), "s")
-    return light
+    return light, guides
 
 
 def export_bowl(path):
@@ -4744,6 +4804,10 @@ def export_bowl(path):
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.samples = int(os.environ.get("BAKE_SAMPLES", "128"))
+    # (No one sample worth much: the near side is lit by these alone, each one
+    # point with nothing round it to smooth it by - and Cycles' own 10 let a
+    # chance look at a colored lamp's pool turn a whole roof panel red.)
+    scene.cycles.sample_clamp_indirect = 2.0
     scene.render.bake.target = "VERTEX_COLORS"
     for o in bpy.context.view_layer.objects:
         o.select_set(o.type == "MESH")
@@ -4757,7 +4821,7 @@ def export_bowl(path):
     print("baked", round(time.time() - t0, 1), "s")
     # (The near side, seen from the floor only, keeps its corners' light.)
     lm_objs = [o for o in objs if o is not probe and o.name.split(".")[0] in LM_MATS and not o.name.endswith(".near")] if LM else []
-    lm_light = bake_lightmap(lm_objs) if lm_objs else None
+    lm_light, guides = bake_lightmap(lm_objs) if lm_objs else (None, None)
 
     def light_of(o):
         me = o.data
@@ -4783,6 +4847,18 @@ def export_bowl(path):
                 out[li] = lt[same].mean(axis=0)
         return out
 
+    def off_lightmap(me, lt):
+        # (Its corners' light where the lightmap has their faces.)
+        lay = me.uv_layers["lm"].data
+        uv = np.array([(lay[i].uv[0], 1 - lay[i].uv[1]) for i in range(len(lt))]) * LM - 0.5
+        mid, P_, N_ = np.zeros_like(uv), np.zeros((len(lt), 3)), np.zeros((len(lt), 3))
+        for poly in me.polygons:
+            lis = list(poly.loop_indices)
+            mid[lis] = uv[lis].mean(axis=0)
+            N_[lis] = tuple(poly.normal)
+            P_[lis] = [tuple(me.vertices[v].co) for v in poly.vertices]
+        return lm_corners(lm_light, guides, uv, mid, P_, N_, lt)
+
     # Each seat's light: its probe's four corners.
     pl = light_of(probe).reshape(-1, 4, 3).mean(axis=1)
     # The modeled seat's light at each of its corners, over its probe's:
@@ -4804,7 +4880,8 @@ def export_bowl(path):
         name = o.name.split(".")[0]
         mid = GAME_MATS.index(name)
         me = o.data
-        lt = smooth(me, light_of(o))
+        lt = light_of(o)
+        lt = smooth(me, off_lightmap(me, lt) if o in lm_objs else lt)
         uvl = me.uv_layers["uv"].data if "uv" in me.uv_layers else None
         lml = me.uv_layers["lm"].data if o in lm_objs else None
         out = clear if name in SEE_THROUGH else opaque
