@@ -597,6 +597,9 @@ BANNERS_LONG = SPEC.get("BANNERS_LONG", 120.0)
 # (BANNERS_END_Z: that pipe's own height, where it hangs lower than the far
 # side's - the ones there isn't room for on it over that side.)
 BANNERS_END_Z = SPEC.get("BANNERS_END_Z", 0.0)
+# (BANNERS_NEXT: a second pipe across at this x, as long as the first, for the
+# retired numbers, the titles on the first.)
+BANNERS_NEXT = SPEC.get("BANNERS_NEXT", 0.0)
 
 
 def fan_z(x, y):
@@ -3162,18 +3165,22 @@ elif not SHELL:
     # The catwalk: a ring of grating over the floor (a toe board and two rails
     # each side, posts every 6 ft), hung from the trusses' bottom chords - and
     # where it runs along a truss's bay, from struts across the bay - the court
-    # lights under it. (CATWALK, Kaseya Center's: where it is, x0, x1, y0, y1;
+    # lights under it. (CATWALK, Kaseya Center's: where it is, x0, x1, y0, y1 -
+    # or a list of them, one round the other, Xfinity Mobile Arena's;
     # CATWALK_SIDES: a run along each side only, out over the stands.)
-    CW_X0, CW_X1, CW_Y0, CW_Y1 = SPEC.get("CATWALK", (-22.0, COURT_W + 22.0, -26.0, 76.0))
+    CATWALKS = SPEC.get("CATWALK", (-22.0, COURT_W + 22.0, -26.0, 76.0))
+    if isinstance(CATWALKS, tuple):
+        CATWALKS = [CATWALKS]
     CWW = 4.0
-    CW_LEGS = [
-        ((CW_X0, CW_Y0), (CW_X1, CW_Y0)),
-        ((CW_X1, CW_Y0), (CW_X1, CW_Y1)),
-        ((CW_X1, CW_Y1), (CW_X0, CW_Y1)),
-        ((CW_X0, CW_Y1), (CW_X0, CW_Y0)),
-    ]
-    if SPEC.get("CATWALK_SIDES"):
-        CW_LEGS = CW_LEGS[::2]
+    CW_LEGS = []
+    for CW_X0, CW_X1, CW_Y0, CW_Y1 in CATWALKS:
+        legs = [
+            ((CW_X0, CW_Y0), (CW_X1, CW_Y0)),
+            ((CW_X1, CW_Y0), (CW_X1, CW_Y1)),
+            ((CW_X1, CW_Y1), (CW_X0, CW_Y1)),
+            ((CW_X0, CW_Y1), (CW_X0, CW_Y0)),
+        ]
+        CW_LEGS += legs[::2] if SPEC.get("CATWALK_SIDES") else legs
     for (xa, ya), (xb, yb) in CW_LEGS:
         ln = math.hypot(xb - xa, yb - ya)
         dx, dy = (xb - xa) / ln, (yb - ya) / ln
@@ -3213,7 +3220,9 @@ elif not SHELL:
         for k in range(n):
             t = (k + 0.5) / n
             x, y = xa + (xb - xa) * t, ya + (yb - ya) * t
-            LIGHTS.append((x, y, CZ - 1.2))
+            # (Of several, the innermost light the court.)
+            if CATWALKS[0][2] - 1 < y < CATWALKS[0][3] + 1:
+                LIGHTS.append((x, y, CZ - 1.2))
             A = acc("fixture")
             # (LAMP_LONG: how long each is along the catwalk.)
             lx = SPEC.get("LAMP_LONG", 1.4) / 2
@@ -3251,12 +3260,13 @@ elif not SHELL:
     # far side's upper deck), clamped under the bottom chords it crosses.
     BAN_Y = Y0 - (BANNERS_BACK or DBU + 18)
     BATTEN_Z = min(ZROOF - 15.8, CZ + 10.0)
-    if BANNERS_END:
-        end_z = BANNERS_END_Z or BATTEN_Z
+    for end_x, end_z in ((BANNERS_END, BANNERS_END_Z or BATTEN_Z), (BANNERS_NEXT, BANNERS_END_Z or BATTEN_Z)):
+        if not end_x:
+            continue
         y0, y1 = (Y0 + Y1 - BANNERS_LONG) / 2 - 1, (Y0 + Y1 + BANNERS_LONG) / 2 + 1
-        pipe("steel", (BANNERS_END, y0, end_z), (BANNERS_END, y1, end_z), 0.2, 8, step=12)
+        pipe("steel", (end_x, y0, end_z), (end_x, y1, end_z), 0.2, 8, step=12)
         for y in np.linspace(y0 + 1, y1 - 1, 7):
-            pipe("steel", (BANNERS_END, y, end_z), (BANNERS_END, y, BOT - 0.7), 0.06, 4)
+            pipe("steel", (end_x, y, end_z), (end_x, y, BOT - 0.7), 0.06, 4)
     if not BANNERS_END or BANNERS_END_Z:
         pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
         for x in TRUSS_X:
@@ -4411,7 +4421,7 @@ def export_bowl(path):
         # ANCHORS - in the same order).
         # (OCTAGON: the game's floor round at its corners inside the cut
         # across them - a circle that just touches it.)
-        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z]
+        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z, BANNERS_NEXT]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         # The near side's share, written last of each: of the opaque
         # indices, the see-through, the seats.

@@ -30,6 +30,8 @@ export type BannerFace = {
 	// The color of its back.
 	back: string;
 	paint: (ctx: PicPen, px: number) => void;
+	// A retired number's, not a title's.
+	number?: boolean;
 };
 
 // One thing a banner hangs for: a title (of whatever kind) or a number.
@@ -885,9 +887,10 @@ export const styledBanners = (
 		const items = itemsOf(kind);
 		const per = Math.max(1, style.per ?? 1);
 		for (let i = 0; i < items.length; i += per) {
-			out.push(
-				faceOf(style, items.slice(i, i + per), home, logos, home?.imgURL),
-			);
+			out.push({
+				...faceOf(style, items.slice(i, i + per), home, logos, home?.imgURL),
+				number: kind === "retired",
+			});
 		}
 	}
 	return out;

@@ -2214,20 +2214,29 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 	const back = a.bannersBack || a.balcony + 18;
 	const midY = (a.y0 + a.y1) / 2;
 	const along = Math.max(30, (a.y1 - a.y0) * 0.7);
+	// (Across the building at x, facing the floor's middle.)
+	const across = (x: number, z: number): BannerRun => {
+		const side = x < COURT_W / 2 ? -1 : 1;
+		return {
+			x,
+			y: midY,
+			z,
+			dx: 0,
+			dy: side,
+			length: a.bannersLong,
+			yaw: (side * Math.PI) / 2,
+		};
+	};
 	return [
 		...(a.bannersEnd
 			? [
 					{
-						x: a.bannersEnd,
-						y: midY,
-						z: a.bannersEndZ || z,
-						dx: 0,
-						dy: 1,
-						length: a.bannersLong,
-						yaw: Math.PI / 2,
+						...across(a.bannersEnd, a.bannersEndZ || z),
+						titles: !!a.bannersNext,
 					},
 				]
 			: []),
+		...(a.bannersNext ? [across(a.bannersNext, a.bannersEndZ || z)] : []),
 		{
 			x: COURT_W / 2,
 			y: a.y0 - back,
@@ -2284,6 +2293,7 @@ const bannersDraw = (
 		kinds.map((k, i) => ({
 			w: k.model.w * sheet.banners[i]!.scale,
 			variants: k.model.variants,
+			number: sheet.banners[i]!.number,
 		})),
 		bannerRuns(a),
 	);

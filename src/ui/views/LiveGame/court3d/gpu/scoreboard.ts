@@ -48,7 +48,8 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // two big ones over an end (its build_round); San Francisco's four bowed ones
 // under a ring, more out over the stands (its build_bay); Miami's two
 // rings over four curved screens, a ball of them in the middle (its
-// build_rings).
+// build_rings); Philadelphia's two long ones bent in, two bands bent out over
+// them (its build_bow).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -58,6 +59,7 @@ export const BUILDING_BOARDS = [
 	"round",
 	"bay",
 	"rings",
+	"bow",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -195,6 +197,7 @@ const FILES: Record<BoardFile, number> = {
 	round: 1,
 	bay: 1,
 	rings: 1,
+	bow: 1,
 	clocks: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };

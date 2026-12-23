@@ -2043,3 +2043,147 @@ MIAMI = {
     },
 }
 ARENAS["miami"] = MIAMI
+
+
+# PHILADELPHIA'S (the Wells Fargo Center, Xfinity Mobile Arena since 2025; its
+# seats black since 2020), measured (2026-12-23) off its seat views, whose
+# places are known exactly: every row, aisle, way in and board solved from two
+# or more of them against the court's lines. A real game photo of a full house,
+# solved the same way, agrees with their plan to 2 ft in 100 and says their
+# heights are drawn 1/20 too tall: each height here is the photo's.
+#   A hockey building: everything runs round a rink's 200 x 85 ft, one shape
+# from the floor to the roof. 101-112 are the scorer's table's side's half (the
+# far one here), 107 the left end, 119 the right one. One lower bowl, 28 rows
+# along the sides; its corners open to the floor under a slab, the ends' rows
+# between them over a wall (black, as are the floor's others), low ones first; behind each basket a bank of
+# seats out on the floor. Ways in all round two thirds up it, club seats over a
+# ledge round the ends in place of its last rows. Two ribbon boards, a ring of
+# suites between them; the upper deck, 15 rows, one all the way round; over its
+# back rows a white parapet and an open gallery, dark steel over that (these
+# from five real photos, their cameras solved: the views draw them too far in).
+def _phi_z(r):
+    # The lower bowl's rows along the sides.
+    return 1.2 + 0.99 * r + 0.0055 * r * (r - 1)
+
+
+_PHI_LOW = {"rd": 2.793, "seatW": 1.85, "kind": "lower", "mats": ("concreteL", "riserL", "concreteL"), "accent": "slab"}
+_PHI_FRONT = 21.2  # its first row's
+_PHI_ENDS = ("from", "fr", C(50), "nr", C(50)), ("from", "nl", C(50), "fl", C(50))
+_PHI_WAY = {"w": 7.0, "door": 6.6, "h0": 2.6, "h1": 2.6, "sign": 2.2, "lip": 0.8, "exit": False, "stairs": (-1, 1), "stairW": 3.4}
+
+
+PHILADELPHIA = {
+    "SIDE_BACK": 17.5,
+    "END_BACK": 53.0,
+    "RC": 28.0,
+    "WALL": "plain",
+    "SEAT": "#1c1d20",
+    "PLASTER": "#77757a",
+    "PANEL": "#d9d6d0",
+    "TRIM": "#1d4fa0",
+    "COLUMN": "#6f6d70",
+    "SUITE_WALL": "#4d4846",
+    "SLAB": "#bdb9b0",
+    "RISER_L": "#9b9995",
+    "STEPS": "#b9b7b1",
+    "ROOF_Z": 135.0,
+    # (Four long rows of court lights, two over each side.)
+    "CATWALK": [(-62.0, 156.0, -23.0, 73.0), (-62.0, 156.0, -78.0, 128.0)],
+    "CATWALK_SIDES": True,
+    "CATWALK_Z": 98.5,
+    # (The banners across the left end: the titles' back over its stands, the
+    # retired numbers' in over the basket.)
+    "BANNERS_END": -75.0,
+    "BANNERS_END_Z": 103.5,
+    "BANNERS_NEXT": -14.0,
+    "BANNERS_LONG": 108.0,
+    "FLOOR_RING": True,
+    "TRUSS_GRID": True,
+    "TRUSS_GRID_Y": 48.0,
+    "TRUSS_PANEL": 17.0,
+    "DECKS": {
+        "bends": True,
+        "at": {"ribbon": 89.0, "ribbons": [(39.5, 42.6), (50.6, 53.8)], "upper": (91.7, 52.3), "top": (130.7, 79.6)},
+        "aisleW": 3.6,
+        "decks": [
+            # Along the sides, down to the floor.
+            {
+                **_PHI_LOW, "span": ("side", C(62)), "edge": [(21.2, C(62)), (26.8, C(66)), (49.1, C(69))], "front": _PHI_FRONT, "rows": 10, "z0": _phi_z(0), "rise": (0.99, 0.011),
+                "foot": 0.0, "wall": "slab", "ends": [(0, "black", 0.4)], "aisles": [S(15.5), S(54), C(71)],
+                "ways": [{**_PHI_WAY, "at": [S(41.5)], "w": 5.0, "rows": (0, 6), "foot": 0.0, "door": 6.4, "sign": 0.6, "stairs": (), "only": ("fl", "fr")}],
+            },
+            # The ends' low rows, over their wall.
+            {
+                **_PHI_LOW, "span": ("end", C(54)), "edge": [(21.2, C(54)), (49.1, C(51))], "front": _PHI_FRONT, "rows": 10, "z0": 6.65, "rise": (0.36, 0.0),
+                "foot": 0.0, "wall": "slab", "rail": 3.0, "ends": [(0, "fascia", 0.4)], "aisles": [[(21.2, E(9.6)), (49.1, E(14.4))], C(50)],
+            },
+            # The rest of it, all the way round.
+            {
+                **_PHI_LOW, "span": ("ring",), "front": _PHI_FRONT + 10 * 2.793, "rows": 18, "z0": _phi_z(10), "rise": (1.1, 0.011),
+                "foot": 9.6, "wall": "riserL", "short": [(sp, 14) for sp in _PHI_ENDS],
+                "aisles": [S(15.5), S(54), C(71), C(49.5), C(26), C(3)],
+                "ways": [{**_PHI_WAY, "at": [S(15.5), S(54), C(70), C(49.5), C(26), C(3)], "rows": (8, 14)}],
+                "pens": [{"from": S(48), "to": S(21), "rows": (8, 14), "only": ("fr", "nl", "nr"), "wall": "slab", "lip": 1.0}],
+            },
+            # Over the ends' last rows: a ledge, two rows of club seats.
+            *({**_PHI_LOW, "span": sp, "front": 88.9, "rows": 2, "rd": 2.7, "z0": 29.3, "rise": (1.4, 0.0), "foot": 27.0, "wall": "slab", "lip": 1.1, "cap": "slab", "handrails": False, "aisles": [C(38), C(14)]} for sp in _PHI_ENDS),
+            # The upper deck.
+            {
+                "span": ("ring",), "front": 91.7, "rows": 15, "rd": 2.6, "z0": 52.3, "rise": (1.95, 0.0), "seatW": 1.85, "kind": "upper",
+                "foot": 52.0, "wall": "slab", "mats": ("concreteL", "riserL", "concreteL"), "accent": "slab",
+                "aisles": [{"at": st, "rows": (5, 15)} for st in (S(15), S(51), C(77), C(65), C(52.5), C(38.5), C(25), C(13), E(0))],
+                "ways": [{"at": [S(15), S(51), C(77), C(65), C(52.5), C(38.5), C(25), C(13), E(0)], "w": 6.4, "rows": (2, 6), "door": 6.8, "h0": 2.6, "h1": 2.6, "sign": 2.2, "lip": 0.8, "exit": False, "stairs": (-1, 1), "stairW": 3.0}],
+            },
+        ],
+        "rooms": [
+            # The suites, two rows of seats in front of each.
+            {"span": ("ring",), "D": (90.2, 108.0), "z": (42.0, 50.0), "every": 14.0, "rows": 2, "step": 0.7, "mats": ("suiteWall", "suiteWall", "column"), "postW": 0.3, "ceil": "fascia", "lights": 2, "lit": 0.7},
+            # The gallery over the upper deck.
+            {"span": ("ring",), "D": (119.0, 136.0), "z": (86.2, 100.0), "every": 28.0, "rows": 0, "mats": ("panel", "panel", "panel"), "postW": 0.7, "ceil": "panel", "counter": False, "lights": 2, "lit": 1.0},
+        ],
+        "strips": [
+            # The low wall behind the floor seats.
+            {"span": ("side", C(62)), "mat": "fascia", "pts": [(20.0, 0.0), (20.0, 2.6), (20.4, 2.6), (20.4, 1.2), (21.2, 1.2)], "gaps": [("at", S(41.5), 2.5, "fl", "fr")]},
+            # The ends' wall, black, the walk on it.
+            {"span": ("end", C(54)), "mat": "fascia", "pts": [(18.4, 0.0), (18.4, 5.9), (18.8, 5.9)]},
+            {"span": ("end", C(54)), "mat": "slab", "pts": [(18.8, 5.9), (21.2, 5.9)]},
+            # The corners' ways out: the floor on in, a slab over it.
+            {"span": ("corner", C(50.6), C(69.4)), "mat": "tunnelFloor", "pts": [(17.5, 0.02), (64.0, 0.02)], "n": 2},
+            {"span": ("corner", C(50.6), C(69.4)), "mat": "slab", "pts": [(49.2, 9.6), (44.5, 9.6), (44.5, 10.4), (49.2, 10.4)]},
+            {"span": ("corner", C(50.6), C(69.4)), "mat": "black", "pts": [(49.2, 9.6), (64.0, 9.6), (64.0, 0.0)]},
+            # Behind the lower bowl: a walk, dark, a soffit over it.
+            {"span": ("ring",), "mat": "plaster", "pts": [(99.4, 32.6), (112.0, 32.6)], "n": 2},
+            {"span": ("ring",), "mat": "black", "pts": [(112.0, 32.6), (112.0, 39.2)]},
+            {"span": ("ring",), "mat": "plaster", "pts": [(112.0, 39.2), (89.0, 39.2)], "n": 3},
+            # The two ribbon boards, the slabs they are on.
+            {"span": ("ring",), "mat": "ribbon", "pts": [(89.0, 39.5), (89.0, 42.6)]},
+            {"span": ("ring",), "mat": "fascia", "pts": [(89.0, 39.2), (89.0, 39.5)]},
+            {"span": ("ring",), "mat": "fascia", "pts": [(89.0, 42.6), (89.0, 42.9), (89.6, 42.9), (89.6, 40.6), (90.2, 40.6)]},
+            {"span": ("ring",), "mat": "fascia", "pts": [(108.0, 50.0), (89.0, 50.0), (89.0, 50.6)], "n": 2},
+            {"span": ("ring",), "mat": "ribbon", "pts": [(89.0, 50.6), (89.0, 53.8)]},
+            {"span": ("ring",), "mat": "slab", "pts": [(89.0, 53.8), (89.0, 54.0), (89.6, 54.0), (89.6, 52.3), (91.7, 52.3)]},
+            # Behind the upper deck: its wall, the soffit out over its last
+            # rows, the parapet.
+            {"span": ("ring",), "mat": "plaster", "pts": [(130.7, 79.4), (131.8, 79.4), (131.8, 84.4)]},
+            {"span": ("ring",), "mat": "plaster", "pts": [(131.8, 84.4), (118.0, 84.3)], "n": 2},
+            {"span": ("ring",), "mat": "slab", "pts": [(118.0, 84.3), (118.0, 90.3), (119.0, 90.3), (119.0, 86.2)]},
+            # The boards on it, along the left half's sides.
+            *({"span": sp, "mat": m, "pts": p} for sp in (("from", "fl", C(76), "fl", S(14)), ("from", "nl", S(14), "nl", C(76))) for m, p in (("ribbon", [(117.6, 85.4), (117.6, 89.2)]), ("fascia", [(118.0, 85.2), (117.6, 85.4)]), ("fascia", [(117.6, 89.2), (118.0, 89.4)]))),
+            # Over the gallery: its edge, the dark.
+            {"span": ("ring",), "mat": "slab", "pts": [(119.0, 100.0), (117.8, 100.0), (117.8, 102.6), (119.0, 102.6)]},
+            {"span": ("ring",), "mat": "black", "pts": [(119.0, 102.6), (126.0, 102.6), (126.0, 135.0)]},
+        ],
+        "posts": [
+            # The pillars under the suites.
+            {"at": [S(7), S(21), S(35), S(49), S(63), *(C(v) for v in (83, 74, 65, 56, 47, 38, 29, 20, 11, 2))], "D": 103.0, "z": (32.6, 39.2), "half": (1.6, 0.9), "mat": "column"},
+        ],
+        "blocks": [
+            # Chairs on the floor: four rows along each side; a bank behind
+            # each basket, on back into the rows over the wall.
+            {"at": (47.0, 58.6), "face": 270, "w": 118.0, "rows": 4, "pitch": 2.8, "z0": 0.3, "rise": 0.24, "aisles": (-42.0, -15.5, 15.5, 42.0), "aisleW": 3.6},
+            {"at": (47.0, -8.6), "face": 90, "w": 118.0, "rows": 4, "pitch": 2.8, "z0": 0.3, "rise": 0.24, "aisles": (-42.0, -15.5, 15.5, 42.0), "aisleW": 3.6},
+            *({"at": (47.0 + s * 60.6, 25.0), "face": 180 if s > 0 else 0, "w": 49.4, "rows": 14, "pitch": 2.86, "z0": 0.35, "rise": 0.36, "aisles": (0.0,), "aisleW": 4.0, "kind": "lower"} for s in (-1, 1)),
+        ],
+    },
+}
+ARENAS["philadelphia"] = PHILADELPHIA

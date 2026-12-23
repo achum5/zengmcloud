@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1870,
+		date: "2026-12-22",
+		text: "3D games: Philadelphia plays in its real arena now. Dark seats all the way round, two rings of lights, white suites up top, four long rows of court lights, and the big curved screens over the court with two more bands of screens above them. Title banners hang back over one end and retired numbers in front of them. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1869,
 		date: "2026-12-22",
 		text: "3D games: players carry themselves like real athletes. They used to take a new random posture almost every second, with chests bobbing up and down and arms flying out for no reason. Now they hold themselves the way real players do on film, and it's their steps and speed that move them.",
