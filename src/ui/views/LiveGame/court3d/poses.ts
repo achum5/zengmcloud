@@ -136,6 +136,17 @@ export type Pose = {
 	// shoulder down positive): a crossover's dip, an arm wrapped behind him.
 	twist: number;
 	tilt: number;
+	// The line across his hips tipped (degrees, his right hip up positive):
+	// on the run the hip of the leg swinging through is let down off the one
+	// he stands on, every step. And his ribs bent over on his back past what
+	// it is tipped (degrees, his left shoulder down positive): his shoulders'
+	// line answers his hips', where his back's middle goes neither way much.
+	hipTilt: number;
+	sideBend: number;
+	// (How much those two lines are just so - as men on film have them, see
+	// moves/bearing.ts - and not worked out from his back's lean to a side,
+	// as in a pose made by hand, 0 to 1: see trunk.ts.)
+	lines: number;
 	// All of him leaning over his feet (degrees): forward (getting going
 	// hard: his weight out ahead of them; back, pulling up, they out ahead of
 	// it), and over to his left (into a turn to his left). Round the foot
@@ -264,6 +275,9 @@ const BASE: Pose = {
 	footF: 0,
 	twist: 0,
 	tilt: 0,
+	hipTilt: 0,
+	sideBend: 0,
+	lines: 0,
 	pitch: 0,
 	roll: 0,
 	layF: 0,
@@ -349,6 +363,8 @@ export const mirror = (q: Pose): Pose => {
 		...q,
 		twist: -q.twist,
 		tilt: -q.tilt,
+		hipTilt: -q.hipTilt,
+		sideBend: -q.sideBend,
 		roll: -q.roll,
 		layF: -q.layF,
 		layU: -q.layU,
@@ -17892,6 +17908,8 @@ export type Skeleton = {
 	legL: Limb;
 	armR: Limb;
 	armL: Limb;
+	// (See Pose.lines.)
+	lines?: number;
 };
 
 const v3 = (f: number, s: number, u: number): V3 => ({ f, s, u });
@@ -17916,22 +17934,37 @@ const mirrorSkeleton = (sk: Skeleton): Skeleton => ({
 	legL: flipLimb(sk.legR),
 	armR: flipLimb(sk.armL),
 	armL: flipLimb(sk.armR),
+	lines: sk.lines,
 });
 
 // His upper body turned on his hips (see Pose): a point of it carried round
 // his spine by the twist, then tipped to his side by the tilt - `w` of the
-// way (his chest all of it, his hips none). Or, `back`, undone.
-export const turnUpper = (q: Pose, pelvis: V3, w = 1, back = false) => {
-	const t = new Float64Array(6);
-	const turns = turnSums(q, w, back, t);
+// way (his chest all of it, his hips none) - and there, `up` his back (feet),
+// his ribs bent over on it (sideBend), where that is staying put. Or,
+// `back`, undone.
+export type UpperTurn = Pick<Pose, "lean" | "twist" | "tilt" | "sideBend">;
+export const isTurned = (q: UpperTurn) =>
+	q.twist !== 0 || q.tilt !== 0 || q.sideBend !== 0;
+export const turnUpper = (
+	q: UpperTurn,
+	pelvis: V3,
+	up: number,
+	w = 1,
+	back = false,
+) => {
+	const t = newTurn();
+	const turns = turnSums(q, up, w, back, t);
 	return (p: V3): V3 =>
 		turns ? turnInto(pelvis, t, back, p.f, p.s, p.u, v3(0, 0, 0)) : p;
 };
-// (Its sines and cosines - his lean, the twist and the tilt so far - into
-// `o`; and whether it turns him at all. Worked out once for every point it
-// carries round: see turnInto.)
+// (Its sines and cosines - his lean, the twist, the tilt so far with the bend
+// on it - and how far the bend has him to the side and up, into `o`; and
+// whether it turns him at all. Worked out once for every point it carries
+// round: see turnInto.)
+export const newTurn = () => new Float64Array(8);
 export const turnSums = (
-	q: Pose,
+	q: UpperTurn,
+	up: number,
 	w: number,
 	back: boolean,
 	o: Float64Array,
@@ -17939,14 +17972,23 @@ export const turnSums = (
 	const rad = Math.PI / 180;
 	const L = q.lean * rad;
 	const tw = q.twist * rad * w * (back ? -1 : 1);
-	const tl = q.tilt * rad * w * (back ? -1 : 1);
+	const tilts = q.tilt * rad * w;
+	const over = (q.tilt + q.sideBend) * rad * w;
 	o[0] = Math.sin(L);
 	o[1] = Math.cos(L);
 	o[2] = Math.cos(tw);
 	o[3] = Math.sin(tw);
-	o[4] = Math.cos(tl);
-	o[5] = Math.sin(tl);
-	return !(tw === 0 && tl === 0);
+	o[4] = Math.cos(over);
+	o[5] = back ? -Math.sin(over) : Math.sin(over);
+	if (q.sideBend === 0) {
+		o[6] = 0;
+		o[7] = 0;
+	} else {
+		const high = up * o[1]!;
+		o[6] = high * (Math.sin(tilts) - Math.sin(over));
+		o[7] = high * (Math.cos(tilts) - Math.cos(over));
+	}
+	return !(tw === 0 && tilts === 0 && over === 0);
 };
 // (A point (pf, ps, pu) so turned, into `o` - nothing made on the way: on a
 // phone the page's own time goes on clearing away what each frame made.)
@@ -17970,6 +18012,8 @@ export const turnInto = (
 	let u = pu - pelvis.u;
 	// (Undone: the tilt first.)
 	if (back) {
+		s -= t[6]!;
+		u -= t[7]!;
 		const ts = s * cl + u * sl;
 		const tu = -s * sl + u * cl;
 		s = ts;
@@ -17986,8 +18030,8 @@ export const turnInto = (
 	if (!back) {
 		const ts = s * cl + u * sl;
 		const tu = -s * sl + u * cl;
-		s = ts;
-		u = tu;
+		s = ts + t[6]!;
+		u = tu + t[7]!;
 	}
 	o.f = pelvis.f + f;
 	o.s = pelvis.s + s;
@@ -19097,6 +19141,7 @@ const movedSkeleton = (
 		legL: mixLimb(own.legL, sk.legL, m.w),
 		armR: mixLimb(own.armR, sk.armR, m.w),
 		armL: mixLimb(own.armL, sk.armL, m.w),
+		lines: (own.lines ?? 0) * (1 - m.w),
 	};
 };
 
@@ -19151,9 +19196,12 @@ const skeletonLeg = (
 		cF = Math.sin(hip - knee);
 		cU = -Math.cos(hip - knee);
 	}
-	const root = v3(0, side * b.hipW, b.hipH);
-	const mid = v3(aF * thigh, side * (b.hipW + wide * 0.5), b.hipH + aU * thigh);
-	const end = v3(mid.f + cF * shin, side * (b.hipW + wide), mid.u + cU * shin);
+	// (His hips' line tipped: this one up or down with it, his leg with it.)
+	const hipS = b.hipW * Math.cos(q.hipTilt * RAD);
+	const hipU = b.hipH - side * b.hipW * Math.sin(q.hipTilt * RAD);
+	const root = v3(0, side * hipS, hipU);
+	const mid = v3(aF * thigh, side * (hipS + wide * 0.5), hipU + aU * thigh);
+	const end = v3(mid.f + cF * shin, side * (hipS + wide), mid.u + cU * shin);
 	return { root, mid, end };
 };
 // (A point turned round his hips' upright line: `c` and `sn` the cosine and
@@ -19229,10 +19277,9 @@ export const headOf = (b: Body, q: Posed): V3 => {
 	const off = ontoFloor(b, q, downR, downL);
 	const sink = 0;
 	const { pelvis, head } = trunkOf(b, q, b.hipH + off - sink);
-	const turned =
-		q.twist === 0 && q.tilt === 0
-			? head
-			: upperTurned(pelvis, turnSums(q, 1, false, SKELETON_TURN), head);
+	const turned = isTurned(q)
+		? upperTurned(pelvis, turnSums(q, b.torso, 1, false, SKELETON_TURN), head)
+		: head;
 	const t = overFeetTip(b, q);
 	return t ? tippedOver(t, turned) : turned;
 };
@@ -20083,7 +20130,8 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 		armR = gestured(b, q, chest, head, armR, -1, legL, lap);
 		armL = gestured(b, q, chest, head, armL, 1, legL, lap);
 	}
-	if (q.twist === 0 && q.tilt === 0) {
+	const { lines } = q;
+	if (!isTurned(q)) {
 		return overFeet(b, q, {
 			pelvis,
 			chest,
@@ -20092,10 +20140,11 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 			legL,
 			armR: offFloor(armR, -1),
 			armL: offFloor(armL, 1),
+			lines,
 		});
 	}
 	// His shoulders, arms and head turned on his hips.
-	const turns = turnSums(q, 1, false, SKELETON_TURN);
+	const turns = turnSums(q, b.torso, 1, false, SKELETON_TURN);
 	return overFeet(b, q, {
 		pelvis,
 		chest: upperTurned(pelvis, turns, chest),
@@ -20104,12 +20153,13 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 		legL,
 		armR: offFloor(limbUpperTurned(pelvis, turns, armR), -1),
 		armL: offFloor(limbUpperTurned(pelvis, turns, armL), 1),
+		lines,
 	});
 };
 // (skeleton's turn of his upper body - see turnUpper - its sums worked out
 // once into SKELETON_TURN, and a point carried round by it: or, `turns`
 // false, left as it is.)
-const SKELETON_TURN = new Float64Array(6);
+const SKELETON_TURN = newTurn();
 const upperTurned = (pelvis: V3, turns: boolean, p: V3): V3 =>
 	turns
 		? turnInto(pelvis, SKELETON_TURN, false, p.f, p.s, p.u, v3(0, 0, 0))
@@ -20158,6 +20208,7 @@ const overFeet = (b: Body, q: Pose, sk0: Skeleton): Skeleton => {
 		),
 		armR: limbTippedOver(t, sk.armR),
 		armL: limbTippedOver(t, sk.armL),
+		lines: sk.lines,
 	};
 };
 // ALL OF HIM OVER ONTO THE FLOOR. A man lying down is the man stood up,
@@ -20510,6 +20561,16 @@ const armAim = (b: Body, chest: V3, target: V3, side: 1 | -1, tuck = 0) => {
 	}
 	return { sh, el, ab, reach };
 };
+// (His pose with none of his upper body's own turn, nor over his feet: what
+// his arms are built in.)
+const unturned = (q: Pose): Pose => ({
+	...q,
+	twist: 0,
+	tilt: 0,
+	sideBend: 0,
+	pitch: 0,
+	roll: 0,
+});
 // The angles (degrees) that put his `hand` at `at` - in his own frame as
 // his arms are built, before his shoulders turn: forward, out to that
 // hand's side, and up over his hips (feet).
@@ -20520,7 +20581,7 @@ export const armReaching = (
 	at: { f: number; s: number; u: number },
 ): { sh: number; el: number; ab: number } => {
 	const side = hand === "L" ? 1 : -1;
-	const sk = skeleton(b, { ...q, twist: 0, tilt: 0, pitch: 0, roll: 0 });
+	const sk = skeleton(b, unturned(q));
 	const arm = armAim(
 		b,
 		sk.chest,
@@ -22834,10 +22895,10 @@ export const dribbleArm = (
 	const b = DRIBBLER();
 	// (Worked out in his frame before his shoulders turn - as the skeleton
 	// builds his arms.)
-	const sk = skeleton(b, { ...q, twist: 0, tilt: 0, pitch: 0, roll: 0 });
+	const sk = skeleton(b, unturned(q));
 	// (His shoulders turned - away from his man, say - his hand still over
 	// where the ball goes down: aimed where it will be once they are.)
-	const unturn = turnUpper(q, sk.pelvis, 1, true);
+	const unturn = turnUpper(q, sk.pelvis, b.torso, 1, true);
 	const handLong = b.handR * 2.2;
 	const lies = handLies(ph, inHand);
 	const atLow = ballFrom(LIES_LOW, handLong);
@@ -23222,8 +23283,8 @@ const moveOver = (q: Pose, move: DribbleMove, from: Hand, ph: number): Pose => {
 		twist: q.twist + (as.twist - q.twist) * w,
 		tilt: q.tilt + (as.tilt - q.tilt) * w,
 	};
-	const sk = skeleton(b, { ...out, twist: 0, tilt: 0, pitch: 0, roll: 0 });
-	const unturn = turnUpper(out, sk.pelvis, 1, true);
+	const sk = skeleton(b, unturned(out));
+	const unturn = turnUpper(out, sk.pelvis, b.torso, 1, true);
 	const arm = (end: V3, side: 1 | -1) => {
 		const at = armAim(
 			b,

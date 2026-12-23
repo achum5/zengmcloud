@@ -112,6 +112,46 @@ describe("his back", () => {
 		expect(ahead(t.chest)).toBeGreaterThan(line);
 	});
 
+	test("told how his hips' line and his shoulders' lie, they lie so, his back an S between", () => {
+		for (const hipTilt of [-13, 0, 9]) {
+			for (const tilt of [-8, 0, 5]) {
+				for (const sideBend of [-5, 0, 4]) {
+					for (const twist of [-30, 0, 18]) {
+						const at = `${hipTilt} ${tilt} ${sideBend} ${twist}`;
+						const sk = skeleton(
+							body,
+							pose({ hipTilt, tilt, sideBend, twist, lean: 16, lines: 1 }),
+						);
+						const t = trunkOf(sk, TORSO);
+						const lies = (s: V3, l: Limb, r: Limb) => {
+							const n = apart(l.root, r.root);
+							return between(s, {
+								f: (l.root.f - r.root.f) / n,
+								s: (l.root.s - r.root.s) / n,
+								u: (l.root.u - r.root.u) / n,
+							});
+						};
+						expect(lies(t.pelvis.s, sk.legL, sk.legR), at).toBeLessThan(0.1);
+						expect(lies(t.chest.s, sk.armL, sk.armR), at).toBeLessThan(0.5);
+						expect(apart(t.pelvis.h, sk.pelvis), at).toBeLessThan(1e-9);
+						expect(apart(t.chest.h, sk.chest), at).toBeLessThan(1e-9);
+						const up = [t.pelvis, ...t.spine, t.chest];
+						for (let i = 1; i < up.length; i++) {
+							expect(between(up[i]!.a, up[i - 1]!.a), at).toBeLessThan(28);
+						}
+						// (His neck's foot where his back's lean to the side has it,
+						// however his ribs bend on it.)
+						const plain = skeleton(
+							body,
+							pose({ hipTilt, tilt, twist, lean: 16 }),
+						);
+						expect(apart(sk.chest, plain.chest), at).toBeLessThan(1e-9);
+					}
+				}
+			}
+		}
+	});
+
 	test("in every picture of him, from his hips to his neck where they are, no more than a back does", () => {
 		every((sk, at) => {
 			const t = trunkOf(sk, TORSO);
