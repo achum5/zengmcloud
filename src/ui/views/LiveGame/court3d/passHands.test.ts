@@ -63,7 +63,12 @@ const thrown = (
 		end: 20_000,
 	} as unknown as CourtTimeline;
 	passHands(tl);
-	return { pass, taken: catcher.acts[0]!, fly: ball[1]!, tl };
+	return {
+		pass,
+		taken: catcher.acts[0]!,
+		fly: ball[1] as Extract<BallSeg, { kind: "fly" }>,
+		tl,
+	};
 };
 
 describe("the hand a pass leaves", () => {
