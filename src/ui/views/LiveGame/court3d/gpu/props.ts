@@ -460,14 +460,15 @@ in vec3 aAt;
 in vec2 aFace;
 in vec4 aOwn;
 uniform mat4 uM;
-uniform float uUnit;
+// Each set's own: how much of a foot one of its places is, how bright its
+// light is and half a pixel of it, and none of it nearer than this.
+uniform vec4 uSet;
 // Each basket's ringing: up, across, its rim bent down (feet).
 uniform vec3 uRing[2];
 // The rims' bar at least this thick on the picture (px; 0: as built), the
 // picture this big (px).
 uniform float uRimPx;
 uniform vec2 uView;
-uniform float uNear;
 // The other of a pair, the mirror of the one kept (1 - see Props.pair); or a
 // thing there are many of (2), drawn everywhere one is.
 uniform int uAs;
@@ -482,7 +483,7 @@ flat out int vMat;
 flat out int vOwn;
 flat out int vSide;
 void main() {
-	vec3 w = aPos.xyz * uUnit;
+	vec3 w = aPos.xyz * uSet.x;
 	int g = int(aMat.y + 0.5);
 	int way = int(aPos.w);
 	vec2 fold = vec2(float((way << 24) >> 24), float(way >> 8)) / 127.0;
@@ -496,7 +497,7 @@ void main() {
 	vLit = 1.0;
 	if (uAs == 2) {
 		vec2 f = aFace / 127.0;
-		w = vec3(w.x * f.y + w.y * f.x, w.y * f.y - w.x * f.x, w.z) + aAt * uUnit;
+		w = vec3(w.x * f.y + w.y * f.x, w.y * f.y - w.x * f.x, w.z) + aAt * uSet.x;
 		n.xy = vec2(n.x * f.y + n.y * f.x, n.y * f.y - n.x * f.x);
 		g = int(aOwn.x + 0.5);
 		vOwn = int(aOwn.y + 0.5);
@@ -553,7 +554,7 @@ void main() {
 	// pixel in the paint below: a program that may leave a pixel out has a
 	// phone's card paint every one of them, those hidden behind others too -
 	// see men.ts menFrag.)
-	if (gl_Position.w < uNear) {
+	if (gl_Position.w < uSet.w) {
 		gl_Position.z = -2.0 * max(gl_Position.w, 1e-3);
 	}
 	vLm = aLm;
@@ -575,15 +576,14 @@ uniform sampler2D uPrint;
 uniform sampler2D uScreen;
 uniform sampler2D uCrest;
 uniform highp sampler3D uTone;
-uniform vec3 uAlbedo[${N}];
+// (The two teams' colors after what they are made of.)
+uniform vec3 uAlbedo[${N + 2}];
 // How rough each is, how much of a metal, the copy of what is round it that
 // is as rough (see shine.ts), and how much of its shine is left.
 uniform vec4 uSurface[${N}];
 // How much of what is round them they give back (0: none of it worked out).
 uniform float uShown;
-uniform vec3 uTeam[2];
-uniform float uBright;
-uniform float uHalf;
+uniform vec4 uSet;
 uniform float uOut;
 uniform int uClear;
 out vec4 o;
@@ -594,8 +594,8 @@ vec3 tone(vec3 c) {
 }
 ${SCREEN_GLSL}
 void main() {
-	vec3 b = texture(uLight, clamp(vLm, uHalf, 1.0 - uHalf)).rgb;
-	vec3 light = b * b * uBright * vLit;
+	vec3 b = texture(uLight, clamp(vLm, uSet.z, 1.0 - uSet.z)).rgb;
+	vec3 light = b * b * uSet.y * vLit;
 	if (uClear == 1) {
 		// (Glass: a faint sheen of what is round it over whatever is behind
 		// it, as seen - its own bake sees through it.)
@@ -623,7 +623,7 @@ void main() {
 		o = vec4(screenLit(texture(uScreen, vUv).rgb), 1.0);
 		return;
 	} else if (of == ${id("trim")}) {
-		c = (vSide > 0 ? uTeam[1] : uTeam[0]) * light;
+		c = uAlbedo[vSide > 0 ? ${N + 1} : ${N}] * light;
 	} else if (vMat == ${id("glow")}) {
 		c = vec3(${GLOW.join(", ")});
 	} else if (vMat == ${id("horn")} && uOut > 0.5) {
@@ -790,7 +790,7 @@ const start = (
 		props,
 		light,
 		tone: undefined,
-		blank: tex2d(gl),
+		blank: (sharedOf(gl).blank ??= tex2d(gl)),
 		lost: false,
 	};
 	gl.canvas.addEventListener?.("webglcontextlost", () => {
@@ -806,6 +806,8 @@ const start = (
 type Shared = {
 	prog: () => Prog | null | undefined;
 	tone?: WebGLTexture;
+	// (What is laid on them where nothing is.)
+	blank?: WebGLTexture;
 	sent: number;
 	// Each picture laid on them, sent over once for them all.
 	pics: ByMaker<PicCanvas, WebGLTexture>;
@@ -956,8 +958,8 @@ type Told = {
 	m: Float32Array;
 	rings: Float32Array;
 	f: Map<string, number>;
+	set: Float32Array;
 	albedo?: string;
-	teams?: string;
 	units?: true;
 	eye: Float32Array;
 	viewW?: number;
@@ -970,6 +972,7 @@ const toldOf = (prog: Prog): Told => {
 		t = {
 			m: new Float32Array(16).fill(Number.NaN),
 			rings: new Float32Array(6).fill(Number.NaN),
+			set: new Float32Array(4).fill(Number.NaN),
 			eye: new Float32Array(3).fill(Number.NaN),
 			f: new Map(),
 		};
@@ -982,7 +985,7 @@ const albedos = new Map<string, Float32Array>();
 const albedoOf = (key: string, look: PropsLook): Float32Array => {
 	let albedo = albedos.get(key);
 	if (!albedo) {
-		albedo = new Float32Array(N * 3);
+		albedo = new Float32Array((N + 2) * 3);
 		for (const [i, name] of PROP_MATERIALS.entries()) {
 			albedo.set(
 				linear(
@@ -997,6 +1000,10 @@ const albedoOf = (key: string, look: PropsLook): Float32Array => {
 				i * 3,
 			);
 		}
+		albedo.set(
+			(look.teams ?? [ALBEDO.trim, ALBEDO.trim]).flatMap(linear),
+			N * 3,
+		);
 		const least = look.padLeast ?? 0;
 		for (let c = id("pad") * 3; c < id("pad") * 3 + 3; c++) {
 			albedo[c] = least + (1 - least) * albedo[c]!;
@@ -1037,6 +1044,7 @@ const changed = (was: Float32Array, now: ArrayLike<number>) => {
 	}
 	return any;
 };
+const setNow = new Float32Array(4);
 const ringsNow = new Float32Array(6);
 const eyeNow = new Float32Array(3);
 const surfaces = new Float32Array(
@@ -1369,11 +1377,14 @@ export const propsDrawn = (
 		if (shine) {
 			tell(gl, prog, t, "uShineMost", shine.brightest);
 		}
-		tell(gl, prog, t, "uUnit", props.unit);
-		tell(gl, prog, t, "uBright", props.brightest * (look.light ?? 1));
-		tell(gl, prog, t, "uHalf", 0.5 / props.lmSize);
+		setNow[0] = props.unit;
+		setNow[1] = props.brightest * (look.light ?? 1);
+		setNow[2] = 0.5 / props.lmSize;
+		setNow[3] = look.near ?? 0;
+		if (changed(t.set, setNow)) {
+			gl.uniform4fv(prog.u("uSet"), t.set);
+		}
 		tell(gl, prog, t, "uOut", look.out ? 1 : 0);
-		tell(gl, prog, t, "uNear", look.near ?? 0);
 		tell(gl, prog, t, "uClear", glass ? 1 : 0, true);
 		tell(gl, prog, t, "uRimPx", look.rimPx ?? 0);
 		if (t.viewW !== viewW || t.viewH !== viewH) {
@@ -1389,18 +1400,10 @@ export const propsDrawn = (
 		if (changed(t.rings, ringsNow)) {
 			gl.uniform3fv(prog.u("uRing"), t.rings);
 		}
-		const albedo = `${look.pad}|${look.padLeast ?? 0}|${look.cooler ?? ""}|${look.tape ?? ""}`;
+		const albedo = `${look.pad}|${look.padLeast ?? 0}|${look.cooler ?? ""}|${look.tape ?? ""}|${look.teams?.[0] ?? ""}|${look.teams?.[1] ?? ""}`;
 		if (t.albedo !== albedo) {
 			gl.uniform3fv(prog.u("uAlbedo"), albedoOf(albedo, look));
 			t.albedo = albedo;
-		}
-		const teams = look.teams?.join("|") ?? "";
-		if (t.teams !== teams) {
-			gl.uniform3fv(
-				prog.u("uTeam"),
-				(look.teams ?? [ALBEDO.trim, ALBEDO.trim]).flatMap(linear),
-			);
-			t.teams = teams;
 		}
 		if (!t.units) {
 			gl.uniform1i(prog.u("uTone"), 0);

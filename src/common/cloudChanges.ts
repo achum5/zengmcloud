@@ -16,9 +16,29 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1975,
+		n: 1979,
 		date: "2026-12-23",
 		text: "3D games: players carry themselves like NBA players at every speed. A man getting somewhere without hurrying walks tall now, with long steps from heel to toe, where before he jogged along bent over with his knees bent. The faster he runs, the further he leans into it.",
+	},
+	{
+		n: 1978,
+		date: "2026-12-23",
+		text: "3D games: defenders who start close to a jump shooter come out at him like NBA defenders too. They keep their speed all the way to the shot and run on past him more often, instead of pulling up in front of him. And while the pass is still on its way to an open shooter, the man guarding him no longer heads back early.",
+	},
+	{
+		n: 1977,
+		date: "2026-12-23",
+		text: "3D games: Utah plays in its own arena now, the real building the way it looks this season: steep black stands right down to the floor on all four sides, four terraces with glowing edges stacked over one end, lounges hung high over both sides, warm suites between two ribbon boards, and the new eight-sided scoreboard with the arena's name under it and a long screen over each corner of the stands. With the real Team Info file the building has its real name and sign.",
+	},
+	{
+		n: 1976,
+		date: "2026-12-23",
+		text: "3D games run lighter on phones. The page now does about a fifth less work on every frame, so there is more room before it stutters, and players move a touch smoother between frames. Something that could make Safari stop and wait in the middle of every frame is gone too.",
+	},
+	{
+		n: 1975,
+		date: "2026-12-23",
+		text: "3D games: players' hands and elbows move smoothly from one thing into the next now. Arms used to jump to a new spot in an instant, going up for a catch, letting go of the ball or squeezing past somebody. They carry on from where they were going, and a caught ball is brought down instead of blinking from over his head to his chest.",
 	},
 	{
 		n: 1974,

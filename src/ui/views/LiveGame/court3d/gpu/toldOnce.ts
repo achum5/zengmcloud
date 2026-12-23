@@ -14,7 +14,11 @@
 //   sent), and then only what the card doesn't have already: set, put back
 //   and set again, it hears nothing;
 // - what a program is told (uniforms), the pictures and the buffers bound are
-//   sent there and then, unless they are what is there.
+//   sent there and then, unless they are what is there;
+// - a question whose answer never changes (where a program has a block of
+//   numbers) is asked once. A message goes out and the page goes on; for an
+//   answer Safari's page stands still till the card's process is through all
+//   it was sent before it - in the middle of a frame, most of that frame.
 // Nothing it draws is any different. What isn't known here to be apart from
 // all that has all of it sent first, then goes on as it was asked.
 
@@ -42,6 +46,8 @@ const UNIT_0 = 0x84c0;
 const ELEMENTS = 0x8893;
 const UNIFORMS = 0x8a11;
 const ACTIVE_TEXTURE = 0x84e0;
+const DEPTH_WRITEMASK = 0x0b72;
+const NOWHERE = 0xffffffff;
 // Each kind of picture, and what asks what is bound of it.
 const PICTURES = [0x0de1, 0x8513, 0x806f, 0x8c1a];
 const ASKS_PICTURE = [0x8069, 0x8514, 0x806a, 0x8c1d];
@@ -168,10 +174,8 @@ const APART = new Set([
 	"getShaderPrecisionFormat",
 	"getSupportedExtensions",
 	"getSyncParameter",
-	"getUniformBlockIndex",
 	"invalidateFramebuffer",
 	"isContextLost",
-	"linkProgram",
 	"pixelStorei",
 	"readBuffer",
 	"renderbufferStorage",
@@ -180,7 +184,6 @@ const APART = new Set([
 	"samplerParameteri",
 	"scissor",
 	"shaderSource",
-	"uniformBlockBinding",
 	"viewport",
 ]);
 
@@ -304,6 +307,18 @@ export const toldOnce = (gl: WebGL2RenderingContext) => {
 
 	// ---- what each program was told ---------------------------------------
 	const places = new Map<object, Place>();
+	// (Its blocks: each where it is in the program, and which of what is bound
+	// it goes by.)
+	type Blocks = { at: Map<string, number>; by: Map<number, number> };
+	let blocksOf = new WeakMap<object, Blocks>();
+	const blocksIn = (p: object) => {
+		let b = blocksOf.get(p);
+		if (!b) {
+			b = { at: new Map(), by: new Map() };
+			blocksOf.set(p, b);
+		}
+		return b;
+	};
 	const lists = new WeakMap<object, Map<string, Place["list"]>>();
 
 	const afresh = () => {
@@ -323,6 +338,7 @@ export const toldOnce = (gl: WebGL2RenderingContext) => {
 		buffers.clear();
 		blocks.clear();
 		places.clear();
+		blocksOf = new WeakMap();
 	};
 	afresh();
 	gl.canvas?.addEventListener?.("webglcontextrestored", afresh);
@@ -498,6 +514,30 @@ export const toldOnce = (gl: WebGL2RenderingContext) => {
 		under.deleteVertexArray!.call(gl, v);
 	});
 
+	make(["linkProgram"], () => (p: object) => {
+		blocksOf.delete(p);
+		under.linkProgram!.call(gl, p);
+	});
+	make(["getUniformBlockIndex"], () => (p: object, name: string) => {
+		const { at } = blocksIn(p);
+		let k = at.get(name);
+		if (k === undefined) {
+			k = under.getUniformBlockIndex!.call(gl, p, name) as number;
+			// (Not in it, or not made yet: asked again.)
+			if (k !== NOWHERE) {
+				at.set(name, k);
+			}
+		}
+		return k;
+	});
+	make(["uniformBlockBinding"], () => (p: object, k: number, to: number) => {
+		const { by } = blocksIn(p);
+		if (by.get(k) !== to) {
+			by.set(k, to);
+			under.uniformBlockBinding!.call(gl, p, k, to);
+		}
+	});
+
 	// What a program is told, one number after another or a list of them.
 	make(["getUniformLocation"], () => (p: object, name: string) => {
 		const loc = under.getUniformLocation!.call(gl, p, name) as object | null;
@@ -625,6 +665,10 @@ export const toldOnce = (gl: WebGL2RenderingContext) => {
 	make(["getParameter"], () => (what: number) => {
 		if (what === ACTIVE_TEXTURE) {
 			return unit;
+		}
+		const mask = byName.depthMask?.want;
+		if (what === DEPTH_WRITEMASK && mask) {
+			return mask[0];
 		}
 		const k = ASKS_PICTURE.indexOf(what);
 		if (k >= 0) {
