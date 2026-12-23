@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1919,
+		date: "2026-12-23",
+		text: "3D games: Minnesota plays in its own arena now, the real building level by level: dark seats in eight straight sides, one ring of warm lit suites, a lit board over every way in upstairs, and the scoreboard with four big screens between open steel towers under a huge ring of bare truss. With the real Team Info file the arena's real name stands on that ring in lights, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1918,
 		date: "2026-12-23",
 		text: "3D games: players show what just happened to them, each in his own way. A man called for a foul turns to the ref with his palms up, a blown layup gets hands on the head or one hard clap, a bad pass gets a hand to the chest, and on a big home run somebody waves the crowd up. It builds during the game, so a guy who has been getting calls against him argues more and a guy who keeps scoring lets it out more. Most of the time it's just his face, as often as real NBA players do it.",
