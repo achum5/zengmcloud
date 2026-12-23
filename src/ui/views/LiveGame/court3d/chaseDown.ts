@@ -197,7 +197,7 @@ const wayTo = (P: Pt, V: Pt, Q: Pt, W: Pt, s: number): Way => {
 // slowing as hard as he can and round onto the way he was going to be on,
 // from every tick to the next. Till when, or never (further past the line
 // than there is floor).
-const carriesOn = (
+export const carriesOn = (
 	tr: Track,
 	t0: number,
 	Q: Pt,
