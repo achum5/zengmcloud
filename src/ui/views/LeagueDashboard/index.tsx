@@ -1,6 +1,7 @@
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import { helpers } from "../../util/helpers.ts";
 import { PlayoffMatchup } from "../../components/PlayoffMatchup.tsx";
+import { CoachJob } from "./CoachJob.tsx";
 import Leaders from "./Leaders.tsx";
 import Standings from "./Standings.tsx";
 import StartingLineup from "./StartingLineup.tsx";
@@ -72,6 +73,7 @@ const LeagueDashboard = ({
 	numPlayersOnCourt,
 	otl,
 	payroll,
+	coachJob,
 	collegeCoachExp,
 	collegeDash,
 	collegeNilBudget,
@@ -202,6 +204,7 @@ const LeagueDashboard = ({
 									{messages ? <Inbox messages={messages} /> : null}
 								</div>
 								<div className="col-6">
+									{coachJob ? <CoachJob {...coachJob} /> : null}
 									<TeamStats href={links.teamStats} teamStats={teamStats} />
 									{collegeNilBudget !== undefined ? (
 										<>

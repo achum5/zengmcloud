@@ -176,6 +176,7 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	benchTalk: { talk: 0.4 },
 	podiumTalk: { talk: 0.4 },
 	interview: { talk: 0.4, brow: 0.1 },
+	mic: { talk: 0.45, brow: 0.15 },
 	callPlay: { talk: 0.6, brow: 0.2 },
 	coachKneel: { talk: 0.6, brow: 0.2, frown: 0.15 },
 	coachBoard: { talk: 0.45, frown: 0.2 },

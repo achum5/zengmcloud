@@ -16,11 +16,14 @@ import { g, lock } from "../../util/index.ts";
 import { collegeCarouselState } from "../../util/collegeCarouselState.ts";
 import { collegeBoardAction } from "./actions.ts";
 import {
+	applyForJob,
 	coachMoodDeltas,
 	bottomSchools,
 	coachMoveError,
 	evaluateCoach,
 	expireJobOffers,
+	fillOpenings,
+	jobInterest,
 	MOOD_SCALES,
 } from "./carousel.ts";
 import { makeSchools } from "./setup.ts";
@@ -184,6 +187,7 @@ test("fired at -1: the letter, the play menu's new school, and only a school tha
 	assert.include(m!.text, "new_team/college");
 	const carousel = g.get("collegeCarousel")!;
 	assert.isTrue(carousel.fired);
+	assert.include(m!.text, "I asked for ");
 	assert.strictEqual(carousel.offers.length, 5);
 	assert.strictEqual(collegeCarouselState(), "fired");
 	// The letter waits on this device.
@@ -218,7 +222,15 @@ test("fired at -1: the letter, the play menu's new school, and only a school tha
 	});
 });
 
-test("offers: a coach who beat what his program expects, until the pro draft", async () => {
+test("interest: the odds they hire him, less the bigger the job", () => {
+	assert.closeTo(jobInterest(44, 50), 0.5, 1e-9);
+	assert.isBelow(jobInterest(60, 50), 0.05);
+	assert.isAbove(jobInterest(50, 70), 0.9);
+	// Never quite out of reach.
+	assert.strictEqual(jobInterest(95, 30), 0.01);
+});
+
+test("the season ends: every opening with its interest in him, and offers from schools sure of him", async () => {
 	const schools = await setUp();
 	const s = schools[120]!;
 	await coach(s);
@@ -228,6 +240,11 @@ test("offers: a coach who beat what his program expects, until the pro draft", a
 	const m = await letter();
 	assert.notInclude(m!.text, "fired");
 	const carousel = g.get("collegeCarousel")!;
+	const openings = new Map(
+		carousel.openings!.map((row) => [row.sid, row.interest]),
+	);
+	assert.isAbove(openings.size, 20);
+	assert.isFalse(openings.has(s.sid));
 	assert.isAbove(carousel.offers.length, 0);
 	assert.isAtMost(carousel.offers.length, 5);
 	assert.strictEqual(collegeCarouselState(), "offers");
@@ -236,6 +253,7 @@ test("offers: a coach who beat what his program expects, until the pro draft", a
 			(await idb.cache.schools.get(sid))!.prestige,
 			s.prestige - 5,
 		);
+		assert.isAbove(openings.get(sid)!, 0.5);
 	}
 
 	// Without an offer or God Mode, no switching.
@@ -254,17 +272,99 @@ test("offers: a coach who beat what his program expects, until the pro draft", a
 	assert.isUndefined(collegeCarouselState());
 });
 
-test("offers run out at the pro draft", async () => {
-	const schools = await setUp();
+// A coach with these openings, each as interested in him as given, and an
+// offer from offerSid.
+const withOpenings = async (
+	schools: School[],
+	interests: number[],
+	fired = false,
+) => {
 	const s = schools[150]!;
 	await coach(s);
+	const openings = interests.map((interest, i) => ({
+		sid: schools[200 + i]!.sid,
+		interest,
+	}));
 	g.setWithoutSavingToDB("collegeCarousel", {
 		season: SEASON,
 		sid: s.sid,
-		offers: [schools[200]!.sid],
+		offers: [schools[140]!.sid],
+		openings,
+		...(fired ? { fired } : {}),
 	});
+	return { s, sids: openings.map((row) => row.sid) };
+};
+const agentLetter = async () =>
+	(await idb.cache.messages.getAll()).find((m) => m.from === "Your agent");
+
+test("he applies for up to 3 openings, and can take one back", async () => {
+	const schools = await setUp();
+	const { sids } = await withOpenings(schools, [0.5, 0.5, 0.5, 0.5]);
+	for (const sid of sids.slice(0, 3)) {
+		assert.isUndefined((await applyForJob(sid)).error);
+	}
+	assert.isDefined((await applyForJob(sids[3]!)).error);
+	assert.isUndefined((await applyForJob(sids[0]!)).error);
+	assert.isUndefined((await applyForJob(sids[3]!)).error);
+	assert.deepEqual(g.get("collegeCarousel")!.applied, sids.slice(1));
+	// Not a job that isn't open.
+	assert.isDefined((await applyForJob(schools[0]!.sid)).error);
+});
+
+test("the pro playoffs end: the schools he applied to decide, and offers he let go are gone", async () => {
+	const schools = await setUp();
+	const { s, sids } = await withOpenings(schools, [1, 0, 1]);
+	await applyForJob(sids[0]!);
+	await applyForJob(sids[1]!);
+	await fillOpenings();
+	const carousel = g.get("collegeCarousel")!;
+	assert.deepEqual(carousel.offers, [sids[0]]);
+	assert.isUndefined(carousel.openings);
+	assert.strictEqual(collegeCarouselState(), "offers");
+	const m = (await agentLetter())!;
+	assert.strictEqual(m.subject, "You got the job");
+	assert.include(m.text, schools[200]!.region);
+	assert.include(m.text, `${schools[201]!.region} hired someone else`);
+	assert.strictEqual(m.tid, schoolTid(s.sid));
+
+	// His till the pro draft.
 	await expireJobOffers();
 	assert.deepEqual(g.get("collegeCarousel")!.offers, []);
+	assert.isUndefined(collegeCarouselState());
+});
+
+test("nobody he applied to wants him: his sure offer is gone too", async () => {
+	const schools = await setUp();
+	const { sids } = await withOpenings(schools, [0]);
+	await applyForJob(sids[0]!);
+	await fillOpenings();
+	assert.deepEqual(g.get("collegeCarousel")!.offers, []);
+	assert.strictEqual((await agentLetter())!.subject, "You didn't get the job");
+});
+
+test("never applied: the openings just close", async () => {
+	const schools = await setUp();
+	await withOpenings(schools, [0.9]);
+	await fillOpenings();
+	assert.deepEqual(g.get("collegeCarousel")!.offers, []);
+	assert.isUndefined(await agentLetter());
+});
+
+test("fired, he can apply and wait; turned down, only the smallest programs are left", async () => {
+	const schools = await setUp();
+	const { sids } = await withOpenings(schools, [0], true);
+	assert.strictEqual(collegeCarouselState(), "fired");
+	await applyForJob(sids[0]!);
+	assert.strictEqual(collegeCarouselState(), "offers");
+	await fillOpenings();
+	const carousel = g.get("collegeCarousel")!;
+	assert.strictEqual(collegeCarouselState(), "fired");
+	assert.deepEqual(
+		carousel.offers,
+		schools.slice(0, 5).map((x) => x.sid),
+	);
+	assert.isDefined(await coachMoveError(sids[0]));
+	assert.isUndefined(await coachMoveError(carousel.offers[0]));
 });
 
 test("two coaches: no letter, as BBGM's multi-team mode", async () => {
@@ -328,7 +428,10 @@ test("a coach follows his school any time, and goes back to it", async () => {
 	assert.deepEqual(g.get("collegeUserSids"), [s.sid]);
 	// No fresh start: same mood, same grace period.
 	assert.deepEqual((await schoolSeasonOf(s.sid, SEASON))!.ownerMood, mood);
-	assert.strictEqual((await idb.cache.schools.get(s.sid))!.gracePeriodEnd, grace);
+	assert.strictEqual(
+		(await idb.cache.schools.get(s.sid))!.gracePeriodEnd,
+		grace,
+	);
 });
 
 test("Coach picked by mistake: following it the same season leaves no history", async () => {

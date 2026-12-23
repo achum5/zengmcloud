@@ -16,6 +16,46 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2047,
+		date: "2026-12-23",
+		text: "3D games: pick and rolls move more like the NBA's. Ball handlers come into a screen quicker, a player coming for a handoff runs to it at full speed instead of drifting over, and a shooter hurrying to his spot no longer slides there faster than anyone can run.",
+	},
+	{
+		n: 2046,
+		date: "2026-12-23",
+		text: "Coaching a college is a full career now. The coaching carousel shows every open job with how interested it is in you: take the sure offer, or apply for up to three bigger ones and hope. Some of your players and recruits can follow you to the new school. Your dashboard shows what the athletic director wants this season and how safe your job is. Recruiting and the transfer portal keep your whole list in one table with where you stand, your odds, your offer and your priority, beside next season's roster. Coach History lists your recruiting classes and who you sent to the draft.",
+	},
+	{
+		n: 2045,
+		date: "2026-12-23",
+		text: "Free throws in 3D games: the referees are in their places before the shooter gets the ball, and stand still while he shoots. They no longer walk across the floor right behind him.",
+	},
+	{
+		n: 2044,
+		date: "2026-12-23",
+		text: "3D games run steadier: far fewer short stops of the picture in the middle of a play. It looks the same as before.",
+	},
+	{
+		n: 2043,
+		date: "2026-12-23",
+		text: "3D games open more like a real broadcast: two announcers talk with microphones on the floor while the teams warm up, and each team's star gets a close-up, then a full-screen card with his numbers and where they rank in the league, with team-colored wipes in between.",
+	},
+	{
+		n: 2042,
+		date: "2026-12-23",
+		text: "College: a new 3D arena, built like Eastern Washington's Reese Court, with two decks on each side, balconies and scoreboards on the end walls, and a ceiling that drops over the stands. Eastern Washington plays there in its own colors, and other small schools get a gray one. In every arena, scoreboards on the end walls now stay in the picture from high cameras.",
+	},
+	{
+		n: 2041,
+		date: "2026-12-23",
+		text: "Several live 3D games at once on a computer look sharper: the small pictures are drawn with up to four times the detail, so faces, jerseys and numbers are clear instead of speckled.",
+	},
+	{
+		n: 2040,
+		date: "2026-12-23",
+		text: "3D players' gear looks like what NBA players really wear: arm sleeves that stop at the middle of the biceps, terrycloth wristbands, padded knee sleeves, hinged braces, ribbed socks, snug undershirts, knit shoes, and real headbands, goggles and face masks in place of ones drawn on. A face mask and goggles can be picked for a player under Gear, and players who wear glasses play in goggles.",
+	},
+	{
 		n: 2039,
 		date: "2026-12-23",
 		text: "3D games: players moving slowly step like real ones. A longer step takes longer, as NBA players' do on film, where a foot used to be snatched into place, walking, turning on the spot or pulling up.",
