@@ -9443,3 +9443,261 @@ FOSTER = {
 # (Grey: any school's of its size. Its own name, green and gold: Team Info's.)
 ARENAS["foster"] = {**FOSTER, "SEAT": NEUTRAL_SEAT, "SEAT_DARK": "#26282c", "SEAT_THIRD": "#5d626b", "TRIM": "#3b4049"}
 ARENAS["school-WAC"] = FOSTER
+
+# THE ROBINS CENTER, Richmond (since its 2013 rebuilding), measured
+# (2026-12-23) off three photos placed against the court's own lines (one from
+# the top of an end, one from the top of a side, an older one low from a side;
+# arenas/college/6-mid-robins and college/arenas/robins): what two of them see
+# is triangulated, the rest set on the rows it stands on. The scorer's table's
+# side is the far one, the students' end the right.
+#   One bowl of rows round its corners, 24 along the sides and the ends, 17
+# round the corners up to four terraces - each a brick and wood front with a
+# big screen between two signs, open over it to a lit bar. Ways in through its
+# middle, the corners' wide ones behind a platform with a board; at floor level
+# one in the middle of each side and end. Over it all a low dark ceiling, the
+# court's lights in two slots along it.
+_ROB_IN = 1.345  # a row's rise, up to the 17th; more over that
+_ROB_UP = 1.48
+
+
+def _rob_z(row):
+    # The floor of a row, from 1.
+    return 2.9 + _ROB_IN * (min(row, 17) - 1) + _ROB_UP * max(0, row - 17)
+
+
+def _rob_d(row):
+    # A row's front.
+    return 25.0 + 2.4 * (row - 1)
+
+
+# A terrace's front on the plan, feet either way from the middle of the floor
+# (along the court, across it), from the side round to the end: (point, what
+# stands from it to the next).
+_ROB_FRONT = [
+    ((69.8, 90.6), "pier"),
+    ((72.6, 89.2), "sign"),
+    ((83.9, 85.1), "pier"),
+    ((86.7, 84.1), "screen"),
+    ((110.9, 63.2), "pier"),
+    ((112.4, 60.6), "sign"),
+    ((117.6, 50.8), "pier"),
+    ((119.4, 47.6), None),
+]
+# (The band over it, a few feet out in front; the wall at its back.)
+_ROB_BAND = [(69.8, 87.6), (80.5, 82.7), (109.6, 57.7), (117.2, 47.6)]
+_ROB_BACK = [(69.8, 117.0), (98.0, 117.0), (142.5, 72.0), (142.5, 49.3)]
+_ROB_SOFFIT, _ROB_CEIL = 48.8, 51.2
+
+
+def _rob_terraces():
+    out = []
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            at = lambda p, z: (47.0 + sx * p[0], 25.0 + sy * p[1], z)
+
+            def up(mat, a, b, z0, z1, inward=True, n=1):
+                # An upright from a to b on the plan, seen from over the floor
+                # (or from behind).
+                (za, zb), (zc, zd) = (z if isinstance(z, tuple) else (z, z) for z in (z0, z1))
+                nx, ny = b[1] - a[1], a[0] - b[0]
+                if nx * a[0] + ny * a[1] > 0:
+                    nx, ny = -nx, -ny
+                s = 1 if inward else -1
+                for i in range(n):
+                    p, q = ([a[k] + (b[k] - a[k]) * f for k in (0, 1)] for f in (i / n, (i + 1) / n))
+                    out.append({"mat": mat, "pts": [at(p, za), at(q, zb), at(q, zd), at(p, zc)], "out": (s * nx * sx, s * ny * sy, 0)})
+
+            def flat(mat, pts, z, up_=1):
+                out.append({"mat": mat, "pts": [at(p, z) for p in pts], "out": (0, 0, up_)})
+
+            def off(a, b, d):
+                # The same piece d ft out in front of itself (or, less, behind).
+                nx, ny = b[1] - a[1], a[0] - b[0]
+                ln = math.hypot(nx, ny) * (1 if nx * a[0] + ny * a[1] < 0 else -1)
+                return (a[0] + nx / ln * d, a[1] + ny / ln * d), (b[0] + nx / ln * d, b[1] + ny / ln * d)
+
+            z0 = _rob_z(17)
+            for (a, what), (b, _) in zip(_ROB_FRONT, _ROB_FRONT[1:]):
+                n = 3 if what == "screen" else 1
+                if what == "pier":
+                    # Brick, standing out of the front and over it, a pale cap.
+                    p, q = off(a, b, 0.9)
+                    r, t = off(a, b, -1.6)
+                    up("brick", p, q, z0, 36.0)
+                    up("brick", p, q, 36.0, 43.4)
+                    for e, f in ((p, r), (q, t)):
+                        out.append({"mat": "brick", "pts": [at(e, z0), at(f, z0), at(f, 43.4), at(e, 43.4)], "out": ((e[0] - (q if e is p else p)[0]) * sx, (e[1] - (q if e is p else p)[1]) * sy, 0)})
+                    c, d = off(a, b, 1.2)
+                    u, v = off(a, b, -1.9)
+                    m = lambda e, f, k=0.3: tuple(e[i] + (e[i] - f[i]) / math.dist(e, f) * k for i in (0, 1))
+                    c, d, u, v = m(c, d), m(d, c), m(u, v), m(v, u)
+                    up("cream", c, d, 43.4, 44.0)
+                    flat("cream", [c, d, v, u], 44.0)
+                    flat("cream", [c, d, v, u], 43.4, -1)
+                    for e, f in ((c, u), (d, v)):
+                        out.append({"mat": "cream", "pts": [at(e, 43.4), at(f, 43.4), at(f, 44.0), at(e, 44.0)], "out": ((e[0] - (d if e is c else c)[0]) * sx, (e[1] - (d if e is c else c)[1]) * sy, 0)})
+                else:
+                    # Wood panels round the board, a wood ledge along the top.
+                    up("wood", a, b, z0, 33.0, n=n)
+                    up("wood", a, b, 33.0, 42.6, n=n)
+                    p, q = off(a, b, 0.5)
+                    r, t = off(a, b, -1.4)
+                    up("woodLight", p, q, 42.6, 43.0, n=n)
+                    flat("woodLight", [p, q, t, r], 43.0)
+                    flat("woodLight", [p, q, b, a], 42.6, -1)
+                    # (A rail of glass stands on it.)
+                    up("rail", a, b, 43.0, 44.3)
+                # What lies between the last row and the front.
+            # The way along behind the ledge, its floor.
+            fl = [p for p, _ in _ROB_FRONT]
+            pairs = [(fl[0], fl[2], _ROB_BACK[1], _ROB_BACK[0]), (fl[2], fl[5], _ROB_BACK[2], _ROB_BACK[1]), (fl[5], fl[7], _ROB_BACK[3], _ROB_BACK[2])]
+            for q in pairs:
+                flat("woodLight", q, 40.0)
+            # The tiles over it, out to the band.
+            for q in ((_ROB_BAND[0], _ROB_BAND[1], _ROB_BACK[1], _ROB_BACK[0]), (_ROB_BAND[1], _ROB_BAND[2], _ROB_BACK[2], _ROB_BACK[1]), (_ROB_BAND[2], _ROB_BAND[3], _ROB_BACK[3], _ROB_BACK[2])):
+                a, b, c, d = q
+                mid = lambda p, r, f: tuple(p[i] + (r[i] - p[i]) * f for i in (0, 1))
+                for f0, f1 in ((0.0, 0.5), (0.5, 1.0)):
+                    flat("suiteCeil", [mid(a, d, f0), mid(b, c, f0), mid(b, c, f1), mid(a, d, f1)], _ROB_SOFFIT, -1)
+            # The band.
+            for a, b, n in zip(_ROB_BAND, _ROB_BAND[1:], (1, 3, 1)):
+                up("trim", a, b, _ROB_SOFFIT, _ROB_CEIL, n=n)
+            # The wall at the back: wood, a bar of light along its top, dark
+            # doorways.
+            for a, b, n in zip(_ROB_BACK, _ROB_BACK[1:], (2, 4, 2)):
+                up("suiteWall", a, b, 40.0, _ROB_SOFFIT, n=n)
+                p, q = off(a, b, 0.3)
+                cut = lambda f: tuple(p[i] + (q[i] - p[i]) * f for i in (0, 1))
+                for f0, f1 in ((0.08, 0.44), (0.56, 0.92)):
+                    up("suiteLight", cut(f0), cut(f1), 47.3, 47.7)
+                    up("tv", cut(f0 + 0.13), cut(f0 + 0.13 + 4.6 / math.dist(a, b)), 44.0, 46.6)
+            # The walls at its two ends: down between it and the rows beside
+            # it, up over the opening.
+            for pts in ([(69.8, 90.6), (69.8, 108.0)], [(119.4, 49.3), (131.6, 49.3)]):
+                a, b = pts
+                g = (a[0], 87.6) if a[0] == b[0] else (117.2, a[1])
+                h = (a[0], 117.0) if a[0] == b[0] else (142.5, a[1])
+                away = (-sx, 0, 0) if a[0] == b[0] else (0, -sy, 0)
+                # (In pieces: the near ones' light is at their corners.)
+                for i in range(4):
+                    p, q = (tuple(a[k] + (b[k] - a[k]) * f for k in (0, 1)) for f in (i / 4, (i + 1) / 4))
+                    for e, f in ((z0, 34.0), (34.0, 43.5)):
+                        out.append({"mat": "wood", "pts": [at(p, e), at(q, e), at(q, f), at(p, f)], "out": away})
+                out.append({"mat": "trim", "pts": [at(g, _ROB_SOFFIT), at(h, _ROB_SOFFIT), at(h, _ROB_CEIL), at(g, _ROB_CEIL)], "out": away})
+            # The brown walls behind the last rows, up toward it.
+            for run in ([((50.0, 107.5), 39.8), ((59.5, 107.5), 44.6), ((69.8, 107.5), 43.5)], [((131.4, 29.0), 39.7), ((131.4, 38.5), 44.6), ((131.4, 49.3), 43.5)]):
+                for (a, za), (b, zb) in zip(run, run[1:]):
+                    up("wood", a, b, _rob_z(24), (za, zb))
+            # The sides of the flat place cut into the sides' last two rows.
+            for x, way in ((24.1, 1), (37.7, -1)):
+                for d0, d1, row in ((_rob_d(23), _rob_d(24), 23), (_rob_d(24), 82.7, 24)):
+                    out.append({"mat": "slab", "pts": [at((x, 25 + d0), _rob_z(22)), at((x, 25 + d1), _rob_z(22)), at((x, 25 + d1), _rob_z(row)), at((x, 25 + d0), _rob_z(row))], "out": (way * sx, 0, 0)})
+    return out
+
+
+def _rob_floor():
+    # The low risers of folding chairs in front of the rows: along both sides,
+    # and behind the baskets - the students' of benches.
+    out = []
+    side = {"rows": 5, "pitch": 3.1, "z0": 0.35, "rise": 0.5, "kind": "lower", "seatW": 1.62, "mats": ("slab", "riserL")}
+    for near, gap in ((0, 6.0), (1, 9.2)):
+        for sx in (-1, 1):
+            for a, b in ((gap, 13.2), (17.4, 44.6), (48.8, 58.6)):
+                out.append({**side, "at": (47.0 + sx * (a + b) / 2, 59.3 if near else -9.3), "face": 270 if near else 90, "w": b - a})
+    for end in (-1, 1):
+        for sy in (-1, 1):
+            out.append({
+                "at": (47.0 + end * 60.6, 25.0 + sy * 17.8), "face": 180 if end > 0 else 0, "w": 18.8, "rows": 4, "pitch": 3.4, "z0": 0.65, "rise": 0.6,
+                "seatW": 1.62, "kind": "bench" if end > 0 else "lower", "mats": ("slab", "trim" if end > 0 else "riserL"),
+            })
+    return out
+
+
+_ROB_SIDE_EDGE = [(_rob_d(18), C(79.9)), (_rob_d(25), C(82.3))]
+_ROB_END_EDGE = [(_rob_d(18), C(13.9)), (_rob_d(25), C(10.5))]
+_ROB_MATS = {"seatW": 1.62, "mats": ("slab", "riserL", "concreteL"), "wall": "trim", "accent": "concreteL"}
+_ROB_WAY = {"w": 6.4, "rows": (11, 15), "door": 6.2, "sign": 1.0, "stairs": (-1, 1), "stairW": 3.2, "signMat": "trim", "h0": 1.6, "h1": 1.0, "rail": 2.2}
+ROBINS = {
+    "SIDE_BACK": 25.0,
+    "END_BACK": 27.2,
+    "RC": 13.8,
+    "WALL": "plain",
+    "SEAT": "#151a30",
+    "TRIM": "#12162c",
+    "WOOD": "#543a29",
+    "WOOD_LIGHT": "#a9774a",
+    "BRICK": "#8a6a52",
+    "CREAM": "#c9bda6",
+    "SUITE_WALL": "#a87a4e",
+    "SLAB": "#9a958b",
+    "RISER_L": "#8d887e",
+    "STEPS": "#958f83",
+    "CEIL": "#2a2c3c",
+    "ROOF": "closed",
+    "ROOF_Z": 56.4,
+    "CLOSED": {
+        "across": [(0.0, 56.4), (19.5, 55.2), (56.3, 51.2), (200.0, 51.2)],
+        "to": (146.0, 118.0),
+        "houseUp": 0.05,
+        "slots": [{"y": 56.3, "w": 2.4, "long": 53.0, "up": 2.2, "lamps": [s * x for x in (1.8, 5.4, 10.4, 15.6, 20.2, 26.2, 30.6, 34.2, 40.4, 45.6) for s in (-1, 1)]}],
+        "wells": [(12.6, 19.5), (64.0, 19.5)],
+    },
+    "CATWALK_Z": 40.0,
+    "SPEAKERS": [],
+    "FLOOR_RING": "tunnelFloor",
+    "TUNNEL_FLOOR": "#b39a78",
+    "BANNERS_BACK": 53.0,
+    "DECKS": {
+        "at": {"ribbon": _rob_d(9), "ribbons": [(16.2, 16.2), (16.2, 18.6)], "upper": (_rob_d(18), _rob_z(18)), "top": (_rob_d(25), _rob_z(24))},
+        "bends": True,
+        "aisleW": 3.7,
+        "railMat": "trim",
+        "decks": [
+            {
+                "span": ("ring",), "front": 25.0, "rows": 17, "rd": 2.4, "z0": 2.9, "rise": (_ROB_IN, 0.0), "on": _rob_z(18), **_ROB_MATS,
+                "aisles": [
+                    S(46.7), S(15.3), C(66.5), C(24.6), E(27.2),
+                    {"at": E(0), "rows": (6, 17)},
+                ],
+                "kinds": [(("end", E(25.2), "right"), 0, 9, "bench")],
+                "ways": [
+                    {**_ROB_WAY, "at": [S(46.0), S(15.3), E(26.6), E(0)]},
+                    {**_ROB_WAY, "at": [C(46.5)], "w": 20.0, "stairW": 3.4},
+                    {"at": [S(0)], "only": ("nl", "nr"), "w": 17.6, "rows": (0, 5), "foot": 0.0, "stairs": (), "door": 8.2, "sign": 1.4, "signMat": "trim", "accent": "trim", "h0": 0.8, "h1": 0.8, "rail": 2.4},
+                    {"at": [S(0)], "only": ("fl", "fr"), "w": 9.6, "rows": (0, 5), "foot": 0.0, "stairs": (), "door": 8.2, "sign": 1.4, "signMat": "trim", "accent": "trim", "h0": 0.8, "h1": 0.8, "rail": 2.4},
+                    {"at": [E(0)], "w": 11.2, "rows": (0, 6), "foot": 0.0, "stairs": (-1, 1), "stairW": 2.9, "door": 8.2, "sign": 2.4, "signMat": "trim", "accent": "trim", "h0": 0.8, "h1": 0.8, "rail": 2.4},
+                ],
+                "pens": [{"from": C(58.6), "to": C(34.4), "rows": (8, 10), "z": _rob_z(11), "lip": 2.5, "wall": "trim", "bare": True}],
+            },
+            {
+                "span": ("side", C(81)), "edge": _ROB_SIDE_EDGE, "front": _rob_d(18), "rows": 7, "rd": 2.4, "z0": _rob_z(18), "rise": (_ROB_UP, 0.0), "foot": _rob_z(17), **_ROB_MATS,
+                "aisles": [S(46.7), S(15.3)], "short": [(("at", S(30.9), 13.6), 5)],
+            },
+            {
+                "span": ("end", C(12)), "edge": _ROB_END_EDGE, "front": _rob_d(18), "rows": 7, "rd": 2.4, "z0": _rob_z(18), "rise": (_ROB_UP, 0.0), "foot": _rob_z(17), **_ROB_MATS,
+                "aisles": [E(27.2), E(0)],
+            },
+        ],
+        "strips": [
+            # The board on the front of each corner's platform.
+            {"span": ("corner", C(57.4), C(35.6)), "mat": "ribbon", "pts": [(_rob_d(9) - 0.12, 16.2), (_rob_d(9) - 0.12, 18.6)]},
+            # The wall along the front of the corners' first row.
+            {"span": ("corner", C(63.4), C(27.8)), "mat": "trim", "pts": [(25.0, 2.9), (25.0, 5.4), (25.4, 5.4), (25.4, 2.9)]},
+            # From the last of the corners' rows back to the terraces' fronts.
+            {"span": ("corner", C(80), C(13.9)), "mat": "slab", "pts": [(_rob_d(18), _rob_z(17)), (73.0, _rob_z(17))]},
+            # The walls behind the last rows, up to the ceiling.
+            *({"span": sp, "mat": "trim", "pts": [(82.7, _rob_z(24)), (82.7, 43.0), (82.7, _ROB_CEIL)], "n": 1} for sp in (("side", C(82.3)), ("end", C(10.5)))),
+            {"span": ("at", S(30.9), 13.6), "mat": "slab", "pts": [(_rob_d(23), _rob_z(22)), (82.7, _rob_z(22))]},
+        ],
+        "panels": _rob_terraces(),
+        "blocks": _rob_floor(),
+        "boxes": [{"x": (47.0 + sx * 34.0 - 1.4, 47.0 + sx * 34.0 + 1.4), "y": (25.0 + sy * 51.0 - 1.1, 25.0 + sy * 51.0 + 1.1), "z": (47.0, 50.4), "mat": "black"} for sx in (-1, 1) for sy in (-1, 1)],
+        # The terraces' drum lamps.
+        "columns": [{"at": [C(v) for v in (24, 36, 56, 68)], "D": 72.0, "z": (46.9, 47.8), "r": 0.9, "mat": "suiteLight", "seams": 0.0, "n": 10, "hung": True}],
+        "lamps": [{"at": [C(v) for v in (22, 34, 46, 58, 70)], "D": D_, "z": 47.6, "lit": 1.0} for D_ in (76.0, 90.0)],
+    },
+}
+# Two copies: "robins" the neutral one, any school's (grey seats and walls);
+# "school-RVC", its own, for the Team Info file.
+ARENAS["robins"] = {**ROBINS, "SEAT": NEUTRAL_SEAT, "TRIM": "#4a4e56"}
+ARENAS["school-RVC"] = ROBINS

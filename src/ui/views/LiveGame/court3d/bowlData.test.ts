@@ -6,6 +6,7 @@ import {
 	ARENA_BOWLS,
 	arenaBowlKey,
 	COLLEGE_BOWLS,
+	ceilingOver,
 	collegeBowlKey,
 	collegeBuilding,
 	DEFAULT_ARENA,
@@ -495,7 +496,11 @@ describe("the real buildings", () => {
 		assert.strictEqual(school(9314), "college5");
 		// (Smaller ones, until built: the nearest that is.)
 		const sizes = Object.values(COLLEGE_BOWLS).map((b) => b.tier);
-		assert.strictEqual(collegeBowlKey(900), `college${Math.max(...sizes)}`);
+		assert.strictEqual(
+			COLLEGE_BOWLS[collegeBowlKey(900)]!.tier,
+			Math.max(...sizes),
+		);
+		assert.strictEqual(COLLEGE_BOWLS[school(7201)]!.tier, 6);
 		// A size with two buildings: its schools spread over both by sid.
 		const four = new Set<string>();
 		for (let sid = 0; sid < 40; sid++) {
@@ -554,6 +559,13 @@ describe("the real buildings", () => {
 			assert.isBelow(bowl.seats, last);
 			least = Math.min(least, bowl.seats);
 		}
+	});
+
+	test("a low building's ceiling over the floor, for a camera stood higher than it", async () => {
+		const robins = ceilingOver(await load("bowl-robins.bin"));
+		assert.isAbove(robins, 50);
+		assert.isBelow(robins, 58);
+		assert.isAbove(ceilingOver(await load("bowl-garden.bin")), 70);
 	});
 
 	test("TD Garden: the Loge's 23 rows, the Balcony's 15, the boxes, the Rafters out over the Balcony under their canopy, the roof's vaults", async () => {

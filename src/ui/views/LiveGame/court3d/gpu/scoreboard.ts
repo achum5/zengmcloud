@@ -88,7 +88,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // and four more under them, one bent along the wall over each corner and a
 // long low one across each end (its build_bulge);
 // Foster Pavilion's none over the floor, a wide one with a gabled top before
-// each end wall (its build_gable).
+// each end wall (its build_gable);
+// the Robins Center's low drum with a round sheet under it, a big screen
+// between two signs over each corner (its build_disc).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -122,6 +124,7 @@ export const BUILDING_BOARDS = [
 	"bulge",
 	"waist",
 	"gable",
+	"disc",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -282,6 +285,7 @@ const FILES: Record<BoardFile, number> = {
 	bulge: 1,
 	waist: 1,
 	gable: 1,
+	disc: 1,
 	clocks: 1,
 	hoop: 1,
 	barrel: 1,

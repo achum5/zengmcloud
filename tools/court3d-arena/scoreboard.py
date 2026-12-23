@@ -72,7 +72,9 @@
 #       outside and another round its inside - see build_egg;
 #       waist: another's, a long ring whose sides bend in, two wide
 #       ones leaning in at their feet under it, a tall one either side of each,
-#       one at each end, the name standing on it - see build_waist; gable: a college
+#       one at each end, the name standing on it - see build_waist; disc:
+#       another's, a low drum with a round sheet under it, a big screen between
+#       two signs over each corner of the bowl - see build_disc; gable: a college
 #       one's, none over the floor: a wide one hung before each end wall, its
 #       top a gable like the roof's - see build_gable; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
@@ -218,6 +220,10 @@ if STYLE == "tiers":
 
 if STYLE == "lantern":
     PX.update(main=17, bar=12, name=22, belly=10)
+
+if STYLE == "disc":
+    # (Low and near: its bars small, read from the rows.)
+    PX.update(name=26, bar=26)
 
 if STYLE == "egg":
     # (Two rings of screen, 28 and 32 ft tall, 1,280 ft round: the coarsest
@@ -4406,7 +4412,121 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "waist": build_waist, "gable": build_gable}
+# The Robins Center's own (STYLE=disc), of 2013: a drum over center court, the
+# building's name round its head four times, the score on one screen right
+# round under it, a ring of cabinets hung from that and another tipped out
+# under them, a round sheet with the home team's mark on it below all; over
+# each corner of the bowl, on the front of its terrace, a big screen between two
+# signs in lit frames, the school's name along the band over it. Its sizes: two
+# photos placed against the court's own lines, what both see triangulated
+# (2026-12-23).
+DISC = {
+    # (How far round, foot, top.)
+    "name": (10.8, 35.0, 36.9),
+    "bar": (10.2, 32.3, 35.0),
+    "sheet": (8.6, 26.1),
+    "hung": (8.3, 29.6, 32.2),
+    "tipped": (7.0, 28.2),
+    "up": 56.0,
+    # (Its corners': along the court and across it from the middle of the
+    # floor, from the side round to the end; feet out in front of the terrace's
+    # front, foot, top.)
+    "main": ((86.7, 84.1), (110.9, 63.2), 27.5, 41.5),
+    "signs": (((72.6, 89.2), (83.9, 85.1)), ((112.4, 60.6), (117.6, 50.8))),
+    "sign": (30.5, 41.0),
+    # (The school's name on the band: its two ends, foot, top.)
+    "band": ((83.4, 80.21), (106.7, 60.19), 49.1, 50.9),
+}
+
+
+def build_disc():
+    N = 32
+    ring = lambda r, n=N: oval_foot(2 * r, 2 * r, n)
+    r, z0, z1 = DISC["name"]
+    head = ring(r)
+    sk = ["name"] * N
+    screens_of(head, sk, z1 - z0 - 0.3, "name", repeat=4, offset=-N // 8)
+    level(head, head, z0, z1, sk, lip=0.15, top="deck", repeat=4, offset=-N // 8)
+    r, z0, z1 = DISC["bar"]
+    drum = ring(r)
+    sk = ["barRound"] * N
+    screens_of(drum, sk, z1 - z0 - 0.2, "bar", repeat=4, offset=-N // 8)
+    level(drum, drum, z0, z1, sk, lip=0.1, cap_top=False, repeat=4, offset=-N // 8)
+    # The cabinets under it, and the ones tipped out under those.
+    r, z0, z1 = DISC["hung"]
+    rt, zt = DISC["tipped"]
+    for k in range(8):
+        a = 2 * math.pi * (k + 0.5) / 8
+        ax, ay = (math.cos(a), math.sin(a), 0.0), (-math.sin(a), math.cos(a), 0.0)
+        oriented_box((CX + ax[0] * (r - 0.9), CY + ax[1] * (r - 0.9), (z0 + z1) / 2), ax, ay, (0, 0, 1), 0.9, 1.25, (z1 - z0) / 2, ("grille", "cabinet"))
+        t = math.radians(35.0)
+        f = (ax[0] * math.cos(t), ax[1] * math.cos(t), -math.sin(t))
+        u = (ax[0] * math.sin(t), ax[1] * math.sin(t), math.cos(t))
+        oriented_box((CX + ax[0] * rt, CY + ax[1] * rt, zt), f, ay, u, 0.75, 0.85, 1.15, ("grille", "cabinet"))
+        rod((CX + ax[0] * (rt - 0.6), CY + ax[1] * (rt - 0.6), zt), (CX + ax[0] * (rt - 0.6), CY + ax[1] * (rt - 0.6), z1), 0.1, "steel", 4)
+    # The sheet: a wheel of white steel over it, the mark under it.
+    r, zs = DISC["sheet"]
+    rim = ring(r)
+    region("sheet", 2 * r, 2 * r, "belly", px=14)
+    SIDES.append((face([(*p, zs) for p in rim], "screen", (0, 0, -1), uvs=[((x - CX) / (2 * r) + 0.5, (y - CY) / (2 * r) + 0.5) for x, y in rim]), "sheet"))
+    face([(*p, zs + 0.05) for p in rim], "plate", (0, 0, 1))
+    for i in range(N):
+        rod((*rim[i], zs + 0.08), (*rim[(i + 1) % N], zs + 0.08), 0.14, "truss", 4)
+    for k in range(8):
+        a = 2 * math.pi * k / 8
+        e = (CX + r * math.cos(a), CY + r * math.sin(a))
+        rod((CX, CY, zs + 0.15), (*e, zs + 0.15), 0.08, "truss", 4)
+        if k % 2:
+            rod((*e, zs), (CX + (e[0] - CX) * 0.95, CY + (e[1] - CY) * 0.95, DISC["bar"][1]), 0.04, "cable", 4)
+    # Its cables.
+    for k in range(4):
+        a = math.pi / 4 + math.pi / 2 * k
+        x, y = CX + 7.5 * math.cos(a), CY + 7.5 * math.sin(a)
+        rod((x, y, DISC["name"][2]), (x, y, DISC["up"]), 0.08, "cable", 4)
+    # On the terraces' fronts.
+    a, b, m0, m1 = DISC["main"]
+    region("mainEnd", math.dist(a, b) - 0.6, m1 - m0 - 0.6, "main", px=14)
+    s0, s1 = DISC["sign"]
+    wide = lambda q: math.dist(*q)
+    region("crest", wide(DISC["signs"][0]) - 1.8, s1 - s0 - 0.8, "lower")
+    region("door", wide(DISC["signs"][1]) - 1.8, s1 - s0 - 0.8, "lower", px=14)
+    region("field", 0.5, 0.5, "bar")
+    c, d, b0, b1 = DISC["band"]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            at = lambda p: (CX + sx * p[0], CY + sy * p[1])
+
+            def line(p, q, off, t0=0.0, t1=1.0):
+                # From p to q on the plan, off the wall toward the floor, left
+                # to right from in front of it; the way it faces.
+                p, q = at(p), at(q)
+                o = facing_floor((p, q))
+                if (q[0] - p[0]) * -o[1] + (q[1] - p[1]) * o[0] > 0:
+                    p, q = q, p
+                e = [(p[0] + (q[0] - p[0]) * t + o[0] * off, p[1] + (q[1] - p[1]) * t + o[1] * off) for t in (t0, t1)]
+                return e, o
+
+            e, o = line(a, b, 0.9, 0.01, 0.99)
+            panel([(*p, m0) for p in e], [(*p, m1) for p in e], "mainEnd", o, lip=0.3, thick=0.8)
+            for reg, (p, q) in zip(("crest", "door"), DISC["signs"]):
+                g = 0.4 / math.dist(p, q)
+                e, o = line(p, q, 0.45, g, 1 - g)
+                lit = lambda p0, p1, z0, z1: SIDES.append((face([(*p0, z0), (*p1, z0), (*p1, z1), (*p0, z1)], "screen", (*o, 0), uvs=[(0.5, 0.5)] * 4), "field"))
+                # (The lit frame, the sign standing in it.)
+                w = 0.5 / math.dist(*e)
+                mix = lambda t: (e[0][0] + (e[1][0] - e[0][0]) * t, e[0][1] + (e[1][1] - e[0][1]) * t)
+                lit(e[0], e[1], s0, s0 + 0.5)
+                lit(e[0], e[1], s1 - 0.5, s1)
+                lit(e[0], mix(w), s0 + 0.5, s1 - 0.5)
+                lit(mix(1 - w), e[1], s0 + 0.5, s1 - 0.5)
+                f = [(x + o[0] * 0.3, y + o[1] * 0.3) for x, y in (mix(w), mix(1 - w))]
+                panel([(*x, s0 + 0.5) for x in f], [(*x, s1 - 0.5) for x in f], reg, o, lip=0.1, thick=0.3)
+            e, o = line(c, d, 0.12)
+            letters([(*p, b0) for p in e], [(*p, b1) for p in e], "band", o)
+    return None, DISC["sheet"][1]
+
+
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -4486,7 +4606,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "disc") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60

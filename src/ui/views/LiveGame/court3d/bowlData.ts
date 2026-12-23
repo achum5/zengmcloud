@@ -3,6 +3,7 @@ import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import type { Camera } from "./camera.ts";
 import { farFloor } from "./farFloor.ts";
+import { COURT_H, COURT_W } from "./geometry.ts";
 import {
 	type DownLight,
 	downLight,
@@ -1046,6 +1047,26 @@ export const COLLEGE_BOWLS: Record<
 	// a fabric dome on cables over a two-deck bowl; the four-sided board over
 	// center court.
 	redbird: { v: 2, tier: 5, board: "cube" },
+	// The Robins Center's (Alex's photos, arenas/college/6-mid-robins): one bowl
+	// round its corners, a terrace over each with a big screen in its front; the
+	// low drum over center court.
+	robins: {
+		v: 1,
+		tier: 6,
+		board: "disc",
+		colors: {
+			wood: "#543a29",
+			woodLight: "#a9774a",
+			brick: "#8a6a52",
+			cream: "#c9bda6",
+			suiteWall: "#a87a4e",
+			slab: "#9a958b",
+			riserL: "#8d887e",
+			concreteL: "#958f83",
+			ceiling: "#2a2c3c",
+			tunnelFloor: "#b39a78",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
@@ -1156,6 +1177,29 @@ const urlsOf = (key: string | undefined) => {
 		: { bin: URL, light: LIGHT_URL };
 };
 
+// How low a building's ceiling comes over the court (feet): a camera may be
+// stood higher than that, in a low one.
+const CEILINGS = new Set([
+	BOWL_MATERIALS.indexOf("roof"),
+	BOWL_MATERIALS.indexOf("ceiling"),
+]);
+export const ceilingOver = (
+	bowl: Pick<Bowl, "points" | "unit" | "pos" | "lightMat">,
+): number => {
+	let low = Infinity;
+	for (let i = 0; i < bowl.points; i++) {
+		if (!CEILINGS.has(bowl.lightMat[i * 4 + 3]!)) {
+			continue;
+		}
+		const x = bowl.pos[i * 3]! * bowl.unit;
+		const y = bowl.pos[i * 3 + 1]! * bowl.unit;
+		if (x >= 0 && x <= COURT_W && y >= 0 && y <= COURT_H) {
+			low = Math.min(low, bowl.pos[i * 3 + 2]! * bowl.unit);
+		}
+	}
+	return low;
+};
+
 // One building kept at a time (each is a few MB): the one last asked for.
 let loadingKey: string | undefined;
 let loading: Promise<Bowl | undefined> | undefined;
@@ -1166,14 +1210,16 @@ export const loadBowl = (key?: string): Promise<Bowl | undefined> => {
 	}
 	const fetchBowl = (from: string | undefined) => {
 		const { bin, light } = urlsOf(from);
+		// (A school's own copy of a building: that building's light on TV.)
+		const tv = from?.split("|")[0] ?? "";
 		return fetch(bin)
 			.then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("none"))))
 			.then((buf) => {
 				const b = parseBowl(buf);
 				return {
 					...b,
-					house: houseLight(b, STANDS_ON_TV[from ?? ""]),
-					down: downLight(FLOOR_ON_TV[from ?? ""]),
+					house: houseLight(b, STANDS_ON_TV[tv]),
+					down: downLight(FLOOR_ON_TV[tv]),
 					key,
 					light,
 				};
