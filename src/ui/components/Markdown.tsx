@@ -97,7 +97,7 @@ export const Markdown = ({
 	children: string;
 	// When set, each block of text is handed over to be broken into pieces, any
 	// of which may carry a URL: a piece with one becomes a click target
-	// (underlining on hover), a piece without renders as plain text. Links
+	// (on a faint ground when hovered), a piece without renders as plain text. Links
 	// INSIDE a piece still win their own clicks. Used by recaps to send each
 	// sentence - or each clause of a round-up sentence - to the box score of the
 	// game it describes.

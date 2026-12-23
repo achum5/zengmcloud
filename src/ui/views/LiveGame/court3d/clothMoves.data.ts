@@ -4,7 +4,7 @@
 import type { ClothData } from "./clothMoves.ts";
 
 export const CLOTH_DATA: ClothData = {
-	key: "f1020619",
+	key: "0257d777",
 	garments: [
 		{ garb: 16, points: 2106, ways: 12 },
 		{ garb: 17, points: 949, ways: 16 },
