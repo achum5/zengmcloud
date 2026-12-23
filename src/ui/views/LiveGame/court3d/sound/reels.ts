@@ -1,0 +1,270 @@
+import type { Reel } from "./bank.ts";
+
+// THE CROWD, PLAYED STRAIGHT THROUGH: each of its layers (see bank.ts - a
+// murmur up to the building shaking) is minutes of a real arena's crowd, cut
+// in pieces a few seconds long and heard one after another in order, each
+// fading into the next. One recording at a time, never a few laid over each
+// other: what makes a crowd sound like people is what stands out of it - a
+// clap close by, one voice, a whistle down the row - and laying copies over
+// each other fills in every gap between them till it is only a hiss
+// (measured: a broadcast's crowd swings half again as much from moment to
+// moment as ours did, up where voices and claps are).
+//
+// Only the pieces about to be heard are held: the one playing, and the next
+// of each layer - so minutes of it take no more of a phone's memory than a
+// few seconds. The rest wait as they came, a few tens of KB a piece (see
+// bank.ts Reel).
+
+// Each piece fades into the next over this long (s).
+export const JOIN = 0.6;
+// A layer wanted again comes in over this long (s): the crowd's own level
+// is eased in over about a tenth of a second (engine.ts CROWD_EASE).
+const WAKE = 0.06;
+// A recording of a pack's own (one long loop, not cut in pieces): stretches
+// of it this long (s), each from somewhere else in it.
+const STRETCH_SHORTEST = 5;
+const STRETCH_LONGEST = 9;
+// (An mp3 may end in a few hundredths of nothing.)
+const TAIL = 0.04;
+// A pack's are in one channel: two runs of it, one either side.
+const PAN = 0.65;
+
+export type Stretch = { buf: AudioBuffer; from: number; secs: number };
+
+// ONE LAYER OF THE CROWD: what is heard next of it.
+export type CrowdLayer = {
+	// Both ears' own (or one channel, to be put either side).
+	wide: boolean;
+	next: (rand: () => number) => Stretch | undefined;
+	// (A film's: all of it here first.)
+	all?: () => Promise<void>;
+};
+
+// A layer in pieces, one after another round and round, from its `first` on:
+// `up`, that one, is here already; `load` decodes the others. One not here
+// in time: more of the last one, from somewhere else in it.
+export class ReelLayer implements CrowdLayer {
+	readonly wide = true;
+	private readonly reel: Reel;
+	private at: number;
+	private up: AudioBuffer | undefined;
+	private last: AudioBuffer | undefined;
+	private coming = false;
+	private whole: (AudioBuffer | undefined)[] | undefined;
+
+	constructor(reel: Reel) {
+		this.reel = reel;
+		this.at = reel.first;
+		this.up = reel.up[0];
+	}
+
+	private fetch() {
+		if (this.up || this.coming || this.whole) {
+			return;
+		}
+		this.coming = true;
+		const k = this.at;
+		void this.reel.load(k).then((buf) => {
+			this.coming = false;
+			if (buf) {
+				this.up = buf;
+				this.last = undefined;
+			} else {
+				// (It didn't come: the one after it, next time.)
+				this.at = (k + 1) % this.reel.n;
+			}
+		});
+	}
+
+	next(rand: () => number): Stretch | undefined {
+		const fresh = this.whole ? this.whole[this.at] : this.up;
+		if (fresh) {
+			this.last = fresh;
+			this.up = undefined;
+			this.at = (this.at + 1) % this.reel.n;
+			this.fetch();
+			return { buf: fresh, from: 0, secs: fresh.duration - TAIL };
+		}
+		this.fetch();
+		const buf = this.last;
+		if (!buf) {
+			return undefined;
+		}
+		const secs = buf.duration * 0.6;
+		return { buf, from: rand() * (buf.duration - secs - TAIL), secs };
+	}
+
+	async all() {
+		this.whole = await Promise.all(
+			Array.from({ length: this.reel.n }, (_, k) => this.reel.load(k)),
+		);
+	}
+}
+
+// A layer that is a recording or two held whole (a sound pack's).
+export class WholeLayer implements CrowdLayer {
+	readonly wide: boolean;
+	private readonly bufs: readonly AudioBuffer[];
+
+	constructor(bufs: readonly AudioBuffer[]) {
+		this.bufs = bufs;
+		this.wide = bufs.every((b) => b.numberOfChannels > 1);
+	}
+
+	next(rand: () => number): Stretch | undefined {
+		const buf =
+			this.bufs[
+				Math.min(this.bufs.length - 1, Math.floor(rand() * this.bufs.length))
+			];
+		if (!buf) {
+			return undefined;
+		}
+		const secs = Math.min(
+			buf.duration * 0.9,
+			STRETCH_SHORTEST + rand() * (STRETCH_LONGEST - STRETCH_SHORTEST),
+		);
+		return { buf, from: rand() * Math.max(0, buf.duration - secs), secs };
+	}
+}
+
+// (The rise and fall of a piece, as a curve the sound clock follows: as loud
+// all the while the two cross.)
+const CURVE_POINTS = 33;
+const curve = (up: boolean): Float32Array => {
+	const c = new Float32Array(CURVE_POINTS);
+	for (let i = 0; i < CURVE_POINTS; i++) {
+		const u = (i / (CURVE_POINTS - 1)) * (Math.PI / 2);
+		c[i] = up ? Math.sin(u) : Math.cos(u);
+	}
+	return c;
+};
+const RISE = curve(true);
+const FALL = curve(false);
+
+type Run = {
+	pan: number;
+	// When the next piece starts on the sound clock (the one playing starts
+	// fading out then).
+	next: number;
+};
+
+export class CrowdReels {
+	private readonly ctx: BaseAudioContext;
+	private readonly into: readonly AudioNode[];
+	private layers: (CrowdLayer | undefined)[] = [];
+	private runs: Run[][] = [];
+	private readonly playing = new Set<AudioBufferSourceNode>();
+	private seed: number;
+
+	constructor(ctx: BaseAudioContext, into: readonly AudioNode[], seed = 1) {
+		this.ctx = ctx;
+		this.into = into;
+		this.seed = seed | 0 || 1;
+	}
+
+	// (The same stretches every time for the same game: a film made again
+	// sounds the same.)
+	private readonly rand = (): number => {
+		let s = this.seed;
+		s ^= s << 13;
+		s ^= s >>> 17;
+		s ^= s << 5;
+		this.seed = s;
+		return (s >>> 0) / 4294967296;
+	};
+
+	setLayers(layers: (CrowdLayer | undefined)[]) {
+		this.layers = layers;
+		this.runs = layers.map((l) =>
+			(l?.wide ?? true)
+				? [{ pan: 0, next: -Infinity }]
+				: [
+						{ pan: -PAN, next: -Infinity },
+						{ pan: PAN, next: -Infinity },
+					],
+		);
+	}
+
+	// (A film's: everything here before it starts.)
+	async all() {
+		await Promise.all(this.layers.map((l) => l?.all?.()));
+	}
+
+	// How many pieces are playing (for the tests).
+	get heard(): number {
+		return this.playing.size;
+	}
+
+	private piece(j: number, run: Run, at: number, rise: number): boolean {
+		const s = this.layers[j]!.next(this.rand);
+		if (!s) {
+			return false;
+		}
+		const ctx = this.ctx;
+		const cross = Math.min(JOIN, s.secs / 2);
+		const src = ctx.createBufferSource();
+		src.buffer = s.buf;
+		const g = ctx.createGain();
+		g.gain.value = 0;
+		g.gain.setValueCurveAtTime(RISE, at, Math.min(rise, cross));
+		g.gain.setValueCurveAtTime(FALL, at + s.secs - cross, cross);
+		src.connect(g);
+		let tail: AudioNode = g;
+		if (run.pan !== 0 && typeof ctx.createStereoPanner === "function") {
+			const p = ctx.createStereoPanner();
+			p.pan.value = run.pan;
+			g.connect(p);
+			tail = p;
+		}
+		tail.connect(this.into[j]!);
+		this.playing.add(src);
+		src.onended = () => {
+			this.playing.delete(src);
+			src.disconnect();
+			g.disconnect();
+			tail.disconnect();
+		};
+		src.start(at, s.from);
+		src.stop(at + s.secs);
+		run.next = at + s.secs - cross;
+		return true;
+	}
+
+	// Each layer that is `wanted` kept going from `now` through `until` on
+	// the sound clock (s): one still going is carried on from where its next
+	// piece is due; one that has stopped starts again now.
+	run(wanted: readonly boolean[], now: number, until: number) {
+		for (const [j, runs] of this.runs.entries()) {
+			if (!wanted[j] || !this.layers[j]) {
+				continue;
+			}
+			for (const run of runs) {
+				if (run.next < now && !this.piece(j, run, now, WAKE)) {
+					continue;
+				}
+				while (run.next < until) {
+					if (!this.piece(j, run, run.next, JOIN)) {
+						break;
+					}
+				}
+			}
+		}
+	}
+
+	stopAll() {
+		for (const src of this.playing) {
+			try {
+				src.stop();
+			} catch {
+				// (Never started.)
+			}
+			src.disconnect();
+		}
+		this.playing.clear();
+		for (const runs of this.runs) {
+			for (const run of runs) {
+				run.next = -Infinity;
+			}
+		}
+	}
+}

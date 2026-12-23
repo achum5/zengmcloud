@@ -1,9 +1,9 @@
 // THE CROWD AS THE BUILDING'S OWN MICROPHONES HAVE IT: a game's crowd is
 // heard through microphones hung over the bowl, close to the fans - the
-// stomping and the low roar of twenty thousand under it, the clapping and
-// the shouting bright on top. The crowd's recordings (the site's, from a
-// seat in TD Garden; or a sound pack's) are each as their own microphone had
-// them - a seat's from far off and behind people, dull and thin. So the
+// voices in the middle of it, the clapping and the shouting bright on top.
+// The crowd's recordings are each as their own microphone had them (the
+// site's own are cut to a broadcast's already; a sound pack's can be
+// anything). So the
 // crowd is brought to that one sound by its recordings' own measured
 // spectrum: how much of their sound is down low and up high against the
 // middle, and by how much the crowd's tone has to lift (or cut) either end
@@ -21,8 +21,8 @@ export const MID_BAND: [number, number] = [450, 2200];
 export const HIGH_BAND: [number, number] = [2800, 8000];
 // How the building's microphones have the crowd: so many dB under the
 // middle down low, and up top (a broadcast's crowd, from arena footage).
-export const LOW_WANT = -8;
-export const HIGH_WANT = -9;
+export const LOW_WANT = -15;
+export const HIGH_WANT = -8.5;
 // Never more lift or cut than these (dB): the low end less (lifted far, a
 // phone's little speaker only rattles).
 const LOW_LIFT_MOST = 6;
@@ -166,7 +166,7 @@ const AIR_TURN = 11000;
 const AIR_FALL = 15000;
 // (The top end's level, followed this quickly: Hz.)
 const AIR_FOLLOW = 25;
-export const AIR_LEVEL = 0.22;
+export const AIR_LEVEL = 0.12;
 // (Noise for it: this long, gone round and round.)
 const NOISE_SECS = 1;
 

@@ -42,7 +42,11 @@ describe("game sound: the crowd through the building's microphones", () => {
 		const dull = crowdToneOf([buf(noise(0.9))]);
 		assert.isAbove(dull.high, 3);
 		assert.isBelow(dull.low, 0);
-		const bright = crowdToneOf([buf(noise(0))]);
+		// (White noise, each sample less the last: hardly any low end.)
+		const white = noise(0);
+		const bright = crowdToneOf([
+			buf(white.map((x, i) => x - (white[i - 1] ?? 0))),
+		]);
 		assert.isBelow(bright.high, 0);
 		assert.isAbove(bright.low, 0);
 		// (As loud all told, give or take.)
