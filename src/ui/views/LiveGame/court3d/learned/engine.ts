@@ -170,6 +170,7 @@ import {
 	COME_IN_W,
 	comeInBy,
 } from "./comeIn.ts";
+import { passAirMs } from "./passAir.ts";
 import { dueIn, WALK_BAND, WALK_W, walkBy } from "./screenCome.ts";
 import {
 	COVER_CALL,
@@ -725,6 +726,11 @@ const LAST_W = 3;
 // quicker than 48 ft a second (an NBA pass at its fastest) - as the floor's
 // splice draws it (see floor/inGame.ts AIR_LEAST, PASS_TOP).
 const airLeast = (d: number) => Math.max(2, Math.ceil(d / 4.8 - 1e-9));
+// (And this long, really, tenths: let go that much before it is caught, as
+// hard as NBA passes that far were thrown - see passAir.ts. The tenths he is
+// not holding it as the tracking counts it, above, begin before that: the
+// ball out in front of him, on its way out.)
+const airReal = (d: number) => passAirMs("straight", d, 0.5) / 100;
 
 // A handoff called (byHand): so many NBA ones drawn; how fast the man
 // coming for it and the passer can go to be there, and he from there to his
@@ -2833,6 +2839,7 @@ export const playLearned = (
 	let flight:
 		| {
 				f0: number;
+				go: number;
 				x0: number;
 				y0: number;
 				to: number;
@@ -6164,19 +6171,27 @@ export const playLearned = (
 	// is still in either man's reach - ft. Thrown later than now, from where
 	// he is going.)
 	const flightNear = (t: number, c: number): number => {
-		const ax = wayAt(holder, t, 0);
-		const ay = wayAt(holder, t, 1);
 		const bx = plan!.lx;
 		const by = plan!.ly;
+		const go = Math.max(
+			t,
+			c -
+				airReal(Math.hypot(bx - wayAt(holder, t, 0), by - wayAt(holder, t, 1))),
+		);
+		const ax = wayBetween(holder, go, 0);
+		const ay = wayBetween(holder, go, 1);
 		const ends = LW0.flightEnds;
 		// (Where man m is going, between tenths.)
 		const wayIn = (m: number, f: number, w: number, k: 0 | 1) =>
 			wayAt(m, f, k) + (wayAt(m, f + 1, k) - wayAt(m, f, k)) * w;
 		let near = Infinity;
-		for (let f = t; f < c; f++) {
-			for (let q = f === t ? 1 : 0; q < FLIGHT_SUB; q++) {
+		for (let f = Math.floor(go); f < c; f++) {
+			for (let q = 0; q < FLIGHT_SUB; q++) {
 				const w = q / FLIGHT_SUB;
-				const u = (f + w - t) / (c - t);
+				const u = (f + w - go) / (c - go);
+				if (u <= 0) {
+					continue;
+				}
 				const px = ax + (bx - ax) * u;
 				const py = ay + (by - ay) * u;
 				if (
@@ -6557,6 +6572,12 @@ export const playLearned = (
 			a + (a - gen[((u - 1) * 10 + j) * 2 + c]!) * Math.min(f - u, ON_MOST)
 		);
 	};
+	// (Between tenths.)
+	const wayBetween = (j: number, at: number, c: 0 | 1) => {
+		const f = Math.floor(at);
+		const a = wayAt(j, f, c);
+		return at === f ? a : a + (wayAt(j, f + 1, c) - a) * (at - f);
+	};
 	// (Where a screen on g for u is set at tenth f, as he goes: on g's rim
 	// side, toward u - SCREEN_SPOT. Into hipX, hipY.)
 	let hipX = 0;
@@ -6801,6 +6822,7 @@ export const playLearned = (
 				const c = Math.max(plan.c, t + air);
 				flight = {
 					f0: t,
+					go: Math.max(t, c - airReal(d)),
 					x0: gen[(t * 10 + holder) * 2]!,
 					y0: gen[(t * 10 + holder) * 2 + 1]!,
 					to: plan.j,
@@ -7359,7 +7381,9 @@ export const playLearned = (
 					const cx = wayAt(fl.to, fl.c, 0);
 					const cy = wayAt(fl.to, fl.c, 1);
 					// (Where it is between tenths, from his hands to the catch.)
-					const span = fl.c - fl.f0;
+					const span = fl.c - fl.go;
+					const hx = wayBetween(fl.from, fl.go, 0);
+					const hy = wayBetween(fl.from, fl.go, 1);
 					for (let d = 0; d < AHEAD; d++) {
 						const f = t + d + 1;
 						if (f >= fl.c) {
@@ -7367,12 +7391,15 @@ export const playLearned = (
 						}
 						// (Its way the half tenth either side - not past either
 						// man's hands - and him there at the tenth.)
-						const u0 = Math.max(0, f - 0.5 - fl.f0) / span;
-						const u1 = Math.min(span, f + 0.5 - fl.f0) / span;
-						const px = fl.x0 + (cx - fl.x0) * u0;
-						const py = fl.y0 + (cy - fl.y0) * u0;
-						const qx = fl.x0 + (cx - fl.x0) * u1;
-						const qy = fl.y0 + (cy - fl.y0) * u1;
+						const u0 = Math.max(0, f - 0.5 - fl.go) / span;
+						const u1 = Math.min(span, f + 0.5 - fl.go) / span;
+						if (u1 <= 0) {
+							continue;
+						}
+						const px = hx + (cx - hx) * u0;
+						const py = hy + (cy - hy) * u0;
+						const qx = hx + (cx - hx) * u1;
+						const qy = hy + (cy - hy) * u1;
 						const mx = (px + qx) / 2;
 						const my = (py + qy) / 2;
 						if (

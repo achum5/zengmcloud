@@ -18099,7 +18099,9 @@ const FACES_BACK = 4;
 // The way he faces then, as playerAt has it - only that, not the rest of
 // him (his arms drawn in off the men near him, his legs, where he looks):
 // worked out for each time the ball changes hands since the opening tip.
-const facingAt = (tl: CourtTimeline, pid: number, t: number): number => {
+// (And as he throws it or takes it, still coming round: neither the way he
+// faced nor yet the way he means to - see passHands.ts.)
+export const facingAt = (tl: CourtTimeline, pid: number, t: number): number => {
 	const tr = tl.tracks.get(pid);
 	return tr ? (spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t)) : 0;
 };
