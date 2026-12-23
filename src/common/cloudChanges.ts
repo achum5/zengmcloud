@@ -23,7 +23,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1872,
 		date: "2026-12-22",
-		text: "Real Calendar leagues: everyone signed before the season, re-signed players included, can now be traded from Dec 15. No more waiting until Jan 15 for re-signings.",
+		text: "Real Calendar leagues: everyone signed before the season, re-signed players included, can now be traded from Dec 15. No more waiting until Jan 15 for re-signings, and it counts for players already signed this season.",
 	},
 	{
 		n: 1871,

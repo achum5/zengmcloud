@@ -12,7 +12,11 @@ import {
 	nbaCalendarLeague,
 	ticksBetween,
 } from "./calendarTicks.ts";
-import { getInjuryClock, seasonStartClock } from "./classicDays.ts";
+import {
+	countedThrough,
+	getInjuryClock,
+	seasonStartClock,
+} from "./classicDays.ts";
 
 // THE NBA'S TRADE DATES, on the NBA calendar (owner, 2026-11-24: "research
 // what the actual NBA rule on this is"). A player who signs can't be traded
@@ -151,13 +155,30 @@ const summerTradableOn = (
 ) =>
 	p.gamesUntilTradable < classicCoolOff() ? undefined : makeDate(year, 12, 15);
 
+// WHETHER A PLAYER IS STILL WAITING to be traded, for everything that asks
+// (trades, the trading block, his page, the CPU). A wait to a date is over
+// once the day before it has been played, whatever count was kept with him:
+// the count is only worked out again as a day is played, so a league that
+// stopped on the date itself would wait a day too long whenever the dates
+// have changed under it (the owner's, on December 15, 2026-12-22).
+export const waitingToBeTraded = (
+	p: Pick<Player, "gamesUntilTradable" | "contracts" | "tradableOn">,
+) => {
+	if (!(p.gamesUntilTradable > 0)) {
+		return false;
+	}
+	const on = keptTradableOn(p);
+	const counted = countedThrough();
+	return on === undefined || counted === undefined || counted < addDays(on, -1);
+};
+
 // The night a player's wait ends, as the game shows it: his date, or before
 // the season's schedule is made, the one a wait from before the NBA's dates
 // is going to get.
 export const shownTradableOn = (
 	p: Pick<Player, "gamesUntilTradable" | "contracts" | "tradableOn">,
 ) => {
-	if (!(p.gamesUntilTradable > 0)) {
+	if (!waitingToBeTraded(p)) {
 		return undefined;
 	}
 	const on = keptTradableOn(p);
