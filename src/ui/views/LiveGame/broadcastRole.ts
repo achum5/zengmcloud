@@ -10,7 +10,7 @@ import type { MpLiveBroadcast } from "../../../common/types.ts";
 // trying to bring the broadcast game in, which bogged everything else down.
 // Nor is a replay ever reported to the room as the game being broadcast.
 export const broadcastRole = (
-	mp: MpLiveBroadcast | undefined,
+	mp: Pick<MpLiveBroadcast, "active" | "isBroadcaster"> | undefined,
 	replay: boolean,
 ): { isFollower: boolean; isBroadcaster: boolean } => ({
 	isFollower: !replay && !!mp?.active && !mp.isBroadcaster,

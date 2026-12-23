@@ -33,6 +33,7 @@ import {
 	moveOn,
 	type Seen,
 	seenOf,
+	SOON_MS,
 	type Threat,
 } from "../possession/defense.ts";
 import { type Mover, STEP_S, stood } from "../possession/movement.ts";
@@ -77,9 +78,14 @@ export type Trip = {
 	rim: Pt;
 	theirs: readonly OnFloor[];
 	manAt: (pid: number) => OnFloor | undefined;
+	// Where a man will have got to `n` steps after step k, going on as the play
+	// has him going.
+	later: (pid: number, k: number, n: number) => Pt | undefined;
 	// Who has the ball at a step, and where it is.
 	holder: (k: number) => number | undefined;
 	ball: (k: number) => Pt | undefined;
+	// Who it is on its way to, in the air at that step.
+	to: (k: number) => number | undefined;
 };
 
 // (A man as he is seen at step k: where he was, and how he was going.)
@@ -96,6 +102,7 @@ const seenAt = (o: OnFloor, k: number): Seen => {
 };
 // (How late the five read it as one, steps: see loop.ts TEAM_READ.)
 const TEAM_READ = 4;
+const SOON = SOON_MS / STEP;
 
 // The five as one: the ball on its way to the rim and nobody in its way, who
 // steps up into it - `was` still, if he was already.
@@ -184,6 +191,16 @@ export const backStep = (
 			};
 		}
 	}
+	// (What he reads coming: his man where he will be, the ball where the man
+	// with it - or it is on its way to - will.)
+	const has = x.holder(see) ?? x.to(see);
+	const soonMan = x.later(b.man, k, SOON);
+	const soon = soonMan && {
+		man: soonMan,
+		ball: (has === undefined ? undefined : x.later(has, k, SOON)) ?? ball,
+		on: has === b.man,
+		ms: SOON_MS,
+	};
 	const outOf = (q: Pt) => Math.hypot(q.x - x.rim.x, q.y - x.rim.y);
 	const nearest = (at: number) => {
 		let near = Infinity;
@@ -218,6 +235,7 @@ export const backStep = (
 						((outOf(was) - outOf(ball)) * 1000) / BACK_PUSH_MS >= BACK_PUSH)),
 			quick: x.quick,
 			since: (k - x.won) * STEP_S,
+			soon,
 			mates,
 			gettingBack: true,
 		},

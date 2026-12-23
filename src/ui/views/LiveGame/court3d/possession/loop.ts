@@ -37,6 +37,7 @@ import {
 	type Other,
 	type Seen,
 	seenOf,
+	SOON_MS,
 	type Threat,
 } from "./defense.ts";
 import type { Body } from "./body.ts";
@@ -78,6 +79,15 @@ export type Wanted = {
 	want: WantTo;
 	seeAt: (t: number) => number;
 };
+// (Getting back, his man farther out than this, ft; and in his place, his man
+// inside this: this near it, going slower than this, ft/s.)
+const UP_FLOOR = 36;
+const UP_IN = 28;
+const IN_PLACE = 2;
+const IN_PLACE_PACE = 4;
+// (Of how far a man is off where the play has him, this much is left a second
+// on: as floor/inGame.ts's.)
+const LATER_OFF = 0.4;
 // (Where the play wants him at t as a spot of its own, for whatever keeps
 // it: a man's steps of his own, not every man's every step.)
 const wantedAt = (want: WantTo, t: number): Pt | undefined => {
@@ -624,6 +634,20 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		}
 		return undefined;
 	};
+	// Where a man at t will have got to SOON_MS on, going on as the play has him
+	// going - as far off that as he is now, most of it made up.
+	const laterOf = (pid: number, t: number): Pt | undefined => {
+		const laid = x.laid.get(pid);
+		const now = at(pid, t);
+		const P = laid?.at(t);
+		const Q = laid?.at(t + SOON_MS);
+		return now && P && Q
+			? {
+					x: Q.x + (now.x - P.x) * LATER_OFF,
+					y: Q.y + (now.y - P.y) * LATER_OFF,
+				}
+			: undefined;
+	};
 	const guardOn = (pid: number, t: number): Guard | undefined => {
 		const gs = x.defending.guards.get(pid);
 		if (!gs) {
@@ -1089,6 +1113,8 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			// (Where he was as the ball last changed hands, and when that was:
 			// see Guarding.set.)
 			set?: { t: number; out: number; ahead: number };
+			// (On his way back down the floor, not in his place yet.)
+			back?: boolean;
 		};
 		const who: Who[] = [];
 		let first = Infinity;
@@ -1307,10 +1333,28 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 						((Math.hypot(was.x - rim.x, was.y - rim.y) - ballOut) * 1000) /
 							BACK_PUSH_MS >=
 							BACK_PUSH));
+			// (On his way back till he is in his place, his man there too: what he
+			// makes for is where that will be - see defense.ts, THE GLIDE IN.)
+			const manOut = Math.hypot(manSeen.x - rim.x, manSeen.y - rim.y);
+			if (manOut > UP_FLOOR) {
+				w.back = true;
+			}
+			let coming: Guarding["soon"];
+			if (w.back && !drive) {
+				const has = x.holderAt(see) ?? flyingTo(see);
+				const M = laterOf(man, t);
+				coming = M && {
+					man: M,
+					ball: (has === undefined ? undefined : laterOf(has, t)) ?? ball,
+					on: has === man,
+					ms: SOON_MS,
+				};
+			}
 			const { goal, anim } = decide(
 				m,
 				{
 					man: seenOf(manSeen, me),
+					soon: coming,
 					on: x.holderAt(see) === man,
 					ball,
 					rim,
@@ -1340,6 +1384,14 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				handTo?.commit === true &&
 					Math.hypot(handTo.at.x - m.x, handTo.at.y - m.y) < KEEP_NEAR,
 			);
+			if (
+				w.back &&
+				manOut < UP_IN &&
+				Math.hypot(n.vx, n.vy) < IN_PLACE_PACE &&
+				Math.hypot(goal.to.x - n.x, goal.to.y - n.y) < IN_PLACE
+			) {
+				w.back = false;
+			}
 			w.m = n;
 			w.mt = t;
 			S.push({ t, x: n.x, y: n.y, vx: n.vx, vy: n.vy });

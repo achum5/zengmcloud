@@ -189,6 +189,8 @@ import {
 	moveWith,
 	moveFloor,
 	pose,
+	dunkKeysOf,
+	type ActKeys,
 	poseNow,
 	posed,
 	shortLift,
@@ -276,6 +278,7 @@ import {
 	finishFor,
 	finishesNow,
 	filmTurnAt,
+	overAt,
 	finishesVersion,
 } from "./moves/finish.ts";
 import { fellKeys, freeMs, goneAt, type Gone } from "./moves/falls.ts";
@@ -421,7 +424,6 @@ const lastFirst = (
 };
 
 // An act's keys (see poses.ts ANIMS): each fraction of it, and the pose.
-type ActKeys = [number, Pose][];
 export type PlayerState = {
 	pid: number;
 	team: Side;
@@ -3000,6 +3002,8 @@ const filmable = (act: Act): boolean =>
 	act.anim === "chaseDown";
 // (Thrown straight down in both hands.)
 const LOB_DUNKS = new Set<AnimName>(["dunk", "dunkKnee"]);
+// (His hands on the rim after it, or on through it - see Act.rim.)
+const hungOn = (act: Act): boolean => (act.rim?.grip.length ?? 0) > 0;
 const filmedKeys = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -3080,6 +3084,7 @@ const filmedKeys = (
 								: act.anim === "chaseDown"
 									? BLOCK
 									: undefined,
+						dunk ? dunkKeysOf(anim, act.oneFoot, hungOn(act)) : undefined,
 					)
 				: undefined;
 	}
@@ -5978,7 +5983,8 @@ const spinYawAt = (
 	// right hand takes him.)
 	if (a?.anim === "windmill" && ownWay(a.anim, tr.pid, a.t0) === "dunk360") {
 		const u = clamp01(
-			((t - a.t0) / (a.t1 - a.t0) - SPIN_360[0]) / (SPIN_360[1] - SPIN_360[0]),
+			(actClock(a, clamp01((t - a.t0) / (a.t1 - a.t0))) - SPIN_360[0]) /
+				(SPIN_360[1] - SPIN_360[0]),
 		);
 		return u <= 0 || u >= 1
 			? undefined
@@ -6670,15 +6676,13 @@ const hisStoppageAt = (
 	}
 	let his = men.get(pid);
 	if (!his) {
-		his = all.map(
-			([t0, t1, lead]): Stoppage => [
-				t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
-				t1,
-				lead === FOR_GOOD
-					? FOR_GOOD
-					: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
-			],
-		);
+		his = all.map(([t0, t1, lead]): Stoppage => [
+			t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
+			t1,
+			lead === FOR_GOOD
+				? FOR_GOOD
+				: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
+		]);
 		men.set(pid, his);
 	}
 	return inStoppage(his, t);
@@ -8989,7 +8993,12 @@ const doingNow = (
 					: a.kind === "loop"
 						? loopPhase(t, a.fps / a.n, pid)
 						: (t - act.t0) / 1000;
-		keys = fallKeys(act) ?? filmedKeys(tl, tr, act, anim)?.keys;
+		keys =
+			fallKeys(act) ??
+			filmedKeys(tl, tr, act, anim)?.keys ??
+			(act.rim && act.zKeys
+				? dunkKeysOf(anim, act.oneFoot, hungOn(act))
+				: undefined);
 		if (anim === "chairSit") {
 			({ anim, phase } = huddleSat(tl, pid, act, t));
 		}
@@ -14245,12 +14254,17 @@ const ownFeetAt = (
 	const film = filmedKeys(tl, tr, act, anim);
 	const q = film
 		? keyedSmooth(film.keys, actClock(act, u))
-		: poseNow(
-				anim,
-				ANIMS[anim].kind === "act"
-					? actPhase(anim, actClock(act, u), act.t1 - act.t0)
-					: 0,
-			);
+		: act.rim && act.zKeys
+			? keyedSmooth(
+					dunkKeysOf(anim, act.oneFoot, hungOn(act)),
+					actClock(act, u),
+				)
+			: poseNow(
+					anim,
+					ANIMS[anim].kind === "act"
+						? actPhase(anim, actClock(act, u), act.t1 - act.t0)
+						: 0,
+				);
 	const left = act.mirror === true || act.oneHand === "L";
 	const turn = film ? filmTurnAt(film, actClock(act, u)) : 0;
 	return feetOf(
@@ -15041,7 +15055,7 @@ export const keptStepsOf = (
 	a: Float64Array,
 ): { a: Float64Array; at: Map<string, number> } => {
 	const at = new Map<string, number>();
-	for (let i = 0; i < a.length; ) {
+	for (let i = 0; i < a.length;) {
 		at.set(`${a[i]}|${a[i + 1]}`, i);
 		i +=
 			KEPT_SPAN + KEPT_STEP * (a[i + 2]! + a[i + 3]!) + KEPT_ROUND * a[i + 4]!;
@@ -16562,6 +16576,25 @@ const playerAt = (
 		moving: here.moving,
 		...now,
 	};
+	if (leap?.rim && now.z > 0) {
+		// (Drawn from film, his hand over the rim as the game has it: see
+		// moves/finish.ts Over.)
+		const film = filmedKeys(tl, tr, leap, actAnimOf(tl, pid, leap));
+		if (film?.over) {
+			const o = film.over;
+			const w = overAt(
+				o,
+				actClock(leap, clamp01((t - leap.t0) / (leap.t1 - leap.t0))),
+			);
+			const way = yawAt(tl, tr, t);
+			const c = Math.cos(way);
+			const sn = Math.sin(way);
+			const s = (leap.mirror || leap.oneHand === "L" ? -o.s : o.s) * w;
+			out.x += o.f * w * c + s * sn;
+			out.y += o.f * w * sn - s * c;
+			out.z = Math.max(0, out.z + o.u * w);
+		}
+	}
 	if (
 		shown &&
 		!plain &&
@@ -16761,7 +16794,17 @@ const HEADS_NEAR = 5;
 const HEADS_ASIDE = 3;
 // Where everybody on the floor stands at a step: asked by each of them, for
 // the men round him (see roomNow, tuckNow, pressNow) - worked out once.
-type Stood = { tr: Track; x: number; y: number };
+// (`up`: how far off the floor he is, by what he is doing.)
+type Stood = { tr: Track; x: number; y: number; up: number };
+const upAt = (tr: Track, t: number): number => {
+	const act = actAt(tr, t);
+	return act
+		? Math.max(
+				jumpZ(act, (t - act.t0) / Math.max(1, act.t1 - act.t0)),
+				stillUp(tr, act, t),
+			)
+		: 0;
+};
 const stoodSteps = new WeakMap<CourtTimeline, Together<readonly Stood[]>>();
 const stoodAtStep = (tl: CourtTimeline, t: number): readonly Stood[] => {
 	const steps = together(stoodSteps, tl);
@@ -16772,7 +16815,7 @@ const stoodAtStep = (tl: CourtTimeline, t: number): readonly Stood[] => {
 			const si = lastFirst(tr.shown, t);
 			if (si >= 0 && tr.shown[si]![1]) {
 				const p = spotAt(tr, t, false);
-				on.push({ tr, x: p.x, y: p.y });
+				on.push({ tr, x: p.x, y: p.y, up: upAt(tr, t) });
 			}
 		}
 		men = on;
@@ -16780,6 +16823,12 @@ const stoodAtStep = (tl: CourtTimeline, t: number): readonly Stood[] => {
 	}
 	return men;
 };
+// (One of them up off the floor and the other not, their heads are one over
+// the other, not side by side: that much more room, feet, for how much higher
+// one is - a head's height of it none, all there is by the time his feet are
+// at the other's chest.)
+const overHeads = (higher: number): number =>
+	Math.max(0, Math.abs(higher) - 2 * TYPICAL.headR) * 4;
 const roomNow = (tl: CourtTimeline, tr: Track, t: number): Rooms => {
 	const here = spotAt(tr, t, false);
 	const yaw = spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t);
@@ -16788,9 +16837,14 @@ const roomNow = (tl: CourtTimeline, tr: Track, t: number): Rooms => {
 	let ahead = ROOM_FAR;
 	let left = ROOM_FAR;
 	let right = ROOM_FAR;
+	const up = upAt(tr, t);
 	for (const p of stoodAtStep(tl, t)) {
 		const o = p.tr;
 		if (o === tr) {
+			continue;
+		}
+		const over = overHeads(p.up - up);
+		if (over >= ROOM_FAR) {
 			continue;
 		}
 		const dx = p.x - here.x;
@@ -16812,14 +16866,15 @@ const roomNow = (tl: CourtTimeline, tr: Track, t: number): Rooms => {
 					Math.abs(hx * fy - hy * fx),
 					along,
 				) +
-					Math.max(0, ROOM_BESIDE - along) * 6,
+					Math.max(0, ROOM_BESIDE - along) * 6 +
+					over,
 			);
 		}
 		if (by > 0 && by < left) {
-			left = Math.min(left, roomOf(by, Math.abs(along)));
+			left = Math.min(left, roomOf(by, Math.abs(along)) + over);
 		}
 		if (by < 0 && -by < right) {
-			right = Math.min(right, roomOf(-by, Math.abs(along)));
+			right = Math.min(right, roomOf(-by, Math.abs(along)) + over);
 		}
 	}
 	return [ahead, left, right];

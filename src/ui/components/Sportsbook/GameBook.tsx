@@ -7,6 +7,7 @@ import { Excitement } from "../Excitement.tsx";
 import { PicLogo, Picture } from "../LeagueHub/FrontPage.tsx";
 import { useBetSlip, type BetSlip } from "./betSlip.ts";
 import { BookPage, BookTabs } from "./BookPage.tsx";
+import { useBookPicture } from "./BookPicture.tsx";
 import {
 	BookTeams,
 	TeamBar,
@@ -236,41 +237,46 @@ const PropColumn = ({
 	);
 };
 
-const Game = ({
-	board,
-	college,
-	gid,
-	going,
-	head,
-	season,
-	wallet,
-}: Props & { board: Board; going: Going; head: ReactNode }) => {
-	const lines = gameOffers({
+// Every price on it.
+const pricesOf = (gid: number, board: Board) => ({
+	lines: gameOffers({
 		...board.main,
 		away: board.away,
 		gid,
 		home: board.home,
 		suspended: board.suspended,
-	});
-	const props = gamePropOffers(board);
-	const slip = useBetSlip({
-		canBet: wallet.canBet,
-		offers: offersOf([
-			Object.values(lines.away),
-			Object.values(lines.home),
-			[props.overtime],
-			...SIDES.flatMap((side) =>
-				[
-					...Object.values(props[side].stats).flat(),
-					...props[side].milestones,
-					...props[side].team,
-				].map(({ offers }) => offers),
-			),
-		]),
-		page: `game-${gid}`,
-		tid: wallet.tid,
-	});
+	}),
+	props: gamePropOffers(board),
+});
+const allOffers = ({ lines, props }: ReturnType<typeof pricesOf>) =>
+	offersOf([
+		Object.values(lines.away),
+		Object.values(lines.home),
+		[props.overtime],
+		...SIDES.flatMap((side) =>
+			[
+				...Object.values(props[side].stats).flat(),
+				...props[side].milestones,
+				...props[side].team,
+			].map(({ offers }) => offers),
+		),
+	]);
 
+const Game = ({
+	board,
+	college,
+	gid,
+	going,
+	lines,
+	props,
+	season,
+	slip,
+}: Pick<Props, "college" | "gid" | "season"> &
+	ReturnType<typeof pricesOf> & {
+		board: Board;
+		going: Going;
+		slip: BetSlip;
+	}) => {
 	const tabs = [
 		...PLAYER_PROPS.filter(({ key }) =>
 			SIDES.some((side) => props[side].stats[key]!.length > 0),
@@ -307,8 +313,7 @@ const Game = ({
 	};
 
 	return (
-		<BookPage slip={slip} wallet={wallet}>
-			{head}
+		<>
 			<div className="sb-matchup">
 				<div className="hub-game-band">
 					{SIDES.map((side) => (
@@ -335,7 +340,7 @@ const Game = ({
 					<PriceCell offer={props.overtime} slip={slip} />
 				</div>
 			) : null}
-		</BookPage>
+		</>
 	);
 };
 
@@ -364,30 +369,50 @@ export const useGameNow = ({
 };
 
 export const GameBook = ({
+	college,
+	gid,
 	head,
 	now: { board, going, live },
-	...props
+	overPage = false,
+	season,
+	wallet,
 }: Props & {
 	// Over it all, beside the slip.
 	head?: ReactNode;
 	now: ReturnType<typeof useGameNow>;
+	// In the pop-up.
+	overPage?: boolean;
 }) => {
-	if (!board || !going) {
-		return (
-			<div className="sb">
+	const shown = board && going ? { board, going } : undefined;
+	const prices = shown && pricesOf(gid, shown.board);
+	const slip = useBetSlip({
+		canBet: wallet.canBet,
+		offers: prices ? allOffers(prices) : offersOf([]),
+		// (Its lines on their way, it's no page to say a pick is gone.)
+		page: prices ? `game-${gid}` : "",
+		tid: wallet.tid,
+	});
+	const { picture, up } = useBookPicture({ gid, overPage });
+	return (
+		<BookTeams.Provider value={going?.schools}>
+			<BookPage picture={picture} slip={slip} wallet={wallet} watching={up}>
 				{head}
-				{/* (Being played, its lines are on their way.) */}
-				{live ? (
+				{shown && prices ? (
+					<Game
+						{...shown}
+						{...prices}
+						college={college}
+						gid={gid}
+						season={season}
+						slip={slip}
+					/>
+				) : live ? (
+					// (Being played, its lines are on their way.)
 					<BookLoading />
 				) : (
 					<div className="sb-none">No lines on this game</div>
 				)}
-			</div>
-		);
-	}
-	return (
-		<BookTeams.Provider value={going.schools}>
-			<Game {...props} board={board} going={going} head={head} />
+			</BookPage>
 		</BookTeams.Provider>
 	);
 };

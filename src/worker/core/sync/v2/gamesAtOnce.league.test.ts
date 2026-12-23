@@ -10,6 +10,7 @@ import {
 	loadLeague,
 } from "../../../../test/twoDevices.ts";
 import { changeTracker } from "../../../db/changeTracker.ts";
+import api from "../../../api/index.ts";
 import { connectLeague, idb } from "../../../db/index.ts";
 import { game, phase, season } from "../../index.ts";
 import { setAfterActionHook } from "../afterActionHook.ts";
@@ -185,5 +186,92 @@ test("both games' stats and injuries, the same on both devices", async () => {
 			entry.changeset.changes.filter(({ store }) => store === "players").length,
 			100,
 		);
+	}
+}, 120_000);
+
+test("a playing time change made as the game is simmed: both stay, whichever was first", async () => {
+	await loadLeague(FIRST);
+	const [today] = await season.getSchedule(true);
+	const gid = today!.gid;
+	await idb.cache.flush();
+	for (const gameFirst of [true, false]) {
+		// Two fresh copies of the league as it is before the game.
+		const START = 9963;
+		for (const [from, to] of [
+			[FIRST, START],
+			[FIRST, SECOND],
+		] as const) {
+			await loadLeague(from);
+			const other = await connectLeague(to);
+			await copyInto(idb.league, other);
+			other.close();
+		}
+
+		await loadLeague(START);
+		const applied = await readAppliedVersion();
+		const game = await playGame("simmer", gid);
+		const played = await currentStats();
+		// The star of the home team, by tonight's minutes.
+		const star = Math.max(
+			0,
+			...(await idb.cache.players.indexGetAll("playersByTid", today!.homeTid))
+				.sort((a, b) => (b.stats.at(-1)?.min ?? 0) - (a.stats.at(-1)?.min ?? 0))
+				.slice(0, 1)
+				.map((p) => p.pid),
+		);
+		assert.isAbove(played[star]!.stats.gp, 0);
+
+		await loadLeague(SECOND);
+		changeTracker.enable();
+		changeTracker.reset();
+		await changeTracker.runCaptured(() =>
+			api.main.updatePlayingTime({ pid: star, ptModifier: 0 }),
+		);
+		const edit: Entry = {
+			id: "gm",
+			authorId: "gm",
+			action: "main.updatePlayingTime",
+			changeset: { changes: (await captureChangeset()).changes },
+		};
+		changeTracker.disable();
+		await idb.cache.flush();
+
+		const devices = [
+			{ lid: START, own: game },
+			{ lid: SECOND, own: edit },
+		];
+		if (!gameFirst) {
+			devices.reverse();
+		}
+		const [winner, loser] = devices as [
+			(typeof devices)[0],
+			(typeof devices)[0],
+		];
+		await loadLeague(loser.lid);
+		await applyVersionedChangeset(await asVersion(winner.own), undefined, {
+			entries: [loser.own],
+			save: async () => {},
+		});
+		const next = await asVersion(loser.own);
+		await idb.cache.flush();
+		const onLoser = await dump(idb.league);
+
+		await loadLeague(winner.lid);
+		await idb.league.put("gameAttributes", {
+			key: APPLIED_VERSION_KEY,
+			value: applied + 1,
+		} as any);
+		await applyVersionedChangeset(next);
+		await idb.cache.flush();
+		assert.deepEqual(
+			differences(await dump(idb.league), onLoser).filter(
+				(line) => !PER_DEVICE.some((text) => line.includes(text)),
+			),
+			[],
+		);
+		const p = (await idb.league.get("players", star))!;
+		assert.strictEqual(p.ptModifier, 0);
+		assert.strictEqual(p.stats.at(-1)!.gp, played[star]!.stats.gp);
+		assert.strictEqual(p.stats.at(-1)!.pts, played[star]!.stats.pts);
 	}
 }, 120_000);
