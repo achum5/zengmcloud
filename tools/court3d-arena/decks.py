@@ -20,6 +20,8 @@
 # where it says it is at the distance out it's asked for, and what runs back
 # from it - an aisle, a way in - runs square to its flat, not out along the
 # corner's fan. A third entry in a station, the D it was measured at.
+#   ("F", 12): along a corner's middle flat, 12 ft from its middle toward the
+# side (less than 0: toward the end).
 #   Round an oval (bowl.py's OVAL), one more: ("A", 50), the way out from the
 # floor there, in degrees from the way a side's middle faces (0) to an end's
 # (90) - the same however far out it is. ("S" and "E" at the D of their third
@@ -43,6 +45,8 @@
 #     between two lines drawn over the rows, from point to point round it),
 #     seatW (ft); stepMats [(from row, step, riser), ...] its aisles'
 #     steps, where they change on the way up; gaps [(span)] no rows there;
+#     (on flats a span whose stations have a third entry keeps square to the
+#     rows, here and in short and late);
 #     short [(span, rows)] fewer rows there; late [(span, rows)] none there
 #     but from that row back; cuts [{q, rows (from, to), a, b:
 #     [(D, st), ...]}] no rows between two lines, a the first along the path
@@ -117,6 +121,7 @@ def build(k, spec):
 
     FLATS = k["FACETS"]
     SEGS, RC = k["SEGS"], k["RC"]
+    SEGS_A_CORNER = len(SEGS) // 4  # (a straight, then its corner's bends and flats)
     OVAL = k["OVAL"]
 
     def lateral(u, D):
@@ -178,6 +183,10 @@ def build(k, spec):
                 c0, cl = CORNERS[CI[q]]
                 u = c0 + cl * ((90.0 - v) / 90.0 if q in ("fr", "nl") else v / 90.0)
                 return sq(u, st[2], D) if len(st) > 2 else u
+            if kind == "F":
+                a = SEG_U.index(k["SIDE_U"][{"fr": "far", "nr": "right", "nl": "near", "fl": "left"}[q]])
+                i = a + SEGS_A_CORNER // 2
+                return along(i, SEGS[i][1] / 2 + (v if q in ("fl", "nr") else -v), D)
             i = {"S": k["SIDE_U"]["far" if far else "near"], "E": k["SIDE_U"]["left" if left else "right"]}[kind]
             i = SEG_U.index(i)
             # (Which way the path goes along it.)
@@ -291,6 +300,12 @@ def build(k, spec):
         # is one of u, round a tight corner far out a small part of one). For a
         # plan that asks for it (DECKS "bends"): the ones from before were set
         # by eye without.
+        if FLATS and spec.get("bends"):
+            # (Feet along its flat, on past a bend too.)
+            i, t = lateral(u, d + SB)
+            a, b = (along(i, t + v, d + SB) for v in (-half, half))
+            a, b = (u + ((v - u + L / 2) % L - L / 2) for v in (a, b))
+            return (a + b) / 2, (b - a) / 2
         if FLATS or OVAL or not spec.get("bends"):
             return u, feet_to_u(u, d, half)
         out = []
@@ -373,6 +388,20 @@ def build(k, spec):
             lates = []
             for g, n in dk.get("late", ()):
                 lates += [((a + b) / 2, (b - a) / 2, n) for a, b in spans(g)]
+            # (On flats, one whose stations say the D they were measured at
+            # keeps its sides square to the rows, not out along the fan.)
+            where_ = {}
+            for g in (*dk.get("gaps", ()), *(g for g, _ in (*dk.get("short", ()), *dk.get("late", ())))):
+                Dg = next((st[2] for st in g if isinstance(st, tuple) and len(st) > 2), None)
+                if FLATS and Dg is not None and g[0] != "at":
+                    where_.update({(round((a + b) / 2, 6), round((b - a) / 2, 6)): Dg for a, b in spans(g)})
+
+            def kept_sq(c, hw, De):
+                Dg = where_.get((round(c, 6), round(hw, 6)))
+                if Dg is None:
+                    return c, hw
+                a, b = sq(c - hw, Dg, De), sq(c + hw, Dg, De)
+                return (a + b) / 2, (b - a) / 2
             # The ways in: (u of its middle, half its width in u, the way).
             ways = []
             for w in dk.get("ways", ()):
@@ -380,7 +409,8 @@ def build(k, spec):
                     for q in dict.fromkeys(quads(w, region)):
                         r0, r1 = w["rows"]
                         u = at(q, st, (D[r0] + D[r1]) / 2)
-                        ways.append((*about(u, d_((D[r0] + D[r1]) / 2), w["w"] / 2), w, q))
+                        c, h = about(u, d_((D[r0] + D[r1]) / 2), w["w"] / 2)
+                        ways.append((u if FLATS else c, h, w, q))
             # (One at a side's or an end's middle is in two quarters.)
             uniq = []
             for w in ways:
@@ -408,7 +438,7 @@ def build(k, spec):
                 if not FLATS:
                     return u, hu
                 u = sq(u, (D[wy["rows"][0]] + D[wy["rows"][1]]) / 2, De)
-                return u, feet_to_u(u, d_(De), wy["w"] / 2)
+                return about(u, d_(De), wy["w"] / 2)
 
             def pen_at(p, De):
                 u, hu, pn = p
@@ -430,9 +460,9 @@ def build(k, spec):
 
             def holes(r, solid=True):
                 Dr = D[r] + rd / 2
-                h = list(always)
-                h += [(c, hw) for c, hw, n in shorts if r >= n]
-                h += [(c, hw) for c, hw, n in lates if r < n]
+                h = [kept_sq(c, hw, Dr) for c, hw in always]
+                h += [kept_sq(c, hw, Dr) for c, hw, n in shorts if r >= n]
+                h += [kept_sq(c, hw, Dr) for c, hw, n in lates if r < n]
                 h += [way_at(w, Dr) for w in ways if w[2]["rows"][0] <= r < w[2]["rows"][1]]
                 h += [pen_at(p, Dr) for p in pens if p[2]["rows"][0] <= r < p[2]["rows"][1]]
                 for c in cuts_:

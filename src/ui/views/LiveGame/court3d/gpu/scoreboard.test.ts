@@ -58,6 +58,7 @@ describe("the boards over center court built in Blender", () => {
 		"bow",
 		"loop",
 		"skirt",
+		"tilt",
 	] as const) {
 		test(`${style}: read as the card draws it`, async () => {
 			const b = await load(style);

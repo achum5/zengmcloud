@@ -2232,7 +2232,7 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 			? [
 					{
 						...across(a.bannersEnd, a.bannersEndZ || z),
-						titles: !!a.bannersNext,
+						titles: !!(a.bannersNext || a.bannersZ),
 					},
 				]
 			: []),
@@ -2240,7 +2240,7 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 		{
 			x: COURT_W / 2,
 			y: a.y0 - back,
-			z,
+			z: a.bannersZ || z,
 			dx: 1,
 			dy: 0,
 			length: 150,

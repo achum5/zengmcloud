@@ -39,7 +39,9 @@
 #       inside, one over each end - see build_skirt;
 #       bow: another's, two long ones bent in at the middle, two more bent out over
 #       them - see build_bow; loop: another's, four screens round a drum between
-#       two rings - see build_loop; or clocks:
+#       two rings - see build_loop; tilt: another's, four leaning screens with
+#       narrow ones between, a band over them, more under it facing in, four out
+#       over the corners - see build_tilt; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -125,6 +127,8 @@ if STYLE == "bay":
 
 if STYLE == "bow":
     PX.update(main=14.4, name=13)
+if STYLE == "tilt":
+    PX.update(main=14.4, bar=16, name=19)
 
 def hexrgb(h, a=1.0):
     h = h.lstrip("#")
@@ -1447,6 +1451,92 @@ def build_skirt():
     return None, z0
 
 
+# Frost Bank Center's own (STYLE=tilt): four big screens (20 x 30 ft, the
+# maker's figure) leaning out as they go up, a narrow one down each cut corner
+# between them, wider at its top; a band of screens right round over them, its
+# corners round; the building's name on a dark sign hung under each side, and in
+# behind those four more screens facing in, tipped down to the floor. A long
+# one more out over the seats at each corner of the bowl. Where it all hangs:
+# from four photos whose cameras are solved from the court's lines, 2026-12-23.
+TILT = {
+    # (Half as wide, how far out, z: the big screens' feet, their tops.)
+    "main": ((14.7, 17.0, 40.0), (14.7, 19.4, 59.8)),
+    "bar": (20.3, 5.0, 61.0, 68.2),  # (how far out, its corners' radius, z)
+    "name": ((8.1, 14.9, 34.8), (8.1, 15.2, 38.6)),
+    "in": ((8.0, 14.2, 34.6), (8.0, 10.6, 43.4)),
+    # (The ones over the corners: how far out from the middle each way its
+    # middle is, half as wide, z.)
+    "corners": (112.7, 83.4, 15.3, 81.6, 91.2),
+    "arrays": ((41.0, 45.0, 76.0), (28.0, 0.0, 76.0)),
+    "hang": 126.0,
+}
+
+
+def build_tilt():
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    up = TILT["hang"]
+    # (A line across a side, left to right from in front of it.)
+    line = lambda o, q: [(CX + o[0] * q[1] + o[1] * q[0] * t, CY + o[1] * q[1] - o[0] * q[0] * t, q[2]) for t in (-1, 1)]
+    lo, hi = TILT["main"]
+    z0, z1 = lo[2], hi[2]
+    rings = [[p[:2] for o in ways for p in line(o, q)] for q in (lo, hi)]
+    for i, o in enumerate(ways):
+        panel(line(o, lo), line(o, hi), "mainEnd" if o[0] else "mainLong", o, lip=0.3, thick=1.4)
+        # (The narrow one on to the next side.)
+        a, b = 2 * i + 1, (2 * i + 2) % 8
+        c = (o[0] + ways[(i + 1) % 4][0], o[1] + ways[(i + 1) % 4][1])
+        panel([(*rings[0][a], z0), (*rings[0][b], z0)], [(*rings[1][a], z1), (*rings[1][b], z1)], "cornerMain", c, lip=0.3, thick=1.0)
+    # The band over them, the dark strip between.
+    out, rad, b0, b1 = TILT["bar"]
+    foot = round_foot(2 * out, 2 * out, rad, 5)
+    neck = inset(rings[1], 0.8)
+    for k in range(8):
+        a, b = neck[k], neck[(k + 1) % 8]
+        face([(*a, z1), (*b, z1), (*b, b0), (*a, b0)], "bezel", (a[0] + b[0] - 2 * CX, a[1] + b[1] - 2 * CY, 0))
+    bs = skins_for(foot, "barLong", "barEnd", "cornerBar")
+    screens_of(foot, bs, b1 - b0 - 2 * LIP, "bar")
+    level(foot, foot, b0, b1, bs, top="deck")
+    deck(inset(foot, 5.0), b1)
+    truss(inset(foot, 2.0), b1 + 0.02)
+    # Under it: a dark ceiling, the signs, the screens facing in, the posts and
+    # the show lights between them.
+    face([(*p, z0 + 3.6) for p in inset(rings[0], 0.4)], "grille", (0, 0, -1))
+    n0, n1 = TILT["name"]
+    i0, i1 = TILT["in"]
+    for o in ways:
+        panel(line(o, n0), line(o, n1), "name", o, lip=0.15, thick=0.7)
+        back = lambda q: line(o, q)[::-1]
+        panel(back(i0), back(i1), "wrap", (-o[0], -o[1]), lip=0.2, thick=0.5)
+        for t in (-0.8, 0.8):
+            a = line(o, (n1[0] * abs(t), n1[1] - 0.4, 0))[0 if t < 0 else 1]
+            rod((a[0], a[1], n1[2]), (a[0], a[1], z0 + 3.6), 0.12, "steel", 4)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for x, y in ((15.2, 11.0), (11.0, 15.2)):
+                a, b = CX + sx * x, CY + sy * y
+                rod((a, b, z0 + 3.6), (a, b, z0 - 1.6), 0.1, "cabinet", 4)
+                box((a - 0.7, b - 0.7, z0 - 4.0), (a + 0.7, b + 0.7, z0 - 1.6), "cabinet")
+    # The speakers round it: one off each end, one toward each corner.
+    big = {"boxes": 9, "w": 4.0, "h": 1.4, "d": 2.4, "up": up, "curl": (0.4, 0.9)}
+    (x, y, t), (xe, ye, te) = TILT["arrays"]
+    for s in (-1, 1):
+        speaker(CX + s * xe, CY + ye, te, **big)
+        for sy in (-1, 1):
+            speaker(CX + s * x, CY + sy * y, t, **big)
+    # The ones over the bowl's corners.
+    x, y, hw, a, b = TILT["corners"]
+    k = math.sqrt(0.5)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            o = (-sx * k, -sy * k)
+            at = lambda z: [(CX + sx * x + o[1] * hw * t, CY + sy * y - o[0] * hw * t, z) for t in (-1, 1)]
+            panel(at(a), at(b), "barRound", o, lip=0.25, thick=0.8)
+            for t in (-0.7, 0.7):
+                p = (CX + sx * x + o[1] * hw * t - o[0] * 0.4, CY + sy * y - o[0] * hw * t - o[1] * 0.4)
+                rod((*p, b), (*p, up), 0.08, "cable", 4)
+    return None, z0
+
+
 def build_tower():
     top = box_foot(22, 22, 0.6)
     ring = box_foot(25, 25, 2.2)
@@ -2051,7 +2141,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "clocks": build_clocks}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "tilt": build_tilt, "clocks": build_clocks}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})

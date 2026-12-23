@@ -153,6 +153,10 @@ const ANCHORS = [
 	// (Where the retired numbers hang, on a pipe of their own across, the
 	// titles on the first - 0: all of them on the first, then the far side.)
 	"bannersNext",
+	// The far side's pipe's own height, where it isn't up by the catwalk (0: it
+	// is). With one over an end as well: the titles there, the retired numbers
+	// here.
+	"bannersZ",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
@@ -500,6 +504,28 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#a6a6a3",
 		},
 		board: "skirt",
+	},
+	sanantonio: {
+		v: 1,
+		homes: [
+			{ abbrev: "SAS", region: "San Antonio", from: 2003 },
+			// (The random players teams' own.)
+			{ abbrev: "SA", region: "San Antonio", from: 2003 },
+		],
+		colors: {
+			plaster: "#8f8b84",
+			panel: "#c9c7c2",
+			trim: "#8f9396",
+			column: "#b9b5ac",
+			suiteWall: "#a58a66",
+			slab: "#77746f",
+			riserL: "#4f4d4a",
+			concreteL: "#63605c",
+			brick: "#4b3a33",
+			steel: "#26282c",
+			ceiling: "#74767b",
+		},
+		board: "tilt",
 	},
 };
 export const DEFAULT_ARENA = "garden";
