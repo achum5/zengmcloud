@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2058,
+		date: "2026-12-23",
+		text: "Players in 3D games now play by the rules: no more taking the ball back over half court, stepping out of bounds with it, double dribbles, standing in the lane too long or throwing the ball in from on the court. When somebody does break a rule, it's in the play-by-play.",
+	},
+	{
 		n: 2057,
 		date: "2026-12-23",
 		text: "3D arenas: black patches are gone from eight buildings: San Antonio, Toronto, Milwaukee, Oklahoma City, Houston, Minnesota, Indiana and Atlanta. Striped suite floors, black corners and dark ways in are lit the way they should be, and none of them is any heavier to draw on a phone.",

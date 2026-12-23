@@ -20,6 +20,7 @@ import {
 	type HandlerAt,
 } from "./learned/dribbleMoves.ts";
 import { steerAlong } from "./routeSteering.ts";
+import { OVER_HALF, PULLS_UP_FROM, pullUpShort } from "./rules.ts";
 import type { BallSeg, CourtTimeline, Move, Sep, Track } from "./director.ts";
 import {
 	beatClock,
@@ -432,6 +433,9 @@ export const follow = (
 	// Where he was the step before, and how he was going - carried on from
 	// there (not put where the play has him to start with).
 	before?: Sample,
+	// With the ball over half court, or about to be: the baseline he attacks -
+	// he pulls up short of the line (rules.ts).
+	overAt?: (t: number) => number | undefined,
 ): Sample[] => {
 	const out: Sample[] = [];
 	let p: Pt | undefined = before && { x: before.x, y: before.y };
@@ -730,6 +734,13 @@ export const follow = (
 			p = { x: L.x, y: L.y };
 			vx = 0;
 			vy = 0;
+		}
+		const base = overAt?.(t);
+		if (base !== undefined) {
+			const q = { x: p.x, vx };
+			pullUpShort(q, p.x - vx * dt, out.at(-1)?.vx ?? vx, base, dt);
+			p = { x: q.x, y: p.y };
+			vx = q.vx;
 		}
 		out.push({ t, x: p.x, y: p.y, vx, vy });
 	}
@@ -3949,6 +3960,49 @@ export const stepTimeline = <T extends Stepped>(
 	const sharp = spansAt(shots);
 	// Each man stepped after what he wants, over his stretches on the floor
 	// - those of them from `lo` till `hi` (ms), on into `samples`.
+	// When each has the ball over half court in the play - from a second before he
+	// has it, if he keeps it there - and the baseline he attacks (rules.ts).
+	const overHalf = new Map<number, { base: number; spans: Spans }>();
+	for (const tr of men) {
+		const base = rimX(tr.team) < COURT_W / 2 ? 0 : COURT_W;
+		const over = (P: Pt) =>
+			Math.abs(P.x - base) <= OVER_HALF && P.y >= 0 && P.y <= COURT_H;
+		const spans: [number, number][] = [];
+		let has: number | undefined;
+		tl.ball.forEach((s, i) => {
+			if (s.kind !== "hold" || s.pid !== tr.pid) {
+				has = undefined;
+				return;
+			}
+			has ??= s.t0;
+			const after = tl.ball[i + 1];
+			if (after?.kind === "hold" && after.pid === tr.pid) {
+				return;
+			}
+			const a = has;
+			const b = after?.t0 ?? tl.end;
+			const his = tr.moves.filter((m) => m.t0 < b && m.t1 > a);
+			const at = tr.moves.findLast((m) => m.t0 <= a);
+			const u = at ? Math.min(1, (a - at.t0) / Math.max(1, at.t1 - at.t0)) : 0;
+			if (
+				at &&
+				over({
+					x: at.from.x + (at.to.x - at.from.x) * u,
+					y: at.from.y + (at.to.y - at.from.y) * u,
+				}) &&
+				his.every((m) => over(m.to))
+			) {
+				spans.push([a - PULLS_UP_FROM, b]);
+			}
+		});
+		if (spans.length > 0) {
+			overHalf.set(tr.pid, { base, spans: spansAt(spans) });
+		}
+	}
+	const keepsOver = (pid: number, t: number): number | undefined => {
+		const his = overHalf.get(pid);
+		return his?.spans.hit(t, t + 1) ? his.base : undefined;
+	};
 	const stepInto = (
 		tr: (typeof men)[number],
 		want: WantTo,
@@ -3969,6 +4023,9 @@ export const stepTimeline = <T extends Stepped>(
 			}
 		}
 		const his = post.length > 0 ? spansAt([...shots, ...post]) : sharp;
+		const overAt = overHalf.has(tr.pid)
+			? (t: number) => keepsOver(tr.pid, t)
+			: undefined;
 		const begin = beginOf(tr);
 		const end = endOf(tr);
 		tr.shown.forEach(([at, on], k) => {
@@ -4000,6 +4057,7 @@ export const stepTimeline = <T extends Stepped>(
 					seeAt,
 					his,
 					before && a - before.t <= STEP_MS + 1 ? before : undefined,
+					overAt,
 				)) {
 					samples.push(q);
 					stagingTick();
@@ -4527,6 +4585,7 @@ export const stepTimeline = <T extends Stepped>(
 			sharp,
 			ft,
 			live,
+			keepsOver,
 			skipAt,
 			spans: spansAt,
 			offFloor,

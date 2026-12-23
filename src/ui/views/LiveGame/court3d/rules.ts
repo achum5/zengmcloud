@@ -119,3 +119,37 @@ export const overIn = (x: number, v: number): number =>
 	x <= OVER_HALF
 		? 0
 		: Math.ceil((10 * (x - OVER_HALF)) / Math.max(COME_OVER, -v));
+
+// OVER HALF COURT WITH IT, HE PULLS UP SHORT OF THE LINE: from this long (ms)
+// before he has it, he goes at it no faster than he can stop from by OVER_HALF,
+// braking no harder than men do at a line (ft/s/s). A step of his, `dt` s of it
+// from x0, where he was going at v0, held to that. (Well past it already, he was
+// never over.)
+export const PULLS_UP_FROM = 1000;
+const PULL_UP = 20;
+const PULL_UP_MOST = 30;
+const NEVER_OVER = 1.5;
+export const pullUpShort = (
+	p: { x: number; vx: number },
+	x0: number,
+	v0: number,
+	base: number,
+	dt: number,
+): boolean => {
+	const s = base === 0 ? 1 : -1;
+	const on = (p.x - x0) * s;
+	const room = OVER_HALF - (x0 - base) * s;
+	if (on <= 0 || room < -NEVER_OVER) {
+		return false;
+	}
+	const most = Math.max(
+		Math.sqrt(2 * PULL_UP * Math.max(0, room)),
+		v0 * s - PULL_UP_MOST * dt,
+	);
+	if (on <= most * dt) {
+		return false;
+	}
+	p.x = x0 + s * most * dt;
+	p.vx = s * most;
+	return true;
+};

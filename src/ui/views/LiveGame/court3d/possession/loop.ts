@@ -57,6 +57,7 @@ import {
 	goneIn,
 	outOfLane,
 	OVER_HALF,
+	pullUpShort,
 	toLeaveLane,
 	HANDLER_ROOM,
 } from "../rules.ts";
@@ -126,6 +127,9 @@ export type Together<M extends Man> = {
 	sharp: Spans;
 	ft: Spans;
 	live: Spans;
+	// With the ball over half court then, or about to be: the baseline he
+	// attacks (../rules.ts pullUpShort).
+	keepsOver: (pid: number, t: number) => number | undefined;
 	skipAt: (t: number) => readonly [number, number] | undefined;
 	// Spans of time (stepper.ts), and when a man goes off the floor (held,
 	// as his acts are).
@@ -1336,6 +1340,14 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				most: Math.max(g.most ?? 0, OUT_MOST),
 			};
 		};
+		// (About to have it over half court - picked off, or a pass he comes back
+		// for: not carried over the line by the way he comes.)
+		const upShort = (pid: number, t: number, m: Mover, n: Mover) => {
+			const at = x.keepsOver(pid, t);
+			if (at !== undefined) {
+				pullUpShort(n, m.x, m.vx, at, STEP_S);
+			}
+		};
 		const tick = (w: Who, r: Run, t: number, mine: Wanted, S: StepRows) => {
 			const pid = w.tr.pid;
 			const me = x.defending.defender(pid);
@@ -1498,6 +1510,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				handTo?.commit === true &&
 					Math.hypot(handTo.at.x - m.x, handTo.at.y - m.y) < KEEP_NEAR,
 			);
+			upShort(pid, t, m, n);
 			w.m = n;
 			w.mt = t;
 			S.push({ t, x: n.x, y: n.y, vx: n.vx, vy: n.vy });
@@ -1849,6 +1862,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				),
 				m,
 			);
+			upShort(pid, t, m, n);
 			w.m = n;
 			w.mt = t;
 			S.push({ t, x: n.x, y: n.y, vx: n.vx, vy: n.vy });
