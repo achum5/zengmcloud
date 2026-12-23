@@ -792,6 +792,8 @@ const CourtHere = ({
 		gameOver: boxScore?.gameOver,
 		won: boxScore?.won,
 		teams: boxScore?.teams,
+		season: boxScore?.season,
+		nationalTitle: boxScore?.nationalTitle,
 	});
 	// (Whether the starting lineups are called out first - see intro.ts.)
 	const introKind = introKindOf(boxScore?.playoffs);
@@ -1503,6 +1505,8 @@ const CourtHere = ({
 		ownScene,
 		roster,
 		starters: gameNow.starters,
+		title: !!stakes?.onFloor && Math.max(...stakes.won) + 1 >= stakes.toWin,
+		trophy: boxScore?.trophyShape,
 	};
 	const looksSaid = useRef<LooksOf | undefined>(undefined);
 	if (!sameLooks(looksSaid.current, looksNow)) {

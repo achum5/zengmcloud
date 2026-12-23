@@ -6427,6 +6427,7 @@ const updateOptions = async (
 	let realTeamInfo;
 	let realNational;
 	let realTrophy;
+	let realTrophyShapes;
 	let realAllStar;
 	let realLeagueLogos;
 	let realLeagueNames;
@@ -6465,6 +6466,7 @@ const updateOptions = async (
 			realSchoolInfo,
 			realNational,
 			realTrophy,
+			realTrophyShapes,
 			realAllStar,
 			realLeagueLogos,
 			realLeagueNames,
@@ -6523,6 +6525,7 @@ const updateOptions = async (
 	}
 	await attributesStore.put(realNational, "realNational");
 	await attributesStore.put(realTrophy, "realTrophy");
+	await attributesStore.put(realTrophyShapes, "realTrophyShapes");
 	await attributesStore.put(realAllStar, "realAllStar");
 	await attributesStore.put(realLeagueLogos, "realLeagueLogos");
 	await attributesStore.put(realLeagueNames, "realLeagueNames");

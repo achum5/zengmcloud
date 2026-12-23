@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { stillTimeline, type CourtTimeline, type Track } from "./director.ts";
+import { stillTimeline, type Track } from "./director.ts";
 import type { PlayerState } from "./evaluate.ts";
 import {
 	BLINK,
@@ -29,12 +29,8 @@ const man = (anim: AnimName, more: Partial<PlayerState> = {}): PlayerState =>
 		moving: false,
 		...more,
 	}) as PlayerState;
-const face = (
-	st: PlayerState,
-	t = 1000,
-	tl: CourtTimeline | undefined = stillTimeline(),
-	heat = 0,
-) => faceNow(tl, st, t, heat, undefined, 0, { ...FACE_AT_REST });
+const face = (st: PlayerState, t = 1000, heat = 0) =>
+	faceNow(st, t, heat, undefined, 0, { ...FACE_AT_REST });
 
 // (A head standing straight at his place, facing the way he does: his face's
 // middle 6.4 feet up; across, down, out of his face a unit each - see
@@ -93,22 +89,12 @@ describe("his face through the game", () => {
 		expect(Math.max(...opens)).toBeGreaterThan(0.2);
 		expect(Math.min(...opens)).toBeLessThan(0.1);
 	});
-	test("his dunk: a shout let out after it, gone again", () => {
-		const tl: CourtTimeline = {
-			...stillTimeline(),
-			fx: [{ kind: "dunk", t: 1000, pid: 3 }],
-		};
-		expect(face(man("easy"), 1400, tl).jaw).toBeGreaterThan(0.5);
-		expect(face(man("easy"), 2500, tl).jaw).toBe(0);
-		// (Another man's dunk: nothing on his face.)
-		expect(face(man("easy", { pid: 4 }), 1400, tl).jaw).toBe(0);
-	});
 	test("worn out: his mouth open with his breath; rested, shut", () => {
 		const most = (heat: number) =>
 			Math.max(
 				...Array.from(
 					{ length: 60 },
-					(_, k) => face(man("easy"), k * 100, undefined, heat).jaw,
+					(_, k) => face(man("easy"), k * 100, heat).jaw,
 				),
 			);
 		expect(most(0)).toBe(0);

@@ -25,6 +25,9 @@ export type NearRow = {
 const SAME_ROW = 0.5;
 const NEXT_BACK = 6;
 export const NEXT_UP = 3;
+// A row is most of the way along the side: a few seats of a box between two
+// of them (under this much of the longest one's) are none of their own.
+const A_ROW = 0.2;
 // No more of them than this.
 const MOST_ROWS = 12;
 // A row's floor ends this much of the way on to the next one's seats.
@@ -68,12 +71,22 @@ export const nearRowsOf = (
 		}
 	}
 	at.sort((a, b) => a.back - b.back || a.z - b.z);
-	const rows: NearRow[] = [];
+	const across: (NearRow & { seats: number })[] = [];
 	for (const r of at) {
-		const last = rows.at(-1);
+		const last = across.at(-1);
 		if (last && r.back - last.back < SAME_ROW) {
+			last.seats += 1;
+		} else {
+			across.push({ ...r, seats: 1 });
+		}
+	}
+	const longest = Math.max(0, ...across.map((r) => r.seats));
+	const rows: NearRow[] = [];
+	for (const { seats: long, ...r } of across) {
+		if (long < longest * A_ROW) {
 			continue;
 		}
+		const last = rows.at(-1);
 		if (
 			rows.length === MOST_ROWS ||
 			(last && (r.back - last.back > NEXT_BACK || r.z - last.z > NEXT_UP))

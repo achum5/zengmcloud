@@ -150,20 +150,34 @@ const looksOf = (
 		tr.acts.find((a) => a.anim === anim && a.t0 >= horn && a.t0 < end);
 	const star = tl.interview?.pid;
 	const won = on.filter((tr) => tr.team === winner);
+	// (A title: leaping up and down for it, one leap after another - all the
+	// time he is at it.)
+	const joyOf = (tr: Track): Act | undefined => {
+		const one = after(tr, "joyLeap");
+		if (!one) {
+			return after(tr, "celebrate") ?? after(tr, "clap");
+		}
+		const last = tr.acts.findLast((a) => a.anim === "joyLeap" && a.t0 < end)!;
+		return { ...one, t1: Math.max(one.t1, Math.min(last.t1, one.t0 + 6000)) };
+	};
 	const lost = on.filter((tr) => tr.team !== winner);
 
 	// The winners: all over the one of them, or the man of the game by himself.
 	const joys = won
-		.map((tr) => ({ tr, a: after(tr, "celebrate") ?? after(tr, "clap") }))
+		.map((tr) => ({ tr, a: joyOf(tr) }))
 		.filter((j) => j.a !== undefined) as { tr: Track; a: Act }[];
+	const title = joys.some((j) => j.a.anim === "joyLeap");
 	const lead =
-		joys.find((j) => after(j.tr, "flex")) ??
+		// (A title: the man in the middle of them. His flex is one of many
+		// then.)
+		joys.find((j) => title && j.tr.pid === tl.title?.star) ??
+		joys.find((j) => !title && after(j.tr, "flex")) ??
 		joys.find((j) => j.tr.pid === star) ??
 		joys[0];
 	if (lead) {
 		const with_ = joys.filter(
 			(j) =>
-				j.a.anim === "celebrate" &&
+				j.a.anim !== "clap" &&
 				gap(
 					whereIs(tl, j.tr.pid, j.a.t0 + 100),
 					whereIs(tl, lead.tr.pid, lead.a.t1 - 100),
@@ -171,10 +185,15 @@ const looksOf = (
 		);
 		if (with_.length >= 3) {
 			const pids = with_.map((j) => j.tr.pid);
-			const hero = after(lead.tr, "flex");
+			const hero = title ? undefined : after(lead.tr, "flex");
 			looks.push({
 				// (On the hero from the start of it, as they get to him.)
-				t0: hero ? hero.t0 : with_.map((j) => j.a.t0).sort((a, b) => a - b)[1]!,
+				t0: hero
+					? hero.t0
+					: with_.map((j) => j.a.t0).sort((a, b) => a - b)[
+							// (A title: the bench of them there too.)
+							title ? Math.min(4, with_.length - 1) : 1
+						]!,
 				t1: Math.max(lead.a.t1, after(lead.tr, "celebrate")?.t1 ?? lead.a.t1),
 				what: "joy",
 				pids,
@@ -261,6 +280,55 @@ const looksOf = (
 			});
 		}
 	}
+	// The champions' own: two of them in each other's arms; one of them down
+	// with it, on his own.
+	if (title) {
+		for (const tr of won) {
+			for (const a of tr.acts) {
+				if (a.t0 < horn || a.t0 >= end) {
+					continue;
+				}
+				const here = whereIs(tl, tr.pid, a.t0 + 100);
+				if (a.anim === "overcome") {
+					looks.push({
+						t0: a.t0 + 200,
+						t1: a.t1,
+						what: "beaten",
+						pids: [tr.pid],
+						at: () => here,
+						faces: [{ x: 0, y: 1 }],
+						frame: FRAMES.low,
+						want: 7.5,
+					});
+				}
+				if (a.anim !== "embraceMan") {
+					continue;
+				}
+				const mate = won
+					.filter(
+						(o) =>
+							o.pid > tr.pid &&
+							o.acts.some(
+								(b) => b.anim === "embraceMan" && Math.abs(b.t0 - a.t0) < 1,
+							),
+					)
+					.map((o) => ({ o, at: whereIs(tl, o.pid, a.t0 + 100) }))
+					.sort((x, y) => gap(x.at, here) - gap(y.at, here))[0];
+				if (mate && gap(mate.at, here) < 3) {
+					looks.push({
+						t0: a.t0 - HUG_LEAD,
+						t1: a.t1 + HUG_TAIL,
+						what: "hug",
+						pids: [tr.pid, mate.o.pid],
+						at: () => middleOf([here, mate.at]),
+						faces: acrossFrom({ x: mate.at.x - here.x, y: mate.at.y - here.y }),
+						frame: FRAMES.two,
+						want: 7,
+					});
+				}
+			}
+		}
+	}
 	const coaches = coachesMeet(tl);
 	if (coaches) {
 		looks.push({
@@ -286,7 +354,9 @@ export const cutsAfter = (
 ): Cut[] => {
 	// (Up to the handshake line, a college game; the interview; or, neither,
 	// the last look round the building.)
-	const end = tl.line?.t0 ?? tl.interview?.t0 ?? tl.shots?.at(-1)?.t0;
+	// (A title, up to where the picture cuts to the trophy.)
+	const end =
+		tl.line?.t0 ?? tl.title?.t0 ?? tl.interview?.t0 ?? tl.shots?.at(-1)?.t0;
 	if (end === undefined) {
 		return [];
 	}

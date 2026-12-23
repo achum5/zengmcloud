@@ -95,6 +95,7 @@ import {
 	underPalm,
 	turnInto,
 	turnSums,
+	type AnimName,
 	type Body,
 	type Limb,
 	type Pose,
@@ -342,6 +343,8 @@ export const printedOf = (body: Body) =>
 // The team's logo on the front of a warm-up top: its middle up his torso,
 // and the most it may stand tall (in heights) and wide (in half-widths).
 const CREST = { u: 0.64, size: 0.11, maxW: 1.15 };
+// A print all over his chest (see Look.printed): bigger, a little lower.
+const PRINTED = { u: 0.6, size: 0.19, maxW: 1.5 };
 
 // Up his spine from his hips (feet): where his jersey tucks into his shorts,
 // and the tops of his shoulders.
@@ -402,9 +405,13 @@ type Sheet = {
 // Each look's sheets, a size a step: the lettering laid out once, big (see
 // SHEET_BIG), and each sheet shrunk from that.
 const sheets = new WeakMap<
-	Look,
+	object,
 	{
 		big?: PicCanvas;
+		// (Whose body it was laid out for, all of theirs one sheet: how far
+		// round he is, how far up him its top is.)
+		aS?: number;
+		u0?: number;
 		byStep: Map<number, Sheet | null>;
 	}
 >();
@@ -812,13 +819,16 @@ export const bigSheet = (
 	) {
 		return undefined;
 	}
-	let mine = sheets.get(look);
+	const key = look.printed ?? look;
+	let mine = sheets.get(key);
 	if (!mine) {
 		mine = { byStep: new Map() };
-		sheets.set(look, mine);
+		sheets.set(key, mine);
 	}
-	const aS = body.shoulderW * 1.1;
-	const u0 = body.torso + body.H * 0.08;
+	// (One laid out for another, on him: as big on him, its top at his.)
+	mine.aS ??= body.shoulderW * 1.1;
+	mine.u0 ??= body.torso + body.H * 0.08;
+	const { aS, u0 } = mine;
 	const sizeOf = (s: number) => {
 		const ppf = 1.25 ** s;
 		return {
@@ -844,7 +854,7 @@ export const bigSheet = (
 		bigPpf: 1.25 ** SHEET_BIG,
 		bigH: sizeOf(SHEET_BIG).h,
 		aS,
-		u0,
+		u0: body.torso + body.H * 0.08,
 	};
 };
 
@@ -1457,19 +1467,14 @@ const letterSheet = (
 		);
 	}
 	if (crest && crest.width > 0 && crest.height > 0) {
+		const on = look.printed ? PRINTED : CREST;
 		const k = Math.min(
-			(aS * CREST.maxW * ppf) / crest.width,
-			(printed * CREST.size * ppf) / crest.height,
+			(aS * on.maxW * ppf) / crest.width,
+			(printed * on.size * ppf) / crest.height,
 		);
 		const cw = crest.width * k;
 		const ch = crest.height * k;
-		g.drawImage(
-			crest,
-			w / 2 - cw / 2,
-			(u0 - T * CREST.u) * ppf - ch / 2,
-			cw,
-			ch,
-		);
+		g.drawImage(crest, w / 2 - cw / 2, (u0 - T * on.u) * ppf - ch / 2, cw, ch);
 	} else if (!look.kitArt) {
 		text(
 			look.wordmark.toUpperCase(),
@@ -2143,6 +2148,38 @@ const placedGrip = (q: Pose, near: boolean): Grip | undefined => {
 	}
 	return undefined;
 };
+// The acts with his palms turned up to the roof - asking, or lifting - and
+// how far `which` of his hands is turned in one of them at the moment (0 to 1:
+// over as his arms come up for it, back as they go down).
+const PALMS_UP: ReadonlySet<AnimName> = new Set<AnimName>([
+	"protest",
+	"protestShrug",
+	"armsSpread",
+	"crowdUp",
+]);
+const palmsUp = (st: PlayerState, which: "R" | "L"): number => {
+	const as = st.arm?.as;
+	const on =
+		as && (st.arm!.both || st.arm!.hand === which)
+			? PALMS_UP.has(as.anim)
+				? as.phase
+				: undefined
+			: PALMS_UP.has(st.anim)
+				? st.phase
+				: undefined;
+	return on === undefined
+		? 0
+		: Math.min(1, Math.max(0, Math.min(on, 1 - on) / 0.18)) *
+				(as ? st.arm!.w : 1);
+};
+const ACT_GRIP: Partial<Record<AnimName, Grip>> = {
+	flex: "fist",
+	fistLow: "fist",
+	fingerWag: "point",
+	dismiss: "relaxed",
+	protestShrug: "relaxed",
+	clapHard: "flat",
+};
 const gripFor = (
 	st: PlayerState,
 	which: "R" | "L",
@@ -2150,6 +2187,14 @@ const gripFor = (
 	q?: Pose,
 	raised = false,
 ): Grip => {
+	// (With an act's arms, on the move: that act's hands - see evaluate.ts
+	// ArmPose `as`.)
+	const on = st.arm;
+	if (on?.as && on.w > 0.5 && (on.both || on.hand === which)) {
+		return (
+			ACT_GRIP[on.as.anim] ?? (q && placedGrip(q, which === "R")) ?? "open"
+		);
+	}
 	// (What that hand is saying: one arm's, or his other one's with it.)
 	const said = st.arm?.hand === which ? st.arm : st.arm?.other;
 	if (
@@ -3640,6 +3685,28 @@ export const build = (
 			palmN = unit(
 				square(
 					lerpV(palmN, addV(v3(0, 0, 0), chestFwd, -1), Math.min(1, folded)),
+					h,
+				),
+				palmN,
+			);
+		}
+		// What was that? - or up, all of you: his palms to the roof.
+		const up = palmsUp(st, which);
+		if (up > 0) {
+			palmN = unit(square(lerpV(palmN, addV(upV, fwd, 0.25), up), h), palmN);
+		}
+		// A hand of his at his own face, or over his heart (see poses.ts
+		// gestured): its palm onto him - not edge on to him, the way it hangs.
+		const atFace = which === "R" ? q.faceN : q.faceF;
+		const atHeart = which === "R" ? q.heartN : q.heartF;
+		if (atFace > 0 || atHeart > 0) {
+			const onto =
+				atFace > atHeart
+					? subV(sk.head, addV(wrist, h, H * PALM_AT))
+					: cross(subV(sk.chest, sk.pelvis), subV(sk.armL.root, sk.armR.root));
+			palmN = unit(
+				square(
+					lerpV(palmN, unit(onto, fwd), Math.min(1, Math.max(atFace, atHeart))),
 					h,
 				),
 				palmN,
