@@ -2961,7 +2961,33 @@ export const throughJumpers = (
 			if ([Y, E].some((q) => offFloor(q))) {
 				return;
 			}
-			return { T, Y, E, end, p };
+			// Check the exact flight and braking curves before choosing a
+			// drift quantile. A clear takeoff can still lead into a defender.
+			const drift: Move[] = [
+				{
+					t0: off,
+					t1: down,
+					from: { ...T },
+					to: { ...Y },
+					anim: "walk",
+					v0: speed,
+					v1: speed,
+				},
+				{
+					t0: down,
+					t1: end,
+					steady: true,
+					from: { ...Y },
+					to: { ...E },
+					anim: "walk",
+					v0: speed,
+					v1: p,
+				},
+			];
+			if (drift.some(m => !driveStrideClear(tracks, tr, m))) {
+				return;
+			}
+			return { T, E, end, p, drift };
 		};
 		// A provisional stop can cap the approach below the drift draw.
 		// Try the draw, then lower SportVU quantiles when landing space
@@ -3121,7 +3147,7 @@ export const throughJumpers = (
 				}
 			}
 		}
-		const { T, Y, E, end, p } = finish;
+		const { T, E, end, p } = finish;
 		const laid: Move[] = [];
 		if (came) {
 			if (pullUp) {
@@ -3143,27 +3169,7 @@ export const throughJumpers = (
 				v1: vd,
 			});
 		}
-		laid.push(
-			{
-				t0: off,
-				t1: down,
-				from: { ...T },
-				to: { ...Y },
-				anim: "walk",
-				v0: vd,
-				v1: vd,
-			},
-			{
-				t0: down,
-				t1: end,
-				steady: true,
-				from: { ...Y },
-				to: { ...E },
-				anim: "walk",
-				v0: vd,
-				v1: p,
-			},
-		);
+		laid.push(...finish.drift);
 		// (Stood before it where he was, after it where he came to.)
 		const kept: Move[] = [];
 		for (let i = a + 1; i < (nx >= 0 ? nx : moves.length); i++) {

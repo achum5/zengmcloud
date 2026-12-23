@@ -934,6 +934,42 @@ describe("on through the catch", () => {
 		assert.deepEqual(shooter.moves, free.moves);
 	});
 
+	test("a defender in the landing path shortens pull-up drift", () => {
+		// First obstacle intersects flight, second only the landing brake.
+		for (const [x, speed] of [[19, 1.5], [17.7, 3.8]] as const) {
+			const pickup = 1634;
+			const shooter = track(
+				[
+					{ ...run(0, pickup, 38, 22), anim: "dribble" },
+					stand(pickup, 4000, 22),
+				],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+			);
+			shooter.pid = 5;
+			const tracks = new Map([[5, shooter]]);
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 5, style: "dribble" },
+				{ kind: "hold", t0: pickup, pid: 5, style: "hold" },
+				{
+					kind: "fly",
+					t0: 2100,
+					t1: 2950,
+					from: { pid: 5 },
+					to: { x: 5.25, y: 25, z: 10 },
+				},
+			];
+			const defender = track([stand(0, 4000, x)]);
+			defender.pid = 2;
+			defender.team = 1;
+			tracks.set(2, defender);
+			throughPullUps(tracks, ball);
+			assert.strictEqual(throughJumpers(tracks, ball), 1);
+			const air = shooter.moves.find(m => m.t0 === 1830)!;
+			assert.isAtLeast(spotAt(shooter, 2800).x - x, 1.5);
+			assert.strictEqual(air.v0, speed);
+		}
+	});
+
 	test("a provisional stop does not cap drift on a moving pull-up", () => {
 		// Same upper-decile SportVU drift draw on either side of the
 		// last pickup that fits a separate stop before takeoff.
