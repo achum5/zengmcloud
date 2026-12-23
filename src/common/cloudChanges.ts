@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2008,
+		n: 2010,
 		date: "2026-12-23",
 		text: "3D games: players run with their whole body. Their hips tip with every step, the chest stays over the foot they are on, and the shoulders answer the hips, the way real players run. Before, the hips stayed dead level and the chest rocked from side to side.",
+	},
+	{
+		n: 2009,
+		date: "2026-12-23",
+		text: "3D games: the black curtain behind the scorer's table is gone in every arena. The crowd comes right down behind the table, the way it does on TV, and each arena shows its own rows, aisles and tunnels there.",
+	},
+	{
+		n: 2008,
+		date: "2026-12-23",
+		text: "Live scores at the top always sit in their own row under the main bar now, even when only one or two games are on. They no longer squeeze in beside the date and get cut off.",
 	},
 	{
 		n: 2007,
