@@ -4789,17 +4789,26 @@ def bake_lightmap(lm_objs):
         n.image = img
         m.node_tree.nodes.active = n
     scene.cycles.samples = int(os.environ.get("LM_SAMPLES", "128"))
-    scene.render.bake.margin = 2
+    # (No margin of Blender's: each object's is laid down over what those
+    # before it have there, the texels of thin patches a gap away too - the tops
+    # of walls went black by it. The smoothing grows the patches itself. And
+    # below nothing to start with: a texel still so afterwards, right on a
+    # patch's edge, was never lit, and is no part of it.)
+    scene.render.bake.margin = 0
     scene.render.bake.target = "IMAGE_TEXTURES"
+    img.pixels.foreach_set(np.full(LM * LM * 4, -1.0, dtype=np.float32))
     t0 = time.time()
     with bpy.context.temp_override(selected_objects=lm_objs, selected_editable_objects=lm_objs, active_object=lm_objs[0], object=lm_objs[0]):
-        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="IMAGE_TEXTURES", margin=2)
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="IMAGE_TEXTURES", margin=0, use_clear=False)
     print("lightmap baked", round(time.time() - t0, 1), "s")
     a = np.zeros(LM * LM * 4, dtype=np.float32)
     img.pixels.foreach_get(a)
     light = a.reshape(LM, LM, 4)[::-1, :, :3].copy()
     t0 = time.time()
     guides = lm_guides([o.data for o in lm_objs])
+    lit = light.min(axis=2) >= 0
+    print("lightmap texels never lit", int((guides[2] & ~lit).sum()), "of", int(guides[2].sum()))
+    guides = (guides[0], guides[1], guides[2] & lit)
     light = lm_denoise([o.data for o in lm_objs], guides, light)
     print("lightmap smoothed", round(time.time() - t0, 1), "s")
     return light, guides

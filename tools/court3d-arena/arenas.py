@@ -9431,7 +9431,7 @@ FOSTER = {
     "CATWALK_Z": 65.4,
     "LAMP_LONG": 1.5,
     "ROOF_WASH": 1.2,
-    "WASHES": _fos_washes((0.12, 1.0, 0.22), 2400.0),
+    "WASHES": _fos_washes((0.12, 1.0, 0.22), 5000.0),
     "SPEAKERS": [(47.0 + x, 25.0 + s * 25.5, 0.0, s, 66.0, 9) for x in (-52.5, -17.5, 17.5, 52.5) for s in (-1, 1)] + [(47.0 + s * 62.0, 25.0, s, 0.0, 70.0, 10) for s in (-1, 1)] + [(47.0 + s * 4.0, 25.0, s, 0.0, 76.0, 10) for s in (-1, 1)],
     "SPEAKER": {"w": 3.6, "h": 1.0, "d": 1.9, "curl": 46.0},
     "FLOOR_RING": "woodLight",
