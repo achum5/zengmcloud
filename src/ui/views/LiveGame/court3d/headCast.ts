@@ -14,9 +14,11 @@ import {
 	PART3D,
 	PIC_CLOTH,
 	PIC_HAIR,
+	PIC_LIP,
 	PIC_SKIN,
 	type HeadDeep,
 } from "./headGeo.ts";
+import { stubbleAt } from "./stubble.ts";
 
 // HIS HEAD SEEN SMALL, CAST FROM HIS OWN: what is seen of it from every way
 // round - his face, his ears, his hair, his beard - as one skin with one
@@ -323,7 +325,7 @@ const EYE_SKIN = 0.12;
 const PUPIL = 0.32;
 const MAT_SKIN = (PIC_SKIN + PIC_HAIR) / 2;
 const MAT_HAIR = (PIC_HAIR + PIC_CLOTH) / 2;
-const SKIN_SHARE = [0.45, 1.12, 0.45] as const;
+const SKIN_SHARE = [0.45, 1.12, 0.45, 0.02] as const;
 
 const headPaint = (deep: HeadDeep, P: Float32Array): Paint => {
 	const read = reader(deep.pic.w, deep.pic.h, deep.pic.data, 4);
@@ -410,8 +412,11 @@ const headPaint = (deep: HeadDeep, P: Float32Array): Paint => {
 		const behind = back >= 0.5 ? 1 : 0;
 		const round = Math.max(back - behind, 0);
 		read(u2, v2 + 0.5, t);
+		// (His skin, where stubble may be: not his hair, a band, his lips.)
+		let bearded = sm(0.6 * 255, 0.95 * 255, t[3]!);
 		if (front > 0) {
 			read(u, v, t2);
+			bearded += (sm(PIC_LIP, 255, t2[3]!) - bearded) * front;
 			for (let k = 0; k < 4; k++) {
 				t[k] = t[k]! + (t2[k]! - t[k]!) * front;
 			}
@@ -433,13 +438,14 @@ const headPaint = (deep: HeadDeep, P: Float32Array): Paint => {
 				lo > SKIN_SHARE[0] &&
 				hi < SKIN_SHARE[1] &&
 				hi - lo < SKIN_SHARE[2] &&
-				r >= g
+				r >= g - SKIN_SHARE[3]
 					? 1
 					: 0;
 		}
+		let grows = 0;
 		if (t[3]! > MAT_HAIR && hair && scalp) {
 			// (Under his cards his scalp, dark with the roots of them.)
-			const grows = sm(
+			grows = sm(
 				0.03,
 				0.6,
 				scalpAt(
@@ -455,6 +461,16 @@ const headPaint = (deep: HeadDeep, P: Float32Array): Paint => {
 					t[k]! + (under + (skin[k]! * 0.88 - under) * bare - t[k]!) * grows;
 			}
 			isSkin = grows * (1 - bare) > 0.5 ? 0 : isSkin;
+		}
+		// (His stubble: see stubble.ts.)
+		if (deep.stubble && bearded > 0) {
+			const covered =
+				bearded *
+				stubbleAt(deep.stubble, at(0), at(1), at(2), at(4)) *
+				(1 - grows);
+			for (let k = 0; k < 3; k++) {
+				t[k] = t[k]! * (1 - covered * (1 - deep.stubble.left[k]!));
+			}
 		}
 		ink[0] = t[0]!;
 		ink[1] = t[1]!;
