@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1903,
+		date: "2026-12-23",
+		text: "3D games: Oklahoma City plays in its own arena now, the real building level by level: the blue walls and white panels, the open terraces and suites, the upper deck all the way round, and the scoreboard that is one big screen wrapped round four sides. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1902,
 		date: "2026-12-23",
 		text: "3D games: the ball moves on as soon as it does in the NBA. Players were waiting an extra beat before passing, most of all the man who brings it up, for a lane or a screen they had already waited for. Now it leaves his hands on time, and there are fewer possessions where one player holds it for more than six seconds. Results don't change.",
