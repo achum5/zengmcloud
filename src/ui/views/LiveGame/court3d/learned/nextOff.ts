@@ -16,8 +16,21 @@
 // 209,022 tenths of the next catcher's man), 21 more held out fall
 // 10.1/30.7/51.1/70.4/89.6% under the 10/30/50/70/90th percentiles.
 
-// (How hard he is kept to it: HELP_W's.)
-export const NEXT_W = 8;
+// (How hard he is kept to it: over his place off the ball, place.ts, and how
+// deep he is in it, depth.ts, which are what he does whoever it goes to next.
+// Kept to all three alike he had gone 3.4 ft farther off by the throw where
+// they had gone 5.5. And the move he makes is put right to it, by so much at
+// most, ft: nextStep.ts STEP_PUT.)
+export const NEXT_W = 32;
+export const NEXT_PUT = 0.6;
+// (He shoots it off the pass: within so many tenths of the catch. The tracking
+// calls it his .2 s late, and its men were as far off one who let it go 1.4 s
+// after that, 15 ft, as off one who did at 1.)
+export const NEXT_SHOOTS = 15;
+// (Off a pass for the shot he has it this long, and it is this long in the
+// air, tenths: when it is to be thrown, before the ball plan has got to it.)
+export const NEXT_USUAL = 9;
+export const NEXT_AIR = 7;
 // (How much more or less than his draw he may be.)
 export const NEXT_BAND = 0.1;
 // (How much of his draw he keeps from one tenth to the next: NBA ones' went

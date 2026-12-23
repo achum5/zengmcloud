@@ -144,7 +144,9 @@ export const thrownFor = (p: Thrown): Follow => {
 	const over = mix(...IN_OVER, 0.5 * k + 0.5 * p.own) * (0.7 + 0.3 * going);
 	return {
 		arms: p.arms,
-		from: p.release + p.through * 0.5,
+		// (From as it goes, his arms on out after it - half way through that,
+		// they had started down.)
+		from: p.release,
 		full,
 		// (The hand he throws it with last.)
 		shoots: [down, down + over],

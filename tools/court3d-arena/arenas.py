@@ -7660,6 +7660,461 @@ NEW_ORLEANS = {
 ARENAS["neworleans"] = NEW_ORLEANS
 
 
+# SALT LAKE CITY - Delta Center (1991; rebuilt inside for 2025-26 and 2026-27).
+# Its plan (2026-12-23) from its own seat views, every seat's place read off in
+# feet, checked against real photos of September 2026 (one to one: each board's
+# edge and each terrace lands on them). A building made for two floors: steep
+# black stands right down to the court on all four sides, the ends in one run
+# of thirty rows; a corner's way out to the floor under short rows of its own;
+# a ring of suites between two boards; an upper deck round three sides, four
+# terraces stacked over the left end in its place; two long lounges hung over
+# the sides' last rows. No two rings have the same corner: each follows its
+# own line ("plan").
+_UTA_R = 11.0
+_uta_p = lambda x, y: ("P", x, y)  # noqa: E731
+_UTA_FACETS = [(47.37, 36.0), (49.53, 35.62), (51.92, 34.51), (53.94, 32.81), (55.45, 30.66), (56.5, 27.76)]
+
+
+def _uta_line(D, dists):
+    """The plan of a ring: its flats, {the way each faces, in degrees from the
+    side's: how far it is from the middle of the floor}, at D."""
+    n = [(math.sin(math.radians(a)), math.cos(math.radians(a)), c) for a, c in sorted(dists.items())]
+    at_ = []
+    for (ax, ay, a), (bx, by, b) in zip(n, n[1:]):
+        w = ax * by - ay * bx
+        at_.append(((a * by - ay * b) / w, (ax * b - bx * a) / w))
+    (x, y), (nx, ny, _) = at_[0], n[0]
+    at_.insert(0, (0.0, n[0][2]) if nx < 1e-6 else (x - 60.0 * ny, y + 60.0 * nx))
+    (x, y), (nx, ny, _) = at_[-1], n[-1]
+    at_.append((n[-1][2], 0.0) if ny < 1e-6 else (x + 60.0 * ny, y - 60.0 * nx))
+    return {"D": D, "at": [(round(x, 3), round(y, 3)) for x, y in at_]}
+
+
+def _uta_at(plan, *pts):
+    """[(D, station), ...] of points on the plan, each as far out as it is by
+    that line."""
+    out, line = [], []
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        n = max(1, round(math.dist((x0, y0), (x1, y1)) / 6.0))
+        line += [(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(n)]
+    for x, y in [*line, pts[-1]]:
+        d = max(((py - qy) * (x - px) + (qx - px) * (y - py)) / math.hypot(qx - px, qy - py) for (px, py), (qx, qy) in zip(plan["at"], plan["at"][1:]))
+        out.append((plan["D"] + d, ("P", x, y)))
+    return out
+
+
+# (Out along a line from a point on it, at that x.)
+_uta_on = lambda a, b, x: (x, a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]))  # noqa: E731
+_UTA_L, _UTA_Rt = ("nl", "fl"), ("fr", "nr")
+_UTA_MATS = ("treadL", "riserL", "concreteL")
+_UTA_SIDE = _uta_line(18.94, {0: 43.94, 5: 48.44, 15: 56.8, 25: 63.9})
+_UTA_CORNER = _uta_line(42.45, {25: 82.85, 45: 95.55})
+_UTA_FRONT = _uta_line(11.4, {80: 70.0, 90: 56.9})
+_UTA_END = _uta_line(66.4, {60: 111.85, 75: 114.1, 90: 111.9})
+# Where the stands meet: the ends' and the corners' along one stair, the
+# corners' and the sides' along another.
+_UTA_E = ((89.7, 47.3), (118.1, 69.5))
+_UTA_S = [(71.5, 62.0), (80.5, 83.5), (84.0, 90.9), (91.6, 105.3), (94.6, 111.0)]
+_uta_end_edge = [_uta_on(*_UTA_E, 72.0), _UTA_E[0], _UTA_E[1], _uta_on(*_UTA_E, 130.0)]
+_UTA_AISLES = (S(17.5), S(52.9))
+_UTA_RISE_SIDE = [(1, 0.68), (2, 0.72), (4, 0.79), (5, 0.92), (6, 1.04), (7, 1.17), (9, 1.21), (12, 1.25), (14, 1.29), (20, 1.33)]
+_UTA_RISE_END = [(1, 0.8), (16, 0.93), (19, 1.0), (21, 1.04), (23, 1.09), (25, 1.17), (27, 1.27), (28, 1.4), (29, 1.5), (30, 1.8)]
+_uta_z = lambda z0, rises, n: z0 + sum([h for r0, h in rises if r0 <= r][-1] for r in range(1, n + 1))  # noqa: E731
+
+
+def _uta_low():
+    out = [
+        # Two rows on the floor along each side, then the stand.
+        {
+            "span": ("side", _uta_p(56.6, 38.0)), "front": 11.25, "rd": 2.67, "rows": 2, "z0": 0.96, "rise": (0.69, 0.0), "seatW": 1.6, "kind": "lower", "wall": "black", "mats": _UTA_MATS,
+            "aisles": [*_UTA_AISLES, S(0), S(35.3)], "handrails": False, "ends": [(0.0, "black", 0.0)],
+        },
+        {
+            "span": ("side", _uta_p(57.0, 45.0)), "plan": _UTA_SIDE, "front": 18.94, "rd": 2.738, "rows": 26, "z0": 3.03, "rises": _UTA_RISE_SIDE, "seatW": 1.67, "kind": "lower", "wall": "black", "mats": _UTA_MATS,
+            "edge": _uta_at(_UTA_SIDE, (61.4, 44.1), (65.8, 50.7), (70.0, 60.2), (74.7, 76.7), (80.4, 83.5), (84.0, 90.9), (91.6, 105.3)), "ends": [(0.0, "black", 0.1)],
+            "short": [(("side", S(14.8)), 23)],
+            "kinds": [(("corner", ("S", 55.0, 42.2), _uta_p(74.5, 66.0)), 8, 8, "none")],
+            "aisles": [{"at": s, "rows": r} for s in _UTA_AISLES for r in ((0, 13), (20, 26))],
+            "accent": "panel", "wayMat": "panel",
+            "ways": [
+                {"at": [S(0), S(35.3)], "w": 4.4, "rows": (0, 6), "foot": 1.65, "door": 5.6, "sign": 1.0, "signMat": "black", "h0": 0.4, "lip": 0.4, "endMat": "black", "accent": "black", "wayMat": "black", "stairs": (), "exit": False},
+                {"at": list(_UTA_AISLES), "w": 5.4, "rows": (13, 20), "door": 7.4, "sign": 1.4, "signMat": "panel", "h0": 0.9, "lip": 1.2, "endMat": "tunnelWall", "stairs": (-1, 1), "stairW": 3.1, "exit": False},
+            ],
+        },
+    ]
+    a = (73.4, 62.2), (89.1, 93.4)
+    b = (92.0, 44.4), (120.4, 66.6)
+    for side, rows in (("l", 15), ("r", 17)):
+        qs = _UTA_L if side == "l" else _UTA_Rt
+        # The corners' own, over the way out to the floor.
+        e = [*_uta_at(_UTA_CORNER, *_UTA_S)]
+        w = [*_uta_at(_UTA_CORNER, _uta_on(*_UTA_E, 84.0), _UTA_E[0], _UTA_E[1], _uta_on(*_UTA_E, 130.0))]
+        ds = [42.45 + 2.75 * i for i in range(0, rows + 1, 3)] + [42.45 + 2.75 * rows]
+        out.append({
+            "span": ("corner", _uta_p(75.0, 66.0), _uta_p(92.0, 49.0), *qs), "plan": _UTA_CORNER, "front": 42.45, "rd": 2.75, "rows": rows, "z0": 11.39, "rises": [(1, 0.88), (5, 0.98), (7, 1.11), (9, 1.37), (11, 1.46), (13, 1.56), (15, 1.68)],
+            "edge": [(d, _uta_mid(e, d), _uta_mid(w, d)) for d in ds], "ends": [(0.0, "black", 0.1)],
+            "late": [(("corner", _uta_p(70.0, 66.0), _uta_p(82.6, 54.6), *qs), 1)],
+            "seatW": 1.67, "kind": "lower", "wall": "black", "mats": _UTA_MATS, "aisles": [{"line": list(a), "w": 5.4}], "pad": 0.5,
+        })
+        # The ends': thirty rows in one run (two more at the right), the first
+        # seven straight across.
+        n = 30 if side == "l" else 32
+        sd = "left" if side == "l" else "right"
+        out.append({
+            "span": ("end", _uta_p(60.0, 33.2), sd), "plan": _UTA_FRONT, "front": 11.4, "rd": 2.75, "rows": 7, "z0": 0.05, "rises": [(1, 0.8)], "on": 5.65,
+            "edge": _uta_at(_UTA_FRONT, (57.0, 33.2), (70.5, 33.2), (70.8, 24.4), (73.3, 24.4), (73.6, 17.6), (76.2, 17.6)), "ends": [(0.0, "black", 0.1)],
+            "seatW": 1.55, "kind": "lower", "wall": "black", "mats": _UTA_MATS, "aisles": [{"at": E(0), "w": 4.3}], "handrails": False,
+        })
+        out.append({
+            "span": ("end", _uta_p(76.0, 34.0), sd), "plan": _UTA_END, "front": 30.65, "rd": 2.75, "rows": n - 7, "z0": 5.65, "rises": [(max(1, a_ - 7), h) for a_, h in _UTA_RISE_END],
+            "edge": _uta_at(_UTA_END, *_uta_end_edge), "ends": [(0.0, "black", 0.1)],
+            "seatW": 1.55, "kind": "lower", "wall": "black", "mats": _UTA_MATS,
+            "aisles": [{"at": E(0), "w": 4.3}, {"line": [(98.3, 24.5), (138.2, 29.0)], "rows": (9, n - 7), "w": 4.6}, {"line": [_uta_on(*b, 76.0), b[1]], "rows": (0, n - 7), "w": 7.0}],
+        })
+    return out
+
+
+def _uta_mid(ln, d):
+    # The point of a line of [(D, ("P", x, y)), ...] at D.
+    for (a, (_, x0, y0)), (b, (_, x1, y1)) in zip(ln, ln[1:]):
+        if d <= b or (b, (_, x1, y1)) == ln[-1]:
+            f = (d - a) / (b - a)
+            return ("P", x0 + (x1 - x0) * f, y0 + (y1 - y0) * f)
+
+
+# The suites' ring and the board along its front, left and right.
+_UTA_SUITE = {
+    "l": {"D": 86.4, "at": [(0.0, 111.4), (58.0, 111.4), (81.0, 106.9), (106.0, 95.3), (126.5, 75.2), (136.5, 55.5), (138.8, 42.0), (138.8, 0.0)]},
+    "r": {"D": 86.4, "at": [(0.0, 111.4), (58.0, 111.4), (81.0, 106.7), (93.5, 101.0), (113.5, 84.0), (121.6, 72.5), (129.0, 54.0), (131.9, 34.0), (131.9, 0.0)]},
+}
+_UTA_HALF = {"l": ("from", "nl", S(0), "fl", S(0)), "r": ("from", "fr", S(0), "nr", S(0))}
+
+
+def _uta_suites():
+    decks, rooms, strips = [], [], []
+    for s in ("l", "r"):
+        pl, sp = _UTA_SUITE[s], _UTA_HALF[s]
+        qs = _UTA_L if s == "l" else _UTA_Rt
+        stairs_ = [S(18.3), S(36.3), S(54.3), _uta_p(67.8, 110.3), _uta_p(80.8, 106.8), _uta_p(94.0, 101.6), *((_uta_p(106.0, 95.3), _uta_p(117.0, 85.5), _uta_p(126.5, 75.2)) if s == "l" else (_uta_p(104.0, 92.3), _uta_p(113.5, 84.0), _uta_p(121.6, 72.5)))]
+        decks.append({"span": sp, "plan": pl, "front": 84.8, "rd": 2.7, "rows": 3, "z0": 41.0, "rise": (1.55, 0.0), "seatW": 1.9, "kind": "third", "wall": "black", "foot": 40.2, "mats": ("slab", "slab", "slab"), "handrails": False, "aisles": [{"at": x, "only": qs, "w": 2.6} for x in stairs_]})
+        rooms += [
+            {"span": ("from", qs[0], S(0), qs[0], _uta_p(126.5, 75.2)) if s == "l" else ("from", qs[0], S(0), qs[0], _uta_p(121.6, 72.5)), "plan": pl, "D": (92.9, 110.0), "z": (44.2, 50.4), "every": 18.0, "rows": 0, "mats": ("suiteWall", "woodDark", "mullion"), "postW": 0.6, "lights": 3, "lit": 6.0},
+            {"span": ("from", qs[1], _uta_p(126.5, 75.2), qs[1], S(0)) if s == "l" else ("from", qs[1], _uta_p(121.6, 72.5), qs[1], S(0)), "plan": pl, "D": (92.9, 110.0), "z": (44.2, 50.4), "every": 18.0, "rows": 0, "mats": ("suiteWall", "woodDark", "mullion"), "postW": 0.6, "lights": 3, "lit": 6.0},
+            {"span": ("end", _uta_p(126.5, 75.2) if s == "l" else _uta_p(121.6, 72.5), "left" if s == "l" else "right"), "plan": pl, "D": (92.9, 116.0), "z": (44.2, 50.4), "every": 24.0, "rows": 0, "mats": ("suiteWall", "suiteWall", "mullion"), "postW": 0.8, "lights": 4, "lamps": 2, "lit": 6.0},
+        ]
+        strips += [
+            {"span": sp, "plan": pl, "mat": "black", "pts": [(112.0, 40.15), (83.5, 40.15), (83.3, 40.15)]},
+            {"span": sp, "plan": pl, "mat": "fascia", "pts": [(83.3, 42.65), (83.5, 42.65), (83.5, 41.0), (84.8, 41.0)]},
+        ]
+        end = _uta_p(126.5, 75.2) if s == "l" else None
+        if end:
+            # (Round the left end only a line of light.)
+            for a, b, q in ((S(0), end, "nl"), (end, S(0), "fl")):
+                strips.append({"span": ("from", q, a, q, b), "plan": pl, "mat": "ribbon", "pts": [(83.3, 40.15), (83.3, 42.65)]})
+            strips += [
+                {"span": ("end", end, "left"), "plan": pl, "mat": "fascia", "pts": [(83.3, 40.5), (83.3, 42.65)]},
+                {"span": ("end", end, "left"), "plan": pl, "mat": "glowWhite", "pts": [(83.3, 40.15), (83.3, 40.5)]},
+            ]
+        else:
+            strips.append({"span": sp, "plan": pl, "mat": "ribbon", "pts": [(83.3, 40.15), (83.3, 42.65)]})
+    return decks, rooms, strips
+
+
+# The upper deck: its lines at row 8's seats; its aisles between two points.
+_UTA_UP = {
+    "r": _uta_line(105.3, {0: 130.3, 10: 137.6, 25: 149.7, 40: 156.1, 55: 160.0, 70: 157.8, 85: 153.2, 90: 150.85}),
+    "l": _uta_line(105.3, {0: 130.3, 5: 134.0, 15: 142.6, 25: 154.8, 45: 172.7}),
+}
+# (Beside the terraces it ends at their wall.)
+_UTA_FLANK = ((142.5, 60.5), (164.7, 97.5))
+_UTA_UP_RISE = [(1, 1.9), (9, 1.93)]
+_uta_up = lambda r: (84.83 + 2.7 * r, 51.3 + 1.915 * (r - 1))  # noqa: E731  (the back of row r, its tread)
+_UTA_UP_AISLES = {
+    "r": [((87.1, 124.2), (96.4, 152.2)), ((102.4, 117.2), (118.6, 145.2)), ((128.1, 95.6), (152.9, 116.4)), ((137.6, 81.8), (165.8, 98.1)), ((149.0, 50.5), (178.5, 55.5))],
+    "l": [((88.0, 127.0), (94.8, 150.2)), ((125.9, 115.2), (131.7, 127.2))],
+}
+
+
+def _uta_upper():
+    decks, strips = [], []
+    al = [S(9.15), S(33.8), S(54.4)]
+    base_ = {"front": 84.83, "rd": 2.7, "z0": 51.3, "rises": _UTA_UP_RISE, "seatW": 1.66, "kind": "upper", "foot": 50.7, "wall": "black", "mats": _UTA_MATS, "accent": "slab", "wayMat": "slab"}
+    way = {"rows": (2, 7), "door": 7.0, "sign": 1.8, "signMat": "panel", "lip": 1.0, "h0": 1.6, "hb": 0.9, "endMat": "tunnelWall", "exit": False}
+    a9 = lambda s, i: _uta_p(*_UTA_UP_AISLES[s][i][1])  # noqa: E731
+    lines = lambda s: [{"line": list(p), "rows": (7, 21)} for p in _UTA_UP_AISLES[s]]  # noqa: E731
+    decks.append({
+        # (The two meet in the middle of a section, where the line's the same.)
+        **base_, "span": ("from", "fl", S(22.0), "nl", S(22.0)), "plan": _UTA_UP["r"], "rows": 21,
+        "short": [(("side", S(54.4)), 17), (("corner", S(54.4), a9("r", 0), *_UTA_Rt), 19), (("corner", a9("r", 1), a9("r", 3), *_UTA_Rt), 20), (("end", a9("r", 4), "right"), 19)],
+        "aisles": [*({"at": s, "rows": (7, 21)} for s in al), {"at": E(9.15), "rows": (7, 21)}, {"at": E(33.8), "rows": (7, 21)}, *lines("r"), *({"at": s, "rows": (0, 2)} for s in (S(0), S(45.5), _uta_p(86.5, 105.5), _uta_p(118.8, 79.0), _uta_p(131.5, 40.6), E(0)))],
+        "ways": [{**way, "at": [S(0), S(43.7), E(0)], "w": 12.4, "stairs": (-1, 1), "stairW": 5.0}, *({**way, "at": [_uta_p(x, y)], "face": f, "w": 11.0, "stairs": (-1, 1), "stairW": 4.4} for x, y, f in ((91.5, 113.6, 25.0), (126.5, 84.2, 55.0), (142.0, 41.5, 85.0)))],
+    })
+    e = _uta_at(_UTA_UP["l"], _UTA_FLANK[0], _uta_on(*_UTA_FLANK, 150.0), _UTA_FLANK[1], _uta_on(*_UTA_FLANK, 176.0))
+    decks.append({
+        **base_, "span": ("corner", S(22.0), _uta_p(150.0, 74.0), *_UTA_L), "plan": _UTA_UP["l"], "rows": 19, "edge": [(d, S(22.0), p) for d, p in e],
+        "short": [(("side", S(54.4)), 17), (("corner", a9("l", 1), _uta_p(178.0, 110.0)), 14)],
+        "aisles": [*({"at": s, "rows": (7, 19)} for s in al[1:]), *lines("l"), *({"at": s, "rows": (0, 2)} for s in (S(45.5), _uta_p(86.0, 107.5), _uta_p(118.0, 98.5)))],
+        "ways": [{**way, "at": [S(43.7)], "w": 12.4, "stairs": (-1, 1), "stairW": 5.0}, *({**way, "at": [_uta_p(x, y)], "face": f, "w": 5.0, "stairs": (-1, 1), "stairW": 3.6} for x, y, f in ((89.7, 118.6, 13.0), (122.5, 107.0, 29.0)))],
+    })
+    # The board along its front, the slab's edge over it.
+    for sp, pl in ((("from", "fl", S(22.0), "nl", S(22.0)), _UTA_UP["r"]), (("corner", S(22.0), _uta_p(142.0, 61.5), *_UTA_L), _UTA_UP["l"])):
+        strips += [
+            {"span": sp, "plan": pl, "mat": "black", "pts": [(96.0, 50.75), (83.2, 50.75), (83.0, 50.75)]},
+            {"span": sp, "plan": pl, "mat": "ribbon", "pts": [(83.0, 50.75), (83.0, 53.3)]},
+            {"span": sp, "plan": pl, "mat": "fascia", "pts": [(83.0, 53.3), (83.6, 53.3), (83.6, 51.3), (84.83, 51.3)]},
+        ]
+    return decks, [], strips
+
+
+def _uta_backs():
+    """What is behind each deck's last row."""
+    decks, rooms, strips = [], [], []
+    for s in ("l", "r"):
+        qs = _UTA_L if s == "l" else _UTA_Rt
+        pl, sd = _UTA_SUITE[s], "left" if s == "l" else "right"
+        # The sides': a walk, a wall of brown wood under the suites.
+        sp = ("corner", S(0), _uta_p(93.5, 103.0), *qs)
+        strips += [
+            {"span": sp, "plan": pl, "mat": "slab", "pts": [(88.6, 32.0), (92.0, 32.0)]},
+            {"span": sp, "plan": pl, "mat": "woodDark", "pts": [(92.0, 32.0), (92.0, 40.15)]},
+        ]
+        # (Behind the middle section, short of the others: the cameras'.)
+        cam = ("corner", S(0), S(14.8), *qs)
+        strips += [
+            {"span": cam, "plan": _UTA_SIDE, "mat": "black", "pts": [(81.9, 28.0), (81.9, 31.9), (82.5, 31.9), (82.5, 30.0)]},
+            {"span": cam, "plan": _UTA_SIDE, "mat": "slab", "pts": [(82.5, 30.0), (91.0, 30.0)]},
+            {"span": cam, "plan": _UTA_SIDE, "mat": "glass", "pts": [(82.2, 31.9), (82.2, 35.2)]},
+        ]
+        # The corners': a platform for wheelchairs, open to the walk behind.
+        d, z = (83.7, 28.11) if s == "l" else (89.2, 31.47)
+        sp = ("corner", _uta_p(95.0, 100.0), _uta_p(122.0, 73.0), *qs)
+        strips += [
+            {"span": sp, "plan": _UTA_CORNER, "mat": "panel", "pts": [(d, z - 1.7), (d, z + 0.5), (d + 0.4, z + 0.5), (d + 0.4, z)], "rail": 2.6, "railMat": "alum"},
+            {"span": sp, "plan": _UTA_CORNER, "mat": "slab", "pts": [(d + 0.4, z), (108.0, z)]},
+            {"span": sp, "plan": _UTA_CORNER, "mat": "tunnelWall", "pts": [(108.0, z), (108.0, 40.15)]},
+        ]
+        # The ends': a pale wall, glass on it, the walk behind.
+        d, z = (93.9, 27.6) if s == "l" else (99.4, 31.3)
+        sp = ("end", _uta_p(*_uta_on(*_UTA_E, 121.0)), sd)
+        strips += [
+            {"span": sp, "plan": _UTA_END, "mat": "panel", "pts": [(d, z), (d, z + 4.4), (d + 0.7, z + 4.4), (d + 0.7, z + 1.0)]},
+            {"span": sp, "plan": _UTA_END, "mat": "glass", "pts": [(d + 0.3, z + 4.4), (d + 0.3, z + 7.8 if s == "l" else z + 6.4)]},
+        ]
+        rooms.append({"span": sp, "plan": _UTA_END, "D": (d + 0.7, 121.0), "z": (z + 1.0, 39.9), "every": 25.0, "rows": 0, "mats": ("tunnelWall", "tunnelWall", "column"), "postW": 1.2, "lights": 4, "lit": 2.5, "counter": False, "floor": "slab"})
+    return decks, rooms, strips
+
+
+def _uta_top():
+    """Over the upper deck: the lounges hung over the sides' last rows, the
+    walk behind the right end's, the floor over the left corners'."""
+    decks, rooms, strips = [], [], []
+    ur, ul = _UTA_UP["r"], _UTA_UP["l"]
+    side = ("side", S(54.4))
+    corner = [(("corner", S(54.4), _uta_p(94.2, 151.5), *_UTA_Rt), ur), (("corner", S(54.4), _uta_p(93.6, 149.5), *_UTA_L), ul)]
+    dk, wl = ("slab", "slab", "slab"), {"rows": 0, "mats": ("plaster", "woodLight", "plaster"), "postW": 1.2, "lights": 3, "lit": 6.0, "floor": "slab"}
+    for sp, pl, d, z in ((side, ur, 130.73, 80.0), *((sp, pl, 136.13, 83.8) for sp, pl in corner)):
+        # A lounge at the top of the sides.
+        strips += [
+            {"span": sp, "plan": pl, "mat": "panel", "pts": [(d, z), (d, 88.0), (d + 0.4, 88.0)], "ends": "panel", "endPts": [(d, z), (155.0, z), (155.0, 87.9), (d, 87.9)], "rail": 2.4, "railMat": "alum"},
+            {"span": sp, "plan": pl, "mat": "slab", "pts": [(d + 0.4, 87.75), (143.0, 87.75)]},
+        ]
+        decks.append({"span": sp, "plan": pl, "front": d + 2.6, "rows": 1, "rd": 3.0, "z0": 87.76, "rise": (0.0, 0.0), "seatW": 2.4, "kind": "third", "wall": None, "mats": dk, "handrails": False})
+        rooms.append({"span": sp, "plan": pl, "D": (143.0, 155.0), "z": (87.75, 97.4), "every": 17.0, **wl})
+    # The one hung over it: its white front, two rows, its rooms.
+    sky = {"D": 123.3, "at": [(0.0, 148.3), (84.0, 148.3), (108.0, 143.0)]}
+    sp = ("side", _uta_p(101.0, 144.6))
+    strips += [
+        {"span": sp, "plan": sky, "mat": "cream", "pts": [(142.0, 97.6), (131.0, 97.6), (130.4, 98.3), (124.2, 99.6), (123.3, 100.2), (123.3, 103.2), (123.7, 103.2), (123.7, 101.85)], "ends": "cream"},
+        {"span": sp, "plan": sky, "mat": "slab", "pts": [(123.7, 101.85), (133.0, 101.85)]},
+    ]
+    decks.append({"span": sp, "plan": sky, "front": 123.75, "rows": 2, "rd": 2.8, "z0": 101.9, "rise": (0.9, 0.0), "seatW": 2.0, "kind": "third", "wall": "slab", "foot": 101.85, "mats": dk, "handrails": False})
+    rooms.append({"span": sp, "plan": sky, "D": (131.5, 146.0), "z": (102.8, 111.4), "every": 16.9, "rows": 0, "mats": ("cream", "woodLight", "cream"), "postW": 1.4, "lights": 3, "lit": 5.0, "floor": "slab"})
+    strips.append({"span": sp, "plan": sky, "mat": "plaster", "pts": [(131.5, 111.4), (131.5, 114.5), (146.0, 114.5)]})
+    # Round the right end: a low wall, the walk, the wall behind it.
+    a9 = lambda i: _uta_p(*_UTA_UP_AISLES["r"][i][1])  # noqa: E731
+    for sp, r in ((("corner", a9(0), a9(1), *_UTA_Rt), 21), (("corner", a9(1), a9(3), *_UTA_Rt), 20), (("corner", a9(3), a9(4), *_UTA_Rt), 21), (("end", a9(4), "right"), 19)):
+        d, z = _uta_up(r)
+        strips += [
+            {"span": sp, "plan": ur, "mat": "panel", "pts": [(d, z - 1.0), (d, z + 3.4), (d + 0.6, z + 3.4), (d + 0.6, z)]},
+            {"span": sp, "plan": ur, "mat": "slab", "pts": [(d + 0.6, z), (158.0, z)]},
+            {"span": sp, "plan": ur, "mat": "tunnelWall", "pts": [(158.0, z), (158.0, 100.4), (146.0, 100.4)]},
+            {"span": sp, "plan": ur, "mat": "plaster", "pts": [(146.0, 100.4), (146.0, 112.5)]},
+            {"span": sp, "plan": ur, "mat": "black", "pts": [(146.0, 112.5), (150.0, 130.0)]},
+        ]
+    # The left corners': the top terrace carried on round behind them.
+    top = {"D": 140.0, "at": [(20.0, 176.0), (74.0, 161.8), (124.0, 148.2), (139.0, 137.8), (158.4, 118.6), (170.0, 102.0), (190.0, 73.0)]}
+    sp = ("corner", _uta_p(77.0, 158.0), _uta_p(166.5, 101.0), *_UTA_L)
+    strips += [
+        {"span": sp, "plan": top, "mat": "plaster", "pts": [(134.4, 70.0), (134.4, 86.3)]},
+        {"span": ("corner", _uta_p(76.4, 158.2), _uta_p(166.9, 100.5), *_UTA_L), "plan": top, "mat": "black", "pts": [(134.6, 86.3), (160.0, 86.3)], "ends": "plaster", "endPts": [(134.4, 86.3), (160.0, 86.3), (160.0, 101.0), (144.2, 101.0), (144.2, 91.9), (138.4, 90.4), (138.4, 88.6), (134.4, 88.6)]},
+        {"span": sp, "plan": top, "mat": "fascia", "pts": [(134.4, 86.3), (134.2, 86.3), (134.2, 88.2)]},
+        {"span": sp, "plan": top, "mat": "glowWhite", "pts": [(134.2, 88.2), (134.2, 88.55)]},
+        {"span": sp, "plan": top, "mat": "slab", "pts": [(134.2, 88.55), (138.4, 88.55)]},
+        {"span": sp, "plan": top, "mat": "glass", "pts": [(134.4, 88.55), (134.4, 92.0)]},
+        {"span": sp, "plan": top, "mat": "plaster", "pts": [(145.0, 101.0), (143.0, 101.0), (143.0, 112.5)]},
+        {"span": sp, "plan": top, "mat": "black", "pts": [(143.0, 112.5), (147.0, 130.0)]},
+    ]
+    decks.append({"span": sp, "plan": top, "front": 138.4, "rows": 2, "rd": 2.8, "z0": 90.3, "rise": (1.4, 0.0), "seatW": 1.8, "kind": "third", "wall": "slab", "foot": 88.5, "mats": dk, "handrails": False})
+    rooms.append({"span": sp, "plan": top, "D": (144.0, 160.0), "z": (91.7, 101.0), "every": 20.0, "rows": 0, "mats": ("plaster", "plaster", "column"), "postW": 1.4, "lights": 3, "lit": 5.0, "floor": "slab"})
+    return decks, rooms, strips
+
+
+def _uta_terraces():
+    """The left end's four terraces, one over the other in the upper deck's
+    place: each a black edge with a line of light on it, two rows (the first
+    has two more behind a step), rooms behind."""
+    decks, rooms, strips = [], [], []
+    (ax, ay), (bx, by) = _UTA_FLANK
+    dk = ("slab", "slab", "slab")
+
+    def level(x0, yb):
+        pl = {"D": x0 - 45.5, "at": [(x0 - 17.5, yb + 57.3), (x0, yb), (x0, 0.0)]}
+
+        def end(off):
+            # Where that line, so far out, meets the wall beside the terraces.
+            nx, ny = 0.9564, 0.292
+            c = nx * x0 + ny * yb + off
+            f = (c - nx * ax - ny * ay) / (nx * (bx - ax) + ny * (by - ay))
+            return _uta_p(ax + (bx - ax) * f, ay + (by - ay) * f)
+
+        return pl, x0 - 45.5, end
+
+    for i, (x0, yb, z, r1, z1, dz, back, roof) in enumerate((
+        (146.0, 50.0, 52.05, 148.3, 52.1, 2.0, 159.0, 65.7),
+        (157.6, 51.5, 67.85, 160.3, 68.2, 2.0, 180.0, 75.6),
+        (164.0, 54.5, 77.75, 166.8, 78.15, 1.95, 186.0, 86.4),
+        (172.3, 54.0, 88.55, 174.2, 88.9, 2.6, 194.0, 104.0),
+    )):
+        pl, D, end = level(x0, yb)
+        at_ = lambda off: ("end", end(off), "left")  # noqa: E731, B023
+        f = r1 - 1.6 - x0
+        zb = z1 + dz
+        strips += [
+            {"span": at_(0.4), "plan": pl, "mat": "plaster", "pts": [(D + 16.0, z - 2.2), (D + 0.4, z - 2.2)], "spots": 8.0},
+            {"span": at_(0.0), "plan": pl, "mat": "fascia", "pts": [(D + 0.4, z - 2.2), (D, z - 2.2), (D, z - 0.35)]},
+            {"span": at_(0.0), "plan": pl, "mat": "glowWhite", "pts": [(D, z - 0.35), (D, z)]},
+            {"span": at_(0.4), "plan": pl, "mat": "slab", "pts": [(D, z), (D + f + 0.1, z)]},
+            {"span": at_(0.1), "plan": pl, "mat": "glass", "pts": [(D + 0.2, z), (D + 0.2, z + 3.0)]},
+        ]
+        decks.append({"span": at_(4.0), "plan": pl, "front": D + f, "rows": 2, "rd": 2.9, "z0": z1, "rise": (dz, 0.0), "seatW": 1.75, "kind": "third", "wall": "slab", "foot": z - 0.5, "mats": dk, "handrails": False, "aisles": [{"at": E(0), "w": 4.4}, {"at": E(42.5), "w": 4.0}, *([{"at": E(22.0), "w": 4.0}] if i else [])]})
+        d = D + f + 5.8
+        if not i:
+            # (A step up to two more rows, a wall behind them.)
+            strips.append({"span": at_(8.0), "plan": pl, "mat": "plaster", "pts": [(d, zb), (d, 59.0)]})
+            decks.append({"span": ("end", E(38.0), "left"), "plan": pl, "front": d, "rows": 2, "rd": 2.8, "z0": 59.0, "rise": (1.9, 0.0), "seatW": 1.75, "kind": "third", "wall": None, "mats": dk, "handrails": False, "aisles": [{"at": E(0), "w": 13.0}]})
+            strips += [
+                {"span": at_(8.0), "plan": pl, "mat": "slab", "pts": [(d, 58.98), (D + 14.0, 58.98)]},
+                {"span": at_(12.0), "plan": pl, "mat": "plaster", "pts": [(D + 14.0, 58.98), (D + 14.0, 66.0)]},
+            ]
+            continue
+        rooms.append({"span": at_(5.5), "plan": pl, "D": (d, back - 45.5), "z": (zb, roof), "every": 21.0, "rows": 0, "mats": ("plaster", "plaster", "column"), "postW": 1.5, "lights": 4, "lit": 5.0, "floor": "slab", "counter": i < 3})
+        if i == 3:
+            strips += [
+                {"span": at_(12.0), "plan": pl, "mat": "plaster", "pts": [(d, roof), (d, 107.0)]},
+                # (Its windows, dark at night.)
+                {"span": at_(12.0), "plan": pl, "mat": "tunnelWall", "pts": [(d, 107.0), (d, 112.0)]},
+                {"span": at_(12.0), "plan": pl, "mat": "black", "pts": [(d, 112.0), (d + 6.0, 130.0)]},
+            ]
+    return decks, rooms, strips
+
+
+def _uta_panels():
+    """The floor out to each corner's way in and its walls; the corridor down
+    to the wheelchairs' row beside it; the walls beside the terraces."""
+    out = []
+
+    def quad(mat, pts, qs=QUARTERS_, up=(0.0, 0.0, 1.0)):
+        for q in qs:
+            sx, sy = (-1 if q[1] == "l" else 1), (1 if q[0] == "n" else -1)
+            out.append({"mat": mat, "pts": [(47.0 + sx * x, 25.0 + sy * y, z) for x, y, z in pts], "out": (sx * up[0], sy * up[1], up[2])})
+
+    fl = lambda *ps: [(x, y, 0.06) for x, y in ps]  # noqa: E731
+    quad("slab", fl((56.8, 33.6), (72.5, 33.6), (68.0, 45.0), (61.0, 45.0)))
+    quad("slab", fl((72.5, 33.6), (90.0, 47.6), (82.0, 57.0), (68.0, 45.0)))
+    quad("slab", fl((82.0, 57.0), (76.0, 61.0), (72.0, 53.0), (68.0, 45.0)))
+    quad("slab", fl((68.0, 45.0), (76.0, 61.0), (70.5, 63.0), (61.0, 45.0)))
+    # (The corridor: level with the ninth row, dark where it goes in.)
+    quad("slab", [(69.6, 60.4, 10.23), (71.5, 61.6, 10.23), (80.6, 83.6, 10.23), (75.2, 84.0, 10.23)])
+    quad("tunnelWall", [(75.0, 82.0, 10.2), (80.4, 82.0, 10.2), (80.4, 82.0, 19.0), (75.0, 82.0, 19.0)], up=(0.0, -1.0, 0.0))
+    # The walls beside the terraces: up along each one's end a slope, its line
+    # of light carried on along it.
+    (ax, ay), (bx, by) = _UTA_FLANK
+    n = (0.857, -0.515, 0.0)
+    at_ = lambda t, z, o=0.0: (ax + (bx - ax) * t - n[0] * o, ay + (by - ay) * t - n[1] * o, z)  # noqa: E731
+    back = (-n[0], -n[1], 0.0)
+    for t0, t1, z0, z1, z2 in ((-0.02, 0.36, 50.0, 53.2, 61.0), (0.36, 0.59, 50.0, 69.0, 73.0), (0.59, 0.78, 60.0, 78.9, 81.8), (0.78, 1.06, 60.0, 88.6, 91.6), (1.06, 1.7, 70.0, 91.6, 91.6)):
+        quad("plaster", [at_(t0, z0), at_(t1, z0), at_(t1, z2), at_(t0, z1)], _UTA_L, n)
+        quad("plaster", [at_(t0, z0, 0.3), at_(t1, z0, 0.3), at_(t1, z2, 0.3), at_(t0, z1, 0.3)], _UTA_L, back)
+        if t0 < 0.6:
+            quad("plaster", [at_(t0, z1), at_(t1, z2), at_(t1, z2, 0.3), at_(t0, z1, 0.3)], _UTA_L)
+    for t0, t1, z0, z1 in ((0.0, 0.36, 51.7, 59.5), (0.37, 0.78, 67.5, 74.8), (0.59, 1.04, 77.4, 84.6), (0.83, 1.06, 88.15, 88.15)):
+        quad("glowWhite", [at_(t0, z0, 0.42), at_(t1, z1, 0.42), at_(t1, z1 + 0.35, 0.42), at_(t0, z0 + 0.35, 0.42)], _UTA_L, back)
+    return out
+
+
+def _uta_blocks():
+    # Four short rows of their own over each way out.
+    out = []
+    for q in QUARTERS_:
+        sx, sy = (-1 if q[1] == "l" else 1), (1 if q[0] == "n" else -1)
+        out.append({"at": (47.0 + sx * 77.6, 25.0 + sy * 41.8), "face": math.degrees(math.atan2(-sy, -sx)), "w": 7.2, "rows": 4, "pitch": 2.75, "z0": 8.0, "rise": 0.83, "foot": 0.0, "kind": "lower", "seatW": 1.67, "mats": ("treadL", "black")})
+    return out
+
+
+_UTA_PARTS = [_uta_suites(), _uta_upper(), _uta_backs(), _uta_top(), _uta_terraces()]
+
+UTAH = {
+    "SIDE_BACK": _UTA_R,
+    "END_BACK": 9.5,
+    "RC": 6.0,
+    "FACETS": _UTA_FACETS,
+    "WALL": "plain",
+    "SEAT": "#1a1c24",
+    "SEAT_UPPER": "#1a1b1f",
+    "SEAT_THIRD": "#18191c",
+    "SEAT_SHELL": "#101114",
+    "PLASTER": "#2f2e2f",
+    "PANEL": "#8d8a84",
+    "COLUMN": "#3a393a",
+    "SUITE_WALL": "#8a5c38",
+    "WOOD_DARK": "#35261c",
+    "SLAB": "#5b5955",
+    "RISER_L": "#5f5c57",
+    "STEPS": "#8a8478",
+    "STEEL": "#5c574e",
+    "CEIL": "#3f3e40",
+    "HOUSE": 0.22,
+    "ROOF_Z": 130.0,
+    "TRUSS_PANEL": 20.0,
+    "TRUSS_GRID": True,
+    "TRUSS_AT": (-150.0, -105.0, -60.0, -20.0, 20.0, 60.0, 105.0, 150.0),
+    "TRUSS_GRID_AT": (-120.0, -80.0, -40.0, 0.0, 40.0, 80.0, 120.0),
+    "CATWALK": [(-93.0, 187.0, -19.0, 69.0), (-93.0, 187.0, -86.0, 136.0)],
+    "CATWALK_Z": 114.0,
+    "CATWALK_STEP": 20.0,
+    "FLOOR_RING": True,
+    "SPEAKERS": False,
+    "BANNERS_END": 166.0,
+    "BANNERS_LONG": 100.0,
+    "BANNERS_END_Z": 100.0,
+    "DECKS": {
+        "at": {"ribbon": 83.3, "ribbons": [(40.15, 42.65), (50.75, 53.3)], "upper": (84.83, 53.3), "top": (141.5, 89.7)},
+        "bends": True,
+        "aisleW": 4.9,
+        "decks": [*_uta_low(), *(p for ps in _UTA_PARTS for p in ps[0])],
+        "rooms": [p for ps in _UTA_PARTS for p in ps[1]],
+        "strips": [p for ps in _UTA_PARTS for p in ps[2]],
+        "walls": [],
+        "columns": [],
+        "posts": [],
+        "boxes": [],
+        "panels": _uta_panels(),
+        "blocks": _uta_blocks(),
+    },
+}
+ARENAS["utah"] = UTAH
+
+
 # GOLDEN 1 CENTER (Sacramento; opened October 2016). Measured from the team's
 # own seat tour (281 of its pictures put right on the court's painted lines,
 # each deck then laid flat and read off in feet) and photos of games there

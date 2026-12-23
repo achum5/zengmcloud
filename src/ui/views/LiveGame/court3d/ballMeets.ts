@@ -1,6 +1,7 @@
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
 import { floorSpotOf, runSpotOf } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
+import { passReach } from "./learned/passAir.ts";
 
 // THE BALL GOES TO WHERE HE IS. The director puts the ball into a man's
 // hands where it has him - off the rim to the rebounder, a pass to the man
@@ -110,9 +111,14 @@ export const ballMeetsHands = (tl: CourtTimeline, from = -Infinity): number => {
 					})()
 				: s.from;
 		const most = "pid" in s.from ? THROWN_MOST : LOOSE_MOST;
-		const pace = (t: number) =>
-			Math.max(0, flat(A!, where(tr, t)) - HANDS_OFF) /
-			Math.max(1e-3, (t - s.t0) / 1000);
+		// (As far as it has to go: thrown by a man, out in front of the one
+		// and taken out in front of the other - as its time in the air was
+		// worked out, see passAir.ts.)
+		const less = (d: number) => ("pid" in s.from ? passReach(d) : HANDS_OFF);
+		const pace = (t: number) => {
+			const d = flat(A!, where(tr, t));
+			return Math.max(0, d - less(d)) / Math.max(1e-3, (t - s.t0) / 1000);
+		};
 		// (Caught - or got a hand to and lost: then on from his hands with
 		// time left for it to bounce away.)
 		const held =

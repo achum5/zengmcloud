@@ -888,6 +888,28 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "brow",
 	},
+	// Delta Center (1991; other names between 2006 and 2023), as rebuilt inside
+	// for 2025-26 and 2026-27.
+	utah: {
+		v: 1,
+		homes: [{ abbrev: "UTA", region: "Utah", from: 1992 }],
+		colors: {
+			plaster: "#2f2e2f",
+			panel: "#8d8a84",
+			trim: "#2b2140",
+			column: "#3a393a",
+			suiteWall: "#8a5c38",
+			slab: "#5b5955",
+			riserL: "#4b4844",
+			concreteL: "#8a8478",
+			woodDark: "#35261c",
+			woodLight: "#8a6a48",
+			fascia: "#1b1b1d",
+			steel: "#5c574e",
+			ceiling: "#3f3e40",
+		},
+		board: "lantern",
+	},
 	// Golden 1 Center (tools/court3d-arena/arenas.py's SACRAMENTO), Sacramento's
 	// since 2016.
 	sacramento: {
