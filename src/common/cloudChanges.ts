@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2075,
+		n: 2078,
 		date: "2026-12-23",
 		text: "Players in 3D games now play by the rules: no more taking the ball back over half court, stepping out of bounds with it, double dribbles, standing in the lane too long or throwing the ball in from on the court. When somebody does break a rule, it's in the play-by-play.",
+	},
+	{
+		n: 2077,
+		date: "2026-12-23",
+		text: "3D defenders get back calmly. They read where their man and the ball are headed and ease into their spots like NBA players, instead of running past them, stopping dead and coming back out.",
+	},
+	{
+		n: 2076,
+		date: "2026-12-23",
+		text: "Live 3D games on phones: a game you join on today's page comes up in 3D as soon as the part being played is ready, instead of waiting for the whole rest of the game. And it plays smoother: the scores, stories and recaps on the page aren't redrawn several times a second behind the picture any more.",
+	},
+	{
+		n: 2075,
+		date: "2026-12-23",
+		text: "Sportsbook: open a live game and it plays in 3D right there, above your bet slip, while its lines move. On a phone, tap Watch live and it stays at the top as you scroll through the props.",
 	},
 	{
 		n: 2074,

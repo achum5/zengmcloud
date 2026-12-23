@@ -14,11 +14,13 @@ const run = (
 	seconds: number,
 	due: (i: number) => Backer["due"] = () => [],
 	ballY = 25,
+	// (How far up they go.)
+	upTo = 75,
 ) => {
 	const n = Math.round(seconds / STEP_S);
 	// (Each of theirs up his own lane at 15 ft/s, the ball in the middle's.)
 	const theirs = LANES.map((y) => ({
-		at: (k: number) => ({ x: Math.min(75, 16 + 15 * k * STEP_S), y }),
+		at: (k: number) => ({ x: Math.min(upTo, 16 + 15 * k * STEP_S), y }),
 	}));
 	const trip: Trip = {
 		won: 0,
@@ -27,7 +29,9 @@ const run = (
 		rim,
 		theirs,
 		manAt: (pid) => theirs[pid - 11],
+		later: (pid, k, n) => theirs[pid - 11]?.at(k + n),
 		holder: () => 13,
+		to: () => undefined,
 		ball: (k) => ({
 			x: theirs[2]!.at(Math.max(0, k)).x,
 			y: ballY,
@@ -102,6 +106,32 @@ describe("3D floor: getting back from where the play left them", () => {
 		assert.isBelow(deep(k + 20), 11);
 	});
 
+	test("into his place on one run that fades, not past it, stood and back", () => {
+		// (Theirs pull up in their places round the arc, all at once, at 3 s.)
+		for (const { b, o } of run(
+			LANES.map((y) => ({ x: 34, y })),
+			6,
+			undefined,
+			undefined,
+			61,
+		)) {
+			// (Not the man on the ball: he goes as it goes.)
+			if (b.man === 13) {
+				continue;
+			}
+			const pace = o.at.slice(1).map((b, k) => {
+				const a = o.at[k]!;
+				return Math.hypot(b.x - a.x, b.y - a.y) / STEP_S;
+			});
+			const eased = pace.findIndex((v, k) => k > 2 / STEP_S && v < 3);
+			assert.isAbove(eased, 0);
+			assert.isBelow(Math.max(...pace.slice(eased)), 4);
+			// (Nor ever back out the way he came in.)
+			const end = o.at.at(-1)!;
+			assert.isBelow(Math.max(...o.at.map((p) => p.x)) - end.x, 1);
+		}
+	});
+
 	test("nobody jumps, or runs faster than a man can", () => {
 		for (const { o } of run(bunch, 4)) {
 			for (let k = 1; k < o.at.length; k++) {
@@ -151,7 +181,9 @@ describe("3D floor: getting back from where the play left them", () => {
 			rim,
 			theirs: [{ at: D }, far],
 			manAt: (pid) => (pid === 11 ? { at: D } : far),
+			later: (pid, k, n) => (pid === 11 ? D(k + n) : far.at()),
 			holder: () => 11,
+			to: () => undefined,
 			ball: D,
 		};
 		const back = (pid: number, man: number, p: Pt) => ({

@@ -1289,6 +1289,9 @@ const CHASE_MOST = 8000;
 // up the floor.)
 const CHASE_ON = 250;
 const CHASE_LATEST = 6000;
+// (How much of the way a man is off where the director has him he still is a
+// second or so on, as a defender getting back reads him: gettingBack.ts.)
+const LATER_OFF = 0.4;
 // THE BRAKES: never going at a spot on ahead of him faster than he can slow,
 // by the time he is there, to the pace the director has him at then - pulled
 // up as hard as ONTO_BRAKE of CHASE_ACC asks, harder (to CHASE_ACC) if that
@@ -4969,9 +4972,29 @@ export const spliceFloor = (
 			rim: { x: rimX(other(win.team)), y: COURT_H / 2 },
 			theirs,
 			manAt: (pid) => onFloor.get(pid),
+			later: (pid, k, n) => {
+				const c = chasers.get(pid);
+				if (!c) {
+					return undefined;
+				}
+				const i = Math.min(k + n, Math.floor((cutNext - 1 - R) / STEP));
+				if (c.done) {
+					return whereAt(c, i);
+				}
+				const Q = c.path[Math.min(i, c.path.length - 1)]!;
+				const P = c.path[Math.min(k, c.path.length - 1)]!;
+				return {
+					x: Q.x + (c.p.x - P.x) * LATER_OFF,
+					y: Q.y + (c.p.y - P.y) * LATER_OFF,
+				};
+			},
 			holder: (k) => {
 				const s = segAt(k);
 				return s.kind === "hold" ? s.pid : undefined;
+			},
+			to: (k) => {
+				const s = segAt(k);
+				return s.kind === "fly" && "pid" in s.to ? s.to.pid : undefined;
 			},
 			ball: (k) => {
 				const s = segAt(k);
@@ -5557,6 +5580,9 @@ export const spliceFloor = (
 					? R + CHASE_MOST
 					: Math.max(R + CHASE_MOST, heldTill + HELD_EASE + 500),
 				leadTill + 500,
+				// (Getting back, till the floor next plays: let go before it, all
+				// five were off after where the director has them at one moment.)
+				back && after && after.next < Infinity ? after.next : -Infinity,
 			);
 			// (And where the next part takes over, there by then: see
 			// stepper.ts's Join.)

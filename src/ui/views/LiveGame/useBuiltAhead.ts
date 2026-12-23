@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
 import { isBuiltAhead, onBuiltAhead } from "./court3d/aheadAsk.ts";
 import { buildFirstHere } from "./court3d/buildFirst.ts";
+import { gamesAtOnce } from "./court3d/severalGames.ts";
 
-// WHETHER A GAME'S 3D PICTURE MAY COME UP, on today's page (`asked`):
-// at once on a computer, which plays while it builds; on a phone - which
-// builds the whole of it before there's a picture - once it's built, which
-// goes on meanwhile as on any page with no 3D up (court3d/ahead.ts).
-// Anywhere else: at once.
+// WHETHER A GAME'S 3D PICTURE MAY COME UP: at once, here as on a live game's
+// own page - its court builds the part of it to start on, and the page is on
+// the 2D one till that is up (court3d/buildFirst.ts, clockJoin.ts).
 //
-// `beside`: those to be up in 3D with it (SideGames.tsx). None of them is built
-// beside its picture, so a phone builds them before it, too - for so long.
+// But for a phone with several of them up at once on today's page (`asked`):
+// none is built beside two pictures, so it waits till all of it is built, and
+// so are those to be up with it (`beside`, SideGames.tsx) - for so long. That
+// goes on meanwhile as on any page with no 3D up (court3d/ahead.ts).
 const BESIDE_MS = 45_000;
 export const useBuiltAhead = (
 	asked: boolean,
@@ -18,7 +19,11 @@ export const useBuiltAhead = (
 	beside: readonly number[] = [],
 ): boolean => {
 	const [waits] = useState(
-		() => __SPORT === "basketball" && asked && buildFirstHere() !== undefined,
+		() =>
+			__SPORT === "basketball" &&
+			asked &&
+			buildFirstHere() !== undefined &&
+			gamesAtOnce() > 1,
 	);
 	const [built, setBuilt] = useState(false);
 	const gid: number | undefined = boxScore?.gid;

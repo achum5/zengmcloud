@@ -136,6 +136,17 @@ export const inLiveOrder = <T extends { gid: number }>(
 	return games.toSorted((a, b) => place(a) - place(b));
 };
 
+export const useNumLiveOfLevel = (college: boolean) =>
+	local((state) => liveOfLevel(state.mpLiveGames, college).length);
+
+// (Whether one is on the league's clock, played by nobody.)
+export const useAnyOnClock = (college: boolean) =>
+	local((state) =>
+		liveOfLevel(state.mpLiveGames, college).some(
+			(game) => game.byName === undefined,
+		),
+	);
+
 export const useNumLiveGames = () => local((state) => state.mpLiveGames.length);
 
 // Which games are, and the league mate playing each (none, for one on the
