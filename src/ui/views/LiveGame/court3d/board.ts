@@ -181,6 +181,11 @@ const LEAVE_COST = 1;
 // Not on a man of theirs as it gets to the rim, on the way he goes off (see
 // leaveFor): as costly as this.
 const BOX_COST = 0.4;
+// PUT STRAIGHT BACK UP, it is one he gets near enough to do that from: each
+// foot too far off as costly as this. (Come down with wherever he was, 15 to
+// 25 ft out, he laid it up from out there half a second on, the ball in the
+// rim at 100-150 ft/s: one putback in five let go over 6 ft from it.)
+const BACK_UP_COST = 0.5;
 // Not off the floor: his spot this far in from the lines at least (ft).
 const IN_FROM = 1;
 
@@ -223,6 +228,9 @@ export type BoardAsk = {
 	// Where the director had him come down with it (he is eased back onto
 	// the director's way from there).
 	was: Pt;
+	// Put straight back up by him: where he goes up with it, and how far off
+	// that he may be as he comes down with it and still be there for it (ft).
+	up?: { at: Pt; far: number };
 	others: BoardMan[];
 	// Who shot it.
 	shooter: number;
@@ -415,6 +423,13 @@ const leaveFor = (
 };
 // (Gone this long before he has it at the least, ms.)
 export const LEAVE_LEAST = 300;
+
+// (Too far off to go straight back up with it: see BACK_UP_COST.)
+const backUpCost = ({ up }: BoardAsk, spot: Pt): number =>
+	up
+		? Math.max(0, Math.hypot(spot.x - up.at.x, spot.y - up.at.y) - up.far) *
+			BACK_UP_COST
+		: 0;
 
 const inside = (p: Pt, k: number) =>
 	p.x >= k && p.x <= COURT_W - k && p.y >= k && p.y <= COURT_H - k;
@@ -668,6 +683,7 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 		// (As near the director's spot as can be: he is eased back onto it
 		// from there with the ball.)
 		score += Math.hypot(spot.x - ask.was.x, spot.y - ask.was.y) / 15;
+		score += backUpCost(ask, spot);
 		if (!best || score < best.score) {
 			best = {
 				found: f,
@@ -848,7 +864,8 @@ const tipFor = (
 			Math.max(0, leave.pace - PACE_EASY) / PACE_COST +
 			Math.max(0, leave.pace - PACE_HARD) * PACE_HARD_COST +
 			(on && !on[leave.way] ? BOX_COST : 0) +
-			Math.hypot(spot.x - ask.was.x, spot.y - ask.was.y) / 15
+			Math.hypot(spot.x - ask.was.x, spot.y - ask.was.y) / 15 +
+			backUpCost(ask, spot)
 		);
 	};
 	// Back into his own hands as he comes down, or up again.

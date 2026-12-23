@@ -77,8 +77,13 @@ import {
 	RIM_R,
 	RIM_Z,
 	SEAT_GAP,
-	FLOOR_CHAIR,
+	byStanchion,
+	END_ROW,
+	endRowSeats,
+	NEAR_ROW,
+	nearRowSeats,
 	REPORTER_SEAT,
+	STANCHION_BACK,
 	TABLE_X0,
 	TABLE_X1,
 	type Pt,
@@ -1507,24 +1512,8 @@ export const paintStands = (
 // card to draw them: each drawn once, sat in his chair, into one picture
 // (see courtsideFor), and stood up in the world where he sits each frame,
 // the size the camera has him there (see drawCourtside).
-const CS_FRONT = 8;
-// The stanchion's base behind each basket (see stanchion.py): how far back
-// from the baseline it runs, and half its width - no seats in it.
-const STANCHION_BACK = 11.6;
-const STANCHION_HALF = 2.7;
 const CS_ROW = 2.6;
 const CS_STEP = 1.1;
-// Along the baseline, and the aisles through them (feet across the floor).
-const CS_Y0 = -3;
-const CS_Y1 = COURT_H + 3;
-const CS_AISLES = [8.5, COURT_H - 8.5];
-// Along the near sideline, facing the benches: the front row this far off
-// the floor (the middles of its seats), from the one baseline to past the
-// other (feet along it), the aisles through them.
-const CS_NEAR_Y = COURT_H + 6;
-const CS_NEAR_X0 = -2;
-const CS_NEAR_X1 = COURT_W + 2;
-const CS_NEAR_AISLES = [19, COURT_W / 2, COURT_W - 19];
 // Behind each bench, up a step: its second row - the assistants, the
 // trainers, the video staff - so many places along it, this far back of the
 // bench (feet), the step this high; and the two of those places a third of
@@ -1545,7 +1534,6 @@ const BY_CAMERA = 3;
 const BY_LOW = 10;
 // A chair is this wide, and a seat this high off the floor (feet); and each
 // one's picture this big (feet), drawn this many px to the foot.
-const CS_CHAIR = FLOOR_CHAIR;
 const CS_SEAT = 1.5;
 const CS_CELL_W = 2.4;
 const CS_CELL_H = 7.2;
@@ -1617,28 +1605,20 @@ export const courtsideSeats = (cs: {
 		const s = side === 0 ? -1 : 1;
 		const line = side === 0 ? 0 : COURT_W;
 		for (let r = 0; r < cs.endRows; r++) {
-			const x = line + s * (CS_FRONT + r * CS_ROW);
+			const x = line + s * (END_ROW.back + r * CS_ROW);
 			if (r > 0) {
-				const a = line + s * (CS_FRONT + (r - 0.5) * CS_ROW);
-				const b = line + s * (CS_FRONT + (r + 0.5) * CS_ROW);
+				const a = line + s * (END_ROW.back + (r - 0.5) * CS_ROW);
+				const b = line + s * (END_ROW.back + (r + 0.5) * CS_ROW);
 				steps.push({
 					x0: Math.min(a, b),
 					x1: Math.max(a, b),
-					y0: CS_Y0,
-					y1: CS_Y1,
+					y0: END_ROW.y0,
+					y1: END_ROW.y1,
 					z: r * CS_STEP,
 				});
 			}
-			for (
-				let y = CS_Y0 + CS_CHAIR / 2 + (r % 2) * 0.5;
-				y < CS_Y1;
-				y += CS_CHAIR
-			) {
-				if (
-					CS_AISLES.some((aisle) => Math.abs(y - aisle) < 1.4) ||
-					(Math.abs(x - line) < STANCHION_BACK &&
-						Math.abs(y - 25) < STANCHION_HALF + CS_CHAIR / 2)
-				) {
+			for (const y of endRowSeats(r)) {
+				if (Math.abs(x - line) < STANCHION_BACK && byStanchion(y)) {
 					continue;
 				}
 				seats.push({
@@ -1700,24 +1680,17 @@ export const courtsideSeats = (cs: {
 	}
 	// All along the near sideline, the back row up a step.
 	for (let r = 0; r < cs.nearRows; r++) {
-		const y = CS_NEAR_Y + r * CS_ROW;
+		const y = NEAR_ROW.y + r * CS_ROW;
 		if (r > 0) {
 			steps.push({
-				x0: CS_NEAR_X0,
-				x1: CS_NEAR_X1,
+				x0: NEAR_ROW.x0,
+				x1: NEAR_ROW.x1,
 				y0: y - CS_ROW / 2,
 				y1: y + CS_ROW / 2,
 				z: r * CS_STEP,
 			});
 		}
-		for (
-			let x = CS_NEAR_X0 + CS_CHAIR / 2 + (r % 2) * 0.5;
-			x < CS_NEAR_X1;
-			x += CS_CHAIR
-		) {
-			if (CS_NEAR_AISLES.some((aisle) => Math.abs(x - aisle) < 1.4)) {
-				continue;
-			}
+		for (const x of nearRowSeats(r)) {
 			seats.push({
 				at: { x, y, z: r * CS_STEP },
 				face: { x: 0, y: -1 },

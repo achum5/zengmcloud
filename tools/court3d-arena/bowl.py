@@ -627,6 +627,20 @@ def fan_z(x, y):
     return float(np.interp(math.hypot(x - CX, y - CY), [q[0] for q in _p], [q[1] for q in _p]))
 
 
+# (ROOF_WHEEL - FedExForum's: a low dome on trusses like a wheel's spokes, `n`
+# of them round the middle of the floor. `deck`, `foot`: [(feet out, how high),
+# ...], the deck's underside and the trusses' lower chords; a ring of steel
+# between them at each of `foot`'s. Round its edge a dark band hung down
+# (`skirt`: feet out, foot, top), from there out to the walls a pale ceiling
+# (`soffit`, as deck), and just inside it a ring of lamps (`lamps`: feet out,
+# how high, how many).)
+WHEEL = SPEC.get("ROOF_WHEEL")
+
+
+def wheel_z(x, y, part="deck"):
+    return float(np.interp(math.hypot(x - CX, y - CY), *zip(*WHEEL[part])))
+
+
 # (TOP "shell" - the Maravich Center's: no roof deck, trusses or catwalk; a
 # dome over it all, its crown the roof - see SHELL below.)
 SHELL = SPEC.get("SHELL") if SPEC.get("TOP") == "shell" else None
@@ -3152,7 +3166,7 @@ elif not SHELL:
     if VAULT:
         gx = CX + np.linspace(-VAULT["end"], VAULT["end"], 21)
         gy = CY + np.linspace(-VAULT["window"][1], VAULT["window"][1], 21)
-    for i in range(len(gx) - 1):
+    for i in () if WHEEL else range(len(gx) - 1):
         for j in range(len(gy) - 1):
             face("roof", [(x, y, ZROOF - sag(x, y)) for x, y in ((gx[i], gy[j]), (gx[i + 1], gy[j]), (gx[i + 1], gy[j + 1]), (gx[i], gy[j + 1]))], (0, 0, -1))
     # The trusses across it: top and bottom chords, the web between them
@@ -3228,6 +3242,54 @@ elif not SHELL:
 
     # (Where what hangs from it is fixed to it.)
     HANG = lambda x, y: foot(x, y) - 0.7 - sag(x, y)
+    if WHEEL:
+        HANG = lambda x, y: wheel_z(x, y, "foot") - 0.4
+        TRUSS_X = [CX + 30.0 * i for i in range(-4, 5)]
+        n = WHEEL["n"]
+        at_ = lambda i, r, z: (CX + r * math.cos(2 * math.pi * i / n), CY + r * math.sin(2 * math.pi * i / n), z)
+        # The deck, three pieces from spoke to spoke, the middle one darker.
+        for i in range(n):
+            for k, m in enumerate(("roof", "ceiling", "roof")):
+                a, b = i + k / 3, i + (k + 1) / 3
+                for (r0, z0), (r1, z1) in zip(WHEEL["deck"], WHEEL["deck"][1:]):
+                    q = [at_(a, r0, z0), at_(b, r0, z0), at_(b, r1, z1), at_(a, r1, z1)]
+                    face(m, q if r0 else [q[0], *q[2:]], (0, 0, -1))
+        # The spokes: both chords, posts and diagonals between them.
+        rs = [r for r, _ in WHEEL["foot"]]
+        for i in range(n):
+            ro = sorted({*rs, *((a + b) / 2 for a, b in zip(rs, rs[1:]))})
+            lo = [at_(i, r, float(np.interp(r, *zip(*WHEEL["foot"])))) for r in ro]
+            hi = [at_(i, r, float(np.interp(r, *zip(*WHEEL["deck"]))) - 1.2) for r in ro]
+            for p, q in zip(lo[::2], lo[2::2]):
+                beam("steel", p, q, 0.9, 0.9)
+            for p, q in zip(hi, hi[1:]):
+                beam("steel", p, q, 0.8, 0.8)
+            for j in range(len(ro)):
+                beam("steel", lo[j], hi[j], 0.5, 0.5)
+                if j + 1 < len(ro):
+                    beam("steel", *((lo[j], hi[j + 1]) if j % 2 else (hi[j], lo[j + 1])), 0.5, 0.5)
+        # The rings: at the lower chords, and under the deck.
+        for r, z in WHEEL["foot"][:-1]:
+            for i in range(n):
+                beam("steel", at_(i, r, z), at_(i + 1, r, z), 0.8, 0.8)
+                beam("steel", at_(i, r, wheel_z(CX + r, CY) - 1.2), at_(i + 1, r, wheel_z(CX + r, CY) - 1.2), 0.6, 0.6)
+        r, z0, z1 = WHEEL["skirt"]
+        for i in range(n * 2):
+            a, b = i / 2, (i + 1) / 2
+            o = at_((a + b) / 2, 1.0, 0.0)
+            o = (o[0] - CX, o[1] - CY, 0.0)
+            for d, sg in ((-0.5, -1), (0.5, 1)):
+                face("fascia", [at_(a, r + d, z0), at_(b, r + d, z0), at_(b, r + d, z1), at_(a, r + d, z1)], (o[0] * sg, o[1] * sg, 0.0))
+            face("fascia", [at_(a, r - 0.5, z0), at_(b, r - 0.5, z0), at_(b, r + 0.5, z0), at_(a, r + 0.5, z0)], (0, 0, -1))
+            for (r0, za), (r1, zb) in zip(WHEEL["soffit"], WHEEL["soffit"][1:]):
+                for t0, t1 in ((0.0, 0.5), (0.5, 1.0)):
+                    e = lambda c, t: at_(c, r0 + (r1 - r0) * t, za + (zb - za) * t)
+                    face("plaster", [e(a, t0), e(b, t0), e(b, t1), e(a, t1)], (0, 0, -1))
+        r, z, k = WHEEL["lamps"]
+        for i in range(k):
+            x, y = CX + r * math.cos(2 * math.pi * (i + 0.5) / k), CY + r * math.sin(2 * math.pi * (i + 0.5) / k)
+            box("steel", (x, y, z + 0.6), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), (0.8, 0.8, 0.55))
+            face("fixture", [(x - 0.65, y - 0.65, z), (x + 0.65, y - 0.65, z), (x + 0.65, y + 0.65, z), (x - 0.65, y + 0.65, z)], (0, 0, -1))
     if VAULT:
         # Trusses along the court, each `at` so far either side of its middle,
         # their web a purlin's bay a panel, both chords along the arch down to
@@ -3331,7 +3393,7 @@ elif not SHELL:
             for s2 in (-1, 1):
                 a, b = s2 * win, s2 * (win + 12.0)
                 face("plaster", [(CX + a, CY + y, sill - 4.0), (CX + b, CY + y, sill - 4.0), (CX + b, CY + y, top(b)), (CX + a, CY + y, top(a))], out)
-    for x in () if VAULT else TRUSS_X:
+    for x in () if VAULT or WHEEL else TRUSS_X:
         ya, yb = reach_y(x)
         chord((x, ya, TOP), (x, yb, TOP), 1.4, 1.4, PANEL)
         low_chord((x, ya), (x, yb), 1.4, 1.4, PANEL)
@@ -3341,7 +3403,7 @@ elif not SHELL:
             sa, sb = sag(x, y), sag(x, ys[i + 1])
             beam("steel", (x, y, z0 - sa), (x, ys[i + 1], z1 - sb), 0.6, 0.6)
             beam("steel", (x, y, foot(x, y) + 0.7 - sa), (x, y, TOP - 0.7 - sa), 0.5, 0.5)
-    for xa, xb in () if VAULT else zip(TRUSS_X, TRUSS_X[1:]):
+    for xa, xb in () if VAULT or WHEEL else zip(TRUSS_X, TRUSS_X[1:]):
         for y in np.arange(BY0 + 16, BY1 - 10, 24):
             beam("steel", (xa + 0.7, y, TOP - 1.2 - sag(xa, y)), (xb - 0.7, y, TOP - 1.2 - sag(xb, y)), 0.5, 1.0, step=PANEL)
     # (TRUSS_GRID - Cleveland's: trusses the other way too, along the court,
@@ -4117,7 +4179,7 @@ for (cx, cy, sx, sy) in [
         cx, cy = DOME_C[0] + (cx - DOME_C[0]) * 0.72, DOME_C[1] + (cy - DOME_C[1]) * 0.72
         add_area("houseUp", (cx, cy, dome_z(cx, cy) - 5), (sx * 0.8, sy * 0.8), 160000 * HOUSE)
         continue
-    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else ZROOF - 8), (sx, sy), 160000 * HOUSE)
+    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else (wheel_z(cx, cy, "foot") - 4) if WHEEL else ZROOF - 8), (sx, sy), 160000 * HOUSE)
 # (Under a dome, the light trusses' lamps out over the stands.)
 TRUSS_LAMP = float(os.environ.get("TRUSS_LAMP", "9000"))
 for i, (x, y, z, aim) in enumerate(RIB_LAMPS):

@@ -147,6 +147,29 @@ const ORLANDO: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	jumbotron: { style: "cube", board: "cube" },
 };
 
+// Memphis's: every seat a charcoal just off navy.
+const MEMPHIS: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#23262f",
+		seatThird: "#2b2e37",
+		trim: "#5d76a9",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+};
+
+// Washington's: black seats all through.
+const WASHINGTON: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#1b1c20",
+		trim: "#1f4f86",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+};
+
 // Brooklyn's: black seats all through.
 const BROOKLYN: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	stands: {
@@ -370,11 +393,14 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"MIN|Minnesota": MINNESOTA,
 	"ATL|Atlanta": ATLANTA,
 	"ORL|Orlando": ORLANDO,
+	"MEM|Memphis": MEMPHIS,
 	"MIN|Minneapolis": MINNESOTA,
 	"NOK|New Orleans/Oklahoma City": OKLAHOMA_CITY,
 	"HOU|Houston": HOUSTON,
 	"IND|Indiana": INDIANA,
 	"DET|Detroit": DETROIT,
+	"WAS|Washington": WASHINGTON,
+	"WSB|Washington": WASHINGTON,
 	"BKN|Brooklyn": BROOKLYN,
 	"BRK|Brooklyn": BROOKLYN,
 	// New York's: seats of the darkest blue all through.

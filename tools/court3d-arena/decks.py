@@ -59,7 +59,8 @@
 #     another; paint [(kind, [(quarter, st, from row, to row), ...])] another
 #     between two lines drawn over the rows, from point to point round it),
 #     seatW (ft); stepMats [(from row, step, riser), ...] its aisles'
-#     steps, where they change on the way up; gaps [(span)] no rows there;
+#     steps, where they change on the way up; stepFace: their uprights, if
+#     not the same; gaps [(span)] no rows there;
 #     (on flats a span whose stations have a third entry keeps square to the
 #     rows, here and in short and late);
 #     short [(span, rows)] fewer rows there; late [(span, rows)] none there
@@ -90,7 +91,9 @@
 #     ribbon board; spots (ft): small lamps let into it (a ceiling), so far
 #     apart, a row down the middle of each of its pieces.
 #   rooms: a run of open boxes: span, D (front, back), z (floor, ceiling),
-#     every (ft), rows (of seats in front), mats, glow (the materials, in
+#     every (ft), gaps [span, ...] none there (a way through between two),
+#     cheek [(D, z), ...] what each run's end walls are out in front of it,
+#     rows (of seats in front), mats, glow (the materials, in
 #     turn, of a bar of light down each wall's front), lit (how bright its
 #     lamp), cove (how bright what lights its ceiling), lamps (how many
 #     along it: a long one's).
@@ -519,7 +522,8 @@ def build(k, spec):
         dk["D"], dk["Z"] = D, Z
         kind = dk.get("kind", "lower")
         tread, riser, step = dk.get("mats", ("tread", "riser", "concreteL"))
-        steps = lambda r: next(((a, b) for r0, a, b in reversed(dk.get("stepMats", ())) if r0 <= r), (step, riser))
+        face_ = dk.get("stepFace")
+        steps = lambda r: (lambda a: (a, face_ or a))(next((a for r0, a, _ in reversed(dk.get("stepMats", ())) if r0 <= r), step))
         wall = dk.get("wall", "riser")
         foot, lip = dk.get("foot", 0.0), dk.get("lip", 0.0)
         accent = dk.get("accent", "gold")
@@ -906,8 +910,8 @@ def build(k, spec):
         up = min(0.1, (zm - z0) / 2)
         band(step, us, d_(D0), z0 + up, d_(dm), z0 + up)
         band(step, us, d_(dm), zm, d_(D1), zm)
-        band(step, us, d_(dm), z0, d_(dm), zm)
-        band(step, us, d_(D1) - 0.06, zm, d_(D1) - 0.06, z1)
+        band(riser, us, d_(dm), z0, d_(dm), zm)
+        band(riser, us, d_(D1) - 0.06, zm, d_(D1) - 0.06, z1 + 0.1)
         hl = feet_to_u(u, d_(dm), 0.2)
         band("stepLight", [u - hl, u + hl], d_(dm) - 0.02, z0 + 0.05, d_(dm) - 0.02, z0 + 0.25)
 
@@ -1013,6 +1017,8 @@ def build(k, spec):
         if ztop - sign > zc + 0.05:
             fc(accent, (-hw, D1, zc), (hw, D1, zc), (hw, D1, ztop - sign), (-hw, D1, ztop - sign))
         fc(w.get("signMat", "fascia"), (-hw, D1, ztop - sign), (hw, D1, ztop - sign), (hw, D1, ztop), (-hw, D1, ztop))
+        if w.get("lit"):
+            fc(w["lit"], (-hw + 0.2, D1 - 0.1, ztop - sign + 0.2), (hw - 0.2, D1 - 0.1, ztop - sign + 0.2), (hw - 0.2, D1 - 0.1, ztop - 0.2), (-hw + 0.2, D1 - 0.1, ztop - 0.2))
         fc("black", (-hw, D1, ztop), (hw, D1, ztop), (hw, D1 + 0.4, ztop), (-hw, D1 + 0.4, ztop))
         for zz in (1.5, 3.0):
             pipe(RAILS, pt(-hw, D1 + 0.3, Z[r1] + zz), pt(hw, D1 + 0.3, Z[r1] + zz), 0.07, 4)
@@ -1179,8 +1185,16 @@ def build(k, spec):
                     zm, m = z0 + min(3.4, (zc - z0) * 0.6), rm.get("ends", wall) if j in (0, n) else wall
                     side_poly(m, e, [(d_(Dc + 0.6), z0 - 1.5), (d_(D1), z0 - 1.5), (d_(D1), zm), (d_(Dc + 0.6), zm)])
                     side_poly(m, e, [(d_(Dc + 0.6), zm), (d_(D1), zm), (d_(D1), zc), (d_(Dc + 0.6), zc)])
+                    if j in (0, n) and rm.get("cheek"):
+                        # (Beside a way through: its other side, in the room.)
+                        ei = e + feet_to_u(e, d_(Dc), 0.7) * (1 if j == 0 else -1)
+                        side_poly(wall, ei, [(d_(Dc + 0.6), z0 - 1.5), (d_(D1), z0 - 1.5), (d_(D1), zm), (d_(Dc + 0.6), zm)])
+                        side_poly(wall, ei, [(d_(Dc + 0.6), zm), (d_(D1), zm), (d_(D1), zc), (d_(Dc + 0.6), zc)])
+                    if j in (0, n) and rm.get("cheek"):
+                        # (It runs on out to the front, beside a way through.)
+                        side_poly(m, e, [(d_(De), ze) for De, ze in rm["cheek"]])
                     if post:
-                        h = feet_to_u(e, d_(Dc), rm.get("postW", 0.7))
+                        h = about(e, Dc, rm.get("postW", 0.7))[1]
                         # (In three, corners up its middle: as the walls.)
                         k["bands"](post, [e - h, e + h], d_(Dc + 0.5), z0 - 1.5, d_(Dc + 0.5), zc, 3)
                 for j in range(n):
