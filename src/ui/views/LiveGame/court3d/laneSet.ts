@@ -20,7 +20,7 @@
 // stood still through the routine.
 
 import type { CourtTimeline, Move, Nudge, Sep, Track } from "./director.ts";
-import { forgetTurns, NUDGE_RAMP, SEP_MS } from "./evaluate.ts";
+import { forgetTurns, NUDGE_RAMP, SEP_MS, SEP_STEP } from "./evaluate.ts";
 
 // One trip to the line: from when they set off for their spots (`t0`), by
 // when all of them are to be there (`by`, the official about to bounce it
@@ -179,6 +179,33 @@ const sooner = (tr: Track, first: number, last: number, by: number): Sooner => {
 	return at;
 };
 
+// Over by so much at each SEP_MS from t0, from and back to where he was - no
+// faster than a quick step aside, however short the time now left for it (see
+// keepApart, which has it so before any of it is gone through quicker): he
+// comes back sooner, or goes less far, not slid across in a frame or two.
+const stepsAside = (t0: number, dx: number[], dy: number[]): Sep => {
+	const n = dx.length;
+	for (const way of [-1, 1]) {
+		for (let k = 1; k < n; k++) {
+			const i = way === 1 ? k : n - 1 - k;
+			const r = i - way;
+			const x = dx[i]! - dx[r]!;
+			const y = dy[i]! - dy[r]!;
+			const d = Math.hypot(x, y);
+			if (d > SEP_STEP) {
+				dx[i] = dx[r]! + (x * SEP_STEP) / d;
+				dy[i] = dy[r]! + (y * SEP_STEP) / d;
+			}
+		}
+	}
+	let len = 0;
+	const dl = dx.map((x, i) => {
+		len += i === 0 ? 0 : Math.hypot(x - dx[i - 1]!, dy[i]! - dy[i - 1]!);
+		return len;
+	});
+	return { t0, dx, dy, dl };
+};
+
 // An ease aside gone through as `at` has it: each of its samples where that
 // moment goes now, and it read off again every SEP_MS (or none left of it).
 const spedUp = (q: Sep, at: Sooner): Sep | undefined => {
@@ -203,7 +230,7 @@ const spedUp = (q: Sep, at: Sooner): Sep | undefined => {
 			return list[j]! + (list[j + 1]! - list[j]!) * f;
 		});
 	};
-	return { t0, dx: read(q.dx), dy: read(q.dy), dl: read(q.dl) };
+	return stepsAside(t0, read(q.dx), read(q.dy));
 };
 
 // Eased aside off a man on the way (see keepApart, keepOff) - worked out
@@ -270,12 +297,7 @@ const asideBy = (tr: Track, by: number, until: number, at: Sooner): boolean => {
 					const j = Math.min(n - 2, Math.floor(f));
 					return list[j]! + (list[j + 1]! - list[j]!) * (f - j);
 				});
-			kept.push({
-				t0,
-				dx: resample(q.dx),
-				dy: resample(q.dy),
-				dl: resample(q.dl),
-			});
+			kept.push(stepsAside(t0, resample(q.dx), resample(q.dy)));
 		}
 		tr.sep = kept.sort((a, b) => a.t0 - b.t0);
 		changed = true;
