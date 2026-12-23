@@ -96,6 +96,10 @@ export type StepIn = {
 	// How much he is up on the man with the ball, guarding him (0 to 1: see
 	// BALL_SPREAD).
 	onBall?: (t: number) => number;
+	// How much of his weight is on a man at his back (0 to 1: see
+	// postGame.ts): it is him he goes and stops against, not his feet - set
+	// under him, none of them out in front of where he pulls up.
+	leant?: (t: number) => number;
 	// Going across or back (see moves/slides.ts): how far ahead of his left
 	// foot his right one goes (feet, for a man 6 ft 6 in), and how long the
 	// stride he is starting is against his usual.
@@ -182,6 +186,9 @@ const STANCE_SPREAD = 0.95;
 // guarding it, on the ball or off it: 2.2 ft from ankle to ankle on the
 // middle, against 1.6 facing it. Same film.)
 const GUARD_SPREAD = 1.08;
+// (His weight on a man at his back, this much less of any of it: see
+// StepIn.leant.)
+const LEANT = 0.85;
 // UP ON THE MAN WITH THE BALL, wider again (see StepIn.onBall): down over a
 // base he can push off either foot of, whichever way he goes with him, short
 // of running. (80 NBA men guarding the ball on film, 12-23: 2.7 ft from ankle
@@ -1239,6 +1246,9 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				most += (SLIDE_MOST - LEAN_MOST) * scale * braking;
 			}
 		}
+		const leant = x.leant ? 1 - LEANT * x.leant(mid) : 1;
+		lx *= leant;
+		ly *= leant;
 		const l = Math.hypot(lx, ly);
 		if (l > most) {
 			lx *= most / l;

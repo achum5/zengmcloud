@@ -603,6 +603,7 @@ const HIS_LISTS = [
 	"shown",
 	"nudges",
 	"sep",
+	"backs",
 ] as const;
 
 // The fields met that neither list names (see parts.test.ts).
@@ -921,6 +922,9 @@ const joinTrack = (
 	}
 	if (a.sep || b.sep) {
 		tr.sep = joined(a.sep, b.sep, at);
+	}
+	if (a.backs || b.backs) {
+		tr.backs = joined(a.backs, b.backs, at);
 	}
 	return tr;
 };
