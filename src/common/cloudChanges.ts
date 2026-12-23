@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1922,
+		date: "2026-12-23",
+		text: "3D games: players turn the way people do. A player's head goes first, then his chest, then his hips and feet. A slow turn takes its time and a hard one is quick, timed to real NBA game film. Before, everybody turned in one piece at one speed. Phones also have less to work out for every frame.",
+	},
+	{
 		n: 1921,
 		date: "2026-12-23",
 		text: "3D games: winning the title is a celebration now. The bench storms the floor, players hug and jump all over each other, and confetti in the team's colors comes down if they won it at home. Then the stage comes out: champions shirts and caps, the commissioner hands the trophy to the coach, and the team's best player lifts it with everybody around him. College national title games get it too.",
