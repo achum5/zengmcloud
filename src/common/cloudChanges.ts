@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1966,
+		n: 1969,
 		date: "2026-12-23",
 		text: "3D games: players no longer stand like statues when play stops. At free throws and after whistles they shift their weight, look round, wipe their hands, tug at their shorts, lean on their knees and say something to the man next to them, each in his own time. Between free throws the referee now steps in and takes the ball as it comes off the net. Before, it hung in the air waiting for him.",
+	},
+	{
+		n: 1968,
+		date: "2026-12-23",
+		text: "3D games: players no longer jerk every couple of minutes. A 3D game is built in pieces, and where one ended and the next began, everyone's hips, head and arms used to jump for an instant, now and then a player spun right round. They carry straight on now, step and all. A rebounder no longer blinks across the floor as he goes for the ball either.",
+	},
+	{
+		n: 1967,
+		date: "2026-12-23",
+		text: "3D games: players look planted on the floor now. Each shoe has its own soft shade under it that gets fainter as the foot comes up, where before there was one gray smudge under the whole player. Jersey numbers are a little crisper from far off. Phones also draw about a seventh fewer shapes a frame, out of the seats, the basket and what stands round the court.",
+	},
+	{
+		n: 1966,
+		date: "2026-12-23",
+		text: "3D games: the sound breathes like a real broadcast now. When the ball is walked up the floor it goes quiet for a moment, then comes back up as everyone gets round the basket. The crowd, cheers and voices no longer come round in the same order over and over, with new crowd, cheer and floor recordings added. And no two arenas sound the same: each has its own horn, its own music and how much of it is played, an organist or none, and a louder or quieter crowd.",
 	},
 	{
 		n: 1965,

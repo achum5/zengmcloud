@@ -226,15 +226,16 @@ describe("3D: a game's parts saved on the device", () => {
 		});
 		await until(() => seen.length > 0 && seen.at(-1)!.upTo === undefined);
 		assert.strictEqual(asked(64), 0);
-		// (The line that starts its period comes with it, where it is first in
-		// one.)
+		// (From the part it is on: its first line whole in it - one it joins
+		// live has begun by then - or the line that starts its period, which
+		// comes with it, where it is first in one.)
 		const { line } = haveOf(seen.at(-1)!)!;
-		assert.strictEqual(
+		const { from, to } = parts[at]!;
+		assert.isAtLeast(
 			line,
-			events[parts[at]!.from - 1]!.type === "period"
-				? parts[at]!.from - 1
-				: parts[at]!.from,
+			events[from - 1]!.type === "period" ? from - 1 : from,
 		);
+		assert.isAtMost(line, to);
 	}, 120_000);
 
 	test("the last few games kept, the oldest let go of", async () => {
