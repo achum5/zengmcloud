@@ -3097,7 +3097,11 @@ def build_timber():
         rim = [(*p, timber_z(*p)) for p in e]
         n = len(rim) - 1
         for j in range(n):
-            face(CL, [mix(last, j / n), mix(last, (j + 1) / n), rim[j + 1], rim[j]], (0, 0, -1))
+            # (Not flat, these: in two, or its middle is off it - see
+            # face_the_floor.)
+            q = [mix(last, j / n), mix(last, (j + 1) / n), rim[j + 1], rim[j]]
+            face(CL, q[:3], (0, 0, -1))
+            face(CL, [q[0], *q[2:]], (0, 0, -1))
     # The square's own deck, flat.
     q = [(*arms[3 * k][0], top(0)) for k in range(4)]
     for k in range(4):
@@ -3120,7 +3124,10 @@ def build_timber():
         run += [(-x, y) for x, y in run[::-1]]
         for a, b in zip(run, run[1:] + run[:1]):
             if a != b:
-                pipe("pilaster", (CX + a[0], CY + a[1], z), (CX + b[0], CY + b[1], z), r, 8, step=pan)
+                # (On a little past each bend, or it gapes there.)
+                k = 0.42 * r / math.dist(a, b)
+                (ax, ay), (bx, by) = ((p[0] + (p[0] - q[0]) * k, p[1] + (p[1] - q[1]) * k) for p, q in ((a, b), (b, a)))
+                pipe("pilaster", (CX + ax, CY + ay, z), (CX + bx, CY + by, z), r, 8, step=pan)
     # The speakers in their cases.
     for x, y, z, way_, w, hh, d in T.get("cases", ()):
         t = math.radians(way_)

@@ -9618,8 +9618,6 @@ def _spa_blocks():
     # sideline.
     bn = {"front": [(0.0, 0.0), (12.0, -3.1)], "back": [(0.0, 18.2), (12.0, 15.1)], "edge": [(0, 2.4), (7, 9.7)], "rises": [(0, 1.11)], "aisles": [], "kinds": [(0, "lower")], "mid": 0.5}
     out = [{"at": (47.0 + s_ * 62.0, 25.0 - 61.5), "face": 90.0 + s_ * 22.5, "rows": 7, "pitch": 2.6, "z0": 11.2, "rise": 1.11, "mats": ("slab", "slab"), "bent": {**bn, "lean": s_ * 0.29}} for s_ in (-1, 1)]
-    ch = {"rows": 2, "pitch": 3.1, "z0": 0.2, "rise": 0.0, "mats": ("black", "black")}
-    out += [{**ch, "at": (-9.5, 25.0 + s_ * 18.5), "face": 0, "w": 20.0} for s_ in (-1, 1)]
     out.append({"rows": 2, "pitch": 3.1, "z0": 0.2, "rise": 0.0, "mats": ("black", "black"), "at": (47.0, 54.8), "face": 270, "w": 92.0, "aisles": (-30.0, 30.0)})
     return out
 
@@ -9679,7 +9677,7 @@ def _spanos(cover):
         "BANNERS_ROUND": 116.0,
         "BANNERS_BACK": 99.2,
         "DECKS": {
-            "at": {"ribbon": 11.0, "ribbons": [(7.0, 10.6), (7.0, 10.6)], "upper": (62.0, 21.6), "top": (95.0, 36.2)},
+            "at": {"ribbon": 11.0, "ribbons": [(7.0, 7.0), (7.0, 10.6)], "upper": (62.0, 21.6), "top": (95.0, 36.2)},
             "bends": True,
             "aisleW": 3.2,
             "railMat": "trim",
