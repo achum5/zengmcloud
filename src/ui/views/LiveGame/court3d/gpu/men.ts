@@ -116,6 +116,7 @@ import {
 	paintParams,
 	SCULPT_AT,
 	SHEET_LOD_AT,
+	WORN_AT,
 } from "../sculptGl.ts";
 import { HEM_TODAY, shortsFlareFor } from "../shortsEra.ts";
 import { ONE_SKIN_GLSL } from "../skin.ts";
@@ -130,6 +131,12 @@ import { ByMaker } from "./turns.ts";
 import { coarseHere } from "../here.ts";
 import { detailNow } from "../detail.ts";
 import { seenPx } from "../resolution.ts";
+import {
+	ARM_PIECES,
+	LEG_PIECES,
+	WORN_OUT_GLSL,
+	WORN_PIECES,
+} from "../worn.ts";
 
 // THE MEN AS ONE MESH EACH, BENT AND PAINTED ON THE GRAPHICS CARD: the body
 // as the court has it (see meshBody.ts), sent to the card once - each point,
@@ -204,8 +211,10 @@ const RIM_UNDER = {
 } as const;
 // (How much thinner than his legs his thighs in his shorts are made -
 // heights: tools/court3d-body/clothes.py THIGH_IN, and what the corners they
-// are cut in leave: thinner still up in them than they are ever bare.)
-const THIGH_THIN = { by: 0.0062, at: [0.37, 0.3] } as const;
+// are cut in leave: thinner still up in them than they are ever bare. Past
+// where his bare leg begins, `under`, less and less of it: his leg over them
+// there, no step between the two above his knee.)
+const THIGH_THIN = { by: 0.005, at: [0.37, 0.3], under: [0.262, 0.29] } as const;
 // (His shorts kept off his thighs: never nearer than so much past his skin -
 // heights - which is so much further out each foot up his thigh; from his
 // hip, all of it so far down; and of a point part his thigh's, so many times
@@ -320,6 +329,48 @@ const EDGE_TOWARD = 0.5;
 // The inside of his uniform (seen up a leg of his shorts, in at an armhole):
 // so much of its cloth's color, out of the light.
 const INSIDE = 0.55;
+
+// Which of his arms and legs each kind of face is of - 0 and 1 his arms, right
+// and left, 2 and 3 his legs, and 4 more a hand's end of his forearm - and how
+// far off him what he wears there stands at a point of it, `at` as he is
+// posed and `y` as he is at rest: see worn.ts.
+const kindsOf = (names: string[]) =>
+	names.map((name) => MESH_KINDS.indexOf(name)).join(", ");
+const STOOD_OFF = `const int LIMB_OF[${MESH_KINDS.length}] = int[${MESH_KINDS.length}](${MESH_KINDS.map(
+	(name) => {
+		const side = name.endsWith("L") ? 1 : 0;
+		return /^(upper|fore)[RL]$/.test(name)
+			? side
+			: /^(thigh|shin)[RL]$/.test(name)
+				? 2 + side
+				: /^hand[RL]$/.test(name)
+					? 4 + side
+					: -1;
+	},
+).join(", ")});
+const ivec4 LIMB_UPPER = ivec4(${kindsOf(["upperR", "upperL", "thighR", "thighL"])});
+const ivec4 LIMB_LOWER = ivec4(${kindsOf(["foreR", "foreL", "shinR", "shinL"])});
+${WORN_OUT_GLSL}float stoodOff(vec3 at, vec3 y, int limb) {
+	int u = LIMB_UPPER[limb] * 2;
+	int l = LIMB_LOWER[limb] * 2;
+	vec3 a = uMK[u + 1].xyz - uMK[u].xyz;
+	vec3 b = uMK[l + 1].xyz - uMK[l].xyz;
+	float al = length(a);
+	float bl = length(b);
+	bool lower = dot(at - uMK[l].xyz, a / al + b / bl) > 0.0;
+	bool leg = limb > 1;
+	return wornOut(
+		${WORN_AT} + (limb & 1) * ${WORN_PIECES} + (leg ? ${ARM_PIECES} : 0),
+		leg ? ${LEG_PIECES} : ${ARM_PIECES},
+		lower
+			? 1.0 + dot(at - uMK[l].xyz, b) / (bl * bl)
+			: dot(at - uMK[u].xyz, a) / (al * al),
+		lower ? bl : al,
+		wornWay(y, leg),
+		leg
+	);
+}
+`;
 
 // EACH DRAWING OF HIM, his points bent as posed on the way (as meshBody.ts
 // skinned does) - and of a batch of men at once, his row and theirs after
@@ -472,7 +523,7 @@ vec4 cap(int k, int e) {
 	return texelFetch(uBones, ivec2(${CAPS_AT} + k * 2 + e, row), 0);
 }`
 }
-${out(old || body, `${OCCLUDED_GLSL}\n`)}vec3 restAt(int b, vec3 l) {
+${out(old || body, `${OCCLUDED_GLSL}\n`)}${out(blocked, STOOD_OFF)}vec3 restAt(int b, vec3 l) {
 	vec4 r0 = uRest[b * 3];
 	vec4 r1 = uRest[b * 3 + 1];
 	vec4 r2 = uRest[b * 3 + 2];
@@ -715,13 +766,23 @@ ${out(painted, "\tvec3 turned = aN;\n")}	int cloth = int(aShade.w + 0.5) - 1;
 		// where they come out of them - see THIGH_THIN.)
 		vec3 on = 2.0 * cross(qv, aN);
 		moved = (aN + R.x * on + cross(qv, on)) * (${THIGH_THIN.by} * H * asCloth
-			* (1.0 - smoothstep(${THIGH_THIN.at[1].toFixed(2)} * H, ${THIGH_THIN.at[0]} * H, y.z)));
+			* (1.0 - smoothstep(${THIGH_THIN.at[1].toFixed(2)} * H, ${THIGH_THIN.at[0]} * H, y.z))
+			* smoothstep(${THIGH_THIN.under[0]} * H, ${THIGH_THIN.under[1]} * H, y.z));
 	}
 ${out(
 	painted,
 	`	vec3 tn = 2.0 * cross(qv, turned);
 	vec3 nn = turned + R.x * tn + cross(qv, tn);
-	vec3 made = vec3(aC0.w, aC1.w, aC2.w) * ${LOCAL_STEP_GLSL};
+${out(
+	blocked,
+	`	// (What he wears on his arms and his legs, as thick as it is.)
+	int limb = LIMB_OF[int(aMisc.x + 0.5)];
+	if (limb >= 0 && (limb < 4 || face.y < -1.0) &&
+		(face.y > 0.5 || face.x < ${GARB.jersey - 0.5} || abs(face.x - ${GARB.thigh}.0) < 0.5)) {
+		moved += normalize(nn) * stoodOff(p, y / H, limb & 3);
+	}
+`,
+)}	vec3 made = vec3(aC0.w, aC1.w, aC2.w) * ${LOCAL_STEP_GLSL};
 	vec3 tp = 2.0 * cross(qv, made);
 	vec3 pp = (made + R.x * tp + cross(qv, tp)) * H;
 	vP = p + pp;
@@ -1017,6 +1078,8 @@ void main() {
 	skinHeat = vSkin.w;
 	skinAt = vSkin.xyz;
 	skinPx = length(fwidth(vSkin.xyz));
+	wornRest = vSkin.xyz / uP[MISC].w;
+	wornKnown = true;
 ${
 	shine
 		? `	// (Upside down under him, his feet plain in it, his head hardly: in
@@ -1079,9 +1142,9 @@ ${
 							? ${REAL_CLOTH}
 							: ${REAL_LEATHER};
 		}
-		col = realLit(ink * (1.0 + tone), vN, uSee[2], uSee[0], vec3(0.0, 0.0, 1.0), mat, vShade);
+		col = realLit(ink * (1.0 + tone), normalize(vN) + wornLean, uSee[2], uSee[0], vec3(0.0, 0.0, 1.0), mat, vShade);
 	} else {
-		col = meshLit(normalize(vN) * uSee);
+		col = meshLit(normalize(vN + wornLean) * uSee);
 	}
 	oCol = vec4(clamp(col / 255.0, 0.0, 1.0) * uTint * a, a);
 }`;

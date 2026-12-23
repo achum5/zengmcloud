@@ -30,6 +30,7 @@ import {
 	hemOf,
 	lensOf,
 	ELBOW_NEAR,
+	KNEE_NEAR,
 	FORE,
 	MESH_CUTS,
 	MESH_HIDDEN,
@@ -43,6 +44,7 @@ import {
 	TAPE,
 	TAPE_RGB,
 	THIGH,
+	SHIN,
 	THUMB,
 	TORSO,
 	UPPER,
@@ -82,6 +84,8 @@ const SHORTS_R_K = kindIx("shortsR");
 const SHORTS_L_K = kindIx("shortsL");
 const THIGH_R_K = kindIx("thighR");
 const THIGH_L_K = kindIx("thighL");
+const SHIN_R_K = kindIx("shinR");
+const SHIN_L_K = kindIx("shinL");
 const HEAD_K = kindIx("head");
 const NECK_K = kindIx("neck");
 const HAND_R_K = kindIx("handR");
@@ -226,6 +230,15 @@ float raw(int i, vec3 P) {
 	float l2 = dot(l, l);
 	return dot(P - mA(i), l) / (l2 == 0.0 ? 1.0 : l2);
 }
+// (Which of two of his masses that meet at a joint P is nearer the end of:
+// over or under a line square to the way half between them - and how far the
+// joint is bent.)
+int overJoint(vec3 P, int upper, int lower) {
+	vec3 a = normalize(mB(upper) - mA(upper));
+	vec3 b = normalize(mB(lower) - mA(lower));
+	wornBend = 0.5 - 0.5 * dot(a, b);
+	return dot(P - mA(lower), a + b) > 0.0 ? lower : upper;
+}
 // What a point of him is painted as (see sculpt.ts massAt), and how far
 // along it (into along).
 int massAt(int k, vec3 P, float arm) {
@@ -256,8 +269,7 @@ int massAt(int k, vec3 P, float arm) {
 		bool left = mSide(mi) > 0.5;
 		int u = left ? ${UPPER_L_K} : ${UPPER_R_K};
 		int f = left ? ${FORE_L_K} : ${FORE_R_K};
-		vec3 n = normalize(mB(u) - mA(u)) + normalize(mB(f) - mA(f));
-		mi = dot(P - mA(f), n) > 0.0 ? f : u;
+		mi = overJoint(P, u, f);
 	}
 	// (His uniform's shorts, and his thighs under them, what they are:
 	// not as the one skin is painted, his thigh where it is. In shorts made
@@ -268,6 +280,19 @@ int massAt(int k, vec3 P, float arm) {
 		&& (garb == ${GARB.thigh} || garb < 0 && (kitCloth || raw(mi, P) > 1.0))
 	) {
 		mi = mSide(mi) > 0.5 ? ${THIGH_L_K} : ${THIGH_R_K};
+	}
+	// (And his thigh and his shin to one round his knee.)
+	int lk = mKind(mi);
+	if (
+		${MESH_PAINTED} && SHELL[k] == 0 && (lk == ${THIGH} || lk == ${SHIN})
+		&& (lk == ${THIGH} ? raw(mi, P) > ${f1(KNEE_NEAR[0])} : raw(mi, P) < ${f1(KNEE_NEAR[1])})
+	) {
+		bool left = mSide(mi) > 0.5;
+		mi = overJoint(
+			P,
+			left ? ${THIGH_L_K} : ${THIGH_R_K},
+			left ? ${SHIN_L_K} : ${SHIN_R_K}
+		);
 	}
 	if (${MESH_PAINTED} && mKind(mi) == ${THIGH} && uOpt.x < 0.5 && garb < 0 && !kitCloth) {
 		int sh = ${SHORTS_AT} + k;
@@ -440,7 +465,7 @@ void handPaint(vec4 face, int side) {
 	float bone = fc == 0 ? u - 1.0 : u;
 	float inBone = fract(bone);
 	if (
-		((int((side == 0 ? uP[GEAR_R] : uP[GEAR_L]).w + 0.5) >> finger) & 1) == 1
+		((int((side == 0 ? uP[MORE].y : uP[MORE].z) + 0.5) >> finger) & 1) == 1
 		&& bone >= 0.0 && bone < 2.0
 		&& inBone > ${f1(TAPE.from)} && inBone < ${f1(TAPE.to)}
 	) {
@@ -508,6 +533,7 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	}
 	cloth = false;
 	tone = 0.0;
+	wornLean = vec3(0.0);
 #ifdef ONE_SKIN
 	skinRegion = ${SKIN_REGION_GLSL.plain};
 #endif
