@@ -1816,7 +1816,7 @@ const ballAway = (tl: Stepped) => {
 	// Each stretch of nothing but one man's plain dribble in the one hand,
 	// and something of the ball's after it.
 	const stretches: { pid: number; a: number; b: number; free: boolean }[] = [];
-	for (let k = 0; k < ball.length;) {
+	for (let k = 0; k < ball.length; ) {
 		const s = ball[k]!;
 		if (!liveDribble(s) || s.style !== "dribble" || s.still) {
 			k += 1;
@@ -1885,7 +1885,7 @@ const ballAway = (tl: Stepped) => {
 			wants.push({ t, to, d: near, sp });
 		}
 		const cuts: Cut[] = [];
-		for (let i = 0; i < wants.length;) {
+		for (let i = 0; i < wants.length; ) {
 			const w = wants[i]!;
 			let j = i + 1;
 			let tight = w.d;
@@ -2718,7 +2718,7 @@ export const sizesHimUp = (
 			i = go.indexOf(on) - 1;
 		}
 		let left = most;
-		for (let i = 0; i < go.length && left > 0;) {
+		for (let i = 0; i < go.length && left > 0; ) {
 			const q = go[i]!;
 			const slow = (x: At) =>
 				x.pace < SIZE_SLOW && x.far >= SIZE_MAN[0] && x.far <= SIZE_MAN[1];
@@ -4346,6 +4346,13 @@ export const stepTimeline = <T extends Stepped>(
 			...off,
 		].sort((a, b) => a.t0 - b.t0);
 	};
+	// The ball up for a jump: nobody sees who has it, and where that takes him,
+	// before it is tipped (into the circle for it then is a violation).
+	const tips = tl.beats.flatMap((b) =>
+		b.type === "jumpBall" ? [b.actionStart] : [],
+	);
+	const tossed = (t: number) =>
+		tips.some((tip) => t < tip && t > tip - LOOK_MOST * 1000 - STEP_MS);
 	// (With the new sim's defense: what each man wants, all stepped together
 	// after.)
 	const wanted = new Map<number, Wanted>();
@@ -4488,7 +4495,7 @@ export const stepTimeline = <T extends Stepped>(
 		const want = pathAsked(L.from, L.n, (k, out) =>
 			wantNow(L.from + k * STEP_MS, out),
 		).to;
-		const seeAt = (t: number) => (behind(t) > 0 ? 0 : LOOK_MOST);
+		const seeAt = (t: number) => (behind(t) > 0 || tossed(t) ? 0 : LOOK_MOST);
 		if (defending) {
 			// (Stepped with the rest, a possession at a time: below.)
 			wanted.set(tr.pid, { want, seeAt });

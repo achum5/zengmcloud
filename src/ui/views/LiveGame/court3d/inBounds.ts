@@ -19,7 +19,7 @@ import { type Sample, STEP_MS, toMoves } from "./stepper.ts";
 // on his dribble, the ball bounced out to his side and ahead of him not on it
 // either.
 const BOUNDS_IN = 1.2;
-const BOUNDS_DRIBBLE_IN = 2;
+const BOUNDS_DRIBBLE_IN = 2.7;
 // (Let go of it, still headed out there the way he was: kept in this long at
 // most, ms - not walked out over the line the moment it leaves his hands.)
 const BOUNDS_AFTER = 2000;
