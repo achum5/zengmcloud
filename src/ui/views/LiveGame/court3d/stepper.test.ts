@@ -523,8 +523,15 @@ describe("3D: the ten stepped", () => {
 			const x = stepped.ball.findLast((y) => y.t0 <= t);
 			return x?.kind === "hold" && x.style === "dribble";
 		};
+		// (Nor backing a man down: it is in the hand away from him, whichever
+		// that is - see postGame.ts.)
+		const postedUp = (t: number) =>
+			[...stepped.tracks.values()].some((tr) =>
+				tr.backs?.some((b) => t >= b.t0 && t <= b.t1),
+			);
 		laid.ball.forEach((s) => {
 			if (
+				postedUp(s.t0) ||
 				(s.kind === "hold" && s.style !== "hold") ||
 				(s.kind === "hold" && passedOn(s.t0)) ||
 				(s.kind === "hold" && keptOn(s.t0))
@@ -633,9 +640,17 @@ describe("3D: the ten stepped", () => {
 		);
 		assert.isAbove(away.length, 10);
 		// (Through his legs only stood with the man tight on him: now and
-		// then.)
+		// then - once in a game or none, so over all three of them.)
 		assert.isAbove(
-			away.filter((s) => s.kind === "hold" && s.move !== "front").length,
+			three
+				.flatMap((g) => g.stepped.ball)
+				.filter(
+					(s) =>
+						s.kind === "hold" &&
+						s.style === "cross" &&
+						s.away &&
+						s.move !== "front",
+				).length,
 			0,
 		);
 	}, 600_000);

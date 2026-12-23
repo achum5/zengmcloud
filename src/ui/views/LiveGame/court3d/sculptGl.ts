@@ -1480,25 +1480,23 @@ float apartFrom(float a, float b) {
 	return a <= 0.0 || b <= 0.0 ? 0.0 : a * b / sqrt(a * a + b * b);
 }
 float neckDist(float aS, float d, float neckIn, float vAt, float backAt, float toFront) {
-	float wd = neckWidthAt(d, neckIn, vAt, backAt, toFront);
-	if (aS >= neckIn) {
+	float out_ = aS - neckIn;
+	float rise = (${f1(NECK_RISE)} * out_ + d) / ${f1(Math.hypot(1, NECK_RISE))};
+	if (out_ >= 0.0 && d < 0.0) {
 		// (Over the tops of his shoulders, never up the side of his neck:
 		// see sculpt.ts NECK_RISE.)
-		float rise = (${f1(NECK_RISE)} * (aS - neckIn) + d) / ${f1(Math.hypot(1, NECK_RISE))};
-		float beside = min(aS - wd, length(vec2(aS - neckIn, max(0.0, d))));
-		return d < 0.0
-			? rise
-			: aS - neckIn > ${f1(NECK_RISE)} * d ? min(beside, rise) : beside;
-	}
-	float drop = neckDropAt(aS, neckIn, vAt, backAt, toFront);
-	if (d < drop) {
-		return -apartFrom(drop - d, max(0.0, wd - aS));
+		return rise;
 	}
 	float deepest = mix(backAt, max(vAt, uP[NECK].y), toFront);
-	if (d >= deepest || wd <= 0.0) {
-		return min(d - drop, length(vec2(aS, max(0.0, d - deepest))));
+	float drop = neckDropAt(out_ < 0.0 ? aS : max(0.0, neckIn - out_), neckIn, vAt, backAt, toFront);
+	drop = out_ < 0.0 ? drop : -drop;
+	float wd = neckWidthAt(d < deepest ? d : 2.0 * deepest - d, neckIn, vAt, backAt, toFront);
+	wd = d < deepest ? wd : -wd;
+	if (d < drop) {
+		return -apartFrom(drop - d, wd - aS);
 	}
-	return apartFrom(d - drop, max(0.0, aS - wd));
+	float beside = apartFrom(d - drop, aS - wd);
+	return out_ > ${f1(NECK_RISE)} * d ? min(beside, rise) : beside;
 }
 void torsoAt(float U_, float S, float F) {
 	cloth = true;
@@ -1657,9 +1655,16 @@ void torsoAt(float U_, float S, float F) {
 			// see meshBody.ts edgesApart; its neck as his team's is cut,
 			// what is past it on him his skin: see neckDist.)
 			dArm = garbMark * uP[MISC].w;
-			// (Behind him his collar is cut lower than his team's neck: its
-			// trim along its own edge there.)
-			dNeck = min(dNeck, garbNeck * uP[MISC].w);
+			// (Behind him his collar is as it is cut, whatever his team's neck:
+			// its trim along its own edge there, over his shoulders the one
+			// going into the other - one line round him, not two of them side
+			// by side on his straps under a wide neck.)
+			float cutNeck = garbNeck * uP[MISC].w;
+			dNeck = mix(
+				cutNeck,
+				min(cutNeck, neckDist(aS, top - U_, neckIn, vAt, backAt, 1.0)),
+				toFront
+			);
 		}
 		float edge = min(dArm, dNeck);
 		if (staffTop) {
