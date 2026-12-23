@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1907,
+		date: "2026-12-23",
+		text: "3D games: the player with the ball uses a screen more like an NBA player. He slows down and waits while it's coming, then bursts off the screener's shoulder and keeps going at the rim, instead of drifting over at one speed.",
+	},
+	{
 		n: 1906,
 		date: "2026-12-23",
 		text: "3D games: players stop and start like they weigh something. Pulling up from a sprint, a player drops his hips and bends his knees into every braking step, keeps his chest down over his knees and finishes on a wide base, and taking off he stays low and drives out of his first steps, as real NBA players do on film. Before, he glided to a stop standing tall.",
