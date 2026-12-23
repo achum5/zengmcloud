@@ -32,8 +32,15 @@ export type TreeEnd =
 	| { type: "released" }
 	| { type: "pick" }
 	| { type: "traded"; trade: TreeTrade }
-	// Traded in the same deal as another branch, which shows what came back.
-	| { type: "tradedWith"; name: string; eid: number }
+	// Traded in the same deal as another branch (name), which shows what came
+	// back.
+	| {
+			type: "tradedWith";
+			name: string;
+			eid: number;
+			season: number;
+			abbrev: string;
+	  }
 	| { type: "unknown" };
 
 export type TreeAsset = {
@@ -50,9 +57,6 @@ export type TreeAsset = {
 export type TreeTrade = {
 	eid: number;
 	season: number;
-	// The day it was made, on the NBA calendar.
-	date?: string;
-	tid: number;
 	abbrev: string;
 	// What else the team sent in that deal, from outside this tree.
 	alsoSent: string[];
@@ -61,10 +65,10 @@ export type TreeTrade = {
 
 export type TradeTree = {
 	tid: number;
-	abbrev: string;
+	region: string;
+	name: string;
 	got: TreeAsset[];
 	stat: number;
-	players: number;
 	trades: number;
 };
 
@@ -117,13 +121,11 @@ export const getTradeTrees = async (
 
 	const build = async (i: 0 | 1): Promise<TradeTree> => {
 		const tid = event.tids[i];
-		const abbrev =
-			(await getTeamInfoBySeason(tid, event.season))?.abbrev ?? "???";
+		const teamInfo = await getTeamInfoBySeason(tid, event.season);
 
 		let nodes = 0;
 		let stat = 0;
-		const pids = new Set<number>();
-		const shown = new Map<number, string>();
+		const shown = new Map<number, { name: string; abbrev: string }>();
 		const inTree = new Set<string>();
 		const sentIn: {
 			trade: TreeTrade;
@@ -136,18 +138,22 @@ export const getTradeTrees = async (
 		): Promise<TreeEnd> => {
 			const already = shown.get(trade.eid);
 			if (already !== undefined) {
-				return { type: "tradedWith", name: already, eid: trade.eid };
+				return {
+					type: "tradedWith",
+					...already,
+					eid: trade.eid,
+					season: trade.season,
+				};
 			}
-			shown.set(trade.eid, name);
 			const mine = trade.tids.indexOf(tid) as 0 | 1;
 			const other = trade.tids[mine === 0 ? 1 : 0];
+			const abbrev =
+				(await getTeamInfoBySeason(other, trade.season))?.abbrev ?? "???";
+			shown.set(trade.eid, { name, abbrev });
 			const node: TreeTrade = {
 				eid: trade.eid,
 				season: trade.season,
-				date: trade.date,
-				tid: other,
-				abbrev:
-					(await getTeamInfoBySeason(other, trade.season))?.abbrev ?? "???",
+				abbrev,
 				alsoSent: [],
 				got: await received(trade, mine),
 			};
@@ -268,7 +274,6 @@ export const getTradeTrees = async (
 					continue;
 				}
 
-				pids.add(info.pid);
 				stat += info.statTeam;
 				out.push({
 					key,
@@ -292,10 +297,10 @@ export const getTradeTrees = async (
 
 		return {
 			tid,
-			abbrev,
+			region: teamInfo?.region ?? "",
+			name: teamInfo?.name ?? "???",
 			got,
 			stat,
-			players: pids.size,
 			trades: shown.size,
 		};
 	};
