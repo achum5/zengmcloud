@@ -78,7 +78,8 @@
 #       one's, none over the floor: a wide one hung before each end wall, its
 #       top a gable like the roof's - see build_gable; lodge: a small college
 #       one's, none over the floor: one on the wall over three of its corners'
-#       doors - see build_lodge; or clocks:
+#       doors - see build_lodge; wall: another's, none over the floor: a row of
+#       them flat on each end's wall - see build_wall; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -212,6 +213,9 @@ if STYLE == "gable":
 
 if STYLE == "lodge":
     PX.update(main=48, bar=64)
+
+if STYLE == "wall":
+    PX.update(main=44, bar=38, lower=36)
 
 if STYLE == "cushion":
     PX.update(main=13.2, lower=13, name=22)
@@ -3913,6 +3917,35 @@ def build_lodge():
     return None, LODGE["at"][0][2]
 
 
+# Reese Court's own (STYLE=wall): nothing over center court - a row of boards
+# flat on each end's wall, all of one height, a strip of screen along under
+# them: at the left end the two teams' and the picture between two signs, at
+# the right one wide one between two. Where and how big: photos of 2008 to 2023
+# placed against the court's lines (see arenas.py REESE), 2026-12-23. (The
+# signs are sponsors'; here the home team's mark.)
+WALL = {
+    # How far from the middle of the floor their fronts are.
+    "x": 85.9,
+    # Each end's: (its row's foot and top, [(region, from, to), ...] in feet
+    # across from the middle, the near side's more), then the strip's.
+    "left": ((30.1, 39.0), [("crest", 32.3, 23.4), ("teamAway", 23.4, 14.1), ("teamHome", 14.1, 4.8), ("mainLong", 4.8, -10.2), ("crest", -10.2, -18.8)], ("barLong", 32.3, -18.8, 27.1, 30.1)),
+    "right": ((27.8, 35.6), [("crestWide", -32.3, -23.4), ("mainEnd", -23.4, -5.7), ("crestWide", -5.7, 3.2)], ("barEnd", -23.4, -5.7, 24.7, 27.8)),
+}
+
+
+def build_wall():
+    lip = 0.16
+    kinds = {"mainLong": "main", "mainEnd": "main", "barLong": "bar", "barEnd": "bar"}
+    for side, way in (("left", 1), ("right", -1)):
+        (z0, z1), row, (name, a, b, s0, s1) = WALL[side]
+        x = CX - way * WALL["x"]
+        for reg, u0, u1, lo, hi in [*((n, p, q, z0, z1) for n, p, q in row), (name, a, b, s0, s1)]:
+            region(reg, abs(u1 - u0) - 2 * lip, hi - lo - 2 * lip, kinds.get(reg, "lower"))
+            line = lambda z: [(x, CY + u0, z), (x, CY + u1, z)]
+            panel(line(lo), line(hi), reg, (way, 0), lip=lip, thick=0.9)
+    return None, WALL["right"][2][3]
+
+
 # Cleveland's own (STYLE=lean), measured off the building's 3D seat views
 # (2026-12-22): four big screens, not a box - each a panel by itself in an
 # open frame, leaning in toward its foot, no two of them touching. The two
@@ -4563,7 +4596,7 @@ def build_disc():
     return None, DISC["sheet"][1]
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "lodge": build_lodge}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "lodge": build_lodge, "wall": build_wall}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -4643,7 +4676,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "lodge", "disc") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "lodge", "disc", "wall") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -4777,6 +4810,9 @@ CAMS = {
     # The lodge's: the near right one, and the far right one, from the floor.
     "lodge": ((47, 25, 20), (125, 105, 36), 40),
     "lodgeFar": ((47, 60, 25), (126, -54, 38), 40),
+    # The wall's: each end's, from the floor.
+    "wallLeft": ((60, 25, 18), (-39, 30, 33), 40),
+    "wallRight": ((30, 25, 18), (133, 12, 31), 40),
     # The bulge's: from a seat upstairs, from the floor.
     "bulge": ((118, 95, 45), (47, 25, 54), 42),
     "bulgeLow": ((47, 66, 6), (47, 25, 50), 70),

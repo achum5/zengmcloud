@@ -5,7 +5,11 @@ import {
 import { makeCourtRng } from "../courtRng.ts";
 import type { PicPen, PicSource } from "./canvases.ts";
 import { shade } from "./figure.ts";
-import { type PictureFont, pictureFontsIn } from "./pictureFonts.ts";
+import {
+	lettersWith,
+	type PictureFont,
+	pictureFontsIn,
+} from "./pictureFonts.ts";
 
 // WHAT IS ON THE LED BOARDS, LAID OUT AND LETTERED THE WAY A BUILDING'S
 // BOARDS ARE. From broadcast frames of the table and the ribbons:
@@ -44,7 +48,7 @@ export type Letters = { face: BoardFace; italic?: boolean };
 const PLAIN = "Arial, 'Helvetica Neue', sans-serif";
 const fontOf = (l: Letters, px: number) => {
 	const f = FACES[l.face];
-	return `${l.italic ? "italic " : ""}${f.weight} ${Math.max(4, px).toFixed(1)}px ${BANNER_FONTS[f.font].family}, ${PLAIN}`;
+	return `${l.italic ? "italic " : ""}${f.weight} ${Math.max(4, px).toFixed(1)}px ${lettersWith(BANNER_FONTS[f.font], PLAIN)}`;
 };
 // Its fonts in, for a picture to be lettered with (see pictureFonts.ts).
 export const boardFacesIn = (faces: readonly BoardFace[]): Promise<void> =>

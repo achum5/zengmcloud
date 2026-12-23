@@ -59,6 +59,18 @@ export type StoryMeeting = {
 	pts: [number, number];
 };
 
+// A SIDE'S STAR, on his own card (see worker/views/leadInStars.ts): his
+// figures going in and what they are of ("This season" - none: who he is),
+// each with its place among everybody's.
+export type StarRow = { label: string; v: string; rank?: number };
+export type StarLine = {
+	tid: number;
+	pid: number;
+	name: string;
+	label?: string;
+	rows: StarRow[];
+};
+
 export type LeadInStoryData = {
 	// This game's sides, road first.
 	sides: [StorySide, StorySide];

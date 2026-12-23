@@ -103,7 +103,7 @@ describe("the lead-in's takes", () => {
 		let n = 0;
 		for (const seed of SEEDS) {
 			const plan = planOf(seed);
-			const [seg] = segsOf("corner", CORE_MS);
+			const [seg] = segsOf("corner", CORE_MS + LOOP_MS);
 			for (let k = 0; k <= 6; k++) {
 				const t = seg!.t0 + ((seg!.t1 - seg!.t0 - 1) * k) / 6;
 				const { m, cam } = pictureAt(plan, t);
@@ -194,7 +194,7 @@ describe("the lead-in's takes", () => {
 		for (const seed of SEEDS) {
 			const plan = planOf(seed);
 			for (const kind of ["floor", "corner"] as const) {
-				const [seg] = segsOf(kind, CORE_MS);
+				const [seg] = segsOf(kind, CORE_MS + LOOP_MS);
 				for (let k = 0; k <= 10; k++) {
 					const t = seg!.t0 + ((seg!.t1 - seg!.t0 - 1) * k) / 10;
 					const { m, cam } = pictureAt(plan, t);
@@ -212,7 +212,7 @@ describe("the lead-in's takes", () => {
 	test("the same take on every device, another moment the next time round", () => {
 		const a = planOf("take-a");
 		const b = planOf("take-a");
-		const until = CORE_MS + LOOP_MS;
+		const until = CORE_MS + 2 * LOOP_MS;
 		// (Asked in another order.)
 		const times = Array.from({ length: 60 }, (_, k) => (k * until) / 60);
 		const later = new Map(

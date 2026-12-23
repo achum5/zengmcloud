@@ -797,9 +797,10 @@ export const LeadInBar = ({
 	const place = style.place ?? "center";
 	// Up off the bottom as on TV - clear of the Skip button, if it would run
 	// into it. (Not one across the whole picture, low as on TV: there's no
-	// going round it - the button over it.)
+	// going round it - the button over it, a corner's worth. On a picture so
+	// small that is half a side's own line: up over the button there too.)
 	let bottom = (style.bottom ?? 0.016) * picture;
-	if (picture > 0 && share < 0.999) {
+	if (picture > 0 && (share < 0.999 || picture < MIN_PICTURE)) {
 		const width = share * picture;
 		const right =
 			place === "center"

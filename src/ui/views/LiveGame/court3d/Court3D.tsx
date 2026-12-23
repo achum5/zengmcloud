@@ -139,7 +139,7 @@ import { LeadIn, type LeadInInfo } from "./LeadIn.tsx";
 import { type FrontTold, LeadInFront } from "./LeadInFront.tsx";
 import type { FrontCover } from "./leadInFront.ts";
 import { LeadInSkip } from "./LeadInSkip.tsx";
-import { leadersOf, leadInBarsOf, leadInInfoOf } from "./leadInInfo.ts";
+import { leadInBarsOf, leadInInfoOf, starsOf } from "./leadInInfo.ts";
 import { leadInCalls, startersClear } from "./leadIn.ts";
 import { copyLog, logLine, logParts, logRun } from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
@@ -228,6 +228,9 @@ type PageCalls = {
 	setTesting: (on: boolean) => void;
 	setShow: (show: ShowTold) => void;
 	setHeadshots: (
+		f: (was: Record<number, string>) => Record<number, string>,
+	) => void;
+	setPortraits: (
 		f: (was: Record<number, string>) => Record<number, string>,
 	) => void;
 	setStaging: (on: boolean) => void;
@@ -396,6 +399,7 @@ const pageHears = ({
 					}
 					shots.current = { n: m.n, urls: [] };
 					c.setHeadshots(() => ({}));
+					c.setPortraits(() => ({}));
 				}
 				c.setShow({
 					on: m.on,
@@ -415,7 +419,10 @@ const pageHears = ({
 				}
 				const url = URL.createObjectURL(m.blob);
 				shots.current.urls.push(url);
-				c.setHeadshots((was) => ({ ...was, [m.pid]: url }));
+				(m.portrait ? c.setPortraits : c.setHeadshots)((was) => ({
+					...was,
+					[m.pid]: url,
+				}));
 				return;
 			}
 			case "staging":
@@ -586,6 +593,9 @@ type Props = {
 	flush?: boolean;
 	// Never a sound from it (one beside another: see SideGames.tsx).
 	quiet?: boolean;
+	// One of several up at once, in a small picture: on a computer, drawn on
+	// a thread of its own (see courtHost.ts).
+	beside?: boolean;
 	// A game on the league's clock (see clockReel.ts): what it plays by -
 	// and whether its picture is up and on the moment the clock is at, as
 	// that changes. Its page shows something else till it is, and none of
@@ -660,6 +670,7 @@ const CourtHere = ({
 	onShowable,
 	flush = false,
 	quiet = false,
+	beside = false,
 	clock,
 	onLive,
 	onTime,
@@ -941,10 +952,12 @@ const CourtHere = ({
 	// leadInHeads.ts), as the court takes them: each one's picture - and
 	// the show they are for, the pictures let go of with it.
 	const [headshots, setHeadshots] = useState<Record<number, string>>({});
+	// (And each side's star's, for his card.)
+	const [portraits, setPortraits] = useState<Record<number, string>>({});
 	const shots = useRef<{ n: number; urls: string[] }>({ n: 0, urls: [] });
-	// Each team's leading scorer going in, road first (see leadersOf).
-	const leaders = useMemo(
-		() => leadersOf(boxScore),
+	// Each side's star, road first (see leadInInfo.ts starsOf).
+	const stars = useMemo(
+		() => starsOf(boxScore),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[boxScore?.gamecast, boxScore?.teams],
 	);
@@ -1400,6 +1413,7 @@ const CourtHere = ({
 		setTesting,
 		setShow,
 		setHeadshots,
+		setPortraits,
 		setStaging,
 		setShowable,
 		setNewerThere,
@@ -1490,7 +1504,7 @@ const CourtHere = ({
 		spread: typeof spread === "number" ? spread : undefined,
 		neutralSite,
 		starters: [startersOf(away), startersOf(home)],
-		keys: [leaders?.[0]?.pid, leaders?.[1]?.pid],
+		keys: [stars[0]?.pid, stars[1]?.pid],
 		stake: stakesFelt(stakes),
 		straight,
 		clipFirst: clip && startFirstHere(),
@@ -1613,6 +1627,7 @@ const CourtHere = ({
 			}
 			const there = openCourtThread({
 				...startedAs.current,
+				beside,
 				broke: (why) => {
 					threadBroke(why);
 					if (alive) {
@@ -1632,7 +1647,7 @@ const CourtHere = ({
 		if (!ownThread) {
 			onPage();
 		} else {
-			void courtThreadHere().then((ok) => {
+			void courtThreadHere(beside).then((ok) => {
 				if (alive) {
 					if (ok) {
 						onThread();
@@ -1687,8 +1702,8 @@ const CourtHere = ({
 						roster,
 						faceOf: (pid) => faces.current.get(pid) ?? undefined,
 						headshots,
+						portraits,
 						closeOn: show.leadIn,
-						leaders,
 						college,
 						leagueLogo,
 						collegeLeagueLogo,
@@ -1697,7 +1712,16 @@ const CourtHere = ({
 					})
 				: undefined,
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[show.leadIn, roster, away, home, leaders, facesVersion, headshots],
+		[
+			show.leadIn,
+			roster,
+			away,
+			home,
+			boxScore?.gamecast,
+			facesVersion,
+			headshots,
+			portraits,
+		],
 	);
 	const skipIntro = useCallback(() => {
 		wall.page.say({ k: "skipIntro" });

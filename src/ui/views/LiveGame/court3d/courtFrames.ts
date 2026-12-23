@@ -1,4 +1,4 @@
-import { coarseHere } from "./here.ts";
+import { besideHere, coarseHere } from "./here.ts";
 import {
 	detailCardReading,
 	detailCardSlow,
@@ -42,7 +42,7 @@ import {
 	sizeCard,
 } from "./resolution.ts";
 import { frameTold, makeFrameLine } from "./frameLine.ts";
-import { FAST, lateNow, makePace } from "./pace.ts";
+import { FAST, lateNow, makeEvenPace, makePace } from "./pace.ts";
 import { joinPoseBeat, makeShown } from "./poseBeat.ts";
 import { makeScreenBeat, USUAL_BEAT_MS } from "./screenBeat.ts";
 import { makeFarm } from "./farm.ts";
@@ -97,6 +97,10 @@ import {
 	cutHead,
 	headshotCamera,
 	headshotFrame,
+	portraitCamera,
+	portraitFrame,
+	portraitSize,
+	cutPortrait,
 	readBandSoon,
 	SHOT_H,
 	SHOT_W,
@@ -123,7 +127,7 @@ import {
 	menMadeAhead,
 } from "./gpu/men.ts";
 import { betweenFrames, timeLeft } from "./betweenFrames.ts";
-import { handsOffAhead, handsOffNext } from "./handsOff.ts";
+import { handsOffNext } from "./handsOff.ts";
 import {
 	COURT_H,
 	COURT_W,
@@ -148,7 +152,7 @@ import {
 import type { BugNow } from "./bugWriter.ts";
 import { reviewSays } from "./reviews.ts";
 import { keyOutAt, type KeySegment, segmentAt } from "./keyPlays.ts";
-import type { CourtGame, HeadsPlan } from "./courtGame.ts";
+import type { CourtGame, HeadsPlan, Sitting } from "./courtGame.ts";
 import type { CourtLooks } from "./courtLooks.ts";
 import { CONDENSED_IN_MS, CONDENSED_OUT_MS } from "./condensed.ts";
 import { clockReelAt, stepClock, type ClockSegment } from "./clockReel.ts";
@@ -170,8 +174,10 @@ import {
 import {
 	carryFaces,
 	fromCut,
+	inOnePicture,
 	nextStepAhead,
 	offenseAt,
+	ROOM_STEP,
 	shownAt,
 	showWhole,
 	stepOf,
@@ -219,6 +225,7 @@ import {
 	type Moment,
 	ballAlone,
 	momentAt,
+	ranQuick,
 	newCrowdLag,
 	playAhead,
 	replayAim,
@@ -424,9 +431,9 @@ const STRIDES_HELD_MS = 30;
 const SEAM_AHEAD_MS = 3000;
 // (Held no longer, once the reel has not asked in this long - ms.)
 const CUT_HELD_ASKED_MS = 250;
-// A frame worked out ahead (see tick): for the next, about this long on
-// (ms) - and not drawn if it comes this much later than that.
-const FRAME_MS = 1000 / 60;
+// A frame worked out ahead (see tick): for the next, a frame's time on at
+// the pace it is drawn (see pace.ts) - and not drawn if it comes this much
+// later than that (ms).
 const AHEAD_STALE_MS = 250;
 // (How often the page's thread is looked in on between frames - see
 // `other` in the frame loop.)
@@ -629,8 +636,11 @@ type HeadsTaking = {
 	card: GpuScene;
 	side: Side;
 	pids: number[];
+	// (A star's, for his card - see leadInHeads.ts portraitFrame.)
+	portrait?: true;
 	frame: Frame;
 	target: Target;
+	cam: Camera;
 	rows: { y0: number; y1: number };
 	// (Over black and over white: how many drawn, each on its
 	// way back, each back.)
@@ -703,6 +713,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		targetDrop(tk.gl, tk.target);
 		tk.card.readyShot = undefined;
 	};
+	// (Who of a sitting there is to take: a man with a photo keeps it on the
+	// bars; a star stands on his card as he is in the game.)
+	const sat = (s: Sitting) =>
+		s.portrait ? s.pids : s.pids.filter((pid) => !lk.faces.get(pid)?.imgURL);
 	const shootHeads = (card: GpuScene, frame: Frame, now: number) => {
 		const plan = game.headsPlan;
 		const tk = headsTaking;
@@ -714,46 +728,58 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			takeHeads(tk, now);
 			return;
 		}
-		if (!plan || game.leadInAt > plan.until) {
+		if (!plan || now - plan.at < 250) {
 			return;
 		}
-		const side = !plan.done[0] ? 0 : !plan.done[1] ? 1 : undefined;
-		if (side === undefined || now - plan.at < 250) {
-			return;
-		}
-		const pids = plan.sides[side].filter((pid) => !lk.faces.get(pid)?.imgURL);
-		if (
-			!pids.every(
-				(pid) => lk.faces.has(pid) && lk.heads.get(pid)?.sprite?.deep,
-			) ||
-			// (Each with all his head's close-up parts on the card.)
-			!headsReady(
-				card,
-				pids.flatMap((pid) => lk.heads.get(pid)?.sprite?.deep ?? []),
-			)
-		) {
+		// (The first sitting still to be had with all its men there: each
+		// with all his head's close-up parts on the card.)
+		const sitting = plan.sittings.find((s) => {
+			if (s.done || game.leadInAt > s.until) {
+				return false;
+			}
+			const men = sat(s);
+			return (
+				men.every(
+					(pid) => lk.faces.has(pid) && lk.heads.get(pid)?.sprite?.deep,
+				) &&
+				headsReady(
+					card,
+					men.flatMap((pid) => lk.heads.get(pid)?.sprite?.deep ?? []),
+				)
+			);
+		});
+		if (!sitting) {
 			return;
 		}
 		plan.at = now;
-		plan.done[side] = true;
+		sitting.done = true;
+		const pids = sat(sitting);
 		if (pids.length === 0) {
 			return;
 		}
 		const { gl } = card;
-		const target = targetOf(gl, SHOT_W, SHOT_H);
+		// (A star's as big as the picture it is to stand in.)
+		const [w, h] = sitting.portrait
+			? portraitSize(frame.cam.viewH)
+			: [SHOT_W, SHOT_H];
+		const target = targetOf(gl, w, h);
 		if (!target) {
 			return;
 		}
-		const cam = headshotCamera(SHOT_W, SHOT_H);
+		const cam = sitting.portrait
+			? portraitCamera(w, h, lk.bodies.get(pids[0]!)?.H)
+			: headshotCamera(w, h);
 		headsTaking = {
 			plan,
 			gl,
 			card,
-			side,
+			side: sitting.side,
 			pids,
+			...(sitting.portrait ? { portrait: true } : {}),
 			frame,
 			target,
-			rows: bandRows(cam, target),
+			cam,
+			rows: sitting.portrait ? { y0: 0, y1: h } : bandRows(cam, target),
 			taken: 0,
 			soon: [],
 			bands: [],
@@ -763,18 +789,20 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	};
 	// (One step of a side's headshots a frame: see headsTaking.)
 	const takeHeads = (tk: HeadsTaking, now: number) => {
-		const { gl, card, target, rows, pids, plan } = tk;
+		const { gl, card, target, rows, pids, plan, cam } = tk;
 		if (tk.taken < 2) {
-			const cam = headshotCamera(SHOT_W, SHOT_H);
+			const white = tk.taken === 1;
 			try {
 				card.target = target.fb;
 				card.targetFor = "headshots";
 				gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
 				const drawn = prepGpu(
 					card,
-					headshotFrame(tk.frame, pids, tk.side, cam, tk.taken === 1),
-					SHOT_W,
-					SHOT_H,
+					tk.portrait
+						? portraitFrame(tk.frame, pids[0]!, tk.side, cam, white)
+						: headshotFrame(tk.frame, pids, tk.side, cam, white),
+					target.w,
+					target.h,
 				)();
 				const soon = drawn ? readBandSoon(gl, target, rows) : undefined;
 				if (soon) {
@@ -813,25 +841,32 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			return;
 		}
 		takingDrop();
-		const cam = headshotCamera(SHOT_W, SHOT_H);
 		// (Each man cut out and his picture made a frame apart, after: the
 		// page's thread not held up all at once.)
 		pids.forEach((pid, i) => {
 			setTimeout(
 				() => {
-					const cv = cutHead(
-						black,
-						white,
-						cam,
-						i,
-						pids.length,
-						lk.bodies.get(pid)?.headR,
-					);
+					const cv = tk.portrait
+						? cutPortrait(black, white)
+						: cutHead(
+								black,
+								white,
+								cam,
+								i,
+								pids.length,
+								lk.bodies.get(pid)?.headR,
+							);
 					void (cv ? blobOf(cv) : Promise.resolve(null)).then((blob) => {
 						if (!blob || game.headsPlan !== plan) {
 							return;
 						}
-						court.say({ k: "headshot", n: plan.n, pid, blob });
+						court.say({
+							k: "headshot",
+							n: plan.n,
+							pid,
+							blob,
+							...(tk.portrait ? { portrait: true } : {}),
+						});
 					});
 				},
 				20 * (i + 1),
@@ -1060,11 +1095,15 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	let shownTl: CourtTimeline | undefined;
 	// How often it is drawn (see pace.ts) - and whether this frame says
 	// anything about how fast the device draws (not held back, paused).
-	const pacing = makePace(performance.now() + 1500, touch);
+	const pacing = besideHere()
+		? makeEvenPace(performance.now() + 1500)
+		: makePace(performance.now() + 1500, touch);
+	const frameMs = () => 1000 / pacing.fps;
+	let paceTold: number = pacing.fps;
 	const beat = makeScreenBeat();
 	// (Drawn on the card, a test: at 60 whatever, for the readout to say
 	// whether it keeps up.)
-	pacing.fixed = gpu !== undefined;
+	pacing.fixed = gpu !== undefined && !pacing.even;
 	// The size the canvas is laid on the page at (CSS px) - by the page as
 	// it is told, a picture drawn off it.
 	const laid = { w: 0, h: 0 };
@@ -1089,9 +1128,21 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// EACH MAN'S NEXT STEP WORKED OUT AHEAD (see evaluate.ts
 	// nextStepAhead): once a step, a piece a man between frames - each
 	// let go of, if the frames get there first.
-	const stepTurns = betweenFrames();
+	// (`t`: the moment last worked out, up to two frames ahead of the one
+	// shown - the next step wanted that much sooner. All of it done by the
+	// time they are there, a share of it each frame: `perFrame` of the game to
+	// a frame, as it goes now.)
+	const stepTurns = betweenFrames(undefined, undefined, inOnePicture);
+	let workedTo = 0;
+	let perFrame = 1000 / 60;
+	let shownLast = 0;
 	let stepFor: { tl: CourtTimeline; g: number } | undefined;
-	const stepSoon = (tl: CourtTimeline, t: number) => {
+	const stepSoon = (tl: CourtTimeline, shown: number, t: number) => {
+		const went = shown - shownLast;
+		shownLast = shown;
+		if (went > 0 && went < 2 * ROOM_STEP) {
+			perFrame += (went - perFrame) * 0.2;
+		}
 		const g = stepOf(t);
 		if (stepFor?.tl === tl && stepFor.g === g) {
 			return;
@@ -1099,18 +1150,17 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const wanted = { tl, g };
 		stepFor = wanted;
 		const still = () => stepFor === wanted;
-		for (const r of game.roster) {
-			const piece = shownAt(tl, r.pid, t)
-				? nextStepAhead(tl, r.pid, t)
-				: undefined;
-			if (piece) {
-				stepTurns(piece, still);
-			}
-		}
-		// (And how far each man's hands are drawn back off the men near him
-		// - see handsOff.ts.)
-		for (const piece of handsOffAhead(tl, handsOffNext(t), bodyOfPid)) {
-			stepTurns(piece, still);
+		const on = game.roster
+			.filter((r) => shownAt(tl, r.pid, t))
+			.map((r) => r.pid);
+		const within = Math.floor((g + ROOM_STEP - t) / perFrame);
+		for (const piece of [
+			// (How far each man's hands are drawn back off the men near him -
+			// see handsOff.ts - and then all the rest of him.)
+			...handsOffNext(tl, on, t, bodyOfPid),
+			...nextStepAhead(tl, on, t),
+		]) {
+			stepTurns(piece, still, within);
 		}
 	};
 	// THE NEXT OF THE KEY PLAYS WORKED OUT AHEAD (see scene.ts cutAhead):
@@ -1717,6 +1767,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		let evalMs = 0;
 		const gameAt = (t: number, wall: number, all: boolean) => {
 			const from = performance.now();
+			workedTo = t;
 			const staged = momentAt(
 				tl,
 				t,
@@ -1879,7 +1930,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				(t) =>
 					gameAt(
 						t,
-						t === at ? now : now + (how.apart ? 2 : 1) * FRAME_MS,
+						t === at ? now : now + (how.apart ? 2 : 1) * frameMs(),
 						fewer,
 					),
 			);
@@ -1894,8 +1945,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		if (!staging && !replay && !pc.paused) {
 			// (Not into a frame still worked out as just cut to: see
 			// fromCut.)
-			if (s.cutLeft === 0) {
-				stepSoon(tl, s.t);
+			// (Nor run through quick, none of those steps looked at: see
+			// evaluate.ts evalQuick.)
+			if (s.cutLeft === 0 && !ranQuick(rate)) {
+				stepSoon(tl, s.t, workedTo);
 			}
 			if (p.keyPlan) {
 				cutSoon(tl, p.keyPlan, s.t, s.pace);
@@ -2449,7 +2502,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// first, him sharp over it (see gpu/focus.ts).
 		if (card) {
 			card.holdClose = game.closeOn.flatMap(
-				(pid) => lk.heads.get(pid)?.sprite?.deep ?? [],
+				(pid) =>
+					(lk.heads.get(pid)?.sprite ?? lk.crewLooks.get(pid)?.look.head)
+						?.deep ?? [],
 			);
 		}
 		// (A title's stage on one: all who are on it, and those kneeling right
@@ -2462,7 +2517,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						[...moment.players, ...working.states],
 						pressHere(),
 					)
-				: (view as { focus?: number | number[] } | undefined)?.focus;
+				: (view as { focus?: number | readonly number[] } | undefined)?.focus;
 		let cardFrame = frame;
 		if (card && focusOn !== undefined && !frame.black && !frame.warm) {
 			const { gl } = card;
@@ -2912,7 +2967,16 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			const step = benchStep();
 			lag = 0;
 			if (draw && !still && !step) {
-				frameTold(tally, now, a, 1000 / pacing.fps);
+				frameTold(tally, now, a, frameMs());
+			}
+			pacing.before = a?.spent;
+			if (pacing.fps !== paceTold) {
+				paceTold = pacing.fps;
+				logLine(
+					paceTold === FAST
+						? "back to 60 frames a second"
+						: `an even ${paceTold} frames a second: ${Math.round(100 * (pacing.even?.late ?? 0))}% of them late at 60`,
+				);
 			}
 			if (!draw || !gpu || (step && !step.ahead)) {
 				tick(now, draw, still);
@@ -2932,7 +2996,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				// (Not over the page out of sight: no slow frame then - see
 				// meter.ts.)
 				missed =
-					(a || unbegun) && !awayIn(a ? a.at - FRAME_MS : aheadAsked, now)
+					(a || unbegun) && !awayIn(a ? a.at - frameMs() : aheadAsked, now)
 						? {
 								ahead: a?.spent ?? 0,
 								...(a?.parts
@@ -2948,7 +3012,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				tick(now, draw, still);
 				missed = undefined;
 			}
-			const next = now + FRAME_MS - lag;
+			const next = now + frameMs() - lag;
 			// (Under test, in the frame itself: what the card is to draw
 			// sent on its way first.)
 			if (step?.flush) {

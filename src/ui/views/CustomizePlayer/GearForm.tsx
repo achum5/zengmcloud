@@ -21,6 +21,8 @@ import {
 	type Hand,
 	KNEE_STYLES,
 	type KneeStyle,
+	MASK_KINDS,
+	type MaskKind,
 	piecesOf,
 	type PlayerGear,
 	type ShoeCutPick,
@@ -346,6 +348,11 @@ const WRIST_NAMES: Record<WristWidth, string> = {
 	long: "Long",
 };
 
+const MASK_NAMES: Record<MaskKind, string> = {
+	clear: "Clear",
+	black: "Black",
+};
+
 const SOCK_NAMES: Record<SockHeight, string> = {
 	low: "Low",
 	crew: "Crew",
@@ -626,6 +633,10 @@ export const GearForm = ({
 	// (A player being made has none of his own yet.)
 	const [wornNow, setWorn] = useState<Worn>();
 	const worn = pid === undefined ? undefined : wornNow;
+	const maskOn =
+		worn?.onFace === "clear" || worn?.onFace === "black"
+			? worn.onFace
+			: undefined;
 	// The hand he has on Auto: the real man's, or by chance (see lefty.ts).
 	const autoHand: Hand | undefined =
 		realGear?.hand ??
@@ -1141,6 +1152,73 @@ export const GearForm = ({
 								}}
 							/>
 						) : null}
+					</Row>
+					<Row
+						id="customize-player-gear-mask"
+						label="Face mask"
+						picked={picks.mask !== undefined}
+					>
+						<Pick
+							id="customize-player-gear-mask"
+							value={
+								picks.mask === undefined
+									? "auto"
+									: picks.mask === false
+										? "none"
+										: picks.mask === true
+											? (maskOn ?? "clear")
+											: picks.mask
+							}
+							options={[
+								[
+									"auto",
+									picks.mask === undefined && worn
+										? autoOf(maskOn ? MASK_NAMES[maskOn] : "None")
+										: "Auto",
+								],
+								["none", "None"],
+								...MASK_KINDS.map((kind) => [kind, MASK_NAMES[kind]] as const),
+							]}
+							onChange={(to) => {
+								set(
+									"mask",
+									to === "auto"
+										? "auto"
+										: to === "none"
+											? false
+											: (to as MaskKind),
+								);
+							}}
+						/>
+					</Row>
+					<Row
+						id="customize-player-gear-goggles"
+						label="Goggles"
+						picked={picks.goggles !== undefined}
+					>
+						<Pick
+							id="customize-player-gear-goggles"
+							value={
+								picks.goggles === undefined
+									? "auto"
+									: picks.goggles
+										? "worn"
+										: "none"
+							}
+							options={[
+								[
+									"auto",
+									picks.goggles === undefined && worn
+										? autoOf(worn.onFace === "goggles" ? "Worn" : "None")
+										: "Auto",
+								],
+								["none", "None"],
+								["worn", "Worn"],
+							]}
+							onChange={(to) => {
+								set("goggles", to === "auto" ? "auto" : to === "worn");
+							}}
+						/>
 					</Row>
 				</>
 			) : part === "lower" ? (

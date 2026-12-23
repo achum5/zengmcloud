@@ -97,10 +97,12 @@ describe("cleanPlayerGear", () => {
 				tee: "see-through",
 				cut: "boot",
 				tape: { hands: "all" },
-				mask: "clear",
+				mask: "gold",
+				goggles: "clear",
 				shorts: "below",
 			}),
 		);
+		assert.deepEqual(cleanPlayerGear({ mask: "black" }), { mask: "black" });
 	});
 
 	test("sock stripes: none, or two or three", () => {
