@@ -137,6 +137,10 @@ const AHEAD_MS = 30_000;
 const FINAL_MS = 8000;
 // One that wouldn't load (its plays aren't in the room yet) is let be.
 const FAILED_MS = 10_000;
+// A picture that takes a while to come up (`takes`: a phone's, built first)
+// costs that much of every cut, so it's on for this many times as long before
+// the next - and a break has to go on that long to be worth leaving for.
+const WORTH_TAKES = 4;
 
 export const createLiveDirector = () => {
 	let on: { gid: number; since: number } | undefined;
@@ -145,6 +149,7 @@ export const createLiveDirector = () => {
 	let behindSince: number | undefined;
 	// The one on is at a break; the one before it was left at one.
 	let atBreak = false;
+	let breakFrom = 0;
 	let leftAtBreak: number | undefined;
 	const failedAt = new Map<number, number>();
 	return {
@@ -167,11 +172,12 @@ export const createLiveDirector = () => {
 		},
 		// The one to go to now, of those live (`heat`: heatOf). Undefined: stay.
 		// (`stay`: the one on was picked, and is watched to its end. `playing`: a
-		// picture of it is up, so its final stays a moment.)
+		// picture of it is up, so its final stays a moment. `takes`: how long the
+		// next one's picture takes to come up.)
 		next: (
 			games: readonly { gid: number; heat: number; onBreak?: boolean }[],
 			now: number,
-			{ playing = true, stay = false } = {},
+			{ playing = true, stay = false, takes = 0 } = {},
 		): number | undefined => {
 			const here = games.find((game) => game.gid === on?.gid);
 			const best = games
@@ -189,6 +195,9 @@ export const createLiveDirector = () => {
 				return !playing || now - endedAt >= FINAL_MS ? best?.gid : undefined;
 			}
 			endedAt = undefined;
+			if (here.onBreak && !atBreak) {
+				breakFrom = now;
+			}
 			atBreak = !!here.onBreak;
 			const ahead = best ? best.heat - here.heat : 0;
 			if (ahead > 0) {
@@ -199,12 +208,17 @@ export const createLiveDirector = () => {
 			if (!best || behindSince === undefined || stay) {
 				return undefined;
 			}
+			const worth = WORTH_TAKES * takes;
+			if (here.onBreak && now - breakFrom < worth) {
+				return undefined;
+			}
 			const least = here.onBreak
 				? STAY_BREAK_MS
 				: ahead >= FAR_AHEAD || best.gid === leftAtBreak
 					? STAY_LEAST_MS
-					: STAY_MS;
-			return now - on.since >= least &&
+					: Math.max(STAY_MS, worth);
+			// (On from when it came up, not from when it was gone to.)
+			return now - on.since >= least + takes &&
 				(here.onBreak ||
 					ahead >= CLEARLY_AHEAD ||
 					now - behindSince >= AHEAD_MS)

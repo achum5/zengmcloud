@@ -85,13 +85,8 @@ import {
 	type Wants,
 } from "./stageCourt.ts";
 import { courtUp } from "./aheadAsk.ts";
-import {
-	haveOf,
-	joinTakes,
-	joinTook,
-	makeClockJoin,
-	type ClockJoin,
-} from "./clockJoin.ts";
+import { haveOf, makeClockJoin, type ClockJoin } from "./clockJoin.ts";
+import { JOIN_USUAL_MS, joinTakes, joinTook } from "./joinTime.ts";
 import {
 	buildFirstHere,
 	buildsBesideHere,
@@ -993,6 +988,7 @@ const CourtHere = ({
 			: partOn,
 		held: !pageStarted.current && startFirstHere(),
 		waits: !!standsStill.current && standsStill.current.gid === gid,
+		hand: join && ((k) => join.hand(k, roomNow())),
 	});
 	useEffect(() => {
 		stagingWantsMore();
@@ -2072,7 +2068,7 @@ const CourtHere = ({
 // (How long a game on the league's clock is taken to need to come up, the
 // first time - see clockJoin.ts.)
 const joinUsual = () =>
-	startFirstHere() && !buildsBesideHere() ? 20_000 : 8000;
+	startFirstHere() && !buildsBesideHere() ? 20_000 : JOIN_USUAL_MS;
 const firstWanted = (p: Props) =>
 	!!p.events &&
 	p.events.length > 0 &&
@@ -2081,6 +2077,10 @@ const firstWanted = (p: Props) =>
 	!p.preview &&
 	!p.authored;
 const HAND_OVER_MS = 20_000;
+// (On the league's clock: enough of it built to last this long from when its
+// picture comes up. No builder is on beside it till it has settled, and its
+// next part takes one a few seconds then.)
+const CLOCK_AHEAD_MS = 15_000;
 // (And `handOver`: told once the court is on the page - `goOn`, that it isn't
 // yet, though there is enough of the game for it.)
 const useBuiltFirst = (
@@ -2150,11 +2150,20 @@ const useBuiltFirst = (
 				return;
 			}
 			const at = partOn();
-			// (Its picture can start on this one. The last there is, on a phone
-			// with no room to build beside it.)
+			// (Its picture can start on this one - and on the league's clock,
+			// which won't wait for the next, is not to run out of it before
+			// that is built beside it. The last there is, on a phone with no
+			// room to build beside it.)
 			// (Nor beside other games' pictures: all of it, before any is up.)
 			const through =
-				buildsBesideHere() && !inLine.withOthers() ? at : parts.length - 1;
+				!buildsBesideHere() || inLine.withOthers()
+					? parts.length - 1
+					: join
+						? Math.max(
+								at,
+								join.on(roomNow() + joinTakes(joinUsual()) + CLOCK_AHEAD_MS),
+							)
+						: at;
 			const t0 = performance.now();
 			logLine(
 				`game ${gid}: part${through > at ? `s ${at + 1}-${through + 1}` : ` ${at + 1}`} of ${parts.length} built before its 3D comes up, nothing of the 3D on the page meanwhile (${why})`,

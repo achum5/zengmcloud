@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { useLiveOfLevel } from "../../hooks/useLiveGames.ts";
+import { useAnyOnClock } from "../../hooks/useLiveGames.ts";
 import { local, useLocal } from "../../util/local.ts";
+import { usePictureOver } from "../../util/pictureOver.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { toWorker } from "../../util/toWorker.ts";
@@ -34,22 +35,21 @@ export const usePlaysHere = ({
 		"mpLiveOffer",
 		"ownLiveSim",
 	]);
-	const liveGames = useLiveOfLevel(college);
+	const anyOnClock = useAnyOnClock(college);
 	const today = `${lid}-${season}-${day}${college ? "-college" : ""}`;
 	const [stopped, setStopped] = useState(() =>
 		safeLocalStorage.getItem(STOPPED_KEY),
 	);
 	const [byFinger] = useState(coarseHere);
+	// (One over the page, on a phone: room for that one alone.)
+	const over = usePictureOver() && byFinger;
 	const itself =
 		__SPORT === "basketball" && tonight && !byFinger && stopped !== today;
 
 	// (Undefined: not known yet.)
 	const [free, setFree] = useState<boolean | undefined>();
 	const started = free === true;
-	const any =
-		!ownLiveSim &&
-		!mpLiveOffer &&
-		liveGames.some((game) => game.byName === undefined);
+	const any = !ownLiveSim && !mpLiveOffer && anyOnClock;
 	const asks = itself && !watch && any && !started;
 	useEffect(() => {
 		if (!asks) {
@@ -79,10 +79,12 @@ export const usePlaysHere = ({
 	}, [itself, ownLiveSim]);
 
 	return {
-		plays: tonight && (watch || (itself && started)),
+		plays: tonight && !over && (watch || (itself && started)),
 		// (It does, or is about to: its window's there.)
 		opens:
-			tonight && (watch || (itself && (started || (any && free !== false)))),
+			tonight &&
+			!over &&
+			(watch || (itself && (started || (any && free !== false)))),
 		start: () => {
 			setStopped(null);
 			safeLocalStorage.removeItem(STOPPED_KEY);

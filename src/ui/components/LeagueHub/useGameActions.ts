@@ -4,6 +4,7 @@ import {
 	decideOwnGameSim,
 } from "../../../common/ownGameSim.ts";
 import { roomNow } from "../../../common/roomClock.ts";
+import { useLiveBroadcast } from "../../hooks/useLiveBroadcast.ts";
 import { useWhosLive } from "../../hooks/useLiveGames.ts";
 import { useLocal } from "../../util/local.ts";
 import { toWorker } from "../../util/toWorker.ts";
@@ -21,12 +22,12 @@ type ActionGame = {
 // button it would refuse is greyed out with the reason instead: the Daily
 // Schedule's, and a playoff series' page's for its game today.
 export const useGameActions = (ownGameSimCutoffSeconds: number) => {
+	const mpLiveBroadcast = useLiveBroadcast();
 	const {
 		gameSimInProgress,
 		ownLiveSim,
 		mpAutoPlay,
 		mpClockOffset,
-		mpLiveBroadcast,
 		mpLiveOffer,
 		mpLiveWatchable,
 		mpSyncActive,
@@ -39,7 +40,6 @@ export const useGameActions = (ownGameSimCutoffSeconds: number) => {
 		"ownLiveSim",
 		"mpAutoPlay",
 		"mpClockOffset",
-		"mpLiveBroadcast",
 		"mpLiveOffer",
 		"mpLiveWatchable",
 		"mpSyncActive",
