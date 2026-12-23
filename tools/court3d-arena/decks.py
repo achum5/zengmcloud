@@ -54,7 +54,8 @@
 #     short [(span, rows)] fewer rows there; late [(span, rows)] none there
 #     but from that row back; cuts [{q, rows (from, to), a, b:
 #     [(D, st), ...]}] no rows between two lines, a the first along the path
-#     (a corner's way out to the floor); wall (its front's and ends'
+#     (a corner's way out to the floor; open: how high the wall behind it
+#     starts, the way on in under it); wall (its front's and ends'
 #     material, foot: their bottom, lip: how far over the first row; jut:
 #     (material, lip) where a row further back runs on past the ones in front
 #     of it; ends [(from D, material, how far over the row)]);
@@ -495,11 +496,16 @@ def build(k, spec):
             for c in dk.get("cuts", ()):
                 if c["q"] in quads({}, region):
                     f = lambda pts, De, q=c["q"]: _on(pts, De, lambda st: at(q, st, None))
-                    cuts_.append((c["rows"], lambda De, c=c, f=f: f(c["a"], De), lambda De, c=c, f=f: f(c["b"], De)))
+                    cuts_.append((c["rows"], lambda De, c=c, f=f: f(c["a"], De), lambda De, c=c, f=f: f(c["b"], De), c.get("open")))
 
             def cut_at(c, r):
-                a, b = [(g(D[r] + 1e-3), g(D[r + 1] - 1e-3)) for g in c[1:]]
+                a, b = [(g(D[r] + 1e-3), g(D[r + 1] - 1e-3)) for g in c[1:3]]
                 return tuple(a[0] + ((v - a[0] + L / 2) % L - L / 2) for v in a), tuple(a[0] + (v - a[0]) % L for v in b)
+
+            def _in_cut(c, r, u):
+                (a0, a1), (b0, b1) = cut_at(c, r)
+                a, b = min(a0, a1), max(b0, b1)
+                return near(u, (a + b) / 2) < (b - a) / 2 + 1e-3
 
             def holes(r, solid=True):
                 Dr = D[r] + rd / 2
@@ -542,6 +548,16 @@ def build(k, spec):
                             De, u = aisles[-1][i]
                             v = aisles[-1][i - 1][1]
                             aisles[-1][i] = (De, v + ((u - v + L / 2) % L - L / 2))
+                    elif FLATS and isinstance(st, list) and any(len(se) > 3 for _, se in st):
+                        # (Along a bend, so far from it: a line on its flat,
+                        # row by row.)
+                        ln = []
+                        for De in D:
+                            u = _on(st, De, lambda s_, q=q: at(q, s_))
+                            if ln:
+                                u = ln[-1][1] + (((u - ln[-1][1]) + L / 2) % L - L / 2)
+                            ln.append((De, u))
+                        aisles.append(ln)
                     elif isinstance(st, list):
                         ln = []
                         for De, se in st:
@@ -589,7 +605,7 @@ def build(k, spec):
                         if wall:
                             wm, lp = dk["jut"] if r and dk.get("jut") else (wall, lip)
                             z1 = z + lp
-                            band(wm, part, d_(D[r]), foot, d_(D[r]), z1)
+                            band(wm, part, d_(D[r]), max([foot, *(c[3] for c in cuts_ if c[3] and c[0][1] == r and _in_cut(c, r - 1, m))]), d_(D[r]), z1)
                             if lp:
                                 band(dk.get("cap", "black"), part, d_(D[r]), z1, d_(D[r] + 0.5), z1)
                         if dk.get("rail") and not r:
@@ -690,17 +706,17 @@ def build(k, spec):
         if any(st[0] == "R" for _, st in pts):
             raise SystemExit("cuts: stations S, C and E")
         if D <= pts[0][0]:
-            return sq(f((*pts[0][1][:2], pts[0][0])), pts[0][0], D)
+            return sq(f((*pts[0][1][:2], pts[0][0], *pts[0][1][3:])), pts[0][0], D)
         for (a, sa), (b, sb) in zip(pts, pts[1:]):
             if D <= b:
                 # (Along the flat of the first, both measured there.)
-                ia, ta = lateral(f((*sa[:2], a)), a)
-                ib, tb = lateral(f((*sb[:2], b)), b)
+                ia, ta = lateral(f((*sa[:2], a, *sa[3:])), a)
+                ib, tb = lateral(f((*sb[:2], b, *sb[3:])), b)
                 if ia == ib:
                     return along(ia, ta + (tb - ta) * (D - a) / (b - a), D)
-                ua, ub = f((*sa[:2], a)), f((*sb[:2], b))
+                ua, ub = f((*sa[:2], a, *sa[3:])), f((*sb[:2], b, *sb[3:]))
                 return ua + ((ub - ua + L / 2) % L - L / 2) * (D - a) / (b - a)
-        return sq(f((*pts[-1][1][:2], pts[-1][0])), pts[-1][0], D)
+        return sq(f((*pts[-1][1][:2], pts[-1][0], *pts[-1][1][3:])), pts[-1][0], D)
 
     def in_runs(u, rr):
         return any(run[0] - 1e-6 <= u + j * L <= run[-1] + 1e-6 for run in rr for j in (-1, 0, 1))
@@ -1170,6 +1186,7 @@ def build(k, spec):
         # A block whose rows are cut to a curve behind them: each row's floor
         # as long as it may be at its front and at its back.
         cx, cy = bl["at"]
+        top, front = bl.get("mats", ("tread", "riser"))
         ring = [P(u, d_(bl["within"]), 0) for u in us_of(0.0, L, 6.0)]
         ring = [((x - cx) * a_[0] + (y - cy) * a_[1], -(x - cx) * f[0] - (y - cy) * f[1]) for x, y, _ in ring]
 
@@ -1187,13 +1204,13 @@ def build(k, spec):
                 break
             holes = cuts + [((g0 + g1) / 2, (g1 - g0) / 2) for (r0, r1), g0, g1 in bl.get("open", ()) if r0 <= r < r1]
             if z > 0.02:
-                face("tread", [q3(l0, b0, z), q3(h0, b0, z), q3(h1, b1, z), q3(l1, b1, z)], (0, 0, 1))
+                face(top, [q3(l0, b0, z), q3(h0, b0, z), q3(h1, b1, z), q3(l1, b1, z)], (0, 0, 1))
                 zb = z - rise if r and z - rise > 0.02 else 0.0
-                face("riser", [q3(l0, b0, zb), q3(h0, b0, zb), q3(h0, b0, z), q3(l0, b0, z)], (*f, 0))
+                face(front, [q3(l0, b0, zb), q3(h0, b0, zb), q3(h0, b0, z), q3(l0, b0, z)], (*f, 0))
                 for (a0, a1), s in (((l0, l1), -1), ((h0, h1), 1)):
-                    face(bl.get("side", "riser"), [q3(a0, b0, 0), q3(a1, b1, 0), q3(a1, b1, z), q3(a0, b0, z)], (a_[0] * s, a_[1] * s, 0))
+                    face(bl.get("side", front), [q3(a0, b0, 0), q3(a1, b1, 0), q3(a1, b1, z), q3(a0, b0, z)], (a_[0] * s, a_[1] * s, 0))
                 if r == rows - 1:
-                    face("riser", [q3(l1, b1, 0), q3(h1, b1, 0), q3(h1, b1, z), q3(l1, b1, z)], (-f[0], -f[1], 0))
+                    face(front, [q3(l1, b1, 0), q3(h1, b1, 0), q3(h1, b1, z), q3(l1, b1, z)], (-f[0], -f[1], 0))
             if not bl.get("kind", "dark"):
                 continue
             for a0, a1, gap in _merge(k["runs_x"](max(l0, l1), min(h0, h1), holes, 1e3)):

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1894,
+		date: "2026-12-22",
+		text: "3D games: Milwaukee plays in its own arena now, built from real photos and seat views: black seats all the way up, a tunnel to the floor in every corner with a lit board over it, suites under a ribbon board that runs around the building, the open bar on top of one end, and the big four-sided scoreboard with four more boards over the corners. With the real Team Info file it says the arena's real name.",
+	},
+	{
 		n: 1893,
 		date: "2026-12-23",
 		text: "3D games: when somebody drives, the players in the corner and on the wing on that side read it like NBA players. They let the drive come and slide up behind it to stay open for the kick-out, instead of running down to the corner ahead of it. Also, players running back no longer shoot forward faster than a person can run, and a screener no longer skips a few feet as he leaves his screen.",

@@ -122,6 +122,18 @@ const CHARLOTTE: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	jumbotron: { style: "cube", board: "wide" },
 };
 
+// Milwaukee's: black seats all through, floor chairs too.
+const MILWAUKEE: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#17181b",
+		seatDark: "#17181b",
+		trim: "#00471b",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+};
+
 // Phoenix's: black seats all through, purple in its steel.
 const PHOENIX: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	stands: {
@@ -257,6 +269,7 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"PHO|Phoenix": PHOENIX,
 	"SAS|San Antonio": SAN_ANTONIO,
 	"SA|San Antonio": SAN_ANTONIO,
+	"MIL|Milwaukee": MILWAUKEE,
 	// New York's: seats of the darkest blue all through.
 	"NYK|New York": NEW_YORK,
 	"NYC|New York": NEW_YORK,
