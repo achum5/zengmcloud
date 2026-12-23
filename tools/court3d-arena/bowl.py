@@ -276,7 +276,7 @@ BOW = [None]
 
 def P(u, d, z):
     if BOW[0]:
-        d += BOW[0](u)
+        d += BOW[0](u, d)
     if OCTAGON:
         u = u % L
         for i, s in enumerate(SEGS):
@@ -4725,6 +4725,8 @@ def export_bowl(path):
             bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.002)
             bm.to_mesh(o.data)
             bm.free()
+    # (Nor one of slivers only, gone with that: Utah's floor.)
+    objs = [o for o in objs if len(o.data.polygons)]
     if FACE_FIX:
         face_the_floor([o for o in objs if o is not probe and o.name != "seatm"], seats)
     for o in objs:
