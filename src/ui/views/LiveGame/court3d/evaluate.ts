@@ -13257,6 +13257,7 @@ const stepsIn = (
 			stroll: (at) => strollAt(tl, tr, at),
 			// (Set with the ball in his hands: his pivot foot.)
 			held: pivotHolds(tl, tr.pid, from, to),
+			inside: ballHis(tl, tr.pid, from, to),
 			braces: bracesIn(tl, tr, from, to),
 			cadence: (mode, v) => stepsPerSecond(stepKindOf(mode), v, legs, own.sig),
 			height: legs / 12,
@@ -13358,6 +13359,33 @@ const pivotHolds = (
 								n.kind === "hold" && n.pid === pid ? 1 : GATHER_LANDS,
 							],
 				);
+			}
+		}
+	}
+	return out;
+};
+// When the ball is his, over [from, to], from a stride before he has it.
+const STRIDE_BEFORE = 700;
+const ballHis = (
+	tl: CourtTimeline,
+	pid: number,
+	from: number,
+	to: number,
+): [number, number][] => {
+	const { ball } = tl;
+	const out: [number, number][] = [];
+	for (let j = Math.max(0, lastT0(ball, from)); j < ball.length; j++) {
+		const s = ball[j]!;
+		if (s.t0 - STRIDE_BEFORE > to) {
+			break;
+		}
+		if (s.kind === "hold" && s.pid === pid) {
+			const till = ball[j + 1]?.t0 ?? tl.end;
+			const last = out.at(-1);
+			if (last && last[1] >= s.t0 - STRIDE_BEFORE) {
+				last[1] = till;
+			} else {
+				out.push([s.t0 - STRIDE_BEFORE, till]);
 			}
 		}
 	}

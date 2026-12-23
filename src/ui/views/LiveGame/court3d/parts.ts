@@ -541,6 +541,21 @@ const keeps = (
 const cutList = <T>(list: T[], at: number, span = false): T[] =>
 	list.filter((x, i) => keeps(x, at, span, i === list.length - 1));
 
+// THE BALL as far back as the man with it has had it: whether he has bounced it
+// yet is his to know - picked up, he may not put it down again (Rule 10 II).
+const cutBall = (list: BallSeg[], at: number): BallSeg[] => {
+	const first = cutList(list, at)[0];
+	let k = first ? list.indexOf(first) : list.length;
+	while (first?.kind === "hold" && k > 0) {
+		const s = list[k - 1]!;
+		if (s.kind !== "hold" || s.pid !== first.pid) {
+			break;
+		}
+		k--;
+	}
+	return list.slice(k);
+};
+
 // How things stood man by man, put down in one list (who sits in which
 // chair): the last before `at` of each of them - not only of the last of
 // them it was put down for.
@@ -656,9 +671,12 @@ export const trimBefore = (
 				own.set(pid, Math.max(brk, Math.min(at, over)));
 			}
 		} else if (Array.isArray(v)) {
-			const left = EACH_MAN.has(key)
-				? cutEachMan(v, at)
-				: cutList(v, at, SPANS.has(key));
+			const left: unknown[] =
+				key === "ball"
+					? cutBall(v as BallSeg[], at)
+					: EACH_MAN.has(key)
+						? cutEachMan(v, at)
+						: cutList(v, at, SPANS.has(key));
 			undo?.push(() => {
 				d[key] = backIn(v, left, d[key] as unknown[]);
 			});
@@ -750,7 +768,9 @@ const joined = <T>(a: T[] | undefined, b: T[] | undefined, at: number): T[] => [
 // end of one from a period or more before it (a recap's plays, see
 // stageCourt.ts's stageLines): whose ball it is, how each man turns (see
 // evaluate.ts's calm). Where the two have it in the same hands, the game so
-// far's goes on as it was.
+// far's goes on as it was - put down on his dribble only just before, where
+// the part still has it in his hands, it never left them (JUST_NOW, ms).
+const JUST_NOW = 100;
 const joinedBall = (
 	a: BallSeg[] | undefined,
 	b: BallSeg[] | undefined,
@@ -758,6 +778,17 @@ const joinedBall = (
 ): BallSeg[] => {
 	const out = before(a, at);
 	const stood = before(b, at).at(-1);
+	const late = out.at(-1);
+	if (
+		stood?.kind === "hold" &&
+		stood.style === "hold" &&
+		late?.kind === "hold" &&
+		late.style !== "hold" &&
+		late.pid === stood.pid &&
+		late.t0 > Math.max(stood.t0, at - JUST_NOW)
+	) {
+		out.pop();
+	}
 	const was = out.at(-1);
 	if (
 		(stood?.kind === "hold" &&

@@ -1,6 +1,7 @@
 import type { BallSeg, CourtTimeline, Move, Track } from "./director.ts";
 import { floorSpotOf, forgetTurns, runSpotOf } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
+import { liveBall } from "./liveBall.ts";
 import { type Sample, STEP_MS, toMoves } from "./stepper.ts";
 
 // BOTH FEET IN WITH IT. A man with the ball live in his hands - holding it or
@@ -23,20 +24,12 @@ const BOUNDS_DRIBBLE_IN = 2;
 // most, ms - not walked out over the line the moment it leaves his hands.)
 const BOUNDS_AFTER = 2000;
 // Eased in over this long (ms) before he is up against it, and back out over
-// this long after.
+// this long after - longer the further in it has him, at no more than this
+// much quicker for it (feet a second).
 const BOUNDS_EASE = 450;
+const BOUNDS_PACE = 5;
 // (Less over than this, feet: on it already, near as makes no odds.)
 const BOUNDS_LEAST = 0.03;
-
-// (A whistle - or the ball through the net: dead till it is thrown back in.
-// As noCarry.ts has it.)
-const BOUNDS_WHISTLE =
-	/^(pf|ft|missFt|sub|timeout|endOfPeriod|outOfBounds|tov|gameOver)/;
-const BOUNDS_DEAD =
-	/^(pf|ft|missFt|sub|timeout|endOfPeriod|outOfBounds|tov|gameOver|fg[A-Z]|tp$)/;
-
-const boundsOut = (P: Pt) =>
-	P.x < 0 || P.x > COURT_W || P.y < 0 || P.y > COURT_H;
 
 // How far past the line kept `m` feet off it a spot is, along x and along y
 // (feet): + over the far one, - over the near one.
@@ -56,36 +49,7 @@ export const liveHolds = (
 	const ball: readonly BallSeg[] = tl.ball;
 	const where = (tr: Track, t: number): Pt | undefined =>
 		floorSpotOf(tr, t) ?? runSpotOf(tr, t);
-	// Thrown in from out of bounds: when each throw leaves his hands.
-	const thrownIn: number[] = [];
-	for (const s of ball) {
-		if (s.kind === "fly" && "pid" in s.from) {
-			const tr = tl.tracks.get(s.from.pid);
-			const P = tr && where(tr, s.t0);
-			if (P && boundsOut(P)) {
-				thrownIn.push(s.t0);
-			}
-		}
-	}
-	const deadAt = (t: number): boolean => {
-		let last: (typeof tl.beats)[number] | undefined;
-		for (const b of tl.beats) {
-			if (b.actionStart > t) {
-				break;
-			}
-			last = b;
-		}
-		if (!last || !BOUNDS_DEAD.test(last.type)) {
-			return false;
-		}
-		const at = last.actionStart;
-		return !thrownIn.some((x) => x > at && x <= t);
-	};
-	const whistledIn = (t0: number, t1: number) =>
-		tl.beats.some(
-			(b) =>
-				b.actionStart > t0 && b.actionStart < t1 && BOUNDS_WHISTLE.test(b.type),
-		);
+	const { deadAt, whistledIn } = liveBall(tl);
 	const out: { pid: number; t0: number; t1: number; segs: BallSeg[] }[] = [];
 	for (let j = 0; j < ball.length; j++) {
 		const s = ball[j]!;
@@ -117,9 +81,7 @@ export const liveHolds = (
 		) {
 			continue;
 		}
-		// (Taken out of bounds to throw in: his to walk out there.)
-		const P = where(tr, s.t0);
-		if (!P || boundsOut(P)) {
+		if (!where(tr, s.t0)) {
 			continue;
 		}
 		out.push({ pid: s.pid, t0: s.t0, t1, segs: ball.slice(j, k) });
@@ -192,8 +154,12 @@ const boundsEasedIn = (
 			}
 		}
 	}
-	const A = over[0]!.t - BOUNDS_EASE;
-	const B = over.at(-1)!.t + BOUNDS_EASE;
+	const ease = Math.max(
+		BOUNDS_EASE,
+		(1000 / BOUNDS_PACE) * Math.max(...over.map((o) => Math.hypot(o.x, o.y))),
+	);
+	const A = over[0]!.t - ease;
+	const B = over.at(-1)!.t + ease;
 	// (Not back into a part of the game staged already.)
 	if (A < from) {
 		return false;
@@ -207,10 +173,10 @@ const boundsEasedIn = (
 		let ny = 0;
 		for (const o of over) {
 			const d = Math.abs(t - o.t);
-			if (d >= BOUNDS_EASE) {
+			if (d >= ease) {
 				continue;
 			}
-			const w = boundsSmooth(1 - d / BOUNDS_EASE);
+			const w = boundsSmooth(1 - d / ease);
 			px = Math.max(px, o.x * w);
 			nx = Math.max(nx, -o.x * w);
 			py = Math.max(py, o.y * w);

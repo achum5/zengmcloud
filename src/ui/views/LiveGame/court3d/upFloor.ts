@@ -54,3 +54,11 @@ export const upFloorPace = (left: number, u: number): number => {
 	const at = (row: readonly number[]) => row[j]! + (row[j + 1]! - row[j]!) * r;
 	return UNDER_WAY * (at(PACE[i]!) * (1 - s) + at(PACE[i + 1]!) * s);
 };
+
+// And he has 8 seconds, from when his team has it in play, to get it over half
+// court - it and both his feet (Rule 10 VIII): the least pace [ft/s] that does,
+// `yet` ft short of it and theirs for `had` s already.
+const EIGHT = 7.2;
+const ALL_OVER = 3;
+export const overBy = (yet: number, had: number): number =>
+	yet <= 0 ? 0 : (yet + ALL_OVER) / Math.max(1, EIGHT - had);

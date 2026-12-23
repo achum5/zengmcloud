@@ -1,0 +1,82 @@
+import type { BallSeg, CourtTimeline } from "./director.ts";
+
+// IS THE BALL IN PLAY? Dead from a whistle, or from when it drops through the
+// net, till it is thrown back in (Rule 6 II, IV): the first time after that it
+// goes from a man's hands to one of his - on the bounce or not - or, handed to
+// a man who goes off on his dribble, down off his hand. Till then he may walk
+// with it, stand out of bounds with it, toss it to an official: none of it is
+// play. Everything that asks what a man may do with the ball asks here.
+
+type Fly = Extract<BallSeg, { kind: "fly" }>;
+
+const WHISTLE =
+	/^(pf|ft|missFt|sub|timeout|endOfPeriod|outOfBounds|tov|gameOver|period|overtime)/;
+const DEAD_FROM = new RegExp(`${WHISTLE.source}|^(fg[A-Z]|tp$)`);
+
+// Lower than this (feet) where it is thrown to, it is bounced there.
+const BOUNCED = 1;
+
+// Whether the j'th of the ball's pieces is a pass: from a man's hands to a
+// man's, straight or off the floor.
+export const isPassed = (ball: readonly BallSeg[], j: number): boolean => {
+	const s = ball[j];
+	if (s?.kind !== "fly" || s.dead || !("pid" in s.from)) {
+		return false;
+	}
+	const n = ball[j + 1] as Fly | undefined;
+	return (
+		"pid" in s.to ||
+		(s.to.z < BOUNCED && n?.kind === "fly" && !n.dead && "pid" in n.to)
+	);
+};
+
+export const liveBall = (tl: Pick<CourtTimeline, "ball" | "beats">) => {
+	const { ball, beats } = tl;
+	const put: number[] = [];
+	for (let j = 0; j < ball.length; j++) {
+		const s = ball[j]!;
+		const p = ball[j - 1];
+		if (
+			isPassed(ball, j) ||
+			(s.kind === "hold" &&
+				s.style !== "hold" &&
+				!s.dead &&
+				j > 0 &&
+				!(p?.kind === "hold" && p.pid === s.pid && p.style !== "hold"))
+		) {
+			put.push(s.t0);
+		}
+	}
+	const lineAt = (t: number): (typeof beats)[number] | undefined => {
+		let last: (typeof beats)[number] | undefined;
+		for (const b of beats) {
+			if (b.actionStart > t) {
+				break;
+			}
+			last = b;
+		}
+		return last;
+	};
+	return {
+		// The last line of the game by t.
+		lineAt,
+		deadAt: (t: number): boolean => {
+			const last = lineAt(t);
+			return (
+				last !== undefined &&
+				DEAD_FROM.test(last.type) &&
+				!put.some((x) => x > last.actionStart && x <= t)
+			);
+		},
+		// When next it goes dead after t.
+		deadFrom: (t: number): number =>
+			beats.find((b) => b.actionStart > t && DEAD_FROM.test(b.type))
+				?.actionStart ?? Infinity,
+		// Whether there is a whistle in between.
+		whistledIn: (t0: number, t1: number): boolean =>
+			beats.some(
+				(b) =>
+					b.actionStart > t0 && b.actionStart < t1 && WHISTLE.test(b.type),
+			),
+	};
+};

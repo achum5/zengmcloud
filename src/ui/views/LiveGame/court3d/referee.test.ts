@@ -1,0 +1,82 @@
+import { afterAll, assert, beforeAll, describe, test } from "vitest";
+import { compileStaged } from "./director.ts";
+import { setNets } from "./learned/load.ts";
+import { parseNets } from "./learned/nets.ts";
+import { mergeCourt, partsOf, type Staged } from "./parts.ts";
+import { refereed } from "./referee.ts";
+import { gidOf } from "./testGame.ts";
+import { withShotsAt } from "../../../../common/shotSpots.ts";
+import { simRealGame } from "../../../../worker/core/GameSim.basketball/realGameForTests.ts";
+
+// NOBODY BREAKS A RULE THE GAME DOES NOT HAVE HIM BREAK (referee.ts): games the
+// real sim played, staged as the court stages them, watched all through by a
+// referee. What he would blow for is not a choice the engine leaves a man
+// (rules.ts) - so a call here is the engine letting somebody do it: mend that,
+// not the one case of it.
+//
+// A few minutes of a game by default, from all through it. All of one, or of any
+// other: REFEREE=<seed> (some ten minutes).
+
+const importNode = (name: string) => import(/* @vite-ignore */ name);
+const env = (globalThis as { process?: { env: Record<string, string> } })
+	.process?.env;
+const whole = env?.REFEREE;
+const SEED = whole ? Number(whole) : 11;
+// (One part in so many of it, from this one on.)
+const EVERY = whole ? 1 : 5;
+const FROM = whole ? 0 : 2;
+
+const game = await simRealGame(SEED);
+
+describe("3D: a referee has nothing to call", () => {
+	beforeAll(async () => {
+		const { readFileSync } = await importNode("node:fs");
+		const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
+		setNets(
+			parseNets(
+				buf.buffer.slice(
+					buf.byteOffset,
+					buf.byteOffset + buf.byteLength,
+				) as ArrayBuffer,
+			),
+		);
+	});
+	afterAll(() => {
+		setNets(undefined);
+	});
+
+	const events = withShotsAt(game.events);
+	const parts = partsOf(events);
+	const stage = (k: number) =>
+		compileStaged({
+			...game,
+			events,
+			gid: gidOf(`referee-${SEED}`),
+			step: true,
+			possession: true,
+			floor: false,
+			learned: true,
+			part: parts[k]!,
+			last: k === parts.length - 1,
+		}) as Staged;
+	let before: { k: number; tl: Staged } | undefined;
+	for (let k = FROM; k < parts.length; k += EVERY) {
+		test(`part ${k + 1} of ${parts.length}`, { timeout: 180_000 }, () => {
+			const tl = stage(k);
+			// (Taken over in the middle of a play: with what went before it.)
+			const was = !tl.live
+				? undefined
+				: before?.k === k - 1
+					? before.tl
+					: stage(k - 1);
+			before = { k, tl };
+			const calls = refereed(was ? mergeCourt(was, tl) : tl, events, tl.from);
+			assert.deepEqual(
+				calls.map(
+					(c) => `${c.rule}: ${c.pid} at ${c.t}, by ${c.by.toFixed(2)} ${c.say ?? ""}`,
+				),
+				[],
+			);
+		});
+	}
+});

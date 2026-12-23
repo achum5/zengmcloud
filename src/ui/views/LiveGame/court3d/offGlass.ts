@@ -33,6 +33,8 @@ const OWN_MOST = 5.5;
 // this long - or he has walked with it.
 const HELD_ON = 0.6;
 const HELD_COAST = 0.35;
+// (And no farther than this from where he landed: his pivot foot under him.)
+const PIVOT_REACH = 2.2;
 // (This far inside the lines, ft.)
 const IN = 1.5;
 
@@ -99,6 +101,11 @@ export const offGlass = (
 	const rest = { x: L.x + vx * COAST, y: L.y + vy * COAST };
 	w.x = turned(rest.x, w.x, COURT_W);
 	w.y = turned(rest.y, w.y, COURT_H);
+	const far = Math.hypot(
+		vx * gone(HELD_ON + HELD_COAST, COAST) + w.x * long,
+		vy * gone(HELD_ON + HELD_COAST, COAST) + w.y * long,
+	);
+	const on = Math.min(1, PIVOT_REACH / Math.max(1e-6, far));
 	return {
 		land,
 		at: (t) => {
@@ -110,7 +117,10 @@ export const offGlass = (
 			const T = s > HELD_ON ? HELD_ON + gone(s - HELD_ON, HELD_COAST) : s;
 			const a = gone(T, COAST);
 			const b = T - gone(T, TURN);
-			return { x: L.x + vx * a + w.x * b, y: L.y + vy * a + w.y * b };
+			return {
+				x: L.x + (vx * a + w.x * b) * on,
+				y: L.y + (vy * a + w.y * b) * on,
+			};
 		},
 	};
 };

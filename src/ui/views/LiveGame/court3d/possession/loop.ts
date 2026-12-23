@@ -40,7 +40,7 @@ import {
 	type Threat,
 } from "./defense.ts";
 import type { Body } from "./body.ts";
-import { type Mover, STEP_S, stood } from "./movement.ts";
+import { type Goal, type Mover, STEP_S, stood } from "./movement.ts";
 import { decide as decideHand, type HandMind, handMindOf } from "./handler.ts";
 import {
 	type Attacker,
@@ -50,6 +50,15 @@ import {
 	mindOf,
 	own01,
 } from "./offense.ts";
+import {
+	ARMS_LENGTH,
+	COUNT,
+	goneIn,
+	outOfLane,
+	OVER_HALF,
+	toLeaveLane,
+	HANDLER_ROOM,
+} from "../rules.ts";
 
 const STEP_MS = STEP_S * 1000;
 
@@ -190,14 +199,19 @@ const COMMIT_AFTER = COMMIT_MOST;
 // has just thrown it in - he comes in from where he is, a step at a time: no
 // further out than he was, not put down inside the line.)
 const IN_BOUNDS = 0.5;
-const keepIn = (n: Mover, was: Pt): Mover => {
-	const x = Math.min(
-		Math.max(COURT_W - IN_BOUNDS, was.x),
-		Math.max(Math.min(IN_BOUNDS, was.x), n.x),
-	);
+// (With the ball, his feet and it inside: `room`. And over half court with it,
+// not back over: x from x0 to x1.)
+const keepIn = (
+	n: Mover,
+	was: Pt,
+	room = IN_BOUNDS,
+	x0 = room,
+	x1 = COURT_W - room,
+): Mover => {
+	const x = Math.min(Math.max(x1, was.x), Math.max(Math.min(x0, was.x), n.x));
 	const y = Math.min(
-		Math.max(COURT_H - IN_BOUNDS, was.y),
-		Math.max(Math.min(IN_BOUNDS, was.y), n.y),
+		Math.max(COURT_H - room, was.y),
+		Math.max(Math.min(room, was.y), n.y),
 	);
 	return x === n.x && y === n.y
 		? n
@@ -251,6 +265,14 @@ const WORKED_MOST = 6;
 const PASS_ANSWER = 1500;
 
 type Run = { a: number; b: number; agent: boolean };
+// Out of the lane before the official can count three (../rules.ts): at this
+// much of all he has, no faster than this (feet a second), and going on at this.
+const OUT_EFFORT = 0.6;
+// (Turned round in this long, s, and under way in this long, ms.)
+const OUT_TURNED = 0.3;
+const OUT_LEAD = 350;
+const OUT_MOST = 9;
+const OUT_ON = 5;
 // A pass of theirs he comes to meet: when it gets to him, and who threw it.
 type Catch = { at: number; from: number };
 
@@ -1167,6 +1189,114 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				lastT = Math.max(lastT, runs.at(-1)!.b);
 			}
 		}
+		// THREE SECONDS (../rules.ts), on both sides of the ball: since when each
+		// has been in the lane, O with it over half court, nothing to excuse him.
+		const base = rim.x < COURT_W / 2 ? 0 : COURT_W;
+		const inSince = new Map<number, number>();
+		const wasOut = new Set<number>();
+		const five = A.map((tr) => tr.pid);
+		const fiveAt = new Map<number, Sample>();
+		let front = false;
+		const countIn = (c: number): void => {
+			const h = x.holderAt(c);
+			const H = h !== undefined && teamOf.get(h) === O ? at(h, c) : undefined;
+			front =
+				!x.sharp.hit(c, c + 1) &&
+				!x.ft.hit(c, c + 1) &&
+				(h === undefined
+					? front && flyingTo(c) !== undefined
+					: H !== undefined && (front || Math.abs(H.x - base) < COURT_W / 2));
+			if (!front) {
+				inSince.clear();
+				return;
+			}
+			fiveAt.clear();
+			for (const pid of five) {
+				const q = at(pid, c);
+				if (q) {
+					fiveAt.set(pid, q);
+				}
+			}
+			let on: number | undefined;
+			let near = Infinity;
+			for (const tr of H ? D : []) {
+				const q = at(tr.pid, c);
+				const d = q ? Math.hypot(q.x - H!.x, q.y - H!.y) : Infinity;
+				if (d < near) {
+					near = d;
+					on = tr.pid;
+				}
+			}
+			for (const {
+				tr: { pid },
+				off,
+			} of who) {
+				const q = off ? fiveAt.get(pid) : at(pid, c);
+				let out =
+					!q || pid === on || toLeaveLane(Math.abs(q.x - base), q.y) === 0;
+				if (q && !out && !off) {
+					for (const o of fiveAt.values()) {
+						out ||= Math.hypot(o.x - q.x, o.y - q.y) < ARMS_LENGTH;
+					}
+				}
+				if (!out) {
+					if (!inSince.has(pid)) {
+						inSince.set(pid, c);
+					}
+				} else if (wasOut.has(pid)) {
+					inSince.delete(pid);
+				}
+				if (out) {
+					wasOut.add(pid);
+				} else {
+					wasOut.delete(pid);
+				}
+			}
+		};
+		// (His count nearly run: out of there, or up to one of theirs, whatever
+		// else he is about. Not with the shot up by then.)
+		const legal = (pid: number, off: boolean, t: number, m: Mover, g: Goal) => {
+			const since = inSince.get(pid);
+			if (since === undefined) {
+				return g;
+			}
+			const till = since + COUNT * 100;
+			const X = Math.abs(m.x - base);
+			let far = toLeaveLane(X, m.y);
+			if (far === 0) {
+				return g;
+			}
+			let up: Sample | undefined;
+			for (const o of off ? [] : fiveAt.values()) {
+				const d = Math.hypot(o.x - m.x, o.y - m.y) - ARMS_LENGTH + 0.5;
+				if (d < far) {
+					far = d;
+					up = o;
+				}
+			}
+			// (From where he will have pulled up to turn, going as he goes.)
+			const on = toLeaveLane(
+				Math.abs(m.x + m.vx * OUT_TURNED - base),
+				m.y + m.vy * OUT_TURNED,
+			);
+			if (
+				till - t > OUT_LEAD + goneIn(Math.max(0, up ? far : Math.max(far, on))) * 100 ||
+				x.sharp.next(t) <= till
+			) {
+				return g;
+			}
+			const [a, b] = up
+				? [Math.abs(up.x - base), up.y]
+				: outOfLane(X, m.y, Math.abs(g.to.x - base), g.to.y);
+			return {
+				...g,
+				to: { x: Math.abs(a - base), y: b },
+				toV: undefined,
+				arrive: OUT_ON,
+				effort: Math.max(g.effort, OUT_EFFORT),
+				most: Math.max(g.most ?? 0, OUT_MOST),
+			};
+		};
 		const tick = (w: Who, r: Run, t: number, mine: Wanted, S: StepRows) => {
 			const pid = w.tr.pid;
 			const me = x.defending.defender(pid);
@@ -1323,7 +1453,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			const others = othersAt(pid, t);
 			const n = moveOn(
 				m,
-				goal,
+				handTo?.commit ? goal : legal(pid, false, t, m, goal),
 				me,
 				others,
 				handTo?.commit === true &&
@@ -1476,10 +1606,11 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			);
 			const others = othersAt(pid, t);
 			// (With it in his hands, he holds his ground: they go round him.)
+			const over = Math.abs(m.x - base) < OVER_HALF;
 			const n = keepIn(
 				moveOn(
 					m,
-					goal,
+					!dribbling || handTo?.commit ? goal : legal(pid, true, t, m, goal),
 					me,
 					others,
 					!dribbling ||
@@ -1487,6 +1618,9 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 							Math.hypot(handTo.at.x - m.x, handTo.at.y - m.y) < KEEP_NEAR),
 				),
 				m,
+				HANDLER_ROOM,
+				over && base > 0 ? COURT_W - OVER_HALF : undefined,
+				over && base === 0 ? OVER_HALF : undefined,
 			);
 			w.m = n;
 			w.mt = t;
@@ -1668,7 +1802,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			const n = keepIn(
 				moveOn(
 					m,
-					goal,
+					handTo?.commit ? goal : legal(pid, true, t, m, goal),
 					me,
 					others,
 					handTo?.commit === true &&
@@ -1745,6 +1879,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		};
 		for (let c = first; c <= lastT + STEP_MS; c += STEP_MS) {
 			together(c);
+			countIn(c);
 			for (const w of who) {
 				while (w.k < w.runs.length && w.t <= c) {
 					const r = w.runs[w.k]!;

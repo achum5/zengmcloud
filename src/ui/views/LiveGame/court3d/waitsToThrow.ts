@@ -1,0 +1,137 @@
+import type { BallSeg, CourtTimeline } from "./director.ts";
+import { floorSpotOf } from "./evaluate.ts";
+import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
+import { isPassed, liveBall } from "./liveBall.ts";
+
+// IT GOES IN ONCE HE IS OUT THERE. The man who takes it out of the net runs out
+// over the line with it on his own legs, from wherever the shot left him, and
+// the ball goes from his hands when he is there: both his feet over the line, not
+// on his way over it (Rule 8 III). The director has a moment for the throw; his
+// run gets him there about then. When it is a stride later, so is the throw - the
+// man it is for gets it as much further on up his own way - and nobody is hurried.
+//
+// His hips this far out, feet, for so long (ms) as he throws it, and never put
+// off longer than this.
+const OUT_BY = 1.9;
+const SET_BEFORE = 150;
+const MOST = 900;
+const LOOK = 25;
+// (The man it is for has it in his hands this long at least before he is off
+// with it.)
+const IN_HAND = 110;
+// (Thrown a little harder, or run down a little sooner, to make some of it up:
+// down to this share of its time in the air. And given up on past this many
+// stretches of what the ball does.)
+const QUICKER = 0.75;
+const DEEP = 6;
+
+const outBy = (P: Pt): number =>
+	Math.max(-P.x, P.x - COURT_W, -P.y, P.y - COURT_H);
+
+// What the ball does from its `j`th stretch on, that one put off by `by`: each
+// one after it only as much later as the one before makes it, that one as short
+// as it can be, till one is on time again. Nothing if none is.
+const putOff = (
+	ball: readonly BallSeg[],
+	j: number,
+	by: number,
+	end: number,
+): BallSeg[] | undefined => {
+	const out: BallSeg[] = [];
+	let t0 = ball[j]!.t0 + by;
+	for (let k = j; k < Math.min(ball.length, j + DEEP); k++) {
+		const s = ball[k]!;
+		const ends = ball[k + 1]?.t0 ?? end;
+		const own = ends - s.t0;
+		if (t0 <= s.t0 + 1) {
+			return out;
+		}
+		const t1 = Math.max(
+			ends,
+			t0 +
+				(s.kind === "hold"
+					? Math.min(own, IN_HAND)
+					: s.kind === "fly" || s.kind === "bounce"
+						? own * QUICKER
+						: own),
+		);
+		const d = t0 - s.t0;
+		if (s.kind === "hold") {
+			out.push({
+				...s,
+				t0,
+				...(s.set === undefined ? {} : { set: s.set + d }),
+			});
+		} else if (s.kind === "fly" || s.kind === "bounce") {
+			out.push({ ...s, t0, t1 });
+		} else {
+			return undefined;
+		}
+		t0 = t1;
+	}
+	return undefined;
+};
+
+// Every throw-in from `from` on (the part just staged). How many wait.
+export const waitsToThrow = (tl: CourtTimeline, from = -Infinity): number => {
+	const live = liveBall(tl);
+	const { ball } = tl;
+	let n = 0;
+	for (let j = 1; j < ball.length; j++) {
+		const s = ball[j]!;
+		if (
+			s.kind !== "fly" ||
+			s.t0 < from ||
+			!("pid" in s.from) ||
+			!isPassed(ball, j) ||
+			!live.deadAt(s.t0 - 1)
+		) {
+			continue;
+		}
+		const tr = tl.tracks.get(s.from.pid);
+		// (Straight to him, or off the floor to him.)
+		const last = "pid" in s.to ? j : j + 1;
+		const got = ball[last + 1];
+		if (!tr || got?.kind !== "hold") {
+			continue;
+		}
+		const outAt = (t: number) => {
+			const P = floorSpotOf(tr, t);
+			return P ? outBy(P) : -Infinity;
+		};
+		let by = 0;
+		let most = outAt(s.t0 - SET_BEFORE);
+		for (let d = 0; d <= MOST; d += LOOK) {
+			const out = outAt(s.t0 + d - SET_BEFORE);
+			if (out > most + 0.05) {
+				most = out;
+				by = d;
+			}
+			if (out >= OUT_BY) {
+				break;
+			}
+		}
+		if (by === 0) {
+			continue;
+		}
+		const put = putOff(ball, j, by, tl.end);
+		if (!put) {
+			continue;
+		}
+		// (The hands of the two of them go with it.)
+		for (const [pid, t, d] of [
+			[tr.pid, s.t0, by],
+			[got.pid, got.t0, (put[last + 1 - j]?.t0 ?? got.t0) - got.t0],
+		] as const) {
+			for (const a of tl.tracks.get(pid)?.acts ?? []) {
+				if (a.t0 <= t && a.t1 >= t) {
+					a.t0 += d;
+					a.t1 += d;
+				}
+			}
+		}
+		ball.splice(j, put.length, ...put);
+		n += 1;
+	}
+	return n;
+};
