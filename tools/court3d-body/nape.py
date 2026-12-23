@@ -217,6 +217,28 @@ for k, i in enumerate(own):
 	rows[int(i)] = w / w.sum()
 print(f"{len(rows)} points of his nape held as his shoulders are; {hid.sum()} more of its faces not drawn in his jersey")
 
+# ---- how his collar lies ---------------------------------------------------------
+# (Its edge is turned over: the last LIP of it faces up, his head all over it,
+# as dark as under his chin. As fine a line as it is close up, a coarser body
+# has a face from there half down his back: lit as the cloth under it lies -
+# neck.py `lies`, meshBody.ts Mesh.lies.)
+LIP, UNDER = 0.012, 0.03
+own_n = np.zeros_like(P)
+m = np.cross(P[jersey[:, 1]] - P[jersey[:, 0]], P[jersey[:, 2]] - P[jersey[:, 0]])
+if (m[:, 0] * P[jersey].mean(1)[:, 0]).sum() < 0:
+	m = -m
+for k in range(3):
+	np.add.at(own_n, jersey[:, k], m)
+off_neck = dijkstra(web, directed=False, indices=neck, min_only=True)
+flat = J[(off_neck[J] > LIP) & (off_neck[J] < UNDER * 2)]
+near = cKDTree(P[flat])
+lip = J[(off_neck[J] < LIP * 1.5) & (P[J, 0] < BACK_FROM)]
+as_under = np.array([own_n[flat[near.query_ball_point(p, UNDER)]].sum(0) for p in P[lip]])
+unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-12)  # noqa: E731
+share = (1 - smooth((off_neck[lip] - LIP * 0.5) / LIP)) * smooth((BACK_FROM - P[lip, 0]) / (BACK_FROM - BACK_ALL))
+told = unit(unit(own_n[lip]) * (1 - share[:, None]) + unit(as_under) * share[:, None])
+lip, told, share = lip[share > 0.01], told[share > 0.01], share[share > 0.01]
+
 # ---- written ---------------------------------------------------------------------
 data = open(OUT).read()
 
@@ -226,6 +248,10 @@ def write(name, a):
 	b64 = base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
 	data, k = re.subn(rf'(\b{name}:\s*)"[^"]*"', lambda m: f'{m.group(1)}"{b64}"', data, count=1)
 	assert k == 1, name
+
+
+def read(name, dtype):
+	return np.frombuffer(base64.b64decode(re.search(rf'\b{name}:\s*"([^"]*)"', data).group(1)), dtype)
 
 
 changed = set(v.tolist())
@@ -251,6 +277,10 @@ write("bone", bone)
 write("weight", weight)
 write("local", local)
 write("face", face)
+at, nrm = read("nrmAt", np.uint16), read("nrm", np.int8).reshape(-1, 3)
+keep = ~np.isin(at, lip)
+write("nrmAt", np.concatenate([at[keep], lip]).astype(np.uint16))
+write("nrm", np.concatenate([nrm[keep], np.round(told * 127)]).astype(np.int8))
 write("wear", wear)
 data = data.replace("his\n// neck by neck.py. Do not edit: bake it again.", "his\n// neck by neck.py, his collar's back by nape.py. Do not edit: bake it again.", 1)
 open(OUT, "w").write(data)
@@ -294,9 +324,28 @@ def cloth_key(garments, counts, bone, weight, local):
 path = os.path.join(COURT, "clothMoves.data.ts")
 text = open(path).read()
 worn = np.round(B.face[:, 0] / 8, 3)
-garments = [np.nonzero((worn == int(g)) & (B.face[:, 1] == 0))[0] for g in re.findall(r"garb: (\d+)", text)]
+made = [(int(g), int(n), int(w)) for g, n, w in re.findall(r"garb: (\d+), points: (\d+), ways: (\d+)", text)]
+garments = [np.nonzero((worn == g) & (B.face[:, 1] == 0))[0] for g, _, _ in made]
 key = re.search(r'\bkey: "(\w+)"', text).group(1)
 if key == cloth_key(garments, B.counts, B.bone, B.weight, B.local):
-	open(path, "w").write(text.replace(f'key: "{key}"', f'key: "{cloth_key(garments, counts, bone, weight, local)}"', 1))
+	text = text.replace(f'key: "{key}"', f'key: "{cloth_key(garments, counts, bone, weight, local)}"', 1)
+	# (And its lip turns as the cloth under it does, as it lies as that lies:
+	# turned as the edge it was, it was lit from under him.)
+	was = re.search(r'\bnormals:\s*"([^"]*)"', text).group(1)
+	turns = np.frombuffer(base64.b64decode(was), np.int8).copy()
+	at = 0
+	for points, (_, n, ways) in zip(garments, made):
+		assert len(points) == n
+		own = turns[at : at + ways * n * 3].reshape(ways, n, 3)
+		at += ways * n * 3
+		row = {int(p): k for k, p in enumerate(points)}
+		if int(lip[0]) not in row:
+			continue
+		had = own.astype(float)
+		for p, much in zip(lip, share):
+			under = [row[int(q)] for q in flat[near.query_ball_point(P[p], UNDER)]]
+			own[:, row[int(p)]] = np.round(had[:, row[int(p)]] * (1 - much) + had[:, under].mean(1) * much)
+	text = text.replace(was, base64.b64encode(turns.tobytes()).decode(), 1)
+	open(path, "w").write(text)
 else:
 	print("his cloth's movement was for another jersey: learn it again (cloth/build.sh)")

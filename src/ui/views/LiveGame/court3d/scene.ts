@@ -93,6 +93,7 @@ import { type AdPlan, adOn, type AdScreen } from "./arenaAds.ts";
 import { AD_SECONDS } from "./clock.ts";
 import { type Cut, cutsAfter } from "./afterHorn.ts";
 import { asksAt, atTable } from "./crew.ts";
+import { ballSpot } from "./crewSense.ts";
 import { slapsAlong } from "./slaps.ts";
 import {
 	chairsOf,
@@ -154,7 +155,7 @@ import {
 	onFeetAt,
 	handWorld,
 	fromCut,
-	inOneFrame,
+	inOnePicture,
 	shownAt,
 	offenseAt,
 	warmBall,
@@ -535,8 +536,8 @@ export const momentAt = (
 	// runs.ts.)
 	sweepRuns();
 	return cut
-		? fromCut(() => inOneFrame(() => momentNow(tl, t, roster, bodyFor, look)))
-		: inOneFrame(() => momentNow(tl, t, roster, bodyFor, look));
+		? fromCut(() => inOnePicture(() => momentNow(tl, t, roster, bodyFor, look)))
+		: inOnePicture(() => momentNow(tl, t, roster, bodyFor, look));
 };
 
 // THE BALL ALONE AT A MOMENT nobody is worked out at (see poseBeat.ts): off
@@ -552,7 +553,7 @@ export const ballAlone = (
 	const seg = tl.ball[ballIndexAt(tl, t)];
 	return !seg || (seg.kind === "hold" && seg.style === "hold")
 		? undefined
-		: inOneFrame(() => ({
+		: inOnePicture(() => ({
 				...evalBall(tl, t, bodyFor),
 				face: ballFaceAt(tl, t),
 			}));
@@ -578,7 +579,7 @@ export const cutAhead = (
 		// time - then each man at `t` from them.)
 		...on.flatMap((p) => cutStepsAhead(tl, p.pid, t)),
 		...on.map((p) => () => {
-			fromCut(() => inOneFrame(() => evalPlayer(tl, p.pid, t)));
+			fromCut(() => inOnePicture(() => evalPlayer(tl, p.pid, t)));
 		}),
 		// (How far each man's hands are drawn back off the men near him, the
 		// steps either side - see handsOff.ts.)
@@ -591,7 +592,7 @@ export const cutAhead = (
 		),
 		() => {
 			fromCut(() =>
-				inOneFrame(() => {
+				inOnePicture(() => {
 					evalBall(tl, t, bodyFor);
 					ballFaceAt(tl, t);
 					warmBall(tl, t, bodyFor);
@@ -4119,11 +4120,12 @@ export const aimFor = (
 const LEAD_MS = 800;
 const LEAD_FROM = 6;
 const LEAD_K = 0.8;
-let leadBodyOf: Body | undefined;
-const leadBody = (): Body => (leadBodyOf ??= bodyOf());
 // (Where the ball will be, worked out at whole steps of the game this far
-// apart and eased between - not afresh every frame, the man with it and his
-// hands and all: the camera eases after its aim anyway.)
+// apart and eased between - not afresh every frame. And along the floor only,
+// in a man's hands where he is: till 2026-12-23 he was worked out whole for
+// it, posed to his fingers a second before he was wanted, some 4 ms (in a
+// cloud browser) on one frame in six - for the inches from him to his hands,
+// of the feet the camera goes by.)
 const LEAD_STEP_MS = 100;
 const leadSamples = new WeakMap<CourtTimeline, Map<number, number>>();
 const aheadX = (tl: CourtTimeline, t: number): number => {
@@ -4135,7 +4137,7 @@ const aheadX = (tl: CourtTimeline, t: number): number => {
 	const at = (k: number) => {
 		let x = samples.get(k);
 		if (x === undefined) {
-			x = evalBall(tl, Math.min(tl.end, k), leadBody).x;
+			x = ballSpot(tl, Math.min(tl.end, k)).x;
 			samples.set(k, x);
 			// (Only the last few: the picture only goes on.)
 			if (samples.size > 8) {

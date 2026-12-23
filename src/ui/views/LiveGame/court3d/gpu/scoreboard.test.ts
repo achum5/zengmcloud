@@ -277,6 +277,30 @@ describe("a building's own boards", () => {
 		}
 		assert.strictEqual(corners.size, 4);
 	});
+
+	test("Foster Pavilion's: one before each end wall, facing the floor, none over it, each team's own panel on it", async () => {
+		const b = await load("gable");
+		assert.sameMembers(Object.keys(b.regions), [
+			"mainLong",
+			"teamHome",
+			"teamAway",
+			"field",
+		]);
+		const screen = BOARD_MATERIALS.indexOf("screen");
+		const ends = new Set<boolean>();
+		for (let k = 0; k < b.points; k++) {
+			if (b.mat[k * 4] !== screen) {
+				continue;
+			}
+			const x = b.pos[k * 4]! * b.unit;
+			assert.isTrue(x < -60 || x > 154, `x ${x}`);
+			assert.isAbove(b.pos[k * 4 + 2]! * b.unit, 40);
+			const nx = b.mat[k * 4 + 1]! / 127.5 - 1;
+			assert.isAbove(nx * (47 - x), 0);
+			ends.add(x < 47);
+		}
+		assert.strictEqual(ends.size, 2);
+	});
 });
 
 describe("the clocks on the backs of the stanchions", () => {
