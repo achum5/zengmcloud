@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1865,
+		n: 1867,
 		date: "2026-12-22",
 		text: "3D games: Miami plays in its real arena now. Red seats with gold flames running through them, the steep upper decks, two rings of screens over the court with a burning ball in the middle, and big screens in the corners. With the real Team Info file the building has its real name and flame, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1866,
+		date: "2026-12-22",
+		text: "3D games: defenders protect the rim. Whoever is right there on a layup, floater or dunk now goes up with the shooter, hands high, instead of standing and watching the ball go in.",
+	},
+	{
+		n: 1865,
+		date: "2026-12-22",
+		text: "3D players' bodies move more like real ones: arms stay outside the body and hang off the shoulders, waists only turn as far as a real one does, muscles swell as they work, and chests no longer snap forward when a shot is contested. White patches on bare shoulders and throats are gone too.",
 	},
 	{
 		n: 1864,

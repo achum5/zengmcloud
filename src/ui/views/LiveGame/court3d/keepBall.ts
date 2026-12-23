@@ -43,6 +43,12 @@ const BALL_R = 0.39;
 // A hand this near the middle of the ball (feet, from his wrist) is on it,
 // and goes with it.
 const ON_BALL = 0.85;
+// (Further off it than that, on his way to it or just off it, it goes with
+// it by less the further it is, and not at all this far (feet): not left
+// where it was till it is on the ball and then thrown over to it in a
+// frame - a rebounder's other hand, coming down onto a ball held away from
+// the man on him.)
+const OFF_BALL = 1.7;
 // (Every way round him this many, level - each looked along in this many
 // goes, then narrowed down; one that turns away from the way the ball is
 // off the man already costs this much more, all the way round.)
@@ -71,10 +77,11 @@ export type Guard = {
 
 const TYPICAL = bodyOf();
 
+const offBall = (arm: Limb, ball: V3): number =>
+	Math.hypot(arm.end.f - ball.f, arm.end.s - ball.s, arm.end.u - ball.u);
 // (Whether this hand of his is on the ball.)
 export const handOn = (arm: Limb, ball: V3): boolean =>
-	Math.hypot(arm.end.f - ball.f, arm.end.s - ball.s, arm.end.u - ball.u) <
-	ON_BALL;
+	offBall(arm, ball) < ON_BALL;
 
 export const keepOf = (k: readonly [number, number, number]): V3 => ({
 	f: k[0] * KEEP_STEP,
@@ -84,6 +91,22 @@ export const keepOf = (k: readonly [number, number, number]): V3 => ({
 // His arm, its hand on the ball, gone where the ball goes.
 export const keptArm = (arm: Limb, k: readonly [number, number, number]) =>
 	armMoved(arm, keepOf(k));
+// Either arm of his, gone with the ball as far as its hand is on it.
+export const keptWith = (
+	arm: Limb,
+	ball: V3,
+	k: readonly [number, number, number],
+): Limb => {
+	const x = (OFF_BALL - offBall(arm, ball)) / (OFF_BALL - ON_BALL);
+	if (x >= 1) {
+		return keptArm(arm, k);
+	}
+	if (x <= 0) {
+		return arm;
+	}
+	const w = x * x * (3 - 2 * x) * KEEP_STEP;
+	return armMoved(arm, { f: k[0] * w, s: k[1] * w, u: k[2] * w });
+};
 
 // How far the ball and the hands on it go (his own frame, feet) to be out
 // of the men on him - undefined if they are in none of them, or his arms

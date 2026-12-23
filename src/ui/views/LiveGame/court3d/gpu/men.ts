@@ -1498,7 +1498,7 @@ const UNLIKE = 2e-4;
 // let go, the jacket closed over it in blocks. And off along their edge
 // before away from it, by how far in from it each is.)
 const INNER_ACROSS = 1;
-const INNER_EDGE = 0.002;
+const INNER_EDGE = 0.003;
 const LIKE_BONE = MESH_BONES.map((name, b) =>
 	/^(thumb|index|middle|ring|little)\d[LR]$/.test(name)
 		? MESH_BONES.indexOf(`hand${name.slice(-1)}`)
