@@ -140,7 +140,8 @@ describe("the boards over center court built in Blender", () => {
 				low = z0;
 			}
 			assert.isAbove(low, 20);
-			assert.isAbove(z1, low + 15);
+			// (A small building's, nothing but screens over its doors: not as tall.)
+			assert.isAbove(z1, low + (style === "lodge" ? 10 : 15));
 		});
 
 		test(`${style}: a phone's screens coarser only where finer than it shows, none on another's`, async () => {

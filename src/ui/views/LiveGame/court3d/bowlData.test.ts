@@ -495,7 +495,17 @@ describe("the real buildings", () => {
 		assert.strictEqual(school(9314), "college5");
 		// (Smaller ones, until built: the nearest that is.)
 		const sizes = Object.values(COLLEGE_BOWLS).map((b) => b.tier);
-		assert.strictEqual(collegeBowlKey(900), `college${Math.max(...sizes)}`);
+		assert.strictEqual(
+			COLLEGE_BOWLS[collegeBowlKey(900)]!.tier,
+			Math.max(...sizes),
+		);
+		assert.strictEqual(collegeBowlKey(6150), "spanos");
+		// (A size not built, one on each side of it: never the smaller.)
+		if (!sizes.includes(6)) {
+			for (let sid = 0; sid < 10; sid++) {
+				assert.strictEqual(COLLEGE_BOWLS[collegeBowlKey(7500, sid)]!.tier, 5);
+			}
+		}
 		// A size with two buildings: its schools spread over both by sid.
 		const four = new Set<string>();
 		for (let sid = 0; sid < 40; sid++) {

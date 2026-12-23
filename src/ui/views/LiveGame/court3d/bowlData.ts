@@ -1076,8 +1076,11 @@ export const collegeBowlKey = (
 ): string => {
 	const entries = Object.entries(COLLEGE_BOWLS);
 	const tier = collegeArenaTier(seats);
-	const d = Math.min(...entries.map(([, b]) => Math.abs(b.tier - tier)));
-	const nearest = entries.filter(([, b]) => Math.abs(b.tier - tier) === d);
+	// (A size not built yet, one built on each side of it: the bigger.)
+	const off = (b: { tier: number }) =>
+		Math.abs(b.tier - tier) + (b.tier > tier ? 0.5 : 0);
+	const d = Math.min(...entries.map(([, b]) => off(b)));
+	const nearest = entries.filter(([, b]) => off(b) === d);
 	return nearest.length > 0
 		? nearest[(sid ?? 0) % nearest.length]![0]
 		: DEFAULT_ARENA;
