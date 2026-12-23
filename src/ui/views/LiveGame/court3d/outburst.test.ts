@@ -52,6 +52,22 @@ describe("3D: what a man shows of what has just happened to him", () => {
 		);
 	});
 
+	test("a man's third basket in a row: out of him well more often than his first", () => {
+		const hot = (makes: number) => {
+			const hearts = makeHearts(
+				Array.from({ length: makes }, (_, k) =>
+					line("fgMidRange", 700 - 45 * k, { pid: 1 }),
+				),
+				sideOf,
+			);
+			hearts.to(makes);
+			return { ...EVEN, hot: () => hearts.hot(1) };
+		};
+		for (const what of ["made", "three"] as const) {
+			assert.isAbove(rate(what, hot(3)), 1.4 * rate(what, hot(1)), what);
+		}
+	});
+
 	test("each man his own way of it, and as much of it as he is like", () => {
 		const own = new Set<string>();
 		const often: number[] = [];

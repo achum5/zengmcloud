@@ -40,7 +40,7 @@ const isMiss = (type: string) =>
 	type === "missPutBack" || /^miss(AtRim|LowPost|MidRange|Tp)$/.test(type);
 
 describe("hot hand", () => {
-	test("a man's third make in a row, and on: it shows on him, and with his arms more than another's", () => {
+	test("a man's third make in a row, and on: it shows on him", () => {
 		let runs = 0;
 		let runArms = 0;
 		let makes = 0;
@@ -103,7 +103,9 @@ describe("hot hand", () => {
 		assert.isAbove(runs, 3, "games with men on a run");
 		// (Long enough between them, it has worn off by the third.)
 		assert.isAtMost(quiet.length, runs * 0.25, quiet.join("; "));
-		assert.isAbove(runArms / runs, arms / makes);
+		// (How much likelier his arms are with it: outburst.test.ts, over more of
+		// them than a few games have.)
+		assert.isBelow(runArms / runs, 0.7);
 		assert.isBelow(arms / makes, 0.45);
 	}, 480_000);
 });
