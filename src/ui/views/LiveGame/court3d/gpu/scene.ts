@@ -81,8 +81,8 @@ import {
 	extrasLookOf,
 	floorScreens,
 	tableLookOf,
-	warmupLook,
 } from "../scene.ts";
+import { warmupLook } from "../warmup.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import { CARD_LOOK_MS } from "../resolution.ts";
 import { type Lamps, LIT_FACE } from "../lamps.ts";
@@ -3161,16 +3161,18 @@ const venueOn = (
 				},
 			},
 		],
-		among: venue.items(ctx, cam, t).map((it): FrameItem => ({
-			depth: it.depth,
-			pen: true,
-			rect: all,
-			draw: (c) => {
-				if (c === ctx) {
-					it.draw();
-				}
-			},
-		})),
+		among: venue.items(ctx, cam, t).map(
+			(it): FrameItem => ({
+				depth: it.depth,
+				pen: true,
+				rect: all,
+				draw: (c) => {
+					if (c === ctx) {
+						it.draw();
+					}
+				},
+			}),
+		),
 	};
 };
 
