@@ -1819,6 +1819,7 @@ const RELAXED = new Set<string>([
 	"sit",
 	"kneel",
 	"kneelLap",
+	"kneelShy",
 	"hurt",
 	"hurtKnee",
 	"hurtAnkle",
@@ -1881,7 +1882,10 @@ const signalOf = (
 	// lens cupped in the other.)
 	anim === "mic" && which === "R"
 		? "fist"
-		: (anim === "kneelShoot" || anim === "shootStand" || anim === "kneelLap") &&
+		: (anim === "kneelShoot" ||
+					anim === "shootStand" ||
+					anim === "kneelLap" ||
+					anim === "kneelShy") &&
 			  which === "R"
 			? "fist"
 			: anim === "kneelShoot" || anim === "shootStand"

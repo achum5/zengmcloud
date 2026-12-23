@@ -1,5 +1,5 @@
 import type { CourtInk } from "../../../../common/courtInks.ts";
-import type { Person } from "./courtsidePeople.ts";
+import type { Among, Person } from "./courtsidePeople.ts";
 import type { TitleStage } from "./titleTimes.ts";
 import type { TrophyShape } from "./trophyShape.ts";
 import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
@@ -94,7 +94,7 @@ import { AD_SECONDS } from "./clock.ts";
 import { type Cut, cutsAfter } from "./afterHorn.ts";
 import { asksAt, atTable } from "./crew.ts";
 import { detailNow, detailTop } from "./detail.ts";
-import { cameraFor, type Lens } from "./lens.ts";
+import { cameraFor, chaseShown, chaseSpan, type Lens } from "./lens.ts";
 import { coarseHere } from "./here.ts";
 import { lineManOf, lineSpan, lineState } from "./handshake.ts";
 import { huddleTake } from "./huddleTakes.ts";
@@ -112,6 +112,7 @@ import {
 	STRIP_MS,
 	type ArenaShot,
 	type Beat,
+	type Chase,
 	type CheckIn,
 	type CourtTimeline,
 	type CrewShot,
@@ -165,6 +166,9 @@ import {
 	pathAt,
 	COURT_H,
 	COURT_W,
+	PHOTO_BACK,
+	PHOTO_ROW,
+	STANCHION_HALF,
 	huddleCoach,
 	huddleRing,
 	RIM_Z,
@@ -180,6 +184,7 @@ import { tipView } from "./tipOff.ts";
 import { namedAt } from "./tagged.ts";
 import { chairsFor, type Chairs } from "./benchChairs.ts";
 import { isBreak, isFinal } from "./scoreBug.ts";
+import { officialsAt } from "./officials.ts";
 import type { Replay } from "./playback.ts";
 import { flightAt, runAt } from "./sound/crowd.ts";
 import {
@@ -3267,6 +3272,34 @@ const handAt = (tl: CourtTimeline, t: number, home: boolean) => {
 // (Flat out on the floor this near the line, or over it, he is in among
 // them: feet.)
 const AT_LINE = 1;
+// Who is off his feet and in among them, or on his way: whoever is furthest
+// over the line (not the teammate at his feet).
+const amongThem = (f: Frame): Among | undefined => {
+	let most = -AT_LINE;
+	let him: PlayerState | undefined;
+	for (const q of f.moment.players) {
+		if (q.anim === "offFeet") {
+			const past = Math.max(q.y - COURT_H, -q.y, -q.x, q.x - COURT_W);
+			if (past > most) {
+				most = past;
+				him = q;
+			}
+		}
+	}
+	if (!him) {
+		return undefined;
+	}
+	const { head } = skeleton(bodyOf(), poseOf(him));
+	const c = Math.cos(him.yaw);
+	const s = Math.sin(him.yaw);
+	return {
+		at: him,
+		head: {
+			x: him.x + head.f * c + head.s * s,
+			y: him.y + head.f * s - head.s * c,
+		},
+	};
+};
 // WHAT THE PEOPLE COURTSIDE GO BY, those on the card (see
 // gpu/courtsidePeople.ts PeopleNow).
 export const courtsideNow = (f: Frame) => ({
@@ -3277,14 +3310,7 @@ export const courtsideNow = (f: Frame) => ({
 		handAt(f.tl, f.moment.t, true),
 	] as const,
 	look: f.moment.ball ?? undefined,
-	down: f.moment.players.find(
-		(q) =>
-			q.anim === "offFeet" &&
-			(q.y > COURT_H - AT_LINE ||
-				q.y < AT_LINE ||
-				q.x < AT_LINE ||
-				q.x > COURT_W - AT_LINE),
-	),
+	down: amongThem(f),
 });
 
 // WHAT IS ON THE FLOOR ROUND THE COURT, before anyone stands on it (see
@@ -4806,6 +4832,127 @@ export const shooterLook = (
 		: undefined;
 };
 
+// A MAN GONE IN AMONG THE PEOPLE ALONG THE FLOOR after a ball (see
+// hustle.ts), or down along the near sideline: the game's own camera is up
+// behind them. So, as every broadcast does, once he is there and the time is
+// dead for it, a cut to a camera down on the floor, in close on him and the
+// people he landed on; and then the play again, from the floor, on him from
+// his last strides to where he ended up (see playback.ts). Where each stands
+// is worked out as the shooter's is: nobody in the way.
+const CHASE_LIVE: Lens = { width: 11.5, z: 3.1, back: 19, high: 5.4 };
+const CHASE_AGAIN: Lens = { width: 17, z: 3.1, back: 26, high: 6.2 };
+// Cut to once he has been there this long, and only for as long as this
+// (ms).
+const CHASE_CUT = 420;
+const CHASE_LEAST = 1500;
+// (The replay's angle this far round from square at the least, degrees: he
+// comes across it, not away from it.)
+const CHASE_ROUND = 30;
+// (What stands down there at each end: the photographers, the basket.)
+const FLOOR_ENDS: readonly Pt[] = [
+	...PHOTO_ROW.map((y) => ({ x: PHOTO_BACK, y })),
+	...[3, 6, 9].flatMap((x) =>
+		[-1, 0, 1].map((k) => ({ x, y: COURT_H / 2 + k * STANCHION_HALF })),
+	),
+].flatMap(({ x, y }) => [
+	{ x: -x, y },
+	{ x: COURT_W + x, y },
+]);
+// (A squarer picture is that much taller for as wide: closer in.)
+const CHASE_NARROW = 0.88;
+type ChaseCams = { live?: Rig; again: Rig };
+const chaseCams = new WeakMap<Chase, ChaseCams>();
+const chaseCamsOf = (tl: CourtTimeline, c: Chase): ChaseCams => {
+	const had = chaseCams.get(c);
+	if (had) {
+		return had;
+	}
+	// (Square to the line he went over.)
+	const { x, y } = c.at;
+	const over = [
+		{ by: y - COURT_H, x: 0, y: -1 },
+		{ by: -y, x: 0, y: 1 },
+		{ by: -x, x: 1, y: 0 },
+		{ by: x - COURT_W, x: -1, y: 0 },
+	].reduce((a, b) => (b.by > a.by ? b : a));
+	const others = [...tl.tracks.keys()].filter(
+		(o) => o !== c.pid && shownAt(tl, o, c.t0),
+	);
+	const rigFor = (t0: number, t1: number, frame: Lens, least: number): Rig => {
+		const best = cameraFor(
+			tl,
+			{
+				t0,
+				t1,
+				at: (t) => whereIs(tl, c.pid, t),
+				faces: [],
+				care: 0,
+				frame,
+				steps: 5,
+				floor: { x: over.x, y: over.y, least },
+			},
+			others,
+			(t) => [...officialsAt(tl, t), ...FLOOR_ENDS],
+		);
+		return {
+			...REPLAY_RIG,
+			at: best?.cam ?? {
+				x: x + over.x * frame.back,
+				y: y + over.y * frame.back,
+				z: frame.high,
+			},
+		};
+	};
+	const from = c.there + CHASE_CUT;
+	const cams = {
+		...(c.t1 - from >= CHASE_LEAST && closeHere()
+			? { live: rigFor(from, c.t1, CHASE_LIVE, 0) }
+			: {}),
+		again: rigFor(...chaseSpan(c), CHASE_AGAIN, CHASE_ROUND),
+	};
+	chaseCams.set(c, cams);
+	return cams;
+};
+const chaseShot = (
+	m: Moment,
+	c: Chase,
+	lens: Lens,
+	narrow: boolean,
+): Shot | undefined => {
+	const him = m.players.find((p) => p.pid === c.pid);
+	return (
+		him && {
+			x: him.x,
+			y: him.y,
+			z: lens.z + (narrow ? CLOSE_NARROW_UP : 0),
+			width: lens.width * (narrow ? CHASE_NARROW : 1),
+		}
+	);
+};
+// (Live: from when.)
+const chaseLook = (
+	tl: CourtTimeline,
+	m: Moment,
+	narrow: boolean,
+): { shot: Shot; rig: Rig; from: number } | undefined => {
+	const c = tl.chases?.find(
+		(x) => m.t >= x.there + CHASE_CUT && m.t < x.t1 && chaseShown(x),
+	);
+	const rig = c && chaseCamsOf(tl, c).live;
+	const shot = rig && chaseShot(m, c, CHASE_LIVE, narrow);
+	return shot && { shot, rig, from: c.there + CHASE_CUT };
+};
+// (Shown again.)
+export const chaseAgain = (
+	tl: CourtTimeline,
+	m: Moment,
+	r: Replay,
+	narrow: boolean,
+): { shot: Shot; rig: Rig } | undefined => {
+	const shot = r.chase && chaseShot(m, r.chase, CHASE_AGAIN, narrow);
+	return shot && { shot, rig: chaseCamsOf(tl, r.chase!).again };
+};
+
 // WHAT THE BOARDS SHOW: a shout for the home side's big play, DEFENSE
 // (blinking) while the road team has the ball in play, otherwise the team
 // and the chants in turn - over a break, the team and the chants, and once
@@ -5184,6 +5331,10 @@ export const closeUpAim = (
 			rig: { ...REPLAY_RIG, at: cut.cam },
 			from: cut.t0,
 		};
+	}
+	const gone = chaseLook(tl, m, narrow);
+	if (gone) {
+		return gone;
 	}
 	const c = tl.closeUps?.find((x) => m.t >= x.t0 && m.t < x.t1);
 	const st = c && m.players.find((p) => p.pid === c.pid);
