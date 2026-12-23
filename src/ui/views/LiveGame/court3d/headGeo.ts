@@ -1378,6 +1378,9 @@ type Field = {
 	sdf: Float32Array;
 	gx: Float32Array;
 	gy: Float32Array;
+	// How much of each pixel is his head, softened: his outline finer than
+	// the pixels are (half where it is - see mesh `onto`).
+	soft: Float32Array;
 	ears: Ear[];
 	// The picture: the front of him its left (the layers' own pixels), the
 	// back of him beside it, from `backAt` across, at half the size; his
@@ -1435,6 +1438,10 @@ const SIDE_SMOOTH = 2;
 // (So much of nothing kept round him, pixels: his edge an edge on every
 // side - his long hair's too, cut off at the foot of the drawing.)
 const PAD = 4;
+// (His outline finer than those pixels - see Field `soft`: softened so many
+// of them; a point no more of them off it brought onto it.)
+const SOFT = 0.8;
+const ONTO = 1.6;
 const MASKS = ["head", "ear", "hair", "hairBg", "band"] as const;
 const SOME = [
 	"lines",
@@ -3482,6 +3489,19 @@ const field = (
 		zb[k]! += zm[k]!;
 	}
 	const sdf = softened(raw, w, h, 2 * scale);
+	const part = new Float32Array(n);
+	for (let y = 0, k = 0; y < h; y++) {
+		for (let x = 0; x < w; x++, k++) {
+			const j = y * 2 * L.w + x * 2;
+			part[k] =
+				(L.head[j]! +
+					L.head[j + 1]! +
+					L.head[j + L.w]! +
+					L.head[j + L.w + 1]!) /
+				1020;
+		}
+	}
+	const soft = softened(part, w, h, SOFT);
 	const gx = new Float32Array(n);
 	const gy = new Float32Array(n);
 	i = 0;
@@ -4335,6 +4355,7 @@ const field = (
 		sdf,
 		gx,
 		gy,
+		soft,
 		ears: earsOf(L, tone.ear),
 		earKit: face && kits?.ear,
 		pic: { w: pw, h: ph, data },
@@ -4407,8 +4428,8 @@ const anyIn = (a: Uint8Array, from: number, n: number) => {
 // left where the grid has them, each a little in or out of it by its own
 // amount, they are a ripple down the side of his head).
 const mesh = (F: Field, cell: number, lod = 0): HeadMesh => {
-	const { w, h, scale, all, zf, zb, zm, sdf, gx, gy, pic, picScale, backAt } =
-		F;
+	const { w, h, scale, all, zf, zb, zm, sdf, gx, gy, soft } = F;
+	const { pic, picScale, backAt } = F;
 	// (His face facing as its own shape does, not as where it is set back
 	// behind his eyes - see Field `zface`: seen small, lit by his mesh's
 	// own facing, no ring round them.)
@@ -4430,6 +4451,29 @@ const mesh = (F: Field, cell: number, lod = 0): HeadMesh => {
 			(f[y0 * w + x0]! * (1 - tx) + f[y0 * w + x1]! * tx) * (1 - ty) +
 			(f[y1 * w + x0]! * (1 - tx) + f[y1 * w + x1]! * tx) * ty
 		);
+	};
+	// (A point by his head's outline right onto it: the shape of him is whole
+	// pixels, 2 mm of him each, and laid by that alone the edge of his jaw
+	// is notched all along. Left where it is by any other edge of him - his
+	// hair's.)
+	const onto = (X: number, Y: number): [number, number] => {
+		let x = X;
+		let y = Y;
+		for (let k = 0; k < 3; k++) {
+			const dx = (at(soft, x + px, y) - at(soft, x - px, y)) / 2;
+			const dy = (at(soft, x, y + px) - at(soft, x, y - px)) / 2;
+			const g = dx * dx + dy * dy;
+			if (g < 0.01) {
+				return [X, Y];
+			}
+			const by = ((at(soft, x, y) - 0.5) / g) * px;
+			x -= dx * by;
+			y -= dy * by;
+			if (Math.hypot(x - X, y - Y) > px * ONTO) {
+				return [X, Y];
+			}
+		}
+		return [x, y];
 	};
 	// (Its rows closer together over the top of him, where he is all but flat -
 	// every row the same tall, his crown came to a point - and further apart
@@ -4510,6 +4554,7 @@ const mesh = (F: Field, cell: number, lod = 0): HeadMesh => {
 			x -= ix * d;
 			y -= iy * d;
 			d = 0;
+			[x, y] = onto(x, y);
 		}
 		// (Its color from a little way in from his edge - and the back of
 		// his head's, at his edge, from the same place.)

@@ -62,6 +62,9 @@ const NAMES = new Set([
 	"teamHome",
 	"teamAway",
 	"field",
+	// (The Robins Center's: the sheet under its drum, the letters on its walls.)
+	"sheet",
+	"band",
 ]);
 
 describe("the boards over center court built in Blender", () => {
@@ -101,6 +104,8 @@ describe("the boards over center court built in Blender", () => {
 		"bulge",
 		"waist",
 		"gable",
+		"lodge",
+		"disc",
 	] as const) {
 		test(`${style}: read as the card draws it`, async () => {
 			const b = await load(style);
@@ -139,7 +144,8 @@ describe("the boards over center court built in Blender", () => {
 				low = z0;
 			}
 			assert.isAbove(low, 20);
-			assert.isAbove(z1, low + 15);
+			// (A small building's, nothing but screens over its doors: not as tall.)
+			assert.isAbove(z1, low + (style === "lodge" ? 10 : 15));
 		});
 
 		test(`${style}: a phone's screens coarser only where finer than it shows, none on another's`, async () => {
