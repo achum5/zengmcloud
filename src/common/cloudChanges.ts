@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1885,
+		date: "2026-12-22",
+		text: "3D games: defenders contest jump shots like NBA defenders. Whoever gets close to the shooter puts a hand up at the shot, and most of them leave their feet. Running out at a man who just caught it, they often come with a hand up too. Before, more than half just watched the shot go up.",
+	},
+	{
 		n: 1884,
 		date: "2026-12-22",
 		text: "3D games: Phoenix plays in its own arena now, the real building level by level: its eight-sided bowl, two rings of lit suites, the big square scoreboard, and video boards hung over all four sides under purple steel. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
