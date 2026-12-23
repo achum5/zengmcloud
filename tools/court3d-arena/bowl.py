@@ -301,7 +301,8 @@ def corner_us():
                 out += [SEG_U[i] + s[1] * OCT_K, SEG_U[i] + s[1] * (1 - OCT_K)]
                 out += [SEG_U[i] + s[1] * (OCT_K + (1 - 2 * OCT_K) * k / 6) for k in range(1, 6)]
                 continue
-            for k in range(1, 12):
+            # (Between two flats only the bend itself, FACETS.)
+            for k in (6,) if FACETS else range(1, 12):
                 out.append(SEG_U[i] + s[1] * k / 12)
     return out
 
@@ -3114,7 +3115,19 @@ elif not SHELL:
     # The trusses across it: top and bottom chords, the web between them
     # (verticals and diagonals); the purlins along it from truss to truss under
     # the deck.
-    TRUSS_X = [float(x) for x in np.arange(-110, 210, 34)]
+    # (TRUSS_HUBS - Ball Arena's: they run straight across only between two
+    # hubs over the middle of the floor, "x" ft either way from center court and
+    # "pitch" apart; from each hub on, "spokes" more fan out round its end of the
+    # building like a wheel's, rings at "rings" (feet out) from one to the next.
+    # Under each hub a low beam across the whole building, a shallow V: how
+    # high in the middle and at its ends ("tie"), its posts fanned up to the
+    # trusses.)
+    HUBS = SPEC.get("TRUSS_HUBS")
+    if HUBS:
+        _n = int(round(2 * HUBS["x"] / HUBS["pitch"]))
+        TRUSS_X = [CX - HUBS["x"] + 2 * HUBS["x"] * i / _n for i in range(_n + 1)]
+    else:
+        TRUSS_X = [float(x) for x in np.arange(-110, 210, 34)]
     TOP, BOT = ZROOF - 2, ZROOF - 14
     # (TRUSS_PANEL: its web that long a panel.)
     PANEL = SPEC.get("TRUSS_PANEL", 12.0)
@@ -3146,6 +3159,42 @@ elif not SHELL:
                 # (Across the bay's foot, corner to corner.)
                 if y + GRID_Y < BY1 - 12:
                     beam("steel", (xa, y, BOT), (xb, y + GRID_Y, BOT), 0.4, 0.4)
+    if HUBS:
+        for sd in (-1, 1):
+            hx, r0 = CX + sd * HUBS["x"], HUBS["r"]
+            n = HUBS["spokes"]
+            way = lambda i: (sd * math.sin(math.pi * i / n), -math.cos(math.pi * i / n))
+
+            def reach(c, s_):
+                # (To where the building ends, that way.)
+                tx = ((BX1 - 12 - hx) if sd > 0 else (hx - BX0 - 12)) / max(1e-6, abs(c))
+                ty = ((BY1 - 12 - CY) if s_ > 0 else (CY - BY0 - 12)) / max(1e-6, abs(s_))
+                return min(tx, ty)
+
+            at = lambda i, r, z: (hx + way(i)[0] * r, CY + way(i)[1] * r, z)
+            for i in range(1, n):
+                r1 = reach(*way(i))
+                m = max(1, int(round((r1 - r0) / PANEL)))
+                rs = [r0 + (r1 - r0) * j / m for j in range(m + 1)]
+                for z, w in ((TOP, 1.0), (BOT, 1.2)):
+                    beam("steel", at(i, r0, z), at(i, r1, z), w, w, step=PANEL * 1.5)
+                for j, (a, b) in enumerate(zip(rs, rs[1:])):
+                    z0, z1 = (TOP, BOT) if j % 2 else (BOT, TOP)
+                    beam("steel", at(i, a, z0), at(i, b, z1), 0.6, 0.6)
+                    beam("steel", at(i, a, BOT + 0.6), at(i, a, TOP - 0.6), 0.5, 0.5)
+            for r in (r0, *HUBS["rings"]):
+                for i in range(n):
+                    if r < min(reach(*way(i)), reach(*way(i + 1))) + 1:
+                        for z in (BOT, TOP) if r == r0 else (BOT,):
+                            beam("steel", at(i, r, z), at(i + 1, r, z), 0.9 if r == r0 else 0.6, 0.9 if r == r0 else 0.6)
+            # The low beam under it, its three plates side by side.
+            zm, ze = HUBS["tie"]
+            for ya, za, yb, zb in ((BY0 + 12, ze, CY, zm), (CY, zm, BY1 - 12, ze)):
+                for o in (-1.7, 0.0, 1.7):
+                    beam("steel", (hx + o, ya, za), (hx + o, yb, zb), 0.9, 2.2, step=PANEL * 1.5)
+            box("steel", (hx, CY, zm - 0.2), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), (3.0, 3.0, 1.6))
+            for x, y in ((-26.0 * sd, -30.0), (-26.0 * sd, 30.0), (0.0, -44.0), (0.0, 44.0), (24.0 * sd, -26.0), (24.0 * sd, 26.0)):
+                pipe("steel", (hx, CY, zm + 1.0), (hx + x, CY + y, BOT - 0.5), 0.75, 6, step=20)
     # CEILING "vaults": the roof's underside in grey vaults between the
     # trusses, VAULTS a bay, each from under the top chords up to the deck -
     # in pieces 10 ft along, so its light is baked down each.
