@@ -142,6 +142,10 @@ const ON_THE_GO = new Set<AnimName>([
 	"passBounceWide",
 	"passBehind",
 	"passNoLook",
+	"passWrap",
+	"passBounceWrap",
+	"passWhip",
+	"passTouch",
 	"callBall",
 ]);
 
