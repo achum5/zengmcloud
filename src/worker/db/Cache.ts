@@ -1930,7 +1930,10 @@ class Cache {
 		this._markDirtyIndexes(store, obj, prevObj);
 
 		if (!landed) {
-			changeTracker.record(store, obj[pk], "put");
+			changeTracker.record(store, obj[pk], "put", undefined, {
+				prev: prevObj,
+				next: obj,
+			});
 		}
 
 		return obj[pk];

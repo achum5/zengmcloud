@@ -15,7 +15,7 @@ import {
 } from "./evaluate.ts";
 import { COURT_H, COURT_W, RIM_Z, rimX } from "./geometry.ts";
 import { bodyOf, posed, skeleton, LAYUPS } from "./poses.ts";
-import { compile } from "./testGame.ts";
+import { compile, whenOf } from "./testGame.ts";
 import {
 	body,
 	bodyFor,
@@ -1166,7 +1166,7 @@ describe("3D director", () => {
 					}
 					dunks += 1;
 					const rim = a.rim.at;
-					const at = (u: number) => a.t0 + (a.t1 - a.t0) * u;
+					const at = (u: number) => whenOf(a, u);
 					// (As hard as he gets hold of it: flying through, his hand
 					// only gets to it in passing, and slips off it as he swings
 					// on.)
@@ -1193,7 +1193,10 @@ describe("3D director", () => {
 							`${seed} ${pid} ${hgt}`,
 						);
 						// Only the gripping hands should go to the rim - all the way.
-						const st = withBody(evalPlayer(tl, pid, at(held)), b);
+						const st = withBody(
+							evalPlayer(tl, pid, a.t0 + (a.t1 - a.t0) * held),
+							b,
+						);
 						for (const which of ["near", "far"] as const) {
 							if (oneOnRim(st) && which !== (st.mirror ? "far" : "near")) {
 								continue;
@@ -1231,7 +1234,7 @@ describe("3D director", () => {
 					if (!a.rim) {
 						continue;
 					}
-					const at = (u: number) => a.t0 + (a.t1 - a.t0) * u;
+					const at = (u: number) => whenOf(a, u);
 					const drawn = (t: number) => withBody(evalPlayer(tl, pid, t), b);
 					const rel = at(0.445);
 					const p = drawn(rel);
