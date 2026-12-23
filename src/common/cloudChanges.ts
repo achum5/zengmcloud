@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1988,
+		date: "2026-12-23",
+		text: "3D games: the Clippers play in their own arena in Inglewood now, the real building level by level: black seats all the way around, the Wall climbing straight up behind one basket with no suites in it, a warm row of suites and one long ribbon board around the rest, and the giant halo scoreboard ringing the whole floor with screens on its outside and inside. Seasons before 2025 stay in the building they shared with the Lakers. The new sign comes with Apply Team Info.",
+	},
+	{
 		n: 1987,
 		date: "2026-12-23",
 		text: "3D games: every arena's stands are lit the way that building is on TV now. Brooklyn's crowd sits in the dark behind a bright floor, Denver's is bright all the way up, and in most buildings the light fades the higher you look. Games also ask less of a phone's graphics chip on every frame.",
