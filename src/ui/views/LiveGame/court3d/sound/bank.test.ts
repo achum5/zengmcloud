@@ -80,6 +80,23 @@ describe("game sound: the recordings", () => {
 		assert.strictEqual(fitted(ctx, take, 10, false), take);
 	});
 
+	test("nor the silence before it, that some devices' decoders leave on", () => {
+		const sr = 1000;
+		const at = (from: number) => {
+			const buf = new FakeBuffer(1, sr, sr);
+			// (What an mp3 has ahead of a sound: next to nothing.)
+			buf.getChannelData(0).fill(0.001, 0, from);
+			buf.getChannelData(0).fill(0.5, from, from + 300);
+			return fitted(ctx, buf as unknown as AudioBuffer, 10, true);
+		};
+		// (The same sound, whichever device decoded it.)
+		assert.strictEqual(at(46).getChannelData(0)[0], 0.5);
+		assert.deepEqual(
+			at(46).getChannelData(0).slice(0, 300),
+			at(0).getChannelData(0).slice(0, 300),
+		);
+	});
+
 	test("a crowd's recording: where it gets there, and how loud", () => {
 		const sr = 1000;
 		// (Quiet for 0.8 s, building, full from 1.2 s.)

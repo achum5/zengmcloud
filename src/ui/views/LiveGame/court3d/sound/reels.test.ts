@@ -15,6 +15,7 @@ type Played = {
 };
 const fakeCtx = () => {
 	const played: Played[] = [];
+	const on = new Set<{ stop: number; over: () => void }>();
 	const node = () => ({ connect(_to?: unknown) {}, disconnect() {} });
 	const ctx = {
 		currentTime: 0,
@@ -62,6 +63,10 @@ const fakeCtx = () => {
 					p.fall = gain!.curves[1]!;
 					p.pan = pan?.pan.value ?? 0;
 					played.push(p as Played);
+					on.add({
+						stop: at,
+						over: () => (src.onended as (() => void) | null)?.(),
+					});
 				},
 				setPan(x: { pan: { value: number } }) {
 					pan = x;
@@ -91,7 +96,17 @@ const fakeCtx = () => {
 		last = s;
 		return s;
 	};
-	return { ctx: ctx as unknown as BaseAudioContext, played };
+	// (The sound clock got to here: what is over by then says so.)
+	const till = (t: number) => {
+		ctx.currentTime = t;
+		for (const s of on) {
+			if (s.stop <= t) {
+				on.delete(s);
+				s.over();
+			}
+		}
+	};
+	return { ctx: ctx as unknown as BaseAudioContext, played, till };
 };
 const buf = (secs: number, channels = 1) =>
 	({
@@ -122,9 +137,15 @@ const reelOf = (n: number, first = 0, late = false) => {
 };
 // (A minute and more of the sound clock, everything asked for coming in
 // between frames.)
-const minutes = async (g: CrowdReels, secs: number, step = 0.1) => {
+const minutes = async (
+	g: CrowdReels,
+	secs: number,
+	till: (t: number) => void,
+	step = 0.1,
+) => {
 	for (let t = 0; t < secs; t += step) {
-		g.run([true], t, t + 0.35);
+		till(t);
+		g.run([true], t, t + 1.5);
 		await Promise.resolve();
 		await Promise.resolve();
 	}
@@ -147,11 +168,11 @@ const fits = (list: Played[]) => {
 
 describe("game sound: the crowd played straight through", () => {
 	test("a layer's pieces one at a time, each fading into the next, never the same order again", async () => {
-		const { ctx, played } = fakeCtx();
+		const { ctx, played, till } = fakeCtx();
 		const { reel, bufs, asked } = reelOf(5, 3);
 		const g = new CrowdReels(ctx, nodes(1), 7);
 		g.setLayers([new ReelLayer(reel)]);
-		await minutes(g, 60);
+		await minutes(g, 60, till);
 		fits(played);
 		const order = played.map((p) => bufs.indexOf(p.buf));
 		assert.strictEqual(order[0], 3);
@@ -166,21 +187,43 @@ describe("game sound: the crowd played straight through", () => {
 		// building in it - and no two times quite the same.)
 		assert.isTrue(played.every((p) => p.from <= 1.2 && p.pan === 0));
 		assert.strictEqual(new Set(played.map((p) => p.rate)).size, played.length);
-		// (Each asked for once a time round, only as the one before it starts.)
+		// (Each asked for once a time round, only once the one before the last is
+		// over.)
 		assert.deepEqual(asked.slice(0, 5), order.slice(1, 6));
 		assert.isAtMost(asked.length, played.length);
 	});
 
 	test("the next piece late: the crowd goes on, never silent", async () => {
-		const { ctx, played } = fakeCtx();
+		const { ctx, played, till } = fakeCtx();
 		const { reel, bufs } = reelOf(5, 1, true);
 		const g = new CrowdReels(ctx, nodes(1), 7);
 		g.setLayers([new ReelLayer(reel)]);
-		await minutes(g, 40);
+		await minutes(g, 40, till);
 		assert.isAbove(played.length, 6);
 		fits(played);
 		assert.isTrue(played.every((p) => p.buf === bufs[1]));
 		assert.isAbove(new Set(played.map((p) => p.from)).size, 4);
+	});
+
+	test("never more than two pieces held: the one playing and the next", async () => {
+		const { ctx, played, till } = fakeCtx();
+		const { reel, asked } = reelOf(5);
+		const g = new CrowdReels(ctx, nodes(1), 7);
+		g.setLayers([new ReelLayer(reel)]);
+		let most = 0;
+		for (let t = 0; t < 60; t += 0.1) {
+			till(t);
+			g.run([true], t, t + 1.5);
+			await Promise.resolve();
+			await Promise.resolve();
+			// (All that have come, less those over.)
+			most = Math.max(
+				most,
+				1 + asked.length - played.filter((p) => p.stop <= t).length,
+			);
+		}
+		assert.isAbove(played.length, 8);
+		assert.strictEqual(most, 2);
 	});
 
 	test("a pack's own loop: long stretches of it, both sides", () => {
