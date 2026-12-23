@@ -271,7 +271,8 @@ describe("3D director", () => {
 			const { tl } = compile(seed, 140);
 			// (Over once the game is: walking over to shake hands is no run for
 			// a spot - nor is a sub's walk on from the table, off the floor, nor
-			// a man's run out to where he throws it in from.)
+			// a man's run out to where he throws it in from, nor over to guard
+			// the man throwing it in as the picture hurries on to it.)
 			const over =
 				tl.beats.findLast((b) => b.type === "gameOver")?.actionStart ??
 				Infinity;
@@ -281,6 +282,7 @@ describe("3D director", () => {
 					const x1 = m.to.x - COURT_W / 2;
 					if (
 						m.t0 < over &&
+						fastAt(tl, m.t0) <= 1 &&
 						m.from.y >= 0 &&
 						m.from.y <= COURT_H &&
 						!tr.moves.some(
@@ -1123,8 +1125,11 @@ describe("3D director", () => {
 						Math.hypot(p.x - B!.x, p.y - B!.y) < 0.75 &&
 						// (Stood there - not the man at it himself: knocking it
 						// loose, coming down from his own dunk under it, picking
-						// it up.)
-						!AT_IT.has(evalPlayer(tl, tr.pid, t).anim)
+						// it up, or on his way down to it.)
+						!AT_IT.has(evalPlayer(tl, tr.pid, t).anim) &&
+						!tr.acts.some(
+							(a) => a.anim === "pickup" && a.t0 > t && a.t0 < t + 400,
+						)
 					) {
 						const t0 = since.get(tr.pid) ?? t;
 						since.set(tr.pid, t0);

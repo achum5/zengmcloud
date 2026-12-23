@@ -18426,9 +18426,13 @@ const settleLegs = (
 	const [dn, df] = away(to);
 	const [rn, rf] = toRef === to ? [dn, df] : away(toRef);
 	// (Each leg gets there only while it is up: not slid the rest of the
-	// way once it is down again.)
+	// way once it is down again. And at a step's own pace over its share of
+	// the time, getting going and slowing to land - not of a way there that
+	// is itself eased in and out, quickest just as the one lands and the
+	// other goes: a foot flung most of the way over in a frame or two.)
+	const gone = blendEased(1 - u);
 	const leg = (d: number, from: number) => {
-		const v = clamp01((u - from) / share);
+		const v = clamp01((gone - from) / share);
 		return {
 			on: smooth01(v),
 			up: Math.sin(Math.PI * v) * Math.min(1, d / SETTLE_FULL),
