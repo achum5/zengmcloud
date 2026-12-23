@@ -1,7 +1,7 @@
 import { fallsOn, reeling, thrownDown } from "./balance.ts";
 import { GRAVITY } from "./bounce.ts";
 import type { Act, CourtTimeline, Fx, Move, Track } from "./director.ts";
-import { floorSpotOf, runSpotOf } from "./evaluate.ts";
+import { floorSpotOf, forgetTurns, runSpotOf } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import type { AnimName } from "./poses.ts";
 import type { RatingKey } from "./ratings.ts";
@@ -24,7 +24,7 @@ import { hash01 } from "./stepper.ts";
 // they come together, how heavy each is. Most dunks have nobody there, and
 // most men there are only brushed by.
 
-type Level = (pid: number, keys: RatingKey[]) => number | undefined;
+export type Level = (pid: number, keys: RatingKey[]) => number | undefined;
 
 // How far apart their middles are, touching (feet): his hip in the other's
 // chest.
@@ -250,6 +250,7 @@ export const layRuns = (
 		});
 	}
 	tr.moves = [...kept, ...laid, ...after];
+	forgetTurns([tr]);
 };
 
 // BACK ONTO HIS WAY, from Q at t: a run at where he should be by then, as
@@ -298,7 +299,7 @@ export const along = (list: readonly Pt[], t0: number, t: number): Pt => {
 	const b = list[i + 1]!;
 	return { x: a.x + (b.x - a.x) * (f - i), y: a.y + (b.y - a.y) * (f - i) };
 };
-const gait = (v: number): Move["anim"] => (v < 6 ? "walk" : "run");
+export const gait = (v: number): Move["anim"] => (v < 6 ? "walk" : "run");
 
 // (When the ball next has to do with him.)
 export const ballTo = (tl: CourtTimeline, pid: number, t: number): number => {
@@ -355,7 +356,7 @@ export const dunkedOn = (
 };
 
 const TYPICAL_IN = 79;
-const heft = (tl: CourtTimeline, pid: number, level: Level): number => {
+export const heft = (tl: CourtTimeline, pid: number, level: Level): number => {
 	const inches = tl.gaits?.get(pid)?.inches ?? TYPICAL_IN;
 	const r = inches / TYPICAL_IN;
 	return r * r * (0.86 + 0.3 * (level(pid, ["stre"]) ?? 0.45));
