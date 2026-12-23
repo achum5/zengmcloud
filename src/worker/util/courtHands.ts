@@ -1,7 +1,7 @@
 import { cleanPlayerGear, type Hand } from "../../common/playerGear.ts";
 import { realGearFor } from "../../common/realGear.ts";
 import type { ReplayLooks } from "../../common/types.ts";
-import { idb } from "../db/index.ts";
+import { playersShown } from "./exhibitionPlayers.ts";
 
 // THE HAND EACH MAN SHOOTS AND DRIBBLES WITH in the 3D game (see court3d
 // lefty.ts), put on his line of the box score where it is known: picked for
@@ -22,7 +22,7 @@ export const putHands = async (
 				typeof pid === "number" && pid >= 0 && !looksThen?.players[pid],
 		);
 	if (want.length > 0) {
-		for (const p of await idb.merged.players.getAll({ pids: want })) {
+		for (const p of await playersShown(want)) {
 			now.set(
 				p.pid,
 				cleanPlayerGear(p.gear)?.hand ?? realGearFor(p.realGear, season)?.hand,

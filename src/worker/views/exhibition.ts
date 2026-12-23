@@ -1,9 +1,9 @@
-import { getDefaultSettings, getRealTeamInfo } from "./newLeague.ts";
+import { getDefaultSettings } from "./newLeague.ts";
 import { defineView } from "../util/defineView.ts";
 
 export default defineView({
 	id: "exhibition",
-	load: async () => {
+	load: () => {
 		const defaultSettings = {
 			...getDefaultSettings(),
 			numActiveTeams: undefined,
@@ -11,7 +11,6 @@ export default defineView({
 
 		return {
 			defaultSettings,
-			realTeamInfo: await getRealTeamInfo(),
 		};
 	},
 });

@@ -17,7 +17,6 @@ import { defaultGameAttributes } from "../../../common/defaultGameAttributes.ts"
 import type {
 	GameAttributesLeague,
 	Player,
-	RealTeamInfo,
 	Team,
 	View,
 } from "../../../common/types.ts";
@@ -26,7 +25,6 @@ import useTitleBar from "../../hooks/useTitleBar.tsx";
 import { helpers } from "../../util/helpers.ts";
 import { useAction } from "../../util/useAction.ts";
 import { toWorker } from "../../util/toWorker.ts";
-import { applyRealTeamInfos } from "../NewLeague/index.tsx";
 import SettingsForm from "../Settings/SettingsForm.tsx";
 import { last, orderBy, range } from "../../../common/utils.ts";
 import { choice, randInt } from "../../../common/random.ts";
@@ -53,6 +51,9 @@ export type ExhibitionTeam = {
 	};
 	players: Player[];
 	ovr: number;
+	// The league it is from - none, a real historical team, by its srID.
+	lid?: number;
+	srID?: string;
 	// The league this team came from hides team ratings, so this one does too.
 	hideOvr?: boolean;
 	// The league this team came from shows ratings to the tens digit only.
@@ -158,7 +159,6 @@ const SelectTeam = ({
 	leagues,
 	onChange,
 	onNoUsableLeagues,
-	realTeamInfo,
 }: {
 	disabled: boolean;
 	dh: boolean;
@@ -172,7 +172,6 @@ const SelectTeam = ({
 		gameAttributes: ExhibitionGameAttributes,
 	) => void;
 	onNoUsableLeagues: () => void;
-	realTeamInfo: RealTeamInfo | undefined;
 }) => {
 	const [league, setLeague] = useState<
 		ExhibitionLeagueWithSeasons | undefined
@@ -217,8 +216,6 @@ const SelectTeam = ({
 		setLoadingTeams(true);
 		onChange(league, undefined, getGameAttributes());
 
-		const pidOffset = index * 1e6;
-
 		const newInfo = await toWorker(
 			"exhibitionGame",
 			"getSeasonInfo",
@@ -226,19 +223,16 @@ const SelectTeam = ({
 				? {
 						type: "real",
 						season,
-						pidOffset,
+						side: index,
 					}
 				: {
 						type: "league",
 						lid: league.lid,
 						season,
-						pidOffset,
+						side: index,
 					},
 		);
-		const newTeams = orderBy(
-			applyRealTeamInfos(newInfo.teams, realTeamInfo, season),
-			["region", "name", "tid"],
-		);
+		const newTeams = orderBy(newInfo.teams, ["region", "name", "tid"]);
 
 		const prevTeam = teams.find((t) => t.tid === tid);
 		let newTeam;
@@ -585,7 +579,7 @@ const useLeagues = () => {
 	return leagues;
 };
 
-const Exhibition = ({ defaultSettings, realTeamInfo }: View<"exhibition">) => {
+const Exhibition = ({ defaultSettings }: View<"exhibition">) => {
 	// Default state comes from cache of last exhibition game, if possible
 	// https://tkdodo.eu/blog/use-state-for-one-time-initializations
 	const [defaultState] = useState(() => {
@@ -759,7 +753,6 @@ const Exhibition = ({ defaultSettings, realTeamInfo }: View<"exhibition">) => {
 						index={1}
 						initialTeam={defaultState.teams?.[1]}
 						leagues={leaguesDefined}
-						realTeamInfo={realTeamInfo}
 						onChange={(league, t, gameAttributes) => {
 							setTeam(1, league, t, gameAttributes);
 						}}
@@ -777,7 +770,6 @@ const Exhibition = ({ defaultSettings, realTeamInfo }: View<"exhibition">) => {
 						index={0}
 						initialTeam={defaultState.teams?.[0]}
 						leagues={leaguesDefined}
-						realTeamInfo={realTeamInfo}
 						onChange={(league, t, gameAttributes) => {
 							setTeam(0, league, t, gameAttributes);
 						}}
