@@ -307,6 +307,22 @@ const between = (xs: readonly number[], x: number): [number, number] => {
 	return [k, Math.min(1, Math.max(0, (x - xs[k]!) / (xs[k + 1]! - xs[k]!)))];
 };
 
+// (Where that much ground falls among a row of them.)
+const placeIn = (row: (q: number) => number, ground: number): number => {
+	let was = row(0);
+	if (ground <= was) {
+		return Z[0]!;
+	}
+	for (let k = 1; k < Z.length; k++) {
+		const next = row(k);
+		if (ground < next) {
+			return Z[k - 1]! + ((ground - was) / (next - was)) * (Z[k]! - Z[k - 1]!);
+		}
+		was = next;
+	}
+	return Z.at(-1)!;
+};
+
 const goRow = (till: number, dist: number, q: number): number => {
 	const [a, u] = between(GO_T, till);
 	const [b, v] = between(GO_D, dist);
@@ -323,24 +339,8 @@ export const handGo = (till: number, dist: number, z: number): number => {
 };
 
 // (His place among them, of one who goes that far in it.)
-export const handPlace = (
-	till: number,
-	dist: number,
-	ground: number,
-): number => {
-	let was = goRow(till, dist, 0);
-	if (ground <= was) {
-		return Z[0]!;
-	}
-	for (let k = 1; k < Z.length; k++) {
-		const next = goRow(till, dist, k);
-		if (ground < next) {
-			return Z[k - 1]! + ((ground - was) / (next - was)) * (Z[k]! - Z[k - 1]!);
-		}
-		was = next;
-	}
-	return Z.at(-1)!;
-};
+export const handPlace = (till: number, dist: number, ground: number): number =>
+	placeIn((q) => goRow(till, dist, q), ground);
 
 // (How straight at the giver he goes: z is his place among them.)
 export const handTo = (
@@ -471,3 +471,40 @@ export const handManBy = (till: number, dist: number, u: number): number => {
 	};
 	return (1 - x) * at(k) + x * at(k + 1);
 };
+
+// AND HE RUNS ON WITH IT. The ball handed to him he had no more to go by than
+// any man who has caught it: 8 ft/s as he took it, 5 0.6 s later, where NBA men
+// go on at 10 and 9. The giver is a screen for him, set or not. So off it, as
+// off a screen (screenUse.ts USE_OFF_TAU), he goes as fast as they did, at the
+// place among them he came with: HAND_ON[k][q], ft in the next 0.4 s, ON_T[k]
+// tenths after he has it, once he is on his dribble (1,500 of them, thrown
+// HAND_NEAR ft or less).
+const ON_T = [0, 1, 2, 4, 6, 8, 10, 12];
+// prettier-ignore
+const HAND_ON: readonly (readonly number[])[] = [
+	[1.23,2.33,3.08,3.71,4.16,4.56,4.87,5.27,5.62,6.24],
+	[1.14,2.11,2.99,3.63,4.1,4.47,4.8,5.15,5.61,6.25],
+	[1.04,1.92,2.9,3.52,3.97,4.38,4.73,5.07,5.58,6.27],
+	[0.86,1.86,2.64,3.28,3.75,4.23,4.63,5.02,5.52,6.27],
+	[0.87,1.79,2.39,3.02,3.51,4.06,4.55,4.99,5.46,6.17],
+	[0.76,1.63,2.23,2.76,3.32,3.89,4.39,4.84,5.39,6.19],
+	[0.73,1.45,2.03,2.57,3.2,3.68,4.16,4.73,5.32,6.15],
+	[0.58,1.24,1.81,2.37,2.95,3.56,4.06,4.58,5.21,6.05],
+];
+export const HAND_NEAR = 7;
+export const HAND_ON_TAU = 8;
+// (So much of his place is how he is going as he sets off with it.)
+export const HAND_ON_FROM = 0.85;
+
+const onRow = (since: number, q: number): number => {
+	const [k, u] = between(ON_T, since);
+	return (1 - u) * HAND_ON[k]![q]! + u * HAND_ON[k + 1]![q]!;
+};
+
+export const handOnGo = (since: number, z: number): number => {
+	const [k, u] = between(Z, z);
+	return (1 - u) * onRow(since, k) + u * onRow(since, k + 1);
+};
+
+export const handOnPlace = (since: number, ground: number): number =>
+	placeIn((q) => onRow(since, q), ground);

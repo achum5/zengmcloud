@@ -5,6 +5,8 @@ import {
 	handDue,
 	handGo,
 	handManBy,
+	handOnGo,
+	handOnPlace,
 	handPlace,
 	handTo,
 } from "./handUse.ts";
@@ -48,4 +50,15 @@ test("the giver waits as long as he needs to get there", () => {
 test("his man closes on him from far off, and gives him room from near", () => {
 	expect(handManBy(9, 12, 0.5)).toBeLessThan(-1);
 	expect(handManBy(9, 1.9, 0.5)).toBeGreaterThan(0.3);
+});
+
+test("off it he goes on at the pace he came with", () => {
+	for (const since of [0, 3, 8]) {
+		for (const z of [-1, 0, 1]) {
+			expect(handOnPlace(since, handOnGo(since, z))).toBeCloseTo(z, 1);
+		}
+	}
+	// (NBA men 11 ft/s as they take it and 9.5 0.8 s on, the middle one.)
+	expect(handOnGo(0, 0) / 0.4).toBeGreaterThan(10.5);
+	expect(handOnGo(8, 0) / 0.4).toBeGreaterThan(8.5);
 });

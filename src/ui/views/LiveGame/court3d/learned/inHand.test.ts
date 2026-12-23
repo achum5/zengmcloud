@@ -53,9 +53,16 @@ test("he goes when he has somewhere to be, and holds it when he has not", () => 
 	// (About to throw it, there is no time to.)
 	expect(goOdds({ ...stood, go: 3, left: 0.3 })).toBeLessThan(0.05);
 	// (Waiting on a screen he holds it, and puts it down as it gets there.)
-	const by = (screen: number) => goOdds({ ...stood, go: 14, screen });
+	const by = (screen: number) => goOdds({ ...stood, go: 8, screen });
 	expect(by(17)).toBeLessThan(by(40));
 	expect(by(5)).toBeGreaterThan(by(40));
+	// (It is the screen he puts it down for, however near he lets it go.)
+	expect(goOdds({ ...stood, screen: 5 })).toBeGreaterThan(5 * holds);
+	// (Handed it he runs on, thrown it he stops to look.)
+	const thrown = (ft: number) =>
+		goOdds({ ...stood, since: 0, pace: 9, was: 9, go: 11, thrown: ft });
+	expect(thrown(3)).toBeGreaterThan(1.3 * thrown(14));
+	expect(goOdds({ ...stood, thrown: 3 })).toBe(holds);
 });
 
 test("it is down as he goes, 0.3 s on from a hold and sooner off the catch", () => {
