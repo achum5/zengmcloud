@@ -85,6 +85,42 @@ const into = (T: Torso, x: number, y: number, z: number): number => {
 	return (side / w) ** 2 + (front / T.d) ** 2 + (past / cap) ** 2;
 };
 
+// The point on his torso nearest which this one is, straight out from his
+// spine (`by` of the way out to his surface: 1 on it), and which way is
+// square off him there, however he leans.
+export const onTorso = (
+	T: Torso,
+	x: number,
+	y: number,
+	z: number,
+	by: number,
+): { at: Pt3; off: Pt3 } => {
+	const ax = T.b.x - T.a.x;
+	const ay = T.b.y - T.a.y;
+	const az = T.b.z - T.a.z;
+	const L2 = ax * ax + ay * ay + az * az || 1e-9;
+	const u = Math.max(
+		0,
+		Math.min(1, ((x - T.a.x) * ax + (y - T.a.y) * ay + (z - T.a.z) * az) / L2),
+	);
+	const cx = T.a.x + ax * u;
+	const cy = T.a.y + ay * u;
+	const cz = T.a.z + az * u;
+	const k = by / Math.sqrt(into(T, x, y, z) || 1e-9);
+	const at = {
+		x: cx + (x - cx) * k,
+		y: cy + (y - cy) * k,
+		z: cz + (z - cz) * k,
+	};
+	const e = 1e-3;
+	const here = into(T, at.x, at.y, at.z);
+	const gx = into(T, at.x + e, at.y, at.z) - here;
+	const gy = into(T, at.x, at.y + e, at.z) - here;
+	const gz = into(T, at.x, at.y, at.z + e) - here;
+	const g = Math.hypot(gx, gy, gz) || 1e-9;
+	return { at, off: { x: gx / g, y: gy / g, z: gz / g } };
+};
+
 // How far out from him a point is, on his own shape (under 1 inside him,
 // 1 on his surface): the nearer of his torso and his head.
 export const outFrom = (T: Torso, x: number, y: number, z: number): number =>

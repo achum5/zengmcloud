@@ -41,7 +41,9 @@ import {
 	curveThrough,
 	EMBRACES,
 	evalStep,
+	feelsAt,
 	holdOf,
+	holdOnto,
 	inOneFrame,
 	type PlayerState,
 	poseOf,
@@ -51,6 +53,7 @@ import {
 	stepOf,
 	withBody,
 } from "./evaluate.ts";
+import { handBetween, handOnHim } from "./feel.ts";
 import type { Pt3 } from "./geometry.ts";
 import { type Body, type Limb, type Skeleton, skeleton } from "./poses.ts";
 
@@ -618,6 +621,93 @@ const nearOf = (
 // (Up on the rim, as much as his hands are on it: those hands are on it.)
 const offRim = (p: PlayerState) => 1 - (p.dunk?.grip ?? 0);
 
+// A HAND ON THE MAN HE IS NEAR (see feel.ts), on him as the two of them are
+// drawn at `t`: his arm goes to where it lies on the man's body, as much of
+// it as he has a hand on him - before any of his arms are kept out of
+// anybody.
+const NO_HOLD = { lean: 0, knee: 0, nod: 0 } as const;
+// (All of it there from this much of his mind on it: a hand is quick to a man,
+// and stays on till he is gone.)
+const FELT_ALL = 0.35;
+// (A hand opens and turns to lie along him before it lands: all the way by
+// this much of his arm there. Turned only as his arm came, his fingertips went
+// in him first.)
+const LAID = 0.55;
+// (And comes onto him from off him: this far off still, feet, all of the way
+// to go.)
+const LAND = 0.5;
+const handsOnThem = (
+	players: readonly PlayerState[],
+	bodyFor: (pid: number) => Body,
+	bonesOf: (q: PlayerState) => Skeleton,
+	torsoAt: (q: PlayerState) => Torso,
+	tl: CourtTimeline,
+	t: number,
+) => {
+	for (const p of players) {
+		if (p.hold || p.holding || p.dribble !== undefined) {
+			continue;
+		}
+		const feels = feelsAt(tl, p.pid, t);
+		if (!feels) {
+			continue;
+		}
+		const hold: NonNullable<PlayerState["hold"]> = { ...NO_HOLD };
+		for (const [k, side] of [
+			["R", -1],
+			["L", 1],
+		] as const) {
+			// (With one man in his mind as another goes out of it, his hand goes
+			// over from the one to the other.)
+			let mind = 0;
+			let there = 0;
+			for (const f of feels) {
+				const q =
+					f[k] > 0.01 ? players.find((o) => o.pid === f.pid) : undefined;
+				if (!q || EMBRACES.has(q.anim)) {
+					continue;
+				}
+				mind += f[k];
+				const sk = bonesOf(p);
+				const on = handOnHim(
+					bodyPoint(p, (k === "R" ? sk.armR : sk.armL).root),
+					p.yaw,
+					p,
+					side,
+					torsoAt(q),
+					bodyFor(p.pid),
+					f.up,
+					f.round,
+					1,
+				);
+				if (on) {
+					const by = f[k] * on.w;
+					there += by;
+					const had = hold[k];
+					hold[k] = had ? handBetween(had, on, by / there) : on;
+				}
+			}
+			const on = hold[k];
+			if (on) {
+				on.w = (smooth01(mind / FELT_ALL) * there) / mind;
+				on.lay = smooth01(on.w / LAID);
+				const off = LAND * (1 - on.w);
+				on.at = {
+					f: on.at.f - on.palm.f * off,
+					s: on.at.s - on.palm.s * off,
+					u: on.at.u - on.palm.u * off,
+				};
+				if (on.w < 0.02) {
+					delete hold[k];
+				}
+			}
+		}
+		if (hold.R || hold.L) {
+			holdOnto(p, hold);
+		}
+	}
+};
+
 // For men at one moment: how far each one's hands are drawn back off the
 // rest (feet: right, left), each as much as it is kept off them (see
 // keptShare) - only men with somebody near them. `ball`: where it is (the
@@ -812,6 +902,9 @@ export const handsOffBodies = (
 	const g = on ? stepOf(on.t) : 0;
 	const u = on ? (on.t - g) / ROOM_STEP : 0;
 	const q = HANDS_OFF_STEP;
+	if (on) {
+		handsOnThem(players, bodyFor, bonesOf, torsoAt, on.tl, on.t);
+	}
 	for (const p of players) {
 		const rim = offRim(p);
 		if (EMBRACES.has(p.anim) || rim <= 0) {
@@ -831,6 +924,13 @@ export const handsOffBodies = (
 			[1, "L", sk.armL],
 		] as const) {
 			const w = keptShare(p, hand, bodyPoint(p, arm.end), body, ball);
+			// (An arm he has on a man lies on him, not in him: the steps know
+			// nothing of it, and have only what is left of it his own way; on its
+			// way there it is kept out of him as he is at the moment, less and
+			// less as it comes to lie on him.)
+			const held = p.hold?.[hand]?.w ?? 0;
+			const own = 1 - held;
+			const still = 1 - held ** 4;
 			const by: number[] = [...NONE];
 			if (m) {
 				for (let k = 0; k < 6; k++) {
@@ -839,6 +939,7 @@ export const handsOffBodies = (
 						curveThrough(m[at]!, m[at + 1]!, m[at + 2]!, m[at + 3]!, u) *
 						AHEAD_MORE *
 						rim *
+						own *
 						(k < 3 ? 1 : w);
 				}
 			}
@@ -846,16 +947,18 @@ export const handsOffBodies = (
 			// What is left in him, out of him.
 			const so = eased ? armWith(arm, by) : arm;
 			const more = them ? armOff(p, so, them, torsoAt(p), w) : undefined;
-			const mw = more
+			const all = more
 				? 1 -
 					smooth01(
 						(Math.hypot(more[3], more[4], more[5]) - LEFT_ALL) / LEFT_NONE,
 					)
 				: 0;
+			const mw = still * all;
 			// (His elbow on round the way it is going, not over to the other
 			// side of his arm: up against a man, there is as good a way out
-			// either side, and it would be the one and then the other.)
-			const ew = more && mw > 0 ? mw * sameSide(so, armWith(so, more)) : 0;
+			// either side, and it would be the one and then the other. And all of
+			// it, his hand on the man or not: that stays where it is.)
+			const ew = more && all > 0 ? all * sameSide(so, armWith(so, more)) : 0;
 			const v = by.map((x, k) =>
 				Math.round((x + (more ? more[k]! * (k < 3 ? ew : mw) : 0)) / q),
 			) as Mutable<ArmOff>;

@@ -170,11 +170,13 @@ describe("3D: a game's pieces going on into each other", () => {
 							assert.isBelow(x.hips, 15, who);
 							assert.isBelow(x.turn, 0.35, who);
 						}
-						if (floorSpotOf(tr, at + AWAY)) {
-							put(
-								between,
-								thrown(into, pid, at + AWAY + LOOK[0], at + AWAY + LOOK[1]),
-							);
+						// (At a few moments on from each: one alone may be a quiet
+						// one, or a busy one.)
+						for (const k of [1, 2, 3]) {
+							const t = at + k * AWAY;
+							if (t + LOOK[1] < alone.end && floorSpotOf(tr, t)) {
+								put(between, thrown(into, pid, t + LOOK[0], t + LOOK[1]));
+							}
 						}
 						const till = Math.min(alone.end, at + SETTLED + SAME_FOR);
 						for (let t = at + SETTLED; t < till; t += 400) {

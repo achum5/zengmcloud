@@ -52,6 +52,7 @@
 // 12-10) - and no nearer than chest to back is how near a box-out, the
 // post or a screen has them.
 
+import { legsOf, liesOut } from "./balance.ts";
 import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
 import type { Pt, Pt3 } from "./geometry.ts";
 import {
@@ -89,6 +90,14 @@ const BODY_STEP = 50;
 // (ms) either way.
 const ASIDE_FTPS = 7;
 const ASIDE_LEAST = 200;
+// DOWN ON THE FLOOR he takes up as much of it as he is long: everybody on
+// his feet round him, not over him - no nearer than this (feet) to any of him
+// from his head to his feet. (But for the one on his way to pull him up, this
+// long before he does, ms.)
+const LAID_MIN = 1.3;
+const TO_HIM = 900;
+// (Anybody this near his hips may be.)
+const LAID_NEAR = 6;
 // (How many goes: a step aside can take a man into a third, and his into
 // a fourth - each go after the first only where the last moved somebody.)
 const ROUNDS = 6;
@@ -347,6 +356,47 @@ export const keepBodiesSolid = (
 		look(i, 0, n);
 	}
 	const index = new Map(tracks.map((tr, i) => [tr, i]));
+	// (Each man down, at each look: his head and his feet from his hips.)
+	const laid = new Map<number, ReturnType<typeof liesOut>>();
+	for (let i = 0; i < N; i++) {
+		const tr = tracks[i]!;
+		for (const a of tr.acts) {
+			if (!a.fell || a.t1 <= t0 || a.t0 >= T) {
+				continue;
+			}
+			const k = legsOf(tl, tr.pid);
+			const s1 = Math.min(n - 1, Math.floor((a.t1 - t0) / BODY_STEP));
+			for (
+				let s = Math.max(0, Math.ceil((a.t0 - t0) / BODY_STEP));
+				s <= s1;
+				s++
+			) {
+				laid.set(i * n + s, liesOut(a, t0 + s * BODY_STEP - a.t0, k));
+			}
+		}
+	}
+	// (The nearest of the man down, `i`, to him at (x, y): from it to him.)
+	const off: Pt = { x: 0, y: 0 };
+	const offHim = (i: number, s: number, x: number, y: number) => {
+		const l = laid.get(i * n + s)!;
+		const px = x - X[i]![s]!;
+		const py = y - Y[i]![s]!;
+		let least = Infinity;
+		for (const q of [l.head, ...l.feet]) {
+			const L = q.x * q.x + q.y * q.y;
+			const u = L > 0 ? Math.max(0, Math.min(1, (px * q.x + py * q.y) / L)) : 0;
+			const dx = px - q.x * u;
+			const dy = py - q.y * u;
+			const d = dx * dx + dy * dy;
+			if (d < least) {
+				least = d;
+				off.x = dx;
+				off.y = dy;
+			}
+		}
+	};
+	const pullsUp = (tr: Track, t: number) =>
+		tr.acts.some((a) => a.anim === "helpUp" && a.t0 > t && a.t0 < t + TO_HIM);
 	// Every pass from one man to a man of his own side: its pieces in the
 	// air (two, off the floor) - and, each go, its way as it goes.
 	type Flight = {
@@ -664,14 +714,35 @@ export const keepBodiesSolid = (
 					if (moved && !moved[i] && !moved[j]) {
 						continue;
 					}
-					const dx = xi - X[j]![s]!;
-					const dy = yi - Y[j]![s]!;
+					let dx = xi - X[j]![s]!;
+					let dy = yi - Y[j]![s]!;
 					// (NaN - not on the floor - is never nearer.)
-					if (!(dx * dx + dy * dy < BODY_MIN * BODY_MIN)) {
+					if (!(dx * dx + dy * dy < LAID_NEAR * LAID_NEAR)) {
 						continue;
 					}
 					const A = tracks[i]!;
 					const B = tracks[j]!;
+					let min = BODY_MIN;
+					let downA = false;
+					let downB = false;
+					if (laid.size > 0) {
+						downA = laid.has(i * n + s);
+						downB = laid.has(j * n + s);
+						if (downB && !downA && !pullsUp(A, t)) {
+							offHim(j, s, xi, yi);
+							dx = off.x;
+							dy = off.y;
+							min = LAID_MIN;
+						} else if (downA && !downB && !pullsUp(B, t)) {
+							offHim(i, s, X[j]![s]!, Y[j]![s]!);
+							dx = -off.x;
+							dy = -off.y;
+							min = LAID_MIN;
+						}
+					}
+					if (!(dx * dx + dy * dy < min * min)) {
+						continue;
+					}
 					const da = doingAt(A, t);
 					const db = doingAt(B, t);
 					if (
@@ -705,7 +776,7 @@ export const keepBodiesSolid = (
 						open.set(key, r);
 					}
 					r.t1 = t;
-					r.most = Math.max(r.most, BODY_MIN + BODY_MARGIN - d);
+					r.most = Math.max(r.most, min + BODY_MARGIN - d);
 					if (d > 0.05) {
 						r.ux += dx / d;
 						r.uy += dy / d;
@@ -721,8 +792,8 @@ export const keepBodiesSolid = (
 					// beside him comes off him, not him off the iron (a dunker
 					// up from round the side of it, eased half the way off a
 					// man going up under him, had a hand through the glass).
-					r.wa = Math.max(r.wa, heldAt(A, t, at));
-					r.wb = Math.max(r.wb, heldAt(B, t, at));
+					r.wa = Math.max(r.wa, downA ? 5 : heldAt(A, t, at));
+					r.wb = Math.max(r.wb, downB ? 5 : heldAt(B, t, at));
 				}
 			}
 			// (Done with, those not on each other any more.)

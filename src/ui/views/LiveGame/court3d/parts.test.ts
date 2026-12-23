@@ -171,9 +171,24 @@ describe("3D: a game staged a period at a time", () => {
 				}
 			}
 		}
+		// (A ball rattling round the rim: once. Each touch of the iron is a
+		// sound of its own, two or eighty of them by how it happens to roll.)
+		const much = (
+			tl: Staged,
+			key: "ball" | "fx" | "poss" | "checkIns" | "sitDowns",
+		) => {
+			let clank = -Infinity;
+			return key === "fx"
+				? tl.fx.filter((f) => {
+						const again = f.kind === "clank" && f.t - clank < 1500;
+						clank = f.kind === "clank" ? f.t : clank;
+						return !again;
+					}).length
+				: (tl[key]?.length ?? 0);
+		};
 		for (const key of ["ball", "fx", "poss", "checkIns", "sitDowns"] as const) {
-			const a = all[key]?.length ?? 0;
-			const b = whole[key]?.length ?? 0;
+			const a = much(all, key);
+			const b = much(whole, key);
 			assert.isAtLeast(a, b * 0.9, key);
 			assert.isAtMost(a, b * 1.1, key);
 		}
