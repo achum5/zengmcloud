@@ -1434,6 +1434,10 @@ const REACH_AFTER = 260;
 // unless the director has the two nearer still then (a box-out, say). The
 // shooter, up in his shot, holds his ground this long (ms).)
 const CHASE_APART = 1.45;
+// (Moved aside no faster than this for it (ft/s), the rest the next step: one
+// whose time after his own was up, seen where the director has him from then
+// on, had a man running past moved 1.3 ft in a twentieth of a second.)
+const CHASE_ASIDE = 8;
 const CHASE_UP = 700;
 // (The shooter moved off his own way after it: this much of that made up a
 // second.)
@@ -5328,7 +5332,7 @@ export const spliceFloor = (
 							d = 0;
 						}
 						const n = Math.hypot(ux, uy);
-						const push = (most - d) / (P.w + Q.w);
+						const push = Math.min(CHASE_ASIDE * dt, (most - d) / (P.w + Q.w));
 						for (const [M, sg] of [
 							[P, 1],
 							[Q, -1],
