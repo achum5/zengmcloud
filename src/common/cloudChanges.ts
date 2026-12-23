@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1994,
+		date: "2026-12-23",
+		text: "3D games: players' heads turn at a real person's speed when they look back over a shoulder at the ball. They used to whip from one side to the other in a blink.",
+	},
+	{
 		n: 1993,
 		date: "2026-12-23",
 		text: "3D games: a player who catches a pass up over his head brings the ball down before he puts it on the floor. It used to be flung down out of the air.",
