@@ -22,6 +22,18 @@ import {
 	stepTo,
 } from "./nextStep.ts";
 import {
+	goOdds,
+	CATCH_SHOOT,
+	GATHER_STEPS,
+	heldStep,
+	PIVOT_REACH,
+	pushOff,
+	STOOD_PACE,
+	STOPS,
+	stepsAt,
+	tillDown,
+} from "./inHand.ts";
+import {
 	RUN_BAND,
 	RUN_ON,
 	RUN_PUT,
@@ -883,6 +895,8 @@ export type LearnedStart = {
 	// He has just come down with it off an offensive board (and holds it, not
 	// on his dribble yet).
 	board?: boolean;
+	// He is on his dribble as it starts. Unsaid, he has it in his hands.
+	dribbles?: boolean;
 	// Shot clock at the start (s).
 	sc: number;
 	// The offense's and the defense's systems of play, where the planner has
@@ -968,6 +982,8 @@ export type LearnedFrame = {
 	xy: Float32Array; // 10 x (x, y)
 	ball: [number, number, number];
 	holder: number; // index, -1 in the air
+	// On his dribble, not with it still in his hands (inHand.ts).
+	dribbles: boolean;
 	// Whom each guards, or is guarded by (index).
 	mu: Int8Array;
 };
@@ -989,6 +1005,9 @@ export const rngOf = (seed: number) => {
 	return { next, normal };
 };
 type Rng = ReturnType<typeof rngOf>;
+
+// (A man's inches, for the steps he takes with it in his hands: inHand.ts.)
+const HAND_INCHES = 79;
 
 // (Drawn by its score; a score more than 40 below the best never is - its
 // chance under 1e-17.)
@@ -3289,6 +3308,17 @@ export const playLearned = (
 			? rngOf((seed ^ 0xd3a2646c) >>> 0).next() < assistFirst(trip)
 			: undefined;
 	const hd = new Int8Array(n).fill(-1);
+	const onIt = new Uint8Array(n);
+	// (With it still in his hands - inHand.ts - since when, the steps he has
+	// taken with it, and his pivot foot once it is down.)
+	const ballRng = rngOf((seed ^ 0x1f83d9ab) >>> 0);
+	let inHand = st.dribbles !== true;
+	// (And when he set off with it, and when it is down.)
+	let setOff = -Infinity;
+	let downAt = inHand ? Infinity : t0;
+	let gotAt = t0 - (st.held ?? 20);
+	let handSteps = 0;
+	let pivot: [number, number] | undefined;
 	const flightFrames = (d: number) =>
 		d < 6 ? 0 : Math.round((cfg.flightA + cfg.flightB * d) * 10);
 	// (How long till it is thrown to man j, tenths, from t - Infinity if he is
@@ -7125,11 +7155,88 @@ export const playLearned = (
 			rimShot && holder === shooter && rel - t <= IN_UP,
 		);
 	};
+	// Where he lets it go, from where he is (ft): his spot, his key at the next
+	// catch, his place out top while they hold it.
+	const letGo = (t: number, i: number): [number, number] => {
+		const x = gen[(t * 10 + i) * 2]!;
+		const y = gen[(t * 10 + i) * 2 + 1]!;
+		if (t < goT) {
+			return [WPX[i]! - x, WPY[i]! - y];
+		}
+		if (i === shooter && !(plan && plan.j !== i)) {
+			return [spot[0] - x, spot[1] - y];
+		}
+		const key = (keysAt * 10 + i) * 2;
+		return plan && keysAt > t ? [S.KXY[key]! - x, S.KXY[key + 1]! - y] : [0, 0];
+	};
+	// HE HAS IT IN HIS HANDS, OR HE PUTS IT ON THE FLOOR (inHand.ts), asked each
+	// tenth he has it and has not bounced it yet.
+	const withIt = (t: number): void => {
+		const i = holder;
+		if (!inHand || (i === shooter && rel - gotAt <= CATCH_SHOOT)) {
+			return;
+		}
+		const paceAt = (f: number) =>
+			5 *
+			Math.hypot(
+				gen[(f * 10 + i) * 2]! - gen[((f - 2) * 10 + i) * 2]!,
+				gen[(f * 10 + i) * 2 + 1]! - gen[((f - 2) * 10 + i) * 2 + 1]!,
+			);
+		const pace = paceAt(t);
+		const left = t < goT ? (goT - t) / 10 : hisLeft(t);
+		const to = letGo(t, i);
+		const go = Math.hypot(to[0], to[1]);
+		let down = false;
+		if (!pivot) {
+			handSteps += t > gotAt ? stepsAt(pace, HAND_INCHES) : 0;
+			if ((t > gotAt && pace < STOOD_PACE) || handSteps >= GATHER_STEPS) {
+				if (pace > STOPS && left >= 0.6) {
+					down = true;
+				} else {
+					pivot = [gen[(t * 10 + i) * 2]!, gen[(t * 10 + i) * 2 + 1]!];
+				}
+			}
+		}
+		let room = Infinity;
+		for (let m = 0; m < 10; m++) {
+			room = off[m] ? room : Math.min(room, manApart(t, m, i));
+		}
+		const screen = [scrNext, scrHeld].find(
+			(sc) => sc?.u === i && sc.g >= 0 && t < sc.end,
+		);
+		const u = ballRng.next();
+		if (
+			down ||
+			// (A spot of his own he can only just get to now.)
+			(i === shooter && go > PIVOT_REACH && left <= go / 10 + 0.5) ||
+			u <
+				goOdds({
+					since: (t - gotAt) / 10,
+					left,
+					pace,
+					was: paceAt(t - 2),
+					rim: rimFrom(t, i),
+					room,
+					go,
+					shot: i === shooter && !(plan && plan.j !== i),
+					screen: screen ? screen.at - t : undefined,
+				})
+		) {
+			inHand = false;
+			setOff = t;
+			downAt = t + tillDown(t - gotAt, ballRng.next());
+		}
+	};
 	for (let t = t0; t < T; t++) {
 		// The ball.
 		if (flight && t >= flight.c) {
 			holder = flight.to;
 			caughtAt = t;
+			inHand = true;
+			gotAt = t;
+			downAt = Infinity;
+			handSteps = 0;
+			pivot = undefined;
 			caughtR = Math.hypot(
 				gen[(t * 10 + holder) * 2]! - RIM_X,
 				gen[(t * 10 + holder) * 2 + 1]! - RIM_Y,
@@ -7255,6 +7362,10 @@ export const playLearned = (
 		S.B.set(gball.subarray((t + 1) * 3, (t + COMMIT + 1) * 3), (t + 1) * 3);
 		hd[t] = holder;
 		S.HOLD[t] = holder;
+		if (holder >= 0) {
+			withIt(t);
+		}
+		onIt[t] = t >= downAt ? 1 : 0;
 		S.NC.fill(-1, t * 30, t * 30 + 30);
 		if (plan && t < plan.c) {
 			S.NC[(t * 10 + plan.j) * 3] = (plan.c - t) / 10;
@@ -9686,6 +9797,7 @@ export const playLearned = (
 					usW > 0 &&
 					off[i] &&
 					i === holder &&
+					!inHand &&
 					(i !== shooter || rel - t > USE_SHOT_LAST) &&
 					!flight
 				) {
@@ -9792,6 +9904,7 @@ export const playLearned = (
 							goingOn ? useZ.last : undefined,
 							[going(0), going(2)],
 							useRng.normal(),
+							t - setOff,
 						);
 						useZ.last = [z, goingOn ? useZ.last[0] : going(0)];
 						useZ.toU = goingOn
@@ -10028,8 +10141,35 @@ export const playLearned = (
 					const went = [0, 2, 4, 6].map((k): [number, number] => {
 						const wx = (xOf(i, t - k) - xOf(i, t - k - 2)) * 5;
 						const wy = (yOf(i, t - k) - yOf(i, t - k - 2)) * 5;
-						return [wy * ex - wx * ey, wx * ex + wy * ey];
+						return inHand || t - setOff < STEP_ON
+							? [wx, wy]
+							: [wy * ex - wx * ey, wx * ex + wy * ey];
 					});
+					// (In his hands: on his feet where he gathered it. Or off with it.)
+					if (inHand || t - setOff < STEP_ON) {
+						const left = hisLeft(t);
+						const to = letGo(t, i);
+						const u = stepRng.next();
+						const v = stepRng.next();
+						const [vx, vy] = inHand
+							? heldStep({ went, since: t - gotAt, left, to }, u, v)
+							: pushOff(went[0]!, left, to, setOff === gotAt, u, v);
+						stW = stepW;
+						stX = x0 + (vx * STEP_ON) / 10;
+						stY = y0 + (vy * STEP_ON) / 10;
+						if (inHand && pivot) {
+							const px = stX - pivot[0];
+							const py = stY - pivot[1];
+							const far =
+								PIVOT_REACH / Math.max(PIVOT_REACH, Math.hypot(px, py));
+							stX = pivot[0] + px * far;
+							stY = pivot[1] + py * far;
+						}
+						stTurn =
+							STEP_TURN *
+							Math.hypot(stX - x0 - STEP_ON * tx, stY - y0 - STEP_ON * ty);
+						return;
+					}
 					stepU =
 						STEP_KEEP * stepU +
 						Math.sqrt(1 - STEP_KEEP * STEP_KEEP) * stepRng.normal();
@@ -10049,6 +10189,7 @@ export const playLearned = (
 							mate,
 							left: hisLeft(t),
 							throws,
+							off: t - setOff,
 							...(to
 								? {
 										to: [
@@ -10575,6 +10716,7 @@ export const playLearned = (
 			xy: gen.slice(f * 20, f * 20 + 20),
 			ball: [gball[f * 3]!, gball[f * 3 + 1]!, gball[f * 3 + 2]!],
 			holder: hd[f]!,
+			dribbles: hd[f]! >= 0 && onIt[f] === 1,
 			mu: S.MU.slice(f * 10, f * 10 + 10),
 		});
 	}
