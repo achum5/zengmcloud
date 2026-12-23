@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1948,
+		date: "2026-12-23",
+		text: "3D games: Orlando plays in its own arena now, the real building level by level: royal blue seats all the way round, dark ones in the clubs, five tiers of wooden boxes on one side, the gold walls in the corners, the bar up at the top of one end, and the new scoreboard, one screen right round an oval with the arena's name standing on top and a long curved one over each corner of the stands.",
+	},
+	{
 		n: 1947,
 		date: "2026-12-23",
 		text: "3D games: screens look like NBA screens now. The big man gets there, plants his feet wide, sinks into it with his hands in low or folded across his chest, takes the hit without shuffling, and pushes off that wide base into his roll. The defender chasing the ball turns sideways to squeeze by, with an arm up over the screener. Before, the screener stood tall on narrow feet with his hands held out in front of him, still taking steps as he was run into.",
