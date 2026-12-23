@@ -28,7 +28,7 @@ import {
 	adjust,
 	adjustCard,
 	CARD_KEEP_MS,
-	CARD_SCALES,
+	cardScale,
 	cardAway,
 	cardBeat,
 	cardHeld,
@@ -2467,7 +2467,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					)
 				) {
 					logLine(
-						`picture back to ${Math.round(CARD_SCALES[cardRes.level]! * 100)}%: the page went out of sight just after`,
+						`picture back to ${Math.round(cardScale(cardRes) * 100)}%: the page went out of sight just after`,
 					);
 				}
 			}
@@ -2501,7 +2501,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					adjustCard(cardRes, shownAt - cardShownAt, all, shownAt, whole, beat)
 				) {
 					logLine(
-						`picture ${cardRes.level > was ? "coarser" : "finer"}: ${Math.round(CARD_SCALES[cardRes.level]! * 100)}% of the screen's pixels across (${cardRes.why})`,
+						`picture ${cardRes.level > was ? "coarser" : "finer"}: ${Math.round(cardScale(cardRes) * 100)}% of the screen's pixels across (${cardRes.why})`,
 					);
 				}
 				// (The card slow on what it draws, not its pixels: the step of

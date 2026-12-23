@@ -104,7 +104,9 @@ const AS_IS: BenchStep = { name: "as is", free: true, ahead: true };
 // scoreboard painted again (0 to 0.7 ms), the men's old programs (0.3),
 // the stands (0 to 1.1), the baskets, table and seats (0 to 2), the
 // bodies' faces in the order they were made (2 more: see faceOrder.ts):
-// none here now.)
+// none here now. All that is round the court and the stands back since
+// 2026-12-23: the people in the front rows are solid now, half the faces of
+// a phone's frame.)
 const STEPS: readonly BenchStep[] = [
 	AS_IS,
 	{ name: "no reflections or shadows", free: true, ahead: true, cut: "under" },
@@ -112,6 +114,10 @@ const STEPS: readonly BenchStep[] = [
 	{ name: "no heads", free: true, ahead: true, cut: "heads" },
 	AS_IS,
 	{ name: "no men", free: true, ahead: true, cut: "men" },
+	AS_IS,
+	{ name: "nothing round the court", free: true, ahead: true, cut: "props" },
+	AS_IS,
+	{ name: "no stands", free: true, ahead: true, cut: "bowl" },
 	AS_IS,
 ];
 // (Their hair too, when it is on as the test starts - the 3D Heads setting
