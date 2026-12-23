@@ -772,7 +772,7 @@ const joined = <T>(a: T[] | undefined, b: T[] | undefined, at: number): T[] => [
 // far's goes on as it was - put down on his dribble only just before, where
 // the part still has it in his hands, it never left them (JUST_NOW, ms).
 const JUST_NOW = 100;
-const joinedBall = (
+export const joinedBall = (
 	a: BallSeg[] | undefined,
 	b: BallSeg[] | undefined,
 	at: number,
@@ -803,7 +803,36 @@ const joinedBall = (
 	) {
 		out.push({ ...stood, t0: at });
 	}
-	return [...out, ...from(b, at)];
+	return oneDribble(out, from(b, at));
+};
+// HIS DRIBBLE, ON OVER THE JOIN. Bounced before it and after it, he has never
+// picked it up in between, whichever of the two had him do that: his dribble is
+// the one (Rule 10 II).
+const oneDribble = (was: BallSeg[], on: BallSeg[]): BallSeg[] => {
+	const all = [...was, ...on];
+	const has = was.at(-1);
+	if (has?.kind !== "hold") {
+		return all;
+	}
+	const his = (k: number) => {
+		const s = all[k];
+		return s?.kind === "hold" && s.pid === has.pid ? s : undefined;
+	};
+	let a = was.length - 1;
+	while (his(a - 1)) {
+		a--;
+	}
+	let z = was.length - 1;
+	while (his(z + 1)) {
+		z++;
+	}
+	while (a < z && his(a)!.style === "hold") {
+		a++;
+	}
+	while (z > a && his(z)!.style === "hold") {
+		z--;
+	}
+	return all.filter((_, k) => k <= a || k >= z || his(k)!.style !== "hold");
 };
 // (A stretch either side of the join: cut at it.)
 const joinedSpans = (

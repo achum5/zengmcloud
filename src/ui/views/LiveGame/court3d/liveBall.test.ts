@@ -73,3 +73,27 @@ test("whistled, it is dead from the whistle, whenever the line for it is told", 
 	assert.isTrue(L.deadAt(5999));
 	assert.isFalse(L.deadAt(6000));
 });
+
+test("bounced by the man who had it as the whistle went, it is dead still", () => {
+	const ball: BallSeg[] = [
+		{ kind: "hold", t0: 0, pid: 1, style: "hold" },
+		{ kind: "hold", t0: 2000, pid: 1, style: "dribble" },
+		{ kind: "hold", t0: 3000, pid: 1, style: "hold" },
+		{ kind: "fly", t0: 6000, t1: 6400, from: { pid: 1 }, to: { pid: 2 } },
+	];
+	const L = live(ball, [beat("pfNonShooting", 1000)]);
+	assert.isTrue(L.deadAt(2500));
+	assert.isTrue(L.deadAt(5999));
+	assert.isFalse(L.deadAt(6000));
+});
+
+test("come down with off the rim, it is his to go with", () => {
+	const ball: BallSeg[] = [
+		{ kind: "fly", t0: 0, t1: 900, from: { pid: 1 }, to: at },
+		{ kind: "hold", t0: 1500, pid: 2, style: "hold" },
+		{ kind: "hold", t0: 2000, pid: 2, style: "dribble" },
+	];
+	const L = live(ball, [beat("missFt", 900)]);
+	assert.isTrue(L.deadAt(1999));
+	assert.isFalse(L.deadAt(2000));
+});

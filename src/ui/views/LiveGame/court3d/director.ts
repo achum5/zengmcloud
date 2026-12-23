@@ -406,7 +406,7 @@ import {
 } from "./runOut.ts";
 import { waitsToThrow } from "./waitsToThrow.ts";
 import { overBy, upFloorPace } from "./upFloor.ts";
-import { OVER_HALF } from "./rules.ts";
+import { COUNT, OVER_HALF, toLeaveLane } from "./rules.ts";
 import { laneAtHalf, sideInCatch, throwInCatch } from "./bringLane.ts";
 import { OUTLET_CATCH_PACE, outletMeet, outletRelease } from "./outletCatch.ts";
 import {
@@ -1719,7 +1719,7 @@ const BOARD_CARRY = 150;
 // at these angles (degrees, from along the floor, the near sideline side
 // left open for the official, who throws it up facing the table) - the two
 // teams in turn - and one of each back this far, behind his own jumper.
-const TIP_RING = 7.6;
+const TIP_RING = 8.2;
 const TIP_SLOTS: Record<Side, readonly number[]> = {
 	0: [40, -70, -155],
 	1: [-25, -110, 140],
@@ -12594,6 +12594,17 @@ class Director {
 		});
 	}
 
+	// Till when a man with the ball may stay where he is: in the lane, three
+	// seconds from when he got it (see rules.ts).
+	private laneCount(pid: number): number {
+		const P = this.posOf(pid);
+		const base = rimX(this.teamOf(pid)) < COURT_W / 2 ? 0 : COURT_W;
+		const has = this.ball.findLast((s) => s.kind !== "hold" || s.pid !== pid);
+		return toLeaveLane(Math.abs(P.x - base), P.y) === 0 || !has
+			? Infinity
+			: ("t1" in has ? has.t1 : has.t0) + COUNT * 100;
+	}
+
 	// Swing it: the ball goes to the next handler and the offense moves into the
 	// next phase of its motion.
 	private swing(team: Side, t: number): number {
@@ -12605,12 +12616,28 @@ class Director {
 		if (receiver === undefined || receiver === this.holder) {
 			receiver = slots.find((p) => p !== this.holder) ?? slots[0]!;
 		}
-		this.settle(team, m, t, t + 700);
-		const tCatch = this.passTo(
-			this.holder ?? slots[0]!,
-			receiver,
-			Math.max(t + 350, (this.free.get(receiver) ?? 0) - 250),
-		);
+		// (The man with it goes to his own on his dribble - not if he has picked
+		// it up already.)
+		const h = this.holder ?? slots[0]!;
+		const [had, has] = [this.ball.at(-2), this.ball.at(-1)];
+		const inHand = has?.kind === "hold" && has.style === "hold";
+		const stays =
+			inHand && had?.kind === "hold" && had.pid === h && had.style !== "hold";
+		if (inHand && !stays) {
+			this.hold(h, Math.max(t, this.free.get(h) ?? 0), "dribble");
+		}
+		this.settle(team, m, t, t + 700, stays ? [h] : []);
+		const by = (pid: number) =>
+			Math.max(t + 350, (this.free.get(pid) ?? 0) - 250);
+		// (In the lane with it, he has three seconds: to whoever is there for it
+		// by then, if that man is not.)
+		const till = this.laneCount(h);
+		if (by(receiver) > till) {
+			receiver = slots
+				.filter((p) => p !== h)
+				.reduce((a, b) => (by(b) < by(a) ? b : a), receiver);
+		}
+		const tCatch = this.passTo(h, receiver, Math.min(by(receiver), till));
 		this.hold(receiver, tCatch, "dribble");
 		this.motion = m;
 		return tCatch + 150;
@@ -13108,7 +13135,14 @@ class Director {
 			) {
 				const swung = this.swing(
 					team,
-					t + Math.min(SWING_HOLD, wait - SWING_REST),
+					Math.max(
+						t,
+						Math.min(
+							t + SWING_HOLD,
+							t + wait - SWING_REST,
+							this.laneCount(this.holder) - 350,
+						),
+					),
 				);
 				wait -= swung - t;
 				t = swung;
@@ -37867,7 +37901,7 @@ class Director {
 				}
 				return soft;
 			};
-			for (let k = 0; k < at.length;) {
+			for (let k = 0; k < at.length; ) {
 				let e = k;
 				while (e + 1 < at.length && at[e + 1]! - at[e]! <= 2 * (AHEAD + R)) {
 					e++;
@@ -39253,7 +39287,7 @@ class Director {
 		}
 		const t0Of = (x: { tr: Track; k: number }) => x.tr.moves[x.k]!.t0;
 		starts.sort((a, b) => t0Of(a) - t0Of(b));
-		for (let i = 0; i < starts.length;) {
+		for (let i = 0; i < starts.length; ) {
 			let n = 1;
 			while (
 				i + n < starts.length &&
@@ -40801,7 +40835,7 @@ class Director {
 			ms: number,
 		): readonly [number, number] | undefined => {
 			let from = t;
-			for (let again = true; again;) {
+			for (let again = true; again; ) {
 				again = false;
 				const till = from + OUTBURST_LEAST;
 				const past = (a: number, b: number) => {
@@ -42574,7 +42608,7 @@ const begunAt = (
 ): Going => {
 	const { events, oneEnd } = input;
 	let half: number | undefined;
-	for (let k = first; k > 0 && !oneEnd && inSecondHalf(events, k);) {
+	for (let k = first; k > 0 && !oneEnd && inSecondHalf(events, k); ) {
 		half = k;
 		k = periodFrom(events, k - 1);
 	}

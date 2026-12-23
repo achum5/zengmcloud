@@ -40,19 +40,27 @@ export const liveBall = (
 	const blown = (tl.fx ?? []).flatMap((x) =>
 		x.kind === "whistle" ? [x.t] : [],
 	);
-	const put: number[] = [];
+	// (And since when the man who goes off on his dribble has had it: the ball
+	// his as it went dead, he may bounce it all he likes.)
+	const put: { t: number; had: number }[] = [];
+	let had = -Infinity;
 	for (let j = 0; j < ball.length; j++) {
 		const s = ball[j]!;
 		const p = ball[j - 1];
-		if (
-			isPassed(ball, j) ||
-			(s.kind === "hold" &&
-				s.style !== "hold" &&
-				!s.dead &&
-				j > 0 &&
-				!(p?.kind === "hold" && p.pid === s.pid && p.style !== "hold"))
+		const his = s.kind === "hold" && p?.kind === "hold" && p.pid === s.pid;
+		if (!his) {
+			had = s.t0;
+		}
+		if (isPassed(ball, j)) {
+			put.push({ t: s.t0, had: Infinity });
+		} else if (
+			s.kind === "hold" &&
+			s.style !== "hold" &&
+			!s.dead &&
+			j > 0 &&
+			!(his && p.style !== "hold")
 		) {
-			put.push(s.t0);
+			put.push({ t: s.t0, had });
 		}
 	}
 	const lineAt = (t: number): (typeof beats)[number] | undefined => {
@@ -79,7 +87,10 @@ export const liveBall = (
 					since = b;
 				}
 			}
-			return since > -Infinity && !put.some((x) => x > since && x <= t);
+			return (
+				since > -Infinity &&
+				!put.some((x) => x.t > since && x.t <= t && x.had >= since)
+			);
 		},
 		// When next it goes dead after t.
 		deadFrom: (t: number): number =>

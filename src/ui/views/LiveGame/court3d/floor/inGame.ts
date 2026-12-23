@@ -1327,6 +1327,12 @@ const LINE_IN = 0.5;
 const BACK_IN = 8;
 const BACK_IN_KV = 5;
 const OUT_BEFORE = 6;
+// (Not out there by when he was to throw it in - his hips this far over the
+// line, ft - he goes on out: the rest of his way as much later, this many steps
+// at the most, and made up a step in so many once he has.)
+const OUT_THERE = 1.9;
+const OUT_LATE = 16;
+const OUT_MADE_UP = 4;
 // (Never so late he is not there for his part in it: going after it this
 // long (ms) before he has the ball - a rebound, a pass - or is to be doing
 // something where the director has him (a box-out, say), and sooner by as
@@ -3249,7 +3255,8 @@ const intoHisJump = (
 // (THE BRAKES, see BRAKE_AHEAD: the push a, with no more of it on at the
 // spot on his way that most needs him slowing for it than pulls him up in
 // time - the director's path every STEP from R, j where he is matched on
-// it now.)
+// it now. Not past the next thing he does on it, `till`: behind time for that,
+// where it takes him back by here after is no spot to slow for.)
 export const braked = (
 	path: readonly Pt[],
 	j: number,
@@ -3257,11 +3264,12 @@ export const braked = (
 	v: Pt,
 	a: Pt,
 	dt: number,
+	till = Infinity,
 ): Pt => {
 	let need = 0;
 	let ux = 0;
 	let uy = 0;
-	const last = Math.min(path.length - 2, j + BRAKE_AHEAD / STEP);
+	const last = Math.min(path.length - 2, j + BRAKE_AHEAD / STEP, till);
 	for (let w = Math.max(0, j + 1); w <= last; w++) {
 		const q = path[w]!;
 		const dx = q.x - p.x;
@@ -4217,6 +4225,10 @@ export const spliceFloor = (
 		// The steps (from the shot) he has to be there by: the ball picked
 		// up, caught, thrown.
 		meets: number[];
+		// (Those of them he throws it in at, and how many steps behind his way
+		// he is for not being out there: see OUT_THERE.)
+		throwsIn: number[];
+		late: number;
 		// (And while he has the ball, from which step to which.)
 		carries: [number, number][];
 		// The step whose spot he is cutting across to (see CUT_ACROSS): set
@@ -5422,6 +5434,7 @@ export const spliceFloor = (
 				path.push(q);
 			}
 			const meets: number[] = [];
+			const throwsIn: number[] = [];
 			// (And while he has it - one hold of it however many ways he dribbles
 			// it: his own way with it, from the first step to the last. Not to take
 			// it out: that he runs with, straight to where he throws it in from,
@@ -5460,6 +5473,7 @@ export const spliceFloor = (
 					const k = Math.round((touch - R) / STEP);
 					if (s.kind === "fly" && touch === s.t0 && live.deadAt(touch - 1)) {
 						meets.push(Math.max(1, k - OUT_BEFORE));
+						throwsIn.push(k);
 					}
 					meets.push(k);
 				}
@@ -5553,6 +5567,8 @@ export const spliceFloor = (
 				path,
 				len,
 				meets,
+				throwsIn,
+				late: 0,
 				carries,
 				react,
 				a0,
@@ -5705,7 +5721,32 @@ export const spliceFloor = (
 					// from there - not against the spot a step on, which kept him a
 					// step ahead of it all the way and set him back a step, stood,
 					// as he was handed back to it.)
-					const j = Math.round((t - R) / STEP) - 1;
+					let j = Math.round((t - R) / STEP) - 1 - c.late;
+					if (c.throwsIn.includes(j + 1) && c.late < OUT_LATE) {
+						const over = Math.max(
+							-c.p.x,
+							c.p.x - COURT_W,
+							-c.p.y,
+							c.p.y - COURT_H,
+						);
+						if (over < OUT_THERE) {
+							c.late += 1;
+							j -= 1;
+						}
+					} else if (
+						c.late > 0 &&
+						Math.round(t / STEP) % OUT_MADE_UP === 0 &&
+						!c.throwsIn.some((k) => k > j)
+					) {
+						c.late -= 1;
+						j += 1;
+					}
+					let first = Infinity;
+					for (const m of c.meets) {
+						if (m > j && m < first) {
+							first = m;
+						}
+					}
 					const g = c.path[j]!;
 					const gf = c.path[j + 1]!;
 					const gvx = (gf.x - g.x) / dt;
@@ -5717,6 +5758,7 @@ export const spliceFloor = (
 					if (
 						t > c.react &&
 						t > c.glass &&
+						c.late === 0 &&
 						c.movedBy(t) === 0 &&
 						Math.hypot(ex, ey) < ON_IT[0] &&
 						Math.hypot(evx, evy) < ON_IT[1]
@@ -5731,13 +5773,7 @@ export const spliceFloor = (
 					// (A long way off it: across to where he meets it, see CUT_ACROSS.)
 					if (c.movedBy(t) === 0) {
 						const easy = CUT_ACROSS * c.body.run;
-						let meet: number | undefined;
-						for (const m of c.meets) {
-							if (m > j) {
-								meet = m;
-								break;
-							}
-						}
+						const meet = first < Infinity ? first : undefined;
 						let u = -1;
 						if (c.cut !== undefined && c.cut > j) {
 							u = c.cut;
@@ -5915,7 +5951,7 @@ export const spliceFloor = (
 						};
 					}
 					if (t > c.air) {
-						a = braked(c.path, j, c.p, c.v, a, dt);
+						a = braked(c.path, j, c.p, c.v, a, dt, first);
 					}
 					if (across !== undefined && t > c.air && t > c.react) {
 						// (Pulled up - for a spot on ahead, see THE BRAKES, or onto

@@ -742,7 +742,7 @@ const inTheLane = (eyes: Eyes, call: Call) => {
 		const on: { tr: Track; P: Pt }[] = [];
 		for (const tr of men) {
 			const P = floorSpotOf(tr, t);
-			if (P && outBy(P) < 6) {
+			if (P && outBy(P) < 12) {
 				on.push({ tr, P });
 			}
 		}
@@ -778,7 +778,9 @@ const inTheLane = (eyes: Eyes, call: Call) => {
 		}
 		const counts = [0, 0];
 		for (const { tr, P } of on) {
-			if (outBy(P) < 3) {
+			// (Behind the line after a drive, he is out there still: not over a
+			// sideline, where the benches are.)
+			if (P.y > -3 && P.y < COURT_H + 3) {
 				counts[tr.team] = counts[tr.team]! + 1;
 			}
 		}
