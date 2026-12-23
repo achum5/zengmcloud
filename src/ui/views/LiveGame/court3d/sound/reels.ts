@@ -55,7 +55,8 @@ export class ReelLayer implements CrowdLayer {
 	constructor(reel: Reel) {
 		this.reel = reel;
 		this.at = reel.first;
-		this.up = reel.up[0];
+		// (Its own from here on: see bank.ts Reel.)
+		this.up = reel.up.splice(0)[0];
 	}
 
 	private fetch() {

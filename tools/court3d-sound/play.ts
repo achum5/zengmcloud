@@ -15,7 +15,8 @@ import { GameSound } from "../../src/ui/views/LiveGame/court3d/sound/engine.ts";
 	const ctx = new OfflineAudioContext(2, Math.ceil(SR * worked.secs), SR);
 	const bank = await loadBank(ctx, worked.era, undefined, 0);
 	const stems: Record<string, RegExp> = {
-		crowd: /^(bed|cheer|roar|groan|ooh|boo|applause|yell|clap|fan)/,
+		crowd: /^(bed|cheer|roar|groan|ooh|boo|applause)/,
+		voices: /^(shout|call|yell|bench)/,
 		music: /^(music|organ)/,
 	};
 	if (keep) {
@@ -30,6 +31,7 @@ import { GameSound } from "../../src/ui/views/LiveGame/court3d/sound/engine.ts";
 			}
 		}
 	}
+	const held = bankBytes(bank);
 	const g = new GameSound(ctx, ctx.destination, worked.night, worked.era, 0.8);
 	g.setBank(bank);
 	await g.allIn();
@@ -49,5 +51,5 @@ import { GameSound } from "../../src/ui/views/LiveGame/court3d/sound/engine.ts";
 	for (let i = 0; i < bytes.length; i += 0x8000) {
 		bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
 	}
-	return { pcm: btoa(bin), ms, held: bankBytes(bank) };
+	return { pcm: btoa(bin), ms, held };
 };

@@ -16,9 +16,10 @@ export const MIX: Partial<Record<Slot, number>> = {
 	floor: 0.4,
 	squeak: 0.4,
 	catch: 0.3,
-	swish: 0.5,
-	rim: 0.55,
+	swish: 0.6,
+	rim: 0.6,
 	glass: 0.5,
+	dunk: 0.8,
 	block: 0.55,
 	whistle: 0.5,
 	whistleLong: 0.55,
@@ -26,6 +27,10 @@ export const MIX: Partial<Record<Slot, number>> = {
 	hornShort: 0.42,
 	buzzer: 0.4,
 	court: 0.35,
+	shout: 0.85,
+	call: 0.85,
+	yell: 0.85,
+	bench: 0.75,
 	cheer: 0.8,
 	roar: 0.9,
 	groan: 0.6,
@@ -41,10 +46,12 @@ export const MIX: Partial<Record<Slot, number>> = {
 };
 
 // How much of each sound goes on to the building's echo: off the floor,
-// up close and far off; the crowd's own (already in its recordings: a
-// little); the horn's and the music's, out of speakers up in the rafters.
+// up close and far off (a voice's so much more: it is thrown); the crowd's
+// own (already in its recordings: a little); the horn's and the music's, out
+// of speakers up in the rafters.
 export const ECHO_NEAR = 0.16;
 export const ECHO_FAR = 0.5;
+export const ECHO_VOICE = 0.14;
 export const ECHO_CROWD = 0.08;
 export const ECHO_PA = 0.5;
 
@@ -73,7 +80,8 @@ export type Bus = typeof FLOOR_BUS | typeof CROWD_BUS | typeof MUSIC_BUS;
 // viewer's fastest): a sound that lasts - a cheer, a boo, the iron ringing -
 // lasts as long as its stretch of the game at that speed (its own length
 // over the pace), never sped up into a higher pitch. `rate`: its pitch
-// against its recording's (a man's own sneakers: see score.ts soleOf; 1 the
+// against its recording's (a man's own sneakers, his own voice: see score.ts
+// soleOf and voiceOf; 1 the
 // recording's own); `lasts`: no longer than this on the sound clock (s - a
 // squeak as long as the sole slid), 0 as long as its recording. `hard`: how
 // hard it was hit (0 to 1: which of its takes - see engine.ts HARD_SLOTS),
