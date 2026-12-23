@@ -2985,6 +2985,20 @@ tr.table-warning:hover > td {
 		color: #fff;
 	}
 }
+// (One of them on some other page: LiveGame/OneGame.tsx. Its place kept from
+// the first, its picture over it.)
+.live-one {
+	position: relative;
+	overflow: hidden;
+	border-radius: 6px;
+	.live-side-coming {
+		color: #fff;
+	}
+}
+.live-one-court {
+	position: absolute;
+	inset: 0;
+}
 // (Over the 2D court full size, which carries no score of its own. It has
 // who's watching in it.)
 .gamecast-court-picture:has(> .live-all-score) > .watchers-over {
