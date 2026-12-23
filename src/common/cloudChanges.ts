@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1963,
+		date: "2026-12-23",
+		text: "3D games: a man who catches the ball and goes somewhere with it dribbles as soon as he sets off. Now and then one stood still holding it while his defender ran off guarding nobody, then flew across the floor at 28 to 34 feet a second to catch up, usually right after his pass.",
+	},
+	{
 		n: 1962,
 		date: "2026-12-23",
 		text: "3D games: New Orleans plays in its own arena now, the real building level by level: blue seats down low with pale green and grey ones mixed in, blue steps on the sides, a warm ring of suites between two ribbon boards, the dim upper deck with its tan and grey seats, clusters of bright lights under the roof, and the scoreboard with two wide screens set deep between its ends, the score running right round over them and the arena's name standing on top. With the real Team Info file the sign is the arena's real one, and that part gets there with Apply Team Info in League Settings.",
