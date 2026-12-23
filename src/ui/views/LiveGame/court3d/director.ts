@@ -9708,22 +9708,25 @@ class Director {
 				);
 			const P = this.posOf(pid);
 			const near = spotAt(0);
-			const pace = runBackPace(
-				1 - backOf(pid),
-				false,
-				dist(P, { x: rimX(them), y: COURT_H / 2 }),
-				0,
-			);
-			const spot = spotAt(
+			const home = { x: rimX(them), y: COURT_H / 2 };
+			const pace = runBackPace(1 - backOf(pid), false, dist(P, home), 0);
+			const at = spotAt(
 				(start - through + (1000 * dist(P, near)) / pace) / 1000,
 			);
+			// (Back farther than that already - he never got up the floor, and
+			// has the man who throws it in: he waits for him there, not off
+			// down the other end after him.)
+			const k = Math.min(1, dist(P, home) / Math.max(1, dist(at, home)));
+			const spot = {
+				x: home.x + (at.x - home.x) * k,
+				y: home.y + (at.y - home.y) * k,
+			};
 			// (Down his own lane as he goes: see laneFrom.)
 			this.runBack(
 				pid,
 				{
 					x: spot.x,
-					y:
-						spot.y + laneFrom(P, spot, { x: rimX(them), y: COURT_H / 2 }, pace),
+					y: spot.y + laneFrom(P, spot, home, pace),
 				},
 				from,
 			);
