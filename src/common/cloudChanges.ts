@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1947,
+		date: "2026-12-23",
+		text: "3D games: great players pace themselves the way NBA stars do. When the play doesn't need them they take it easier than their teammates getting up and down the floor, guarding away from the ball and going after loose balls. On the ball they go as hard as anybody, so you can see them switch it on. A player who picks off a pass now takes it up the floor in stride instead of stopping first.",
+	},
+	{
 		n: 1946,
 		date: "2026-12-23",
 		text: "3D game sound, closer again to a real NBA broadcast. The bounce of the ball, passes and players' feet were made again to match how they sound on TV, with far fewer sneaker squeaks. You can hear bodies bump on screens and box outs, a player hit the floor, and the rim spring back when a dunker lets go. The crowd is quieter as the ball is brought up, builds through the possession, rises early on a fast break, and roars bigger.",
