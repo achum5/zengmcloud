@@ -1,11 +1,22 @@
-import { assert, describe, test, vi } from "vitest";
-import { checkStaging, notShared } from "../../../../../tools/sameMathOnly.ts";
+import { assert, beforeAll, describe, test, vi } from "vitest";
 
 // THE SAME GAME ON EVERY DEVICE, by what the code asks for (see sameMath.ts):
 // quick, and on its own here, so that it is run - sameGame.test.ts, which
 // stages the games and holds them against each other, takes many minutes.
 // Before a push, too: tools/sameMathOnly.ts.
-const told = (src: string) => notShared("/some/file.ts", src);
+// (A tool's, read in as one: not the page's code.)
+let checkStaging: () => { files: number; found: string[] };
+let told: (src: string) => string[];
+beforeAll(async () => {
+	const tool = await import(
+		/* @vite-ignore */ new URL(
+			"../../../../../tools/sameMathOnly.ts",
+			import.meta.url,
+		).href
+	);
+	checkStaging = tool.checkStaging;
+	told = (src) => tool.notShared("/some/file.ts", src);
+});
 
 describe("3D: staged in the shared math alone", () => {
 	test("no clock, no dice, no math of the browser's own", () => {

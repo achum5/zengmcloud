@@ -16,6 +16,66 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2003,
+		date: "2026-12-23",
+		text: "3D games: each arena's floor and the people around it are lit the way that arena looks on TV. Golden State's front row sits in bright light and Chicago's in the dark, Boston's and Portland's floors are lighter, and Washington's and Miami's are darker.",
+	},
+	{
+		n: 2002,
+		date: "2026-12-23",
+		text: "3D games: players' heads turn at a real person's speed when they look back over a shoulder at the ball. They used to whip from one side to the other in a blink.",
+	},
+	{
+		n: 2001,
+		date: "2026-12-23",
+		text: "3D games: Sacramento plays in its own arena now, built from photos and views from its seats. Black seats all round, the glass front of the building behind the left basket, suites and open lofts under two lit rings, the long scoreboard with its sides bent in, screens leaning toward the floor and the arena's name standing on top, two more boards over the corners, and lit boards over the ways in. With the real Team Info file the sign is the arena's real one, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 2000,
+		date: "2026-12-23",
+		text: "3D games: players no longer skip across the floor. Now and then a defender would jump as much as 45 feet to the bench as a timeout started, or a sub would jump 10 feet running on. Everybody runs there now, and nobody runs faster than a real player can.",
+	},
+	{
+		n: 1999,
+		date: "2026-12-23",
+		text: "Fixed: in 3D games the ball disappeared while a player held it, like when he went up for a shot. It stays in his hands the whole way now, on phones and computers.",
+	},
+	{
+		n: 1998,
+		date: "2026-12-23",
+		text: "3D games: Portland plays in its real arena now, built from the team's own seat views and this season's photos: red and black seats, the row of suites right round, the pink lights in the ways in, the long pale panels under the roof, and the new scoreboard with its bowed screens, the ring under it, a big screen over each corner and a long one across each end. With the real Team Info file the building has its real name and sign.",
+	},
+	{
+		n: 1997,
+		date: "2026-12-23",
+		text: "3D games: jump shooters keep moving around their shots like NBA players. They step into the catch or drift off their man instead of getting to their spot early and standing on it, square up to the rim as the ball gets to them, and carry a little of that movement through the jump and the landing.",
+	},
+	{
+		n: 1996,
+		date: "2026-12-23",
+		text: "The money icon on a game now opens the Sportsbook in a big pop-up, right on the page you're on: that game's lines, every prop, same game parlays and your bet slip, before the game and while it's live. Also fixed: Done and Clear on the bet slip now really clear it after a bet.",
+	},
+	{
+		n: 1995,
+		date: "2026-12-23",
+		text: "Headlines only has recent news now. A preseason trade or signing could sit at the top for months, as if it had just happened. Every headline now counts for less each day and is gone after three, so a quiet stretch shows fewer of them instead of old ones.",
+	},
+	{
+		n: 1994,
+		date: "2026-12-23",
+		text: "3D games: the Clippers play in their own arena in Inglewood now, the real building level by level: black seats all the way around, the Wall climbing straight up behind one basket with no suites in it, a warm row of suites and one long ribbon board around the rest, and the giant halo scoreboard ringing the whole floor with screens on its outside and inside. Seasons before 2025 stay in the building they shared with the Lakers. The new sign comes with Apply Team Info.",
+	},
+	{
+		n: 1993,
+		date: "2026-12-23",
+		text: "3D games: a player who catches a pass up over his head brings the ball down before he puts it on the floor. It used to be flung down out of the air.",
+	},
+	{
+		n: 1992,
+		date: "2026-12-23",
+		text: "3D games: players hold the ball without dribbling about twice as often as before, like NBA players do. They catch it, face up, swing the ball from hip to hip, bring it up over their heads to look for a teammate, then go hard when they put it on the floor. The ball moves in their hands the way it did in real NBA players' hands, instead of sitting on one hip.",
+	},
+	{
 		n: 1991,
 		date: "2026-12-23",
 		text: "3D games on iPhones: the sound is built to come back after a call, a locked screen or another app, and if it doesn't, tapping the screen restarts it. Whistles and baskets from before you turned the sound on no longer all go off at once. Sound stays with the picture on Bluetooth earbuds, and leaving a game lets your own music play again.",

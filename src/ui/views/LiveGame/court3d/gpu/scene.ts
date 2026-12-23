@@ -159,6 +159,7 @@ import { CORD_MIN_CSS, MAX_KNOTS, netDraw, netReady } from "./net.ts";
 import {
 	boardDraw,
 	boardInSight,
+	boardInTheWay,
 	boardPaint,
 	boardReady,
 } from "./scoreboard.ts";
@@ -1497,11 +1498,13 @@ export const prepGpu = (
 		cut !== "board";
 	const board =
 		boarded && jb?.board ? boardReady(gl, jb.board, jb.own) : undefined;
+	const boardSeen =
+		!!board && boardInSight(m, board) && !boardInTheWay(cam, board.data);
 	if (!side) {
 		sc.boardSent = 0;
 		sc.clocksSent = 0;
 	}
-	if (board && jb && boardInSight(m, board)) {
+	if (board && jb && boardSeen) {
 		const live = {
 			...(f.score ? { score: f.score } : {}),
 			clock: f.clock ?? "",
@@ -1964,7 +1967,10 @@ export const prepGpu = (
 					menUnknown(menAt.g, true);
 				}
 			}
-			gl.uniform1f(u("uLit"), lightIn ? 1 : 0);
+			gl.uniform1f(
+				u("uLit"),
+				lightIn ? (f.arena.bowl?.data.down.floor ?? 1) : 0,
+			);
 			gl.uniform3f(u("uEye"), cam.pos.x, cam.pos.y, cam.pos.z);
 			gl.uniform1f(u("uSheen"), FLOOR_SHEEN);
 			gl.uniform1f(u("uBoards"), 0);
@@ -2047,6 +2053,7 @@ export const prepGpu = (
 				);
 				peopleDraw(gl, people, here, m, courtsideNow(f), {
 					...propsView,
+					light: stands?.data.down.seats ?? 1,
 					rows,
 					taken:
 						rows > 0
@@ -2117,7 +2124,7 @@ export const prepGpu = (
 		// The board over center court (see scoreboard.ts), solid: after the
 		// floor (laid down flat over all else), before the men (who go in
 		// front of it from under it).
-		if (board && boardInSight(m, board)) {
+		if (board && boardSeen) {
 			boardDraw(gl, board, m, cam);
 			if (sc.on.men) {
 				menUnknown(sc.on.men, true);
