@@ -48,6 +48,13 @@ const NAMES = new Set([
 	"under",
 	"tarp",
 	"lamp",
+	// (Atlanta's: round the inside of its screen, the team's crest, over the
+	// ways in.)
+	"inner",
+	"crest",
+	"crestWide",
+	"crestTall",
+	"door",
 ]);
 
 describe("the boards over center court built in Blender", () => {
@@ -76,6 +83,7 @@ describe("the boards over center court built in Blender", () => {
 		"hoop",
 		"block",
 		"vault",
+		"barrel",
 	] as const) {
 		test(`${style}: read as the card draws it`, async () => {
 			const b = await load(style);
@@ -94,14 +102,23 @@ describe("the boards over center court built in Blender", () => {
 
 		test(`${style}: hung over center court, above the baskets`, async () => {
 			const b = await load(style);
-			const [x0, y0, z0, x1, y1, z1] = b.box;
+			const [x0, y0, , x1, y1, z1] = b.box;
 			assert.isBelow(x0, 47);
 			assert.isAbove(x1, 47);
 			assert.isBelow(y0, 25);
 			assert.isAbove(y1, 25);
-			// (Its bottom well over the rims; the cables up to the roof.)
-			assert.isAbove(z0, 20);
-			assert.isAbove(z1, z0 + 15);
+			// (Its bottom well over the rims, wherever the men run; what stands in
+			// the stands with it - Atlanta's boards over its ways in - lower. The
+			// cables up to the roof.)
+			let low = Infinity;
+			for (let k = 0; k < b.points; k++) {
+				const [x, y, z] = [0, 1, 2].map((i) => b.pos[k * 4 + i]! * b.unit);
+				if (x! > -15 && x! < 109 && y! > -12 && y! < 62) {
+					low = Math.min(low, z!);
+				}
+			}
+			assert.isAbove(low, 20);
+			assert.isAbove(z1, low + 15);
 		});
 
 		test(`${style}: a phone's screens coarser only where finer than it shows, none on another's`, async () => {

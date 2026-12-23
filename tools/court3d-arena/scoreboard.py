@@ -55,9 +55,11 @@
 #       - see build_sweep; hoop: another's, four in
 #       open towers of steel under a round band, a bigger ring of truss over
 #       all of it with the name on - see build_hoop; vault: another's, long
-#       and low, six more and low, six more over the ends - see build_vault; block: another's, four
-#       tall ones edge to edge, four more in under them facing in, the name
-#       standing on top - see build_block; or clocks:
+#       and low, six more over the ends - see build_vault; block: another's,
+#       four tall ones edge to edge, four more in under them facing in, the
+#       name standing on top - see build_block; barrel: another's,
+#       one bowed screen right round, open under, tall and long ones over the
+#       bowl's corners - see build_barrel; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -174,6 +176,9 @@ if STYLE == "block":
 
 if STYLE == "sweep":
     PX.update(main=13.5, name=16, belly=6)
+
+if STYLE == "barrel":
+    PX.update(main=12.6, bar=16, name=15, belly=5)
 
 
 def hexrgb(h, a=1.0):
@@ -2520,6 +2525,210 @@ def build_block():
     return None, z0
 
 
+# State Farm Arena's own (STYLE=barrel), of 2018: one screen right round, 27.75
+# ft tall with the band of scores along its foot, four sides well bowed, tight
+# corners between them; the building's name on top of the two long ones. It is
+# open under: a dark lip, then walls that face in (two screens and a crest a
+# side, the name at either end), a cloth in the team's color over them. Tall
+# screens over the far corners, long ones over the near. The pods of speakers
+# in the roof. Its outline: off the picture straight up from center court of
+# the team's own seat tour; how high it hangs and how wide it is: off two real
+# photos solved from the court's lines (the tour has it 18 ft up from where it
+# is for a game), 2026-12-23.
+BARREL = {
+    # (Half as long, half as deep, the corners' radius, the long sides' bow,
+    # the ends'.)
+    "ring": (22.5, 15.0, 3.5, 2.6, 2.4),
+    # (The band's foot, the screen's, its top.)
+    "z": (37.0, 40.3, 64.7),
+    # (Under it: the dark lip's foot; a sponsor's board on it along each side,
+    # half as wide, as tall.)
+    "lip": (34.6, 16.8, 1.9),
+    # (Inside: how far in, its foot, the cloth.)
+    "in": (3.9, 35.2, 44.2),
+    # (Half as wide, as tall, its foot.)
+    "name": (19.1, 4.1, 65.6),
+    # (Behind the sides' last rows: how far off the middle, half as wide, as
+    # tall, its foot.)
+    "low": (104.7, 9.0, 2.03, 25.1),
+    # (Over the ways in: how far off the middle each way, which way it faces -
+    # away from the floor's middle - its foot, half as wide; the bar's top: its
+    # middle, z, how round.)
+    "doors": ((21.6, 64.3, 0.0, 1.0, 8.3, 2.7), (91.2, 55.9, 0.613, 0.79, 10.3, 3.6)),
+    "bar": (-38.5, 25.0, 3.5, 4.8),
+    # (Over the corners: from and to, left to right as they are read, each
+    # part's foot and top.)
+    "far": ((-97.3, -54.7), (-79.3, -71.2), ((50.3, 69.9, "wrap"), (69.9, 80.0, "crestWide"))),
+    "near": ((-39.5, 141.3), (-85.3, 114.4), 64.8, 79.0, 0.17),
+    # (The frame it hangs from: half its size, how wide, its foot and top.)
+    "frame": (17.5, 18.7, 4.2, 121.0, 122.6),
+    # (The pods: how far off the middle, each way; their foot and top.)
+    "pods": ((18.6, 56.0), (34.0, 85.5), 92.0, 101.5),
+}
+
+
+def barrel_foot(back=0.0, N=8, K=3):
+    """As sweep_foot, the ends bowed by their own."""
+    a, b, r, bl, be = BARREL["ring"]
+    a, b, r = a - back, b - back, max(0.6, r - back)
+    out = []
+    for ox, oy in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        rx, ry = oy, -ox
+        d, h, bow = (b, a, bl) if oy else (a, b, be)
+        at = lambda u, o: out.append((CX + ox * o + rx * u, CY + oy * o + ry * u))
+        for i in range(K):
+            t = math.radians(45 * (1 - i / K))
+            at(-h + r - r * math.sin(t), d - r + r * math.cos(t))
+        for i in range(N + 1):
+            t = -1 + 2 * i / N
+            at((h - r) * t, d + bow * (1 - t * t))
+        for i in range(1, K):
+            t = math.radians(45 * i / K)
+            at(h - r + r * math.sin(t), d - r + r * math.cos(t))
+    return out, len(out) // 4
+
+
+def pod(x, y, z0, z1):
+    """A pod of speakers: a six sided case, two rows of boxes hung out of it,
+    away from the middle."""
+    ring = lambda r, z: [(x + r * math.cos(math.radians(60 * k)), y + r * math.sin(math.radians(60 * k)), z) for k in range(6)]
+    lo, hi = ring(4.6, z0 + 3.6), ring(5.4, z1)
+    for k in range(6):
+        j = (k + 1) % 6
+        face([lo[k], lo[j], hi[j], hi[k]], "cabinet", (lo[k][0] + lo[j][0] - 2 * x, lo[k][1] + lo[j][1] - 2 * y, 0))
+    face(lo, "grille", (0, 0, -1))
+    fx, fy = norm2(x - CX, y - CY)
+    for turn in (-0.5, 0.5):
+        c, s = math.cos(turn), math.sin(turn)
+        ax = Vector((fx * c - fy * s, fx * s + fy * c, 0.0))
+        ay = Vector((-ax.y, ax.x, 0.0))
+        for k, (out, z, tilt) in enumerate(((3.6, z0 + 3.1, 0.25), (2.9, z0 + 0.8, 0.6))):
+            fwd = ax * math.cos(tilt) - Vector((0, 0, math.sin(tilt)))
+            up = ax * math.sin(tilt) + Vector((0, 0, math.cos(tilt)))
+            oriented_box((x + ax.x * out, y + ax.y * out, z), tuple(fwd), tuple(ay), tuple(up), 0.9, 1.5, 1.1, ("grille", "cabinet"))
+    rod((x, y, z1), (x, y, z1 + 22), 0.12, "cable", 4)
+
+
+def build_barrel():
+    b = BARREL["ring"][1] + BARREL["ring"][3]
+    z0, z1, z2 = BARREL["z"]
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    ring, m = barrel_foot()
+    n = len(ring)
+    skins = lambda long, end: [end if i // m % 2 else long for i in range(n)]
+    for a, c, sk, kind in ((z1, z2, skins("mainLong", "mainEnd"), "main"), (z0, z1, skins("barLong", "barEnd"), "bar")):
+        screens_of(ring, sk, c - a - 0.1, kind)
+        level(ring, ring, a, c, sk, lip=0.05, cap_top=False, cap_bottom=False)
+    # Under it: the dark lip, the pale rim in from it, then up inside.
+    back, zi, zc = BARREL["in"]
+    zl, lw, lh = BARREL["lip"]
+    sunk, lip, rim, foot = (barrel_foot(k)[0] for k in (0.7, 1.1, 1.4, back))
+    shade = barrel_foot(2.4)[0]
+    for i in range(n):
+        j = (i + 1) % n
+        o = (*outward(ring[i], ring[j]), 0)
+        q = lambda f, z, g, y: [(*f[i], z), (*f[j], z), (*g[j], y), (*g[i], y)]
+        face(q(ring, z0, sunk, z0), "housing", (0, 0, -1))
+        face(q(lip, zl, sunk, z0), "housing", o)
+        face(q(lip, zl, rim, zl), "trim", (0, 0, -1))
+        face(q(rim, zl, shade, zi), "back", (0, 0, -1))
+        face(q(shade, zi, foot, zi), "deck", (0, 0, -1))
+        face(q(foot, zi, foot, zc), "bezel", (-o[0], -o[1], 0))
+        # (Its back over the cloth, its top.)
+        face(q(foot, z2 - 0.6, foot, zc + 0.4), "housing", (-o[0], -o[1], 0))
+        face(q(ring, z2, foot, z2 - 0.6), "trim", (0, 0, 1))
+    region("belly", 2 * (BARREL["ring"][0] - back), 2 * (BARREL["ring"][1] - back), "belly")
+    face([(*p, zc + 0.4) for p in foot], "deck", (0, 0, 1))
+    a0, b0 = max(abs(p[0] - CX) for p in foot), max(abs(p[1] - CY) for p in foot)
+    # (The cloth: its picture right across it, read from the far side.)
+    uvs = [(0.5 - (p[0] - CX) / (2 * a0), 0.5 + (p[1] - CY) / (2 * b0)) for p in foot]
+    SIDES.append((face([(*p, zc) for p in foot], "screen", (0, 0, -1), uvs=uvs), "belly"))
+    # What is on the walls that face in: along a side a screen at either end of
+    # it and the crest between, the name on the ends'.
+    inner = barrel_foot(back + 0.35)[0]
+    K = 3
+    for k, o in enumerate(ways):
+        line = lambda i0, i1, z: [(*inner[(k * m + i) % n], z) for i in range(i0, i1 + 1)][::-1]
+        N = m - 2 * K + 1
+        if o[1]:
+            for i0, i1, reg in ((K, K + 2, "inner"), (K + 3, K + 5, "crest"), (K + 6, K + 8, "inner")):
+                panel(line(i0, i1, zi + 0.3), line(i0, i1, zc - 0.3), reg, (-o[0], -o[1]), lip=0.15, thick=0.3)
+        else:
+            panel(line(K, K + N - 1, zi + 2.0), line(K, K + N - 1, zc - 2.6), "nameEnd", (-o[0], -o[1]), lip=0.1, thick=0.3)
+    # The lamps clamped under its corners.
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for x, y in ((21.2, 11.0), (18.4, 13.9), (15.4, 15.4)):
+                x, y = CX + sx * x, CY + sy * y
+                box((x - 0.5, y - 0.5, zl - 1.5), (x + 0.5, y + 0.5, zl), "cabinet")
+    for o in (ways[0], ways[2]):
+        line = lambda z, k: [(CX + o[1] * lw * t, CY + o[1] * (b - k - BARREL["ring"][3] * (lw * t / BARREL["ring"][0]) ** 2), z) for t in (-1, -0.5, 0, 0.5, 1)]
+        panel(line(zl + 0.2, 0.75), line(zl + 0.2 + lh, 0.5), "lower", o, lip=0.08, thick=0.3)
+    # The name; what it all hangs from.
+    nw, nh, zn = BARREL["name"]
+    region("name", 2 * nw, nh, "name")
+    for o in (ways[0], ways[2]):
+        name_sign(nw, nh, zn, b - 0.3, o, foot=z2 - 0.4)
+    fw, fd, w, za, zb = BARREL["frame"]
+    for s in (-1, 1):
+        ys, xs = sorted((s * fd, s * (fd - w))), sorted((s * fw, s * (fw - w)))
+        box((CX - fw, CY + ys[0], za), (CX + fw, CY + ys[1], zb), "back")
+        box((CX + xs[0], CY - fd + w, za), (CX + xs[1], CY + fd - w, zb), "back")
+        for t in (-1, 1):
+            x, y = s * 14.0, t * 11.5
+            rod((CX + x, CY + y, z2 - 0.6), (CX + x, CY + y, za), 0.12, "cable", 4)
+    truss(box_foot(33, 25), z2 - 0.2, 2.4, "steel")
+    xs, ys, za, zb = BARREL["pods"]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for x in xs:
+                for y in ys:
+                    pod(CX + sx * x, CY + sy * y, za, zb)
+    # The building's name again, small, on the dark front behind the last row at
+    # the middle of each side.
+    d, hw, h, z = BARREL["low"]
+    for o in (ways[0], ways[2]):
+        # (Facing the floor: the far one toward the near side.)
+        L = [(CX - o[1] * hw * t, CY + o[1] * d) for t in (-1, 1)]
+        panel([(*q, z) for q in L], [(*q, z + h) for q in L], "name", (0, -o[1]), lip=0.05, thick=0.2)
+    # A lit board over every way in through the lower rows, the team's crest on
+    # the top of the club's round bar.
+    region("door", 6.9, 1.4, "bar")
+    for x, y, dx, dy, z, w in BARREL["doors"]:
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                p, o = (CX + sx * x, CY + sy * y), (-sx * dx, -sy * dy)
+                L = [(p[0] + o[1] * w * t, p[1] - o[0] * w * t) for t in (-1, 1)]
+                panel([(*q, z) for q in L], [(*q, z + 1.6) for q in L], "door", o, lip=0.1, thick=0.3)
+    x, y, z, br = BARREL["bar"]
+    turn = [(math.cos(math.radians(k * 22.5)), math.sin(math.radians(k * 22.5))) for k in range(16)]
+    SIDES.append((face([(x + br * c, y + br * s, z) for c, s in turn], "screen", (0, 0, 1), uvs=[(0.5 + s / 2, 0.5 + c / 2) for c, s in turn]), "crest"))
+    # The ones over the bowl's corners (the right end's the left's in a mirror).
+    for s in (-1, 1):
+        at = lambda p: (p[0] if s < 0 else 2 * CX - p[0], p[1])
+        turned = lambda p, q: [at(p), at(q)] if s < 0 else [at(q), at(p)]
+        p, q, parts = BARREL["far"]
+        # (Read from the floor: the far left one's left end is out by the end.)
+        L = turned(p, q)
+        o = facing_floor(L)
+        for a, c, reg in parts:
+            panel([(*v, a) for v in L], [(*v, c) for v in L], reg, o, lip=0.2, thick=0.7)
+        p, q, a, c, share = BARREL["near"]
+        k = 1 - share
+        mid = (p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k)
+        for f, g, reg in ((p, mid, "barRound"), (mid, q, "crestTall")):
+            L = turned(f, g)
+            panel([(*v, a) for v in L], [(*v, c) for v in L], reg, facing_floor(L), lip=0.2, thick=0.7)
+    return None, z0
+
+
+def facing_floor(line):
+    """Which way a board through two points faces to face the floor's middle."""
+    (x0, y0), (x1, y1) = line
+    d = norm2(y1 - y0, x0 - x1)
+    return d if d[0] * (CX - x0) + d[1] * (CY - y0) > 0 else (-d[0], -d[1])
+
+
 def build_tower():
     top = box_foot(22, 22, 0.6)
     ring = box_foot(25, 25, 2.2)
@@ -3124,7 +3333,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})

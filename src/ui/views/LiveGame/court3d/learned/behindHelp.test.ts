@@ -4,6 +4,7 @@ import {
 	IN_MOST,
 	IN_TAB,
 	inBy,
+	inDriven,
 	inHelp,
 	inRoom,
 	inRow,
@@ -32,6 +33,10 @@ describe("3D game: a mate in behind the help, as NBA men went", () => {
 			}
 		}
 		assert.strictEqual(IN_TAB.length, IN_HELP.length + 1);
+		// (Which say the ball is driven in.)
+		assert.isTrue(inDriven(inRow(3, 20, 9)));
+		assert.isFalse(inDriven(inRow(3, 20, 0)));
+		assert.isFalse(inDriven(-1));
 	});
 
 	test("his man gone to a drive he goes in; on his way in already, further; at home, less", () => {
@@ -49,5 +54,14 @@ describe("3D game: a mate in behind the help, as NBA men went", () => {
 				last = by;
 			}
 		}
+	});
+
+	test("stood by the rim he steps out, making room", () => {
+		const row = inRow(15, 8, 9);
+		let by = 0;
+		for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+			by += inBy(row, 1, 0, u) / 5;
+		}
+		assert.isAbove(by, 0.1);
 	});
 });

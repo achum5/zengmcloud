@@ -12,6 +12,7 @@ import {
 	ECHO_FAR,
 	ECHO_NEAR,
 	ECHO_PA,
+	ECHO_VOICE,
 	FLOOR_BUS,
 	hash01,
 	type Bus,
@@ -79,6 +80,13 @@ const WIDE_LEAST = 0.8;
 const SOLE_OCTAVES = 0.5;
 export const soleOf = (pid: number): number =>
 	2 ** ((hash01(pid, 9) - 0.5) * SOLE_OCTAVES);
+
+// EACH MAN HAS HIS OWN VOICE: the same recordings, up to this much of an
+// octave apart.
+const VOICE_OCTAVES = 0.3;
+export const voiceOf = (pid: number): number =>
+	2 ** ((hash01(pid, 19) - 0.5) * VOICE_OCTAVES);
+const VOICES = new Set<Cue["kind"]>(["shout", "call", "yell"]);
 
 // The road fans: a few of them, off in a corner - about a tenth of the
 // building, so some 10 dB under the home fans' whole swell for one of
@@ -305,15 +313,26 @@ export class SoundScorer {
 			return;
 		}
 		const slot = slotOf(c);
+		const place = placeOf(this.cam, c.x, c.y, c.z, this.place);
+		const voice = VOICES.has(c.kind);
+		if (voice || c.kind === "bench") {
+			place.echo += ECHO_VOICE;
+		}
 		this.put(
 			slot,
 			c.t,
 			(MIX[slot] ?? 0.5) * (0.4 + 0.6 * c.hard),
-			placeOf(this.cam, c.x, c.y, c.z, this.place),
+			place,
 			c.t,
 			FLOOR_BUS,
 			!!c.fine,
-			c.pid === undefined ? 1 : soleOf(c.pid),
+			c.pid === undefined
+				? 1
+				: voice
+					? voiceOf(c.pid)
+					: c.kind === "squeak"
+						? soleOf(c.pid)
+						: 1,
 			c.lasts ?? 0,
 			c.hard,
 		);

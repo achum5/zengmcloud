@@ -48,8 +48,9 @@ describe("the ball dead", () => {
 						set += SET.has(st.anim) ? 1 : 0;
 					}
 				}
-				// Back in play: whoever stands is set, not stood up.
-				for (let t = t1; t < t1 + 400; t += 50) {
+				// Back in play (never, once the game is over): whoever stands is
+				// set, not stood up.
+				for (let t = t1; t < Math.min(t1 + 400, tl.end); t += 50) {
 					if (inSpan(t)) {
 						continue;
 					}

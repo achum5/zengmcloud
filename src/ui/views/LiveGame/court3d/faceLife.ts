@@ -117,6 +117,7 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	dunk360: SHOUT,
 	block: SHOUT,
 	blockTwo: SHOUT,
+	chaseDown: SHOUT,
 	blockSwat: SHOUT,
 	flex: SHOUT,
 	fistPump: SHOUT,

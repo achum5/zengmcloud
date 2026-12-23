@@ -190,18 +190,42 @@ const BASE_SPREAD: Partial<Record<StepMode, number>> = {
 const BASE_KEEP = 0.75;
 // How much of a stride each foot is down (see poses.ts GAITS: a walk over
 // half - a foot always down - a run under it), going slow to quick.
-const DUTY: Record<Exclude<StepMode, "stand">, [number, number]> = {
+const DUTY: Record<"walk" | "back" | "slide", [number, number]> = {
 	walk: [0.62, 0.58],
-	run: [0.38, 0.24],
 	back: [0.62, 0.42],
 	slide: [0.64, 0.33],
 };
 // (Slow and quick, for those: feet a second.)
-const DUTY_V: Record<Exclude<StepMode, "stand">, [number, number]> = {
+const DUTY_V: Record<"walk" | "back" | "slide", [number, number]> = {
 	walk: [2, 6.5],
-	run: [7, 20],
 	back: [2, 10],
 	slide: [2, 10],
+};
+// (Running, by his pace: off the floor more than on it from a run's first
+// quick steps on. NBA men on film are down on a foot .23 s at 9 to 12 feet a
+// second, .2 at 12 to 15 and .17 quicker, getting going or not - ours .3, .23
+// and .2, their feet left down behind them half a foot further.)
+const DUTY_RUN: readonly (readonly [number, number])[] = [
+	[7, 0.38],
+	[10, 0.28],
+	[13.5, 0.25],
+	[20, 0.2],
+];
+const dutyOf = (mode: Exclude<StepMode, "stand">, pace: number): number => {
+	if (mode !== "run") {
+		const [d0, d1] = DUTY[mode];
+		const [v0, v1] = DUTY_V[mode];
+		return d0 + (d1 - d0) * clamp01((pace - v0) / (v1 - v0));
+	}
+	let [v0, d0] = DUTY_RUN[0]!;
+	for (const [v1, d1] of DUTY_RUN) {
+		if (pace <= v1) {
+			return d0 + (d1 - d0) * clamp01((pace - v0) / Math.max(1e-6, v1 - v0));
+		}
+		v0 = v1;
+		d0 = d1;
+	}
+	return d0;
 };
 // A foot is up at least this long between one time down and the next (ms):
 // walking, sliding; running.
@@ -523,6 +547,62 @@ export const plantOver = (
 		}
 		toward(f, PIVOT_EASY * scale);
 	}
+};
+
+// HE LOADS, AND GOES. A man about to burst off somewhere - from a stand, a
+// slow walk, turned back on himself - doesn't lift a foot and step out: he
+// sets one foot out behind him, away from where he is going, the other near
+// under him, gets down over the two and falls that way, and drives off them,
+// both still down as he starts to move, till each is a long way behind him -
+// the one behind first, brought through to come down nearly under him, him
+// already at a run. (34 NBA men on film, from under 3 feet a second to 10 and
+// more: 1.5 ft behind his hips and .3 as he gets going, down some 330 and 230
+// ms before; the first up 130 ms after, 2 ft behind him, the other 230 after,
+// 1.7 behind; the first step down 400 after.)
+//
+// Off he goes as he passes GO_PACE (feet a second) the way he will be going
+// GO_OVER ms on, pushed at least GO_PUSH (ft/s a second) over that - all of
+// this from the second of those.
+const GO_PACE = 2.5;
+const GO_OVER = 250;
+const GO_PUSH = [7, 12] as const;
+// (Set for it this long before, at the soonest, ms - and only once he is
+// going no quicker than LOAD_PACE.)
+const LOAD_FROM = 560;
+const LOAD_PACE = 3.5;
+// (Where the one behind goes, how far behind where his hips are as he goes,
+// feet - the other right under them. And how much which side he goes to
+// says which is which, against where they are.)
+const LOAD_BACK = 1.8;
+const LOAD_APART = 2;
+const LOAD_AHEAD = 1.1;
+const LOAD_WIDE = 0.7;
+const LOAD_SIDE = 2;
+// (Stepped there, if it is so far off it - and down this long before, at
+// least, ms.)
+const LOAD_OFF = 0.6;
+const LOAD_STEP = 230;
+const LOAD_LEAST = 60;
+// (The other down so long as it steps, ms.)
+const LOAD_DOWN = 40;
+// (And up again once he is this far past it, feet - or so long after he
+// goes, ms, whichever is first.)
+const LOAD_TRAIL = 2.2;
+const LOAD_OVER = 1.1;
+const LOAD_PUSH = 230;
+// (Side on: how much of his way is out to one side of him.)
+const LOAD_OPEN = 0.2;
+type Going = {
+	// When he goes, and which way (a unit).
+	t: number;
+	ux: number;
+	uy: number;
+	// How much of all this it takes (0 to 1).
+	hard: number;
+	// From when he sets himself for it.
+	from: number;
+	// How many steps he has taken for it.
+	steps: number;
 };
 
 const wrap = (a: number) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
@@ -1127,10 +1207,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const rate =
 			mode === "slide" ? slidesPerSecond(pace) : x.cadence(mode, pace);
 		const beat = 1000 / Math.max(0.8, rate);
-		const [d0, d1] = DUTY[mode];
-		const [v0, v1] = DUTY_V[mode];
-		const duty = d0 + (d1 - d0) * clamp01((pace - v0) / (v1 - v0));
-		return { beat, down: duty * 2 * beat };
+		return { beat, down: dutyOf(mode, pace) * 2 * beat };
 	};
 	// Sliding, how much of a stride goes by from the other foot down to this
 	// one: see SLIDE_CLOSE - as much as he goes across, his feet even going
@@ -1532,6 +1609,70 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		});
 		return t0;
 	};
+	// Each time he bursts off (see HE LOADS, AND GOES), found as far on as it
+	// has been looked for.
+	const bursts: Going[] = [];
+	let looked = 0;
+	const burstsBy = (t: number): void => {
+		const k = Math.round(GO_OVER / GRID);
+		const end = Math.min(n - 1 - k, idx(t));
+		for (; looked <= end; looked++) {
+			const i = looked;
+			velTo(i + k);
+			const p = Math.hypot(velX, velY);
+			if (p < GO_PACE + (GO_PUSH[0] * GO_OVER) / 1000) {
+				continue;
+			}
+			const ux = velX / p;
+			const uy = velY / p;
+			velTo(i);
+			const v = velX * ux + velY * uy;
+			if (v > GO_PACE) {
+				continue;
+			}
+			velTo(i + 1);
+			const push = ((p - v) * 1000) / GO_OVER;
+			if (velX * ux + velY * uy <= GO_PACE || push < GO_PUSH[0]) {
+				continue;
+			}
+			let j = i;
+			while (
+				j > 0 &&
+				T(i) - T(j - 1) <= LOAD_FROM &&
+				paceAt(T(j - 1)) <= LOAD_PACE
+			) {
+				j--;
+			}
+			bursts.push({
+				t: T(i),
+				ux,
+				uy,
+				hard: clamp01((push - GO_PUSH[0]) / (GO_PUSH[1] - GO_PUSH[0])),
+				from: T(j),
+				steps: 0,
+			});
+		}
+	};
+	// The one he is set for, or going on, at t.
+	const burstAt = (t: number): Going | undefined => {
+		burstsBy(t + LOAD_FROM + GRID);
+		for (let k = bursts.length - 1; k >= 0; k--) {
+			const g = bursts[k]!;
+			if (g.t + LOAD_PUSH < t) {
+				break;
+			}
+			if (g.from <= t && g.hard > 0) {
+				return g;
+			}
+		}
+		return undefined;
+	};
+	// How far his right foot is out to the right of his left, as he is turned
+	// at t (feet).
+	const across = (R: Pt, L: Pt, t: number): number => {
+		const r = rightAt(t, "stand");
+		return (R.x - L.x) * r.x + (R.y - L.y) * r.y;
+	};
 	let done = false;
 	const finish = () => {
 		// (Whatever is down as it ends stays down.)
@@ -1556,6 +1697,102 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 	};
 	const planTo = (limit: number) => {
 		while (t < limit && guard++ < 1e6) {
+			// HE LOADS (see HE LOADS, AND GOES) - not with the ball in his hands,
+			// nor in a stance of his move's own, nor set for his jump.
+			const go =
+				heldAt(t) < 0 &&
+				!(held.length > 0 && gathering(t)) &&
+				!(setFeet && t + SET_LOOK >= setBy) &&
+				!ownAt(t)
+					? burstAt(t)
+					: undefined;
+			if (go && t < go.t) {
+				const R = steps[last[0]]!;
+				const L = steps[last[1]]!;
+				posTo(go.t);
+				const hx = posX;
+				const hy = posY;
+				// (How far behind where he goes from a spot is.)
+				const behind = (p: Pt) => (hx - p.x) * go.ux + (hy - p.y) * go.uy;
+				const spot = (f: 0 | 1, back: number, land: number): Pt => {
+					const r = rightAt(land, "stand");
+					const w = spreadOf(land, "stand") * (f === 0 ? 1 : -1);
+					// (Out to its side as he stands; and back from there, along the
+					// way he goes, as far as it takes.)
+					const at = { x: hx + r.x * w, y: hy + r.y * w };
+					const by = back * scale - behind(at);
+					return within({ x: at.x - go.ux * by, y: at.y - go.uy * by }, land);
+				};
+				const set = (f: 0 | 1, at: Pt, land: number) => {
+					// (On its own side of the other as he stands - and as he will be
+					// turned by the time he goes.)
+					const other = steps[last[f === 0 ? 1 : 0]]!;
+					for (const u of [land, go.t]) {
+						at = keepSide(f, at, other, rightAt(u, "stand"), LOAD_WIDE * scale);
+					}
+					put({
+						foot: f,
+						t0: land,
+						t1: Infinity,
+						x: at.x,
+						y: at.y,
+						yaw: landYaw(toeAt(land, "stand", f), land, f),
+					});
+					landed = Math.max(landed, land);
+				};
+				// (Which is the one behind: the side away from where he goes - going
+				// straight on or back, the one further back already.)
+				const r = rightAt(go.t, "stand");
+				const out = go.ux * r.x + go.uy * r.y;
+				const rear: 0 | 1 =
+					behind(R) - behind(L) >= LOAD_SIDE * out * scale ? 0 : 1;
+				const front: 0 | 1 = rear === 0 ? 1 : 0;
+				// (The one ahead of him left as far ahead as it was, near enough.)
+				const lead = Math.min(
+					0,
+					Math.max(-LOAD_AHEAD, behind(front === 0 ? R : L) / scale),
+				);
+				const want = (f: 0 | 1) =>
+					f === rear ? Math.min(LOAD_BACK, LOAD_APART + lead) * go.hard : lead;
+				const up = [R, L].find((s) => s.t1 <= t);
+				if (up) {
+					const land = Math.max(t, up.t1 + SWING_LEAST);
+					if (land <= go.t - LOAD_LEAST) {
+						set(up.foot, spot(up.foot, want(up.foot), land), land);
+						continue;
+					}
+				} else {
+					R.t1 = Infinity;
+					L.t1 = Infinity;
+					// (The one behind back far enough, first; the other not left back
+					// with it - one that is out ahead of him, or further back than
+					// it takes, is as good, and stays where it is.)
+					const off = ([R, L] as const).map((s, f) => {
+						const by = (want(f as 0 | 1) - behind(s)) / scale;
+						return Math.max(0, f === rear ? by : -by);
+					});
+					// (Or his feet across one another once he has turned to go.)
+					const cross = across(R, L, go.t) < 0;
+					const f = cross || off[rear]! > LOAD_OFF ? rear : front;
+					const s = f === 0 ? R : L;
+					const land = t + LOAD_STEP;
+					if (
+						(cross || off[f]! > LOAD_OFF) &&
+						go.steps < 2 &&
+						s.t0 + DOWN_LEAST <= t &&
+						(f === 0 ? L : R).t0 + LOAD_DOWN <= t &&
+						land <= go.t - LOAD_LEAST
+					) {
+						go.steps++;
+						s.t1 = t;
+						set(f, spot(f, want(f), land), land);
+						t = land;
+						continue;
+					}
+				}
+				t += GRID;
+				continue;
+			}
 			let how = modeAt(t);
 			// (Gone round across the way he faces by the time this step comes
 			// down, or back out of it - up on his feet, not down in his stance:
@@ -1898,8 +2135,41 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				t += GRID;
 				continue;
 			}
+			// (Off both his feet, till he is well past the one behind, or out over
+			// the two of them as far as men go.)
+			if (setOff && go) {
+				posTo(t);
+				const byR = (posX - R.x) * go.ux + (posY - R.y) * go.uy;
+				const byL = (posX - L.x) * go.ux + (posY - L.y) * go.uy;
+				if (
+					Math.max(byR, byL) < LOAD_TRAIL * scale &&
+					(byR + byL) / 2 < LOAD_OVER * scale &&
+					// (Turned over them till his legs would cross, he steps.)
+					across(R, L, t) > 0 &&
+					t < go.t + LOAD_PUSH * go.hard &&
+					t + GRID < to
+				) {
+					t += GRID;
+					continue;
+				}
+			}
 			const r = rightAt(t, mode);
-			if (setOff) {
+			if (setOff && go) {
+				// The one behind brought through first - unless he is still side on
+				// to his way as it would come down: across in front of the other
+				// then, his legs crossed. He opens up with the near one instead,
+				// off the far one.
+				const o = rightAt(t + LOAD_STEP, mode);
+				const side = go.ux * o.x + go.uy * o.y;
+				next =
+					Math.abs(side) > LOAD_OPEN
+						? side > 0
+							? 0
+							: 1
+						: (R.x - L.x) * go.ux + (R.y - L.y) * go.uy <= 0
+							? 0
+							: 1;
+			} else if (setOff) {
 				velAtTo(t + 100);
 				const vx = velX;
 				const vy = velY;
