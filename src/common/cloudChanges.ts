@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1906,
+		date: "2026-12-23",
+		text: "3D games: players stop and start like they weigh something. Pulling up from a sprint, a player drops his hips and bends his knees into every braking step, keeps his chest down over his knees and finishes on a wide base, and taking off he stays low and drives out of his first steps, as real NBA players do on film. Before, he glided to a stop standing tall.",
+	},
+	{
 		n: 1905,
 		date: "2026-12-23",
 		text: "3D heads in every 3D game and clip on phones. Recap clips used to play with flat drawn faces from start to finish, and a new game could take a minute or more to get its heads. Now each man's head is made once and kept on your phone, tonight's players get theirs before you open a game, and from then on he has it from the first second of any game or clip. The first night takes a few minutes to make them all. They're also lighter than before.",

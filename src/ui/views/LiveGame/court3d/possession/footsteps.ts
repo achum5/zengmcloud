@@ -313,6 +313,26 @@ const SLIDE_BEHIND = 0.2;
 // And no further than this (feet off under him): what is left of a pull
 // harder than that he takes on more steps.
 const LEAN_SHARE = 0.55;
+// Walking or running the way he faces, though, as NBA men's feet come down
+// on film (790 steps, two games): pulling up, his feet go out in front of
+// him this much of it (LEAN_BRAKE); pushed across, out to that side
+// LEAN_TURN of it; and getting going they are hardly further behind him than
+// at an even pace (LEAN_GO) - he is over them, low, his trunk into it, and
+// drives off them - not strung out a yard behind him, his legs straight.
+const LEAN_BRAKE = 0.28;
+const LEAN_GO = -0.1;
+const LEAN_TURN = 0.44;
+// And on a wider base the harder he is pushed, whichever way: this much
+// further out to either side (feet) by the second of PUSHED (ft/s a second),
+// from the first - most on the last steps of a stop, set wide to hold him.
+const PUSHED_SPREAD = { walk: 0.32, run: 0.17 };
+const PUSHED = [3, 8] as const;
+// (Stood out of a stop, his feet stay as wide as he set them pulling up: off
+// how hard he did over this long before, ms - 2 ft and more from one to the
+// other on film half a second after, against 1.5 stood waiting. No further
+// out than BRACED_MOST, a side.)
+const BRACED_OVER = 450;
+const BRACED_MOST = 1.1;
 const SIDE_KEEP = 0.4;
 const LEAN_MOST = 0.9;
 // And no further out from under him, as a foot comes down, than this (feet):
@@ -332,14 +352,14 @@ const OUTRUN_LOOK = 2000;
 // down (a share of it): he comes down on it a touch less out in front than
 // he leaves it behind (walking, half a step out in front as it comes down,
 // and up off it as the other has been down a moment).
-const UNDER = 0.42;
-// Running, under him not even a third of the way through it: as people run,
+const UNDER = 0.46;
+// Running, under him hardly a third of the way through it: as people run,
 // a foot comes down a little out in front of his hips (about a foot, for a
 // typical player) and is behind him most of its time down, leaving the
 // floor well back - not reached out in front on a straight leg, his hips
 // dropping to get to it, and up off the floor under him on a bent one
 // (see poses.ts GAITS: a run's foot lands this share out in front, too).
-const UNDER_RUN = 0.3;
+const UNDER_RUN = 0.35;
 // (His weight this high, as a share of his height: what he leans on.)
 const HIPS = 0.55;
 // Walking under this pace (feet a second), running from it - or going it
@@ -857,6 +877,22 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			? wrap(other.yaw + PAIR_IN_MOST * side)
 			: yaw;
 	};
+	// (How much further out he sets a foot, pushed so hard.)
+	const pushedWide = (mode: "walk" | "run", push: number) =>
+		PUSHED_SPREAD[mode] * clamp01((push - PUSHED[0]) / (PUSHED[1] - PUSHED[0]));
+	// (How much further out he sets a foot than he stands, pulled up at `t`,
+	// his stance `stood` out to a side.)
+	const bracedAt = (t: number, stood: number): number => {
+		const before = Math.max(from, t - BRACED_OVER);
+		const s = Math.max(GRID, t - before) / 1000;
+		return Math.max(
+			0,
+			Math.min(
+				BRACED_MOST - stood,
+				pushedWide("walk", (paceAt(before) - paceAt(t)) / s),
+			),
+		);
+	};
 	// Where a foot comes down for a time down over [t0, t1]: under him
 	// halfway through it, out to its side, and leaned off how hard his going
 	// changes over it.
@@ -868,6 +904,21 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const { x: ax, y: ay } = supportLoad(t0, t1, from, to, GRID, acceleration);
 		let lx = (-h / G) * ax * LEAN_SHARE;
 		let ly = (-h / G) * ay * LEAN_SHARE;
+		const strides = mode === "walk" || mode === "run" ? mode : undefined;
+		if (strides) {
+			velAtTo(mid);
+			const v = Math.hypot(velX, velY);
+			if (v > 0.1) {
+				const ux = velX / v;
+				const uy = velY / v;
+				const on = ax * ux + ay * uy;
+				const by = ax * uy - ay * ux;
+				const along = (-h / G) * on * (on < 0 ? LEAN_BRAKE : LEAN_GO);
+				const across = (-h / G) * by * LEAN_TURN;
+				lx = ux * along + uy * across;
+				ly = uy * along - ux * across;
+			}
+		}
 		const l = Math.hypot(lx, ly);
 		const most = LEAN_MOST * scale;
 		if (l > most) {
@@ -882,7 +933,9 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			lx -= (velX / Math.max(v, 1e-6)) * back;
 			ly -= (velY / Math.max(v, 1e-6)) * back;
 		}
-		const spread = spreadOf(mid, mode);
+		const spread =
+			spreadOf(mid, mode) +
+			(strides ? pushedWide(strides, Math.hypot(ax, ay)) * scale : 0);
 		const w = spread * (foot === 0 ? 1 : -1);
 		// (His lean out to the side carries the foot on the inside of it in
 		// toward the other only so far - no nearer the line he goes along
@@ -2060,6 +2113,12 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						const k = Math.min(Math.max(0, ahead), STAGGER * scale) / p;
 						at = { x: at.x - vx * k, y: at.y - vy * k };
 					}
+					const r = rightAt(set, "stand");
+					const w =
+						bracedAt(set, spreadOf(set, "stand") / scale) *
+						scale *
+						(next === 0 ? 1 : -1);
+					at = { x: at.x + r.x * w, y: at.y + r.y * w };
 				}
 				at = offPivot(
 					next,
@@ -2100,7 +2159,9 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				const vy = velY;
 				const p = Math.hypot(vx, vy);
 				const rr = rightAt(stops, "stand");
-				const w = spreadOf(stops, "stand") * (foot === 0 ? 1 : -1);
+				const stood = spreadOf(stops, "stand") / scale;
+				const w =
+					(stood + bracedAt(stops, stood)) * scale * (foot === 0 ? 1 : -1);
 				const ahead = p > 0.1 ? (STAGGER * scale) / p : 0;
 				const last = {
 					x: c.x + vx * ahead + rr.x * w,
