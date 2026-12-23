@@ -111,7 +111,13 @@ import {
 import {
 	IN_ARC,
 	IN_BAND,
+	IN_ACROSS,
 	IN_CAP,
+	IN_LINE,
+	IN_LOW,
+	IN_OFF,
+	IN_PASS,
+	IN_STEER,
 	IN_HELP,
 	IN_KEEP,
 	IN_MOST,
@@ -119,6 +125,7 @@ import {
 	IN_X,
 	IN_Y,
 	inBy,
+	inDriven,
 	inHelp,
 	inRoom,
 	inRow,
@@ -161,6 +168,7 @@ import {
 	goOnFar,
 	goOnGround,
 	goOnWho,
+	HALF_COURT,
 	offFloor,
 } from "./goOn.ts";
 import { depthTilt } from "./depth.ts";
@@ -185,6 +193,13 @@ import {
 	passScreenWhen,
 } from "./passScreen.ts";
 import { SCREEN_OFF_SEE, screenRate } from "./screenOff.ts";
+import {
+	ROLL_BACK,
+	ROLL_LEAD,
+	ROLL_NEAR,
+	ROLL_PACE,
+	rollShares,
+} from "./screenWay.ts";
 import { XOUT_MU, xOutBy } from "./xOut.ts";
 import { SCREEN_SIDE, SIDE_LAST, sideNext, underOdds } from "./screenRoute.ts";
 import { passAirMs } from "./passAir.ts";
@@ -292,6 +307,7 @@ import {
 	type AtScreen,
 	screenGround,
 	screenPlace,
+	inLeft,
 	screenZ,
 	USE_BAND,
 	USE_CLOSE,
@@ -441,8 +457,10 @@ const FORM_OUT = {
 // is no handoff caught off the man who threw it - handoff.ts - fewer still
 // just happen: 19 -> 12 per 100 plays, called instead. And a third of the ball
 // screens called are called off, the man with it gone in without them -
-// screenOff.ts - so more are called, and only out where they are set.)
-const ACT_ODDS = [0, 3.5, 0, 0.15, 0, 0, 0, -0.2];
+// screenOff.ts - so more are called, and only out where they are set: at 3.5,
+// 71 per 100 of the NBA's own trips played on; now that he stays out with it
+// till he goes (nextStep.ts STEP_LEFT), 66 at this, NBA men 64.)
+const ACT_ODDS = [0, 2.2, 0, 0.15, 0, 0, 0, -0.2];
 // WHO SETS A BALL SCREEN: added to the planner's odds of one by how many of
 // his mates on the floor are taller than the man setting it. NBA screeners
 // were the tallest of the five or the next 9 times in 10 (21 SportVU games of
@@ -453,6 +471,8 @@ const SCR_WHO = [0.85, 0.4, -1.9, -2.9, -2.9];
 // after it on time. At 1, as other men in an action are, he ended 4.5 ft from
 // it (1.6 now), and a third of the rolls drawn for him stopped short.
 const SCR_OFF_W = 10;
+// (And to his way there: screenWay.ts.)
+const ROLL_W = 40;
 // (Which action the planner's option y > 0 is: the man with it's own, then
 // each mate's with him or alone, then each two mates'.)
 const actTy = (y: number): number =>
@@ -1691,6 +1711,8 @@ type Scoring = {
 	sdB: number;
 	sdW: number;
 	usOn: boolean;
+	// (He has it over half court.)
+	over: boolean;
 	usA: number;
 	usB: number;
 	usW: number;
@@ -2465,6 +2487,11 @@ const scoreMoves = (m: Scoring): void => {
 	if (goal || m.edge) {
 		scoreInBounds(m);
 	}
+	if (m.over) {
+		// (How far out he ends it, from so far behind the rim that round it is
+		// straight across.)
+		m.sums.band(m.AHEAD, m, -1e3, m.y0, 0, 1e3 + HALF_COURT, 1, 0.125);
+	}
 };
 
 export const playLearned = (
@@ -3107,6 +3134,13 @@ export const playLearned = (
 		);
 		return Math.max(0, plan.c - Math.max(flightFrames(dP), airLeast(dP)) - t);
 	};
+
+	// (How long the man with it still has it, s: till he throws it, as the ball
+	// plan has it, or to his own shot.)
+	const hisLeft = (t: number): { left: number; shoots: boolean } =>
+		plan && plan.j !== holder
+			? { left: throwTo(plan.j, t) / 10, shoots: false }
+			: { left: (rel - t) / 10, shoots: holder === shooter };
 
 	const velAt = (t: number) => {
 		const v = new Float32Array(20);
@@ -4120,6 +4154,9 @@ export const playLearned = (
 	const setFrom = new Int32Array(10).fill(-1);
 	const setEnd = new Int32Array(10).fill(-1);
 	const setTo = new Int32Array(10).fill(-1);
+	// (The tenths he stays on it before he is off, as his way from it has them:
+	// screenWay.ts.)
+	const setStay = new Int32Array(10).fill(-1);
 	const scrRng = rngOf((seed ^ 0x3c6ef372) >>> 0);
 	const scrX = new Float32Array(SCR_IN);
 	// (Whom each set his screen for; till when the man with it has the
@@ -5515,6 +5552,7 @@ export const playLearned = (
 				setNearT[k] = t;
 			} else if (d >= setNear[k]! + SCR_BY && t >= setNearT[k]! + SCR_GONE) {
 				setEnd[k] = t;
+				setStay[k] = Math.min(setStay[k]!, t - setFrom[k]! + ROLL_LEAD);
 				for (const sc of [scrNext, scrHeld]) {
 					if (sc && sc.s === k && sc.end > t) {
 						sc.end = t;
@@ -5685,6 +5723,7 @@ export const playLearned = (
 			setFrom[k] = t;
 			setEnd[k] = t + hold;
 			setTo[k] = t + Hz;
+			setStay[k] = hold;
 			setFor[k] = holder;
 			setOn[k] = g;
 			// (Over it or under it: as the plan had it, if it was the plan's,
@@ -7338,6 +7377,80 @@ export const playLearned = (
 				sgx = gen[(setFrom[i]! * 10 + i) * 2]!;
 				sgy = gen[(setFrom[i]! * 10 + i) * 2 + 1]!;
 			}
+			// OFF HIS SCREEN (screenWay.ts): from just before he is off it, where
+			// NBA screeners who stayed as long and went as far were 0.4 s on, on
+			// the way he is going to his place.
+			let owX = 0;
+			let owY = 0;
+			let owW = 0;
+			let rollIn = false;
+			const owN = Math.min(AHEAD, setTo[i]! - t);
+			apart(() => {
+				const a = setFrom[i]!;
+				// (Off it with the ball driven in, he goes as a mate in behind
+				// the drive does, on from the pace he has: behindHelp.ts. The
+				// place was drawn before anyone knew of the drive.)
+				if (
+					(cfg.scrWayW ?? ROLL_W) > 0 &&
+					(cfg.behindW ?? IN_W) > 0 &&
+					a >= 0 &&
+					t > a + setStay[i]! + 1 &&
+					t < setTo[i]! &&
+					i !== shooter &&
+					i !== holder &&
+					!(scrNext && scrNext.s === i) &&
+					inDriven(inNow[i]!)
+				) {
+					rollIn = true;
+					sdi = 0;
+					sSet = false;
+					return;
+				}
+				if (
+					(cfg.scrWayW ?? ROLL_W) > 0 &&
+					a >= 0 &&
+					a <= t &&
+					i !== shooter &&
+					i !== holder &&
+					WPD[i] === setTo[i] &&
+					t < setTo[i]! &&
+					t + AHEAD > a + setStay[i]! - ROLL_LEAD
+				) {
+					const x = gen[(a * 10 + i) * 2]!;
+					const y = gen[(a * 10 + i) * 2 + 1]!;
+					const wx = WPX[i]! - x;
+					const wy = WPY[i]! - y;
+					const was = Math.max(a, t - 2);
+					const at = rollShares(
+						Math.hypot(wx, wy),
+						setStay[i]!,
+						setTo[i]! - a,
+						[was - a, t - a, t - a + owN],
+					);
+					if (at) {
+						const h = (t - was) / 10;
+						const off = (w: number, from: number, c: number): number => {
+							const now = gen[(t * 10 + i) * 2 + c]!;
+							const pace =
+								h > 0
+									? (now - gen[(was * 10 + i) * 2 + c]!) / h -
+										((at[1]! - at[0]!) * w) / h
+									: 0;
+							return (
+								now +
+								(at[2]! - at[1]!) * w +
+								ROLL_BACK * (from + at[1]! * w - now) +
+								(owN / AHEAD) * ROLL_PACE * pace
+							);
+						};
+						owX = off(wx, x, 0);
+						owY = off(wy, y, 1);
+						owW = cfg.scrWayW ?? ROLL_W;
+						sdi = 0;
+						sSet = false;
+					}
+				}
+			});
 			// (Holding one he set: the hip of the man it is on, where that
 			// man is by the end of the stretch held.)
 			if (
@@ -8254,15 +8367,11 @@ export const playLearned = (
 					!goal &&
 					sdi === 0 &&
 					!(offOf[i] && offRuns) &&
-					(!planned || helped) &&
-					!scr
+					(!planned || helped || rollIn) &&
+					(!scr || rollIn)
 				) {
 					wayOff = planned;
 					const row = inNow[i]!;
-					behindU[i] =
-						IN_KEEP * behindU[i]! +
-						Math.sqrt(1 - IN_KEEP * IN_KEEP) * behindRng.normal();
-					const u = normalCdf(behindU[i]!);
 					// (To the spot beside the rim, on the side he is on.)
 					cX = RIM_X + IN_X;
 					cY = RIM_Y + (y0 >= RIM_Y ? IN_Y : -IN_Y);
@@ -8273,26 +8382,55 @@ export const playLearned = (
 					const was = Math.max(0, t - 2) * 10 + i;
 					const v =
 						(Math.hypot(gen[was * 2]! - cX, gen[was * 2 + 1]! - cY) - r) / 0.2;
-					cA = r + inBy(row, r, v, u - IN_BAND);
-					cB = r + inBy(row, r, v, u + IN_BAND);
+					behindU[i] =
+						IN_KEEP * behindU[i]! +
+						Math.sqrt(1 - IN_KEEP * IN_KEEP) * behindRng.normal();
+					const u = normalCdf(behindU[i]!);
+					const ex = (cX - x0) / Math.max(r, 0.1);
+					const ey = (cY - y0) / Math.max(r, 0.1);
+					// (Stepping out from it, no farther than the lines.)
+					const most = r + lineRoom(x0, y0, -ex, -ey, LINE_IN);
+					cA = Math.min(most, r + inBy(row, r, v, u - IN_BAND));
+					cB = Math.min(most, r + inBy(row, r, v, u + IN_BAND));
+					const hx = x0 - gen[(t * 10 + holder) * 2]!;
+					const hy = y0 - gen[(t * 10 + holder) * 2 + 1]!;
+					const d = Math.hypot(hx, hy);
+					// (In a straight line, unless he has the man with it to get
+					// round: across it only as his pace has him, as NBA men on
+					// their way in went. Farther out, round the rim as the ball has
+					// him go: above.)
+					if (!rdOn && rdW > 0 && r > 0.1 && d > IN_PASS) {
+						const side = (RIM_Y - y0) * ex - (RIM_X - x0) * ey >= 0 ? 1 : -1;
+						const ux = -ey * side;
+						const uy = ex * side;
+						const va =
+							((x0 - gen[was * 2]!) * ux + (y0 - gen[was * 2 + 1]!) * uy) / 0.2;
+						ringU[i] =
+							IN_KEEP * ringU[i]! +
+							Math.sqrt(1 - IN_KEEP * IN_KEEP) * ringRng.normal();
+						const over = Math.min(
+							lineRoom(x0, y0, ux, uy, LINE_IN),
+							Math.max(
+								-lineRoom(x0, y0, -ux, -uy, LINE_IN),
+								IN_ACROSS * va +
+									IN_STEER * (r - (cA + cB) / 2) +
+									IN_OFF * ringU[i]!,
+							),
+						);
+						rdOn = true;
+						rdX = x0 + ROUND_OFF * ux;
+						rdY = y0 + ROUND_OFF * uy;
+						rdA = ROUND_OFF - over - IN_LINE;
+						rdB = ROUND_OFF - over + IN_LINE;
+					}
 					// (And he keeps the room off the man with it that NBA mates cutting
 					// in did, letting him come: inRoom.)
-					const d = Math.hypot(
-						x0 - gen[(t * 10 + holder) * 2]!,
-						y0 - gen[(t * 10 + holder) * 2 + 1]!,
-					);
-					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
-					mateU[i] =
-						keepU * mateU[i]! + Math.sqrt(1 - keepU * keepU) * mateRng.normal();
 					hfOn = true;
 					hfX = wayAt(holder, t + AHEAD, 0);
 					hfY = wayAt(holder, t + AHEAD, 1);
 					hfR = Math.min(
 						IN_CAP,
-						Math.max(
-							0,
-							d + inRoom(row, rimFrom(t, i), d, normalCdf(mateU[i]!)),
-						),
+						Math.max(0, d + inRoom(row, rimFrom(t, i), d, IN_LOW)),
 					);
 				}
 			});
@@ -8935,6 +9073,8 @@ export const playLearned = (
 			// coming. The shooter too, till the last of his way to his shot
 			// (USE_SHOT_LAST): that is the shot's (beat.ts, pullUp.ts), his spot
 			// the game's - kept to a pace there, he missed it.
+			const over = i === holder && x0 < HALF_COURT;
+			const farthest = over ? HALF_COURT : Infinity;
 			let usW = cfg.useW ?? USE_W;
 			let usOn = false;
 			let usA = 0;
@@ -9091,7 +9231,7 @@ export const playLearned = (
 						// may slow for the line.)
 						const now = Math.hypot(tx, ty);
 						const up = now > 0.05 ? Math.max(1, to / 4 / now) : 1;
-						if (offFloor(x0, y0, tx * up, ty * up)) {
+						if (offFloor(x0, y0, tx * up, ty * up, farthest)) {
 							usA = 0;
 						}
 						usOn = true;
@@ -9117,7 +9257,10 @@ export const playLearned = (
 								USE_IN_KEEP * inU[i]! +
 								Math.sqrt(1 - USE_IN_KEEP * USE_IN_KEEP) * inRng.normal();
 							const u = normalCdf(z);
-							const v = normalCdf(inU[i]!);
+							const { left, shoots } = hisLeft(t);
+							const v = normalCdf(
+								inU[i]! + inLeft(left, rimFrom(t, i), shoots),
+							);
 							const bi = cfg.useInBand ?? USE_IN_BAND;
 							uiA = wayAfter(tau, u, Math.max(0, v - bi));
 							uiB = wayAfter(tau, u, Math.min(1, v + bi));
@@ -9332,6 +9475,7 @@ export const playLearned = (
 							r,
 							far,
 							mate,
+							...hisLeft(t),
 						},
 						normalCdf(stepU),
 						normalCdf(stepRng.normal()),
@@ -9339,7 +9483,7 @@ export const playLearned = (
 					// (Out over a line he may not go: he stops for it.)
 					let sx = (b * ex - a * ey) / 10;
 					let sy = (b * ey + a * ex) / 10;
-					if (offFloor(x0, y0, sx, 0)) {
+					if (offFloor(x0, y0, sx, 0, farthest)) {
 						sx = 0;
 					}
 					if (offFloor(x0, y0, 0, sy)) {
@@ -9459,7 +9603,7 @@ export const playLearned = (
 			// turns as hard as he can: scoreAccel. The man with it is held
 			// harder, and near a line no farther than any of them.)
 			const has = i === holder;
-			const line = offFloor(x0, y0, tx, ty);
+			const line = offFloor(x0, y0, tx, ty, farthest);
 			const goW =
 				ballBy || (line && !has) || cfg.goOnW === 0
 					? 0
@@ -9617,6 +9761,7 @@ export const playLearned = (
 				uiY,
 				uiA,
 				uiB,
+				over,
 				stW,
 				stX,
 				stY,
@@ -9627,11 +9772,13 @@ export const playLearned = (
 				ofD,
 				ofW,
 				wpW:
-					run && t >= run.at && usOn
-						? (cfg.offWpW ?? OFF_WP_W)
-						: off[i] && setFor[i]! >= 0 && t >= setEnd[i]! && t < setTo[i]!
-							? (cfg.scrOffW ?? SCR_OFF_W)
-							: 1,
+					owW > 0
+						? owW
+						: run && t >= run.at && usOn
+							? (cfg.offWpW ?? OFF_WP_W)
+							: off[i] && setFor[i]! >= 0 && t >= setEnd[i]! && t < setTo[i]!
+								? (cfg.scrOffW ?? SCR_OFF_W)
+								: 1,
 				olO,
 				olD,
 				OL,
@@ -9674,15 +9821,19 @@ export const playLearned = (
 				wkW,
 				// (Not a man in a coverage: his place is there.)
 				wpN:
-					cvK < 0 && !wayOff && WPA[i]! <= t && t < WPD[i]!
-						? Math.min(AHEAD, WPD[i]! - t)
-						: 0,
+					owW > 0
+						? owN
+						: cvK < 0 && !wayOff && WPA[i]! <= t && t < WPD[i]!
+							? Math.min(AHEAD, WPD[i]! - t)
+							: 0,
 				wpLeft:
-					t < WPD[i]! ? (WPD[i]! - t - Math.min(AHEAD, WPD[i]! - t)) / 10 : 0,
+					owW === 0 && t < WPD[i]!
+						? (WPD[i]! - t - Math.min(AHEAD, WPD[i]! - t)) / 10
+						: 0,
 				wpPace,
-				wpAbout: holding ? HOLD_ABOUT : 0,
-				wpX: WPX[i]!,
-				wpY: WPY[i]!,
+				wpAbout: owW > 0 ? ROLL_NEAR : holding ? HOLD_ABOUT : 0,
+				wpX: owW > 0 ? owX : WPX[i]!,
+				wpY: owW > 0 ? owY : WPY[i]!,
 				kpN,
 				kpX,
 				kpY,

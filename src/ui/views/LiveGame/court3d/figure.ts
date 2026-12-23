@@ -1108,6 +1108,7 @@ const YELLS: Partial<Record<string, [number, number, number?]>> = {
 	dunk360: [0.4, 0.95],
 	block: [0.3, 0.85],
 	blockTwo: [0.3, 0.85],
+	chaseDown: [0.3, 0.9],
 	blockSwat: [0.3, 0.85],
 	flex: [0.05, 0.95],
 	fistPump: [0.05, 0.95],

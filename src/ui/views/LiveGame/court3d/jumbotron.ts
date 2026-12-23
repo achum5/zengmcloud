@@ -1449,6 +1449,7 @@ export const boardPicture = (
 	switch (name) {
 		case "mainLong":
 		case "mainEnd":
+		case "inner":
 		case "wrap": {
 			const scored = screen === "name" && !alt && !!live?.score;
 			return {
@@ -1572,6 +1573,34 @@ export const boardPicture = (
 				},
 			};
 		}
+		case "crest":
+		case "crestWide":
+		case "crestTall": {
+			// The home team's logo alone, on black (Atlanta's).
+			const at = j.teams.host ?? j.teams.home;
+			return {
+				key: `crest|${!!logo}|${at?.abbrev ?? ""}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#08090b";
+					ctx.fillRect(0, 0, w, h);
+					if (logo) {
+						drawLogo(ctx, logo, w / 2, h / 2, Math.min(w, h) * 0.82);
+					} else {
+						const ink = luminance(home.main) < 0.16 ? home.accent : home.vivid;
+						fitText(
+							ctx,
+							(at?.abbrev ?? "").toUpperCase(),
+							w / 2,
+							h / 2,
+							h * 0.6,
+							w * 0.8,
+							ink,
+							{ face: home.face },
+						);
+					}
+				},
+			};
+		}
 		case "ball":
 			// (A quarter of the ball in the middle of it.)
 			return {
@@ -1590,6 +1619,7 @@ export const boardPicture = (
 				paint: (ctx, w, h) =>
 					paintMainOn(ctx, w, h, "name", true, j.teams, undefined),
 			};
+		case "door":
 		case "lower":
 			// What the ribbon boards show, laid out to the ring's own length.
 			return {

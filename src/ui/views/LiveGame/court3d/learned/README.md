@@ -177,13 +177,25 @@ one. `settings.meetW` 0 turns it off.
 who sees the ball driven in, is as much nearer the spot beside the rim on his
 side 0.4 s on as NBA mates in his place were: by how far his man is from the
 ball, how far in the drive is, how far out he is and how fast he is going in,
-at his own draw among them - and keeps the room off the ball they kept
-(`inRoom`; `mateRoom.ts` is every mate's, and keeps him out). He looks
+at his own draw among them - in a straight line (`IN_ACROSS`), and no nearer
+the ball than most of them came (`inRoom`, `IN_LOW`; `mateRoom.ts` is every
+mate's, and keeps him out). He looks
 again the moment it happens, and once his man has left him goes in over where
-the plan had him. Not the man the ball is going to, one with a screen to set
-or a run to make, or the shooter near his shot. Fitted on 75 SportVU games.
+the plan had him. So does a screener
+off his screen as the ball is driven in. Not the man the ball is going to, one
+with a screen to set or a run to make, or the shooter near his shot. Fitted on
+75 SportVU games.
 `settings.behindW` 0 turns it off. After the shot, `../glass.ts` (jumpers)
-and `../glassClose.ts` (shots let go inside 10 ft) take over.
+and `../glassClose.ts` (shots let go inside 10 ft) take over. They go by the
+clock of the release while men are on their way in, by the rim's once they turn
+to go (`GLASS_SLIP`): a man runs in the same however long the ball is up there.
+
+**Off his screen** (`screenWay.ts`, `OFF HIS SCREEN` in `engine.ts`). From just
+before he is off a ball screen till 2 s after he set it the screener is, every
+0.4 s, as far on his way to the place drawn for him as NBA screeners who stayed
+as long and went as far: on the move before he is off it, quickest half way.
+Fitted on 60 SportVU games, 21 more held out. `settings.scrWayW` 0 turns it
+off.
 
 **Round the rim as the ball comes** (`roundRim.ts`, `ROUND THE RIM AS THE BALL
 COMES` in `engine.ts`). The other half of where a mate off the ball is: how far
@@ -252,6 +264,14 @@ changing as he is, he may turn as far as that asks (`goOn.ts` held him to the wa
 he had been going, and a hard cut died in the brake), and the nearest move he
 knows is put right to it. Hard cuts across his man, 3 ft/s each way: 1.7 -> 5.3 a
 minute, NBA men 5.3. `settings.stepW` 0 turns it off.
+How far in he goes with it goes by how long he still has it, as the ball plan
+or his shot has it (`STEP_LEFT`; off a set screen `USE_IN_LEFT` in
+`screenUse.ts`): NBA men stayed out with it till they were about to let it go.
+Far out he strays less from the likeliest (`STRAY`), and once over half court
+he does not go back over it (`HALF_COURT` in `goOn.ts`).
+On 2,102 of their own trips played on, a man 3 s into a hold is 28.3 ft out
+(24.8 before; theirs 29.5), and 66 ball screens come per 100 trips (71; theirs
+64), 10.5 per 100 s of the ball held outside 12 ft (11.5; theirs 10.4).
 
 **The look to him** (`offLook.ts`, `lookOff` in `engine.ts`). Who has it next
 is planned at the holder's catch. As a mate comes off a screen away from the

@@ -176,6 +176,7 @@ const NO_MATTER = new Set<string>([
 	"contestFace",
 	"block",
 	"blockTwo",
+	"chaseDown",
 	"blockSwat",
 	"closeout",
 	"hips",

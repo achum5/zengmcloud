@@ -33,6 +33,8 @@ const him = (...went: [number, number][]): HandlerStep => ({
 	r: 26,
 	far: 4,
 	mate: 20,
+	left: 2,
+	shoots: false,
 });
 
 test("a man who brakes across his man comes back the other way", () => {
@@ -64,6 +66,42 @@ test("a man at a stand mostly stays there; his draw says how far", () => {
 		const [across, into] = stepTo(hard, 0.5, v);
 		expect(Math.abs(Math.atan2(across, into))).toBeLessThan(0.5);
 	}
+});
+
+test("with it a while yet he stays out; about to shoot it he goes in", () => {
+	const jog = him([0, 3], [0, 3], [0, 3], [0, 3]);
+	const into = (p: Partial<HandlerStep>) =>
+		likeliestStep({ ...jog, ...p }).into;
+	for (const shoots of [false, true]) {
+		for (const r of [14, 20, 26]) {
+			expect(into({ r, shoots, left: 6 })).toBeLessThan(
+				into({ r, shoots, left: 1.4 }),
+			);
+		}
+	}
+	expect(into({ r: 22, left: 1.7, shoots: true })).toBeGreaterThan(
+		into({ r: 22, left: 1.7 }),
+	);
+	// (No jump between one row and the next, nor past the last.)
+	expect(into({ left: 3.499 })).toBeCloseTo(into({ left: 3.501 }), 1);
+	expect(into({ left: 60 })).toBeCloseTo(into({ left: 8 }), 6);
+});
+
+test("bringing it up he walks it steadily, by the rim he does not", () => {
+	const jog = him([0, 4], [0, 4], [0, 4], [0, 4]);
+	const strays = (r: number) => {
+		const p = { ...jog, r };
+		const likely = likeliestStep(p).into;
+		let sum = 0;
+		for (let u = 0.05; u < 1; u += 0.1) {
+			for (let v = 0.05; v < 1; v += 0.1) {
+				sum += Math.abs(stepTo(p, u, v)[1] - likely);
+			}
+		}
+		return sum;
+	};
+	expect(strays(39)).toBeLessThan(0.7 * strays(24));
+	expect(strays(30)).toBeLessThan(strays(24));
 });
 
 test("played, he cuts hard one way and back the other", () => {

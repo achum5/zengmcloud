@@ -104,6 +104,35 @@ describe("3D officials", () => {
 		assert.isBelow(through / frames, 0.0025);
 	}, 240_000);
 
+	test("his feet are under him: all through a quarter, and wherever the game is jumped to", () => {
+		const refs = refsOf("a");
+		const under = (tl: CourtTimeline, t: number) => {
+			for (const st of crewAt(tl, t, refs).states) {
+				for (const f of st.feet ?? []) {
+					assert.isBelow(
+						Math.hypot(f.x - st.x, f.y - st.y),
+						4.2,
+						`${st.pid} at ${t}`,
+					);
+				}
+			}
+		};
+		const tl = game("a");
+		for (let t = 0; t < 400_000; t += 100) {
+			under(tl, t);
+		}
+		// (Ahead a little, a lot, and back - on a game nobody has watched any
+		// of.)
+		const fresh = compile("a").tl;
+		let t = 0;
+		for (const by of [55, 35, 80, -60, 45, 130, -200, 58, 30, 41, 90, -20]) {
+			t += by * 1000;
+			for (let k = 0; k < 20; k++) {
+				under(fresh, t + k * 50);
+			}
+		}
+	}, 240_000);
+
 	test("the lead and the trail trade ends as the ball does, none of them the length of the floor twice", () => {
 		const tl = game("b");
 		let trades = 0;

@@ -103,6 +103,7 @@ import {
 	type StepKind,
 	stepsPerSecond,
 } from "./possession/gait.ts";
+import { ownDraw, ownTime } from "./ownTime.ts";
 import { type Look as OwnLook, packageOf } from "./possession/packages.ts";
 import {
 	freshStart,
@@ -229,6 +230,9 @@ import {
 import { libraryNow } from "./moves/load.ts";
 import {
 	type Film,
+	BLOCK,
+	DUNK,
+	LOB,
 	finishFor,
 	finishesNow,
 	filmTurnAt,
@@ -266,9 +270,14 @@ import {
 	playPiece,
 } from "./moves/pieces.ts";
 import {
+	driveBend,
+	driveSwing,
+	drives,
 	leanGoing,
+	leansOf,
 	leanStopping,
 	lowGoing,
+	lowSetting,
 	WEIGHT_FROM,
 	WEIGHT_TILL,
 	WEIGHTS,
@@ -742,6 +751,25 @@ export { DOWN };
 export const offenseAt = (tl: CourtTimeline, t: number): Side => {
 	const i = lastFirst(tl.poss, t);
 	return i >= 0 ? tl.poss[i]![1] : 1;
+};
+
+// Whose ball it is as one man has it: when it changes hands, nobody is of
+// the other mind the instant it does - one is quick to see it, the next a
+// beat behind (see ownTime.ts) - so ten men never go from the one way of
+// standing, and looking, to the other in the same frame.
+const SEES_TURN = [60, 520] as const;
+const sideAt = (tl: CourtTimeline, tr: Track, t: number): Side => {
+	const i = lastFirst(tl.poss, t);
+	if (i < 1) {
+		return offenseAt(tl, t);
+	}
+	const [at, side] = tl.poss[i]!;
+	const was = tl.poss[i - 1]![1];
+	return was !== side &&
+		t < at + SEES_TURN[1] &&
+		t < at + ownTime(tr.pid, at, ...SEES_TURN)
+		? was
+		: side;
 };
 
 // A jump ball not yet tipped: nobody's ball.
@@ -2626,7 +2654,8 @@ const huddleSat = (tl: CourtTimeline, pid: number, act: Act, t: number) => {
 	);
 };
 
-// A FINISH AT THE RIM FROM FILM (see moves/finish.ts): a filmed one that
+// A FINISH AT THE RIM FROM FILM (see moves/finish.ts) - or a man run down
+// from behind for a block (see chaseDown.ts): a filmed one that
 // goes its way, laid over his move - off the floor, the ball let go (thrown
 // down), his hands off the rim after hanging on it, and down again as it
 // has him - for how he comes in to it; or none, its own keys. Laid over his
@@ -2647,7 +2676,10 @@ const filmable = (act: Act): boolean =>
 	(act.jump !== undefined &&
 		act.lobbed === undefined &&
 		LAYUPS.has(act.anim)) ||
-	(act.rim !== undefined && act.zKeys !== undefined);
+	(act.rim !== undefined && act.zKeys !== undefined) ||
+	act.anim === "chaseDown";
+// (Thrown straight down in both hands.)
+const LOB_DUNKS = new Set<AnimName>(["dunk", "dunkKnee"]);
 const filmedKeys = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -2674,12 +2706,17 @@ const filmedKeys = (
 		// (Let go as the ball leaves his hand - up out of it to the rim, or
 		// thrown down through it.)
 		let release: number | undefined;
+		// (Off a lob, in both hands: the ball on its way to him as he goes up.)
+		let lob = false;
 		for (
 			let i = ballIndexAt(tl, tOff);
 			i < tl.ball.length && tl.ball[i]!.t0 < act.t1;
 			i++
 		) {
 			const s = tl.ball[i]!;
+			if (s.kind === "fly" && "pid" in s.to && s.to.pid === tr.pid) {
+				lob = dunk && s.t1 > tOff + 60 && LOB_DUNKS.has(anim);
+			}
 			if (s.kind === "fly" && "pid" in s.from && s.from.pid === tr.pid) {
 				release = (s.t0 - act.t0) / ms;
 				break;
@@ -2714,7 +2751,13 @@ const filmedKeys = (
 						Math.hypot(then.x - was.x, then.y - was.y) /
 							(FINISH_PACE_MS / 1000),
 						hash01(tr.pid + 0.25, act.t0 / 1000),
-						dunk,
+						lob
+							? LOB
+							: dunk
+								? DUNK
+								: act.anim === "chaseDown"
+									? BLOCK
+									: undefined,
 					)
 				: undefined;
 	}
@@ -3190,6 +3233,8 @@ const FINISH_FACING = new Set<AnimName>([
 	"layupClutch",
 	"floater",
 	"floaterKick",
+	// (Or running a man down from behind for it: carried on by.)
+	"chaseDown",
 ] as AnimName[]);
 // THROWING IT: HOW HIS HIPS FACE. One facing for the whole of a pass -
 // turning to it before it goes (PASS_TURN), throwing it, on till it is done -
@@ -3603,7 +3648,7 @@ const watchYaw = (
 	if (seg?.kind === "hold" && seg.pid === tr.pid) {
 		return angleTo(here, { x: rx, y: 25 }, fallback);
 	}
-	if (offenseAt(tl, t) === tr.team) {
+	if (sideAt(tl, tr, t) === tr.team) {
 		// (The way to the ball and the way to the rim, each a unit long -
 		// as numbers, nothing made: asked of every man every beat.)
 		const ax = ball.x - here.x;
@@ -3710,6 +3755,15 @@ const angledOff = (
 // round as they went, had 32 / 59 / 9 and 38 / 59 / 4, defense 28 / 38 / 33
 // and 29 / 60 / 12.
 const WATCH_DT = 250;
+// (And how far on he looks to where he is off to, ms - all of the way he will
+// be going by then, if he will be going so much quicker, feet a second.)
+const WATCH_AHEAD = 300;
+const WATCH_GOES = 3;
+// (Setting off: all of it slower than the first of these, none quicker than
+// the second.)
+const WATCH_GOING = [11, 15] as const;
+// (And so much less of him held round to the ball while he pushes off.)
+const WATCH_LESS = 0.6;
 const WATCH_MOST: [number, number][] = [
 	[1, Math.PI],
 	[2.5, 90 * DEG],
@@ -3744,6 +3798,15 @@ const WATCH_BACK_UNDER = { offense: 3.5, defense: 6.5, dribbler: 6 };
 // turned back round to the front and round again as it wavers about the
 // line.)
 const WATCH_BACK_KEEP = [20, 0.75] as const;
+// (HIS OWN SHOT UP. Off from where he came down, an NBA shooter backs away
+// square to the rim with his eyes on it till it is in or somebody has it,
+// and only then turns and goes: backward, any way more than WATCH_SHOT_BACK
+// round from it, to as quick as a defender's backpedal and a little over -
+// quicker, he has turned and run already. Kept watching this long, ms, after
+// it is settled: he sees it before he turns.)
+const WATCH_SHOT_BACK = 115 * DEG;
+const WATCH_SHOT_UNDER = 7.5;
+const WATCH_SHOT_AFTER = 350;
 const alongPts = (pts: [number, number][], v: number): number => {
 	if (v <= pts[0]![0]) {
 		return pts[0]![1];
@@ -3785,7 +3848,7 @@ const TRIP_DT = 600;
 const TRIP_FT = [1.5, 3] as const;
 // (How much of his watching a man going somewhere at t still does, 0 to 1.)
 const watchLeft = (tl: CourtTimeline, tr: Track, t: number): number => {
-	if (stoppageAt(tl, t) === undefined) {
+	if (hisStoppageAt(tl, tr.pid, t) === undefined) {
 		return 1;
 	}
 	const ft =
@@ -3827,7 +3890,7 @@ const strollPace = (tr: Track, from: number): number => {
 	return of > 0 ? go / of : 0;
 };
 const strollWorked = (tl: CourtTimeline, tr: Track, t: number): number => {
-	const s = stoppageAt(tl, t);
+	const s = hisStoppageAt(tl, tr.pid, t);
 	if (!s) {
 		return 0;
 	}
@@ -3861,7 +3924,7 @@ const strollOnBeat = (
 	return w;
 };
 const strollAt = (tl: CourtTimeline, tr: Track, t: number): number => {
-	if (!stoppageAt(tl, t)) {
+	if (!hisStoppageAt(tl, tr.pid, t)) {
 		return 0;
 	}
 	let kept = strollKept.get(tr);
@@ -3878,6 +3941,28 @@ const onHisDribble = (tl: CourtTimeline, pid: number, t: number): boolean => {
 	const s = tl.ball[ballIndexAt(tl, t)];
 	return s?.kind === "hold" && s.pid === pid && s.style !== "hold";
 };
+// (Whether a shot of his is still up at t, or was a moment ago.)
+const ownShotUp = (tl: CourtTimeline, pid: number, t: number): boolean => {
+	const i = ballIndexAt(tl, t);
+	for (let k = i; k >= 0; k--) {
+		const s = tl.ball[k]!;
+		if (s.kind === "hold") {
+			// (In somebody's hands no longer than it takes him to see it.)
+			if (t - s.t0 > WATCH_SHOT_AFTER) {
+				return false;
+			}
+		} else if (s.kind === "fly" && "pid" in s.from) {
+			return (
+				s.from.pid === pid &&
+				!s.dead &&
+				!("pid" in s.to) &&
+				s.to.z >= 6 &&
+				(t < s.t1 + WATCH_SHOT_AFTER || !droppedIn(tl, k))
+			);
+		}
+	}
+	return false;
+};
 const watching = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -3893,19 +3978,46 @@ const watching = (
 	if (left <= 0) {
 		return heading;
 	}
-	const v = watchPace(tl, tr, t);
-	const most = alongPts(WATCH_MOST, v) * left;
+	// ABOUT TO GO, HE TURNS TO GO. A man setting off isn't still side on to
+	// his way when he is up to a run, his eyes on the ball: his hips open to
+	// where he is off to as he loads for it (NBA men on film 71 degrees off it
+	// 800 ms before they pass 5 feet a second, 50 with 200 to go, 27 as they
+	// pass it - ours 53). So he faces what he would at the pace he will have
+	// WATCH_AHEAD on, if that is quicker, and by the way he will be going.
+	const now = watchPace(tl, tr, t);
+	let v = now;
+	let off = 0;
+	if (now < WATCH_GOING[1]) {
+		const from = readFrom(tl, t, WATCH_DT) + WATCH_DT;
+		whereAt(tr, from);
+		const ax = wX;
+		const ay = wY;
+		whereAt(tr, from + 2 * WATCH_AHEAD);
+		const soon = Math.hypot(wX - ax, wY - ay) / ((2 * WATCH_AHEAD) / 1000);
+		if (soon > now && soon < TIP_JUMP) {
+			// (Less and less of it as he is up to a run already.)
+			const w =
+				1 -
+				smooth01((now - WATCH_GOING[0]) / (WATCH_GOING[1] - WATCH_GOING[0]));
+			v = now + (soon - now) * w;
+			off = smooth01((soon - now) / WATCH_GOES) * w;
+			heading += wrapAngle(Math.atan2(wY - ay, wX - ax) - heading) * off;
+		}
+	}
+	const most = alongPts(WATCH_MOST, v) * left * (1 - WATCH_LESS * off);
 	const d = wrapAngle(watchYaw(tl, tr, t, here, mv, fallback) - heading) * left;
 	const a = Math.abs(d);
-	const back = most + LOOK_MOST * DEG;
-	const under =
-		WATCH_BACK_UNDER[
-			offenseAt(tl, t) !== tr.team
-				? "defense"
-				: onHisDribble(tl, tr.pid, t)
-					? "dribbler"
-					: "offense"
-		];
+	const shot = ownShotUp(tl, tr.pid, t);
+	const back = shot ? WATCH_SHOT_BACK : most + LOOK_MOST * DEG;
+	const under = shot
+		? WATCH_SHOT_UNDER
+		: WATCH_BACK_UNDER[
+				sideAt(tl, tr, t) !== tr.team
+					? "defense"
+					: onHisDribble(tl, tr.pid, t)
+						? "dribbler"
+						: "offense"
+			];
 	if (a > back && v < under) {
 		return heading + d;
 	}
@@ -3920,7 +4032,7 @@ const watching = (
 			return heading + d;
 		}
 	}
-	const share = alongPts(WATCH_SHARE, v) * a;
+	const share = alongPts(WATCH_SHARE, v) * a * (1 - WATCH_LESS * off);
 	const want =
 		share +
 		Math.max(0, a - LOOK_MOST * DEG - share) *
@@ -4227,7 +4339,7 @@ const rushed = (
 // a peak of about 150 a second, and is rarely undone a moment later.)
 const CALM_TURN = 0.4;
 const calm = (tl: CourtTimeline, tr: Track, k: number): boolean => {
-	if (offenseAt(tl, k) !== tr.team) {
+	if (sideAt(tl, tr, k) !== tr.team) {
 		return false;
 	}
 	whereAt(tr, k);
@@ -5643,16 +5755,47 @@ export const deadSpansOf = (tl: CourtTimeline): Stoppage[] => {
 	deadSpans.set(tl, merged);
 	return merged;
 };
-// The stoppage he may stand easy in at t, if any.
-const stoppageAt = (tl: CourtTimeline, t: number): Stoppage | undefined => {
-	const list = deadSpansOf(tl);
+// The stoppage it is at t, if any, a moment into it.
+const stoppageAt = (tl: CourtTimeline, t: number): Stoppage | undefined =>
+	inStoppage(deadSpansOf(tl), t);
+const inStoppage = (list: Stoppage[], t: number): Stoppage | undefined => {
 	const s = list[lastFirst(list, t)];
 	return s && t >= s[0] + DEAD_LAG && (t < s[1] - s[2] || s[2] === FOR_GOOD)
 		? s
 		: undefined;
 };
-// The same for one man: through a stoppage - or warming up (see pregame.ts),
-// nobody on him, all the time the ball is somebody else's, till it is about
+// The one HE may stand easy in: each man takes the whistle in, and gets back
+// down ready for the ball, in his own time (see ownTime.ts) - one stood up
+// at once, the next still down in it a second on - DEAD_LAG and the lead
+// about what it comes to over all of them. (Worked out once a man, with the
+// stoppages.)
+const STANDS_UP = [200, 1500] as const;
+const hisStops = new WeakMap<Stoppage[], Map<number, Stoppage[]>>();
+const hisStoppageAt = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): Stoppage | undefined => {
+	const all = deadSpansOf(tl);
+	let men = hisStops.get(all);
+	if (!men) {
+		men = new Map();
+		hisStops.set(all, men);
+	}
+	let his = men.get(pid);
+	if (!his) {
+		his = all.map(([t0, t1, lead]): Stoppage => [
+			t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
+			t1,
+			lead === FOR_GOOD
+				? FOR_GOOD
+				: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
+		]);
+		men.set(pid, his);
+	}
+	return inStoppage(his, t);
+};
+// The same warming up, too (see pregame.ts): nobody on him, all the time the ball is somebody else's, till it is about
 // to come to him: his knees bent, his hands up for it, so long before it is
 // thrown (ms).
 const WARM_READY = 650;
@@ -5663,7 +5806,7 @@ const easeAt = (
 	t: number,
 ): Stoppage | undefined => {
 	if (!tl.warmup) {
-		return stoppageAt(tl, t);
+		return hisStoppageAt(tl, pid, t);
 	}
 	for (let i = Math.max(0, ballIndexAt(tl, t)); i < tl.ball.length; i++) {
 		const s = tl.ball[i]!;
@@ -5711,9 +5854,21 @@ const tirednessAt = (tl: CourtTimeline, tr: Track, t: number): number => {
 };
 // Stood easy through a stoppage, now and then hands on his hips, or bent
 // over with them on his knees (getting his breath) - the longer he has been
-// out there, the more of it, and the more bent over - which, and when, from
-// who he is and when he stopped, as off the ball.
-const STOPPED_EVERY = 4200;
+// out there, the more of it, and the more bent over. One thing after
+// another, each for as long as he feels like it, from when he himself came
+// to a stop: what, and how long, from who he is and when that was - so of
+// several men stood waiting on one thing (along the lane, for the ball in)
+// no two do as much as start or finish together.
+const STOPPED_REST = [250, 2600] as const;
+const STOPPED_LEAST = 1300;
+const STOPPED_MS = {
+	hips: [1800, 8500],
+	crouch: [1700, 6500],
+	brief: [2000, 3000],
+} satisfies Record<string, [number, number]> as Record<
+	"hips" | "crouch" | "brief",
+	[number, number]
+>;
 const stoppedLife = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -5728,41 +5883,46 @@ const stoppedLife = (
 		since = Math.max(since, tr.acts[k]!.t1);
 	}
 	until = Math.min(until, tr.acts[ai + 1]?.t0 ?? Infinity);
-	const k = Math.floor((t - since - 400) / STOPPED_EVERY);
-	if (k < 0) {
-		return undefined;
-	}
-	const tired = tirednessAt(tl, tr, t);
-	const h = hash01(tr.pid + 0.5, since / 1000 + k);
-	if (h < 0.55 - 0.45 * tired) {
-		return undefined;
-	}
-	const bent = hash01(tr.pid + 2.5, since / 1000 + k) < 0.2 + 0.45 * tired;
-	// (Up, not tired: now and then stretching it out, or shaking his arms
-	// loose, instead of his hands on his hips.)
-	const loose = bent ? 1 : hash01(tr.pid + 3.5, since / 1000 + k) / (1 - tired);
-	const anim: AnimName = bent
-		? "crouch"
-		: loose < 0.16
-			? "stretch"
-			: loose < 0.3
-				? "shakeOut"
-				: loose < 0.38
-					? "shortsTug"
-					: loose < 0.45
-						? "soleWipe"
-						: "hips";
-	const dur = (bent ? 1900 : 2600) + 1000 * tired + 800 * (h - 0.5);
-	const start =
-		since +
-		400 +
-		k * STOPPED_EVERY +
-		hash01(tr.pid + 1.5, since / 1000 + k) *
-			Math.max(0, STOPPED_EVERY - dur - 300);
+	const tired = tirednessAt(tl, tr, since);
 	// (Done with, and stood up out of it, before he next moves.)
-	return t < start || t >= start + dur || start + dur > until - STOOD_MS - 100
-		? undefined
-		: anim;
+	const by = until - STOOD_MS - 100;
+	let at = since;
+	let last: AnimName | undefined;
+	for (let k = 0; ; k += 10) {
+		at += ownTime(tr.pid, since, ...STOPPED_REST, k);
+		if (t < at || by - at < STOPPED_LEAST) {
+			return undefined;
+		}
+		const does = ownDraw(tr.pid, since, k) < 0.6 + 0.4 * tired;
+		const bent = ownDraw(tr.pid, since, k + 1) < 0.2 + 0.45 * tired;
+		// (Up, not tired: now and then stretching it out, or shaking his arms
+		// loose, instead of his hands on his hips.)
+		const loose = bent ? 1 : ownDraw(tr.pid, since, k + 2) / (1 - tired);
+		// (None of those twice running.)
+		const one: AnimName = bent
+			? "crouch"
+			: loose < 0.16
+				? "stretch"
+				: loose < 0.3
+					? "shakeOut"
+					: loose < 0.38
+						? "shortsTug"
+						: loose < 0.45
+							? "soleWipe"
+							: "hips";
+		const anim: AnimName = one === last && !bent ? "hips" : one;
+		last = does ? anim : last;
+		const ms = ownTime(
+			tr.pid,
+			since,
+			...STOPPED_MS[anim === "hips" || anim === "crouch" ? anim : "brief"],
+			k + 1,
+		);
+		at = Math.min(at + ms, by);
+		if (t < at) {
+			return does ? anim : undefined;
+		}
+	}
 };
 
 // The hand the ball is in, with whoever has it at t: on its way down, the
@@ -7787,13 +7947,21 @@ const doingNow = (
 		if (move) {
 			anim = moveWith(moveAnim(move.move, move.from), pid);
 		} else if (seg && seg.kind === "hold" && seg.pid === pid) {
+			// (With the ball himself - at the line, say - it is dead till he
+			// makes it live.)
 			anim =
 				seg.style === "hold"
-					? heldStance(tl, tr, t, here, (!!stop && !tl.warmup) || !!jump)
+					? heldStance(
+							tl,
+							tr,
+							t,
+							here,
+							(!tl.warmup && stoppageAt(tl, t) !== undefined) || !!jump,
+						)
 					: "dribbleIdle";
 		} else if (stop) {
 			anim = stoppedLife(tl, tr, t, stop) ?? "easy";
-		} else if (jump || offenseAt(tl, t) === tr.team) {
+		} else if (jump || sideAt(tl, tr, t) === tr.team) {
 			anim = "ready";
 		} else {
 			// Up on the man with the ball, or set in his stance off it.
@@ -8294,6 +8462,7 @@ const ARMS_UP = new Set<AnimName>([
 	"contestFace",
 	"block",
 	"blockTwo",
+	"chaseDown",
 	"blockSwat",
 	"tipShot",
 	"tip",
@@ -8464,6 +8633,7 @@ const throwsUp = (from: AnimName, to: AnimName): boolean =>
 const MEETS = new Set<AnimName>([
 	"block",
 	"blockTwo",
+	"chaseDown",
 	"blockSwat",
 	"tipShot",
 	"tip",
@@ -11291,8 +11461,9 @@ const bearPace = (i: number, j: number): [number, number] => {
 // HIS WEIGHT ON HIS STEPS at `t` (see moves/weight.ts): how much higher his
 // hips ride for it, how far on it has him (x, y) - feet, a man with legs LEG
 // long - how hard he is getting going (x, y - ft/s a second), at what pace,
-// and how hard he is pulling up.
-const WEIGHS = new Float64Array(7);
+// how hard he is pulling up, and from what pace, and how much of his pace he
+// is only now getting.
+const WEIGHS = new Float64Array(9);
 const weighsOn = (
 	who: Goer,
 	feet: readonly [readonly FootStep[], readonly FootStep[]],
@@ -11308,19 +11479,35 @@ const weighsOn = (
 	const [cx, cy] = [came[0], came[1]];
 	const goes = bearPace(mid, BEAR_SPOTS - 1);
 	const s = (BEAR_SPOT * mid * 2) / 1000;
+	const ax = (goes[0] - cx) / s;
+	const ay = (goes[1] - cy) / s;
 	const ux = (cx + goes[0]) / 2;
 	const uy = (cy + goes[1]) / 2;
 	const pace = Math.hypot(ux, uy);
-	WEIGHS[5] = pace;
-	if (pace > 0) {
-		const ax = (goes[0] - cx) / s;
-		const ay = (goes[1] - cy) / s;
-		const along = (ax * ux + ay * uy) / pace;
-		WEIGHS[0] = lowGoing(pace, along, (ax * uy - ay * ux) / pace);
-		WEIGHS[3] = (ux * Math.max(0, along)) / pace;
-		WEIGHS[4] = (uy * Math.max(0, along)) / pace;
-		WEIGHS[6] = Math.max(0, -along);
+	const on = Math.hypot(goes[0], goes[1]);
+	const off = Math.hypot(cx, cy);
+	// (Getting going, by the way he is off to and how fast he will be; pulling
+	// up, by the way he came - a man setting off from a stand, or back the way
+	// he came, is pushing as hard before he has any pace at all.)
+	const go = on > 0 ? Math.max(0, ax * goes[0] + ay * goes[1]) / on : 0;
+	WEIGHS[5] = on;
+	WEIGHS[7] = off;
+	if (on > 0) {
+		WEIGHS[3] = (goes[0] * go) / on;
+		WEIGHS[4] = (goes[1] * go) / on;
+		// (How much of that is new to him.)
+		WEIGHS[8] = Math.max(
+			0,
+			Math.min(1, 1 - (cx * goes[0] + cy * goes[1]) / (on * on)),
+		);
 	}
+	if (off > 0) {
+		WEIGHS[6] = Math.max(0, -(ax * cx + ay * cy)) / off;
+	}
+	WEIGHS[0] =
+		lowGoing(Math.max(on, off), go, pace > 0 ? (ax * uy - ay * ux) / pace : 0) +
+		lowSetting(on, go, WEIGHS[8]!);
+
 	const his = weighedOf(who);
 	for (const steps of feet) {
 		for (let i = lastT0(steps, t - WEIGHT_FROM); i >= 0; i--) {
@@ -11531,13 +11718,30 @@ export const goingAs = (
 		// (His weight on it - see weighsOn - and no further than men go for it.)
 		const { lean, hips } = SAYS_AT;
 		const over = says[lean]!;
+		const push = Math.hypot(WEIGHS[3]!, WEIGHS[4]!);
 		says[lean] = asMenGo(
 			lean,
 			over +
-				leanGoing(WEIGHS[5]!, WEIGHS[3]! * c + WEIGHS[4]! * s, over) +
-				leanStopping(WEIGHS[5]!, WEIGHS[6]!, over),
+				leanGoing(
+					WEIGHS[5]!,
+					leansOf(WEIGHS[3]! * c + WEIGHS[4]! * s, push),
+					over,
+					WEIGHS[8]!,
+				) +
+				leanStopping(WEIGHS[7]!, WEIGHS[6]!, over),
 		);
 		says[hips] = asMenGo(hips, says[hips]! + WEIGHS[0]!);
+		const drive = drives(WEIGHS[5]!, push);
+		if (drive > 0) {
+			const { shN, shF, elN, elF } = SAYS_AT;
+			const sh = driveSwing(says[shN]!, says[shF]!, drive);
+			const el = driveSwing(says[elN]!, says[elF]!, drive);
+			const up = driveBend(drive, WEIGHS[8]!);
+			says[shN] = says[shN]! + sh;
+			says[shF] = says[shF]! - sh;
+			says[elN] = says[elN]! + el + up;
+			says[elF] = says[elF]! - el + up;
+		}
 		if (on > 0) {
 			onTheBall(says, on);
 			if (does) {
@@ -19250,6 +19454,7 @@ export const handWorld = (
 	if (
 		(st.anim === "block" ||
 			st.anim === "blockTwo" ||
+			st.anim === "chaseDown" ||
 			st.anim === "blockSwat") &&
 		which === (st.mirror ? "far" : "near")
 	) {

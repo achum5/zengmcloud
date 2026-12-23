@@ -16,6 +16,51 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1933,
+		date: "2026-12-23",
+		text: "3D games: Atlanta plays in its own arena now, the real building part by part: black seats all the way round, the floor club sunk between the stands behind one basket, a lounge along one side and two floors of lit suites under a wooden canopy on the other, tall screens in the far corners and wide ones over the near ones, and one giant scoreboard screen that wraps all the way round. With the real Team Info file the arena's real name stands on top of it in lights, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1932,
+		date: "2026-12-23",
+		text: "3D games: chase-down blocks. On some fast breaks that end in a block, a defender sprints the ball handler down from behind, takes off on one foot and swats the shot at the rim. Alley-oops look more real too: the lob is caught at different points of the jump, and about half are caught and thrown down with both hands.",
+	},
+	{
+		n: 1931,
+		date: "2026-12-23",
+		text: "3D games: when a player drives, a teammate cuts to the rim behind him more often, the way NBA players do. Big men roll to the basket on time after a screen, cutters run straight at the rim without slowing down, and men on their way in keep going once the shot is up instead of braking or turning back.",
+	},
+	{
+		n: 1930,
+		date: "2026-12-23",
+		text: "3D games: jump shooters move like NBA shooters after they land. They used to stand on the spot for a moment and then drift off sideways. Now most of them back away right away, square to the rim with their eyes on the ball, some step in after their miss, and they turn and run once it is in or somebody has it. Where each one goes comes from what real NBA shooters did from the same spot.",
+	},
+	{
+		n: 1929,
+		date: "2026-12-23",
+		text: "3D games: players explode into their first steps. Before a player takes off he sets one foot behind him, gets low and leans the way he's going, then drives off that foot with his arms pumping, matched to real NBA game film. Before, he just stepped off nearly upright, often still turned sideways.",
+	},
+	{
+		n: 1928,
+		date: "2026-12-23",
+		text: "3D games: you can hear the players now. They shout out screens and switches and call for the ball as they signal for it, coaches yell from the sideline, and the bench gets up and yells at a dunk, a block or a big three. The net, the rim and dunks have new recordings too, and the sound takes up less memory on phones.",
+	},
+	{
+		n: 1927,
+		date: "2026-12-23",
+		text: "3D games: referees no longer drop into a split on the floor for a moment. It happened now and then as they ran up the floor, and after jumping ahead in a game.",
+	},
+	{
+		n: 1926,
+		date: "2026-12-23",
+		text: "3D games: players no longer move together like a drill team when play stops. At free throws, whistles, made baskets, breaks and the final buzzer, each man reacts in his own time and does his own thing: one has his hands on his hips, one bends over to catch his breath, one just stands there.",
+	},
+	{
+		n: 1925,
+		date: "2026-12-23",
+		text: "3D games: the player with the ball stays out top while he has it, the way NBA players do, instead of drifting in toward the rim. So screens for him are set up top where they belong, and he doesn't take the ball back over half court any more.",
+	},
+	{
 		n: 1924,
 		date: "2026-12-23",
 		text: "3D games on phones: the stands are full of real people now. They used to be rows of round heads with no faces or arms until a phone had room for more, and now everybody sits, claps, stands up and waves from the first second. They are easier on the phone too, and games start smoother when a hurt player is on the bench in his own clothes. Highlight clips get the same crowd on every device.",

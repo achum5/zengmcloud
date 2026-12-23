@@ -13,7 +13,7 @@ import {
 const NAMES: [string, string][] = [
 	[
 		"Floor",
-		"dribble, floor, squeak, catch, swish, rim, glass, dunk, block, whistle, whistleLong, court (loop)",
+		"dribble, floor, squeak, catch, swish, rim, glass, dunk, block, whistle, whistleLong, court (loop), shout, call, yell, bench",
 	],
 	["Horns", "horn, hornShort, buzzer"],
 	["Crowd", "bed0 to bed3 (loops), cheer, roar, groan, ooh, boo, applause"],

@@ -66,7 +66,7 @@ import {
 } from "./officialsPlan.ts";
 import { quickPass } from "./passHands.ts";
 import { ANIMS, type AnimName, bodyOf } from "./poses.ts";
-import { type Walker, walkingAt } from "./walker.ts";
+import { type Walker, walkerOf, walkingAt } from "./walker.ts";
 
 // THE THREE OFFICIALS. What each is doing is worked out ahead (see
 // officialsPlan.ts): here is where he stands for it, how he gets there, and
@@ -270,6 +270,8 @@ export const TOSS = { x: COURT_W / 2, y: COURT_H / 2 + 1.65 };
 const TOSS_WATCH = 13;
 // (Out of the way at the foot of the circle while they come out to it.)
 const TOSS_WAIT = { x: COURT_W / 2, y: COURT_H / 2 + 8.5 };
+// (At it by the time the ball, sent out to him, is in his hands: ms.)
+const TOSS_THERE = 550;
 // Backed out after the toss, his eyes on it, for so long (ms), before he
 // goes where he is to be.
 const TOSS_OUT = { x: COURT_W / 2, y: COURT_H / 2 + 5 };
@@ -537,6 +539,8 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 					at: sent === undefined || t >= sent - 1500 ? TOSS : TOSS_WAIT,
 					face: { x: TOSS.x, y: 0 },
 					set: true,
+					// (There for it, from wherever the last play left him.)
+					...(sent === undefined ? {} : { by: sent + TOSS_THERE }),
 				};
 			}
 			const ahead = r === s.lead ? 1 : -1;
@@ -610,9 +614,6 @@ type RefRun = {
 	ci: number;
 	// Starting afresh: everyone where the play has them.
 	fresh: boolean;
-	// Steps it has gone on over ones worked out from a later fresh start,
-	// till it meets up with them.
-	over: number;
 };
 type RefPath = {
 	out: (Float64Array | undefined)[];
@@ -623,9 +624,12 @@ type RefPath = {
 // How far ahead (steps) a run goes on to rather than a fresh start, and how
 // far short of where it is wanted one starts: a jump ahead - on to the next
 // key play, joining late - is worked out from ten seconds short of where it
-// lands, not every step of what it jumped.
+// lands, not every step of what it jumped. (This near steps already worked
+// out, a run still behind them goes on into them: whoever plans ahead over
+// where they join is told the one way through it.)
 const JUMP = 40;
 const WARM = 40;
+const JOINS = 12;
 const MEETS = 0.3;
 const MEETS_TURN = 0.2;
 const refPaths = new WeakMap<CourtTimeline, RefPath>();
@@ -641,7 +645,6 @@ const refRunFrom = (track: RefPath, k: number): RefRun => {
 		turning: new Float64Array(3),
 		ci,
 		fresh: true,
-		over: 0,
 	};
 };
 const refStep = (tl: CourtTimeline, track: RefPath, run: RefRun) => {
@@ -804,7 +807,7 @@ const refFill = (tl: CourtTimeline, track: RefPath, want: number) => {
 			if (
 				q.k <= want &&
 				want - q.k <= JUMP &&
-				(!have || out[q.k] !== undefined) &&
+				(!have || out[q.k] !== undefined || want - q.k <= JOINS) &&
 				(!run || q.k > run.k)
 			) {
 				run = q;
@@ -820,12 +823,9 @@ const refFill = (tl: CourtTimeline, track: RefPath, want: number) => {
 		while (run.k <= want) {
 			const was = out[run.k];
 			const at = refStep(tl, track, run);
-			if (was && (run.over >= JUMP || meets(was, at))) {
+			if (was && meets(was, at)) {
 				runs.splice(runs.indexOf(run), 1);
 				break;
-			}
-			if (was) {
-				run.over++;
 			}
 			out[run.k - 1] = at;
 			if (run.k >= track.n) {
@@ -835,7 +835,6 @@ const refFill = (tl: CourtTimeline, track: RefPath, want: number) => {
 			if (out[run.k] === undefined) {
 				// (Where the run it went on over had got to: this one goes on
 				// from here for it.)
-				run.over = 0;
 				for (let j = runs.length - 1; j >= 0; j--) {
 					if (runs[j] !== run && runs[j]!.k === run.k) {
 						runs.splice(j, 1);
@@ -1119,9 +1118,9 @@ const walkers = new WeakMap<CourtTimeline, Walker[]>();
 const walkersOf = (tl: CourtTimeline, refs: CrewMember[]): Walker[] => {
 	let list = walkers.get(tl);
 	if (!list || list.some((w, i) => w.pid !== refs[i]?.pid)) {
-		list = refs.map((m, i): Walker => {
+		list = refs.map((m, i) => {
 			const r = i as Ref;
-			return {
+			return walkerOf({
 				pid: m.pid,
 				inches: inchesTall(m),
 				spot: (t, out) => {
@@ -1133,9 +1132,7 @@ const walkersOf = (tl: CourtTimeline, refs: CrewMember[]): Walker[] => {
 					refHere(tl, r, t, 2, 3);
 					return HERE[2]!;
 				},
-				from: 0,
-				to: -1,
-			};
+			});
 		});
 		walkers.set(tl, list);
 	}

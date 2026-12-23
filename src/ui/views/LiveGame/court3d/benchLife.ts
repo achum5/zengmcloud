@@ -456,7 +456,10 @@ const plays = (tl: CourtTimeline, team: 0 | 1): Play[] => {
 					poster: roar !== undefined,
 				});
 			} else if (f.kind === "block" && f.team !== undefined) {
-				add(f.team, "block", { poster: f.big });
+				add(f.team, "block", {
+					// (Run down from behind for it, as good as on somebody.)
+					poster: f.big || f.on !== undefined,
+				});
 			} else if (f.kind === "whistle" && f.team !== undefined) {
 				// (`team` gets the ball.)
 				const them = f.team === 0 ? 1 : 0;
