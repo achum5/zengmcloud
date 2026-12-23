@@ -10588,10 +10588,13 @@ const sameArms = (a: ArmPose, b: ArmPose): boolean =>
 		a.as?.mirror === b.as?.mirror);
 const armTap = (j: number, f: number, n: number): number =>
 	(j === 0 ? 1 - f : j === n ? f : 1) / n;
+// (`bars`: how much of an arm up between him and his man there is - see
+// howHandled.)
 const easedArm = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
+	bars: number,
 ): ArmPose | undefined => {
 	const k = Math.floor(t / ARM_GRID);
 	const f = t / ARM_GRID - k;
@@ -10608,7 +10611,10 @@ const easedArm = (
 	let total = 0;
 	for (let j = 0; j <= n; j++) {
 		const c = armTap(j, f, n);
-		const a = c > 0 ? armOnGrid(tl, tr, kept, first + j) : undefined;
+		let a = c > 0 ? armOnGrid(tl, tr, kept, first + j) : undefined;
+		if (a && bars < 1 && !a.say) {
+			a = bars > 0 ? { ...a, w: a.w * bars } : undefined;
+		}
 		if (a && a.w > 0) {
 			taps ??= [];
 			taps[j] = a;
@@ -11576,6 +11582,10 @@ export type Bears = {
 	// where the ball comes down by him.
 	hands?: Pose;
 	spot?: BounceSpot;
+	// How much each hand is on his dribble (0 to 1, his right and his left):
+	// all of it, the one it is in; coming on, or off, one it comes over into
+	// or has just come out of.
+	on?: readonly [number, number];
 };
 const BEARS = new Set<AnimName>([
 	"walk",
@@ -12286,8 +12296,7 @@ const dribbledIn = (
 				: bounceOf(tl, k, t).hand;
 	};
 	const n = floors.length;
-	const gap = (k: number) =>
-		n > 1 ? floors[k + 1]! - floors[k]! : BEAT_MS;
+	const gap = (k: number) => (n > 1 ? floors[k + 1]! - floors[k]! : BEAT_MS);
 	const hits =
 		n === 0
 			? [t0 - BEAT_MS * (1 - DOWN), t0 + BEAT_MS * DOWN]
@@ -12351,9 +12360,7 @@ const handlerWorked = (
 	};
 	for (let k = 0; k < n; k++) {
 		const h = a + (k >> 1);
-		const t = within(
-			k % 2 === 0 ? hits[h]! : (hits[h]! + hits[h + 1]!) / 2,
-		);
+		const t = within(k % 2 === 0 ? hits[h]! : (hits[h]! + hits[h + 1]!) / 2);
 		const t0 = within(t - DOES_PATH);
 		const t2 = within(t + DOES_PATH);
 		whereAt(tr, t0);
@@ -12427,6 +12434,7 @@ const HANDLES = {
 	arms: [new Float32Array(4), new Float32Array(4)] as const,
 	free: [0, 0] as [number, number],
 	spot: [0, 0] as [number, number],
+	on: [0, 0] as [number, number],
 };
 const HANDLED = new Float32Array(HANDLER_SAYS);
 const HANDLES_ARMS = new Float32Array(8);
@@ -12445,6 +12453,9 @@ const TRUNK_AT = (["lean", "twist", "tilt", "hips", "low"] as const).map(
 // while after: his move easing out of it.)
 const HANDLES_IN = 300;
 const HANDLES_AFTER = 700;
+// (As it comes over from one hand to the other, the one on it and the other off
+// it over so long, ms.)
+const COMES_OVER = 200;
 const handlerAt = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -12485,6 +12496,10 @@ const onBounce = ({ hits }: Dribbled, t: number): number => {
 	}
 	return k;
 };
+// (How much of it is his: in as it starts, out as it is over.)
+const howHandled = ({ t0, t1 }: Dribbled, t: number): number =>
+	smooth01((t - t0 + HANDLES_IN / 2) / HANDLES_IN) *
+	(1 - smooth01((t - t1) / HANDLES_IN));
 const handlesAt = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -12496,9 +12511,7 @@ const handlesAt = (
 	const { hits, parts, hands } = his;
 	const over = (since: number, ease: number) =>
 		smooth01((since + ease) / (2 * ease));
-	HANDLES.w =
-		smooth01((t - his.t0 + HANDLES_IN / 2) / HANDLES_IN) *
-		(1 - smooth01((t - his.t1) / HANDLES_IN));
+	HANDLES.w = howHandled(his, t);
 	HANDLES.trunk.fill(0);
 	HANDLES.arms[0].fill(0);
 	HANDLES.arms[1].fill(0);
@@ -12553,6 +12566,24 @@ const handlesAt = (
 		was +
 		(out - was) * smooth01(through / OUT_IN) -
 		(out - next) * smooth01((through - 1 + OUT_IN) / OUT_IN);
+	const all =
+		t < his.t0
+			? smooth01(1 - (his.t0 - t) / (HANDLES_IN / 2))
+			: 1 - smooth01((t - his.t1) / HANDLES_IN);
+	for (const [i, hand] of (["R", "L"] as const).entries()) {
+		HANDLES.on[i] =
+			all *
+			(hands[k] === hand
+				? 1
+				: Math.max(
+						hands[k - 1] === hand
+							? 1 - smooth01((t - hits[k]!) / COMES_OVER)
+							: 0,
+						hands[k + 1] === hand
+							? smooth01(1 - (hits[k + 1]! - t) / COMES_OVER)
+							: 0,
+					));
+	}
 };
 // OUT ROUND HIS OWN LEG. A man on film has the ball by his knee, or out past
 // it, or in front of him between the two of them - and this one's are not
@@ -13038,7 +13069,11 @@ const bearsAt = (
 		easy,
 		waves: wavesAt(tr, now),
 		...(goes.hands
-			? { hands: goes.hands, spot: [HANDLES.spot[0], HANDLES.spot[1]] }
+			? {
+					hands: goes.hands,
+					spot: [HANDLES.spot[0], HANDLES.spot[1]],
+					on: [HANDLES.on[0], HANDLES.on[1]],
+				}
 			: {}),
 	};
 };
@@ -15730,7 +15765,13 @@ const playerAt = (
 		: 0;
 	// (An arm a beat behind its reason never takes the hand his dribble has
 	// just come over into.)
-	const eased = shown ? easedArm(tl, tr, t) : undefined;
+	// (On his dribble, his free arm is where a handler on film has it, that man's
+	// own man as near him and on the same side - see moves/handler.ts: not up
+	// between the two of them over that. As the game is staged off him, it is.)
+	const handled = shown && !plain ? handlerAt(tl, tr, t) : undefined;
+	const eased = shown
+		? easedArm(tl, tr, t, handled ? 1 - howHandled(handled, t) : 1)
+		: undefined;
 	const said =
 		eased?.hand === now.dribbleHand
 			? undefined
@@ -21215,12 +21256,30 @@ const keepAt = (
 	) as [number, number, number];
 	return k[0] === 0 && k[1] === 0 && k[2] === 0 ? undefined : k;
 };
+// How much a hand of his is on his dribble (0 to 1): the one it is in, or
+// leaves, all of it; one it comes to, or has left, less and less the further
+// off that is (see Bears). (Kept off the men on him, or not, by whose hand it
+// was at that very moment, his other hand jumped a foot as it came over.)
+export const handDribbles = (st: PlayerState, hand: Hand): number => {
+	const on = st.goes?.on;
+	const has =
+		st.dribble !== undefined &&
+		(st.dribbleHand === hand || (!on && st.dribbleFrom === hand));
+	return has ? 1 : (on?.[hand === "R" ? 0 : 1] ?? 0);
+};
 // (A hand of his on the ball - holding it, or on his dribble - gone where
 // the ball is kept.)
-const keptHand = (arm: Limb, st: PlayerState, hand: Hand): Limb =>
-	st.keep && (st.dribbleHand === hand || st.dribbleFrom === hand)
-		? keptArm(arm, st.keep)
-		: arm;
+const keptHand = (arm: Limb, st: PlayerState, hand: Hand): Limb => {
+	const w = st.keep ? handDribbles(st, hand) : 0;
+	return w <= 0
+		? arm
+		: keptArm(
+				arm,
+				w === 1
+					? st.keep!
+					: [st.keep![0] * w, st.keep![1] * w, st.keep![2] * w],
+			);
+};
 // His skeleton with the hands on his dribble where the ball is kept (see
 // keepBall.ts) - as the ball under them is (see underHand).
 export const keptDribble = (sk: Skeleton, st: PlayerState): Skeleton =>
@@ -21282,10 +21341,11 @@ export const gripped = (
 		st,
 		body,
 	);
+	// (Off his dribble, kept off the men on him as it was on it.)
 	return {
 		...held,
-		armR: mixLimb(free.armR, held.armR, g),
-		armL: mixLimb(free.armL, held.armL, g),
+		armR: mixLimb(keptHand(free.armR, st, "R"), held.armR, g),
+		armL: mixLimb(keptHand(free.armL, st, "L"), held.armL, g),
 	};
 };
 

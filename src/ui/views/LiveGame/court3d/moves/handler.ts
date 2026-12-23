@@ -164,7 +164,7 @@ export const CROSS_OUT = 2;
 // front of him for a ball that stays, or by his side as it goes over: as much
 // as each of those, over all the bounces of it.)
 const GOES_OVER = 1.6;
-const CROSS_ALIKE = 3;
+const CROSS_ALIKE = 9;
 // The one he dribbles as next: `told`, HANDLER_TOLD numbers for each half of a
 // bounce, from the first of the bounces he has in this hand on; `ms`, how long
 // each of those is; `cross`, whether he takes it across into them and out of
@@ -208,8 +208,7 @@ export const pickHandler = (
 				far += (d * d * n) / beats;
 			}
 			for (let k = 0; k < n && far < most; k++) {
-				const f =
-					(m.of[o]! + Math.round(lookAt(m, at, k / 2))) * HANDLER_TOLD;
+				const f = (m.of[o]! + Math.round(lookAt(m, at, k / 2))) * HANDLER_TOLD;
 				const u = k * HANDLER_TOLD;
 				const pace = Math.hypot(told[u]!, told[u + 1]!);
 				const alike = PACE_ALIKE + PACE_MORE * pace;
