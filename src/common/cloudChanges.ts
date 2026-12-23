@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1989,
+		n: 1990,
 		date: "2026-12-23",
 		text: "3D games: players battle longer inside. A defender near the basket moves with his man now, step for step, instead of a beat behind him, and when a shot goes up he gets into his man and stays on him for the rebound.",
+	},
+	{
+		n: 1989,
+		date: "2026-12-23",
+		text: "3D games: a player turning around could come out a hair different on an iPhone than on a computer, enough for the two to drift into showing different plays. Everybody sees the same game again.",
 	},
 	{
 		n: 1988,
