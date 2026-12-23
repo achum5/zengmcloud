@@ -3980,8 +3980,15 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				// A running entry pins the approach. Across a full stop, only
 				// group downhill attacks together. A lateral or retreat dribble
 				// keeps its own timing on either side of the plant.
-				if (leg.t1 === o.t0 && plantedJoin(leg, o) &&
-					(m.v0 || carry || !downhill(m.from, leg.to) || !downhill(o.from, o.to))) {
+				const attacking = downhill(m.from, leg.to);
+				const leavingLane = !downhill(o.from, o.to);
+				// An unmarked escape also starts from rest when the turn
+				// cannot carry speed. Keep lateral entries into a drive linked.
+				const stoppedEscape = attacking && leavingLane && !leg.v1 && !o.v0 &&
+					leg.to.x === o.from.x && leg.to.y === o.from.y &&
+					len(leg) >= STOOD && len(o) >= STOOD && driveTurn(leg, o) === undefined;
+				if (leg.t1 === o.t0 && (stoppedEscape ||
+					(plantedJoin(leg, o) && (m.v0 || carry || !attacking || leavingLane)))) {
 					restart = k + 1;
 					break;
 				}

@@ -4453,3 +4453,27 @@ test("drive pace ends at the plant before a step-back or side-step", () => {
 		assert.strictEqual(throughDrives(tracks), 0);
 	}
 });
+
+test("a turn too sharp to carry keeps the same plant clock with or without speed marks", () => {
+	for (const end of [{ x: 26, y: 20 }, { x: 22, y: 16 }, { x: 22, y: 24 }]) {
+		const create = (stop?: number) => track([
+			{ ...run(0, 3000, 34, 22), anim: "dribble", v1: stop },
+			{ ...run(3000, 4200, 22, end.x), to: end, anim: "dribble", v0: stop, v1: 4.8 },
+		]);
+		const marked = create(0);
+		const implicit = create();
+		const defender = track([{ ...run(0, 3000, 31, 19), anim: "shuffle" }]);
+		defender.pid = 2;
+		defender.team = 1;
+		for (const handler of [marked, implicit]) {
+			const tracks = new Map([[1, handler], [2, defender]]);
+			assert.strictEqual(throughDrives(tracks), 1);
+			assert.strictEqual(handler.moves[0]!.t1, 3000);
+			assert.strictEqual(handler.moves[1]!.t0, 3000);
+			assert.strictEqual(throughDrives(tracks), 0);
+		}
+		for (let t = 0; t <= 4200; t += 20) {
+			assert.deepEqual(spotAt(implicit, t), spotAt(marked, t));
+		}
+	}
+});
