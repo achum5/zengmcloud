@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2030,
+		date: "2026-12-23",
+		text: "Headlines on the Dashboard and in the News Feed take up less room: each one is only as tall as its words, so an injury is half the height it was, and nothing is cut off with dots any more.",
+	},
+	{
 		n: 2029,
 		date: "2026-12-23",
 		text: "A team's logo and its name are now one button that lifts together when you point at it, instead of a line under the name, and so are a player's face and name. That goes for the top of every game's page, standings, schedules, playoffs, rosters and everywhere else on the site.",
