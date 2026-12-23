@@ -43,6 +43,7 @@ import {
 } from "../court3d/sculpt.ts";
 import {
 	skeleton,
+	isTurned,
 	turnUpper,
 	type Body,
 	type Limb,
@@ -739,7 +740,7 @@ const MASKS: Record<FieldLook["gear"]["mask"], Bar[]> = {
 // back, the way a man down in a stance holds his head up to see.
 const NECK_UP = 0.45;
 export const helmetAt = (body: Body, q: Pose): V3 => {
-	const sk = skeleton(body, { ...q, twist: 0, tilt: 0 });
+	const sk = skeleton(body, { ...q, twist: 0, tilt: 0, sideBend: 0 });
 	const L = (q.lean * Math.PI) / 180;
 	const Ln = L * (1 - NECK_UP);
 	const reach = body.neck * 0.45 + body.headR * HELMET * 0.95;
@@ -748,7 +749,7 @@ export const helmetAt = (body: Body, q: Pose): V3 => {
 		0,
 		sk.chest.u + Math.cos(Ln) * reach,
 	);
-	return q.twist !== 0 || q.tilt !== 0 ? turnUpper(q, sk.pelvis)(c) : c;
+	return isTurned(q) ? turnUpper(q, sk.pelvis, body.torso)(c) : c;
 };
 
 // His hand: the court's (see handMasses), a glove on it - a touch fuller,
