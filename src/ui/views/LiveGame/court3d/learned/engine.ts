@@ -4707,8 +4707,25 @@ export const playLearned = (
 		S.KXY[(keysAt * 10 + m) * 2] = x;
 		S.KXY[(keysAt * 10 + m) * 2 + 1] = y;
 	};
-	// (Whether the pass to go to his next man is one: handUse.ts handCall.)
+	// (The latest the shooter can be at a handoff, ft from his spot, and still
+	// get there after it no faster than men come for one.)
+	const handBy = (ft: number) =>
+		rel - Math.ceil((10 * Math.max(0, ft)) / HAND_PACE.to);
+	// (Whether the pass to go to his next man is one: handUse.ts handCall. Not
+	// to the shooter, or by him, with his spot too far from here by then.)
 	const handAsk = (t: number): boolean => {
+		if (
+			(plan!.j === shooter || holder === shooter) &&
+			plan!.c >
+				handBy(
+					Math.hypot(
+						gen[(t * 10 + holder) * 2]! - spot[0],
+						gen[(t * 10 + holder) * 2 + 1]! - spot[1],
+					) - HAND_FT,
+				)
+		) {
+			return false;
+		}
 		const odds =
 			handCall(
 				plan!.c - t,
@@ -4871,6 +4888,13 @@ export const playLearned = (
 			t + due,
 			plan.c + HAND_LATE - plan.held,
 			plan.by,
+			// (All five wait with it, the shooter among them.)
+			handBy(
+				Math.hypot(
+					S.KXY[(keysAt * 10 + shooter) * 2]! - spot[0],
+					S.KXY[(keysAt * 10 + shooter) * 2 + 1]! - spot[1],
+				),
+			),
 			n - 1,
 		);
 		const late = to - plan.c;
