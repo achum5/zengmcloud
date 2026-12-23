@@ -1457,8 +1457,7 @@ const shellColors = (w: Works, bowl: Bowl) => {
 	const albedo = new Float32Array(M * 3);
 	BOWL_MATERIALS.forEach((name, i) => {
 		const a =
-			(bowl.key ? buildingColors(bowl.key)?.[name] : undefined) ??
-			ALBEDO[name];
+			(bowl.key ? buildingColors(bowl.key)?.[name] : undefined) ?? ALBEDO[name];
 		if (a) {
 			albedo.set(linear(a), i * 3);
 		}

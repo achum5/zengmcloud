@@ -1043,29 +1043,6 @@ export const COLLEGE_BOWLS: Record<
 	// a fabric dome on cables over a two-deck bowl; the four-sided board over
 	// center court.
 	redbird: { v: 2, tier: 5, board: "cube" },
-	// Foster Pavilion's (Alex's seat views, arenas/college/6-mid-foster, and a
-	// real game photo): eight-sided under a gabled roof on open trusses; no
-	// board over center court, a peaked one hung before each end wall.
-	foster: {
-		v: 1,
-		tier: 6,
-		colors: {
-			slab: "#a19f9a",
-			riserL: "#6f6d69",
-			concreteL: "#8d8b86",
-			cream: "#d2d0ca",
-			plaster: "#85878b",
-			panel: "#a9aea2",
-			boxFront: "#5a5c5e",
-			column: "#6d6f73",
-			slats: "#a58a5c",
-			suiteWall: "#a9a59c",
-			steel: "#827d70",
-			ceiling: "#46484a",
-			woodLight: "#c9ac7f",
-		},
-		board: "gable",
-	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
