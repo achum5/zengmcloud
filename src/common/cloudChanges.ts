@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1985,
+		date: "2026-12-23",
+		text: "3D games: defenders slide and backpedal like NBA players now. Each slide is a push and a hop: the body drops onto the lead foot, goes up and across as the other foot catches up, and no two are quite alike. One foot stays a little ahead of the other instead of both on one line, the feet no longer nearly touch, and the hands keep working. Before, they glided sideways at one height with their hands still.",
+	},
+	{
+		n: 1984,
+		date: "2026-12-23",
+		text: "3D games: players carry themselves like NBA players at every speed. A man getting somewhere without hurrying walks tall now, with long steps from heel to toe, where before he jogged along bent over with his knees bent. The faster he runs, the further he leans into it.",
+	},
+	{
 		n: 1983,
 		date: "2026-12-23",
 		text: "3D games: defenders get back on fast breaks like an NBA team. After a rebound or a steal they spread out across the floor, each with his own man, instead of running back in a bunch, and the last man back gets to the rim in time to help.",
