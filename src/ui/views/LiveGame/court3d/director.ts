@@ -1,3 +1,4 @@
+import { afterShotWay } from "./afterShot.ts";
 import { keepingAll } from "./beatGrid.ts";
 import { finishTravel } from "./finishTravel.ts";
 import { levelOf, type CourtRatings, type RatingKey } from "./ratings.ts";
@@ -354,6 +355,7 @@ import { dunkSideFrom, outAt, SLAM_OWN_SIDE } from "./dunkSide.ts";
 import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
 import { keepInBounds } from "./inBounds.ts";
+import { runsHimDown } from "./chaseDown.ts";
 import { handsOnTheWayOut } from "./closeHands.ts";
 import { type Signal, talkThroughout } from "./signals.ts";
 import { noFarContests } from "./farContests.ts";
@@ -370,6 +372,7 @@ import {
 	RUN_OUT_TOP,
 	RUN_SPOT_AT,
 	runnerPace,
+	setRunnerPace,
 	type RunSpot,
 	runTo,
 	upPace,
@@ -1308,6 +1311,15 @@ const UP_PACE = [18.4, 18.4, 17.2, 16.7, 15.4, 10.2] as const;
 // times his own pace, with this far [ft] to half court or more.)
 const UP_MAKE_UP = 1.4;
 const UP_LEAST = 8;
+// Men without it, the ball taken out and brought up: up the floor a beat
+// ahead of it, there as if it came this many times the pace it does. (Timed
+// to it dribbled up at 19 ft/s, not the 9 or 10 it comes at, they were off at
+// 14 ft/s two seconds after a basket, NBA men at 10 - stood up there waiting
+// on it three seconds later.) None slower up it than this (ft/s), and each no
+// quicker than his own pace, but with this long (s) or less to the shot.
+const UP_AHEAD = 1.4;
+const UP_LEAST_PACE = 10;
+const UP_HURRIED = 6;
 // (Stood with it longer than this, ms, waiting on the rest: he brings it up.)
 const BRING_IDLE = 400;
 const JOG = 13;
@@ -1851,16 +1863,12 @@ const ON_FOOT = new Set<AnimName>(["run", "sprint", "jog", "walk"]);
 // Off following his man into a run of his own (a closeout, crashing the
 // glass) this soon after (ms): straight on into it, not stopped between.
 const INTO_GAP = 120;
-// After his miss from out on the floor (see afterTheMiss): from this long
-// after he comes down (ms), this share of men back off this far (feet)
-// toward their own end, and this share of bigs in after it this far - over
-// this long at the least (ms).
-const MISS_AFTER_MS = 250;
-const MISS_BACK = 0.65;
-const MISS_BACK_FT = 3.5;
-const MISS_IN_BIG = 0.45;
-const MISS_IN_FT = 2.5;
+// After his miss from out on the floor (see afterTheMiss): off for this long
+// at the least and at the most (ms), backward if this much of it is out from
+// the rim (the cosine).
 const MISS_LEAST_MS = 700;
+const MISS_MOST_MS = 1600;
+const MISS_BACKWARD = 0.7;
 // After his miss in close - at the rim, in the post (see afterTheCloseMiss):
 // from this long after he comes down (ms), this share follow it in, this far
 // (feet) toward the rim, over this long at the least (ms); the rest back out
@@ -3956,6 +3964,7 @@ const UP_AT_IT = new Set<AnimName>([
 	"contestFace",
 	"block",
 	"blockTwo",
+	"chaseDown",
 	"blockSwat",
 ]);
 // Going up with a shot in close: off the glass or over the rim.
@@ -5363,6 +5372,7 @@ class Director {
 		// (Off a board or a steal, each at his own pace from as it is won, not
 		// one with the others: see runOut.ts. Returns when the last is there.)
 		const out = this.outOn(team, t0);
+		const left = this.tripLeft(t0);
 		let last = t0;
 		const ownWay = (pid: number, way: Pt[]) => {
 			const up = runnerPace(
@@ -5461,11 +5471,29 @@ class Director {
 				ownWay(m.pid, [W, m.to]);
 				continue;
 			}
-			const d1 = dist(from, W);
-			const d2 = dist(W, m.to);
-			const mid = start + (at - start) * (d1 / Math.max(1, d1 + d2));
-			this.goBy(m.pid, W, start, mid, "run");
-			this.goBy(m.pid, m.to, mid, at, "run");
+			// (All of it the one run, through his lane in stride - not up to
+			// it, slowing, and off again - and no quicker than his own pace up
+			// the floor (see setRunnerPace), unless the shot is only seconds on.)
+			const most =
+				left === undefined || left > UP_HURRIED
+					? setRunnerPace(left, hash01(m.pid * 19 + 11, Math.round(t0)))
+					: SPRINT;
+			const pace = Math.max(
+				UP_LEAST_PACE,
+				paceFor(
+					dist(from, W) + dist(W, m.to),
+					Math.max(250, at - start),
+					this.carried(m.pid, W, start, most),
+					most,
+				),
+			);
+			const k = this.paceK;
+			this.paceK = 1;
+			const through = this.go(m.pid, W, start, pace, "run", undefined, {
+				onto: pace,
+			});
+			this.go(m.pid, m.to, through, pace, "run");
+			this.paceK = k;
 		}
 		return out ? last : by;
 	}
@@ -5742,29 +5770,16 @@ class Director {
 
 	// AFTER HIS MISS. Come down off a jumper from out on the floor that is
 	// off the rim, the shooter isn't stood stock still where he landed till
-	// somebody has it: most back off a few steps toward their own end,
-	// still holding the follow-through, eyes on it - a big now and then
-	// in after it a couple of steps - his own way of it, the same for him
-	// every time; and some just stand and watch it.
+	// somebody has it: he goes the way an NBA man did from where he comes
+	// down (see afterShot.ts) - mostly backing off, his eyes on it - for as
+	// long as there is nothing else of his.
 	private afterTheMiss() {
-		for (const { shooter, landed, off } of this.missed) {
+		for (const { shooter, landed, off, release } of this.missed) {
 			const tr = this.track(shooter);
 			if (!tr) {
 				continue;
 			}
-			const big = (this.rank.get(shooter) ?? 4) >= 6;
-			const r = hash01(shooter, 5113);
-			const way = big
-				? r < MISS_IN_BIG
-					? "in"
-					: undefined
-				: r < MISS_BACK
-					? "back"
-					: undefined;
-			if (!way) {
-				continue;
-			}
-			const t0 = landed + MISS_AFTER_MS;
+			const t0 = landed;
 			// (Nothing else of his till then - nor a cut of the picture.)
 			const at = tr.moves.findIndex((m) => m.t1 > landed);
 			const next = at < 0 ? undefined : tr.moves[at];
@@ -5780,39 +5795,32 @@ class Director {
 			) {
 				continue;
 			}
+			const got = this.ball.find((b) => b.kind === "hold" && b.t0 > release);
+			if (got?.kind !== "hold" || got.pid === shooter) {
+				continue;
+			}
 			const P = this.posAt(shooter, t0);
-			const dir = attackDir(tr.team);
 			const rim = rimPt(tr.team);
-			const Q = inPlay(
-				way === "back"
-					? {
-							x: P.x - dir * MISS_BACK_FT,
-							y: P.y + (COURT_H / 2 - P.y) * 0.12,
-						}
-					: (() => {
-							const u = unitVec(P, rim);
-							return { x: P.x + u.x * MISS_IN_FT, y: P.y + u.y * MISS_IN_FT };
-						})(),
+			const others = [...this.tracks.values()].filter(
+				(o) => o !== tr && o.pid >= 0,
 			);
-			const d = dist(P, Q);
-			if (d < 1) {
-				continue;
-			}
-			const t1 = Math.min(
-				t0 + Math.max(MISS_LEAST_MS, runMs(d, way === "back" ? 5 : 8)),
-				(next?.t0 ?? Infinity) - 100,
+			const way = afterShotWay(
+				this.track(got.pid)?.team === tr.team ? 1 : 2,
+				P,
+				{ x: 0, y: 0 },
+				rim,
+				t0,
+				hash01(shooter + 0.5, release / 1000),
+				others.map((o) => (t: number) => this.posAt(o.pid, t)),
 			);
-			if (t1 - t0 < MISS_LEAST_MS - 1) {
-				continue;
-			}
+			const t1 = Math.min(t0 + MISS_MOST_MS, (next?.t0 ?? Infinity) - 100);
+			const Q = inPlay(way(t1));
 			// (Into nobody.)
-			let clear = true;
+			let clear = dist(P, Q) >= 1;
 			for (let t = t0; t <= t1 && clear; t += 100) {
 				const k = (t - t0) / (t1 - t0);
 				const S = { x: P.x + (Q.x - P.x) * k, y: P.y + (Q.y - P.y) * k };
-				clear = [...this.tracks.values()].every(
-					(o) => o === tr || o.pid < 0 || dist(this.posAt(o.pid, t), S) >= 2.2,
-				);
+				clear = others.every((o) => dist(this.posAt(o.pid, t), S) >= 2.2);
 			}
 			if (!clear) {
 				continue;
@@ -5822,7 +5830,10 @@ class Director {
 				t1,
 				from: { ...P },
 				to: { ...Q },
-				anim: way === "back" ? "back" : "jog",
+				anim:
+					dist(Q, rim) - dist(P, rim) > dist(P, Q) * MISS_BACKWARD
+						? "back"
+						: "jog",
 				v0: 0,
 				v1: 0,
 			});
@@ -9889,10 +9900,15 @@ class Director {
 			undefined,
 			made && resultOf(made.type)?.kind === "make" ? made.actionStart : t,
 		);
+		// (The ball up at the pace the trip has time for - see upFloor.ts.)
+		const left = this.tripLeft(there + 600);
 		const upBy =
 			there +
 			600 +
-			runMs(dist({ x: out.x + dir * 13, y: out.y }, spots[0]!), DRIBBLE);
+			runMs(
+				dist({ x: out.x + dir * 13, y: out.y }, spots[0]!),
+				left === undefined ? DRIBBLE : UP_AHEAD * upFloorPace(left, 0.5),
+			);
 		const up = off.filter((pid) => pid !== pg && pid !== inb);
 		for (const pid of up) {
 			this.free.set(
@@ -30621,6 +30637,7 @@ class Director {
 			"windmill",
 			"contest",
 			"block",
+			"chaseDown",
 			"tipShot",
 			"tip",
 			// (A hand to the ball as it goes - knocked off the man with it, a
@@ -34595,6 +34612,7 @@ class Director {
 			"pickup",
 			"poke",
 			"block",
+			"chaseDown",
 			"tipShot",
 			"tip",
 			"highFive",
@@ -34996,6 +35014,7 @@ class Director {
 			"reach",
 			"hack",
 			"block",
+			"chaseDown",
 			"tipShot",
 			"tip",
 			"contest",
@@ -35520,6 +35539,7 @@ class Director {
 			"poke",
 			"reach",
 			"block",
+			"chaseDown",
 			"hack",
 		]);
 		// A man in the way: as it starts, within this far of where he sets off
@@ -35768,6 +35788,7 @@ class Director {
 			"hack",
 			"poke",
 			"block",
+			"chaseDown",
 			"tipShot",
 			"tip",
 			...dunks,
@@ -36747,6 +36768,7 @@ class Director {
 			"poke",
 			"strip",
 			"block",
+			"chaseDown",
 			"tipShot",
 			"tip",
 			"screen",
@@ -36783,6 +36805,7 @@ class Director {
 			"poke",
 			"strip",
 			"block",
+			"chaseDown",
 			"tipShot",
 			"tip",
 			"contest",
@@ -41834,6 +41857,9 @@ const playedOut = (
 		// (Who goes up at each shot, by where they all are now: nobody from way
 		// off it, everybody right there. And a hand up on the way out at a man
 		// who has just caught it.)
+		// (Whoever ran him down from behind for a block goes and gets it in the
+		// air first: everybody else goes up round where he is then.)
+		runsHimDown(tl, level, from, laid.goesOn ? tl.end : undefined);
 		noFarContests(tl, from);
 		upAtTheShot(tl, level, from);
 		// (And whoever went up into a dunk, and gets it.)
@@ -41960,10 +41986,11 @@ export const stagedTakingBack = (
 				const tl = d.finish();
 				keepInBounds(tl);
 				setOnTheLane(tl, d.laneSets);
-				noFarContests(tl);
 				const rated = new Map(players.map((p) => [p.pid, p.ratings]));
 				const level = (pid: number, keys: RatingKey[]) =>
 					levelOf(rated.get(pid), keys);
+				runsHimDown(tl, level);
+				noFarContests(tl);
 				upAtTheShot(tl, level);
 				dunkedOn(tl, level);
 				handsOnTheWayOut(tl, level);

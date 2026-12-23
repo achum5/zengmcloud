@@ -699,6 +699,29 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "vault",
 	},
+	atlanta: {
+		v: 1,
+		homes: [{ abbrev: "ATL", region: "Atlanta", from: 2000 }],
+		colors: {
+			plaster: "#77746f",
+			panel: "#8d8a86",
+			column: "#6c6965",
+			suiteWall: "#ada297",
+			slab: "#4d4b49",
+			riserL: "#55524e",
+			concreteL: "#6b6863",
+			cream: "#d6cdbf",
+			tanEdge: "#b6b7b7",
+			trim: "#26282d",
+			wood: "#62483a",
+			woodDark: "#35261e",
+			woodLight: "#9c7a58",
+			gold: "#c4a660",
+			steel: "#26272b",
+			ceiling: "#3a3734",
+		},
+		board: "barrel",
+	},
 };
 export const DEFAULT_ARENA = "garden";
 

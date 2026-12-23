@@ -87,7 +87,7 @@ let wantX = 0;
 let wantY = 0;
 const wanted = (m: Mover, g: Goal, b: Body, answer: number): void => {
 	const effort = clamp01(g.effort);
-	const cap = Math.min(g.most ?? Infinity, STROLL + (b.top - STROLL) * effort);
+	const cap = Math.min(g.most ?? Infinity, STROLL + (b.run - STROLL) * effort);
 	const tv = g.toV ?? STILL_V;
 	const dx = g.to.x - m.x;
 	const dy = g.to.y - m.y;
@@ -216,7 +216,7 @@ const pushTo = (
 // How hard he goes about it (0 to 1) to be going this fast (feet a second):
 // a stroll is no effort, flat out all he has (see wanted).
 export const effortFor = (pace: number, b: Body): number =>
-	clamp01((pace - STROLL) / Math.max(1e-9, b.top - STROLL));
+	clamp01((pace - STROLL) / Math.max(1e-9, b.run - STROLL));
 
 // How hard he goes about it to brake this hard (feet a second, a second) -
 // see pushable.
@@ -270,7 +270,7 @@ export const stepTo = (
 	// than he can, and less quickly at a run.
 	const pace = Math.hypot(vx, vy);
 	const face = g.face ?? (pace > ANY_WAY ? Math.atan2(vy, vx) : m.yaw);
-	const spin = b.spin * (1 - 0.65 * Math.min(1, pace / b.top)) * dt;
+	const spin = b.spin * (1 - 0.65 * Math.min(1, pace / b.run)) * dt;
 	const turn = wrapAngle(face - m.yaw);
 	const yaw = wrapAngle(
 		m.yaw + (Math.abs(turn) <= spin ? turn : Math.sign(turn) * spin),

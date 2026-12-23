@@ -34,6 +34,8 @@ let most: number | undefined;
 // (`plain`: the court itself, in plain sight all game - at the top step's).
 export const pictureMost = (plain = false): number =>
 	most ?? (plain ? detailTop() : detailNow()).pictures;
+// (Nothing but light, baked: smooth, no more than this much of that.)
+const LIGHT = 0.5;
 // The most across at the top step, here: what is made once and kept,
 // whatever the step (see bowlGl.ts sheetWanted).
 export const pictureMostTop = (): number => most ?? detailTop().pictures;
@@ -44,8 +46,12 @@ export const pictureMostIs = (px: number | undefined) => {
 
 export type CardPic = PicSource;
 // How much smaller a picture of w x h is sent: 1, as it is.
-export const pictureScale = (w: number, h: number, plain = false): number =>
-	Math.min(1, pictureMost(plain) / Math.max(w, h, 1));
+export const pictureScale = (
+	w: number,
+	h: number,
+	{ plain, light }: PictureHow = {},
+): number =>
+	Math.min(1, (pictureMost(plain) * (light ? LIGHT : 1)) / Math.max(w, h, 1));
 
 // A picture made smaller (`s`), sent (`send` given what to send: the
 // picture, or a smaller copy of it, let go of again as soon as it is sent).
@@ -78,6 +84,8 @@ export const sendSized = (src: CardPic, send: (pic: CardPic) => void) => {
 export type PictureHow = {
 	// The court itself (see pictureMost).
 	plain?: boolean;
+	// It is nothing but light (see LIGHT).
+	light?: boolean;
 	// Smaller copies of it made on the card after it is sent.
 	mips?: boolean;
 	// Where the page lets go of its own once the card has it (a file:
@@ -112,7 +120,7 @@ export const sendPicture = (
 	how: PictureHow = {},
 ) => {
 	const { w, h } = sourceSize(src);
-	const scale = pictureScale(w, h, how.plain);
+	const scale = pictureScale(w, h, how);
 	sendAt(src, scale, put);
 	if (how.mips) {
 		gl.generateMipmap(gl.TEXTURE_2D);
@@ -158,7 +166,7 @@ export const picturesAgain = (): number => {
 			continue;
 		}
 		kept.push(ref);
-		const s = pictureScale(e.w, e.h, e.how.plain);
+		const s = pictureScale(e.w, e.h, e.how);
 		if (Math.abs(s - e.scale) < 1e-6) {
 			continue;
 		}
@@ -181,7 +189,7 @@ export const picturesAgain = (): number => {
 						return;
 					}
 					// (At the step it is at once it is in.)
-					sendAgain(tex, e, pic, pictureScale(e.w, e.h, e.how.plain));
+					sendAgain(tex, e, pic, pictureScale(e.w, e.h, e.how));
 					letGoOf(pic);
 				});
 		}

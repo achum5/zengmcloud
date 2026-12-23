@@ -69,12 +69,12 @@ const SLACK = 2.5;
 const PULL = 5;
 const PULL_OVER = 0.3;
 const PULL_BUILD = 7;
-// And never, all told, quicker than that: flat out and pulled along on top
-// (real men in games: 22 ft/s at the very most - see body.ts). Asked for
-// more - onto something of his further off than he can get in the time -
-// he gets there late, going as hard as he can: never dragged over the floor
-// faster than legs go.
-const fastestOf = (body: Body) => body.top + PULL;
+// And never, all told, more than this much quicker (feet a second) than flat
+// out (see body.ts). Asked for more - onto something of his further off than
+// he can get in the time - he gets there late, going as hard as he can: never
+// dragged over the floor faster than legs go.
+const OVER_FLAT_OUT = 2;
+const fastestOf = (body: Body) => body.run + OVER_FLAT_OUT;
 // Something of his coming: over this long (ms) before it, less and less
 // behind the play; over the last of that, whatever gap is left closed -
 // time enough that he eases onto it, not snatched there in a few steps.
@@ -453,7 +453,7 @@ export const followWith = (body: Body): Follow => {
 			const need = Math.hypot(vx, vy) + Math.min(CATCH_UP, gap / CATCH_OVER);
 			const effort = Math.min(
 				1,
-				Math.max(LEAST_EFFORT, (need - 4.5) / (body.top - 4.5) + 0.1),
+				Math.max(LEAST_EFFORT, (need - 4.5) / (body.run - 4.5) + 0.1),
 			);
 			let goal: Goal;
 			if (off && t - off.t < off.lag) {
@@ -486,7 +486,7 @@ export const followWith = (body: Body): Follow => {
 						? PULL
 						: Math.max(
 								0,
-								Math.max(body.top, Math.hypot(wx, wy)) - Math.hypot(m.vx, m.vy),
+								Math.max(body.run, Math.hypot(wx, wy)) - Math.hypot(m.vx, m.vy),
 							);
 				const want = Math.min(PULL, most, Math.max(0, e - slack) / PULL_OVER);
 				pull += Math.max(

@@ -744,7 +744,10 @@ const start = (
 				gl.BROWSER_DEFAULT_WEBGL,
 			);
 		},
-		{ fetch: () => fetchedAgain(data.lightUrl, { raw: true }) },
+		{
+			light: true,
+			fetch: () => fetchedAgain(data.lightUrl, { raw: true }),
+		},
 	);
 	const p: PropsGl = {
 		prog,
