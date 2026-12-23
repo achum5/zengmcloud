@@ -3588,6 +3588,34 @@ const gotBy = (tl: CourtTimeline, R: number): number | undefined => {
 	return next?.kind === "hold" ? next.pid : undefined;
 };
 
+// Who of theirs, `team`, has the ball as it goes over half court, won at t: as
+// the director has it.
+const overHalf = (
+	tl: CourtTimeline,
+	team: Side,
+	t: number,
+): number | undefined => {
+	const rim = rimX(team);
+	for (let i = Math.max(0, lastT0(tl.ball, t)); i < tl.ball.length; i++) {
+		const s = tl.ball[i]!;
+		const tr = s.kind === "hold" ? tl.tracks.get(s.pid) : undefined;
+		if (s.kind !== "hold" || !tr) {
+			continue;
+		}
+		if (tr.team !== team) {
+			if (s.t0 > t) {
+				return undefined;
+			}
+			continue;
+		}
+		const till = tl.ball[i + 1]?.t0 ?? s.t0;
+		if (Math.abs(runSpotOf(tr, till).x - rim) < Math.abs(COURT_W / 2 - rim)) {
+			return s.pid;
+		}
+	}
+	return undefined;
+};
+
 // How much more of the way to the glass he goes, for a share more of his pace
 // while the ball is loose: that much of the time it is, he is on that way -
 // the rest is where he was off to anyway.
@@ -3632,6 +3660,8 @@ export const spliceFloor = (
 	after?: {
 		turn: Turn;
 		next: number;
+		// (Theirs still, the ball, as it does.)
+		plays: boolean;
 		ratings: (pid: number) => CourtRatings | undefined;
 	},
 ): void => {
@@ -4123,6 +4153,8 @@ export const spliceFloor = (
 		// `ball`: see laneOn.)
 		runs: number;
 		ball: number;
+		// (With the ball over half court: his lane is the ball's.)
+		brings: boolean;
 		lane: boolean;
 		// (His own way asks more than he can run: after it at his own pace, as
 		// the rest go after theirs.)
@@ -4691,6 +4723,13 @@ export const spliceFloor = (
 					);
 	const glassed = new Map<number, { till: number; side: GlassSide }>();
 	const laned: Lane[] = [];
+	// (Who of theirs has it over half court, won live, and when the floor plays
+	// it from there.)
+	const plays = after?.turn.quick !== undefined && after.plays;
+	const bringer =
+		after?.turn.quick === undefined
+			? undefined
+			: overHalf(tl, other(win.team), after.turn.t);
 	const chasers = new Map<number, Chaser>();
 	// THE TRIP THE OTHER WAY, if the ball is theirs next, live or off a basket:
 	// each of the five who had it back on defense his own way (gettingBack.ts).
@@ -5258,17 +5297,25 @@ export const spliceFloor = (
 					};
 				}
 			}
-			// (Theirs now, won live: off up his own side of it from then - see
-			// laneOn.)
+			// (Theirs now, won live: up his own side of it from then, as soon as
+			// he is off the glass or down with it, and has not something else to
+			// do first - see laneOn.)
+			const mine = pid === gotBy(tl, R) || heldTill !== undefined;
 			const runs =
 				after?.turn.quick !== undefined &&
 				tr.team !== win.team &&
-				pid !== gotBy(tl, R) &&
-				heldTill === undefined
+				offForOtherEnd(tr, shotA ?? R, rim, dirAt) < Infinity
 					? Math.max(
 							R,
-							glassEnd > -Infinity ? (holdTill ?? R) : offGoing,
-							offForOtherEnd(tr, shotA ?? R, rim, dirAt),
+							after.turn.t,
+							heldTill === undefined ? R : heldTill + HELD_EASE,
+							pid === board?.r
+								? board.land
+								: mine
+									? glassEnd
+									: glassEnd > -Infinity
+										? (holdTill ?? R)
+										: R,
 						)
 					: Infinity;
 			// (Off back down the floor: from as he is, off the glass if he went to
@@ -5436,9 +5483,19 @@ export const spliceFloor = (
 				p,
 				body: bodyAt(levels?.(pid, "spd"), levels?.(pid, "hgt")),
 				push: { ...a0 },
-				runs,
+				// (Nor in one the floor has him out of before he is off up it.)
+				runs: plays && runs >= after!.next ? Infinity : runs,
 				lane: false,
-				ball: Math.min(end, ...touches.filter((t) => t > runs)),
+				// (Over half court with it: short of it he has it wherever he is.)
+				ball: Math.min(
+					end,
+					...touches.filter(
+						(t) =>
+							t > runs &&
+							Math.abs(spotAt(t).x - rim.x) > Math.abs(COURT_W / 2 - rim.x),
+					),
+				),
+				brings: pid === bringer,
 				hold:
 					glassEnd > -Infinity && holdTill !== undefined
 						? Math.round(
@@ -5533,12 +5590,41 @@ export const spliceFloor = (
 				}
 				for (const [, c] of all) {
 					if (t > c.runs) {
+						// (On the director's way already: off it again from here.)
+						if (c.done && t <= c.end) {
+							for (let i = c.at.length; i < k; i++) {
+								c.at.push(whereAt(c, i));
+							}
+							const n = c.at.length;
+							const a = c.at[n - 1]!;
+							const b = c.at[Math.max(0, n - 2)]!;
+							c.p = a;
+							c.v = { x: (a.x - b.x) / dt, y: (a.y - b.y) / dt };
+							c.push = { x: 0, y: 0 };
+							c.done = false;
+							c.on = false;
+						}
+						const away = rim.x < COURT_W / 2 ? 1 : -1;
 						const on = laneOn(
 							c.spotAt,
 							c.runs,
 							c.done ? c.spotAt(c.runs) : c.p,
+							c.v,
 							rim.x,
-							c.ball,
+							{
+								ahead: c.brings
+									? "ball"
+									: all.filter(
+											([, o]) =>
+												o !== c &&
+												o.tr.team === c.tr.team &&
+												!o.brings &&
+												(whereAt(o, k - 1).x - c.p.x) * away > 0,
+										).length,
+								u: hash01(c.tr.pid * 67 + 13, Math.round(R)),
+								ball: c.ball,
+								next: plays ? after!.next : Infinity,
+							},
 							laned,
 						);
 						c.spotAt = on.at;
@@ -7025,7 +7111,8 @@ export const withFloor = (
 		.sort((a, b) => a.ta - b.ta);
 	// (The next trip the other way, if it begins before the floor next plays.)
 	const tripAfter = (w: ShotWindow, n: number) => {
-		const next = wins.slice(n + 1).find((x) => x.ta > w.release)?.ta;
+		const then = wins.slice(n + 1).find((x) => x.ta > w.release);
+		const next = then?.ta;
 		const turn = turns.find((x) => x.t > w.release - TURN_EARLY);
 		return turn?.def === w.team &&
 			turn.men.size === 5 &&
@@ -7033,6 +7120,7 @@ export const withFloor = (
 			? {
 					turn,
 					next: next ?? Infinity,
+					plays: then !== undefined && then.team !== w.team,
 					ratings: (pid: number) => rated.get(pid),
 				}
 			: undefined;
