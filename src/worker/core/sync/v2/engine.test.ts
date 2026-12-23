@@ -19,6 +19,7 @@ import type {
 import type { SyncNotification } from "../notifications.ts";
 import { SyncEngineV2 } from "./engine.ts";
 import { outbox } from "../outbox.ts";
+import { beginEdit } from "../editTurns.ts";
 import { readAppliedVersion, readReplayThrough } from "./applyVersion.ts";
 import { APPLIED_VERSION_KEY, REPLAY_THROUGH_KEY } from "./protocol.ts";
 import { resetStepHoldForTests } from "./stepHold.ts";
@@ -4331,5 +4332,291 @@ describe("SyncEngineV2", () => {
 			assert.strictEqual(await readAppliedVersion(), 1);
 			engine.stop();
 		});
+	});
+
+	describe("a move the room got ahead of (moves.ts)", () => {
+		const signed = (tid: number) => ({
+			store: "players",
+			id: 1,
+			type: "put",
+			value: { pid: 1, tid, firstName: "Ace", lastName: "One" },
+			paths: [["tid"]],
+		});
+		const news = { store: "events", id: 77, type: "put", value: { eid: 77 } };
+		const signing = (tid: number) => ({
+			...changesetOf(signed(tid), news),
+			before: {
+				"players:1": { pid: 1, tid: -1, firstName: "Ace", lastName: "One" },
+				"events:77": null,
+			},
+		});
+		// The league of a device that has just made that signing for team 2.
+		const signedHere = () =>
+			makeLeagueDb({
+				players: [{ pid: 1, tid: 2, firstName: "Ace", lastName: "One" }],
+				events: [],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+		// Another device's change, as the next version.
+		const goesFirst = async (room: Room, ...changes: any[]) => {
+			const version = room.state!.version + 1;
+			await new V2Transport("C", room).publishAndCommitV2Version(
+				{ version, authorId: "C", byName: "C", at: version, action: "main.x" },
+				serializeChangeset(changesetOf(...changes)),
+				version - 1,
+			);
+		};
+		const playerHere = async () =>
+			(await (idb as any).league.getAll("players")).find(
+				(p: any) => p.pid === 1,
+			);
+
+		beforeEach(() => {
+			g.setWithoutSavingToDB("teamInfoCache", [
+				...Array(9).fill({ name: "Others" }),
+				{ name: "Owls" },
+			] as any);
+		});
+
+		test("is taken back, never goes up, and its call hears why", async () => {
+			const room = new Room();
+			initRoom(room);
+			(idb as any).league = signedHere();
+			const transport = new V2Transport("A", room);
+			const engine = new SyncEngineV2(transport);
+			engine.start();
+			await goesFirst(room, signed(9));
+			assert.deepStrictEqual(
+				await engine.onLocalChangeset(
+					signing(2),
+					"main.acceptContractNegotiation",
+					[{ title: "Signed" } as any],
+				),
+				{
+					turnedDown: "The Owls got Ace One first, so this didn't go through.",
+				},
+			);
+			assert.strictEqual(room.state!.version, 1);
+			assert.strictEqual(await engine.pendingUploadCount(), 0);
+			assert.strictEqual((await playerHere()).tid, 9);
+			assert.deepStrictEqual(
+				transport.notifications,
+				[],
+				"nor is it announced",
+			);
+			engine.stop();
+		});
+
+		test("one the room got ahead of with something else goes up on top of it", async () => {
+			const room = new Room();
+			initRoom(room);
+			(idb as any).league = signedHere();
+			const engine = new SyncEngineV2(new V2Transport("A", room));
+			engine.start();
+			await goesFirst(room, {
+				...signed(-1),
+				value: { ...signed(-1).value, hof: true },
+				paths: [["hof"]],
+			});
+			assert.strictEqual(
+				await engine.onLocalChangeset(
+					signing(2),
+					"main.acceptContractNegotiation",
+				),
+				"confirmed",
+			);
+			assert.strictEqual(room.state!.version, 2);
+			const player = await playerHere();
+			assert.strictEqual(player.tid, 2);
+			assert.isTrue(player.hof);
+			engine.stop();
+		});
+
+		test("queued with no connection, it is taken back once the room is heard from", async () => {
+			const room = new Room();
+			initRoom(room);
+			(idb as any).league = signedHere();
+			const transport = new V2Transport("A", room);
+			const publish = transport.publishAndCommitV2Version.bind(transport);
+			transport.publishAndCommitV2Version = async () => {
+				throw new Error("offline");
+			};
+			const engine = new SyncEngineV2(transport);
+			assert.strictEqual(
+				await engine.onLocalChangeset(
+					signing(2),
+					"main.acceptContractNegotiation",
+				),
+				"queued",
+			);
+			assert.strictEqual(await engine.pendingUploadCount(), 1);
+			transport.publishAndCommitV2Version = publish;
+			await goesFirst(room, signed(9));
+			assert.isTrue(await engine.catchUp());
+			assert.strictEqual(await engine.pendingUploadCount(), 0);
+			assert.strictEqual((await playerHere()).tid, 9);
+			assert.isTrue(await engine.drainOutbox());
+			assert.strictEqual(room.state!.version, 1);
+			engine.stop();
+		});
+
+		test("one lost while it was being made is never queued", async () => {
+			const room = new Room();
+			initRoom(room);
+			(idb as any).league = signedHere();
+			const engine = new SyncEngineV2(new V2Transport("A", room));
+			engine.start();
+			const { changes, before } = signing(2);
+			assert.deepStrictEqual(
+				await engine.onLocalChangeset(
+					{
+						changes: changes as any,
+						before: { ...before, "players:1": signed(9).value },
+						lost: "players:1",
+					},
+					"main.acceptContractNegotiation",
+				),
+				{
+					turnedDown: "The Owls got Ace One first, so this didn't go through.",
+				},
+			);
+			assert.strictEqual((await playerHere()).tid, 9);
+			assert.strictEqual(room.state!.version, 0);
+			assert.strictEqual(await engine.pendingUploadCount(), 0);
+			engine.stop();
+		});
+
+		test("the app closed as it was taken back: over if the version it lost to was written, still waiting if not", async () => {
+			for (const applied of [1, 0]) {
+				const code = `TAKEN_BACK_${applied}`;
+				const room = new Room();
+				initRoom(room);
+				await goesFirst(room, signed(9));
+				(idb as any).league = makeLeagueDb({
+					players: [applied === 1 ? signed(9).value : { ...signed(2).value }],
+					gameAttributes: [{ key: APPLIED_VERSION_KEY, value: applied }],
+				});
+				const { before, changes } = signing(2);
+				await outbox.addAll(code, [
+					{
+						id: "signing",
+						authorId: "A",
+						action: "main.acceptContractNegotiation",
+						changeset: { changes } as any,
+						before,
+						queuedBy: "earlier-run",
+						takenBackAt: 1,
+					},
+				]);
+				const engine = new SyncEngineV2(new V2Transport("A", room), { code });
+				engine.start();
+				await engine.drainOutbox();
+				assert.strictEqual(await engine.pendingUploadCount(), 0);
+				assert.strictEqual(room.state!.version, 1, "never went up");
+				assert.strictEqual((await playerHere()).tid, 9);
+				assert.strictEqual(await readAppliedVersion(), 1);
+				engine.stop();
+			}
+		});
+	});
+
+	test("an edit never goes up on top of a version this device hasn't applied", async () => {
+		const room = new Room();
+		await seedVersions(room, 1);
+		(idb as any).league = makeLeagueDb({
+			players: [{ pid: 5, tid: 5 }],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+		});
+		const engine: any = new SyncEngineV2(new V2Transport("A", room));
+		engine.roomState = room.state;
+		engine.roomVersion = 1;
+		// The room moves on just as the catch-up that goes before the edit ends.
+		const catchUp = engine.doCatchUpInline.bind(engine);
+		let moved = false;
+		engine.doCatchUpInline = async () => {
+			const caught = await catchUp();
+			if (!moved) {
+				moved = true;
+				const state = {
+					version: 2,
+					authorId: "C",
+					byName: "C",
+					at: 2,
+					action: "main.releasePlayer",
+				};
+				await new V2Transport("C", room).publishAndCommitV2Version(
+					state,
+					serializeChangeset(changesetOf(tradePut(2, 20))),
+					1,
+				);
+				engine.roomVersion = 2;
+			}
+			return caught;
+		};
+		assert.strictEqual(
+			await engine.onLocalChangeset(changesetOf(tradePut(5, 6)), "main.x"),
+			"confirmed",
+		);
+		assert.strictEqual(room.state!.version, 3);
+		assert.strictEqual(await readAppliedVersion(), 3);
+		const players = await (idb as any).league.getAll("players");
+		assert.strictEqual(
+			players.find((p: any) => p.pid === 2)?.tid,
+			20,
+			"version 2 is here too",
+		);
+		engine.stop();
+	});
+
+	test("an edit made while a version is being laid is under it, not lost", async () => {
+		const room = new Room();
+		initRoom(room);
+		(idb as any).league = makeLeagueDb({
+			players: [{ pid: 1, tid: 2, rosterOrder: 0, value: 50 }],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+		});
+		const engine = new SyncEngineV2(new V2Transport("A", room));
+		const edited = await beginEdit();
+		await new V2Transport("C", room).publishAndCommitV2Version(
+			{ version: 1, authorId: "C", byName: "C", at: 1, action: "main.x" },
+			serializeChangeset(
+				changesetOf({
+					store: "players",
+					id: 1,
+					type: "put",
+					value: { pid: 1, tid: 2, rosterOrder: 0, value: 70 },
+					paths: [["value"]],
+				}),
+			),
+			0,
+		);
+		const caughtUp = engine.catchUp();
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		assert.strictEqual(await readAppliedVersion(), 0, "waits for the edit");
+		// The edit: his place in the lineup, on this device's league and queued.
+		const mine = { pid: 1, tid: 2, rosterOrder: 4, value: 50 };
+		const tx = (idb as any).league.transaction(["players"], "readwrite");
+		tx.objectStore("players").put(mine);
+		await tx.done;
+		const outcome = engine.onLocalChangeset(
+			changesetOf({
+				store: "players",
+				id: 1,
+				type: "put",
+				value: { ...mine },
+				paths: [["rosterOrder"]],
+			}),
+			"main.reorderRosterDrag",
+			undefined,
+			edited.end,
+		);
+		assert.isTrue(await caughtUp);
+		assert.strictEqual(await outcome, "confirmed");
+		assert.deepInclude((await (idb as any).league.getAll("players"))[0], {
+			rosterOrder: 4,
+			value: 70,
+		});
+		assert.strictEqual(await readAppliedVersion(), 2);
+		engine.stop();
 	});
 });

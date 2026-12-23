@@ -975,6 +975,57 @@ describe("a version landing while a change is being made here", () => {
 	});
 	const here = async () => (await idb.cache.players.get(1)) as any;
 
+	// What a move is made from (moves.ts): every record it wrote as it was.
+	test("a move keeps what it was made from, as the room has it by then", async () => {
+		await changeTracker.runCaptured(async () => {
+			const p = (await idb.cache.players.get(1)) as any;
+			p.tid = 2;
+			await idb.cache.players.put(p);
+			await idb.cache.events.put({ eid: 50, type: "trade" } as any);
+			await applyVersionedChangeset(
+				vcs(8, [theirs({ ...player1(), hof: true }, { paths: [["hof"]] })]),
+			);
+		});
+		const { before, lost } = await captureChangeset();
+		assert.deepEqual(before, {
+			"players:1": { ...player1(), hof: true },
+			"events:50": null,
+		});
+		assert.isUndefined(lost);
+
+		// Nothing that moves nobody.
+		await changeTracker.runCaptured(async () => {
+			const p = (await idb.cache.players.get(1)) as any;
+			p.rosterOrder = 3;
+			await idb.cache.players.put(p);
+		});
+		assert.isUndefined((await captureChangeset()).before);
+	});
+
+	test("one whose player went elsewhere before it was done is lost, written before or after", async () => {
+		for (const writes of ["before", "after"]) {
+			let version = (await readAppliedVersion()) + 1;
+			await applyVersionedChangeset(vcs(version, [theirs(player1())]));
+			await changeTracker.runCaptured(async () => {
+				const p = structuredClone(await idb.cache.players.get(1)) as any;
+				p.tid = 2;
+				if (writes === "before") {
+					await idb.cache.players.put(p);
+				}
+				version += 1;
+				await applyVersionedChangeset(
+					vcs(version, [theirs({ ...player1(), tid: 9 })]),
+				);
+				if (writes === "after") {
+					await idb.cache.players.put(p);
+				}
+			});
+			const { before, lost } = await captureChangeset();
+			assert.strictEqual(lost, "players:1", writes);
+			assert.deepEqual(before, { "players:1": { ...player1(), tid: 9 } });
+		}
+	});
+
 	// (The dashboard's headlines loading is such a call. The whole version went
 	// back to the room as this device's own.)
 	test("nothing of it is sent back, whatever call is under way", async () => {
