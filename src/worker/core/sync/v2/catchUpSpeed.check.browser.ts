@@ -3,7 +3,7 @@ import { cdp, commands } from "vitest/browser";
 import "../../../index.ts";
 import { idb } from "../../../db/index.ts";
 import { changeTracker } from "../../../db/changeTracker.ts";
-import { game, phase } from "../../index.ts";
+import { game, phase, season } from "../../index.ts";
 import { g } from "../../../util/index.ts";
 import { PHASE } from "../../../../common/constants.ts";
 import { makeSeededRandom } from "../../../../common/random.ts";
@@ -34,7 +34,7 @@ import {
 //   BROWSER_CHECKS=1 npx vitest --run --project browser-basketball \
 //     src/worker/core/sync/v2/catchUpSpeed.check.browser.ts
 // Settings from src/test/college/out/catchup.json ({ days, college,
-// throttle, name }), output to src/test/college/out/<name>.json.
+// throttle, byGame, runVersions, ownSaves, name }), output to src/test/college/out/<name>.json.
 
 const OUT_DIR = "src/test/college/out";
 
@@ -48,6 +48,15 @@ const readConfig = async () => {
 			// Each version written alone (applyVersionedChangeset), as before
 			// runs.
 			perVersion?: boolean;
+			// Each game its own version, as a league played game by game sends
+			// them.
+			byGame?: boolean;
+			// At most this many versions to a transaction (20 at most in the
+			// game, fewer while it waits on reads).
+			runVersions?: number;
+			// This device saves something small of its own every this many ms
+			// during the walk.
+			ownSaves?: number;
 		};
 	} catch {
 		return {};
@@ -106,17 +115,22 @@ test(
 		const payloads: string[] = [];
 		const tSim = performance.now();
 		for (let day = 0; day < days; day++) {
-			captured = [];
-			await changeTracker.runCaptured(async () => {
-				await game.play(1, conditions);
-			});
-			captured.push(...(await captureChangeset()).changes);
-			for (const piece of queuePieces(captured).map((p) => p.changes)) {
-				let rest = piece;
-				while (rest.length > 0) {
-					const part = await firstPart(rest);
-					payloads.push(part.serialized);
-					rest = part.rest;
+			const gids = config.byGame
+				? (await season.getSchedule(true)).map(({ gid }) => gid)
+				: [undefined];
+			for (const gid of gids) {
+				captured = [];
+				await changeTracker.runCaptured(async () => {
+					await game.play(1, conditions, gid);
+				});
+				captured.push(...(await captureChangeset()).changes);
+				for (const piece of queuePieces(captured).map((p) => p.changes)) {
+					let rest = piece;
+					while (rest.length > 0) {
+						const part = await firstPart(rest);
+						payloads.push(part.serialized);
+						rest = part.rest;
+					}
 				}
 			}
 		}
@@ -145,8 +159,12 @@ test(
 		const origFlush = idb.cache.flush.bind(idb.cache);
 		let flushMs = 0;
 		let flushes = 0;
+		let flushedRows = 0;
 		(idb.cache as any).flush = async (...args: any[]) => {
 			const t = performance.now();
+			for (const rows of Object.values((idb.cache as any)._dirtyRecords)) {
+				flushedRows += (rows as Set<unknown>).size;
+			}
 			try {
 				return await (origFlush as any)(...args);
 			} finally {
@@ -154,6 +172,12 @@ test(
 				flushes += 1;
 			}
 		};
+		const ownSaves =
+			config.ownSaves === undefined
+				? undefined
+				: setInterval(() => {
+						void idb.cache.trade.put({ rid: 0, ownSave: Date.now() } as any);
+					}, config.ownSaves);
 		let records = 0;
 		let unpackMs = 0;
 		let applyMs = 0;
@@ -207,7 +231,7 @@ test(
 			applyMs += performance.now() - t2;
 			if (
 				run &&
-				(run.versions.length >= 20 ||
+				(run.versions.length >= (config.runVersions ?? 20) ||
 					run.records >= 15_000 ||
 					i === payloads.length - 1)
 			) {
@@ -216,6 +240,7 @@ test(
 		}
 		const perVersion = [...versionMs.values()].map(Math.round);
 		const walkMs = performance.now() - t0;
+		clearInterval(ownSaves);
 		// What the cache still owes the disk once the walk is done.
 		const t3 = performance.now();
 		await idb.cache.flush();
@@ -282,6 +307,7 @@ test(
 			tailFlushMs: Math.round(tailMs),
 			flushes,
 			flushMs: Math.round(flushMs),
+			flushedRows,
 			differFromSimmer: differ,
 			mateHash: hash,
 		};

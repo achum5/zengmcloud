@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1873,
+		date: "2026-12-22",
+		text: "3D games: Philadelphia plays in its real arena now. Dark seats all the way round, two rings of screens with the suites between them, four long rows of court lights, and the big curved screens over the court with two more bands of screens above them. Title banners hang back over one end and retired numbers in front of them. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1872,
+		date: "2026-12-22",
+		text: "Real Calendar leagues: everyone signed before the season, re-signed players included, can now be traded from Dec 15. No more waiting until Jan 15 for re-signings.",
+	},
+	{
+		n: 1871,
+		date: "2026-12-22",
+		text: "Catching up on a shared league is a lot quicker, most of all on phones. Devices were sometimes sending other people's games back to the league as if they were new, which made everyone download them again and could put an injury back a day. That's fixed, and when two people play a game at the same moment, both games' stats now count.",
+	},
+	{
 		n: 1870,
 		date: "2026-12-22",
-		text: "3D games: Philadelphia plays in its real arena now. Dark seats all the way round, two rings of lights, white suites up top, four long rows of court lights, and the big curved screens over the court with two more bands of screens above them. Title banners hang back over one end and retired numbers in front of them. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+		text: "3D games: the man with the ball changes pace like an NBA player. He slows right down to look his man over, then bursts and keeps going, instead of jogging along at one middling speed.",
 	},
 	{
 		n: 1869,

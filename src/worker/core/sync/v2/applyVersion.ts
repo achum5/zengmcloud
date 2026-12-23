@@ -1,4 +1,5 @@
 import { idb } from "../../../db/index.ts";
+import type { FlushWatch } from "../../../db/Cache.ts";
 import { changeTracker } from "../../../db/changeTracker.ts";
 import { checkApplyGuard } from "../applyGuard.ts";
 import { syncDebugLog } from "../debugLog.ts";
@@ -21,7 +22,14 @@ import {
 } from "../changeset.ts";
 import { noteInjuryApply, recordInjuryForensics } from "../injuryForensics.ts";
 import { upgradeLegacyChanges } from "../normalizeRecords.ts";
-import { applyPaths, deepEqual } from "../fieldPaths.ts";
+import {
+	applyPatch,
+	applyPaths,
+	deepEqual,
+	type FieldPath,
+	PatchMismatchError,
+	type PatchSet,
+} from "../fieldPaths.ts";
 import { isTimelineAdvanceLabel } from "../actionLabels.ts";
 import type { ChangesetEntry } from "../types.ts";
 
@@ -38,6 +46,24 @@ export type PendingRebase = {
 
 const recordKey = (store: unknown, id: unknown) =>
 	`${String(store)}:${String(id)}`;
+
+// Those changes by the record they are to, in the order they publish.
+type OwnChanges = ReadonlyMap<
+	string,
+	{ entry: PendingEntry; change: Change }[]
+>;
+const ownChangesOf = (rebase: PendingRebase | undefined): OwnChanges => {
+	const out = new Map<string, { entry: PendingEntry; change: Change }[]>();
+	for (const entry of rebase?.entries ?? []) {
+		for (const change of entry.changeset.changes) {
+			const k = recordKey(change.store, change.id);
+			const list = out.get(k) ?? [];
+			list.push({ entry, change });
+			out.set(k, list);
+		}
+	}
+	return out;
+};
 
 // This device's copy of a record: the cache (the live truth, unflushed edits
 // included), else the database (a store or row the cache doesn't hold).
@@ -63,51 +89,55 @@ const localRecord = async (store: string, id: number | string) => {
 //   games a sim wrote to the same player. A timeline advance, or an edit with
 //   no fields, lands whole, as it always has.
 // - A record this device has its OWN change to, still waiting to publish,
-//   keeps that change on top: an edit of ours with fields is laid back over
-//   what arrived (and the waiting copy becomes that, so it publishes on top of
-//   it); a whole record of ours (a sim waiting to publish) takes the arriving
-//   edit's fields into it, and stays. Either way this device shows what it is
-//   about to publish, and what it publishes carries both.
+//   keeps that change on top, as it publishes after what arrived. An edit's
+//   fields, or a sim's patch, are laid over it (and the waiting copy becomes
+//   that); a whole record of ours takes the arriving fields into it and stays.
+//   Either way this device shows what it is about to publish, and what it
+//   publishes carries both. (A sim's patch used to be dropped here and the
+//   record sent whole, as it was before what arrived: two league mates playing
+//   a game each at once, and the second one up took the first one's stats and
+//   injuries back.)
 const resolveWrites = async (
 	changes: Change[],
 	advance: boolean,
-	rebase: PendingRebase | undefined,
+	ours: OwnChanges,
+	// The patches the changes came as, before they were made whole.
+	theirPatches: ReadonlyMap<string, PatchSet[]>,
+	// Of those, the ones that didn't line up with this device's copy.
+	misfits: ReadonlySet<string>,
 	// This device's copy of a record (see runRecord).
 	local: (store: string, id: number | string) => Promise<unknown>,
 ): Promise<{ writes: Change[]; rewritten: Set<PendingEntry> }> => {
 	const rewritten = new Set<PendingEntry>();
-	const mine = new Map<string, { entry: PendingEntry; change: Change }[]>();
-	for (const entry of rebase?.entries ?? []) {
-		for (const change of entry.changeset.changes) {
-			const k = recordKey(change.store, change.id);
-			const list = mine.get(k) ?? [];
-			list.push({ entry, change });
-			mine.set(k, list);
-		}
-	}
-
 	const writes: Change[] = [];
 	for (const change of changes) {
-		const ours = mine.get(recordKey(change.store, change.id));
-		// A record of ours waiting to go up as a patch: the patch was made
-		// from the copy before this version, which every other device is
-		// about to leave behind too. It goes up whole instead.
-		for (const { entry, change: own } of ours ?? []) {
-			if (own.type === "put" && own.patch !== undefined) {
+		const k = recordKey(change.store, change.id);
+		const ownChanges = ours.get(k) ?? [];
+		const goWhole = (entry: PendingEntry, own: Change) => {
+			if (own.type === "put" && (own.patch || own.paths)) {
 				delete own.patch;
+				delete own.paths;
 				rewritten.add(entry);
 			}
-		}
+		};
 		if (change.type === "delete") {
 			// An edit of ours with fields stands over a delete (it publishes
 			// after it, whole); otherwise as ever.
-			if (!ours?.some(({ change: own }) => own.type === "put" && own.paths)) {
+			for (const { entry, change: own } of ownChanges) {
+				if (own.type === "put" && own.patch) {
+					goWhole(entry, own);
+				}
+			}
+			if (
+				!ownChanges.some(({ change: own }) => own.type === "put" && own.paths)
+			) {
 				writes.push(change);
 			}
 			continue;
 		}
 
 		const theirPaths = advance ? undefined : change.paths;
+		const theirPatch = theirPatches.get(k);
 		let next: any = change.value;
 		if (theirPaths) {
 			const mine = await local(String(change.store), change.id);
@@ -117,27 +147,49 @@ const resolveWrites = async (
 		}
 
 		let deleted = false;
-		for (const { entry, change: own } of ours ?? []) {
+		// Ours and theirs both whole: as ever - theirs lands here, ours
+		// publishes after it (offerBoardMerge.ts reconciles human offers on the
+		// way).
+		let bothWhole = false;
+		for (const { entry, change: own } of ownChanges) {
 			if (own.type === "delete") {
 				deleted = true;
 				continue;
 			}
 			deleted = false;
+			if (misfits.has(k) || (bothWhole && own.patch)) {
+				// What it was made from isn't what the room will have: whole.
+				goWhole(entry, own);
+			}
+			let merged: any;
 			if (own.paths) {
-				// Ours with fields: laid back over what arrived, and waits so.
-				const merged = applyPaths(next, own.value, own.paths);
-				if (!deepEqual(merged, own.value)) {
-					own.value = merged;
-					rewritten.add(entry);
+				merged = applyPaths(next, own.value, own.paths);
+			} else if (own.patch) {
+				try {
+					merged = applyPatch(next, own.patch);
+				} catch (error) {
+					if (!(error instanceof PatchMismatchError)) {
+						throw error;
+					}
+					goWhole(entry, own);
 				}
-				next = merged;
-			} else if (theirPaths) {
-				// Ours whole (a sim waiting): takes their fields into it.
-				own.value = applyPaths(own.value, change.value, theirPaths);
+			}
+			// Ours whole: takes their fields into it.
+			if (merged === undefined && theirPaths) {
+				merged = applyPaths(own.value, change.value, theirPaths);
+			} else if (merged === undefined && theirPatch) {
+				merged = applyPatch(own.value, theirPatch, { loose: true });
+			} else if (merged === undefined) {
+				bothWhole = true;
+				continue;
+			}
+			if (!deepEqual(merged, own.value)) {
+				// (Its own copy: what lands goes in the cache, where it can be
+				// edited in place before the waiting one is stored.)
+				own.value = structuredClone(merged);
 				rewritten.add(entry);
 			}
-			// Both whole: as ever - theirs lands here, ours publishes after it
-			// (offerBoardMerge.ts reconciles human offers on the way).
+			next = merged;
 		}
 
 		if (deleted) {
@@ -187,24 +239,47 @@ export const readReplayThrough = async (): Promise<number | undefined> => {
 	return typeof row?.value === "number" ? row.value : undefined;
 };
 
-// Patch the in-memory cache to match records just committed to the DB.
-// Suppressed so the patch is never re-captured as a local change. The cache
-// is a mirror here, not a participant: if the process dies before this runs,
-// the next launch fills the cache from the DB and sees the applied state. And
-// what is already on disk isn't written to it again (Cache.mirror), unless a
-// flush started after `flushesBefore` (read before the transaction that wrote
-// them opened) may have put older copies down.
-const patchCache = async (
-	changes: VersionedChangeset["changeset"]["changes"],
-	flushesBefore: number,
-): Promise<void> => {
-	await changeTracker.runSuppressed(async () => {
-		// (A sim on this device meanwhile can't patch against its older copy.)
+// Write the changes, and whatever `more` adds, in ONE transaction. Operations
+// are issued synchronously so it stays active; it commits everything or -
+// killed partway - nothing. Returns the flushes watched since before it opened
+// (see patchCache).
+const writeChanges = async (
+	stores: string[],
+	changes: Change[],
+	more?: (transaction: any) => void,
+): Promise<FlushWatch> => {
+	const flushes = idb.cache.watchFlushes();
+	try {
+		const transaction = (idb.league as any).transaction(stores, "readwrite");
 		for (const change of changes) {
-			changeTracker.dropSimBase(String(change.store), change.id);
+			const objectStore = transaction.objectStore(String(change.store));
+			if (change.type === "delete") {
+				objectStore.delete(change.id);
+			} else {
+				objectStore.put(change.value);
+			}
 		}
-		await idb.cache.mirror(changes as any, flushesBefore);
-	});
+		more?.(transaction);
+		await transaction.done;
+		return flushes;
+	} catch (error) {
+		idb.cache.unwatchFlushes(flushes);
+		throw error;
+	}
+};
+
+// Patch the in-memory cache to match records just committed to the DB. The
+// cache is a mirror here, not a participant: if the process dies before this
+// runs, the next launch fills the cache from the DB and sees the applied
+// state. What lands is never captured as a change of this device's own, and
+// what is already on disk isn't written to it again, unless a flush since
+// `flushes` was opened (before the transaction that wrote them) put an older
+// copy down after it. See Cache.mirror for both.
+const patchCache = async (
+	changes: (Change & { fields?: FieldPath[] })[],
+	flushes: FlushWatch,
+): Promise<void> => {
+	await idb.cache.mirror(changes as any, flushes);
 };
 
 // A played game must never become scheduled again - the same rule the v1
@@ -307,6 +382,9 @@ export type VersionRun = {
 	versions: StagedVersion[];
 	// Records in, over all the run's versions.
 	records: number;
+	// Of the writes, those that are only some fields laid on this device's own
+	// copy, and which: see changeTracker.land.
+	fields: Map<string, FieldPath[]>;
 	rebase?: PendingRebase;
 	rewritten: Set<PendingEntry>;
 	// Versions up to this one are a walk back over versions this device had
@@ -347,10 +425,27 @@ export const openRun = async (rebase?: PendingRebase): Promise<VersionRun> => ({
 	writes: new Map(),
 	versions: [],
 	records: 0,
+	fields: new Map(),
 	rebase,
 	rewritten: new Set(),
 	replayThrough: await readReplayThrough(),
 });
+
+// One of this device's own changes, found in the room: it doesn't wait any more,
+// so the versions after it land over it like any other.
+export const landedInRoom = (run: VersionRun, entryId: string) => {
+	if (run.rebase) {
+		run.rebase = {
+			...run.rebase,
+			entries: run.rebase.entries.filter((entry) => entry.id !== entryId),
+		};
+	}
+	for (const entry of run.rewritten) {
+		if (entry.id === entryId) {
+			run.rewritten.delete(entry);
+		}
+	}
+};
 
 // Lay one version on the run, exactly as applying it alone would land it
 // (nothing is written yet: see commitRun). The admission rule is decideApply
@@ -389,19 +484,45 @@ export const stageVersion = async (
 
 	const local = (store: string, id: number | string) =>
 		runRecord(run, store, id);
+	const advance = isTimelineAdvanceLabel(vcs.action);
 
 	// Records that came as patches, made whole from this device's copy - the
 	// one the version was made from - before anything reads them.
 	// In a walk back (see REPLAY_THROUGH_KEY) this copy can be newer than the
 	// one the version was made from, so a patch that doesn't line up is laid
 	// loosely: the versions after it set their own fields in turn.
-	const loose =
+	// And in a record this device has a change of its own to, waiting to
+	// publish: its copy isn't the one the version was made from either.
+	const walkingBack =
 		run.replayThrough !== undefined && vcs.version <= run.replayThrough;
-	const misfits = await expandPatches(vcs.changeset.changes, local, {
-		loose,
+	const ours = ownChangesOf(run.rebase);
+	const theirPatches = new Map<string, PatchSet[]>();
+	const theirFields = new Map<string, FieldPath[]>();
+	for (const change of vcs.changeset.changes) {
+		const k = recordKey(change.store, change.id);
+		if (change.type === "put" && change.patch) {
+			theirPatches.set(k, change.patch);
+			theirFields.set(
+				k,
+				change.patch.map(([path]) => path),
+			);
+		} else if (change.type === "put" && change.paths && !advance) {
+			theirFields.set(k, change.paths);
+		}
+	}
+	const misfits = new Set<string>();
+	await expandPatches(vcs.changeset.changes, local, {
+		loose: (change) =>
+			walkingBack || ours.has(recordKey(change.store, change.id)),
+		onMisfit: (change) => {
+			misfits.add(recordKey(change.store, change.id));
+		},
 	});
-	if (misfits > 0) {
-		syncDebugLog("v2:replay-loose", { version: vcs.version, misfits });
+	if (misfits.size > 0) {
+		syncDebugLog("v2:replay-loose", {
+			version: vcs.version,
+			misfits: misfits.size,
+		});
 	}
 
 	// Same per-record protections the v1 apply gives (see applyChangeset):
@@ -442,8 +563,10 @@ export const stageVersion = async (
 	try {
 		({ writes: changes, rewritten } = await resolveWrites(
 			incoming,
-			isTimelineAdvanceLabel(vcs.action),
-			run.rebase,
+			advance,
+			ours,
+			theirPatches,
+			misfits,
 			local,
 		));
 	} finally {
@@ -455,6 +578,14 @@ export const stageVersion = async (
 	// happened.
 	for (const change of changes) {
 		const k = recordKey(change.store, change.id);
+		// (Fields laid on a record that an earlier version of the run sent whole
+		// aren't on this device's own copy.)
+		const fields = theirFields.get(k);
+		if (fields === undefined) {
+			run.fields.delete(k);
+		} else if (!run.writes.has(k) || run.fields.has(k)) {
+			run.fields.set(k, [...(run.fields.get(k) ?? []), ...fields]);
+		}
 		run.writes.delete(k);
 		run.writes.set(k, change);
 	}
@@ -491,28 +622,16 @@ export const commitRun = async (run: VersionRun): Promise<void> => {
 		]),
 	];
 
-	// THE transaction. Operations are issued synchronously so it stays active;
-	// it commits everything or - killed partway - nothing, marker included.
-	const flushesBefore = idb.cache.flushesStarted;
-	const transaction = (idb.league as any).transaction(stores, "readwrite");
-	for (const change of changes) {
-		const objectStore = transaction.objectStore(String(change.store));
-		if (change.type === "delete") {
-			objectStore.delete(change.id);
-		} else {
-			objectStore.put(change.value);
-		}
-	}
-	transaction.objectStore("gameAttributes").put({
-		key: APPLIED_VERSION_KEY,
-		value: last,
-	});
+	// THE transaction: everything or nothing, marker included.
 	// The walk back is over once the marker reaches where it went to.
 	const walkDone = run.replayThrough !== undefined && last >= run.replayThrough;
-	if (walkDone) {
-		transaction.objectStore("gameAttributes").delete(REPLAY_THROUGH_KEY);
-	}
-	await transaction.done;
+	const flushes = await writeChanges(stores, changes, (transaction) => {
+		const attributes = transaction.objectStore("gameAttributes");
+		attributes.put({ key: APPLIED_VERSION_KEY, value: last });
+		if (walkDone) {
+			attributes.delete(REPLAY_THROUGH_KEY);
+		}
+	});
 	if (walkDone) {
 		run.replayThrough = undefined;
 		syncDebugLog("v2:replay-through-done", { version: last });
@@ -521,7 +640,13 @@ export const commitRun = async (run: VersionRun): Promise<void> => {
 	// Disk is truth now; make memory agree. Failure here is cosmetic (a reload
 	// refills from the DB), so it must never make the apply look failed.
 	try {
-		await patchCache(changes, flushesBefore);
+		await patchCache(
+			changes.map((change) => {
+				const fields = run.fields.get(recordKey(change.store, change.id));
+				return fields ? { ...change, fields } : change;
+			}),
+			flushes,
+		);
 	} catch (error) {
 		syncDebugLog("v2:cache-patch-failed", { version: last, error });
 	}
@@ -551,6 +676,12 @@ export const commitRun = async (run: VersionRun): Promise<void> => {
 			version: vcs.version,
 			records: vcs.changeset.changes.length,
 			action: vcs.action,
+			// Which device sent it, and when: a capture that shows the same
+			// records coming twice can say from where.
+			by: String(vcs.authorId).slice(0, 6),
+			sentAt: Number.isFinite(vcs.at)
+				? new Date(vcs.at).toISOString().slice(5, 19)
+				: undefined,
 			// What a small version carried, store by store ("players:11
 			// events:1"), so a capture can tell an edit from whatever else went
 			// up under its name. A sim's hundreds of records say what they are
@@ -620,19 +751,9 @@ export const reapplyOwnChangesLocally = async (
 	// Queued before this device updated, they can be in the old shape too
 	const changes = await upgradeLegacyChanges(changesInput);
 	const stores = [...new Set(changes.map((change) => String(change.store)))];
-	const flushesBefore = idb.cache.flushesStarted;
-	const transaction = (idb.league as any).transaction(stores, "readwrite");
-	for (const change of changes) {
-		const objectStore = transaction.objectStore(String(change.store));
-		if (change.type === "delete") {
-			objectStore.delete(change.id);
-		} else {
-			objectStore.put(change.value);
-		}
-	}
-	await transaction.done;
+	const flushes = await writeChanges(stores, changes);
 	try {
-		await patchCache(changes, flushesBefore);
+		await patchCache(changes, flushes);
 	} catch (error) {
 		syncDebugLog("v2:cache-patch-failed", { reapply: true, error });
 	}

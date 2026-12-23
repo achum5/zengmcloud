@@ -4,11 +4,13 @@ import { g } from "../../../util/index.ts";
 import { idb } from "../../../db/index.ts";
 import { changeTracker } from "../../../db/changeTracker.ts";
 import { setApplyGuard } from "../applyGuard.ts";
+import { captureChangeset } from "../changeset.ts";
 import {
 	applyCheckpointV2,
 	applyVersionedChangeset,
 	commitRun,
 	dropPlayedScheduleRows,
+	landedInRoom,
 	openRun,
 	readAppliedVersion,
 	stageVersion,
@@ -500,61 +502,124 @@ describe("applyVersionedChangeset", () => {
 		assert.deepEqual(await (idb as any).league.getAll("players"), []);
 	});
 
-	// Our sim waits to go up as patches, and a version lands on one of its
-	// players first: the patch was made from the copy before it, so ours goes
-	// up whole.
-	test("our waiting sim's patch goes whole when a version lands on it", async () => {
+	// Two devices each play a game at once. Ours waits to go up as patches when
+	// theirs lands on the same players: ours is laid over it, here and in what
+	// waits, and still goes up as what it changed - whole, it took their game's
+	// stats and injuries back for everyone.
+	const ourSim = (value: object, patch?: any) => ({
+		id: "sim",
+		authorId: "me",
+		action: "playMenu.simGame",
+		changeset: {
+			changes: [
+				{
+					store: "players" as any,
+					id: 1,
+					type: "put" as const,
+					value,
+					...(patch ? { patch } : {}),
+				},
+			],
+		},
+	});
+	const landOver = async (ours: any, ...theirs: any[]) => {
+		const saved: any[] = [];
+		const run = await openRun({
+			entries: [ours],
+			save: async (entry) => {
+				saved.push(structuredClone(entry));
+			},
+		});
+		for (const [i, change] of theirs.entries()) {
+			await stageVersion(run, {
+				...vcs(8 + i, [{ store: "players", id: 1, type: "put", ...change }]),
+				action: "playMenu.simGame",
+			});
+		}
+		await commitRun(run);
+		return {
+			here: (await (idb as any).league.getAll("players"))[0],
+			waiting: (saved.at(-1) ?? ours).changeset.changes[0],
+		};
+	};
+
+	test("our waiting game's patch is laid over another device's game", async () => {
 		(idb as any).league = makeLeagueDb({
-			players: [{ pid: 1, tid: 5, stats: [{ gp: 13 }] }],
+			players: [
+				{ pid: 1, hurt: 0, stats: [{ gp: 13, per: 20 }] }, // (with ours)
+			],
 			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
 		});
-		const ours = {
-			id: "sim",
-			authorId: "me",
-			action: "playMenu.day",
-			changeset: {
-				changes: [
-					{
-						store: "players" as any,
-						id: 1,
-						type: "put" as const,
-						value: { pid: 1, tid: 5, stats: [{ gp: 13 }] },
-						patch: [[["stats", 0, "gp"], 13]],
-					},
-				],
-			},
-		};
-		const saved: any[] = [];
-		await applyVersionedChangeset(
-			{
-				version: 8,
-				authorId: "author-2",
-				action: "main.proposeTrade",
-				changeset: {
-					changes: [
-						{
-							store: "players" as any,
-							id: 1,
-							type: "put" as const,
-							value: { pid: 1, tid: 2, stats: [{ gp: 10 }] },
-							paths: [["tid"]],
-						},
-					],
-				},
-				at: 1,
-			},
-			undefined,
-			{
-				entries: [ours as any],
-				save: async (entry) => {
-					saved.push(entry);
-				},
-			},
+		const patch = [[["stats", 0, "gp"], 13]];
+		const { here, waiting } = await landOver(
+			ourSim({ pid: 1, hurt: 0, stats: [{ gp: 13, per: 20 }] }, patch),
+			{ patch: [[["hurt"], 4]] },
+			{ patch: [[["stats", 0, "per"], 21]] },
 		);
-		assert.strictEqual(saved.length, 1);
-		const waiting = saved[0].changeset.changes[0];
+		assert.deepEqual(here, { pid: 1, hurt: 4, stats: [{ gp: 13, per: 21 }] });
+		assert.deepEqual(waiting.value, here);
+		assert.deepEqual(waiting.patch, patch);
+	});
+
+	test("one that goes up whole takes theirs into it", async () => {
+		const whole = { pid: 1, hurt: 0, stats: [{ gp: 13, per: 20 }] };
+		(idb as any).league = makeLeagueDb({
+			players: [structuredClone(whole)],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		const { here, waiting } = await landOver(ourSim(whole), {
+			patch: [[["hurt"], 4]],
+		});
+		assert.deepEqual(here, { ...whole, hurt: 4 });
+		assert.deepEqual(waiting.value, here);
+	});
+
+	// Ours can leave this copy a shape their patch wasn't made from. It must
+	// never stop the versions from landing: ours can't publish until they have.
+	test("theirs not lining up with a record of ours lands, and ours goes whole", async () => {
+		(idb as any).league = makeLeagueDb({
+			players: [{ pid: 1, hurt: 0, stats: [] }],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		const { here, waiting } = await landOver(
+			ourSim({ pid: 1, hurt: 0, stats: [] }, [[["stats"], []]]),
+			{ patch: [[["stats", 0, "gp"], 11]] },
+		);
+		assert.strictEqual(await readAppliedVersion(), 8);
 		assert.isUndefined(waiting.patch);
-		assert.strictEqual(waiting.value.tid, 2);
+		assert.deepEqual(waiting.value, here);
+	});
+
+	test("one of ours found in the room no longer lies over what lands", async () => {
+		(idb as any).league = makeLeagueDb({
+			players: [{ pid: 1, hurt: 0 }],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		const saved: string[] = [];
+		const run = await openRun({
+			entries: [ourSim({ pid: 1, hurt: 0 }, [[["hurt"], 0]]) as any],
+			save: async (entry) => {
+				saved.push(entry.id);
+			},
+		});
+		const hurt = (n: number) => [
+			{
+				store: "players" as any,
+				id: 1,
+				type: "put" as const,
+				value: undefined,
+				patch: [[["hurt"], n]] as any,
+			},
+		];
+		await stageVersion(run, vcs(8, hurt(3)));
+		landedInRoom(run, "sim");
+		await stageVersion(run, vcs(9, hurt(5)));
+		await commitRun(run);
+		assert.strictEqual(
+			(await (idb as any).league.getAll("players"))[0].hurt,
+			5,
+		);
+		assert.deepEqual(saved, []);
 	});
 });
 
@@ -769,7 +834,11 @@ describe("a run of versions", () => {
 		assert.strictEqual(((await idb.cache.players.get(2)) as any).tid, 4);
 	});
 
-	test("a flush that started during the apply leaves its rows owed", async () => {
+	// A flush meanwhile may have put an older copy of a row it wrote down after
+	// the version: that row is owed again. Only that one - all of them used to
+	// be, the flush that wrote them overlapped the next versions, and a walk
+	// wrote everything twice from there on.
+	test("a flush during the apply leaves the rows it wrote owed, and no others", async () => {
 		(idb as any).league = makeLeagueDb({
 			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
 		});
@@ -778,12 +847,191 @@ describe("a run of versions", () => {
 		db.transaction = (stores?: string | string[]) => {
 			const tx = transaction(stores);
 			if (stores !== undefined) {
-				(idb.cache as any)._flushesStarted += 1;
+				for (const watch of (idb.cache as any)._flushWatches) {
+					watch.set("players", new Set([2]));
+				}
 			}
 			return tx;
 		};
-		await applyVersionedChangeset(vcs(8, [tradePut(1, 3)]));
+		await applyVersionedChangeset(vcs(8, [tradePut(1, 3), tradePut(2, 4)]));
+		const owed = (idb.cache as any)._dirtyRecords.players as Set<number>;
+		assert.isFalse(owed.has(1));
+		assert.isTrue(owed.has(2));
+		assert.strictEqual((idb.cache as any)._flushWatches.size, 0);
+	});
+});
+
+// A version lands while something of this device's own is going on. What lands
+// is the room's already: it is never this device's change. What this device
+// changed itself and hasn't sent yet stays, laid over it.
+describe("a version landing while a change is being made here", () => {
+	let restoreCache: () => void;
+
+	const player1 = () => ({
+		pid: 1,
+		tid: 5,
+		injury: { type: "Healthy", gamesRemaining: 0 },
+		stats: [{ gp: 10, pts: 100 }],
+	});
+
+	beforeEach(async () => {
+		resetG();
+		g.setWithoutSavingToDB("season", 2006);
+		await resetCache({});
+		restoreCache = stubCacheLifecycle();
+		changeTracker.disable();
+		changeTracker.reset();
+		(idb as any).league = makeLeagueDb({
+			players: [player1()],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		await idb.cache.players.put(player1() as any);
+		(idb.cache as any)._dirtyRecords.players.clear();
+		changeTracker.enable();
+	});
+
+	afterEach(() => {
+		restoreCache();
+		setApplyGuard(undefined);
+		changeTracker.disable();
+		changeTracker.reset();
+		changeTracker.clearBases();
+	});
+
+	const theirs = (value: object, extra: object = {}) => ({
+		store: "players" as any,
+		id: 1,
+		type: "put" as const,
+		value,
+		...extra,
+	});
+	const here = async () => (await idb.cache.players.get(1)) as any;
+
+	// (The dashboard's headlines loading is such a call. The whole version went
+	// back to the room as this device's own.)
+	test("nothing of it is sent back, whatever call is under way", async () => {
+		await changeTracker.runCaptured(async () => {
+			await idb.cache.players.getAll();
+			await applyVersionedChangeset(
+				vcs(8, [
+					tradePut(1, 3),
+					tradePut(2, 4),
+					{ store: "schedule" as any, id: 9, type: "delete" as const },
+				]),
+			);
+		});
+		changeTracker.beginSim("playMenu.simGame");
+		await applyVersionedChangeset(vcs(9, [tradePut(1, 6)]));
+		changeTracker.endSim("playMenu.simGame");
+		assert.deepEqual((await captureChangeset()).changes, []);
+		assert.strictEqual((await here()).tid, 6);
+	});
+
+	test("an edit not sent yet stays over it, and sends its own fields", async () => {
+		await changeTracker.runCaptured(async () => {
+			const p = await here();
+			p.tid = 2;
+			await idb.cache.players.put(p);
+			const after = player1();
+			after.stats[0]!.gp = 11;
+			after.injury = { type: "Sprained Ankle", gamesRemaining: 4 };
+			await applyVersionedChangeset(vcs(8, [theirs(after)]));
+		});
+		assert.strictEqual((await here()).tid, 2);
+		assert.strictEqual((await here()).stats[0].gp, 11);
+		assert.strictEqual((await here()).injury.gamesRemaining, 4);
+		// (The database has it without ours.)
 		assert.isTrue((idb.cache as any)._dirtyRecords.players.has(1));
+		const [change] = (await captureChangeset()).changes as any[];
+		assert.deepEqual(change.paths, [["tid"]]);
+		assert.strictEqual(change.value.stats[0].gp, 11);
+	});
+
+	test("a game not sent yet stays over another device's, and sends what it changed", async () => {
+		changeTracker.beginSim("playMenu.simGame");
+		const p = await here();
+		p.stats[0].gp = 11;
+		p.stats[0].pts = 120;
+		await idb.cache.players.put(p);
+		await applyVersionedChangeset(
+			vcs(8, [
+				theirs(undefined as any, {
+					patch: [[["injury"], { type: "Bruised Knee", gamesRemaining: 2 }]],
+				}),
+			]),
+		);
+		const [change] = (await captureChangeset()).changes as any[];
+		changeTracker.endSim("playMenu.simGame");
+		assert.deepEqual((await here()).stats[0], { gp: 11, pts: 120 });
+		assert.strictEqual((await here()).injury.gamesRemaining, 2);
+		assert.sameDeepMembers(change.patch, [
+			[["stats", 0, "gp"], 11],
+			[["stats", 0, "pts"], 120],
+		]);
+	});
+
+	// (No base: a second write after the first went up, or a store a sim's
+	// changes go up whole for.)
+	test("a change that goes whole keeps its fields, and takes theirs", async () => {
+		await changeTracker.runCaptured(async () => {
+			await idb.cache.schedule.put({ gid: 1, awayTid: 0, day: 3 } as any);
+		});
+		await applyVersionedChangeset(
+			vcs(8, [
+				{
+					store: "schedule" as any,
+					id: 1,
+					type: "put" as const,
+					value: { gid: 1, awayTid: 0, day: 2 },
+				},
+			]),
+		);
+		assert.strictEqual(((await idb.cache.schedule.get(1)) as any).day, 3);
+		await applyVersionedChangeset({
+			...vcs(9, [
+				{
+					store: "schedule" as any,
+					id: 1,
+					type: "put" as const,
+					value: { gid: 1, awayTid: 5, day: 2 },
+					paths: [["awayTid"]],
+				},
+			]),
+			action: "main.edit",
+		});
+		const [change] = (await captureChangeset()).changes as any[];
+		assert.deepEqual(change, {
+			store: "schedule",
+			id: 1,
+			type: "put",
+			value: { gid: 1, awayTid: 5, day: 3 },
+		});
+	});
+
+	test("a delete not sent yet stands", async () => {
+		await changeTracker.runCaptured(async () => {
+			await idb.cache.players.delete(1);
+			await applyVersionedChangeset(vcs(8, [theirs(player1())]));
+		});
+		assert.isUndefined(await here());
+		assert.isTrue((idb.cache as any)._deletes.players.has(1));
+		assert.deepEqual((await captureChangeset()).changes, [
+			{ store: "players" as any, id: 1, type: "delete" },
+		]);
+	});
+
+	test("a sim's later write goes up against what landed", async () => {
+		changeTracker.beginSim("playMenu.day");
+		await here();
+		await applyVersionedChangeset(
+			vcs(8, [theirs({ ...player1(), tid: 3, stats: [{ gp: 11, pts: 104 }] })]),
+		);
+		const p = await here();
+		p.stats[0].gp = 12;
+		await idb.cache.players.put(p);
+		const [change] = (await captureChangeset()).changes as any[];
+		changeTracker.endSim("playMenu.day");
+		assert.deepEqual(change.patch, [[["stats", 0, "gp"], 12]]);
 	});
 });
 

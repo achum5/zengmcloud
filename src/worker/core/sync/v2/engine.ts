@@ -62,6 +62,7 @@ import {
 	applyCheckpointV2,
 	commitRun,
 	dropPlayedScheduleRows,
+	landedInRoom,
 	openRun,
 	stageVersion,
 	type VersionRun,
@@ -2495,6 +2496,9 @@ export class SyncEngineV2 {
 									entry.sent.at === delta.at
 								) {
 									await this.landedEntry(entry);
+									if (run) {
+										landedInRoom(run, entry.id);
+									}
 								}
 							}
 						}

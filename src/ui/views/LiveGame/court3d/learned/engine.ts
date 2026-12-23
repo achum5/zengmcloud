@@ -12,6 +12,17 @@
 
 import { apart } from "../apart.ts";
 import {
+	CHANGE_BAND,
+	CHANGE_KEEP,
+	CHANGE_SCREEN,
+	CHANGE_SCREEN_KEEP,
+	CHANGE_TAU,
+	CHANGE_TURN,
+	CHANGE_W,
+	changeTo,
+	likeliestPace,
+} from "./changePace.ts";
+import {
 	CLOSE_BAND,
 	CLOSE_GONE_BY,
 	CLOSE_KEEP,
@@ -2465,6 +2476,11 @@ export const playLearned = (
 	// (Each man's own draw among NBA men using a screen: THE SCREEN USED.)
 	const useRng = rngOf((seed ^ 0x27d4eb2f) >>> 0);
 	const useU = Array.from({ length: 10 }, () => useRng.normal());
+	// (And the man with it, among NBA men going as he is: changePace.ts.)
+	const changeW = cfg.changeW ?? CHANGE_W;
+	const useKeep = changeW > 0 ? CHANGE_SCREEN_KEEP : USE_KEEP;
+	const changeRng = rngOf((seed ^ 0x5bd1e995) >>> 0);
+	let changeU = 0;
 	// (And for which way he goes off it.)
 	const inRng = rngOf((seed ^ 0xa54ff53a) >>> 0);
 	const inU = Array.from({ length: 10 }, () => inRng.normal());
@@ -8786,8 +8802,8 @@ export const playLearned = (
 							useU[i] = normalAt(v);
 						}
 						useU[i] =
-							USE_KEEP * useU[i]! +
-							Math.sqrt(1 - USE_KEEP * USE_KEEP) * useRng.normal();
+							useKeep * useU[i]! +
+							Math.sqrt(1 - useKeep * useKeep) * useRng.normal();
 						const u = normalCdf(useU[i]!);
 						const b = cfg.useBand ?? USE_BAND;
 						usA = by(Math.max(0, u - b));
@@ -9018,6 +9034,101 @@ export const playLearned = (
 					}
 				}
 			});
+			// A CHANGE OF PACE, CARRIED THROUGH (changePace.ts): the man with it,
+			// screen or none, covers as much ground in the next 0.4 s as his own
+			// draw among NBA men going as he is and quickening or slowing as he
+			// is. (Not holding it out top, nor in the last of his way to his
+			// shot, as above.)
+			let changeOn = false;
+			apart(() => {
+				if (
+					changeW > 0 &&
+					i === holder &&
+					!flight &&
+					t >= goT &&
+					(i !== shooter || rel - t > USE_SHOT_LAST)
+				) {
+					const xOf = (m: number, f: number) => gen[(f * 10 + m) * 2]!;
+					const yOf = (m: number, f: number) => gen[(f * 10 + m) * 2 + 1]!;
+					const vx = (x0 - xOf(i, t - 2)) * 5;
+					const vy = (y0 - yOf(i, t - 2)) * 5;
+					const r = Math.max(0.1, rimFrom(t, i));
+					const ex = (RIM_X - x0) / r;
+					const ey = (RIM_Y - y0) / r;
+					// (The nearest of theirs, and the mate nearest that man.)
+					let g = -1;
+					let far = Infinity;
+					for (let m = 0; m < 10; m++) {
+						const d = off[m] ? Infinity : manApart(t, m, i);
+						if (d < far) {
+							far = d;
+							g = m;
+						}
+					}
+					let k = -1;
+					let mate = Infinity;
+					for (let m = 0; m < 10; m++) {
+						const d = off[m] && m !== i ? manApart(t, m, g) : Infinity;
+						if (d < mate) {
+							mate = d;
+							k = m;
+						}
+					}
+					let since = -1;
+					for (let m = 0; m < 10; m++) {
+						const f = t - scrLast[m]!;
+						if (scrFor[m] === i && f < CHANGE_TAU && (since < 0 || f < since)) {
+							since = f;
+						}
+					}
+					const next =
+						since < 0 && scrNext?.u === i && scrNext.g >= 0 && t < scrNext.at
+							? scrNext
+							: undefined;
+					const gx = xOf(g, t) - x0;
+					const gy = yOf(g, t) - y0;
+					let likeliest = likeliestPace({
+						pace: Math.hypot(vx, vy),
+						was:
+							Math.hypot(
+								xOf(i, t - 2) - xOf(i, t - 4),
+								yOf(i, t - 2) - yOf(i, t - 4),
+							) * 5,
+						into: vx * ex + vy * ey,
+						r,
+						far,
+						ahead: gx * ex + gy * ey,
+						off: Math.abs(gx * ey - gy * ex),
+						mate,
+						closing: manApart(t - 2, k, g) - mate,
+						since,
+						till: next ? next.at - t : 0,
+						screener: next ? manApart(t, next.s, i) : 0,
+					});
+					if (usOn) {
+						const his = ((usA + usB) / 2 / AHEAD) * 10;
+						likeliest += CHANGE_SCREEN * (his - likeliest);
+					}
+					const keep = halfway[i] === 1 ? CHANGE_KEEP : 0;
+					changeU =
+						keep * changeU + Math.sqrt(1 - keep * keep) * changeRng.normal();
+					const u = normalCdf(changeU);
+					const by = (v: number) => (changeTo(likeliest, v) * AHEAD) / 10;
+					usA = by(Math.max(0, u - CHANGE_BAND));
+					usB = by(Math.min(1, u + CHANGE_BAND));
+					// (That quick the way he is going he would be off the floor: he
+					// may slow for the line.)
+					const now = Math.hypot(tx, ty);
+					const up =
+						now > 0.05 ? Math.max(1, (usA + usB) / 2 / AHEAD / now) : 1;
+					if (offFloor(x0, y0, tx * up, ty * up)) {
+						usA = 0;
+					}
+					usW = changeW;
+					usOn = true;
+					changeOn = true;
+				}
+			});
 			// (A coverage new to him: not on with the move he was in.)
 			if (cvK >= 0) {
 				usKey = 40 + 2 * cvK + (covers[cvK]!.set ? 1 : 0);
@@ -9134,6 +9245,19 @@ export const playLearned = (
 										dueAt - t <= (has ? GO_ON_BALL_DUE : GO_ON_DUE))
 							: shotOn || i === beatM || (on && holder < 0),
 					);
+					if (changeOn) {
+						// (As much farther as his change of pace takes, no harder than
+						// any NBA man.)
+						const now = Math.hypot(tx, ty);
+						const by = Math.max(0, usA - 4 * now, 4 * now - usB);
+						goR = Math.max(
+							goR,
+							Math.min(
+								by + CHANGE_TURN,
+								goOnFar(goOnWho(true, on), 10 * now, 1, true),
+							),
+						);
+					}
 					if (has && usOn) {
 						// (What his screen asks of him, as he can do it from here: no
 						// farther from its man than he can be, turned to him as he
