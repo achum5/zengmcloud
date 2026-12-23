@@ -6237,15 +6237,13 @@ const hisStoppageAt = (
 	}
 	let his = men.get(pid);
 	if (!his) {
-		his = all.map(
-			([t0, t1, lead]): Stoppage => [
-				t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
-				t1,
-				lead === FOR_GOOD
-					? FOR_GOOD
-					: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
-			],
-		);
+		his = all.map(([t0, t1, lead]): Stoppage => [
+			t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
+			t1,
+			lead === FOR_GOOD
+				? FOR_GOOD
+				: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
+		]);
 		men.set(pid, his);
 	}
 	return inStoppage(his, t);
@@ -12261,7 +12259,9 @@ const pieceOf = (
 	return piece;
 };
 // What he does so at `t`, left in DOES: PIECE_SAYS numbers.
-const DOES = new Float32Array(PIECE_SAYS);
+// (And how his ribs are bent over his hips, on his dribble: no piece has that.)
+const DOES = new Float32Array(PIECE_SAYS + 1);
+const SIDE_BEND = SAYS.indexOf("sideBend");
 const doesAt = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -12507,9 +12507,22 @@ const handlerWorked = (
 // HANDLER_SAYS there is, his own right and left - and of each arm, how much
 // lies on top of what bearing.ts says of it.
 const ARM_KEYS = ["sh", "el", "ab", "elbow"] as const;
+// (Which of what a handler's trunk does is which of what his own does, and
+// which of it is the other way about with the ball in his left.)
+const TRUNK_AT = (
+	["lean", "twist", "tilt", "hipTilt", "sideBend", "hips", "low"] as const
+).map((k): readonly [number, number, boolean] => [
+	HANDLER_AT[k],
+	k === "low"
+		? PIECE_LOW
+		: k === "sideBend"
+			? PIECE_SAYS
+			: PIECE_AT.indexOf(SAYS.indexOf(k)),
+	k === "twist" || k === "tilt" || k === "hipTilt" || k === "sideBend",
+]);
 const HANDLES = {
 	w: 0,
-	trunk: new Float32Array(5),
+	trunk: new Float32Array(TRUNK_AT.length),
 	arms: [new Float32Array(4), new Float32Array(4)] as const,
 	free: [0, 0] as [number, number],
 	spot: [0, 0] as [number, number],
@@ -12521,13 +12534,6 @@ const HANDS_KEYS = [
 	["shN", "elN", "abN", "elbowN"],
 	["shF", "elF", "abF", "elbowF"],
 ] as const;
-// (Which of what a handler's trunk does is which of what his own does.)
-const TRUNK_AT = (["lean", "twist", "tilt", "hips", "low"] as const).map(
-	(k): readonly [number, number] => [
-		HANDLER_AT[k],
-		k === "low" ? PIECE_LOW : PIECE_AT.indexOf(SAYS.indexOf(k)),
-	],
-);
 // (Onto his dribble, and off it, over so long, ms - and shown off it still, a
 // while after: his move easing out of it.)
 const HANDLES_IN = 300;
@@ -12619,11 +12625,8 @@ const handlesAt = (
 		HANDLED.fill(0);
 		playHandler(part.piece, beat - part.a, 1, HANDLED);
 		const left = hands[part.a] === "L";
-		for (let q = 0; q < 5; q++) {
-			HANDLES.trunk[q]! +=
-				HANDLED[q]! *
-				trunk *
-				(left && (q === HANDLER_AT.twist || q === HANDLER_AT.tilt) ? -1 : 1);
+		for (const [q, , other] of TRUNK_AT) {
+			HANDLES.trunk[q]! += HANDLED[q]! * trunk * (left && other ? -1 : 1);
 		}
 		const on = left ? 1 : 0;
 		for (let q = 0; q < 4; q++) {
@@ -12783,10 +12786,14 @@ const sellsAt = (m: Ridden, share: number) => {
 	const q0 = poseNow(m.anim, 0);
 	const up =
 		((standsAt(q) - standsAt(q0)) * LEG) / (TYPICAL.thigh + TYPICAL.shin);
-	const by = [q.lean - q0.lean, q.twist - q0.twist, q.tilt - q0.tilt, up];
-	by.forEach((x, k) => {
-		DOES[TRUNK_AT[k]![1]]! += x * share;
-	});
+	for (const [k, by] of [
+		["lean", q.lean - q0.lean],
+		["twist", q.twist - q0.twist],
+		["tilt", q.tilt - q0.tilt],
+		["hips", up],
+	] as const) {
+		DOES[PIECE_AT.indexOf(SAYS.indexOf(k))]! += by * share;
+	}
 };
 // (Where the ball comes down by him on his dribble, as those men had it - and
 // where a move that has its own way with it has it, out of that or into it.)
@@ -12826,6 +12833,7 @@ const doesMore = (
 			says[at] = says[at]! + does[k]! * w;
 		}
 	}
+	says[SIDE_BEND] = says[SIDE_BEND]! + does[PIECE_SAYS]! * trunk;
 };
 // From when to when he is on the floor round `t`, no cut in it.
 const CLEAR: [number, number] = [0, 0];
@@ -23509,16 +23517,6 @@ const thrownFrom = (
 		? ballOn(tl, i - 1, seg.t0 - BEFORE, bodyFor, depth + 1)
 		: inHands(tl, seg.from, seg.t0, bodyFor);
 };
-// How much of him is still what he was doing before he put it on the floor
-// (0 to 1): easing out of holding it - and, changing to another move while
-// he does, no more than was left of that. (Going by the last change alone,
-// he turned his back on his man as he put it down and the ball was back
-// where he had held it, a foot off, in a frame.)
-const beforeDribble = (f: Blend | undefined): number =>
-	!f || f.w <= 0
-		? 0
-		: Math.min(1, f.w) * (f.dribble === undefined ? 1 : beforeDribble(f.from));
-
 // The last moment of the dribble the piece at `i` is in.
 const dribbleOverAt = (tl: CourtTimeline, i: number): number => {
 	const seg = tl.ball[i]!;

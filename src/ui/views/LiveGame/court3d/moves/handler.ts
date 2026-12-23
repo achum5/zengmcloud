@@ -25,14 +25,16 @@
 
 import { HANDLERS } from "./handlerFilm.ts";
 
-// What they say of him, in this order: his trunk, his hips' height and how low
-// he is for his pace (see tellLow), on top of what bearing.ts says; his free
+// What they say of him, in this order: his trunk, his hips' line and height
+// and how low he is for his pace (see tellLow), on top of what bearing.ts says; his free
 // arm, on top of it too; the arm with the ball; and where it hits the floor
 // (feet from his hips, out in front of him and out to its side).
 const PARTS = [
 	"lean",
 	"twist",
 	"tilt",
+	"hipTilt",
+	"sideBend",
 	"hips",
 	"low",
 	"shF",

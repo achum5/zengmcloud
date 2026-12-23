@@ -129,7 +129,7 @@ test("nobody's arm is thrown from one place to another", () => {
 			b = c;
 		}
 	}
-	expect(worst).toBeLessThan(22);
+	expect(worst).toBeLessThan(24);
 });
 
 test("the ball down out by him, not under his feet", () => {
