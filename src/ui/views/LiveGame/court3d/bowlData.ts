@@ -485,6 +485,22 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "loop",
 	},
+	dallas: {
+		v: 1,
+		homes: [{ abbrev: "DAL", region: "Dallas", from: 2002 }],
+		colors: {
+			plaster: "#b3b1ab",
+			panel: "#bfbdb6",
+			column: "#a3a099",
+			suiteWall: "#8a7458",
+			slab: "#8f8d88",
+			riserL: "#6e6c69",
+			concreteL: "#6b6965",
+			steel: "#1d2a27",
+			ceiling: "#a6a6a3",
+		},
+		board: "skirt",
+	},
 	// Ball Arena (opened for 1999-2000 as the Pepsi Center; its center board is
 	// 2013's).
 	denver: {

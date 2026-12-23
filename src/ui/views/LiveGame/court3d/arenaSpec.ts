@@ -200,6 +200,17 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 		},
 		jumbotron: { style: "halo", board: "ring" },
 	},
+	// Dallas's: black seats all through.
+	"DAL|Dallas": {
+		stands: {
+			seat: "#1c1d20",
+			seatDark: "#1c1d20",
+			trim: "#1c2a5e",
+			signShare: 0.03,
+			tunnelEvery: 2,
+		},
+		jumbotron: { style: "cube", board: "ring" },
+	},
 	// New York's: seats of the darkest blue all through.
 	"NYK|New York": NEW_YORK,
 	"NYC|New York": NEW_YORK,

@@ -291,10 +291,23 @@ export const bearing = (
 		const to = x[k + 1]!;
 		const last = k === layers.length - 1;
 		for (let j = 0, o = 0; j < nout; j++, o += nin) {
+			// (Four sums at once, none waiting for the one before: every man
+			// going, every frame, asks this.)
 			let v = b[j]!;
-			for (let i = 0; i < nin; i++) {
+			let v1 = 0;
+			let v2 = 0;
+			let v3 = 0;
+			let i = 0;
+			for (; i + 3 < nin; i += 4) {
+				v += w[o + i]! * from[i]!;
+				v1 += w[o + i + 1]! * from[i + 1]!;
+				v2 += w[o + i + 2]! * from[i + 2]!;
+				v3 += w[o + i + 3]! * from[i + 3]!;
+			}
+			for (; i < nin; i++) {
 				v += w[o + i]! * from[i]!;
 			}
+			v += v1 + v2 + v3;
 			to[j] = last || v > 0 ? v : v / (1 - v);
 		}
 	}
