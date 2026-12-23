@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1911,
+		date: "2026-12-23",
+		text: "3D games: poster dunks. When somebody goes up with a dunker and gets it, their bodies meet in the air and he is knocked back or put on the floor. The bench jumps up, the dunker stares him down, and then you get the replay. It comes about once a game, as in the NBA, and never changes a result.",
+	},
+	{
 		n: 1910,
 		date: "2026-12-23",
 		text: "3D games: Houston plays in its own arena now, the real building level by level: black seats, two floors of open suites along the sides, big round columns in the corners, padded sheets under the roof, and the giant scoreboard that is one screen all the way around with another one inside it. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",

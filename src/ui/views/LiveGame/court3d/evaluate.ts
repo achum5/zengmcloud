@@ -13310,7 +13310,10 @@ const playerAt = (
 	// (Bodies coming together only with the ball in play: not daps and hugs
 	// at a stoppage, a huddle, the end.)
 	const jolt = leans && !stoppageAt(tl, t) ? joltAt(tl, tr, t, yaw) : undefined;
-	const over = overOf(tip, jolt, up);
+	const over = plus(
+		overOf(tip, jolt, up),
+		shown && !plain ? knockedAt(tr, t, yaw) : undefined,
+	);
 	const chest = leans
 		? chestAt(tl, tr, t, yaw, tip?.[0] ?? 0, ranOf(now.anim, from))
 		: undefined;
@@ -17145,6 +17148,35 @@ const ballFree = (tr: Track, t: number): number => {
 	}
 	return w;
 };
+// Knocked over backwards by a man coming through him in the air (see
+// Act.knock): further over the longer he is up, and back over his feet once
+// they are down - or on down to the floor, what he does then.
+const knockedAt = (
+	tr: Track,
+	t: number,
+	yaw: number,
+): [number, number] | undefined => {
+	const ai = lastT0(tr.acts, t);
+	for (let k = ai; k >= 0 && k >= ai - 2; k--) {
+		const a = tr.acts[k]!;
+		if (!a.knock || a.flash || t >= a.t1 + a.knock.ms) {
+			continue;
+		}
+		const { x, y, w } = a.knock;
+		const deg =
+			((w * (Math.min(t, a.t1) - a.t0)) / 1000) *
+			(1 - smooth01((t - a.t1) / a.knock.ms));
+		const fx = Math.cos(yaw);
+		const fy = Math.sin(yaw);
+		return [deg * (x * fx + y * fy), deg * (x * fy - y * fx)];
+	}
+	return undefined;
+};
+const plus = (
+	a: [number, number] | undefined,
+	b: [number, number] | undefined,
+): [number, number] | undefined =>
+	a && b ? [a[0] + b[0], a[1] + b[1]] : (a ?? b);
 const overOf = (
 	a: [number, number] | undefined,
 	b: [number, number] | undefined,
