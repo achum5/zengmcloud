@@ -935,19 +935,6 @@ $lc-line: var(--bs-border-color);
 	}
 }
 
-// The opponent's name is a text link: it underlines on hover and on a click
-// or tap; the day around it doesn't.
-@media (hover: hover) {
-	.lc-d-team:hover .lc-d-abbrev {
-		@include link-line;
-	}
-}
-
-.lc-d-team:active .lc-d-abbrev,
-.lc-d-team:focus-visible .lc-d-abbrev {
-	@include link-line;
-}
-
 .lc-d-logo {
 	display: inline-flex;
 	flex-shrink: 0;

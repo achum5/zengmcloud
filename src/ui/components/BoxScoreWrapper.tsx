@@ -93,7 +93,7 @@ const TeamLogo = ({
 				<TeamNameLink
 					season={season}
 					t={t}
-					className="d-flex align-items-center justify-content-center"
+					className="lift-link d-flex align-items-center justify-content-center"
 					style={{ height: 100, width: 120 }}
 				>
 					<img className="mw-100 mh-100" src={t.imgURL} alt="" />
@@ -161,7 +161,7 @@ const TeamNameAndScore = ({
 			) : null}
 			<div>
 				<TeamNameLink
-					className="d-flex align-items-center gap-1"
+					className="lift-link d-flex align-items-center gap-1"
 					season={boxScore.season}
 					t={t}
 				>

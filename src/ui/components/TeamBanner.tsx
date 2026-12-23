@@ -8,6 +8,7 @@ import {
 	type ReactNode,
 } from "react";
 import { contrast } from "../../common/stockCourts.ts";
+import { MaybeLink } from "./MaybeLink.tsx";
 import { TeamLogoInline } from "./TeamLogoInline.tsx";
 import { local, localActions, useLocal } from "../util/local.ts";
 import { toWorker } from "../util/toWorker.ts";
@@ -56,9 +57,6 @@ type BannerTeam = {
 	rank?: number;
 	seed?: number;
 };
-
-const link = (href: string | undefined, children: ReactNode) =>
-	href ? <a href={href}>{children}</a> : children;
 
 // TWO TEAMS, ONE BANNER: each half in its team's colors, split on a slant;
 // each side its logo, city and name and a line under them, and in the
@@ -113,46 +111,48 @@ export const MatchupBanner = ({
 				>
 					<Stripes className="tb-stripes-top" />
 					<div className="mb-team">
-						<div className="mb-logo">
-							{link(
-								hrefs?.[i],
+						{/* (Its logo, city, name and record: one button.) */}
+						<div className="mb-id lift-group">
+							<div className="mb-logo lift-pic">
 								<TeamLogoInline
-									alt={t.abbrev}
+									alt=""
 									imgURL={t.imgURL}
 									imgURLSmall={t.imgURL ?? t.imgURLSmall}
 									includePlaceholderIfNoLogo
 									on={bannerColors(t.colors).bg}
 									size={96}
-								/>,
-							)}
-						</div>
-						<div className="mb-words">
-							<div className="tb-kicker">
-								<RankTag rank={t.rank} seed={t.seed} />
-								{link(hrefs?.[i], t.region)}
+								/>
 							</div>
-							<div className="mb-name">
-								{link(
-									hrefs?.[i],
-									<>
+							<div className="mb-words">
+								<div className="tb-kicker">
+									<RankTag rank={t.rank} seed={t.seed} />
+									{t.region}
+								</div>
+								<div className="mb-name">
+									<MaybeLink
+										className="lift-name"
+										href={hrefs?.[i] ?? ""}
+										linked={hrefs?.[i] !== undefined}
+									>
 										<span className="mb-name-full">{t.name}</span>
 										<span className="mb-name-short">
 											<RankTag rank={t.rank} seed={t.seed} />
 											{t.abbrev}
 										</span>
-									</>,
-								)}
-							</div>
-							{/* (Its leaders by its record, under its name - in the room the
-							    name leaves there, not under the record pushing it up.) */}
-							{subs?.[i] || leaders?.[i] ? (
-								<div className="mb-sub-wrap">
-									{subs?.[i] ? <div className="tb-sub">{subs[i]}</div> : null}
-									{leaders?.[i] ? (
-										<div className="mb-leaders">{leaders[i]}</div>
-									) : null}
+									</MaybeLink>
 								</div>
-							) : null}
+								{/* (Its leaders by its record, under its name - in the room
+								    the name leaves there, not under the record pushing it
+								    up.) */}
+								{subs?.[i] || leaders?.[i] ? (
+									<div className="mb-sub-wrap">
+										{subs?.[i] ? <div className="tb-sub">{subs[i]}</div> : null}
+										{leaders?.[i] ? (
+											<div className="mb-leaders">{leaders[i]}</div>
+										) : null}
+									</div>
+								) : null}
+							</div>
 						</div>
 					</div>
 					{numbers ? (

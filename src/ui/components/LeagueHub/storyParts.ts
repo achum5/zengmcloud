@@ -56,9 +56,9 @@ export const byTeam = (part: StoryPart | undefined, names: string[]) =>
 
 // Its short version, for a card with its headline: what won it, then what it
 // means and its telling number, whole sentences only and about two lines'
-// worth. (A note without those parts: how its story starts.)
+// worth (`most`: characters, past its first sentence). (A note without those parts: how its story starts.)
 const SHORT = 120;
-export const shortStory = (note: string) => {
+export const shortStory = (note: string, most = SHORT) => {
 	const story = parseStory(note);
 	if (!story) {
 		return "";
@@ -83,7 +83,7 @@ export const shortStory = (note: string) => {
 		}
 		if (out === "") {
 			out = text;
-		} else if (out.length + 1 + text.length <= SHORT) {
+		} else if (out.length + 1 + text.length <= most) {
 			out += ` ${text}`;
 		}
 	}
