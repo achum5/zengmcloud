@@ -59,7 +59,8 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // corner (its build_tilt); Milwaukee's four alike
 // leaning out, narrow ones between them (its build_flare); Oklahoma City's four
 // edge to edge under a band out over their tops, more under them facing in,
-// one over each end (its build_wrap).
+// one over each end (its build_wrap); Houston's one screen right round a box
+// with round corners, another round its inside (its build_sweep).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -78,6 +79,7 @@ export const BUILDING_BOARDS = [
 	"tilt",
 	"flare",
 	"wrap",
+	"sweep",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -224,6 +226,7 @@ const FILES: Record<BoardFile, number> = {
 	tilt: 1,
 	flare: 1,
 	wrap: 1,
+	sweep: 1,
 	clocks: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };

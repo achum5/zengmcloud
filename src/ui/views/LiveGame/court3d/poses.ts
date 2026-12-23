@@ -606,6 +606,29 @@ const CHARGE_BRACE = pose({
 	lean: -6,
 	wide: 0.42,
 });
+const STARE = pose({
+	hipN: -4,
+	kneeN: 5,
+	hipF: 8,
+	kneeF: 14,
+	shN: 4,
+	elN: 34,
+	abN: 24,
+	shF: -4,
+	elF: 40,
+	abF: 26,
+	lean: -3,
+	wide: 0.42,
+	nod: -16,
+});
+const STARE_IN: Pose = {
+	...STARE,
+	lean: 7,
+	nod: -22,
+	shN: -4,
+	shF: -10,
+	kneeF: 20,
+};
 const CHARGE_FALLING = pose({
 	hipN: 56,
 	kneeN: 66,
@@ -8758,6 +8781,101 @@ export const ANIMS = {
 				}),
 			],
 			[1, P.land],
+		],
+	},
+	// Down off it, he stands over the man he dunked on (see poster.ts): up
+	// tall, his chest out and his arms hung wide of him, his chin down at
+	// him - leaning in at him a little, and off him again.
+	stareDown: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[0, P.easy],
+			[0.22, STARE],
+			[0.5, STARE_IN],
+			[0.8, STARE],
+			[1, { ...P.easy, nod: -6 }],
+		],
+	},
+	// Dunked on (see poster.ts): up at the ball with his arms up as the man
+	// comes through him, folded over him at the waist as they meet, his arms
+	// thrown up and out and his legs left under the man - then his feet
+	// feeling for the floor behind him, his arms out for it. (All of him
+	// going over backwards is the act's own: see `knock`.)
+	dunkedOn: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[
+				0,
+				pose({
+					hipN: 0,
+					kneeN: 14,
+					hipF: 12,
+					kneeF: 28,
+					shN: 160,
+					elN: 14,
+					abN: 8,
+					shF: 156,
+					elF: 18,
+					abF: 10,
+					lean: -2,
+					tuck: 0.6,
+					toe: 0.5,
+				}),
+			],
+			[
+				0.3,
+				pose({
+					hipN: 34,
+					kneeN: 38,
+					hipF: 46,
+					kneeF: 62,
+					shN: 138,
+					elN: 42,
+					abN: 34,
+					shF: 128,
+					elF: 50,
+					abF: 40,
+					lean: 6,
+					wide: 0.34,
+					tuck: 0.2,
+				}),
+			],
+			[
+				0.68,
+				pose({
+					hipN: 40,
+					kneeN: 34,
+					hipF: 30,
+					kneeF: 44,
+					shN: 104,
+					elN: 34,
+					abN: 56,
+					shF: 96,
+					elF: 40,
+					abF: 62,
+					lean: -4,
+					wide: 0.44,
+				}),
+			],
+			[
+				1,
+				pose({
+					hipN: 28,
+					kneeN: 34,
+					hipF: 20,
+					kneeF: 36,
+					shN: 70,
+					elN: 40,
+					abN: 52,
+					shF: 62,
+					elF: 44,
+					abF: 58,
+					lean: -6,
+					wide: 0.46,
+				}),
+			],
 		],
 	},
 	// A hand right in his face: reached out at him more than up, leaning in.
