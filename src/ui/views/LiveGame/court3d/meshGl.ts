@@ -4,13 +4,10 @@ import type { FaceTex } from "./faces.ts";
 import { type Look, underJaw } from "./figure.ts";
 import {
 	GARB,
-	inKitWear,
 	inOwnCloth,
 	inStaffWear,
 	inStreetWear,
 	streetIn,
-	TEE_HEM,
-	TEE_WEAR,
 	MESH_KINDS,
 	MESH_LIGHTS,
 	MESH_SS,
@@ -30,6 +27,7 @@ import {
 	hemOf,
 	lensOf,
 	ELBOW_NEAR,
+	KNEE_NEAR,
 	FORE,
 	MESH_CUTS,
 	MESH_HIDDEN,
@@ -43,6 +41,7 @@ import {
 	TAPE,
 	TAPE_RGB,
 	THIGH,
+	SHIN,
 	THUMB,
 	TORSO,
 	UPPER,
@@ -82,6 +81,8 @@ const SHORTS_R_K = kindIx("shortsR");
 const SHORTS_L_K = kindIx("shortsL");
 const THIGH_R_K = kindIx("thighR");
 const THIGH_L_K = kindIx("thighL");
+const SHIN_R_K = kindIx("shinR");
+const SHIN_L_K = kindIx("shinL");
 const HEAD_K = kindIx("head");
 const NECK_K = kindIx("neck");
 const HAND_R_K = kindIx("handR");
@@ -226,6 +227,15 @@ float raw(int i, vec3 P) {
 	float l2 = dot(l, l);
 	return dot(P - mA(i), l) / (l2 == 0.0 ? 1.0 : l2);
 }
+// (Which of two of his masses that meet at a joint P is nearer the end of:
+// over or under a line square to the way half between them - and how far the
+// joint is bent.)
+int overJoint(vec3 P, int upper, int lower) {
+	vec3 a = normalize(mB(upper) - mA(upper));
+	vec3 b = normalize(mB(lower) - mA(lower));
+	wornBend = 0.5 - 0.5 * dot(a, b);
+	return dot(P - mA(lower), a + b) > 0.0 ? lower : upper;
+}
 // What a point of him is painted as (see sculpt.ts massAt), and how far
 // along it (into along).
 int massAt(int k, vec3 P, float arm) {
@@ -247,17 +257,17 @@ int massAt(int k, vec3 P, float arm) {
 		mi = arm < 0.5 ? ${TORSO_K} : P.y > 0.0 ? ${UPPER_L_K} : ${UPPER_R_K};
 	}
 	// (His upper arm and forearm painted to a line round his elbow: see
-	// sculpt.ts ELBOW_NEAR.)
+	// sculpt.ts ELBOW_NEAR - and his thigh and his shin to one round his knee,
+	// anything on it.)
+	ivec2 joint = ivec2(-1);
 	int ak = mKind(mi);
 	if (
 		${MESH_PAINTED} && (ak == ${UPPER} || ak == ${FORE})
 		&& (ak == ${UPPER} ? raw(mi, P) > ${f1(ELBOW_NEAR[0])} : raw(mi, P) < ${f1(ELBOW_NEAR[1])})
 	) {
-		bool left = mSide(mi) > 0.5;
-		int u = left ? ${UPPER_L_K} : ${UPPER_R_K};
-		int f = left ? ${FORE_L_K} : ${FORE_R_K};
-		vec3 n = normalize(mB(u) - mA(u)) + normalize(mB(f) - mA(f));
-		mi = dot(P - mA(f), n) > 0.0 ? f : u;
+		joint = mSide(mi) > 0.5
+			? ivec2(${UPPER_L_K}, ${FORE_L_K})
+			: ivec2(${UPPER_R_K}, ${FORE_R_K});
 	}
 	// (His uniform's shorts, and his thighs under them, what they are:
 	// not as the one skin is painted, his thigh where it is. In shorts made
@@ -268,6 +278,19 @@ int massAt(int k, vec3 P, float arm) {
 		&& (garb == ${GARB.thigh} || garb < 0 && (kitCloth || raw(mi, P) > 1.0))
 	) {
 		mi = mSide(mi) > 0.5 ? ${THIGH_L_K} : ${THIGH_R_K};
+	}
+	int lk = mKind(mi);
+	if (
+		${MESH_PAINTED} && SHELL[k] == 0 && (lk == ${THIGH} || lk == ${SHIN})
+		&& uP[REACH_R + int(mSide(mi) + 0.5)].z < ${f1(1 + KNEE_NEAR[1])}
+		&& (lk == ${THIGH} ? raw(mi, P) > ${f1(KNEE_NEAR[0])} : raw(mi, P) < ${f1(KNEE_NEAR[1])})
+	) {
+		joint = mSide(mi) > 0.5
+			? ivec2(${THIGH_L_K}, ${SHIN_L_K})
+			: ivec2(${THIGH_R_K}, ${SHIN_R_K});
+	}
+	if (joint.x >= 0) {
+		mi = overJoint(P, joint.x, joint.y);
 	}
 	if (${MESH_PAINTED} && mKind(mi) == ${THIGH} && uOpt.x < 0.5 && garb < 0 && !kitCloth) {
 		int sh = ${SHORTS_AT} + k;
@@ -386,6 +409,7 @@ void handPaint(vec4 face, int side) {
 	float best = 1e9;
 	float u = 0.0;
 	int fc = 0;
+	float bl = 0.0;
 	vec3 off = vec3(0.0, 1.0, 0.0);
 	for (int c = 0; c < 5; c++) {
 		for (int k = 0; k < 3; k++) {
@@ -403,6 +427,7 @@ void handPaint(vec4 face, int side) {
 				u = float(k) + t;
 				fc = c;
 				off = d;
+				bl = dot(ab, ab);
 			}
 		}
 	}
@@ -435,17 +460,26 @@ void handPaint(vec4 face, int side) {
 	}
 #endif
 	// Tape round a finger: its two bones nearest his palm, the joints left
-	// bare (his thumb's two past his palm) - see sculpt.ts tapedFinger.
+	// bare (his thumb's two past his palm) - see sculpt.ts tapedFinger. Wound
+	// round it, each turn half over the last.
 	int finger = fc == 0 ? ${THUMB} : fc - 1;
 	float bone = fc == 0 ? u - 1.0 : u;
 	float inBone = fract(bone);
 	if (
-		((int((side == 0 ? uP[GEAR_R] : uP[GEAR_L]).w + 0.5) >> finger) & 1) == 1
+		((int((side == 0 ? uP[MORE].y : uP[MORE].z) + 0.5) >> finger) & 1) == 1
 		&& bone >= 0.0 && bone < 2.0
-		&& inBone > ${f1(TAPE.from)} && inBone < ${f1(TAPE.to)}
 	) {
-		ink = uP[MORE].x > 0.0 ? rgbOf(uP[MORE].x - 1.0) : ${v3(TAPE_RGB)};
-		cloth = true;
+		float len = sqrt(bl) * uP[MISC].w;
+		float d = min(inBone - ${f1(TAPE.from)}, ${f1(TAPE.to)} - inBone) * len;
+		float on = inkIn(d);
+		if (artPx > 0.0) {
+			float shade = clamp(1.0 + min(d, 0.0) / 0.012, 0.0, 1.0);
+			tone = -0.2 * shade * shade * (1.0 - on);
+			float turn = inBone * len / ${f1(TAPE.turn)} + 0.3 * pad;
+			tone -= 0.13 * on * wornLine((fract(turn) - 0.5) * ${f1(TAPE.turn)}, 0.003);
+		}
+		ink = mix(ink, uP[MORE].x > 0.0 ? rgbOf(uP[MORE].x - 1.0) : ${v3(TAPE_RGB)}, on);
+		cloth = on > 0.5;
 	}
 }
 float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
@@ -508,6 +542,7 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	}
 	cloth = false;
 	tone = 0.0;
+	wornLean = vec3(0.0);
 #ifdef ONE_SKIN
 	skinRegion = ${SKIN_REGION_GLSL.plain};
 #endif
@@ -526,17 +561,6 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 		handPaint(face, SIDE[k]);
 	}
 	shoePart = -1;
-	if (garb == ${GARB.tee}) {
-		// A T-shirt under his jersey: its own color, its collar's rib and
-		// its sleeves' hems a band a shade darker - stitched along its
-		// inner edge.
-		cloth = true;
-		ink = rgbOf(uP[MORE].w - 1.0);
-		float e = garbEdge * 0.001;
-		tone = e < ${f1(TEE_HEM.width)}
-			? -${f1(TEE_HEM.tone)}
-			: e < ${f1(TEE_HEM.width + TEE_HEM.line)} ? -${f1(TEE_HEM.tone * 2.4)} : 0.0;
-	}
 	garb = -1;
 	if (uHair.w > 0.5 && (k == ${HEAD_K} || k == ${NECK_K})) {
 		faceOn(face);
@@ -593,6 +617,8 @@ export const REAL_LEATHER = 2;
 export const REAL_FOAM = 3;
 // (Hair: a sheen across it, broad and soft - dark hair is dark but for it.)
 export const REAL_HAIR = 4;
+// (Leather not polished: a shoe's.)
+export const REAL_HIDE = 5;
 export const REAL_LIT = `${SKIN_GLSL}${LIT_GLSL}vec3 realLit(vec3 c, vec3 n, vec3 v, vec3 right, vec3 up, int mat, vec2 shade) {
 	float nl = length(n);
 	n = nl > 0.0 ? n / nl : up;
@@ -633,8 +659,8 @@ export const REAL_LIT = `${SKIN_GLSL}${LIT_GLSL}vec3 realLit(vec3 c, vec3 n, vec
 	vec3 h = normalize(K + v);
 	// (Wet skin's shine sharper and stronger, and the rows of lights over
 	// him in it as a broad sheen.)
-	float gl = mat == ${REAL_LEATHER} ? 56.0 : skin ? mix(26.0, ${f1(SWEAT.gloss)}, wet) : mat == ${REAL_HAIR} ? 14.0 : mat == ${REAL_FOAM} ? 10.0 : 7.0;
-	float ks = mat == ${REAL_LEATHER} ? 0.2 : skin ? mix(0.09, ${f1(SWEAT.shine)}, wet) : mat == ${REAL_HAIR} ? 0.075 : mat == ${REAL_FOAM} ? 0.04 : ${f1(LIGHTS.clothShine)};
+	float gl = mat == ${REAL_LEATHER} ? 56.0 : mat == ${REAL_HIDE} ? 24.0 : skin ? mix(26.0, ${f1(SWEAT.gloss)}, wet) : mat == ${REAL_HAIR} ? 14.0 : mat == ${REAL_FOAM} ? 10.0 : 7.0;
+	float ks = mat == ${REAL_LEATHER} ? 0.2 : mat == ${REAL_HIDE} ? 0.1 : skin ? mix(0.09, ${f1(SWEAT.shine)}, wet) : mat == ${REAL_HAIR} ? 0.075 : mat == ${REAL_FOAM} ? 0.04 : ${f1(LIGHTS.clothShine)};
 	float nh = max(0.0, dot(n, h));
 	float sp = pow(nh, gl) * ks * (gl + 8.0) / 25.0;
 	if (skin) {
@@ -739,9 +765,7 @@ void main() {
 			? uP[C_SHORTS].rgb
 			: g == ${GARB.thigh}
 				? uP[C_SKIN].rgb
-				: g == ${GARB.tee}
-					? rgbOf(uP[MORE].w - 1.0)
-					: g == ${STAFF_GARB.collar} ? uP[C_SHIRT].rgb : uP[C_JERSEY].rgb) * ${f1(INSIDE)};
+				: g == ${STAFF_GARB.collar} ? uP[C_SHIRT].rgb : uP[C_JERSEY].rgb) * ${f1(INSIDE)};
 	}
 	oMesh = vec4(clamp(col / 255.0, 0.0, 1.0), float(cov) / ${f1(MESH_SS * MESH_SS)});
 	oZ = uvec4(floatBitsToUint(uZ.x + near * uZ.y), uint(group + 0.5), 0u, 0u);
@@ -1125,7 +1149,7 @@ export const meshDraw = (
 	// (Or an official's or a coach's clothes made as cloth, or a player's
 	// street clothes: see wearOf.)
 	const outfit = cloth ? wearOf(look) : 0;
-	const wear = inKitWear(outfit) ? WEAR.uniform : WEAR.bare;
+	const wear = outfit === 1 ? WEAR.uniform : WEAR.bare;
 	// (His shorts as long as his season's: see hemOf - in clothes of his own
 	// made as cloth, as they were made on him.)
 	const hem = inOwnCloth(outfit) ? HEM_TODAY : hemOf(look);
@@ -1145,16 +1169,14 @@ export const meshDraw = (
 		outfit,
 	});
 	// His points, as numbers; how near and far he is, and his box. (As many
-	// as meshPoints made: in uniform without a T-shirt, none of its.)
+	// as meshPoints made.)
 	const n = inStreetWear(outfit)
 		? (streetIn(me, outfit)?.upTo ?? me.nBare)
 		: inStaffWear(outfit)
 			? me.streetFrom
-			: outfit === TEE_WEAR
-				? me.staffFrom
-				: inKitWear(outfit)
-					? me.teeFrom
-					: me.nBare;
+			: outfit === 1
+				? me.teeFrom
+				: me.nBare;
 	if (up.length < ROW * m.rows * 4) {
 		up = new Float32Array(ROW * m.rows * 4);
 	}
@@ -1323,7 +1345,7 @@ export const meshDraw = (
 			? staffOpt(look)
 			: inStreetWear(outfit)
 				? streetOpt(look)
-				: inKitWear(outfit)
+				: outfit === 1
 					? KIT_CLOTH_OPT
 					: face.opt,
 	);

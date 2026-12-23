@@ -80,7 +80,7 @@ export const TeamBar = ({
 	const Tag = href === undefined ? "div" : "a";
 	return (
 		<Tag
-			className={clsx("sb-bar", className)}
+			className={clsx("sb-bar", href && "lift-link", className)}
 			href={href}
 			style={style}
 			title={title}

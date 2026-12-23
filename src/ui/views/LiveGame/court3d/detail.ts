@@ -1,4 +1,4 @@
-import { coarseHere } from "./here.ts";
+import { besideHere, coarseHere } from "./here.ts";
 import { buildingNow, pageRoom, workersUpAs } from "./held.ts";
 import { memoryShort, onMemoryShort } from "./memory.ts";
 import { logLine } from "./runLog.ts";
@@ -199,6 +199,19 @@ export const COMPUTER_STEPS: readonly DetailStep[] = [
 	},
 ];
 
+// ONE OF SEVERAL GAMES UP AT ONCE on a computer, on a thread and a card of its
+// own (see courtHost.ts): its picture a quarter of the page or less, and all
+// of what it draws with held again for each - the pictures round the game no
+// finer than that can show, a man's head up close made as a phone's (whose
+// picture of him is as many pixels across).
+export const BESIDE_STEPS: readonly DetailStep[] = COMPUTER_STEPS.map(
+	(step) => ({
+		...step,
+		pictures: Math.min(step.pictures, 1280),
+		close: "small",
+	}),
+);
+
 // A step up only once the browser has not been short of memory for this
 // long, nothing has been staged for it as long (no game's builder, no heads
 // being made - see held.ts workersUp), and the last step was this long ago.
@@ -280,7 +293,11 @@ const ladderHere = (): Ladder => {
 	}
 	if (!ladder) {
 		const phone = coarseHere();
-		const steps = phone ? PHONE_STEPS : COMPUTER_STEPS;
+		const steps = phone
+			? PHONE_STEPS
+			: besideHere()
+				? BESIDE_STEPS
+				: COMPUTER_STEPS;
 		forgetKept();
 		ladder = {
 			steps,

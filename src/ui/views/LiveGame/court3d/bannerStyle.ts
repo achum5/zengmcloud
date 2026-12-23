@@ -15,7 +15,7 @@ import {
 import type { ArenaLooks, BannerHonor } from "../../../../common/types.ts";
 import { teamColor, type ArenaTeam } from "./arena.ts";
 import { inkOn, luminance } from "./boardArt.ts";
-import { pictureFontsIn } from "./pictureFonts.ts";
+import { lettersWith, pictureFontsIn } from "./pictureFonts.ts";
 
 // A TEAM'S BANNERS IN ITS OWN STYLE (see common/realBanners.ts), painted:
 // each of them - its shape, and how to paint its face, `px` px to a unit,
@@ -492,7 +492,7 @@ const namesRound = (
 	const H = 100 * BANNER_SHAPES[shape].aspect - 2 * r.inset;
 	const font = BANNER_FONTS[r.font ?? "arial"];
 	ctx.save();
-	ctx.font = `${r.weight ?? 700} ${r.size * px}px ${font.family}`;
+	ctx.font = `${r.weight ?? 700} ${r.size * px}px ${lettersWith(font, "sans-serif")}`;
 	ctx.fillStyle = inkOf(p, r.color ?? "c0", own);
 	ctx.textAlign = "center";
 	ctx.textBaseline = "middle";
@@ -569,7 +569,7 @@ const paintRows = (
 						? Number(font.weight)
 						: 700);
 				ctx.save();
-				ctx.font = `${r.italic ? "italic " : ""}${weight} ${Math.max(1, r.size * px)}px ${font.family}`;
+				ctx.font = `${r.italic ? "italic " : ""}${weight} ${Math.max(1, r.size * px)}px ${lettersWith(font, "sans-serif")}`;
 				ctx.textAlign = r.align ?? "center";
 				ctx.textBaseline = "middle";
 				if (r.spacing !== undefined && "letterSpacing" in ctx) {

@@ -13,7 +13,9 @@ import { planCondensed } from "./condensed.ts";
 import type { RosterPlayer } from "./courtInput.ts";
 import { followCursor, type Heard } from "./courtEnd.ts";
 import type { CourtTimeline } from "./director.ts";
+import { poseOf } from "./evaluate.ts";
 import { headsDeepMade } from "./faces.ts";
+import type { Side } from "./geometry.ts";
 import {
 	heardAs,
 	newerBuild,
@@ -22,7 +24,12 @@ import {
 	stagedFully,
 } from "./follow.ts";
 import { type KeySegment, planKeyPlays } from "./keyPlays.ts";
-import { startersAt } from "./leadIn.ts";
+import {
+	closeSoon,
+	cutTo,
+	type LeadInCast,
+	type LeadInKind,
+} from "./leadIn.ts";
 import { fullsSeen } from "./memory.ts";
 import {
 	readyLineOf,
@@ -32,6 +39,7 @@ import {
 	stagedSpan,
 } from "./parts.ts";
 import { clipStopAt, type PlayClock } from "./playback.ts";
+import { skeleton } from "./poses.ts";
 import { stageWarmup, warmupMoment, type Warmup } from "./pregame.ts";
 import {
 	leadInTime,
@@ -70,8 +78,6 @@ const START_SAY_MS = 2000;
 const START_SAY_MOST_MS = 60_000;
 // (The lead-in's headshots taken this long, ms, before their graphic is up.)
 const HEADS_BEFORE = 800;
-// (The middle of a man's face, a share of his height up him, stood.)
-const FACE_UP = 0.905;
 
 // THE GAME, as the page has it: its box score's gid, its play-by-play and
 // who is dressed (both fixed for the game), and how it is watched - a look
@@ -195,16 +201,44 @@ export type CourtLive = {
 	clock: ClockSegment[] | undefined;
 };
 
-// The lead-in's headshots (see courtFrames.ts shootHeads): each side's five
-// to take, which sides are taken, and when the last was - for the show
-// planned `n`th (its pictures said to the page with it: see CourtSays).
-export type HeadsPlan = {
-	n: number;
-	sides: [number[], number[]];
-	done: [boolean, boolean];
-	at: number;
+// The lead-in's pictures of its men (see courtFrames.ts shootHeads), a
+// sitting at a time: each side's star for his own card, then each side's
+// five's headshots - and when the last was, for the show planned `n`th (its
+// pictures said to the page with it: see CourtSays).
+export type Sitting = {
+	pids: number[];
+	side: Side;
+	portrait?: true;
+	done: boolean;
 	// (None taken from so far into the lead-in: their graphic's turn next.)
 	until: number;
+};
+export type HeadsPlan = { n: number; sittings: Sitting[]; at: number };
+const sittingsOf = (
+	cast: LeadInCast | undefined,
+	fives: readonly [number[], number[]],
+): Sitting[] => {
+	const both = [0, 1] as const;
+	const of = (side: Side, pids: number[], kind: LeadInKind): Sitting => ({
+		pids,
+		side,
+		done: false,
+		until: cutTo(kind, cast?.order) - HEADS_BEFORE,
+	});
+	return [
+		...both.flatMap((side) => {
+			const star = cast?.closeOn[side];
+			return star === undefined || cast?.order?.brief
+				? []
+				: [
+						{
+							...of(side, [star], side === 0 ? "feat0" : "feat1"),
+							portrait: true as const,
+						},
+					];
+		}),
+		...both.map((side) => of(side, fives[side], "starters0")),
+	];
 };
 
 // WHAT THE FRAMES GO BY OF THE GAME, and what they tell it.
@@ -569,13 +603,11 @@ export const makeCourtGame = ({
 				: undefined;
 		const showOn = showWanted && !showOver;
 		g.showOn = showOn;
-		// (The men the show's lead-in cuts in close on: their heads'
-		// close-up parts kept on the card while it is on - see
-		// gpu/heads3d.ts hold.)
+		// (Those the show's lead-in cuts in close on: their heads' close-up
+		// parts kept on the card from just before it does - see
+		// gpu/heads3d.ts hold, leadIn.ts closeSoon.)
 		g.closeOn =
-			showOn && showPlan?.leadIn
-				? showPlan.leadIn.closeOn.filter((pid) => pid !== undefined)
-				: [];
+			showOn && showPlan?.leadIn ? closeSoon(showPlan.leadIn, g.leadInAt) : [];
 		// The game, once the show is over: till then, as if still staging.
 		timeline = showOn ? undefined : onTl;
 		ready = !!stagedTl;
@@ -594,7 +626,8 @@ export const makeCourtGame = ({
 				// (In their warm-up tops.)
 				moment: (t, bodyFor) => {
 					if (plan.leadIn) {
-						plan.leadIn.faceZ = (pid) => bodyFor(pid).H * FACE_UP;
+						plan.leadIn.faceZ = (st) =>
+							st.z + skeleton(bodyFor(st.pid), poseOf(st)).head.u;
 					}
 					return warmupMoment(plan.warm, showWarmAt(plan, t), bodyFor);
 				},
@@ -607,6 +640,7 @@ export const makeCourtGame = ({
 					showAhead(plan, t, readyAt);
 					const lt = leadInTime(plan, t, g.pictureUp, !!heard.controls.cover);
 					g.leadInAt = lt;
+					g.closeOn = plan.leadIn ? closeSoon(plan.leadIn, lt) : [];
 					say({ k: "leadIn", t: lt });
 				},
 				onEnd: () => {
@@ -826,13 +860,14 @@ export const makeCourtGame = ({
 				}
 				if (plan) {
 					showPlan = plan;
-					// (Its starters' headshots, taken before their graphic is up.)
+					// (Its men's pictures, taken before their graphics are up.)
 					g.headsPlan = {
 						n: planned,
-						sides: [game.starters[0], game.starters[1]],
-						done: [false, false],
+						sittings: sittingsOf(plan.leadIn, [
+							game.starters[0],
+							game.starters[1],
+						]),
 						at: 0,
-						until: startersAt(plan.leadIn?.order) - HEADS_BEFORE,
 					};
 					g.leadInAt = 0;
 				} else {

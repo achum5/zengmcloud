@@ -10,7 +10,7 @@ import {
 	CountBadge,
 	wrappedPlayerNameLabels,
 } from "../components/PlayerNameLabels.tsx";
-import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
+import { LogoLink } from "../components/LogoLink.tsx";
 import { local, useLocal } from "../util/local.ts";
 import { displaySeed, schoolTid } from "../../common/college.ts";
 
@@ -56,16 +56,31 @@ const teamName = (
 	season: number,
 ) => {
 	if (t) {
+		const seed =
+			t.seed !== undefined
+				? `${displaySeed(t.seed, local.getState().college)}. `
+				: null;
 		if (t.missing) {
-			return t.region;
+			return (
+				<>
+					{seed}
+					{t.region}
+				</>
+			);
 		}
 
+		// (Its logo, seed and name one link.)
 		return (
 			<>
-				<a href={helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`, season])}>
+				<LogoLink
+					href={helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`, season])}
+					imgURL={t.imgURL}
+					imgURLSmall={t.imgURLSmall}
+				>
+					{seed !== null ? <span className="text-body">{seed}</span> : null}
 					{t.region}
-				</a>{" "}
-				({helpers.formatRecord(t)})
+				</LogoLink>
+				<span className="ms-1">({helpers.formatRecord(t)})</span>
 			</>
 		);
 	}
@@ -87,13 +102,7 @@ const formatTeam = (
 		classNames: t.tid === userTid ? "table-info py-1" : "py-1",
 		value: (
 			<div className="d-flex align-items-center">
-				{t.missing ? null : (
-					<TeamLogoInline imgURL={t.imgURL} imgURLSmall={t.imgURLSmall} />
-				)}
-				<div className="ms-1 me-auto">
-					{t.seed !== undefined
-						? `${displaySeed(t.seed, local.getState().college)}. `
-						: null}
+				<div className="d-flex align-items-center me-auto">
 					{teamName(t, season)}
 				</div>
 				<CountBadge count={t.count} />
