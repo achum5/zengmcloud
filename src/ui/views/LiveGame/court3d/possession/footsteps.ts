@@ -75,6 +75,9 @@ export type StepIn = {
 	// How wide he sets his feet, stood or down in his stance, next to men on
 	// the middle (1: as wide as they do).
 	wide?: (t: number) => number;
+	// How much he stands with a hoop at his back or his side, guarding it
+	// (0 to 1: see GUARD_SPREAD).
+	guards?: (t: number) => number;
 	// How much of a stroll he is on, the ball dead (0 to 1): his feet near one
 	// line under him, not set apart ready for anything.
 	stroll?: (t: number) => number;
@@ -145,6 +148,10 @@ const STROLL_TOE_OUT = (7 * Math.PI) / 180;
 // held through a possession: about as wide as his shoulders and a little
 // more, not a drill's.)
 const STANCE_SPREAD = 0.95;
+// (Stood or easing about with the hoop at his back or his side, near it -
+// guarding it, on the ball or off it: 2.2 ft from ankle to ankle on the
+// middle, against 1.6 facing it. Same film.)
+const GUARD_SPREAD = 1.08;
 // A HANDLER'S BASE, working his man (see StepIn.base): his feet well out
 // past his shoulders stood over the ball, and wide of a walk's walking it
 // or backing off with it - NBA handlers sizing a man up off broadcast
@@ -758,15 +765,25 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		// bodyPoint in evaluate.ts.)
 		return { x: -Math.sin(dir), y: Math.cos(dir) };
 	};
+	const Gd: number[] = [];
+	const guardsAt = (t: number) => {
+		if (!x.guards) {
+			return 0;
+		}
+		const i = idx(t);
+		return (Gd[i] ??= x.guards(T(i)));
+	};
 	const spreadOf = (t: number, mode: StepMode) => {
 		let spread = SPREAD[mode];
+		const stood = () =>
+			SPREAD.stand + (GUARD_SPREAD - SPREAD.stand) * guardsAt(t);
 		if (stanceAt(t)) {
-			spread = Math.max(spread, STANCE_SPREAD) * wideAt(t);
+			spread = Math.max(spread, STANCE_SPREAD, stood()) * wideAt(t);
 		} else if (mode === "stand") {
-			spread *= wideAt(t);
+			spread = stood() * wideAt(t);
 		} else if (mode === "walk") {
 			const slow = clamp01((WALK_CLOSE - paceAt(t)) / (WALK_CLOSE - STOOD));
-			spread += (SPREAD.stand * wideAt(t) - spread) * slow;
+			spread += (stood() * wideAt(t) - spread) * slow;
 			spread += (STROLL_SPREAD - spread) * (x.stroll?.(t) ?? 0);
 		}
 		return based(t, mode, spread) * scale;

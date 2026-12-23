@@ -152,7 +152,12 @@ test("his joints go where a man's go", () => {
 // straight line from where his move's own leg had it to where the plan's
 // did, the thigh and shin drawn up to a third short or long for a frame or
 // four at every step.)
-test("easing onto planned feet, a leg's bones keep their length", () => {
+// And their trunks: his shoulders at the top of his chest, the ball in his
+// hands or not, turned no further on his hips than a waist turns; and his
+// chest never thrown over his hips and back as he leaves the floor off a run
+// (it was, 25 ft a second and more, his way of running forgotten in the
+// frame his feet were up).
+test("easing onto planned feet, a leg's bones keep their length, and his trunk is a trunk", () => {
 	const seed = "joints-feet";
 	const { events, players: plain } = fakeGame(seed, 30);
 	// (Each with ratings, so each steps his own way - see possession/gait.ts.)
@@ -178,6 +183,8 @@ test("easing onto planned feet, a leg's bones keep their length", () => {
 		possession: true,
 	});
 	const bad: string[] = [];
+	const trunks: string[] = [];
+	const chests = new Map<number, { t: number; at: V3 }>();
 	let eased = 0;
 	let seen = 0;
 	let through = 0;
@@ -190,14 +197,60 @@ test("easing onto planned feet, a leg's bones keep their length", () => {
 				continue;
 			}
 			const st0 = evalPlayer(tl, p.pid, t);
-			if (!st0.shown || !st0.feet) {
+			if (!st0.shown) {
+				continue;
+			}
+			const him = withBody(st0, body);
+			const q = poseOf(him);
+			const own = skeleton(body, q);
+			const { chest, pelvis, armR, armL } =
+				him.holding || him.grip !== undefined
+					? gripped(holdOf(him, body, q).sk, him, body, q)
+					: own;
+			const neck = {
+				f: (armR.root.f + armL.root.f) / 2,
+				s: (armR.root.s + armL.root.s) / 2,
+				u: (armR.root.u + armL.root.u) / 2,
+			};
+			const off = Math.abs(len(chest, neck) - body.shoulderDrop);
+			const turned = Math.atan2(
+				own.armR.root.f - own.armL.root.f,
+				own.armL.root.s - own.armR.root.s,
+			);
+			const hips = Math.atan2(
+				own.legR.root.f - own.legL.root.f,
+				own.legL.root.s - own.legR.root.s,
+			);
+			const waist = Math.abs(turned - hips) * D;
+			// (Off his hips, the floor's way round.)
+			const c = Math.cos(him.yaw);
+			const s = Math.sin(him.yaw);
+			const f0 = chest.f - pelvis.f;
+			const s0 = chest.s - pelvis.s;
+			const over = {
+				f: f0 * c + s0 * s,
+				s: f0 * s - s0 * c,
+				u: chest.u - pelvis.u,
+			};
+			// (Feet a second: up to 21 where how men go, learned off film, turns
+			// over in a frame - see bearsAt - and 42 before a jump kept it.)
+			const was = chests.get(p.pid);
+			const thrown =
+				was && t - was.t < 30 ? len(over, was.at) / ((t - was.t) / 1000) : 0;
+			chests.set(p.pid, { t, at: over });
+			if ((off > 0.05 || waist > 60 || thrown > 22) && trunks.length < 5) {
+				trunks.push(
+					`@${t} #${p.pid} ${him.anim} off ${off.toFixed(2)} waist ${waist.toFixed(0)} thrown ${thrown.toFixed(0)}`,
+				);
+			}
+			if (!st0.feet) {
 				continue;
 			}
 			if (st0.feet.some((f) => f.w > 0.02 && f.w < 0.98)) {
 				eased++;
 			}
-			const st = withBody(st0, body);
-			const sk = skeleton(body, poseOf(st));
+			const st = him;
+			const sk = own;
 			// (Nor do his knees go through each other: round, a touch between
 			// them - see kneesApart.)
 			seen++;
@@ -218,5 +271,6 @@ test("easing onto planned feet, a leg's bones keep their length", () => {
 	}
 	assert.isAbove(eased, 500);
 	assert.isBelow(through / seen, 0.0002);
+	assert.deepStrictEqual(trunks, []);
 	assert.deepStrictEqual(bad, []);
 }, 600_000);

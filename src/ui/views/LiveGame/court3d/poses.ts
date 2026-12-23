@@ -17630,7 +17630,8 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 	if (was && was.b === b) {
 		return was.sk;
 	}
-	const sk0 = withinJoints(b, q0, skeletonOf(b, q0));
+	const q = waistWithin(q0);
+	const sk0 = withinJoints(b, q, skeletonOf(b, q));
 	const sk = q0.holdOn ? holding(b, sk0, q0.holdOn) : sk0;
 	skeletons.set(q0, { b, sk });
 	return sk;
@@ -17651,7 +17652,30 @@ export const JOINT_MOST = {
 	ankleOpens: 60,
 	toes: 65,
 	wrist: 82,
+	waist: 48,
 } as const;
+// HIS SHOULDERS ON HIS HIPS turn some 35 degrees of his ribs' and 10 to 15 of
+// his lower back's: of 428 pros on film (2026-12-22), none past 45. Asked for
+// more, his hips come round under them, his feet where they are planned - or,
+// on no planned feet, his shoulders stop there.
+const waistWithin = (q: Posed): Posed => {
+	const on = q.twist - q.legs - (q.spinN + q.spinF) / 2;
+	const from = JOINT_MOST.waist * 0.6;
+	const a = Math.abs(on);
+	if (a <= from) {
+		return q;
+	}
+	const room = JOINT_MOST.waist - from;
+	const past = Math.sign(on) * (a - from - room * Math.tanh((a - from) / room));
+	const feet = Array.isArray(q.feetAt)
+		? Math.min(1, Math.max(q.feetAt[0].w, q.feetAt[1].w))
+		: 0;
+	return {
+		...q,
+		legs: q.legs + past * feet,
+		twist: q.twist - past * (1 - feet),
+	};
+};
 // (An ankle over its foot's sole, the foot's top sloping down from it to its
 // toes: that slope.)
 const footSlope = (b: Body) => Math.atan2(b.ankleH * 0.55, b.foot * 0.72);
@@ -18766,7 +18790,7 @@ export const armReaching = (
 	return { sh: arm.sh / RAD, el: arm.el / RAD, ab: arm.ab / RAD };
 };
 
-export const armTo = (
+const armTo = (
 	b: Body,
 	chest: V3,
 	target: V3,
@@ -18807,6 +18831,70 @@ const flared = (arm: Limb, deg: number, side: 1 | -1): Limb => {
 	const one = turn(deg * RAD);
 	const two = turn(-deg * RAD);
 	return { ...arm, mid: side * one.s >= side * two.s ? one : two };
+};
+
+// THE SAME OFF THE SHOULDER HE HAS. His upper body turned on his hips, or
+// leant over with him, his shoulders have gone round with it: an arm put on
+// something then - a ball, the rim - goes out from where his shoulder is
+// now, not from where it would be with him stood square. (It was from there:
+// whatever turn his shoulders had was gone the moment both hands were on
+// the ball, his chest squared up under a collar still turned.) His upper
+// body's own way round is read off his shoulders and the top of his chest,
+// which nothing done to him since has bent; the arm is worked out in it, its
+// elbow out by `out` degrees (see flared), and turned out again with it.
+export const armOff = (
+	b: Body,
+	sk: Skeleton,
+	target: V3,
+	wrDeg: number,
+	side: 1 | -1,
+	tuck = 0,
+	out = 0,
+): Limb => {
+	const c = sk.chest;
+	const r = sk.armR.root;
+	const l = sk.armL.root;
+	const wide = 2 * b.shoulderW;
+	const acF = (l.f - r.f) / wide;
+	const acS = (l.s - r.s) / wide;
+	const acU = (l.u - r.u) / wide;
+	const upF = (c.f - (l.f + r.f) / 2) / b.shoulderDrop;
+	const upS = (c.s - (l.s + r.s) / 2) / b.shoulderDrop;
+	const upU = (c.u - (l.u + r.u) / 2) / b.shoulderDrop;
+	const onF = acS * upU - acU * upS;
+	const onS = acU * upF - acF * upU;
+	const onU = acF * upS - acS * upF;
+	const f = target.f - c.f;
+	const s = target.s - c.s;
+	const u = target.u - c.u;
+	const arm = flared(
+		armTo(
+			b,
+			v3(0, 0, 0),
+			v3(
+				f * onF + s * onS + u * onU,
+				f * acF + s * acS + u * acU,
+				f * upF + s * upS + u * upU,
+			),
+			wrDeg,
+			side,
+			tuck,
+		),
+		out,
+		side,
+	);
+	const back = (p: V3): V3 =>
+		v3(
+			c.f + p.f * onF + p.s * acF + p.u * upF,
+			c.s + p.f * onS + p.s * acS + p.u * upS,
+			c.u + p.f * onU + p.s * acU + p.u * upU,
+		);
+	return {
+		root: back(arm.root),
+		mid: back(arm.mid),
+		end: back(arm.end),
+		tip: back(arm.tip!),
+	};
 };
 
 // HANDS ON HIS HIPS, AND ARMS CROSSED - arms his angles cannot give him
@@ -20406,18 +20494,10 @@ export const holdBall = (
 		return {
 			sk: {
 				...sk,
-				armR: flared(
-					armTo(b, sk.chest, side(ball, -1), q.wrN, -1),
-					q.flare,
-					-1,
-				),
+				armR: armOff(b, sk, side(ball, -1), q.wrN, -1, 0, q.flare),
 				armL:
 					w > 0
-						? flared(
-								armTo(b, sk.chest, mix(l.end, far, w), q.wrF, 1),
-								q.flare * w,
-								1,
-							)
+						? armOff(b, sk, mix(l.end, far, w), q.wrF, 1, 0, q.flare * w)
 						: l,
 			},
 			ball,
@@ -20446,12 +20526,8 @@ export const holdBall = (
 		return {
 			sk: {
 				...sk,
-				armR: flared(
-					armTo(b, sk.chest, side(ball, -1), q.wrN, -1),
-					q.flare,
-					-1,
-				),
-				armL: flared(armTo(b, sk.chest, side(ball, 1), q.wrF, 1), q.flare, 1),
+				armR: armOff(b, sk, side(ball, -1), q.wrN, -1, 0, q.flare),
+				armL: armOff(b, sk, side(ball, 1), q.wrF, 1, 0, q.flare),
 			},
 			ball,
 		};
@@ -20460,8 +20536,8 @@ export const holdBall = (
 		return {
 			sk: {
 				...sk,
-				armR: flared(armTo(b, sk.chest, side(two, -1), q.wrN, -1), q.flare, -1),
-				armL: flared(armTo(b, sk.chest, side(two, 1), q.wrF, 1), q.flare, 1),
+				armR: armOff(b, sk, side(two, -1), q.wrN, -1, 0, q.flare),
+				armL: armOff(b, sk, side(two, 1), q.wrF, 1, 0, q.flare),
 			},
 			ball: two,
 		};
@@ -20534,7 +20610,7 @@ export const holdBall = (
 	const armR =
 		w >= 0.999
 			? r
-			: armTo(b, sk.chest, mix(side(two, -1), r.end, w), q.wrN, -1, q.tuck);
+			: armOff(b, sk, mix(side(two, -1), r.end, w), q.wrN, -1, q.tuck);
 	// The other hand guides a jumper up - its palm flat on the side of the
 	// ball, fingers up - and comes off it in the instant before the shooting
 	// hand lets it go; on a layup or a dunk it lets go.
@@ -20551,9 +20627,9 @@ export const holdBall = (
 			w >= 0.999) ||
 		(grip === "shot" && q.free >= 0.999)
 			? l
-			: armTo(
+			: armOff(
 					b,
-					sk.chest,
+					sk,
 					grip === "shot"
 						? mix(mix(side(ball, 1), guide, w), l.end, q.free)
 						: mix(side(ball, 1), l.end, w),

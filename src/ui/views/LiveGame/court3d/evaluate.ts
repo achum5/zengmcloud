@@ -65,6 +65,7 @@ import {
 import {
 	COURT_H,
 	COURT_W,
+	endX,
 	rimX,
 	type Pt,
 	type Pt3,
@@ -122,7 +123,7 @@ import {
 	baseOf,
 	armReaching,
 	mixArm,
-	armTo,
+	armOff,
 	bodyOf,
 	CATCH_SHOWN,
 	bounceAt,
@@ -227,6 +228,8 @@ import {
 	SAYS,
 	stoodAt,
 	tellFoot,
+	hoopCounts,
+	tellHoop,
 	tellLow,
 	tellPath,
 	TOLD,
@@ -247,6 +250,7 @@ import {
 	KEEP_NEAR,
 	KEEP_STEP,
 	keptArm,
+	keptWith,
 	keptBy,
 } from "./keepBall.ts";
 
@@ -9566,8 +9570,7 @@ const plainNow = (tl: CourtTimeline, pid: number, t: number): PlayerState => {
 			? 0
 			: (striding ? 1 : under ? clamp01(under.w) : 0) * (1 - fw) +
 				(fw > 0 ? strideShare(st.from!) * fw : 0);
-		const aired = aloft || feet.up;
-		const bears = aired ? undefined : bearsAt(tl, tr, t, st);
+		const bears = bearsAt(tl, tr, t, st);
 		const given = share * (1 - (bears ? (under ? 1 : bears.w) : 0));
 		if (given > 0) {
 			st = {
@@ -9654,6 +9657,10 @@ const plainNow = (tl: CourtTimeline, pid: number, t: number): PlayerState => {
 		const beatAt = beatPast(tl, tr, t);
 		if (beatAt !== undefined) {
 			st = { ...st, from: onBeat(st.from, beatAt) };
+			const bears = bearsAt(tl, tr, t, st);
+			if (bears) {
+				st = { ...st, goes: bears };
+			}
 		}
 	}
 	// (Real movement on him, as staged - see moves/: up and down as the
@@ -9927,24 +9934,31 @@ const BEARS = new Set<AnimName>([
 	"shuffle",
 	"dribble",
 	"dribbleWalk",
+	"ready",
+	"help",
+	"guard",
 ]);
+// (Of those, his hands up on his man: his arms that move's, as with a ball.)
+const BEARS_HANDS = new Set<AnimName>(["guard"]);
 // (Of those, down in his stance as he goes, LOW_DOWN below the middle of
 // men going as fast - in .3 of a foot, as all he is told of how low he is; his own way of it, LOW_OWN of how low that has him; and up
 // and down a little as he goes, LOW_WHILE. Film: men sliding .26 below it on
 // the middle, one in ten 1.2 below; backpedalling, right on it; a man's own
 // ups and downs over a stretch .25 to .35.)
-const BEARS_LOW = new Set<AnimName>(["slide", "shuffle"]);
+const BEARS_LOW = new Set<AnimName>(["slide", "shuffle", "guard"]);
 const LOW_DOWN = 0.6;
 const LOW_OWN = 0.45;
 const LOW_WHILE = 0.6;
 // (His arms his own to swing: no ball in them, or on its way in or out.)
 const armsFree = (x: {
+	anim: AnimName;
 	dribble?: number;
 	holding?: boolean;
 	held?: unknown;
 	grip?: number;
 	catching?: number;
 }): boolean =>
+	!BEARS_HANDS.has(x.anim) &&
 	x.dribble === undefined &&
 	!x.holding &&
 	!x.held &&
@@ -10085,10 +10099,16 @@ const BEAR_SPOTS = PATH_AT.length + 1;
 const BEAR_SPOT = 400 / 6;
 const BEAR_LEAST = 20;
 const BEAR_PATH = new Float64Array(BEAR_SPOTS * 3);
+// How he carries himself at `now` (see HOW HE CARRIES HIMSELF). Up off the
+// floor - into a jump off his steps - it is how he was going as he left it,
+// as far as he is still easing out of that. (Forgotten in the
+// frame his feet were up, he eased out of his stride's own picture instead,
+// bent over at the waist where he had run upright: a man going up off a run
+// to contest a shot, his chest thrown forward over his hips and back.)
 const bearsAt = (
 	tl: CourtTimeline,
 	tr: Track,
-	t: number,
+	now: number,
 	st: PlayerState,
 ): Bears | undefined => {
 	if (plain) {
@@ -10108,11 +10128,12 @@ const bearsAt = (
 		return undefined;
 	}
 	const plan = footPlanOf(tl, tr);
-	const k = plan ? lastT0(plan.spans, t) : -1;
+	const k = plan ? lastT0(plan.spans, now) : -1;
 	const own = tl.gaits?.get(tr.pid);
 	if (!plan || !own || k < 0) {
 		return undefined;
 	}
+	const t = Math.min(now, plan.spans[k]!.t1);
 	const body = ownBody(own.inches);
 	const size = (body.thigh + body.shin) / LEG;
 	const told = BEAR_TOLD;
@@ -10227,6 +10248,12 @@ const bearsAt = (
 	const says = BEAR_SAYS;
 	const easy = strollAt(tl, tr, t);
 	if (easy < 1) {
+		tellHoop(
+			told,
+			endX(hereX < COURT_W / 2 ? 0 : 1) - hereX,
+			COURT_H / 2 - hereY,
+			yaw,
+		);
 		const his = ownBearing(tr.pid, t);
 		tellLow(
 			told,
@@ -10588,6 +10615,24 @@ const stoodWide = (pid: number, t: number): number => {
 	);
 	return Math.min(WIDE_MOST, Math.max(1 / WIDE_MOST, w));
 };
+// How much he has the hoop he is nearer at his back or his side (see
+// possession/footsteps.ts GUARD_SPREAD): all of it square to it or further
+// round, none facing it, or a long way off - or the ball dead, guarding
+// nothing (see strollAt).
+const guardsHoop = (tl: CourtTimeline, tr: Track, t: number): number => {
+	const live = 1 - strollAt(tl, tr, t);
+	whereAt(tr, t);
+	const x = endX(wX < COURT_W / 2 ? 0 : 1) - wX;
+	const y = COURT_H / 2 - wY;
+	const off = Math.hypot(x, y);
+	const near = hoopCounts(off) * live;
+	if (near <= 0 || off <= 0) {
+		return 0;
+	}
+	const yaw = yawAt(tl, tr, t);
+	const at = (x * Math.cos(yaw) + y * Math.sin(yaw)) / off;
+	return near * Math.min(1, 1 - at);
+};
 // On a handler's wide base (see possession/footsteps.ts BASE_SPREAD): the
 // man dribbling it, as much as he is working the man in front of him (see
 // frontAt). His bounce goes down that much further out, past his feet (see
@@ -10799,6 +10844,7 @@ const stepsIn = (
 			stance: (at) => STANCE_FEET.has(moveAt(at)?.anim ?? "ready"),
 			base: (at) => handlerBase(tl, tr, at),
 			wide: (at) => stoodWide(tr.pid, at),
+			guards: (at) => guardsHoop(tl, tr, at),
 			stroll: (at) => strollAt(tl, tr, at),
 			// (Set with the ball in his hands: his pivot foot.)
 			held: pivotHolds(tl, tr.pid, from, to),
@@ -11794,8 +11840,22 @@ const playerAt = (
 				? { ...doing, z: doing.z + lifted }
 				: doing;
 	const yaw = spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t);
+	// (A man in his arms, or his hand in his, is in no room of his: it opens
+	// up as he goes into that and closes as he comes out of it - not his
+	// head and chest thrown in on him in a frame.)
+	const near =
+		from && from.w > 0
+			? easedOutOf({ anim: now.anim, phase: now.phase, from }).reduce(
+					(sum, [m, share]) => sum + (EMBRACES.has(m.anim) ? share : 0),
+					0,
+				)
+			: EMBRACES.has(now.anim)
+				? 1
+				: 0;
 	const rooms =
-		shown && !EMBRACES.has(now.anim) ? roomAt(tl, tr, t) : undefined;
+		shown && near < 0.999
+			? opened(roomAt(tl, tr, t), near * ROOM_FAR)
+			: undefined;
 	const room = rooms?.[0];
 	const roomSide =
 		rooms && (rooms[1] !== undefined || rooms[2] !== undefined)
@@ -12079,6 +12139,19 @@ const roomAt = (
 	return ahead === undefined && left === undefined && right === undefined
 		? undefined
 		: [ahead, left, right];
+};
+// (That much more room, each way.)
+const opened = (
+	rooms: ReturnType<typeof roomAt>,
+	by: number,
+): ReturnType<typeof roomAt> => {
+	if (!rooms || by <= 0) {
+		return rooms;
+	}
+	const wider = (room: number | undefined) =>
+		room !== undefined && room + by < ROOM_FAR ? room + by : undefined;
+	const all = [wider(rooms[0]), wider(rooms[1]), wider(rooms[2])] as const;
+	return all.every((room) => room === undefined) ? undefined : all;
 };
 const roomWay = (m: Float64Array, i: number, u: number): number | undefined => {
 	const room = Math.max(
@@ -16701,7 +16774,7 @@ export const holdOf = (
 	}
 	// (Kept off the men on him - see keepBall.ts: the ball, and the hands
 	// on it with it.)
-	const on = (arm: Limb) => (handOn(arm, h.ball) ? keptArm(arm, k) : arm);
+	const on = (arm: Limb) => keptWith(arm, h.ball, k);
 	return {
 		sk: { ...h.sk, armR: on(h.sk.armR), armL: on(h.sk.armL) },
 		ball: {
@@ -16806,9 +16879,9 @@ const onBall = (sk: Skeleton, st: PlayerState, body: Body): Skeleton => {
 	};
 	const L = Math.hypot(d.f, d.s, d.u) || 1;
 	const k = Math.max(0, L - TAP_SHORT) / L;
-	const hand = armTo(
+	const hand = armOff(
 		body,
-		sk.chest,
+		sk,
 		{ f: sh.f + d.f * k, s: sh.s + d.s * k, u: sh.u + d.u * k },
 		20,
 		side,
@@ -17070,9 +17143,9 @@ export const onRim = (sk: Skeleton, st: PlayerState, body: Body): Skeleton => {
 	const at = toBody(st, d.rim);
 	const single = oneOnRim(st);
 	const hand = (side: 1 | -1) =>
-		armTo(
+		armOff(
 			body,
-			sk.chest,
+			sk,
 			{ f: at.f, s: single ? at.s : at.s + side * 0.42, u: at.u },
 			-30,
 			side,

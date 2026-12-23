@@ -57,7 +57,7 @@ const PACE = 12;
 const REACH = 1.5;
 const FOOT = 9;
 const FEET_FROM = PATH_AT.length * 2 + PATH_AT.length - 1;
-export const TOLD = FEET_FROM + FOOT * 2 + 1;
+export const TOLD = FEET_FROM + FOOT * 2 + 2;
 // His own way of it: this many numbers a man (see ownBearing).
 export const OWN = 6;
 
@@ -114,6 +114,32 @@ export const tellPath = (
 	if (i !== 2) {
 		told[PATH_AT.length * 2 + (i < 2 ? i : i - 1)] = turned;
 	}
+};
+// Which way he faces against the hoop he is nearer, `x` and `y` on from him
+// (feet): 1 straight at it, -1 with his back to it, as a man guarding it is -
+// men bend ten degrees further over so, at any pace. Less of it the further
+// off it is, none from HOOP_FAR.
+const HOOP_FAR = 40;
+const HOOP_CLOSE = 30;
+// (How much a hoop that far off (feet) counts for: 1 near it, 0 far away.)
+export const hoopCounts = (off: number): number => {
+	const u = Math.max(
+		0,
+		Math.min(1, (HOOP_FAR - off) / (HOOP_FAR - HOOP_CLOSE)),
+	);
+	return u * u * (3 - 2 * u);
+};
+export const tellHoop = (
+	told: Float64Array,
+	x: number,
+	y: number,
+	yaw: number,
+) => {
+	const off = Math.hypot(x, y);
+	told[TOLD - 2] =
+		off > 0
+			? ((x * Math.cos(yaw) + y * Math.sin(yaw)) / off) * hoopCounts(off)
+			: 0;
 };
 // How low he is for the pace he goes at (0 as men mostly are, less the
 // further down in his legs).

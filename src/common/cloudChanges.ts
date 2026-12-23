@@ -16,9 +16,29 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1862,
+		n: 1866,
 		date: "2026-12-22",
 		text: "3D games: passes are thrown like NBA passes now, hard and on a line instead of floated. How fast each one goes comes from more than 4,000 real NBA passes, by distance, and better passers put more on it. Players also load the ball at the hip before they let it go.",
+	},
+	{
+		n: 1865,
+		date: "2026-12-22",
+		text: "3D players' bodies move more like real ones: arms stay outside the body and hang off the shoulders, waists only turn as far as a real one does, muscles swell as they work, and chests no longer snap forward when a shot is contested. White patches on bare shoulders and throats are gone too.",
+	},
+	{
+		n: 1864,
+		date: "2026-12-22",
+		text: 'Fixed the game sometimes not opening at all on a phone ("Safari can\'t open the page"), every time you tried. It could happen after pressing Update and refresh while an even newer version was still downloading.',
+	},
+	{
+		n: 1863,
+		date: "2026-12-22",
+		text: "3D games: teams with their own arena now play in it in older seasons too, instead of Boston's building. The Warriors, for example, are at home in their own arena in any season, not just from 2020 on.",
+	},
+	{
+		n: 1862,
+		date: "2026-12-22",
+		text: "3D games: players who are standing, waiting, helping or guarding now hold themselves more like NBA players on film. Men guarding the basket set their feet wider and bend over more than men on offense, and arms hang the way real ones do when a player is walking or standing around.",
 	},
 	{
 		n: 1861,
