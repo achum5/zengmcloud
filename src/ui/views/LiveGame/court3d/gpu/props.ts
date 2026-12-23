@@ -9,10 +9,11 @@ import { TONE_N, toneTexture } from "../toneTable.ts";
 import { COURT_H, COURT_W, RIM_INSET } from "../../courtSpots.ts";
 import { RIM_R, RIM_Z } from "../geometry.ts";
 import { boxInSight } from "../bowlChunks.ts";
-import { buffer, compileSoon, css, type Prog } from "./gl.ts";
+import { buffer, compileSoon, css, DrawnFrom, type Prog } from "./gl.ts";
 import { fetchedAgain, sendPicture } from "./cardSize.ts";
 import { eyeOf, SHINE_GLSL, shineCopy, shineReady } from "./shine.ts";
 import { leanNow } from "../detail.ts";
+import { seenPx } from "../resolution.ts";
 import { SCREEN_GLSL } from "../screenLight.ts";
 import { ByMaker, PerGame, putOn } from "./turns.ts";
 import {
@@ -625,6 +626,7 @@ void main() {
 
 type Carried = {
 	copies: WebGLBuffer;
+	many: DrawnFrom;
 	of: readonly StoodOut[] | undefined;
 	thing: Thing;
 };
@@ -632,14 +634,9 @@ export type PropsGl = {
 	prog: Prog;
 	vao: WebGLVertexArrayObject;
 	// (The same points, with where each of a thing there are many of stands
-	// beside them - from this one of them on.)
-	many?: {
-		vao: WebGLVertexArrayObject;
-		copies: WebGLBuffer;
-		from: number;
-		// (aAt, aFace, aOwn.)
-		locs: readonly [number, number, number];
-	};
+	// beside them: as `copies` has them.)
+	many?: DrawnFrom;
+	standing: (copies: WebGLBuffer) => DrawnFrom;
 	// Those of them carried out onto the floor (see PropsLook.carried): as
 	// they were last written for the card, so many, the box round them.
 	carried: PerGame<Carried>;
@@ -671,27 +668,6 @@ const tex2d = (gl: WebGL2RenderingContext) => {
 	return t;
 };
 
-// Where the things there are many of stand, from this one of them on (WebGL
-// has no first one to draw from: the card told where to read them again).
-const standFrom = (
-	gl: WebGL2RenderingContext,
-	many: NonNullable<PropsGl["many"]>,
-	from: number,
-	// (Or of those carried out: from the first of them.)
-	carried?: WebGLBuffer,
-) => {
-	if (!carried && many.from === from) {
-		return;
-	}
-	many.from = carried ? -1 : from;
-	gl.bindBuffer(gl.ARRAY_BUFFER, carried ?? many.copies);
-	const at = from * COPY_BYTES;
-	const [a, f, o] = many.locs;
-	gl.vertexAttribPointer(a, 3, gl.SHORT, false, COPY_BYTES, at);
-	gl.vertexAttribPointer(f, 2, gl.BYTE, false, COPY_BYTES, at + 6);
-	gl.vertexAttribPointer(o, 4, gl.UNSIGNED_BYTE, false, COPY_BYTES, at + 8);
-};
-
 const start = (
 	gl: WebGL2RenderingContext,
 	data: Loaded,
@@ -703,9 +679,7 @@ const start = (
 	const lm = buffer(gl, props.lm);
 	const mat = buffer(gl, props.mat);
 	const index = gl.createBuffer();
-	const laidOut = () => {
-		const vao = gl.createVertexArray();
-		gl.bindVertexArray(vao);
+	const layOut = () => {
 		const at = (
 			name: string,
 			b: WebGLBuffer | null,
@@ -726,26 +700,32 @@ const start = (
 		at("aLm", lm, 2, gl.UNSIGNED_SHORT, true, 4);
 		at("aMat", mat, 4, gl.UNSIGNED_BYTE, false, 4);
 		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
-		return vao;
 	};
-	const vao = laidOut();
+	const vao = gl.createVertexArray();
+	gl.bindVertexArray(vao);
+	layOut();
 	gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, props.index, gl.STATIC_DRAW);
-	let many: PropsGl["many"];
-	if (props.things.length > 0) {
-		const vao = laidOut();
-		const locs = [
-			gl.getAttribLocation(prog.p, "aAt"),
-			gl.getAttribLocation(prog.p, "aFace"),
-			gl.getAttribLocation(prog.p, "aOwn"),
-		] as const;
-		many = { vao, copies: buffer(gl, props.copies), from: -1, locs };
-		for (const loc of locs) {
-			gl.enableVertexAttribArray(loc);
-			gl.vertexAttribDivisor(loc, 1);
-		}
-		standFrom(gl, many, 0);
-	}
 	gl.bindVertexArray(null);
+	const [aAt, aFace, aOwn] = ["aAt", "aFace", "aOwn"].map((name) =>
+		gl.getAttribLocation(prog.p, name),
+	) as [number, number, number];
+	const standing = (copies: WebGLBuffer) =>
+		new DrawnFrom(gl, (first) => {
+			layOut();
+			gl.bindBuffer(gl.ARRAY_BUFFER, copies);
+			const from = first * COPY_BYTES;
+			for (const [loc, n, type, at] of [
+				[aAt, 3, gl.SHORT, 0],
+				[aFace, 2, gl.BYTE, 6],
+				[aOwn, 4, gl.UNSIGNED_BYTE, 8],
+			] as const) {
+				gl.enableVertexAttribArray(loc);
+				gl.vertexAttribPointer(loc, n, type, false, COPY_BYTES, from + at);
+				gl.vertexAttribDivisor(loc, 1);
+			}
+		});
+	const many =
+		props.things.length > 0 ? standing(buffer(gl, props.copies)) : undefined;
 
 	// Its light: as it was baked, no color taken out of it - smooth, as
 	// coarse as the step of detail has the pictures round the game (see
@@ -770,6 +750,7 @@ const start = (
 		prog,
 		vao,
 		many,
+		standing,
 		carried: new PerGame(),
 		props,
 		light,
@@ -1149,15 +1130,24 @@ const carriedNow = (
 	if (!c) {
 		return undefined;
 	}
-	let copies = had?.copies;
-	if (!copies) {
-		const made = gl.createBuffer();
-		copies = made;
-		putOn(gl, () => gl.deleteBuffer(made));
+	let on: Pick<Carried, "copies" | "many"> | undefined = had;
+	if (!on) {
+		const copies = gl.createBuffer();
+		const many = p.standing(copies);
+		on = { copies, many };
+		putOn(gl, () => {
+			many.drop();
+			gl.deleteBuffer(copies);
+		});
 	}
-	gl.bindBuffer(gl.ARRAY_BUFFER, copies);
+	gl.bindBuffer(gl.ARRAY_BUFFER, on.copies);
 	gl.bufferData(gl.ARRAY_BUFFER, c.copies, gl.DYNAMIC_DRAW);
-	return p.carried.set(gl, { copies, of: at, thing: c.thing });
+	return p.carried.set(gl, {
+		copies: on.copies,
+		many: on.many,
+		of: at,
+		thing: c.thing,
+	});
 };
 
 // And of a thing there are many of, the lots of it in sight, each as fine as
@@ -1236,7 +1226,10 @@ export const propsDrawn = (
 	}
 	const viewW = view?.w ?? gl.drawingBufferWidth;
 	const viewH = view?.h ?? gl.drawingBufferHeight;
-	const fineH = view?.blurred ? (viewH * OFF_PX) / OFF_PX_BLURRED : viewH;
+	// (As big as it is to look at: see resolution.ts seenPx.)
+	const fineH = seenPx(
+		view?.blurred ? (viewH * OFF_PX) / OFF_PX_BLURRED : viewH,
+	);
 	let prog: Prog | undefined;
 	// (What is on each texture unit, as far as is known in here.)
 	const bound: (WebGLTexture | undefined)[] = [];
@@ -1376,15 +1369,9 @@ export const propsDrawn = (
 			for (let k = 0; k < many; k++) {
 				if (!on) {
 					on = true;
-					gl.bindVertexArray(p.many.vao);
 					tell(gl, prog, t, "uAs", 2, true);
 				}
-				standFrom(
-					gl,
-					p.many,
-					runs[k * 3]!,
-					thing === carried?.thing ? carried.copies : undefined,
-				);
+				(thing === carried?.thing ? carried.many : p.many).bind(runs[k * 3]!);
 				const { first, n } = thing.levels[runs[k * 3 + 2]!]!;
 				gl.drawElementsInstanced(
 					gl.TRIANGLES,

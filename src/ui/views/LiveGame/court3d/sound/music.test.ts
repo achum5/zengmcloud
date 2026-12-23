@@ -24,15 +24,34 @@ describe("game sound: the building's music", () => {
 		}
 	});
 
-	test("in play only while the road team has the ball", () => {
+	test("in play each side's own beat, under some of its possessions", () => {
 		let road = 0;
+		let home = 0;
 		for (const { t, m } of samples) {
 			if (m.musicDefense > 0) {
 				assert.notStrictEqual(possAt(tl, t), HOME);
 				road++;
 			}
+			if (m.musicOffense > 0) {
+				assert.strictEqual(possAt(tl, t), HOME);
+				home++;
+			}
 		}
 		assert.isAbove(road, 20);
+		assert.isAbove(home, 20);
+		// (Not wall to wall: about a third of a broadcast's play.)
+		assert.isBelow((road + home) / samples.length, 0.45);
+	});
+
+	test("cut as the shot goes up", () => {
+		let cut = 0;
+		for (const f of crowdOf(tl).flights) {
+			const m = musicAt(tl, f.t0 + 350);
+			assert.strictEqual(m.musicOffense + m.musicDefense, 0);
+			const before = musicAt(tl, f.t0 - 50);
+			cut += before.musicOffense + before.musicDefense > 0 ? 1 : 0;
+		}
+		assert.isAbove(cut, 5);
 	});
 
 	test("up through a timeout", () => {

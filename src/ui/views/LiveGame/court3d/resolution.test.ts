@@ -9,6 +9,7 @@ import {
 	cardCoarsest,
 	cardHeld,
 	cardLooking,
+	cardScale,
 	type CardRes,
 	cardTop,
 	makeCardRes,
@@ -225,7 +226,7 @@ const runCard = (
 		let reading: { ms: number; px: number } | undefined;
 		if (cardMs !== undefined && t - readAt >= everyMs) {
 			readAt = t;
-			const s = CARD_SCALES[res.level]!;
+			const s = cardScale(res);
 			const px = res.px * s * s;
 			reading = {
 				ms: typeof cardMs === "number" ? cardMs : cardMs(px),
@@ -252,7 +253,7 @@ const mixed = (
 		let reading: { ms: number; px: number } | undefined;
 		if (t - readAt >= 1000) {
 			readAt = t;
-			const s = CARD_SCALES[res.level]!;
+			const s = cardScale(res);
 			const px = res.px * s * s;
 			reading = { ms: cardMs(px), px };
 		}
@@ -268,7 +269,7 @@ const started = (level: number, px = SIDE) => {
 	res.level = level;
 	return res;
 };
-const pixels = (res: CardRes) => res.px * CARD_SCALES[res.level]! ** 2;
+const pixels = (res: CardRes) => res.px * cardScale(res) ** 2;
 
 describe("3D picture on the graphics card", () => {
 	test("as fine as the screen, up to so many pixels to begin with", () => {
@@ -332,6 +333,20 @@ describe("3D picture on the graphics card", () => {
 		assert.strictEqual(res.top, 3);
 	});
 
+	test("a phone slow at as many pixels as it may have: back to the size it had before them", () => {
+		const px = 1554 * 1168;
+		const res = started(cardTop(px, true), px);
+		assert.closeTo(pixels(res), 0.8e6, 1);
+		runCard(res, 0, 2600, 25, 3);
+		assert.strictEqual(cardScale(res), 0.6);
+		// (All but that many as it is: no size of its own beside it.)
+		const near = 0.79e6 / 0.6 ** 2;
+		const res2 = started(cardTop(near, true), near);
+		assert.closeTo(pixels(res2), 0.8e6, 1);
+		runCard(res2, 0, 2600, 25, 3);
+		assert.strictEqual(cardScale(res2), 0.5);
+	});
+
 	test("much too slow: coarser at once, two sizes at under 33 frames a second", () => {
 		// 40 a second: a size, a second after settling.
 		const res = started(1);
@@ -389,14 +404,14 @@ describe("3D picture on the graphics card", () => {
 	});
 
 	test("on time, the card busy on a whole frame: no finer", () => {
-		// 8 ms a frame at 0.61 million pixels: 11 ms at the next size up.
+		// 9 ms a frame at 0.8 million pixels: 10 ms at the next size up.
 		const res = started(3);
-		runCard(res, 0, 30_000, 16.7, 3, 8);
+		runCard(res, 0, 30_000, 16.7, 3, 9);
 		assert.strictEqual(res.level, 3);
 	});
 
 	test("time to spare: finer, but never back to a size it was too slow at", () => {
-		// 4 ms a frame at 0.61 million pixels: up a size, and another.
+		// 4 ms a frame at 0.8 million pixels: up a size, and another.
 		const res = started(3);
 		let t = runCard(res, 0, 12_000, 16.7, 3, 4);
 		assert.isBelow(res.level, 3);
