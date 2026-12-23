@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1960,
+		date: "2026-12-23",
+		text: "3D games: players run like real people. A runner's back leg now drives out behind him and follows through, the way NBA men's do from a jog to a full sprint, instead of everyone running as if they were sitting down. Hips also no longer drop or jerk for a split second as a foot leaves the floor.",
+	},
+	{
 		n: 1959,
 		date: "2026-12-23",
 		text: "3D games: a player chasing a loose ball too fast to stop can end up in the front row now. He catches himself on the people sitting there or lands in somebody's lap; they lean out of the way with their hands out, the photographers duck back, and a teammate pulls him up. The picture cuts to a camera down on the floor for it and shows it again in slow motion, and dives along the near sideline that the crowd used to hide get that replay too.",
