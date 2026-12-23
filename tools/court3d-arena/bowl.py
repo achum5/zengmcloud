@@ -2912,10 +2912,11 @@ def dome_z(x, y):
     return best[1] if best else ZEDGE
 
 
-def speaker(x, y, top, fx, fy, boxes=5, w=2.8, h=1.0, d=1.7, hang=None):
+def speaker(x, y, top, fx, fy, boxes=5, w=2.8, h=1.0, d=1.7, hang=None, mat="black", curl=None):
     # A line array hung under the catwalk at (x, y), aimed out at the upper
     # deck: its frame, the boxes each hinged at its back top on the one
-    # over it, a little more down each.
+    # over it, a little more down each (curl: how far the last one is tipped
+    # in all, degrees).
     ax, ay = (fx, fy, 0.0), (-fy, fx, 0.0)
     box("steel", (x, y, top - 0.12), (ax, ay, (0, 0, 1)), (d * 0.55, w * 0.55, 0.12))
     for sd in (-1, 1):
@@ -2925,10 +2926,10 @@ def speaker(x, y, top, fx, fy, boxes=5, w=2.8, h=1.0, d=1.7, hang=None):
     hinge = Vector((x - fx * d * 0.5, y - fy * d * 0.5, top - 0.25))
     for k in range(boxes):
         # (A longer one bends as far over more boxes.)
-        tilt += math.radians(2.0 + 2.5 * k) * min(1.0, 5.0 / boxes)
+        tilt += math.radians(curl) * 2 * (k + 1) / (boxes * (boxes + 1)) if curl else math.radians(2.0 + 2.5 * k) * min(1.0, 5.0 / boxes)
         down = Vector((fx * math.sin(tilt), fy * math.sin(tilt), -math.cos(tilt)))
         fwd = Vector((fx * math.cos(tilt), fy * math.cos(tilt), math.sin(tilt)))
-        box("black", tuple(hinge + fwd * (d / 2) + down * (h / 2)), (fwd, ay, -down), (d / 2, w / 2, h / 2 * 0.96))
+        box(mat, tuple(hinge + fwd * (d / 2) + down * (h / 2)), (fwd, ay, -down), (d / 2, w / 2, h / 2 * 0.96))
         hinge = hinge + down * h
 
 
@@ -3580,10 +3581,10 @@ elif not SHELL:
 
     SPEAKER_TOP = CZ - 1.0
     # (SPEAKERS: where they are, each (x, y), the way it faces, its top and how
-    # many boxes long.)
+    # many boxes long; SPEAKER: the boxes', w, h, d, mat, curl.)
     for x, y, fx, fy, top, n in SPEC.get("SPEAKERS") or ():
         ln = math.hypot(fx, fy)
-        speaker(x, y, top, fx / ln, fy / ln, boxes=n)
+        speaker(x, y, top, fx / ln, fy / ln, boxes=n, **SPEC.get("SPEAKER", {}))
     for x, y, fx, fy in [] if SPEC.get("SPEAKERS") is not None else [
         (COURT_W / 2 - 26, -26.0, 0, -1), (COURT_W / 2 + 26, -26.0, 0, -1),
         (COURT_W / 2 - 26, 76.0, 0, 1), (COURT_W / 2 + 26, 76.0, 0, 1),
@@ -4217,8 +4218,10 @@ PORTAL_POWER = {
     "down": float(os.environ.get("PASSAGE_LAMP", "200")),
     "wall": float(os.environ.get("CONCOURSE_LAMP", "150")),
 }
-for i, (at, aim, size, kind) in enumerate(PORTAL_LAMPS):
-    add_area(f"portal{i}", at, size, PORTAL_POWER[kind], color=(1.0, 0.82, 0.62), aim=aim)
+for i, (at, aim, size, kind, *own) in enumerate(PORTAL_LAMPS):
+    # (own: its color and power, a way's "wash".)
+    color, power = own[0] if own else ((1.0, 0.82, 0.62), PORTAL_POWER[kind])
+    add_area(f"portal{i}", at, size, power, color=color, aim=aim)
 # A cove of light along the top of the upper deck's back wall, washing
 # down it; and lights on top of the catwalk washing up over the roof's
 # steel and deck (dim: there to be seen, not to light the game).
