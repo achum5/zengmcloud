@@ -1,4 +1,4 @@
-import type { CourtTimeline } from "./director.ts";
+import type { Chase, CourtTimeline } from "./director.ts";
 import { whereIs } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt, type Pt3 } from "./geometry.ts";
 
@@ -21,6 +21,10 @@ export type Subject = {
 	frame: Lens;
 	// How many times through it who is in the way is asked (three, not said).
 	steps?: number;
+	// Not from the near side but from in front of the seats he is in, down on
+	// the floor: the way the floor is from there (a unit vector), and how far
+	// round from square to them it goes at the least (degrees).
+	floor?: Pt & { least?: number };
 };
 
 // The camera stays on the floor side of the front row, and off the far
@@ -33,10 +37,43 @@ const ROUND_STEP = 15;
 
 const DEG = Math.PI / 180;
 
+// Down on the floor, looking at the seats: this far in from its lines, and
+// round as far as this.
+const FLOOR_IN = 1.5;
+const FLOOR_ROUND = 60;
+// (As far back that way as there is floor.)
+const floorBack = (aim: Pt, dir: Pt, back: number): number => {
+	const till = (at: number, d: number, most: number) =>
+		d > 0.01
+			? (most - FLOOR_IN - at) / d
+			: d < -0.01
+				? (FLOOR_IN - at) / d
+				: Infinity;
+	return Math.min(
+		back,
+		till(aim.x, dir.x, COURT_W),
+		till(aim.y, dir.y, COURT_H),
+	);
+};
+
 export const middleOf = (spots: readonly Pt[]): Pt => ({
 	x: spots.reduce((a, p) => a + p.x, 0) / Math.max(1, spots.length),
 	y: spots.reduce((a, p) => a + p.y, 0) / Math.max(1, spots.length),
 });
+// Whether a man gone after a ball is one the game's own camera can't show:
+// in among the people along the floor, or this near the near sideline (feet)
+// - it is up behind the people there.
+const HIDDEN = 3;
+export const chaseShown = (c: Chase): boolean =>
+	c.seats === true || c.at.y > COURT_H - HIDDEN;
+// Shown again from his last strides to where he ends up (ms).
+const CHASE_FROM = 650;
+const CHASE_TO = 1000;
+export const chaseSpan = (c: Chase): [number, number] => [
+	c.t0 - CHASE_FROM,
+	Math.min(c.there + CHASE_TO, c.t1),
+];
+
 // THE CAMERA FOR A LOOK: of the places round from square across the floor,
 // the one with the fewest in the way, nobody right behind them, and
 // their faces to it.
@@ -44,8 +81,10 @@ export const cameraFor = (
 	tl: CourtTimeline,
 	look: Subject,
 	others: readonly number[],
+	// (Anybody else on the floor.)
+	more?: (t: number) => readonly Pt[],
 ) => {
-	const { frame } = look;
+	const { frame, floor } = look;
 	const steps = look.steps ?? 3;
 	const times = Array.from(
 		{ length: steps },
@@ -55,18 +94,31 @@ export const cameraFor = (
 	const each = 3 / steps;
 	const at = times.map((t) => look.at(t));
 	const aim = middleOf(at);
-	const men = times.map((t) => others.map((pid) => whereIs(tl, pid, t)));
+	const men = times.map((t) => [
+		...others.map((pid) => whereIs(tl, pid, t)),
+		...(more?.(t) ?? []),
+	]);
 	// (`blocked`: how much of that is men in the way.)
 	let best: { cam: Pt3; cost: number; blocked: number } | undefined;
-	for (let deg = -ROUND; deg <= ROUND; deg += ROUND_STEP) {
-		const dir = { x: Math.sin(deg * DEG), y: Math.cos(deg * DEG) };
+	const round = floor ? FLOOR_ROUND : ROUND;
+	for (let deg = -round; deg <= round; deg += ROUND_STEP) {
+		if (floor?.least !== undefined && Math.abs(deg) < floor.least) {
+			continue;
+		}
+		const sin = Math.sin(deg * DEG);
+		const cos = Math.cos(deg * DEG);
+		const dir = floor
+			? { x: floor.x * cos - floor.y * sin, y: floor.y * cos + floor.x * sin }
+			: { x: sin, y: cos };
 		// (As far back as the front row lets it.)
-		const back = Math.min(frame.back, (CAM_NEAR - aim.y) / dir.y);
+		const back = floor
+			? floorBack(aim, dir, frame.back)
+			: Math.min(frame.back, (CAM_NEAR - aim.y) / dir.y);
 		if (back < frame.back * 0.45) {
 			continue;
 		}
 		const cam = { x: aim.x + dir.x * back, y: aim.y + dir.y * back };
-		if (cam.x < 3 || cam.x > COURT_W - 3) {
+		if (!floor && (cam.x < 3 || cam.x > COURT_W - 3)) {
 			continue;
 		}
 		let cost = Math.abs(deg) / 150 + (1 - back / frame.back) * 0.8;

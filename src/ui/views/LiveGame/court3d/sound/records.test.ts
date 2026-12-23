@@ -18,6 +18,7 @@ const fakeCtx = () => {
 			const src = {
 				buffer: undefined as unknown,
 				loop: false,
+				playbackRate: { value: 1 },
 				loopStart: 0,
 				loopEnd: 0,
 				connect() {},
@@ -69,10 +70,12 @@ describe("game sound: the building's records", () => {
 			r.run(t % 10 < 5, t);
 			await settle();
 		}
-		assert.deepEqual(
-			played.map((p) => bufs.indexOf(p.buf)),
-			[1, 2, 0, 1],
-		);
+		const order = played.map((p) => bufs.indexOf(p.buf));
+		assert.strictEqual(order.length, 4);
+		assert.strictEqual(order[0], 1);
+		for (let k = 1; k < order.length; k++) {
+			assert.notStrictEqual(order[k], order[k - 1]);
+		}
 		for (const [k, p] of played.entries()) {
 			assert.approximately(p.at, 10 * k, 0.25);
 			assert.approximately(p.stop!, 10 * k + 5.7, 0.25);
@@ -134,7 +137,14 @@ describe("game sound: a cheer's takes", () => {
 			takes.turn();
 			await settle();
 		}
-		assert.deepEqual(heard, [3, 4, 0, 1, 2, 3, 4, 0, 1, 2]);
+		assert.deepEqual(heard.slice(0, 2), [3, 4]);
+		// (Never one of the two just heard, nor the same one either side.)
+		for (let k = 0; k < heard.length; k += 2) {
+			assert.notStrictEqual(heard[k], heard[k + 1]);
+			for (const was of heard.slice(Math.max(0, k - 2), k)) {
+				assert.notInclude(heard.slice(k, k + 2), was);
+			}
+		}
 	});
 
 	test("a voice's: one at a time, the next one ready", async () => {
@@ -146,12 +156,16 @@ describe("game sound: a cheer's takes", () => {
 		const heard: number[] = [];
 		for (let i = 0; i < 6; i++) {
 			heard.push(bufs.indexOf(takes.get(0)));
+			const was = takes.get(0);
+			const then = takes.get(1);
 			takes.turn();
 			// (The one after it is here at once, loaded or not.)
-			assert.strictEqual(bufs.indexOf(takes.get(0)), (2 + i) % 4);
+			assert.notStrictEqual(takes.get(0), was);
+			assert.strictEqual(takes.get(0), then);
 			await settle();
 		}
-		assert.deepEqual(heard, [1, 2, 3, 0, 1, 2]);
+		assert.deepEqual(heard.slice(0, 2), [1, 2]);
+		assert.notInclude(heard, -1);
 	});
 
 	test("the next ones not here yet: the last again", () => {

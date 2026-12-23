@@ -306,7 +306,7 @@ import {
 	handsPick,
 	onBallHands,
 } from "./moves/onBall.ts";
-import { acrossOf, heelOver, toesUp } from "./moves/swing.ts";
+import { acrossOf, heelOver, leftBehind, toesUp } from "./moves/swing.ts";
 import {
 	type Stroll,
 	type StrollFoot,
@@ -3907,7 +3907,33 @@ const strollPace = (tr: Track, from: number): number => {
 	}
 	return of > 0 ? go / of : 0;
 };
-const strollWorked = (tl: CourtTimeline, tr: Track, t: number): number => {
+// (Slowing off a run or going off on one, he straightens up into it, or comes
+// down out of it, over STROLL_EASE beats either side: not from one to the
+// other as fast as he brakes past STROLL_PACE, his hips thrown up half a foot
+// in a frame or two.)
+const STROLL_EASE = 7;
+// (How much of a stroll his pace leaves him, at beat `b` alone.)
+const strollPaced = (
+	tl: CourtTimeline,
+	tr: Track,
+	kept: BeatGrid,
+	b: number,
+): number => {
+	let w = kept.get(b, 1);
+	if (Number.isNaN(w)) {
+		const v = strollPace(tr, readFrom(tl, b * TURN_STEP, WATCH_DT));
+		w = 1 - smooth01((v - STROLL_PACE[0]) / (STROLL_PACE[1] - STROLL_PACE[0]));
+		kept.set(b, 1, w);
+	}
+	return w;
+};
+const strollWorked = (
+	tl: CourtTimeline,
+	tr: Track,
+	kept: BeatGrid,
+	b: number,
+): number => {
+	const t = b * TURN_STEP;
 	const s = hisStoppageAt(tl, tr.pid, t);
 	if (!s) {
 		return 0;
@@ -3918,10 +3944,11 @@ const strollWorked = (tl: CourtTimeline, tr: Track, t: number): number => {
 	if (w <= 0) {
 		return 0;
 	}
-	const v = strollPace(tr, readFrom(tl, t, WATCH_DT));
-	return (
-		w * (1 - smooth01((v - STROLL_PACE[0]) / (STROLL_PACE[1] - STROLL_PACE[0])))
-	);
+	let easy = 0;
+	for (let i = 1 - STROLL_EASE; i < STROLL_EASE; i++) {
+		easy += (STROLL_EASE - Math.abs(i)) * strollPaced(tl, tr, kept, b + i);
+	}
+	return (w * easy) / (STROLL_EASE * STROLL_EASE);
 };
 // (Worked out once a beat and kept - see beatGrid.ts - and read between two:
 // his steps as they are planned, how he turns, and each frame three times
@@ -3936,7 +3963,7 @@ const strollOnBeat = (
 ): number => {
 	let w = kept.get(b);
 	if (Number.isNaN(w)) {
-		w = strollWorked(tl, tr, b * TURN_STEP);
+		w = strollWorked(tl, tr, kept, b);
 		kept.set(b, 0, w);
 	}
 	return w;
@@ -3947,7 +3974,7 @@ const strollAt = (tl: CourtTimeline, tr: Track, t: number): number => {
 	}
 	let kept = strollKept.get(tr);
 	if (!kept) {
-		kept = new BeatGrid(1, STROLL_KEEP);
+		kept = new BeatGrid(2, STROLL_KEEP);
 		strollKept.set(tr, kept);
 	}
 	const b = Math.floor(t / TURN_STEP);
@@ -10660,8 +10687,10 @@ export type FootHere = {
 	// (And whether it is a stride - see STRIDE_LEAST.)
 	stride?: boolean;
 	// (Down between two steps: how far through its time down, 0 to 1 - see
-	// LegClock.)
+	// LegClock - and how far down at the hips he has time to come for it, see
+	// deepFor.)
 	stance?: number;
+	deep?: number;
 	// (How much his legs go to his feet at all, as w is before a stride's
 	// own picture takes a foot swinging through - see hipsOver.)
 	on?: number;
@@ -10678,6 +10707,7 @@ type Swung = {
 	t: number;
 	drop?: number;
 	roll?: number;
+	deep?: number;
 };
 // (A stretch's edges: what his legs are doing on the other side - up in a
 // jump, so they go over to it once he is off the floor, and come down out
@@ -11215,8 +11245,12 @@ const offHim = (
 	c: number,
 	s: number,
 ): [number, number] => [dx * c + dy * s, dx * s - dy * c];
+// (A foot has been down this long, ms, before its next step at the most, a man
+// going: any longer and he had stood on it.)
+const STOOD_LONG = 400;
 // Where a foot is at `t`, on its way between its steps or down on one (x, y,
-// the way it points), and how far through its round it is (see stoodAt).
+// the way it points), and how far through its round it is (see stoodAt). Up, it
+// is left behind him as men's are on film (see moves/swing.ts leftBehind).
 const BEAR_STEP = new Float64Array(4);
 // (Both of his as they are now: see goingAs.)
 const NOW_STEPS = new Float64Array(8);
@@ -11234,12 +11268,30 @@ const stepAt = (steps: readonly FootStep[], t: number): void => {
 		);
 		return;
 	}
-	const u = clamp01((t - a.t1) / Math.max(1, b.t0 - a.t1));
-	const e = u * u * (3 - 2 * u);
+	const T = Math.max(1, b.t0 - a.t1);
+	const u = clamp01((t - a.t1) / T);
+	// (How far his hips go while it is up: as much of its step as it is up for.)
+	const goes = T / (T + Math.min(STOOD_LONG, Math.max(0, a.t1 - a.t0)));
+	const { pace, across } = swungAs(
+		(b.x - a.x) * goes,
+		(b.y - a.y) * goes,
+		T,
+		a.yaw,
+	);
+	const e = u * u * (3 - 2 * u) - goes * leftBehind(pace, across, u);
 	BEAR_STEP[0] = a.x + (b.x - a.x) * e;
 	BEAR_STEP[1] = a.y + (b.y - a.y) * e;
 	BEAR_STEP[2] = a.yaw + wrapAngle(b.yaw - a.yaw) * e;
 	BEAR_STEP[3] = 1 + u;
+};
+// (How much he stands on a foot of his at `t`, 0 to 1: none of it swinging
+// through or as it comes down or goes up, all of it STOOD_ON ms from either.)
+const STOOD_ON = 400;
+const stoodOn = (steps: readonly FootStep[], t: number): number => {
+	const i = Math.max(0, lastT0(steps, t));
+	const a = steps[i]!;
+	const till = steps[i + 1] ? a.t1 - t : Infinity;
+	return smooth01(Math.min(i > 0 ? t - a.t0 : Infinity, till) / STOOD_ON);
 };
 // How far round from the way he faces a foot points (radians, to his left),
 // `yaw` so far off it as it was put down: no further out or in than men's go
@@ -11826,7 +11878,12 @@ export const goingAs = (
 	NOW_STEPS.set(BEAR_STEP, 0);
 	stepAt(feet[1], t);
 	NOW_STEPS.set(BEAR_STEP, 4);
-	if (slow > 0) {
+	// (Both feet under him: coming down onto one, his hips go over between them
+	// as his weight comes onto it, and back to where his way has them before
+	// he picks one up - not after a foot as it goes by under him, thrown over
+	// and back with every step.)
+	const both = slow > 0 ? stoodOn(feet[0], t) * stoodOn(feet[1], t) : 0;
+	if (both > 0) {
 		const rx = NOW_STEPS[0]!;
 		const ry = NOW_STEPS[1]!;
 		const x = NOW_STEPS[4]! - rx;
@@ -11838,7 +11895,8 @@ export const goingAs = (
 			weightOver(pid, t, poise) -
 			WAIT_STEADY * Math.max(-0.5, Math.min(0.5, has));
 		const over =
-			(slow * by) / Math.max(1, (Math.hypot(x, y) * Math.abs(by)) / WAIT_SHIFT);
+			(slow * both * by) /
+			Math.max(1, (Math.hypot(x, y) * Math.abs(by)) / WAIT_SHIFT);
 		shiftX = x * over;
 		shiftY = y * over;
 	}
@@ -12826,13 +12884,9 @@ export const keptStepsOf = (
 	return { a, at };
 };
 // (Coming up off the floor and down onto it over this share of its swing,
-// each - a stride's foot up off it quicker: once it leaves the floor behind
-// him it goes on with him, its heel folding up as its stride's picture has
-// it - that leg's picture on the foot's own steps, see poses.ts legsOnClock
-// - not held back along the floor as he goes and then thrown on after him,
-// a snap at his knee as the picture takes it.)
-const SWING_ENDS = 0.25;
-const STRIDE_UP = 0.1;
+// each: from there it goes with him, as film has it left behind and brought
+// through - see moves/swing.ts leftBehind.)
+const SWING_ENDS = 0.1;
 // Striding, a foot swinging through goes as his stride's own picture has it
 // (fit to how people run and walk: the heel folded up behind him, the knee
 // driven through) - its leg over to that from where it came up off the
@@ -12976,6 +13030,16 @@ const hipsInto = (who: Goer, t: number, out: Pt): Pt => {
 	who.spot(t, out);
 	return out;
 };
+// HOW FAR DOWN HE CAN COME FOR A FOOT (feet, at his hips): no further than he
+// could fall and be back up again while he is on it, and DEEP_AROUND ms more
+// coming down onto it and going off it. A foot down for a tenth of a second,
+// out wide of him, never let him down half a foot and threw him back up; one
+// he stands on, as far as he needs.
+const DEEP_AROUND = 50;
+const deepFor = (step: FootStep): number => {
+	const s = (step.t1 - step.t0 + DEEP_AROUND) / 1000;
+	return (GRAVITY / 2) * (s / 2) * (s / 2);
+};
 // WHOEVER WALKS THE FLOOR on steps of his own: where his hips are over it at
 // a moment (written into `out`), and which way he faces. A player, off his
 // track; anybody else - an official - off wherever he is worked out (see
@@ -13092,7 +13156,7 @@ export const footOn = (
 			w: 1,
 			down: true,
 			...(landed ? { landed, keep } : {}),
-			...(stance === undefined ? {} : { stance }),
+			...(stance === undefined ? {} : { stance, deep: deepFor(s) }),
 		};
 	}
 	const n = mine[i + 1];
@@ -13124,9 +13188,7 @@ export const footOn = (
 		!n.set &&
 		d >= STRIDE_LEAST &&
 		Math.abs(wrapAngle(Math.atan2(n.y - s.y, n.x - s.x) - n.yaw)) <= STRIDE_OFF;
-	const m =
-		smooth01(u / (stride ? STRIDE_UP : SWING_ENDS)) *
-		smooth01((1 - u) / SWING_ENDS);
+	const m = smooth01(u / SWING_ENDS) * smooth01((1 - u) / SWING_ENDS);
 	const round = roundOther(s, n, other, foot);
 	const out = round ? round.by * Math.sin(Math.PI * p) : 0;
 	// (Turning as it goes through - `turn`, which way he faces when: carried
@@ -13155,16 +13217,19 @@ export const footOn = (
 		spin(off0, wrapAngle(b - b0));
 		spin(off1, wrapAngle(b - b1));
 	}
+	const { pace, across } = swungAs(c1.x - c0.x, c1.y - c0.y, T, faces);
+	// (Left behind him as he goes, then coming through - see swing.ts.)
+	const behind = leftBehind(pace, across, u);
 	const at = (k: "x" | "y") => {
 		const floor = s[k] + (n[k] - s[k]) * p;
-		const withHim = c[k] + off0[k] + (off1[k] - off0[k]) * p;
+		const withHim =
+			c[k] + off0[k] + (off1[k] - off0[k]) * p - (c1[k] - c0[k]) * behind;
 		return (
 			floor +
 			(withHim - floor) * m +
 			(round ? (k === "x" ? round.nx : round.ny) * out : 0)
 		);
 	};
-	const { pace, across } = swungAs(c1.x - c0.x, c1.y - c0.y, T, faces);
 	const heel = heelOver(pace, across, u) / POINT;
 	const heel0 = heelOver(pace, across, 0) / POINT;
 	const short = heel0 - rolledBy(s.t1 - s.t0, heel0);
@@ -13186,9 +13251,16 @@ export const footOn = (
 			y: c.y + n.y - c1.y,
 			w: 1,
 			t: n.t0,
+			deep: deepFor(n),
 			...(by > 0 ? { roll: (strollHeel(pace, 1) / POINT) * by } : {}),
 		},
-		lifted: { x: c.x + s.x - c0.x, y: c.y + s.y - c0.y, w: 1, t: s.t1 },
+		lifted: {
+			x: c.x + s.x - c0.x,
+			y: c.y + s.y - c0.y,
+			w: 1,
+			t: s.t1,
+			roll: heel0 - short,
+		},
 		stride,
 	};
 };
@@ -18421,10 +18493,7 @@ const slipped = (
 };
 
 // (A spot on the floor in his own frame - and how much his leg goes to it.)
-const bodySpot = (
-	st: PlayerState,
-	p: Swung,
-): { f: number; s: number; w: number; drop?: number; roll?: number } => {
+const bodySpot = (st: PlayerState, p: Swung): NonNullable<FootAt["land"]> => {
 	const d = toBody(st, { x: p.x, y: p.y, z: 0 });
 	return {
 		f: d.f,
@@ -18432,6 +18501,7 @@ const bodySpot = (
 		w: p.w,
 		...(p.drop ? { drop: p.drop } : {}),
 		...(p.roll ? { roll: p.roll } : {}),
+		...(p.deep === undefined ? {} : { deep: p.deep }),
 	};
 };
 
@@ -18601,6 +18671,8 @@ const heldTo = (p: Pose, on: HoldOn | undefined): Posed =>
 				holdOn: on,
 			}
 		: p;
+// (He is on his way off a foot from this far through its time down.)
+const LEAVE_FROM = 0.4;
 const ownPoseOf = (st: PlayerState): Posed => {
 	const p0 = heldTo(
 		absorbFinish(hanging(poseFor(st), st.aloft ?? aloftAt(st.z)), st),
@@ -18629,6 +18701,12 @@ const ownPoseOf = (st: PlayerState): Posed => {
 			...(p.air ? { air: true } : {}),
 			...(p.swing === undefined ? {} : { swing: p.swing }),
 			...(p.on === undefined ? {} : { on: p.on }),
+			...(p.down && p.stance !== undefined
+				? {
+						leave: smooth01((p.stance - LEAVE_FROM) / (1 - LEAVE_FROM)),
+						deep: p.deep,
+					}
+				: {}),
 			...(p.land ? { land: bodySpot(st, p.land) } : {}),
 			...(p.lifted ? { lifted: bodySpot(st, p.lifted) } : {}),
 			...(p.landed && p.keep

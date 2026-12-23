@@ -1,3 +1,4 @@
+import { cutPaint } from "./cut.ts";
 import {
 	blobSource,
 	loadSource,
@@ -366,8 +367,17 @@ export const courtTexture = async (
 			if (pic.stain) {
 				const stained = stainOf(img, w * scale, h * scale, pic.stain.color);
 				if (stained) {
-					on.clip(new Path2D(pic.stain.inside), "evenodd");
-					on.drawImage(stained, x, y, w, h);
+					cutPaint(
+						on,
+						{
+							shape: new Path2D(pic.stain.inside),
+							box: { x, y, w, h },
+							rule: "evenodd",
+						},
+						(g) => {
+							g.drawImage(stained, x, y, w, h);
+						},
+					);
 					letGoOf(stained);
 				}
 			} else {

@@ -183,7 +183,7 @@ describe("the scorer's table and the benches built in Blender", () => {
 		assert.isAbove(p.solid, 0);
 		assert.strictEqual(p.clear, 0);
 		const screen = PROP_MATERIALS.indexOf("screen");
-		let face = 0;
+		const face: [number, number][] = [];
 		for (const { x, y, z, m, g } of drawn(p)) {
 			assert.include([0, x < COURT_W / 2 ? 1 : 2], g);
 			assert.isAtLeast(x, -6);
@@ -194,12 +194,42 @@ describe("the scorer's table and the benches built in Blender", () => {
 			if (m === screen) {
 				// (Its lit face just proud of the table's front.)
 				assert.closeTo(y, TABLE_Y, 0.05);
-				face += 1;
+				face.push([x, z]);
 			}
 		}
 		// (A chair at each seat of both benches.)
 		assert.deepEqual(standing(p), [30]);
-		assert.strictEqual(face, 4);
+		// (One face, from corner to corner.)
+		const ends = [0, 1].map((k) => {
+			const all = face.map((at) => at[k]!);
+			return [Math.min(...all), Math.max(...all)];
+		});
+		assert.lengthOf(
+			face.filter((at) => at.every((v, k) => ends[k]!.includes(v))),
+			4,
+		);
+	});
+
+	// (A face running on past a camera down among them came out in front of
+	// everybody - see propsPieces.mjs FACE.)
+	test("no face of any of them too long to run on past a camera", async () => {
+		for (const name of ["props", "sideline", "courtside", "extras"]) {
+			const p = await load(name);
+			const last = p.pieces.at[p.pieces.n]!;
+			for (let k = 0; k < last; k += 3) {
+				const at = [0, 1, 2].map((j) =>
+					[0, 1, 2].map((c) => p.pos[p.index[k + j]! * 4 + c]! * p.unit),
+				);
+				for (let j = 0; j < 3; j++) {
+					const a = at[j]!;
+					const b = at[(j + 1) % 3]!;
+					assert.isAtMost(
+						Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!),
+						12.05,
+					);
+				}
+			}
+		}
 	});
 });
 
@@ -454,7 +484,7 @@ describe("each set cut into pieces", () => {
 		});
 		test(`${name}: from up close as built, from far off fewer, looking away none`, async () => {
 			const p = await load(name);
-			const { n, at } = p.pieces;
+			const { n, at, off } = p.pieces;
 			const drawn = (m: Float32Array, H = 700) => {
 				const out: number[] = [];
 				const runs = piecesInSight(p.pieces, m, H, out);
@@ -466,7 +496,10 @@ describe("each set cut into pieces", () => {
 			};
 			// (All of it in sight: small, and big.)
 			const over = downFrom(COURT_W / 2, COURT_H / 2, 1000);
-			assert.strictEqual(drawn(over), at[3 * n]! - at[2 * n]!);
+			assert.strictEqual(
+				drawn(over),
+				at[off.length * n]! - at[(off.length - 1) * n]!,
+			);
 			assert.strictEqual(drawn(over, 1e5), at[n]!);
 			assert.strictEqual(drawn(downFrom(5000, 0, 100)), 0);
 		});
@@ -485,12 +518,13 @@ describe("each set cut into pieces", () => {
 					return { runs, many, levels: [...levels] };
 				};
 				const { levels } = thing;
-				assert.isAtMost(levels[1]!.n, levels[0]!.n);
-				assert.isAtMost(levels[2]!.n, levels[1]!.n);
+				for (const [l, { n }] of levels.entries()) {
+					assert.isAtMost(n, levels[Math.max(0, l - 1)]!.n);
+				}
 				const over = downFrom(COURT_W / 2, COURT_H / 2, 1000);
 				// (All of them, at once.)
 				const all = { runs: 1, many: standing(p)[i]! };
-				assert.deepEqual(seen(over), { ...all, levels: [2] });
+				assert.deepEqual(seen(over), { ...all, levels: [levels.length - 1] });
 				assert.deepEqual(seen(over, 1e5), { ...all, levels: [0] });
 				assert.strictEqual(seen(downFrom(5000, 0, 100)).runs, 0);
 			}

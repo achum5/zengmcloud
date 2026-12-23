@@ -141,8 +141,11 @@ export const cutTo = (
 
 // A box, in the pen's own space.
 export type Box = { x: number; y: number; w: number; h: number };
-// What a painting is cut to: a box, or a shape (and a box round it).
-export type CutShape = Box | { shape: Path2D; box: Box };
+// What a painting is cut to: a box, or a shape (and a box round it, and which
+// of it is inside, where not as a fill has it).
+export type CutShape =
+	| Box
+	| { shape: Path2D; box: Box; rule?: "nonzero" | "evenodd" };
 
 const isBox = (c: CutShape): c is Box => !("shape" in c);
 
@@ -223,7 +226,7 @@ export const cutPaint = (
 			ctx.rect(cut.x, cut.y, cut.w, cut.h);
 			ctx.clip();
 		} else {
-			ctx.clip(cut.shape);
+			ctx.clip(cut.shape, cut.rule);
 		}
 		try {
 			draw(ctx);
@@ -299,7 +302,7 @@ export const cutPaint = (
 	if (isBox(cut)) {
 		g.fillRect(cut.x, cut.y, cut.w, cut.h);
 	} else {
-		g.fill(cut.shape);
+		g.fill(cut.shape, cut.rule);
 	}
 	g.setTransform(1, 0, 0, 1, 0, 0);
 	g.globalCompositeOperation = "source-over";

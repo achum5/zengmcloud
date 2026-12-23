@@ -31,14 +31,15 @@ afterAll(() => {
 //
 // NOR FLIES ACROSS IT. Caught on the run and shot off the catch, he was
 // planted on his spot too soon: his own way in and the ease onto it each no
-// faster than a man runs, both at once at 35 ft/s (2026-12-23). (Not all of
-// it is gone: one game in six still has a stride or two of it, a catch on the
-// way to a dunk.)
+// faster than a man runs, both at once at 35 ft/s (2026-12-23). And a dunk met
+// at the rim was left on the side the director had it, whichever side the man
+// came in from: round the rim to it at 30-35 ft/s, one game in three
+// (2026-12-23).
 const FLIES = 32;
 test("a man on the floor sets off from where his last run left him, and never flies", () => {
 	const skips: string[] = [];
 	const flies: string[] = [];
-	for (const seed of ["ftfeet", "a1"]) {
+	for (const seed of ["ftfeet", "a1", "a2"]) {
 		const { events, players } = fakeGame(seed, 160);
 		const tl = compileCourt({
 			events,

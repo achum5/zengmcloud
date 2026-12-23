@@ -378,6 +378,9 @@ export const KEPT = new Set([
 	"pending",
 	"score",
 	"guarding",
+	"pairs",
+	"had",
+	"sizes",
 	"marking",
 	"spacing",
 	"detours",
@@ -429,9 +432,17 @@ export const KEPT = new Set([
 	// (The game's shot clock and lines.)
 	"shotClockFull",
 	"season",
+	"era",
 	"floorLines",
 	// (Who was sent back after the last basket.)
 	"backAfter",
+	// (When the trip in hand is over by the sim's clock, who ends it with a
+	// foul on purpose, who shoots at the end of it and gets the board.)
+	"simTill",
+	"after",
+	"boardOff",
+	// (A title's winners all over each other, from when to when.)
+	"pile",
 ]);
 // Stretches, from [0] to [1].
 const SPANS = new Set([
@@ -477,6 +488,7 @@ export const CUT = new Set([
 	"closeMissed",
 	"walls",
 	"closeUps",
+	"chases",
 	"hurts",
 	"reviews",
 	"words",
@@ -1276,6 +1288,7 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 			: {}),
 		huddles: joined(a.huddles, b.huddles, at),
 		closeUps: joined(a.closeUps, b.closeUps, at),
+		chases: joined(a.chases, b.chases, at),
 		hurts: joined(a.hurts, b.hurts, at),
 		reviews: joined(a.reviews, b.reviews, at),
 		words: joined(a.words, b.words, at),

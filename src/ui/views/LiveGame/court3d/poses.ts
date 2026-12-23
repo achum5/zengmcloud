@@ -15452,6 +15452,24 @@ export const ANIMS = {
 		fps: 0.3,
 		pose: (i) => pose({ ...kneeling(i), cameraLap: 1 }),
 	},
+	// (Back off somebody coming at him, the camera hugged in and an arm up.)
+	kneelShy: {
+		kind: "loop",
+		n: 2,
+		fps: 0.6,
+		pose: (i) =>
+			pose({
+				...kneeling(i),
+				lean: -17 + 2 * i,
+				nod: 14,
+				shN: 34,
+				elN: 96,
+				shF: 78,
+				elF: 74,
+				abF: 24,
+				cameraLap: 1,
+			}),
+	},
 	// The camera up to his eye.
 	kneelShoot: {
 		kind: "loop",
@@ -17837,8 +17855,21 @@ export type FootAt = {
 	// a typical man's feet.)
 	swing?: number;
 	// (`roll`: coming down on its heel, its toes up so far, under 0.)
-	land?: { f: number; s: number; w: number; drop?: number; roll?: number };
-	lifted?: { f: number; s: number; w: number; drop?: number };
+	// (`deep`: how far down at the hips he has time to come for it, feet - see
+	// evaluate.ts deepFor.)
+	land?: {
+		f: number;
+		s: number;
+		w: number;
+		drop?: number;
+		roll?: number;
+		deep?: number;
+	};
+	lifted?: { f: number; s: number; w: number; drop?: number; roll?: number };
+	// (Down between two steps: how far he is into leaving it, 0 to 1 - see
+	// reachFeet's rolledUp.)
+	leave?: number;
+	deep?: number;
 	// (Down, just: where it came down, from under him as he was then, and
 	// how much his hips still give to that, 0 to 1 - see reachFeet.)
 	landed?: { f: number; s: number; w: number; drop?: number; roll?: number };
@@ -17889,6 +17920,10 @@ export type Posed = Pose & {
 const SINK_MOST = 0.7;
 const SINK_FADE = 0.8;
 const SINK_BEHIND = 0.35;
+// (Nor further than this for one he is on his way off, whichever way he goes
+// off it: out of reach of it with his heel up, he is gone off it - let down
+// for it he is thrown back up the frame it comes up.)
+const SINK_LEAVING = 0.12;
 const SINK_TOP = 0.08;
 // (And up off the floor with him in a jump, eased out of what he was down
 // for a foot as he goes up this far, feet - not thrown up out of it the
@@ -17900,6 +17935,10 @@ const ROLL_REACH = 65;
 // (A foot just up off the floor still that far up over its toes, easing off
 // it over this share of its swing.)
 const LIFT_ROLL_OUT = 0.3;
+// (A foot is behind him, all of it, this far back of his hip, feet - and his
+// leg his feet's to reach with, not his move's, from this much of the way.)
+const ROLL_BEHIND = 0.4;
+const ROLL_FROM = 0.8;
 const LAND_ROLL_IN = 0.3;
 // (And let down toward a foot coming down before it lands, over the last
 // of its swing - this share of it: his weight dropping onto it as it
@@ -18144,6 +18183,7 @@ const reachFeet = (
 	// (Rolled up over its toes till his leg reaches it this nearly straight -
 	// see softReach.)
 	const rollTo = (b.thigh + b.shin) * ROLL_TO;
+	const ease = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 	// (Where a foot on the floor is from his hips as they will be once all of
 	// him is tipped over his feet - see overFeet: the same as from his hips
 	// untipped to the foot tipped back the other way.)
@@ -18206,38 +18246,60 @@ const reachFeet = (
 			o.u + (b.ankleH + lift + up - o.u) * w,
 		);
 	};
-	// (Down behind him, further back than his leg reaches: on up over its
-	// toes as far as that takes, to ROLL_REACH - and how far that is.)
+	// (A foot he is leaving - one behind him, or one he is pushing off,
+	// whichever way he goes off it (`leave`) - further off than his leg
+	// reaches: on up over its toes as far as that takes, to ROLL_REACH - and
+	// how far that is. His heel comes up as he goes off it; he is not let
+	// down at the hips to keep it flat, and back up the moment it is gone.)
 	const rolledUp = (
 		R: V3,
 		w: number,
 		at: (deg: number) => V3,
 		deg0: number,
+		leave = 0,
 	): [V3, number] => {
-		const far = (deg: number) => {
-			const T = untip(at(deg));
-			return Math.hypot(T.f - R.f, T.s - R.s, T.u - R.u) > rollTo;
+		// (How much further off than his leg reaches it is, rolled up so far.)
+		const past = (E: V3): number => {
+			const T = untip(E);
+			return Math.hypot(T.f - R.f, T.s - R.s, T.u - R.u) - rollTo;
 		};
-		let deg = deg0;
-		if (w >= 1 && untip(at(deg)).f < R.f && far(deg)) {
-			// (Up 5 degrees at a time till it reaches - then just as far as
-			// that takes, not on in steps of a few degrees.)
-			let lo = deg;
-			while (deg < ROLL_REACH && far(deg)) {
-				lo = deg;
-				deg = Math.min(ROLL_REACH, deg + 5);
-			}
-			if (!far(deg)) {
-				for (let k = 0; k < 5; k++) {
-					const mid = (lo + deg) / 2;
-					if (far(mid)) {
-						lo = mid;
-					} else {
-						deg = mid;
-					}
+		const E0 = at(deg0);
+		let d0 = past(E0);
+		if (d0 <= 0 || w <= ROLL_FROM || deg0 >= ROLL_REACH) {
+			return [E0, deg0];
+		}
+		const k =
+			Math.max(leave, ease((R.f - untip(E0).f) / ROLL_BEHIND)) *
+			ease((w - ROLL_FROM) / (1 - ROLL_FROM));
+		if (k <= 0) {
+			return [E0, deg0];
+		}
+		// (Just as far up as it takes to reach it: closed in on from either
+		// side, by how far off it is at each.)
+		let hi = ROLL_REACH;
+		let d1 = past(at(hi));
+		if (d1 < 0) {
+			let lo = deg0;
+			let was = 0;
+			for (let n = 0; n < 4; n++) {
+				const mid = lo + ((hi - lo) * d0) / (d0 - d1);
+				const d = past(at(mid));
+				if (d > 0) {
+					lo = mid;
+					d0 = d;
+					d1 = was > 0 ? d1 / 2 : d1;
+				} else {
+					hi = mid;
+					d1 = d;
+					d0 = was < 0 ? d0 / 2 : d0;
 				}
+				if (d === 0) {
+					break;
+				}
+				was = d;
 			}
 		}
+		const deg = deg0 + (hi - deg0) * k;
 		return [at(deg), deg];
 	};
 	const at = feet.map((p, i) => {
@@ -18259,7 +18321,13 @@ const reachFeet = (
 			// ankle jumped back down and in to the end of his leg. And coming
 			// down so, back behind him - backpedalling: up onto its toes as it
 			// reaches back for the floor, to land on them.)
-			const [, reach] = rolledUp(legs[i]!.root, 1, spot, deg0);
+			const [, reach] = rolledUp(
+				legs[i]!.root,
+				1,
+				spot,
+				deg0,
+				p.swing < LIFT_ROLL_OUT ? 1 : 0,
+			);
 			const x =
 				p.swing < LIFT_ROLL_OUT
 					? p.swing / LIFT_ROLL_OUT
@@ -18268,7 +18336,7 @@ const reachFeet = (
 			rolls[i] = deg;
 			return spot(deg);
 		}
-		const [E, deg] = rolledUp(legs[i]!.root, w, spot, rolls[i]!);
+		const [E, deg] = rolledUp(legs[i]!.root, w, spot, rolls[i]!, p.leave);
 		rolls[i] = deg;
 		return E;
 	});
@@ -18276,18 +18344,24 @@ const reachFeet = (
 	// they need not - or if no letting down would get it there) - riding
 	// `drop` lower by then (a typical man's feet), for a foot still to come
 	// down or just come up.
-	const ease = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
-	const needOf = (l: Limb, E: V3, drop = 0) => {
+	const needOf = (l: Limb, E: V3, drop = 0, leave = 0, deep = SINK_MOST) => {
 		const df = E.f - l.root.f;
 		const h = Math.hypot(df, E.s - l.root.s);
 		// (Out in front of him, his knee still bent - see KNEE_LAND - eased
-		// in over the first few inches out in front.)
-		const r = most - (most - bent) * Math.min(1, Math.max(0, df / 0.3));
+		// in over the first few inches out in front: not one he is leaving, his
+		// leg going out straight behind it.)
+		const r =
+			most - (most - bent) * Math.min(1, Math.max(0, df / 0.3)) * (1 - leave);
 		// (How far down his hips would come for it right out at r.)
 		const top = l.root.u - (drop * b.hipH) / TYPICAL.hipH - E.u;
-		const cap =
+		const cap = Math.min(
+			deep,
 			SINK_MOST -
-			(SINK_MOST - SINK_BEHIND) * ease(-df / Math.max(h, 1e-6) / 0.7);
+				Math.max(
+					(SINK_MOST - SINK_BEHIND) * ease(-df / Math.max(h, 1e-6) / 0.7),
+					(SINK_MOST - SINK_LEAVING) * leave,
+				),
+		);
 		// (Within his leg's reach let down that far, as far as it takes - and
 		// out past that, eased back up off it over how much further out it is.)
 		const sunk = Math.min(top, cap);
@@ -18305,7 +18379,7 @@ const reachFeet = (
 	legs.forEach((l, i) => {
 		const p = feet[i]!;
 		if (p.down) {
-			let need = needOf(l, at[i]!);
+			let need = needOf(l, at[i]!, 0, p.leave, p.deep);
 			// (Walking, just down on it: as far down as he came for it, kept
 			// as much as `keep` says - see evaluate.ts LOAD_MS.)
 			if (p.landed && p.keep && walked > 0) {
@@ -18317,7 +18391,7 @@ const reachFeet = (
 					(deg) => place(l.end, w, f, s, 0, p.yaw, deg),
 					(p.landed.roll ?? 0) * POINT,
 				);
-				const then = needOf(l, E0, p.landed.drop);
+				const then = needOf(l, E0, p.landed.drop, 0, p.deep);
 				need += Math.max(0, then - need) * p.keep * walked;
 			}
 			sink = Math.max(sink, need);
@@ -18358,7 +18432,7 @@ const reachFeet = (
 				(deg) => place(o, w, f, s, 0, p.yaw, deg),
 				(p.land.roll ?? 0) * POINT,
 			);
-			sink = Math.max(sink, k * needOf(l, E, p.land.drop));
+			sink = Math.max(sink, k * needOf(l, E, p.land.drop, 0, p.land.deep));
 		}
 		// (Just up: where it came up off the floor, up on its toes.)
 		const j = 1 - ease(p.swing / SINK_OUT);
@@ -18369,9 +18443,10 @@ const reachFeet = (
 				l.root,
 				w,
 				(deg) => place(o, w, f, s, 0, p.yaw, deg),
-				POINT,
+				(p.lifted.roll ?? 1) * POINT,
+				1,
 			);
-			sink = Math.max(sink, j * needOf(l, E, p.lifted.drop));
+			sink = Math.max(sink, j * needOf(l, E, p.lifted.drop, 1));
 		}
 	});
 	// (Up off the last of it, walking, eased over SINK_TOP: his hips round
@@ -21801,6 +21876,7 @@ export const holdBall = (
 			yaw: -p.yaw,
 			...(p.land ? { land: { ...p.land, s: -p.land.s } } : {}),
 			...(p.lifted ? { lifted: { ...p.lifted, s: -p.lifted.s } } : {}),
+			...(p.landed ? { landed: { ...p.landed, s: -p.landed.s } } : {}),
 		});
 		const q1: Posed = feet
 			? { ...mirror(q0), feetAt: [flip(feet[1]), flip(feet[0])] }

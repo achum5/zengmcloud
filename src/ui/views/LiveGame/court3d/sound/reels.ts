@@ -1,4 +1,5 @@
 import type { Reel } from "./bank.ts";
+import { type Order, orderOf } from "./order.ts";
 
 // THE CROWD, PLAYED STRAIGHT THROUGH: each of its layers (see bank.ts - a
 // murmur up to the building shaking) is minutes of a real arena's crowd, cut
@@ -29,7 +30,18 @@ const TAIL = 0.04;
 // A pack's are in one channel: two runs of it, one either side.
 const PAN = 0.65;
 
-export type Stretch = { buf: AudioBuffer; from: number; secs: number };
+// THE SAME PIECE IS NEVER THE SAME TWICE: from a little way into it, a little
+// faster or slower, and as like as not with its left for its right.
+const FROM_MOST = 1.2;
+const RATE = 0.05;
+export type Stretch = {
+	buf: AudioBuffer;
+	from: number;
+	// (Of the recording.)
+	secs: number;
+	rate?: number;
+	turned?: boolean;
+};
 
 // ONE LAYER OF THE CROWD: what is heard next of it.
 export type CrowdLayer = {
@@ -40,13 +52,13 @@ export type CrowdLayer = {
 	all?: () => Promise<void>;
 };
 
-// A layer in pieces, one after another round and round, from its `first` on:
+// A layer in pieces, one after another in no set order, from its `first` on:
 // `up`, that one, is here already; `load` decodes the others. One not here
 // in time: more of the last one, from somewhere else in it.
 export class ReelLayer implements CrowdLayer {
 	readonly wide = true;
 	private readonly reel: Reel;
-	private at: number;
+	private readonly order: Order;
 	private up: AudioBuffer | undefined;
 	private last: AudioBuffer | undefined;
 	private coming = false;
@@ -54,7 +66,7 @@ export class ReelLayer implements CrowdLayer {
 
 	constructor(reel: Reel) {
 		this.reel = reel;
-		this.at = reel.first;
+		this.order = orderOf(reel, 1);
 		// (Its own from here on: see bank.ts Reel.)
 		this.up = reel.up.splice(0)[0];
 	}
@@ -64,27 +76,34 @@ export class ReelLayer implements CrowdLayer {
 			return;
 		}
 		this.coming = true;
-		const k = this.at;
+		const k = this.order.get();
 		void this.reel.load(k).then((buf) => {
 			this.coming = false;
 			if (buf) {
 				this.up = buf;
 				this.last = undefined;
 			} else {
-				// (It didn't come: the one after it, next time.)
-				this.at = (k + 1) % this.reel.n;
+				// (It didn't come: another, next time.)
+				this.order.on();
 			}
 		});
 	}
 
 	next(rand: () => number): Stretch | undefined {
-		const fresh = this.whole ? this.whole[this.at] : this.up;
+		const fresh = this.whole ? this.whole[this.order.get()] : this.up;
 		if (fresh) {
 			this.last = fresh;
 			this.up = undefined;
-			this.at = (this.at + 1) % this.reel.n;
+			this.order.on();
 			this.fetch();
-			return { buf: fresh, from: 0, secs: fresh.duration - TAIL };
+			const from = rand() * Math.min(FROM_MOST, fresh.duration / 4);
+			return {
+				buf: fresh,
+				from,
+				secs: fresh.duration - from - TAIL,
+				rate: 1 + (rand() * 2 - 1) * RATE,
+				turned: rand() < 0.5,
+			};
 		}
 		this.fetch();
 		const buf = this.last;
@@ -202,13 +221,15 @@ export class CrowdReels {
 			return false;
 		}
 		const ctx = this.ctx;
-		const cross = Math.min(JOIN, s.secs / 2);
+		const secs = s.secs / (s.rate ?? 1);
+		const cross = Math.min(JOIN, secs / 2);
 		const src = ctx.createBufferSource();
 		src.buffer = s.buf;
+		src.playbackRate.value = s.rate ?? 1;
 		const g = ctx.createGain();
 		g.gain.value = 0;
 		g.gain.setValueCurveAtTime(RISE, at, Math.min(rise, cross));
-		g.gain.setValueCurveAtTime(FALL, at + s.secs - cross, cross);
+		g.gain.setValueCurveAtTime(FALL, at + secs - cross, cross);
 		src.connect(g);
 		let tail: AudioNode = g;
 		if (run.pan !== 0 && typeof ctx.createStereoPanner === "function") {
@@ -217,17 +238,31 @@ export class CrowdReels {
 			g.connect(p);
 			tail = p;
 		}
+		let split: AudioNode | undefined;
+		if (
+			s.turned &&
+			s.buf.numberOfChannels === 2 &&
+			typeof ctx.createChannelSplitter === "function"
+		) {
+			split = ctx.createChannelSplitter(2);
+			const both = ctx.createChannelMerger(2);
+			tail.connect(split);
+			split.connect(both, 0, 1);
+			split.connect(both, 1, 0);
+			tail = both;
+		}
 		tail.connect(this.into[j]!);
 		this.playing.add(src);
 		src.onended = () => {
 			this.playing.delete(src);
 			src.disconnect();
 			g.disconnect();
+			split?.disconnect();
 			tail.disconnect();
 		};
 		src.start(at, s.from);
-		src.stop(at + s.secs);
-		run.next = at + s.secs - cross;
+		src.stop(at + secs);
+		run.next = at + secs - cross;
 		return true;
 	}
 

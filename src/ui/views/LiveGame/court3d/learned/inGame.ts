@@ -331,8 +331,10 @@ const wordsOf = (
 	seed: number,
 	// (The screens the engine had set: who, and the frames he stood on it.)
 	sets: { m: number; a: number; b: number; u?: number }[] = [],
+	inchesFor: (m: number) => number | undefined = () => undefined,
 ): string[][] => {
 	const n = frames.length;
+	const way = frames.map((fr) => fr.xy);
 	const pace = (f: number, m: number) => {
 		const a = frames[Math.max(0, f - 1)]!.xy;
 		const b = frames[Math.min(n - 1, f + 1)]!.xy;
@@ -371,12 +373,26 @@ const wordsOf = (
 	let since = -first.had;
 	let bounced = first.bounced;
 	let went = 0;
+	// (Off with it from here, if not before: see setsOffAt.)
+	const offWith = (m: number, f: number): number =>
+		m < 0
+			? Infinity
+			: setsOffAt(
+					way,
+					m,
+					f,
+					ends[f]!,
+					f === 0 && first.had >= HAD_STOPPED,
+					inchesFor(m),
+				);
+	let goes = offWith(had, 0);
 	return frames.map((fr, f) => {
 		if (fr.holder !== had) {
 			had = fr.holder;
 			since = f;
 			bounced = false;
 			went = 0;
+			goes = offWith(had, f);
 		}
 		return off.map((o, m) => {
 			const v = pace(f, m);
@@ -400,16 +416,17 @@ const wordsOf = (
 						}
 						const end = ends[f]!;
 						bounced =
+							f >= goes ||
 							hash01(seed * 31 + m, f) <
-							firstBounceOdds({
-								since: Math.max(0, f - since) / 10,
-								left: (end - f) / 10,
-								pace: v,
-								room,
-								rim: Math.hypot(xy[2 * m]! - rx, xy[2 * m + 1]! - ry),
-								shot: shoots && m === shooter && end === n - 1,
-								went,
-							});
+								firstBounceOdds({
+									since: Math.max(0, f - since) / 10,
+									left: (end - f) / 10,
+									pace: v,
+									room,
+									rim: Math.hypot(xy[2 * m]! - rx, xy[2 * m + 1]! - ry),
+									shot: shoots && m === shooter && end === n - 1,
+									went,
+								});
 					}
 					return bounced ? "dribble" : "hold";
 				}
@@ -456,6 +473,66 @@ const EASE_TOP = 18;
 const HAD_STOPPED = 5;
 // (A pass thrown hard, of all those that far: see passRoll in passAir.ts.)
 const QUICK_PASS = 0.85;
+
+// (The tenth his gather is done, of a touch from tenth c to tenth e.)
+const gatheredBy = (
+	way: readonly ArrayLike<number>[],
+	m: number,
+	c: number,
+	e: number,
+	height: number | undefined,
+): number => {
+	const inches = inchesOf(height);
+	let steps = 0;
+	for (let k = c; k < e; k++) {
+		const a = way[k]!;
+		const b = way[k + 1]!;
+		const v =
+			Math.hypot(b[2 * m]! - a[2 * m]!, b[2 * m + 1]! - a[2 * m + 1]!) * 10;
+		if (k > c && v < STOOD_PACE) {
+			return k;
+		}
+		steps += stepsPerSecond("walk", v, inches) / 10;
+		if (steps >= GATHER_STEPS) {
+			return k + 1;
+		}
+	}
+	return e;
+};
+
+// AND HE GOES NOWHERE WITH IT IN HIS HANDS. Where the engine has him on his
+// way from there - further off than his hips get from a pivot foot, OFF_IT
+// feet - he puts it on the floor as he sets off, his last tenth within a foot
+// of it: his way is the engine's all along. (Drawn by firstBounce.ts alone,
+// one touch in twenty stood on it while the engine walked him 4 to 28 ft on,
+// then had it to make up: a passer at 28 ft/s, a man at 34 into a foul.) Not
+// with less than BOUNCE_ROOM tenths of it left: that is a step into his pass.
+const OFF_IT = 4;
+const SETS_OFF = 1;
+const BOUNCE_ROOM = 4;
+export const setsOffAt = (
+	way: readonly ArrayLike<number>[],
+	m: number,
+	c: number,
+	e: number,
+	stood: boolean,
+	height: number | undefined,
+): number => {
+	const g = stood ? c : gatheredBy(way, m, c, e, height);
+	const px = way[g]![2 * m]!;
+	const py = way[g]![2 * m + 1]!;
+	let off = g;
+	for (let k = g; k <= e; k++) {
+		const d = Math.hypot(way[k]![2 * m]! - px, way[k]![2 * m + 1]! - py);
+		if (d <= SETS_OFF) {
+			off = k;
+		} else if (d > OFF_IT) {
+			return e - off >= BOUNCE_ROOM ? off + 1 : Infinity;
+		}
+	}
+	return Infinity;
+};
+
 const plantHolds = (
 	frames: LearnedFrame[],
 	words: string[][],
@@ -522,24 +599,10 @@ const plantHolds = (
 		}
 		const shot = shoots && m === shooter && e === n - 1;
 		// His gather: to where he has stopped, or taken his steps with it.
-		const inches = inchesOf(inchesFor(m));
-		let steps = 0;
-		let g = c === 0 && had >= HAD_STOPPED ? c : e;
-		for (let k = c; k < e; k++) {
-			const a = eng[k]!;
-			const b = eng[k + 1]!;
-			const v =
-				Math.hypot(b[2 * m]! - a[2 * m]!, b[2 * m + 1]! - a[2 * m + 1]!) * 10;
-			if (k > c && v < STOOD_PACE) {
-				g = Math.min(g, k);
-				break;
-			}
-			steps += stepsPerSecond("walk", v, inches) / 10;
-			if (steps >= GATHER_STEPS) {
-				g = Math.min(g, k + 1);
-				break;
-			}
-		}
+		let g =
+			c === 0 && had >= HAD_STOPPED
+				? c
+				: gatheredBy(eng, m, c, e, inchesFor(m));
 		// (Planted at P from g; the shooter at his spot, eased onto it - no
 		// faster than EASE_TOP ft/s, his plant put off till then where the
 		// engine had him catch it far from it - or start with it, stopped,
@@ -662,6 +725,8 @@ export const learnedFrames = (
 	holderPid: number,
 	seed: number,
 	era?: number,
+	// (Whom each defender has this trip: see ../pickUps.ts.)
+	onWhom?: ReadonlyMap<number, number>,
 ): TapeFrame[] | undefined => {
 	const ta = learnedTa(win);
 	const n = Math.round((win.release - ta) / FRAME);
@@ -729,6 +794,11 @@ export const learnedFrames = (
 		men,
 		hist,
 		holder,
+		...(onWhom
+			? {
+					has: pids.map((pid) => idx.get(onWhom.get(pid) ?? -1) ?? -1),
+				}
+			: {}),
 		...(sets
 			? {
 					sys: systemsOf(sets, tidOf(win.team), tidOf(win.team === 0 ? 1 : 0)),
@@ -837,6 +907,7 @@ export const learnedFrames = (
 		}
 		then = s;
 	}
+	const inchesFor = (m: number) => tl.gaits?.get(pids[m]!)?.inches;
 	const words = wordsOf(
 		got,
 		men.map((m) => m.off),
@@ -852,15 +923,9 @@ export const learnedFrames = (
 		!win.lose,
 		seed,
 		gotSets,
+		inchesFor,
 	);
-	plantHolds(
-		got,
-		words,
-		shooter,
-		!win.lose,
-		held ?? 0,
-		(m) => tl.gaits?.get(pids[m]!)?.inches,
-	);
+	plantHolds(got, words, shooter, !win.lose, held ?? 0, inchesFor);
 	const at = (f: number, m: number, c: 0 | 1) =>
 		got[Math.max(0, Math.min(n, f))]!.xy[2 * m + c]!;
 	const mid = (f: number, m: number, c: 0 | 1) =>

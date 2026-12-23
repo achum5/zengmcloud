@@ -25,7 +25,9 @@
 // Fitted by playing 4 games' half courts over and over (22, 44, 66, 88 of the
 // 8 the 3D game is measured with), each number turned till the defenders were
 // as deep, and as many of them within 8 ft of the rim, as those of 81 SportVU
-// games of 2015-16 with the men and the ball where they were.
+// games of 2015-16 with the men and the ball where they were. (Past the arc
+// a seventh less since they come up the floor nearer their men - SAG_BALL in
+// ../possession/defense.ts - and set from there.)
 
 // (The ball this far from the rim, ft: from the first to the second, the
 // third, the fourth, farther. Nearer in, help at the rim is help.)
@@ -34,8 +36,8 @@ export const DEPTH_BALL = [8, 15, 22, 26];
 // ft/s or more (1); b by DEPTH_BALL. (In the log of how likely he is to make
 // the move, a foot.)
 export const DEPTH_TILT = [
-	[0.9, 1, 1.1, 1.65],
-	[-1.5, -1.5, -0.4, 1.7],
+	[0.9, 1, 1.1, 1.4],
+	[-1.5, -1.5, -0.4, 1.5],
 ];
 export const DEPTH_IN = 4;
 // (And on top, of a man this near the rim himself, p again.)

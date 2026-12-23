@@ -5,7 +5,10 @@
 //   npm i meshoptimizer          (MIT; in a folder of its own, not the repo)
 //   node tools/court3d-arena/propsPieces.mjs <that folder> public/img/arena/{props,sideline,courtside,extras}.bin
 //
-// (Run on a file already cut, it is cut again from its finest.) The points
+// (Run on a file already cut, it is cut again from its finest.) No face of
+// the finest is let be longer than FACE: one that runs on past a camera down among them,
+// half of it behind it, has how far off it is worked out so roughly that it
+// can come out in front of all there is. But for the points that takes, they
 // are left as they were exported - a coarser piece is fewer faces of the
 // same points, their light and their pictures theirs - and only the faces
 // are put in another order: the opaque ones a piece at a time, at each level
@@ -33,6 +36,17 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 const [lib, ...files] = process.argv.slice(2);
+const { ALBEDO, PROP_MATERIALS } = await import(
+	pathToFileURL(
+		path.join(
+			import.meta.dirname,
+			"../../src/ui/views/LiveGame/court3d/gpu/props.ts",
+		),
+	).href
+);
+const COLORS = PROP_MATERIALS.map((name) =>
+	[1, 3, 5].map((k) => Number.parseInt(ALBEDO[name].slice(k, k + 2), 16) / 255),
+);
 const { MeshoptEncoder, MeshoptSimplifier } = await import(
 	pathToFileURL(path.join(lib, "node_modules/meshoptimizer/index.js")).href
 );
@@ -40,19 +54,78 @@ await MeshoptEncoder.ready;
 await MeshoptSimplifier.ready;
 
 // How far off its finest each level is let be (feet).
-const LEVELS = [0, 0.05, 0.1];
+const LEVELS = [0, 0.05, 0.075, 0.12];
 // A piece no longer than this, unless it is one thing (feet).
 const PIECE = 12;
-// Left as built at every level: the rims, drawn fatter far off by their own
-// shape (see props.ts uRimPx).
-const WHOLE = new Set([11]);
+// ... and no opaque face longer than this along any side of it (feet).
+const FACE = 12;
+// The rims, drawn fatter far off by their own shape, up to so many times as
+// thick (see props.ts uRimPx, RIM_GROW): what is off them grows with them.
+const GROWS = new Set([11]);
+const GROW = 3;
 // How much its light and its material hold it: a tenth of the light's
-// picture off, as a foot off.
+// picture off, as a foot off. (Another material, any: further off than any
+// level may be. No more than that - at ten times it, the sums the simplifier
+// does were nearly all its rounding, and kept twice the faces they had to.)
 const LIGHT = 10;
-const MATERIAL = 100;
+const MATERIAL = 10;
 const SHAKE = 1;
+// AND THE SAME TO LOOK AT: a stripe laid on a towel is under it once the towel
+// is a little fatter than it was, a band of another color thinner than a
+// level may be off gone - so each is drawn beside its finest from all round,
+// as big as it ever is at its level (what it may be off a pixel), and made
+// finer, a step at a time, till no more than this much of its color is off,
+// over all of it (of black to white).
+const SEEN_OFF = 0.04;
+const FINER = 0.75;
+// (From how far round and up; so many points to a pixel each way.)
+const ROUND = 8;
+const UP = [0.17, 0.61];
+const POINTS = 3;
 // Where one of a thing there are many of stands, so many bytes.
 const COPY = 12;
+
+// The opaque faces with none of their sides longer than FACE: each side that
+// is, halved till it isn't (the same way in both faces it is a side of, so
+// no crack between them). `add`: a new point halfway between two.
+const shortened = (faces, xyzOf, add) => {
+	const out = [];
+	const halves = new Map();
+	const half = (a, b) => {
+		const key = a < b ? `${a},${b}` : `${b},${a}`;
+		if (!halves.has(key)) {
+			halves.set(key, add(Math.min(a, b), Math.max(a, b)));
+		}
+		return halves.get(key);
+	};
+	const long = (a, b) => {
+		const p = xyzOf(a);
+		const q = xyzOf(b);
+		return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+	};
+	const face = (a, b, c) => {
+		const sides = [long(a, b), long(b, c), long(c, a)];
+		const most = Math.max(...sides);
+		if (most <= FACE) {
+			out.push(a, b, c);
+			return;
+		}
+		// (Turned so that its longest is a to b.)
+		const k = sides.indexOf(most);
+		const [p, q, r] = [
+			[a, b, c],
+			[b, c, a],
+			[c, a, b],
+		][k];
+		const m = half(p, q);
+		face(p, m, r);
+		face(m, q, r);
+	};
+	for (let k = 0; k < faces.length; k += 3) {
+		face(faces[k], faces[k + 1], faces[k + 2]);
+	}
+	return out;
+};
 
 for (const file of files) {
 	const b = fs.readFileSync(file);
@@ -62,19 +135,20 @@ for (const file of files) {
 	if (u32(4) !== 2) {
 		throw new Error(`${file}: another version`);
 	}
-	const points = u32(8);
+	const had = u32(8);
 	const clear = u32(16);
 	const unit = dv.getFloat32(20, true);
 	const bytes = u32(28);
 	const kinds = u32(40);
 	const every = u32(44);
-	const pos = new Int16Array(buf, 48, points * 4);
-	const lm = new Uint16Array(buf, 48 + points * 12, points * 2);
-	const mat = new Uint8Array(buf, 48 + points * 16, points * 4);
-	const from = 48 + points * 20;
+	let pos = new Int16Array(buf, 48, had * 4);
+	let uv = new Uint16Array(buf, 48 + had * 8, had * 2);
+	let lm = new Uint16Array(buf, 48 + had * 12, had * 2);
+	let mat = new Uint8Array(buf, 48 + had * 16, had * 4);
+	const faces0 = 48 + had * 20;
 	const Ix = bytes === 4 ? Uint32Array : Uint16Array;
-	const all = Uint32Array.from(new Ix(buf, from, every));
-	const table = from + ((every * bytes + 3) & ~3);
+	const all = Uint32Array.from(new Ix(buf, faces0, every));
+	const table = faces0 + ((every * bytes + 3) & ~3);
 	const things = Array.from({ length: kinds }, (_, k) => ({
 		first: u32(table + k * 12),
 		n: u32(table + k * 12 + 4),
@@ -97,11 +171,12 @@ for (const file of files) {
 		}
 	}
 	const seeThrough = all.slice(clearAt, clearAt + clear);
+	const finests = things.map((t) => all.slice(t.first, t.first + t.n));
 
 	// What touches: points in the same place, and those of a face.
 	const place = new Map();
-	const at = new Int32Array(points);
-	for (let i = 0; i < points; i++) {
+	const at = new Int32Array(had);
+	for (let i = 0; i < had; i++) {
 		const key = `${pos[i * 4]},${pos[i * 4 + 1]},${pos[i * 4 + 2]}`;
 		if (!place.has(key)) {
 			place.set(key, place.size);
@@ -180,6 +255,50 @@ for (const file of files) {
 		p.tris = p.list.flatMap((t) => t.tris).sort((x, y) => x - y);
 	}
 
+	// None of them too long.
+	const added = { pos: [], uv: [], lm: [], mat: [] };
+	let points = had;
+	const partOf = (was, more, wide, i) =>
+		i < had
+			? was.subarray(i * wide, (i + 1) * wide)
+			: more.slice((i - had) * wide, (i - had + 1) * wide);
+	const short = (faces) =>
+		shortened(
+			faces,
+			(i) => [...partOf(pos, added.pos, 4, i)].map((v) => v * unit),
+			(i, j) => {
+				for (const [was, more, wide] of [
+					[pos, added.pos, 4],
+					[uv, added.uv, 2],
+					[lm, added.lm, 2],
+				]) {
+					const a = partOf(was, more, wide, i);
+					const b = partOf(was, more, wide, j);
+					for (let k = 0; k < wide; k++) {
+						more.push(Math.round((a[k] + b[k]) / 2));
+					}
+				}
+				added.mat.push(...partOf(mat, added.mat, 4, i));
+				points += 1;
+				return points - 1;
+			},
+		);
+	// (Only as it is seen from near by: the coarser ones of it, from up where
+	// all of it is in front of the camera, as few as they were.)
+	const shorts = pieces.map((p) =>
+		short(p.tris.flatMap((k) => [all[k], all[k + 1], all[k + 2]])),
+	);
+	if (points > had) {
+		if (bytes === 2 && points > 65536) {
+			throw new Error(`${file}: too many points`);
+		}
+		pos = Int16Array.from([...pos, ...added.pos]);
+		uv = Uint16Array.from([...uv, ...added.uv]);
+		lm = Uint16Array.from([...lm, ...added.lm]);
+		mat = Uint8Array.from([...mat, ...added.mat]);
+	}
+	const from = 48 + points * 20;
+
 	const xyz = new Float32Array(points * 3);
 	const more = new Float32Array(points * 6);
 	for (let i = 0; i < points; i++) {
@@ -193,31 +312,167 @@ for (const file of files) {
 		more[i * 6 + 4] = mat[i * 4 + 2] / 255;
 		more[i * 6 + 5] = mat[i * 4 + 3] / 255;
 	}
+	// What `ix` looks like from one side, `px` pixels to a foot, over `box`.
+	const drawn = (ix, box, px, way, up) => {
+		const [cw, sw, cu, su] = [
+			Math.cos(way),
+			Math.sin(way),
+			Math.cos(up),
+			Math.sin(up),
+		];
+		// (Across, down, nearer.)
+		const seen = (x, y, z) => [
+			x * -sw + y * cw,
+			(x * cw + y * sw) * su - z * cu,
+			(x * cw + y * sw) * cu + z * su,
+		];
+		let [x0, y0, x1, y1] = [1e9, 1e9, -1e9, -1e9];
+		for (let k = 0; k < 8; k++) {
+			const [x, y] = seen(
+				...[0, 1, 2].map((c) => (k & (1 << c) ? box.hi[c] : box.lo[c])),
+			);
+			[x0, x1] = [Math.min(x0, x), Math.max(x1, x)];
+			[y0, y1] = [Math.min(y0, y), Math.max(y1, y)];
+		}
+		const k = px * POINTS;
+		const w = (Math.ceil((x1 - x0) * px) + 1) * POINTS;
+		const h = (Math.ceil((y1 - y0) * px) + 1) * POINTS;
+		const deep = new Float32Array(w * h).fill(-1e9);
+		const what = new Uint8Array(w * h);
+		for (let t = 0; t < ix.length; t += 3) {
+			const [a, b, c] = [0, 1, 2].map((j) => {
+				const i = ix[t + j] * 3;
+				const [x, y, d] = seen(xyz[i], xyz[i + 1], xyz[i + 2]);
+				return [(x - x0) * k, (y - y0) * k, d];
+			});
+			const area =
+				(b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+			if (Math.abs(area) < 1e-9) {
+				continue;
+			}
+			const m = mat[ix[t] * 4] + 1;
+			const top = Math.max(0, Math.ceil(Math.min(a[1], b[1], c[1]) - 0.5));
+			const foot = Math.min(h - 1, Math.max(a[1], b[1], c[1]) - 0.5);
+			const left = Math.max(0, Math.ceil(Math.min(a[0], b[0], c[0]) - 0.5));
+			const right = Math.min(w - 1, Math.max(a[0], b[0], c[0]) - 0.5);
+			for (let y = top; y <= foot; y++) {
+				for (let x = left; x <= right; x++) {
+					const [px, py] = [x + 0.5, y + 0.5];
+					const v =
+						((px - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (py - a[1])) / area;
+					const u =
+						((b[0] - a[0]) * (py - a[1]) - (px - a[0]) * (b[1] - a[1])) / area;
+					if (v < 0 || u < 0 || v + u > 1) {
+						continue;
+					}
+					const d = a[2] + (b[2] - a[2]) * v + (c[2] - a[2]) * u;
+					if (d > deep[y * w + x]) {
+						deep[y * w + x] = d;
+						what[y * w + x] = m;
+					}
+				}
+			}
+		}
+		// (Each pixel's color, and how much of it there is.)
+		const [W, H] = [w / POINTS, h / POINTS];
+		const out = new Float32Array(W * H * 4);
+		for (let y = 0; y < h; y++) {
+			for (let x = 0; x < w; x++) {
+				const m = what[y * w + x];
+				if (m > 0) {
+					const o = (Math.floor(y / POINTS) * W + Math.floor(x / POINTS)) * 4;
+					for (let j = 0; j < 3; j++) {
+						out[o + j] += COLORS[m - 1][j] / POINTS ** 2;
+					}
+					out[o + 3] += 1 / POINTS ** 2;
+				}
+			}
+		}
+		return out;
+	};
+	// How much of its color one of them is off the other, from all round.
+	// (Where one is and the other isn't: half of black to white.)
+	const sides = UP.flatMap((up) =>
+		Array.from({ length: ROUND }, (_, r) => [(r / ROUND) * 2 * Math.PI, up]),
+	);
+	const offBy = (as, ix, box, px) => {
+		let off = 0;
+		let all = 0;
+		for (const [k, side] of sides.entries()) {
+			const a = as[k];
+			const b = drawn(ix, box, px, ...side);
+			for (let i = 0; i < a.length; i += 4) {
+				all += Math.max(a[i + 3], b[i + 3]);
+				let most = Math.abs(a[i + 3] - b[i + 3]) / 2;
+				if (a[i + 3] > 0 && b[i + 3] > 0) {
+					for (let j = 0; j < 3; j++) {
+						most = Math.max(
+							most,
+							Math.abs(a[i + j] / a[i + 3] - b[i + j] / b[i + 3]) *
+								Math.min(a[i + 3], b[i + 3]),
+						);
+					}
+				}
+				off += most;
+			}
+		}
+		return off / (all || 1);
+	};
+	const boxAround = (ix) => {
+		const lo = [1e9, 1e9, 1e9];
+		const hi = [-1e9, -1e9, -1e9];
+		for (const i of ix) {
+			for (let c = 0; c < 3; c++) {
+				lo[c] = Math.min(lo[c], xyz[i * 3 + c]);
+				hi[c] = Math.max(hi[c], xyz[i * 3 + c]);
+			}
+		}
+		return { lo, hi };
+	};
 	// Its faces, no more than so far off.
-	const coarser = (finest, off) => {
+	// (Or the level before it, `was`, where that is no more.)
+	const coarser = (finest, off, was = finest) => {
+		if (off === 0 || finest.length === 0) {
+			return finest;
+		}
+		const box = boxAround(finest);
+		const as = sides.map((side) => drawn(finest, box, 1 / off, ...side));
+		for (let o = off; o > off / 20; o *= FINER) {
+			const ix = coarserAt(finest, o);
+			const by = offBy(as, ix, box, 1 / off);
+			if (by <= SEEN_OFF) {
+				return ix.length < was.length ? ix : was;
+			}
+		}
+		return was;
+	};
+	const coarserAt = (finest, off) => {
 		if (off === 0) {
 			return finest;
 		}
-		const asBuilt = [];
+		const grows = [];
 		const rest = [];
 		for (let k = 0; k < finest.length; k += 3) {
-			(WHOLE.has(mat[finest[k] * 4]) ? asBuilt : rest).push(
+			(GROWS.has(mat[finest[k] * 4]) ? grows : rest).push(
 				...finest.slice(k, k + 3),
 			);
 		}
-		const [less] = MeshoptSimplifier.simplifyWithAttributes(
-			Uint32Array.from(rest),
-			xyz,
-			3,
-			more,
-			6,
-			[LIGHT, LIGHT, MATERIAL, MATERIAL, SHAKE, SHAKE],
-			null,
-			0,
-			off,
-			["ErrorAbsolute", "Permissive", "Prune", "Sparse"],
-		);
-		const ix = [...asBuilt, ...less];
+		const fewer = (list, off) =>
+			list.length === 0
+				? []
+				: MeshoptSimplifier.simplifyWithAttributes(
+						Uint32Array.from(list),
+						xyz,
+						3,
+						more,
+						6,
+						[LIGHT, LIGHT, MATERIAL, MATERIAL, SHAKE, SHAKE],
+						null,
+						0,
+						off,
+						["ErrorAbsolute", "Permissive", "Prune", "Sparse"],
+					)[0];
+		const ix = [...fewer(grows, off / GROW), ...fewer(rest, off)];
 		if (ix.length === 0) {
 			return ix;
 		}
@@ -236,11 +491,10 @@ for (const file of files) {
 	const index = [];
 	const counts = LEVELS.map(() => []);
 	for (const [l, off] of LEVELS.entries()) {
-		for (const p of pieces) {
-			const ix = coarser(
-				p.tris.flatMap((k) => [all[k], all[k + 1], all[k + 2]]),
-				off,
-			);
+		for (const [i, p] of pieces.entries()) {
+			p.finest ??= p.tris.flatMap((k) => [all[k], all[k + 1], all[k + 2]]);
+			const ix = l === 0 ? shorts[i] : coarser(p.finest, off, p.was);
+			p.was = ix;
 			for (const i of ix) {
 				index.push(i);
 			}
@@ -252,7 +506,6 @@ for (const file of files) {
 
 	// THE THINGS THERE ARE MANY OF: each at each level, and where they stand
 	// in lots of what is near each other.
-	const finests = things.map((t) => all.slice(t.first, t.first + t.n));
 	for (const [k, t] of things.entries()) {
 		const finest = finests[k];
 		const made = [finest];
@@ -260,10 +513,14 @@ for (const file of files) {
 			made.push(finests[k + made.length]);
 		}
 		t.first = index.length;
+		let was = made.at(-1);
 		t.levels = LEVELS.map((off, l) => {
 			// (Past the last it was made in, fewer of that one's.)
 			const ix =
-				l < made.length ? made[l] : coarser(made.at(-1), t.many > 0 ? off : 0);
+				l < made.length
+					? made[l]
+					: coarser(made.at(-1), t.many > 0 ? off : 0, was);
+			was = l < made.length ? was : ix;
 			for (const i of ix) {
 				index.push(i);
 			}
@@ -316,9 +573,14 @@ for (const file of files) {
 	const out = new ArrayBuffer(
 		from + long + kinds * 12 + standing * COPY + tail,
 	);
-	new Uint8Array(out).set(new Uint8Array(buf, 0, from));
+	new Uint8Array(out).set(new Uint8Array(buf, 0, 48));
+	new Int16Array(out, 48, points * 4).set(pos);
+	new Uint16Array(out, 48 + points * 8, points * 2).set(uv);
+	new Uint16Array(out, 48 + points * 12, points * 2).set(lm);
+	new Uint8Array(out, 48 + points * 16, points * 4).set(mat);
 	new Ix(out, from, index.length).set(index);
 	const o = new DataView(out);
+	o.setUint32(8, points, true);
 	o.setUint32(12, opaque, true);
 	o.setUint32(44, index.length, true);
 	let w = from + long;

@@ -191,6 +191,16 @@ import {
 } from "./place.ts";
 import { REC_FROM, recBy, recKind } from "./recover.ts";
 import { type Frame, type MoveSums, sumsFor } from "./scoreSums.ts";
+import {
+	MEET_RIM_FROM,
+	MEET_RIM_IN,
+	MEET_RIM_OFF,
+	MEET_RIM_W,
+	meetRimBy,
+	UP_RIM_FROM,
+	UP_RIM_SHOT,
+	upRimBy,
+} from "./meetRim.ts";
 import { ROT_HELP, ROT_KEEP, ROT_OPEN, rotBy } from "./rotate.ts";
 import {
 	throwFromOf,
@@ -335,6 +345,7 @@ import {
 	USE_CLOSE,
 	USE_KEEP,
 	USE_KG_MAX,
+	USE_OFF_TAU,
 	USE_SHOT_LAST,
 	USE_TAU,
 	USE_TO_BAND,
@@ -839,6 +850,10 @@ export type LearnedStart = {
 	// before the start (k = 20 .. 0), engine frame.
 	hist: [number, number][][];
 	holder: number; // index into men
+	// The man each defender has as it starts (index into men), -1 for the
+	// offense: whom he picked up coming back (../pickUps.ts). Unsaid, or not
+	// five for five, whoever is nearest where he would guard him.
+	has?: number[];
 	// How long he has had it (tenths), caught just before the start (less
 	// than 0: still on its way to him, the director's pass): his hands
 	// through that catch before it goes on (HOLD_LEAST). Unsaid, long.
@@ -1000,6 +1015,11 @@ const PERMS: number[][] = (() => {
 })();
 
 const matchC = new Float64Array(25);
+// (How long a defender goes on with the man he had as it began, coming back,
+// steps of a tenth: by then all but two in a hundred are the nearest to him -
+// and re-sorted at once by who was nearest whom on the way, one in four had
+// another than the one he was running to.)
+const BEGIN_KEPT = 25;
 class Match {
 	o: number[];
 	d: number[];
@@ -1013,6 +1033,16 @@ class Match {
 	// otherwise, `a` has the man `i` and `b` the man `j` for so many steps.)
 	traded: { a: number; i: number; b: number; j: number } | undefined;
 	left = 0;
+	// Coming back on a man he has: his own for so many steps, however near
+	// another of them he is on his way.
+	begin(has: readonly number[], steps: number): void {
+		const cur = this.d.map((d) => this.o.indexOf(has[d]!));
+		if (new Set(cur).size === 5 && !cur.includes(-1)) {
+			this.cur = cur;
+			this.kept = steps;
+		}
+	}
+	kept = 0;
 	trade(a: number, i: number, b: number, j: number, steps: number): void {
 		this.traded = {
 			a: this.d.indexOf(a),
@@ -1066,7 +1096,9 @@ class Match {
 			for (let k = 0; k < 5; k++) {
 				same &&= best[k] === this.cur[k];
 			}
-			if (!same && cc - bc > 3.0) {
+			if (this.kept > 0 && !tr) {
+				this.kept--;
+			} else if (!same && cc - bc > 3.0) {
 				this.better++;
 				if (this.better >= 5) {
 					this.cur = best;
@@ -2905,6 +2937,9 @@ export const playLearned = (
 		S.SC[f] = Math.max(0, st.sc - (f - H) / 10);
 	}
 	const match = new Match(off);
+	if (st.has) {
+		match.begin(st.has, H + BEGIN_KEPT);
+	}
 	for (let f = 0; f <= H; f++) {
 		S.MU.set(
 			match.step(
@@ -8284,6 +8319,88 @@ export const playLearned = (
 					}
 				}
 			});
+			// THE NEAREST GOES TO MEET HIM (meetRim.ts): the man with it coming in
+			// at the rim and nobody on him, the defender nearest to him - his own
+			// man or not - as near him 0.4 s on as NBA ones in his place came. And
+			// once he is going up there, all five.
+			const mrW = cfg.meetRimW ?? MEET_RIM_W;
+			apart(() => {
+				if (mrW <= 0 || off[i] || holder < 0 || i === onShooter) {
+					return;
+				}
+				const up =
+					holder === shooter &&
+					toRel >= 1 &&
+					toRel <= UP_RIM_FROM &&
+					Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y) < UP_RIM_SHOT;
+				const d0 = manApart(t, i, holder);
+				const r = rimFrom(t, holder);
+				const t2 = Math.max(0, t - 2);
+				const vin = (rimFrom(t2, holder) - r) / 0.2;
+				if (
+					!up &&
+					(cvK >= 0 ||
+						r >= MEET_RIM_FROM ||
+						vin < MEET_RIM_IN ||
+						d0 < MEET_RIM_OFF)
+				) {
+					return;
+				}
+				let nearer = 0;
+				let mine = -1;
+				for (let j = 0; j < 10; j++) {
+					if (!off[j] && j !== i && manApart(t, j, holder) < d0) {
+						nearer++;
+					} else if (off[j] && S.MU[t * 10 + j] === i) {
+						mine = j;
+					}
+				}
+				if (!up && nearer > 0) {
+					return;
+				}
+				if (cH === 0 || cvK >= 0) {
+					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+					hustle[i] =
+						keepU * hustle[i]! +
+						Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
+				}
+				cH = up ? Math.min(AHEAD, toRel) : AHEAD;
+				const u = normalCdf(hustle[i]!);
+				const band = cfg.closeBand ?? CLOSE_BAND;
+				const vc = (manApart(t2, i, holder) - d0) / 0.2;
+				const rd = rimFrom(t, i);
+				const om = mine < 0 ? 16 : manApart(t, i, mine);
+				const mr = mine < 0 ? 16 : rimFrom(t, mine);
+				const by = (at: number) =>
+					Math.max(
+						0,
+						d0 +
+							(up
+								? upRimBy(
+										toRel,
+										d0,
+										vc,
+										rd,
+										r,
+										vin,
+										mine === holder,
+										nearer,
+										om,
+										mr,
+										at,
+										cH,
+									)
+								: meetRimBy(d0, vc, rd, r, vin, mine === holder, at, cH)),
+					);
+				cW = mrW;
+				cA = by(u - band);
+				cB = by(u + band);
+				cX = wayAt(holder, t + cH, 0);
+				cY = wayAt(holder, t + cH, 1);
+				// (Something new to him: off his own man, not on with the move he
+				// was in.)
+				shotOn = true;
+			});
 			// OVER IT OR UNDER IT (screenRoute.ts): the man a ball screen is
 			// set on - or is coming for, from SCREEN_SIDE.lead tenths before it
 			// is to be set - kept to his side of the screener while near him.
@@ -9225,6 +9342,8 @@ export const playLearned = (
 			let usKey = 0;
 			// (At a screen of his own.)
 			let atScr = false;
+			// (By one set for him: how far he goes in the next 0.4 s, ft.)
+			let offGround = -1;
 			let ofOn = false;
 			let ofX = 0;
 			let ofY = 0;
@@ -9317,8 +9436,9 @@ export const playLearned = (
 					}
 					const hk = usK >= 0 ? manApart(t, usK, i) : 0;
 					const closing = usK >= 0 ? manApart(t - 2, usK, i) - hk : 0;
-					// (Set, and he is by it: his next step has him from there.)
-					if (tau >= 0 ? tau <= USE_TO_TAU && closing > 0.1 : kg < USE_KG_MAX) {
+					// (Set, and he is by it: his next step has the way he goes from there.)
+					const by = tau >= 0 && !(tau <= USE_TO_TAU && closing > 0.1);
+					if (tau >= 0 || kg < USE_KG_MAX) {
 						const at: AtScreen = {
 							since: tau,
 							till: ts,
@@ -9354,32 +9474,38 @@ export const playLearned = (
 							: inRng.normal();
 						useZ.who = i;
 						useZ.t = t;
-						const b = cfg.useBand ?? USE_BAND;
 						const to = screenGround(at, z);
-						usA = (screenGround(at, z - b) * AHEAD) / 4;
-						usB = (screenGround(at, z + b) * AHEAD) / 4;
-						// (That quick the way he is going he would be off the floor: he
-						// may slow for the line.)
-						const now = Math.hypot(tx, ty);
-						const up = now > 0.05 ? Math.max(1, to / 4 / now) : 1;
-						if (offFloor(x0, y0, tx * up, ty * up, farthest)) {
-							usA = 0;
+						if (by) {
+							if (tau <= USE_OFF_TAU) {
+								offGround = to;
+							}
+						} else {
+							const b = cfg.useBand ?? USE_BAND;
+							usA = (screenGround(at, z - b) * AHEAD) / 4;
+							usB = (screenGround(at, z + b) * AHEAD) / 4;
+							// (That quick the way he is going he would be off the floor: he
+							// may slow for the line.)
+							const now = Math.hypot(tx, ty);
+							const up = now > 0.05 ? Math.max(1, to / 4 / now) : 1;
+							if (offFloor(x0, y0, tx * up, ty * up, farthest)) {
+								usA = 0;
+							}
+							usOn = true;
+							atScr = true;
+							const toW = cfg.useToW ?? USE_TO_W;
+							if (toW > 0 && (ts > 0 || tau >= 0)) {
+								const v = normalCdf(useZ.toU);
+								uiA = wayTo(at, to, Math.max(0, v - USE_TO_BAND));
+								uiB = wayTo(at, to, Math.min(1, v + USE_TO_BAND));
+								const x = gen[(t * 10 + usK) * 2]! - x0;
+								const y = gen[(t * 10 + usK) * 2 + 1]! - y0;
+								const d = Math.max(1e-6, Math.hypot(x, y));
+								uiX = (x * c + y * s) / d;
+								uiY = (-x * s + y * c) / d;
+								uiW = toW;
+							}
+							usKey = 1 + usK + (tau >= 0 ? 20 : ts > 0 ? 0 : 10);
 						}
-						usOn = true;
-						atScr = true;
-						const toW = cfg.useToW ?? USE_TO_W;
-						if (toW > 0 && (ts > 0 || tau >= 0)) {
-							const v = normalCdf(useZ.toU);
-							uiA = wayTo(at, to, Math.max(0, v - USE_TO_BAND));
-							uiB = wayTo(at, to, Math.min(1, v + USE_TO_BAND));
-							const x = gen[(t * 10 + usK) * 2]! - x0;
-							const y = gen[(t * 10 + usK) * 2 + 1]! - y0;
-							const d = Math.max(1e-6, Math.hypot(x, y));
-							uiX = (x * c + y * s) / d;
-							uiY = (-x * s + y * c) / d;
-							uiW = toW;
-						}
-						usKey = 1 + usK + (tau >= 0 ? 20 : ts > 0 ? 0 : 10);
 					}
 				}
 			});
@@ -9609,9 +9735,12 @@ export const playLearned = (
 						normalCdf(stepU),
 						normalCdf(stepRng.normal()),
 					);
+					// (Just off a screen, as quick as men are off one: USE_OFF_TAU.)
+					const go = Math.hypot(a, b);
+					const quick = offGround >= 0 && go > 0.5 ? offGround / 0.4 / go : 1;
 					// (Out over a line he may not go: he stops for it.)
-					let sx = (b * ex - a * ey) / 10;
-					let sy = (b * ey + a * ex) / 10;
+					let sx = (quick * (b * ex - a * ey)) / 10;
+					let sy = (quick * (b * ey + a * ex)) / 10;
 					if (offFloor(x0, y0, sx, 0, farthest)) {
 						sx = 0;
 					}
