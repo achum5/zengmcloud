@@ -23,6 +23,7 @@ import { hash01 } from "../stepper.ts";
 import { inchesOf, stepsPerSecond } from "../possession/gait.ts";
 import { goAt, heldOdds } from "./holds.ts";
 import type { Nets } from "./nets.ts";
+import { passAirMs } from "./passAir.ts";
 import { ratedInputs } from "../rated/inputs.ts";
 import { deeper, outMore } from "./spacing.ts";
 import { systemsOf } from "./systems.ts";
@@ -452,10 +453,8 @@ const EASE_BACK = 5;
 const EASE_TOP = 18;
 // (The man it starts with, had it this long already (tenths): stopped.)
 const HAD_STOPPED = 5;
-// (An NBA pass's least time in the air, s, and top pace, ft/s: as the
-// floor's AIR_LEAST and PASS_TOP.)
-const AIR_LEAST_S = 0.2;
-const PASS_TOP_FT = 48;
+// (A pass thrown hard, of all those that far: see passRoll in passAir.ts.)
+const QUICK_PASS = 0.85;
 const plantHolds = (
 	frames: LearnedFrame[],
 	words: string[][],
@@ -541,9 +540,9 @@ const plantHolds = (
 			move(k, m, px - eng[k]![2 * m]!, py - eng[k]![2 * m + 1]!);
 		}
 		// (Thrown, it leaves his hands when the floor throws it: no sooner
-		// than an NBA pass that far is in the air before the catch - see
-		// AIR_LEAST and PASS_TOP in floor/inGame.ts - however long the
-		// engine had it in the air. Planted till then.)
+		// than an NBA pass that far, thrown hard, is in the air before the
+		// catch - see passAir.ts - however long the engine had it in the air.
+		// Planted till then.)
 		let r = e + 1;
 		if (r < n && frames[r]!.holder < 0) {
 			let c2 = r;
@@ -553,8 +552,8 @@ const plantHolds = (
 			const j = c2 < n ? frames[c2]!.holder : -1;
 			if (j >= 0) {
 				const d = Math.hypot(eng[c2]![2 * j]! - px, eng[c2]![2 * j + 1]! - py);
-				const need = Math.max(AIR_LEAST_S, d / PASS_TOP_FT);
-				r = Math.max(r, c2 - Math.round(need * 10));
+				const need = passAirMs("straight", d, QUICK_PASS);
+				r = Math.max(r, c2 - Math.round(need / 100));
 			}
 		}
 		for (let k = e + 1; k < r; k++) {

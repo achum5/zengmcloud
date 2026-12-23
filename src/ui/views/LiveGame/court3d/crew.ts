@@ -4,6 +4,7 @@ import { makeCourtRng } from "../courtRng.ts";
 import type { BallEnd, CourtTimeline, Fx, Huddle } from "./director.ts";
 import {
 	arenaShotAt,
+	atClock,
 	ballBearing,
 	holdOf,
 	poseOf,
@@ -17,6 +18,7 @@ import {
 	type PlayerState,
 	whereIs,
 } from "./evaluate.ts";
+import { quickPass } from "./passHands.ts";
 import { shade, type Look } from "./figure.ts";
 import {
 	atBreakOfficial,
@@ -2227,7 +2229,7 @@ const handing = (
 	}
 	if (seg.kind === "fly" && near(seg.from)) {
 		return t < seg.t0 + PASS_OUT
-			? { anim: throwOf(seg), phase: (t - seg.t0 + PASS_WIND) / 300 }
+			? { anim: throwOf(seg), phase: flicked((t - seg.t0 + PASS_WIND) / 300) }
 			: undefined;
 	}
 	// (Still in his hands, the bounce pass under way a moment before it
@@ -2242,7 +2244,10 @@ const handing = (
 		near(next.from) &&
 		next.t0 - t < PASS_WIND
 	) {
-		return { anim: throwOf(next), phase: (t - next.t0 + PASS_WIND) / 300 };
+		return {
+			anim: throwOf(next),
+			phase: flicked((t - next.t0 + PASS_WIND) / 300),
+		};
 	}
 	if (seg.kind === "fly" && near(seg.to)) {
 		return t < seg.t1 + 150
@@ -2258,6 +2263,8 @@ const handing = (
 // starts, and how long after he is through with it (ms).
 const PASS_WIND = 120;
 const PASS_OUT = 200;
+// (Straight out of his hands, no load to it: see quickPass in passHands.ts.)
+const flicked = (u: number) => atClock(quickPass(), u);
 // Just through with it, how much of his pass still shows as he goes back
 // to how the play has him (over SIGNAL_EASE).
 const passedIn = (tl: CourtTimeline, t: number): number => {

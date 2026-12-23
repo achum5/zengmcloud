@@ -154,6 +154,12 @@ type Net = {
 	fs: Float32Array;
 	mu: Float32Array;
 	sd: Float32Array;
+	// How far each of them goes on film (see within): one man in 200, one in
+	// 50, and the same the other way.
+	least: Float32Array;
+	low: Float32Array;
+	high: Float32Array;
+	most: Float32Array;
 	zm: Float32Array;
 	zc: Float32Array;
 	zq: Float32Array;
@@ -184,22 +190,28 @@ const netNow = (): Net => {
 	const fs = take(TOLD);
 	const mu = take(n);
 	const sd = take(n);
+	const least = take(n);
+	const low = take(n);
+	const high = take(n);
+	const most = take(n);
 	const zm = take(OWN);
 	const zc = take(OWN * OWN);
 	const zq = take(OWN * OWN);
-	const layers = NET.layers.map(
-		([nin, nout]): Layer => ({
-			nin,
-			nout,
-			w: take(nin * nout),
-			b: take(nout),
-		}),
-	);
+	const layers = NET.layers.map(([nin, nout]): Layer => ({
+		nin,
+		nout,
+		w: take(nin * nout),
+		b: take(nout),
+	}));
 	net = {
 		fm,
 		fs,
 		mu,
 		sd,
+		least,
+		low,
+		high,
+		most,
 		zm,
 		zc,
 		zq,
@@ -240,12 +252,26 @@ export const bearingOwn = (unit: (k: number) => number): Float32Array => {
 	const { zm, zc } = netNow();
 	return spreadSo(zc, unit).map((v, i) => v + zm[i]!);
 };
-// And what he does of his own as he goes, that nothing he is told says - an
-// arm let hang, his chest down a moment: so much more, eased from one to the
-// next every WHILE ms.
-export const WHILE = 800;
+// And how he carries himself for a while, that nothing he is told says - his
+// arms let hang, his chest up: so much more, eased from one to the next every
+// WHILE ms. SLOW: men on film are still two thirds as they were .7 s ago, a
+// quarter 2 s ago. What a man does quicker than that is his steps' and his
+// pace's, never this: a new carriage every .8 s was a chest pumping and arms
+// flung about for no reason anybody could see.
+//
+// (How far these spread is fitted last, on what the net SAYS with them: as
+// far as men on film do at each pace, and no further - see zm, zc, zq.)
+export const WHILE = 2500;
 export const bearingAWhile = (unit: (k: number) => number): Float32Array =>
 	spreadSo(netNow().zq, unit);
+
+// NO FURTHER THAN MEN GO. Told of a man going as none on film did - stood
+// still to a sprint and still again inside a second - a net says what no body
+// does: a chest 50 degrees over, then 30 back past straight. Past where one
+// man in 50 is, he goes on to where one in 200 is only as he is told to go
+// for ever.
+const within = (v: number, from: number, to: number): number =>
+	to + (from - to) * Math.exp((v - from) / (from - to));
 
 // How he is, told so: SAYS' numbers into `out`.
 export const bearing = (
@@ -253,7 +279,7 @@ export const bearing = (
 	own: Float32Array,
 	out: Float32Array,
 ) => {
-	const { fm, fs, mu, sd, layers, x } = netNow();
+	const { fm, fs, mu, sd, least, low, high, most, layers, x } = netNow();
 	const x0 = x[0]!;
 	for (let i = 0; i < TOLD; i++) {
 		x0[i] = (told[i]! - fm[i]!) * fs[i]!;
@@ -274,6 +300,12 @@ export const bearing = (
 	}
 	const y = x[layers.length]!;
 	for (let i = 0; i < SAYS.length; i++) {
-		out[i] = mu[i]! + y[i]! * sd[i]!;
+		const v = mu[i]! + y[i]! * sd[i]!;
+		out[i] =
+			v < low[i]!
+				? within(v, low[i]!, least[i]!)
+				: v > high[i]!
+					? within(v, high[i]!, most[i]!)
+					: v;
 	}
 };

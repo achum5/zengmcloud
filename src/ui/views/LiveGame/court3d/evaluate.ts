@@ -2512,7 +2512,7 @@ const actAnimOf = (tl: CourtTimeline, pid: number, act: Act): AnimName =>
 							// later in it than his own way's snap allows for - and
 							// one handed on with the ball dead is no time for it.)
 							(act.anim === "pass" || act.anim === "passBounce") &&
-							  (act.t1 - act.t0 > PASS_OWN_MS ||
+							  ((!act.clock && act.t1 - act.t0 > PASS_OWN_MS) ||
 									stoppageAt(tl, act.t0) !== undefined)
 							? act.anim
 							: act.lobbed === undefined
@@ -7251,11 +7251,9 @@ const doingAt = (
 const BACK_MS = 240;
 // How far through his move he is, his act that far through its time (see
 // Act.clock): as far as its time, unless it says otherwise.
-const actClock = (act: Act, u: number): number => {
-	const k = act.clock;
-	if (!k || k.length === 0) {
-		return u;
-	}
+const actClock = (act: Act, u: number): number =>
+	act.clock && act.clock.length > 0 ? atClock(act.clock, u) : u;
+export const atClock = (k: NonNullable<Act["clock"]>, u: number): number => {
 	if (u <= k[0]![0]) {
 		return k[0]![1];
 	}
@@ -10012,7 +10010,9 @@ const lowAwhile = (pid: number, i: number): number =>
 	LOW_WHILE *
 	(styleUnit(pid + 0.37 * i, 130) + styleUnit(pid + 0.37 * i, 131) - 1);
 const ownBearing = (pid: number, t: number): OwnBearing => {
-	const i = Math.floor(t / WHILE);
+	// (Each man's whiles his own, not all ten men's changing at once.)
+	const at = t / WHILE + styleUnit(pid, 140);
+	const i = Math.floor(at);
 	let own = ownBearings.get(pid);
 	if (!own) {
 		own = {
@@ -10031,7 +10031,7 @@ const ownBearing = (pid: number, t: number): OwnBearing => {
 		own.low[1] = lowAwhile(pid, i + 1);
 		own.while = i;
 	}
-	const u = t / WHILE - i;
+	const u = at - i;
 	const e = u * u * (3 - 2 * u);
 	for (let k = 0; k < OWN; k++) {
 		own.now[k] = own.way[k]! + own.was[k]! + (own.next[k]! - own.was[k]!) * e;
