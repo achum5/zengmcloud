@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1898,
+		date: "2026-12-23",
+		text: "3D games: a player who catches the ball on the run and goes straight up with it no longer shoots across the floor faster than a person can run, or jumps a couple of feet on the way.",
+	},
+	{
 		n: 1897,
 		date: "2026-12-23",
 		text: "3D games: Milwaukee plays in its own arena now, built from real photos and seat views: black seats all the way up, a tunnel to the floor in every corner with a lit board over it, suites under a ribbon board that runs around the building, the open bar on top of one end, and the big four-sided scoreboard with four more boards over the corners. With the real Team Info file it says the arena's real name.",
