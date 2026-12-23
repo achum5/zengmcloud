@@ -1017,35 +1017,67 @@ export const COLLEGE_BOWLS: Record<
 	// Rupp's (Alex's photos, arenas/college/1-mega): baked with dark seats
 	// (its seats' color is the game's, arenaSpec.ts); the four-sided board
 	// over center court.
-	college1: { v: 2, tier: 1, board: "cube" },
+	college1: {
+		v: 3,
+		tier: 1,
+		// (Its steps and rows grey, as on TV and in the photos - and those of
+		// the others below that have their own.)
+		colors: { tread: "#8a867f", riser: "#6b6863", concrete: "#8a867f" },
+		board: "cube",
+	},
 	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl); the
 	// four-sided board over center court.
-	college2: { v: 4, tier: 2, board: "cube" },
+	college2: {
+		v: 5,
+		tier: 2,
+		colors: { tread: "#7d766d", riser: "#5f5a54", concrete: "#7d766d" },
+		board: "cube",
+	},
 	// Mackey Arena's (Alex's seat views, arenas/college/3-large-mackey):
 	// round, under a ribbed dome; benches in the lower bowl, chairs on one
 	// side of it and on the floor, the four-sided board over center court.
-	college3: { v: 2, tier: 3, board: "cube" },
+	college3: { v: 3, tier: 3, board: "cube" },
 	// The Maravich Center's (Alex's seat views, arenas/college/3-large-
 	// maravich): round, under a concrete dome, a round light ceiling hung
 	// under it; the board with long screens along the sides over center
 	// court.
-	"college3-dome": { v: 2, tier: 3, board: "wide" },
+	"college3-dome": {
+		v: 3,
+		tier: 3,
+		colors: { tread: "#5c5c60", riser: "#47474b", concrete: "#66666a" },
+		board: "wide",
+	},
 	// The Pan American Center's (Alex's photos, arenas/college/4-bowl-pan-am):
 	// its corners cut across, the floor's pulled-out stands; the four-sided
 	// board over center court.
-	college4: { v: 3, tier: 4, board: "cube" },
-	college5: { v: 2, tier: 5 },
+	college4: {
+		v: 4,
+		tier: 4,
+		colors: { tread: "#928f8a", riser: "#716e6a", concrete: "#928f8a" },
+		board: "cube",
+	},
+	college5: { v: 3, tier: 5 },
 	// Cameron Indoor's (Alex's seat views, arenas/college/5-mid-cameron): a
 	// gym, its bleachers on the floor; grey seats. (Its twin's own copy, in
 	// its blue, is in the custom college file - bbgmhistoric college/arenas.)
-	cameron: { v: 1, tier: 5, board: "cube" },
+	cameron: { v: 2, tier: 5, board: "cube" },
 	// Chaifetz Arena's (Alex's photos, arenas/college/4-bowl-chaifetz): its
 	// four boards over the corners, none over center court.
-	chaifetz: { v: 2, tier: 4, board: "corners" },
+	chaifetz: {
+		v: 3,
+		tier: 4,
+		colors: { tread: "#6a6c70", riser: "#505257", concrete: "#74767a" },
+		board: "corners",
+	},
 	// Redbird Arena's (Alex's photos and chart, arenas/college/5-mid-redbird):
 	// a fabric dome on cables over a two-deck bowl; the four-sided board over
 	// center court.
-	redbird: { v: 2, tier: 5, board: "cube" },
+	redbird: {
+		v: 3,
+		tier: 5,
+		colors: { tread: "#77757a", riser: "#5c5a5e", concrete: "#77757a" },
+		board: "cube",
+	},
 	// Foster Pavilion's (Alex's seat views, arenas/college/6-mid-foster, and a
 	// real game photo): eight-sided under a gabled roof on open trusses; no
 	// board over center court, a peaked one hung before each end wall.
