@@ -110,7 +110,7 @@ export const BEARDS: Record<string, BeardStyle> = {
 	}),
 	"beard-patchy": S("patchy young beard", 4, FULL - 15, {
 		thin: true,
-		spread: 14,
+		spread: 24,
 	}),
 	// Chin straps: a line along his jaw, ear to ear.
 	"chin-strap": S("chin strap", 5, 10),
@@ -132,8 +132,12 @@ export const BEARDS: Record<string, BeardStyle> = {
 		hang: drawn(80),
 		chin: 0.62,
 	}),
-	anchor: S("anchor beard: mustache and a line along the chin", 6, CHIN),
-	"mustache-goatee-short": S("mustache and short chin goatee", 6, CHIN),
+	anchor: S("anchor beard: mustache and a line along the chin", 6, CHIN, {
+		chin: 0.62,
+	}),
+	"mustache-goatee-short": S("mustache and short chin goatee", 6, CHIN, {
+		chin: 0.62,
+	}),
 	wilt: S("boxed full goatee", 10, CHIN + 8, { hang: square(8) }),
 	"wilt-sideburns-long": S("boxed full goatee, long sideburns", 10, CHIN + 8, {
 		hang: square(8),
