@@ -561,8 +561,9 @@ const FORM_OUT = {
 // theirs on time (screenCome.ts), 62 at 2.2 and 64 at 2.7, NBA men 64;
 // at 3 now that fewer are left on nearer in. And handoffs are called by the
 // pass to come, handUse.ts handCall: at 0 a few more than NBA teams', those
-// that just happen on top.)
-const ACT_ODDS = [0, 3, -0.6, 0.15, 0, 0, 0, -0.2];
+// that just happen on top; -0.6 was 26 per 100 trips in whole games now that
+// a pass on its way can still turn into one, NBA teams 21.)
+const ACT_ODDS = [0, 3, -0.9, 0.15, 0, 0, 0, -0.2];
 // WHO SETS A BALL SCREEN: added to the planner's odds of one by how many of
 // his mates on the floor are taller than the man setting it. NBA screeners
 // were the tallest of the five or the next 9 times in 10 (21 SportVU games of
@@ -4801,6 +4802,13 @@ export const playLearned = (
 			handAsked.late = touchAt;
 			if (handAsk(t)) {
 				byHand(t);
+				actions.push({
+					t: (plan.c - t0) / 10,
+					ty: 2,
+					men: [holder, plan.j],
+					cov: 0,
+					wp: [hx, hy, plan.lx, plan.ly],
+				});
 			}
 		}
 		let [dx, dy] = plan.hand ?? [plan.lx - hx, plan.ly - hy];
