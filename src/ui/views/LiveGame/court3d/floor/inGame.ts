@@ -4016,6 +4016,7 @@ export const spliceFloor = (
 		// `ball`: see laneOn.)
 		runs: number;
 		ball: number;
+		lane: boolean;
 		// (His own way asks more than he can run: after it at his own pace, as
 		// the rest go after theirs.)
 		behind: boolean;
@@ -5329,6 +5330,7 @@ export const spliceFloor = (
 				body: bodyAt(levels?.(pid, "spd"), levels?.(pid, "hgt")),
 				push: { ...a0 },
 				runs,
+				lane: false,
 				ball: Math.min(end, ...touches.filter((t) => t > runs)),
 				hold:
 					glassEnd > -Infinity && holdTill !== undefined
@@ -5435,6 +5437,7 @@ export const spliceFloor = (
 						c.spotAt = on.at;
 						c.glass = Math.max(c.glass, on.till);
 						c.runs = Infinity;
+						c.lane = true;
 						c.cut = undefined;
 						for (let j = k - 1; j < c.path.length; j++) {
 							const q = on.at(R + j * STEP);
@@ -5544,9 +5547,9 @@ export const spliceFloor = (
 							// (The ball his: back onto the way he takes it - see
 							// CARRY_ON.)
 							const his = c.carries.some(([a, b]) => j >= a && j < b);
-							// (Off up the floor, theirs now: out to his lane, not
-							// straight across the inside of it - see LANE_TIE.)
-							const tie = c.tr.team === win.team ? CUT_TIE : LANE_TIE;
+							// (Off up the floor in his lane: out to it, not straight
+							// across the inside of it.)
+							const tie = c.lane ? LANE_TIE : CUT_TIE;
 							for (let w = j + 1; w <= most; w++) {
 								const q = c.path[w]!;
 								const d = Math.hypot(q.x - c.p.x, q.y - c.p.y);
