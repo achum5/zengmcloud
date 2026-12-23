@@ -2884,9 +2884,9 @@ export const throughJumpers = (
 						}
 					}
 				}
-				// A redundant waypoint must not unlock an earlier launch
-				// when the direct route preserves the scheduled pickup.
-				if (aligned && !pullUp && !full.v0) {
+				// An aligned stop or a moving entry pins the launch. Fit
+				// the entire approach rather than braking on a short final leg.
+				if (!pullUp && (aligned || full.v0)) {
 					merged = full;
 					mergeFrom = index;
 					approach = approachSpeed(full);
