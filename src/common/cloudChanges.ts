@@ -18,7 +18,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1982,
 		date: "2026-12-23",
-		text: "3D games: players hold the ball without dribbling about twice as often as before, like NBA players do. They catch it, face up, jab, swing the ball from hip to hip, bring it up over their heads to look for a teammate, then go hard when they put it on the floor. The ball moves in their hands the way it did in real NBA players' hands, instead of sitting on one hip.",
+		text: "3D games: players hold the ball without dribbling about twice as often as before, like NBA players do. They catch it, face up, swing the ball from hip to hip, bring it up over their heads to look for a teammate, then go hard when they put it on the floor. The ball moves in their hands the way it did in real NBA players' hands, instead of sitting on one hip.",
 	},
 	{
 		n: 1981,
