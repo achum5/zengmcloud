@@ -73,7 +73,7 @@ const OUT = 1.06;
 // or his elbow, whichever goes further. The steps have him out of the man
 // now but for a touch - see clearAtStep; an elbow let go three feet round a
 // man for a frame, his hand hardly moving, was half of all that jolted.)
-const LEFT_ALL = 0.05;
+const LEFT_ALL = 0.3;
 const LEFT_NONE = 0.5;
 // A hand on the ball is let be: on it (its middle no further than this
 // from the ball's, feet), not moved at all; from there out over this much
@@ -477,11 +477,12 @@ const sameSide = (a: Limb, b: Limb): number => {
 	return smooth01((p[0] * q[0] + p[1] * q[1] + p[2] * q[2]) / 0.7);
 };
 
-// (Drawn back a little further than the steps either side have it: his
-// arm a few frames on from a step is as often further into the man as not,
+// (Drawn back further than the mean of the steps either side has it: the
+// mean of where he is in the man and where he isn't is half way out of him,
 // and what is still in him is taken out at the moment - see keptOffBy - the
-// less it moves the hand there, the better.)
-const AHEAD_MORE = 1.3;
+// less it moves the hand there, the better. Twice as far: what a mean of
+// three of three leaves of a swing past somebody.)
+const AHEAD_MORE = 2;
 // A HAND ON THE MAN HE IS UP AGAINST (see press.ts). His weight on a man, a
 // hand of his by the man's body, not doing anything else, is on him - a
 // forearm in his back, a hand on his hip - not held in the air a few inches
@@ -744,23 +745,24 @@ const mostAtStep = (
 // him quicker than the steps go by, or the men round him change - and what
 // was left was taken out a frame at a time, feet of it, his elbow thrown
 // round the man and back. So his arm is looked at again where the mean of
-// them has it at the step, and what is still in anybody added on (a little
-// over: the mean of these is not each of them either).
-const STILL_IN = 1.1;
-const clears = new WeakMap<
-	CourtTimeline,
-	Map<number, Map<number, readonly number[]>>
->();
-const clearAtStep = (
+// them has it at the step, and what is still in anybody added on (and more:
+// the mean of these is not each of them either) - the furthest of a step
+// and those either side again, or it is let back into him just before and
+// just after.
+const STILL_IN = 1.6;
+type Look = { mean: readonly number[]; still: readonly number[] };
+const looks = new WeakMap<CourtTimeline, Map<number, Map<number, Look>>>();
+const NO_LOOK: Look = { mean: NO_BACK, still: NO_BACK };
+const lookAtStep = (
 	tl: CourtTimeline,
 	pid: number,
 	h: number,
 	bodyFor: (pid: number) => Body,
-): readonly number[] => {
-	let all = clears.get(tl);
+): Look => {
+	let all = looks.get(tl);
 	if (!all) {
 		all = new Map();
-		clears.set(tl, all);
+		looks.set(tl, all);
 	}
 	let mine = all.get(pid);
 	if (!mine) {
@@ -774,28 +776,60 @@ const clearAtStep = (
 	const a = mostAtStep(tl, pid, h - ROOM_STEP, bodyFor);
 	const b = mostAtStep(tl, pid, h, bodyFor);
 	const c = mostAtStep(tl, pid, h + ROOM_STEP, bodyFor);
-	let out = NO_BACK;
+	let out = NO_LOOK;
 	if (a !== NO_BACK || b !== NO_BACK || c !== NO_BACK) {
-		const by = b.map((x, k) => (x + a[k]! + c[k]!) / 3);
+		const mean = b.map((x, k) => (x + a[k]! + c[k]!) / 3);
+		let still: number[] | undefined;
 		const was = backsAtStep(tl, h, bodyFor).get(pid);
 		if (was) {
 			for (const i of [0, 1] as const) {
-				const still = armOff(
+				const more = armOff(
 					was.p,
-					armWith(was.arms[i], by, i * 6, AHEAD_MORE),
+					armWith(was.arms[i], mean, i * 6, AHEAD_MORE),
 					was.them,
 					was.own,
 					was.free[i],
 				);
-				for (let k = 0; still && k < 6; k++) {
-					by[i * 6 + k]! += (still[k]! * STILL_IN) / AHEAD_MORE;
+				if (more) {
+					still ??= [...NO_BACK];
+					for (let k = 0; k < 6; k++) {
+						still[i * 6 + k] = (more[k]! * STILL_IN) / AHEAD_MORE;
+					}
 				}
 			}
 		}
-		out = by;
+		out = { mean, still: still ?? NO_BACK };
 	}
 	keepIn(mine, h, out, STEPS_KEPT);
 	return out;
+};
+// (Each arm's: the furthest still in of a step and those either side.)
+const clearAtStep = (
+	tl: CourtTimeline,
+	pid: number,
+	h: number,
+	bodyFor: (pid: number) => Body,
+): readonly number[] => {
+	const near = [h, h - ROOM_STEP, h + ROOM_STEP].map((x) =>
+		lookAtStep(tl, pid, x, bodyFor),
+	);
+	const { mean } = near[0]!;
+	if (near.every((x) => x.still === NO_BACK)) {
+		return mean;
+	}
+	const by = [...mean];
+	for (const arm of [0, 6]) {
+		let most = NO_BACK;
+		for (const { still } of near) {
+			if (offLen(still, arm) > offLen(most, arm)) {
+				most = still;
+			}
+		}
+		for (let k = arm; k < arm + 6; k++) {
+			by[k]! += most[k]!;
+		}
+	}
+	return by;
 };
 // A STEP WORKED OUT AHEAD (see evaluate.ts nextStepAhead): each man with
 // somebody near him at step `h` as the step has him, a piece each, then the
@@ -825,7 +859,7 @@ export const handsOffAhead = (
 };
 // (The step a frame at `t` wants worked out next: the last of those the
 // frames up to the next step read - see curveOf.)
-export const handsOffNext = (t: number): number => stepOf(t) + 6 * ROOM_STEP;
+export const handsOffNext = (t: number): number => stepOf(t) + 7 * ROOM_STEP;
 // (Each man's means for a step - see stepMeans: kept, worked out once a
 // step; none, nobody near him all through it.)
 const backCurves = new WeakMap<
@@ -852,7 +886,15 @@ const curveOf = (
 	if (had !== undefined) {
 		return had;
 	}
-	const m = stepMeans(12, g, (h) => clearAtStep(tl, pid, h, bodyFor));
+	const at = new Map<number, readonly number[]>();
+	const m = stepMeans(12, g, (h) => {
+		let by = at.get(h);
+		if (!by) {
+			by = clearAtStep(tl, pid, h, bodyFor);
+			at.set(h, by);
+		}
+		return by;
+	});
 	const out = m.some((x) => x !== 0) ? m : null;
 	keepIn(mine, g, out, STEPS_KEPT);
 	return out;
