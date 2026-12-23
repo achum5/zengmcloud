@@ -180,14 +180,15 @@ describe("3D director", () => {
 							}
 						}
 					}
-					// Never through him; at worst, now and then (about one screen
-					// in a hundred), a shoulder brushing his.
+					// Never through him: past him shoulder to shoulder at the
+					// nearest (1.27 ft from the middle of the one to the middle
+					// of the other, in 137 screens).
 					assert.isAtLeast(
 						closest,
-						0.85,
+						1.1,
 						`${seed}: through ${tr.pid} at ${a.t0}`,
 					);
-					if (closest < 1.3) {
+					if (closest < 1.2) {
 						close += 1;
 					}
 					if (closest < 2.4) {

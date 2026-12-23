@@ -1,8 +1,9 @@
 import { collegeArenaTier } from "../../../../common/collegeArenas.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
-import type { Camera } from "./camera.ts";
+import { type Camera, MAIN_RIG } from "./camera.ts";
 import { farFloor } from "./farFloor.ts";
+import { COURT_H, COURT_W } from "./geometry.ts";
 import {
 	type DownLight,
 	downLight,
@@ -334,7 +335,12 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 		anchors,
 	};
 	bowl.rows = nearRowsOf(bowl);
-	return { ...bowl, chunks: chunkBowl(bowl) };
+	// (The game's own camera is up over a low one's roof: that is in pieces of
+	// its own.)
+	const roofFrom = overCeiling(MAIN_RIG.high, ceilingOver(bowl))
+		? anchors.catwalk
+		: undefined;
+	return { ...bowl, chunks: chunkBowl({ ...bowl, roofFrom }) };
 };
 
 // Fetched once a visit (bump the v when bowl.py's export is run again: the
@@ -577,7 +583,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		board: "quad",
 	},
 	sanantonio: {
-		v: 1,
+		v: 2,
 		homes: [
 			{ abbrev: "SAS", region: "San Antonio", from: 2003 },
 			// (The random players teams' own.)
@@ -601,7 +607,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Scotiabank Arena (opened in February 1999 as the Air Canada Centre; its
 	// center board is 2015's).
 	toronto: {
-		v: 1,
+		v: 2,
 		homes: [{ abbrev: "TOR", region: "Toronto", from: 1999 }],
 		colors: {
 			plaster: "#2b2c31",
@@ -619,7 +625,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	// Fiserv Forum (opened for 2018-19).
 	milwaukee: {
-		v: 1,
+		v: 2,
 		homes: [{ abbrev: "MIL", region: "Milwaukee", from: 2019 }],
 		colors: {
 			plaster: "#6f6b66",
@@ -634,7 +640,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		board: "flare",
 	},
 	oklahomacity: {
-		v: 1,
+		v: 2,
 		homes: [
 			{ abbrev: "OKC", region: "Oklahoma City", from: 2003 },
 			// (New Orleans's two seasons here.)
@@ -660,7 +666,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	// Toyota Center (opened in October 2003; its center board is 2024's).
 	houston: {
-		v: 1,
+		v: 2,
 		homes: [{ abbrev: "HOU", region: "Houston", from: 2004 }],
 		colors: {
 			plaster: "#3a3c41",
@@ -678,7 +684,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		board: "sweep",
 	},
 	minnesota: {
-		v: 1,
+		v: 2,
 		homes: [
 			{ abbrev: "MIN", region: "Minnesota", from: 1991 },
 			// (The random players teams'.)
@@ -727,7 +733,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	// Gainbridge Fieldhouse (Conseco, then Bankers Life; opened for 1999-2000).
 	indiana: {
-		v: 1,
+		v: 2,
 		homes: [{ abbrev: "IND", region: "Indiana", from: 2000 }],
 		colors: {
 			plaster: "#7d7972",
@@ -749,7 +755,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		board: "vault",
 	},
 	atlanta: {
-		v: 1,
+		v: 2,
 		homes: [{ abbrev: "ATL", region: "Atlanta", from: 2000 }],
 		colors: {
 			plaster: "#77746f",
@@ -1078,6 +1084,26 @@ export const COLLEGE_BOWLS: Record<
 		colors: { tread: "#77757a", riser: "#5c5a5e", concrete: "#77757a" },
 		board: "cube",
 	},
+	// The Robins Center's (Alex's photos, arenas/college/6-mid-robins): one bowl
+	// round its corners, a terrace over each with a big screen in its front; the
+	// low drum over center court.
+	robins: {
+		v: 1,
+		tier: 6,
+		board: "disc",
+		colors: {
+			wood: "#543a29",
+			woodLight: "#a9774a",
+			brick: "#8a6a52",
+			cream: "#c9bda6",
+			suiteWall: "#a87a4e",
+			slab: "#9a958b",
+			riserL: "#8d887e",
+			concreteL: "#958f83",
+			ceiling: "#2a2c3c",
+			tunnelFloor: "#b39a78",
+		},
+	},
 	// Foster Pavilion's (Alex's seat views, arenas/college/6-mid-foster, and a
 	// real game photo): eight-sided under a gabled roof on open trusses; no
 	// board over center court, a peaked one hung before each end wall.
@@ -1122,6 +1148,77 @@ export const COLLEGE_BOWLS: Record<
 			woodLight: "#d3ae7c",
 			ceiling: "#cfc5bb",
 			cream: "#faf8f4",
+		},
+	},
+	// Reese Court's (Alex's photos, arenas/college/7-small-reese): a square one,
+	// a concrete front nine feet up all the way round, bleachers pulled out
+	// under it, an upper deck along each side, a ceiling at two heights; its
+	// boards flat on the end walls, none over center court.
+	reese: {
+		v: 1,
+		tier: 7,
+		board: "wall",
+		colors: {
+			slab: "#837f79",
+			riserL: "#6a6864",
+			concreteL: "#7f7c77",
+			plaster: "#a29a8e",
+			boxFront: "#8a857d",
+			steel: "#3a3b3e",
+			wood: "#c98f42",
+			woodDark: "#4a3222",
+			woodLight: "#d6ad74",
+			ceiling: "#d3cbc3",
+			cream: "#ded9d2",
+		},
+	},
+	// The Reilly Center's (Alex's photos, arenas/college/8-small-reilly): a box,
+	// two stands alike down its long sides behind a walk over the pulled-out
+	// bleachers, flat walls at its ends, a flat steel roof; two screens back to
+	// back over center court, a board of the score on each end wall.
+	reilly: {
+		v: 1,
+		tier: 8,
+		board: "fold",
+		colors: {
+			slab: "#8a9093",
+			riserL: "#7b8084",
+			concreteL: "#727d88",
+			plaster: "#dfd9cd",
+			cream: "#d8d2c4",
+			panel: "#d6cdbd",
+			brick: "#8f9aa0",
+			pilaster: "#2b2a2c",
+			ceiling: "#a89a82",
+			column: "#6f6a60",
+			steel: "#837b6e",
+			woodLight: "#d9b67c",
+			gold: "#8a7434",
+			slats: "#a7a098",
+			tunnelWall: "#b7b0a2",
+		},
+	},
+	// The Smith Center's (Alex's photos, arenas/college/8-small-smith): four
+	// straight stands in a white cross of walls under a low ribbed ceiling, the
+	// ends' seats in tiers over the floor; four screens in a black hood over
+	// center court.
+	smith: {
+		v: 1,
+		tier: 8,
+		board: "hood",
+		colors: {
+			tread: "#3c3d42",
+			slab: "#838386",
+			riserL: "#4b4c51",
+			concreteL: "#77777a",
+			plaster: "#cfcdc8",
+			cream: "#e4e2dd",
+			pilaster: "#cbc9c4",
+			ceiling: "#c9c7c1",
+			suiteWall: "#8b8075",
+			steel: "#26272b",
+			gold: "#b89a68",
+			woodLight: "#cda878",
 		},
 	},
 };
@@ -1236,6 +1333,35 @@ const urlsOf = (key: string | undefined) => {
 			}
 		: { bin: URL, light: LIGHT_URL };
 };
+
+// How low a building's ceiling comes over the court (feet): a camera may be
+// stood higher than that, in a low one.
+const CEILINGS = new Set([
+	BOWL_MATERIALS.indexOf("roof"),
+	BOWL_MATERIALS.indexOf("ceiling"),
+]);
+export const ceilingOver = (
+	bowl: Pick<Bowl, "points" | "unit" | "pos" | "lightMat">,
+): number => {
+	let low = Infinity;
+	for (let i = 0; i < bowl.points; i++) {
+		if (!CEILINGS.has(bowl.lightMat[i * 4 + 3]!)) {
+			continue;
+		}
+		const x = bowl.pos[i * 3]! * bowl.unit;
+		const y = bowl.pos[i * 3 + 1]! * bowl.unit;
+		if (x >= 0 && x <= COURT_W && y >= 0 && y <= COURT_H) {
+			low = Math.min(low, bowl.pos[i * 3 + 2]! * bowl.unit);
+		}
+	}
+	return low;
+};
+// Whether a camera this high up is over it: down through it he sees the floor,
+// so its faces turned the other way aren't drawn, nor what is hung under it
+// (see bowlChunks.ts roofFrom). (It falls away on the way out to the walls.)
+const CEILING_FALLS = 6;
+export const overCeiling = (z: number, ceiling: number) =>
+	z > ceiling - CEILING_FALLS;
 
 // One building kept at a time (each is a few MB): the one last asked for.
 let loadingKey: string | undefined;

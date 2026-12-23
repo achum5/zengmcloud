@@ -748,6 +748,11 @@ describe("3D director", () => {
 					if (!CLOSE.has(a.anim)) {
 						continue;
 					}
+					// (Off a back-down his man is on his back, body to body: see
+					// postGame.ts. Never closer than that.)
+					const on = tr.backs?.some((b) => b.t1 > a.t0 - 1000 && b.t0 < a.t1)
+						? 1
+						: 1.2;
 					shots += 1;
 					let hit: string | undefined;
 					for (let t = a.t0; t <= a.t1 && !hit; t += 40) {
@@ -757,7 +762,7 @@ describe("3D director", () => {
 								continue;
 							}
 							const Q = evalPlayer(tl, o.pid, t);
-							if (Math.hypot(Q.x - S.x, Q.y - S.y) < 1.2) {
+							if (Math.hypot(Q.x - S.x, Q.y - S.y) < on) {
 								hit = `${seed}: ${tr.pid} and ${o.pid} at ${t}`;
 							}
 						}
@@ -983,7 +988,9 @@ describe("3D director", () => {
 	// the shooter's line to the rim; 83% now).
 	test("a contested jumper is met from in front, either side of the floor", () => {
 		const off: { far: number[]; near: number[] } = { far: [], near: [] };
-		for (const seed of ["a", "b", "c"]) {
+		// (Eight games: in three, a side is ~40 of them, either side of the line
+		// as they come out.)
+		for (const seed of "abcdefgh") {
 			const { tl } = compile(seed);
 			const tracks = [...tl.tracks.values()];
 			for (const tr of tracks) {
@@ -1031,7 +1038,7 @@ describe("3D director", () => {
 				`${side}: ${list.map((deg) => deg.toFixed(0)).join(" ")}`,
 			);
 		}
-	}, 240_000);
+	}, 480_000);
 
 	// With the ball in play, at real speed, everybody is on the floor: a
 	// corner man spacing or drifting keeps his feet in - not stood behind

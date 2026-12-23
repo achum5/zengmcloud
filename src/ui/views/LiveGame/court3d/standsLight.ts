@@ -60,6 +60,14 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	redbird: [0.047, 0.016],
 	chaifetz: [0.055, 0.026],
 	cameron: [0.05, 0.03],
+	// (College: the Robins Center, 39 plays of 16 games.)
+	robins: [0.052, 0.025],
+	// (The Reilly Center, 51 plays of 28 games.)
+	reilly: [0.109, 0.031],
+	// (Fifteen of Eastern Washington's home games, 2024 to 2026.)
+	reese: [0.061, 0.037],
+	// (College: the Smith Center, 43 plays of 16 games.)
+	smith: [0.094, 0.039],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -213,6 +221,10 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	redbird: [0.086, 0.88],
 	chaifetz: [0.1, 0.92],
 	cameron: [0.049, 1.06],
+	robins: [0.074, 1.12],
+	reilly: [0.06, 1.01],
+	reese: [0.077, 0.97],
+	smith: [0.115, 1.07],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;

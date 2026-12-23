@@ -1,6 +1,16 @@
 import type { Authored, House } from "./authored.ts";
 import { type PlayerState, samePose } from "./evaluate.ts";
 import { blinkShape, talksIn } from "./faceLife.ts";
+import {
+	addBoth,
+	addLook,
+	fadeFace,
+	feelInto,
+	type LookName,
+	type Stirred,
+	styleOf,
+} from "./faceLooks.ts";
+import { type Face, JAW, newFace } from "./faceUnits.ts";
 import { holdOn } from "./embrace.ts";
 import { handsOn, seatOn } from "./seated.ts";
 import type { CourtTimeline } from "./director.ts";
@@ -49,28 +59,45 @@ export type Acting = {
 	// His own smile, how much of it there is now; and a smile caught.
 	grin: number;
 	smile: number;
-	brow: number;
-	frown: number;
+	// What he feels, as it is on his face (see faceLooks.ts feelInto), and how
+	// much of it there is (0 to 1).
+	feels: Face;
+	much: number;
+	// How good it is, or how bad (1 to -1): what a shout of his is for.
+	good: number;
 	// What he does with a smile of its own (a hug, slapped hands): so much of
 	// that smile.
 	glad: number;
-	// His brows' inner ends up, the corners of his mouth down, his eyes
-	// narrowed, his jaw loose (see mood.ts).
-	sorrow: number;
-	down: number;
-	squint: number;
-	jaw: number;
-	// His lids down (a blink with his eyes going somewhere; asleep).
+	// His lids down (asleep); a blink, with his eyes going somewhere.
 	lid: number;
+	blink: number;
 	// How much of a voice he has (0 while another of them talks, between two
-	// phrases).
+	// phrases) - and words he has whatever he is doing (his jaw open so much
+	// at the most).
 	voice: number;
+	talk: number;
 	// Where his eyes were as he was last drawn, and how far up his face looks
 	// as his pose has it (degrees: down under 0 - sat over his knees; see
 	// faceLife.ts).
 	eyes?: Pt3;
 	face?: number;
 };
+
+// (Nothing on it: his own, any day.)
+export const newActing = (voice = 1): Acting => ({
+	up: 0,
+	roll: 0,
+	grin: 1,
+	smile: 0,
+	feels: newFace(),
+	much: 0,
+	good: 0,
+	glad: 1,
+	lid: 0,
+	blink: 0,
+	voice,
+	talk: 0,
+});
 
 // ---- who is at his ease ----------------------------------------------------
 
@@ -289,7 +316,7 @@ const phraseAt = (pid: number, t: number, low = 0) => {
 // In his shoulders and his neck (degrees: his chest over, his head down);
 // in where he looks: how much less at anybody, how much more off at
 // nothing, how much lower, how much longer (of it, more: 0.5 half as long
-// again); on his face, as much of each as there is of it (see Acting).
+// again). On his face: see faceLooks.ts.
 const FELT = {
 	lean: { low: 5.5, hot: 1.5, glad: -1, up: -1.6 },
 	nod: { low: 11, hot: 4, glad: -1.5, up: -2.5 },
@@ -297,14 +324,6 @@ const FELT = {
 	away: { low: 2.4, hot: 1.4, wound: 0.8 },
 	lower: { low: 12, hot: 7, wound: 3 },
 	long: { low: 0.9, wound: -0.35, up: -0.2 },
-	smile: { glad: [0.6, 1.1] },
-	jaw: { up: 0.17 },
-	brow: { up: 0.2, hot: -0.4, wound: 0.06 },
-	sorrow: { low: 1, hot: 0.3, soft: 0.85 },
-	down: { low: 0.95, hot: 0.9, wound: 0.16 },
-	frown: { low: 0.08, hot: 1.35, wound: 0.34, soft: 0.12 },
-	squint: { hot: 0.5, wound: 0.18, soft: 0.3 },
-	lid: { low: 0.22, soft: 0.12 },
 	voice: { low: -0.3, up: 0.15 },
 	// (The words he leans on.)
 	stress: { low: -0.6, hot: 0.4, up: 0.5 },
@@ -323,36 +342,25 @@ const TIC_EVERY = 9500;
 const TICS = { sigh: 2600, shake: 1700, laugh: 1700 } as const;
 const SHAKE_DEG = 7;
 type Tic = {
-	// His chest (see evaluate.ts breath), his head (degrees: down, round),
-	// his face.
+	// His chest (see evaluate.ts breath), his head (degrees: down, round).
 	breath: number;
 	nod: number;
 	look: number;
+	// His face: which look (see faceLooks.ts), so much of it, his jaw going
+	// with it.
+	face: LookName | undefined;
+	k: number;
 	jaw: number;
-	smile: number;
-	lid: number;
-	squint: number;
-	down: number;
 };
 const TIC: Tic = {
 	breath: 0,
 	nod: 0,
 	look: 0,
+	face: undefined,
+	k: 0,
 	jaw: 0,
-	smile: 0,
-	lid: 0,
-	squint: 0,
-	down: 0,
 };
 const hump = (u: number) => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) ** 2);
-export type Stirred = {
-	low: number;
-	hot: number;
-	glad: number;
-	up: number;
-	wound: number;
-	soft: number;
-};
 export const feltOf = (m: Mood, out: Stirred) => {
 	const d = Math.max(0, -m.joy);
 	out.glad = Math.max(0, m.joy);
@@ -364,44 +372,11 @@ export const feltOf = (m: Mood, out: Stirred) => {
 		(1 - Math.min(1, 1.3 * Math.abs(m.joy)));
 	out.soft = m.soft;
 };
-// ON HIS FACE, so much of it (`k`) - and in how he holds himself (degrees: his
-// chest over, his head down), into `out`.
-const FACE = {
-	up: 0,
-	knit: 0,
-	frown: 0,
-	sorrow: 0,
-	down: 0,
-	squint: 0,
-	jaw: 0,
-	lid: 0,
-};
-export const faceOf = (f: Stirred, k: number): typeof FACE => {
-	FACE.up = k * (FELT.brow.up * f.up + FELT.brow.wound * f.wound);
-	FACE.knit = k * FELT.brow.hot * f.hot;
-	FACE.frown =
-		k *
-		(FELT.frown.low * f.low +
-			FELT.frown.hot * f.hot +
-			FELT.frown.wound * f.wound +
-			FELT.frown.soft * f.soft);
-	FACE.sorrow =
-		k *
-		(FELT.sorrow.low * f.low +
-			FELT.sorrow.hot * f.hot +
-			FELT.sorrow.soft * f.soft);
-	FACE.down =
-		k *
-		(FELT.down.low * f.low + FELT.down.hot * f.hot + FELT.down.wound * f.wound);
-	FACE.squint =
-		k *
-		(FELT.squint.hot * f.hot +
-			FELT.squint.wound * f.wound +
-			FELT.squint.soft * f.soft);
-	FACE.jaw = k * FELT.jaw.up * f.up;
-	FACE.lid = FELT.lid.low * f.low + FELT.lid.soft * f.soft;
-	return FACE;
-};
+// (How much of anything he feels, 0 to 1.)
+export const muchOf = (f: Stirred) =>
+	Math.min(1, Math.max(f.low, f.hot, f.glad, f.up, 0.7 * f.wound, f.soft));
+// HOW HE HOLDS HIMSELF for it, so much of it (`k`: degrees - his chest over,
+// his head down), into `out`.
 export const holdsHimself = (
 	f: Stirred,
 	k: number,
@@ -423,8 +398,8 @@ export const holdsHimself = (
 // (Into TIC: every one there, every frame.)
 const ticAt = (pid: number, t: number, f: Stirred): Tic => {
 	const o = TIC;
-	o.breath = o.nod = o.look = o.jaw = 0;
-	o.smile = o.lid = o.squint = o.down = 0;
+	o.breath = o.nod = o.look = o.jaw = o.k = 0;
+	o.face = undefined;
 	const T = t / TIC_EVERY + hash01(pid, 611);
 	const n = Math.floor(T);
 	const into =
@@ -441,8 +416,8 @@ const ticAt = (pid: number, t: number, f: Stirred): Tic => {
 		const w = hump(v);
 		o.look = SHAKE_DEG * w * Math.sin(2 * Math.PI * 2.4 * v);
 		o.nod = 3 * w;
-		o.lid = 0.25 * w;
-		o.down = 0.25 * w;
+		o.face = hash01(pid, 614) < 0.5 ? "tsk" : "disbelief";
+		o.k = 0.7 * w;
 	} else if ((u -= sigh) < 0) {
 		// (In, deep, and out through his mouth, all of him going down with
 		// it.)
@@ -450,17 +425,17 @@ const ticAt = (pid: number, t: number, f: Stirred): Tic => {
 		const out = hump((v - 0.38) / 0.62);
 		o.breath = 3.2 * hump(v / 0.7) - 2 * out;
 		o.nod = 4 * out - 2 * hump(v / 0.5);
-		o.jaw = 0.16 * out;
-		o.lid = 0.55 * out;
+		o.face = "blow";
+		o.k = out;
 	} else if ((u -= laugh) < 0) {
 		const v = into / TICS.laugh;
 		const w = hump(v);
 		const ha = 0.5 - 0.5 * Math.cos((2 * Math.PI * into) / 210);
 		o.breath = 2.4 * w * (ha - 0.5);
 		o.nod = -3.5 * w;
-		o.smile = 0.75 * w;
-		o.jaw = w * (0.14 + 0.16 * ha);
-		o.squint = 0.4 * w;
+		o.face = "laugh";
+		o.k = 0.95 * w;
+		o.jaw = w * 0.16 * (ha - 0.5);
 	}
 	return o;
 };
@@ -874,13 +849,11 @@ export const makeActors = (): Actors => {
 		act.up *= k;
 		act.roll *= k;
 		act.smile *= k;
-		act.brow *= k;
-		act.frown *= k;
 		act.lid *= k;
-		act.sorrow *= k;
-		act.down *= k;
-		act.squint *= k;
-		act.jaw *= k;
+		act.blink *= k;
+		act.much *= k;
+		act.good *= k;
+		fadeFace(act.feels, k);
 		act.glad += (1 - act.glad) * (1 - k);
 		bearing(a, 0, dt);
 		act.grin = 1;
@@ -915,8 +888,8 @@ export const makeActors = (): Actors => {
 			act.roll = 2.5 * drift(a.pid, 505, t / 3);
 			act.grin = 0;
 			act.glad = 1;
-			act.smile = act.brow = act.frown = act.voice = 0;
-			act.sorrow = act.down = act.squint = act.jaw = 0;
+			act.smile = act.voice = act.blink = act.much = act.good = 0;
+			act.feels.fill(0);
 			bearing(a, 0, dt);
 			eyesOf(a, a.on);
 			a.on.x += Math.cos(st.yaw) * FAR;
@@ -1073,27 +1046,33 @@ export const makeActors = (): Actors => {
 		// His face.
 		const flash = (t - a.brow) / 420;
 		act.voice = a.voice;
-		// (What he feels is there more, and less, as he thinks of it.)
+		// (What he feels goes over it, one look after another - see
+		// faceLooks.ts - less of it while he has something to say.)
 		const bad = Math.min(1, felt.low + felt.hot);
-		const swell = 0.75 + 0.25 * drift(a.pid, 551, t / 1.4);
-		const face = faceOf(felt, swell);
-		act.brow =
-			Math.max(
-				0.5 * a.lean,
-				flash >= 0 && flash < 1 ? 0.45 * Math.sin(Math.PI * flash) : 0,
-				listening ? 0.12 * (1 + drift(a.pid, 521, t)) : 0,
-				face.up,
-			) + face.knit;
-		act.frown = Math.max(
-			a.kind === "hands" || listening
-				? Math.max(0, 0.16 * drift(a.pid, 525, t / 2))
-				: 0,
-			face.frown,
+		const { feels: face } = act;
+		face.fill(0);
+		feelInto(felt, a.voice > 0 ? 0.65 : 1, a.pid, t, face);
+		act.much = muchOf(felt);
+		act.good = felt.glad - bad;
+		const up = Math.max(
+			0.5 * a.lean,
+			flash >= 0 && flash < 1 ? 0.55 * Math.sin(Math.PI * flash) : 0,
+			listening ? 0.12 * (1 + drift(a.pid, 521, t)) : 0,
 		);
-		act.sorrow = face.sorrow;
-		act.down = face.down + tic.down;
-		act.squint = face.squint + tic.squint;
-		act.jaw = Math.max(tic.jaw, face.jaw);
+		addBoth(face, "browIn", up);
+		addBoth(face, "browOut", up);
+		if (a.kind === "hands" || listening) {
+			addBoth(
+				face,
+				"browDown",
+				Math.max(0, 0.2 * drift(a.pid, 525, t / 2)) * (1 - up),
+			);
+		}
+		if (tic.face) {
+			fadeFace(face, 1 - 0.8 * tic.k);
+			addLook(face, tic.face, tic.k, styleOf(a.pid));
+			face[JAW] = Math.max(0, face[JAW]! + tic.jaw);
+		}
 		act.glad = 1 + 0.2 * felt.glad - 0.85 * bad;
 		act.grin =
 			(posed
@@ -1107,18 +1086,8 @@ export const makeActors = (): Actors => {
 			(dt < 0
 				? 1
 				: 1 - Math.exp(-Math.max(0, dt) / (caught > a.smile ? 450 : 1400)));
-		// (His own, pleased: coming and going - less of it as he talks.)
-		const [least, most] = FELT.smile.glad;
-		act.smile = Math.max(
-			a.smile,
-			felt.glad *
-				(least +
-					(most - least) *
-						(0.5 + 0.5 * drift(a.pid, 561, t / 1.3)) *
-						(a.voice > 0 ? 0.7 : 1)),
-			tic.smile,
-		);
-		act.lid = Math.max(blinkShape(t - a.blink), tic.lid, face.lid);
+		act.smile = a.smile;
+		act.blink = blinkShape(t - a.blink);
 		a.tic = tic.look;
 	};
 
@@ -1200,21 +1169,7 @@ export const makeActors = (): Actors => {
 					bears: [0, 0, 0],
 					bear: 0,
 					tic: 0,
-					act: {
-						up: 0,
-						roll: 0,
-						grin: 1,
-						smile: 0,
-						brow: 0,
-						frown: 0,
-						glad: 1,
-						sorrow: 0,
-						down: 0,
-						squint: 0,
-						jaw: 0,
-						lid: 0,
-						voice: 0,
-					},
+					act: newActing(0),
 					seen: frame,
 				};
 				actors.set(st.pid, a);

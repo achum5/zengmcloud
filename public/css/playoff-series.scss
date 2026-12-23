@@ -142,13 +142,31 @@
 	a.ps-mid:active {
 		transform: scale(0.97);
 	}
+	// (The logo, not the stripes behind it. The words from the logo's side.)
+	a.ps-team,
+	a.ps-cap img {
+		--out: 1.03;
+		@include hover-out;
+	}
 	a.ps-team {
-		@include hover-rise;
+		--out-from: 0 50%;
+	}
+	a.ps-team-home {
+		--out-from: 100% 50%;
+	}
+	// (No gap between the two: all of the side a button.)
+	a.ps-team {
+		align-self: stretch;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
 	}
 	@media (hover: hover) {
-		&:has(a.ps-cap-away:hover) .ps-team-away,
-		&:has(a.ps-cap-home:hover) .ps-team-home {
-			@include hover-rise-now;
+		&:has(a.ps-cap-away:hover, a.ps-team-away:hover)
+			:is(.ps-cap-away img, .ps-team-away),
+		&:has(a.ps-cap-home:hover, a.ps-team-home:hover)
+			:is(.ps-cap-home img, .ps-team-home) {
+			@include hover-out-now;
 		}
 	}
 }
@@ -321,10 +339,6 @@
 	&,
 	&:hover {
 		text-decoration: none;
-	}
-	&:hover .ps-leader-name {
-		color: var(--bs-link-hover-color);
-		@include link-line;
 	}
 }
 .ps-leader-home {

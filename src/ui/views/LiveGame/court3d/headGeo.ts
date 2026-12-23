@@ -37,12 +37,14 @@ import {
 	eyeSolidOf,
 	eyeUnderOf,
 	lidAt,
+	type DrawnEye,
 	type RealEye,
 	realEyeOf,
 	type ShutMouth,
 } from "./faceReal.ts";
 import { HINGE, LID_SAMPLES } from "./faceRest.ts";
 import type { FaceRig } from "./faceRig.ts";
+import type { HeadWear, HeadWorn } from "./headWear.ts";
 import {
 	type Laid,
 	laidOn,
@@ -149,10 +151,14 @@ export type HeadTone = {
 	stubble?: number;
 	stubbleHair?: readonly [number, number, number];
 	shaved?: boolean;
+	// (His hair faded at the sides, or cut to a shade all over.)
+	faded?: "all" | "fade";
 	// His hair real hair grown out of his head (see hairGrown.ts): his head
 	// bald under it, his skull - nothing of his hair's drawing in his shape,
 	// only on his picture, where it grows (see hairMass.ts).
 	grow?: HeadGrown;
+	// What he wears on his head, made to fit it (see headWear.ts).
+	worn?: HeadWorn;
 	// Made small (see HEAD_SMALL).
 	small?: boolean;
 	// Made only to be cast (see headCast.ts): its cast all there is of it.
@@ -240,8 +246,9 @@ export type HeadDeep = {
 	// It seen small, cast from it (see headCast.ts).
 	cast?: HeadCast;
 	// Only its cast here (see headCast.ts castOf): how his head as made is
-	// had once he is close (see gpu/heads3d.ts nearOf).
-	close?: () => Promise<HeadDeep | undefined>;
+	// had once he is close (see gpu/heads3d.ts nearOf) - `first`: the picture
+	// about to be close on him, so ahead of everybody else's.
+	close?: (first?: boolean) => Promise<HeadDeep | undefined>;
 	// Never who the picture is of (the people at the back of a scene - see
 	// crew.ts CrewMember `extra`), or made with no room for more:
 	// drawn as a head seen small is however big he
@@ -270,6 +277,8 @@ export type HeadDeep = {
 	// no mass of it then.
 	cards?: HairCards;
 	colors?: [string, string, string];
+	// What he wears on it: a headband, goggles, a mask (see headWear.ts).
+	wear?: HeadWear;
 	// The cap on his head, if he is in one - a draft pick's (see capHead.ts,
 	// capGeo.ts): its crown, its panels and its button (0 - 255), and his
 	// team's logo for the front of its crown. (Put on him on the page: his
@@ -1378,6 +1387,9 @@ type Field = {
 	sdf: Float32Array;
 	gx: Float32Array;
 	gy: Float32Array;
+	// How much of each pixel is his head, softened: his outline finer than
+	// the pixels are (half where it is - see mesh `onto`).
+	soft: Float32Array;
 	ears: Ear[];
 	// The picture: the front of him its left (the layers' own pixels), the
 	// back of him beside it, from `backAt` across, at half the size; his
@@ -1435,6 +1447,10 @@ const SIDE_SMOOTH = 2;
 // (So much of nothing kept round him, pixels: his edge an edge on every
 // side - his long hair's too, cut off at the foot of the drawing.)
 const PAD = 4;
+// (His outline finer than those pixels - see Field `soft`: softened so many
+// of them; a point no more of them off it brought onto it.)
+const SOFT = 0.8;
+const ONTO = 1.6;
 const MASKS = ["head", "ear", "hair", "hairBg", "band"] as const;
 const SOME = [
 	"lines",
@@ -2847,6 +2863,55 @@ export const headLowOf = (L: HeadLayers): HeadLow => {
 // corners, their lids' edges along them; his brows where drawn (each his
 // eye's: the middle of it, half as wide), or over his eyes, a man's.
 const BROW_OVER = { up: 1.5, half: 0.62 };
+// HIS BROWS OVER REAL EYES: faces.js draws an eye open half again as wide as
+// a man's, and his brow close over it; his lid come down to a man's (see
+// faceReal.ts realEyeOf), his brow comes down with it, so much of the way -
+// as near his eye as he is drawn, as stern or as startled - but no nearer
+// his lid than so far (faces.js units).
+const BROW_DOWN = { k: 0.9, least: 9 };
+const browsDown = (
+	L: HeadLayers,
+	brows: Uint8Array,
+	drawn: readonly DrawnEye[],
+	real: readonly RealEye[],
+): Uint8Array => {
+	const { w, h, scale } = L;
+	const out = new Uint8Array(w * h);
+	const middle = (HEAD_MID.x - L.x0) * scale;
+	for (const s of [-1, 1] as const) {
+		const k = real.findIndex((e) => e.s === s);
+		const from = s < 0 ? 0 : Math.max(0, Math.round(middle));
+		const to = s < 0 ? Math.min(w, Math.round(middle)) : w;
+		let foot = -1;
+		for (let y = h - 1; y >= 0 && foot < 0; y--) {
+			for (let x = from; x < to; x++) {
+				if (brows[y * w + x]! >= 128) {
+					foot = y;
+					break;
+				}
+			}
+		}
+		let down = 0;
+		if (k >= 0 && foot >= 0) {
+			const e = real[k]!;
+			const lid = (e.inner[1] + e.outer[1]) / 2 - Math.max(...e.up);
+			down = Math.max(
+				0,
+				Math.min(
+					BROW_DOWN.k * (Math.max(...drawn[k]!.up) - Math.max(...e.up)),
+					lid - BROW_DOWN.least - (L.y0 + (foot + 1) / scale),
+				),
+			);
+		}
+		const by = Math.round(down * scale);
+		for (let y = by; y < h; y++) {
+			for (let x = from; x < to; x++) {
+				out[y * w + x] = brows[(y - by) * w + x]!;
+			}
+		}
+	}
+	return out;
+};
 const rigOf = (
 	shut: ShutMouth,
 	real: readonly { e: RealEye; b: EyeSolid }[],
@@ -2944,7 +3009,7 @@ const rigOf = (
 // half way down it.
 // (As big for a big one and as small for a small one as men's are: not half
 // as wide.)
-const NOSE_ON = { man: 388, least: 380, most: 402, lip: 26, size: 0.22 };
+const NOSE_ON = { man: 388, least: 380, most: 402, lip: 26, size: 0.55 };
 const noseFootOf = (placed: readonly PlacedPart[], low: HeadLow): number => {
 	const p = placed.find((p) => p.pins);
 	const foot = p ? p.m[3] * p.pins![2] + p.m[5] : NOSE_ON.man;
@@ -3161,7 +3226,7 @@ const field = (
 					},
 				} satisfies BeardSource)
 			: undefined;
-	const L0: HeadLayers = grown
+	let L0: HeadLayers = grown
 		? { ...cutL, facialHair: undefined, beard: undefined }
 		: cutL;
 	// (His mouth shut, at rest, real lips round it - on a head built round
@@ -3183,6 +3248,9 @@ const field = (
 				)
 			: [];
 	const realEyes = drawnEyes0.map(realEyeOf);
+	if (L0.brows && realEyes.length > 0) {
+		L0 = { ...L0, brows: browsDown(L0, L0.brows, drawnEyes0, realEyes) };
+	}
 	const pupilsApart =
 		realEyes.length === 2
 			? Math.abs(
@@ -3482,6 +3550,19 @@ const field = (
 		zb[k]! += zm[k]!;
 	}
 	const sdf = softened(raw, w, h, 2 * scale);
+	const part = new Float32Array(n);
+	for (let y = 0, k = 0; y < h; y++) {
+		for (let x = 0; x < w; x++, k++) {
+			const j = y * 2 * L.w + x * 2;
+			part[k] =
+				(L.head[j]! +
+					L.head[j + 1]! +
+					L.head[j + L.w]! +
+					L.head[j + L.w + 1]!) /
+				1020;
+		}
+	}
+	const soft = softened(part, w, h, SOFT);
 	const gx = new Float32Array(n);
 	const gy = new Float32Array(n);
 	i = 0;
@@ -4335,6 +4416,7 @@ const field = (
 		sdf,
 		gx,
 		gy,
+		soft,
 		ears: earsOf(L, tone.ear),
 		earKit: face && kits?.ear,
 		pic: { w: pw, h: ph, data },
@@ -4384,7 +4466,20 @@ const field = (
 					chin: low.chin - HEAD_MID.y,
 				}),
 		parts: placed,
-		...(grown && { beard: grown }),
+		...(grown && {
+			beard: shut
+				? {
+						...grown,
+						lip: {
+							x: shut.at.x,
+							y: shut.at.y,
+							half: shut.half,
+							tilt: shut.at.tilt,
+							bow: shut.at.bow,
+						},
+					}
+				: grown,
+		}),
 		...(bald && silSd && { grow: tone.grow!, sil: silSd }),
 	};
 };
@@ -4407,8 +4502,8 @@ const anyIn = (a: Uint8Array, from: number, n: number) => {
 // left where the grid has them, each a little in or out of it by its own
 // amount, they are a ripple down the side of his head).
 const mesh = (F: Field, cell: number, lod = 0): HeadMesh => {
-	const { w, h, scale, all, zf, zb, zm, sdf, gx, gy, pic, picScale, backAt } =
-		F;
+	const { w, h, scale, all, zf, zb, zm, sdf, gx, gy, soft } = F;
+	const { pic, picScale, backAt } = F;
 	// (His face facing as its own shape does, not as where it is set back
 	// behind his eyes - see Field `zface`: seen small, lit by his mesh's
 	// own facing, no ring round them.)
@@ -4430,6 +4525,29 @@ const mesh = (F: Field, cell: number, lod = 0): HeadMesh => {
 			(f[y0 * w + x0]! * (1 - tx) + f[y0 * w + x1]! * tx) * (1 - ty) +
 			(f[y1 * w + x0]! * (1 - tx) + f[y1 * w + x1]! * tx) * ty
 		);
+	};
+	// (A point by his head's outline right onto it: the shape of him is whole
+	// pixels, 2 mm of him each, and laid by that alone the edge of his jaw
+	// is notched all along. Left where it is by any other edge of him - his
+	// hair's.)
+	const onto = (X: number, Y: number): [number, number] => {
+		let x = X;
+		let y = Y;
+		for (let k = 0; k < 3; k++) {
+			const dx = (at(soft, x + px, y) - at(soft, x - px, y)) / 2;
+			const dy = (at(soft, x, y + px) - at(soft, x, y - px)) / 2;
+			const g = dx * dx + dy * dy;
+			if (g < 0.01) {
+				return [X, Y];
+			}
+			const by = ((at(soft, x, y) - 0.5) / g) * px;
+			x -= dx * by;
+			y -= dy * by;
+			if (Math.hypot(x - X, y - Y) > px * ONTO) {
+				return [X, Y];
+			}
+		}
+		return [x, y];
 	};
 	// (Its rows closer together over the top of him, where he is all but flat -
 	// every row the same tall, his crown came to a point - and further apart
@@ -4510,6 +4628,7 @@ const mesh = (F: Field, cell: number, lod = 0): HeadMesh => {
 			x -= ix * d;
 			y -= iy * d;
 			d = 0;
+			[x, y] = onto(x, y);
 		}
 		// (Its color from a little way in from his edge - and the back of
 		// his head's, at his edge, from the same place.)
@@ -5391,7 +5510,7 @@ export const headMeshes = (
 			: undefined;
 	const cards =
 		scalp && kit && F.grow
-			? cardsBuild(scalp, kit, F.grow.id, F.grow.flip)
+			? cardsBuild(scalp, kit, F.grow.id, F.grow.flip, F.grow.under)
 			: undefined;
 	if (cards) {
 		reach = Math.max(reach, cards.reach);

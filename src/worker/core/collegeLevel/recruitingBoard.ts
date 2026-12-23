@@ -1,4 +1,9 @@
-import { classPoints, homeState, schoolTid } from "../../../common/college.ts";
+import {
+	classPoints,
+	homeState,
+	posGroup,
+	schoolTid,
+} from "../../../common/college.ts";
 import { getCollegeLine } from "./read.ts";
 
 import {
@@ -83,6 +88,7 @@ const PART_TEXT: Record<InterestPart, [string, string | undefined]> = {
 	effort: ["Likes how hard you've recruited him", undefined],
 	nil: ["Likes the NIL offer", undefined],
 	visit: ["Enjoyed his official visit", undefined],
+	knows: ["Knows you from your last school", undefined],
 	committed: ["Committed", undefined],
 };
 
@@ -455,6 +461,34 @@ export const recruitingBoard = async (onlyPid?: number, teamSid?: number) => {
 		}
 	}
 
+	// Who the coach has for next season, by where they play: the players due
+	// back and his commits. What the board's needs are read from.
+	const nextSeason = [];
+	if (school && ctx && onlyPid === undefined) {
+		const have: { p: Player; commit: boolean }[] = [];
+		for (const pid of ctx.returningPids ?? []) {
+			const p = await idb.cache.players.get(pid);
+			// (A transfer who's committed is in both.)
+			if (p && p.recruit?.committed !== userSid) {
+				have.push({ p, commit: false });
+			}
+		}
+		for (const p of recruitsRaw) {
+			if (p.recruit!.committed === userSid) {
+				have.push({ p, commit: true });
+			}
+		}
+		for (const { p, commit } of have) {
+			const pos = last(p.ratings).pos;
+			nextSeason.push({
+				pid: p.pid,
+				lastName: p.lastName,
+				group: posGroup(pos),
+				commit,
+			});
+		}
+	}
+
 	const schoolOut =
 		school && ctx
 			? {
@@ -479,6 +513,7 @@ export const recruitingBoard = async (onlyPid?: number, teamSid?: number) => {
 					auto: !!school.recruiting?.auto,
 					digest: (portal ? rs?.digest : school.recruiting?.digest) ?? [],
 					colors: school.colors,
+					nextSeason,
 				}
 			: undefined;
 

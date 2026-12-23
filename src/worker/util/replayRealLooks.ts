@@ -8,8 +8,8 @@ import {
 	keepingVersions,
 } from "../../common/courtVersions.ts";
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
-import { realGearFor } from "../../common/realGear.ts";
-import { realShoeFor } from "../../common/realShoes.ts";
+import { leagueGearFor } from "./realGear.ts";
+import { leagueShoeFor } from "./realShoes.ts";
 import { stockCourt } from "../../common/stockCourts.ts";
 import type { BannerSet } from "../../common/realBanners.ts";
 import type {
@@ -198,25 +198,23 @@ export const withRealLooks = async (
 	const players: ReplayLooks["players"] = { ...looks.players };
 	for (const [key, kept] of Object.entries(looks.players)) {
 		const p = await idb.merged.players.get(Number(key));
-		if (!p || (!p.realShoes && !p.realGear)) {
+		if (!p) {
 			continue;
 		}
+		// (Nothing listed for him: as the replay kept him.)
 		const next = { ...kept };
-		if (p.realShoes) {
-			const shoe = realShoeFor(p.realShoes, season);
-			if (shoe === undefined) {
-				delete next.realShoe;
-			} else {
-				next.realShoe = shoe;
-			}
+		const tid = p.stats.findLast((row) => row.season === season)?.tid ?? p.tid;
+		const shoe = leagueShoeFor(p, season, tid);
+		if (shoe !== undefined) {
+			next.realShoe = shoe;
+		} else if (p.realShoes) {
+			delete next.realShoe;
 		}
-		if (p.realGear) {
-			const gear = realGearFor(p.realGear, season);
-			if (gear === undefined) {
-				delete next.realGear;
-			} else {
-				next.realGear = gear;
-			}
+		const gear = leagueGearFor(p, season, tid);
+		if (gear !== undefined) {
+			next.realGear = gear;
+		} else if (p.realGear) {
+			delete next.realGear;
 		}
 		players[Number(key)] = next;
 	}

@@ -1,6 +1,13 @@
 import { svgs } from "facesjs";
 import { describe, expect, test } from "vitest";
-import { laidOn, MAN_MM, manOn, type ManOn, parseMan } from "./manHead.ts";
+import {
+	JAWS,
+	laidOn,
+	MAN_MM,
+	manOn,
+	type ManOn,
+	parseMan,
+} from "./manHead.ts";
 
 const readMan = async () => {
 	const fs = await import(/* @vite-ignore */ "node:fs" as string);
@@ -274,25 +281,78 @@ describe("every faces.js head measured as a man's is", () => {
 		expect(nape).toBeLessThan(90);
 	});
 
-	test("laid out with no folds in him: further out, further out on his drawing too", async () => {
-		const { man, o } = await measured(svgs.head.head1, 1);
-		const laid = laidOn(man, {
-			crown: o.crown,
-			chin: o.chin,
-			nose: 385,
-			mouth: 440,
-			half: o.half,
-		});
-		for (let v = o.crown + 5; v < o.chin; v += 9) {
-			expect(laid.y(v + 1)).toBeGreaterThan(laid.y(v));
-			for (let x = 0; x < 180; x += 3) {
-				expect(laid.x(x + 3, v)).toBeGreaterThan(laid.x(x, v));
-				expect(laid.x(-x, v)).toBeCloseTo(-laid.x(x, v), 6);
+	// (Alex, 12-23: "the chin caves in far too much rather than a human face".)
+	const jawOf = async (svg: string) => {
+		const { out, at } = await measured(svg, 0.5);
+		const cheeks = out(at(JAWS.cheek / 230));
+		return JAWS.mm.map((mm) => out(at(mm / 230)) / cheeks);
+	};
+	test.each(Object.entries(svgs.head))(
+		"%s's jaw and chin as wide as a man's",
+		async (_, svg) => {
+			const jaw = await jawOf(svg);
+			for (const [i, mm] of JAWS.mm.entries()) {
+				if (mm >= 170 && mm <= 225) {
+					// (No narrower than that; drawn square, squarer.)
+					const off = (jaw[i]! - JAWS.men[i]!) / JAWS.by[i]!;
+					expect(off).toBeGreaterThan(-JAWS.most[0]);
+					expect(off).toBeLessThan(JAWS.most[1]);
+				}
 			}
-			// (The middle of his face - his eyes, his nose - as drawn.)
-			if (v > 170 && v < 420) {
-				expect(laid.x(30, v)).toBe(30);
+		},
+	);
+
+	test("jaws of their own: one man's wider than another's, as drawn", async () => {
+		const i = JAWS.mm.indexOf(205);
+		const wide = (await jawOf(svgs.head.head17))[i]!;
+		const usual = (await jawOf(svgs.head.head9))[i]!;
+		const narrow = (await jawOf(svgs.head.head2))[i]!;
+		expect(wide).toBeGreaterThan(usual + 0.03);
+		expect(usual).toBeGreaterThan(narrow + 0.02);
+	});
+
+	test("the usual drawn head is what JAWS has it", () => {
+		const men = Object.entries(svgs.head)
+			.filter(([id]) => !id.startsWith("female"))
+			.map(([, svg]) => outlineOf(svg));
+		for (const [i, mm] of JAWS.mm.entries()) {
+			if (mm > 225) {
+				continue;
 			}
+			let sum = 0;
+			for (const o of men) {
+				let far = 0;
+				for (let v = o.crown; v < o.chin; v += 2) {
+					far = Math.max(far, o.half(v));
+				}
+				sum += o.half(o.crown + (mm / 230) * (o.chin - o.crown)) / far;
+			}
+			expect(sum / men.length).toBeCloseTo(JAWS.drawn[i]!, 1.7);
 		}
 	});
+
+	test.each(Object.entries(svgs.head))(
+		"%s laid out with no folds in him: further out, further out on his drawing too",
+		async (_, svg) => {
+			const { man, o } = await measured(svg, 1);
+			const laid = laidOn(man, {
+				crown: o.crown,
+				chin: o.chin,
+				nose: 385,
+				mouth: 440,
+				half: o.half,
+			});
+			for (let v = o.crown + 5; v < o.chin; v += 7) {
+				expect(laid.y(v + 1)).toBeGreaterThan(laid.y(v));
+				for (let x = 0; x < 180; x += 3) {
+					expect(laid.x(x + 3, v)).toBeGreaterThan(laid.x(x, v));
+					expect(laid.x(-x, v)).toBeCloseTo(-laid.x(x, v), 6);
+				}
+				// (The middle of his face - his eyes, his nose - as drawn.)
+				if (v > 170 && v < 420) {
+					expect(laid.x(30, v)).toBe(30);
+				}
+			}
+		},
+	);
 });

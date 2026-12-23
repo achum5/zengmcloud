@@ -1,4 +1,5 @@
 import type { CutShape } from "./hairMass.ts";
+import type { Strap } from "./headStrap.ts";
 
 // HIS HAIR, REAL HAIR GROWN OUT OF HIS HEAD (a drawn head's - see
 // headGeo.ts CARTOON), as his beard is (see beard3d.ts): not painted on
@@ -49,6 +50,8 @@ export type HairCut = {
 	rows?: number;
 	// How far down over his ear it comes (a big cut, over the top of it).
 	over?: number;
+	// Faded, from so much further down him than most fades (see SIDE).
+	low?: number;
 	// Its front edge where it is cut (a fringe), not where it grows: few
 	// hairs past it.
 	ends?: boolean;
@@ -92,6 +95,7 @@ export const CUTS: Record<string, HairCut> = {
 		lie: 0.05,
 	}),
 	blowoutFade: C("curly blowout, faded sides", 14, {
+		low: 45,
 		shape: "round",
 		coil: 1,
 		clump: 2.2,
@@ -304,6 +308,8 @@ export type HeadGrown = {
 	color: readonly [number, number, number];
 	coil: number;
 	fade: boolean;
+	// (So much further down than most: see HairCut `low`.)
+	low?: number;
 	crown: boolean;
 	strip: boolean;
 	long: boolean;
@@ -315,6 +321,8 @@ export type HeadGrown = {
 	thin: boolean;
 	// Drawn mirrored (see faces.js hair.flip).
 	flip: boolean;
+	// Strapped down (see headWear.ts).
+	under?: Strap[];
 };
 
 // HOW A CUT GROWS ROUND THE SIDES AND BACK OF HIS HEAD (faces.js units, as
@@ -338,7 +346,7 @@ export const SIDE = {
 	brow: { y: -118, from: 45, to: 70 },
 	nape: { y: 150, back: 38 },
 	soft: [14, 4],
-	fade: { top: -55, least: 0.08, edgeMost: -40, nape: 45 },
+	fade: { top: -122, least: 0.02, side: -40, nape: 45, round: [85, 150] },
 	crown: { front: -95, back: -45, from: 70, to: 140, soft: 10 },
 	strip: { half: 26, soft: 26, least: 0.4 },
 } as const;
@@ -362,7 +370,7 @@ export const grownSide = (
 	x: number,
 	y: number,
 	z: number,
-	g: Pick<HeadGrown, "fade" | "crown" | "strip" | "long" | "tied">,
+	g: Pick<HeadGrown, "fade" | "low" | "crown" | "strip" | "long" | "tied">,
 	ear: GrownEar,
 ) => {
 	const top = ear.top - SIDE.overEar + ear.over;
@@ -398,8 +406,12 @@ export const grownSide = (
 			SIDE.fade.least,
 			sm(
 				SIDE.fade.top,
-				Math.min(Math.max(low, SIDE.fade.edgeMost), SIDE.fade.nape),
-				y,
+				mixN(
+					SIDE.fade.side,
+					SIDE.fade.nape,
+					sm(SIDE.fade.round[0], SIDE.fade.round[1], a),
+				),
+				y - (g.low ?? 0),
 			),
 		);
 	}
@@ -531,6 +543,7 @@ export const grownOf = (
 		color,
 		coil: cut.coil ?? (dark && !cut.hang && cut.len <= COILS_UNDER ? 1 : 0),
 		fade: !!style.fade,
+		...(style.fade && cut.low && { low: cut.low }),
 		crown: !!style.crown,
 		strip: !!style.strip,
 		long: !!style.long,

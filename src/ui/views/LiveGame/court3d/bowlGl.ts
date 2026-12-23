@@ -20,6 +20,8 @@ import {
 	type BowlMaterial,
 	bowlMatrix,
 	LIGHT_URL,
+	ceilingOver,
+	overCeiling,
 } from "./bowlData.ts";
 import { boxInSight } from "./bowlChunks.ts";
 import {
@@ -1054,6 +1056,8 @@ type Built = {
 	seatParts: SeatParts;
 	// The lightmap, once it is in (see lightOf).
 	light?: WebGLTexture;
+	// How low its ceiling comes over the floor (see bowlData.ts ceilingOver).
+	ceiling: number;
 };
 // AND A GAME'S OWN IN IT: its crowd, what is on its boards.
 type Card = {
@@ -1590,6 +1594,7 @@ const builtOf = (w: Works, bowl: Bowl): Built => {
 		seatLBuf,
 		bufs,
 		seatParts: parts,
+		ceiling: ceilingOver(bowl),
 	};
 	return w.built.put(gl, bowl, built, () => {
 		gl.deleteVertexArray(shellVao);
@@ -2553,11 +2558,13 @@ export const nearShown = (cam: Camera, bowl: Bowl) =>
 // indices, of the fans in its seats, of the seats (each run of them with the
 // sides of a seat that show there: see bowlSeats.ts, on a picture `W` across)
 // - the pieces of it in sight, the near side's left out if `away` (see
-// nearShown).
+// nearShown), a low roof if the camera is `over` it (see bowlData.ts
+// overCeiling).
 const runsOf = (
 	bowl: Bowl,
 	m: Float32Array,
 	away: boolean,
+	over: boolean,
 	parts: SeatParts,
 	cam: Camera,
 	W: number,
@@ -2576,8 +2583,11 @@ const runsOf = (
 			runs.push(at, n);
 		}
 	};
+	const under = cam.pos.z < bowl.anchors.catwalk;
 	for (const ch of bowl.chunks) {
-		if ((away && ch.near) || !boxInSight(m, ch.box)) {
+		// (A low roof is over a camera under it, in nobody's way.)
+		const out = ch.roof ? over || (away && ch.near && !under) : away && ch.near;
+		if (out || !boxInSight(m, ch.box)) {
 			continue;
 		}
 		add(tris, ...ch.tri);
@@ -2917,7 +2927,16 @@ const paint = (
 	// (And of that, only the pieces of it in sight - see bowlChunks.ts: so
 	// many runs of them, of its triangles, of its fans, of its seats - and how
 	// much of each seat, see bowlSeats.ts.)
-	const { tris, fans, seats } = runsOf(bowl, m, away, built.seatParts, cam, W);
+	const over = overCeiling(cam.pos.z, built.ceiling);
+	const { tris, fans, seats } = runsOf(
+		bowl,
+		m,
+		away,
+		over,
+		built.seatParts,
+		cam,
+		W,
+	);
 
 	const wide = bowl.index instanceof Uint32Array;
 	const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
@@ -2958,10 +2977,20 @@ const paint = (
 	c.coming =
 		(!!c.bowl.lm && !light) ||
 		(!!bake && !baked && !!works.fanBake && !!works.bakeVao && !c.bakeFails);
+	// (From over a low building's ceiling, down through it: its faces turned
+	// the other way not drawn.)
+	if (over) {
+		gl.enable(gl.CULL_FACE);
+		// (Wound the other way round: y goes toward the camera.)
+		gl.cullFace(gl.FRONT);
+	}
 	for (let i = 0; i < tris.length; i += 2) {
 		shellDrawn(gl, tris[i + 1]!, type, tris[i]! * (wide ? 4 : 2));
 	}
 	shellDraws.draw(gl, type);
+	if (over) {
+		gl.disable(gl.CULL_FACE);
+	}
 
 	// The pictures laid in it: the score on the ribbon.
 	gl.useProgram(works.card.p);

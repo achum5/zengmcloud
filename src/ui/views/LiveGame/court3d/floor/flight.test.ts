@@ -75,6 +75,7 @@ test("a shooter comes on from where he is, up through his spot, one way in the a
 			p0,
 			v0,
 			0.8,
+			8,
 		)!;
 		// (From where he is, on to his spot as he lets it go.)
 		const a = way(R - 1199);
@@ -94,4 +95,42 @@ test("a shooter comes on from where he is, up through his spot, one way in the a
 		assert.closeTo(mid.x, (up.x + down.x) / 2, 1e-6);
 		assert.closeTo(mid.y, (up.y + down.y) / 2, 1e-6);
 	}
+});
+
+// The engine had put him on the run he has late, from far off where it goes
+// by 1.2 s before the shot: over to it from there he went at 32-45 ft/s.
+test("on his way to his shot he goes no quicker than a man runs", () => {
+	const R = 10_000;
+	let ways = 0;
+	for (let hisRun = 0; hisRun < 600; hisRun += 7) {
+		for (const [x, y] of [
+			[34, 15],
+			[42, 24],
+			[12, 40],
+		] as const) {
+			const far = Math.hypot(x - 30, y - 12);
+			const way = wayInto(
+				{ team: 0, shooter: 7, hisRun },
+				{ x: 30, y: 12 },
+				R,
+				R - 150,
+				R + 350,
+				R - 1200,
+				{ x, y },
+				{ x: ((30 - x) * 10) / far, y: ((12 - y) * 10) / far },
+				0.8,
+				18,
+			);
+			if (!way) {
+				continue;
+			}
+			ways += 1;
+			for (let t = R - 1200; t < R - 150; t += 50) {
+				const a = way(t);
+				const b = way(t + 50);
+				assert.isAtMost(Math.hypot(b.x - a.x, b.y - a.y), 20 * 0.05 + 1e-9);
+			}
+		}
+	}
+	assert.isAbove(ways, 50);
 });

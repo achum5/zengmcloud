@@ -39,6 +39,7 @@ import {
 	IN_HAND,
 	type InHand,
 	LIES_LOW,
+	palmDown,
 	STROKE,
 } from "./bounce.ts";
 import { armMoved } from "./contact.ts";
@@ -15839,24 +15840,43 @@ export const ANIMS = {
 				camera: 1,
 			}),
 	},
-	// Talking into a microphone held up at his chin, the other hand making
-	// the point.
+	// Talking into a microphone held up at his chin, his weight easy from
+	// leg to leg, the other hand coming up to make a point and back down.
 	mic: {
 		kind: "loop",
+		n: 6,
+		fps: 1.5,
+		pose: (i) => ({
+			...EASY_SWAY[[0, 1, 2, 3, 2, 1][i]!]!,
+			shN: 34,
+			elN: 104,
+			abN: -14,
+			wrN: 30,
+			shF: [10, 26, 18, 32, 14, 9][i]!,
+			elF: [24, 64, 46, 74, 34, 20][i]!,
+			abF: [9, 11, 9, 13, 9, 9][i]!,
+			lean: 3,
+			nod: [0, 3, -2, 2, 0, -1][i]!,
+		}),
+	},
+	// Listening to whoever he is on the air with, his microphone down in
+	// front of his chest, nodding along.
+	micLow: {
+		kind: "loop",
 		n: 4,
-		fps: 1.8,
-		pose: (i) =>
-			pose({
-				shN: 34,
-				elN: 104,
-				abN: -14,
-				wrN: 30,
-				shF: [10, 26, 16, 32][i]!,
-				elF: [24, 58, 36, 70][i]!,
-				abF: 6,
-				lean: 3,
-				wide: 0.25,
-			}),
+		fps: 0.9,
+		pose: (i) => ({
+			...EASY_SWAY[i]!,
+			shN: [16, 18, 16, 14][i]!,
+			elN: [92, 94, 92, 90][i]!,
+			abN: -10,
+			wrN: 18,
+			shF: [7, 9, 6, 8][i]!,
+			elF: [16, 20, 14, 18][i]!,
+			abF: 9,
+			lean: 2,
+			nod: [0, 5, 1, 4][i]!,
+		}),
 	},
 	// ---- ON THE BENCH (see benchLife.ts and the ways of sitting above) ----
 	// Watching, each his own way.
@@ -23446,6 +23466,31 @@ export const dribbleOver = (
 	return x.dribbleFrom && x.dribbleBy && x.dribbleBy !== "front"
 		? moveOver(on, x.dribbleBy, x.dribbleFrom, x.dribble)
 		: on;
+};
+
+// HIS ARMS AS A HANDLER ON FILM HAD HIS (`q`: see moves/handler.ts), his hand on
+// the ball: laid over it as it lies through a bounce, whatever his arm does -
+// and taking it across, the one off it and the other onto it.
+export const handled = (
+	q: Pose,
+	x: Parameters<typeof dribbleOver>[1],
+): Pose => {
+	const ph = x.dribble ?? 0;
+	const inHand = x.inHand ?? IN_HAND;
+	const lies = handLies(ph, inHand);
+	const out = { ...q };
+	const palm = (side: "N" | "F", w: number) => {
+		const on = lies - q[`sh${side}`] - q[`el${side}`];
+		out[`wr${side}`] += (on - out[`wr${side}`]) * w;
+	};
+	const from = x.dribbleFrom;
+	if (from) {
+		palm(from === "R" ? "N" : "F", palmDown(ph, inHand, true));
+		palm(from === "R" ? "F" : "N", palmDown(ph, inHand, false));
+		return out;
+	}
+	palm(x.dribbleHand === "L" ? "F" : "N", 1);
+	return out;
 };
 
 // His hands up for a pass on its way to him, `target` of the way (0 to 1),

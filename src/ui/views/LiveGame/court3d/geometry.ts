@@ -57,6 +57,25 @@ export const endX = (end: Side): number =>
 // The rim a display team attacks, and which way along x that is.
 export const rimX = (t: Side): number => endX(attacks(t));
 export const attackDir = (t: Side): 1 | -1 => (attacks(t) === 1 ? 1 : -1);
+// THE RIM A TEAM ATTACKS AT A MOMENT OF A GAME, from the game itself. What is
+// worked out about a man at a moment - which way he faces with the ball - is
+// kept for the frames that show it, and is worked out as often as not between
+// frames, ahead of them (see evaluate.ts nextStepAhead, scene.ts cutAhead),
+// where nobody has the baskets switched: going by `attacks` there, all
+// through the second half he was turned to the hoop he defends, and stood
+// dribbling with his back to the play till that ran out. So nothing kept by
+// the moment goes by `attacks`. (Only while a part is still being laid out,
+// not told yet when they switched, does it go by them as they are set.)
+export const rimXAt = (
+	tl: { switchedFrom?: number },
+	t: Side,
+	at: number,
+): number =>
+	endX(
+		(tl.switchedFrom === undefined ? switched : switchedAt(tl, at))
+			? other(t)
+			: t,
+	);
 // How far from the baseline he is, at the end team t attacks.
 export const depthOf = (t: Side, p: Pt): number =>
 	attacks(t) === 0 ? p.x : COURT_W - p.x;
@@ -357,6 +376,10 @@ const ftOffense = (m: CourtMarks): [number, number][] => [
 // wants them (ms) - they run there (see crew.ts) - for whatever waits on
 // one: the ball handed to the shooter at the line.
 export const OFFICIALS_SETTLE = 4000;
+// And from a foul's whistle till all three are where they belong for the
+// free throws, the one who called it done telling the table (ms; see
+// forTheLine in officialsPlan.ts): the shooter is not given the ball before.
+export const CREW_AT_LINE = 7600;
 
 // The official who hands the shooter the ball - the lead, under the basket
 // - stands in the lane just in front of the rim, and holds it out toward

@@ -45,6 +45,9 @@ export type KneeStyle = (typeof KNEE_STYLES)[number];
 export type GearSide = "R" | "L" | "RL";
 export const GEAR_SIDES: readonly GearSide[] = ["R", "L", "RL"];
 
+export const MASK_KINDS = ["clear", "black"] as const;
+export type MaskKind = (typeof MASK_KINDS)[number];
+
 export type PlayerGear = {
 	// A sleeve on his shooting arm (whichever hand he shoots with), the other
 	// arm, or both: wrist to biceps, wrist to elbow, or elbow to shoulder.
@@ -86,9 +89,9 @@ export type PlayerGear = {
 	// said, his own; no color: white.)
 	tape?: { hands: GearSide; fingers?: number; color?: GearColor } | null;
 	ankle?: { legs: GearSide; color?: GearColor } | null;
-	// A clear mask over his nose, goggles (false: none, whatever he has
-	// hurt).
-	mask?: boolean;
+	// A mask over his nose, clear or black (true: whichever is his own),
+	// goggles (false: none, whatever he has hurt).
+	mask?: boolean | MaskKind;
 	goggles?: boolean;
 	// How long his shorts are, whatever the season's (see SHORTS_LENGTHS).
 	shorts?: ShortsLength;
@@ -96,6 +99,10 @@ export type PlayerGear = {
 	// man in ten a left-hander (see court3d lefty.ts). Not a piece he wears,
 	// but kept with them: picked in the same place, kept the same ways.
 	hand?: Hand;
+	// The makers' and the league's marks on his gear, as they were that season:
+	// a sheet of them (a link: see court3d/gearMarks.ts). Real Team Info's,
+	// never picked.
+	marks?: string;
 };
 
 export const HANDS = ["R", "L"] as const;
@@ -168,6 +175,7 @@ const colorOf = (raw: unknown): GearColor | undefined => {
 
 // (A picture: a link, or one kept in the league.)
 const ART = /^(?:https?:\/\/\S{1,2000}|pic:[\w-]{1,100})$/;
+const LINK = /^https?:\/\/\S{1,2000}$/;
 
 const sideOf = (raw: unknown): GearSide | undefined =>
 	GEAR_SIDES.includes(raw as GearSide) ? (raw as GearSide) : undefined;
@@ -283,10 +291,17 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 	if ((HANDS as readonly unknown[]).includes(raw.hand)) {
 		out.hand = raw.hand as Hand;
 	}
-	for (const key of ["mask", "goggles"] as const) {
-		if (typeof raw[key] === "boolean") {
-			out[key] = raw[key];
-		}
+	if (typeof raw.marks === "string" && LINK.test(raw.marks)) {
+		out.marks = raw.marks;
+	}
+	if (typeof raw.goggles === "boolean") {
+		out.goggles = raw.goggles;
+	}
+	if (
+		typeof raw.mask === "boolean" ||
+		(MASK_KINDS as readonly unknown[]).includes(raw.mask)
+	) {
+		out.mask = raw.mask as boolean | MaskKind;
 	}
 
 	for (const key of ["tights", "knee", "calf", "ankle"] as const) {

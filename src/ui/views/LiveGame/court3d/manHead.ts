@@ -204,16 +204,46 @@ const through = (xs: readonly number[], ys: readonly number[]) => {
 // ape's, on a head with a back and sides to it. So his drawing itself is
 // laid out as a man is before anything is made from it: so much of the way
 // from where his mouth is drawn to where a man's is, between the foot of his
-// nose and his chin; and so much of the way from his outline to a man's as
-// wide as he is all told - over his ears, along his jaw, at his chin.
+// nose and his chin; so much of the way from his outline to a man's as wide
+// as he is all told, over his ears; and his jaw and his chin a man's (JAWS).
 const AS_A_MAN = {
 	mouth: 0.85,
 	skull: 0.55,
-	jaw: 0.4,
-	chin: 0.2,
 	// (Across him: none of it nearer his middle than so much of the way.)
 	from: 0.3,
 };
+// HIS JAW AND HIS CHIN, how wide from in front, of how wide his face is over
+// his cheekbones: `men` as men's are, `by` how much one man's differs from
+// the next's (356 NBA players' own pictures, measured 12-23 - their faces
+// 144 mm across, their jaws 131 at the mouth: what calipers find on men);
+// `drawn` the same of the heads faces.js draws. Its heads run in a
+// straight line from cheek to a chin half as wide as a man's, all the more
+// once the mouth is up where a man's is: laid on him as drawn, his jaw caved
+// in (Alex, 12-23). So his drawing says how he differs from the usual man,
+// not how wide a jaw is: at each height as much wider or narrower than the
+// usual drawing as he is, so much (`as`) wider or narrower than the usual
+// man - less and less the nearer the widest and narrowest of men (`most`:
+// so many times what one differs by, in and out).
+export const JAWS = {
+	mm: [145, 157, 170, 182, 190, 200, 205, 210, 215, 220, 225, 230],
+	men: [
+		0.99, 0.976, 0.948, 0.905, 0.861, 0.783, 0.728, 0.66, 0.579, 0.482, 0.354,
+		0.13,
+	],
+	by: [
+		0.008, 0.014, 0.021, 0.026, 0.032, 0.04, 0.043, 0.045, 0.043, 0.038, 0.028,
+		0.014,
+	],
+	drawn: [
+		0.969, 0.948, 0.916, 0.872, 0.827, 0.723, 0.654, 0.571, 0.476, 0.375, 0.27,
+		0.12,
+	],
+	as: 1.1,
+	most: [2.2, 3.2],
+	// (His cheekbones; from his own outline over to this under them.)
+	cheek: 122,
+	under: [120, 160],
+} as const;
 export type Laid = {
 	// Where on his drawing what is at (across from his middle, down) of him
 	// is.
@@ -255,24 +285,35 @@ export const laidOn = (
 		its += edge(v);
 	}
 	const wide = its > 0 ? his / its : 1;
-	const share = through(
-		[0, M.nose - 10, M.mouth, 215, M.chin],
-		[
-			AS_A_MAN.skull,
-			AS_A_MAN.skull,
-			AS_A_MAN.jaw,
-			AS_A_MAN.chin,
-			AS_A_MAN.chin,
-		],
-	);
+	const down = (v: number) => crown + (v / M.chin) * (chin - crown);
+	// (His jaw and his chin among those faces.js draws, and so among men's:
+	// height by height - a square jaw's corners, a point of a chin.)
+	const drawn = through(JAWS.mm, JAWS.drawn);
+	const men = through(JAWS.mm, JAWS.men);
+	const by = through(JAWS.mm, JAWS.by);
+	const cheeks = Math.max(1, half(down(JAWS.cheek)));
+	const jaw = (v: number) => {
+		const k = by(v);
+		const z = (JAWS.as * (half(down(v)) / cheeks - drawn(v))) / k;
+		const most = z < 0 ? JAWS.most[0] : JAWS.most[1];
+		return men(v) + k * most * Math.tanh(z / most);
+	};
 	// (Row by row, once: his outline as drawn, and as laid.)
 	const n = Math.max(1, Math.ceil(chin - crown));
 	const from = new Float32Array(n + 1);
 	const to = new Float32Array(n + 1);
+	const skull = (v: number) => {
+		const h = Math.max(1, half(y(v)));
+		return h + (edge(v) * wide - h) * AS_A_MAN.skull;
+	};
+	const cheekbones = skull(down(JAWS.cheek));
 	for (let i = 0; i <= n; i++) {
 		const v = crown + i;
+		const at = mm(v);
 		from[i] = Math.max(1, half(y(v)));
-		to[i] = from[i]! + (edge(v) * wide - from[i]!) * share(mm(v));
+		const low = smooth((at - JAWS.under[0]) / (JAWS.under[1] - JAWS.under[0]));
+		const over = low < 1 ? skull(v) : 0;
+		to[i] = low > 0 ? over + (cheekbones * jaw(at) - over) * low : over;
 	}
 	const row = (f: Float32Array, v: number) => {
 		const r = Math.min(n, Math.max(0, v - crown));
@@ -284,16 +325,28 @@ export const laidOn = (
 			const a = Math.abs(x);
 			const h0 = row(from, v);
 			const h1 = row(to, v);
-			const u = a / h1;
-			if (u <= AS_A_MAN.from) {
+			// (As drawn near his middle; from there to his edge smoothly, never
+			// folding back - Fritsch and Carlson's again - however much wider
+			// he is than drawn.)
+			const f = Math.min(AS_A_MAN.from, (0.5 * h0) / h1) * h1;
+			if (a <= f) {
 				return x;
 			}
-			return u >= 1
-				? Math.sign(x) * (a - h1 + h0)
-				: x *
-						(1 +
-							(h0 / h1 - 1) *
-								smooth((u - AS_A_MAN.from) / (1 - AS_A_MAN.from)));
+			if (a >= h1) {
+				return Math.sign(x) * (a - h1 + h0);
+			}
+			const l = h1 - f;
+			const t = (a - f) / l;
+			const m = Math.min(1, (2 * (h0 - f)) / l) * l;
+			const t2 = t * t;
+			const t3 = t2 * t;
+			return (
+				Math.sign(x) *
+				((2 * t3 - 3 * t2 + 1) * f +
+					(t3 - 2 * t2 + t) * m +
+					(3 * t2 - 2 * t3) * h0 +
+					(t3 - t2) * m)
+			);
 		},
 		y,
 		out: (v) => row(to, v) - row(from, v),

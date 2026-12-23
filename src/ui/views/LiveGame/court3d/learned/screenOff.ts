@@ -11,14 +11,16 @@
 // the second before: 0.14 of the most at 16 ft, 0.29 at 19, 0.5 at 21, 0.79 at
 // 23. And those are all of them. Of ours inside 18 ft nobody plans 3 or 4 in
 // 100 trips, a mate by the rim as the ball comes in on him, as many as NBA men
-// had in all: so next to none planned is left on there.
+// had in all: so next to none planned is left on there. The same at 19 ft,
+// fewer now at 21 and 23: those that just happen come on top (inside 19 ft
+// 13 per 100 trips, NBA 5).
 import { between } from "./screenUse.ts";
 
 // (By where he will be as it is set, going in as he is: so many tenths on.)
 export const SCREEN_OFF_SEE = 8;
 const OUT_FT = [7, 16, 19, 21, 23, 25];
 // (In 100 of those a second at each, over the 17 farther out.)
-const RATE = [0.01, 0.03, 0.3, 0.65, 0.95, 1];
+const RATE = [0.01, 0.015, 0.12, 0.5, 0.9, 1];
 export const screenRate = (ft: number): number => {
 	const [i, a] = between(OUT_FT, ft);
 	return a > 0 ? RATE[i]! * (1 - a) + RATE[i + 1]! * a : RATE[i]!;

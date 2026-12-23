@@ -43,9 +43,10 @@ import {
 	EMBRACES,
 	evalStep,
 	feelsAt,
+	handDribbles,
 	holdOf,
 	holdOnto,
-	inOneFrame,
+	inOnePicture,
 	type PlayerState,
 	poseOf,
 	ROOM_STEP,
@@ -141,14 +142,9 @@ const keptShare = (
 	body: Body,
 	ball: Pt3 | undefined,
 ): number => {
-	if (
-		p.dribble !== undefined &&
-		(p.dribbleHand === hand || p.dribbleFrom === hand)
-	) {
-		return 0;
-	}
-	if (!p.holding && p.grip === undefined) {
-		return 1;
+	const on = handDribbles(p, hand);
+	if (on === 1 || (!p.holding && p.grip === undefined)) {
+		return 1 - on;
 	}
 	return offBall(end, ball ?? bodyPoint(p, holdOf(p, body, poseOf(p)).ball));
 };
@@ -944,16 +940,13 @@ export const handsOffAhead = (
 				spots.some((q) => q !== p && Math.hypot(q.x - p.x, q.y - p.y) < NEAR),
 			)
 			.map((p) => () => {
-				inOneFrame(() => evalStep(tl, p.pid, h));
+				inOnePicture(() => evalStep(tl, p.pid, h));
 			}),
 		() => {
-			inOneFrame(() => backsAtStep(tl, h, bodyFor));
+			inOnePicture(() => backsAtStep(tl, h, bodyFor));
 		},
 	];
 };
-// (The step a frame at `t` wants worked out next: the last of those the
-// frames up to the next step read - see curveOf.)
-export const handsOffNext = (t: number): number => stepOf(t) + 7 * ROOM_STEP;
 // (Each man's means for a step - see stepMeans: kept, worked out once a
 // step; none, nobody near him all through it.)
 const backCurves = new WeakMap<
@@ -984,6 +977,27 @@ const curveOf = (
 	const out = m.some((x) => x !== 0) ? m : null;
 	keepIn(mine, g, out, STEPS_KEPT);
 	return out;
+};
+// WHAT THE FRAMES OF THE NEXT STEP READ, for these men, a frame at `t` having
+// all of its own: the last of the steps they read worked out (see
+// handsOffAhead), then each man's means for them.
+export const handsOffNext = (
+	tl: CourtTimeline,
+	pids: readonly number[],
+	t: number,
+	bodyFor: (pid: number) => Body,
+): (() => void)[] => {
+	const g = stepOf(t) + ROOM_STEP;
+	return [
+		...handsOffAhead(tl, g + 6 * ROOM_STEP, bodyFor),
+		() => {
+			inOnePicture(() => {
+				for (const pid of pids) {
+					curveOf(tl, pid, g, bodyFor);
+				}
+			});
+		},
+	];
 };
 
 // For a moment: each man's hands kept off the rest (`handsOff` on his
