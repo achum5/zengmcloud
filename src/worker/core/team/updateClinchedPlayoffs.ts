@@ -28,12 +28,14 @@ const getClinchedPlayoffs = async (
 	teamSeasons: TeamSeasonRecord[],
 	teamStats: Map<number, TeamStatsRecord>,
 	gamesLeft?: Map<number, number>,
+	// A past season's settings (undefined: as they are now).
+	ofSeason?: number,
 ) => {
-	if (g.get("numGamesPlayoffSeries").length === 0) {
+	if (g.get("numGamesPlayoffSeries", ofSeason ?? "current").length === 0) {
 		return teamSeasons.map(() => undefined);
 	}
 
-	const usePts = g.get("pointsFormula", "current") !== "";
+	const usePts = g.get("pointsFormula", ofSeason ?? "current") !== "";
 
 	const gamesLeftByTid = gamesLeft ?? (await getGamesLeftSchedule());
 	const getGamesLeft = (tid: number) => gamesLeftByTid.get(tid) ?? 0;
@@ -58,6 +60,7 @@ const getClinchedPlayoffs = async (
 				// 0.1 extra is to simulate team losing all tie breakers
 				lost: applyGamesLeft && t2.tid === t.tid ? gamesLeft + 0.1 : 0,
 				usePts,
+				season: ofSeason,
 			});
 		});
 
@@ -69,6 +72,7 @@ const getClinchedPlayoffs = async (
 		let clinchedPlayoffs: ClinchedPlayoffs;
 
 		const result = await genPlayoffSeriesFromTeams(worstCases, {
+			season: ofSeason,
 			skipTiebreakers,
 		});
 
@@ -105,10 +109,12 @@ const getClinchedPlayoffs = async (
 					won: applyGamesLeft && t2.tid === t.tid ? gamesLeft + 0.1 : 0,
 					lost: applyGamesLeft && t2.tid !== t.tid ? gamesLeft : 0,
 					usePts,
+					season: ofSeason,
 				});
 			});
 
 			const result = await genPlayoffSeriesFromTeams(bestCases, {
+				season: ofSeason,
 				skipTiebreakers,
 			});
 			if (
@@ -125,36 +131,20 @@ const getClinchedPlayoffs = async (
 	return output;
 };
 
-// The marks as they stood going into regular season games still being played
-// live (see liveGameGate.ts): from the records shown (a page's, those games
-// taken out), those games still to play. Undefined to keep the marks as they
-// are.
-export const getClinchedPlayoffsBeforeLive = async (
-	teams: {
-		tid: number;
-		seasonAttrs: Omit<TeamSeasonRecord, "tid">;
-		// Per game, as pages show them.
-		stats?: Partial<TeamStatsRecord>;
-	}[],
-	liveGames: Iterable<Pick<Game, "playoffs" | "teams">>,
+// A page's teams: their records as shown, and points per game.
+type ShownTeam = {
+	tid: number;
+	seasonAttrs: Omit<TeamSeasonRecord, "tid">;
+	stats?: Partial<TeamStatsRecord>;
+};
+
+// The marks for records as a page shows them, with these games still to play.
+// Undefined where they can't be worked out.
+export const getClinchedPlayoffsShown = async (
+	teams: ShownTeam[],
+	gamesLeft: Map<number, number>,
+	season?: number,
 ): Promise<ClinchedPlayoffs[] | undefined> => {
-	const gamesLeft =
-		g.get("phase") < PHASE.PLAYOFFS
-			? await getGamesLeftSchedule()
-			: new Map<number, number>();
-	let live = false;
-	for (const game of liveGames) {
-		if (game.playoffs) {
-			continue;
-		}
-		live = true;
-		for (const { tid } of game.teams) {
-			gamesLeft.set(tid, (gamesLeft.get(tid) ?? 0) + 1);
-		}
-	}
-	if (!live) {
-		return;
-	}
 	if (g.get("college")) {
 		return teams.map(() => undefined);
 	}
@@ -173,6 +163,7 @@ export const getClinchedPlayoffsBeforeLive = async (
 			teams.map((t) => ({ ...t.seasonAttrs, tid: t.tid })),
 			teamStats,
 			gamesLeft,
+			season,
 		);
 	} catch (error) {
 		if (error instanceof InvalidPlayoffSettingsError) {
@@ -180,6 +171,31 @@ export const getClinchedPlayoffsBeforeLive = async (
 		}
 		throw error;
 	}
+};
+
+// The marks as they stood going into regular season games still being played
+// live (see liveGameGate.ts): from the records shown (a page's, those games
+// taken out), those games still to play. Undefined to keep the marks as they
+// are.
+export const getClinchedPlayoffsBeforeLive = async (
+	teams: ShownTeam[],
+	liveGames: Iterable<Pick<Game, "playoffs" | "teams">>,
+): Promise<ClinchedPlayoffs[] | undefined> => {
+	const gamesLeft =
+		g.get("phase") < PHASE.PLAYOFFS
+			? await getGamesLeftSchedule()
+			: new Map<number, number>();
+	let live = false;
+	for (const game of liveGames) {
+		if (game.playoffs) {
+			continue;
+		}
+		live = true;
+		for (const { tid } of game.teams) {
+			gamesLeft.set(tid, (gamesLeft.get(tid) ?? 0) + 1);
+		}
+	}
+	return live ? await getClinchedPlayoffsShown(teams, gamesLeft) : undefined;
 };
 
 // We already know the playoff matchups, so just use those to derive the final clinched playoffs status. Much faster this way than running getClinchedPlayoffs with tiebreakers!

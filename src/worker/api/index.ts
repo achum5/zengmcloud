@@ -1,4 +1,5 @@
 import { gameStoryOf } from "../views/dailyScheduleHub.ts";
+import { standingsThrough } from "../util/standingsThrough.ts";
 import { gamesLikeliestWatched } from "../util/courtGamesAhead.ts";
 import { clockGamesWritten, liveClockGame } from "../util/clockGames.ts";
 import { replayBuilding, replayTeamBugs } from "../util/replayRealLooks.ts";
@@ -9335,6 +9336,7 @@ const api = {
 		fixCollegeStars: whileWorkerBusy(fixCollegeStars),
 		collegeClassesNeedFit,
 		fitCollegeClasses: whileWorkerBusy(fitCollegeClasses),
+		standingsThrough,
 		addTeam,
 		advancedPlayerSearch,
 		allStarDraftAll,
