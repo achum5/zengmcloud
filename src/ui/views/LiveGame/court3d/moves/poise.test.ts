@@ -66,6 +66,7 @@ test("stood easy his weight is on one leg, set it is between them", () => {
 });
 
 test("waiting only while he is going nowhere", () => {
-	assert.strictEqual(waiting(0), 1);
-	assert.strictEqual(waiting(8), 0);
+	assert.strictEqual(waiting(0, 0), 1);
+	assert.strictEqual(waiting(8, 0), 0);
+	assert.strictEqual(waiting(0, 12), 0);
 });

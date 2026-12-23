@@ -78,12 +78,16 @@ const LEAN_ALL = 4;
 export const poiseLean = (poise: number): number =>
 	LEAN_ALL + LEAN * Math.max(-1.5, Math.min(2, poise));
 
-// How much he is waiting, going so fast (feet a second): all of it stood or
-// easing about, none of it from GOES.
+// How much he is waiting, going so fast (feet a second) and pushing off or
+// pulling up so hard (ft/s a second): all of it stood or easing about, none of
+// it from GOES - or once he loads up to burst off somewhere, his weight his
+// first step's then (see possession/footsteps.ts HE LOADS, AND GOES).
 const EASES = 2.5;
 const GOES = 6.5;
-export const waiting = (pace: number): number =>
-	1 - smooth((pace - EASES) / (GOES - EASES));
+const PUSHES = [3, 9] as const;
+export const waiting = (pace: number, push: number): number =>
+	(1 - smooth((pace - EASES) / (GOES - EASES))) *
+	(1 - smooth((push - PUSHES[0]) / (PUSHES[1] - PUSHES[0])));
 
 // HIS WEIGHT: how far his hips are over to one foot from the middle of the two,
 // next to how far apart they are (-.5 right over his right foot, .5 his left).

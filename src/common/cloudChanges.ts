@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1929,
+		date: "2026-12-23",
+		text: "3D games: players explode into their first steps. Before a player takes off he sets one foot behind him, gets low and leans the way he's going, then drives off that foot with his arms pumping, matched to real NBA game film. Before, he just stepped off nearly upright, often still turned sideways.",
+	},
+	{
+		n: 1928,
+		date: "2026-12-23",
+		text: "3D games: you can hear the players now. They shout out screens and switches and call for the ball as they signal for it, coaches yell from the sideline, and the bench gets up and yells at a dunk, a block or a big three. The net, the rim and dunks have new recordings too, and the sound takes up less memory on phones.",
+	},
+	{
+		n: 1927,
+		date: "2026-12-23",
+		text: "3D games: referees no longer drop into a split on the floor for a moment. It happened now and then as they ran up the floor, and after jumping ahead in a game.",
+	},
+	{
+		n: 1926,
+		date: "2026-12-23",
+		text: "3D games: players no longer move together like a drill team when play stops. At free throws, whistles, made baskets, breaks and the final buzzer, each man reacts in his own time and does his own thing: one has his hands on his hips, one bends over to catch his breath, one just stands there.",
+	},
+	{
 		n: 1925,
 		date: "2026-12-23",
 		text: "3D games: the player with the ball stays out top while he has it, the way NBA players do, instead of drifting in toward the rim. So screens for him are set up top where they belong, and he doesn't take the ball back over half court any more.",

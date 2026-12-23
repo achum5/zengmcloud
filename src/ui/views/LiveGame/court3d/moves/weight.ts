@@ -137,13 +137,57 @@ const GO_ALL = 10;
 // (Bent over to there already, no further for it: less and less of it from
 // the first of these to none by the second.)
 const GO_DOWN = [20, 40] as const;
+// (And off from next to nothing, or back the way he came, he is down into it
+// before he goes and through his first steps: so much lower again, feet, and
+// further over - what a hard push at speed doesn't take of him.)
+const SET_LOW = -0.1;
+const SET_LEAN = 3;
+// (Over further only as he gets up to this pace - turned right back round on
+// himself, his chest isn't thrown over all at once.)
+const SET_PACE = 8;
+export const lowSetting = (pace: number, on: number, fresh: number): number =>
+	SET_LOW *
+	fresh *
+	Math.min(1, pace / LOW_PACE) *
+	Math.max(0, Math.min(1, on / GO_ALL));
 const bentLess = (lean: number): number =>
 	Math.max(0, Math.min(1, (GO_DOWN[1] - lean) / (GO_DOWN[1] - GO_DOWN[0])));
-export const leanGoing = (pace: number, on: number, lean: number): number =>
-	GO_LEAN *
-	Math.min(1, pace / LOW_PACE) *
+// (How much of a push, `on` of it the way he faces, leans him over: none of it
+// side on, all of it with this much of it ahead of him - coming round on
+// himself as he pushes, his chest goes down as he gets round to it, not all in
+// the moment it is first in front of him.)
+const PUSH_AHEAD = 0.7;
+export const leansOf = (on: number, push: number): number => {
+	if (on <= 0 || push <= 0) {
+		return 0;
+	}
+	const u = Math.min(1, on / (push * PUSH_AHEAD));
+	return on * u * u * (3 - 2 * u);
+};
+export const leanGoing = (
+	pace: number,
+	on: number,
+	lean: number,
+	fresh = 0,
+): number =>
+	(GO_LEAN * Math.min(1, pace / LOW_PACE) +
+		SET_LEAN * fresh * Math.min(1, pace / SET_PACE)) *
 	Math.max(0, Math.min(1, on / GO_ALL)) *
 	bentLess(lean);
+// (And his arms drive with his legs: swung further apart than what
+// bearing.ts says of his feet, by the same push - NBA men 1.3 to 1.5 times as
+// far as it has them, half as far again as that with what is each man's own -
+// and bent up as he sets off from slow, degrees.)
+const DRIVE_SWING = 0.6;
+const DRIVE_BEND = 10;
+export const drives = (pace: number, on: number): number =>
+	Math.min(1, pace / LOW_PACE) * Math.max(0, Math.min(1, on / GO_ALL));
+// (Both of his arms, a shoulder or an elbow of each, so: how much more of the
+// one, and less of the other.)
+export const driveSwing = (one: number, other: number, drive: number): number =>
+	((one - other) / 2) * DRIVE_SWING * drive;
+export const driveBend = (drive: number, fresh: number): number =>
+	DRIVE_BEND * drive * fresh;
 // (And pulling up hard, he sits down into it with his chest still over his
 // knees: 12 to 16 degrees down on film however hard he brakes, not brought
 // up straight as he stops. From the first of these pulls to all of it by the

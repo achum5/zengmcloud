@@ -29,12 +29,31 @@ export type Walker = Goer & {
 	plan?: FootPlanner;
 	from: number;
 	to: number;
+	// The last moment they were wanted for, and the picture's next cut after
+	// it.
+	at?: number;
+	until: number;
 	// How he carries himself at the two moments either side (see carriedAt).
 	carried?: {
 		plan: FootPlanner;
 		g: [number, number];
 		at: [Carried | undefined, Carried | undefined];
 	};
+};
+// (Short of the picture's next cut, always: a step he is on as it comes is to
+// where he was going - on the far side of it he is somewhere else.)
+export const walkerOf = (
+	who: Pick<Walker, "pid" | "inches" | "spot" | "yaw">,
+): Walker => {
+	const w: Walker = {
+		...who,
+		spot: (t, out) => who.spot(Math.min(t, w.until), out),
+		yaw: (t) => who.yaw(Math.min(t, w.until)),
+		from: 0,
+		to: -1,
+		until: -1,
+	};
+	return w;
 };
 // Upright at a stroll up to this pace (feet a second), running as runners do
 // from the other.
@@ -47,9 +66,14 @@ const UPRIGHT = 0.4;
 const PACE_OVER = 120;
 // His steps begun this far back from where they are first wanted, where that
 // is well into the stretch (ms); and planned no further than so long at once
-// - what is planned holds a grid of all of it.
+// - what is planned holds a grid of all of it. (The next lot begun the first
+// time he is stood still, both feet down, once it is this long in: begun
+// where one lot ran out, that was as likely as not at a run - one foot left
+// behind him where it was, his legs all the way out to it.)
 const STEPS_BACK = 2500;
-const STEPS_LONG = 60_000;
+const STEPS_LONG = 90_000;
+const STEPS_FRESH = 30_000;
+const STILL = 0.25;
 
 const A: Pt = { x: 0, y: 0 };
 const B: Pt = { x: 0, y: 0 };
@@ -78,6 +102,9 @@ const standing = (plan: FootPlanner, t: number): [Pt, Pt] | undefined => {
 	const [r, l] = plan.feet.map((steps) => steps.findLast((s) => s.t0 <= t));
 	return r && l ? [r, l] : undefined;
 };
+const still = (w: Walker, plan: FootPlanner, t: number): boolean =>
+	paceOf(w, t, w.from, w.to) < STILL &&
+	plan.feet.every((steps) => (steps.findLast((s) => s.t0 <= t)?.t1 ?? t) > t);
 // Stood, his feet under him, about as far apart as his hips - his own way of
 // it - and one a little ahead: whatever his last step left them at, he
 // brings them in to there. (A player is ready to go: his stay where they
@@ -98,23 +125,39 @@ const stoodFeet = (w: Walker, t: number): [Pt, Pt] => {
 		{ x: x + s * out - c * on, y: y - c * out - s * on },
 	];
 };
+const cutAfter = (tl: CourtTimeline, t: number): number => {
+	const next = cameraCuts(tl).find((c) => c > t);
+	return next === undefined ? tl.end : next - 1;
+};
 const stepsOf = (tl: CourtTimeline, w: Walker, t: number): FootPlanner => {
 	const last = w.plan;
-	if (last && t >= w.from && t <= w.to) {
+	// (Not on through all of a jump ahead: begun again short of where it lands,
+	// as after any other - what he did in between nobody saw, and where he was
+	// is not all worked out.)
+	const jumped = t - (w.at ?? t) > STEPS_BACK;
+	if (t > w.until || t < (w.at ?? 0)) {
+		w.until = cutAfter(tl, t);
+	}
+	w.at = t;
+	let on = false;
+	if (last && !jumped && t >= w.from && t <= w.to + 1) {
 		last.through(t);
-		return last;
+		on = t - w.from > STEPS_FRESH && w.to < w.until && still(w, last, t);
+		if (!on) {
+			return last;
+		}
 	}
 	const cut = Math.max(0, lastCut(tl, t));
-	const next = cameraCuts(tl).find((c) => c > t) ?? tl.end;
-	const on = last !== undefined && t > w.to && w.to > cut && t - w.to < 1000;
-	const from = on ? w.to : Math.max(cut, t - STEPS_BACK);
-	const to = Math.max(from + 100, Math.min(next, from + STEPS_LONG));
+	const ranOut =
+		last !== undefined && t > w.to && w.to > cut && t - w.to < 1000;
+	const from = on ? t : ranOut ? w.to : Math.max(cut, t - STEPS_BACK);
+	const to = Math.max(from + 100, Math.min(w.until, from + STEPS_LONG));
 	const legs = stepInchesOf(w.inches);
 	const pace = (at: number) => paceOf(w, at, from, to);
 	const plan = footPlanner({
 		from,
 		to,
-		...(on ? { feet: standing(last, from) } : {}),
+		...(last && (on || ranOut) ? { feet: standing(last, from) } : {}),
 		at: (at) => {
 			w.spot(at, STEP);
 			return STEP;
