@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2065,
+		date: "2026-12-23",
+		text: "3D games get to the arena much sooner. The skyline at the start is one short look with no graphics over it, then the title and the teams. The matchup goes up once you are inside, and the first story graphic over the warm-ups.",
+	},
+	{
+		n: 2064,
+		date: "2026-12-23",
+		text: "A computer left simming the league for days shouldn't run out of memory and crash any more. Every night CPU teams weighed trades, the game held on to hundreds of thousands of player outlooks nobody needed again. Now it keeps only the ones still in use.",
+	},
+	{
 		n: 2063,
 		date: "2026-12-23",
 		text: "Shared leagues: players' 3D heads for the next games are made ahead of time again when you open the league. Loading them could be turned away while the league was still connecting, so a game watched right after it was simmed could start with flat faces, on phones above all.",
