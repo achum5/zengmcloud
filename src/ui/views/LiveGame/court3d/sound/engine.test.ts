@@ -92,7 +92,7 @@ describe("game sound: the crowd as loud as its level", () => {
 		for (const loud of [site, pack, some]) {
 			const quiet = heard(bedMix(0, loud), loud);
 			const most = heard(bedMix(1, loud), loud);
-			assert.approximately(most - quiet, 20, 0.05);
+			assert.approximately(most - quiet, 14, 0.05);
 			for (let k = 0; k <= 40; k++) {
 				const level = k / 40;
 				assert.approximately(

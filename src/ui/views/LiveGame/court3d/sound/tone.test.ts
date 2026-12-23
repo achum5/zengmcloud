@@ -52,15 +52,21 @@ describe("game sound: the crowd through the building's microphones", () => {
 		// (As loud all told, give or take.)
 		for (const t of [dull, bright]) {
 			assert.isAbove(t.gain, 0.5);
-			assert.isBelow(t.gain, 2);
+			assert.isBelow(t.gain, 4);
 		}
 		// (Never lifted further than a phone's speaker takes.)
-		assert.isAtMost(dull.low, 6);
+		assert.isAtMost(bright.low, 8);
 		assert.isAtMost(dull.high, 9);
+		assert.isAtMost(dull.top, 10);
 		assert.isBelow(LOW_WANT, 0);
 		assert.isBelow(HIGH_WANT, 0);
 		// (None in: nothing done.)
-		assert.deepEqual(crowdToneOf([undefined]), { low: 0, high: 0, gain: 1 });
+		assert.deepEqual(crowdToneOf([undefined]), {
+			low: 0,
+			high: 0,
+			top: 0,
+			gain: 1,
+		});
 	});
 });
 

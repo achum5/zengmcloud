@@ -18,6 +18,7 @@ import {
 	type SoundFilm,
 	type SoundScore,
 } from "./mix.ts";
+import { floorGain, hallGain } from "./mics.ts";
 import { CHANTS, MUSIC_KINDS, type MusicLevels } from "./music.ts";
 import { Records } from "./records.ts";
 import { CrowdReels, ReelLayer, WholeLayer } from "./reels.ts";
@@ -45,10 +46,9 @@ const TUNE_HEARD = 0.01;
 // round the bowl, as much of it off the building (ECHO_PA) as straight from
 // them - straight, this much of it.
 const TUNE_STRAIGHT = 0.6;
-// (And not its bass as the building has it: a broadcast's microphones are
-// cut off under the voices, so that the drums don't bury the game - in real
-// ones the low end is 10 dB and more under the middle with the music on.)
-const TUNE_LOW = -8;
+// (And not all its bass: with a break's music on, a broadcast's low end is
+// some 10 dB over what play has there, its middle a little under play's.)
+const TUNE_LOW = -6;
 const TUNE_LOW_TURN = 260;
 // THE CROWD CHANTING, HEARD FROM THE FLOOR: from all the way round the bowl,
 // a hundred feet off and more - most of it off the building.
@@ -63,6 +63,17 @@ const BEDS: BedLevel[] = [0, 1, 2, 3];
 // up by as much as that takes off (the compressor's own doing) - about 6 dB.
 const FLOOR_THRESHOLD = -20;
 const FLOOR_RATIO = 3;
+
+// THE BROADCAST'S DESK: the whole mix evened before it goes out, ahead of the
+// watcher's own volume (behind it, turning the sound down turned the evening
+// off). Heard without the announcers, nothing on TV, not a roar and not a
+// horn, goes more than 4-6 dB over the middle of play. Nothing gets near full
+// out of it either, so this is the limiter too. `DESK_TRIM` takes back what the
+// compressor adds by itself.
+const DESK_THRESHOLD = -14;
+const DESK_KNEE = 8;
+const DESK_RATIO = 4;
+const DESK_TRIM = 0.8;
 // A sound this long (s) or longer lasts (see Heard): a dribble's or a
 // catch's is over as it lands, whatever the speed.
 const LASTS_FROM = 0.5;
@@ -103,6 +114,11 @@ const brightOf = (buf: AudioBuffer): number => {
 	}
 	return e > 0 ? d / e : 0;
 };
+// THE TOP OF THE FLOOR: soles and the ball off the wood are bright close to a
+// microphone - what is over here (Hz) in a broadcast's floor is this much (dB)
+// more than the recordings keep of it.
+const FLOOR_TOP_TURN = 6000;
+const FLOOR_TOP = 7;
 // (A sound heard from far down the floor has lost its top end: see
 // placeOf. Up to here (Hz) nothing is lost that the floor's recordings have.)
 const TONE_FULL = 12000;
@@ -113,20 +129,20 @@ const TONE_FULL = 12000;
 // whatever it was recorded at. The whole building's comes from both sides:
 // two of its recordings at once, one off either way.
 const SWELL_LEAD = 0.3;
-const SWELL_LOUD = -17.5;
+const SWELL_LOUD = -21;
 const SWELL_PAN = 0.6;
 // A sound cut short (see Heard's lasts) dies away over this long (s).
 const CUT_FADE = 0.03;
 
 // THE CROWD AS LOUD AS ITS LEVEL (0 to 1): evenly in dB from its quietest
-// up, by as much as a broadcast's is - a basket brings it up some 6 dB from
-// the play before it, the biggest 9 or 10 (measured; the crowd letting go
-// on top of its layers is part of that) - whatever its layers were recorded
-// at. Heard through one layer at a time (see reels.ts), each for its share
+// up, by as much as a broadcast's is - play already loud, a basket some 3 dB
+// over it and the biggest 5 or 6 (off the arena's sound by itself, no
+// announcers in it; the crowd letting go on top of its layers is part of
+// that) - whatever its layers were recorded at. Heard through one layer at a time (see reels.ts), each for its share
 // of the range, but where one gives way to the next (`LAYER_CROSS` of the
 // level either side); under `LAYER_FROM` always the quietest.
-const CROWD_QUIET = -36;
-const CROWD_SPAN = 20;
+const CROWD_QUIET = -31;
+const CROWD_SPAN = 14;
 const LAYER_FROM = 0.15;
 const LAYER_CROSS = 0.05;
 const MAKEUP_MOST = 8;
@@ -162,19 +178,27 @@ export const bedMix = (
 export class GameSound {
 	private readonly ctx: BaseAudioContext;
 	// The game's own fade (in as it plays, out paused) into how loud the
-	// device has it, into a limiter: the loudest moment never cracks.
+	// device has it, into the desk: the loudest moment never cracks.
 	private readonly out: GainNode;
 	private readonly master: GainNode;
-	private readonly limiter: DynamicsCompressorNode | undefined;
+	private readonly desk: DynamicsCompressorNode | undefined;
 	private readonly floor: GainNode;
 	private readonly floorMics: DynamicsCompressorNode | undefined;
+	// (Out of them, as far up as they are.)
+	private readonly up: GainNode;
+	// (And how much of what they hear is let into the building's echo.)
+	private readonly floorEcho: GainNode;
+	// All but the floor - the crowd, the music, the horn, the ring of the
+	// building - as loud as the microphones have it (see mics.ts).
+	private readonly hall: GainNode;
 	private readonly crowd: GainNode;
 	private readonly bedGains: GainNode[];
 	// The crowd through the building's microphones (see tone.ts), and its
 	// layers played straight through (reels.ts).
 	private readonly tone: ReturnType<typeof crowdTone>;
 	private readonly reels: CrowdReels;
-	// Life on the floor (see score.ts lifeAt), played the same way.
+	// Life on the floor - the ten of them calling out to each other, both
+	// benches on at them, their feet going - played the same way.
 	private readonly life: GainNode;
 	private readonly court: CrowdReels;
 	private readonly bedWant: number[] = BEDS.map(() => -Infinity);
@@ -207,7 +231,8 @@ export class GameSound {
 	private levelSet = -Infinity;
 	private tune: MusicLevels | undefined;
 	private tuneSet = -Infinity;
-	private lifeSet = -1;
+	private micsSet = -1;
+	private lineSet = -1;
 	private dead = false;
 
 	constructor(
@@ -222,32 +247,50 @@ export class GameSound {
 		this.era = era;
 		this.master = ctx.createGain();
 		this.master.gain.value = volumeGain(volume);
-		if (typeof ctx.createDynamicsCompressor === "function") {
-			const l = ctx.createDynamicsCompressor();
-			l.threshold.value = -4;
-			l.knee.value = 3;
-			l.ratio.value = 12;
-			l.attack.value = 0.003;
-			l.release.value = 0.25;
-			this.master.connect(l);
-			l.connect(dest);
-			this.limiter = l;
-		} else {
-			this.master.connect(dest);
-		}
+		this.master.connect(dest);
 		this.out = ctx.createGain();
 		this.out.gain.value = 0;
-		this.out.connect(this.master);
+		if (typeof ctx.createDynamicsCompressor === "function") {
+			const c = ctx.createDynamicsCompressor();
+			c.threshold.value = DESK_THRESHOLD;
+			c.knee.value = DESK_KNEE;
+			c.ratio.value = DESK_RATIO;
+			c.attack.value = 0.003;
+			c.release.value = 0.25;
+			const trim = ctx.createGain();
+			trim.gain.value = DESK_TRIM;
+			this.out.connect(c);
+			c.connect(trim);
+			trim.connect(this.master);
+			this.desk = c;
+		} else {
+			this.out.connect(this.master);
+		}
+		this.hall = ctx.createGain();
+		this.hall.connect(this.out);
 		this.echoIn = ctx.createGain();
+		this.floorEcho = ctx.createGain();
+		this.floorEcho.connect(this.echoIn);
 		if (typeof ctx.createConvolver === "function") {
 			// (What it rings with comes in with the sounds: see setBank.)
 			const c = ctx.createConvolver();
 			c.normalize = false;
 			this.echoIn.connect(c);
-			c.connect(this.out);
+			c.connect(this.hall);
 			this.echo = c;
 		}
 		this.floor = ctx.createGain();
+		this.up = ctx.createGain();
+		let top: AudioNode = this.out;
+		if (typeof ctx.createBiquadFilter === "function") {
+			const shelf = ctx.createBiquadFilter();
+			shelf.type = "highshelf";
+			shelf.frequency.value = FLOOR_TOP_TURN;
+			shelf.gain.value = FLOOR_TOP;
+			shelf.connect(this.out);
+			top = shelf;
+		}
+		this.up.connect(top);
 		if (typeof ctx.createDynamicsCompressor === "function") {
 			const c = ctx.createDynamicsCompressor();
 			c.threshold.value = FLOOR_THRESHOLD;
@@ -256,19 +299,19 @@ export class GameSound {
 			c.attack.value = 0.002;
 			c.release.value = 0.12;
 			this.floor.connect(c);
-			c.connect(this.out);
+			c.connect(this.up);
 			this.floorMics = c;
 		} else {
-			this.floor.connect(this.out);
+			this.floor.connect(this.up);
 		}
 		this.life = ctx.createGain();
-		this.life.gain.value = 0;
-		this.life.connect(this.out);
+		this.life.gain.value = MIX.court ?? 0.35;
+		this.life.connect(top);
 		this.court = new CrowdReels(ctx, [this.life], 0x1b56c4e9);
 		this.crowd = ctx.createGain();
 		this.tone = crowdTone(ctx);
 		this.crowd.connect(this.tone.into);
-		this.tone.out.connect(this.out);
+		this.tone.out.connect(this.hall);
 		this.bedGains = BEDS.map(() => {
 			const g = ctx.createGain();
 			g.gain.value = 0;
@@ -289,7 +332,7 @@ export class GameSound {
 		const straight = ctx.createGain();
 		straight.gain.value = TUNE_STRAIGHT;
 		tune.connect(straight);
-		straight.connect(this.out);
+		straight.connect(this.hall);
 		const musicEcho = ctx.createGain();
 		musicEcho.gain.value = ECHO_PA;
 		tune.connect(musicEcho);
@@ -307,7 +350,7 @@ export class GameSound {
 			g.connect(CHANTS.has(kind) ? this.chant : this.music);
 			return g;
 		});
-		this.buses = [this.floor, this.crowd, this.music];
+		this.buses = [this.floor, this.crowd, this.music, this.hall];
 		if (night.empty) {
 			this.crowd.gain.value = 0;
 			this.music.gain.value = 0;
@@ -360,7 +403,7 @@ export class GameSound {
 			...beds.flatMap((b) => b?.of ?? []),
 			...[...SWELLS].flatMap((slot) => bank.get(slot) ?? []),
 		]);
-		this.tone.set(tone.low, tone.high, tone.gain);
+		this.tone.set(tone);
 		this.byHard.clear();
 		for (const slot of HARD_SLOTS) {
 			const takes = bank.get(slot);
@@ -477,7 +520,7 @@ export class GameSound {
 			send = ctx.createGain();
 			send.gain.value = echo;
 			tail.connect(send);
-			send.connect(this.echoIn);
+			send.connect(bus === this.floor ? this.floorEcho : this.echoIn);
 		}
 		const start = Math.max(ctx.currentTime, when);
 		// (A crowd letting go: from just before it gets there.)
@@ -581,15 +624,32 @@ export class GameSound {
 		this.reels.run(wanted, when, until);
 	}
 
-	private lifeTo(life: number, when: number, ease: boolean) {
+	// The floor's microphones this far up (`mics`; `line`, those a man at the
+	// line is under: see mics.ts). In an empty gym nobody has a hand on them.
+	private micsTo(mics: number, line: number, when: number, ease: boolean) {
 		this.court.run([true], when, when + BED_AHEAD);
-		const to = (MIX.court ?? 0.35) * life;
-		if (!ease) {
-			this.life.gain.linearRampToValueAtTime(to, when);
-		} else if (Math.abs(to - this.lifeSet) > 0.005) {
-			this.life.gain.setTargetAtTime(to, when, CROWD_EASE);
-			this.lifeSet = to;
+		const all = this.night.empty ? 1 : mics;
+		const near = Math.max(all, line);
+		if (
+			ease &&
+			Math.abs(all - this.micsSet) < 0.01 &&
+			Math.abs(near - this.lineSet) < 0.01
+		) {
+			return;
 		}
+		this.micsSet = all;
+		this.lineSet = near;
+		const to = (g: GainNode, v: number) => {
+			if (ease) {
+				g.gain.setTargetAtTime(v, when, CROWD_EASE);
+			} else {
+				g.gain.linearRampToValueAtTime(v, when);
+			}
+		};
+		to(this.life, (MIX.court ?? 0.35) * floorGain(all));
+		to(this.hall, hallGain(all));
+		to(this.up, floorGain(near));
+		to(this.floorEcho, floorGain(near));
 	}
 
 	private musicTo(tune: MusicLevels, when: number, ease: boolean) {
@@ -629,7 +689,7 @@ export class GameSound {
 		// The crowd and the music as the moment has them, whatever else.
 		this.crowdTo(sc.level, now, true);
 		this.bedsOn(now, now + BED_AHEAD);
-		this.lifeTo(sc.life, now, true);
+		this.micsTo(sc.mics, sc.line, now, true);
 		this.musicTo(sc.tune, now, true);
 		if (sc.held) {
 			this.out.gain.setTargetAtTime(sc.on ? 1 : 0, now, 0.1);
@@ -665,10 +725,10 @@ export class GameSound {
 		}
 		this.filming = true;
 		this.out.gain.setValueAtTime(1, 0);
-		for (const { when, level, life, tune } of film.levels) {
+		for (const { when, level, mics, line, tune } of film.levels) {
 			this.crowdTo(level, when, false);
 			this.bedsOn(when, when + BED_AHEAD);
-			this.lifeTo(life, when, false);
+			this.micsTo(mics, line, when, false);
 			this.musicTo(tune, when, false);
 		}
 		for (const h of film.heard) {
@@ -681,8 +741,7 @@ export class GameSound {
 		const now = this.ctx.currentTime;
 		this.out.gain.cancelScheduledValues(now);
 		this.out.gain.setTargetAtTime(0, now, 0.05);
-		const { master, limiter, echo, echoIn, reels, court, tone, floorMics } =
-			this;
+		const { master, desk, echo, echoIn, reels, court, tone, floorMics } = this;
 		const records = this.records;
 		setTimeout(() => {
 			reels.stopAll();
@@ -705,13 +764,13 @@ export class GameSound {
 			echo?.disconnect();
 			floorMics?.disconnect();
 			master.disconnect();
-			limiter?.disconnect();
+			desk?.disconnect();
 		}, 300);
 	}
 }
 
 // The whole game this much louder than its sounds as mixed (MIX): about a
-// TV game's level, the limiter keeping the loudest moments in. (A slider's
+// TV game's level, the desk keeping the loudest moments in. (A slider's
 // half way is about half as loud to the ear.)
 const LOUDNESS = 2.2;
 const volumeGain = (v: number) => {

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1955,
+		date: "2026-12-23",
+		text: "3D game sound now follows how TV really mixes a game, worked out from real broadcasts with the announcers taken off. When a whistle stops play the floor goes quiet and you hear the building, then the floor comes back up as the ball is thrown in, and at the free throw line you hear the shooter's dribbles and the net. Shouts, whistles, horns and big cheers no longer jump out so far over the game, the crowd is brighter, and there are fewer sneaker squeaks.",
+	},
+	{
 		n: 1954,
 		date: "2026-12-23",
 		text: "3D games: players stop out of a sprint the way NBA players do. They plant their feet out in front, sit back into it with their arms down by their sides, and stop side on. Then they turn to find the ball. Before, they spun round to the ball while they were still braking, over three or four short steps with their fists up in front.",
