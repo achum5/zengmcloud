@@ -4422,3 +4422,34 @@ test("a planted setup keeps its pace and the downhill counter gets its own read"
 		}
 	}
 });
+
+test("drive pace ends at the plant before a step-back or side-step", () => {
+	for (const end of [{ x: 26, y: 20 }, { x: 22, y: 16 }, { x: 22, y: 24 }]) {
+		const attack: Move = { ...run(0, 3000, 34, 22), anim: "dribble", v1: 0 };
+		const escape: Move = {
+			...run(3000, 4200, 22, end.x), to: end, anim: "dribble", v0: 0, v1: 4.8,
+		};
+		const original = track([structuredClone(escape)]);
+		const handler = track([attack, escape]);
+		const defender = track([{ ...run(0, 3000, 31, 19), anim: "shuffle" }]);
+		defender.pid = 2;
+		defender.team = 1;
+		const tracks = new Map([[1, handler], [2, defender]]);
+		assert.strictEqual(throughDrives(tracks), 1);
+		assert.deepEqual(escape, original.moves[0]);
+		assert.strictEqual(attack.t1, 3000);
+		const shape = runShape(12, (3000 - attack.t0) / 1000, attack.v0, attack.v1);
+		assert.isAtLeast(shape.vc, 11);
+		assert.strictEqual(shape.v1, 0);
+		const gap = (t: number) => {
+			const a = spotAt(handler, t);
+			const b = spotAt(defender, t);
+			return Math.hypot(a.x - b.x, a.y - b.y);
+		};
+		assert.isAbove(gap(3550), gap(3000));
+		for (let t = 3000; t <= 4200; t += 20) {
+			assert.deepEqual(spotAt(handler, t), spotAt(original, t));
+		}
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});

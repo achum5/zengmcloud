@@ -3977,11 +3977,11 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				) {
 					break;
 				}
-				// A running entry pins the approach. A retreat or lateral setup
-				// also keeps its clock, even if the counter ends closer to the rim.
-				// Judge the attack from the plant in both cases.
+				// A running entry pins the approach. Across a full stop, only
+				// group downhill attacks together. A lateral or retreat dribble
+				// keeps its own timing on either side of the plant.
 				if (leg.t1 === o.t0 && plantedJoin(leg, o) &&
-					(m.v0 || carry || !downhill(m.from, leg.to))) {
+					(m.v0 || carry || !downhill(m.from, leg.to) || !downhill(o.from, o.to))) {
 					restart = k + 1;
 					break;
 				}
