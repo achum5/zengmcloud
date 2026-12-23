@@ -21,6 +21,13 @@ import {
 	stepTo,
 } from "./nextStep.ts";
 import {
+	RUN_BAND,
+	RUN_ON,
+	type CloseRun,
+	closeRunTo,
+	shotFrame,
+} from "./closeRuns.ts";
+import {
 	CLOSE_BAND,
 	CLOSE_GONE_BY,
 	CLOSE_KEEP,
@@ -358,6 +365,8 @@ import {
 
 export const RIM_X = 5.25;
 export const RIM_Y = 25;
+const THE_RIM = { x: RIM_X, y: RIM_Y };
+const MID_FLOOR = { x: 47, y: 25 };
 const H = 20; // frames of history before the start (2 s)
 const COMMIT = 2;
 // Two bodies are not in one place: a move that takes him nearer another man
@@ -2543,6 +2552,10 @@ export const playLearned = (
 	// closeouts.ts - from a stream of its own, the rest drawn as before.)
 	const hustleRng = rngOf((seed ^ 0x5bd1e995) >>> 0);
 	const hustle = Array.from({ length: 10 }, () => hustleRng.normal());
+	// (The run the man on the shooter is on, out at him - closeRuns.ts - and what
+	// it is picked by: a stream of its own.)
+	const runRng = rngOf((seed ^ 0x2c1b3c6d) >>> 0);
+	let runOn: CloseRun | undefined;
 	// (And each man's draw on the line to the rim: onBall.ts LINE_TAB.)
 	const lineU = Array.from({ length: 10 }, () => hustleRng.normal());
 	// (Each mate's own draw for his room from the man with it: its own
@@ -7744,6 +7757,9 @@ export const playLearned = (
 			// them). The mover never knows a shot is coming - the sim's word
 			// is the offense's - so on its own he closes out as on any catch,
 			// at 2-3 ft/s; NBA men on a man about to shoot came at 7-9.
+			// How far off is all that says, and by itself it has him pull up
+			// where he is to be: on a jumper he is after the way one of them
+			// went, at the shooter and past him, from 1.6 s before (closeRuns.ts).
 			const toRel = rel - t;
 			const closeW = cfg.closeW ?? CLOSE_W;
 			let cH = 0;
@@ -7798,6 +7814,40 @@ export const playLearned = (
 							: 0;
 					const tab = g < 0 ? CLOSE_GONE_BY : cls;
 					const col = g < 0 ? g : vc;
+					const land =
+						flight?.to === shooter
+							? flight.c
+							: plan?.j === shooter && holder !== shooter
+								? plan.c
+								: caughtAt;
+					const run =
+						i !== onShooter && cls !== 1 && toRel <= RUN_ON
+							? closeRunTo(
+									runOn,
+									i,
+									t,
+									AHEAD,
+									rel,
+									shotFrame({ x: S.spot[0], y: S.spot[1] }, THE_RIM, MID_FLOOR),
+									{ x: x0, y: y0 },
+									{
+										x: S.V[t * 20 + 2 * i]!,
+										y: S.V[t * 20 + 2 * i + 1]!,
+									},
+									(rel - land) / 10,
+									(f) => ({ x: wayAt(shooter, f, 0), y: wayAt(shooter, f, 1) }),
+									() => runRng.next(),
+								)
+							: undefined;
+					if (run) {
+						runOn = run.on;
+						cH = AHEAD;
+						cX = run.to.x;
+						cY = run.to.y;
+						cA = 0;
+						cB = RUN_BAND;
+						return;
+					}
 					if (i === onShooter) {
 						// (On to a spot, he may get right on it.)
 						cA = spot ? 0 : ON_CLOSE;
