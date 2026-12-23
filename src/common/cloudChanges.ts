@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1932,
+		date: "2026-12-23",
+		text: "3D games: chase-down blocks. On some fast breaks that end in a block, a defender sprints the ball handler down from behind, takes off on one foot and swats the shot at the rim. Alley-oops look more real too: the lob is caught at different points of the jump, and about half are caught and thrown down with both hands.",
+	},
+	{
+		n: 1931,
+		date: "2026-12-23",
+		text: "3D games: when a player drives, a teammate cuts to the rim behind him more often, the way NBA players do. Big men roll to the basket on time after a screen, cutters run straight at the rim without slowing down, and men on their way in keep going once the shot is up instead of braking or turning back.",
+	},
+	{
+		n: 1930,
+		date: "2026-12-23",
+		text: "3D games: jump shooters move like NBA shooters after they land. They used to stand on the spot for a moment and then drift off sideways. Now most of them back away right away, square to the rim with their eyes on the ball, some step in after their miss, and they turn and run once it is in or somebody has it. Where each one goes comes from what real NBA shooters did from the same spot.",
+	},
+	{
 		n: 1929,
 		date: "2026-12-23",
 		text: "3D games: players explode into their first steps. Before a player takes off he sets one foot behind him, gets low and leans the way he's going, then drives off that foot with his arms pumping, matched to real NBA game film. Before, he just stepped off nearly upright, often still turned sideways.",

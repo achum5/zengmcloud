@@ -181,6 +181,7 @@ const STAYS = new Set<AnimName>([
 	"tip",
 	"block",
 	"blockTwo",
+	"chaseDown",
 	"blockSwat",
 	"poke",
 	"strip",
