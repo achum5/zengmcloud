@@ -2783,6 +2783,8 @@ const readied = (
 				!SLOW_ANIMS.has(st.anim) ||
 				st.moving ||
 				!!st.from ||
+				// (His hand on its way to another man's: see slaps.ts.)
+				!!st.hold ||
 				Math.abs(st.x - k.x) > SLOW_MOVE ||
 				Math.abs(st.y - k.y) > SLOW_MOVE ||
 				Math.abs(st.z - k.z) > SLOW_MOVE ||

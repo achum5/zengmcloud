@@ -52,8 +52,20 @@ describe("the shot chart's spots", () => {
 		}
 		assert.isAbove(jumpers, 20);
 		assert.isBelow(off / jumpers, 0.1);
-		assert.isAbove(tl.screens?.length ?? 0, (bare.screens?.length ?? 0) * 0.8);
-	}, 300_000);
+		// (Over a few games: 17 to 24 in one, and the draw is a third of it.)
+		let run = tl.screens?.length ?? 0;
+		let had = bare.screens?.length ?? 0;
+		for (const seed of ["spots2", "spots3", "spots4", "spots5"]) {
+			const game = fakeGame(seed, 90);
+			const at = { players: game.players, gid: 1 };
+			had += compileCourt({ ...at, events: game.events }).screens?.length ?? 0;
+			pickShotSpots(game.events, 1);
+			run +=
+				compileCourt({ ...at, events: withShotsAt(game.events) }).screens
+					?.length ?? 0;
+		}
+		assert.isAbove(run, had * 0.8);
+	}, 600_000);
 
 	// A shot on the chart opened on its own - its clip staged by itself -
 	// is taken where the chart has it: not wherever the clip's own staging

@@ -24,6 +24,18 @@ test("subs check in at the table and come on from there", () => {
 		}
 		for (const ci of tl.checkIns ?? []) {
 			checked += 1;
+			// (On at the end of a break, out of the huddle he was stood in with the
+			// rest of them - see the director's outOfHuddle.)
+			if (ci.path.length === 1) {
+				assert.isTrue(
+					tl.huddles!.some(
+						(h) =>
+							h.team === ci.team && ci.t0 > h.called && ci.t1 < h.t1 + 2600,
+					),
+				);
+				assert.isAtMost(ci.strip + STRIP_MS, ci.t1);
+				continue;
+			}
 			assert.isBelow(ci.t0, ci.kneel);
 			assert.isBelow(ci.kneel, ci.strip);
 			assert.isAtMost(ci.strip + STRIP_MS, ci.t1);

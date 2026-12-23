@@ -66,7 +66,7 @@ import {
 	titleOn,
 	TITLE_AHEAD_MS,
 } from "./titleStage.ts";
-import { crewAt } from "./crew.ts";
+import { crewAt, headCoach } from "./crew.ts";
 import { meshReady } from "./meshBody.ts";
 import { crowdFacesComing } from "./crowdFaces.ts";
 import { pictureHeldOnHeads } from "./faces.ts";
@@ -188,6 +188,8 @@ import {
 	shotClockText,
 } from "./scoreBug.ts";
 import { easedAt, makeActors } from "./acting.ts";
+import { handsAt, handsMeet } from "./slaps.ts";
+import type { PlayerState } from "./evaluate.ts";
 import { holdOn } from "./embrace.ts";
 import { handsOnTrophy } from "./trophyHands.ts";
 import { makeFeelings } from "./feltNow.ts";
@@ -1764,34 +1766,60 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			if (!atEase) {
 				staged.players = s.feelings(tl, staged.t, staged.players, works.states);
 			}
-			if (!eased && !all) {
+			// (Two of them slapping hands, a hand on a man's shoulder: see
+			// slaps.ts.)
+			const hands = handsAt(
+				{ tl, roster: game.roster, now: wall, moment: staged },
+				(team, at) =>
+					workersAt(at).states.find((c) => c.pid === headCoach(team)),
+			);
+			if (!eased && !all && hands.length === 0) {
 				return { moment: staged, works, crew: works.states };
 			}
 			const sat = benchStates(
 				{ tl, roster: game.roster, now: wall, moment: staged },
 				new Set(staged.players.map((q) => q.pid)),
 			);
+			const n = staged.players.length;
+			const m = n + works.states.length;
+			const everybody = [
+				...staged.players,
+				...works.states,
+				...sat.map((q) => q.st),
+			];
+			const met = (men: PlayerState[]) =>
+				handsMeet(men, hands, staged.t, bodyOfPid);
 			if (!eased) {
+				if (hands.length === 0) {
+					return {
+						moment: staged,
+						works,
+						crew: works.states,
+						bench: sat,
+						ballAlone: alone,
+					};
+				}
+				const on = met(everybody);
 				return {
-					moment: staged,
+					moment: { ...staged, players: on.slice(0, n) },
 					works,
-					crew: works.states,
-					bench: sat,
+					crew: on.slice(n, m),
+					bench: sat.map((q, i) => ({ ...q, st: on[m + i]! })),
 					ballAlone: alone,
 				};
 			}
-			const n = staged.players.length;
-			const m = n + works.states.length;
 			// (And two of them in each other's arms, their arms round each other.)
-			const acted = holdOn(
-				s.actors.act(
-					staged.t,
-					[...staged.players, ...works.states, ...sat.map((q) => q.st)],
-					[staged.ball],
-					atEase,
-					s.floorMoods(tl, staged.t, game.stake),
+			const acted = met(
+				holdOn(
+					s.actors.act(
+						staged.t,
+						everybody,
+						[staged.ball],
+						atEase,
+						s.floorMoods(tl, staged.t, game.stake),
+					),
+					bodyOfPid,
 				),
-				bodyOfPid,
 			);
 			return {
 				moment: { ...staged, players: acted.slice(0, n) },
