@@ -19,6 +19,7 @@ import { loadMesh } from "../meshBody.ts";
 import { bareFace, bareLook } from "../offCourt.ts";
 import { dayMood, hurtMood } from "../mood.ts";
 import type { Venue } from "../scene.ts";
+import { loadTeamUniform, type TeamUniform } from "../teamUniform.ts";
 import {
 	GYM_STYLE,
 	gymDayOf,
@@ -126,9 +127,14 @@ type RoomParts = {
 	night?: (day: TeamDayOf) => boolean;
 	// What shows in the water of its tubs, if it has any (see water.ts).
 	water?: PoolRoom;
+	// The team's uniform is worn in it, and hangs in it: it is put on the
+	// page with that in (see teamUniform.ts) - at home or on the road, as the
+	// day has them.
+	uniform?: true;
 	look: (a: {
 		room: Room;
 		made: Made;
+		uniform?: TeamUniform;
 		logo: PicCanvas | undefined;
 		day: TeamDayOf;
 		seed: string;
@@ -232,13 +238,15 @@ const SCENES: Record<SceneId, SceneParts> = {
 	locker: {
 		room: {
 			name: "locker",
+			uniform: true,
 			style: LOCKER_STYLE,
 			// (Bright, a little warm.)
 			tint: [1, 0.96, 0.9],
-			look: ({ room, made, logo, seed, day }) =>
+			look: ({ room, made, uniform, logo, seed, day }) =>
 				lockerLook({
 					room,
 					team: made.team,
+					uniform: uniform!,
 					players: made.players,
 					logo,
 					home: true,
@@ -259,7 +267,6 @@ const SCENES: Record<SceneId, SceneParts> = {
 				pid,
 				seed,
 				made.team,
-				true,
 				hurt,
 				look,
 			),
@@ -267,13 +274,15 @@ const SCENES: Record<SceneId, SceneParts> = {
 	visitors: {
 		room: {
 			name: "visitors",
+			uniform: true,
 			style: VISITORS_STYLE,
 			// (Under fluorescent panels: flat and a little cool.)
 			tint: [0.96, 0.98, 1],
-			look: ({ room, made, logo, seed, day }) =>
+			look: ({ room, made, uniform, logo, seed, day }) =>
 				lockerLook({
 					room,
 					team: made.team,
+					uniform: uniform!,
 					players: made.players,
 					logo,
 					home: false,
@@ -294,7 +303,6 @@ const SCENES: Record<SceneId, SceneParts> = {
 				pid,
 				seed,
 				made.team,
-				false,
 				hurt,
 				look,
 			),
@@ -303,13 +311,15 @@ const SCENES: Record<SceneId, SceneParts> = {
 	oldLocker: {
 		room: {
 			name: "locker-old",
+			uniform: true,
 			style: OLD_LOCKER_STYLE,
 			// (Under its globes: warm.)
 			tint: [1, 0.94, 0.86],
-			look: ({ room, made, logo, day, seed }) =>
+			look: ({ room, made, uniform, logo, day, seed }) =>
 				lockerLook({
 					room,
 					team: made.team,
+					uniform: uniform!,
 					players: made.players,
 					logo,
 					home: !day.game || day.game.homeTid === day.tid,
@@ -538,11 +548,12 @@ const TeamDayStage = ({
 	// opponent - and only for them: on to another day (the plane's cabin
 	// yesterday, the locker room today) or another team, nothing till what
 	// that is made of is in (never the locker room staged in the cabin).
-	const want = `${tid}|${scene}|${vs ?? ""}`;
+	const want = `${tid}|${scene}|${vs ?? ""}|${atHome}`;
 	const [got, setGot] = useState<{
 		want: string;
 		made: Made;
 		room: RoomData | undefined;
+		uniform: TeamUniform | undefined;
 	}>();
 	useEffect(() => {
 		let alive = true;
@@ -555,16 +566,27 @@ const TeamDayStage = ({
 				}).catch(() => null),
 				parts.room ? loadRoom(parts.room.name) : undefined,
 			]);
-			if (alive && made && (data || !parts.room)) {
-				setGot({ want, made, room: data ?? undefined });
+			if (!alive || !made || (parts.room && !data)) {
+				return;
+			}
+			const uniform = parts.room?.uniform
+				? await loadTeamUniform(
+						made.team,
+						atHome ? "home" : "road",
+						async (ids) => await toWorker("main", "getJerseySkins", ids),
+					)
+				: undefined;
+			if (alive) {
+				setGot({ want, made, room: data ?? undefined, uniform });
 			}
 		})();
 		return () => {
 			alive = false;
 		};
-	}, [want, tid, parts, vs]);
+	}, [want, tid, parts, vs, atHome]);
 	const made = got?.want === want ? got.made : undefined;
 	const room = got?.want === want ? got.room : undefined;
+	const uniform = got?.want === want ? got.uniform : undefined;
 
 	// (Its logo: this team's.)
 	const logoURL = made?.team.imgURL ?? made?.team.imgURLSmall;
@@ -594,12 +616,13 @@ const TeamDayStage = ({
 				? parts.room.look({
 						room: room.room,
 						made,
+						uniform,
 						logo,
 						day,
 						seed: `${tid}|${seed}`,
 					})
 				: undefined,
-		[parts, made, room, logo, day, tid, seed],
+		[parts, made, room, uniform, logo, day, tid, seed],
 	);
 
 	const staged = useMemo(() => {
@@ -745,16 +768,23 @@ const TeamDayStage = ({
 						court: practiceCourt(host.court, host.colors),
 					}
 				: {};
+			// (In the visitors' room: the road team, in all it plays in on the
+			// road - the court dresses each side of a game so - the room's
+			// staff the same team's. A game of its own: its uniforms are looked
+			// up once a game.)
+			const road = !!parts.room.uniform && !atHome;
 			return {
 				...box,
-				gid: -400_000 - tid,
+				gid: -400_000 - tid - (road ? 50_000 : 0),
 				arena: host ? undefined : made.arena,
-				teams: [
-					host
-						? { ...mine, ...host, imgURL: undefined, ...floor }
-						: { ...mine, ...floor },
-					undefined,
-				],
+				teams: road
+					? [{ ...made.team, jerseySkins: undefined, players: [] }, mine]
+					: [
+							host
+								? { ...mine, ...host, imgURL: undefined, ...floor }
+								: { ...mine, ...floor },
+							undefined,
+						],
 			};
 		}
 		// On a floor: the building of the team whose it is that day (on the

@@ -99,7 +99,11 @@ export const benchIn = (
 				if (c.t >= to) {
 					break;
 				}
-				out.push(c);
+				// (Not a chair still on its way as the next break is called: that
+				// one is no longer in the picture.)
+				if (ringHuddle(tl, team, c.t) === h) {
+					out.push(c);
+				}
 			}
 		}
 	}

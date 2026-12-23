@@ -16,6 +16,51 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2007,
+		date: "2026-12-23",
+		text: "3D games: a player's whole body carries on from one move into the next. His hips no longer pop up or drop for a split second as he goes from a pass into a run, a run into a contest, or up off the floor for a jump.",
+	},
+	{
+		n: 2006,
+		date: "2026-12-23",
+		text: "3D cutscenes: players wear your team's own custom uniforms in the locker room now, home and road, instead of a plain version. The jerseys hanging in the stalls match too, and so do the shorts under their warm-up shirts, in games as well. Past seasons show the uniforms the team wore then.",
+	},
+	{
+		n: 2005,
+		date: "2026-12-23",
+		text: "Trade summaries: win shares after a trade count only what a player did as a pro. His college seasons were being added in, and what he did for his new team showed as 0. The same mix-up is fixed in redrafts, trivia, trading cards, game recaps, and the lists by college, country, jersey number and draft pick.",
+	},
+	{
+		n: 2004,
+		date: "2026-12-23",
+		text: "3D games: the sound is rebuilt so it's a full NBA arena, not a small gym. A big crowd all around you carries it, with the ball, the shoes and the shouts inside it instead of on top, and the arena's music plays during play with new beats and a real drum line.",
+	},
+	{
+		n: 2003,
+		date: "2026-12-23",
+		text: "3D games: each arena's floor and the people around it are lit the way that arena looks on TV. Golden State's front row sits in bright light and Chicago's in the dark, Boston's and Portland's floors are lighter, and Washington's and Miami's are darker.",
+	},
+	{
+		n: 2002,
+		date: "2026-12-23",
+		text: "3D games: players' heads turn at a real person's speed when they look back over a shoulder at the ball. They used to whip from one side to the other in a blink.",
+	},
+	{
+		n: 2001,
+		date: "2026-12-23",
+		text: "3D games: Sacramento plays in its own arena now, built from photos and views from its seats. Black seats all round, the glass front of the building behind the left basket, suites and open lofts under two lit rings, the long scoreboard with its sides bent in, screens leaning toward the floor and the arena's name standing on top, two more boards over the corners, and lit boards over the ways in. With the real Team Info file the sign is the arena's real one, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 2000,
+		date: "2026-12-23",
+		text: "3D games: players no longer skip across the floor. Now and then a defender would jump as much as 45 feet to the bench as a timeout started, or a sub would jump 10 feet running on. Everybody runs there now, and nobody runs faster than a real player can.",
+	},
+	{
+		n: 1999,
+		date: "2026-12-23",
+		text: "Fixed: in 3D games the ball disappeared while a player held it, like when he went up for a shot. It stays in his hands the whole way now, on phones and computers.",
+	},
+	{
 		n: 1998,
 		date: "2026-12-23",
 		text: "3D games: Portland plays in its real arena now, built from the team's own seat views and this season's photos: red and black seats, the row of suites right round, the pink lights in the ways in, the long pale panels under the roof, and the new scoreboard with its bowed screens, the ring under it, a big screen over each corner and a long one across each end. With the real Team Info file the building has its real name and sign.",

@@ -69,7 +69,12 @@
 #       the name under each of its big ones, four small ones tipped in under
 #       it - see build_lantern; egg: another's, a ring as long as the court and
 #       half as wide again hung round all of it, a screen right round its
-#       outside and another round its inside - see build_egg; or clocks:
+#       outside and another round its inside - see build_egg;
+#       waist: another's, a long ring whose sides bend in, two wide
+#       ones leaning in at their feet under it, a tall one either side of each,
+#       one at each end, the name standing on it - see build_waist; gable: a college
+#       one's, none over the floor: a wide one hung before each end wall, its
+#       top a gable like the roof's - see build_gable; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -197,6 +202,9 @@ if STYLE == "brow":
 
 if STYLE == "bulge":
     PX.update(main=26)
+
+if STYLE == "gable":
+    PX.update(main=18, bar=16)
 
 if STYLE == "cushion":
     PX.update(main=13.2, lower=13, name=22)
@@ -2905,6 +2913,96 @@ def build_brow():
     return None, z0 - 1.5
 
 
+# Golden 1 Center's own (STYLE=waist), of 2016: a ring of screen 85 ft long and
+# 6 1/4 tall, its long sides bent in toward
+# the middle; under it along each side one 44 x 24 ft set back and leaning in at
+# its foot, a tall narrow one out at a slant either side of it, black plates from
+# those to the ones at the ends (27 2/3 x 24 1/2); the building's name standing
+# on the ring over each side's middle. Over the bowl's two corners at the left
+# end a flat one each. Where it all is: fitted at once to two photos of games
+# there whose cameras are solved from the court's lines, 2026-12-23.
+WAIST = {
+    # (Half its length, half its width at the ends, how far its sides bend in,
+    # foot, top.)
+    "ring": (42.4, 20.2, 6.4, 66.4, 72.7),
+    # (Along the court and across it from the middle, z: a side's: its foot's
+    # and top's edge; a tall one's inner edge and outer, foot and top.)
+    "main": ((22.0, 2.7, 42.8), (22.0, 7.8, 66.3)),
+    "tall": (((25.5, 3.9, 42.8), (22.4, 8.8, 66.3)), ((33.9, 9.1, 42.8), (30.4, 14.2, 66.3))),
+    "end": ((35.6, 13.83, 42.3), (41.3, 13.83, 66.3)),
+    "name": (17.75, 6.6, 73.0, 14.4),  # half as wide, as tall, its foot, how far out
+    # (The corners': its middle, half as wide, foot, top.)
+    "corner": ((148.6, 77.9), 11.6, 40.7, 54.0),
+    "up": 114.0,
+}
+
+
+def build_waist():
+    a, b, bow, z0, z1 = WAIST["ring"]
+    (mx, m0, zm), (_, m1, zt) = WAIST["main"]
+    (ti, tI), (to, tO) = WAIST["tall"]
+    (e0, ew, ze), (e1, _, _) = WAIST["end"]
+    N = 12
+    # (All of it on half an atlas, as every other board: a phone holds it.)
+    region("mainEnd", 2 * ew - 0.24, math.hypot(zt - ze, e1 - e0) - 0.24, "main", px=16.6)
+    region("mainLong", 2 * mx - 0.24, math.hypot(zt - zm, m1 - m0) - 0.24, "main", px=16.6)
+    region("cornerMain", 9.52, 24.06, "main", px=16.6)
+    region("barLong", 85.9, z1 - z0 - 0.16, "bar", px=16.2)
+    region("barEnd", 2 * b - 0.16, z1 - z0 - 0.16, "bar", px=16.2)
+    side = lambda t: b - bow * (1.0 - t * t)
+    P = lambda oy, x, y, z: (CX + oy * x, CY + oy * y, z)
+    for oy in (1, -1):
+        L = lambda z: [P(oy, -a * t, side(t), z) for t in (1.0 - 2.0 * i / N for i in range(N + 1))]
+        panel(L(z0), L(z1), "barLong", (0, oy), lip=0.08, thick=0.8)
+        panel([P(oy, -mx, m0, zm), P(oy, mx, m0, zm)], [P(oy, -mx, m1, zt), P(oy, mx, m1, zt)], "mainLong", (0, oy), lip=0.12, thick=0.7)
+        for s in (-1, 1):
+            q = [P(oy, s * x, y, z) for x, y, z in (ti, to, tI, tO)]
+            lo, hi = (q[:2], q[2:]) if s > 0 else (q[1::-1], q[:1:-1])
+            # (Which way its front is, along the floor.)
+            d = norm2(-(to[1] - ti[1]) * s * oy, (to[0] - ti[0]) * oy)
+            panel(lo, hi, "cornerMain", d, lip=0.12, thick=0.6)
+            # The plates beside it: in to the big one's edge, out to the end's.
+            out = (d[0], d[1], 0)
+            face([P(oy, s * mx, m0 - 0.4, zm), P(oy, s * ti[0], ti[1] - 0.4, zm), P(oy, s * tI[0], tI[1] - 0.4, zt), P(oy, s * mx, m1 - 0.4, zt)], "housing", out)
+            plate = [P(oy, s * to[0], to[1], zm), P(oy, s * e0, ew, ze), P(oy, s * e1, ew, zt), P(oy, s * tO[0], tO[1], zt)]
+            face(plate, "housing", (s * oy, oy, 0))
+            face([(x - s * oy * 0.25, y - oy * 0.25, z) for x, y, z in plate], "grille", (-s * oy, -oy, 0))
+            rod(P(oy, s * e0, ew, ze), P(oy, s * e1, ew, zt), 0.35, "trim", 6)
+    for ox in (1, -1):
+        L = lambda x, y, z: [(CX + ox * x, CY + ox * y, z), (CX + ox * x, CY - ox * y, z)]
+        panel(L(a, b, z0), L(a, b, z1), "barEnd", (ox, 0), lip=0.08, thick=0.8)
+        panel(L(e0, ew, ze), L(e1, ew, zt), "mainEnd", (ox, 0), lip=0.12, thick=0.7)
+    # The ring's underside and its top, across from side to side.
+    for z, m, nz in ((z0 + 0.05, "housing", -1), (z1 - 0.3, "deck", 1)):
+        for i in range(N):
+            t0, t1 = -1.0 + 2.0 * i / N, -1.0 + 2.0 * (i + 1) / N
+            face([(CX + a * t0, CY - side(t0), z), (CX + a * t1, CY - side(t1), z), (CX + a * t1, CY + side(t1), z), (CX + a * t0, CY + side(t0), z)], m, (0, 0, nz))
+    # (The big ones' feet, a lamp's box here and there along them.)
+    face([P(1, -mx, -m0, zm - 0.05), P(1, mx, -m0, zm - 0.05), P(1, mx, m0, zm - 0.05), P(1, -mx, m0, zm - 0.05)], "housing", (0, 0, -1))
+    # Its own frame on top, what it hangs from.
+    truss(box_foot(60, 9), z1 + 0.5, 2.4, "trim")
+    hw, h, zn, yn = WAIST["name"]
+    region("name", 2 * hw, h, "name", px=19.3)
+    for oy in (1, -1):
+        letters([P(oy, -hw, yn, zn), P(oy, hw, yn, zn)], [P(oy, -hw, yn, zn + h), P(oy, hw, yn, zn + h)], "name", (0, oy))
+        for u in (-0.85, -0.5, -0.15, 0.2, 0.55, 0.85):
+            rod(P(oy, hw * u, yn - 0.3, z1 - 0.3), P(oy, hw * u, yn - 0.3, zn + h * 0.6), 0.1, "steel", 4)
+    up = WAIST["up"]
+    for x in (-30.0, -10.0, 10.0, 30.0):
+        for y in (-4.5, 4.5):
+            rod((CX + x, CY + y, z1 + 0.5), (CX + x, CY + y, up), 0.12, "cable", 4)
+    # Over the bowl's corners at the left end.
+    (cx, cy), hc, c0, c1 = WAIST["corner"]
+    for sy in (-1, 1):
+        c, o = (CX - cx, CY + sy * cy), norm2(1.0, -sy)
+        L = lambda z: [(c[0] + o[1] * hc * k, c[1] - o[0] * hc * k, z) for k in (-1, 1)]
+        panel(L(c0), L(c1), "mainLong", o, lip=0.3, thick=1.2)
+        for k in (-0.6, 0.6):
+            x, y = c[0] + o[1] * hc * k - o[0], c[1] - o[0] * hc * k - o[1]
+            rod((x, y, c1 - 1.0), (x, y, 63.0), 0.18, "steel", 4)
+    return None, zm
+
+
 # Kia Center's own (STYLE=oval), of 2025: one screen 27 ft tall right round an
 # oval nearly square at its corners (176 ft round, the maker's figures), a band
 # of scores along its top, one of sponsors along its foot; a black band over
@@ -4225,13 +4323,90 @@ def clock_unit(side):
     clock_drum(X)
 
 
+# Foster Pavilion's own (STYLE=gable), of 2024: nothing over center court; a
+# screen 108 ft wide hung before each end wall, its top a gable at the roof's
+# own slope, its foot cut up at both ends to a short side. All of it one
+# screen, laid out on a game night as here: the picture in the middle, each
+# team's panel beside it, the rest its ground. Where and how big: off a real
+# game photo solved from the court's lines and the building's own seat views,
+# 2026-12-23.
+GABLE = {
+    "x": (-82.0, 181.0),
+    # Half its width at its foot and at its sides; z: its foot, its sides'
+    # lower and upper ends, its peak.
+    "half": (44.0, 54.25),
+    "z": (48.0, 55.3, 61.5, 71.0),
+    "lip": 0.45,
+    "thick": 1.6,
+    # The picture's half width, its foot and top; a panel's inner and outer
+    # edge, its foot and top.
+    "main": (19.0, 48.9, 66.9),
+    "team": (19.7, 43.4, 48.9, 62.3),
+    "slope": 0.18,  # (the roof's, and its ridge: where its cables go)
+    "ridge": 88.5,
+}
+
+
+def build_gable():
+    G = GABLE
+    hb, hs = G["half"]
+    z0, za, zb, zp = G["z"]
+    m, m0, m1 = G["main"]
+    t0, t1, tz0, tz1 = G["team"]
+    region("mainLong", 2 * m, m1 - m0, "main")
+    for n in ("teamHome", "teamAway"):
+        region(n, t1 - t0, tz1 - tz0, "bar")
+    region("field", 0.5, 0.5, "bar")
+    hexagon = [(-hb, z0), (hb, z0), (hs, za), (hs, zb), (0.0, zp), (-hs, zb), (-hs, za)]
+    e = G["lip"]
+    k = (hs - e) / hs
+    lit = [(u * k, z0 + e + (z - z0) * (zp - z0 - 2 * e) / (zp - z0)) for u, z in hexagon]
+    # (The lit part's foot and top at u.)
+    lower = lambda u: float(np.interp(abs(u), [0.0, lit[1][0], lit[2][0]], [lit[1][1], lit[1][1], lit[2][1]]))
+    upper = lambda u: float(np.interp(abs(u), [0.0, lit[3][0]], [lit[4][1], lit[3][1]]))
+    for x, way in zip(G["x"], (1, -1)):
+        # (u left to right from in front of it, off the wall's side of it.)
+        P = lambda u, z, off=0.0: (x - way * off, CY - way * u, z)
+        out = (way, 0, 0)
+
+        def lit_face(pts, reg, box=None):
+            uvs = [(0.5, 0.5)] * len(pts) if box is None else [((u - box[0]) / (box[1] - box[0]), (box[3] - z) / (box[3] - box[2])) for u, z in pts]
+            SIDES.append((face([P(*p) for p in pts], "screen", out, uvs=uvs), reg))
+
+        lit_face([(-m, m0), (m, m0), (m, m1), (-m, m1)], "mainLong", (-m, m, m0, m1))
+        for a, b, reg in ((-t1, -t0, "teamHome"), (t0, t1, "teamAway")):
+            lit_face([(a, tz0), (b, tz0), (b, tz1), (a, tz1)], reg, (a, b, tz0, tz1))
+        # The ground round them, in upright pieces.
+        us = sorted({q for u in (0.0, m, t0, t1, lit[1][0], lit[2][0]) for q in (-u, u)})
+        for a, b in zip(us, us[1:]):
+            c = abs(a + b) / 2
+            hole = (m0, m1) if c < m else (tz0, tz1) if t0 < c < t1 else None
+            for f0, f1 in ([(lower, lambda u: hole[0]), (lambda u: hole[1], upper)] if hole else [(lower, upper)]):
+                lit_face([(a, f0(a)), (b, f0(b)), (b, f1(b)), (a, f1(a))], "field")
+        n = len(hexagon)
+        for i in range(n):
+            j = (i + 1) % n
+            face([P(*hexagon[i]), P(*hexagon[j]), P(*lit[j]), P(*lit[i])], "bezel", out)
+            (ua, a), (ub, b) = hexagon[i], hexagon[j]
+            face([P(ua, a), P(ub, b), P(ub, b, G["thick"]), P(ua, a, G["thick"])], "housing", (0, way * -((ua + ub) / 2), ((a + b) / 2 - 58.0) * 4))
+        face([P(*p, G["thick"]) for p in hexagon], "back", (-way, 0, 0))
+        # Its back's frame, its cables.
+        for z in (52.0, 60.0):
+            rod(P(-hb, z, G["thick"] + 0.5), P(hb, z, G["thick"] + 0.5), 0.3, "steel", 4)
+        for u in (-46.0, -33.0, -11.0, 11.0, 33.0, 46.0):
+            top = zp - (zp - zb) * abs(u) / hs
+            rod(P(u, 50.0 if abs(u) < hb else 57.0, G["thick"] + 0.5), P(u, top, G["thick"] + 0.5), 0.3, "steel", 4)
+            rod(P(u, top - 0.3, G["thick"] + 0.5), P(u, G["ridge"] - G["slope"] * abs(u), G["thick"] + 0.5), 0.09, "cable", 4)
+    return None, z0
+
+
 def build_clocks():
     for side in (0, 1):
         clock_unit(side)
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "waist": build_waist, "gable": build_gable}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -4311,7 +4486,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE == "corners" else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -4423,6 +4598,10 @@ CAMS = {
     # The block's: from a lower bowl seat and from the floor.
     "block": ((48.2, 113.8, 25.1), (47, 25, 60), 50),
     "blockLow": ((-26.1, 6.9, 5.0), (47, 25, 55), 60),
+    # The waist's: where two photos of it were taken, and from the floor seats.
+    "waist": ((74.4, 171.9, 82.3), (47, 25, 58), 34),
+    "waistB": ((-71.3, -71.7, 64.0), (47, 25, 58), 34),
+    "waistLow": ((60, 62, 6), (47, 25, 52), 72),
     # The hoop's: where a photo of it was taken, and from the floor seats.
     "hoop": ((-113.2, -10.5, 36.1), (47, 25, 60), 34),
     "hoopLow": ((72, 62, 6), (47, 25, 52), 72),
@@ -4435,6 +4614,9 @@ CAMS = {
     "eggEnd": ((205.0, 25.0, 66.0), (47, 25, 70), 70),
     "eggLow": ((90.0, 62.0, 6.0), (-10, 25, 75), 95),
     # The oval's: where two photos of it were taken, and from the floor seats.
+    # The gable's: down the building at one, from the floor.
+    "gable": ((150, 25, 45), (-82, 25, 58), 34),
+    "gableLow": ((60, 40, 6), (181, 25, 50), 50),
     # The bulge's: from a seat upstairs, from the floor.
     "bulge": ((118, 95, 45), (47, 25, 54), 42),
     "bulgeLow": ((47, 66, 6), (47, 25, 50), 70),
