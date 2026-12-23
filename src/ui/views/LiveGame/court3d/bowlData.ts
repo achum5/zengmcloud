@@ -336,7 +336,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	garden: { v: 5, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
 	// Cleveland's, as rebuilt for 2019-20.
 	cleveland: {
-		v: 1,
+		v: 2,
 		homes: [{ abbrev: "CLE", region: "Cleveland", from: 2020 }],
 		colors: {
 			plaster: "#8d8169",
@@ -355,7 +355,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	// Charlotte's, as its bowl was rebuilt for 2025-26.
 	charlotte: {
-		v: 1,
+		v: 2,
 		homes: [
 			{ abbrev: "CHA", region: "Charlotte", from: 2026 },
 			// (The Hornets of 1989-2002, by the game's name and Team Info's.)
@@ -375,7 +375,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	// Madison Square Garden, as rebuilt for 2013-14.
 	newyork: {
-		v: 1,
+		v: 2,
 		homes: [
 			{ abbrev: "NYK", region: "New York", from: 2014 },
 			{ abbrev: "NYC", region: "New York", from: 2014 },
@@ -397,7 +397,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Crypto.com Arena (opened for 1999-2000; its ribbon boards are 2022's, its
 	// center board 2024's) - the Clippers' too, until they built their own.
 	losangeles: {
-		v: 1,
+		v: 2,
 		homes: [
 			{ abbrev: "LAL", region: "Los Angeles", from: 2000 },
 			{ abbrev: "LA", region: "Los Angeles", from: 2000 },

@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1882,
+		n: 1883,
 		date: "2026-12-22",
 		text: "3D games: Denver plays in its own arena, built from real photos and seat views: black seats all the way up, two rings of suites with lit boards between them, the steel roof that fans out over each end, the big scoreboard with a screen on every side and four more over the corners. Its title banners and retired numbers curve around the ends of the building. With the real Team Info file it has its real name sign too.",
+	},
+	{
+		n: 1882,
+		date: "2026-12-22",
+		text: "3D games: the arenas in Los Angeles, New York, Charlotte and Cleveland no longer have pitch black walls, floors and steps in the corners of the stands. Charlotte's stands also got some missing aisles.",
 	},
 	{
 		n: 1881,
