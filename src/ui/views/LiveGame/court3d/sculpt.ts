@@ -8,6 +8,7 @@ import {
 import { benchGrip, benchPalmOut } from "./benchHeld.ts";
 import { project, type Camera } from "./camera.ts";
 import {
+	ART_DIGITS,
 	ART_H,
 	ART_JERSEY,
 	ART_PANELS,
@@ -19,8 +20,10 @@ import {
 	type ArtWrap,
 	chestSizeOf,
 	COURT_FIT,
+	type Glyphs,
 	type KitArt,
 	laidPixels,
+	LETTER_GAP,
 } from "./kitArt.ts";
 import {
 	armsDrawn,
@@ -475,15 +478,16 @@ const sheetCanvas = (w: number, h: number) => {
 	return makeCanvas(w, h);
 };
 
-// A lettered picture's lettering (the part of it under the swatches), as a
+// A lettered picture's lettering (the part of it from its digits down), as a
 // picture to set characters from.
+const GLYPHS_FROM = ART_DIGITS.y - 2;
 const glyphPictures = new WeakMap<KitArt, PicCanvas | null>();
 const glyphPicture = (art: KitArt): PicCanvas | undefined => {
 	let cv = glyphPictures.get(art);
 	if (cv === undefined) {
 		cv = null;
 		const W = ART_W * art.scale;
-		const top = ART_H * art.scale;
+		const top = GLYPHS_FROM * art.scale;
 		const h = art.data.length / 4 / W - top;
 		if (h > 0 && typeof ImageData !== "undefined") {
 			const made = sheetCanvas(W, h);
@@ -503,9 +507,11 @@ const glyphPicture = (art: KitArt): PicCanvas | undefined => {
 const CAP = 0.72;
 const ARCH = 0.12;
 // The scoop of his jersey's neck behind him, under the tops of his
-// shoulders, and the width of its trim (see Cut), in heights; and how far
-// clear of that trim the lettering on his back stays.
-const BACK_NECK = { real: 0.036, plain: 0.03 } as const;
+// shoulders, in heights. A man made from the mesh: his collar goes all but
+// straight across the foot of his neck, as cloth (see tools/court3d-body/
+// nape.py) - painted no lower than it is cut, so it is trimmed along its own
+// edge, whatever his team's picture has there.
+const BACK_NECK = { real: 0.01, plain: 0.03 } as const;
 // The game's V (see Cut): this wide either side of the middle, times his
 // shoulders' width, this deep, times his height.
 const NECK_V = { real: 0.515, plain: 0.42, depth: 0.068 } as const;
@@ -536,7 +542,7 @@ const neckCutOf = (
 			neckRound: neck.round,
 			neckPoint: H * neck.point,
 			neckPointIn: neckIn * Math.max(0.01, neck.pointIn),
-			backAt: H * neck.back,
+			backAt: H * Math.min(neck.back, BACK_NECK.real),
 			neckTrim: neck.trim,
 		};
 	}
@@ -666,6 +672,11 @@ export const nearNeck = (
 ) => dNeck * trimArm <= dArm * trimNeck;
 export const TRIM = 0.0085;
 const UNDER_TRIM = 0.008;
+// How far under the tops of his shoulders the trim round the back of his neck
+// comes down (feet), it `trimWidth` times the usual.
+export const collarDown = (body: Body, real: boolean, trimWidth = 1) =>
+	neckHeight(body) * (real ? BACK_NECK.real : BACK_NECK.plain) +
+	body.H * TRIM * trimWidth;
 // The circle a real jersey's name is set round, over the number (see
 // backName): its radius, in the number's heights, at the arch most teams'
 // pictures have (a smaller arch, a bigger circle); the least it may be, in
@@ -685,6 +696,9 @@ const NAME_TURN = 1.85;
 // stands tall this many times, on average (the game's own type narrowed to
 // it).
 const NAME_ROOMS = [0.22, 0.3, 0.4, 0.47, 0.54, 0.61];
+// How far over where his jersey goes into his shorts his number's foot stays
+// (heights).
+const NUMBER_CLEAR = 0.007;
 const NAME_SMALLER = [1, 0.93, 0.86];
 // How narrowed a name's letters may be (see backName) to keep the number
 // close under it, as a real one's is: a little narrower, the number no
@@ -883,7 +897,12 @@ const letterSheet = (
 	const art = warmup ? undefined : look.kitArt;
 	const fit = art?.fit ?? COURT_FIT;
 	const glyphs = art?.glyphs;
-	const glyphPic = glyphs && art ? glyphPicture(art) : undefined;
+	// (His back number may be made otherwise than his chest's: see kitArt.ts
+	// ART_BACK_DIGITS.)
+	const backGlyphs = art?.backGlyphs ?? glyphs;
+	const glyphPic =
+		art && (glyphs || backGlyphs) ? glyphPicture(art) : undefined;
+	const nameGap = fit.nameGap ?? LETTER_GAP;
 	g.imageSmoothingEnabled = true;
 	g.imageSmoothingQuality = "high";
 	// The highest the lettering on his back reaches, a row of the sheet:
@@ -891,8 +910,8 @@ const letterSheet = (
 	const backTop =
 		(u0 -
 			shouldersOf(body) +
-			neckHeight(body) * (look.real ? BACK_NECK.real : BACK_NECK.plain) +
-			body.H * (TRIM * fit.trimWidth + UNDER_TRIM)) *
+			collarDown(body, look.real === true, fit.trimWidth) +
+			body.H * UNDER_TRIM) *
 		ppf;
 	// A line kept under the row `highest` (where it is given): its ends'
 	// middles at row `cy`, its middle risen `A` over them by its arch, its
@@ -911,12 +930,14 @@ const letterSheet = (
 		size: number,
 		maxW: number,
 		arch: number,
-		highest?: number,
+		highest: number | undefined,
+		type: Glyphs | undefined,
+		spaced: number,
 	): LineBox | undefined => {
-		if (!glyphs || !glyphPic) {
+		if (!type || !glyphPic) {
 			return undefined;
 		}
-		const top = ART_H * art!.scale;
+		const top = GLYPHS_FROM * art!.scale;
 		const boxes: (readonly [number, number, number, number] | undefined)[] = [];
 		let rowH = 0;
 		for (const ch of str.normalize("NFD").replaceAll(/[\u0300-\u036F]/g, "")) {
@@ -924,7 +945,7 @@ const letterSheet = (
 				boxes.push(undefined);
 				continue;
 			}
-			const b = glyphs[ch];
+			const b = type[ch];
 			if (!b) {
 				return undefined;
 			}
@@ -935,7 +956,7 @@ const letterSheet = (
 			return undefined;
 		}
 		const k = (size * ppf * CAP) / rowH;
-		const gap = rowH * 0.06;
+		const gap = rowH * spaced;
 		const space = rowH * 0.4;
 		let total = -gap;
 		for (const b of boxes) {
@@ -993,14 +1014,20 @@ const letterSheet = (
 		color = kit.number,
 		arch = 0,
 		highest?: number,
-		tall = false,
+		// (Tall: in a jersey's tall letters - see backName; in which of the
+		// team's own type, and how far apart.)
+		{
+			tall = false,
+			type = glyphs,
+			spaced = LETTER_GAP,
+		}: { tall?: boolean; type?: Glyphs; spaced?: number } = {},
 	): LineBox | undefined => {
-		// (Its box. Tall: in a jersey's tall letters - see backName.)
+		// (Its box.)
 		if (!str) {
 			return undefined;
 		}
 		const cy = (u0 - u) * ppf;
-		const set = setLine(str, x, cy, size, maxW, arch, highest);
+		const set = setLine(str, x, cy, size, maxW, arch, highest, type, spaced);
 		if (set !== undefined) {
 			return set;
 		}
@@ -1098,7 +1125,7 @@ const letterSheet = (
 		const rowH = Math.max(0, ...(boxes ?? []).map((b) => (b ? b[3] : 0)));
 		if (boxes && boxes.length > 0 && rowH > 0) {
 			// (In the team's own lettering.)
-			const top = ART_H * art!.scale;
+			const top = GLYPHS_FROM * art!.scale;
 			const k = (size * ppf * CAP) / rowH;
 			cap = rowH * k;
 			for (const b of boxes) {
@@ -1121,9 +1148,9 @@ const letterSheet = (
 							),
 					});
 				}
-				length += bw + rowH * 0.06 * k;
+				length += bw + rowH * nameGap * k;
 			}
-			length -= rowH * 0.06 * k;
+			length -= rowH * nameGap * k;
 		} else {
 			const px = size * ppf;
 			g.font = `bold ${px}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`;
@@ -1402,7 +1429,7 @@ const letterSheet = (
 		let free = true;
 		if (!art) {
 			over = T * L.wordmark.u - (printed * L.wordmark.size * CAP) / 2;
-		} else if (Math.abs(fit.numberAcross) >= 0.2) {
+		} else if (Math.abs(fit.numberAcross) >= 0.1) {
 			free = false;
 		} else {
 			const painted = paintedRows(ART_PANELS.front);
@@ -1567,12 +1594,23 @@ const letterSheet = (
 		// its size and never narrowed; in the game's own type, drawn 0.92 as
 		// wide as maxW is measured in.)
 		const typed =
-			glyphs !== undefined &&
+			backGlyphs !== undefined &&
 			glyphPic !== undefined &&
-			[...look.jerseyNumber].every((ch) => glyphs[ch] !== undefined);
+			[...look.jerseyNumber].every((ch) => backGlyphs[ch] !== undefined);
 		const most = aS * NUMBER_WIDEST;
 		const smaller = (str: string) => {
-			const wide = text(str, -w, numberU, numberSize, false, aS * 100);
+			const wide = text(
+				str,
+				-w,
+				numberU,
+				numberSize,
+				false,
+				aS * 100,
+				undefined,
+				0,
+				undefined,
+				{ type: backGlyphs },
+			);
 			const across = wide ? (2 * wide.half) / ppf : 0;
 			return across > most ? (most / across) ** NUMBER_GIVE : 1;
 		};
@@ -1634,6 +1672,7 @@ const letterSheet = (
 			warmup ? kit.chest : kit.number,
 			0,
 			backTop,
+			{ type: backGlyphs },
 		);
 	// (None, on a jersey that has no names - see KitFit.noName.)
 	const lastName = fit.noName ? "" : look.lastName.toUpperCase();
@@ -1645,10 +1684,15 @@ const letterSheet = (
 		// smaller than names were before they grew - see ON_BACK); and only
 		// then narrowed (see backName).
 		let best: { u: number; top: number; k: number; s: number } | undefined;
+		const numberLow = tuckOf(body) + body.H * NUMBER_CLEAR;
 		search: for (const k of NAME_SMALLER) {
 			for (const room of NAME_ROOMS) {
 				const top = nameAt(highest, nameCap * k);
 				const u = u0 - (top + numberH * (room + 0.5)) / ppf;
+				// (Never so far under it that it is down in his shorts.)
+				if (best && u - numberH / ppf / 2 < numberLow) {
+					break;
+				}
 				const box = numberAt(u, -w);
 				const s =
 					backName(
@@ -1708,7 +1752,7 @@ const letterSheet = (
 				nameColor,
 				fit.nameArch,
 				backTop,
-				true,
+				{ tall: true, spaced: nameGap },
 			);
 		}
 	}

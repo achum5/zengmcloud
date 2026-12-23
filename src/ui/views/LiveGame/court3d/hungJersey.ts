@@ -11,7 +11,7 @@ import {
 	laidAnew,
 } from "./kitArt.ts";
 import { bodyOf } from "./poses.ts";
-import { bigSheet, shouldersOf, TRIM, wrapsFor } from "./sculpt.ts";
+import { bigSheet, collarDown, shouldersOf, TRIM, wrapsFor } from "./sculpt.ts";
 import type { TeamUniform } from "./teamUniform.ts";
 
 // THE BACK OF A MAN'S JERSEY, PAINTED FLAT, for it held up (see gpu/hung.ts)
@@ -25,12 +25,28 @@ import type { TeamUniform } from "./teamUniform.ts";
 // Pixels to a foot, held up.
 const HELD_PX = 208;
 
+// Its trim: this wide on it (feet), a little wider than on a man.
+const trimOf = (art: KitArt | undefined) =>
+	bodyOf().H * TRIM * (art?.fit?.trimWidth ?? 1) * 1.35;
+// Its collar hangs lower at the back than on a man, who fills it: what is
+// under it on him - a league's logo, his name, his number - as much lower
+// (feet).
+const lowerOf = (art: KitArt | undefined) =>
+	Math.max(
+		0,
+		FLAT.neck * FLAT.l +
+			trimOf(art) -
+			collarDown(bodyOf(), true, art?.fit?.trimWidth),
+	);
+
 // The team's uniform picture laid on: its back panel, and the half of each
 // side panel that comes round to it. As far down it as on a man, up where he
 // is lettered - what is on it there, a league's logo under his collar, clear
 // of his name as it is on him - and from there on, more and more of it for
 // the part of the jersey he tucks in (the picture has none of that).
 const ART_ROWS = 40;
+const LOWER_TO = 0.7;
+const smoothstep = (x: number) => x * x * (3 - 2 * x);
 const layArt = (
 	g: PicPen,
 	art: KitArt,
@@ -40,7 +56,15 @@ const layArt = (
 ) => {
 	const wrap = wrapsFor(bodyOf()).jersey;
 	const worn = Math.min(1, (wrap.top - wrap.bottom) / FLAT.l);
-	const downTo = (r: number) => h * (worn * r + (1 - worn) * r ** 3);
+	// (Under its collar all of `lower` lower, less and less down it.)
+	const lower = lowerOf(art) / FLAT.l;
+	const downTo = (r: number) =>
+		r === 0
+			? 0
+			: h *
+				(worn * r +
+					(1 - worn) * r ** 3 +
+					lower * (1 - smoothstep(Math.min(1, r / LOWER_TO))));
 
 	const s = art.scale;
 	const c = makeCanvas(ART_W * s, ART_H * s);
@@ -125,8 +149,7 @@ export const paintBlankJersey = (
 
 	// Its trim, round the neck and down the armholes (drawn along its edges:
 	// what is past them is no jersey).
-	const body = bodyOf();
-	const wide = body.H * TRIM * (art?.fit?.trimWidth ?? 1) * px * 1.35;
+	const wide = trimOf(art) * px;
 	const lines = (neck: boolean) =>
 		neck
 			? [neckLine()]
@@ -197,7 +220,7 @@ export const paintHungJersey = (
 	if (sheet) {
 		const { big, bigPpf, u0 } = sheet;
 		const k = px / bigPpf;
-		const y = (top - u0) * px;
+		const y = (top - u0 + lowerOf(art)) * px;
 		const half = Math.min(big.width / 2, w / 2 / k);
 		g.imageSmoothingEnabled = true;
 		g.imageSmoothingQuality = "high";
