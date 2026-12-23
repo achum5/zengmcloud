@@ -114,6 +114,7 @@ import {
 	learnedLoss,
 	learnedTa,
 } from "../learned/inGame.ts";
+import type { LaneSet } from "../laneSet.ts";
 import { type Job, legsOf } from "../legs.ts";
 import type { Nets } from "../learned/nets.ts";
 import { stagingBeat } from "../stagingTick.ts";
@@ -3301,6 +3302,9 @@ export const spliceFloor = (
 	// How hard he goes at a job off the ball, of what most would - see
 	// ../legs.ts.
 	legs?: (pid: number, job: Job) => number,
+	// The trips to the line, each man's spot his till he is let go (see
+	// ../laneSet.ts).
+	lanes: readonly LaneSet[] = [],
 ): void => {
 	const A = win.ta;
 	const R = win.release;
@@ -4809,6 +4813,13 @@ export const spliceFloor = (
 			if (over === end) {
 				meets.push(Math.round((over - R) / STEP));
 			}
+			// (Set on the lane, he is there till the shot is let go: not off
+			// across it to where the play has him after that.)
+			for (const { until, men } of lanes) {
+				if (until > R && until < cutNext && men.includes(pid)) {
+					meets.push(Math.round((until - R) / STEP));
+				}
+			}
 			meets.sort((a, b) => a - b);
 			const f2 = floorOf(k, R - 200);
 			const o2 = offOf(tr, R - 200);
@@ -6276,6 +6287,7 @@ export const withFloor = (
 		def: Side;
 		men: ReadonlyMap<number, number>;
 	}[] = [],
+	lanes: readonly LaneSet[] = [],
 ): { played: [number, number][]; tried: number } => {
 	const played: [number, number][] = [];
 	const rated = new Map(players.map((p) => [p.pid, p.ratings]));
@@ -6357,6 +6369,7 @@ export const withFloor = (
 					(pid, key) => levelOf(rated.get(pid), [key]),
 					first.cut ? undefined : finishAt(first),
 					legsWith(ten!),
+					lanes,
 				);
 				beatsOnFloor(tl, ta, first.release, (pid) =>
 					levelOf(rated.get(pid), ["drb"]),
@@ -6410,7 +6423,7 @@ export const withFloor = (
 		) {
 			continue;
 		}
-		spliceFloor(tl, win, s.frames, rebOf, finishAt(win));
+		spliceFloor(tl, win, s.frames, rebOf, finishAt(win), undefined, lanes);
 		played.push([win.ta, win.release]);
 	}
 	return { played, tried: wins.length };
