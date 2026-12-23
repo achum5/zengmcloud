@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1894,
+		date: "2026-12-23",
+		text: "3D games: you can tell more from watching who runs a team. Players with the passing, dribbling and quickness for it keep the ball longer, before a pass and before their own shot, and the men who play off them move it on sooner, by as much as in real NBA games. Results don't change.",
+	},
+	{
 		n: 1893,
 		date: "2026-12-23",
 		text: "3D games: when somebody drives, the players in the corner and on the wing on that side read it like NBA players. They let the drive come and slide up behind it to stay open for the kick-out, instead of running down to the corner ahead of it. Also, players running back no longer shoot forward faster than a person can run, and a screener no longer skips a few feet as he leaves his screen.",
