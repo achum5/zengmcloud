@@ -7,6 +7,9 @@ vi.mock("../runLog.ts", () => ({
 	},
 }));
 
+// (Files share their modules: bench.ts as another left it says its lines to
+// the log it was loaded with.)
+vi.resetModules();
 const { BENCH_STEPS, bench, benchStart, benchTick } =
 	await import("./bench.ts");
 const { HAIR3D } = await import("../hair3d.ts");

@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1964,
+		n: 1966,
 		date: "2026-12-23",
 		text: "3D games: fouls on a shot are real hits now. The defender gets to the spot, sets himself and takes it in the chest, and a hard one puts him flat on his back, feet up and sliding, till a teammate pulls him up. The shooter gets the shot off through it and is knocked off his line, sometimes onto a hand or down on the floor, and the whistle on an and-one goes as the contact happens. Men also step round anybody down on the floor now, not over his legs. At free throws, nobody rushes to his spot at a sprint or drifts off it before the shot.",
+	},
+	{
+		n: 1965,
+		date: "2026-12-23",
+		text: "3D games: tidied up after tonight's updates. A left-handed player's body no longer drops a couple of inches for a moment as he lands with the ball, the referees' review screen no longer blinks out at the edge of the picture, and after the final buzzer the camera stays on the players still out on the floor instead of following the ones leaving.",
+	},
+	{
+		n: 1964,
+		date: "2026-12-23",
+		text: "3D games: a man setting a screen gets both feet down wide before he is hit, and stays on them a moment after, the way NBA screeners do. Before, his second foot often came down just as he was hit, so he looked like he was still sliding into it. The man with the ball also keeps his speed coming off the screen instead of slowing down at the screener's shoulder.",
 	},
 	{
 		n: 1963,
