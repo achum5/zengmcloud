@@ -335,6 +335,7 @@ import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
 import { keepInBounds } from "./inBounds.ts";
 import { handsOnTheWayOut } from "./closeHands.ts";
+import { type Signal, talkThroughout } from "./signals.ts";
 import { noFarContests } from "./farContests.ts";
 import { upAtTheShot } from "./rimWall.ts";
 import { isLefty, withHands } from "./lefty.ts";
@@ -596,9 +597,14 @@ export type Gesture = {
 		| "pound"
 		// His hands up on his head on his way back up the floor, a chance
 		// blown (see armAt).
-		| "head";
+		| "head"
+		// Said to the others during play, whatever it is: see signals.ts.
+		| "talk";
+	say?: Signal;
 	// What he points or waves at: a man, wherever he is, or a spot.
 	at?: number | Pt;
+	// (And whom his other arm is at: the ball, a helper's.)
+	to?: number;
 	// A follow-through off his left hand.
 	mirror?: true;
 	// Easy about it: a point with the arm loose, the elbow bent.
@@ -3632,15 +3638,6 @@ const MATCH_BOARD = 12;
 // how badly he fits it (see castPlay): thirty feet, about a guard's part
 // played by a forward.
 const TRAVEL_COST = 0.035;
-// Sending a teammate to his spot (see direct): from how smart a man with the
-// ball (0 to 1, see levelOf), and how much more often the smarter; only a
-// man with this far (feet) to go; the point from this long (ms) before he
-// sets off, for so long.
-const DIRECT_FROM = 0.45;
-const DIRECT_MORE = 1.4;
-const DIRECT_FAR = 10;
-const DIRECT_LEAD = 450;
-const DIRECT_MS = 950;
 // Setting up a screen for him (see setUpScreen): how far (feet) he takes his
 // man the other way first - at most, and at least - how much before the
 // screener sets off he may start (ms), how fast out (feet a second) and
@@ -4461,9 +4458,6 @@ class Director {
 	// coming in to where he is going - which following his man must not cut
 	// the corner of (see mark's straighten).
 	private readonly detours = new Set<Move>();
-	// The sets in which the man with it has sent somebody to his spot (see
-	// direct): once a set is enough.
-	private readonly directed = new WeakSet<Running>();
 	private readonly backingDown = new Map<
 		Move,
 		{ pid: number; guard: number | undefined }
@@ -9586,21 +9580,12 @@ class Director {
 				dist(P, { x: rimX(them), y: COURT_H / 2 }),
 				0,
 			);
-			const there = this.runBack(
+			this.runBack(
 				pid,
 				spotAt((start - through + (1000 * dist(P, near)) / pace) / 1000),
 				from,
 			);
 			this.backAfter.add(pid);
-			// Back down the floor, he calls out who he has.
-			this.gesture(
-				pid,
-				"point",
-				start + 500 + j * 110,
-				Math.min(there, start + 1400 + j * 110),
-				man,
-				0.3,
-			);
 		});
 	}
 
@@ -9858,23 +9843,12 @@ class Director {
 			const off = sent
 				? t
 				: readyAt(pid, scored + 250 + j * 80, t + 250 + j * 80);
-			const back = this.runBack(
+			this.runBack(
 				pid,
 				guardSpot(team, spots[j] ?? spots[0]!),
 				off,
 			);
 			this.marks(pid, man, n, off);
-			// Back down the floor, he calls out who he has.
-			if (!sent) {
-				this.gesture(
-					pid,
-					"point",
-					t + 700 + j * 110,
-					Math.min(back, t + 1600 + j * 110),
-					man,
-					0.3,
-				);
-			}
 		});
 		this.backAfter.clear();
 		const tIn = this.passTo(inb, pg, throwAt, rush ? "chest" : undefined);
@@ -10659,10 +10633,6 @@ class Director {
 					NO_LOOK_SHARE * 0.1,
 					NO_LOOK_SHARE * 1.6,
 				);
-		// Open, he calls for it: a hand up (cutting to get open for it, as
-		// he plants to come back out).
-		let callAt = start - 700;
-		let callTo = start + wind - 60;
 		// Stood waiting on it out on the floor, he gets himself open for it:
 		// walks his man in at the rim, plants, and comes back out hard to
 		// meet it - on his way out as it goes, there as it gets there - his
@@ -10704,8 +10674,6 @@ class Director {
 				const face = -toward as 1 | -1;
 				this.go(to, inSpot, walkAt, V_CUT_WALK, "run", face);
 				this.go(to, meet, pop, SPRINT, "run", face);
-				callAt = Math.max(callAt, pop - V_CUT_PLANT);
-				callTo = Math.max(callTo, Math.min(callAt + 320, arrive0 - 120));
 				// His man goes in with him, and is a beat behind him back out.
 				const g = this.defenderOf(to);
 				if (g !== undefined && (this.free.get(g) ?? 0) <= walkAt) {
@@ -10721,19 +10689,6 @@ class Director {
 				}
 				break;
 			}
-		}
-		if (d >= 12) {
-			// (A shooter wants it: the better he shoots it, the surer his hand
-			// is up for it.)
-			const shoots = this.level(to, "tp");
-			this.gesture(
-				to,
-				"hand",
-				callAt,
-				callTo,
-				undefined,
-				shoots === undefined ? 0.45 : 0.2 + 0.7 * shoots,
-			);
 		}
 		this.act(
 			from,
@@ -11833,7 +11788,7 @@ class Director {
 		def.forEach((pid, j) => {
 			const rimGuard = j === def.length - 1;
 			const target = backTo(rimGuard ? 4 : j);
-			const back = this.goBy(
+			this.goBy(
 				pid,
 				target,
 				t + 40 * j + this.turnLag(pid, t, "diq"),
@@ -11842,19 +11797,6 @@ class Director {
 				undefined,
 				BURST,
 			);
-			// Getting back, he calls out who he has: the last man back the
-			// ball.
-			const his = rimGuard ? handler : others[j];
-			if (his !== undefined) {
-				this.gesture(
-					pid,
-					"point",
-					t + 350 + 90 * j,
-					Math.min(back, t + 1300 + 90 * j),
-					his,
-					rimGuard ? 0.6 : 0.3,
-				);
-			}
 			this.turn(
 				pid,
 				Math.max(arrive + 200, this.free.get(pid) ?? 0),
@@ -12924,37 +12866,6 @@ class Director {
 		};
 	}
 
-	// DIRECTING TRAFFIC. A point guard who sees the floor tells his men
-	// where to go: a teammate with a long way to his spot is sent there, a
-	// finger out at it just before he sets off - a smart one most times, an
-	// ordinary one now and then, a poor one never. (Only for a man the game
-	// has ratings for.) Whether he does.
-	private direct(
-		h: number | undefined,
-		pid: number,
-		to: Pt,
-		at: number,
-	): boolean {
-		const iq = h === undefined ? undefined : this.level(h, "oiq", "pss");
-		if (
-			h === undefined ||
-			iq === undefined ||
-			iq <= DIRECT_FROM ||
-			dist(this.posOf(pid), to) < DIRECT_FAR ||
-			hash01(h * 31 + pid, at) >= (iq - DIRECT_FROM) * DIRECT_MORE
-		) {
-			return false;
-		}
-		this.gesture(
-			h,
-			"point",
-			at - DIRECT_LEAD,
-			at - DIRECT_LEAD + DIRECT_MS,
-			to,
-		);
-		return true;
-	}
-
 	// SETTING UP THE SCREEN. A good handler doesn't stand and wait on the
 	// man coming to screen for him: as he comes, he takes his own man a hard
 	// dribble the other way - to set him up for it - and comes back off it
@@ -13928,33 +13839,7 @@ class Director {
 					S = clampPt(S);
 					first ??= S;
 					const off = Math.max(t0, this.free.get(s) ?? 0);
-					const far = dist(this.posOf(s), S);
 					const there = this.go(s, S, off, 16, "run");
-					// His man calls it out: where it is coming.
-					const sd = this.defenderOf(s);
-					if (sd !== undefined && there - off > 500) {
-						this.gesture(
-							sd,
-							"point",
-							off + 150,
-							Math.min(there + 150, off + 1100),
-							S,
-							0.65,
-						);
-					}
-					// The man with the ball waves him up - a creator calls for it,
-					// most times.
-					const make = this.level(user, "drb", "oiq", "pss");
-					if (onBall && far > (make === undefined ? 10 : 7)) {
-						this.gesture(
-							user,
-							"wave",
-							off,
-							off + 900,
-							s,
-							make === undefined ? 0.5 : 0.25 + 0.65 * make,
-						);
-					}
 					// (And a good handler sets it up: his man taken the other way
 					// first.)
 					if (onBall && j === 0) {
@@ -14063,16 +13948,6 @@ class Director {
 								runMs(dist(this.posOf(pid), off.at), MOVE_SPEED[a.style] ?? 13),
 						)
 					: since;
-				// A floor general sends him there: a finger at the spot as he
-				// goes.
-				if (
-					!this.directed.has(run) &&
-					this.holder !== pid &&
-					run.play.cat !== "break" &&
-					this.direct(this.holder, pid, this.at(run, a.to), by)
-				) {
-					this.directed.add(run);
-				}
 				const handed = this.handedOn(run, pid);
 				const done =
 					this.holder === pid
@@ -15645,9 +15520,6 @@ class Director {
 			if (a !== undefined && b !== undefined && a !== b) {
 				this.guarding.set(sc.user, b);
 				this.guarding.set(sc.screeners[0]!, a);
-				// "Switch!" - each points out the man he has now.
-				this.gesture(a, "point", t0 + 40, t0 + 900, sc.screeners[0], 0.7);
-				this.gesture(b, "point", t0 + 80, t0 + 940, sc.user, 0.7);
 			}
 		}
 		const holder = this.holder;
@@ -41434,6 +41306,8 @@ const playedOut = (
 			levelOf(rated.get(pid), keys);
 		upAtTheShot(tl, level, from);
 		handsOnTheWayOut(tl, level, from);
+		// (And what they all say to each other through it: see signals.ts.)
+		talkThroughout(tl, level, from);
 		meetAtJoins(tl);
 		// (The ball into his hands where he is, whatever has put him there.)
 		ballMeetsHands(tl, from);
@@ -41559,6 +41433,7 @@ export const stagedTakingBack = (
 					levelOf(rated.get(pid), keys);
 				upAtTheShot(tl, level);
 				handsOnTheWayOut(tl, level);
+				talkThroughout(tl, level);
 				ballMeetsHands(tl);
 				passHands(tl);
 				keepBodiesSolid(tl);
