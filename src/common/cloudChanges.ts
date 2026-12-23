@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2013,
+		date: "2026-12-23",
+		text: "3D games: bench players no longer walk straight through each other as they pass in front of the bench at a timeout. They go by on their own side.",
+	},
+	{
 		n: 2012,
 		date: "2026-12-23",
 		text: "3D games: when two players are up against each other, their legs go through each other much less. A player puts his foot down where there is room beside the other man's leg and swings his own leg round it, the way real players do.",
