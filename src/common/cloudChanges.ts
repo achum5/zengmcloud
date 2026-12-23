@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1891,
+		date: "2026-12-22",
+		text: "Phone notifications in a shared league: your own team's game is always in the day's news. If it was simmed or played before the rest of the day, you used to get another team's headline or a bye day instead.",
+	},
+	{
 		n: 1890,
 		date: "2026-12-23",
 		text: "3D games: the man guarding the ball gets down in a real NBA stance. His feet stay wide apart instead of coming together as he slides, and right up on his man he bends at the waist and turns his chest a little to one side instead of standing up straight in front of him.",
