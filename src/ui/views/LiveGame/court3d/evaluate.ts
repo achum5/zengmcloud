@@ -2805,7 +2805,7 @@ const fallYaw = (tl: CourtTimeline, tr: Track, act: Act, t: number): number => {
 const fallOn = (tr: Track, t: number): Act | undefined => {
 	for (let k = lastT0(tr.acts, t); k >= 0; k--) {
 		const a = tr.acts[k]!;
-		if (a.fell) {
+		if (a.anim === "offFeet") {
 			return t < a.t1 + FALL_TURNS_MS ? a : undefined;
 		}
 		if (a.t0 < t - FALL_TURNS_MS) {
@@ -7658,7 +7658,7 @@ const doingNow = (
 			phase = actClock(act, clamp01(u));
 		}
 		z = Math.max(jumpZ(act, u), stillUp(tr, act, t));
-		if (act.fell) {
+		if (act.fell && anim === "offFeet") {
 			z += fallUp(act, t, tl.gaits?.get(pid)?.inches);
 		}
 		if (act.reach && act.jump) {
@@ -15923,6 +15923,7 @@ const STRIDE_ACTS = new Set<AnimName>([
 	"blockTwo",
 	"blockSwat",
 	"tipShot",
+	"reel",
 ]);
 const STRIDE_LEGS: (keyof Pose)[] = [
 	"hipN",
@@ -16216,7 +16217,7 @@ const LOW_STANCE = new Set<AnimName>(["back", "shuffle", "slide"]);
 const dropsIn = (from: AnimName, to: AnimName) =>
 	(FORWARD.has(from) && LOW_STANCE.has(to)) ||
 	(LOW_STANCE.has(from) && FORWARD.has(to)) ||
-	(from === "offFeet" && to !== "offFeet");
+	((from === "offFeet" || from === "reel") && to !== from);
 // (Out of something done where he stands, his feet are where it left them -
 // see legsKept.)
 // (One gone back into his stance at its end: something done, held, and

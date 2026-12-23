@@ -140,6 +140,7 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	stumble: { brow: 0.6, jaw: 0.25 },
 	jolt: { brow: 0.4, squint: 0.4 },
 	sitFloor: { squint: 0.5, frown: 0.4 },
+	reel: { squint: 0.7, frown: 0.6 },
 	dunkedOn: { squint: 0.8, frown: 0.5, jaw: 0.3 },
 	stareDown: { squint: 0.7, frown: 0.7 },
 	hurt: { squint: 1, frown: 1, jaw: 0.3, smile: 0 },
