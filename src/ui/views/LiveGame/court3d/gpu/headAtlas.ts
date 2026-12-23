@@ -7,13 +7,33 @@
 
 export type Slot = { x: number; y: number; side: number };
 type Square = Slot & { used: boolean; quarters?: Square[] };
-export type Atlas = { side: number; least: number; root: Square };
+export type Atlas = {
+	side: number;
+	tall: number;
+	least: number;
+	root: Square;
+};
 
-export const atlasOf = (side: number, least: number): Atlas => ({
-	side,
-	least,
-	root: { x: 0, y: 0, side, used: false },
-});
+// (`half`: only half as tall - the two squares under its middle not there to
+// be handed out.)
+export const atlasOf = (side: number, least: number, half = false): Atlas => {
+	const root: Square = { x: 0, y: 0, side, used: false };
+	if (half) {
+		root.quarters = inFour(root);
+		root.quarters[2]!.used = true;
+		root.quarters[3]!.used = true;
+	}
+	return { side, tall: half ? side / 2 : side, least, root };
+};
+const inFour = ({ x, y, side }: Square): Square[] => {
+	const h = side / 2;
+	return [
+		{ x, y, side: h, used: false },
+		{ x: x + h, y, side: h, used: false },
+		{ x, y: y + h, side: h, used: false },
+		{ x: x + h, y: y + h, side: h, used: false },
+	];
+};
 
 // The side of the square a picture this big goes in.
 export const sideFor = (a: Atlas, w: number, h: number): number => {
@@ -50,13 +70,7 @@ export const slotIn = (a: Atlas, side: number): Slot | undefined => {
 		return undefined;
 	}
 	while (s.side > side) {
-		const h: number = s.side / 2;
-		s.quarters = [
-			{ x: s.x, y: s.y, side: h, used: false },
-			{ x: s.x + h, y: s.y, side: h, used: false },
-			{ x: s.x, y: s.y + h, side: h, used: false },
-			{ x: s.x + h, y: s.y + h, side: h, used: false },
-		];
+		s.quarters = inFour(s);
 		s = s.quarters[0]!;
 	}
 	s.used = true;
@@ -92,5 +106,7 @@ export const atlasUsed = (a: Atlas): number => {
 		s.used
 			? s.side * s.side
 			: (s.quarters ?? []).reduce((sum, q) => sum + used(q), 0);
-	return used(a.root) / (a.side * a.side);
+	// (What is not there of its square counted as used, in there.)
+	const none = a.side * (a.side - a.tall);
+	return (used(a.root) - none) / (a.side * a.tall);
 };

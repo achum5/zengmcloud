@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1943,
+		date: "2026-12-23",
+		text: "3D games: Detroit plays in its own arena now, the real building level by level: black seats and red walls all the way round, the long red decks hung high over both sides, the ceiling glowing blue, the lounge on the floor behind one basket, the bars up behind the other, and the giant scoreboard with the arena's name standing on top.",
+	},
+	{
+		n: 1942,
+		date: "2026-12-23",
+		text: "3D games: the courtside chairs were rebuilt. They have the home team's logo on their backs now, like the real ones, and look like padded chairs instead of flat black ovals along the bottom of the picture. The picture is lighter for a phone to draw too, with about one shape in seven gone and nothing you can see missing.",
+	},
+	{
+		n: 1941,
+		date: "2026-12-23",
+		text: "3D games: players waiting off the ball look like NBA players waiting. A player far from the ball stands up tall with his weight on one leg, and one near it sits down in a wide stance with his chest over his feet, and he holds it for a few seconds the way real players do. He turns only when there's something to turn for. Before, everybody stood in the same half crouch and kept fidgeting.",
+	},
+	{
 		n: 1940,
 		date: "2026-12-23",
 		text: "3D games: players dive for loose balls now. They lay out flat along the floor for one headed out of bounds or one somebody else is about to pick up, slide on their chest and scramble back up, or roll over at the sideline and get pulled up by a teammate while the front row claps. It happens two or three times a game, more from players who hustle, and never changes the score or who gets the ball.",

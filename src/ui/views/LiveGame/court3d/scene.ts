@@ -3380,6 +3380,11 @@ export const tableLookOf = (
 			}
 		: undefined;
 
+// (Black vinyl gives back some 2 in 100 of the light on it, as the clothes of
+// the people in them do - see gpu/courtsidePeople.ts DARKEST. Told #16171b it
+// was 0.8, and the chairs in the rows under the camera, their backs to it,
+// were holes in the picture.)
+const VINYL_LEAST = 0.022;
 // THE SEATS ON THE FLOOR BUILT IN BLENDER (see gpu/props.ts): the chairs in
 // the building's color, the staff's behind each bench in their team's, the
 // coolers in theirs - none of it at the camera, if it is in among them.
@@ -3388,8 +3393,10 @@ export const courtsideLookOf = (f: Frame): PropsLook | undefined => {
 	return c
 		? {
 				pad: c.chair,
+				padLeast: VINYL_LEAST,
 				print: undefined,
 				screen: undefined,
+				...(f.arena.chairCrest ? { crest: f.arena.chairCrest } : {}),
 				rings: [STILL_RING, STILL_RING],
 				out: false,
 				teams: c.staffChairs,

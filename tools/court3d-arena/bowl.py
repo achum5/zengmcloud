@@ -608,6 +608,8 @@ BANNERS_END_Z = SPEC.get("BANNERS_END_Z", 0.0)
 # (BANNERS_NEXT: a second pipe across at this x, as long as the first, for the
 # retired numbers, the titles on the first.)
 BANNERS_NEXT = SPEC.get("BANNERS_NEXT", 0.0)
+# (BANNERS_NEXT_Z: its height, where it isn't the first's.)
+BANNERS_NEXT_Z = SPEC.get("BANNERS_NEXT_Z", 0.0)
 # (BANNERS_ROUND: that pipe curves round the end of the building, this its
 # radius, and one like it round the other end - Ball Arena's.)
 BANNERS_ROUND = SPEC.get("BANNERS_ROUND", 0.0)
@@ -828,6 +830,9 @@ MATS = {
     "glowCool": mat_emit("glowCool", (0.05, 0.2, 1.0, 1), 3.0),
     # (Crypto.com Arena's: the lit branches round its lounge.)
     "glowGold": mat_emit("glowGold", (1.0, 0.47, 0.07, 1), 2.4),
+    # (Little Caesars Arena's: the ceiling's meshes where they are lit blue
+    # from over them.)
+    "louvre": mat_emit("louvre", (0.04, 0.18, 1.0, 1), 0.25),
     # (Cameron Indoor's: its oak - the parapets, the wall under them, the
     # student bleachers and the floor round the court - its plastered walls
     # and the cream of its roof's steel.)
@@ -1210,7 +1215,9 @@ for t in TUNNELS:
     x, y, _ = P(t, DT1 + 0.45, 0)
     EXITS.append((x, y, ZCEIL - 0.55, -nx, -ny))
 acc("tunnelFloor")
-MATS["tunnelFloor"] = MATS["concrete"]
+# (TUNNEL_FLOOR: the floor in the ways in and round the game's own, where it
+# is as pale as Detroit's.)
+MATS["tunnelFloor"] = mat_diffuse("tunnelFloor", hexrgb(SPEC["TUNNEL_FLOOR"])) if "TUNNEL_FLOOR" in SPEC else MATS["concrete"]
 
 
 # Aisles: a step halfway up each row, and a light on each step.
@@ -3478,7 +3485,7 @@ elif not SHELL:
                 pipe("steel", (*a, BANNERS_END_Z), (*b, BANNERS_END_Z), 0.2, 6)
                 if i % 3 == 1:
                     pipe("steel", (*a, BANNERS_END_Z), (*a, BOT - 0.7 - sag(*a)), 0.06, 4)
-    for end_x, end_z in ((BANNERS_END, BANNERS_END_Z or BATTEN_Z), (BANNERS_NEXT, BANNERS_END_Z or BATTEN_Z)):
+    for end_x, end_z in ((BANNERS_END, BANNERS_END_Z or BATTEN_Z), (BANNERS_NEXT, BANNERS_NEXT_Z or BANNERS_END_Z or BATTEN_Z)):
         if not end_x or BANNERS_ROUND:
             continue
         y0, y1 = (Y0 + Y1 - BANNERS_LONG) / 2 - 1, (Y0 + Y1 + BANNERS_LONG) / 2 + 1
@@ -4164,6 +4171,7 @@ GAME_MATS = [
     "slats", "tanEdge", "leather", "brick", "panel", "trim", "alum",
     "slab", "treadL", "riserL", "concreteL",
     "wood", "woodDark", "woodLight", "plaster", "cream", "gold", "glowWarm", "glowCool", "glowGold",
+    "louvre",
 ]
 SEE_THROUGH = {"glass", "rail"}
 KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5, "third": 6}
@@ -4674,7 +4682,7 @@ def export_bowl(path):
         # ANCHORS - in the same order).
         # (OCTAGON: the game's floor round at its corners inside the cut
         # across them - a circle that just touches it.)
-        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z, BANNERS_NEXT, BANNERS_ROUND, BANNERS_Z, 1.0 if BANNERS_NEAR else 0.0]
+        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z, BANNERS_NEXT, BANNERS_ROUND, BANNERS_Z, 1.0 if BANNERS_NEAR else 0.0, BANNERS_NEXT_Z]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         # The near side's share, written last of each: of the opaque
         # indices, the see-through, the seats.

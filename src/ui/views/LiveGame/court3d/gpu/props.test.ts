@@ -156,6 +156,27 @@ describe("how much of the card the things on the floor take", () => {
 	});
 });
 
+describe("a chair as far off as a phone's picture has it", () => {
+	test("made again in under half the faces, the logo still on its back", async () => {
+		const crest = PROP_MATERIALS.indexOf("crest");
+		for (const [name, level] of [
+			["courtside", 1],
+			["sideline", 2],
+		] as const) {
+			const p = await load(name);
+			const { levels } = p.things[0]!;
+			const { first, n } = levels[level]!;
+			assert.isAtMost(n / 3, 60);
+			assert.isBelow(n, levels[0]!.n / 2);
+			let logo = 0;
+			for (let k = first; k < first + n; k++) {
+				logo += p.mat[p.index[k]! * 4] === crest ? 1 : 0;
+			}
+			assert.strictEqual(logo / 3, 4);
+		}
+	});
+});
+
 describe("the scorer's table and the benches built in Blender", () => {
 	test("along the far sideline where the game has them, still, nothing see-through", async () => {
 		const p = await load("sideline");

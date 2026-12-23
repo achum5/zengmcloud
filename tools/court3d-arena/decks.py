@@ -22,6 +22,10 @@
 # corner's fan. A third entry in a station, the D it was measured at.
 # A fourth, there: so many feet on from it toward the side, along the flat it
 # is on.
+#   ("P", 104.8, 53.0), on flats: a point on the plan, so many feet along the
+# court and across it from the middle of the floor, whichever quarter's.
+#   A station that isn't in the same place in every quarter: {"fl": station,
+# ..., "else": station}.
 #   ("F", 12): along a corner's middle flat, 12 ft from its middle toward the
 # side (less than 0: toward the end).
 #   ("R", 140, 89): so many feet round the bowl from the side's middle toward
@@ -49,7 +53,8 @@
 #     its place where it steps up in more than one pitch); edge [(D, st), ...] where its
 #     ends are at each distance out (its span's own st left out); aisles
 #     [st, or [(D, st), ...] for one that isn't square to the rows; {"at":
-#     one of those, "only": quarters}]; kind
+#     one of those, "only": quarters}; {"line": [(x, y), (x, y)]}: straight
+#     from one point on the plan to another, as "P"]; kind
 #     (the seats'; kinds [(span, first row, last, kind)] some of them
 #     another; paint [(kind, [(quarter, st, from row, to row), ...])] another
 #     between two lines drawn over the rows, from point to point round it),
@@ -64,7 +69,8 @@
 #     starts, the way on in under it); wall (its front's and ends'
 #     material, foot: their bottom, lip: how far over the first row; jut:
 #     (material, lip) where a row further back runs on past the ones in front
-#     of it; ends [(from D, material, how far over the row)]);
+#     of it; ends [(from D, material, how far over the row)]); on: the floor
+#     its rows and aisles go on up to, a deck's right behind it;
 #     ways [ways in]; pens [wheelchair rows].
 #   ways: a way in cut into a deck: at (st), w, rows (from, to), side: which
 #     of its walls is in the deck's accent (+1 the far one along the path, -1
@@ -75,7 +81,8 @@
 #     flats); foot: its
 #     floor, where that is lower than the deck's first row; exit: False, no
 #     lit exit sign over it (its own board is there; signMat, endMat: its sign's
-#     material, that of the wall at its far end.
+#     material, that of the wall at its far end; accent, wayMat: its walls',
+#     inside and out, if not the deck's).
 #   pens: a row for wheelchairs between two ways: from, to (st), rows, wall;
 #     z: up on a platform instead, its floor so high, its chairs along the
 #     rail at its front.
@@ -225,7 +232,38 @@ def build(k, spec):
             room = SEGS[i][1] + past(i - 1) + past(i + 1)
         return along(i, t + on * v, D)
 
+    def on_plan(q, x, y):
+        # A point on the plan ("P"): the u through it, how far out it is.
+        px = k["COURT_W"] / 2 + (x if q[1] == "r" else -x)
+        py = 25.0 + (y if q[0] == "n" else -y)
+        out = None
+        for i, s in enumerate(SEGS):
+            if s[0] == "line":
+                (ax, ay), (dx, dy) = s[2]
+                d = (px - ax) * dy - (py - ay) * dx
+                if out is None or d > out[0]:
+                    out = (d, i, (px - ax) * dx + (py - ay) * dy)
+        D = out[0] + SB
+        return along(out[1], out[2], D), D
+
+    def on_line(q, pts, D):
+        # Where a straight line on the plan crosses the row so far out.
+        (x0, y0), (x1, y1) = pts
+        a, b = -1.0, 2.0
+        for _ in range(40):
+            m = (a + b) / 2
+            if on_plan(q, x0 + (x1 - x0) * m, y0 + (y1 - y0) * m)[1] < D:
+                a = m
+            else:
+                b = m
+        return on_plan(q, x0 + (x1 - x0) * a, y0 + (y1 - y0) * a)[0]
+
     def at(q, st, D=None):
+        if isinstance(st, dict):
+            st = st[q] if q in st else st["else"]
+        if st[0] == "P":
+            u, Dp = on_plan(q, st[1], st[2])
+            return u if D is None else sq(u, Dp, D)
         if len(st) > 3:
             # (So many feet on from it along its flat, toward the side.)
             u = at(q, st[:3], st[2])
@@ -352,6 +390,15 @@ def build(k, spec):
 
     def wrap(holes):
         return [(c + j * L, hw) for c, hw in holes for j in (-2, -1, 0, 1, 2)]
+
+    def wider(u, hu, De, more):
+        # A stretch, so many feet more at each end - each measured there (by a
+        # bend, a foot at one end of it can be ten times as much of u as at
+        # the other).
+        if not (FLATS and spec.get("bends")):
+            return u, hu + feet_to_u(u, d_(De), more)
+        a, b = (c + s * h for s, (c, h) in ((s, about(u + s * hu, d_(De), more)) for s in (-1, 1)))
+        return (a + b) / 2, (b - a) / 2
 
     def runs(ua, ub, holes, step=STEP):
         return cut(us_of(ua, ub, step), wrap(holes)) if ub - ua > 1e-6 else []
@@ -599,9 +646,18 @@ def build(k, spec):
             # The aisles: (u at each distance out).
             aisles, owns = [], []
             for st in dk.get("aisles", ()):
-                st, own = (st["at"], st) if isinstance(st, dict) else (st, {})
+                st, own = (st.get("at"), st) if isinstance(st, dict) else (st, {})
                 for q in quads(own, region):
                     owns.append(own)
+                    if "line" in own:
+                        ln = []
+                        for De in D:
+                            u = on_line(q, own["line"], De)
+                            if ln:
+                                u = ln[-1][1] + (((u - ln[-1][1]) + L / 2) % L - L / 2)
+                            ln.append((De, u))
+                        aisles.append(ln)
+                        continue
                     if FLATS and not isinstance(st, list):
                         aisles.append([(De, at(q, st, De)) for De in D])
                         for i in range(1, len(D)):
@@ -631,7 +687,8 @@ def build(k, spec):
             kept = []
             for a, own in zip(aisles, owns):
                 a = _Line(a, own.get("rows", (0, rows)))
-                if not any(near(a[0][1], b[0][1]) < 0.3 for b in kept):
+                # (The same one twice; not one that goes on over a way in.)
+                if not any(near(a[0][1], b[0][1]) < 0.3 and a.rows[0] < b.rows[1] and b.rows[0] < a.rows[1] for b in kept):
                     kept.append(a)
             aisles = kept
 
@@ -715,12 +772,14 @@ def build(k, spec):
                                 hsw = abs(c_ + sd * h_ - u - sd * hu) / 2
                             um = u + sd * (hu + hsw)
                             if r >= r0:
-                                sh.append((um, hsw + feet_to_u(u, d_(Dm), 0.3)))
+                                sh.append(wider(um, hsw, Dm, 0.3))
                             if r + 1 <= r1:
-                                stairs(um, sw + 0.5, D[r], D[r + 1], z, Z[r + 1], *steps(r))
+                                # (From within the way's wall, not through it.)
+                                c_, h_ = about(u + sd * hu, d_(Dm), 0.275)
+                                stairs(um + c_ + sd * h_ - u - sd * hu, sw + 0.25, D[r], D[r + 1], z, Z[r + 1], *steps(r))
                         if r == r0 - 1:
                             # (The way on along the front of it.)
-                            sh.append((u, hu + feet_to_u(u, d_(Dm), 0.8)))
+                            sh.append(wider(u, hu, Dm, 0.8))
                 # The aisles' steps, a light on each.
                 ah = []
                 for a in aisles:
@@ -729,13 +788,17 @@ def build(k, spec):
                     u = line(Dm, a)
                     w2 = AW / 2 + 0.4
                     ah.append(about(u, d_(Dm), w2))
-                    if r + 1 < rows and in_runs(u, rr) and in_runs(line(D[r + 1] + rd / 2, a), row_runs(r + 1)):
+                    if in_runs(u, rr) and (in_runs(line(D[r + 1] + rd / 2, a), row_runs(r + 1)) if r + 1 < rows else "on" in dk):
                         # (No wider than the row there: none out past its end.)
                         run, j = next((run, j) for run in rr for j in (0, -1, 1) if run[0] - 1e-6 <= u + j * L <= run[-1] + 1e-6)
-                        stairs(line(D[r + 1], a) + j * L, AW + 0.7, D[r], D[r + 1], z, Z[r + 1], *steps(r), run)
+                        stairs(line(D[r + 1], a) + j * L, AW + 0.7, D[r], D[r + 1], z, Z[r + 1] if r + 1 < rows else dk["on"], *steps(r), run)
+                if "on" in dk and r + 1 == rows:
+                    # (On up into the deck right behind it.)
+                    for run in rr:
+                        band(riser, run, d_(D[rows]), z, d_(D[rows]), dk["on"])
                 hs = holes(r) + ah + sh
                 # (Seats kept a little off a way in's walls.)
-                hs += [(u, hu + feet_to_u(u, d_(Dm), 0.5)) for u, hu in (way_at(w, Dm) for w in ways if w[2]["rows"][0] <= r < w[2]["rows"][1])]
+                hs += [wider(u, hu, Dm, 0.5) for u, hu in (way_at(w, Dm) for w in ways if w[2]["rows"][0] <= r < w[2]["rows"][1])]
                 a, b = ends(Dm)
                 pad = feet_to_u(a, d_(Dm), dk.get("pad", 0.6)) if edge else 0.0
                 for k0, k1, kd in styles(dk, r, region, a + pad, b - pad):
@@ -764,19 +827,20 @@ def build(k, spec):
     def _on(pts, D, f):
         # A line of [(D, st), ...] at D: straight in feet between its points.
         if any(st[0] == "R" for _, st in pts):
-            raise SystemExit("cuts: stations S, C and E")
+            raise SystemExit("cuts: stations S, C, E and P")
+        st_ = lambda st, De: st if st[0] == "P" else (*st[:2], De, *st[3:])
         if D <= pts[0][0]:
-            return sq(f((*pts[0][1][:2], pts[0][0], *pts[0][1][3:])), pts[0][0], D)
+            return sq(f(st_(pts[0][1], pts[0][0])), pts[0][0], D)
         for (a, sa), (b, sb) in zip(pts, pts[1:]):
             if D <= b:
                 # (Along the flat of the first, both measured there.)
-                ia, ta = lateral(f((*sa[:2], a, *sa[3:])), a)
-                ib, tb = lateral(f((*sb[:2], b, *sb[3:])), b)
+                ia, ta = lateral(f(st_(sa, a)), a)
+                ib, tb = lateral(f(st_(sb, b)), b)
                 if ia == ib:
                     return along(ia, ta + (tb - ta) * (D - a) / (b - a), D)
-                ua, ub = f((*sa[:2], a, *sa[3:])), f((*sb[:2], b, *sb[3:]))
+                ua, ub = f(st_(sa, a)), f(st_(sb, b))
                 return ua + ((ub - ua + L / 2) % L - L / 2) * (D - a) / (b - a)
-        return sq(f((*pts[-1][1][:2], pts[-1][0], *pts[-1][1][3:])), pts[-1][0], D)
+        return sq(f(st_(pts[-1][1], pts[-1][0])), pts[-1][0], D)
 
     def in_runs(u, rr):
         return any(run[0] - 1e-6 <= u + j * L <= run[-1] + 1e-6 for run in rr for j in (-1, 0, 1))
@@ -864,7 +928,7 @@ def build(k, spec):
         us = us_of(u - hu, u + hu) if spec.get("bends") else [u - hu, u + hu]
         zc = zf + w.get("door", 8.0)
         ztop = Z[r1] + w.get("lip", 0.4)
-        accent = dk.get("accent", "gold")
+        accent = w.get("accent", dk.get("accent", "gold"))
         band("tunnelFloor", us, d0, zf, d1, zf)
         band("tunnelFloor", us, d1, zf, d2, zf)
         band("suiteCeil", us, d1, zc, d2, zc)
@@ -919,8 +983,8 @@ def build(k, spec):
         hw = w["w"] / 2
         zc = zf + w.get("door", 8.0)
         ztop = Z[r1] + w.get("lip", 0.4)
-        accent = dk.get("accent", "gold")
-        out = dk.get("wayMat", "slab")
+        accent = w.get("accent", dk.get("accent", "gold"))
+        out = w.get("wayMat", dk.get("wayMat", "slab"))
         s = w.get("side", 0) * sense(q)
         fc("tunnelFloor", (-hw, D0, zf), (hw, D0, zf), (hw, D2, zf), (-hw, D2, zf))
         fc("suiteCeil", (-hw, D1, zc), (hw, D1, zc), (hw, D2, zc), (-hw, D2, zc))
@@ -1119,8 +1183,10 @@ def build(k, spec):
                     nl = rm.get("lights", 3)
                     for i in range(nl):
                         c = u0 + (u1 - u0) * (i + 0.5) / nl
-                        h = feet_to_u(c, d_(Dr + 1.5), 0.3)
-                        band("suiteLight", [c - h, c + h], d_(Dr + 1.2), zc - 0.05, d_(Dr + 1.8), zc - 0.05)
+                        # (In its ceiling, wherever that starts.)
+                        Dl = max(Dr, Dc) + 1.2
+                        h = feet_to_u(c, d_(Dl + 0.3), 0.3)
+                        band("suiteLight", [c - h, c + h], d_(Dl), zc - 0.05, d_(Dl + 0.6), zc - 0.05)
                     for i in range(nb := rm.get("lamps", 1)):
                         x, y, _ = P(u0 + (u1 - u0) * (i + 0.5) / nb, d_((Dr + D1) / 2), 0)
                         lamps.append((x, y, zc - 0.3, rm.get("lit", 0.8), None))

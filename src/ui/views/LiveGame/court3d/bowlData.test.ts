@@ -419,6 +419,8 @@ describe("the real buildings", () => {
 			["HOU", "Houston", 1995, "houston"],
 			["MIN", "Minnesota", 2026, "minnesota"],
 			["MIN", "Minneapolis", 1995, "minnesota"],
+			["DET", "Detroit", 2026, "detroit"],
+			["DET", "Detroit", 1989, "detroit"],
 			["IND", "Indiana", 2026, "indiana"],
 			["IND", "Indiana", 2000, "indiana"],
 			["ATL", "Atlanta", 2026, "atlanta"],

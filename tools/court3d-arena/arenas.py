@@ -5466,3 +5466,398 @@ ATLANTA = {
     },
 }
 ARENAS["atlanta"] = ATLANTA
+
+
+# DETROIT - Little Caesars Arena (2017; its seats black since 2024's red ones
+# went). Its plan (2026-12-23) from the team's own seat tour's pictures, 300 of
+# them each placed against the court's lines to an inch or two: every ring,
+# row, aisle and way in measured between them. The scorer's table's side is
+# the far one; the court's left end is the lounge's, its right one the open
+# bars'.
+#   Six flats to a quarter (FACETS), 18 degrees from each to the next, every
+# row and ring behind keeping them. One lower bowl of 23 to 27 rows, black
+# seats and pale steps, the rows behind the baskets starting up on a wall and
+# coming level with the sides' at the fourteenth, a way out to the floor cut
+# down through three of the corners; a lounge and a ring of suites open at
+# their fronts, a ribbon board along them, five rows over those (the right
+# end's corners' run on down to the board), another board, the upper deck; red
+# walls behind and between all of it. Over the upper deck's front rows a long
+# red gondola down each side, bent as the stands are; over the floor a flat
+# ceiling of dark steel meshes, lit blue from above.
+_DET_LOW = {"front": 17.9, "rd": 2.77}
+_DET_SIDE = [(1, 1.207), (7, 1.307), (14, 1.375), (19, 1.43)]  # its rows' rises
+_DET_END = [(1, 0.72), (7, 0.855)]
+_DET_MATS = ("slab", "riserL", "concreteL")
+_DET_SEAT = {"seatW": 1.8, "mats": _DET_MATS, "accent": "panel", "wayMat": "panel"}
+
+
+def _det_low(r):
+    # The lower bowl's row r's floor (0 the first).
+    z = 0.7
+    for i in range(1, r + 1):
+        z += [h for r0, h in _DET_SIDE if r0 <= i][-1]
+    return z
+
+
+_det_at = lambda r: _DET_LOW["front"] + r * _DET_LOW["rd"]  # noqa: E731
+_DET_UP = {"front": 101.75, "rd": 2.733, "z0": 68.6, "rise": 2.13}
+_det_up = lambda r: _DET_UP["front"] + r * _DET_UP["rd"]  # noqa: E731
+_det_upz = lambda r: _DET_UP["z0"] + r * _DET_UP["rise"]  # noqa: E731
+_DET_MID = {"front": 92.0, "rd": 2.875}
+_DET_VOM = {"door": 7.0, "h0": 1.6, "h1": 1.6, "sign": 0.8, "signMat": "panel", "lip": 0.6, "stairs": (-1, 1), "stairW": 2.8, "exit": False}
+
+
+def _R(v, D):
+    return ("R", v, D)
+
+
+# Where the sides' lower rows end and the ends' start: beside the way out to
+# the floor in three of the corners, down a wall in the far left one.
+_DET_SEAM = [
+    (_det_at(0), {"fr": ("P", 78.5, 42.7), "nr": ("P", 78.5, 42.7), "nl": ("P", 85.4, 39.0), "fl": ("P", 84.0, 41.3)}),
+    (36.0, {"fr": ("P", 90.0, 57.6), "nr": ("P", 90.0, 57.6), "nl": ("P", 91.8, 55.2), "fl": ("P", 92.4, 56.4)}),
+    (_det_at(14), {"fr": ("P", 103.3, 75.2), "nr": ("P", 103.3, 75.2), "nl": ("P", 99.8, 77.0), "fl": ("P", 102.6, 74.0)}),
+]
+_DET_CUT = ("P", 90.8, 36.0), ("P", 107.9, 56.8)  # the far side of the right end's ways out
+_DET_NL = [(20.0, ("P", 99.0, 31.0)), (37.0, ("P", 111.0, 39.5))]
+_DET_AISLE3 = {"line": [(79.1, 45.2), (99.2, 105.2)]}
+_DET_AISLE4 = {"line": [(92.0, 36.0), (139.4, 87.1)]}
+_DET_AISLE5 = {"line": [(103.0, 24.8), (166.5, 45.6)]}
+
+
+def _det_fall(D):
+    # The ends' first rows' floor, so far out.
+    r = max(0.0, (D - _det_at(0)) / _DET_LOW["rd"])
+    return 6.82 + sum((0.855 if i >= 6 else 0.72) * max(0.0, min(1.0, r - i)) for i in range(13))
+
+
+# The gondolas' front, from the middle of the floor (the far one's; the near
+# one's the same the other way round), and what one is built of.
+_DET_GONDOLA = [(-131.0, 88.2), (-101.9, 97.5), (-84.6, 100.9), (-63.4, 103.4), (-44.2, 105.0), (-20.7, 106.2), (0.0, 106.6), (20.7, 106.2), (44.2, 105.0), (63.4, 103.4), (84.6, 100.9), (101.9, 97.5), (131.0, 88.2)]
+
+
+def _det_gondola(s):
+    line = [(47.0 + x, 25.0 + s * y) for x, y in _DET_GONDOLA]
+    side = 1 if s > 0 else -1
+    red, white = "boxFront", "tanEdge"
+    shape = [(0.0, 87.0), (0.8, 81.8), (12.3, 83.3), (21.0, 86.0), (21.0, 96.0), (17.0, 104.0), (4.6, 104.0), (4.6, 97.3), (4.2, 95.6), (1.0, 91.0)]
+    out = [
+        {
+            "line": line, "side": side,
+            "sect": [
+                (red, [(0.0, 87.0), (0.8, 81.8), (12.3, 83.3), (21.0, 86.0), (21.0, 96.0)]),
+                (red, [(0.0, 87.0), (0.5, 87.0), (0.5, 86.7)]),
+                ("fascia", [(0.5, 86.7), (16.0, 86.7)]),
+                (white, [(16.0, 86.7), (16.0, 95.6)]),
+                (white, [(16.0, 95.6), (10.0, 95.6), (4.2, 95.6)]),
+                (red, [(4.2, 95.6), (4.6, 97.3), (5.1, 97.3)]),
+                ("fascia", [(5.1, 97.3), (17.0, 97.3), (17.0, 104.0)]),
+                (red, [(21.0, 96.0), (17.0, 97.3)]),
+            ],
+            "ends": (red, shape), "rows": [(3.7, 86.7), (8.8, 97.3)], "kind": "dark", "seatW": 2.3,
+            "rail": [(0.3, 87.0, 2.2), (4.7, 97.3, 3.0)],
+            "fins": {"every": 14.0, "mat": white, "pts": [(6.0, 86.7), (6.0, 90.0), (15.9, 90.0), (15.9, 86.7)]},
+            "hangers": {"at": (5.0, 16.6), "every": 34.0, "z": 97.3, "top": 112.0},
+        }
+    ]
+    return out
+
+
+# The ceiling's meshes: between its beams (feet along the court, and across),
+# each lit down one side.
+_DET_XS = (-90.8, -68.4, -46.4, -24.4, -2.2, 15.0, 31.6, 47.6, 63.6, 79.6, 96.0, 118.6, 140.6, 160.6, 181.4)
+_DET_YS = tuple(25.0 + v for v in (-81.6, -70.6, -60.2, -49.8, -38.6, -29.4, -19.6, -9.8, 0.0, 9.8, 19.6, 29.4, 38.6, 49.8, 60.2, 70.6, 81.6))
+_DET_LID = 100.9
+
+
+def _det_ceiling():
+    out = []
+    for i, (xa, xb) in enumerate(zip(_DET_XS, _DET_XS[1:])):
+        for ya, yb in zip(_DET_YS, _DET_YS[1:]):
+            if 24.0 < (xa + xb) / 2 < 72.0 and -4.0 < (ya + yb) / 2 < 54.0:
+                continue  # (the hole the scoreboard hangs through)
+            x0, x1, y0, y1 = xa + 0.9, xb - 0.9, ya + 0.5, yb - 0.5
+            xm, xn = x0 + (x1 - x0) * 0.36, (x0 + x1) / 2 + (x1 - x0) * 0.18
+            for a, b, m in ((x0, xm, "ceiling"), (xm, xn - 0.25, "louvre"), (xn + 0.25, x1, "louvre")):
+                out.append({"mat": m, "pts": [(a, y0, _DET_LID), (b, y0, _DET_LID), (b, y1, _DET_LID), (a, y1, _DET_LID)]})
+    return out
+
+
+def _det_beams():
+    # The black beams the meshes hang between, and round the hole.
+    y0, y1 = _DET_YS[0], _DET_YS[-1]
+    out = [{"x": (x - (1.1 if i in (2, 4, 7, 10, 12) else 0.5), x + (1.1 if i in (2, 4, 7, 10, 12) else 0.5)), "y": (y0, y1), "z": (_DET_LID - 0.2, _DET_LID + 2.6), "mat": "black"} for i, x in enumerate(_DET_XS) if x not in (31.6, 47.6, 63.6)]
+    for x in (31.6, 47.6, 63.6):
+        out += [{"x": (x - 0.6, x + 0.6), "y": p, "z": (_DET_LID - 0.2, _DET_LID + 2.6), "mat": "black"} for p in ((y0, -4.6), (54.6, y1))]
+    return out
+
+
+def _det_floor(s):
+    # What is on the floor behind a basket (+1 the right one's): four rows of
+    # chairs each side of the stanchion, and at the right a stand behind them.
+    x = lambda b: 47.0 + s * (47.0 + b)
+    f = 180 if s > 0 else 0
+    out = [{"at": (x(10.6), 25.0 + y * 17.4), "face": f, "w": 24.0, "rows": 4, "pitch": 3.1, "z0": 0.05, "rise": 0.3, "mats": ("black", "black")} for y in (-1, 1)]
+    if s > 0:
+        out.append({"at": (x(24.6), 24.4), "face": f, "w": 47.0, "rows": 7, "pitch": 2.9, "z0": 0.9, "rise": 0.66, "aisles": (0.0,), "aisleW": 3.8, "mats": ("slab", "black"), "rail": (2.8, "steel")})
+    return out
+
+
+# The lounge's floor of boards behind the left end's chairs, back to its wall;
+# what stands on it: the bar, the counters behind the chairs, small tables; the
+# plain blocks at the two ends' corners.
+def _det_lounge():
+    back = [(-46.0, 53.4), (-48.6, 42.6), (-48.6, 7.4), (-46.0, -3.4)]
+    out = [{"mat": "woodLight", "pts": [(-29.8, -3.4, 0.1), (-29.8, 53.4, 0.1), *((x, y, 0.1) for x, y in back)]}]
+    top = [(-49.0, 12.5), (-42.0, 12.5), (-39.6, 15.0), (-39.6, 35.0), (-42.0, 37.5), (-49.0, 37.5)]
+    out += [{"mat": "fascia", "pts": [(*p, 0.0), (*q, 0.0), (*q, 3.6), (*p, 3.6)], "out": (-46.0, 25.0, 2.0)} for p, q in zip(top, top[1:])]
+    inn = [(-49.0, 15.5), (-43.6, 15.5), (-42.6, 16.6), (-42.6, 33.4), (-43.6, 34.5), (-49.0, 34.5)]
+    return out + [{"mat": "tread", "pts": [(*a, 3.6), (*b, 3.6), (*d, 3.6), (*c, 3.6)]} for a, b, c, d in zip(top, top[1:], inn, inn[1:])]
+
+
+_DET_BOXES = [
+    *({"x": (-32.8, -30.2), "y": y, "z": (0.0, 3.5), "mat": "black"} for y in ((-5.0, 20.5), (30.5, 55.0))),
+    *({"x": (x - 0.12, x + 0.12), "y": (y - 0.12, y + 0.12), "z": (0.0, 3.4), "mat": "black"} for x in (-39.6, -36.0) for y in (4.0, 9.0, 41.0, 46.0)),
+    *({"x": (x - 0.9, x + 0.9), "y": (y - 0.9, y + 0.9), "z": (3.4, 3.55), "mat": "trim"} for x in (-39.6, -36.0) for y in (4.0, 9.0, 41.0, 46.0)),
+    {"x": (129.3, 139.0), "y": (48.4, 54.2), "z": (0.0, 6.5), "mat": "green"},
+    {"x": (-46.0, -36.4), "y": (52.0, 59.5), "z": (0.0, 6.5), "mat": "green"},
+]
+_DET_RED = {"mats": ("panel", "panel", "panel"), "ceil": "cream", "floor": "slab"}
+_DET_LOUNGE = ("from", "fr", _R(171.0, 78.4), "nr", _R(171.0, 78.4))
+_DET_SUITES = ("from", "nr", _R(140.6, 78.4), "fr", _R(140.6, 78.4))
+_DET_BARS = ("from", "fr", _R(207.0, 118.0), "nr", _R(207.0, 118.0))  # the right end's open bars
+_DET_BACK = _det_up(13) + 0.3
+
+DETROIT = {
+    "SIDE_BACK": 17.9,
+    "END_BACK": 52.6,
+    "RC": 6.0,
+    "FACETS": [(76.22, 42.9), (83.3, 40.65), (91.86, 34.44), (95.95, 28.8), (99.55, 17.71)],
+    "WALL": "plain",
+    "SEAT": "#17181b",
+    "SLAB": "#7d7e82",
+    "RISER_L": "#5f6064",
+    "STEPS": "#b4b5b8",
+    "PANEL": "#b01c22",
+    "BOX_FRONT": "#a81f33",
+    "TRIM": "#1d428a",
+    "PLASTER": "#b9b3ae",
+    "COLUMN": "#d8d4ce",
+    "SUITE_WALL": "#d6c9b4",
+    "CREAM": "#c9c4bd",
+    "TAN_EDGE": "#d9d8d6",
+    "WOOD_LIGHT": "#c39a68",
+    "STEEL": "#3a3b3f",
+    "CEIL": "#39476b",
+    "TUNNEL_FLOOR": "#a8a49b",
+    # (The basketballs on the lounge's shelves; the right end's wall.)
+    "BRICK": "#b4471f",
+    "GREEN": "#4a4757",
+    "ROOF_Z": 128.0,
+    "TRUSS_AT": (-171.0, -137.8, -93.4, -49.2, 0.0, 49.0, 93.6, 134.4, 171.0),
+    "TRUSS_PANEL": 16.0,
+    "FLOOR_RING": True,
+    "CATWALK": (-50.0, 144.0, -82.0, 132.0),
+    "CATWALK_SIDES": True,
+    "CATWALK_Z": 110.0,
+    "ROOF_WASH": 1.5,
+    # (The roof out past the meshes at either end; the lounge's floor.)
+    "WASHES": [((x, 25.0, 108.0), (x, 25.0, 128.0), (6.0, 90.0), 26000.0) for x in (-122.0, 214.0)] + [((-39.0, y, 34.0), (-41.0, y, 0.0), (10.0, 10.0), 5000.0) for y in (10.0, 40.0)],
+    # (Where its own hang: the titles across over the left end, the retired
+    # numbers over the right, lower.)
+    "BANNERS_END": -62.0,
+    "BANNERS_NEXT": 99.0,
+    "BANNERS_END_Z": 99.0,
+    "BANNERS_NEXT_Z": 88.5,
+    "BANNERS_LONG": 84.0,
+    "BANNERS_BACK": 60.0,
+    "DECKS": {
+        "at": {"ribbon": 77.1, "ribbons": [(43.3, 44.9), (67.6, 69.2)], "upper": (101.75, 68.6), "top": (_det_up(13), _det_upz(12))},
+        "bends": True,
+        "aisleW": 3.8,
+        "railMat": "alum",
+        "decks": [
+            # The lower bowl's first fourteen rows: the sides'.
+            {
+                "span": ("side", {"fr": _R(84.0, 18.0), "nr": _R(84.0, 18.0), "nl": _R(93.0, 18.0), "fl": _R(89.0, 18.0)}), **_DET_LOW, **_DET_SEAT, "rows": 14, "on": _det_low(14), "z0": 0.7, "rises": _DET_SIDE, "kind": "lower",
+                "wall": "fascia", "lip": 1.6, "edge": _DET_SEAM, "ends": [(0.0, "black", 0.9)],
+                "aisles": [
+                    {"at": S(19.5), "only": ("nl", "nr")}, {"at": S(19.5), "only": ("fl", "fr"), "rows": (0, 3)}, {"at": S(19.5), "only": ("fl", "fr"), "rows": (8, 14)},
+                    S(54.0), _DET_AISLE3,
+                ],
+                "ways": [
+                    {**_DET_VOM, "at": [S(19.5)], "only": ("fl", "fr"), "w": 4.6, "rows": (3, 8), "side": -1},
+                    # (The ways straight in from the floor: grey, no steps.)
+                    {**_DET_VOM, "at": [S(32.7)], "only": ("fl",), "w": 6.8, "rows": (0, 7), "foot": 0.03, "accent": "slab", "wayMat": "slab", "endMat": "black", "signMat": "slab", "stairs": ()},
+                    {**_DET_VOM, "at": [S(5.4)], "only": ("fr",), "w": 4.8, "rows": (2, 7), "foot": 0.03, "accent": "slab", "wayMat": "slab", "endMat": "black", "signMat": "slab", "stairs": ()},
+                    {**_DET_VOM, "at": [S(39.6)], "only": ("nl",), "w": 7.6, "rows": (0, 7), "foot": 0.03, "accent": "slab", "wayMat": "slab", "endMat": "black", "signMat": "slab", "stairs": ()},
+                ],
+            },
+            # The ends', up on their wall; the ways out to the floor.
+            {
+                "span": ("end", {"fr": _R(84.0, 18.0), "nr": _R(84.0, 18.0), "nl": _R(93.0, 18.0), "fl": _R(89.0, 18.0)}), **_DET_LOW, **_DET_SEAT, "rows": 14, "on": _det_low(14), "z0": 6.82, "rises": _DET_END, "kind": "lower",
+                "wall": "black", "lip": 0.6, "cap": "slab", "jut": ("black", 0.6), "edge": _DET_SEAM, "ends": [(0.0, "black", 0.9)],
+                "aisles": [E(0), _DET_AISLE4, _DET_AISLE5],
+                "cuts": [
+                    *({"q": q, "rows": (0, 10), "a": [(d, s[q]) for d, s in _DET_SEAM], "b": [(18.0, _DET_CUT[0]), (46.0, _DET_CUT[1])]} for q in ("fr",)),
+                    *({"q": q, "rows": (0, 10), "a": [(18.0, _DET_CUT[0]), (46.0, _DET_CUT[1])], "b": [(d, s[q]) for d, s in _DET_SEAM]} for q in ("nr",)),
+                    {"q": "nl", "rows": (0, 4), "a": [(d, s["nl"]) for d, s in _DET_SEAM], "b": _DET_NL},
+                    {"q": "nl", "rows": (4, 7), "a": [(29.0, ("P", 101.5, 43.0)), (38.0, ("P", 105.5, 51.0))], "b": _DET_NL},
+                ],
+            },
+            # And from the fifteenth on, all the way round: 23 along the sides,
+            # 27 round the corners, 25 behind the baskets.
+            {
+                "span": ("ring",), "front": _det_at(14), "rd": 2.77, **_DET_SEAT, "rows": 13, "z0": _det_low(14), "rises": [(1, 1.375), (5, 1.43)], "kind": "lower", "foot": 16.0, "wall": None,
+                "short": [
+                    (("side", _R(86.0, 82.0)), 9), (("corner", _R(86.0, 82.0), _R(113.0, 82.0), "fl", "fr"), 10), (("corner", _R(86.0, 82.0), _R(125.0, 82.0), "nl", "nr"), 10),
+                    (("end", _R(171.0, 82.0), "right"), 11), (("end", _R(187.0, 82.0), "left"), 11),
+                ],
+                "aisles": [{"at": S(19.5), "rows": (0, 5)}, {"at": S(54.0), "rows": (0, 5)}, _DET_AISLE3, _DET_AISLE4, _DET_AISLE5, E(0)],
+                "ways": [{**_DET_VOM, "at": [S(19.5), S(54.0)], "w": 4.8, "rows": (5, 8), "side": 0}],
+            },
+            # The five rows over the suites, a platform for wheelchairs here and
+            # there among them.
+            {
+                "span": ("ring",), **_DET_MID, **_DET_SEAT, "rows": 5, "z0": 54.3, "rise": (1.65, 0.0), "kind": "lower", "foot": 53.2, "wall": "cream", "lip": 0.6, "cap": "cream",
+                "aisles": [S(17.2), S(39.6), S(75.6), _R(109.5, 97.0), _R(142.5, 97.0), _R(177.5, 97.0), _R(212.0, 97.0), {"at": _R(245.0, 97.0), "only": ("fl", "nl")}],
+                "gaps": [("end", _R(246.0, 97.0), "right")],
+                "pens": [
+                    {"from": st0, "to": st1, "only": (q,), "rows": (1, 5), "z": 60.0, "wall": "panel", "lip": 1.0}
+                    for q, st0, st1 in (("fr", S(53.6), S(73.4)), ("nr", S(19.4), S(37.6)), ("fl", S(19.4), S(37.6)), ("nl", S(53.6), S(73.4)), ("fl", _R(145.0, 97.0), _R(175.0, 97.0)), ("nl", _R(145.0, 97.0), _R(175.0, 97.0)))
+                ]
+                + [{"from": _R(155.0, 97.0), "to": _R(175.0, 97.0), "only": ("fr", "nr"), "rows": (1, 5), "z": 60.0, "wall": "panel", "lip": 1.0}],
+            },
+            # The right end's corners', on down to the board.
+            {
+                "span": ("corner", _R(142.0, 78.4), _R(169.6, 78.4), "fr", "nr"), "front": 77.6, "rd": 2.875, **_DET_SEAT, "rows": 5, "z0": 46.05, "rise": (1.65, 0.0), "kind": "lower", "foot": 44.8, "wall": "slab", "lip": 0.0,
+                "aisles": [_R(162.0, 85.0)],
+            },
+            # The upper deck: thirteen rows, eleven round the corners, twelve
+            # behind the left basket, eight up to the bars behind the right one.
+            {
+                "span": ("ring",), "front": _DET_UP["front"], "rd": _DET_UP["rd"], "z0": _DET_UP["z0"], "rise": (_DET_UP["rise"], 0.0), **_DET_SEAT, "rows": 13, "kind": "upper", "foot": 67.8, "wall": "slab", "lip": 0.4,
+                "short": [
+                    (("corner", _R(92.0, 118.0), _R(218.0, 118.0), "fl", "nl"), 11), (("end", _R(218.0, 118.0), "left"), 12),
+                    (("corner", _R(92.0, 118.0), _R(156.0, 118.0), "fr", "nr"), 11), (("corner", _R(156.0, 118.0), _R(207.0, 118.0), "fr", "nr"), 10), (_DET_BARS, 8),
+                ],
+                "aisles": [
+                    *({"at": st, "rows": r} for st in (S(0), S(35.4), S(70.8), _R(108.5, 112.0), _R(146.5, 112.0), _R(183.5, 112.0)) for r in ((0, 2), (5, 13))),
+                    *({"at": st, "rows": r, "only": ("fl", "nl")} for st in (_R(221.0, 112.0), _R(258.0, 112.0)) for r in ((0, 2), (5, 13))),
+                    *({"at": st, "only": ("fr", "nr")} for st in (_R(222.0, 112.0), _R(258.5, 112.0))),
+                ],
+                "ways": [
+                    {**_DET_VOM, "at": [S(0), S(35.4), S(70.8), _R(108.5, 112.0), _R(146.5, 112.0), _R(183.5, 112.0)], "w": 5.2, "rows": (2, 5), "side": 0},
+                    {**_DET_VOM, "at": [_R(221.0, 112.0), _R(258.0, 112.0)], "only": ("fl", "nl"), "w": 5.2, "rows": (2, 5), "side": 0},
+                ],
+            },
+        ],
+        "rooms": [
+            # The lounge behind the sides' last rows, tables and televisions.
+            {"span": ("side", _R(72.0, 83.0)), "D": (83.4, 106.0), "ceilD": 83.4, "z": (33.7, 42.4), "every": 24.0, "rows": 1, "mats": ("cream", "suiteWall", "column"), "floor": "woodDark", "ceil": "cream", "lights": 3, "lit": 2.2, "cove": 1.0},
+            # The red boxes on round the corners, and behind the baskets.
+            {"span": ("corner", _R(72.0, 83.0), _R(113.0, 83.0), "fl", "fr"), "D": (85.2, 98.0), "z": (35.2, 42.4), "every": 20.0, "rows": 1, **_DET_RED, "counter": False, "lights": 2, "lit": 1.2},
+            {"span": ("corner", _R(72.0, 83.0), _R(125.0, 83.0), "nl", "nr"), "D": (85.2, 98.0), "z": (35.2, 42.4), "every": 26.0, "rows": 1, **_DET_RED, "counter": False, "lights": 2, "lit": 1.2},
+            {"span": ("end", _R(171.0, 82.0), "right"), "D": (88.0, 99.0), "z": (36.7, 42.4), "every": 34.0, "rows": 1, **_DET_RED, "counter": False, "lights": 3, "lit": 1.4},
+            {"span": ("end", _R(187.0, 82.0), "left"), "D": (88.0, 99.0), "z": (36.7, 42.4), "every": 29.0, "rows": 1, **_DET_RED, "counter": False, "lights": 3, "lit": 1.4},
+            # The suites; the right end's lounge in their ring.
+            {"span": _DET_SUITES, "D": (77.6, 104.0), "ceilD": 91.6, "z": (46.75, 53.2), "every": 14.6, "rows": 2, "step": 1.1, "mats": ("cream", "suiteWall", "column"), "floor": "riserL", "ceil": "cream", "lights": 3, "lit": 2.6, "cove": 1.2},
+            {"span": _DET_LOUNGE, "D": (77.6, 106.0), "ceilD": 91.6, "z": (46.75, 53.2), "every": 30.0, "rows": 2, "step": 1.1, "mats": ("suiteWall", "woodDark", "column"), "floor": "woodDark", "ceil": "fascia", "lights": 5, "lit": 1.6},
+            # Behind the corners' twenty-seventh: a red walk, pictures along it.
+            *(
+                {"span": ("corner", _R(a, 82.0), _R(b, 82.0), q), "D": (93.8, 99.0), "z": (35.45, 42.4), "every": 17.0, "rows": 0, "mats": ("panel", "panel", "panel"), "ceil": "panel", "floor": "slab", "counter": False, "lights": 1, "lit": 1.0}
+                for a, b, q in ((113.0, 171.0, "fr"), (125.0, 171.0, "nr"), (113.0, 187.0, "fl"), (125.0, 187.0, "nl"))
+            ),
+            # The walk behind the five rows, red all through.
+            {"span": ("ring",), "D": (106.4, 113.0), "z": (60.9, 66.6), "every": 36.0, "rows": 0, "mats": ("panel", "panel", "panel"), "ceil": "panel", "floor": "slab", "counter": False, "lights": 2, "lit": 1.3},
+        ],
+        "strips": [
+            # The counter behind the suites' second row.
+            {"span": _DET_SUITES, "mat": "tanEdge", "pts": [(83.8, 48.4), (83.8, 49.7), (85.4, 49.7)]},
+            # The wall behind the sides' last row, red, the lounge's rail on it.
+            {"span": ("side", _R(86.0, 82.0)), "mat": "panel", "pts": [(82.9, 28.6), (82.9, 34.8), (83.4, 34.8), (83.4, 33.7)], "gaps": [("at", S(v), 2.6, *QUARTERS_) for v in ()]},
+            {"span": ("corner", _R(86.0, 82.0), _R(113.0, 82.0), "fl", "fr"), "mat": "panel", "pts": [(85.65, 30.0), (85.65, 36.2), (86.1, 36.2), (86.1, 35.2)]},
+            {"span": ("corner", _R(86.0, 82.0), _R(125.0, 82.0), "nl", "nr"), "mat": "panel", "pts": [(85.65, 30.0), (85.65, 36.2), (86.1, 36.2), (86.1, 35.2)]},
+            {"span": ("end", _R(171.0, 82.0), "right"), "mat": "panel", "pts": [(88.45, 31.4), (88.45, 37.9), (88.9, 37.9), (88.9, 36.7)], "rail": 1.6},
+            {"span": ("end", _R(187.0, 82.0), "left"), "mat": "panel", "pts": [(88.45, 31.4), (88.45, 37.9), (88.9, 37.9), (88.9, 36.7)], "rail": 1.6},
+            # The ribbon board under the suites: the pale ceiling out to it, the
+            # board, the ledge behind.
+            {"span": ("ring",), "mat": "cream", "pts": [(99.0, 42.4), (88.0, 42.4), (77.3, 42.4), (77.1, 42.7), (77.1, 43.3)]},
+            {"span": ("ring",), "mat": "ribbon", "pts": [(77.1, 43.3), (77.1, 44.9)]},
+            {"span": ("ring",), "mat": "slab", "pts": [(77.1, 44.9), (77.1, 45.2), (77.6, 45.2), (77.6, 44.5)], "rail": 1.6},
+            *({"span": ("at", _R(v, 99.0), 2.6, *qs), "mat": "suiteWall", "pts": [(98.9, 36.8), (98.9, 41.4)]} for v, qs in ((139.0, ("fl", "fr")), (156.0, QUARTERS_), (172.0, QUARTERS_), (189.0, QUARTERS_), (207.0, ("fl", "nl")))),
+            # The slab over the suites, the five rows' front.
+            {"span": ("ring",), "mat": "cream", "pts": [(92.0, 53.2), (91.6, 53.2), (91.6, 54.9), (92.0, 54.9)]},
+            # The upper ribbon board, the red under it.
+            {"span": ("ring",), "mat": "panel", "pts": [(106.4, 66.6), (100.9, 66.6)]},
+            {"span": ("ring",), "mat": "panel", "pts": [(100.9, 66.6), (100.55, 66.9), (100.55, 67.6)]},
+            {"span": ("ring",), "mat": "ribbon", "pts": [(100.55, 67.6), (100.55, 69.2)]},
+            {"span": ("ring",), "mat": "slab", "pts": [(100.55, 69.2), (100.55, 69.5), (101.1, 69.5), (101.1, 68.6), (101.75, 68.6)], "rail": 1.6},
+            # Behind the upper deck's last rows: the pale walls, higher behind
+            # the ends.
+            {"span": ("side", _R(92.0, 118.0)), "mat": "slab", "pts": [(_det_up(13), _det_upz(12)), (143.0, _det_upz(12))]},
+            {"span": ("side", _R(92.0, 118.0)), "mat": "plaster", "pts": [(143.0, _det_upz(12)), (143.0, 108.0)], "n": 2},
+            *(
+                {"span": ("corner", _R(a, 118.0), _R(b, 118.0), *qs), "mat": "plaster", "pts": [(D, z), (D, 107.0)], "n": 2}
+                for a, b, qs, D, z in ((92.0, 218.0, ("fl", "nl"), _det_up(11) + 0.2, _det_upz(10)), (92.0, 156.0, ("fr", "nr"), _det_up(11) + 0.2, _det_upz(10)), (156.0, 207.0, ("fr", "nr"), _det_up(10) + 0.2, _det_upz(9)))
+            ),
+            {"span": ("end", _R(218.0, 118.0), "left"), "mat": "plaster", "pts": [(_det_up(12) + 0.2, _det_upz(11)), (_det_up(12) + 0.2, 107.0)], "n": 2},
+            # The right end's bars: a red wall up to their counter, the floor,
+            # the lit wall at the back, the gallery's floor over them.
+            {"span": _DET_BARS, "mat": "slab", "pts": [(_det_up(8) + 0.1, _det_upz(7)), (_det_up(8) + 0.1, 85.4)]},
+            {"span": ("from", "fr", _R(236.0, 118.0), "nr", _R(236.0, 118.0)), "mat": "panel", "pts": [(_det_up(8), _det_upz(7)), (_det_up(8), 87.0)]},
+            {"span": _DET_BARS, "mat": "tanEdge", "pts": [(_det_up(8), 87.0), (_det_up(8) + 2.4, 87.0), (_det_up(8) + 2.4, 83.7)]},
+            {"span": _DET_BARS, "mat": "slab", "pts": [(_det_up(8) + 2.4, 83.7), (150.0, 83.7)]},
+            {"span": ("from", "fr", _R(226.0, 118.0), "nr", _R(226.0, 118.0)), "mat": "panel", "pts": [(150.0, 83.7), (150.0, 92.2)], "n": 2},
+            {"span": ("corner", _R(207.0, 118.0), _R(226.0, 118.0), "fr", "nr"), "mat": "suiteWall", "pts": [(150.0, 83.7), (150.0, 92.2)], "n": 2},
+            *({"span": ("at", _R(v, 150.0), 7.0, "fr", "nr"), "mat": "tv", "pts": [(149.8, 87.0), (149.8, 90.0)]} for v in (270.0, 294.0, 318.0)),
+            {"span": _DET_BARS, "mat": "cream", "pts": [(150.0, 92.2), (136.0, 92.2), (121.4, 92.2)], "spots": 16.0},
+            {"span": _DET_BARS, "mat": "tanEdge", "pts": [(121.4, 92.2), (121.0, 92.5), (121.0, 96.0), (121.5, 96.0)], "rail": 3.0},
+            {"span": _DET_BARS, "mat": "slab", "pts": [(121.5, 95.8), (150.0, 95.8)]},
+            {"span": ("from", "fr", _R(236.0, 118.0), "nr", _R(236.0, 118.0)), "mat": "panel", "pts": [(150.0, 95.8), (150.0, 108.0)], "n": 2},
+            {"span": ("corner", _R(207.0, 118.0), _R(236.0, 118.0), "fr", "nr"), "mat": "plaster", "pts": [(150.0, 95.8), (150.0, 108.0)], "n": 2},
+            # Over all the walls: the dark.
+            {"span": ("ring",), "mat": "black", "pts": [(150.5, 100.0), (150.5, 128.0)], "n": 2},
+            # On the floor: the wall behind the right end's stand, a board along
+            # its top.
+            {"span": ("end", _R(97.0, 18.0), "right"), "mat": "green", "pts": [(17.6, 0.0), (17.6, 7.0)]},
+            {"span": ("end", _R(91.5, 18.0), "right"), "mat": "trim", "pts": [(17.4, 6.9), (17.4, 9.4), (17.8, 9.4), (17.8, 6.9)]},
+            # The lounge's at the left: its own board over it, blue screens and
+            # shelves of basketballs by turns.
+            {"span": ("end", _R(100.0, 18.0), "left"), "mat": "fascia", "pts": [(17.6, 0.0), (17.6, 7.3)]},
+            {"span": ("at", E(0), 8.3, "fl"), "mat": "fascia", "pts": [(17.3, 7.2), (17.3, 9.8), (17.7, 9.8), (17.7, 7.2)]},
+            *({"span": ("at", E(0, 17.4), w, "fl"), "mat": m, "pts": [(17.4, 3.0), (17.4, 7.0)]} for w, m in ((8.6, "trim"),)),
+            *({"span": ("at", E(v, 17.4), w, "fl", "nl"), "mat": m, "pts": [(17.4, z), (17.4, 6.9)]} for v, w, m, z in ((10.7, 1.6, "brick", 2.2), (13.9, 1.2, "tv", 3.2), (16.2, 1.0, "brick", 2.2))),
+            *({"span": ("at", _R(R, 17.4), w, "fl", "nl"), "mat": m, "pts": [(17.4, z), (17.4, 6.9)]} for R, w, m, z in ((103.2, 1.4, "brick", 2.2), (99.6, 1.6, "tv", 3.2), (96.4, 1.2, "brick", 2.2))),
+            # The ways out to the floor, the floor behind the chairs.
+            {"span": ("ring",), "mat": "tunnelFloor", "pts": [(8.0, 0.015), (17.95, 0.015)]},
+            {"span": ("corner", _R(76.0, 18.0), _R(97.0, 18.0), "fr", "nr"), "mat": "tunnelFloor", "pts": [(17.9, 0.015), (46.0, 0.015)]},
+            {"span": ("corner", _R(82.0, 18.0), _R(108.0, 18.0), "nl"), "mat": "tunnelFloor", "pts": [(17.9, 0.015), (38.0, 0.015)]},
+        ],
+        "columns": [
+            {"at": [S(14.6), S(49.0)], "D": 141.6, "z": (_det_upz(12), 108.0), "r": 1.1, "mat": "column", "n": 8},
+        ],
+        "slants": [
+            # The curtains down the side of each way out, under the ends' rows.
+            *(
+                {"from": (_DET_CUT[0], 18.0), "to": (_DET_CUT[1], 46.0), "only": ("fr", "nr"), "mat": "black", "z": ((0.0, _det_fall(18.0) + 1.0), (0.0, _det_fall(46.0) + 1.0))}
+                for _ in (0,)
+            ),
+            {"from": (_DET_NL[0][1], 20.0), "to": (_DET_NL[1][1], 37.0), "only": ("nl",), "mat": "black", "z": ((0.0, _det_fall(20.0) + 1.0), (0.0, _det_fall(37.0) + 1.0))},
+            {"from": (("P", 101.5, 43.0), 29.0), "to": (("P", 105.5, 51.0), 38.0), "only": ("nl",), "mat": "black", "z": ((0.0, _det_fall(29.0) + 1.0), (0.0, _det_fall(38.0) + 1.0))},
+        ],
+        # (The bars': over their counter, along the wall at their back.)
+        "lamps": [{"at": [_R(v, 136.0) for v in (222.0, 246.0, 270.0, 296.0)], "D": D, "only": ("fr", "nr"), "z": 91.6, "lit": 3.0} for D in (130.0, 143.0)],
+        "panels": [*_det_ceiling(), *_det_lounge()],
+        "boxes": [*_det_beams(), *_DET_BOXES],
+        "hung": [*_det_gondola(1), *_det_gondola(-1)],
+        "blocks": [
+            *_det_floor(-1),
+            *_det_floor(1),
+            # The chairs along each side.
+            {"at": (45.0, 55.4), "face": 270, "w": 118.0, "rows": 3, "pitch": 3.3, "z0": 0.02, "rise": 0.0, "aisles": (-32.0, -3.0), "aisleW": 3.0},
+            {"at": (47.0, -8.6), "face": 90, "w": 108.0, "rows": 2, "pitch": 3.2, "z0": 0.02, "rise": 0.0},
+        ],
+    },
+}
+ARENAS["detroit"] = DETROIT
