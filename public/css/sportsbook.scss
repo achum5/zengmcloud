@@ -486,6 +486,66 @@ a.sb-bar:hover {
 	}
 }
 
+.sb-loading {
+	padding: 3rem 0;
+	text-align: center;
+	color: var(--bs-secondary-color);
+}
+
+// --- One game, over the page its coin was tapped on (BookPopup.tsx) ---
+
+.sb-modal {
+	// (Its slip and its tabs stand clear of the page's header and ticker: there
+	// are none in here.)
+	--header-height: 0px;
+	--league-ticker-space: 0px;
+	.modal-header {
+		gap: 1rem;
+		padding: 0.6rem 1rem;
+		b {
+			margin-left: auto;
+		}
+		.btn-close {
+			margin: -0.5rem -0.5rem -0.5rem 0;
+		}
+		a + .btn-close {
+			margin-left: auto;
+		}
+	}
+	.modal-body {
+		overscroll-behavior: contain;
+	}
+	--bs-modal-padding: 1rem;
+	.sb-tabs {
+		// (Up against the header when it sticks, over the room round the board.)
+		top: calc(-1 * var(--bs-modal-padding));
+		background: var(--bs-modal-bg);
+	}
+	.sb-side {
+		top: 0;
+	}
+	@include media-breakpoint-up(lg) {
+		// (As tall whichever tab it's on.)
+		--sb-modal-height: min(100vh - 3.5rem, 58rem);
+		max-width: min(100vw - 3rem, 72rem);
+		.modal-content {
+			height: var(--sb-modal-height);
+		}
+		.sb-slip {
+			max-height: calc(var(--sb-modal-height) - 6rem);
+		}
+	}
+	@include media-breakpoint-down(lg) {
+		.modal-header {
+			padding-top: max(0.6rem, env(safe-area-inset-top));
+		}
+		--bs-modal-padding: 0.75rem;
+		.sb-slip-phone {
+			padding-bottom: env(safe-area-inset-bottom);
+		}
+	}
+}
+
 // --- Bets ---
 
 .sb-bets {
