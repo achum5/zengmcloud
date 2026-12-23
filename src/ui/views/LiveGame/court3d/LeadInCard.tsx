@@ -78,6 +78,30 @@ export const cardSkinOf = (
 		: made;
 };
 
+// A color of its look, the names in it for a side's own (see LeadInCardSkin)
+// that side's: the broadcast's for that team where it has them.
+export const paintFor = (
+	c: string,
+	skin: LeadInCardSkin | undefined,
+	t: LeadInTeam | undefined,
+): string => {
+	const by = skin?.teamColors;
+	const cs: readonly string[] | undefined =
+		t?.abbrev !== undefined && by && Object.hasOwn(by, t.abbrev)
+			? by[t.abbrev]
+			: t?.colors;
+	return c.replace(new RegExp(TOKEN.source, "g"), (_, which: string) => {
+		if (which === "Main") {
+			return mainOf(cs);
+		}
+		if (which === "MainInk") {
+			return inkOn(mainOf(cs));
+		}
+		const first = cs?.[0] ?? "#2a3a52";
+		return which === "Ink" ? inkOn(first) : (cs?.[Number(which)] ?? first);
+	});
+};
+
 // The fonts its look names, from its own or its bars'.
 export const cardFontsOf = (
 	skin: LeadInCardSkin | undefined,
@@ -99,7 +123,7 @@ export const cardFontsOf = (
 	return out;
 };
 
-const TOKEN = /(?<![\w./-])team(Main|MainInk|Ink|[0-3])(?![\w.-])/g;
+const TOKEN = /(?<![\w./-])team(Main|MainInk|Ink|[0-3])(?![\w.-])/;
 // (Its first color - or, near black or near white, its second.)
 const mainOf = (c: readonly string[] | undefined) => {
 	const first = c?.[0] ?? "#2a3a52";
@@ -184,26 +208,7 @@ export const LeadInStoryCard = ({
 		);
 	}, [state]);
 
-	// Each side's colors - the broadcast's for that team where it has them.
-	const colorsOf = (side: 0 | 1): readonly string[] | undefined => {
-		const t = teams[side];
-		const by = own?.teamColors;
-		return t?.abbrev !== undefined && by && Object.hasOwn(by, t.abbrev)
-			? by[t.abbrev]
-			: t?.colors;
-	};
-	const paint = (c: string, side: 0 | 1) =>
-		c.replace(TEAM_TOKEN_OF(), (_, which: string) => {
-			const cs = colorsOf(side);
-			if (which === "Main") {
-				return mainOf(cs);
-			}
-			if (which === "MainInk") {
-				return inkOn(mainOf(cs));
-			}
-			const first = cs?.[0] ?? "#2a3a52";
-			return which === "Ink" ? inkOn(first) : (cs?.[Number(which)] ?? first);
-		});
+	const paint = (c: string, side: 0 | 1) => paintFor(c, own, teams[side]);
 
 	const heading = family(skin.font);
 	// (A heading's size, as its font needs it.)
@@ -634,6 +639,3 @@ export const LeadInStoryCard = ({
 		</div>
 	);
 };
-
-// (A fresh one each time: the regex is global, and keeps its place.)
-const TEAM_TOKEN_OF = () => new RegExp(TOKEN.source, "g");

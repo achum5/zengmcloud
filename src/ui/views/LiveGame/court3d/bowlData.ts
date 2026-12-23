@@ -1113,6 +1113,28 @@ export const COLLEGE_BOWLS: Record<
 			cream: "#faf8f4",
 		},
 	},
+	// Reese Court's (Alex's photos, arenas/college/7-small-reese): a square one,
+	// a concrete front nine feet up all the way round, bleachers pulled out
+	// under it, an upper deck along each side, a ceiling at two heights; its
+	// boards flat on the end walls, none over center court.
+	reese: {
+		v: 1,
+		tier: 7,
+		board: "wall",
+		colors: {
+			slab: "#837f79",
+			riserL: "#6a6864",
+			concreteL: "#7f7c77",
+			plaster: "#a29a8e",
+			boxFront: "#8a857d",
+			steel: "#3a3b3e",
+			wood: "#c98f42",
+			woodDark: "#4a3222",
+			woodLight: "#d6ad74",
+			ceiling: "#d3cbc3",
+			cream: "#ded9d2",
+		},
+	},
 	// The Smith Center's (Alex's photos, arenas/college/8-small-smith): four
 	// straight stands in a white cross of walls under a low ribbed ceiling, the
 	// ends' seats in tiers over the floor; four screens in a black hood over

@@ -9,6 +9,7 @@ import {
 	type HeadDeep,
 	type HeadTone,
 } from "./headGeo.ts";
+import { headWear } from "./headWear.ts";
 import { loadSculpt, sculptDeep } from "./headSculpt.ts";
 import { loadMan } from "./manHead.ts";
 
@@ -21,6 +22,14 @@ import { loadMan } from "./manHead.ts";
 // one made small; none for a drawing with nothing in it.)
 export type Tiles = (Uint8ClampedArray | undefined)[];
 
+// (With what he wears on it, made to fit it: see headWear.ts.)
+const wearing = (deep: HeadDeep, tone: HeadTone) => {
+	const wear = tone.worn && headWear(deep, tone.worn);
+	if (wear) {
+		deep.wear = wear;
+	}
+	return deep;
+};
 // (Sculpted, if it is to be and can be - see headSculpt.ts; else his
 // drawing blown up.)
 export const makeHead = async (tiles: Tiles, tone: HeadTone) => {
@@ -49,7 +58,7 @@ export const makeHead = async (tiles: Tiles, tone: HeadTone) => {
 		return;
 	}
 	if (!tone.small) {
-		return headMeshes(field, undefined, cards);
+		return wearing(headMeshes(field, undefined, cards), tone);
 	}
 	const deep = headMeshes(
 		field,
@@ -58,6 +67,7 @@ export const makeHead = async (tiles: Tiles, tone: HeadTone) => {
 		HEAD_SMALL.first,
 		tone.castOnly,
 	);
+	wearing(deep, tone);
 	deep.cast = castHead(deep, await loadLocks());
 	return tone.castOnly && deep.cast ? castOf(deep) : deep;
 };
