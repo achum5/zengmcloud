@@ -458,3 +458,88 @@ export const cutHead = (
 	g.putImageData(img, 0, 0);
 	return pic;
 };
+
+// A STAR'S PICTURE FOR HIS CARD (see LeadInFeature.tsx), taken the same way
+// on his own: from the hips up, his hands on his hips or his arms folded,
+// turned a little off the lens, cut out of the two whole.
+//
+// (How big, px, for a picture so tall: he stands nearly its height; and how
+// much of him is in it, shares of his height.)
+const PORTRAIT = { least: 560, most: 1200, wide: 0.8 };
+const HIM = { low: 0.49, high: 1.05 };
+const PORTRAIT_OFF = 26;
+const TYPICAL_H = 6.5;
+export const portraitSize = (pictureH: number): [number, number] => {
+	const h =
+		4 *
+		Math.round(Math.min(PORTRAIT.most, Math.max(PORTRAIT.least, pictureH)) / 4);
+	return [Math.round(h * PORTRAIT.wide), h];
+};
+export const portraitCamera = (w: number, h: number, H = TYPICAL_H): Camera => {
+	const z = (H * (HIM.low + HIM.high)) / 2;
+	const width = (H * (HIM.high - HIM.low) * w) / h;
+	return makeCamera({ x: COURT_W / 2, y: ROW_Y, z, width }, w, h, {
+		back: 0,
+		high: 0,
+		slide: 0,
+		upright: false,
+		at: { x: COURT_W / 2, y: ROW_Y + PORTRAIT_OFF, z },
+	});
+};
+export const portraitFrame = (
+	base: Frame,
+	pid: number,
+	team: Side,
+	cam: Camera,
+	white: boolean,
+): Frame =>
+	studioFrame(
+		cam,
+		[
+			{
+				st: {
+					pid,
+					team,
+					shown: true,
+					x: COURT_W / 2,
+					y: ROW_Y,
+					z: 0,
+					yaw: Math.PI / 2 + (team === 0 ? 0.3 : -0.3),
+					look: team === 0 ? -17 : 17,
+					anim: pid % 2 === 0 ? "hips" : "crossed",
+					phase: 0,
+					moving: false,
+				},
+				body: base.bodyFor(pid),
+				look: base.lookFor(pid),
+			},
+		],
+		white ? WHITE : BLACK,
+		base,
+	);
+export const cutPortrait = (
+	black: Band,
+	white: Band,
+): PicCanvas | undefined => {
+	const { w, h } = black;
+	const pic = makeCanvas();
+	pic.width = w;
+	pic.height = h;
+	const g = pen2d(pic);
+	if (!g) {
+		return undefined;
+	}
+	const img = g.createImageData(w, h);
+	const d = img.data;
+	for (let o = 0; o < d.length; o += 4) {
+		const al = there(black.data, white.data, o);
+		// (Over black, he is his color times how much of him is there.)
+		const un = al > 1e-3 ? 1 / al : 0;
+		d[o] = Math.min(255, black.data[o]! * un);
+		d[o + 1] = Math.min(255, black.data[o + 1]! * un);
+		d[o + 2] = Math.min(255, black.data[o + 2]! * un);
+		d[o + 3] = Math.round(al * 255);
+	}
+	g.putImageData(img, 0, 0);
+	return pic;
+};

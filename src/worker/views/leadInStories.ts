@@ -118,7 +118,7 @@ export const tapeRanksOf = (
 
 // EACH SIDE'S LEADERS GOING IN: of its men in the box score, the one with
 // the most points, rebounds, assists a game - of those who'd played at
-// least half as many games as the most of them (see leadersOf). The
+// least half as many games as the most of them. The
 // playoffs' once it has played there.
 export const teamLeadersOf = (
 	game: Played,
