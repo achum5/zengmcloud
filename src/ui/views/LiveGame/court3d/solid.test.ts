@@ -119,8 +119,14 @@ describe("bodies are solid", () => {
 		assert.isBelow(through / passes, 0.015);
 	}, 300_000);
 
-	test("done again, nothing left to do", () => {
+	test("done again, nobody is moved", () => {
 		const { tl } = compile("solid", 40);
-		assert.strictEqual(keepBodiesSolid(tl), 0);
+		// (It may still say it looked at a man with nowhere to go: by where
+		// they all are, then, not by what it says.)
+		const were = () =>
+			[...tl.tracks.values()].map((tr) => structuredClone(tr.moves));
+		const before = were();
+		keepBodiesSolid(tl);
+		assert.deepEqual(were(), before);
 	}, 300_000);
 });

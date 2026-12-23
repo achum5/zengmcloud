@@ -19,6 +19,8 @@ import { type NearRow, rowFinder } from "./nearRows.ts";
 // and the upper deck, the roof over that).
 const WEDGES = 32;
 const BANDS = [12, 24, 38, 63, 100];
+// (And over them all, a low building's roof: see Chunkable roofFrom.)
+const ROOF = BANDS.length + 1;
 // How far a fan stood up in a seat reaches past it (feet), round and up.
 const FAN_REACH = 2;
 const FAN_UP = 8.5;
@@ -36,22 +38,24 @@ export type BowlChunk = {
 	seat: readonly [number, number];
 	// The near side's (see Bowl near).
 	near: boolean;
+	// Of a low building's roof (see Chunkable roofFrom).
+	roof: boolean;
 	// The near side's front rows first in it (see nearRows.ts): with the
 	// front so many of them, so many of its indices and of its seats, and what
 	// is round those (as `box`).
 	rows?: { tri: number[]; seat: number[]; box: Float32Array[] };
 };
 
-const keyOf = (x: number, y: number, z: number) => {
+const keyOf = (x: number, y: number, z: number, roof: boolean) => {
 	const a = Math.atan2(y - COURT_H / 2, x - COURT_W / 2);
 	const wedge = Math.floor(((a + Math.PI) / (2 * Math.PI)) * WEDGES) % WEDGES;
-	let band = 0;
+	let band = roof ? ROOF : 0;
 	while (band < BANDS.length && z >= BANDS[band]!) {
 		band += 1;
 	}
 	return band * WEDGES + wedge;
 };
-const KEYS = (BANDS.length + 1) * WEDGES;
+const KEYS = (ROOF + 1) * WEDGES;
 
 type Chunkable = {
 	unit: number;
@@ -64,6 +68,10 @@ type Chunkable = {
 	near: { opaque: number; seats: number };
 	rows: readonly NearRow[];
 	anchors: BowlAnchors;
+	// How high up its roof starts (feet), where that is so low that a camera
+	// stands over it: what is all of it higher than this is in pieces of its
+	// own, left out for that camera (see bowlGl.ts runsOf).
+	roofFrom?: number;
 };
 
 // (Of `n` things in order of their rows, from `from` on: how many are in the
@@ -88,24 +96,26 @@ const upTo = (
 // gives back its pieces in that order: the far side and the ends first, then
 // the near side's.
 export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
-	const { unit: u, pos } = bowl;
+	const { unit: u, pos, roofFrom = Infinity } = bowl;
 	// (How far from center court the last asked of was.)
 	let out = 0;
-	const keyAt = (x: number, y: number, z: number) => {
+	const keyAt = (x: number, y: number, z: number, roof = false) => {
 		out = Math.hypot(x - COURT_W / 2, y - COURT_H / 2);
-		return keyOf(x, y, z);
+		return keyOf(x, y, z, roof);
 	};
 	const triKey = (t: number) => {
 		let x = 0;
 		let y = 0;
 		let z = 0;
+		let low = Infinity;
 		for (let k = 0; k < 3; k++) {
 			const p = bowl.index[t * 3 + k]! * 3;
 			x += pos[p]!;
 			y += pos[p + 1]!;
 			z += pos[p + 2]!;
+			low = Math.min(low, pos[p + 2]! * u);
 		}
-		return keyAt((x * u) / 3, (y * u) / 3, (z * u) / 3);
+		return keyAt((x * u) / 3, (y * u) / 3, (z * u) / 3, low >= roofFrom);
 	};
 	const seatKey = (s: number) =>
 		keyAt(
@@ -288,6 +298,7 @@ export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 				tri: [tFrom * 3, nt * 3],
 				seat: [sFrom, ns],
 				near: side.near,
+				roof: k >= ROOF * WEDGES,
 				...(rows ? { rows } : {}),
 			});
 		}

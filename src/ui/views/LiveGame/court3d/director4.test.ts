@@ -929,7 +929,15 @@ describe("3D director", () => {
 	}, 900_000);
 
 	test("an and-one's foul is on the shooter as he lets it go - and nobody fakes, boxes out or fights for position with nobody there", () => {
-		const CONTACT = new Set(["hack", "contest", "block", "reach", "bump"]);
+		// (Dunked on: up with him, body to body.)
+		const CONTACT = new Set([
+			"hack",
+			"contest",
+			"block",
+			"reach",
+			"bump",
+			"dunkedOn",
+		]);
 		let fouls = 0;
 		let fakes = 0;
 		const off: string[] = [];

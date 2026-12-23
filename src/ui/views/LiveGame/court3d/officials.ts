@@ -40,7 +40,6 @@ import {
 	BREAK_OFFICIALS,
 	COURT_H,
 	COURT_W,
-	FT_LINE_DEPTH,
 	FT_OFFICIAL,
 	FT_SHOOTER_DEPTH,
 	ftOfficialBall,
@@ -54,7 +53,11 @@ import {
 import { loopPhase } from "./loopTime.ts";
 import {
 	depthOf,
+	givenAt,
 	type Heed,
+	LINE_AHEAD,
+	lineFor,
+	linePlace,
 	type Move,
 	type Plan,
 	planFor,
@@ -64,6 +67,7 @@ import {
 	setFor,
 	type Shift,
 	shiftAt,
+	shooterSpot,
 	strongOf,
 	TOSSER,
 } from "./officialsPlan.ts";
@@ -289,7 +293,6 @@ const toHimAt = (
 	}
 	return undefined;
 };
-const LINE_AHEAD = 15_000;
 // (There a moment before it is, and off back in for it this long before: as
 // the shot comes down, ms.)
 const LINE_READY = 150;
@@ -298,10 +301,13 @@ const lastFreeThrow = (tl: CourtTimeline, t: number): boolean => {
 	const next = tl.beats[lastIndex(tl.beats, t, (b) => b.preStart) + 1];
 	return !next || (next.type !== "ft" && next.type !== "missFt");
 };
-// The other two then: the trail well back, on the lead's side; the slot by
-// the line, a few steps in off the other sideline.
-const LINE_TRAIL = 28.5;
-const LINE_IN = 4.5;
+// (Off to where they go for it so long after the whistle, ms.)
+const LINE_SEES = 500;
+// Everybody back in place this long before he gives the shooter the ball
+// (ms) - and the shooter with it, the other two stand: whoever is as near
+// where he is to be as this (feet), where he is.
+const LINE_SET = 700;
+const LINE_NEAR = 8;
 
 export const TOSS = { x: COURT_W / 2, y: COURT_H / 2 + 1.65 };
 const TOSS_WATCH = 13;
@@ -466,6 +472,10 @@ type Goal = {
 	loose?: number;
 	// What he looks at there, if it is one thing.
 	eyes?: Pt;
+	// Walked to, play dead or not: in no more of a hurry than `by` takes.
+	walk?: boolean;
+	// Well clear of a man stood here, on the way: round behind him.
+	round?: Pt;
 };
 // GIVING WAY: an official on his way anywhere sees who he is about to meet
 // and goes round him - a step or two to whichever side leaves the more room,
@@ -602,15 +612,21 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 	}
 	const X = (depth: number) => (attackDir(team) > 0 ? COURT_W - depth : depth);
 	const strong = (y: number) => COURT_H / 2 - s.side * y;
-	if (type === "ft" || type === "missFt") {
+	const line = lineFor(plan, t);
+	if (
+		type === "ft" ||
+		type === "missFt" ||
+		(line && t >= line.t0 + LINE_SEES + r * 150)
+	) {
 		// AT THE LINE the lead bounces the shooter the ball from the lane - and
 		// once it is in his hands steps out of it to the end line: for good
 		// after the last of them, otherwise back in for the ball as the shot
 		// comes down.
 		if (r === s.lead) {
 			const ball = toHimAt(tl, t, team);
-			return handedOver(tl, t, team, beat!.preStart) &&
-				(lastFreeThrow(tl, t) || (ball ?? beat!.end) - t > LINE_BACK)
+			return beat &&
+				handedOver(tl, t, team, line ? line.t0 : beat.preStart) &&
+				(lastFreeThrow(tl, t) || (ball ?? beat.end) - t > LINE_BACK)
 				? { at: { x: X(-1.6), y: strong(11.5) } }
 				: {
 						at: lineAdmin(team),
@@ -619,12 +635,17 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 						...(ball === undefined ? {} : { by: ball - LINE_READY }),
 					};
 		}
-		return r === s.trail
-			? { at: { x: X(LINE_TRAIL), y: strong(COURT_H / 2 - 2.6) }, pace: 6 }
-			: {
-					at: { x: X(FT_LINE_DEPTH), y: strong(LINE_IN - COURT_H / 2) },
-					pace: 6,
-				};
+		// The other two there before the shooter has it, and stood there while
+		// he does.
+		const has = !line && !withOfficial(tl, t, team);
+		const gives = has ? undefined : givenAt(tl, t, team);
+		return {
+			at: linePlace(r === s.trail ? "trail" : "slot", s.side, team),
+			walk: true,
+			round: shooterSpot(team),
+			...(has ? { loose: LINE_NEAR } : {}),
+			...(gives === undefined ? {} : { by: gives - LINE_SET }),
+		};
 	}
 	if (type === "jumpBall") {
 		const toss = nextFx(tl, beat!.preStart, "toss");
@@ -665,6 +686,41 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 	return { at: clearOf(tl, t, inPlay(tl, plan, s, r, t)) };
 };
 
+// ROUND A MAN, not by him: how near an official on his way somewhere passes
+// the shooter's spot (feet). His next place to make for: where he is going,
+// if the straight way there is clear of it, or else out along the edge of it,
+// behind him - away from the basket.
+const ROUND = 14;
+const wayRound = (p: Pt, to: Pt, c: Pt): Pt => {
+	const x = c.x - p.x;
+	const y = c.y - p.y;
+	const d = Math.hypot(x, y);
+	const long = dist(p, to);
+	if (long < 0.5 || d < 0.1) {
+		return to;
+	}
+	const ux = (to.x - p.x) / long;
+	const uy = (to.y - p.y) / long;
+	const along = x * ux + y * uy;
+	const off = Math.abs(x * uy - y * ux);
+	if (along <= 0 || along >= long || off >= ROUND) {
+		return to;
+	}
+	const back = c.x < COURT_W / 2 ? 1 : -1;
+	// (Inside it: straight out behind.)
+	if (d <= ROUND + 0.1) {
+		return { x: p.x + back * 6 + ux * 3, y: p.y + uy * 3 };
+	}
+	const edge = Math.sqrt(d * d - ROUND * ROUND);
+	const cos = edge / d;
+	const sin = ROUND / d;
+	const [ax, ay] = [(x * cos - y * sin) / d, (x * sin + y * cos) / d];
+	const [bx, by] = [(x * cos + y * sin) / d, (-x * sin + y * cos) / d];
+	return ax * back > bx * back
+		? { x: p.x + ax * edge, y: p.y + ay * edge }
+		: { x: p.x + bx * edge, y: p.y + by * edge };
+};
+
 // ---- on their way there ------------------------------------------------------------------
 
 // Where each is, which way he faces and what he looks at, a step at a time -
@@ -686,6 +742,9 @@ const DEAD_SPARE = 0.7;
 const DEAD_RUN = 15;
 // (Near enough where he means to be, he stands.)
 const THERE = 0.3;
+// (One who is not to be moved off his place gives way till he is this near
+// it, feet.)
+const SET_NEAR = 6;
 // HOW FAST HE TURNS (of the way he has to go a step; radians a step at the
 // most) - and past so far round, on the way he was turning already.
 const TURNS = 0.55;
@@ -774,19 +833,28 @@ const refStep = (tl: CourtTimeline, track: RefPath, run: RefRun) => {
 		const goal = goalOf(tl, plan, r, t);
 		const move = moveAt(plan.moves[r], t + STEP);
 		const p = cut ? goal.at : { x: was[i]!, y: was[i + 1]! };
-		const dx = goal.at.x - p.x;
-		const dy = goal.at.y - p.y;
+		const next = goal.round ? wayRound(p, goal.at, goal.round) : goal.at;
+		const dx = next.x - p.x;
+		const dy = next.y - p.y;
 		const gap = Math.hypot(dx, dy);
-		const left = gap < (goal.loose ?? 0) ? 0 : gap;
+		const left =
+			dist(p, goal.at) < (goal.loose ?? 0)
+				? 0
+				: next === goal.at
+					? gap
+					: gap + dist(next, goal.at);
 		let vx = 0;
 		let vy = 0;
 		if (!cut) {
 			const most = Math.min(
 				goal.pace ?? RUN,
-				dead
+				dead || goal.walk
 					? clamp(
 							(left * 1.3) /
-								Math.max(0.3, ((goal.by ?? dead.t1) - t) / 1000 - DEAD_SPARE),
+								Math.max(
+									0.3,
+									((goal.by ?? dead?.t1 ?? t + 60_000) - t) / 1000 - DEAD_SPARE,
+								),
 							goal.pace ?? WALK,
 							DEAD_RUN,
 						)
@@ -800,8 +868,8 @@ const refStep = (tl: CourtTimeline, track: RefPath, run: RefRun) => {
 				left < THERE
 					? 0
 					: Math.min(left * GAIN, most, Math.sqrt(2 * accel * left));
-			let ax = (left > 0 ? (dx / left) * go : 0) - vel[v]!;
-			let ay = (left > 0 ? (dy / left) * go : 0) - vel[v + 1]!;
+			let ax = (left > 0 ? (dx / gap) * go : 0) - vel[v]!;
+			let ay = (left > 0 ? (dy / gap) * go : 0) - vel[v + 1]!;
 			const a = Math.hypot(ax, ay);
 			// (Pulling up as hard as it takes.)
 			const cap =
@@ -814,7 +882,7 @@ const refStep = (tl: CourtTimeline, track: RefPath, run: RefRun) => {
 			vy = vel[v + 1]! + ay;
 			// (Not the one with the ball among the two going up for it, nor at
 			// the line handing it over.)
-			if (!goal.set) {
+			if (!goal.set || left > SET_NEAR) {
 				giveWay(tl, t, p, vx, vy);
 				vx += clamp(GIVE.x, -GIVE_STEP, GIVE_STEP);
 				vy += clamp(GIVE.y, -GIVE_STEP, GIVE_STEP);

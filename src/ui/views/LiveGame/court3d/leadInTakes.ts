@@ -1,3 +1,9 @@
+import {
+	ANALYST_PID,
+	HOST_PID,
+	onAirSpots,
+	THEIR_CAMERA_PID,
+} from "./broadcasters.ts";
 import type { Track } from "./director.ts";
 import { evalPlayer } from "./evaluate.ts";
 import {
@@ -37,7 +43,8 @@ const STEP_MS = 250;
 const STEPS = Math.floor(WARMUP_MS / STEP_MS);
 type Man = {
 	pid: number;
-	team: Side;
+	// (Neither's: somebody stood there who isn't playing.)
+	team: Side | undefined;
 	x: Float32Array;
 	y: Float32Array;
 	// The way he faces (a unit vector on the floor).
@@ -110,11 +117,34 @@ function* closeMan(warm: Warmup, plain: Man): Generator<void, Man> {
 	}
 	return man;
 }
+// Those on the air out on the floor among them (see broadcasters.ts), and
+// their camera: in a shot's way like anybody.
+const onAirThere = (): [number, Pt][] => {
+	const { host, analyst, cameraman } = onAirSpots();
+	return [
+		[HOST_PID, host],
+		[ANALYST_PID, analyst],
+		[THEIR_CAMERA_PID, cameraman],
+	];
+};
+const stoodThere = ([pid, at]: [number, Pt]): Man => ({
+	pid,
+	team: undefined,
+	x: new Float32Array(STEPS).fill(at.x),
+	y: new Float32Array(STEPS).fill(at.y),
+	fx: new Float32Array(STEPS),
+	fy: new Float32Array(STEPS),
+	going: new Uint8Array(STEPS),
+	shots: [],
+});
 const menKept = new WeakMap<Warmup, Man[]>();
 const menOf = (warm: Warmup): Man[] => {
 	let men = menKept.get(warm);
 	if (!men) {
-		men = [...warm.tl.tracks.values()].map(manOf);
+		men = [
+			...[...warm.tl.tracks.values()].map(manOf),
+			...onAirThere().map(stoodThere),
+		];
 		menKept.set(warm, men);
 	}
 	return men;
@@ -170,6 +200,7 @@ const HEAD_TOP = STOOD.crown;
 const TV = 16 / 9;
 // (In close on a man: the least his face is turned to the lens, any time in
 // it, counts for this much, up to so far round.)
+const THREE_QUARTERS = 0.82;
 const LEAST = 5;
 const LEAST_FULL = 0.7;
 // (Up for a shot, his shooting arm goes up in front of his face - and stays
@@ -204,8 +235,12 @@ const momentOf = (him: Man, k0: number, ms: number) => {
 	);
 	return 4 * Math.hypot(fx, fy) - 14 * going + (shot ? 4 : 0);
 };
+// (The last of them at or just past the cut away, on a step he is truly
+// worked out at: a man turning to go is seen to be.)
+const lastStep = (ms: number) =>
+	Math.ceil(ms / STEP_MS / FROM_STEPS) * FROM_STEPS;
 const stepOf = (k0: number, i: number, ms: number) =>
-	k0 + Math.round((i * ms) / (N - 1) / STEP_MS);
+	k0 + (i === N - 1 ? lastStep(ms) : Math.round((i * ms) / (N - 1) / STEP_MS));
 
 // How a shot looks going `way` from step `k0` on: more for each face in it,
 // less for whoever is in front of one, or of the lens.
@@ -275,7 +310,15 @@ const looksFrom = (
 			const turned =
 				(m.fx[k]! * (v.at.x - m.x[k]!) + m.fy[k]! * (v.at.y - m.y[k]!)) / to;
 			least = Math.min(least, turned);
-			let face = turned > 0.25 ? turned : turned > 0 ? 0 : -0.6;
+			// (In close: a face three-quarters on as good as one square to it.)
+			let face =
+				turned > 0.25
+					? him
+						? Math.min(turned, THREE_QUARTERS)
+						: turned
+					: turned > 0
+						? 0
+						: -0.6;
 			// (Somebody between him and the lens; or the basket's post.)
 			for (const o of men) {
 				const od = outOf(o);
@@ -370,7 +413,7 @@ function* picking(
 		men = men.map((m) => (m === plain ? him! : m));
 	}
 	let starts: { k0: number; plus: number }[] = [];
-	const most = STEPS - 1 - Math.ceil(ms / STEP_MS);
+	const most = STEPS - 1 - lastStep(ms);
 	for (let k0 = FIRST_MS / STEP_MS; k0 <= most; k0 += FROM_STEPS) {
 		const again = shown.some((t) => Math.abs(t - k0 * STEP_MS) < ms) ? 8 : 0;
 		starts.push({ k0, plus: (him ? momentOf(him, k0, ms) : 0) - again });

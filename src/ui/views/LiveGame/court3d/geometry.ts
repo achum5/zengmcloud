@@ -376,6 +376,10 @@ const ftOffense = (m: CourtMarks): [number, number][] => [
 // wants them (ms) - they run there (see crew.ts) - for whatever waits on
 // one: the ball handed to the shooter at the line.
 export const OFFICIALS_SETTLE = 4000;
+// And from a foul's whistle till all three are where they belong for the
+// free throws, the one who called it done telling the table (ms; see
+// forTheLine in officialsPlan.ts): the shooter is not given the ball before.
+export const CREW_AT_LINE = 7600;
 
 // The official who hands the shooter the ball - the lead, under the basket
 // - stands in the lane just in front of the rim, and holds it out toward

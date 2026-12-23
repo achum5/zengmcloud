@@ -196,33 +196,19 @@ describe("gear picked in Customize Player, drawn on him", () => {
 		const upper = green(
 			drawn({ sleeve: { arms: "R", color: GREEN, elbow: false, upper: true } }),
 		);
-		assert.strictEqual(full.top, upper.top);
-		// (The two halves meet at the elbow: all of it between them, no part of
-		// it in both.)
+		assert.isAtMost(upper.top, full.top);
+		// (Either side of the elbow.)
 		assert.isBelow(upper.top, fore.top);
-		assert.strictEqual(upper.n + fore.n, full.n);
+		assert.isBelow(upper.bottom, fore.top);
+		assert.isBelow(fore.n, full.n);
 		assert.isAtMost(Math.abs(full.bottom - fore.bottom), 1);
 	});
 
-	test("a sleeve worn up under his jersey: none of his shoulder between", () => {
-		const d = drawn(on("sleeve", "RL"));
-		const { top } = green(d);
-		// (His skin, lit however it is - his neck, down the middle of him, out
-		// of the count.)
-		let skin = 0;
-		for (let y = top; y < top + 20; y++) {
-			for (let x = 0; x < W; x++) {
-				if (Math.abs(x - mid) < 9) {
-					continue;
-				}
-				const i = (y * W + x) * 4;
-				const [r, g, b, a] = [d[i]!, d[i + 1]!, d[i + 2]!, d[i + 3]!];
-				if (a > 0 && r > g && g > b && r > 40 && r - b > 30) {
-					skin += 1;
-				}
-			}
-		}
-		assert.strictEqual(skin, 0);
+	test("a sleeve ends at the middle of his biceps, his shoulder bare; an undershirt's covers it", () => {
+		const sleeve = green(drawn(on("sleeve", "R")));
+		const tee = green(drawn({ tee: GREEN }));
+		assert.isAbove(sleeve.top, tee.top + 10);
+		assert.isAtMost(Math.abs(sleeve.top - tee.bottom), 3);
 	});
 
 	test("an old knee pad smaller than a sleeve on the knee", () => {

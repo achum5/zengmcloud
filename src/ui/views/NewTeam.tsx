@@ -7,6 +7,7 @@ import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import type { View } from "../../common/types.ts";
 import { PlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import clsx from "clsx";
+import { JobOpenings } from "../components/JobOpenings.tsx";
 import { PopText } from "../components/PopText.tsx";
 import { SafeHtml } from "../components/SafeHtml.tsx";
 import { RecordAndPlayoffs } from "../components/RecordAndPlayoffs.tsx";
@@ -114,6 +115,7 @@ const NewTeam = ({
 	follow,
 	followTid,
 	hiringTids,
+	jobs,
 	lastCoachedTid,
 	schoolUserTid,
 	confs,
@@ -208,13 +210,8 @@ const NewTeam = ({
 	const handleNewTeam = async (event: SubmitEvent) => {
 		event.preventDefault();
 
-		if (schools && carousel === undefined) {
-			await handleFollow();
-			return;
-		}
-
 		if (schools) {
-			await handleCoach();
+			await handleFollow();
 			return;
 		}
 
@@ -243,9 +240,11 @@ const NewTeam = ({
 				? "Pick a New School"
 				: carousel === "offers"
 					? "Job Offers"
-					: follow
-						? "Follow a School"
-						: "Switch School";
+					: carousel === "openings"
+						? "Job Openings"
+						: follow
+							? "Follow a School"
+							: "Switch School";
 	} else if (expansion && disabled) {
 		title = "Pick an Expansion Team";
 	} else if (expansion) {
@@ -290,24 +289,7 @@ const NewTeam = ({
 
 	let message;
 	if (schools) {
-		if (carousel === "fired") {
-			message = (
-				<p>
-					After you were fired, your agent tried to get you job offers from
-					other schools. Unfortunately, he was only able to secure offers from
-					some of the smallest programs in the country. Are you interested in
-					coaching any of these schools?
-				</p>
-			);
-		} else if (carousel === "offers") {
-			message = (
-				<p>
-					You've had so much success that some other schools are interested in
-					hiring you to be their head coach. Accept an offer below, or ignore
-					this to continue with your current school.
-				</p>
-			);
-		} else if (
+		if (
 			tid !== undefined &&
 			tid !== schoolUserTid &&
 			!coachedTids.includes(tid) &&
@@ -399,14 +381,7 @@ const NewTeam = ({
 
 	let submitText;
 	if (schools) {
-		submitText =
-			carousel === "fired"
-				? "Accept New Job"
-				: carousel === "offers"
-					? tid === schoolUserTid
-						? "Turn Down Job Offers"
-						: "Accept New Job"
-					: "Follow";
+		submitText = "Follow";
 	} else if (expansion) {
 		submitText = "Continue With Expansion Draft";
 	} else if (godMode) {
@@ -419,6 +394,24 @@ const NewTeam = ({
 
 	return (
 		<>
+			{carousel === "fired" ? (
+				<p>
+					After you were fired, your agent tried to get you job offers from
+					other schools. Unfortunately, he was only able to secure offers from
+					some smaller programs. Take one of those, or apply for something
+					better.
+				</p>
+			) : null}
+			{jobs ? (
+				<div className="mb-3">
+					<JobOpenings
+						fired={carousel === "fired"}
+						jobs={jobs}
+						mySchool={teams.find((t) => t.tid === schoolUserTid)?.region}
+					/>
+				</div>
+			) : null}
+			{jobs ? <h2>All schools</h2> : null}
 			{message}
 
 			<form className="d-flex" onSubmit={handleNewTeam}>
@@ -464,9 +457,7 @@ const NewTeam = ({
 								<option key={t.tid} value={t.tid}>
 									{(expansion || otherTeamsWantToHire) && t.tid === userTid
 										? `Stay with my current team in ${t.region}`
-										: carousel === "offers" && t.tid === schoolUserTid
-											? `Stay with my current school, ${t.region}`
-											: `${t.region} ${t.name}`}
+										: `${t.region} ${t.name}`}
 								</option>
 							);
 						})
@@ -479,7 +470,7 @@ const NewTeam = ({
 				>
 					{submitText}
 				</button>
-				{schools && carousel === undefined ? (
+				{schools ? (
 					<button
 						type="button"
 						className="btn btn-secondary ms-2 text-nowrap"
@@ -500,15 +491,6 @@ const NewTeam = ({
 						onClick={handleCoach}
 					>
 						Coach
-					</button>
-				) : schools ? (
-					<button
-						type="button"
-						className="btn btn-secondary ms-2 text-nowrap"
-						disabled={tid === undefined || submitting}
-						onClick={handleFollow}
-					>
-						Follow
 					</button>
 				) : null}
 			</form>

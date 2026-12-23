@@ -46,6 +46,11 @@ import {
 } from "../components/RecruitPanel.tsx";
 import type { CollegeNegotiation } from "../components/NegotiationModal.tsx";
 import type { RecruitPriority } from "../../common/collegeTypes.ts";
+import {
+	POS_GROUP_SIZES,
+	posGroup,
+	type PosGroup,
+} from "../../common/college.ts";
 
 const useSeasonsFreeAgents = () => {
 	const { phase, season, startingSeason } = useLocal([
@@ -314,6 +319,12 @@ type CollegeSchool = NonNullable<CollegeRecruiting["school"]>;
 const NUM_SUGGESTED = 10;
 const SUGGESTED_SHOT = 50;
 
+const POS_GROUPS: { key: PosGroup; title: string }[] = [
+	{ key: "G", title: "Guards" },
+	{ key: "F", title: "Forwards" },
+	{ key: "C", title: "Centers" },
+];
+
 const RECRUIT_MOOD = { signText: "sign with you" };
 
 const roundText = (recruiting: CollegeRecruiting, wk: number) =>
@@ -352,10 +363,18 @@ const notesFor = (r: RecruitRow, recruiting: CollegeRecruiting) => {
 	return notes;
 };
 
-// The best kids you have a real shot at, not on your list yet.
+// The best kids you have a real shot at, not on your list yet, where next
+// season's roster has room for one like him.
 const suggestedPids = (recruiting: CollegeRecruiting, rows: RecruitRow[]) => {
 	const school = recruiting.school!;
 	const nilLeft = school.nilBudget - school.nilPledged;
+	const has = (group: PosGroup) =>
+		school.nextSeason.filter((p) => p.group === group).length;
+	const needs = new Set(
+		POS_GROUPS.filter(({ key }) => has(key) < POS_GROUP_SIZES[key]).map(
+			({ key }) => key,
+		),
+	);
 	return new Set(
 		recruiting.week === undefined
 			? []
@@ -365,7 +384,8 @@ const suggestedPids = (recruiting: CollegeRecruiting, rows: RecruitRow[]) => {
 							r.priority === undefined &&
 							r.committed === undefined &&
 							(r.shot ?? 0) >= SUGGESTED_SHOT &&
-							r.ask <= nilLeft,
+							r.ask <= nilLeft &&
+							(needs.size === 0 || needs.has(posGroup(r.ratings.pos))),
 					)
 					.sort((a, b) => a.rank - b.rank)
 					.slice(0, NUM_SUGGESTED)
@@ -432,14 +452,201 @@ const recruitDeal = (
 	};
 };
 
+// One target on your list: how hard you're after him, who he is, where you
+// stand, and your offer.
+const TargetRow = ({
+	r,
+	recruiting,
+	disabled,
+	onNegotiate,
+}: {
+	r: RecruitRow;
+	recruiting: CollegeRecruiting;
+	disabled: boolean;
+	onNegotiate: () => void;
+}) => {
+	const school = recruiting.school!;
+	const { week } = recruiting;
+	const over = week === undefined;
+	const nilLeft = school.nilBudget - school.nilPledged;
+	const leader = r.schools[0];
+	const canVisit =
+		r.offer !== undefined &&
+		r.visitWeek === undefined &&
+		!r.committedToYou &&
+		school.visitsUsed < school.visitsMax;
+	return (
+		<tr className={r.committedToYou ? "table-success" : undefined}>
+			<td>
+				<a href={helpers.leagueUrl(["player", r.pid])}>{r.name}</a>
+				<div className="text-body-secondary small text-nowrap">
+					{r.ratings.pos}, {r.ratings.ovr}/{r.ratings.pot}{" "}
+					{r.transfer ? (
+						`${r.transfer.year}, ${r.transfer.abbrev}`
+					) : (
+						<Stars stars={r.stars} />
+					)}
+				</div>
+			</td>
+			<td>
+				<span className="text-wrap">
+					<Standing r={r} split />
+				</span>
+				{r.committed || r.shot === undefined ? null : (
+					<div className="text-body-secondary small text-wrap">
+						{(r.place ?? 1) > 1 && leader ? (
+							<>
+								<span className="text-nowrap">{leader.abbrev} leads,</span>{" "}
+							</>
+						) : null}
+						<span className="text-nowrap" title={COLLEGE_COLS.Shot!.desc}>
+							{r.shot < 1 ? "<1" : r.shot}% shot
+						</span>
+					</div>
+				)}
+			</td>
+			<td>
+				{over ? (
+					fmtNil(r.offer ?? r.ask)
+				) : r.offer !== undefined ? (
+					<>
+						<button
+							type="button"
+							className="btn btn-link p-0 text-success text-nowrap"
+							title="His offer"
+							disabled={disabled}
+							onClick={onNegotiate}
+						>
+							{fmtNil(r.offer)}
+						</button>
+						{canVisit ? (
+							<div>
+								<button
+									type="button"
+									className="btn btn-link btn-sm p-0"
+									title={`Bring him in for an official visit (${school.visitsMax - school.visitsUsed} left)`}
+									disabled={disabled}
+									onClick={() => void recruitAct({ type: "visit", pid: r.pid })}
+								>
+									Visit
+								</button>
+							</div>
+						) : r.visitWeek !== undefined ? (
+							<div className="text-body-secondary small text-nowrap">
+								{r.visitWeek <= week
+									? "Visited"
+									: `Visit ${roundText(recruiting, r.visitWeek)}`}
+							</div>
+						) : null}
+					</>
+				) : (
+					<button
+						type="button"
+						className="btn btn-light-bordered btn-xs text-nowrap"
+						disabled={disabled || r.ask > nilLeft}
+						title={r.ask > nilLeft ? "Not enough NIL left" : "Offer his ask"}
+						onClick={() =>
+							void recruitAct({ type: "offer", pid: r.pid, nil: r.ask })
+						}
+					>
+						Offer {fmtNil(r.ask)}
+					</button>
+				)}
+			</td>
+			{over ? null : (
+				<td>
+					<select
+						className="form-select form-select-sm w-auto ms-auto"
+						aria-label="Priority"
+						title="How much of your weekly recruiting and scouting goes to him"
+						value={r.priority}
+						onChange={(event) => {
+							const priority = Number(event.target.value);
+							void recruitAct(
+								priority === 0
+									? { type: "remove", pid: r.pid }
+									: {
+											type: "priority",
+											pid: r.pid,
+											priority: priority as RecruitPriority,
+										},
+							);
+						}}
+					>
+						{([3, 2, 1] as const).map((x) => (
+							<option key={x} value={x}>
+								{window.mobile
+									? PRIORITY_LABELS[x].slice(0, 3)
+									: PRIORITY_LABELS[x]}
+							</option>
+						))}
+						<option value={0}>{window.mobile ? "Off" : "Off list"}</option>
+					</select>
+				</td>
+			)}
+		</tr>
+	);
+};
+
+// Who's on the roster for next season so far, by where they play.
+const NextSeason = ({ school }: { school: CollegeSchool }) => (
+	<>
+		<h3>
+			Next season{" "}
+			<span className="text-body-secondary fs-6">
+				{school.nextSeason.length} players
+			</span>
+		</h3>
+		<table className="table table-sm table-nonfluid">
+			<tbody>
+				{POS_GROUPS.map(({ key, title }) => {
+					const list = school.nextSeason.filter((p) => p.group === key);
+					return (
+						<tr key={key}>
+							<td className="text-nowrap">{title}</td>
+							<td
+								className={
+									list.length < POS_GROUP_SIZES[key] - 1
+										? "text-danger"
+										: undefined
+								}
+							>
+								{list.length}
+							</td>
+							<td className="text-wrap">
+								{list.map((p, i) => (
+									<Fragment key={p.pid}>
+										{i > 0 ? ", " : null}
+										<a
+											className={p.commit ? "text-success" : undefined}
+											title={p.commit ? "Committed to you" : undefined}
+											href={helpers.leagueUrl(["player", p.pid])}
+										>
+											{p.lastName}
+										</a>
+									</Fragment>
+								))}
+							</td>
+						</tr>
+					);
+				})}
+			</tbody>
+		</table>
+	</>
+);
+
 // Your list: the board, where your weekly recruiting and scouting go (split
-// by priority), and what happened last week.
+// by priority), who you have for next season, and what happened last week.
 const RecruitingListPanel = ({
 	recruiting,
 	rows,
+	disabled,
+	onNegotiate,
 }: {
 	recruiting: CollegeRecruiting;
 	rows: RecruitRow[];
+	disabled: boolean;
+	onNegotiate: (pid: number) => void;
 }) => {
 	const [allWeeks, setAllWeeks] = useState(false);
 	const school = recruiting.school!;
@@ -460,7 +667,7 @@ const RecruitingListPanel = ({
 
 	return (
 		<div className="row mb-3">
-			<div className="col-md-6 mb-3 mb-md-0">
+			<div className="col-lg-7 mb-3 mb-lg-0">
 				<h3>
 					Your list{" "}
 					<span className="text-body-secondary fs-6">
@@ -473,92 +680,57 @@ const RecruitingListPanel = ({
 						week goes to them, split by priority.
 					</p>
 				) : (
-					<ul className="list-unstyled mb-0">
-						{targets.map((r) => (
-							<li
-								key={r.pid}
-								className="d-flex flex-wrap align-items-center column-gap-2 row-gap-1 mb-2 mb-md-1"
-							>
-								{over ? null : (
-									<select
-										className="form-select form-select-sm w-auto order-2 order-md-0"
-										aria-label="Priority"
-										title="Priority: how much of your weekly recruiting and scouting goes to him"
-										value={r.priority}
-										onChange={(event) =>
-											void recruitAct({
-												type: "priority",
-												pid: r.pid,
-												priority: Number(event.target.value) as RecruitPriority,
-											})
-										}
-									>
-										{([3, 2, 1] as const).map((x) => (
-											<option key={x} value={x}>
-												{PRIORITY_LABELS[x]}
-											</option>
-										))}
-									</select>
-								)}
-								<span className="d-flex align-items-center column-gap-2 text-nowrap">
-									<a href={helpers.leagueUrl(["player", r.pid])}>{r.name}</a>
-									{r.transfer ? null : <Stars stars={r.stars} />}
-								</span>
-								{/* (On a phone: his name, then his priority and where he
-								stands on a line under it.) */}
-								<span className="w-100 d-md-none order-1" />
-								<span className="d-flex align-items-center column-gap-2 text-nowrap order-3 order-md-0">
-									<span className="text-body-secondary">
-										<Standing r={r} />
-									</span>
-									{r.committedToYou ? null : r.offer !== undefined ? (
-										<span className="text-success">
-											Offered {fmtNil(r.offer)}
-										</span>
-									) : (
-										<span className="text-body-secondary">{fmtNil(r.ask)}</span>
-									)}
-									{over ? null : (
-										<button
-											type="button"
-											className="btn btn-xs btn-light-bordered"
-											onClick={() =>
-												void recruitAct({ type: "remove", pid: r.pid })
-											}
-											title="Take him off your list"
-										>
-											✕
-										</button>
-									)}
-								</span>
-							</li>
-						))}
-					</ul>
+					<div className="table-responsive">
+						<table className="table table-sm table-striped align-middle mb-0">
+							<thead>
+								<tr>
+									<th>Name</th>
+									<th>Standing</th>
+									<th>{over ? "NIL" : "Offer"}</th>
+									{over ? null : <th className="text-end">Priority</th>}
+								</tr>
+							</thead>
+							<tbody>
+								{targets.map((r) => (
+									<TargetRow
+										key={r.pid}
+										r={r}
+										recruiting={recruiting}
+										disabled={disabled}
+										onNegotiate={() => onNegotiate(r.pid)}
+									/>
+								))}
+							</tbody>
+						</table>
+					</div>
 				)}
 			</div>
-			{latest ? (
-				<div className="col-md-6">
-					{(allWeeks ? school.digest : [latest]).map((entry) => (
-						<div key={entry.week}>
-							<h3>{weekLabel(entry.week)}</h3>
-							<ul className="mb-1">
-								{entry.lines.map((line, j) => (
-									<li key={j}>{line}</li>
-								))}
-							</ul>
-						</div>
-					))}
-					{school.digest.length > 1 ? (
-						<button
-							type="button"
-							className="btn btn-link p-0"
-							onClick={() => setAllWeeks((x) => !x)}
-						>
-							{allWeeks ? "Show only the latest" : "Show all weeks"}
-						</button>
-					) : null}
-				</div>
-			) : null}
+			<div className="col-lg-5">
+				<NextSeason school={school} />
+				{latest ? (
+					<>
+						{(allWeeks ? school.digest : [latest]).map((entry) => (
+							<div key={entry.week}>
+								<h3>{weekLabel(entry.week)}</h3>
+								<ul className="mb-1">
+									{entry.lines.map((line, j) => (
+										<li key={j}>{line}</li>
+									))}
+								</ul>
+							</div>
+						))}
+						{school.digest.length > 1 ? (
+							<button
+								type="button"
+								className="btn btn-link p-0"
+								onClick={() => setAllWeeks((x) => !x)}
+							>
+								{allWeeks ? "Show only the latest" : "Show all weeks"}
+							</button>
+						) : null}
+					</>
+				) : null}
+			</div>
 		</div>
 	);
 };
@@ -757,14 +929,14 @@ const FreeAgents = (props: View<"freeAgents">) => {
 		stats,
 		type,
 	} = props;
-	const recruiting = "college" in props ? props.recruiting : undefined;
+	const { recruiting } = props;
 	// Another school's recruiting, not yours (its team pages' link): read
 	// only, its place for each player it's after.
 	const teamView =
 		recruiting && !recruiting.school ? recruiting.team : undefined;
 	// (The college page's players are its recruits, below.)
-	const players = "college" in props ? [] : props.players;
-	const recruitRows = "college" in props ? props.players : [];
+	const players = props.college ? [] : props.players;
+	const recruitRows = props.college ? props.players : [];
 	const [onlySuggested, setOnlySuggested] = useState(false);
 	const [negotiatePid, setNegotiatePid] = useState<number | undefined>();
 	const seasonsFreeAgents = useSeasonsFreeAgents();
@@ -1392,6 +1564,8 @@ const FreeAgents = (props: View<"freeAgents">) => {
 				<RecruitingListPanel
 					recruiting={recruiting}
 					rows={recruitRows.map((p) => p.recruit)}
+					disabled={gameSimInProgress}
+					onNegotiate={setNegotiatePid}
 				/>
 			) : null}
 

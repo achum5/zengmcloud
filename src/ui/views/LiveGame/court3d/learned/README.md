@@ -84,6 +84,15 @@ never so far off his spot that he can't get to it in the time left.) Called
 ones handed over 42 -> 66 in 100, uncalled ones 19 -> 12 per 100 plays.
 `handoffs` 0 is without.
 
+**The man coming for it comes as NBA men do** (`handUse.ts`; `handAsk`,
+`handWait` in `engine.ts`). Which passes are one goes by how soon the pass is,
+how far off its man is, and who the two are: big men hand it over, guards come
+for it. He waits, then bursts at the place he is to have it (his ground and his
+way by how long till he has it and how far off it he is, at his own place among
+NBA men), his man comes with him, and the giver holds it till he is there. So
+more of them are a ball screen by the giver the next moment. `handUse` 0 is
+without.
+
 **The coverage called, played** (`coverage.ts`, `covers` in `engine.ts`).
 Every ball screen and handoff on the man with the ball has a call: the plan's,
 or, for a mate nobody planned one for, one drawn as he comes, by the same head
