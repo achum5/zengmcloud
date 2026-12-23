@@ -332,10 +332,10 @@ whatever they do with it next. One number a man says how much: what he is rated
 against) less what his four mates are, fitted on 36,000 touches of 81 SportVU
 games by the rate he lets it go. It tilts the ball plan's time to his pass, his
 own touch before his shot and how often he keeps it all the way to it; over a
-five it adds up to nothing. On 1,716 plays played on three times, a full point of
-it cut the rate he let it go by e to the .48 before a pass off a catch, now 1.12
-(NBA 1.09), and to the .16 before his own miss, now 1.63 (NBA 1.50). Touches of
-over 4, 6 and 8 s are 16.3, 5.7 and 2.1 in 100 (NBA 16.5, 5.6 and 2.0). Whoever
+five it adds up to nothing. On 2,102 trips of 21 SportVU games played on from
+the same starts by the men who played them, a touch goes up .137 s for every 10
+overall (one height), those NBA men's .119, before .015-.039; half of it was in
+the ball plan's own ratings inputs, none in the shooter's own touch. Whoever
 changes how long the average man holds it leaves this be: it is only the
 difference between men.
 
