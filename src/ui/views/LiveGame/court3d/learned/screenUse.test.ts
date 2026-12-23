@@ -1,26 +1,122 @@
-import { describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test } from "vitest";
+import {
+	type LearnedResult,
+	type LearnedStart,
+	playLearned,
+} from "./engine.ts";
+import fx from "./engine.fixture.json" with { type: "json" };
+import { type Nets, parseNets } from "./nets.ts";
 import { dueIn, walkBy } from "./screenCome.ts";
 import {
-	paceAfter,
-	paceCome,
-	pacePlan,
-	roomTo,
+	type AtScreen,
+	screenGround,
+	screenPlace,
+	screenZ,
 	wayAfter,
+	wayTo,
 } from "./screenUse.ts";
 
-const DRAWS = [0.02, 0.2, 0.5, 0.8, 0.98];
+const importNode = (name: string) => import(/* @vite-ignore */ name);
+let N: Nets;
+beforeAll(async () => {
+	const fs = await importNode("node:fs");
+	const buf: Uint8Array = fs.readFileSync("public/img/possessions/engine.bin");
+	N = parseNets(
+		buf.buffer.slice(
+			buf.byteOffset,
+			buf.byteOffset + buf.byteLength,
+		) as ArrayBuffer,
+	);
+});
+
+const cases = fx as unknown as {
+	start: LearnedStart;
+	result: LearnedResult;
+}[];
+
+const PLACES = [-2.6, -1.5, -0.7, 0, 0.7, 1.5, 2.6];
+// (One planned for him, so many tenths off; one set so long ago; and a mate
+// coming to his man unlooked for.)
+const coming = (till: number, screener: number): AtScreen => ({
+	since: -1,
+	till,
+	mate: 5,
+	screener,
+	closing: 1,
+});
+const set = (since: number, screener: number, closing: number): AtScreen => ({
+	since,
+	till: 0,
+	mate: Infinity,
+	screener,
+	closing,
+});
+const unplanned = (mate: number, screener: number): AtScreen => ({
+	...coming(0, screener),
+	mate,
+});
 
 describe("a man with it coming to a screen", () => {
 	test("waits, then goes: quicker the sooner it is, and as quick as it is set", () => {
 		for (const hk of [6, 9, 14]) {
-			expect(pacePlan(6, hk, 0.5)).toBeGreaterThan(pacePlan(10, hk, 0.5) + 0.5);
-			expect(pacePlan(10, hk, 0.5)).toBeGreaterThan(
-				pacePlan(16, hk, 0.5) + 0.5,
-			);
+			const at = (till: number) => screenGround(coming(till, hk), 0);
+			expect(at(6)).toBeGreaterThan(at(10) + 0.5);
+			expect(at(10)).toBeGreaterThan(at(16) + 0.5);
 		}
-		// (10 ft/s or so as it is set.)
-		expect(paceAfter(0, 0.5)).toBeGreaterThan(3.8);
-		expect(paceAfter(0, 0.5)).toBeLessThan(4.4);
+		// (11 ft/s or so by the screener as it is set, slower with a way to go
+		// yet, or once he has left him.)
+		const now = screenGround(set(0, 3, 1), 0);
+		expect(now).toBeGreaterThan(4.3);
+		expect(now).toBeLessThan(5.2);
+		expect(now).toBeGreaterThan(screenGround(set(0, 9, 1), 0) + 0.7);
+	});
+	test("the higher his place, the more ground, nowhere more than a man can run", () => {
+		const all = [
+			...[1, 4, 9, 16, 25].flatMap((till) =>
+				[2, 5, 9, 15, 30].map((hk) => coming(till, hk)),
+			),
+			...[0, 3, 8, 19].flatMap((since) =>
+				[2, 5, 9, 15, 30].flatMap((hk) =>
+					[-2, 0, 2].map((closing) => set(since, hk, closing)),
+				),
+			),
+			...[0, 2, 6, 11, 14].flatMap((mate) =>
+				[2, 5, 9, 15, 30].map((hk) => unplanned(mate, hk)),
+			),
+		];
+		for (const at of all) {
+			let was = 0;
+			for (const z of PLACES) {
+				const ft = screenGround(at, z);
+				expect(ft).toBeGreaterThanOrEqual(was);
+				expect(ft).toBeLessThan(9);
+				was = ft;
+			}
+			// (And the place of a man who covers so much is that one.)
+			for (const z of [-1, 0, 1]) {
+				expect(screenPlace(at, 0, screenGround(at, z))).toBeCloseTo(z, 5);
+			}
+		}
+	});
+	test("a quick man stays one a while, and not for good", () => {
+		let last: [number, number] = [screenZ(undefined, [1.5, 1.5], 0), 1.5];
+		expect(last[0]).toBeGreaterThan(0.9);
+		const zs: number[] = [];
+		for (let k = 0; k < 15; k++) {
+			// (Going as he is asked to.)
+			const z = screenZ(last, [(last[0] + last[1]) / 2, 0], 0);
+			last = [z, last[0]];
+			zs.push(z);
+		}
+		expect(zs[1]).toBeGreaterThan(0.5);
+		expect(Math.abs(zs[14]!)).toBeLessThan(0.3);
+	});
+	test("goes at the screener, the more so the more ground he covers", () => {
+		for (const at of [coming(4, 6), coming(6, 8), coming(9, 12)]) {
+			expect(wayTo(at, 4.5, 0.5)).toBeGreaterThan(0.7);
+			expect(wayTo(at, 4.5, 0.5)).toBeGreaterThan(wayTo(at, 0.8, 0.5));
+			expect(wayTo(at, 4.5, 0.9)).toBeGreaterThan(wayTo(at, 4.5, 0.1));
+		}
 	});
 	test("off it, the quicker he goes the straighter at the rim", () => {
 		for (const tau of [3, 6, 10, 15, 19]) {
@@ -31,26 +127,69 @@ describe("a man with it coming to a screen", () => {
 			}
 		}
 	});
-	test("the more his draw, the more ground, nowhere more than a man can run", () => {
-		for (let q = 1; q < DRAWS.length; q++) {
-			const [a, b] = [DRAWS[q - 1]!, DRAWS[q]!];
-			for (let ts = 1; ts <= 25; ts++) {
-				for (const hk of [2, 5, 9, 15, 30]) {
-					expect(pacePlan(ts, hk, b)).toBeGreaterThanOrEqual(
-						pacePlan(ts, hk, a),
-					);
-					expect(pacePlan(ts, hk, b)).toBeLessThan(8);
+	test("played, he waits on it and then goes hard at it", () => {
+		// (A mate up on the man on him, 5 ft and less, from farther off: his
+		// pace then, and 1 s before, ft/s.)
+		const into = (): [number, number] => {
+			let then = 0;
+			let before = 0;
+			let n = 0;
+			for (const { start, result } of cases) {
+				for (let seed = 1; seed <= 12; seed++) {
+					const { frames } = playLearned(N, start, result, seed);
+					const at = (f: number, m: number) => [
+						frames[f]!.xy[2 * m]!,
+						frames[f]!.xy[2 * m + 1]!,
+					];
+					const apart = (f: number, a: number, b: number) =>
+						Math.hypot(
+							at(f, a)[0]! - at(f, b)[0]!,
+							at(f, a)[1]! - at(f, b)[1]!,
+						);
+					const pace = (f: number, m: number) =>
+						(10 / 3) *
+						Math.hypot(
+							at(f, m)[0]! - at(f - 3, m)[0]!,
+							at(f, m)[1]! - at(f - 3, m)[1]!,
+						);
+					let last = -20;
+					for (let f = 16; f < frames.length; f++) {
+						const m = frames[f]!.holder;
+						if (m < 0 || f - last < 20 || frames[f - 15]!.holder !== m) {
+							continue;
+						}
+						const men = [...Array(10).keys()];
+						const mates = men.filter((k) => k !== m && k < 5 === m < 5);
+						const g = men
+							.filter((k) => k < 5 !== m < 5)
+							.sort((a, b) => apart(f, a, m) - apart(f, b, m))[0]!;
+						if (
+							mates.some(
+								(k) =>
+									apart(f, k, g) < 3 &&
+									apart(f, k, m) < 6 &&
+									apart(f - 8, k, g) > 7,
+							)
+						) {
+							then += pace(f, m);
+							before += pace(f - 10, m);
+							n++;
+							last = f;
+						}
+					}
 				}
 			}
-			for (const kg of [0, 2, 6, 11, 14]) {
-				for (const hk of [2, 5, 9, 15, 30]) {
-					expect(paceCome(kg, hk, b)).toBeGreaterThanOrEqual(
-						paceCome(kg, hk, a),
-					);
-				}
-			}
-		}
-	});
+			console.log(
+				`screens ${n}: 1 s before ${(before / n).toFixed(1)}, then ${(then / n).toFixed(1)} ft/s`,
+			);
+			expect(n).toBeGreaterThan(10);
+			return [before / n, then / n];
+		};
+		// (NBA men 5.6 and 10.6; without all this, 6.6 and 9.)
+		const [before, then] = into();
+		expect(before).toBeLessThan(6.6);
+		expect(then).toBeGreaterThan(9);
+	}, 120_000);
 });
 
 describe("a screener coming to a screen", () => {
@@ -78,15 +217,5 @@ describe("a screen planned", () => {
 			expect(ft / (dueIn(ft) / 10)).toBeLessThan(22);
 		}
 		expect(dueIn(1)).toBeLessThanOrEqual(1);
-	});
-	test("has the man it is for closing on his screener, the farther off the more", () => {
-		for (const ts of [4, 6, 8, 10]) {
-			for (const hk of [8, 12, 18]) {
-				expect(roomTo(ts, hk)).toBeLessThan(0);
-				expect(roomTo(ts, hk + 4)).toBeLessThanOrEqual(roomTo(ts, hk));
-			}
-		}
-		// (Far off in time, he need not yet.)
-		expect(roomTo(25, 8)).toBeGreaterThan(0);
 	});
 });

@@ -171,26 +171,70 @@ export const headKept = async (at: HeadPlace): Promise<boolean> => {
 	}
 };
 
-// ITS CAST ALONE (see headCast.ts castOf).
-export const storedCast = async (
-	at: HeadPlace,
-): Promise<HeadDeep | undefined> => {
+// ITS CAST ALONE (see headCast.ts castOf) - all those asked for at once read
+// in one go: a game's forty men, one at a time, were three seconds of a phone's
+// start, each waiting on the one before it.
+type CastWait = {
+	at: HeadPlace;
+	resolve: (deep: HeadDeep | undefined) => void;
+};
+let castWaits: CastWait[] = [];
+const readCasts = () => {
+	const waits = castWaits;
+	castWaits = [];
+	const { db } = waits[0]!.at;
+	const none = () => {
+		for (const { resolve } of waits) {
+			resolve(undefined);
+		}
+	};
 	try {
-		const tx = at.db.transaction([CASTS, ROWS], "readwrite");
+		const tx = db.transaction([CASTS, ROWS], "readwrite");
+		const casts = tx.objectStore(CASTS);
 		const rows = tx.objectStore(ROWS);
-		// (Used: kept the longer.)
-		const row = rows.get(at.id) as IDBRequest<Row | undefined>;
-		row.onsuccess = () => {
-			if (row.result) {
-				rows.put({ ...row.result, at: Date.now() });
-			}
-		};
-		const got = (await asked(tx.objectStore(CASTS).get(at.id))) as
-			| { ask: string; deep: HeadDeep }
-			| undefined;
-		return got?.ask === at.ask ? got.deep : undefined;
+		const now = Date.now();
+		for (const { at, resolve } of waits) {
+			const req = casts.get(at.id) as IDBRequest<
+				{ ask: string; deep: HeadDeep } | undefined
+			>;
+			req.onsuccess = () => {
+				const got = req.result;
+				resolve(got?.ask === at.ask ? got.deep : undefined);
+				if (!got) {
+					return;
+				}
+				// (Used: kept the longer.)
+				const row = rows.get(at.id) as IDBRequest<Row | undefined>;
+				row.onsuccess = () => {
+					if (row.result) {
+						rows.put({ ...row.result, at: now });
+					}
+				};
+			};
+		}
+		// (Those answered already keep what they were told.)
+		tx.onerror = none;
+		tx.onabort = none;
 	} catch {
-		return undefined;
+		none();
+	}
+};
+export const storedCast = (at: HeadPlace): Promise<HeadDeep | undefined> =>
+	new Promise((resolve) => {
+		castWaits.push({ at, resolve });
+		if (castWaits.length === 1) {
+			setTimeout(readCasts, 0);
+		}
+	});
+// (Whether it has it.)
+export const castKept = async (at: HeadPlace): Promise<boolean> => {
+	try {
+		const key = await asked(
+			at.db.transaction(CASTS).objectStore(CASTS).getKey(at.id),
+		);
+		return key !== undefined;
+	} catch {
+		return false;
 	}
 };
 
