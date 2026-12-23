@@ -11870,8 +11870,15 @@ export const goingAs = (
 	}
 	weighsOn(who, feet, t, Math.min(from, t), Math.max(to, t + 1));
 	const push = Math.hypot(WEIGHS[3]!, WEIGHS[4]!);
+	// (Going both before it and after it, he waits for nothing: pulled up from
+	// one run and straight off on another, slow and pushed by nothing for the
+	// moment between, he isn't stood up out of it and thrown down again.)
 	const slow =
-		waiting(Math.hypot(nowX, nowY), Math.max(push, WEIGHS[6]!)) * (1 - easy);
+		waiting(
+			Math.max(Math.hypot(nowX, nowY), Math.min(WEIGHS[5]!, WEIGHS[7]!)),
+			Math.max(push, WEIGHS[6]!),
+		) *
+		(1 - easy);
 	let shiftX = 0;
 	let shiftY = 0;
 	stepAt(feet[0], t);
@@ -17269,13 +17276,15 @@ const regaits = (from: AnimName, to: AnimName) =>
 // (The new possession sim's men, down into their stance off a run, or up
 // out of it onto one - arms out, feet spread, trunk down over them, or back
 // up - over this long, ms: a body's pace, not a flinch. And up off the floor
-// into whatever he goes on to, low over his first steps.)
+// into whatever he goes on to, low over his first steps: up from bending down
+// to a ball there and off with it, too.)
 const STANCE_MS = 320;
 const LOW_STANCE = new Set<AnimName>(["back", "shuffle", "slide"]);
 const dropsIn = (from: AnimName, to: AnimName) =>
 	(FORWARD.has(from) && LOW_STANCE.has(to)) ||
 	(LOW_STANCE.has(from) && FORWARD.has(to)) ||
-	((from === "offFeet" || from === "reel") && to !== from);
+	((from === "offFeet" || from === "reel") && to !== from) ||
+	(from === "pickup" && STRIDES.has(to));
 // (Out of something done where he stands, his feet are where it left them -
 // see legsKept.)
 // (One gone back into his stance at its end: something done, held, and
