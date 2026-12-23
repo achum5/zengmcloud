@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1865,
+		date: "2026-12-22",
+		text: "3D games: Miami plays in its real arena now. Red seats with gold flames running through them, the steep upper decks, two rings of screens over the court with a burning ball in the middle, and big screens in the corners. With the real Team Info file the building has its real name and flame, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1864,
 		date: "2026-12-22",
 		text: 'Fixed the game sometimes not opening at all on a phone ("Safari can\'t open the page"), every time you tried. It could happen after pressing Update and refresh while an even newer version was still downloading.',

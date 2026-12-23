@@ -11,6 +11,7 @@ import { SCREEN_GLSL } from "../screenLight.ts";
 import { TONE_N, toneTexture } from "../toneTable.ts";
 import type { Camera } from "../camera.ts";
 import type { BoardPic } from "../jumbotron.ts";
+import type { VenueName } from "../../../../../common/types.ts";
 import { buffer, compileSoon, css, type Prog } from "./gl.ts";
 import { PerGame, putOn } from "./turns.ts";
 
@@ -45,7 +46,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // York's, its faces bowed, a ring with the name on it over them (its
 // build_drum); Los Angeles's one screen right round, the name's ring over it,
 // two big ones over an end (its build_round); San Francisco's four bowed ones
-// under a ring, more out over the stands (its build_bay).
+// under a ring, more out over the stands (its build_bay); Miami's two
+// rings over four curved screens, a ball of them in the middle (its
+// build_rings).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -54,11 +57,15 @@ export const BUILDING_BOARDS = [
 	"drum",
 	"round",
 	"bay",
+	"rings",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
 // stanchions (built the same way - see scoreboard.py's build_clocks).
 export type BoardFile = BoardStyle | BuildingBoard | "clocks";
+// A building's board shaped as the real one is, from the Team Info that names
+// the building (see VenueName): scoreboard.py's export of the same style.
+export type OwnBoard = NonNullable<VenueName["board"]>;
 
 // The materials, by number (as scoreboard.py's MATS has them).
 export const BOARD_MATERIALS = [
@@ -187,18 +194,26 @@ const FILES: Record<BoardFile, number> = {
 	drum: 1,
 	round: 1,
 	bay: 1,
+	rings: 1,
 	clocks: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
-const loads: Partial<
-	Record<
-		BoardFile,
-		{ loading?: Promise<Loaded | undefined>; loaded?: Loaded; failed?: number }
-	>
-> = {};
+type Load = {
+	loading?: Promise<Loaded | undefined>;
+	loaded?: Loaded;
+	failed?: number;
+};
+// (By its style; a building's own file, by its address.)
+const loads = new Map<string, Load>();
 const RETRY_MS = 30_000;
-const load = (style: BoardFile) => {
-	const l = (loads[style] ??= {});
+const load = (style: BoardFile, own?: OwnBoard) => {
+	const key = own?.bin ?? style;
+	let l = loads.get(key);
+	if (!l) {
+		l = {};
+		loads.set(key, l);
+	}
+	const at = l;
 	if (
 		!l.loading &&
 		l.failed !== undefined &&
@@ -207,30 +222,36 @@ const load = (style: BoardFile) => {
 		return undefined;
 	}
 	const v = FILES[style];
-	l.loading ??= (async () => {
+	const files = own ?? {
+		bin: `/img/arena/board-${style}.bin?v=${v}`,
+		light: `/img/arena/board-${style}-light.png?v=${v}`,
+	};
+	at.loading ??= (async () => {
 		try {
 			const [buf, light] = await Promise.all([
-				fetch(`/img/arena/board-${style}.bin?v=${v}`).then((r) =>
+				fetch(files.bin).then((r) =>
 					r.ok ? r.arrayBuffer() : Promise.reject(new Error("none")),
 				),
-				loadSource(`/img/arena/board-${style}-light.png?v=${v}`, {
-					raw: true,
-				}),
+				loadSource(files.light, { raw: true }),
 			]);
 			await sourceDecoded(light);
-			l.loaded = { data: parseBoard(buf), light };
-			return l.loaded;
+			const data = parseBoard(buf);
+			if (data.style !== style) {
+				throw new Error("another building's board");
+			}
+			at.loaded = { data, light };
+			return at.loaded;
 		} catch {
-			l.loading = undefined;
-			l.failed = performance.now();
+			at.loading = undefined;
+			at.failed = performance.now();
 			return undefined;
 		}
 	})();
-	return l.loading;
+	return at.loading;
 };
 // (Fetched ahead, before the game asks for it - its building known.)
-export const boardFetch = (style: BoardFile) => {
-	void load(style);
+export const boardFetch = (style: BoardFile, own?: OwnBoard) => {
+	void load(style, own);
 };
 
 // HOW IT LOOKS NOW: what each region shows (see jumbotron.ts boardPicture),
@@ -467,26 +488,37 @@ const screensOf = (gl: WebGL2RenderingContext, b: BoardGl): Screens =>
 
 const cards = new WeakMap<
 	WebGL2RenderingContext,
-	Partial<Record<BoardFile, BoardGl | null>>
+	Map<string, BoardGl | null>
 >();
 
 // The board ready to be drawn on this card, or not yet (fetched the first
-// time it is asked for; undefined meanwhile, or where it can't be).
+// time it is asked for; undefined meanwhile, or where it can't be). The
+// building's own file, where it has one - the game's of its style where that
+// can't be had.
 export const boardReady = (
 	gl: WebGL2RenderingContext,
 	style: BoardFile,
+	own?: OwnBoard,
 ): BoardGl | undefined => {
+	if (
+		own &&
+		(cards.get(gl)?.get(own.bin) === null ||
+			loads.get(own.bin)?.failed !== undefined)
+	) {
+		return boardReady(gl, style);
+	}
+	const key = own?.bin ?? style;
 	let on = cards.get(gl);
 	if (!on) {
-		on = {};
+		on = new Map();
 		cards.set(gl, on);
 	}
-	let b = on[style];
+	let b = on.get(key);
 	if (b === undefined) {
 		const s = sharedOf(gl);
-		const loaded = loads[style]?.loaded;
+		const loaded = loads.get(key)?.loaded;
 		if (!loaded) {
-			void load(style);
+			void load(style, own);
 			return undefined;
 		}
 		const prog = s.prog();
@@ -500,7 +532,7 @@ export const boardReady = (
 		} catch {
 			b = null;
 		}
-		on[style] = b;
+		on.set(key, b);
 		return undefined;
 	}
 	if (!b || b.lost || !toneOf(gl)) {

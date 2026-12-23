@@ -1459,7 +1459,8 @@ export const prepGpu = (
 		!!jb?.board &&
 		cut !== "bowl" &&
 		cut !== "board";
-	const board = boarded && jb?.board ? boardReady(gl, jb.board) : undefined;
+	const board =
+		boarded && jb?.board ? boardReady(gl, jb.board, jb.own) : undefined;
 	if (!side) {
 		sc.boardSent = 0;
 		sc.clocksSent = 0;

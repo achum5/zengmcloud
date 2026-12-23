@@ -33,7 +33,10 @@
 #       sided ones and honeycombs - see build_comb; drum: another's, square
 #       under a round ring - see build_drum; round: another's, one screen
 #       right round - see build_round; bay: another's, four bowed ones under a
-#       ring, more out over the stands - see build_bay; or clocks: the clocks on the backs of the stanchions - see build_clocks)
+#       ring, more out over the stands - see build_bay; rings: another's, two rings
+#       over four curved screens, a ball in the middle - see build_rings;
+#       or clocks:
+#       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
 #       board-cube-light.png beside it (LM, BAKE_SAMPLES)
@@ -105,6 +108,8 @@ if STYLE == "comb":
 
 if STYLE == "round":
     PX.update(main=18, bar=22, name=20, belly=10)
+if STYLE == "rings":
+    PX.update(main=18, bar=20, lower=16, name=20, ball=9)
 
 if STYLE == "bay":
     # (Its screens the biggest of all, and so many: no more pixels in all.)
@@ -971,6 +976,159 @@ def build_bay():
     return None, z0
 
 
+# Kaseya Center's own (STYLE=rings), of 2024: two rings of screens one over
+# the other, 213 ft round, leaning out; under them four curved screens, 19.5 x
+# 29.5 ft (the maker's figures), one to a side and nothing at the corners, the
+# building's name along each one's foot, a smaller screen on its back tipped
+# down to the floor; in the middle a ball of screens, black seams round it, the
+# name on a plate at its foot. Out over the stands' corners four more, 17 x 44
+# ft. Where it hangs, how far out each part is: fitted to a photo from a game
+# whose camera is solved from the court's lines, 2026-12-22; its shape off the
+# designers' drawing of it.
+#   GORES=<file>: the ball's eight gores another shape, each its rows from its
+# foot up, [how far out, z, the way to its middle, half its width (radians)] -
+# the real one's, its team's own mark. Not the game's: that board's file goes
+# with the Team Info that names the building (VenueName board).
+RINGS = {
+    # (Each: how far out at its foot, at its top, then z.)
+    "bar": (33.6, 34.8, 60.1, 64.7),
+    "lower": (33.9, 35.1, 67.4, 72.0),
+}
+# (Half its width; how far out its ends are at its foot, at its top; how much
+# further its middle; z of its foot, of the name's top, of its top.)
+RINGS_MAIN = {"half": 14.75, "out": (24.8, 27.4), "bow": 2.7, "z": (36.2, 38.4, 57.0)}
+RINGS_BALL = {"foot": 41.0, "r": 15.3, "z": 56.3}
+RINGS_CORNER = {"at": (109.0, 149.0), "w": 44.0, "h": 17.0, "z": 86.5, "tip": 3.0}
+
+
+def build_rings():
+    circle = lambda r, n=48: round_foot(2 * r, 2 * r, r, n // 4)
+    for k, (r0, r1, z0, z1) in RINGS.items():
+        lo, hi = circle(r0), circle(r1)
+        skins = [k if k == "lower" else "barLong"] * len(lo)
+        lens = run_lengths(lo, skins, 4)
+        reg = skins[0]
+        region(reg, lens[reg], math.hypot(z1 - z0, r1 - r0) - 0.3, k)
+        level(lo, hi, z0, z1, skins, lip=0.15, repeat=4, offset=len(lo) // 8, cap_top=False, cap_bottom=False)
+        # (Open in the middle: its back, its top, its foot.)
+        bl, bh = circle(r0 - 1.7), circle(r1 - 1.7)
+        for i in range(len(lo)):
+            j = (i + 1) % len(lo)
+            o = ((lo[i][0] + lo[j][0]) / 2 - CX, (lo[i][1] + lo[j][1]) / 2 - CY)
+            face([(*bl[i], z0), (*bl[j], z0), (*bh[j], z1), (*bh[i], z1)], "grille", (-o[0], -o[1], 0))
+            face([(*lo[i], z0), (*lo[j], z0), (*bl[j], z0), (*bl[i], z0)], "housing", (0, 0, -1))
+            face([(*hi[i], z1), (*hi[j], z1), (*bh[j], z1), (*bh[i], z1)], "deck", (0, 0, 1))
+        # The show lights in its cove.
+        if k == "bar":
+            for i in range(16):
+                a = 2 * math.pi * (i + 0.5) / 16
+                x, y = CX + math.cos(a) * (r0 - 1.0), CY + math.sin(a) * (r0 - 1.0)
+                box((x - 0.4, y - 0.4, z0 - 1.1), (x + 0.4, y + 0.4, z0), "cabinet")
+    # The four screens, each a slab bent out in the middle.
+    m = RINGS_MAIN
+    hw, (z0, zn, z1), N, T = m["half"], m["z"], 8, 2.2
+    region("mainLong", 2 * hw, z1 - zn - 0.3, "main")
+    region("mainEnd", 21.0, 9.6, "main", px=12)
+    region("name", 2 * hw, zn - z0 - 0.2, "name")
+    for ox, oy in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        rx, ry = oy, -ox
+
+        def P(t, z, back=0.0):
+            f = (z - z0) / (z1 - z0)
+            d = m["out"][0] + (m["out"][1] - m["out"][0]) * f + m["bow"] * (1 - t * t) - back
+            return (CX + ox * d + rx * hw * t, CY + oy * d + ry * hw * t, z)
+
+        ts = [-1 + 2 * i / N for i in range(N + 1)]
+        out = (ox, oy, -0.12)
+        for a, b in zip(ts, ts[1:]):
+            ua, ub = (a + 1) / 2, (b + 1) / 2
+            for reg, lo, hi in (("name", z0 + 0.1, zn - 0.1), ("mainLong", zn, z1 - 0.3)):
+                SIDES.append((face([P(a, lo), P(b, lo), P(b, hi), P(a, hi)], "screen", out, uvs=[(ua, 1), (ub, 1), (ub, 0), (ua, 0)]), reg))
+            for lo, hi in ((z0, z0 + 0.1), (zn - 0.1, zn), (z1 - 0.3, z1)):
+                face([P(a, lo), P(b, lo), P(b, hi), P(a, hi)], "bezel", out)
+            face([P(a, z0, T), P(b, z0, T), P(b, z1, T), P(a, z1, T)], "housing", (-ox, -oy, 0.12))
+            face([P(a, z0), P(b, z0), P(b, z0, T), P(a, z0, T)], "housing", (0, 0, -1))
+            face([P(a, z1), P(b, z1), P(b, z1, T), P(a, z1, T)], "deck", (0, 0, 1))
+        for t in (-1, 1):
+            face([P(t, z0), P(t, z0, T), P(t, z1, T), P(t, z1)], "housing", (rx * t, ry * t, 0))
+        # The one on its back, tipped down to the floor.
+        k = 10.5 / hw
+        Q = lambda t, f: tuple(p + q for p, q in zip(P(0, z0 + 0.6, T + 0.4 + 5.4 * f), (rx * 10.5 * t, ry * 10.5 * t, 8.0 * f)))
+        SIDES.append((face([Q(1, 0), Q(-1, 0), Q(-1, 1), Q(1, 1)], "screen", (-ox, -oy, -0.8), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "mainEnd"))
+        for t in (-1, 1):
+            face([Q(t, 0), Q(t, 1), P(t * k, z0 + 8.6, T - 0.1)], "housing", (rx * t, ry * t, 0))
+        face([Q(-1, 1), Q(1, 1), P(k, z0 + 8.6, T - 0.1), P(-k, z0 + 8.6, T - 0.1)], "deck", (0, 0, 1))
+        # What it hangs from.
+        for t in (-0.8, 0.8):
+            x, y, z = P(t, z1, T / 2)
+            rod((x, y, z), (x + ox * 1.5, y + oy * 1.5, CZ + 8), 0.08, "cable", 4)
+            box((x - 0.5, y - 0.5, z), (x + 0.5, y + 0.5, z + 1.0), "steel")
+    # The ball: eight gores of it, two to a picture.
+    b = RINGS_BALL
+    foot, R, zc = b["foot"], b["r"], b["z"]
+    region("ball", 2 * math.pi * R / 4, 40.0, "ball")
+    gores = [[[R * math.sin(math.pi * j / 14), zc - R * math.cos(math.pi * j / 14), 2 * math.pi * (g + 0.5) / 8 - math.pi / 2, math.pi / 8] for j in range(15)] for g in range(8)]
+    own = os.environ.get("GORES")
+    if own:
+        with open(own) as f:
+            gores = json.load(f)
+    for g, rows in enumerate(gores):
+        u0, M = 0.5 * (g % 2), len(rows) - 1
+
+        def at(j, e, inn=0.0):
+            # Row j of it, e across (-1 to 1).
+            r, z, mid, half = rows[j]
+            r = max(0.0, r - inn)
+            return (CX + r * math.cos(mid + half * e), CY + r * math.sin(mid + half * e), z)
+
+        for j in range(M):
+            v0, v1 = 1 - j / M, 1 - (j + 1) / M
+            for e0, e1 in ((-1, 0), (0, 1)):
+                corners = ((j, e0, u0 + 0.25 * (e0 + 1), v0), (j, e1, u0 + 0.25 * (e1 + 1), v0), (j + 1, e1, u0 + 0.25 * (e1 + 1), v1), (j + 1, e0, u0 + 0.25 * (e0 + 1), v1))
+                q = [at(*c[:2]) for c in corners]
+                keep = [i for i in range(4) if math.dist(q[i], q[i - 1]) > 1e-3]
+                if len(keep) < 3:
+                    continue
+                c = [sum(p[i] for p in q) / 4 for i in range(3)]
+                out = (c[0] - CX, c[1] - CY, (c[2] - zc) * (0.3 if own and c[2] > zc else 1.0))
+                SIDES.append((face([q[i] for i in keep], "screen", out, uvs=[corners[i][2:] for i in keep]), "ball"))
+                if own and c[2] > zc:
+                    # (Its back, where it stands open.)
+                    p = [at(*corners[i][:2], 0.35) for i in keep]
+                    face(p, "grille", tuple(-v for v in out))
+    # The plate at its foot: the building's name to whoever is under it.
+    region("plate", 5.4, 5.4, "name")
+    ring = [(CX + 3.4 * math.cos(2 * math.pi * i / 20), CY + 3.4 * math.sin(2 * math.pi * i / 20)) for i in range(20)]
+    face([(*p, foot - 0.25) for p in ring], "bezel", (0, 0, -1))
+    for i in range(20):
+        p, q = ring[i], ring[(i + 1) % 20]
+        face([(*p, foot - 0.25), (*q, foot - 0.25), (*q, foot + 0.5), (*p, foot + 0.5)], "bezel", (p[0] - CX, p[1] - CY, 0))
+    SIDES.append((face([(CX + x * 2.35, CY + y * 2.35, foot - 0.3) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], "screen", (0, 0, -1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "plate"))
+    # The rings' cables.
+    for i in range(8):
+        a = 2 * math.pi * (i + 0.5) / 8
+        x, y = math.cos(a), math.sin(a)
+        rod((CX + x * 34.0, CY + y * 34.0, RINGS["bar"][3]), (CX + x * 34.2, CY + y * 34.2, CZ + 8), 0.07, "cable", 4)
+    # The four out over the corners.
+    e = RINGS_CORNER
+    region("wrap", e["w"] - 1.0, e["h"] - 1.0, "main", px=13)
+    rise = math.sqrt(e["h"] ** 2 - e["tip"] ** 2)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            c = (CX + sx * e["at"][0], CY + sy * e["at"][1])
+            nx, ny = norm2(CX - c[0], CY - c[1])
+            rx, ry = ny, -nx
+            w = e["w"] / 2
+            lo = [(c[0] + rx * u, c[1] + ry * u) for u in (-w, w)]
+            fo = lo + [(x - nx * 2.0, y - ny * 2.0) for x, y in reversed(lo)]
+            up = [(x + nx * e["tip"], y + ny * e["tip"]) for x, y in fo]
+            level(fo, up, e["z"], e["z"] + rise, ["wrap", None, None, None], lip=0.5)
+            for u in (-0.36, 0.36):
+                x, y = c[0] + rx * w * 2 * u + nx * (e["tip"] - 1.0), c[1] + ry * w * 2 * u + ny * (e["tip"] - 1.0)
+                rod((x, y, e["z"] + rise), (x, y, e["z"] + rise + 14.0), 0.12, "cable", 4)
+    return circle(26.0), z0
+
+
 def build_tower():
     top = box_foot(22, 22, 0.6)
     ring = box_foot(25, 25, 2.2)
@@ -1575,7 +1733,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "clocks": build_clocks}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "clocks": build_clocks}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
