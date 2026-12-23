@@ -4308,9 +4308,10 @@ for i, sft in enumerate(np.arange(15.0, _run[-1], 30.0) if ZCOVE else []):
         continue
     add_area(f"cove{i}", P(u, DTOP - 1.5, ZCOVE), (28.0, 0.6), COVE, color=(1.0, 0.86, 0.7), aim=P(u, DTOP + 0.5, ZP + 2))
 ROOF_WASH = float(os.environ.get("ROOF_WASH", "40000")) * (RIBDOME.get("wash", 0.15) if RIBDOME else SPEC.get("ROOF_WASH", 1.0))
-# (WASHES: a building's own, each where it is, at what, how big, how strong.)
-for i, (at, aim, size, power) in enumerate(SPEC.get("WASHES", ())):
-    add_area(f"ownWash{i}", at, size, power, color=(1.0, 0.95, 0.88), aim=aim)
+# (WASHES: a building's own, each where it is, at what, how big, how strong -
+# and of what color, where that isn't a warm white.)
+for i, (at, aim, size, power, *own) in enumerate(SPEC.get("WASHES", ())):
+    add_area(f"ownWash{i}", at, size, power, color=own[0] if own else (1.0, 0.95, 0.88), aim=aim)
 if DOME:
     # (The fabric washed from on top of the ring truss, all round.)
     _ring = run_at(DRING)
