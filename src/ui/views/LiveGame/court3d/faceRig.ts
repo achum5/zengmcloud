@@ -561,45 +561,52 @@ int rigEyeOf(vec2 xy) {
 // THE INSIDE OF HIS MOUTH (mm). His teeth stand round a bow, so far behind
 // the line between his lips at the front of him, half so wide and so deep:
 // his upper ones' ends so far under that line, each tooth of half of him so
-// wide, so long, from the middle; his lower ones' over it, inside his upper
-// ones so much further. His tongue so far under the line, in his jaw. Their
-// colors (lit as cloth is, at last: see gpu/heads3d.ts FRAG). How far round
-// a lip's edge it is, at the least, when a pixel is smaller (units).
+// wide, so long, so pointed, from the middle; his lower ones' over it, inside
+// his upper ones so much further. His tongue: a round of it in his jaw, its
+// middle so far under the line and behind it, half so big across, up and
+// back. Their colors (lit as cloth is, at last: see gpu/heads3d.ts FRAG) -
+// a tooth's by its neck and its end, his canines a little of the first. How
+// far round a lip's edge it is, at the least, when a pixel is smaller
+// (units).
 const TEETH = {
 	upper: {
 		back: 4,
 		bow: [27, 42],
 		wide: [8.6, 6.6, 7.6, 7, 6.6, 10],
-		end: [2.3, 1.6, 2.2, 1.2, 0.7, 0.2],
-		long: [11.4, 10.2, 11, 9.6, 8.6, 8],
+		end: [2.3, 1.5, 2, 1.2, 0.7, 0.2],
+		long: [11, 9.4, 11, 9, 8, 7.4],
+		point: [0, 0, 0.6, 0.5, 0.4, 0.2],
 	},
 	lower: {
 		back: 6.6,
 		bow: [24.5, 39],
 		wide: [5.4, 6, 6.9, 7, 7.2, 11],
-		end: [-0.2, -0.1, 0.3, 0.1, -0.1, 0],
+		end: [-0.2, -0.1, -0.2, 0.1, 0.1, 0.2],
 		long: [8.8, 9, 10, 8.2, 7.6, 6.8],
+		point: [0, 0, 0.5, 0.4, 0.3, 0.2],
 	},
 } as const;
 export const MOUTH_INSIDE = {
-	tongue: 5,
-	tooth: [204, 194, 174],
-	gum: [150, 78, 76],
-	dark: [30, 9, 9],
-	lip: [104, 44, 42],
-	tongueC: [158, 78, 76],
+	tongue: { at: [11.5, -38], r: [22, 13.5, 27] },
+	tooth: [222, 212, 194],
+	neck: [206, 188, 158],
+	gum: [140, 74, 70],
+	dark: [22, 8, 8],
+	lip: [78, 32, 30],
+	tongueC: [156, 82, 78],
 	soft: 0.35,
 } as const;
 const u3 = (a: readonly number[]) =>
 	`vec3(${a.map((v) => (v / 255).toFixed(4)).join(", ")})`;
-// (Which tooth of half of him is so far round, where in it - under 0 toward
-// his middle - its end and how long.)
+// (Which tooth of half of him is so far round: where in it - under 0 toward
+// his middle -, its end - his own, no two of his the same -, how long and
+// how pointed.)
 const toothGlsl = (name: string, t: (typeof TEETH)["upper" | "lower"]) => {
 	let at = 0;
 	const rows = t.wide.map((w, i) => {
 		const from = at;
 		at += w;
-		return `${i < t.wide.length - 1 ? `if (s < ${at.toFixed(2)}) ` : ""}return vec4((s - ${(from + w / 2).toFixed(2)}) / ${(w / 2).toFixed(2)}, ${g(t.end[i]!)}, ${g(t.long[i]!)}, ${(w / 2).toFixed(2)});`;
+		return `${i < t.wide.length - 1 ? `if (s < ${at.toFixed(2)}) ` : ""}return vec4((s - ${(from + w / 2).toFixed(2)}) / ${(w / 2).toFixed(2)}, ${g(t.end[i]!)}, ${g(t.long[i]!)}, ${g(t.point[i]!)});`;
 	});
 	return `vec4 ${name}(float s) {
 	${rows.join("\n\t")}
@@ -674,6 +681,38 @@ float rigBow(vec3 p, vec3 d, float back, vec2 bow, float soft, out vec3 hit, out
 	n = normalize(vec3(e.x / bow.x, 0.0, e.y / bow.y));
 	return e.y > 0.0 ? smoothstep(0.0, 3.0 * soft / bow.x, k / a) : 0.0;
 }
+// A TOOTH, seen \`y\` down on it (mm, down him - under 0 up), so far round (x)
+// - t, which it is; \`way\` 1 his upper ones', their ends down, -1 his lower:
+// its color, how much of it is there; and how it is turned from its bow's own
+// way out (round it, down it).
+vec4 rigTooth(float x, float y, vec4 t, float way, float soft, out vec2 tip) {
+	float own = fract(sin((t.y * 7.3 + t.z) * sign(x) * 12.9898 + floor(uRig[0].z * 8.0) + way) * 437.585453) - 0.5;
+	float ax = abs(t.x);
+	float end = t.y - way * (0.5 * ax * ax * ax * ax + 0.25 * max(t.x, 0.0) + t.w * pow(ax, 1.4) - 0.6 * own);
+	// (From its end up it, of its length.)
+	float up = (end - y) * way;
+	float is = smoothstep(-soft, soft, up);
+	float gum = smoothstep(-0.4, 0.4, up - t.z + 2.0 * t.x * t.x);
+	float h = clamp(up / t.z, 0.0, 1.0);
+	float seam = smoothstep(0.84, 1.0, ax) * min(0.3 / soft, 1.0);
+	vec3 c = mix(${u3(MOUTH_INSIDE.tooth)}, ${u3(MOUTH_INSIDE.neck)}, clamp(0.75 * h * h + 0.22 * min(t.w, 1.0) + 0.3 * own, 0.0, 1.0));
+	// (Its very end clearer, the dark behind it through it.)
+	c *= mix(vec3(1.0), vec3(0.8, 0.84, 0.88), smoothstep(0.16, 0.0, h) * 0.7);
+	c *= (1.0 + 0.07 * own) * (1.0 - 0.36 * seam);
+	c = mix(c, ${u3(MOUTH_INSIDE.gum)}, gum);
+	tip = mix(vec2(sign(x) * (0.55 * t.x * ax * ax + 0.12 * own), way * mix(0.3, -0.16, h)), vec2(0.0, -0.2 * way), gum);
+	return vec4(c, is);
+}
+// (What light comes to the inside of his mouth, so far round a bow of teeth
+// from its front: his cheeks keep it from his back ones.)
+float rigLitIn(float z) {
+	return mix(1.0, 0.16, smoothstep(0.1, 0.7, 1.0 - z));
+}
+// (And as they go round out of sight: they are thick, and turn away into the
+// dark of him, not cut off.)
+float rigRound(vec3 n, vec3 d) {
+	return mix(0.2, 1.0, smoothstep(0.02, 0.5, -dot(n, d)));
+}
 // WHAT IS SEEN OF THE INSIDE OF HIS MOUTH at p (as it is now), looked at
 // from \`eye\` (the way to the camera, in his head): its color, the way it
 // faces, how wet it shines.
@@ -687,55 +726,58 @@ vec3 rigInside(vec3 p, vec3 gap, vec3 eye, float px, out vec3 n, out float wet) 
 	vec3 at = (p - o) / s;
 	n = vec3(0.0, 0.0, 1.0);
 	wet = 0.0;
+	// (In the shade of his lips: more so at the corners of his mouth.)
+	float corner = smoothstep(1.02, 0.66, gap.z);
+	float open = smoothstep(2.0, 15.0, du + dl);
 	// (Dark, redder toward his lips; the wet inside of the lower one.)
-	vec3 c = mix(${u3(MOUTH_INSIDE.lip)}, ${u3(MOUTH_INSIDE.dark)}, smoothstep(0.0, 4.5, min(du, dl)));
+	vec3 c = mix(${u3(MOUTH_INSIDE.lip)} * corner, ${u3(MOUTH_INSIDE.dark)}, smoothstep(0.0, 1.6, min(du, dl)));
 	vec3 hit;
 	vec3 hn;
+	vec2 tip;
 	// (In his jaw, as it has turned.)
 	float a = uRig[2].x;
 	vec3 pl = (rigTurn(p, -a) - o) / s;
 	vec3 wl = vec3(way.x, way.y * cos(a) - way.z * sin(a), way.z * cos(a) + way.y * sin(a));
-	// His tongue, low in it.
-	if (wl.y > 0.01) {
-		float t = (${g(MOUTH_INSIDE.tongue)} - pl.y) / wl.y;
-		vec3 h = pl + wl * t;
-		float in1 = smoothstep(21.0, 15.0, abs(h.x)) * smoothstep(-8.0, -11.0, h.z) * smoothstep(-62.0, -14.0, h.z);
-		c = mix(c, ${u3(MOUTH_INSIDE.tongueC)} * (0.25 + 0.75 * smoothstep(-48.0, -12.0, h.z)) * (1.0 - 0.12 * exp(-h.x * h.x * 0.25)), in1);
-		wet = 0.25 * in1;
-		n = mix(n, normalize(vec3(h.x * 0.02, -0.8, 0.6)), in1);
+	// His tongue, round, low in it.
+	vec3 tr = vec3(${MOUTH_INSIDE.tongue.r.map(g).join(", ")});
+	vec3 to = (pl - vec3(0.0, ${MOUTH_INSIDE.tongue.at.map(g).join(", ")})) / tr;
+	// (Down and back out of the way of a shout.)
+	to.y -= 5.0 * max(a - 0.2, 0.0);
+	vec3 tw = wl / tr;
+	float ta = dot(tw, tw);
+	float tb = dot(to, tw);
+	float tk = tb * tb - ta * (dot(to, to) - 1.0);
+	if (tk > 0.0) {
+		vec3 e = to - tw * ((tb + sqrt(tk)) / ta);
+		float in1 = smoothstep(0.0, 0.12, tk / ta) * smoothstep(-0.15, 0.25, e.z);
+		c = mix(c, ${u3(MOUTH_INSIDE.tongueC)} * (0.25 + 0.75 * open * corner) * mix(0.3, 1.0, smoothstep(0.0, 0.8, e.z)) * (1.0 - 0.14 * exp(-e.x * e.x * 60.0)), in1);
+		wet = 0.22 * in1 * open;
+		n = mix(n, normalize(e / tr * 20.0), in1);
 	}
 	// His lower teeth, and the gum under them.
 	float bow = rigBow(pl, wl, ${g(LOW.back)}, vec2(${LOW.bow.map(g).join(", ")}), soft, hit, hn);
 	if (bow > 0.0) {
-		vec4 t = toothLow(abs(hit.x));
-		float end = t.y + 0.5 * t.x * t.x * t.x * t.x;
-		float is = bow * smoothstep(end - soft, end + soft, hit.y);
+		vec4 k = rigTooth(hit.x, hit.y, toothLow(abs(hit.x)), -1.0, soft, tip);
+		float is = bow * k.a;
 		if (is > 0.0) {
-			float gum = smoothstep(-0.4, 0.4, hit.y - end - t.z + 1.4 * t.x * t.x);
-			float seam = smoothstep(0.8, 1.0, abs(t.x)) * min(0.35 / soft, 1.0);
-			vec3 k = mix(${u3(MOUTH_INSIDE.tooth)} * (0.86 - 0.24 * seam), ${u3(MOUTH_INSIDE.gum)} * 0.8, gum);
-			k *= mix(0.45, 0.88, smoothstep(0.0, 3.0, dl)) * mix(1.0, 0.5, smoothstep(0.35, 0.95, 1.0 - hit.z));
-			c = mix(c, k, is);
-			n = mix(n, normalize(hn + vec3(sign(hit.x) * t.x * 0.2, 0.0, 0.0)), is);
-			n = vec3(n.x, n.y * cos(a) + n.z * sin(a), n.z * cos(a) - n.y * sin(a));
-			wet = mix(wet, 0.45, is);
+			// (Under his upper ones, in their shade.)
+			k.rgb *= mix(0.4, 0.86, smoothstep(0.0, 3.0, dl)) * mix(0.55, 1.0, smoothstep(2.0, 7.0, du)) * rigRound(hn, wl) * rigLitIn(hit.z) * mix(0.3, 1.0, corner);
+			c = mix(c, k.rgb, is);
+			vec3 tn = normalize(hn + vec3(tip.x, tip.y, 0.0));
+			n = mix(n, vec3(tn.x, tn.y * cos(a) + tn.z * sin(a), tn.z * cos(a) - tn.y * sin(a)), is);
+			wet = mix(wet, 0.35 * corner, is);
 		}
 	}
 	// His upper teeth, and the gum over them.
 	bow = rigBow(at, way, ${g(UP.back)}, vec2(${UP.bow.map(g).join(", ")}), soft, hit, hn);
 	if (bow > 0.0) {
-		vec4 t = toothUp(abs(hit.x));
-		float end = t.y - 0.6 * t.x * t.x * t.x * t.x;
-		float is = bow - bow * smoothstep(end - soft, end + soft, hit.y);
+		vec4 k = rigTooth(hit.x, hit.y, toothUp(abs(hit.x)), 1.0, soft, tip);
+		float is = bow * k.a;
 		if (is > 0.0) {
-			float gum = smoothstep(-0.4, 0.4, end - t.z + 1.4 * t.x * t.x - hit.y);
-			float seam = smoothstep(0.82, 1.0, abs(t.x)) * min(0.35 / soft, 1.0);
-			vec3 k = mix(${u3(MOUTH_INSIDE.tooth)} * (1.0 - 0.2 * seam), ${u3(MOUTH_INSIDE.gum)}, gum);
-			// (Under his lip in its shade; back round the side of him.)
-			k *= mix(0.5, 1.0, smoothstep(0.0, 3.2, du)) * mix(1.0, 0.45, smoothstep(0.3, 0.95, 1.0 - hit.z));
-			c = mix(c, k, is);
-			n = mix(n, normalize(hn + vec3(sign(hit.x) * t.x * 0.22, 0.0, 0.0)), is);
-			wet = mix(wet, 0.6, is);
+			k.rgb *= mix(0.55, 1.0, smoothstep(0.0, 3.4, du)) * rigRound(hn, way) * rigLitIn(hit.z) * mix(0.3, 1.0, corner);
+			c = mix(c, k.rgb, is);
+			n = mix(n, normalize(hn + vec3(tip.x, tip.y, 0.0)), is);
+			wet = mix(wet, 0.5 * corner, is);
 		}
 	}
 	return c;

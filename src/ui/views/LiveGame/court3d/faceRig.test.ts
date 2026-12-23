@@ -17,6 +17,7 @@ import {
 	JAW,
 	knowUnits,
 	LID,
+	LIPS_AT,
 	LOWER,
 	newFace,
 	UNIT_AT,
@@ -116,6 +117,7 @@ describe("his face's shape for the card", () => {
 			knowUnits({
 				most: new Float32Array(FACE_UNITS.length).fill(10),
 				kind: new Uint8Array(FACE_UNITS.length),
+				shuts: new Float32Array(FACE_UNITS.length * LIPS_AT.length),
 			});
 			const out = now();
 			expect(out[75]).toBe(2);
@@ -136,6 +138,41 @@ describe("his face's shape for the card", () => {
 			expect(close[75]).toBe(3);
 			f.fill(0.6, 0, FACE_UNITS.length * 2);
 			expect(now()[75]).toBe(RIG.units);
+		} finally {
+			knowUnits(undefined);
+		}
+	});
+	test("his lips meet, and go no further: how far his lower one would go up over his upper, for the card; none, his mouth open", () => {
+		const f = newFace();
+		const meets = () =>
+			rigNow(
+				rigAtRest(RIG_OF),
+				RIG_OF,
+				f,
+				new Float32Array(RIG_VEC4 * 4),
+			).subarray((RIG_VEC4 - 2) * 4);
+		const shuts = new Float32Array(FACE_UNITS.length * LIPS_AT.length);
+		const of = (u: keyof typeof UNIT_AT) => (UNIT_AT[u] / 2) * LIPS_AT.length;
+		shuts.set([4, 3, 2, 1], of("rollLow"));
+		shuts.set([-4, -3, -2, -1], of("upper"));
+		knowUnits({
+			most: new Float32Array(FACE_UNITS.length).fill(10),
+			kind: new Uint8Array(FACE_UNITS.length),
+			shuts,
+		});
+		try {
+			f[UNIT_AT.rollLow] = 1;
+			f[UNIT_AT.rollLow + 1] = 0.5;
+			const give = RIG.meet.give;
+			// (His right first.)
+			[2, 1.5, 1, 0.5, 4, 3, 2, 1].forEach((v, i) => {
+				expect(meets()[i]).toBeCloseTo(v - give, 5);
+			});
+			f[UNIT_AT.upper] = f[UNIT_AT.upper + 1] = 1;
+			expect(Math.max(...meets())).toBe(0);
+			f[UNIT_AT.upper] = f[UNIT_AT.upper + 1] = 0;
+			f[JAW] = 0.3;
+			expect(Math.max(...meets())).toBe(0);
 		} finally {
 			knowUnits(undefined);
 		}

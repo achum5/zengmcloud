@@ -1,9 +1,13 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { expect, test } from "vitest";
+import { addLook, settle, styleOf } from "./faceLooks.ts";
 import {
 	FACE_UNITS,
 	FOLD_MAP,
+	JAW,
+	LIPS_AT,
+	newFace,
 	parseFace,
 	UNIT_AT,
 	UNIT_MAP,
@@ -60,6 +64,38 @@ test("each moves him the way it does a man", () => {
 	expect(at("pucker", 0, 664)[2]).toBeGreaterThan(1);
 	// (His forehead no part of a smile.)
 	expect(Math.abs(at("smile", 12, 790)[1]!)).toBeLessThan(0.5);
+});
+test("a smile as real men's go: the corners of his mouth out as far as up, and no further", () => {
+	// (NBA players' on film, mm from each man's own rest: out 4.6 - 6.8, up
+	// 4.3 - 6.7 - his jaw, open some, takes his corners down with it.)
+	for (const look of ["grin", "beam"] as const) {
+		for (let pid = 0; pid < 12; pid++) {
+			const f = settle(addLook(newFace(), look, 1, styleOf(pid)));
+			const corner = [0, -12.8 * f[JAW]!];
+			for (const u of FACE_UNITS) {
+				const d = at(u, 25, 663);
+				const k = (f[UNIT_AT[u]]! + f[UNIT_AT[u] + 1]!) / 2;
+				corner[0]! += d[0]! * k;
+				corner[1]! += d[1]! * k;
+			}
+			expect(corner[0]).toBeGreaterThan(4);
+			expect(corner[0]).toBeLessThan(9);
+			expect(corner[1]).toBeGreaterThan(2.5);
+			expect(corner[1]).toBeLessThan(8);
+			expect(corner[1]).toBeLessThan(1.25 * corner[0]!);
+		}
+	}
+});
+test("what shuts his lips, and what parts them", () => {
+	const shuts = (u: keyof typeof UNIT_AT) =>
+		face.shuts[(UNIT_AT[u] / 2) * LIPS_AT.length]!;
+	for (const u of ["press", "rollLow", "shrugLow"] as const) {
+		expect(shuts(u)).toBeGreaterThan(1);
+	}
+	for (const u of ["upper", "lower", "funnel"] as const) {
+		expect(shuts(u)).toBeLessThan(-1);
+	}
+	expect(shuts("browIn")).toBe(0);
 });
 test("another file is not taken for it", () => {
 	expect(() => parseFace(new ArrayBuffer(16))).toThrow();

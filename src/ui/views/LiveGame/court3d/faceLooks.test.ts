@@ -5,6 +5,7 @@ import {
 	feelInto,
 	LOOKS,
 	type LookName,
+	MOST,
 	settle,
 	type Stirred,
 	styleOf,
@@ -12,6 +13,7 @@ import {
 } from "./faceLooks.ts";
 import {
 	type Face,
+	FACE_UNITS,
 	type FaceUnit,
 	JAW,
 	LID,
@@ -40,7 +42,7 @@ const apart = (a: Face, b: Face) =>
 
 describe("what he feels, on his face", () => {
 	test("glad, beaten and sour each its own", () => {
-		expect(over({ glad: 0.8 }, "smile")).toBeGreaterThan(0.4);
+		expect(over({ glad: 0.8 }, "smile")).toBeGreaterThan(0.25);
 		expect(over({ low: 0.8 }, "smile")).toBeLessThan(0.05);
 		expect(over({ low: 0.8 }, "browIn")).toBeGreaterThan(
 			over({ hot: 0.8 }, "browIn"),
@@ -92,8 +94,12 @@ describe("a face as a whole", () => {
 		for (const name of Object.keys(LOOKS) as LookName[]) {
 			for (const pid of [1, 2, 3]) {
 				const f = settle(addLook(newFace(), name, 1, styleOf(pid)));
-				for (let i = 0; i < JAW; i++) {
-					expect(Math.abs(f[i]!)).toBeLessThanOrEqual(1.1001);
+				for (const u of FACE_UNITS) {
+					for (const i of [UNIT_AT[u], UNIT_AT[u] + 1]) {
+						expect(Math.abs(f[i]!), `${name} ${u}`).toBeLessThanOrEqual(
+							MOST[u] + 1e-4,
+						);
+					}
 				}
 				if (f[JAW]! > 0.25) {
 					expect(of(f, "press")).toBeLessThan(0.05);

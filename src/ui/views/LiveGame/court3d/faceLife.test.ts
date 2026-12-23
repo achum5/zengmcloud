@@ -85,12 +85,14 @@ describe("his face through the game", () => {
 		expect(of(f, "smile")).toBeLessThan(0.1);
 		expect(of(f, "browDown")).toBeLessThan(0.35);
 	});
-	test("a roar: his mouth wide open, his teeth, his brows drawn down and together, his eyes screwed up", () => {
+	test("a roar: his mouth wide open, his teeth, his brows a little down, his eyes narrowed - as far as real ones go", () => {
 		const f = face(man("roar", { phase: 0.5 }));
-		expect(f[JAW]).toBeGreaterThan(0.5);
-		expect(of(f, "browDown")).toBeGreaterThan(0.5);
+		expect(f[JAW]).toBeGreaterThan(0.35);
+		expect(f[JAW]).toBeLessThan(0.6);
+		expect(of(f, "browDown")).toBeGreaterThan(0.2);
+		expect(of(f, "browDown")).toBeLessThan(0.55);
 		expect(of(f, "squint")).toBeGreaterThan(0.4);
-		expect(of(f, "upper")).toBeGreaterThan(0.4);
+		expect(of(f, "upper")).toBeGreaterThan(0.2);
 	});
 	test("a shout of a man who is glad: more of a smile in it, his brows less down", () => {
 		const act = { ...newActing(), good: 1 };
@@ -103,7 +105,7 @@ describe("his face through the game", () => {
 		const ways = new Set<string>();
 		for (let pid = 0; pid < 24; pid++) {
 			const f = face(man("boxOut", { pid }));
-			expect(of(f, "browDown")).toBeGreaterThan(0.2);
+			expect(of(f, "browDown")).toBeGreaterThan(0.12);
 			expect(of(f, "squint")).toBeGreaterThan(0.2);
 			expect(f[JAW]).toBeLessThan(0.5);
 			ways.add(

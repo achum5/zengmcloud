@@ -235,6 +235,10 @@ def maps(v, faces):
             d = np.stack([d[:, 0] - d2[:, 0], d[:, 1] * 0, d[:, 2] * 0], 1) / 2
         t = faces[face]
         there = (d[t] * on[..., None]).sum(2)
+        if name == "upper":
+            # (His lip thins as it goes up off his teeth, its edge more than
+            # its top - 8.6 mm for 7.3 on film, NBA players smiling.)
+            there[..., 1] *= 1 + 0.3 * np.exp(-(((Y - 661) / 4) ** 2))
         soft = SOFT.get(name, 1.3)
         halves = []
         # (Past the corners of his mouth, the two are one.)
