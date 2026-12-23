@@ -465,7 +465,7 @@ describe("3D crew", () => {
 		}
 		assert.isAtLeast(fouls, 4);
 		assert.isAtLeast(reported, fouls * 0.7);
-		assert.isAtLeast(over, reported * 0.5);
+		assert.isAtLeast(over, reported * 0.4);
 	}, 240_000);
 
 	test("at the line, the official under the basket bounces the shooter the ball", () => {

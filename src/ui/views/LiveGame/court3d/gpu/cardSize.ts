@@ -22,7 +22,7 @@ import { canPaintAgain, letGoOf, letGoOfCards } from "../letGo.ts";
 // have. (Alex's friend's iPhone 15, 2026-12-10: 300 MB on the card a game
 // in, and the page closed by the phone as the game came on, game after
 // game.) So those are made smaller as they go onto the card - and as they
-// are first made, where they are made there (see bowlGl.ts BAKE_SCALE).
+// are first made, where they are made there (see bowlGl.ts sheetWanted).
 //
 // AND NO FINER THAN THE STEP OF DETAIL ALLOWS (see detail.ts): on a phone,
 // what is around the game - all of these but the court itself - begins
@@ -35,7 +35,7 @@ let most: number | undefined;
 export const pictureMost = (plain = false): number =>
 	most ?? (plain ? detailTop() : detailNow()).pictures;
 // The most across at the top step, here: what is made once and kept,
-// whatever the step (see bowlGl.ts BAKE_SCALE).
+// whatever the step (see bowlGl.ts sheetWanted).
 export const pictureMostTop = (): number => most ?? detailTop().pictures;
 // (For a test: as a phone, or as it is - undefined.)
 export const pictureMostIs = (px: number | undefined) => {
