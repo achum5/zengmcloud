@@ -9759,21 +9759,32 @@ export const playLearned = (
 				putX *= share;
 				putY *= share;
 			}
+			let heldX = 0;
+			let heldY = 0;
 			for (let d = 1; d <= AHEAD; d++) {
 				const mx = C4[k * 8 + 2 * (d - 1)]!;
 				const my = C4[k * 8 + 2 * (d - 1) + 1]!;
 				const put = Math.min(1, d / STEP_ON);
-				gen[((t + d) * 10 + i) * 2] = x0 + mx * c - my * s + putX * put;
-				gen[((t + d) * 10 + i) * 2 + 1] = y0 + mx * s + my * c + putY * put;
+				const at = ((t + d) * 10 + i) * 2;
+				const gx = x0 + mx * c - my * s + putX * put;
+				const gy = y0 + mx * s + my * c + putY * put;
+				// (Off it, the rest of the move from where it held him - not from
+				// where he would have been without it: 4 ft on in a tenth.)
+				gen[at] = gx + heldX;
+				gen[at + 1] = gy + heldY;
 				// (Within his screen's hold while he holds it: a screen is
 				// set where it was set.)
 				if (setFrom[i]! >= 0 && t + d > setFrom[i]! && t + d <= setEnd[i]!) {
+					gen[at] = gx;
+					gen[at + 1] = gy;
 					onHold(
 						t + d,
 						i,
 						gen[(setFrom[i]! * 10 + i) * 2]!,
 						gen[(setFrom[i]! * 10 + i) * 2 + 1]!,
 					);
+					heldX = gen[at]! - gx;
+					heldY = gen[at + 1]! - gy;
 				}
 			}
 			upto[i] = t + AHEAD;

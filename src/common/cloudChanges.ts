@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1891,
+		date: "2026-12-23",
+		text: "3D games: when somebody drives, the players in the corner and on the wing on that side read it like NBA players. They let the drive come and slide up behind it to stay open for the kick-out, instead of running down to the corner ahead of it. Also, players running back no longer shoot forward faster than a person can run, and a screener no longer skips a few feet as he leaves his screen.",
+	},
+	{
 		n: 1890,
 		date: "2026-12-23",
 		text: "3D games: the man guarding the ball gets down in a real NBA stance. His feet stay wide apart instead of coming together as he slides, and right up on his man he bends at the waist and turns his chest a little to one side instead of standing up straight in front of him.",
