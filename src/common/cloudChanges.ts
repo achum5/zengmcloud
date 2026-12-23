@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1927,
+		date: "2026-12-23",
+		text: "3D games: referees no longer drop into a split on the floor for a moment. It happened now and then as they ran up the floor, and after jumping ahead in a game.",
+	},
+	{
 		n: 1926,
 		date: "2026-12-23",
 		text: "3D games: players no longer move together like a drill team when play stops. At free throws, whistles, made baskets, breaks and the final buzzer, each man reacts in his own time and does his own thing: one has his hands on his hips, one bends over to catch his breath, one just stands there.",

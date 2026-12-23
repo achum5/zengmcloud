@@ -66,7 +66,7 @@ import {
 } from "./officialsPlan.ts";
 import { quickPass } from "./passHands.ts";
 import { ANIMS, type AnimName, bodyOf } from "./poses.ts";
-import { type Walker, walkingAt } from "./walker.ts";
+import { type Walker, walkerOf, walkingAt } from "./walker.ts";
 
 // THE THREE OFFICIALS. What each is doing is worked out ahead (see
 // officialsPlan.ts): here is where he stands for it, how he gets there, and
@@ -614,9 +614,6 @@ type RefRun = {
 	ci: number;
 	// Starting afresh: everyone where the play has them.
 	fresh: boolean;
-	// Steps it has gone on over ones worked out from a later fresh start,
-	// till it meets up with them.
-	over: number;
 };
 type RefPath = {
 	out: (Float64Array | undefined)[];
@@ -627,9 +624,12 @@ type RefPath = {
 // How far ahead (steps) a run goes on to rather than a fresh start, and how
 // far short of where it is wanted one starts: a jump ahead - on to the next
 // key play, joining late - is worked out from ten seconds short of where it
-// lands, not every step of what it jumped.
+// lands, not every step of what it jumped. (This near steps already worked
+// out, a run still behind them goes on into them: whoever plans ahead over
+// where they join is told the one way through it.)
 const JUMP = 40;
 const WARM = 40;
+const JOINS = 12;
 const MEETS = 0.3;
 const MEETS_TURN = 0.2;
 const refPaths = new WeakMap<CourtTimeline, RefPath>();
@@ -645,7 +645,6 @@ const refRunFrom = (track: RefPath, k: number): RefRun => {
 		turning: new Float64Array(3),
 		ci,
 		fresh: true,
-		over: 0,
 	};
 };
 const refStep = (tl: CourtTimeline, track: RefPath, run: RefRun) => {
@@ -808,7 +807,7 @@ const refFill = (tl: CourtTimeline, track: RefPath, want: number) => {
 			if (
 				q.k <= want &&
 				want - q.k <= JUMP &&
-				(!have || out[q.k] !== undefined) &&
+				(!have || out[q.k] !== undefined || want - q.k <= JOINS) &&
 				(!run || q.k > run.k)
 			) {
 				run = q;
@@ -824,12 +823,9 @@ const refFill = (tl: CourtTimeline, track: RefPath, want: number) => {
 		while (run.k <= want) {
 			const was = out[run.k];
 			const at = refStep(tl, track, run);
-			if (was && (run.over >= JUMP || meets(was, at))) {
+			if (was && meets(was, at)) {
 				runs.splice(runs.indexOf(run), 1);
 				break;
-			}
-			if (was) {
-				run.over++;
 			}
 			out[run.k - 1] = at;
 			if (run.k >= track.n) {
@@ -839,7 +835,6 @@ const refFill = (tl: CourtTimeline, track: RefPath, want: number) => {
 			if (out[run.k] === undefined) {
 				// (Where the run it went on over had got to: this one goes on
 				// from here for it.)
-				run.over = 0;
 				for (let j = runs.length - 1; j >= 0; j--) {
 					if (runs[j] !== run && runs[j]!.k === run.k) {
 						runs.splice(j, 1);
@@ -1123,9 +1118,9 @@ const walkers = new WeakMap<CourtTimeline, Walker[]>();
 const walkersOf = (tl: CourtTimeline, refs: CrewMember[]): Walker[] => {
 	let list = walkers.get(tl);
 	if (!list || list.some((w, i) => w.pid !== refs[i]?.pid)) {
-		list = refs.map((m, i): Walker => {
+		list = refs.map((m, i) => {
 			const r = i as Ref;
-			return {
+			return walkerOf({
 				pid: m.pid,
 				inches: inchesTall(m),
 				spot: (t, out) => {
@@ -1137,9 +1132,7 @@ const walkersOf = (tl: CourtTimeline, refs: CrewMember[]): Walker[] => {
 					refHere(tl, r, t, 2, 3);
 					return HERE[2]!;
 				},
-				from: 0,
-				to: -1,
-			};
+			});
 		});
 		walkers.set(tl, list);
 	}
