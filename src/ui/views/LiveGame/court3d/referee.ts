@@ -723,7 +723,7 @@ const inTheLane = (eyes: Eyes, call: Call) => {
 		const dead = eyes.live.deadAt(t);
 		if (dead || (!pass && holder === undefined)) {
 			for (const m of [since, alone]) {
-				for (const pid of [...m.keys()]) {
+				for (const pid of m.keys()) {
 					done(
 						m === since ? "threeSeconds" : "defensiveThree",
 						m,
