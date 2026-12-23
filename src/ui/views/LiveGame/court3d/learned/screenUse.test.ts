@@ -9,6 +9,7 @@ import { type Nets, parseNets } from "./nets.ts";
 import { dueIn, walkBy } from "./screenCome.ts";
 import {
 	type AtScreen,
+	inLeft,
 	screenGround,
 	screenPlace,
 	screenZ,
@@ -135,7 +136,8 @@ describe("a man with it coming to a screen", () => {
 			let before = 0;
 			let n = 0;
 			for (const { start, result } of cases) {
-				for (let seed = 1; seed <= 12; seed++) {
+				// (12 of them see some 30 screens: too few, 8.6 to 10.2 by the draw.)
+				for (let seed = 1; seed <= 48; seed++) {
 					const { frames } = playLearned(N, start, result, seed);
 					const at = (f: number, m: number) => [
 						frames[f]!.xy[2 * m]!,
@@ -189,7 +191,17 @@ describe("a man with it coming to a screen", () => {
 		const [before, then] = into();
 		expect(before).toBeLessThan(6.6);
 		expect(then).toBeGreaterThan(9);
-	}, 120_000);
+	}, 240_000);
+});
+
+describe("off a screen", () => {
+	test("he goes in to shoot it, and stays out with it a while yet", () => {
+		for (const r of [18, 22, 26]) {
+			expect(inLeft(1, r, true)).toBeGreaterThan(0);
+			expect(inLeft(5, r, true)).toBeLessThan(-0.3);
+			expect(inLeft(5, r, false)).toBeLessThan(inLeft(1, r, false));
+		}
+	});
 });
 
 describe("a screener coming to a screen", () => {

@@ -168,16 +168,24 @@ export const goOnGround = (ground: number, far: number): [number, number] => [
 // As hard as a man in a hurry stops, ft/s/s (GO_ON_TAB's top).
 export const GO_ON_STOP = 30;
 // Would going on 0.4 s as he is, a tenth's step (dx, dy) ft, and only then
-// starting to stop take him off the floor?
+// starting to stop take him off the floor - or, `far` given, that far out?
 const EDGE = 0.3;
 export const offFloor = (
 	x: number,
 	y: number,
 	dx: number,
 	dy: number,
+	far = Infinity,
 ): boolean => {
 	const ground = (step: number) =>
 		4 * step + (50 * step * Math.abs(step)) / GO_ON_STOP;
 	const endY = y + ground(dy);
-	return x + Math.min(0, ground(dx)) < EDGE || endY < EDGE || endY > 50 - EDGE;
+	return (
+		x + Math.min(0, ground(dx)) < EDGE ||
+		endY < EDGE ||
+		endY > 50 - EDGE ||
+		x + Math.max(0, ground(dx)) > far
+	);
 };
+// (The man with it over half court may not take it back: `far` for him.)
+export const HALF_COURT = 47 - 1;

@@ -161,6 +161,7 @@ import {
 	goOnFar,
 	goOnGround,
 	goOnWho,
+	HALF_COURT,
 	offFloor,
 } from "./goOn.ts";
 import { depthTilt } from "./depth.ts";
@@ -292,6 +293,7 @@ import {
 	type AtScreen,
 	screenGround,
 	screenPlace,
+	inLeft,
 	screenZ,
 	USE_BAND,
 	USE_CLOSE,
@@ -441,8 +443,10 @@ const FORM_OUT = {
 // is no handoff caught off the man who threw it - handoff.ts - fewer still
 // just happen: 19 -> 12 per 100 plays, called instead. And a third of the ball
 // screens called are called off, the man with it gone in without them -
-// screenOff.ts - so more are called, and only out where they are set.)
-const ACT_ODDS = [0, 3.5, 0, 0.15, 0, 0, 0, -0.2];
+// screenOff.ts - so more are called, and only out where they are set: at 3.5,
+// 71 per 100 of the NBA's own trips played on; now that he stays out with it
+// till he goes (nextStep.ts STEP_LEFT), 66 at this, NBA men 64.)
+const ACT_ODDS = [0, 2.2, 0, 0.15, 0, 0, 0, -0.2];
 // WHO SETS A BALL SCREEN: added to the planner's odds of one by how many of
 // his mates on the floor are taller than the man setting it. NBA screeners
 // were the tallest of the five or the next 9 times in 10 (21 SportVU games of
@@ -1691,6 +1695,8 @@ type Scoring = {
 	sdB: number;
 	sdW: number;
 	usOn: boolean;
+	// (He has it over half court.)
+	over: boolean;
 	usA: number;
 	usB: number;
 	usW: number;
@@ -2465,6 +2471,11 @@ const scoreMoves = (m: Scoring): void => {
 	if (goal || m.edge) {
 		scoreInBounds(m);
 	}
+	if (m.over) {
+		// (How far out he ends it, from so far behind the rim that round it is
+		// straight across.)
+		m.sums.band(m.AHEAD, m, -1e3, m.y0, 0, 1e3 + HALF_COURT, 1, 0.125);
+	}
 };
 
 export const playLearned = (
@@ -3107,6 +3118,13 @@ export const playLearned = (
 		);
 		return Math.max(0, plan.c - Math.max(flightFrames(dP), airLeast(dP)) - t);
 	};
+
+	// (How long the man with it still has it, s: till he throws it, as the ball
+	// plan has it, or to his own shot.)
+	const hisLeft = (t: number): { left: number; shoots: boolean } =>
+		plan && plan.j !== holder
+			? { left: throwTo(plan.j, t) / 10, shoots: false }
+			: { left: (rel - t) / 10, shoots: holder === shooter };
 
 	const velAt = (t: number) => {
 		const v = new Float32Array(20);
@@ -8935,6 +8953,8 @@ export const playLearned = (
 			// coming. The shooter too, till the last of his way to his shot
 			// (USE_SHOT_LAST): that is the shot's (beat.ts, pullUp.ts), his spot
 			// the game's - kept to a pace there, he missed it.
+			const over = i === holder && x0 < HALF_COURT;
+			const farthest = over ? HALF_COURT : Infinity;
 			let usW = cfg.useW ?? USE_W;
 			let usOn = false;
 			let usA = 0;
@@ -9091,7 +9111,7 @@ export const playLearned = (
 						// may slow for the line.)
 						const now = Math.hypot(tx, ty);
 						const up = now > 0.05 ? Math.max(1, to / 4 / now) : 1;
-						if (offFloor(x0, y0, tx * up, ty * up)) {
+						if (offFloor(x0, y0, tx * up, ty * up, farthest)) {
 							usA = 0;
 						}
 						usOn = true;
@@ -9117,7 +9137,10 @@ export const playLearned = (
 								USE_IN_KEEP * inU[i]! +
 								Math.sqrt(1 - USE_IN_KEEP * USE_IN_KEEP) * inRng.normal();
 							const u = normalCdf(z);
-							const v = normalCdf(inU[i]!);
+							const { left, shoots } = hisLeft(t);
+							const v = normalCdf(
+								inU[i]! + inLeft(left, rimFrom(t, i), shoots),
+							);
 							const bi = cfg.useInBand ?? USE_IN_BAND;
 							uiA = wayAfter(tau, u, Math.max(0, v - bi));
 							uiB = wayAfter(tau, u, Math.min(1, v + bi));
@@ -9332,6 +9355,7 @@ export const playLearned = (
 							r,
 							far,
 							mate,
+							...hisLeft(t),
 						},
 						normalCdf(stepU),
 						normalCdf(stepRng.normal()),
@@ -9339,7 +9363,7 @@ export const playLearned = (
 					// (Out over a line he may not go: he stops for it.)
 					let sx = (b * ex - a * ey) / 10;
 					let sy = (b * ey + a * ex) / 10;
-					if (offFloor(x0, y0, sx, 0)) {
+					if (offFloor(x0, y0, sx, 0, farthest)) {
 						sx = 0;
 					}
 					if (offFloor(x0, y0, 0, sy)) {
@@ -9459,7 +9483,7 @@ export const playLearned = (
 			// turns as hard as he can: scoreAccel. The man with it is held
 			// harder, and near a line no farther than any of them.)
 			const has = i === holder;
-			const line = offFloor(x0, y0, tx, ty);
+			const line = offFloor(x0, y0, tx, ty, farthest);
 			const goW =
 				ballBy || (line && !has) || cfg.goOnW === 0
 					? 0
@@ -9617,6 +9641,7 @@ export const playLearned = (
 				uiY,
 				uiA,
 				uiB,
+				over,
 				stW,
 				stX,
 				stY,
