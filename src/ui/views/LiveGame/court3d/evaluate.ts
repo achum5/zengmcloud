@@ -16120,12 +16120,13 @@ const scanLook = (
 	now: Doing,
 ): number => {
 	const eyes = tl.passEyes?.get(tr.pid) ?? 0;
-	const holds = HELD_STANCES.has(now.anim);
+	// (Whatever he is at with it - a jab, a step aside: his eyes go on.)
+	const holds = now.holding;
 	const fast =
 		holds || eyes > SCAN_FROM
 			? clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1))
 			: 0;
-	if (fast <= 0 || (now.holding && !holds)) {
+	if (fast <= 0) {
 		return 0;
 	}
 	// On his dribble: from a beat after he puts it down to a beat before he
