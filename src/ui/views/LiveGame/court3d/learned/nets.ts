@@ -357,6 +357,9 @@ export type Settings = {
 	depthW?: number;
 	depthTilt?: number[][];
 	depthLow?: number[];
+	// (How much a defender off the ball goes with his man - withHim.ts:
+	// WITH_OUT and WITH_SIDE if unsaid.)
+	withHim?: number[][];
 	// (How hard the man on the one a pass goes to next is kept to leaving
 	// him before it as NBA men did - nextOff.ts; NEXT_W if unsaid, 0 off.)
 	nextW?: number;

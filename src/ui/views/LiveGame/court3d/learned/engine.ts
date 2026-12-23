@@ -37,6 +37,7 @@ import {
 	closeClass,
 	normalCdf,
 } from "./closeouts.ts";
+import { withHim } from "./withHim.ts";
 import { DEF_ROOM } from "./defRoom.ts";
 import { BEAT_TAB, BEAT_W, CUT_TAB, beatAt, beatRank } from "./beat.ts";
 import { PULL_TAB, PULL_W, pullClass } from "./pullUp.ts";
@@ -9142,6 +9143,35 @@ export const playLearned = (
 							dpY = uy * c - ux * s;
 						}
 					}
+				}
+			});
+			// ALONG WITH HIS MAN (withHim.ts): off the ball, where his man is off
+			// to, as he goes. (Not with a pass on its way to that man, nor in a
+			// rotation or a screen's coverage: another place to be.)
+			apart(() => {
+				const own = S.MU[t * 10 + i]!;
+				if (
+					!off[i] &&
+					own >= 0 &&
+					own !== holder &&
+					own !== flight?.to &&
+					!rotating &&
+					cvK < 0
+				) {
+					const mx = gen[(t * 10 + own) * 2]!;
+					const my = gen[(t * 10 + own) * 2 + 1]!;
+					const was = ((t - 1) * 10 + i) * 2;
+					const [wx, wy] = withHim(
+						mx - x0,
+						my - y0,
+						wayAt(own, t + AHEAD, 0) - mx,
+						wayAt(own, t + AHEAD, 1) - my,
+						t > 0 ? (x0 - gen[was]!) * AHEAD : 0,
+						t > 0 ? (y0 - gen[was + 1]!) * AHEAD : 0,
+						cfg.withHim,
+					);
+					dpX -= wx * c + wy * s;
+					dpY -= wy * c - wx * s;
 				}
 			});
 			// (The ball his man's, or near him: all he has.)
