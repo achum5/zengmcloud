@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1997,
+		n: 1998,
 		date: "2026-12-23",
 		text: "3D games: Portland plays in its real arena now, built from the team's own seat views and this season's photos: red and black seats, the row of suites right round, the pink lights in the ways in, the long pale panels under the roof, and the new scoreboard with its bowed screens, the ring under it, a big screen over each corner and a long one across each end. With the real Team Info file the building has its real name and sign.",
+	},
+	{
+		n: 1997,
+		date: "2026-12-23",
+		text: "3D games: jump shooters keep moving around their shots like NBA players. They step into the catch or drift off their man instead of getting to their spot early and standing on it, square up to the rim as the ball gets to them, and carry a little of that movement through the jump and the landing.",
 	},
 	{
 		n: 1996,
