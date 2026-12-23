@@ -959,9 +959,10 @@ export const headPlan = async ({
 			hairBg: { ...face.hairBg, id: "none" },
 		}),
 		...(worn?.band && { accessories: { ...face.accessories, id: "none" } }),
-		...(drawnHead && (worn?.eyes || worn?.mask) && {
-			glasses: { ...face.glasses, id: "none" },
-		}),
+		...(drawnHead &&
+			(worn?.eyes || worn?.mask) && {
+				glasses: { ...face.glasses, id: "none" },
+			}),
 	};
 	const straps = strapsOf(worn);
 	// (No cap off the court: as drawn - see overridesOf.)

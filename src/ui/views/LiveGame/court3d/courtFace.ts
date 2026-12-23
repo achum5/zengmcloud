@@ -11,11 +11,7 @@ import { bareFace } from "./offCourt.ts";
 // on a strap - unless someone picked none for him.
 // (The same one back for the same face with the same on it: made of it once.)
 const dressed = new WeakMap<FaceConfig, Map<string, FaceConfig>>();
-const withOn = (
-	face: FaceConfig,
-	id: string,
-	worn?: OnFace,
-): FaceConfig => {
+const withOn = (face: FaceConfig, id: string, worn?: OnFace): FaceConfig => {
 	let was = dressed.get(face);
 	if (!was) {
 		was = new Map();
@@ -95,8 +91,7 @@ export const courtFace = (
 	const key = `${pid}|${season ?? ""}`;
 	let out = was.get(key);
 	if (!out) {
-		const bare =
-			madeUp && !headbandWorn(pid, season) ? bareFace(face) : face;
+		const bare = madeUp && !headbandWorn(pid, season) ? bareFace(face) : face;
 		const on = faceInGear(pid, bare, { ...player, season });
 		out = on === face ? player : { ...player, face: on };
 		was.set(key, out);

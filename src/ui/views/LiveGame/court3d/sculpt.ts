@@ -5785,16 +5785,8 @@ export const sculpt = (
 			case UPPER:
 			case FORE: {
 				let c = fc.kind === UPPER ? pal.upper[side]! : pal.fore[side]!;
-				const len = len3(
-					fc.B.f - fc.A.f,
-					fc.B.s - fc.A.s,
-					fc.B.u - fc.A.u,
-				);
-				const on = wornAt(
-					worn.arms[side]!,
-					fc.kind === UPPER ? t : 1 + t,
-					len,
-				);
+				const len = len3(fc.B.f - fc.A.f, fc.B.s - fc.A.s, fc.B.u - fc.A.u);
+				const on = wornAt(worn.arms[side]!, fc.kind === UPPER ? t : 1 + t, len);
 				if (on) {
 					c = on.piece.color;
 					ink.tone = on.tone;

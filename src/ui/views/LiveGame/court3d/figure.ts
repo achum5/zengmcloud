@@ -2027,7 +2027,17 @@ export const gearFor = (
 	const lefty = leftyOf(pid, picks?.hand ?? real?.hand);
 	const [auto, own] = autoGear(pid, kit, season, hurt, age, lefty);
 	const his = real
-		? pickedGear(auto, pid, kit, colors, real, shoePick(real, road), own, lefty, season)
+		? pickedGear(
+				auto,
+				pid,
+				kit,
+				colors,
+				real,
+				shoePick(real, road),
+				own,
+				lefty,
+				season,
+			)
 		: auto;
 	const gear = picks
 		? pickedGear(his, pid, kit, colors, picks, shoe, own, lefty, season)

@@ -282,7 +282,10 @@ const names = [
 	// along the limb, its color (0xRRGGBB and 1 more, 0 none), what it is made
 	// of - on his right arm, his right leg, his left arm, his left leg.
 	"WORN",
-	...Array.from({ length: WORN_PIECES * 2 - 1 }, (_, i) => `WORN${i + 1}` as const),
+	...Array.from(
+		{ length: WORN_PIECES * 2 - 1 },
+		(_, i) => `WORN${i + 1}` as const,
+	),
 	// The color of his tape (0xRRGGBB and 1 more, 0 white); the fingers taped
 	// on his right hand and his left (see sculpt.ts tapedFinger); the color of
 	// the T-shirt under his jersey (0xRRGGBB and 1 more, 0 none: see

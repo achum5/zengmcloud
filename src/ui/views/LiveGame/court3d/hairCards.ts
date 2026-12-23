@@ -941,7 +941,12 @@ export const cardsLod = (
 							r +
 							Math.min(
 								h,
-								hairUnder(under, C[0] + dx * out, C[1] + dy * out, C[2] + dz * out),
+								hairUnder(
+									under,
+									C[0] + dx * out,
+									C[1] + dy * out,
+									C[2] + dz * out,
+								),
 							);
 					}
 				}

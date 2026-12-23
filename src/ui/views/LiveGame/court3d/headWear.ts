@@ -39,7 +39,12 @@ const EYES_AT = { x: 58, y: 12 } as const;
 const ELASTIC: Strap = { at: [26, -32, 4], half: [13, 13], from: 0.86 };
 const MASK_STRAP: Strap = { at: [19, -36, 0], half: [15, 15], from: 0.9 };
 // (The arms of a pair of glasses, back to over his ears.)
-const ARMS: Strap = { at: [1, -14, -14], half: [3.4, 3.4], from: 0.8, to: 1.75 };
+const ARMS: Strap = {
+	at: [1, -14, -14],
+	half: [3.4, 3.4],
+	from: 0.8,
+	to: 1.75,
+};
 
 export const strapsOf = (worn: HeadWorn | undefined): Strap[] => [
 	...(worn?.band ? [worn.band.high ? BAND.high : BAND.low] : []),
@@ -192,11 +197,7 @@ const strapOn = (
 				r = Math.max(r, r + (ends - r) * t * t);
 			}
 			r += out * thick;
-			return [
-				M[0] + (hx / l) * r,
-				M[1] + (up / l) * r,
-				M[2] + (hz / l) * r,
-			];
+			return [M[0] + (hx / l) * r, M[1] + (up / l) * r, M[2] + (hz / l) * r];
 		};
 		const P: [number, number, number][] = [];
 		for (let k = -1; k <= K + 1; k++) {
@@ -285,8 +286,10 @@ const frontOf = (P: Float32Array, idx: ArrayLike<number>): Front => {
 				x <= x1;
 				x++
 			) {
-				const s = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / det;
-				const u = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / det;
+				const s =
+					((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / det;
+				const u =
+					((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / det;
 				if (s < -1e-3 || u < -1e-3 || s + u > 1.001) {
 					continue;
 				}
@@ -513,7 +516,15 @@ const LENS: RGB = [226, 236, 242];
 // (A lens: half as wide, as high, its corners; its rim round it, so wide,
 // so thick, so deep; how far off his face they are at their nearest.)
 const GOGGLES = { w: 45, h: 31, round: 21, rim: 8, thick: 6, deep: 9, off: 3 };
-const GLASSES = { w: 41, h: 28, round: 15, rim: 3.6, thick: 2, deep: 4, off: 7 };
+const GLASSES = {
+	w: 41,
+	h: 28,
+	round: 15,
+	rim: 3.6,
+	thick: 2,
+	deep: 4,
+	off: 7,
+};
 // (How round they go: back so much for each across, squared.)
 const WRAP = { goggles: 0.0043, glasses: 0.0028 };
 

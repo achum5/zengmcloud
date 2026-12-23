@@ -306,8 +306,7 @@ const GearPreview = ({
 	// (His face with what he plays in on it.)
 	const face = useMemo(
 		() =>
-			his &&
-			faceInGear(pid, his, { gear: picks, realGear: real, age, season }),
+			his && faceInGear(pid, his, { gear: picks, realGear: real, age, season }),
 		[pid, his, picks, real, age, season],
 	);
 	const onFace = face && onFaceOf(face);

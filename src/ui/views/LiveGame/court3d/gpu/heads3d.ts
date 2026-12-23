@@ -67,12 +67,7 @@ import {
 	castsOnto,
 	castsReady,
 } from "./headCasts.ts";
-import {
-	wearDrop,
-	wearsDraw,
-	type WearsGl,
-	wearsOnto,
-} from "./headWear.ts";
+import { wearDrop, wearsDraw, type WearsGl, wearsOnto } from "./headWear.ts";
 import { HEAD_OF } from "../meshOcclude.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import {

@@ -133,12 +133,7 @@ import { ByMaker } from "./turns.ts";
 import { coarseHere } from "../here.ts";
 import { detailNow } from "../detail.ts";
 import { seenPx } from "../resolution.ts";
-import {
-	ARM_PIECES,
-	LEG_PIECES,
-	WORN_OUT_GLSL,
-	WORN_PIECES,
-} from "../worn.ts";
+import { ARM_PIECES, LEG_PIECES, WORN_OUT_GLSL, WORN_PIECES } from "../worn.ts";
 
 // THE MEN AS ONE MESH EACH, BENT AND PAINTED ON THE GRAPHICS CARD: the body
 // as the court has it (see meshBody.ts), sent to the card once - each point,
@@ -216,7 +211,11 @@ const RIM_UNDER = {
 // are cut in leave: thinner still up in them than they are ever bare. Past
 // where his bare leg begins, `under`, less and less of it: his leg over them
 // there, no step between the two above his knee.)
-const THIGH_THIN = { by: 0.005, at: [0.37, 0.3], under: [0.262, 0.29] } as const;
+const THIGH_THIN = {
+	by: 0.005,
+	at: [0.37, 0.3],
+	under: [0.262, 0.29],
+} as const;
 // (His shorts kept off his thighs: never nearer than so much past his skin -
 // heights - which is so much further out each foot up his thigh; from his
 // hip, all of it so far down; and of a point part his thigh's, so many times
@@ -341,11 +340,11 @@ const kindsOf = (names: string[]) =>
 const STOOD_OFF = `const int LIMB_OF[${MESH_KINDS.length}] = int[${MESH_KINDS.length}](${MESH_KINDS.map(
 	(name) => {
 		const side = name.endsWith("L") ? 1 : 0;
-		return /^(upper|fore)[RL]$/.test(name)
+		return /^(upper|fore)[LR]$/.test(name)
 			? side
-			: /^(thigh|shin)[RL]$/.test(name)
+			: /^(thigh|shin)[LR]$/.test(name)
 				? 2 + side
-				: /^hand[RL]$/.test(name)
+				: /^hand[LR]$/.test(name)
 					? 4 + side
 					: -1;
 	},

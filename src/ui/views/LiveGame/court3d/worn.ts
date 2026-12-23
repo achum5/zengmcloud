@@ -154,9 +154,7 @@ export const wornBy = (
 			piece(tee ? { color: tee } : undefined, [-ON, UNDERSHIRT.to], "knit"),
 			piece(
 				sleeve?.arms.includes(w) && sleeve,
-				SLEEVE[
-					sleeve?.elbow ? "forearm" : sleeve?.upper ? "upper" : "full"
-				],
+				SLEEVE[sleeve?.elbow ? "forearm" : sleeve?.upper ? "upper" : "full"],
 				"knit",
 			),
 			piece(elbow?.arms.includes(w) && elbow, ELBOW_PAD, "cells"),
@@ -185,11 +183,7 @@ export const wornBy = (
 				color: sock,
 				fabric: fabric("rib"),
 			},
-			piece(
-				ankle?.legs.includes(w) && ankle,
-				[2 - at.brace, ON],
-				"straps",
-			),
+			piece(ankle?.legs.includes(w) && ankle, [2 - at.brace, ON], "straps"),
 		];
 	};
 	return { arms: [arm("R"), arm("L")], legs: [leg("R"), leg("L")] };
@@ -224,8 +218,8 @@ const v = (c: readonly number[]) => `vec${c.length}(${c.map(f).join(", ")})`;
 const restOf = (bone: string) => {
 	const at = MESH_BONES.indexOf(bone) * 12;
 	return {
-		from: [...MESH_REST.slice(at, at + 3)],
-		way: [...MESH_REST.slice(at + 3, at + 6)],
+		from: Array.from(MESH_REST.subarray(at, at + 3)),
+		way: Array.from(MESH_REST.subarray(at + 3, at + 6)),
 	};
 };
 const UPPER_AT = restOf("upperL");
