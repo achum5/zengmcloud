@@ -17,8 +17,8 @@ import { Modal } from "./Modal.tsx";
 import { PressButton } from "./PressButton.tsx";
 
 // A STORY OF THE NEWS FEED (worker/util/newsFeed.ts): who it is about on his
-// team's color, its headline, and a line or two of the rest. Every one the
-// same size, whatever it is.
+// team's color, its headline, and a line or two of the rest. All of its words show,
+// and a card is only as tall as they are.
 
 export type NewsSocial = {
 	posts: any[];
@@ -75,8 +75,8 @@ const Score = ({ game }: { game: NonNullable<NewsItem["game"]> }) => {
 	);
 };
 
-// A headline of three lines in a card, one line under it.
-const LONG = 62;
+// A game's line in a card: one sentence, or two short ones.
+const BRIEF = 65;
 
 export const NewsCard = ({
 	college,
@@ -100,12 +100,11 @@ export const NewsCard = ({
 	const tid = man && man.tid >= 0 ? man.tid : story.tids[0];
 	const team = tid === undefined ? undefined : teamOf(tid);
 	const logo = team?.imgURL ?? team?.imgURLSmall;
-	const detail = story.note ? shortStory(story.note) : story.detail;
+	const detail = story.note ? shortStory(story.note, BRIEF) : story.detail;
 	return (
 		<article
 			className={clsx("news-card", {
 				"news-card-own": userTid !== undefined && story.tids.includes(userTid),
-				"news-card-long": story.headline.length > LONG,
 			})}
 		>
 			<a
@@ -128,7 +127,7 @@ export const NewsCard = ({
 						</span>
 					</>
 				) : logo ? (
-					<Logo url={logo} size={52} />
+					<Logo url={logo} size={34} />
 				) : (
 					<b>{team?.abbrev}</b>
 				)}
@@ -141,16 +140,20 @@ export const NewsCard = ({
 					{when ? <span className="news-card-when">{when}</span> : null}
 					{story.game ? <Score game={story.game} /> : null}
 					{detail}
+					{story.pressTids || social ? (
+						<span className="news-card-acts">
+							{story.pressTids && story.eid !== undefined ? (
+								<PressButton
+									eid={story.eid}
+									tids={story.pressTids}
+									className=""
+								/>
+							) : null}
+							{social ? <Posts {...social} /> : null}
+						</span>
+					) : null}
 				</p>
 			</div>
-			{story.pressTids || social ? (
-				<div className="news-card-acts">
-					{story.pressTids && story.eid !== undefined ? (
-						<PressButton eid={story.eid} tids={story.pressTids} className="" />
-					) : null}
-					{social ? <Posts {...social} /> : null}
-				</div>
-			) : null}
 		</article>
 	);
 };
