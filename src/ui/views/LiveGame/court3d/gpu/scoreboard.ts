@@ -75,9 +75,11 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // (its build_tiers); Memphis's one right round a square with bowed sides, two
 // more inside it (its build_cushion);
 // New Orleans's two wide ones set deep in between two end slabs, a band right
-// round over them (its build_brow); Portland's four bowed out a little with the
-// score along their feet, a ring and four more under them, one bent along the
-// wall over each corner and a long low one across each end (its build_bulge).
+// round over them (its build_brow); Utah's eight leaning in at their feet, the
+// name under the big ones, four small ones tipped down under them, a long one
+// over each corner (its build_lantern); Portland's four bowed out a little with
+// the score along their feet, a ring and four more under them, one bent along
+// the wall over each corner and a long low one across each end (its build_bulge).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -106,6 +108,7 @@ export const BUILDING_BOARDS = [
 	"cushion",
 	"crown",
 	"brow",
+	"lantern",
 	"bulge",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
@@ -262,6 +265,7 @@ const FILES: Record<BoardFile, number> = {
 	vault: 1,
 	crown: 1,
 	brow: 1,
+	lantern: 1,
 	bulge: 1,
 	clocks: 1,
 	hoop: 1,

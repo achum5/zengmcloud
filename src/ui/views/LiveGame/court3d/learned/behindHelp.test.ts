@@ -56,8 +56,22 @@ describe("3D game: a mate in behind the help, as NBA men went", () => {
 		}
 	});
 
+	test("the ball going up in close: a class by itself, and mates go in on it", () => {
+		const up = inRow(15, 6, 0, true);
+		assert.notStrictEqual(up, inRow(15, 6, 9));
+		assert.isTrue(inDriven(up));
+		let by = 0;
+		let on = 0;
+		for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+			by += inBy(up, 8, 0, u) / 5;
+			on += inBy(inRow(15, 6, 9), 8, 0, u) / 5;
+		}
+		assert.isBelow(by, 0);
+		assert.isBelow(by, on);
+	});
+
 	test("stood by the rim he steps out, making room", () => {
-		const row = inRow(15, 8, 9);
+		const row = inRow(15, 12, 9);
 		let by = 0;
 		for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) {
 			by += inBy(row, 1, 0, u) / 5;

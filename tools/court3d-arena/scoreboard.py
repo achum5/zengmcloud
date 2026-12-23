@@ -65,7 +65,9 @@
 #       their feet under four more, a ring round their tops with the name
 #       standing on it - see build_crown; brow: another's, two wide ones set
 #       deep in between two end slabs, a band right round over them - see
-#       build_brow; or clocks:
+#       build_brow; lantern: another's, eight sides leaning in at their feet,
+#       the name under each of its big ones, four small ones tipped in under
+#       it - see build_lantern; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -202,6 +204,10 @@ if STYLE == "oval":
 
 if STYLE == "tiers":
     PX.update(main=20, bar=20, lower=14, name=16)
+
+
+if STYLE == "lantern":
+    PX.update(main=17, bar=12, name=22, belly=10)
 
 
 def hexrgb(h, a=1.0):
@@ -3372,6 +3378,121 @@ def build_tiers():
     return None, zf - 0.4
 
 
+# The Delta Center's own (STYLE=lantern), of 2025: eight sides, wider along the
+# court than across, all leaning in at their feet: a big screen along each side
+# and a smaller one at each end, a narrow one across each corner; under each
+# big one the building's name on a plate; under it all, four small screens on
+# white arms tipped down toward the floor. Every size from three real photos
+# whose cameras are solved from the court's or the rink's lines, 2026-12-23,
+# 4.5 ft lower for basketball, as in the one of the building set up for it. The
+# real one's screens are LED right up to thin black frames.
+LANTERN = {
+    # (Half how wide, how far out at its foot and its top, foot, top.)
+    "side": (21.2, 18.4, 21.1, 44.6, 70.2),
+    "end": (13.3, 30.9, 33.9, 48.2, 68.8),
+    # (The body's edges behind them: a side's, an end's half width.)
+    "edge": (22.6, 14.5),
+    # (The names: half how wide, how far out, foot, top.)
+    "name": {"side": (8.4, 19.0, 41.0, 43.0), "end": (8.0, 31.7, 43.9, 45.9)},
+    # (The small ones: half how wide, how far out at foot and top, foot, top.)
+    "low": {"side": (6.5, 17.0, 13.6, 40.8, 48.6), "end": (6.1, 23.6, 21.2, 42.6, 48.6)},
+    # (A corner's: its middle, half as wide, foot, top.)
+    "corner": ((137.0, 116.5), 30.7, 101.0, 110.2),
+    "up": 112.0,
+}
+
+
+def build_lantern():
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    key = lambda o: "side" if o[1] else "end"
+
+    def at(o, u, d, z):
+        # So far to the right of a way's middle as read from in front of it, out.
+        return (CX + o[0] * d + o[1] * u, CY + o[1] * d - o[0] * u, z)
+
+    def lean(o, z):
+        _, d0, d1, z0, z1 = LANTERN[key(o)]
+        return d0 + (d1 - d0) * (z - z0) / (z1 - z0)
+
+    # The body: all eight sides from the same foot to the same top.
+    z0, z1 = LANTERN["side"][3], 71.0
+    # (Its foot higher at the ends than along the sides.)
+    foot = {"side": z0, "end": LANTERN["end"][3] - 0.7}
+    ring = lambda z, back: [at(o, k * LANTERN["edge"][0 if o[1] else 1], lean(o, max(z, foot[key(o)])) - back, max(z, foot[key(o)])) for o in ways for k in (-1, 1)]
+    for o in ways:
+        w, d0, d1, za, zb = LANTERN[key(o)]
+        reg = "mainLong" if o[1] else "mainEnd"
+        panel([at(o, -w, d0, za), at(o, w, d0, za)], [at(o, -w, d1, zb), at(o, w, d1, zb)], reg, o, lip=1.0, thick=1.2)
+        # The name's plate under it, on two arms.
+        w, d, za, zb = LANTERN["name"][key(o)]
+        region("name", 2 * w - 0.3, zb - za - 0.3, "name")
+        panel([at(o, -w, d, za), at(o, w, d, za)], [at(o, -w, d, zb), at(o, w, d, zb)], "name", o, lip=0.15, thick=0.5)
+        for u in (-0.7, 0.7):
+            rod(at(o, u * w, d - 0.3, zb), at(o, u * w, d - 0.8, LANTERN[key(o)][3] + 0.3), 0.12, "truss", 4)
+        # The small one under it, tipped in: its picture seen from the floor.
+        w, d0, d1, za, zb = LANTERN["low"][key(o)]
+        # (From in front of it left is the other way round.)
+        panel([at(o, w, d0, za), at(o, -w, d0, za)], [at(o, w, d1, zb), at(o, -w, d1, zb)], "belly", (-o[0], -o[1]), lip=0.15, thick=0.5)
+        for u in (-1, 1):
+            rod(at(o, u * (w + 0.5), d0 + 0.4, za), at(o, u * (w + 0.5), d1 + 0.4, zb), 0.2, "truss", 4)
+            rod(at(o, u * (w + 0.5), d0 + 0.4, za), at(o, u * (w + 4.0), LANTERN[key(o)][1] - 1.4, LANTERN[key(o)][3] + 0.6), 0.2, "truss", 4)
+    lo, hi = ring(z0, 1.1), ring(z1, 1.1)
+    n = len(lo)
+    region("cornerMain", 7.0, 21.0, "main", px=15)
+    for i in range(n):
+        j = (i + 1) % n
+        o = norm2((lo[i][0] + lo[j][0]) / 2 - CX, (lo[i][1] + lo[j][1]) / 2 - CY)
+        if i % 2:
+            # (Across a corner: its narrow screen, in the body's own side.)
+            mix = lambda a, b, t: tuple(p + (q - p) * t for p, q in zip(a, b))
+            f = lambda u, v: mix(mix(lo[i], lo[j], u), mix(hi[i], hi[j], u), v)
+            out = outward(lo[i], lo[j])
+            panel([f(0.14, 0.09), f(0.86, 0.09)], [f(0.14, 0.95), f(0.86, 0.95)], "cornerMain", out, lip=0.15, thick=0.3)
+            face([lo[i], lo[j], hi[j], hi[i]], "housing", (*out, 0))
+        else:
+            face([lo[i], lo[j], hi[j], hi[i]], "housing", (*ways[i // 2], 0))
+    face(hi, "deck", (0, 0, 1))
+    # Its underside: dark, up inside.
+    inner = [(CX + (x - CX) * 0.82, CY + (y - CY) * 0.76, z0 + 5.5) for x, y, _ in lo]
+    for i in range(n):
+        j = (i + 1) % n
+        face([lo[i], lo[j], inner[j], inner[i]], "trim", (0, 0, -1))
+    face(inner, "grille", (0, 0, -1))
+    # What it hangs from, the lines of speakers round it, a truss of lamps along
+    # each side of the floor.
+    up = LANTERN["up"]
+    truss(box_foot(40.0, 26.0), z1 + 0.8, 3.2, "steel")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            rod((CX + sx * 17.0, CY + sy * 11.0, z1), (CX + sx * 17.0, CY + sy * 11.0, up), 0.12, "cable", 4)
+            for x, y in ((14.0, 25.0), (34.0, 11.0)):
+                speaker(CX + sx * x, CY + sy * y, 97.0, boxes=10, w=3.6, h=1.7, d=2.2, up=up, curl=(0.5, 0.8))
+    for sy in (-1, 1):
+        y, n = CY + sy * 37.0, 26
+        for z in (96.0, 97.7):
+            rod((CX - 52.0, y, z), (CX + 52.0, y, z), 0.14, "plate", 4)
+        for i in range(n):
+            a, b = CX - 52.0 + 4.0 * i, CX - 52.0 + 4.0 * (i + 1)
+            rod((a, y, 97.7 if i % 2 else 96.0), (b, y, 96.0 if i % 2 else 97.7), 0.08, "plate", 3)
+        for x in (-44.0, -15.0, 15.0, 44.0):
+            rod((CX + x, CY + sy * 37.0, 97.7), (CX + x, CY + sy * 37.0, up), 0.05, "cable", 4)
+    # Over the bowl's corners: a long one, the home team's on each side of it.
+    (x, y), hw, za, zb = LANTERN["corner"]
+    region("barRound", 32.0, zb - za - 0.8, "bar")
+    region("crest", 13.6, zb - za - 0.8, "bar", px=10)
+    s = math.sqrt(0.5)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            o = (-sx * s, -sy * s)
+            p = lambda t, z, back=0.0: (CX + sx * x + o[1] * t - o[0] * back, CY + sy * y - o[0] * t - o[1] * back, z)
+            tilt = lambda z: 1.0 * (zb - z) / (zb - za)
+            for a, b, reg in ((-hw, -hw + 14.4, "crest"), (-hw + 14.4, hw - 14.4, "barRound"), (hw - 14.4, hw, "crest")):
+                panel([p(a, za, tilt(za)), p(b, za, tilt(za))], [p(a, zb), p(b, zb)], reg, o, lip=0.4, thick=1.4)
+            for t in (-0.8, -0.25, 0.25, 0.8):
+                rod(p(t * hw, zb, 0.8), p(t * hw, up + 8.0, 0.8), 0.1, "cable", 4)
+    return None, z0
+
+
 def facing_floor(line):
     """Which way a board through two points faces to face the floor's middle."""
     (x0, y0), (x1, y1) = line
@@ -3983,7 +4104,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "bulge": build_bulge}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "bulge": build_bulge}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})

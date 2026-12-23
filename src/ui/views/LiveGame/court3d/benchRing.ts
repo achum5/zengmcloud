@@ -1074,6 +1074,59 @@ const LISTENS: readonly AnimName[] = [
 	"hips",
 	"easy",
 ];
+// AS IT BREAKS UP, some of them clap: from when (none: not him), and how far
+// through it he is by t - by the game's clock, so that it is heard as it is
+// seen (see sound/bench.ts).
+const clapsFrom = (h: Huddle, m: RingMan): number | undefined =>
+	ownDraw(m.pid, h.t1, 6) < (m.carries ? 0.35 : 0.7)
+		? m.to - 1300 + ownTime(m.pid, h.t1, 0, 500)
+		: undefined;
+const CLAP = ANIMS.clap;
+const CLAP_MS = (CLAP.n / CLAP.fps) * 1000;
+const clapPhase = (t: number, from: number) => (t - from) / CLAP_MS;
+
+// WHAT IS HEARD OF IT: chairs picked up and set down again, where each stands;
+// the hands slapped; and each man clapping as it breaks up, from when to when.
+export type RingHeard =
+	| { kind: "up" | "down"; t: number; at: Pt }
+	| { kind: "slap"; t: number; a: number; b: number; at: Pt }
+	| { kind: "claps"; t: number; till: number; round: number; at: Pt };
+export const ringHeard = (ring: Ring): RingHeard[] => {
+	const out: RingHeard[] = [];
+	for (const m of ring.men.values()) {
+		for (const l of m.legs) {
+			const c = l.chair;
+			if (c?.stands && c.lift[0] !== c.lift[1]) {
+				const up = c.lift[1] > c.lift[0];
+				out.push({
+					kind: up ? "up" : "down",
+					t: up ? l.t0 + (l.t1 - l.t0) * OFF_FLOOR : l.t1,
+					at: c.stands,
+				});
+			}
+		}
+		const from = clapsFrom(ring.h, m);
+		if (from !== undefined && Number.isFinite(m.to)) {
+			out.push({
+				kind: "claps",
+				t: from,
+				till: m.to,
+				round: CLAP_MS,
+				at: m.spot,
+			});
+		}
+	}
+	for (const s of ring.hands) {
+		const at = s.kind === "slap" && ring.men.get(s.b)?.spot;
+		if (s.kind === "slap" && at) {
+			out.push({ kind: "slap", t: s.t, a: s.a, b: s.b, at });
+		}
+	}
+	return out.sort((a, b) => a.t - b.t);
+};
+// (Its feet off the floor so far into lifting it.)
+const OFF_FLOOR = 0.12;
+
 const holdOf = (hands: number, down: number, lift: number): HoldOn => {
 	const hand = (side: 1 | -1) => {
 		const fingers: V3 = { f: 0.75, s: -side * 0.35, u: -0.55 };
@@ -1121,22 +1174,20 @@ export const ringState = (
 	const base = { pid, team, shown: true, z: 0 };
 	const i = m.legs.findLastIndex((l) => t >= l.t0);
 	const l = m.legs[i]!;
-	const loop = (anim: AnimName) => ({
-		anim,
-		phase: benchPhase(anim, now, pid),
-	});
 	// (How he stands between them: out there clapping them in; then round
 	// the chairs, his own way - and, some of them, a clap as it breaks up.)
 	const listens =
 		LISTENS[Math.floor(ownDraw(pid, h.called, 5) * LISTENS.length)]!;
-	const breaks = m.to - 1300 + ownTime(pid, h.t1, 0, 500);
-	const clapsOut = ownDraw(pid, h.t1, 6) < (m.carries ? 0.35 : 0.7);
+	const breaks = clapsFrom(h, m) ?? Infinity;
+	const loop = (anim: AnimName) => ({
+		anim,
+		phase:
+			t >= breaks && anim === "clap"
+				? clapPhase(t, breaks)
+				: benchPhase(anim, now, pid),
+	});
 	const standing = (at: number): AnimName =>
-		m.claps && at < m.claps[1]
-			? "clap"
-			: clapsOut && at >= breaks
-				? "clap"
-				: listens;
+		(m.claps && at < m.claps[1]) || at >= breaks ? "clap" : listens;
 	if (t >= l.t1) {
 		// STOOD THERE.
 		const P = legPlace(l, l.t1);

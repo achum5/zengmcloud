@@ -276,7 +276,7 @@ BOW = [None]
 
 def P(u, d, z):
     if BOW[0]:
-        d += BOW[0](u)
+        d += BOW[0](u, d)
     if OCTAGON:
         u = u % L
         for i, s in enumerate(SEGS):
@@ -3487,12 +3487,15 @@ elif not SHELL:
     # lights under it. (CATWALK, Kaseya Center's: where it is, x0, x1, y0, y1 -
     # or a list of them, one round the other, Xfinity Mobile Arena's;
     # CATWALK_SIDES: a run along each side only, out over the stands;
-    # CATWALK_MAT: what it is made of, if not the roof's steel.)
+    # CATWALK_MAT: what it is made of, if not the roof's steel; CATWALK_STEP:
+    # how long its pieces are, and its posts that far apart, where it is a long
+    # one far up - Delta Center's, a third of a mile of it.)
     CWM = SPEC.get("CATWALK_MAT", "steel")
     CATWALKS = SPEC.get("CATWALK", (-22.0, COURT_W + 22.0, -26.0, 76.0))
     if isinstance(CATWALKS, tuple):
         CATWALKS = [CATWALKS]
     CWW = 4.0
+    CW_STEP, CW_POST = (SPEC["CATWALK_STEP"],) * 2 if SPEC.get("CATWALK_STEP") else (9, 6)
     CW_LEGS = []
     for CW_X0, CW_X1, CW_Y0, CW_Y1 in CATWALKS:
         legs = [
@@ -3509,13 +3512,13 @@ elif not SHELL:
         # (Past the corners by half its width, so the legs meet.)
         a0 = (xa - dx * CWW / 2, ya - dy * CWW / 2)
         b0 = (xb + dx * CWW / 2, yb + dy * CWW / 2)
-        beam(CWM, (a0[0], a0[1], CZ), (b0[0], b0[1], CZ), CWW, 0.35, step=9)
+        beam(CWM, (a0[0], a0[1], CZ), (b0[0], b0[1], CZ), CWW, 0.35, step=CW_STEP)
         for sd in (-1, 1):
             ex, ey = ox * sd * (CWW / 2 - 0.05), oy * sd * (CWW / 2 - 0.05)
-            beam(CWM, (a0[0] + ex, a0[1] + ey, CZ + 0.42), (b0[0] + ex, b0[1] + ey, CZ + 0.42), 0.08, 0.5, step=9)
+            beam(CWM, (a0[0] + ex, a0[1] + ey, CZ + 0.42), (b0[0] + ex, b0[1] + ey, CZ + 0.42), 0.08, 0.5, step=CW_STEP)
             for hz in (1.9, 3.5):
-                pipe(CWM, (a0[0] + ex, a0[1] + ey, CZ + hz), (b0[0] + ex, b0[1] + ey, CZ + hz), 0.08, 4, step=9)
-            n = max(1, int(round(ln / 6)))
+                pipe(CWM, (a0[0] + ex, a0[1] + ey, CZ + hz), (b0[0] + ex, b0[1] + ey, CZ + hz), 0.08, 4, step=CW_STEP)
+            n = max(1, int(round(ln / CW_POST)))
             for k in range(n + 1):
                 px, py = xa + (xb - xa) * k / n + ex, ya + (yb - ya) * k / n + ey
                 pipe(CWM, (px, py, CZ + 0.17), (px, py, CZ + 3.5), 0.07, 4)
@@ -4543,12 +4546,43 @@ def lm_guides(meshes):
     return pos, nrm, cov
 
 
+def lm_sparks(layer, nrm, cov, R=2, most=3.0):
+    """The bake's sparks taken out: a texel one of whose few samples found a
+    small bright lamp by chance (a roof a colored light's glow only just
+    reaches, all specks of it) held to `most` times the middle one of those
+    round it that face the same way, color by color - smoothed with the rest
+    it would spread into a spot."""
+    out = layer.copy()
+    pad = lambda a: np.pad(a, [(R, R), (R, R)] + [(0, 0)] * (a.ndim - 2))
+    L_, Nn, C = pad(layer), pad(nrm), pad(cov)
+    near = [(dy, dx) for dy in range(-R, R + 1) for dx in range(-R, R + 1)]
+    n = 0
+    for y0 in range(0, LM, 256):
+        y1 = min(LM, y0 + 256)
+        ys, xs = np.nonzero(cov[y0:y1])
+        if not len(ys):
+            continue
+        ys += y0
+        at = [(ys + R + dy, xs + R + dx) for dy, dx in near]
+        ok = np.stack([C[p] & ((Nn[p] * nrm[ys, xs]).sum(axis=1) > 0.99) for p in at])
+        k = (ok.sum(axis=0) - 1) // 2
+        for c in range(3):
+            v = np.sort(np.where(ok, np.stack([L_[p[0], p[1], c] for p in at]), np.inf), axis=0)
+            top = most * v[k, np.arange(len(ys))]
+            was = layer[ys, xs, c]
+            n += int((was > top).sum())
+            out[ys, xs, c] = np.minimum(was, top)
+    print("lightmap sparks", n)
+    return out
+
+
 def lm_denoise(meshes, layer, R=3):
-    """The bake's grain smoothed out: each texel the mean of those round it
-    on the lightmap near it on the bowl and facing the same way; then the
-    patches grown out over the gaps between them (so the card's filtering
-    at a patch's edge takes no black from beyond it)."""
+    """The bake's grain smoothed out: its sparks (lm_sparks), then each texel
+    the mean of those round it on the lightmap near it on the bowl and facing
+    the same way; then the patches grown out over the gaps between them (so
+    the card's filtering at a patch's edge takes no black from beyond it)."""
     pos, nrm, cov = lm_guides(meshes)
+    layer = lm_sparks(layer, nrm, cov)
     area3 = sum(p.area for me in meshes for p in me.polygons)
     texel = math.sqrt(area3 / max(1, cov.sum()))
     sp, ss = 2.0 * texel, R / 2.0
@@ -4728,6 +4762,8 @@ def export_bowl(path):
             bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.002)
             bm.to_mesh(o.data)
             bm.free()
+    # (Nor one of slivers only, gone with that: Utah's floor.)
+    objs = [o for o in objs if len(o.data.polygons)]
     if FACE_FIX:
         face_the_floor([o for o in objs if o is not probe and o.name != "seatm"], seats)
     for o in objs:

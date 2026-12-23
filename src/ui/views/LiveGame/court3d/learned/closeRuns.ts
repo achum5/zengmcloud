@@ -10,8 +10,9 @@
 // So he goes the way one of them went, all of it: from 1.6 s before the shot
 // to 2 s after. The engine picks it as the shot nears (pickRun: the men who
 // were where he is, going as he is, on a shooter who had had it as long) and
-// has him go after it; as the ball leaves it is picked again by how things
-// turned out, and he is on it till he has turned round (floor/inGame.ts,
+// has him go after it; as the ball leaves he goes on with it - or, not on one,
+// or that one through where the shooter comes down, one is picked by how
+// things turned out - till he has turned round (floor/inGame.ts,
 // ../flyBy.ts). The runs are in closeRunWays.ts.
 //
 // THE SHOT'S FRAME: where the shooter is as it leaves is 0, x to the rim, y
@@ -19,7 +20,7 @@
 
 import { DIGITS, RUNS } from "./closeRunWays.ts";
 
-type Pt = { x: number; y: number };
+export type Pt = { x: number; y: number };
 
 // (A run, ms from the ball leaving his hand.)
 export const RUN_FROM = -1600;
@@ -79,15 +80,15 @@ const runs = (): Runs => {
 	return read;
 };
 
-// (Through n knots of q from o on, EVERY apart, at t: smooth, on each.)
-const along = (
+// Through n knots of q from o on, x of them on: smooth, on each.
+export const onKnots = (
 	q: Float32Array,
 	o: number,
 	n: number,
-	t: number,
+	at: number,
 	out: Pt,
 ): Pt => {
-	const x = Math.min(n - 1, Math.max(0, (t - RUN_FROM) / EVERY));
+	const x = Math.min(n - 1, Math.max(0, at));
 	const k = Math.min(n - 2, Math.floor(x));
 	const f = x - k;
 	const f2 = f * f;
@@ -99,15 +100,18 @@ const along = (
 	const b = a + 2;
 	const before = o + Math.max(0, k - 1) * 2;
 	const after = o + Math.min(n - 1, k + 2) * 2;
-	const at = (c: number) =>
+	const by = (c: number) =>
 		q[a + c]! * (1 - h1) +
 		q[b + c]! * h1 +
 		(q[b + c]! - q[before + c]!) * g0 +
 		(q[after + c]! - q[a + c]!) * g1;
-	out.x = at(0);
-	out.y = at(1);
+	out.x = by(0);
+	out.y = by(1);
 	return out;
 };
+// (The same, knots EVERY apart from RUN_FROM, at t.)
+const along = (q: Float32Array, o: number, n: number, t: number, out: Pt): Pt =>
+	onKnots(q, o, n, (t - RUN_FROM) / EVERY, out);
 // Where the man on run i is, and the shooter he went out at (till it left).
 export const runAt = (i: number, t: number, out: Pt): Pt =>
 	along(runs().way, i * KNOTS * 2, KNOTS, t, out);
@@ -248,6 +252,13 @@ const LOST = 2.5;
 const LEAST = 4;
 // (As near where his run has him as this, ft, is on it.)
 export const RUN_BAND = 0.15;
+// (How hard he is kept to it - four times what a distance is, CLOSE_W: a run
+// at a man goes nearer him, and by him, than the mover has anybody go, and
+// weighed against that he pulled up short: closing at 1.2 ft/s as it left,
+// theirs at 3.1, off men who had been within 7 ft .8 s before. And the move
+// he makes is put right to it, by so much at most, ft: nextStep.ts STEP_PUT.)
+export const RUN_W = 32;
+export const RUN_PUT = 0.6;
 // (Tenths before the shot he is on one from.)
 export const RUN_ON = -RUN_FROM / 100;
 
@@ -265,6 +276,11 @@ const closeRunAt = (o: CloseRun, f: number): Pt => {
 	const k = 1 - Math.min(1, (f - o.t) / ONTO);
 	const w = k * k * (3 - 2 * k);
 	return { x: at.x + o.off.x * w, y: at.y + o.off.y * w };
+};
+// (Is he on it still at tenth f, at P then?)
+export const stillOn = (o: CloseRun, f: number, P: Pt): boolean => {
+	const at = closeRunAt(o, f);
+	return Math.hypot(at.x - P.x, at.y - P.y) <= LOST;
 };
 // Where man i, at P going V at tenth t, is to be at tenth t + ahead: on the
 // run he had, `was`, or another. `his` is the shooter's way; `rng` drawn from
