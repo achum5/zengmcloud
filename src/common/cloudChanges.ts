@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1916,
+		date: "2026-12-23",
+		text: "3D games: defenders keep apart from each other the way NBA defenders do. Two or three of them used to end up on the same spot, mostly around screens and drives. Now they spread out, stay closer to their own men, and still help on drives.",
+	},
+	{
 		n: 1915,
 		date: "2026-12-23",
 		text: '3D games: the sound is rebuilt to sound like an NBA game on TV. The crowd is minutes of real arena crowds now instead of short loops, so it rises and falls like one. The arena plays beats under possessions and gets "DE-FENSE" going, the refs\' whistles match real NBA whistles, and you can hear shoes, players and coaches shouting on the floor. Turn it on with the speaker button in a 3D game.',
