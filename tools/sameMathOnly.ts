@@ -35,10 +35,9 @@ const STAGING = [
 	"parts.ts",
 	"starts.ts",
 ];
-// (Not staging, though staging's files bring them in: the lab's movement,
-// in tests only - see director.ts's `moves` - and the word a staging worker
+// (Not staging, though staging's files bring it in: the word a staging worker
 // sends that it is still at it, which changes nothing staged.)
-const NOT_STAGING = [/\/moves\//, /\/stagingTick\.ts$/];
+const NOT_STAGING = [/\/stagingTick\.ts$/];
 // Allowed, and why: the clock that says how much of the ball's facing is
 // worked out ahead in a frame (evaluate.ts's warmFaces), never what it is;
 // the dice a game's seeded ones stand in for (courtRng.ts), never thrown
