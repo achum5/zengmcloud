@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2059,
+		date: "2026-12-23",
+		text: "Real gear for the whole league: there are now 275 real shoes from 30 brands, and every current NBA player wears his own. Everybody else, random players included, has a shoe deal with one brand and wears its shoes of that season. Press Apply Real Gear in League Settings to put it on every player in your league now. In Customize Player you can pick any shoe in any colors, and a brand for headbands, sleeves, wristbands, pads, tights and socks.",
+	},
+	{
 		n: 2058,
 		date: "2026-12-23",
 		text: "The Standings page has a slider for the date (Dominic's idea). Slide it back to see every team's record, the order and the rest of the table as of any night of the season, from opening night on. It works for past seasons and college too, and it stays on the same date when you switch seasons, so you can compare this January 7 with last year's.",
