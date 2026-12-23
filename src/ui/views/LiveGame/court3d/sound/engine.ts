@@ -6,6 +6,7 @@ import {
 	type SoundEra,
 	SWELLS,
 	swellOf,
+	VOICE_SLOTS,
 } from "./bank.ts";
 import type { CrowdNight } from "./crowd.ts";
 import {
@@ -46,17 +47,6 @@ const TUNE_HEARD = 0.01;
 const TUNE_STRAIGHT = 0.6;
 // The four layers of the crowd, from a murmur up (see bank.ts).
 const BEDS: BedLevel[] = [0, 1, 2, 3];
-// A slam has no recording of its own: the iron hit as hard as it gets
-// (heavier: played lower), the glass and the stanchion shaking with it, and
-// the net - at so long after (s), so loud and so low against the slot's own.
-type Layer = { slot: Slot; after: number; gain: number; rate: number };
-const LAYERS: Partial<Record<Slot, Layer[]>> = {
-	dunk: [
-		{ slot: "rim", after: 0, gain: 1.2, rate: 0.84 },
-		{ slot: "glass", after: 0.012, gain: 0.75, rate: 0.88 },
-		{ slot: "swish", after: 0.06, gain: 0.7, rate: 1 },
-	],
-};
 // THE FLOOR AS A BROADCAST HAS IT: microphones by the baskets and along the
 // floor, turned up till every bounce, every squeak and every pass is there
 // over the crowd, and squeezed so that the hard ones don't jump out of it:
@@ -254,7 +244,8 @@ export class GameSound {
 	private bank: Bank | undefined;
 	// Each sound's takes from the softest-sounding up (see HARD_SLOTS).
 	private readonly byHard = new Map<Slot, AudioBuffer[]>();
-	// The crowd letting go, its takes in turn (see takes.ts).
+	// The crowd letting go, and the voices on the floor, their takes in turn
+	// (see takes.ts).
 	private readonly turns = new Map<Slot, Takes>();
 	// How loud each of the crowd's layers is (see bedMix).
 	private bedLoud: (number | undefined)[] = BEDS.map(() => undefined);
@@ -381,7 +372,7 @@ export class GameSound {
 			return whole?.[0]
 				? { of: whole, loud: loudOf(whole[0]), layer: new WholeLayer(whole) }
 				: reel
-					? { of: reel.up, loud: reel.loud, layer: new ReelLayer(reel) }
+					? { of: [...reel.up], loud: reel.loud, layer: new ReelLayer(reel) }
 					: undefined;
 		};
 		this.court.stopAll();
@@ -421,10 +412,16 @@ export class GameSound {
 		for (const slot of SWELLS) {
 			const reel = bank.reels.get(slot);
 			if (reel) {
-				this.turns.set(slot, new Takes(reel));
+				this.turns.set(slot, new Takes(reel, 2));
 			}
 			for (const take of bank.get(slot) ?? []) {
 				swellOf(take);
+			}
+		}
+		for (const slot of VOICE_SLOTS) {
+			const reel = bank.reels.get(slot);
+			if (reel) {
+				this.turns.set(slot, new Takes(reel, 1));
 			}
 		}
 	}
@@ -456,29 +453,6 @@ export class GameSound {
 			? [turn]
 			: (this.byHard.get(slot) ?? this.bank?.get(slot));
 		if (!takes || takes.length === 0) {
-			// (One made of others: see LAYERS.)
-			const layers = LAYERS[slot];
-			if (layers && !this.bank?.has(slot)) {
-				for (const l of layers) {
-					this.play(
-						l.slot,
-						when + l.after,
-						gain * l.gain,
-						near,
-						pan,
-						echo,
-						key + l.after,
-						bus,
-						fine,
-						rate * l.rate,
-						pace,
-						lasts,
-						hard,
-						tone,
-						nth,
-					);
-				}
-			}
 			return;
 		}
 		const g0 = gain * near;

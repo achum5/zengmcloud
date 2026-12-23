@@ -129,6 +129,31 @@ describe("game sound: what is heard, and when", () => {
 		);
 	});
 
+	test("voices: as busy as a real floor, never on top of each other", () => {
+		const voices = cues.filter(
+			(c) => c.kind === "shout" || c.kind === "call" || c.kind === "yell",
+		);
+		const minutes = tl.end / 60000;
+		assert.isAbove(voices.length / minutes, 5);
+		assert.isBelow(voices.length / minutes, 40);
+		for (let k = 1; k < voices.length; k++) {
+			assert.isAtLeast(voices[k]!.t - voices[k - 1]!.t, 160);
+		}
+		// (Where he is, said by somebody.)
+		assert.isTrue(
+			voices.every((c) => c.pid !== undefined && c.x !== undefined),
+		);
+	});
+
+	test("a slam or a block: the bench up right after it", () => {
+		const benches = cues.filter((c) => c.kind === "bench");
+		const big = tl.fx.filter((f) => f.kind === "roar" || f.kind === "block");
+		assert.isAbove(benches.length, 0);
+		for (const b of benches) {
+			assert.isTrue(big.some((f) => b.t - f.t > 100 && b.t - f.t < 400));
+		}
+	});
+
 	test("finding a moment's place in the list", () => {
 		const t = cues[Math.floor(cues.length / 2)]!.t;
 		const k = firstCueAt(cues, t);

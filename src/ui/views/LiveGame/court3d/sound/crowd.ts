@@ -48,6 +48,8 @@ export type Flight = {
 	team: Side;
 	made: boolean;
 	three: boolean;
+	// Where he let it go.
+	from?: { x: number; y: number };
 	// How many times it hit the iron or the glass before it was decided.
 	touches: number;
 };
@@ -110,7 +112,15 @@ const flightsOf = (tl: CourtTimeline): Flight[] => {
 		const three =
 			!!from && Math.hypot(from.x - rim.x, from.y - rim.y) >= THREE_FROM;
 		const touches = clanks.filter((t) => t >= a.t1 && t <= b.t1).length;
-		out.push({ t0: a.t0, t1: b.t1, team, made, three, touches });
+		out.push({
+			t0: a.t0,
+			t1: b.t1,
+			team,
+			made,
+			three,
+			from,
+			touches,
+		});
 	}
 	return out;
 };

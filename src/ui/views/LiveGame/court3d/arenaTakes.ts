@@ -82,11 +82,14 @@ const HELD_WIDE = 1.15;
 // them, his arms up, and room to spare) - every seat no further off than
 // NEAR_BY; under whatever is over it there, a deck or the roof, by UNDER_BY;
 // and in front of the last row by so much, in a building not so deep - or
-// further in, STEP at a time, till there is that much room.
+// further in, STEP at a time, till there is that much room without coming
+// down by more than DOWN_BY (out from under a deck, in one so deep that its
+// own is further back).
 const OVER = 9;
 const NEAR_BY = 7;
 const UNDER_BY = 5;
 const IN_FRONT = 8;
+const DOWN_BY = 12;
 const STEP = 4;
 const STEPS = 12;
 const seatAt = (bowl: Bowl, i: number): [number, number, number] => [
@@ -161,7 +164,7 @@ const placeIn = (
 		}
 		by = Math.max(0, last + IN_FRONT - from[0]);
 	}
-	let up = 0;
+	let out: { by: number; up: number } | undefined;
 	for (let k = 0; k < STEPS; k++, by += STEP) {
 		// (Up over the seats, down under what is over them: from its lower
 		// end up, to its higher one down.)
@@ -184,12 +187,17 @@ const placeIn = (
 			least = Math.max(least, seats > 0 ? seats + OVER - at[2] : -Infinity);
 			most = Math.min(most, lid - UNDER_BY - at[2]);
 		}
-		up = Math.max(least, Math.min(0, most));
-		if (least <= most) {
+		const here = { by, up: Math.max(least, Math.min(0, most)) };
+		if (least <= most && most >= -DOWN_BY) {
+			out = here;
 			break;
 		}
+		// (Nowhere better: the first there is room at all.)
+		if (!out && (least <= most || k === STEPS - 1)) {
+			out = here;
+		}
 	}
-	const out = { by, up };
+	out ??= { by: 0, up: 0 };
 	kept.set(key, out);
 	return out;
 };

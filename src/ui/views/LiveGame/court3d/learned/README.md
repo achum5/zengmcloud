@@ -252,6 +252,14 @@ changing as he is, he may turn as far as that asks (`goOn.ts` held him to the wa
 he had been going, and a hard cut died in the brake), and the nearest move he
 knows is put right to it. Hard cuts across his man, 3 ft/s each way: 1.7 -> 5.3 a
 minute, NBA men 5.3. `settings.stepW` 0 turns it off.
+How far in he goes with it goes by how long he still has it, as the ball plan
+or his shot has it (`STEP_LEFT`; off a set screen `USE_IN_LEFT` in
+`screenUse.ts`): NBA men stayed out with it till they were about to let it go.
+Far out he strays less from the likeliest (`STRAY`), and once over half court
+he does not go back over it (`HALF_COURT` in `goOn.ts`).
+On 2,102 of their own trips played on, a man 3 s into a hold is 28.3 ft out
+(24.8 before; theirs 29.5), and 66 ball screens come per 100 trips (71; theirs
+64), 10.5 per 100 s of the ball held outside 12 ft (11.5; theirs 10.4).
 
 **The look to him** (`offLook.ts`, `lookOff` in `engine.ts`). Who has it next
 is planned at the holder's catch. As a mate comes off a screen away from the

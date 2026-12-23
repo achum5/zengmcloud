@@ -66,18 +66,19 @@ export type HandlerStep = {
 	r: number;
 	far: number;
 	mate: number;
+	// (And how long he still has it, s, and whether to his own shot.)
+	left: number;
+	shoots: boolean;
 };
 
 // The likeliest, fitted (see above). Across: for how he goes across, and that
 // times his pace / 10; how it is changing (to 9 either way), and that times
 // his pace / 10; and how it was the 0.2 s before that, and before that.
 const ACROSS_ON = [0.935, -0.0, 0.709, -0.091, 0.155, -0.248];
-// In at the rim: at a stand; for how he goes in, and that times his pace / 10;
-// how it is changing, and that times his pace / 10; his pace; under 12 ft from
-// the rim, and over 30; and how it was changing before, as above.
-const INTO_ON = [
-	0.159, 0.913, 0.017, 0.527, 0.156, 0.034, -0.238, 0.01, 0.131, -0.26,
-];
+// In at the rim: for how he goes in, and that times his pace / 10; how it is
+// changing, and that times his pace / 10; his pace; and how it was changing
+// before, as above. (And STEP_LEFT.)
+const INTO_ON = [0.871, 0.036, 0.439, 0.172, 0.027, 0.142, -0.224];
 
 // How far, ft/s: at a stand; for the pace of the likeliest, his own, how much
 // he is changing, and the first times the last / 10; and for what is over each
@@ -108,6 +109,45 @@ const MATE_ON = [
 	[-0.02, -0.071],
 ];
 const MAN_ON = [0.067, -0.193];
+
+// HOW LONG HE STILL HAS IT. It says little about one step and the most about
+// where he ends up: NBA men with it a while yet stayed out where they were,
+// and went in as they were about to let it go, or shoot it. Told nothing of
+// that, ours wandered in at 2 to 3 ft/s all through a hold: on the same 2,102
+// trips from the same places, a man who started one and still had it 3 s on
+// was 24.8 ft from the rim where the NBA's was 29.5 (28.3 with this). The
+// screen on its way to him came to a man in at the elbow, or was called off
+// for that (screenOff.ts), 4 in 10 of them.
+//
+// STEP_LEFT[he throws it, or shoots it][l][r]: so long still in his hands, LEFT_S[l] s,
+// so far from the rim, LEFT_FT[r] ft - how much more he went in than the
+// likeliest above, ft/s. No screen by him; 60 SportVU games. On the 21 held out,
+// with 5 s and more left -0.21 ft/s off before, 0.02 after.
+const LEFT_S = [0.2, 0.7, 1.2, 1.7, 2.5, 3.5, 5, 8];
+const LEFT_FT = [10, 14, 18, 22, 26, 30, 34, 38, 42, 48];
+// prettier-ignore
+const STEP_LEFT: ByLeft = {
+	passes: [
+		[-0.24, -0.27, -0.19, -0.06, 0.03, 0.14, 0.28, 0.4, 0.55, 0.73],
+		[-0.2, -0.2, -0.12, 0.02, 0.07, 0.08, 0.17, 0.28, 0.43, 0.61],
+		[-0.14, -0.11, -0.02, 0.1, 0.13, 0.09, 0.12, 0.22, 0.34, 0.52],
+		[-0.14, -0.07, 0.01, 0.12, 0.13, 0.11, 0.12, 0.2, 0.31, 0.5],
+		[-0.17, -0.1, -0.02, 0.04, 0.05, 0.09, 0.14, 0.19, 0.29, 0.47],
+		[-0.23, -0.17, -0.13, -0.1, -0.05, 0.02, 0.09, 0.17, 0.28, 0.44],
+		[-0.3, -0.28, -0.26, -0.22, -0.15, -0.06, 0.04, 0.12, 0.25, 0.42],
+		[-0.38, -0.4, -0.4, -0.36, -0.26, -0.13, -0.04, 0.03, 0.18, 0.39],
+	],
+	shoots: [
+		[-0.27, -0.29, -0.25, -0.15, -0.11, -0.1, -0.03, 0.09, 0.22, 0.36],
+		[-0.01, 0.06, 0.09, 0.13, 0.16, 0.19, 0.2, 0.25, 0.31, 0.37],
+		[0.17, 0.34, 0.47, 0.57, 0.55, 0.48, 0.42, 0.4, 0.39, 0.39],
+		[0.13, 0.36, 0.5, 0.66, 0.69, 0.63, 0.55, 0.49, 0.45, 0.42],
+		[0.04, 0.2, 0.27, 0.32, 0.38, 0.44, 0.48, 0.46, 0.44, 0.43],
+		[-0.09, 0, 0.03, 0, 0.03, 0.14, 0.25, 0.3, 0.35, 0.43],
+		[-0.22, -0.18, -0.18, -0.2, -0.16, -0.05, 0.07, 0.14, 0.24, 0.4],
+		[-0.34, -0.36, -0.38, -0.37, -0.28, -0.17, -0.07, -0.03, 0.11, 0.35],
+	],
+};
 
 // STEP_FAR[k][a][q]: him likeliest to go STEP_LIKELY[k] ft/s, his going lately
 // changed by STEP_CHANGE[a] ft/s, how fast NBA men went, in 100 of that, at
@@ -275,6 +315,21 @@ const changed = (p: HandlerStep, k: number) => {
 	return Math.hypot(a - c, b - d);
 };
 
+// (What such a table has for him, between its rows.)
+export type ByLeft = { passes: number[][]; shoots: number[][] };
+export const byLeft = (
+	by: ByLeft,
+	left: number,
+	r: number,
+	shoots: boolean,
+): number => {
+	const table = shoots ? by.shoots : by.passes;
+	const [l, lw] = between(LEFT_S, left);
+	const [k, kw] = between(LEFT_FT, r);
+	const at = (row: number[]) => row[k]! * (1 - kw) + row[k + 1]! * kw;
+	return at(table[l]!) * (1 - lw) + at(table[l + 1]!) * lw;
+};
+
 // The likeliest: across and in, ft/s, and how fast.
 export const likeliestStep = (
 	p: HandlerStep,
@@ -290,13 +345,12 @@ export const likeliestStep = (
 		by9(1, 0) * ACROSS_ON[4]! +
 		by9(2, 0) * ACROSS_ON[5]!;
 	const into =
-		INTO_ON[0]! +
-		into0 * (INTO_ON[1]! + INTO_ON[2]! * tens) +
-		by9(0, 1) * (INTO_ON[3]! + INTO_ON[4]! * tens) +
-		INTO_ON[5]! * own +
-		(p.r < 12 ? INTO_ON[6]! : p.r > 30 ? INTO_ON[7]! : 0) +
-		by9(1, 1) * INTO_ON[8]! +
-		by9(2, 1) * INTO_ON[9]!;
+		into0 * (INTO_ON[0]! + INTO_ON[1]! * tens) +
+		by9(0, 1) * (INTO_ON[2]! + INTO_ON[3]! * tens) +
+		INTO_ON[4]! * own +
+		by9(1, 1) * INTO_ON[5]! +
+		by9(2, 1) * INTO_ON[6]! +
+		byLeft(STEP_LEFT, p.left, p.r, p.shoots);
 	const as = Math.hypot(across, into);
 	const change = changed(p, 0);
 	const by = Math.min(as, 12) / 10;
@@ -314,6 +368,19 @@ export const likeliestStep = (
 		at(p.mate < 8 ? MATE_ON[0] : p.mate >= 12 ? MATE_ON[1] : undefined) +
 		at(p.far < 2.5 ? MAN_ON : undefined);
 	return { across, into, pace: Math.max(0.3, pace) };
+};
+
+// HOW FAR FROM THE LIKELIEST, BY WHERE HE IS. The tables are all of them
+// together. In or out by the rim they went a little farther from it than that,
+// and coming up the floor half as far: a man brings it up at a steady walk. As
+// free out there as in the lane, step after step of it left 1 in 7 still over
+// 38 ft out 2 s after 40 (NBA men 1 in 30; with this 1 in 17).
+// So many times as far, STRAY_FT ft from the rim: NBA men's over the tables',
+// the 21 games held out.
+const STRAY_FT = [16, 24.5, 29.5, 34, 39];
+const STRAY = {
+	across: [1, 1, 0.98, 0.88, 0.73],
+	into: [1.13, 0.98, 0.74, 0.62, 0.54],
 };
 
 // How he goes over his next 0.2 s, ft/s, across and in: his draws among them,
@@ -340,5 +407,10 @@ export const stepTo = (
 		between(STEP_Q, v),
 	);
 	const way = Math.atan2(across, into) + (across < 0 ? -off : off);
-	return [go * Math.sin(way), go * Math.cos(way)];
+	const [k, w] = between(STRAY_FT, p.r);
+	const stray = (by: number[]) => by[k]! + (by[k + 1]! - by[k]!) * w;
+	return [
+		across + (go * Math.sin(way) - across) * stray(STRAY.across),
+		into + (go * Math.cos(way) - into) * stray(STRAY.into),
+	];
 };

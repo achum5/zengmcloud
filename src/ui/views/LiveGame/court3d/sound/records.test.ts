@@ -127,7 +127,7 @@ describe("game sound: the building's records", () => {
 describe("game sound: a cheer's takes", () => {
 	test("two at once, others the next time", async () => {
 		const { reel, bufs } = reelOf(5, 2, 3);
-		const takes = new Takes(reel);
+		const takes = new Takes(reel, 2);
 		const heard: number[] = [];
 		for (let i = 0; i < 5; i++) {
 			heard.push(bufs.indexOf(takes.get(0)), bufs.indexOf(takes.get(1)));
@@ -137,9 +137,26 @@ describe("game sound: a cheer's takes", () => {
 		assert.deepEqual(heard, [3, 4, 0, 1, 2, 3, 4, 0, 1, 2]);
 	});
 
+	test("a voice's: one at a time, the next one ready", async () => {
+		const { reel, bufs } = reelOf(4, 2, 1);
+		const takes = new Takes(reel, 1);
+		assert.strictEqual(takes.sides, 1);
+		// (Its own now: the bank lets go of them, so that heard ones can go.)
+		assert.strictEqual(reel.up.length, 0);
+		const heard: number[] = [];
+		for (let i = 0; i < 6; i++) {
+			heard.push(bufs.indexOf(takes.get(0)));
+			takes.turn();
+			// (The one after it is here at once, loaded or not.)
+			assert.strictEqual(bufs.indexOf(takes.get(0)), (2 + i) % 4);
+			await settle();
+		}
+		assert.deepEqual(heard, [1, 2, 3, 0, 1, 2]);
+	});
+
 	test("the next ones not here yet: the last again", () => {
 		const { reel, bufs } = reelOf(5, 2);
-		const takes = new Takes(reel);
+		const takes = new Takes(reel, 2);
 		takes.turn();
 		assert.strictEqual(bufs.indexOf(takes.get(0)), 0);
 	});
