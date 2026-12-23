@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2039,
+		date: "2026-12-23",
+		text: "3D games: players moving slowly step like real ones. A longer step takes longer, as NBA players' do on film, where a foot used to be snatched into place, walking, turning on the spot or pulling up.",
+	},
+	{
 		n: 2038,
 		date: "2026-12-23",
 		text: "Every NBA team's current home and away uniform in 3D games is redrawn to match the real one: side stripes, waistbands, hems, collars, team names, the real shape and place of the numbers front and back, and the league's logo at the back of the neck. Phoenix's sunburst and Washington's bands are the ones they really wear.",
