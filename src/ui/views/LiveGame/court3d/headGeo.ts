@@ -43,6 +43,7 @@ import {
 } from "./faceReal.ts";
 import { HINGE, LID_SAMPLES } from "./faceRest.ts";
 import type { FaceRig } from "./faceRig.ts";
+import type { HeadWear, HeadWorn } from "./headWear.ts";
 import {
 	type Laid,
 	laidOn,
@@ -153,6 +154,8 @@ export type HeadTone = {
 	// bald under it, his skull - nothing of his hair's drawing in his shape,
 	// only on his picture, where it grows (see hairMass.ts).
 	grow?: HeadGrown;
+	// What he wears on his head, made to fit it (see headWear.ts).
+	worn?: HeadWorn;
 	// Made small (see HEAD_SMALL).
 	small?: boolean;
 	// Made only to be cast (see headCast.ts): its cast all there is of it.
@@ -270,6 +273,8 @@ export type HeadDeep = {
 	// no mass of it then.
 	cards?: HairCards;
 	colors?: [string, string, string];
+	// What he wears on it: a headband, goggles, a mask (see headWear.ts).
+	wear?: HeadWear;
 	// The cap on his head, if he is in one - a draft pick's (see capHead.ts,
 	// capGeo.ts): its crown, its panels and its button (0 - 255), and his
 	// team's logo for the front of its crown. (Put on him on the page: his
@@ -5436,7 +5441,7 @@ export const headMeshes = (
 			: undefined;
 	const cards =
 		scalp && kit && F.grow
-			? cardsBuild(scalp, kit, F.grow.id, F.grow.flip)
+			? cardsBuild(scalp, kit, F.grow.id, F.grow.flip, F.grow.under)
 			: undefined;
 	if (cards) {
 		reach = Math.max(reach, cards.reach);

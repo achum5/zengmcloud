@@ -1,9 +1,10 @@
 // WHAT A LINK, A CARD OR A BUTTON DOES UNDER THE POINTER, for every page.
 //
 // Words are underlined, a thin quiet line that fades in. Anything that's more
-// than words is never underlined: it rises (hover-rise, hover-lift,
-// hover-grow), its ground gets lighter (hover-tint, hover-wash), or, for a
-// headline, it takes a link's color (hover-color).
+// than words is never underlined: it comes a little off the screen, at you
+// (hover-out, hover-lift: bigger where it stands, a soft shadow under it;
+// never up the screen), its ground gets lighter (hover-tint, hover-wash), or,
+// for a headline, it takes a link's color (hover-color).
 //
 // The underline is the weakest rule there is (:where), so a class that says
 // text-decoration: none means it, hovered too. Bootstrap's own a:hover beat
@@ -37,36 +38,45 @@ $hover-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
 	}
 }
 
-// What's on it rises, all together. (Not the link itself: it would slip out
-// from under a pointer at its foot.)
-@mixin hover-rise-now {
+// Out at you: a little bigger where it stands. --out: how much (less for
+// something wide). --out-from: the point it grows from, its middle unless its
+// words start at one side of a wider box.
+@mixin hover-out-time {
+	transform-origin: var(--out-from, 50% 50%);
+	transition:
+		transform $hover-time $hover-ease,
+		filter $hover-time $hover-ease;
+}
+@mixin hover-out-now {
 	@include moves {
-		> * {
-			transform: translateY(-3px);
-		}
+		transform: scale(var(--out, 1.04));
 	}
 }
-@mixin hover-rise {
+@mixin hover-out {
+	@include hover-out-time;
+	@include hovered {
+		@include hover-out-now;
+	}
+}
+// One side of a bar, on a color of its own: what's on it, not the color.
+@mixin hover-out-inside {
+	transform: none;
 	> * {
-		transition: transform $hover-time $hover-ease;
+		@include hover-out-time;
 	}
 	@include hovered {
-		@include hover-rise-now;
-	}
-}
-
-// A picture: a little bigger, from its foot.
-@mixin hover-grow {
-	transform-origin: 50% 100%;
-	transition: transform $hover-time $hover-ease;
-	@include hovered {
-		@include moves {
-			transform: scale(1.06);
+		transform: none;
+		> * {
+			@include hover-out-now;
 		}
 	}
 }
+// The shadow under a picture that's out.
+@mixin hover-shadow-now {
+	filter: drop-shadow(0 0.2rem 0.25rem rgb(0 0 0 / 0.35));
+}
 
-// A whole card: up off the page.
+// A whole card: off the page.
 @mixin hover-lift-now {
 	box-shadow: 0 0.35rem 0.9rem rgb(0 0 0 / 0.28);
 	@include moves {
@@ -108,47 +118,68 @@ $hover-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 
 // A PICTURE AND ITS NAME ARE ONE BUTTON (a team's logo and name, a player's
-// face and name): no line under it, all of it rises together.
+// face and name): no line under it, all of it comes out at you together.
 //
-// Either one link around both (.lift-link, its children rise), or, where more
-// goes in the same box (a record, other links), a box (.lift-group) with one
-// link in it on the name (.lift-name), stretched over all of the box; its
-// .lift-part pieces rise, and any other link in it stays its own. (By `top`:
-// words in a line can't be transformed. Pieces, never the link itself: it
-// would slip out from under the pointer.)
-@mixin lift-now {
-	@include moves {
-		top: calc(-1 * var(--lift, 2px)); // (--lift: more for something big)
-	}
-}
-.lift-link > *,
-.lift-part {
-	position: relative;
-	top: 0;
-	transition: top $hover-time $hover-ease;
-}
+// Either one link around both (.lift-link), or, where more goes in the same
+// box (a record, other links), a box (.lift-group) with one link in it on the
+// name (.lift-name), stretched over all of the box; any other link in it
+// stays its own. (The box itself comes out, never a piece of it: the name's
+// box may cut it off, and a piece around the name would hold its stretch in.)
 .lift-link {
 	text-decoration: none;
+	@include hover-out;
+	:is(img, svg) {
+		transition: filter $hover-time $hover-ease;
+	}
 	@include hovered {
-		> * {
-			@include lift-now;
+		:is(img, svg) {
+			@include hover-shadow-now;
 		}
+	}
+	// (Only as wide as what's in it, so that grows from its own middle.)
+	&.d-flex {
+		width: fit-content;
+		max-width: 100%;
+	}
+}
+// (Words in a line can't be scaled, a box can.)
+:where(a.lift-link) {
+	display: inline-block;
+	max-width: 100%;
+}
+@mixin lift-group-now {
+	@include hover-out-now;
+	.lift-pic {
+		@include hover-shadow-now;
 	}
 }
 .lift-group {
 	position: relative;
+	@include hover-out-time;
+	.lift-pic {
+		transition: filter $hover-time $hover-ease;
+	}
 	:where(a:not(.lift-name), button) {
 		position: relative;
 		z-index: 2;
 	}
 	@media (hover: hover) {
-		&:has(.lift-name:hover) .lift-part {
-			@include lift-now;
+		&:has(.lift-name:hover) {
+			@include lift-group-now;
 		}
 	}
-	&:has(.lift-name:focus-visible) .lift-part {
-		@include lift-now;
+	&:has(.lift-name:focus-visible) {
+		@include lift-group-now;
 	}
+}
+// (In a table, only as wide as what's in it.)
+td > .lift-group {
+	width: fit-content;
+	max-width: 100%;
+}
+// (A whole row, wider: less.)
+li.lift-group {
+	--out: 1.02;
 }
 .lift-name {
 	text-decoration: none;

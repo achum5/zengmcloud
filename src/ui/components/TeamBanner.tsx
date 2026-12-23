@@ -113,7 +113,7 @@ export const MatchupBanner = ({
 					<div className="mb-team">
 						{/* (Its logo, city, name and record: one button.) */}
 						<div className="mb-id lift-group">
-							<div className="mb-logo lift-part">
+							<div className="mb-logo lift-pic">
 								<TeamLogoInline
 									alt=""
 									imgURL={t.imgURL}
@@ -124,7 +124,7 @@ export const MatchupBanner = ({
 								/>
 							</div>
 							<div className="mb-words">
-								<div className="tb-kicker lift-part">
+								<div className="tb-kicker">
 									<RankTag rank={t.rank} seed={t.seed} />
 									{t.region}
 								</div>
@@ -134,12 +134,10 @@ export const MatchupBanner = ({
 										href={hrefs?.[i] ?? ""}
 										linked={hrefs?.[i] !== undefined}
 									>
-										<span className="lift-part">
-											<span className="mb-name-full">{t.name}</span>
-											<span className="mb-name-short">
-												<RankTag rank={t.rank} seed={t.seed} />
-												{t.abbrev}
-											</span>
+										<span className="mb-name-full">{t.name}</span>
+										<span className="mb-name-short">
+											<RankTag rank={t.rank} seed={t.seed} />
+											{t.abbrev}
 										</span>
 									</MaybeLink>
 								</div>
@@ -148,9 +146,7 @@ export const MatchupBanner = ({
 								    up.) */}
 								{subs?.[i] || leaders?.[i] ? (
 									<div className="mb-sub-wrap">
-										{subs?.[i] ? (
-											<div className="tb-sub lift-part">{subs[i]}</div>
-										) : null}
+										{subs?.[i] ? <div className="tb-sub">{subs[i]}</div> : null}
 										{leaders?.[i] ? (
 											<div className="mb-leaders">{leaders[i]}</div>
 										) : null}

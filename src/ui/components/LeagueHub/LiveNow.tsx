@@ -4,7 +4,7 @@ import { statusLines } from "../../../common/liveGameStatus.ts";
 import {
 	useLiveGame,
 	useLiveGoingIn,
-	useNumLiveGames,
+	useLiveOfLevel,
 } from "../../hooks/useLiveGames.ts";
 import { useLocal } from "../../util/local.ts";
 import type { AllLive } from "../../views/LiveGame/AllLive.tsx";
@@ -111,7 +111,7 @@ export const LiveNow = ({
 	const { quad } = sides;
 	const view = useMultiView(sides, all.big);
 	const ref = useRef<HTMLElement>(null);
-	const numLive = useNumLiveGames();
+	const numLive = useLiveOfLevel(all.college).length;
 
 	// (Tapped further down the page: up to it. In the quad box: right there.)
 	const watched = useRef(gid);

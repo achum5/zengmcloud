@@ -69,6 +69,7 @@ import {
 	castsOnto,
 	castsReady,
 } from "./headCasts.ts";
+import { wearDrop, wearsDraw, type WearsGl, wearsOnto } from "./headWear.ts";
 import { HEAD_OF } from "../meshOcclude.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import {
@@ -1036,6 +1037,8 @@ export type HeadsGl = {
 	frame: number;
 	// Their beards, real hair (see beard3d.ts).
 	beards: BeardsGl;
+	// What they wear on their heads (see headWear.ts).
+	wears: WearsGl;
 	// The casts of heads made small (see headCasts.ts), and those of them
 	// whose heads as made are here, while they are close (see nearOf).
 	casts: CastsGl;
@@ -1671,6 +1674,7 @@ export const headsOnto = (gl: WebGL2RenderingContext): HeadsGl | undefined => {
 				own,
 				cap: compileSoon(gl, capVert(), CAP_FRAG, LOCS),
 				beards: beardsOnto(gl),
+				wears: wearsOnto(gl),
 				crests: new WeakMap(),
 				castCaps: new Map(),
 				casts: castsOnto(gl),
@@ -2045,6 +2049,7 @@ const madeOn = (
 		on: putOn(gl, () => {
 			drop(gl, m);
 			beardDrop(gl, h.beards, deep);
+			wearDrop(gl, h.wears, deep);
 			h.made.delete(deep);
 		}),
 	});
@@ -2493,6 +2498,16 @@ export const headsDeepDraw = (
 	if (heads.some((head) => head.deep.beard || head.deep.brows)) {
 		beardsDraw(gl, h.beards, heads, drawn, view, tint, real);
 	}
+	// What they wear on their heads (see headWear.ts) - not under a cap.
+	wearsDraw(
+		gl,
+		h.wears,
+		heads.filter((head) => !capOf(head)),
+		view,
+		tint,
+		real,
+		bones,
+	);
 	// Their caps, those in one (see capGeo.ts): the crown his head's own
 	// mesh, without his ears.
 	capsDraw(
