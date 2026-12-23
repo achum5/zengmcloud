@@ -27,6 +27,6 @@ jobs:
       - run: node --run pre-test
       # (No test's own time limit: these machines are slower than some want.)
       - run: >-
-          sed -i -E 's/^(\t*)\}, [0-9_]+\);$/\1}, 3_600_000);/; s/\{ timeout: [0-9_]+ \}/{ timeout: 3_600_000 }/' $(find src -name '*.test.ts')
+          sed -i -E 's/^(\t*)\}, [0-9_]{4,}\);$/\1}, 3_600_000);/; s/\{ timeout: [0-9_]+ \}/{ timeout: 3_600_000 }/' $(find src -name '*.test.ts')
       - run: npx vitest --run --project basketball court3d GameSim.basketball --shard=${{ matrix.part }}/15 --maxWorkers=3 --testTimeout=600000 --reporter=verbose || true
         timeout-minutes: 140
