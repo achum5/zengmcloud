@@ -5921,6 +5921,16 @@ class Director {
 		}
 	}
 
+	// Whether he is hurt where he stands before his next move: his mates and his
+	// trainer are on their way to him there, so nothing put in after the fact
+	// moves him off it.
+	private hurtThere(tr: Track, t: number, next: Move | undefined): boolean {
+		return tr.acts.some(
+			(a) =>
+				a.t0 >= t && a.t0 < (next?.t0 ?? Infinity) && a.anim.startsWith("hurt"),
+		);
+	}
+
 	// AFTER HIS MISS. Come down off a jumper from out on the floor that is
 	// off the rim, the shooter isn't stood stock still where he landed till
 	// somebody has it: he goes the way an NBA man did from where he comes
@@ -5938,6 +5948,7 @@ class Director {
 			const next = at < 0 ? undefined : tr.moves[at];
 			if (
 				(next && next.t0 < t0 + MISS_LEAST_MS) ||
+				this.hurtThere(tr, t0, next) ||
 				tr.acts.some(
 					(a) =>
 						a.t1 > t0 &&
@@ -6017,6 +6028,7 @@ class Director {
 			const next = at < 0 ? undefined : tr.moves[at];
 			if (
 				(next && next.t0 < t0 + CLOSE_MISS_LEAST) ||
+				this.hurtThere(tr, t0, next) ||
 				tr.acts.some(
 					(a) => a !== shot && a.t1 > t0 && a.t0 < t0 + CLOSE_MISS_LEAST,
 				) ||

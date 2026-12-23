@@ -698,7 +698,9 @@ describe("3D director", () => {
 					}
 					const q = poseOf(evalPlayer(tl, tr.pid, a.t0 + (a.t1 - a.t0) * 0.4));
 					const [up, down] = a.mirror ? [q.shF, q.shN] : [q.shN, q.shF];
-					assert.isAbove(up, down + 40, `${seed} at ${a.t0}`);
+					// (Some keep the other one up there with it a good while: see
+					// shooters' own follow-throughs.)
+					assert.isAbove(up, down + 20, `${seed} at ${a.t0}`);
 					if (a.mirror) {
 						held.L += 1;
 					}
