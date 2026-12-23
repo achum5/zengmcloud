@@ -2426,7 +2426,7 @@ const planPullUp = (
 	off: number,
 	drift: number,
 	originalStart?: number,
-): (() => Move[]) | undefined => {
+): ((preview?: boolean) => Move[]) | undefined => {
 	const sample = release - 600;
 	const plant = pullUpPlantTime(release);
 	// carryThrough can run out of braking time even before the plant.
@@ -2570,21 +2570,23 @@ const planPullUp = (
 	});
 	const at = back(last);
 	const atSample = back(room - entry * carry);
-	return () => {
-		const first = split ? { ...gather, t0: anchor } : gather;
+	return (preview = false) => {
+		const approach = preview ? { ...run } : run;
+		const first = split || preview ? { ...gather, t0: anchor } : gather;
+		// Preview includes the slots updated in place on commit.
+		const added = preview ? [approach, first] : split ? [first] : [];
 		if (refit) {
-			run.steady = false;
+			approach.steady = false;
 		}
-		run.t0 = launch;
-		run.to = back(room);
-		run.t1 = anchor;
-		run.v1 = entry;
+		approach.t0 = launch;
+		approach.to = back(room);
+		approach.t1 = anchor;
+		approach.v1 = entry;
 		first.t0 = anchor;
-		first.from = { ...run.to };
+		first.from = { ...approach.to };
 		first.v0 = entry;
 		first.steady = true;
 		const stop = { ...first, t0: plant, t1: off, from: at, v0: brake, v1: drift };
-		const added = split ? [first] : [];
 		const shorter = Math.min(pickup - sample, plant - pickup);
 		if (joined && (shorter * brake) / 1000 >= STOOD) {
 			// Split the constant deceleration at pickup without changing
@@ -2603,7 +2605,7 @@ const planPullUp = (
 				v0: paceAtPickup,
 				v1: brake,
 			};
-			return [held, stop];
+			return [...added, held, stop];
 		}
 		if (carry > 0) {
 			first.to = atSample;
@@ -3015,7 +3017,9 @@ export const throughJumpers = (
 					? pullUp
 					: planPullUp(entry, A, recentDrive, pickup, f.t0, off, speed,
 							merged ? moves[mergeFrom]!.t0 : undefined);
-				if (moving) {
+				// Drift changes how much ground is reserved for braking.
+				// Try the next measured speed if this approach is covered.
+				if (moving && moving(true).every(m => driveStrideClear(tracks, tr, m))) {
 					finish = candidate;
 					pullUp = moving;
 					vd = speed;
