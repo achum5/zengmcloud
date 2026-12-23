@@ -237,6 +237,18 @@ import {
 	SLIDE_UNDER,
 } from "./possession/footsteps.ts";
 import {
+	LEG_KEPT,
+	legInto,
+	goesX,
+	goesY,
+	heelUp,
+	OWN_ROUND,
+	roundOwn,
+	SWING,
+	SWING_ENDS,
+	swingInto,
+} from "./possession/legRoom.ts";
+import {
 	armsFor,
 	type Catch,
 	catchOf,
@@ -1153,6 +1165,22 @@ export const whileStill = <T>(f: () => T): T => {
 			}
 			stillMen.length = 0;
 		}
+	}
+};
+// A FRAME OF THE PICTURE, a game staged already: nobody moves while it is
+// worked out - the page takes what is staged between its frames, never in one
+// - so his runs are found once in it, and where he was at a moment is worked
+// out once, as in all that is staged. (A run was looked up in its memo, and
+// the moves either side of it in what is only pointed at, hundreds of times
+// a frame - 2026-12-23.) What is kept from frame to frame is still so.
+let showing = false;
+export const inOnePicture = <T>(f: () => T): T => {
+	const was = showing;
+	showing = true;
+	try {
+		return whileStill(() => inOneFrame(f));
+	} finally {
+		showing = was;
 	}
 };
 const forgetStill = (had: StillSeen): void => {
@@ -6209,13 +6237,15 @@ const hisStoppageAt = (
 	}
 	let his = men.get(pid);
 	if (!his) {
-		his = all.map(([t0, t1, lead]): Stoppage => [
-			t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
-			t1,
-			lead === FOR_GOOD
-				? FOR_GOOD
-				: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
-		]);
+		his = all.map(
+			([t0, t1, lead]): Stoppage => [
+				t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
+				t1,
+				lead === FOR_GOOD
+					? FOR_GOOD
+					: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
+			],
+		);
 		men.set(pid, his);
 	}
 	return inStoppage(his, t);
@@ -11718,6 +11748,9 @@ const BORNE_KEYS = [
 	"lean",
 	"twist",
 	"tilt",
+	"hipTilt",
+	"sideBend",
+	"lines",
 	"hipN",
 	"kneeN",
 	"hipF",
@@ -11815,14 +11848,16 @@ const onBallOnBeat = (tl: CourtTimeline, b: number): OnBall => {
 	if (plain) {
 		return onBallWorked(tl, b * ON_STEP);
 	}
-	if (stillNow !== 0 && onBallStill?.tl !== tl) {
+	// (Shown, not staged: kept from frame to frame - see inOnePicture.)
+	const apart = stillNow !== 0 && !showing;
+	if (apart && onBallStill?.tl !== tl) {
 		onBallStill = { tl, kept: new Map() };
 	}
-	const kept = stillNow === 0 ? together(onBallKept, tl) : onBallStill!.kept;
+	const kept = apart ? onBallStill!.kept : together(onBallKept, tl);
 	let on = kept.get(b);
 	if (!on) {
 		on = onBallWorked(tl, b * ON_STEP);
-		keepIn(kept, b, on, stillNow === 0 ? ON_KEEP : Infinity);
+		keepIn(kept, b, on, apart ? Infinity : ON_KEEP);
 	}
 	return on;
 };
@@ -13133,6 +13168,7 @@ const WAIT_SHIFT = 0.4;
 // it and his hips so far round, degrees, his weight half his feet's width over.)
 const LEG_TILT = 15;
 const LEG_TURN = 16;
+const LEG_HIP = 9;
 // How anybody on steps of his own carries himself at `t` (see Goer), on the
 // floor so from `from` till `to`: `feet`, his steps through a moment, each
 // foot's; `easy`, how much of a stroll he is on; `down`, how much lower than
@@ -13393,14 +13429,15 @@ export const goingAs = (
 		if (does) {
 			doesMore(does, says, easy * DOES_STROLL, 0);
 		}
-		// (Stood on one leg, his shoulders come over the hip he is on, and his
-		// hips round a little after it.)
-		const { tilt, legs, twist } = SAYS_AT;
+		// (Stood on one leg, his shoulders come over the hip he is on, that hip
+		// up, and his hips round a little after it.)
+		const { tilt, hipTilt, legs, twist } = SAYS_AT;
 		says[tilt] = says[tilt]! + easy * LEG_TILT * onLeg;
+		says[hipTilt] = says[hipTilt]! - easy * LEG_HIP * onLeg;
 		says[legs] = says[legs]! + easy * LEG_TURN * onLeg;
 		says[twist] = says[twist]! - easy * LEG_TURN * onLeg;
 	}
-	const q = pose({ plant: 0 });
+	const q = pose({ plant: 0, lines: 1 });
 	for (let i = 0; i < SAYS.length - 1; i++) {
 		q[SAYS[i] as keyof Pose] = says[i]!;
 	}
@@ -13960,6 +13997,181 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 // (Where a planner reads his hips at a moment: written afresh each time it
 // asks, read there and then - see footsteps.ts StepIn.at.)
 const stepsAt: Pt = { x: 0, y: 0 };
+// THE LEGS OF THE MEN BY A SPOT at t (see possession/legRoom.ts), for a man
+// about to put a foot down there: within BESIDE_NEAR feet of it, on steps of
+// their own then. One of two men has to go first: the one steps as he would,
+// the other finds room beside him, his steps told every one of the first's to
+// come - the first never asks after his. By who they are, so that it is the
+// same two ways about on every device, however the game is shown.
+const BESIDE_NEAR = 3;
+// (Their steps wanted no further on than they are sure of: a step is changed
+// only till the next has come down.)
+const BESIDE_SURE = 800;
+// (Two men come at each other no quicker than about this, feet a second: one
+// so far off is not looked for again till he could be here.)
+const BESIDE_QUICK = 30;
+type Beside = {
+	men: Track[];
+	// (Each of them in turn, nowhere near as last looked for: from when, till
+	// when.)
+	far: number[];
+	// (And all of them.)
+	from: number;
+	till: number;
+};
+const besideOf = (tl: CourtTimeline, tr: Track): Beside => ({
+	men: [...tl.tracks.values()].filter((o) => o.pid >= 0 && o.pid < tr.pid),
+	far: [],
+	from: 0,
+	till: 0,
+});
+const legsBeside = (
+	tl: CourtTimeline,
+	by: Beside,
+	t: number,
+	x: number,
+	y: number,
+	out: Float64Array,
+): number => {
+	if (t >= by.from && t < by.till) {
+		return 0;
+	}
+	const { men, far } = by;
+	let legs = 0;
+	let till = Infinity;
+	for (let i = 0; i < men.length; i++) {
+		if (t >= far[2 * i]! && t < far[2 * i + 1]!) {
+			till = Math.min(till, far[2 * i + 1]!);
+			continue;
+		}
+		const o = men[i]!;
+		const plan = footPlanOf(tl, o);
+		const k = plan ? lastT0(plan.spans, t) : -1;
+		let clear = 0;
+		let ox = 0;
+		let oy = 0;
+		if (!plan || k < 0 || t > plan.spans[k]!.t1) {
+			// (Not on steps of his own till then.)
+			clear = plan?.spans[k + 1]?.t0 ?? Infinity;
+		} else {
+			whereAt(o, t);
+			ox = wX;
+			oy = wY;
+			const d = Math.hypot(ox - x, oy - y);
+			clear =
+				d > BESIDE_NEAR ? t + ((d - BESIDE_NEAR) * 1000) / BESIDE_QUICK : t;
+		}
+		till = Math.min(till, clear);
+		if (clear > t) {
+			far[2 * i] = t;
+			far[2 * i + 1] = clear;
+			continue;
+		}
+		if (!plan || (legs + 2) * LEG_KEPT > out.length) {
+			continue;
+		}
+		// (Begun after this, just cut to: none of his known.)
+		if (plan.plans[k] && t < plan.from[k]!) {
+			continue;
+		}
+		const height = stepInchesOf(tl.gaits!.get(o.pid)!.inches) / 12;
+		const feet = stepsIn(tl, o, plan, k, t, BESIDE_SURE);
+		if (feet[0].length === 0 || feet[1].length === 0) {
+			continue;
+		}
+		for (const f of [0, 1] as const) {
+			const i = lastT0(feet[f], t);
+			const s = feet[f][Math.max(0, i)]!;
+			const n = i < 0 ? undefined : feet[f][i + 1];
+			let { x: fx, y: fy, yaw } = s;
+			let up = 0;
+			if (n && t > s.t1) {
+				const ms = Math.max(1, n.t0 - s.t1);
+				const u = Math.min(1, (t - s.t1) / ms);
+				const other = feet[f === 0 ? 1 : 0];
+				const mid = (s.t1 + n.t0) / 2;
+				const by = other[lastT0(other, mid)];
+				let wx = n.round ? goesX(n.round) : 0;
+				let wy = n.round ? goesY(n.round) : 0;
+				if (by && by.t0 <= mid && by.t1 >= mid) {
+					roundOwn(s.x, s.y, n.x, n.y, n.yaw, by.x, by.y, f);
+					wx += OWN_ROUND.x;
+					wy += OWN_ROUND.y;
+				}
+				const g = SWING;
+				g.sx = s.x;
+				g.sy = s.y;
+				g.sYaw = s.yaw;
+				g.nx = n.x;
+				g.ny = n.y;
+				g.nYaw = n.yaw;
+				g.wx = wx;
+				g.wy = wy;
+				whereAt(o, s.t1);
+				g.ax = wX;
+				g.ay = wY;
+				g.aYaw = yawAt(tl, o, s.t1);
+				whereAt(o, n.t0);
+				g.bx = wX;
+				g.by = wY;
+				g.bYaw = yawAt(tl, o, n.t0);
+				g.cx = ox;
+				g.cy = oy;
+				g.cYaw = yawAt(tl, o, t);
+				g.u = u;
+				g.ms = ms;
+				swingInto();
+				fx = g.x;
+				fy = g.y;
+				up = g.up;
+				yaw = g.yaw;
+			} else if (n) {
+				up = heelUp(s.t1 - t);
+			}
+			FOOT_BESIDE[f * 4] = fx;
+			FOOT_BESIDE[f * 4 + 1] = fy;
+			FOOT_BESIDE[f * 4 + 2] = yaw;
+			FOOT_BESIDE[f * 4 + 3] = up;
+		}
+		legs = legsOn(out, legs, height, ox, oy);
+	}
+	by.from = t;
+	by.till = till;
+	return legs;
+};
+// (His two legs, him `height` ft with his hips over (x, y), onto their feet -
+// each where, pointing which way and how far up: FOOT_BESIDE - put into `out`
+// after the `legs` there.)
+const legsOn = (
+	out: Float64Array,
+	legs: number,
+	height: number,
+	x: number,
+	y: number,
+): number => {
+	const yaw =
+		FOOT_BESIDE[2]! + wrapAngle(FOOT_BESIDE[6]! - FOOT_BESIDE[2]!) / 2;
+	for (const f of [0, 1] as const) {
+		const toe = FOOT_BESIDE[f * 4 + 2]!;
+		legInto(
+			out,
+			(legs + f) * LEG_KEPT,
+			height,
+			x,
+			y,
+			-Math.sin(yaw),
+			Math.cos(yaw),
+			f === 0 ? 1 : -1,
+			FOOT_BESIDE[f * 4]!,
+			FOOT_BESIDE[f * 4 + 1]!,
+			FOOT_BESIDE[f * 4 + 3]!,
+			Math.cos(toe),
+			Math.sin(toe),
+		);
+	}
+	return legs + 2;
+};
+const FOOT_BESIDE = new Float64Array(8);
 // His steps through t in the k'th stretch: each foot's, right, left.
 // (Planned once the part of the game it is in was staged, and kept - see
 // stageStarts - the very steps, however the game is shown, on any device:
@@ -13971,6 +14183,8 @@ const stepsIn = (
 	plan: FootPlan,
 	k: number,
 	t: number,
+	// (Asked for another man's: planned no further on than so long past it.)
+	past?: number,
 ): [FootStep[], FootStep[]] => {
 	// (Stretches gone by, planned to their end: only their steps kept - not
 	// all that planning them read off the game on the way, every man's
@@ -13979,7 +14193,7 @@ const stepsIn = (
 	for (let j = plan.lean ?? 0; j < k; j++) {
 		const p = plan.plans[j];
 		if (p && p.through !== PLANNED && p.done()) {
-			plan.plans[j] = { steps: [], feet: p.feet, through: PLANNED, done: DONE };
+			plan.plans[j] = leanOf(p.feet);
 		}
 	}
 	plan.lean = Math.max(plan.lean ?? 0, k);
@@ -14012,6 +14226,7 @@ const stepsIn = (
 		const from = cutTo && t - t0 > FOOT_CUT ? t - FOOT_BACK : t0;
 		const moveAt = (at: number) => runMove(tr, Math.max(0, runBefore(tr, at)));
 		const legs = stepInchesOf(own.inches);
+		const by = besideOf(tl, tr);
 		planner = footPlanner({
 			from,
 			to,
@@ -14040,13 +14255,16 @@ const stepsIn = (
 			braces: bracesIn(tl, tr, from, to),
 			cadence: (mode, v) => stepsPerSecond(stepKindOf(mode), v, legs, own.sig),
 			height: legs / 12,
+			beside: (at, x, y, out) => legsBeside(tl, by, at, x, y, out),
 		});
 		plan.plans[k] = planner;
 		plan.from[k] = from;
 		plan.upTo[k] = from;
 	}
-	planner.through(t);
-	plan.upTo[k] = Math.max(plan.upTo[k]!, t);
+	planner.through(t, past);
+	if (past === undefined) {
+		plan.upTo[k] = Math.max(plan.upTo[k]!, t);
+	}
 	return planner.feet;
 };
 // THE SCREENS HE SETS, over [from, to] (see footsteps.ts SET TO BE RUN
@@ -14146,6 +14364,13 @@ const pivotHolds = (
 // (Steps all there: nothing more to plan.)
 const PLANNED = () => {};
 const DONE = () => true;
+// (Only his steps kept of it, all planned.)
+const leanOf = (feet: FootPlanner["feet"]): FootPlanner => ({
+	steps: [],
+	feet,
+	through: PLANNED,
+	done: DONE,
+});
 // THE STEPS KEPT WITH THE GAME ARE HELD AS THE GAME HOLDS THEM - numbers end
 // to end (see KeptSteps) - and read out into steps only for the stretches he
 // is shown in now: so many, those asked for last (the one he is in, the ones
@@ -14176,7 +14401,7 @@ const keptSteps = (
 	if (!feet) {
 		return false;
 	}
-	plan.plans[k] = { steps: [], feet, through: PLANNED, done: DONE };
+	plan.plans[k] = leanOf(feet);
 	plan.from[k] = span.t0;
 	plan.upTo[k] = Infinity;
 	(plan.kept ??= [])[k] = true;
@@ -14204,7 +14429,7 @@ const keptIn = (
 		const i = his?.at.get(key);
 		if (his && i !== undefined) {
 			const { a } = his;
-			let j = i + 4;
+			let j = i + KEPT_SPAN;
 			const step = (foot: 0 | 1): FootStep => {
 				const x: FootStep = {
 					foot,
@@ -14219,6 +14444,11 @@ const keptIn = (
 			};
 			const R = Array.from({ length: a[i + 2]! }, () => step(0));
 			const L = Array.from({ length: a[i + 3]! }, () => step(1));
+			for (let n = a[i + 4]!; n > 0; n--) {
+				const at = a[j]!;
+				(at < R.length ? R[at]! : L[at - R.length]!).round = a[j + 1]!;
+				j += KEPT_ROUND;
+			}
 			return [R, L];
 		}
 	}
@@ -14284,21 +14514,24 @@ const onOver = (
 	};
 	return [...out, ...next];
 };
+// (A stretch kept: when, how many steps of each foot, and how many of them go
+// round somebody's leg - then each step, and which those are, each with how
+// far: see FootStep.round.)
+const KEPT_SPAN = 5;
 const KEPT_STEP = 5;
+const KEPT_ROUND = 2;
 // (A man's stretches as kept - see KeptSteps - and where each is in them.)
 export const keptStepsOf = (
 	a: Float64Array,
 ): { a: Float64Array; at: Map<string, number> } => {
 	const at = new Map<string, number>();
-	for (let i = 0; i < a.length; i += 4 + KEPT_STEP * (a[i + 2]! + a[i + 3]!)) {
+	for (let i = 0; i < a.length;) {
 		at.set(`${a[i]}|${a[i + 1]}`, i);
+		i +=
+			KEPT_SPAN + KEPT_STEP * (a[i + 2]! + a[i + 3]!) + KEPT_ROUND * a[i + 4]!;
 	}
 	return { a, at };
 };
-// (Coming up off the floor and down onto it over this share of its swing,
-// each: from there it goes with him, as film has it left behind and brought
-// through - see moves/swing.ts leftBehind.)
-const SWING_ENDS = 0.1;
 // Striding, a foot swinging through goes as his stride's own picture has it
 // (fit to how people run and walk: the heel folded up behind him, the knee
 // driven through) - its leg over to that from where it came up off the
@@ -14392,72 +14625,6 @@ const SWING_RISE = 4;
 // come up - see ROLL_QUICK_MS - and what it was short made up over so much
 // of the way through.)
 const ROLL_MADE_UP = 0.3;
-// A foot swinging by the other one down on the floor goes round it, at
-// least this far off it (feet, ankle to ankle) - not straight through where
-// it stands, the two feet in one spot as he spins round on it.
-const SWING_CLEAR = 0.4;
-// (Pushed out from its straight line at most this far, and by no more than
-// this many times what it needs where it passes closest - a foot that comes
-// up or down right by the other has only so much room to go round.)
-const SWING_ROUND_MOST = 0.6;
-const SWING_ROUND_GAIN = 2;
-// How far off its straight line (feet, along `nx, ny`) a foot swung from s
-// to n is pushed out round the other foot, at most - halfway through.
-const roundOther = (
-	s: FootStep,
-	n: FootStep,
-	other: FootStep[] | undefined,
-	foot: 0 | 1 | undefined,
-): { nx: number; ny: number; by: number } | undefined => {
-	if (!other || other.length === 0) {
-		return undefined;
-	}
-	const ax = n.x - s.x;
-	const ay = n.y - s.y;
-	const l2 = ax * ax + ay * ay;
-	if (l2 < 1e-6) {
-		return undefined;
-	}
-	const mid = (s.t1 + n.t0) / 2;
-	const o = other[lastT0(other, mid)];
-	// (Only the other down through the middle of this swing.)
-	if (!o || o.t0 > mid || o.t1 < mid) {
-		return undefined;
-	}
-	const q = clamp01(((o.x - s.x) * ax + (o.y - s.y) * ay) / l2);
-	const cx = s.x + ax * q - o.x;
-	const cy = s.y + ay * q - o.y;
-	const l = Math.sqrt(l2);
-	let nx = -ay / l;
-	let ny = ax / l;
-	let off = cx * nx + cy * ny;
-	if (Math.abs(off) >= SWING_CLEAR) {
-		return undefined;
-	}
-	// (Straight through it: round its own side of him - out to his right
-	// for the right foot.)
-	if (Math.abs(off) < 0.02) {
-		const own = foot === undefined ? 0 : foot === 0 ? -1 : 1;
-		// (His left, (sin, -cos) of the way he faces as it comes down.)
-		const lx = Math.sin(n.yaw);
-		const ly = -Math.cos(n.yaw);
-		const side = Math.sign((lx * nx + ly * ny) * own) || 1;
-		nx *= side;
-		ny *= side;
-		off = 0;
-	} else if (off < 0) {
-		nx = -nx;
-		ny = -ny;
-		off = -off;
-	}
-	const need = SWING_CLEAR - off;
-	const bump = Math.sin(Math.PI * q);
-	const by = Math.min(
-		SWING_ROUND_MOST,
-		need * Math.min(SWING_ROUND_GAIN, 1 / Math.max(1e-3, bump)),
-	);
-	return by > 0.005 ? { nx, ny, by } : undefined;
-};
 // (Where his hips are - where he is - at a moment: written into one of
 // these, nothing made for it. See whereAt.)
 const hipC = { x: 0, y: 0 };
@@ -14639,8 +14806,17 @@ export const footOn = (
 		d >= STRIDE_LEAST &&
 		Math.abs(wrapAngle(Math.atan2(n.y - s.y, n.x - s.x) - n.yaw)) <= STRIDE_OFF;
 	const m = smooth01(u / SWING_ENDS) * smooth01((1 - u) / SWING_ENDS);
-	const round = roundOther(s, n, other, foot);
-	const out = round ? round.by * Math.sin(Math.PI * p) : 0;
+	// (Only the other foot down through the middle of this swing.)
+	const mid = (s.t1 + n.t0) / 2;
+	const o = other?.[lastT0(other, mid)];
+	const own = !!o && o.t0 <= mid && o.t1 >= mid;
+	if (own) {
+		roundOwn(s.x, s.y, n.x, n.y, n.yaw, o.x, o.y, foot);
+	}
+	const out = Math.sin(Math.PI * p);
+	// (Round his own other foot - and round the next man's leg.)
+	const roundsX = (own ? OWN_ROUND.x : 0) + (n.round ? goesX(n.round) : 0);
+	const roundsY = (own ? OWN_ROUND.y : 0) + (n.round ? goesY(n.round) : 0);
 	// (Turning as it goes through - `turn`, which way he faces when: carried
 	// round with him, where it was off his hips and how it pointed as it
 	// came up, to where it will be and how it will point as it comes down -
@@ -14675,9 +14851,7 @@ export const footOn = (
 		const withHim =
 			c[k] + off0[k] + (off1[k] - off0[k]) * p - (c1[k] - c0[k]) * behind;
 		return (
-			floor +
-			(withHim - floor) * m +
-			(round ? (k === "x" ? round.nx : round.ny) * out : 0)
+			floor + (withHim - floor) * m + (k === "x" ? roundsX : roundsY) * out
 		);
 	};
 	const heel = heelOver(pace, across, u) / POINT;
@@ -18433,6 +18607,8 @@ export const UPPER: (keyof Pose)[] = [
 	"free",
 	"twist",
 	"tilt",
+	"sideBend",
+	"lines",
 	"onHipN",
 	"onHipF",
 	"foldN",
@@ -20083,7 +20259,9 @@ const ranOf = (anim: AnimName, from: Blend | undefined, depth = 0): number => {
 // the foot is through its swing, most of it halfway - and both up at a run,
 // one going up as the other comes down, less of it. (Film: his chest some 3
 // degrees over toward the foot he is on, walking or running, on the mean of
-// a step - as these have it, measured the same way.)
+// a step - as these have it, measured the same way. Only of a man at
+// something as he steps - screening, boxing out: going, he is borne as men
+// on film are, his hips' line and his shoulders' with it.)
 const SWAY = 4.5;
 const SWAY_HIPS = 1.1;
 const swayOf = (feet: PlayerState["feet"]): number => {
@@ -20380,6 +20558,9 @@ const poseMoved = (st: PlayerState): Posed => {
 		lean: q.lean + (t.lean - q.lean) * w,
 		twist: turn(q.twist, t.twist),
 		tilt: q.tilt + (t.tilt - q.tilt) * w,
+		hipTilt: q.hipTilt * (1 - w),
+		sideBend: q.sideBend * (1 - w),
+		lines: q.lines * (1 - w),
 		pitch: q.pitch * (1 - w),
 		roll: q.roll * (1 - w),
 		moved: {
@@ -22867,7 +23048,9 @@ export const stageStartsBy = (
 const PLAN_ON = 1000;
 function* startsIn(tl: CourtTimeline): Generator<undefined, void> {
 	const steps: KeptSteps = new Map();
-	for (const tr of tl.tracks.values()) {
+	// (Each after whoever he finds room beside: see legsBeside.)
+	const men = [...tl.tracks.values()].sort((a, b) => a.pid - b.pid);
+	for (const tr of men) {
 		steppings.delete(tr);
 		// (Where every man is, kept the while: nobody's runs change as
 		// these are worked out - see inOneFrame.)
@@ -22888,18 +23071,34 @@ function* startsIn(tl: CourtTimeline): Generator<undefined, void> {
 					yield;
 				}
 				const [R, L] = inOneFrame(() => stepsIn(tl, tr, plan, k, span.t1));
-				a.push(span.t0, span.t1, R.length, L.length);
-				for (const x of [...R, ...L]) {
+				a.push(span.t0, span.t1, R.length, L.length, 0);
+				const rounds = a.length - 1;
+				const both = [...R, ...L];
+				for (const x of both) {
 					a.push(x.t0, x.t1, x.x, x.y, x.yaw);
 				}
+				both.forEach((x, i) => {
+					if (x.round !== undefined) {
+						a.push(i, x.round);
+						a[rounds]! += 1;
+					}
+				});
 				yield;
 			}
 			steps.set(tr.pid, keptStepsOf(new Float64Array(a)));
 		}
 		// (Done with him: kept till every man was, they were half of what a
 		// builder's heap grew by here - at the top of what it holds.)
+		// (But for his steps: the others find room beside them.)
 		forgetSteps(tr);
+		if (plan) {
+			plan.plans = plan.plans.map((p) => p && leanOf(p.feet));
+			footPlans.set(tr, plan);
+		}
 		stagingBeat();
+	}
+	for (const tr of men) {
+		footPlans.delete(tr);
 	}
 	tl.keptSteps = [steps];
 	facesMemo.delete(tl);

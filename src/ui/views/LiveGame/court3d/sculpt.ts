@@ -8,6 +8,7 @@ import {
 import { benchGrip, benchPalmOut } from "./benchHeld.ts";
 import { project, type Camera } from "./camera.ts";
 import {
+	ART_DIGITS,
 	ART_H,
 	ART_JERSEY,
 	ART_PANELS,
@@ -19,8 +20,10 @@ import {
 	type ArtWrap,
 	chestSizeOf,
 	COURT_FIT,
+	type Glyphs,
 	type KitArt,
 	laidPixels,
+	LETTER_GAP,
 } from "./kitArt.ts";
 import {
 	armsDrawn,
@@ -95,6 +98,8 @@ import {
 	underPalm,
 	isLaid,
 	laidInto,
+	isTurned,
+	newTurn,
 	turnInto,
 	turnSums,
 	type AnimName,
@@ -362,7 +367,7 @@ const neckHeight = (body: Body) => (shouldersOf(body) - tuckOf(body)) / NECK_ON;
 // His jersey's armholes (see Cut): on a man, fitted - his straps out over
 // the tops of his shoulders, the armholes down the fronts of them to under
 // his arms, his chest covered, his deltoids bare (see meshBody.ts, armOf).
-const armholesOf = (body: Body, real: boolean) => ({
+export const armholesOf = (body: Body, real: boolean) => ({
 	strap: body.shoulderW * (real ? 0.69 : 0.62),
 	side: body.shoulderW * (real ? 1.14 : 1.32),
 	top: shouldersOf(body),
@@ -473,15 +478,16 @@ const sheetCanvas = (w: number, h: number) => {
 	return makeCanvas(w, h);
 };
 
-// A lettered picture's lettering (the part of it under the swatches), as a
+// A lettered picture's lettering (the part of it from its digits down), as a
 // picture to set characters from.
+const GLYPHS_FROM = ART_DIGITS.y - 2;
 const glyphPictures = new WeakMap<KitArt, PicCanvas | null>();
 const glyphPicture = (art: KitArt): PicCanvas | undefined => {
 	let cv = glyphPictures.get(art);
 	if (cv === undefined) {
 		cv = null;
 		const W = ART_W * art.scale;
-		const top = ART_H * art.scale;
+		const top = GLYPHS_FROM * art.scale;
 		const h = art.data.length / 4 / W - top;
 		if (h > 0 && typeof ImageData !== "undefined") {
 			const made = sheetCanvas(W, h);
@@ -501,9 +507,11 @@ const glyphPicture = (art: KitArt): PicCanvas | undefined => {
 const CAP = 0.72;
 const ARCH = 0.12;
 // The scoop of his jersey's neck behind him, under the tops of his
-// shoulders, and the width of its trim (see Cut), in heights; and how far
-// clear of that trim the lettering on his back stays.
-const BACK_NECK = { real: 0.036, plain: 0.03 } as const;
+// shoulders, in heights. A man made from the mesh: his collar goes all but
+// straight across the foot of his neck, as cloth (see tools/court3d-body/
+// nape.py) - painted no lower than it is cut, so it is trimmed along its own
+// edge, whatever his team's picture has there.
+const BACK_NECK = { real: 0.01, plain: 0.03 } as const;
 // The game's V (see Cut): this wide either side of the middle, times his
 // shoulders' width, this deep, times his height.
 const NECK_V = { real: 0.515, plain: 0.42, depth: 0.068 } as const;
@@ -534,7 +542,7 @@ const neckCutOf = (
 			neckRound: neck.round,
 			neckPoint: H * neck.point,
 			neckPointIn: neckIn * Math.max(0.01, neck.pointIn),
-			backAt: H * neck.back,
+			backAt: H * Math.min(neck.back, BACK_NECK.real),
 			neckTrim: neck.trim,
 		};
 	}
@@ -548,6 +556,16 @@ const neckCutOf = (
 		backAt: H * (look.real ? BACK_NECK.real : BACK_NECK.plain),
 	};
 };
+// WHICH OPENING OF HIS JERSEY HE SHOWS THROUGH: out from the middle of its
+// strap (so far out from the middle of him, of its outer edge - see Cut), an
+// armhole; in from it, its neck. Told by where on him it is, not by which
+// edge it is further past: at the foot of his neck one of those is only a
+// guess, and wrong it painted his sleeve's color up his neck (a green
+// sleeve, green specks: Alex, 2026-12-23). His strap where the cloth's is
+// (tools/court3d-body), whose neck is no wider than any team's: 0.455 to
+// 0.70 of his shoulders' width out, a real team's neck to 0.564 at most.
+// (Also in sculptGl.ts torsoAt.)
+export const STRAP_MIDDLE = 0.84;
 // How far below the tops of his shoulders his jersey's neck is cut, `aS`
 // from the middle (in front, a scoop as round as neckRound with a point
 // down its middle; behind, a shallow round one), and how far out from the
@@ -664,6 +682,11 @@ export const nearNeck = (
 ) => dNeck * trimArm <= dArm * trimNeck;
 export const TRIM = 0.0085;
 const UNDER_TRIM = 0.008;
+// How far under the tops of his shoulders the trim round the back of his neck
+// comes down (feet), it `trimWidth` times the usual.
+export const collarDown = (body: Body, real: boolean, trimWidth = 1) =>
+	neckHeight(body) * (real ? BACK_NECK.real : BACK_NECK.plain) +
+	body.H * TRIM * trimWidth;
 // The circle a real jersey's name is set round, over the number (see
 // backName): its radius, in the number's heights, at the arch most teams'
 // pictures have (a smaller arch, a bigger circle); the least it may be, in
@@ -683,6 +706,9 @@ const NAME_TURN = 1.85;
 // stands tall this many times, on average (the game's own type narrowed to
 // it).
 const NAME_ROOMS = [0.22, 0.3, 0.4, 0.47, 0.54, 0.61];
+// How far over where his jersey goes into his shorts his number's foot stays
+// (heights).
+const NUMBER_CLEAR = 0.007;
 const NAME_SMALLER = [1, 0.93, 0.86];
 // How narrowed a name's letters may be (see backName) to keep the number
 // close under it, as a real one's is: a little narrower, the number no
@@ -881,7 +907,12 @@ const letterSheet = (
 	const art = warmup ? undefined : look.kitArt;
 	const fit = art?.fit ?? COURT_FIT;
 	const glyphs = art?.glyphs;
-	const glyphPic = glyphs && art ? glyphPicture(art) : undefined;
+	// (His back number may be made otherwise than his chest's: see kitArt.ts
+	// ART_BACK_DIGITS.)
+	const backGlyphs = art?.backGlyphs ?? glyphs;
+	const glyphPic =
+		art && (glyphs || backGlyphs) ? glyphPicture(art) : undefined;
+	const nameGap = fit.nameGap ?? LETTER_GAP;
 	g.imageSmoothingEnabled = true;
 	g.imageSmoothingQuality = "high";
 	// The highest the lettering on his back reaches, a row of the sheet:
@@ -889,8 +920,8 @@ const letterSheet = (
 	const backTop =
 		(u0 -
 			shouldersOf(body) +
-			neckHeight(body) * (look.real ? BACK_NECK.real : BACK_NECK.plain) +
-			body.H * (TRIM * fit.trimWidth + UNDER_TRIM)) *
+			collarDown(body, look.real === true, fit.trimWidth) +
+			body.H * UNDER_TRIM) *
 		ppf;
 	// A line kept under the row `highest` (where it is given): its ends'
 	// middles at row `cy`, its middle risen `A` over them by its arch, its
@@ -909,12 +940,14 @@ const letterSheet = (
 		size: number,
 		maxW: number,
 		arch: number,
-		highest?: number,
+		highest: number | undefined,
+		type: Glyphs | undefined,
+		spaced: number,
 	): LineBox | undefined => {
-		if (!glyphs || !glyphPic) {
+		if (!type || !glyphPic) {
 			return undefined;
 		}
-		const top = ART_H * art!.scale;
+		const top = GLYPHS_FROM * art!.scale;
 		const boxes: (readonly [number, number, number, number] | undefined)[] = [];
 		let rowH = 0;
 		for (const ch of str.normalize("NFD").replaceAll(/[\u0300-\u036F]/g, "")) {
@@ -922,7 +955,7 @@ const letterSheet = (
 				boxes.push(undefined);
 				continue;
 			}
-			const b = glyphs[ch];
+			const b = type[ch];
 			if (!b) {
 				return undefined;
 			}
@@ -933,7 +966,7 @@ const letterSheet = (
 			return undefined;
 		}
 		const k = (size * ppf * CAP) / rowH;
-		const gap = rowH * 0.06;
+		const gap = rowH * spaced;
 		const space = rowH * 0.4;
 		let total = -gap;
 		for (const b of boxes) {
@@ -991,14 +1024,20 @@ const letterSheet = (
 		color = kit.number,
 		arch = 0,
 		highest?: number,
-		tall = false,
+		// (Tall: in a jersey's tall letters - see backName; in which of the
+		// team's own type, and how far apart.)
+		{
+			tall = false,
+			type = glyphs,
+			spaced = LETTER_GAP,
+		}: { tall?: boolean; type?: Glyphs; spaced?: number } = {},
 	): LineBox | undefined => {
-		// (Its box. Tall: in a jersey's tall letters - see backName.)
+		// (Its box.)
 		if (!str) {
 			return undefined;
 		}
 		const cy = (u0 - u) * ppf;
-		const set = setLine(str, x, cy, size, maxW, arch, highest);
+		const set = setLine(str, x, cy, size, maxW, arch, highest, type, spaced);
 		if (set !== undefined) {
 			return set;
 		}
@@ -1096,7 +1135,7 @@ const letterSheet = (
 		const rowH = Math.max(0, ...(boxes ?? []).map((b) => (b ? b[3] : 0)));
 		if (boxes && boxes.length > 0 && rowH > 0) {
 			// (In the team's own lettering.)
-			const top = ART_H * art!.scale;
+			const top = GLYPHS_FROM * art!.scale;
 			const k = (size * ppf * CAP) / rowH;
 			cap = rowH * k;
 			for (const b of boxes) {
@@ -1119,9 +1158,9 @@ const letterSheet = (
 							),
 					});
 				}
-				length += bw + rowH * 0.06 * k;
+				length += bw + rowH * nameGap * k;
 			}
-			length -= rowH * 0.06 * k;
+			length -= rowH * nameGap * k;
 		} else {
 			const px = size * ppf;
 			g.font = `bold ${px}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`;
@@ -1400,7 +1439,7 @@ const letterSheet = (
 		let free = true;
 		if (!art) {
 			over = T * L.wordmark.u - (printed * L.wordmark.size * CAP) / 2;
-		} else if (Math.abs(fit.numberAcross) >= 0.2) {
+		} else if (Math.abs(fit.numberAcross) >= 0.1) {
 			free = false;
 		} else {
 			const painted = paintedRows(ART_PANELS.front);
@@ -1565,12 +1604,23 @@ const letterSheet = (
 		// its size and never narrowed; in the game's own type, drawn 0.92 as
 		// wide as maxW is measured in.)
 		const typed =
-			glyphs !== undefined &&
+			backGlyphs !== undefined &&
 			glyphPic !== undefined &&
-			[...look.jerseyNumber].every((ch) => glyphs[ch] !== undefined);
+			[...look.jerseyNumber].every((ch) => backGlyphs[ch] !== undefined);
 		const most = aS * NUMBER_WIDEST;
 		const smaller = (str: string) => {
-			const wide = text(str, -w, numberU, numberSize, false, aS * 100);
+			const wide = text(
+				str,
+				-w,
+				numberU,
+				numberSize,
+				false,
+				aS * 100,
+				undefined,
+				0,
+				undefined,
+				{ type: backGlyphs },
+			);
 			const across = wide ? (2 * wide.half) / ppf : 0;
 			return across > most ? (most / across) ** NUMBER_GIVE : 1;
 		};
@@ -1632,6 +1682,7 @@ const letterSheet = (
 			warmup ? kit.chest : kit.number,
 			0,
 			backTop,
+			{ type: backGlyphs },
 		);
 	// (None, on a jersey that has no names - see KitFit.noName.)
 	const lastName = fit.noName ? "" : look.lastName.toUpperCase();
@@ -1643,10 +1694,15 @@ const letterSheet = (
 		// smaller than names were before they grew - see ON_BACK); and only
 		// then narrowed (see backName).
 		let best: { u: number; top: number; k: number; s: number } | undefined;
+		const numberLow = tuckOf(body) + body.H * NUMBER_CLEAR;
 		search: for (const k of NAME_SMALLER) {
 			for (const room of NAME_ROOMS) {
 				const top = nameAt(highest, nameCap * k);
 				const u = u0 - (top + numberH * (room + 0.5)) / ppf;
+				// (Never so far under it that it is down in his shorts.)
+				if (best && u - numberH / ppf / 2 < numberLow) {
+					break;
+				}
 				const box = numberAt(u, -w);
 				const s =
 					backName(
@@ -1706,7 +1762,7 @@ const letterSheet = (
 				nameColor,
 				fit.nameArch,
 				backTop,
-				true,
+				{ tall: true, spaced: nameGap },
 			);
 		}
 	}
@@ -2293,12 +2349,12 @@ export const turnShare = (t: number): number => {
 export const TURN_STEPS = 16;
 // (Each column: where his hips and a step along f, s or u go, less his
 // hips - in UNTWIST, nothing made on the way.)
-const UNTWIST = new Float64Array(6);
+const UNTWIST = newTurn();
 const UNTWISTED = v3(0, 0, 0);
 export const untwistTable = (q: Pose, pel: V3): Float64Array => {
 	const out = new Float64Array((TURN_STEPS + 1) * 9);
 	for (let i = 0; i <= TURN_STEPS; i++) {
-		const turns = turnSums(q, turnShare(i / TURN_STEPS), true, UNTWIST);
+		const turns = turnSums(q, 0, turnShare(i / TURN_STEPS), true, UNTWIST);
 		for (let c = 0; c < 3; c++) {
 			const pf = pel.f + (c === 0 ? 1 : 0);
 			const ps = pel.s + (c === 1 ? 1 : 0);
@@ -2552,20 +2608,20 @@ export const massesFor = (
 // and forward of it - and `up`, a point on his torso, t up the spine, s to
 // his left, f forward, turned on his hips as far up him as it is (see
 // turnUpper).
-const UP_TURN = new Float64Array(6);
+const UP_TURN = newTurn();
 export const torsoOf = (body: Body, q: Pose, pel: V3) => {
 	const T = body.torso;
 	const lean = (q.lean * Math.PI) / 180;
 	const spine = v3(Math.sin(lean), 0, Math.cos(lean));
 	const fwdT = v3(spine.u, 0, -spine.f);
-	const turned = q.twist !== 0 || q.tilt !== 0;
+	const turned = isTurned(q);
 	const laid = isLaid(q);
 	const [sF, sU] = [spine.f * T, spine.u * T];
 	const [fF, fU] = [fwdT.f, fwdT.u];
 	const up = (t: number, s: number, f = 0): V3 => {
 		const p = v3(pel.f + sF * t + fF * f, s, pel.u + sU * t + fU * f);
 		// (Turned where it is: it is his alone.)
-		if (turned && turnSums(q, turnShare(t), false, UP_TURN)) {
+		if (turned && turnSums(q, T * t, turnShare(t), false, UP_TURN)) {
 			turnInto(pel, UP_TURN, false, p.f, p.s, p.u, p);
 		}
 		return laid ? laidInto(q, pel, p) : p;
@@ -5529,9 +5585,15 @@ export const sculpt = (
 				ink.cloth = false;
 				// (A sleeve on his arm is worn up under his jersey: what shows
 				// of his shoulder in its armhole, down to his armpit, is the
-				// sleeve - no sliver of him between the two.)
+				// sleeve - no sliver of him between the two; see
+				// STRAP_MIDDLE.)
 				const upper = pal.upper[S > 0 ? 1 : 0]!;
-				if (!outfit && upper !== pal.skin && dArm <= dNeck && U >= cut.pit) {
+				if (
+					!outfit &&
+					upper !== pal.skin &&
+					aS > cut.strap * STRAP_MIDDLE &&
+					U >= cut.pit
+				) {
 					c = upper;
 					ink.cloth = true;
 				}

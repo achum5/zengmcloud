@@ -128,6 +128,41 @@ test("running, his arms and legs swing against each other, further the faster he
 	expect(run.arm).toBeGreaterThan(30);
 });
 
+// (Film: the line across his hips some 5 degrees either way at a run, the hip
+// of the foot he pushes off up and the other let down with the leg it reaches
+// with; his chest some 3 either way, over the foot he is on, not after it.)
+test("running, his hips tip with every step and his chest keeps over the foot he is on", () => {
+	for (const f of [11, 15]) {
+		let hipR = 0;
+		let hipL = 0;
+		let overR = 0;
+		let overL = 0;
+		const tip: number[] = [];
+		const N = 40;
+		for (let i = 0; i < N; i++) {
+			const u = i / N;
+			const q = goingSo(f, 0, u);
+			tip.push(says(q, "hipTilt"));
+			// (His right foot down from 0, his left from half way round.)
+			if (u >= 0.25 && u < 0.45) {
+				hipR += says(q, "hipTilt");
+			} else if (u >= 0.75 && u < 0.95) {
+				hipL += says(q, "hipTilt");
+			}
+			if (u >= 0.1 && u < 0.35) {
+				overR += says(q, "tilt");
+			} else if (u >= 0.6 && u < 0.85) {
+				overL += says(q, "tilt");
+			}
+		}
+		const swing = (Math.max(...tip) - Math.min(...tip)) / 2;
+		expect(swing, `${f}: how far his hips tip`).toBeGreaterThan(2);
+		expect(swing, `${f}: how far his hips tip`).toBeLessThan(11);
+		expect(hipR, `${f}: the hip he pushes off is up`).toBeGreaterThan(hipL);
+		expect(overL, `${f}: over the foot he is on`).toBeGreaterThan(overR);
+	}
+});
+
 test("nothing he does jumps from one moment to the next", () => {
 	for (const [f, s] of WAYS) {
 		let was = goingSo(f, s, 0);
