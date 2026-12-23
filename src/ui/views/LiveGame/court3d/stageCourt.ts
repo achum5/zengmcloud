@@ -41,7 +41,14 @@ import {
 	withStarts,
 } from "./starts.ts";
 import { runsPacked } from "./runs.ts";
-import { buildWaits, holdSize, sizeCarried, sizedAs, sizeOf } from "./held.ts";
+import {
+	buildWaits,
+	holdSize,
+	sizeCarried,
+	sizedAs,
+	sizeOf,
+	workersUpAs,
+} from "./held.ts";
 import {
 	allSaved,
 	notSaved,
