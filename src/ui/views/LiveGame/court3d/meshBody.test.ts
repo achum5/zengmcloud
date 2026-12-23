@@ -22,7 +22,6 @@ import {
 	skinned,
 	STREET_WEAR,
 	streetIn,
-	TEE_WEAR,
 	UNDER_IN,
 	WEAR,
 	WEARS,
@@ -51,6 +50,7 @@ import {
 	type V3,
 } from "./poses.ts";
 import { build } from "./sculpt.ts";
+import { restOf as pointsAtRest } from "./gpu/men.ts";
 
 // (Which of his points faces of these kinds have.)
 const pointsOf = (kinds: RegExp): Set<number> => {
@@ -452,10 +452,9 @@ describe("mesh bodies", () => {
 		expect(widest).toBeGreaterThan(0.1);
 	});
 
-	// A T-shirt under his jersey (clothes.py tee, garments.py): its own
-	// points last of his uniform's, drawn only on him in it with one - and
-	// his skin under it then not; his sleeves carried by his upper arms.
-	test("a T-shirt under his jersey: worn only with it, over his skin", () => {
+	// A loose T-shirt baked under his jersey (clothes.py tee, garments.py): its
+	// own points last of his uniform's, and nobody in it (see WEAR).
+	test("the T-shirt baked under his jersey: in nothing he is drawn in, his skin under it in all", () => {
 		const m = meshData()!;
 		expect(m.teeFrom).toBeGreaterThan(m.nBare);
 		expect(m.teeFrom).toBeLessThan(m.staffFrom);
@@ -466,45 +465,55 @@ describe("mesh bodies", () => {
 			}
 			return set;
 		};
-		const tee = facesIn(m, TEE_WEAR);
-		expect(tee).toBe(m.tee);
-		const inTee = faces(tee);
 		const inUniform = faces(m.uniform);
 		const bare = faces(m);
-		let own = 0;
-		let under = 0;
 		for (let t = 0; t < m.wear.length; t++) {
 			const key = [...m.all.tris.subarray(t * 3, t * 3 + 3)].join(",");
 			const w = m.wear[t]!;
 			if (w === WEAR.tee) {
-				own += 1;
-				expect(inTee.has(key)).toBe(true);
 				expect(inUniform.has(key) || bare.has(key)).toBe(false);
 				for (let j = 0; j < 3; j++) {
-					const i = m.all.tris[t * 3 + j]!;
-					expect(i).toBeGreaterThanOrEqual(m.teeFrom);
-					expect(garbOf(m, i)).toBe(GARB.tee);
+					expect(m.all.tris[t * 3 + j]!).toBeGreaterThanOrEqual(m.teeFrom);
 				}
 			} else if (w === WEAR.untee) {
-				under += 1;
-				expect(inTee.has(key)).toBe(false);
 				expect(inUniform.has(key) && bare.has(key)).toBe(true);
-			} else if (w === WEAR.uniform) {
-				expect(inTee.has(key)).toBe(true);
 			}
 		}
-		expect(own).toBeGreaterThan(1000);
-		expect(under).toBeGreaterThan(300);
-		// (Its sleeves: on his upper arms, held by them.)
-		let sleeve = 0;
-		for (let i = m.teeFrom; i < m.staffFrom; i++) {
-			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
-				if (/^upper/.test(MESH_BONES[m.bone[j]!]!) && m.weight[j]! > 0.5) {
-					sleeve += 1;
+	});
+
+	// His leg on down into his shoes, all round (ankle.py): no tear in his
+	// sock over the lowest of them.
+	test("his shins open only inside his shoes", () => {
+		const m = meshData()!;
+		const rest = pointsAtRest(m);
+		for (const side of ["R", "L"] as const) {
+			const shin = MESH_KINDS.indexOf(`shin${side}`);
+			const edges = new Map<string, number>();
+			for (let t = 0; t < m.uniform.kind.length; t++) {
+				if (m.uniform.kind[t] === shin) {
+					const [a, b, c] = m.uniform.tris.subarray(t * 3, t * 3 + 3);
+					for (const [p, q] of [
+						[a!, b!],
+						[b!, c!],
+						[c!, a!],
+					] as const) {
+						const key = p < q ? `${p},${q}` : `${q},${p}`;
+						edges.set(key, (edges.get(key) ?? 0) + 1);
+					}
 				}
 			}
+			let low = 0;
+			for (const [key, n] of edges) {
+				for (const i of n === 1 ? key.split(",").map(Number) : []) {
+					const up = rest[i * 3 + 2]!;
+					if (up < 0.12) {
+						low += 1;
+						expect(up).toBeLessThan(0.032);
+					}
+				}
+			}
+			expect(low).toBeGreaterThan(8);
 		}
-		expect(sleeve).toBeGreaterThan(100);
 	});
 
 	// (See meshBody.ts UNDER_IN, garments.py cover.)

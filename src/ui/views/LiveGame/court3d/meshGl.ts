@@ -4,13 +4,10 @@ import type { FaceTex } from "./faces.ts";
 import { type Look, underJaw } from "./figure.ts";
 import {
 	GARB,
-	inKitWear,
 	inOwnCloth,
 	inStaffWear,
 	inStreetWear,
 	streetIn,
-	TEE_HEM,
-	TEE_WEAR,
 	MESH_KINDS,
 	MESH_LIGHTS,
 	MESH_SS,
@@ -563,17 +560,6 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 		handPaint(face, SIDE[k]);
 	}
 	shoePart = -1;
-	if (garb == ${GARB.tee}) {
-		// A T-shirt under his jersey: its own color, its collar's rib and
-		// its sleeves' hems a band a shade darker - stitched along its
-		// inner edge.
-		cloth = true;
-		ink = rgbOf(uP[MORE].w - 1.0);
-		float e = garbEdge * 0.001;
-		tone = e < ${f1(TEE_HEM.width)}
-			? -${f1(TEE_HEM.tone)}
-			: e < ${f1(TEE_HEM.width + TEE_HEM.line)} ? -${f1(TEE_HEM.tone * 2.4)} : 0.0;
-	}
 	garb = -1;
 	if (uHair.w > 0.5 && (k == ${HEAD_K} || k == ${NECK_K})) {
 		faceOn(face);
@@ -778,9 +764,7 @@ void main() {
 			? uP[C_SHORTS].rgb
 			: g == ${GARB.thigh}
 				? uP[C_SKIN].rgb
-				: g == ${GARB.tee}
-					? rgbOf(uP[MORE].w - 1.0)
-					: g == ${STAFF_GARB.collar} ? uP[C_SHIRT].rgb : uP[C_JERSEY].rgb) * ${f1(INSIDE)};
+				: g == ${STAFF_GARB.collar} ? uP[C_SHIRT].rgb : uP[C_JERSEY].rgb) * ${f1(INSIDE)};
 	}
 	oMesh = vec4(clamp(col / 255.0, 0.0, 1.0), float(cov) / ${f1(MESH_SS * MESH_SS)});
 	oZ = uvec4(floatBitsToUint(uZ.x + near * uZ.y), uint(group + 0.5), 0u, 0u);
@@ -1164,7 +1148,7 @@ export const meshDraw = (
 	// (Or an official's or a coach's clothes made as cloth, or a player's
 	// street clothes: see wearOf.)
 	const outfit = cloth ? wearOf(look) : 0;
-	const wear = inKitWear(outfit) ? WEAR.uniform : WEAR.bare;
+	const wear = outfit === 1 ? WEAR.uniform : WEAR.bare;
 	// (His shorts as long as his season's: see hemOf - in clothes of his own
 	// made as cloth, as they were made on him.)
 	const hem = inOwnCloth(outfit) ? HEM_TODAY : hemOf(look);
@@ -1184,16 +1168,14 @@ export const meshDraw = (
 		outfit,
 	});
 	// His points, as numbers; how near and far he is, and his box. (As many
-	// as meshPoints made: in uniform without a T-shirt, none of its.)
+	// as meshPoints made.)
 	const n = inStreetWear(outfit)
 		? (streetIn(me, outfit)?.upTo ?? me.nBare)
 		: inStaffWear(outfit)
 			? me.streetFrom
-			: outfit === TEE_WEAR
-				? me.staffFrom
-				: inKitWear(outfit)
-					? me.teeFrom
-					: me.nBare;
+			: outfit === 1
+				? me.teeFrom
+				: me.nBare;
 	if (up.length < ROW * m.rows * 4) {
 		up = new Float32Array(ROW * m.rows * 4);
 	}
@@ -1362,7 +1344,7 @@ export const meshDraw = (
 			? staffOpt(look)
 			: inStreetWear(outfit)
 				? streetOpt(look)
-				: inKitWear(outfit)
+				: outfit === 1
 					? KIT_CLOTH_OPT
 					: face.opt,
 	);

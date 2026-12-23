@@ -1,7 +1,7 @@
 // Made by tools/court3d-body/lods.ts (see ../streetLods.ts). Do not edit: make
 // them again (see there).
 export const LODS = {
-	wear: 6,
+	wear: 5,
 	key: "36376-14142-5f35f9b73caa133e",
 	counts: [6000, 2400, 1100, 549, 350, 250, 152],
 	wide: false,

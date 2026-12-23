@@ -28,7 +28,6 @@ import {
 	facesIn,
 	GARB,
 	garbOf,
-	inKitWear,
 	inOwnCloth,
 	inStaffWear,
 	inStreetWear,
@@ -50,7 +49,6 @@ import {
 	SHOE_PANEL,
 	SHOE_PART,
 	shoeShapeOf,
-	TEE_WEAR,
 	THIGH_OUT,
 	TORSO_REST,
 	unpack,
@@ -822,10 +820,9 @@ ${out(old || shine, "	vUp = p.z;\n")}	// (His creases' shade whatever he is draw
 	// only himself - not his reflection.)
 	vec4 lit = own(4);
 	vec4 more = own(3);
-	// (In his uniform, its own - a T-shirt under it or not; in anything
-	// else, out of it - an official's or a coach's clothes made as cloth
+	// (In his uniform, its own; in anything else, out of it - an official's or a coach's clothes made as cloth
 	// their own either way: see meshBody.ts loadMesh.)
-	float crease = abs(lit.w - 1.0) < 0.5 || abs(lit.w - ${TEE_WEAR}.0) < 0.5
+	float crease = abs(lit.w - 1.0) < 0.5
 		? aShade.y / 255.0
 		: aShade.x / 255.0;
 	// (His legs under shorts that move: shaded as they are bare, not where the
@@ -938,7 +935,7 @@ ${out(modes, "	if (uMode <= 1) {\n")}	if (int(aMisc.x + 0.5) == ${NECK_K}) {
 	// (Under his own clothes, too: his side in a T-shirt, his arm up.)
 	if (face.z > 0.0 && int(aMisc.x + 0.5) == ${TORSO_K} &&
 		(face.y > 0.5 || face.x < ${GARB.jersey}.0) &&
-		(abs(wears - 1.0) < 0.5 || wears > ${TEE_WEAR - 0.5})) {
+		(abs(wears - 1.0) < 0.5 || wears > ${STREET_WEAR - 0.5})) {
 		// (All of it at his waist, where his jersey goes in his shorts.)
 		under = max(under, loose * max(
 			smoothstep(0.0, ${CLOTH_UNDER.in} * 100.0, face.z),
@@ -947,7 +944,7 @@ ${out(modes, "	if (uMode <= 1) {\n")}	if (int(aMisc.x + 0.5) == ${NECK_K}) {
 	if (wears > 1.5 && (face.y > 0.5 || face.x < ${GARB.jersey}.0) &&
 		(${SLEEVE_KINDS.map((k) => `int(aMisc.x + 0.5) == ${k}`).join(" || ")})) {
 		// (His shoulders and his arms down the sleeves of whatever else he
-		// wears, or of a T-shirt under his jersey.)
+		// wears.)
 		under = max(under, mix(${CLOTH_UNDER.trunk}, loose,
 			1.0 - smoothstep(${CLOTH_UNDER.arm[0]} * H, ${CLOTH_UNDER.arm[1]} * H, abs(y.y))));
 	}
@@ -1069,9 +1066,7 @@ vec3 insideOf(int g) {
 		? uP[C_SHORTS].rgb
 		: g == ${GARB.thigh}
 			? uP[C_SKIN].rgb
-			: g == ${GARB.tee}
-				? rgbOf(uP[MORE].w - 1.0)
-				: g == ${STAFF_GARB.collar} ? uP[C_SHIRT].rgb : uP[C_JERSEY].rgb;
+			: g == ${STAFF_GARB.collar} ? uP[C_SHIRT].rgb : uP[C_JERSEY].rgb;
 }
 void main() {
 	// (How wide a pixel is on him, for his team's picture: see sculptGl.ts
@@ -1958,19 +1953,17 @@ const ownLods = (m: Mesh, w: number) =>
 	!(
 		(w === 1 && !CLOTH_ON) ||
 		(inStaffWear(w) && !m.staff?.[w - 2]) ||
-		(w === TEE_WEAR && (!m.tee || !CLOTH_ON)) ||
 		(w >= OVER_KIT_WEAR && (!m.street || !CLOTH_ON))
 	);
 // (Those kept: every outfit worn in a game's every frame - his uniform, out
-// of it, an official's, a coach's, the T-shirt under his jersey - and the
-// top worn over his uniform on the bench, half the men in sight in a
+// of it, an official's, a coach's - and the top worn over his uniform on the bench, half the men in sight in a
 // broadcast's frame. Made in the game, those were his finest body, 16,000
 // faces, till they were made a few ms a frame: a dozen seconds of every
 // phone's game, the bench drawn as many faces as all the men on the floor
 // (a game at a phone's size in the cloud, 2026-12-21). A player's street
 // clothes, each top with each bottom, worn by few and seldom: made there.)
 const KEPT_WEARS = [
-	...Array.from({ length: TEE_WEAR + 1 }, (_, w) => w),
+	...Array.from({ length: STREET_WEAR }, (_, w) => w),
 	...Array.from({ length: WEARS - OVER_KIT_WEAR }, (_, k) => OVER_KIT_WEAR + k),
 ];
 // HIS COARSER BODIES AS THIS CODE MAKES THEM, whatever was kept (see
@@ -2284,13 +2277,11 @@ function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
 	const later: [number, Coarser[]][] = [];
 	// (And each outfit of an official's or a coach's made as cloth: see
 	// meshBody.ts wearOf.)
-	// (And his uniform with a T-shirt under it, after those - see
-	// meshBody.ts TEE_WEAR: none made for a body baked without it, nor
-	// those outfits for one baked without theirs.)
-	for (let w = 0; w <= TEE_WEAR; w++) {
+	// (None made for a body baked without them.)
+	for (let w = 0; w < STREET_WEAR; w++) {
 		if (!ownLods(m, w)) {
 			// (Nobody in it: see meshBody.ts inUniform, wearOf.)
-			wears.push(wears[w === TEE_WEAR ? 1 : 0]!);
+			wears.push(wears[0]!);
 			continue;
 		}
 		const lods: Faces[] = [];
@@ -3320,7 +3311,7 @@ export const readyMan = (
 	}
 	const fit = meshData()?.cloth;
 	r.cloth =
-		fit && (r.wear === 1 || r.wear === TEE_WEAR)
+		fit && r.wear === 1
 			? clothOn(
 					fit,
 					rig.posed,
@@ -3847,7 +3838,7 @@ const ownPut = (g: MenGl, k: number, man: ManReady) => {
 			? staffOpt(look)
 			: inStreetWear(man.wear)
 				? streetOpt(look)
-				: inKitWear(man.wear)
+				: man.wear === 1
 					? KIT_CLOTH_OPT
 					: face.opt,
 	);
