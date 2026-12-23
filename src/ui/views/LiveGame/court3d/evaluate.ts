@@ -13400,41 +13400,64 @@ const BESIDE_SURE = 800;
 // (Two men come at each other no quicker than about this, feet a second: one
 // so far off is not looked for again till he could be here.)
 const BESIDE_QUICK = 30;
+type Beside = {
+	men: Track[];
+	// (Each of them in turn, nowhere near as last looked for: from when, till
+	// when.)
+	far: number[];
+	// (And all of them.)
+	from: number;
+	till: number;
+};
+const besideOf = (tl: CourtTimeline, tr: Track): Beside => ({
+	men: [...tl.tracks.values()].filter((o) => o.pid >= 0 && o.pid < tr.pid),
+	far: [],
+	from: 0,
+	till: 0,
+});
 const legsBeside = (
 	tl: CourtTimeline,
-	tr: Track,
+	by: Beside,
 	t: number,
 	x: number,
 	y: number,
 	out: Float64Array,
-	// (Each man in turn, far off as last looked for: from when, till when - see
-	// BESIDE_QUICK.)
-	far: number[],
 ): number => {
+	if (t >= by.from && t < by.till) {
+		return 0;
+	}
+	const { men, far } = by;
 	let legs = 0;
-	let i = -2;
-	for (const o of tl.tracks.values()) {
-		i += 2;
-		if (
-			o.pid < 0 ||
-			o.pid >= tr.pid ||
-			(t >= far[i]! && t < far[i + 1]!) ||
-			(legs + 2) * LEG_KEPT > out.length
-		) {
+	let till = Infinity;
+	for (let i = 0; i < men.length; i++) {
+		if (t >= far[2 * i]! && t < far[2 * i + 1]!) {
+			till = Math.min(till, far[2 * i + 1]!);
 			continue;
 		}
-		whereAt(o, t);
-		const ox = wX;
-		const oy = wY;
-		const d = Math.hypot(ox - x, oy - y);
-		if (d > BESIDE_NEAR) {
-			far[i] = t;
-			far[i + 1] = t + ((d - BESIDE_NEAR) * 1000) / BESIDE_QUICK;
-			continue;
-		}
+		const o = men[i]!;
 		const plan = footPlanOf(tl, o);
 		const k = plan ? lastT0(plan.spans, t) : -1;
+		let clear = 0;
+		let ox = 0;
+		let oy = 0;
 		if (!plan || k < 0 || t > plan.spans[k]!.t1) {
+			// (Not on steps of his own till then.)
+			clear = plan?.spans[k + 1]?.t0 ?? Infinity;
+		} else {
+			whereAt(o, t);
+			ox = wX;
+			oy = wY;
+			const d = Math.hypot(ox - x, oy - y);
+			clear =
+				d > BESIDE_NEAR ? t + ((d - BESIDE_NEAR) * 1000) / BESIDE_QUICK : t;
+		}
+		till = Math.min(till, clear);
+		if (clear > t) {
+			far[2 * i] = t;
+			far[2 * i + 1] = clear;
+			continue;
+		}
+		if (!plan || (legs + 2) * LEG_KEPT > out.length) {
 			continue;
 		}
 		// (Begun after this, just cut to: none of his known.)
@@ -13502,6 +13525,8 @@ const legsBeside = (
 		}
 		legs = legsOn(out, legs, height, ox, oy);
 	}
+	by.from = t;
+	by.till = till;
 	return legs;
 };
 // (His two legs, him `height` ft with his hips over (x, y), onto their feet -
@@ -13591,7 +13616,7 @@ const stepsIn = (
 		const from = cutTo && t - t0 > FOOT_CUT ? t - FOOT_BACK : t0;
 		const moveAt = (at: number) => runMove(tr, Math.max(0, runBefore(tr, at)));
 		const legs = stepInchesOf(own.inches);
-		const far: number[] = [];
+		const by = besideOf(tl, tr);
 		planner = footPlanner({
 			from,
 			to,
@@ -13620,7 +13645,7 @@ const stepsIn = (
 			braces: bracesIn(tl, tr, from, to),
 			cadence: (mode, v) => stepsPerSecond(stepKindOf(mode), v, legs, own.sig),
 			height: legs / 12,
-			beside: (at, x, y, out) => legsBeside(tl, tr, at, x, y, out, far),
+			beside: (at, x, y, out) => legsBeside(tl, by, at, x, y, out),
 		});
 		plan.plans[k] = planner;
 		plan.from[k] = from;
