@@ -44,6 +44,16 @@ import {
 	stillOn,
 } from "./closeRuns.ts";
 import {
+	goShotRun,
+	onShotRun,
+	SHOT_RUN_BAND,
+	SHOT_RUN_ON,
+	SHOT_RUN_OUT,
+	SHOT_RUN_PUT,
+	SHOT_RUN_W,
+	type ShotRun,
+} from "./shotRuns.ts";
+import {
 	CUT_BAND,
 	CUT_EACH,
 	CUT_FROM,
@@ -2662,6 +2672,8 @@ export const playLearned = (
 	// (The man on a run out at the shooter as it leaves, and the run:
 	// closeRuns.ts.)
 	out?: { m: number; run: number };
+	// (The way to his shot the shooter is on as it leaves: shotRuns.ts.)
+	hisRun?: number;
 } => {
 	const cfg = N.settings;
 	const AHEAD = cfg.ahead;
@@ -2677,6 +2689,9 @@ export const playLearned = (
 	// it is picked by: a stream of its own.)
 	const runRng = rngOf((seed ^ 0x2c1b3c6d) >>> 0);
 	let runOn: CloseRun | undefined;
+	// (And the shooter's, to his shot: shotRuns.ts.)
+	const shotRng = rngOf((seed ^ 0x6a09e667) >>> 0);
+	let shotRun: ShotRun | undefined;
 	// (And each man's draw on the line to the rim: onBall.ts LINE_TAB.)
 	const lineU = Array.from({ length: 10 }, () => hustleRng.normal());
 	// (Each mate's own draw for his room from the man with it: its own
@@ -10099,6 +10114,52 @@ export const playLearned = (
 					}
 				}
 			});
+			// HIS WAY TO HIS SHOT (shotRuns.ts): a jump shooter, his shot no more
+			// than 2.4 s off and nothing else to do first with the ball or for
+			// it, goes the way one of theirs went - catching it on the way, or
+			// off his dribble - and where he is due and when is in that.
+			let onShot = false;
+			apart(() => {
+				const mine = !flight && holder === i && (!plan || plan.j === i);
+				const comes =
+					!mine && plan !== undefined && plan.j === i && !plan.early;
+				if (
+					i !== shooter ||
+					!jumper ||
+					rSpot < SHOT_RUN_OUT ||
+					usOn ||
+					toRel < 1 ||
+					toRel > SHOT_RUN_ON ||
+					!(mine || comes)
+				) {
+					return;
+				}
+				const land = mine ? caughtAt : plan!.c;
+				const run = goShotRun(
+					shotRun,
+					t,
+					AHEAD,
+					rel,
+					shotFrame({ x: spot[0], y: spot[1] }, THE_RIM, MID_FLOOR),
+					{ x: x0, y: y0 },
+					{ x: S.V[t * 20 + 2 * i]!, y: S.V[t * 20 + 2 * i + 1]! },
+					Number.isFinite(land) ? (rel - land) / 10 : Infinity,
+					comes ? { at: { x: plan!.lx, y: plan!.ly }, t: land } : undefined,
+					() => shotRng.next(),
+				);
+				if (run) {
+					shotRun = run.on;
+					onShot = true;
+					cutting = false;
+					cutOn[i] = undefined;
+					cH = AHEAD;
+					cX = run.to.x;
+					cY = run.to.y;
+					cA = 0;
+					cB = SHOT_RUN_BAND;
+					cW = SHOT_RUN_W;
+				}
+			});
 			// HIS NEXT STEP (nextStep.ts): the man with it, no screen coming for
 			// him, or by the last one, goes as far and the way his own draw among NBA
 			// men going and changing as he is has him. (Not holding it out top, nor
@@ -10112,6 +10173,7 @@ export const playLearned = (
 				if (
 					stepW > 0 &&
 					!usOn &&
+					!onShot &&
 					i === holder &&
 					!flight &&
 					t >= goT &&
@@ -10520,7 +10582,7 @@ export const playLearned = (
 				beatRk,
 				beatTab,
 				beatW,
-				pullOn,
+				pullOn: pullOn && !onShot,
 				outOf,
 				pullR,
 				pullTab,
@@ -10566,8 +10628,8 @@ export const playLearned = (
 				kpY,
 				kpW,
 				cfg,
-				goal,
-				edge,
+				goal: onShot ? undefined : goal,
+				edge: edge || onShot,
 				brake,
 				dueD,
 				dueAt,
@@ -10582,7 +10644,7 @@ export const playLearned = (
 				drive,
 				driveAt,
 				spotOff,
-				paceN,
+				paceN: onShot ? 0 : paceN,
 				paceBy,
 				paceW: cfg.catchPaceW ?? PACE_W,
 			});
@@ -10631,6 +10693,11 @@ export const playLearned = (
 				toX = cX;
 				toY = cY;
 				most = RUN_PUT;
+			} else if (onShot) {
+				putN = cH;
+				toX = cX;
+				toY = cY;
+				most = SHOT_RUN_PUT;
 			} else if (nxOn) {
 				putN = AHEAD;
 				toX = nxX;
@@ -10736,6 +10803,15 @@ export const playLearned = (
 		})
 			? { m: runOn.i, run: runOn.run }
 			: undefined;
+	const hisRun =
+		shotRun?.rel === rel &&
+		holder === shooter &&
+		onShotRun(shotRun, rel, {
+			x: gen[(rel * 10 + shooter) * 2]!,
+			y: gen[(rel * 10 + shooter) * 2 + 1]!,
+		})
+			? shotRun.run
+			: undefined;
 	return {
 		frames,
 		endHolder: holder,
@@ -10745,5 +10821,6 @@ export const playLearned = (
 		actions,
 		sets,
 		...(out ? { out } : {}),
+		...(hisRun === undefined ? {} : { hisRun }),
 	};
 };

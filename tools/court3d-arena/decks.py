@@ -94,10 +94,13 @@
 #     lit exit sign over it (its own board is there; signMat, endMat: its sign's
 #     material, that of the wall at its far end; accent, wayMat: its walls',
 #     inside and out, if not the deck's; face (on flats): the way it runs back,
-#     in degrees from a side's, where the flat it is on is a short one).
+#     in degrees from a side's, where the flat it is on is a short one); low (on
+#     flats): the side, +1 or -1 as side has it, whose wall goes no higher than
+#     the rows beside it; wash: (color, power)
+#     of a light at its head, down over the walls of it.
 #   pens: a row for wheelchairs between two ways: from, to (st), rows, wall;
 #     z: up on a platform instead, its floor so high, its chairs along the
-#     rail at its front.
+#     rail at its front (bare: only its floor and front, a landing).
 #   strips: a section laid along a span: mat, pts [(D, z), ...]; period: a
 #     ribbon board; spots (ft): small lamps let into it (a ceiling), so far
 #     apart, a row down the middle of each of its pieces; ends: the material
@@ -148,7 +151,8 @@
 #   walls: a wall across the rows at a station: at, pts [(D, z), ...], mat;
 #     thick: how many feet, where it is seen from both sides.
 #   slants: an upright from one (st, D) to another: from, to, z (or a z at
-#     each end), mat; rail on it (ft; railMat: its material, here and on a
+#     each end), mat; thick (ft: two faces of it, its top and ends between
+#     them); rail on it (ft; railMat: its material, here and on a
 #     deck's or a strip's).
 #   boxes: x, y, z (from, to), mat.
 #   panels: a flat piece anywhere: mat, pts [(x, y, z), ...], out (the way it
@@ -229,21 +233,27 @@ def build(k, spec):
             return i - 1, SEGS[i - 1][1] + r * math.tan(t / RC)
         return (i + 1) % n, -r * math.tan(th - t / RC)
 
-    def along(i, t, D):
-        u = along_path(i, t, D)
+    def along(i, t, D, on=False):
+        u = along_path(i, t, D, on)
         if PLAN[0]:
             for _ in range(5):
-                u = along_path(i, t, D + PLAN[0](u, d_(D)))
+                u = along_path(i, t, D + PLAN[0](u, d_(D)), on)
         return u
 
-    def along_path(i, t, D):
+    def along_path(i, t, D, on=False):
         # (And back: the u at D so far along straight i, on past its ends as
-        # far as the flat goes.)
+        # far as the flat goes; on: and then the rest of it along the next.)
         ln, r = SEGS[i][1], RC + d_(D)
         over = max(-t, t - ln, 0.0)
         if not over:
             return (SEG_U[i] + t) % L
         j = (i + (1 if t > 0 else -1)) % len(SEGS)
+        half = r * math.tan(SEGS[j][1] / RC / 2)
+        if on and over > half and SEGS[j][0] != "line":
+            k_ = (j + (1 if t > 0 else -1)) % len(SEGS)
+            v = over - 2 * half
+            v = v if v < 0 else min(v, SEGS[k_][1])
+            return along(k_, v if t > 0 else SEGS[k_][1] - v, D)
         a = min(math.atan(over / max(1.0, r)), SEGS[j][1] / RC / 2) * RC
         return (SEG_U[i] + ln + a if t > 0 else SEG_U[i] - a) % L
 
@@ -506,7 +516,7 @@ def build(k, spec):
         if FLATS and spec.get("bends"):
             # (Feet along its flat, on past a bend too.)
             i, t = lateral(u, d + SB)
-            a, b = (along(i, t + v, d + SB) for v in (-half, half))
+            a, b = (along(i, t + v, d + SB, True) for v in (-half, half))
             a, b = (u + ((v - u + L / 2) % L - L / 2) for v in (a, b))
             return (a + b) / 2, (b - a) / 2
         if FLATS or OVAL or not spec.get("bends"):
@@ -685,10 +695,11 @@ def build(k, spec):
                         u = at(q, st, (D[r0] + D[r1]) / 2)
                         c, h = about(u, d_((D[r0] + D[r1]) / 2), w["w"] / 2)
                         ways.append((u if FLATS else c, h, w, q))
-            # (One at a side's or an end's middle is in two quarters.)
+            # (One at a side's or an end's middle is in two quarters; one may
+            # stand over another, in the rows above it.)
             uniq = []
             for w in ways:
-                if not any(near(w[0], v[0]) < 0.5 for v in uniq) and not any(near(w[0], c) < h for c, h in always):
+                if not any(near(w[0], v[0]) < 0.5 and w[2]["rows"][0] < v[2]["rows"][1] and v[2]["rows"][0] < w[2]["rows"][1] for v in uniq) and not any(near(w[0], c) < h for c, h in always):
                     if not (edge or dk["span"][0] == "from") or any(s0 - 1 <= w[0] + j * L <= s1 + 1 for j in (-1, 0, 1)):
                         uniq.append(w)
             ways = uniq
@@ -712,7 +723,9 @@ def build(k, spec):
                 if not FLATS:
                     return u, hu
                 u = sq(u, (D[wy["rows"][0]] + D[wy["rows"][1]]) / 2, De)
-                return about(u, d_(De), wy["w"] / 2)
+                # (To the middle of its walls: a row's end by a bend isn't quite
+                # square to them.)
+                return about(u, d_(De), wy["w"] / 2 + (0.25 if spec.get("bends") else 0.0))
 
             def pen_at(p, De):
                 u, hu, pn = p
@@ -907,7 +920,13 @@ def build(k, spec):
                             if r + 1 <= r1:
                                 # (From within the way's wall, not through it.)
                                 c_, h_ = about(u + sd * hu, d_(Dm), 0.275)
-                                stairs(um + c_ + sd * h_ - u - sd * hu, sw + 0.25, D[r], D[r + 1], z, Z[r + 1], *steps(r))
+                                mid_ = um + c_ + sd * h_ - u - sd * hu
+                                if FLATS and spec.get("bends"):
+                                    # (Its middle in feet: halfway in u is
+                                    # not halfway where a bend starts in it.)
+                                    c_, h_ = about(u + sd * hu, d_(Dm), 0.4 + sw / 2)
+                                    mid_ = c_ + sd * h_
+                                stairs(mid_, sw + 0.25, D[r], D[r + 1], z, Z[r + 1], *steps(r))
                         if r == r0 - 1:
                             # (The way on along the front of it.)
                             sh.append(wider(u, hu, Dm, 0.8))
@@ -1113,6 +1132,8 @@ def build(k, spec):
         portal_lamps.append((P(u, (d1 + d2) / 2, zc - 0.3), P(u, (d1 + d2) / 2, zf), (4.0, 6.0), "down"))
         portal_lamps.append((P(u, d2 - 1.5, zc - 0.8), P(u, d2, zf + 2.0), (4.0, 1.0), "wall"))
         portal_lamps.append((P(u, d1 - 0.5, zc + 0.6), P(u, mid, zf), (5.0, 1.0), "out"))
+        if w.get("wash"):
+            portal_lamps.append((P(u, d1 - 0.6, zc - 0.1), P(u, d1 - 0.6, zf), (2.0, 0.6), "out", w["wash"]))
 
     def flat_way(dk, u, w, q, D, Z, zf, deep):
         # The same, square to its flat: worked in feet along it (a) and out
@@ -1137,8 +1158,12 @@ def build(k, spec):
         fc("suiteCeil", (-hw, D1, zc), (hw, D1, zc), (hw, D2, zc), (-hw, D2, zc))
         fc(w.get("endMat", dk.get("endMat", "concourse")), (-hw, D2, zf), (hw, D2, zf), (hw, D2, zc), (-hw, D2, zc))
         h0, h1 = Z[r0] + w.get("h0", 2.6), Z[r1] + w.get("hb", 2.8)
+        low = w.get("low", 0) * sense(q)
+        over = h0, h1
         for sd in (-1, 1):
             e, t = sd * hw, sd * (hw + 0.5)
+            # (low: this side's wall no higher than the rows beside it.)
+            h0, h1 = (Z[r0] + 0.05, Z[r1 - 1] + 0.05) if sd == low else over
             fc(accent if s in (0, sd) else out, (e, D0, zf), (e, D1, zf), (e, D1, h1), (e, D0, h0))
             fc(out, (e, D0, h0), (e, D1, h1), (t, D1, h1), (t, D0, h0))
             fc(out, (e, D0, zf), (t, D0, zf), (t, D0, h0), (e, D0, h0))
@@ -1158,6 +1183,8 @@ def build(k, spec):
         portal_lamps.append((pt(0, (D1 + D2) / 2, zc - 0.3), pt(0, (D1 + D2) / 2, zf), (4.0, 6.0), "down"))
         portal_lamps.append((pt(0, D2 - 1.5, zc - 0.8), pt(0, D2, zf + 2.0), (4.0, 1.0), "wall"))
         portal_lamps.append((pt(0, D1 - 0.5, zc + 0.6), pt(0, Dm, zf), (5.0, 1.0), "out"))
+        if w.get("wash"):
+            portal_lamps.append((pt(0, D1 - 0.6, zc - 0.1), pt(0, D1 - 0.6, zf), (2.0, 0.6), "out", w["wash"]))
 
     def port(po):
         # A way in standing on its own behind the rows (see the top of this
@@ -1247,11 +1274,20 @@ def build(k, spec):
             # row before it, a rail on it, its chairs along that; its ends.)
             z, lip = p["z"], p.get("lip", 0.6)
             band("tread", us, d0, z, d1, z)
-            band(mat, us, d0, zf, d0, z + lip)
+            # (A landing's stands on the way in under it.)
+            band(mat, us, d0, Z[r0] + 0.5 if p.get("bare") else zf, d0, z + lip)
             band(mat, us, d0, z + lip, d0 + 0.5, z + lip)
             band(mat, us, d0 + 0.5, z, d0 + 0.5, z + lip)
             for e in (us[0], us[-1]):
                 side_poly(mat, e, [(d0, zf), (d1, zf), (d1, z), (d0, z + lip)])
+            # (Rows go on behind it: the wall up to them, and round its ends.)
+            if r1 < len(D) - 1 and Z[r1] > z + 0.5:
+                band(mat, us, d1, z, d1, Z[r1])
+                for e in (us[0], us[-1]):
+                    side_poly(mat, e, [(d0, z), (d1, z), (d1, Z[r1]), (d0, max(z, Z[r0]))])
+            if p.get("bare"):
+                # (Only a landing: its front is its rail, nobody sits on it.)
+                return
             k["pipe_rail"](us, d0 + 0.25, z + lip, h=2.6 - lip, post=7.0)
             seat_run(u - hu * 0.9, u + hu * 0.9, d0 + 2.4, z, [], "dark", 2.6)
             return
@@ -1394,7 +1430,21 @@ def build(k, spec):
         for q in sl.get("only", QUARTERS):
             a, b = P(at(q, sa, Da), d_(Da), 0), P(at(q, sb, Db), d_(Db), 0)
             (z0, z1), (z2, z3) = sl["z"] if isinstance(sl["z"][0], tuple) else (sl["z"], sl["z"])
-            acc(sl["mat"]).poly([(a[0], a[1], z0), (b[0], b[1], z2), (b[0], b[1], z3), (a[0], a[1], z1)])
+            if sl.get("thick"):
+                # (Two faces, its ends and its top between them.)
+                ln = math.hypot(b[0] - a[0], b[1] - a[1])
+                hx, hy = -(b[1] - a[1]) / ln * sl["thick"] / 2, (b[0] - a[0]) / ln * sl["thick"] / 2
+                n = max(1, int(math.ceil(ln / 9.0)))
+                mid = lambda f, s_, i: (a[0] + (b[0] - a[0]) * f + hx * s_, a[1] + (b[1] - a[1]) * f + hy * s_, (z0 + (z2 - z0) * f, z1 + (z3 - z1) * f)[i])
+                for i in range(n):
+                    f, g = i / n, (i + 1) / n
+                    for s_ in (-1, 1):
+                        face(sl["mat"], [mid(f, s_, 0), mid(g, s_, 0), mid(g, s_, 1), mid(f, s_, 1)], (hx * s_, hy * s_, 0))
+                    face(sl["mat"], [mid(f, -1, 1), mid(g, -1, 1), mid(g, 1, 1), mid(f, 1, 1)], (0, 0, 1))
+                for f, s_ in ((0, -1), (1, 1)):
+                    face(sl["mat"], [mid(f, -1, 0), mid(f, 1, 0), mid(f, 1, 1), mid(f, -1, 1)], ((b[0] - a[0]) * s_, (b[1] - a[1]) * s_, 0))
+            else:
+                acc(sl["mat"]).poly([(a[0], a[1], z0), (b[0], b[1], z2), (b[0], b[1], z3), (a[0], a[1], z1)])
             if sl.get("rail"):
                 h, rm = sl["rail"], sl.get("railMat", RAILS)
                 for f in (0.5, 1.0):
@@ -1752,6 +1802,17 @@ def build(k, spec):
     for lp in spec.get("lamps", ()):
         bowed(lp, lamp)
     for pn in spec.get("panels", ()):
+        if pn["mat"] == "ribbon":
+            # (A ribbon board off the rings: the picture along it by the feet
+            # as on theirs, its middle in the middle, the right way round for
+            # whoever it faces. Its foot's two corners first, then its top's.)
+            q = list(pn["pts"])
+            if (q[1][0] - q[0][0]) * pn["out"][1] - (q[1][1] - q[0][1]) * pn["out"][0] < 0:
+                q = [q[1], q[0], q[3], q[2]]
+            h = math.dist(q[0], q[1]) / 2 / k["RIBBON_ROUND"]
+            m = k["RIBBON_MID"] / k["RIBBON_ROUND"]
+            acc("ribbon").poly(q[::-1], [(m - h, 1), (m + h, 1), (m + h, 0), (m - h, 0)])
+            continue
         face(pn["mat"], pn["pts"], pn.get("out", (0, 0, -1)))
     for cb in spec.get("cables", ()):
         for a, b in zip(cb["line"], cb["line"][1:]):

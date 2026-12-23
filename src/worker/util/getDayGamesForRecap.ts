@@ -28,6 +28,7 @@ import type { GameFlow } from "../../common/gameFlow.ts";
 import type { Game, GamesOut } from "../../common/types.ts";
 import { idb } from "../db/index.ts";
 import {
+	atLevel,
 	isCollegeGid,
 	isSchoolTid,
 	schoolTid as schoolTidOf,
@@ -2104,9 +2105,14 @@ const createAutoRecapContext = async (
 					// and it never looked the man up in full: his career arc, his
 					// age and his rookie season were written for a builder the
 					// day recap does not use.
-					const full = topByPts.has(p.pid)
+					const fullAll = topByPts.has(p.pid)
 						? await fullPlayerFor(p.pid)
 						: undefined;
+					// (His career at this game's level: a pro's college seasons
+					// aren't part of it.)
+					const full = fullAll?.stats
+						? atLevel(fullAll, isSchoolTid(t.tid) ? "college" : "pro")
+						: fullAll;
 					if (full) {
 						if (typeof full.born?.year === "number") {
 							base.age = season - full.born.year;

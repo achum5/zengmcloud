@@ -11,6 +11,7 @@ import { coarseHere } from "../here.ts";
 import { SCREEN_GLSL } from "../screenLight.ts";
 import { TONE_N, toneTexture } from "../toneTable.ts";
 import type { Camera } from "../camera.ts";
+import { COURT_H, COURT_W } from "../geometry.ts";
 import type { BoardPic } from "../jumbotron.ts";
 import type { VenueName } from "../../../../../common/types.ts";
 import { buffer, compileSoon, css, type Prog } from "./gl.ts";
@@ -77,7 +78,17 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // New Orleans's two wide ones set deep in between two end slabs, a band right
 // round over them (its build_brow); Utah's eight leaning in at their feet, the
 // name under the big ones, four small ones tipped down under them, a long one
-// over each corner (its build_lantern).
+// over each corner (its build_lantern);
+// Sacramento's four leaning in at their feet under a long ring whose sides bend
+// in, a tall one either side of each wide one, the name standing on it (its
+// build_waist);
+// Los Angeles's other one, a ring round the whole floor, a screen right round
+// its outside and another round its inside, the name under it (its build_egg);
+// Portland's four bowed out a little with the score along their feet, a ring
+// and four more under them, one bent along the wall over each corner and a
+// long low one across each end (its build_bulge);
+// Foster Pavilion's none over the floor, a wide one with a gabled top before
+// each end wall (its build_gable).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -107,6 +118,10 @@ export const BUILDING_BOARDS = [
 	"crown",
 	"brow",
 	"lantern",
+	"egg",
+	"bulge",
+	"waist",
+	"gable",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -263,6 +278,10 @@ const FILES: Record<BoardFile, number> = {
 	crown: 1,
 	brow: 1,
 	lantern: 1,
+	egg: 1,
+	bulge: 1,
+	waist: 1,
+	gable: 1,
 	clocks: 1,
 	hoop: 1,
 	barrel: 1,
@@ -702,6 +721,25 @@ export const boardInSight = (m: Float32Array, b: BoardGl): boolean => {
 		}
 	}
 	return Math.max(left, right, below, above, behind) < 8;
+};
+
+// A board hung right round the floor (Los Angeles's, "egg") between a camera
+// put up over it, out past it, and the floor it looks down on: nothing of the
+// game could be seen through it. (One over center court hides only what is
+// behind it.)
+export const boardInTheWay = (
+	{ pos, fwd }: Pick<Camera, "pos" | "fwd">,
+	{ box: [x0, y0, z0, x1, y1] }: Pick<BoardData, "box">,
+): boolean => {
+	const round = x0 < 0 && x1 > COURT_W && y0 < 0 && y1 > COURT_H;
+	const over = pos.x > x0 && pos.x < x1 && pos.y > y0 && pos.y < y1;
+	if (!round || over || pos.z < z0 || fwd.z >= 0) {
+		return false;
+	}
+	const far = -pos.z / fwd.z;
+	const x = pos.x + fwd.x * far;
+	const y = pos.y + fwd.y * far;
+	return x > 0 && x < COURT_W && y > 0 && y < COURT_H;
 };
 
 // THE SCREENS BROUGHT UP TO DATE (while it is in the picture): each region

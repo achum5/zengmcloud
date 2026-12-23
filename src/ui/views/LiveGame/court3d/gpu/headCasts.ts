@@ -116,7 +116,10 @@ void main() {
 }`;
 
 const PIC_UNIT = 0;
-const SHAPE_UNIT = 1;
+// (Whole numbers, so on a unit nothing else reads: left on one that a
+// program after them has a picture of colors on, the card draws nothing with
+// that program - see men.ts drawAllHands.)
+const SHAPE_UNIT = 12;
 const BINDING = 5;
 
 type Sheet = {

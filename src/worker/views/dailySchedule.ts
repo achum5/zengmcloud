@@ -697,7 +697,8 @@ export default defineView({
 				}
 
 				let cidFilter:
-					((teams: [{ tid: number }, { tid: number }]) => boolean) | undefined;
+					| ((teams: [{ tid: number }, { tid: number }]) => boolean)
+					| undefined;
 				if (cid !== undefined) {
 					const tids = new Set(
 						college
@@ -1307,6 +1308,10 @@ export default defineView({
 					].slice(0, NUM_INJURIES);
 				}
 
+				const nightNamed = (day: number) => {
+					const date = dateByDay.get(day);
+					return { day, ...(date === undefined ? {} : { date }) };
+				};
 				const todayDay =
 					inputs.season !== currentSeason
 						? undefined
@@ -1349,7 +1354,7 @@ export default defineView({
 									hidden: gate?.hidden,
 									liveShown: gate ? await getLiveShown() : undefined,
 									// (A night ahead: the news as of today.)
-									date: dateByDay.get(
+									now: nightNamed(
 										recapGames.length > 0 ? day : (todayDay ?? day),
 									),
 									isToday: day === todayDay || recapGames.length === 0,
