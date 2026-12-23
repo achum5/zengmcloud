@@ -308,13 +308,20 @@ test("a league mate's box scores and replays, saved as they came, are not held",
 			value: { gid: 8, season: SEASON, playByPlay: [] },
 		},
 	] as const;
-	await idb.cache.mirror(changes, idb.cache.flushesStarted);
+	await idb.cache.mirror(changes, idb.cache.watchFlushes());
 	assert.isEmpty(await idb.cache.collegeGamesByKey());
 	assert.isEmpty(await idb.cache.liveGamePlayByPlay.getAll());
 	assert.deepStrictEqual(gids(await idb.cache.games.getAll()), [8]);
 
-	// A flush began meanwhile: owed to the database, and held till it's there.
-	await idb.cache.mirror(changes, idb.cache.flushesStarted - 1);
+	// A flush wrote them meanwhile: owed to the database, and held till they're
+	// there.
+	await idb.cache.mirror(
+		changes,
+		new Map([
+			["games", new Set([college.gid, 8])],
+			["liveGamePlayByPlay", new Set([8])],
+		]),
+	);
 	assert.deepStrictEqual(Object.keys(await idb.cache.collegeGamesByKey()), [
 		String(college.gid),
 	]);

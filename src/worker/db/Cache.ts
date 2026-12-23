@@ -14,6 +14,7 @@ import { schoolTeamRow } from "../../common/collegeSchoolRow.ts";
 import { collegePlayoffKeyRange } from "../../common/collegePlayoffSeries.ts";
 import { idb } from "./index.ts";
 import cmp from "./cmp.ts";
+import type { FieldPath } from "../core/sync/fieldPaths.ts";
 import { changeTracker } from "./changeTracker.ts";
 import {
 	forgetClockGame,
@@ -77,6 +78,10 @@ import { league } from "../core/index.ts";
 export const NUM_SEASON_LEADERS_CACHE = 50;
 
 type Status = "empty" | "error" | "filling" | "full";
+
+// Which rows the flushes started since it was opened wrote or deleted (see
+// Cache.mirror).
+export type FlushWatch = Map<Store, Set<number | string>>;
 
 // Only these IDB object stores for now. Keep in memory only player info for non-retired players and team info for the current season.
 export type Store =
@@ -931,7 +936,7 @@ class Cache {
 
 	_maxIds: Record<Store, number>;
 
-	_flushesStarted = 0;
+	_flushWatches = new Set<FlushWatch>();
 
 	newLeague: boolean;
 
@@ -1496,7 +1501,6 @@ class Cache {
 		}
 
 		const updateLastPlayed = this._dirty;
-		this._flushesStarted += 1;
 
 		// Take the pending writes out of the cache up front, so that writes that happen while waiting for the transaction go into new sets. If the transaction fails, these are merged back in so they will be retried on the next flush.
 		const pending = stores.map((store) => {
@@ -1504,6 +1508,13 @@ class Cache {
 			const dirtyRecords = this._dirtyRecords[store];
 			this._deletes[store] = new Set();
 			this._dirtyRecords[store] = new Set();
+			for (const watch of this._flushWatches) {
+				const rows = watch.get(store) ?? new Set();
+				for (const id of [...deletes, ...dirtyRecords]) {
+					rows.add(id);
+				}
+				watch.set(store, rows);
+			}
 			return { store, deletes, dirtyRecords };
 		});
 
@@ -1828,12 +1839,13 @@ class Cache {
 		}
 	}
 
-	// `owed` false: the row is already in the database as it is (see mirror).
+	// `owed` false: the row is already in the database as it is, and `landed`:
+	// it is a league mate's, never a change of this device's own (see mirror).
 	_storeObj(
 		type: "add" | "put",
 		store: Store,
 		obj: any,
-		owed = true,
+		{ owed = true, landed = false }: { owed?: boolean; landed?: boolean } = {},
 	): Promise<number | string> {
 		const pk = storeInfos[store].pk;
 
@@ -1879,7 +1891,9 @@ class Cache {
 			);
 		}
 		const prevObj = rows[obj[pk]];
-		changeTracker.notePut(store, obj[pk], prevObj, obj);
+		if (!landed) {
+			changeTracker.notePut(store, obj[pk], prevObj, obj);
+		}
 		rows[obj[pk]] = obj;
 		if (store === "games") {
 			noteClockGame(obj);
@@ -1906,7 +1920,9 @@ class Cache {
 
 		this._markDirtyIndexes(store, obj, prevObj);
 
-		changeTracker.record(store, obj[pk], "put");
+		if (!landed) {
+			changeTracker.record(store, obj[pk], "put");
+		}
 
 		return obj[pk];
 	}
@@ -1935,12 +1951,17 @@ class Cache {
 		}
 	}
 
-	async _delete(store: Store, id: number | string, owed = true) {
+	async _delete(store: Store, id: number | string) {
 		await this._waitForStatus("full");
-		this._deleteRow(store, id, owed);
+		this._deleteRow(store, id);
 	}
 
-	_deleteRow(store: Store, id: number | string, owed: boolean) {
+	// (`owed` and `landed`: see _storeObj.)
+	_deleteRow(
+		store: Store,
+		id: number | string,
+		{ owed = true, landed = false }: { owed?: boolean; landed?: boolean } = {},
+	) {
 		// Snapshot the row BEFORE removing it, so the sync layer can ship an
 		// identity-based delete for logically-keyed stores (teamSeasons/teamStats)
 		// instead of a raw `rid` that means a different row on another device.
@@ -1970,7 +1991,9 @@ class Cache {
 
 		this._markDirtyIndexes(store);
 
-		changeTracker.record(store, id, "delete", deletedRow);
+		if (!landed) {
+			changeTracker.record(store, id, "delete", deletedRow);
+		}
 	}
 
 	// Rows another transaction has just written to the database itself (a
@@ -1979,40 +2002,71 @@ class Cache {
 	// thousands of records; marked dirty, every one of them went to disk twice,
 	// the second time in flushes that held up the versions still to apply.
 	//
-	// Only when no flush has started since that transaction was opened
-	// (flushesStarted, read before it): a flush that took this device's own
-	// owed writes out meanwhile may have put older copies of some of these
-	// rows down after it. Then they are all owed, as any other write.
+	// They are the room's already, so they are never recorded as this device's
+	// own changes, and a change of its own still waiting on one stays, laid
+	// over it (changeTracker.land). That row is then owed, as the database has
+	// it without ours.
+	//
+	// `flushes` is what watchFlushes gave before that transaction was opened: a
+	// row that a flush wrote since may have gone down after it, as an older
+	// copy, so it is owed too. Only such a row: all of them used to be, and the
+	// flush that wrote them again was itself running when the next versions
+	// were written, which made all of those owed. A catch-up that one small
+	// save had overlapped wrote every record twice from there on, each write
+	// waiting behind the last (3-6 s at a time on a phone, 2026-12-23).
 	async mirror(
 		changes: readonly {
 			type: "put" | "delete";
 			store: string;
 			id: number | string;
 			value?: unknown;
+			// See changeTracker.land.
+			fields?: FieldPath[];
 		}[],
-		flushesBefore: number,
+		flushes: FlushWatch,
 	) {
 		await this._waitForStatus("full");
-		const owed = this._flushesStarted !== flushesBefore;
+		this.unwatchFlushes(flushes);
 		for (const change of changes) {
 			const store = change.store as Store;
 			if (!Object.hasOwn(storeInfos, store)) {
 				continue;
 			}
-			if (change.type === "delete") {
-				this._deleteRow(store, change.id, owed);
+			const { id } = change;
+			const stands = changeTracker.land(
+				store,
+				id,
+				change,
+				this._rowsOf(store, id)[id],
+			);
+			if (stands.type === "ours") {
+				this._storeObj("put", store, stands.value, { landed: true });
+				continue;
+			}
+			const owed = flushes.get(store)?.has(id) ?? false;
+			if (stands.type === "gone") {
+				this._deleteRow(store, id, { landed: true });
+			} else if (change.type === "delete") {
+				this._deleteRow(store, id, { owed, landed: true });
 			} else {
-				this._storeObj("put", store, change.value, owed);
+				this._storeObj("put", store, change.value, { owed, landed: true });
 				if (!owed) {
-					this._letGoSaved(store, [change.id]);
+					this._letGoSaved(store, [id]);
 				}
 			}
 		}
 	}
 
-	// How many flushes have started, ever (see mirror).
-	get flushesStarted() {
-		return this._flushesStarted;
+	// The rows written or deleted by flushes that start from now on, until it
+	// is given to mirror or unwatchFlushes.
+	watchFlushes(): FlushWatch {
+		const watch: FlushWatch = new Map();
+		this._flushWatches.add(watch);
+		return watch;
+	}
+
+	unwatchFlushes(watch: FlushWatch) {
+		this._flushWatches.delete(watch);
 	}
 
 	async _clear(store: Store) {

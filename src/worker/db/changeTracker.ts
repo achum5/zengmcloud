@@ -1,11 +1,21 @@
 // Records exactly which cache records changed, for cloud sync. This is the
 // low-level primitive the sync layer drains to build changesets. It is
-// deliberately dependency-free (imports nothing) so it is safe to import from
-// Cache.ts without any circular-dependency risk.
+// deliberately dependency-free (it imports only fieldPaths.ts, which imports
+// nothing) so it is safe to import from Cache.ts without any
+// circular-dependency risk.
 //
 // It is DISABLED by default, so it has zero effect on normal play until the
 // sync layer explicitly turns it on (e.g. once a league is loaded and we're in
 // a synced session). While disabled, record() is a single boolean check.
+
+import {
+	applyPatch,
+	applyPaths,
+	diffPaths,
+	type FieldPath,
+	PatchMismatchError,
+	patchOf,
+} from "../core/sync/fieldPaths.ts";
 
 type ChangeType = "put" | "delete";
 
@@ -329,6 +339,103 @@ export const changeTracker = {
 	forget(store: string, id: number | string) {
 		pending.delete(key(store, id));
 		changeTracker.dropSimBase(store, id);
+	},
+
+	// A LEAGUE MATE'S VERSION LANDED ON THIS RECORD (Cache.mirror). It is the
+	// room's already, so it is never a change of ours - whatever window is open
+	// here while it lands. It used to be recorded like any other write, and a
+	// device that caught up while any captured call was running (the dashboard
+	// loading its headlines) sent the whole version back to the room as its
+	// own, whole records and all: the next device over did the same with that
+	// one, and rows went round behind newer ones and landed on top of them. A
+	// night's injuries went back a day that way (2026-12-23), and a third of
+	// the versions a phone had to catch up on were copies of others.
+	//
+	// What does wait here is this device's own change to the record, if it has
+	// one. It publishes after what landed, so it stays, laid over it - the same
+	// rule as for the changes waiting in the outbox (resolveWrites in
+	// sync/v2/applyVersion.ts). One with a base is laid over it field by field,
+	// and what the room has now is its base from here on. One with none goes
+	// whole: it stays as it is, with only the fields that landed set in it. A
+	// delete stays deleted. A landed delete takes ours away, unless ours is an
+	// edit's.
+	//
+	// `fields`: what landed was only these fields, and the record around them in
+	// `value` is this device's own copy - with its own change already in it.
+	//
+	// Returns what the cache holds after: what landed, this device's own
+	// (`value`), or nothing - and unless it is what landed, the database still
+	// has to be told.
+	land(
+		store: string,
+		id: number | string,
+		landed: { type: ChangeType; value?: unknown; fields?: FieldPath[] },
+		mine: unknown,
+	): { type: "landed" } | { type: "ours"; value: unknown } | { type: "gone" } {
+		const k = key(store, id);
+		// What the room has now, given what it had.
+		const inRoom = (had: unknown) =>
+			landed.fields
+				? applyPaths(had, landed.value, landed.fields)
+				: landed.value;
+
+		// The rest of a sim window goes up against that. (One with no base keeps
+		// none.)
+		const simBase = simBases.get(k);
+		if (typeof simBase === "string") {
+			simBases.set(
+				k,
+				landed.type === "put"
+					? JSON.stringify(inRoom(JSON.parse(simBase)), nonFinite)
+					: NO_BASE,
+			);
+		}
+
+		const waiting = pending.get(k);
+		if (waiting === undefined) {
+			return { type: "landed" };
+		}
+		if (waiting.type === "delete") {
+			return landed.type === "delete" ? { type: "landed" } : { type: "gone" };
+		}
+		if (landed.type === "delete") {
+			if (waiting.base === undefined || mine === undefined) {
+				pending.delete(k);
+				return { type: "landed" };
+			}
+			delete waiting.base;
+			return { type: "ours", value: mine };
+		}
+		if (mine === undefined) {
+			return { type: "landed" };
+		}
+
+		if (waiting.base !== undefined) {
+			const paths = diffPaths(waiting.base, mine);
+			if (paths !== undefined) {
+				const base = inRoom(waiting.base);
+				waiting.base = landed.fields ? base : structuredClone(base);
+				return { type: "ours", value: applyPaths(base, mine, paths) };
+			}
+			delete waiting.base;
+		} else if (waiting.simBase !== undefined) {
+			const had = JSON.parse(waiting.simBase);
+			const patch = patchOf(had, mine);
+			if (patch !== undefined) {
+				const base = inRoom(had);
+				try {
+					const value = applyPatch(base, patch);
+					waiting.simBase = JSON.stringify(base, nonFinite);
+					return { type: "ours", value };
+				} catch (error) {
+					if (!(error instanceof PatchMismatchError)) {
+						throw error;
+					}
+				}
+			}
+			delete waiting.simBase;
+		}
+		return { type: "ours", value: landed.fields ? inRoom(mine) : mine };
 	},
 
 	// Whether reads from this store are being noted right now (an ordinary

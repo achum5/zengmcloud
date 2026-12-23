@@ -940,7 +940,24 @@ const playDays = async (
 			console.error("Ticker refresh after sim failed", error);
 		}
 
-		await advStats();
+		// Everyone's, once the day's last game is in: each man's are measured
+		// against the whole league's numbers. After a game with more of the day
+		// to come, those who were in it: writing every player in the league again
+		// for each game of a night was most of what a league mate's catch-up had
+		// to apply (2026-12-23: ~535 records a game, 110 games).
+		await advStats(
+			dayOver
+				? undefined
+				: {
+						onlyPids: new Set(
+							results.flatMap((result) =>
+								result.team.flatMap((t: any) =>
+									t.player.map((p: { id: number }) => p.id),
+								),
+							),
+						),
+					},
+		);
 
 		// (With the day's end a step of its own, the next playoff night is set
 		// there - and what's left of tonight stays as it is till then.)

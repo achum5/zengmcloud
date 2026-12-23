@@ -1,0 +1,162 @@
+import { afterAll, assert, beforeAll, test } from "vitest";
+import { PHASE } from "../../../../common/constants.ts";
+import { makeSeededRandom } from "../../../../common/random.ts";
+import { createArenaLeague } from "../../../../test/arena/runLeague.ts";
+import {
+	captureWrites,
+	copyInto,
+	loadLeague,
+} from "../../../../test/twoDevices.ts";
+import { changeTracker } from "../../../db/changeTracker.ts";
+import { connectLeague, idb } from "../../../db/index.ts";
+import { game, phase, season } from "../../index.ts";
+import { setAfterActionHook } from "../afterActionHook.ts";
+import { captureChangeset, type Changeset } from "../changeset.ts";
+import { decompressSerialized, deserializeChangeset } from "../serialize.ts";
+import type { ChangesetEntry } from "../types.ts";
+import { applyVersionedChangeset, readAppliedVersion } from "./applyVersion.ts";
+import { firstPart } from "./payloadParts.ts";
+import { APPLIED_VERSION_KEY } from "./protocol.ts";
+
+// TWO LEAGUE MATES EACH PLAY A GAME AT THE SAME MOMENT. One's is the room's
+// next version; the other's, waiting to go up, has it land underneath and goes
+// up after it. Both games' players come out the same on both devices, with the
+// stats and injuries of whichever game they were in.
+
+const importNode = (name: string) => import(/* @vite-ignore */ name);
+const realRandom = Math.random;
+const conditions = {} as any;
+
+const FIRST = 9961;
+const SECOND = 9962;
+
+beforeAll(async () => {
+	await importNode("fake-indexeddb/auto");
+	Math.random = makeSeededRandom(29);
+	(idb as any).league = undefined;
+}, 600_000);
+
+afterAll(() => {
+	Math.random = realRandom;
+	changeTracker.disable();
+	changeTracker.reset();
+});
+
+type Entry = Omit<ChangesetEntry, "seq">;
+
+// A game played here, as it waits to go up.
+const playGame = async (authorId: string, gid: number): Promise<Entry> => {
+	changeTracker.enable();
+	changeTracker.reset();
+	const taken: Changeset[] = [];
+	const take = async () => {
+		const changeset = await captureChangeset();
+		if (changeset.changes.length > 0) {
+			taken.push(changeset);
+		}
+		return true;
+	};
+	setAfterActionHook(take);
+	await changeTracker.runCaptured(() => game.play(1, conditions, gid));
+	await take();
+	changeTracker.disable();
+	assert.lengthOf(taken, 1);
+	return {
+		id: authorId,
+		authorId,
+		action: "playMenu.simGame",
+		changeset: taken[0]!,
+	};
+};
+
+// The version a league mate's device gets of it.
+const asVersion = async (entry: Entry) => {
+	const { serialized, rest } = await firstPart(entry.changeset.changes);
+	assert.lengthOf(rest, 0);
+	return {
+		version: (await readAppliedVersion()) + 1,
+		authorId: entry.authorId,
+		action: entry.action,
+		changeset: deserializeChangeset(await decompressSerialized(serialized)),
+		at: 1,
+	};
+};
+
+const currentStats = async () => {
+	await idb.cache.flush();
+	const out: Record<number, unknown> = {};
+	for (const p of await idb.league.getAll("players")) {
+		out[p.pid] = { injury: p.injury, stats: p.stats.at(-1) };
+	}
+	return out as Record<number, { injury: any; stats: any }>;
+};
+
+test("both games' stats and injuries, the same on both devices", async () => {
+	await createArenaLeague(FIRST);
+	await phase.newPhase(PHASE.REGULAR_SEASON, conditions);
+	await captureWrites(() => game.play(4, conditions));
+	const [one, two] = await season.getSchedule(true);
+	const other = await connectLeague(SECOND);
+	await copyInto(idb.league, other);
+	other.close();
+	const before = await currentStats();
+
+	const first = await playGame("first", one!.gid);
+	const afterFirst = await currentStats();
+
+	await loadLeague(SECOND);
+	const second = await playGame("second", two!.gid);
+	const afterSecond = await currentStats();
+	// The first game is the room's before the second goes up.
+	let waiting = second;
+	await applyVersionedChangeset(await asVersion(first), undefined, {
+		entries: [second],
+		save: async (entry) => {
+			waiting = entry;
+		},
+	});
+	const version = await asVersion(waiting);
+	const onSecond = await currentStats();
+
+	await loadLeague(FIRST);
+	// (Its own game is version 1 here.)
+	await idb.league.put("gameAttributes", {
+		key: APPLIED_VERSION_KEY,
+		value: 1,
+	} as any);
+	await applyVersionedChangeset(version);
+	const onFirst = await currentStats();
+
+	const inGame = (tids: number[], after: typeof before) =>
+		Object.keys(after)
+			.map(Number)
+			.filter(
+				(pid) =>
+					tids.includes(after[pid]!.stats?.tid) &&
+					after[pid]!.stats.gp !== before[pid]!.stats?.gp,
+			);
+	const inFirst = inGame([one!.homeTid, one!.awayTid], afterFirst);
+	const inSecond = inGame([two!.homeTid, two!.awayTid], afterSecond);
+	assert.isAbove(inFirst.length, 15);
+	assert.isAbove(inSecond.length, 15);
+	for (const [pids, after] of [
+		[inFirst, afterFirst],
+		[inSecond, afterSecond],
+	] as const) {
+		for (const pid of pids) {
+			for (const here of [onFirst, onSecond]) {
+				assert.strictEqual(here[pid]!.stats.gp, after[pid]!.stats.gp);
+				assert.strictEqual(here[pid]!.stats.pts, after[pid]!.stats.pts);
+				assert.deepEqual(here[pid]!.injury, after[pid]!.injury);
+			}
+		}
+	}
+	assert.deepEqual(onFirst, onSecond);
+	// A game goes up as those who were in it, not everybody in the league.
+	for (const entry of [first, second]) {
+		assert.isBelow(
+			entry.changeset.changes.filter(({ store }) => store === "players").length,
+			100,
+		);
+	}
+}, 120_000);
