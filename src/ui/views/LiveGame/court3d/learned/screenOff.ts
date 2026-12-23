@@ -8,14 +8,17 @@
 // says, its own draw settling where it is let go.
 //
 // 48 SportVU games of 2015-16, every tenth a man had it, no screen for him in
-// the second before. (On 21 others: 0.12, 0.29, 0.48, 0.77.)
+// the second before: 0.14 of the most at 16 ft, 0.29 at 19, 0.5 at 21, 0.79 at
+// 23. And those are all of them. Of ours inside 18 ft nobody plans 3 or 4 in
+// 100 trips, a mate by the rim as the ball comes in on him, as many as NBA men
+// had in all: so next to none planned is left on there.
 import { between } from "./screenUse.ts";
 
 // (By where he will be as it is set, going in as he is: so many tenths on.)
 export const SCREEN_OFF_SEE = 8;
 const OUT_FT = [7, 16, 19, 21, 23, 25];
 // (In 100 of those a second at each, over the 17 farther out.)
-const RATE = [0.02, 0.14, 0.29, 0.5, 0.79, 1];
+const RATE = [0.01, 0.03, 0.3, 0.65, 0.95, 1];
 export const screenRate = (ft: number): number => {
 	const [i, a] = between(OUT_FT, ft);
 	return a > 0 ? RATE[i]! * (1 - a) + RATE[i + 1]! * a : RATE[i]!;

@@ -270,6 +270,8 @@ export const TOSS = { x: COURT_W / 2, y: COURT_H / 2 + 1.65 };
 const TOSS_WATCH = 13;
 // (Out of the way at the foot of the circle while they come out to it.)
 const TOSS_WAIT = { x: COURT_W / 2, y: COURT_H / 2 + 8.5 };
+// (At it by the time the ball, sent out to him, is in his hands: ms.)
+const TOSS_THERE = 550;
 // Backed out after the toss, his eyes on it, for so long (ms), before he
 // goes where he is to be.
 const TOSS_OUT = { x: COURT_W / 2, y: COURT_H / 2 + 5 };
@@ -537,6 +539,8 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 					at: sent === undefined || t >= sent - 1500 ? TOSS : TOSS_WAIT,
 					face: { x: TOSS.x, y: 0 },
 					set: true,
+					// (There for it, from wherever the last play left him.)
+					...(sent === undefined ? {} : { by: sent + TOSS_THERE }),
 				};
 			}
 			const ahead = r === s.lead ? 1 : -1;
