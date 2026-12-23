@@ -42269,7 +42269,7 @@ const playedOut = (
 		const { tl, from, laneSets, learned } = laid;
 		const nets = learned ? netsNow() : undefined;
 		if (floor || nets) {
-			withFloor(tl, events, players, gid ?? 0, nets, gid, era);
+			withFloor(tl, events, players, gid ?? 0, nets, gid, era, laneSets);
 		}
 		const rated = new Map(players.map((p) => [p.pid, p.ratings]));
 		if (nets) {

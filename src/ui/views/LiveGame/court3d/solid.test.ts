@@ -71,7 +71,7 @@ describe("bodies are solid", () => {
 		const crown = overheadHeights(body).crown;
 		let passes = 0;
 		let through = 0;
-		for (const tl of games)
+		for (const tl of games) {
 			for (let k = 0; k < tl.ball.length; k++) {
 				const s = tl.ball[k]!;
 				if (s.kind !== "fly" || !("pid" in s.from) || !("pid" in s.to)) {
@@ -113,6 +113,7 @@ describe("bodies are solid", () => {
 				}
 				through += hit ? 1 : 0;
 			}
+		}
 		assert.isAbove(passes, 100);
 		// (About one in 200, over 22 games of them.)
 		assert.isBelow(through / passes, 0.015);

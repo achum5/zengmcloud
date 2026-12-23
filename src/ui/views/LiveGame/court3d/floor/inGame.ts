@@ -140,6 +140,7 @@ import {
 	passSide,
 	passWay,
 } from "../learned/overTop.ts";
+import type { LaneSet } from "../laneSet.ts";
 import { PASS_AIR_LEAST, passAirMs, passRoll } from "../learned/passAir.ts";
 import type { Start, TapeFrame } from "./floor.ts";
 import type { Kind, Result } from "./world.ts";
@@ -3200,6 +3201,8 @@ export const spliceFloor = (
 	// How the game's line on a miss has it miss (see liveGameWording's
 	// finishOf), if it says.
 	finish?: Finish,
+	// The trips to the line (see laneSet.ts).
+	laneSets: readonly LaneSet[] = [],
 ): void => {
 	const A = win.ta;
 	const R = win.release;
@@ -4682,6 +4685,19 @@ export const spliceFloor = (
 			if (over === end) {
 				meets.push(Math.round((over - R) / STEP));
 			}
+			// (And at a trip to the line, in his spot by when they all are to
+			// be, and there till he is let go: never on past it to what he does
+			// after the shot - in off the lane to slap the shooter five before
+			// it was up.)
+			for (const s of laneSets) {
+				if (s.men.includes(pid)) {
+					for (const t of [s.by, s.until]) {
+						if (t > R && t < cutNext) {
+							meets.push(Math.round((t - R) / STEP));
+						}
+					}
+				}
+			}
 			meets.sort((a, b) => a - b);
 			const f2 = floorOf(k, R - 200);
 			const o2 = offOf(tr, R - 200);
@@ -6143,6 +6159,8 @@ export const withFloor = (
 	gid: number | undefined = seed,
 	// (How much its league shoots threes: learned/spacing.ts.)
 	era?: number,
+	// (Who lines up on the lane, and when: see spliceFloor.)
+	laneSets?: readonly LaneSet[],
 ): { played: [number, number][]; tried: number } => {
 	const played: [number, number][] = [];
 	const rated = new Map(players.map((p) => [p.pid, p.ratings]));
@@ -6206,6 +6224,7 @@ export const withFloor = (
 					frames,
 					(pid, key) => levelOf(rated.get(pid), [key]),
 					first.cut ? undefined : finishAt(first),
+					laneSets,
 				);
 				beatsOnFloor(tl, ta, first.release, (pid) =>
 					levelOf(rated.get(pid), ["drb"]),
@@ -6259,7 +6278,7 @@ export const withFloor = (
 		) {
 			continue;
 		}
-		spliceFloor(tl, win, s.frames, rebOf, finishAt(win));
+		spliceFloor(tl, win, s.frames, rebOf, finishAt(win), laneSets);
 		played.push([win.ta, win.release]);
 	}
 	return { played, tried: wins.length };

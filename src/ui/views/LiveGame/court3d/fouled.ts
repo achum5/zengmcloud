@@ -301,9 +301,9 @@ const OVER = [0, 0.4, -0.4, 0.75, -0.75];
 const REELS_LEAST = 2;
 // Back where he has to be this long before the ball next goes in (ms).
 const READY = 250;
-// (The rest of them on the lane, or on their way in to it, by this long after
-// it: he bounces it a time or two first.)
-const LANE_LATE = 900;
+// (The rest of them still on the lane, or wherever they stand for it, from
+// the bounce pass in to him on.)
+const LANE_BY = 50;
 // The one thing the picture has to have done by then: his next free throw.
 const nextIn = (tl: CourtTimeline, f: Foul): number =>
 	ballTo(tl, f.on.pid, f.let + 400);
@@ -595,7 +595,7 @@ const meets = (
 	const push = (close * TAKES_IT * a) / (a + b);
 	const knock = (close * GIVES * b) / (a + b);
 	const upTo = Math.min(most, nextIn(tl, f) - READY, tl.end - 1);
-	const lane = Math.min(most, nextIn(tl, f) + LANE_LATE, tl.end - 1);
+	const lane = Math.min(most, nextIn(tl, f) - LANE_BY, tl.end - 1);
 	const strength = (pid: number) => level(pid, ["stre"]) ?? 0.45;
 	const res: Hit = {
 		by: by.pid,
