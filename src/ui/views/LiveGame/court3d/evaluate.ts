@@ -58,6 +58,7 @@ import {
 } from "./bodyLean.ts";
 import { dunkHeight } from "./dunkFlight.ts";
 import { type HuddleWay, huddleSitting, huddleWays } from "./benchLife.ts";
+import { backedAt, backedYaw } from "./backed.ts";
 import { bankBy } from "./bank.ts";
 import { BeatGrid } from "./beatGrid.ts";
 export { bankFrom } from "./bank.ts";
@@ -1153,6 +1154,22 @@ export const whileStill = <T>(f: () => T): T => {
 			}
 			stillMen.length = 0;
 		}
+	}
+};
+// A FRAME OF THE PICTURE, a game staged already: nobody moves while it is
+// worked out - the page takes what is staged between its frames, never in one
+// - so his runs are found once in it, and where he was at a moment is worked
+// out once, as in all that is staged. (A run was looked up in its memo, and
+// the moves either side of it in what is only pointed at, hundreds of times
+// a frame - 2026-12-23.) What is kept from frame to frame is still so.
+let showing = false;
+export const inOnePicture = <T>(f: () => T): T => {
+	const was = showing;
+	showing = true;
+	try {
+		return whileStill(() => inOneFrame(f));
+	} finally {
+		showing = was;
 	}
 };
 const forgetStill = (had: StillSeen): void => {
@@ -5573,7 +5590,7 @@ const yawEasedKept = (
 ): number => {
 	let y = kept.at.get(g / TURN_STEP);
 	if (Number.isNaN(y)) {
-		y = yawEased(tl, tr, g, kept);
+		y = backedYaw(tr.backs, g, yawEased(tl, tr, g, kept));
 		const chest = chestRound;
 		kept.at.set(g / TURN_STEP, 0, y);
 		kept.at.set(g / TURN_STEP, 1, chest);
@@ -11646,6 +11663,9 @@ const wavesAt = (tr: Track, t: number): number => {
 		? smooth01(Math.min(t - act.t0, act.t1 - t) / WAVES_IN)
 		: 0;
 };
+// (His back to the basket, and through what he goes into off it: down in his
+// legs, this much on that scale - see postGame.ts.)
+const LOW_BACKED = 2;
 // (Of those, down in his stance as he goes, LOW_DOWN below the middle of
 // men going as fast - in .3 of a foot, as all he is told of how low he is; his own way of it, LOW_OWN of how low that has him; and up
 // and down as he goes, as a man on film did - see WHAT HE DOES OF HIS OWN.
@@ -11795,14 +11815,16 @@ const onBallOnBeat = (tl: CourtTimeline, b: number): OnBall => {
 	if (plain) {
 		return onBallWorked(tl, b * ON_STEP);
 	}
-	if (stillNow !== 0 && onBallStill?.tl !== tl) {
+	// (Shown, not staged: kept from frame to frame - see inOnePicture.)
+	const apart = stillNow !== 0 && !showing;
+	if (apart && onBallStill?.tl !== tl) {
 		onBallStill = { tl, kept: new Map() };
 	}
-	const kept = stillNow === 0 ? together(onBallKept, tl) : onBallStill!.kept;
+	const kept = apart ? onBallStill!.kept : together(onBallKept, tl);
 	let on = kept.get(b);
 	if (!on) {
 		on = onBallWorked(tl, b * ON_STEP);
-		keepIn(kept, b, on, stillNow === 0 ? ON_KEEP : Infinity);
+		keepIn(kept, b, on, apart ? Infinity : ON_KEEP);
 	}
 	return on;
 };
@@ -12551,6 +12573,7 @@ const bearsAt = (
 		LOW_DOWN * down +
 			LOW_FACED * up * sunk +
 			LOW_ON * on +
+			LOW_BACKED * backedAt(tr.backs, t) +
 			LOW_OWN * ownLow(st.style ?? RUN_STYLE_MID, Math.max(on, down)),
 		on,
 		DOES,
@@ -13642,7 +13665,8 @@ const stepsIn = (
 			stance: (at) => STANCE_FEET.has(moveAt(at)?.anim ?? "ready"),
 			base: (at) => handlerBase(tl, tr, at),
 			wide: (at) => poiseWide(poiseAt(tl, tr, at)),
-			guards: (at) => guardsHoop(tl, tr, at),
+			guards: (at) => guardsHoop(tl, tr, at) * (1 - backedAt(tr.backs, at)),
+			...(tr.backs ? { leant: (at) => backedAt(tr.backs, at) } : {}),
 			onBall: (at) => guardsBall(tl, tr, at),
 			ahead: (at) => footAhead(tr.pid, at),
 			uneven: (at) => strideOwn(tr.pid, at),
