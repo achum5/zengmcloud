@@ -339,6 +339,7 @@ import { noCarry } from "./noCarry.ts";
 import { keepInBounds } from "./inBounds.ts";
 import { handsOnTheWayOut } from "./closeHands.ts";
 import { noFarContests } from "./farContests.ts";
+import { dunkedOn } from "./poster.ts";
 import { upAtTheShot } from "./rimWall.ts";
 import { isLefty, withHands } from "./lefty.ts";
 import { netsNow } from "./learned/load.ts";
@@ -525,6 +526,11 @@ export type Act = {
 	// What he looks at while he does it: the rim he shoots at, the man he
 	// passes to.
 	look?: Pt;
+	// Knocked over backwards up in the air by the man who came through him
+	// (see poster.ts): the way across the court, and how fast all of him goes
+	// over that way (degrees a second) - till he lands, and how long he takes
+	// to get up over his feet again (ms).
+	knock?: { x: number; y: number; w: number; ms: number };
 	// Done the other way round: his left hand doing what the move does with
 	// his right - a block or a contest with the hand on the ball's side.
 	mirror?: true;
@@ -880,6 +886,11 @@ export type Fx = {
 	// touchHeard). Unsaid: the iron, as hard as a shot comes.
 	glass?: true;
 	hard?: number;
+	// A dunk's: the man he went up into and through (see poster.ts), and how
+	// long there is to see of it after it goes down (ms) - him on the floor,
+	// the man who did it stood over him - before it is shown again.
+	on?: number;
+	seen?: number;
 	// Never shown again, however big: its line said so (`replay: false` -
 	// a page showing a reel of its own, the Nightly Recap's story, keeps
 	// its replays for the shot that won the game - see beat).
@@ -41782,6 +41793,8 @@ const playedOut = (
 		const level = (pid: number, keys: RatingKey[]) =>
 			levelOf(rated.get(pid), keys);
 		upAtTheShot(tl, level, from);
+		// (And whoever went up into a dunk, and gets it.)
+		dunkedOn(tl, level, from, laid.goesOn ? tl.end : undefined);
 		handsOnTheWayOut(tl, level, from);
 		meetAtJoins(tl);
 		// (The ball into his hands where he is, whatever has put him there.)
@@ -41907,6 +41920,7 @@ export const stagedTakingBack = (
 				const level = (pid: number, keys: RatingKey[]) =>
 					levelOf(rated.get(pid), keys);
 				upAtTheShot(tl, level);
+				dunkedOn(tl, level);
 				handsOnTheWayOut(tl, level);
 				ballMeetsHands(tl);
 				passHands(tl);

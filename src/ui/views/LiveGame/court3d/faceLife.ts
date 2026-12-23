@@ -150,6 +150,8 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	stumble: { brow: 0.6, jaw: 0.25 },
 	jolt: { brow: 0.4, squint: 0.4 },
 	sitFloor: { squint: 0.5, frown: 0.4 },
+	dunkedOn: { squint: 0.8, frown: 0.5, jaw: 0.3 },
+	stareDown: { squint: 0.7, frown: 0.7 },
 	hurt: { squint: 1, frown: 1, jaw: 0.3, smile: 0 },
 	hurtKnee: { squint: 1, frown: 1, jaw: 0.3 },
 	hurtAnkle: { squint: 1, frown: 1, jaw: 0.3 },
@@ -500,6 +502,7 @@ const EYES_ON_MAN = 4.2;
 // away.)
 const EYES_FAR = 100;
 const OWN_EYES = new Set<AnimName>([
+	"stareDown",
 	"roar",
 	"roarUp",
 	"flex",
