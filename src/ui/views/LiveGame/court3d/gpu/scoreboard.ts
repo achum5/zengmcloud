@@ -70,6 +70,7 @@ export const BUILDING_BOARDS = [
 	"loop",
 	"skirt",
 	"wedge",
+	"belt",
 	"quad",
 	"tilt",
 ] as const;
@@ -213,6 +214,7 @@ const FILES: Record<BoardFile, number> = {
 	loop: 1,
 	skirt: 1,
 	wedge: 1,
+	belt: 1,
 	quad: 1,
 	tilt: 1,
 	clocks: 1,
