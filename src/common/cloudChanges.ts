@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1891,
+		n: 1892,
 		date: "2026-12-23",
 		text: "3D games: when somebody drives, the players in the corner and on the wing on that side read it like NBA players. They let the drive come and slide up behind it to stay open for the kick-out, instead of running down to the corner ahead of it. Also, players running back no longer shoot forward faster than a person can run, and a screener no longer skips a few feet as he leaves his screen.",
+	},
+	{
+		n: 1891,
+		date: "2026-12-22",
+		text: "Phone notifications in a shared league: your own team's game is always in the day's news. If it was simmed or played before the rest of the day, you used to get another team's headline or a bye day instead.",
 	},
 	{
 		n: 1890,
