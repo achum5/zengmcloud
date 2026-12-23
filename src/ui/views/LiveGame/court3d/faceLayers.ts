@@ -370,6 +370,11 @@ const softStubble = (
 			`${fill} filter="url(#stubbleSoft)" clip-path="url(#stubbleIn)"`,
 		);
 };
+// (But none of it on a drawn head: grown where his beard and his hair are,
+// all round him - see stubble.ts.)
+const SHORN = "~shorn";
+const shorn = (s: string) =>
+	s.replaceAll(/<path[^>]*\$\[(?:face|head)Shave][^>]*>/g, "");
 const layersSvg = (
 	face: FaceConfig,
 	colors: [string, string, string] | undefined,
@@ -380,6 +385,12 @@ const layersSvg = (
 	drawn: boolean,
 ): string[] => {
 	const base = overridesOf(face, colors, capOn);
+	if (drawn && face.head) {
+		base.head = {
+			...(base.head as object | undefined),
+			id: lookId("head", face.head.id, shorn, SHORN),
+		};
+	}
 	// (Only so much of him: his head, or some more things of his and no
 	// head.)
 	type Kept =
@@ -715,6 +726,12 @@ export const noseOf = (face: FaceConfig): HeadNose | undefined => {
 	};
 };
 
+// (How dark the stubble on his face is, as faces.js has it: see headGeo.ts
+// HeadTone `stubble`.)
+const stubbleDark = (face: FaceConfig) => {
+	const much = /,\s*([\d.]+)\s*\)$/.exec(face.head?.shave ?? "")?.[1];
+	return much ? Math.min(1, Number(much)) || 0 : 0;
+};
 // HIS BEARD AS REAL HAIR (see beard3d.ts): which of faces.js's it is, its
 // color (his hair's, as faces.js colors it), and curled tight - his hair
 // is, or, short or shaved, his skin is dark: the tight curl most such men's
@@ -1070,6 +1087,11 @@ export const headPlan = async ({
 			}),
 			...(parts && { parts }),
 			...(beard && { beard }),
+			...(drawnHead && {
+				stubble: stubbleDark(face),
+				stubbleHair: bytes(face.hair?.color, DEFAULT_HAIR),
+				shaved: hairCut(face.hair?.id) === "bald",
+			}),
 			...(grown && { grow: grown }),
 			...(worn && drawnHead && { worn }),
 		},

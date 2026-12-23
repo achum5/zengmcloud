@@ -27,6 +27,7 @@ import {
 	WEARS,
 } from "./meshBody.ts";
 import { BODY_META } from "./bodyMesh.meta.ts";
+import { clothOff, clothOn } from "./clothMoves.ts";
 import { HAND_META } from "./handMesh.meta.ts";
 import { HEM_TODAY } from "./shortsEra.ts";
 import { STAFF_GARB, STAFF_WEAR } from "./staffWear.ts";
@@ -49,7 +50,7 @@ import {
 	skeleton,
 	type V3,
 } from "./poses.ts";
-import { build } from "./sculpt.ts";
+import { build, type Cut, neckDist } from "./sculpt.ts";
 import { restOf as pointsAtRest } from "./gpu/men.ts";
 
 // (Which of his points faces of these kinds have.)
@@ -735,6 +736,11 @@ describe("mesh bodies", () => {
 						continue;
 					}
 					expect(shoes.has(i)).toBe(false);
+					if (i >= m.nBare && garbOf(m, i) === GARB.jersey) {
+						// (His jersey as he stands in it: see below.)
+						expect(trunk.bone[j]).toBeGreaterThanOrEqual(CARRIED_MADE);
+						continue;
+					}
 					if (!shorts) {
 						expect(trunk.bone[j]).toBeLessThan(CARRIED_MADE);
 						continue;
@@ -769,6 +775,106 @@ describe("mesh bodies", () => {
 			expect(Math.max(...hems) - Math.min(...hems)).toBeLessThan(0.0006);
 		}
 		expect(CARRIED_MADE).toBeGreaterThan(MESH_BONES.length);
+	});
+
+	// What is on his jersey is painted where each point of it is as he stands
+	// in it (see meshBody.ts stoodOf): straight across his chest, straight
+	// across the picture - it sagged an inch in the middle, and every round
+	// collar with it was a V (till 2026-12-23).
+	test("his jersey painted straight across his chest as he stands", () => {
+		const m = meshData()!;
+		const trunk = meshTrunkOf(meshLocals());
+		const typical = bodyOf(undefined, undefined, MESH_BUILD);
+		for (const [tall, weight] of [
+			[72, 170],
+			[79, 219],
+			[84, 280],
+		] as const) {
+			const body = bodyOf(tall, weight, MESH_BUILD);
+			const bones = poseBones(skeleton(body, poseAt("easy", 0)), body, typical);
+			const { fr, ax } = bones[boneIndex("chest")]!;
+			const out = new Float32Array(m.n * 3);
+			skinned(bones, body.H, out, undefined, undefined, 1, true);
+			const lies = clothOff(
+				m.cloth!,
+				0,
+				clothOn(
+					m.cloth!,
+					bones,
+					body.H,
+					{ x: 0, y: 0, z: 0, yaw: 0 },
+					undefined,
+					1,
+				).on,
+			);
+			// (How far up his chest each point round his collar is, less how far
+			// up the picture it is: heights, by how far out from his middle.)
+			const off: number[][] = [[], [], []];
+			for (let i = m.nBare; i < m.n; i++) {
+				if (garbOf(m, i) !== GARB.jersey) {
+					continue;
+				}
+				let up = 0;
+				let on = 0;
+				let side = 0;
+				for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+					up += m.weight[j]! * trunk.local[j * 3]!;
+					on += m.weight[j]! * trunk.local[j * 3 + 1]!;
+					side += m.weight[j]! * trunk.local[j * 3 + 2]!;
+				}
+				const c = (m.clothPoint[i - m.nBare]! - 1) * 3;
+				if (on < 0 || up < 0.23 || Math.abs(side) > 0.06) {
+					continue;
+				}
+				const at =
+					(out[i * 3]! - fr.h.f) * fr.a.f +
+					(out[i * 3 + 1]! - fr.h.s) * fr.a.s +
+					(out[i * 3 + 2]! - fr.h.u) * fr.a.u;
+				off[Math.floor(Math.abs(side) / 0.02001)]!.push(
+					at / (body.H * ax) + lies[c + 2]! / ax - up,
+				);
+			}
+			const all = off.flat();
+			expect(all.length).toBeGreaterThan(300);
+			const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+			const middle = mean(all);
+			for (const o of off) {
+				expect(Math.abs(mean(o) - middle), `${tall}`).toBeLessThan(0.002);
+			}
+			for (const v of all) {
+				expect(Math.abs(v - middle), `${tall}`).toBeLessThan(0.006);
+			}
+		}
+	});
+
+	// How far in from his neck a point of his jersey is goes on smoothly from
+	// each part of its edge to the next (see sculpt.ts neckDist): his trim's
+	// outer line has no step in it - a notch either side of a round collar's
+	// foot, a knob under a V's point (till 2026-12-23).
+	test("his neck's trim one line all the way round", () => {
+		for (const [name, neck] of [
+			["round", { neckRound: 2.2, vAt: 0.42, neckPoint: 0, neckPointIn: 0.4 }],
+			["a V", { neckRound: 1, vAt: 0.5, neckPoint: 0, neckPointIn: 0.4 }],
+			["notch", { neckRound: 2, vAt: 0.3, neckPoint: 0.4, neckPointIn: 0.3 }],
+		] as const) {
+			const cut = { neckIn: 0.42, backAt: 0.08, ...neck } as Cut;
+			const at = (aS: number, d: number) => neckDist(cut, aS, d, 1);
+			const step = 0.0005;
+			for (let aS = 0; aS < 0.6; aS += step * 7) {
+				for (let d = 0.004; d < 0.65; d += step * 3) {
+					const a = at(aS, d);
+					if (a <= 0 || a > 0.09) {
+						continue;
+					}
+					for (const b of [at(aS + step, d), at(aS, d + step)]) {
+						expect(
+							b <= 0 ? a : Math.abs(b - a),
+							`${name} ${aS} ${d}`,
+						).toBeLessThan(0.002);
+					}
+				}
+			}
+		}
 	});
 
 	// HE BENDS WHERE A MAN DOES. "We should make sure ... that our 3d bodies

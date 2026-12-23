@@ -37,7 +37,7 @@ export const LineupFace = ({
 	return (
 		<a
 			href={helpers.leagueUrl(["player", pid])}
-			className="d-block flex-shrink-0 text-decoration-none text-body"
+			className="lift-link d-block flex-shrink-0 text-body"
 			style={{ width: Math.max(w, slot ?? 0) }}
 			title={pic?.name}
 		>

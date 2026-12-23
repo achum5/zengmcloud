@@ -798,9 +798,7 @@ ${out(
 		// straight - and how far round his team's picture it is (see
 		// clothPrint.ts), and how far across its front or its back.
 		cut /= tw;
-		if (face.x < ${GARB.jersey + 0.5}) {
-			cut += made.zxy * vec3(bt(int(aL0.w + 0.5), 2).w, 1.0, 1.0);
-		} else if (cut.x < 0.0) {
+		if (face.x > ${GARB.jersey + 0.5} && cut.x < 0.0) {
 			cut.x *= bt(${DRAPE_BONES[0]}, 2).w / bt(${MESH_BONES.indexOf("pelvis")}, 2).w;
 		}
 		vT = cut.xzy * H;
@@ -2837,7 +2835,6 @@ const printOf = (m: Mesh): Int16Array => {
 	}
 	const LOCAL = meshLocals();
 	const trunk = meshTrunkOf(LOCAL);
-	const made = meshMadeOf(LOCAL);
 	const print = new Int16Array(m.n - m.nBare);
 	const wraps = wrapsFor(TYPICAL_BODY);
 	for (const garb of [GARB.jersey, GARB.shorts]) {
@@ -2857,12 +2854,8 @@ const printOf = (m: Mesh): Int16Array => {
 				f += w * trunk.local[j * 3 + 1]!;
 				s += w * trunk.local[j * 3 + 2]!;
 			}
-			if (garb === GARB.jersey) {
-				f += made[i * 3]!;
-				s += made[i * 3 + 1]!;
-				u += made[i * 3 + 2]!;
-			} else {
-				fork = Math.abs(s) < FORK ? Math.min(fork, u) : fork;
+			if (garb === GARB.shorts && Math.abs(s) < FORK) {
+				fork = Math.min(fork, u);
 			}
 			at.push(i - m.nBare);
 			points.push(u, s, f);

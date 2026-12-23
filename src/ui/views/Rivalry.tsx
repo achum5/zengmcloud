@@ -62,7 +62,8 @@ const HeroTeam = ({
 		<a
 			className={side === "home" ? "ps-cap ps-cap-home" : "ps-cap ps-cap-away"}
 			href={helpers.leagueUrl(["roster", teamPart(t)])}
-			aria-label={`${t.region} ${t.name}`}
+			tabIndex={-1}
+			aria-hidden="true"
 		>
 			<Logo
 				url={t.imgURL ?? t.imgURLSmall}
@@ -72,11 +73,12 @@ const HeroTeam = ({
 		</a>
 	);
 	const words = (
-		<div
+		<a
 			className={clsx(
 				"ps-team",
 				side === "home" ? "ps-team-home" : "ps-team-away",
 			)}
+			href={helpers.leagueUrl(["roster", teamPart(t)])}
 		>
 			<div className="ps-team-seed">
 				{college
@@ -95,7 +97,7 @@ const HeroTeam = ({
 			>
 				{t.name}
 			</div>
-		</div>
+		</a>
 	);
 	const number = (
 		<div

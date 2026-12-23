@@ -97,12 +97,7 @@ const Face = ({ pid }: { pid: number }) => {
 	const { lid } = useLocal(["lid"]);
 	const face = usePlayerFace(pid, undefined, lid);
 	return (
-		<a
-			className="atr-face"
-			href={playerUrl(pid)}
-			tabIndex={-1}
-			aria-hidden="true"
-		>
+		<div className="atr-face lift-part">
 			{face && (face.face || face.imgURL) ? (
 				<PlayerPicture
 					face={face.face}
@@ -113,7 +108,7 @@ const Face = ({ pid }: { pid: number }) => {
 					lazy
 				/>
 			) : null}
-		</a>
+		</div>
 	);
 };
 
@@ -134,12 +129,14 @@ const Rung = ({
 			row.tid === PLAYER.FREE_AGENT ? "FA" : teamInfoCache[row.tid]?.abbrev;
 	}
 	return (
-		<li className={me ? "atr-rung atr-rung-me" : "atr-rung"}>
+		<li
+			className={me ? "atr-rung atr-rung-me lift-group" : "atr-rung lift-group"}
+		>
 			<span className="atr-rung-rank">{row.rank}</span>
 			<Face pid={row.pid} />
 			<div className="atr-rung-main">
-				<a className="atr-rung-name" href={playerUrl(row.pid)}>
-					{row.name}
+				<a className="atr-rung-name lift-name" href={playerUrl(row.pid)}>
+					<span className="lift-part">{row.name}</span>
 				</a>
 				<div className="atr-rung-sub">
 					{team ? `${team} · ` : null}
