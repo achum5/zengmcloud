@@ -477,7 +477,6 @@ export const CUT = new Set([
 	"closeUps",
 	"hurts",
 	"screens",
-	"stares",
 	"guards",
 	// (What each fake's man did with it, by the fake.)
 	"bitOn",

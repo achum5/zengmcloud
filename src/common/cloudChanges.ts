@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1912,
+		date: "2026-12-23",
+		text: "3D games: players show what just happened to them, each in his own way. A man called for a foul turns to the ref with his palms up, a blown layup gets hands on the head or one hard clap, a bad pass gets a hand to the chest, and on a big home run somebody waves the crowd up. It builds during the game, so a guy who has been getting calls against him argues more and a guy who keeps scoring lets it out more. Most of the time it's just his face, as often as real NBA players do it.",
+	},
+	{
 		n: 1911,
 		date: "2026-12-23",
 		text: "3D games: poster dunks. When somebody goes up with a dunker and gets it, their bodies meet in the air and he is knocked back or put on the floor. The bench jumps up, the dunker stares him down, and then you get the replay. It comes about once a game, as in the NBA, and never changes a result.",

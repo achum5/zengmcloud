@@ -26753,13 +26753,6 @@ class Director {
 	private interview: Interview | undefined;
 	private readonly hurts: Hurt[] = [];
 	private readonly screens: ScreenNote[] = [];
-	// What the play itself has a man show, of what he feels (see feels).
-	private readonly stares: {
-		t: number;
-		pid: number;
-		at: number;
-		much: number;
-	}[] = [];
 	// The ball sent out of bounds off a miss already (see missOut): the
 	// out-of-bounds line after it needs only the whistle.
 	private outOffMiss = false;
@@ -39430,18 +39423,6 @@ class Director {
 		}
 	}
 
-	// WHAT THE PLAY ITSELF HAS A MAN FEEL, staged with it: after a dunk on
-	// him, say, a look down at the man it was on - from `from`, as much of it
-	// as there is in him (0 to 1), his eyes and his head on him (`at`) as he
-	// goes, till what he does next needs him. Laid with the rest of it (see
-	// outbursts); nothing else changes for it.
-	feels(
-		pid: number,
-		it: { what: "stare"; at: number; from: number; much: number },
-	) {
-		this.stares.push({ t: it.from, pid, at: it.at, much: it.much });
-	}
-
 	// WHAT EACH MAN SHOWS OF WHAT HAS JUST HAPPENED TO HIM (see outburst.ts
 	// for what, and how often): on his face and in how he carries his head,
 	// and now and then with his arms, on his way. With nothing else on his
@@ -39765,31 +39746,6 @@ class Director {
 					show(e.pidShooting, "fouled", i, blown, { dead: true });
 				}
 			}
-		}
-		// What the play itself has a man show (see feels), whatever else he
-		// would have.
-		for (const s of this.stares) {
-			const tr = this.track(s.pid);
-			if (!tr) {
-				continue;
-			}
-			// (As he comes down from what he was at.)
-			const busy = tr.acts.find((a) => a.t0 <= s.t && a.t1 > s.t);
-			const t0 = busy ? Math.min(busy.t1, s.t + 600) : s.t;
-			const next = tr.acts.find((a) => a.t0 > t0 && !a.flash)?.t0 ?? Infinity;
-			const t1 = Math.min(t0 + 700 + 1100 * s.much, next);
-			if (t1 - t0 < 400) {
-				continue;
-			}
-			tr.felt = (tr.felt ?? []).filter((f) => f.t0 >= t1 || f.t1 <= t0);
-			put(tr, {
-				t0,
-				t1: t1 + 500,
-				joy: 0.15 + 0.3 * s.much,
-				fire: 0.6 + 0.4 * s.much,
-				at: s.at,
-				eyes: t1,
-			});
 		}
 		// (One thing at a time: what comes over him next has him.)
 		for (const tr of this.tracks.values()) {
