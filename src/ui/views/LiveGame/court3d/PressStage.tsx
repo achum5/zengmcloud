@@ -371,8 +371,9 @@ const PressStage = ({
 		() =>
 			made
 				? {
-						// (Its own building each time, the same for the same one.)
-						gid: -(1_000_000 + made.eid * 100 + made.team.tid),
+						// (Its own building each time, the same for the same one. A
+						// shared league's event ids are 14 digits and more.)
+						gid: -(1_000_000 + (made.eid % 1e10) * 100 + made.team.tid),
 						season: made.season,
 						numPeriods: 4,
 						finals: false,

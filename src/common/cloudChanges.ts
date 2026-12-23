@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2068,
+		date: "2026-12-23",
+		text: "Online leagues: when two of you do something at the same moment, everybody's league comes out the same. Two moves at once each keep their own line in the news, a signing's new roster order reaches everyone, and two playoff games played at once both count on the bracket.",
+	},
+	{
 		n: 2067,
 		date: "2026-12-23",
 		text: "3D games: when players on the bench stand up, at the end of a game or any other time, they stand in front of their chairs, not inside them. A man coming off the floor turns around and backs up to his chair before he sits.",
