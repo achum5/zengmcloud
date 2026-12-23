@@ -834,6 +834,20 @@ const oneDribble = (was: BallSeg[], on: BallSeg[]): BallSeg[] => {
 	}
 	return all.filter((_, k) => k <= a || k >= z || his(k)!.style !== "hold");
 };
+// WHAT HE IS DOING, ON OVER THE JOIN: over when the part has it over. It knows
+// what came next, and the game so far had him at it for as long as nothing did.
+const joinedActs = (
+	a: Track["acts"],
+	b: Track["acts"],
+	at: number,
+): Track["acts"] => [
+	...before(a, at).map((x) =>
+		x.t1 > at
+			? (b.find((y) => y.anim === x.anim && Math.abs(y.t0 - x.t0) < 1) ?? x)
+			: x,
+	),
+	...from(b, at),
+];
 // (A stretch either side of the join: cut at it.)
 const joinedSpans = (
 	a: [number, number][] | undefined,
@@ -967,7 +981,7 @@ const joinTrack = (
 		start: a.start,
 		moves: runs ? [] : [...before(movesOf(a), at), ...from(movesOf(b), at)],
 		...(runs ? { runs } : {}),
-		acts: joined(a.acts, b.acts, at),
+		acts: joinedActs(a.acts, b.acts, at),
 		arms: joined(a.arms, b.arms, at),
 		felt: a.felt || b.felt ? joined(a.felt, b.felt, at) : undefined,
 		faces: joinedStanding(a.faces, b.faces, at),
