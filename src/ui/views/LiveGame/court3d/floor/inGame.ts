@@ -3857,6 +3857,9 @@ export const spliceFloor = (
 		behind: boolean;
 		v: Pt;
 		spotAt: (t: number) => Pt;
+		// Where the man on him has him going (see glassOf): as spotAt, but off
+		// to what the director has him do next no quicker than he runs there.
+		manAt: (t: number) => Pt;
 		movedBy: (t: number) => number;
 		end: number;
 		done: boolean;
@@ -4607,6 +4610,7 @@ export const spliceFloor = (
 			// with the ball, nothing the director has him doing about it but
 			// the box-out and fighting it (see below).
 			let spotAt = dirAt;
+			let manAt: ((t: number) => Pt) | undefined;
 			let glassEnd = -Infinity;
 			let holdTill = glassTill;
 			const side = sideOf(tr, p);
@@ -4620,7 +4624,7 @@ export const spliceFloor = (
 								k,
 								tr,
 								shotA,
-								man === undefined ? undefined : chasers.get(man)?.spotAt,
+								man === undefined ? undefined : chasers.get(man)?.manAt,
 								// (THE BOARD's man on the way that had him going to it.)
 								board?.glass && pid === board.r && board.pick.way > 0
 									? BOARD_DRAWS[board.pick.way - 1]
@@ -4690,6 +4694,24 @@ export const spliceFloor = (
 						ms <
 						Math.max(SETTLE, Math.hypot(G.x - dirX, G.y - dirY) * SETTLE_RUN);
 				}
+				// (For the man on him, off to where the director has him no quicker
+				// than he runs. spotAt is there as soon as he is let go, 20 ft up
+				// the floor, and he after it: his man, sent to a spot beside that,
+				// left him under the rim as the ball got to it: near the rim as it did,
+				// within 2.5 ft of him 28% of the time, not the 41% glassPair.ts has
+				// from where they were.)
+				const offFrom = busy ? R : till;
+				const offOver =
+					Math.max(1, Math.hypot(G.x - dirX, G.y - dirY)) * SETTLE_RUN;
+				manAt = (t: number): Pt => {
+					const q = there(t);
+					if (t <= offFrom) {
+						return q;
+					}
+					dirTo(t);
+					const w = ease(Math.min(1, (t - offFrom) / offOver));
+					return { x: q.x + (dirX - q.x) * w, y: q.y + (dirY - q.y) * w };
+				};
 				if (busy) {
 					// (Busy with it: as the director has him.)
 				} else {
@@ -5107,6 +5129,7 @@ export const spliceFloor = (
 				left: false,
 				v,
 				spotAt,
+				manAt: manAt ?? spotAt,
 				movedBy,
 				end,
 				done: false,
@@ -5462,15 +5485,19 @@ export const spliceFloor = (
 					// was going then: along with it, not after it - and moved off it
 					// by somebody, back to it over a few steps. And the man who went
 					// out at him, on the way he was coming - harder, as a man
-					// pulling up out of a run does.)
+					// pulling up out of a run does. And everybody on the glass, along
+					// with his way to it: cutting across after a spot that keeps
+					// moving, a man of theirs trailed his by 2 to 3 ft, and the one
+					// he was boxing out was gone.)
 					const own =
 						j >= c.hold
 							? undefined
 							: c.tr.pid === win.shooter && t > c.air
 								? afterIt?.at
-								: c.tr.pid !== board?.r && t <= R + FLY_BY_TILL
-									? flyWays.get(c.tr.pid)
-									: undefined;
+								: ((c.tr.pid !== board?.r && t <= R + FLY_BY_TILL
+										? flyWays.get(c.tr.pid)
+										: undefined) ??
+									(glassed.has(c.tr.pid) ? c.spotAt : undefined));
 					if (own) {
 						const q = own(t - STEP);
 						const q1 = own(t);

@@ -1,4 +1,5 @@
 import { SCREEN_GLSL } from "./screenLight.ts";
+import { HOUSE_GLSL, houseShellGlsl, houseTold } from "./standsLight.ts";
 import { TONE_N, toneTexture } from "./toneTable.ts";
 import {
 	cardCanvas,
@@ -51,6 +52,7 @@ import {
 import { FAN_SOFT, paintedFansForced } from "./fanPictures.ts";
 import { benchStep } from "./gpu/bench.ts";
 import { css, DrawnFrom } from "./gpu/gl.ts";
+import { ManyDraws } from "./gpu/manyDraws.ts";
 import { COURT_W } from "./geometry.ts";
 import {
 	ROW_LIGHT_GLSL,
@@ -336,7 +338,6 @@ in vec4 aLM;
 in vec2 aLmUv;
 uniform mat4 uM;
 uniform float uUnit;
-uniform float uBright;
 uniform float uRound;
 out vec2 vUv;
 out vec3 vLight;
@@ -344,16 +345,17 @@ out vec3 vLm;
 flat out int vMat;
 ${AIR_AT}
 ${ROW_LIGHT_GLSL}
+${houseShellGlsl(BOWL_MATERIALS)}
 void main() {
 	vec3 p = aPos * uUnit;
 	gl_Position = uM * vec4(p, 1.0);
 	airTo(gl_Position.w);
 	vUv = aUv;
-	vLight = aLM.rgb * aLM.rgb * uBright;
-	// (On none of the lightmap: 65535. And how much of the light is on it:
-	// see nearRows.ts rowsLight.)
-	vLm = vec3(aLmUv.x > 0.99999 ? vec2(-1.0) : aLmUv, rowLight(p));
+	vLight = aLM.rgb * aLM.rgb;
 	vMat = int(aLM.a * 255.0 + 0.5);
+	// (On none of the lightmap: 65535. And how light all of it is there: see
+	// standsLight.ts, nearRows.ts rowsLight.)
+	vLm = vec3(aLmUv.x > 0.99999 ? vec2(-1.0) : aLmUv, houseOn(p.z, vMat) * rowLight(p));
 	// (The ribbon's picture over and over, by the feet round it.)
 	if (vMat == ${RIBBON}) {
 		vUv.x *= uRound;
@@ -372,7 +374,6 @@ uniform sampler2D uWall;
 uniform sampler2D uRibbon;
 uniform sampler2D uLight;
 uniform float uLmOn;
-uniform float uBright;
 uniform int uClear;
 in vec3 vAir;
 out vec4 o;
@@ -390,7 +391,7 @@ void main() {
 	vec3 t = texture(uLight, lm).rgb;
 	if (uLmOn > 0.5 && vLm.x >= 0.0) {
 		float far = clamp(max(big.x, big.y) * ${(1 / LM_FADE).toFixed(4)} - 1.0, 0.0, 1.0);
-		lit = mix(t * t * uBright, vLight, far);
+		lit = mix(t * t, vLight, far);
 	}
 	lit *= vLm.z;
 	if (vMat == ${WALL} || vMat == ${RIBBON}) {
@@ -403,7 +404,7 @@ void main() {
 	if (uClear == 1) {
 		// (Glass: a little light on it, and what is behind through it.)
 		a = uGlass[vMat];
-		c = ${`vec3(${GLASS_COLOR.join(", ")})`} * vLight * a;
+		c = ${`vec3(${GLASS_COLOR.join(", ")})`} * vLight * vLm.z * a;
 		o = vec4(tone(c), a);
 		return;
 	}
@@ -424,7 +425,6 @@ in vec4 aSeat;
 in vec4 aSeatL;
 uniform mat4 uM;
 uniform float uUnit;
-uniform float uBright;
 uniform vec3 uSeat;
 uniform vec3 uSeatDark;
 uniform vec3 uSeatThird;
@@ -437,6 +437,7 @@ out vec3 vLight;
 out vec3 vColor;
 ${AIR_AT}
 ${ROW_LIGHT_GLSL}
+${HOUSE_GLSL}
 void main() {
 	float an = aSeat.w / 32767.0 * 3.14159265;
 	vec2 f = vec2(cos(an), sin(an));
@@ -451,7 +452,7 @@ void main() {
 	// (5: a place on a bleacher's bench, built with it - no chair.)
 	gl_Position = kind == 5 ? vec4(2.0, 2.0, 2.0, 1.0) : uM * vec4(p, 1.0);
 	airTo(gl_Position.w);
-	vLight = aSeatL.rgb * aSeatL.rgb * uBright * aShade * ${SEAT_LIGHT.toFixed(2)} * rowLight(p);
+	vLight = aSeatL.rgb * aSeatL.rgb * houseAt(aSeat.z * uUnit) * aShade * ${SEAT_LIGHT.toFixed(2)} * rowLight(p);
 	vColor = kind == 4 ? uBench : kind == 3 ? uSeatDark : kind == 6 ? uSeatThird : kind == 7 ? uSeatFourth : kind == 8 ? uSeatFifth : kind == 2 ? uSeatUpper : uSeat;
 	// (Its shell its own color, where it has one: all of the seat but the
 	// front of its back - the first of its faces, four corners each, in
@@ -568,7 +569,6 @@ in vec4 aSeatL;
 in vec4 aFan;
 uniform mat4 uM;
 uniform float uUnit;
-uniform float uBright;
 uniform vec3 uRight;
 uniform vec3 uUp;
 uniform float uTaken;
@@ -577,6 +577,7 @@ uniform vec2 uGrid;
 out vec2 vUv;
 out vec3 vLight;
 ${AIR_AT}
+${HOUSE_GLSL}
 ${FAN_POSE}
 void main() {
 	if (aFan.y > uTaken) {
@@ -606,7 +607,7 @@ void main() {
 	float row = floor(c / uGrid.x);
 	vUv = vec2((col + aCorner.x) / uGrid.x, (row + 1.0 - aCorner.y) / uGrid.y);
 	// (Down at his seat, in the shadow of the row in front.)
-	vLight = aSeatL.rgb * aSeatL.rgb * uBright * ${FAN_LIGHT.toFixed(2)} *
+	vLight = aSeatL.rgb * aSeatL.rgb * houseAt(aSeat.z * uUnit) * ${FAN_LIGHT.toFixed(2)} *
 		mix(0.5, 1.0, smoothstep(0.0, 0.32, aCorner.y));
 }`;
 const FAN_FRAG = `#version 300 es
@@ -744,7 +745,6 @@ in vec4 aSeatL;
 in vec4 aFan;
 uniform mat4 uM;
 uniform float uUnit;
-uniform float uBright;
 uniform vec3 uRight;
 uniform vec3 uUp;
 uniform vec2 uEye;
@@ -764,6 +764,7 @@ uniform vec2 uBlockCols[${FAN3D_WAYS}];
 uniform vec2 uBaked;
 out vec2 vUv;
 out vec3 vLight;
+${HOUSE_GLSL}
 ${AIR_AT}
 ${FAN3D_CELL}
 ${FAN_POSE}
@@ -811,7 +812,7 @@ void main() {
 	vUv = bakedAt(fan, way, uCellPx[cell],
 		vec2((across - ft.y) / ft.z, (over + ft.x) / ft.w)) / uBaked;
 	// (Down at his seat, in the shadow of the row in front.)
-	vLight = aSeatL.rgb * aSeatL.rgb * uBright * ${FAN3D_LIGHT.toFixed(2)} *
+	vLight = aSeatL.rgb * aSeatL.rgb * houseAt(aSeat.z * uUnit) * ${FAN3D_LIGHT.toFixed(2)} *
 		mix(0.35, 1.0, smoothstep(-1.9, 1.8, over));
 }`;
 const FAN3D_FRAG = `#version 300 es
@@ -2595,7 +2596,7 @@ const seatsOn = (
 	gl.useProgram(works.seats.p);
 	gl.uniformMatrix4fv(works.seats.u("uM"), false, m);
 	gl.uniform1f(works.seats.u("uUnit"), bowl.unit);
-	gl.uniform1f(works.seats.u("uBright"), bowl.brightest);
+	gl.uniform3fv(works.seats.u("uHouse"), houseTold(bowl));
 	rowsLit(gl, works.seats, bowl, rows);
 	gl.uniform3fv(works.seats.u("uSeat"), linear(look.seatColor));
 	gl.uniform3fv(
@@ -2639,7 +2640,7 @@ const shellOn = (
 	shellColors(works, bowl);
 	gl.uniformMatrix4fv(works.shell.u("uM"), false, m);
 	gl.uniform1f(works.shell.u("uUnit"), bowl.unit);
-	gl.uniform1f(works.shell.u("uBright"), bowl.brightest);
+	gl.uniform3fv(works.shell.u("uHouse"), houseTold(bowl));
 	rowsLit(gl, works.shell, bowl, rows);
 	gl.uniform1f(
 		works.shell.u("uRound"),
@@ -2716,17 +2717,14 @@ export const nearRowsOn = (
 	}
 	shellOn(c, bowl, look, m, light);
 	const wide = bowl.index instanceof Uint32Array;
+	const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
 	for (const ch of mine) {
 		const n = ch.rows!.tri[rows - 1]!;
 		if (n > 0) {
-			gl.drawElements(
-				gl.TRIANGLES,
-				n,
-				wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
-				ch.tri[0] * (wide ? 4 : 2),
-			);
+			shellDrawn(gl, n, type, ch.tri[0] * (wide ? 4 : 2));
 		}
 	}
+	shellDraws.draw(gl, type);
 	gl.bindVertexArray(null);
 };
 
@@ -2738,6 +2736,20 @@ const sheetsLate = (c: Card) =>
 	!sheetImgs ||
 	performance.now() - sheetImgs.at > SHEETS_LATE_MS ||
 	sheetImgs.pics.some((p) => p.failed);
+
+// THE SHELL'S RUNS IN SIGHT, all of them asked for at once.
+const shellDraws = new ManyDraws();
+const shellDrawn = (
+	gl: WebGL2RenderingContext,
+	n: number,
+	type: number,
+	from: number,
+) => {
+	if (!shellDraws.add(n, from, 1)) {
+		shellDraws.draw(gl, type);
+		shellDraws.add(n, from, 1);
+	}
+};
 
 // THE CROWD IN ITS SEATS: those in sight (`runs`: from so many of them on, so
 // many), each stood up in his seat square to the camera - from the picture
@@ -2797,7 +2809,7 @@ const fansOn = (
 	}
 	gl.uniformMatrix4fv(fp.u("uM"), false, m);
 	gl.uniform1f(fp.u("uUnit"), bowl.unit);
-	gl.uniform1f(fp.u("uBright"), bowl.brightest);
+	gl.uniform3fv(fp.u("uHouse"), houseTold(bowl));
 	const rl = Math.hypot(cam.right.x, cam.right.y) || 1;
 	gl.uniform3f(fp.u("uRight"), cam.right.x / rl, cam.right.y / rl, 0);
 	gl.uniform3f(fp.u("uUp"), cam.up.x, cam.up.y, cam.up.z);
@@ -2927,13 +2939,9 @@ const paint = (
 		(!!c.bowl.lm && !light) ||
 		(!!bake && !baked && !!works.fanBake && !!works.bakeVao && !c.bakeFails);
 	for (let i = 0; i < tris.length; i += 2) {
-		gl.drawElements(
-			gl.TRIANGLES,
-			tris[i + 1]!,
-			type,
-			tris[i]! * (wide ? 4 : 2),
-		);
+		shellDrawn(gl, tris[i + 1]!, type, tris[i]! * (wide ? 4 : 2));
 	}
+	shellDraws.draw(gl, type);
 
 	// The pictures laid in it: the score on the ribbon.
 	gl.useProgram(works.card.p);

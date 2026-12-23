@@ -45,7 +45,8 @@ import { musicAt, noMusic, riffsOf } from "./music.ts";
 // nothing here touches the device's sound, so it goes wherever the court
 // does.
 
-// How far ahead of the picture each sound is put down (ms of real time).
+// How far ahead of the picture each sound is put down (ms of real time) - and
+// further by as long as the device takes to get it out (see `late`).
 const LOOK_MS = 120;
 // A jump ahead further than this (ms of timeline) is a cut - a skip, the
 // next of the key plays, joining late: what it jumped past goes unheard.
@@ -239,6 +240,9 @@ export class SoundScorer {
 	// (Each sound put down goes into these.)
 	private into: Heard[] = [];
 	private n = 0;
+	// How long the device it is heard on takes to get a sound out (ms of real
+	// time: see engine.ts onLate).
+	late = 0;
 
 	constructor(night: CrowdNight, era: SoundEra = "system", organ = true) {
 		this.night = night;
@@ -508,7 +512,7 @@ export class SoundScorer {
 				this.jumpTo(tl, t);
 			}
 			this.last = t;
-			const to = t + LOOK_MS * rate;
+			const to = t + (LOOK_MS + this.late) * rate;
 			if (to > this.next) {
 				this.putDown(tl, this.next, to, t, rate);
 				this.next = to;
