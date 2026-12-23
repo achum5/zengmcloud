@@ -15,7 +15,7 @@ import {
 	yawTo,
 } from "./crewSense.ts";
 import type { CrewMember } from "./crew.ts";
-import type { BallEnd, CourtTimeline, Track } from "./director.ts";
+import type { BallEnd, BallSeg, CourtTimeline, Track } from "./director.ts";
 import {
 	arenaShotAt,
 	atClock,
@@ -23,11 +23,12 @@ import {
 	cameraCuts,
 	floorSpotOf,
 	floorSpotTo,
-	holdOf,
+	GRIP_MS,
+	heldBall,
 	lastCut,
+	letGo,
 	offenseAt,
 	type PlayerState,
-	poseOf,
 	type Stride,
 	whereIs,
 } from "./evaluate.ts";
@@ -269,6 +270,34 @@ const handedOver = (
 	}
 	return false;
 };
+// Another free throw to come: the throw that gives him the ball back - on its
+// way, or next.
+const givenBack = (
+	tl: CourtTimeline,
+	t: number,
+	team: Side,
+): FlySeg | undefined => {
+	const near = nearBall(team);
+	for (
+		let i = Math.max(
+			0,
+			lastIndex(tl.ball, t, (b) => b.t0),
+		);
+		i < tl.ball.length && tl.ball[i]!.t0 < t + LINE_AHEAD;
+		i++
+	) {
+		const seg = tl.ball[i]!;
+		if (seg.kind === "fly" && "pid" in seg.from && near(seg.to)) {
+			return seg;
+		}
+	}
+	return undefined;
+};
+const LINE_AHEAD = 14_000;
+// (On his way back in so long before he has it, ms - from so far over from
+// the middle, feet, just off the lane.)
+const LINE_COMES = 2100;
+const LINE_ASIDE = 9;
 const lastFreeThrow = (tl: CourtTimeline, t: number): boolean => {
 	const next = tl.beats[lastIndex(tl.beats, t, (b) => b.preStart) + 1];
 	return !next || (next.type !== "ft" && next.type !== "missFt");
@@ -289,25 +318,20 @@ const TOSS_THERE = 550;
 const TOSS_OUT = { x: COURT_W / 2, y: COURT_H / 2 + 5 };
 const TOSS_ASIDE = 4.5;
 const TOSS_BACK_MS = 1300;
-// (His arm up after it till so long after he lets it go, ms.)
+// (His throw, start to end, and how far into it the ball leaves his hands, ms.)
 const TOSS_ARM = 600;
+const TOSS_WIND = 210;
 // (Off to the side the ball isn't tipped to.)
 export const tossedOut = (tl: CourtTimeline, toss: number): Pt => {
 	const away = ballSpot(tl, toss + 1000).x < COURT_W / 2 ? 1 : -1;
 	return { x: TOSS_OUT.x + away * TOSS_ASIDE, y: TOSS_OUT.y };
 };
+// (In his hands out there: not up over them at the top of his toss.)
 const atCenter = (p: BallEnd) =>
-	!("pid" in p) && Math.hypot(p.x - COURT_W / 2, p.y - COURT_H / 2) < 0.6;
-// Whether the ball is in his hands there yet - not still on its way out
-// to him from the huddle.
-const tossBallIn = (tl: CourtTimeline, t: number): boolean => {
-	const seg = tl.ball[lastIndex(tl.ball, t, (b) => b.t0)];
-	return (
-		(seg?.kind === "rest" && atCenter(seg.at)) ||
-		(seg?.kind === "fly" &&
-			(atCenter(seg.from) || (atCenter(seg.to) && t >= seg.t1)))
-	);
-};
+	!("pid" in p) &&
+	p.z < TOSS_HELD &&
+	Math.hypot(p.x - COURT_W / 2, p.y - COURT_H / 2) < 0.6;
+const TOSS_HELD = 7;
 // When the ball is given to him out there, if it is (from `t0` on).
 const tossBallSent = (tl: CourtTimeline, t0: number): number | undefined => {
 	for (let i = lastIndex(tl.ball, t0, (b) => b.t0); i < tl.ball.length; i++) {
@@ -326,6 +350,7 @@ const BREAK_OUT = 4;
 const CALL_OUT = 6500;
 const CALL_OFF = 5.5;
 // (There by the time it is tossed to him, turned to where he holds it.)
+const atBreak = (p: BallEnd): boolean => !("pid" in p) && atBreakOfficial(p);
 const withBreakBall = (tl: CourtTimeline, t: number): Goal => {
 	const at = BREAK_OFFICIALS[2];
 	for (
@@ -418,6 +443,17 @@ const ballInRight = (tl: CourtTimeline, from: number): boolean => {
 		}
 	}
 	return true;
+};
+
+// Who it is given to: whichever of them works that end of the floor.
+const lastTaker = (
+	tl: CourtTimeline,
+	plan: Plan,
+	t: number,
+	right: boolean,
+): Ref => {
+	const s = shiftAt(plan, t);
+	return attackDir(setFor(tl, plan, t)) > 0 === right ? s.lead : s.trail;
 };
 
 // ---- where each means to be --------------------------------------------------------------
@@ -525,8 +561,8 @@ const postAt = (posts: Post[], t: number): Post | undefined => {
 	const p = posts[lastIndex(posts, t, (x) => x.t0)];
 	return p && t < p.t1 ? p : undefined;
 };
-const breakBallAt = (tl: CourtTimeline, t: number): OfficialBall | undefined =>
-	officialBallAt(tl, t, atBreakOfficial);
+const breakBallAt = (tl: CourtTimeline, t: number): Stay | undefined =>
+	stayAt(tl, t, atBreak);
 const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 	const s = shiftAt(plan, t);
 	const beat = beatAt(tl, t);
@@ -535,7 +571,10 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 		// The game over, the three of them off the floor together, straight
 		// away - over by the near corner, out of the way of the handshakes, at
 		// the end the ball is given to them.
-		return { at: lastOfficials(ballInRight(tl, beat!.actionStart))[r] };
+		const right = ballInRight(tl, beat!.actionStart);
+		const taker = lastTaker(tl, plan, beat!.actionStart, right);
+		const k = r === taker ? 2 : r === (taker === 0 ? 1 : 0) ? 0 : 1;
+		return { at: lastOfficials(right)[k], pace: k === 2 ? RUN : 9 };
 	}
 	const again = reviewAt(tl, t);
 	if (again && (!inBreak(again) || t < again.over)) {
@@ -573,13 +612,16 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 		// after the last of them, otherwise back in for the ball as the shot
 		// comes down.
 		if (r === s.lead) {
+			const last = lastFreeThrow(tl, t);
+			const back = last ? undefined : givenBack(tl, t, team);
 			return handedOver(tl, t, team, beat!.preStart) &&
-				(lastFreeThrow(tl, t) || t < beat!.end - 600)
-				? { at: { x: X(-1.6), y: strong(11.5) } }
+				(last || (back !== undefined && t < back.t1 - LINE_COMES))
+				? { at: { x: X(-1.6), y: strong(last ? 11.5 : LINE_ASIDE) } }
 				: {
 						at: lineAdmin(team),
 						face: spot(team, FT_SHOOTER_DEPTH, COURT_H / 2),
 						set: true,
+						...(back ? { by: back.t1 - 200 } : {}),
 					};
 		}
 		return r === s.trail
@@ -798,7 +840,9 @@ const refStep = (tl: CourtTimeline, track: RefPath, run: RefRun) => {
 		const here = { x, y };
 		const heed = heedAt(plan.heeds[r], t + STEP);
 		const to = heed && heedSpot(tl, heed, t);
+		const thrown = thrownFrom(tl, plan, r, t);
 		const eyes =
+			thrown ??
 			goal.eyes ??
 			to ??
 			eyesOn(tl, plan, r, t, here, ball, hoop, dead !== undefined);
@@ -809,12 +853,13 @@ const refStep = (tl: CourtTimeline, track: RefPath, run: RefRun) => {
 			turnToward(
 				yawTo(
 					here,
-					goal.face ??
+					thrown ??
+						goal.face ??
 						(to && dead ? to : undefined) ??
 						lerp(hoop, ball, FACE_BALL),
 				),
 				Math.atan2(vy, vx),
-				move ? 0 : smooth01((pace - lo) / (hi - lo)),
+				move || thrown ? 0 : smooth01((pace - lo) / (hi - lo)),
 			);
 		const look = yawTo(here, eyes);
 		if (cut) {
@@ -1013,77 +1058,151 @@ export const officialsPlanAt = (tl: CourtTimeline, t: number): Shift =>
 
 // ---- the ball in their hands ----------------------------------------------------------------
 
-// The ball with an official, at a spot `near` picks out: on its way to him,
-// in his hands, or only just let go of. Where it is in his hands; how much
-// he stands right there to have it in them (0 to 1: all the while it is
-// coming and his, eased off over HOLD_EASE as he lets it go); and how much
-// it is really in his hands (eased in as it gets there, off as it goes).
-type OfficialBall = { at: Pt3; w: number; has: number };
-const HOLD_EASE = 400;
-const officialBallAt = (
+// THE BALL AN OFFICIAL HAS IS IN HIS HANDS, as a player's is in his. The game
+// sends it to where he is to have it (a spot `near` picks out) and on from
+// there: `in`, on its way to him; `held`; `out`, just gone from him. Where he
+// really is by then, and how his hands have it, is his own - and that is
+// where it goes, stays and leaves from (see inHisHands), wherever the game
+// was told.
+type Stay = {
+	is: "in" | "held" | "out";
+	// The spot; and when it gets to him, or left him.
+	at: Pt3;
+	t: number;
+	// What it comes in by, or goes out by.
+	seg?: FlySeg;
+};
+type FlySeg = Extract<BallSeg, { kind: "fly" }>;
+// (How long after it is gone from him his hands are still coming off it, ms.)
+const OFF_HIM = 700;
+const stayAt = (
 	tl: CourtTimeline,
 	t: number,
-	near: (p: Pt3) => boolean,
-): OfficialBall | undefined => {
+	near: (p: BallEnd) => boolean,
+): Stay | undefined => {
 	const k = lastIndex(tl.ball, t, (b) => b.t0);
 	const seg = tl.ball[k];
 	if (seg?.kind === "rest") {
-		return near(seg.at) ? { at: seg.at, w: 1, has: 1 } : undefined;
+		return near(seg.at) ? { is: "held", at: seg.at, t: seg.t0 } : undefined;
 	}
 	if (seg?.kind !== "fly") {
 		return undefined;
 	}
 	if (!("pid" in seg.to) && near(seg.to)) {
-		// (Coming to him: his hands to it as it comes, there by the time it
-		// gets there - not a step across all at once as it is thrown, if he
-		// is still getting there.)
-		const ease = Math.min(HOLD_EASE, seg.t1 - seg.t0);
-		return {
-			at: seg.to,
-			w: ease > 0 ? smooth01((t - seg.t0) / ease) : 1,
-			has: smooth01((t - seg.t1) / 150),
-		};
+		return { is: t < seg.t1 ? "in" : "held", at: seg.to, t: seg.t1, seg };
 	}
-	// (Let go of: the throw out of his hands, or the second half of a
-	// bounce pass.)
-	const prev = tl.ball[k - 1];
-	const off =
-		!("pid" in seg.from) && near(seg.from)
-			? seg
-			: prev?.kind === "fly" && !("pid" in prev.from) && near(prev.from)
-				? prev
+	// (Straight out of his hands, or the second half of a bounce pass.)
+	for (const off of [seg, tl.ball[k - 1]]) {
+		if (off?.kind === "fly" && !("pid" in off.from) && near(off.from)) {
+			return t < off.t0 + OFF_HIM
+				? { is: "out", at: off.from, t: off.t0, seg: off }
 				: undefined;
-	if (!off || "pid" in off.from) {
+		}
+	}
+	return undefined;
+};
+// WHOSE IT IS: where the ball is an official's to have as of t - at the line
+// the lead's; over a break the trail's; the game over, his at that end; the
+// one's who has it to hand in.
+const hisToHave = (
+	tl: CourtTimeline,
+	plan: Plan,
+	r: Ref,
+	t: number,
+): ((p: BallEnd) => boolean)[] => {
+	const out: ((p: BallEnd) => boolean)[] = [];
+	const s = shiftAt(plan, t);
+	const beat = beatAt(tl, t);
+	const type = beat?.type;
+	if (type === "gameOver") {
+		const t0 = beat!.actionStart;
+		if (r === lastTaker(tl, plan, t0, ballInRight(tl, t0))) {
+			out.push((q) => !("pid" in q) && atLastOfficial(q));
+		}
+	} else if ((type === "ft" || type === "missFt") && r === s.lead) {
+		out.push(nearBall(offenseAt(tl, t)));
+	} else if (r === s.trail) {
+		out.push(atBreak);
+	}
+	const ball = postAt(plan.posts[r], t)?.ball;
+	if (ball) {
+		out.push(
+			(q) => !("pid" in q) && Math.hypot(q.x - ball.x, q.y - ball.y) < 0.6,
+		);
+	}
+	return out;
+};
+// THROWN TO HIM, he is turned to whoever throws it - from a moment before it
+// goes till he has it: where from.
+const TURNS_FOR = 700;
+const thrownFrom = (
+	tl: CourtTimeline,
+	plan: Plan,
+	r: Ref,
+	t: number,
+): Pt | undefined => {
+	let i = Math.max(
+		0,
+		lastIndex(tl.ball, t, (b) => b.t0),
+	);
+	for (; i < tl.ball.length && tl.ball[i]!.t0 < t + TURNS_FOR; i++) {
+		const seg = tl.ball[i]!;
+		if (seg.kind !== "fly" || "pid" in seg.to || t > seg.t1) {
+			continue;
+		}
+		if (hisToHave(tl, plan, r, t).some((near) => near(seg.to))) {
+			return "pid" in seg.from ? whereIs(tl, seg.from.pid, seg.t0) : seg.from;
+		}
+	}
+	return undefined;
+};
+// How far his hands have it from the spot the game has it at, as it gets to
+// him by a throw, and as it leaves him by one: worked out once each.
+type Hands = { in?: Pt3; out?: Pt3 };
+const handsAt = new WeakMap<BallSeg, Hands>();
+const NOT_OFF: Pt3 = { x: 0, y: 0, z: 0 };
+// How far the ball is from where the game has it at t: all the way in his
+// hands (`st`, him then) while he has it; thrown to him, over to them as it
+// comes, and out of them, over to where it is going - at a steady pace, so it
+// falls as any thrown ball does.
+const inHisHands = (
+	tl: CourtTimeline,
+	t: number,
+	refs: CrewMember[],
+	stay: Stay,
+	st: PlayerState,
+	m: CrewMember,
+): Pt3 | undefined => {
+	const { is, at, seg } = stay;
+	if (is === "held") {
+		// (Read off him as he is posed, with it in his hands.)
+		const h = heldBall({ ...st, holding: true }, bodyOf(m.hgt, m.weight));
+		return { x: h.x - at.x, y: h.y - at.y, z: h.z - at.z };
+	}
+	if (!seg || t >= seg.t1) {
 		return undefined;
 	}
-	const w = 1 - smooth01((t - off.t0) / HOLD_EASE);
-	return w > 0 ? { at: off.from, w, has: 0 } : undefined;
-};
-// Where an official stands to have the ball at `ball` in his hands, facing
-// `yaw` - and how high his hands have it there (feet): his own reach.
-const holdReach = new WeakMap<CrewMember, { f: number; u: number }>();
-const reachOf = (m: CrewMember): { f: number; u: number } => {
-	let r = holdReach.get(m);
-	if (!r) {
-		const st: PlayerState = {
-			pid: m.pid,
-			team: 0,
-			shown: true,
-			x: 0,
-			y: 0,
-			z: 0,
-			yaw: 0,
-			anim: "hold",
-			phase: 0,
-			moving: false,
-			holding: true,
-		};
-		const { ball } = holdOf(st, bodyOf(m.hgt, m.weight), poseOf(st));
-		r = { f: ball.f, u: ball.u };
-		holdReach.set(m, r);
+	let kept = handsAt.get(seg);
+	if (!kept) {
+		kept = {};
+		handsAt.set(seg, kept);
 	}
-	return r;
+	let off = kept[is];
+	if (!off) {
+		const ball: { off?: Pt3 } = {};
+		refStates(tl, is === "in" ? seg.t1 : seg.t0 - 0.01, refs, ball);
+		off = ball.off ?? NOT_OFF;
+		kept[is] = off;
+	}
+	const u = (t - seg.t0) / (seg.t1 - seg.t0);
+	const w = is === "in" ? u : 1 - u;
+	return { x: off.x * w, y: off.y * w, z: off.z * w };
 };
+// How far his hands are closed on it, coming or going (all the way, held).
+const closedAt = (stay: Stay, t: number): number =>
+	stay.is === "in"
+		? smooth01((t - stay.t + GRIP_MS) / GRIP_MS)
+		: letGo("hold", t - stay.t);
 // The bounce pass in to the shooter: how long before it leaves his hands it
 // starts, and how long after he is through with it (ms).
 const PASS_WIND = 120;
@@ -1236,16 +1355,13 @@ export const refStates = (
 	tl: CourtTimeline,
 	t: number,
 	refs: CrewMember[],
-	// (Set to how far the ball is to be drawn up or down off where the play
-	// has it, to be in the hands of the one who has it - see crewAt.)
-	lift?: { dz: number },
+	// (Set to how far the ball is from where the play has it, one of them
+	// having it, or having it coming - see inHisHands.)
+	ball?: { off?: Pt3 },
 ): PlayerState[] => {
 	const plan = planFor(tl, t, t + STEP * 2);
-	const s = shiftAt(plan, t);
 	const beat = beatAt(tl, t);
 	const type = beat?.type;
-	const line =
-		type === "ft" || type === "missFt" ? offenseAt(tl, t) : undefined;
 	const toss =
 		type === "jumpBall" ? nextFx(tl, beat!.preStart, "toss") : undefined;
 	const d = plan.dead[lastIndex(plan.dead, t, (x) => x.t0)];
@@ -1264,7 +1380,6 @@ export const refStates = (
 		const eyes = HERE[3]!;
 		const doing: Doing[] = [];
 		let watching = true;
-		let holds = 0;
 
 		const habit = habitAt(r, t, dead);
 		if (habit) {
@@ -1302,68 +1417,36 @@ export const refStates = (
 			});
 			watching &&= !(x.yaw !== undefined && t < x.t1);
 		}
-		// The ball in his hands: at the line, over a break, the game over.
-		const has = (near: (q: BallEnd) => boolean, stand: Pt) => {
-			const ball = officialBallAt(tl, t, near as (q: Pt3) => boolean);
-			const off = dist(p, stand);
-			const hand = off < 1.6 ? handing(tl, t, near) : undefined;
+		// The ball his: at the line, over a break, the game over, his to hand
+		// in - or, a jump ball, held out between the two of them, then thrown
+		// up.
+		let stay: Stay | undefined;
+		const has = (near: (q: BallEnd) => boolean) => {
+			stay ??= stayAt(tl, t, near);
+			const hand = handing(tl, t, near);
 			if (hand) {
+				doing.push({ anim: hand.anim, phase: hand.phase, w: hand.out ?? 1 });
+				watching = false;
+			}
+		};
+		for (const near of hisToHave(tl, plan, r, t)) {
+			has(near);
+		}
+		if (toss && r === TOSSER && t < toss.t - TOSS_WIND + TOSS_ARM + EASE) {
+			if (t < toss.t - TOSS_WIND) {
+				has(atCenter);
+			} else {
+				stay = stayAt(tl, t, atCenter);
+				doing.length = 0;
 				doing.push({
-					anim: hand.anim,
-					phase: hand.phase,
-					w: (hand.out ?? 1) * smooth01((1.6 - off) / 0.6),
+					anim: "toss",
+					phase: clamp((t - toss.t + TOSS_WIND) / TOSS_ARM, 0, 1),
+					w:
+						smooth01((t - toss.t + TOSS_WIND) / TOSS_WIND) *
+						(1 - smooth01((t - toss.t + TOSS_WIND - TOSS_ARM) / EASE)),
 				});
 				watching = false;
 			}
-			if (ball && off < 2.5) {
-				const reach = reachOf(m);
-				// (Right there to have it in his hands - not a step off it - as it
-				// comes to him and while it is his.)
-				const w = ball.w * smooth01((2.5 - off) / 1.5);
-				p.x += (ball.at.x - Math.cos(yaw) * reach.f - p.x) * w;
-				p.y += (ball.at.y - Math.sin(yaw) * reach.f - p.y) * w;
-				if (w > 0.5) {
-					holds = ball.has;
-					if (lift) {
-						lift.dz = (reach.u - ball.at.z) * ball.has;
-					}
-				}
-			}
-		};
-		if (line !== undefined && r === s.lead) {
-			has(nearBall(line), lineAdmin(line));
-		} else if (r === s.trail && type !== "gameOver") {
-			has((q) => !("pid" in q) && atBreakOfficial(q), BREAK_OFFICIALS[2]);
-		} else if (type === "gameOver" && r === 2) {
-			has(
-				(q) => !("pid" in q) && atLastOfficial(q),
-				lastOfficials(ballInRight(tl, beat!.actionStart))[2],
-			);
-		}
-		// Or his to hand in.
-		const post = postAt(plan.posts[r], t);
-		if (post?.ball) {
-			const { ball } = post;
-			has(
-				(q) => !("pid" in q) && Math.hypot(q.x - ball.x, q.y - ball.y) < 0.6,
-				post.at,
-			);
-		}
-		// The jump ball: he holds it out between the two of them, then throws
-		// it up.
-		if (
-			toss &&
-			r === TOSSER &&
-			t < toss.t + TOSS_ARM + EASE &&
-			(t >= toss.t || (dist(p, TOSS) < 0.8 && tossBallIn(tl, t)))
-		) {
-			doing.length = 0;
-			doing.push({
-				anim: "toss",
-				phase: clamp((t - toss.t) / TOSS_ARM, 0, 1),
-				w: 1 - smooth01((t - toss.t - TOSS_ARM) / EASE),
-			});
-			watching = false;
 		}
 
 		// Each over the one before, his walking under them all: his legs that,
@@ -1401,7 +1484,7 @@ export const refStates = (
 				Math.min(a, LOOK_MOST) *
 				(a <= LOOK_BACK ? 1 : Math.max(0, (180 - a) / (180 - LOOK_BACK)))
 			: 0;
-		return {
+		const st: PlayerState = {
 			pid: m.pid,
 			team: 0,
 			shown: true,
@@ -1418,9 +1501,29 @@ export const refStates = (
 			...(walk.clock ? { clock: walk.clock } : {}),
 			...(anim === base ? {} : { stride: legs }),
 			...(mirror ? { mirror } : {}),
-			...(holds > 0.5 ? { holding: true } : {}),
 			...(Math.abs(look) > 0.5 ? { look } : {}),
 			...(from ? { from } : {}),
-		} satisfies PlayerState;
+		};
+		if (stay) {
+			if (stay.is === "held") {
+				st.holding = true;
+			} else {
+				const grip = closedAt(stay, t);
+				if (grip > 0) {
+					st.grip = grip;
+				}
+			}
+			if (ball) {
+				// (Given by one of them to another: from the one's hands, over
+				// to the other's.)
+				const off = inHisHands(tl, t, refs, stay, st, m);
+				const was = ball.off;
+				ball.off =
+					off && was
+						? { x: was.x + off.x, y: was.y + off.y, z: was.z + off.z }
+						: (off ?? was);
+			}
+		}
+		return st;
 	});
 };

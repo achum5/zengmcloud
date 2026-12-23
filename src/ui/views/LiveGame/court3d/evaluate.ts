@@ -5909,15 +5909,13 @@ const hisStoppageAt = (
 	}
 	let his = men.get(pid);
 	if (!his) {
-		his = all.map(
-			([t0, t1, lead]): Stoppage => [
-				t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
-				t1,
-				lead === FOR_GOOD
-					? FOR_GOOD
-					: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
-			],
-		);
+		his = all.map(([t0, t1, lead]): Stoppage => [
+			t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
+			t1,
+			lead === FOR_GOOD
+				? FOR_GOOD
+				: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
+		]);
 		men.set(pid, his);
 	}
 	return inStoppage(his, t);
@@ -7711,7 +7709,7 @@ const calmAt = (
 };
 // How long his hands take to close on a pass coming to him, as it gets
 // there.
-const GRIP_MS = 110;
+export const GRIP_MS = 110;
 // (And on the ball picked up - off his dribble, off the floor, out of a
 // move: brought across from his side into both hands over about a fifth of
 // a second, as a man gathers it, not snapped there in three frames - at

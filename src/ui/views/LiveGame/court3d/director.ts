@@ -1370,6 +1370,24 @@ const OFFICIAL_BOUNCE = 26;
 // the call (feet a second); has it at least so long; and bounces it to the
 // man taking it once he has been there so long.
 const HANDS_IN_FROM = 4300;
+// ANOTHER FREE THROW TO COME (see Director.backToLine): the man nearest the
+// ball steps in for it so long after it is at the rim, has it so long before
+// he gives it to the official - who is back in under the basket for it no
+// sooner than so long after - and he, so long before he bounces it out to the
+// shooter again (ms).
+const LINE_STEPS_IN = [120, 480] as const;
+const LINE_TURNS = 150;
+const LINE_BACK = 2300;
+const LINE_HAS = 400;
+// GIVEN TO AN OFFICIAL from so far (feet): tossed up easy to him - or, within
+// an arm's length or so of each other, put in his hands (ms).
+const HANDED = 3;
+const TOSSED = 9;
+const givenMs = (d: number): number =>
+	Math.max(
+		200 + 350 * Math.min(1, Math.max(0, (d - HANDED) / (TOSSED - HANDED))),
+		passMs(d) * 1.4,
+	);
 // LOOKED AT AGAIN (see Director.lookAgain): the official by the table has the
 // ball so long after they are off to it, the two teams on their way to their
 // benches from so long after the whistle, the two of them seen at the monitor
@@ -9492,7 +9510,7 @@ class Director {
 	// changes: he is still the man with it, as far as anyone's plans go, and
 	// has it back from the official as it is next his (see pushBall).
 	private toOfficial(pid: number, spot: Pt3, at: number) {
-		const flight = Math.max(550, passMs(dist(this.posOf(pid), spot)) * 1.4);
+		const flight = givenMs(dist(this.posOf(pid), spot));
 		// (And not before it is in his hands: handed to him, picked up.)
 		const last = this.ball.at(-1);
 		const has =
@@ -9612,7 +9630,10 @@ class Director {
 			start = this.pickUp(pid, t, JOG) + 350;
 		}
 		start = Math.max(start, this.free.get(pid) ?? 0);
-		const flight = Math.max(550, passMs(dist(this.posOf(pid), to)) * 1.4);
+		// (On his way somewhere, he throws it from wherever he has got to by
+		// then: not put in the official's hands.)
+		const near = dist(this.posOf(pid), to);
+		const flight = givenMs(wait ? near : Math.max(near, TOSSED));
 		const goes = start;
 		start = Math.max(start, lands - flight - 120);
 		this.act(pid, "pass", start, start + 300, { look: { x: to.x, y: to.y } });
@@ -26593,11 +26614,12 @@ class Director {
 			// (And the official there to hand it to him.)
 			ready = Math.max(there, has, T + OFFICIALS_SETTLE) + 300;
 			this.hurry(T, ready - 300, true);
-		} else if (dist(this.ballPoint(), official) > 1) {
-			// Tossed back out to the official.
-			this.fly(T, T + 650, this.ballOrigin(), official);
-			this.official = { ...official };
-			ready = T + 1000;
+		} else {
+			// (Back in the official's hands as the last one was done with - see
+			// backToLine - or, a timeout since, say, whoever has it gives it him.)
+			const has =
+				dist(this.ballPoint(), official) > 1 ? this.tossTo(official, T) : T;
+			ready = has + LINE_HAS;
 		}
 		// He bounces it in, and the shooter goes through his routine - his own,
 		// the same every trip to the line (see ftRoutine) - then sets, shoots
@@ -26817,19 +26839,22 @@ class Director {
 			if (!more) {
 				this.backAfterMake(team, at, at + 700, i);
 			}
-			// (Another to come: on once it has come to rest, to go back out.)
+			// (Another to come: on once the official has it again.)
 			this.beat(
 				i,
 				e.type,
 				at,
-				more ? Math.max(at + 700, still, fives) : at + 700,
+				more
+					? Math.max(this.backToLine(team, def.slice(0, 3), at, still), fives)
+					: at + 700,
 			);
 			this.phase = more ? "ft" : "inboundBase";
 			if (!more) {
 				this.offense = other(team);
 			}
 		} else if (more) {
-			// Off the rim and away - nobody goes after it with another to come.
+			// Off the rim and away - nobody after it with another to come but
+			// the man who gives it back.
 			const away = { x: rimX(team) - dir * 3, y: 25 + this.rand(-4, 4) };
 			let still = at + 700;
 			if (play) {
@@ -26841,7 +26866,12 @@ class Director {
 				this.effect("clank", at, { rim: attacks(team) });
 				this.bounce(at, at + 700, target, away, 2, 1.6);
 			}
-			this.beat(i, e.type, at, Math.max(at + 650, still, fives));
+			this.beat(
+				i,
+				e.type,
+				at,
+				Math.max(this.backToLine(team, def.slice(0, 3), at, still), fives),
+			);
 			this.phase = "ft";
 		} else if (play) {
 			const end = play.found.play.end;
@@ -26874,6 +26904,39 @@ class Director {
 			this.beat(i, e.type, at, nextT);
 			this.phase = "loose";
 		}
+	}
+
+	// ANOTHER FREE THROW TO COME, the one before at the rim at `at` (and the
+	// ball lying still at `still`, if nobody got it): the man on the lane
+	// nearest where it comes down - of `men`, the defenders - steps in, takes
+	// it off the floor, gives it to the official, on his way back in under the
+	// basket, and goes back to his space. Returns when the official has it.
+	private backToLine(
+		team: Side,
+		men: number[],
+		at: number,
+		still: number,
+	): number {
+		const b = this.ballPoint();
+		const pid = [...men].sort(
+			(a, c) => dist(this.posOf(a), b) - dist(this.posOf(c), b),
+		)[0];
+		if (pid === undefined) {
+			return Math.max(still, at + 700);
+		}
+		const home = this.posOf(pid);
+		const start = this.readyBy(pid, at, ...LINE_STEPS_IN);
+		const has =
+			this.offTheHop(pid, start) ?? this.pickUp(pid, start, JOG) + 350;
+		const back = this.tossTo(
+			ftOfficialBall(team),
+			has + LINE_TURNS,
+			at + LINE_BACK,
+		);
+		const gone = this.free.get(pid) ?? back;
+		const there = this.go(pid, home, gone, WALK, "walk");
+		this.lookAt(pid, there + 1, laneFacing(team, home));
+		return back;
 	}
 
 	// THE LAST FREE THROW: as it leaves his hand, the lane is open. The

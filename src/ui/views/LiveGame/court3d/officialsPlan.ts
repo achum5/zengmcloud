@@ -16,6 +16,7 @@ import {
 	attackDir,
 	COURT_H,
 	COURT_W,
+	atBreakOfficial,
 	atThrowIn,
 	endX,
 	ftOfficialBall,
@@ -134,6 +135,8 @@ type Resume = {
 	// gets to him.
 	ball?: Pt3;
 	has?: number;
+	// Given to him by the one who had it over a break (see hasThrowIn).
+	fromBreak?: boolean;
 };
 const RESUME_MOST = 45_000;
 // (Thrown in from as near the line as this, feet, he is as good as off it.
@@ -142,11 +145,25 @@ const IN_FROM = 5.5;
 const ON_LEAST = 1500;
 const byLine = (p: Pt) =>
 	Math.min(p.x, COURT_W - p.x, p.y, COURT_H - p.y) < IN_FROM;
+// Whether he only bounces it on his way to give it to an official, or to the
+// man taking it out: the ball still dead.
+const givesItUp = (tl: CourtTimeline, i: number): boolean => {
+	const next = tl.ball.slice(i + 1, i + 12).find((s) => s.kind !== "hold");
+	return (
+		next?.kind === "fly" &&
+		(next.dead === true ||
+			(!("pid" in next.to) &&
+				(atThrowIn(next.to) ||
+					atBreakOfficial(next.to) ||
+					atLine(next.to, 0) ||
+					atLine(next.to, 1))))
+	);
+};
 // The ball live again after t: thrown in from off the floor (`off`, as it
 // leaves his hands; `t`, as it is caught), in the official's hands at the
 // line - or, neither, on again where it stopped.
 const resumeAfter = (tl: CourtTimeline, t: number): Resume | undefined => {
-	let given: Pick<Resume, "ball" | "has"> = {};
+	let given: Pick<Resume, "ball" | "has" | "fromBreak"> = {};
 	for (
 		let j = Math.max(
 			0,
@@ -162,7 +179,12 @@ const resumeAfter = (tl: CourtTimeline, t: number): Resume | undefined => {
 		if (s.t0 < t) {
 			continue;
 		}
-		if (s.kind === "hold" && s.style !== "hold" && s.t0 > t + ON_LEAST) {
+		if (
+			s.kind === "hold" &&
+			s.style !== "hold" &&
+			s.t0 > t + ON_LEAST &&
+			!givesItUp(tl, j)
+		) {
 			return { kind: "on", t: s.t0, off: s.t0, at: whereIs(tl, s.pid, s.t0) };
 		}
 		if (s.kind !== "fly") {
@@ -172,7 +194,11 @@ const resumeAfter = (tl: CourtTimeline, t: number): Resume | undefined => {
 			return { kind: "line", t: s.t1, off: s.t0, at: s.to as Pt };
 		}
 		if (!("pid" in s.to) && atThrowIn(s.to)) {
-			given = { ball: s.to, has: s.t1 };
+			given = {
+				ball: s.to,
+				has: s.t1,
+				fromBreak: !("pid" in s.from) && atBreakOfficial(s.from),
+			};
 		}
 		// (Straight to him, or off a bounce.)
 		const n = tl.ball[j + 1];
@@ -379,6 +405,12 @@ const callerToTable = (plan: Plan, r: Ref, t: number) => {
 	} else if (s.slot === r) {
 		to.slot = was;
 	}
+	// (Whoever has his place now has what goes with it - the ball at the line,
+	// say: done with what he was at, a word with a coach.)
+	if (was !== r) {
+		endAt(plan.posts[was], t);
+		endAt(plan.heeds[was], t);
+	}
 	shiftTo(plan, to);
 };
 // Somebody has the throw-in: whoever's place is nearest it, stood by the man
@@ -404,7 +436,8 @@ const hasThrowIn = (
 	let who: Ref | undefined;
 	let near = Infinity;
 	for (const i of REFS) {
-		if (i === not) {
+		// (Nor the one who gives it him.)
+		if (i === not || (r.fromBreak && i === s.trail)) {
 			continue;
 		}
 		const d =

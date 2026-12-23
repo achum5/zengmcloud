@@ -2126,16 +2126,16 @@ export const crewAt = (
 ): {
 	states: PlayerState[];
 	flashes: Pt3[];
-	// How far to draw the ball up or down off where the play has it: in an
-	// official's hands, at the height his own hands have it.
-	ballLift: number;
+	// How far the ball is from where the play has it: in an official's hands,
+	// where his own hands have it (see officials.ts).
+	ballOff?: Pt3;
 } => {
 	const ball = ballSpot(tl, t);
 	const states: PlayerState[] = [];
 	const refs = crew.filter((m) => m.role === "ref");
-	const lift = { dz: 0 };
+	const held: { off?: Pt3 } = {};
 	if (refs.length > 0) {
-		states.push(...refStates(tl, t, refs, lift));
+		states.push(...refStates(tl, t, refs, held));
 	}
 	const flashes: Pt3[] = [];
 	// (The handshake line after a college game: the coaches at the back of
@@ -2192,5 +2192,5 @@ export const crewAt = (
 			}
 		}
 	}
-	return { states, flashes, ballLift: lift.dz };
+	return { states, flashes, ballOff: held.off };
 };

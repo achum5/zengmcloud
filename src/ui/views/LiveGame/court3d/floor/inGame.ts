@@ -6098,6 +6098,7 @@ export const spliceFloor = (
 					s.t0 < (pick?.t0 ?? R + 51) &&
 					(toOn || s.t0 <= R + 50);
 				let first = true;
+				let moved = false;
 				tl.ball = tl.ball.map((s, i) => {
 					// (Knocked down out of his hands, it comes down where it
 					// first bounces from.)
@@ -6111,10 +6112,14 @@ export const spliceFloor = (
 					) {
 						return { ...s, to: { ...s.to, x: s.to.x + dx, y: s.to.y + dy } };
 					}
-					if (!goesToo(s)) {
+					// (And lies where that bounce took it.)
+					const lies = moved && s.kind === "rest";
+					moved = false;
+					if (!lies && !goesToo(s)) {
 						return s;
 					}
 					if (s.kind === "bounce") {
+						moved = true;
 						const fx = first ? dx : ex;
 						const fy = first ? dy : ey;
 						first = false;
