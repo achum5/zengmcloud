@@ -747,6 +747,8 @@ const CHAIR_LOWER = pose({
 	wide: 0.46,
 	plant: 0.5,
 });
+// (Up off the one foot, his other knee brought up: see passDump.)
+const DUMP_LEGS = { hipN: 78, kneeN: 92, hipF: -10, kneeF: 22, toe: 1 };
 const P = {
 	// Standing easy but live, the way a man spaced out on the floor does:
 	// a little sunk at the knees, feet a shade wider than his hips and one
@@ -1057,6 +1059,403 @@ const P = {
 	// right hand at his side, his palm behind it, wrist cocked back - then
 	// the arm driven out at the man, a step into it, the other arm out for
 	// balance.
+	// (See passNoLook, passBehind and the rest.)
+	noLookLoad: pose({
+		hipN: -8,
+		kneeN: 28,
+		hipF: 16,
+		kneeF: 30,
+		wide: 0.3,
+		shN: 12,
+		elN: 88,
+		abN: 34,
+		wrN: 58,
+		shF: 34,
+		elF: 82,
+		abF: 12,
+		lean: 12,
+		twist: -10,
+		tilt: 2,
+	}),
+	noLookOut: pose({
+		hipN: -8,
+		kneeN: 28,
+		hipF: 16,
+		kneeF: 30,
+		wide: 0.3,
+		shN: 40,
+		elN: 14,
+		abN: 66,
+		wrN: 40,
+		shF: 40,
+		elF: 80,
+		abF: 12,
+		lean: 12,
+		twist: -2,
+		tilt: 4,
+	}),
+	noLookFlick: pose({
+		hipN: -8,
+		kneeN: 28,
+		hipF: 16,
+		kneeF: 30,
+		wide: 0.3,
+		shN: 44,
+		elN: 12,
+		abN: 70,
+		wrN: -46,
+		shF: 40,
+		elF: 78,
+		abF: 14,
+		lean: 12,
+		twist: 2,
+		tilt: 3,
+	}),
+	behindStart: pose({
+		hipN: -8,
+		kneeN: 28,
+		hipF: 16,
+		kneeF: 30,
+		wide: 0.3,
+		shN: 22,
+		elN: 46,
+		abN: 40,
+		wrN: 14,
+		shF: 34,
+		elF: 60,
+		abF: 26,
+		lean: 12,
+		twist: -8,
+	}),
+	behindWide: pose({
+		hipN: -8,
+		kneeN: 28,
+		hipF: 16,
+		kneeF: 30,
+		wide: 0.3,
+		shN: 4,
+		elN: 30,
+		abN: 58,
+		wrN: 8,
+		shF: 32,
+		elF: 84,
+		abF: 12,
+		lean: 9,
+		twist: -22,
+		tilt: -3,
+	}),
+	behindRound: pose({
+		hipN: -8,
+		kneeN: 28,
+		hipF: 16,
+		kneeF: 30,
+		wide: 0.3,
+		shN: -46,
+		elN: 24,
+		abN: 26,
+		wrN: 4,
+		shF: 32,
+		elF: 84,
+		abF: 12,
+		lean: 8,
+		twist: -28,
+	}),
+	behindOut: pose({
+		hipN: -8,
+		kneeN: 28,
+		hipF: 16,
+		kneeF: 30,
+		wide: 0.3,
+		shN: -50,
+		elN: 26,
+		abN: -38,
+		wrN: -18,
+		shF: 32,
+		elF: 84,
+		abF: 12,
+		lean: 6,
+		twist: -26,
+		tilt: 3,
+	}),
+	behindFlick: pose({
+		hipN: -8,
+		kneeN: 28,
+		hipF: 16,
+		kneeF: 30,
+		wide: 0.3,
+		shN: -46,
+		elN: 34,
+		abN: -44,
+		wrN: -52,
+		shF: 32,
+		elF: 84,
+		abF: 12,
+		lean: 6,
+		twist: -20,
+		tilt: 3,
+	}),
+	behindDone: pose({
+		hipN: -8,
+		kneeN: 28,
+		hipF: 16,
+		kneeF: 30,
+		wide: 0.3,
+		shN: -12,
+		elN: 26,
+		abN: 40,
+		wrN: -20,
+		shF: 32,
+		elF: 84,
+		abF: 12,
+		lean: 8,
+		twist: -10,
+	}),
+	wrapLoad: pose({
+		hipN: 6,
+		kneeN: 52,
+		hipF: 20,
+		kneeF: 58,
+		wide: 0.7,
+		wideN: 0.3,
+		shN: 14,
+		elN: 62,
+		abN: 48,
+		wrN: 30,
+		shF: 36,
+		elF: 84,
+		abF: 14,
+		lean: 26,
+		twist: -14,
+		tilt: -8,
+	}),
+	wrapOut: pose({
+		hipN: 14,
+		kneeN: 60,
+		hipF: 12,
+		kneeF: 50,
+		wide: 0.8,
+		wideN: 0.5,
+		shN: 50,
+		elN: 10,
+		abN: 60,
+		wrN: 4,
+		shF: 30,
+		elF: 88,
+		abF: 14,
+		lean: 30,
+		twist: 6,
+		tilt: -14,
+	}),
+	wrapHook: pose({
+		hipN: 14,
+		kneeN: 56,
+		hipF: 12,
+		kneeF: 46,
+		wide: 0.8,
+		wideN: 0.5,
+		shN: 62,
+		elN: 22,
+		abN: 42,
+		wrN: -48,
+		shF: 28,
+		elF: 88,
+		abF: 14,
+		lean: 28,
+		twist: 14,
+		tilt: -12,
+	}),
+	whipLoad: pose({
+		hipN: -8,
+		kneeN: 28,
+		hipF: 16,
+		kneeF: 30,
+		wide: 0.3,
+		shN: 58,
+		elN: 92,
+		abN: 62,
+		wrN: 46,
+		shF: 40,
+		elF: 80,
+		abF: 16,
+		lean: 8,
+		twist: -34,
+		tilt: -4,
+	}),
+	whipOver: pose({
+		hipN: -8,
+		kneeN: 28,
+		hipF: 16,
+		kneeF: 30,
+		wide: 0.3,
+		shN: 92,
+		elN: 58,
+		abN: 48,
+		wrN: 40,
+		shF: 40,
+		elF: 78,
+		abF: 16,
+		lean: 12,
+		twist: -8,
+		tilt: 2,
+	}),
+	whipOut: pose({
+		hipN: -8,
+		kneeN: 28,
+		hipF: 16,
+		kneeF: 30,
+		wide: 0.3,
+		shN: 104,
+		elN: 14,
+		abN: 20,
+		wrN: 10,
+		shF: 30,
+		elF: 84,
+		abF: 14,
+		lean: 16,
+		twist: 20,
+		tilt: 8,
+	}),
+	whipThrough: pose({
+		hipN: -8,
+		kneeN: 28,
+		hipF: 16,
+		kneeF: 30,
+		wide: 0.3,
+		shN: 82,
+		elN: 10,
+		abN: -24,
+		wrN: -46,
+		shF: 14,
+		elF: 80,
+		abF: 14,
+		lean: 20,
+		twist: 34,
+		tilt: 10,
+	}),
+	touchTake: pose({
+		hipN: -6,
+		kneeN: 24,
+		hipF: 12,
+		kneeF: 26,
+		wide: 0.22,
+		shN: 104,
+		elN: 44,
+		shF: 100,
+		elF: 46,
+		wrN: 30,
+		wrF: 30,
+		lean: 6,
+	}),
+	touchGive: pose({
+		hipN: -6,
+		kneeN: 28,
+		hipF: 14,
+		kneeF: 30,
+		wide: 0.22,
+		shN: 98,
+		elN: 62,
+		shF: 94,
+		elF: 64,
+		wrN: 44,
+		wrF: 44,
+		lean: 5,
+	}),
+	touchOn: pose({
+		hipN: -10,
+		kneeN: 22,
+		hipF: 18,
+		kneeF: 24,
+		wide: 0.22,
+		shN: 104,
+		elN: 22,
+		shF: 100,
+		elF: 26,
+		wrN: 0,
+		wrF: 0,
+		lean: 10,
+	}),
+	touchThrough: pose({
+		hipN: -10,
+		kneeN: 22,
+		hipF: 18,
+		kneeF: 24,
+		wide: 0.22,
+		shN: 100,
+		elN: 12,
+		shF: 96,
+		elF: 16,
+		abN: 20,
+		abF: 20,
+		wrN: -34,
+		wrF: -34,
+		lean: 10,
+	}),
+	dumpUp: pose({
+		...DUMP_LEGS,
+		shN: 104,
+		elN: 84,
+		abN: 14,
+		wrN: 40,
+		shF: 96,
+		elF: 84,
+		abF: 12,
+		lean: 6,
+		twist: -6,
+	}),
+	dumpShow: pose({
+		...DUMP_LEGS,
+		shN: 128,
+		elN: 58,
+		abN: 20,
+		wrN: 46,
+		shF: 70,
+		elF: 88,
+		abF: 16,
+		lean: 4,
+		twist: -4,
+	}),
+	dumpOut: pose({
+		...DUMP_LEGS,
+		shN: 66,
+		elN: 18,
+		abN: 40,
+		wrN: 30,
+		shF: 50,
+		elF: 78,
+		abF: 20,
+		lean: 14,
+		twist: 4,
+		tilt: -4,
+	}),
+	dumpThrough: pose({
+		...DUMP_LEGS,
+		hipN: 60,
+		kneeN: 78,
+		shN: 54,
+		elN: 16,
+		abN: 42,
+		wrN: -44,
+		shF: 40,
+		elF: 72,
+		abF: 20,
+		lean: 16,
+		twist: 8,
+		tilt: -4,
+	}),
+	dumpLand: pose({
+		hipN: 22,
+		kneeN: 48,
+		hipF: 10,
+		kneeF: 44,
+		wide: 0.4,
+		shN: 28,
+		elN: 48,
+		abN: 26,
+		shF: 44,
+		elF: 56,
+		abF: 22,
+		lean: 18,
+	}),
 	pushLoad: pose({
 		hipN: -6,
 		kneeN: 32,
@@ -1298,12 +1697,14 @@ const P = {
 	}),
 	// An overhead pass: the ball up over his head, then whipped forward. Stood
 	// up tall for it, the ball cocked behind his head as high as his arms
-	// go - up over the top of a man, not at his face (see OVERHEAD_LET).
+	// go - up over the top of a man, not at his face (see OVERHEAD_LET). (His
+	// weight back over the foot he throws off: it stays where it is all through
+	// it, and the other steps out into the pass.)
 	overheadUp: pose({
-		hipN: -6,
-		kneeN: 10,
-		hipF: 8,
-		kneeF: 12,
+		hipN: -20,
+		kneeN: 14,
+		hipF: 10,
+		kneeF: 22,
 		shN: 174,
 		elN: 40,
 		shF: 170,
@@ -1313,12 +1714,12 @@ const P = {
 	// Let go up over the top: the arms come forward from behind his head,
 	// near straight, and the ball leaves his hands up over his forehead, as
 	// high as they reach out there - the wrists snapped over - before they
-	// follow on through and down.
+	// follow on through and down. (Stepping into it, that foot off the floor.)
 	overheadLet: pose({
-		hipN: -12,
-		kneeN: 10,
-		hipF: 18,
-		kneeF: 12,
+		hipN: -22,
+		kneeN: 14,
+		hipF: 44,
+		kneeF: 76,
 		shN: 164,
 		elN: 8,
 		wrN: -20,
@@ -1328,7 +1729,7 @@ const P = {
 		lean: 2,
 	}),
 	overheadOut: pose({
-		hipN: -22,
+		hipN: -16,
 		kneeN: 16,
 		hipF: 34,
 		kneeF: 24,
@@ -10357,198 +10758,109 @@ export const ANIMS = {
 			[1, P.ready],
 		],
 	},
-	// No look, off the dribble (right hand; mirrored for his left): his eyes
-	// and his shoulders on up the floor, the ball flicked on out to his side
-	// with the one hand - let go when a push pass is.
+	// THE PASSES THAT GET A CROWD UP (see flair.ts, which picks them; each
+	// his right hand's, mirrored for his left, the ball let go 0.4 through).
+	// No look: his chest and his eyes one way, the ball flicked on out to his
+	// side off the end of his arm, his wrist snapped through it.
 	passNoLook: {
 		kind: "act",
-		n: 6,
+		n: 8,
 		keys: [
 			[0, P.pushLoad],
-			[
-				0.18,
-				pose({
-					hipN: -6,
-					kneeN: 32,
-					hipF: 14,
-					kneeF: 34,
-					shN: 16,
-					elN: 96,
-					abN: 44,
-					wrN: 64,
-					shF: 30,
-					elF: 54,
-					abF: 30,
-					lean: 12,
-					twist: -4,
-					tilt: 4,
-					wide: 0.3,
-				}),
-			],
-			[
-				0.4,
-				pose({
-					hipN: -10,
-					kneeN: 26,
-					hipF: 18,
-					kneeF: 30,
-					shN: 34,
-					elN: 12,
-					abN: 78,
-					wrN: 70,
-					shF: 32,
-					elF: 52,
-					abF: 30,
-					lean: 12,
-					twist: 6,
-					tilt: 8,
-					wide: 0.3,
-				}),
-			],
-			[
-				0.55,
-				pose({
-					hipN: -10,
-					kneeN: 26,
-					hipF: 18,
-					kneeF: 30,
-					shN: 32,
-					elN: 8,
-					abN: 80,
-					wrN: -20,
-					shF: 32,
-					elF: 52,
-					abF: 30,
-					lean: 12,
-					twist: 6,
-					tilt: 8,
-					wide: 0.3,
-				}),
-			],
-			[
-				0.75,
-				pose({
-					hipN: -8,
-					kneeN: 28,
-					hipF: 16,
-					kneeF: 30,
-					shN: 28,
-					elN: 14,
-					abN: 70,
-					wrN: -22,
-					shF: 30,
-					elF: 52,
-					abF: 30,
-					lean: 12,
-					twist: 4,
-					tilt: 6,
-					wide: 0.3,
-				}),
-			],
+			[0.2, P.noLookLoad],
+			[0.4, P.noLookOut],
+			[0.52, P.noLookFlick],
 			[1, P.ready],
 		],
 	},
-	// Behind his back off the dribble (right hand; mirrored for his left):
-	// the ball pulled back off the top of the bounce, round behind his hip
-	// and flipped on out to his left - him going on facing the way he goes.
+	// Behind his back: the ball out wide of him at the end of his arm, swung
+	// round behind his hips and flicked on out past the other one - his chest
+	// up, going on the way he goes, his other arm up out of its way. (Film of
+	// one on a break, front on, 30 frames a second: out wide 0.2 s before it
+	// goes, at his belt; behind him 0.07 s before; out past his far hip at
+	// the height of his belt.)
 	passBehind: {
 		kind: "act",
-		n: 6,
+		n: 10,
 		keys: [
-			[
-				0,
-				pose({
-					hipN: -6,
-					kneeN: 32,
-					hipF: 14,
-					kneeF: 34,
-					shN: 14,
-					elN: 56,
-					abN: 26,
-					wrN: 30,
-					shF: 30,
-					elF: 54,
-					abF: 30,
-					lean: 12,
-					twist: -6,
-					wide: 0.3,
-				}),
-			],
-			[
-				0.22,
-				pose({
-					hipN: -14,
-					kneeN: 26,
-					hipF: 24,
-					kneeF: 30,
-					shN: -40,
-					elN: 24,
-					abN: 16,
-					wrN: 20,
-					shF: 34,
-					elF: 52,
-					abF: 32,
-					lean: 10,
-					twist: -14,
-					wide: 0.24,
-				}),
-			],
-			[
-				0.4,
-				pose({
-					hipN: -18,
-					kneeN: 22,
-					hipF: 30,
-					kneeF: 28,
-					shN: -60,
-					elN: 10,
-					abN: -34,
-					wrN: -20,
-					shF: 36,
-					elF: 50,
-					abF: 36,
-					lean: 8,
-					twist: -6,
-					wide: 0.2,
-				}),
-			],
-			[
-				0.62,
-				pose({
-					hipN: -18,
-					kneeN: 22,
-					hipF: 30,
-					kneeF: 28,
-					shN: -52,
-					elN: 16,
-					abN: -28,
-					wrN: -40,
-					shF: 34,
-					elF: 50,
-					abF: 34,
-					lean: 8,
-					twist: -4,
-					wide: 0.2,
-				}),
-			],
-			[
-				0.8,
-				pose({
-					hipN: -10,
-					kneeN: 26,
-					hipF: 22,
-					kneeF: 30,
-					shN: -12,
-					elN: 24,
-					abN: 30,
-					wrN: 0,
-					shF: 30,
-					elF: 50,
-					abF: 30,
-					lean: 9,
-					wide: 0.24,
-				}),
-			],
+			[0, P.behindStart],
+			[0.16, P.behindWide],
+			[0.29, P.behindRound],
+			[0.4, P.behindOut],
+			[0.54, P.behindFlick],
+			[0.7, P.behindRound],
+			[0.84, P.behindDone],
+			[1, P.ready],
+		],
+	},
+	// Wrapped round the man in front of him: a long step out to the side,
+	// the ball low at the end of his arm, reached round past the man's hip
+	// and hooked back in behind him.
+	passWrap: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[0, P.pushLoad],
+			[0.2, P.wrapLoad],
+			[0.4, P.wrapOut],
+			[0.54, P.wrapHook],
+			[1, P.ready],
+		],
+	},
+	// ... and put down on the floor to him from there.
+	passBounceWrap: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[0, P.pushLoad],
+			[0.2, P.wrapLoad],
+			[0.4, P.wrapOut],
+			[0.54, P.wrapHook],
+			[1, P.ready],
+		],
+	},
+	// Slung across the floor in the one hand off a dribble: drawn back out
+	// beside his ear, his shoulders turned with it, and whipped over and
+	// across him, his chest round after it.
+	passWhip: {
+		kind: "act",
+		n: 9,
+		keys: [
+			[0, P.pushLoad],
+			[0.22, P.whipLoad],
+			[0.32, P.whipOver],
+			[0.4, P.whipOut],
+			[0.54, P.whipThrough],
+			[1, P.ready],
+		],
+	},
+	// Touched on: never brought in to him - met out in front of his face and
+	// turned on to the next man off his fingertips, his elbows giving a
+	// little and no more.
+	passTouch: {
+		kind: "act",
+		n: 7,
+		keys: [
+			[0, P.touchTake],
+			[0.2, P.touchGive],
+			[0.4, P.touchOn],
+			[0.56, P.touchThrough],
+			[1, P.ready],
+		],
+	},
+	// Dumped off from up in the air: up off the one foot with it as if to lay
+	// it in, the man there up with him - and slipped down past him instead.
+	passDump: {
+		kind: "act",
+		n: 9,
+		keys: [
+			[0, P.pushLoad],
+			[0.2, P.dumpUp],
+			[0.3, P.dumpShow],
+			[0.4, P.dumpOut],
+			[0.54, P.dumpThrough],
+			[0.72, P.dumpThrough],
+			[0.88, P.dumpLand],
 			[1, P.ready],
 		],
 	},
@@ -17874,6 +18186,9 @@ export type FootAt = {
 	// how much his hips still give to that, 0 to 1 - see reachFeet.)
 	landed?: { f: number; s: number; w: number; drop?: number; roll?: number };
 	keep?: number;
+	// (How much this step of his is a walking man's, on over it with the other
+	// foot still down, 0 to 1 - see KNEE_LAND.)
+	walks?: number;
 	// (How much his legs go to his feet at all, as w is before a stride's
 	// own picture takes a foot swinging through.)
 	on?: number;
@@ -17886,9 +18201,9 @@ export type Posed = Pose & {
 	holdOn?: HoldOn;
 	feetAt?: readonly [FootAt, FootAt];
 	hips?: readonly [number, number];
-	// (How far his knee is bent landing on a foot out in front, degrees - see
-	// KNEE_LAND, landKneeOf.)
-	kneeLand?: number;
+	// (Gone over to it from something else he did: how much higher his hips
+	// are than all that has them, a typical man's, feet - see hipsCarried.)
+	carried?: number;
 	// Real movement on him (see moves/): a captured man's, as much of him as
 	// `w` says, and where he is on the floor - his feet held where they come
 	// down (see plant.ts).
@@ -17958,14 +18273,10 @@ const SINK_OUT = 0.5;
 // KNEE_LAND_WALK at most, and gives only once he is on it: reached for on a
 // runner's bent knee his hips are let down 3 to 4 inches onto every step and
 // thrown back up off it, where a walking man's rise and fall is a smooth 2.
+// Which it is goes by the step itself, his other foot still down as this one
+// lands or not (`walks`) - not by what he is said to be doing.
 const KNEE_LAND = 25;
 const KNEE_LAND_WALK = 5;
-export const landKneeOf = (anim: AnimName): number => {
-	const mode = gaitModeOf(anim);
-	return mode && isGait(mode) && GAITS[mode].duty >= 0.5
-		? KNEE_LAND_WALK
-		: KNEE_LAND;
-};
 const bentReach = (b: Body, knee = KNEE_LAND): number =>
 	Math.sqrt(
 		b.thigh * b.thigh +
@@ -18176,7 +18487,6 @@ const reachFeet = (
 	legs: [Limb, Limb],
 	hips: number,
 	tipped: readonly [number, number] = [0, 0],
-	kneeLand = KNEE_LAND,
 ): number => {
 	const rad = Math.PI / 180;
 	const most = (b.thigh + b.shin) * 0.995;
@@ -18200,8 +18510,11 @@ const reachFeet = (
 		const u1 = p.s * sr + du * cr;
 		return v3(p.f * cp - u1 * sp, s1, b.ankleH + p.f * sp + u1 * cp);
 	};
-	const bent = bentReach(b, kneeLand);
 	const feet = turnedOn(b, planned, hips);
+	// (How far each leg reaches, landing: see KNEE_LAND.)
+	const bent = feet.map((p) =>
+		bentReach(b, KNEE_LAND + (KNEE_LAND_WALK - KNEE_LAND) * (p.walks ?? 0)),
+	);
 	// (Part the way from where his pose has each, as he eases over to them.)
 	const toe = b.foot * 0.72;
 	// (A foot rolling up onto its toes rolls over them: they stay where they
@@ -18344,14 +18657,22 @@ const reachFeet = (
 	// they need not - or if no letting down would get it there) - riding
 	// `drop` lower by then (a typical man's feet), for a foot still to come
 	// down or just come up.
-	const needOf = (l: Limb, E: V3, drop = 0, leave = 0, deep = SINK_MOST) => {
+	const needOf = (
+		i: number,
+		E: V3,
+		drop = 0,
+		leave = 0,
+		deep = SINK_MOST,
+	): number => {
+		const l = legs[i]!;
 		const df = E.f - l.root.f;
 		const h = Math.hypot(df, E.s - l.root.s);
 		// (Out in front of him, his knee still bent - see KNEE_LAND - eased
 		// in over the first few inches out in front: not one he is leaving, his
 		// leg going out straight behind it.)
 		const r =
-			most - (most - bent) * Math.min(1, Math.max(0, df / 0.3)) * (1 - leave);
+			most -
+			(most - bent[i]!) * Math.min(1, Math.max(0, df / 0.3)) * (1 - leave);
 		// (How far down his hips would come for it right out at r.)
 		const top = l.root.u - (drop * b.hipH) / TYPICAL.hipH - E.u;
 		const cap = Math.min(
@@ -18370,19 +18691,16 @@ const reachFeet = (
 			? top - Math.sqrt(r * r - h * h)
 			: sunk * (1 - ease(short / SINK_FADE));
 	};
-	// (Walking, how much - see KNEE_LAND_WALK.)
-	const walked = Math.min(
-		1,
-		Math.max(0, (KNEE_LAND - kneeLand) / (KNEE_LAND - KNEE_LAND_WALK)),
-	);
+	// (Walking, how much.)
+	const walked = ((feet[0].walks ?? 0) + (feet[1].walks ?? 0)) / 2;
 	let sink = Number.NEGATIVE_INFINITY;
 	legs.forEach((l, i) => {
 		const p = feet[i]!;
 		if (p.down) {
-			let need = needOf(l, at[i]!, 0, p.leave, p.deep);
+			let need = needOf(i, at[i]!, 0, p.leave, p.deep);
 			// (Walking, just down on it: as far down as he came for it, kept
 			// as much as `keep` says - see evaluate.ts LOAD_MS.)
-			if (p.landed && p.keep && walked > 0) {
+			if (p.landed && p.keep && p.walks) {
 				const w = Math.min(1, Math.max(0, p.landed.w));
 				const { f, s } = p.landed;
 				const [E0] = rolledUp(
@@ -18391,14 +18709,15 @@ const reachFeet = (
 					(deg) => place(l.end, w, f, s, 0, p.yaw, deg),
 					(p.landed.roll ?? 0) * POINT,
 				);
-				const then = needOf(l, E0, p.landed.drop, 0, p.deep);
-				need += Math.max(0, then - need) * p.keep * walked;
+				const then = needOf(i, E0, p.landed.drop, 0, p.deep);
+				need += Math.max(0, then - need) * p.keep * p.walks;
 			}
 			sink = Math.max(sink, need);
 			return;
 		}
 		if (p.air) {
-			// (Down as he was for it on the floor, eased out of as he goes up.)
+			// (Down as he was for it on the floor - no more than he was, for a
+			// foot he was leaving - eased out of as he goes up.)
 			const up = Math.max(0, -p.lift);
 			const k = 1 - ease(up / SINK_AIR);
 			if (k > 0) {
@@ -18410,7 +18729,7 @@ const reachFeet = (
 					(deg) => place(o, w, p.f, p.s, 0, p.yaw, deg),
 					rolls[i]!,
 				);
-				sink = Math.max(sink, k * needOf(l, E));
+				sink = Math.max(sink, k * needOf(i, E, 0, p.leave, p.deep));
 			}
 			return;
 		}
@@ -18432,7 +18751,7 @@ const reachFeet = (
 				(deg) => place(o, w, f, s, 0, p.yaw, deg),
 				(p.land.roll ?? 0) * POINT,
 			);
-			sink = Math.max(sink, k * needOf(l, E, p.land.drop, 0, p.land.deep));
+			sink = Math.max(sink, k * needOf(i, E, p.land.drop, 0, p.land.deep));
 		}
 		// (Just up: where it came up off the floor, up on its toes.)
 		const j = 1 - ease(p.swing / SINK_OUT);
@@ -18446,7 +18765,7 @@ const reachFeet = (
 				(p.lifted.roll ?? 1) * POINT,
 				1,
 			);
-			sink = Math.max(sink, j * needOf(l, E, p.lifted.drop, 1));
+			sink = Math.max(sink, j * needOf(i, E, p.lifted.drop, 1));
 		}
 	});
 	// (Up off the last of it, walking, eased over SINK_TOP: his hips round
@@ -19560,6 +19879,26 @@ const ontoFloor = (b: Body, q: Posed, r: Limb, l: Limb) =>
 		ankleOver(b, r, q.toe + q.toeN) - r.end.u,
 		ankleOver(b, l, q.toe + q.toeF) - l.end.u,
 	);
+// How high a typical man's hips are in q, over where they are stood up
+// straight: as his legs put them, as much as they do not ride as his stride
+// has them (see Posed.hips) - before they are let down for a foot of his (see
+// reachFeet), or carried over from what he did before (see Posed.carried).
+export const hipsRest = (q: Pose, ride?: readonly [number, number]): number => {
+	const b = TYPICAL;
+	const w = ride ? Math.min(1, Math.max(0, ride[1])) : 0;
+	const rides = ride ? ride[0] - b.hipH : 0;
+	if (w >= 1) {
+		return rides;
+	}
+	const flex = flexOf(q, b);
+	const lower = ontoFloor(
+		b,
+		q,
+		skeletonLeg(b, q, q.hipN + flex, q.kneeN, -1, q.hipN + flex),
+		skeletonLeg(b, q, q.hipF + flex, q.kneeF, 1, q.hipF + flex),
+	);
+	return lower + (rides - lower) * w;
+};
 const skeletonOf = (b: Body, q: Posed): Skeleton => {
 	if (q.moved) {
 		return movedSkeleton(b, q, q.moved);
@@ -19574,11 +19913,12 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 	// does: see strideHips.)
 	const lower = ontoFloor(b, q, downR, downL);
 	const ride = q.feetAt ? q.hips : undefined;
-	const off = ride
+	const rests = ride
 		? lower +
 			((ride[0] * b.hipH) / TYPICAL.hipH - b.hipH - lower) *
 				Math.min(1, Math.max(0, ride[1]))
 		: lower;
+	const off = rests + ((q.carried ?? 0) * b.hipH) / TYPICAL.hipH;
 	// (His hips are where his legs put them before his heels come up - so a
 	// man hanging in the air draws his feet up under him, and doesn't sink.)
 	const legR =
@@ -19677,14 +20017,10 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 		}
 	}
 	const sink = Array.isArray(q.feetAt)
-		? reachFeet(
-				b,
-				q.feetAt,
-				[legR as Limb, legL as Limb],
-				q.legs,
-				[q.pitch, q.roll],
-				q.kneeLand,
-			)
+		? reachFeet(b, q.feetAt, [legR as Limb, legL as Limb], q.legs, [
+				q.pitch,
+				q.roll,
+			])
 		: 0;
 	const { pelvis, chest, head } = trunkOf(b, q, b.hipH + off - sink);
 	// (Sat down in trousers made as cloth - see Body.over - his arms folded,
@@ -21026,7 +21362,7 @@ const TEE = { f: 0.85, barS: 0.3, barU: 0.82, stemS: 0.02, stemU: 0.2 };
 // How a move holds the ball: in both hands, one on each side of it; up on
 // the shooting hand with the other guiding it; palmed in one hand; pushed
 // out of one; pulled along low under one; or cupped in one the whole way
-// round.
+// round - or slung out of one, his hand round the outside of it.
 export type Grip =
 	| "two"
 	| "shot"
@@ -21034,8 +21370,20 @@ export type Grip =
 	| "push"
 	| "pull"
 	| "cup"
+	| "sling"
 	| "rip"
 	| "hip";
+// Which way his palm looks through one slung (his right hand's; mirrored for
+// his left): forward, to his left, up. The ball sits off his palm that way,
+// so it goes the way his palm goes.
+const PALM_LOOKS: Partial<Record<AnimName, V3>> = {
+	passNoLook: { f: 0.75, s: -0.45, u: 0.25 },
+	passBehind: { f: 0.1, s: 1, u: 0.25 },
+	passWrap: { f: 0.35, s: 0.8, u: 0.35 },
+	passBounceWrap: { f: 0.5, s: 0.6, u: -0.3 },
+	passWhip: { f: 0.8, s: 0.6, u: 0.1 },
+	passDump: { f: 0.8, s: 0.2, u: 0.3 },
+};
 const GRIPS: Partial<Record<AnimName, Grip>> = {
 	shoot: "shot",
 	shootKick: "shot",
@@ -21084,8 +21432,12 @@ const GRIPS: Partial<Record<AnimName, Grip>> = {
 	passBounceSide: "push",
 	passWide: "push",
 	passBounceWide: "push",
-	passNoLook: "push",
-	passBehind: "pull",
+	passNoLook: "sling",
+	passBehind: "sling",
+	passWrap: "sling",
+	passBounceWrap: "sling",
+	passWhip: "sling",
+	passDump: "sling",
 	spinMove: "pull",
 	triple: "hip",
 	tripleSweep: "hip",
@@ -21124,6 +21476,9 @@ export type RunStyle = {
 	lean: number;
 	roll: number;
 	low: number;
+	// And how low he goes along whatever he does, next to other men (-1, up
+	// tall, to 1).
+	rides: number;
 	// Up on the man with the ball, how he carries his hands (0 to 1): most
 	// one high at the ball and one low, some both out at about their chest,
 	// working (see GUARD_HANDS).
@@ -21147,6 +21502,7 @@ export const RUN_STYLE_MID: RunStyle = {
 	lean: 0.5,
 	roll: 1,
 	low: 0,
+	rides: 0,
 	hands: 0.5,
 };
 export const runStyleOf = (pid: number): RunStyle => ({
@@ -21156,6 +21512,7 @@ export const runStyleOf = (pid: number): RunStyle => ({
 	lean: -4 + 9 * styleUnit(pid, 4),
 	roll: 0.5 + styleUnit(pid, 5),
 	low: -1 + 2 * styleUnit(pid, 6),
+	rides: -1 + 2 * styleUnit(pid, 8),
 	hands: styleUnit(pid, 7),
 });
 // (Running free - not with the ball, nor in his stance.)
@@ -21887,6 +22244,73 @@ export const carried = (q: Pose, anim: AnimName): Pose =>
 // front of it at least this.)
 const HIP_CLEAR = 0.85;
 const HIP_OUT = 0.3;
+// The ball in his hands off where his move has it, over (w, 0 to 1) to where
+// it goes as he stands with it (see moves/ballWay.ts: how high off the floor,
+// how far to his left - a typical man's), and both his hands on it: out in
+// front of him however high it is, in closer to a side of him than straight
+// ahead - never through him.
+export type BallAt = readonly [u: number, s: number, w: number];
+const TYPICAL_H = bodyOf().H;
+const WAY_OFF = 0.3;
+const WAY_AHEAD = 0.62;
+const WAY_SIDE = 1.05;
+// (No higher over his shoulders than this, feet.)
+const WAY_UP = 1.75;
+export const carryAt = (
+	b: Body,
+	held: { sk: Skeleton; ball: V3 },
+	q: Pose,
+	[up, to, w]: BallAt,
+): { sk: Skeleton; ball: V3 } => {
+	const { sk, ball } = held;
+	const k = b.H / TYPICAL_H;
+	const top = (sk.armR.root.u + sk.armL.root.u) / 2;
+	const u = Math.min(up * k, top + WAY_UP * k);
+	// (His middle at that height: up his trunk from his hips to his chest, and
+	// on up over it.)
+	const rise = Math.max(
+		0,
+		Math.min(1.3, (u - sk.pelvis.u) / (sk.chest.u - sk.pelvis.u)),
+	);
+	const mf = sk.pelvis.f + (sk.chest.f - sk.pelvis.f) * rise;
+	const ms = sk.pelvis.s + (sk.chest.s - sk.pelvis.s) * rise;
+	const side = WAY_SIDE * Math.tanh(to / WAY_SIDE);
+	const out = side / WAY_SIDE;
+	const at = v3(
+		mf + (WAY_OFF + WAY_AHEAD * (1 - out * out)) * k,
+		ms + side * k,
+		u,
+	);
+	const goes = v3(
+		ball.f + (at.f - ball.f) * w,
+		ball.s + (at.s - ball.s) * w,
+		ball.u + (at.u - ball.u) * w,
+	);
+	// (His hands on it at once but for a move that had one off it.)
+	const over = Math.min(1, w * 4);
+	const hand = (arm: Limb, sgn: 1 | -1, wr: number): Limb =>
+		mixArm(
+			arm,
+			armOff(
+				b,
+				sk,
+				v3(goes.f - 0.06, goes.s + sgn * BALL_RADIUS * 1.05, goes.u),
+				wr,
+				sgn,
+				0,
+				q.flare,
+			),
+			over,
+		);
+	return {
+		sk: {
+			...sk,
+			armR: hand(sk.armR, -1, q.wrN),
+			armL: hand(sk.armL, 1, q.wrF),
+		},
+		ball: goes,
+	};
+};
 // Where the ball is while he holds it, and his skeleton with his hands put
 // on it the way the move holds it - so the ball is in his hands, not
 // floating somewhere between them.
@@ -22026,7 +22450,7 @@ export const holdBall = (
 				? q.free
 				: up;
 	const w =
-		grip === "push" || grip === "pull" || grip === "cup"
+		grip === "push" || grip === "pull" || grip === "cup" || grip === "sling"
 			? 1
 			: take * take * (3 - 2 * take);
 	const tip = r.tip ?? r.end;
@@ -22047,6 +22471,21 @@ export const holdBall = (
 	if (grip === "pull") {
 		// Pulled round: under his palm, as at the top of a dribble.
 		one = underPalm(r);
+	} else if (grip === "sling") {
+		// (The way his palm looks, square to his hand: the ball on it.)
+		const e = PALM_LOOKS[anim]!;
+		const on = e.f * d.f + e.s * d.s + e.u * d.u;
+		const nf = e.f - on * d.f;
+		const ns = e.s - on * d.s;
+		const nu = e.u - on * d.u;
+		const n = Math.hypot(nf, ns, nu) || 1;
+		const along = b.H * PALM_AT;
+		const out = (R + b.H * PALM_THICK) / n;
+		one = v3(
+			r.end.f + d.f * along + nf * out,
+			r.end.s + d.s * along + ns * out,
+			r.end.u + d.u * along + nu * out,
+		);
 	} else if (grip === "shot" || grip === "push") {
 		const n = Math.hypot(d.u, d.f) || 1;
 		const pf = d.u / n;
@@ -22082,6 +22521,7 @@ export const holdBall = (
 		((grip === "palm" ||
 			grip === "push" ||
 			grip === "pull" ||
+			grip === "sling" ||
 			grip === "cup") &&
 			w >= 0.999) ||
 		(grip === "shot" && q.free >= 0.999)

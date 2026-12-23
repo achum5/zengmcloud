@@ -296,6 +296,8 @@ export type Settings = {
 	// (How hard a mate is kept to going in behind the help as NBA ones did -
 	// behindHelp.ts; IN_W if unsaid, 0 off.)
 	behindW?: number;
+	// (Mates who go in on a whole NBA way in - cutRuns.ts; 0 off.)
+	cutRuns?: number;
 	// (How hard he is kept to going round the rim as the ball comes as they did -
 	// roundRim.ts; ROUND_W if unsaid, 0 off.)
 	roundW?: number;
@@ -357,6 +359,9 @@ export type Settings = {
 	depthW?: number;
 	depthTilt?: number[][];
 	depthLow?: number[];
+	// (How much a defender off the ball goes with his man - withHim.ts:
+	// WITH_OUT and WITH_SIDE if unsaid.)
+	withHim?: number[][];
 	// (How hard the man on the one a pass goes to next is kept to leaving
 	// him before it as NBA men did - nextOff.ts; NEXT_W if unsaid, 0 off.)
 	nextW?: number;

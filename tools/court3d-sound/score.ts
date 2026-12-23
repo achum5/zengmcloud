@@ -31,6 +31,8 @@ const film = scorer.film(
 	t0 + Number(secs) * 1000 * Number(speed),
 	cam,
 	Number(speed),
+	// (Whoever has been in the game: enough for its benches.)
+	[...tl.tracks.values()].map(({ pid, team }) => ({ pid, team })),
 );
 // (Put in on top of the game's own, to hear one: SOUND_ADD=horn@10,fall@20.5)
 for (const add of (process.env.SOUND_ADD ?? "").split(",").filter(Boolean)) {

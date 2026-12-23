@@ -1,6 +1,6 @@
 // HOW A MAN CARRIES HIMSELF AS HE GOES, LEARNED OFF GAME FILM. One small net,
 // every number in it fitted to NBA men running, cutting, sliding, stopping
-// and giving ground in broadcast film (100 of them, nine minutes; only the
+// and giving ground in broadcast film (227 of them, two games; only the
 // fitted numbers are here, bearingNet.ts - never film). Told how he goes -
 // his path a quarter second either side of now, which way he turns, where
 // each foot is, was and will be and how far through its step, how low he is -

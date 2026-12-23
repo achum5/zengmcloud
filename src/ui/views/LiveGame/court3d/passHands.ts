@@ -4,8 +4,10 @@ import {
 	facingAt,
 	floorSpotTo,
 	forgetTurns,
+	whileStill,
 	yawTarget,
 } from "./evaluate.ts";
+import { FLAIR_SIDES, type Level, throwsItShowy } from "./flair.ts";
 import type { Pt } from "./geometry.ts";
 import { LOB_WIND } from "./learned/lobs.ts";
 import { PASS_AIR_LEAST } from "./learned/passAir.ts";
@@ -76,12 +78,11 @@ export const LETS: readonly Let[] = [
 	},
 ];
 // (How far out to his side the ball is as he lets it go - see solid.ts.)
-const SIDES = new Map<AnimName, number>(
-	LETS.flatMap((l): [AnimName, number][] => [
-		[l.straight, l.s],
-		[l.bounce, l.s],
-	]),
-);
+const PLAIN_SIDES = LETS.flatMap((l): [AnimName, number][] => [
+	[l.straight, l.s],
+	[l.bounce, l.s],
+]);
+const SIDES = new Map<AnimName, number>([...PLAIN_SIDES, ...FLAIR_SIDES]);
 // Where the other man takes it (ft, the same way): out in front of him, or
 // reached for out to a side of him (catchSide in poses.ts).
 const TAKEN = { f: 2.2, s: 0, reach: 0 } as const;
@@ -123,14 +124,26 @@ const LET = 0.4;
 // With less time than this for it (ms) it goes from where he holds it.
 const LOAD_LEAST = 130;
 
+const SHOWN_OFF = new Set<AnimName>(["passBehind", "passNoLook"]);
+// (Off his dribble, in his hands this long before it goes, at the least - and
+// no dribble shorter than this put down for it, ms.)
+const PICK_UP = 150;
+const BOUNCE_LEAST = 250;
+
 // (Down at the floor, ft: not tipped on off a man's hand up there.)
 const FLOOR = 1;
 
-const FLAT = new Set<AnimName>(SIDES.keys());
+const FLAT = new Set<AnimName>(PLAIN_SIDES.map(([anim]) => anim));
 // (Handed over, tossed back, thrown away: a flick from where he holds it.)
 const PLAIN = new Set<AnimName>(["pass", "passBounce"]);
 
-export const passHands = (tl: CourtTimeline, from = -Infinity): void => {
+export const passHands = (
+	tl: CourtTimeline,
+	from = -Infinity,
+	// How good each of them is at it: with it, the odd one is thrown with some
+	// flair (see flair.ts).
+	level?: Level,
+): void => {
 	const ball = tl.ball;
 	const men = [...tl.tracks.values()];
 	const at: Pt = { x: 0, y: 0 };
@@ -143,7 +156,7 @@ export const passHands = (tl: CourtTimeline, from = -Infinity): void => {
 	}[] = [];
 	for (let i = 1; i < ball.length; i++) {
 		const seg = ball[i]!;
-		const had = ball[i - 1]!;
+		let had = ball[i - 1]!;
 		if (
 			seg.kind !== "fly" ||
 			seg.t0 < from ||
@@ -166,7 +179,11 @@ export const passHands = (tl: CourtTimeline, from = -Infinity): void => {
 		const passer = tl.tracks.get(seg.from.pid);
 		const catcher = tl.tracks.get(on.to.pid);
 		const act = passer?.acts.findLast(
-			(a) => FLAT.has(a.anim) && a.t0 < seg.t0 && a.t1 > seg.t0,
+			(a) =>
+				(FLAT.has(a.anim) ||
+					(level && (a.anim === "passOverhead" || SHOWN_OFF.has(a.anim)))) &&
+				a.t0 < seg.t0 &&
+				a.t1 > seg.t0,
 		);
 		if (
 			!passer ||
@@ -177,11 +194,34 @@ export const passHands = (tl: CourtTimeline, from = -Infinity): void => {
 		) {
 			continue;
 		}
+		// (Laid as a fancy one before anybody was where he ends up: whether it is
+		// one, and which, is picked here - see flair.ts.)
+		if (SHOWN_OFF.has(act.anim)) {
+			act.anim = "pid" in seg.to ? "pass" : "passBounce";
+			delete act.mirror;
+			if (floorSpotTo(catcher, on.t1, at)) {
+				act.look = { x: at.x, y: at.y };
+			}
+		}
+		// (Thrown straight out of his dribble: picked up for it first - never
+		// gone from down by his knees, wherever the bounce has it then.)
+		if (had.style === "dribble" && !had.move && !had.dead) {
+			const up = seg.t0 - PICK_UP;
+			const { t0, pid } = had;
+			if (up - t0 >= BOUNCE_LEAST && up >= from) {
+				had = { kind: "hold", t0: up, pid, style: "hold" };
+				ball.splice(i, 0, had);
+				i++;
+			} else if (t0 >= from) {
+				had = { kind: "hold", t0, pid, style: "hold" };
+				ball[i - 1] = had;
+			}
+		}
 		// The ball taken back, or out there, first, as long as he has had it in
 		// his hands and nothing else of his is in the way of it - let go just
 		// when it was. (Before which hand it leaves is picked: he starts to come
 		// round to it that much sooner.)
-		if (had.style === "hold") {
+		if (had.style === "hold" && act.anim !== "passOverhead") {
 			const start = passer.acts.reduce(
 				(m, a) => (a !== act && a.t0 < act.t0 && a.t1 > m ? a.t1 : m),
 				Math.max(had.t0, seg.t0 - TAKE_OUT),
@@ -200,7 +240,7 @@ export const passHands = (tl: CourtTimeline, from = -Infinity): void => {
 	for (const { passer, catcher, act, seg, t1 } of throws) {
 		// (Found going on: one over the top is one piece where a bounce was two.)
 		i = ball.indexOf(seg, i);
-		pick(tl, men, passer, catcher, act, i, seg.t0, t1, at);
+		pick(tl, men, passer, catcher, act, i, seg.t0, t1, at, level);
 	}
 	for (const tr of men) {
 		for (const act of tr.acts) {
@@ -364,6 +404,7 @@ const pick = (
 	t0: number,
 	t1: number,
 	at: Pt,
+	level: Level | undefined,
 ): void => {
 	if (!floorSpotTo(passer, t0, at)) {
 		return;
@@ -430,13 +471,8 @@ const pick = (
 	// (How far round each of them is by then - come round slowly, he is not
 	// where he means to be: all of his turning worked through, so only where
 	// there is somebody by it on his end of its way.)
-	const yaw = inFirst
-		? facingAt(tl, passer.pid, t0)
-		: yawTarget(tl, passer, t0);
-	const cy = Math.cos(yaw);
-	const sy = Math.sin(yaw);
 	const to = inLast
-		? facingAt(tl, catcher.pid, t1)
+		? whileStill(() => facingAt(tl, catcher.pid, t1))
 		: yawTarget(tl, catcher, t1);
 	const cto = Math.cos(to);
 	const sto = Math.sin(to);
@@ -455,7 +491,13 @@ const pick = (
 	const bounce = seg.kind === "fly" && !("pid" in seg.to);
 	const now = letSide(act);
 	// (From where he lets it go to where it is caught: into fromTo.)
-	const lineOf = (l: Let, mirror: boolean, out: -1 | 0 | 1): void => {
+	let cy = 1;
+	let sy = 0;
+	const lineOf = (
+		l: Pick<Let, "f" | "s">,
+		mirror: boolean,
+		out: -1 | 0 | 1,
+	): void => {
 		const s = mirror ? -l.s : l.s;
 		const c = out === 0 ? TAKEN : TAKEN_SIDE;
 		fromTo.x = ax + cy * l.f - sy * s;
@@ -505,11 +547,74 @@ const pick = (
 			(s === now ? AS_IS : 0)
 		);
 	};
+	const reaches = plain ? TAKEN_AT : TAKEN_AT.slice(0, 1);
+	const takes = (out: -1 | 0 | 1): void => {
+		if (out !== 0) {
+			taking!.catchAt = "side";
+			if (out < 0) {
+				taking!.mirror = true;
+			}
+		}
+	};
+	// Thrown with some flair, if he would and it gets there.
+	if (
+		level &&
+		throwsItShowy(
+			{
+				tl,
+				men,
+				passer,
+				catcher,
+				act,
+				i: i - 1,
+				held,
+				came: before,
+				t0,
+				ax,
+				ay,
+				mx,
+				my,
+				bounce,
+				over: act.anim === "passOverhead",
+				hand,
+				level,
+			},
+			(f, s, yaw) => {
+				cy = Math.cos(yaw);
+				sy = Math.sin(yaw);
+				let near = -Infinity;
+				let out_: -1 | 0 | 1 = 0;
+				for (const out of reaches) {
+					lineOf({ f, s }, false, out);
+					const n = nearOf() - (out === 0 ? 0 : TAKEN_SIDE.reach);
+					if (n > near) {
+						near = n;
+						out_ = out;
+					}
+				}
+				if (near < AROUND_LEAST + AS_FLOWN) {
+					return false;
+				}
+				takes(out_);
+				return true;
+			},
+		)
+	) {
+		return;
+	}
+	if (act.anim === "passOverhead") {
+		return;
+	}
+	const yaw = inFirst
+		? whileStill(() => facingAt(tl, passer.pid, t0))
+		: yawTarget(tl, passer, t0);
+	cy = Math.cos(yaw);
+	sy = Math.sin(yaw);
 	let best = -Infinity;
 	let let_ = LETS[0]!;
 	let left = false;
 	let taken: -1 | 0 | 1 = 0;
-	for (const out of plain ? TAKEN_AT : TAKEN_AT.slice(0, 1)) {
+	for (const out of reaches) {
 		for (const l of LETS) {
 			for (const mirror of l.s > 0 ? [false, true] : [false]) {
 				const v = score(l, mirror, out);
@@ -532,12 +637,7 @@ const pick = (
 	) {
 		return;
 	}
-	if (taken !== 0) {
-		taking!.catchAt = "side";
-		if (taken < 0) {
-			taking!.mirror = true;
-		}
-	}
+	takes(taken);
 	if ((left ? -let_.s : let_.s) !== now) {
 		act.anim = bounce ? let_.bounce : let_.straight;
 		if (left) {

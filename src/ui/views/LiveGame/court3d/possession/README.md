@@ -716,7 +716,7 @@ floor, then climbed back over the next four. Three things:
 - His foot came down about 2 ft out in front of his hips, past where the
   figure's legs reach at a jog - his hips let down all at once, the moment
   it touched, to get to it. A step taken speeding up was planned as a
-  walking one (the pace as the last foot came down: under 6 ft/s), so a
+  walking one (the pace as the last foot came down: under 7 ft/s), so a
   walk's long time down, out in front as far as a walk's; and a braking
   step went out as far as 2.3 ft.
 - In the air between steps his hips went down, not up: his stride

@@ -876,10 +876,11 @@ const letterSheet = (
 		return undefined;
 	}
 	const kit = look.kit;
-	const art = look.kitArt;
-	// (A warm-up top is lettered the usual way.)
-	const fit = (!warmup && art?.fit) || COURT_FIT;
-	const glyphs = warmup ? undefined : art?.glyphs;
+	// (A warm-up top is lettered the usual way: the picture is the uniform's
+	// under it.)
+	const art = warmup ? undefined : look.kitArt;
+	const fit = art?.fit ?? COURT_FIT;
+	const glyphs = art?.glyphs;
 	const glyphPic = glyphs && art ? glyphPicture(art) : undefined;
 	g.imageSmoothingEnabled = true;
 	g.imageSmoothingQuality = "high";
@@ -1366,7 +1367,7 @@ const letterSheet = (
 	// across it between `top` and `bottom` (feet up it): a word where the
 	// names would go (Air Force's FALCONS).
 	const paintedLow = (top: number, bottom: number) => {
-		if (!art || warmup) {
+		if (!art) {
 			return undefined;
 		}
 		const low = paintedRows(ART_PANELS.back).lastIndexOf(
@@ -1397,7 +1398,7 @@ const letterSheet = (
 		let over: number | undefined;
 		let under: number | undefined;
 		let free = true;
-		if (!look.kitArt) {
+		if (!art) {
 			over = T * L.wordmark.u - (printed * L.wordmark.size * CAP) / 2;
 		} else if (Math.abs(fit.numberAcross) >= 0.2) {
 			free = false;
@@ -1477,7 +1478,7 @@ const letterSheet = (
 		const cw = crest.width * k;
 		const ch = crest.height * k;
 		g.drawImage(crest, w / 2 - cw / 2, (u0 - T * on.u) * ppf - ch / 2, cw, ch);
-	} else if (!look.kitArt) {
+	} else if (!art) {
 		text(
 			look.wordmark.toUpperCase(),
 			w / 2,
@@ -1494,7 +1495,7 @@ const letterSheet = (
 	// unlike its two sides, they alike, for a few rows (not a stripe or a
 	// pattern down it).
 	const logoOver = (nameTop: number, numberTop: number) => {
-		if (!art || warmup) {
+		if (!art) {
 			return undefined;
 		}
 		const W = ART_W * art.scale;
@@ -2046,13 +2047,18 @@ const IN_PLAY = new Set<string>([
 	"passBounceSide",
 	"passBounceSnap",
 	"passBounceWide",
+	"passBounceWrap",
+	"passDump",
 	"passNoLook",
 	"passOutlet",
 	"passOverhead",
 	"passPush",
 	"passSide",
 	"passSnap",
+	"passTouch",
+	"passWhip",
 	"passWide",
+	"passWrap",
 	"pickup",
 	"poke",
 	"pokeChop",
@@ -4220,7 +4226,8 @@ export const build = (
 		...(noSheet
 			? {}
 			: { sheet: jerseySheet(look, body, kMid * 1.2, cut.waist) }),
-		...(look.kitArt && !look.outfit
+		// (Its shorts under a top worn over his uniform too.)
+		...(look.kitArt && (!look.outfit || look.outfit.over)
 			? { wraps: wrapsFor(body, hemOf(look)) }
 			: {}),
 		late,
@@ -4445,9 +4452,10 @@ export const paletteOf = (look: Look): Palette => {
 		jersey,
 		trim: rgb(kit.trim),
 		shorts: rgb(kit.shorts),
-		band: outfit
-			? scaled(rgb(kit.shorts), 0.45)
-			: scaled(rgb(kit.shorts), 0.84),
+		band:
+			outfit && !outfit.over
+				? scaled(rgb(kit.shorts), 0.45)
+				: scaled(rgb(kit.shorts), 0.84),
 		stripe: rgb(kit.stripe),
 		skin,
 		palm: look.silhouette ? skin : PALM,
@@ -5576,7 +5584,7 @@ export const sculpt = (
 					// A quarter-zip's zip.
 					c = pal.trim;
 				}
-				if (wraps && c === pal.jersey) {
+				if (wraps && !outfit && c === pal.jersey) {
 					c = artOver(wraps.jersey, U, S, F, false, c);
 				}
 				if (sheet && (c === pal.jersey || c === artRGB)) {

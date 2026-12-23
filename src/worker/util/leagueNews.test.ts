@@ -28,7 +28,8 @@ const deal = (eid: number, extra: Partial<NewsDeal> = {}): NewsDeal => ({
 	...extra,
 });
 
-const hurt = (pid: number, extra: Partial<NewsInjury> = {}): NewsInjury => ({
+type Hurt = NewsInjury & { age: number | undefined };
+const hurt = (pid: number, extra: Partial<Hurt> = {}): Hurt => ({
 	pid,
 	name: `Man ${pid}`,
 	tid: pid,
@@ -38,6 +39,7 @@ const hurt = (pid: number, extra: Partial<NewsInjury> = {}): NewsInjury => ({
 	out: "a week",
 	games: 4,
 	tonight: false,
+	age: 0,
 	...extra,
 });
 
@@ -85,20 +87,65 @@ describe("worker/util/leagueNews", () => {
 		const news = leagueNews({
 			...none,
 			injuries: [1, 2, 3, 4, 5].map((pid) => hurt(pid)),
-			races: [{ name: "MVP", leader: { pid: 9, name: "A B", tid: 9 } }],
+			races: [{ name: "MVP", leader: { pid: 9, name: "A B", tid: 9 }, age: 0 }],
 		});
 		assert.strictEqual(news.filter((x) => x.kind === "injury").length, 3);
 		assert.strictEqual(news.filter((x) => x.kind === "race").length, 1);
 	});
 
 	test("first place is news once it changes hands", () => {
-		const team = { tid: 1, team: "Riots", won: 9, lost: 3, rank: 1 };
+		const team = { tid: 1, team: "Riots", won: 9, lost: 3, rank: 1, age: 0 };
 		const of = (rankBefore: number) =>
 			leagueNews({
 				...none,
-				confs: [{ name: "East", teams: [{ ...team, rankBefore }] }],
+				confs: [{ name: "East", age: 0, teams: [{ ...team, rankBefore }] }],
 			}).map((x) => x.headline);
 		assert.deepStrictEqual(of(1), []);
 		assert.deepStrictEqual(of(2), ["Riots move into first in the East"]);
+	});
+
+	test("every kind of news ages, and is gone after a few days", () => {
+		const at = (age: number | undefined) =>
+			leagueNews({
+				deals: age === undefined ? [] : [deal(1, { age })],
+				signings: [],
+				injuries: [hurt(5, { age })],
+				races: [{ name: "MVP", leader: { pid: 9, name: "A B", tid: 9 }, age }],
+				confs: [
+					{
+						name: "East",
+						age,
+						teams: [
+							{
+								tid: 1,
+								team: "Riots",
+								won: 9,
+								lost: 3,
+								rank: 1,
+								rankBefore: 2,
+								age,
+							},
+							{
+								tid: 2,
+								team: "Lowriders",
+								won: 8,
+								lost: 4,
+								rank: 2,
+								streak: { won: true, count: 7 },
+								age,
+							},
+						],
+					},
+				],
+			});
+		const fresh = new Map(at(0).map((x) => [x.key, x.weight]));
+		assert.strictEqual(fresh.size, 5);
+		const older = at(2);
+		assert.strictEqual(older.length, 5);
+		for (const x of older) {
+			assert.isBelow(x.weight, fresh.get(x.key)!);
+		}
+		assert.deepStrictEqual(at(4), []);
+		assert.deepStrictEqual(at(undefined), []);
 	});
 });

@@ -223,8 +223,8 @@ export const LiveScoreButton = ({
 // networks' (each game a small cell: see LiveScoreButton), tap one to watch,
 // hold it (or hover) for its box score so far (see util/linkPreview.ts). A
 // college game's the same, its schools by their own logos and abbrevs. There
-// only while something is live: in the top bar on a wide screen if they're
-// few, and otherwise in a row of its own under it (see NavBar). First, with
+// only while something is live, and always in a row of its own under the top
+// bar, one game or fifteen (see NavBar). First, with
 // more than one of them, the way to all of them: today's page with one of them
 // playing (LiveGame/AllLive.tsx).
 export const LiveScoresStrip = ({ className }: { className?: string }) => {

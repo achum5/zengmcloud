@@ -217,6 +217,7 @@ import {
 	arenaNamedAt,
 	opensOn,
 	type Moment,
+	ballAlone,
 	momentAt,
 	newCrowdLag,
 	playAhead,
@@ -1545,6 +1546,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					rate,
 					!pc.paused && !s.replay && (!reel || live),
 					soundCam,
+					game.roster,
 				);
 			// (Just cut to: his feet as his dribble comes down asked for as
 			// the frame about to be worked out has them - see fromCut.)
@@ -1751,12 +1753,23 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				const crew = acted.slice(n);
 				return {
 					moment: { ...staged, players: acted.slice(0, n), ball: NO_BALL },
-					works: { states: crew, flashes: on.flashes, ballLift: 0 },
+					works: { states: crew, flashes: on.flashes },
 					crew,
 					bench: [],
 				};
 			}
+			const alone = (at: number) => ballAlone(tl, at, bodyOfPid);
 			const works = workersAt(staged.t);
+			// (The ball in an official's hands where he has it.)
+			const { ballOff } = works;
+			if (ballOff) {
+				staged.ball = {
+					...staged.ball,
+					x: staged.ball.x + ballOff.x,
+					y: staged.ball.y + ballOff.y,
+					z: staged.ball.z + ballOff.z,
+				};
+			}
 			const atEase = easedAt(tl, staged.t);
 			const eased = atEase || s.actors.any();
 			// (With the game going on, what has just happened to each of them:
@@ -1789,7 +1802,13 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				handsMeet(men, hands, staged.t, bodyOfPid);
 			if (!eased) {
 				if (hands.length === 0) {
-					return { moment: staged, works, crew: works.states, bench: sat };
+					return {
+						moment: staged,
+						works,
+						crew: works.states,
+						bench: sat,
+						ballAlone: alone,
+					};
 				}
 				const on = met(everybody);
 				return {
@@ -1797,6 +1816,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					works,
 					crew: on.slice(n, m),
 					bench: sat.map((q, i) => ({ ...q, st: on[m + i]! })),
+					ballAlone: alone,
 				};
 			}
 			// (And two of them in each other's arms, their arms round each other.)
@@ -1817,6 +1837,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				works,
 				crew: acted.slice(n, m),
 				bench: sat.map((q, i) => ({ ...q, st: acted[m + i]! })),
+				ballAlone: alone,
 			};
 		};
 		let moment: Moment;
@@ -1841,8 +1862,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				: staged;
 			shown.forget();
 		} else {
-			// (With several games up, worked out every other frame, a frame
-			// ahead - and shown between: see poseBeat.ts.)
+			// (On a phone, and with several games up, worked out every other
+			// frame, ahead - and shown between: see poseBeat.ts.)
 			// (Asked by the frame's own time, the same for each of them,
 			// however far behind this one's moment is: see pace.ts lateNow.)
 			const how = poses.at(now + lag);
@@ -1850,16 +1871,23 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				shownTl = tl;
 				shown.forget();
 			}
-			const several = how.every > 1 && !still && !!card;
+			const fewer = how.every > 1 && !still && !!card;
 			const between = shown.show(
 				at,
 				still ? 0 : at - s.evalAt,
-				{ ...how, every: several ? how.every : 1, cold },
-				(t) => gameAt(t, t === at ? now : now + FRAME_MS, several),
+				{ ...how, every: fewer ? how.every : 1, cold },
+				(t) =>
+					gameAt(
+						t,
+						t === at ? now : now + (how.apart ? 2 : 1) * FRAME_MS,
+						fewer,
+					),
 			);
 			({ moment, bench } = between);
 			working = { ...between.works, states: between.crew };
-			way = several ? { n: between.n, part: between.part } : undefined;
+			way = fewer
+				? { n: between.n, part: between.part, apart: how.apart }
+				: undefined;
 			s.evalAt = at;
 			s.cutLeft = Math.max(0, s.cutLeft - 1);
 		}
@@ -2297,13 +2325,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			scratch,
 			sprites,
 			cam,
-			// (The ball in an official's hands at the height he has it.)
-			moment: working.ballLift
-				? {
-						...moment,
-						ball: { ...moment.ball, z: moment.ball.z + working.ballLift },
-					}
-				: moment,
+			moment,
 			tl,
 			roster: game.roster,
 			bodyFor: bodyOfPid,

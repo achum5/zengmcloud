@@ -119,7 +119,9 @@ import { arenaTake } from "./arenaTakes.ts";
 import { refTake } from "./refTakes.ts";
 import { reviewAt, wordAt } from "./reviews.ts";
 import { bonesFor, handsOffAhead, handsOffBodies } from "./handsOff.ts";
+import { SECOND_ROW_BOX } from "./farFloor.ts";
 import {
+	COUNTER_TOP,
 	drawTableBack,
 	drawTableItems,
 	drawTableRow,
@@ -146,6 +148,7 @@ import {
 	poseOf,
 	ROOM_STEP,
 	stepOf,
+	ballIndexAt,
 	evalBall,
 	evalPlayer,
 	onFeetAt,
@@ -166,7 +169,7 @@ import {
 	type Blend,
 	type PlayerState,
 } from "./evaluate.ts";
-import { lightness, type Look, rgbOf, shade } from "./figure.ts";
+import { type Look, rgbOf, shade } from "./figure.ts";
 import {
 	BENCH_SAT,
 	benchLife,
@@ -192,6 +195,7 @@ import {
 import { type NameTag, nameTag } from "./nameTag.ts";
 import { tipView } from "./tipOff.ts";
 import { namedAt } from "./tagged.ts";
+import { warmupLook } from "./warmup.ts";
 import { chairsFor, type Chairs } from "./benchChairs.ts";
 import { isBreak, isFinal } from "./scoreBug.ts";
 import { officialsAt } from "./officials.ts";
@@ -533,6 +537,25 @@ export const momentAt = (
 	return cut
 		? fromCut(() => inOneFrame(() => momentNow(tl, t, roster, bodyFor, look)))
 		: inOneFrame(() => momentNow(tl, t, roster, bodyFor, look));
+};
+
+// THE BALL ALONE AT A MOMENT nobody is worked out at (see poseBeat.ts): off
+// the floor, the iron or a hand its path turns a corner between two moments a
+// thirtieth of a second apart - straight from the one to the other, it would
+// turn back a hand's breadth over the floor. Held, it goes with the man who
+// has it (none).
+export const ballAlone = (
+	tl: CourtTimeline,
+	t: number,
+	bodyFor: (pid: number) => Body,
+): BallState | undefined => {
+	const seg = tl.ball[ballIndexAt(tl, t)];
+	return !seg || (seg.kind === "hold" && seg.style === "hold")
+		? undefined
+		: inOneFrame(() => ({
+				...evalBall(tl, t, bodyFor),
+				face: ballFaceAt(tl, t),
+			}));
 };
 
 // A CUT WORKED OUT AHEAD, A MAN AT A TIME. Just cut to (the next of the
@@ -899,7 +922,7 @@ export type Frame = {
 	// On its way from one moment worked out to the next (see poseBeat.ts):
 	// which that is, and how far - everybody's `next` in it what he is on his
 	// way to. (Not said: worked out for this very frame.)
-	way?: { n: number; part: number };
+	way?: { n: number; part: number; apart?: boolean };
 	tl: CourtTimeline;
 	roster: { pid: number; team: Side }[];
 	bodyFor: (pid: number) => Body;
@@ -1114,41 +1137,6 @@ const fxLevel = (
 ): number => {
 	const f = recentFx(tl, t, [kind], ms, rim);
 	return f ? Math.max(0, 1 - (t - f.t) / ms) : 0;
-};
-
-// The bench's warm-up top: a long-sleeved shirt in the warm-up color, the
-// team's logo on the front - or its name, in whichever of its colors stands
-// out on it - and his name and number on the back in that color; not the
-// uniform's own picture. A shooting shirt made as cloth, worn over his
-// uniform and hanging on him as a shirt does (see figure.ts Outfit.over) -
-// painted on him only where there is no cloth to draw it with.
-const warmups = new WeakMap<Look, Look>();
-export const warmupLook = (look: Look, top: string): Look => {
-	if (look.street) {
-		return look;
-	}
-	let out = warmups.get(look);
-	if (!out || out.kit.jersey !== top) {
-		const k = look.kit;
-		const logo = [k.chest ?? k.number, k.jersey, k.trim, "#f4f4f4"].sort(
-			(a, b) =>
-				Math.abs(lightness(b) - lightness(top)) -
-				Math.abs(lightness(a) - lightness(top)),
-		)[0]!;
-		const shirt: Look = {
-			...look,
-			kit: { ...k, jersey: top, trim: top, chest: logo },
-			outfit: {
-				sleeves: "long",
-				plain: true,
-				over: { top: "shooter", topStyle: "printed" },
-			},
-		};
-		delete shirt.kitArt;
-		out = shirt;
-		warmups.set(look, out);
-	}
-	return out;
 };
 
 // A cheap hash to a number in [0, 1), so the same flashes go off every time.
@@ -2986,8 +2974,8 @@ export const dressFloor = (
 	// shows is the benches and the seats in front of it.)
 	const table = shineOf(TABLE_FRONT, tableFrontOf(arena, screen));
 	p.plane(table.plane, table.img, 4, 1, BOARD_SHINE, true);
-	// Behind the scorer's table: its curtain, its second row.
-	if (arena.table && !built) {
+	// Behind the scorer's table: its second row, where it has one.
+	if (arena.table && !built && secondRowOf(f)) {
 		drawTableBack(p, cam, arena.table);
 	}
 	// The seats on the floor behind the baskets and in the far corners,
@@ -3033,13 +3021,21 @@ export const dressFloor = (
 // How the scorer's table built in Blender looks tonight (see gpu/props.ts):
 // its counter's top, its own top's picture, its face's.
 const STILL_RING = { shake: 0, rock: 0, bend: 0 };
+// (All of it in the light there is by the floor in this building: see
+// standsLight.ts.)
+const downOf = (f: Frame) => f.arena.bowl?.data.down.seats ?? 1;
+// Whether it has a second row behind it in this building (see farFloor.ts),
+// and who is at it.
+const secondRowOf = (f: Frame) => f.arena.bowl?.data.secondRow ?? true;
+export const tablePeopleOf = (f: Frame) =>
+	secondRowOf(f) ? f.arena.table?.solid : f.arena.table?.solidFront;
 export const tableLookOf = (
 	f: Frame,
 	screen: BoardScreen,
 ): PropsLook | undefined =>
 	f.arena.table
 		? {
-				pad: f.arena.table.felt,
+				pad: COUNTER_TOP,
 				print: f.arena.tableTop,
 				screen: f.arena.boards.table?.(screen) ?? f.arena.tableFront,
 				...(f.arena.chairCrest ? { crest: f.arena.chairCrest } : {}),
@@ -3047,6 +3043,8 @@ export const tableLookOf = (
 				out: false,
 				...(f.arena.benchColors ? { teams: f.arena.benchColors } : {}),
 				carried: chairsOut(f),
+				light: downOf(f),
+				...(secondRowOf(f) ? {} : { without: SECOND_ROW_BOX }),
 			}
 		: undefined;
 
@@ -3073,6 +3071,7 @@ export const courtsideLookOf = (f: Frame): PropsLook | undefined => {
 				cooler: c.cooler,
 				near: COURTSIDE_NEAR,
 				tape: photoTape(photoFloorOf(f)),
+				light: downOf(f),
 			}
 		: undefined;
 };
@@ -3098,6 +3097,8 @@ export const extrasLookOf = (f: Frame): PropsLook | undefined => {
 				teams: f.arena.benchColors,
 				cooler: c.cooler,
 				near: COURTSIDE_NEAR,
+				light: downOf(f),
+				...(secondRowOf(f) ? {} : { without: SECOND_ROW_BOX }),
 			}
 		: undefined;
 };

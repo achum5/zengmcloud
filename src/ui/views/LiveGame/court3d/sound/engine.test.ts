@@ -2,7 +2,7 @@ import { assert, describe, test } from "vitest";
 import { makeCamera, MAIN_RIG } from "../camera.ts";
 import { compile } from "../testGame.ts";
 import { crowdOf, HOME, levelAt } from "./crowd.ts";
-import { bedMix } from "./engine.ts";
+import { bedMix, CROWD_SPAN } from "./engine.ts";
 import { placeOf, soleOf } from "./score.ts";
 
 describe("game sound: where it is heard from", () => {
@@ -92,7 +92,7 @@ describe("game sound: the crowd as loud as its level", () => {
 		for (const loud of [site, pack, some]) {
 			const quiet = heard(bedMix(0, loud), loud);
 			const most = heard(bedMix(1, loud), loud);
-			assert.approximately(most - quiet, 22, 0.05);
+			assert.approximately(most - quiet, CROWD_SPAN, 0.05);
 			for (let k = 0; k <= 40; k++) {
 				const level = k / 40;
 				assert.approximately(

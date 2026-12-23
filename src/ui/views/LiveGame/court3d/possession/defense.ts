@@ -18,7 +18,7 @@ import type { AnimName } from "../poses.ts";
 import { type CourtRatings, levelOf } from "../ratings.ts";
 import { type Body, quicknessOf } from "./body.ts";
 import { type Goal, type Mover, STEP_S, step } from "./movement.ts";
-import { getBackPace } from "../runOut.ts";
+import { getBackPace, upPace } from "../runOut.ts";
 import { sameExp } from "../sameMath.ts";
 import { runBackPace, transitionAim, transitionQ } from "../transitionD.ts";
 
@@ -195,8 +195,14 @@ const SAG: readonly (readonly [number, number])[] = [
 // and 0.23 with it 55 out. Ours, sunk as with the ball there, stood 3 ft
 // farther off every man who had run on ahead of it.)
 const SAG_BALL = 27;
-const SAG_FOOT = 0.01;
+const SAG_FOOT = 0.008;
 const SAG_LEAST = 0.21;
+// (And the ball in nearer than that, they are down to help on it: this much
+// more of the way a foot, for this many feet of it. The same trips: 0.44 to
+// 0.5 of it off a man 25-45 ft from a ball inside 22 ft, 0.39 to 0.45 with it
+// at the arc.)
+const SAG_IN = 0.01;
+const SAG_IN_MOST = 11;
 const SHADE: readonly (readonly [number, number])[] = [
 	[11, 0.42],
 	[20, 1.12],
@@ -206,6 +212,9 @@ const SHADE: readonly (readonly [number, number])[] = [
 // Off a man who can't shoot, this much more of the way (a great shooter,
 // this much less): a share of the middle man's.
 const SAG_SHOOTER = 0.4;
+// (The middle one of the men out there with him, who shoot better than the
+// middle of all of them.)
+const SAG_MID = MID + 0.1;
 // Never nearer the rim than this (feet), sunk in off his man.
 const SAG_RIM = 4;
 
@@ -290,8 +299,8 @@ const guardNear = (
 		Math.max(0, out - SAG_RIM),
 		(up > 0
 			? Math.max(Math.min(share, SAG_LEAST), share - SAG_FOOT * up)
-			: share) *
-			(1 - 2 * SAG_SHOOTER * (rangeThreat(threat, out) - MID)) *
+			: share + SAG_IN * Math.min(SAG_IN_MOST, -up)) *
+			(1 - 2 * SAG_SHOOTER * (rangeThreat(threat, out) - SAG_MID)) *
 			out,
 	);
 	// (Over to the ball's side of the line from his man to the rim.)
@@ -502,11 +511,19 @@ export type Guarding = {
 	// floor at it, as he sees them (see BACK_PUSH): how hard he gets back.
 	ahead?: number;
 	pushed?: boolean;
+	// How far from the rim he was as the ball changed hands, and how much
+	// nearer it than the nearest of theirs: what his run back is told from, all
+	// the way (see runBackPace). (Told from where he had got to on it, he eased
+	// off as he went, from 85 ft at 16 ft/s and from 50 at 10: NBA men who set
+	// off from 85 are at 16 all the way.) Not given: from where he is.
+	set?: { out: number; ahead: number };
 	// (Off a ball won live, how quick a trip up the floor it is - see Guard.)
 	quick?: number;
-	// How long since the ball changed hands (s), as he sees it: up the floor,
-	// he waits on his man where NBA men were that long after (see
-	// transitionAim). Not given: long since.
+	// How long since the ball changed hands (s) - by the clock, not as late as
+	// he sees the rest: how late NBA men read it is in where they were. (Read
+	// late too, each was 2 to 3 ft behind them all the way back.) Up the floor,
+	// he waits on his man where they were that long after (see transitionAim).
+	// Not given: long since.
 	since?: number;
 	// Where the other four on defense are.
 	mates?: readonly Seen[];
@@ -527,10 +544,14 @@ export type Guarding = {
 const ROOM = [
 	0.5, 0.5, 0.48, 0.34, 0.25, 0.18, 0.13, 0.09, 0.07, 0.05, 0.03, 0,
 ];
-const ROOM_PLACE = 18;
+const ROOM_PLACE = 12;
 const ROOM_MOST = 9;
 const ROOM_AHEAD = 1;
-export const roomFrom = (m: Mover, mates: readonly Seen[]): Pt => {
+// (After a basket, nobody running at them, they mind it half as much: 2 to 4
+// ft off one another 0.7 times as often as with no thought of the rest, 4 to
+// 6 ft 0.9 - off a ball won live 0.48 and 0.73.)
+const ROOM_WALK = 0.45;
+export const roomFrom = (m: Mover, mates: readonly Seen[], share = 1): Pt => {
 	let x = 0;
 	let y = 0;
 	for (const o of mates) {
@@ -553,8 +574,9 @@ export const roomFrom = (m: Mover, mates: readonly Seen[]): Pt => {
 		x += (f * dx) / d;
 		y += (f * dy) / d;
 	}
-	const l = Math.hypot(x, y) * ROOM_PLACE;
-	const k = l > ROOM_MOST ? (ROOM_PLACE * ROOM_MOST) / l : ROOM_PLACE;
+	const place = ROOM_PLACE * share;
+	const l = Math.hypot(x, y) * place;
+	const k = l > ROOM_MOST ? (place * ROOM_MOST) / l : place;
 	return { x: x * k, y: y * k };
 };
 
@@ -762,7 +784,7 @@ export const decide = (
 	if (g.mates && own > 0 && !g.help) {
 		const L = laneFrom(m, spot, g.rim, Math.max(8, Math.hypot(m.vx, m.vy)));
 		spot = { x: spot.x, y: spot.y + L * own };
-		const R = roomFrom(m, g.mates);
+		const R = roomFrom(m, g.mates, g.quick === undefined ? ROOM_WALK : 1);
 		spot = inside({ x: spot.x + R.x * own, y: spot.y + R.y * own });
 	}
 	let to = spot;
@@ -815,11 +837,21 @@ export const decide = (
 	// men up top at 12, to the NBA's 6.)
 	const out = Math.hypot(m.x - g.rim.x, m.y - g.rim.y);
 	const w = g.ahead === undefined || beaten || g.handTo?.commit ? 0 : back;
+	// (That up the floor: over to his man as he goes, he covers more ground.)
 	const pace =
 		w > 0 && out > Math.hypot(to.x - g.rim.x, to.y - g.rim.y)
-			? g.quick === undefined
-				? runBackPace(1 - (d.back ?? MID), g.pushed === true, out, g.ahead!)
-				: getBackPace(out, g.quick, 1 - (d.back ?? MID))
+			? upPace(
+					m,
+					to,
+					g.quick === undefined
+						? runBackPace(
+								1 - (d.back ?? MID),
+								g.pushed === true,
+								g.set?.out ?? out,
+								g.set?.ahead ?? g.ahead!,
+							)
+						: getBackPace(g.set?.out ?? out, g.quick, 1 - (d.back ?? MID)),
+				)
 			: undefined;
 	const goal: Goal = g.planted
 		? { to, toV, effort: 1, face, most: PLANTED }

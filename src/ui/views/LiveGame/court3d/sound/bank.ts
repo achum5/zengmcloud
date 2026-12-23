@@ -55,6 +55,9 @@ export type Reel = {
 	own?: readonly number[];
 	pitch?: number;
 	seed?: number;
+	// One ear's worth a file, a different one heard in each (see reels.ts
+	// earsOf): an even number of them.
+	ears?: boolean;
 	up: AudioBuffer[];
 	load: (k: number) => Promise<AudioBuffer | undefined>;
 };
@@ -66,17 +69,19 @@ export class Bank extends Map<Slot, AudioBuffer[]> {
 }
 
 // HOW A BUILDING RINGS: what comes back of a clap on its floor to the
-// microphones beside it, worked out from a building's own shape - ten thousands
-// of rays let go on the floor, off the wood, the stands full of people, the
-// glass of the suites, the roof (see tools/court3d-sound/echo; a real
-// arena's horn dies away the same). An NBA arena soaks most of it up and rolls
-// on low for two seconds; an old barn, smaller and harder, gives more of it
-// back; a small gym rings, eight dB louder. Each file cut to its own peak:
-// `gain`, how loud it is (the arena's as loud out as in).
+// microphones beside it. From an NBA arena, next to nothing for the first
+// tenth of a second - its walls are that far off, and what comes back sooner
+// says a small room, however long it rolls on after - then a wash of it from
+// all round, low, for a second and a half; from an old barn, smaller and harder, sooner
+// and shorter (see tools/court3d-sound/echo/mkhall.py). A small gym's is worked
+// out from its shape - ten thousands of rays let go on the floor, off the wood,
+// the walls, the roof (arena.py beside it) - and comes straight back, eight dB
+// louder. Each file cut to its own peak: `gain`, how loud it is (the arena's as
+// loud out as in).
 export type Building = "arena" | "hall" | "gym";
 const ECHOES: Record<Building, { file: string; gain: number }> = {
-	arena: { file: "echo-arena", gain: 0.0904 },
-	hall: { file: "echo-hall", gain: 0.1044 },
+	arena: { file: "echo-arena", gain: 0.0426 },
+	hall: { file: "echo-hall", gain: 0.0446 },
 	gym: { file: "echo-gym", gain: 0.1972 },
 };
 // By how many it holds (unsaid: an arena, or in the organ's day a hall).
@@ -94,7 +99,7 @@ export const buildingOf = (
 			: "arena";
 // (An mp3 may start with a few hundredths of nothing: from its first knock,
 // so the echo never comes late.)
-const ECHO_FROM = 0.05;
+const ECHO_FROM = 0.1;
 // (How far one dies away over its file, dB.)
 const RING_DB = 60;
 const echoOf = async (
@@ -155,20 +160,28 @@ const echoOf = async (
 // unless it has its own: see loadBank).
 export type Sound =
 	| { files: string[]; loop?: number }
-	| { reel: string[]; up: number; loud: number; loops?: number[] }
+	| {
+			reel: string[];
+			up: number;
+			loud: number;
+			loops?: number[];
+			ears?: boolean;
+	  }
 	| { like: Slot };
 const DIR = "/audio/game/";
 // (Bumped when a file of the same name is cut again.)
-const V = 7;
+const V = 8;
 const takes = (name: string, n: number): string[] =>
 	Array.from({ length: n }, (_, k) => `${DIR}${name}-${k}.mp3?v=${V}`);
 const one = (name: string): string[] => [`${DIR}${name}.mp3?v=${V}`];
 // (Every piece of the crowd's is cut to this loudness.)
 const REEL_LOUD = -20.3;
+// (The first of each ear's: see Reel.)
 const reel = (name: string, n: number): Sound => ({
 	reel: takes(name, n),
-	up: 1,
+	up: 2,
 	loud: REEL_LOUD,
+	ears: true,
 });
 // (A cheer's: two at once, one from either side - see engine.ts SWELL_PAN.)
 const swell = (name: string, n: number): Sound => ({
@@ -200,10 +213,9 @@ export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	// A man's dribble, in a big gym; the loose ball's hops the same.
 	dribble: { files: takes("dribble", 8) },
 	floor: { like: "dribble" },
-	// Sneakers on a wood floor: the sole planting, then sliding - one
-	// steady pitch, the slip pulses' (pitched to the same one: each man's
-	// own is the engine's, see score.ts soleOf), as long as it slides.
-	squeak: { files: takes("squeak", 8) },
+	// Sneakers on a wood floor, out of real games' own: chirps, up where a
+	// broadcast has them (5 to 8 kHz), nothing of the room they were in.
+	squeak: { files: takes("squeak", 14) },
 	catch: { files: takes("catch", 5) },
 	block: { files: takes("block", 3) },
 	// His feet: a rubber sole on a wood floor; both of them, and all of him,
@@ -213,6 +225,9 @@ export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	// Chest on chest, a shoulder into a screen; a man onto the wood.
 	body: { files: takes("body", 4) },
 	fall: { files: takes("fall", 3) },
+	// Palm on palm; a bench's folding chair up off the wood, and set down on it.
+	slap: { files: takes("slap", 5) },
+	chair: { files: takes("chair", 3) },
 	// The iron let go of, sprung back up.
 	spring: { files: takes("spring", 2) },
 	// Only the net: its cords whipped up and through (no thump of a ball).
@@ -232,8 +247,6 @@ export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	horn: { files: takes("horn", 1) },
 	hornShort: { files: takes("hornShort", 1) },
 	buzzer: { files: takes("buzzer", 1) },
-	// A real game's floor, with its ball taken out: ours is the picture's.
-	court: reel("court", 21),
 	// Voices off the floor and the benches, real ones out of real games (see
 	// voices.ts): never the same one twice running.
 	shout: voices("shout", SHOUTS, 4),
@@ -245,7 +258,7 @@ export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	// fourth, the building shaking.
 	bed0: reel("bed0", 24),
 	bed1: reel("bed1", 20),
-	bed2: reel("bed2", 10),
+	bed2: reel("bed2", 12),
 	cheer: swell("cheer", 11),
 	roar: swell("roar", 10),
 	groan: swell("groan", 2),
@@ -260,25 +273,22 @@ export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	// with the organ, the stomps and the claps.
 	musicBreak: records(
 		"musicBreak",
-		[21.33333, 21.33333, 21.33333, 19.2, 22.85714],
+		[21.33333, 21.33333, 23.27273, 19.2, 20.57143],
 	),
 	musicDead: records(
 		"musicDead",
-		[11.42857, 9.6, 11.16279, 8.27586, 15, 8.72727],
+		[12, 9.6, 11.16279, 14.43609, 7.38462, 9.14286],
 	),
 	musicOffense: records(
 		"musicOffense",
 		[
-			9.41176, 10.78652, 8.80734, 10.66667, 9.23077, 9.6, 8.88889, 10, 7.86885,
-			9.86301, 8.57143, 9.23077,
+			9.41176, 10.66667, 8.80734, 10.66667, 9.23077, 11.42857, 10, 11.70732,
+			9.6, 9.86301, 8.27586, 11.42857,
 		],
 	),
 	musicDefense: records(
 		"musicDefense",
-		[
-			13.15068, 13.71429, 11.16279, 9.6, 13.91304, 10.43478, 9.375, 10.90909,
-			12.0,
-		],
+		[13.15068, 8, 11.16279, 9.6, 12, 10.43478, 9.375, 8.27586, 12],
 	),
 	// The hit after a big home basket: an air horn, a train's, the band, the
 	// guitars, the organ running up (each over well before it would come
@@ -322,6 +332,8 @@ export const SLOTS: Slot[] = [
 	"land",
 	"body",
 	"fall",
+	"slap",
+	"chair",
 	"spring",
 	"whistle",
 	"whistleLong",
@@ -512,9 +524,8 @@ export const bankBytes = (bank: Bank): number => {
 	const seen = new Set<AudioBuffer>();
 	let n = 0;
 	const reels = [...bank.reels.values()];
-	for (const slot of ["bed0", "court"] as const) {
-		const on = bank.reels.get(slot)?.up[0];
-		n += on ? on.length * on.numberOfChannels * 4 : 0;
+	for (const on of bank.reels.get("bed0")?.up ?? []) {
+		n += on.length * on.numberOfChannels * 4;
 	}
 	n +=
 		Math.max(0, ...reels.flatMap((r) => r.loops ?? [])) *
@@ -578,7 +589,41 @@ export const decodeBytes = async (
 // ONE CHANNEL, NO LONGER THAN `most` (s): every sound is put in its place
 // by the engine (see placeOf), so a pair of channels would only be twice
 // the held; one cut short dies away over its last moment, not with a click.
+// Nor (`fade`: one heard once through) any of the silence round it. After it:
+// what is never again within QUIET of its loudest isn't held. Before it: an
+// mp3 starts with up to 46 ms of nothing, which some devices' decoders take off
+// and some don't (WebKit's on Linux, Apple's before iOS 15) - left on, every
+// bounce comes that much after its ball. So each starts where it is first
+// within BEFORE of its loudest, whatever decoded it.
 const FADE_CUT = 0.03;
+const QUIET = 10 ** (-50 / 20);
+const BEFORE = 10 ** (-40 / 20);
+const heardIn = (buf: AudioBuffer): [number, number] => {
+	const chans = Array.from({ length: buf.numberOfChannels }, (_, c) =>
+		buf.getChannelData(c),
+	);
+	let most = 0;
+	for (const x of chans) {
+		for (let i = 0; i < x.length; i++) {
+			most = Math.max(most, Math.abs(x[i]!));
+		}
+	}
+	let end = buf.length;
+	while (end > 1 && chans.every((x) => Math.abs(x[end - 1]!) < QUIET * most)) {
+		end--;
+	}
+	let from = 0;
+	while (
+		from < end - 1 &&
+		chans.every((x) => Math.abs(x[from]!) < BEFORE * most)
+	) {
+		from++;
+	}
+	return [
+		from,
+		Math.min(buf.length, end + Math.round(FADE_CUT * buf.sampleRate)),
+	];
+};
 export const fitted = (
 	ctx: BaseAudioContext,
 	buf: AudioBuffer,
@@ -586,7 +631,8 @@ export const fitted = (
 	fade: boolean,
 ): AudioBuffer => {
 	const sr = buf.sampleRate;
-	const len = Math.min(buf.length, Math.round(most * sr));
+	const [from, till] = fade ? heardIn(buf) : [0, buf.length];
+	const len = Math.min(till - from, Math.round(most * sr));
 	if (buf.numberOfChannels === 1 && len === buf.length) {
 		return buf;
 	}
@@ -595,10 +641,10 @@ export const fitted = (
 	for (let c = 0; c < chans; c++) {
 		const x = buf.getChannelData(c);
 		for (let i = 0; i < len; i++) {
-			y[i] = y[i]! + x[i]! / chans;
+			y[i] = y[i]! + x[from + i]! / chans;
 		}
 	}
-	if (fade && len < buf.length) {
+	if (fade && from + len < buf.length) {
 		const n = Math.min(len, Math.round(FADE_CUT * sr));
 		for (let i = 0; i < n; i++) {
 			y[len - 1 - i] = y[len - 1 - i]! * (i / n);
@@ -703,7 +749,13 @@ const decodeKept = (
 const reelOf = async (
 	ctx: BaseAudioContext,
 	slot: Slot,
-	{ reel: files, up: held, loud, loops }: Extract<Sound, { reel: string[] }>,
+	{
+		reel: files,
+		up: held,
+		loud,
+		loops,
+		ears,
+	}: Extract<Sound, { reel: string[] }>,
 	start: number,
 	arena: ArenaSound,
 ): Promise<Reel | undefined> => {
@@ -734,6 +786,7 @@ const reelOf = async (
 		n,
 		loud,
 		loops,
+		...(ears ? { ears } : {}),
 		first: of[from]!,
 		own,
 		...(loops && !slot.startsWith("chant") ? { pitch: arena.pitch } : {}),

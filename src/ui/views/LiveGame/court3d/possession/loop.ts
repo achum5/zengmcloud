@@ -139,7 +139,7 @@ const NONE_PLANNED: readonly (readonly [number, number])[] = [];
 // the jolt of a screen.)
 const AT_NEAR = 8;
 const BUMP_NEAR = 3.5;
-const LOOSE = new Set<AnimName>([
+export const LOOSE = new Set<AnimName>([
 	"contest",
 	"contestTwo",
 	"contestFace",
@@ -174,6 +174,10 @@ const WITH_BALL = new Set<AnimName>([
 	"passBounceWide",
 	"passBehind",
 	"passNoLook",
+	"passWrap",
+	"passBounceWrap",
+	"passWhip",
+	"passTouch",
 	"passSnap",
 	"passBounceSnap",
 ]);
@@ -393,6 +397,17 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 	}
 	// (His body: the same on either side of the ball.)
 	const bodyOf = (pid: number): Body => x.defending.defender(pid).body;
+	// (Whether he is still on the floor at t, his last step taken by `at`: a
+	// man is stepped only till he has no more to do, and stands there from
+	// then on - there for whoever is on him, or has to go round him.)
+	const byPid = new Map(x.men.map((tr) => [tr.pid, tr]));
+	const stoodSince = (pid: number, at: number, t: number): boolean => {
+		const tr = byPid.get(pid)!;
+		return (
+			at + STEP_MS >= x.endOf(tr) - 1 &&
+			!tr.shown.some(([when, on]) => !on && when > at && when <= t)
+		);
+	};
 	// (Which of his samples a man is at at t, as stepped so far - written to
 	// atS, atI, and atU: how far on from it to the next, NaN if just that
 	// one. False: none.)
@@ -428,7 +443,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		atI = i;
 		atU = Number.NaN;
 		if (i + 1 >= n) {
-			return t - at <= 2 * STEP_MS;
+			return t - at <= 2 * STEP_MS || stoodSince(pid, at, t);
 		}
 		const next = s.t(i + 1);
 		if (next - at > STEP_MS + 1) {
@@ -842,6 +857,9 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		const k = lastAtOrBefore(changes, t, itself);
 		return k < 0 ? Infinity : (t - changes[k]!) / 1000;
 	};
+	// (And when.)
+	const changedAt = (t: number): number | undefined =>
+		changes[lastAtOrBefore(changes, t, itself)];
 	// When the ball last left his hands, at or before t, if it has.
 	const letGo = (pid: number, t: number): number | undefined => {
 		const list = holdsOf.get(pid) ?? [];
@@ -1068,6 +1086,9 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			sure?: number;
 			// (When he last stepped with the ball himself.)
 			ballT?: number;
+			// (Where he was as the ball last changed hands, and when that was:
+			// see Guarding.set.)
+			set?: { t: number; out: number; ahead: number };
 		};
 		const who: Who[] = [];
 		let first = Infinity;
@@ -1260,6 +1281,23 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 					);
 				}
 			}
+			const c = changedAt(see);
+			if (c !== undefined && w.set?.t !== c) {
+				w.set = undefined;
+				let first = Infinity;
+				for (const o of x.men) {
+					if (teamOf.get(o.pid) === O && atInto(o.pid, c, aheadOf)) {
+						first = Math.min(
+							first,
+							Math.hypot(aheadOf.x - rim.x, aheadOf.y - rim.y),
+						);
+					}
+				}
+				if (first < Infinity && atInto(pid, c, aheadOf)) {
+					const out = Math.hypot(aheadOf.x - rim.x, aheadOf.y - rim.y);
+					w.set = { t: c, out, ahead: first - out };
+				}
+			}
 			const ballOut = ball ? Math.hypot(ball.x - rim.x, ball.y - rim.y) : 0;
 			const was = ball ? ballAt(see - BACK_PUSH_MS) : undefined;
 			const pushed =
@@ -1287,7 +1325,8 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 							: undefined,
 					pushed,
 					quick: guard?.quick,
-					since: sinceChange(see),
+					set: w.set,
+					since: sinceChange(see) + (t - see) / 1000,
 					mates: matesNow(pid, t),
 				},
 				me,
@@ -1735,7 +1774,20 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 						w.t = w.runs[w.k]?.a ?? Infinity;
 						continue;
 					}
+					const taken = S.n;
 					(w.off ? tickOff : tick)(w, r, w.t, mine, S);
+					if (S.n === taken) {
+						// (Nobody there for him to be on: the play's, this step -
+						// a man on the floor is somewhere every step of it.)
+						x.stepInto(
+							w.tr,
+							mergeIfHis(w.tr.pid, mine.want, w.t, x.helds.get(w.tr.pid)!),
+							mine.seeAt,
+							S,
+							w.t,
+							w.t + 1,
+						);
+					}
 					w.t += STEP_MS;
 					if (w.t > r.b) {
 						w.k += 1;

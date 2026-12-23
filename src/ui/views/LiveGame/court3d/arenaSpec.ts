@@ -151,6 +151,33 @@ const ORLANDO: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	jumbotron: { style: "cube", board: "cube" },
 };
 
+// Utah's: near-black seats all through, a little navy in the lower stands.
+const UTAH: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#15171e",
+		seatDark: "#15161a",
+		seatUpper: "#151619",
+		seatThird: "#141518",
+		seatShell: "#101114",
+		trim: "#2b2140",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "wide" },
+};
+
+// Sacramento's: every seat black.
+const SACRAMENTO: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#17181c",
+		seatDark: "#141518",
+		trim: "#5a2d81",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+};
+
 // New Orleans's: blue seats in navy shells, pale green and grey ones mixed in
 // round the corners and the ends, tan and grey ones up top, tan in the suites.
 const NEW_ORLEANS: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
@@ -175,6 +202,21 @@ const MEMPHIS: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 		seat: "#23262f",
 		seatThird: "#2b2e37",
 		trim: "#5d76a9",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+};
+
+// Portland's: charcoal seats down low, black ones along the club, red ones
+// everywhere else.
+const PORTLAND: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#2c2d30",
+		seatDark: "#1a1b1e",
+		seatUpper: "#66121f",
+		seatThird: "#1a1a1c",
+		trim: "#b01e2e",
 		signShare: 0.03,
 		tunnelEvery: 2,
 	},
@@ -302,6 +344,20 @@ const losAngeles = (
 	jumbotron: { style: "halo", board: "ring" },
 });
 
+// The Clippers' own: near black all through.
+const CLIPPERS: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#16171a",
+		seatUpper: "#16171a",
+		seatThird: "#1b1b1d",
+		seatShell: "#0e0f11",
+		trim: "#1a1b1e",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
+};
+
 // Golden State's: navy seats near black all through, black chairs on the
 // floor, the ways out to it blue (its board is the building's own).
 const GOLDEN_STATE: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
@@ -342,7 +398,8 @@ const DENVER: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 };
 
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
-// and boards are, by the team that plays there.
+// and boards are, by the team that plays there (with the building too, for
+// one of a team's that isn't its newest).
 const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	// TD Garden: all-black seats since 2019; the four-sided board over
 	// center court, the building's name on it.
@@ -418,9 +475,12 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"MEM|Memphis": MEMPHIS,
 	"MIN|Minneapolis": MINNESOTA,
 	"NOK|New Orleans/Oklahoma City": OKLAHOMA_CITY,
+	"SAC|Sacramento": SACRAMENTO,
 	"NOP|New Orleans": NEW_ORLEANS,
 	"NOL|New Orleans": NEW_ORLEANS,
 	"NOH|New Orleans": NEW_ORLEANS,
+	"UTA|Utah": UTAH,
+	"POR|Portland": PORTLAND,
 	"HOU|Houston": HOUSTON,
 	"IND|Indiana": INDIANA,
 	"DET|Detroit": DETROIT,
@@ -432,7 +492,8 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"NYK|New York": NEW_YORK,
 	"NYC|New York": NEW_YORK,
 	"LAL|Los Angeles": losAngeles("#c98a1e"),
-	"LAC|Los Angeles": losAngeles("#a5152a"),
+	"LAC|Los Angeles": CLIPPERS,
+	"LAC|Los Angeles|losangeles": losAngeles("#a5152a"),
 	"LA|Los Angeles": losAngeles(),
 	"LAE|Los Angeles": losAngeles(),
 	"GSW|Golden State": GOLDEN_STATE,
@@ -523,7 +584,8 @@ export const arenaSpecFor = (
 		),
 		...(home?.sid === undefined &&
 		(building === undefined || isHomeOf(building, home))
-			? REAL[`${home?.abbrev}|${home?.region}`]
+			? (REAL[`${home?.abbrev}|${home?.region}|${building}`] ??
+				REAL[`${home?.abbrev}|${home?.region}`])
 			: undefined),
 	};
 	// A neutral floor's (see neutralSite.ts): grey seats, black chairs on
@@ -548,6 +610,7 @@ export const arenaSpecFor = (
 			...spec.stands,
 			seat: own?.seat ?? SCHOOL_NEUTRAL.seat,
 			seatDark: own?.seatDark ?? SCHOOL_NEUTRAL.seatDark,
+			...(own?.seatThird ? { seatThird: own.seatThird } : {}),
 			...(own?.bench ? { bench: own.bench } : {}),
 			// (Its own building's: the file's, or the school's color.)
 			trim: own ? own.trim : SCHOOL_NEUTRAL.trim,

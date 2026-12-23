@@ -7,7 +7,7 @@ import {
 } from "./balance.ts";
 import { carriesOn } from "./chaseDown.ts";
 import type { Act, CourtTimeline, Fx, Track } from "./director.ts";
-import { runSpotOf } from "./evaluate.ts";
+import { forgetTurns, runSpotOf } from "./evaluate.ts";
 import { COURT_W, type Pt } from "./geometry.ts";
 import { clearOfAll, helperOf } from "./hustle.ts";
 import {
@@ -528,6 +528,12 @@ const comesInto = (
 	});
 	const stays = hit + 2 * STEP_MS;
 	const goes = onFrom(by, hit, at0, w);
+	// (No way back onto his own run, and not to go down either: he stays on it -
+	// not put back on it, feet away, a moment after.)
+	if (!goes && !m.front) {
+		return undefined;
+	}
+	const { acts } = by;
 	const face = (n.x > 0 ? -1 : 1) as 1 | -1;
 	const look = runSpotOf(on, hit);
 	const till = goes?.till ?? stays;
@@ -539,11 +545,9 @@ const comesInto = (
 		gait,
 		!goes,
 	);
-	for (const mv of by.moves) {
-		if (mv.t0 >= hit - 400 && mv.t1 <= hit + 400) {
-			mv.face = face;
-		}
-	}
+	by.moves = by.moves.map((mv) =>
+		mv.t0 >= hit - 400 && mv.t1 <= hit + 400 ? { ...mv, face } : mv,
+	);
 	if (!m.front) {
 		return undefined;
 	}
@@ -578,7 +582,13 @@ const comesInto = (
 		{ toward: w, bad: "reel" },
 		{ toward: w, bad: "reel", room: REELS_LEAST },
 	];
-	return goesDown(tl, by, stays, hows, on, f.down + CLEAR, lane);
+	const down = goesDown(tl, by, stays, hows, on, f.down + CLEAR, lane);
+	if (!down && !goes) {
+		by.moves = was.moves;
+		by.acts = acts;
+		forgetTurns([by]);
+	}
+	return down;
 };
 
 const meets = (

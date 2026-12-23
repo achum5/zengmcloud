@@ -46,12 +46,21 @@ describe("3D free throws", () => {
 						.moves.filter((m) => m.t1 <= b.actionStart)
 						.map((m) => m.t1),
 				);
-				for (let t = there; t <= b.actionStart; t += 40) {
+				// The official gives him the ball. (Fouled right there with it in
+				// his hands, he hands it over first: not his routine yet.)
+				const given = tl.ball.findLast(
+					(s) =>
+						s.t0 < b.actionStart &&
+						"to" in s &&
+						s.to !== undefined &&
+						"pid" in s.to &&
+						s.to.pid === pid,
+				);
+				assert.isDefined(given, `${pid} is given the ball`);
+				for (let t = Math.max(there, given!.t0); t <= b.actionStart; t += 40) {
 					const st0 = evalPlayer(tl, pid, t);
 					const ball = evalBall(tl, t, bodyFor);
 					// At the line, from the catch to the shot.
-					// (Fouled right there, he hands the ball to the official
-					// first: not his routine yet.)
 					if (
 						!st0.shown ||
 						baseOf(st0.anim) === "pass" ||

@@ -33,6 +33,10 @@ export type CueKind =
 	// Two men into each other; one of them onto the floor (see contact.ts).
 	| "body"
 	| "fall"
+	// Two palms, or one on the wood; a chair of a bench picked up, put down
+	// (see bench.ts), or run into.
+	| "slap"
+	| "chair"
 	// The ball into a man's hands.
 	| "catch"
 	// Down through the net; off the iron, or the glass; slammed through.
@@ -513,9 +517,9 @@ const scorersHorn = (tl: CourtTimeline, out: Cue[]) => {
 // turns that hard: his sole sliding on the wood, squeaking all the while
 // (a quick cut a chirp, a hard stop a long squeal). Most plants don't: the
 // sole grips. The harder he plants the likelier it slips - and the nearer a
-// microphone, the likelier it is heard (see mics.ts): as many as stand clear
-// of the crowd on real broadcasts' own floor microphones (two games without
-// their announcers, 12-23: about 10 a minute), and a scramble only its
+// microphone, the likelier it is heard (see mics.ts): on real broadcasts'
+// own floor microphones, 60 to 120 a minute, soft little chirps most of them
+// (seven games without their announcers, 12-23), and a scramble only its
 // hardest few. Worked out a stretch at a time, as the game gets there (every
 // man, every moment, is too much at once).
 const SQUEAK_STRETCH = 2000;
@@ -526,11 +530,11 @@ const STEP_MS = 25;
 // fast (feet a second) one side of it or the other. The new sim's runs ease
 // in and out the way legs take them; today's turns its corners sharper, so
 // it takes a harder one to sound.
-const PLANT = 35;
-const PLANT_SHARP = 45;
+const PLANT = 22;
+const PLANT_SHARP = 32;
 const PLANT_PACE = 4;
 // One a plant: the same man no sooner again than this (ms).
-const PLANT_AGAIN = 400;
+const PLANT_AGAIN = 300;
 // His sole slides while he turns at least this much of a plant's hardest
 // (its share of the plant's own peak): a squeak no shorter or longer than
 // these (s).
@@ -542,8 +546,8 @@ const SQUEAKS_MOST = 8;
 const SQUEAK_APART = 60;
 // How likely a plant's sole slips and is heard, by a microphone: at its
 // hardest, and just hard enough.
-const SLIP = 0.6;
-const SLIP_LEAST = 0.15;
+const SLIP = 1;
+const SLIP_LEAST = 0.6;
 const squeakStretch = (tl: CourtTimeline, k: number): Cue[] => {
 	const t0 = k * SQUEAK_STRETCH;
 	const t1 = t0 + SQUEAK_STRETCH;
@@ -639,7 +643,7 @@ const squeakStretch = (tl: CourtTimeline, k: number): Cue[] => {
 		out.push({
 			t: f.t,
 			kind: "squeak",
-			hard: Math.min(1, 0.35 + (0.65 * (f.a - hard)) / hard),
+			hard: Math.min(1, 0.1 + (0.9 * (f.a - hard)) / (2 * hard)),
 			x: f.x,
 			y: f.y,
 			z: 0,

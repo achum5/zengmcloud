@@ -276,6 +276,31 @@ export const heatAt = (tl: CourtTimeline, pid: number, t: number): number => {
 	const x = Math.min(1, Math.max(0, (h - a) / (b - a)));
 	return x * x * (3 - 2 * x);
 };
+// The same for the picture, each man's worked out once a second of the game:
+// it is all of his game so far to look through, and he is no different sooner.
+const HEAT_MS = 1000;
+const heats = new WeakMap<
+	CourtTimeline,
+	Map<number, { at: number; heat: number }>
+>();
+export const heatNow = (tl: CourtTimeline, pid: number, t: number): number => {
+	let men = heats.get(tl);
+	if (!men) {
+		men = new Map();
+		heats.set(tl, men);
+	}
+	const at = Math.floor(t / HEAT_MS);
+	let his = men.get(pid);
+	if (!his) {
+		his = { at: Number.NaN, heat: 0 };
+		men.set(pid, his);
+	}
+	if (his.at !== at) {
+		his.at = at;
+		his.heat = heatAt(tl, pid, at * HEAT_MS);
+	}
+	return his.heat;
+};
 
 // HOW SWEAT LOOKS (see skinWet, realLit): its patches so many to a foot,
 // and so much of it between the wettest and the driest of them; beads so

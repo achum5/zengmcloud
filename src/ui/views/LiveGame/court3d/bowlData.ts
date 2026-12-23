@@ -2,6 +2,15 @@ import { collegeArenaTier } from "../../../../common/collegeArenas.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import type { Camera } from "./camera.ts";
+import { farFloor } from "./farFloor.ts";
+import {
+	type DownLight,
+	downLight,
+	FLOOR_ON_TV,
+	type HouseLight,
+	houseLight,
+	STANDS_ON_TV,
+} from "./standsLight.ts";
 import { type NearRow, nearRowsOf } from "./nearRows.ts";
 import type { BoardStyle, BuildingBoard } from "./gpu/scoreboard.ts";
 
@@ -208,10 +217,17 @@ export type Bowl = {
 	seatModel?: { pos: Float32Array; shade: Uint8Array; index: Uint16Array };
 	// The light a byte of 255 stands for.
 	brightest: number;
+	// How much of it there is on a game night (see standsLight.ts).
+	house: HouseLight;
+	// And down by the floor, and on it.
+	down: DownLight;
 	// How many of the opaque indices, the see-through ones and the seats
 	// are the near side's - past the near sideline's stands' front, the
 	// last of each.
 	near: { opaque: number; clear: number; seats: number };
+	// Whether there is the room behind the scorer's table for the second row
+	// of people at work there (see farFloor.ts).
+	secondRow: boolean;
 	// The near side's front rows (see nearRows.ts).
 	rows: NearRow[];
 	anchors: BowlAnchors;
@@ -307,11 +323,12 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 		index,
 		opaque,
 		clear,
-		seats,
-		seat,
-		seatLight,
+		// (Its rows along the far sideline as they are round the game's own.)
+		...farFloor({ unit, seats, seat, seatLight }),
 		seatModel,
 		brightest,
+		house: [1, 1] as const,
+		down: downLight(undefined),
 		near,
 		rows: [] as NearRow[],
 		anchors,
@@ -888,6 +905,91 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "brow",
 	},
+	// Delta Center (1991; other names between 2006 and 2023), as rebuilt inside
+	// for 2025-26 and 2026-27.
+	utah: {
+		v: 1,
+		homes: [{ abbrev: "UTA", region: "Utah", from: 1992 }],
+		colors: {
+			plaster: "#2f2e2f",
+			panel: "#8d8a84",
+			trim: "#2b2140",
+			column: "#3a393a",
+			suiteWall: "#8a5c38",
+			slab: "#5b5955",
+			riserL: "#4b4844",
+			concreteL: "#8a8478",
+			woodDark: "#35261c",
+			woodLight: "#8a6a48",
+			fascia: "#1b1b1d",
+			steel: "#5c574e",
+			ceiling: "#3f3e40",
+		},
+		board: "lantern",
+	},
+	// Golden 1 Center (tools/court3d-arena/arenas.py's SACRAMENTO), Sacramento's
+	// since 2016.
+	sacramento: {
+		v: 1,
+		homes: [{ abbrev: "SAC", region: "Sacramento", from: 2017 }],
+		colors: {
+			tread: "#6c6c6b",
+			plaster: "#7c7976",
+			panel: "#43271d",
+			trim: "#3a2a63",
+			column: "#8f877b",
+			suiteWall: "#b09a80",
+			slab: "#767675",
+			riserL: "#5c5c5b",
+			concreteL: "#949493",
+			cream: "#9c9184",
+			boxFront: "#2b3346",
+			woodLight: "#8a6a48",
+			woodDark: "#2a2019",
+			steel: "#626467",
+			ceiling: "#2f2d2e",
+		},
+		board: "waist",
+	},
+	clippers: {
+		v: 1,
+		// (Their own since the 2024-25 season; the Lakers' building before.)
+		homes: [{ abbrev: "LAC", region: "Los Angeles", from: 2025 }],
+		colors: {
+			concrete: "#3a3b40",
+			plaster: "#55524f",
+			panel: "#8b8783",
+			column: "#8a7a66",
+			suiteWall: "#d6c8ab",
+			slab: "#64615e",
+			concreteL: "#77746f",
+			fascia: "#17181b",
+			steel: "#26272b",
+			ceiling: "#1c1c1f",
+		},
+		board: "egg",
+	},
+	// Moda Center (the Rose Garden till 2013; opened in 1995).
+	portland: {
+		v: 1,
+		homes: [{ abbrev: "POR", region: "Portland", from: 1996 }],
+		colors: {
+			tread: "#5f5b55",
+			plaster: "#8a8478",
+			panel: "#5d5b59",
+			trim: "#8c1420",
+			column: "#8f8a82",
+			suiteWall: "#94806a",
+			slab: "#7d7973",
+			riserL: "#6b6862",
+			concreteL: "#989389",
+			cream: "#b3ada3",
+			boxFront: "#2a2624",
+			steel: "#4a4a4e",
+			ceiling: "#d9c8ad",
+		},
+		board: "bulge",
+	},
 };
 export const DEFAULT_ARENA = "garden";
 
@@ -907,6 +1009,8 @@ export const COLLEGE_BOWLS: Record<
 	{
 		v: number;
 		tier: number;
+		// (What its materials are, where not as the others' - see ARENA_BOWLS.)
+		colors?: ArenaBowl["colors"];
 		board?: BoardStyle | BuildingBoard;
 	}
 > = {
@@ -977,6 +1081,8 @@ export const buildingBoard = (
 	key: string,
 ): BoardStyle | BuildingBoard | undefined =>
 	ARENA_BOWLS[key]?.board ?? collegeBuilding(key)?.board;
+export const buildingColors = (key: string): ArenaBowl["colors"] =>
+	ARENA_BOWLS[key]?.colors ?? collegeBuilding(key)?.colors;
 // The college building a key is (a school's own copy of one, that one).
 export const collegeBuilding = (key: string) =>
 	COLLEGE_BOWLS[key.split("|")[0]!];
@@ -1062,7 +1168,16 @@ export const loadBowl = (key?: string): Promise<Bowl | undefined> => {
 		const { bin, light } = urlsOf(from);
 		return fetch(bin)
 			.then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("none"))))
-			.then((buf) => ({ ...parseBowl(buf), key, light }));
+			.then((buf) => {
+				const b = parseBowl(buf);
+				return {
+					...b,
+					house: houseLight(b, STANDS_ON_TV[from ?? ""]),
+					down: downLight(FLOOR_ON_TV[from ?? ""]),
+					key,
+					light,
+				};
+			});
 	};
 	loadingKey = key;
 	loaded = undefined;

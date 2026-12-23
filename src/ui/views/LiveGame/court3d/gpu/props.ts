@@ -9,7 +9,8 @@ import { TONE_N, toneTexture } from "../toneTable.ts";
 import { COURT_H, COURT_W, RIM_INSET } from "../../courtSpots.ts";
 import { RIM_R, RIM_Z } from "../geometry.ts";
 import { boxInSight } from "../bowlChunks.ts";
-import { buffer, compileSoon, css, DrawnFrom, type Prog } from "./gl.ts";
+import { buffer, compileSoon, css, type Prog } from "./gl.ts";
+import { DRAW_ID_GLSL, drawIds, ManyDraws } from "./manyDraws.ts";
 import { fetchedAgain, sendPicture } from "./cardSize.ts";
 import { eyeOf, SHINE_GLSL, shineCopy, shineReady } from "./shine.ts";
 import { leanNow } from "../detail.ts";
@@ -29,7 +30,7 @@ import {
 // THE THINGS STANDING ON THE ARENA'S FLOOR, BUILT IN BLENDER (see
 // tools/court3d-arena/props.py) - the baskets (the stanchion, its steel arm
 // and boom, the backboard and the shot clock's housing), the scorer's table
-// (its LED face, its rail, the counter, the step and the curtain behind it)
+// (its LED face, its rail, the counter and the step behind it)
 // and the benches' chairs, and the seats on the floor (the chairs, the
 // steps); and what is on the table and round the benches (extras.py: the
 // monitors and laptops, the towels, the coolers, the bottles and cups) -
@@ -244,10 +245,10 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 // otherwise).
 const FILES = {
 	baskets: { name: "props", v: 6 },
-	sideline: { name: "sideline", v: 8 },
+	sideline: { name: "sideline", v: 9 },
 	courtside: { name: "courtside", v: 9 },
 	// What is on the table and round the benches (see extras.py).
-	extras: { name: "extras", v: 6 },
+	extras: { name: "extras", v: 7 },
 };
 export type PropSet = keyof typeof FILES;
 type Loaded = { props: Props; light: PicSource; lightUrl: string };
@@ -343,6 +344,9 @@ export type PropsLook = {
 	// chair), carried out onto the floor for now (see geometry.ts
 	// huddleChairs).
 	carried?: readonly StoodOut[];
+	// What of the set stands in this box (x0, y0, z0, x1, y1, z1 - feet) isn't
+	// there in this building (see farFloor.ts SECOND_ROW_BOX).
+	without?: Box;
 };
 // One of them carried out: where its middle is, how high off the floor, the
 // way it faces, whose it is (its number in PropsLook.teams) - and which of
@@ -449,28 +453,35 @@ const id = (m: PropMaterial) => PROP_MATERIALS.indexOf(m);
 // (Light on it from here up: nothing much over it.)
 const OPEN_AT = 1 / 1.6;
 
-const VERT = `#version 300 es
+// EACH SET IN ONE GO: what of it is in sight - its pieces, those of the other
+// of a pair, each lot of a thing there are many of - asked of the card at once
+// (see manyDraws.ts), each with where what it draws stands: uFrom, the first of
+// so many of Props.copies; or AS_BUILT, where it was built (or its mirror).
+const AS_BUILT = -1;
+const MIRRORED = -2;
+// (So many draws at once, and so many copies in a set, at the most.)
+const DRAWS = 96;
+const COPIES = 256;
+const vertOf = (ids: boolean) => `#version 300 es
+${DRAW_ID_GLSL(ids)}
 in vec4 aPos;
 in vec2 aUv;
 in vec2 aLm;
 in vec4 aMat;
-// One of a thing there are many of: where it is, the way it faces, whose
-// it is, what it is made of, how much light is on it (see Props.copies).
-in vec3 aAt;
-in vec2 aFace;
-in vec4 aOwn;
+// Each of what there are many of: where it is, the way it faces, whose it is,
+// what it is made of, how much light is on it (as Props.copies has them).
+layout(std140) uniform Copies { highp uvec4 uCopy[${COPIES}]; };
+uniform highp int uFrom[${DRAWS}];
 uniform mat4 uM;
-uniform float uUnit;
+// Each set's own: how much of a foot one of its places is, how bright its
+// light is and half a pixel of it, and none of it nearer than this.
+uniform vec4 uSet;
 // Each basket's ringing: up, across, its rim bent down (feet).
 uniform vec3 uRing[2];
 // The rims' bar at least this thick on the picture (px; 0: as built), the
 // picture this big (px).
 uniform float uRimPx;
 uniform vec2 uView;
-uniform float uNear;
-// The other of a pair, the mirror of the one kept (1 - see Props.pair); or a
-// thing there are many of (2), drawn everywhere one is.
-uniform int uAs;
 uniform vec3 uEye;
 out vec2 vUv;
 out vec2 vLm;
@@ -482,7 +493,7 @@ flat out int vMat;
 flat out int vOwn;
 flat out int vSide;
 void main() {
-	vec3 w = aPos.xyz * uUnit;
+	vec3 w = aPos.xyz * uSet.x;
 	int g = int(aMat.y + 0.5);
 	int way = int(aPos.w);
 	vec2 fold = vec2(float((way << 24) >> 24), float(way >> 8)) / 127.0;
@@ -494,15 +505,19 @@ void main() {
 	vOwn = vMat;
 	vUv = aUv;
 	vLit = 1.0;
-	if (uAs == 2) {
-		vec2 f = aFace / 127.0;
-		w = vec3(w.x * f.y + w.y * f.x, w.y * f.y - w.x * f.x, w.z) + aAt * uUnit;
+	int from = uFrom[drawId];
+	if (from >= 0) {
+		uvec4 c = uCopy[from + gl_InstanceID];
+		vec2 f = vec2(ivec2(int(c.y) << 8, int(c.y)) >> 24) / 127.0;
+		vec3 at = vec3(ivec3(int(c.x) << 16, int(c.x), int(c.y) << 16) >> 16);
+		uvec3 own = uvec3(c.z, c.z >> 8, c.z >> 16) & 255u;
+		w = vec3(w.x * f.y + w.y * f.x, w.y * f.y - w.x * f.x, w.z) + at * uSet.x;
 		n.xy = vec2(n.x * f.y + n.y * f.x, n.y * f.y - n.x * f.x);
-		g = int(aOwn.x + 0.5);
-		vOwn = int(aOwn.y + 0.5);
+		g = int(own.x);
+		vOwn = int(own.y);
 		vMat = vMat == ${id("any")} ? vOwn : vMat;
-		vLit = aOwn.z * aOwn.z / ${(96 * 96).toFixed(1)};
-	} else if (uAs == 1) {
+		vLit = float(own.z * own.z) / ${(96 * 96).toFixed(1)};
+	} else if (from == ${MIRRORED}) {
 		w.x = ${COURT_W.toFixed(1)} - w.x;
 		n.x = -n.x;
 		g = 2;
@@ -553,7 +568,7 @@ void main() {
 	// pixel in the paint below: a program that may leave a pixel out has a
 	// phone's card paint every one of them, those hidden behind others too -
 	// see men.ts menFrag.)
-	if (gl_Position.w < uNear) {
+	if (gl_Position.w < uSet.w) {
 		gl_Position.z = -2.0 * max(gl_Position.w, 1e-3);
 	}
 	vLm = aLm;
@@ -575,15 +590,14 @@ uniform sampler2D uPrint;
 uniform sampler2D uScreen;
 uniform sampler2D uCrest;
 uniform highp sampler3D uTone;
-uniform vec3 uAlbedo[${N}];
+// (The two teams' colors after what they are made of.)
+uniform vec3 uAlbedo[${N + 2}];
 // How rough each is, how much of a metal, the copy of what is round it that
 // is as rough (see shine.ts), and how much of its shine is left.
 uniform vec4 uSurface[${N}];
 // How much of what is round them they give back (0: none of it worked out).
 uniform float uShown;
-uniform vec3 uTeam[2];
-uniform float uBright;
-uniform float uHalf;
+uniform vec4 uSet;
 uniform float uOut;
 uniform int uClear;
 out vec4 o;
@@ -594,8 +608,8 @@ vec3 tone(vec3 c) {
 }
 ${SCREEN_GLSL}
 void main() {
-	vec3 b = texture(uLight, clamp(vLm, uHalf, 1.0 - uHalf)).rgb;
-	vec3 light = b * b * uBright * vLit;
+	vec3 b = texture(uLight, clamp(vLm, uSet.z, 1.0 - uSet.z)).rgb;
+	vec3 light = b * b * uSet.y * vLit;
 	if (uClear == 1) {
 		// (Glass: a faint sheen of what is round it over whatever is behind
 		// it, as seen - its own bake sees through it.)
@@ -623,7 +637,7 @@ void main() {
 		o = vec4(screenLit(texture(uScreen, vUv).rgb), 1.0);
 		return;
 	} else if (of == ${id("trim")}) {
-		c = (vSide > 0 ? uTeam[1] : uTeam[0]) * light;
+		c = uAlbedo[vSide > 0 ? ${N + 1} : ${N}] * light;
 	} else if (vMat == ${id("glow")}) {
 		c = vec3(${GLOW.join(", ")});
 	} else if (vMat == ${id("horn")} && uOut > 0.5) {
@@ -651,21 +665,16 @@ void main() {
 
 type Carried = {
 	copies: WebGLBuffer;
-	many: DrawnFrom;
 	of: readonly StoodOut[] | undefined;
 	thing: Thing;
 };
 export type PropsGl = {
 	prog: Prog;
 	vao: WebGLVertexArrayObject;
-	// (The same points, with where each of a thing there are many of stands
-	// beside them: as `copies` has them.)
-	many?: DrawnFrom;
-	// (Where they are, on the card - and those of them carried off from there
-	// for now, by number: see goneFrom.)
-	stood?: WebGLBuffer;
+	// (Where each of what there are many of stands, on the card - and those of
+	// them carried off from there for now, by number: see goneFrom.)
+	stood: WebGLBuffer;
 	gone: number[];
-	standing: (copies: WebGLBuffer) => DrawnFrom;
 	// Those of them carried out onto the floor (see PropsLook.carried): as
 	// they were last written for the card, so many, the box round them.
 	carried: PerGame<Carried>;
@@ -698,64 +707,65 @@ const tex2d = (gl: WebGL2RenderingContext) => {
 	return t;
 };
 
+// Where they stand as the block in the shader has them: four numbers each, as
+// many as there is room for.
+const copiesFor = (copies: Uint8Array): Uint8Array => {
+	const n = copies.length / COPY_BYTES;
+	if (n > COPIES) {
+		throw new Error("more of them than there is room for: see COPIES");
+	}
+	const out = new Uint8Array(COPIES * 16);
+	for (let i = 0; i < n; i++) {
+		out.set(copies.subarray(i * COPY_BYTES, (i + 1) * COPY_BYTES), i * 16);
+	}
+	return out;
+};
+// (Which of the card's blocks of numbers theirs is: the men have 0.)
+const COPIES_AT = 7;
+
 const start = (
 	gl: WebGL2RenderingContext,
 	data: Loaded,
 	prog: Prog,
 ): PropsGl => {
 	const { props } = data;
+	gl.uniformBlockBinding(
+		prog.p,
+		gl.getUniformBlockIndex(prog.p, "Copies"),
+		COPIES_AT,
+	);
 	const pos = buffer(gl, props.pos);
 	const uv = buffer(gl, props.uv);
 	const lm = buffer(gl, props.lm);
 	const mat = buffer(gl, props.mat);
 	const index = gl.createBuffer();
-	const layOut = () => {
-		const at = (
-			name: string,
-			b: WebGLBuffer | null,
-			size: number,
-			type: number,
-			normalized: boolean,
-			stride: number,
-		) => {
-			const loc = gl.getAttribLocation(prog.p, name);
-			if (loc >= 0) {
-				gl.bindBuffer(gl.ARRAY_BUFFER, b);
-				gl.enableVertexAttribArray(loc);
-				gl.vertexAttribPointer(loc, size, type, normalized, stride, 0);
-			}
-		};
-		at("aPos", pos, 4, gl.SHORT, false, 8);
-		at("aUv", uv, 2, gl.UNSIGNED_SHORT, true, 4);
-		at("aLm", lm, 2, gl.UNSIGNED_SHORT, true, 4);
-		at("aMat", mat, 4, gl.UNSIGNED_BYTE, false, 4);
-		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
-	};
 	const vao = gl.createVertexArray();
 	gl.bindVertexArray(vao);
-	layOut();
+	const at = (
+		name: string,
+		b: WebGLBuffer | null,
+		size: number,
+		type: number,
+		normalized: boolean,
+		stride: number,
+	) => {
+		const loc = gl.getAttribLocation(prog.p, name);
+		if (loc >= 0) {
+			gl.bindBuffer(gl.ARRAY_BUFFER, b);
+			gl.enableVertexAttribArray(loc);
+			gl.vertexAttribPointer(loc, size, type, normalized, stride, 0);
+		}
+	};
+	at("aPos", pos, 4, gl.SHORT, false, 8);
+	at("aUv", uv, 2, gl.UNSIGNED_SHORT, true, 4);
+	at("aLm", lm, 2, gl.UNSIGNED_SHORT, true, 4);
+	at("aMat", mat, 4, gl.UNSIGNED_BYTE, false, 4);
+	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
 	gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, props.index, gl.STATIC_DRAW);
 	gl.bindVertexArray(null);
-	const [aAt, aFace, aOwn] = ["aAt", "aFace", "aOwn"].map((name) =>
-		gl.getAttribLocation(prog.p, name),
-	) as [number, number, number];
-	const standing = (copies: WebGLBuffer) =>
-		new DrawnFrom(gl, (first) => {
-			layOut();
-			gl.bindBuffer(gl.ARRAY_BUFFER, copies);
-			const from = first * COPY_BYTES;
-			for (const [loc, n, type, at] of [
-				[aAt, 3, gl.SHORT, 0],
-				[aFace, 2, gl.BYTE, 6],
-				[aOwn, 4, gl.UNSIGNED_BYTE, 8],
-			] as const) {
-				gl.enableVertexAttribArray(loc);
-				gl.vertexAttribPointer(loc, n, type, false, COPY_BYTES, from + at);
-				gl.vertexAttribDivisor(loc, 1);
-			}
-		});
-	const stood = props.things.length > 0 ? buffer(gl, props.copies) : undefined;
-	const many = stood && standing(stood);
+	const stood = gl.createBuffer();
+	gl.bindBuffer(gl.UNIFORM_BUFFER, stood);
+	gl.bufferData(gl.UNIFORM_BUFFER, copiesFor(props.copies), gl.DYNAMIC_DRAW);
 
 	// Its light: as it was baked, no color taken out of it - smooth, as
 	// coarse as the step of detail has the pictures round the game (see
@@ -782,15 +792,13 @@ const start = (
 	const p: PropsGl = {
 		prog,
 		vao,
-		many,
 		stood,
 		gone: [],
-		standing,
 		carried: new PerGame(),
 		props,
 		light,
 		tone: undefined,
-		blank: tex2d(gl),
+		blank: (sharedOf(gl).blank ??= tex2d(gl)),
 		lost: false,
 	};
 	gl.canvas.addEventListener?.("webglcontextlost", () => {
@@ -806,6 +814,8 @@ const start = (
 type Shared = {
 	prog: () => Prog | null | undefined;
 	tone?: WebGLTexture;
+	// (What is laid on them where nothing is.)
+	blank?: WebGLTexture;
 	sent: number;
 	// Each picture laid on them, sent over once for them all.
 	pics: ByMaker<PicCanvas, WebGLTexture>;
@@ -815,7 +825,7 @@ const sharedOf = (gl: WebGL2RenderingContext): Shared => {
 	let s = shared.get(gl);
 	if (!s) {
 		s = {
-			prog: compileSoon(gl, VERT, FRAG),
+			prog: compileSoon(gl, vertOf(drawIds(gl)), FRAG),
 			sent: -Infinity,
 			pics: new ByMaker(),
 		};
@@ -956,8 +966,9 @@ type Told = {
 	m: Float32Array;
 	rings: Float32Array;
 	f: Map<string, number>;
+	set: Float32Array;
+	from: Int32Array;
 	albedo?: string;
-	teams?: string;
 	units?: true;
 	eye: Float32Array;
 	viewW?: number;
@@ -970,6 +981,9 @@ const toldOf = (prog: Prog): Told => {
 		t = {
 			m: new Float32Array(16).fill(Number.NaN),
 			rings: new Float32Array(6).fill(Number.NaN),
+			set: new Float32Array(4).fill(Number.NaN),
+			// (Nowhere any of them is.)
+			from: new Int32Array(DRAWS).fill(-3),
 			eye: new Float32Array(3).fill(Number.NaN),
 			f: new Map(),
 		};
@@ -982,7 +996,7 @@ const albedos = new Map<string, Float32Array>();
 const albedoOf = (key: string, look: PropsLook): Float32Array => {
 	let albedo = albedos.get(key);
 	if (!albedo) {
-		albedo = new Float32Array(N * 3);
+		albedo = new Float32Array((N + 2) * 3);
 		for (const [i, name] of PROP_MATERIALS.entries()) {
 			albedo.set(
 				linear(
@@ -997,6 +1011,10 @@ const albedoOf = (key: string, look: PropsLook): Float32Array => {
 				i * 3,
 			);
 		}
+		albedo.set(
+			(look.teams ?? [ALBEDO.trim, ALBEDO.trim]).flatMap(linear),
+			N * 3,
+		);
 		const least = look.padLeast ?? 0;
 		for (let c = id("pad") * 3; c < id("pad") * 3 + 3; c++) {
 			albedo[c] = least + (1 - least) * albedo[c]!;
@@ -1037,6 +1055,7 @@ const changed = (was: Float32Array, now: ArrayLike<number>) => {
 	}
 	return any;
 };
+const setNow = new Float32Array(4);
 const ringsNow = new Float32Array(6);
 const eyeNow = new Float32Array(3);
 const surfaces = new Float32Array(
@@ -1075,6 +1094,16 @@ const levelOf = (
 	}
 	return l;
 };
+// (Whether what is in this box stands in that one: the middle of it does, no
+// piece and no lot part in and part out - see propsPieces.mjs.)
+type Box = ArrayLike<number>;
+const standsIn = (box: Box | undefined, of: Box) =>
+	box !== undefined &&
+	[0, 1, 2].every((k) => {
+		const mid = (of[k]! + of[k + 3]!) / 2;
+		return mid > box[k]! && mid < box[k + 3]!;
+	});
+
 // (A foot across, this many px of the picture where it is a foot away.)
 export const pxOf = (m: Float32Array, viewH: number) =>
 	(Math.hypot(m[1]!, m[5]!, m[9]!) * viewH) / 2;
@@ -1084,12 +1113,13 @@ export const piecesInSight = (
 	m: Float32Array,
 	viewH: number,
 	out: number[] = runs,
+	without?: Box,
 ): number => {
 	const px = pxOf(m, viewH);
 	let k = 0;
 	for (let i = 0; i < n; i++) {
 		const box = boxes[i]!;
-		if (!boxInSight(m, box)) {
+		if (!boxInSight(m, box) || standsIn(without, box)) {
 			continue;
 		}
 		const l = levelOf(off, m, box, px);
@@ -1203,20 +1233,24 @@ const emptied = (
 	p: PropsGl,
 	at: readonly StoodOut[] | undefined,
 ) => {
-	if (!p.stood || (!at && p.gone.length === 0)) {
+	if (!at && p.gone.length === 0) {
 		return;
 	}
 	const gone = goneFrom(p.props, at ?? []);
 	if (gone.join(" ") === p.gone.join(" ")) {
 		return;
 	}
-	gl.bindBuffer(gl.ARRAY_BUFFER, p.stood);
+	gl.bindBuffer(gl.UNIFORM_BUFFER, p.stood);
 	for (const i of p.gone) {
 		const o = i * COPY_BYTES;
-		gl.bufferSubData(gl.ARRAY_BUFFER, o, p.props.copies.subarray(o, o + 6));
+		gl.bufferSubData(
+			gl.UNIFORM_BUFFER,
+			i * 16,
+			p.props.copies.subarray(o, o + 6),
+		);
 	}
 	for (const i of gone) {
-		gl.bufferSubData(gl.ARRAY_BUFFER, i * COPY_BYTES, AWAY);
+		gl.bufferSubData(gl.UNIFORM_BUFFER, i * 16, AWAY);
 	}
 	p.gone = gone;
 };
@@ -1233,24 +1267,15 @@ const carriedNow = (
 	if (!c) {
 		return undefined;
 	}
-	let on: Pick<Carried, "copies" | "many"> | undefined = had;
-	if (!on) {
-		const copies = gl.createBuffer();
-		const many = p.standing(copies);
-		on = { copies, many };
-		putOn(gl, () => {
-			many.drop();
-			gl.deleteBuffer(copies);
-		});
+	let copies = had?.copies;
+	if (!copies) {
+		const made = gl.createBuffer();
+		copies = made;
+		putOn(gl, () => gl.deleteBuffer(made));
 	}
-	gl.bindBuffer(gl.ARRAY_BUFFER, on.copies);
-	gl.bufferData(gl.ARRAY_BUFFER, c.copies, gl.DYNAMIC_DRAW);
-	return p.carried.set(gl, {
-		copies: on.copies,
-		many: on.many,
-		of: at,
-		thing: c.thing,
-	});
+	gl.bindBuffer(gl.UNIFORM_BUFFER, copies);
+	gl.bufferData(gl.UNIFORM_BUFFER, copiesFor(c.copies), gl.DYNAMIC_DRAW);
+	return p.carried.set(gl, { copies, of: at, thing: c.thing });
 };
 
 // And of a thing there are many of, the lots of it in sight, each as fine as
@@ -1262,11 +1287,12 @@ export const lotsInSight = (
 	m: Float32Array,
 	viewH: number,
 	out: number[] = runs,
+	without?: Box,
 ): number => {
 	const px = pxOf(m, viewH);
 	let k = 0;
 	for (const { from, many, box } of lots) {
-		if (!boxInSight(m, box)) {
+		if (!boxInSight(m, box) || standsIn(without, box)) {
 			continue;
 		}
 		const l = levelOf(off, m, box, px);
@@ -1303,6 +1329,96 @@ const mirrored = (m: Float32Array) => {
 // through, over what is behind it) - of each set in turn, one after the
 // other: the card set for them once, and each picture on them handed it
 // only when it is another.
+const draws = new ManyDraws();
+const fromNow = new Int32Array(DRAWS);
+// (One more draw in the go: where what it draws stands. More than there is
+// room for: not drawn - more than twice what any set has.)
+const drawToo = (count: number, at: number, many: number, from: number) => {
+	const i = draws.size;
+	if (i < DRAWS && draws.add(count, at, many)) {
+		fromNow[i] = from;
+	}
+};
+// What of a set is in sight, as so many draws.
+const listed = (
+	{ props }: PropsGl,
+	things: readonly Thing[],
+	m: Float32Array,
+	fineH: number,
+	glass: boolean,
+	size: number,
+	without: Box | undefined,
+) => {
+	for (let as = 0; as < (props.pair ? 2 : 1); as++) {
+		// (Its glass with its board: not where none of it is in sight.)
+		const many = piecesInSight(
+			props.pieces,
+			as === 1 ? mirrored(m) : m,
+			fineH,
+			runs,
+			without,
+		);
+		const from = as === 1 ? MIRRORED : AS_BUILT;
+		if (glass) {
+			if (many > 0) {
+				drawToo(props.clear, props.solid * size, 1, from);
+			}
+			continue;
+		}
+		for (let k = 0; k < many; k++) {
+			drawToo(runs[k * 2 + 1]!, runs[k * 2]! * size, 1, from);
+		}
+	}
+	if (!glass) {
+		lotsListed(props, things, m, fineH, size, without);
+	}
+};
+// ... and all of those drawn, with where they stand.
+const drawListed = (
+	gl: WebGL2RenderingContext,
+	prog: Prog,
+	t: Told,
+	copies: WebGLBuffer,
+	type: number,
+) => {
+	const n = draws.size;
+	if (n === 0) {
+		return;
+	}
+	gl.bindBufferBase(gl.UNIFORM_BUFFER, COPIES_AT, copies);
+	let same = true;
+	for (let i = 0; i < n; i++) {
+		if (t.from[i] !== fromNow[i]) {
+			t.from[i] = fromNow[i]!;
+			same = false;
+		}
+	}
+	if (!same) {
+		gl.uniform1iv(prog.u("uFrom"), t.from.subarray(0, n));
+	}
+	const ids = drawIds(gl);
+	draws.draw(
+		gl,
+		type,
+		ids ? "known" : (i) => gl.uniform1i(prog.u("drawId"), i),
+	);
+};
+const lotsListed = (
+	props: Props,
+	things: readonly Thing[],
+	m: Float32Array,
+	fineH: number,
+	size: number,
+	without?: Box,
+) => {
+	for (const thing of things) {
+		const many = lotsInSight(thing, props.pieces.off, m, fineH, runs, without);
+		for (let k = 0; k < many; k++) {
+			const { first, n } = thing.levels[runs[k * 3 + 2]!]!;
+			drawToo(n, first * size, runs[k * 3 + 1]!, runs[k * 3]!);
+		}
+	}
+};
 export const propsDrawn = (
 	gl: WebGL2RenderingContext,
 	sets: readonly (readonly [PropsGl, PropsLook])[],
@@ -1354,6 +1470,19 @@ export const propsDrawn = (
 			continue;
 		}
 		const { props } = p;
+		const wide = props.index instanceof Uint32Array;
+		const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+		const size = wide ? 4 : 2;
+		let carried: Carried | undefined;
+		if (!glass) {
+			emptied(gl, p, look.carried);
+			carried = carriedNow(gl, p, look.carried);
+		}
+		listed(p, props.things, m, fineH, glass, size, look.without);
+		// (None of it in sight: the card told nothing.)
+		if (draws.size === 0 && !carried) {
+			continue;
+		}
 		if (p.prog !== prog) {
 			prog = p.prog;
 			gl.useProgram(prog.p);
@@ -1369,11 +1498,14 @@ export const propsDrawn = (
 		if (shine) {
 			tell(gl, prog, t, "uShineMost", shine.brightest);
 		}
-		tell(gl, prog, t, "uUnit", props.unit);
-		tell(gl, prog, t, "uBright", props.brightest * (look.light ?? 1));
-		tell(gl, prog, t, "uHalf", 0.5 / props.lmSize);
+		setNow[0] = props.unit;
+		setNow[1] = props.brightest * (look.light ?? 1);
+		setNow[2] = 0.5 / props.lmSize;
+		setNow[3] = look.near ?? 0;
+		if (changed(t.set, setNow)) {
+			gl.uniform4fv(prog.u("uSet"), t.set);
+		}
 		tell(gl, prog, t, "uOut", look.out ? 1 : 0);
-		tell(gl, prog, t, "uNear", look.near ?? 0);
 		tell(gl, prog, t, "uClear", glass ? 1 : 0, true);
 		tell(gl, prog, t, "uRimPx", look.rimPx ?? 0);
 		if (t.viewW !== viewW || t.viewH !== viewH) {
@@ -1389,18 +1521,10 @@ export const propsDrawn = (
 		if (changed(t.rings, ringsNow)) {
 			gl.uniform3fv(prog.u("uRing"), t.rings);
 		}
-		const albedo = `${look.pad}|${look.padLeast ?? 0}|${look.cooler ?? ""}|${look.tape ?? ""}`;
+		const albedo = `${look.pad}|${look.padLeast ?? 0}|${look.cooler ?? ""}|${look.tape ?? ""}|${look.teams?.[0] ?? ""}|${look.teams?.[1] ?? ""}`;
 		if (t.albedo !== albedo) {
 			gl.uniform3fv(prog.u("uAlbedo"), albedoOf(albedo, look));
 			t.albedo = albedo;
-		}
-		const teams = look.teams?.join("|") ?? "";
-		if (t.teams !== teams) {
-			gl.uniform3fv(
-				prog.u("uTeam"),
-				(look.teams ?? [ALBEDO.trim, ALBEDO.trim]).flatMap(linear),
-			);
-			t.teams = teams;
 		}
 		if (!t.units) {
 			gl.uniform1i(prog.u("uTone"), 0);
@@ -1432,59 +1556,11 @@ export const propsDrawn = (
 		if (shine) {
 			bind(4, gl.TEXTURE_2D, shine.tex);
 		}
-		const wide = props.index instanceof Uint32Array;
-		const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
-		const size = wide ? 4 : 2;
 		gl.bindVertexArray(p.vao);
-		for (let as = 0; as < (props.pair ? 2 : 1); as++) {
-			// (Its glass with its board: not where none of it is in sight.)
-			const many = piecesInSight(
-				props.pieces,
-				as === 1 ? mirrored(m) : m,
-				fineH,
-			);
-			if (many === 0) {
-				continue;
-			}
-			tell(gl, prog, t, "uAs", as, true);
-			if (glass) {
-				gl.drawElements(gl.TRIANGLES, props.clear, type, props.solid * size);
-				continue;
-			}
-			for (let k = 0; k < many; k++) {
-				gl.drawElements(
-					gl.TRIANGLES,
-					runs[k * 2 + 1]!,
-					type,
-					runs[k * 2]! * size,
-				);
-			}
-		}
-		if (glass || !p.many) {
-			continue;
-		}
-		let on = false;
-		emptied(gl, p, look.carried);
-		const carried = carriedNow(gl, p, look.carried);
-		for (const thing of carried
-			? [...props.things, carried.thing]
-			: props.things) {
-			const many = lotsInSight(thing, props.pieces.off, m, fineH);
-			for (let k = 0; k < many; k++) {
-				if (!on) {
-					on = true;
-					tell(gl, prog, t, "uAs", 2, true);
-				}
-				(thing === carried?.thing ? carried.many : p.many).bind(runs[k * 3]!);
-				const { first, n } = thing.levels[runs[k * 3 + 2]!]!;
-				gl.drawElementsInstanced(
-					gl.TRIANGLES,
-					n,
-					type,
-					first * size,
-					runs[k * 3 + 1]!,
-				);
-			}
+		drawListed(gl, prog, t, p.stood, type);
+		if (carried) {
+			lotsListed(props, [carried.thing], m, fineH, size);
+			drawListed(gl, prog, t, carried.copies, type);
 		}
 	}
 	gl.bindVertexArray(null);

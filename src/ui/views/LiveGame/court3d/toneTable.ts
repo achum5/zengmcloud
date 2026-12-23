@@ -10,8 +10,8 @@ import {
 // THE TABLE OF COLORS every lit thing in the building is toned by (AgX, as
 // Blender's - see bowl.py export_tone): the stands, the props round the
 // floor, the scoreboard, a Team Day room. One picture, read once a visit
-// into the table the graphics card looks colors up in (each card given its
-// own copy of it to look them up in - see toneTexture); the picture let go
+// into the table the graphics card looks colors up in (each card given one
+// copy of it to look them up in - see toneTexture); the picture let go
 // of once read. (Each of the four read it for itself till 2026-12-14, and
 // kept its own copy of the picture all visit.)
 
@@ -55,11 +55,16 @@ const tableOf = (): Uint8Array | undefined => {
 	return table;
 };
 
-// The table on `gl`, a new texture of its own (bound to TEXTURE0) - or
-// undefined till the picture is in.
+// The table on `gl` - or undefined till the picture is in. One for all that is
+// drawn on it (made, it is bound to TEXTURE0).
+const onCards = new WeakMap<WebGL2RenderingContext, WebGLTexture>();
 export const toneTexture = (
 	gl: WebGL2RenderingContext,
 ): WebGLTexture | undefined => {
+	const had = onCards.get(gl);
+	if (had) {
+		return had;
+	}
 	const data = tableOf();
 	if (!data) {
 		return undefined;
@@ -84,5 +89,6 @@ export const toneTexture = (
 		gl.UNSIGNED_BYTE,
 		data,
 	);
+	onCards.set(gl, t);
 	return t;
 };
