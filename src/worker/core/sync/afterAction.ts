@@ -8,7 +8,7 @@ import {
 	isSingleGameSimLabel,
 	isTimelineAdvanceLabel,
 } from "./actionLabels.ts";
-import { buildNotifications } from "./notifications.ts";
+import { buildNotifications, endsDay } from "./notifications.ts";
 import { GLANCE_STORES, scheduleGlance } from "./glance.ts";
 import {
 	holdLiveSimNotifications,
@@ -21,10 +21,21 @@ import { g, local, lock, sim } from "../../util/index.ts";
 // Actions that sim a SINGLE game within a day (Sim one game / live game), as
 // opposed to advancing whole days. Their results must still sync, but they must
 // never push a phone notification - you deliberately left the rest of the day
-// unplayed. The generic worker wrapper also fires afterAction for these labels
+// unplayed. (Unless there was none left: the day's end tells its news.) The generic worker wrapper also fires afterAction for these labels
 // (and liveGame is fire-and-forget, so it can't rely on the play.ts silent
 // hook), so we detect them by label here too, belt-and-suspenders.
 const SILENT_SYNC_LABELS = new Set(["actions.simGame", "actions.liveGame"]);
+
+// What this device has told the room about the league it has open (see
+// NotificationOpts.told). Lost with the page: at worst something is told twice.
+let told: { lid: number | undefined; keys: Set<string> } | undefined;
+const toldHere = () => {
+	const lid = g.get("lid");
+	if (told?.lid !== lid) {
+		told = { lid, keys: new Set() };
+	}
+	return told!.keys;
+};
 
 let retryTimeoutID: ReturnType<typeof setTimeout> | undefined;
 
@@ -157,12 +168,15 @@ export const afterAction = async (
 			// silent outright, as before.)
 			let notifications: Awaited<ReturnType<typeof buildNotifications>> = [];
 			const holdForLiveSim = silent && isLiveSimNotificationHoldActive();
-			if (!silent || holdForLiveSim) {
+			// A single game that was the last of its day ends the day, and the
+			// day's news is told however it ended.
+			if (!silent || holdForLiveSim || endsDay(changeset)) {
 				try {
 					const built = await buildNotifications(label, changeset, {
 						isHost: engine.getIsHost(),
 						authorName: engine.localName,
 						memberSchools: () => engine.readMemberSchools(),
+						told: toldHere(),
 					});
 					if (holdForLiveSim) {
 						holdLiveSimNotifications(built);

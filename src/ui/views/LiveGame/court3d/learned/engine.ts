@@ -23,6 +23,15 @@ import {
 	likeliestPace,
 } from "./changePace.ts";
 import {
+	STEP_KEEP,
+	STEP_NEAR,
+	STEP_ON,
+	STEP_PUT,
+	STEP_TURN,
+	STEP_W,
+	stepTo,
+} from "./nextStep.ts";
+import {
 	CLOSE_BAND,
 	CLOSE_GONE_BY,
 	CLOSE_KEEP,
@@ -1667,6 +1676,10 @@ type Scoring = {
 	uiY: number;
 	uiA: number;
 	uiB: number;
+	// (The man with it, where his next step has him: nextStep.ts.)
+	stW: number;
+	stX: number;
+	stY: number;
 	// (A screen coming for him: how much nearer the rim by the end of the
 	// move, at least and most - comeIn.ts.)
 	ciW: number;
@@ -2046,6 +2059,10 @@ const scoreGoingIn = (m: Scoring): void => {
 		l[k] = l[k]! - (uiW * off * off) / gVar2;
 	}
 };
+// (Where his own next step has him: nextStep.ts.)
+const scoreStep = (m: Scoring): void => {
+	m.sums.band(STEP_ON, m, m.stX, m.stY, -Infinity, STEP_NEAR, m.stW, m.gVar2);
+};
 const scoreComeIn = (m: Scoring): void => {
 	const { ciR, ciA, ciB, ciW } = m;
 	m.sums.band(m.AHEAD, m, RIM_X, RIM_Y, ciR - ciB, ciR - ciA, ciW, m.gVar2);
@@ -2389,6 +2406,9 @@ const scoreMoves = (m: Scoring): void => {
 	if (m.uiW > 0) {
 		scoreGoingIn(m);
 	}
+	if (m.stW > 0) {
+		scoreStep(m);
+	}
 	if (m.ciW > 0) {
 		scoreComeIn(m);
 	}
@@ -2524,6 +2544,8 @@ export const playLearned = (
 	const useKeep = changeW > 0 ? CHANGE_SCREEN_KEEP : USE_KEEP;
 	const changeRng = rngOf((seed ^ 0x5bd1e995) >>> 0);
 	let changeU = 0;
+	// (And his next step: nextStep.ts.)
+	const stepW = cfg.stepW ?? STEP_W;
 	// (And for which way he goes off it.)
 	const inRng = rngOf((seed ^ 0xa54ff53a) >>> 0);
 	const inU = Array.from({ length: 10 }, () => inRng.normal());
@@ -9151,6 +9173,11 @@ export const playLearned = (
 			// is. (Not holding it out top, nor in the last of his way to his
 			// shot, as above.)
 			let changeOn = false;
+			let stW = 0;
+			let stX = 0;
+			let stY = 0;
+			// (What it asks of him: how far off going on as he is, ft.)
+			let stTurn = 0;
 			apart(() => {
 				if (
 					changeW > 0 &&
@@ -9184,6 +9211,41 @@ export const playLearned = (
 							mate = d;
 							k = m;
 						}
+					}
+					// (No screen coming for him, none just set: his own next step.)
+					if (stepW > 0 && !usOn) {
+						const went = [0, 2, 4, 6].map((k): [number, number] => {
+							const wx = (xOf(i, t - k) - xOf(i, t - k - 2)) * 5;
+							const wy = (yOf(i, t - k) - yOf(i, t - k - 2)) * 5;
+							return [wy * ex - wx * ey, wx * ex + wy * ey];
+						});
+						changeU =
+							STEP_KEEP * changeU +
+							Math.sqrt(1 - STEP_KEEP * STEP_KEEP) * changeRng.normal();
+						const [a, b] = stepTo(
+							{
+								went,
+								r,
+								far,
+								mate,
+							},
+							normalCdf(changeU),
+							normalCdf(changeRng.normal()),
+						);
+						// (Out over a line he may not go: he stops for it.)
+						let sx = (b * ex - a * ey) / 10;
+						let sy = (b * ey + a * ex) / 10;
+						if (offFloor(x0, y0, sx, 0)) {
+							sx = 0;
+						}
+						if (offFloor(x0, y0, 0, sy)) {
+							sy = 0;
+						}
+						stW = stepW;
+						stX = x0 + STEP_ON * sx;
+						stY = y0 + STEP_ON * sy;
+						stTurn = STEP_TURN * STEP_ON * Math.hypot(sx - tx, sy - ty);
+						return;
 					}
 					let since = -1;
 					for (let m = 0; m < 10; m++) {
@@ -9367,6 +9429,15 @@ export const playLearned = (
 										dueAt - t <= (has ? GO_ON_BALL_DUE : GO_ON_DUE))
 							: shotOn || i === beatM || (on && holder < 0),
 					);
+					if (stW > 0) {
+						goR = Math.max(
+							goR,
+							Math.min(
+								stTurn + CHANGE_TURN,
+								goOnFar(goOnWho(true, on), 10 * Math.hypot(tx, ty), 1, true),
+							),
+						);
+					}
 					if (changeOn) {
 						// (As much farther as his change of pace takes, no harder than
 						// any NBA man.)
@@ -9477,6 +9548,9 @@ export const playLearned = (
 				uiY,
 				uiA,
 				uiB,
+				stW,
+				stX,
+				stY,
 				ciW,
 				ciR,
 				ciA,
@@ -9595,11 +9669,27 @@ export const playLearned = (
 				goingOn();
 			}
 			const k = sums.pick(rng.next());
+			// (The move he knows nearest his next step, put right to it.)
+			let putX = 0;
+			let putY = 0;
+			if (stW > 0) {
+				const mx = C4[k * 8 + 2 * (STEP_ON - 1)]!;
+				const my = C4[k * 8 + 2 * (STEP_ON - 1) + 1]!;
+				putX = stX - (x0 + mx * c - my * s);
+				putY = stY - (y0 + mx * s + my * c);
+				const share = Math.min(
+					1,
+					STEP_PUT / Math.max(1e-6, Math.hypot(putX, putY)),
+				);
+				putX *= share;
+				putY *= share;
+			}
 			for (let d = 1; d <= AHEAD; d++) {
 				const mx = C4[k * 8 + 2 * (d - 1)]!;
 				const my = C4[k * 8 + 2 * (d - 1) + 1]!;
-				gen[((t + d) * 10 + i) * 2] = x0 + mx * c - my * s;
-				gen[((t + d) * 10 + i) * 2 + 1] = y0 + mx * s + my * c;
+				const put = Math.min(1, d / STEP_ON);
+				gen[((t + d) * 10 + i) * 2] = x0 + mx * c - my * s + putX * put;
+				gen[((t + d) * 10 + i) * 2 + 1] = y0 + mx * s + my * c + putY * put;
 				// (Within his screen's hold while he holds it: a screen is
 				// set where it was set.)
 				if (setFrom[i]! >= 0 && t + d > setFrom[i]! && t + d <= setEnd[i]!) {

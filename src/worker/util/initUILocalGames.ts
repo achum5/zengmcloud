@@ -7,6 +7,7 @@ import { updateTickerItems } from "./updateTickerItems.ts";
 import { hideLiveResults } from "./liveSpoilers.ts";
 import { getLiveGate } from "./liveGameGate.ts";
 import { nationalTagsPlayed } from "../views/nationalBroadcast.ts";
+import { loadLog } from "./loadLog.ts";
 import { refreshSideBarGames } from "../core/collegeLevel/topBar.ts";
 
 export const initUILocalGames = async ({
@@ -19,9 +20,11 @@ export const initUILocalGames = async ({
 	const userTid = g.get("userTid");
 
 	// The college side's bar, the user's school's games (see topBar.ts).
+	loadLog("school's scores bar");
 	await refreshSideBarGames();
 
 	// Start with completed games
+	loadLog("scores bar");
 	const games: LocalStateUI["games"] = (
 		await getProcessedGames({
 			tid: userTid,
@@ -64,6 +67,7 @@ export const initUILocalGames = async ({
 		}
 	}
 
+	loadLog("scores bar, coming games");
 	// Add the next game - and on the NBA calendar, the coming nights' games
 	games.push(...(await getUpcomingGamesForUI()));
 
@@ -82,5 +86,6 @@ export const initUILocalGames = async ({
 	// live game is being watched, refreshAfterApply is banked and neither feed
 	// moves. Feeding it from its own hook would have meant getting that right a
 	// second time.
+	loadLog("ticker");
 	await updateTickerItems({ fresh: freshTicker });
 };

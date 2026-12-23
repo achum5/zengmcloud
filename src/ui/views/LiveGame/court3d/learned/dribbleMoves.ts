@@ -242,3 +242,54 @@ export const moveFor = (
 			? "legs"
 			: "front";
 };
+
+// CUT OFF, HE SPINS; PULLING BACK OFF HIS MAN, HE SNATCHES IT BACK. Two ways
+// across his path calls for, whatever his hands would have done: going at the
+// rim, his man in his way on the side the ball is on, and off the other way
+// still going at it - round him with his back to him, one time in four that a
+// crossover would do; and in at his man, stopped, and back out off him - the
+// ball back through his legs as he goes, the man up on him left leaning on
+// his heels. (How he goes, feet a second: at the rim, and across, + to the
+// hand it is in, at his quickest before the middle of the bounce he takes it
+// across on, and back the other way after; and at the rim as he comes out of
+// it.)
+export type HandlerCut = {
+	into: [number, number];
+	across: [number, number];
+	on: number;
+};
+const CUT_NEAR = 6;
+const SPIN_INTO: [number, number] = [4, 3];
+const SPIN_ACROSS = 2.5;
+const SPIN_SHARE = 0.25;
+const SNATCH_INTO: [number, number] = [3, -2.5];
+const SNATCH_SHARE = 0.8;
+// (`u`, 0 to 1, his draw; `side`: how far over his man is to the hand it is
+// in, feet. A man with next to no handle keeps to what he can do.)
+export const calledFor = (
+	{ into, across, on }: HandlerCut,
+	far: number,
+	side: number,
+	handle: number,
+	u: number,
+): "spin" | "snatch" | undefined => {
+	const able = Math.min(1, handle / POOR_HANDLE);
+	if (far > CUT_NEAR) {
+		return undefined;
+	}
+	if (
+		into[0] >= SPIN_INTO[0] &&
+		into[1] > 0 &&
+		on >= SPIN_INTO[1] &&
+		across[0] >= SPIN_ACROSS &&
+		across[1] <= -SPIN_ACROSS &&
+		side > -1
+	) {
+		return u < SPIN_SHARE * able ? "spin" : undefined;
+	}
+	return into[0] >= SNATCH_INTO[0] &&
+		into[1] <= SNATCH_INTO[1] &&
+		u < SNATCH_SHARE * able
+		? "snatch"
+		: undefined;
+};

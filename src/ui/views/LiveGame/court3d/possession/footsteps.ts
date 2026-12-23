@@ -78,6 +78,9 @@ export type StepIn = {
 	// How much he stands with a hoop at his back or his side, guarding it
 	// (0 to 1: see GUARD_SPREAD).
 	guards?: (t: number) => number;
+	// How much he is up on the man with the ball, guarding him (0 to 1: see
+	// BALL_SPREAD).
+	onBall?: (t: number) => number;
 	// How much of a stroll he is on, the ball dead (0 to 1): his feet near one
 	// line under him, not set apart ready for anything.
 	stroll?: (t: number) => number;
@@ -152,6 +155,23 @@ const STANCE_SPREAD = 0.95;
 // guarding it, on the ball or off it: 2.2 ft from ankle to ankle on the
 // middle, against 1.6 facing it. Same film.)
 const GUARD_SPREAD = 1.08;
+// UP ON THE MAN WITH THE BALL, wider again (see StepIn.onBall): down over a
+// base he can push off either foot of, whichever way he goes with him, short
+// of running. (80 NBA men guarding the ball on film, 12-23: 2.7 ft from ankle
+// to ankle across him nearly still, 2 ft and a little more easing about,
+// sliding and closing on him; ours, on the feet of a man off the ball, 1.7
+// and 1.3 to 1.8.)
+const BALL_SPREAD: Partial<Record<StepMode, number>> = {
+	stand: 1.5,
+	walk: 1.1,
+	back: 0.9,
+	slide: 1,
+};
+// (As close as he sets them going so from this pace, feet a second.)
+const BALL_CLOSE = 5;
+// (And his feet never come together under him: as he slides, the one closing
+// lands no nearer the other than this, feet.)
+const BALL_LEAST = 1.4;
 // A HANDLER'S BASE, working his man (see StepIn.base): his feet well out
 // past his shoulders stood over the ball, and wide of a walk's walking it
 // or backing off with it - NBA handlers sizing a man up off broadcast
@@ -773,6 +793,14 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const i = idx(t);
 		return (Gd[i] ??= x.guards(T(i)));
 	};
+	const Bl: number[] = [];
+	const onBallAt = (t: number) => {
+		if (!x.onBall) {
+			return 0;
+		}
+		const i = idx(t);
+		return (Bl[i] ??= x.onBall(T(i)));
+	};
 	const spreadOf = (t: number, mode: StepMode) => {
 		let spread = SPREAD[mode];
 		const stood = () =>
@@ -785,6 +813,19 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			const slow = clamp01((WALK_CLOSE - paceAt(t)) / (WALK_CLOSE - STOOD));
 			spread += (stood() * wideAt(t) - spread) * slow;
 			spread += (STROLL_SPREAD - spread) * (x.stroll?.(t) ?? 0);
+		}
+		const wide = BALL_SPREAD[mode];
+		if (wide !== undefined) {
+			const on = onBallAt(t);
+			if (on > 0) {
+				// (Hardly going, as wide as he stands.)
+				const slow =
+					mode === "stand"
+						? 1
+						: clamp01((BALL_CLOSE - paceAt(t)) / (BALL_CLOSE - STOOD));
+				const to = wide + (BALL_SPREAD.stand! - wide) * slow;
+				spread += Math.max(0, to * wideAt(t) - spread) * on;
+			}
 		}
 		return based(t, mode, spread) * scale;
 	};
@@ -1672,8 +1713,12 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						? Math.max(Math.abs(tR), Math.abs(tL)) > STAY_TURN
 						: Math.abs(pivot === 0 ? tL : tR) > STAY_TURN;
 				const step = turning ? TURN_STEP : SET_STEP;
-				// (Or, on a handler's base, to set his feet as wide as it is.)
-				const wide = based(t, "stand", SPREAD.stand);
+				// (Or, on a handler's base or up on the man with the ball, to set his
+				// feet as wide as that is.)
+				const wide =
+					onBallAt(t) > 0
+						? spreadOf(t, "stand") / scale
+						: based(t, "stand", SPREAD.stand);
 				const rr = rightAt(t, "stand");
 				const narrow =
 					wide > SPREAD.stand * 1.15 &&
@@ -2055,8 +2100,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				const vy = velY;
 				const p = Math.hypot(vx, vy);
 				const rr = rightAt(stops, "stand");
-				const w =
-					based(stops, "stand", SPREAD.stand) * scale * (foot === 0 ? 1 : -1);
+				const w = spreadOf(stops, "stand") * (foot === 0 ? 1 : -1);
 				const ahead = p > 0.1 ? (STAGGER * scale) / p : 0;
 				const last = {
 					x: c.x + vx * ahead + rr.x * w,
@@ -2083,7 +2127,8 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				// stepping instead, out first for this one to close: the one
 				// just down straight back up, and the one it stepped round left
 				// down behind him.)
-				const least = (mode === "slide" ? SLIDE_LEAST : SIDE_LEAST) * scale;
+				const apart = mode === "slide" ? SLIDE_LEAST : SIDE_LEAST;
+				const least = (apart + (BALL_LEAST - apart) * onBallAt(land)) * scale;
 				// (The other already up off the floor again as this one comes
 				// down - a quick slide - it is on ahead with him by then: beside
 				// where it has got to, not the spot it left behind.)
