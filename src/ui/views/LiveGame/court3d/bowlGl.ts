@@ -13,7 +13,7 @@ import {
 } from "./canvases.ts";
 import type { Camera } from "./camera.ts";
 import {
-	ARENA_BOWLS,
+	buildingColors,
 	type Bowl,
 	BOWL_MATERIALS,
 	type BowlAnchors,
@@ -1457,7 +1457,7 @@ const shellColors = (w: Works, bowl: Bowl) => {
 	const albedo = new Float32Array(M * 3);
 	BOWL_MATERIALS.forEach((name, i) => {
 		const a =
-			(bowl.key ? ARENA_BOWLS[bowl.key]?.colors?.[name] : undefined) ??
+			(bowl.key ? buildingColors(bowl.key)?.[name] : undefined) ??
 			ALBEDO[name];
 		if (a) {
 			albedo.set(linear(a), i * 3);

@@ -597,6 +597,7 @@ export const arenaSpecFor = (
 			...spec.stands,
 			seat: own?.seat ?? SCHOOL_NEUTRAL.seat,
 			seatDark: own?.seatDark ?? SCHOOL_NEUTRAL.seatDark,
+			...(own?.seatThird ? { seatThird: own.seatThird } : {}),
 			...(own?.bench ? { bench: own.bench } : {}),
 			// (Its own building's: the file's, or the school's color.)
 			trim: own ? own.trim : SCHOOL_NEUTRAL.trim,
