@@ -1,7 +1,6 @@
 import { assert, describe, test, vi } from "vitest";
-import { compileCourt } from "../director.ts";
 import { fakeGame, gidOf } from "../testGame.ts";
-import * as loop from "./loop.ts";
+import type * as loop from "./loop.ts";
 
 // What the ten were given and what came of it, each time the sim steps them:
 // copied there and then, as each man's is let go of once he is laid.
@@ -25,6 +24,11 @@ vi.mock("./loop.ts", async (actual) => {
 		},
 	};
 });
+
+// (Files share their modules: a director another has loaded steps the ten
+// with the loop it was loaded with.)
+vi.resetModules();
+const { compileCourt } = await import("../director.ts");
 
 // A game staged by the new possession sim (see README.md).
 const staged = (seed: string, possessions: number) => {

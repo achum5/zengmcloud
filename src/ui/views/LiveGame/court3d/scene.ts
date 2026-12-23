@@ -4058,7 +4058,9 @@ export const aimFor = (
 	let sum = 0;
 	let n = 0;
 	for (const st of m.players) {
-		if (st.y < -1.5) {
+		// (Off the floor: at his bench, or, the game over, on his way out past
+		// the end of it - the picture stays with those still out there.)
+		if (st.y < -1.5 || (on < 0.5 && (st.x < -1.5 || st.x > COURT_W + 1.5))) {
 			continue;
 		}
 		minX = Math.min(minX, st.x);

@@ -28,6 +28,28 @@ const atBasket = (b: { x: number; y: number; z: number }) =>
 		);
 	});
 
+// How near each man's hands (or his body) are to the ball, the nearest first.
+const handsNear = (tl: CourtTimeline, t: number, pids: number[]) => {
+	const b = evalBall(tl, t, bodyFor);
+	const near: { pid: number; d: number; poking: boolean }[] = [];
+	for (const pid of pids) {
+		const st = evalPlayer(tl, pid, t);
+		if (!st.shown) {
+			continue;
+		}
+		const d = Math.min(
+			...(["near", "far", "both"] as const).map((which) => {
+				const h = handWorld(st, body, which);
+				return Math.hypot(h.x - b.x, h.y - b.y, h.z - b.z);
+			}),
+			// Off his body: anywhere from his feet to his shoulders.
+			b.z < 6 ? Math.hypot(st.x - b.x, st.y - b.y) + 0.4 : Infinity,
+		);
+		near.push({ pid, d, poking: st.anim === "poke" });
+	}
+	return near.sort((x, y) => x.d - y.d);
+};
+
 // Who last had a hand on the ball before it went out at or before `tw`:
 // whoever was holding it, or - if it changed course in the air, off the
 // floor and away from the basket - the man whose hands were nearest it
@@ -55,8 +77,16 @@ const lastTouch = (
 		}
 		const a = evalBall(tl, t - STEP, bodyFor);
 		if (a.holder !== undefined) {
-			// Just out of his hands.
-			return { pid: a.holder, why: "let go", t };
+			// Just out of his hands - or knocked out of them, a man poking at it
+			// with his own hand on it.
+			return {
+				pid: a.holder,
+				also: handsNear(tl, t, pids)
+					.filter((x) => x.pid !== a.holder && x.poking && x.d < 1)
+					.map((x) => x.pid),
+				why: "let go",
+				t,
+			};
 		}
 		const c = evalBall(tl, t + STEP, bodyFor);
 		const dv = Math.hypot(
@@ -68,26 +98,8 @@ const lastTouch = (
 		if (dv < 0.08 || Math.min(a.z, b.z, c.z) < 1.2 || atBasket(b)) {
 			continue;
 		}
-		let best: { pid: number; d: number } | undefined;
-		const near: { pid: number; d: number }[] = [];
-		for (const pid of pids) {
-			const st = evalPlayer(tl, pid, t);
-			if (!st.shown) {
-				continue;
-			}
-			const d = Math.min(
-				...(["near", "far", "both"] as const).map((which) => {
-					const h = handWorld(st, body, which);
-					return Math.hypot(h.x - b.x, h.y - b.y, h.z - b.z);
-				}),
-				// Off his body: anywhere from his feet to his shoulders.
-				b.z < 6 ? Math.hypot(st.x - b.x, st.y - b.y) + 0.4 : Infinity,
-			);
-			near.push({ pid, d });
-			if (!best || d < best.d) {
-				best = { pid, d };
-			}
-		}
+		const near = handsNear(tl, t, pids);
+		const best = near[0];
 		if (best && best.d < 2.5) {
 			const top = best;
 			return {
