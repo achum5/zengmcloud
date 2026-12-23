@@ -861,6 +861,8 @@ export type ArenaPaint = {
 		seatDark?: string;
 		seatThird?: string;
 		seatUpper?: string;
+		seatFourth?: string;
+		seatFifth?: string;
 		seatShell?: string;
 		benchColor?: string;
 		trimColor?: string;
@@ -3241,6 +3243,8 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 		...(arena.bowl.seatDark ? { seatDark: arena.bowl.seatDark } : {}),
 		...(arena.bowl.seatThird ? { seatThird: arena.bowl.seatThird } : {}),
 		...(arena.bowl.seatUpper ? { seatUpper: arena.bowl.seatUpper } : {}),
+		...(arena.bowl.seatFourth ? { seatFourth: arena.bowl.seatFourth } : {}),
+		...(arena.bowl.seatFifth ? { seatFifth: arena.bowl.seatFifth } : {}),
 		...(arena.bowl.seatShell ? { seatShell: arena.bowl.seatShell } : {}),
 		...(arena.bowl.benchColor ? { benchColor: arena.bowl.benchColor } : {}),
 		trimColor: arena.bowl.trimColor,
@@ -4456,7 +4460,9 @@ export const aimFor = (
 	let sum = 0;
 	let n = 0;
 	for (const st of m.players) {
-		if (st.y < -1.5) {
+		// (Off the floor: at his bench, or, the game over, on his way out past
+		// the end of it - the picture stays with those still out there.)
+		if (st.y < -1.5 || (on < 0.5 && (st.x < -1.5 || st.x > COURT_W + 1.5))) {
 			continue;
 		}
 		minX = Math.min(minX, st.x);

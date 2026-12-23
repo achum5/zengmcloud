@@ -18,7 +18,8 @@ engine (`court3d/sound/`) into a wav, with no page and no 3D.
    ```
 
    One wav a stem: `all`, `crowd`, `floor`, `music`, `voices`, or a slot's own name
-   (`court`, `whistle`...). `SOUND_ERA=organ` for an old barn.
+   (`court`, `whistle`...). `SOUND_ERA=organ` for an old barn,
+   `SOUND_ARENA="Fenway Hall"` for a building's own horn, records and echo.
    `SOUND_ADD=horn@10,fall@20` puts a sound in on top at 10 s.
 
 It says how long the render took (the sound's cost, to compare a change by) and
