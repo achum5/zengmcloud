@@ -296,6 +296,8 @@ export type Settings = {
 	// (How hard a mate is kept to going in behind the help as NBA ones did -
 	// behindHelp.ts; IN_W if unsaid, 0 off.)
 	behindW?: number;
+	// (Mates who go in on a whole NBA way in - cutRuns.ts; 0 off.)
+	cutRuns?: number;
 	// (How hard he is kept to going round the rim as the ball comes as they did -
 	// roundRim.ts; ROUND_W if unsaid, 0 off.)
 	roundW?: number;
