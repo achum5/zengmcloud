@@ -5990,9 +5990,13 @@ export const spliceFloor = (
 			// the hand-back, below).
 			const old = tr.moves;
 			let L = A;
-			for (const m of old) {
+			// (The last such, looked for from the last back: each looked at is
+			// his place worked out.)
+			for (let i = old.length - 1; i >= 0; i--) {
+				const m = old[i]!;
 				if (m.t0 <= A - 200 && throughKnot(tr, m)) {
 					L = m.t0;
+					break;
 				}
 			}
 			// (Not from before the picture's last cut: from his first knot after

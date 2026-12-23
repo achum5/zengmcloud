@@ -8,12 +8,12 @@ import {
 import { cutPaint } from "./cut.ts";
 import { drawBall } from "./arena.ts";
 import { depthOf } from "./camera.ts";
-import { kitsFor, lightness, shade } from "./figure.ts";
+import { lightness, shade } from "./figure.ts";
 import type { HungOne } from "./gpu/hung.ts";
-import { paintHungJersey } from "./hungJersey.ts";
-import { dressKit, type KitArt } from "./kitArt.ts";
+import { paintBlankJersey, paintHungJersey } from "./hungJersey.ts";
 import type { PressSeen, PressTake } from "./pressStage.ts";
 import type { Venue } from "./scene.ts";
+import type { TeamUniform } from "./teamUniform.ts";
 import {
 	byDark,
 	colorsOf,
@@ -426,18 +426,17 @@ export const pressLook = ({
 // its back painted flat (see hungJersey.ts), the color it is made in.
 export type HeldUp = { pic: PicCanvas; plain: string };
 export const pressJerseys = (
-	team: PressTeamLook & { jersey?: string },
-	take: Pick<PressTake, "edition">,
-	art: KitArt | undefined,
+	uniform: TeamUniform,
 	jerseys: { pid: number; lastName: string; number?: string }[],
 ): Map<number, HeldUp> => {
-	const [road, home] = kitsFor(team, team);
-	const kit = take.edition === "home" ? home : road;
-	const plain = dressKit(kit, art).jersey;
+	const blank = paintBlankJersey(uniform);
 	return new Map(
 		jerseys.map((j) => [
 			j.pid,
-			{ pic: paintHungJersey(kit, art, j.lastName, j.number ?? ""), plain },
+			{
+				pic: paintHungJersey(uniform, blank, j.lastName, j.number ?? ""),
+				plain: uniform.kit.jersey,
+			},
 		]),
 	);
 };

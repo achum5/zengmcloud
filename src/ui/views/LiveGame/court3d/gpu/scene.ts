@@ -81,8 +81,8 @@ import {
 	extrasLookOf,
 	floorScreens,
 	tableLookOf,
-	warmupLook,
 } from "../scene.ts";
+import { warmupLook } from "../warmup.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import { CARD_LOOK_MS } from "../resolution.ts";
 import { type Lamps, LIT_FACE } from "../lamps.ts";

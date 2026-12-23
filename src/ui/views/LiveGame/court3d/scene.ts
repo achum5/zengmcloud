@@ -167,7 +167,7 @@ import {
 	type Blend,
 	type PlayerState,
 } from "./evaluate.ts";
-import { lightness, type Look, rgbOf, shade } from "./figure.ts";
+import { type Look, rgbOf, shade } from "./figure.ts";
 import {
 	BENCH_SAT,
 	benchLife,
@@ -193,6 +193,7 @@ import {
 import { type NameTag, nameTag } from "./nameTag.ts";
 import { tipView } from "./tipOff.ts";
 import { namedAt } from "./tagged.ts";
+import { warmupLook } from "./warmup.ts";
 import { chairsFor, type Chairs } from "./benchChairs.ts";
 import { isBreak, isFinal } from "./scoreBug.ts";
 import { officialsAt } from "./officials.ts";
@@ -1134,41 +1135,6 @@ const fxLevel = (
 ): number => {
 	const f = recentFx(tl, t, [kind], ms, rim);
 	return f ? Math.max(0, 1 - (t - f.t) / ms) : 0;
-};
-
-// The bench's warm-up top: a long-sleeved shirt in the warm-up color, the
-// team's logo on the front - or its name, in whichever of its colors stands
-// out on it - and his name and number on the back in that color; not the
-// uniform's own picture. A shooting shirt made as cloth, worn over his
-// uniform and hanging on him as a shirt does (see figure.ts Outfit.over) -
-// painted on him only where there is no cloth to draw it with.
-const warmups = new WeakMap<Look, Look>();
-export const warmupLook = (look: Look, top: string): Look => {
-	if (look.street) {
-		return look;
-	}
-	let out = warmups.get(look);
-	if (!out || out.kit.jersey !== top) {
-		const k = look.kit;
-		const logo = [k.chest ?? k.number, k.jersey, k.trim, "#f4f4f4"].sort(
-			(a, b) =>
-				Math.abs(lightness(b) - lightness(top)) -
-				Math.abs(lightness(a) - lightness(top)),
-		)[0]!;
-		const shirt: Look = {
-			...look,
-			kit: { ...k, jersey: top, trim: top, chest: logo },
-			outfit: {
-				sleeves: "long",
-				plain: true,
-				over: { top: "shooter", topStyle: "printed" },
-			},
-		};
-		delete shirt.kitArt;
-		out = shirt;
-		warmups.set(look, out);
-	}
-	return out;
 };
 
 // A cheap hash to a number in [0, 1), so the same flashes go off every time.
