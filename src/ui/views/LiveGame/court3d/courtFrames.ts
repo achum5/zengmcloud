@@ -1546,6 +1546,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					rate,
 					!pc.paused && !s.replay && (!reel || live),
 					soundCam,
+					game.roster,
 				);
 			// (Just cut to: his feet as his dribble comes down asked for as
 			// the frame about to be worked out has them - see fromCut.)
@@ -1752,13 +1753,23 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				const crew = acted.slice(n);
 				return {
 					moment: { ...staged, players: acted.slice(0, n), ball: NO_BALL },
-					works: { states: crew, flashes: on.flashes, ballLift: 0 },
+					works: { states: crew, flashes: on.flashes },
 					crew,
 					bench: [],
 				};
 			}
 			const alone = (at: number) => ballAlone(tl, at, bodyOfPid);
 			const works = workersAt(staged.t);
+			// (The ball in an official's hands where he has it.)
+			const { ballOff } = works;
+			if (ballOff) {
+				staged.ball = {
+					...staged.ball,
+					x: staged.ball.x + ballOff.x,
+					y: staged.ball.y + ballOff.y,
+					z: staged.ball.z + ballOff.z,
+				};
+			}
 			const atEase = easedAt(tl, staged.t);
 			const eased = atEase || s.actors.any();
 			// (With the game going on, what has just happened to each of them:
@@ -2314,13 +2325,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			scratch,
 			sprites,
 			cam,
-			// (The ball in an official's hands at the height he has it.)
-			moment: working.ballLift
-				? {
-						...moment,
-						ball: { ...moment.ball, z: moment.ball.z + working.ballLift },
-					}
-				: moment,
+			moment,
 			tl,
 			roster: game.roster,
 			bodyFor: bodyOfPid,

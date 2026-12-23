@@ -184,7 +184,7 @@ test("easing onto planned feet, a leg's bones keep their length, and his trunk i
 	});
 	const bad: string[] = [];
 	const trunks: string[] = [];
-	const chests = new Map<number, { t: number; at: V3 }>();
+	const chests = new Map<number, { t: number; at: V3; spun: boolean }>();
 	let eased = 0;
 	let seen = 0;
 	let through = 0;
@@ -227,15 +227,22 @@ test("easing onto planned feet, a leg's bones keep their length, and his trunk i
 			const s = Math.sin(him.yaw);
 			const f0 = chest.f - pelvis.f;
 			const s0 = chest.s - pelvis.s;
-			const over = {
-				f: f0 * c + s0 * s,
-				s: f0 * s - s0 * c,
-				u: chest.u - pelvis.u,
-			};
+			// (Spun round in a spin move, bent over, his chest goes round as fast
+			// as he does: his own way round, then.)
+			const over =
+				him.anim === "spinMove"
+					? { f: f0, s: s0, u: chest.u - pelvis.u }
+					: {
+							f: f0 * c + s0 * s,
+							s: f0 * s - s0 * c,
+							u: chest.u - pelvis.u,
+						};
 			const was = chests.get(p.pid);
 			const thrown =
-				was && t - was.t < 30 ? len(over, was.at) / ((t - was.t) / 1000) : 0;
-			chests.set(p.pid, { t, at: over });
+				was && was.spun === (him.anim === "spinMove") && t - was.t < 30
+					? len(over, was.at) / ((t - was.t) / 1000)
+					: 0;
+			chests.set(p.pid, { t, at: over, spun: him.anim === "spinMove" });
 			if ((off > 0.05 || waist > 60 || thrown > 17) && trunks.length < 5) {
 				trunks.push(
 					`@${t} #${p.pid} ${him.anim} off ${off.toFixed(2)} waist ${waist.toFixed(0)} thrown ${thrown.toFixed(0)}`,

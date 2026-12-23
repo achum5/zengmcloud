@@ -19,8 +19,9 @@ import {
 	holdsOver,
 	PLANT_MOST,
 	plantOver,
+	type StepIn,
 } from "./possession/footsteps.ts";
-import { inchesOf, stepsPerSecond } from "./possession/gait.ts";
+import { inchesOf, stepKindOf, stepsPerSecond } from "./possession/gait.ts";
 import { dribbleBeat } from "./stepper.ts";
 import { wrapAngle } from "./turnCurve.ts";
 
@@ -232,13 +233,8 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 		const own = tl.gaits?.get(pid);
 		const inches = own?.inches ?? inchesOf(undefined);
 		const legs = stepInchesOf(inches);
-		const cadence = (mode: "walk" | "run" | "back" | "slide", v: number) =>
-			stepsPerSecond(
-				mode === "walk" ? "walk" : mode === "back" ? "backpedal" : "run",
-				v,
-				legs,
-				own?.sig,
-			);
+		const cadence: StepIn["cadence"] = (mode, v) =>
+			stepsPerSecond(stepKindOf(mode), v, legs, own?.sig);
 		const rim = {
 			x: withBaskets(switchedAt(tl, s.t0), () => rimX(tr.team)),
 			y: COURT_H / 2,

@@ -1,0 +1,88 @@
+import { readFileSync } from "node:fs";
+import { assert, describe, test } from "vitest";
+import { ARENA_BOWLS, BOWL_MATERIALS, parseBowl } from "./bowlData.ts";
+import {
+	HOUSE_FROM,
+	HOUSE_TO,
+	houseLight,
+	houseShellGlsl,
+	houseTold,
+	lightFor,
+	STANDS_ON_TV,
+} from "./standsLight.ts";
+
+const bowlOf = (key: string) => {
+	const b = readFileSync(`public/img/arena/bowl-${key}.bin`);
+	return parseBowl(
+		b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer,
+	);
+};
+// The light on a seat across the court there, of those so high up.
+const litAt = (key: string, from: number, to: number) => {
+	const bowl = bowlOf(key);
+	const [first, over] = houseLight(bowl, STANDS_ON_TV[key]);
+	const lights: number[] = [];
+	for (let i = 0; i < bowl.seats * 4; i += 4) {
+		const z = bowl.seat[i + 2]! * bowl.unit;
+		if (bowl.seat[i + 1]! < 0 && z >= from && z < to) {
+			const l = (bowl.seatLight[i + 1]! / 255) ** 2 * bowl.brightest;
+			lights.push(l * (z < (HOUSE_FROM + HOUSE_TO) / 2 ? first : over));
+		}
+	}
+	return lights.reduce((a, b) => a + b, 0) / lights.length;
+};
+
+describe("how light the stands are", () => {
+	test("every real building's is measured off its own broadcasts", () => {
+		for (const key of Object.keys(ARENA_BOWLS)) {
+			assert.isDefined(STANDS_ON_TV[key], key);
+		}
+	});
+
+	test("none is turned up or down past what its bake holds up to", () => {
+		for (const key of Object.keys(ARENA_BOWLS)) {
+			for (const k of houseLight(bowlOf(key), STANDS_ON_TV[key])) {
+				assert.isAtLeast(k, 0.12, key);
+				assert.isAtMost(k, 3, key);
+			}
+		}
+	});
+
+	test("San Antonio's and Brooklyn's crowds sit in the dark, Denver's and Phoenix's don't", () => {
+		for (const dark of ["sanantonio", "brooklyn"]) {
+			for (const light of ["denver", "phoenix"]) {
+				assert.isBelow(litAt(dark, 0, 6) * 3, litAt(light, 0, 6));
+				assert.isBelow(litAt(dark, 6, 12) * 3, litAt(light, 6, 12));
+			}
+		}
+	});
+
+	test("one nobody has measured is as it was baked", () => {
+		assert.deepEqual(houseLight(bowlOf("cameron"), undefined), [1, 1]);
+	});
+
+	test("a building baked twice as light comes out the same", () => {
+		const bowl = bowlOf("chicago");
+		const tv = STANDS_ON_TV.chicago;
+		const once = houseLight(bowl, tv);
+		const twice = houseLight({ ...bowl, brightest: bowl.brightest * 2 }, tv);
+		for (const i of [0, 1] as const) {
+			assert.closeTo(twice[i] * 2, once[i], 1e-6);
+		}
+	});
+
+	test("lighter on the picture takes more light", () => {
+		assert.isBelow(lightFor(0.01), lightFor(0.05));
+	});
+
+	test("the rooms and the roof keep their own", () => {
+		const told = houseTold({ brightest: 8, house: [0.5, 0.25] });
+		assert.deepEqual([...told], [8, 4, 2]);
+		const own = /\((.*)\);/
+			.exec(houseShellGlsl(BOWL_MATERIALS).split("OWN")[1]!)![1]!
+			.split(", ");
+		assert.lengthOf(own, BOWL_MATERIALS.length);
+		assert.equal(own[BOWL_MATERIALS.indexOf("suiteWall")], "true");
+		assert.equal(own[BOWL_MATERIALS.indexOf("concrete")], "false");
+	});
+});

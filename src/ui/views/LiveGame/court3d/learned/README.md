@@ -184,11 +184,23 @@ again the moment it happens, and once his man has left him goes in over where
 the plan had him. So does a screener
 off his screen as the ball is driven in. Not the man the ball is going to, one
 with a screen to set or a run to make, or the shooter near his shot. Fitted on
-75 SportVU games.
+SportVU mates who did not set off in at the rim (below).
 `settings.behindW` 0 turns it off. After the shot, `../glass.ts` (jumpers)
 and `../glassClose.ts` (shots let go inside 10 ft) take over. They go by the
 clock of the release while men are on their way in, by the rim's once they turn
 to go (`GLASS_SLIP`): a man runs in the same however long the ball is up there.
+
+**In at the rim, all of it** (`cutRuns.ts`, `IN AT THE RIM, ALL OF IT` in
+`engine.ts`). An NBA mate who goes in off the ball sets off once and goes. So
+does ours: each time he looks, as the ball is driven or his man goes to help,
+he is as likely to set off as NBA mates placed and going as he is, and from
+there he is on the whole way one of 500 of them went, round the man with it
+and never on top of him, up at the rim whatever comes of the ball. And the man
+who sets a ball screen is, from when it is set, on the whole way one of 420 NBA
+screeners placed like him went, roll, pop or slip, for as long as that one held
+it. Everybody else is where the tables above have him. `cutRuns.test.ts` holds
+how often a drive has a mate in behind it: any 8 whole games are +-2 of 100, so
+measure three sets or more. `settings.cutRuns` 0 turns it off.
 
 **Off his screen** (`screenWay.ts`, `OFF HIS SCREEN` in `engine.ts`). From just
 before he is off a ball screen till 2 s after he set it the screener is, every
