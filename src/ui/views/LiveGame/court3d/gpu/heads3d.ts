@@ -860,8 +860,12 @@ void main() {
 		vec3 now = rigFaces(fn, vAx, vAy, vRig.y);
 		float mid = 1.0 - smoothstep(0.75, 1.0, abs(rq.x - uRig[0].x) / max(uRig[0].z, 1.0));
 		if (mid > 0.0 && vRig.x > 0.002 && vRig.x < 0.998 && uRig[16].w > 0.5) {
-			float turn = uRig[2].x * rigJawW(rq, lip);
-			now = mix(now, rigFaces(fn, vec3(1.0, 0.0, 0.0), vec3(0.0, cos(turn), -sin(turn)), turn), mid);
+			vec3 lp;
+			vec3 lx;
+			vec3 ly;
+			float turn;
+			rigFrameOf(rq, lip, 1.0, lp, lx, ly, turn);
+			now = mix(now, rigFaces(fn, lx, ly, turn), mid);
 		}
 		n = normalize(mix(n, normalize(uTurn * now), fine));
 	}

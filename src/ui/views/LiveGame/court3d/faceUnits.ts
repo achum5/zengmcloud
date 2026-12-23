@@ -102,9 +102,22 @@ export type FaceFile = {
 	// (Which of the two kinds of creases each unit folds his skin into: see
 	// units.py LINES.)
 	kind: Uint8Array;
+	// How far each brings his lips together, all of it: his lower lip's edge up
+	// over his upper's (mm; apart, under 0), LIPS_AT so far across him.
+	shuts: Float32Array;
 	// The creases: how deep, each kind (bytes about 128).
 	folds: Uint8Array;
 };
+export const LIPS_AT = [0, 8, 16, 23] as const;
+// (So far up him, on which row of these.)
+const rowAt = (
+	spans: readonly (readonly [number, number, number])[],
+	y: number,
+) =>
+	spans.reduce(
+		(r, [a, b, n]) => r + n * Math.min(1, Math.max(0, (a - y) / (a - b))),
+		0,
+	);
 export const FACE_FILE = { v: 1 };
 export const faceUrl = () => `/img/heads/face.bin?v=${FACE_FILE.v}`;
 
@@ -151,6 +164,24 @@ export const parseFace = (buf: ArrayBuffer): FaceFile => {
 			}
 		}
 	}
+	const most = Float32Array.from(meta.units, (u) => 127 / u.q);
+	const shuts = new Float32Array(FACE_UNITS.length * LIPS_AT.length);
+	const up = rowAt(UNIT_MAP.upper, UNIT_MAN.mouth);
+	const low = UNIT_ROWS[0] + rowAt(UNIT_MAP.lower, UNIT_MAN.mouth);
+	for (let i = 0; i < FACE_UNITS.length; i++) {
+		const is = (row: number, x: number) => {
+			const r = Math.floor(row);
+			const c = Math.round(x / UNIT_MAP.across);
+			const on = (k: number) =>
+				maps[(i * size + k * UNIT_MAP.cols + c) * 4 + 1]!;
+			return on(r) + (on(r + 1) - on(r)) * (row - r);
+		};
+		for (let k = 0; k < LIPS_AT.length; k++) {
+			const x = LIPS_AT[k]!;
+			shuts[i * LIPS_AT.length + k] =
+				((is(low, x) - is(up, x)) * most[i]!) / 127;
+		}
+	}
 	const lines = new Int8Array(buf, from + meta.fine.at, w * h * 2);
 	const folds = new Uint8Array(w * h * 2);
 	for (let k = 0; k < w * h; k++) {
@@ -159,18 +190,20 @@ export const parseFace = (buf: ArrayBuffer): FaceFile => {
 	}
 	return {
 		maps,
-		most: Float32Array.from(meta.units, (u) => 127 / u.q),
+		most,
+		shuts,
 		kind: Uint8Array.from(meta.units, (u) => (u.fold === "a" ? 0 : 1)),
 		folds,
 	};
 };
 
-// (How far each goes and which creases it folds his skin into, known once
-// any of it is in: see faceRig.ts rigNow.)
-let known: Pick<FaceFile, "most" | "kind"> | undefined;
+// (How far each goes, how far it shuts his lips and which creases it folds
+// his skin into, known once any of it is in: see faceRig.ts rigNow.)
+type Known = Pick<FaceFile, "most" | "kind" | "shuts">;
+let known: Known | undefined;
 export const unitsKnown = () => known;
-export const knowUnits = (f: Pick<FaceFile, "most" | "kind"> | undefined) => {
-	known = f && { most: f.most, kind: f.kind };
+export const knowUnits = (f: Known | undefined) => {
+	known = f && { most: f.most, kind: f.kind, shuts: f.shuts };
 };
 // (Fetched as each card first wants it - see gpu/faceGl.ts - and not kept
 // on the page.)

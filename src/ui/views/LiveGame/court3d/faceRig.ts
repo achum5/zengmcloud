@@ -36,6 +36,7 @@ import {
 	FOLD_MAP,
 	JAW,
 	LID,
+	LIPS_AT,
 	LOWER,
 	UNIT_AT,
 	UNIT_MAN,
@@ -105,6 +106,10 @@ export const RIG = {
 	// moving him less than so far (mm).
 	units: 14,
 	least: 0.2,
+	// HIS LIPS MEET, and go no further: his lower one, pushed up on his upper,
+	// flattens under it, over so far down it (mm) - all but so much of it, that
+	// they give; his jaw all the way open so far off it.
+	meet: { give: 0.15, over: 10, open: 30 },
 	// How far apart two points of him are, for the way he faces between them
 	// (units).
 	apart: 3,
@@ -116,7 +121,8 @@ export const RIG = {
 // is made - see rigShape) and what is his face now (see rigNow), together
 // (vec4s: see RIG_GLSL `uRig`).
 const FIRST = 19;
-export const RIG_VEC4 = FIRST + RIG.units;
+const MEET = FIRST + RIG.units;
+export const RIG_VEC4 = MEET + 2;
 const clamp = (v: number, least: number, most: number) =>
 	v < least ? least : v > most ? most : v;
 export const rigShape = (rig: FaceRig | undefined): Float32Array => {
@@ -214,6 +220,7 @@ const LIPS = (
 const SMILES = UNIT_AT.smile;
 const ASIDE = UNIT_AT.aside;
 const taken = new Uint8Array(FACE_UNITS.length);
+const meets = new Float32Array(8);
 // HIS FACE NOW (see faceUnits.ts Face) into the numbers made by rigShape,
 // his own; the way his eyes look (in his head, see RIG_GLSL: none, ahead of
 // him); how much his skin creases (see faceLooks.ts Style).
@@ -250,6 +257,7 @@ export const rigNow = (
 	}
 	// (The most of them first, of what each moves him.)
 	taken.fill(0);
+	meets.fill(-jaw * RIG.meet.open);
 	const own = 1 + RIG.own * rig.mouth.grin;
 	let n = 0;
 	while (n < RIG.units) {
@@ -278,9 +286,19 @@ export const rigNow = (
 		out[at + 1] = f[best * 2 + 1]! * k;
 		out[at + 2] = f[best * 2]! * k;
 		out[at + 3] = (known.kind[best] === 0 ? 1 : -1) / k;
+		// (His lips brought together, or apart: each side of him.)
+		for (let c = 0; c < LIPS_AT.length; c++) {
+			const v =
+				(known.shuts[best * LIPS_AT.length + c]! * k) / known.most[best]!;
+			meets[c] = meets[c]! + f[best * 2 + 1]! * v;
+			meets[4 + c] = meets[4 + c]! + f[best * 2]! * v;
+		}
 		n++;
 	}
 	out[75] = n;
+	for (let c = 0; c < meets.length; c++) {
+		out[MEET * 4 + c] = Math.max(0, meets[c]! - RIG.meet.give);
+	}
 	return out;
 };
 
@@ -398,6 +416,15 @@ vec4 rigOn(vec2 q) {
 	float ey = ax < e.w ? ax * ${g(UNIT_MAN.eyeX)} / e.w : ${g(UNIT_MAN.eyeX)} + (ax - e.w) / s;
 	return vec4(mix(mo, ey, k), y, dx, k);
 }
+// (How far his lower lip would go up over his upper one, so far across him:
+// see RIG.meet.)
+float rigMeet(float x, float left) {
+	vec4 a = mix(uRig[${MEET}], uRig[${MEET + 1}], left);
+	return x < ${g(LIPS_AT[1])} ? mix(a.x, a.y, x * ${(1 / LIPS_AT[1]).toFixed(6)})
+		: x < ${g(LIPS_AT[2])} ? mix(a.y, a.z, (x - ${g(LIPS_AT[1])}) * ${(1 / (LIPS_AT[2] - LIPS_AT[1])).toFixed(6)})
+		: x < ${g(LIPS_AT[3])} ? mix(a.z, a.w, (x - ${g(LIPS_AT[2])}) * ${(1 / (LIPS_AT[3] - LIPS_AT[2])).toFixed(6)})
+		: a.w * (1.0 - smoothstep(${g(LIPS_AT[3])}, ${g(UNIT_MAN.mouthX + 3)}, x));
+}
 // How far his muscles move his skin there (units), and what it folds.
 vec3 rigUnits(vec2 q, float low) {
 	int n = int(uRig[18].w + 0.5);
@@ -426,6 +453,9 @@ vec3 rigUnits(vec2 q, float low) {
 		float f = max(a.w * k * abs(u.w), 0.0);
 		rigFolds += u.w > 0.0 ? vec2(f, 0.0) : vec2(0.0, f);
 	}
+	if (low > 0.5) {
+		d.y -= rigMeet(o.x, left) * (1.0 - smoothstep(0.0, ${g(RIG.meet.over)}, ${g(UNIT_MAN.mouth)} - o.y));
+	}
 	return d * vec3(1.0, -1.0, 1.0) * mix(uRig[18].y, uRig[18].x, o.w);
 }
 float rigLow(vec3 q) {
@@ -443,11 +473,9 @@ vec3 rigged(vec3 q, float side, float much) {
 // Where a point of him is now, and how his skin has gone round it: a step
 // across him and a step down, as they are now (and one out of him: see
 // rigFaces) - for the way he faces there.
-void rigFrame(vec3 q, float much, out vec3 p, out vec3 ax, out vec3 ay, out float turn) {
+void rigFrameOf(vec3 q, float low, float much, out vec3 p, out vec3 ax, out vec3 ay, out float turn) {
 	ax = vec3(1.0, 0.0, 0.0);
 	ay = vec3(0.0, 1.0, 0.0);
-	turn = 0.0;
-	float low = rigLow(q);
 	turn = uRig[2].x > 0.0 ? uRig[2].x * rigJawW(q, low) : 0.0;
 	// (The back of his head, his hair: as they are.)
 	if (turn <= 0.0 && (uRig[18].w < 0.5 || rigFront(q) * much <= 0.0)) {
@@ -460,6 +488,9 @@ void rigFrame(vec3 q, float much, out vec3 p, out vec3 ax, out vec3 ay, out floa
 	ax = (rigged(q + vec3(h, 0.0, 0.0), low, much) - p) / h;
 	ay = (rigged(q + vec3(0.0, h, 0.0), low, much) - p) / h;
 	rigFolds = folds;
+}
+void rigFrame(vec3 q, float much, out vec3 p, out vec3 ax, out vec3 ay, out float turn) {
+	rigFrameOf(q, rigLow(q), much, p, ax, ay, turn);
 }
 // The way he faces now, that faced n at rest.
 vec3 rigFaces(vec3 n, vec3 ax, vec3 ay, float turn) {
@@ -540,7 +571,7 @@ const TEETH = {
 		bow: [27, 42],
 		wide: [8.6, 6.6, 7.6, 7, 6.6, 10],
 		end: [2.3, 1.6, 2.2, 1.2, 0.7, 0.2],
-		long: [10.4, 8.8, 10, 8.2, 7.2, 6.6],
+		long: [11.4, 10.2, 11, 9.6, 8.6, 8],
 	},
 	lower: {
 		back: 6.6,
@@ -552,7 +583,7 @@ const TEETH = {
 } as const;
 export const MOUTH_INSIDE = {
 	tongue: 5,
-	tooth: [216, 207, 187],
+	tooth: [204, 194, 174],
 	gum: [150, 78, 76],
 	dark: [30, 9, 9],
 	lip: [104, 44, 42],
@@ -677,15 +708,15 @@ vec3 rigInside(vec3 p, vec3 gap, vec3 eye, float px, out vec3 n, out float wet) 
 	float bow = rigBow(pl, wl, ${g(LOW.back)}, vec2(${LOW.bow.map(g).join(", ")}), soft, hit, hn);
 	if (bow > 0.0) {
 		vec4 t = toothLow(abs(hit.x));
-		float end = t.y + 0.9 * t.x * t.x * t.x * t.x;
+		float end = t.y + 0.5 * t.x * t.x * t.x * t.x;
 		float is = bow * smoothstep(end - soft, end + soft, hit.y);
 		if (is > 0.0) {
 			float gum = smoothstep(-0.4, 0.4, hit.y - end - t.z + 1.4 * t.x * t.x);
-			float seam = smoothstep(0.75, 1.0, abs(t.x)) * min(0.35 / soft, 1.0);
-			vec3 k = mix(${u3(MOUTH_INSIDE.tooth)} * (0.9 - 0.45 * seam), ${u3(MOUTH_INSIDE.gum)} * 0.8, gum);
+			float seam = smoothstep(0.8, 1.0, abs(t.x)) * min(0.35 / soft, 1.0);
+			vec3 k = mix(${u3(MOUTH_INSIDE.tooth)} * (0.86 - 0.24 * seam), ${u3(MOUTH_INSIDE.gum)} * 0.8, gum);
 			k *= mix(0.45, 0.88, smoothstep(0.0, 3.0, dl)) * mix(1.0, 0.5, smoothstep(0.35, 0.95, 1.0 - hit.z));
 			c = mix(c, k, is);
-			n = mix(n, normalize(hn + vec3(sign(hit.x) * t.x * 0.3, 0.0, 0.0)), is);
+			n = mix(n, normalize(hn + vec3(sign(hit.x) * t.x * 0.2, 0.0, 0.0)), is);
 			n = vec3(n.x, n.y * cos(a) + n.z * sin(a), n.z * cos(a) - n.y * sin(a));
 			wet = mix(wet, 0.45, is);
 		}
@@ -694,16 +725,16 @@ vec3 rigInside(vec3 p, vec3 gap, vec3 eye, float px, out vec3 n, out float wet) 
 	bow = rigBow(at, way, ${g(UP.back)}, vec2(${UP.bow.map(g).join(", ")}), soft, hit, hn);
 	if (bow > 0.0) {
 		vec4 t = toothUp(abs(hit.x));
-		float end = t.y - 0.9 * t.x * t.x * t.x * t.x;
+		float end = t.y - 0.6 * t.x * t.x * t.x * t.x;
 		float is = bow - bow * smoothstep(end - soft, end + soft, hit.y);
 		if (is > 0.0) {
 			float gum = smoothstep(-0.4, 0.4, end - t.z + 1.4 * t.x * t.x - hit.y);
-			float seam = smoothstep(0.78, 1.0, abs(t.x)) * min(0.35 / soft, 1.0);
-			vec3 k = mix(${u3(MOUTH_INSIDE.tooth)} * (1.0 - 0.42 * seam), ${u3(MOUTH_INSIDE.gum)}, gum);
+			float seam = smoothstep(0.82, 1.0, abs(t.x)) * min(0.35 / soft, 1.0);
+			vec3 k = mix(${u3(MOUTH_INSIDE.tooth)} * (1.0 - 0.2 * seam), ${u3(MOUTH_INSIDE.gum)}, gum);
 			// (Under his lip in its shade; back round the side of him.)
 			k *= mix(0.5, 1.0, smoothstep(0.0, 3.2, du)) * mix(1.0, 0.45, smoothstep(0.3, 0.95, 1.0 - hit.z));
 			c = mix(c, k, is);
-			n = mix(n, normalize(hn + vec3(sign(hit.x) * t.x * 0.35, 0.0, 0.0)), is);
+			n = mix(n, normalize(hn + vec3(sign(hit.x) * t.x * 0.22, 0.0, 0.0)), is);
 			wet = mix(wet, 0.6, is);
 		}
 	}

@@ -1,6 +1,7 @@
 import {
 	type Face,
 	FACE_LEN,
+	FACE_UNITS,
 	type FaceUnit,
 	JAW,
 	LID,
@@ -11,14 +12,16 @@ import {
 import { hash01 } from "./stepper.ts";
 
 // WHAT A FACE DOES FOR WHAT A MAN FEELS (see faceUnits.ts for what it can
-// do): each look so much of each muscle, as faces on film have them - NBA
-// players read frame by frame at the same moments (two title games won and
-// lost, a Cup final, a draft night: tools in the project's files) - and as
-// those who study it have them (Ekman's FACS). A real smile is his cheeks and
-// his lower lids as much as his mouth; a man in tears of joy smiles with his
-// brows down and together; one beaten pushes his chin up under his lip to
-// keep it still; one fighting for a rebound bares his teeth or bites his
-// lips shut, as he does.
+// do): each look so much of each muscle, MEASURED ON REAL MEN - 2,064 of NBA
+// players' faces on film (two title games won and lost, a Cup final, a draft
+// night), 478 points of each in mm from the same man's face at rest, ours
+// read the same way, and so much of each muscle found that ours go where
+// theirs do (tools in the project's files: threads/face-emotion). What that
+// says: a smile goes out as much as up - half of what lifts the corners of
+// his mouth, all of what draws them wide - his eyes hardly close in it (under
+// a mm), his brows stay; a shout is his jaw and his lower lip, his brows
+// still. What film doesn't have (tears, pain) is made of the same, no
+// further than theirs ever went (see MOST).
 //
 // Nobody holds a look. What he feels is a few of them, one after another,
 // each running into the next in his own time (see feelInto) - a breath blown
@@ -32,292 +35,293 @@ const looks = <T extends Record<string, Look>>(t: T) => t;
 export const LOOKS = looks({
 	// ---- good
 	// Pleased, his mouth shut; and with his teeth.
-	pleased: { smile: 0.42, cheek: 0.24, squint: 0.16, dimple: 0.16, press: 0.1 },
+	pleased: { smile: 0.38, stretch: 0.42, cheek: 0.24, squint: 0.34 },
 	grin: {
-		smile: 0.78,
-		cheek: 0.5,
-		squint: 0.36,
-		upper: 0.42,
-		lower: 0.34,
-		jaw: 0.03,
-	},
-	// All of it (on film, a title won, his name called: smile .9, teeth both
-	// ways).
-	beam: {
-		smile: 0.95,
-		cheek: 0.78,
+		smile: 0.52,
+		stretch: 0.74,
+		upper: 0.8,
+		lower: 0.26,
+		cheek: 0.34,
 		squint: 0.5,
-		upper: 0.6,
-		lower: 0.55,
-		browOut: 0.12,
-		jaw: 0.09,
+		jaw: 0.08,
+	},
+	// All of it (on film, a title won, his name called).
+	beam: {
+		smile: 0.62,
+		stretch: 0.86,
+		upper: 1,
+		lower: 0.26,
+		cheek: 0.46,
+		squint: 0.66,
+		jaw: 0.15,
 	},
 	laugh: {
-		smile: 0.88,
-		cheek: 0.85,
-		squint: 0.56,
-		upper: 0.58,
-		lower: 0.3,
-		sneer: 0.14,
-		browIn: 0.14,
-		jaw: 0.34,
-		lid: 0.24,
+		smile: 0.62,
+		stretch: 0.74,
+		upper: 0.62,
+		lower: 0.2,
+		cheek: 0.46,
+		squint: 0.62,
+		browIn: 0.08,
+		jaw: 0.38,
+		lid: 0.06,
 	},
 	smirk: {
-		smile: [0.55, 0.08],
-		dimple: [0.42, 0.1],
-		cheek: [0.28, 0.05],
-		squint: 0.2,
+		smile: [0.44, 0.08],
+		stretch: [0.4, 0.1],
+		cheek: [0.24, 0.05],
+		squint: 0.24,
 		browOut: [0.22, 0],
 	},
 	proud: {
-		shrugLow: 0.3,
-		smile: 0.24,
-		press: 0.22,
-		squint: 0.22,
+		shrugLow: 0.32,
+		smile: 0.2,
+		stretch: 0.26,
+		squint: 0.26,
 		cheek: 0.12,
-		browIn: 0.1,
-		lid: 0.08,
+		browIn: 0.08,
 	},
 	// For joy, out loud (the horn gone).
 	joyShout: {
-		smile: 0.72,
-		cheek: 0.8,
-		squint: 0.55,
-		upper: 0.6,
-		lower: 0.45,
-		stretch: 0.2,
-		browIn: 0.25,
-		browOut: 0.2,
-		jaw: 0.66,
-		lid: 0.12,
+		smile: 0.46,
+		stretch: 0.74,
+		upper: 0.22,
+		lower: 0.2,
+		cheek: 0.4,
+		squint: 0.6,
+		browIn: 0.26,
+		browOut: 0.28,
+		jaw: 0.5,
 	},
 	// Tears of it.
 	happyTears: {
-		smile: 0.62,
-		cheek: 0.62,
-		squint: 0.6,
-		browIn: 0.42,
-		browDown: 0.42,
-		upper: 0.28,
-		lower: 0.36,
-		shrugLow: 0.2,
-		lid: 0.34,
+		smile: 0.44,
+		stretch: 0.62,
+		upper: 0.3,
+		cheek: 0.4,
+		squint: 0.62,
+		browIn: 0.46,
+		browDown: 0.2,
+		shrugLow: 0.24,
+		lid: 0.22,
 	},
-	awe: { browIn: 0.55, browOut: 0.6, jaw: 0.2, lid: -0.16, funnel: 0.1 },
+	awe: { browIn: 0.55, browOut: 0.55, jaw: 0.16, stretch: 0.1, lid: -0.1 },
 	// ---- worked up
 	// At all of it: a dunk, a stop, the bench up.
 	roar: {
-		browDown: 0.75,
+		browDown: 0.3,
 		squint: 0.6,
-		cheek: 0.55,
-		sneer: 0.6,
-		upper: 0.82,
-		lower: 0.66,
-		stretch: 0.62,
-		smile: 0.2,
-		jaw: 0.7,
-		thrust: 0.2,
+		cheek: 0.36,
+		sneer: 0.2,
+		upper: 0.36,
+		lower: 0.6,
+		stretch: 0.3,
+		jaw: 0.4,
 	},
 	// (Fighting for a place, a ball - each man his own way of it: see Style
 	// effort.)
 	strainTeeth: {
-		browDown: 0.55,
-		squint: 0.6,
-		cheek: 0.42,
-		sneer: 0.34,
-		upper: 0.36,
-		lower: 0.55,
-		stretch: 0.45,
-		jaw: 0.02,
+		browDown: 0.3,
+		squint: 0.5,
+		cheek: 0.4,
+		sneer: 0.12,
+		upper: 0.5,
+		lower: 0.36,
+		stretch: 0.85,
+		smile: 0.14,
+		jaw: 0.05,
 	},
 	strainShut: {
-		browDown: 0.55,
-		squint: 0.55,
-		cheek: 0.3,
-		press: 0.65,
-		rollLow: 0.55,
-		rollUp: 0.3,
-		dimple: 0.3,
-		sneer: 0.14,
+		browDown: 0.32,
+		squint: 0.5,
+		cheek: 0.36,
+		press: 0.2,
+		rollLow: 0.6,
+		dimple: 0.24,
+		stretch: 0.2,
 	},
 	strainOpen: {
-		browDown: 0.45,
-		squint: 0.52,
-		cheek: 0.36,
-		sneer: 0.3,
-		upper: 0.32,
+		browDown: 0.26,
+		squint: 0.42,
+		cheek: 0.28,
+		upper: 0.26,
 		lower: 0.3,
-		funnel: 0.16,
-		jaw: 0.15,
+		stretch: 0.36,
+		jaw: 0.12,
 	},
 	strainLip: {
-		browDown: 0.5,
-		squint: 0.5,
+		browDown: 0.28,
+		squint: 0.42,
 		cheek: 0.24,
-		rollLow: 0.85,
-		upper: 0.42,
-		sneer: 0.2,
-		jaw: 0.02,
+		rollLow: 0.8,
+		upper: 0.2,
+		stretch: 0.3,
 	},
-	focus: { squint: 0.3, browDown: 0.2, press: 0.08 },
-	focusOpen: { squint: 0.26, browDown: 0.16, jaw: 0.05, funnel: 0.08 },
-	stare: { browDown: 0.5, squint: 0.48, press: 0.3, sneer: 0.1, lid: 0.1 },
+	focus: { squint: 0.3, browDown: 0.18, press: 0.06 },
+	focusOpen: { squint: 0.26, browDown: 0.14, jaw: 0.05, funnel: 0.05 },
+	stare: { browDown: 0.36, squint: 0.44, press: 0.16, rollLow: 0.16 },
 	// ---- not so good
 	nerves: {
 		browIn: 0.34,
-		browDown: 0.1,
-		press: 0.42,
-		rollLow: 0.4,
-		rollUp: 0.22,
-		dimple: 0.16,
+		browDown: 0.08,
+		rollLow: 0.44,
+		press: 0.16,
+		stretch: 0.16,
+		dimple: 0.12,
 	},
-	lipsIn: { rollLow: 0.85, rollUp: 0.6, press: 0.4, browIn: 0.16 },
+	lipsIn: { rollLow: 0.85, rollUp: 0.4, press: 0.16, cheek: 0.2, browIn: 0.12 },
 	// His lips shut on it, his chin up.
 	held: {
-		press: 0.5,
-		shrugLow: 0.42,
-		frown: 0.28,
-		browDown: 0.24,
-		squint: 0.14,
-		dimple: 0.16,
+		shrugLow: 0.46,
+		rollLow: 0.3,
+		shrugUp: 0.14,
+		press: 0.16,
+		frown: 0.2,
+		browDown: 0.16,
+		squint: 0.16,
 	},
 	seethe: {
-		browDown: 0.72,
-		squint: 0.4,
-		press: 0.6,
-		sneer: 0.24,
-		rollLow: 0.24,
-		dimple: 0.2,
-		lid: 0.04,
+		browDown: 0.5,
+		squint: 0.42,
+		press: 0.26,
+		rollLow: 0.34,
+		sneer: 0.12,
+		dimple: 0.12,
 	},
 	// Teeth on it: at himself, a chance gone.
 	grimace: {
-		browDown: 0.6,
-		squint: 0.6,
-		cheek: 0.42,
-		sneer: 0.36,
-		stretch: 0.62,
-		lower: 0.55,
-		upper: 0.2,
-		browIn: 0.14,
+		browDown: 0.36,
+		squint: 0.56,
+		cheek: 0.4,
+		sneer: 0.16,
+		stretch: 0.92,
+		lower: 0.5,
+		upper: 0.3,
+		browIn: 0.1,
 	},
 	disgust: {
-		sneer: [0.8, 0.4],
-		upper: [0.6, 0.24],
-		browDown: 0.46,
+		sneer: [0.5, 0.26],
+		upper: [0.44, 0.18],
+		browDown: 0.32,
 		squint: 0.3,
-		shrugLow: 0.24,
-		frown: 0.2,
-		lid: 0.12,
+		shrugLow: 0.22,
+		frown: 0.14,
 	},
 	tsk: {
-		dimple: [0.62, 0.18],
-		stretch: [0.36, 0],
+		dimple: [0.46, 0.14],
+		stretch: [0.36, 0.06],
 		squint: [0.4, 0.2],
-		browDown: 0.28,
-		lower: [0.2, 0],
-		lid: 0.12,
+		browDown: 0.2,
+		lid: 0.08,
 	},
 	// What? Me?
 	disbelief: {
 		browIn: 0.72,
-		browOut: 0.75,
-		lid: -0.14,
-		jaw: 0.14,
-		funnel: 0.14,
-		frown: 0.12,
+		browOut: 0.7,
+		lid: -0.1,
+		jaw: 0.12,
+		stretch: 0.2,
+		funnel: 0.08,
 	},
 	plead: {
 		browIn: 0.8,
 		browOut: 0.3,
-		browDown: 0.2,
-		upper: 0.2,
-		stretch: 0.14,
+		browDown: 0.1,
+		upper: 0.16,
+		stretch: 0.26,
 		jaw: 0.08,
 	},
 	argue: {
-		browDown: 0.6,
-		sneer: 0.3,
-		upper: 0.32,
-		lower: 0.4,
-		squint: 0.28,
-		stretch: 0.16,
+		browDown: 0.4,
+		sneer: 0.14,
+		upper: 0.26,
+		lower: 0.36,
+		squint: 0.3,
+		stretch: 0.3,
 	},
 	// Never mind: his mouth down at its ends, his chin up, his brows up.
 	shrug: {
-		shrugLow: 0.75,
-		shrugUp: 0.35,
-		frown: 0.45,
+		shrugLow: 0.66,
+		shrugUp: 0.2,
+		frown: 0.32,
 		browIn: 0.4,
 		browOut: 0.36,
 	},
 	// Blowing it out.
-	blow: { puff: 0.55, funnel: 0.14, pucker: 0.4, browIn: 0.3, lid: 0.16 },
+	blow: { puff: 0.3, funnel: 0.3, pucker: 0.42, browIn: 0.22, lid: 0.1 },
 	// ---- beaten
-	spent: { browIn: 0.24, lid: 0.26, jaw: 0.08, frown: 0.12, funnel: 0.06 },
+	spent: { browIn: 0.24, lid: 0.18, jaw: 0.07, frown: 0.1, stretch: 0.08 },
 	low: {
-		browIn: 0.62,
-		browDown: 0.16,
-		frown: 0.42,
-		shrugLow: 0.26,
-		lid: 0.22,
-		press: 0.1,
+		browIn: 0.6,
+		browDown: 0.1,
+		frown: 0.3,
+		shrugLow: 0.28,
+		lid: 0.16,
+		press: 0.08,
 	},
 	// Tears he won't have; and the ones he can't help.
 	choked: {
-		browIn: 0.74,
-		browDown: 0.3,
-		shrugLow: 0.72,
-		press: 0.42,
-		frown: 0.42,
-		squint: 0.3,
-		rollLow: 0.2,
-		lid: 0.14,
+		browIn: 0.8,
+		browDown: 0.2,
+		shrugLow: 0.6,
+		rollLow: 0.3,
+		shrugUp: 0.2,
+		press: 0.16,
+		frown: 0.28,
+		squint: 0.34,
+		lid: 0.1,
 	},
 	grief: {
-		browIn: 0.72,
-		browDown: 0.52,
+		browIn: 0.8,
+		browDown: 0.3,
 		squint: 0.66,
-		cheek: 0.5,
-		frown: 0.5,
-		stretch: 0.42,
-		shrugLow: 0.46,
-		upper: 0.24,
-		lower: 0.32,
-		jaw: 0.06,
-		lid: 0.42,
+		cheek: 0.36,
+		frown: 0.3,
+		stretch: 0.6,
+		shrugLow: 0.4,
+		lower: 0.24,
+		upper: 0.16,
+		jaw: 0.05,
+		lid: 0.34,
 	},
 	// ---- hurt
 	pain: {
-		browDown: 0.82,
-		browIn: 0.34,
+		browDown: 0.52,
+		browIn: 0.24,
 		squint: 0.95,
-		cheek: 0.85,
-		sneer: 0.55,
-		upper: 0.5,
-		stretch: 0.55,
-		lower: 0.42,
-		jaw: 0.1,
-		lid: 0.62,
+		cheek: 0.6,
+		sneer: 0.26,
+		upper: 0.44,
+		stretch: 0.9,
+		lower: 0.2,
+		jaw: 0.03,
+		lid: 0.82,
 	},
 	wince: {
-		browDown: 0.62,
+		browDown: 0.42,
 		squint: 0.8,
-		cheek: 0.6,
-		sneer: 0.36,
-		stretch: 0.42,
-		lower: 0.3,
-		lid: 0.55,
+		cheek: 0.44,
+		sneer: 0.16,
+		stretch: 0.66,
+		upper: 0.2,
+		lower: 0.26,
+		lid: 0.42,
 	},
-	startled: { browIn: 0.6, browOut: 0.7, lid: -0.2, jaw: 0.2, stretch: 0.3 },
+	startled: {
+		browIn: 0.6,
+		browOut: 0.65,
+		lid: -0.14,
+		jaw: 0.16,
+		stretch: 0.36,
+	},
 	// His eyes shut on it, held close.
 	heldClose: {
-		smile: 0.34,
-		cheek: 0.34,
-		squint: 0.3,
+		smile: 0.28,
+		stretch: 0.3,
+		cheek: 0.26,
+		squint: 0.36,
 		browIn: 0.42,
-		press: 0.16,
+		press: 0.08,
 		lid: 0.94,
 	},
 });
@@ -387,17 +391,17 @@ export const styleOf = (pid: number): Style => {
 		both("squint", 0.1 * h(6));
 		// (Awake, a man's upper lids lie a little over his irises: wide open
 		// all round, he stares.)
-		rest[LID] = 0.05 + 0.13 * h(7);
+		rest[LID] = 0.12 + 0.15 * h(7);
 		rest[JAW] = h(8) < 0.2 ? 0.02 : 0;
 		s = {
 			side: h(9) < 0.5 ? 1 : -1,
 			lop: 0.05 + 0.25 * h(10) * h(10),
-			teeth: 0.45 + 0.75 * h(11),
+			teeth: 0.6 + 0.5 * h(11),
 			eyes: 0.7 + 0.5 * h(12),
 			effort: EFFORTS[Math.floor(h(13) * EFFORTS.length)]!,
 			cock: h(14) < 0.3 ? 0.25 + 0.4 * h(15) : 0,
 			rest,
-			creased: 0.55 + 0.7 * h(16),
+			creased: 0.22 + 0.45 * h(16),
 			turns: 1900 + 1900 * h(17),
 		};
 		styles.set(pid, s);
@@ -789,12 +793,48 @@ const times = (f: Face, u: FaceUnit, k: number) => {
 	f[UNIT_AT[u]] = f[UNIT_AT[u]]! * k;
 	f[UNIT_AT[u] + 1] = f[UNIT_AT[u] + 1]! * k;
 };
+// HOW FAR A FACE GOES, at the most, whatever is on it at once: what 97 of a
+// hundred of the players' faces on film stay inside, each man from his own
+// rest, his brows as far as theirs went (see looks above).
+const MOST: Record<FaceUnit, number> = {
+	browIn: 0.85,
+	browOut: 0.93,
+	browDown: 0.55,
+	squint: 0.8,
+	cheek: 0.8,
+	sneer: 0.6,
+	smile: 0.72,
+	frown: 0.9,
+	dimple: 0.62,
+	stretch: 1.05,
+	upper: 1.1,
+	lower: 0.94,
+	press: 0.79,
+	puff: 0.7,
+	funnel: 0.56,
+	pucker: 1,
+	rollUp: 0.9,
+	rollLow: 1,
+	shrugUp: 0.62,
+	shrugLow: 1,
+	thrust: 1,
+	aside: 1,
+};
+const MOST_JAW = 0.58;
+// (Up to it more and more slowly, from four fifths of it.)
+const upTo = (v: number, most: number) => {
+	const from = 0.8 * most;
+	return v <= from
+		? v
+		: most - (most - from) * Math.exp((from - v) / (most - from));
+};
+const MOSTS = FACE_UNITS.map((u) => MOST[u]);
 // A MOUTH DOES ONE THING AT A TIME, whatever is asked of it: open, it is not
 // pressed shut, nor blown up; smiling, its corners are not down. And what
 // goes with what: his cheeks up in a big smile, his lids with his cheeks and
 // his brow.
 export const settle = (f: Face): Face => {
-	const jaw = Math.max(0, Math.min(1, f[JAW]!));
+	const jaw = upTo(Math.max(0, f[JAW]!), MOST_JAW);
 	f[JAW] = jaw;
 	const shut = 1 - smooth(jaw / 0.22);
 	times(f, "press", shut);
@@ -818,13 +858,14 @@ export const settle = (f: Face): Face => {
 		f[c] = Math.max(f[c]!, 0.5 * f[UNIT_AT.smile + s]! ** 2);
 	}
 	for (let i = 0; i < JAW; i++) {
-		f[i] = Math.max(i >= UNIT_AT.aside ? -1 : 0, Math.min(1.1, f[i]!));
+		const most = MOSTS[i >> 1]!;
+		f[i] = upTo(Math.max(i >= UNIT_AT.aside ? -most : 0, f[i]!), most);
 	}
 	const cheek = at2(f, "cheek");
 	const squint = at2(f, "squint");
 	const down = at2(f, "browDown");
-	f[LOWER] = Math.max(f[LOWER]!, Math.min(1, 0.5 * squint + 0.3 * cheek));
-	f[LID] = f[LID]! + 0.07 * cheek + 0.1 * squint + 0.05 * down;
+	f[LOWER] = Math.max(f[LOWER]!, Math.min(1, 0.3 * squint + 0.15 * cheek));
+	f[LID] = f[LID]! + 0.04 * cheek + 0.05 * squint + 0.05 * down;
 	return f;
 };
 
