@@ -4613,7 +4613,7 @@ INDIANA = {
     "CATWALK_MAT": "boxFront",
     "SPEAKERS": False,
     # The brick over the right end's rows, lit from up under its trusses.
-    "WASHES": [((170.0, y, 98.0), (199.4, y, 43.0), (34.0, 3.0), 9000.0) for y in (-14.0, 64.0)],
+    "WASHES": [((170.0, y, 98.0), (199.4, y, 43.0), (34.0, 3.0), 30000.0) for y in (-14.0, 64.0)],
     # Titles along the far side, the retired numbers along the near one.
     "BANNERS_BACK": 93.1,
     "BANNERS_Z": 108.4,
