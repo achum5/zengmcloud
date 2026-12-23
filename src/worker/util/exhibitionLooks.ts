@@ -1,7 +1,15 @@
 import { applyRealTeamInfo } from "../../common/applyRealTeamInfo.ts";
 import { realBallOf, type RealBall } from "../../common/realBall.ts";
-import { realGearOf } from "../../common/realGear.ts";
-import { realShoesOf } from "../../common/realShoes.ts";
+import {
+	gearMarksFor,
+	realGearFor,
+	realGearOf,
+} from "../../common/realGear.ts";
+import {
+	commonShoeFor,
+	realShoeFor,
+	realShoesOf,
+} from "../../common/realShoes.ts";
 import {
 	localBroadcasts,
 	scoreBugForGame,
@@ -77,13 +85,21 @@ export const dressRealTeams = async (
 		for (const p of t.players) {
 			applyRealPlayerPhotos(realPlayerPhotos, p);
 			p.face ??= generateFace({ age: season - p.born.year, pid: p.pid });
+			// (All he wears is on him: there is no league to keep what everybody
+			// wore that season.)
 			const realShoes = shoes && realShoesOf(shoes, p.srID);
-			if (realShoes) {
-				p.realShoes = realShoes;
+			const shoe =
+				realShoeFor(realShoes, season) ??
+				(shoes && commonShoeFor(shoes, p.pid, season));
+			if (shoe !== undefined) {
+				p.realShoes = { [season]: shoe };
 			}
-			const realGear = gear && realGearOf(gear, p.srID);
-			if (realGear) {
-				p.realGear = realGear;
+			const own = gear && realGearFor(realGearOf(gear, p.srID), season);
+			const marks = gearMarksFor(gear?.marks, season);
+			if (own || marks !== undefined) {
+				p.realGear = {
+					[season]: { ...(marks === undefined ? {} : { marks }), ...own },
+				};
 			}
 		}
 	}

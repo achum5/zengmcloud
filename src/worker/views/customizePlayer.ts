@@ -26,8 +26,8 @@ import { defineView } from "../util/defineView.ts";
 import { last, orderBy } from "../../common/utils.ts";
 import { upgradeFace } from "../util/face.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { realGearFor } from "../../common/realGear.ts";
-import { realShoeFor } from "../../common/realShoes.ts";
+import { leagueGearFor } from "../util/realGear.ts";
+import { leagueShoeFor } from "../util/realShoes.ts";
 import { realLooksThen } from "../util/realLooksThen.ts";
 import {
 	cleanPlayerGear,
@@ -358,8 +358,8 @@ export default defineView({
 				const jerseySkins =
 					(row && realLooksThen(await rowsOf(row.tid), season)?.jerseySkins) ??
 					t?.jerseySkins;
-				const realShoe = realShoeFor(p.realShoes, season);
-				const realGear = realGearFor(p.realGear, season);
+				const realShoe = leagueShoeFor(p, season, row?.tid);
+				const realGear = leagueGearFor(p, season, row?.tid);
 				gearSeasons[season] = {
 					...(then
 						? {
@@ -427,9 +427,9 @@ export default defineView({
 				hasCurrentContract,
 				// The real shoes Real Team Info has him in this season, and those
 				// it lists to pick from (see common/realShoes.ts).
-				realShoe: realShoeFor(p.realShoes, g.get("season")),
+				realShoe: leagueShoeFor(p, g.get("season")),
 				// And what the real man wore this season (common/realGear.ts).
-				realGear: realGearFor(p.realGear, g.get("season")),
+				realGear: leagueGearFor(p, g.get("season")),
 				realShoeList: Object.hasOwn(g, "realShoeList")
 					? g.get("realShoeList")
 					: {},

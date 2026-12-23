@@ -127,6 +127,7 @@ import {
 } from "./wall.ts";
 import type { BugRefs } from "./ScoreBug.tsx";
 import { usePacing } from "./pacing.ts";
+import "./shoeArtPage.ts";
 import { shotSpots } from "./shotSpots.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import { seriesLine } from "../gamecast/seriesLine.ts";

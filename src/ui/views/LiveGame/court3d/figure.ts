@@ -44,6 +44,8 @@ import {
 	type ShoeCut,
 } from "./gearEra.ts";
 import { leftyOf } from "./lefty.ts";
+import { readShoe } from "../../../../common/realShoes.ts";
+import { gearMarksOf } from "./gearMarks.ts";
 import { shoeArtOf, type ShoeArt } from "./shoeArt.ts";
 import { KNIT_FROM } from "./shoeLook.ts";
 import { SHORTS_HEM, shortsHemOf } from "./shortsEra.ts";
@@ -134,6 +136,9 @@ export type Gear = {
 	ankle?: { legs: "R" | "L" | "RL"; color: string };
 	mask?: MaskKind;
 	goggles?: true;
+	// The makers' and the league's marks on all of it, once they are in (see
+	// gearMarks.ts).
+	marks?: ShoeArt;
 };
 
 // Not a uniform: what the people on the floor who don't play wear (see
@@ -2025,7 +2030,19 @@ export const gearFor = (
 	const shoe = shoePick(picks, road);
 	// (His shooting hand: picked for him, the real man's, or by chance.)
 	const lefty = leftyOf(pid, picks?.hand ?? real?.hand);
-	const [auto, own] = autoGear(pid, kit, season, hurt, age, lefty);
+	// (The shoes he has on, if they are real ones: cut as those are, whatever
+	// he would have worn - unless that is picked for him too.)
+	const on = shoe ? shoe.art : realShoe;
+	const made = on === undefined ? undefined : readShoe(on);
+	const [auto, own] = autoGear(
+		pid,
+		kit,
+		season,
+		hurt,
+		age,
+		lefty,
+		picks?.cut ? undefined : made?.cut,
+	);
 	const his = real
 		? pickedGear(
 				auto,
@@ -2042,11 +2059,23 @@ export const gearFor = (
 	const gear = picks
 		? pickedGear(his, pid, kit, colors, picks, shoe, own, lefty, season)
 		: his;
+	if (made?.cut && !picks?.cut) {
+		gear.cut = made.cut;
+	}
 	if (!shoe && realShoe !== undefined) {
 		const art = shoeArtOf(realShoe);
 		if (art) {
 			gear.shoeArt = art;
 		}
+		if (made?.colors) {
+			gear.shoe = made.colors.color;
+			gear.sole = made.colors.sole;
+			gear.accent = made.colors.stripe;
+		}
+	}
+	const marks = gearMarksOf(real?.marks);
+	if (marks) {
+		gear.marks = marks;
 	}
 	return gear;
 };
@@ -2148,6 +2177,8 @@ const autoGear = (
 	age: number | undefined,
 	// A left-hander (see lefty.ts leftyOf).
 	lefty: boolean,
+	// The cut his shoes are made in, if they are real ones.
+	made?: ShoeCut,
 ): [Gear, () => string] => {
 	const s =
 		season === undefined || !Number.isFinite(season)
@@ -2249,7 +2280,7 @@ const autoGear = (
 		);
 	}
 	// The cut of his shoes that season: the canvas ones the whole team's.
-	const cut = shoeCutFor(gearHabit(pid, "cut", s), s);
+	const cut = made ?? shoeCutFor(gearHabit(pid, "cut", s), s);
 	if (cut !== "mid") {
 		gear.cut = cut;
 	}

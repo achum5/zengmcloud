@@ -1,6 +1,15 @@
 import fastDeepEqual from "fast-deep-equal";
 import { idb } from "../db/index.ts";
-import { realGearOf, type RealGear } from "../../common/realGear.ts";
+import {
+	gearMarksFor,
+	realGearFor,
+	realGearOf,
+	type RealGear,
+} from "../../common/realGear.ts";
+import type { PlayerGear } from "../../common/playerGear.ts";
+import type { GameAttributesLeague, Player } from "../../common/types.ts";
+import { isSchoolTid } from "../../common/college.ts";
+import g from "./g.ts";
 
 // THE REAL GEAR REAL TEAM INFO LISTS (see common/realGear.ts), put on in a
 // real players league: on each player it names, what he wore season by
@@ -10,11 +19,19 @@ import { realGearOf, type RealGear } from "../../common/realGear.ts";
 // True: anything changed.
 export const applyRealGear = async (
 	gear: RealGear | undefined,
+	save: (
+		attributes: Pick<GameAttributesLeague, "realGearMarks">,
+	) => Promise<unknown>,
 ): Promise<boolean> => {
 	if (gear === undefined) {
 		return false;
 	}
 	let changed = false;
+	const marks = gear.marks ?? {};
+	if (!fastDeepEqual(leagueMarks(), marks)) {
+		await save({ realGearMarks: marks });
+		changed = true;
+	}
 	for (const p of await idb.cache.players.getAll()) {
 		const realGear = realGearOf(gear, p.srID);
 		if (fastDeepEqual(realGear, p.realGear)) {
@@ -29,4 +46,23 @@ export const applyRealGear = async (
 		changed = true;
 	}
 	return changed;
+};
+
+const leagueMarks = (): Record<string, string> =>
+	Object.hasOwn(g, "realGearMarks") ? g.get("realGearMarks") : {};
+
+// What the real man wore in a season of this league (see realGearFor), and the
+// marks everybody's gear had then - on a school's players none: they are the
+// league's.
+export const leagueGearFor = (
+	p: Pick<Player, "realGear" | "tid">,
+	season: number,
+	// (The team he is seen with, if not the one he is on now.)
+	tid: number = p.tid,
+): PlayerGear | undefined => {
+	const gear = realGearFor(p.realGear, season);
+	const marks = isSchoolTid(tid)
+		? undefined
+		: gearMarksFor(leagueMarks(), season);
+	return marks === undefined ? gear : { marks, ...gear };
 };

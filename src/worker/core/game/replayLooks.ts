@@ -18,8 +18,8 @@ import {
 import { courtOf } from "../../../common/stockCourts.ts";
 import { hurtsOf } from "../../../common/hurtGear.ts";
 import { cleanPlayerGear } from "../../../common/playerGear.ts";
-import { realGearFor } from "../../../common/realGear.ts";
-import { realShoeFor } from "../../../common/realShoes.ts";
+import { leagueGearFor } from "../../util/realGear.ts";
+import { leagueShoeFor } from "../../util/realShoes.ts";
 
 // WHAT A TEAM'S BANNERS IN ITS OWN STYLE HANG FOR (see BannerHonor): its
 // titles, the conference titles it won without one (the finals it lost, in
@@ -365,10 +365,10 @@ export const takeReplayLooks = async (
 			continue;
 		}
 		const gear = cleanPlayerGear(p.gear);
-		const realShoe = realShoeFor(p.realShoes, g.get("season"));
+		const realShoe = leagueShoeFor(p, g.get("season"));
 		const hurt =
 			__SPORT === "basketball" ? hurtsOf(p, g.get("season")) : undefined;
-		const realGear = realGearFor(p.realGear, g.get("season"));
+		const realGear = leagueGearFor(p, g.get("season"));
 		looks.players[pid] = {
 			face: p.face,
 			imgURL: p.imgURL || undefined,

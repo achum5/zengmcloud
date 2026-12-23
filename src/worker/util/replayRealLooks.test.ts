@@ -206,6 +206,7 @@ describe("an old replay in its season's real look", () => {
 		await idb.cache.players.put({
 			pid: 7,
 			tid: 0,
+			stats: [],
 			realShoes: { "2005": "https://example.com/shoe-2005.png", "2015": "x" },
 			realGear: { "2008": { sleeve } },
 		} as any);

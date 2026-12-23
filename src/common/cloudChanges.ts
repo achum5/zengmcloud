@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2053,
+		n: 2054,
 		date: "2026-12-23",
 		text: "3D games: fast breaks are fast. After a rebound or a steal the ball gets up the floor about as quickly as in the NBA, the man who won it brings it up himself as often as NBA players do, and the others spread out and run up their own sides instead of in a bunch up the middle.",
+	},
+	{
+		n: 2053,
+		date: "2026-12-23",
+		text: "With the Team Info file (press Apply Team Info again), 3D players wear real gear: 88 real shoes, each player's own signature shoes where he has them and what the league really wore that season for everybody else, back to 1947. Headbands, sleeves, wristbands, tights and socks have the real marks on them from the seasons that had them.",
 	},
 	{
 		n: 2052,

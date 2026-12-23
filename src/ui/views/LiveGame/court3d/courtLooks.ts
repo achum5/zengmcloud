@@ -101,7 +101,9 @@ import { physiqueOf } from "./ratings.ts";
 import { logLine } from "./runLog.ts";
 import type { StandsPaint } from "./scene.ts";
 import { scorersTableFor } from "./scorersTable.ts";
+import { gearMarksOf } from "./gearMarks.ts";
 import { onShoeArt, shoeArtOf } from "./shoeArt.ts";
+import { shoeArtsFrom } from "./shoeArtLoad.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
 import { STAFF_ON } from "./staffWear.ts";
 import { STREET_ON, STREET_THIGH } from "./streetWear.ts";
@@ -642,6 +644,10 @@ export const makeCourtLooks = ({
 			waiting.set(asked, { ok: ok as (a: unknown) => void, no });
 			say({ k: "ask", n: asked, ask: a });
 		});
+	// (On the page: see shoeArtPage.ts.)
+	if (typeof document === "undefined") {
+		shoeArtsFrom((ids) => ask({ what: "jerseySkins", ids }));
+	}
 
 	const gymOf = memoCell<PracticeGym | undefined>();
 	const venueOf = memoCell<CourtLook["gym"]>();
@@ -1293,6 +1299,7 @@ export const makeCourtLooks = ({
 						shoeArtOf(f?.gear?.shoe?.art),
 						shoeArtOf(f?.gear?.shoeRoad?.art),
 						shoeArtOf(f?.realShoe),
+						gearMarksOf(f?.realGear?.marks),
 					];
 					const was = kept.get(p.pid);
 					if (was && was.made.every((x, i) => x === made[i])) {
