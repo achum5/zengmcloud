@@ -250,6 +250,8 @@ export type Taking = {
 	tilt: number;
 	lean: number;
 	knee: number;
+	// His elbows out round it (see poses.ts Pose).
+	flare?: number;
 };
 const UPPER = 1.02;
 const FORE = 0.84;
@@ -299,7 +301,7 @@ export const takenIn = (q: Pose, a: Taking): Pose => {
 		wrF: to(q.wrF, a.wr),
 		elbowN: to(q.elbowN, 0),
 		elbowF: to(q.elbowF, 0),
-		flare: to(q.flare, 0),
+		flare: to(q.flare, a.flare ?? 0),
 		tuck: to(q.tuck, 0),
 		free: to(q.free, 0),
 		twist: to(q.twist, a.twist),

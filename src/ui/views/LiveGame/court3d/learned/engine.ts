@@ -190,7 +190,12 @@ import {
 import { REC_FROM, recBy, recKind } from "./recover.ts";
 import { type Frame, type MoveSums, sumsFor } from "./scoreSums.ts";
 import { ROT_HELP, ROT_KEEP, ROT_OPEN, rotBy } from "./rotate.ts";
-import { throwFromOf, throwFromRow } from "./throwFrom.ts";
+import {
+	throwFromOf,
+	throwFromRow,
+	throwGoneOf,
+	throwGoneRow,
+} from "./throwFrom.ts";
 import {
 	PASS_SCR_D,
 	PASS_SCR_OUT,
@@ -323,13 +328,9 @@ import {
 	type AtScreen,
 	screenGround,
 	screenPlace,
-	inLeft,
 	screenZ,
 	USE_BAND,
 	USE_CLOSE,
-	USE_IN_BAND,
-	USE_IN_KEEP,
-	USE_IN_W,
 	USE_KEEP,
 	USE_KG_MAX,
 	USE_SHOT_LAST,
@@ -339,7 +340,6 @@ import {
 	USE_TO_TAU,
 	USE_TO_W,
 	USE_W,
-	wayAfter,
 	wayTo,
 } from "./screenUse.ts";
 import {
@@ -2645,7 +2645,6 @@ export const playLearned = (
 	let stepU = 0;
 	// (And for which way he goes by it.)
 	const inRng = rngOf((seed ^ 0xa54ff53a) >>> 0);
-	const inU = Array.from({ length: 10 }, () => inRng.normal());
 	// (And a screen that comes with a pass, settled as it is thrown:
 	// passScreen.ts.)
 	const passRng = rngOf((seed ^ 0x3b9acb07) >>> 0);
@@ -3187,10 +3186,8 @@ export const playLearned = (
 
 	// (How long the man with it still has it, s: till he throws it, as the ball
 	// plan has it, or to his own shot.)
-	const hisLeft = (t: number): { left: number; shoots: boolean } =>
-		plan && plan.j !== holder
-			? { left: throwTo(plan.j, t) / 10, shoots: false }
-			: { left: (rel - t) / 10, shoots: holder === shooter };
+	const hisLeft = (t: number): number =>
+		(plan && plan.j !== holder ? throwTo(plan.j, t) : rel - t) / 10;
 
 	const velAt = (t: number) => {
 		const v = new Float32Array(20);
@@ -6024,13 +6021,18 @@ export const playLearned = (
 			// (And by how far out NBA men threw one that long on: throwFrom.ts.)
 			const fromW = cfg.throwFrom ?? 1;
 			if (q === 0 && pre > 0 && fromW > 0) {
-				const row = throwFromRow(dt);
+				const toShoot =
+					p !== undefined && p.j === shooter && jumper && rem - p.dtf <= 10;
+				const row = throwFromRow(dt, toShoot);
+				const gone = throwGoneRow(dt, toShoot);
 				for (let cell = 0; cell < lg.length; cell++) {
-					const ft = Math.hypot(
-						(Math.floor(cell / ny) + 0.5) * gw - RIM_X,
-						((cell % ny) + 0.5) * gw - RIM_Y,
-					);
-					lg[cell] = lg[cell]! + fromW * throwFromOf(row, ft);
+					const cx = (Math.floor(cell / ny) + 0.5) * gw;
+					const cy = ((cell % ny) + 0.5) * gw;
+					lg[cell] =
+						lg[cell]! +
+						fromW *
+							(throwFromOf(row, Math.hypot(cx - RIM_X, cy - RIM_Y)) +
+								throwGoneOf(gone, Math.hypot(cx - pos0[0]!, cy - pos0[1]!)));
 				}
 			}
 			for (let o = 0; o < 5; o++) {
@@ -6159,7 +6161,10 @@ export const playLearned = (
 				!off[i] ||
 				WPA[i]! < 0 ||
 				by <= t ||
-				(!plan && i === holder && i === shooter)
+				// (Where he throws it from, or shoots it, is his for as long as he
+				// has it. Laid again after each screen, on another part of the
+				// floor each time, ours set off three ways in one hold.)
+				i === holder
 			) {
 				continue;
 			}
@@ -9310,14 +9315,16 @@ export const playLearned = (
 							usK = kn;
 						}
 					}
-					if (tau >= 0 || kg < USE_KG_MAX) {
-						const hk = manApart(t, usK, i);
+					const hk = usK >= 0 ? manApart(t, usK, i) : 0;
+					const closing = usK >= 0 ? manApart(t - 2, usK, i) - hk : 0;
+					// (Set, and he is by it: his next step has him from there.)
+					if (tau >= 0 ? tau <= USE_TO_TAU && closing > 0.1 : kg < USE_KG_MAX) {
 						const at: AtScreen = {
 							since: tau,
 							till: ts,
 							mate: kg,
 							screener: hk,
-							closing: manApart(t - 2, usK, i) - hk,
+							closing,
 						};
 						// (His place by how he has been going, his next 0.4 s from
 						// each 0.2 s gone reckoned at that pace.)
@@ -9360,36 +9367,17 @@ export const playLearned = (
 						}
 						usOn = true;
 						atScr = true;
-						const toward = (x: number, y: number): void => {
-							const d = Math.max(1e-6, Math.hypot(x - x0, y - y0));
-							uiX = ((x - x0) * c + (y - y0) * s) / d;
-							uiY = (-(x - x0) * s + (y - y0) * c) / d;
-						};
 						const toW = cfg.useToW ?? USE_TO_W;
-						const inW = cfg.useInW ?? USE_IN_W;
-						if (
-							toW > 0 &&
-							(ts > 0 || (tau >= 0 && tau <= USE_TO_TAU && at.closing > 0.1))
-						) {
+						if (toW > 0 && (ts > 0 || tau >= 0)) {
 							const v = normalCdf(useZ.toU);
 							uiA = wayTo(at, to, Math.max(0, v - USE_TO_BAND));
 							uiB = wayTo(at, to, Math.min(1, v + USE_TO_BAND));
-							toward(gen[(t * 10 + usK) * 2]!, gen[(t * 10 + usK) * 2 + 1]!);
+							const x = gen[(t * 10 + usK) * 2]! - x0;
+							const y = gen[(t * 10 + usK) * 2 + 1]! - y0;
+							const d = Math.max(1e-6, Math.hypot(x, y));
+							uiX = (x * c + y * s) / d;
+							uiY = (-x * s + y * c) / d;
 							uiW = toW;
-						} else if (tau >= 0 && inW > 0) {
-							inU[i] =
-								USE_IN_KEEP * inU[i]! +
-								Math.sqrt(1 - USE_IN_KEEP * USE_IN_KEEP) * inRng.normal();
-							const u = normalCdf(z);
-							const { left, shoots } = hisLeft(t);
-							const v = normalCdf(
-								inU[i]! + inLeft(left, rimFrom(t, i), shoots),
-							);
-							const bi = cfg.useInBand ?? USE_IN_BAND;
-							uiA = wayAfter(tau, u, Math.max(0, v - bi));
-							uiB = wayAfter(tau, u, Math.min(1, v + bi));
-							toward(RIM_X, RIM_Y);
-							uiW = inW;
 						}
 						usKey = 1 + usK + (tau >= 0 ? 20 : ts > 0 ? 0 : 10);
 					}
@@ -9547,7 +9535,7 @@ export const playLearned = (
 				}
 			});
 			// HIS NEXT STEP (nextStep.ts): the man with it, no screen coming for
-			// him and none just set, goes as far and the way his own draw among NBA
+			// him, or by the last one, goes as far and the way his own draw among NBA
 			// men going and changing as he is has him. (Not holding it out top, nor
 			// in the last of his way to his shot, as above.)
 			let stW = 0;
@@ -9593,13 +9581,30 @@ export const playLearned = (
 					stepU =
 						STEP_KEEP * stepU +
 						Math.sqrt(1 - STEP_KEEP * STEP_KEEP) * stepRng.normal();
+					// (Where he lets it go: his spot, or his key at the next catch.)
+					const key = (keysAt * 10 + i) * 2;
+					const throws = i !== shooter || (plan !== undefined && plan.j !== i);
+					const to = !throws
+						? spot
+						: plan && keysAt > t
+							? [S.KXY[key]!, S.KXY[key + 1]!]
+							: undefined;
 					const [a, b] = stepTo(
 						{
 							went,
 							r,
 							far,
 							mate,
-							...hisLeft(t),
+							left: hisLeft(t),
+							throws,
+							...(to
+								? {
+										to: [
+											(to[1]! - y0) * ex - (to[0]! - x0) * ey,
+											(to[0]! - x0) * ex + (to[1]! - y0) * ey,
+										],
+									}
+								: {}),
 						},
 						normalCdf(stepU),
 						normalCdf(stepRng.normal()),
