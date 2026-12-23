@@ -1,7 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { PASS_SCR_TILL, passScreenOdds, passScreenWhen } from "./passScreen.ts";
 import { screenRate } from "./screenOff.ts";
-import { throwFromOf, throwFromRow } from "./throwFrom.ts";
+import {
+	throwFromOf,
+	throwFromRow,
+	throwGoneOf,
+	throwGoneRow,
+} from "./throwFrom.ts";
 
 describe("a ball screen up top", () => {
 	test("called off for a man gone in, never for one out top", () => {
@@ -29,10 +34,19 @@ describe("a ball screen up top", () => {
 		}
 	});
 
-	test("a man to hold it a while is laid out top to throw it", () => {
-		const long = throwFromRow(4);
-		expect(throwFromOf(long, 27)).toBeGreaterThan(throwFromOf(long, 8) + 0.5);
-		const soon = throwFromRow(0.5);
-		expect(throwFromOf(soon, 27)).toBe(throwFromOf(soon, 8));
+	test("he is laid farther in to throw it to a man who shoots it", () => {
+		for (const dt of [1.5, 2.5, 3.7]) {
+			const shot = throwFromRow(dt, true);
+			const on = throwFromRow(dt, false);
+			const more = (row: number[]) =>
+				[6, 10, 14].reduce(
+					(sum, ft) => sum + throwFromOf(row, ft) - throwFromOf(row, ft + 16),
+					0,
+				);
+			expect(more(shot)).toBeGreaterThan(more(on));
+			// (And no farther from where he has it than he can go.)
+			const gone = throwGoneRow(0.5, false);
+			expect(throwGoneOf(gone, 3)).toBeGreaterThan(throwGoneOf(gone, 14) + 2);
+		}
 	});
 });

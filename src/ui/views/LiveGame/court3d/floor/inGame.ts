@@ -113,6 +113,7 @@ import {
 	learnedLoss,
 	learnedTa,
 } from "../learned/inGame.ts";
+import { type Job, legsOf } from "../legs.ts";
 import type { Nets } from "../learned/nets.ts";
 import { stagingBeat } from "../stagingTick.ts";
 import {
@@ -3183,6 +3184,11 @@ const gotBy = (tl: CourtTimeline, R: number): number | undefined => {
 	return next?.kind === "hold" ? next.pid : undefined;
 };
 
+// How much more of the way to the glass he goes, for a share more of his pace
+// while the ball is loose: that much of the time it is, he is on that way -
+// the rest is where he was off to anyway.
+const GLASS_GOES = 1.8;
+
 export const spliceFloor = (
 	tl: CourtTimeline,
 	win: ShotWindow,
@@ -3192,6 +3198,9 @@ export const spliceFloor = (
 	// How the game's line on a miss has it miss (see liveGameWording's
 	// finishOf), if it says.
 	finish?: Finish,
+	// How hard he goes at a job off the ball, of what most would - see
+	// ../legs.ts.
+	legs?: (pid: number, job: Job) => number,
 ): void => {
 	const A = win.ta;
 	const R = win.release;
@@ -3815,11 +3824,20 @@ export const spliceFloor = (
 		const side = sideOf(tr, p);
 		const reb = levels?.(pid, "reb");
 		if (side === 1 && man) {
-			return pairWay(man, rim, p, v, R, A2, u, w, reb);
+			return pairWay(man, rim, p, v, R, A2, u, w, reb, legs?.(pid, "loose"));
 		}
 		const from = glassFrom(p, v, rim);
 		const row = glassRow(side, shotFar);
-		return glassWay(row, p, v, rim, glassDraws(row, from, u, w, reb), R, A2);
+		return glassWay(
+			row,
+			p,
+			v,
+			rim,
+			glassDraws(row, from, u, w, reb),
+			R,
+			A2,
+			legs?.(pid, "loose"),
+		);
 	};
 	// (The shooter's men first, so each of theirs has his to go on: his own
 	// man, as they were matched as it went up.)
@@ -6153,6 +6171,22 @@ export const withFloor = (
 	// (How good a rebounder each is, for the glass - see glass.ts.)
 	const rebOf = (pid: number, key: RatingKey) =>
 		key === "reb" ? levelOf(rated.get(pid), ["reb"]) : undefined;
+	// (Each next to the four of his own on the floor.)
+	const legsWith =
+		(ten: Map<number, { team: Side }>) =>
+		(pid: number, job: Job): number => {
+			const team = ten.get(pid)?.team;
+			const five = [...ten.keys()].filter((p) => ten.get(p)!.team === team);
+			return (
+				1 +
+				GLASS_GOES *
+					legsOf(
+						rated.get(pid),
+						five.map((p) => rated.get(p)),
+						job,
+					)
+			);
+		};
 	const wins = (
 		nets
 			? [
@@ -6205,6 +6239,7 @@ export const withFloor = (
 					frames,
 					(pid, key) => levelOf(rated.get(pid), [key]),
 					first.cut ? undefined : finishAt(first),
+					legsWith(ten!),
 				);
 				beatsOnFloor(tl, ta, first.release, (pid) =>
 					levelOf(rated.get(pid), ["drb"]),
