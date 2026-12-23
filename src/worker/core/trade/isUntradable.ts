@@ -4,7 +4,7 @@ import type { PlayerWithoutKey } from "../../../common/types.ts";
 import { timeBetweenGames } from "../../../common/timeBetweenGames.ts";
 import { getContractSummary } from "../contract/index.ts";
 import { formatGameDate } from "../../../common/calendarDates.ts";
-import { shownTradableOn } from "../game/tradableOn.ts";
+import { shownTradableOn, waitingToBeTraded } from "../game/tradableOn.ts";
 
 const isUntradable = (
 	p: PlayerWithoutKey,
@@ -32,7 +32,7 @@ const isUntradable = (
 			};
 		}
 
-		if (p.gamesUntilTradable > 0) {
+		if (waitingToBeTraded(p)) {
 			// Can't trade players who recently were signed or traded
 			const on = shownTradableOn(p);
 			return {

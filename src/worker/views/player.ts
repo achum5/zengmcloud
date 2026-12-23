@@ -64,7 +64,7 @@ import { upgradeFace } from "../util/face.ts";
 import { choice } from "../../common/random.ts";
 import { getTeamColors } from "../util/getTeamColors.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
-import { shownTradableOn } from "../core/game/tradableOn.ts";
+import { shownTradableOn, waitingToBeTraded } from "../core/game/tradableOn.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
 import { timeBetweenGames } from "../../common/timeBetweenGames.ts";
 import { pressTidsOf } from "../util/pressConference.ts";
@@ -189,7 +189,7 @@ const placeRatingsHistories = async (
 // When a player on a team who can't be traded yet can be: his night on the
 // NBA calendar ("Dec 15"), else the wait left.
 const tradableWhen = (p: Player) => {
-	if (!(p.gamesUntilTradable > 0) || p.tid < 0) {
+	if (!waitingToBeTraded(p) || p.tid < 0) {
 		return undefined;
 	}
 	const on = shownTradableOn(p);
