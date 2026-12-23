@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1972,
+		n: 1974,
 		date: "2026-12-23",
 		text: "3D games: the ball never hangs in the air between plays any more. At free throws, whistles, throw-ins, breaks, the opening tip and the final buzzer the ball is in somebody's hands, bouncing or rolling, and the referee turns to whoever is throwing it to him and catches it.",
+	},
+	{
+		n: 1973,
+		date: "2026-12-23",
+		text: "3D games: a player knocked to the floor stays where he fell instead of sliding back along it, players lined up for a free throw don't wander off across the lane while the shooter has the ball, and a player who stops for a split second or picks up a loose ball no longer snaps upright before he runs off.",
+	},
+	{
+		n: 1972,
+		date: "2026-12-23",
+		text: "3D games: players near the basket are physical with each other, like in the NBA. A man next to an opponent puts a hand or forearm on him and keeps it there as they move, and two men leaning into each other for position really lean. Before, they mostly stood side by side with their arms down.",
 	},
 	{
 		n: 1971,

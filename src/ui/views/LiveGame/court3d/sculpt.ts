@@ -3771,7 +3771,7 @@ export const build = (
 		const onHim = st.hold?.[which];
 		if (onHim) {
 			palmN = unit(
-				square(lerpV(palmN, onHim.palm, Math.min(1, onHim.w)), h),
+				square(lerpV(palmN, onHim.palm, Math.min(1, onHim.lay ?? onHim.w)), h),
 				palmN,
 			);
 		}
