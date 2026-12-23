@@ -9631,7 +9631,7 @@ def _spanos(cover):
     ]
     return {
         **({"LETTERS": words} if cover else {}),
-        "CREAM": "#e9e7e3",
+        "CREAM": "#faf8f4",
         "SIDE_BACK": 11.0,
         "END_BACK": 25.1,
         "RC": 4.0,

@@ -1066,7 +1066,7 @@ export const COLLEGE_BOWLS: Record<
 			woodDark: "#6a3f28",
 			woodLight: "#d3ae7c",
 			ceiling: "#cfc5bb",
-			cream: "#e9e7e3",
+			cream: "#faf8f4",
 		},
 	},
 };
