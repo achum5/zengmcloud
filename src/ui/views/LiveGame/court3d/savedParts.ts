@@ -1,3 +1,4 @@
+import { coarseHere } from "./here.ts";
 import type { CourtPart } from "./parts.ts";
 
 // A GAME'S PARTS, SAVED ON THIS DEVICE. Staging a game is the heaviest
@@ -21,8 +22,14 @@ const DB_NAME = "court3dSaved";
 const PARTS = "parts";
 const GAMES = "games";
 // Games kept, the last used first. A whole game's parts come to about 25
-// MB; the ones that matter are the next one watched.
+// MB; the ones that matter are the next one watched - and on a computer the
+// four up at once (one always let go of for the others as it was built, none
+// of it there to be read back once the page was come back to), and the ones
+// they were swapped for.
 export const GAMES_KEPT = 3;
+const GAMES_KEPT_COMPUTER = 8;
+export const gamesKept = () =>
+	coarseHere() ? GAMES_KEPT : GAMES_KEPT_COMPUTER;
 
 type GameRow = { id: string; gid: number | undefined; at: number };
 export type SavedPart = {
@@ -120,7 +127,7 @@ const asked = <T>(req: IDBRequest<T>) =>
 		req.onerror = () => reject(req.error);
 	});
 
-// Games saved to this session, let go of past GAMES_KEPT once each is first
+// Games saved to this session, let go of past gamesKept once each is first
 // saved to (see letGoOfOld).
 const touched = new Set<string>();
 
@@ -245,7 +252,7 @@ const letGoOfOld = async (keep: SavedGame) => {
 		const kept = new Set(
 			[...new Set([keep.id, ...mine.map((row) => row.id)])].slice(
 				0,
-				GAMES_KEPT,
+				gamesKept(),
 			),
 		);
 		const gone = rows.filter((row) => !kept.has(row.id));
