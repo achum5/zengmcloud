@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2055,
+		date: "2026-12-23",
+		text: "3D players look a lot more like their own faces. Haircuts, fades, beards, jaws, noses, eyes and smiles follow each player's drawing much more closely: buzz cuts and fades are a real shade instead of solid black, thin goatees and mustaches are light, and hair is as tall and as wide as it's drawn.",
+	},
+	{
 		n: 2054,
 		date: "2026-12-23",
 		text: "3D games: fast breaks are fast. After a rebound or a steal the ball gets up the floor about as quickly as in the NBA, the man who won it brings it up himself as often as NBA players do, and the others spread out and run up their own sides instead of in a bunch up the middle.",
