@@ -81,7 +81,7 @@ export const clockStartedAt = ({
 	tipAt,
 }: Pick<LiveClockGame, "gid" | "tipAt">) => tipAt + (gid % 4096) / 4096;
 
-const untimedFrom = (game: ClockGame & Pick<LiveClockGame, "tids">) => {
+export const untimedFrom = (game: ClockGame & Pick<LiveClockGame, "tids">) => {
 	const rest = {
 		quarterLength: g.get("quarterLength"),
 		elamMinutes: g.get("elamMinutes"),

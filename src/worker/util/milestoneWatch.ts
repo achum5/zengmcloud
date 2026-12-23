@@ -149,7 +149,7 @@ export const add = (
 
 // (The college level counts a career's postseason games in it, as college
 // record books do.)
-const careerRow = (
+export const careerRow = (
 	p: Player,
 	season: number,
 	withPostseason = false,
@@ -386,7 +386,7 @@ export const chaseRow = (
 };
 
 // A man's rate this season, or his career's before he has ten games in.
-const perGame = (row: CareerRow, stat: WatchStat, season: number) => {
+export const perGame = (row: CareerRow, stat: WatchStat, season: number) => {
 	const now = row.seasons.get(season);
 	if (now && now.gp >= 10) {
 		return now[stat] / now.gp;

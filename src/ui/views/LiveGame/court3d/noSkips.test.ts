@@ -28,7 +28,12 @@ afterAll(() => {
 // again from then.) Men still going after where the director had them after a
 // rebound were handed back to it where it had them, 2 to 30 feet off, some
 // twenty times a game (2026-12-22).
-test("a man on the floor sets off from where his last run left him", () => {
+//
+// NOR FLIES ACROSS IT. Caught on the run and shot off the catch, he was
+// planted on his spot too soon: his own way in and the ease onto it each no
+// faster than a man runs, both at once at 35 ft/s (2026-12-23).
+const FLIES = 32;
+test("a man on the floor sets off from where his last run left him, and never flies", () => {
 	const skips: string[] = [];
 	for (const seed of ["ftfeet", "a1"]) {
 		const { events, players } = fakeGame(seed, 160);
@@ -56,6 +61,14 @@ test("a man on the floor sets off from where his last run left him", () => {
 					continue;
 				}
 				runs += 1;
+				const goes =
+					(Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y) * 1000) /
+					Math.max(40, m.t1 - m.t0);
+				if (goes > FLIES) {
+					skips.push(
+						`${seed}: ${pid} at ${goes.toFixed(0)} ft/s at ${Math.round(m.t0)}`,
+					);
+				}
 				const far = Math.hypot(m.from.x - was.to.x, m.from.y - was.to.y);
 				if (far > 1) {
 					skips.push(

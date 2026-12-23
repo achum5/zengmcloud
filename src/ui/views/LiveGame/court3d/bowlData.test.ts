@@ -411,6 +411,8 @@ describe("the real buildings", () => {
 			["SA", "San Antonio", 1990, "sanantonio"],
 			["TOR", "Toronto", 2026, "toronto"],
 			["TOR", "Toronto", 1997, "toronto"],
+			["MIL", "Milwaukee", 2026, "milwaukee"],
+			["MIL", "Milwaukee", 1971, "milwaukee"],
 			["OKC", "Oklahoma City", 2026, "oklahomacity"],
 			["NOK", "New Orleans/Oklahoma City", 2006, "oklahomacity"],
 		] as const) {

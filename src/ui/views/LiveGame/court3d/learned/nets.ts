@@ -273,6 +273,10 @@ export type Settings = {
 	// gives it straight to the shooter as often as NBA ones did -
 	// ownTouch.ts assistFirst; on if unsaid, 0 off.)
 	assistFirst?: number;
+	// (How much of a man's own patience with the ball goes on top - patience.ts:
+	// the time to his pass, his own touch before his shot, his keeping it all
+	// the way; 1 each if unsaid, 0 off.)
+	patience?: [number, number, number];
 	closeBand?: number;
 	closeKeep?: number;
 	// (How hard the man on the man with it is kept to staying on him as NBA

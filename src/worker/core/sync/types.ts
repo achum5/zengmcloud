@@ -558,7 +558,9 @@ export interface SyncTransport {
 	registerMember?(uid: string, member: Partial<SyncMember>): Promise<void>;
 	// The room's member docs (uid, tid, sid), for pushes that are about each
 	// member's own school.
-	readMembers?(): Promise<{ uid: string; tid?: unknown; sid?: unknown }[]>;
+	readMembers?(): Promise<
+		{ uid: string; tid?: unknown; sid?: unknown; holding?: boolean }[]
+	>;
 	// This device is in the middle of a live game: hold its pushes till it
 	// isn't (see liveHoldLease.ts) - `fresh`, a hold just begun.
 	setLiveHold?(held: boolean, fresh?: boolean): Promise<void>;

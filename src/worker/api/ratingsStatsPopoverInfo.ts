@@ -14,6 +14,10 @@ import { last, maxBy } from "../../common/utils.ts";
 import type { PlayerWithoutKey } from "../../common/types.ts";
 import { player } from "../core/index.ts";
 import { idb } from "../db/index.ts";
+import {
+	exhibitionPlayer,
+	isExhibitionPid,
+} from "../util/exhibitionPlayers.ts";
 import { g, local } from "../util/index.ts";
 import { coarseRules } from "../util/proCollege.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
@@ -88,8 +92,12 @@ export const ratingsStatsPopoverInfo = async ({
 
 	let p;
 	let eightyTwoZeroDraftPlayer = false;
-	if (local.exhibitionGamePlayers) {
-		p = local.exhibitionGamePlayers[pid];
+	const exhibition = isExhibitionPid(pid);
+	if (exhibition) {
+		p = exhibitionPlayer(pid);
+		if (!p) {
+			return blankObj;
+		}
 	} else if (local.liveSimRatingsStatsPopoverPlayers) {
 		p = local.liveSimRatingsStatsPopoverPlayers[pid];
 	} else {
@@ -108,16 +116,11 @@ export const ratingsStatsPopoverInfo = async ({
 	const currentSeason = g.get("season");
 
 	const level =
-		local.exhibitionGamePlayers || eightyTwoZeroDraftPlayer
-			? "pro"
-			: popoverLevel(p, side);
+		exhibition || eightyTwoZeroDraftPlayer ? "pro" : popoverLevel(p, side);
 
 	let actualSeason: number | undefined;
 	let draftProspect = false;
-	if (
-		(local.exhibitionGamePlayers || eightyTwoZeroDraftPlayer) &&
-		p.stats.length > 0
-	) {
+	if ((exhibition || eightyTwoZeroDraftPlayer) && p.stats.length > 0) {
 		actualSeason = p.stats.at(-1)!.season;
 	} else if (level === "college") {
 		// His college lines, as the pros': the season asked for (or this one)
@@ -181,8 +184,7 @@ export const ratingsStatsPopoverInfo = async ({
 	// No "note" - the popover used to print the player's whole career writeup
 	// under his ratings, which is a lot of prose to hang off a hover. Season
 	// writeups are read from their own row in the stats table now.
-	const includeAbbrev =
-		!local.exhibitionGamePlayers && !eightyTwoZeroDraftPlayer;
+	const includeAbbrev = !exhibition && !eightyTwoZeroDraftPlayer;
 	const attrs = [
 		"name",
 		"jerseyNumber",
