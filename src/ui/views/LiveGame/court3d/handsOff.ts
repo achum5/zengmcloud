@@ -886,15 +886,7 @@ const curveOf = (
 	if (had !== undefined) {
 		return had;
 	}
-	const at = new Map<number, readonly number[]>();
-	const m = stepMeans(12, g, (h) => {
-		let by = at.get(h);
-		if (!by) {
-			by = clearAtStep(tl, pid, h, bodyFor);
-			at.set(h, by);
-		}
-		return by;
-	});
+	const m = stepMeans(12, g, (h) => clearAtStep(tl, pid, h, bodyFor));
 	const out = m.some((x) => x !== 0) ? m : null;
 	keepIn(mine, g, out, STEPS_KEPT);
 	return out;

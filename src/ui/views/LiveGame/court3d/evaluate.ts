@@ -14896,11 +14896,14 @@ export const stepMeans = (
 	at: (h: number) => ArrayLike<number>,
 ): Float64Array => {
 	const m = new Float64Array(n * 4);
-	for (let i = 0; i < n; i++) {
-		for (let k = 0; k < 4; k++) {
-			const h = g + (k - 1) * ROOM_STEP;
-			m[i * 4 + k] =
-				(at(h - ROOM_STEP)[i]! + at(h)[i]! + at(h + ROOM_STEP)[i]!) / 3;
+	// (Each step asked for once.)
+	const steps = [-2, -1, 0, 1, 2, 3].map((k) => at(g + k * ROOM_STEP));
+	for (let k = 0; k < 4; k++) {
+		const a = steps[k]!;
+		const b = steps[k + 1]!;
+		const c = steps[k + 2]!;
+		for (let i = 0; i < n; i++) {
+			m[i * 4 + k] = (a[i]! + b[i]! + c[i]!) / 3;
 		}
 	}
 	return m;
