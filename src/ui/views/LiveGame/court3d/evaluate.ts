@@ -235,6 +235,13 @@ import {
 	TOLD,
 	WHILE,
 } from "./moves/bearing.ts";
+import {
+	HANDS_SAYS,
+	HANDS_WHILE,
+	type HandsTold,
+	handsPick,
+	onBallHands,
+} from "./moves/onBall.ts";
 import { acrossOf, heelOver, toesUp } from "./moves/swing.ts";
 import {
 	type Stroll,
@@ -9931,7 +9938,15 @@ const ridingOf = (
 // jog, a slide. `w`: how much of him is, easing out of something else he was
 // at, or into it.
 // (`easy`: and how much of that is a stroll - see strollAt.)
-export type Bears = { q: Pose; hips: number; w: number; easy: number };
+// (`waves`: how much of his arms is a guard's waved at a man throwing it in -
+// an act of its own - and not how men have them, see WAVES_IN.)
+export type Bears = {
+	q: Pose;
+	hips: number;
+	w: number;
+	easy: number;
+	waves: number;
+};
 const BEARS = new Set<AnimName>([
 	"walk",
 	"jog",
@@ -9949,8 +9964,15 @@ const BEARS = new Set<AnimName>([
 	"help",
 	"guard",
 ]);
-// (Of those, his hands up on his man: his arms that move's, as with a ball.)
-const BEARS_HANDS = new Set<AnimName>(["guard"]);
+// (Up on a man throwing it in, his arms waving, eased into and out of it over
+// this long, ms.)
+const WAVES_IN = 250;
+const wavesAt = (tr: Track, t: number): number => {
+	const act = actAt(tr, t);
+	return act?.anim === "guard"
+		? smooth01(Math.min(t - act.t0, act.t1 - t) / WAVES_IN)
+		: 0;
+};
 // (Of those, down in his stance as he goes, LOW_DOWN below the middle of
 // men going as fast - in .3 of a foot, as all he is told of how low he is; his own way of it, LOW_OWN of how low that has him; and up
 // and down a little as he goes, LOW_WHILE. Film: men sliding .26 below it on
@@ -9960,6 +9982,9 @@ const BEARS_LOW = new Set<AnimName>(["slide", "shuffle", "guard"]);
 const LOW_DOWN = 0.6;
 const LOW_OWN = 0.45;
 const LOW_WHILE = 0.6;
+// (And on the ball, this much lower again: film's men on it 2.8 feet up at the
+// hips to 3.0 for ours.)
+const LOW_ON = 0.6;
 // (His arms his own to swing: no ball in them, or on its way in or out.)
 const armsFree = (x: {
 	anim: AnimName;
@@ -9969,7 +9994,6 @@ const armsFree = (x: {
 	grip?: number;
 	catching?: number;
 }): boolean =>
-	!BEARS_HANDS.has(x.anim) &&
 	x.dribble === undefined &&
 	!x.holding &&
 	!x.held &&
@@ -10049,6 +10073,244 @@ const ownBearing = (pid: number, t: number): OwnBearing => {
 	}
 	own.low[2] = own.low[0] + (own.low[1] - own.low[0]) * e;
 	return own;
+};
+// ON THE BALL: how he has his hands and his chest guarding the man with it, as
+// men doing it on film (see moves/onBall.ts), laid over how he goes. Whoever
+// of theirs is nearest a man with the ball in play is on him: all of it this
+// near him (feet), none this far off.
+const ON_NEAR = [7.5, 10] as const;
+// Worked out every ON_STEP ms, kept, and read over so many of them either side
+// of now: a pass, another man picking him up, one thing done with his hands
+// and then the next, all eased - no hand goes over in a frame.
+const ON_STEP = 80;
+const ON_BACK = 3;
+const ON_FORWARD = 2;
+// (The ball this far - feet - to the side of the man with it that his hand on
+// it is.)
+const ON_SIDE = 1.2;
+// (Going ahead at this pace and up - feet a second - he runs: after a man who
+// has beaten him, his arms swing as anybody's.)
+const ON_RUNS = [7, 11] as const;
+type OnBall = { guard: number; man: number; w: number };
+const NOBODY_ON: OnBall = { guard: -1, man: -1, w: 0 };
+const onBallKept = new WeakMap<CourtTimeline, Map<number, OnBall>>();
+const ON_KEEP = 32;
+const onBallWorked = (tl: CourtTimeline, t: number): OnBall => {
+	const seg = ballSegAt(tl, t);
+	const man =
+		seg?.kind === "hold" && !seg.dead ? tl.tracks.get(seg.pid) : undefined;
+	if (!man) {
+		return NOBODY_ON;
+	}
+	whereAt(man, t);
+	const x = wX;
+	const y = wY;
+	// (Out of bounds with it, throwing it in, he is nobody's to guard so.)
+	if (x < 0 || x > COURT_W || y < 0 || y > COURT_H) {
+		return NOBODY_ON;
+	}
+	let guard = -1;
+	let near: number = ON_NEAR[1];
+	for (const tr of tl.tracks.values()) {
+		if (tr.team !== man.team && shownAt(tl, tr.pid, t)) {
+			whereAt(tr, t);
+			const d = Math.hypot(wX - x, wY - y);
+			if (d < near) {
+				near = d;
+				guard = tr.pid;
+			}
+		}
+	}
+	return guard < 0
+		? NOBODY_ON
+		: {
+				guard,
+				man: man.pid,
+				w: smooth01((ON_NEAR[1] - near) / (ON_NEAR[1] - ON_NEAR[0])),
+			};
+};
+const onBallOnBeat = (tl: CourtTimeline, b: number): OnBall => {
+	let kept = onBallKept.get(tl);
+	if (!kept) {
+		kept = new Map();
+		onBallKept.set(tl, kept);
+	}
+	let on = kept.get(b);
+	if (!on) {
+		if (kept.size >= ON_KEEP) {
+			kept.clear();
+		}
+		on = onBallWorked(tl, b * ON_STEP);
+		kept.set(b, on);
+	}
+	return on;
+};
+type HandsOwn = {
+	while: number;
+	habit: Float32Array;
+	was: Float32Array;
+	next: Float32Array;
+};
+const handsOwns = new Map<number, HandsOwn>();
+const handsAwhile = (pid: number, i: number): Float32Array =>
+	handsPick((k) => styleUnit(pid + 0.37 * i, 200 + k));
+const handsOwn = (pid: number, i: number): HandsOwn => {
+	let own = handsOwns.get(pid);
+	if (!own) {
+		own = {
+			while: i,
+			habit: handsPick((k) => styleUnit(pid, 200 + k)),
+			was: handsAwhile(pid, i),
+			next: handsAwhile(pid, i + 1),
+		};
+		handsOwns.set(pid, own);
+	} else if (own.while !== i) {
+		own.was = own.while === i - 1 ? own.next : handsAwhile(pid, i);
+		own.next = handsAwhile(pid, i + 1);
+		own.while = i;
+	}
+	return own;
+};
+const HANDS_TOLD: HandsTold = [0, 0, 0, 0, 0];
+// (How he goes, told off where he is this long either side, ms.)
+const ON_PACE = 80;
+// How he has them on beat `b`: SAYS' numbers, and how much of him it is last.
+const handsWorked = (
+	tl: CourtTimeline,
+	tr: Track,
+	b: number,
+): Float32Array | undefined => {
+	const on = onBallOnBeat(tl, b);
+	const man =
+		on.guard === tr.pid && on.w > 0 ? tl.tracks.get(on.man) : undefined;
+	if (!man) {
+		return undefined;
+	}
+	const t = b * ON_STEP;
+	whereAt(tr, t - ON_PACE);
+	const bx = wX;
+	const by = wY;
+	whereAt(tr, t + ON_PACE);
+	let vx = ((wX - bx) * 500) / ON_PACE;
+	let vy = ((wY - by) * 500) / ON_PACE;
+	if (Math.hypot(vx, vy) >= TIP_JUMP) {
+		vx = 0;
+		vy = 0;
+	}
+	const yaw = yawAt(tl, tr, t);
+	const c = Math.cos(yaw);
+	const s = Math.sin(yaw);
+	const [f, l] = offHim(vx, vy, c, s);
+	const runs = smooth01((f - ON_RUNS[0]) / (ON_RUNS[1] - ON_RUNS[0]));
+	if (runs >= 1) {
+		return undefined;
+	}
+	whereAt(tr, t);
+	const x = wX;
+	const y = wY;
+	whereAt(man, t);
+	const dx = wX - x;
+	const dy = wY - y;
+	// (The ball off to the side of him it is on, as his own man looks at him.)
+	const his = yawAt(tl, man, t);
+	const [ahead, over] = offHim(dx, dy, c, s);
+	HANDS_TOLD[0] = ahead;
+	HANDS_TOLD[1] = over;
+	HANDS_TOLD[2] =
+		((ballHand(tl, on.man, t) === "L" ? 1 : -1) *
+			ON_SIDE *
+			(Math.sin(his) * dy + Math.cos(his) * dx)) /
+		Math.max(1, Math.hypot(dx, dy));
+	HANDS_TOLD[3] = f;
+	HANDS_TOLD[4] = l;
+	const at = t / HANDS_WHILE + styleUnit(tr.pid, 141);
+	const i = Math.floor(at);
+	const own = handsOwn(tr.pid, i);
+	const out = new Float32Array(HANDS_SAYS + 1);
+	onBallHands(HANDS_TOLD, own.habit, own.was, own.next, smooth01(at - i), out);
+	out[HANDS_SAYS] = on.w * (1 - runs);
+	return out;
+};
+const handsKept = new WeakMap<Track, Map<number, Float32Array | null>>();
+const handsOnBeat = (
+	tl: CourtTimeline,
+	tr: Track,
+	b: number,
+): Float32Array | null => {
+	let kept = handsKept.get(tr);
+	if (!kept) {
+		kept = new Map();
+		handsKept.set(tr, kept);
+	}
+	let q = kept.get(b);
+	if (q === undefined) {
+		if (kept.size >= ON_KEEP) {
+			kept.clear();
+		}
+		q = handsWorked(tl, tr, b) ?? null;
+		kept.set(b, q);
+	}
+	return q;
+};
+// How much of him is on the ball at `t` (0 to 1), how he has his hands and his
+// chest left in ON_SAYS. (Nothing told across a cut: `from`, `to`.)
+const ON_SAYS = new Float32Array(HANDS_SAYS);
+const guardingAt = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	from: number,
+	to: number,
+): number => {
+	const at = t / ON_STEP;
+	let all = 0;
+	let w = 0;
+	ON_SAYS.fill(0);
+	for (let b = Math.ceil(at - ON_BACK); b <= Math.floor(at + ON_FORWARD); b++) {
+		if (b * ON_STEP < from || b * ON_STEP >= to) {
+			continue;
+		}
+		const u = b < at ? (at - b) / ON_BACK : (b - at) / ON_FORWARD;
+		const share = (1 - u * u) ** 2;
+		all += share;
+		const q = handsOnBeat(tl, tr, b);
+		if (q) {
+			const k = share * q[HANDS_SAYS]!;
+			w += k;
+			for (let i = 0; i < HANDS_SAYS; i++) {
+				ON_SAYS[i] = ON_SAYS[i]! + k * q[i]!;
+			}
+		}
+	}
+	if (w <= 0) {
+		return 0;
+	}
+	for (let i = 0; i < HANDS_SAYS; i++) {
+		ON_SAYS[i] = ON_SAYS[i]! / w;
+	}
+	return w / all;
+};
+// (His arms theirs, forward of straight down as theirs were whatever his chest
+// does; and his chest down as theirs was, ON_LEAN of the way from how he goes.)
+const ON_LEAN = 0.75;
+const SAYS_AT = Object.fromEntries(SAYS.map((k, i) => [k, i])) as Record<
+	(typeof SAYS)[number],
+	number
+>;
+const ON_ARMS = [
+	["shN", "elN", "abN", "elbowN"],
+	["shF", "elF", "abF", "elbowF"],
+] as const;
+const onTheBall = (says: Float32Array, w: number): void => {
+	const lean = SAYS_AT.lean;
+	says[lean] = says[lean]! + (ON_SAYS[8]! - says[lean]!) * ON_LEAN * w;
+	for (const [i, arm] of ON_ARMS.entries()) {
+		for (const [j, key] of arm.entries()) {
+			const at = SAYS_AT[key];
+			const to = ON_SAYS[i * 4 + j]! - (j === 0 ? says[lean]! : 0);
+			says[at] = says[at]! + (to - says[at]!) * w;
+		}
+	}
 };
 const BEAR_TOLD = new Float64Array(TOLD);
 const BEAR_SAYS = new Float32Array(SAYS.length);
@@ -10293,13 +10555,18 @@ const bearsAt = (
 			yaw,
 		);
 		const his = ownBearing(tr.pid, t);
+		const on = guardingAt(tl, tr, t, from, to);
 		tellLow(
 			told,
 			his.low[2] -
 				LOW_DOWN * (w > 0 ? low / w : 0) -
+				LOW_ON * on -
 				LOW_OWN * (st.style ?? RUN_STYLE_MID).low,
 		);
 		bearing(told, his.now, says);
+		if (on > 0) {
+			onTheBall(says, on);
+		}
 	}
 	if (easy > 0) {
 		strolls(STROLL_FEET, FILM_ANKLE, (i) => styleUnit(tr.pid, 150 + i), STROLL);
@@ -10320,6 +10587,7 @@ const bearsAt = (
 				LEG,
 		w,
 		easy,
+		waves: wavesAt(tr, now),
 	};
 };
 // (How high his hips ride: as men's do going so, as much as he goes as they
@@ -14411,8 +14679,11 @@ const blendOwn = (
 	bears: Bears | undefined,
 ): Pose => {
 	const borne = bears && BEARS.has(f.anim) ? bears.q : undefined;
-	if (borne && armsFree(f)) {
-		return targetHands(borne, f.anim, f.target);
+	const waves = f.anim === "guard" ? (bears?.waves ?? 0) : 0;
+	const free =
+		borne && armsFree(f) ? targetHands(borne, f.anim, f.target) : undefined;
+	if (free && waves <= 0) {
+		return free;
 	}
 	// (Drawn the other way round, his right leg's picture is his left.)
 	const legClock = f.mirror && clock ? ([clock[1], clock[0]] as const) : clock;
@@ -14461,7 +14732,8 @@ const blendOwn = (
 	const own = style
 		? styledStance(own1, f.anim, style, f.dribble !== undefined || !!f.held)
 		: own1;
-	return borne ? borneUnder(own, borne) : own;
+	const all = borne ? borneUnder(own, borne) : own;
+	return free ? easedFrom(all, free, 0, 1 - waves) : all;
 };
 // A pose `q` part the way back to what he was (`was`): `w` of the way - his
 // arms and shoulders, `arms` of it, if they go on their own time. Any
@@ -16171,8 +16443,11 @@ const humane = (p: Pose): Pose =>
 			};
 const ownMove = (st: PlayerState, style: RunStyle, ownW: number): Pose => {
 	const borne = st.goes && BEARS.has(st.anim) ? st.goes.q : undefined;
-	if (borne && armsFree(st)) {
-		return targetHands(borne, st.anim, st.target);
+	const waves = st.anim === "guard" ? (st.goes?.waves ?? 0) : 0;
+	const free =
+		borne && armsFree(st) ? targetHands(borne, st.anim, st.target) : undefined;
+	if (free && waves <= 0) {
+		return free;
 	}
 	// (Drawn the other way round, his right leg's picture is his left.)
 	const clock =
@@ -16242,7 +16517,8 @@ const ownMove = (st: PlayerState, style: RunStyle, ownW: number): Pose => {
 		style,
 		st.dribble !== undefined || st.holding === true || st.grip !== undefined,
 	);
-	return borne ? borneUnder(q, borne) : q;
+	const all = borne ? borneUnder(q, borne) : q;
+	return free ? easedFrom(all, free, 0, 1 - waves) : all;
 };
 const poseFor = (st: PlayerState): Pose => {
 	const style = st.style ?? runStyleOf(st.pid);

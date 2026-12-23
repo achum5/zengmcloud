@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1878,
+		n: 1879,
 		date: "2026-12-23",
 		text: "3D games: layups and dunks look a lot less alike. Players now go up in 19 different ways taken from real game film, up from 3, and each one fits the shot: off one foot or two, how fast he's going, and where his hand has to get to. The same player won't lay it in the same way every time.",
+	},
+	{
+		n: 1878,
+		date: "2026-12-22",
+		text: "3D games: the man guarding the ball plays defense with his hands now. He reaches one out at the ball or his man, or has both out or down low, and bends over more in his stance, like NBA defenders on game film. Before, his arms mostly hung at his sides as he slid.",
 	},
 	{
 		n: 1877,
