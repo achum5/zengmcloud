@@ -103,7 +103,25 @@ export type PlayerGear = {
 	// a sheet of them (a link: see court3d/gearMarks.ts). Real Team Info's,
 	// never picked.
 	marks?: string;
+	// Whose each piece of his gear is, where that is picked: its maker's mark (a
+	// link: see realGear.ts GearBrands), or none on it (null) - a piece not said,
+	// as it was that season.
+	brands?: Partial<Record<BrandedPiece, string | null>>;
 };
+
+// The pieces a maker's mark is on.
+export const BRANDED_PIECES = [
+	"band",
+	"sleeve",
+	"wrist",
+	"elbow",
+	"tights",
+	"knee",
+	"calf",
+	"sock",
+	"ankle",
+] as const;
+export type BrandedPiece = (typeof BRANDED_PIECES)[number];
 
 export const HANDS = ["R", "L"] as const;
 export type Hand = (typeof HANDS)[number];
@@ -293,6 +311,18 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 	}
 	if (typeof raw.marks === "string" && LINK.test(raw.marks)) {
 		out.marks = raw.marks;
+	}
+	if (isObject(raw.brands)) {
+		const brands: PlayerGear["brands"] = {};
+		for (const piece of BRANDED_PIECES) {
+			const mark = raw.brands[piece];
+			if (mark === null || (typeof mark === "string" && LINK.test(mark))) {
+				brands[piece] = mark;
+			}
+		}
+		if (Object.keys(brands).length > 0) {
+			out.brands = brands;
+		}
 	}
 	if (typeof raw.goggles === "boolean") {
 		out.goggles = raw.goggles;

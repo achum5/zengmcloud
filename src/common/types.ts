@@ -40,6 +40,7 @@ import type { FaceConfig } from "facesjs";
 import type { PlayerAppearance } from "./playerAppearance.ts";
 import type { Hurt } from "./hurtGear.ts";
 import type { PlayerGear, TeamGear } from "./playerGear.ts";
+import type { GearBrands } from "./realGear.ts";
 import type { RealShoe, ShoesCommon } from "./realShoes.ts";
 import type { RealBalls } from "./realBall.ts";
 import type { RealTrophyShapes } from "./realTrophyShapes.ts";
@@ -1400,6 +1401,8 @@ export type GameAttributesLeague = {
 	// "common"), and the marks on its gear (common/realGear.ts "marks").
 	realShoesCommon: ShoesCommon;
 	realGearMarks: Record<string, string>;
+	// The makers his gear can be picked from (see realGear.ts GearBrands).
+	realGearBrands: GearBrands;
 	// The real game balls Real Team Info lists, by the season each came in
 	// (see common/realBall.ts): the 3D game's ball for a game's season.
 	realBalls: RealBalls;

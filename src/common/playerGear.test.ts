@@ -242,4 +242,15 @@ describe("cleanTeamGear", () => {
 		assert.isUndefined(cleanTeamGear({ home: {}, road: { sock: 3 } }));
 		assert.isUndefined(cleanTeamGear(null));
 	});
+
+	test("whose each piece is: a mark's link, or none", () => {
+		const mark = "https://example.com/a.png";
+		assert.deepStrictEqual(
+			cleanPlayerGear({
+				brands: { band: mark, sock: null, wrist: "a.png", cape: mark },
+			}),
+			{ brands: { band: mark, sock: null } },
+		);
+		assert.isUndefined(cleanPlayerGear({ brands: { wrist: 3 } }));
+	});
 });

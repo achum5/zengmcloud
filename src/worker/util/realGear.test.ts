@@ -7,7 +7,7 @@ import { resetCache, resetG } from "../../test/helpers.ts";
 import { player } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g } from "./index.ts";
-import { applyRealGear, leagueGearFor } from "./realGear.ts";
+import { applyRealGear, leagueGearBrands, leagueGearFor } from "./realGear.ts";
 
 describe("applyRealGear", () => {
 	test("each player it names in his, season by season", async () => {
@@ -33,6 +33,7 @@ describe("applyRealGear", () => {
 				"1990": "https://example.com/old.png",
 				"2005": "https://example.com/new.png",
 			},
+			brands: { a: { name: "A", mark: "https://example.com/a.png" } },
 		});
 		const save = async (x: Record<string, unknown>) => {
 			for (const [key, value] of Object.entries(x)) {
@@ -44,6 +45,8 @@ describe("applyRealGear", () => {
 		assert.deepStrictEqual((await idb.cache.players.get(1))?.realGear, seasons);
 		// No longer listed: his own.
 		assert.isUndefined((await idb.cache.players.get(2))?.realGear);
+
+		assert.deepStrictEqual(leagueGearBrands(), gear.brands);
 
 		// Again: nothing changes.
 		assert.isFalse(await applyRealGear(gear, save));

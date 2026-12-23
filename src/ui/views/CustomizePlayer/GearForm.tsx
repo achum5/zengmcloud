@@ -10,6 +10,8 @@ import {
 import { OverlayTrigger, Popover } from "react-bootstrap";
 import { DEFAULT_TEAM_COLORS } from "../../../common/constants.ts";
 import {
+	BRANDED_PIECES,
+	type BrandedPiece,
 	GEAR_ROLES,
 	GEAR_WHITE,
 	gearHex,
@@ -34,7 +36,12 @@ import {
 	WRIST_WIDTHS,
 	type WristWidth,
 } from "../../../common/playerGear.ts";
-import { type RealShoe, wornShoe } from "../../../common/realShoes.ts";
+import type { GearBrands } from "../../../common/realGear.ts";
+import {
+	readShoe,
+	type RealShoe,
+	wornShoe,
+} from "../../../common/realShoes.ts";
 import {
 	CALF_SLEEVES_FROM,
 	gearWorn,
@@ -457,12 +464,25 @@ export const GEAR_POSES = [
 
 // The pieces, by the part of him they are on - each part a close look of its
 // own at him.
-type Part = Exclude<GearView, "full">;
+type Part = Exclude<GearView, "full"> | "brands";
 const PARTS = [
 	["upper", "Top"],
 	["lower", "Legs"],
 	["feet", "Feet"],
 ] as const;
+// (And whose they are, all of him.)
+const BRANDS_PART = ["brands", "Brands"] as const;
+const BRANDED_NAMES: Record<BrandedPiece, string> = {
+	band: "Headband",
+	sleeve: "Arm sleeve",
+	wrist: "Wristband",
+	elbow: "Elbow pad",
+	tights: "Tights",
+	knee: "Knee sleeve",
+	calf: "Calf sleeve",
+	sock: "Socks",
+	ankle: "Ankle brace",
+};
 
 const SIDES = [
 	["R", "Right"],
@@ -575,6 +595,7 @@ export const GearForm = ({
 	realGear,
 	age,
 	realShoeList,
+	realGearBrands,
 	copyFrom,
 	footer,
 	onChange,
@@ -604,6 +625,8 @@ export const GearForm = ({
 	realGear?: PlayerGear;
 	age?: number;
 	realShoeList: Record<string, RealShoe>;
+	// The makers the rest of it can be picked from (see common/realGear.ts).
+	realGearBrands: GearBrands;
 	// Whose gear his can be copied from: the players with picks of their own.
 	copyFrom?: { pid: number; name: string; gear: PlayerGear }[];
 	// Under the pieces.
@@ -842,10 +865,11 @@ export const GearForm = ({
 							} else if (to.startsWith("real:")) {
 								const shoe = realShoeList[to.slice(5)];
 								if (shoe) {
+									// (In the colors he has on, if they are picked.)
 									set(key, {
-										color: "white",
-										sole: "white",
-										stripe: "black",
+										color: pick?.color ?? "white",
+										sole: pick?.sole ?? "white",
+										stripe: pick?.stripe ?? "team1",
 										art: wornShoe(shoe),
 									});
 								}
@@ -866,7 +890,7 @@ export const GearForm = ({
 						))}
 					</select>
 				</Row>
-				{pick && art === undefined ? (
+				{pick && (art === undefined || readShoe(art).paint) ? (
 					<ShoeColors
 						value={pick}
 						colors={colors}
@@ -877,6 +901,63 @@ export const GearForm = ({
 					/>
 				) : null}
 			</>
+		);
+	};
+
+	// Whose a piece of his is - or, `piece` not said, all of them.
+	const gearBrands = Object.values(realGearBrands).sort((a, b) =>
+		a.name.localeCompare(b.name),
+	);
+	const brandRow = (piece: BrandedPiece | undefined) => {
+		const id = `customize-player-gear-brand-${piece ?? "all"}`;
+		const his = (piece ? [piece] : BRANDED_PIECES).map(
+			(x) => picks.brands?.[x],
+		);
+		const same = his.every((mark) => mark === his[0]);
+		const mark = his[0];
+		const value = !same
+			? "mixed"
+			: mark === undefined
+				? "auto"
+				: (mark ?? "none");
+		return (
+			<Row
+				key={id}
+				id={id}
+				label={piece ? BRANDED_NAMES[piece] : "All"}
+				picked={piece !== undefined && mark !== undefined}
+			>
+				<Pick
+					id={id}
+					value={value}
+					options={[
+						...(same ? [] : [["mixed", "Mixed"] as const]),
+						["auto", "Auto"],
+						["none", "None"],
+						...gearBrands.map((brand) => [brand.mark, brand.name] as const),
+						// (Picked before the list changed.)
+						...(typeof mark === "string" &&
+						same &&
+						!gearBrands.some((brand) => brand.mark === mark)
+							? [[mark, "Picture"] as const]
+							: []),
+					]}
+					onChange={(to) => {
+						if (to === "mixed") {
+							return;
+						}
+						const next = { ...picks.brands };
+						for (const x of piece ? [piece] : BRANDED_PIECES) {
+							if (to === "auto") {
+								delete next[x];
+							} else {
+								next[x] = to === "none" ? null : to;
+							}
+						}
+						set("brands", Object.keys(next).length > 0 ? next : "auto");
+					}}
+				/>
+			</Row>
 		);
 	};
 
@@ -906,7 +987,7 @@ export const GearForm = ({
 						hgt={hgt}
 						weight={weight}
 						season={season}
-						view={close ? part : "full"}
+						view={close && part !== "brands" ? part : "full"}
 						pose={pose}
 						width={size.width}
 						height={size.height}
@@ -996,7 +1077,10 @@ export const GearForm = ({
 			}
 		>
 			<ul className="nav nav-tabs nav-fill mb-2">
-				{PARTS.map(([key, text]) => (
+				{[
+					...PARTS,
+					...(gearBrands.length > 0 ? ([BRANDS_PART] as const) : []),
+				].map(([key, text]) => (
 					<li key={key} className="nav-item">
 						<button
 							type="button"
@@ -1261,6 +1345,11 @@ export const GearForm = ({
 						"Calf sleeve",
 						season >= CALF_SLEEVES_FROM,
 					)}
+				</>
+			) : part === "brands" ? (
+				<>
+					{brandRow(undefined)}
+					{BRANDED_PIECES.map((piece) => brandRow(piece))}
 				</>
 			) : (
 				<>

@@ -26,6 +26,7 @@ import CollegeHistory from "./CollegeHistory.tsx";
 import CollegeStarsFix from "./CollegeStarsFix.tsx";
 import CollegeClassesFit from "./CollegeClassesFit.tsx";
 import CollegeTurnOn from "./CollegeTurnOn.tsx";
+import RealGearApply from "./RealGearApply.tsx";
 import RealPlayerPhotosApply from "./RealPlayerPhotosApply.tsx";
 import RealTeamInfoApply from "./RealTeamInfoApply.tsx";
 import SettingsFormOptions from "./SettingsFormOptions.tsx";
@@ -703,6 +704,7 @@ const SettingsForm = ({
 							collegeLevel={collegeLevel}
 							disabled={submitting}
 						/>
+						<RealGearApply disabled={submitting} />
 						<RealPlayerPhotosApply disabled={submitting} />
 						<CollegeTurnOn disabled={submitting} />
 						<CollegeStarsFix disabled={submitting} />

@@ -1796,6 +1796,7 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 									realGear={gearThen ? gearThen.realGear : props.realGear}
 									age={gearSeason - Number(p.born?.year)}
 									realShoeList={props.realShoeList}
+									realGearBrands={props.realGearBrands}
 									copyFrom={props.gearFrom}
 									footer={
 										<button

@@ -26,7 +26,7 @@ import { defineView } from "../util/defineView.ts";
 import { last, orderBy } from "../../common/utils.ts";
 import { upgradeFace } from "../util/face.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { leagueGearFor } from "../util/realGear.ts";
+import { leagueGearBrands, leagueGearFor } from "../util/realGear.ts";
 import { leagueShoeFor } from "../util/realShoes.ts";
 import { realLooksThen } from "../util/realLooksThen.ts";
 import {
@@ -430,6 +430,7 @@ export default defineView({
 				realShoe: leagueShoeFor(p, g.get("season")),
 				// And what the real man wore this season (common/realGear.ts).
 				realGear: leagueGearFor(p, g.get("season")),
+				realGearBrands: leagueGearBrands(),
 				realShoeList: Object.hasOwn(g, "realShoeList")
 					? g.get("realShoeList")
 					: {},
