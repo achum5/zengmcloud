@@ -30,7 +30,7 @@ import {
 // THE THINGS STANDING ON THE ARENA'S FLOOR, BUILT IN BLENDER (see
 // tools/court3d-arena/props.py) - the baskets (the stanchion, its steel arm
 // and boom, the backboard and the shot clock's housing), the scorer's table
-// (its LED face, its rail, the counter, the step and the curtain behind it)
+// (its LED face, its rail, the counter and the step behind it)
 // and the benches' chairs, and the seats on the floor (the chairs, the
 // steps); and what is on the table and round the benches (extras.py: the
 // monitors and laptops, the towels, the coolers, the bottles and cups) -
@@ -245,10 +245,10 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 // otherwise).
 const FILES = {
 	baskets: { name: "props", v: 6 },
-	sideline: { name: "sideline", v: 8 },
+	sideline: { name: "sideline", v: 9 },
 	courtside: { name: "courtside", v: 9 },
 	// What is on the table and round the benches (see extras.py).
-	extras: { name: "extras", v: 6 },
+	extras: { name: "extras", v: 7 },
 };
 export type PropSet = keyof typeof FILES;
 type Loaded = { props: Props; light: PicSource; lightUrl: string };
@@ -344,6 +344,9 @@ export type PropsLook = {
 	// chair), carried out onto the floor for now (see geometry.ts
 	// huddleChairs).
 	carried?: readonly StoodOut[];
+	// What of the set stands in this box (x0, y0, z0, x1, y1, z1 - feet) isn't
+	// there in this building (see farFloor.ts SECOND_ROW_BOX).
+	without?: Box;
 };
 // One of them carried out: where its middle is, how high off the floor, the
 // way it faces, whose it is (its number in PropsLook.teams) - and which of
@@ -1091,6 +1094,16 @@ const levelOf = (
 	}
 	return l;
 };
+// (Whether what is in this box stands in that one: the middle of it does, no
+// piece and no lot part in and part out - see propsPieces.mjs.)
+type Box = ArrayLike<number>;
+const standsIn = (box: Box | undefined, of: Box) =>
+	box !== undefined &&
+	[0, 1, 2].every((k) => {
+		const mid = (of[k]! + of[k + 3]!) / 2;
+		return mid > box[k]! && mid < box[k + 3]!;
+	});
+
 // (A foot across, this many px of the picture where it is a foot away.)
 export const pxOf = (m: Float32Array, viewH: number) =>
 	(Math.hypot(m[1]!, m[5]!, m[9]!) * viewH) / 2;
@@ -1100,12 +1113,13 @@ export const piecesInSight = (
 	m: Float32Array,
 	viewH: number,
 	out: number[] = runs,
+	without?: Box,
 ): number => {
 	const px = pxOf(m, viewH);
 	let k = 0;
 	for (let i = 0; i < n; i++) {
 		const box = boxes[i]!;
-		if (!boxInSight(m, box)) {
+		if (!boxInSight(m, box) || standsIn(without, box)) {
 			continue;
 		}
 		const l = levelOf(off, m, box, px);
@@ -1273,11 +1287,12 @@ export const lotsInSight = (
 	m: Float32Array,
 	viewH: number,
 	out: number[] = runs,
+	without?: Box,
 ): number => {
 	const px = pxOf(m, viewH);
 	let k = 0;
 	for (const { from, many, box } of lots) {
-		if (!boxInSight(m, box)) {
+		if (!boxInSight(m, box) || standsIn(without, box)) {
 			continue;
 		}
 		const l = levelOf(off, m, box, px);
@@ -1332,10 +1347,17 @@ const listed = (
 	fineH: number,
 	glass: boolean,
 	size: number,
+	without: Box | undefined,
 ) => {
 	for (let as = 0; as < (props.pair ? 2 : 1); as++) {
 		// (Its glass with its board: not where none of it is in sight.)
-		const many = piecesInSight(props.pieces, as === 1 ? mirrored(m) : m, fineH);
+		const many = piecesInSight(
+			props.pieces,
+			as === 1 ? mirrored(m) : m,
+			fineH,
+			runs,
+			without,
+		);
 		const from = as === 1 ? MIRRORED : AS_BUILT;
 		if (glass) {
 			if (many > 0) {
@@ -1348,7 +1370,7 @@ const listed = (
 		}
 	}
 	if (!glass) {
-		lotsListed(props, things, m, fineH, size);
+		lotsListed(props, things, m, fineH, size, without);
 	}
 };
 // ... and all of those drawn, with where they stand.
@@ -1387,9 +1409,10 @@ const lotsListed = (
 	m: Float32Array,
 	fineH: number,
 	size: number,
+	without?: Box,
 ) => {
 	for (const thing of things) {
-		const many = lotsInSight(thing, props.pieces.off, m, fineH);
+		const many = lotsInSight(thing, props.pieces.off, m, fineH, runs, without);
 		for (let k = 0; k < many; k++) {
 			const { first, n } = thing.levels[runs[k * 3 + 2]!]!;
 			drawToo(n, first * size, runs[k * 3 + 1]!, runs[k * 3]!);
@@ -1455,7 +1478,7 @@ export const propsDrawn = (
 			emptied(gl, p, look.carried);
 			carried = carriedNow(gl, p, look.carried);
 		}
-		listed(p, props.things, m, fineH, glass, size);
+		listed(p, props.things, m, fineH, glass, size, look.without);
 		// (None of it in sight: the card told nothing.)
 		if (draws.size === 0 && !carried) {
 			continue;

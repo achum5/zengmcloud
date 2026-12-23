@@ -132,7 +132,7 @@ export const buildRecapLinksForGame = (
 // One completed game, reduced to what sentence-level linking needs: every name
 // that could identify it in recap prose (both teams' region/nickname forms and
 // every player who appeared), and its box score URL. See RecapBanner - a recap
-// sentence whose names all point at ONE game gets a hover-underline link there.
+// sentence whose names all point at ONE game is a link there.
 export type SentenceGame = { href: string; names: string[] };
 
 export const buildSentenceGamesForDay = (

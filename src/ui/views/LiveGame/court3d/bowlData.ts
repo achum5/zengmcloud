@@ -2,6 +2,7 @@ import { collegeArenaTier } from "../../../../common/collegeArenas.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import type { Camera } from "./camera.ts";
+import { farFloor } from "./farFloor.ts";
 import {
 	type DownLight,
 	downLight,
@@ -224,6 +225,9 @@ export type Bowl = {
 	// are the near side's - past the near sideline's stands' front, the
 	// last of each.
 	near: { opaque: number; clear: number; seats: number };
+	// Whether there is the room behind the scorer's table for the second row
+	// of people at work there (see farFloor.ts).
+	secondRow: boolean;
 	// The near side's front rows (see nearRows.ts).
 	rows: NearRow[];
 	anchors: BowlAnchors;
@@ -319,9 +323,8 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 		index,
 		opaque,
 		clear,
-		seats,
-		seat,
-		seatLight,
+		// (Its rows along the far sideline as they are round the game's own.)
+		...farFloor({ unit, seats, seat, seatLight }),
 		seatModel,
 		brightest,
 		house: [1, 1] as const,

@@ -1134,6 +1134,8 @@ export const whileStill = <T>(f: () => T): T => {
 		stillNow = was;
 		if (was === 0) {
 			ballStill = undefined;
+			onBallStill = undefined;
+			watchedStill = undefined;
 			for (const had of stillMen) {
 				forgetStill(had);
 			}
@@ -1146,6 +1148,7 @@ const forgetStill = (had: StillSeen): void => {
 	had.runs.fill(undefined);
 	had.at.fill(Number.NaN);
 	had.on.fill(undefined);
+	had.paceAt.fill(Number.NaN);
 };
 const stillOf = (tr: Track): StillSeen => {
 	const seen = seenOn(tr);
@@ -1167,6 +1170,8 @@ const stillOf = (tr: Track): StillSeen => {
 		x: new Float64Array(STILL_PLACES),
 		y: new Float64Array(STILL_PLACES),
 		on: new Array<Run | undefined>(STILL_PLACES).fill(undefined),
+		paceAt: new Float64Array(STILL_PLACES).fill(Number.NaN),
+		pace: new Float64Array(STILL_PLACES),
 	};
 	seen.still = still;
 	stillMen.push(still);
@@ -3720,6 +3725,25 @@ const plannedYawOf = (
 	}
 	return watchYaw(tl, tr, t, here, mv, fallback);
 };
+// (Where the ball is, for a man watching it: while nobody moves - see
+// whileStill - every man on the floor asks it of the same beats, one man after
+// another, so each beat's is kept till that is done.)
+let watchedStill: { tl: CourtTimeline; at: Map<number, Pt> } | undefined;
+const ballWatched = (tl: CourtTimeline, t: number): Pt => {
+	if (stillNow === 0) {
+		return ballNear(tl, t);
+	}
+	if (watchedStill?.tl !== tl) {
+		watchedStill = { tl, at: new Map() };
+	}
+	let ball = watchedStill!.at.get(t);
+	if (!ball) {
+		const { x, y } = ballNear(tl, t);
+		ball = { x, y };
+		watchedStill!.at.set(t, ball);
+	}
+	return ball;
+};
 // What he faces stood there: what he was told to look at since he set off,
 // or - the ball his own - the rim; on the offense the ball and a little of
 // the rim, on the defense the ball.
@@ -3736,7 +3760,7 @@ const watchYaw = (
 	if (told?.[1] && (!mv || told[0] >= mv.t0)) {
 		return angleTo(here, told[1], fallback);
 	}
-	const ball = ballNear(tl, t);
+	const ball = ballWatched(tl, t);
 	const seg = ballSegAt(tl, t);
 	const rx = rimX(tr.team);
 	if (seg?.kind === "hold" && seg.pid === tr.pid) {
@@ -3915,8 +3939,21 @@ const alongPts = (pts: [number, number][], v: number): number => {
 	return pts.at(-1)![1];
 };
 // (How fast he goes, read over WATCH_DT either side: ft a second.)
-const watchPace = (tl: CourtTimeline, tr: Track, t: number): number =>
-	pacedOver(tr, readFrom(tl, t, WATCH_DT) + WATCH_DT, WATCH_DT);
+const watchPace = (tl: CourtTimeline, tr: Track, t: number): number => {
+	const at = readFrom(tl, t, WATCH_DT) + WATCH_DT;
+	if (stillNow === 0) {
+		return pacedOver(tr, at, WATCH_DT);
+	}
+	// (Asked three and four times over of a beat, for one thing and another:
+	// kept as where he was is - see whereAt.)
+	const still = stillOf(tr);
+	const i = Math.round(at / STILL_EVERY) & (STILL_PLACES - 1);
+	if (still.paceAt[i] !== at) {
+		still.pace[i] = pacedOver(tr, at, WATCH_DT);
+		still.paceAt[i] = at;
+	}
+	return still.pace[i]!;
+};
 // (And how fast his bounce has him going - see spot in evalPlayer: read
 // over this long either side, ms, about half a bounce.)
 const SPOT_DT = 260;
@@ -11698,6 +11735,10 @@ type OnBall = { guard: number; man: number; w: number };
 const NOBODY_ON: OnBall = { guard: -1, man: -1, w: 0 };
 const onBallKept = new WeakMap<CourtTimeline, Together<OnBall>>();
 const ON_KEEP = 32;
+// (And while nobody moves - see whileStill - all of them, till that is done:
+// each man's strides are worked out all through a part, one man after
+// another, and every one of the five guarding asks it of every beat.)
+let onBallStill: { tl: CourtTimeline; kept: Map<number, OnBall> } | undefined;
 const onBallWorked = (tl: CourtTimeline, t: number): OnBall => {
 	const seg = ballSegAt(tl, t);
 	const man =
@@ -11737,11 +11778,14 @@ const onBallOnBeat = (tl: CourtTimeline, b: number): OnBall => {
 	if (plain) {
 		return onBallWorked(tl, b * ON_STEP);
 	}
-	const kept = together(onBallKept, tl);
+	if (stillNow !== 0 && onBallStill?.tl !== tl) {
+		onBallStill = { tl, kept: new Map() };
+	}
+	const kept = stillNow === 0 ? together(onBallKept, tl) : onBallStill!.kept;
 	let on = kept.get(b);
 	if (!on) {
 		on = onBallWorked(tl, b * ON_STEP);
-		keepIn(kept, b, on, ON_KEEP);
+		keepIn(kept, b, on, stillNow === 0 ? ON_KEEP : Infinity);
 	}
 	return on;
 };

@@ -430,7 +430,7 @@
 // (The face is a way to the player too: the name lights with it.)
 .lh-perf:has(.lh-face-link:hover) .lh-perf-name a {
 	color: var(--bs-link-hover-color);
-	text-decoration: underline;
+	@include link-line;
 }
 .lh-face {
 	flex: 0 0 auto;
@@ -807,8 +807,16 @@
 	inset: 0;
 	z-index: 2;
 }
-.lh-gc-played:has(> .lh-gc-cover:hover) {
-	filter: brightness(1.06);
+.lh-gc-played {
+	@include hover-lift-time;
+	@media (hover: hover) {
+		&:has(> .lh-gc-cover:hover) {
+			@include hover-lift-now;
+		}
+	}
+	&:has(> .lh-gc-cover:focus-visible) {
+		@include hover-lift-now;
+	}
 }
 .lh-gc-side {
 	position: relative;
@@ -1049,7 +1057,7 @@
 		color: var(--bs-emphasis-color);
 		text-decoration: none;
 		.lh-gc-last {
-			text-decoration: underline;
+			@include link-line;
 		}
 	}
 }
@@ -1204,8 +1212,8 @@
 		}
 	}
 }
-// Each end and each team's words a link to its page: its name underlined
-// when either is hovered or tapped.
+// Each end and each team's words a link to its page: the words rise when
+// either is hovered.
 .lh-gc-upcoming {
 	a.lh-gc-team,
 	a.lh-gc-side {
@@ -1218,10 +1226,14 @@
 	a.lh-gc-team-home {
 		color: var(--gc-h-fg);
 	}
-	a.lh-gc-team:hover .lh-gc-name,
-	.lh-gc-card:has(a.lh-gc-side-away:hover) .lh-gc-team-away .lh-gc-name,
-	.lh-gc-card:has(a.lh-gc-side-home:hover) .lh-gc-team-home .lh-gc-name {
-		text-decoration: underline;
+	a.lh-gc-team {
+		@include hover-rise;
+	}
+	@media (hover: hover) {
+		.lh-gc-card:has(a.lh-gc-side-away:hover) .lh-gc-team-away,
+		.lh-gc-card:has(a.lh-gc-side-home:hover) .lh-gc-team-home {
+			@include hover-rise-now;
+		}
 	}
 }
 // (The over/under under the spread, under one hairline.)
@@ -1820,7 +1832,7 @@
 	font-size: 0.9rem;
 	text-decoration: none;
 	&:hover {
-		text-decoration: underline;
+		@include link-line;
 	}
 }
 
@@ -2007,11 +2019,7 @@ td.fp-ladder-who {
 	background: none;
 	border: 0;
 	border-top: 1px solid var(--bs-border-color);
-	@media (hover: hover) {
-		&:hover .gs-row-title {
-			text-decoration: underline;
-		}
-	}
+	@include hover-wash;
 }
 .gs-play-mark {
 	flex: 0 0 auto;
@@ -2276,6 +2284,14 @@ td.fp-ladder-who {
 // their colors, its headline, their numbers, its line.
 .hub .lh-game:has(.hub-game) {
 	padding: 0;
+	@include hover-lift-time;
+	// (Anything on its band to open: the card rises with it.)
+	@media (hover: hover) {
+		&:has(.hub-game-band :is(a, button):hover) {
+			border-color: var(--bs-secondary-color);
+			@include hover-lift-now;
+		}
+	}
 }
 .hub-game {
 	display: flex;
@@ -2300,7 +2316,20 @@ td.fp-ladder-who {
 	padding: 0 0.35rem;
 	overflow: hidden;
 	color: var(--fp-fg);
-	background: var(--fp-bg);
+	background-color: var(--fp-bg);
+	transition: background-color $hover-time ease;
+	// (Its words or its man: his whole side lights.)
+	@media (hover: hover) {
+		&:has(> a:hover) {
+			@include hover-tint(var(--fp-bg), var(--fp-fg));
+		}
+	}
+	&:has(> a:focus-visible) {
+		@include hover-tint(var(--fp-bg), var(--fp-fg));
+	}
+	a.hub-pic-man {
+		@include hover-grow;
+	}
 	.fp-pic-logo {
 		inset: -12% -4%;
 		opacity: 0.18;
@@ -2335,13 +2364,9 @@ td.fp-ladder-who {
 	color: inherit;
 	line-height: 1.15;
 	text-decoration: none;
-	@media (hover: hover) {
-		&:hover {
-			color: inherit;
-			.hub-game-name {
-				text-decoration: underline;
-			}
-		}
+	@include hover-rise;
+	&:hover {
+		color: inherit;
 	}
 }
 .hub-game-region {
@@ -2498,19 +2523,23 @@ td.fp-ladder-who {
 	svg {
 		width: 0.75rem;
 	}
-	@media (hover: hover) {
-		&:hover {
-			text-decoration: underline;
-		}
+	transition: background-color $hover-time ease;
+	@include hovered {
+		@include hover-tint(var(--bs-body-bg), var(--bs-body-color));
 	}
 }
 .hub-game-mid .national-tag img {
 	max-width: 3rem;
 	height: 1.15rem;
 }
-a.hub-game-mid:hover {
-	color: var(--tab-color);
-	text-decoration: underline;
+a.hub-game-mid {
+	transition: background-color $hover-time ease;
+	&:hover {
+		color: var(--tab-color);
+	}
+	@include hovered {
+		@include hover-tint(var(--tab-bg), var(--tab-color));
+	}
 }
 .hub-game-body {
 	display: flex;
@@ -2540,11 +2569,7 @@ a.hub-game-mid:hover {
 		overflow: hidden;
 		clip-path: inset(50%);
 	}
-	@media (hover: hover) {
-		&:hover {
-			text-decoration: underline;
-		}
-	}
+	@include hover-color;
 }
 .hub-game-more {
 	margin-top: 0.15rem;
@@ -2563,6 +2588,11 @@ a.hub-game-mid:hover {
 		display: block;
 		color: var(--bs-body-color);
 		text-decoration: none;
+		@include hovered {
+			b {
+				@include link-line;
+			}
+		}
 		> span {
 			display: flex;
 			flex-wrap: wrap;
@@ -2623,12 +2653,7 @@ a.hub-game-mid:hover {
 	color: var(--bs-body-color);
 	font-weight: 600;
 	text-decoration: none;
-	@media (hover: hover) {
-		&:hover {
-			color: var(--bs-body-color);
-			text-decoration: underline;
-		}
-	}
+	@include hover-color;
 }
 
 @include media-breakpoint-down(md) {
@@ -2758,14 +2783,10 @@ a.hub-game-mid:hover {
 	color: var(--bs-body-color);
 	text-decoration: none;
 	font-size: 0.9rem;
-	@media (hover: hover) {
-		&:hover {
-			color: var(--bs-body-color);
-			.hub-series-name {
-				text-decoration: underline;
-			}
-		}
+	&:hover {
+		color: var(--bs-body-color);
 	}
+	@include hover-wash;
 }
 .hub-series-side {
 	display: grid;
@@ -2982,6 +3003,15 @@ a.hub-game-mid:hover {
 	border: 1px solid var(--bs-border-color);
 	border-radius: var(--bs-border-radius);
 	background: var(--bs-body-bg);
+	@include hover-lift-time;
+	@media (hover: hover) {
+		&:has(.news-card-head:hover, .news-card-pic:hover) {
+			@include hover-lift-now;
+		}
+	}
+	&:has(.news-card-head:focus-visible, .news-card-pic:focus-visible) {
+		@include hover-lift-now;
+	}
 }
 .news-card-own {
 	border-color: var(--bs-primary);
@@ -3025,12 +3055,7 @@ a.hub-game-mid:hover {
 	text-decoration: none;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
-	@media (hover: hover) {
-		&:hover {
-			color: var(--bs-body-color);
-			text-decoration: underline;
-		}
-	}
+	@include hover-color;
 }
 .news-card-long {
 	.news-card-head {
