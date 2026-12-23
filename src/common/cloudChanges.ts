@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1872,
+		date: "2026-12-22",
+		text: "Real Calendar leagues: everyone signed before the season, re-signed players included, can now be traded from Dec 15. No more waiting until Jan 15 for re-signings.",
+	},
+	{
 		n: 1871,
 		date: "2026-12-22",
 		text: "Catching up on a shared league is a lot quicker, most of all on phones. Devices were sometimes sending other people's games back to the league as if they were new, which made everyone download them again and could put an injury back a day. That's fixed, and when two people play a game at the same moment, both games' stats now count.",

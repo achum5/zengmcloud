@@ -55,7 +55,7 @@ import { pregameLineupSynergy } from "../GameSim.basketball/synergy.ts";
 import { dayAlreadyCounted } from "./dailyCountdownGate.ts";
 import { nightTick } from "./calendarTicks.ts";
 import { duringNight } from "../../util/eventDate.ts";
-import { classicDaysTo } from "./tradableOn.ts";
+import { classicDaysTo, keptTradableOn } from "./tradableOn.ts";
 import { refreshCalendarDays } from "./refreshCalendarDays.ts";
 import { countDownInjury } from "./countDownInjury.ts";
 import { countedThrough } from "./classicDays.ts";
@@ -541,15 +541,23 @@ const playDays = async (
 						: (tick.ticksByTid.get(p.tid) ?? tick.restTicks ?? 0);
 				// A wait to one of the NBA's dates goes by the date, whatever
 				// classic days tonight came to (tradableOn.ts).
+				const tradableOn = keptTradableOn(p);
+				if (tradableOn !== p.tradableOn) {
+					p.tradableOn = tradableOn;
+					changed = true;
+				}
 				const tradableIn =
-					p.tradableOn !== undefined &&
+					tradableOn !== undefined &&
 					p.gamesUntilTradable > 0 &&
 					tick.clock !== undefined &&
 					tick.tonight !== undefined
-						? classicDaysTo(p.tradableOn, tick.clock, tick.tonight, nextNight)
+						? classicDaysTo(tradableOn, tick.clock, tick.tonight, nextNight)
 						: undefined;
 				if (ticks === 0) {
-					if (tradableIn !== undefined && tradableIn !== p.gamesUntilTradable) {
+					if (
+						tradableIn !== undefined &&
+						(changed || tradableIn !== p.gamesUntilTradable)
+					) {
 						p.gamesUntilTradable = tradableIn;
 						if (tradableIn === 0) {
 							delete p.tradableOn;
