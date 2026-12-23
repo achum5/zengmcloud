@@ -41,6 +41,26 @@ export const ownTime = (
 	return least + (most - least) * u * (0.4 + 0.6 * u);
 };
 
+// How long after `at` each of several men does something about it, all of them
+// told of it at once (their five sent back out, say): one after another, in
+// an order of its own each time - never, by chance, all of them in the one
+// moment.
+export const ownTurns = (
+	pids: readonly number[],
+	at: number,
+	least: number,
+	most: number,
+): Map<number, number> =>
+	new Map(
+		pids
+			.map((pid) => ({ pid, u: draw(pid, at, 50) }))
+			.sort((a, b) => a.u - b.u || a.pid - b.pid)
+			.map(({ pid }, i) => {
+				const u = (i + 0.15 + 0.7 * draw(pid, at, 51)) / pids.length;
+				return [pid, least + (most - least) * u * (0.4 + 0.6 * u)];
+			}),
+	);
+
 // Any of 0 to 1 as likely, his own, about a moment.
 export const ownDraw = (pid: number, at: number, k = 0): number =>
 	draw(pid, at, 101 + k);

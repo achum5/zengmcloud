@@ -267,7 +267,7 @@ import {
 	STEPPED_FROM,
 	stepTimeline,
 } from "./stepper.ts";
-import { ownSpan, ownTime } from "./ownTime.ts";
+import { ownSpan, ownTime, ownTurns } from "./ownTime.ts";
 import { clearOfTheBall } from "./possession/clear.ts";
 import { byClip } from "./byClip.ts";
 import { runBackPace, transitionAim, transitionQ } from "./transitionD.ts";
@@ -28472,15 +28472,18 @@ class Director {
 		this.hurry(at + 800, sat);
 		const tc = Math.max(at + 800, sat);
 		const over = tc + BREAK_LOOK_MS[long ? "timeout" : "period"];
-		// Up as the break ends, one and then another (see risesAt), onto their
+		// Up as the break ends, one and then another (see risesOf), onto their
 		// feet where they were before they sat. (The end of a period, his part's: sat there
 		// still as it ends - see beginsPeriod.)
 		const stays = !long && this.breaksAt !== undefined;
 		const up = stays ? over + CHAIRS_STAY : over - CHAIR_UP_MS;
 		([0, 1] as const).forEach((t) => {
 			let gone = stays ? up : over;
+			const rises = this.risesOf(seats[t]!, up);
 			for (const { pid, at: c } of seats[t]!) {
-				const his = stays ? up : this.risesAt(pid, up, down.get(pid) ?? tc);
+				const his = stays
+					? up
+					: Math.max((down.get(pid) ?? tc) + SAT_LEAST, rises.get(pid)!);
 				this.act(pid, "chairSit", down.get(pid) ?? tc, his, {
 					look: huddleFace(t),
 				});
@@ -28502,10 +28505,18 @@ class Director {
 		return over;
 	}
 
-	// When he gets up, the huddle breaking up at `up`, he himself down in his
-	// chair since `down`: one quick to his feet, the next a second or two on.
-	private risesAt(pid: number, up: number, down: number): number {
-		return Math.max(down + SAT_LEAST, up + ownTime(pid, up, ...GETS_UP));
+	// When each gets up, the huddle breaking up at `up`: one quick to his feet,
+	// the next a moment after, the last a second or two on.
+	private risesOf(
+		seats: readonly { pid: number }[],
+		up: number,
+	): Map<number, number> {
+		const turns = ownTurns(
+			seats.map(({ pid }) => pid),
+			up,
+			...GETS_UP,
+		);
+		return new Map([...turns].map(([pid, ms]) => [pid, up + ms]));
 	}
 
 	private upFromChair(pid: number, c: Chair, t: Side, up: number) {
@@ -28559,8 +28570,9 @@ class Director {
 				at: chairs[j] ?? chairs[0]!,
 			}));
 			let gone = up;
+			const rises = this.risesOf(seats, up);
 			for (const { pid, at: c } of seats) {
-				const his = this.risesAt(pid, up, at);
+				const his = Math.max(at + SAT_LEAST, rises.get(pid)!);
 				gone = Math.max(gone, his + CHAIR_UP_MS);
 				stand(this.tracks.get(pid)!, true, { x: c.x, y: c.y });
 				this.lookAt(pid, at, huddleFace(t));

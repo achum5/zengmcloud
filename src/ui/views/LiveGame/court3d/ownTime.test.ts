@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { deadSpansOf, evalPlayer } from "./evaluate.ts";
-import { ownDraw, ownSpan, ownTime } from "./ownTime.ts";
+import { ownDraw, ownSpan, ownTime, ownTurns } from "./ownTime.ts";
 import { baseOf } from "./poses.ts";
 import { compile } from "./testGame.ts";
 
@@ -19,6 +19,23 @@ describe("each man on his own clock", () => {
 			assert.isAtMost(t, 1500);
 		}
 		assert.notStrictEqual(ownDraw(40, at), ownDraw(40, at, 1));
+	});
+
+	test("told at once, they go one after another", () => {
+		for (let at = 1000; at < 100_000; at += 1700) {
+			const men = [3, 8, 11, 24, 40];
+			const all = ownTurns(men, at, -900, 1000);
+			assert.deepEqual(
+				[...all],
+				[...ownTurns([...men].reverse(), at, -900, 1000)],
+			);
+			const when = [...all.values()];
+			for (let i = 1; i < when.length; i++) {
+				assert.isAbove(when[i]! - when[i - 1]!, 40);
+			}
+			assert.isAtLeast(when[0]!, -900);
+			assert.isAtMost(when.at(-1)!, 1000);
+		}
 	});
 
 	test("what he is given to do, within the time he is given", () => {

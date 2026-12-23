@@ -76,10 +76,7 @@ describe("the huddle at a break", () => {
 			}
 		}
 		assert.isAbove(looked, 40);
-		// (From the first man up to the last: now and then close together, as
-		// a rule most of a second.)
-		spreads.sort((a, b) => a - b);
-		assert.isAbove(spreads[0]!, 200);
-		assert.isAbove(spreads[Math.floor(spreads.length / 2)]!, 600);
+		// (From the first man up to the last, every time.)
+		assert.isAbove(Math.min(...spreads), 500);
 	}, 240_000);
 });
