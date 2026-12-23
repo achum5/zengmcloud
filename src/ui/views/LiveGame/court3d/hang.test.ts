@@ -95,8 +95,10 @@ describe("3D: legs hanging in the air", () => {
 	});
 
 	test("his picture is told how far up he is, made standing on the floor", () => {
-		const up = poseOf(man("dunk", 0.55, 2));
-		assert.deepEqual(poseOf({ ...man("dunk", 0.55, 0), aloft: 1 }), up);
+		// (All but where the floor is from him, which is how high he really is.)
+		const { up, ...there } = poseOf(man("dunk", 0.55, 2));
+		assert.strictEqual(up, 2);
+		assert.deepEqual(poseOf({ ...man("dunk", 0.55, 0), aloft: 1 }), there);
 		assert.strictEqual(poseOf({ ...man("dunk", 0.55, 2), aloft: 0 }).curlN, 0);
 	});
 });

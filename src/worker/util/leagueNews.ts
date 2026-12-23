@@ -109,6 +109,8 @@ export type NewsRace = {
 
 export type NewsConf = {
 	name: string;
+	// Days since the night its places are as of.
+	age: number | undefined;
 	teams: {
 		tid: number;
 		team: string;
@@ -117,6 +119,8 @@ export type NewsConf = {
 		rank: number;
 		rankBefore?: number;
 		streak?: { won: boolean; count: number };
+		// Days since its last game: how old its streak's news is.
+		age: number | undefined;
 	}[];
 };
 
@@ -127,10 +131,19 @@ const NAME_WEIGHT = 1.6;
 export const fame = (value: number) =>
 	Math.max(0, value - NAME_VALUE) * NAME_WEIGHT;
 
-// News a day old is worth less than tonight's.
+// News a day old is worth less than tonight's, whatever kind it is, and after
+// a few days it isn't news: a quiet stretch has fewer headlines, not old ones.
 const FADE = 0.75;
-const faded = (weight: number, age: number) =>
-	weight * FADE ** Math.max(0, age);
+export const NEWS_DAYS = 3;
+const aged = (
+	news: HubNews | undefined,
+	age: number | undefined,
+): HubNews | undefined =>
+	news && age !== undefined && age >= 0 && age <= NEWS_DAYS
+		? { ...news, weight: news.weight * FADE ** age }
+		: undefined;
+// How many days ago (undefined: before anything the season knows of).
+type Aged<T> = T & { age: number | undefined };
 
 // How long he's out, as a headline says it: "3 days", "a week", "5 weeks",
 // "3 months".
@@ -192,7 +205,7 @@ export const dealNews = (deal: NewsDeal): HubNews | undefined => {
 		kind: "trade",
 		headline: `${to.team} get ${best.p.name} from ${from.team}${forWhat}`,
 		detail: `${to.team} get ${got(to)}. ${from.team} get ${got(from)}.`,
-		weight: faded(14 + fame(best.p.value) + n, deal.age),
+		weight: 14 + fame(best.p.value) + n,
 		tids: [to.tid, from.tid],
 		man: { pid: best.p.pid, name: best.p.name, tid: to.tid },
 		link: { type: "trade", eid: deal.eid },
@@ -207,7 +220,7 @@ export const signingNews = (s: NewsSigning): HubNews => ({
 		? `${s.man.name} signs extension with ${s.team}`
 		: `${s.team} sign ${s.man.name}`,
 	...(s.contract ? { detail: s.contract } : {}),
-	weight: faded(6 + fame(s.man.value), s.age),
+	weight: 6 + fame(s.man.value),
 	tids: [s.tid],
 	man: { pid: s.man.pid, name: s.man.name, tid: s.tid },
 	link: { type: "player", pid: s.man.pid },
@@ -246,33 +259,43 @@ export const raceNews = (r: NewsRace): HubNews => ({
 	link: { type: "awardRaces" },
 });
 
-const confNews = (conf: NewsConf): HubNews[] => {
-	const out: HubNews[] = [];
+const confNews = (conf: NewsConf): (HubNews | undefined)[] => {
+	const out: (HubNews | undefined)[] = [];
 	for (const t of conf.teams) {
 		if (t.won + t.lost < ENOUGH_GAMES) {
 			continue;
 		}
 		if (t.rank === 1 && t.rankBefore !== undefined && t.rankBefore > 1) {
-			out.push({
-				key: `first${t.tid}`,
-				kind: "standings",
-				headline: `${t.team} move into first in the ${confInProse(conf.name)}`,
-				weight: 24,
-				tids: [t.tid],
-				link: { type: "standings" },
-			});
+			out.push(
+				aged(
+					{
+						key: `first${t.tid}`,
+						kind: "standings",
+						headline: `${t.team} move into first in the ${confInProse(conf.name)}`,
+						weight: 24,
+						tids: [t.tid],
+						link: { type: "standings" },
+					},
+					conf.age,
+				),
+			);
 		} else if (t.streak && t.streak.count >= LONG_STREAK) {
 			const n = t.streak.count;
-			out.push({
-				key: `streak${t.tid}`,
-				kind: "streak",
-				headline: t.streak.won
-					? `${poss(t.team)} win streak at ${n}`
-					: `${poss(t.team)} losing streak at ${n}`,
-				weight: (t.streak.won ? 8 : 5) + n,
-				tids: [t.tid],
-				link: { type: "team", tid: t.tid },
-			});
+			out.push(
+				aged(
+					{
+						key: `streak${t.tid}`,
+						kind: "streak",
+						headline: t.streak.won
+							? `${poss(t.team)} win streak at ${n}`
+							: `${poss(t.team)} losing streak at ${n}`,
+						weight: (t.streak.won ? 8 : 5) + n,
+						tids: [t.tid],
+						link: { type: "team", tid: t.tid },
+					},
+					t.age,
+				),
+			);
 		}
 	}
 	return out;
@@ -287,16 +310,16 @@ export const leagueNews = ({
 }: {
 	deals: NewsDeal[];
 	signings: NewsSigning[];
-	injuries: NewsInjury[];
-	races: NewsRace[];
+	injuries: Aged<NewsInjury>[];
+	races: Aged<NewsRace>[];
 	confs: NewsConf[];
 }): HubNews[] => {
 	const count = new Map<HubNews["kind"], number>();
 	return [
-		...deals.map(dealNews),
-		...signings.map(signingNews),
-		...injuries.map(injuryNews),
-		...races.map(raceNews),
+		...deals.map((x) => aged(dealNews(x), x.age)),
+		...signings.map((x) => aged(signingNews(x), x.age)),
+		...injuries.map((x) => aged(injuryNews(x), x.age)),
+		...races.map((x) => aged(raceNews(x), x.age)),
 		...confs.flatMap(confNews),
 	]
 		.filter((x) => x !== undefined)
