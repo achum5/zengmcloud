@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1958,
+		date: "2026-12-23",
+		text: "3D games: players no longer stand like statues when play stops. At free throws and after whistles they shift their weight, look round, wipe their hands, tug at their shorts, lean on their knees and say something to the man next to them, each in his own time. Between free throws the referee now steps in and takes the ball as it comes off the net. Before, it hung in the air waiting for him.",
+	},
+	{
 		n: 1957,
 		date: "2026-12-23",
 		text: "3D games: dunks and putbacks at the rim look right. A man dunking on a defender runs straight at the rim from his own side, instead of being swept around it faster than anyone can run. And a man who grabs a miss and goes right back up gets to the basket first, instead of the ball shooting in from wherever he caught it.",
