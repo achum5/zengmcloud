@@ -4477,3 +4477,35 @@ test("a turn too sharp to carry keeps the same plant clock with or without speed
 		}
 	}
 });
+
+test("an unmarked retreat into a downhill reversal keeps the setup on both ends", () => {
+	for (const team of [0, 1] as const) {
+		const x = (at: number) => team === 0 ? at : 94 - at;
+		for (const covered of [false, true]) {
+			const setup: Move = { ...run(0, 2000, x(22), x(32)), anim: "dribble" };
+			const attack: Move = { ...run(2000, 4400, x(32), x(22)), anim: "dribble", v1: 4.8 };
+			const handler = track([setup, attack]);
+			handler.team = team;
+			const before = structuredClone(handler.moves);
+			const lane = x(covered ? 32 : 36);
+			const defender = track([{
+				...run(2000, 3200, lane, lane),
+				from: { x: lane, y: 14 }, to: { x: lane, y: 26 }, anim: "shuffle",
+			}]);
+			defender.team = team === 0 ? 1 : 0;
+			defender.pid = 2;
+			const tracks = new Map([[1, handler], [2, defender]]);
+			assert.strictEqual(throughDrives(tracks), covered ? 0 : 1);
+			assert.deepEqual(setup, before[0]);
+			if (covered) {
+				assert.deepEqual(attack, before[1]);
+			} else {
+				const shape = runShape(10, (4400 - attack.t0) / 1000, attack.v0, attack.v1);
+				assert.isAtLeast(shape.vc, 11);
+				assert.strictEqual(shape.v1, 4.8);
+				assert.strictEqual(attack.t1, 4400);
+			}
+			assert.strictEqual(throughDrives(tracks), 0);
+		}
+	}
+});

@@ -3982,12 +3982,14 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				// keeps its own timing on either side of the plant.
 				const attacking = downhill(m.from, leg.to);
 				const leavingLane = !downhill(o.from, o.to);
-				// An unmarked escape also starts from rest when the turn
-				// cannot carry speed. Keep lateral entries into a drive linked.
-				const stoppedEscape = attacking && leavingLane && !leg.v1 && !o.v0 &&
+				// For unmarked turns, read both directions from the pivot.
+				// A retreat reverses a downhill path, unlike a lateral entry.
+				const escape = attacking && leavingLane;
+				const counter = !attacking && !leavingLane && downhill(leg.to, leg.from);
+				const stoppedTurn = (escape || counter) && !leg.v1 && !o.v0 &&
 					leg.to.x === o.from.x && leg.to.y === o.from.y &&
 					len(leg) >= STOOD && len(o) >= STOOD && driveTurn(leg, o) === undefined;
-				if (leg.t1 === o.t0 && (stoppedEscape ||
+				if (leg.t1 === o.t0 && (stoppedTurn ||
 					(plantedJoin(leg, o) && (m.v0 || carry || !attacking || leavingLane)))) {
 					restart = k + 1;
 					break;
