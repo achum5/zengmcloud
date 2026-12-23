@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1983,
+		date: "2026-12-23",
+		text: "3D games: defenders get back on fast breaks like an NBA team. After a rebound or a steal they spread out across the floor, each with his own man, instead of running back in a bunch, and the last man back gets to the rim in time to help.",
+	},
+	{
+		n: 1982,
+		date: "2026-12-23",
+		text: "3D games: you can hear the new moments now, not just see them. Teammates slap hands at the free throw line and along the bench, chairs clack as they are carried out for a timeout and back, the team shouts as the huddle breaks, and a man hitting the floor or landing in the front row gets a gasp and brings his bench up. A player letting out a yell or arguing with a referee has a voice. When the home team wins it all, the crowd stays up through the trophy; when the visitors do, the arena goes quiet but for them and their fans, instead of chanting for defense.",
+	},
+	{
+		n: 1981,
+		date: "2026-12-23",
+		text: "3D games: teammates go in at the rim behind a drive more often, and all the way. A man who sets off for the basket as a teammate drives now runs a real NBA player's whole cut, and a big man who has set a screen rolls, pops or slips off it the way NBA big men do, in one smooth run.",
+	},
+	{
+		n: 1980,
+		date: "2026-12-23",
+		text: "3D games: the ball never hangs in the air between plays any more. At free throws, whistles, throw-ins, breaks, the opening tip and the final buzzer the ball is in somebody's hands, bouncing or rolling, and the referee turns to whoever is throwing it to him and catches it.",
+	},
+	{
 		n: 1979,
 		date: "2026-12-23",
 		text: "3D games: when play stops, a clip or a game you join late now shows every player doing exactly what everyone else saw him do. Players with low endurance are bent over their knees catching their breath sooner again.",
