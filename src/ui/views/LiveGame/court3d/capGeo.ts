@@ -1,3 +1,4 @@
+import { CAST, type HeadCast } from "./headCast.ts";
 import { HEAD_POINT, type HeadDeep } from "./headGeo.ts";
 
 // A CAP ON HIS HEAD WITH DEPTH - a draft pick's (see capHead.ts): its crown
@@ -80,11 +81,11 @@ export const capPeak = (
 // are not: a champion's cap goes on once a game is won - see gpu/heads3d.ts
 // HeadDrawn `cap`.)
 const BINS = 24;
-export const capReach = (deep: HeadDeep): Float32Array => {
+export const capReach = (deep: HeadDeep): Float32Array =>
+	reachOf(deep.meshes[0]!.points);
+const reachOf = (pts: Float32Array): Float32Array => {
 	const P = CAP.peak;
 	const reach = new Float32Array(BINS + 1);
-	const m = deep.meshes[0]!;
-	const pts = m.points;
 	for (let i = 0; i < pts.length; i += HEAD_POINT) {
 		const x = pts[i]!;
 		const y = pts[i + 1]!;
@@ -232,4 +233,60 @@ export const peakOf = (
 		points.set([nx, ny, nz], u * HEAD_POINT + 3);
 	}
 	return { points, idx: new Uint16Array(idx) };
+};
+
+// A CAP ON A HEAD SEEN SMALL (see headCast.ts): its crown over his cast as
+// it is over his head as made - his cast's own points down to under its band,
+// as a head's are, the shell stood off them by the same program - and its
+// peak on it. So nobody's head as made is wanted for one.
+export const capOnCast = (cast: HeadCast) => {
+	const { across, down, unit } = CAST;
+	const row = across + 1;
+	const low = Math.max(CAP.band.front, CAP.band.side, CAP.band.back);
+	// (The rows of him with any of him over the band, and the one under.)
+	let rows = 1;
+	for (let i = 0; i < row * (down + 1); i++) {
+		if (cast.points[i * 4 + 1]! / unit < low) {
+			rows = Math.max(rows, Math.min(down, Math.floor(i / row) + 1));
+		}
+	}
+	const n = row * (rows + 1);
+	const points = new Float32Array(n * HEAD_POINT);
+	for (let i = 0; i < n; i++) {
+		const o = i * HEAD_POINT;
+		for (let k = 0; k < 3; k++) {
+			points[o + k] = cast.points[i * 4 + k]! / unit;
+		}
+		// (Which way it faces: see gpu/headCasts.ts VERT.)
+		const way = cast.points[i * 4 + 3]! + 32768;
+		let x = (way >> 8) / 127.5 - 1;
+		let y = (way & 255) / 127.5 - 1;
+		const z = 1 - Math.abs(x) - Math.abs(y);
+		if (z < 0) {
+			[x, y] = [
+				(1 - Math.abs(y)) * (x < 0 ? -1 : 1),
+				(1 - Math.abs(x)) * (y < 0 ? -1 : 1),
+			];
+		}
+		const l = Math.hypot(x, y, z) || 1;
+		points[o + 3] = x / l;
+		points[o + 4] = y / l;
+		points[o + 5] = z / l;
+	}
+	const idx: number[] = [];
+	for (let j = 0; j < rows; j++) {
+		for (let i = 0; i < across; i++) {
+			const a = j * row + i;
+			const c = a + row + 1;
+			if (j > 0) {
+				idx.push(a, a + 1, c);
+			}
+			idx.push(a, c, a + row);
+		}
+	}
+	return {
+		points,
+		idx: new Uint16Array(idx),
+		peak: peakOf(reachOf(points)),
+	};
 };

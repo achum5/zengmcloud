@@ -665,6 +665,7 @@ export const makeCourtLooks = ({
 	}>();
 	const crewOf = memoCell<CrewMember[]>();
 	const workingOf = memoCell<CrewMember[]>();
+	let everyCrew: CrewMember[] = [];
 	const crewLooksOf = memoCell<Map<number, CrewLook>>();
 	const sceneCrewOf = memoCell<CrewMember[]>();
 	const lineInkOf = memoCell<CourtInk>();
@@ -1408,6 +1409,7 @@ export const makeCourtLooks = ({
 			...(sc?.cast ?? []),
 			...(of.title ? [commissioner()] : []),
 		]);
+		everyCrew = crew;
 		// (Not him, working the game: only up there.)
 		l.crew = workingOf([crew], () =>
 			crew.filter((m) => m.pid !== COMMISSIONER),
@@ -1831,7 +1833,8 @@ export const makeCourtLooks = ({
 		// The crew's heads, one at a time, each a task of its own: all of
 		// them at once held up the first frames of the game. (A scene of its
 		// own: only those in it - see authored.ts.)
-		const crew = l.crew;
+		// (Whoever hands a trophy over too: his the same.)
+		const crew = everyCrew;
 		onCrew.run([crew], () => {
 			let alive = true;
 			crewHeads = new Map();
@@ -1856,7 +1859,7 @@ export const makeCourtLooks = ({
 						: 0
 					: m.role === "ref"
 						? 0
-						: m.role === "coach"
+						: m.role === "coach" || m.pid === COMMISSIONER
 							? 1
 							: m.role === "staff"
 								? 2
@@ -1869,7 +1872,10 @@ export const makeCourtLooks = ({
 			const withMen = (m: CrewMember) =>
 				leads
 					? lead(m)
-					: m.role === "ref" || m.role === "coach" || m.role === "assistant";
+					: m.role === "ref" ||
+						m.role === "coach" ||
+						m.role === "assistant" ||
+						m.pid === COMMISSIONER;
 			// (As the players': see above.)
 			const deep = headsWith(!!sc);
 			const rest = headSet("the crew round the floor", () => touch());

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1912,
+		date: "2026-12-23",
+		text: "3D games: winning the title is a celebration now. The bench storms the floor, players hug and jump all over each other, and confetti in the team's colors comes down if they won it at home. Then the stage comes out: champions shirts and caps, the commissioner hands the trophy to the coach, and the team's best player lifts it with everybody around him. College national title games get it too.",
+	},
+	{
 		n: 1911,
 		date: "2026-12-23",
 		text: "3D games: poster dunks. When somebody goes up with a dunker and gets it, their bodies meet in the air and he is knocked back or put on the floor. The bench jumps up, the dunker stares him down, and then you get the replay. It comes about once a game, as in the NBA, and never changes a result.",

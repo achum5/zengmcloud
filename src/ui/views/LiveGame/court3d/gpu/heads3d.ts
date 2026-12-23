@@ -4,6 +4,7 @@ import type { HeadCast } from "../headCast.ts";
 import {
 	CAP,
 	CAP_BAND_GLSL,
+	capOnCast,
 	capReach,
 	peakOf,
 	PEAK_OUT_GLSL,
@@ -986,6 +987,12 @@ type Made = {
 // (Close when last drawn; his head as made, once it is in - or none to be
 // had.)
 type Near = { seen: number; deep?: HeadDeep; none?: boolean };
+type CastCap = {
+	crown: Lod;
+	peak: Lod;
+	bufs: WebGLBuffer[];
+	seen: number;
+};
 export type HeadsGl = {
 	prog: Prog;
 	// (Each head's own of what it is drawn by, a block each: see HEAD_OWN.)
@@ -994,6 +1001,8 @@ export type HeadsGl = {
 	// still being made, null if it can't be.)
 	cap: () => Prog | null | undefined;
 	crests: WeakMap<PicCanvas, WebGLTexture>;
+	// (Caps on heads seen small: see capGeo.ts capOnCast.)
+	castCaps: Map<HeadCast, CastCap>;
 	made: Map<HeadDeep, Made>;
 	frame: number;
 	// Their beards, real hair (see beard3d.ts).
@@ -1634,6 +1643,7 @@ export const headsOnto = (gl: WebGL2RenderingContext): HeadsGl | undefined => {
 				cap: compileSoon(gl, capVert(), CAP_FRAG, LOCS),
 				beards: beardsOnto(gl),
 				crests: new WeakMap(),
+				castCaps: new Map(),
 				casts: castsOnto(gl),
 				near: new Map(),
 				hairs: hairsOnto(gl),
@@ -1699,6 +1709,7 @@ export const headsDrop = (gl: WebGL2RenderingContext, h: HeadsGl) => {
 	}
 	h.near.clear();
 	castsDrop(gl, h.casts);
+	castCapDrop(gl, h, -1);
 	if (h.noise) {
 		gl.deleteTexture(h.noise);
 	}
@@ -1904,6 +1915,26 @@ const make = (
 	return made;
 };
 
+// (A piece of a cap onto the card, its points as a head's.)
+const capPart = (
+	gl: WebGL2RenderingContext,
+	h: HeadsGl,
+	part: { points: Float32Array; idx: Uint16Array },
+	bufs: WebGLBuffer[],
+): Lod => {
+	const vao = gl.createVertexArray();
+	gl.bindVertexArray(vao);
+	const pts = buffer(gl, part.points);
+	const stride = HEAD_POINT * 4;
+	attrib(gl, h.prog, "aPos", pts, 3, stride, 0);
+	attrib(gl, h.prog, "aNor", pts, 3, stride, 12);
+	attrib(gl, h.prog, "aUv", pts, 4, stride, 24);
+	attrib(gl, h.prog, "aBack", pts, 1, stride, 40);
+	const idx = buffer(gl, part.idx, gl.ELEMENT_ARRAY_BUFFER);
+	bufs.push(pts, idx);
+	gl.bindVertexArray(null);
+	return { vao, n: part.idx.length, head: part.idx.length };
+};
 // HIS CAP'S PEAK, on the card with him from when he is first in one: a draft
 // pick's in his team's from the start (see HeadDeep `cap`), a champion's
 // put on over his own hair (see HeadDrawn `cap`).
@@ -1911,20 +1942,37 @@ const peakOn = (gl: WebGL2RenderingContext, h: HeadsGl, m: Made) => {
 	if (m.peak) {
 		return m.peak;
 	}
-	const peak = peakOf(m.reach);
-	const vao = gl.createVertexArray();
-	gl.bindVertexArray(vao);
-	const pts = buffer(gl, peak.points);
-	const stride = HEAD_POINT * 4;
-	attrib(gl, h.prog, "aPos", pts, 3, stride, 0);
-	attrib(gl, h.prog, "aNor", pts, 3, stride, 12);
-	attrib(gl, h.prog, "aUv", pts, 4, stride, 24);
-	attrib(gl, h.prog, "aBack", pts, 1, stride, 40);
-	const idx = buffer(gl, peak.idx, gl.ELEMENT_ARRAY_BUFFER);
-	m.bufs.push(pts, idx);
-	gl.bindVertexArray(null);
-	m.peak = { vao, n: peak.idx.length, head: peak.idx.length };
+	m.peak = capPart(gl, h, peakOf(m.reach), m.bufs);
 	return m.peak;
+};
+// (A cap on a head seen small.)
+const castCapOf = (gl: WebGL2RenderingContext, h: HeadsGl, cast: HeadCast) => {
+	let c = h.castCaps.get(cast);
+	if (!c) {
+		const made = capOnCast(cast);
+		const bufs: WebGLBuffer[] = [];
+		c = {
+			crown: capPart(gl, h, made, bufs),
+			peak: capPart(gl, h, made.peak, bufs),
+			bufs,
+			seen: h.frame,
+		};
+		h.castCaps.set(cast, c);
+	}
+	c.seen = h.frame;
+	return c;
+};
+const castCapDrop = (gl: WebGL2RenderingContext, h: HeadsGl, after: number) => {
+	for (const [cast, c] of h.castCaps) {
+		if (h.frame - c.seen > after) {
+			gl.deleteVertexArray(c.crown.vao!);
+			gl.deleteVertexArray(c.peak.vao!);
+			for (const b of c.bufs) {
+				gl.deleteBuffer(b);
+			}
+			h.castCaps.delete(cast);
+		}
+	}
 };
 // (The logo on the front of it: the one picture for all in the same cap.)
 const crestOn = (
@@ -2070,6 +2118,64 @@ const nearLetGo = (
 	}
 	return n;
 };
+type CapDrawn = { head: HeadDrawn; crown: Lod; peak: Lod };
+const capsDraw = (
+	gl: WebGL2RenderingContext,
+	h: HeadsGl,
+	caps: readonly CapDrawn[],
+	view: Float32Array,
+	tint: readonly number[],
+	real: boolean,
+	bones: WebGLTexture | null,
+) => {
+	const prog = caps.length > 0 ? h.cap() : undefined;
+	if (!prog) {
+		return;
+	}
+	const { u } = prog;
+	const shade = real && bones !== null;
+	gl.useProgram(prog.p);
+	gl.uniformMatrix4fv(u("uView"), false, view);
+	gl.uniform3f(u("uTint"), tint[0]!, tint[1]!, tint[2]!);
+	gl.uniform1i(u("uReal"), real ? 1 : 0);
+	gl.uniform1i(u("uShade"), shade ? 1 : 0);
+	gl.uniform1i(u("uBones"), MAN_BONES_UNIT);
+	gl.uniform1i(u("uCrest"), UNIT);
+	if (shade) {
+		gl.activeTexture(gl.TEXTURE0 + MAN_BONES_UNIT);
+		gl.bindTexture(gl.TEXTURE_2D, bones);
+	}
+	const rgb = (k: readonly number[]) =>
+		[k[0]! / 255, k[1]! / 255, k[2]! / 255] as const;
+	for (const { head, crown, peak } of caps) {
+		const c = capOf(head)!;
+		const logo = crestOn(gl, h, c.crest);
+		const { at, pose, see } = head;
+		gl.uniform4f(u("uAt"), at[0], at[1], at[2], at[3]);
+		gl.uniform3f(u("uMid"), pose[0]!, pose[1]!, pose[2]!);
+		gl.uniformMatrix3fv(u("uTurn"), false, pose.subarray(3, 12));
+		gl.uniformMatrix3fv(u("uSee"), false, see);
+		gl.uniform4fv(u("uLamps"), head.lit);
+		gl.uniform1i(u("uMRow"), head.row);
+		gl.uniform3f(u("uCrown"), ...rgb(c.crown));
+		gl.uniform3f(u("uPanel"), ...rgb(c.panel));
+		gl.uniform3f(u("uTrim"), ...rgb(c.trim));
+		gl.activeTexture(gl.TEXTURE0 + UNIT);
+		if (logo && c.crest) {
+			const { width, height } = c.crest;
+			const fit = Math.min(CAP.crest.w / width, CAP.crest.h / height);
+			gl.bindTexture(gl.TEXTURE_2D, logo);
+			gl.uniform4f(u("uCrestAt"), 0, CAP.crest.y, width * fit, height * fit);
+		} else {
+			gl.uniform4f(u("uCrestAt"), 0, 0, 0, 0);
+		}
+		for (const part of [crown, peak]) {
+			gl.bindVertexArray(part.vao ?? null);
+			gl.drawElements(gl.TRIANGLES, part.head, gl.UNSIGNED_SHORT, 0);
+		}
+	}
+	gl.bindVertexArray(null);
+};
 export const headsDeepDraw = (
 	gl: WebGL2RenderingContext,
 	h: HeadsGl,
@@ -2095,7 +2201,7 @@ export const headsDeepDraw = (
 			continue;
 		}
 		const near =
-			head.r > CAST_R * CAST_ASK || head.cap || held(h, deep)
+			head.r > CAST_R * CAST_ASK || held(h, deep)
 				? nearOf(h, deep).deep
 				: undefined;
 		// (His cast till his hair's picture is in too: without it he went from
@@ -2103,7 +2209,7 @@ export const headsDeepDraw = (
 		const hair = near?.grown?.id;
 		if (
 			near &&
-			(head.r > CAST_R || head.cap) &&
+			head.r > CAST_R &&
 			(hair === undefined ||
 				!Object.hasOwn(CARD_FILES, hair) ||
 				cardsReady(gl, h.cards, hair, near.first !== undefined))
@@ -2114,8 +2220,20 @@ export const headsDeepDraw = (
 		}
 	}
 	castsDraw(gl, h.casts, small, view, tint, real, bones);
+	capsDraw(
+		gl,
+		h,
+		small.flatMap(({ cast, head }): CapDrawn[] =>
+			head.cap ? [{ head, ...castCapOf(gl, h, cast) }] : [],
+		),
+		view,
+		tint,
+		real,
+		bones,
+	);
 	if (h.frame % 120 === 0) {
 		nearLetGo(gl, h, CLOSE_KEPT, h.hold);
+		castCapDrop(gl, h, KEPT);
 	}
 	if (heads.length === 0) {
 		return;
@@ -2338,65 +2456,23 @@ export const headsDeepDraw = (
 	if (heads.some((head) => head.deep.beard || head.deep.brows)) {
 		beardsDraw(gl, h.beards, heads, drawn, view, tint, real);
 	}
-	// Their caps, those in one (see capGeo.ts).
-	if (heads.some(capOf)) {
-		const cap = h.cap();
-		if (cap) {
-			const v = cap.u;
-			gl.useProgram(cap.p);
-			gl.uniformMatrix4fv(v("uView"), false, view);
-			gl.uniform3f(v("uTint"), tint[0]!, tint[1]!, tint[2]!);
-			gl.uniform1i(v("uReal"), real ? 1 : 0);
-			gl.uniform1i(v("uShade"), shade ? 1 : 0);
-			gl.uniform1i(v("uBones"), MAN_BONES_UNIT);
-			gl.uniform1i(v("uCrest"), UNIT);
-			gl.activeTexture(gl.TEXTURE0 + UNIT);
-			heads.forEach((head, i) => {
-				const m = h.made.get(head.deep);
-				const c = capOf(head);
-				const lod = m?.lods[drawn[i]!];
-				if (!m || !c || !lod?.vao) {
-					return;
-				}
-				const peak = peakOn(gl, h, m);
-				const logo = crestOn(gl, h, c.crest);
-				const { at, pose, see } = head;
-				gl.uniform4f(v("uAt"), at[0], at[1], at[2], at[3]);
-				gl.uniform3f(v("uMid"), pose[0]!, pose[1]!, pose[2]!);
-				gl.uniformMatrix3fv(v("uTurn"), false, pose.subarray(3, 12));
-				gl.uniformMatrix3fv(v("uSee"), false, see);
-				gl.uniform4fv(v("uLamps"), head.lit);
-				gl.uniform1i(v("uMRow"), head.row);
-				const rgb = (k: readonly number[]) =>
-					[k[0]! / 255, k[1]! / 255, k[2]! / 255] as const;
-				gl.uniform3f(v("uCrown"), ...rgb(c.crown));
-				gl.uniform3f(v("uPanel"), ...rgb(c.panel));
-				gl.uniform3f(v("uTrim"), ...rgb(c.trim));
-				const crest = c.crest;
-				if (logo && crest) {
-					const fit = Math.min(
-						CAP.crest.w / crest.width,
-						CAP.crest.h / crest.height,
-					);
-					gl.bindTexture(gl.TEXTURE_2D, logo);
-					gl.uniform4f(
-						v("uCrestAt"),
-						0,
-						CAP.crest.y,
-						crest.width * fit,
-						crest.height * fit,
-					);
-				} else {
-					gl.uniform4f(v("uCrestAt"), 0, 0, 0, 0);
-				}
-				// (The crown: his head's own mesh, without his ears.)
-				gl.bindVertexArray(lod.vao);
-				gl.drawElements(gl.TRIANGLES, lod.head, gl.UNSIGNED_SHORT, 0);
-				gl.bindVertexArray(peak.vao ?? null);
-				gl.drawElements(gl.TRIANGLES, peak.n, gl.UNSIGNED_SHORT, 0);
-			});
-		}
-	}
+	// Their caps, those in one (see capGeo.ts): the crown his head's own
+	// mesh, without his ears.
+	capsDraw(
+		gl,
+		h,
+		heads.flatMap((head, i): CapDrawn[] => {
+			const m = h.made.get(head.deep);
+			const lod = m?.lods[drawn[i]!];
+			return m && lod?.vao && capOf(head)
+				? [{ head, crown: lod, peak: peakOn(gl, h, m) }]
+				: [];
+		}),
+		view,
+		tint,
+		real,
+		bones,
+	);
 	gl.bindVertexArray(null);
 	if (h.frame % 120 === 0) {
 		for (const m of h.made.values()) {

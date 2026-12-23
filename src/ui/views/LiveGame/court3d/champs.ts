@@ -119,7 +119,10 @@ const capFits = (pid: number, look: Look): boolean => {
 	return look.cut !== "long" && !cut?.hang && !cut?.mass && !cut?.whole;
 };
 
-const looks = new WeakMap<Look, { of: Dress; look: Look }>();
+const looks = new WeakMap<
+	Look,
+	{ of: Dress; deep: HeadDeep | undefined; look: Look }
+>();
 export const champLook = (
 	pid: number,
 	look: Look,
@@ -129,7 +132,7 @@ export const champLook = (
 	const d = dressOf(t);
 	const was = looks.get(look);
 	// (His head in since: his cap goes on it.)
-	if (was && was.of === d && was.look.head?.deep === look.head?.deep) {
+	if (was && was.of === d && was.deep === look.head?.deep) {
 		return was.look;
 	}
 	const out: Look = {
@@ -174,6 +177,6 @@ export const champLook = (
 	if (capFits(pid, look)) {
 		out.champCap = d.cap;
 	}
-	looks.set(look, { of: d, look: out });
+	looks.set(look, { of: d, deep: look.head?.deep, look: out });
 	return out;
 };
