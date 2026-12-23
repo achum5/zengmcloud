@@ -1771,6 +1771,20 @@ let wX = 0;
 let wY = 0;
 let wRun: Run | undefined;
 const whereAt = (tr: Track, t: number): void => {
+	// (Nobody moving, looked for here first: near all it is asked of is here,
+	// next to none of it in the frame's.)
+	let still: StillSeen | undefined;
+	let i = 0;
+	if (stillNow !== 0) {
+		still = stillOf(tr);
+		i = Math.round(t / STILL_EVERY) & (STILL_PLACES - 1);
+		if (still.at[i] === t) {
+			wX = still.x[i]!;
+			wY = still.y[i]!;
+			wRun = still.on[i];
+			return;
+		}
+	}
 	const kept = frameFrom >= 0 ? frameTableOf(tr)?.get(-1 - t) : undefined;
 	if (kept) {
 		wX = kept.x;
@@ -1778,19 +1792,10 @@ const whereAt = (tr: Track, t: number): void => {
 		wRun = kept.moving ? kept.run : undefined;
 		return;
 	}
-	if (stillNow === 0) {
-		whereNow(tr, t);
-		return;
-	}
-	const still = stillOf(tr);
-	const i = Math.round(t / STILL_EVERY) & (STILL_PLACES - 1);
-	if (still.at[i] === t) {
-		wX = still.x[i]!;
-		wY = still.y[i]!;
-		wRun = still.on[i];
-		return;
-	}
 	whereNow(tr, t);
+	if (!still) {
+		return;
+	}
 	still.at[i] = t;
 	still.x[i] = wX;
 	still.y[i] = wY;
@@ -3990,10 +3995,10 @@ const alongPts = (pts: [number, number][], v: number): number => {
 		return pts[0]![1];
 	}
 	for (let i = 1; i < pts.length; i++) {
-		const [x1, y1] = pts[i]!;
-		if (v <= x1) {
-			const [x0, y0] = pts[i - 1]!;
-			return y0 + ((y1 - y0) * (v - x0)) / (x1 - x0);
+		const b = pts[i]!;
+		if (v <= b[0]) {
+			const a = pts[i - 1]!;
+			return a[1] + ((b[1] - a[1]) * (v - a[0])) / (b[0] - a[0]);
 		}
 	}
 	return pts.at(-1)![1];
@@ -5298,6 +5303,11 @@ const heldOver = (
 	const n = HOLD_N;
 	const offs = (holdRows[holdDepth] ??= new Float64Array(2 * HOLD_N + 1));
 	let nan = false;
+	// (How many of them are further off now's than HOLD_SAME, one way and the
+	// other: no more than half of them either way, and the middle one is no
+	// further off either - most of the time, and no need to put them in order.)
+	let over = 0;
+	let under = 0;
 	// (Each beat's read where targetOnBeat keeps it, if it is kept there -
 	// as targetOnBeat would hand it back: only one not kept yet asked of it.
 	// The look either side asked of every man every beat, a call each was a
@@ -5314,17 +5324,30 @@ const heldOver = (
 				kept = beatTargets.get(tr);
 			}
 			const off = wrapAngle(y - want);
-			nan ||= Number.isNaN(off);
-			// (In order as they come: each put in after those no bigger.)
-			let i = j + n;
-			while (i > 0 && offs[i - 1]! > off) {
-				offs[i] = offs[i - 1]!;
-				i--;
+			if (off > HOLD_SAME) {
+				over++;
+			} else if (off < -HOLD_SAME) {
+				under++;
+			} else {
+				nan ||= Number.isNaN(off);
 			}
-			offs[i] = off;
+			offs[j + n] = off;
 		}
 	} finally {
 		holdDepth--;
+	}
+	if (!nan && over <= n && under <= n) {
+		return want;
+	}
+	// (In order: each put in after those no bigger.)
+	for (let j = 1; j <= 2 * n; j++) {
+		const off = offs[j]!;
+		let i = j;
+		while (i > 0 && offs[i - 1]! > off) {
+			offs[i] = offs[i - 1]!;
+			i--;
+		}
+		offs[i] = off;
 	}
 	let mid = offs[n]!;
 	if (nan) {
@@ -14162,7 +14185,8 @@ const BESIDE_NEAR = 3;
 // only till the next has come down.)
 const BESIDE_SURE = 800;
 // (Two men come at each other no quicker than about this, feet a second: one
-// so far off is not looked for again till he could be here.)
+// so far off is not looked for again till he could be here - nor for as long
+// before, a step's times looked at over again for the next.)
 const BESIDE_QUICK = 30;
 type Beside = {
 	men: Track[];
@@ -14192,16 +14216,21 @@ const legsBeside = (
 	}
 	const { men, far } = by;
 	let legs = 0;
+	let from = -Infinity;
 	let till = Infinity;
 	for (let i = 0; i < men.length; i++) {
-		if (t >= far[2 * i]! && t < far[2 * i + 1]!) {
-			till = Math.min(till, far[2 * i + 1]!);
+		const was = far[2 * i]!;
+		const on = far[2 * i + 1]!;
+		if (t >= was && t < on) {
+			from = Math.max(from, was);
+			till = Math.min(till, on);
 			continue;
 		}
 		const o = men[i]!;
 		const plan = footPlanOf(tl, o);
 		const k = plan ? lastT0(plan.spans, t) : -1;
 		let clear = 0;
+		let back = t;
 		let ox = 0;
 		let oy = 0;
 		if (!plan || k < 0 || t > plan.spans[k]!.t1) {
@@ -14212,15 +14241,24 @@ const legsBeside = (
 			ox = wX;
 			oy = wY;
 			const d = Math.hypot(ox - x, oy - y);
-			clear =
-				d > BESIDE_NEAR ? t + ((d - BESIDE_NEAR) * 1000) / BESIDE_QUICK : t;
+			const ms = Math.max(0, ((d - BESIDE_NEAR) * 1000) / BESIDE_QUICK);
+			clear = t + ms;
+			back = t - ms;
 		}
-		till = Math.min(till, clear);
 		if (clear > t) {
-			far[2 * i] = t;
+			// (On from the time before, if the two meet.)
+			if (back <= on && clear >= was) {
+				back = Math.min(back, was);
+				clear = Math.max(clear, on);
+			}
+			far[2 * i] = back;
 			far[2 * i + 1] = clear;
+			from = Math.max(from, back);
+			till = Math.min(till, clear);
 			continue;
 		}
+		// (One of them near.)
+		till = -Infinity;
 		if (!plan || (legs + 2) * LEG_KEPT > out.length) {
 			continue;
 		}
@@ -14289,7 +14327,7 @@ const legsBeside = (
 		}
 		legs = legsOn(out, legs, height, ox, oy);
 	}
-	by.from = t;
+	by.from = from;
 	by.till = till;
 	return legs;
 };

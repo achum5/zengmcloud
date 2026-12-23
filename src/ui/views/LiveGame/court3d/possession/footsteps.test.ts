@@ -621,10 +621,12 @@ describe("3D possession sim: where his feet come down", () => {
 				);
 				assert.isAbove(Math.max(...behind), 1.2, said);
 				assert.isBelow(Math.min(...behind), 0.7, said);
-				// (Up off both of them in good time, one and then the other.)
+				// (Up off both of them in good time, one and then the other: the second
+				// as the first comes through to land - .43 s over 5 to 6 feet, as NBA
+				// men's first steps off a burst on film.)
 				const ups = down.map((s) => s.t1).sort((a, b) => a - b);
 				assert.isAbove(ups[0]!, go, said);
-				assert.isBelow(ups[1]!, go + 500, said);
+				assert.isBelow(ups[1]!, go + 540, said);
 				assert.isAbove(ups[1]! - ups[0]!, 40, said);
 			}
 		}
