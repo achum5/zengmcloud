@@ -203,6 +203,7 @@ import {
 	POINT,
 } from "./poses.ts";
 import {
+	type Brace,
 	type FootPlanner,
 	type FootStep,
 	footPlanner,
@@ -12161,7 +12162,8 @@ const ownFeetAt = (
 			)
 		);
 	}
-	if (legsOwn(act)) {
+	// (Set for a screen, his base is his steps' to plan: see bracesIn.)
+	if (legsOwn(act) || act.anim === "screen") {
 		return undefined;
 	}
 	const u = clamp01((t - act.t0) / (act.t1 - act.t0));
@@ -12473,6 +12475,7 @@ const stepsIn = (
 			stroll: (at) => strollAt(tl, tr, at),
 			// (Set with the ball in his hands: his pivot foot.)
 			held: pivotHolds(tl, tr.pid, from, to),
+			braces: bracesIn(tl, tr, from, to),
 			cadence: (mode, v) =>
 				stepsPerSecond(
 					mode === "walk" ? "walk" : mode === "back" ? "backpedal" : "run",
@@ -12489,6 +12492,53 @@ const stepsIn = (
 	planner.through(t);
 	plan.upTo[k] = Math.max(plan.upTo[k]!, t);
 	return planner.feet;
+};
+// THE SCREENS HE SETS, over [from, to] (see footsteps.ts SET TO BE RUN
+// INTO): the moment in each the man he screens is nearest him, looked for
+// every BRACE_STEP ms - and how wide he plants himself, his own way of it: 3 to
+// 4 1/2 ft from ankle to ankle for a man 6 ft 11 in at an NBA screen.
+const BRACE_STEP = 50;
+const BRACE_WIDE = 1.6;
+const BRACE_OWN = 0.3;
+const bracesIn = (
+	tl: CourtTimeline,
+	tr: Track,
+	from: number,
+	to: number,
+): Brace[] => {
+	const out: Brace[] = [];
+	for (const a of tr.acts) {
+		if (a.anim !== "screen" || a.quiet || a.t1 <= from || a.t0 >= to) {
+			continue;
+		}
+		let near = Infinity;
+		let at = (a.t0 + a.t1) / 2;
+		for (
+			let t = Math.max(from, a.t0);
+			t <= Math.min(to, a.t1);
+			t += BRACE_STEP
+		) {
+			whereAt(tr, t);
+			const x = wX;
+			const y = wY;
+			for (const o of tl.tracks.values()) {
+				if (o.team === tr.team || o.pid < 0) {
+					continue;
+				}
+				whereAt(o, t);
+				const d = Math.hypot(wX - x, wY - y);
+				if (d < near) {
+					near = d;
+					at = t;
+				}
+			}
+		}
+		out.push({
+			at,
+			wide: BRACE_WIDE + BRACE_OWN * (2 * styleUnit(tr.pid, 151) - 1),
+		});
+	}
+	return out;
 };
 // When he is set on his pivot foot with the ball in his hands (as the
 // travel rule has him - see noCarry.ts), over [from, to]: till it leaves
@@ -16351,6 +16401,7 @@ const PIVOTS = new Set<AnimName>([
 	"pokeChop",
 	"fight",
 	"bump",
+	"getOver",
 	"catch",
 	"catchHigh",
 	"catchLow",
@@ -16587,6 +16638,7 @@ const STRIDE_ACTS = new Set<AnimName>([
 	"boxOutWide",
 	"fight",
 	"bump",
+	"getOver",
 	// (A swipe at the ball chasing a man down, a hand going up at his shot
 	// on the way to it: his legs run on under it, not slid along the floor
 	// in the lunge.)

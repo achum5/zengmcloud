@@ -27,7 +27,7 @@ import { hash01 } from "./stepper.ts";
 
 const CONTESTS = new Set<AnimName>(["contest", "contestTwo", "contestFace"]);
 // What he leaves till he is down again: his man is still going up.
-const WAITS = new Set<AnimName>(["boxOut", "bump"]);
+const WAITS = new Set<AnimName>(["boxOut", "bump", "getOver"]);
 const CLOSE = new Set<AnimName>([
 	"layup",
 	"fingerRoll",
