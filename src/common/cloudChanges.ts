@@ -16,6 +16,36 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1974,
+		date: "2026-12-23",
+		text: "3D games: the sound was checked against 13 real NBA broadcasts, and it is wider now. The crowd and the floor spread out left to right the way they do on TV, where before most of it came from one spot in the middle. The arena plays something under most possessions, with seven new beats, and starts it up again after an offensive rebound. There is a low rumble of a full building under everything, and the floor no longer drops away so far at a whistle.",
+	},
+	{
+		n: 1973,
+		date: "2026-12-23",
+		text: "3D games: a player knocked to the floor stays where he fell instead of sliding back along it, players lined up for a free throw don't wander off across the lane while the shooter has the ball, and a player who stops for a split second or picks up a loose ball no longer snaps upright before he runs off.",
+	},
+	{
+		n: 1972,
+		date: "2026-12-23",
+		text: "3D games: players near the basket are physical with each other, like in the NBA. A man next to an opponent puts a hand or forearm on him and keeps it there as they move, and two men leaning into each other for position really lean. Before, they mostly stood side by side with their arms down.",
+	},
+	{
+		n: 1971,
+		date: "2026-12-23",
+		text: "3D games: fouls on a shot are real hits now. The defender gets to the spot, sets himself and takes it in the chest, and a hard one puts him flat on his back, feet up and sliding, till a teammate pulls him up. The shooter gets the shot off through it and is knocked off his line, sometimes onto a hand or down on the floor, and the whistle on an and-one goes as the contact happens. Men also step round anybody down on the floor now, not over his legs. At free throws, nobody rushes to his spot at a sprint or drifts off it before the shot.",
+	},
+	{
+		n: 1970,
+		date: "2026-12-23",
+		text: "3D games: the benches come alive at timeouts and subs. When a timeout is called the bench gets up, carries the chairs out onto the floor, and goes out to slap hands with the five coming in. In the huddle they stand round with a hand on a teammate's shoulder, clap as it breaks up, and carry the chairs back. A player going in after a timeout comes straight out of the huddle, and a player coming off slaps hands down the bench on the way to his seat.",
+	},
+	{
+		n: 1969,
+		date: "2026-12-23",
+		text: "3D games: players no longer stand like statues when play stops. At free throws and after whistles they shift their weight, look round, wipe their hands, tug at their shorts, lean on their knees and say something to the man next to them, each in his own time. Between free throws the referee now steps in and takes the ball as it comes off the net. Before, it hung in the air waiting for him.",
+	},
+	{
 		n: 1968,
 		date: "2026-12-23",
 		text: "3D games: players no longer jerk every couple of minutes. A 3D game is built in pieces, and where one ended and the next began, everyone's hips, head and arms used to jump for an instant, now and then a player spun right round. They carry straight on now, step and all. A rebounder no longer blinks across the floor as he goes for the ball either.",

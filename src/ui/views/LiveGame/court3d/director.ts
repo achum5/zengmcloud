@@ -45,6 +45,7 @@ import {
 	depthOf,
 	withBaskets,
 	BENCH_SEATS,
+	behindChair,
 	benchLaneY,
 	benchWay,
 	benchX,
@@ -74,6 +75,7 @@ import {
 	huddleChairs,
 	huddleCoach,
 	huddleFace,
+	huddleExits,
 	inPlay,
 	OFFICIALS_SETTLE,
 	SIDELINE_GAP,
@@ -377,6 +379,7 @@ import { runsHimDown } from "./chaseDown.ts";
 import { handsOnTheWayOut } from "./closeHands.ts";
 import { type Signal, talkThroughout } from "./signals.ts";
 import { noFarContests } from "./farContests.ts";
+import { takesTheHit } from "./fouled.ts";
 import { goesAfterIt } from "./hustle.ts";
 import { dunkedOn } from "./poster.ts";
 import { upAtTheShot } from "./rimWall.ts";
@@ -573,7 +576,7 @@ export type Act = {
 	// (see poster.ts): the way across the court, and how fast all of him goes
 	// over that way (degrees a second) - till he lands, and how long he takes
 	// to get up over his feet again (ms).
-	knock?: { x: number; y: number; w: number; ms: number };
+	knock?: { x: number; y: number; w: number; ms: number; from?: number };
 	// Done the other way round: his left hand doing what the move does with
 	// his right - a block or a contest with the hand on the ball's side.
 	mirror?: true;
@@ -942,11 +945,14 @@ export type Fx = {
 	// touchHeard). Unsaid: the iron, as hard as a shot comes.
 	glass?: true;
 	hard?: number;
+	// A foul on a shot: whom it was on (`pid`: who fouled him).
 	// A dunk's: the man he went up into and through (see poster.ts), and how
 	// long there is to see of it after it goes down (ms) - him on the floor,
 	// the man who did it stood over him - before it is shown again.
 	on?: number;
 	seen?: number;
+	// (Looked at again, for how hard he was hit.)
+	looked?: true;
 	// Never shown again, however big: its line said so (`replay: false` -
 	// a page showing a reel of its own, the Nightly Recap's story, keeps
 	// its replays for the shot that won the game - see beat).
@@ -1202,6 +1208,20 @@ export type Huddle = {
 	seats: { pid: number; at: Chair }[];
 };
 const CHECK_IN_WALK = 4.4;
+// (On this soon after a break, he was in the huddle, ms: see outOfHuddle.)
+const OUT_OF_HUDDLE = 2500;
+// (Out past the end of the row of chairs, this far in off the sideline, feet.)
+const OUT_OF_ROW = 3.4;
+const PAST_ROW = 10.7;
+// Along in front of his own bench, a man coming off walks (feet a second):
+// hands to slap on the way - see slaps.ts.
+const LANE_WALK = 5.6;
+// (So many of them at the most, none further along from his chair than this,
+// feet - and one man this long behind another, ms.)
+const MATES_MOST = 5;
+const MATES_LEAST = 2;
+const MATES_NEAR = 18;
+const LANE_BEHIND = 600;
 // The places down at the table (see checkInSpot); and a man is near enough
 // his this long before he is down in it (ms), and still in it this long
 // after he goes on.
@@ -1472,17 +1492,12 @@ const RELEASE_MS = 120;
 // help him up from this long after it, if no further off than so far
 // (feet), and there in time for it.
 const CHARGE_DOWN_MS = 2400;
-// How often a man fouled going up for a shot comes down on the floor with
-// it, by where it was from (see knockedDown).
-// (Out on the floor, a closeout landing under him or into him as he comes
-// down.)
-// ... and the man who fouled him no nearer him than this (feet) while he
-// is down.
-const KNOCK_CLEAR = 3;
 // Fouled on his way up to dunk it: the man who fouls him is beside him this
 // share of the way from where he goes up to the rim.
 const AND_ONE_IN = 0.85;
-const KNOCKED_DOWN: Partial<Record<Zone, number>> = {
+// Hit going up from there, as often as this one that could be looked at again
+// (see reviews.ts).
+const HIT_HARD: Partial<Record<Zone, number>> = {
 	atRim: 0.3,
 	putBack: 0.25,
 	tipIn: 0.2,
@@ -1527,6 +1542,9 @@ const BREAK_LOOK_MS = { timeout: 2100, period: 3000 };
 // on his way to his own, round the other side's this far out from it.)
 const CHAIRS_CLEAR = 50;
 const CHAIRS_OUT = 900;
+// (Carried out there by the bench, all of them down by this long after the
+// whistle, ms.)
+const CHAIRS_BROUGHT = 3900;
 const frontOf = (c: Chair): Pt => ({
 	x: c.x + Math.cos(c.yaw) * CHAIR_STEP,
 	y: c.y + Math.sin(c.yaw) * CHAIR_STEP,
@@ -1539,6 +1557,7 @@ const PERIOD_SAT = 400;
 // table.
 const PERIOD_IN: Pt = { x: COURT_W / 2, y: -1.4 };
 const CHAIRS_PAST = 3.4;
+const BEHIND_ROOM = 1.5;
 // Of passes off a live dribble, how many go one-handed: on the move, stood.
 const PUSH_SHARE: [number, number] = [0.9, 0.5];
 const PUSH_OFF_MS = 60;
@@ -2211,6 +2230,12 @@ const CRASH_LAG = 220;
 // jumper's from this long (ms) after the shooter gathers it - see
 // crashTheGlass.)
 const FT_PLAY_LEAD = 250;
+// (The one before done with, how long till the official gives him the ball for
+// the next, ms; how far off to a side of him it comes down, of how far it would
+// have gone; and up off the floor into his hands, ms.)
+const FT_AGAIN = 1000;
+const FT_COMES_OFF = 0.3;
+const OFFICIAL_TAKES = 380;
 // ... the shooter's men up top at this pace (ft/s, his own draw between):
 // eased about, not on their way back. (NBA tracking, 6 games, the shooting
 // team's men out past 20 ft while a free throw is up: going a median 1.5
@@ -3734,6 +3759,16 @@ const IN_PLACE = new Set<AnimName>([
 const REACTIONS = new Set<AnimName>(
 	[...IN_PLACE].filter((a) => a !== "screen" && a !== "postUp"),
 );
+// Knocked down, or down already: how long (ms) he is still going before he is
+// on the floor - and stays where he is on it till he is up.
+const FLOORED = new Map<AnimName, number>([
+	["takeCharge", 250],
+	["chargeDown", 250],
+	["offFeet", 250],
+	["fall", 250],
+	["sitFloor", 0],
+	["pulledUp", 0],
+]);
 // How far round the arc from straight out a man spacing the floor goes
 // (radians): into the corner, and no farther.
 const ARC_EDGE = 1.62;
@@ -8138,54 +8173,6 @@ class Director {
 	// Something to say about what just happened - at the official (out
 	// toward the sideline nearer him), or at whoever he means - for a moment
 	// before he goes on: he does not set off until he has said it.
-	// Fouled hard going up, down on the floor as he comes down - knocked
-	// back onto it, sat there till a teammate comes to pull him up (see
-	// helpUp), or, nobody coming, up on his own - and only then off to the
-	// line.
-	private knockedDown(pid: number, fouler: number, T: number) {
-		// (Once he is down from it: through with the shot.)
-		let hit = Math.max(T - 300, this.free.get(pid) ?? T);
-		for (const a of this.track(pid)?.acts ?? []) {
-			if (a.t1 > hit - 60 && a.t0 < hit) {
-				hit = a.t1 + 60;
-			}
-		}
-		const F = this.posOf(pid);
-		const B = this.posOf(fouler);
-		const A = dist(B, F) > 0.5 ? B : rimPt(this.teamOf(fouler));
-		const pull = this.helpUp(pid, F, A, hit, B, fouler);
-		let up: number;
-		if (pull === undefined) {
-			up = hit + CHARGE_DOWN_MS;
-			this.act(pid, "takeCharge", hit - 60, up, { look: A });
-		} else {
-			const sat = hit - 60 + CHARGE_FALL_MS;
-			up = pull + HELP_UP_MS;
-			this.act(pid, "chargeDown", hit - 60, sat, { look: A });
-			this.act(pid, "sitFloor", sat, pull, { look: A });
-			this.act(pid, "pulledUp", pull, up, { look: A });
-		}
-		this.free.set(pid, Math.max(this.free.get(pid) ?? 0, up));
-		// The man who put him there steps back off him - not stood over him
-		// while he is down.
-		const off = dist(B, F);
-		if (off < KNOCK_CLEAR) {
-			const u = off > 0.3 ? unitVec(F, B) : unitVec(rimPt(this.teamOf(pid)), F);
-			const V = clampPt({
-				x: F.x + u.x * KNOCK_CLEAR,
-				y: F.y + u.y * KNOCK_CLEAR,
-			});
-			this.go(
-				fouler,
-				V,
-				Math.max(hit + 120, this.free.get(fouler) ?? 0),
-				4.5,
-				"back",
-				(F.x >= V.x ? 1 : -1) as 1 | -1,
-			);
-		}
-	}
-
 	// A man down on the floor at F, facing A: the nearest of his teammates,
 	// if one can get there in time, comes over to stand at his feet in front
 	// of him - round his side if he comes from behind him - leans in, takes
@@ -9077,11 +9064,15 @@ class Director {
 						);
 					})()
 				: from;
-		// (Not off a bounce: he takes it once it has come to rest.)
+		// (Not off a bounce: he takes it once it has come to rest. Nor while he
+		// is still getting up off the floor himself.)
 		const last = this.ball.at(-1);
 		const got = Math.max(
 			this.go(pid, stop, t, speed, "run", undefined, { effort }),
 			last?.kind === "rest" ? last.t0 - 150 : -Infinity,
+			...(this.track(pid)?.acts ?? [])
+				.filter((a) => FLOORED.has(a.anim) && a.t1 > t - 200)
+				.map((a) => a.t1 + 200),
 		);
 		// (Nowhere till he has it, there before it is still or not.)
 		this.free.set(pid, Math.max(this.free.get(pid) ?? 0, got));
@@ -9155,6 +9146,14 @@ class Director {
 			return { x: p.x, y: p.y, z: 3.5 };
 		}
 		return this.ballAt;
+	}
+
+	// Up off the floor at `t` into the hands of the official who is there for
+	// it, at `at`: his till he gives it up. When he has it.
+	private officialTakes(t: number, at: Pt3): number {
+		this.fly(t, t + OFFICIAL_TAKES, this.ballAt, at);
+		this.official = { ...at };
+		return t + OFFICIAL_TAKES;
 	}
 
 	// Let go of the ball wherever it is: it drops to the floor and sits.
@@ -9614,7 +9613,11 @@ class Director {
 			const ten = [...this.slots(0), ...this.slots(1)];
 			this.bounceClear(ten);
 			const b = this.ballPoint();
-			pid = ten.sort(
+			// (Not one of the two in on a foul just called: they have
+			// themselves to see to.)
+			const foul = this.fx.findLast((x) => x.kind === "whistle");
+			const free = ten.filter((p) => p !== foul?.pid && p !== foul?.on);
+			pid = free.sort(
 				(a, c) => dist(this.posOf(a), b) - dist(this.posOf(c), b),
 			)[0];
 			if (pid === undefined) {
@@ -21065,19 +21068,24 @@ class Director {
 	// In: out of the net to the floor (the play at the rim from t0), up off
 	// it as hard as it came down (less what the hardwood takes), a smaller
 	// hop, and away to `settle`. Returns when it comes to rest.
-	private dropThrough(t0: number, play: ShotPlay, settle: Pt): number {
+	private dropThrough(
+		t0: number,
+		play: ShotPlay,
+		settle: Pt,
+		hops = 2,
+	): number {
 		const pts = play.pts;
 		const n = pts.length;
 		const out = t0 + (n / 3 - 1) * SAMPLE_MS;
 		const down = 0.75 * play.end.v.z;
 		const h0 = Math.max(0.8, Math.min(3.4, (down * down) / (2 * GRAVITY)));
-		const end = out + this.bounceSpan(h0, 2, 1150);
+		const end = out + this.bounceSpan(h0, hops, hops > 1 ? 1150 : 650);
 		this.bounce(
 			out,
 			end,
 			{ x: pts[n - 3]!, y: pts[n - 2]!, z: pts[n - 1]! },
 			settle,
-			2,
+			hops,
 			h0,
 		);
 		return end;
@@ -25272,13 +25280,23 @@ class Director {
 			case "pfTP": {
 				// The shot already went up with the hand in his face (see stageShot).
 				const rimTeam = other(this.teamOf(e.pid));
+				// (Hit so hard, now and then, that they look at it again.)
+				const going = this.goingInto(i, e);
+				const hard =
+					inAir !== undefined &&
+					hash01(inAir.pid * 23 + 9, Math.round(T)) <
+						(HIT_HARD[inAir.zone] ?? 0) &&
+					flagrantReview(going);
 				this.effect("whistle", T, {
 					call: "shootingFoul",
+					...(hard ? { looked: true as const } : {}),
 					at:
 						typeof e.pidShooting === "number"
 							? this.posOf(e.pidShooting)
 							: undefined,
 					team: rimTeam,
+					pid: e.pid,
+					...(typeof e.pidShooting === "number" ? { on: e.pidShooting } : {}),
 				});
 				const target = inAir?.target ?? rimPt(rimTeam);
 				const hits = Math.max(T + 200, inAir?.arrive ?? T + 800);
@@ -25289,22 +25307,11 @@ class Director {
 				this.effect("clank", hits, { rim: rimTeam });
 				// (Down off the rim from up there: as long as that takes.)
 				this.bounce(hits, hits + 2000, target, land, 2, 2.5);
-				// Hit going up, now and then he comes down on the floor with it
-				// (the man who fouled him stepping off him first, then wanting
-				// to know what for).
-				const going = this.goingInto(i, e);
-				if (
-					inAir &&
-					hash01(inAir.pid * 23 + 9, Math.round(T)) <
-						(KNOCKED_DOWN[inAir.zone] ?? 0)
-				) {
-					this.knockedDown(inAir.pid, e.pid, T);
-					if (flagrantReview(going)) {
-						const r = this.lookAgain({ kind: "flagrant", team: rimTeam }, T);
-						this.beat(i, type, T, r.over);
-						this.phase = "ft";
-						break;
-					}
+				if (hard) {
+					const r = this.lookAgain({ kind: "flagrant", team: rimTeam }, T);
+					this.beat(i, type, T, r.over);
+					this.phase = "ft";
+					break;
 				}
 				this.beat(i, type, T, T + 1100);
 				this.wordWith(going, e.pid, T);
@@ -26163,6 +26170,8 @@ class Director {
 					call: "andOne",
 					at: this.posOf(shot.pid),
 					team,
+					pid: e.pidFoul,
+					on: shot.pid,
 				});
 				// The foul was on the shot, as he let it go: up into him already
 				// (the man he dunked on, the hand in his face) - or, right there
@@ -26227,17 +26236,6 @@ class Director {
 					pid: shot.pid,
 					what: shot.dunk ? "dunk" : shot.zone === "three" ? "three" : "andOne",
 				});
-			}
-			// Hit going up in close and in anyway, now and then he comes down
-			// on the floor with it - whatever he does about it, he does once
-			// he is up.
-			const downed =
-				andOne &&
-				!shot.dunk &&
-				hash01(shot.pid * 23 + 9, Math.round(at)) <
-					(shot.zone ? (KNOCKED_DOWN[shot.zone] ?? 0) : 0);
-			if (downed) {
-				this.knockedDown(shot.pid, e.pidFoul as number, at);
 			}
 			// (What he does about it, and the man who found him, and the man he
 			// did it to: see outbursts.) Now and then, though, after a dunk or
@@ -26615,7 +26613,10 @@ class Director {
 			// Tossed back out to the official.
 			this.fly(T, T + 650, this.ballOrigin(), official);
 			this.official = { ...official };
-			ready = T + 1000;
+			ready = T + FT_AGAIN;
+		} else {
+			// (His already, off the one before: see officialTakes.)
+			ready = T + FT_AGAIN;
 		}
 		// He bounces it in, and the shooter goes through his routine - his own,
 		// the same every trip to the line (see ftRoutine) - then sets, shoots
@@ -26730,7 +26731,7 @@ class Director {
 		});
 		// On the lane: with another to come, stood easy watching it - hands on
 		// his hips, on his knees, or just stood there, each as he feels like
-		// (the ball dead: see stoppedLife in evaluate.ts); on the last, stood
+		// (the ball dead: see atEase.ts); on the last, stood
 		// easy till the shooter has it, then - each in his own time - set, down
 		// in his legs, hands out in front, and as it leaves his hand, in to box
 		// out.
@@ -26821,21 +26822,35 @@ class Director {
 			}
 		}
 		if (made) {
-			const settle = { x: rimX(team) - dir * 2.5, y: 25 + this.rand(-2, 2) };
+			// (Another to come: down through the net and up off the floor into
+			// the hands of the official, back in for it.)
+			const off = this.rand(-2, 2);
+			const settle = more
+				? { x: official.x, y: official.y + off * FT_COMES_OFF }
+				: { x: rimX(team) - dir * 2.5, y: 25 + off };
 			let still = at + 700;
 			if (play) {
-				still = this.dropThrough(play.t0, play.found.play, settle);
+				still = this.dropThrough(
+					play.t0,
+					play.found.play,
+					settle,
+					more ? 1 : 2,
+				);
 			} else {
 				const top = rimPt(team, 0.35);
 				this.fly(at, at + 140, top, rimPt(team, -2.3));
 				this.bounce(at + 140, at + 800, rimPt(team, -2.3), settle, 2, 1.8);
+				still = at + 800;
+			}
+			if (more) {
+				still = this.officialTakes(still, official);
 			}
 			this.effect("swish", at + 20, { rim: attacks(team) });
 			// The last one in: his team gets back, as off any basket.
 			if (!more) {
 				this.backAfterMake(team, at, at + 700, i);
 			}
-			// (Another to come: on once it has come to rest, to go back out.)
+			// (Another to come: on once it is his again.)
 			this.beat(
 				i,
 				e.type,
@@ -26847,8 +26862,11 @@ class Director {
 				this.offense = other(team);
 			}
 		} else if (more) {
-			// Off the rim and away - nobody goes after it with another to come.
-			const away = { x: rimX(team) - dir * 3, y: 25 + this.rand(-4, 4) };
+			// Off the rim, and the official has it, with another to come.
+			const away = {
+				x: official.x,
+				y: official.y + this.rand(-4, 4) * FT_COMES_OFF,
+			};
 			let still = at + 700;
 			if (play) {
 				const end = play.found.play.end;
@@ -26859,6 +26877,7 @@ class Director {
 				this.effect("clank", at, { rim: attacks(team) });
 				this.bounce(at, at + 700, target, away, 2, 1.6);
 			}
+			still = this.officialTakes(still, official);
 			this.beat(i, e.type, at, Math.max(at + 650, still, fives));
 			this.phase = "ft";
 		} else if (play) {
@@ -29005,6 +29024,15 @@ class Director {
 				const P = this.posOf(pid);
 				if (in_.some((X) => near(P, front(c), X) < CHAIRS_PAST)) {
 					round.set(pid, past(them));
+				} else if (
+					// (Nor through his own bench stood behind the chairs, in from
+					// along the sideline: round the end of them.)
+					huddleChairs(t).some(
+						(o) => near(P, front(c), behindChair(o)) < BEHIND_ROOM,
+					)
+				) {
+					const { x } = huddleCoach(t);
+					round.set(pid, { x: x + (P.x < x ? -1 : 1) * PAST_ROW, y: 6 });
 				}
 			}
 		});
@@ -29045,7 +29073,9 @@ class Director {
 				const there = this.free.get(pid) ?? at;
 				first[t] = Math.min(first[t]!, there);
 				this.lookAt(pid, there + 1, face);
-				const d0 = there + CHAIR_TURN_MS;
+				// (Not before the bench has got his chair out there for him - see
+				// benchRing.ts.)
+				const d0 = Math.max(there + CHAIR_TURN_MS, at + CHAIRS_BROUGHT);
 				const d1 = d0 + CHAIR_DOWN_MS;
 				this.act(pid, "chairDown", d0, d1, { look: face });
 				this.shift(pid, c, d0 + CHAIR_DOWN_MS * 0.12, d1 - 40);
@@ -30432,6 +30462,11 @@ class Director {
 			this.checkIns.findLast((c) => c.pid === pid)?.t1 ?? 0,
 		);
 		const strip = t1 - STRIP_MS - 200;
+		const out = this.outOfHuddle(pid, team, sat, t1);
+		if (out) {
+			this.checkIns.push(out);
+			return out;
+		}
 		// His place down there: the next along from the man coming on with
 		// him - or, somebody of his already down there in it then (on in a
 		// sub of his own), the first along nobody is.
@@ -30541,6 +30576,103 @@ class Director {
 		return ci;
 	}
 
+	// Or on straight out of the huddle, at the end of a break: he was in it
+	// with the rest of them, stood at the end of the row, his warm-up top off
+	// as it breaks up - not down at the table by himself all through it. (His
+	// way in is that one place, `strip` when he leaves off listening: see
+	// benchRing.ts.)
+	private outOfHuddle(
+		pid: number,
+		team: Side,
+		sat: number,
+		t1: number,
+	): CheckIn | undefined {
+		const h = this.huddles.findLast((x) => x.team === team);
+		const cut = this.clips.at(-1) ?? -Infinity;
+		if (
+			!h ||
+			h.t0 <= h.called ||
+			t1 - h.t1 > OUT_OF_HUDDLE ||
+			sat > h.called - 1500 ||
+			cut > h.called
+		) {
+			return undefined;
+		}
+		const at = huddleExits(team).find(
+			(P) =>
+				!this.checkIns.some(
+					(c) =>
+						c.path.length === 1 && c.t1 > h.called && dist(c.path[0]!, P) < 1,
+				),
+		);
+		if (!at) {
+			return undefined;
+		}
+		const strip = t1 - STRIP_MS - 150;
+		return { pid, team, path: [at], t0: strip, kneel: strip, strip, t1 };
+	}
+
+	// The way to his bench from where a man is stood, up out of his chair in a
+	// huddle just over: round the end of the row he is nearer (nowhere: not there).
+	private roundChairs(from: Pt, team: Side, at: number): Pt[] {
+		const h = this.huddles.findLast((x) => x.team === team);
+		const x = benchX(team) + (from.x >= benchX(team) ? 1 : -1) * PAST_ROW;
+		return h &&
+			at - h.t1 < OUT_OF_HUDDLE &&
+			h.seats.some((s) => dist(s.at, from) < 3)
+			? [
+					{ x: (x + from.x) / 2, y: 6.2 },
+					{ x, y: OUT_OF_ROW },
+					{ x, y: -2 },
+				]
+			: [];
+	}
+
+	// Where he comes in to the lane in front of his bench: past the nearest few
+	// of those sat along it, so he has their hands to slap on his way back along
+	// to his chair (none: hardly anybody sat near it, or they are on his way anyway).
+	private alongMates(
+		pid: number,
+		seat: Pt,
+		from: Pt,
+		// (Those off with him, and those in for them: none of them sat there.)
+		off: readonly number[],
+		// (So many off with him ahead of him: in short of them.)
+		behind: number,
+	): Pt | undefined {
+		const team = this.teamOf(pid);
+		const sat = [...this.team.keys()]
+			.filter(
+				(q) =>
+					this.teamOf(q) === team &&
+					!off.includes(q) &&
+					!this.lineup[team].includes(q) &&
+					this.chair.has(q),
+			)
+			.map((q) => this.seatOf(q).x - seat.x);
+		let best: number[] = [];
+		for (const s of [1, -1]) {
+			const near = sat
+				.map((dx) => dx * s)
+				.filter((dx) => dx > 1 && dx < MATES_NEAR)
+				.sort((a, b) => a - b)
+				.slice(0, Math.max(MATES_LEAST, MATES_MOST - behind))
+				.map((dx) => dx * s);
+			if (near.length > best.length) {
+				best = near;
+			}
+		}
+		const last = best.at(-1);
+		if (last === undefined || best.length < MATES_LEAST || from.y < 0) {
+			return undefined;
+		}
+		// (On that side of it already as he comes: he passes them as it is.)
+		const x = seat.x + last + Math.sign(last) * 1.7;
+		return (from.x - x) * Math.sign(last) > 0
+			? undefined
+			: { x, y: benchLaneY() };
+	}
+
 	// Who has it when play goes on after line i: the side of the next man to
 	// shoot it, or to lose it - or not the side of the next man to take it
 	// off them, or to foul.
@@ -30614,6 +30746,7 @@ class Director {
 		// (Each off when he has seen it is him, the man in for him on as he
 		// goes: see ownTime.ts.)
 		const called = off.map((pid) => T + ownTime(pid, T, ...SEES_SUB));
+		let laneFrom = -Infinity;
 		off.forEach((pid, j) => {
 			// (Called off on his way somewhere - back down the floor after a
 			// basket - he goes off from where he has got to: the man coming on
@@ -30635,11 +30768,43 @@ class Director {
 			// (Off the floor when he would be, jogging straight to it: the play
 			// goes on when it would.)
 			const plain = this.goEnd(pid, seat, t0, JOG);
-			const way = benchWay(seat, from, this.teamOf(pid));
+			// (From the huddle: round the end of the chairs, not through the
+			// men stood behind them.)
+			const round = this.roundChairs(from, this.teamOf(pid), t0);
+			const hands =
+				round.length === 0
+					? this.alongMates(pid, seat, from, [...off, ...on], j)
+					: undefined;
+			const way = [
+				...round,
+				...(hands ? [hands] : []),
+				...benchWay(seat, round.at(-1) ?? hands ?? from, this.teamOf(pid)),
+			];
 			let gone = t0;
 			way.forEach((P, n) => {
 				const back = n > 0 && n === way.length - 1;
-				gone = this.go(pid, P, gone, back ? WALK : JOG, back ? "walk" : "run");
+				const along =
+					n > 0 && Math.max(P.y, way[n - 1]!.y) <= benchLaneY() + 0.1;
+				// (Another just in ahead of him there: a little behind him.)
+				const least =
+					P === hands ? Math.max(0, laneFrom + LANE_BEHIND - gone) : 0;
+				const pace =
+					least > 0
+						? Math.max(
+								JOG * 0.8,
+								Math.min(JOG, (dist(this.posOf(pid), P) / least) * 1000),
+							)
+						: JOG;
+				gone = this.go(
+					pid,
+					P,
+					gone,
+					back ? WALK : along ? LANE_WALK : pace,
+					back || along ? "walk" : "run",
+				);
+				if (P === hands) {
+					laneFrom = gone;
+				}
 			});
 			this.show(pid, gone, false);
 			const leg = this.track(pid)?.moves.at(-1);
@@ -30702,18 +30867,22 @@ class Director {
 						// there beside him, not on a slant through him.)
 						const spot = ci?.path.at(-1);
 						usual = spot && checkInSpot(team, j);
-						way = !spot
-							? benchWay(this.seatOf(incoming), at, team).reverse().slice(1)
-							: this.checkIns.some(
-										(o) =>
-											o.team === team &&
-											o.pid !== incoming &&
-											o.kneel < t0 + CHECK_IN_NEAR &&
-											o.t1 > t0 &&
-											nearPath([spot, at], o.path.at(-1)!) < CHECK_IN_PAST,
-								  )
-								? [{ x: spot.x, y: CHECK_IN_Y + CHECK_IN_FRONT }]
-								: [];
+						way =
+							ci?.path.length === 1
+								? // (Out of the huddle: round the end of the row.)
+									[{ x: spot!.x, y: OUT_OF_ROW }]
+								: !spot
+									? benchWay(this.seatOf(incoming), at, team).reverse().slice(1)
+									: this.checkIns.some(
+												(o) =>
+													o.team === team &&
+													o.pid !== incoming &&
+													o.kneel < t0 + CHECK_IN_NEAR &&
+													o.t1 > t0 &&
+													nearPath([spot, at], o.path.at(-1)!) < CHECK_IN_PAST,
+										  )
+										? [{ x: spot.x, y: CHECK_IN_Y + CHECK_IN_FRONT }]
+										: [];
 					}
 					tr.shown = tr.shown.filter(([ts, on]) => on || ts <= t0);
 					this.free.set(incoming, t0);
@@ -38421,12 +38590,19 @@ class Director {
 				// Doing something where he stands - having words, hands on his
 				// hips, a flex - he is not slid over in the middle of it: kept
 				// off as he was as he started it, and eased on from there once
-				// he is done.
+				// he is done. (Knocked down: as he was as he hit the floor, not
+				// slid back along it on his back, and on from there over the
+				// first few steps he takes once he is up.)
 				for (const a of tracks[i]!.acts) {
-					if (!REACTIONS.has(a.anim) || a.t1 <= l0 || a.t0 >= l1) {
+					const falls = FLOORED.get(a.anim);
+					if (
+						(!REACTIONS.has(a.anim) && falls === undefined) ||
+						a.t1 <= l0 ||
+						a.t0 >= l1
+					) {
 						continue;
 					}
-					const s0 = Math.max(0, Math.ceil((a.t0 - l0) / DT));
+					const s0 = Math.max(0, Math.ceil((a.t0 + (falls ?? 0) - l0) / DT));
 					const s1 = Math.min(n - 1, Math.floor((a.t1 - l0) / DT));
 					if (s1 <= s0) {
 						continue;
@@ -38437,7 +38613,7 @@ class Director {
 						ex[s] = fx;
 						ey[s] = fy;
 					}
-					const E = 8;
+					const E = falls === undefined ? 8 : 24;
 					for (let s = s1 + 1; s <= Math.min(n - 1, s1 + E); s++) {
 						const u = (s - s1) / E;
 						const w = u * u * (3 - 2 * u);
@@ -42413,7 +42589,7 @@ const playedOut = (
 		const { tl, from, laneSets, turns, learned } = laid;
 		const nets = learned ? netsNow() : undefined;
 		if (floor || nets) {
-			withFloor(tl, events, players, gid ?? 0, nets, gid, era, turns);
+			withFloor(tl, events, players, gid ?? 0, nets, gid, era, turns, laneSets);
 		}
 		const rated = new Map(players.map((p) => [p.pid, p.ratings]));
 		if (nets) {
@@ -42442,6 +42618,8 @@ const playedOut = (
 		upAtTheShot(tl, level, from);
 		// (And whoever went up into a dunk, and gets it.)
 		dunkedOn(tl, level, from, laid.goesOn ? tl.end : undefined);
+		// (And whoever is fouled as he goes up, hit: he and the man who did it.)
+		takesTheHit(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (And whoever leaves his feet for a ball he can't get to on them.)
 		goesAfterIt(tl, level, from);
 		handsOnTheWayOut(tl, level, from);

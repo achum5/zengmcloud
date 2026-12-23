@@ -219,7 +219,7 @@ const BEHIND = 6;
 const PHOTO_IN = 15;
 const POST = 3.4;
 const POST_BACK = 1.6;
-const clearOfAll = (p: Pt): boolean => {
+export const clearOfAll = (p: Pt): boolean => {
 	if (p.y > COURT_H + SEATS || p.y < -TABLE) {
 		return false;
 	}
@@ -625,7 +625,7 @@ export const goesAfterIt = (
 			}
 			if (l.out && !c) {
 				c = chanceOf(tl, tr, l, level, "over", about);
-				const helps = c && helperOf(tl, c);
+				const helps = c && helperOf(tl, c.tr, c.lost, c.dive.from);
 				c = c && helps ? { ...c, lost: helps.him, up: helps } : undefined;
 			}
 			c ??= chanceOf(tl, tr, l, level, "dive", about);
@@ -708,7 +708,8 @@ const seated = (
 		if (c && take === "row") {
 			return c;
 		}
-		const helps = c && helperOf(tl, c);
+		const helps =
+			c && helperOf(tl, c.tr, c.lost, c.dive.from, tl.end, pulledOut);
 		if (helps) {
 			return { ...c, lost: helps.him, up: helps };
 		}
@@ -716,24 +717,27 @@ const seated = (
 	return undefined;
 };
 // The teammate who gets to him soonest, if one can.
-const helperOf = (tl: CourtTimeline, c: Chance): HelpedUp | undefined => {
+export const helperOf = (
+	tl: CourtTimeline,
+	tr: Track,
+	lost: Lost,
+	from: number,
+	upTo = tl.end,
+	// (How: off the floor, or out of a lap in the front row.)
+	up: typeof helpedUp = helpedUp,
+): HelpedUp | undefined => {
 	let best: HelpedUp | undefined;
 	for (const mate of tl.tracks.values()) {
-		if (mate === c.tr || mate.pid < 0 || mate.team !== c.tr.team) {
+		if (mate === tr || mate.pid < 0 || mate.team !== tr.team) {
 			continue;
 		}
-		const h = (c.dive.take === "laps" ? pulledOut : helpedUp)(
-			tl,
-			c.tr,
-			c.lost,
-			mate,
-		);
+		const h = up(tl, tr, lost, mate);
 		if (
 			h &&
 			(!best || h.his.act.t0 < best.his.act.t0) &&
-			h.him.back < tl.end &&
-			h.his.back < tl.end &&
-			nothingElse(tl, c.tr, c.dive.from, h.him.back) &&
+			h.him.back < upTo &&
+			h.his.back < upTo &&
+			nothingElse(tl, tr, from, h.him.back) &&
 			nothingElse(tl, mate, h.from, h.his.back)
 		) {
 			best = h;

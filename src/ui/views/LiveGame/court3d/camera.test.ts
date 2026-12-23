@@ -111,7 +111,7 @@ describe("3D camera", () => {
 		const body = bodyOf();
 		const [w, h] = [1280, 720];
 		const fit = courtFit(w / h);
-		const OFF_IN = 6000;
+		const OFF_IN = 12_000;
 		for (const seed of ["a", "b"]) {
 			const { tl, players } = game(seed);
 			const over = tl.beats.find((b) => b.type === "gameOver")!;
@@ -133,7 +133,8 @@ describe("3D camera", () => {
 						continue;
 					}
 					const p = project(cam, { x: st.x, y: st.y, z: 0 });
-					if (shownAt(tl, st.pid, t + OFF_IN)) {
+					// (Nor only just up off his bench, at the far end of it.)
+					if (st.y > 3 && shownAt(tl, st.pid, t + OFF_IN)) {
 						assert.isAbove(p.x, w * 0.05, `${seed} @${Math.round(t)}`);
 						assert.isBelow(p.x, w * 0.95, `${seed} @${Math.round(t)}`);
 					}

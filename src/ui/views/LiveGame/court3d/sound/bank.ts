@@ -268,11 +268,17 @@ export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	),
 	musicOffense: records(
 		"musicOffense",
-		[9.41176, 10.78652, 8.80734, 10.66667, 9.23077, 9.6, 8.88889, 10],
+		[
+			9.41176, 10.78652, 8.80734, 10.66667, 9.23077, 9.6, 8.88889, 10, 7.86885,
+			9.86301, 8.57143, 9.23077,
+		],
 	),
 	musicDefense: records(
 		"musicDefense",
-		[13.15068, 13.71429, 11.16279, 9.6, 13.91304, 10.43478],
+		[
+			13.15068, 13.71429, 11.16279, 9.6, 13.91304, 10.43478, 9.375, 10.90909,
+			12.0,
+		],
 	),
 	// The hit after a big home basket: an air horn, a train's, the band, the
 	// guitars, the organ running up (each over well before it would come
