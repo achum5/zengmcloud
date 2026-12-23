@@ -256,12 +256,17 @@ import {
 	CATCH_MISS,
 	CATCH_PACE,
 	goingOn,
+	FORM_MISS,
 	FORM_WAY,
+	formMiss,
 	formWay,
 	holdFor,
 	KEY_AFTER,
-	KEY_NEAR,
+	inLine,
 	KEY_W,
+	keyHold,
+	keyMost,
+	LINE_IN,
 	leftOf,
 	PLACE_DRAWS,
 	PLACE_NEAR,
@@ -885,6 +890,24 @@ const pickFrom = (lg: ArrayLike<number>, rng: Rng): number => {
 		}
 	}
 	return lg.length - 1;
+};
+// (Where in a cell, 0..1 each way: one of IN_CELL draws, by what each is worth
+// - a cell is 2 ft across, and a man standing still ends up nearer than that.)
+const IN_CELL = 6;
+const pickIn = (
+	worth: (x: number, y: number) => number,
+	rng: Rng,
+): [number, number] => {
+	const at = Array.from({ length: IN_CELL }, (): [number, number] => [
+		rng.next(),
+		rng.next(),
+	]);
+	return at[
+		pickFrom(
+			at.map(([x, y]) => worth(x, y)),
+			rng,
+		)
+	]!;
 };
 
 // Who guards whom from positions alone (after Franks et al.): each defender
@@ -1712,8 +1735,7 @@ type Scoring = {
 	kpN: number;
 	kpX: number;
 	kpY: number;
-	kpR: number;
-	keyW: number;
+	kpW: number;
 	cfg: Nets["settings"];
 	goal: [number, number] | undefined;
 	edge: boolean;
@@ -2375,7 +2397,7 @@ const scoreMoves = (m: Scoring): void => {
 		scoreDueSpot(m);
 	}
 	if (m.kpN > 0) {
-		m.sums.band(m.kpN, m, m.kpX, m.kpY, -Infinity, m.kpR, m.keyW, m.gVar2);
+		m.sums.band(m.kpN, m, m.kpX, m.kpY, -Infinity, 0, m.kpW, m.gVar2);
 	}
 	if (goal && m.brake) {
 		scoreBrake(m);
@@ -5868,6 +5890,23 @@ export const playLearned = (
 					lg[cell] = lg[cell]! + row(cx * ux + cy * uy - at);
 				}
 			}
+			// (And as far from where he is going now as NBA men: FORM_MISS.)
+			const miss =
+				oneWay && keyW > 0 && q > 0 && q !== pre
+					? formMiss(
+							cfg.formMiss ?? FORM_MISS,
+							dt,
+							pos0[2 * q]!,
+							pos0[2 * q + 1]!,
+							vel0[2 * q]!,
+							vel0[2 * q + 1]!,
+						)
+					: undefined;
+			for (let cell = 0; miss && cell < lg.length; cell++) {
+				lg[cell] =
+					lg[cell]! +
+					miss((Math.floor(cell / ny) + 0.5) * gw, ((cell % ny) + 0.5) * gw);
+			}
 			// (Each place on the floor as often as NBA men are in it by then:
 			// FORM_PLACE, spacing.ts.)
 			// (And today's men, who shoot more threes, out at the arc more.)
@@ -5881,13 +5920,18 @@ export const playLearned = (
 				}
 			}
 			const cell = pickFrom(lg, rng);
+			const col = Math.floor(cell / ny);
+			const line = cell % ny;
+			const [ax, ay] = miss
+				? pickIn((u, w) => miss((col + u) * gw, (line + w) * gw), rng)
+				: [rng.next(), rng.next()];
 			const [kx, ky] = stepBack(
-				(Math.floor(cell / ny) + rng.next()) * gw,
-				((cell % ny) + rng.next()) * gw,
+				(col + ax) * gw,
+				(line + ay) * gw,
 				st.back ?? 0,
 			);
-			endk[2 * q] = Math.min(46.5, Math.max(0.5, kx));
-			endk[2 * q + 1] = Math.min(49.5, Math.max(0.5, ky));
+			endk[2 * q] = Math.min(46.5, inLine(kx));
+			endk[2 * q + 1] = 50 - inLine(50 - inLine(ky));
 			placed[q] = 1;
 		}
 		return { slots, endk };
@@ -9171,7 +9215,7 @@ export const playLearned = (
 			let kpN = 0;
 			let kpX = 0;
 			let kpY = 0;
-			let kpR = 0;
+			let kpW = 0;
 			apart(() => {
 				if (
 					oneWay &&
@@ -9189,16 +9233,27 @@ export const playLearned = (
 					const T = S.TE[t]! / 10;
 					const h = kpN / 10;
 					const at = ((t + S.TE[t]!) * 10 + i) * 2;
-					const g = smoothOn(T, h);
-					kpX = tx * 10 * h + (S.KXY[at]! - x0 - tx * 10 * T) * g;
-					kpY = ty * 10 * h + (S.KXY[at + 1]! - y0 - ty * 10 * T) * g;
+					// (What is left to make up, and as much of it as he should.)
+					const mx = S.KXY[at]! - x0 - tx * 10 * T;
+					const my = S.KXY[at + 1]! - y0 - ty * 10 * T;
+					const g =
+						smoothOn(T, h) *
+						Math.min(
+							1,
+							keyMost(T) / Math.max(1e-6, Math.sqrt(mx * mx + my * my)),
+						);
+					kpX = tx * 10 * h + mx * g;
+					kpY = ty * 10 * h + my * g;
 					// (No farther than he can go.)
 					const cap = Math.min(1, (cfg.vmax * h) / Math.hypot(kpX, kpY, 1e-6));
 					kpX = x0 + kpX * cap;
 					kpY = y0 + kpY * cap;
-					kpR = KEY_NEAR * g;
+					kpW = keyW * keyHold(T);
+					// (Nor on a way round over the line.)
+					kpX = Math.max(LINE_IN, kpX);
+					kpY = Math.min(50 - LINE_IN, Math.max(LINE_IN, kpY));
 					// (Not out of where he is going in to behind the help: that goes.)
-					if (hfOn && Math.hypot(kpX - cX, kpY - cY) - kpR > cB) {
+					if (hfOn && Math.hypot(kpX - cX, kpY - cY) > cB) {
 						kpN = 0;
 					}
 				}
@@ -9450,8 +9505,7 @@ export const playLearned = (
 				kpN,
 				kpX,
 				kpY,
-				kpR,
-				keyW,
+				kpW,
 				cfg,
 				goal,
 				edge,

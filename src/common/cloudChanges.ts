@@ -16,9 +16,39 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1875,
+		n: 1881,
 		date: "2026-12-22",
 		text: "3D games: passes go around and over defenders the way NBA passes do. The passer throws from the hand on the open side, even when he is still turning, and with no way around the defender he throws it over the top. Far fewer passes slip right by a defender's body.",
+	},
+	{
+		n: 1880,
+		date: "2026-12-22",
+		text: "3D games: players without the ball move more like NBA players. They ease into their next spot in time instead of dawdling and then lunging at it, make fewer pointless little bursts, stand when they have nowhere to go, and keep off the sidelines.",
+	},
+	{
+		n: 1879,
+		date: "2026-12-23",
+		text: "3D games: layups and dunks look a lot less alike. Players now go up in 19 different ways taken from real game film, up from 3, and each one fits the shot: off one foot or two, how fast he's going, and where his hand has to get to. The same player won't lay it in the same way every time.",
+	},
+	{
+		n: 1878,
+		date: "2026-12-22",
+		text: "3D games: the man guarding the ball plays defense with his hands now. He reaches one out at the ball or his man, or has both out or down low, and bends over more in his stance, like NBA defenders on game film. Before, his arms mostly hung at his sides as he slid.",
+	},
+	{
+		n: 1877,
+		date: "2026-12-22",
+		text: "Nightly Recap story: on a game, the button by the X now opens that game's box score. The full recap video is still there, from the play button on the story's first and last pages.",
+	},
+	{
+		n: 1876,
+		date: "2026-12-22",
+		text: "3D games: Dallas plays in its own arena now, the real building level by level: its stacked decks, the bowed scoreboard with more screens tucked underneath, and the big video boards over both ends. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1875,
+		date: "2026-12-22",
+		text: "3D games: Chicago plays in its own arena, built from real photos and seat views: the big oval scoreboard, the steep upper levels, the suites and the lit boards around the building. With real team info loaded, the real signs show too.",
 	},
 	{
 		n: 1874,

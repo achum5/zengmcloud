@@ -187,6 +187,17 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 		},
 		jumbotron: { style: "halo", board: "ring" },
 	},
+	// Dallas's: black seats all through.
+	"DAL|Dallas": {
+		stands: {
+			seat: "#1c1d20",
+			seatDark: "#1c1d20",
+			trim: "#1c2a5e",
+			signShare: 0.03,
+			tunnelEvery: 2,
+		},
+		jumbotron: { style: "cube", board: "ring" },
+	},
 	// New York's: seats of the darkest blue all through.
 	"NYK|New York": NEW_YORK,
 	"NYC|New York": NEW_YORK,
@@ -198,6 +209,19 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"GS|Golden State": GOLDEN_STATE,
 	"SF|San Francisco": GOLDEN_STATE,
 	"PHI|Philadelphia": PHILADELPHIA,
+	// Chicago's: dark red seats in black shells, black chairs on the floor and
+	// in the suites, red along the top of its low wall.
+	"CHI|Chicago": {
+		stands: {
+			seat: "#6b121b",
+			seatDark: "#17181b",
+			seatShell: "#1b1c1f",
+			trim: "#b3101f",
+			signShare: 0.03,
+			tunnelEvery: 2,
+		},
+		jumbotron: { style: "halo", board: "ring" },
+	},
 };
 
 // A school in a college building's neutral copy (see bowlData.ts

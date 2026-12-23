@@ -25,7 +25,7 @@ import { colorwayVars, RankTag, Side } from "../LeagueHub/GameCard.tsx";
 import { spreadLine } from "../LeagueHub/spreadLine.ts";
 import { recordOf, type UpcomingCardGame } from "../LeagueHub/UpcomingCard.tsx";
 import { useHubTeam } from "../LeagueHub/hubTeams.ts";
-import { useColorsOf } from "../LeagueHub/FrontPage.tsx";
+import { boxUrl, useColorsOf } from "../LeagueHub/FrontPage.tsx";
 import { formatTip } from "../../../common/tipTimes.ts";
 import { NationalTag } from "../NationalTag.tsx";
 import { StoryFace, StoryPlayer, type StorySlide } from "../StoryPlayer.tsx";
@@ -713,22 +713,75 @@ const ToComeRow = ({ game }: { game: UpcomingCardGame }) => {
 	);
 };
 
+// The way out to the whole recap video, on the night's own slides.
+const FullRecap = ({ onClick }: { onClick: () => void }) => (
+	<button
+		type="button"
+		className="sr-head-act"
+		title="Full recap"
+		aria-label="Full recap"
+		onClick={onClick}
+	>
+		<svg viewBox="0 0 16 16" aria-hidden>
+			<path d="M4.5 2.8v10.4L13 8z" fill="currentColor" />
+		</svg>
+	</button>
+);
+
+// A game's slide's way out: to its box score. (The story closed behind it:
+// it may have been opened over that very page.)
+const BoxScoreLink = ({
+	game,
+	season,
+	onClick,
+}: {
+	game: RecapNightGame;
+	season: number;
+	onClick: () => void;
+}) => {
+	const [home] = game.teams;
+	return (
+		<a
+			className="sr-head-act"
+			href={boxUrl(home.abbrev, home.tid, season, game.gid)}
+			title="Box score"
+			aria-label="Box score"
+			onClick={onClick}
+		>
+			<svg viewBox="0 0 16 16" aria-hidden>
+				<path
+					d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"
+					fill="none"
+					stroke="currentColor"
+					strokeWidth="1.6"
+					strokeLinecap="round"
+					strokeLinejoin="round"
+				/>
+			</svg>
+		</a>
+	);
+};
+
 const buildSlides = (
 	night: RecapNight,
 	feeds: Feeds,
 	season: number,
 	toCome: UpcomingCardGame[],
 	onClose: () => void,
+	onFull: () => void,
 ): StorySlide[] => {
+	const full = <FullRecap onClick={onFull} />;
 	const slides: StorySlide[] = [
 		{
 			key: "cover",
 			body: <Cover night={night} feeds={feeds} />,
+			actions: full,
 		},
 	];
 	night.games.forEach((game, i) => {
 		slides.push({
 			key: `game${game.gid}`,
+			actions: <BoxScoreLink game={game} season={season} onClick={onClose} />,
 			body: (
 				<GameSlide
 					game={game}
@@ -749,6 +802,7 @@ const buildSlides = (
 	if (lines.length > 0) {
 		slides.push({
 			key: "top",
+			actions: full,
 			body: (
 				<>
 					<Head kicker={night.when} title="Top performers" />
@@ -771,6 +825,7 @@ const buildSlides = (
 	if (toCome.length > 0) {
 		slides.push({
 			key: "toCome",
+			actions: full,
 			body: (
 				<>
 					<Head kicker={night.when} title="Still to come" />
@@ -790,6 +845,7 @@ const buildSlides = (
 
 	slides.push({
 		key: "end",
+		actions: full,
 		body: (
 			<div className="sr-center">
 				<Head kicker="Nightly Recap" title={night.when} />
@@ -910,28 +966,6 @@ export const StoryCover = ({
 	);
 };
 
-// The story's way out to the whole recap video: a window popped out.
-const PopOut = ({ onClick }: { onClick: () => void }) => (
-	<button
-		type="button"
-		className="sr-head-act"
-		title="Full recap"
-		aria-label="Full recap"
-		onClick={onClick}
-	>
-		<svg viewBox="0 0 16 16" aria-hidden>
-			<path
-				d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"
-				fill="none"
-				stroke="currentColor"
-				strokeWidth="1.6"
-				strokeLinecap="round"
-				strokeLinejoin="round"
-			/>
-		</svg>
-	</button>
-);
-
 const RecapStory = ({
 	season,
 	day,
@@ -949,7 +983,7 @@ const RecapStory = ({
 	// The night's games still to come.
 	toCome?: UpcomingCardGame[];
 	// To the whole recap video, the story closed.
-	onFull?: () => void;
+	onFull: () => void;
 	onClose: () => void;
 }) => {
 	const [night, setNight] = useState<RecapNight | null>(null);
@@ -982,10 +1016,14 @@ const RecapStory = ({
 
 	// (As they stood when it opened: its slides don't move under a reader.)
 	const [stillToCome] = useState(toCome ?? []);
+	const onFullRef = useRef(onFull);
+	onFullRef.current = onFull;
 	const slides = useMemo(
 		() =>
 			night && night.games.length > 0
-				? buildSlides(night, feeds, season, stillToCome, onClose)
+				? buildSlides(night, feeds, season, stillToCome, onClose, () =>
+						onFullRef.current(),
+					)
 				: [],
 		[night, feeds, season, stillToCome, onClose],
 	);
@@ -999,7 +1037,6 @@ const RecapStory = ({
 			empty="No games to recap."
 			className="rs-story"
 			dark
-			actions={onFull ? <PopOut onClick={onFull} /> : undefined}
 			onClose={onClose}
 		/>
 	);

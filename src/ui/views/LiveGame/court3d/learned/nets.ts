@@ -291,6 +291,8 @@ export type Settings = {
 	// on from the way he is going, FORM_WAY if unsaid.)
 	keyW?: number;
 	formWay?: number[][][];
+	// (And how far from where he is going now, FORM_MISS if unsaid.)
+	formMiss?: number[][][];
 	// (What laying a man in each place on the floor is worth - FORM_PLACE,
 	// spacing.ts, if unsaid.)
 	formPlace?: number[][];
