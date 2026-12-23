@@ -1,3 +1,4 @@
+import { CHAIR_STEP } from "./geometry.ts";
 import { benchPhase } from "./benchStand.ts";
 import { assert, test } from "vitest";
 import {
@@ -137,10 +138,10 @@ test("a man coming off is greeted at his chair: up, a slap of the hands, sat bac
 				// (Up, he is up in front of the bench, a step out from it.)
 				if (st && st.anim !== "sit") {
 					assert.isAtLeast(st.y, g!.seat.y - 0.1);
-					assert.isBelow(st.y, g!.seat.y + 2.5);
+					assert.isBelow(st.y, g!.seat.y + CHAIR_STEP + 2.5);
 					// (Not out there in his way before he gets to his chair.)
 					if (t < sd.t) {
-						assert.isBelow(st.y, g!.seat.y + 0.3);
+						assert.isBelow(st.y, g!.seat.y + CHAIR_STEP + 0.3);
 					}
 				}
 			}
