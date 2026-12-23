@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1975,
+		date: "2026-12-23",
+		text: "3D games: Sacramento plays in its own arena now, built from photos and views from its seats. Black seats all round, the glass front of the building behind the left basket, suites and open lofts under two lit rings, the long scoreboard with its sides bent in, screens leaning toward the floor and the arena's name standing on top, two more boards over the corners, and lit boards over the ways in. With the real Team Info file the sign is the arena's real one, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1974,
 		date: "2026-12-23",
 		text: "3D games: the sound was checked against 13 real NBA broadcasts, and it is wider now. The crowd and the floor spread out left to right the way they do on TV, where before most of it came from one spot in the middle. The arena plays something under most possessions, with seven new beats, and starts it up again after an offensive rebound. There is a low rumble of a full building under everything, and the floor no longer drops away so far at a whistle.",

@@ -2891,8 +2891,8 @@ def build_brow():
     return None, z0 - 1.5
 
 
-# Golden 1 Center's own (STYLE=waist), of 2016: a ring of screen 84 ft long and
-# 6 1/4 tall (252 ft round, the maker's figures), its long sides bent in toward
+# Golden 1 Center's own (STYLE=waist), of 2016: a ring of screen 85 ft long and
+# 6 1/4 tall, its long sides bent in toward
 # the middle; under it along each side one 44 x 24 ft set back and leaning in at
 # its foot, a tall narrow one out at a slant either side of it, black plates from
 # those to the ones at the ends (27 2/3 x 24 1/2); the building's name standing
@@ -2921,6 +2921,12 @@ def build_waist():
     (ti, tI), (to, tO) = WAIST["tall"]
     (e0, ew, ze), (e1, _, _) = WAIST["end"]
     N = 12
+    # (All of it on half an atlas, as every other board: a phone holds it.)
+    region("mainEnd", 2 * ew - 0.24, math.hypot(zt - ze, e1 - e0) - 0.24, "main", px=16.6)
+    region("mainLong", 2 * mx - 0.24, math.hypot(zt - zm, m1 - m0) - 0.24, "main", px=16.6)
+    region("cornerMain", 9.52, 24.06, "main", px=16.6)
+    region("barLong", 85.9, z1 - z0 - 0.16, "bar", px=16.2)
+    region("barEnd", 2 * b - 0.16, z1 - z0 - 0.16, "bar", px=16.2)
     side = lambda t: b - bow * (1.0 - t * t)
     P = lambda oy, x, y, z: (CX + oy * x, CY + oy * y, z)
     for oy in (1, -1):
@@ -2954,7 +2960,7 @@ def build_waist():
     # Its own frame on top, what it hangs from.
     truss(box_foot(60, 9), z1 + 0.5, 2.4, "trim")
     hw, h, zn, yn = WAIST["name"]
-    region("name", 2 * hw, h, "name")
+    region("name", 2 * hw, h, "name", px=19.3)
     for oy in (1, -1):
         letters([P(oy, -hw, yn, zn), P(oy, hw, yn, zn)], [P(oy, -hw, yn, zn + h), P(oy, hw, yn, zn + h)], "name", (0, oy))
         for u in (-0.85, -0.5, -0.15, 0.2, 0.55, 0.85):
@@ -4151,11 +4157,11 @@ CAMS = {
     # The block's: from a lower bowl seat and from the floor.
     "block": ((48.2, 113.8, 25.1), (47, 25, 60), 50),
     "blockLow": ((-26.1, 6.9, 5.0), (47, 25, 55), 60),
-    # The hoop's: where a photo of it was taken, and from the floor seats.
     # The waist's: where two photos of it were taken, and from the floor seats.
     "waist": ((74.4, 171.9, 82.3), (47, 25, 58), 34),
     "waistB": ((-71.3, -71.7, 64.0), (47, 25, 58), 34),
     "waistLow": ((60, 62, 6), (47, 25, 52), 72),
+    # The hoop's: where a photo of it was taken, and from the floor seats.
     "hoop": ((-113.2, -10.5, 36.1), (47, 25, 60), 34),
     "hoopLow": ((72, 62, 6), (47, 25, 52), 72),
     # The two rings': where three real photos of it were taken.
