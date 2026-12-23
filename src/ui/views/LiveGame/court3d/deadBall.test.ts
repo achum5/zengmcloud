@@ -84,7 +84,11 @@ describe("the ball dead", () => {
 				}
 				for (const pid of tl.tracks.keys()) {
 					const st = evalPlayer(tl, pid, t);
-					if (st.shown && st.anim === "easy") {
+					// (Hands on his hips a moment, told to: that is his to do.)
+					const told = tl.tracks
+						.get(pid)!
+						.acts.some((act) => act.t0 <= t && t < act.t1);
+					if (st.shown && st.anim === "easy" && !told) {
 						live += 1;
 					}
 				}

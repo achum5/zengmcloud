@@ -269,6 +269,30 @@ const handedOver = (
 	}
 	return false;
 };
+// When the ball is next in his hands at the line: sent out to him there, or
+// back to him off the shot before.
+const toHimAt = (
+	tl: CourtTimeline,
+	t: number,
+	team: Side,
+): number | undefined => {
+	const near = nearBall(team);
+	for (let i = lastIndex(tl.ball, t, (b) => b.t0); i < tl.ball.length; i++) {
+		const seg = tl.ball[i];
+		if (seg?.kind === "fly" && seg.t1 > t && near(seg.to)) {
+			return seg.t1;
+		}
+		if (seg && seg.t0 > t + LINE_AHEAD) {
+			break;
+		}
+	}
+	return undefined;
+};
+const LINE_AHEAD = 15_000;
+// (There a moment before it is, and off back in for it this long before: as
+// the shot comes down, ms.)
+const LINE_READY = 150;
+const LINE_BACK = 1900;
 const lastFreeThrow = (tl: CourtTimeline, t: number): boolean => {
 	const next = tl.beats[lastIndex(tl.beats, t, (b) => b.preStart) + 1];
 	return !next || (next.type !== "ft" && next.type !== "missFt");
@@ -573,13 +597,15 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 		// after the last of them, otherwise back in for the ball as the shot
 		// comes down.
 		if (r === s.lead) {
+			const ball = toHimAt(tl, t, team);
 			return handedOver(tl, t, team, beat!.preStart) &&
-				(lastFreeThrow(tl, t) || t < beat!.end - 600)
+				(lastFreeThrow(tl, t) || (ball ?? beat!.end) - t > LINE_BACK)
 				? { at: { x: X(-1.6), y: strong(11.5) } }
 				: {
 						at: lineAdmin(team),
 						face: spot(team, FT_SHOOTER_DEPTH, COURT_H / 2),
 						set: true,
+						...(ball === undefined ? {} : { by: ball - LINE_READY }),
 					};
 		}
 		return r === s.trail

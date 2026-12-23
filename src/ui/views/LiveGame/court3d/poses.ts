@@ -20425,7 +20425,7 @@ const hump = (x: number) => x * (2 - x);
 // quarter turn on from it.
 const ARM_MID = { f: 0.8, s: 0.6 };
 const ELBOW_WAY = { f: -0.42, s: 0.56, u: -0.714 };
-const elbowFrame = (k: V3, side: number) => {
+export const elbowFrame = (k: V3, side: number) => {
 	const ms = side * ARM_MID.s;
 	const es = side * ELBOW_WAY.s;
 	const over =
@@ -20926,6 +20926,9 @@ export type HandOn = {
 	elbow: V3;
 	// How much of the arm it is (0 to 1).
 	w: number;
+	// How much his fingers go that way already, his arm on its way there (as
+	// much as his arm, if not said).
+	lay?: number;
 	// His fingers round something in it (as his own pose has them, if not
 	// said).
 	grip?: FingerGrip;
@@ -20974,10 +20977,41 @@ const armOn = (b: Body, arm: Limb, on: HandOn): Limb => {
 		),
 	};
 };
+const armHeldOn = (b: Body, arm: Limb, on: HandOn): Limb => {
+	const there = armOn(b, arm, on);
+	const l = mixArm(arm, there, on.w);
+	if (on.lay === undefined || !arm.tip || !l.tip) {
+		return l;
+	}
+	const { lay } = on;
+	const was = v3(
+		arm.tip.f - arm.end.f,
+		arm.tip.s - arm.end.s,
+		arm.tip.u - arm.end.u,
+	);
+	const n = Math.hypot(was.f, was.s, was.u) || 1;
+	const f = (was.f / n) * (1 - lay) + on.fingers.f * lay;
+	const s = (was.s / n) * (1 - lay) + on.fingers.s * lay;
+	const u = (was.u / n) * (1 - lay) + on.fingers.u * lay;
+	const m = Math.hypot(f, s, u) || 1;
+	const long = Math.hypot(
+		l.tip.f - l.end.f,
+		l.tip.s - l.end.s,
+		l.tip.u - l.end.u,
+	);
+	return {
+		...l,
+		tip: v3(
+			l.end.f + (f / m) * long,
+			l.end.s + (s / m) * long,
+			l.end.u + (u / m) * long,
+		),
+	};
+};
 const holding = (b: Body, sk: Skeleton, on: HoldOn): Skeleton => ({
 	...sk,
-	...(on.R ? { armR: mixArm(sk.armR, armOn(b, sk.armR, on.R), on.R.w) } : {}),
-	...(on.L ? { armL: mixArm(sk.armL, armOn(b, sk.armL, on.L), on.L.w) } : {}),
+	...(on.R ? { armR: armHeldOn(b, sk.armR, on.R) } : {}),
+	...(on.L ? { armL: armHeldOn(b, sk.armL, on.L) } : {}),
 });
 // (The wrist of a hand on his head: so far over the back of his head and
 // out to its side, and up - head radii, from his chest's middle and the top
