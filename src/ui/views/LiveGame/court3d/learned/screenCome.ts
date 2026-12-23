@@ -30,6 +30,8 @@
 // those who were that far off the soonest before one; else the nearest cell.
 // The 21 held out: 0.09 ft off.
 
+import { sameLog } from "../sameMath.ts";
+
 import { between } from "./screenUse.ts";
 
 // (How hard he is kept to it; between his draw less and more this.)
@@ -217,8 +219,8 @@ export type Coming = {
 	nearMan: number;
 };
 const comeLog = (c: Coming): number => {
-	const s = Math.log1p(c.spot);
-	const m = Math.log1p(c.man);
+	const s = sameLog(1 + c.spot);
+	const m = sameLog(1 + c.man);
 	const ns = Math.max(-2, Math.min(2.5, c.nearSpot));
 	const nm = Math.max(-3, Math.min(4, c.nearMan));
 	const x = [1, s, m, s * s, m * m, s * m, ns, nm, ns * ns, nm * nm, ns * s];

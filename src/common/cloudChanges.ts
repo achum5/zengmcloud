@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1951,
+		date: "2026-12-23",
+		text: "3D games: teams get back on defense like NBA teams. Each man picks up the man he should and stays with him, they come back spread across the floor instead of in a bunch up the middle, and they stay close to the men who run ahead of the ball. When someone gets loose going to the rim, the nearest defender steps over to him and the others close in.",
+	},
+	{
 		n: 1950,
 		date: "2026-12-23",
 		text: "3D games: rebounds, layups, hooks and loose balls fit the moment now. A man with nobody on him brings a rebound down and goes. In a crowd he tucks it under his chin with his elbows out, or a big man keeps it over his head till he finds somebody. Layups and hooks go up quicker or hang longer depending on who is shooting, how fast he is going and who is there to meet him. Before, each of them took the same time every time.",
