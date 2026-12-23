@@ -317,6 +317,20 @@ const losAngeles = (
 	jumbotron: { style: "halo", board: "ring" },
 });
 
+// The Clippers' own: near black all through.
+const CLIPPERS: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#16171a",
+		seatUpper: "#16171a",
+		seatThird: "#1b1b1d",
+		seatShell: "#0e0f11",
+		trim: "#1a1b1e",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
+};
+
 // Golden State's: navy seats near black all through, black chairs on the
 // floor, the ways out to it blue (its board is the building's own).
 const GOLDEN_STATE: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
@@ -357,7 +371,8 @@ const DENVER: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 };
 
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
-// and boards are, by the team that plays there.
+// and boards are, by the team that plays there (with the building too, for
+// one of a team's that isn't its newest).
 const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	// TD Garden: all-black seats since 2019; the four-sided board over
 	// center court, the building's name on it.
@@ -448,7 +463,8 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"NYK|New York": NEW_YORK,
 	"NYC|New York": NEW_YORK,
 	"LAL|Los Angeles": losAngeles("#c98a1e"),
-	"LAC|Los Angeles": losAngeles("#a5152a"),
+	"LAC|Los Angeles": CLIPPERS,
+	"LAC|Los Angeles|losangeles": losAngeles("#a5152a"),
 	"LA|Los Angeles": losAngeles(),
 	"LAE|Los Angeles": losAngeles(),
 	"GSW|Golden State": GOLDEN_STATE,
@@ -539,7 +555,8 @@ export const arenaSpecFor = (
 		),
 		...(home?.sid === undefined &&
 		(building === undefined || isHomeOf(building, home))
-			? REAL[`${home?.abbrev}|${home?.region}`]
+			? (REAL[`${home?.abbrev}|${home?.region}|${building}`] ??
+				REAL[`${home?.abbrev}|${home?.region}`])
 			: undefined),
 	};
 	// A neutral floor's (see neutralSite.ts): grey seats, black chairs on

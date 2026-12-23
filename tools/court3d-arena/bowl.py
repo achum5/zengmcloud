@@ -1893,7 +1893,8 @@ if not SLS and not RIBBON:
     RIBBONS = [(ZW + 0.4, ZW + 0.4)]
 RIBBONS = (RIBBONS * 2)[:2]
 if DECKS:
-    RIBBONS = DECKS["at"]["ribbons"]
+    # (A building with one ribbon: that one twice, as above.)
+    RIBBONS = (DECKS["at"]["ribbons"] * 2)[:2]
 if UF:
     # (None: the game puts no score on one - see bowlGl.ts scoreCorners.)
     RIBBONS = [(ZW, ZW), (ZW, ZW)]
