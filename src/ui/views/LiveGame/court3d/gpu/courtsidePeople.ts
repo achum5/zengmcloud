@@ -15,7 +15,7 @@ import {
 import { leanNow } from "../detail.ts";
 import { seenPx } from "../resolution.ts";
 import { coarseHere } from "../here.ts";
-import type { Pt3 } from "../geometry.ts";
+import type { Pt, Pt3 } from "../geometry.ts";
 import { KEEP_MS, letGoOf, unusedFor } from "../letGo.ts";
 import { sliced, type Sliced } from "../slices.ts";
 import { TONE_N } from "../toneTable.ts";
@@ -1285,6 +1285,8 @@ export type PeopleNow = {
 	lag: ArrayLike<number>;
 	hands: readonly [boolean, boolean];
 	look: Pt3 | undefined;
+	// (Where a man flat out over the line is.)
+	down?: Pt;
 };
 
 // THEM ALL, as they are now: solid, each as near as he is (see props.ts
@@ -1345,6 +1347,7 @@ export const peopleDraw = (
 		what.look,
 		asked,
 		seen,
+		what.down,
 	);
 	// Who is, as far up as he comes in what he is doing: those sat along the
 	// foot of the picture are mostly under it, up to their necks or over their
