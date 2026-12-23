@@ -24,11 +24,11 @@ type Pace = {
 	walk: number;
 };
 export const PACES: Record<Mood, Pace> = {
-	easy: { up: 700, spread: 4200, walk: 5 },
+	easy: { up: 700, spread: 4200, walk: 4.4 },
 	big: { up: 300, spread: 1600, walk: 6.6 },
 };
 // Off to the locker room (feet a second).
-export const LEAVE_PACE = 4.8;
+export const LEAVE_PACE = 4.2;
 
 // One of them: when he is free next, and from where; how many of theirs he
 // means to see yet, and whom he has.

@@ -7,6 +7,7 @@ import {
 	SAYS,
 	stoodAt,
 	tellFoot,
+	tellHoop,
 	tellLow,
 	tellPath,
 	TOLD,
@@ -16,7 +17,15 @@ import {
 // A man going `f` ahead and `s` to his left (feet a second), his stride's
 // round `u` through (0 to 1, his right foot down as it starts), as his feet
 // would be for it.
-const toldSo = (f: number, s: number, u: number, turn = 0): Float64Array => {
+// (`hoop` the way to the near hoop from the way he faces, radians: none near,
+// left out.)
+const toldSo = (
+	f: number,
+	s: number,
+	u: number,
+	turn = 0,
+	hoop?: number,
+): Float64Array => {
 	const told = new Float64Array(TOLD);
 	PATH_AT.forEach((ms, i) => {
 		tellPath(told, i, f, s, (turn * ms) / 1000, 1);
@@ -52,13 +61,15 @@ const toldSo = (f: number, s: number, u: number, turn = 0): Float64Array => {
 			1,
 		);
 	}
+	const off = hoop === undefined ? 60 : 18;
+	tellHoop(told, off * Math.cos(hoop ?? 0), off * Math.sin(hoop ?? 0), 0);
 	tellLow(told, 0);
 	return told;
 };
 const middling = bearingOwn((k) => (k % 2 === 0 ? 1 : 0));
-const goingSo = (f: number, s: number, u: number, turn = 0): Float32Array => {
+const goingSo = (...how: Parameters<typeof toldSo>): Float32Array => {
 	const out = new Float32Array(SAYS.length);
-	bearing(toldSo(f, s, u, turn), middling, out);
+	bearing(toldSo(...how), middling, out);
 	return out;
 };
 const says = (out: Float32Array, name: (typeof SAYS)[number]) =>
@@ -183,4 +194,22 @@ test("a man's own carriage is as wide as men's on film, and changes as slowly", 
 	expect(wide / men).toBeLessThan(0.05);
 	// (By his own carriage alone, his steps and pace the same.)
 	expect(leans.filter((d) => Math.abs(d) > 12).length / men).toBeLessThan(0.03);
+});
+
+test("a man with his back to the hoop is bent further over than one facing it", () => {
+	const lean = (f: number, s: number, hoop: number) => {
+		let sum = 0;
+		for (let u = 0; u < 1; u += 0.05) {
+			sum += says(goingSo(f, s, u, 0, hoop), "lean") / 20;
+		}
+		return sum;
+	};
+	for (const [f, s] of [
+		[0, 0],
+		[0, 6],
+		[0, -6],
+		[9, 0],
+	] as const) {
+		expect(lean(f, s, Math.PI) - lean(f, s, 0), `${f},${s}`).toBeGreaterThan(2);
+	}
 });

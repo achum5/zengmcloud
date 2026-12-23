@@ -65,6 +65,7 @@ import {
 import {
 	COURT_H,
 	COURT_W,
+	endX,
 	rimX,
 	type Pt,
 	type Pt3,
@@ -227,12 +228,22 @@ import {
 	SAYS,
 	stoodAt,
 	tellFoot,
+	hoopCounts,
+	tellHoop,
 	tellLow,
 	tellPath,
 	TOLD,
 	WHILE,
 } from "./moves/bearing.ts";
 import { acrossOf, heelOver, toesUp } from "./moves/swing.ts";
+import {
+	type Stroll,
+	type StrollFoot,
+	strollHeel,
+	strollRoll,
+	strolls,
+	strollUp,
+} from "./moves/stroll.ts";
 import {
 	type Guard,
 	handOn,
@@ -3561,6 +3572,87 @@ const watchLeft = (tl: CourtTimeline, tr: Track, t: number): number => {
 		1000;
 	return 1 - smooth01((ft - TRIP_FT[0]) / (TRIP_FT[1] - TRIP_FT[0]));
 };
+// STROLLING. The ball dead, a man on his way somewhere at no more than a
+// walk is on nobody and ready for nothing: he walks as people do, up
+// straight - not as a man going as slowly in the middle of a play (see
+// moves/stroll.ts). How much of him, 0 to 1: up out of a play's way of going
+// over STROLL_IN ms of a stoppage, and back down into it by the time he is
+// back in his stance at the end of it - and none of it quicker than a
+// brisk walk (STROLL_PACE, feet a second: into a trot over it).
+const STROLL_IN = 700;
+const STROLL_PACE = [6.6, 8.6] as const;
+// (His pace over WATCH_DT either side, feet a second: read from `from`, most
+// of all in the middle of it - and none of it a step no man takes, a sub put
+// down at the scorers' table off the bench: that leaves it a little at a
+// time, the rest of it as it was.)
+const STROLL_READS = [1, 3, 5, 5, 3, 1] as const;
+const strollPace = (tr: Track, from: number): number => {
+	const ms = (2 * WATCH_DT) / STROLL_READS.length;
+	whereAt(tr, from);
+	let x = wX;
+	let y = wY;
+	let go = 0;
+	let of = 0;
+	for (let i = 0; i < STROLL_READS.length; i++) {
+		whereAt(tr, from + (i + 1) * ms);
+		const v = (Math.hypot(wX - x, wY - y) * 1000) / ms;
+		if (v < TIP_JUMP) {
+			go += v * STROLL_READS[i]!;
+			of += STROLL_READS[i]!;
+		}
+		x = wX;
+		y = wY;
+	}
+	return of > 0 ? go / of : 0;
+};
+const strollWorked = (tl: CourtTimeline, tr: Track, t: number): number => {
+	const s = stoppageAt(tl, t);
+	if (!s) {
+		return 0;
+	}
+	const inTo = (t - s[0] - DEAD_LAG) / STROLL_IN;
+	const outOf = s[2] === FOR_GOOD ? 1 : (s[1] - s[2] - t) / STROLL_IN;
+	const w = smooth01(Math.min(inTo, outOf));
+	if (w <= 0) {
+		return 0;
+	}
+	const v = strollPace(tr, readFrom(tl, t, WATCH_DT));
+	return (
+		w * (1 - smooth01((v - STROLL_PACE[0]) / (STROLL_PACE[1] - STROLL_PACE[0])))
+	);
+};
+// (Worked out once a beat and kept - see beatGrid.ts - and read between two:
+// his steps as they are planned, how he turns, and each frame three times
+// over all ask it. Forgotten with his steps - see forgetSteps.)
+const STROLL_KEEP = 2;
+const strollKept = new WeakMap<Track, BeatGrid>();
+const strollOnBeat = (
+	tl: CourtTimeline,
+	tr: Track,
+	kept: BeatGrid,
+	b: number,
+): number => {
+	let w = kept.get(b);
+	if (Number.isNaN(w)) {
+		w = strollWorked(tl, tr, b * TURN_STEP);
+		kept.set(b, 0, w);
+	}
+	return w;
+};
+const strollAt = (tl: CourtTimeline, tr: Track, t: number): number => {
+	if (!stoppageAt(tl, t)) {
+		return 0;
+	}
+	let kept = strollKept.get(tr);
+	if (!kept) {
+		kept = new BeatGrid(1, STROLL_KEEP);
+		strollKept.set(tr, kept);
+	}
+	const b = Math.floor(t / TURN_STEP);
+	const u = t / TURN_STEP - b;
+	const w = strollOnBeat(tl, tr, kept, b);
+	return u > 0 ? w + (strollOnBeat(tl, tr, kept, b + 1) - w) * u : w;
+};
 const watching = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -3920,6 +4012,33 @@ const calm = (tl: CourtTimeline, tr: Track, k: number): boolean => {
 	}
 	return !passComing(tl, tr.pid, k);
 };
+// The ball dead and nobody hurrying (see strollAt), he comes round as a man
+// out for a walk does: over a couple of steps, at under 200 degrees a second
+// - whatever he has just done. Only for a man he is up to, a hand he is about
+// to shake (STROLL_MEETS ms) or is shaking, is he round to it on a pivot's
+// rate, the hands to meet. (On that out of it too, he shook one and was
+// whipped half round to the next in a third of a second, his feet hopping
+// after him.)
+const STROLL_TURN = 0.36;
+const STROLL_MEETS = 400;
+const STROLLS_KNOWN = 16;
+const STROLLS = 32;
+const strollsRound = (
+	tl: CourtTimeline,
+	tr: Track,
+	k: number,
+	bits: BeatGrid,
+): boolean => {
+	const f = turnBitsAt(bits, k, 0);
+	if ((f & STROLLS_KNOWN) !== 0) {
+		return (f & STROLLS) !== 0;
+	}
+	const next = tr.acts[lastT0(tr.acts, k + STROLL_MEETS)];
+	const meets = next !== undefined && next.t1 > k && !next.flash && !next.quiet;
+	const yes = !meets && strollAt(tl, tr, k) > 0.5;
+	bits.set(k / TURN_STEP, 0, f | STROLLS_KNOWN | (yes ? STROLLS : 0));
+	return yes;
+};
 // The new possession sim's men turn as a body does - stepping round with
 // it, a foot at a time (see possession/footsteps.ts) - no quicker than
 // BODY_TURN of a pivot's rate: not whipped half round in a third of a
@@ -3979,6 +4098,7 @@ const BEATS_KEPT = 6;
 // (His steps and what they were worked out from: of use only while his own
 // are - see startsIn. Which way he is turned is asked of him by others too.)
 const forgetSteps = (tr: Track) => {
+	strollKept.delete(tr);
 	easedYaws.delete(tr);
 	sideKept.delete(tr);
 	endSteps.delete(tr);
@@ -4216,15 +4336,17 @@ const yawFrom = (
 				yaw,
 				sense,
 				target,
-				target !== want || rushed(tl, tr, k, yaw, target, bits)
-					? TURN_MAX * RUSH_TURN
-					: turnBitOn(bits, k, CALM_BIT, tl, tr)
-						? TURN_MAX * CALM_TURN
-						: turnBitOn(bits, k, SLIDE_BIT, tl, tr)
-							? TURN_MAX * SLIDE_TURN
-							: turnBitOn(bits, k, BODY_BIT, tl, tr)
-								? TURN_MAX * BODY_TURN
-								: TURN_MAX,
+				strollsRound(tl, tr, k, bits)
+					? TURN_MAX * STROLL_TURN
+					: target !== want || rushed(tl, tr, k, yaw, target, bits)
+						? TURN_MAX * RUSH_TURN
+						: turnBitOn(bits, k, CALM_BIT, tl, tr)
+							? TURN_MAX * CALM_TURN
+							: turnBitOn(bits, k, SLIDE_BIT, tl, tr)
+								? TURN_MAX * SLIDE_TURN
+								: turnBitOn(bits, k, BODY_BIT, tl, tr)
+									? TURN_MAX * BODY_TURN
+									: TURN_MAX,
 			);
 			yaw = stepYaw;
 			sense = stepSense;
@@ -9621,7 +9743,16 @@ export type FootHere = {
 // (Where a foot swinging through comes down or came up: when (ms), and how
 // much lower his hips ride then than now - a typical man's feet, see
 // hipsThen.)
-type Swung = { x: number; y: number; w: number; t: number; drop?: number };
+// (And coming down on his heel, its toes up over it so far, under 0 - as
+// `roll` there.)
+type Swung = {
+	x: number;
+	y: number;
+	w: number;
+	t: number;
+	drop?: number;
+	roll?: number;
+};
 // (A stretch's edges: what his legs are doing on the other side - up in a
 // jump, so they go over to it once he is off the floor, and come down out
 // of it onto his steps; or in a move of their own on the floor (sat down,
@@ -9753,7 +9884,9 @@ const landKneeAt = (st: PlayerState): number => {
 		k += landKneeOf(m.anim) * share;
 		w += share;
 	}
-	return w > 0 ? k / w : landKneeOf(st.anim);
+	const own = w > 0 ? k / w : landKneeOf(st.anim);
+	const g = st.goes;
+	return g ? own + (landKneeOf("walk") - own) * g.easy * g.w : own;
 };
 const ridingOf = (
 	st: PlayerState,
@@ -9784,7 +9917,8 @@ const ridingOf = (
 // his steps, the rest of him is what theirs was - not a picture of a walk, a
 // jog, a slide. `w`: how much of him is, easing out of something else he was
 // at, or into it.
-export type Bears = { q: Pose; hips: number; w: number };
+// (`easy`: and how much of that is a stroll - see strollAt.)
+export type Bears = { q: Pose; hips: number; w: number; easy: number };
 const BEARS = new Set<AnimName>([
 	"walk",
 	"jog",
@@ -9798,24 +9932,31 @@ const BEARS = new Set<AnimName>([
 	"shuffle",
 	"dribble",
 	"dribbleWalk",
+	"ready",
+	"help",
+	"guard",
 ]);
+// (Of those, his hands up on his man: his arms that move's, as with a ball.)
+const BEARS_HANDS = new Set<AnimName>(["guard"]);
 // (Of those, down in his stance as he goes, LOW_DOWN below the middle of
 // men going as fast - in .3 of a foot, as all he is told of how low he is; his own way of it, LOW_OWN of how low that has him; and up
 // and down a little as he goes, LOW_WHILE. Film: men sliding .26 below it on
 // the middle, one in ten 1.2 below; backpedalling, right on it; a man's own
 // ups and downs over a stretch .25 to .35.)
-const BEARS_LOW = new Set<AnimName>(["slide", "shuffle"]);
+const BEARS_LOW = new Set<AnimName>(["slide", "shuffle", "guard"]);
 const LOW_DOWN = 0.6;
 const LOW_OWN = 0.45;
 const LOW_WHILE = 0.6;
 // (His arms his own to swing: no ball in them, or on its way in or out.)
 const armsFree = (x: {
+	anim: AnimName;
 	dribble?: number;
 	holding?: boolean;
 	held?: unknown;
 	grip?: number;
 	catching?: number;
 }): boolean =>
+	!BEARS_HANDS.has(x.anim) &&
 	x.dribble === undefined &&
 	!x.holding &&
 	!x.held &&
@@ -9898,6 +10039,11 @@ const ownBearing = (pid: number, t: number): OwnBearing => {
 };
 const BEAR_TOLD = new Float64Array(TOLD);
 const BEAR_SAYS = new Float32Array(SAYS.length);
+const STROLL_FEET: [StrollFoot, StrollFoot] = [
+	{ ahead: 0, since: 0, until: 0, yaw: 0 },
+	{ ahead: 0, since: 0, until: 0, yaw: 0 },
+];
+const STROLL = {} as Stroll;
 // (Film's men's ankles, a man with legs LEG long - see bearing.ts.)
 const FILM_ANKLE = 0.3;
 // A point on the floor from where he was at `at`, forward and to his left of
@@ -10084,16 +10230,39 @@ const bearsAt = (
 			wrapAngle(yaw - BEAR_STEP[2]!),
 			size,
 		);
+		const step = mine[Math.max(0, lastT0(mine, t))]!;
+		const next = STROLL_FEET[foot];
+		next.ahead =
+			offHim(BEAR_STEP[0]! - hereX, BEAR_STEP[1]! - hereY, c, s)[0] / size;
+		next.since = t < step.t0 ? 9000 : t - step.t0;
+		next.until = Number.isFinite(step.t1) ? step.t1 - t : 9000;
+		next.yaw = wrapAngle(yaw - BEAR_STEP[2]!);
 	}
-	const his = ownBearing(tr.pid, t);
-	tellLow(
-		told,
-		his.low[2] -
-			LOW_DOWN * (w > 0 ? low / w : 0) -
-			LOW_OWN * (st.style ?? RUN_STYLE_MID).low,
-	);
 	const says = BEAR_SAYS;
-	bearing(told, his.now, says);
+	const easy = strollAt(tl, tr, t);
+	if (easy < 1) {
+		tellHoop(
+			told,
+			endX(hereX < COURT_W / 2 ? 0 : 1) - hereX,
+			COURT_H / 2 - hereY,
+			yaw,
+		);
+		const his = ownBearing(tr.pid, t);
+		tellLow(
+			told,
+			his.low[2] -
+				LOW_DOWN * (w > 0 ? low / w : 0) -
+				LOW_OWN * (st.style ?? RUN_STYLE_MID).low,
+		);
+		bearing(told, his.now, says);
+	}
+	if (easy > 0) {
+		strolls(STROLL_FEET, FILM_ANKLE, (i) => styleUnit(tr.pid, 150 + i), STROLL);
+		for (let i = 0; i < SAYS.length; i++) {
+			const q = STROLL[SAYS[i]!];
+			says[i] = easy < 1 ? says[i]! + (q - says[i]!) * easy : q;
+		}
+	}
 	const q = pose({ plant: 0 });
 	for (let i = 0; i < SAYS.length - 1; i++) {
 		q[SAYS[i] as keyof Pose] = says[i]!;
@@ -10105,6 +10274,7 @@ const bearsAt = (
 			((says[SAYS.length - 1]! - FILM_ANKLE) * (TYPICAL.thigh + TYPICAL.shin)) /
 				LEG,
 		w,
+		easy,
 	};
 };
 // (How high his hips ride: as men's do going so, as much as he goes as they
@@ -10191,6 +10361,22 @@ const feetAct = (tr: Track | undefined, t: number): Act | undefined => {
 // does any jump while he is up in it.)
 const FLOOR_ACTS = new Set<AnimName>([
 	...STANDING,
+	// (Stood about - walked up to a man to talk, say - or with a hand up to
+	// his head or to the crowd: left out, his last step was cut short and his
+	// legs and arms thrown over to the picture of it in a frame.)
+	"easy",
+	"wipe",
+	"headHands",
+	"headHip",
+	"headDown",
+	"goggles",
+	"shush",
+	"iceVeins",
+	"nightNight",
+	"threeUp",
+	"beckon",
+	"clapCall",
+	"timeoutT",
 	"screen",
 	"triple",
 	"hold",
@@ -10422,6 +10608,24 @@ const stoodWide = (pid: number, t: number): number => {
 	);
 	return Math.min(WIDE_MOST, Math.max(1 / WIDE_MOST, w));
 };
+// How much he has the hoop he is nearer at his back or his side (see
+// possession/footsteps.ts GUARD_SPREAD): all of it square to it or further
+// round, none facing it, or a long way off - or the ball dead, guarding
+// nothing (see strollAt).
+const guardsHoop = (tl: CourtTimeline, tr: Track, t: number): number => {
+	const live = 1 - strollAt(tl, tr, t);
+	whereAt(tr, t);
+	const x = endX(wX < COURT_W / 2 ? 0 : 1) - wX;
+	const y = COURT_H / 2 - wY;
+	const off = Math.hypot(x, y);
+	const near = hoopCounts(off) * live;
+	if (near <= 0 || off <= 0) {
+		return 0;
+	}
+	const yaw = yawAt(tl, tr, t);
+	const at = (x * Math.cos(yaw) + y * Math.sin(yaw)) / off;
+	return near * Math.min(1, 1 - at);
+};
 // On a handler's wide base (see possession/footsteps.ts BASE_SPREAD): the
 // man dribbling it, as much as he is working the man in front of him (see
 // frontAt). His bounce goes down that much further out, past his feet (see
@@ -10633,6 +10837,8 @@ const stepsIn = (
 			stance: (at) => STANCE_FEET.has(moveAt(at)?.anim ?? "ready"),
 			base: (at) => handlerBase(tl, tr, at),
 			wide: (at) => stoodWide(tr.pid, at),
+			guards: (at) => guardsHoop(tl, tr, at),
+			stroll: (at) => strollAt(tl, tr, at),
 			// (Set with the ball in his hands: his pivot foot.)
 			held: pivotHolds(tl, tr.pid, from, to),
 			cadence: (mode, v) =>
@@ -10901,6 +11107,23 @@ const swungAs = (
 	SWUNG.across = d < 0.05 ? 1 : acrossOf(wrapAngle(Math.atan2(dy, dx) - yaw));
 	return SWUNG;
 };
+// (And how fast that is for a man strolling - none of it across or back.)
+const strolled = (
+	s: FootStep,
+	n: FootStep,
+	tr: Track,
+	turn: ((t: number) => number) | undefined,
+): number => {
+	const { x, y } = hipsInto(tr, s.t1, hipC0);
+	const to = hipsInto(tr, n.t0, hipC1);
+	const { pace, across } = swungAs(
+		to.x - x,
+		to.y - y,
+		Math.max(1, n.t0 - s.t1),
+		turn ? turn(n.t0) : n.yaw,
+	);
+	return pace * (1 - across);
+};
 // (No higher off the floor than this for every second it is up: a foot only
 // so quick up off it and back down.)
 const SWING_RISE = 4;
@@ -10992,6 +11215,8 @@ const footOn = (
 	other?: FootStep[],
 	foot?: 0 | 1,
 	turn?: (t: number) => number,
+	// (How much of a stroll he is on - see strollAt.)
+	easy = 0,
 ): FootHere | undefined => {
 	const i = lastT0(mine, t);
 	const s = mine[Math.max(0, i)];
@@ -11002,6 +11227,7 @@ const footOn = (
 		const left = s.t1 - t;
 		const over = Math.min(ROLL_MS, (s.t1 - s.t0) * ROLL_SHARE);
 		let roll = i < 0 || !Number.isFinite(s.t1) ? 0 : clamp01(1 - left / over);
+		let heeled = 0;
 		if (roll > 0) {
 			const n = mine[i + 1];
 			let heel = 1;
@@ -11017,6 +11243,19 @@ const footOn = (
 				heel = heelOver(pace, across, 0) / POINT;
 			}
 			roll *= rolledBy(s.t1 - s.t0, heel);
+		}
+		if (easy > 0 && i >= 0) {
+			// (Strolling: down onto his heel, and up off his toes.)
+			const b = mine[i - 1];
+			const n = mine[i + 1];
+			// (How fast into the step and out of it, only while it tells.)
+			const came = b && t - s.t0 < LOAD_MS ? strolled(b, s, tr, turn) : 0;
+			const goes = n && left < LOAD_MS ? strolled(s, n, tr, turn) : 0;
+			heeled = (strollHeel(came, 1) / POINT) * easy;
+			const as =
+				strollRoll(t - s.t0, Number.isFinite(s.t1) ? left : 9000, came, goes) /
+				POINT;
+			roll += (as - roll) * easy;
 		}
 		// (Just down: where it came down from under him as he was then - as a
 		// foot coming down has it, see `land` below - his hips still let
@@ -11036,7 +11275,13 @@ const footOn = (
 				o.y = o.x * sa + o.y * ca;
 				o.x = x;
 			}
-			landed = { x: c.x + o.x, y: c.y + o.y, w: 1, t: s.t0 };
+			landed = {
+				x: c.x + o.x,
+				y: c.y + o.y,
+				w: 1,
+				t: s.t0,
+				...(heeled < 0 ? { roll: heeled } : {}),
+			};
 		}
 		// (How far through its time down - only between two steps: down
 		// for good, it is through none of it.)
@@ -11129,17 +11374,26 @@ const footOn = (
 	const heel = heelOver(pace, across, u) / POINT;
 	const heel0 = heelOver(pace, across, 0) / POINT;
 	const short = heel0 - rolledBy(s.t1 - s.t0, heel0);
+	const roll = Math.max(0, heel - short * (1 - smooth01(u / ROLL_MADE_UP)));
+	const lift = Math.min((SWING_RISE * T) / 1000, toesUp(pace, across, u));
+	const by = easy > 0 ? easy * (1 - across) : 0;
 	return {
 		x: at("x"),
 		y: at("y"),
-		lift: Math.min((SWING_RISE * T) / 1000, toesUp(pace, across, u)),
+		lift: lift + (strollUp(pace, u) - lift) * by,
 		yaw,
-		roll: Math.max(0, heel - short * (1 - smooth01(u / ROLL_MADE_UP))),
+		roll: roll + (strollHeel(pace, u) / POINT - roll) * by,
 		w: 1,
 		down: false,
 		swing: u,
 		swingMs: T,
-		land: { x: c.x + n.x - c1.x, y: c.y + n.y - c1.y, w: 1, t: n.t0 },
+		land: {
+			x: c.x + n.x - c1.x,
+			y: c.y + n.y - c1.y,
+			w: 1,
+			t: n.t0,
+			...(by > 0 ? { roll: (strollHeel(pace, 1) / POINT) * by } : {}),
+		},
 		lifted: { x: c.x + s.x - c0.x, y: c.y + s.y - c0.y, w: 1, t: s.t1 },
 		stride,
 	};
@@ -11160,8 +11414,9 @@ const feetUp = (
 	const span = plan.spans[k]!;
 	const at = roll > 0 ? span.t1 : span.t0;
 	const [R, L] = stepsIn(tl, tr, plan, k, at);
-	const r = footOn(R, at, tr);
-	const l = footOn(L, at, tr);
+	const easy = strollAt(tl, tr, at);
+	const r = footOn(R, at, tr, undefined, undefined, undefined, easy);
+	const l = footOn(L, at, tr, undefined, undefined, undefined, easy);
 	if (!r || !l || w <= 0) {
 		return undefined;
 	}
@@ -11299,8 +11554,9 @@ const feetAt = (
 	}
 	const [R, L] = stepsIn(tl, tr, plan, k, t);
 	const turn = (at: number) => yawAt(tl, tr, at);
-	const r = footOn(R, t, tr, L, 0, turn);
-	const l = footOn(L, t, tr, R, 1, turn);
+	const easy = strollAt(tl, tr, t);
+	const r = footOn(R, t, tr, L, 0, turn, easy);
+	const l = footOn(L, t, tr, R, 1, turn, easy);
 	if (!r || !l) {
 		return undefined;
 	}
@@ -15475,9 +15731,15 @@ const slipped = (
 const bodySpot = (
 	st: PlayerState,
 	p: Swung,
-): { f: number; s: number; w: number; drop?: number } => {
+): { f: number; s: number; w: number; drop?: number; roll?: number } => {
 	const d = toBody(st, { x: p.x, y: p.y, z: 0 });
-	return { f: d.f, s: d.s, w: p.w, ...(p.drop ? { drop: p.drop } : {}) };
+	return {
+		f: d.f,
+		s: d.s,
+		w: p.w,
+		...(p.drop ? { drop: p.drop } : {}),
+		...(p.roll ? { roll: p.roll } : {}),
+	};
 };
 
 // His shoulders' turn for his head turned `look` degrees (see LOOK_TWIST),

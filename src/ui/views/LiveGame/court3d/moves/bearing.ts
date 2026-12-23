@@ -57,7 +57,7 @@ const PACE = 12;
 const REACH = 1.5;
 const FOOT = 9;
 const FEET_FROM = PATH_AT.length * 2 + PATH_AT.length - 1;
-export const TOLD = FEET_FROM + FOOT * 2 + 1;
+export const TOLD = FEET_FROM + FOOT * 2 + 2;
 // His own way of it: this many numbers a man (see ownBearing).
 export const OWN = 6;
 
@@ -115,6 +115,32 @@ export const tellPath = (
 		told[PATH_AT.length * 2 + (i < 2 ? i : i - 1)] = turned;
 	}
 };
+// Which way he faces against the hoop he is nearer, `x` and `y` on from him
+// (feet): 1 straight at it, -1 with his back to it, as a man guarding it is -
+// men bend ten degrees further over so, at any pace. Less of it the further
+// off it is, none from HOOP_FAR.
+const HOOP_FAR = 40;
+const HOOP_CLOSE = 30;
+// (How much a hoop that far off (feet) counts for: 1 near it, 0 far away.)
+export const hoopCounts = (off: number): number => {
+	const u = Math.max(
+		0,
+		Math.min(1, (HOOP_FAR - off) / (HOOP_FAR - HOOP_CLOSE)),
+	);
+	return u * u * (3 - 2 * u);
+};
+export const tellHoop = (
+	told: Float64Array,
+	x: number,
+	y: number,
+	yaw: number,
+) => {
+	const off = Math.hypot(x, y);
+	told[TOLD - 2] =
+		off > 0
+			? ((x * Math.cos(yaw) + y * Math.sin(yaw)) / off) * hoopCounts(off)
+			: 0;
+};
 // How low he is for the pace he goes at (0 as men mostly are, less the
 // further down in his legs).
 export const tellLow = (told: Float64Array, low: number) => {
@@ -128,6 +154,12 @@ type Net = {
 	fs: Float32Array;
 	mu: Float32Array;
 	sd: Float32Array;
+	// How far each of them goes on film (see within): one man in 200, one in
+	// 50, and the same the other way.
+	least: Float32Array;
+	low: Float32Array;
+	high: Float32Array;
+	most: Float32Array;
 	zm: Float32Array;
 	zc: Float32Array;
 	zq: Float32Array;
@@ -158,6 +190,10 @@ const netNow = (): Net => {
 	const fs = take(TOLD);
 	const mu = take(n);
 	const sd = take(n);
+	const least = take(n);
+	const low = take(n);
+	const high = take(n);
+	const most = take(n);
 	const zm = take(OWN);
 	const zc = take(OWN * OWN);
 	const zq = take(OWN * OWN);
@@ -172,6 +208,10 @@ const netNow = (): Net => {
 		fs,
 		mu,
 		sd,
+		least,
+		low,
+		high,
+		most,
 		zm,
 		zc,
 		zq,
@@ -225,13 +265,21 @@ export const WHILE = 2500;
 export const bearingAWhile = (unit: (k: number) => number): Float32Array =>
 	spreadSo(netNow().zq, unit);
 
+// NO FURTHER THAN MEN GO. Told of a man going as none on film did - stood
+// still to a sprint and still again inside a second - a net says what no body
+// does: a chest 50 degrees over, then 30 back past straight. Past where one
+// man in 50 is, he goes on to where one in 200 is only as he is told to go
+// for ever.
+const within = (v: number, from: number, to: number): number =>
+	to + (from - to) * Math.exp((v - from) / (from - to));
+
 // How he is, told so: SAYS' numbers into `out`.
 export const bearing = (
 	told: Float64Array,
 	own: Float32Array,
 	out: Float32Array,
 ) => {
-	const { fm, fs, mu, sd, layers, x } = netNow();
+	const { fm, fs, mu, sd, least, low, high, most, layers, x } = netNow();
 	const x0 = x[0]!;
 	for (let i = 0; i < TOLD; i++) {
 		x0[i] = (told[i]! - fm[i]!) * fs[i]!;
@@ -252,6 +300,12 @@ export const bearing = (
 	}
 	const y = x[layers.length]!;
 	for (let i = 0; i < SAYS.length; i++) {
-		out[i] = mu[i]! + y[i]! * sd[i]!;
+		const v = mu[i]! + y[i]! * sd[i]!;
+		out[i] =
+			v < low[i]!
+				? within(v, low[i]!, least[i]!)
+				: v > high[i]!
+					? within(v, high[i]!, most[i]!)
+					: v;
 	}
 };

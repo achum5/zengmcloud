@@ -53,7 +53,8 @@
 #     the near one, 0 both), stairs: (-1, 1) which sides have steps up beside
 #     it; h0, h1: how far its walls
 #     stand over the rows beside it, at its mouth and at its back; foot: its
-#     floor, where that is lower than the deck's first row.
+#     floor, where that is lower than the deck's first row; exit: False, no
+#     lit exit sign over it (its own board is there).
 #   pens: a row for wheelchairs between two ways: from, to (st), rows, wall.
 #   strips: a section laid along a span: mat, pts [(D, z), ...]; period: a
 #     ribbon board.
@@ -681,7 +682,8 @@ def build(k, spec):
         rail(us, D[r1] + 0.3, Z[r1], 3.0)
         (_, _), (nx, ny), _ = k["base"](u)
         x, y, _ = P(u, d1 - 0.12, 0)
-        exits.append((x, y, zc + 0.75, -nx, -ny))
+        if w.get("exit", True):
+            exits.append((x, y, zc + 0.75, -nx, -ny))
         mid = (d0 + d1) / 2
         portal_lamps.append((P(u, (d1 + d2) / 2, zc - 0.3), P(u, (d1 + d2) / 2, zf), (4.0, 6.0), "down"))
         portal_lamps.append((P(u, d2 - 1.5, zc - 0.8), P(u, d2, zf + 2.0), (4.0, 1.0), "wall"))
@@ -721,7 +723,8 @@ def build(k, spec):
         fc("black", (-hw, D1, ztop), (hw, D1, ztop), (hw, D1 + 0.4, ztop), (-hw, D1 + 0.4, ztop))
         for zz in (1.5, 3.0):
             pipe("steel", pt(-hw, D1 + 0.3, Z[r1] + zz), pt(hw, D1 + 0.3, Z[r1] + zz), 0.07, 4)
-        exits.append((*pt(0, D1 - 0.12, zc + 0.75), -nx, -ny))
+        if w.get("exit", True):
+            exits.append((*pt(0, D1 - 0.12, zc + 0.75), -nx, -ny))
         portal_lamps.append((pt(0, (D1 + D2) / 2, zc - 0.3), pt(0, (D1 + D2) / 2, zf), (4.0, 6.0), "down"))
         portal_lamps.append((pt(0, D2 - 1.5, zc - 0.8), pt(0, D2, zf + 2.0), (4.0, 1.0), "wall"))
         portal_lamps.append((pt(0, D1 - 0.5, zc + 0.6), pt(0, Dm, zf), (5.0, 1.0), "out"))
