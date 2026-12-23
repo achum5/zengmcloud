@@ -15,22 +15,28 @@
 // crowd's own top end just under it: made again from the crowd's top end
 // as it goes (its level, put on noise above it), not held.
 
-// The bands measured (Hz): the low under the middle, the middle, the top.
+// The bands measured (Hz): the low under the middle, the middle, the high
+// end, and the very top.
 export const LOW_BAND: [number, number] = [90, 280];
 export const MID_BAND: [number, number] = [450, 2200];
-export const HIGH_BAND: [number, number] = [2800, 8000];
+export const HIGH_BAND: [number, number] = [2800, 5600];
+export const TOP_BAND: [number, number] = [5600, 10_500];
 // How the building's microphones have the crowd: so many dB under the
-// middle down low, and up top (a broadcast's crowd, from arena footage).
-export const LOW_WANT = -15;
+// middle down low, and up top (a broadcast's crowd: its own channels, the
+// announcers in none of them).
+export const LOW_WANT = -10;
 export const HIGH_WANT = -8.5;
+export const TOP_WANT = -12;
 // Never more lift or cut than these (dB): the low end less (lifted far, a
 // phone's little speaker only rattles).
-const LOW_LIFT_MOST = 6;
+const LOW_LIFT_MOST = 8;
 const HIGH_LIFT_MOST = 9;
+const TOP_LIFT_MOST = 10;
 const CUT_MOST = 6;
 // Where the low end's and the top's lift turn in (Hz).
 export const LOW_TURN = 220;
 export const HIGH_TURN = 3000;
+export const TOP_TURN = 5000;
 
 // (Measured off this many stretches of a recording, of this many samples.)
 const FRAMES = 12;
@@ -74,12 +80,13 @@ const fft = (re: Float64Array, im: Float64Array) => {
 	}
 };
 
-export type Bands = { low: number; mid: number; high: number };
+export type Bands = { low: number; mid: number; high: number; top: number };
+export type Tone = { low: number; high: number; top: number; gain: number };
 
 // How much of a recording's sound (power) is in each band, read off a few
 // stretches of it.
 export const bandsOf = (x: Float32Array, rate: number): Bands => {
-	const out = { low: 0, mid: 0, high: 0 };
+	const out = { low: 0, mid: 0, high: 0, top: 0 };
 	if (x.length < N) {
 		return out;
 	}
@@ -103,6 +110,8 @@ export const bandsOf = (x: Float32Array, rate: number): Bands => {
 				out.mid += p;
 			} else if (f0 >= HIGH_BAND[0] && f0 < HIGH_BAND[1]) {
 				out.high += p;
+			} else if (f0 >= TOP_BAND[0] && f0 < TOP_BAND[1]) {
+				out.top += p;
 			}
 		}
 	}
@@ -123,11 +132,12 @@ const bandsKept = (buf: AudioBuffer): Bands => {
 // recordings of it, all of them together.
 export const crowdToneOf = (
 	bufs: readonly (AudioBuffer | undefined)[],
-): { low: number; high: number; gain: number } => {
+): Tone => {
 	// (Each recording's own ends against its own middle, in dB - each as
 	// much as the next, however loud or odd one of them is.)
 	let low = 0;
 	let high = 0;
+	let top = 0;
 	let n = 0;
 	const db = (a: number, m: number) => 10 * Math.log10(Math.max(1e-12, a) / m);
 	for (const b of bufs) {
@@ -140,22 +150,26 @@ export const crowdToneOf = (
 		}
 		low += db(x.low, x.mid);
 		high += db(x.high, x.mid);
+		top += db(x.top, x.mid);
 		n++;
 	}
 	if (n === 0) {
-		return { low: 0, high: 0, gain: 1 };
+		return { low: 0, high: 0, top: 0, gain: 1 };
 	}
 	const fit = (have: number, want: number, most: number) =>
 		Math.min(most, Math.max(-CUT_MOST, want - have));
 	const lo = fit(low / n, LOW_WANT, LOW_LIFT_MOST);
 	const hi = fit(high / n, HIGH_WANT, HIGH_LIFT_MOST);
+	// (Over what the high end's lift does for it already.)
+	const tp = fit(top / n + hi, TOP_WANT, TOP_LIFT_MOST);
 	// (As loud all told as before: the crowd's level is set by its
 	// recordings' own loudness - see engine.ts bedMix.)
 	const P = (d: number) => 10 ** (d / 10);
 	const gain = Math.sqrt(
-		(1 + P(low / n) + P(high / n)) / (1 + P(low / n + lo) + P(high / n + hi)),
+		(1 + P(low / n) + P(high / n) + P(top / n)) /
+			(1 + P(low / n + lo) + P(high / n + hi) + P(top / n + hi + tp)),
 	);
-	return { low: lo, high: hi, gain };
+	return { low: lo, high: hi, top: tp, gain };
 };
 
 // THE AIR: the crowd's top end just under where its recordings stop (Hz),
@@ -176,7 +190,7 @@ export type CrowdTone = { into: AudioNode; out: AudioNode; nodes: AudioNode[] };
 // `out`; `set` it once its recordings are in.
 export const crowdTone = (
 	ctx: BaseAudioContext,
-): CrowdTone & { set: (low: number, high: number, gain: number) => void } => {
+): CrowdTone & { set: (tone: Tone) => void } => {
 	const nodes: AudioNode[] = [];
 	const into = ctx.createGain();
 	const out = ctx.createGain();
@@ -193,10 +207,15 @@ export const crowdTone = (
 	high.type = "highshelf";
 	high.frequency.value = HIGH_TURN;
 	high.gain.value = 0;
+	const top = ctx.createBiquadFilter();
+	top.type = "highshelf";
+	top.frequency.value = TOP_TURN;
+	top.gain.value = 0;
 	into.connect(low);
 	low.connect(high);
-	high.connect(out);
-	nodes.push(low, high);
+	high.connect(top);
+	top.connect(out);
+	nodes.push(low, high, top);
 	// (Only where the device's sound goes above where the recordings stop.)
 	if (
 		ctx.sampleRate > 2 * AIR_TURN * 1.1 &&
@@ -251,7 +270,7 @@ export const crowdTone = (
 		// its band: as loud a hertz).
 		const wide = ctx.createGain();
 		wide.gain.value = Math.sqrt(sr / 2 / (AIR_FROM[1] - AIR_FROM[0]));
-		high.connect(band);
+		top.connect(band);
 		band.connect(rect);
 		rect.connect(follow);
 		follow.connect(scale);
@@ -268,10 +287,11 @@ export const crowdTone = (
 		into,
 		out,
 		nodes,
-		set: (lo: number, hi: number, gain: number) => {
-			low.gain.value = lo;
-			high.gain.value = hi;
-			out.gain.value = gain;
+		set: (tone: Tone) => {
+			low.gain.value = tone.low;
+			high.gain.value = tone.high;
+			top.gain.value = tone.top;
+			out.gain.value = tone.gain;
 		},
 	};
 };

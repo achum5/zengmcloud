@@ -593,14 +593,23 @@ export const glassWay = (
 	us: GlassDraws,
 	R: number,
 	A: number,
+	// (How much of the way there most went he goes: ./legs.ts.)
+	goes = 1,
 ): ((t: number) => { x: number; y: number }) => {
 	const d0 = Math.hypot(P.x - H.x, P.y - H.y);
 	const { ts } = glassMoments(R, A, flightOf(row));
 	return smoothWay(
 		ts,
-		ts.map((t, j) =>
-			j === 0 ? P : glassSpot(P, H, glassAt(row, d0, us, R, A, t)),
-		),
+		ts.map((t, j) => {
+			if (j === 0) {
+				return P;
+			}
+			const S = glassSpot(P, H, glassAt(row, d0, us, R, A, t));
+			return {
+				x: P.x + goes * (S.x - P.x),
+				y: P.y + goes * (S.y - P.y),
+			};
+		}),
 		V,
 	);
 };

@@ -301,6 +301,7 @@ import {
 	weightOver,
 } from "./moves/poise.ts";
 import {
+	backStopping,
 	driveBend,
 	driveSwing,
 	drives,
@@ -309,6 +310,7 @@ import {
 	leanStopping,
 	lowGoing,
 	lowSetting,
+	outStopping,
 	WEIGHT_FROM,
 	WEIGHT_TILL,
 	WEIGHTS,
@@ -3998,7 +4000,73 @@ const ownShotUp = (tl: CourtTimeline, pid: number, t: number): boolean => {
 	}
 	return false;
 };
+// PULLING UP, HE STOPS FIRST, AND COMES ROUND TO THE BALL AFTER. A man at a run
+// with the ball behind him or off to a side doesn't spin round to it while he
+// brakes: his hips open as far as side on over his last steps and stay there
+// till he has stopped, and come the rest of the way after (NBA men on film 60
+// degrees off their way as they come down through 6 feet a second, 73 with it
+// done 200 ms on, 88 at 600 - ours 76 and 96 and 140, spun right round on the
+// brake). So up to STOP_OPEN off the way he came at the pace he has now, each
+// man a little more or less of it; past that, less the more he has lost, off
+// STOP_WAS (ms) either side of then - all he can hold back by STOP_BY of it,
+// ft/s.
+const STOP_WAS = 480;
+const STOP_OPEN: [number, number][] = [
+	[0, 90 * DEG],
+	[3, 75 * DEG],
+	[6, 60 * DEG],
+	[9, 45 * DEG],
+];
+const STOP_OWN = 10 * DEG;
+const STOP_BY = 4;
 const watching = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	here: Spot,
+	mv: Track["moves"][number] | undefined,
+	heading: number,
+	fallback: number,
+	yawNow: number | undefined,
+): number => {
+	const to = watchingOn(tl, tr, t, here, mv, heading, fallback, yawNow);
+	const from = readFrom(tl, t, WATCH_DT) + WATCH_DT;
+	whereAt(tr, from);
+	const ax = wX;
+	const ay = wY;
+	whereAt(tr, from - 2 * STOP_WAS);
+	const bx = wX;
+	const by = wY;
+	const was = Math.hypot(ax - bx, ay - by) / ((2 * STOP_WAS) / 1000);
+	if (was >= TIP_JUMP) {
+		return to;
+	}
+	const now = watchPace(tl, tr, t);
+	// (How much of him is still in the stop.)
+	const w = smooth01((was - now) / STOP_BY);
+	if (w <= 0) {
+		return to;
+	}
+	const way = Math.atan2(ay - by, ax - bx);
+	const d = wrapAngle(to - way);
+	const a = Math.abs(d);
+	const open = alongPts(STOP_OPEN, now) + STOP_OWN * bellOf(tr.pid, 146);
+	if (a <= open) {
+		return to;
+	}
+	// (What he would face right behind him: round to it the way he is turned
+	// already.)
+	let side = Math.sign(d);
+	if (a > Math.PI * 0.85) {
+		sideDecides(way, side);
+		if (yawNow !== undefined) {
+			side = Math.sign(wrapAngle(yawNow - way)) || side;
+		}
+	}
+	const all = side === Math.sign(d) ? a : TAU - a;
+	return way + side * (open + (all - open) * (1 - w));
+};
+const watchingOn = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
@@ -5860,13 +5928,15 @@ const hisStoppageAt = (
 	}
 	let his = men.get(pid);
 	if (!his) {
-		his = all.map(([t0, t1, lead]): Stoppage => [
-			t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
-			t1,
-			lead === FOR_GOOD
-				? FOR_GOOD
-				: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
-		]);
+		his = all.map(
+			([t0, t1, lead]): Stoppage => [
+				t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
+				t1,
+				lead === FOR_GOOD
+					? FOR_GOOD
+					: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
+			],
+		);
 		men.set(pid, his);
 	}
 	return inStoppage(his, t);
@@ -12059,6 +12129,15 @@ export const goingAs = (
 			says[shF] = says[shF]! - sh;
 			says[elN] = says[elN]! + el + up;
 			says[elF] = says[elF]! - el + up;
+		}
+		const back = backStopping(WEIGHS[7]!, WEIGHS[6]!);
+		if (back > 0) {
+			const { shN, shF, abN, abF } = SAYS_AT;
+			const out = outStopping(WEIGHS[7]!, WEIGHS[6]!);
+			says[shN] = says[shN]! - back;
+			says[shF] = says[shF]! - back;
+			says[abN] = says[abN]! + out;
+			says[abF] = says[abF]! + out;
 		}
 		if (on > 0) {
 			onTheBall(says, on);

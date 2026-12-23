@@ -14,7 +14,7 @@ import type { MusicLevels } from "./music.ts";
 export const MIX: Partial<Record<Slot, number>> = {
 	dribble: 0.25,
 	floor: 0.25,
-	squeak: 0.3,
+	squeak: 0.18,
 	catch: 0.18,
 	step: 0.2,
 	land: 0.3,
@@ -26,16 +26,16 @@ export const MIX: Partial<Record<Slot, number>> = {
 	glass: 0.5,
 	dunk: 0.8,
 	block: 0.55,
-	whistle: 0.5,
-	whistleLong: 0.55,
-	horn: 0.16,
-	hornShort: 0.18,
-	buzzer: 0.21,
+	whistle: 0.36,
+	whistleLong: 0.4,
+	horn: 0.11,
+	hornShort: 0.12,
+	buzzer: 0.14,
 	court: 0.26,
-	shout: 0.85,
-	call: 0.85,
-	yell: 0.85,
-	bench: 0.75,
+	shout: 0.52,
+	call: 0.52,
+	yell: 0.52,
+	bench: 0.46,
 	cheer: 0.8,
 	roar: 0.9,
 	groan: 0.6,
@@ -74,12 +74,17 @@ export const hash01 = (t: number, k: number) => {
 	return (h >>> 0) / 4294967296;
 };
 
-// What each sound goes out through: the floor's, the crowd's, the
-// building's music.
+// What each sound goes out through: the floor's microphones, the crowd's, the
+// building's music, and the horns up in its rafters.
 export const FLOOR_BUS = 0;
 export const CROWD_BUS = 1;
 export const MUSIC_BUS = 2;
-export type Bus = typeof FLOOR_BUS | typeof CROWD_BUS | typeof MUSIC_BUS;
+export const HORN_BUS = 3;
+export type Bus =
+	| typeof FLOOR_BUS
+	| typeof CROWD_BUS
+	| typeof MUSIC_BUS
+	| typeof HORN_BUS;
 
 // One sound to start: which, how long after the frame's moment on the
 // sound clock (s), how loud for what it is (`gain`) and where it is heard
@@ -114,8 +119,9 @@ export type Heard = {
 	tone: number;
 };
 
-// ONE FRAME'S SOUND: the crowd's level, the floor's (`life`: see score.ts
-// lifeAt) and the music's, whether the game is
+// ONE FRAME'S SOUND: the crowd's level, how far up the floor's microphones
+// are (`mics`, and those under a shooter's basket at the line, `line`: see
+// mics.ts) and the music's, whether the game is
 // heard going on (`held`: paused, a replay showing, standing still - faded
 // to `on`'s level, nothing new put down), and the first `n` of `heard`, the
 // sounds put down this frame. `at`: when it was worked out (the court's
@@ -123,7 +129,8 @@ export type Heard = {
 export type SoundScore = {
 	at: number;
 	level: number;
-	life: number;
+	mics: number;
+	line: number;
 	tune: MusicLevels;
 	held: boolean;
 	on: boolean;
@@ -135,6 +142,12 @@ export type SoundScore = {
 // music's at each tenth of a second of the game (`when`, s from the film's start), and
 // every sound of it, `after` the film's start - at the film's speed.
 export type SoundFilm = {
-	levels: { when: number; level: number; life: number; tune: MusicLevels }[];
+	levels: {
+		when: number;
+		level: number;
+		mics: number;
+		line: number;
+		tune: MusicLevels;
+	}[];
 	heard: Heard[];
 };

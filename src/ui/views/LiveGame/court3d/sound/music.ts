@@ -1,9 +1,10 @@
 import type { CourtTimeline } from "../director.ts";
-import { deadSpansOf, tensionAt } from "../evaluate.ts";
+import { tensionAt } from "../evaluate.ts";
 import type { SoundEra } from "./bank.ts";
 import { COURT_H, endX } from "../geometry.ts";
 import { HOME, crowdOf, flightAt, possAt, runAt } from "./crowd.ts";
 import { hash01 } from "./mix.ts";
+import { stopAt, stopsOf } from "./stops.ts";
 
 // WHAT THE BUILDING PLAYS: the arena's own music, the way an NBA game
 // operations crew runs it. Loud in a timeout and between periods (and
@@ -70,8 +71,11 @@ const BREAK_UP = 300;
 const BREAK_OUT = 2500;
 const BREAK_LEVEL = 0.9;
 // A dead ball long enough for a snatch of music (ms) - not at the line, where
-// the building goes quiet for the shooter.
-const DEAD_LEAST = 3000;
+// the building goes quiet for the shooter - and only some of those: most
+// whistles on a broadcast have nothing after them but the crowd (none of the
+// first 17 of a night in Boston).
+const DEAD_LEAST = 4000;
+const DEAD_SHARE = 0.25;
 const DEAD_IN = 600;
 const DEAD_UP = 200;
 const DEAD_OUT = 1000;
@@ -107,6 +111,9 @@ const organs = (a: number) => {
 	h ^= h >>> 15;
 	return (h >>> 0) % ORGAN_EVERY === 0;
 };
+
+// (Whether today's arena puts anything in a dead ball at all.)
+const plays = (a: number) => hash01(a, 83) < DEAD_SHARE;
 
 // THE HIT AFTER A BIG ONE at home - a slam, one through contact, a three
 // with the building already up, a shot sent back: an air horn, the band, the
@@ -295,7 +302,7 @@ const planOf = (tl: CourtTimeline): MusicPlan => {
 		list: readonly (readonly [number, number])[],
 	) => list.some(([c, d]) => c < b && d > a);
 	const said = saidOf(tl, breaks);
-	const dead = deadSpansOf(tl)
+	const dead = stopsOf(tl)
 		.filter(
 			([a, b]) =>
 				b - a >= DEAD_LEAST &&
@@ -390,7 +397,7 @@ export const riffsOf = (
 		out = {
 			organ: plan.dead.map(([a]) => a + DEAD_IN),
 			system: plan.dead
-				.filter((_, k) => plan.organ[k])
+				.filter(([a], k) => plan.organ[k] && plays(a))
 				.map(([a]) => a + DEAD_IN),
 		};
 		riffs.set(tl, out);
@@ -433,7 +440,7 @@ export const musicAt = (
 	for (const [k, [a, b]] of plan.dead.entries()) {
 		if (t > a && t < b) {
 			// (The organist's, not the sound system's.)
-			if (era === "system" && !plan.organ[k]) {
+			if (era === "system" && !plan.organ[k] && plays(a)) {
 				out.musicDead =
 					DEAD_LEVEL * window01(t, a + DEAD_IN, b, DEAD_UP, DEAD_OUT);
 			}
@@ -442,18 +449,21 @@ export const musicAt = (
 	}
 	// In play: under this possession, or not.
 	const side = possAt(tl, t);
-	const since = possSince(tl, t);
-	if (side === undefined || since === undefined) {
+	const got = possSince(tl, t);
+	if (side === undefined || got === undefined) {
 		return out;
 	}
+	// (Stopped, nothing; and from the ball back in, begun again.)
+	const stop = stopAt(tl, t);
+	if (stop && t < stop[1]) {
+		return out;
+	}
+	const since = Math.max(got, stop?.[1] ?? got);
 	const kind = side === HOME ? "musicOffense" : "musicDefense";
 	const late = tensionAt(tl, since);
 	const share =
 		side === HOME ? OFFENSE_SHARE : DEFENSE_SHARE + DEFENSE_SHARE_LATE * late;
 	if (hash01(since, 21) >= share) {
-		return out;
-	}
-	if (deadSpansOf(tl).some(([a, b]) => t >= a && t <= b)) {
 		return out;
 	}
 	let level = smooth((t - since - SET_UP[kind]) / PLAY_UP);
