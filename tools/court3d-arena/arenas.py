@@ -8115,6 +8115,276 @@ UTAH = {
 ARENAS["utah"] = UTAH
 
 
+# INGLEWOOD - Intuit Dome (2024). Its plan (2026-12-23) from the team's own seat
+# tour, 348 seats' places solved in feet and its decks unrolled into flat
+# plans; checked against real game photos (one with its camera solved: the
+# stands, the board's ring and the ways in land on it within a few pixels).
+# Every row in the building, from the first off the floor to the last under
+# the roof, runs alongside one line ("_CLP"), so many feet further out: the
+# left end and both sides are a lower stand, a ring of suites, a row of
+# lounge chairs over their board and an upper deck. At the right end nothing
+# is between: the Wall, one stand of fifty rows from the floor to the roof,
+# a black wall down each side of it.
+_CLP = _uta_line(105.8, {0: 130.8, 15: 141.6, 30: 150.8, 45: 157.2, 60: 160.5, 75: 160.6, 90: 157.6})
+P_ = _uta_p
+_CLP_L, _CLP_R = ("nl", "fl"), ("fr", "nr")
+# (How far out the back of a lower row is, of one of the Wall's: 0 the last
+# of the floor's own.)
+_CLP_RD = 2.912
+_clp_low = lambda r: 34.1 + _CLP_RD * r  # noqa: E731
+_clp_wall = lambda r: 21.7 + _CLP_RD * r  # noqa: E731
+_CLP_TERR = _clp_wall(31)
+_CLP_MATS = ("concrete", "riser", "concreteL")
+# The line of the wall between the sides and the Wall.
+_CLP_W = [(74.0, 29.0), (80.5, 40.0), (86.5, 52.0), (92.0, 68.0), (94.0, 74.0), (98.5, 87.0), (103.5, 103.0), (108.0, 116.0), (118.0, 141.0), (134.0, 178.0)]
+_clp_w = lambda D: _uta_mid(_uta_at(_CLP, *_CLP_W), D)  # noqa: E731
+# Where the sides' own rows end, along it.
+_CLP_S = [(76.0, 51.0), (80.0, 61.0), (89.5, 83.0), (98.5, 105.0), (107.0, 124.0), (112.0, 136.0)]
+_CLP_WAY = {"door": 7.2, "sign": 1.7, "signMat": "black", "lit": "ribbon", "h0": 0.9, "hb": 1.2, "lip": 1.3, "accent": "black", "wayMat": "slab", "endMat": "tunnelWall", "exit": False}
+
+
+def _clp_lower():
+    """The lower stand: six rows by the floor along the sides and round the
+    left's corners, twenty-six over them."""
+    decks = []
+    n, f = ("nl", "nr"), ("fl", "fr")
+    left = lambda a, b: ("from", "nl", a, "fl", b)  # noqa: E731
+    # The floor's: a row of chairs, a lane, six rows.
+    decks.append({"span": ("side", S(46.0)), "front": 11.3, "rd": 2.75, "rows": 1, "z0": 0.33, "rise": (0.2, 0.0), "seatW": 1.75, "kind": "lower", "wall": "black", "mats": ("slab", "black", "slab"), "aisles": [S(19)], "handrails": False, "ends": [(0.0, "black", 0.0)]})
+    fl = {"plan": _CLP, "front": _clp_low(-6), "rd": _CLP_RD, "rows": 6, "z0": 1.33, "rises": [(1, 0.846)], "on": 7.51, "seatW": 1.72, "kind": "lower", "wall": "black", "mats": _CLP_MATS, "ends": [(0.0, "slab", 1.2)], "handrails": False}
+    decks.append({
+        **fl, "span": ("corner", S(0), P_(60.0, 44.0), *_CLP_R), "edge": [(d, S(0), p) for d, p in _uta_at(_CLP, (55.5, 37.0), (60.0, 44.0), (66.0, 51.0))],
+        "aisles": [S(18.7), {"line": [(45.5, 42.0), (50.0, 60.0)]}],
+    })
+    decks.append({
+        **fl, "span": ("corner", S(0), P_(70.0, 43.0), *_CLP_L), "edge": [(d, S(0), p) for d, p in _uta_at(_CLP, (61.5, 34.5), (70.0, 40.5), (78.0, 46.5))],
+        "aisles": [S(18.7), {"line": [(46.5, 42.0), (50.0, 60.0)]}, {"line": [(57.0, 41.0), (68.0, 56.5)]}],
+    })
+    # The stand: its ways in, near and far each the other's turned round.
+    w = _CLP_WAY
+    way = lambda at_, rows, wide, **k_: {**w, "at": [at_], "rows": rows, "w": wide, "stairs": (-1, 1), "stairW": 3.2, **k_}  # noqa: E731
+    ways = lambda qs: [x for x in (  # noqa: E731
+        way(S(20.3), (1, 5), 10.0, only=[q for q in ("nl", "fr") if q in qs]),
+        way(S(16.8), (1, 5), 4.4, only=[q for q in ("nr", "fl") if q in qs]),
+        way(P_(60.5, 68.5), (1, 5), 9.4, only=[q for q in ("nr", "fl") if q in qs], stairs=()),
+        way(P_(60.5, 68.5), (1, 5), 4.4, only=[q for q in ("nl", "fr") if q in qs], stairs=()),
+        way(S(17.0), (8, 13), 7.6),
+        way(S(47.2), (8, 13), 7.4, stairs=(-1,)),
+        way(P_(64.8, 120.0), (18, 23), 7.0),
+    ) if x.get("only", 1)]
+    aisles = [
+        {"at": S(23.4), "rows": (5, 8)}, {"at": S(0), "rows": (1, 7), "w": 2.6}, {"at": S(19.0), "rows": (13, 26)},
+        {"line": [(50.4, 66.0), (59.0, 136.0)], "rows": (1, 26)},
+    ]
+    pens = [{"from": S(0), "to": S(12.6), "rows": (7, 9), "z": 18.2, "wall": "slab"}]
+    st = {"plan": _CLP, "front": _clp_low(0), "rd": _CLP_RD, "rows": 26, "z0": 7.51, "rises": [(1, 0.955), (3, 1.14), (5, 1.44), (10, 1.4), (15, 1.5), (20, 1.7)], "seatW": 1.68, "kind": "lower", "wall": "slab", "lip": 0.0, "mats": _CLP_MATS}
+    decks.append({
+        **st, "span": ("corner", S(0), P_(86.0, 74.0), *_CLP_R), "edge": [(d, S(0), p) for d, p in _uta_at(_CLP, *_CLP_S)], "ends": [(0.0, "black", 0.4)],
+        "ways": [*ways(_CLP_R), way(P_(72.3, 49.8), (0, 2), 8.0, foot=0.05, face=42.0, stairs=(), door=7.4)],
+        "aisles": [*aisles, {"line": [(78.0, 60.5), (105.4, 124.6)], "rows": (2, 26), "w": 3.6}],
+        "pens": pens,
+        "cuts": [],
+    })
+    decks.append({
+        **st, "span": left(S(0), S(0)),
+        "ways": [
+            *ways(_CLP_L), way(P_(81.0, 81.0), (8, 13), 7.6, face=43.0), way(P_(97.6, 107.0), (18, 23), 7.0, face=40.0), way(P_(135.0, 72.5), (18, 23), 7.0, face=60.0), way(E(23.6), (18, 23), 7.0),
+            way(P_(80.5, 40.2), (0, 2), 7.6, foot=0.05, face=62.0, stairs=(), door=7.4), way(E(0), (0, 3), 5.4, foot=0.05, stairs=(), door=8.0),
+        ],
+        "aisles": [
+            *aisles, {"line": [(68.5, 56.0), (79.0, 72.0)], "rows": (0, 8)}, {"line": [(87.0, 45.5), (131.0, 68.5)], "rows": (2, 18)}, {"at": E(20.5), "rows": (0, 18)},
+        ],
+        "pens": [
+            *pens, {"from": P_(57.5, 81.5), "to": P_(75.0, 73.5), "rows": (7, 9), "z": 18.2, "wall": "slab"},
+            {"from": P_(103.0, 98.0), "to": P_(126.5, 71.5), "rows": (16, 19), "z": 33.4, "wall": "slab"}, {"from": E(0), "to": E(19.2), "rows": (17, 19), "z": 32.8, "wall": "slab"},
+            {"from": S(0), "to": S(16.0), "rows": (18, 20), "z": 33.6, "wall": "slab", "only": ("nl",)},
+        ],
+    })
+    decks[-2]["pens"] = [*pens, {"from": S(0), "to": S(16.0), "rows": (18, 20), "z": 33.6, "wall": "slab", "only": ("nr",)}]
+    # The left end's one more row in front of it.
+    decks.append({"span": ("end", E(31.0), "left"), "plan": _CLP, "front": _clp_low(-1), "rd": _CLP_RD, "rows": 1, "z0": 6.6, "rise": (0.91, 0.0), "on": 7.51, "seatW": 1.68, "kind": "lower", "wall": "slab", "mats": _CLP_MATS, "aisles": [E(20.5)], "gaps": [("at", E(0), 2.9, *_CLP_L)], "ends": [(0.0, "slab", 1.0)], "handrails": False})
+    return decks
+
+
+def _clp_walls():
+    """The Wall: thirty-one rows from the floor, the upper deck's fourteen
+    straight on behind them."""
+    w = _CLP_WAY
+    aisles = [
+        {"at": E(20.0), "rows": (0, 13)}, {"at": E(20.6), "rows": (20, 31)}, {"line": [(110.0, 57.0), (168.0, 99.5)], "rows": (15, 31)},
+        {"line": [(152.0, 45.5), (172.0, 51.0)], "rows": (28, 31)}, {"line": [(122.0, 97.0), (158.0, 126.5)], "rows": (28, 31)}, {"line": [(105.5, 101.0), (119.5, 137.5)], "rows": (20, 31), "w": 4.4},
+    ]
+    return [{
+        "span": ("corner", E(0), P_(94.0, 74.0), *_CLP_R), "plan": _CLP, "front": _clp_wall(0), "rd": _CLP_RD, "rows": 31, "z0": 8.42, "rises": [(1, 1.63), (7, 1.52), (12, 2.08), (17, 1.985)], "on": 66.04,
+        "edge": [(d, p, E(0)) for d, p in _uta_at(_CLP, *_CLP_W[:-2])], "ends": [(0.0, "black", 1.6), (74.0, "black", 3.0)],
+        "seatW": 1.68, "kind": "lower", "wall": "black", "mats": _CLP_MATS, "aisles": aisles,
+        "ways": [
+            {**w, "at": [E(0)], "rows": (0, 1), "w": 5.4, "foot": 0.05, "door": 7.4, "sign": 1.2, "stairs": ()},
+            {**w, "at": [E(21.0)], "rows": (15, 20), "w": 7.4, "stairs": (-1, 1), "stairW": 3.0},
+            {**w, "at": [P_(100.2, 80.5)], "face": 51.0, "rows": (15, 20), "w": 14.5, "stairs": ()},
+        ],
+        "pens": [{"from": E(0), "to": E(17.0), "rows": (13, 15), "z": 31.9, "wall": "slab"}, {"from": P_(94.5, 71.0), "to": P_(107.5, 57.0), "rows": (13, 15), "z": 31.9, "wall": "slab"}],
+    }]
+
+
+def _clp_upper():
+    decks, rooms, strips = [], [], []
+    T, rd = _CLP_TERR, 2.905
+    base_ = {"plan": _CLP, "front": T, "rd": rd, "rows": 14, "z0": 66.04, "rise": (1.99, 0.0), "seatW": 1.68, "kind": "upper", "foot": 65.4, "mats": _CLP_MATS, "accent": "slab"}
+    pw = _clp_w(T)
+    left, right = ("from", "nr", pw, "fr", pw), ("from", "fr", pw, "nr", pw)
+    w = {**_CLP_WAY, "rows": (0, 3), "foot": 60.12, "door": 7.4, "stairs": (), "w": 5.4}
+    decks += [
+        {
+            **base_, "span": left, "wall": "slab", "lip": 1.6, "ways": [{**w, "at": [S(22.5)]}, {**w, "at": [P_(78.5, 141.5)], "face": 15.0}, {**w, "at": [P_(135.5, 109.0)], "face": 51.0, "only": _CLP_L}, {**w, "at": [P_(169.0, 52.0)], "face": 75.0, "only": _CLP_L}],
+            "aisles": [
+                {"at": S(22.5), "rows": (3, 14)}, S(49.4), {"line": [(81.5, 145.0), (92.5, 172.0)], "rows": (3, 14)}, *({"line": list(p), "rows": r, "only": _CLP_L} for p, r in ((((110.0, 125.0), (127.0, 152.0)), (0, 14)), (((140.0, 113.0), (157.5, 127.0)), (3, 14)), (((155.0, 82.0), (185.0, 95.5)), (0, 14)), (((176.0, 56.5), (201.0, 62.0)), (3, 14)))),
+                {"at": E(21.0), "rows": (0, 14)},
+            ],
+        },
+        {
+            **base_, "span": right, "wall": None,
+            "aisles": [{"at": E(20.7), "rows": (0, 14)}, *({"line": list(p), "rows": (0, 14)} for p in (((172.0, 51.0), (201.0, 60.0)), ((168.0, 99.5), (187.0, 115.0)), ((122.0, 97.0), (158.0, 126.5)), ((117.5, 133.0), (131.0, 163.0))))],
+        },
+    ]
+    # Behind its last row: a rail, a walk, the wall with its openings, the
+    # low ceiling out over the last rows.
+    B, zb = T + 14 * rd, 93.2
+    ring = ("ring",)
+    strips += [
+        {"span": ring, "plan": _CLP, "mat": "slab", "pts": [(B, 91.0), (B, zb)], "rail": 3.0, "railMat": "alum"},
+        {"span": ring, "plan": _CLP, "mat": "slab", "pts": [(B, zb), (163.5, zb)]},
+        {"span": ring, "plan": _CLP, "mat": "plaster", "pts": [(163.5, zb), (163.5, 102.0)]},
+        {"span": ring, "plan": _CLP, "mat": "plaster", "pts": [(163.5, 102.0), (141.0, 104.2)], "spots": 24.0},
+        {"span": ring, "plan": _CLP, "mat": "plaster", "pts": [(141.0, 104.2), (141.0, 108.0)]},
+        {"span": ring, "plan": _CLP, "mat": "black", "pts": [(141.0, 108.0), (150.0, 128.0)]},
+    ]
+    for q in (S(11.0), S(37.0), P_(74.0, 182.0), P_(107.0, 170.0), P_(138.0, 151.0), P_(164.0, 128.0), P_(187.0, 97.0), P_(202.0, 62.0), P_(209.0, 33.0), E(10.0)):
+        strips.append({"span": ("at", q, 4.5), "plan": _CLP, "mat": "tunnelWall", "pts": [(163.4, zb), (163.4, zb + 7.6)]})
+    # The lounge chairs' ledge over the suites, the board round its front.
+    pr = _clp_w(103.0)
+    lf = ("from", "nr", pr, "fr", pr)
+    R0, R1 = 102.5, 114.2
+    strips += [
+        {"span": lf, "plan": _CLP, "mat": "panel", "pts": [(R1, 58.6), (R0, 59.35)]},
+        {"span": lf, "plan": _CLP, "mat": "ribbon", "pts": [(R0, 59.35), (R0, 61.45)]},
+        {"span": lf, "plan": _CLP, "mat": "fascia", "pts": [(R0, 61.45), (R0 + 0.5, 61.45), (R0 + 0.5, 60.1)], "rail": 1.6, "railMat": "alum"},
+        {"span": lf, "plan": _CLP, "mat": "slab", "pts": [(R0 + 0.5, 60.1), (T, 60.1)]},
+    ]
+    # (Its wall behind them, up to the deck: open at each way up.)
+    decks.append({"span": lf, "plan": _CLP, "front": 103.6, "rows": 1, "rd": 2.6, "z0": 60.13, "rise": (0.0, 0.0), "seatW": 2.5, "kind": "third", "wall": None, "mats": ("slab", "slab", "slab"), "handrails": False, "aisles": [{"at": S(22.5), "w": 6.0}, {"at": P_(74.0, 130.0), "w": 6.0}, {"at": P_(127.0, 102.0), "w": 6.0, "only": _CLP_L}, {"at": P_(156.0, 49.0), "w": 6.0, "only": _CLP_L}]})
+    # The suites: a black wall along their front, a line of light on top of
+    # it, a row of black chairs each, a warm room.
+    ps = _clp_w(112.0)
+    sf = ("from", "nr", ps, "fr", ps)
+    strips += [
+        {"span": sf, "plan": _CLP, "mat": "slab", "pts": [(114.0, 46.4), (109.5, 46.4)]},
+        {"span": sf, "plan": _CLP, "mat": "fascia", "pts": [(109.5, 46.4), (109.5, 48.93)]},
+        {"span": sf, "plan": _CLP, "mat": "glowWhite", "pts": [(109.5, 48.93), (109.5, 49.15)]},
+        {"span": sf, "plan": _CLP, "mat": "fascia", "pts": [(109.5, 49.15), (110.0, 49.15), (110.0, 47.7)]},
+        {"span": sf, "plan": _CLP, "mat": "slab", "pts": [(110.0, 47.7), (114.2, 47.7)]},
+    ]
+    decks.append({"span": sf, "plan": _CLP, "front": 111.2, "rows": 1, "rd": 2.8, "z0": 47.72, "rise": (0.0, 0.0), "seatW": 1.9, "kind": "third", "wall": None, "mats": ("slab", "slab", "slab"), "handrails": False})
+    rooms.append({"span": sf, "plan": _CLP, "D": (114.0, 127.0), "z": (47.75, 58.6), "every": 15.3, "rows": 0, "mats": ("suiteWall", "suiteWall", "column"), "postW": 1.5, "lights": 3, "lit": 5.0})
+    # Under them, behind the last row.
+    strips.append({"span": ("from", "nr", _clp_w(109.9), "fr", _clp_w(109.9)), "plan": _CLP, "mat": "tunnelWall", "pts": [(109.9, 42.5), (109.9, 46.4)]})
+    return decks, rooms, strips
+
+
+def _clp_panels():
+    """The floor out to the ways in at its corners, the walls beside them."""
+    out = []
+
+    def quad(mat, pts, qs, up=(0.0, 0.0, 1.0)):
+        for q in qs:
+            sx, sy = (-1 if q[1] == "l" else 1), (1 if q[0] == "n" else -1)
+            out.append({"mat": mat, "pts": [(47.0 + sx * x, 25.0 + sy * y, z) for x, y, z in pts], "out": (sx * up[0], sy * up[1], up[2])})
+
+    f_ = lambda *ps: [(x, y, 0.05) for x, y in ps]  # noqa: E731
+    quad("slab", f_((56.6, 27.0), (78.0, 27.0), (84.0, 40.0), (76.0, 47.0)), _CLP_L)
+    quad("slab", f_((55.0, 27.0), (56.6, 27.0), (76.0, 47.0), (55.0, 37.0)), _CLP_L)
+    quad("slab", f_((55.0, 22.0), (72.0, 22.0), (74.0, 30.0), (55.0, 37.0)), _CLP_R)
+    quad("slab", f_((55.0, 37.0), (74.0, 30.0), (82.0, 46.0), (70.0, 55.0)), _CLP_R)
+    quad("slab", f_((82.0, 46.0), (90.0, 64.0), (82.0, 66.0), (72.0, 53.0)), _CLP_R)
+    # (Up the gap between the sides' last chairs and the Wall.)
+    quad("black", [(80.5, 61.0, 0.05), (91.0, 66.0, 0.05), (108.0, 116.0, 40.0), (99.0, 106.0, 33.0)], _CLP_R)
+    # The Wall's front corner on the floor, black.
+    for (ax, ay), (bx, by) in (((74.0, 29.0), (72.5, 24.0)), ((72.5, 24.0), (73.6, 19.0))):
+        quad("black", [(ax, ay, 0.0), (bx, by, 0.0), (bx, by, 8.5), (ax, ay, 8.5)], _CLP_R, (-1.0, 0.0, 0.0))
+    return out
+
+
+def _clp_blocks():
+    """The chairs on the floor behind each basket, the left end's four boxes
+    of courtside seats, the Wall's own first rows."""
+    m = ("slab", "black")
+    out = []
+    for s in (-1, 1):
+        y = 25.0 + s * 14.6
+        out += [
+            {"at": (-11.7, y), "face": 0.0, "w": 21.5, "rows": 1, "pitch": 2.8, "z0": 0.17, "rise": 0.0, "foot": 0.0, "kind": "lower", "seatW": 1.7, "mats": m},
+            {"at": (-16.6, y + s * 0.6), "face": 0.0, "w": 19.0, "rows": 4, "pitch": 3.5, "z0": 1.5, "rise": 0.45, "foot": 0.0, "kind": "third", "seatW": 2.1, "mats": m, "panel": 1.2},
+            {"at": (105.7, y - s * 3.0), "face": 180.0, "w": 16.5, "rows": 2, "pitch": 2.8, "z0": 0.17, "rise": 0.16, "foot": 0.0, "kind": "lower", "seatW": 1.7, "mats": m},
+            {"at": (112.1, y - s * 3.0), "face": 180.0, "w": 16.5, "rows": 3, "pitch": 2.78, "z0": 2.5, "rise": 1.5, "foot": 0.0, "kind": "lower", "seatW": 1.7, "mats": ("treadL", "black")},
+        ]
+    return out
+
+
+
+_CLP_UP = _clp_upper()
+
+CLIPPERS = {
+    "SIDE_BACK": 11.0,
+    "END_BACK": 9.5,
+    "RC": 6.0,
+    "FACETS": _UTA_FACETS,
+    "WALL": "plain",
+    "SEAT": "#16171a",
+    "SEAT_UPPER": "#16171a",
+    "SEAT_THIRD": "#1b1b1d",
+    "SEAT_SHELL": "#0e0f11",
+    "PLASTER": "#55524f",
+    "PANEL": "#8b8783",
+    "COLUMN": "#8a7a66",
+    "SUITE_WALL": "#d6c8ab",
+    "SLAB": "#64615e",
+    "RISER_L": "#4a4947",
+    "STEPS": "#77746f",
+    "STEEL": "#26272b",
+    "CEIL": "#1c1c1f",
+    "HOUSE": 0.22,
+    "ROOF_Z": 142.0,
+    "TRUSS_PANEL": 20.0,
+    "TRUSS_GRID": True,
+    "TRUSS_AT": (-150.0, -105.0, -60.0, -20.0, 20.0, 60.0, 105.0, 150.0),
+    "TRUSS_GRID_AT": (-120.0, -80.0, -40.0, 0.0, 40.0, 80.0, 120.0),
+    "CATWALK": [(-60.0, 154.0, -23.0, 73.0)],
+    "CATWALK_Z": 118.0,
+    "CATWALK_STEP": 20.0,
+    "LAMP_GROUPS": {"side": [(m, 4, 3.0) for m in (-84.0, -50.0, -17.0, 17.0, 50.0, 84.0)], "end": [(-30.0, 4, 3.0), (30.0, 4, 3.0)]},
+    "FLOOR_RING": True,
+    "SPEAKERS": False,
+    "BANNERS_END": 166.0,
+    "BANNERS_LONG": 100.0,
+    "BANNERS_END_Z": 112.0,
+    "DECKS": {
+        "at": {"ribbon": 102.5, "ribbons": [(59.35, 61.45)], "upper": (_CLP_TERR, 67.6), "top": (141.0, 104.2)},
+        "bends": True,
+        "aisleW": 4.0,
+        "decks": [*_clp_lower(), *_clp_walls(), *_CLP_UP[0]],
+        "rooms": _CLP_UP[1],
+        "strips": _CLP_UP[2],
+        "walls": [],
+        "columns": [],
+        "posts": [],
+        "boxes": [],
+        "panels": _clp_panels(),
+        "blocks": _clp_blocks(),
+    },
+}
+ARENAS["clippers"] = CLIPPERS
+
+
 # PORTLAND - Moda Center (1995; the Rose Garden till 2013). Its plan
 # (2026-12-23) from the team's own seat tour, 261 seats of it each placed
 # against the court's lines and every deck laid flat out of them and read off
