@@ -1038,6 +1038,7 @@ describe("3D director", () => {
 	// the baseline or on the sideline - and a defender after a man along
 	// the baseline pulls up at it, not carried on out of bounds.
 	test("in play, nobody stands out of bounds", () => {
+		const DOWN_THERE = new Set(["offFeet", "pulledUp", "helpUp"]);
 		const out: string[] = [];
 		let checked = 0;
 		for (const seed of ["a", "b", "c"]) {
@@ -1058,11 +1059,17 @@ describe("3D director", () => {
 					const p = live ? evalPlayer(tl, tr.pid, t) : undefined;
 					// (Past a line - but not one on his way on or off from the
 					// bench, out by the table.)
-					const by = p ? Math.max(-p.x, p.x - COURT_W, -p.y, p.y - COURT_H) : 0;
-					if (p?.shown && by > 0.3 && by < 2.5) {
+					const past = (q: { x: number; y: number }) =>
+						Math.max(-q.x, q.x - COURT_W, -q.y, q.y - COURT_H);
+					const by = p ? past(p) : 0;
+					// (Nor one gone out after a loose ball, down there or being
+					// pulled up off the floor.)
+					if (p?.shown && by > 0.3 && by < 2.5 && !DOWN_THERE.has(p.anim)) {
 						const t0 = since.get(tr.pid) ?? t;
 						since.set(tr.pid, t0);
-						if (t - t0 === 500) {
+						// (On his way off to the bench, he is by it a moment on.)
+						const then = evalPlayer(tl, tr.pid, t + 1500);
+						if (t - t0 === 500 && then.shown && past(then) < 2.5) {
 							out.push(
 								`${seed} pid ${tr.pid} at ${t0}: ${p.x.toFixed(1)},${p.y.toFixed(1)} ${p.anim}`,
 							);

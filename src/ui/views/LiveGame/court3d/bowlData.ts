@@ -2,6 +2,7 @@ import { collegeArenaTier } from "../../../../common/collegeArenas.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import type { Camera } from "./camera.ts";
+import { farFloor } from "./farFloor.ts";
 import {
 	type DownLight,
 	downLight,
@@ -224,6 +225,9 @@ export type Bowl = {
 	// are the near side's - past the near sideline's stands' front, the
 	// last of each.
 	near: { opaque: number; clear: number; seats: number };
+	// Whether there is the room behind the scorer's table for the second row
+	// of people at work there (see farFloor.ts).
+	secondRow: boolean;
 	// The near side's front rows (see nearRows.ts).
 	rows: NearRow[];
 	anchors: BowlAnchors;
@@ -319,9 +323,8 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 		index,
 		opaque,
 		clear,
-		seats,
-		seat,
-		seatLight,
+		// (Its rows along the far sideline as they are round the game's own.)
+		...farFloor({ unit, seats, seat, seatLight }),
 		seatModel,
 		brightest,
 		house: [1, 1] as const,
@@ -1043,6 +1046,29 @@ export const COLLEGE_BOWLS: Record<
 	// a fabric dome on cables over a two-deck bowl; the four-sided board over
 	// center court.
 	redbird: { v: 2, tier: 5, board: "cube" },
+	// Foster Pavilion's (Alex's seat views, arenas/college/6-mid-foster, and a
+	// real game photo): eight-sided under a gabled roof on open trusses; no
+	// board over center court, a peaked one hung before each end wall.
+	foster: {
+		v: 1,
+		tier: 6,
+		colors: {
+			slab: "#a19f9a",
+			riserL: "#6f6d69",
+			concreteL: "#8d8b86",
+			cream: "#d2d0ca",
+			plaster: "#85878b",
+			panel: "#a9aea2",
+			boxFront: "#5a5c5e",
+			column: "#6d6f73",
+			slats: "#a58a5c",
+			suiteWall: "#a9a59c",
+			steel: "#6e6c66",
+			ceiling: "#46484a",
+			woodLight: "#c9ac7f",
+		},
+		board: "gable",
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
@@ -1163,14 +1189,16 @@ export const loadBowl = (key?: string): Promise<Bowl | undefined> => {
 	}
 	const fetchBowl = (from: string | undefined) => {
 		const { bin, light } = urlsOf(from);
+		// (A school's own copy: in the building's own light.)
+		const building = from?.split("|")[0] ?? "";
 		return fetch(bin)
 			.then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("none"))))
 			.then((buf) => {
 				const b = parseBowl(buf);
 				return {
 					...b,
-					house: houseLight(b, STANDS_ON_TV[from ?? ""]),
-					down: downLight(FLOOR_ON_TV[from ?? ""]),
+					house: houseLight(b, STANDS_ON_TV[building]),
+					down: downLight(FLOOR_ON_TV[building]),
 					key,
 					light,
 				};

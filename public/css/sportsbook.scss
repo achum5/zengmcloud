@@ -162,7 +162,7 @@ section + section > .sb-title {
 	height: 100%;
 	padding: 0 0.6rem;
 	overflow: hidden;
-	background: var(--fp-bg);
+	background-color: var(--fp-bg);
 	color: var(--fp-fg);
 	line-height: 1.2;
 	text-decoration: none;
@@ -170,10 +170,13 @@ section + section > .sb-title {
 		flex-shrink: 0;
 	}
 }
-a.sb-bar:hover {
-	color: var(--fp-fg);
-	.sb-bar-name {
-		text-decoration: underline;
+a.sb-bar {
+	transition: background-color $hover-time ease;
+	&:hover {
+		color: var(--fp-fg);
+	}
+	@include hovered {
+		@include hover-tint(var(--fp-bg), var(--fp-fg));
 	}
 }
 .sb-bar > .sb-bar-words {
@@ -346,7 +349,7 @@ a.sb-bar:hover {
 		white-space: nowrap;
 		text-decoration: none;
 		&:hover .sb-game-more {
-			text-decoration: underline;
+			@include link-line;
 		}
 	}
 	b {
@@ -411,7 +414,7 @@ a.sb-bar:hover {
 	font-weight: 600;
 	&:hover {
 		color: var(--bs-body-color);
-		text-decoration: underline;
+		@include link-line;
 	}
 }
 
@@ -701,7 +704,7 @@ a.sb-bar:hover {
 			margin-left: auto;
 			padding: 0.4rem 0;
 			font-size: 0.8rem;
-			text-decoration: underline;
+			@include link-line;
 		}
 	}
 }
@@ -936,11 +939,18 @@ a.sb-bar:hover {
 }
 .bet-link {
 	color: inherit;
+	text-decoration: none;
+	.bet-coin {
+		transition: transform $hover-time $hover-ease;
+	}
 	&:hover {
 		color: inherit;
-		text-decoration: underline;
+	}
+	@include hovered {
 		.bet-coin {
-			color: #23854a;
+			@include moves {
+				transform: scale(1.3);
+			}
 		}
 	}
 }

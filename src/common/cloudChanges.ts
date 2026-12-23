@@ -16,6 +16,86 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2022,
+		date: "2026-12-23",
+		text: "3D faces: no more coal smeared across players' faces. Stubble now grows where a real beard does, all the way round the jaw and up to the ears, in the player's own hair color, and shaved heads get the same treatment.",
+	},
+	{
+		n: 2021,
+		date: "2026-12-23",
+		text: "College games in 3D have a new building: Baylor's real arena, with its peaked screens at both ends, the open steel roof and the gold seats beside the benches. With the Team Info file (press Apply Team Info again), Baylor plays in it in green and gold. Other schools whose arenas hold about 7,000 to 8,500 play in a plain version of it.",
+	},
+	{
+		n: 2020,
+		date: "2026-12-23",
+		text: "3D games: the trim inside a wide jersey collar is one thin line again, not a thick wedge, and players far from the camera no longer have a gray mark under the back of the collar.",
+	},
+	{
+		n: 2019,
+		date: "2026-12-23",
+		text: "3D games: big men play with their back to the basket now. A man posts up, seals his defender for the pass, backs him down with real bumps a dribble at a time while the defender leans back into him, then goes to a hook, a drop step, a spin, a shoulder fake, an up and under or a turnaround jumper, or passes back out. Size, strength, inside scoring and where the help is decide who does it and which move, about as often as in today's NBA.",
+	},
+	{
+		n: 2018,
+		date: "2026-12-23",
+		text: "3D games run a little lighter, on phones above all: less for your device to work out in every frame, with the same picture. Players on the bench, coaches and photographers move more smoothly too.",
+	},
+	{
+		n: 2017,
+		date: "2026-12-23",
+		text: "3D games: shots after a dribble or two come in at real NBA speed. Shooters catch the pass farther from where they'll shoot and keep moving through the catch, so they pull up off a real drive instead of getting to their spot early and waiting on it.",
+	},
+	{
+		n: 2016,
+		date: "2026-12-23",
+		text: "3D games: players run with their whole body. Their hips tip with every step, the chest stays over the foot they are on, and the shoulders answer the hips, the way real players run. Before, the hips stayed dead level and the chest rocked from side to side.",
+	},
+	{
+		n: 2015,
+		date: "2026-12-23",
+		text: "3D players wearing an arm sleeve no longer have patches of the sleeve's color on the back of their neck, and no skin shows between the sleeve and the jersey.",
+	},
+	{
+		n: 2014,
+		date: "2026-12-23",
+		text: "The Warriors' jerseys look like the real ones from behind: blue names and numbers on the white one, gold on the blue one, in their own lettering, with the league logo at the back of the neck. And in 3D, every team's collar sits properly at the back of the neck instead of dipping in a deep V, with names and numbers higher up and out of the shorts.",
+	},
+	{
+		n: 2013,
+		date: "2026-12-23",
+		text: "3D games: bench players no longer walk straight through each other as they pass in front of the bench at a timeout. They go by on their own side.",
+	},
+	{
+		n: 2012,
+		date: "2026-12-23",
+		text: "3D games: when two players are up against each other, their legs go through each other much less. A player puts his foot down where there is room beside the other man's leg and swings his own leg round it, the way real players do.",
+	},
+	{
+		n: 2011,
+		date: "2026-12-23",
+		text: "Trade summaries: the trade tree is much cleaner. Each team starts with who and what it still has from the trade, then one short line for each player and pick with where he ended up and his win shares. Players who signed again with the same team no longer show as having left.",
+	},
+	{
+		n: 2010,
+		date: "2026-12-23",
+		text: "Hovering looks better everywhere: game cards, news stories and team names rise or light up under your mouse, instead of underlining every line. Plain links like player names still underline, with a thinner line that fades in.",
+	},
+	{
+		n: 2009,
+		date: "2026-12-23",
+		text: "3D games: the black curtain behind the scorer's table is gone in every arena. The crowd comes right down behind the table, the way it does on TV, and each arena shows its own rows, aisles and tunnels there.",
+	},
+	{
+		n: 2008,
+		date: "2026-12-23",
+		text: "Live scores at the top always sit in their own row under the main bar now, even when only one or two games are on. They no longer squeeze in beside the date and get cut off.",
+	},
+	{
+		n: 2007,
+		date: "2026-12-23",
+		text: "3D games: a player's whole body carries on from one move into the next. His hips no longer pop up or drop for a split second as he goes from a pass into a run, a run into a contest, or up off the floor for a jump.",
+	},
+	{
 		n: 2006,
 		date: "2026-12-23",
 		text: "3D cutscenes: players wear your team's own custom uniforms in the locker room now, home and road, instead of a plain version. The jerseys hanging in the stalls match too, and so do the shorts under their warm-up shirts, in games as well. Past seasons show the uniforms the team wore then.",

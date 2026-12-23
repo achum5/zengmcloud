@@ -204,6 +204,9 @@ describe("3D: players play like their ratings", () => {
 					) as CourtRatings,
 				})),
 				gid: gidOf(seed),
+				// (As a game is shown: the ten stepped on from where the play
+				// has them.)
+				step: true,
 			});
 			const skipped = (a: number, b: number) =>
 				tl.fast.some(([x, y]) => a < y && b > x) ||
