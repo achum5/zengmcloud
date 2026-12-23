@@ -22,7 +22,7 @@ import {
 	roomFor,
 } from "./balance.ts";
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
-import { evalPlayer, floorSpotOf } from "./evaluate.ts";
+import { floorSpotOf, turnedTo } from "./evaluate.ts";
 import type { RatingKey } from "./ratings.ts";
 import { hash01 } from "./stepper.ts";
 
@@ -249,7 +249,7 @@ const goingDown = (
 	bad: Falling["bad"],
 	luck: number,
 ): Falling => {
-	const { yaw } = evalPlayer(tl, tr.pid, t);
+	const yaw = turnedTo(tl, tr, t);
 	const ahead =
 		(b.was.x * Math.cos(yaw) + b.was.y * Math.sin(yaw)) / len(b.was);
 	return {

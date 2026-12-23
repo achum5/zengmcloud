@@ -114,7 +114,6 @@ import {
 	learnedLoss,
 	learnedTa,
 } from "../learned/inGame.ts";
-import type { LaneSet } from "../laneSet.ts";
 import { type Job, legsOf } from "../legs.ts";
 import type { Nets } from "../learned/nets.ts";
 import { stagingBeat } from "../stagingTick.ts";
@@ -143,6 +142,7 @@ import {
 	passSide,
 	passWay,
 } from "../learned/overTop.ts";
+import type { LaneSet } from "../laneSet.ts";
 import { PASS_AIR_LEAST, passAirMs, passRoll } from "../learned/passAir.ts";
 import type { Start, TapeFrame } from "./floor.ts";
 import type { Kind, Result } from "./world.ts";
@@ -201,9 +201,9 @@ export type ShotWindow = {
 	// The line that says how it went (its index in the events).
 	res?: number;
 	// Cut off as it goes up (see shotWindows' `cut`): blocked, or fouled
-	// and missed - `on` the man who does it, on him as it goes up. What
+	// (in or not) - `on` the man who does it, on him as it goes up. What
 	// comes of it is the director's, the glass and the board too.
-	cut?: { on: number };
+	cut?: { on: number; foul?: true };
 	// From an offensive board: the man who has it back down on the floor
 	// with it as it starts, holding it - not on his dribble yet.
 	chinned?: true;
@@ -447,8 +447,8 @@ export const shotWindows = (
 	tl: CourtTimeline,
 	events: readonly RawEvent[],
 	lead = LEAD,
-	// (Blocked shots and fouled misses too - the learned engine's: the man
-	// who blocks or fouls him on him as it goes up.)
+	// (Blocked shots and fouled ones too, in or not - the learned engine's:
+	// the man who blocks or fouls him on him as it goes up.)
 	cut = false,
 	least = LEAST,
 ): ShotWindow[] => {
@@ -467,6 +467,7 @@ export const shotWindows = (
 		let res: RawEvent | undefined;
 		let resAt = -1;
 		let on: number | undefined;
+		let foul = false;
 		for (let k = b.i + 1; k < events.length && k < b.i + 40; k++) {
 			const r = events[k]!;
 			if (
@@ -478,6 +479,7 @@ export const shotWindows = (
 				res = r;
 				resAt = k;
 				on = r.pid;
+				foul = true;
 				break;
 			}
 			if (typeof r.type === "string" && RESULT.test(r.type)) {
@@ -485,6 +487,10 @@ export const shotWindows = (
 				resAt = k;
 				if (cut && r.type.startsWith("blk") && typeof r.pid === "number") {
 					on = r.pid;
+				}
+				if (cut && typeof r.pidFoul === "number") {
+					on = r.pidFoul;
+					foul = true;
 				}
 				break;
 			}
@@ -556,7 +562,9 @@ export const shotWindows = (
 				? { left: e.clock, ...game(b.i, team) }
 				: {}),
 			res: resAt,
-			...(on !== undefined ? { cut: { on } } : {}),
+			...(on !== undefined
+				? { cut: { on, ...(foul ? { foul: true as const } : {}) } }
+				: {}),
 			...(chinned ? { chinned } : {}),
 			release,
 			at,
@@ -3302,9 +3310,8 @@ export const spliceFloor = (
 	// How hard he goes at a job off the ball, of what most would - see
 	// ../legs.ts.
 	legs?: (pid: number, job: Job) => number,
-	// The trips to the line, each man's spot his till he is let go (see
-	// ../laneSet.ts).
-	lanes: readonly LaneSet[] = [],
+	// The trips to the line (see laneSet.ts).
+	laneSets: readonly LaneSet[] = [],
 ): void => {
 	const A = win.ta;
 	const R = win.release;
@@ -4815,11 +4822,17 @@ export const spliceFloor = (
 			if (over === end) {
 				meets.push(Math.round((over - R) / STEP));
 			}
-			// (Set on the lane, he is there till the shot is let go: not off
-			// across it to where the play has him after that.)
-			for (const { until, men } of lanes) {
-				if (until > R && until < cutNext && men.includes(pid)) {
-					meets.push(Math.round((until - R) / STEP));
+			// (And at a trip to the line, in his spot by when they all are to
+			// be, and there till he is let go: never on past it to what he does
+			// after the shot - in off the lane to slap the shooter five before
+			// it was up.)
+			for (const s of laneSets) {
+				if (s.men.includes(pid)) {
+					for (const t of [s.by, s.until]) {
+						if (t > R && t < cutNext) {
+							meets.push(Math.round((t - R) / STEP));
+						}
+					}
 				}
 			}
 			meets.sort((a, b) => a - b);
@@ -6289,7 +6302,8 @@ export const withFloor = (
 		def: Side;
 		men: ReadonlyMap<number, number>;
 	}[] = [],
-	lanes: readonly LaneSet[] = [],
+	// (Who lines up on the lane, and when: see spliceFloor.)
+	laneSets?: readonly LaneSet[],
 ): { played: [number, number][]; tried: number } => {
 	const played: [number, number][] = [];
 	const rated = new Map(players.map((p) => [p.pid, p.ratings]));
@@ -6371,7 +6385,7 @@ export const withFloor = (
 					(pid, key) => levelOf(rated.get(pid), [key]),
 					first.cut ? undefined : finishAt(first),
 					legsWith(ten!),
-					lanes,
+					laneSets,
 				);
 				beatsOnFloor(tl, ta, first.release, (pid) =>
 					levelOf(rated.get(pid), ["drb"]),
@@ -6425,7 +6439,7 @@ export const withFloor = (
 		) {
 			continue;
 		}
-		spliceFloor(tl, win, s.frames, rebOf, finishAt(win), undefined, lanes);
+		spliceFloor(tl, win, s.frames, rebOf, finishAt(win), undefined, laneSets);
 		played.push([win.ta, win.release]);
 	}
 	return { played, tried: wins.length };

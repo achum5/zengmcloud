@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1971,
+		n: 1972,
 		date: "2026-12-23",
 		text: "3D games: a player knocked to the floor stays where he fell instead of sliding back along it, players lined up for a free throw don't wander off across the lane while the shooter has the ball, and a player who stops for a split second or picks up a loose ball no longer snaps upright before he runs off.",
+	},
+	{
+		n: 1971,
+		date: "2026-12-23",
+		text: "3D games: fouls on a shot are real hits now. The defender gets to the spot, sets himself and takes it in the chest, and a hard one puts him flat on his back, feet up and sliding, till a teammate pulls him up. The shooter gets the shot off through it and is knocked off his line, sometimes onto a hand or down on the floor, and the whistle on an and-one goes as the contact happens. Men also step round anybody down on the floor now, not over his legs. At free throws, nobody rushes to his spot at a sprint or drifts off it before the shot.",
 	},
 	{
 		n: 1970,
