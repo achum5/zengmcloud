@@ -76,6 +76,8 @@ const BRING = [
 const BRING_AT = [0.1, 0.25, 0.5, 0.75, 0.9] as const;
 
 const RUNNER = 15.3;
+// (Off a basket or a dead ball, taken out and brought up: 81 games.)
+const RUNNER_SET = 14;
 const RUNNER_SHOT = [0.4, 0, -0.5] as const;
 const RUNNER_TRIP = 2.6;
 const RUNNER_OWN = [-3.6, -2.3, -1.3, -0.6, 0.1, 0.8, 1.6, 2.5, 3.8] as const;
@@ -256,6 +258,10 @@ export const runnerPace = (
 	RUNNER_SHOT[shotClass(gap)] +
 	RUNNER_TRIP * (u - 0.5) +
 	readAt(RUNNER_OWN, (i) => (i + 1) / 10, own);
+
+// The same with the ball taken out and brought up, `left` s to the shot.
+export const setRunnerPace = (left: number | undefined, own: number): number =>
+	runnerPace(left, 0.5, own) + RUNNER_SET - RUNNER;
 
 // How fast up the floor (ft/s) a man gets back, off a ball won live by the
 // others, `out` feet from the rim he gets back to, in a trip `u` of the way

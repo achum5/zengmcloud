@@ -48,7 +48,7 @@ BODIES = [
 ]
 # The faces kept at each distance (gpu/courtsidePeople.ts draws the coarsest
 # that is no more than a part of a pixel off).
-BODY_FACES = (2600, 950, 340, 140)
+BODY_FACES = (2600, 1050, 340, 140)
 # What no light gets to in any of his poses (the lit side of him being about
 # 1) is under his clothes or his hair: left out of him. Kept, and him made of
 # a few hundred faces, it came through them - black, for want of any light.
@@ -526,9 +526,10 @@ DIP = dict(suit=-0.15)
 # --- Fewer faces ------------------------------------------------------------
 
 
-def simplify(F, P, extra, faces, prune=False):
+def simplify(F, P, extra, faces, prune=False, hold=None):
     """`F` in about `faces` faces, a part of the same points: as near as they
-    go to where he is (P) and to `extra` (him in other poses, his light)."""
+    go to where he is (P) and to `extra` (him in other poses, his light).
+    `hold`: the points to be left where they are."""
     import ctypes as ct
 
     import meshoptimizer as mo
@@ -543,7 +544,8 @@ def simplify(F, P, extra, faces, prune=False):
     lib.meshopt_simplifyWithAttributes.restype = z
 
     # (Only the points it has: one left out at the same place holds another.)
-    F, used, P, *extra = compact(F, P, *extra)
+    held = np.zeros(len(P), np.uint8) if hold is None else hold.astype(np.uint8)
+    F, used, P, held, *extra = compact(F, P, held, *extra)
     size = (P.max(0) - P.min(0)).max()
     at = ((P - P.min(0)) / size).astype(np.float32)
     ex = np.concatenate([e / size if i == 0 else e for i, e in enumerate(extra)], 1).astype(np.float32)
@@ -556,6 +558,7 @@ def simplify(F, P, extra, faces, prune=False):
         np.ascontiguousarray(at),
         np.ascontiguousarray(ex),
         w,
+        vertex_lock=np.ascontiguousarray(held),
         target_index_count=faces * 3,
         target_error=1.0,
         options=mo.SIMPLIFY_PRUNE if prune else 0,
@@ -1037,11 +1040,13 @@ BODY_PX = 512
 HEAD_PX = 256
 
 
-def finish(P, F, what, L, sizes, px, draw, front=None, up=0, others=(), shaped=()):
+def finish(P, F, what, L, sizes, px, draw, front=None, up=0, others=(), shaped=(), rim=None):
     """The points, faces at each distance, picture and light of him: `P`
     [poses, points, 3], `L` his light on them, `draw(p, n, what, tri, w)` what
     is on him there. `others`: the poses he is to look like himself in however
-    few his faces; `shaped`: those his limbs are to keep their girth in."""
+    few his faces; `shaped`: those his limbs are to keep their girth in;
+    `rim`: his points round his collar, kept clean up close - with a few big
+    faces there it is torn, the inside of his shirt and his neck through it."""
     dark = L.max(0) < HIDDEN
     seen = dark[F].sum(1) < 2
     print("  under his clothes", int((~seen).sum()), "of", len(F), "faces", flush=True)
@@ -1066,7 +1071,7 @@ def finish(P, F, what, L, sizes, px, draw, front=None, up=0, others=(), shaped=(
     marks = soften(F, n, np.stack([m_, s_, n_]), 1).T
     # The faces up close, and where each is on his picture.
     ex = [np.concatenate([P[o] for o in others], 1)] if len(others) else [np.zeros((n, 1))]
-    F0 = simplify(F, P[up], ex + [np.concatenate([L.mean(0)[:, None] * 0.3, marks * 0.25], 1)], sizes[0])
+    F0 = simplify(F, P[up], ex + [np.concatenate([L.mean(0)[:, None] * 0.3, marks * 0.25], 1)], sizes[0], hold=rim)
     uv = unwrap(P[up], F0, front)
     say("unwrapped")
     key = np.c_[F0.ravel(), np.round(uv.reshape(-1, 2) * 8192).astype(np.int64)]
@@ -1098,7 +1103,7 @@ def finish(P, F, what, L, sizes, px, draw, front=None, up=0, others=(), shaped=(
     has[same, w0] = 1
     fN = N
     for k in (1, 2, 3):
-        G = simplify(G, X[up], e3 + [np.concatenate([lm, kinds, marks[V0] * [0.3, 1, 1], faces], 1)], sizes[k], k == 3)
+        G = simplify(G, X[up], e3 + [np.concatenate([lm, kinds, marks[V0] * [0.3, 1, 1], faces], 1)], sizes[k], k == 3, None if rim is None or k > 1 else rim[V0])
         # What each face is: what he is at its middle.
         g = np.cross(X[up][G[:, 1]] - X[up][G[:, 0]], X[up][G[:, 2]] - X[up][G[:, 0]])
         g /= np.linalg.norm(g, axis=1)[:, None] + 1e-12
@@ -1259,13 +1264,13 @@ def body(at, work, k):
         return drawn(b, S, p, n, w, c, e)
 
     others = [S.names.index(x) for x in ("sat", "cheer", "satClap", "rise1", "satPhone", "towel")]
-    d = finish(P, F, what, L, BODY_FACES, BODY_PX, draw, up=up, others=others, shaped=others[1:2])
+    d = finish(P, F, what, L, BODY_FACES, BODY_PX, draw, up=up, others=others, shaped=others[1:2], rim=round_neck(P[up], F, what))
     O, u, f, s = head_at(S)
     np.savez_compressed(f"{work}/body{k}.npz", H=S.H, head=np.stack([O, u, f, s], 1), names=S.names, **{x: v for x, v in d.items() if x != "T"}, **{f"T{i}": t for i, t in enumerate(d["T"])})
 
 
-def to_edge(p, F, what):
-    """How far each point is in from its shirt's collar (less than nothing)."""
+def round_neck(p, F, what):
+    """The points round his shirt's collar."""
     f = F[what == TOP]
     e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1)
     # (By place: his clothes' own seams are no edge.)
@@ -1274,7 +1279,14 @@ def to_edge(p, F, what):
     u, c = np.unique(e, axis=0, return_counts=True)
     rim = np.unique(u[c == 1])
     rim = rim[(p[rim, 2] > p[:, 2].max() * 0.86) & (np.hypot(p[rim, 0], p[rim, 1]) < 0.5)]
-    return -cKDTree(p[rim]).query(p)[0]
+    on = np.zeros(len(p), bool)
+    on[rim] = True
+    return on[same] if len(same) == len(p) else on
+
+
+def to_edge(p, F, what):
+    """How far each point is in from its shirt's collar (less than nothing)."""
+    return -cKDTree(p[round_neck(p, F, what)]).query(p)[0]
 
 
 def things(S, P, F, what):

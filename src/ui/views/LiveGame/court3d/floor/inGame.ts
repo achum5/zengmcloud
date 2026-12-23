@@ -1138,25 +1138,24 @@ export const resultOf = (win: ShotWindow): Result & { at: Pt } => {
 // knots before the window to the first after the hand-back, so none is cut
 // in two.)
 // Going after it: how quick (a second and a bit to close most of a gap),
-// how hard at most (ft/s each second), how fast at most (ft/s); on it when
-// this near (feet) going this nearly its pace (ft/s); at the most this long
+// how hard at most (ft/s each second); no quicker than he goes flat out
+// (possession/body.ts); on it when this near (feet) going this nearly its pace (ft/s); at the most this long
 // (ms), then eased onto it - what is left of the gap taken off as he goes,
 // this long a foot of it (ms), so it adds no more than a few ft/s to his
 // pace. (Eased over 300 ms after 3 s, a man still off it shot across in a
 // tenth or two: a lurch at 30 ft/s, every few shots.)
 export const CHASE_W = (2 * Math.PI) / 1.3;
 export const CHASE_ACC = 20;
-// (NBA tracking, 60 games, the four seconds after each shot - all ten, over
-// 0.3 s: 1% of the time faster than 18.7 ft/s, 0.4% than 20, 0.1% than 22.)
-const CHASE_TOP = 20;
 // (Of CHASE_ACC, the most he pulls up with onto the director's path.)
 const ONTO_BRAKE = 0.8;
 // A long way off it - more than a second's running: not after the spot it
 // is at now, a man left behind running after it, but across to the first
-// spot on ahead of it he gets to in time going no faster than this (ft/s),
-// looked this far on for (ms) - straight at it, the way a man cuts across to
-// where the play is going.
-const CUT_ACROSS = 18;
+// spot on ahead of it he gets to in time going no faster than this much of
+// flat out - his own, see possession/body.ts - looked this far on for (ms) -
+// straight at it, the way a man cuts across to where the play is going. (Flat
+// out only for the ball coming to him or going from him: at that for every
+// spot, men were over 20 ft/s 1 moment in 170, NBA men 1 in 270.)
+const CUT_ACROSS = 0.86;
 const CUT_AHEAD = 4000;
 const CUT_FROM = 1000;
 // Of the spots on ahead he gets to in time, the one that is the least
@@ -1178,8 +1177,11 @@ const CUT_ON = 2.5;
 // on, a man on his run back went over at the even jog that had him there
 // just as the end of it - behind his spot all the way down the floor, and
 // most when it ran hardest: NBA defenders 21.5 ft from the rim 5 s after a
-// change, ours 26 to the director's 21.6.)
+// change, ours 26 to the director's 21.6.) But no more than this much quicker
+// than the play goes there (ft/s): a man a few strides behind it hurries,
+// he does not sprint.
 const KEEP_UP = 1;
+const HURRY = 2;
 // (Going along that, his pace brought round to it this quickly, 1/s.)
 const CUT_KV = 4;
 // The man with the ball does not cut across to where he takes it: the way he
@@ -1248,12 +1250,18 @@ const reactAfter = (pid: number, R: number): number => {
 const SETTLE_FT = 250;
 const SETTLE_MOST = 3000;
 // (Eased onto it on the run, longer if that would have him faster on the way
-// than CHASE_TOP - or than this much, ft/s, over the director's own pace: two
+// than he runs flat out - or than this much, ft/s, over the director's own pace: two
 // feet made up in half a second by a man going 19 had him at 26.)
 const SETTLE_ADD = 2;
 const quickA: Pt = { x: 0, y: 0 };
 const quickB: Pt = { x: 0, y: 0 };
-const tooQuickOn = (tr: Track, from: number, left: Pt, ms: number): boolean => {
+const tooQuickOn = (
+	tr: Track,
+	from: number,
+	left: Pt,
+	ms: number,
+	flatOut: number,
+): boolean => {
 	const k = 1000 / STEP;
 	runSpotTo(tr, from, quickA);
 	let w = 1;
@@ -1265,7 +1273,7 @@ const tooQuickOn = (tr: Track, from: number, left: Pt, ms: number): boolean => {
 		const by = (w1 - w) * k;
 		if (
 			Math.hypot(vx + left.x * by, vy + left.y * by) >
-			Math.max(CHASE_TOP, Math.hypot(vx, vy) + SETTLE_ADD)
+			Math.max(flatOut, Math.hypot(vx, vy) + SETTLE_ADD)
 		) {
 			return true;
 		}
@@ -1379,6 +1387,11 @@ const SETTLE_RUN = 1500 / 13.9;
 const BOARD_MOST = 3500;
 const BOARD_READ = 150;
 const BOARD_AFTER = 300;
+// The man who gets it, on the glass with the rest till he goes for it: off for
+// it once he would need this much of flat out to be there for it (one still
+// on his way out from the shot was 26 ft from it a second before he had it,
+// and back at 33 ft/s).
+const BOARD_NEEDS = 0.8;
 const BOARD_RIVAL = 6;
 const BOARD_RIVAL_MS = 900;
 const BOARD_BESIDE = 2.6;
@@ -3554,6 +3567,9 @@ export const spliceFloor = (
 		// it - not handed back - till this: see THE GLASS.)
 		hold: number;
 		glass: number;
+		// (His own way asks more than he can run: after it at his own pace, as
+		// the rest go after theirs.)
+		behind: boolean;
 		v: Pt;
 		spotAt: (t: number) => Pt;
 		movedBy: (t: number) => number;
@@ -4247,7 +4263,8 @@ export const spliceFloor = (
 			let leave: Chaser["leave"];
 			if (board && pid === board.r) {
 				const { spot } = board.pick;
-				const { go, by } = board;
+				const { by } = board;
+				let { go } = board;
 				const hop = !!board.pick.hop;
 				// (Off the floor, on the hop: stopped over it. In the air: up for it
 				// on the run.)
@@ -4368,6 +4385,7 @@ export const spliceFloor = (
 				};
 				if (way) {
 					leave = (p2, v2, t) => {
+						go = Math.min(go, t);
 						leg = legFrom(p2, v2, t, t);
 						after = wayDown();
 					};
@@ -4554,6 +4572,7 @@ export const spliceFloor = (
 							)
 						: -1,
 				glass: leadTill,
+				behind: false,
 				leave,
 				left: false,
 				v,
@@ -4636,6 +4655,7 @@ export const spliceFloor = (
 					let across: number | undefined;
 					// (A long way off it: across to where he meets it, see CUT_ACROSS.)
 					if (c.movedBy(t) === 0) {
+						const easy = CUT_ACROSS * c.body.run;
 						let meet: number | undefined;
 						for (const m of c.meets) {
 							if (m > j) {
@@ -4665,16 +4685,13 @@ export const spliceFloor = (
 								if (his) {
 									const b = c.path[w - 1]!;
 									const pace = Math.hypot(q.x - b.x, q.y - b.y) / dt;
-									if (
-										d <=
-										Math.min(CUT_ACROSS, pace + CARRY_ON) * (w - j) * dt
-									) {
+									if (d <= Math.min(easy, pace + CARRY_ON) * (w - j) * dt) {
 										u = w;
 										break;
 									}
 									continue;
 								}
-								if (d > (CUT_ACROSS * (w - j) * STEP) / 1000) {
+								if (d > (easy * (w - j) * STEP) / 1000) {
 									continue;
 								}
 								const run = d + c.len[most]! - c.len[w]!;
@@ -4756,12 +4773,15 @@ export const spliceFloor = (
 							const nowOff = Math.hypot(q.x - g.x, q.y - g.y);
 							const closing =
 								(nowOff - Math.hypot(q.x - gf.x, q.y - gf.y)) / dt;
-							const fast = Math.max(D / T, closing + (D - nowOff) / KEEP_UP);
+							const fast = Math.max(
+								D / T,
+								closing + Math.min(HURRY, (D - nowOff) / KEEP_UP),
+							);
 							const k =
 								fast > 1e-9
 									? Math.min(
 											1,
-											CUT_ACROSS / fast,
+											(u === meet ? c.body.run : easy) / fast,
 											Math.sqrt(pace * pace + 2 * CHASE_ACC * ONTO_BRAKE * D) /
 												fast,
 										)
@@ -4859,24 +4879,46 @@ export const spliceFloor = (
 					c.push = a;
 					c.v = { x: c.v.x + a.x * dt, y: c.v.y + a.y * dt };
 					const vl = Math.hypot(c.v.x, c.v.y);
-					const top = Math.min(CHASE_TOP, c.body.top);
+					const top = c.body.run;
 					if (vl > top) {
 						c.v = { x: (c.v.x * top) / vl, y: (c.v.y * top) / vl };
 					}
 					c.p = { x: c.p.x + c.v.x * dt, y: c.p.y + c.v.y * dt };
+					// (Farther from it than he was to be by now: off for it sooner.)
+					if (board && c.tr.pid === board.r && !goneFor(t)) {
+						const { v1 } = upTo(c.p, c.v, t, board.by, board.pick.spot);
+						if (Math.hypot(v1.x, v1.y) > BOARD_NEEDS * c.body.run) {
+							board.go = t - STEP;
+						}
+					}
 					// (THE BOARD's man on his way exactly, not chasing it, once he
 					// goes for it: off the glass, from where he is then.)
-					if (board && c.tr.pid === board.r && goneFor(t) && t <= c.glass) {
+					if (
+						board &&
+						c.tr.pid === board.r &&
+						goneFor(t) &&
+						t <= c.glass &&
+						!c.behind
+					) {
 						if (!c.left) {
 							c.left = true;
 							c.leave?.(c.p, c.v, t);
 						}
 						const q = c.spotAt(t);
-						c.v = {
+						const v = {
 							x: (q.x - c.p.x + c.v.x * dt) / dt,
 							y: (q.y - c.p.y + c.v.y * dt) / dt,
 						};
-						c.p = q;
+						// (Down with it, and off up the floor quicker than he goes flat
+						// out: after it as the rest are, from here on. A slow man, his
+						// run up it as quick as he is, was eased onto it from 11 ft
+						// behind at 27 ft/s.)
+						if (t > board.land && Math.hypot(v.x, v.y) > c.body.run) {
+							c.behind = true;
+						} else {
+							c.v = v;
+							c.p = q;
+						}
 					}
 					// (Going on as he was, not on off the floor.)
 					if (t <= c.react) {
@@ -4912,7 +4954,7 @@ export const spliceFloor = (
 					P.w =
 						c.done ||
 						(pid === win.shooter && t < R + CHASE_UP) ||
-						(pid === board?.r && goneFor(t) && t <= c.glass)
+						(pid === board?.r && goneFor(t) && t <= c.glass && !c.behind)
 							? 0
 							: 1;
 				}
@@ -4960,10 +5002,11 @@ export const spliceFloor = (
 							M.c.p = { x: M.c.p.x + mx, y: M.c.p.y + my };
 							M.c.v = { x: M.c.v.x + mx / dt, y: M.c.v.y + my / dt };
 							const vl = Math.hypot(M.c.v.x, M.c.v.y);
-							if (vl > CHASE_TOP) {
+							const top = M.c.body.run;
+							if (vl > top) {
 								M.c.v = {
-									x: (M.c.v.x * CHASE_TOP) / vl,
-									y: (M.c.v.y * CHASE_TOP) / vl,
+									x: (M.c.v.x * top) / vl,
+									y: (M.c.v.y * top) / vl,
 								};
 							}
 						}
@@ -5113,7 +5156,7 @@ export const spliceFloor = (
 			while (
 				settle < SETTLE_MOST &&
 				(left.x !== 0 || left.y !== 0) &&
-				tooQuickOn(tr, cEnd, left, settle)
+				tooQuickOn(tr, cEnd, left, settle, chased.body.run)
 			) {
 				settle = Math.min(SETTLE_MOST, settle * 1.25);
 			}
@@ -5862,13 +5905,26 @@ export const spliceFloor = (
 					!!g && !!onWas && pick?.kind === "hold" && pick.pid === onPid;
 				const ex = toOn ? g![1] - onWas!.x : dx;
 				const ey = toOn ? g![2] - onWas!.y : dy;
+				const goesToo = (s: BallSeg | undefined) =>
+					!!s &&
+					s.t0 >= R - 1 &&
+					s.t0 < (pick?.t0 ?? R + 51) &&
+					(toOn || s.t0 <= R + 50);
 				let first = true;
-				tl.ball = tl.ball.map((s) => {
+				tl.ball = tl.ball.map((s, i) => {
+					// (Knocked down out of his hands, it comes down where it
+					// first bounces from.)
+					const down = tl.ball[i + 1];
 					if (
-						s.t0 < R - 1 ||
-						s.t0 >= (pick?.t0 ?? R + 51) ||
-						(!toOn && s.t0 > R + 50)
+						first &&
+						s.kind === "fly" &&
+						!("pid" in s.to) &&
+						down?.kind === "bounce" &&
+						goesToo(down)
 					) {
+						return { ...s, to: { ...s.to, x: s.to.x + dx, y: s.to.y + dy } };
+					}
+					if (!goesToo(s)) {
 						return s;
 					}
 					if (s.kind === "bounce") {

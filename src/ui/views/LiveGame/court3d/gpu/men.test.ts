@@ -104,9 +104,13 @@ describe("the men's shaders, made to read all the men's numbers at once", () => 
 			expect(src.match(/texelFetch\(/g)).toHaveLength(3);
 		}
 		// (The batched ways, and the old: from his row.)
-		for (const src of [plain, old]) {
+		// (And drawn plainly, his reflection's one color there.)
+		for (const [src, n] of [
+			[plain, 6],
+			[old, 5],
+		] as const) {
 			expect(src).not.toContain("uniform Own");
-			expect(src.match(/texelFetch\(/g)).toHaveLength(5);
+			expect(src.match(/texelFetch\(/g)).toHaveLength(n);
 		}
 	});
 

@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1935,
+		date: "2026-12-23",
+		text: "3D games: the fans in the seats nearest the camera, behind the benches and along the baselines look like real people on phones now, with round heads and real arms, hands and clothes, instead of dark blocky shapes. Players' reflections show in the wood of the floor, on phones too. And it all takes less work: about a sixth fewer shapes to draw in every picture on a phone.",
+	},
+	{
+		n: 1934,
+		date: "2026-12-23",
+		text: "3D games: everybody runs at real NBA pace. Fast breaks and runs back on defense get up to the speeds NBA players really reach, men build up to it over a couple of seconds instead of hitting a wall, whole teams no longer rush up the floor after a timeout faster than people can run, and nobody skips across the floor when he gets the ball right back. Results don't change.",
+	},
+	{
+		n: 1933,
+		date: "2026-12-23",
+		text: "3D games: Atlanta plays in its own arena now, the real building part by part: black seats all the way round, the floor club sunk between the stands behind one basket, a lounge along one side and two floors of lit suites under a wooden canopy on the other, tall screens in the far corners and wide ones over the near ones, and one giant scoreboard screen that wraps all the way round. With the real Team Info file the arena's real name stands on top of it in lights, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1932,
 		date: "2026-12-23",
 		text: "3D games: chase-down blocks. On some fast breaks that end in a block, a defender sprints the ball handler down from behind, takes off on one foot and swats the shot at the rim. Alley-oops look more real too: the lob is caught at different points of the jump, and about half are caught and thrown down with both hands.",

@@ -269,7 +269,14 @@ def octagon_at(i, t, d):
     return q, b, n, True
 
 
+# (A part of a deck plan may stand further out at some stations than at
+# others: decks.py's "bow", how much at u, while it is built.)
+BOW = [None]
+
+
 def P(u, d, z):
+    if BOW[0]:
+        d += BOW[0](u)
     if OCTAGON:
         u = u % L
         for i, s in enumerate(SEGS):
@@ -4529,7 +4536,9 @@ def export_bowl(path):
     probe = bpy.data.objects.new("probes", pm)
     scene.collection.objects.link(probe)
 
-    objs = [o for o in scene.objects if o.type == "MESH"]
+    # (Not one whose every face is on the near side, in its own mesh: Atlanta's
+    # suites.)
+    objs = [o for o in scene.objects if o.type == "MESH" and len(o.data.polygons)]
     for o in objs:
         if o is not probe and o.name != "seatm":
             bm = bmesh.new()
