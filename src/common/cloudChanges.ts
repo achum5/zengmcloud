@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2063,
+		date: "2026-12-23",
+		text: "Shared leagues: players' 3D heads for the next games are made ahead of time again when you open the league. Loading them could be turned away while the league was still connecting, so a game watched right after it was simmed could start with flat faces, on phones above all.",
+	},
+	{
 		n: 2062,
 		date: "2026-12-23",
 		text: "Show more on a game's recap now opens just the rest of the story, with no players or clips in the middle of it. The 3D clips of the game's best plays moved down to Plays, under Top plays.",
