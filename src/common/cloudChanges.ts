@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1922,
+		date: "2026-12-23",
+		text: "3D games: Indiana plays in its own arena now, the real building level by level: the curved barn roof on its green steel trusses, the big windows, the two levels of suites, the terraces and bar over one end, and the long, low scoreboard with its underside full of screens. Retired numbers hang on one side and titles on the other. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1921,
 		date: "2026-12-23",
 		text: "3D games: winning the title is a celebration now. The bench storms the floor, players hug and jump all over each other, and confetti in the team's colors comes down if they won it at home. Then the stage comes out: champions shirts and caps, the commissioner hands the trophy to the coach, and the team's best player lifts it with everybody around him. College national title games get it too.",
