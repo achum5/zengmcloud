@@ -1,5 +1,6 @@
 import type { GrownEar } from "./hairGrown.ts";
 import type { Scalp } from "./hairMass.ts";
+import { hairUnder, type Strap } from "./headStrap.ts";
 
 // HIS HAIR IN CARDS, as games draw hair (a groom of real strands, baked
 // onto strips that follow its locks - see tools/hair/README.md): each cut
@@ -820,28 +821,36 @@ export const cardsBuild = (
 	kit: CardsKit,
 	id: string,
 	flip: boolean,
+	under?: readonly Strap[],
 ): HairCards => {
 	let reach = 0;
+	const { C, N, grid, rs, dens, ear } = scalp;
+	const from: ScalpCards = {
+		C,
+		N,
+		grid,
+		rs,
+		dens,
+		ear,
+		...(under && under.length > 0 && { under }),
+	};
 	const lods = kit.lods.map((L) => {
-		const l = cardsLod(scalp, L, id, flip);
+		const l = cardsLod(from, L, id, flip);
 		reach = Math.max(reach, l.reach);
 		return { points: l.points, idx: l.idx };
 	});
-	const { C, N, grid, rs, dens, ear } = scalp;
-	return {
-		id,
-		lods,
-		reach,
-		ear,
-		src: { scalp: { C, N, grid, rs, dens, ear }, flip },
-	};
+	return { id, lods, reach, ear, src: { scalp: from, flip } };
 };
 // What of his skull his cards are laid from (see cardsBuild): kept, so the
 // finest of them can be laid again when wanted (see gpu/heads3d.ts).
 export type ScalpCards = Pick<
 	Scalp,
 	"C" | "N" | "grid" | "rs" | "dens" | "ear"
->;
+> & {
+	// What is strapped round his head, his hair pressed down under it (see
+	// headWear.ts).
+	under?: readonly Strap[];
+};
 // One of his cards' meshes, off one of its kit's (see cardsBuild).
 export const cardsLod = (
 	scalp: ScalpCards,
@@ -849,7 +858,7 @@ export const cardsLod = (
 	id: string,
 	flip: boolean,
 ): { points: Uint8Array; idx: Uint16Array; reach: number } => {
-	const { C } = scalp;
+	const { C, under } = scalp;
 	const thin = cardsThin(id);
 	const over = !!CARD_FILES[id]?.over;
 	const combed = cardsCombed(id);
@@ -923,9 +932,27 @@ export const cardsLod = (
 							? THIN.least +
 								(1 - THIN.least) * sm(THIN.full[0], THIN.full[1], d)
 							: 0.55 + 0.45 * less);
-				pos[k * 3] = C[0] + dx * (r + h);
-				pos[k * 3 + 1] = C[1] + dy * (r + h);
-				pos[k * 3 + 2] = C[2] + dz * (r + h);
+				let out = r + h;
+				if (under) {
+					// (Where it comes to rest is not straight under where it was:
+					// level with the strap as it lies there.)
+					for (let go = 0; go < 2; go++) {
+						out =
+							r +
+							Math.min(
+								h,
+								hairUnder(
+									under,
+									C[0] + dx * out,
+									C[1] + dy * out,
+									C[2] + dz * out,
+								),
+							);
+					}
+				}
+				pos[k * 3] = C[0] + dx * out;
+				pos[k * 3 + 1] = C[1] + dy * out;
+				pos[k * 3 + 2] = C[2] + dz * out;
 			}
 			// (Narrower at his hairline: toward its middle.)
 			for (let row = 0; row < L.rows; row++) {

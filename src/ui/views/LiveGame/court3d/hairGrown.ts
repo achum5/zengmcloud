@@ -1,4 +1,5 @@
 import type { CutShape } from "./hairMass.ts";
+import type { Strap } from "./headStrap.ts";
 
 // HIS HAIR, REAL HAIR GROWN OUT OF HIS HEAD (a drawn head's - see
 // headGeo.ts CARTOON), as his beard is (see beard3d.ts): not painted on
@@ -315,6 +316,8 @@ export type HeadGrown = {
 	thin: boolean;
 	// Drawn mirrored (see faces.js hair.flip).
 	flip: boolean;
+	// Strapped down (see headWear.ts).
+	under?: Strap[];
 };
 
 // HOW A CUT GROWS ROUND THE SIDES AND BACK OF HIS HEAD (faces.js units, as

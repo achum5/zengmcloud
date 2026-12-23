@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2040,
+		n: 2041,
 		date: "2026-12-23",
 		text: "3D games open more like a real broadcast: two announcers talk with microphones on the floor while the teams warm up, and each team's star gets a close-up, then a full-screen card with his numbers and where they rank in the league, with team-colored wipes in between.",
+	},
+	{
+		n: 2040,
+		date: "2026-12-23",
+		text: "3D players' gear looks like what NBA players really wear: arm sleeves that stop at the middle of the biceps, terrycloth wristbands, padded knee sleeves, hinged braces, ribbed socks, snug undershirts, knit shoes, and real headbands, goggles and face masks in place of ones drawn on. A face mask and goggles can be picked for a player under Gear, and players who wear glasses play in goggles.",
 	},
 	{
 		n: 2039,

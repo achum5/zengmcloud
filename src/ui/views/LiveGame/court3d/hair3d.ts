@@ -1,6 +1,7 @@
 import type { FaceConfig } from "facesjs";
 import { loadSource, type PicSource, sourceDecoded } from "./canvases.ts";
 import { HEAD_POINT, type HeadMesh } from "./headGeo.ts";
+import { SKULL_MID } from "./headStrap.ts";
 
 // HIS HAIR AS A SHAPE OF ITS OWN (a trial, with the heads with depth - see
 // headGeo.ts, gpu/heads3d.ts): each of faces.js's haircuts sculpted in
@@ -91,7 +92,7 @@ export const HAIR_FILES: Readonly<Record<string, number>> = {
 // The middle of his skull, which his hair is fitted round (faces.js units
 // from the middle of his face: across, down, toward whoever looks at him -
 // that from his ear, as the heads' skull has it).
-const MID = [0, -30, 35] as const;
+const MID = SKULL_MID;
 export const HAIR_MID = MID;
 // Positions in the file, so many to a faces.js unit.
 const POS = 32;
