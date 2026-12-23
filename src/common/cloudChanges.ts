@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1947,
+		date: "2026-12-23",
+		text: "3D games: screens look like NBA screens now. The big man gets there, plants his feet wide, sinks into it with his hands in low or folded across his chest, takes the hit without shuffling, and pushes off that wide base into his roll. The defender chasing the ball turns sideways to squeeze by, with an arm up over the screener. Before, the screener stood tall on narrow feet with his hands held out in front of him, still taking steps as he was run into.",
+	},
+	{
 		n: 1946,
 		date: "2026-12-23",
 		text: "3D game sound, closer again to a real NBA broadcast. The bounce of the ball, passes and players' feet were made again to match how they sound on TV, with far fewer sneaker squeaks. You can hear bodies bump on screens and box outs, a player hit the floor, and the rim spring back when a dunker lets go. The crowd is quieter as the ball is brought up, builds through the possession, rises early on a fast break, and roars bigger.",

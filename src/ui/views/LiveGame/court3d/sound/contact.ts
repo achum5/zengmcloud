@@ -23,9 +23,14 @@ const PACE_MOST = 16;
 
 // Which of what he does is a man into another: when into it (ms), and how
 // hard at the least - harder by as fast as he came.
-const INTO: Partial<Record<AnimName, { at: number; least: number }>> = {
+// `near`: only with a man of theirs this near him then (feet) - he can go
+// round a screen and never touch it.
+const INTO: Partial<
+	Record<AnimName, { at: number; least: number; near?: number }>
+> = {
 	// (Into a screen: see the director's hits on them.)
 	bump: { at: 60, least: 0.35 },
+	getOver: { at: 280, least: 0.3, near: 2 },
 	boxOut: { at: 90, least: 0.2 },
 	fight: { at: 90, least: 0.2 },
 	hack: { at: 200, least: 0.35 },
@@ -82,6 +87,23 @@ const downOf = (a: Act): { at: number; hard: number } | undefined => {
 	return downs.get(key);
 };
 
+const touching = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	near: number,
+): boolean => {
+	const p = floorSpotOf(tr, t);
+	const at = p && { x: p.x, y: p.y };
+	for (const o of tl.tracks.values()) {
+		const q = o.team !== tr.team && at ? floorSpotOf(o, t) : undefined;
+		if (q && Math.hypot(q.x - at!.x, q.y - at!.y) <= near) {
+			return true;
+		}
+	}
+	return false;
+};
+
 export const contactCues = (tl: CourtTimeline): Cue[] => {
 	if (tl.warmup) {
 		return [];
@@ -112,7 +134,11 @@ export const contactCues = (tl: CourtTimeline): Cue[] => {
 	for (const tr of tl.tracks.values()) {
 		for (const a of tr.acts) {
 			const i = INTO[a.anim];
-			if (i && a.t1 - a.t0 > i.at) {
+			if (
+				i &&
+				a.t1 - a.t0 > i.at &&
+				(i.near === undefined || touching(tl, tr, a.t0 + i.at, i.near))
+			) {
 				const t = a.t0 + i.at;
 				add(
 					into,
