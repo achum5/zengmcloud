@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2060,
+		date: "2026-12-23",
+		text: "The gear editor in Customize Player has a Random button. Each press puts together gear the player could really be wearing: what players wear that season, about as often as they really wear it, in his team's colors, with shoes from his own brand if he has one. Shoes and gear are also down to name brands now, like Nike, Jordan and adidas. To clear out the little-known ones, press Apply Real Gear in League Settings again.",
+	},
+	{
 		n: 2059,
 		date: "2026-12-23",
-		text: "Real gear for the whole league: there are now 275 real shoes from 30 brands, and every current NBA player wears his own. Everybody else, random players included, has a shoe deal with one brand and wears its shoes of that season. Press Apply Real Gear in League Settings to put it on every player in your league now. In Customize Player you can pick any shoe in any colors, and a brand for headbands, sleeves, wristbands, pads, tights and socks.",
+		text: "Real gear for the whole league: there are now more than 250 real shoes to pick from, and nearly every current NBA player wears his own. Everybody else, random players included, has a shoe deal with one brand and wears its shoes of that season. Press Apply Real Gear in League Settings to put it on every player in your league now. In Customize Player you can pick any shoe in any colors, and a brand for headbands, sleeves, wristbands, pads, tights and socks.",
 	},
 	{
 		n: 2058,
