@@ -345,7 +345,7 @@ const TIC: Tic = {
 	down: 0,
 };
 const hump = (u: number) => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) ** 2);
-type Felt = {
+export type Stirred = {
 	low: number;
 	hot: number;
 	glad: number;
@@ -353,7 +353,7 @@ type Felt = {
 	wound: number;
 	soft: number;
 };
-const feltOf = (m: Mood, out: Felt) => {
+export const feltOf = (m: Mood, out: Stirred) => {
 	const d = Math.max(0, -m.joy);
 	out.glad = Math.max(0, m.joy);
 	out.low = d * (1 - 0.75 * m.fire);
@@ -364,8 +364,64 @@ const feltOf = (m: Mood, out: Felt) => {
 		(1 - Math.min(1, 1.3 * Math.abs(m.joy)));
 	out.soft = m.soft;
 };
+// ON HIS FACE, so much of it (`k`) - and in how he holds himself (degrees: his
+// chest over, his head down), into `out`.
+const FACE = {
+	up: 0,
+	knit: 0,
+	frown: 0,
+	sorrow: 0,
+	down: 0,
+	squint: 0,
+	jaw: 0,
+	lid: 0,
+};
+export const faceOf = (f: Stirred, k: number): typeof FACE => {
+	FACE.up = k * (FELT.brow.up * f.up + FELT.brow.wound * f.wound);
+	FACE.knit = k * FELT.brow.hot * f.hot;
+	FACE.frown =
+		k *
+		(FELT.frown.low * f.low +
+			FELT.frown.hot * f.hot +
+			FELT.frown.wound * f.wound +
+			FELT.frown.soft * f.soft);
+	FACE.sorrow =
+		k *
+		(FELT.sorrow.low * f.low +
+			FELT.sorrow.hot * f.hot +
+			FELT.sorrow.soft * f.soft);
+	FACE.down =
+		k *
+		(FELT.down.low * f.low + FELT.down.hot * f.hot + FELT.down.wound * f.wound);
+	FACE.squint =
+		k *
+		(FELT.squint.hot * f.hot +
+			FELT.squint.wound * f.wound +
+			FELT.squint.soft * f.soft);
+	FACE.jaw = k * FELT.jaw.up * f.up;
+	FACE.lid = FELT.lid.low * f.low + FELT.lid.soft * f.soft;
+	return FACE;
+};
+export const holdsHimself = (
+	f: Stirred,
+	k: number,
+	out: [number, number, number],
+) => {
+	out[0] =
+		k *
+		(FELT.lean.low * f.low +
+			FELT.lean.hot * f.hot +
+			FELT.lean.glad * f.glad +
+			FELT.lean.up * f.up);
+	out[1] =
+		k *
+		(FELT.nod.low * f.low +
+			FELT.nod.hot * f.hot +
+			FELT.nod.glad * f.glad +
+			FELT.nod.up * f.up);
+};
 // (Into TIC: every one there, every frame.)
-const ticAt = (pid: number, t: number, f: Felt): Tic => {
+const ticAt = (pid: number, t: number, f: Stirred): Tic => {
 	const o = TIC;
 	o.breath = o.nod = o.look = o.jaw = 0;
 	o.smile = o.lid = o.squint = o.down = 0;
@@ -462,7 +518,7 @@ type Actor = {
 	// How he feels, and what shows of it; how he holds himself for it (see
 	// evaluate.ts PlayerState bears), how much of that there is now.
 	mood: Mood;
-	felt: Felt;
+	felt: Stirred;
 	bears: [number, number, number];
 	bear: number;
 	// His head shaken: so far round (degrees).
@@ -800,19 +856,10 @@ export const makeActors = (): Actors => {
 		a.bear += (w - a.bear) * (dt < 0 ? 1 : 1 - Math.exp(-dt / BEAR_MS));
 		const { felt, bears, way } = a;
 		const k = a.bear;
-		bears[0] =
-			k *
-			(way.sat ? LEAN_SAT : 1) *
-			(FELT.lean.low * felt.low +
-				FELT.lean.hot * felt.hot +
-				FELT.lean.glad * felt.glad +
-				FELT.lean.up * felt.up);
-		bears[1] =
-			k *
-			(FELT.nod.low * felt.low +
-				FELT.nod.hot * felt.hot +
-				FELT.nod.glad * felt.glad +
-				FELT.nod.up * felt.up);
+		holdsHimself(felt, k, bears);
+		if (way.sat) {
+			bears[0] *= LEAN_SAT;
+		}
 		bears[2] = k * (tic?.breath ?? 0);
 	};
 
@@ -1029,42 +1076,24 @@ export const makeActors = (): Actors => {
 		// (What he feels is there more, and less, as he thinks of it.)
 		const bad = Math.min(1, felt.low + felt.hot);
 		const swell = 0.75 + 0.25 * drift(a.pid, 551, t / 1.4);
+		const face = faceOf(felt, swell);
 		act.brow =
 			Math.max(
 				0.5 * a.lean,
 				flash >= 0 && flash < 1 ? 0.45 * Math.sin(Math.PI * flash) : 0,
 				listening ? 0.12 * (1 + drift(a.pid, 521, t)) : 0,
-				swell * (FELT.brow.up * felt.up + FELT.brow.wound * felt.wound),
-			) +
-			swell * FELT.brow.hot * felt.hot;
+				face.up,
+			) + face.knit;
 		act.frown = Math.max(
 			a.kind === "hands" || listening
 				? Math.max(0, 0.16 * drift(a.pid, 525, t / 2))
 				: 0,
-			swell *
-				(FELT.frown.low * felt.low +
-					FELT.frown.hot * felt.hot +
-					FELT.frown.wound * felt.wound +
-					FELT.frown.soft * felt.soft),
+			face.frown,
 		);
-		act.sorrow =
-			swell *
-			(FELT.sorrow.low * felt.low +
-				FELT.sorrow.hot * felt.hot +
-				FELT.sorrow.soft * felt.soft);
-		act.down =
-			swell *
-				(FELT.down.low * felt.low +
-					FELT.down.hot * felt.hot +
-					FELT.down.wound * felt.wound) +
-			tic.down;
-		act.squint =
-			swell *
-				(FELT.squint.hot * felt.hot +
-					FELT.squint.wound * felt.wound +
-					FELT.squint.soft * felt.soft) +
-			tic.squint;
-		act.jaw = Math.max(tic.jaw, swell * FELT.jaw.up * felt.up);
+		act.sorrow = face.sorrow;
+		act.down = face.down + tic.down;
+		act.squint = face.squint + tic.squint;
+		act.jaw = Math.max(tic.jaw, face.jaw);
 		act.glad = 1 + 0.2 * felt.glad - 0.85 * bad;
 		act.grin =
 			(posed
@@ -1089,11 +1118,7 @@ export const makeActors = (): Actors => {
 						(a.voice > 0 ? 0.7 : 1)),
 			tic.smile,
 		);
-		act.lid = Math.max(
-			blinkShape(t - a.blink),
-			tic.lid,
-			FELT.lid.low * felt.low + FELT.lid.soft * felt.soft,
-		);
+		act.lid = Math.max(blinkShape(t - a.blink), tic.lid, face.lid);
 		a.tic = tic.look;
 	};
 

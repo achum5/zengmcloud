@@ -1063,19 +1063,12 @@ const profileHead = (
 	}
 	ctx.lineCap = "butt";
 };
-// An official blowing his whistle: as his fist goes up to stop the clock,
+// An official blowing his whistle: as his hand goes up to stop the clock,
 // and through the first of whatever call he makes.
-const WHISTLES = new Set([
-	"signalHit",
-	"signalHold",
-	"signalBlock",
-	"signalPush",
-	"signalCharge",
-	"signalSide",
-	"travel",
-]);
+const WHISTLES = new Set(["waveOff", "travel"]);
 export const whistleOf = (st: { anim: string; phase: number }): boolean =>
-	st.anim === "signalUp" || (WHISTLES.has(st.anim) && st.phase < 0.35);
+	((st.anim === "signalUp" || st.anim === "signalStop") && st.phase < 0.6) ||
+	(WHISTLES.has(st.anim) && st.phase < 0.35);
 // How far his mouth is open (0 to 1), by what he is doing: through the
 // slam of a dunk, the swat of a block, a flex or a roar after - and, less
 // open, having words with an official over a call, a coach calling out to

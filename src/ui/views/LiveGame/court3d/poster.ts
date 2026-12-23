@@ -1,3 +1,4 @@
+import { fallsOn, reeling, thrownDown } from "./balance.ts";
 import { GRAVITY } from "./bounce.ts";
 import type { Act, CourtTimeline, Fx, Move, Track } from "./director.ts";
 import { floorSpotOf, runSpotOf } from "./evaluate.ts";
@@ -61,14 +62,15 @@ const PUSHED_DOWN = 0.28;
 const TURNED = 9;
 const TURNED_MOST = 95;
 
-// Sliding on the floor, and catching himself on his feet going backwards
-// (ft/s a second); no further past the end line than this (feet).
-const SLIDES = 10;
-const STEPS = 12;
+// How he goes back across the floor from there is balance.ts's (reeling,
+// thrownDown); no further past the end line than this (feet), catching
+// himself this much sooner at the most to be back for the ball. Down on the
+// floor he has a look at what was done to him (ms).
 const PAST_LINE = 3.4;
 const BRAKE_MOST = 1.7;
-const DOWN_MS = 2400;
-const STEP_FREE = 120;
+const LOOKS_MS = 450;
+// Over backwards off the hit, and his own going has it from there (ms).
+const REELS_MS = 260;
 // Shoved off to the side at this much at the most (ft/s), to be this clear of
 // where the dunker comes down (feet).
 const OUT_MOST = 6;
@@ -314,62 +316,6 @@ const ballTo = (tl: CourtTimeline, pid: number, t: number): number => {
 	return Infinity;
 };
 
-const FALL_CLOCK: [number, number][] = [
-	[0, 0.06],
-	[0.05, 0.12],
-	[0.15, 0.2],
-	[0.24, 0.27],
-	[1, 1],
-];
-// STAND-IN for balance.ts fallsOn (see "Add ankle breakers").
-const fallsOn = (
-	tl: CourtTimeline,
-	tr: Track,
-	at: number,
-	push: Pt,
-	how: "step" | "down",
-	slow: number,
-): number => {
-	const P = runSpotOf(tr, at);
-	const v = len(push);
-	const u = { x: push.x / v, y: push.y / v };
-	const stop = v / slow;
-	const spot = (t: number): Pt => {
-		const s = Math.min(stop, Math.max(0, t - at) / 1000);
-		const d = v * s - (slow * s * s) / 2;
-		return { x: P.x + u.x * d, y: P.y + u.y * d };
-	};
-	const free = at + (how === "down" ? DOWN_MS : stop * 1000 + STEP_FREE);
-	const back = rejoin(tr, free, spot(free));
-	const face = (u.x > 0 ? -1 : 1) as 1 | -1;
-	const look = { x: P.x - u.x * 4, y: P.y - u.y * 4 };
-	const was = tr.acts;
-	layRuns(
-		tr,
-		at,
-		back.till,
-		(t) => (t <= free ? spot(t) : along(back.at, free, t)),
-		(pace, t) => (t < free ? "back" : gait(pace)),
-	);
-	for (const m of tr.moves) {
-		if (m.t0 >= at && m.t1 <= free + 1) {
-			m.face = face;
-		}
-	}
-	tr.acts = was.filter((a) => a.t1 <= at + 1 || a.t0 >= free);
-	if (how === "down") {
-		tr.acts.push({
-			t0: at - 20,
-			t1: free,
-			anim: "takeCharge",
-			look,
-			clock: FALL_CLOCK,
-		});
-	}
-	tr.acts.sort((a, b) => a.t0 - b.t0);
-	return free;
-};
-
 // (Who dunked on whom, when they met, how hard he was thrown back (ft/s) and
 // whether it put him on the floor.)
 export type Poster = {
@@ -460,7 +406,8 @@ const meets = (
 		3.2 * (level(tr.pid, ["stre"]) ?? 0.45) +
 		2.4 * hash01(tr.pid * 7 + 9, beat);
 	const needed = ballTo(tl, tr.pid, land);
-	const how = push > hold && needed > land + 3600 ? "down" : "step";
+	let how: Poster["how"] =
+		push > hold && needed > land + 3600 ? "down" : "step";
 	// Out from under him: shoved off to the side he was on already as he goes
 	// back, as much as keeps him clear of the man in the air, and of where he
 	// comes down.
@@ -475,52 +422,63 @@ const meets = (
 	const out = { x: -F.y * hand, y: F.x * hand };
 	const D = runSpotOf(d.by, d.down);
 	let brake = 1;
-	const slowed = (v: Pt): number => {
-		const L = len(v);
-		const slow = (how === "down" ? SLIDES : STEPS) * brake;
-		// (Not into the front row.)
+	// (Not into the front row: how far he has the way he is going.)
+	const roomTo = (v: Pt): number => {
 		const x = at0.x + (v.x * (land - hit)) / 1000;
 		const room = v.x < 0 ? x + PAST_LINE : COURT_W + PAST_LINE - x;
-		return Math.max(slow, (Math.abs(v.x) * L) / (2 * Math.max(0.6, room)));
+		return (Math.max(0.6, room) * len(v)) / Math.max(0.1, Math.abs(v.x));
 	};
-	const freely = (v: Pt, t: number): Pt => {
+	const rest = () => (brake > 1 ? 0 : LOOKS_MS);
+	const goes = (v: Pt) =>
+		(how === "down" && thrownDown(len(v), rest(), roomTo(v))) ||
+		reeling(len(v), roomTo(v), brake);
+	const freely = (v: Pt): ((t: number) => Pt) => {
 		const L = len(v);
-		const slow = slowed(v);
-		const s1 = Math.min(L / slow, Math.max(0, t - land) / 1000);
-		const s =
-			Math.min(t - hit, land - hit) / 1000 + s1 - (slow * s1 * s1) / (2 * L);
-		return { x: at0.x + v.x * s, y: at0.y + v.y * s };
+		const { far } = goes(v);
+		return (t) => {
+			const s =
+				Math.min(t - hit, land - hit) / 1000 +
+				(t > land ? far(t - land) / L : 0);
+			return { x: at0.x + v.x * s, y: at0.y + v.y * s };
+		};
 	};
 	let v = { x: 0, y: 0 };
-	let least = Infinity;
-	for (let l = 0; l <= OUT_MOST; l += 0.5) {
-		for (const k of [1, 1.12]) {
-			const w = {
-				x: n.x * push * k + own.x + out.x * l,
-				y: n.y * push * k + own.y + out.y * l,
-			};
-			let bad = l * 0.03 + (k - 1) * 0.6;
-			for (let t = hit + 40; t < d.down; t += 40) {
-				const S = runSpotOf(d.by, t);
-				const P = freely(w, t);
-				bad +=
-					Math.max(0, TOUCH - 0.12 - Math.hypot(P.x - S.x, P.y - S.y)) * 0.5;
-			}
-			const P = freely(w, d.down);
-			bad += Math.max(0, CLEAR[how] - Math.hypot(P.x - D.x, P.y - D.y)) * 1.5;
-			if (bad < least) {
-				least = bad;
-				v = w;
+	const settle = (): void => {
+		let least = Infinity;
+		for (let l = 0; l <= OUT_MOST; l += 0.5) {
+			for (const k of [1, 1.12]) {
+				const w = {
+					x: n.x * push * k + own.x + out.x * l,
+					y: n.y * push * k + own.y + out.y * l,
+				};
+				const go = freely(w);
+				let bad = l * 0.03 + (k - 1) * 0.6;
+				for (let t = hit + 40; t < d.down; t += 40) {
+					const S = runSpotOf(d.by, t);
+					const P = go(t);
+					bad +=
+						Math.max(0, TOUCH - 0.12 - Math.hypot(P.x - S.x, P.y - S.y)) * 0.5;
+				}
+				const P = go(d.down);
+				bad += Math.max(0, CLEAR[how] - Math.hypot(P.x - D.x, P.y - D.y)) * 1.5;
+				if (bad < least) {
+					least = bad;
+					v = w;
+				}
 			}
 		}
+	};
+	settle();
+	// (No floor there to go down on: he stays up.)
+	if (how === "down" && !thrownDown(len(v), rest(), roomTo(v))) {
+		how = "step";
+		settle();
 	}
 	// (Back where he has to be by the time the ball needs him, catching
 	// himself sooner for it - or he never goes up at him.)
-	const freeAt = (): number =>
-		land + (how === "down" ? DOWN_MS : (len(v) / slowed(v)) * 1000 + STEP_FREE);
 	const late = (): boolean => {
-		const f = freeAt();
-		return rejoin(tr, f, freely(v, f)).till > Math.min(needed - 60, upTo);
+		const f = land + goes(v).ms;
+		return rejoin(tr, f, freely(v)(f)).till > Math.min(needed - 60, upTo);
 	};
 	while (late()) {
 		brake += 0.3;
@@ -528,13 +486,14 @@ const meets = (
 			return undefined;
 		}
 	}
+	const going = freely(v);
 	const way = (t: number): Pt => {
 		if (t <= hit) {
 			const P = runSpotOf(was, t);
 			const k = smooth((t - s0) / before);
 			return { x: P.x + m.step.x * k, y: P.y + m.step.y * k };
 		}
-		return freely(v, t);
+		return going(t);
 	};
 	const face = (n.x > 0 ? -1 : 1) as 1 | -1;
 	layRuns(tr, s0, land, way, gait, true);
@@ -578,13 +537,26 @@ const meets = (
 				x: v.x / len(v),
 				y: v.y / len(v),
 				w: Math.min(TURNED_MOST, TURNED * push),
-				ms: how === "down" ? 360 : Math.max(420, freeAt() - land),
+				ms: how === "down" ? 360 : REELS_MS,
 			},
 		},
 	);
 	tr.acts.sort((x, y) => x.t0 - y.t0);
-	const free = fallsOn(tl, tr, land, v, how, slowed(v));
-	tr.arms = tr.arms.filter((g) => g.t1 <= t0 || g.t0 >= free);
+	const room = roomTo(v);
+	let free = fallsOn(tl, tr, land, {
+		toward: v,
+		bad: how === "down" ? "down" : "reel",
+		rest: rest(),
+		room,
+		brake,
+	});
+	if (free === undefined) {
+		const back = rejoin(tr, land, going(land));
+		layRuns(tr, land, back.till, (t) => along(back.at, land, t), gait);
+		free = back.till;
+	}
+	const till = free;
+	tr.arms = tr.arms.filter((g) => g.t1 <= t0 || g.t0 >= till);
 	const seen = stare(tl, d, runSpotOf(tr, land + 700), how, push);
 	if (push > THROUGH || how === "down") {
 		d.fx.big = true;
