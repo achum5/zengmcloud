@@ -67,6 +67,49 @@ export type Pace = {
 	// Held at FAST whatever happens (a test of how fast the device draws:
 	// see gpu/setting.ts).
 	fixed?: boolean;
+	// One of several games up at once (see EVEN BEFORE FAST).
+	even?: Even;
+	// (The work done on the frame about to be drawn before its turn came,
+	// ms: see courtFrames.ts `ahead`.)
+	before?: number;
+};
+
+// EVEN BEFORE FAST: ONE OF SEVERAL GAMES UP AT ONCE. Four games on a
+// computer are drawn by four threads, one card and one browser putting their
+// pictures on the screen, and which of them runs out first is not a court's
+// to know: its own work can be done with time to spare and every third frame
+// late all the same. So it goes by what is seen - its frames late, a share of
+// them, for a few seconds: down to SLOW, every frame of it in its turn, and
+// up again once a frame's work leaves room for it and the slow ones come on
+// time. A try at FAST that does not last is not made again for twice as long
+// each time, so a computer that can't isn't tried on all night.
+export type Even = {
+	retryMs: number;
+	roseAt: number;
+	late: number;
+};
+const LATE_GAP = 1.5;
+const LATE_SHARE = 0.2;
+const LATE_SHARE_SLOW = 0.05;
+const EVEN_WORK_MS = 12;
+const EVEN_RETRY_MS = 15_000;
+const EVEN_RETRY_MOST_MS = 240_000;
+// (A rise that has held this long, held: the next fall waits as the first.)
+const EVEN_HELD_MS = 60_000;
+export const makeEvenPace = (now: number): Pace => ({
+	...makePace(now),
+	even: { retryMs: EVEN_RETRY_MS, roseAt: -Infinity, late: 0 },
+});
+const evenVerdict = (pace: Pace, even: Even, now: number, work: number) => {
+	const late = even.late;
+	if (pace.fps === FAST) {
+		return late > LATE_SHARE ? -1 : 0;
+	}
+	return late <= LATE_SHARE_SLOW &&
+		work < EVEN_WORK_MS &&
+		now - pace.droppedAt > even.retryMs
+		? 1
+		: 0;
 };
 
 export const makePace = (now: number, phone = false): Pace => ({
@@ -158,12 +201,17 @@ export const drawn = (
 		return false;
 	}
 	pace.gaps.push(gap);
-	pace.work.push(workMs);
+	pace.work.push(workMs + (pace.before ?? 0));
 	if (now - pace.from < STRETCH_MS) {
 		return false;
 	}
 	const gapMs = median(pace.gaps);
 	const work = median(pace.work);
+	const { even } = pace;
+	if (even) {
+		const most = (1000 / pace.fps) * LATE_GAP;
+		even.late = pace.gaps.filter((x) => x > most).length / pace.gaps.length;
+	}
 	pace.from = now;
 	pace.gaps = [];
 	pace.work = [];
@@ -171,7 +219,9 @@ export const drawn = (
 		return false;
 	}
 	let verdict = 0;
-	if (
+	if (even) {
+		verdict = evenVerdict(pace, even, now, work);
+	} else if (
 		pace.fps === FAST &&
 		((gapMs > SLOW_GAP_MS && work > SLOW_WORK_MS) ||
 			(pace.phone && work > gapMs * PHONE_BUSY))
@@ -186,8 +236,10 @@ export const drawn = (
 		verdict = 1;
 	}
 	pace.said.push(verdict);
-	const last = pace.said.slice(-AGREE);
-	if (verdict === 0 || last.length < AGREE || last.some((v) => v !== verdict)) {
+	// (Only just tried at FAST again: no second look at it.)
+	const agree = even && now - even.roseAt < EVEN_HELD_MS ? 1 : AGREE;
+	const last = pace.said.slice(-agree);
+	if (verdict === 0 || last.length < agree || last.some((v) => v !== verdict)) {
 		return false;
 	}
 	pace.said = [];
@@ -195,9 +247,18 @@ export const drawn = (
 	if (verdict < 0) {
 		pace.fps = SLOW;
 		pace.droppedAt = now;
+		if (even) {
+			even.retryMs =
+				now - even.roseAt < EVEN_HELD_MS
+					? Math.min(EVEN_RETRY_MOST_MS, even.retryMs * 2)
+					: EVEN_RETRY_MS;
+		}
 	} else {
 		pace.fps = FAST;
 		pace.rises += 1;
+		if (even) {
+			even.roseAt = now;
+		}
 	}
 	return true;
 };

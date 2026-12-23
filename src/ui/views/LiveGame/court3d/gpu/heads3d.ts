@@ -69,6 +69,7 @@ import {
 	castsOnto,
 	castsReady,
 } from "./headCasts.ts";
+import { wearDrop, wearsDraw, type WearsGl, wearsOnto } from "./headWear.ts";
 import { HEAD_OF } from "../meshOcclude.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import {
@@ -89,27 +90,12 @@ import {
 	ownSend,
 	type OwnRows,
 } from "./ownBlock.ts";
-import {
-	FACE_FOLDS_UNIT,
-	FACE_UNITS_UNIT,
-	faceBind,
-	faceDrop,
-	type FaceGl,
-	faceOnto,
-} from "./faceGl.ts";
 import { MAN_BONES_UNIT, MAN_SHADE_GLSL } from "./men.ts";
 import { type OnCard, putOn, takeOff, using } from "./turns.ts";
 import { HAIR3D } from "../hair3d.ts";
 import { LID_FACE } from "../faceReal.ts";
 import { holdSize, letGoHeld } from "../held.ts";
-import {
-	RIG,
-	RIG_FOLD_GLSL,
-	RIG_GLSL,
-	RIG_MOUTH_GLSL,
-	rigAtRest,
-	rigSeen,
-} from "../faceRig.ts";
+import { RIG, RIG_GLSL, RIG_MOUTH_GLSL, rigAtRest } from "../faceRig.ts";
 import { seenPx } from "../resolution.ts";
 
 // THE MEN'S HEADS WITH DEPTH, ON THE GRAPHICS CARD (a trial - see look.ts
@@ -277,14 +263,8 @@ out float vBack;
 out float vFace;
 out vec2 vShade;
 out vec3 vQ;
-// (Where the point of him is now, his face as it is: see faceRig.ts - which
-// of his lips' side of the line between them, how far his jaw has turned it,
-// how his skin folds there; and how his skin has gone round it: see
-// rigFrame.)
+// (Where the point of him is now, his face as it is: see faceRig.ts.)
 out vec3 vP;
-out vec4 vRig;
-out vec3 vAx;
-out vec3 vAy;
 ${MAN_SHADE_GLSL}${CAP_BAND_GLSL}${PEAK_OUT_GLSL}${RIG_GLSL}
 // A POINT OF HIS LID (so much his lid's, not his face's: see faceReal.ts
 // LID_FACE) as his lids are now (see faceRig.ts rigLidsNow): his upper lid's
@@ -318,44 +298,6 @@ vec3 rigLid(vec3 q, float lid) {
 	float z1 = rigBallZ(xy - b.xy, b.w, iris);
 	return vec3(xy, q.z + (z1 - z0 + abs(dv) * ${RIG.lid.lift.toFixed(3)}) * lid);
 }
-// (What is seen of his eyeball: no more of it than his lids are open now - as
-// far under their edges as it was - or his cheek pushed up over what they had
-// covered of it leaves it bare under them.)
-vec3 rigBall(vec3 q) {
-	int i = rigEyeOf(q.xy);
-	vec2 tv = rigEyeAt(i, q.xy);
-	float t = clamp(tv.x, 0.0, 1.0);
-	vec2 now = rigLidsNow(i, t);
-	float hu = rigLidEdge(i, 0, t);
-	float hl = rigLidEdge(i, 1, t);
-	float v = min(max(tv.y, now.y - max(-hl - tv.y, 0.0)), max(now.x, now.y) + max(tv.y - hu, 0.0));
-	vec2 xy = q.xy + rigEyeUp(i) * (v - tv.y);
-	vec4 b = uEye[i];
-	float iris = i == 0 ? uIris[0] : uIris[1];
-	return b.w <= 0.0 ? q
-		: vec3(xy, q.z + rigBallZ(xy - b.xy, b.w, iris) - rigBallZ(q.xy - b.xy, b.w, iris));
-}
-// (His skin under and over his lids never up over their edges as they are,
-// whatever his cheeks and his brows do: pressed together there, a point so
-// far off an edge at rest no less than a part of it off it now.)
-const float RIG_PRESS = 0.35;
-vec2 rigPress(vec2 q, vec2 p) {
-	int i = rigEyeOf(q);
-	vec4 e = uRig[4 + i];
-	float wide = distance(e.xy, e.zw);
-	if (wide < 1.0 || distance(q, (e.xy + e.zw) * 0.5) > wide * 1.2) {
-		return p;
-	}
-	vec2 tv = rigEyeAt(i, q);
-	float t = clamp(tv.x, 0.0, 1.0);
-	float past = abs(tv.x - t) * wide;
-	vec2 now = rigLidsNow(i, t);
-	float v = rigEyeAt(i, p).y;
-	float to = tv.y < 0.0
-		? min(v, now.y + past - max(-tv.y - rigLidEdge(i, 1, t), 0.0) * RIG_PRESS)
-		: max(v, now.x - past + max(tv.y - rigLidEdge(i, 0, t), 0.0) * RIG_PRESS);
-	return p + rigEyeUp(i) * (to - v);
-}
 // The shade of his cap's peak on a point of his head below its band, q
 // (faces.js units, see capGeo.ts): of the light from all round, as much
 // as it hides of the sky in front of him; of the lights over him (key,
@@ -387,37 +329,14 @@ vec2 peakShade(vec3 q, vec3 key) {
 }
 void main() {
 	vec3 q = aPos;
-	// (His lids where they come into his face go with it; their edges, on his
-	// eyeballs, don't.)
-	float much = 1.0;
 	if (abs(aBack - ${PART3D.lid.toFixed(2)}) < 0.02) {
-		much = clamp((aUv.w - 1.0) / ${LID_FACE.toFixed(3)}, 0.0, 1.0);
-		q = rigLid(q, 1.0 - much);
+		q = rigLid(q, 1.0 - clamp((aUv.w - 1.0) / ${LID_FACE.toFixed(3)}, 0.0, 1.0));
 	}
 	// (His eyeballs as they are: they turn in him - see FRAG.)
-	if (abs(aBack - ${PART3D.ball.toFixed(2)}) < 0.05) {
-		vP = rigBall(q);
-		vAx = vec3(1.0, 0.0, 0.0);
-		vAy = vec3(0.0, 1.0, 0.0);
-		vRig = vec4(0.0);
-	} else {
-		float turn;
-		rigFrame(q, much, vP, vAx, vAy, turn);
-		if (aNor.z > 0.0 && dot(vP.xy - q.xy, vP.xy - q.xy) > 0.01) {
-			vP.xy = rigPress(aPos.xy, vP.xy);
-		}
-		// (His lids never into his eyeballs, whatever his cheeks do.)
-		if (abs(aBack - ${PART3D.lid.toFixed(2)}) < 0.02) {
-			int i = rigEyeOf(q.xy);
-			vec4 b = uEye[i];
-			if (b.w > 0.0) {
-				vP.z = max(vP.z, b.z + 0.35 + rigBallZ(vP.xy - b.xy, b.w, i == 0 ? uIris[0] : uIris[1]));
-			}
-		}
-		vRig = vec4(rigLow(q), turn, rigFolds * much);
-	}
+	bool ball = abs(aBack - ${PART3D.ball.toFixed(2)}) < 0.05;
+	vP = ball ? q : rigged(q, -1.0);
 	vec3 p = uMid + uTurn * vP;
-	vN = uTurn * rigFaces(aNor, vAx, vAy, vRig.y);
+	vN = uTurn * (ball ? aNor : rigTurned(aNor, q));
 	vShade = uShade == 1 ? manShade(p, normalize(vN), ${HEAD_OF}) : vec2(1.0);
 	if (uCap == 1) {
 		// (The way to the lights over him, in his head's frame.)
@@ -428,7 +347,7 @@ void main() {
 	vUv = aUv;
 	vBack = aBack;
 	vFace = aNor.z;
-	vQ = abs(aBack - ${PART3D.ball.toFixed(2)}) < 0.05 ? vP : aPos;
+	vQ = aPos;
 	float c = cos(uAt.w);
 	float s = sin(uAt.w);
 	gl_Position = uView * vec4(
@@ -508,9 +427,6 @@ in float vFace;
 in vec2 vShade;
 in vec3 vQ;
 in vec3 vP;
-in vec4 vRig;
-in vec3 vAx;
-in vec3 vAy;
 uniform sampler2D uPic;
 uniform sampler2D uBump;
 // His eyeballs (see headGeo.ts HeadEye): the middle of each in his head
@@ -580,7 +496,7 @@ vec3 glintWay() {
 		? lampWay(uLamps[0].xyz, uSee[2], uSee[0], vec3(0.0, 0.0, 1.0))
 		: vec3(0.0, 0.0, 1.0);
 }
-${grownGlsl(false, "texture", "picSkin()")}${RIG_GLSL}${RIG_MOUTH_GLSL}${RIG_FOLD_GLSL}${STUBBLE_GLSL}
+${grownGlsl(false, "texture", "picSkin()")}${RIG_GLSL}${RIG_MOUTH_GLSL}${STUBBLE_GLSL}
 const vec3 IRIS_C = vec3(${IRIS.c.map(pic).join(", ")});
 const vec3 IRIS_RING = vec3(${IRIS.ring.map(pic).join(", ")});
 const vec3 IRIS_PUPIL = vec3(${IRIS.pupilC.map(pic).join(", ")});
@@ -614,9 +530,8 @@ void main() {
 	vec4 ruv = vUv;
 	vec3 gap = vec3(0.0);
 	float inside = 0.0;
-	float lip = vRig.x;
 	if (abs(vBack) < 0.5) {
-		inside = rigMouth(vP, rq, lip, gap, rpx);
+		inside = rigMouth(vP, rq, gap, rpx);
 		ruv.xy += (rq.xy - vQ.xy) * uRig[3].zw;
 	}
 	// (His skin - see skin.ts: his sweat's patches where they are on his
@@ -811,10 +726,8 @@ void main() {
 	}
 	// (The inside of his mouth, where his lips have come apart - see
 	// faceRig.ts rigInside.)
-	vec3 mouthN = vec3(0.0, 0.0, 1.0);
-	float wet = 0.0;
 	if (inside > 0.0) {
-		c = mix(c, rigInside(vP, gap, normalize(transpose(uTurn) * uSee[2]), rpx, mouthN, wet), inside);
+		c = mix(c, rigInside(gap, rpx), inside);
 	}
 	// (His skin: near his skin's color, or his skin's darker and redder -
 	// his lips, a freckle - not a line drawn on it.)
@@ -847,29 +760,11 @@ void main() {
 		vec3 fn = vec3(q, sqrt(max(0.0, 1.0 - dot(q, q))));
 		float fine = uFine * (1.0 - behind) *
 			smoothstep(${FINE_TURN[0].toFixed(3)}, ${FINE_TURN[1].toFixed(3)}, min(fn.z, vFace));
-		// (His skin folded where it is pushed together: see faceRig.ts
-		// rigFold.)
-		if (vRig.z + vRig.w > 0.02 && mat == ${REAL_SKIN}) {
-			vec3 fold = rigFold(rq.xy, vRig.zw, rpx) * fine;
-			fn = normalize(fn - vec3(fold.xy, 0.0) * fn.z);
-			c *= 1.0 - fold.z;
-		}
-		// (Between his lips - one of his mesh's faces from the one to the
-		// other - as the lip it is goes; else, and at the corners of his
-		// mouth, as his skin has gone there.)
-		vec3 now = rigFaces(fn, vAx, vAy, vRig.y);
-		float mid = 1.0 - smoothstep(0.75, 1.0, abs(rq.x - uRig[0].x) / max(uRig[0].z, 1.0));
-		if (mid > 0.0 && vRig.x > 0.002 && vRig.x < 0.998 && uRig[16].w > 0.5) {
-			float turn = uRig[2].x * rigJawW(rq, lip);
-			now = mix(now, rigFaces(fn, vec3(1.0, 0.0, 0.0), vec3(0.0, cos(turn), -sin(turn)), turn), mid);
-		}
-		n = normalize(mix(n, normalize(uTurn * now), fine));
+		n = normalize(mix(n, normalize(uTurn * rigTurned(fn, rq)), fine));
 	}
-	// (The inside of his mouth: lit as what is seen of it faces.)
+	// (The inside of his mouth: lit as it faces out of him.)
 	if (inside > 0.0) {
-		n = normalize(mix(n, normalize(uTurn * mouthN), inside));
-		vec3 key = normalize(glintWay() + uSee[2] * 0.8);
-		glint = max(glint, inside * wet * pow(max(dot(reflect(-uSee[2], normalize(uTurn * mouthN)), key), 0.0), 40.0));
+		n = normalize(mix(n, normalize(uTurn * vec3(0.0, 0.0, 1.0)), inside));
 	}
 	// (A real eye's lid where it comes into his face - see faceReal.ts
 	// LID_FACE: so much as his face is there, no seam round it.)
@@ -877,7 +772,7 @@ void main() {
 		vec2 q = texture(uBump, vec2(vUv.x * uBumpU, vUv.y)).rg * ${(255 / 127).toFixed(6)} -
 			${(128 / 127).toFixed(6)};
 		vec3 fn = vec3(q, sqrt(max(0.0, 1.0 - dot(q, q))));
-		n = normalize(mix(n, normalize(uTurn * rigFaces(fn, vAx, vAy, vRig.y)), clamp((vUv.w - 1.0) / ${LID_FACE.toFixed(3)}, 0.0, 1.0)));
+		n = normalize(mix(n, normalize(uTurn * fn), clamp((vUv.w - 1.0) / ${LID_FACE.toFixed(3)}, 0.0, 1.0)));
 	}
 	// (His eyeball round, where it is seen.)
 	if (em > 0.004) {
@@ -1142,6 +1037,8 @@ export type HeadsGl = {
 	frame: number;
 	// Their beards, real hair (see beard3d.ts).
 	beards: BeardsGl;
+	// What they wear on their heads (see headWear.ts).
+	wears: WearsGl;
 	// The casts of heads made small (see headCasts.ts), and those of them
 	// whose heads as made are here, while they are close (see nearOf).
 	casts: CastsGl;
@@ -1150,8 +1047,6 @@ export type HeadsGl = {
 	// its hairs are cut from (made when first wanted).
 	hairs: HairsGl;
 	noise?: WebGLTexture;
-	// (What their faces move by: see faceGl.ts.)
-	face?: FaceGl;
 	// Their hair in cards (see hairCards.ts).
 	cards: CardsGl;
 	// The heads whose close-up parts are on the card as soon as each is
@@ -1779,6 +1674,7 @@ export const headsOnto = (gl: WebGL2RenderingContext): HeadsGl | undefined => {
 				own,
 				cap: compileSoon(gl, capVert(), CAP_FRAG, LOCS),
 				beards: beardsOnto(gl),
+				wears: wearsOnto(gl),
 				crests: new WeakMap(),
 				castCaps: new Map(),
 				casts: castsOnto(gl),
@@ -1847,9 +1743,6 @@ export const headsDrop = (gl: WebGL2RenderingContext, h: HeadsGl) => {
 	h.near.clear();
 	castsDrop(gl, h.casts);
 	castCapDrop(gl, h, -1);
-	if (h.face) {
-		faceDrop(gl, h.face);
-	}
 	if (h.noise) {
 		gl.deleteTexture(h.noise);
 	}
@@ -2156,6 +2049,7 @@ const madeOn = (
 		on: putOn(gl, () => {
 			drop(gl, m);
 			beardDrop(gl, h.beards, deep);
+			wearDrop(gl, h.wears, deep);
 			h.made.delete(deep);
 		}),
 	});
@@ -2382,22 +2276,12 @@ export const headsDeepDraw = (
 	gl.uniform1i(u("uPic"), UNIT);
 	gl.uniform1i(u("uBump"), BUMP_UNIT);
 	gl.uniform1i(u("uInset"), INSET_UNIT);
-	// (What their faces move by: see faceGl.ts - their beards' too.)
-	h.face ??= faceOnto(gl);
-	faceBind(gl, h.face);
-	gl.uniform1i(u("uUnits"), FACE_UNITS_UNIT);
-	gl.uniform1i(u("uFolds"), FACE_FOLDS_UNIT);
 	const shade = real && bones !== null;
 	gl.uniform1i(u("uShade"), shade ? 1 : 0);
 	gl.uniform1i(u("uBones"), MAN_BONES_UNIT);
 	if (shade) {
 		gl.activeTexture(gl.TEXTURE0 + MAN_BONES_UNIT);
 		gl.bindTexture(gl.TEXTURE_2D, bones);
-	}
-	for (const { face, r } of heads) {
-		if (face) {
-			rigSeen(face, seenPx(r));
-		}
 	}
 	const hairs: HairDrawn[] = [];
 	const cards: CardsDrawn[] = [];
@@ -2614,6 +2498,16 @@ export const headsDeepDraw = (
 	if (heads.some((head) => head.deep.beard || head.deep.brows)) {
 		beardsDraw(gl, h.beards, heads, drawn, view, tint, real);
 	}
+	// What they wear on their heads (see headWear.ts) - not under a cap.
+	wearsDraw(
+		gl,
+		h.wears,
+		heads.filter((head) => !capOf(head)),
+		view,
+		tint,
+		real,
+		bones,
+	);
 	// Their caps, those in one (see capGeo.ts): the crown his head's own
 	// mesh, without his ears.
 	capsDraw(

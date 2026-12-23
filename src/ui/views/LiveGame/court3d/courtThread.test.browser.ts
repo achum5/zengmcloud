@@ -9,6 +9,7 @@ import {
 } from "./canvases.ts";
 import { faceSvg, TILE } from "./faceLayers.ts";
 import { makeCourtRng } from "../courtRng.ts";
+import { pageFontsHere } from "./pictureFonts.ts";
 import { storeFrom } from "./threadStore.ts";
 import { makeWall } from "./wall.ts";
 
@@ -146,4 +147,75 @@ test("the wall keeps what is said till the other end listens, in order", () => {
 	wall.court.hear((m) => heard.push(m.k));
 	wall.page.say({ k: "skipShow" });
 	assert.deepEqual(heard, ["skipShow", "skipIntro", "skipShow"]);
+});
+
+// (Lettered on a thread with none of the page's stylesheets: a plain worker
+// would letter it in the next font the device has, and say it had it.)
+test("a font the page's stylesheets declare letters there as it does here", async () => {
+	const file =
+		"/fonts/saira-extra-condensed/saira-extra-condensed-latin-700-normal.woff2";
+	const style = document.createElement("style");
+	style.textContent = `@font-face { font-family: "Thread Test"; font-weight: 700; src: url("${file}") format("woff2"); unicode-range: U+0000-00FF; }`;
+	document.head.append(style);
+	const font = '700 40px "Thread Test", monospace';
+	const words = "44 JOHANN KRAFT";
+	const wide = (g: CanvasRenderingContext2D) => {
+		g.font = font;
+		return g.measureText(words).width;
+	};
+	const pen = document.createElement("canvas").getContext("2d")!;
+	const plain = wide(pen);
+	await document.fonts.load(font, words);
+	const onPage = wide(pen);
+	assert.notStrictEqual(onPage, plain);
+	const fonts = pageFontsHere().filter((f) => f.family === "Thread Test");
+	assert.strictEqual(fonts.length, 1);
+	assert.strictEqual(fonts[0]!.how.weight, "700");
+	assert.include(fonts[0]!.src, new URL(file, location.href).href);
+	const worker = new Worker(
+		URL.createObjectURL(
+			new Blob(
+				[
+					`import { declareFonts, lettersWith, pictureFontsIn } from ${JSON.stringify(new URL("./pictureFonts.ts", import.meta.url).href)};
+onmessage = async ({ data: { fonts: list, font, words } }) => {
+	declareFonts(list);
+	const wide = (font) => {
+		const g = new OffscreenCanvas(1, 1).getContext("2d");
+		g.font = font;
+		return g.measureText(words).width;
+	};
+	const had = fonts.check(font, words);
+	const before = wide("700 40px monospace");
+	await fonts.load(font, words);
+	// (And one the court fetches for itself, painted with before it is in.)
+	const own = { family: "Own", src: ${JSON.stringify(new URL(file, location.href).href)}, weight: "700" };
+	const board = () => wide("700 40px " + lettersWith(own, "monospace"));
+	const ownBefore = board();
+	await pictureFontsIn([own]);
+	postMessage({ had, before, wide: wide(font), ownBefore, own: board() });
+};
+postMessage("up");`,
+				],
+				{ type: "text/javascript" },
+			),
+		),
+		{ type: "module" },
+	);
+	const said = () =>
+		new Promise<unknown>((resolve, reject) => {
+			worker.onmessage = (e) => resolve(e.data);
+			worker.onerror = (e) => reject(new Error(e.message || "worker"));
+		});
+	await said();
+	worker.postMessage({ fonts, font, words });
+	// (Not in till it is asked for: the court asks, see nameTag.ts fontIn.)
+	assert.deepEqual(await said(), {
+		had: false,
+		before: plain,
+		wide: onPage,
+		ownBefore: plain,
+		own: onPage,
+	});
+	worker.terminate();
+	style.remove();
 });
