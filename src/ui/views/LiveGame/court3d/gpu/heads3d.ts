@@ -403,7 +403,7 @@ void main() {
 	} else {
 		float turn;
 		rigFrame(q, much, vP, vAx, vAy, turn);
-		if (uRig[18].w > 0.5 && rigFront(q) > 0.0) {
+		if (aNor.z > 0.0 && dot(vP.xy - q.xy, vP.xy - q.xy) > 0.01) {
 			vP.xy = rigPress(aPos.xy, vP.xy);
 		}
 		// (His lids never into his eyeballs, whatever his cheeks do.)
