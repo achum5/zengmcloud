@@ -10,6 +10,7 @@ import {
 } from "../../../components/PeriodPicker.tsx";
 import clsx from "clsx";
 import { PlayerNameLabels } from "../../../components/PlayerNameLabels.tsx";
+import { LogoLink } from "../../../components/LogoLink.tsx";
 import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
 import { Switch } from "./Gamecast.tsx";
 import {
@@ -431,13 +432,10 @@ const BoxTable = ({
 			titleEnd={titleEnd}
 			title={
 				<span className="bsp-team">
-					<TeamLogoInline
-						imgURL={t.imgURL}
-						imgURLSmall={t.imgURLSmall}
-						size={24}
-					/>
 					{t.tid >= 0 ? (
-						<a
+						<LogoLink
+							imgURL={t.imgURL}
+							imgURLSmall={t.imgURLSmall}
 							href={helpers.leagueUrl([
 								"roster",
 								`${t.abbrev}_${t.tid}`,
@@ -445,9 +443,16 @@ const BoxTable = ({
 							])}
 						>
 							{name}
-						</a>
+						</LogoLink>
 					) : (
-						name
+						<>
+							<TeamLogoInline
+								imgURL={t.imgURL}
+								imgURLSmall={t.imgURLSmall}
+								size={24}
+							/>
+							{name}
+						</>
 					)}
 				</span>
 			}

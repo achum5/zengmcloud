@@ -319,7 +319,7 @@ const TeamDay = ({
 			<div className="lc-d-body">
 				<div className="lc-d-opp">
 					<a
-						className="lc-d-team"
+						className="lc-d-team lift-link"
 						href={
 							opp < 0
 								? undefined

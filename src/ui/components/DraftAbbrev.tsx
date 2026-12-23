@@ -1,7 +1,7 @@
 import type { LocalStateUI } from "../../common/types.ts";
 import { helpers } from "../util/helpers.ts";
 import { useLocal } from "../util/local.ts";
-import { TeamLogoInline } from "./TeamLogoInline.tsx";
+import { LogoLink } from "./LogoLink.tsx";
 
 type TeamOverride = {
 	abbrev: string;
@@ -43,34 +43,28 @@ export const DraftAbbrev = ({
 
 	return (
 		<div className="d-flex align-items-center gap-1">
-			{showLogos ? (
-				<TeamLogoInline imgURL={t.imgURL} imgURLSmall={t.imgURLSmall} />
-			) : null}
-			<div>
-				<a href={helpers.leagueUrl(["roster", `${abbrev}_${tid}`, season])}>
-					{abbrev}
-				</a>
-				{tid !== originalTid ? (
-					<>
-						{" "}
-						from{" "}
-						<a
-							href={helpers.leagueUrl([
-								"roster",
-								`${originalAbbrev}_${originalTid}`,
-								season,
-							])}
-						>
-							{originalAbbrev}
-						</a>
-					</>
-				) : null}
-			</div>
-			{showLogos && tid !== originalTid ? (
-				<TeamLogoInline
-					imgURL={originalT.imgURL}
-					imgURLSmall={originalT.imgURLSmall}
-				/>
+			<LogoLink
+				href={helpers.leagueUrl(["roster", `${abbrev}_${tid}`, season])}
+				imgURL={showLogos ? t.imgURL : undefined}
+				imgURLSmall={showLogos ? t.imgURLSmall : undefined}
+			>
+				{abbrev}
+			</LogoLink>
+			{tid !== originalTid ? (
+				<>
+					<span>from</span>
+					<LogoLink
+						href={helpers.leagueUrl([
+							"roster",
+							`${originalAbbrev}_${originalTid}`,
+							season,
+						])}
+						imgURL={showLogos ? originalT.imgURL : undefined}
+						imgURLSmall={showLogos ? originalT.imgURLSmall : undefined}
+					>
+						{originalAbbrev}
+					</LogoLink>
+				</>
 			) : null}
 		</div>
 	);
