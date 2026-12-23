@@ -30,7 +30,7 @@ const smooth = (x: number): number => {
 	return u * u * (3 - 2 * u);
 };
 // (One held a while, then the next: `ms` each, `ease` of it going over.)
-const held = (
+export const heldAwhile = (
 	pid: number,
 	t: number,
 	k: number,
@@ -57,7 +57,7 @@ const OWN = 0.45;
 const WHILE = 0.8;
 const WHILE_MS = 4200;
 export const poiseOwn = (pid: number, t: number): number =>
-	OWN * bellOf(pid, 150) + WHILE * held(pid, t, 154, WHILE_MS, 0.16);
+	OWN * bellOf(pid, 150) + WHILE * heldAwhile(pid, t, 154, WHILE_MS, 0.16);
 
 // HIS FEET, next to as wide as men on the middle stand.
 const WIDE = 0.44;
@@ -74,7 +74,7 @@ export const poiseLow = (poise: number): number =>
 // (And his chest that much further over them, degrees, past what his feet and
 // his hips say of it.)
 const LEAN = 3;
-const LEAN_ALL = 4;
+const LEAN_ALL = 2;
 export const poiseLean = (poise: number): number =>
 	LEAN_ALL + LEAN * Math.max(-1.5, Math.min(2, poise));
 
@@ -82,8 +82,8 @@ export const poiseLean = (poise: number): number =>
 // pulling up so hard (ft/s a second): all of it stood or easing about, none of
 // it from GOES - or once he loads up to burst off somewhere, his weight his
 // first step's then (see possession/footsteps.ts HE LOADS, AND GOES).
-const EASES = 2.5;
-const GOES = 6.5;
+const EASES = 2;
+const GOES = 4.5;
 const PUSHES = [3, 9] as const;
 export const waiting = (pace: number, push: number): number =>
 	(1 - smooth((pace - EASES) / (GOES - EASES))) *
@@ -99,6 +99,6 @@ const LEG_SET = 0.07;
 const LEG_MOST = 0.32;
 export const weightOver = (pid: number, t: number, poise: number): number => {
 	const most = LEG_SET + (LEG_EASY - LEG_SET) * smooth((0.8 - poise) / 1.6);
-	const by = most * 1.5 * held(pid, t, 160, LEG_MS, 0.2);
+	const by = most * 1.5 * heldAwhile(pid, t, 160, LEG_MS, 0.2);
 	return Math.max(-LEG_MOST, Math.min(LEG_MOST, by));
 };
