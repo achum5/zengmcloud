@@ -181,6 +181,7 @@ import {
 	COME_IN_W,
 	comeInBy,
 } from "./comeIn.ts";
+import { passAirMs } from "./passAir.ts";
 import { dueIn, WALK_BAND, WALK_W, walkBy } from "./screenCome.ts";
 import {
 	COVER_CALL,
@@ -255,12 +256,17 @@ import {
 	CATCH_MISS,
 	CATCH_PACE,
 	goingOn,
+	FORM_MISS,
 	FORM_WAY,
+	formMiss,
 	formWay,
 	holdFor,
 	KEY_AFTER,
-	KEY_NEAR,
+	inLine,
 	KEY_W,
+	keyHold,
+	keyMost,
+	LINE_IN,
 	leftOf,
 	PLACE_DRAWS,
 	PLACE_NEAR,
@@ -736,6 +742,11 @@ const LAST_W = 3;
 // quicker than 48 ft a second (an NBA pass at its fastest) - as the floor's
 // splice draws it (see floor/inGame.ts AIR_LEAST, PASS_TOP).
 const airLeast = (d: number) => Math.max(2, Math.ceil(d / 4.8 - 1e-9));
+// (And this long, really, tenths: let go that much before it is caught, as
+// hard as NBA passes that far were thrown - see passAir.ts. The tenths he is
+// not holding it as the tracking counts it, above, begin before that: the
+// ball out in front of him, on its way out.)
+const airReal = (d: number) => passAirMs("straight", d, 0.5) / 100;
 
 // A handoff called (byHand): so many NBA ones drawn; how fast the man
 // coming for it and the passer can go to be there, and he from there to his
@@ -879,6 +890,24 @@ const pickFrom = (lg: ArrayLike<number>, rng: Rng): number => {
 		}
 	}
 	return lg.length - 1;
+};
+// (Where in a cell, 0..1 each way: one of IN_CELL draws, by what each is worth
+// - a cell is 2 ft across, and a man standing still ends up nearer than that.)
+const IN_CELL = 6;
+const pickIn = (
+	worth: (x: number, y: number) => number,
+	rng: Rng,
+): [number, number] => {
+	const at = Array.from({ length: IN_CELL }, (): [number, number] => [
+		rng.next(),
+		rng.next(),
+	]);
+	return at[
+		pickFrom(
+			at.map(([x, y]) => worth(x, y)),
+			rng,
+		)
+	]!;
 };
 
 // Who guards whom from positions alone (after Franks et al.): each defender
@@ -1706,8 +1735,7 @@ type Scoring = {
 	kpN: number;
 	kpX: number;
 	kpY: number;
-	kpR: number;
-	keyW: number;
+	kpW: number;
 	cfg: Nets["settings"];
 	goal: [number, number] | undefined;
 	edge: boolean;
@@ -2369,7 +2397,7 @@ const scoreMoves = (m: Scoring): void => {
 		scoreDueSpot(m);
 	}
 	if (m.kpN > 0) {
-		m.sums.band(m.kpN, m, m.kpX, m.kpY, -Infinity, m.kpR, m.keyW, m.gVar2);
+		m.sums.band(m.kpN, m, m.kpX, m.kpY, -Infinity, 0, m.kpW, m.gVar2);
 	}
 	if (goal && m.brake) {
 		scoreBrake(m);
@@ -2849,6 +2877,7 @@ export const playLearned = (
 	let flight:
 		| {
 				f0: number;
+				go: number;
 				x0: number;
 				y0: number;
 				to: number;
@@ -5861,6 +5890,23 @@ export const playLearned = (
 					lg[cell] = lg[cell]! + row(cx * ux + cy * uy - at);
 				}
 			}
+			// (And as far from where he is going now as NBA men: FORM_MISS.)
+			const miss =
+				oneWay && keyW > 0 && q > 0 && q !== pre
+					? formMiss(
+							cfg.formMiss ?? FORM_MISS,
+							dt,
+							pos0[2 * q]!,
+							pos0[2 * q + 1]!,
+							vel0[2 * q]!,
+							vel0[2 * q + 1]!,
+						)
+					: undefined;
+			for (let cell = 0; miss && cell < lg.length; cell++) {
+				lg[cell] =
+					lg[cell]! +
+					miss((Math.floor(cell / ny) + 0.5) * gw, ((cell % ny) + 0.5) * gw);
+			}
 			// (Each place on the floor as often as NBA men are in it by then:
 			// FORM_PLACE, spacing.ts.)
 			// (And today's men, who shoot more threes, out at the arc more.)
@@ -5874,13 +5920,18 @@ export const playLearned = (
 				}
 			}
 			const cell = pickFrom(lg, rng);
+			const col = Math.floor(cell / ny);
+			const line = cell % ny;
+			const [ax, ay] = miss
+				? pickIn((u, w) => miss((col + u) * gw, (line + w) * gw), rng)
+				: [rng.next(), rng.next()];
 			const [kx, ky] = stepBack(
-				(Math.floor(cell / ny) + rng.next()) * gw,
-				((cell % ny) + rng.next()) * gw,
+				(col + ax) * gw,
+				(line + ay) * gw,
 				st.back ?? 0,
 			);
-			endk[2 * q] = Math.min(46.5, Math.max(0.5, kx));
-			endk[2 * q + 1] = Math.min(49.5, Math.max(0.5, ky));
+			endk[2 * q] = Math.min(46.5, inLine(kx));
+			endk[2 * q + 1] = 50 - inLine(50 - inLine(ky));
 			placed[q] = 1;
 		}
 		return { slots, endk };
@@ -6180,19 +6231,27 @@ export const playLearned = (
 	// is still in either man's reach - ft. Thrown later than now, from where
 	// he is going.)
 	const flightNear = (t: number, c: number): number => {
-		const ax = wayAt(holder, t, 0);
-		const ay = wayAt(holder, t, 1);
 		const bx = plan!.lx;
 		const by = plan!.ly;
+		const go = Math.max(
+			t,
+			c -
+				airReal(Math.hypot(bx - wayAt(holder, t, 0), by - wayAt(holder, t, 1))),
+		);
+		const ax = wayBetween(holder, go, 0);
+		const ay = wayBetween(holder, go, 1);
 		const ends = LW0.flightEnds;
 		// (Where man m is going, between tenths.)
 		const wayIn = (m: number, f: number, w: number, k: 0 | 1) =>
 			wayAt(m, f, k) + (wayAt(m, f + 1, k) - wayAt(m, f, k)) * w;
 		let near = Infinity;
-		for (let f = t; f < c; f++) {
-			for (let q = f === t ? 1 : 0; q < FLIGHT_SUB; q++) {
+		for (let f = Math.floor(go); f < c; f++) {
+			for (let q = 0; q < FLIGHT_SUB; q++) {
 				const w = q / FLIGHT_SUB;
-				const u = (f + w - t) / (c - t);
+				const u = (f + w - go) / (c - go);
+				if (u <= 0) {
+					continue;
+				}
 				const px = ax + (bx - ax) * u;
 				const py = ay + (by - ay) * u;
 				if (
@@ -6573,6 +6632,12 @@ export const playLearned = (
 			a + (a - gen[((u - 1) * 10 + j) * 2 + c]!) * Math.min(f - u, ON_MOST)
 		);
 	};
+	// (Between tenths.)
+	const wayBetween = (j: number, at: number, c: 0 | 1) => {
+		const f = Math.floor(at);
+		const a = wayAt(j, f, c);
+		return at === f ? a : a + (wayAt(j, f + 1, c) - a) * (at - f);
+	};
 	// (Where a screen on g for u is set at tenth f, as he goes: on g's rim
 	// side, toward u - SCREEN_SPOT. Into hipX, hipY.)
 	let hipX = 0;
@@ -6817,6 +6882,7 @@ export const playLearned = (
 				const c = Math.max(plan.c, t + air);
 				flight = {
 					f0: t,
+					go: Math.max(t, c - airReal(d)),
 					x0: gen[(t * 10 + holder) * 2]!,
 					y0: gen[(t * 10 + holder) * 2 + 1]!,
 					to: plan.j,
@@ -7375,7 +7441,9 @@ export const playLearned = (
 					const cx = wayAt(fl.to, fl.c, 0);
 					const cy = wayAt(fl.to, fl.c, 1);
 					// (Where it is between tenths, from his hands to the catch.)
-					const span = fl.c - fl.f0;
+					const span = fl.c - fl.go;
+					const hx = wayBetween(fl.from, fl.go, 0);
+					const hy = wayBetween(fl.from, fl.go, 1);
 					for (let d = 0; d < AHEAD; d++) {
 						const f = t + d + 1;
 						if (f >= fl.c) {
@@ -7383,12 +7451,15 @@ export const playLearned = (
 						}
 						// (Its way the half tenth either side - not past either
 						// man's hands - and him there at the tenth.)
-						const u0 = Math.max(0, f - 0.5 - fl.f0) / span;
-						const u1 = Math.min(span, f + 0.5 - fl.f0) / span;
-						const px = fl.x0 + (cx - fl.x0) * u0;
-						const py = fl.y0 + (cy - fl.y0) * u0;
-						const qx = fl.x0 + (cx - fl.x0) * u1;
-						const qy = fl.y0 + (cy - fl.y0) * u1;
+						const u0 = Math.max(0, f - 0.5 - fl.go) / span;
+						const u1 = Math.min(span, f + 0.5 - fl.go) / span;
+						if (u1 <= 0) {
+							continue;
+						}
+						const px = hx + (cx - hx) * u0;
+						const py = hy + (cy - hy) * u0;
+						const qx = hx + (cx - hx) * u1;
+						const qy = hy + (cy - hy) * u1;
 						const mx = (px + qx) / 2;
 						const my = (py + qy) / 2;
 						if (
@@ -9144,7 +9215,7 @@ export const playLearned = (
 			let kpN = 0;
 			let kpX = 0;
 			let kpY = 0;
-			let kpR = 0;
+			let kpW = 0;
 			apart(() => {
 				if (
 					oneWay &&
@@ -9162,16 +9233,27 @@ export const playLearned = (
 					const T = S.TE[t]! / 10;
 					const h = kpN / 10;
 					const at = ((t + S.TE[t]!) * 10 + i) * 2;
-					const g = smoothOn(T, h);
-					kpX = tx * 10 * h + (S.KXY[at]! - x0 - tx * 10 * T) * g;
-					kpY = ty * 10 * h + (S.KXY[at + 1]! - y0 - ty * 10 * T) * g;
+					// (What is left to make up, and as much of it as he should.)
+					const mx = S.KXY[at]! - x0 - tx * 10 * T;
+					const my = S.KXY[at + 1]! - y0 - ty * 10 * T;
+					const g =
+						smoothOn(T, h) *
+						Math.min(
+							1,
+							keyMost(T) / Math.max(1e-6, Math.sqrt(mx * mx + my * my)),
+						);
+					kpX = tx * 10 * h + mx * g;
+					kpY = ty * 10 * h + my * g;
 					// (No farther than he can go.)
 					const cap = Math.min(1, (cfg.vmax * h) / Math.hypot(kpX, kpY, 1e-6));
 					kpX = x0 + kpX * cap;
 					kpY = y0 + kpY * cap;
-					kpR = KEY_NEAR * g;
+					kpW = keyW * keyHold(T);
+					// (Nor on a way round over the line.)
+					kpX = Math.max(LINE_IN, kpX);
+					kpY = Math.min(50 - LINE_IN, Math.max(LINE_IN, kpY));
 					// (Not out of where he is going in to behind the help: that goes.)
-					if (hfOn && Math.hypot(kpX - cX, kpY - cY) - kpR > cB) {
+					if (hfOn && Math.hypot(kpX - cX, kpY - cY) > cB) {
 						kpN = 0;
 					}
 				}
@@ -9423,8 +9505,7 @@ export const playLearned = (
 				kpN,
 				kpX,
 				kpY,
-				kpR,
-				keyW,
+				kpW,
 				cfg,
 				goal,
 				edge,

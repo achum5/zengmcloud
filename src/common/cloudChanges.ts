@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1882,
+		date: "2026-12-22",
+		text: "3D games: the arenas in Los Angeles, New York, Charlotte and Cleveland no longer have pitch black walls, floors and steps in the corners of the stands. Charlotte's stands also got some missing aisles.",
+	},
+	{
+		n: 1881,
+		date: "2026-12-22",
+		text: "3D games: passes go around and over defenders the way NBA passes do. The passer throws from the hand on the open side, even when he is still turning, and with no way around the defender he throws it over the top. Far fewer passes slip right by a defender's body.",
+	},
+	{
+		n: 1880,
+		date: "2026-12-22",
+		text: "3D games: players without the ball move more like NBA players. They ease into their next spot in time instead of dawdling and then lunging at it, make fewer pointless little bursts, stand when they have nowhere to go, and keep off the sidelines.",
+	},
+	{
+		n: 1879,
+		date: "2026-12-23",
+		text: "3D games: layups and dunks look a lot less alike. Players now go up in 19 different ways taken from real game film, up from 3, and each one fits the shot: off one foot or two, how fast he's going, and where his hand has to get to. The same player won't lay it in the same way every time.",
+	},
+	{
 		n: 1878,
 		date: "2026-12-22",
 		text: "3D games: the man guarding the ball plays defense with his hands now. He reaches one out at the ball or his man, or has both out or down low, and bends over more in his stance, like NBA defenders on game film. Before, his arms mostly hung at his sides as he slid.",

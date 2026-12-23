@@ -10,18 +10,27 @@ import {
 import { ANIMS, bodyOf, keyedSmooth, LAYUPS, skeleton } from "../poses.ts";
 import { compile } from "../testGame.ts";
 import type { CourtTimeline } from "../director.ts";
-import { type Move, unpack } from "./library.ts";
 import {
 	filmTurnAt,
 	finishesNow,
 	finishFor,
 	keysOver,
+	poseAt,
 	setFinishes,
+	turnedAt,
+	unpackFinishes,
 } from "./finish.ts";
+import { FIT } from "./fit.ts";
+import { FIT_OFF, finishOf } from "./finishBake.ts";
+import { unpack } from "./library.ts";
 
 // The filmed finishes the game is served (public/img/moves/finishes.bin).
 const importNode = (name: string) => import(/* @vite-ignore */ name);
-let served: Move[] = [];
+const bytesOf = async (path: string): Promise<Uint8Array> => {
+	const fs = await importNode("node:fs");
+	const zlib = await importNode("node:zlib");
+	return new Uint8Array(zlib.gunzipSync(fs.readFileSync(path)));
+};
 
 const body = bodyOf();
 // The ball as it is drawn (see ballInHands.test.ts).
@@ -36,26 +45,47 @@ const drawn = (tl: CourtTimeline, t: number) => {
 
 describe("finishes at the rim from film", () => {
 	beforeAll(async () => {
-		const fs = await importNode("node:fs");
-		const zlib = await importNode("node:zlib");
-		const buf: Uint8Array = zlib.gunzipSync(
-			fs.readFileSync("public/img/moves/finishes.bin"),
-		);
-		served = unpack(
-			buf.buffer.slice(
-				buf.byteOffset,
-				buf.byteOffset + buf.byteLength,
-			) as ArrayBuffer,
-		);
-		setFinishes(served);
+		setFinishes(unpackFinishes(await bytesOf("public/img/moves/finishes.bin")));
 	});
-	afterAll(() => setFinishes(undefined));
+	afterAll(() => setFinishes([]));
 
-	// Packed only if the game can follow it closely: each one in the file
-	// is one it plays.
-	test("every one served is played", () => {
-		expect(finishesNow().length).toBe(served.length);
-		expect(finishesNow().length).toBeGreaterThan(0);
+	// Worked out ahead from the filmed men kept beside it (tools/
+	// court3d-finishes/film.bin): still so for the game's man as he is now.
+	// Fails when his bones, or how he is fitted, have changed: work them out
+	// again (finishes.tool.test.ts).
+	test("still as the filmed men have it", { timeout: 60_000 }, async () => {
+		const film = unpack(
+			(await bytesOf("tools/court3d-finishes/film.bin")).buffer as ArrayBuffer,
+		);
+		const now = finishesNow();
+		expect(now.map((f) => f.name)).toEqual(film.map((m) => m.name));
+		expect(now.length).toBeGreaterThan(0);
+		for (const k of [0, now.length - 1]) {
+			const { fit, fin } = finishOf(film[k]!);
+			expect(fit).toBeLessThan(FIT_OFF);
+			fin.at.forEach((_, i) => {
+				const a = poseAt(fin, i);
+				const b = poseAt(now[k]!, i);
+				for (const f of FIT) {
+					expect(Math.abs(a[f] - b[f])).toBeLessThan(1);
+				}
+			});
+		}
+	});
+
+	// Not all alike: finishes of the same man, the same way in, go up off
+	// more than a few of the filmed ones - and one of his is the same every
+	// time it is drawn.
+	test("a different one from one time to the next", () => {
+		const span = { off: 0.24, release: 0.6, land: 0.93, ms: 1009 };
+		const seen = new Set<string>();
+		for (let d = 0.01; d < 1; d += 0.02) {
+			const a = finishFor("layup", span, 12, d);
+			expect(a).toBeDefined();
+			expect(a).toEqual(finishFor("layup", span, 12, d));
+			seen.add(a!.turn.map(([, x]) => x.toFixed(3)).join());
+		}
+		expect(seen.size).toBeGreaterThan(5);
 	});
 
 	// Laid over an act: the whole of it, start to end, turned from the way
@@ -72,15 +102,11 @@ describe("finishes at the rim from film", () => {
 			expect(filmTurnAt(film, 0)).toBe(0);
 			expect(Math.abs(filmTurnAt(film, span.land))).toBeLessThan(0.15);
 			expect(filmTurnAt(film, (span.land + 1) / 2)).toBe(0);
-			// (And turned in the air, as the filmed men are - those whose
-			// shots' cameras could be followed round: see finishes.tool.test.)
-			if (fin.turn.every((a) => Math.abs(a) < 1e-3)) {
-				continue;
-			}
-			const most = Math.max(
-				...[0.3, 0.4, 0.5, 0.6, 0.7].map((u) => Math.abs(filmTurnAt(film, u))),
-			);
-			expect(most).toBeGreaterThan(0.2);
+			// (And turned as he lets it go as far as the filmed man was.)
+			const k = fin.at.findIndex((i) => i >= fin.marks.release);
+			expect(
+				Math.abs(filmTurnAt(film, span.release) - turnedAt(fin, k)),
+			).toBeLessThan(0.1);
 		}
 	});
 
@@ -95,11 +121,13 @@ describe("finishes at the rim from film", () => {
 			land: 0.85,
 			ms: 1750,
 		};
-		const dunks = finishesNow().filter((f) => f.dunk);
+		const dunks = finishesNow().filter(
+			(f) => f.kind === "dunk" && f.marks.free !== undefined,
+		);
 		expect(dunks.length).toBeGreaterThan(0);
 		for (const fin of dunks) {
 			const film = keysOver(fin, span);
-			const marks = fin.move.marks!;
+			const { marks } = fin;
 			for (const [mark, u] of [
 				["off", span.off],
 				["release", span.release],
@@ -117,7 +145,8 @@ describe("finishes at the rim from film", () => {
 						k = j;
 					}
 				}
-				const laid = film.keys.find(([, q]) => q === fin.poses[k]);
+				const p = poseAt(fin, k);
+				const laid = film.keys.find(([, q]) => FIT.every((f) => q[f] === p[f]));
 				expect(laid).toBeDefined();
 				const gap = Math.abs(fin.at[k]! - marks[mark]!) + 2;
 				const near =

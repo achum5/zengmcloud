@@ -171,10 +171,11 @@ test(
 					last = S;
 				}
 				// (Shifting his feet, no more: a quarter of a foot a second, his
-				// routine as long as it is.)
+				// routine as long as it is - or the once, half a foot, in a short
+				// one.)
 				assert.isBelow(
 					moved,
-					(0.25 * (goesUp - handed.t0)) / 1000,
+					Math.max(0.5, (0.25 * (goesUp - handed.t0)) / 1000),
 					`${pid} walking on the lane at ${Math.round(handed.t0)}`,
 				);
 				// On the way there, a frame at a time.

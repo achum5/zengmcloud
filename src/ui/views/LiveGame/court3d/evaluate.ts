@@ -2570,6 +2570,11 @@ const huddleSat = (tl: CourtTimeline, pid: number, act: Act, t: number) => {
 // dunk, as its heights do (see Act.zKeys). Worked out once an act (again as
 // more come in).
 const filmed = new WeakMap<Act, { v: number; film: Film | undefined }>();
+// (Laid over so many acts at once, the last asked for: more than are ever on
+// the go together. A game's worth of them would be megabytes; one let go is
+// laid out again, the same, if it is ever looked back at.)
+const FILMS_KEPT = 4;
+const filmedLast: Act[] = [];
 // (Whether an act is a finish at the rim film can play: a layup - not one
 // off a lob, there is none of those - or a dunk
 // - up at the rim, the heights of it its own.)
@@ -2649,6 +2654,12 @@ const filmedKeys = (
 				: undefined;
 	}
 	filmed.set(act, { v, film });
+	if (film) {
+		filmedLast.push(act);
+		if (filmedLast.length > FILMS_KEPT) {
+			filmed.delete(filmedLast.shift()!);
+		}
+	}
 	return film;
 };
 // (How he comes in to it: his pace over this long before he leaves the
@@ -18538,7 +18549,9 @@ const FACES_BACK = 4;
 // The way he faces then, as playerAt has it - only that, not the rest of
 // him (his arms drawn in off the men near him, his legs, where he looks):
 // worked out for each time the ball changes hands since the opening tip.
-const facingAt = (tl: CourtTimeline, pid: number, t: number): number => {
+// (And as he throws it or takes it, still coming round: neither the way he
+// faced nor yet the way he means to - see passHands.ts.)
+export const facingAt = (tl: CourtTimeline, pid: number, t: number): number => {
 	const tr = tl.tracks.get(pid);
 	return tr ? (spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t)) : 0;
 };
