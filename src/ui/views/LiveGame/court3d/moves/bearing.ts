@@ -129,17 +129,19 @@ export const hoopCounts = (off: number): number => {
 	);
 	return u * u * (3 - 2 * u);
 };
+export const facesHoop = (x: number, y: number, yaw: number): number => {
+	const off = Math.hypot(x, y);
+	return off > 0
+		? ((x * Math.cos(yaw) + y * Math.sin(yaw)) / off) * hoopCounts(off)
+		: 0;
+};
 export const tellHoop = (
 	told: Float64Array,
 	x: number,
 	y: number,
 	yaw: number,
 ) => {
-	const off = Math.hypot(x, y);
-	told[TOLD - 2] =
-		off > 0
-			? ((x * Math.cos(yaw) + y * Math.sin(yaw)) / off) * hoopCounts(off)
-			: 0;
+	told[TOLD - 2] = facesHoop(x, y, yaw);
 };
 // How low he is for the pace he goes at (0 as men mostly are, less the
 // further down in his legs).
@@ -162,9 +164,25 @@ type Net = {
 	most: Float32Array;
 	zm: Float32Array;
 	zc: Float32Array;
-	zq: Float32Array;
 	layers: Layer[];
-	x: Float32Array[];
+	x: Float64Array[];
+};
+// (Its weights as they are asked for: four of its sums side by side, what
+// each of them takes of the first thing told, then of the next. One sum after
+// another, it was twice as long over them.)
+const byFours = (w: Float32Array, nin: number, nout: number): Float32Array => {
+	const out = new Float32Array(w.length);
+	let o = 0;
+	for (let j = 0; j < nout;) {
+		const many = j + 3 < nout ? 4 : 1;
+		for (let i = 0; i < nin; i++) {
+			for (let r = 0; r < many; r++) {
+				out[o++] = w[(j + r) * nin + i]!;
+			}
+		}
+		j += many;
+	}
+	return out;
 };
 let net: Net | undefined;
 const netNow = (): Net => {
@@ -196,11 +214,10 @@ const netNow = (): Net => {
 	const most = take(n);
 	const zm = take(OWN);
 	const zc = take(OWN * OWN);
-	const zq = take(OWN * OWN);
 	const layers = NET.layers.map(([nin, nout]): Layer => ({
 		nin,
 		nout,
-		w: take(nin * nout),
+		w: byFours(take(nin * nout), nin, nout),
 		b: take(nout),
 	}));
 	net = {
@@ -214,11 +231,10 @@ const netNow = (): Net => {
 		most,
 		zm,
 		zc,
-		zq,
 		layers,
 		x: [
-			new Float32Array(TOLD + OWN),
-			...layers.map((l) => new Float32Array(l.nout)),
+			new Float64Array(TOLD + OWN),
+			...layers.map((l) => new Float64Array(l.nout)),
 		],
 	};
 	return net;
@@ -252,19 +268,6 @@ export const bearingOwn = (unit: (k: number) => number): Float32Array => {
 	const { zm, zc } = netNow();
 	return spreadSo(zc, unit).map((v, i) => v + zm[i]!);
 };
-// And how he carries himself for a while, that nothing he is told says - his
-// arms let hang, his chest up: so much more, eased from one to the next every
-// WHILE ms. SLOW: men on film are still two thirds as they were .7 s ago, a
-// quarter 2 s ago. What a man does quicker than that is his steps' and his
-// pace's, never this: a new carriage every .8 s was a chest pumping and arms
-// flung about for no reason anybody could see.
-//
-// (How far these spread is fitted last, on what the net SAYS with them: as
-// far as men on film do at each pace, and no further - see zm, zc, zq.)
-export const WHILE = 2500;
-export const bearingAWhile = (unit: (k: number) => number): Float32Array =>
-	spreadSo(netNow().zq, unit);
-
 // NO FURTHER THAN MEN GO. Told of a man going as none on film did - stood
 // still to a sprint and still again inside a second - a net says what no body
 // does: a chest 50 degrees over, then 30 back past straight. Past where one
@@ -286,10 +289,12 @@ export const asMenGo = (i: number, v: number): number => {
 	return kept(v, least[i]!, low[i]!, high[i]!, most[i]!);
 };
 
-// How he is, told so: SAYS' numbers into `out`.
+// How he is, told so: SAYS' numbers into `out` - `more` of each on top, what he
+// does of his own (see pieces.ts).
 export const bearing = (
 	told: Float64Array,
 	own: Float32Array,
+	more: Float32Array,
 	out: Float32Array,
 ) => {
 	const { fm, fs, mu, sd, least, low, high, most, layers, x } = netNow();
@@ -303,31 +308,39 @@ export const bearing = (
 		const from = x[k]!;
 		const to = x[k + 1]!;
 		const last = k === layers.length - 1;
-		for (let j = 0, o = 0; j < nout; j++, o += nin) {
-			// (Four sums at once, none waiting for the one before: every man
-			// going, every frame, asks this.)
+		let o = 0;
+		let j = 0;
+		// (Four sums at once - see byFours: every man going, every frame, asks
+		// this.)
+		for (; j + 3 < nout; j += 4) {
+			let v0 = b[j]!;
+			let v1 = b[j + 1]!;
+			let v2 = b[j + 2]!;
+			let v3 = b[j + 3]!;
+			for (let i = 0; i < nin; i++, o += 4) {
+				const f = from[i]!;
+				v0 += w[o]! * f;
+				v1 += w[o + 1]! * f;
+				v2 += w[o + 2]! * f;
+				v3 += w[o + 3]! * f;
+			}
+			to[j] = last || v0 > 0 ? v0 : v0 / (1 - v0);
+			to[j + 1] = last || v1 > 0 ? v1 : v1 / (1 - v1);
+			to[j + 2] = last || v2 > 0 ? v2 : v2 / (1 - v2);
+			to[j + 3] = last || v3 > 0 ? v3 : v3 / (1 - v3);
+		}
+		for (; j < nout; j++) {
 			let v = b[j]!;
-			let v1 = 0;
-			let v2 = 0;
-			let v3 = 0;
-			let i = 0;
-			for (; i + 3 < nin; i += 4) {
-				v += w[o + i]! * from[i]!;
-				v1 += w[o + i + 1]! * from[i + 1]!;
-				v2 += w[o + i + 2]! * from[i + 2]!;
-				v3 += w[o + i + 3]! * from[i + 3]!;
+			for (let i = 0; i < nin; i++) {
+				v += w[o++]! * from[i]!;
 			}
-			for (; i < nin; i++) {
-				v += w[o + i]! * from[i]!;
-			}
-			v += v1 + v2 + v3;
 			to[j] = last || v > 0 ? v : v / (1 - v);
 		}
 	}
 	const y = x[layers.length]!;
 	for (let i = 0; i < SAYS.length; i++) {
 		out[i] = kept(
-			mu[i]! + y[i]! * sd[i]!,
+			mu[i]! + y[i]! * sd[i]! + more[i]!,
 			least[i]!,
 			low[i]!,
 			high[i]!,

@@ -123,6 +123,7 @@ import { shotSpots } from "./shotSpots.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import { seriesLine } from "../gamecast/seriesLine.ts";
 import { bugShown, type BugShown, useBugRefs, writeBug } from "./bugWriter.ts";
+import { ArenaName, arenaNamed } from "./ArenaName.tsx";
 import { IntroCard, IntroTitle } from "./IntroCard.tsx";
 import { noArenaIn } from "./arenaNone.ts";
 import { type Authored } from "./authored.ts";
@@ -214,6 +215,8 @@ type PageCalls = {
 	setLate: (on: boolean) => void;
 	onWaits: (on: boolean) => void;
 	setTip: (on: boolean) => void;
+	// The building's name up over it, before the tip.
+	setNamed: (on: boolean) => void;
 	setTesting: (on: boolean) => void;
 	setShow: (show: ShowTold) => void;
 	setHeadshots: (
@@ -288,6 +291,9 @@ const pageHears = ({
 				return;
 			case "tip":
 				c.setTip(m.on);
+				return;
+			case "named":
+				c.setNamed(m.on);
 				return;
 			case "intro":
 				c.setIntro({
@@ -1241,6 +1247,7 @@ const CourtHere = ({
 	const [late, setLate] = useState(false);
 	// The opening tip not won yet: no bug till it is, as on TV.
 	const [tip, setTip] = useState(false);
+	const [named, setNamed] = useState(false);
 	// The page's cursor moved - or paused, "next play", stepped or not: the
 	// court follows it (see courtEnd.ts) - and again itself onto each new
 	// picture of the game (see courtGame.ts).
@@ -1360,6 +1367,7 @@ const CourtHere = ({
 			stagingWantsMore();
 		},
 		setTip,
+		setNamed,
 		setTesting,
 		setShow,
 		setHeadshots,
@@ -1616,6 +1624,7 @@ const CourtHere = ({
 	// as the game plays, so nothing ever tells the copies to refresh.
 	// The starting lineups: the card for the man being called, and the way
 	// past them.
+	const arenaCard = arenaNamed(boxScore?.arena, home);
 	const introCard = useMemo(() => {
 		const pid = intro.pid;
 		if (pid === undefined) {
@@ -1913,6 +1922,7 @@ const CourtHere = ({
 			) : introCard ? (
 				<IntroCard info={introCard} callKey={intro.call} />
 			) : null}
+			{tip && arenaCard ? <ArenaName info={arenaCard} on={named} /> : null}
 			{authoredProp?.overlay}
 			{intro.title && !authoredProp ? (
 				<IntroTitle playoffs={intro.big} />

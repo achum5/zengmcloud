@@ -269,16 +269,13 @@ describe("3D camera", () => {
 });
 
 describe("3D camera operator", () => {
-	// The look round the building pans slowly across it (see arenaAim): that
-	// pan is seen - not the camera parked where it cut in, the aim moving on
+	// The look round the building goes slowly through it (see arenaTakes.ts):
+	// that is seen - not the camera parked where it cut in, the aim moving on
 	// without it.
-	test("the look round the building pans with it", () => {
+	test("the look round the building moves with it", () => {
 		const { tl } = game("a");
-		// (A full one: the game's opening one is cut short by the tip.)
 		const shot = tl.shots.find(
-			(s) =>
-				s.t1 - s.t0 >= 3500 &&
-				arenaKindAt(tl, (s.t0 + s.t1) / 2) === "building",
+			(s) => arenaKindAt(tl, (s.t0 + s.t1) / 2) === "building",
 		)!;
 		const op: Operator = {
 			camX: 0,
@@ -296,9 +293,9 @@ describe("3D camera operator", () => {
 			operate(op, view.shot, undefined, 1 / 60, t === shot.t0);
 			lag = Math.max(lag, Math.abs(op.camX - view.shot.x));
 		}
-		const from = arenaAim(tl, shot.t0, false)!.shot.x;
-		const to = arenaAim(tl, shot.t1 - 1, false)!.shot.x;
-		assert.isAbove(Math.abs(to - from), 8);
+		const from = arenaAim(tl, shot.t0, false)!.rig.at!;
+		const to = arenaAim(tl, shot.t1 - 1, false)!.rig.at!;
+		assert.isAbove(Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z), 3);
 		assert.isBelow(lag, 2);
 	});
 
