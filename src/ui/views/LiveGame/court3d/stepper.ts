@@ -139,13 +139,19 @@ const SHOT_BEFORE = 300;
 const SHOT_AFTER = 1500;
 // Fastest anybody goes (feet a second).
 const TOP = 30;
-// Further off where the play wants him than this (feet), something has
-// gone wrong (a cut, a man brought on): he is just there.
-const JUMP = 6;
 // Short of where the play has him as something of his starts (feet a
 // second): onto it this much faster than it has him going - over a step
 // or three, not a hop.
 const HELD_CATCH = 10;
+// ... and eased onto it before then, got up to over a few steps (ft/s²): no
+// lunge at it in one.
+const HELD_PUSH = 80;
+// How fast (feet a second), the play having him going at `w` and he at `v`.
+const catchUpTo = (w: number, v: number) =>
+	Math.min(
+		TOP,
+		Math.max(w, Math.min(w + HELD_CATCH, v + (HELD_PUSH * STEP_MS) / 1000)),
+	);
 // A path laid down as straight runs where it bends no more than this
 // (feet).
 const KNOT_TOL = 0.4;
@@ -377,7 +383,6 @@ const cornersOf = (want: WantTo, t0: number, t1: number): Corner[] => {
 // WantTo. One lot for all - one man stepped at a time.)
 const fW: Pt = { x: 0, y: 0 };
 const fAhead: Pt = { x: 0, y: 0 };
-const fWas: Pt = { x: 0, y: 0 };
 const fL: Pt = { x: 0, y: 0 };
 const fL1: Pt = { x: 0, y: 0 };
 const fAim: Pt = { x: 0, y: 0 };
@@ -412,9 +417,6 @@ export const follow = (
 	let vy = before?.vy ?? 0;
 	// (When the play set him off from standing, and how long he takes.)
 	let off: { t: number; lag: number } | undefined;
-	// (Where the play had him the step before.)
-	const was = fWas;
-	let hasWas = before !== undefined && want(t0 - STEP_MS, was);
 	const dt = STEP_MS / 1000;
 	// (Where he is wanted next step, kept for the step after.)
 	let W = fW;
@@ -434,38 +436,32 @@ export const follow = (
 		hasAhead = want(t + STEP_MS, ahead);
 		if (!hasW) {
 			p = undefined;
-			hasWas = false;
 			continue;
 		}
 		const W1 = hasAhead ? ahead : W;
 		const wx = (W1.x - W.x) / dt;
 		const wy = (W1.y - W.y) / dt;
-		const jumped = !hasWas || Math.hypot(W.x - was.x, W.y - was.y) > JUMP;
-		if (p && !jumped && held.hit(t - STEP_MS, t) && !cut.hit(t - STEP_MS, t)) {
+		if (p && held.hit(t - STEP_MS, t) && !cut.hit(t - STEP_MS, t)) {
 			// (Still short of it as it starts - something of his starting
 			// sooner than he could be eased onto it: on to it, no faster than
-			// the play has him going and HELD_CATCH more, nor than anybody
-			// goes - not put there.)
+			// the play has him going and HELD_CATCH more, nor than he can get
+			// going to or anybody goes - not put there.)
 			const gx = W.x - p.x;
 			const gy = W.y - p.y;
 			const g = Math.hypot(gx, gy);
-			const w = Math.hypot(wx, wy);
-			const most = Math.max(w, Math.min(w + HELD_CATCH, TOP)) * dt;
+			const most = catchUpTo(Math.hypot(wx, wy), Math.hypot(vx, vy)) * dt;
 			if (g > most) {
 				vx = (gx / g) * (most / dt);
 				vy = (gy / g) * (most / dt);
 				p = { x: p.x + vx * dt, y: p.y + vy * dt };
-				was.x = W.x;
-				was.y = W.y;
-				hasWas = true;
 				out.push({ t, x: p.x, y: p.y, vx, vy });
 				continue;
 			}
 		}
-		if (!p || jumped || held.hit(t - STEP_MS, t) || cut.hit(t - STEP_MS, t)) {
-			was.x = W.x;
-			was.y = W.y;
-			hasWas = true;
+		// (However far from him the play suddenly wants him, he goes there on
+		// his own legs: he is only ever put anywhere as the picture cuts, or
+		// as he comes on.)
+		if (!p || held.hit(t - STEP_MS, t) || cut.hit(t - STEP_MS, t)) {
 			// (Where the play has him, as fast as it has him going.)
 			p = { ...W };
 			vx = wx;
@@ -670,9 +666,11 @@ export const follow = (
 			const Q1 = fQ1;
 			if (want(due, Q) && want(due + STEP_MS, Q1)) {
 				const qv = Math.hypot(Q1.x - Q.x, Q1.y - Q.y) / dt;
-				// (Nor faster than anybody goes.)
+				// (Nor faster than anybody goes, or than he can get going to by
+				// then: what is left of it made up as it starts - see
+				// HELD_CATCH.)
 				const most = Math.min(
-					Math.max(qv, TOP),
+					Math.min(TOP, Math.max(qv, Math.hypot(wx, wy), v + HELD_PUSH * dt)),
 					Math.sqrt(
 						qv * qv + 2 * ONTO_BRAKE * Math.hypot(Q.x - p.x, Q.y - p.y),
 					),
@@ -707,9 +705,6 @@ export const follow = (
 			vx = 0;
 			vy = 0;
 		}
-		was.x = W.x;
-		was.y = W.y;
-		hasWas = true;
 		out.push({ t, x: p.x, y: p.y, vx, vy });
 	}
 	return out;
@@ -3185,9 +3180,14 @@ const ontoArc = (team: 0 | 1, p: Pt, behind: number): Pt => {
 // it, more or less, once laid down as runs: see KNOT_TOL).
 const ARC_BEHIND = 1;
 const ARC_LEAST = 6;
-// (Cutting in deeper than this (feet), it is a cut - through the lane,
-// along the baseline - not a way round: left be.)
+// (Cutting in deeper than this (feet) anywhere along it, it is a cut -
+// through the lane, along the baseline - not a way round: left be. A man
+// coming on ran from halfway along his own sideline to the far corner, the
+// middle of it only just inside the line and the rest of it across the lane:
+// held out on the line, he was ten feet on round it in a step as he passed
+// the rim.)
 const ARC_DEEPEST = 4;
+const ARC_LOOKS = 8;
 const arcsOf = (
 	tr: { moves: Move[]; team: 0 | 1; pid: number },
 	tl: Stepped,
@@ -3196,7 +3196,19 @@ const arcsOf = (
 	offenseAt: (t: number) => 0 | 1,
 ): Offsets => {
 	const team = tr.team;
-	const isRound = (b: number) => b < ARC_BEHIND && b > -ARC_DEEPEST;
+	const isRound = (m: Move): boolean => {
+		for (let k = 1; k < ARC_LOOKS; k++) {
+			const u = k / ARC_LOOKS;
+			const b = beyondArc(team, {
+				x: m.from.x + (m.to.x - m.from.x) * u,
+				y: m.from.y + (m.to.y - m.from.y) * u,
+			});
+			if (b <= -ARC_DEEPEST || (2 * k === ARC_LOOKS && b >= ARC_BEHIND)) {
+				return false;
+			}
+		}
+		return true;
+	};
 	// (His own holds of the ball: not with it.)
 	const mine = spansAt(
 		tl.ball.flatMap((s, k) =>
@@ -3211,12 +3223,7 @@ const arcsOf = (
 			Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y) >= ARC_LEAST &&
 			beyondArc(team, m.from) > -0.3 &&
 			beyondArc(team, m.to) > -0.3 &&
-			isRound(
-				beyondArc(team, {
-					x: (m.from.x + m.to.x) / 2,
-					y: (m.from.y + m.to.y) / 2,
-				}),
-			) &&
+			isRound(m) &&
 			offenseAt((m.t0 + m.t1) / 2) === team,
 	);
 	const none = { x: 0, y: 0 };
@@ -3715,6 +3722,9 @@ const GUARD_LAG: [number, number] = [90, 200];
 // leaves his man's moves be - all of it this long (ms) off one.
 const REACT_RAMP = 600;
 
+// The lines that stop the game, everybody off to the bench.
+const STOPS = /^(timeout|endOfPeriod|period|overtime|gameOver)$/;
+
 // The whole game stepped: every man's tracks re-laid as he would really
 // move them. (In place.)
 export const stepTimeline = <T extends Stepped>(
@@ -3997,7 +4007,24 @@ export const stepTimeline = <T extends Stepped>(
 					// (How fast where he wants to be goes.)
 					const wx = hasT ? (T.x - W.x) / dt : 0;
 					const wy = hasT ? (T.y - W.y) / dt : 0;
-					if (!p || held.hit(t - STEP_MS, t) || cut.hit(t - STEP_MS, t)) {
+					const short = p ? Math.hypot(W.x - p.x, W.y - p.y) : 0;
+					const most = catchUpTo(Math.hypot(wx, wy), Math.hypot(vx, vy));
+					if (
+						p &&
+						short > most * dt &&
+						held.hit(t - STEP_MS, t) &&
+						!cut.hit(t - STEP_MS, t)
+					) {
+						// (Still short of it as it starts: on to it, as stepping
+						// has him go - see follow.)
+						vx = ((W.x - p.x) / short) * most;
+						vy = ((W.y - p.y) / short) * most;
+						p = { x: p.x + vx * dt, y: p.y + vy * dt };
+					} else if (
+						!p ||
+						held.hit(t - STEP_MS, t) ||
+						cut.hit(t - STEP_MS, t)
+					) {
 						// (Doing something, or the picture cutting: there, as
 						// stepping puts him.)
 						p = { x: W.x, y: W.y };
@@ -4012,9 +4039,19 @@ export const stepTimeline = <T extends Stepped>(
 						let gx = wx + (W.x - p.x) / settle;
 						let gy = wy + (W.y - p.y) / settle;
 						const g = Math.hypot(gx, gy);
-						if (g > TOP) {
-							gx *= TOP / g;
-							gy *= TOP / g;
+						const top =
+							due < ONTO_MS
+								? Math.min(
+										TOP,
+										Math.max(
+											Math.hypot(wx, wy),
+											Math.hypot(vx, vy) + HELD_PUSH * dt,
+										),
+									)
+								: TOP;
+						if (g > top) {
+							gx *= top / g;
+							gy *= top / g;
 						}
 						const ax = gx - vx;
 						const ay = gy - vy;
@@ -4072,6 +4109,19 @@ export const stepTimeline = <T extends Stepped>(
 		want: WantTo,
 		seeAt?: (t: number) => number,
 	) => stepInto(tr, want, seeAt, rowsOf(tr));
+	// When the game is stopped: from a timeout or a period's end till the
+	// first line played after it.
+	const stops = spansAt(
+		tl.beats.flatMap((b, k) => {
+			if (!STOPS.test(b.type)) {
+				return [];
+			}
+			const on = tl.beats
+				.slice(k + 1)
+				.find((n) => !STOPS.test(n.type) && n.type !== "sub");
+			return [[b.actionStart, on?.preStart ?? Infinity] as const];
+		}),
+	);
 	// When the ball is in play: in a man's hands on the floor (not taking
 	// it in from out of bounds), not at a free throw.
 	const ft = spansAt(
@@ -4081,19 +4131,27 @@ export const stepTimeline = <T extends Stepped>(
 				: [],
 		),
 	);
+	// (Nor with the game stopped, a timeout called or the horn gone: whoever
+	// has the ball then only carries it off. His five and theirs are on their
+	// way to the bench, nobody guarding anybody - a defender still on the man
+	// he picked up as the last trip began had all of the floor to make up by
+	// the time his huddle had him in it.)
 	const live = spansAt(
 		tl.ball.flatMap((s, k) => {
 			if (s.kind !== "hold") {
 				return [];
 			}
-			const end = tl.ball[k + 1]?.t0 ?? s.t0;
+			const next = tl.ball[k + 1]?.t0 ?? s.t0;
+			const end = Math.min(next, stops.next(s.t0));
 			const P = laid.get(s.pid)?.at(s.t0);
-			return P &&
+			return end > s.t0 &&
+				!stops.hit(s.t0, s.t0 + 1) &&
+				P &&
 				P.x > 0 &&
 				P.x < COURT_W &&
 				P.y > 0 &&
 				P.y < COURT_H &&
-				!ft.hit(s.t0, end)
+				!ft.hit(s.t0, next)
 				? [[s.t0, end] as const]
 				: [];
 		}),

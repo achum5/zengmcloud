@@ -8115,6 +8115,340 @@ UTAH = {
 ARENAS["utah"] = UTAH
 
 
+# GOLDEN 1 CENTER (Sacramento; opened October 2016). Measured from the team's
+# own seat tour (281 of its pictures put right on the court's painted lines,
+# each deck then laid flat and read off in feet) and photos of games there
+# solved from the same lines, which win where they differ (its colors, the
+# board, what the lit boards are). The scorer's table's side is the far one.
+#   An octagon: one flat across each corner at 45 degrees, every row and ring
+# keeping it, an end's stands five feet further from the middle than a side's.
+# One lower bowl of twenty-six rows, dark, nearly alike all round, a way out to
+# the floor under a lit board at each corner; the concourse open behind its
+# last rows, lofts over that and suites over those between two ribbon boards;
+# one steep upper deck round three sides, at the right end only its first rows
+# and, over a terrace, its last eight behind a board of their own. The left end
+# has none: a hall as high as the building, its windows on the plaza, two
+# bridges across it.
+_SAC_FACETS = [(64.9, 49.87), (76.87, 37.9)]
+_SAC_RC = 20.0
+_SAC_B = [_facet_c(_SAC_FACETS, _SAC_RC, i) for i in range(2)]
+_SAC_LOW = {"front": 23.3, "rd": 2.877, "rows": 26, "z0": 3.39, "rises": [(1, 0.945), (12, 1.03), (22, 1.11), (24, 1.21)]}
+_SAC_UP = {"front": 103.2, "rd": 2.92, "z0": 63.13, "rises": [(1, 2.75), (2, 2.23), (6, 2.06)]}
+_SAC_SEAT = {"seatW": 1.75, "mats": ("slab", "riserL", "concreteL"), "accent": "plaster", "wayMat": "plaster"}
+_SAC_LB, _SAC_UB = 23.3 + 26 * 2.877, 103.2 + 16 * 2.92
+_SAC_FLOOR = 29.9  # the concourse's
+_SAC_FAR, _SAC_NEAR, _SAC_L, _SAC_R = ("fl", "fr"), ("nl", "nr"), ("fl", "nl"), ("fr", "nr")
+
+
+def _sac_b(i, D=60.0, ft=0.0):
+    # So many feet from bend i (0 a side's end, 1 an end's) toward the side.
+    return ("C", _SAC_B[i], D, ft) if ft else ("C", _SAC_B[i], D)
+
+
+def _sac_line(i, Da, Db, ft=0.0):
+    # The line up beside a bend.
+    return [(Da, _sac_b(i, Da, ft)), (Db, _sac_b(i, Db, ft))]
+
+
+def _sac_z(dk, r):
+    # Row r's tread.
+    return dk["z0"] + sum([h for r0, h in dk["rises"] if r0 <= j][-1] for j in range(1, r + 1))
+
+
+_SAC_LEFT = ("from", "nl", _sac_b(1), "fl", _sac_b(1))
+_SAC_RIGHT = ("from", "fr", _sac_b(1), "nr", _sac_b(1))
+_SAC_RING = ("from", "fl", _sac_b(1), "nl", _sac_b(1))  # all but the left end
+_SAC_LOFTS = ("from", "fl", F(-21.0, 97.0), "nl", F(-21.0, 97.0))
+
+
+def _sac_low():
+    # (The corners' ways out: a far one under the rows between its corner's
+    # middle aisle and the end's stand, a near one cut into the end's stand.)
+    diag = [(23.0, _PT(63.6, 48.4)), (46.4, _PT(84.6, 60.5))]
+    bend = _sac_line(1, 23.0, 55.0)
+    end = [(23.0, E(23.2)), (55.0, E(23.2))]
+    pen = {"rows": (24, 26), "z": _SAC_FLOOR, "wall": "plaster", "lip": 0.5}
+    return {
+        "span": ("ring",), **_SAC_LOW, **_SAC_SEAT, "kind": "lower", "wall": "black", "lip": 0.4,
+        "late": [(("side", ("C", _SAC_B[0]), "far"), 1)],
+        "aisles": [
+            S(18.0), S(53.2), {"at": _sac_line(0, 20.0, 99.0, 2.3)}, {"at": F(1.2, 60.0), "only": _SAC_FAR, "rows": (8, 26)}, {"at": F(1.2, 60.0), "only": _SAC_NEAR},
+            {"at": _sac_line(1, 20.0, 99.0, -2.3), "only": _SAC_FAR}, {"at": _sac_line(1, 20.0, 99.0, -2.3), "only": _SAC_NEAR, "rows": (11, 26)},
+            E(0), {"at": E(26.7), "rows": (15, 26)},
+        ],
+        "cuts": [
+            {"q": "fr", "rows": (0, 8), "a": diag, "b": bend, "open": 7.3}, {"q": "fl", "rows": (0, 8), "a": bend, "b": diag, "open": 7.3},
+            {"q": "nr", "rows": (0, 11), "a": end, "b": bend, "open": 9.6}, {"q": "nl", "rows": (0, 11), "a": bend, "b": end, "open": 9.6},
+        ],
+        # (Its last rows: every other section's a place for wheelchairs, out on
+        # the concourse's floor.)
+        "pens": [
+            {"from": S(-15.8), "to": S(15.8), "only": ("fr",), **pen}, {"from": S(55.4), "to": _sac_b(0, 94.0, 4.6), "only": _SAC_FAR, **pen}, {"from": S(20.2), "to": S(51.0), "only": _SAC_NEAR, **pen},
+            {"from": F(-1.0, 94.0), "to": _sac_b(1, 94.0), **pen}, {"from": _sac_b(1, 94.0, -4.6), "to": E(28.9), "only": ("fr", "fl", "nr"), **pen}, {"from": E(24.5), "to": E(2.2), "only": ("nl",), **pen},
+        ],
+        "short": [(("side", S(15.8), "near"), 25), (("corner", E(24.5), E(2.2), "nr"), 25)],
+    }
+
+
+_SAC_VOM = {"door": 7.2, "h0": 2.6, "h1": 2.6, "sign": 1.8, "signMat": "fascia", "lip": 0.5, "stairs": (-1, 1), "stairW": 3.2, "exit": True, "endMat": "tunnelWall"}
+_SAC_WAYS = [S(24.5), S(70.5), F(41.0, 115.0), F(1.0, 115.0), F(-35.4, 115.0)]
+_SAC_TIER = {"front": _SAC_UP["front"] + 8 * 2.92, "rd": 2.92, "z0": _sac_z(_SAC_UP, 8), "rise": (2.06, 0.0)}
+
+
+def _sac_up():
+    pen = {"rows": (2, 6), "z": 69.3, "wall": "plaster", "lip": 0.4}
+    return [
+        {
+            "span": _SAC_RING, "edge": _sac_line(1, 103.0, 151.0), **_SAC_UP, **_SAC_SEAT, "rows": 16, "kind": "upper", "wall": "fascia", "foot": 62.0, "lip": 0.4, "ends": [(0.0, "plaster", 2.6)],
+            # (Up the bends themselves: no D, or it would be kept square to the rows.)
+            "short": [(("from", "fr", ("C", _SAC_B[1]), "nr", ("C", _SAC_B[1])), 2)],
+            "aisles": [
+                *({"at": s, "rows": r} for s in (S(24.5), S(70.5), F(1.0, 115.0)) for r in ((0, 2), (9, 16))),
+                {"at": _sac_line(0, 103.0, 151.0, 2.2), "rows": (0, 16)}, {"at": _sac_line(1, 103.0, 151.0, 2.2), "rows": (0, 16)}, {"at": E(24.0), "rows": (0, 2), "only": _SAC_R},
+            ],
+            "ways": [{**_SAC_VOM, "at": _SAC_WAYS, "w": 5.4, "rows": (2, 7)}],
+            "pens": [{"from": S(-16.0), "to": S(16.0), "only": ("fr", "nr"), **pen}, {"from": F(34.0, 112.0), "to": F(9.0, 112.0), **pen}],
+        },
+        # The right end's last rows, over its terrace, the press's box in them.
+        {
+            "span": _SAC_RIGHT, "edge": _sac_line(1, 126.0, 151.0), **_SAC_TIER, **_SAC_SEAT, "rows": 8, "kind": "upper", "wall": "riserL", "foot": _SAC_TIER["z0"] - 0.6, "lip": 0.2,
+            "short": [(("end", E(17.6), "right"), 3)],
+            "aisles": [{"at": E(51.5), "rows": (4, 8)}],
+            "ways": [{**_SAC_VOM, "at": [E(51.5), E(0)], "w": 5.4, "rows": (0, 4)}],
+        },
+    ]
+
+
+def _sac_hall():
+    """The left end: the hall behind its lower rows - its floor, the windows
+    on the plaza over its doors, four posts, the bridge between the lofts and
+    the suites' floors, the one over it with the ribbon board on."""
+    X = lambda t, y, z: (47.0 - t, 25.0 + y, z)  # (feet out from the middle)
+    boxes, panels = [], []
+    quad = lambda m, pts, out: panels.append({"mat": m, "pts": pts, "out": out})
+    bx = lambda m, t0, t1, y0, y1, z0, z1: boxes.append({"mat": m, "x": (47.0 - t1, 47.0 - t0), "y": (25.0 + y0, 25.0 + y1), "z": (z0, z1)})
+    back, wide, top = 232.0, 72.5, 93.3
+    past = 89.0  # (out to where the upper rows end, in front of its opening)
+    quad("slab", [X(173.0, -past, _SAC_FLOOR), X(173.0, past, _SAC_FLOOR), X(back, past, _SAC_FLOOR), X(back, -past, _SAC_FLOOR)], (0, 0, 1))
+    quad("cream", [X(202.0, -wide, top), X(202.0, wide, top), X(back, wide, top), X(back, -wide, top)], (0, 0, -1))
+    for s in (-1, 1):
+        quad("cream", [X(202.0, s * wide, _SAC_FLOOR), X(back, s * wide, _SAC_FLOOR), X(back, s * wide, top), X(202.0, s * wide, top)], (0, -s, 0))
+        quad("cream", [X(202.0, s * wide, _SAC_FLOOR), X(202.0, s * past, _SAC_FLOOR), X(202.0, s * past, top), X(202.0, s * wide, top)], (1, 0, 0))
+    # The windows: five bays of them between pale piers, four floors high.
+    edges = [-wide, -47.2, -16.8, 16.8, 47.2, wide]
+    floors = [(30.4, 41.0, 1), (45.5, 53.0, 2), (57.5, 66.0, 2), (69.5, 84.0, 3), (86.0, 92.6, 1)]
+    quad("cream", [X(back, -wide, _SAC_FLOOR), X(back, wide, _SAC_FLOOR), X(back, wide, top), X(back, -wide, top)], (1, 0, 0))
+    for a, b in zip(edges, edges[1:]):
+        a, b = a + 2.6, b - 2.6
+        n = max(3, int(round((b - a) / 4.6)))
+        for z0, z1, m in floors:
+            quad("boxFront", [X(back - 0.3, a, z0), X(back - 0.3, b, z0), X(back - 0.3, b, z1), X(back - 0.3, a, z1)], (1, 0, 0))
+            for i in range(n + 1):
+                y = a + (b - a) * i / n
+                bx("alum", back - 0.9, back - 0.3, y - 0.14, y + 0.14, z0, z1)
+            for j in range(m + 1):
+                z = z0 + (z1 - z0) * j / m
+                bx("alum", back - 0.9, back - 0.3, a, b, z - 0.12, z + 0.12)
+    # The posts, a base round each.
+    for y in (-47.2, -16.8, 16.8, 47.2):
+        bx("column", 205.0, 209.0, y - 2.0, y + 2.0, _SAC_FLOOR, top)
+        bx("woodLight", 203.0, 211.0, y - 5.0, y + 5.0, _SAC_FLOOR, _SAC_FLOOR + 2.4)
+    # The bridges.
+    bx("cream", 200.0, 214.0, -wide, wide, 51.8, 55.1)
+    bx("cream", 200.0, 201.9, -past, past, 51.8, 55.1)
+    quad("glass", [X(200.1, -past, 55.1), X(200.1, past, 55.1), X(200.1, past, 58.2), X(200.1, -past, 58.2)], (1, 0, 0))
+    for y in (-52.0, -31.0, -8.0, 8.0, 31.0, 52.0):
+        bx("woodLight", 203.6, 205.0, y - 5.4, y + 5.4, 55.1, 58.3)
+    bx("fascia", 197.9, 201.9, -past + 2.0, past - 2.0, 64.6, 66.5)
+    bx("fascia", 201.9, 214.0, -wide, wide, 64.6, 66.5)
+    quad("ribbon", [X(197.2, -past + 2.0, 66.5), X(197.2, past - 2.0, 66.5), X(197.2, past - 2.0, 69.9), X(197.2, -past + 2.0, 69.9)], (1, 0, 0))
+    bx("fascia", 197.65, 198.4, -past + 2.0, past - 2.0, 66.4, 70.1)
+    return boxes, panels
+
+
+_SAC_BX, _SAC_PN = _sac_hall()
+
+
+def _sac_right():
+    """The right end's terrace: counters behind its two rows, posts under the
+    rows over it; the press's box up in those."""
+    X = lambda t, y, z: (47.0 + t, 25.0 + y, z)
+    boxes, panels = [], []
+    quad = lambda m, pts, out: panels.append({"mat": m, "pts": pts, "out": out})
+    bx = lambda m, t0, t1, y0, y1, z0, z1: boxes.append({"mat": m, "x": (47.0 + t0, 47.0 + t1), "y": (25.0 + y0, 25.0 + y1), "z": (z0, z1)})
+    for y in (-57.0, -46.0, -26.0, -4.6, 4.6, 26.0, 46.0, 57.0):
+        bx("plaster", 173.6, 175.4, y - 0.75, y + 0.75, 68.2, 78.0)
+    for a, b in ((-45.0, -29.0), (-23.0, -8.0), (8.0, 23.0), (29.0, 45.0)):
+        bx("woodLight", 176.0, 178.2, a, b, 68.2, 71.7)
+        bx("counterTop", 175.6, 178.6, a - 0.3, b + 0.3, 71.7, 71.95)
+    bx("plaster", 187.6, 203.0, -17.6, 17.6, 86.6, 107.0)
+    quad("boxFront", [X(187.5, -13.0, 97.6), X(187.5, 13.0, 97.6), X(187.5, 13.0, 102.0), X(187.5, -13.0, 102.0)], (-1, 0, 0))
+    for i in range(8):
+        y = -13.0 + 26.0 * i / 7
+        bx("mullion", 187.2, 187.6, y - 0.12, y + 0.12, 97.6, 102.0)
+    return boxes, panels
+
+
+_SAC_RBX, _SAC_RPN = _sac_right()
+
+
+def _sac_floor():
+    mats = ("concreteL", "riserL")
+    return [
+        # Four rows of chairs on low steps behind the benches and the table,
+        # up to the fixed rows' foot; along the near side three, and two more
+        # behind them that are as steep as the stands; three behind each
+        # basket, the way in between.
+        {"at": (47.0, -11.6), "face": 90, "w": 107.0, "rows": 4, "pitch": 3.1, "z0": 0.35, "rise": 0.8, "aisles": (-18.0, 18.0), "aisleW": 3.8, "mats": mats},
+        {"at": (47.0, 55.0), "face": 270, "w": 107.0, "rows": 3, "pitch": 3.6, "z0": 0.12, "rise": 0.3, "aisles": (-18.0, 18.0), "aisleW": 3.8, "mats": mats},
+        {"at": (47.0, 67.5), "face": 270, "w": 107.0, "rows": 2, "pitch": 2.9, "z0": 1.55, "rise": 0.92, "aisles": (-18.0, 18.0), "aisleW": 3.8, "mats": mats},
+        *({"at": (47.0 + sg * 57.2, 25.0 + s * 17.4), "face": 0 if sg < 0 else 180, "w": 28.0, "rows": 3, "pitch": 3.8, "z0": 0.12, "rise": 0.35, "mats": mats} for sg in (-1, 1) for s in (-1, 1)),
+    ]
+
+
+def _sac_lanes():
+    # The lanes on steps between the chairs on the floor and the first fixed
+    # row (gray concrete: a photo from up behind the left basket, 2016, and one
+    # from the near side, 2023), and the floor on through the corners' ways out.
+    out = [{"mat": "concreteL", "x": (-6.5, 100.5), "y": y, "z": (0.0, z)} for y, z in (((-26.2, -24.0), 2.75), ((65.8, 67.5), 0.85))]
+    for s in (-1, 1):
+        e = lambda a, b: tuple(sorted((47.0 + s * a, 47.0 + s * b)))  # noqa: B023, E731
+        out += [{"mat": "concreteL", "x": e(a, b), "y": (-6.4, 56.4), "z": (0.0, z)} for a, b, z in ((68.6, 70.6, 0.9), (70.6, 75.3, 1.75))]
+        out += [{"mat": "tread", "x": e(60.0, 104.0), "y": y, "z": (-0.2, 0.05)} for y in ((-58.0, -6.5), (56.5, 100.0))]
+    return out
+
+
+def _sac_board(a, b, D, z0, z1, *q):
+    # A lit board along the front of the rows over a way out.
+    sp = ("corner", a, b, *q)
+    return [
+        {"span": sp, "mat": "ribbon", "pts": [(D, z0), (D, z1)]},
+        {"span": sp, "mat": "fascia", "pts": [(D, z1), (D, z1 + 0.2), (D + 1.4, z1 + 0.2)]},
+        {"span": sp, "mat": "black", "pts": [(D + 1.4, z0), (D, z0)]},
+    ]
+
+
+SACRAMENTO = {
+    "SIDE_BACK": 24.87,
+    "END_BACK": 29.87,
+    "RC": _SAC_RC,
+    "FACETS": _SAC_FACETS,
+    "WALL": "plain",
+    "TREAD": "#6c6c6b",
+    "SEAT": "#17181c",
+    "SEAT_UPPER": "#17181c",
+    "TRIM": "#3a2a63",
+    "SLAB": "#767675",
+    "RISER_L": "#5c5c5b",
+    "STEPS": "#949493",
+    "PLASTER": "#7c7976",
+    "CREAM": "#9c9184",
+    "PANEL": "#43271d",
+    "COLUMN": "#8f877b",
+    "SUITE_WALL": "#b09a80",
+    "BOX_FRONT": "#2b3346",
+    "WOOD_LIGHT": "#8a6a48",
+    "WOOD_DARK": "#2a2019",
+    "STEEL": "#626467",
+    "CEIL": "#2f2d2e",
+    "HOUSE": 0.22,
+    "ROOF_Z": 146.0,
+    "ROOF_ARCH": (12.0, 18.0),
+    "TRUSS_AT": (-190.0, -152.0, -114.0, -76.0, -38.0, 0.0, 38.0, 76.0, 114.0, 152.0, 190.0),
+    "TRUSS_PANEL": 15.0,
+    "TRUSS_GRID": True,
+    "TRUSS_GRID_AT": (-118.0, -59.0, 0.0, 59.0, 118.0),
+    "ROOF_WASH": 0.7,
+    "CATWALK": (-35.4, 129.4, -34.0, 84.0),
+    "CATWALK_Z": 116.0,
+    "SPEAKERS": [(47.0 + fx * 64.0, 25.0 + fy * 52.0, fx * 0.62, fy * 0.78, 113.0, 12) for fx in (-1, 1) for fy in (-1, 1)] + [(47.0, 25.0 + fy * 58.0, 0.0, fy, 113.0, 12) for fy in (-1, 1)] + [(47.0 + fx * 80.0, 25.0, fx, 0.0, 113.0, 10) for fx in (-1, 1)],
+    "FLOOR_RING": True,
+    "BANNERS_BACK": 78.0,
+    "BANNERS_Z": 107.0,
+    "DECKS": {
+        "at": {"ribbon": 96.7, "ribbons": [(42.05, 44.35), (61.95, 64.3)], "upper": (103.2, 64.3), "top": (_SAC_UB, _sac_z(_SAC_UP, 15))},
+        "bends": True,
+        "aisleW": 3.9,
+        "railMat": "rail",
+        "decks": [_sac_low(), *_sac_up()],
+        "rooms": [
+            # The lofts, one row of chairs at a counter; the suites over them.
+            {"span": _SAC_LOFTS, "D": (97.6, 116.0), "z": (43.35, 51.9), "every": 19.05, "rows": 1, "step": 0.0, "mats": ("suiteWall", "suiteWall", "suiteWall"), "postW": 0.5, "ceil": "cream", "lights": 2, "lit": 7.0, "cove": 1.0},
+            {"span": _SAC_RING, "D": (102.8, 124.0), "z": (54.1, 61.9), "every": 19.05, "rows": 2, "step": 0.7, "mats": ("suiteWall", "suiteWall", "column"), "postW": 1.0, "ceil": "cream", "lights": 2, "lit": 5.0, "cove": 0.8},
+        ],
+        "strips": [
+            # The concourse behind the lower rows, open: its floor, back wall
+            # and ceiling.
+            {"span": ("ring",), "mat": "slab", "pts": [(_SAC_LB - 0.05, _SAC_FLOOR), (122.0, _SAC_FLOOR)]},
+            {"span": _SAC_RING, "mat": "cream", "pts": [(122.0, _SAC_FLOOR), (122.0, 40.6)]},
+            {"span": _SAC_RING, "mat": "cream", "pts": [(122.0, 40.55), (97.4, 40.55)], "spots": 12.0},
+            # The first ribbon board, the lofts' front over it.
+            {"span": _SAC_LOFTS, "mat": "fascia", "pts": [(97.4, 40.5), (96.7, 40.8), (96.7, 42.05)]},
+            {"span": _SAC_LOFTS, "mat": "ribbon", "pts": [(96.7, 42.05), (96.7, 44.35)]},
+            {"span": _SAC_LOFTS, "mat": "fascia", "pts": [(96.7, 44.35), (96.7, 44.6), (97.3, 44.6), (97.3, 43.35), (97.6, 43.35)]},
+            # The suites' brown front.
+            {"span": _SAC_RING, "mat": "panel", "pts": [(103.4, 51.9), (102.3, 51.9), (102.3, 54.1), (102.8, 54.1), (102.8, 52.7)]},
+            # The second one, the rail along the upper deck's front.
+            # (And under the suites past the lofts' end.)
+            *({"span": ("from", q, a, q, b), "mat": "cream", "pts": [(124.0, 53.6), (102.8, 53.6)]} for q, a, b in (("fl", _sac_b(1), F(-21.0, 97.0)), ("nl", F(-21.0, 97.0), _sac_b(1)))),
+            {"span": _SAC_RING, "mat": "cream", "pts": [(102.8, 61.9), (101.7, 61.9)]},
+            {"span": _SAC_RING, "mat": "ribbon", "pts": [(101.7, 61.95), (101.7, 64.3)]},
+            {"span": _SAC_RING, "mat": "fascia", "pts": [(101.7, 64.3), (101.7, 64.6), (102.2, 64.6), (102.2, 63.13), (103.2, 63.13)]},
+            {"span": _SAC_RING, "mat": "fascia", "pts": [(101.9, 64.58), (101.95, 64.6)], "rail": 1.6},
+            # Behind the upper rows: the pale walls up to the roof.
+            {"span": _SAC_RING, "mat": "plaster", "pts": [(_SAC_UB, _sac_z(_SAC_UP, 15)), (_SAC_UB + 0.3, _sac_z(_SAC_UP, 15)), (_SAC_UB + 0.3, 111.5), (_SAC_UB + 1.6, 111.5), (_SAC_UB + 1.6, 126.0)], "n": 2},
+            {"span": _SAC_LEFT, "mat": "plaster", "pts": [(_SAC_UB + 0.3, 93.3), (_SAC_UB + 0.3, 111.5), (_SAC_UB + 1.6, 111.5), (_SAC_UB + 1.6, 126.0)], "n": 2},
+            # The right end: the terrace, the board on the rows over it.
+            {"span": _SAC_RIGHT, "mat": "slab", "pts": [(109.04, 68.2), (134.0, 68.2)]},
+            {"span": _SAC_RIGHT, "mat": "plaster", "pts": [(109.04, 65.0), (109.04, 68.4), (109.4, 68.4), (109.4, 68.2)], "rail": 2.8},
+            {"span": _SAC_RIGHT, "mat": "boxFront", "pts": [(134.0, 68.2), (134.0, 79.0)]},
+            {"span": _SAC_RIGHT, "mat": "cream", "pts": [(134.0, 78.6), (121.3, 77.5)], "spots": 12.0},
+            {"span": _SAC_RIGHT, "mat": "ribbon", "pts": [(121.0, 77.7), (121.0, 80.3)]},
+            {"span": _SAC_RIGHT, "mat": "fascia", "pts": [(121.0, 80.3), (121.0, 80.6), (121.5, 80.6), (121.5, 80.4)], "rail": 2.4},
+            {"span": _SAC_RIGHT, "mat": "slab", "pts": [(121.5, 80.4), (126.6, 80.4)]},
+            # The boards over the ways out to the floor.
+            *_sac_board(_PT(84.6, 60.5), _sac_b(1, 46.3), 46.2, 7.4, 10.6, *_SAC_FAR),
+            *_sac_board(_sac_b(1, 54.9), E(23.2), 54.8, 9.7, 12.9, *_SAC_NEAR),
+        ],
+        "slants": [
+            # The rails up the bends the ways out are beside.
+            *({"from": (_sac_b(1, Da), Da), "to": (_sac_b(1, Db), Db), "only": q, "mat": "black", "z": ((0.0, za), (0.0, zb))} for q, Da, Db, za, zb in ((_SAC_FAR, 23.3, 46.3, 4.6, 11.4), (_SAC_NEAR, 23.3, 54.9, 4.6, 14.4))),
+            {"from": (_PT(63.7, 48.5), 23.3), "to": (_PT(84.6, 60.5), 46.3), "only": _SAC_FAR, "mat": "black", "z": ((0.0, 4.6), (0.0, 11.4))},
+            {"from": (E(23.2, 23.3), 23.3), "to": (E(23.2, 54.9), 54.9), "only": _SAC_NEAR, "mat": "black", "z": ((0.0, 4.6), (0.0, 14.4))},
+            {"from": (_sac_b(1, 122.0), 122.0), "to": (_sac_b(1, _SAC_UB), _SAC_UB), "only": _SAC_L, "mat": "cream", "z": ((_SAC_FLOOR, 64.0), (_SAC_FLOOR, 90.0))},
+            # Where the upper rows end, over the right end's terrace and at the
+            # left end's hall.
+            {"from": (_sac_b(1, 109.0), 109.0), "to": (_sac_b(1, 126.6), 126.6), "only": _SAC_R, "mat": "plaster", "z": ((66.0, 71.6), (77.0, 84.4))},
+        ],
+        "columns": [
+            {"at": [S(0), S(36.7), S(73.4), F(22.0, 104.0), F(-16.0, 104.0)], "D": 104.5, "z": (_SAC_FLOOR, 40.6), "r": 1.25, "mat": "column", "n": 10},
+            {"at": [E(18.5), E(52.0)], "only": _SAC_R, "D": 104.5, "z": (_SAC_FLOOR, 40.6), "r": 1.25, "mat": "column", "n": 10},
+        ],
+        "lamps": [
+            {"at": [S(0), S(38.0), S(76.0), F(24.0, 112.0), F(-14.0, 112.0)], "D": 113.0, "z": 39.6, "lit": 2.4},
+            {"at": [E(12.0), E(46.0)], "D": 113.0, "z": 39.6, "lit": 2.4, "only": _SAC_R},
+            {"at": [E(14.0, 170.0), E(50.0, 170.0)], "D": 172.0, "z": 48.0, "lit": 9.5, "only": _SAC_L},
+            {"at": [E(14.0, 170.0), E(50.0, 170.0)], "D": 166.0, "z": 90.0, "lit": 12.5, "only": _SAC_L},
+            {"at": [E(14.0, 120.0), E(44.0, 120.0)], "D": 127.0, "z": 76.4, "lit": 3.0, "only": _SAC_R},
+        ],
+        "blocks": _sac_floor(),
+        "boxes": [
+            *_SAC_BX, *_SAC_RBX, *_sac_lanes(),
+            # The platforms in the near corners' ways out.
+            *({"mat": m, "x": tuple(sorted((47.0 + s * 89.0, 47.0 + s * 99.0))), "y": (51.0, 63.6), "z": z} for s in (-1, 1) for m, z in (("black", (0.0, 6.2)), ("slab", (6.2, 6.5)))),
+        ],
+        "panels": [*_SAC_PN, *_SAC_RPN],
+        # The two great trusses' lower chords across the building, what they
+        # hang from at each bend.
+        "cables": [
+            *({"mat": "steel", "line": [(47.0 + s * 75.9, 25.0 + y, z) for y, z in ((-150.0, 115.5), (-46.5, 81.3), (46.5, 81.3), (150.0, 115.5))], "r": 0.75, "n": 8} for s in (-1, 1)),
+            *({"mat": "steel", "line": [(47.0 + s * 75.9, 25.0 + t * 46.5, 81.3), (47.0 + s * 75.9 + dx, 25.0 + t * 46.5 + dy, 137.0)], "r": 0.6, "n": 8} for s in (-1, 1) for t in (-1, 1) for dx, dy in ((-9.0, 0.0), (9.0, 0.0), (0.0, t * -9.0))),
+        ],
+    },
+}
+ARENAS["sacramento"] = SACRAMENTO
+
+
 # INGLEWOOD - Intuit Dome (2024). Its plan (2026-12-23) from the team's own seat
 # tour, 348 seats' places solved in feet and its decks unrolled into flat
 # plans; checked against real game photos (one with its camera solved: the

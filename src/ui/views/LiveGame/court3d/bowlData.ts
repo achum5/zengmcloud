@@ -924,6 +924,30 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "lantern",
 	},
+	// Golden 1 Center (tools/court3d-arena/arenas.py's SACRAMENTO), Sacramento's
+	// since 2016.
+	sacramento: {
+		v: 1,
+		homes: [{ abbrev: "SAC", region: "Sacramento", from: 2017 }],
+		colors: {
+			tread: "#6c6c6b",
+			plaster: "#7c7976",
+			panel: "#43271d",
+			trim: "#3a2a63",
+			column: "#8f877b",
+			suiteWall: "#b09a80",
+			slab: "#767675",
+			riserL: "#5c5c5b",
+			concreteL: "#949493",
+			cream: "#9c9184",
+			boxFront: "#2b3346",
+			woodLight: "#8a6a48",
+			woodDark: "#2a2019",
+			steel: "#626467",
+			ceiling: "#2f2d2e",
+		},
+		board: "waist",
+	},
 	clippers: {
 		v: 1,
 		// (Their own since the 2024-25 season; the Lakers' building before.)
