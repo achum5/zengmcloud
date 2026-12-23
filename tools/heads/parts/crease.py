@@ -61,7 +61,8 @@ class Crease:
     the line's points to one, toward the side that rolls up most), H (how
     high that side, the other: Hd), W (how wide that side rolls, the
     other: Wd), cut (half the width of its valley), end (how far from each
-    end it fades in), dark (how dark down in it). blobs: [(center, radii,
+    end it fades in), dark (how dark down in it), nick (how much of the way
+    the valley goes down through the skin rolled up, 1 all). blobs: [(center, radii,
     height)] - a soft round swell (a cheek)."""
 
     def __init__(self, lines, blobs=(), pad=10.0):
@@ -126,7 +127,7 @@ class Crease:
             up = 0.5 + 0.5 * np.tanh(sd / c)
             r = (up * H * np.exp(-((d / W) ** 2)) + (1 - up) * Hd * np.exp(-((d / Wd) ** 2))) * fade
             rolls = r if rolls is None else _smax(rolls, r, 0.6)
-            notch *= 1 - pinch * np.clip(wob, 0, 1) * np.exp(-((d / c) ** 2))
+            notch *= 1 - s.get("nick", 1.0) * pinch * np.clip(wob, 0, 1) * np.exp(-((d / c) ** 2))
             dark = np.maximum(dark, s.get("dark", 0.3) * pinch * wob * np.exp(-((d / s.get("dw", c * 1.4)) ** 2)))
             # (Down into his face along it, as wide as the picture of his
             # face shows - see headGeo.ts DEEP: a valley, not only skin

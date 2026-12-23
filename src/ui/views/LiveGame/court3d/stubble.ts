@@ -25,8 +25,10 @@ export type Stubble = {
 	foot: number;
 	mouth: number;
 	chin: number;
-	// On his scalp too: his head shaved.
-	scalp?: boolean;
+	// On his scalp too, his head shaved, or his hair faded at the sides or cut
+	// to a shade all over: so much of his skin there, how far down the sides
+	// of him it thins out, and what of his skin's light a hair leaves there.
+	scalp?: { cover: number; soft: number; left: number };
 };
 
 // (`cover`: so much of him for how dark faces.js has it, no more than `most`.
@@ -74,6 +76,13 @@ const LINE = {
 	nape: [1.7, 0.8, 78],
 	soft: 26,
 } as const;
+// (Faded, or cut to a shade: faces.js draws no hair there, a shadow on his
+// scalp, less and less of it down the sides of him. Hair cut that close covers
+// so much of him where it is thickest - cut to a shade all over; down a fade,
+// right under his hair - and is gone at his hairline, soft over so far round
+// the sides. In no color of its own but his skin's, darker: his scalp in the
+// shade of them, `least` of its light left at the least.)
+const SHADE = { all: 0.72, fade: 0.85, soft: 105, least: 0.16 } as const;
 
 const smooth = (t: number) => {
 	const c = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -88,17 +97,20 @@ export const stubbleOf = (
 		hair,
 		stubbleHair,
 		shaved,
+		faded,
 		skin,
 	}: {
 		stubble?: number;
 		hair: readonly [number, number, number];
 		stubbleHair?: readonly [number, number, number];
 		shaved?: boolean;
+		faded?: "all" | "fade";
 		skin: readonly [number, number, number];
 	},
 	at: Pick<Stubble, "foot" | "mouth" | "chin">,
 ): Stubble | undefined => {
-	if (!dark || dark <= 0) {
+	const beard = Math.max(0, dark ?? 0);
+	if (beard <= 0 && !faded) {
 		return;
 	}
 	const own = stubbleHair ?? hair;
@@ -112,12 +124,25 @@ export const stubbleOf = (
 	// (His skin through it, its red the most - dark hairs over skin are darker
 	// skin, never gray.)
 	left[0] = Math.min(1, Math.max(...left) + HAIR.warm);
+	const cover = Math.min(HAIR.most, beard * HAIR.cover);
 	return {
 		left,
-		cover: Math.min(HAIR.most, dark * HAIR.cover),
-		grain: HAIR.grain * smooth((dark - HAIR.from) / (HAIR.all - HAIR.from)),
+		cover,
+		grain: faded
+			? HAIR.grain
+			: HAIR.grain * smooth((beard - HAIR.from) / (HAIR.all - HAIR.from)),
 		...at,
-		...(shaved && { scalp: true }),
+		...(faded
+			? {
+					scalp: {
+						cover: SHADE[faded],
+						soft: SHADE.soft,
+						left: Math.max(SHADE.least, left[1], left[2]),
+					},
+				}
+			: shaved && {
+					scalp: { cover, soft: LINE.soft, left: Math.max(left[1], left[2]) },
+				}),
 	};
 };
 
@@ -148,21 +173,27 @@ export const stubbleAt = (
 		(1 - smooth((y - S.mouth) / (S.chin - S.mouth)));
 	const sx = (out - SPOT.x) / SPOT.w;
 	const sy = (y - S.mouth - SPOT.y) / SPOT.h;
-	const beard =
+	return (
+		S.cover *
 		smooth((y - top) / soft + 0.35) *
 		smooth((z - back) / BACK.soft + 0.5) *
 		(1 - UNDER.less * smooth((down - UNDER.from) / UNDER.over)) *
 		(1 - CHEEK.less * cheek) *
-		(1 - SPOT.less * Math.exp(-sx * sx - sy * sy));
+		(1 - SPOT.less * Math.exp(-sx * sx - sy * sy))
+	);
+};
+// (And how much of his scalp.)
+export const scalpShadeAt = (S: Stubble, x: number, y: number, z: number) => {
 	if (!S.scalp) {
-		return S.cover * beard;
+		return 0;
 	}
-	const ear =
-		LINE.brow +
-		(LINE.ear[2] - LINE.brow) * smooth((a - LINE.ear[0]) / LINE.ear[1]);
+	const a = Math.atan2(Math.abs(x), z);
+	const round = smooth((a - LINE.ear[0]) / LINE.ear[1]);
+	const ear = LINE.brow + (LINE.ear[2] - LINE.brow) * round;
 	const line =
 		ear + (LINE.nape[2] - ear) * smooth((a - LINE.nape[0]) / LINE.nape[1]);
-	return S.cover * Math.max(beard, smooth((line - y) / LINE.soft + 0.5));
+	const softly = LINE.soft + (S.scalp.soft - LINE.soft) * round;
+	return S.scalp.cover * smooth((line + LINE.soft / 2 - y) / softly);
 };
 
 const f = (v: number) => {
@@ -171,7 +202,8 @@ const f = (v: number) => {
 };
 // (The same; and its hairs over it, thick and thin, `px` of his units a pixel:
 // none told apart where a pixel is as big as one. `uStubble`: left, cover;
-// `uStubbleAt`: foot, mouth, chin, grain.)
+// `uStubbleAt`: foot, mouth, chin, grain; `uScalp`: his scalp's
+// cover, soft, left.)
 export const STUBBLE_GLSL = `
 float stubbleSoft(float t) { return smoothstep(0.0, 1.0, t); }
 float stubbleHash(vec2 p) {
@@ -187,6 +219,18 @@ float stubbleNoise(vec2 p) {
 		mix(stubbleHash(i), stubbleHash(i + vec2(1.0, 0.0)), t.x),
 		mix(stubbleHash(i + vec2(0.0, 1.0)), stubbleHash(i + vec2(1.0, 1.0)), t.x),
 		t.y) * 2.0 - 1.0;
+}
+// (Single hairs over it: two layers of them, each its own way - no rows of
+// them. Laid flat round him.)
+float stubbleHairs(vec2 q, float px) {
+	float one = uStubbleAt.w * (1.0 - smoothstep(0.6, 1.6, px));
+	if (one <= 0.0) {
+		return 1.0;
+	}
+	vec2 h = vec2(0.94 * q.x + 0.34 * q.y, 0.94 * q.y - 0.34 * q.x);
+	vec2 l = vec2(0.87 * q.x - 0.5 * q.y, 0.87 * q.y + 0.5 * q.x);
+	vec2 size = vec2(${f(HAIR.over[0])}, ${f(HAIR.over[1])});
+	return 1.0 + one * (stubbleNoise(h / size) + stubbleNoise(l / (size * 0.8) + 37.0)) * 0.7;
 }
 float stubbleAt(vec3 p, float down, float px) {
 	float far = abs(p.x);
@@ -204,27 +248,21 @@ float stubbleAt(vec3 p, float down, float px) {
 		(1.0 - stubbleSoft((p.y - uStubbleAt.y) / (uStubbleAt.z - uStubbleAt.y)));
 	vec2 spot = vec2(far - ${f(SPOT.x)}, p.y - uStubbleAt.y - ${f(SPOT.y)}) / vec2(${f(SPOT.w)}, ${f(SPOT.h)});
 	s *= 1.0 - ${f(SPOT.less)} * exp(-dot(spot, spot));
-	if (uScalp > 0.5) {
-		float line = mix(${f(LINE.brow)}, ${f(LINE.ear[2])}, stubbleSoft((a - ${f(LINE.ear[0])}) / ${f(LINE.ear[1])}));
-		line = mix(line, ${f(LINE.nape[2])}, stubbleSoft((a - ${f(LINE.nape[0])}) / ${f(LINE.nape[1])}));
-		s = max(s, stubbleSoft((line - p.y) / ${f(LINE.soft)} + 0.5));
-	}
 	s *= uStubble.w;
 	if (s <= 0.0) {
 		return 0.0;
 	}
-	// (Laid flat round him.)
 	vec2 flat2 = vec2(sign(p.x) * a * 100.0, p.y);
 	// (Even down the back of him, where that comes round to its other end.)
 	s *= 1.0 + ${f(HAIR.patch[1])} * min(1.0, (3.1416 - a) * 4.0) * stubbleNoise(flat2 / ${f(HAIR.patch[0])});
-	float one = uStubbleAt.w * (1.0 - smoothstep(0.6, 1.6, px));
-	if (one > 0.0) {
-		// (Two layers of them, each its own way: no rows of them.)
-		vec2 h = vec2(0.94 * flat2.x + 0.34 * flat2.y, 0.94 * flat2.y - 0.34 * flat2.x);
-		vec2 l = vec2(0.87 * flat2.x - 0.5 * flat2.y, 0.87 * flat2.y + 0.5 * flat2.x);
-		vec2 size = vec2(${f(HAIR.over[0])}, ${f(HAIR.over[1])});
-		s *= 1.0 + one * (stubbleNoise(h / size) + stubbleNoise(l / (size * 0.8) + 37.0)) * 0.7;
-	}
-	return s;
+	return s * stubbleHairs(flat2, px);
+}
+float scalpShadeAt(vec3 p, float px) {
+	float a = atan(abs(p.x), p.z);
+	float round = stubbleSoft((a - ${f(LINE.ear[0])}) / ${f(LINE.ear[1])});
+	float line = mix(${f(LINE.brow)}, ${f(LINE.ear[2])}, round);
+	line = mix(line, ${f(LINE.nape[2])}, stubbleSoft((a - ${f(LINE.nape[0])}) / ${f(LINE.nape[1])}));
+	float s = uScalp.x * stubbleSoft((line + ${f(LINE.soft / 2)} - p.y) / mix(${f(LINE.soft)}, uScalp.y, round));
+	return s <= 0.0 ? 0.0 : min(0.95, s * stubbleHairs(vec2(sign(p.x) * a * 100.0, p.y), px));
 }
 `;

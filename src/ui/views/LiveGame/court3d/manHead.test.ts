@@ -293,9 +293,10 @@ describe("every faces.js head measured as a man's is", () => {
 			const jaw = await jawOf(svg);
 			for (const [i, mm] of JAWS.mm.entries()) {
 				if (mm >= 170 && mm <= 225) {
-					expect(Math.abs(jaw[i]! - JAWS.men[i]!)).toBeLessThan(
-						2.2 * JAWS.by[i]!,
-					);
+					// (No narrower than that; drawn square, squarer.)
+					const off = (jaw[i]! - JAWS.men[i]!) / JAWS.by[i]!;
+					expect(off).toBeGreaterThan(-JAWS.most[0]);
+					expect(off).toBeLessThan(JAWS.most[1]);
 				}
 			}
 		},

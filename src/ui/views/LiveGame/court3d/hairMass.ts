@@ -606,6 +606,7 @@ export const scalpOf = (
 		return z <= bil(F.zf, X, Y, 0) && z >= bil(F.zb, X, Y, 0);
 	};
 	const silAt = (x: number, y: number) => bil(F.sil, x + MID.x, y + MID.y, -50);
+	const headAt = (x: number, y: number) => bil(F.sdf, x + MID.x, y + MID.y, -1);
 
 	// HIS SKULL ROW BY ROW (every unit down): how far forward and back, the
 	// middle of it; and how much wider than deep it is where widest.
@@ -793,6 +794,7 @@ export const scalpOf = (
 		bil,
 		skullIn,
 		silAt,
+		headAt,
 		top,
 		zHi,
 		zLo,
