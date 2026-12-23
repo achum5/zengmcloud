@@ -3,7 +3,7 @@ import type {
 	RecapGame,
 	RecapPlayer,
 } from "../util/getDayGamesForRecap.ts";
-import type { GamesOut, LiveShown } from "../../common/types.ts";
+import type { EventBBGM, GamesOut, LiveShown } from "../../common/types.ts";
 import { gameHeadline, namedIn } from "../util/recapDay.ts";
 import { careerHighOf } from "../util/recapPeople.ts";
 import { rngFromSeed } from "../util/recapText.ts";
@@ -17,14 +17,14 @@ import { pickRecapPlays } from "../../common/recapLength.ts";
 import type { RecapPlay, RecapPlayKind } from "../../common/recapReel.ts";
 import { gamesOutText } from "../../common/gamesOut.ts";
 import helpers from "../util/helpers.ts";
+import { daysBetween, eventAges, type NewsNight } from "../util/eventAges.ts";
 import { clubNameOf, dealOf, personOf, signingOf } from "../util/newsFacts.ts";
 import {
 	leagueNews,
+	NEWS_DAYS,
 	timeOut,
 	type HubNews,
 	type NewsDeal,
-	type NewsInjury,
-	type NewsRace,
 	type NewsSigning,
 } from "../util/leagueNews.ts";
 
@@ -643,29 +643,54 @@ export const storiesOf = (
 	return stories;
 };
 
+// The season's games played, by gid: when, and whose.
+type SeasonNights = Map<number, NewsNight & { tids: number[] }>;
+const seasonNights = async (
+	season: number,
+	hidden: ReadonlySet<number> | undefined,
+): Promise<SeasonNights> => {
+	const out: SeasonNights = new Map();
+	for (const x of await idb.merged.games.getAll({ season })) {
+		if (x.day !== undefined && !hidden?.has(x.gid)) {
+			out.set(x.gid, {
+				day: x.day,
+				...(x.date === undefined ? {} : { date: x.date }),
+				tids: x.teams.map((t) => t.tid),
+			});
+		}
+	}
+	return out;
+};
+
 // THE NEWS of the days up to a night: its deals and signings, who's hurt,
 // races and conferences with a new leader, long streaks (leagueNews.ts words
 // and ranks them).
-const NEWS_DAYS = 3;
 const NUM_NEWS = 10;
-const ageOf = (date: string | undefined, now: string | undefined) =>
-	date && now
-		? Math.round((Date.parse(now) - Date.parse(date)) / 86400000)
-		: undefined;
 const lastNameOf = (name: string) => name.slice(name.indexOf(" ") + 1);
 
 const newsOf = async ({
 	season,
-	date,
+	now,
+	through,
 	isToday,
+	events,
+	ages,
+	nights,
 	injuries,
 	ladders,
 	kept,
 	standings,
 }: {
 	season: number;
-	date?: string;
+	// The night the news is as of, and the last one the standings and races
+	// take in.
+	now: NewsNight;
+	through: number;
 	isToday: boolean;
+	// The season's log, each line's age, and its games.
+	events: EventBBGM[];
+	ages: ReadonlyMap<number, number>;
+	nights: SeasonNights;
 	injuries: HubInjury[];
 	ladders: HubFront["ladders"];
 	// The races as they stood after each night before this one.
@@ -677,18 +702,23 @@ const newsOf = async ({
 	const deals: NewsDeal[] = [];
 	const signings: NewsSigning[] = [];
 	const numTeams = g.get("numTeams");
-	const events = (await idb.merged.events.getAll({ season })).slice().reverse();
+	// When each man was last hurt.
+	const hurtAge = new Map<number, number | undefined>();
 	for (const e of events) {
+		if (e.type === "injured") {
+			for (const pid of e.pids ?? []) {
+				hurtAge.set(pid, ages.get(e.eid));
+			}
+		}
 		if (e.type !== "trade" && e.type !== "freeAgent" && e.type !== "reSigned") {
 			continue;
 		}
 		if ((e.tids ?? []).some((tid) => tid >= numTeams)) {
 			continue;
 		}
-		// (With no calendar nothing says when: the latest few, tonight only.)
-		const age =
-			ageOf(e.date, date) ??
-			(isToday && deals.length + signings.length < NUM_WIRE ? 1 : undefined);
+		// (With no calendar a line's day is only about right: tonight's page
+		// only, never a move made since on an old night's.)
+		const age = now.date !== undefined || isToday ? ages.get(e.eid) : undefined;
 		if (age === undefined || age < 0 || age > NEWS_DAYS) {
 			continue;
 		}
@@ -705,7 +735,7 @@ const newsOf = async ({
 		}
 	}
 
-	const hurt: NewsInjury[] = [];
+	const hurt: Parameters<typeof leagueNews>[0]["injuries"] = [];
 	for (const x of injuries) {
 		const p = await personOf(x.pid);
 		if (p) {
@@ -721,11 +751,31 @@ const newsOf = async ({
 						: timeOut(x.daysRemaining),
 				games,
 				tonight: x.tonight === true,
+				age: x.tonight ? 0 : hurtAge.get(x.pid),
 			});
 		}
 	}
 
-	const races: NewsRace[] = [];
+	// The last night of games, and each team's.
+	let lastNight: NewsNight | undefined;
+	const lastOf = new Map<number, NewsNight>();
+	for (const night of nights.values()) {
+		if (night.day > through) {
+			continue;
+		}
+		if (!lastNight || night.day > lastNight.day) {
+			lastNight = night;
+		}
+		for (const tid of night.tids) {
+			if (night.day > (lastOf.get(tid)?.day ?? -Infinity)) {
+				lastOf.set(tid, night);
+			}
+		}
+	}
+	const ageOf = (night: NewsNight | undefined) =>
+		night ? daysBetween(night, now) : undefined;
+
+	const races: Parameters<typeof leagueNews>[0]["races"] = [];
 	const before = kept.at(-1);
 	for (const l of ladders) {
 		const row = l.rows[0];
@@ -736,6 +786,7 @@ const newsOf = async ({
 				name: SHORT_RACE[l.key] ?? l.name,
 				leader: { pid: row.pid, name: row.name, tid: row.tid },
 				...(from ? { from: lastNameOf(from.name) } : {}),
+				age: ageOf(lastNight),
 			});
 		}
 	}
@@ -747,9 +798,15 @@ const newsOf = async ({
 		races,
 		confs: (standings?.confs ?? []).map((c) => ({
 			name: c.name.replace(/ Conference$/, ""),
+			age: ageOf(lastNight),
 			teams: c.teams
 				.filter((t) => t.tid !== undefined)
-				.map((t) => ({ ...t, tid: t.tid!, team: t.name })),
+				.map((t) => ({
+					...t,
+					tid: t.tid!,
+					team: t.name,
+					age: ageOf(lastOf.get(t.tid!)),
+				})),
 		})),
 	}).slice(0, NUM_NEWS);
 };
@@ -806,7 +863,7 @@ export const buildFront = async ({
 	games,
 	season,
 	day,
-	date,
+	now,
 	college,
 	collegeGames,
 	standings,
@@ -836,7 +893,8 @@ export const buildFront = async ({
 	watchPids?: Set<number>;
 	season: number;
 	day: number;
-	date?: string;
+	// The night its news is as of (a night ahead's: today).
+	now: NewsNight;
 	college: boolean;
 	// The night's standings (the hub's table), for the race.
 	standings?: RecapDayStandings;
@@ -902,24 +960,25 @@ export const buildFront = async ({
 	// Off the floor: the latest moves (the night's injuries have their own
 	// list, the hub's injury report).
 	const wire: HubWireItem[] = [];
+	const events = college ? [] : await idb.merged.events.getAll({ season });
+	const nights: SeasonNights = college
+		? new Map()
+		: await seasonNights(season, hidden);
+	const ages = eventAges(events, nights, now);
 	if (!college) {
-		const events = await idb.merged.events.getAll({ season });
-		// The week's, up to the night.
-		const from = date
-			? new Date(Date.parse(date) - 7 * 86400000).toISOString().slice(0, 10)
-			: undefined;
 		const kept = events
 			.filter((e) =>
 				["trade", "freeAgent", "reSigned", "release", "rumor"].includes(e.type),
 			)
 			// (The pros' own: no school in it.)
 			.filter((e) => (e.tids ?? []).every((tid) => tid < g.get("numTeams")))
-			.filter(
-				(e) =>
-					!date ||
-					e.date === undefined ||
-					(e.date <= date && from !== undefined && e.date > from),
-			)
+			// (The week's, up to the night.)
+			.filter((e) => {
+				const age = ages.get(e.eid);
+				return (
+					now.date === undefined || (age !== undefined && age >= 0 && age < 7)
+				);
+			})
 			.sort((a, b) => b.eid - a.eid)
 			.slice(0, NUM_WIRE);
 		for (const e of kept) {
@@ -942,8 +1001,12 @@ export const buildFront = async ({
 		? []
 		: await newsOf({
 				season,
-				date,
+				now,
+				through,
 				isToday,
+				events,
+				ages,
+				nights,
 				injuries,
 				ladders,
 				kept: keptBefore,

@@ -9,6 +9,7 @@ import {
 	type BoardData,
 	type BoardFile,
 	type BoardStyle,
+	boardInTheWay,
 	parseBoard,
 } from "./scoreboard.ts";
 
@@ -92,6 +93,8 @@ describe("the boards over center court built in Blender", () => {
 		"cushion",
 		"brow",
 		"lantern",
+		"egg",
+		"bulge",
 		"waist",
 	] as const) {
 		test(`${style}: read as the card draws it`, async () => {
@@ -111,7 +114,7 @@ describe("the boards over center court built in Blender", () => {
 
 		test(`${style}: hung over center court, above the baskets`, async () => {
 			const b = await load(style);
-			const [x0, y0, , x1, y1, z1] = b.box;
+			const [x0, y0, z0, x1, y1, z1] = b.box;
 			assert.isBelow(x0, 47);
 			assert.isAbove(x1, 47);
 			assert.isBelow(y0, 25);
@@ -125,6 +128,10 @@ describe("the boards over center court built in Blender", () => {
 				if (x! > -15 && x! < 109 && y! > -12 && y! < 62) {
 					low = Math.min(low, z!);
 				}
+			}
+			// (None of it over them: a ring round all of the floor.)
+			if (low === Infinity) {
+				low = z0;
 			}
 			assert.isAbove(low, 20);
 			assert.isAbove(z1, low + 15);
@@ -320,4 +327,23 @@ describe("the clocks on the backs of the stanchions", () => {
 		assert.approximately(z0, 10.62, 0.05);
 		assert.isAbove(z1, 15);
 	});
+});
+
+test("a ring round the floor isn't drawn between it and a camera over it", async () => {
+	const ring = await load("egg");
+	const cube = await load("cube");
+	const from = (x: number, y: number, z: number, at = [47, 25, 0]) => {
+		const [dx, dy, dz] = [at[0]! - x, at[1]! - y, at[2]! - z];
+		const far = Math.hypot(dx, dy, dz);
+		return {
+			pos: { x, y, z },
+			fwd: { x: dx / far, y: dy / far, z: dz / far },
+		};
+	};
+	assert.isTrue(boardInTheWay(from(47, 160, 85), ring));
+	// (From under it, from inside it, looking up at it.)
+	assert.isFalse(boardInTheWay(from(47, 145, 42), ring));
+	assert.isFalse(boardInTheWay(from(47, 60, 85), ring));
+	assert.isFalse(boardInTheWay(from(47, 160, 85, [47, -40, 90]), ring));
+	assert.isFalse(boardInTheWay(from(47, 160, 85), cube));
 });

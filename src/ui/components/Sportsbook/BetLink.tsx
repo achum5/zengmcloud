@@ -1,10 +1,11 @@
 import clsx from "clsx";
-import type { ReactNode, SyntheticEvent } from "react";
+import type { MouseEvent, ReactNode, SyntheticEvent } from "react";
 import { helpers } from "../../util/helpers.ts";
-import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
+import { openBook } from "./bookPopupStore.ts";
 
 // A GAME'S WAY INTO THE BOOK: a coin by it anywhere it's shown before it's
-// over, straight to its own page of prices.
+// over, opening its prices over the page (BookPopup.tsx). In a new tab, they
+// have a page of their own.
 
 const TITLE = "Bet on this game";
 
@@ -38,6 +39,13 @@ export const BetLink = ({
 			className={clsx("bet-link", className)}
 			href={bookGameUrl(gid)}
 			title={TITLE}
+			onClick={(event: MouseEvent) => {
+				if (event.metaKey || event.ctrlKey || event.shiftKey) {
+					return;
+				}
+				event.preventDefault();
+				openBook(gid);
+			}}
 		>
 			<Coin />
 			{children}
@@ -54,12 +62,12 @@ export const BetCoin = ({ gid }: { gid: number }) => {
 	const go = (event: SyntheticEvent) => {
 		event.preventDefault();
 		event.stopPropagation();
-		void realtimeUpdate([], bookGameUrl(gid));
+		openBook(gid);
 	};
 	return (
 		<span
 			className="live-score-bet"
-			role="link"
+			role="button"
 			tabIndex={0}
 			title={TITLE}
 			onClick={go}
