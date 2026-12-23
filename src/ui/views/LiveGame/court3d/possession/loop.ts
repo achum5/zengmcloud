@@ -452,6 +452,27 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		}
 		return othersList;
 	};
+	// (His four teammates at t, the same way.)
+	const backList: Sample[] = [];
+	const backRoom: Sample[] = [];
+	const matesNow = (pid: number, t: number): readonly Sample[] => {
+		backList.length = 0;
+		for (const o of x.men) {
+			if (o.pid !== pid && teamOf.get(o.pid) === teamOf.get(pid)) {
+				const q = (backRoom[backList.length] ??= {
+					t: 0,
+					x: 0,
+					y: 0,
+					vx: 0,
+					vy: 0,
+				});
+				if (atInto(o.pid, t, q)) {
+					backList.push(q);
+				}
+			}
+		}
+		return backList;
+	};
 	// (The play's way for him from `from` on, merged into from where he
 	// guarded his man himself, if he just did.)
 	const mergeIfHis = (
@@ -1222,6 +1243,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 					pushed,
 					quick: guard?.quick,
 					since: sinceChange(see),
+					mates: matesNow(pid, t),
 				},
 				me,
 			);

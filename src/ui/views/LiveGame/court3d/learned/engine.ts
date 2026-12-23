@@ -798,6 +798,10 @@ export type LearnedStart = {
 	// before the start (k = 20 .. 0), engine frame.
 	hist: [number, number][][];
 	holder: number; // index into men
+	// The man each defender has as it starts (index into men), -1 for the
+	// offense: whom he picked up coming back (../pickUps.ts). Unsaid, or not
+	// five for five, whoever is nearest where he would guard him.
+	has?: number[];
 	// How long he has had it (tenths), caught just before the start (less
 	// than 0: still on its way to him, the director's pass): his hands
 	// through that catch before it goes on (HOLD_LEAST). Unsaid, long.
@@ -959,6 +963,11 @@ const PERMS: number[][] = (() => {
 })();
 
 const matchC = new Float64Array(25);
+// (How long a defender goes on with the man he had as it began, coming back,
+// steps of a tenth: by then all but two in a hundred are the nearest to him -
+// and re-sorted at once by who was nearest whom on the way, one in four had
+// another than the one he was running to.)
+const BEGIN_KEPT = 25;
 class Match {
 	o: number[];
 	d: number[];
@@ -972,6 +981,16 @@ class Match {
 	// otherwise, `a` has the man `i` and `b` the man `j` for so many steps.)
 	traded: { a: number; i: number; b: number; j: number } | undefined;
 	left = 0;
+	// Coming back on a man he has: his own for so many steps, however near
+	// another of them he is on his way.
+	begin(has: readonly number[], steps: number): void {
+		const cur = this.d.map((d) => this.o.indexOf(has[d]!));
+		if (new Set(cur).size === 5 && !cur.includes(-1)) {
+			this.cur = cur;
+			this.kept = steps;
+		}
+	}
+	kept = 0;
 	trade(a: number, i: number, b: number, j: number, steps: number): void {
 		this.traded = {
 			a: this.d.indexOf(a),
@@ -1025,7 +1044,9 @@ class Match {
 			for (let k = 0; k < 5; k++) {
 				same &&= best[k] === this.cur[k];
 			}
-			if (!same && cc - bc > 3.0) {
+			if (this.kept > 0 && !tr) {
+				this.kept--;
+			} else if (!same && cc - bc > 3.0) {
 				this.better++;
 				if (this.better >= 5) {
 					this.cur = best;
@@ -2817,6 +2838,9 @@ export const playLearned = (
 		S.SC[f] = Math.max(0, st.sc - (f - H) / 10);
 	}
 	const match = new Match(off);
+	if (st.has) {
+		match.begin(st.has, H + BEGIN_KEPT);
+	}
 	for (let f = 0; f <= H; f++) {
 		S.MU.set(
 			match.step(

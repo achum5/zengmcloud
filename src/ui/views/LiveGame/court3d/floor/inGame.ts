@@ -5783,6 +5783,12 @@ export const withFloor = (
 	gid: number | undefined = seed,
 	// (How much its league shoots threes: learned/spacing.ts.)
 	era?: number,
+	// (Whom each defender has, from when each trip begins, in time order.)
+	turns: readonly {
+		t: number;
+		def: Side;
+		men: ReadonlyMap<number, number>;
+	}[] = [],
 ): { played: [number, number][]; tried: number } => {
 	const played: [number, number][] = [];
 	const rated = new Map(players.map((p) => [p.pid, p.ratings]));
@@ -5837,6 +5843,7 @@ export const withFloor = (
 							// (By the line it leads to: the same in whichever part.)
 							seed * 1009 + tl.beats[first.beat]!.i,
 							era,
+							turns.findLast((x) => x.t <= ta && x.def !== first.team)?.men,
 						)
 					: undefined;
 			if (frames) {

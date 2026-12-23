@@ -272,12 +272,14 @@ import {
 import { clearOfTheBall } from "./possession/clear.ts";
 import { byClip } from "./byClip.ts";
 import { runBackPace, transitionAim, transitionQ } from "./transitionD.ts";
+import { PICK_UP_AT, pickUps, sizeOf, type PickUpMan } from "./pickUps.ts";
 import { bodyOf as ownBodyOf } from "./possession/body.ts";
 import {
 	type Defender,
 	backOf,
 	defenderOf,
 	type Guard,
+	laneFrom,
 	threatOf,
 } from "./possession/defense.ts";
 import type { Attacking, Defending } from "./possession/loop.ts";
@@ -3669,16 +3671,8 @@ const permsOf = (n: number): number[][] => {
 const PERMS4 = permsOf(4);
 const PERMS5 = permsOf(5);
 // What a defender picking up a man a position away from his own costs, in
-// feet of running (see matchUp).
+// feet of running (see pushBreak).
 const MATCH_RANK = 7;
-// ... and on a break, matched up on the fly.
-const BREAK_MATCH_RANK = 2;
-// The man who gets the board off the trip's shot on the man who takes it: in
-// feet of running, as well (see matchUp). The one out on the shot with his
-// hand up is the last of the five to be in for the board - NBA defensive
-// rebounders off a jumper were on the shooter 8% of the time (1,058 of them,
-// 21 SportVU games); ours, matched up with no thought of it, 20%.
-const MATCH_BOARD = 12;
 // What every foot a man has to go to get to his part in a set costs, against
 // how badly he fits it (see castPlay): thirty feet, about a guard's part
 // played by a forward.
@@ -4462,6 +4456,11 @@ class Director {
 	// Who is guarding whom this possession, once a switch has changed it from
 	// position against position.
 	private readonly guarding = new Map<number, number>();
+	// Whom each defender took this trip, the ball `team`'s, and whom each man
+	// had the last time down before it (see matchUp).
+	private pairs: { team: Side; men: Map<number, number> } | undefined;
+	private readonly had = new Map<number, number>();
+	private readonly sizes = new Map<number, number>();
 	// Who shoots at the end of the trip being staged, and who of theirs gets
 	// the board off it, if it is missed (see matchUp).
 	private boardOff: { shooter: number; by: number } | undefined;
@@ -4480,7 +4479,7 @@ class Director {
 	private readonly planned = new Map<number, [number, number][]>();
 	// When each trip began, the side on defense in it, and who of them is on
 	// whom in it (see defending: back and onto his man himself).
-	private readonly turns: {
+	readonly turns: {
 		t: number;
 		def: Side;
 		men: Map<number, number>;
@@ -4591,6 +4590,7 @@ class Director {
 				this.out.add(p.pid);
 			}
 			this.rank.set(p.pid, POS_RANK[p.pos ?? ""] ?? 4);
+			this.sizes.set(p.pid, sizeOf(p.pos));
 			if (p.skills) {
 				this.skills.set(p.pid, p.skills);
 			}
@@ -9515,8 +9515,7 @@ class Director {
 		const mine = this.slots(team);
 		const rim = { x: rimX(team), y: COURT_H / 2 };
 		this.fitSpots(them);
-		const spots = this.setSpots(them, 0);
-		this.matchUp(them, spots);
+		this.matchUp(them, undefined, through);
 		this.slots(them).forEach((man, j) => {
 			const pid = this.defenderOf(man);
 			if (pid === undefined || !mine.includes(pid)) {
@@ -9557,9 +9556,17 @@ class Director {
 				dist(P, { x: rimX(them), y: COURT_H / 2 }),
 				0,
 			);
+			const spot = spotAt(
+				(start - through + (1000 * dist(P, near)) / pace) / 1000,
+			);
+			// (Down his own lane as he goes: see laneFrom.)
 			this.runBack(
 				pid,
-				spotAt((start - through + (1000 * dist(P, near)) / pace) / 1000),
+				{
+					x: spot.x,
+					y:
+						spot.y + laneFrom(P, spot, { x: rimX(them), y: COURT_H / 2 }, pace),
+				},
 				from,
 			);
 			this.backAfter.add(pid);
@@ -9785,7 +9792,11 @@ class Director {
 		// him.
 		this.fitSpots(team);
 		const spots = this.setSpots(team, 0);
-		this.matchUp(team, spots);
+		this.matchUp(
+			team,
+			undefined,
+			made && resultOf(made.type)?.kind === "make" ? made.actionStart : t,
+		);
 		const upBy =
 			there +
 			600 +
@@ -10248,45 +10259,69 @@ class Director {
 		}
 	}
 
-	// Who picks up whom, coming back: each defender the man nearest him -
-	// across the floor, mostly, since they all run its length - among those
-	// near his own size: a guard is not left on the center for the sake of a
-	// few strides.
-	private matchUp(team: Side, spots: Pt[], rankCost = MATCH_RANK) {
+	// Who picks up whom this trip (see pickUps.ts): settled once, from where
+	// they all are as the ball changes hands - `made`, when it went through,
+	// off a basket; else as the trip begins - and kept the trip through, a man
+	// just brought on taking whoever is left. Dead, and set up from `spots`:
+	// from there.
+	private matchUp(team: Side, spots?: Pt[], made?: number) {
 		const men = this.slots(team);
 		const def = this.slots(other(team));
 		if (men.length !== 5 || def.length !== 5) {
 			return;
 		}
-		let best: { perm: number[]; cost: number } | undefined;
-		for (const perm of PERMS5) {
-			let cost = 0;
-			for (let j = 0; j < 5; j++) {
-				const d = def[perm[j]!]!;
-				const D = this.posOf(d);
-				const S = spots[j] ?? spots[0]!;
-				cost +=
-					Math.abs(D.y - S.y) * 1.5 +
-					Math.abs(D.x - S.x) * 0.3 +
-					Math.abs((this.rank.get(d) ?? 4) - (this.rank.get(men[j]!) ?? 4)) *
-						rankCost;
-				if (this.boardOff?.by === d && this.boardOff.shooter === men[j]) {
-					cost += MATCH_BOARD;
-				}
-			}
-			if (!best || cost < best.cost - 0.01) {
-				best = { perm, cost };
+		const on = this.pairs?.team === team ? this.pairs.men : undefined;
+		if (!on) {
+			for (const [d, m] of this.pairs?.men ?? []) {
+				this.had.set(d, m);
 			}
 		}
-		if (best) {
-			men.forEach((m, j) => {
-				this.guarding.set(m, def[best.perm[j]!]!);
-			});
-			// (Who is on whom this trip, now: see defending.)
+		const board = this.boardOff;
+		let has: Map<number, number> | undefined;
+		if (on) {
+			has = new Map(
+				[...on].filter(
+					([d, m]) =>
+						def.includes(d) &&
+						men.includes(m) &&
+						!(board?.by === d && board.shooter === m),
+				),
+			);
+		}
+		if (!has || has.size < 5) {
 			const turn = this.turns.at(-1);
-			if (turn?.def === other(team)) {
-				turn.men = this.menOf(team);
-			}
+			const from =
+				made ?? (turn?.def === other(team) && !spots ? turn.t : undefined);
+			const rim = rimX(team);
+			const where = (pid: number, spot?: Pt): PickUpMan => {
+				const P =
+					from === undefined
+						? (spot ?? this.posOf(pid))
+						: this.posAt(pid, from + PICK_UP_AT);
+				return {
+					pid,
+					size: this.sizes.get(pid) ?? 1,
+					across: P.y,
+					out: Math.abs(P.x - rim),
+				};
+			};
+			const perm = pickUps(
+				PERMS5,
+				men.map((pid, j) => where(pid, spots?.[j])),
+				def.map((pid) => where(pid)),
+				{ made: made !== undefined, had: this.had, has, board },
+				hash01(def[0]! * 71 + men[0]!, Math.round(from ?? this.T)),
+			);
+			has = new Map(men.map((m, j) => [def[perm[j]!]!, m]));
+		}
+		this.pairs = { team, men: has };
+		for (const [d, m] of has) {
+			this.guarding.set(m, d);
+		}
+		// (Who is on whom this trip, now: see defending.)
+		const turn = this.turns.at(-1);
+		if (turn?.def === other(team)) {
+			turn.men = this.menOf(team);
 		}
 	}
 
@@ -11374,13 +11409,7 @@ class Director {
 		}
 		this.fitSpots(team);
 		if (this.guarding.size === 0) {
-			// (Run out off a live ball, on the fly, as on a break: each onto
-			// whoever runs to his side of the floor - see settle.)
-			if (this.outOn(team, t0)) {
-				this.matchUp(team, this.runOutSpots(team, [pg]), BREAK_MATCH_RANK);
-			} else {
-				this.matchUp(team, this.setSpots(team, 0));
-			}
+			this.matchUp(team);
 		}
 		const top = this.setSpots(team, 0)[0]!;
 		const d = dist(this.posOf(pg), top);
@@ -12193,6 +12222,9 @@ class Director {
 				men: this.menOf(team),
 				quick: this.outOn(team, from)?.u,
 			});
+			if (this.guarding.size === 0) {
+				this.matchUp(team);
+			}
 		}
 		const until = heave ? undefined : this.tempo?.until;
 		if (until !== undefined) {
@@ -13533,18 +13565,8 @@ class Director {
 		if (!brisk) {
 			ready = Math.max(ready, rest);
 		}
-		// (Got into briskly off a board or a steal, nobody sized up: each
-		// of theirs picks up whoever comes up his side of the floor, as on
-		// a break - not his own man, across it through his teammates.)
 		if (brisk && this.guarding.size === 0) {
-			this.matchUp(
-				team,
-				this.slots(team).map((pid) => {
-					const r = run.roles.indexOf(pid);
-					return r >= 0 ? spotOf[r]! : this.posOf(pid);
-				}),
-				BREAK_MATCH_RANK,
-			);
+			this.matchUp(team);
 		}
 		this.guardStep(run, [], t + 150, Math.max(ready, rest));
 		this.motionTeam = team;
@@ -13758,28 +13780,7 @@ class Director {
 					: B.y;
 			this.fillLanes(run.team, lanes, t0, t0, this.laneUp(bh, B) ?? ballY);
 		}
-		// Back on defense, each picks up whoever is coming up the floor his
-		// side of it - not the man he would have had, across the floor and
-		// back through his teammates in the paint to get to him. A break is
-		// matched up on the fly, a guard on a big if that is who is there.
-		const opening = (run.play.steps[run.from] ?? []).find(
-			(a) => a.type === "dribble" && a.who === run.play.ball && a.to !== "rim",
-		);
-		this.matchUp(
-			run.team,
-			this.slots(run.team).map((pid) =>
-				pid === bh && opening?.type === "dribble"
-					? this.spotFor(
-							run.team,
-							run.across?.has(opening.to)
-								? (-run.mirror as 1 | -1)
-								: run.mirror,
-							opening.to,
-						)
-					: this.posOf(pid),
-			),
-			BREAK_MATCH_RANK,
-		);
+		this.matchUp(run.team);
 		this.motionTeam = run.team;
 		this.motion = 0;
 		return t;
@@ -41097,6 +41098,8 @@ export type Laid = {
 	goesOn: boolean;
 	// (Who lines up on the lane, and when: see setOnTheLane.)
 	laneSets: Director["laneSets"];
+	// (Who of theirs each defender has, trip by trip: see matchUp.)
+	turns: Director["turns"];
 	// (Whether the learned floor is to be laid in it: which hand he dribbles
 	// in left for that - see Director.finish.)
 	learned: boolean;
@@ -41607,6 +41610,7 @@ const laidHere = <R>(
 			...(handOn ? { handOn } : {}),
 			goesOn,
 			laneSets: d.laneSets,
+			turns: d.turns,
 			learned,
 		});
 		// (The director going on gets back what the finish did to what he
@@ -41625,10 +41629,10 @@ const playedOut = (
 	laid: Laid,
 ): Laid =>
 	withBaskets(laid.tl.switchedFrom !== undefined, () => {
-		const { tl, from, laneSets, learned } = laid;
+		const { tl, from, laneSets, turns, learned } = laid;
 		const nets = learned ? netsNow() : undefined;
 		if (floor || nets) {
-			withFloor(tl, events, players, gid ?? 0, nets, gid, era);
+			withFloor(tl, events, players, gid ?? 0, nets, gid, era, turns);
 		}
 		const rated = new Map(players.map((p) => [p.pid, p.ratings]));
 		if (nets) {
