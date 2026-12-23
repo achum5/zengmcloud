@@ -12101,7 +12101,7 @@ const hipsThen = (
 	const walks = ((feet[0].walks ?? 0) + (feet[1].walks ?? 0)) / 2;
 	const high = (phase: number): number | undefined => {
 		const own = strideHips(st.anim, phase, st.stepLen, duty);
-		return own === undefined || walks <= 0
+		return own === undefined || walks <= 0 || st.anim === "walk"
 			? own
 			: own + (strideHips("walk", phase, undefined, duty)! - own) * walks;
 	};
@@ -12977,44 +12977,30 @@ const strolled = (
 	);
 	return pace * (1 - across);
 };
-// WALKING ONTO A STEP: down on it with the other foot still on the floor, or
-// only just off it, going on the way he faces, WALK_FROM feet a second to speak
-// of - 0 to 1. A runner lands on it out of the air, WALK_AIR ms of it or more.
+// WALKING ONTO A STEP `n`, that foot down at `s` before: with the other foot
+// still on the floor as it comes down, or only just off it, and going on by it
+// the way he faces, further than WALK_FROM feet - 0 to 1. A runner lands on it
+// out of the air, WALK_AIR ms of it or more.
 const WALK_AIR = 60;
 const WALK_FROM = 1;
-const overlaps = (
-	other: readonly FootStep[] | undefined,
-	n: FootStep,
-	pace: number,
-	across: number,
-): number => {
-	const o = other ? lastT0(other, n.t0) : -1;
-	return o < 0
-		? 0
-		: clamp01(1 + (other![o]!.t1 - n.t0) / WALK_AIR) *
-				clamp01(pace / WALK_FROM - 1) *
-				(1 - across);
-};
-// (Down on it since: `b`, where that foot was before.)
 const walksOnto = (
-	who: Goer,
-	b: FootStep | undefined,
-	s: FootStep,
+	s: FootStep | undefined,
+	n: FootStep,
 	other: readonly FootStep[] | undefined,
-	turn: ((t: number) => number) | undefined,
 ): number => {
-	if (!b || !other) {
+	const o = s && other ? lastT0(other, n.t0) : -1;
+	if (o < 0) {
 		return 0;
 	}
-	const { x, y } = hipsInto(who, b.t1, hipC0);
-	const to = hipsInto(who, s.t0, hipC1);
-	const { pace, across } = swungAs(
-		to.x - x,
-		to.y - y,
-		Math.max(1, s.t0 - b.t1),
-		turn ? turn(s.t0) : s.yaw,
-	);
-	return overlaps(other, s, pace, across);
+	const both = clamp01(1 + (other![o]!.t1 - n.t0) / WALK_AIR);
+	const dx = n.x - s!.x;
+	const dy = n.y - s!.y;
+	const d = Math.hypot(dx, dy);
+	return both <= 0 || d <= WALK_FROM
+		? 0
+		: both *
+				Math.min(1, d / WALK_FROM - 1) *
+				(1 - acrossOf(wrapAngle(Math.atan2(dy, dx) - n.yaw)));
 };
 // (No higher off the floor than this for every second it is up: a foot only
 // so quick up off it and back down.)
@@ -13226,7 +13212,7 @@ export const footOn = (
 			down: true,
 			...(landed ? { landed, keep } : {}),
 			...(stance === undefined ? {} : { stance, deep: deepFor(s) }),
-			walks: walksOnto(who, mine[i - 1], s, other, turn),
+			walks: walksOnto(mine[i - 1], s, other),
 		};
 	}
 	const n = mine[i + 1];
@@ -13316,7 +13302,7 @@ export const footOn = (
 		down: false,
 		swing: u,
 		swingMs: T,
-		walks: overlaps(other, n, pace, across),
+		walks: walksOnto(s, n, other),
 		land: {
 			x: c.x + n.x - c1.x,
 			y: c.y + n.y - c1.y,
