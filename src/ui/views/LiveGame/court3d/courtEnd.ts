@@ -311,6 +311,11 @@ export const courtHears =
 					? new SoundScorer(m.on.night, m.on.era, m.on.organ)
 					: undefined;
 				return;
+			case "soundLate":
+				if (h.scorer) {
+					h.scorer.late = m.ms;
+				}
+				return;
 			case "test":
 				if (benchOn()) {
 					return;

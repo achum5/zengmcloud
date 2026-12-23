@@ -1,7 +1,7 @@
 import { assert, describe, test } from "vitest";
 import teamInfos from "../../../../common/teamInfos.ts";
 import { arenaSpecFor } from "./arenaSpec.ts";
-import { arenaBowlKey } from "./bowlData.ts";
+import { arenaBowlKey, DEFAULT_ARENA } from "./bowlData.ts";
 import { linear } from "./bowlGl.ts";
 
 describe("arenaSpecFor", () => {
@@ -30,7 +30,17 @@ describe("arenaSpecFor", () => {
 		const clippers = { abbrev: "LAC", region: "Los Angeles" };
 		const at = (season: number) =>
 			arenaSpecFor(clippers, arenaBowlKey(clippers, season)).stands.seat;
-		assert.strictEqual(at(2024), arenaSpecFor(clippers).stands.seat);
+		// (Two buildings of its own: each season's.)
+		assert.strictEqual(at(2025), arenaSpecFor(clippers).stands.seat);
 		assert.notStrictEqual(at(2025), at(2024));
+		assert.strictEqual(
+			at(2024),
+			arenaSpecFor({ abbrev: "LAL", region: "Los Angeles" }).stands.seat,
+		);
+		// (In neither: the made-up one's.)
+		assert.notStrictEqual(
+			arenaSpecFor(clippers, DEFAULT_ARENA).stands.seat,
+			at(2025),
+		);
 	});
 });

@@ -67,7 +67,9 @@
 #       deep in between two end slabs, a band right round over them - see
 #       build_brow; lantern: another's, eight sides leaning in at their feet,
 #       the name under each of its big ones, four small ones tipped in under
-#       it - see build_lantern; or clocks:
+#       it - see build_lantern; egg: another's, a ring as long as the court and
+#       half as wide again hung round all of it, a screen right round its
+#       outside and another round its inside - see build_egg; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -193,6 +195,9 @@ if STYLE == "barrel":
 if STYLE == "brow":
     PX.update(main=16, bar=20, name=22, belly=8)
 
+if STYLE == "bulge":
+    PX.update(main=26)
+
 if STYLE == "cushion":
     PX.update(main=13.2, lower=13, name=22)
 
@@ -205,6 +210,11 @@ if STYLE == "tiers":
 
 if STYLE == "lantern":
     PX.update(main=17, bar=12, name=22, belly=10)
+
+if STYLE == "egg":
+    # (Two rings of screen, 28 and 32 ft tall, 1,280 ft round: the coarsest
+    # of all, seen from the farthest.)
+    PX.update(main=12, name=38)
 
 
 def hexrgb(h, a=1.0):
@@ -3169,6 +3179,113 @@ def build_cushion():
     return None, z0
 
 
+# Moda Center's own (STYLE=bulge), new in 2025: four big screens, each bowed out
+# a little and sharp where it meets the next, the score along the foot of each;
+# the building's name in standing letters over them on a black head; a ring of
+# screen round in under them, lamps along its foot, and inside it four more
+# leaning in over the floor. Round the bowl: one bent along the wall over each
+# of its corners, and across each end a long low one. Its sizes: its maker's
+# own drawing, that camera solved from the court's lines, and the square feet
+# they give; the rest off this season's photos, 2026-12-23.
+BULGE = {
+    "half": (12.8, 1.0),  # to its corners, how much further at a side's middle
+    "z": (45.2, 49.3, 64.0),  # the score's foot, the picture's, its top
+    "head": (0.5, 68.8),  # how far in, its top
+    "name": (10.9, 4.4, 64.3),  # half as wide, as tall, its foot
+    "ring": (12.2, 12.2, 5.0),
+    "ring_z": (40.0, 44.3),
+    # (The four inside: half as wide, how far from the middle at the top and at
+    # the foot, foot, top.)
+    "under": (6.5, 5.6, 10.4, 35.8, 41.0),
+    # (The bowl's: along its wall, from the middle of the floor; foot, top.)
+    "corner": (((170.6, 73.7), (163.5, 86.0), (143.0, 106.5), (136.8, 110.0)), 78.8, 102.8),
+    "end": (((186.6, 31.6),), ((186.6, 32.4), (179.6, 58.2), (174.8, 66.5)), 91.6, 101.5),
+    "up": 108.0,
+}
+
+
+def build_bulge():
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    a, more = BULGE["half"]
+    M = 8
+    side = lambda o, d, m: [(CX + o[0] * (d + more * (1 - t * t)) + o[1] * t * d, CY + o[1] * (d + more * (1 - t * t)) - o[0] * t * d) for t in (-1 + 2 * i / m for i in range(m + 1))]
+    ring = [p for o in ways for p in side(o, a, M)[:-1]]
+    n = len(ring)
+    z0, zs, z1 = BULGE["z"]
+    for reg, kind, za, zb in (("barLong", "bar", z0, zs), ("mainLong", "main", zs, z1)):
+        sk = [reg] * n
+        screens_of(ring, sk, zb - za - 0.1, kind, repeat=4)
+        level(ring, ring, za, zb, sk, lip=0.05, cap_top=False, cap_bottom=False, repeat=4)
+    # Its head, the name standing out in front of it.
+    back, zh = BULGE["head"]
+    head = inset(ring, back)
+    face([(*p, zh) for p in head], "deck", (0, 0, 1))
+    for i in range(n):
+        j = (i + 1) % n
+        o = (*outward(ring[i], ring[j]), 0)
+        face([(*ring[i], z1), (*ring[j], z1), (*head[j], z1 + 0.1), (*head[i], z1 + 0.1)], "housing", (0, 0, 1))
+        face([(*head[i], z1 + 0.1), (*head[j], z1 + 0.1), (*head[j], zh), (*head[i], zh)], "housing", o)
+    hn, h, zn = BULGE["name"]
+    region("name", 2 * hn, h, "name")
+    for o in ways:
+        L = [(CX + o[0] * d + o[1] * t * hn, CY + o[1] * d - o[0] * t * hn) for t in (-1, -0.5, 0, 0.5, 1) for d in (a - 0.1 + more * (1 - (t * hn / a) ** 2),)]
+        letters([(*q, zn) for q in L], [(*q, zn + h) for q in L], "name", o)
+    # The ring under them, open inside.
+    ra, rb = BULGE["ring_z"]
+    R = 10
+    turn = lambda k: oval_ring(k, M=(R, R), shape=BULGE["ring"])[0]
+    out, inn = turn(0), turn(1.4)
+    m = len(out)
+    sk = ["lower"] * m
+    screens_of(out, sk, rb - ra - 0.2, "lower", repeat=4)
+    level(out, out, ra, rb, sk, lip=0.1, cap_top=False, cap_bottom=False, repeat=4)
+    face([(*p, z0) for p in ring], "housing", (0, 0, -1))
+    zc = z0 - 0.1
+    for i in range(m):
+        j = (i + 1) % m
+        o = (*outward(out[i], out[j]), 0)
+        face([(*out[i], rb), (*out[j], rb), (*out[j], zc), (*out[i], zc)], "housing", o)
+        face([(*out[i], ra), (*out[j], ra), (*inn[j], ra), (*inn[i], ra)], "housing", (0, 0, -1))
+        face([(*inn[i], ra), (*inn[j], ra), (*inn[j], zc), (*inn[i], zc)], "grille", (-o[0], -o[1], 0))
+    # Its lamps, round the foot.
+    for k in range(16):
+        x, y = inn[k * m // 16]
+        x, y = CX + (x - CX) * 1.04, CY + (y - CY) * 1.04
+        box((x - 0.4, y - 0.4, ra - 1.3), (x + 0.4, y + 0.4, ra), "cabinet")
+    # The four inside, each leaning in over the floor.
+    hw, f0, f1, u0, u1 = BULGE["under"]
+    region("inner", 2 * hw, math.hypot(f1 - f0, u1 - u0), "main", px=14)
+    for o in ways:
+        at = lambda t, d, z: (CX + o[0] * d - o[1] * t * hw, CY + o[1] * d + o[0] * t * hw, z)
+        panel([at(t, f1, u0) for t in (-1, 1)], [at(t, f0, u1) for t in (-1, 1)], "inner", (-o[0], -o[1]), lip=0.15, thick=0.5)
+        for t in (-0.6, 0.6):
+            rod(at(t, f0 + 0.3, u1), at(t, f0 + 0.3, zc), 0.1, "steel", 4)
+            rod(at(t, f1 + 0.3, u0 + 0.3), at(t, f1 + 0.3, zc), 0.1, "steel", 4)
+    up = BULGE["up"]
+    for x in (-9.0, 9.0):
+        for y in (-9.0, 9.0):
+            rod((CX + x, CY + y, zh), (CX + x, CY + y, up), 0.12, "cable", 4)
+    # Along the bowl's wall. (Left to right from in front of each.)
+    def wall(line, za, zb, reg, lip):
+        d = facing_floor((line[0], line[-1]))
+        if (line[-1][0] - line[0][0]) * -d[1] + (line[-1][1] - line[0][1]) * d[0] > 0:
+            line = line[::-1]
+        panel([(*q, za) for q in line], [(*q, zb) for q in line], reg, d, lip=lip, thick=1.0)
+
+    pts, za, zb = BULGE["corner"]
+    (ex, ey), = BULGE["end"][0]
+    wing, wa, wb = BULGE["end"][1:]
+    ln = lambda q: sum(math.dist(*e) for e in zip(q, q[1:]))
+    region("mainEnd", ln(pts) - 0.6, zb - za - 0.6, "main", px=14)
+    region("door", ln(wing) - 0.3, wb - wa - 0.3, "lower", px=14)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            wall([(CX + sx * x, CY + sy * y) for x, y in pts], za, zb, "mainEnd", 0.3)
+            wall([(CX + sx * x, CY + sy * y) for x, y in wing], wa, wb, "door", 0.15)
+        wall([(CX + sx * ex, CY + s * ey) for s in (-1, 1)], wa, wb, "barLong", 0.15)
+    return None, ra - 1.3
+
+
 # Capital One Arena's own (STYLE=tiers), of 2019: four rings of screen one
 # under another, each further in than the one over it - the building's name
 # round the top one, the picture, the score, a round one under them - open in
@@ -3388,6 +3505,126 @@ def facing_floor(line):
     (x0, y0), (x1, y1) = line
     d = norm2(y1 - y0, x0 - x1)
     return d if d[0] * (CX - x0) + d[1] * (CY - y0) > 0 else (-d[0], -d[1])
+
+
+# Intuit Dome's own (STYLE=egg), of 2024: a ring hung round the whole floor, an
+# egg seen from above, its broader end toward the Wall: a screen 28 ft tall
+# right round its outside (661 ft) and one 32 ft tall round its inside (623),
+# the maker's figures. A black valance curves in under the outside one with the
+# building's name on it, at the right end and at the left's two corners; its
+# lamps hang under the rim between the two. Its outline off the team's own seat
+# tour, its size and height from a game photo whose camera is solved from the
+# court, the stands and the ways in: 2026-12-23. Its screens show the game and
+# a picture beside it in turn, as many times round as they do there: eight
+# outside, four inside.
+EGG = {
+    # (The inside screen's line: feet from the middle of the floor along the
+    # court and across it, every 15 degrees from the right end's middle round
+    # to the left's; alike near and far.)
+    "line": ((109.2, 0.0), (99.9, 27.1), (81.5, 47.8), (59.4, 60.5), (38.3, 68.0), (18.5, 72.2), (-0.7, 74.1), (-20.4, 74.0), (-41.2, 70.8), (-66.3, 66.1), (-92.7, 53.5), (-118.4, 31.7), (-129.9, 0.0)),
+    "out": 5.9,  # how far out from it the outside one is
+    "zOut": (71.2, 99.2),
+    "zIn": (67.3, 99.3),
+    "valance": ((5.9, 71.2), (5.3, 69.4), (3.8, 67.9), (0.25, 67.35)),
+    "outside": (8, (("mainLong", 5), ("topSide", 3), ("mainLong", 5), ("crest", 3))),
+    "inside": (4, (("inner", 7), ("topSide", 3), ("crest", 3))),
+    # (The name: where round it, as so much of its length from the right end's
+    # middle; half as wide, foot, tall.)
+    "name": ((0.0, 0.396, 0.604), 10.6, 68.25, 2.85),
+    "lamps": 44,
+    "up": 128.0,
+}
+
+
+def egg_line(out, counts, start=0.0):
+    """Its line, so far out: round from `start` (a share of its length on from
+    the right end's middle, on toward the near side) in sides so long: counts
+    [(feet in all, how many), ...] shares of its length."""
+    pts = [*EGG["line"], *((x, -y) for x, y in EGG["line"][-2:0:-1])]
+    n = len(pts)
+    fine = []
+    for i in range(n):
+        a, b, c, d = (pts[(i + k) % n] for k in (-1, 0, 1, 2))
+        for j in range(24):
+            t = j / 24
+            fine.append(tuple(0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t**3) for k in (0, 1)))
+    m = len(fine)
+    if out:
+        far = []
+        for i in range(m):
+            nx, ny = norm2(fine[(i + 1) % m][1] - fine[i - 1][1], fine[i - 1][0] - fine[(i + 1) % m][0])
+            far.append((fine[i][0] + nx * out, fine[i][1] + ny * out))
+        fine = far
+    run = [0.0]
+    for i in range(m):
+        run.append(run[-1] + math.dist(fine[i], fine[(i + 1) % m]))
+    L = run[-1]
+    whole = sum(w for w, _ in counts)
+    at = start
+    res = []
+    for w, k in counts:
+        for j in range(k):
+            t = ((at + w / whole * j / k) % 1.0) * L
+            i = max(j_ for j_ in range(m) if run[j_] <= t)
+            f = (t - run[i]) / (run[i + 1] - run[i])
+            a, b = fine[i], fine[(i + 1) % m]
+            res.append((CX + a[0] + (b[0] - a[0]) * f, CY + a[1] + (b[1] - a[1]) * f))
+        at += w / whole
+    return res, L
+
+
+def build_egg():
+    # (How long each picture is, in feet of the real one's rings.)
+    FT = {"mainLong": 53.0, "topSide": 30.0, "crest": 30.0, "inner": 87.0}
+    n, seq = EGG["outside"]
+    counts = [(FT[k], m) for k, m in seq] * (n // 2)
+    whole = sum(w for w, _ in counts)
+    # (The first of them over the right end's middle.)
+    ring, _ = egg_line(EGG["out"], counts, -FT["mainLong"] / 2 / whole)
+    skins = [k for k, m in seq for _ in range(m)] * (n // 2)
+    # (Read the other way round, as every outline here is: near side first,
+    # left to right.)
+    turn = lambda r: [r[0], *r[:0:-1]]
+    z0, z1 = EGG["zOut"]
+    lo, sk = turn(ring), skins[::-1]
+    for k in ("topSide", "crest"):
+        region(k, FT[k] - 0.4, z1 - z0 - 0.1, "main", px=10)
+    screens_of(lo, sk, z1 - z0 - 0.1, "main")
+    level(lo, lo, z0, z1, sk, lip=0.05, cap_top=False, cap_bottom=False)
+    n2, seq2 = EGG["inside"]
+    counts2 = [(FT[k], m) for k, m in seq2] * n2
+    whole2 = sum(w for w, _ in counts2)
+    inn, _ = egg_line(0.0, counts2, -FT["inner"] / 2 / whole2)
+    y0, y1 = EGG["zIn"]
+    sk2 = [k for k, m in seq2 for _ in range(m)] * n2
+    screens_of(inn, sk2, y1 - y0 - 0.1, "main", px=8.6)
+    level(inn, inn, y0, y1, sk2, lip=0.05, cap_top=False, cap_bottom=False)
+    # The valance, the rim under it, the walk along its top.
+    even = [(1.0, 56)]
+    line_ = [(turn(egg_line(o, even)[0]), z) for o, z in EGG["valance"]]
+    top = [(turn(egg_line(o, even)[0]), z) for o, z in ((EGG["out"], z1), (EGG["out"] - 0.8, z1 + 0.5), (0.0, y1 + 0.4))]
+    for rows, mats in ((line_, ("housing", "housing", "grille")), (top, ("housing", "deck"))):
+        for (p, za), (q, zb), mat in zip(rows, rows[1:], mats):
+            for i in range(56):
+                j = (i + 1) % 56
+                ox, oy = outward(p[i], p[j])
+                face([(*p[i], za), (*p[j], za), (*q[j], zb), (*q[i], zb)], mat, (0, 0, -1) if mat == "grille" else (0, 0, 1) if mat == "deck" else (ox, oy, -0.4 if rows is line_ else 0.6))
+    # Its lamps under the rim, what it hangs from.
+    lamps, _ = egg_line(2.0, [(1.0, EGG["lamps"])], 0.01)
+    for x, y in lamps:
+        box((x - 0.55, y - 0.55, 65.9), (x + 0.55, y + 0.55, 67.5), "cabinet")
+    hang, _ = egg_line(3.0, [(1.0, 20)], 0.025)
+    for x, y in hang:
+        rod((x, y, z1 + 0.4), (x, y, EGG["up"]), 0.14, "cable", 4)
+    # The name.
+    at, hw, zn, h = EGG["name"]
+    region("name", 2 * hw, h, "name")
+    for a in at:
+        _, L = egg_line(EGG["out"] + 0.12, [(1.0, 4)])
+        pts = [egg_line(EGG["out"] + 0.12, [(1.0, 1)], a + t * hw / L)[0][0] for t in (1, 0.5, 0, -0.5, -1)]
+        out = norm2(-(pts[-1][1] - pts[0][1]), pts[-1][0] - pts[0][0])
+        letters([(*p, zn) for p in pts], [(*p, zn + h) for p in pts], "name", out)
+    return None, 65.9
 
 
 def build_tower():
@@ -3994,7 +4231,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -4193,7 +4430,15 @@ CAMS = {
     "loopK": ((-81.9, -44.6, 23.8), (47, 25, 58), 32),
     "loopF": ((191.9, -39.5, 35.1), (47, 25, 58), 32),
     "loopLow": ((60, 62, 6), (47, 25, 55), 75),
+    # The egg's: from the row where a photo of it was taken, from the floor.
+    "egg": ((-102.0, 84.0, 49.5), (47, 18, 62), 97),
+    "eggEnd": ((205.0, 25.0, 66.0), (47, 25, 70), 70),
+    "eggLow": ((90.0, 62.0, 6.0), (-10, 25, 75), 95),
     # The oval's: where two photos of it were taken, and from the floor seats.
+    # The bulge's: from a seat upstairs, from the floor.
+    "bulge": ((118, 95, 45), (47, 25, 54), 42),
+    "bulgeLow": ((47, 66, 6), (47, 25, 50), 70),
+    "bulgeWide": ((47, 25, 60), (200, -20, 88), 90),
     # The cushion's: from the floor seats, from where a photo of it was taken.
     "cushion": ((60, 64, 6), (47, 25, 48), 72),
     "cushionHigh": ((26.2, 178.1, 78.4), (47, 25, 48), 40),

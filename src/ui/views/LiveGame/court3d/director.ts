@@ -573,6 +573,8 @@ export type Act = {
 	// What he looks at while he does it: the rim he shoots at, the man he
 	// passes to.
 	look?: Pt;
+	// A pass with his eyes somewhere else: there (see flair.ts).
+	eyes?: Pt;
 	// Knocked over backwards up in the air by the man who came through him
 	// (see poster.ts): the way across the court, and how fast all of him goes
 	// over that way (degrees a second) - till he lands, and how long he takes
@@ -1542,6 +1544,10 @@ const HELP_UP_BEHIND = 3;
 // A dribble picked up this long ago (ms) or less, and going again: never
 // picked up (see hold).
 const REGATHER_MS = 150;
+// How long a ball caught up over his head is on its way down to where he can
+// put it on the floor (ms). (Off on the dribble the usual tenth of a second
+// after the catch, it was flung down out of the air: 5 ft in five frames.)
+const HIGH_DOWN_MS = 300;
 // The huddle at a break (see toHuddles): how far in front of his chair a
 // man stands to sit down in it, his feet where they will be as he sits
 // (feet); turning round to it first, sitting down, and getting up off it
@@ -5935,6 +5941,16 @@ class Director {
 		}
 	}
 
+	// Whether he is hurt where he stands before his next move: his mates and his
+	// trainer are on their way to him there, so nothing put in after the fact
+	// moves him off it.
+	private hurtThere(tr: Track, t: number, next: Move | undefined): boolean {
+		return tr.acts.some(
+			(a) =>
+				a.t0 >= t && a.t0 < (next?.t0 ?? Infinity) && a.anim.startsWith("hurt"),
+		);
+	}
+
 	// AFTER HIS MISS. Come down off a jumper from out on the floor that is
 	// off the rim, the shooter isn't stood stock still where he landed till
 	// somebody has it: he goes the way an NBA man did from where he comes
@@ -5952,6 +5968,7 @@ class Director {
 			const next = at < 0 ? undefined : tr.moves[at];
 			if (
 				(next && next.t0 < t0 + MISS_LEAST_MS) ||
+				this.hurtThere(tr, t0, next) ||
 				tr.acts.some(
 					(a) =>
 						a.t1 > t0 &&
@@ -6031,6 +6048,7 @@ class Director {
 			const next = at < 0 ? undefined : tr.moves[at];
 			if (
 				(next && next.t0 < t0 + CLOSE_MISS_LEAST) ||
+				this.hurtThere(tr, t0, next) ||
 				tr.acts.some(
 					(a) => a !== shot && a.t1 > t0 && a.t0 < t0 + CLOSE_MISS_LEAST,
 				) ||
@@ -8529,6 +8547,19 @@ class Director {
 			t = last.t0 + k * ms;
 			const first = last.hand ?? "R";
 			crossed = k % 2 ? (first === "R" ? "L" : "R") : first;
+		}
+		// Caught up high, it comes down first.
+		if (
+			style !== "hold" &&
+			last?.kind === "hold" &&
+			last.pid === pid &&
+			last.style === "hold" &&
+			t - last.t0 < HIGH_DOWN_MS &&
+			this.track(pid)?.acts.some(
+				(a) => a.catchAt === "high" && a.t0 < last.t0 && a.t1 > last.t0,
+			)
+		) {
+			t = last.t0 + HIGH_DOWN_MS;
 		}
 		// The hand the ball is in, unless he is told otherwise - the one his
 		// dribble has it in, or his strong one once he has had it in both.
@@ -42705,7 +42736,7 @@ const playedOut = (
 		// (The ball into his hands where he is, whatever has put him there.)
 		ballMeetsHands(tl, from);
 		// (Each pass out of the hand that has it clear of the men in its way.)
-		passHands(tl, from);
+		passHands(tl, from, level);
 		return laid;
 	});
 const playsHere = (

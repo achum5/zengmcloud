@@ -59,11 +59,14 @@ const empty = (owner: string): Slip => ({
 
 let slip = empty("");
 const subs = new Set<() => void>();
-const set = (change: Partial<Slip>) => {
-	slip = { ...slip, ...change };
+const replace = (next: Slip) => {
+	slip = next;
 	for (const f of subs) {
 		f();
 	}
+};
+const set = (change: Partial<Slip>) => {
+	replace({ ...slip, ...change });
 };
 const subscribe = (f: () => void) => {
 	subs.add(f);
@@ -136,7 +139,7 @@ export const useBetSlip = ({
 			conflictOpts = sizes;
 		}
 		if (slip.owner !== owner) {
-			set(empty(owner));
+			replace(empty(owner));
 			return;
 		}
 		const picks = followed(slip.picks, offers, page);
@@ -317,7 +320,7 @@ export const useBetSlip = ({
 			set({ open: on });
 		},
 		clear: () => {
-			set(empty(owner));
+			replace(empty(owner));
 		},
 	};
 };

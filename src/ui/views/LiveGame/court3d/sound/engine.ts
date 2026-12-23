@@ -9,6 +9,7 @@ import {
 	swellOf,
 	VOICE_SLOTS,
 } from "./bank.ts";
+import { ClockWatch } from "./context.ts";
 import type { CrowdNight } from "./crowd.ts";
 import {
 	ECHO_PA,
@@ -100,9 +101,15 @@ const WIDE_TURN = 900;
 const LASTS_FROM = 0.5;
 // A crowd's layer kept going (see reels.ts) this long (s) after it was
 // last wanted - while its level dies away - and put down this far ahead of
-// the sound clock.
+// the sound clock: further than the page is mostly held up between two frames,
+// so that the crowd goes on through it.
 const BED_HOLD = 0.8;
-const BED_AHEAD = 0.35;
+const BED_AHEAD = 1.5;
+// How far behind the page a device's sound may come out (s: a pair of earbuds
+// takes up to a third of a second), and by how much it has to change to be
+// told to the court (see hear).
+const LATE_MOST = 0.4;
+const LATE_STEP = 0.015;
 // (A layer this quiet in the crowd isn't heard.)
 const BED_HEARD = 0.002;
 // THE SAME SOUND, HIT HARDER: of a sound's takes, the brighter the harder
@@ -261,6 +268,13 @@ export class GameSound {
 	private lineSet = -1;
 	private lifeSet = -1;
 	private dead = false;
+	// Whether the device's sound is going at all (see hear).
+	private readonly clock = new ClockWatch();
+	// How long it takes to get out (s), as last told.
+	private late = 0;
+	// Told how long this device's sound takes to get out (ms), when it changes:
+	// the court puts each sound down that much sooner (see score.ts).
+	onLate: ((ms: number) => void) | undefined;
 
 	constructor(
 		ctx: BaseAudioContext,
@@ -772,7 +786,10 @@ export class GameSound {
 
 	// ONE FRAME'S SOUND, as the court worked it out (see score.ts).
 	hear(sc: SoundScore) {
-		if (this.dead || !this.bank) {
+		// (THE SOUND CLOCK STOOD STILL - no tap yet, a call, the phone locked:
+		// nothing put on it. It would all wait there, every whistle and basket
+		// since, and be heard at once when it is started.)
+		if (this.dead || !this.bank || !this.clock.moves(this.ctx)) {
 			return;
 		}
 		const now = this.ctx.currentTime;
@@ -788,12 +805,16 @@ export class GameSound {
 		this.out.gain.setTargetAtTime(1, now, 0.15);
 		// (Sent a little early by however long the device takes to get it
 		// out - a Bluetooth earbud's wait, say - so it lands with its
-		// picture.)
+		// picture: and looked for that much further ahead, by the court.)
 		const late = Math.min(
-			0.1,
-			(this.ctx as Partial<AudioContext>).outputLatency ?? 0,
+			LATE_MOST,
+			(this.ctx as Partial<AudioContext>).outputLatency || 0,
 		);
-		const base = now - late;
+		if (Math.abs(late - this.late) > LATE_STEP) {
+			this.late = late;
+			this.onLate?.(late * 1000);
+		}
+		const base = now - this.late;
 		for (let i = 0; i < sc.n; i++) {
 			this.heard(sc.heard[i]!, base);
 		}
