@@ -485,6 +485,88 @@ describe("buildNotifications", () => {
 		}
 	});
 
+	describe("a day whose games weren't all played together", () => {
+		const own = (gameWithBoxScore() as { value: any }).value;
+		const late = (
+			gamePut(9, { tid: 2, pts: 90 }, { tid: 3, pts: 99 }, 34) as any
+		).value;
+		const dayEnd: Changeset["changes"][number] = {
+			store: "gameAttributes",
+			id: "lastDailyCountdownDay",
+			type: "put",
+			value: {
+				key: "lastDailyCountdownDay",
+				value: { season: 2026, phase: PHASE.REGULAR_SEASON, day: 34 },
+			},
+		};
+		const putGame = (value: any): Changeset["changes"][number] => ({
+			store: "games",
+			id: value.gid,
+			type: "put",
+			value,
+		});
+		beforeEach(async () => {
+			own.day = 34;
+			await idb.cache.games.put(own);
+			await idb.cache.games.put(late);
+		});
+
+		test("the user's own, played before the rest of the day, is told at its end", async () => {
+			const notifs = await buildNotifications(
+				"playMenu.sim",
+				{ changes: [putGame(late), dayEnd] },
+				{ ...opts, told: new Set() },
+			);
+			assert.strictEqual(notifs.length, 1);
+			assert.deepEqual(notifs[0]!.targetTids, [0]);
+			assert.include(notifs[0]!.title, "Lakers");
+			assert.include(notifs[0]!.body, "Star Guy");
+		});
+
+		test("told as it was played, it isn't told again, nor called a bye", async () => {
+			const told = new Set<string>();
+			// Watched live, with another game of the day still to play: the
+			// other user's team isn't told the day was a bye.
+			g.setWithoutSavingToDB("userTids", [0, 4]);
+			await idb.cache.games.delete(late.gid);
+			await idb.cache.schedule.put({
+				gid: 9,
+				day: 34,
+				homeTid: 2,
+				awayTid: 3,
+			} as any);
+			const first = await buildNotifications(
+				"playMenu.simGame",
+				{ changes: [putGame(own)] },
+				{ ...opts, told },
+			);
+			assert.deepEqual(
+				first.map(({ targetTids }) => targetTids),
+				[[0]],
+			);
+			await idb.cache.schedule.delete(9);
+			await idb.cache.games.put(late);
+			const end = await buildNotifications(
+				"playMenu.sim",
+				{ changes: [putGame(late), dayEnd] },
+				{ ...opts, told },
+			);
+			assert.deepEqual(
+				end.map(({ targetTids }) => targetTids),
+				[[4]],
+			);
+			// The end of it once more, on its own: all told.
+			assert.lengthOf(
+				await buildNotifications(
+					"playMenu.sim",
+					{ changes: [dayEnd] },
+					{ ...opts, told },
+				),
+				0,
+			);
+		});
+	});
+
 	test("a free agency day tells the room, whatever sent it", async () => {
 		g.setWithoutSavingToDB("phase", PHASE.FREE_AGENCY);
 		g.setWithoutSavingToDB("daysLeft", 12);

@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1891,
+		n: 1892,
 		date: "2026-12-23",
 		text: "3D games: Toronto plays in its own arena now, the real building level by level: black, gold and burgundy seats down low with blue ones up top, suites stacked over both ends under a pale curved ceiling, long gondolas hanging over the top rows, and the big four-sided scoreboard. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1891,
+		date: "2026-12-22",
+		text: "Phone notifications in a shared league: your own team's game is always in the day's news. If it was simmed or played before the rest of the day, you used to get another team's headline or a bye day instead.",
 	},
 	{
 		n: 1890,
