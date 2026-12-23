@@ -69,6 +69,8 @@ const liveOnClock = (state: Pick<LocalStateUI, "mpLiveGames">) =>
 // (The Live Games page's own order, while it is up: the game it is on, then
 // those it is likeliest to go to - see AllLive.tsx.)
 let watchedNext: readonly number[] | undefined;
+// (And the one whose page this is, a tap from being on: before any other.)
+let watchedFirst: number | undefined;
 const SETTLE_MS = 3000;
 // The heads of the day's games still to be played (see headsAhead.ts
 // headsNext), as the league is opened and after each day of it: a game simmed
@@ -107,6 +109,11 @@ const gamesPlayed = () => {
 					};
 					gids.sort((a, b) => at(a) - at(b));
 				}
+				if (watchedFirst !== undefined && gids.includes(watchedFirst)) {
+					gids.sort(
+						(a, b) => Number(b === watchedFirst) - Number(a === watchedFirst),
+					);
+				}
 				if (gids.length > 0) {
 					const { stageGamesAhead } = await import("./ahead.ts");
 					stageGamesAhead(gids);
@@ -121,6 +128,11 @@ const gamesPlayed = () => {
 
 export const setWatchedNext = (gids: readonly number[] | undefined) => {
 	watchedNext = gids;
+	gamesPlayed();
+};
+
+export const setWatchedFirst = (gid: number | undefined) => {
+	watchedFirst = gid;
 	gamesPlayed();
 };
 

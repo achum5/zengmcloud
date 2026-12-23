@@ -42,6 +42,7 @@ import { holdReloads } from "../../util/freshReload.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { local, useLocal } from "../../util/local.ts";
 import { liveGameOver } from "../../util/liveGameOver.ts";
+import { usePictureOver } from "../../util/pictureOver.ts";
 import { showLive } from "../../util/showLive.ts";
 import { PortraitSeason } from "../../util/portraitJerseys.ts";
 import { finishOf } from "../../util/liveGameWording.basketball.ts";
@@ -1720,6 +1721,7 @@ export const LiveGame = (
 		[onClock, court3dLost, flatTillBuilt, props.initialBoxScore],
 	);
 	const [clockUp, setClockUp] = useState(false);
+	const covered = usePictureOver();
 	// (And one with the time for all of it: at the speed it is to go at, not
 	// this device's own.)
 	const clockRate =
@@ -1880,7 +1882,7 @@ export const LiveGame = (
 	// WATCHED BY THE LEAGUE'S CLOCK, the game stands on this screen where its
 	// picture has it: in the header's live scores too (see liveShown.ts).
 	const clockTime = useRef<{ q: string; clock: string } | undefined>(undefined);
-	const clockShown = !!clock && clockUp;
+	const clockShown = !!clock && clockUp && !covered;
 	const tellLiveShown = useCallback(() => {
 		const { teams } = boxScore.current;
 		if (shownGid !== undefined) {
@@ -3447,6 +3449,8 @@ export const LiveGame = (
 									rate={clock.speed}
 									follower={false}
 									clock={clock}
+									held={covered}
+									quiet={covered}
 									onLive={onClockUp}
 									onTime={onClockTime}
 									onReady={onCourt3DReady}
