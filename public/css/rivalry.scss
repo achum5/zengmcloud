@@ -17,8 +17,9 @@
 	text-decoration: none;
 	font-variant-numeric: tabular-nums;
 	&:hover {
-		color: var(--bs-link-hover-color);
+		color: inherit;
 	}
+	@include hover-wash;
 }
 .rv-meeting-season {
 	font-weight: 800;
@@ -81,8 +82,9 @@
 	text-decoration: none;
 	font-variant-numeric: tabular-nums;
 	&:hover {
-		color: var(--bs-link-hover-color);
+		color: inherit;
 	}
+	@include hover-wash;
 }
 .rv-game-when {
 	font-size: 0.75rem;
