@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1953,
+		date: "2026-12-23",
+		text: "3D games on phones: players' arms and legs are as thick as they should be from far off, and their shadows follow their real outline. They came out a little thin before. All of it is drawn with a fifth fewer shapes a frame, so there is less work for your phone.",
+	},
+	{
 		n: 1952,
 		date: "2026-12-23",
 		text: "3D games: great players pace themselves the way NBA stars do. When the play doesn't need them they take it easier than their teammates getting up and down the floor, guarding away from the ball and going after loose balls. On the ball they go as hard as anybody, so you can see them switch it on. A player who picks off a pass now takes it up the floor in stride instead of stopping first.",
