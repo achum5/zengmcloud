@@ -90,12 +90,10 @@ export type DetailStep = {
 	// The lean step (see above): what a phone draws a game at while it needs
 	// the room, and every clip on every device.
 	lean: boolean;
-	// The crowd in the stands as the people rendered in Blender (see
-	// fanPictures.ts - put together on the card, bowlGl.ts) and each with a
-	// face of his own (see crowdFaces.ts) - or painted, a head of skin each:
-	// nothing of the crowd's pictures fetched, put together, painted or
-	// waited for. (Those courtside are made in Blender at every step: see
-	// gpu/courtsidePeople.ts.)
+	// The crowd each with a face of his own (see crowdFaces.ts), made for it
+	// and waited for. (Who they are and what they are drawn from is the same
+	// at every step: the people rendered in Blender - see bowlGl.ts
+	// sheetWanted, gpu/courtsidePeople.ts.)
 	crowd: boolean;
 	// A GAME DRAWN PLAINLY, a phone's at every step (Alex, 2026-12-22: "how
 	// barren can we possibly make 3d on phones"): the men not reflected in
@@ -337,8 +335,8 @@ export const detailNow = (): DetailStep => {
 	const l = ladderHere();
 	return l.steps[l.at]!;
 };
-// The top step, here (what is made once and kept, whatever the step: the
-// crowd's baked picture, say - see bowlGl.ts BAKE_SCALE).
+// The top step, here (what is made once and kept, whatever the step - see
+// gpu/cardSize.ts pictureMostTop).
 export const detailTop = (): DetailStep => {
 	const l = ladderHere();
 	return l.steps.at(-1)!;
@@ -397,7 +395,7 @@ export const detailChanges = (): number => ladderHere().changes;
 
 const describe = (s: DetailStep) =>
 	s.lean
-		? `lean: lettering from its small copy, the crowd painted, pictures ${s.pictures} px across`
+		? `lean: lettering from its small copy, pictures ${s.pictures} px across`
 		: `pictures ${s.pictures} px across, frames ${(s.frame / 1e6).toFixed(2)} million pixels, lettering whole from ${s.lettering === 2 ? "a quarter" : "half"} size`;
 // (Told of each step taken: see faces.ts, its heads with depth held or
 // made again.)

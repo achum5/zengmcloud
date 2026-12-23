@@ -205,6 +205,8 @@ export const splitRealTeamInfo = (
 	teams: unknown;
 	national: unknown;
 	trophy: unknown;
+	// The trophy's shapes, for the 3D game (common/realTrophyShapes.ts).
+	trophyShapes: unknown;
 	shoes: unknown;
 	gear: unknown;
 	ball: unknown;
@@ -223,6 +225,7 @@ export const splitRealTeamInfo = (
 			teams: raw,
 			national: undefined,
 			trophy: undefined,
+			trophyShapes: undefined,
 			shoes: undefined,
 			gear: undefined,
 			ball: undefined,
@@ -235,6 +238,7 @@ export const splitRealTeamInfo = (
 	const {
 		national,
 		trophy,
+		trophyShapes,
 		shoes,
 		gear,
 		ball,
@@ -248,6 +252,7 @@ export const splitRealTeamInfo = (
 		teams,
 		national,
 		trophy,
+		trophyShapes,
 		shoes,
 		gear,
 		ball,

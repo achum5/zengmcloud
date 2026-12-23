@@ -6,7 +6,7 @@ import {
 	playLearned,
 } from "./engine.ts";
 import fx from "./engine.fixture.json" with { type: "json" };
-import { goOnFar, goOnGround, goOnWho } from "./goOn.ts";
+import { goOnFar, goOnGround, goOnWho, HALF_COURT, offFloor } from "./goOn.ts";
 import { type Nets, parseNets } from "./nets.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
@@ -43,6 +43,29 @@ test("how far off his way a man may be goes with his draw and his pace", () => {
 			expect(was).toBeLessThan(4);
 		}
 	}
+});
+
+test("over half court with it he may not take it back", () => {
+	// (Going out at 5 ft/s, a foot inside it; and in.)
+	expect(offFloor(HALF_COURT - 1, 25, 0.5, 0, HALF_COURT)).toBe(true);
+	expect(offFloor(HALF_COURT - 1, 25, -0.5, 0, HALF_COURT)).toBe(false);
+	expect(offFloor(HALF_COURT - 1, 25, 0.5, 0)).toBe(false);
+	let back = 0;
+	for (const { start, result } of cases) {
+		for (let seed = 1; seed <= 6; seed++) {
+			let over = false;
+			for (const { holder, xy } of playLearned(N, start, result, seed).frames) {
+				if (holder >= 0) {
+					over ||= xy[2 * holder]! < 45;
+					if (over && xy[2 * holder]! > 47.5) {
+						back++;
+						break;
+					}
+				}
+			}
+		}
+	}
+	expect(back).toBeLessThanOrEqual(1);
 });
 
 test("the ground asked of him is some he can cover", () => {

@@ -63,7 +63,8 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // one over each end (its build_wrap); Houston's one screen right round a box
 // with round corners, another round its inside (its build_sweep); Minnesota's
 // four between open towers of steel, under a round band and a wider ring of truss
-// with the name on it (its build_hoop).
+// with the name on it (its build_hoop);
+// Indiana's long one, six more over the ends (its build_vault).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -84,6 +85,7 @@ export const BUILDING_BOARDS = [
 	"wrap",
 	"sweep",
 	"hoop",
+	"vault",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -236,6 +238,7 @@ const FILES: Record<BoardFile, number> = {
 	flare: 1,
 	wrap: 1,
 	sweep: 1,
+	vault: 1,
 	clocks: 1,
 	hoop: 1,
 };
@@ -358,6 +361,11 @@ ${SCREEN_GLSL}
 void main() {
 	vec3 c;
 	if (vMat == ${SCREEN} || vMat == ${LETTERS}) {
+		// (Nothing from behind: one on a wall of the near side's stands, when
+		// those aren't drawn.)
+		if (vMat == ${SCREEN} && dot(vN, uEye - vW) < 0.0) {
+			discard;
+		}
 		c = texture(uAtlas, vUv).rgb;
 		if (vMat == ${LETTERS}) {
 			// (Letters on their own: seen through round them, from behind

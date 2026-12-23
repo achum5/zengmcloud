@@ -343,6 +343,8 @@ export const printedOf = (body: Body) =>
 // The team's logo on the front of a warm-up top: its middle up his torso,
 // and the most it may stand tall (in heights) and wide (in half-widths).
 const CREST = { u: 0.64, size: 0.11, maxW: 1.15 };
+// A print all over his chest (see Look.printed): bigger, a little lower.
+const PRINTED = { u: 0.6, size: 0.19, maxW: 1.5 };
 
 // Up his spine from his hips (feet): where his jersey tucks into his shorts,
 // and the tops of his shoulders.
@@ -403,9 +405,13 @@ type Sheet = {
 // Each look's sheets, a size a step: the lettering laid out once, big (see
 // SHEET_BIG), and each sheet shrunk from that.
 const sheets = new WeakMap<
-	Look,
+	object,
 	{
 		big?: PicCanvas;
+		// (Whose body it was laid out for, all of theirs one sheet: how far
+		// round he is, how far up him its top is.)
+		aS?: number;
+		u0?: number;
 		byStep: Map<number, Sheet | null>;
 	}
 >();
@@ -813,13 +819,16 @@ export const bigSheet = (
 	) {
 		return undefined;
 	}
-	let mine = sheets.get(look);
+	const key = look.printed ?? look;
+	let mine = sheets.get(key);
 	if (!mine) {
 		mine = { byStep: new Map() };
-		sheets.set(look, mine);
+		sheets.set(key, mine);
 	}
-	const aS = body.shoulderW * 1.1;
-	const u0 = body.torso + body.H * 0.08;
+	// (One laid out for another, on him: as big on him, its top at his.)
+	mine.aS ??= body.shoulderW * 1.1;
+	mine.u0 ??= body.torso + body.H * 0.08;
+	const { aS, u0 } = mine;
 	const sizeOf = (s: number) => {
 		const ppf = 1.25 ** s;
 		return {
@@ -845,7 +854,7 @@ export const bigSheet = (
 		bigPpf: 1.25 ** SHEET_BIG,
 		bigH: sizeOf(SHEET_BIG).h,
 		aS,
-		u0,
+		u0: body.torso + body.H * 0.08,
 	};
 };
 
@@ -1458,19 +1467,14 @@ const letterSheet = (
 		);
 	}
 	if (crest && crest.width > 0 && crest.height > 0) {
+		const on = look.printed ? PRINTED : CREST;
 		const k = Math.min(
-			(aS * CREST.maxW * ppf) / crest.width,
-			(printed * CREST.size * ppf) / crest.height,
+			(aS * on.maxW * ppf) / crest.width,
+			(printed * on.size * ppf) / crest.height,
 		);
 		const cw = crest.width * k;
 		const ch = crest.height * k;
-		g.drawImage(
-			crest,
-			w / 2 - cw / 2,
-			(u0 - T * CREST.u) * ppf - ch / 2,
-			cw,
-			ch,
-		);
+		g.drawImage(crest, w / 2 - cw / 2, (u0 - T * on.u) * ppf - ch / 2, cw, ch);
 	} else if (!look.kitArt) {
 		text(
 			look.wordmark.toUpperCase(),

@@ -16,6 +16,41 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1926,
+		date: "2026-12-23",
+		text: "3D games: players no longer move together like a drill team when play stops. At free throws, whistles, made baskets, breaks and the final buzzer, each man reacts in his own time and does his own thing: one has his hands on his hips, one bends over to catch his breath, one just stands there.",
+	},
+	{
+		n: 1925,
+		date: "2026-12-23",
+		text: "3D games: the player with the ball stays out top while he has it, the way NBA players do, instead of drifting in toward the rim. So screens for him are set up top where they belong, and he doesn't take the ball back over half court any more.",
+	},
+	{
+		n: 1924,
+		date: "2026-12-23",
+		text: "3D games on phones: the stands are full of real people now. They used to be rows of round heads with no faces or arms until a phone had room for more, and now everybody sits, claps, stands up and waves from the first second. They are easier on the phone too, and games start smoother when a hurt player is on the bench in his own clothes. Highlight clips get the same crowd on every device.",
+	},
+	{
+		n: 1923,
+		date: "2026-12-23",
+		text: "3D games: Indiana plays in its own arena now, the real building level by level: the curved barn roof on its green steel trusses, the big windows, the two levels of suites, the terraces and bar over one end, and the long, low scoreboard with its underside full of screens. Retired numbers hang on one side and titles on the other. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1922,
+		date: "2026-12-23",
+		text: "3D games: players turn the way people do. A player's head goes first, then his chest, then his hips and feet. A slow turn takes its time and a hard one is quick, timed to real NBA game film. Before, everybody turned in one piece at one speed. Phones also have less to work out for every frame.",
+	},
+	{
+		n: 1921,
+		date: "2026-12-23",
+		text: "3D games: winning the title is a celebration now. The bench storms the floor, players hug and jump all over each other, and confetti in the team's colors comes down if they won it at home. Then the stage comes out: champions shirts and caps, the commissioner hands the trophy to the coach, and the team's best player lifts it with everybody around him. College national title games get it too.",
+	},
+	{
+		n: 1920,
+		date: "2026-12-23",
+		text: "3D games: defenders keep apart from each other the way NBA defenders do. Two or three of them used to end up on the same spot, mostly around screens and drives. Now they spread out, stay closer to their own men, and still help on drives.",
+	},
+	{
 		n: 1919,
 		date: "2026-12-23",
 		text: "3D games: Minnesota plays in its own arena now, the real building level by level: dark seats in eight straight sides, one ring of warm lit suites, a lit board over every way in upstairs, and the scoreboard with four big screens between open steel towers under a huge ring of bare truss. With the real Team Info file the arena's real name stands on that ring in lights, and that part gets there with Apply Team Info in League Settings.",

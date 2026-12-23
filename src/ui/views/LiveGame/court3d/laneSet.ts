@@ -182,17 +182,48 @@ const sooner = (tr: Track, first: number, last: number, by: number): Sooner => {
 	return at;
 };
 
+// An ease aside gone through as `at` has it: each of its samples where that
+// moment goes now, and it read off again every SEP_MS (or none left of it).
+const spedUp = (q: Sep, at: Sooner): Sep | undefined => {
+	const when = q.dx.map((_, i) => at(q.t0 + i * SEP_MS));
+	const t0 = when[0]!;
+	const steps = Math.round((when.at(-1)! - t0) / SEP_MS);
+	if (steps < 2) {
+		return undefined;
+	}
+	const read = (list: number[]) => {
+		let j = 0;
+		return Array.from({ length: steps + 1 }, (_, i) => {
+			if (i === steps) {
+				return list.at(-1)!;
+			}
+			const t = t0 + i * SEP_MS;
+			while (j < when.length - 2 && when[j + 1]! <= t) {
+				j += 1;
+			}
+			const span = when[j + 1]! - when[j]!;
+			const f = span > 0 ? Math.min(1, (t - when[j]!) / span) : 1;
+			return list[j]! + (list[j + 1]! - list[j]!) * f;
+		});
+	};
+	return { t0, dx: read(q.dx), dy: read(q.dy), dl: read(q.dl) };
+};
+
 // Eased aside off a man on the way (see keepApart, keepOff) - worked out
 // before all that, on the way he was going then - over by `by` too: gone
-// through with his runs if it was on them, and any still going on past
-// `by` over by then. (One that would only begin after it - off a man still
-// on his way then, there by then now - is not needed.) Whether any was.
+// through with his runs if it was on them, the whole of it as they are (left
+// at its old times, the next one, gone through sooner, would begin before it
+// was over: him two feet over in a frame), and any still going on past `by`
+// over by then. (One that would only begin after it - off a man still on his
+// way then, there by then now - is not needed.) Whether any was.
 const asideBy = (tr: Track, by: number, until: number, at: Sooner): boolean => {
 	let changed = false;
-	if (tr.nudges?.some((n) => n.t1 > by && n.t0 < until)) {
+	if (
+		tr.nudges?.some((n) => at(n.t1) !== n.t1 || (n.t1 > by && n.t0 < until))
+	) {
 		const kept: Nudge[] = [];
 		for (const n of tr.nudges) {
-			if (n.t1 <= by || n.t0 >= until) {
+			if (n.t0 >= until) {
 				kept.push(n);
 				continue;
 			}
@@ -211,11 +242,22 @@ const asideBy = (tr: Track, by: number, until: number, at: Sooner): boolean => {
 		changed = true;
 	}
 	const over = (q: Sep) => q.t0 + (q.dx.length - 1) * SEP_MS;
-	if (tr.sep?.some((q) => over(q) > by && q.t0 < until)) {
+	if (
+		tr.sep?.some(
+			(q) => at(over(q)) !== over(q) || (over(q) > by && q.t0 < until),
+		)
+	) {
 		const kept: Sep[] = [];
 		for (const q of tr.sep) {
-			if (over(q) <= by || q.t0 >= until) {
+			if (q.t0 >= until || (over(q) <= by && at(over(q)) === over(q))) {
 				kept.push(q);
+				continue;
+			}
+			if (over(q) <= by) {
+				const sped = spedUp(q, at);
+				if (sped) {
+					kept.push(sped);
+				}
 				continue;
 			}
 			const n = q.dx.length;

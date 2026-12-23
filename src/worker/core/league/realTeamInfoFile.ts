@@ -10,6 +10,7 @@ import {
 import { realGearSchema } from "../../../common/realGear.ts";
 import { realShoesSchema } from "../../../common/realShoes.ts";
 import { realBallsSchema } from "../../../common/realBall.ts";
+import { realTrophyShapesSchema } from "../../../common/realTrophyShapes.ts";
 import {
 	realSchoolInfoSchema,
 	realTeamInfoSchema,
@@ -28,6 +29,7 @@ const PARTS = [
 	"realSchoolInfo",
 	"realNational",
 	"realTrophy",
+	"realTrophyShapes",
 	"realAllStar",
 	"realLeagueLogos",
 	"realLeagueNames",
@@ -46,6 +48,7 @@ export const parseRealTeamInfo = (parsedJson: unknown): RealTeamInfoParts => {
 	let realTeamInfo;
 	let realNational;
 	let realTrophy;
+	let realTrophyShapes;
 	let realAllStar;
 	let realLeagueLogos;
 	let realLeagueNames;
@@ -60,6 +63,7 @@ export const parseRealTeamInfo = (parsedJson: unknown): RealTeamInfoParts => {
 		teams,
 		national,
 		trophy,
+		trophyShapes,
 		shoes,
 		gear,
 		ball,
@@ -132,6 +136,15 @@ export const parseRealTeamInfo = (parsedJson: unknown): RealTeamInfoParts => {
 		}
 		realShoes = parsed.data;
 	}
+	if (trophyShapes !== undefined) {
+		const parsed = realTrophyShapesSchema.safeParse(trophyShapes);
+		if (!parsed.success) {
+			throw new Error(
+				`In real team info:<br><span style="white-space: pre-wrap">${z.prettifyError(parsed.error)}</span>`,
+			);
+		}
+		realTrophyShapes = parsed.data;
+	}
 	if (trophy !== undefined) {
 		const parsed = realTrophySchema.safeParse(trophy);
 		if (!parsed.success) {
@@ -165,6 +178,7 @@ export const parseRealTeamInfo = (parsedJson: unknown): RealTeamInfoParts => {
 		realSchoolInfo,
 		realNational,
 		realTrophy,
+		realTrophyShapes,
 		realAllStar,
 		realLeagueLogos,
 		realLeagueNames,

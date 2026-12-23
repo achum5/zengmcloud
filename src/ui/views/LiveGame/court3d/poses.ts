@@ -4066,7 +4066,7 @@ const MAN_REACH = {
 	hugF: 0.55,
 	hugIn: 0.5,
 };
-const MAN_BACK = { ...MAN_HOLD, lean: 4, tilt: 0, hugIn: 0 };
+const MAN_BACK = { ...MAN_HOLD, lean: -5, tilt: 0, hugIn: 0 };
 // A handshake, held out, gripped, pumped.
 const SHAKE_OUT = pose({ shake: 0.6, lean: 4, kneeN: 8, kneeF: 9, grin: 0.8 });
 const SHAKE_ON = pose({ shake: 1, lean: 5, kneeN: 8, kneeF: 9, grin: 1 });
@@ -4731,6 +4731,70 @@ const blockRise = (both: boolean): [number, Pose][] => [
 		}),
 	],
 ];
+
+// A leap for joy (see joyLeap): off the floor from so far through it to so
+// far.
+export const JOY_LEAP = { off: 0.32, land: 0.8 } as const;
+const JOY_DOWN: Partial<Pose> = {
+	shN: 112,
+	elN: 84,
+	abN: 24,
+	shF: 108,
+	elF: 88,
+	abF: 26,
+	kneeN: 26,
+	kneeF: 28,
+	lean: 6,
+	wide: 0.3,
+	yell: 0.5,
+	grin: 1,
+};
+// THE TROPHY IN HIS HANDS: one each side of its base (feet apart), so far
+// out in front of him and up from his chest - held there, up over his head,
+// held out to somebody, down on its stand. And handed over: both of them
+// with hold of it between so far through and so far.
+export const TROPHY_WIDE = 0.62;
+const TROPHY_AT = {
+	chest: {
+		clasp: 1,
+		claspApart: TROPHY_WIDE,
+		claspOut: 0.86,
+		claspUp: -0.5,
+	},
+	high: {
+		clasp: 1,
+		claspApart: TROPHY_WIDE,
+		claspOut: 0.5,
+		claspUp: 2.45,
+		lean: -6,
+		nod: -16,
+		kneeN: 10,
+		kneeF: 12,
+		wide: 0.4,
+		yell: 1,
+		grin: 1,
+	},
+	out: {
+		clasp: 1,
+		claspApart: TROPHY_WIDE,
+		claspOut: 1.5,
+		claspUp: -0.45,
+		lean: 7,
+		grin: 1,
+	},
+	stand: {
+		clasp: 1,
+		claspApart: TROPHY_WIDE,
+		claspOut: 1.45,
+		claspUp: -1.1,
+		lean: 14,
+		nod: 14,
+		kneeN: 18,
+		kneeF: 20,
+		grin: 0.6,
+	},
+} satisfies Record<string, Partial<Pose>>;
+export const TROPHY_PASS = { in: 0.42, out: 0.62 } as const;
 
 // (Both arms: out to his sides, palms out; clapping, so far apart, so far
 // down in it; lifting the house.)
@@ -11307,6 +11371,203 @@ export const ANIMS = {
 				kneeF: 18,
 				lean: 1,
 			}),
+	},
+	// THE TITLE WON (see titleStage.ts, director titleStorm). Up and down on
+	// the spot with the rest of them, both arms thrown up as he goes: down in
+	// his knees, off the floor from JOY_LEAP.off to JOY_LEAP.land, and down
+	// into the next one.
+	joyLeap: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[0, pose({ ...JOY_DOWN })],
+			[0.16, pose({ ...JOY_DOWN, kneeN: 44, kneeF: 46, lean: 12, yell: 0.6 })],
+			[
+				0.4,
+				pose({
+					shN: 150,
+					elN: 42,
+					abN: 20,
+					shF: 146,
+					elF: 48,
+					abF: 22,
+					kneeN: 14,
+					kneeF: 18,
+					lean: -2,
+					toe: 0.8,
+					wide: 0.3,
+					yell: 1,
+					grin: 1,
+				}),
+			],
+			[
+				0.58,
+				pose({
+					shN: 164,
+					elN: 26,
+					abN: 18,
+					shF: 160,
+					elF: 30,
+					abF: 20,
+					kneeN: 34,
+					kneeF: 46,
+					lean: -3,
+					toe: 1,
+					wide: 0.3,
+					yell: 1,
+					grin: 1,
+				}),
+			],
+			[1, pose({ ...JOY_DOWN })],
+		],
+	},
+	// Down in his haunches with it, his face in his hands: it is all too much.
+	overcome: {
+		kind: "loop",
+		n: 4,
+		fps: 0.7,
+		pose: (i) =>
+			pose({
+				hipN: 88,
+				kneeN: 118,
+				hipF: 74,
+				kneeF: 122,
+				lean: [44, 46, 43, 47][i]!,
+				nod: [24, 30, 22, 28][i]!,
+				faceN: 1,
+				faceF: 1,
+				faceHi: 0.8,
+				wide: 0.45,
+			}),
+	},
+	// In round the man who has the trophy, an arm up to it - a hand laid on
+	// it, or a finger up beside it - and up and down on his toes.
+	reachIn: {
+		kind: "loop",
+		n: 4,
+		fps: 3.4,
+		pose: (i) =>
+			pose({
+				shN: [146, 158, 150, 162][i]!,
+				elN: [26, 12, 22, 9][i]!,
+				abN: 8,
+				shF: 34,
+				elF: 64,
+				abF: 20,
+				kneeN: [24, 8, 20, 6][i]!,
+				kneeF: [26, 10, 22, 8][i]!,
+				toe: [0, 0.7, 0, 0.7][i]!,
+				lean: 4,
+				nod: -10,
+				grin: 1,
+				yell: [0.7, 0.9, 0.6, 0.9][i]!,
+			}),
+	},
+	// THE TROPHY in both his hands (see trophyHold.ts): stood with it in
+	// front of his chest; lifted up over his head, all the way, and held
+	// there, pumped at the sky; brought down again; held out to the next
+	// man, and taken from him.
+	trophyHold: {
+		kind: "loop",
+		n: 4,
+		fps: 0.6,
+		pose: (i) =>
+			pose({
+				...TROPHY_AT.chest,
+				lean: [2, 3, 2, 1][i]!,
+				tilt: [1, 0, -1, 0][i]!,
+				nod: [6, 2, 5, -2][i]!,
+				grin: 1,
+			}),
+	},
+	trophyLift: {
+		kind: "act",
+		n: 10,
+		keys: [
+			[0, pose({ ...TROPHY_AT.chest, lean: 2, grin: 1 })],
+			[
+				0.34,
+				pose({
+					...TROPHY_AT.chest,
+					claspUp: -0.75,
+					claspOut: 1,
+					lean: 9,
+					kneeN: 32,
+					kneeF: 34,
+					grin: 1,
+				}),
+			],
+			[
+				0.62,
+				pose({ ...TROPHY_AT.high, claspUp: 1.6, claspOut: 0.8, yell: 0.8 }),
+			],
+			[0.8, pose({ ...TROPHY_AT.high, toe: 0.5 })],
+			[1, pose({ ...TROPHY_AT.high })],
+		],
+	},
+	trophyHigh: {
+		kind: "loop",
+		n: 4,
+		fps: 2.2,
+		pose: (i) =>
+			pose({
+				...TROPHY_AT.high,
+				claspUp: [2.5, 2.2, 2.5, 2.05][i]!,
+				kneeN: [8, 20, 8, 24][i]!,
+				kneeF: [10, 22, 10, 26][i]!,
+				toe: [0.4, 0, 0.4, 0][i]!,
+				tilt: [2, 0, -2, 0][i]!,
+				yell: [1, 0.8, 1, 0.7][i]!,
+			}),
+	},
+	trophyDown: {
+		kind: "act",
+		n: 6,
+		keys: [
+			[0, pose({ ...TROPHY_AT.high })],
+			[0.5, pose({ ...TROPHY_AT.high, claspUp: 0.8, claspOut: 1, yell: 0.3 })],
+			[1, pose({ ...TROPHY_AT.chest, lean: 2, grin: 1 })],
+		],
+	},
+	trophyGive: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[0, pose({ ...TROPHY_AT.chest, lean: 2, grin: 1 })],
+			[TROPHY_PASS.in, pose({ ...TROPHY_AT.out })],
+			[TROPHY_PASS.out, pose({ ...TROPHY_AT.out })],
+			[
+				0.86,
+				pose({ ...TROPHY_AT.out, claspApart: 1.1, claspOut: 1.1, lean: 3 }),
+			],
+			[1, pose({ ...P.easy, grin: 1 })],
+		],
+	},
+	trophyTake: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[0, pose({ ...P.easy, grin: 1 })],
+			[
+				0.24,
+				pose({ ...TROPHY_AT.out, claspApart: 1.15, claspOut: 1.1, lean: 3 }),
+			],
+			[TROPHY_PASS.in, pose({ ...TROPHY_AT.out })],
+			[TROPHY_PASS.out, pose({ ...TROPHY_AT.out })],
+			[1, pose({ ...TROPHY_AT.chest, lean: 2, grin: 1 })],
+		],
+	},
+	// (Off the stand it is on, down in front of him.)
+	trophyPick: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[0, pose({ ...P.easy, grin: 0.6 })],
+			[0.3, pose({ ...TROPHY_AT.stand, claspApart: 1.2, lean: 10 })],
+			[TROPHY_PASS.in, pose({ ...TROPHY_AT.stand })],
+			[TROPHY_PASS.out, pose({ ...TROPHY_AT.stand })],
+			[1, pose({ ...TROPHY_AT.chest, lean: 2, grin: 1 })],
+		],
 	},
 	// The dance team's routine at a timeout, eight counts: down on the beat,
 	// an arm up and the other on the hip, out wide, up in a V, crossed in
