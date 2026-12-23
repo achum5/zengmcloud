@@ -1113,6 +1113,29 @@ export const COLLEGE_BOWLS: Record<
 			cream: "#faf8f4",
 		},
 	},
+	// The Smith Center's (Alex's photos, arenas/college/8-small-smith): four
+	// straight stands in a white cross of walls under a low ribbed ceiling, the
+	// ends' seats in tiers over the floor; four screens in a black hood over
+	// center court.
+	smith: {
+		v: 1,
+		tier: 8,
+		board: "hood",
+		colors: {
+			tread: "#3c3d42",
+			slab: "#838386",
+			riserL: "#4b4c51",
+			concreteL: "#77777a",
+			plaster: "#cfcdc8",
+			cream: "#e4e2dd",
+			pilaster: "#cbc9c4",
+			ceiling: "#c9c7c1",
+			suiteWall: "#8b8075",
+			steel: "#26272b",
+			gold: "#b89a68",
+			woodLight: "#cda878",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

@@ -9980,3 +9980,337 @@ ROBINS = {
 # "school-RVC", its own, for the Team Info file.
 ARENAS["robins"] = {**ROBINS, "SEAT": NEUTRAL_SEAT, "TRIM": "#4a4e56"}
 ARENAS["school-RVC"] = ROBINS
+
+# CHARLES E. SMITH CENTER, Washington (1975), George Washington's - and, in
+# grey, what a school with some five thousand seats plays in (bowlData.ts
+# COLLEGE_BOWLS). Measured (2026-12-23) off six photos, their cameras solved
+# together from the court's own lines: within a foot or so. Pictures:
+# arenas/college/8-small-smith.
+#   A cross: four straight stands, nothing round the corners but the white
+# walls between them. The sides alike below: nine rows on the floor up to a
+# walk 13 ft over it, the upper rows behind that back into a recess under a
+# long white beam (fourteen rows the far side, windows over them; twenty the
+# near). The ends over the floor, on a wall: two short rows over the ribbon
+# board, three over a parapet, eight more over another (four at the left end).
+# The left end's wall stands back under them, a few pulled-out rows before it;
+# the right end's is open, a lounge between white pillars. At the four corners
+# a platform for the press. A low white ceiling of concrete ribs, round ducts
+# and lamps hung under it; the board in the middle in a black hood
+# (scoreboard.py STYLE hood), a small one on the wall by two corners.
+_SMI_WALK = 13.2
+_SMI_TOP = 46.5  # the ceiling
+_SMI_X = 45.4  # an end's D 0, from the middle of the floor
+_SMI_END = {"D": 11.0, "at": [(0.0, 64.0), (_SMI_X + 11.0, 64.0), (_SMI_X + 11.0, 0.0)]}
+_SMI_BACK = {"left": 90.0, "right": 99.3}
+_SMI_UP = {"left": 4, "right": 8}  # rows over an end's upper parapet
+_SMI_Q = [(sx, sy) for sx in (-1, 1) for sy in (-1, 1)]
+
+
+def _smi_e(y, x):
+    # A place at an end: y from its middle, x from the middle of the floor.
+    return ("P", x, y)
+
+
+def _smi_decks():
+    side = {"kind": "lower", "seatW": 1.72, "mats": ("tread", "riserL", "concreteL"), "wall": "riserL", "rail": 2.6, "ends": [(0.0, "riser", 0.2)], "handrails": True}
+    low = {**side, "front": 11.0, "rows": 9, "rd": 2.75, "z0": 1.35, "rise": (1.185, 0.0), "on": _SMI_WALK}
+    up = {**side, "front": 38.9, "rd": 2.75, "z0": 13.25, "rise": (1.123, 0.0), "foot": _SMI_WALK, "wall": "slab"}
+    s = lambda x, D, w: ("side", S(x, D), w)
+    edge = lambda x, a, b: [(a, S(x, a)), (b, S(x, b))]
+    out = [
+        {**low, "span": s(49.0, 11.0, "far"), "edge": edge(49.0, 11.0, 35.75), "aisles": [S(12.85), S(38.2)]},
+        {**low, "span": s(46.0, 11.0, "near"), "edge": edge(46.0, 11.0, 35.75), "aisles": [S(11.15), S(33.5)]},
+        {**up, "rows": 14, "span": s(60.7, 38.9, "far"), "edge": edge(60.7, 38.9, 77.4), "aisles": [S(0.0), S(23.9), S(46.2)], "on": 29.0},
+        {**up, "rows": 20, "span": s(60.7, 38.9, "near"), "edge": edge(60.7, 38.9, 93.9), "aisles": [S(0.0), S(22.3), S(43.1)], "on": 35.7},
+    ]
+    for w in ("left", "right"):
+        end = lambda y, x0, x1, w=w: {"plan": _SMI_END, "span": ("end", _smi_e(y, x0), w), "edge": [(x0 - _SMI_X, _smi_e(y, x0)), (x1 - _SMI_X, _smi_e(y, x1))], "front": x0 - _SMI_X, "kind": "lower", "seatW": 1.72, "mats": ("slab", "slab", "concreteL"), "handrails": False}
+        aisles = lambda x: [_smi_e(11.4, x), _smi_e(36.9, x), _smi_e(50.4, x)]
+        out += [
+            {**end(28.0, 56.8, 61.0), "rows": 1, "rd": 4.2, "z0": 12.4, "rise": (1.2, 0.0), "wall": "plaster", "foot": 8.9, "rail": 2.4, "ends": [(0.0, "plaster", 0.1)], "aisles": [_smi_e(11.4, 56.8)], "on": 14.6},
+            {**end(36.0, 61.0, 67.0), "rows": 1, "rd": 6.0, "z0": 14.6, "rise": (1.2, 0.0), "wall": "plaster", "foot": 11.0, "rail": 2.4, "ends": [(0.0, "plaster", 0.1)], "aisles": [_smi_e(11.4, 61.0)], "kinds": [(("end", _smi_e(36.0, 61.0), w), 0, 0, "none")]},
+            {**end(52.4, 67.0, 76.0), "rows": 3, "rd": 3.0, "z0": 18.7, "rise": (1.4, 0.0), "wall": "plaster", "foot": 11.0, "aisles": aisles(67.0), "on": 23.4},
+            {**end(52.4, 77.2, 77.2 + 2.72 * _SMI_UP[w]), "rows": _SMI_UP[w], "rd": 2.72, "z0": 25.2, "rise": (1.4, 0.0), "wall": "plaster", "foot": 21.5, "aisles": aisles(77.2)},
+        ]
+    return out
+
+
+def _smi_strips():
+    s = lambda x, D, w: ("side", S(x, D), w)
+    w = _SMI_WALK
+    out = []
+    for name, low, back, top in (("far", 49.0, 84.0, 29.0), ("near", 46.0, 96.5, 35.7)):
+        last = {"far": 77.4, "near": 93.9}[name]
+        gaps = [("at", S(x, 35.9), 2.2, q) for x in ((12.85, 38.2) if name == "far" else (11.15, 33.5)) for q in ((name[0] + "l", name[0] + "r"))]
+        out += [
+            # The walk between the rows, its low white wall over the lower ones.
+            {"span": s(60.9, 36.0, name), "mat": "slab", "pts": [(35.75, w), (38.9, w)]},
+            {"span": s(low, 35.8, name), "mat": "plaster", "pts": [(35.75, w - 0.8), (35.75, 14.2), (36.1, 14.2), (36.1, w)], "gaps": gaps},
+            # Behind the last of them.
+            {"span": s(60.9, last, name), "mat": "slab", "pts": [(last, top), (back, top)]},
+        ]
+    return out
+
+
+def _smi_walls(own):
+    out = []
+
+    def up(mat, a, b, z0, z1, n=1, m=1, inside=None):
+        # An upright from a to b on the plan (from the middle of the floor),
+        # seen from over the floor - or from `inside`, a point; in n by m.
+        nx, ny = b[1] - a[1], a[0] - b[0]
+        ix, iy = inside or (0.0, 0.0)
+        if nx * (ix - a[0]) + ny * (iy - a[1]) < 0:
+            nx, ny = -nx, -ny
+        for i in range(n):
+            p, q = (tuple(a[k] + (b[k] - a[k]) * f for k in (0, 1)) for f in (i / n, (i + 1) / n))
+            for j in range(m):
+                za, zb = (z0 + (z1 - z0) * f for f in (j / m, (j + 1) / m))
+                out.append({"mat": mat, "pts": [(47 + p[0], 25 + p[1], za), (47 + q[0], 25 + q[1], za), (47 + q[0], 25 + q[1], zb), (47 + p[0], 25 + p[1], zb)], "out": (nx, ny, 0)})
+
+    def flat(mat, x, y, z, up_=1):
+        out.append({"mat": mat, "pts": [(47 + x[0], 25 + y[0], z), (47 + x[1], 25 + y[0], z), (47 + x[1], 25 + y[1], z), (47 + x[0], 25 + y[1], z)], "out": (0, 0, up_)})
+
+    def holed(at, c0, c1, z0, z1, holes, inside, deep, foot=(), step=16.0):
+        # A wall from c0 to c1 (at: where so far along it, so far back, is on
+        # the plan), openings (from, to, foot, head, what is behind) in it,
+        # each `deep` through; foot [(from, z), ...]: where rows climb along
+        # it, its foot from there on, in under them. (In pieces no longer than
+        # `step`: the near side's light is at their corners.)
+        cs = sorted({c0, c1, *(c for h in holes for c in h[:2]), *(c for c, _ in foot if c0 < c < c1)})
+        cs = sorted({a + (b - a) * i / n for a, b in zip(cs, cs[1:]) for n in (math.ceil((b - a) / step),) for i in range(n)} | {c1})
+        for a, b in zip(cs, cs[1:]):
+            here = sorted((h for h in holes if h[0] <= a + 1e-6 and b <= h[1] + 1e-6), key=lambda h: h[2])
+            z = ([z0] + [f for c, f in foot if c <= a + 1e-6])[-1]
+            for h in here:
+                if h[2] > z + 0.01:
+                    up("plaster", at(a, 0), at(b, 0), z, h[2], inside=inside)
+                z = h[3]
+            up("plaster", at(a, 0), at(b, 0), z, z1, m=max(1, math.ceil((z1 - z) / (step * 1.5))), inside=inside)
+        for a, b, za, zb, mat in holes:
+            up(mat, at(a, deep), at(b, deep), za, zb, inside=inside)
+            m = at((a + b) / 2, deep / 2)
+            for c in (a, b):
+                up("plaster", at(c, 0), at(c, deep), za, zb, inside=m)
+            for z, d in ((za, 1), (zb, -1)):
+                p, q = at(a, 0), at(b, deep)
+                flat("plaster", sorted((p[0], q[0])), sorted((p[1], q[1])), z, d)
+
+    for sx, sy in _SMI_Q:
+        w = "left" if sx < 0 else "right"
+        back = 109.0 if sy < 0 else 121.5
+        # The side of the recess: a door off the walk, a window over it.
+        near = 16.0 if sy < 0 else 8.0
+        rows = [(63.9 + 2.75 * k, 12.4 + 1.123 * k) for k in range(0, 14 if sy < 0 else 20, 3)]
+        holed(lambda c, d: (sx * (61.0 + d), sy * c), 54.0, back, 0.0, _SMI_TOP, [(61.2, 66.6, _SMI_WALK, 21.0, "concourse"), (54.6, 60.2, 25.0, 36.0, "glowWhite"), (60.5, 66.0, 25.0, 36.0, "glowWhite")], (0.0, sy * 80.0), 1.2, rows, near)
+        # The end's: a door, a window, too.
+        holed(lambda c, d: (sx * c, sy * (52.5 + d)), 62.0, _SMI_BACK[w], 11.0, _SMI_TOP, [(63.6, 66.8, 11.0, 19.0, "concourse"), (64.0, 69.3, 25.0, 39.0, "glowWhite"), (69.6, 75.0, 25.0, 39.0, "glowWhite")], (sx * 80.0, 0.0), 1.2, [(67.0, 18.0), (77.2, 24.6), (85.4, 28.8)], near)
+        # The white wall under the end's corner, a dark doorway in it; the
+        # press's platform over it, its front in the school's color.
+        holed(lambda c, d: (sx * (56.4 + d), sy * c), 28.0, 49.0, 0.0, 11.0, [(37.0, 40.6, 0.0, 7.4, "black")] if sy < 0 or sx < 0 else [], (0.0, sy * 38.0), 1.0)
+        up("trim", (sx * 56.3, sy * 28.3), (sx * 56.3, sy * 49.0), 11.0, 14.2)
+        up("trim", (sx * 57.6, sy * 28.3), (sx * 57.6, sy * 49.0), 11.0, 14.2, inside=(sx * 90.0, sy * 38.0))
+        flat("trim", sorted((sx * 56.3, sx * 57.6)), sorted((sy * 28.3, sy * 49.0)), 14.2)
+        flat("slab", sorted((sx * 57.6, sx * 67.0)), sorted((sy * 28.0, sy * 52.5)), 11.0)
+        # Behind the corner, under the walk: a white wall over a dark way out.
+        a, b = (49.0 if sy < 0 else 46.0), 61.0
+        up("plaster", (sx * a, sy * 61.0), (sx * b, sy * 61.0), 9.4, 14.2)
+        up("plaster", (sx * a, sy * 61.4), (sx * b, sy * 61.4), _SMI_WALK, 14.2, inside=(sx * 55.0, sy * 90.0))
+        flat("plaster", sorted((sx * a, sx * b)), sorted((sy * 61.0, sy * 61.4)), 14.2)
+        up("black", (sx * a, sy * 62.5), (sx * b, sy * 62.5), 0.0, 9.4)
+        flat("woodLight", sorted((sx * a, sx * 62.0)), sorted((sy * 36.0, sy * 62.5)), 0.0)
+        # The corner's column, its haunch out to the beam.
+        up("plaster", (sx * 58.0, sy * 48.8), (sx * 62.0, sy * 48.8), 0.0, _SMI_TOP, m=2)
+        up("plaster", (sx * 58.0, sy * 48.8), (sx * 58.0, sy * 54.0), 0.0, 34.3, m=2)
+        up("plaster", (sx * 58.0, sy * 54.0), (sx * 61.0, sy * 54.0), 0.0, _SMI_TOP, m=2, inside=(sx * 58.0, sy * 80.0))
+        for y, o in ((49.3, -sy), (51.3, sy)):
+            out.append({"mat": "plaster", "pts": [(47 + sx * 58.0, 25 + sy * y, 28.5), (47 + sx * 58.0, 25 + sy * y, 34.3), (47 + sx * 53.0, 25 + sy * y, 34.3)], "out": (0, o, 0)})
+        out.append({"mat": "plaster", "pts": [(47 + sx * 58.0, 25 + sy * 49.3, 28.5), (47 + sx * 58.0, 25 + sy * 51.3, 28.5), (47 + sx * 53.0, 25 + sy * 51.3, 34.3), (47 + sx * 53.0, 25 + sy * 49.3, 34.3)], "out": (-sx, 0, -1)})
+    for sy in (-1, 1):
+        # The long beam before the recess, dark panels at its two ends.
+        up("plaster", (-58.0, sy * 49.3), (58.0, sy * 49.3), 34.3, _SMI_TOP, n=6)
+        up("plaster", (-58.0, sy * 51.3), (58.0, sy * 51.3), 34.3, _SMI_TOP, n=12, inside=(0.0, sy * 90.0))
+        for i in range(12):
+            flat("plaster", (-58.0 + 116.0 * i / 12, -58.0 + 116.0 * (i + 1) / 12), sorted((sy * 49.3, sy * 51.3)), 34.3, -1)
+        for sx in (-1, 1):
+            for a, b in ((57.8, 51.2), (50.4, 49.3), (48.8, 48.1)):
+                up("trim", (sx * a, sy * 49.2), (sx * b, sy * 49.2), 34.6, 41.6)
+    # The recesses' back walls: windows along the far one's top.
+    wins = []
+    for a, b, n in ((-56.5, -42.6, 2), (-41.2, -12.3, 4), (-11.2, 12.2, 3), (13.4, 36.2, 3), (37.4, 56.5, 3)):
+        wins += [(a + (b - a) * i / n + 0.12, a + (b - a) * (i + 1) / n - 0.12, 36.3, 39.6, "glowWhite") for i in range(n)]
+    holed(lambda c, d: (c, -109.0 - d), -61.0, 61.0, 29.0, _SMI_TOP, wins, (0.0, 0.0), 0.5)
+    up("plaster", (-61.0, 121.5), (61.0, 121.5), 35.7, _SMI_TOP, n=12)
+    for w, sx in (("left", -1), ("right", 1)):
+        x = _SMI_BACK[w]
+        up("plaster", (sx * x, -52.5), (sx * x, 52.5), 25.2 + 1.4 * _SMI_UP[w] - 1.4, _SMI_TOP, n=5)
+        # Under the ribbon board, and the cloths on the two parapets.
+        up("plaster", (sx * 56.4, -28.0), (sx * 56.4, 28.0), 8.9, 12.4, n=2)
+        for x1, z0, z1 in ((66.8, 16.6, 20.05), (77.0, 23.6, 27.2)):
+            for a, b in ((-48.6, -38.8), (-35.0, -13.4), (-9.6, 9.6), (13.4, 35.0), (38.8, 48.6)):
+                up("cream", (sx * x1, a), (sx * x1, b), z0, z1)
+                up("plaster", (sx * (x1 + 0.3), a), (sx * (x1 + 0.3), b), z0, z1, inside=(sx * 95.0, 0.0))
+                flat("cream", sorted((sx * x1, sx * (x1 + 0.3))), (a, b), z1)
+    # The left end's wall, back under its rows; the ceiling over what is there.
+    up("plaster", (-70.4, -28.0), (-70.4, 28.0), 0.0, 8.9, n=2)
+    flat("suiteCeil", (-70.4, -56.4), (-28.0, 28.0), 8.9, -1)
+    flat("woodLight", (-70.4, -62.0), (-28.0, 28.0), 0.0)
+    # The right end's lounge.
+    up("suiteWall", (75.0, -28.0), (75.0, 28.0), 0.0, 8.9, n=2)
+    flat("suiteCeil", (56.4, 75.0), (-28.0, 28.0), 8.9, -1)
+    flat("woodLight", (62.0, 75.0), (-28.0, 28.0), 0.0)
+    for s_, x, mat in ((-1, 70.4, "plaster"), (1, 75.0, "suiteWall")):
+        for sy in (-1, 1):
+            up(mat, (s_ * 57.4, sy * 28.0), (s_ * x, sy * 28.0), 0.0, 8.9, inside=(s_ * 60.0, 0.0))
+    return out
+
+
+def _smi_boxes():
+    box = lambda mat, x, y, z: {"mat": mat, "x": tuple(sorted(47.0 + v for v in x)), "y": tuple(sorted(25.0 + v for v in y)), "z": z}
+    out = [
+        # The lounge's pillars, the counter along its left half, the wood along
+        # its head.
+        *(box("plaster", (60.0, 61.8), (y - 0.9, y + 0.9), (0.0, 8.9)) for y in (-6.0, 14.0)),
+        box("trim", (58.6, 60.4), (-26.6, -7.4), (0.0, 3.1)),
+        box("woodLight", (56.2, 57.2), (-28.0, 28.0), (8.5, 9.4)),
+        # The cameras' platform over the far side.
+        box("plaster", (-11.0, 12.0), (-109.0, -102.5), (30.8, 31.6)),
+        # The white speakers under the ceiling.
+        *(box("cream", (x - 1.2, x + 1.2), (y - 1.3, y + 1.3), (36.6, 41.4)) for x in (-27.0, 27.0) for y in (-24.0, 24.0)),
+    ]
+    for sx in (-1, 1):
+        # The steps up through the parapets.
+        for y in (-50.4, -36.9, -11.4, 11.4, 36.9, 50.4):
+            out.append(box("concreteL", (sx * 65.4, sx * 67.0), (y - 1.7, y + 1.7), (11.0 if abs(y) > 36 else 14.6, 14.9 if abs(y) > 36 else 16.7)))
+        for sy in (-1, 1):
+            # The press's tables.
+            out.append(box("trim", (sx * 58.4, sx * 60.4), (sy * 38.0, sy * 47.0), (13.2, 13.6)))
+    return out
+
+
+def _smi_blocks():
+    out = []
+    # The left end's pulled-out rows.
+    for a, b in ((-30.0, -4.0), (2.0, 25.0)):
+        a, b = max(a, -27.4), min(b, 27.4)
+        out.append({"at": (47.0 - 62.6, 25.0 + (a + b) / 2), "face": 0, "w": b - a, "rows": 3, "pitch": 2.4, "z0": 0.9, "rise": 0.95, "kind": "bench", "seatW": 1.6, "mats": ("trim", "trim")})
+    # The lounge's chairs.
+    for a, b in ((-4.0, 12.4), (15.8, 27.0)):
+        out.append({"at": (47.0 + 63.4, 25.0 + (a + b) / 2), "face": 180, "w": b - a, "rows": 2, "pitch": 3.0, "z0": 0.3, "rise": 0.6, "kind": "dark", "seatW": 1.9, "mats": ("riser", "riser")})
+    return out
+
+
+def _smi_words(pieces, x0, x1):
+    # One line in more than one color: [(text, material), ...] from x0 to x1:
+    # (text, material, middle, how wide) of each.
+    wide = {"I": 0.5, " ": 0.45, "1": 0.7, "M": 1.25, "W": 1.4}
+    ln = lambda t: sum(wide.get(c, 1.0) for c in t)
+    whole = sum(ln(t) for t, _ in pieces)
+    out, at = [], 0.0
+    for t, mat in pieces:
+        a = at + (ln(t) - ln(t.lstrip()))
+        b = at + ln(t.rstrip())
+        out.append((t.strip(), mat, x0 + (x1 - x0) * (a + b) / 2 / whole, (x1 - x0) * (b - a) / whole))
+        at += ln(t)
+    return out
+
+
+def _smi_letters():
+    out = []
+    for t, mat, x, w in _smi_words([("RAISE HIGH ", "gold"), ("THE BUFF AND BLUE", "trim")], -42.6, 43.2):
+        out.append({"text": t, "at": (47.0 + x, 25.0 - 49.3, 37.95), "facing": (0, 1), "w": w, "h": 3.9, "mat": mat, "bold": 0.05, "edge": ("trim", 0.02) if mat == "gold" else ("gold", 0.02)})
+    for sx in (-1, 1):
+        # (Read from the floor: its left is the far side at the right end, the
+        # near one at the left.)
+        for x, z, y0, y1, words in (
+            (77.0, 25.4, -32.0, -16.4, [("HAIL TO ", "trim"), ("THE BUFF", "gold")]),
+            (77.0, 25.4, -7.6, 7.6, [("FOUNDED IN 1821", "trim")]),
+            (77.0, 25.4, 16.4, 32.0, [("HAIL TO ", "gold"), ("THE BLUE", "trim")]),
+            (66.8, 18.3, -29.6, -18.8, [("RAISE HIGH", "trim")]),
+            (66.8, 18.3, -6.2, 6.2, [("ONLY AT GW", "gold")]),
+            (66.8, 18.3, 18.8, 29.6, [("RAISE HIGH", "trim")]),
+        ):
+            for t, mat, y, w in _smi_words(words, y0, y1):
+                out.append({"text": t, "at": (47.0 + sx * x, 25.0 + sx * y, z), "facing": (-sx, 0), "w": w, "h": 1.5, "mat": mat, "bold": 0.05})
+    return out
+
+
+def _smith(own):
+    return {
+        **({"LETTERS": _smi_letters()} if own else {}),
+        "SIDE_BACK": 11.0,
+        "END_BACK": 15.0,
+        "RC": 2.0,
+        "FACETS": [(62.0, 36.0)],
+        "WALL": "plain",
+        "SEAT": "#1b2a4d",
+        "SEAT_DARK": "#17181a",
+        "TRIM": "#0e1f42",
+        "GOLD": "#b89a68",
+        "PLASTER": "#cfcdc8",
+        "CREAM": "#e4e2dd",
+        "PILASTER": "#cbc9c4",
+        "CEIL": "#c9c7c1",
+        "SLAB": "#838386",
+        "TREAD": "#3c3d42",
+        "RISER_L": "#4b4c51",
+        "STEPS": "#77777a",
+        "SUITE_WALL": "#8b8075",
+        "STEEL": "#26272b",
+        "WOOD_LIGHT": "#cda878",
+        "FLOOR_RING": "woodLight",
+        "HOUSE": 0.3,
+        "ROOF": "closed",
+        "ROOF_Z": _SMI_TOP,
+        "CATWALK_Z": 33.0,
+        "SPEAKERS": [],
+        "CLOSED": {
+            "across": [(0.0, _SMI_TOP), (200.0, _SMI_TOP)],
+            "to": (99.4, 121.6),
+            "houseUp": 0.1,
+            "stems": {"every": 10.0, "w": 0.9, "deep": 2.3},
+            "ducts": [
+                (2.1, 40.9, [(-57.0, -44.6), (57.0, -44.6), (57.0, 38.0), (-57.0, 38.0), (-57.0, -44.6)]),
+                *((2.3, 40.6, [(s * 57.0, -1.0), (s * 19.6, -1.0)]) for s in (-1, 1)),
+                (2.3, 40.6, [(4.0, 13.6), (4.0, 38.0)]),
+                *((2.1, 39.6, [(s * 80.0, -52.0), (s * 80.0, 52.0)]) for s in (-1, 1)),
+            ],
+            "lamps": (38.6, [(x, y) for x in (10.0, 30.0, 50.0) for y in (15.5, 28.0)]),
+        },
+        "LAMP_COLOR": (1.0, 0.98, 0.95),
+        "WASHES": [
+            # (In under the ends' rows; what the lamps and the white walls throw
+            # up at the ceiling.)
+            ((47.0 + 58.5, 25.0, 8.2), (47.0 + 70.0, 25.0, 2.5), (2.0, 50.0), 700.0),
+            ((47.0 - 58.0, 25.0, 8.2), (47.0 - 70.0, 25.0, 3.0), (2.0, 50.0), 900.0),
+            *(((47.0 + x, 25.0 + y, 34.0), (47.0 + x, 25.0 + y, 46.0), (44.0, 36.0), 6000.0) for x, y in ((0.0, 0.0), (-46.0, 0.0), (46.0, 0.0), (-78.0, 0.0), (78.0, 0.0), (-30.0, -78.0), (30.0, -78.0), (-30.0, 82.0), (30.0, 82.0))),
+            # (On the long beams' faces.)
+            *(((47.0 + x, 25.0 + sy * 30.0, 33.0), (47.0 + x, 25.0 + sy * 49.0, 39.5), (52.0, 2.0), 1700.0) for x in (-29.0, 29.0) for sy in (-1, 1)),
+        ],
+        "BANNERS_END": 47.0 + 50.0,
+        "BANNERS_NEXT": 47.0 - 50.0,
+        "BANNERS_END_Z": 43.4,
+        "BANNERS_Z": 43.4,
+        "BANNERS_LONG": 62.0,
+        "BANNERS_BACK": 21.0,
+        "DECKS": {
+            "at": {"ribbon": 11.0, "ribbons": [(9.5, 9.5), (9.5, 12.5)], "upper": (38.9, 13.25), "top": (93.9, 35.7)},
+            "bends": True,
+            "aisleW": 3.2,
+            "railMat": "black",
+            "stepLights": False,
+            "decks": _smi_decks(),
+            "strips": [
+                *_smi_strips(),
+                *({"plan": _SMI_END, "span": ("end", _smi_e(27.4, 56.3), w), "mat": "ribbon", "pts": [(56.25 - _SMI_X, 9.5), (56.25 - _SMI_X, 12.4)]} for w in ("left", "right")),
+            ],
+            "panels": _smi_walls(own),
+            "boxes": _smi_boxes(),
+            "blocks": _smi_blocks(),
+        },
+    }
+
+
+# (Grey: any school's of its size. Its own words, buff and blue: Team Info's.)
+ARENAS["smith"] = {**_smith(False), "SEAT": NEUTRAL_SEAT, "TRIM": "#3b4049"}
+ARENAS["school-FOG"] = _smith(True)

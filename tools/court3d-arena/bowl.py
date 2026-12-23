@@ -3371,6 +3371,11 @@ elif ROOF == "closed":
     # [{"y", "w", "long" (half of it), "up", "lamps": [feet from the middle,
     # ...]}] - the court's light theirs; "wells": lamps let into it one by
     # one [(x, y), ...], alike in every quarter.
+    #   And a hall's whose ceiling is its bare concrete (the Smith Center's):
+    # "stems": the ribs across the building under it, {"every", "w", "deep"};
+    # "ducts": round ones [(radius, z, [(x, y), ...]), ...] from the middle of
+    # the floor; "lamps": hung from it, (z, [(x, y), ...]), alike in every
+    # quarter; "mat": what it is of.
     TRUSS_X, CW_LEGS, LIGHTS = [], [], []
     CL = SPEC["CLOSED"]
     closed_z = lambda y: float(np.interp(abs(y), *zip(*CL["across"])))
@@ -3387,7 +3392,7 @@ elif ROOF == "closed":
             if any(abs((ya + yb) / 2 - s["y"]) < s["w"] / 2 and abs(xa + xb) / 2 < s["long"] for s in _slots):
                 continue
             for sd in (-1, 1):
-                face("ceiling", [(CX + xa, CY + sd * ya, closed_z(ya)), (CX + xb, CY + sd * ya, closed_z(ya)), (CX + xb, CY + sd * yb, closed_z(yb)), (CX + xa, CY + sd * yb, closed_z(yb))], (0, 0, -1))
+                face(CL.get("mat", "ceiling"), [(CX + xa, CY + sd * ya, closed_z(ya)), (CX + xb, CY + sd * ya, closed_z(ya)), (CX + xb, CY + sd * yb, closed_z(yb)), (CX + xa, CY + sd * yb, closed_z(yb))], (0, 0, -1))
     for s in _slots:
         y0, y1, x1 = s["y"] - s["w"] / 2, s["y"] + s["w"] / 2, s["long"]
         top = closed_z(s["y"]) + s["up"]
@@ -3410,12 +3415,36 @@ elif ROOF == "closed":
             for sy in (-1, 1):
                 z = closed_z(y) - 0.04
                 face("suiteLight", [(CX + sx * x + 0.6 * i, CY + sy * y + 0.6 * j, z) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1))
-    # The banners' pipe, under the ceiling.
-    BAN_Y = Y0 - BANNERS_BACK
-    BATTEN_Z = CZ + 10.0
-    pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.12, 6, step=12)
-    for x in range(-72, 73, 24):
-        pipe("steel", (CX + x, BAN_Y, BATTEN_Z), (CX + x, BAN_Y, closed_z(BAN_Y - CY)), 0.05, 4)
+    if CL.get("stems"):
+        st = CL["stems"]
+        n = int(_tx / st["every"])
+        for k in range(-n, n + 1):
+            x = CX + k * st["every"]
+            for ya, yb in zip(_ys, _ys[1:]):
+                for sd in (-1, 1):
+                    a, b = ((CY + sd * y, closed_z(y)) for y in (ya, yb))
+                    for o in (-st["w"] / 2, st["w"] / 2):
+                        face(CL.get("mat", "ceiling"), [(x + o, a[0], a[1]), (x + o, b[0], b[1]), (x + o, b[0], b[1] - st["deep"]), (x + o, a[0], a[1] - st["deep"])], (o, 0, 0))
+                    face(CL.get("mat", "ceiling"), [(x + i * st["w"] / 2, p[0], p[1] - st["deep"]) for p, i in ((a, -1), (a, 1), (b, 1), (b, -1))], (0, 0, -1))
+    for r, z, pts in CL.get("ducts", ()):
+        for a, b in zip(pts, pts[1:]):
+            # (On a little past each bend, or it gapes there.)
+            t = 0.42 * r / math.dist(a, b)
+            ends_ = ((p[0] + (p[0] - q[0]) * (t if p not in (pts[0], pts[-1]) else 0.0), p[1] + (p[1] - q[1]) * (t if p not in (pts[0], pts[-1]) else 0.0)) for p, q in ((a, b), (b, a)))
+            pipe("pilaster", *((CX + x, CY + y, z) for x, y in ends_), r, 10, step=24.0)
+    if CL.get("lamps"):
+        z, at = CL["lamps"]
+        PENDANTS += sorted({(CX + sx * x, CY + sy * y, z) for x, y in at for sx in (-1, 1) for sy in (-1, 1)})
+        hang_lamps(lambda x, y: closed_z(y - CY), "steel")
+    if BANNERS_END:
+        hang_banners(lambda x, y: closed_z(y - CY))
+    else:
+        # The banners' pipe, under the ceiling.
+        BAN_Y = Y0 - BANNERS_BACK
+        BATTEN_Z = CZ + 10.0
+        pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.12, 6, step=12)
+        for x in range(-72, 73, 24):
+            pipe("steel", (CX + x, BAN_Y, BATTEN_Z), (CX + x, BAN_Y, closed_z(BAN_Y - CY)), 0.05, 4)
 elif not SHELL:
     # The deck, in squares (its light baked at each corner: brighter over the
     # court than out over the stands).
@@ -4937,27 +4966,32 @@ def lm_denoise(meshes, guides, layer, R=3):
     return o.astype(np.float32)
 
 
-def lm_corners(light, guides, uv, mid, P, N, own, R=2):
+def lm_corners(light, guides, uv, mid, P, Pmid, N, own, R=2, IN=(0.0, 0.2, 0.4)):
     """What the lightmap has at corners of the bowl's faces: the mean of its
-    texels round each, a little way in toward the middle of its face, on the
-    same face - so what is far off, drawn by its corners' light, is lit as it
-    is up close (one point's own few hundred samples put a red glow on a roof
-    panel wherever one of them found a colored lamp). uv, mid: the corners'
-    and their faces' middles', in texels; P, N: where they are, which way they
-    face; own: their light where the lightmap has too little of it."""
+    texels round each, a little way in toward the middle of its face, and
+    round places farther in (IN: how far of the way), on the same face - so
+    what is far off, drawn by its corners' light, is lit as it is up close
+    (one point's own few hundred samples put a red glow on a roof panel
+    wherever one of them found a colored lamp; and a big wall whose corners
+    alone lay in the dark, under the rows and up behind a beam, went black
+    from across the building). uv, mid: the corners' and their faces'
+    middles', in texels; P, Pmid: where those are; N: which way they face;
+    own: their light where the lightmap has too little of it."""
     pos, nrm, cov = guides
     v = mid - uv
     ln = np.linalg.norm(v, axis=1, keepdims=True)
-    at = np.round(uv + v * np.minimum(1.0, (R + 0.5) / np.maximum(ln, 1e-6))).astype(int)
     texel = np.linalg.norm(np.diff(pos, axis=1), axis=2)[cov[:, 1:] & cov[:, :-1]]
-    reach = np.median(texel) * (2 * R + 2)
+    reach = np.median(texel) * (R + 2) * 1.5
     acc, n = np.zeros((len(uv), 3)), np.zeros(len(uv))
-    for dy in range(-R, R + 1):
-        for dx in range(-R, R + 1):
-            y, x = np.clip(at[:, 1] + dy, 0, LM - 1), np.clip(at[:, 0] + dx, 0, LM - 1)
-            ok = cov[y, x] & ((nrm[y, x] * N).sum(axis=1) > 0.99) & (np.linalg.norm(pos[y, x] - P, axis=1) < reach)
-            acc += light[y, x] * ok[:, None]
-            n += ok
+    for way in IN:
+        t = np.minimum(1.0, np.maximum(way, (R + 0.5) / np.maximum(ln, 1e-6)))
+        at, here = np.round(uv + v * t).astype(int), P + (Pmid - P) * t
+        for dy in range(-R, R + 1):
+            for dx in range(-R, R + 1):
+                y, x = np.clip(at[:, 1] + dy, 0, LM - 1), np.clip(at[:, 0] + dx, 0, LM - 1)
+                ok = cov[y, x] & ((nrm[y, x] * N).sum(axis=1) > 0.99) & (np.linalg.norm(pos[y, x] - here, axis=1) < reach)
+                acc += light[y, x] * ok[:, None]
+                n += ok
     return np.where(n[:, None] >= 3, acc / np.maximum(n, 1)[:, None], own)
 
 
@@ -5181,13 +5215,14 @@ def export_bowl(path):
         # (Its corners' light where the lightmap has their faces.)
         lay = me.uv_layers["lm"].data
         uv = np.array([(lay[i].uv[0], 1 - lay[i].uv[1]) for i in range(len(lt))]) * LM - 0.5
-        mid, P_, N_ = np.zeros_like(uv), np.zeros((len(lt), 3)), np.zeros((len(lt), 3))
+        mid, P_, Pm_, N_ = np.zeros_like(uv), *(np.zeros((len(lt), 3)) for _ in range(3))
         for poly in me.polygons:
             lis = list(poly.loop_indices)
             mid[lis] = uv[lis].mean(axis=0)
             N_[lis] = tuple(poly.normal)
             P_[lis] = [tuple(me.vertices[v].co) for v in poly.vertices]
-        return lm_corners(lm_light, guides, uv, mid, P_, N_, lt)
+            Pm_[lis] = P_[lis].mean(axis=0)
+        return lm_corners(lm_light, guides, uv, mid, P_, Pm_, N_, lt)
 
     # Each seat's light: its probe's four corners.
     pl = light_of(probe).reshape(-1, 4, 3).mean(axis=1)

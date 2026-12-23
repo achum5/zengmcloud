@@ -502,6 +502,7 @@ describe("the real buildings", () => {
 			Math.max(...sizes),
 		);
 		assert.strictEqual(collegeBowlKey(6150), "spanos");
+		assert.strictEqual(collegeBowlKey(4000), "smith");
 		assert.strictEqual(COLLEGE_BOWLS[school(7201)]!.tier, 6);
 		// A size with two buildings: its schools spread over both by sid.
 		const four = new Set<string>();

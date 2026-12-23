@@ -53,6 +53,8 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	spanos: [0.072, 0.047],
 	// (College: the Robins Center, 39 plays of 16 games.)
 	robins: [0.052, 0.025],
+	// (College: the Smith Center, 43 plays of 16 games.)
+	smith: [0.094, 0.039],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -199,6 +201,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	foster: [0.081, 0.9],
 	spanos: [0.08, 1.04],
 	robins: [0.074, 1.12],
+	smith: [0.115, 1.07],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;
