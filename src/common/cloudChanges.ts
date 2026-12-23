@@ -16,11 +16,6 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2033,
-		date: "2026-12-23",
-		text: "3D faces: players show what they feel now. Eyes, brows, cheeks, lips and jaw all move the way real muscles do, and a feeling builds, mixes with others and fades instead of switching on and off. You'll see it on draft night, at the podium and in the locker room, and in games after dunks, misses, big shots and fouls. No two players take it quite the same way.",
-	},
-	{
 		n: 2032,
 		date: "2026-12-23",
 		text: "3D games: when a player goes from one way of moving into another, a slide into a backpedal or a contest into a run, his feet step over at a real pace. A foot used to flick across in a blink about twenty times a game.",

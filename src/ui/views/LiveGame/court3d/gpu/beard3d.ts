@@ -6,7 +6,6 @@ import {
 	type HeadBeard,
 } from "../beard3d.ts";
 import { RIG_GLSL, rigAtRest } from "../faceRig.ts";
-import { FACE_UNITS_UNIT } from "./faceGl.ts";
 import type { HeadDeep } from "../headGeo.ts";
 import { REAL_HAIR, REAL_LEATHER, REAL_LIT } from "../meshGl.ts";
 import { attrib, buffer, compileSoon, type Prog } from "./gl.ts";
@@ -72,13 +71,7 @@ void main() {
 	float h = uLayers > 1 ? float(gl_InstanceID + uFirst) / float(uLayers - 1) : 0.0;
 	vec2 c = (aChart - uChartAt.xy) * uChartAt.zw;
 	vec2 ch = textureLod(uChart, c, 0.0).rg;
-	// (The way he faces there now, as his skin has gone: see faceRig.ts.)
-	vec3 at;
-	vec3 ax;
-	vec3 ay;
-	float turn;
-	rigFrame(aPos, 1.0, at, ax, ay, turn);
-	vec3 n = normalize(rigFaces(aNor, ax, ay, turn));
+	vec3 n = normalize(rigTurned(aNor, aPos));
 	// The way it grows: down his face; under his jaw, back toward his
 	// throat - or as combed.
 	vec3 down = vec3(0.0, 1.0, 0.0);
@@ -98,7 +91,7 @@ void main() {
 		// (Up his sideburns, shorter and shorter into his hair.)
 		(uComb == 1 ? 1.0 : mix(0.3, 1.0, smoothstep(${TOP[0].toFixed(1)}, ${TOP[1].toFixed(1)}, aPos.y)));
 	float hang = uComb == 1 ? 0.0 : uHang * ch.g;
-	vec3 q = at + n * (${(0.7).toFixed(2)} + 0.07 * min(length(at - aPos), 12.0) + h * len) + t * (h * h * len * uLean) +
+	vec3 q = rigged(aPos, -1.0) + n * (${(0.7).toFixed(2)} + h * len) + t * (h * h * len * uLean) +
 		down * (h * hang);
 	vec3 p = uMid + uTurn * q;
 	vG = uComb == 1 ? 0.0 : ch.g * step(1.0, uHang);
@@ -259,7 +252,7 @@ out float vKind;
 ${RIG_GLSL}
 void main() {
 	// (Its top on his chin, as his face is now.)
-	vec3 q = rigged(uTop.xyz, -1.0, 1.0) + aPos * uTop.w;
+	vec3 q = rigged(uTop.xyz, -1.0) + aPos * uTop.w;
 	vec3 p = uMid + uTurn * q;
 	vN = uTurn * aNor;
 	vT = uTurn * aTan;
@@ -605,7 +598,6 @@ export const beardsDraw = (
 		gl.uniform1i(u("uReal"), real ? 1 : 0);
 		gl.uniform1i(u("uChart"), UNIT);
 		gl.uniform1i(u("uNoise"), NOISE_UNIT);
-		gl.uniform1i(u("uUnits"), FACE_UNITS_UNIT);
 		gl.activeTexture(gl.TEXTURE0 + NOISE_UNIT);
 		gl.bindTexture(gl.TEXTURE_3D, h.noise);
 		gl.activeTexture(gl.TEXTURE0 + UNIT);
@@ -671,7 +663,6 @@ export const beardsDraw = (
 	gl.uniformMatrix4fv(u("uView"), false, view);
 	gl.uniform3f(u("uTint"), tint[0]!, tint[1]!, tint[2]!);
 	gl.uniform1i(u("uReal"), real ? 1 : 0);
-	gl.uniform1i(u("uUnits"), FACE_UNITS_UNIT);
 	gl.bindVertexArray(h.braid.vao);
 	for (const head of heads) {
 		const b = head.deep.beard;

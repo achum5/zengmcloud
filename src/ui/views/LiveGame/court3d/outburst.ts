@@ -211,28 +211,6 @@ export type Felt = {
 	// A shake of his head; nodding; words; a shout.
 	does?: "shake" | "nod" | "talk" | "yell";
 };
-// What he feels at t, if anything (of his own, in order) - or felt, up to so
-// long ago (ms).
-export const feltAt = (
-	felt: readonly Felt[],
-	t: number,
-	ago = 0,
-): Felt | undefined => {
-	let lo = 0;
-	let hi = felt.length - 1;
-	let at = -1;
-	while (lo <= hi) {
-		const mid = (lo + hi) >> 1;
-		if (felt[mid]!.t0 <= t) {
-			at = mid;
-			lo = mid + 1;
-		} else {
-			hi = mid - 1;
-		}
-	}
-	const f = felt[at];
-	return f && t < f.t1 + ago ? f : undefined;
-};
 export type Way = {
 	// With his arms (see director.ts Gesture): one of its own kinds, or as an
 	// act has them, on the move.
