@@ -1,4 +1,5 @@
-import { assert, describe, test } from "vitest";
+import { afterEach, assert, describe, test } from "vitest";
+import { tellHere } from "./here.ts";
 import {
 	adjust,
 	adjustCard,
@@ -14,6 +15,7 @@ import {
 	cardTop,
 	makeCardRes,
 	makeResolution,
+	seenPx,
 	sizeCard,
 } from "./resolution.ts";
 
@@ -749,6 +751,68 @@ describe("the pixels found too slow, kept", () => {
 			// Slow still after that: the card's doing - coarser.
 			runCard(res, t, 3000, 44, 2);
 			assert.isAbove(res.level, 1);
+		});
+	});
+});
+
+describe("one of several games up at once on a computer", () => {
+	afterEach(() => {
+		tellHere({ beside: false, dpr: 1 });
+	});
+	const drawn = (w: number, h: number, dpr: number, res?: CardRes) => {
+		tellHere({ beside: true, coarse: false, dpr });
+		const canvas = { width: 0, height: 0 };
+		sizeCard(
+			canvas,
+			{ w, h },
+			res ?? makeCardRes(0, false, false),
+			{ w: 0, h: 0 },
+			false,
+		);
+		return canvas;
+	};
+
+	test("finer than the screen, four of them no more than one big picture", () => {
+		// The quad box on the page at 1x: twice the screen's each way - and what
+		// is in it as if it were the screen's.
+		assert.deepEqual(drawn(423, 317, 1), { width: 846, height: 634 });
+		assert.closeTo(seenPx(100), 50, 1e-6);
+		// All over a 1459 x 941 window: as many as its share.
+		const wide = drawn(724, 465, 1);
+		assert.isAbove(wide.width, 724 * 1.3);
+		assert.isAtMost(wide.width * wide.height * 4, 2.6e6 * 1.01);
+		// A screen with two to each of the page's: its own.
+		assert.deepEqual(drawn(423, 317, 2), { width: 846, height: 634 });
+		assert.strictEqual(seenPx(100), 100);
+	});
+
+	test("too many for the card: back to the screen's own, never under it when small", () => {
+		tellHere({ beside: true, coarse: false, dpr: 1 });
+		const res = makeCardRes(0, false, false);
+		drawn(423, 317, 1, res);
+		const card = (px: number) => (34 * px) / (846 * 634);
+		let t = runCard(res, 2000, 3000, 16.7, 3, card, 500);
+		t = runCard(res, t, 20_000, 34, 3, card, 500);
+		assert.isAbove(res.level, 0);
+		runCard(res, t, 60_000, 34, 3, card, 500);
+		const now = drawn(423, 317, 1, res);
+		assert.isBelow(now.width, 846);
+		assert.isAtLeast(now.width, 423);
+	});
+
+	test("what is too many beside others is no guide to one big game", () => {
+		storing(() => {
+			tellHere({ beside: true, coarse: false, dpr: 1 });
+			const res = makeCardRes(0, "game", false);
+			drawn(724, 465, 1, res);
+			const card = (px: number) => (34 * px) / 0.65e6;
+			let t = runCard(res, 2000, 3000, 16.7, 3, card, 500);
+			t = runCard(res, t, 6000, 34, 3, card, 500);
+			assert.isAbove(res.level, 0);
+			runCard(res, t, 40_000, 16.7, 3, card, 500);
+			assert.isBelow(makeCardRes(0, "game", false).ceil, Infinity);
+			tellHere({ beside: false });
+			assert.strictEqual(makeCardRes(0, "game", false).ceil, Infinity);
 		});
 	});
 });
