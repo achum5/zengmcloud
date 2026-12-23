@@ -16,12 +16,26 @@
 // anywhere from 2 to 24 (NBA 2.6 to 5.1), and at the end of a quarter 3.3
 // whether they had 6 or 24 to use (3.4 and 5.4).
 // Tools: /mnt/project-files/threads/smart-late-game/court3d/ (up.py, upto.py).
+//
+// OFF A BALL WON LIVE - a board, a steal - they go quicker than that, and the
+// more so the more time they have: whoever takes it over half court is going 14
+// ft/s as he does whether the shot is 5 s off or 20, and slows once he is over.
+// How it got to him matters too: kept by the man who won it, from a stop; got
+// out to a man already on his way up, quicker. 3,600 such trips of the same 81
+// games, each from when the man who takes it over half court has it, by how long
+// he then has to the shot. (On one table with the rest, and from then, ours had
+// it over half court 5.0 s after a board with 12 to 19 s to use, NBA 4.2.)
+// Tools: /mnt/project-files/threads/faster-breaks/ (fitup.py, after.py).
+
+// How he came to have it: taken out and brought up, won live by him, or won
+// live and got out to him.
+export type HadIt = "set" | "kept" | "out";
 
 // The 10th, 25th, 50th, 75th and 90th percentiles [ft/s] by how long he has
 // from getting it to the shot [s].
 const SHARE = [0.1, 0.25, 0.5, 0.75, 0.9];
 const LEFT = [4, 6, 8, 10, 12, 14, 16, 18, 21];
-const PACE = [
+const SET = [
 	[10.3, 12.1, 13.7, 15.7, 17.5],
 	[9.4, 10.5, 12.2, 13.7, 15.3],
 	[7.5, 8.9, 10.6, 12.1, 13.8],
@@ -32,8 +46,27 @@ const PACE = [
 	[5.2, 6.3, 7.7, 9.6, 11.6],
 	[5.0, 6.0, 7.4, 9.1, 11.2],
 ];
-// (Under way and not all told: he starts from a stop, or near it.)
-const UNDER_WAY = 1.04;
+const LIVE_LEFT = [3.5, 5, 6.5, 8.5, 11, 14, 17.5, 21];
+const KEPT = [
+	[12.5, 14.0, 16.0, 18.5, 21.0],
+	[10.8, 12.3, 13.7, 15.3, 17.1],
+	[9.6, 11.1, 12.5, 14.3, 16.1],
+	[8.7, 10.4, 12.2, 14.2, 16.0],
+	[8.2, 10.1, 11.7, 13.4, 15.3],
+	[7.6, 9.5, 11.5, 13.3, 15.2],
+	[7.0, 8.8, 10.6, 13.0, 15.1],
+	[6.4, 7.4, 9.4, 12.6, 15.0],
+];
+const OUT = [
+	[13.7, 15.3, 17.2, 19.1, 21.4],
+	[12.1, 13.5, 15.1, 16.8, 18.7],
+	[10.7, 12.6, 14.0, 15.7, 17.7],
+	[9.2, 10.8, 13.2, 15.3, 17.6],
+	[7.7, 10.2, 12.2, 14.6, 16.9],
+	[7.2, 9.0, 11.8, 14.2, 16.8],
+	[6.6, 8.1, 11.2, 14.0, 16.5],
+	[6.4, 7.4, 9.6, 13.2, 15.7],
+];
 
 // Where `v` is among `at`, the ends beyond which are the ends: which one it is
 // past, and how far on to the next.
@@ -46,11 +79,12 @@ const among = (at: readonly number[], v: number): [number, number] => {
 	return [i, Math.max(0, Math.min(1, s))];
 };
 
-// The pace [ft/s] a man brings it up at with `left` s to the end of the trip,
-// `u` of the way from the slowest to the quickest of such trips.
-export const upFloorPace = (left: number, u: number): number => {
-	const [i, s] = among(LEFT, left);
+// The pace [ft/s], all told, a man brings it up at with `left` s to the end of
+// the trip, `u` of the way from the slowest to the quickest of such trips.
+export const upFloorPace = (left: number, u: number, had: HadIt): number => {
+	const table = had === "set" ? SET : had === "kept" ? KEPT : OUT;
+	const [i, s] = among(had === "set" ? LEFT : LIVE_LEFT, left);
 	const [j, r] = among(SHARE, u);
 	const at = (row: readonly number[]) => row[j]! + (row[j + 1]! - row[j]!) * r;
-	return UNDER_WAY * (at(PACE[i]!) * (1 - s) + at(PACE[i + 1]!) * s);
+	return at(table[i]!) * (1 - s) + at(table[i + 1]!) * s;
 };

@@ -116,6 +116,7 @@ import {
 import { LOOSE } from "../possession/loop.ts";
 import { finishFrom, finishOdds, pickFinish } from "../finishes.ts";
 import { stage } from "./coach.ts";
+import { type Lane, laneOn } from "./ownLane.ts";
 import {
 	type Backer,
 	backStep,
@@ -1197,6 +1198,10 @@ const CUT_FROM = 1000;
 // the floor, caught, thrown: there, then, where the director has him.
 const CUT_EASE = 13.9;
 const CUT_TIE = 0.5;
+// (A lane bows out to the side of the floor: the least running up it is always
+// straight up the inside of it. So a man whose side has it now goes on by a
+// spot of his for one farther on only if that saves him this much (feet).)
+const LANE_TIE = 25;
 // (A spot he gets to slower than this (ft/s) while the play still runs
 // through it faster: on along it instead, not there early and stood waiting
 // on it, then off again - NBA defenders after a change set off from a stand
@@ -3852,6 +3857,10 @@ export const spliceFloor = (
 		// it - not handed back - till this: see THE GLASS.)
 		hold: number;
 		glass: number;
+		// (Off up his own side of the floor from then, the ball next his at
+		// `ball`: see laneOn.)
+		runs: number;
+		ball: number;
 		// (His own way asks more than he can run: after it at his own pace, as
 		// the rest go after theirs.)
 		behind: boolean;
@@ -4413,6 +4422,7 @@ export const spliceFloor = (
 						),
 					);
 	const glassed = new Map<number, { till: number; side: GlassSide }>();
+	const laned: Lane[] = [];
 	const chasers = new Map<number, Chaser>();
 	// THE TRIP THE OTHER WAY, if the ball is theirs next, live or off a basket:
 	// each of the five who had it back on defense his own way (gettingBack.ts).
@@ -4935,6 +4945,19 @@ export const spliceFloor = (
 					};
 				}
 			}
+			// (Theirs now, won live: off up his own side of it from then - see
+			// laneOn.)
+			const runs =
+				after?.turn.quick !== undefined &&
+				tr.team !== win.team &&
+				pid !== gotBy(tl, R) &&
+				heldTill === undefined
+					? Math.max(
+							R,
+							glassEnd > -Infinity ? (holdTill ?? R) : offGoing,
+							offForOtherEnd(tr, shotA ?? R, rim, dirAt),
+						)
+					: Infinity;
 			// (Off back down the floor: from as he is, off the glass if he went to
 			// it - and no later than he has seen the ball is theirs.)
 			const back = backFor(
@@ -5094,6 +5117,8 @@ export const spliceFloor = (
 				p,
 				body: bodyAt(levels?.(pid, "spd"), levels?.(pid, "hgt")),
 				push: { ...a0 },
+				runs,
+				ball: Math.min(end, ...touches.filter((t) => t > runs)),
 				hold:
 					glassEnd > -Infinity && holdTill !== undefined
 						? Math.round(
@@ -5185,6 +5210,28 @@ export const spliceFloor = (
 					help = helpBack(five, trip, k, help.helper);
 				}
 				for (const [, c] of all) {
+					if (t > c.runs) {
+						const on = laneOn(
+							c.spotAt,
+							c.runs,
+							c.done ? c.spotAt(c.runs) : c.p,
+							rim.x,
+							c.ball,
+							laned,
+						);
+						c.spotAt = on.at;
+						c.glass = Math.max(c.glass, on.till);
+						c.runs = Infinity;
+						c.cut = undefined;
+						for (let j = k - 1; j < c.path.length; j++) {
+							const q = on.at(R + j * STEP);
+							const b = c.path[j - 1];
+							c.path[j] = q;
+							c.len[j] =
+								(c.len[j - 1] ?? 0) +
+								(b ? Math.hypot(q.x - b.x, q.y - b.y) : 0);
+						}
+					}
 					if (c.done) {
 						continue;
 					}
@@ -5276,6 +5323,9 @@ export const spliceFloor = (
 							// (The ball his: back onto the way he takes it - see
 							// CARRY_ON.)
 							const his = c.carries.some(([a, b]) => j >= a && j < b);
+							// (Off up the floor, theirs now: out to his lane, not
+							// straight across the inside of it - see LANE_TIE.)
+							const tie = c.tr.team === win.team ? CUT_TIE : LANE_TIE;
 							for (let w = j + 1; w <= most; w++) {
 								const q = c.path[w]!;
 								const d = Math.hypot(q.x - c.p.x, q.y - c.p.y);
@@ -5292,7 +5342,7 @@ export const spliceFloor = (
 									continue;
 								}
 								const run = d + c.len[most]! - c.len[w]!;
-								if (run < least - CUT_TIE) {
+								if (run < least - tie) {
 									least = run;
 									u = w;
 								}
