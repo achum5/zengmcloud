@@ -4,6 +4,59 @@ import type { HeadToHead } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 
+type PlayedGame = {
+	tids: [number, number];
+	pts: [number, number];
+	sPts: [number, number] | undefined;
+	overtime: boolean;
+};
+
+// The pair with the lowest tid first, as the rows are kept, and who won
+// (0: the lowest tid).
+const matchupOf = ({ tids, pts, sPts }: PlayedGame) => {
+	const i = tids[0] <= tids[1] ? 0 : 1;
+	const j = i === 0 ? 1 : 0;
+	return {
+		i,
+		j,
+		t0: tids[i],
+		t1: tids[j],
+		winner: getWinner([
+			{ pts: pts[i], sPts: sPts?.[i] },
+			{ pts: pts[j], sPts: sPts?.[j] },
+		]),
+	} as const;
+};
+
+// One regular season game into a season's row.
+export const addRegularSeasonGame = (
+	headToHead: HeadToHead,
+	game: PlayedGame,
+	otl: boolean,
+) => {
+	const { i, j, t0, t1, winner } = matchupOf(game);
+	headToHead.regularSeason[t0] ??= {};
+	const row = (headToHead.regularSeason[t0][t1] ??= {
+		won: 0,
+		lost: 0,
+		tied: 0,
+		otl: 0,
+		otw: 0,
+		pts: 0,
+		oppPts: 0,
+	});
+	const extra = game.overtime && otl;
+	if (winner === 0) {
+		row[extra ? "otw" : "won"] += 1;
+	} else if (winner === -1) {
+		row.tied += 1;
+	} else {
+		row[extra ? "otl" : "lost"] += 1;
+	}
+	row.pts += game.pts[i];
+	row.oppPts += game.pts[j];
+};
+
 const addGame = async ({
 	tids,
 	pts,
@@ -31,63 +84,15 @@ const addGame = async ({
 		playoffs: {},
 	};
 
-	const minTid = Math.min(...tids);
-	const i = tids.indexOf(minTid) as 0 | 1;
-	const j = i === 0 ? 1 : 0;
-	const t0 = tids[i];
-	const t1 = tids[j];
+	const { i, j, t0, t1, winner } = matchupOf({ tids, pts, sPts, overtime });
 
 	// All-Star Game
 	if (t0 < 0 || t1 < 0) {
 		return;
 	}
 
-	const winner = getWinner([
-		{
-			pts: pts[i],
-			sPts: sPts?.[i],
-		},
-		{
-			pts: pts[j],
-			sPts: sPts?.[j],
-		},
-	]);
-
 	if (!playoffs) {
-		if (!headToHead.regularSeason[t0]) {
-			headToHead.regularSeason[t0] = {};
-		}
-
-		if (!headToHead.regularSeason[t0][t1]) {
-			headToHead.regularSeason[t0][t1] = {
-				won: 0,
-				lost: 0,
-				tied: 0,
-				otl: 0,
-				otw: 0,
-				pts: 0,
-				oppPts: 0,
-			};
-		}
-
-		if (winner === 0) {
-			if (overtime && otl) {
-				headToHead.regularSeason[t0][t1].otw += 1;
-			} else {
-				headToHead.regularSeason[t0][t1].won += 1;
-			}
-		} else if (winner === -1) {
-			headToHead.regularSeason[t0][t1].tied += 1;
-		} else {
-			if (overtime && otl) {
-				headToHead.regularSeason[t0][t1].otl += 1;
-			} else {
-				headToHead.regularSeason[t0][t1].lost += 1;
-			}
-		}
-
-		headToHead.regularSeason[t0][t1].pts += pts[i];
-		headToHead.regularSeason[t0][t1].oppPts += pts[j];
+		addRegularSeasonGame(headToHead, { tids, pts, sPts, overtime }, !!otl);
 	} else {
 		if (!headToHead.playoffs[t0]) {
 			headToHead.playoffs[t0] = {};

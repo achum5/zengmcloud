@@ -42,32 +42,28 @@ export type StrengthOfSchedule = {
 	gamesRemaining: number;
 };
 
-// Only meaningful for the season in progress - a finished season has no
-// remaining games, and past seasons don't keep their schedule at all. Returns
-// an empty map in those cases, which the UI renders as a blank column.
-export const getStrengthOfSchedule = async (
-	season: number,
-	// The schools' (the college level's schedule and records).
-	college?: boolean,
-): Promise<Map<number, StrengthOfSchedule>> => {
-	if (season !== g.get("season")) {
-		return new Map();
-	}
+type Matchup = { homeTid: number; awayTid: number };
 
-	const [scheduleLeft, teamSeasons, gate, liveShown] = await Promise.all([
+// This season's games still to come, as the screen has them (a finished
+// season has none, and past seasons don't keep their schedule at all). A game
+// still being played live is still to come here, and not in anyone's record
+// yet (liveGameShown.ts).
+export const gamesToCome = async (
+	season: number,
+	// The schools' (the college level's schedule).
+	college?: boolean,
+): Promise<Matchup[]> => {
+	if (season !== g.get("season")) {
+		return [];
+	}
+	const [scheduleLeft, gate] = await Promise.all([
 		college ? collegeScheduleGoingIn() : idb.cache.schedule.getAll(),
-		idb.merged.teamSeasons.getAll(
-			college ? { collegeSeason: season } : { season },
-		),
 		getLiveGate(),
-		getLiveShown(),
 	]);
 
-	// A game still being played live is still to come here, and not in
-	// anyone's record yet (liveGameShown.ts).
 	// (The regular season's: what is on the schedule in the playoffs is a series,
 	// and with the season's last games still live, one not known of yet.)
-	const schedule: { homeTid: number; awayTid: number }[] =
+	const schedule: Matchup[] =
 		!college && g.get("phase") >= PHASE.PLAYOFFS ? [] : [...scheduleLeft];
 	for (const game of gate.games.values()) {
 		if (countsInRecord(game) && isCollegeGid(game.gid) === !!college) {
@@ -77,23 +73,56 @@ export const getStrengthOfSchedule = async (
 			});
 		}
 	}
+	return schedule;
+};
 
-	const strengthByTid = new Map<number, number>();
-	for (const stored of teamSeasons) {
-		const teamSeason = liveShown ? liveShown.teamSeason(stored) : stored;
-		const gp = helpers.getTeamSeasonGp(teamSeason);
-		strengthByTid.set(
-			teamSeason.tid,
-			shrunkWinp(helpers.calcWinp(teamSeason), gp),
-		);
+// Only meaningful for the season in progress. Returns an empty map for any
+// other, which the UI renders as a blank column.
+export const getStrengthOfSchedule = async (
+	season: number,
+	// The schools' (the college level's schedule and records).
+	college?: boolean,
+): Promise<Map<number, StrengthOfSchedule>> => {
+	if (season !== g.get("season")) {
+		return new Map();
 	}
 
-	return computeStrengthOfSchedule(schedule, strengthByTid);
+	const [schedule, teamSeasons, liveShown] = await Promise.all([
+		gamesToCome(season, college),
+		idb.merged.teamSeasons.getAll(
+			college ? { collegeSeason: season } : { season },
+		),
+		getLiveShown(),
+	]);
+
+	return computeStrengthOfSchedule(
+		schedule,
+		strengthOf(
+			teamSeasons.map((ts) => (liveShown ? liveShown.teamSeason(ts) : ts)),
+		),
+	);
 };
+
+type StrengthRow = {
+	tid: number;
+	won: number;
+	lost: number;
+	otl: number;
+	tied: number;
+};
+
+// How good each team is to play against, from its record.
+export const strengthOf = (rows: readonly StrengthRow[]) =>
+	new Map(
+		rows.map((row) => [
+			row.tid,
+			shrunkWinp(helpers.calcWinp(row), helpers.getTeamSeasonGp(row)),
+		]),
+	);
 
 // The averaging itself, split out from the database reads so it can be tested.
 export const computeStrengthOfSchedule = (
-	schedule: { homeTid: number; awayTid: number }[],
+	schedule: readonly Matchup[],
 	strengthByTid: Map<number, number>,
 ): Map<number, StrengthOfSchedule> => {
 	const totals = new Map<number, { sum: number; games: number }>();
