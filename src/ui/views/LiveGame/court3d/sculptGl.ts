@@ -1639,9 +1639,16 @@ void torsoAt(float U_, float S, float F) {
 			// see meshBody.ts edgesApart; its neck as his team's is cut,
 			// what is past it on him his skin: see neckDist.)
 			dArm = garbMark * uP[MISC].w;
-			// (Behind him his collar is cut lower than his team's neck: its
-			// trim along its own edge there.)
-			dNeck = min(dNeck, garbNeck * uP[MISC].w);
+			// (Behind him his collar is as it is cut, whatever his team's neck:
+			// its trim along its own edge there, over his shoulders the one
+			// going into the other - one line round him, not two of them side
+			// by side on his straps under a wide neck.)
+			float cutNeck = garbNeck * uP[MISC].w;
+			dNeck = mix(
+				cutNeck,
+				min(cutNeck, neckDist(aS, top - U_, neckIn, vAt, backAt, 1.0)),
+				toFront
+			);
 		}
 		float edge = min(dArm, dNeck);
 		if (staffTop) {
