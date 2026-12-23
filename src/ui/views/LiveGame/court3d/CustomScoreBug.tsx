@@ -18,7 +18,7 @@ import {
 	recordText,
 	whenShows,
 } from "../../../../common/scoreBug.ts";
-import type { BugRefs, BugTeam } from "./ScoreBug.tsx";
+import { BugNote, type BugRefs, type BugTeam } from "./ScoreBug.tsx";
 import { bugShown, writeBug, type BugNow } from "./bugWriter.ts";
 import { lightness } from "./figure.ts";
 import { useScreenPicture } from "./bugScale.ts";
@@ -81,6 +81,10 @@ const TV_TIMEOUTS = __SPORT === "basketball" ? 7 : 0;
 // or a bar across the bottom the size it is on TV is too small to read on a
 // phone.
 const MIN_WIDTH = 150;
+// (A call being looked at again, on top of it: its lettering as a share of
+// the picture's width, and at least so big, px.)
+const NOTE = 0.0135;
+const NOTE_LEAST = 9;
 const MIN_HEIGHT = 32;
 // And at least the size it is on a picture this wide, px: a tall bug (three
 // rows, NBC's) kept only that tall had its records and network line too small
@@ -1204,6 +1208,23 @@ export const CustomScoreBug = ({
 				width,
 			}}
 		>
+			<div
+				style={{
+					position: "absolute",
+					bottom: "100%",
+					left: 0,
+					right: 0,
+					display: "flex",
+					justifyContent: "center",
+				}}
+			>
+				<BugNote
+					refs={refs}
+					away={away}
+					home={home}
+					fontSize={`max(${NOTE_LEAST}px, ${NOTE * 100}cqw)`}
+				/>
+			</div>
 			<div
 				ref={refs.bug}
 				style={{

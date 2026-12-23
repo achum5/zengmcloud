@@ -2,6 +2,7 @@ import type { Call, CourtTimeline } from "../director.ts";
 import { deadSpansOf, endSpotAt, seatsAt, tensionAt } from "../evaluate.ts";
 import { hash01 } from "./mix.ts";
 import { rimPt, type Side, switchedAt, withBaskets } from "../geometry.ts";
+import { inBreak } from "../reviews.ts";
 
 // THE CROWD: how loud the building is and what it lets out, from what the
 // game already knows - how tense it is late (the timeline's tension), how
@@ -161,6 +162,8 @@ const FOR_HOME: Partial<Record<Call, number>> = {
 	clock: 0.6,
 };
 const CALL_LATE = 0.4;
+const TOLD_TURNED = 0.65;
+const TOLD_STANDS = 0.4;
 // A STEAL: the building up as the ball goes the other way - theirs a
 // roar, the road team's a groan.
 const STEAL_HOME = 0.75;
@@ -297,6 +300,21 @@ const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 		if (hash01(t, 73) < POCKET_PLAY && (over === undefined || t < over)) {
 			out.push(pocket(t + 1500 + 6000 * hash01(t, 74)));
 		}
+	}
+	// A call looked at again, as they are told: theirs, all the more if it
+	// was the other way to begin with - or not.
+	for (const r of tl.reviews ?? []) {
+		if (inBreak(r) || r.team === undefined) {
+			continue;
+		}
+		const late = tense(r.told);
+		const turned = r.first !== undefined && r.first !== r.team;
+		out.push({
+			t: r.told + 250,
+			kind: r.team === HOME ? (turned ? "roar" : "cheer") : "boo",
+			home: true,
+			size: Math.min(1, (turned ? TOLD_TURNED : TOLD_STANDS) + 0.3 * late),
+		});
 	}
 	// The ball stolen.
 	for (const b of tl.beats) {

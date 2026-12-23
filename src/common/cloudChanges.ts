@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1944,
+		date: "2026-12-23",
+		text: "3D games: referees go to the monitor now. For a close out of bounds call late, a hard foul, a shot at the buzzer or a coach's challenge they look at it again at the scorer's table, the score bar says so, and one of them comes out and gives the ruling. They talk to people too: a player called for a foul comes over to plead his case and gets an answer, and coaches have a quiet word with them at free throws.",
+	},
+	{
 		n: 1943,
 		date: "2026-12-23",
 		text: "3D games: Detroit plays in its own arena now, the real building level by level: black seats and red walls all the way round, the long red decks hung high over both sides, the ceiling glowing blue, the lounge on the floor behind one basket, the bars up behind the other, and the giant scoreboard with the arena's name standing on top.",

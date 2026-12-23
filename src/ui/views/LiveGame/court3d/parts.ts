@@ -428,6 +428,7 @@ export const KEPT = new Set([
 	"runOut",
 	// (The game's shot clock and lines.)
 	"shotClockFull",
+	"season",
 	"floorLines",
 	// (Who was sent back after the last basket.)
 	"backAfter",
@@ -477,6 +478,8 @@ export const CUT = new Set([
 	"walls",
 	"closeUps",
 	"hurts",
+	"reviews",
+	"words",
 	"screens",
 	"guards",
 	// (What each fake's man did with it, by the fake.)
@@ -1274,6 +1277,8 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 		huddles: joined(a.huddles, b.huddles, at),
 		closeUps: joined(a.closeUps, b.closeUps, at),
 		hurts: joined(a.hurts, b.hurts, at),
+		reviews: joined(a.reviews, b.reviews, at),
+		words: joined(a.words, b.words, at),
 		screens: joined(a.screens, b.screens, at),
 		end: Math.max(at, b.end),
 	};
