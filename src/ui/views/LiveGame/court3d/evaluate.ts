@@ -297,7 +297,7 @@ import {
 	tellPath,
 	TOLD,
 } from "./moves/bearing.ts";
-import { ballWay } from "./moves/ballWay.ts";
+import { ballWay, type Held } from "./moves/ballWay.ts";
 import {
 	LOOK_MS,
 	PIECE_ARMS,
@@ -3583,6 +3583,18 @@ const plannedYawOf = (
 		return to;
 	}
 	const mv = runMoveOr(tr, here.moveIndex);
+	// Taking it out after a basket: the way he goes, and round past the line.
+	const out = act ? undefined : takingOut(tl, tr, t);
+	if (out && t < out.till) {
+		const w = smooth01((t - out.round) / OUT_ROUND);
+		const way =
+			t < out.round &&
+			here.moving &&
+			here.hx * here.hx + here.hy * here.hy > 1e-6
+				? Math.atan2(here.hy, here.hx)
+				: out.way;
+		return way + out.by * w;
+	}
 	// About to pass it, he turns to it first - as far as he will throw it
 	// from (see passFacing) - not round on it as it leaves his hands. (Or to
 	// reach for it - standing, or picking up his dribble for it: round to it
@@ -6002,6 +6014,115 @@ const WAY_EASE = 260;
 const WAY_PACE = [5, 10] as const;
 const WAY_NEAR = 15;
 const WAY_KEY = 71;
+// (Nobody on him, he carries it on the go as well: gone by EASY_PACE.)
+const EASY_PACE = [10, 15] as const;
+// TAKING IT OUT AFTER A BASKET. A man who throws it in from behind the line,
+// nobody of theirs near him, is in no hurry and has nobody to look over: out he
+// goes the way he is going, his back to the floor, the ball at his belt or his
+// chest; round to the floor as he steps over the line; and in with it. (Cup
+// final film, every one of them. Ours went out side on and crouched, his eyes
+// up the floor, working the ball - over his head and all - as if guarded.) When
+// it came into his hands, when he starts round and is about to throw it, the
+// way he was going till then and how far round he has to come.
+const LEFT_ALONE = 9;
+const OUT_ROUND = 620;
+const OUT_ROUND_BY = 80;
+type TakingOut = {
+	from: number;
+	round: number;
+	till: number;
+	way: number;
+	by: number;
+};
+const takenOut = new WeakMap<BallSeg, { of: Track; out?: TakingOut }>();
+const takingOut = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): TakingOut | undefined => {
+	const bi = ballIndexAt(tl, t);
+	const seg = tl.ball[bi];
+	if (seg?.kind !== "hold" || seg.pid !== tr.pid || seg.style !== "hold") {
+		return undefined;
+	}
+	const known = takenOut.get(seg);
+	if (known?.of === tr) {
+		return known.out;
+	}
+	const out = takesItOut(tl, tr, bi);
+	takenOut.set(seg, { of: tr, ...(out ? { out } : {}) });
+	return out;
+};
+const takesItOut = (
+	tl: CourtTimeline,
+	tr: Track,
+	bi: number,
+): TakingOut | undefined => {
+	let k = bi;
+	for (; ; k++) {
+		const s = tl.ball[k];
+		if (
+			s?.kind !== "hold" ||
+			s.pid !== tr.pid ||
+			s.style !== "hold" ||
+			s.dead
+		) {
+			break;
+		}
+	}
+	const next = tl.ball[k];
+	if (next?.kind !== "fly" || !("pid" in next.to)) {
+		return undefined;
+	}
+	const at = spotAt(tr, next.t0, false);
+	if (at.x > 0 && at.x < COURT_W) {
+		return undefined;
+	}
+	for (const o of tl.tracks.values()) {
+		if (o.pid >= 0 && o.team !== tr.team) {
+			const q = spotAt(o, next.t0, false);
+			if (Math.hypot(q.x - at.x, q.y - at.y) < LEFT_ALONE) {
+				return undefined;
+			}
+		}
+	}
+	const { since } = heldSince(tl, tr.pid, bi);
+	const act = tr.acts[lastT0(tr.acts, next.t0)];
+	const till = act && PASSES.has(act.anim) && act.t0 > since ? act.t0 : next.t0;
+	// (Over the line: the last time he was in bounds with it.)
+	let over = since;
+	for (let s = till; s > since; s -= 50) {
+		const p = spotAt(tr, s, false);
+		if (p.x > 0 && p.x < COURT_W) {
+			over = s;
+			break;
+		}
+	}
+	const round = Math.max(
+		since,
+		Math.min(over - OUT_ROUND / 3, till - OUT_ROUND_BY - OUT_ROUND),
+	);
+	const a = spotAt(tr, Math.max(since, round - 150), false);
+	const ax = a.x;
+	const ay = a.y;
+	const b = spotAt(tr, round + 150, false);
+	const outward = at.x < COURT_W / 2 ? Math.PI : 0;
+	const way =
+		Math.hypot(b.x - ax, b.y - ay) > 0.3
+			? Math.atan2(b.y - ay, b.x - ax)
+			: outward;
+	const to = tl.tracks.get(next.to.pid);
+	const q = to
+		? spotAt(to, next.t1, false)
+		: { x: COURT_W / 2, y: COURT_H / 2 };
+	return {
+		from: since,
+		round,
+		till,
+		way,
+		by: wrapAngle(Math.atan2(q.y - at.y, q.x - at.x) - way),
+	};
+};
 const wayAt = (tl: CourtTimeline, tr: Track, t: number): BallAt | undefined => {
 	const bi = ballIndexAt(tl, t);
 	const mine = (s: BallSeg | undefined) =>
@@ -6048,20 +6169,26 @@ const wayAt = (tl: CourtTimeline, tr: Track, t: number): BallAt | undefined => {
 	if (t <= from || t >= to) {
 		return undefined;
 	}
+	const easy = takingOut(tl, tr, t) !== undefined;
+	const pace = easy ? EASY_PACE : WAY_PACE;
 	const w =
 		smooth01((t - from) / WAY_EASE) *
 		smooth01((to - t) / WAY_EASE) *
-		(1 -
-			smooth01((paceOver(tr, t) - WAY_PACE[0]) / (WAY_PACE[1] - WAY_PACE[0])));
+		(1 - smooth01((paceOver(tr, t) - pace[0]) / (pace[1] - pace[0])));
 	if (w <= 0) {
 		return undefined;
 	}
 	const p = spotAt(tr, since, false);
+	const held: Held = easy
+		? "easy"
+		: Math.hypot(rimXAt(tl, tr.team, since) - p.x, COURT_H / 2 - p.y) < WAY_NEAR
+			? "near"
+			: "far";
 	const { u, s } = ballWay(
 		hash01(tr.pid + WAY_KEY, since / 1000),
 		t - since,
 		till - since,
-		Math.hypot(rimXAt(tl, tr.team, since) - p.x, COURT_H / 2 - p.y) < WAY_NEAR,
+		held,
 	);
 	return [u, s, w];
 };
