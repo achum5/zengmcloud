@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1945,
+		date: "2026-12-23",
+		text: "3D games: Brooklyn plays in its own arena now, the real building part by part: black seats all the way round, the bar shaped like the Brooklyn Bridge high over one end with its stone towers and cables, the terraces with glowing edges under it, a warm ring of suites, and the four-sided scoreboard whose screens lean in at the bottom under a round sign with the arena's name. Titles hang on one side and retired numbers on the other. With the real Team Info file the sign is the arena's real one, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1944,
 		date: "2026-12-23",
 		text: "3D games: referees go to the monitor now. For a close out of bounds call late, a hard foul, a shot at the buzzer or a coach's challenge they look at it again at the scorer's table, the score bar says so, and one of them comes out and gives the ruling. They talk to people too: a player called for a foul comes over to plead his case and gets an answer, and coaches have a quiet word with them at free throws.",
