@@ -4364,6 +4364,7 @@ table.sticky-iv {
 .standings-slider-night {
 	// (As wide as any date, so the slider doesn't shift as it moves.)
 	min-width: 5.75rem;
+	flex-shrink: 0;
 	text-align: right;
 	white-space: nowrap;
 	font-variant-numeric: tabular-nums;

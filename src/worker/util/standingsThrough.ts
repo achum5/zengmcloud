@@ -197,7 +197,10 @@ const readSeason = async (
 		results: results.sort((a, b) => a.day! - b.day! || a.gid - b.gid),
 		teams: page?.teams ?? (await getStandingsTeams(season, college, liveShown)),
 		groups: await getStandingsGroups(season, college),
-		toCome: await gamesToCome(season, college),
+		// (Who meets in a college postseason isn't known on an earlier night.)
+		toCome: (await gamesToCome(season, college)).filter(
+			(game) => !game.postseason,
+		),
 		liveShown,
 		effGames,
 	};
@@ -251,7 +254,6 @@ export const standingsThrough = async ({
 	const otl = !!g.get("otl", season);
 
 	const played = results.filter((game) => game.day! <= through);
-	// (Who meets in a college postseason wasn't known yet.)
 	const later = results.filter((game) => game.day! > through && !game.playoffs);
 	const remaining = [
 		...later.map(({ teams: [home, away] }) => ({
@@ -263,11 +265,16 @@ export const standingsThrough = async ({
 
 	const divByTid = new Map(teams.map((t) => [t.tid, t.seasonAttrs.did]));
 	const confByTid = new Map(teams.map((t) => [t.tid, t.seasonAttrs.cid]));
-	const records = recordDeltas(played, {
-		otlSetting: otl,
-		divByTid,
-		confByTid,
-	});
+	const recordOptions = { otlSetting: otl, divByTid, confByTid };
+	const records = recordDeltas(played, recordOptions);
+	// (A school's postseason games are in its record, but not in its regular
+	// season's points per game.)
+	const totals = college
+		? recordDeltas(
+				played.filter((game) => !game.playoffs),
+				recordOptions,
+			)
+		: records;
 
 	// Conferences whose tournament was seeded by then: their regular season
 	// was over.
@@ -279,7 +286,13 @@ export const standingsThrough = async ({
 	);
 
 	const asOfTeams = teams.map((t): StandingsTeam => {
-		const { gp, pts, oppPts, ...record } = records.get(t.tid) ?? emptyDelta();
+		const {
+			gp: _gp,
+			pts: _pts,
+			oppPts: _oppPts,
+			...record
+		} = records.get(t.tid) ?? emptyDelta();
+		const { gp, pts, oppPts } = totals.get(t.tid) ?? emptyDelta();
 		const seasonAttrs = {
 			...t.seasonAttrs,
 			...record,

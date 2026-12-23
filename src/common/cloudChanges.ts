@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2057,
+		date: "2026-12-23",
+		text: "The Standings page has a slider for the date (Dominic's idea). Slide it back to see every team's record, the order and the rest of the table as of any night of the season, from opening night on. It works for past seasons and college too, and it stays on the same date when you switch seasons, so you can compare this January 7 with last year's.",
+	},
+	{
 		n: 2056,
 		date: "2026-12-23",
 		text: "The rest of the NBA's 3D uniforms, all the way back to 1946-47, have been cleaned up too, home and away. Team names, numbers and logos are their real shape instead of stretched and running under the arms, letters that were cut off are whole, stripes, pinstripes and belts run unbroken, half logos on the shorts are whole, and names and numbers are easier to read.",

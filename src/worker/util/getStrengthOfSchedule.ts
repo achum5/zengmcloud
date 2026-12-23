@@ -7,6 +7,7 @@ import {
 } from "./liveGameGate.ts";
 import { getLiveShown } from "./liveGameShown.ts";
 import { isCollegeGid } from "../../common/college.ts";
+import { COLLEGE_POSTSEASON_KINDS } from "../../common/collegeTypes.ts";
 import { PHASE } from "../../common/constants.ts";
 
 // How hard is the rest of the year?
@@ -42,7 +43,12 @@ export type StrengthOfSchedule = {
 	gamesRemaining: number;
 };
 
-type Matchup = { homeTid: number; awayTid: number };
+type Matchup = {
+	homeTid: number;
+	awayTid: number;
+	// A college postseason's (conference and national tournaments).
+	postseason?: boolean;
+};
 
 // This season's games still to come, as the screen has them (a finished
 // season has none, and past seasons don't keep their schedule at all). A game
@@ -57,7 +63,15 @@ export const gamesToCome = async (
 		return [];
 	}
 	const [scheduleLeft, gate] = await Promise.all([
-		college ? collegeScheduleGoingIn() : idb.cache.schedule.getAll(),
+		college
+			? collegeScheduleGoingIn().then((games) =>
+					games.map(({ homeTid, awayTid, kind }) => ({
+						homeTid,
+						awayTid,
+						postseason: COLLEGE_POSTSEASON_KINDS.has(kind),
+					})),
+				)
+			: idb.cache.schedule.getAll(),
 		getLiveGate(),
 	]);
 
@@ -70,6 +84,7 @@ export const gamesToCome = async (
 			schedule.push({
 				homeTid: game.teams[0].tid,
 				awayTid: game.teams[1].tid,
+				postseason: !!college && game.playoffs,
 			});
 		}
 	}
