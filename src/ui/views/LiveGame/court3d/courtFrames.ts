@@ -123,7 +123,7 @@ import {
 	menMadeAhead,
 } from "./gpu/men.ts";
 import { betweenFrames, timeLeft } from "./betweenFrames.ts";
-import { handsOffAhead, handsOffNext } from "./handsOff.ts";
+import { handsOffNext } from "./handsOff.ts";
 import {
 	COURT_H,
 	COURT_W,
@@ -170,8 +170,10 @@ import {
 import {
 	carryFaces,
 	fromCut,
+	inOnePicture,
 	nextStepAhead,
 	offenseAt,
+	ROOM_STEP,
 	shownAt,
 	showWhole,
 	stepOf,
@@ -219,6 +221,7 @@ import {
 	type Moment,
 	ballAlone,
 	momentAt,
+	ranQuick,
 	newCrowdLag,
 	playAhead,
 	replayAim,
@@ -1089,9 +1092,21 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// EACH MAN'S NEXT STEP WORKED OUT AHEAD (see evaluate.ts
 	// nextStepAhead): once a step, a piece a man between frames - each
 	// let go of, if the frames get there first.
-	const stepTurns = betweenFrames();
+	// (`t`: the moment last worked out, up to two frames ahead of the one
+	// shown - the next step wanted that much sooner. All of it done by the
+	// time they are there, a share of it each frame: `perFrame` of the game to
+	// a frame, as it goes now.)
+	const stepTurns = betweenFrames(undefined, undefined, inOnePicture);
+	let workedTo = 0;
+	let perFrame = 1000 / 60;
+	let shownLast = 0;
 	let stepFor: { tl: CourtTimeline; g: number } | undefined;
-	const stepSoon = (tl: CourtTimeline, t: number) => {
+	const stepSoon = (tl: CourtTimeline, shown: number, t: number) => {
+		const went = shown - shownLast;
+		shownLast = shown;
+		if (went > 0 && went < 2 * ROOM_STEP) {
+			perFrame += (went - perFrame) * 0.2;
+		}
 		const g = stepOf(t);
 		if (stepFor?.tl === tl && stepFor.g === g) {
 			return;
@@ -1099,18 +1114,17 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const wanted = { tl, g };
 		stepFor = wanted;
 		const still = () => stepFor === wanted;
-		for (const r of game.roster) {
-			const piece = shownAt(tl, r.pid, t)
-				? nextStepAhead(tl, r.pid, t)
-				: undefined;
-			if (piece) {
-				stepTurns(piece, still);
-			}
-		}
-		// (And how far each man's hands are drawn back off the men near him
-		// - see handsOff.ts.)
-		for (const piece of handsOffAhead(tl, handsOffNext(t), bodyOfPid)) {
-			stepTurns(piece, still);
+		const on = game.roster
+			.filter((r) => shownAt(tl, r.pid, t))
+			.map((r) => r.pid);
+		const within = Math.floor((g + ROOM_STEP - t) / perFrame);
+		for (const piece of [
+			// (How far each man's hands are drawn back off the men near him -
+			// see handsOff.ts - and then all the rest of him.)
+			...handsOffNext(tl, on, t, bodyOfPid),
+			...nextStepAhead(tl, on, t),
+		]) {
+			stepTurns(piece, still, within);
 		}
 	};
 	// THE NEXT OF THE KEY PLAYS WORKED OUT AHEAD (see scene.ts cutAhead):
@@ -1717,6 +1731,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		let evalMs = 0;
 		const gameAt = (t: number, wall: number, all: boolean) => {
 			const from = performance.now();
+			workedTo = t;
 			const staged = momentAt(
 				tl,
 				t,
@@ -1894,8 +1909,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		if (!staging && !replay && !pc.paused) {
 			// (Not into a frame still worked out as just cut to: see
 			// fromCut.)
-			if (s.cutLeft === 0) {
-				stepSoon(tl, s.t);
+			// (Nor run through quick, none of those steps looked at: see
+			// evaluate.ts evalQuick.)
+			if (s.cutLeft === 0 && !ranQuick(rate)) {
+				stepSoon(tl, s.t, workedTo);
 			}
 			if (p.keyPlan) {
 				cutSoon(tl, p.keyPlan, s.t, s.pace);

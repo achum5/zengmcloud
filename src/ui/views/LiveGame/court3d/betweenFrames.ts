@@ -29,6 +29,17 @@
 // all at once in its first frame, two seconds of the page's thread:
 // Alex's iPhone, 12-15.)
 //
+// And work the frames themselves will do if it is not done by then - every
+// man's next step (see courtFrames.ts stepSoon) - says in how many turns it is
+// wanted (`within`): its share of that goes each turn, time for it or not. Left
+// to whatever time was over, a phone with little of it had a third of the step
+// done by the time the frames got there, and the one frame that did did all the
+// rest: 20 to 50 ms, a few times a second, the picture stopped each time (seen
+// played in real time, 2026-12-23). As much work spread over the frames before
+// it is a ms or two in each. (No more of it than its share, however much time
+// there is: all of it in the one frame with room for it left that frame none to
+// spare, and the next late behind anything else that came up.)
+//
 // (Before this, each kind of work had a turn of its own after every frame:
 // a face drawn, a slice painted, the men's sliver - whatever each took, the
 // next frame late behind them on a phone; on a fast desktop, most of each
@@ -107,6 +118,8 @@ type Kind = {
 	cost: number;
 	fills: boolean;
 	held?: () => boolean;
+	// (What a turn's share of it is done in - see betweenFrames.)
+	round?: (all: () => void) => void;
 	// (When a piece of it last went.)
 	servedAt: number;
 };
@@ -116,6 +129,9 @@ type Piece = {
 	kind: Kind;
 	from: number;
 	wanted?: () => boolean;
+	// (The turn it has to be done by - see `turns`: none, whenever there is
+	// time.)
+	by?: number;
 };
 const KEPT = 8;
 const costOf = (took: readonly number[]) => {
@@ -125,6 +141,8 @@ const costOf = (took: readonly number[]) => {
 const queue: Piece[] = [];
 let asked = false;
 let lastTurn = -Infinity;
+// (How many turns there have been.)
+let turns = 0;
 // Till when the last turn had to work in (performance.now() terms).
 let deadline = -Infinity;
 
@@ -171,12 +189,22 @@ const fit = (these: (p: Piece) => boolean, till = deadline) => {
 		run(p);
 	}
 };
+// How many of these - in the order asked for, `by` the turn each has to be
+// done by - go this turn, for none of them to be late and no turn to have
+// more of them than the next.
+export const dueNow = (by: readonly number[], turn: number): number => {
+	let need = 0;
+	for (const [i, at] of by.entries()) {
+		need = Math.max(need, Math.ceil((i + 1) / Math.max(1, at - turn + 1)));
+	}
+	return need;
+};
 const starvedOf = (held: ReadonlySet<Kind>): Piece | undefined => {
 	const since = performance.now() - STARVED_FRAMES * gameGap;
 	const seen = new Set<Kind>(held);
 	let best: Piece | undefined;
 	for (const p of queue) {
-		if (seen.has(p.kind)) {
+		if (seen.has(p.kind) || p.by !== undefined) {
 			continue;
 		}
 		seen.add(p.kind);
@@ -201,6 +229,7 @@ const turn = (now: number) => {
 		return;
 	}
 	lastTurn = now;
+	turns += 1;
 	deadline = (gameOn ? nextFrameAt(slotAt) : now + 1000 / 60) - RESERVE_MS;
 	// (Those nobody wants any more, out of the line.)
 	for (let i = queue.length - 1; i >= 0; i--) {
@@ -232,6 +261,27 @@ const turn = (now: number) => {
 		fit((q) => held.has(q.kind) && !q.kind.fills, till);
 		fit((q) => held.has(q.kind));
 	}
+	// (Then this turn's share of what has to be done in time.)
+	const timed = queue.filter((q) => q.by !== undefined && !held.has(q.kind));
+	const share = dueNow(
+		timed.map((q) => q.by!),
+		turns,
+	);
+	const goes = timed.slice(0, share);
+	for (const kind of new Set(goes.map((p) => p.kind))) {
+		const all = () => {
+			for (const p of goes) {
+				if (p.kind === kind) {
+					run(p);
+				}
+			}
+		};
+		if (kind.round) {
+			kind.round(all);
+		} else {
+			all();
+		}
+	}
 	// (Then the rest: of the first in each line kept waiting long enough, the
 	// one whose line has been longest without a turn - now, whatever the
 	// time; then as many as fit.)
@@ -239,7 +289,7 @@ const turn = (now: number) => {
 	if (starved) {
 		run(starved);
 	}
-	fit((q) => !held.has(q.kind));
+	fit((q) => !held.has(q.kind) && q.by === undefined);
 	if (queue.length > 0) {
 		soon();
 	}
@@ -286,24 +336,29 @@ const failed = (error: unknown) => {
 // goes on as long as there is time - see timeLeft - given its turn once
 // there is this much, ms. `held`: whether something on the screen is held
 // on it now - its turn first, every turn.) A piece asked for with `wanted` is
-// let go of once that is false.
+// let go of once that is false; one asked for `within` so many turns goes in
+// one of them, whatever the time (`round`: a turn's share of those, all done
+// inside it - what they have in common worked out once).
 export const betweenFrames = (
 	fills?: number,
 	held?: () => boolean,
-): ((go: () => void, wanted?: () => boolean) => void) => {
+	round?: (all: () => void) => void,
+): ((go: () => void, wanted?: () => boolean, within?: number) => void) => {
 	const kind: Kind = {
 		took: [],
 		cost: fills ?? 1,
 		fills: fills !== undefined,
 		servedAt: -Infinity,
 		...(held ? { held } : {}),
+		...(round ? { round } : {}),
 	};
-	return (go, wanted) => {
+	return (go, wanted, within) => {
 		queue.push({
 			go,
 			kind,
 			from: performance.now(),
 			...(wanted && { wanted }),
+			...(within !== undefined && { by: turns + Math.max(1, within) }),
 		});
 		soon();
 	};

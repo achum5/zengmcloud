@@ -1164,12 +1164,15 @@ export const whileStill = <T>(f: () => T): T => {
 // a frame - 2026-12-23.) What is kept from frame to frame is still so.
 let showing = false;
 export const inOnePicture = <T>(f: () => T): T => {
-	const was = showing;
+	// (In one already: all it has found out is so in here too.)
+	if (showing) {
+		return f();
+	}
 	showing = true;
 	try {
 		return whileStill(() => inOneFrame(f));
 	} finally {
-		showing = was;
+		showing = false;
 	}
 };
 const forgetStill = (had: StillSeen): void => {
@@ -11014,6 +11017,18 @@ export const evalPlayer = (
 	}
 	return kept;
 };
+// A MAN RUN THROUGH QUICK (see scene.ts fastLegs): him as he is, but not eased
+// off the men round him - his arms drawn in, his head and his weight kept off
+// them or on them. Each of those is worked out every ROOM_STEP and eased
+// through six of them, and a frame of the game at eight times its speed is
+// past them all: every man's six steps worked out again for each picture, half
+// of all it took, for an ease nobody could see in it. (Not kept: asked for as
+// he goes at any other speed, he is all there.)
+export const evalQuick = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): PlayerState => hipsCarried(tl, pid, t, plainNow(tl, pid, t, true));
 // (In his hands, on his dribble, or his hands closing on it up off that -
 // kept off his man all through that, not over to that side of him in a frame
 // once he has it.)
@@ -11192,8 +11207,14 @@ const withWay = (
 	const ballAt = tr ? wayAt(tl, tr, t) : undefined;
 	return ballAt ? { ...st, ballAt } : st;
 };
-const plainNow = (tl: CourtTimeline, pid: number, t: number): PlayerState => {
-	let st = withWay(tl, playerAt(tl, pid, t), t);
+const plainNow = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+	// (See playerAt.)
+	bare = false,
+): PlayerState => {
+	let st = withWay(tl, playerAt(tl, pid, t, bare), t);
 	const style = ownStyleOf(tl, pid);
 	if (style) {
 		st = { ...st, style };
@@ -13946,7 +13967,7 @@ export const keptStepsOf = (
 	a: Float64Array,
 ): { a: Float64Array; at: Map<string, number> } => {
 	const at = new Map<string, number>();
-	for (let i = 0; i < a.length;) {
+	for (let i = 0; i < a.length; ) {
 		at.set(`${a[i]}|${a[i + 1]}`, i);
 		i +=
 			KEPT_SPAN + KEPT_STEP * (a[i + 2]! + a[i + 3]!) + KEPT_ROUND * a[i + 4]!;
@@ -15402,9 +15423,16 @@ const playerAt = (
 				(1 - pl.w) +
 			pl.deg
 		: 0;
+	// (His hands on the ball, or closing on it, neither arm is out saying
+	// anything: an arm up against his man as he picks up his dribble comes
+	// in to the ball with the other - not still easing down as he goes up
+	// with it.)
+	const free =
+		(now.grip !== undefined ? 1 - now.grip : now.holding ? 0 : 1) *
+		clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1));
 	// (An arm a beat behind its reason never takes the hand his dribble has
 	// just come over into.)
-	const eased = shown ? easedArm(tl, tr, t) : undefined;
+	const eased = shown && free > 0 ? easedArm(tl, tr, t) : undefined;
 	const said =
 		eased?.hand === now.dribbleHand
 			? undefined
@@ -15416,13 +15444,6 @@ const playerAt = (
 						t,
 						eased?.other ? { ...eased, other: undefined } : eased,
 					);
-	// (His hands on the ball, or closing on it, neither arm is out saying
-	// anything: an arm up against his man as he picks up his dribble comes
-	// in to the ball with the other - not still easing down as he goes up
-	// with it.)
-	const free =
-		(now.grip !== undefined ? 1 - now.grip : now.holding ? 0 : 1) *
-		clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1));
 	const arm =
 		said && free < 1
 			? said.w * free > 0.02
@@ -16369,22 +16390,33 @@ export const stepOf = (t: number): number =>
 	Math.floor(t / ROOM_STEP) * ROOM_STEP;
 export const nextStepAhead = (
 	tl: CourtTimeline,
-	pid: number,
+	pids: readonly number[],
 	t: number,
-): (() => void) | undefined => {
-	const tr = tl.tracks.get(pid);
-	if (!tr) {
-		return undefined;
-	}
-	const h = stepOf(t) + 4 * ROOM_STEP;
-	return () => {
-		inOneFrame(() => {
-			tuckStep(tl, tr, perTrack(tuckSteps, tr), h);
-			roomStep(tl, tr, perTrack(roomSteps, tr), h);
-			pressStep(tl, h);
-			keepStep(tl, tr, h);
-		});
-	};
+): (() => void)[] => {
+	const g = stepOf(t) + ROOM_STEP;
+	return [
+		// (Everybody's at once: whom each is up against, whom he has a hand on.)
+		() => {
+			inOnePicture(() => {
+				pressStep(tl, g + 3 * ROOM_STEP);
+				feelStep(tl, g + (2 + FEEL_SPAN) * ROOM_STEP);
+			});
+		},
+		...pids.flatMap((pid) => {
+			const tr = tl.tracks.get(pid);
+			return tr
+				? [
+						() => {
+							inOnePicture(() => {
+								tuckAt(tl, tr, g);
+								roomAt(tl, tr, g);
+								keepAt(tl, pid, g);
+							});
+						},
+					]
+				: [];
+		}),
+	];
 };
 
 // WATCHING THE BALL. Off it - running, down in his stance, stood waiting

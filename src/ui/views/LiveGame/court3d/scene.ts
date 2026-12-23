@@ -152,6 +152,7 @@ import {
 	ballIndexAt,
 	evalBall,
 	evalPlayer,
+	evalQuick,
 	onFeetAt,
 	handWorld,
 	fromCut,
@@ -609,6 +610,14 @@ const momentNow = (
 	look?: { rate: number; wall: number },
 ): Moment => {
 	const players: PlayerState[] = [];
+	// (Run through quick, each man but the one with the ball only as he is
+	// himself: see evaluate.ts evalQuick.)
+	const quick = look !== undefined && ranQuick(look.rate);
+	const has = quick ? tl.ball[ballIndexAt(tl, t)] : undefined;
+	const hisBall = has?.kind === "hold" ? has.pid : undefined;
+	const evalMan = quick
+		? (pid: number) => (pid === hisBall ? evalPlayer : evalQuick)(tl, pid, t)
+		: (pid: number) => evalPlayer(tl, pid, t);
 	for (const p of roster) {
 		// (The men on the bench are drawn there from elsewhere - see
 		// benchStates.)
@@ -620,7 +629,7 @@ const momentNow = (
 			tl.line && t >= tl.line.t0 ? lineManOf(tl.line, p.pid) : undefined;
 		const st =
 			(lm && lineState(tl.line!, lm, t, (at) => evalPlayer(tl, p.pid, at))) ||
-			evalPlayer(tl, p.pid, t);
+			evalMan(p.pid);
 		if (st.shown) {
 			players.push(
 				withBody(
@@ -668,8 +677,15 @@ const momentNow = (
 			st.tap = tap;
 		}
 	}
-	// (Last, with his arms where all that has them: no hand inside anybody.)
-	handsOffBodies(players, bodyFor, bonesOf, ball, { tl, t });
+	// (Last, with his arms where all that has them: no hand inside anybody. Run
+	// through quick, as they are now alone: see evalQuick.)
+	handsOffBodies(
+		players,
+		bodyFor,
+		bonesOf,
+		ball,
+		quick ? undefined : { tl, t },
+	);
 	return { t, players, ball };
 };
 // A hand of his on another man's body - a hand check, an arm bar, boxing
@@ -787,6 +803,7 @@ const atHand = (
 const BALL_HIT_Z = 0.12;
 const FF_FROM = 3;
 const FF_ALL = 6;
+export const ranQuick = (rate: number): boolean => rate >= FF_ALL;
 // One stride on the picture's clock (ms).
 const FF_STRIDE_MS = 320;
 const BALL_CYCLES = new Set<AnimName>([
@@ -2303,19 +2320,22 @@ export const benchStates = (
 		benchMoodAt(tl, t, team, 2, false),
 	);
 	// Who is sat in each chair all through a span: nothing else on.
-	const satIn = ([0, 1] as const).map((team): BenchSeat => (k, a, b) => {
-		for (const pid of chairs.men[team]) {
-			if (
-				chairs.at(pid, a) === k &&
-				chairs.at(pid, b) === k &&
-				!chairs.moved(pid, a, b) &&
-				benchFree(tl, greets, pid, team, a, b)
-			) {
-				return pid;
-			}
-		}
-		return undefined;
-	});
+	const satIn = ([0, 1] as const).map(
+		(team): BenchSeat =>
+			(k, a, b) => {
+				for (const pid of chairs.men[team]) {
+					if (
+						chairs.at(pid, a) === k &&
+						chairs.at(pid, b) === k &&
+						!chairs.moved(pid, a, b) &&
+						benchFree(tl, greets, pid, team, a, b)
+					) {
+						return pid;
+					}
+				}
+				return undefined;
+			},
+	);
 	const line = tl.line && t >= tl.line.t0 ? tl.line : undefined;
 	for (const p of f.roster) {
 		if (onFloor.has(p.pid)) {
