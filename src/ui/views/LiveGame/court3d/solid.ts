@@ -132,8 +132,10 @@ const TOGETHER_ON_PURPOSE = new Set<AnimName>([...EMBRACES, "chestBump"]);
 // knelt there (anybody else goes round him, not over him).
 const STAYS = new Set<AnimName>([
 	"fall",
+	"dunkedOn",
 	"takeCharge",
 	"chargeDown",
+	"offFeet",
 	"sitFloor",
 	"hurt",
 	"hurtKnee",

@@ -104,6 +104,7 @@ describe("the arena's banners", () => {
 		await idb.cache.teams.put(t);
 		assert.deepStrictEqual((await takeArenaLooks(0, 2030))!.named, {
 			name: "Old Barn",
+			city: "Foo",
 			sign: "https://example.com/barn.png",
 			board: {
 				bin: "https://example.com/barn.bin",
