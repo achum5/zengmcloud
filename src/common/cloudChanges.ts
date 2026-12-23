@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2032,
+		date: "2026-12-23",
+		text: "Today's Daily Schedule keeps to its own level's live games: with college on, only college games play at the top and are in the list, and on the pro side only pro games.",
+	},
+	{
 		n: 2031,
 		date: "2026-12-23",
 		text: "Headlines on the Dashboard and in the News Feed take up less room: each one is only as tall as its words, so an injury is half the height it was, and nothing is cut off with dots any more.",
