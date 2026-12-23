@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2075,
+		date: "2026-12-23",
+		text: "Sportsbook: open a live game and it plays in 3D right there, above your bet slip, while its lines move. On a phone, tap Watch live and it stays at the top as you scroll through the props.",
+	},
+	{
 		n: 2074,
 		date: "2026-12-23",
 		text: "Online leagues: a player can't end up in two moves at once any more. If two of you sign the same free agent, or trade for the same player, in the same moment, the first one gets him. The other move is undone completely, never half of it, and that GM is told who has him now.",
