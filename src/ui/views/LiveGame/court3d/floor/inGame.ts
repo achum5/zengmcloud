@@ -4420,8 +4420,12 @@ export const spliceFloor = (
 			const c = chasers.get(e.pid);
 			return c && whereAt(c, k);
 		};
+		const over = tl.fx.find(
+			(f) => f.kind === "whistle" && f.t > Math.max(R, first.t0),
+		);
 		return {
 			won: (first.t0 - R) / STEP,
+			till: over ? (over.t - R) / STEP : Infinity,
 			quick: after.turn.quick,
 			rim: { x: rimX(other(win.team)), y: COURT_H / 2 },
 			theirs,
@@ -5149,7 +5153,7 @@ export const spliceFloor = (
 						c.done = true;
 						continue;
 					}
-					if (trip && c.back && k > c.back.from) {
+					if (trip && c.back && k > c.back.from && k <= trip.till) {
 						for (let i = 0; i < all.length; i++) {
 							const o = all[i]![1];
 							const S = seen[i]!;

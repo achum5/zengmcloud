@@ -7576,18 +7576,21 @@ const postedAt = (tl: CourtTimeline, tr: Track, t: number): number => {
 };
 // Which way round he has his back to him, all the time he has the ball: by
 // the hand he first puts it on the floor with (the man's side off it) - or,
-// never on the floor, his own way of it.
+// never on the floor, his own way of it. (Since his part of the game took over
+// - see tookOver: brought up over a join, he went the one way round in the
+// game and the other in a clip of it, which has nothing from before.)
 const postSide = (tl: CourtTimeline, tr: Track, t: number): 1 | -1 => {
 	let i = ballIndexAt(tl, t);
+	const took = tookOver(tl, t);
 	const his = (s: BallSeg | undefined) =>
 		s?.kind === "hold" && s.pid === tr.pid;
-	while (i > 0 && his(tl.ball[i - 1])) {
+	while (i > 0 && tl.ball[i]!.t0 > took && his(tl.ball[i - 1])) {
 		i -= 1;
 	}
 	for (; his(tl.ball[i]); i++) {
 		const s = tl.ball[i]!;
 		if (s.kind === "hold" && s.style === "dribble") {
-			return bounceOf(tl, i, s.t0).hand === "L" ? -1 : 1;
+			return bounceOf(tl, i, Math.max(s.t0, took)).hand === "L" ? -1 : 1;
 		}
 	}
 	return tr.pid % 3 === 0 ? -1 : 1;

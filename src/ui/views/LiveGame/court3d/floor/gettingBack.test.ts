@@ -22,6 +22,7 @@ const run = (
 	}));
 	const trip: Trip = {
 		won: 0,
+		till: Infinity,
 		quick: 0.5,
 		rim,
 		theirs,
@@ -92,6 +93,15 @@ describe("3D floor: getting back from where the play left them", () => {
 		}
 	});
 
+	test("run out past the baseline, he comes back in on his own legs", () => {
+		const [out] = run([{ x: -6, y: 20 }, ...bunch.slice(1)], 3);
+		const at = out!.o.at;
+		for (let k = 1; k < at.length; k++) {
+			assert.isBelow(Math.abs(at[k]!.x - at[k - 1]!.x) / STEP_S, 27);
+		}
+		assert.isAbove(at.at(-1)!.x, 0);
+	});
+
 	test("something of his to do on the way: he is there for it", () => {
 		const at = { x: 60, y: 40 };
 		const k = Math.round(4 / STEP_S);
@@ -100,11 +110,25 @@ describe("3D floor: getting back from where the play left them", () => {
 		assert.isBelow(Math.hypot(p.x - at.x, p.y - at.y), 2);
 	});
 
+	test("the other way from his man, a long way off: off in time, not flying there", () => {
+		const at = { x: 88, y: 6 };
+		const k = Math.round(7 / STEP_S);
+		const five = run(bunch, 7, (i) => (i === 0 ? [{ k, at }] : []));
+		const way = five[0]!.o.at;
+		assert.isBelow(Math.hypot(way.at(-1)!.x - at.x, way.at(-1)!.y - at.y), 2);
+		for (let i = 1; i < way.length; i++) {
+			const a = way[i - 1]!;
+			const b = way[i]!;
+			assert.isBelow(Math.hypot(b.x - a.x, b.y - a.y) / STEP_S, 27);
+		}
+	});
+
 	test("the ball coming at the rim with nobody in its way: one of them steps up", () => {
 		const D = (k: number) => ({ x: 62 + 16 * k * STEP_S, y: 25 });
 		const far = { at: () => ({ x: 70, y: 5 }) };
 		const trip: Trip = {
 			won: 0,
+			till: Infinity,
 			rim,
 			theirs: [{ at: D }, far],
 			manAt: (pid) => (pid === 11 ? { at: D } : far),

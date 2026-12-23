@@ -66,6 +66,8 @@ export type Backer = {
 export type Trip = {
 	// The step (from the shot) the ball is theirs from.
 	won: number;
+	// Play stopped from this one on, the whistle gone: nobody gets back then.
+	till: number;
 	// How quick a trip it is, off a ball won live (see runOut.ts).
 	quick?: number;
 	// The rim they come at, and who they are.
@@ -162,9 +164,8 @@ export const backStep = (
 		const lead =
 			b.sure === due.k
 				? Infinity
-				: until <= COMMIT_MOST
-					? commitLead(m, due.at, b.me)
-					: 0;
+				: // (However far off it is: he is not to fly there late.)
+					commitLead(m, due.at, b.me, Infinity);
 		if (until <= lead) {
 			b.sure = due.k;
 			handTo = {
@@ -214,8 +215,10 @@ export const backStep = (
 		b.me,
 	);
 	const n = moveOn(m, goal, b.me, others, handTo !== undefined);
-	n.x = Math.min(COURT_W, Math.max(0, n.x));
-	n.y = Math.min(COURT_H, Math.max(0, n.y));
+	// (Never off the floor - or, his play having taken him off it, no farther:
+	// he comes back in at his own pace.)
+	n.x = Math.min(Math.max(COURT_W, p.x), Math.max(Math.min(0, p.x), n.x));
+	n.y = Math.min(Math.max(COURT_H, p.y), Math.max(Math.min(0, p.y), n.y));
 	b.m = n;
 	b.mk = k;
 	b.how.set(k, anim);
