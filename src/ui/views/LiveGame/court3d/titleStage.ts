@@ -453,7 +453,7 @@ const SHOTS: readonly Shot[] = [
 			{ x: COACH.x, y: 26, z: 8.2 },
 		],
 		wide: [18, 15.5],
-		narrow: 0.8,
+		narrow: 0.7,
 	},
 	{
 		till: TITLE_AT.starLift - 250,
@@ -475,7 +475,7 @@ const SHOTS: readonly Shot[] = [
 			{ x: M, y: 26, z: 8.7 },
 		],
 		wide: [21, 15],
-		narrow: 0.8,
+		narrow: 0.7,
 	},
 	{
 		till: Infinity,
