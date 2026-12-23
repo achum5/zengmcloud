@@ -114,7 +114,7 @@ import {
 	turnsOf,
 } from "./physics.ts";
 import { floorRollAt } from "./floorRoll.ts";
-import { pow, sameExp, sameHypot, sameLog } from "./sameMath.ts";
+import { pow, sameCos, sameExp, sameHypot, sameLog } from "./sameMath.ts";
 import {
 	LEG_SHARE,
 	type OwnGait,
@@ -2860,19 +2860,29 @@ const FALL_THROWN_MS = 380;
 const FALL_TURNS_MS = 600;
 const fallYaw = (tl: CourtTimeline, tr: Track, act: Act, t: number): number => {
 	const fell = act.fell!;
-	const ms = t - act.t0;
-	const own =
+	const ownAt = (at: number): number =>
 		fell.yaw +
-		(fell.round ?? 0) * smooth01(ms / FALL_THROWN_MS) +
-		goneNow(act, Math.min(t, act.t1)).turn;
+		(fell.round ?? 0) * smooth01((at - act.t0) / FALL_THROWN_MS) +
+		goneNow(act, Math.min(at, act.t1)).turn;
+	const ms = t - act.t0;
 	// (Never free, if it isn't his own hands that get him up.)
 	const free = Math.min(freeMs(fell), act.t1 - act.t0);
-	const w =
-		smooth01(ms / FALL_TAKES_MS) *
-		(1 - smooth01((ms - free) / (act.t1 - act.t0 + FALL_TURNS_MS - free)));
-	return w >= 1
-		? wrapAngle(own)
-		: wrapAngle(own + wrapAngle(yawAt(tl, tr, t) - own) * (1 - w));
+	const own = ownAt(t);
+	const up = ms > free;
+	const w = up
+		? 1 - smooth01((ms - free) / (act.t1 - act.t0 + FALL_TURNS_MS - free))
+		: smooth01(ms / FALL_TAKES_MS);
+	if (w >= 1) {
+		return wrapAngle(own);
+	}
+	// (From the way he faced as it took him, and to the way he goes once he is
+	// up: the one way round all through it - not the shorter as it is from
+	// one frame to the next, spun back round himself as where he is going
+	// comes round behind him.)
+	const other = yawAt(tl, tr, up ? act.t1 + FALL_TURNS_MS : act.t0);
+	const from = other - ownAt(act.t0 + (up ? free : 0));
+	const way = wrapAngle(from) + wrapAngle(other - own - from);
+	return wrapAngle(own + way * (1 - w));
 };
 // (The going he is in, or only just up from.)
 const fallOn = (tr: Track, t: number): Act | undefined => {
@@ -2980,6 +2990,11 @@ const PASSES = new Set<AnimName>([
 	"passBounceWide",
 	"passBehind",
 	"passNoLook",
+	"passWrap",
+	"passBounceWrap",
+	"passWhip",
+	"passTouch",
+	"passDump",
 ]);
 export const PASS_TURN = 250;
 const PASS_OWN_MS = 300;
@@ -3023,7 +3038,15 @@ const OPEN_BEHIND = Math.PI * 0.85;
 let turnedDecides = false;
 let turnedOff = Number.NaN;
 let turnedSide = 0;
+// (Decided more than once on the way to it - which way he faces on the run,
+// then how far round he still is as he pulls up out of it - no one side says he
+// faces the same: asked afresh each time. Kept by the last of them only, he was
+// turned one way watched straight through and another jumped in on.)
 const sideDecides = (heading: number, side: number): void => {
+	if (turnedDecides && !(turnedOff === heading && turnedSide === side)) {
+		turnedOff = Number.NaN;
+		return;
+	}
 	turnedDecides = true;
 	turnedOff = heading;
 	turnedSide = side;
@@ -4722,6 +4745,16 @@ const seamAt = (tl: CourtTimeline, at: number): boolean => {
 	}
 	return false;
 };
+// (How many beats on from `beat` he can look before the next cut's.)
+const beatsToCut = (tl: CourtTimeline, t: number, beat: number): number => {
+	let last = Infinity;
+	for (const x of tl.cuts) {
+		if (x > t) {
+			last = Math.min(last, Math.max(0, (turnBeat(x) - beat) / TURN_STEP - 2));
+		}
+	}
+	return last;
+};
 // Where the part `t` is in took over, if there is nothing before it - not
 // put on the end of the game so far, where he turns on smoothly into it
 // (see yawOnBeat).
@@ -5286,7 +5319,8 @@ const ROUND_OUT = CHEST_BELL / ROUND_EVERY - 1;
 const roundBell = (beats: number) =>
 	Float64Array.from({ length: 2 * ROUND_OUT + 1 }, (_, i) => {
 		const u = Math.min(1, Math.abs((i - ROUND_OUT) * ROUND_EVERY) / beats);
-		return ((0.5 + 0.5 * Math.cos(Math.PI * u)) * ROUND_EVERY) / beats;
+		// (Worked out before anybody stages: by name.)
+		return ((0.5 + 0.5 * sameCos(Math.PI * u)) * ROUND_EVERY) / beats;
 	});
 // (Less than this between them and the short bell, all told: radians.)
 const ROUND_LEAST = 0.004;
@@ -6226,6 +6260,11 @@ const easedAt = (
 // the ball (see lookAt).
 const LOOK_FAR = 40;
 const LOOK_IN = 500;
+// (Where it is off him is taken over the next so many beats of his turn (see
+// TURN_STEP), each as much as the others: one he turns away from, or who goes
+// by behind him, he lets go of over a moment, before it is out of his sight -
+// taken only as it stood, his head was thrown right round in three frames.)
+const LOOK_BEATS = 6;
 // (How long it is from the nearest thing he does that is more than standing
 // about, ms.)
 const offActs = (tr: Track, t: number): number => {
@@ -6255,14 +6294,16 @@ const lookRound = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
-	here: Pt,
-	yaw: number,
 ): { deg: number; w: number; nod: number } | undefined => {
 	const e = easePlanAt(tl, tr, t);
 	if (!e || t < e.since || t > e.until) {
 		return undefined;
 	}
 	const { from, to, u } = looksAt(e, tr.pid, t);
+	const kept = easedOf(tl, tr);
+	const beat = Math.max(freshAt(tl, t), Math.floor(t / TURN_STEP) * TURN_STEP);
+	const into = (t - beat) / TURN_STEP;
+	const last = beatsToCut(tl, t, beat);
 	const one = (l: Look): [number, number] => {
 		const { at, far, t0 } = l;
 		if (at === "play") {
@@ -6273,28 +6314,45 @@ const lookRound = (
 		}
 		let x = COURT_W / 2;
 		let y = COURT_H / 2;
+		let o: Track | undefined;
 		if (at === "man") {
 			// (Whoever it was as he looked: the one man all through it.)
 			if (l.who === undefined) {
 				l.who = manBy(tl, tr, t0, far, LOOK_FAR)?.pid ?? null;
 			}
-			const o = l.who === null ? undefined : tl.tracks.get(l.who);
+			o = l.who === null ? undefined : tl.tracks.get(l.who);
 			if (!o) {
 				return [0, 0];
 			}
-			whereAt(o, t);
-			x = wX;
-			y = wY;
 		} else if (at === "bench") {
 			x = benchX(tr.team === 0 ? 0 : 1);
 			y = HUDDLE_Y;
 		}
-		const deg =
-			(wrapAngle(Math.atan2(y - here.y, x - here.x) - yaw) * 180) / Math.PI;
-		const off = Math.abs(deg);
-		// (Behind him, he does not look.)
-		const w = 1 - smooth01((off - LOOK_BACK) / 25);
-		return [Math.sign(deg) * Math.min(off, LOOK_MOST), w];
+		let round = 0;
+		let seen = 0;
+		for (let i = 0; i <= LOOK_BEATS; i++) {
+			const when = beat + Math.min(last, i) * TURN_STEP;
+			if (o) {
+				whereAt(o, when);
+				x = wX;
+				y = wY;
+			}
+			whereAt(tr, when);
+			const deg =
+				(wrapAngle(
+					Math.atan2(y - wY, x - wX) - yawEasedKept(tl, tr, when, kept),
+				) *
+					180) /
+				Math.PI;
+			const off = Math.abs(deg);
+			// (Behind him, he does not look.)
+			const w =
+				(1 - smooth01((off - LOOK_BACK) / 25)) *
+				(i === 0 ? 1 - into : i === LOOK_BEATS ? into : 1);
+			round += Math.sign(deg) * Math.min(off, LOOK_MOST) * w;
+			seen += w;
+		}
+		return seen > 0 ? [round / seen, seen / LOOK_BEATS] : [0, 0];
 	};
 	const [d0, w0] = one(from);
 	const [d1, w1] = one(to);
@@ -13548,7 +13606,9 @@ export const footOn = (
 		const left = s.t1 - t;
 		const over = Math.min(ROLL_MS, (s.t1 - s.t0) * ROLL_SHARE);
 		let roll =
-			i < 0 || !Number.isFinite(s.t1) ? 0 : clamp01(1 - left / over) ** ROLL_ON;
+			i < 0 || !Number.isFinite(s.t1)
+				? 0
+				: pow(clamp01(1 - left / over), ROLL_ON);
 		let heeled = 0;
 		if (roll > 0) {
 			const n = mine[i + 1];
@@ -14521,8 +14581,10 @@ const followOf = (
 		}
 		const act = actAt(tr, s.t0 - 1);
 		const shot = !("pid" in s.to) && s.to.z >= 6;
+		// (Flicked off the end of one arm out there: straight back in with it.)
 		if (
 			!act ||
+			FLICKED.has(act.anim) ||
 			!(shot
 				? PULLUP_SHOTS.has(act.anim) || TOUCH_SHOTS.has(act.anim)
 				: PASSES.has(act.anim))
@@ -14540,6 +14602,13 @@ const followOf = (
 	}
 	return undefined;
 };
+const FLICKED = new Set<AnimName>([
+	"passBehind",
+	"passNoLook",
+	"passWrap",
+	"passBounceWrap",
+	"passDump",
+]);
 // (Flipped up there with the one hand, his other out for his balance.)
 const TOUCH_SHOTS = new Set<AnimName>([
 	"hook",
@@ -14802,7 +14871,7 @@ const playerAt = (
 	// his head free the instant it is out of his hands looked round on top
 	// of it: a jerk of 30 degrees as it went.)
 	const told = shown ? talkLook(tl, tr, t, here, yaw) : NOT_TOLD;
-	const round = shown && !plain ? lookRound(tl, tr, t, here, yaw) : undefined;
+	const round = shown && !plain ? lookRound(tl, tr, t) : undefined;
 	const follows = shown ? lookAt(tl, t, here, yaw, now, from, tr, side) : 0;
 	const look = shown
 		? (((round ? follows + (round.deg - follows) * round.w : follows) +
@@ -15993,7 +16062,10 @@ const passLook = (
 	// before it goes; a fine one sees it late - and now and then throws it
 	// without a look at all.
 	const eyes = tl.passEyes?.get(pid) ?? 0;
-	if (eyes > NO_LOOK_FROM && t < pass.t0) {
+	// (Or has his eyes on somebody else through it: see flair.ts.)
+	const me = tl.tracks.get(pid);
+	const other = me && actAt(me, pass.t0 - 1)?.eyes;
+	if (!other && eyes > NO_LOOK_FROM && t < pass.t0) {
 		const x = Math.sin(pid * 12.9898 + pass.t0 * 0.0137) * 43758.5453;
 		if (
 			x - Math.floor(x) <
@@ -16012,7 +16084,7 @@ const passLook = (
 					smooth01(since / set),
 				)
 			: 1 - smooth01((t - pass.t0) / PASS_LOOK_OFF);
-	const at = spotAt(to, Math.min(t, pass.t0));
+	const at = other ?? spotAt(to, Math.min(t, pass.t0));
 	const rel =
 		(wrapAngle(Math.atan2(at.y - here.y, at.x - here.x) - yaw) * 180) / Math.PI;
 	const a = Math.abs(rel);
@@ -16198,17 +16270,7 @@ const lookToward = (
 	const beat = Math.max(start, Math.floor(t / TURN_STEP) * TURN_STEP);
 	const u = (t - beat) / TURN_STEP;
 	// (Not into what comes after a cut: how many beats on that is.)
-	let last = Infinity;
-	if (ahead) {
-		for (const x of tl.cuts) {
-			if (x > t) {
-				last = Math.min(
-					last,
-					Math.max(0, (turnBeat(x) - beat) / TURN_STEP - 2),
-				);
-			}
-		}
-	}
+	const last = ahead ? beatsToCut(tl, t, beat) : Infinity;
 	// (Which way he is turned so many beats on from now: near enough for his
 	// eyes, straight from one beat to the next.)
 	const turned = (beats: number): number => {
@@ -17457,6 +17519,10 @@ const STRIDE_ACTS = new Set<AnimName>([
 	"passBounceWide",
 	"passBehind",
 	"passNoLook",
+	"passWrap",
+	"passBounceWrap",
+	"passWhip",
+	"passTouch",
 	"reach",
 	"reachSwipe",
 	"poke",
