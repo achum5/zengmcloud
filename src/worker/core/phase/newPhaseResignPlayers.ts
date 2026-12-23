@@ -291,7 +291,7 @@ const newPhaseResignPlayers = async (
 
 			if (reSignPlayer) {
 				const mood = await player.moodInfo(p, p.tid, {
-					contractAmount: contractDemand.amount,
+					contract: contractDemand,
 				});
 
 				if (!mood.willing) {

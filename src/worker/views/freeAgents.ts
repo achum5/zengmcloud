@@ -1,6 +1,7 @@
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import type {
 	FaDayResults,
+	FlatContractInfo,
 	MoodTrait,
 	Phase,
 	Player,
@@ -77,7 +78,7 @@ const processInputs = (params: RouteParams<"freeAgents">) => {
 export const addMood = async <T extends { pid: number }>(
 	players: T[],
 	playersRaw: Player[],
-	getContractAmount?: (p: T) => number,
+	getContract?: (p: T) => FlatContractInfo,
 ) => {
 	const playersRawByPid = groupByUnique(playersRaw, "pid");
 
@@ -93,7 +94,7 @@ export const addMood = async <T extends { pid: number }>(
 		output.push({
 			...p,
 			mood: await player.moodInfos(pRaw, {
-				contractAmount: getContractAmount?.(p),
+				contract: getContract?.(p),
 			}),
 		});
 	}

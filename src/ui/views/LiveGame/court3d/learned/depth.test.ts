@@ -2,6 +2,7 @@
 import { beforeAll, expect, test } from "vitest";
 import {
 	DEPTH_BALL,
+	DEPTH_FAST,
 	DEPTH_IN,
 	DEPTH_LOW,
 	DEPTH_NEAR,
@@ -47,6 +48,9 @@ test("against sinking, for it on a drive, and let be at the rim and by the ball"
 	expect(depthTilt(0, 28, far, 22, DEPTH_NEAR - 1)).toBe(0);
 	expect(depthTilt(0, 28, far, 22, 20)).toBeGreaterThan(0);
 	expect(depthTilt(DEPTH_IN, 18, far, 22, 20)).toBeLessThan(0);
+	// (Past the arc: at a walk he stands up to it, run up at them he does not.)
+	expect(depthTilt(DEPTH_IN, 28, far, 22, 20)).toBeGreaterThan(0);
+	expect(depthTilt(DEPTH_FAST, 28, far, 22, 20)).toBeLessThan(0);
 	// (The last man back held in.)
 	expect(depthTilt(0, 18, DEPTH_LOW - 1, 22, 20)).toBeLessThan(
 		depthTilt(0, 18, far, 22, 20),

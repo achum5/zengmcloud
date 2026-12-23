@@ -1027,33 +1027,28 @@ export const buildFront = async ({
 	};
 };
 
-// ---------------------------------------------------------------- GAME STORY
-// A game's story on its box score as a page rather than an
-// article: each side's best man, and the game's plays (each best man's own
-// best among them).
-
-export type GameStoryData = {
-	leaders: { tid: number; line: HubLine }[];
-	plays: HubPlay[];
-};
+// ----------------------------------------------------------------- TOP PLAYS
+// A finished game's best plays (each side's best man's own best among them).
 
 // (Besides the best men's own.)
 const NUM_GAME_PLAYS = 4;
 
-export const gameStoryOf = async (
-	gid: number,
-): Promise<GameStoryData | undefined> => {
+export const topPlaysOf = async (gid: number): Promise<HubPlay[]> => {
+	const row = await idb.cache.recapReels.get(gid);
+	const plays = row?.reel.plays ?? [];
+	if (plays.length === 0) {
+		return [];
+	}
 	const game = (await idb.merged.games.getAll({ gids: [gid] }))[0];
 	if (!game || game.teams.length !== 2) {
-		return undefined;
+		return [];
 	}
+	const events = row!.reel.events;
 	const asRecap = (p: any): RecapPlayer =>
 		({ ...p, reb: (p.orb ?? 0) + (p.drb ?? 0) }) as RecapPlayer;
-	const row = await idb.cache.recapReels.get(gid);
-	const events = row?.reel.events ?? [];
-	const plays = row?.reel.plays ?? [];
 	const picked: typeof plays = [];
-	const leaders: GameStoryData["leaders"] = [];
+	const winnerTid = game.won?.tid ?? game.teams[0].tid;
+	let winnerPid: number | undefined;
 	for (const t of game.teams as any[]) {
 		const best = (t.players as any[])
 			.filter((p) => p.min > 0)
@@ -1070,20 +1065,18 @@ export const gameStoryOf = async (
 		if (pick) {
 			picked.push(pick);
 		}
-		leaders.push({ tid: t.tid, line: lineOf(best, t.tid) });
+		if (t.tid === winnerTid) {
+			winnerPid = best.pid;
+		}
 	}
-	const winner = leaders.find(
-		(l) => l.tid === (game.won?.tid ?? game.teams[0].tid),
-	);
-	const top = [
+	return [
 		...picked,
 		...pickRecapPlays(
 			plays.filter((p) => !picked.includes(p)),
 			NUM_GAME_PLAYS,
-			winner?.line.pid,
+			winnerPid,
 		),
 	]
 		.sort((a, b) => a.i - b.i)
 		.map((p) => hubPlayOf(game as any, events, p));
-	return { leaders, plays: top };
 };

@@ -11,11 +11,10 @@
 // went their own ways - two shots in three a foot and more apart, some of
 // them different shots altogether.
 //
-// So while a game is staged, those are worked out here instead: V8's own
-// sums as node has them (fdlibm's, and its hypot) - so the tests' games,
-// staged on node, are staged as they always were - in nothing but adding,
-// multiplying, dividing, square roots and the bits of a number, which
-// every browser does to the bit: the same everywhere.
+// So while a game is staged, those are worked out here instead - V8's own sums
+// as node has them (fdlibm's), and a plain hypot - in nothing but adding,
+// multiplying, dividing, square roots and the bits of a number, which every
+// browser does to the bit: the same everywhere.
 // Only while staging (see sameEverywhere): drawing the picture, the
 // browser's own are quicker, and a bit either way makes no odds to it.
 
@@ -1095,101 +1094,27 @@ export const samePow = (x: number, y: number): number => {
 	return s * withHigh(z, j);
 };
 
-// ---- hypot: V8's ---------------------------------------------------------------
+// ---- hypot -------------------------------------------------------------------
 
-// V8's: each over the largest, their squares summed (Kahan's way), the
-// root of that times the largest.
-const hypotOf = (xs: number[]): number => {
-	let max = 0;
-	let nan = false;
-	for (const x of xs) {
-		const a = Math.abs(x);
-		if (Number.isNaN(a)) {
-			nan = true;
-		} else if (a > max) {
-			max = a;
-		}
-	}
-	if (max === Infinity) {
-		return Infinity;
-	}
-	if (nan) {
-		return Number.NaN;
-	}
-	if (max === 0) {
-		return 0;
-	}
-	let sum = 0;
-	let comp = 0;
-	for (const x of xs) {
-		const n = Math.abs(x) / max;
-		const summand = n * n - comp;
-		const pre = sum + summand;
-		comp = pre - sum - summand;
-		sum = pre;
-	}
-	return Math.sqrt(sum) * max;
-};
-// Two of them, and three: the same sums, to the bit, written out - asked
-// tens of millions of times a game, with no list made for each. (Two: the
-// largest over itself is exactly 1, and Kahan's carry after the first
-// square exactly 0 - so it comes to the root of 1 and the other's square,
-// times the largest: one division, not two.)
-const hypot2 = (x: number, y: number): number => {
-	const ax = Math.abs(x);
-	const ay = Math.abs(y);
-	if (Number.isNaN(ax) || Number.isNaN(ay)) {
-		return ax === Infinity || ay === Infinity ? Infinity : Number.NaN;
-	}
-	const max = ax > ay ? ax : ay;
-	if (max === Infinity) {
-		return Infinity;
-	}
-	if (max === 0) {
-		return 0;
-	}
-	const n = (ax > ay ? ay : ax) / max;
-	return Math.sqrt(1 + n * n) * max;
-};
-const hypot3 = (x: number, y: number, z: number): number => {
-	const ax = Math.abs(x);
-	const ay = Math.abs(y);
-	const az = Math.abs(z);
-	if (Number.isNaN(ax) || Number.isNaN(ay) || Number.isNaN(az)) {
-		return ax === Infinity || ay === Infinity || az === Infinity
-			? Infinity
-			: Number.NaN;
-	}
-	let max = ax > ay ? ax : ay;
-	if (az > max) {
-		max = az;
-	}
-	if (max === Infinity) {
-		return Infinity;
-	}
-	if (max === 0) {
-		return 0;
-	}
-	const n0 = ax / max;
-	const s0 = n0 * n0;
-	const c0 = s0 - 0 - s0;
-	const n1 = ay / max;
-	const summand1 = n1 * n1 - c0;
-	const s1 = s0 + summand1;
-	const c1 = s1 - s0 - summand1;
-	const n2 = az / max;
-	const summand2 = n2 * n2 - c1;
-	return Math.sqrt(s1 + summand2) * max;
-};
+// The root of their squares summed, and nothing more. (V8's own goes a longer
+// way round, each over the largest first, for numbers too big or too small to
+// square: at any size there is on a court the same to the last bit or two.
+// Asked tens of millions of times a game, that way round was some 3% of all it
+// takes to build one.)
 export function sameHypot(x?: number, y?: number, z?: number): number {
 	switch (arguments.length) {
 		case 2:
-			return hypot2(x!, y!);
+			return Math.sqrt(x! * x! + y! * y!);
 		case 3:
-			return hypot3(x!, y!, z!);
-		default:
+			return Math.sqrt(x! * x! + y! * y! + z! * z!);
+		default: {
+			let sum = 0;
 			// eslint-disable-next-line prefer-rest-params
-			return hypotOf(Array.prototype.slice.call(arguments) as number[]);
+			for (const v of Array.prototype.slice.call(arguments) as number[]) {
+				sum += v * v;
+			}
+			return Math.sqrt(sum);
+		}
 	}
 }
 
