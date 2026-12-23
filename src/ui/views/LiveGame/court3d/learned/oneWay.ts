@@ -97,27 +97,51 @@ export const leftOf = (
 };
 
 // ON HIS WAY. A mate in no screen, cut or drive had his key as a hint among
-// all the mover sees, and nothing held him to it: as the ball was caught he
-// was a median 3.0 ft off it, 1 in 10 of them 8.5 or more, and 3.6% of his
-// time he was at a run with it 4 ft or more behind him (NBA mates 1.8, with
-// where they were at the next catch). Now he goes there by the smoothest way
-// from how he is going (engine kpN), as hard as KEY_W, to within KEY_NEAR ft
-// of his key at the end of it: held to the very spot, 43 in 100 were still at
-// a run as the ball was caught, lunging at it (NBA 29). Two things he is told
-// go with that:
+// all the mover sees, and nothing held him to it. Now he goes there by the
+// smoothest way from how he is going (engine kpN), which is how NBA men go to
+// where they are at the next catch: of what is left to make up, they had made
+// up in the next 0.4 s just the share smoothOn says, at every pace, from 0.5 s
+// before it to 5 (0.58 of it to its 0.60 with 0.6 s left, 0.18 to 0.17 with
+// 1.2; 720,000 man-moments of 39 SportVU games). Three things go with that:
 //
-// - His key is on from the way he is going (FORM_WAY): the formation net laid
-//   a man jogging 3 ft/s or more 2-4 ft too far back along it.
+// - He is held to it as closely as NBA men were on it (keyHold), and never told
+//   to make up more than NBA men had left by then (keyMost). Told where to be
+//   only to within 3 ft, he was in no hurry till the last second and then had
+//   to lunge at it: men off the ball set off at a run 9.4 times in a minute of
+//   the ball in the air, NBA men 7.5.
+// - His key is as far from where he is going now as NBA men's (FORM_MISS): the
+//   formation net laid a man standing still a median 2.2 ft off with 1 s to go
+//   and 3.1 with 1.6 (NBA 1.0 and 1.8), so men with nowhere to go kept being
+//   sent somewhere. And it is on from the way he is going (FORM_WAY): the net
+//   laid a man jogging 3 ft/s or more 2-4 ft too far back along it.
 // - Setting off in behind the help (behindHelp.ts) he gets a key from there
 //   (engine keyIn): laid at the catch, it was mostly back where he came from.
 //
-// The same stretches of 4 games staged again, three times, 340 min: at a run
-// with his key behind him 3.6 -> 2.7% of the time, 1 in 10 of them 8.5 -> 6.4
-// ft or more off it. Before goOn.ts (no man turns harder than NBA men) it also
-// took mates in no action straight back 18.3 -> 13.7 times in 100 minutes of a
-// man; with it they are at the NBA rate either way.
-export const KEY_W = 8;
-export const KEY_NEAR = 3;
+// The same stretches of 4 games staged again, three times, 327 min: from under
+// 5 ft/s to 10 within 1.2 s 28.6 -> 23.5 times in 10 minutes of a man off the
+// ball (NBA 23.8), over less than 10 ft 2.3 -> 1.8 (1.4); past a line 0.67 ->
+// 0.27% of his time (0.27).
+export const KEY_W = 1;
+// How hard he is held to it with T s left: by how far off it NBA men were 0.4 s
+// on (0.1 ft at 0.6 s, 0.25 at 1.2, 0.36 from 2 on), to what a move can do.
+const KEY_OFF: [number, number][] = [
+	[1, 0.177],
+	[1.4, 0.25],
+	[2, 0.3],
+	[Infinity, 0.36],
+];
+export const keyHold = (T: number): number => {
+	const off = KEY_OFF.find(([to]) => T < to)![1];
+	return 1 / (off * off);
+};
+// The most he makes up with T s left, ft: a little over half of NBA men had
+// less to.
+export const keyMost = (T: number): number => 2.6 * T * Math.sqrt(T);
+// (Not nearer a line than this, ft: NBA men off the ball were 1.4% of their
+// time. Laid nearer it than that, he is as far the other side of it.)
+export const LINE_IN = 1;
+export const inLine = (d: number): number =>
+	d < LINE_IN ? Math.min(2 * LINE_IN - d, 2 * LINE_IN) : d;
 // (Going this fast or more, ft/s, he is on his way somewhere.)
 export const RUN_FROM = 3;
 
@@ -167,5 +191,79 @@ export const formWay = (
 		const x = Math.min(row.length - 1, Math.max(0, ahead / WAY_D + WAY_BACK));
 		const b = Math.min(row.length - 2, Math.floor(x));
 		return row[b]! + (row[b + 1]! - row[b]!) * (x - b);
+	};
+};
+
+// FORM_MISS[t][v][d]: what laying him d ft (MISS_AT) from where he would be
+// going on as he is (for MISS_ON s at most) is worth, logits: t by how long till
+// then, s (the edges between), v by his pace, ft/s. Fitted a round at a time to
+// the catches of 23 SportVU games.
+const MISS_TIME = [0.7, 1.2, 2, 3.5];
+const MISS_PACE = [1.5, 3, 6, 9];
+const MISS_AT = [0, 1, 2, 3, 4.5, 6, 8, 11, 15, 20, 27];
+const MISS_ON = 1.2;
+// prettier-ignore
+export const FORM_MISS: number[][][] = [
+	[
+		[4, 4, 2.29, 0.01, -2.76, -3.27, -3.27, -3.27, -3.27, -3.27, -3.27],
+		[4, 4, 2.23, 0.95, -1.2, -1.2, -2.21, -3.42, -3.42, -3.42, -3.42],
+		[4, 4, 3.51, 2, -0.85, -4, -4, -4, -4, -4, -4],
+		[4, 4, 4, 2.12, -0.24, -1.96, -3.45, -3.45, -3.45, -3.76, -4],
+		[4, 4, 2.91, 1.52, -0.97, -3, -3, -3, -3, -3, -3],
+	],
+	[
+		[4, 3.93, 2.27, 1.41, 0.66, 0.16, -1.31, -3.85, -4, -4, -4],
+		[4, 4, 3.66, 2.35, 2.03, 1.66, -0.49, -2.6, -4, -4, -4],
+		[4, 3.94, 3.09, 2.51, 1.77, 0.95, 0.22, -1.47, -4, -4, -4],
+		[3.66, 3.59, 3.34, 2.71, 2.07, 1.42, 0.17, -2.26, -4, -4, -4],
+		[3.2, 3.95, 3.51, 2.99, 2.03, 0.91, 0.15, -1.53, -4, -4, -4],
+	],
+	[
+		[3.28, 3.28, 2.3, 1.68, 1.38, 1.37, 0.36, -0.31, -3.43, -4, -4],
+		[2.07, 2.07, 2.03, 1.4, 1.01, 0.88, 0.4, 0.11, -2.11, -3.45, -4],
+		[2.29, 2.29, 1.79, 1.45, 1.13, 0.96, 0.52, 0.19, -0.55, -4, -4],
+		[1.35, 1.35, 1.38, 1.62, 1.37, 0.88, 0.47, -0.16, -0.69, -2.77, -4],
+		[1.46, 1.46, 1.34, 1.25, 0.67, 0.79, 0.66, 0.04, -0.67, -2.13, -4],
+	],
+	[
+		[1.48, 1.48, 0.7, 0.37, -0.02, -0.17, -0.36, -0.31, -1.31, -1.94, -2.2],
+		[1.03, 1.03, 1, 0.52, 0.32, -0.02, -0.05, -0.54, -1.43, -1.19, -1.02],
+		[0.81, 0.81, 0.84, 0.68, 0.45, 0.14, -0.03, -0.52, -0.64, -1.06, -1.67],
+		[1.04, 1.04, 0.86, 0.65, 0.57, 0.31, -0.1, -0.19, -0.37, -0.64, -1.37],
+		[0.32, 0.32, 0.32, 0.34, 0.15, -0.05, -0.17, -0.2, -0.21, -0.27, -1.04],
+	],
+	[
+		[0.73, 0.73, 0.29, -0.35, -0.18, 0.01, -0.45, -0.33, -0.38, -0.9, -1.4],
+		[1.05, 1.05, 0.83, 0.56, 0.39, 0.19, 0.22, -0.22, -0.58, -0.48, -1],
+		[0.7, 0.7, 0.13, 0.35, 0.11, -0.4, -0.22, -0.28, -0.54, -0.73, -0.94],
+		[1.13, 1.13, 0.74, 0.7, 0.19, -0.16, -0.41, -0.58, -1.04, -1.15, -1.23],
+		[1.08, 1.08, 0.78, 0.62, 0.44, 0.13, 0.23, 0.11, -0.03, -0.23, -0.59],
+	],
+];
+// (For a man at x, y going vx, vy, by that long from now: of a place.)
+export const formMiss = (
+	table: number[][][],
+	left: number,
+	x: number,
+	y: number,
+	vx: number,
+	vy: number,
+): ((px: number, py: number) => number) => {
+	const pace = Math.sqrt(vx * vx + vy * vy);
+	const row =
+		table[MISS_TIME.filter((edge) => left >= edge).length]![
+			MISS_PACE.filter((edge) => pace >= edge).length
+		]!;
+	const on = Math.min(left, MISS_ON);
+	const gx = x + vx * on;
+	const gy = y + vy * on;
+	return (px, py) => {
+		const d = Math.sqrt((px - gx) * (px - gx) + (py - gy) * (py - gy));
+		let b = 0;
+		while (b < MISS_AT.length - 2 && d > MISS_AT[b + 1]!) {
+			b++;
+		}
+		const w = Math.min(1, (d - MISS_AT[b]!) / (MISS_AT[b + 1]! - MISS_AT[b]!));
+		return row[b]! + (row[b + 1]! - row[b]!) * w;
 	};
 };

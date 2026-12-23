@@ -286,6 +286,13 @@ as well (`FORM_ROOM`), and as mates no longer drift into his man, the ball
 screens are called for (`ACT_ODDS` in `engine.ts`). Fitted on 98 SportVU
 games, 19 held out. `settings.mateW` 0 turns the rule off.
 
+**The ball in the air** (`airReal` in `engine.ts`). How near a pass comes to a
+man, for the lane it is thrown down and for the men who keep out of its way,
+is worked out for when it is really in the air (`passAir.ts`: 20 ft in 0.44
+s, let go that long before it is caught), not from the tenth the engine has
+it leave him. Which hand it leaves, and whether it goes up over them after
+all, is picked once all ten are placed: `../passHands.ts`.
+
 **Who a man is, and who screens.** The nets were fitted with the NBA's listed
 positions, so each man's is read as the NBA's for a man as tall among his five
 (`asListed` in `inGame.ts`): by the game's own positions 59 in 100 fives had a

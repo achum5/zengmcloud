@@ -8,10 +8,16 @@ import {
 import fx from "./engine.fixture.json" with { type: "json" };
 import { type Nets, parseNets } from "./nets.ts";
 import {
+	FORM_MISS,
 	FORM_WAY,
+	formMiss,
 	formWay,
 	goingOn,
 	holdFor,
+	inLine,
+	keyHold,
+	keyMost,
+	LINE_IN,
 	leftOf,
 	smoothOn,
 } from "./oneWay.ts";
@@ -103,3 +109,56 @@ test("a man on the move has his key laid on from the way he is going", () => {
 		}
 	}
 });
+
+test("a man is laid near where he is going, the nearer the sooner it is", () => {
+	for (const left of [0.5, 1, 1.6]) {
+		for (const pace of [0, 2, 4, 7, 12]) {
+			const worth = formMiss(FORM_MISS, left, 20, 25, pace, 0);
+			const on = 20 + pace * Math.min(left, 1.2);
+			for (const far of [6, 12, 25]) {
+				expect(worth(on, 25 + far)).toBeLessThan(worth(on, 25));
+			}
+			// (As much either side of it.)
+			expect(worth(on, 31)).toBeCloseTo(worth(on, 19));
+		}
+	}
+	// (A man standing still 8 ft off: hardly in half a second, well in five.)
+	const off = (left: number) => {
+		const worth = formMiss(FORM_MISS, left, 20, 25, 0, 0);
+		return worth(20, 25) - worth(20, 33);
+	};
+	expect(off(0.5)).toBeGreaterThan(off(1.6));
+	expect(off(1.6)).toBeGreaterThan(off(5));
+});
+
+test("the sooner he is due the closer he is held to his way, with less to make up", () => {
+	expect(keyHold(0.5)).toBeGreaterThan(keyHold(1.2));
+	expect(keyHold(1.2)).toBeGreaterThan(keyHold(3));
+	expect(keyMost(0.5)).toBeLessThan(1);
+	expect(keyMost(1)).toBeLessThan(keyMost(2));
+});
+
+test("mates off the ball keep inside the lines", () => {
+	expect(inLine(0)).toBe(2 * LINE_IN);
+	expect(inLine(-3)).toBe(2 * LINE_IN);
+	expect(inLine(9)).toBe(9);
+	let all = 0;
+	let over = 0;
+	for (const [q, c] of cases.entries()) {
+		for (let seed = 1; seed <= 20; seed++) {
+			const { frames } = playLearned(N, c.start, c.result, q * 37 + seed);
+			for (const { holder, xy } of frames) {
+				for (const [m, man] of c.start.men.entries()) {
+					if (man.off && m !== holder) {
+						const x = xy[2 * m]!;
+						const y = xy[2 * m + 1]!;
+						all++;
+						over += x < 0 || y < 0 || y > 50 ? 1 : 0;
+					}
+				}
+			}
+		}
+	}
+	// (NBA men 0.3% of the time.)
+	expect(over / all).toBeLessThan(0.01);
+}, 600_000);

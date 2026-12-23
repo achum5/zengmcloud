@@ -23,6 +23,8 @@ import { PicLogo, Picture, teamVars } from "./LeagueHub/FrontPage.tsx";
 export type StorySlide = {
 	key: string;
 	body: ReactNode;
+	// Its own buttons, by the cross.
+	actions?: ReactNode;
 };
 
 // His whole face (never cut) on his team's color, its logo faint behind, as
@@ -81,11 +83,8 @@ export const StoryPlayer = ({
 	startAt,
 	className,
 	dark = false,
-	actions,
 	onClose,
 }: {
-	// Its own buttons, by the cross.
-	actions?: ReactNode;
 	// Its own look over the shell's (the Nightly Recap's team colors).
 	className?: string;
 	// On the dark theme, whatever the page's.
@@ -192,7 +191,7 @@ export const StoryPlayer = ({
 				</div>
 				<div className="sr-head">
 					<div className="sr-head-title">{title}</div>
-					{actions}
+					{slide?.actions}
 					<button
 						type="button"
 						className="btn-close"

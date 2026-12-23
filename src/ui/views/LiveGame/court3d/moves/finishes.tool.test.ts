@@ -1,20 +1,25 @@
 // A TOOL, not part of the game: the court's finishes at the rim from game
-// film (public/img/moves/finishes.bin - see the game's moves/finish.ts),
-// packed from the film-to-motion pilot's moves: each a man's 19 joints a
-// frame, lifted off broadcast film, with the moments it turns on (off the
-// floor, the ball let go, down again). Only joint numbers go in the file -
-// never film. Skipped unless asked for:
+// film (public/img/moves/finishes.bin - see the game's moves/finish.ts), put
+// into the game's language ahead (finishBake.ts). The filmed men themselves
+// - 19 joints a frame, lifted off broadcast film, with the moments each
+// turns on - are kept in tools/court3d-finishes/film.bin (joint numbers
+// only, never film), so they can be put in again whenever our man's bones or
+// how he is fitted change. Skipped unless asked for:
 //
-//   FILM_MOVES=/dir/of/moves npx vitest run --project basketball \
+//   BAKE_FINISHES=1 npx vitest run --project basketball \
 //     src/ui/views/LiveGame/court3d/moves/finishes.tool.test.ts
 //
-// (The dir: one <name>.json a move - frames[i].j the joints, y up, metres;
-// info.events its takeoff/release/land frames - a dunk's too the frame his
-// hands came off the rim - the hand it is laid in with and how many real
-// frames a second it runs at, replays being slow; and an index.json saying
-// which are whole finishes, gather to landing, which of them dunks, and
-// which shots' cameras could not be followed round - see `turn`.)
+// and with FILM_MOVES=/dir/of/moves, those there put in with the ones kept
+// (one of the same name in place of it). (The dir: one <name>.json a move -
+// frames[i].j the joints, y up, metres; info.events its takeoff/release/land
+// frames - a dunk's too the frame his hands came off the rim - the hand it
+// is laid in with and how many real frames a second it runs at, replays
+// being slow; and an index.json saying which to use, what kind each is -
+// "finish", "dunk" - and whose shot's camera could not be
+// followed round, `turn: false`. DROP_FINISHES=a,b leaves those out.)
 import { expect, test } from "vitest";
+import { packFinishes, unpackFinishes } from "./finish.ts";
+import { FIT_OFF, finishOf } from "./finishBake.ts";
 import {
 	measured,
 	mirrorOf,
@@ -23,19 +28,23 @@ import {
 	pack,
 	unpack,
 } from "./library.ts";
-import { finishesNow, setFinishes } from "./finish.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
-const dir = (
-	globalThis as { process?: { env: Record<string, string | undefined> } }
-).process?.env.FILM_MOVES;
+const env =
+	(
+		globalThis as {
+			process?: { env: Record<string, string | undefined> };
+		}
+	).process?.env ?? {};
+const FILM = "tools/court3d-finishes/film.bin";
+const SERVED = "public/img/moves/finishes.bin";
 
 // Kept of each, either side of its time in the air (seconds, real time):
 // the gather into it, and the landing out of it.
 const BEFORE = 0.45;
 const AFTER = 0.3;
 // (The way he went in to it: over this long before he left the floor -
-// seconds, real time; as finish.ts reads it.)
+// seconds, real time; as finishBake.ts reads it.)
 const TURN_WAY_S = 0.25;
 
 type P3 = [number, number, number];
@@ -47,20 +56,18 @@ type Events = {
 	hand: "l" | "r";
 	fps_est: number;
 };
+type Read = (path: string, as?: string) => string;
 
-test.skipIf(!dir)("pack the finishes", { timeout: 120_000 }, async () => {
-	const { readFileSync, writeFileSync } = await importNode("node:fs");
-	const { gzipSync } = await importNode("node:zlib");
-	const index = JSON.parse(readFileSync(`${dir}/index.json`, "utf8")) as Record<
+const movesIn = (dir: string, read: Read): Move[] => {
+	const index = JSON.parse(read(`${dir}/index.json`, "utf8")) as Record<
 		string,
 		{ use: string; kind?: string; turn?: false }
 	>;
-	const moves: Move[] = [];
-	for (const [name, { use, kind, turn }] of Object.entries(index)) {
+	return Object.entries(index).flatMap(([name, { use, kind, turn }]) => {
 		if (use !== "whole") {
-			continue;
+			return [];
 		}
-		const data = JSON.parse(readFileSync(`${dir}/${name}.json`, "utf8")) as {
+		const data = JSON.parse(read(`${dir}/${name}.json`, "utf8")) as {
 			frames: { j: Record<string, P3> }[];
 			info: { events: Events };
 		};
@@ -103,29 +110,47 @@ test.skipIf(!dir)("pack the finishes", { timeout: 120_000 }, async () => {
 		}
 		// (Every one laid in with his right: one with his left the other way
 		// round - the game turns any of them round for a left hand.)
-		moves.push(ev.hand === "l" ? mirrorOf(m) : m);
-	}
-	// (Only the ones the game will play: fitted as it fits them, those it
-	// can't follow closely left out - see finish.ts's FIT_OFF.)
-	setFinishes(moves);
-	const kept = new Set(finishesNow().map((f) => f.move.name));
-	setFinishes(undefined);
-	const played = moves.filter((m) => kept.has(m.name));
-	expect(played.length).toBeGreaterThan(0);
-	const raw = pack(played);
-	// (Read back as the game will, just so.)
-	const back = unpack(raw.buffer as ArrayBuffer);
-	expect(back.length).toBe(played.length);
-	for (let m = 0; m < played.length; m++) {
-		expect(back[m]!.marks).toEqual(played[m]!.marks);
-		const a = played[m]!.joints;
-		const b = back[m]!.joints;
-		for (let d = 0; d < a.length; d += 37) {
-			expect(Math.abs(a[d]! - b[d]!)).toBeLessThan(1e-3);
-		}
-	}
-	writeFileSync(
-		new URL("../../../../../../public/img/moves/finishes.bin", import.meta.url),
-		gzipSync(raw, { level: 9 }),
-	);
-});
+		return [ev.hand === "l" ? mirrorOf(m) : m];
+	});
+};
+
+test.skipIf(!env.BAKE_FINISHES)(
+	"put the filmed finishes into the game's language",
+	{ timeout: 300_000 },
+	async () => {
+		const { readFileSync, writeFileSync } = await importNode("node:fs");
+		const { gunzipSync, gzipSync } = await importNode("node:zlib");
+		const bytes: Uint8Array = gunzipSync(readFileSync(FILM));
+		const kept = unpack(new Uint8Array(bytes).buffer);
+		const more = env.FILM_MOVES ? movesIn(env.FILM_MOVES, readFileSync) : [];
+		const out = new Set([
+			...more.map((m) => m.name),
+			...(env.DROP_FINISHES ?? "").split(","),
+		]);
+		// (As they are kept: put in from the same numbers ever after.)
+		const moves = unpack(
+			pack([...kept.filter((m) => !out.has(m.name)), ...more]).slice().buffer,
+		);
+		// (Only those the game's man can follow closely.)
+		const good = moves
+			.map((m) => ({ m, ...finishOf(m) }))
+			.filter(({ m, fit }) => {
+				console.log(m.name, m.kind, "off by", fit.toFixed(3));
+				return fit <= FIT_OFF;
+			});
+		expect(good.length).toBeGreaterThan(0);
+		const fins = good.map(({ fin }) => fin);
+		const raw = packFinishes(fins);
+		// (Read back as the game will, just so.)
+		const back = unpackFinishes(raw);
+		back.forEach((f, i) => {
+			const { rows, ...what } = fins[i]!;
+			expect({ ...f, rows: undefined }).toEqual({ ...what, rows: undefined });
+			for (let d = 0; d < rows.length; d++) {
+				expect(Math.abs(f.rows[d]! - rows[d]!)).toBeLessThan(0.051);
+			}
+		});
+		writeFileSync(FILM, gzipSync(pack(good.map(({ m }) => m)), { level: 9 }));
+		writeFileSync(SERVED, gzipSync(raw, { level: 9 }));
+	},
+);

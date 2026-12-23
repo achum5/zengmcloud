@@ -21,11 +21,11 @@ import { GRAVITY } from "../evaluate.ts";
 const LEN = [14, 22, 28, 40] as const;
 const NEAR = [1, 2, 3, 4, 6] as const;
 const OVER = [
-	[0.42, 0.27, 0.22, 0.14, 0.07, 0.03],
-	[0.49, 0.49, 0.34, 0.26, 0.1, 0.05],
-	[0.67, 0.61, 0.48, 0.33, 0.14, 0.11],
-	[0.8, 0.8, 0.63, 0.53, 0.25, 0.23],
-	[0.96, 0.92, 0.9, 0.78, 0.52, 0.42],
+	[0.44, 0.32, 0.3, 0.16, 0.1, 0.04],
+	[0.59, 0.51, 0.35, 0.25, 0.09, 0.06],
+	[0.84, 0.69, 0.58, 0.39, 0.15, 0.13],
+	[0.85, 0.83, 0.72, 0.63, 0.22, 0.24],
+	[1, 1, 0.93, 0.82, 0.73, 0.6],
 ] as const;
 // Of those not thrown over the top, the share bounced to him (the ball down
 // under 1.5 ft on its way; rows 8-14 ft, 14-22, longer; columns as OVER's):
@@ -57,7 +57,7 @@ export const SIDE_OUT = 1.85;
 export const AROUND_ROOM = 4;
 // (And with no way round that keeps it this far off everybody's middle, up
 // over him it goes: 0.4% of NBA passes went nearer a man at body height.)
-const AROUND_LEAST = 2;
+export const AROUND_LEAST = 2;
 // (Let go this far out in front of him, taken this far out in front of the
 // other man, ft: off the straight way by all of it at the one, none of it
 // at the other.)
