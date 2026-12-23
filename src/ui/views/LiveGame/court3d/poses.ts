@@ -41,6 +41,7 @@ import {
 	LIES_LOW,
 	STROKE,
 } from "./bounce.ts";
+import { armMoved } from "./contact.ts";
 import { HUNG_APART, HUNG_FLARE, hungWrist } from "./hungHold.ts";
 import { pow, sameEverywhere, sameLog, samePow } from "./sameMath.ts";
 import {
@@ -4707,6 +4708,43 @@ const blockRise = (both: boolean): [number, Pose][] => [
 		}),
 	],
 ];
+
+// (Both arms: out to his sides, palms out; clapping, so far apart, so far
+// down in it; lifting the house.)
+const spread = (sh: number, el: number, ab: number, lean: number) =>
+	pose({
+		shN: sh,
+		elN: el,
+		abN: ab,
+		wrN: 38,
+		shF: sh,
+		elF: el,
+		abF: ab,
+		wrF: 38,
+		lean,
+	});
+const clapped = (apart: number, down: number) =>
+	pose({
+		clasp: 1,
+		claspOut: 1.05,
+		claspUp: -0.35 - 2 * down,
+		claspApart: apart,
+		lean: 8 + 40 * down,
+		nod: 4,
+	});
+const lifted = (sh: number, el: number, ab: number) =>
+	pose({
+		shN: sh,
+		elN: el,
+		abN: ab,
+		wrN: 48,
+		shF: sh,
+		elF: el,
+		abF: ab,
+		wrF: 48,
+		lean: 2 - sh / 25,
+		nod: -4,
+	});
 
 export const ANIMS = {
 	// Never still: he settles down into his knees and back up, his
@@ -12188,6 +12226,118 @@ export const ANIMS = {
 			[1, P.hold],
 		],
 	},
+	// WITH HIS ARMS, ON THE MOVE (see outburst.ts, evaluate.ts actedOver: only
+	// how each has his arms, his trunk and his head is shown).
+	// Both arms out wide and low, palms at the official: what?
+	armsSpread: {
+		kind: "act",
+		n: 6,
+		keys: [
+			[0, P.ready],
+			[0.2, spread(30, 34, 52, -3)],
+			[0.36, spread(38, 22, 64, -5)],
+			[0.7, spread(34, 28, 60, -4)],
+			[1, P.ready],
+		],
+	},
+	// Go on: a hand thrown down at him, and away from it.
+	dismiss: {
+		kind: "act",
+		n: 7,
+		keys: [
+			[0, P.ready],
+			[0.26, pose({ shN: 92, elN: 78, abN: 20, wrN: 30, twist: -4 })],
+			[0.5, pose({ shN: 66, elN: 16, abN: 34, wrN: -32, twist: 8, lean: 8 })],
+			[0.68, pose({ shN: 44, elN: 20, abN: 34, wrN: -20, twist: 8, lean: 8 })],
+			[1, P.ready],
+		],
+	},
+	// A hand up over his eyes and dragged down his face.
+	faceWipe: {
+		kind: "act",
+		n: 10,
+		keys: [
+			[0, P.ready],
+			[0.2, pose({ faceN: 1, faceHi: 0.95, nod: 15, lean: 9 })],
+			[0.46, pose({ faceN: 1, faceHi: 0.85, nod: 16, lean: 10 })],
+			[0.72, pose({ faceN: 1, faceHi: 0.1, nod: 8, lean: 8 })],
+			[1, P.ready],
+		],
+	},
+	// One clap, hard, down in front of him - and another.
+	clapHard: {
+		kind: "act",
+		n: 14,
+		keys: [
+			[0, P.ready],
+			[0.16, clapped(0.95, 0)],
+			[0.26, clapped(0.02, 0.05)],
+			[0.34, clapped(0.12, 0.02)],
+			[0.5, clapped(0.8, 0)],
+			[0.6, clapped(0.02, 0.05)],
+			[0.76, clapped(0.1, 0)],
+			[1, P.ready],
+		],
+	},
+	// That one was on him: a hand to his chest, patted there, and up open to
+	// the man it was for.
+	myBad: {
+		kind: "act",
+		n: 12,
+		keys: [
+			[0, P.ready],
+			[0.18, pose({ heartN: 1, nod: 7 })],
+			[0.3, pose({ shN: 32, elN: 112, abN: -8, wrN: 6, heartN: 0.55, nod: 6 })],
+			[0.4, pose({ heartN: 1, nod: 7 })],
+			[0.52, pose({ heartN: 1, nod: 5 })],
+			[0.7, pose({ shN: 92, elN: 66, abN: 20, wrN: 34 })],
+			[0.84, pose({ shN: 90, elN: 70, abN: 20, wrN: 34 })],
+			[1, P.ready],
+		],
+	},
+	// Yes: a fist drawn in at his side, tight.
+	fistLow: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[0, P.ready],
+			[0.24, pose({ shN: 62, elN: 84, abN: 16, lean: 5 })],
+			[0.42, pose({ shN: 8, elN: 104, abN: 14, lean: 10, twist: -6 })],
+			[0.58, pose({ shN: 16, elN: 98, abN: 14, lean: 9, twist: -5 })],
+			[0.72, pose({ shN: 6, elN: 106, abN: 14, lean: 10, twist: -6 })],
+			[1, P.ready],
+		],
+	},
+	// Not in here: a finger up in front of him, from side to side.
+	fingerWag: {
+		kind: "act",
+		n: 12,
+		keys: [
+			[0, P.ready],
+			[0.2, pose({ shN: 74, elN: 96, abN: 14, lean: 2, nod: -4 })],
+			[0.33, pose({ shN: 74, elN: 94, abN: 34, lean: 2, nod: -4 })],
+			[0.46, pose({ shN: 74, elN: 96, abN: 10, lean: 2, nod: -4 })],
+			[0.59, pose({ shN: 74, elN: 94, abN: 34, lean: 2, nod: -4 })],
+			[0.72, pose({ shN: 74, elN: 96, abN: 12, lean: 2, nod: -4 })],
+			[1, P.ready],
+		],
+	},
+	// Up, all of you: his arms out to the house, palms to the roof, lifted -
+	// again, and again.
+	crowdUp: {
+		kind: "act",
+		n: 18,
+		keys: [
+			[0, P.ready],
+			[0.14, lifted(38, 46, 46)],
+			[0.27, lifted(112, 40, 62)],
+			[0.4, lifted(48, 50, 50)],
+			[0.53, lifted(122, 36, 60)],
+			[0.66, lifted(50, 50, 50)],
+			[0.8, lifted(126, 34, 58)],
+			[1, P.ready],
+		],
+	},
 	// What was that? Arms out, palms up.
 	protest: {
 		kind: "act",
@@ -16680,7 +16830,11 @@ export type Posed = Pose & {
 	// down (see plant.ts).
 	// (And his own arms on it - dribbling, his hand on the beat of the ball -
 	// or the one arm saying something, as far into it as it is.)
-	moved?: Moved & OnFloor & { arms?: boolean; arm?: { hand: Hand; w: number } };
+	moved?: Moved &
+		OnFloor & {
+			arms?: boolean;
+			arm?: { hand: Hand; w: number; both?: boolean };
+		};
 	// (How far the floor is below him, up in the air, feet - or, less than
 	// none, how much higher it is than his feet would be, sat down in a chair
 	// lower than his legs are long.)
@@ -17449,7 +17603,11 @@ const armsOnto = (from: Skeleton, to: Skeleton): Skeleton => {
 const movedSkeleton = (
 	b: Body,
 	q: Posed,
-	m: Moved & OnFloor & { arms?: boolean; arm?: { hand: Hand; w: number } },
+	m: Moved &
+		OnFloor & {
+			arms?: boolean;
+			arm?: { hand: Hand; w: number; both?: boolean };
+		},
 ): Skeleton => {
 	const held = heldFeet(
 		m.lib,
@@ -17468,9 +17626,34 @@ const movedSkeleton = (
 	// (An arm saying something - on his man, pointing, calling for it - his
 	// own, as far into it as it is.)
 	if (m.arm && !m.arms) {
-		const side = m.arm.hand === "R" ? "armR" : "armL";
+		const { hand, w, both } = m.arm;
 		const on = armsOnto(own!, held);
-		sk = { ...sk, [side]: mixLimb(sk[side], on[side], m.arm.w) };
+		// (A hand of it at his face: at the face he has here.)
+		const put = (arm: Limb, side: 1 | -1, face: number): Limb => {
+			if (face <= 0) {
+				return arm;
+			}
+			const at = atFace(b, q, held.chest, held.head, side).wrist;
+			return armMoved(
+				arm,
+				v3(
+					(at.f - arm.end.f) * face,
+					(at.s - arm.end.s) * face,
+					(at.u - arm.end.u) * face,
+				),
+			);
+		};
+		sk = {
+			...sk,
+			armR:
+				both || hand === "R"
+					? mixLimb(sk.armR, put(on.armR, -1, q.faceN), w)
+					: sk.armR,
+			armL:
+				both || hand === "L"
+					? mixLimb(sk.armL, put(on.armL, 1, q.faceF), w)
+					: sk.armL,
+		};
 	}
 	if (!own || m.w >= 1) {
 		return sk;
@@ -19282,7 +19465,36 @@ const handAt = (
 // the fingers across onto his left side - feet, below his shoulders and out
 // in front of his chest's middle. Together: the wrists a hand's width
 // apart, at least.)
-const AT_FACE = { f: 0.7, s: 0.08, lo: 1.35, hi: 0.55, across: 0.3 };
+const AT_FACE = { f: 1, s: 0.08, lo: 1.35, hi: 0.55, across: 0.3 };
+// (Bowed, his face is further over than his chest is under it: the hand laid
+// along it as far over, at most this: degrees.)
+const FACE_BOWED = 40;
+const atFace = (
+	b: Body,
+	q: Pose,
+	chest: V3,
+	head: V3,
+	side: 1 | -1,
+): { wrist: V3; fingers: V3 } => {
+	const hi = q.faceHi;
+	const r = b.headR;
+	const over = Math.min(
+		FACE_BOWED * RAD,
+		Math.max(0, Math.atan2(head.f - r * 0.12 - chest.f, head.u - chest.u)),
+	);
+	const c = Math.cos(over);
+	const s = Math.sin(over);
+	const f = r * AT_FACE.f;
+	const u = -r * (AT_FACE.lo + (AT_FACE.hi - AT_FACE.lo) * hi);
+	return {
+		wrist: v3(
+			head.f + f * c + u * s,
+			head.s + side * r * (AT_FACE.s + AT_FACE.across * hi),
+			head.u - f * s + u * c,
+		),
+		fingers: v3(s, -side * (0.1 + 0.25 * hi), c),
+	};
+};
 const AT_HEART = { f: 0.42, s: 0.04, u: 0.48, lower: 0.18 };
 const CLASP_S = 0.07;
 const CLASP_LOW = { apart: 0.08, over: 0.07 };
@@ -19456,18 +19668,8 @@ const gestured = (
 		);
 	}
 	if (face > 0) {
-		const hi = q.faceHi;
-		const r = b.headR;
-		const at = v3(
-			head.f + r * AT_FACE.f,
-			head.s + side * r * (AT_FACE.s + AT_FACE.across * hi),
-			head.u - r * (AT_FACE.lo + (AT_FACE.hi - AT_FACE.lo) * hi),
-		);
-		out = mixArm(
-			out,
-			handAt(b, chest, at, v3(0.15, -side * (0.1 + 0.25 * hi), 1), 18, side),
-			face,
-		);
+		const { wrist, fingers } = atFace(b, q, chest, head, side);
+		out = mixArm(out, handAt(b, chest, wrist, fingers, 18, side), face);
 	}
 	const drink = side < 0 ? q.drinkN : q.drinkF;
 	if (drink > 0) {

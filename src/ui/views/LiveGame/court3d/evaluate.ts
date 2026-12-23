@@ -637,10 +637,13 @@ export type ArmPose = {
 	// how far his mouth is open with it (0 to 1, at all of the arm).
 	grip?: "fist" | "three";
 	yell?: number;
-	// Both arms the same way - and both hands up on his head (see Pose's
-	// onHeadN), not where these angles put them.
+	// Both arms at it.
 	both?: boolean;
-	head?: boolean;
+	// As an act has his arms (see poses.ts), so far through it, whatever the
+	// rest of him is doing - and as much of how it has him lean and turn
+	// (see actedOver): not where these angles put them. (The left arm's for
+	// the right's and the right's for the left's, `mirror`.)
+	as?: { anim: AnimName; phase: number; mirror: boolean };
 	// (Or both on his hips, walking: see walkHips.)
 	hips?: boolean;
 };
@@ -8718,6 +8721,23 @@ const armAt = (
 	if (w <= 0.02) {
 		return undefined;
 	}
+	if (g.kind === "as") {
+		// (His own hand of the two, where it is one - or the one he has free.)
+		const hand: Hand =
+			free === "both" || g.both ? (g.mirror ? "L" : "R") : free;
+		return g.anim === undefined || (g.both && free !== "both")
+			? undefined
+			: {
+					hand,
+					sh: 0,
+					el: 0,
+					ab: 0,
+					wr: 0,
+					w,
+					...(g.both ? { both: true } : {}),
+					as: { anim: g.anim, phase: u, mirror: hand === "L" },
+				};
+	}
 	// Which way it is from the way he faces: to his right, positive.
 	const bearingAt = (when: number, from: Pt, facing: number): number => {
 		if (g.at === undefined) {
@@ -8799,12 +8819,6 @@ const armAt = (
 			grip: "fist",
 			yell: 1,
 		};
-	}
-	if (g.kind === "head") {
-		// (Both hands: whether one is free or not, none on the ball.)
-		return free === "both"
-			? { hand, sh: 150, el: 120, ab: 20, wr: 0, w, both: true, head: true }
-			: undefined;
 	}
 	if (g.kind === "pound") {
 		// (Twice, on the far side of his chest from the arm.)
@@ -9333,6 +9347,15 @@ const armOnGrid = (
 	kept.set(k, a ?? null);
 	return a;
 };
+// Two of those the same arms doing the same: their angles run from one to the
+// other.
+const sameArms = (a: ArmPose, b: ArmPose): boolean =>
+	a === b ||
+	(a.hand === b.hand &&
+		a.both === b.both &&
+		a.hips === b.hips &&
+		a.as?.anim === b.as?.anim &&
+		a.as?.mirror === b.as?.mirror);
 const easedArm = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -9353,25 +9376,32 @@ const easedArm = (
 	if (taps.length === 0) {
 		return undefined;
 	}
-	// The hand most of it is in, and its angles as they run.
-	let r = 0;
-	let l = 0;
+	// What most of it is - the one arm, the other, both on his hips, an act's
+	// arms - and its angles as they run.
+	let all = 0;
+	let total = 0;
+	let most = taps[0]!.a;
 	for (const x of taps) {
-		if (x.a.hand === "R") {
-			r += x.c;
-		} else {
-			l += x.c;
+		total += x.c;
+		let of = 0;
+		for (const y of taps) {
+			if (sameArms(x.a, y.a)) {
+				of += y.c;
+			}
+		}
+		if (of > all) {
+			all = of;
+			most = x.a;
 		}
 	}
-	// (Going over from one arm to the other, the one comes down before the
-	// other goes up.)
-	const hand: Hand = r >= l ? "R" : "L";
-	const mine = taps.filter((x) => x.a.hand === hand);
-	const w = Math.abs(r - l);
+	// (Going over from one of those to another, the one comes down before the
+	// other goes up: never from the one to the other in a frame.)
+	const w = 2 * all - total;
 	if (w <= 0.02) {
 		return undefined;
 	}
-	const all = hand === "R" ? r : l;
+	const { hand } = most;
+	const mine = taps.filter((x) => sameArms(most, x.a));
 	const mean = (get: (a: ArmPose) => number) =>
 		mine.reduce((sum, x) => sum + get(x.a) * x.c, 0) / all;
 	const tucked = mine.some((x) => x.a.tuck !== undefined);
@@ -9389,7 +9419,11 @@ const easedArm = (
 		...(last.grip ? { grip: last.grip } : {}),
 		...(mine.some((x) => x.a.yell) ? { yell: mean((a) => a.yell ?? 0) } : {}),
 		...(last.both ? { both: true } : {}),
-		...(last.head ? { head: true } : {}),
+		...(last.as
+			? {
+					as: { ...last.as, phase: mean((a) => a.as?.phase ?? last.as!.phase) },
+				}
+			: {}),
 		...(last.hips ? { hips: true } : {}),
 	};
 };
@@ -12427,7 +12461,7 @@ const playerAt = (
 		out.slip = slip;
 	}
 	if (look !== 0) {
-		out.look = look;
+		out.look = arm?.as ? look * (1 - faceInHand(arm)) : look;
 	}
 	if (way !== undefined) {
 		out.way = way;
@@ -13106,10 +13140,11 @@ const tuckNow = (
 	};
 	// (Nor an arm saying something - pointing, calling for it, waving him
 	// through: he says it, and away from the man.)
-	const saying = st.arm?.say && st.arm.w > SAYING ? st.arm.hand : undefined;
+	const said = st.arm?.say && st.arm.w > SAYING ? st.arm : undefined;
+	const saying = (hand: Hand) => !!said && (said.both || said.hand === hand);
 	return [
-		st.dribbleHand === "R" || saying === "R" ? 0 : way(sk0.armR, sk1.armR),
-		st.dribbleHand === "L" || saying === "L" ? 0 : way(sk0.armL, sk1.armL),
+		st.dribbleHand === "R" || saying("R") ? 0 : way(sk0.armR, sk1.armR),
+		st.dribbleHand === "L" || saying("L") ? 0 : way(sk0.armL, sk1.armL),
 	];
 };
 const tuckSteps = new WeakMap<Track, Map<number, readonly [number, number]>>();
@@ -16391,7 +16426,13 @@ const poseOfState = (st: PlayerState): Posed => {
 			yaw: st.yaw,
 			arms: st.dribble !== undefined,
 			...(st.arm && st.arm.w > 0
-				? { arm: { hand: st.arm.hand, w: st.arm.w } }
+				? {
+						arm: {
+							hand: st.arm.hand,
+							w: st.arm.w,
+							...(st.arm.both ? { both: true } : {}),
+						},
+					}
 				: {}),
 		},
 	};
@@ -16889,17 +16930,8 @@ const poseFor = (st: PlayerState): Pose => {
 	}
 	const mix = (v: number, to: number) => v + (to - v) * a.w;
 	const tuck = a.tuck === undefined ? p.tuck : mix(p.tuck, a.tuck);
-	if (a.both && a.head) {
-		// Both hands up on his head.
-		return {
-			...p,
-			onHeadN: mix(p.onHeadN, 1),
-			onHeadF: mix(p.onHeadF, 1),
-			onHipN: mix(p.onHipN, 0),
-			onHipF: mix(p.onHipF, 0),
-			foldN: mix(p.foldN, 0),
-			foldF: mix(p.foldF, 0),
-		};
+	if (a.as) {
+		return actedOver(p, a.as, a.w, a.hand, a.both === true);
 	}
 	if (a.both && a.hips) {
 		// Both hands on his hips.
@@ -16951,6 +16983,72 @@ const poseFor = (st: PlayerState): Pose => {
 				flexF: mix(p.flexF, 0),
 				tuck,
 			};
+};
+
+// WITH AN ACT'S ARMS, whatever the rest of him does (see ArmPose `as`): `w` of
+// them, the one arm (`hand`) or both - where they hang, where a hand of his
+// is put (on his head, over his heart, his face), and most of how the act
+// has him lean, turn and hold his head for it.
+const ACT_ARM = [
+	["shN", "shF"],
+	["elN", "elF"],
+	["abN", "abF"],
+	["wrN", "wrF"],
+	["elbowN", "elbowF"],
+	["onHipN", "onHipF"],
+	["foldN", "foldF"],
+	["teeN", "teeF"],
+	["onHeadN", "onHeadF"],
+	["onKneeN", "onKneeF"],
+	["flexN", "flexF"],
+	["faceN", "faceF"],
+	["heartN", "heartF"],
+] as const satisfies [keyof Pose, keyof Pose][];
+const ACT_TRUNK = 0.7;
+// (How a man stands with nothing on: what an act's lean is from.)
+const ACT_LEAN = 6;
+const actedOver = <P extends Pose>(
+	p: P,
+	as: NonNullable<ArmPose["as"]>,
+	w: number,
+	hand: Hand,
+	both: boolean,
+): P => {
+	const q = poseNow(as.anim, as.phase);
+	const out: Pose = { ...p };
+	for (const pair of ACT_ARM) {
+		for (const k of [0, 1] as const) {
+			if (both || (hand === "R") === (k === 0)) {
+				const v = q[pair[as.mirror ? 1 - k : k]!];
+				out[pair[k]] += (v - out[pair[k]]) * w;
+			}
+		}
+	}
+	const t = w * ACT_TRUNK * (both ? 1 : 0.6);
+	const side = as.mirror ? -1 : 1;
+	out.lean += t * (q.lean - ACT_LEAN);
+	out.twist += side * t * q.twist;
+	out.tilt += side * t * q.tilt;
+	out.nod += t * q.nod;
+	out.faceHi += w * (q.faceHi - out.faceHi);
+	out.tuck += w * (q.tuck - out.tuck);
+	if (both) {
+		out.clasp += w * (q.clasp - out.clasp);
+		out.claspOut += w * (q.claspOut - out.claspOut);
+		out.claspUp += w * (q.claspUp - out.claspUp);
+		out.claspApart += w * (q.claspApart - out.claspApart);
+	}
+	return out as P;
+};
+
+// How far his face is in his hand as an act's arm has it (0 to 1): there, he
+// looks at nothing round him - his head stays where the hand is.
+const faceInHand = ({ as, w }: ArmPose): number => {
+	if (!as) {
+		return 0;
+	}
+	const q = poseNow(as.anim, as.phase);
+	return w * Math.min(1, Math.max(q.faceN, q.faceF));
 };
 
 // A value through an act, from its keys (0 before the first, the last after

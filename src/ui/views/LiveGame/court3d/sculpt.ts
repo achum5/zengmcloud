@@ -95,6 +95,7 @@ import {
 	underPalm,
 	turnInto,
 	turnSums,
+	type AnimName,
 	type Body,
 	type Limb,
 	type Pose,
@@ -2129,6 +2130,14 @@ const placedGrip = (q: Pose, near: boolean): Grip | undefined => {
 	}
 	return undefined;
 };
+const ACT_GRIP: Partial<Record<AnimName, Grip>> = {
+	flex: "fist",
+	fistLow: "fist",
+	fingerWag: "point",
+	dismiss: "relaxed",
+	protestShrug: "relaxed",
+	clapHard: "flat",
+};
 const gripFor = (
 	st: PlayerState,
 	which: "R" | "L",
@@ -2136,6 +2145,14 @@ const gripFor = (
 	q?: Pose,
 	raised = false,
 ): Grip => {
+	// (With an act's arms, on the move: that act's hands - see evaluate.ts
+	// ArmPose `as`.)
+	const on = st.arm;
+	if (on?.as && on.w > 0.5 && (on.both || on.hand === which)) {
+		return (
+			ACT_GRIP[on.as.anim] ?? (q && placedGrip(q, which === "R")) ?? "open"
+		);
+	}
 	if (
 		(st.arm?.point && st.arm.hand === which && st.arm.w > 0.5) ||
 		(which === "R" &&
@@ -3615,6 +3632,23 @@ export const build = (
 			palmN = unit(
 				square(
 					lerpV(palmN, addV(v3(0, 0, 0), chestFwd, -1), Math.min(1, folded)),
+					h,
+				),
+				palmN,
+			);
+		}
+		// A hand of his at his own face, or over his heart (see poses.ts
+		// gestured): its palm onto him - not edge on to him, the way it hangs.
+		const atFace = which === "R" ? q.faceN : q.faceF;
+		const atHeart = which === "R" ? q.heartN : q.heartF;
+		if (atFace > 0 || atHeart > 0) {
+			const onto =
+				atFace > atHeart
+					? subV(sk.head, addV(wrist, h, H * PALM_AT))
+					: cross(subV(sk.chest, sk.pelvis), subV(sk.armL.root, sk.armR.root));
+			palmN = unit(
+				square(
+					lerpV(palmN, unit(onto, fwd), Math.min(1, Math.max(atFace, atHeart))),
 					h,
 				),
 				palmN,

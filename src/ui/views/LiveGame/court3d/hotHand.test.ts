@@ -1,9 +1,10 @@
 import { assert, describe, test } from "vitest";
 import { compile } from "./testGame.ts";
 
-// A MAN ON A RUN LETS IT OUT: his third field goal in a row, and every one
-// after while it lasts, he celebrates - a fist pump or a roar where he
-// stands with play stopped, a fist or a flex on his way back with it on.
+// A MAN ON A RUN HAS IT IN HIM: his third field goal in a row, and every one
+// after while it lasts, it is on his face - and he lets it out with his arms
+// more than a man with one basket does, though not every time (on film, four
+// scorers in five just turn and get back - see outburst.ts).
 
 // What a man does letting it out, all of him (play stopped) or an arm (on
 // his way back).
@@ -30,7 +31,7 @@ const ALL_OF_HIM = new Set([
 	"thanks",
 	"point",
 ]);
-const ARM = new Set(["fist", "flex", "pound", "three", "point"]);
+const ARM = new Set(["fist", "flex", "pound", "three", "as"]);
 
 const isMake = (type: string) =>
 	type === "fgPutBack" ||
@@ -39,8 +40,11 @@ const isMiss = (type: string) =>
 	type === "missPutBack" || /^miss(AtRim|LowPost|MidRange|Tp)$/.test(type);
 
 describe("hot hand", () => {
-	test("a man's third make in a row, and on, he celebrates", () => {
+	test("a man's third make in a row, and on: it shows on him, and with his arms more than another's", () => {
 		let runs = 0;
+		let runArms = 0;
+		let makes = 0;
+		let arms = 0;
 		const quiet: string[] = [];
 		for (const seed of ["hot-a", "hot-b", "hot-c", "hot-d"]) {
 			const { events, tl } = compile(seed, 160);
@@ -71,15 +75,11 @@ describe("hot hand", () => {
 				}
 				const run = (inARow.get(e.pid) ?? 0) + 1;
 				inARow.set(e.pid, run);
-				if (run < 3) {
-					continue;
-				}
 				const beat = tl.beats.find((b) => b.i === i);
 				const tr = tl.tracks.get(e.pid);
 				if (!beat || !tr) {
 					continue;
 				}
-				runs += 1;
 				// (From the basket to a few seconds after it.)
 				const from = beat.actionStart;
 				const to = beat.end + 3000;
@@ -88,12 +88,22 @@ describe("hot hand", () => {
 						(a) => ALL_OF_HIM.has(a.anim) && a.t0 >= from && a.t0 <= to,
 					) ||
 					tr.arms.some((g) => ARM.has(g.kind) && g.t0 >= from && g.t0 <= to);
-				if (!did) {
+				if (run < 3) {
+					makes += 1;
+					arms += did ? 1 : 0;
+					continue;
+				}
+				runs += 1;
+				runArms += did ? 1 : 0;
+				if (!tr.felt?.some((f) => f.joy > 0.2 && f.t0 >= from && f.t0 <= to)) {
 					quiet.push(`${seed}: ${e.pid} make ${run} in a row (${type})`);
 				}
 			}
 		}
 		assert.isAbove(runs, 3, "games with men on a run");
-		assert.deepEqual(quiet, []);
+		// (Long enough between them, it has worn off by the third.)
+		assert.isAtMost(quiet.length, runs * 0.25, quiet.join("; "));
+		assert.isAbove(runArms / runs, arms / makes);
+		assert.isBelow(arms / makes, 0.45);
 	}, 480_000);
 });
