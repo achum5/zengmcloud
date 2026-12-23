@@ -809,6 +809,7 @@ MATS = {
     # (For the pictures only - the game colors the seats itself: a
     # building's black sections, see DARK_X.)
     "seatDark": mat_diffuse("seatDark", hexrgb("#141518"), 0.7),
+    "seatUpper": mat_diffuse("seatUpper", hexrgb(SPEC.get("SEAT_UPPER", "#33414c")), 0.7),
     "seatThird": mat_diffuse("seatThird", hexrgb(SPEC.get("SEAT_THIRD", "#c4610f")), 0.7),
     # (Cleveland's: the gold walls of its ways in.)
     "gold": mat_diffuse("gold", hexrgb(SPEC.get("GOLD", "#c08a1c"))),
@@ -3739,7 +3740,7 @@ for x, y, z, fx, fy, kind in EXPORT_SEATS if EXPORT else SEATS:
         for k, pts in enumerate(SEAT_FACES):
             if kind == "bench":
                 pts = [(a * 1.19, b, min(c, 0.04)) for a, b, c in pts]
-            acc({"dark": "seatDark", "third": "seatThird"}.get(kind, "seat")).poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
+            acc({"dark": "seatDark", "third": "seatThird", **({"upper": "seatUpper"} if "SEAT_UPPER" in SPEC else {})}.get(kind, "seat")).poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
         continue
     for pts in SEAT_FACES:
         S.poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
@@ -3960,7 +3961,10 @@ for i, sft in enumerate(np.arange(15.0, _run[-1], 30.0) if ZCOVE else []):
     if in_upper_hole(u, 10.0):
         continue
     add_area(f"cove{i}", P(u, DTOP - 1.5, ZCOVE), (28.0, 0.6), COVE, color=(1.0, 0.86, 0.7), aim=P(u, DTOP + 0.5, ZP + 2))
-ROOF_WASH = float(os.environ.get("ROOF_WASH", "40000")) * (RIBDOME.get("wash", 0.15) if RIBDOME else 1.0)
+ROOF_WASH = float(os.environ.get("ROOF_WASH", "40000")) * (RIBDOME.get("wash", 0.15) if RIBDOME else SPEC.get("ROOF_WASH", 1.0))
+# (WASHES: a building's own, each where it is, at what, how big, how strong.)
+for i, (at, aim, size, power) in enumerate(SPEC.get("WASHES", ())):
+    add_area(f"ownWash{i}", at, size, power, color=(1.0, 0.95, 0.88), aim=aim)
 if DOME:
     # (The fabric washed from on top of the ring truss, all round.)
     _ring = run_at(DRING)

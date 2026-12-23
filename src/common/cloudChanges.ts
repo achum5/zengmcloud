@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1888,
+		date: "2026-12-22",
+		text: "3D games: Toronto plays in its own arena now, the real building level by level: black, gold and burgundy seats down low with blue ones up top, suites stacked over both ends under a pale curved ceiling, long gondolas hanging over the top rows, and the big four-sided scoreboard. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1887,
 		date: "2026-12-22",
 		text: "On iPhones, leaving the game while a league was still opening and coming back to it no longer ends in an error (\"Attempt to iterate a cursor that doesn't exist\"): it picks up where it was. With college basketball on, a league also opens without waiting for the whole college season's box scores to be read; your school's next line on the scores bar fills in a moment later.",

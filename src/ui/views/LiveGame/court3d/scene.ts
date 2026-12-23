@@ -847,6 +847,7 @@ export type ArenaPaint = {
 		seatColor: string;
 		seatDark?: string;
 		seatThird?: string;
+		seatUpper?: string;
 		seatShell?: string;
 		benchColor?: string;
 		trimColor?: string;
@@ -3146,6 +3147,7 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 		seatColor: arena.bowl.seatColor,
 		...(arena.bowl.seatDark ? { seatDark: arena.bowl.seatDark } : {}),
 		...(arena.bowl.seatThird ? { seatThird: arena.bowl.seatThird } : {}),
+		...(arena.bowl.seatUpper ? { seatUpper: arena.bowl.seatUpper } : {}),
 		...(arena.bowl.seatShell ? { seatShell: arena.bowl.seatShell } : {}),
 		...(arena.bowl.benchColor ? { benchColor: arena.bowl.benchColor } : {}),
 		trimColor: arena.bowl.trimColor,
