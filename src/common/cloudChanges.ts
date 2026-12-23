@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2008,
+		date: "2026-12-23",
+		text: "Live scores at the top always sit in their own row under the main bar now, even when only one or two games are on. They no longer squeeze in beside the date and get cut off.",
+	},
+	{
 		n: 2007,
 		date: "2026-12-23",
 		text: "3D games: a player's whole body carries on from one move into the next. His hips no longer pop up or drop for a split second as he goes from a pass into a run, a run into a contest, or up off the floor for a jump.",
