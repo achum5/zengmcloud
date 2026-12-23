@@ -3,7 +3,6 @@ import { sideWith } from "./crew.ts";
 import type { CourtTimeline } from "./director.ts";
 import type { Side } from "./geometry.ts";
 import type { DraftMood } from "./draftStage.ts";
-import { feltAt } from "./outburst.ts";
 import { isFinal } from "./scoreBug.ts";
 import { hash01 } from "./stepper.ts";
 
@@ -224,44 +223,24 @@ export const coachMood = (m: Mood, out: Mood): Mood => {
 // THE FLOOR'S, each frame: the game as it stands told it, how anybody on it
 // feels asked of it - his side's own, a coach's his way; nobody else's (the
 // officials, the table: neither side's).
-//
-// (What has just happened to him, over all that, for a while: the man who hit
-// the shot that made them call it, and the one who threw it away. See
-// outburst.ts.)
-const OWN = { most: 0.85, holds: 2500, fades: 9000 } as const;
-type Floor = Pick<CourtTimeline, "beats" | "board"> &
-	Partial<Pick<CourtTimeline, "tracks">>;
 export const makeFloorMoods = () => {
 	const his: Mood = mood(0, 0);
 	let sides: readonly [Mood, Mood] | undefined;
-	let on: Floor | undefined;
-	let at = 0;
 	const feels = (st: { pid: number; team: Side }): Mood | undefined => {
 		if (st.pid >= 0) {
-			const theirs = sides?.[st.team];
-			const felt = on?.tracks?.get(st.pid)?.felt;
-			const f = felt && feltAt(felt, at, OWN.holds + OWN.fades);
-			if (!theirs || !f) {
-				return theirs;
-			}
-			const k = OWN.most * clamp01(1 - (at - f.t1 - OWN.holds) / OWN.fades);
-			into(
-				his,
-				theirs.joy + (f.joy - theirs.joy) * k,
-				theirs.fire + (f.fire - theirs.fire) * k,
-				theirs.soft,
-			);
-			return his;
+			return sides?.[st.team];
 		}
 		const side = sideWith(st.pid);
 		return side === undefined || !sides
 			? undefined
 			: coachMood(sides[side], his);
 	};
-	return (tl: Floor, t: number, stake: readonly [number, number]) => {
+	return (
+		tl: Pick<CourtTimeline, "beats" | "board">,
+		t: number,
+		stake: readonly [number, number],
+	) => {
 		sides = gameMoods(tl, t, stake);
-		on = tl;
-		at = t;
 		return feels;
 	};
 };

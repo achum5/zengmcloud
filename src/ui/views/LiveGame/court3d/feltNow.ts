@@ -1,23 +1,16 @@
 import {
 	type Acting,
+	faceOf,
 	feltOf,
 	holdsHimself,
-	muchOf,
-	newActing,
+	type Stirred,
 } from "./acting.ts";
 import { isOfficial } from "./crew.ts";
 import type { CourtTimeline } from "./director.ts";
 import { type PlayerState, samePose } from "./evaluate.ts";
-import {
-	addLook,
-	fadeFace,
-	feelInto,
-	type Stirred,
-	styleOf,
-} from "./faceLooks.ts";
-import { JAW } from "./faceUnits.ts";
+import { talking } from "./faceLife.ts";
 import { type Mood, ownMood } from "./mood.ts";
-import { type Felt, feltAt } from "./outburst.ts";
+import type { Felt } from "./outburst.ts";
 import { hash01 } from "./stepper.ts";
 
 // WHAT SHOWS OF IT WITH THE GAME GOING ON (see outburst.ts for what comes
@@ -34,8 +27,6 @@ import { hash01 } from "./stepper.ts";
 // back.
 const ON_MS = 380;
 const OFF_MS = 900;
-// (Out there he shows more of it than sat with it.)
-const PLAYS = 1.2;
 const TURN_MS = 340;
 const BACK_MS = 460;
 // How far round his head goes for it (degrees) - and from how far round
@@ -50,14 +41,26 @@ const SHOUT = { ms: 950, jaw: 0.8 } as const;
 // (An official's face, a man's: up off the floor, feet.)
 const FACE_UP = 5.6;
 
-// (What he has for an official: his brows up at him - what, me? -, asking,
-// or his teeth.)
-const asks = (pid: number) => {
-	const h = hash01(pid, 80);
-	return h < 0.45 ? "disbelief" : h < 0.7 ? "plead" : "argue";
-};
 const smooth = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 const hump = (u: number) => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u));
+
+// What he feels at t, if anything (of his own, in order).
+const feltAt = (felt: readonly Felt[], t: number): Felt | undefined => {
+	let lo = 0;
+	let hi = felt.length - 1;
+	let at = -1;
+	while (lo <= hi) {
+		const mid = (lo + hi) >> 1;
+		if (felt[mid]!.t0 <= t) {
+			at = mid;
+			lo = mid + 1;
+		} else {
+			hi = mid - 1;
+		}
+	}
+	const f = felt[at];
+	return f && t < f.t1 ? f : undefined;
+};
 
 type Kept = {
 	act: Acting;
@@ -89,7 +92,21 @@ export const makeFeelings = (): Feelings => {
 		let k = kept.get(pid);
 		if (!k) {
 			k = {
-				act: newActing(),
+				act: {
+					up: 0,
+					roll: 0,
+					grin: 1,
+					smile: 0,
+					brow: 0,
+					frown: 0,
+					glad: 1,
+					sorrow: 0,
+					down: 0,
+					squint: 0,
+					jaw: 0,
+					lid: 0,
+					voice: 1,
+				},
 				bears: [0, 0, 0],
 				on: { x: 0, y: 0, z: 0 },
 				of: undefined,
@@ -169,15 +186,16 @@ export const makeFeelings = (): Feelings => {
 		MOOD.fire = f.fire;
 		MOOD.soft = 0;
 		feltOf(ownMood(st.pid, MOOD, MOOD), STIRRED);
-		// (How far it is over his face, coming on and going: what of it he
-		// shows, one look after another - see faceLooks.ts.)
-		const face = act.feels;
-		const his = styleOf(st.pid);
-		face.fill(0);
-		feelInto(STIRRED, PLAYS * w, st.pid, t, face);
-		act.much = w * muchOf(STIRRED);
-		act.good = w * f.joy;
-		act.lid = act.blink = act.smile = act.talk = 0;
+		const face = faceOf(STIRRED, w);
+		act.brow = face.up + face.knit;
+		act.frown = face.frown;
+		act.sorrow = face.sorrow;
+		act.down = face.down;
+		act.squint = face.squint;
+		act.jaw = face.jaw;
+		act.lid = w * face.lid;
+		// (Pleased: a smile, more of it the less worked up he is.)
+		act.smile = 0.8 * w * STIRRED.glad * (1 - 0.4 * f.fire);
 		act.glad = 1;
 		act.grin = 1;
 		act.up = 0;
@@ -210,8 +228,7 @@ export const makeFeelings = (): Feelings => {
 					Math.sin((2 * Math.PI * SHAKE.hz * (into - 120)) / 1000) *
 					(hash01(st.pid, 78) < 0.5 ? -1 : 1);
 				act.up -= 4 * s;
-				fadeFace(face, 1 - 0.7 * s);
-				addLook(face, f.joy > 0 ? "smirk" : "tsk", 0.9 * s, his);
+				act.lid = Math.max(act.lid, 0.3 * s);
 				break;
 			}
 			case "nod": {
@@ -226,26 +243,16 @@ export const makeFeelings = (): Feelings => {
 			}
 			case "talk": {
 				const s = w * smooth(((f.eyes ?? f.t1) - t) / 300);
-				act.talk = 0.5 * s;
-				fadeFace(face, 1 - 0.55 * s);
-				addLook(
-					face,
-					f.joy > 0 ? "grin" : f.at === "ref" ? asks(st.pid) : "argue",
-					0.7 * s,
-					his,
-				);
+				act.jaw = Math.max(act.jaw, talking(st.pid, t, 0.5) * s);
+				act.brow += 0.35 * s;
 				break;
 			}
 			case "yell": {
 				const s = hump(into / SHOUT.ms) ** 0.6;
-				fadeFace(face, 1 - s);
-				addLook(
-					face,
-					f.joy > 0 && hash01(st.pid, 79) < 0.4 ? "joyShout" : "roar",
-					s,
-					his,
-				);
-				face[JAW] = SHOUT.jaw * f.fire * s;
+				act.jaw = Math.max(act.jaw, SHOUT.jaw * f.fire * s);
+				act.frown = Math.max(act.frown, 0.7 * s);
+				act.squint = Math.max(act.squint, 0.65 * s);
+				act.smile *= 1 - s;
 				act.up += 4 * s;
 				break;
 			}

@@ -136,13 +136,13 @@ const PerformerRow = ({
 	return (
 		<li className="lh-perf lift-group">
 			<span className="lh-perf-rank">{rank}</span>
-			<div className="lh-face-link lift-part">
+			<div className="lh-face-link lift-pic">
 				<Face pid={p.pid} season={season} />
 			</div>
 			<div className="lh-perf-main">
 				<div className="lh-perf-name">
 					<MaybeLink className="lift-name" href={playerUrl} linked={linked}>
-						<span className="lift-part">{p.name}</span>
+						{p.name}
 					</MaybeLink>
 				</div>
 				<div className="lh-perf-team">

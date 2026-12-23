@@ -16,14 +16,25 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2034,
+		n: 2036,
 		date: "2026-12-23",
 		text: "Watching several live 3D games at once on a computer: each game now runs on its own, so they no longer hold each other up and stutter together. If your computer can't keep every game at 60 frames a second, a game settles at an even 30 until it can. This is for Chrome and Edge on a computer; phones are as they were.",
 	},
 	{
+		n: 2035,
+		date: "2026-12-23",
+		text: "Point at a team, a player or a game card and it now comes slightly off the screen toward you: a touch bigger where it is, with a soft shadow under it. It no longer slides up the page.",
+	},
+	{
+		n: 2034,
+		date: "2026-12-23",
+		text: "Today's Daily Schedule keeps to its own level's live games: with college on, only college games play at the top and are in the list, and on the pro side only pro games.",
+	},
+	{
 		n: 2033,
 		date: "2026-12-23",
-		text: "3D faces: players show what they feel now. Eyes, brows, cheeks, lips and jaw all move the way real muscles do, and a feeling builds, mixes with others and fades instead of switching on and off. You'll see it on draft night, at the podium and in the locker room, and in games after dunks, misses, big shots and fouls. No two players take it quite the same way.",
+		text: "3D faces: new expressions (taken back out).",
+		quiet: true,
 	},
 	{
 		n: 2032,

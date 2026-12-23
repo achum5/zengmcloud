@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import { newActing } from "./acting.ts";
 import { stillTimeline, type Track } from "./director.ts";
 import type { PlayerState } from "./evaluate.ts";
 import {
@@ -12,14 +11,7 @@ import {
 	headTilt,
 	wanderAt,
 } from "./faceLife.ts";
-import { type FaceRig, rigShape, RIG_VEC4 } from "./faceRig.ts";
-import {
-	type Face,
-	type FaceUnit,
-	JAW,
-	newFace,
-	UNIT_AT,
-} from "./faceUnits.ts";
+import { FACE_AT_REST, type FaceRig, rigShape, RIG_VEC4 } from "./faceRig.ts";
 import { rimPt } from "./geometry.ts";
 import type { AnimName } from "./poses.ts";
 
@@ -38,10 +30,7 @@ const man = (anim: AnimName, more: Partial<PlayerState> = {}): PlayerState =>
 		...more,
 	}) as PlayerState;
 const face = (st: PlayerState, t = 1000, heat = 0) =>
-	faceNow(st, t, heat, undefined, 0, newFace());
-// (So much of one of his muscles, his left and his right.)
-const of = (f: Face, unit: FaceUnit) =>
-	(f[UNIT_AT[unit]]! + f[UNIT_AT[unit] + 1]!) / 2;
+	faceNow(st, t, heat, undefined, 0, { ...FACE_AT_REST });
 
 // (A head standing straight at his place, facing the way he does: his face's
 // middle 6.4 feet up; across, down, out of his face a unit each - see
@@ -70,55 +59,32 @@ const RIG: FaceRig = {
 	brows: [-1, 1].map((s) => ({ x: s * 60, y: -10, half: 35 })),
 };
 
-const deep = {
-	rig: RIG,
-	eyes: [
-		{ x: -60, y: 20, z: 40 },
-		{ x: 60, y: 20, z: 40 },
-	],
-};
-
 describe("his face through the game", () => {
-	test("standing about: his own face, near enough at rest - no shout, no smile", () => {
+	test("standing about: his face at rest, no shout, no smile", () => {
 		const f = face(man("easy"), 2000);
-		expect(f[JAW]).toBeLessThan(0.05);
-		expect(of(f, "smile")).toBeLessThan(0.1);
-		expect(of(f, "browDown")).toBeLessThan(0.35);
+		expect(f.jaw).toBe(0);
+		expect(f.smile).toBe(0);
+		expect(f.frown).toBe(0);
 	});
-	test("a roar: his mouth wide open, his teeth, his brows drawn down and together, his eyes screwed up", () => {
+	test("a roar: his mouth wide open, his brows drawn down and together, his eyes screwed up", () => {
 		const f = face(man("roar", { phase: 0.5 }));
-		expect(f[JAW]).toBeGreaterThan(0.5);
-		expect(of(f, "browDown")).toBeGreaterThan(0.5);
-		expect(of(f, "squint")).toBeGreaterThan(0.4);
-		expect(of(f, "upper")).toBeGreaterThan(0.4);
+		expect(f.jaw).toBeGreaterThan(0.5);
+		expect(f.frown).toBeGreaterThan(0.5);
+		expect(f.lower).toBeGreaterThan(0.4);
 	});
-	test("a shout of a man who is glad: more of a smile in it, his brows less down", () => {
-		const act = { ...newActing(), good: 1 };
-		const mad = face(man("roar"));
-		const glad = face(man("roar", { act }));
-		expect(of(glad, "smile")).toBeGreaterThan(of(mad, "smile"));
-		expect(of(glad, "browDown")).toBeLessThan(of(mad, "browDown"));
-	});
-	test("boxing out: his face set for it, each man his own way - brows down, eyes narrowed, no shout", () => {
-		const ways = new Set<string>();
-		for (let pid = 0; pid < 24; pid++) {
-			const f = face(man("boxOut", { pid }));
-			expect(of(f, "browDown")).toBeGreaterThan(0.2);
-			expect(of(f, "squint")).toBeGreaterThan(0.2);
-			expect(f[JAW]).toBeLessThan(0.5);
-			ways.add(
-				`${of(f, "stretch") > 0.15} ${of(f, "press") > 0.2} ${of(f, "rollLow") > 0.4} ${f[JAW]! > 0.06}`,
-			);
-		}
-		expect(ways.size).toBeGreaterThan(2);
+	test("boxing out: his face set for it - brows down, eyes narrowed, his mouth open a little with it, no shout", () => {
+		const f = face(man("boxOut"));
+		expect(f.frown).toBeGreaterThan(0.25);
+		expect(f.lower).toBeGreaterThan(0.3);
+		expect(f.jaw).toBeLessThan(0.5);
 	});
 	test("dapping a mate up: a smile", () => {
-		expect(of(face(man("dap")), "smile")).toBeGreaterThan(0.3);
+		expect(face(man("dap")).smile).toBeGreaterThan(0.3);
 	});
 	test("talking: his mouth going, open and shut syllable by syllable", () => {
 		const opens = Array.from(
 			{ length: 40 },
-			(_, k) => face(man("talk"), 1000 + k * 40)[JAW]!,
+			(_, k) => face(man("talk"), 1000 + k * 40).jaw,
 		);
 		expect(Math.max(...opens)).toBeGreaterThan(0.2);
 		expect(Math.min(...opens)).toBeLessThan(0.1);
@@ -128,10 +94,10 @@ describe("his face through the game", () => {
 			Math.max(
 				...Array.from(
 					{ length: 60 },
-					(_, k) => face(man("easy"), k * 100, heat)[JAW]!,
+					(_, k) => face(man("easy"), k * 100, heat).jaw,
 				),
 			);
-		expect(most(0)).toBeLessThan(0.05);
+		expect(most(0)).toBe(0);
 		expect(most(1)).toBeGreaterThan(0.1);
 	});
 	test("his blinks: 15-20 a minute, each shut for a moment, his own times", () => {
@@ -167,24 +133,8 @@ describe("his face through the game", () => {
 		expect(BLINK.shut).toBeLessThan(BLINK.open);
 	});
 	test("a shooter's eyes held on the rim: no blink from his gather till the ball is gone", () => {
-		const st = man("shoot");
-		let k: ReturnType<typeof faceFrame> | undefined;
-		for (let t = 0; t < 20_000; t += 14) {
-			k = faceFrame(
-				k,
-				deep,
-				stillTimeline(),
-				st,
-				t,
-				0,
-				undefined,
-				undefined,
-				[st],
-				[40, 25, 0, 0],
-				upright(),
-			);
-			// (His upper lids: see faceRig.ts rigNow.)
-			expect(k.face[12]!).toBeLessThan(0.4);
+		for (let t = 0; t < 20_000; t += 7) {
+			expect(face(man("shoot"), t).lid).toBeLessThan(0.3);
 		}
 	});
 });
@@ -277,6 +227,13 @@ describe("his head after his eyes", () => {
 		// (Round the top of his neck: his face's middle moved little.)
 		expect(Math.hypot(out[0]!, out[1]!, out[2]! - 6.4)).toBeLessThan(0.25);
 	});
+	const deep = {
+		rig: RIG,
+		eyes: [
+			{ x: -60, y: 20, z: 40 },
+			{ x: 60, y: 20, z: 40 },
+		],
+	};
 	const gaze = (k: { face: Float32Array }) => [
 		k.face[64]!,
 		k.face[65]!,
