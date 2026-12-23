@@ -5679,7 +5679,7 @@ DETROIT = {
         "decks": [
             # The lower bowl's first fourteen rows: the sides'.
             {
-                "span": ("side", {"fr": _R(84.0, 18.0), "nr": _R(84.0, 18.0), "nl": _R(93.0, 18.0), "fl": _R(89.0, 18.0)}), **_DET_LOW, **_DET_SEAT, "rows": 14, "z0": 0.7, "rises": _DET_SIDE, "kind": "lower",
+                "span": ("side", {"fr": _R(84.0, 18.0), "nr": _R(84.0, 18.0), "nl": _R(93.0, 18.0), "fl": _R(89.0, 18.0)}), **_DET_LOW, **_DET_SEAT, "rows": 14, "on": _det_low(14), "z0": 0.7, "rises": _DET_SIDE, "kind": "lower",
                 "wall": "fascia", "lip": 1.6, "edge": _DET_SEAM, "ends": [(0.0, "black", 0.9)],
                 "aisles": [
                     {"at": S(19.5), "only": ("nl", "nr")}, {"at": S(19.5), "only": ("fl", "fr"), "rows": (0, 3)}, {"at": S(19.5), "only": ("fl", "fr"), "rows": (8, 14)},
@@ -5695,7 +5695,7 @@ DETROIT = {
             },
             # The ends', up on their wall; the ways out to the floor.
             {
-                "span": ("end", {"fr": _R(84.0, 18.0), "nr": _R(84.0, 18.0), "nl": _R(93.0, 18.0), "fl": _R(89.0, 18.0)}), **_DET_LOW, **_DET_SEAT, "rows": 14, "z0": 6.82, "rises": _DET_END, "kind": "lower",
+                "span": ("end", {"fr": _R(84.0, 18.0), "nr": _R(84.0, 18.0), "nl": _R(93.0, 18.0), "fl": _R(89.0, 18.0)}), **_DET_LOW, **_DET_SEAT, "rows": 14, "on": _det_low(14), "z0": 6.82, "rises": _DET_END, "kind": "lower",
                 "wall": "black", "lip": 0.6, "cap": "slab", "jut": ("black", 0.6), "edge": _DET_SEAM, "ends": [(0.0, "black", 0.9)],
                 "aisles": [E(0), _DET_AISLE4, _DET_AISLE5],
                 "cuts": [

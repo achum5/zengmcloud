@@ -247,6 +247,7 @@ const FILES: Record<BoardFile, number> = {
 	clocks: 1,
 	hoop: 1,
 	barrel: 1,
+	block: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {
