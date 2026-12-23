@@ -1,0 +1,434 @@
+// IN AT THE RIM OFF THE BALL, ALL OF IT. A mate who goes in as the ball is
+// driven, or as his man goes to help, does not choose again every 0.4 s how
+// far in to be. An NBA one sets off once and goes: 7.2 ft/s 8-12 ft out as the
+// ball leaves the driver's hands, 5.2 still 12-16 ft out. Told a step at a
+// time (behindHelp.ts: as much nearer as his own draw among them had it), ours
+// set off as often, were down to 4.9 and 3.4 there, and twice as many stood
+// 12-20 ft out as the shot went up. Over 32 whole games 36 of 100 drives had a
+// mate in behind, NBA 49; with this 41, and those who set no screen go in as
+// often as NBA ones (.11 a man a drive, .086 before).
+//
+// So WHEN one sets off is a chance each time he looks, by where he is, how he
+// is going, where the ball is and what his man does (setsOff); and from there
+// he is on the way one of them went (cutTo), till he is through with it. The
+// rest are where behindHelp.ts has the NBA mates who did not go.
+//
+// THE RIM'S FRAME: the rim is 0, x out on the floor, y toward the side he is on.
+
+import { DIGITS } from "./closeRunWays.ts";
+import { type Pt, onKnots } from "./closeRuns.ts";
+import { CUTS, OFF_BY, OFF_LEAST, ON_BY, ON_LEAST } from "./cutRunWays.ts";
+import { OFF_SCREEN } from "./offScreenWays.ts";
+import { between } from "./screenUse.ts";
+
+// (Only from this far out, ft: nearer, he is in already.)
+export const CUT_FROM = 10;
+// (Tenths the chance is for.)
+export const CUT_EACH = 4;
+
+export type CutPlace = {
+	// How far out he is, ft, and how far round from the baseline's way to the
+	// middle, degrees.
+	r: number;
+	wa: number;
+	// His pace in at the rim, and round it away from the ball, ft/s.
+	vin: number;
+	vt: number;
+	// How far out the man with it is, and his pace in.
+	rh: number;
+	hv: number;
+	// How far round the rim from him, degrees; and how far off him, ft.
+	ang: number;
+	dh: number;
+	// His own man: how far off him, and off the man with it.
+	do: number;
+	db: number;
+	// Tenths since he set a screen for him.
+	scr: number;
+};
+
+const terms = (by: typeof OFF_BY) =>
+	Object.entries(by) as [keyof CutPlace, [number[], number[]]][];
+const OFF_TERMS = terms(OFF_BY);
+const ON_TERMS = terms(ON_BY);
+
+// How likely he is to be on his way within CUT_EACH tenths; `first`, as the
+// ball starts in or his man leaves him: or to be on it already.
+export const setsOff = (p: CutPlace, first: boolean): number => {
+	let l = first ? ON_LEAST : OFF_LEAST;
+	for (const [k, [at, by]] of first ? ON_TERMS : OFF_TERMS) {
+		const [i, w] = between(at, p[k]);
+		l += by[i]! + (by[Math.min(i + 1, by.length - 1)]! - by[i]!) * w;
+	}
+	return 1 / (1 + Math.exp(-l));
+};
+
+// (Knots of a way, tenths apart, from this many before he set off.)
+const EVERY = 4;
+const KNOTS = 8;
+const BEFORE = 4;
+const LAST = (KNOTS - 1) * EVERY - BEFORE;
+const N = DIGITS.length;
+const MID = (N - 1) / 2;
+const MID2 = (N * N - 1) / 2;
+type Ways = {
+	n: number;
+	// (The digits before each way's knots.)
+	head: number;
+	way: Float32Array;
+	of: Uint8Array;
+};
+const readWays = (all: string, head: number): Ways => {
+	const long = head + KNOTS * 4;
+	const n = all.length / long;
+	const way = new Float32Array(n * KNOTS * 2);
+	const of = new Uint8Array(n * head);
+	const d = (i: number) => DIGITS.indexOf(all[i]!);
+	for (let i = 0; i < n; i++) {
+		const o = i * long;
+		for (let k = 0; k < head; k++) {
+			of[i * head + k] = d(o + k);
+		}
+		for (let k = 0; k < KNOTS * 2; k++) {
+			const c = o + head + k * 2;
+			way[i * KNOTS * 2 + k] =
+				(d(c) * N + d(c + 1) - MID2) * 0.01 + (k % 2 === 0 ? 15 : 0);
+		}
+	}
+	return { n, head, way, of };
+};
+// (Each read once, as one is first asked for.)
+let cuts: Ways | undefined;
+let offs: Ways | undefined;
+const ways = (): Ways => (cuts ??= readWays(CUTS, 3));
+const offWays = (): Ways => (offs ??= readWays(OFF_SCREEN, 4));
+const wayAt = (W: Ways, i: number, t: number, out: Pt): Pt =>
+	onKnots(W.way, i * KNOTS * 2, KNOTS, (t + BEFORE) / EVERY, out);
+export const cutWays = (): number => ways().n;
+// Where the man on way i is, t tenths after he set off.
+export const cutAt = (i: number, t: number, out: Pt): Pt =>
+	wayAt(ways(), i, t, out);
+
+// (How far apart two men going in are: this many ft where they are, and where
+// the ball is, and ft/s, count the same.)
+const LIKE_FT = 1.5;
+const LIKE_V = 2;
+const LIKE_BALL = 6;
+const NOT_HIM = 25;
+// (One of this many nearest is his, the nearer the likelier.)
+const NEAREST = 24;
+
+export type CutRun = {
+	// (Of which: those in at the rim, or off a screen.)
+	of: Ways;
+	run: number;
+	// (Taken up at tenth t, so many tenths into it, so far off it.)
+	t: number;
+	into: number;
+	off: Pt;
+	// (And going so much faster or slower than it, ft/s each way.)
+	go: Pt;
+	side: 1 | -1;
+	onto: number;
+};
+// Off his way as he takes it up, he is on it over this many tenths, and at its
+// pace over PACE of them, from the pace he was going (put straight on it, one
+// in three jolted as he took up a way off a screen, NBA men 1 in 200); this far
+// off it later (ft), kept off it or run into, he takes up another; and as near
+// where it has him as this is on it.
+const ONTO = 8;
+const PACE = 16;
+// (Off a screen, set where he set it, over this many.)
+const ONTO_OFF = 20;
+const LOST = 3;
+export const CUT_BAND = 0.15;
+
+// (And round the man with it, not into him: a way that has him nearer than
+// CLEAR ft to where that man will be, any of CLEAR_AT tenths on, is so much
+// less like one for him, CLEAR_FT ft to one. The men on these ways had their
+// own driver to go round; picked by where the ball was alone, ours were within
+// 4 ft of him as he let it go on 7 of 100 drives, NBA 4.)
+const CLEAR = 7;
+const CLEAR_FT = 1.5;
+const CLEAR_AT = [2, 4, 6, 8, 10];
+// (No nearer him than this, ft, on it: he holds up.)
+const CLOSE = 5;
+
+// THE WAY of a man at P going V, the ball at B and then where `ball` has it so
+// many tenths on (the rim's frame), by his draw u.
+export const pickCut = (
+	P: Pt,
+	V: Pt,
+	B: Pt,
+	ball: (ahead: number) => Pt,
+	u: number,
+): { run: number; into: number } | undefined => {
+	const W = ways();
+	const q = { x: 0, y: 0 };
+	const near: { run: number; into: number; off: number }[] = [];
+	for (let i = 0; i < W.n; i++) {
+		const like =
+			(((W.of[3 * i]! - MID) * 0.7 - B.x) ** 2 +
+				((W.of[3 * i + 1]! - MID) * 0.7 - B.y) ** 2) /
+			(LIKE_BALL * LIKE_BALL);
+		let best = NOT_HIM;
+		let into = 0;
+		for (let k = 1 - BEFORE; k <= W.of[3 * i + 2]! - 2; k += 2) {
+			cutAt(i, k, q);
+			let off =
+				like + ((q.x - P.x) ** 2 + (q.y - P.y) ** 2) / (LIKE_FT * LIKE_FT);
+			if (off >= best) {
+				continue;
+			}
+			const { x, y } = cutAt(i, k + 1, q);
+			cutAt(i, k - 1, q);
+			off +=
+				(((x - q.x) * 5 - V.x) ** 2 + ((y - q.y) * 5 - V.y) ** 2) /
+				(LIKE_V * LIKE_V);
+			if (off < best) {
+				best = off;
+				into = k;
+			}
+		}
+		if (best < NOT_HIM && (near.length < NEAREST || best < near.at(-1)!.off)) {
+			let j = near.length;
+			while (j > 0 && near[j - 1]!.off > best) {
+				j -= 1;
+			}
+			near.splice(j, 0, { run: i, into, off: best });
+			near.length = Math.min(near.length, NEAREST);
+		}
+	}
+	if (near.length === 0) {
+		return;
+	}
+	const his = CLEAR_AT.map(ball);
+	for (const one of near) {
+		cutAt(one.run, one.into, q);
+		const dx = P.x - q.x;
+		const dy = P.y - q.y;
+		let clear = CLEAR;
+		for (const [j, ahead] of CLEAR_AT.entries()) {
+			const still = 1 - ahead / ONTO;
+			const { x, y } = cutAt(one.run, one.into + ahead, q);
+			clear = Math.min(
+				clear,
+				Math.hypot(
+					x + dx * Math.max(0, still) - his[j]!.x,
+					y + dy * Math.max(0, still) - his[j]!.y,
+				),
+			);
+		}
+		one.off += ((CLEAR - clear) / CLEAR_FT) ** 2;
+	}
+	const least = Math.min(...near.map(({ off }) => off));
+	if (least > NOT_HIM) {
+		return;
+	}
+	const w = near.map(({ off }) => Math.exp((least - off) / 2));
+	let left = u * w.reduce((a, b) => a + b, 0);
+	for (const [j, one] of near.entries()) {
+		left -= w[j]!;
+		if (left <= 0) {
+			return one;
+		}
+	}
+	return near.at(-1);
+};
+
+// Where he is on it at tenth t.
+export const cutPlace = (c: CutRun, rim: Pt, t: number): Pt => {
+	const q = wayAt(c.of, c.run, c.into + t - c.t, { x: 0, y: 0 });
+	const k = 1 - Math.min(1, (t - c.t) / c.onto);
+	const w = k * k * (3 - 2 * k);
+	const s = Math.min(PACE, Math.max(0, t - c.t));
+	const g = (s / 10) * (1 - s / PACE) ** 2;
+	return {
+		x: rim.x + q.x + c.off.x * w + c.go.x * g,
+		y: rim.y + c.side * q.y + c.off.y * w + c.go.y * g,
+	};
+};
+// (Taken up at tenth t by a man at P going V.)
+const takenUp = (
+	c: Pick<CutRun, "of" | "run" | "into" | "side" | "onto">,
+	t: number,
+	P: Pt,
+	V: Pt,
+	rim: Pt,
+): CutRun => {
+	const q = { x: 0, y: 0 };
+	const { x, y } = wayAt(c.of, c.run, c.into + 1, q);
+	wayAt(c.of, c.run, c.into - 1, q);
+	const go = { x: V.x - (x - q.x) * 5, y: V.y - c.side * (y - q.y) * 5 };
+	wayAt(c.of, c.run, c.into, q);
+	const off = { x: P.x - rim.x - q.x, y: P.y - rim.y - c.side * q.y };
+	return { ...c, t, off, go };
+};
+// A man at P going V at tenth t sets off, the ball at B, on a floor with this
+// rim: on whose way, by his draw u. None: nobody went in from there like that.
+export const cutFrom = (
+	t: number,
+	P: Pt,
+	V: Pt,
+	ball: (ahead: number) => Pt,
+	rim: Pt,
+	u: number,
+): CutRun | undefined => {
+	const side = P.y >= rim.y ? 1 : -1;
+	const his = (ahead: number): Pt => {
+		const { x, y } = ball(ahead);
+		return { x: x - rim.x, y: side * (y - rim.y) };
+	};
+	const got = pickCut(
+		{ x: P.x - rim.x, y: side * (P.y - rim.y) },
+		{ x: V.x, y: side * V.y },
+		his(0),
+		his,
+		u,
+	);
+	if (!got) {
+		return;
+	}
+	return takenUp(
+		{ of: ways(), run: got.run, into: got.into, side, onto: ONTO },
+		t,
+		P,
+		V,
+		rim,
+	);
+};
+// OFF THE SCREEN HE SET, all of that way too: in at the rim, out to his place,
+// or stood there while the ball goes away. Ours were a step behind from the
+// start: a second after it was set NBA screeners were going in at 5.0 ft/s and
+// were 5.1 ft from where they set it, ours 2.7 and 4.0, whatever the man with
+// it did; so as he drove they were still next to him, and 41 in 100 of them got
+// in behind it, NBA 56.
+// (How like his own screen one was, ft and ft/s to one: where he set it, where
+// the man it was for was from him, and how that man was going.)
+const SET_AT = 3;
+const SET_BY = 2;
+const SET_V = 4;
+// (And how he is going himself.)
+const SET_GO = 2.5;
+const SET_NEAREST = 30;
+// (Off it: this far from where he set it, ft.)
+const SET_OFF = 2;
+// The way of a man at P going G who set a screen `since` tenths ago at S, the
+// man it was for at B then and going V, that man on from now at `ball`; and how many
+// tenths after it was set he is off it.
+export const offFrom = (
+	t: number,
+	since: number,
+	P: Pt,
+	G: Pt,
+	S: Pt,
+	B: Pt,
+	V: Pt,
+	ball: (ahead: number) => Pt,
+	rim: Pt,
+	u: number,
+): (CutRun & { stay: number }) | undefined => {
+	const W = offWays();
+	const q = { x: 0, y: 0 };
+	const near: { run: number; side: 1 | -1; off: number }[] = [];
+	for (let i = 0; i < W.n; i++) {
+		const { x: ax, y: ay } = wayAt(W, i, since + 1, q);
+		wayAt(W, i, since - 1, q);
+		const gx = (ax - q.x) * 5;
+		const gy = (ay - q.y) * 5;
+		wayAt(W, i, 0, q);
+		const o = i * W.head;
+		const bx = (W.of[o]! - MID) * 0.3;
+		const by = (W.of[o + 1]! - MID) * 0.3;
+		const vx = (W.of[o + 2]! - MID) * 0.5;
+		const vy = (W.of[o + 3]! - MID) * 0.5;
+		// (Either side: the floor turned over is the same floor.)
+		for (const side of [1, -1] as const) {
+			const off =
+				((gx - G.x) ** 2 + (side * gy - G.y) ** 2) / SET_GO ** 2 +
+				((rim.x + q.x - S.x) ** 2 + (rim.y + side * q.y - S.y) ** 2) /
+					SET_AT ** 2 +
+				((bx - B.x + S.x) ** 2 + (side * by - B.y + S.y) ** 2) / SET_BY ** 2 +
+				((vx - V.x) ** 2 + (side * vy - V.y) ** 2) / SET_V ** 2;
+			if (near.length < SET_NEAREST || off < near.at(-1)!.off) {
+				let j = near.length;
+				while (j > 0 && near[j - 1]!.off > off) {
+					j -= 1;
+				}
+				near.splice(j, 0, { run: i, side, off });
+				near.length = Math.min(near.length, SET_NEAREST);
+			}
+		}
+	}
+	const his = CLEAR_AT.map(ball);
+	const on = near.map(({ run, side }) =>
+		takenUp({ of: W, run, side, into: since, onto: ONTO_OFF }, t, P, G, rim),
+	);
+	const w = near.map(({ off }, j) => {
+		// (He is by the man it was for as he sets it: only into him, not near.)
+		let clear = CLOSE;
+		for (const [k, ahead] of CLEAR_AT.entries()) {
+			const at = cutPlace(on[j]!, rim, t + ahead);
+			clear = Math.min(clear, Math.hypot(at.x - his[k]!.x, at.y - his[k]!.y));
+		}
+		return Math.exp(
+			(near[0]!.off - off - ((CLOSE - clear) / CLEAR_FT) ** 2) / 2,
+		);
+	});
+	let left = u * w.reduce((a, b) => a + b, 0);
+	let j = 0;
+	while (j < w.length - 1 && (left -= w[j]!) > 0) {
+		j++;
+	}
+	const c = on[j];
+	if (!c) {
+		return;
+	}
+	const { x, y } = wayAt(W, c.run, 0, q);
+	let stay = 0;
+	while (stay < LAST) {
+		const at = wayAt(W, c.run, stay, q);
+		if (Math.hypot(at.x - x, at.y - y) > SET_OFF) {
+			break;
+		}
+		stay++;
+	}
+	return { ...c, stay };
+};
+// Where he is to be `ahead` tenths on from tenth t, at P now, the man with it
+// at `his` by then: held up behind him if he would be nearer than CLOSE ft, and
+// so much later on the rest of it. None: through with it, or kept too far off
+// it.
+export const cutTo = (
+	c: CutRun,
+	t: number,
+	ahead: number,
+	P: Pt,
+	rim: Pt,
+	his?: Pt,
+): Pt | "over" | "lost" => {
+	if (c.into + t - c.t + ahead > LAST) {
+		return "over";
+	}
+	const at = cutPlace(c, rim, t);
+	if (Math.hypot(at.x - P.x, at.y - P.y) > LOST) {
+		return "lost";
+	}
+	const off = (p: Pt) => (his ? Math.hypot(p.x - his.x, p.y - his.y) : CLOSE);
+	let to = cutPlace(c, rim, t + ahead);
+	if (off(to) < CLOSE) {
+		let wait = 0;
+		for (let w = 1; w <= ahead / 2; w++) {
+			const q = cutPlace(c, rim, t + ahead - w);
+			if (off(q) > off(to)) {
+				to = q;
+				wait = w;
+			}
+			if (off(to) >= CLOSE) {
+				break;
+			}
+		}
+		c.t += wait;
+	}
+	return to;
+};
