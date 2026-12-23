@@ -3989,6 +3989,22 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				L += len(o);
 				j = k + 1;
 			}
+			// The catch can still match on the original clock when a plant
+			// splits off the downhill drive or a later cut prevents retiming.
+			const matchCatch = () => {
+				if (carry && prev) {
+					const distance = len(m);
+					const original = moveShape(m, distance);
+					const stride = runShape(distance, (m.t1 - m.t0) / 1000, carry, m.v1);
+					if (stride.v0 === carry && stride.v1 === (m.v1 ?? 0) &&
+						stride.vc <= original.vc &&
+						(m.v0 === carry || driveStrideClear(tracks, tr, { ...m, v0: carry }))) {
+						prev.v1 = carry;
+						m.v0 = carry;
+						n++;
+					}
+				}
+			};
 			const e = moves[j]!;
 			const t1 = e.t1;
 			const D = Math.hypot(e.to.x - m.from.x, e.to.y - m.from.y);
@@ -3997,13 +4013,16 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				((e.to.x - m.from.x) * (rim.x - m.from.x) +
 					(e.to.y - m.from.y) * (rim.y - m.from.y)) /
 				(Math.max(D, 1e-6) * Math.max(rl, 1e-6));
+			const occupied = tr.acts.some(a => a.t0 < t1 && actionFreeAt(a) > m.t0);
 			if (
 				L < DRIVE_LEAST ||
 				Math.hypot(e.to.x - rim.x, e.to.y - rim.y) > DRIVE_NEAR ||
 				cos < DRIVE_AT ||
-				// (Nothing of his on meanwhile that the run is laid round.)
-				tr.acts.some((a) => a.t0 < t1 && actionFreeAt(a) > m.t0)
+				occupied
 			) {
+				if (!occupied && restart === j + 1) {
+					matchCatch();
+				}
 				i = j;
 				continue;
 			}
@@ -4137,20 +4156,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 						(leg.v0 !== speeds[q] || legs[q - 1]!.v1 !== speeds[q])),
 				);
 				if (!carries || !fits || !changed || fittedPeak > originalPeak) {
-					// A later cut can veto retiming without preventing a clean
-					// catch. Check the first stride alone on its original clock.
-					if (carry && prev) {
-						const distance = len(m);
-						const original = moveShape(m, distance);
-						const stride = runShape(distance, (m.t1 - m.t0) / 1000, carry, m.v1);
-						if (stride.v0 === carry && stride.v1 === (m.v1 ?? 0) &&
-							stride.vc <= original.vc &&
-							(m.v0 === carry || driveStrideClear(tracks, tr, { ...m, v0: carry }))) {
-							prev.v1 = carry;
-							m.v0 = carry;
-							n++;
-						}
-					}
+					matchCatch();
 					i = j;
 					continue;
 				}

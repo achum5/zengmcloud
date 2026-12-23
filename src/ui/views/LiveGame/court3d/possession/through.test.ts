@@ -4282,3 +4282,40 @@ test("a moving catch fixes the approach clock only until the first explicit plan
 		assert.strictEqual(throughDrives(tracks), 0);
 	}
 });
+
+test("a perimeter plant preserves one-sided running catch speed before the burst", () => {
+	for (const incoming of [true, false]) {
+		const approach = run(0, 1000, 64, 58);
+		const first: Move = { ...run(1000, 2800, 58, 48), anim: "dribble", v1: 0 };
+		if (incoming) {
+			approach.v1 = 5.6;
+		} else {
+			first.v0 = 5.6;
+		}
+		const handler = track([
+			approach, first,
+			{ ...run(2800, 7400, 48, 22), anim: "dribble", v0: 0, v1: 4.8 },
+		], [act(800, 1000, "catch")]);
+		const tracks = new Map([[1, handler]]);
+		throughDrives(tracks);
+		assert.strictEqual(approach.v1, 5.6);
+		assert.strictEqual(first.v0, 5.6);
+		assert.strictEqual(first.t0, 1000);
+		assert.strictEqual(first.t1, 2800);
+		assert.strictEqual(first.v1, 0);
+		assert.isAbove(handler.moves[2]!.t0, 2800);
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});
+
+test("matching a perimeter catch cannot force a faster approach to the plant", () => {
+	const first: Move = { ...run(1000, 2800, 54, 48), anim: "dribble", v1: 0 };
+	const handler = track([
+		{ ...run(0, 1000, 58, 54), v1: 5.6 }, first,
+		{ ...run(2800, 7400, 48, 22), anim: "dribble", v0: 0 },
+	], [act(800, 1000, "catch")]);
+	assert.isBelow(runShape(6, 1.8).vc, 5.6);
+	assert.strictEqual(throughDrives(new Map([[1, handler]])), 1);
+	assert.strictEqual(first.v0, undefined);
+	assert.isAbove(handler.moves[2]!.t0, 2800);
+});
