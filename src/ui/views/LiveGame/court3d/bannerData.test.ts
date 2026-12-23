@@ -4,6 +4,8 @@ import {
 	BANNER_SHAPES,
 	type BannerShape,
 } from "../../../../common/realBanners.ts";
+import { type BannerFace } from "./bannerStyle.ts";
+import { bannersHung } from "./arena.ts";
 import {
 	type BannerRun,
 	type Banners,
@@ -200,6 +202,56 @@ describe("where the banners hang", () => {
 			hung[1]!.x - hung[0]!.x,
 			11 / 2 + 0.42 * 11 + 5.5 / 2,
 			1e-9,
+		);
+	});
+});
+
+describe("what hangs", () => {
+	const info = {
+		titles: [2030, 2034],
+		retired: [{ number: "7", name: "One" }],
+	};
+	const face: BannerFace = {
+		shape: "rect",
+		scale: 1,
+		back: "#ffffff",
+		paint: () => {},
+	};
+	const shapes = (faces: BannerFace[]) => faces.map((f) => f.shape);
+
+	test("the league's titles and numbers, nothing in a league with none", () => {
+		assert.deepEqual(shapes(bannersHung(undefined, info)), [
+			"notch",
+			"notch",
+			"notch",
+		]);
+		assert.deepEqual(
+			bannersHung(undefined, { titles: [], retired: [] }, undefined, {
+				faces: [],
+				kinds: new Set(["div", "retired"]),
+			}),
+			[],
+		);
+	});
+
+	test("a title won by a team whose style has no title banner", () => {
+		assert.deepEqual(
+			shapes(
+				bannersHung(undefined, info, undefined, {
+					faces: [face],
+					kinds: new Set(["div", "retired"]),
+				}),
+			),
+			["notch", "notch", "rect"],
+		);
+		assert.deepEqual(
+			shapes(
+				bannersHung(undefined, info, undefined, {
+					faces: [face, face, face],
+					kinds: new Set(["title", "retired"]),
+				}),
+			),
+			["rect", "rect", "rect"],
 		);
 	});
 });

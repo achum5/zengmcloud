@@ -12,6 +12,7 @@ import type { PlayerFace } from "../../../util/playerFaces.ts";
 import {
 	courtsideFor,
 	FLOOR_EDGE,
+	bannersHung,
 	paintBanners,
 	paintBench,
 	paintBoards,
@@ -23,6 +24,7 @@ import {
 	paintTable,
 	teamColor,
 } from "./arena.ts";
+import { bannerOrder } from "../../../../common/realBanners.ts";
 import { type AdPlan, adPlanFor } from "./arenaAds.ts";
 import { type BoardFace, boardFacesIn } from "./boardArt.ts";
 import { facesOnBoards } from "./boardScreens.ts";
@@ -1027,16 +1029,21 @@ export const makeCourtLooks = ({
 			};
 			const building = of.arena;
 			return paintBanners(
-				team,
-				building,
-				bannerLogos,
-				building?.bannerStyle
-					? styledBanners(
-							building,
-							{ ...team, imgURL: home?.imgURL },
-							bannerLogos,
-						)
-					: undefined,
+				bannersHung(
+					team,
+					building,
+					bannerLogos,
+					building?.bannerStyle
+						? {
+								faces: styledBanners(
+									building,
+									{ ...team, imgURL: home?.imgURL },
+									bannerLogos,
+								),
+								kinds: new Set(bannerOrder(building.bannerStyle)),
+							}
+						: undefined,
+				),
 			);
 		});
 		// The bowl built in Blender, by its key (see below):
