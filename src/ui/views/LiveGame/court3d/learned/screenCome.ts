@@ -217,8 +217,8 @@ export type Coming = {
 	nearMan: number;
 };
 const comeLog = (c: Coming): number => {
-	const s = Math.log1p(c.spot);
-	const m = Math.log1p(c.man);
+	const s = Math.log(1 + c.spot);
+	const m = Math.log(1 + c.man);
 	const ns = Math.max(-2, Math.min(2.5, c.nearSpot));
 	const nm = Math.max(-3, Math.min(4, c.nearMan));
 	const x = [1, s, m, s * s, m * m, s * m, ns, nm, ns * ns, nm * nm, ns * s];
