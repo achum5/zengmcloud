@@ -1233,11 +1233,11 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		const countIn = (c: number): void => {
 			const h = x.holderAt(c);
 			const H = h !== undefined && teamOf.get(h) === O ? at(h, c) : undefined;
+			// (Off their own board, from as he has it.)
 			front =
-				!x.sharp.hit(c, c + 1) &&
 				!x.ft.hit(c, c + 1) &&
 				(h === undefined
-					? front && flyingTo(c) !== undefined
+					? front && !x.sharp.hit(c, c + 1) && flyingTo(c) !== undefined
 					: H !== undefined && (front || Math.abs(H.x - base) < COURT_W / 2));
 			if (!front) {
 				inSince.clear();
