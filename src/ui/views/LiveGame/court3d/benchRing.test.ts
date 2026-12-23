@@ -1,0 +1,126 @@
+import { assert, describe, test } from "vitest";
+import { BENCH_SAT } from "./benchLife.ts";
+import { chairsFor } from "./benchChairs.ts";
+import { chairsOf, ringPlan } from "./benchRing.ts";
+import { evalPlayer, shownAt, whereIs } from "./evaluate.ts";
+import { benchStates } from "./scene.ts";
+import { compileCourt } from "./director.ts";
+import { fakeGame, stepped } from "./testGame.ts";
+
+// THE BENCH OVER A BREAK (see benchRing.ts): up, chairs carried out for the
+// five, hands slapped with them as they come in, round them listening - and
+// back in their chairs after.
+
+const NOBODY: ReadonlySet<number> = new Set();
+
+describe("the bench over a break", () => {
+	const { events, players } = fakeGame("bench ring", 90, undefined, 13);
+	const tl = compileCourt({ events, players, gid: 5, step: stepped });
+	const roster = players.map((p) => ({ pid: p.pid, team: p.team }));
+	const chairs = chairsFor(tl, roster, NOBODY);
+	const frame = (t: number) => ({ tl, roster, now: t, moment: { t } });
+	const huddles = (tl.huddles ?? []).filter((h) => h.t0 > h.called);
+	const at = (t: number) => {
+		const on = new Set(
+			roster.filter((p) => shownAt(tl, p.pid, t)).map((p) => p.pid),
+		);
+		return new Map(benchStates(frame(t), on).map((b) => [b.st.pid, b.st]));
+	};
+
+	test("a chair is where each of the five sits, before he sits", () => {
+		assert.isAtLeast(huddles.length, 4);
+		let late = 0;
+		for (const h of huddles) {
+			for (const s of h.seats) {
+				const down = tl.tracks
+					.get(s.pid)!
+					.acts.find((a) => a.anim === "chairDown" && a.t0 >= h.called)!;
+				const out = chairsOf(frame(down.t0 + 420), h, chairs, down.t0 + 420);
+				const near = Math.min(
+					...out.map((c) => Math.hypot(c.x - s.at.x, c.y - s.at.y) + c.z),
+				);
+				if (near > 0.3) {
+					late++;
+				}
+			}
+			assert.strictEqual(
+				chairsOf(frame(h.t1 + 11_900), h, chairs, h.t1 + 11_900).length,
+				0,
+			);
+		}
+		assert.strictEqual(late, 0);
+	});
+
+	test("nobody walks through anybody, nor jumps", () => {
+		let closest = Infinity;
+		let where = "";
+		let brushes = 0;
+		for (const h of huddles) {
+			const ring = ringPlan(frame(h.called), h, chairs);
+			let prev: ReturnType<typeof at> | undefined;
+			for (let t = h.called; t < h.t1 + 12_500; t += 50) {
+				const now = at(t);
+				for (const m of ring.men.values()) {
+					const A = now.get(m.pid);
+					if (!A) {
+						continue;
+					}
+					const B = prev?.get(m.pid);
+					if (B) {
+						const d = Math.hypot(A.x - B.x, A.y - B.y);
+						assert.isBelow(d, 0.75, `${m.pid} ${t} ${B.anim} ${A.anim}`);
+					}
+					const others = [
+						...[...now.values()].filter((o) => o.team === h.team),
+						...[...tl.tracks.keys()]
+							.filter((pid) => shownAt(tl, pid, t))
+							.map((pid) => ({ pid, ...whereIs(tl, pid, t) })),
+					];
+					for (const o of others) {
+						const d = Math.hypot(A.x - o.x, A.y - o.y);
+						if (o.pid !== m.pid && ring.men.has(o.pid) && d < closest) {
+							closest = d;
+							where = `${m.pid} ${A.anim} ${A.x.toFixed(1)},${A.y.toFixed(1)} ${o.pid} ${ring.men.has(o.pid) ? now.get(o.pid)?.anim : h.seats.some((s) => s.pid === o.pid) ? "five" : "other"} at ${t - h.called} of ${h.t1 - h.called}`;
+						}
+						brushes += o.pid !== m.pid && d < 1 ? 1 : 0;
+					}
+				}
+				prev = now;
+			}
+			const after = at(h.t1 + 12_400);
+			for (const m of ring.men.values()) {
+				const st = after.get(m.pid);
+				if (
+					st &&
+					!tl.checkIns?.some(
+						(c) => c.pid === m.pid && c.t0 < h.t1 + 14_000 && c.t1 > h.t1,
+					)
+				) {
+					assert.isTrue(BENCH_SAT.has(st.anim), `${m.pid} ${st.anim}`);
+				}
+			}
+		}
+		// (A shoulder brushed on the way by, now and then, in twenty breaks: so
+		// many moments of it, of 20 a second.)
+		assert.isAbove(closest, 0.5, where);
+		assert.isBelow(brushes / huddles.length, 4);
+	}, 120_000);
+
+	test("the five have hands to slap on their way in", () => {
+		let slaps = 0;
+		let men = 0;
+		for (const h of huddles) {
+			const ring = ringPlan(frame(h.called), h, chairs);
+			const s = ring.hands.filter((x) => x.kind === "slap");
+			slaps += s.length;
+			men += new Set(s.map((x) => x.b)).size;
+			for (const x of s) {
+				const A = at(x.t).get(x.a)!;
+				const B = evalPlayer(tl, x.b, x.t);
+				assert.isBelow(Math.hypot(A.x - B.x, A.y - B.y), 4.2);
+			}
+		}
+		assert.isAtLeast(men / huddles.length, 1.5);
+		assert.isAtLeast(slaps, 10);
+	});
+});
