@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1999,
+		n: 2000,
 		date: "2026-12-23",
 		text: "3D games: players no longer skip across the floor. Now and then a defender would jump as much as 45 feet to the bench as a timeout started, or a sub would jump 10 feet running on. Everybody runs there now, and nobody runs faster than a real player can.",
+	},
+	{
+		n: 1999,
+		date: "2026-12-23",
+		text: "Fixed: in 3D games the ball disappeared while a player held it, like when he went up for a shot. It stays in his hands the whole way now, on phones and computers.",
 	},
 	{
 		n: 1998,
