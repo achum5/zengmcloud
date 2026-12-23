@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1880,
+		date: "2026-12-22",
+		text: "3D games: players without the ball move more like NBA players. They ease into their next spot in time instead of dawdling and then lunging at it, make fewer pointless little bursts, stand when they have nowhere to go, and keep off the sidelines.",
+	},
+	{
 		n: 1879,
 		date: "2026-12-23",
 		text: "3D games: layups and dunks look a lot less alike. Players now go up in 19 different ways taken from real game film, up from 3, and each one fits the shot: off one foot or two, how fast he's going, and where his hand has to get to. The same player won't lay it in the same way every time.",
