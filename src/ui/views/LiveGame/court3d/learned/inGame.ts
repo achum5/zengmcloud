@@ -21,6 +21,8 @@ import { inchesOf } from "../possession/gait.ts";
 import { goAt, heldOdds } from "./holds.ts";
 import { GATHER_STEPS, STOOD_PACE, stepsAt } from "./inHand.ts";
 import type { Nets } from "./nets.ts";
+import { postOdds, postsOn } from "./postUp.ts";
+import { levelOf, type RatingKey } from "../ratings.ts";
 import { passAirMs } from "./passAir.ts";
 import { ratedInputs } from "../rated/inputs.ts";
 import { deeper, outMore } from "./spacing.ts";
@@ -605,7 +607,13 @@ export const learnedFrames = (
 	// (Whom each defender has this trip: see ../pickUps.ts.)
 	onWhom?: ReadonlyMap<number, number>,
 ):
-	| { frames: TapeFrame[]; out?: ShotWindow["out"]; hisRun?: number }
+	| {
+			frames: TapeFrame[];
+			out?: ShotWindow["out"];
+			hisRun?: number;
+			// (Played as a post-up: postUp.ts.)
+			post?: true;
+	  }
 	| undefined => {
 	const ta = learnedTa(win);
 	const n = Math.round((win.release - ta) / FRAME);
@@ -742,8 +750,26 @@ export const learnedFrames = (
 	}
 	// (Or where: the lane of a pass he jumps.)
 	const spot = win.lose?.on?.spot ? toE(win.lose.on.at) : undefined;
+	const level = (pid: number, keys: RatingKey[]) =>
+		levelOf(rated.get(pid), keys);
+	const holds = holdOf(win, n / 10, seed);
+	const posts =
+		win.lose || win.ast !== undefined || holder === shooter
+			? 0
+			: postOdds(
+					win.kind,
+					shot?.anim ?? "",
+					Math.hypot(win.at.x - rimX(win.team), win.at.y - COURT_H / 2),
+					(holds?.go ?? n / 10) - 1,
+					postsOn(
+						level,
+						win.shooter,
+						pids.find((pid) => onWhom?.get(pid) === win.shooter),
+					),
+				);
 	const result: LearnedResult = {
 		shooter,
+		...(hash01(seed, 6607) < posts ? { post: true as const } : {}),
 		...(on !== undefined ? { on } : {}),
 		...(onTo !== shooter ? { onTo } : {}),
 		...(win.cut?.foul ? { onFoul: true as const } : {}),
@@ -757,12 +783,13 @@ export const learnedFrames = (
 			? { trip: Math.max(0.1, (win.release - win.over) / 1000) }
 			: {}),
 		spot: toE(win.at),
-		...holdOf(win, n / 10, seed),
+		...holds,
 		...(shot ? { catchBy: (win.release - catchedBy(shot)) / 1000 } : {}),
 	};
 	let got: LearnedFrame[] | undefined;
 	let gotOut: { m: number; run: number } | undefined;
 	let hisRun: number | undefined;
+	let post = false;
 	let gotSets: { m: number; a: number; b: number; u?: number }[] = [];
 	const near = (g: { frames: LearnedFrame[] }) => {
 		const xy = g.frames.at(-1)!.xy;
@@ -787,6 +814,7 @@ export const learnedFrames = (
 			gotSets = g.sets;
 			gotOut = g.out;
 			hisRun = g.hisRun;
+			post = g.post;
 		}
 	}
 	if (!got) {
@@ -854,5 +882,6 @@ export const learnedFrames = (
 		frames: out,
 		...(gotOut ? { out: { pid: pids[gotOut.m]!, run: gotOut.run } } : {}),
 		...(hisRun === undefined ? {} : { hisRun }),
+		...(post ? { post: true as const } : {}),
 	};
 };

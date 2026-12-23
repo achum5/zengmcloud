@@ -30,11 +30,10 @@ import { COURT_H, type Pt, rimX } from "./geometry.ts";
 import { isLefty } from "./lefty.ts";
 import { layRuns, TICK } from "./poster.ts";
 import type { Hand } from "./poses.ts";
+import { type Level, postsOn } from "./learned/postUp.ts";
 import type { RatingKey } from "./ratings.ts";
 import { hash01 } from "./stepper.ts";
 import { wrapAngle } from "./turnCurve.ts";
-
-type Level = (pid: number, keys: RatingKey[]) => number | undefined;
 
 // Down there: no further from the rim than this (feet) from the start of it,
 // nor nearer as he starts.
@@ -241,9 +240,9 @@ const shownAt = (tr: Track, t: number): boolean => {
 	return on;
 };
 
-// HOW MUCH HE IS ONE TO, and here: a man who plays inside, bigger or stronger
-// than the one on him - more so the smaller that man is - and what he ends up
-// doing (a hook is gone into off a man's chest, a fadeaway mostly).
+// HOW MUCH HE IS ONE TO, and here: him and the man on him (postUp.ts) - and
+// what he ends up doing (a hook is gone into off a man's chest, a fadeaway
+// mostly).
 const MOST = 0.85;
 const oneTo = (
 	level: Level,
@@ -251,28 +250,24 @@ const oneTo = (
 	man: number,
 	anim: string,
 ): number => {
-	const L = (p: number, ...k: RatingKey[]) => level(p, k) ?? 0.4;
-	const inside =
-		L(pid, "ins") * 0.6 + L(pid, "stre") * 0.2 + L(pid, "hgt") * 0.2;
-	const over =
-		(L(pid, "hgt") - L(man, "hgt")) * 0.6 +
-		(L(pid, "stre") - L(man, "stre")) * 0.4;
 	const ends = HOOKS.test(anim) ? 0.45 : /^fade/.test(anim) ? 0.2 : 0;
-	return clamp((inside - 0.12) * 2.2 + over * 0.8 + ends, 0, MOST);
+	return clamp(postsOn(level, pid, man) + ends, 0, MOST);
 };
 
-// AND WHERE THERE IS ROOM FOR IT. Of 1,292 NBA men who held it down there with
-// their man between them and the rim (81 games of tracking), 24 in 100 went to
-// work on him: 31 with their second nearest mate 22 ft off and more, 7 with him
-// within 15; 36 with the nearest help 13 ft off, 17 inside 6. So `odds` of it
-// go by how far off those are as he starts, over the middle one's: the nearest
-// mate, the second, the help (feet, no further than ROOM.far counted).
-const ROOM = { by: [0.034, 0.078, 0.049], far: [24, 28, 14], mid: 2.66 };
+// AND WHERE THERE IS ROOM FOR IT. A man thrown it to post up goes to work, the
+// floor cleared for him (postUp.ts). Anybody else who has it down there with
+// his man on him does where NBA men did, not where our holds happen to have him:
+// of 458 of theirs (81 games of tracking) 3 in 100 had a mate within 10 ft of
+// him over the first half of it, and the nearest help was 10 ft off; of ours, 45,
+// and 7 - drives and catches in a crowd, most of them. So `odds` of it go by how
+// much likelier theirs were to have the nearest mate, the second and the nearest
+// help that far off (feet, no further than ROOM.far counted) than ours.
+const ROOM = { by: [0.196, 0.146, 0.281], far: [24, 28, 14], less: 11.1 };
 export const roomed = (one: number, off: number[]): number => {
 	if (one <= 0) {
 		return 0;
 	}
-	let l = -ROOM.mid;
+	let l = -ROOM.less;
 	for (const [k, by] of ROOM.by.entries()) {
 		l += by * Math.min(ROOM.far[k]!, off[k] ?? ROOM.far[k]!);
 	}
@@ -390,27 +385,36 @@ const posted = (
 	if (!man || least > MAN) {
 		return undefined;
 	}
-	const mates: number[] = [];
-	let helper = Infinity;
-	for (const o of tl.tracks.values()) {
-		if (o.pid < 0 || o === tr || o === man || !shownAt(o, up)) {
-			continue;
+	// (The nearest mate, the second and the nearest help, over the first half.)
+	const room = [0, 0, 0];
+	for (const t of [t0, (t0 + up) / 2]) {
+		const mates: number[] = [];
+		let helper = Infinity;
+		for (const o of tl.tracks.values()) {
+			if (o.pid < 0 || o === tr || o === man || !shownAt(o, up)) {
+				continue;
+			}
+			if (o.team === tr.team) {
+				mates.push(near(o, t));
+			} else {
+				helper = Math.min(helper, near(o, t));
+			}
 		}
-		if (o.team === tr.team) {
-			mates.push(near(o, t0));
-		} else {
-			helper = Math.min(helper, near(o, t0));
+		mates.sort((a, b) => a - b);
+		for (const [k, far] of ROOM.far.entries()) {
+			room[k] =
+				room[k]! + Math.min(far, (k < 2 ? mates[k] : helper) ?? far) / 2;
 		}
 	}
-	mates.sort((a, b) => a - b);
 	const beat = Math.round(q.out / 7);
+	// (A post-up, thrown to him for it: postUp.ts.)
+	const forIt = tl.posts?.some(
+		([who, t]) => who === pid && Math.abs(t - q.out) < 500,
+	);
 	if (
+		!forIt &&
 		hash01(pid * 31 + man.pid, beat) >
-		roomed(oneTo(level, pid, man.pid, q.act?.anim ?? ""), [
-			mates[0] ?? Infinity,
-			mates[1] ?? Infinity,
-			helper,
-		])
+			roomed(oneTo(level, pid, man.pid, q.act?.anim ?? ""), room)
 	) {
 		return undefined;
 	}

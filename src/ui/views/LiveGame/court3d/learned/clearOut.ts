@@ -13,7 +13,7 @@
 // a mate or two still stood round him, and their men with them.
 //
 // Fitted on 81 SportVU games of 2015-16 (set half court; 290,000 looks at a
-// mate before 36,000 catches). Not the man throwing it, nor one in a screen.
+// mate before a catch). Not the man throwing it, nor one in a screen.
 
 // (How hard he is kept to it: as mateRoom.ts MATE_W.)
 export const CLEAR_W = 16;

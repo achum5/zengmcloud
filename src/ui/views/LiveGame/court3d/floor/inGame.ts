@@ -7087,6 +7087,9 @@ export const withFloor = (
 				beatsOnFloor(tl, ta, first.release, (pid) =>
 					levelOf(rated.get(pid), ["drb"]),
 				);
+				if (got.post) {
+					(tl.posts ??= []).push([first.shooter, first.release]);
+				}
 				played.push([ta, first.release]);
 			}
 			stagingBeat();

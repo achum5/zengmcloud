@@ -292,6 +292,8 @@ export type Settings = {
 	caughtRoom?: number;
 	// (And what is run off it leaves it so - actRoom; 1 if unsaid, 0 off.)
 	actRoom?: number;
+	// (Where the four are laid on a post-up: postUp.ts.)
+	postFloor?: number[][][];
 	// (How hard a mate is kept to going in behind the help as NBA ones did -
 	// behindHelp.ts; IN_W if unsaid, 0 off.)
 	behindW?: number;
