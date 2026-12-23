@@ -3798,6 +3798,15 @@ const WATCH_BACK_UNDER = { offense: 3.5, defense: 6.5, dribbler: 6 };
 // turned back round to the front and round again as it wavers about the
 // line.)
 const WATCH_BACK_KEEP = [20, 0.75] as const;
+// (HIS OWN SHOT UP. Off from where he came down, an NBA shooter backs away
+// square to the rim with his eyes on it till it is in or somebody has it,
+// and only then turns and goes: backward, any way more than WATCH_SHOT_BACK
+// round from it, to as quick as a defender's backpedal and a little over -
+// quicker, he has turned and run already. Kept watching this long, ms, after
+// it is settled: he sees it before he turns.)
+const WATCH_SHOT_BACK = 115 * DEG;
+const WATCH_SHOT_UNDER = 7.5;
+const WATCH_SHOT_AFTER = 350;
 const alongPts = (pts: [number, number][], v: number): number => {
 	if (v <= pts[0]![0]) {
 		return pts[0]![1];
@@ -3932,6 +3941,28 @@ const onHisDribble = (tl: CourtTimeline, pid: number, t: number): boolean => {
 	const s = tl.ball[ballIndexAt(tl, t)];
 	return s?.kind === "hold" && s.pid === pid && s.style !== "hold";
 };
+// (Whether a shot of his is still up at t, or was a moment ago.)
+const ownShotUp = (tl: CourtTimeline, pid: number, t: number): boolean => {
+	const i = ballIndexAt(tl, t);
+	for (let k = i; k >= 0; k--) {
+		const s = tl.ball[k]!;
+		if (s.kind === "hold") {
+			// (In somebody's hands no longer than it takes him to see it.)
+			if (t - s.t0 > WATCH_SHOT_AFTER) {
+				return false;
+			}
+		} else if (s.kind === "fly" && "pid" in s.from) {
+			return (
+				s.from.pid === pid &&
+				!s.dead &&
+				!("pid" in s.to) &&
+				s.to.z >= 6 &&
+				(t < s.t1 + WATCH_SHOT_AFTER || !droppedIn(tl, k))
+			);
+		}
+	}
+	return false;
+};
 const watching = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -3976,15 +4007,17 @@ const watching = (
 	const most = alongPts(WATCH_MOST, v) * left * (1 - WATCH_LESS * off);
 	const d = wrapAngle(watchYaw(tl, tr, t, here, mv, fallback) - heading) * left;
 	const a = Math.abs(d);
-	const back = most + LOOK_MOST * DEG;
-	const under =
-		WATCH_BACK_UNDER[
-			sideAt(tl, tr, t) !== tr.team
-				? "defense"
-				: onHisDribble(tl, tr.pid, t)
-					? "dribbler"
-					: "offense"
-		];
+	const shot = ownShotUp(tl, tr.pid, t);
+	const back = shot ? WATCH_SHOT_BACK : most + LOOK_MOST * DEG;
+	const under = shot
+		? WATCH_SHOT_UNDER
+		: WATCH_BACK_UNDER[
+				sideAt(tl, tr, t) !== tr.team
+					? "defense"
+					: onHisDribble(tl, tr.pid, t)
+						? "dribbler"
+						: "offense"
+			];
 	if (a > back && v < under) {
 		return heading + d;
 	}
