@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2051,
+		n: 2052,
 		date: "2026-12-23",
 		text: "College games in 3D have another new building: George Washington's Smith Center, four stands in a white hall under a low ribbed ceiling, with rows stacked over both baskets and four screens in a black hood over center court. With the Team Info file (press Apply Team Info again), George Washington plays in it in navy and gold. Other schools whose arenas hold fewer than about 5,500 play in a plain version of it or of St. Bonaventure's.",
+	},
+	{
+		n: 2051,
+		date: "2026-12-23",
+		text: "3D players show real emotion on their faces: smiles, laughs, shouts, winces, nerves and tears, each measured on real NBA players' faces. A feeling builds and fades instead of switching on and off, and no two players take it quite the same way. You'll see it on draft night, at the podium, in the locker room, and in games after big shots, dunks, misses and fouls.",
 	},
 	{
 		n: 2050,
