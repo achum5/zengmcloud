@@ -76,6 +76,10 @@ export default defineConfig({
 			makeProject("basketball", "node", {
 				name: "basketball",
 				include: ["**/*.test.ts"],
+				// (Tests of the 3D games stage whole ones: at the usual 5 s, those
+				// that say nothing of their own ran out of time, whatever they
+				// found.)
+				testTimeout: 240_000,
 				exclude: [
 					...configDefaults.exclude,
 					...footballTests,

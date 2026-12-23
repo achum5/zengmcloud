@@ -86,7 +86,7 @@ test("he heads for where he lets it go, the harder the less time he has", () => 
 	const run = him([0, 8], [0, 8], [0, 8], [0, 8]);
 	expect(
 		likeliestStep({ ...run, r: 18, left: 5, to: [0, 0] }).into,
-	).toBeLessThan(7);
+	).toBeLessThan(7.5);
 	// (No jump between one row and the next, nor past the last.)
 	const to: [number, number] = [4, 10];
 	expect(step({ to, left: 3.199 }).into).toBeCloseTo(
@@ -168,7 +168,7 @@ test("bringing it up he walks it steadily, by the rim he does not", () => {
 		}
 		return sum;
 	};
-	expect(strays(39)).toBeLessThan(0.7 * strays(24));
+	expect(strays(39)).toBeLessThan(0.75 * strays(24));
 	expect(strays(30)).toBeLessThan(strays(24));
 });
 

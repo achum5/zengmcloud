@@ -16,6 +16,10 @@
   takes back. The pre-push hook runs it too, but only where the hooks are
   installed. Taken back on purpose: a line `Undoes: <sha>` in the commit
   message.
+- A push that touches `court3d` runs `node tools/sameMathOnly.ts` too (two
+  seconds, also in the hook): 3D games are staged on every device, so that
+  code may only use math that comes out the same in every browser
+  (`sameMath.ts`), or league mates see different games.
 - Push only work that is actually finished: typecheck and lint clean, and the
   tests for what changed passing - or no worse than the state of `master`
   before the change.

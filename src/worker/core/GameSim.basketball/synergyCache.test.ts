@@ -1,5 +1,5 @@
 import { assert, test } from "vitest";
-import { resetG } from "../../../test/helpers.ts";
+import { resetCache, resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
 import { player } from "../index.ts";
 import GameSim from "./index.ts";
@@ -19,6 +19,8 @@ import type { Player } from "../../../common/types.ts";
 // are rescaled; this test holds it to that.
 test("lineup synergy tracks the home-court-scaled ratings", async () => {
 	resetG();
+	// (Loading a team asks the cache about its players.)
+	await resetCache();
 	g.setWithoutSavingToDB("userTids", []);
 	g.setWithoutSavingToDB("userTid", 0);
 

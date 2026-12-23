@@ -174,6 +174,10 @@ const WITH_BALL = new Set<AnimName>([
 	"passBounceWide",
 	"passBehind",
 	"passNoLook",
+	"passWrap",
+	"passBounceWrap",
+	"passWhip",
+	"passTouch",
 	"passSnap",
 	"passBounceSnap",
 ]);

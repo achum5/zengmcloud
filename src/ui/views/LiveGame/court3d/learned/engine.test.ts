@@ -227,7 +227,8 @@ describe("learned engine", () => {
 			if (!S || Math.hypot(S[0] - 5.25, S[1] - 25) < 14) {
 				continue;
 			}
-			for (let seed = 0; seed < 12; seed++) {
+			// (Over 12 of each, the mean is give or take .2 ft/s.)
+			for (let seed = 0; seed < 48; seed++) {
 				const g = playLearned(N, c.start, c.result, q * 37 + seed);
 				if (g.endHolder !== c.result.shooter) {
 					continue;
@@ -255,7 +256,7 @@ describe("learned engine", () => {
 		expect(jumpers).toBeGreaterThan(30);
 		expect(slow.length / jumpers).toBeGreaterThan(0.6);
 		expect(slow.reduce((a, b) => a + b, 0) / slow.length).toBeLessThan(0.6);
-	}, 60_000);
+	}, 240_000);
 
 	test("a pass still on its way to a man who shoots a three off it, the man off helping has not started back at him", () => {
 		for (const d of [14, 18]) {
