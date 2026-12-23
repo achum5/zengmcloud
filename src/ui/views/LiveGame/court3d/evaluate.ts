@@ -13732,6 +13732,10 @@ const touchesIt = (tl: CourtTimeline, pid: number, t: number): boolean => {
 	}
 	return x.by.includes(pid);
 };
+// (Which way he is turned at t, and no more of him: all a staging pass wants
+// of evalPlayer, at a part of what it costs.)
+export const turnedTo = (tl: CourtTimeline, tr: Track, t: number): number =>
+	spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t);
 // (A shot wants his hands from his dip on: this long before it goes, ms.)
 const SHOT_WANTS = 300;
 const playerAt = (
@@ -17864,7 +17868,7 @@ const knockedAt = (
 		}
 		const { x, y, w } = a.knock;
 		const deg =
-			((w * (Math.min(t, a.t1) - a.t0)) / 1000) *
+			((w * Math.max(0, Math.min(t, a.t1) - (a.knock.from ?? a.t0))) / 1000) *
 			(1 - smooth01((t - a.t1) / a.knock.ms));
 		const fx = Math.cos(yaw);
 		const fy = Math.sin(yaw);

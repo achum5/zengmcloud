@@ -161,6 +161,22 @@ export const TAKES = {
 		rest: 2300,
 		free: 3000,
 	},
+	// Hit in the chest: his arms thrown up, his feet gone from under him, onto
+	// his seat and right over onto his back, his legs up in the air after him,
+	// along the floor; sat up, and up over one hand.
+	flat: {
+		film: "flat",
+		clock: [
+			[0, 0],
+			[600, 16],
+			[900, 23],
+			[1500, 38],
+			[2300, 66],
+			[3500, 114],
+		],
+		rest: 2300,
+		free: 2800,
+	},
 } as const satisfies Record<
 	string,
 	{

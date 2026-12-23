@@ -198,9 +198,9 @@ export type ShotWindow = {
 	// The line that says how it went (its index in the events).
 	res?: number;
 	// Cut off as it goes up (see shotWindows' `cut`): blocked, or fouled
-	// and missed - `on` the man who does it, on him as it goes up. What
+	// (in or not) - `on` the man who does it, on him as it goes up. What
 	// comes of it is the director's, the glass and the board too.
-	cut?: { on: number };
+	cut?: { on: number; foul?: true };
 	// From an offensive board: the man who has it back down on the floor
 	// with it as it starts, holding it - not on his dribble yet.
 	chinned?: true;
@@ -444,8 +444,8 @@ export const shotWindows = (
 	tl: CourtTimeline,
 	events: readonly RawEvent[],
 	lead = LEAD,
-	// (Blocked shots and fouled misses too - the learned engine's: the man
-	// who blocks or fouls him on him as it goes up.)
+	// (Blocked shots and fouled ones too, in or not - the learned engine's:
+	// the man who blocks or fouls him on him as it goes up.)
 	cut = false,
 	least = LEAST,
 ): ShotWindow[] => {
@@ -464,6 +464,7 @@ export const shotWindows = (
 		let res: RawEvent | undefined;
 		let resAt = -1;
 		let on: number | undefined;
+		let foul = false;
 		for (let k = b.i + 1; k < events.length && k < b.i + 40; k++) {
 			const r = events[k]!;
 			if (
@@ -475,6 +476,7 @@ export const shotWindows = (
 				res = r;
 				resAt = k;
 				on = r.pid;
+				foul = true;
 				break;
 			}
 			if (typeof r.type === "string" && RESULT.test(r.type)) {
@@ -482,6 +484,10 @@ export const shotWindows = (
 				resAt = k;
 				if (cut && r.type.startsWith("blk") && typeof r.pid === "number") {
 					on = r.pid;
+				}
+				if (cut && typeof r.pidFoul === "number") {
+					on = r.pidFoul;
+					foul = true;
 				}
 				break;
 			}
@@ -553,7 +559,9 @@ export const shotWindows = (
 				? { left: e.clock, ...game(b.i, team) }
 				: {}),
 			res: resAt,
-			...(on !== undefined ? { cut: { on } } : {}),
+			...(on !== undefined
+				? { cut: { on, ...(foul ? { foul: true as const } : {}) } }
+				: {}),
 			...(chinned ? { chinned } : {}),
 			release,
 			at,
