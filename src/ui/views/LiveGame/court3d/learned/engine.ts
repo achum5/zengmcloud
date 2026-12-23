@@ -171,6 +171,7 @@ import {
 	goOnWho,
 	offFloor,
 } from "./goOn.ts";
+import { depthTilt } from "./depth.ts";
 import {
 	PLACE_BAND,
 	PLACE_KEEP,
@@ -206,6 +207,7 @@ import {
 	atRate,
 	keepMore,
 	passRate,
+	nextToStarters,
 	patienceOf,
 	shotRate,
 } from "./patience.ts";
@@ -534,6 +536,17 @@ const LANE_WAIT = {
 	from: 1,
 	look: 6,
 };
+// HE IS READY TO THROW IT BEFORE HE THROWS IT. The planner's time from a man's
+// catch to the next one is the NBA's from ball in hand to ball in hand, the
+// tenths they looked and held on to it in it. Ours began to wait for the way
+// only once that time was up, so each wait came on top of it: planned as NBA
+// men, a man passing to a mate not to shoot it threw it 0.25 s late (2,102
+// NBA trips played on from their own starts). So he looks to throw it this
+// long before, tenths, one drawn: how long the engine's men then wait
+// (twenty quantiles, those trips, 1,642 such passes) - no more than half
+// the time he has it. The waits as they fall, the ball gets there when the
+// planner has it. (settings.readyW)
+const READY = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 4, 6, 8, 13, 20];
 // (How near a defender was to an NBA pass's way, its ends not counted, by
 // how far from the rim it was thrown: the median, ft, every 2 ft from 1 ft
 // out - 6,300 passes, 81 SportVU games, set half court.)
@@ -1653,6 +1666,8 @@ type Scoring = {
 	plY: number;
 	plR: number;
 	plW: number;
+	dpX: number;
+	dpY: number;
 	nxOn: boolean;
 	nxX: number;
 	nxY: number;
@@ -1863,6 +1878,15 @@ const scorePlace = (m: Scoring): void => {
 	// (And no farther out of his place off the ball than his share of
 	// NBA defenders.)
 	m.sums.band(m.AHEAD, m, m.plX, m.plY, -Infinity, m.plR, m.plW, m.gVar2);
+};
+const scoreDepth = (m: Scoring): void => {
+	// (And sinking toward the rim no more than they did: so much against each
+	// foot of it. (dpX, dpY) is that way, by how much, in the moves' frame.)
+	const { K, l, C4, AHEAD, dpX, dpY } = m;
+	const d = 2 * (AHEAD - 1);
+	for (let k = 0; k < K; k++) {
+		l[k] = l[k]! - (dpX * C4[k * 8 + d]! + dpY * C4[k * 8 + d + 1]!);
+	}
 };
 const scoreNext = (m: Scoring): void => {
 	// (And as far off the man it goes to next as NBA men left theirs.)
@@ -2389,6 +2413,9 @@ const scoreMoves = (m: Scoring): void => {
 	}
 	if (m.plOn) {
 		scorePlace(m);
+	}
+	if (m.dpX !== 0 || m.dpY !== 0) {
+		scoreDepth(m);
 	}
 	if (m.nxOn) {
 		scoreNext(m);
@@ -3044,12 +3071,15 @@ export const playLearned = (
 					st.hist[0]![st.holder]![1] - RIM_Y,
 				)
 			: -1;
+	// (The man who has it first, next to the usual one - off a board, anybody.)
+	const startPatience =
+		boardRim >= 0 ? patience[st.holder]! : nextToStarters(patience[st.holder]!);
 	if (ast < 0 && r.made !== undefined && (cfg.ownTouch ?? 1) !== 0) {
 		const ownRng = rngOf((seed ^ 0x9e3779b9) >>> 0);
 		const first = holder === shooter;
 		if (
 			first &&
-			ownRng.next() < ownKeep(r.made, trip, keepMore(patience[shooter]!, PT[2]))
+			ownRng.next() < ownKeep(r.made, trip, keepMore(startPatience, PT[2]))
 		) {
 			ownL = Infinity;
 		} else {
@@ -3127,6 +3157,8 @@ export const playLearned = (
 	// 0.44 / 0.47 / 0.48 and 4.7%, 6 whole games, with the pass for the shot
 	// below.) The tenth it started.
 	let clockAt = t0;
+	// (How long before he is to throw it he looks to: READY.)
+	const readyRng = rngOf((seed ^ 0x428a2f98) >>> 0);
 	const LW0 = { ...LANE_WAIT, ...cfg.laneWait };
 	// (The nearest defender to the line from the man with it to man j - each
 	// where he is going to be `ahead` seconds on, its ends not counted - ft.)
@@ -3238,7 +3270,11 @@ export const playLearned = (
 			}
 		} else {
 			// (As long as he keeps it, who he is - patience.ts.)
-			const lets = passRate(patience[holder]!, npass === 0, PT[0]);
+			const lets = passRate(
+				npass === 0 ? startPatience : patience[holder]!,
+				npass === 0,
+				PT[0],
+			);
 			for (const d of dt) {
 				atRate(d, lets);
 			}
@@ -3728,7 +3764,17 @@ export const playLearned = (
 			}
 			const b = pickFrom(dl, rng);
 			const drawn = (b + rng.next()) * 0.2 - since / 10;
-			const rest = drawn - wc / 10;
+			// (Ready before then, to have the waits for the way in it: READY.)
+			const ready =
+				j !== shooter && now === 0 && waited === 0
+					? Math.min(
+							drawn / 2,
+							((cfg.readyW ?? 1) *
+								READY[Math.floor(readyRng.next() * READY.length)]!) /
+								10,
+						)
+					: 0;
+			const rest = drawn - wc / 10 - ready;
 			const dtf0 = Math.max(2, Math.round(rest * 10));
 			dtf = Math.max(soon[k]!, Math.min(dtf0, late[k]!), 2);
 			dts = dtf === dtf0 && rest >= 0.2 ? rest : dtf / 10;
@@ -5402,30 +5448,11 @@ export const playLearned = (
 					hipY - gen[(t * 10 + sc.s) * 2 + 1]!,
 				),
 			);
-		// (And the next pass with it, as far as that leaves it time: thrown
-		// when it was to be, the screen just set, he had no time to use it.
-		// Not one to the shooter: how long he has it before his shot is his.)
-		if (
-			free > was &&
-			plan &&
-			plan.j !== holder &&
-			plan.j !== shooter &&
-			t < plan.c
-		) {
-			const by = Math.min(free - was, plan.by - plan.c);
-			if (by > 0) {
-				plan.c += by;
-				scrUntil += by;
-				const kt = Math.min(plan.c, n - 1);
-				if (kt > keysAt) {
-					S.KXY.copyWithin(kt * 20, keysAt * 20, keysAt * 20 + 20);
-					for (let f = t; f <= kt; f++) {
-						S.TE[f] = kt - f;
-					}
-					keysAt = kt;
-				}
-			}
-		}
+		// (Not the next pass with it: the planner timed that by NBA men with
+		// screens coming as late as theirs came, and put back with each late
+		// one it was thrown a second and more after they threw it, one touch
+		// in ten. He has a tenth of a second less to use it, and as many are
+		// set.)
 		// (Set by the man who has it next, and he can't be there and off it by
 		// the throw to him: not set.)
 		if (
@@ -8632,6 +8659,10 @@ export const playLearned = (
 			let plX = 0;
 			let plY = 0;
 			let plR = 0;
+			// HOW DEEP OFF IT (depth.ts): the mover's lean toward the rim taken
+			// out of him (and, the ball coming in at it, put back).
+			let dpX = 0;
+			let dpY = 0;
 			apart(() => {
 				if (
 					plW > 0 &&
@@ -8680,6 +8711,27 @@ export const playLearned = (
 								),
 							placeBack(now),
 						);
+						const rB = Math.hypot(bx, by);
+						const rK = Math.hypot(x0 - RIM_X, y0 - RIM_Y);
+						const h2 = (Math.max(0, t - 2) * 10 + holder) * 2;
+						const tilt =
+							(cfg.depthW ?? 1) *
+							depthTilt(
+								(Math.hypot(gen[h2]! - RIM_X, gen[h2 + 1]! - RIM_Y) - rB) / 0.2,
+								rB,
+								rK,
+								Math.hypot(px, py),
+								manApart(t, own, holder),
+								cfg.depthTilt,
+								cfg.depthLow,
+							);
+						if (tilt !== 0 && rK > 1) {
+							// (Toward the rim from where he stands, in his own frame.)
+							const ux = ((RIM_X - x0) / rK) * tilt;
+							const uy = ((RIM_Y - y0) / rK) * tilt;
+							dpX = ux * c + uy * s;
+							dpY = uy * c - ux * s;
+						}
 					}
 				}
 			});
@@ -9625,6 +9677,8 @@ export const playLearned = (
 				plY,
 				plR,
 				plW,
+				dpX,
+				dpY,
 				nxOn,
 				nxX,
 				nxY,

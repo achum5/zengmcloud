@@ -102,6 +102,20 @@ Blazers': drops on 38 and 69 of 100 ball screens (the real teams 45 and 76),
 55 and 55 without; the league 59 (61), 56 without. `coverW` 0 is without.
 Tools and fits: `/mnt/project-files/threads/called-coverages`.
 
+**As deep off the ball as NBA defenders** (`depth.ts`, `scoreDepth` in
+`engine.ts`). The mover was fitted a decision at a time, and playing on from its
+own it sinks: defenders off the ball crowded 8 to 12 ft from the rim, 0.4 ft
+deeper than NBA ones with the men and the ball where they were, 0.8 with the
+ball past the arc, and that much farther off their men. `place.ts` holds how far
+out of his place he is, not which way. So each foot a move takes him toward the
+rim counts so much against it, by where the ball is - less for the last man
+back, and the other way about while the ball comes in at the rim, when NBA
+defenders sank and ours less. Fitted by replaying 4 games' half courts till they
+stood as 81 SportVU games' did. On 4 others, off his own man against NBA men so
+placed: 0.44 ft too far before, 0.10 after; no more ground covered, and as many
+of them by the rim on a drive. `depthW` 0 is without. Tools:
+`/mnt/project-files/threads/off-ball-guard`.
+
 **The screen played out** (`r.*` in `engine.bin`, `screenOut` in `nets.ts`,
 `screenSet` in `engine.ts`). Every ball screen, planned or not, is seen as
 it is set - the action labeller's test, by the tenth: a mate off the ball on
@@ -129,7 +143,7 @@ quick as he did. The screener comes as much nearer his spot as NBA screeners
 with as long left and as far to go, and the man with it stays no farther from
 him than 3 in 4 of them did (`roomTo`). A planned screen whose screener is
 farther off than NBA ones were with as little left waits for him (`waitFor` in
-`engine.ts`, `dueIn`), and the next pass with it as far as there is time; the
+`engine.ts`, `dueIn`), not the next pass with it; the
 shooter sets them too, till the last 1.5 s before his shot. Quantile tables
 from 60 SportVU games, 21 more held out. `settings.useW`, `useInW` and `walkW` 0 turn them off.
 
@@ -343,8 +357,10 @@ whatever they do with it next. One number a man says how much: what he is rated
 against) less what his four mates are, fitted on 36,000 touches of 81 SportVU
 games by the rate he lets it go. It tilts the ball plan's time to his pass, his
 own touch before his shot and how often he keeps it all the way to it; over a
-five it adds up to nothing. On 2,102 trips of 21 SportVU games played on from
-the same starts by the men who played them, a touch goes up .137 s for every 10
+five it adds up to nothing. The man who starts a trip is mostly the one who runs
+the team, and the plan's times from there are already such a man's, so he is
+next to the usual starter (`nextToStarters`). On 2,102 trips of 21 SportVU games played on from
+the same starts by the men who played them, a touch goes up .149 s for every 10
 overall (one height), those NBA men's .119, before .015-.039; half of it was in
 the ball plan's own ratings inputs, none in the shooter's own touch. Whoever
 changes how long the average man holds it leaves this be: it is only the
@@ -373,7 +389,13 @@ on 48 SportVU games, checked against 21 others (`throwFrom.ts` on the 21).
 **A pass is let go as NBA ones were.** Due to throw it, a man waits for the way
 to open by how open NBA ways were from there: by the rim they are tight, and
 men threw through them (`LANE_WAIT.from`, `WAY_FROM`). Still shut, he looks for
-a mate who can have it now (`LANE_WAIT.look`). And the shooter is one of the
+a mate who can have it now (`LANE_WAIT.look`).
+The planner's time to the next catch is the NBA's from one man's hands to the
+next's, those waits in it, so he looks to throw it that much sooner (`READY`,
+`settings.readyW`), and a late screener doesn't put the pass back. 2,102 NBA
+trips played on from their own starts by the men who played them, twice: the
+first pass is caught 3.4 s in (NBA 3.3; 3.7 before) and 18 touches in 100 trips
+last over 6 s (15; 21). And the shooter is one of the
 five till his shot: he may be given the ball sooner, play it on and have it
 back, as often as NBA shooters did (`playedOn`, `settings.earlyTouch`).
 

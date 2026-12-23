@@ -1,4 +1,4 @@
-import { g } from "../../util/index.ts";
+import { g, helpers } from "../../util/index.ts";
 import { idb } from "../../db/index.ts";
 import teamOvr from "../team/ovr.ts";
 import getSchedule from "../season/getSchedule.ts";
@@ -71,7 +71,9 @@ import {
 	bracketRatingsByDay,
 	getLinesModelRatings,
 } from "./futuresRatings.ts";
+import { sameSeries } from "../../../common/seriesBets.ts";
 import { bookDoubtFor } from "../../../common/futuresDoubt.ts";
+import { hasPrices, priceSeries, seriesLiveNow } from "./seriesLines.ts";
 import { FUTURES_TOP_PRICE, priceBoard } from "./futuresPricing.ts";
 import {
 	PLAYOFF_FORMULA_ERROR,
@@ -958,7 +960,8 @@ export const getLines = async () => {
 
 	// Only where the playoffs are played by conference does "wins the
 	// conference" name a series (otherwise both finalists can come from one).
-	const byConf = (await getPlayoffsByConf(season)) !== false;
+	const playoffsByConf = await getPlayoffsByConf(season);
+	const byConf = playoffsByConf !== false;
 	// (Only played when a board needs it: in the playoffs the actual bracket
 	// prices the title, and the regular season markets are closed.)
 	let seasonSim: ReturnType<typeof simulateFutures> | undefined;
@@ -1180,6 +1183,49 @@ export const getLines = async () => {
 	// actual bracket), then held and priced as one board (futuresPricing.ts).
 	// Before the playoffs a board still has the season to run, and holds more.
 	const seasonLeft = regularSeasonOver ? 0 : 1 - seasonProgress;
+	// (Each series on the bracket has its own lines: seriesLines.ts.)
+	const roundNow = Math.max(0, playoffSeries?.currentRound ?? 0);
+	const matchupsNow = playoffSeries?.series[roundNow] ?? [];
+	const pairsNow = matchupsNow.flatMap(({ away, home }) =>
+		away ? [[home.tid, away.tid] as const] : [],
+	);
+	const isLiveNow = seriesLiveNow(gate, pairsNow);
+	const series = (bracketSim?.seriesFinals ?? [])
+		.filter(({ tids }) => !isLiveNow(tids))
+		.flatMap((finals) => {
+			const { bestOf, tids, won } = finals;
+			const prices = priceSeries(finals);
+			const matchup = matchupsNow.find(({ home }) => home.tid === tids[0]);
+			const [home, away] = [matchup?.home, matchup?.away].map((side) => {
+				const t = side && teamByTid.get(side.tid);
+				return (
+					t && {
+						tid: t.tid,
+						abbrev: t.abbrev,
+						region: t.region,
+						name: t.name,
+						seed: side.seed,
+					}
+				);
+			});
+			if (!home || !away || !hasPrices(prices)) {
+				return [];
+			}
+			return [
+				{
+					tids,
+					won,
+					bestOf,
+					home,
+					away,
+					nextGid: schedule.find((game) =>
+						sameSeries([game.homeTid, game.awayTid], tids),
+					)?.gid,
+					...prices,
+				},
+			];
+		});
+
 	const titleProb = bracketSim ? bracketSim.titleProb : sim().titleProb;
 	const confProb = bracketSim ? bracketSim.confProb : sim().confProb;
 	const boardOf = (teams: typeof activeTeams, probs: Map<number, number>) =>
@@ -1702,6 +1748,16 @@ export const getLines = async () => {
 		futuresOffWhileLive(liveGames, teamGameRows, regularSeasonOver);
 	return {
 		games,
+		series,
+		seriesRound: helpers.playoffRoundName(
+			roundNow,
+			g.get("numGamesPlayoffSeries").length,
+			playoffsByConf,
+		) as string,
+		// Whether any is off the board for a game that's live.
+		seriesHeld:
+			(g.get("numGamesPlayoffSeries")[roundNow] ?? 1) > 1 &&
+			pairsNow.some(isLiveNow),
 		championship: liveHold ? [] : championship,
 		conferences: liveHold ? [] : conferences,
 		divisions: liveHold ? [] : divisions,

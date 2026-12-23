@@ -20,12 +20,14 @@ import {
 	useBookTeams,
 } from "../components/Sportsbook/bookTeams.tsx";
 import { GameLines, type Game } from "../components/Sportsbook/GameLines.tsx";
+import { SeriesLines } from "../components/Sportsbook/SeriesLines.tsx";
 import { MarketBlock } from "../components/Sportsbook/MarketBlock.tsx";
 import {
 	awardSections,
 	futuresMarkets,
 	gameOffers,
 	offersOf,
+	seriesOffers,
 	TAB_NAMES,
 } from "../components/Sportsbook/offers.ts";
 import { useLiveLines } from "../hooks/useLiveOdds.ts";
@@ -93,6 +95,44 @@ const Games = ({
 			</section>
 		));
 };
+
+const Series = ({
+	board,
+	series,
+	slip,
+}: {
+	board: Props["board"];
+	series: {
+		series: Props["board"]["series"][number];
+		offers: ReturnType<typeof seriesOffers>;
+	}[];
+	slip: BetSlip;
+}) =>
+	series.length === 0 ? (
+		<None
+			text={
+				board.seriesHeld
+					? "Off the board while a game is live"
+					: "No series to bet on right now"
+			}
+		/>
+	) : (
+		<>
+			<h2 className="sb-title">
+				{helpers.upperCaseFirstLetter(board.seriesRound)}
+			</h2>
+			<div className="sb-games">
+				{series.map(({ offers, series }) => (
+					<SeriesLines
+						key={series.tids.join("-")}
+						offers={offers}
+						series={series}
+						slip={slip}
+					/>
+				))}
+			</div>
+		</>
+	);
 
 const isIn = ({ away, home }: Game, tid: number) =>
 	away.tid === tid || home.tid === tid;
@@ -278,6 +318,14 @@ const Book = ({
 				),
 		[board, live, wallet.tid],
 	);
+	const series = board.series
+		.map((series) => ({ series, offers: seriesOffers(series, season) }))
+		// (Yours first.)
+		.sort(
+			(a, b) =>
+				Number(b.series.tids.includes(wallet.tid)) -
+				Number(a.series.tids.includes(wallet.tid)),
+		);
 	const futures = futuresMarkets(board, { abbrevOf, college, season });
 	const awards = awardSections(board, season);
 	const slip = useBetSlip({
@@ -287,6 +335,14 @@ const Book = ({
 				Object.values(offers.away),
 				Object.values(offers.home),
 			]),
+			...series.flatMap(({ offers }) =>
+				[offers.away, offers.home].map(({ exact, games, spread, winner }) => [
+					spread,
+					games,
+					winner,
+					...exact.values(),
+				]),
+			),
 			...[
 				futures.title,
 				futures.finalFour,
@@ -305,7 +361,12 @@ const Book = ({
 	});
 
 	const tabs = SPORTSBOOK_TABS.filter(
-		(key) => wallet.canBet || key !== "mybets",
+		(key) =>
+			(wallet.canBet || key !== "mybets") &&
+			(key !== "series" ||
+				tab === key ||
+				board.seriesHeld ||
+				series.length > 0),
 	).map((key) => ({
 		key,
 		text: TAB_NAMES[key],
@@ -333,6 +394,8 @@ const Book = ({
 			/>
 			{tab === "games" ? (
 				<Games college={college} games={games} slip={slip} />
+			) : tab === "series" ? (
+				<Series board={board} series={series} slip={slip} />
 			) : tab === "futures" ? (
 				<Futures
 					board={board}
