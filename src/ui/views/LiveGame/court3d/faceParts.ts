@@ -1,4 +1,4 @@
-import type { FaceConfig } from "facesjs";
+import { type FaceConfig, featureInfos, featureOps } from "facesjs";
 
 // EVERY FACES.JS PART AS A 3D OBJECT, for a head built round his drawing
 // (see headGeo.ts HeadTone.drawn): each drawing of a part - each nose,
@@ -211,11 +211,19 @@ export type PartFeature = {
 	size?: number;
 	angle?: number;
 	flip?: boolean;
+	// (faces.js's dials: moved, stretched - see its common.ts Dials.)
+	x?: number;
+	y?: number;
+	width?: number;
+	height?: number;
 };
+const DIALS = ["size", "angle", "x", "y", "width", "height"] as const;
 // (`woman`: drawn as one - faces.js's own eyes, brows or hair for one.)
 export type FaceParts = {
 	fatness: number;
 	features: PartFeature[];
+	// (His chin drawn so much lower: the lines on it go with it.)
+	chin?: number;
 	woman?: true;
 };
 export const facePartsOf = (face: FaceConfig): FaceParts | undefined => {
@@ -231,8 +239,9 @@ export const facePartsOf = (face: FaceConfig): FaceParts | undefined => {
 		features.push({
 			part,
 			id,
-			...(typeof f.size === "number" && { size: f.size }),
-			...(typeof f.angle === "number" && { angle: f.angle }),
+			...Object.fromEntries(
+				DIALS.flatMap((k) => (typeof f[k] === "number" ? [[k, f[k]]] : [])),
+			),
 			...(f.flip === true && { flip: true }),
 		});
 	}
@@ -243,53 +252,12 @@ export const facePartsOf = (face: FaceConfig): FaceParts | undefined => {
 		? {
 				fatness: typeof face.fatness === "number" ? face.fatness : 0.5,
 				features,
+				...(face.head?.chin && { chin: face.head.chin }),
 				...(woman && { woman }),
 			}
 		: undefined;
 };
 
-// WHERE FACES.JS PUTS EACH PART (its display(): null, as drawn), and those
-// it makes as wide as he is fat.
-export const FACE_POSITIONS: Record<
-	string,
-	(readonly [number, number] | null)[]
-> = {
-	hairBg: [null],
-	ear: [
-		[55, 325],
-		[345, 325],
-	],
-	head: [null],
-	eyeLine: [null],
-	smileLine: [
-		[150, 435],
-		[250, 435],
-	],
-	miscLine: [null],
-	facialHair: [null],
-	eye: [
-		[140, 310],
-		[260, 310],
-	],
-	eyebrow: [
-		[140, 270],
-		[260, 270],
-	],
-	mouth: [[200, 440]],
-	nose: [[200, 370]],
-	hair: [null],
-	glasses: [null],
-	accessories: [null],
-};
-const FATTENED = new Set([
-	"hairBg",
-	"ear",
-	"head",
-	"facialHair",
-	"hair",
-	"glasses",
-	"accessories",
-]);
 // (x' = a x + c y + e, y' = b x + d y + f: SVG's matrix.)
 export type Affine = readonly [number, number, number, number, number, number];
 const times = (m: Affine, n: Affine): Affine => [
@@ -300,63 +268,29 @@ const times = (m: Affine, n: Affine): Affine => [
 	m[0] * n[4] + m[2] * n[5] + m[4],
 	m[1] * n[4] + m[3] * n[5] + m[5],
 ];
-const move = (x: number, y: number): Affine => [1, 0, 0, 1, x, y];
-// (Scaled round its box's middle, as faces.js's scaleCentered.)
-const scaledAbout = (
-	sx: number,
-	sy: number,
-	cx: number,
-	cy: number,
-): Affine => [sx, 0, 0, sy, cx * (1 - sx), cy * (1 - sy)];
-const turnedAbout = (deg: number, cx: number, cy: number): Affine => {
-	const t = (deg * Math.PI) / 180;
-	const c = Math.cos(t);
-	const s = Math.sin(t);
-	return [c, s, -s, c, cx - c * cx + s * cy, cy - s * cx - c * cy];
-};
-// FACES.JS'S OWN TRANSFORM OF A PART, each place it is drawn (see its
-// drawFeature): moved to its place (its box's middle there - a nose drawn
-// from the side, its edge), turned (the second of two the other way),
-// sized and mirrored round its box's middle (the second of two mirrored),
-// an ear moved in as he is thin; a part drawn as it is, as wide as he is
-// fat. Each op on its box as drawn (getBBox does not see the transform
-// faces.js puts on the part), each after the last in its list - so the
+// FACES.JS'S OWN TRANSFORM OF A PART, each place it is drawn (its
+// placement.ts featureOps - what it draws him with): moved to its place,
+// turned, sized and mirrored round its box's middle, an ear moved in as he is
+// thin, a part drawn as it is as wide as he is fat. Each of its steps on the
+// part as drawn (its box is of that), each after the last in its list - so the
 // last first, on the drawing.
 export const partPlacements = (
 	f: PartFeature,
 	bbox: readonly [number, number, number, number],
-	fatness: number,
+	{ fatness, chin }: Pick<FaceParts, "fatness" | "chin">,
 ): Affine[] => {
-	const [bx, by, bw, bh] = bbox;
-	const cx = bx + bw / 2;
-	const cy = by + bh / 2;
-	const positions = FACE_POSITIONS[f.part] ?? [null];
-	const fat = FATTENED.has(f.part);
-	const out: Affine[] = [];
-	positions.forEach((pos, i) => {
-		const list: Affine[] = [];
-		if (pos) {
-			const edge =
-				f.part === "nose" && (f.id === "nose4" || f.id === "pinocchio");
-			const ax = edge ? (f.flip ? bx + bw : bx) : cx;
-			list.push(move(pos[0] - ax, pos[1] - cy));
-		}
-		if (f.angle !== undefined) {
-			list.push(turnedAbout((i === 0 ? 1 : -1) * f.angle, cx, cy));
-		}
-		const s = f.size ?? 1;
-		if (f.flip || i === 1) {
-			list.push(scaledAbout(-s, s, cx, cy));
-		} else if (s !== 1) {
-			list.push(scaledAbout(s, s, cx, cy));
-		}
-		if (fat && pos) {
-			list.push(move(31 * (1 - fatness) - bx, -by));
-		}
-		if (fat && positions.length === 1 && !pos) {
-			list.push(scaledAbout(0.8 + 0.2 * fatness, 1, cx, cy));
-		}
-		out.push(list.reduce<Affine>((m, n) => times(m, n), [1, 0, 0, 1, 0, 0]));
-	});
-	return out;
+	const info = featureInfos.find((i) => i.name === f.part);
+	if (!info) {
+		return [];
+	}
+	const face = { fatness, body: {}, head: { chin }, [f.part]: f };
+	const [x, y, width, height] = bbox;
+	return featureOps(face as unknown as FaceConfig, info, {
+		x,
+		y,
+		width,
+		height,
+	}).map((ops) =>
+		ops.reduce<Affine>((m, { matrix }) => times(m, matrix), [1, 0, 0, 1, 0, 0]),
+	);
 };

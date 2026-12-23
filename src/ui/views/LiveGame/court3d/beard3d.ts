@@ -34,7 +34,11 @@ export type BeardStyle = {
 	side?: number;
 	hang?: { len: number; shape: "round" | "point" | "square"; wide?: number };
 	thin?: boolean;
+	// (Its lines spread over so much instead - see THIN_SPREAD.)
+	spread?: number;
 	curly?: boolean;
+	// Curls big enough to be seen, each on its own.
+	curls?: boolean;
 	braids?: number;
 };
 const S = (
@@ -79,6 +83,24 @@ export const BEARDS: Record<string, BeardStyle> = {
 	"honest-abe-stache": S("full chin curtain with a mustache", 13, FULL, {
 		hang: round(10, 70),
 	}),
+	"beard-boxed": S("full boxed beard, a thick mustache", 12, FULL, {
+		hang: round(12, 70),
+	}),
+	"beard-faded": S("full beard, its sideburns faded", 10, FULL, {
+		hang: round(8, 65),
+	}),
+	"beard-long": S("long full beard", 15, FULL, { hang: round(70, 85) }),
+	"beard-square": S("long full beard cut square", 15, FULL, {
+		hang: square(50, 100),
+	}),
+	"beard-curly": S("big curly full beard", 20, FULL + 5, {
+		hang: round(45, 88),
+		curls: true,
+	}),
+	"beard-patchy": S("patchy young beard", 4, FULL - 15, {
+		thin: true,
+		spread: 14,
+	}),
 	// Chin straps: a line along his jaw, ear to ear.
 	"chin-strap": S("chin strap", 5, 10),
 	"chin-strapStache": S("chin strap and mustache", 5, 10),
@@ -95,6 +117,9 @@ export const BEARDS: Record<string, BeardStyle> = {
 	fullgoatee6: S("full goatee, three beaded braids off the chin", 9, CHIN + 4, {
 		braids: 3,
 	}),
+	"goatee-long": S("long full goatee", 9, CHIN + 6, { hang: point(62, 45) }),
+	anchor: S("anchor beard: mustache and a line along the chin", 6, CHIN),
+	"mustache-goatee-short": S("mustache and short chin goatee", 6, CHIN),
 	wilt: S("boxed full goatee", 10, CHIN + 8, { hang: square(8) }),
 	"wilt-sideburns-long": S("boxed full goatee, long sideburns", 10, CHIN + 8, {
 		hang: square(8),
@@ -198,6 +223,9 @@ export const BEARDS: Record<string, BeardStyle> = {
 	mustache1: S("chevron mustache", 6, 0),
 	mustache1SB1: S("chevron mustache and mutton chops", 7, 20),
 	mustache1SB2: S("chevron mustache and sideburns", 6, 0),
+	"mustache-thick": S("thick walrus mustache", 10, 0),
+	"mustache-handlebar": S("handlebar mustache, its ends curled up", 7, 0),
+	"mustache-pencil": S("pencil mustache", 3, 0),
 	"mustache-thin": S("wispy young mustache", 3, 0, { thin: true }),
 	// Sideburns, soul patches.
 	sideburns1: S("long flared sideburns", 7, 0),
@@ -208,6 +236,21 @@ export const BEARDS: Record<string, BeardStyle> = {
 };
 export const beardOf = (id: string | undefined) =>
 	id && id !== "none" ? BEARDS[id] : undefined;
+// (Worn longer or shorter than drawn - faces.js facialHair.length: how far
+// it hangs, so much more or less.)
+const LONGER_WIDE = 42;
+export const beardStyle = ({ id, longer }: { id: string; longer?: number }) => {
+	const style = beardOf(id);
+	if (!style || !longer) {
+		return style;
+	}
+	const { len = 0, shape = "round", wide = LONGER_WIDE } = style.hang ?? {};
+	const to = Math.max(0, len + longer);
+	return {
+		...style,
+		hang: to > 0 && style.under > 0 ? { len: to, shape, wide } : undefined,
+	};
+};
 
 // HIS BEARD AS MADE (in the worker - see headWorker.ts, handed to the page
 // with his head):
@@ -231,8 +274,10 @@ export type HeadBeard = {
 	lods: { points: Float32Array; idx: Uint16Array }[];
 	color: readonly [number, number, number];
 	id: string;
+	longer?: number;
 	// Curled tight (his hair is, or his beard is drawn so).
 	coil: boolean;
+	curls?: boolean;
 	// Braids off his chin (see BeardStyle `braids`, gpu/beard3d.ts): the
 	// top of each (x y z, faces.js units), how long, and their beads'
 	// color (0 - 255: as drawn - his team's).
@@ -257,6 +302,7 @@ const CHIN_LEAST = 345;
 // and the way in from it, the middle of him front to back).
 export type BeardSource = {
 	id: string;
+	longer?: number;
 	coil: boolean;
 	color: readonly [number, number, number];
 	mask: {
@@ -543,7 +589,7 @@ const drawnAlone = (src: BeardSource, style: BeardStyle) => {
 		D = stacheWide(D, M, src.lip);
 	}
 	if (style.thin) {
-		D = blur(D, M.w, M.h, THIN_SPREAD * M.scale);
+		D = blur(D, M.w, M.h, (style.spread ?? THIN_SPREAD) * M.scale);
 		for (let i = 0; i < D.length; i++) {
 			D[i] = Math.min(1, D[i]! * THIN_MUCH);
 		}
@@ -825,7 +871,7 @@ export const beardBuild = (
 	shape: BeardShape,
 	meshes: readonly HeadMesh[],
 ): HeadBeard | undefined => {
-	const style = BEARDS[src.id];
+	const style = beardStyle(src);
 	if (!style) {
 		return;
 	}
@@ -915,7 +961,9 @@ export const beardBuild = (
 		lods,
 		color: src.color,
 		id: src.id,
+		...(src.longer && { longer: src.longer }),
 		coil: src.coil || !!style.curly,
+		...(style.curls && { curls: true }),
 		...(braids && { braids }),
 	};
 };

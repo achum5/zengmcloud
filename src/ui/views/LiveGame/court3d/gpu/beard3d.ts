@@ -1,6 +1,6 @@
 import {
 	BEARD_POINT,
-	BEARDS,
+	beardStyle,
 	BROW,
 	BROWS_ID,
 	type HeadBeard,
@@ -60,6 +60,7 @@ uniform int uFirst;
 // Combed the way its chart says (its second byte: see beard3d.ts browsBuild
 // - his brows), lying so far over; or a beard's, down his face.
 uniform int uComb;
+uniform int uCoil;
 uniform float uLean;
 out vec3 vN;
 out vec3 vT;
@@ -109,6 +110,11 @@ void main() {
 	// (Its hairs leaning the way they grow, layer on layer out - combed,
 	// along the way they lie.)
 	vP = aPos - t * (h * (len + hang) * 0.85);
+	if (uCoil == 2) {
+		// (Curls: each a ball of it, wherever it is, not drawn out along the
+		// way it hangs.)
+		vP = aPos + n * (h * len) + down * (h * hang);
+	}
 	if (uComb == 1) {
 		vec3 p0 = aPos - t * (h * len * uLean * 0.85);
 		vP = vec3(dot(p0, cross(n, t)), dot(p0, t), dot(p0, n));
@@ -127,6 +133,9 @@ void main() {
 const f1 = (v: number) => v.toFixed(4);
 // (The noise its hairs are cut from: so many to a side, tiled.)
 const NOISE = 64;
+// (Curls to be seen: so many times as big as tight ones, from a gap between
+// them to the middle of one so far apart in the noise they are cut from.)
+const CURLS = { big: 2.4, from: 0.2, to: 0.66 };
 // (His beard's edge wanders in and out so far at most, faces.js units.)
 const EDGE_WOBBLE = 3;
 const FRAG = `#version 300 es
@@ -145,7 +154,7 @@ uniform sampler3D uNoise;
 uniform mat3 uSee;
 uniform vec3 uHair;
 uniform vec3 uTint;
-// Curled tight (1) or lying straight (0).
+// Curled tight (1), in curls each to be seen (2) or lying straight (0).
 uniform int uCoil;
 // His brows (see VERT uComb): finer hairs, his skin between them.
 uniform int uComb;
@@ -167,8 +176,8 @@ void main() {
 	d = clamp(d + (wob - 0.5) * 2.0 * min(0.9 * d * (1.0 - d), ${f1(EDGE_WOBBLE)} * thins), 0.0, 1.0);
 	// Its hairs at this layer: those that reach out so far. Straight, each
 	// a long thin one down his face; curled, little knots.
-	vec3 at = uCoil == 1
-		? vP * vec3(1.0 / 1.1, 1.0 / 1.3, 1.0 / 1.1)
+	vec3 at = uCoil > 0
+		? vP * vec3(1.0 / 1.1, 1.0 / 1.3, 1.0 / 1.1) * (uCoil == 2 ? ${f1(1 / CURLS.big)} : 1.0)
 		: uComb == 1
 			? vP * vec3(1.0 / ${f1(BROW.hair.across)}, 1.0 / ${f1(BROW.hair.along)}, 1.0 / ${f1(BROW.hair.across)})
 			: vP * vec3(1.0 / 0.9, 1.0 / 3.2, 1.0 / 0.9);
@@ -176,7 +185,9 @@ void main() {
 	float g = texture(uNoise, at).r;
 	float g2 = texture(uNoise, at * 0.31 + 0.37).r;
 	// (Clumped: hairs together in locks, curls in knots.)
-	float strand = g * 0.7 + g2 * 0.3;
+	float strand = uCoil == 2
+		? smoothstep(${f1(CURLS.from)}, ${f1(CURLS.to)}, g * 0.35 + g2 * 0.65)
+		: g * 0.7 + g2 * 0.3;
 	float full = smoothstep(0.04, 0.7, d);
 	float a;
 	if (uComb == 1) {
@@ -193,7 +204,7 @@ void main() {
 		a = clamp((d - 0.2 + (strand - 0.5) * 0.55) * 2.4, 0.0, 1.0) * 0.94;
 	} else {
 		// (Hanging, a mass of it - only its ends thin out.)
-		float reach = mix(strand * mix(0.45, 1.06, d), 0.55 + strand * 0.5, smoothstep(0.05, 0.4, vG));
+		float reach = mix(strand * mix(0.45, 1.06, d), uCoil == 2 ? 0.4 + strand * 0.65 : 0.55 + strand * 0.5, smoothstep(0.05, 0.4, vG));
 		a = smoothstep(vH - 0.12, vH + 0.03, reach) * full;
 	}
 	if (a < 0.02) {
@@ -227,7 +238,7 @@ void main() {
 			float s1 = pow(sqrt(max(0.0, 1.0 - t1 * t1)), 80.0);
 			float s2 = pow(sqrt(max(0.0, 1.0 - t2 * t2)), 20.0);
 			float lit = clamp(dot(n, K) * 0.7 + 0.3, 0.0, 1.0) * ao * uLamps[2].w;
-			float glint = uCoil == 1 ? smoothstep(0.55, 0.85, g) * 0.7 : 1.0;
+			float glint = uCoil > 0 ? smoothstep(0.55, 0.85, g) * 0.7 : 1.0;
 			c += (vec3(s1) * 0.1 + sqrt(uHair) * s2 * 0.12) * lit * glint *
 				(uComb == 1 ? ${f1(BROW.sheen)} : 1.0);
 		}
@@ -537,7 +548,7 @@ export const beardsDraw = (
 			continue;
 		}
 		const brows = b.id === BROWS_ID;
-		const style = brows ? undefined : BEARDS[b.id];
+		const style = brows ? undefined : beardStyle(b);
 		if (!brows && !style) {
 			continue;
 		}
@@ -573,7 +584,7 @@ export const beardsDraw = (
 			[b.color[0] / 255, b.color[1] / 255, b.color[2] / 255],
 			3,
 		);
-		ownInt(own, at, "uCoil", b.coil ? 1 : 0);
+		ownInt(own, at, "uCoil", b.curls ? 2 : b.coil ? 1 : 0);
 		const hang = style?.hang?.len ?? 0;
 		ownOne(own, at, "uLen", style?.len ?? BROW.len);
 		ownOne(own, at, "uHang", hang);

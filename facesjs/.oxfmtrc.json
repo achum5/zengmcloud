@@ -1,0 +1,13 @@
+{
+  "$schema": "../node_modules/oxfmt/configuration_schema.json",
+  "useTabs": false,
+  "printWidth": 80,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "*.md",
+    "*.html",
+    "svgs",
+    "src/svgs.ts",
+    "src/svgs-index.ts"
+  ]
+}

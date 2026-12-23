@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" width="400" height="600">
+	<path d="M200 92C168 92 146 74 146 48C146 22 170 8 200 8C230 8 254 22 254 48C254 74 232 92 200 92Z" fill="$[hairColor]" stroke="#000" stroke-width="4" stroke-linejoin="round"/>
+	<path d="M166 62C160 34 186 20 210 24M182 76C172 48 200 34 228 44M206 80C196 64 214 52 238 60" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+	<path d="M60 310L48 310C44 160 100 92 200 92C300 92 356 160 352 310L340 310C340 295 336 278 326 266C322 240 322 218 308 204C284 192 244 198 200 198C156 198 116 192 92 204C78 218 78 240 74 266C64 278 60 295 60 310Z" fill="$[hairColor]" stroke="#000" stroke-width="4" stroke-linejoin="round"/>
+	<path d="M164 94C176 84 224 84 236 94C226 102 174 102 164 94Z" fill="$[hairColor]" stroke="#000" stroke-width="3" stroke-linejoin="round"/>
+	<path d="M92 206C94 150 130 116 174 96M119 199C121 150 148 116 181 96M146 194C147 150 165 116 187 96M173 191C174 150 183 116 194 96M200 190C200 150 200 116 200 96M227 191C227 150 218 116 207 96M254 194C253 150 235 116 213 96M281 199C280 150 253 116 220 96M308 206C306 150 270 116 226 96" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

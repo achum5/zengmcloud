@@ -19,7 +19,7 @@
 // glasses where they belong, and a wardrobe from civilianClothes instead of a
 // game jersey.
 
-import { svgsIndex, type FaceConfig } from "facesjs";
+import { svgsGenders, svgsIndex, type FaceConfig } from "facesjs";
 import { hashSeed, rngFromSeed } from "../../common/phrasePool.ts";
 import {
 	CIVILIAN_CLOTHES,
@@ -118,7 +118,11 @@ export const MALE_ONLY_BODY = ["body3", "body5"];
 export const MALE_ONLY_EAR = ["ear3"];
 
 const idsFor = (type: keyof typeof svgsIndex, gender: Gender): string[] => {
-	const all = svgsIndex[type] as readonly string[];
+	// (None of the extra ones: added since, they would change who people
+	// already are.)
+	const all = (svgsIndex[type] as readonly string[]).filter(
+		(_, i) => svgsGenders[type][i] !== "extra",
+	);
 	if (gender === "male") {
 		return all.filter((id) => !isFemaleArt(id));
 	}

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" width="400" height="600">
+	<defs><linearGradient id="fade8" gradientUnits="userSpaceOnUse" x1="200" y1="100" x2="200" y2="310"><stop offset="0" stop-color="rgba(0,0,0,0.6)"/><stop offset="1" stop-color="rgba(0,0,0,0.2)"/></linearGradient></defs><path d="M60 310L50 310C50 310 50 305 50 300C50 160 100 100 200 100C300 100 350 160 350 300C350 305 350 310 350 310L340 310C340 310 340 295 340 290C340 285 330 270 325 265C320 260 320 210 310 200C270 160 250 200 200 200C150 200 130 160 90 200C80 210 80 260 75 265C70 270 60 285 60 290C60 295 60 310 60 310Z" fill="url(#fade8)" stroke="none"/>
+	<path d="M126 104C160 74 232 66 284 86C324 100 344 150 344 214C334 212 326 214 320 220C318 208 312 200 304 196C270 204 236 190 200 190C168 190 140 194 118 200Z" fill="$[hairColor]" stroke="#000" stroke-width="4" stroke-linejoin="round"/>
+	<path d="M112 110C76 128 58 166 56 214C66 212 74 214 80 220C82 210 86 204 94 201L106 199Z" fill="$[hairColor]" stroke="#000" stroke-width="4" stroke-linejoin="round"/>
+	<path d="M136 178C140 140 176 104 248 98M158 180C168 146 206 120 280 118M192 180C208 154 246 138 306 144M232 184C250 168 280 160 322 170" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -24,6 +24,8 @@ export type CardsLod = {
 	// skull; across the picture, down it; how far out of his hair, 0 at
 	// his scalp, 1 where it is cut.)
 	pts: Float32Array;
+	// (From this card on, what hangs behind him - see joinCards.)
+	tails?: number;
 };
 export type CardsKit = { lods: CardsLod[]; tiles: number };
 const PER = 7;
@@ -31,6 +33,9 @@ const PER = 7;
 // his hair than its top: 1.2 in the shade of the rest of it, to 1.9 out in
 // the light - see tools/hair/groom_long.py.)
 const HANGING = 1.15;
+// (The first card of a rope of them: out of his scalp no further than this -
+// see tools/hair/ropes.py.)
+const ROPE_ROOT = 0.32;
 
 // Its file: "HCD2", how many of its meshes, how many pictures of locks
 // side by side; each mesh, how many cards, rows, across, then its points
@@ -430,6 +435,10 @@ export const CARD_FILES: Record<
 		// (Long, pulled back tight - a ponytail: round his nape as a short
 		// cut is.)
 		tied?: boolean;
+		// (Laid with other cuts' cards, not its own: theirs, all of them -
+		// a cut the same hair as another but for where it grows, or one and
+		// what hangs behind him.)
+		files?: readonly string[];
 	}
 > = {
 	curly: { v: 1 },
@@ -503,6 +512,77 @@ export const CARD_FILES: Record<
 	female10: { v: 5, atlas: "lock", hang: true },
 	female12: { v: 5, atlas: "lock", hang: true },
 	female11: { v: 1, atlas: "lock" },
+	// (The same hair as another cut's, where his own drawing grows it.)
+	waves: {
+		v: 1,
+		atlas: "short",
+		waves: [0, -0.82, -0.57, 72],
+		files: ["short3"],
+	},
+	lineup: { v: 1, atlas: "short", files: ["short"] },
+	receding: { v: 1, atlas: "short", files: ["short"] },
+	"mini-afro": { v: 1, atlas: "coily", mass: 1, fade: true },
+	frohawk: { v: 1, atlas: "coily", mass: 1, fade: true },
+	"twists-fade": { v: 1, atlas: "curls", fade: true, over: true },
+	"curly-fringe": { v: 1, atlas: "curls", fade: true },
+	"slick-back": { v: 1, atlas: "lock" },
+	quiff: { v: 1, atlas: "lock" },
+	"comb-over": { v: 1, atlas: "lock" },
+	"man-bun": { v: 1, atlas: "lock" },
+	mullet: { v: 1, atlas: "lock", hang: true },
+	"long-curls": { v: 1, atlas: "lock", hang: true },
+	// (Locs and braids hanging: ropes of cards that fall as long hair does -
+	// tools/hair/groom_long.py `ropes`.)
+	"locs-short": {
+		v: 1,
+		atlas: "knots",
+		bare: 0.25,
+		hang: true,
+		whole: true,
+		over: true,
+	},
+	"locs-long": {
+		v: 1,
+		atlas: "knots",
+		bare: 0.25,
+		hang: true,
+		whole: true,
+		over: true,
+	},
+	"locs-fade": {
+		v: 1,
+		atlas: "knots",
+		bare: 0.25,
+		hang: true,
+		whole: true,
+		over: true,
+	},
+	"braids-long": {
+		v: 1,
+		atlas: "knots",
+		bare: 0.25,
+		hang: true,
+		whole: true,
+		over: true,
+	},
+	"cornrows-back": {
+		v: 1,
+		atlas: "knots",
+		bare: 0.75,
+		whole: true,
+		files: ["cornrows"],
+	},
+	"cornrows-curved": { v: 1, atlas: "knots", bare: 0.75, whole: true },
+	// (Cornrows, their ends hanging behind his neck - see hairGrown.ts
+	// BEHIND.)
+	"cornrows-hanging": {
+		v: 1,
+		atlas: "knots",
+		bare: 0.75,
+		whole: true,
+		files: ["cornrows", "cornrow-tails"],
+	},
+	"cornrow-tails": { v: 1, atlas: "knots", hang: true, whole: true },
 };
 export const cardsUrl = (id: string, ext: string) =>
 	`/img/hair/cards/${id}.${ext}?v=${CARD_FILES[id]?.v ?? 0}`;
@@ -563,6 +643,40 @@ export const atlasUrl = (name: string, level: number) =>
 	`/img/hair/cards/${name}.${level}.png?v=${ATLAS_V[name] ?? CARD_FILES[name]?.v ?? 0}`;
 
 const loading = new Map<string, Promise<CardsKit | undefined>>();
+// (Several cuts' cards as one's: the same mesh of each together - each laid
+// with the same rows and across.)
+export const joinCards = (
+	kits: (CardsKit | undefined)[],
+	// (All but the first of them hang off the back of his head.)
+	hangs = false,
+): CardsKit | undefined => {
+	const [first, ...rest] = kits;
+	if (!first || rest.length === 0) {
+		return first;
+	}
+	const lods = first.lods.map((L, l) => {
+		const all = [L];
+		for (const kit of rest) {
+			const M = kit?.lods[l];
+			if (M && M.rows === L.rows && M.across === L.across) {
+				all.push(M);
+			}
+		}
+		const pts = new Float32Array(all.reduce((n, M) => n + M.pts.length, 0));
+		let at = 0;
+		for (const M of all) {
+			pts.set(M.pts, at);
+			at += M.pts.length;
+		}
+		return {
+			...L,
+			cards: all.reduce((n, M) => n + M.cards, 0),
+			pts,
+			...(hangs && { tails: L.cards }),
+		};
+	});
+	return { ...first, lods };
+};
 // (A cut's file no longer kept here: see gpu/heads3d.ts fineCards.)
 export const forgetCards = (id: string) => {
 	loading.delete(id);
@@ -577,6 +691,13 @@ export const loadCards = (
 	if (!got) {
 		const mine = (async () => {
 			try {
+				const files = CARD_FILES[id]!.files;
+				if (files) {
+					return joinCards(
+						await Promise.all(files.map(loadCards)),
+						files.slice(1).some((file) => CARD_FILES[file]?.hang),
+					);
+				}
 				const r = await fetch(cardsUrl(id, "bin"));
 				return r.ok
 					? parseCards(await r.arrayBuffer(), !!CARD_FILES[id]?.hang)
@@ -1001,13 +1122,25 @@ export const cardsLod = (
 		const hang = new Uint8Array(per);
 		const outOf = new Float32Array(per);
 		const up = new Float32Array(per);
+		// (A rope of cards hanging off him - a loc, a braid - grows where its
+		// first card does, all of it.)
+		const ropes = whole && !!CARD_FILES[id]?.hang;
+		let ropeD = 0;
 		for (let c = 0; c < L.cards; c++) {
 			const base = c * per;
 			// (Its root: the middle of its first row.)
 			const ro = (base + Math.floor(L.across / 2)) * PER;
 			const fx = flip ? -1 : 1;
-			const [, rootD] = at(L.pts[ro]! * fx, L.pts[ro + 1]!, L.pts[ro + 2]!);
-			if (rootD < rootLeast) {
+			let [, rootD] = at(L.pts[ro]! * fx, L.pts[ro + 1]!, L.pts[ro + 2]!);
+			if (ropes) {
+				if (L.pts[ro + 6]! < ROPE_ROOT) {
+					ropeD = rootD;
+				}
+				rootD = ropeD;
+			}
+			// (What hangs behind him grows whatever is drawn there.)
+			const tail = c >= (L.tails ?? Infinity);
+			if (rootD < rootLeast && !tail) {
 				continue;
 			}
 			const less = whole ? 1 : sm(ROOT[0], ROOT[1], rootD);
@@ -1017,7 +1150,7 @@ export const cardsLod = (
 			// none grows is where the one before it was - his hairline cut
 			// clean, as a barber lines it up.)
 			let rows = L.rows;
-			for (let row = 1; row < L.rows && !over; row++) {
+			for (let row = 1; row < L.rows && !over && !tail; row++) {
 				const m = (base + row * L.across + Math.floor(L.across / 2)) * PER;
 				const [, d] = at(L.pts[m]! * fx, L.pts[m + 1]!, L.pts[m + 2]!);
 				if (d < edge) {

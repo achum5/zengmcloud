@@ -138,10 +138,14 @@ export type HeadTone = {
 	// His face's parts as faces.js has them, for a drawn head's parts of
 	// their own - his nose... (see faceParts.ts, PART3D).
 	parts?: FaceParts;
+	// His lips so many times as tall as most (see faceReal.ts MOUTH_REST
+	// `full`).
+	lips?: number;
 	// His beard real hair grown out of his skin (see beard3d.ts), not drawn
 	// on him: which of faces.js's it is, and curled tight (his hair is).
 	beard?: {
 		id: string;
+		longer?: number;
 		coil: boolean;
 		color: readonly [number, number, number];
 	};
@@ -3213,6 +3217,7 @@ const field = (
 		tone.beard && cutL.facialHair
 			? ({
 					id: tone.beard.id,
+					longer: tone.beard.longer,
 					coil: tone.beard.coil,
 					color: tone.beard.color,
 					mask: {
@@ -3270,6 +3275,7 @@ const field = (
 						y0: L0.y0,
 					},
 					pupilsApart,
+					tone.lips,
 				)
 			: undefined;
 	const L: HeadLayers = cartoon ? { ...L0, mouth: shut?.parts } : L0;
@@ -3429,6 +3435,7 @@ const field = (
 								half: shut.half,
 								tilt: shut.at.tilt,
 								bow: shut.at.bow,
+								full: shut.full,
 							}
 						: { x: 0, y: low.mouth, half: 50, tilt: 0, bow: 0 },
 					eyes: realEyes.map((e) => ({
@@ -4872,7 +4879,7 @@ const placeParts = (
 		if (!kit || !one || one.lods.length === 0 || kit.rest === "ear") {
 			continue;
 		}
-		for (const m of partPlacements(f, one.bbox, parts.fatness)) {
+		for (const m of partPlacements(f, one.bbox, parts)) {
 			out.push({
 				lods: one.lods,
 				...(one.pins && { pins: one.pins }),
@@ -4913,11 +4920,7 @@ const lineRelief = (
 		}
 		z ??= new Float32Array(L.w * L.h);
 		d ??= new Float32Array(L.w * L.h);
-		for (const [a, b, c, dd, e, ff] of partPlacements(
-			f,
-			one.bbox,
-			parts.fatness,
-		)) {
+		for (const [a, b, c, dd, e, ff] of partPlacements(f, one.bbox, parts)) {
 			const det = a * dd - b * c;
 			if (Math.abs(det) < 1e-9) {
 				continue;

@@ -43,6 +43,8 @@ export const FACIAL_HAIR_TIERS = {
 		"goatee17",
 		"goatee18",
 		"goatee19",
+		"beard-patchy",
+		"mustache-pencil",
 	],
 	// Connected goatees and real mustaches - reads as mid-twenties and up.
 	medium: [
@@ -55,6 +57,10 @@ export const FACIAL_HAIR_TIERS = {
 		"mustache1",
 		"mustache1SB1",
 		"mustache1SB2",
+		"anchor",
+		"goatee-long",
+		"mustache-goatee-short",
+		"mustache-thick",
 	],
 	// Full beards.
 	heavy: [
@@ -65,6 +71,11 @@ export const FACIAL_HAIR_TIERS = {
 		"beard5",
 		"beard6",
 		"beard-point",
+		"beard-boxed",
+		"beard-curly",
+		"beard-faded",
+		"beard-long",
+		"beard-square",
 	],
 	// Mutton chops, neckbeards, chin curtains, Wolverine chops, Wilt sideburns.
 	// LISTED BUT NEVER GENERATED - see NEVER_GENERATE. The list stays because
@@ -107,6 +118,7 @@ export const FACIAL_HAIR_TIERS = {
 		"wilt",
 		"wilt-sideburns-long",
 		"wilt-sideburns-short",
+		"mustache-handlebar",
 	],
 } as const;
 
@@ -206,16 +218,27 @@ export const HAIR_VOLUMINOUS: readonly string[] = [
 	"afro",
 	"afro2",
 	"blowoutFade",
+	"braids-long",
 	"cornrows",
+	"cornrows-back",
+	"cornrows-curved",
 	"curly3",
 	"dreads",
 	"emo",
 	"faux-hawk",
+	"frohawk",
 	"hair",
 	"high",
 	"juice",
+	"locs-fade",
+	"locs-long",
+	"locs-short",
+	"long-curls",
 	"longHair",
+	"man-bun",
 	"messy",
+	"mini-afro",
+	"mullet",
 	"shaggy1",
 	"shaggy2",
 	"spike",
