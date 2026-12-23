@@ -1206,6 +1206,8 @@ export const makeCourtLooks = ({
 				seatDark: spec.stands.seatDark,
 				seatThird: spec.stands.seatThird,
 				seatUpper: spec.stands.seatUpper,
+				seatFourth: spec.stands.seatFourth,
+				seatFifth: spec.stands.seatFifth,
 				seatShell: spec.stands.seatShell,
 				benchColor: spec.stands.bench,
 				trimColor: spec.stands.trim ?? h?.colors?.[0],

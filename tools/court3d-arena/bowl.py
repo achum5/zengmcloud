@@ -837,6 +837,9 @@ MATS = {
     "seatDark": mat_diffuse("seatDark", hexrgb("#141518"), 0.7),
     "seatUpper": mat_diffuse("seatUpper", hexrgb(SPEC.get("SEAT_UPPER", "#33414c")), 0.7),
     "seatThird": mat_diffuse("seatThird", hexrgb(SPEC.get("SEAT_THIRD", "#c4610f")), 0.7),
+    "seatFourth": mat_diffuse("seatFourth", hexrgb(SPEC.get("SEAT_FOURTH", "#75716c")), 0.7),
+    "seatFifth": mat_diffuse("seatFifth", hexrgb(SPEC.get("SEAT_FIFTH", "#9fb0a0")), 0.7),
+    "seatShell": mat_diffuse("seatShell", hexrgb(SPEC.get("SEAT_SHELL", "#17181b")), 0.7),
     # (Cleveland's: the gold walls of its ways in.)
     "gold": mat_diffuse("gold", hexrgb(SPEC.get("GOLD", "#c08a1c"))),
     # (Madison Square Garden's: the bars of colored light between its suites.)
@@ -3532,10 +3535,19 @@ elif not SHELL:
                 pipe(CWM, (px, py, CZ - 0.1), (px, py, HANG(px, py)), 0.06, 4, step=7)
                 beam("steel", (px - ox * sd * 0.4, py - oy * sd * 0.4, CZ - 0.25), (px + ox * sd * 0.2, py + oy * sd * 0.2, CZ - 0.25), 0.3, 0.2)
     LIGHTS = []
+    # (LAMP_GROUPS: not one every 9 ft but in clusters, along the sides and
+    # along the ends: {"side": [(feet from the middle, how many, how far
+    # apart), ...], "end": [...]} - Smoothie King Center's.)
+    LAMPS_IN = SPEC.get("LAMP_GROUPS")
+    even = 0
     for (xa, ya), (xb, yb) in CW_LEGS:
-        n = int(math.hypot(xb - xa, yb - ya) / 9)
-        for k in range(n):
-            t = (k + 0.5) / n
+        ln = math.hypot(xb - xa, yb - ya)
+        n = int(ln / 9)
+        even += n
+        at_ts = [(k + 0.5) / n for k in range(n)]
+        if LAMPS_IN:
+            at_ts = [0.5 + (m + (i - (c - 1) / 2) * gap) / ln for m, c, gap in LAMPS_IN["side" if ya == yb else "end"] for i in range(c)]
+        for t in at_ts:
             x, y = xa + (xb - xa) * t, ya + (yb - ya) * t
             # (Of several, the innermost light the court.)
             if CATWALKS[0][2] - 1 < y < CATWALKS[0][3] + 1:
@@ -3959,7 +3971,7 @@ if SPEC.get("DARK_X") or SPEC.get("BENCH_END"):
             SEATS[i] = (x, y, z, fx, fy, "dark")
         elif _be and abs(fx) > 0.99 and fx * _be < 0 and Y0 + RC <= y <= Y1 - RC:
             SEATS[i] = (x, y, z, fx, fy, "bench")
-print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper", "dark", "bench", "plank", "third")})
+print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper", "dark", "bench", "plank", "third", "fourth", "fifth")})
 
 # THE SEAT, modeled (an arena's plastic seat, as the real refs have it):
 # its shell's back leant back, its back behind it and its top; the pan, its front rolled down; at its right the standard down
@@ -4003,16 +4015,16 @@ for x, y, z, fx, fy, kind in EXPORT_SEATS if EXPORT else SEATS:
     rx, ry = -fy, fx
     # (In the pictures: the black ones black, a bench the pan alone end to
     # end - as the game draws them; in the bake every seat the same.)
-    if not EXPORT and kind in ("dark", "bench", "third"):
+    if not EXPORT and kind in ("dark", "bench", "third", "fourth", "fifth", *(("upper",) if "SEAT_UPPER" in SPEC else ())):
         for k, pts in enumerate(SEAT_FACES):
             if kind == "bench":
                 pts = [(a * 1.19, b, min(c, 0.04)) for a, b, c in pts]
-            acc({"dark": "seatDark", "third": "seatThird", **({"upper": "seatUpper"} if "SEAT_UPPER" in SPEC else {})}.get(kind, "seat")).poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
+            acc({"dark": "seatDark", "third": "seatThird", "fourth": "seatFourth", "fifth": "seatFifth", **({"upper": "seatUpper"} if "SEAT_UPPER" in SPEC else {})}.get(kind, "seat") if not k or kind in ("dark", "third") or "SEAT_SHELL" not in SPEC else "seatShell").poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
         continue
     for pts in SEAT_FACES:
         S.poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
 
-FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88, "dark": 0.94, "bench": 0.97, "plank": 0.94, "third": 0.94}
+FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88, "dark": 0.94, "bench": 0.97, "plank": 0.94, "third": 0.94, "fourth": 0.94, "fifth": 0.94}
 FANS = []
 if EXPORT:
     FILL = {k: 0.0 for k in FILL}
@@ -4152,12 +4164,14 @@ if ROOF == "frames":
         over = -30 < x < COURT_W + 30 and -25 < y < 75
         add_spot(f"lamp{i}", (x, y, z - 0.2), (x, y, 0.0), LAMP * (1.0 if over else 0.35), 100, 0.7, color=tuple(SPEC.get("LAMP_COLOR", (1.0, 0.93, 0.82))))
     LIGHTS = []
+# (In clusters: as much light in all as the even ones give.)
+LAMP_SHARE = even / len(LIGHTS) if SPEC.get("LAMP_GROUPS") else 1.0
 for i, (x, y, z) in enumerate(LIGHTS):
     # Each at the court, a little past the middle of it from where it hangs.
     ax = min(COURT_W - 6, max(6, x)) * 0.6 + COURT_W / 2 * 0.4
     ay = min(44, max(6, y)) * 0.6 + 25 * 0.4
     # (FAN: from further off, each narrower, and so many more of them.)
-    add_spot(f"court{i}", (x, y, z), (ax, ay, 0), COURT_POWER * (FAN.get("power", 1.0) if FAN else 1.0), 34 if FAN else 62, 0.55)
+    add_spot(f"court{i}", (x, y, z), (ax, ay, 0), COURT_POWER * (FAN.get("power", 1.0) if FAN else LAMP_SHARE), 34 if FAN else 62, 0.55)
 HOUSE = float(os.environ.get("HOUSE_POWER", str(SPEC.get("HOUSE", 0.3))))
 # House lights over the seats, turned down for the game: brighter over the
 # lower bowl, dim up top.
@@ -4299,7 +4313,7 @@ GAME_MATS = [
     "louvre", "glowWhite",
 ]
 SEE_THROUGH = {"glass", "rail"}
-KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5, "third": 6}
+KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5, "third": 6, "fourth": 7, "fifth": 8}
 
 
 # FACE_FIX=1: every face of the shell turned to the side it is seen from
