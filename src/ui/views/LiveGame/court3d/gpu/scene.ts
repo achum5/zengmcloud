@@ -214,6 +214,7 @@ import {
 	numbersOf,
 	menCamera,
 	menFineLetGo,
+	marksOn,
 	menOnto,
 	type MenGl,
 	menPaint,
@@ -2320,6 +2321,7 @@ export const prepGpu = (
 									skin: css(man.look.skin),
 									r: man.headR * (f.blurred ? BLURRED_HEADS : 1),
 									heat: man.heat,
+									...(man.marks ? { marks: man.marks } : {}),
 									...(man.look.champCap ? { cap: man.look.champCap } : {}),
 									...(man.face && { face: man.face.face }),
 								},
@@ -2337,6 +2339,7 @@ export const prepGpu = (
 							f.venue?.tint ?? WHITE,
 							LOOK.light,
 							LOOK.shade && !g.unshaded ? g.bones : null,
+							(marks) => marksOn(gl, g, marks),
 							coarseHere() ? PHONE_HEADS : Infinity,
 						);
 						// Their hair, for those whose heads were built bald for

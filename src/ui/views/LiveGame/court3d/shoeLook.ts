@@ -17,6 +17,7 @@ export const KNIT_FROM = 2012;
 
 // How long a shoe is, of his height (meshBody.ts SHOE_ALONG over his foot).
 const LONG = 0.168;
+export const SHOE_LONG = LONG;
 // The wing: from the sole (heights) up to the laces (of how high the shoe
 // is); its back edge and its front, at the one and at the other (t); how much
 // its back edge is hollowed; a line behind it, so far off, half as wide

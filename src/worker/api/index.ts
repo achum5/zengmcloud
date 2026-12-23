@@ -314,14 +314,14 @@ import {
 	nationalPictureIds,
 	parseNationalBroadcasts,
 } from "../../common/nationalBroadcasts.ts";
-import { realGearFor } from "../../common/realGear.ts";
+import { leagueGearFor } from "../util/realGear.ts";
 import {
 	parseRealTeamInfo,
 	realTeamInfoChecked,
 	refreshRealTeamInfo,
 } from "../core/league/realTeamInfoFile.ts";
 import { putHands } from "../util/courtHands.ts";
-import { realShoeFor } from "../../common/realShoes.ts";
+import { leagueShoeFor } from "../util/realShoes.ts";
 import {
 	placeBet as sportsbookPlaceBetCore,
 	placeBetSlip as sportsbookPlaceBetSlipCore,
@@ -2804,11 +2804,11 @@ const getPlayerFaces = async (
 		if (gear) {
 			result[key].gear = gear;
 		}
-		const realShoe = realShoeFor(p.realShoes, season ?? currentSeason);
+		const realShoe = leagueShoeFor(p, season ?? currentSeason, jerseyTid);
 		if (realShoe !== undefined) {
 			result[key].realShoe = realShoe;
 		}
-		const realGear = realGearFor(p.realGear, season ?? currentSeason);
+		const realGear = leagueGearFor(p, season ?? currentSeason, jerseyTid);
 		if (realGear) {
 			result[key].realGear = realGear;
 		}

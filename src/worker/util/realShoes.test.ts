@@ -1,11 +1,12 @@
 import { assert, describe, test } from "vitest";
+import { schoolTid } from "../../common/college.ts";
 import { DEFAULT_LEVEL } from "../../common/budgetLevels.ts";
 import { realShoesSchema } from "../../common/realShoes.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
 import { player } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g } from "./index.ts";
-import { applyRealShoes } from "./realShoes.ts";
+import { applyRealShoes, leagueShoeFor } from "./realShoes.ts";
 
 const LINK = (n: number) => `https://example.com/shoes/${n}.png`;
 
@@ -46,5 +47,37 @@ describe("applyRealShoes", () => {
 		// None listed: the league's left as it is.
 		assert.isFalse(await applyRealShoes(undefined, save));
 		assert.deepStrictEqual(g.get("realShoeList"), shoes.list);
+	});
+
+	test("the rest in what the league wore, a school's players in none", async () => {
+		resetG();
+		await resetCache({ players: [] });
+		const shoe = (n: number) => ({
+			brand: "A",
+			name: `${n}`,
+			picture: LINK(n),
+		});
+		const shoes = realShoesSchema.parse({
+			list: { "a/1": shoe(1), "a/2": { ...shoe(2), cut: "low", paint: true } },
+			common: { "2010": { "a/1": 3, "a/2": 1 } },
+		});
+		await applyRealShoes(shoes, async (x) => {
+			for (const [key, value] of Object.entries(x)) {
+				g.setWithoutSavingToDB(key as any, value as any);
+			}
+		});
+		const seen = { [LINK(1)]: 0, [`${LINK(2)}#paint&cut=low`]: 0 };
+		for (let pid = 0; pid < 400; pid++) {
+			assert.isUndefined(leagueShoeFor({ pid, tid: 0 }, 2009));
+			assert.isUndefined(leagueShoeFor({ pid, tid: 0 }, 2012, schoolTid(3)));
+			seen[leagueShoeFor({ pid, tid: 0 }, 2012)!]! += 1;
+		}
+		assert.strictEqual(Object.keys(seen).length, 2);
+		assert.closeTo(seen[LINK(1)]! / 400, 0.75, 0.08);
+		// His own over them.
+		assert.strictEqual(
+			leagueShoeFor({ pid: 1, tid: 0, realShoes: { "2011": LINK(5) } }, 2012),
+			LINK(5),
+		);
 	});
 });

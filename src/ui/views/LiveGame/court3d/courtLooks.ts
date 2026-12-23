@@ -101,7 +101,9 @@ import { physiqueOf } from "./ratings.ts";
 import { logLine } from "./runLog.ts";
 import type { StandsPaint } from "./scene.ts";
 import { scorersTableFor } from "./scorersTable.ts";
+import { gearMarksOf } from "./gearMarks.ts";
 import { onShoeArt, shoeArtOf } from "./shoeArt.ts";
+import "./shoeArtLoad.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
 import { STAFF_ON } from "./staffWear.ts";
 import { STREET_ON, STREET_THIGH } from "./streetWear.ts";
@@ -1293,6 +1295,7 @@ export const makeCourtLooks = ({
 						shoeArtOf(f?.gear?.shoe?.art),
 						shoeArtOf(f?.gear?.shoeRoad?.art),
 						shoeArtOf(f?.realShoe),
+						gearMarksOf(f?.realGear?.marks),
 					];
 					const was = kept.get(p.pid);
 					if (was && was.made.every((x, i) => x === made[i])) {

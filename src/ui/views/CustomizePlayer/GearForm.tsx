@@ -34,7 +34,7 @@ import {
 	WRIST_WIDTHS,
 	type WristWidth,
 } from "../../../common/playerGear.ts";
-import type { RealShoe } from "../../../common/realShoes.ts";
+import { type RealShoe, wornShoe } from "../../../common/realShoes.ts";
 import {
 	CALF_SLEEVES_FROM,
 	gearWorn,
@@ -816,7 +816,7 @@ export const GearForm = ({
 			art === undefined
 				? undefined
 				: Object.keys(realShoeList).find(
-						(i) => realShoeList[i]!.picture === art,
+						(i) => wornShoe(realShoeList[i]!) === art,
 					);
 		const value =
 			pick === undefined
@@ -846,7 +846,7 @@ export const GearForm = ({
 										color: "white",
 										sole: "white",
 										stripe: "black",
-										art: shoe.picture,
+										art: wornShoe(shoe),
 									});
 								}
 							}

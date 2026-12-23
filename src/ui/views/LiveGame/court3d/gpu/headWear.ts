@@ -5,7 +5,9 @@ import { HEAD_OF } from "../meshOcclude.ts";
 import { seenPx } from "../resolution.ts";
 import { compileSoon, type Prog } from "./gl.ts";
 import type { HeadDrawn } from "./heads3d.ts";
-import { MAN_BONES_UNIT, MAN_SHADE_GLSL } from "./men.ts";
+import { MARK_GLSL, MARK_OF } from "../gearMarks.ts";
+import type { ShoeArt } from "../shoeArt.ts";
+import { MAN_BONES_UNIT, MAN_SHADE_GLSL, MARKS_UNIT } from "./men.ts";
 
 // WHAT HE WEARS ON HIS HEAD ON THE GRAPHICS CARD (see headWear.ts): turned
 // and moved as his head is (see heads3d.ts headPose), lit as he is - the
@@ -47,6 +49,8 @@ void main() {
 		1.0
 	);
 }`;
+// (How big the square a mark on it is in the middle of is, of its half width.)
+const BAND_MARK = "1.7";
 const FRAG = `#version 300 es
 precision highp float;
 precision highp int;
@@ -57,9 +61,13 @@ in vec2 vShade;
 uniform mat3 uSee;
 uniform vec3 uTint;
 uniform int uReal;
+// The marks on his headband: how far round it is, from its middle to its edge
+// (0: none on it).
+uniform vec2 uBand;
+uniform highp sampler2D uMarks;
 out vec4 oCol;
 ${REAL_LIT}
-float grain(vec2 p) {
+${MARK_GLSL}float grain(vec2 p) {
 	vec2 i = floor(p);
 	vec2 u = fract(p);
 	u = u * u * (3.0 - 2.0 * u);
@@ -82,6 +90,13 @@ void main() {
 	float px = length(fwidth(vOn));
 	bool dark = dot(c, vec3(0.2126, 0.7152, 0.0722)) < 0.35;
 	if (of == ${WEAR_OF.terry}) {
+		if (uBand.x > 0.0) {
+			// (Over his forehead, and halfway round from it.)
+			bool behind = abs(vOn.x - uBand.x * 0.5) < uBand.x * 0.25;
+			float x = behind ? vOn.x - uBand.x * 0.5 : vOn.x > uBand.x * 0.5 ? vOn.x - uBand.x : vOn.x;
+			float size = uBand.y * ${BAND_MARK};
+			c = markOn(c, uMarks, behind ? ${MARK_OF.bandBack} : ${MARK_OF.bandFront}, vec2(x, -vOn.y) / size, px / size, 1.0);
+		}
 		// Terry, knit in ribs up and down it.
 		float near = 1.0 - smoothstep(0.7, 1.8, px);
 		if (near > 0.0) {
@@ -186,6 +201,8 @@ export const wearsDraw = (
 	gl: WebGL2RenderingContext,
 	h: WearsGl,
 	heads: readonly HeadDrawn[],
+	// (A sheet of marks put on the unit it is read off: see men.ts marksOn.)
+	marksOn: (marks: ShoeArt) => void,
 	view: Float32Array,
 	tint: readonly number[],
 	real: boolean,
@@ -204,6 +221,8 @@ export const wearsDraw = (
 	gl.uniform1i(u("uReal"), real ? 1 : 0);
 	gl.uniform1i(u("uShade"), shade ? 1 : 0);
 	gl.uniform1i(u("uBones"), MAN_BONES_UNIT);
+	gl.uniform1i(u("uMarks"), MARKS_UNIT);
+	let sheet: ShoeArt | undefined;
 	if (shade) {
 		gl.activeTexture(gl.TEXTURE0 + MAN_BONES_UNIT);
 		gl.bindTexture(gl.TEXTURE_2D, bones);
@@ -224,6 +243,12 @@ export const wearsDraw = (
 		gl.uniformMatrix3fv(u("uSee"), false, see);
 		gl.uniform4fv(u("uLamps"), head.lit);
 		gl.uniform1i(u("uMRow"), head.row);
+		const band = head.marks && wear.band;
+		gl.uniform2f(u("uBand"), band?.round ?? 0, band?.half ?? 0);
+		if (band && head.marks !== sheet) {
+			marksOn(head.marks!);
+			sheet = head.marks;
+		}
 		gl.bindVertexArray(vao);
 		if (solid > 0) {
 			gl.drawElements(gl.TRIANGLES, solid, gl.UNSIGNED_SHORT, 0);

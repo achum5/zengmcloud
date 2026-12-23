@@ -1,5 +1,11 @@
 import { assert, describe, test } from "vitest";
-import { realShoeFor, realShoesOf, realShoesSchema } from "./realShoes.ts";
+import {
+	readShoe,
+	realShoeFor,
+	realShoesOf,
+	realShoesSchema,
+	wornShoe,
+} from "./realShoes.ts";
 import { splitRealTeamInfo } from "./realTeamLooks.ts";
 
 const LINK = (n: number) => `https://example.com/shoes/${n}.png`;
@@ -65,6 +71,35 @@ describe("real shoes", () => {
 		});
 		assert.isFalse(missing.success);
 		assert.include(missing.error?.issues[0]?.message, "brand-c/gone");
+	});
+
+	test("all a shoe says goes with its name", () => {
+		const shoe = {
+			brand: "A",
+			name: "One",
+			picture: LINK(1),
+			cut: "high" as const,
+			paint: true as const,
+			colors: { color: "#112233", sole: "#ffffff", stripe: "#aabbcc" },
+		};
+		const { brand: _, name: __, ...rest } = shoe;
+		assert.deepStrictEqual(readShoe(wornShoe(shoe)), rest);
+		assert.strictEqual(
+			wornShoe({ brand: "A", name: "One", picture: LINK(1) }),
+			LINK(1),
+		);
+		assert.deepStrictEqual(readShoe("pic:abc"), { picture: "pic:abc" });
+		// What makes no sense is left out.
+		assert.deepStrictEqual(readShoe(`${LINK(1)}#cut=clog&colors=1-2-3`), {
+			picture: LINK(1),
+		});
+		// A shoe commonly worn that isn't listed.
+		assert.isFalse(
+			realShoesSchema.safeParse({
+				...FILE.shoes,
+				common: { "1985": { "brand-c/gone": 1 } },
+			}).success,
+		);
 	});
 
 	test("his, season by season", () => {
