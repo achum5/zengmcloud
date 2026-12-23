@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2005,
+		date: "2026-12-23",
+		text: "Trade summaries: win shares after a trade count only what a player did as a pro. His college seasons were being added in, and what he did for his new team showed as 0. The same mix-up is fixed in redrafts, trivia, trading cards, game recaps, and the lists by college, country, jersey number and draft pick.",
+	},
+	{
+		n: 2004,
+		date: "2026-12-23",
+		text: "3D games: the sound is rebuilt so it's a full NBA arena, not a small gym. A big crowd all around you carries it, with the ball, the shoes and the shouts inside it instead of on top, and the arena's music plays during play with new beats and a real drum line.",
+	},
+	{
+		n: 2003,
+		date: "2026-12-23",
+		text: "3D games: each arena's floor and the people around it are lit the way that arena looks on TV. Golden State's front row sits in bright light and Chicago's in the dark, Boston's and Portland's floors are lighter, and Washington's and Miami's are darker.",
+	},
+	{
+		n: 2002,
+		date: "2026-12-23",
+		text: "3D games: players' heads turn at a real person's speed when they look back over a shoulder at the ball. They used to whip from one side to the other in a blink.",
+	},
+	{
 		n: 2001,
 		date: "2026-12-23",
 		text: "3D games: Sacramento plays in its own arena now, built from photos and views from its seats. Black seats all round, the glass front of the building behind the left basket, suites and open lofts under two lit rings, the long scoreboard with its sides bent in, screens leaning toward the floor and the arena's name standing on top, two more boards over the corners, and lit boards over the ways in. With the real Team Info file the sign is the arena's real one, and that part gets there with Apply Team Info in League Settings.",

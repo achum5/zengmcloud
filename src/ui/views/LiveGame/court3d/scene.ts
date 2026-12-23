@@ -3022,6 +3022,9 @@ export const dressFloor = (
 // How the scorer's table built in Blender looks tonight (see gpu/props.ts):
 // its counter's top, its own top's picture, its face's.
 const STILL_RING = { shake: 0, rock: 0, bend: 0 };
+// (All of it in the light there is by the floor in this building: see
+// standsLight.ts.)
+const downOf = (f: Frame) => f.arena.bowl?.data.down.seats ?? 1;
 export const tableLookOf = (
 	f: Frame,
 	screen: BoardScreen,
@@ -3036,6 +3039,7 @@ export const tableLookOf = (
 				out: false,
 				...(f.arena.benchColors ? { teams: f.arena.benchColors } : {}),
 				carried: chairsOut(f),
+				light: downOf(f),
 			}
 		: undefined;
 
@@ -3062,6 +3066,7 @@ export const courtsideLookOf = (f: Frame): PropsLook | undefined => {
 				cooler: c.cooler,
 				near: COURTSIDE_NEAR,
 				tape: photoTape(photoFloorOf(f)),
+				light: downOf(f),
 			}
 		: undefined;
 };
@@ -3087,6 +3092,7 @@ export const extrasLookOf = (f: Frame): PropsLook | undefined => {
 				teams: f.arena.benchColors,
 				cooler: c.cooler,
 				near: COURTSIDE_NEAR,
+				light: downOf(f),
 			}
 		: undefined;
 };
