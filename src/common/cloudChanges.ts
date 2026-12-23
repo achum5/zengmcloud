@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1864,
+		date: "2026-12-22",
+		text: 'Fixed the game sometimes not opening at all on a phone ("Safari can\'t open the page"), every time you tried. It could happen after pressing Update and refresh while an even newer version was still downloading.',
+	},
+	{
 		n: 1863,
 		date: "2026-12-22",
 		text: "3D games: teams with their own arena now play in it in older seasons too, instead of Boston's building. The Warriors, for example, are at home in their own arena in any season, not just from 2020 on.",
