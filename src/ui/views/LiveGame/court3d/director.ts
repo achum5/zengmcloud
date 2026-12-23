@@ -2800,14 +2800,15 @@ const slamLeap = (anim: AnimName, keys: ActKeys): number =>
 // The steps of his gather into a dunk, at the quickest (feet a second).
 const DUNK_STEPS_FTPS = 24;
 // (Gone straight on into them off his run in - see runsOnTo: from up to so
-// long before he gathers it, ms, looked at every so often; coming in at a run,
-// feet a second; and no more than this out, feet, over the way there.)
+// long before he gathers it, ms, looked at every so often; on his way in by
+// then, feet a second; and his pace over the way there no more than this off
+// one evened out from the one to the other, feet a second.)
 const RUNS_ON_FOR = 2000;
 const RUNS_ON_STEP = 50;
-const RUNS_ON_PACE = 6;
-const RUNS_ON_OFF = 2.5;
+const RUNS_ON_PACE = 3;
+const RUNS_ON_OFF = 3;
 // (Near enough: no further back for a better one.)
-const RUNS_ON_NEAR = 0.5;
+const RUNS_ON_NEAR = 0.8;
 // A DUNK, AS FAR THROUGH IT AS ITS MOVE HAS HIM (see poses.ts): off the floor,
 // the ball up at the top, thrown down, his hands on the rim and all his weight
 // on them if he hangs on it (see HANG_GRIP), still hung, off it, and down on
@@ -20234,7 +20235,7 @@ class Director {
 			// (Coming in on the run, his run goes on into his last strides -
 			// not pulled up at the spot he gathers it on and off again.)
 			const on =
-				lobber === undefined && !putback && postMove === undefined
+				!putback && postMove === undefined
 					? this.runsOnTo(shooter, T, gather, tOff, v)
 					: undefined;
 			if (on) {
@@ -22620,7 +22621,7 @@ class Director {
 			if (v < RUNS_ON_PACE) {
 				continue;
 			}
-			const off = Math.abs(dist(P, T) - (((v + v1) / 2) * (tOff - k)) / 1000);
+			const off = Math.abs(dist(P, T) / ((tOff - k) / 1000) - (v + v1) / 2);
 			if (off < least) {
 				least = off;
 				best = { t: k, v };
