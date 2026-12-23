@@ -938,6 +938,10 @@ export type Frame = {
 	// All of it to be made soft once it is drawn (the rest of that one):
 	// no finer than shows through that (see gpu/men.ts BLURRED_FACES).
 	blurred?: true;
+	// Of a title being presented, what of it is in this one, where it is one
+	// of two (see gpu/focus.ts focusSplit): the house lights down, the
+	// stage, the trophy - and the confetti in the air with that.
+	titleParts?: { house?: true; stage?: true; trophy?: true };
 	// A picture taken off the game's men, never seen (the lead-in's
 	// headshots - see leadInHeads.ts): its men made ready apart from the
 	// game's, which are kept as they were (in the one list, every man of
@@ -2145,6 +2149,26 @@ const risingAt = (
 	}
 	return undefined;
 };
+// THE LAST OF A GAME THAT WINS THEM THE CHAMPIONSHIP, their bench: up on its
+// feet all along the side of the floor for it - and, more than one shot ahead,
+// at it already as it runs out.
+const TITLE_NEAR_MS = 25_000;
+const TITLE_THEIRS_MS = 4500;
+const titleNear = (
+	tl: CourtTimeline,
+	t: number,
+	team: Side,
+): "near" | "theirs" | undefined => {
+	const over = tl.title?.side === team ? tl.beats.at(-1) : undefined;
+	if (over?.type !== "gameOver" || t < over.actionStart - TITLE_NEAR_MS) {
+		return undefined;
+	}
+	const board = tl.board?.findLast((b) => b[0] <= t);
+	const ahead = board ? (board[1] - board[2]) * (team === 0 ? 1 : -1) : 0;
+	return ahead > 3 && t > over.actionStart - TITLE_THEIRS_MS
+		? "theirs"
+		: "near";
+};
 // How a bench is at t: up cheering, on its feet, or sat.
 export type BenchMood = "up" | "stood" | "sat";
 const benchMood = (
@@ -2162,8 +2186,10 @@ const benchMood = (
 	// one worth it; the losers' sat where they are.
 	const horn = finalHorn(tl, t);
 	const won = horn?.winner === team;
-	const stood = won || (!horn && tensionAt(tl, t) >= 1);
-	return (roar?.team === team && plays) ||
+	const near = horn ? undefined : titleNear(tl, t, team);
+	const stood = won || near !== undefined || (!horn && tensionAt(tl, t) >= 1);
+	return near === "theirs" ||
+		(roar?.team === team && plays) ||
 		callAt(tl.intro, t)?.team === team ||
 		(won && horn.big && horn.since < HORN_WAVE_MS)
 		? "up"

@@ -45,6 +45,11 @@ const TUNE_HEARD = 0.01;
 // round the bowl, as much of it off the building (ECHO_PA) as straight from
 // them - straight, this much of it.
 const TUNE_STRAIGHT = 0.6;
+// (And not its bass as the building has it: a broadcast's microphones are
+// cut off under the voices, so that the drums don't bury the game - in real
+// ones the low end is 10 dB and more under the middle with the music on.)
+const TUNE_LOW = -8;
+const TUNE_LOW_TURN = 260;
 // THE CROWD CHANTING, HEARD FROM THE FLOOR: from all the way round the bowl,
 // a hundred feet off and more - most of it off the building.
 const CHANT_STRAIGHT = 0.5;
@@ -82,6 +87,7 @@ const HARD_SLOTS = new Set<Slot>([
 	"block",
 	"squeak",
 	"land",
+	"body",
 ]);
 const HARD_SPREAD = 0.35;
 // How bright a take is: its sound's change sample to sample against the
@@ -119,8 +125,8 @@ const CUT_FADE = 0.03;
 // at. Heard through one layer at a time (see reels.ts), each for its share
 // of the range, but where one gives way to the next (`LAYER_CROSS` of the
 // level either side); under `LAYER_FROM` always the quietest.
-const CROWD_QUIET = -33;
-const CROWD_SPAN = 14;
+const CROWD_QUIET = -36;
+const CROWD_SPAN = 20;
 const LAYER_FROM = 0.15;
 const LAYER_CROSS = 0.05;
 const MAKEUP_MOST = 8;
@@ -271,13 +277,22 @@ export class GameSound {
 		});
 		this.reels = new CrowdReels(ctx, this.bedGains, 0x2545f491);
 		this.music = ctx.createGain();
+		let tune: AudioNode = this.music;
+		if (typeof ctx.createBiquadFilter === "function") {
+			const low = ctx.createBiquadFilter();
+			low.type = "lowshelf";
+			low.frequency.value = TUNE_LOW_TURN;
+			low.gain.value = TUNE_LOW;
+			tune.connect(low);
+			tune = low;
+		}
 		const straight = ctx.createGain();
 		straight.gain.value = TUNE_STRAIGHT;
-		this.music.connect(straight);
+		tune.connect(straight);
 		straight.connect(this.out);
 		const musicEcho = ctx.createGain();
 		musicEcho.gain.value = ECHO_PA;
-		this.music.connect(musicEcho);
+		tune.connect(musicEcho);
 		musicEcho.connect(this.echoIn);
 		this.chant = ctx.createGain();
 		this.chant.gain.value = CHANT_STRAIGHT;
@@ -698,7 +713,7 @@ export class GameSound {
 // The whole game this much louder than its sounds as mixed (MIX): about a
 // TV game's level, the limiter keeping the loudest moments in. (A slider's
 // half way is about half as loud to the ear.)
-const LOUDNESS = 1.9;
+const LOUDNESS = 2.2;
 const volumeGain = (v: number) => {
 	const u = Math.min(1, Math.max(0, v));
 	return LOUDNESS * u * u;
