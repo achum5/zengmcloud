@@ -296,9 +296,9 @@ describe("buildNotifications", () => {
 			],
 		};
 		const { endsAt } = clockGame(rows[1])!;
-		const until = async (userTids: number[]) => {
+		const until = async (userTids: number[], label = "playMenu.sim") => {
 			g.setWithoutSavingToDB("userTids", userTids);
-			const out = await buildNotifications("playMenu.sim", end, opts);
+			const out = await buildNotifications(label, end, opts);
 			return out.map(({ targetTids, notBefore }) => [targetTids, notBefore]);
 		};
 		// Its own game over: told now. The late one's teams, and a team with
@@ -308,6 +308,8 @@ describe("buildNotifications", () => {
 			[[2], endsAt],
 			[[4], endsAt],
 		]);
+		// The same, sent by a call that finished while the day was ending.
+		assert.deepEqual(await until([4], "main.lockSet"), await until([4]));
 		// The regular season's last night, the playoffs still kept quiet.
 		g.setWithoutSavingToDB("phase", PHASE.PLAYOFFS);
 		const [start] = await buildNotifications(
@@ -454,16 +456,55 @@ describe("buildNotifications", () => {
 		assert.strictEqual(notifs[0]!.path, "standings");
 	});
 
-	test("a bye with no other games falls back to a simple notice", async () => {
+	// A sim's writes can go up in two: whatever call finishes while it runs
+	// takes the day so far, and the rest follows under the sim's own label.
+	test("the rest of a sim, its games already sent, tells nobody anything", async () => {
+		const rest: Changeset = {
+			changes: [
+				{
+					store: "gameAttributes",
+					id: "awardRacePulses",
+					type: "put",
+					value: { key: "awardRacePulses", value: [] },
+				},
+			],
+		};
+		for (const phase of [
+			PHASE.REGULAR_SEASON,
+			PHASE.PLAYOFFS,
+			PHASE.FREE_AGENCY,
+		]) {
+			g.setWithoutSavingToDB("phase", phase);
+			for (const label of [
+				"playMenu.sim",
+				"playMenu.day",
+				"playMenu.closeDay",
+			]) {
+				assert.deepEqual(await buildNotifications(label, rest, opts), []);
+			}
+		}
+	});
+
+	test("a free agency day tells the room, whatever sent it", async () => {
+		g.setWithoutSavingToDB("phase", PHASE.FREE_AGENCY);
+		g.setWithoutSavingToDB("daysLeft", 12);
 		const notifs = await buildNotifications(
 			"playMenu.day",
-			{ changes: [] },
+			{
+				changes: [
+					{
+						store: "gameAttributes",
+						id: "daysLeft",
+						type: "put",
+						value: { key: "daysLeft", value: 12 },
+					},
+				],
+			},
 			opts,
 		);
 		assert.strictEqual(notifs.length, 1);
-		assert.deepEqual(notifs[0]!.targetTids, [0]);
-		assert.strictEqual(notifs[0]!.title, "Bye day for the Lakers");
-		assert.ok(notifs[0]!.body.includes("No other games"), notifs[0]!.body);
+		assert.strictEqual(notifs[0]!.title, "Free agency day simmed");
+		assert.ok(notifs[0]!.body.includes("12 days of free agency left."));
 	});
 
 	test("All-Star Weekend → room-wide recap with score, MVP, and contest winners", async () => {
@@ -538,10 +579,13 @@ describe("buildNotifications", () => {
 
 		const notifs = await buildNotifications(
 			"playMenu.day",
-			{ changes: [] },
+			{
+				changes: [gamePut(20, { tid: 0, pts: 120 }, { tid: 1, pts: 114 })],
+			},
 			opts,
 		);
-		assert.strictEqual(notifs.length, 1);
+		// (The team that played gets its own game too.)
+		assert.strictEqual(notifs.length, 2);
 		// null = everyone in the room - a device whose team is eliminated (or was
 		// never in the bracket) must still get the playoff scores.
 		assert.strictEqual(notifs[0]!.targetTids, null);

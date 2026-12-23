@@ -15,6 +15,7 @@
 import {
 	handlerAt,
 	leftOdds,
+	calledFor,
 	moveFor,
 	type HandlerAt,
 } from "./learned/dribbleMoves.ts";
@@ -2115,6 +2116,10 @@ const beatOnFloor = (
 // the game before (`from`): its own from there.
 // (His pace over this long either side, ms.)
 const WORKED_PACE = 160;
+// (And how he goes over a bounce and this long either side of it, ms, in so
+// many parts.)
+const CUT_PAD = 150;
+const CUT_READS = 6;
 // (An act of his that starts no sooner than this before it is up, ms - his
 // pass, his shot, up out of that very bounce - keeps him from nothing.)
 const WORKED_UP = 80;
@@ -2200,6 +2205,60 @@ export const handsThroughout = (
 			near,
 		);
 	};
+	// (What the way he goes over a bounce of his calls for, the ball in his
+	// `has` hand: see calledFor.)
+	const called = (
+		tr: Track,
+		t0: number,
+		t1: number,
+		q: HandlerAt,
+		has: Hand,
+		able: number,
+	) => {
+		// (From a little before it to a little after it, in CUT_READS parts: his
+		// quickest at the rim, and to that hand, in the first half of it, his
+		// quickest back in the other - his left as he faces the rim: see
+		// HandlerAt.)
+		if (!floorSpotTo(tr, t0, WORKED_AT)) {
+			return undefined;
+		}
+		const x = rimX(tr.team) - WORKED_AT.x;
+		const y = 25 - WORKED_AT.y;
+		const L = Math.max(1, Math.hypot(x, y));
+		const left = has === "L" ? 1 : -1;
+		const ms = (t1 - t0 + 2 * CUT_PAD) / CUT_READS;
+		const s = ms / 1000;
+		const into: [number, number] = [-Infinity, Infinity];
+		const across: [number, number] = [-Infinity, Infinity];
+		let on = 0;
+		for (let n = 0; n <= CUT_READS; n++) {
+			if (!floorSpotTo(tr, t0 - CUT_PAD + n * ms, WORKED_TO)) {
+				return undefined;
+			}
+			if (n > 0) {
+				const vx = (WORKED_TO.x - WORKED_FROM.x) / s;
+				const vy = (WORKED_TO.y - WORKED_FROM.y) / s;
+				on = (vx * x + vy * y) / L;
+				const over = (left * (vx * y - vy * x)) / L;
+				if (2 * n <= CUT_READS) {
+					into[0] = Math.max(into[0], on);
+					across[0] = Math.max(across[0], over);
+				} else {
+					into[1] = Math.min(into[1], on);
+					across[1] = Math.min(across[1], over);
+				}
+			}
+			WORKED_FROM.x = WORKED_TO.x;
+			WORKED_FROM.y = WORKED_TO.y;
+		}
+		return calledFor(
+			{ into, across, on },
+			q.far,
+			left * q.across,
+			able,
+			hash01(tr.pid * 31 + 5, Math.round(t1)),
+		);
+	};
 	for (let k = 0; k < ball.length; k++) {
 		const s = ball[k]!;
 		if (s.t0 < from || !liveDribble(s) || s.style !== "dribble" || s.still) {
@@ -2274,14 +2333,35 @@ export const handsThroughout = (
 			first = hand;
 		}
 		let has = first;
-		const cuts: { at: number; to: Hand; move: DribbleMove }[] = [];
+		const cuts: { at: number; to: Hand; move: DribbleMove | "spin" }[] = [];
+		let turned = -1;
 		for (; n < tops.length; n++) {
 			const t = tops[n]!;
 			const q = how(tr, t, tops[n - 1]!);
-			const to: Hand = q ? wants(t, q, has) : has;
-			if (q && to !== has) {
+			if (!q) {
+				continue;
+			}
+			// (Not one straight after another.)
+			const call =
+				turned === n - 1
+					? undefined
+					: called(tr, tops[n - 1]!, t, q, has, able);
+			if (call) {
+				turned = n;
+			}
+			const to: Hand = call ? otherHand(has) : wants(t, q, has);
+			if (to !== has) {
 				const u = hash01(pid * 29 + 11, Math.round(t));
-				cuts.push({ at: n, to, move: moveFor(q, has, able, u) });
+				cuts.push({
+					at: n,
+					to,
+					move:
+						call === "spin"
+							? "spin"
+							: call === "snatch"
+								? "legs"
+								: moveFor(q, has, able, u),
+				});
 				has = to;
 			}
 		}
@@ -2338,15 +2418,29 @@ export const handsThroughout = (
 			if (pieces.at(-1)?.t0 === t0) {
 				pieces.pop();
 			}
-			pieces.push({
-				kind: "hold",
-				t0,
-				pid,
-				style: "cross",
-				hand: has,
-				move,
-				rate: 1000 / (t1 - t0),
-			});
+			if (move === "spin") {
+				// (Round with it held in the hand he had it in: see spinBy in
+				// director.ts.)
+				pieces.push({ kind: "hold", t0, pid, style: "hold", hand: has });
+				tr.acts.push({
+					t0,
+					t1,
+					anim: "spinMove",
+					look: { x: rimX(tr.team), y: 25 },
+					...(has === "L" ? { mirror: true as const } : {}),
+				});
+				tr.acts.sort((x, y) => x.t0 - y.t0);
+			} else {
+				pieces.push({
+					kind: "hold",
+					t0,
+					pid,
+					style: "cross",
+					hand: has,
+					move,
+					rate: 1000 / (t1 - t0),
+				});
+			}
 			// (On at the rate he was going by then - unless picked up into both
 			// hands just as it comes up.)
 			while (i < j && ball[i]!.t0 <= t1) {

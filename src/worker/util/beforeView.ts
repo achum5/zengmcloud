@@ -233,6 +233,7 @@ const beforeLeagueSteps = async (newLid: number, conditions?: Conditions) => {
 	// moment that needs no history: one small record per season, and nothing to
 	// do at all in a league that was never renamed. Best effort - a label is
 	// never a reason to fail a league load.
+	loadLog("award names");
 	try {
 		await repairAwardLabels();
 	} catch (error) {

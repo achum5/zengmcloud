@@ -16,6 +16,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1890,
+		date: "2026-12-23",
+		text: "3D games: the man guarding the ball gets down in a real NBA stance. His feet stay wide apart instead of coming together as he slides, and right up on his man he bends at the waist and turns his chest a little to one side instead of standing up straight in front of him.",
+	},
+	{
+		n: 1889,
+		date: "2026-12-22",
+		text: "3D games: ball handlers go at their man like NBA players. They cut hard from one side to the other far more often, as much as NBA players do, so he has to keep sliding with them. They also spin off him now, and pull the ball back through their legs when they stop and back out.",
+	},
+	{
+		n: 1888,
+		date: "2026-12-22",
+		text: "Phone notifications in a shared league: no more \"Bye day ... No other games recently\" right after a day's real news. Some days it also came instead of that day's news, which now always arrives.",
+	},
+	{
+		n: 1887,
+		date: "2026-12-22",
+		text: "On iPhones, leaving the game while a league was still opening and coming back to it no longer ends in an error (\"Attempt to iterate a cursor that doesn't exist\"): it picks up where it was. With college basketball on, a league also opens without waiting for the whole college season's box scores to be read; your school's next line on the scores bar fills in a moment later.",
+	},
+	{
+		n: 1886,
+		date: "2026-12-22",
+		text: "3D games: San Antonio plays in its own arena now, the real building level by level: its eight-sided bowl, the boxes and party rooms over the corners, the open end, and the scoreboard with four leaning screens and more tucked underneath. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1885,
 		date: "2026-12-22",
 		text: "3D games: defenders contest jump shots like NBA defenders. Whoever gets close to the shooter puts a hand up at the shot, and most of them leave their feet. Running out at a man who just caught it, they often come with a hand up too. Before, more than half just watched the shot go up.",

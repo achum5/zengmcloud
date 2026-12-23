@@ -8,7 +8,12 @@ import type { IDBPIndex } from "@dumbmatter/idb";
 import type { LeagueDB } from "../connectLeague.ts";
 import { g } from "../../util/index.ts";
 import { idb } from "../index.ts";
-import { MergedStore, type Exclusive, type Query } from "./engine.ts";
+import {
+	MergedStore,
+	rowsInKeyRange,
+	type Exclusive,
+	type Query,
+} from "./engine.ts";
 
 // The games store holds pro and college games (school tids, gids from
 // COLLEGE_GID_MIN). No selector, season and note are pro games, the way pro
@@ -50,12 +55,8 @@ const proSeasonFromDb = (season: number) =>
 		season,
 	);
 
-const collegeSeasonFromDb = (season: number) => {
-	const [min, max] = collegeGidRange(season);
-	return idb.league
-		.transaction("games")
-		.store.iterate(IDBKeyRange.bound(min, max, false, true));
-};
+const collegeSeasonFromDb = (season: number) =>
+	rowsInKeyRange("games", ...collegeGidRange(season));
 
 const collegeInCache = async () =>
 	Object.values(await idb.cache.collegeGamesByKey());
@@ -75,10 +76,7 @@ class GamesStore extends MergedStore<"games", GamesSelector> {
 		if (selector === undefined) {
 			// The whole store: every pro game
 			return {
-				fromDb: () =>
-					idb.league
-						.transaction("games")
-						.store.iterate(IDBKeyRange.upperBound(COLLEGE_GID_MIN, true)),
+				fromDb: () => rowsInKeyRange("games", -Infinity, COLLEGE_GID_MIN),
 			};
 		}
 

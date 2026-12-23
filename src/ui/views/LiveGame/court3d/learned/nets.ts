@@ -381,6 +381,9 @@ export type Settings = {
 	// quickening or slowing, covered - changePace.ts CHANGE_W if unsaid, 0
 	// off.)
 	changeW?: number;
+	// (And to his own next step among theirs - nextStep.ts STEP_W if unsaid, 0
+	// off.)
+	stepW?: number;
 	// (How hard he is kept to going off it the way NBA men as quick went -
 	// USE_IN_W if unsaid, 0 off - between his draw less and more useInBand.)
 	useInW?: number;

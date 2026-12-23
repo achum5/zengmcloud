@@ -22,6 +22,7 @@ import {
 	resetClockGames,
 } from "../util/clockGames.ts";
 import { loadLog } from "../util/loadLog.ts";
+import { readAgain } from "./interruptedRead.ts";
 import { g, local, lock, sim } from "../util/index.ts";
 import type {
 	AllStars,
@@ -1403,20 +1404,24 @@ class Cache {
 				? COLLEGE_HISTORY_DATA[store as keyof typeof COLLEGE_HISTORY_DATA]
 				: undefined;
 			if (local.autoSave) {
-				await this._loadStore(
-					store,
-					db.transaction([store]),
-					season2,
-					false,
-					getData,
+				await readAgain(() =>
+					this._loadStore(
+						store,
+						db.transaction([store]),
+						season2,
+						false,
+						getData,
+					),
 				);
 			} else if (storeInfos[store].getDataWithAutoSaveDisabled) {
-				await this._loadStore(
-					store,
-					db.transaction([store]),
-					season2,
-					true,
-					getData,
+				await readAgain(() =>
+					this._loadStore(
+						store,
+						db.transaction([store]),
+						season2,
+						true,
+						getData,
+					),
 				);
 			}
 		}
