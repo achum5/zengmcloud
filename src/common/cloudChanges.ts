@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2005,
+		date: "2026-12-23",
+		text: "3D games: a player's whole body carries on from one move into the next. His hips no longer pop up or drop for a split second as he goes from a pass into a run, a run into a contest, or up off the floor for a jump.",
+	},
+	{
 		n: 2004,
 		date: "2026-12-23",
 		text: "3D games: the sound is rebuilt so it's a full NBA arena, not a small gym. A big crowd all around you carries it, with the ball, the shoes and the shouts inside it instead of on top, and the arena's music plays during play with new beats and a real drum line.",

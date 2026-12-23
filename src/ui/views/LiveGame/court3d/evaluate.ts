@@ -11252,13 +11252,17 @@ const plainNow = (tl: CourtTimeline, pid: number, t: number): PlayerState => {
 								: ridingOf(st, feet.ease ?? 0, feet.duty, pace),
 						)
 					: ridingOf(st, feet.ease ?? 0, feet.duty, pace);
-		if (st.from) {
-			st = { ...st, riding: [feet.ease ?? 0, feet.duty, pace] };
+		const riding = st.from
+			? ([feet.ease ?? 0, feet.duty, pace] as const)
+			: undefined;
+		if (riding && !ride) {
+			st = { ...st, riding };
 		}
 		if (ride) {
 			st = {
 				...st,
 				ride,
+				...(riding ? { riding } : {}),
 				...(!aloft && pace > BACK_UP_FROM ? uprightOf(st, pace) : {}),
 				...(!aloft && striding && feet.beat
 					? { feet: hipsThen(st, feet.beat, ride[1], feet.duty) }
