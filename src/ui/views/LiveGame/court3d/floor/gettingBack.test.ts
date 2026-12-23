@@ -1,0 +1,136 @@
+import { assert, describe, test } from "vitest";
+import { COURT_H, COURT_W, type Pt } from "../geometry.ts";
+import { bodyOf } from "../possession/body.ts";
+import { defenderOf, type Seen, threatOf } from "../possession/defense.ts";
+import { STEP_S } from "../possession/movement.ts";
+import { type Backer, backStep, helpBack, type Trip } from "./gettingBack.ts";
+
+// The five who had it at the left end, theirs now and off to the right one.
+const rim = { x: COURT_W - 5.25, y: COURT_H / 2 };
+const LANES = [6, 16, 25, 34, 44];
+
+const run = (
+	starts: Pt[],
+	seconds: number,
+	due: (i: number) => Backer["due"] = () => [],
+	ballY = 25,
+) => {
+	const n = Math.round(seconds / STEP_S);
+	// (Each of theirs up his own lane at 15 ft/s, the ball in the middle's.)
+	const theirs = LANES.map((y) => ({
+		at: Array.from({ length: n + 1 }, (_, k) => ({
+			x: Math.min(75, 16 + 15 * k * STEP_S),
+			y,
+		})),
+	}));
+	const trip: Trip = {
+		won: 0,
+		quick: 0.5,
+		rim,
+		theirs,
+		manAt: (pid) => theirs[pid - 11],
+		holder: () => 13,
+		ball: (k) => ({
+			x: theirs[2]!.at[Math.max(0, Math.min(n, Math.round(k)))]!.x,
+			y: ballY,
+		}),
+	};
+	const five = starts.map((p, i) => {
+		const b: Backer = {
+			pid: i + 1,
+			me: { ...defenderOf(i + 1, undefined, bodyOf(undefined)), back: 0.5 },
+			man: 11 + i,
+			threat: threatOf(undefined),
+			from: 0,
+			due: due(i),
+			how: new Map(),
+		};
+		return { b, o: { at: [p] as Pt[] }, p: { ...p }, v: { x: 0, y: 0 } };
+	});
+	let helper: number | undefined;
+	for (let k = 1; k <= n; k++) {
+		const help = helpBack(five, trip, k, helper);
+		helper = help.helper;
+		for (const m of five) {
+			const mates: Seen[] = five
+				.filter((o) => o !== m)
+				.map((o) => ({ ...o.p, vx: o.v.x, vy: o.v.y }));
+			const q = backStep(m.b, trip, k, m.p, m.v, mates, mates, help)!;
+			m.p = { x: q.x, y: q.y };
+			m.v = { x: q.vx, y: q.vy };
+		}
+		for (const m of five) {
+			m.o.at.push(m.p);
+		}
+	}
+	return five;
+};
+const pairsWithin = (ft: number, all: readonly Pt[]) =>
+	all.flatMap((a, i) =>
+		all.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.y - b.y) < ft),
+	).length;
+
+describe("3D floor: getting back from where the play left them", () => {
+	// (In a bunch at the elbow, as a scramble for a board leaves them.)
+	const bunch = LANES.map((_, i) => ({ x: 14 + i * 2, y: 23 + (i % 2) * 3 }));
+
+	test("out of a bunch they come back spread, all of them ahead of the ball", () => {
+		const five = run(bunch, 3);
+		const at = five.map((m) => m.p);
+		assert.isAbove(pairsWithin(5, bunch), 5);
+		assert.isBelow(pairsWithin(5, at), 2);
+		for (const p of at) {
+			assert.isAbove(p.x, 16 + 15 * 3 - 12);
+			assert.isTrue(p.y > 0 && p.y < COURT_H);
+		}
+	});
+
+	test("nobody jumps, or runs faster than a man can", () => {
+		for (const { o } of run(bunch, 4)) {
+			for (let k = 1; k < o.at.length; k++) {
+				const a = o.at[k - 1]!;
+				const b = o.at[k]!;
+				assert.isBelow(Math.hypot(b.x - a.x, b.y - a.y) / STEP_S, 27);
+			}
+		}
+	});
+
+	test("something of his to do on the way: he is there for it", () => {
+		const at = { x: 60, y: 40 };
+		const k = Math.round(4 / STEP_S);
+		const five = run(bunch, 4, (i) => (i === 4 ? [{ k, at }] : []));
+		const p = five[4]!.p;
+		assert.isBelow(Math.hypot(p.x - at.x, p.y - at.y), 2);
+	});
+
+	test("the ball coming at the rim with nobody in its way: one of them steps up", () => {
+		const D = Array.from({ length: 11 }, (_, k) => ({
+			x: 62 + 16 * k * STEP_S,
+			y: 25,
+		}));
+		const far = { at: [{ x: 70, y: 5 }] };
+		const trip: Trip = {
+			won: 0,
+			rim,
+			theirs: [{ at: D }, far],
+			manAt: (pid) => (pid === 11 ? { at: D } : far),
+			holder: () => 11,
+			ball: (k) => D[Math.max(0, Math.min(10, k))],
+		};
+		const back = (pid: number, man: number, p: Pt) => ({
+			b: {
+				pid,
+				me: defenderOf(pid, undefined, bodyOf(undefined)),
+				man,
+				threat: threatOf(undefined),
+				from: 0,
+				due: [],
+				how: new Map(),
+			} satisfies Backer,
+			o: { at: [p] },
+		});
+		// (His own man beaten, behind him; the other off a man in the corner.)
+		const five = [back(1, 11, { x: 60, y: 27 }), back(2, 12, { x: 80, y: 17 })];
+		assert.equal(helpBack(five, trip, 10, undefined).helper, 2);
+	});
+});

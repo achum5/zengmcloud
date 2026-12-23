@@ -49,6 +49,7 @@ import {
 	attacks,
 	COURT_H,
 	COURT_W,
+	other,
 	type Pt,
 	rimX,
 	type Side,
@@ -97,16 +98,24 @@ import {
 	AFTER_SHOT_TILL,
 	afterShotWay,
 } from "../afterShot.ts";
-import { levelOf, type RatingKey } from "../ratings.ts";
-import { type Body, bodyAt } from "../possession/body.ts";
+import { type CourtRatings, levelOf, type RatingKey } from "../ratings.ts";
+import { type Body, bodyAt, bodyOf as ownBodyOf } from "../possession/body.ts";
+import {
+	backOf,
+	defenderOf,
+	type Seen,
+	threatOf,
+} from "../possession/defense.ts";
 import {
 	effortFor,
 	effortToBrake,
 	type Mover,
 	pushOf,
 } from "../possession/movement.ts";
+import { LOOSE } from "../possession/loop.ts";
 import { finishFrom, finishOdds, pickFinish } from "../finishes.ts";
 import { stage } from "./coach.ts";
+import { type Backer, backStep, helpBack, type Trip } from "./gettingBack.ts";
 import {
 	catchedBy,
 	learnedFrames,
@@ -3189,6 +3198,26 @@ const gotBy = (tl: CourtTimeline, R: number): number | undefined => {
 // the rest is where he was off to anyway.
 const GLASS_GOES = 1.8;
 
+// Each trip: the side on defense in it from when, whom each of them has, how
+// quick a trip it is off a ball won live, and each one's place among NBA men
+// getting back (see Director.turns).
+export type Turn = {
+	t: number;
+	def: Side;
+	men: ReadonlyMap<number, number>;
+	quick?: number;
+	back?: ReadonlyMap<number, number>;
+};
+// (How long it is before he has seen the ball is theirs, ms.)
+const BACK_READ = 250;
+// (One not in it on the glass is off before it is had, having seen whose it
+// will be: this long before, ms, this far out from the rim, ft, and on -
+// eased in from the nearer.)
+const BACK_SOONER = 400;
+const SOONER_FROM = [15, 25] as const;
+// (A steal's begins as it is won: this long before, ms, at the most.)
+const TURN_EARLY = 100;
+
 export const spliceFloor = (
 	tl: CourtTimeline,
 	win: ShotWindow,
@@ -3201,6 +3230,13 @@ export const spliceFloor = (
 	// How hard he goes at a job off the ball, of what most would - see
 	// ../legs.ts.
 	legs?: (pid: number, job: Job) => number,
+	// The trip the other way it leads to, if it does: whom each of the five
+	// has, and when the floor plays next (ms).
+	after?: {
+		turn: Turn;
+		next: number;
+		ratings: (pid: number) => CourtRatings | undefined;
+	},
 ): void => {
 	const A = win.ta;
 	const R = win.release;
@@ -3726,6 +3762,9 @@ export const spliceFloor = (
 		// The shooter up in his shot till then: going on through the air
 		// exactly as he left the floor.
 		air: number;
+		// The ball theirs after it: back on defense his own way (see
+		// gettingBack.ts).
+		back?: Backer;
 	};
 	// THE GLASS, a jumper up (see glass.ts): from the release, each man not
 	// in on the ball (the shooter, the man who gets it, a man after it, a
@@ -4228,6 +4267,109 @@ export const spliceFloor = (
 					);
 	const glassed = new Map<number, { till: number; side: GlassSide }>();
 	const chasers = new Map<number, Chaser>();
+	// THE TRIP THE OTHER WAY, if the ball is theirs next, live or off a basket:
+	// each of the five who had it back on defense his own way (gettingBack.ts).
+	const theirs: Chaser[] = [];
+	const trip = ((): Trip | undefined => {
+		const first = tl.ball.find((b) => b.kind === "hold" && b.t0 >= R - 1);
+		if (
+			!after ||
+			first?.kind !== "hold" ||
+			tl.tracks.get(first.pid)?.team === win.team ||
+			!(win.made || after.turn.quick !== undefined) ||
+			after.turn.t > R + CHASE_MOST
+		) {
+			return undefined;
+		}
+		const segAt = (k: number) =>
+			tl.ball[Math.max(0, lastT0(tl.ball, R + k * STEP))]!;
+		const manAt = (pid: number) => chasers.get(pid);
+		const spotOf = (e: { pid: number } | Pt, k: number): Pt | undefined => {
+			if (!("pid" in e)) {
+				return e;
+			}
+			const at = manAt(e.pid)?.at;
+			return at?.[Math.max(0, Math.min(at.length - 1, Math.round(k)))];
+		};
+		return {
+			won: (first.t0 - R) / STEP,
+			quick: after.turn.quick,
+			rim: { x: rimX(other(win.team)), y: COURT_H / 2 },
+			theirs,
+			manAt,
+			holder: (k) => {
+				const s = segAt(k);
+				return s.kind === "hold" ? s.pid : undefined;
+			},
+			ball: (k) => {
+				const s = segAt(k);
+				if (s.kind === "hold") {
+					return spotOf(s, k);
+				}
+				if (s.kind === "rest") {
+					return s.at;
+				}
+				if (s.kind !== "fly" && s.kind !== "bounce") {
+					return undefined;
+				}
+				const a = spotOf(s.from, k);
+				const b = spotOf(s.to, k);
+				const u = Math.min(
+					1,
+					Math.max(0, (R + k * STEP - s.t0) / Math.max(1, s.t1 - s.t0)),
+				);
+				return a && b
+					? { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }
+					: undefined;
+			},
+		};
+	})();
+	const backFor = (
+		tr: Track,
+		from: number,
+		spotAt: (t: number) => Pt,
+	): Backer | undefined => {
+		const man = after?.turn.men.get(tr.pid);
+		if (!trip || !after || man === undefined || tr.team !== win.team) {
+			return undefined;
+		}
+		const r = after.ratings(tr.pid);
+		const due: { k: number; at: Pt }[] = [];
+		for (const a of tr.acts) {
+			if (
+				a.t0 > from &&
+				a.t0 < Math.min(after.next, cutNext) &&
+				a.anim !== "boxOut" &&
+				a.anim !== "fight" &&
+				!LOOSE.has(a.anim)
+			) {
+				due.push({ k: Math.round((a.t0 - R) / STEP), at: spotAt(a.t0) });
+			}
+		}
+		for (const s of tl.ball) {
+			const t =
+				s.kind === "hold" && s.pid === tr.pid
+					? s.t0
+					: s.kind === "fly" && "pid" in s.to && s.to.pid === tr.pid
+						? s.t1
+						: undefined;
+			if (t !== undefined && t > from && t < Math.min(after.next, cutNext)) {
+				due.push({ k: Math.round((t - R) / STEP), at: spotAt(t) });
+			}
+		}
+		return {
+			pid: tr.pid,
+			me: {
+				...defenderOf(tr.pid, r, ownBodyOf(r)),
+				back: after.turn.back?.get(tr.pid) ?? backOf(tr.pid),
+			},
+			man,
+			threat: threatOf(after.ratings(man)),
+			from: Math.max(0, Math.ceil((from - R) / STEP)),
+			due: due.sort((a, b) => a.k - b.k),
+			how: new Map(),
+		};
+	};
 	apart(() => {
 		for (const [k, pid] of order) {
 			const tr = tl.tracks.get(pid);
@@ -4627,6 +4769,39 @@ export const spliceFloor = (
 					};
 				}
 			}
+			// (Off back down the floor: from as he is, off the glass if he went to
+			// it - and no later than he has seen the ball is theirs.)
+			const back = backFor(
+				tr,
+				Math.max(
+					glassEnd > -Infinity
+						? Math.max(
+								R,
+								(holdTill ?? glassEnd) -
+									BACK_SOONER *
+										ease(
+											Math.min(
+												1,
+												Math.max(
+													0,
+													(Math.hypot(p.x - rim.x, p.y - rim.y) -
+														SOONER_FROM[0]) /
+														(SOONER_FROM[1] - SOONER_FROM[0]),
+												),
+											),
+										),
+							)
+						: -Infinity,
+					Math.min(
+						glassEnd > -Infinity
+							? -Infinity
+							: Math.max(R, offForOtherEnd(tr, shotA ?? R, rim, dirAt)),
+						after ? after.turn.t + BACK_READ : Infinity,
+					),
+					downOf(pid === win.shooter ? upOf(tr) : undefined),
+				),
+				spotAt,
+			);
 			// (None on past the picture's next cut, nor looking ahead past it.)
 			const longest = Math.max(
 				heldTill === undefined
@@ -4765,6 +4940,12 @@ export const spliceFloor = (
 				react,
 				a0,
 				air,
+				...(back &&
+				!board?.goers.some(
+					(g) => g.pid === pid && back.from < (g.key + BOARD_AFTER - R) / STEP,
+				)
+					? { back }
+					: {}),
 			});
 		}
 	});
@@ -4788,11 +4969,37 @@ export const spliceFloor = (
 			// (Where a man pulling up is, as pushOf reads him: written afresh
 			// each time, never kept.)
 			const pushing: Mover = { x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, yaw: 0 };
+			theirs.push(
+				...all.flatMap(([, c]) => (c.tr.team === win.team ? [] : [c])),
+			);
+			const five = all.flatMap(([, c]) =>
+				c.back ? [{ b: c.back, o: c }] : [],
+			);
+			// (Where everybody is as one of the five decides, written over each
+			// time; and, for each of the five, which of them are his teammates and
+			// which anybody else at all.)
+			const seen = all.map((): Seen => ({ x: 0, y: 0, vx: 0, vy: 0 }));
+			const others = new Map(
+				five.map(({ o }) => [
+					o,
+					{
+						mates: seen.filter(
+							(_, i) => all[i]![1] !== o && all[i]![1].tr.team === o.tr.team,
+						),
+						all: seen.filter((_, i) => all[i]![1] !== o),
+					},
+				]),
+			);
+			let help: ReturnType<typeof helpBack> = {};
 			for (
 				let t = R + STEP;
 				t <= last && all.some(([, c]) => !c.done);
 				t += STEP
 			) {
+				const k = Math.round((t - R) / STEP);
+				if (trip && k > trip.won) {
+					help = helpBack(five, trip, k, help.helper);
+				}
 				for (const [, c] of all) {
 					if (c.done) {
 						continue;
@@ -4800,6 +5007,33 @@ export const spliceFloor = (
 					if (t > c.end) {
 						c.done = true;
 						continue;
+					}
+					if (trip && c.back && k > c.back.from) {
+						for (let i = 0; i < all.length; i++) {
+							const { p, v } = all[i]![1];
+							const S = seen[i]!;
+							S.x = p.x;
+							S.y = p.y;
+							S.vx = v.x;
+							S.vy = v.y;
+						}
+						const near = others.get(c)!;
+						const n = backStep(
+							c.back,
+							trip,
+							k,
+							c.p,
+							c.v,
+							near.mates,
+							near.all,
+							help,
+						);
+						if (n) {
+							c.push = { x: n.ax, y: n.ay };
+							c.v = { x: n.vx, y: n.vy };
+							c.p = { x: n.x, y: n.y };
+							continue;
+						}
 					}
 					// (Where he is is a step back from t: matched against where the
 					// director has him then, going on as the director has him going
@@ -5452,6 +5686,10 @@ export const spliceFloor = (
 					);
 					const q = samples[i]!;
 					return { anim: animOf("glass", Math.hypot(q.vx, q.vy), off) };
+				}
+				const back = t > R && chased.back?.how.get(Math.round((t - R) / STEP));
+				if (back) {
+					return { anim: back };
 				}
 				if (t < A || t > R) {
 					const m = oldAt(t);
@@ -6154,11 +6392,7 @@ export const withFloor = (
 	// (How much its league shoots threes: learned/spacing.ts.)
 	era?: number,
 	// (Whom each defender has, from when each trip begins, in time order.)
-	turns: readonly {
-		t: number;
-		def: Side;
-		men: ReadonlyMap<number, number>;
-	}[] = [],
+	turns: readonly Turn[] = [],
 ): { played: [number, number][]; tried: number } => {
 	const played: [number, number][] = [];
 	const rated = new Map(players.map((p) => [p.pid, p.ratings]));
@@ -6201,7 +6435,21 @@ export const withFloor = (
 	)
 		.filter((w) => w.ta >= (tl.from ?? -Infinity))
 		.sort((a, b) => a.ta - b.ta);
-	for (const first of wins) {
+	// (The next trip the other way, if it begins before the floor next plays.)
+	const tripAfter = (w: ShotWindow, n: number) => {
+		const next = wins.slice(n + 1).find((x) => x.ta > w.release)?.ta;
+		const turn = turns.find((x) => x.t > w.release - TURN_EARLY);
+		return turn?.def === w.team &&
+			turn.men.size === 5 &&
+			turn.t < (next ?? Infinity)
+			? {
+					turn,
+					next: next ?? Infinity,
+					ratings: (pid: number) => rated.get(pid),
+				}
+			: undefined;
+	};
+	for (const [n, first] of wins.entries()) {
 		if (nets) {
 			// (From where it was found - or, with a window before it laid in
 			// since, the ball in the air there now, from as soon after as it
@@ -6240,6 +6488,7 @@ export const withFloor = (
 					(pid, key) => levelOf(rated.get(pid), [key]),
 					first.cut ? undefined : finishAt(first),
 					legsWith(ten!),
+					tripAfter(first, n),
 				);
 				beatsOnFloor(tl, ta, first.release, (pid) =>
 					levelOf(rated.get(pid), ["drb"]),
