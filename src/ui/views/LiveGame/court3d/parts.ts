@@ -432,9 +432,17 @@ export const KEPT = new Set([
 	// (The game's shot clock and lines.)
 	"shotClockFull",
 	"season",
+	"era",
 	"floorLines",
 	// (Who was sent back after the last basket.)
 	"backAfter",
+	// (When the trip in hand is over by the sim's clock, who ends it with a
+	// foul on purpose, who shoots at the end of it and gets the board.)
+	"simTill",
+	"after",
+	"boardOff",
+	// (A title's winners all over each other, from when to when.)
+	"pile",
 ]);
 // Stretches, from [0] to [1].
 const SPANS = new Set([
