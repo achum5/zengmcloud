@@ -8170,7 +8170,7 @@ def _sac_low():
     pen = {"rows": (24, 26), "z": _SAC_FLOOR, "wall": "plaster", "lip": 0.5}
     return {
         "span": ("ring",), **_SAC_LOW, **_SAC_SEAT, "kind": "lower", "wall": "black", "lip": 0.4,
-        "late": [(("side", _sac_b(0), "far"), 1)],
+        "late": [(("side", ("C", _SAC_B[0]), "far"), 1)],
         "aisles": [
             S(18.0), S(53.2), {"at": _sac_line(0, 20.0, 99.0, 2.3)}, {"at": F(1.2, 60.0), "only": _SAC_FAR, "rows": (8, 26)}, {"at": F(1.2, 60.0), "only": _SAC_NEAR},
             {"at": _sac_line(1, 20.0, 99.0, -2.3), "only": _SAC_FAR}, {"at": _sac_line(1, 20.0, 99.0, -2.3), "only": _SAC_NEAR, "rows": (11, 26)},
@@ -8200,7 +8200,8 @@ def _sac_up():
     return [
         {
             "span": _SAC_RING, "edge": _sac_line(1, 103.0, 151.0), **_SAC_UP, **_SAC_SEAT, "rows": 16, "kind": "upper", "wall": "fascia", "foot": 62.0, "lip": 0.4, "ends": [(0.0, "plaster", 2.6)],
-            "short": [(_SAC_RIGHT, 2)],
+            # (Up the bends themselves: no D, or it would be kept square to the rows.)
+            "short": [(("from", "fr", ("C", _SAC_B[1]), "nr", ("C", _SAC_B[1])), 2)],
             "aisles": [
                 *({"at": s, "rows": r} for s in (S(24.5), S(70.5), F(1.0, 115.0)) for r in ((0, 2), (9, 16))),
                 {"at": _sac_line(0, 103.0, 151.0, 2.2), "rows": (0, 16)}, {"at": _sac_line(1, 103.0, 151.0, 2.2), "rows": (0, 16)}, {"at": E(24.0), "rows": (0, 2), "only": _SAC_R},
@@ -8260,7 +8261,7 @@ def _sac_hall():
         bx("woodLight", 203.6, 205.0, y - 5.4, y + 5.4, 55.1, 58.3)
     bx("fascia", 197.9, 201.9, -past + 2.0, past - 2.0, 64.6, 66.5)
     bx("fascia", 201.9, 214.0, -wide, wide, 64.6, 66.5)
-    quad("ribbon", [X(197.6, -past + 2.0, 66.5), X(197.6, past - 2.0, 66.5), X(197.6, past - 2.0, 69.9), X(197.6, -past + 2.0, 69.9)], (1, 0, 0))
+    quad("ribbon", [X(197.2, -past + 2.0, 66.5), X(197.2, past - 2.0, 66.5), X(197.2, past - 2.0, 69.9), X(197.2, -past + 2.0, 69.9)], (1, 0, 0))
     bx("fascia", 197.65, 198.4, -past + 2.0, past - 2.0, 66.4, 70.1)
     return boxes, panels
 
@@ -8390,7 +8391,7 @@ SACRAMENTO = {
             # The second one, the rail along the upper deck's front.
             # (And under the suites past the lofts' end.)
             *({"span": ("from", q, a, q, b), "mat": "cream", "pts": [(124.0, 53.6), (102.8, 53.6)]} for q, a, b in (("fl", _sac_b(1), F(-21.0, 97.0)), ("nl", F(-21.0, 97.0), _sac_b(1)))),
-            {"span": _SAC_RING, "mat": "cream", "pts": [(124.0, 61.9), (101.7, 61.9)]},
+            {"span": _SAC_RING, "mat": "cream", "pts": [(102.8, 61.9), (101.7, 61.9)]},
             {"span": _SAC_RING, "mat": "ribbon", "pts": [(101.7, 61.95), (101.7, 64.3)]},
             {"span": _SAC_RING, "mat": "fascia", "pts": [(101.7, 64.3), (101.7, 64.6), (102.2, 64.6), (102.2, 63.13), (103.2, 63.13)]},
             {"span": _SAC_RING, "mat": "fascia", "pts": [(101.9, 64.58), (101.95, 64.6)], "rail": 1.6},

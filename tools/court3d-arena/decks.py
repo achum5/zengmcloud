@@ -1252,6 +1252,11 @@ def build(k, spec):
             band(mat, us, d0 + 0.5, z, d0 + 0.5, z + lip)
             for e in (us[0], us[-1]):
                 side_poly(mat, e, [(d0, zf), (d1, zf), (d1, z), (d0, z + lip)])
+            # (Rows go on behind it: the wall up to them, and round its ends.)
+            if r1 < len(D) - 1 and Z[r1] > z + 0.5:
+                band(mat, us, d1, z, d1, Z[r1])
+                for e in (us[0], us[-1]):
+                    side_poly(mat, e, [(d0, z), (d1, z), (d1, Z[r1]), (d0, max(z, Z[r0]))])
             k["pipe_rail"](us, d0 + 0.25, z + lip, h=2.6 - lip, post=7.0)
             seat_run(u - hu * 0.9, u + hu * 0.9, d0 + 2.4, z, [], "dark", 2.6)
             return
