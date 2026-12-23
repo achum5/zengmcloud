@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1898,
+		date: "2026-12-23",
+		text: "3D games on phones should stutter less. The phone could be building the next live game in the background the whole time you watched one, and now it never does that while a 3D game is playing. A game that was already built when you open it also gets ready on its own opening picture, so it starts sooner and without the freeze in its first second.",
+	},
+	{
 		n: 1897,
 		date: "2026-12-23",
 		text: "3D games: Milwaukee plays in its own arena now, built from real photos and seat views: black seats all the way up, a tunnel to the floor in every corner with a lit board over it, suites under a ribbon board that runs around the building, the open bar on top of one end, and the big four-sided scoreboard with four more boards over the corners. With the real Team Info file it says the arena's real name.",
