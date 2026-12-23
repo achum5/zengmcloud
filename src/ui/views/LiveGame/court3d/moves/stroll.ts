@@ -108,6 +108,12 @@ const ARM = 7;
 const ARM_MOST = 21;
 // (Degrees, each foot side on to him.)
 const ASIDE = 17;
+// (His hips' line over the foot he is on, that hip up, the other let down
+// with the leg it swings; his shoulders' the other way, the two of them a
+// little over that foot: degrees, all of his weight on the one.)
+const HIP_UP = 2.4;
+const OVER_FOOT = 1;
+const RIBS_BACK = 0.6;
 export const strolls = (
 	feet: readonly [StrollFoot, StrollFoot],
 	// His hip joint, his foot flat under it: how high his ankle is.
@@ -117,6 +123,7 @@ export const strolls = (
 ): void => {
 	let h = 0;
 	let on = 0;
+	let right = 0;
 	for (const x of feet) {
 		if (x.since < 0 || x.until < 0) {
 			continue;
@@ -129,6 +136,7 @@ export const strolls = (
 		const f = Math.min(1.6, Math.abs(x.ahead) * ROCKS);
 		h += w * Math.sqrt(d * d - f * f);
 		on += w;
+		right += x === feet[0] ? w : -w;
 	}
 	const up = on > 0 ? h / on : reach(KNEE + GIVE);
 	// (Which leg is out in front, and how far: his right, over 0. His arms go
@@ -144,7 +152,11 @@ export const strolls = (
 	out.legs = aside + 1.8 * x;
 	out.lean = 1.5 + 4 * unit(3);
 	out.twist = -1.6 * x;
-	out.tilt = 0;
+	// (How much more of him is over his right foot than his left, -1 to 1.)
+	const over = on > 0 ? right / on : 0;
+	out.tilt = -OVER_FOOT * over;
+	out.hipTilt = HIP_UP * over;
+	out.sideBend = -RIBS_BACK * over;
 	out.hipN = 0;
 	out.kneeN = 0;
 	out.hipF = 0;

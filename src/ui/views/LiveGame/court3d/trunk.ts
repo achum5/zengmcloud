@@ -17,7 +17,9 @@ import type { Limb, Skeleton, V3 } from "./poses.ts";
 //   (Borkowski et al. 2016, Pan et al. 2018).
 // - Turning, it is the other way round: his lower back's bones turn a degree
 //   and a half each of 45 (Fujii et al. 2007), his ribs' have the rest.
-// - Over to a side, his lower back has about two thirds.
+// - Over to a side, his lower back has about two thirds - and running, his
+//   ribs go back the other way on it: his hips' line and his shoulders' tip
+//   against each other every step, his back an S between them (see `both`).
 // - A raised arm is not his arm's alone: his collarbone comes up and back,
 //   his shoulder blade turns up under it 40 degrees or so, and his shoulder
 //   with them - up and in, more and more past the first 30 degrees
@@ -29,23 +31,56 @@ const RAD = Math.PI / 180;
 // Where up his back - of the way from between his hip joints to the top of
 // it, at his neck's foot - each piece of him is (see tools/court3d-body
 // weights.py: what each holds), and of all his back's bend, turn and lean to
-// a side from his pelvis up, how much there is by there. (His back starts to
-// bend above his pelvis: SACRUM.)
+// a side from his pelvis up, how much there is by there: of the lean his
+// lower back has and the one his ribs have on it, too (`low`, `high`). (His
+// back starts to bend above his pelvis: SACRUM.)
 const SACRUM = 0.17;
 export const SPINE = [
-	{ piece: "spine1", at: 0.27, bend: 0.23, turn: 0.05, over: 0.22 },
-	{ piece: "spine2", at: 0.5, bend: 0.78, turn: 0.17, over: 0.67 },
-	{ piece: "spine3", at: 0.71, bend: 0.88, turn: 0.5, over: 0.82 },
-	{ piece: "spine4", at: 0.86, bend: 0.96, turn: 0.8, over: 0.93 },
+	{
+		piece: "spine1",
+		at: 0.27,
+		bend: 0.23,
+		turn: 0.05,
+		over: 0.22,
+		low: 0.45,
+		high: 0,
+	},
+	{
+		piece: "spine2",
+		at: 0.5,
+		bend: 0.78,
+		turn: 0.17,
+		over: 0.67,
+		low: 1,
+		high: 0,
+	},
+	{
+		piece: "spine3",
+		at: 0.71,
+		bend: 0.88,
+		turn: 0.5,
+		over: 0.82,
+		low: 1,
+		high: 0.35,
+	},
+	{
+		piece: "spine4",
+		at: 0.86,
+		bend: 0.96,
+		turn: 0.8,
+		over: 0.93,
+		low: 1,
+		high: 0.75,
+	},
 ] as const;
 const N = SPINE.length;
 // (How much of a bend the line from one end of it to the other has: the rest
 // is on past that, at its top.)
-const lineHas = (by: "bend" | "over") => {
+const lineHas = (by: "bend" | "over" | "low" | "high") => {
 	let sum = 0;
 	let t = SACRUM;
 	let w = 0;
-	for (const p of [...SPINE, { at: 1, bend: 1, over: 1 }]) {
+	for (const p of [...SPINE, { at: 1, bend: 1, over: 1, low: 1, high: 1 }]) {
 		sum += ((p.at - t) * (w + p[by])) / 2;
 		t = p.at;
 		w = p[by];
@@ -54,6 +89,8 @@ const lineHas = (by: "bend" | "over") => {
 };
 const BEND_LINE = lineHas("bend");
 const OVER_LINE = lineHas("over");
+const LOW_LINE = lineHas("low");
+const HIGH_LINE = lineHas("high");
 
 // How much his back bends (degrees), his trunk so far down on his thighs -
 // 30 degrees apart, from straight up: as measured, all of it, a man touching
@@ -71,6 +108,9 @@ const BACK_MOST = 22;
 // Over to a side: how much more it bends than the line of it, to so far.
 const OVER_MORE = 1.3;
 const OVER_MOST = 32;
+// (Told both his hips' line and his shoulders' - see Pose.lines - neither
+// part of it goes further than this, whatever they ask.)
+const EACH_MOST = 22;
 
 // HIS SHOULDERS' OWN WAY (heights; how far up, off the same looks): up, his
 // arm all the way up; back, that arm out to his side - less of it, out in
@@ -166,8 +206,10 @@ export type Trunk = {
 	turn: number;
 	// How much longer his spine is than made, all along it (1, as made).
 	long: number;
-	// The line from his hips to its top.
+	// The line from his hips to its top; and that, square to his shoulders:
+	// what they and his arms go round with, onto his chest as it is.
 	line: V3;
+	block: V3;
 };
 export const newTrunk = (): Trunk => ({
 	pelvis: newPiece(),
@@ -178,6 +220,7 @@ export const newTrunk = (): Trunk => ({
 	turn: 0,
 	long: 1,
 	line: newV(),
+	block: newV(),
 });
 
 const forward = newV();
@@ -185,6 +228,7 @@ const upright = newV();
 const left = newV();
 const sum = newV();
 const tmp = newV();
+const across = newV();
 
 // How far down on his thighs his trunk is (degrees): each leg's, the one
 // further back having most of the say.
@@ -250,11 +294,15 @@ const pieceAt = (
 // HIS BACK, FROM HIS HIPS TO HIS NECK, into `out`: his skeleton `sk`, his
 // back `torso` long as made (feet).
 export const trunkOf = (
-	sk: Pick<Skeleton, "pelvis" | "chest" | "legL" | "legR" | "armL" | "armR">,
+	sk: Pick<
+		Skeleton,
+		"pelvis" | "chest" | "legL" | "legR" | "armL" | "armR" | "lines"
+	>,
 	torso: number,
 	out: Trunk = newTrunk(),
 ): Trunk => {
-	const { pelvis, chest, spine, line } = out;
+	const { pelvis, chest, spine, line, block } = out;
+	const lines = sk.lines ?? 0;
 	const P = sk.pelvis;
 	const C = sk.chest;
 	const df = C.f - P.f;
@@ -271,11 +319,12 @@ export const trunkOf = (
 	squareInto(upright, line, left, UP);
 	crossInto(forward, left, upright);
 	const bend = bendsBy(onThighs(sk)) * RAD;
-	const over = within((side / RAD) * OVER_MORE, OVER_MOST) * RAD;
+	const worked = within((side / RAD) * OVER_MORE, OVER_MOST) * RAD;
 	// His pelvis: rolled back off that line as much as his back's bend has
-	// him, tipped to the side what his back doesn't have.
+	// him, tipped to the side what his back doesn't have - or, told how the
+	// line across his hips lies, lying on it.
 	const back = -bend * BEND_LINE;
-	const tips = side - over * OVER_LINE;
+	const tips = (side - worked * OVER_LINE) * (1 - lines);
 	const cb = Math.cos(back);
 	const sb = Math.sin(back);
 	set(
@@ -295,13 +344,34 @@ export const trunkOf = (
 	squareInto(pelvis.s, left, pelvis.a, LEFT);
 	crossInto(pelvis.f, pelvis.s, pelvis.a);
 	set(pelvis.h, P.f, P.s, P.u);
+	// His shoulders' line; and his back over to a side as far as his ribs are
+	// square to it, told how it lies.
+	const la = sk.armL.root;
+	const ra = sk.armR.root;
+	unitInto(across, la.f - ra.f, la.s - ra.s, la.u - ra.u, left);
+	squareInto(block, line, across, UP);
+	let over = worked;
+	let low = 0;
+	let high = 0;
+	if (lines > 0) {
+		const c = Math.cos(bend);
+		const n = Math.sin(bend);
+		const square = Math.atan2(
+			-(c * dot(pelvis.a, across) + n * dot(pelvis.f, across)),
+			Math.max(0.2, dot(pelvis.s, across)),
+		);
+		// (Both of these: `low` and `high` to the top of him come to it, and
+		// to the line of his back between them.)
+		const want =
+			(side - tips - square * HIGH_LINE) / (LOW_LINE - HIGH_LINE) / RAD;
+		low = within(want, EACH_MOST) * RAD * lines;
+		high = within(square / RAD - want, EACH_MOST) * RAD * lines;
+		over = worked * (1 - lines) + square * lines;
+	}
 	// His ribs at its top, first as if not turned: then how far round his
 	// shoulders have them.
 	pieceAt(chest, pelvis, bend, over, 0);
-	const la = sk.armL.root;
-	const ra = sk.armR.root;
-	set(tmp, la.f - ra.f, la.s - ra.s, la.u - ra.u);
-	turnedBy(sum, squareInto(sum, tmp, line, left), line, chest.a);
+	turnedBy(sum, squareInto(sum, across, block, left), block, chest.a);
 	const turn = Math.atan2(-dot(sum, chest.f), dot(sum, chest.s));
 	pieceAt(chest, pelvis, bend, over, turn);
 	set(chest.h, C.f, C.s, C.u);
@@ -319,7 +389,13 @@ export const trunkOf = (
 		const at = i < N ? SPINE[i]!.at : 1;
 		if (i < N) {
 			const S = SPINE[i]!;
-			pieceAt(p, pelvis, bend * S.bend, over * S.over, turn * S.turn);
+			pieceAt(
+				p,
+				pelvis,
+				bend * S.bend,
+				worked * (1 - lines) * S.over + low * S.low + high * S.high,
+				turn * S.turn,
+			);
 		}
 		const w = (at - t) / 2;
 		sum.f += (was.f + p.a.f) * w;
@@ -390,7 +466,7 @@ export const armOnBlade = (
 	const root = out.root;
 	// His shoulder, his ribs over it as they are.
 	set(tmp, l.root.f - C.f, l.root.s - C.s, l.root.u - C.u);
-	turnedBy(tmp, tmp, trunk.line, chest.a);
+	turnedBy(tmp, tmp, trunk.block, chest.a);
 	set(root, C.f + tmp.f, C.s + tmp.s, C.u + tmp.u);
 	// How his arm goes from it, off his ribs: how far up from hanging, out in
 	// front, out to his own side.
