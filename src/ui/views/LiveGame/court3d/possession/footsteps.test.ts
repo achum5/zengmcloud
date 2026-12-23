@@ -242,7 +242,9 @@ describe("3D possession sim: where his feet come down", () => {
 			// (Facing +y, his left is +x: see bodyPoint in evaluate.ts.)
 			assert.isAbove(L.x - R.x, 0.4, `at ${t}`);
 		}
-		assert.isAbove(both, 5);
+		// (A tenth of a second of it is plenty to look at: turned back all at once,
+		// he sets the one foot out and is off it.)
+		assert.isAbove(both, 3);
 	});
 
 	test("sliding: his lead foot out, the other closing only as he is past it", () => {

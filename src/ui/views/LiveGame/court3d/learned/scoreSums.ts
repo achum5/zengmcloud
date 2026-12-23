@@ -21,6 +21,8 @@ export type MoveSums = {
 	K: number;
 	// (The farthest any move takes him, a tenth at a time.)
 	reachAt: Float64Array;
+	// How far each takes him, all told.
+	far: Float64Array;
 	// The moves' scores; what the men round him make of each; how near it comes
 	// to another man, and to the ball in the air, squared; how far it is out of
 	// where he is held.
@@ -145,7 +147,7 @@ const cellTo = (g: Grid, a: number, r: number): number =>
 	Math.min(g.n - 1, Math.floor(a + r + g.R));
 
 type Rows = Pick<MoveSums, "l" | "pairs" | "near2" | "ballNear2" | "keep">;
-type Sums = Omit<MoveSums, "K" | "reachAt" | keyof Rows>;
+type Sums = Omit<MoveSums, "K" | "reachAt" | "far" | keyof Rows>;
 
 const plain = (
 	C4: Float32Array,
@@ -523,12 +525,11 @@ export const moveSums = (
 	opts: { simd?: boolean } = {},
 ): MoveSums => {
 	const reachAt = new Float64Array(TENTHS);
+	const far = new Float64Array(K);
 	for (let k = 0; k < K; k++) {
 		for (let d = 0; d < TENTHS; d++) {
-			reachAt[d] = Math.max(
-				reachAt[d]!,
-				sameHypot(C4[k * ROW + 2 * d]!, C4[k * ROW + 2 * d + 1]!),
-			);
+			far[k] = sameHypot(C4[k * ROW + 2 * d]!, C4[k * ROW + 2 * d + 1]!);
+			reachAt[d] = Math.max(reachAt[d]!, far[k]!);
 		}
 	}
 	const grids = Array.from({ length: TENTHS }, (_, d) =>
@@ -536,7 +537,7 @@ export const moveSums = (
 	);
 	const wasm = opts.simd === false ? undefined : quick(C4, K, grids);
 	if (wasm) {
-		return { K, reachAt, ...wasm };
+		return { K, reachAt, far, ...wasm };
 	}
 	const row = () => new Float64Array(K);
 	const rows: Rows = {
@@ -546,7 +547,7 @@ export const moveSums = (
 		ballNear2: row(),
 		keep: row(),
 	};
-	return { K, reachAt, ...rows, ...plain(C4, K, grids, rows) };
+	return { K, reachAt, far, ...rows, ...plain(C4, K, grids, rows) };
 };
 // (Worked out once for the moves there are: the nets' own.)
 let had: { C4: Float32Array; sums: MoveSums } | undefined;

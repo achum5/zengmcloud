@@ -662,6 +662,8 @@ export const learnedFrames = (
 	holderPid: number,
 	seed: number,
 	era?: number,
+	// (Whom each defender has this trip: see ../pickUps.ts.)
+	onWhom?: ReadonlyMap<number, number>,
 ): TapeFrame[] | undefined => {
 	const ta = learnedTa(win);
 	const n = Math.round((win.release - ta) / FRAME);
@@ -729,6 +731,11 @@ export const learnedFrames = (
 		men,
 		hist,
 		holder,
+		...(onWhom
+			? {
+					has: pids.map((pid) => idx.get(onWhom.get(pid) ?? -1) ?? -1),
+				}
+			: {}),
 		...(sets
 			? {
 					sys: systemsOf(sets, tidOf(win.team), tidOf(win.team === 0 ? 1 : 0)),

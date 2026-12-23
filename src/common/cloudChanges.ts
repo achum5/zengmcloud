@@ -16,9 +16,34 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1952,
+		n: 1957,
 		date: "2026-12-23",
 		text: "3D games: fouls on a shot are real hits now. The defender gets to the spot, sets himself and takes it in the chest, and a hard one puts him flat on his back, feet up and sliding, till a teammate pulls him up. The shooter gets the shot off through it and is knocked off his line, sometimes onto a hand or down on the floor, and the whistle on an and-one goes as the contact happens. Men also step round anybody down on the floor now, not over his legs.",
+	},
+	{
+		n: 1956,
+		date: "2026-12-23",
+		text: "3D games: teams get back on defense like NBA teams. Each man picks up the man he should and stays with him, they come back spread across the floor instead of in a bunch up the middle, and they stay close to the men who run ahead of the ball. When someone gets loose going to the rim, the nearest defender steps over to him and the others close in.",
+	},
+	{
+		n: 1955,
+		date: "2026-12-23",
+		text: "3D game sound now follows how TV really mixes a game, worked out from real broadcasts with the announcers taken off. When a whistle stops play the floor goes quiet and you hear the building, then the floor comes back up as the ball is thrown in, and at the free throw line you hear the shooter's dribbles and the net. Shouts, whistles, horns and big cheers no longer jump out so far over the game, the crowd is brighter, and there are fewer sneaker squeaks.",
+	},
+	{
+		n: 1954,
+		date: "2026-12-23",
+		text: "3D games: players stop out of a sprint the way NBA players do. They plant their feet out in front, sit back into it with their arms down by their sides, and stop side on. Then they turn to find the ball. Before, they spun round to the ball while they were still braking, over three or four short steps with their fists up in front.",
+	},
+	{
+		n: 1953,
+		date: "2026-12-23",
+		text: "3D games on phones: players' arms and legs are as thick as they should be from far off, and their shadows follow their real outline. They came out a little thin before. All of it is drawn with a fifth fewer shapes a frame, so there is less work for your phone.",
+	},
+	{
+		n: 1952,
+		date: "2026-12-23",
+		text: "3D games: great players pace themselves the way NBA stars do. When the play doesn't need them they take it easier than their teammates getting up and down the floor, guarding away from the ball and going after loose balls. On the ball they go as hard as anybody, so you can see them switch it on. A player who picks off a pass now takes it up the floor in stride instead of stopping first.",
 	},
 	{
 		n: 1951,

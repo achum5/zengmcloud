@@ -14,7 +14,10 @@ export type Coarser = { tris: Uint32Array; kind: Uint8Array };
 
 // (How hard the kinds' edges and the open ones are held where they are,
 // against his surface.)
-const BORDER_WEIGHT = 10;
+const BORDER_WEIGHT = 1;
+// (Each face counts by how big it is - heights squared - this many times over,
+// so what else letting a point go costs is told in the same numbers.)
+const AREA_WEIGHT = 1e4;
 // (No face turned more than this much over by a point letting go: cosine.)
 const TURN = 0.3;
 
@@ -76,14 +79,25 @@ const heapPop = (h: Heap): [number, number] | undefined => {
 // each, and `kind` each face's kind; `unlike(i, j)`: what else it costs for
 // point i to go onto j (0: nothing). `targets`: how many faces each coarser
 // body is to have, most first - each made from the one before.
+//
+// AS HE IS POSED, AND AS HE IS SEEN (`as`): his surface held not only as he
+// stands at rest but in each of `poses` too - each point where it is in it -
+// so that a knee bent or an arm up is still a knee and an arm in as few faces;
+// and each face counting as much as is ever seen of it (`seen`, 0 - 1: his
+// thighs up inside his shorts next to nothing).
+export type SeenAs = {
+	poses: readonly Float32Array[];
+	seen: ArrayLike<number>;
+};
 export const coarserBodies = (
 	pos: Float32Array,
 	tris: ArrayLike<number>,
 	kind: ArrayLike<number>,
 	unlike: (i: number, j: number) => number,
 	targets: readonly number[],
+	as?: SeenAs,
 ): Coarser[] => {
-	const steps = coarserSteps(pos, tris, kind, unlike, targets);
+	const steps = coarserSteps(pos, tris, kind, unlike, targets, as);
 	for (;;) {
 		const r = steps.next();
 		if (r.done) {
@@ -100,8 +114,12 @@ export function* coarserSteps(
 	kind: ArrayLike<number>,
 	unlike: (i: number, j: number) => number,
 	targets: readonly number[],
+	as?: SeenAs,
 ): Generator<undefined, Coarser[], undefined> {
 	const n = pos.length / 3;
+	const poses = [pos, ...(as?.poses ?? [])];
+	const K = poses.length;
+	const seen = as?.seen;
 	const T = tris.length / 3;
 	const tv = Int32Array.from(tris);
 	const alive = new Uint8Array(T).fill(1);
@@ -122,17 +140,18 @@ export function* coarserSteps(
 		}
 	}
 	yield;
-	// Each point's quadric: a2 ab ac ad b2 bc bd c2 cd d2.
-	const Q = new Float64Array(n * 10);
+	// Each point's quadric in each pose: a2 ab ac ad b2 bc bd c2 cd d2.
+	const Q = new Float64Array(n * K * 10);
 	const addPlane = (
 		v: number,
+		k: number,
 		a: number,
 		b: number,
 		c: number,
 		d: number,
 		w: number,
 	) => {
-		const o = v * 10;
+		const o = (v * K + k) * 10;
 		Q[o]! += w * a * a;
 		Q[o + 1]! += w * a * b;
 		Q[o + 2]! += w * a * c;
@@ -144,7 +163,13 @@ export function* coarserSteps(
 		Q[o + 8]! += w * c * d;
 		Q[o + 9]! += w * d * d;
 	};
-	const normalOf = (a: number, b: number, c: number, out: number[]) => {
+	const normalOf = (
+		a: number,
+		b: number,
+		c: number,
+		out: number[],
+		pos = poses[0]!,
+	) => {
 		const ux = pos[b * 3]! - pos[a * 3]!;
 		const uy = pos[b * 3 + 1]! - pos[a * 3 + 1]!;
 		const uz = pos[b * 3 + 2]! - pos[a * 3 + 2]!;
@@ -157,21 +182,28 @@ export function* coarserSteps(
 		return Math.hypot(out[0], out[1], out[2]);
 	};
 	const nn = [0, 0, 0];
-	for (let t = 0; t < T; t++) {
-		if ((t & 4095) === 4095) {
-			yield;
-		}
-		const a = tv[t * 3]!;
-		const l = normalOf(a, tv[t * 3 + 1]!, tv[t * 3 + 2]!, nn);
-		if (l === 0) {
-			continue;
-		}
-		const nx = nn[0]! / l;
-		const ny = nn[1]! / l;
-		const nz = nn[2]! / l;
-		const d = -(nx * pos[a * 3]! + ny * pos[a * 3 + 1]! + nz * pos[a * 3 + 2]!);
-		for (let c = 0; c < 3; c++) {
-			addPlane(tv[t * 3 + c]!, nx, ny, nz, d, 1);
+	for (const [k, pos] of poses.entries()) {
+		for (let t = 0; t < T; t++) {
+			if ((t & 4095) === 4095) {
+				yield;
+			}
+			const a = tv[t * 3]!;
+			const l = normalOf(a, tv[t * 3 + 1]!, tv[t * 3 + 2]!, nn, pos);
+			if (l === 0) {
+				continue;
+			}
+			const nx = nn[0]! / l;
+			const ny = nn[1]! / l;
+			const nz = nn[2]! / l;
+			const d = -(
+				nx * pos[a * 3]! +
+				ny * pos[a * 3 + 1]! +
+				nz * pos[a * 3 + 2]!
+			);
+			const w = (l / 2) * AREA_WEIGHT * (seen ? seen[t]! : 1);
+			for (let c = 0; c < 3; c++) {
+				addPlane(tv[t * 3 + c]!, k, nx, ny, nz, d, w);
+			}
 		}
 	}
 	// The edges no point may leave: open ones (one face) and those between
@@ -214,31 +246,39 @@ export function* coarserSteps(
 		border.add(k);
 		borderCount[a]! += 1;
 		borderCount[b]! += 1;
-		for (const t of fs) {
-			const l = normalOf(tv[t * 3]!, tv[t * 3 + 1]!, tv[t * 3 + 2]!, nn);
-			if (l === 0) {
-				continue;
+		for (const [q, pos] of poses.entries()) {
+			for (const t of fs) {
+				const l = normalOf(tv[t * 3]!, tv[t * 3 + 1]!, tv[t * 3 + 2]!, nn, pos);
+				if (l === 0) {
+					continue;
+				}
+				const ex = pos[b * 3]! - pos[a * 3]!;
+				const ey = pos[b * 3 + 1]! - pos[a * 3 + 1]!;
+				const ez = pos[b * 3 + 2]! - pos[a * 3 + 2]!;
+				let px = ey * nn[2]! - ez * nn[1]!;
+				let py = ez * nn[0]! - ex * nn[2]!;
+				let pz = ex * nn[1]! - ey * nn[0]!;
+				const pl = Math.hypot(px, py, pz);
+				if (pl === 0) {
+					continue;
+				}
+				px /= pl;
+				py /= pl;
+				pz /= pl;
+				const d = -(
+					px * pos[a * 3]! +
+					py * pos[a * 3 + 1]! +
+					pz * pos[a * 3 + 2]!
+				);
+				// (As much as a face on it half as deep as the edge is long.)
+				const w =
+					BORDER_WEIGHT *
+					((ex * ex + ey * ey + ez * ez) / 2) *
+					AREA_WEIGHT *
+					(seen ? seen[t]! : 1);
+				addPlane(a, q, px, py, pz, d, w);
+				addPlane(b, q, px, py, pz, d, w);
 			}
-			const ex = pos[b * 3]! - pos[a * 3]!;
-			const ey = pos[b * 3 + 1]! - pos[a * 3 + 1]!;
-			const ez = pos[b * 3 + 2]! - pos[a * 3 + 2]!;
-			let px = ey * nn[2]! - ez * nn[1]!;
-			let py = ez * nn[0]! - ex * nn[2]!;
-			let pz = ex * nn[1]! - ey * nn[0]!;
-			const pl = Math.hypot(px, py, pz);
-			if (pl === 0) {
-				continue;
-			}
-			px /= pl;
-			py /= pl;
-			pz /= pl;
-			const d = -(
-				px * pos[a * 3]! +
-				py * pos[a * 3 + 1]! +
-				pz * pos[a * 3 + 2]!
-			);
-			addPlane(a, px, py, pz, d, BORDER_WEIGHT);
-			addPlane(b, px, py, pz, d, BORDER_WEIGHT);
 		}
 	}
 	// (A point where edges branch - more than two on it: where three kinds
@@ -248,23 +288,30 @@ export function* coarserSteps(
 			locked[v] = 1;
 		}
 	}
-	const errorAt = (o1: number, o2: number, v: number) => {
-		const x = pos[v * 3]!;
-		const y = pos[v * 3 + 1]!;
-		const z = pos[v * 3 + 2]!;
-		const q = (k: number) => Q[o1 + k]! + Q[o2 + k]!;
-		return (
-			q(0) * x * x +
-			2 * q(1) * x * y +
-			2 * q(2) * x * z +
-			2 * q(3) * x +
-			q(4) * y * y +
-			2 * q(5) * y * z +
-			2 * q(6) * y +
-			q(7) * z * z +
-			2 * q(8) * z +
-			q(9)
-		);
+	// (The planes of both, from where v is: in every pose, one with another.)
+	const errorAt = (v1: number, v2: number, v: number) => {
+		let sum = 0;
+		for (let k = 0; k < K; k++) {
+			const o1 = (v1 * K + k) * 10;
+			const o2 = (v2 * K + k) * 10;
+			const pos = poses[k]!;
+			const x = pos[v * 3]!;
+			const y = pos[v * 3 + 1]!;
+			const z = pos[v * 3 + 2]!;
+			sum +=
+				(Q[o1]! + Q[o2]!) * x * x +
+				2 * (Q[o1 + 1]! + Q[o2 + 1]!) * x * y +
+				2 * (Q[o1 + 2]! + Q[o2 + 2]!) * x * z +
+				2 * (Q[o1 + 3]! + Q[o2 + 3]!) * x +
+				(Q[o1 + 4]! + Q[o2 + 4]!) * y * y +
+				2 * (Q[o1 + 5]! + Q[o2 + 5]!) * y * z +
+				2 * (Q[o1 + 6]! + Q[o2 + 6]!) * y +
+				(Q[o1 + 7]! + Q[o2 + 7]!) * z * z +
+				2 * (Q[o1 + 8]! + Q[o2 + 8]!) * z +
+				Q[o1 + 9]! +
+				Q[o2 + 9]!;
+		}
+		return sum / K;
 	};
 	// A point's neighbours, into `out` (each once: marked so).
 	const mark = new Uint32Array(n);
@@ -363,7 +410,7 @@ export function* coarserSteps(
 		}
 		// (The cheapest first, each tried till one can be: see can.)
 		const ni = nearTo(i, []);
-		const costs = ni.map((j) => errorAt(i * 10, j * 10, j) + unlike(i, j));
+		const costs = ni.map((j) => errorAt(i, j, j) + unlike(i, j));
 		const order = ni.map((_, k) => k).sort((a, b) => costs[a]! - costs[b]!);
 		for (const k of order) {
 			if (can(i, ni[k]!)) {
@@ -441,8 +488,8 @@ export function* coarserSteps(
 			}
 			faces[i] = [];
 			gone[i] = 1;
-			for (let k = 0; k < 10; k++) {
-				Q[j * 10 + k]! += Q[i * 10 + k]!;
+			for (let k = 0; k < 10 * K; k++) {
+				Q[j * 10 * K + k]! += Q[i * 10 * K + k]!;
 			}
 			// (Its edges on the kinds' edges now j's.)
 			if (borderCount[i]! > 0) {

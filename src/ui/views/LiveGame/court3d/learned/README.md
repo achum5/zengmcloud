@@ -392,6 +392,17 @@ the ball plan's own ratings inputs, none in the shooter's own touch. Whoever
 changes how long the average man holds it leaves this be: it is only the
 difference between men.
 
+**Who he is says how hard he goes off the ball** (`../legs.ts`, `settings.legsW`).
+Next to the men beside him at the same job at the same moment, an NBA man ten
+points of overall better runs about 3% less when the play does not need him,
+and just as hard on the man with the ball. `legsOf` says how much more or less
+of his pace, from all his ratings, next to the four with him; each engine that
+decides how hard men go takes it: here, so much a foot for or against each
+move of a defender off the ball; up the floor and back (`director.ts` among),
+where among NBA men he falls; the glass, how much of the way there he goes.
+Measured with `jobs.py` (threads/save-legs): the strengths are such that our
+men, on whole games, differ as much as NBA men do. Zero with no ratings.
+
 **The man throwing it comes to where NBA men threw it from.** He is laid first
 of the four at the next catch, by where it is to be caught and how long a pass
 that makes it (`PASS_LEN` in `mateRoom.ts`, `settings.passLen`), the rest round
