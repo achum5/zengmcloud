@@ -1430,6 +1430,9 @@ const JAB = 0;
 // An official gives a man the ball off a bounce from closer than this
 // (feet), and throws it to him from further.
 const OFFICIAL_BOUNCE = 26;
+// Tossed by an official, or loose off the rim, a ball carries no faster than
+// this (feet a second).
+const CARRIES_FTPS = 30;
 // An official with the ball to hand in after a whistle is there for it so
 // long after it (ms), and as long again as it takes him to walk there from
 // the call (feet a second); has it at least so long; and bounces it to the
@@ -8469,7 +8472,11 @@ class Director {
 			// not lobbed high across the floor.)
 			const d = dist(back.at, R);
 			const bounce = d < OFFICIAL_BOUNCE;
-			const flight = Math.max(450, passMs(d) * (bounce ? 1.2 : 0.85));
+			const flight = Math.max(
+				450,
+				passMs(d) * (bounce ? 1.2 : 0.85),
+				(d / CARRIES_FTPS) * 1000,
+			);
 			const t0 = Math.max(seg.t0 - flight, back.since + 300);
 			// (Stood back from it, the ball out in front of him.)
 			const B = BREAK_OFFICIALS[2];
@@ -39675,7 +39682,6 @@ class Director {
 	// to him a beat longer, not the last few feet in a frame. (Taken from
 	// where each man really is, once everybody's runs are laid out.)
 	private noSnatch() {
-		const CAROM_FTPS = 30;
 		const ball = this.ball;
 		for (let i = 0; i + 1 < ball.length; i++) {
 			const s = ball[i]!;
@@ -39697,7 +39703,7 @@ class Director {
 			const P = this.posAt(tr.pid, s.t1, false, true);
 			const n = this.nudgeAt(tr, s.t1);
 			const d = dist(s.from, { x: P.x + n.x, y: P.y + n.y });
-			const need = (d / CAROM_FTPS) * 1000;
+			const need = (d / CARRIES_FTPS) * 1000;
 			if (s.t1 - s.t0 >= need) {
 				continue;
 			}
