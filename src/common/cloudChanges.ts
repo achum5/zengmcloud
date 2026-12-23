@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1908,
+		date: "2026-12-23",
+		text: "3D games: players look alive above the waist now. Their arms, shoulders and chest move the way NBA players' do, taken from real game film: hands come up and drop, arms swing and shake out, shoulders turn, each player in his own way. Before, their arms mostly hung in one place while their legs did the work.",
+	},
+	{
 		n: 1907,
 		date: "2026-12-23",
 		text: "3D games: the player with the ball uses a screen more like an NBA player. He slows down and waits while it's coming, then bursts off the screener's shoulder and keeps going at the rim, instead of drifting over at one speed.",
