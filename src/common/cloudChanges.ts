@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2011,
+		date: "2026-12-23",
+		text: "Trade summaries: the trade tree is much cleaner. Each team starts with who and what it still has from the trade, then one short line for each player and pick with where he ended up and his win shares. Players who signed again with the same team no longer show as having left.",
+	},
+	{
 		n: 2010,
 		date: "2026-12-23",
 		text: "Hovering looks better everywhere: game cards, news stories and team names rise or light up under your mouse, instead of underlining every line. Plain links like player names still underline, with a thinner line that fades in.",
