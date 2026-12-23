@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1952,
+		date: "2026-12-23",
+		text: "3D games: fouls on a shot are real hits now. The defender gets to the spot, sets himself and takes it in the chest, and a hard one puts him flat on his back, feet up and sliding, till a teammate pulls him up. The shooter gets the shot off through it and is knocked off his line, sometimes onto a hand or down on the floor, and the whistle on an and-one goes as the contact happens. Men also step round anybody down on the floor now, not over his legs.",
+	},
+	{
 		n: 1951,
 		date: "2026-12-23",
 		text: "3D games: more drives end in a pass out to a shooter. A player with the ball now knows where he is driving to as soon as he gets it, so he catches, goes, draws the help and kicks it out in a second or two, the way NBA players do. Before, he mostly drifted around with it and hardly ever threw it back out.",
