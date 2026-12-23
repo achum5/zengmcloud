@@ -7,6 +7,7 @@ import {
 	makeCanvas,
 	pen2d,
 } from "../canvases.ts";
+import { coarseHere } from "../here.ts";
 import { SCREEN_GLSL } from "../screenLight.ts";
 import { TONE_N, toneTexture } from "../toneTable.ts";
 import type { Camera } from "../camera.ts";
@@ -386,6 +387,8 @@ export type BoardGl = {
 	lost: boolean;
 };
 type Screens = {
+	// (How many of its pixels to each it was laid out at: see ATLAS_PER_FT.)
+	fine: number;
 	atlas: WebGLTexture;
 	regions: Region[];
 	// The page's picture each region is painted on before it is sent up.
@@ -488,10 +491,54 @@ const start = (
 	return b;
 };
 
+// A PHONE'S, AS FINE AS ITS PICTURE SHOWS THEM: the biggest screens at so
+// many pixels a foot - a phone's picture has a foot of the board at 14 or so
+// across the building, and is never brought close to it. (At 20, as most were
+// laid out, they were the biggest picture a phone's game kept, 5.6 MB of the
+// card's and 4 of the page's, all painted again and sent up at every basket:
+// Alex, 2026-12-23, better for less.)
+const ATLAS_PER_FT = 15;
+export const atlasFine = (data: BoardNote, phone: boolean): number => {
+	if (!phone) {
+		return 1;
+	}
+	const main = data.regions.mainLong ?? data.regions.wrap;
+	const perFt = main ? main.w / main.ft[0] : ATLAS_PER_FT;
+	// (A whole number of pixels across and down.)
+	return Math.min(
+		1,
+		Math.max(0.5, Math.ceil((ATLAS_PER_FT / perFt) * 16) / 16),
+	);
+};
+// (A box of the atlas as laid out, on one so fine: the pixels it is on, all of
+// them or - `inside` - only those all of them in it.)
+export const atlasBox = (
+	fine: number,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	inside = false,
+) => {
+	const [from, to] = inside ? [Math.ceil, Math.floor] : [Math.floor, Math.ceil];
+	const x0 = from(x * fine);
+	const y0 = from(y * fine);
+	return {
+		x: x0,
+		y: y0,
+		w: Math.max(0, to((x + w) * fine) - x0),
+		h: Math.max(0, to((y + h) * fine) - y0),
+	};
+};
+
 // The atlas: room on the card for all its pictures at once, black till
 // each is painted (its colors read back as light: sRGB).
 const screensOnto = (gl: WebGL2RenderingContext, data: BoardData): Screens => {
-	const [aw, ah] = data.atlas;
+	const fine = atlasFine(data, coarseHere());
+	const [aw, ah] = data.atlas.map((n) => Math.round(n * fine)) as [
+		number,
+		number,
+	];
 	const atlas = gl.createTexture();
 	gl.bindTexture(gl.TEXTURE_2D, atlas);
 	gl.texStorage2D(gl.TEXTURE_2D, levels(aw, ah), gl.SRGB8_ALPHA8, aw, ah);
@@ -505,6 +552,7 @@ const screensOnto = (gl: WebGL2RenderingContext, data: BoardData): Screens => {
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 	putOn(gl, () => gl.deleteTexture(atlas));
 	return {
+		fine,
 		atlas,
 		// (The score's first: what is seen to be behind soonest.)
 		regions: Object.entries(data.regions)
@@ -667,7 +715,10 @@ export const boardPaint = (
 				? pic.clock
 				: undefined;
 		if (clock) {
-			const [x, y, w, h] = clock.box(r.w, r.h);
+			const [bx, by, bw, bh] = clock.box(r.w, r.h);
+			// (Only the pixels all of them the clock's: one half in it is half
+			// what is beside it.)
+			const { x, y, w, h } = atlasBox(b.fine, r.x + bx, r.y + by, bw, bh, true);
 			if (w > 0 && h > 0) {
 				let c = b.boxes.get(r.name);
 				if (!c || c.width !== w || c.height !== h) {
@@ -680,10 +731,11 @@ export const boardPaint = (
 				ctx.save();
 				ctx.fillStyle = "#000";
 				ctx.fillRect(0, 0, w, h);
-				ctx.translate(-x, -y);
+				ctx.translate(r.x * b.fine - x, r.y * b.fine - y);
+				ctx.scale(b.fine, b.fine);
 				clock.paint(ctx, r.w, r.h);
 				ctx.restore();
-				sendUp(gl, b, ctx, r.x + x, r.y + y, w, h);
+				sendUp(gl, b, ctx, x, y, w, h);
 				b.stale = true;
 				boxes += 1;
 			}
@@ -693,23 +745,26 @@ export const boardPaint = (
 		if (sent >= SENT_MOST) {
 			continue;
 		}
+		const { x, y, w, h } = atlasBox(b.fine, r.x, r.y, r.w, r.h);
 		let c = b.scratch.get(r.name);
 		if (!c) {
 			c = makeCanvas();
-			c.width = r.w;
-			c.height = r.h;
+			c.width = w;
+			c.height = h;
 			b.scratch.set(r.name, c);
 		}
 		const ctx = pen2d(c, { willReadFrequently: true })!;
-		ctx.clearRect(0, 0, r.w, r.h);
+		ctx.clearRect(0, 0, w, h);
 		ctx.fillStyle = "#000";
-		ctx.fillRect(0, 0, r.w, r.h);
+		ctx.fillRect(0, 0, w, h);
 		ctx.save();
+		ctx.translate(r.x * b.fine - x, r.y * b.fine - y);
+		ctx.scale(b.fine, b.fine);
 		pic.paint(ctx, r.w, r.h);
 		ctx.restore();
 		// (Painted over black, nothing in it to see through: its bytes sent
 		// as they are.)
-		sendUp(gl, b, ctx, r.x, r.y, r.w, r.h);
+		sendUp(gl, b, ctx, x, y, w, h);
 		r.key = pic.key;
 		r.still = pic.clock?.still;
 		b.stale = true;

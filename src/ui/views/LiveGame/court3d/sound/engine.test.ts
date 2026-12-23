@@ -77,47 +77,57 @@ describe("game sound: the crowd at the line", () => {
 
 describe("game sound: the crowd as loud as its level", () => {
 	// (How loud a mix of the layers is: dB of their weighted power.)
-	const heard = (w: number[], loud: number[]) =>
+	const heard = (w: number[], loud: (number | undefined)[]) =>
 		10 *
-		Math.log10(w.reduce((a, x, j) => a + x * x * 10 ** (loud[j]! / 10), 0));
-	// The site's layers as cut (uneven steps), and a pack's evenly apart.
-	const site = [-30.3, -25.5, -22.6, -16.5];
+		Math.log10(
+			w.reduce((a, x, j) => a + x * x * 10 ** ((loud[j] ?? -99) / 10), 0),
+		);
+	// The site's three, all cut as loud; a pack's four, each louder; one
+	// missing.
+	const site = [-20.3, -20.3, -20.3, undefined];
 	const pack = [-30.9, -26.4, -21.9, -17.4];
+	const some = [-30, undefined, -22, -17];
 
 	test("evenly louder in dB as the level goes up, whatever the layers", () => {
-		for (const loud of [site, pack]) {
-			const span = loud.at(-1)! - loud[0]!;
-			for (let k = 0; k <= 20; k++) {
-				const level = k / 20;
+		for (const loud of [site, pack, some]) {
+			const quiet = heard(bedMix(0, loud), loud);
+			const most = heard(bedMix(1, loud), loud);
+			assert.approximately(most - quiet, 12, 0.05);
+			for (let k = 0; k <= 40; k++) {
+				const level = k / 40;
 				assert.approximately(
 					heard(bedMix(level, loud), loud),
-					loud[0]! + level * span,
+					quiet + level * (most - quiet),
 					0.05,
 				);
 			}
 		}
 	});
 
-	test("never more than the two layers either side of it", () => {
-		for (let k = 0; k <= 20; k++) {
-			const w = bedMix(k / 20, site);
-			assert.isAtMost(w.filter((x) => x > 0).length, 2);
-			assert.isTrue(w.every((x) => x >= 0 && x <= 1));
+	test("one layer at a time, but where one gives way to the next", () => {
+		for (const loud of [site, pack, some]) {
+			let two = 0;
+			const used = new Set<number>();
+			for (let k = 0; k <= 200; k++) {
+				const on = bedMix(k / 200, loud).flatMap((x, j) => (x > 0 ? [j] : []));
+				assert.isAtLeast(on.length, 1);
+				assert.isAtMost(on.length, 2);
+				two += on.length === 2 ? 1 : 0;
+				for (const j of on) {
+					used.add(j);
+				}
+			}
+			assert.isBelow(two / 201, 0.35);
+			assert.strictEqual(used.size, loud.filter((q) => q !== undefined).length);
 		}
-		assert.deepEqual(bedMix(0, site), [1, 0, 0, 0]);
+		assert.isAbove(bedMix(0, site)[0]!, 0);
+		assert.isAbove(bedMix(1, site)[2]!, 0);
 	});
 
-	test("a pack's layers all as loud: the crowd still swells, in gain", () => {
-		const flat = [-24, -24, -24, -24];
-		const quiet = heard(bedMix(0, flat), flat);
-		const loud = heard(bedMix(1, flat), flat);
-		assert.isAbove(loud - quiet, 10);
-	});
-
-	test("a layer that didn't come: the others", () => {
-		const w = bedMix(0.5, [-30, undefined, -22, -17] as (number | undefined)[]);
-		assert.strictEqual(w[1], 0);
-		assert.isAbove(w[0]! + w[2]! + w[3]!, 0);
+	test("only one layer, or none", () => {
+		const loud = [undefined, -25, undefined, undefined];
+		assert.isAbove(bedMix(1, loud)[1]!, bedMix(0, loud)[1]!);
+		assert.deepEqual(bedMix(0.5, [undefined, undefined]), [0, 0]);
 	});
 });
 

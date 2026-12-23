@@ -177,6 +177,38 @@ export const attrib = (
 	gl.vertexAttribPointer(loc, size, type, share, stride, offset);
 };
 
+// WHAT THERE ARE MANY OF, DRAWN FROM ONE OF THEM ON: WebGL draws so many of a
+// thing only from the first of a list, so each place in the list it is drawn
+// from has its points laid out for it once, the first time (`lay`, on the
+// vertex array bound) - and is one thing to tell the card from then on, not
+// where to read each of its numbers all over again every frame.
+export class DrawnFrom {
+	private readonly made = new Map<number, WebGLVertexArrayObject>();
+	private readonly gl: WebGL2RenderingContext;
+	private readonly lay: (first: number) => void;
+	constructor(gl: WebGL2RenderingContext, lay: (first: number) => void) {
+		this.gl = gl;
+		this.lay = lay;
+	}
+	bind(first: number) {
+		const had = this.made.get(first);
+		if (had) {
+			this.gl.bindVertexArray(had);
+			return;
+		}
+		const vao = this.gl.createVertexArray();
+		this.gl.bindVertexArray(vao);
+		this.lay(first);
+		this.made.set(first, vao);
+	}
+	drop() {
+		for (const vao of this.made.values()) {
+			this.gl.deleteVertexArray(vao);
+		}
+		this.made.clear();
+	}
+}
+
 // A color as the shaders take it (0 - 1 each): "#rrggbb" or "#rgb".
 export const rgb = (
 	hex: string | undefined,

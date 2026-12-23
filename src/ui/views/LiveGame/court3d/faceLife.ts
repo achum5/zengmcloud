@@ -1,6 +1,6 @@
 import type { Acting } from "./acting.ts";
 import type { CourtTimeline } from "./director.ts";
-import type { BallState, PlayerState } from "./evaluate.ts";
+import { type BallState, type PlayerState, tellsAt } from "./evaluate.ts";
 import { yellOf } from "./figure.ts";
 import { type Pt3, rimPt, switchedAt, withBaskets } from "./geometry.ts";
 import {
@@ -132,12 +132,14 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	cheer: { ...SMILE(0.5), brow: 0.4 },
 	takeCharge: { squint: 1, frown: 0.5 },
 	takeChargeFold: { squint: 1, frown: 0.5 },
+	offFeet: { squint: 0.6, frown: 0.6 },
 	chargeDown: { squint: 0.9, frown: 0.6, jaw: 0.25 },
 	chargeDownFold: { squint: 0.9, frown: 0.6, jaw: 0.25 },
 	fall: { brow: 0.7, squint: 0.5, jaw: 0.3 },
 	stumble: { brow: 0.6, jaw: 0.25 },
 	jolt: { brow: 0.4, squint: 0.4 },
 	sitFloor: { squint: 0.5, frown: 0.4 },
+	reel: { squint: 0.7, frown: 0.6 },
 	dunkedOn: { squint: 0.8, frown: 0.5, jaw: 0.3 },
 	stareDown: { squint: 0.7, frown: 0.7 },
 	hurt: { squint: 1, frown: 1, jaw: 0.3, smile: 0 },
@@ -417,12 +419,14 @@ export const faceNow = (
 // WHERE HIS EYES ARE (a point on the floor's frame, feet), as his act has
 // them: on the rim he shoots at, from his gather on; on the man he is about
 // to pass to (so long before it goes - before his head comes round to him:
-// see evaluate.ts passLook); with the ball in another man's hands, on him
+// see evaluate.ts passLook), or whom he tells something with his hand (see
+// tellsAt there); with the ball in another man's hands, on him
 // (at so high up him: not bobbing with every bounce of his dribble); on
 // the ball, wherever else it is. Or none (straight ahead): with the ball
 // himself and nothing to look at yet, letting a shout out, hurt.
 const EYES_PASS = 650;
 const EYES_ON_MAN = 4.2;
+const EYES_TELL = 0.3;
 // (Not on the ball past so far off him - feet: out of the building, put
 // away.)
 const EYES_FAR = 100;
@@ -471,6 +475,13 @@ export const eyesOn = (
 				return { x: m.x, y: m.y, z: EYES_ON_MAN };
 			}
 		}
+	}
+	// (Telling a man something: on whom he tells, his head coming round
+	// after: see evaluate.ts talkLook.)
+	const tr = tl?.tracks.get(st.pid);
+	const told = tr && tellsAt(tl!, tr, t);
+	if (told && told.w > EYES_TELL) {
+		return { x: told.at.x, y: told.at.y, z: EYES_ON_MAN };
 	}
 	if (mine || !ball) {
 		return undefined;

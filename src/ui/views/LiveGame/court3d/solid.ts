@@ -135,6 +135,7 @@ const STAYS = new Set<AnimName>([
 	"dunkedOn",
 	"takeCharge",
 	"chargeDown",
+	"offFeet",
 	"sitFloor",
 	"hurt",
 	"hurtKnee",

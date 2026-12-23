@@ -234,6 +234,7 @@ import {
 	filmTurnAt,
 	finishesVersion,
 } from "./moves/finish.ts";
+import { fellKeys, freeMs, goneAt, type Gone } from "./moves/falls.ts";
 import { stagingBeat } from "./stagingTick.ts";
 import { type Moved, movedAt, type Moves } from "./moves/read.ts";
 import { trunkOf } from "./moves/retarget.ts";
@@ -2726,6 +2727,76 @@ const filmedKeys = (
 // (How he comes in to it: his pace over this long before he leaves the
 // floor, ms.)
 const FINISH_PACE_MS = 250;
+// LOSING HIS FEET, from film (see moves/falls.ts): his poses through it,
+// worked out once an act; and how he has gone since it began.
+const fallen = new WeakMap<Act, ActKeys>();
+const fallenLast: Act[] = [];
+const fallKeys = (act: Act): ActKeys | undefined => {
+	if (!act.fell) {
+		return undefined;
+	}
+	let keys = fallen.get(act);
+	if (!keys) {
+		keys = fellKeys(act.fell);
+		fallen.set(act, keys);
+		fallenLast.push(act);
+		if (fallenLast.length > FILMS_KEPT) {
+			fallen.delete(fallenLast.shift()!);
+		}
+	}
+	return keys;
+};
+const fallGone: Gone = { f: 0, s: 0, turn: 0, up: 0 };
+const goneNow = (act: Act, t: number): Gone =>
+	goneAt(act.fell!, t - act.t0, act.mirror === true, fallGone);
+// (Up off his feet - his seat on the floor and them up off it - as far as
+// his legs are long.)
+const fallUp = (act: Act, t: number, inches: number | undefined): number => {
+	const up = goneNow(act, t).up;
+	return (
+		up *
+		(inches === undefined ? 1 : ownBody(inches).hipH / TYPICAL.hipH) *
+		smooth01((t - act.t0) / FALL_EASE_MS) *
+		smooth01((act.t1 - t) / FALL_EASE_MS)
+	);
+};
+const FALL_EASE_MS = 120;
+// (Turned as the filmed man was from the way he faced as he lost it - come
+// round to that from the way he was going to face, as it takes him, and
+// thrown further round if he is. His hands off the floor, he turns on his
+// feet to where he goes next, over his first steps there: not round on the
+// hand he is propped on.)
+const FALL_TAKES_MS = 220;
+const FALL_THROWN_MS = 380;
+const FALL_TURNS_MS = 600;
+const fallYaw = (tl: CourtTimeline, tr: Track, act: Act, t: number): number => {
+	const fell = act.fell!;
+	const ms = t - act.t0;
+	const own =
+		fell.yaw +
+		(fell.round ?? 0) * smooth01(ms / FALL_THROWN_MS) +
+		goneNow(act, Math.min(t, act.t1)).turn;
+	const free = freeMs(fell);
+	const w =
+		smooth01(ms / FALL_TAKES_MS) *
+		(1 - smooth01((ms - free) / (act.t1 - act.t0 + FALL_TURNS_MS - free)));
+	return w >= 1
+		? wrapAngle(own)
+		: wrapAngle(own + wrapAngle(yawAt(tl, tr, t) - own) * (1 - w));
+};
+// (The going he is in, or only just up from.)
+const fallOn = (tr: Track, t: number): Act | undefined => {
+	for (let k = lastT0(tr.acts, t); k >= 0; k--) {
+		const a = tr.acts[k]!;
+		if (a.anim === "offFeet") {
+			return t < a.t1 + FALL_TURNS_MS ? a : undefined;
+		}
+		if (a.t0 < t - FALL_TURNS_MS) {
+			return undefined;
+		}
+	}
+	return undefined;
+};
 
 // The act running now, if any (they rarely overlap; the later one wins).
 const actAt = (tr: Track, t: number): Act | undefined => {
@@ -4798,6 +4869,7 @@ const OWN_TURN = new Set<AnimName>([
 	"stepBack",
 	"stepBackLow",
 	"takeCharge",
+	"offFeet",
 ]);
 const openedUp = (
 	tl: CourtTimeline,
@@ -4984,6 +5056,10 @@ const spinYawAt = (
 			: wrapAngle(
 					yawAt(tl, tr, t) + (a.mirror ? -TAU : TAU) * (u * u * (3 - 2 * u)),
 				);
+	}
+	const fell = fallOn(tr, t);
+	if (fell) {
+		return fallYaw(tl, tr, fell, t);
 	}
 	// (A finish at the rim from film: his hips round as the filmed man's
 	// went - see moves/finish.ts.)
@@ -7507,7 +7583,7 @@ const doingNow = (
 					: a.kind === "loop"
 						? loopPhase(t, a.fps / a.n, pid)
 						: (t - act.t0) / 1000;
-		keys = filmedKeys(tl, tr, act, anim)?.keys;
+		keys = fallKeys(act) ?? filmedKeys(tl, tr, act, anim)?.keys;
 		if (anim === "chairSit") {
 			({ anim, phase } = huddleSat(tl, pid, act, t));
 		}
@@ -7517,6 +7593,9 @@ const doingNow = (
 			phase = actClock(act, clamp01(u));
 		}
 		z = Math.max(jumpZ(act, u), stillUp(tr, act, t));
+		if (act.fell && anim === "offFeet") {
+			z += fallUp(act, t, tl.gaits?.get(pid)?.inches);
+		}
 		if (act.reach && act.jump) {
 			reach = act.jump[2];
 		}
@@ -15809,6 +15888,7 @@ const STRIDE_ACTS = new Set<AnimName>([
 	"blockTwo",
 	"blockSwat",
 	"tipShot",
+	"reel",
 ]);
 const STRIDE_LEGS: (keyof Pose)[] = [
 	"hipN",
@@ -16095,12 +16175,14 @@ const regaits = (from: AnimName, to: AnimName) =>
 	from !== to && STRIDES.has(from) && STRIDES.has(to);
 // (The new possession sim's men, down into their stance off a run, or up
 // out of it onto one - arms out, feet spread, trunk down over them, or back
-// up - over this long, ms: a body's pace, not a flinch.)
+// up - over this long, ms: a body's pace, not a flinch. And up off the floor
+// into whatever he goes on to, low over his first steps.)
 const STANCE_MS = 320;
 const LOW_STANCE = new Set<AnimName>(["back", "shuffle", "slide"]);
 const dropsIn = (from: AnimName, to: AnimName) =>
 	(FORWARD.has(from) && LOW_STANCE.has(to)) ||
-	(LOW_STANCE.has(from) && FORWARD.has(to));
+	(LOW_STANCE.has(from) && FORWARD.has(to)) ||
+	((from === "offFeet" || from === "reel") && to !== from);
 // (Out of something done where he stands, his feet are where it left them -
 // see legsKept.)
 // (One gone back into his stance at its end: something done, held, and
@@ -16656,7 +16738,8 @@ const RIDE_PACE = 3.5;
 const PRESS_PACE = 7;
 // (Nobody over further than this, in between two of them, degrees.)
 const PRESS_MOST = 14;
-const PRESS_DOWN = /^(fall|takeCharge|chargeDown|sit|hurt|kneel|chair|helpUp)/;
+const PRESS_DOWN =
+	/^(fall|takeCharge|chargeDown|offFeet|sit|hurt|kneel|chair|helpUp)/;
 // (How far he is tipped, degrees, across the floor; the way to the man, as
 // long as how much he is up against him.)
 type Press = readonly [number, number, number, number];

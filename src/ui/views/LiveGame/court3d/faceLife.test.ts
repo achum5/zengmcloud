@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { stillTimeline } from "./director.ts";
+import { stillTimeline, type Track } from "./director.ts";
 import type { PlayerState } from "./evaluate.ts";
 import {
 	BLINK,
@@ -156,6 +156,37 @@ describe("where his eyes are", () => {
 		expect(on?.x).toBe(70);
 		expect(on?.y).toBe(10);
 		expect(on?.z).toBeGreaterThan(3);
+	});
+	test("telling a man something: on whom he tells, then back on the ball", () => {
+		const st = man("easy");
+		const tl = stillTimeline();
+		const track = (pid: number, start: { x: number; y: number }) =>
+			({
+				pid,
+				team: 0,
+				start,
+				moves: [],
+				acts: [],
+				arms: [],
+				faces: [],
+				looks: [],
+				shown: [[0, true]],
+			}) as Track;
+		const he = track(st.pid, { x: st.x, y: st.y });
+		he.arms.push({
+			kind: "talk",
+			say: "point",
+			at: 9,
+			t0: 1000,
+			t1: 1900,
+		} as Track["arms"][number]);
+		tl.tracks.set(st.pid, he);
+		tl.tracks.set(9, track(9, { x: 70, y: 10 }));
+		const on = eyesOn(tl, st, 1450, ball, [st]);
+		expect(on?.x).toBeCloseTo(70, 0);
+		expect(on?.y).toBeCloseTo(10, 0);
+		expect(eyesOn(tl, st, 800, ball, [st])).toEqual(ball);
+		expect(eyesOn(tl, st, 1950, ball, [st])).toEqual(ball);
 	});
 	test("loose: on the ball - not once it is put away, out of the building", () => {
 		const st = man("easy");
