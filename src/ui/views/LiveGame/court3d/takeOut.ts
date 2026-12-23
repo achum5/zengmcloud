@@ -21,6 +21,11 @@ const PACE = [3.2, 3.6, 4.3, 5.1, 6, 7, 7.6] as const;
 const DRIFT = [-4.3, -3.3, -1.5, -0.1, 1.2, 2.5, 3.5] as const;
 const DEEP = [0.9, 0.95, 1, 1.15, 1.4, 2, 2.3] as const;
 const DWELL = [0, 0, 60, 200, 380, 750, 1150] as const;
+// (Tracking has the middle of a man there, not his feet. His front foot comes
+// down this much farther in than an inch past the line would have it as he steps
+// into the pass, a stride ahead of him: that much farther out, it is behind the
+// line till he has let it go. Rule 8 III.)
+const STRIDE = 1;
 // (The men go this long (ms) behind where they are sent: sent sooner by it.)
 const BEHIND = 220;
 
@@ -35,7 +40,7 @@ export const takesOutAt = (
 	v: number,
 ): { wide: number; deep: number } => ({
 	wide: wide + (wide < 0 ? -1 : 1) * read(DRIFT, u),
-	deep: read(DEEP, v),
+	deep: read(DEEP, v) + STRIDE,
 });
 
 // How long (ms) he takes to go `feet` with it and how long he has it out there,

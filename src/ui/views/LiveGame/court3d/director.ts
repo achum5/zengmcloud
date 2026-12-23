@@ -24155,6 +24155,8 @@ class Director {
 			return { x: F.x + vx * k, y: F.y + vy * k, z: BALL_R };
 		};
 		const R = this.posOf(r);
+		// (From when he can go: done with what he is doing.)
+		start = Math.max(start, this.free.get(r) ?? 0);
 		for (let ms = 80; ms <= 2600; ms += 20) {
 			const s = ms / 1000;
 			const B = ballAt(s);
@@ -27828,9 +27830,21 @@ class Director {
 			) {
 				hit = Math.max(t, this.free.get(thief) ?? 0) + PRESS_ACTS;
 			}
+			// (From behind him as he goes, or in front of him if that is clearer of
+			// the half court line: his now, with a foot over it he may not carry
+			// it back.)
+			const clear = (x: number) => Math.abs(x - COURT_W / 2);
+			const behind = vp.x - dir * 1.4;
+			const ahead = vp.x + dir * 1.4;
 			hit ??= this.goBy(
 				thief,
-				clampPt({ x: vp.x - dir * 1.4, y: vp.y + 0.6 }),
+				clampPt({
+					x:
+						clear(behind) < OUTLET_SHY_HALF && clear(ahead) > clear(behind)
+							? ahead
+							: behind,
+					y: vp.y + 0.6,
+				}),
 				t,
 				t + 420,
 				"run",
@@ -28984,7 +28998,8 @@ class Director {
 				// who comes up with it - still rolling as he gets there.
 				const Q = this.posOf(thief);
 				const toQ = dist(S, Q);
-				const loose =
+				// (Down clear of the half court line: see offHalf.)
+				const loose = offHalf(
 					thief === who && behind
 						? // Tapped on ahead of him, for the man behind to run onto.
 							clampPt({
@@ -28999,7 +29014,9 @@ class Director {
 							: clampPt({
 									x: S.x + ((Q.x - S.x) / (toQ || 1)) * Math.min(toQ * 0.6, 9),
 									y: S.y + ((Q.y - S.y) / (toQ || 1)) * Math.min(toQ * 0.6, 9),
-								});
+								}),
+					-dir as 1 | -1,
+				);
 				const off = thief === who ? tS + 260 : tS + 120;
 				const there =
 					Math.max(off, this.free.get(thief) ?? 0) +
