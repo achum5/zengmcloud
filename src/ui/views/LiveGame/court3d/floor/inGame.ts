@@ -5976,6 +5976,9 @@ export const spliceFloor = (
 						if (al > top) {
 							a = { x: (a.x * top) / al, y: (a.y * top) / al };
 						}
+						if (glassed.has(c.tr.pid) && own !== flyWays.get(c.tr.pid)) {
+							a = shortOfLine(c.path, j, c.p, c.v, a);
+						}
 					}
 					if (t > c.air && !own) {
 						// (Not with it himself: that is the play's.)

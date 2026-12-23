@@ -34,6 +34,8 @@ const LOOK = 50;
 const ROUND = 3;
 // (Off the floor, over a line, no farther than this, ft.)
 const OVER = 2;
+// (And a run that has him this much farther out than that is nobody's.)
+const STRAYS = 1;
 
 const smooth = (u: number) => {
 	const x = Math.min(1, Math.max(0, u));
@@ -94,9 +96,30 @@ export const flyBy = (
 		);
 	}
 	const ways = new Map<number, (t: number) => Pt>();
+	// (A run from out in the middle, laid down by a line, can go on well over it:
+	// not his, however clear of the shooter it is - pulled up at the line dead, he
+	// was carried on out into the seats.)
+	const strays = (i: number): boolean => {
+		const p0 = onFloor(F, runAt(i, 0, q));
+		const dx = P.x - p0.x;
+		const dy = P.y - p0.y;
+		for (let t = 0; t <= RUN_TILL; t += LOOK * 2) {
+			const w = 1 - smooth(t / ONTO_MS);
+			const at = onFloor(F, runAt(i, t, q));
+			const x = at.x + dx * w;
+			const y = at.y + dy * w;
+			if (Math.max(-x, x - COURT_W, -y, y - COURT_H) > OVER + STRAYS) {
+				return true;
+			}
+		}
+		return false;
+	};
 	// (Clear of him - aside from him by what it is short, all of that by as
 	// they are nearest, and looked at again.)
 	const clear = (i: number): boolean => {
+		if (strays(i)) {
+			return false;
+		}
 		const by = { x: 0, y: 0 };
 		let ms = 0;
 		for (let n = 0; n < 3; n++) {

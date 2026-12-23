@@ -30,6 +30,7 @@ import {
 	GLASS_IN,
 	GLASS_NEAREST,
 	glassMoments,
+	onFloor,
 	roundOf,
 	scoreOf,
 	smoothWay,
@@ -459,7 +460,10 @@ export const pairWay = (
 				) / 10,
 				band((b) => rowsAt(PAIR_DL[b]!, rO, k, wk)) / 10,
 			);
-			return { x: P.x + goes * (S.x - P.x), y: P.y + goes * (S.y - P.y) };
+			return {
+				x: onFloor(P.x, P.x + goes * (S.x - P.x), COURT_W),
+				y: onFloor(P.y, P.y + goes * (S.y - P.y), COURT_H),
+			};
 		}),
 		V,
 	);

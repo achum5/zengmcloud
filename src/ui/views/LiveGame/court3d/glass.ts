@@ -586,7 +586,7 @@ export const smoothWay = (
 // (Across the floor or along it, from `from`: no nearer a line than this, feet,
 // or than he was.)
 const FROM_LINE = 1;
-const onFloor = (from: number, to: number, size: number): number =>
+export const onFloor = (from: number, to: number, size: number): number =>
 	Math.max(
 		Math.min(from, FROM_LINE),
 		Math.min(Math.max(from, size - FROM_LINE), to),
