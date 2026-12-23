@@ -148,6 +148,8 @@ const ANCHORS = [
 	// much of it, middle to the floor's (none: over the far side first).
 	"bannersEnd",
 	"bannersLong",
+	// (And how high, where that is lower than over the far side.)
+	"bannersEndZ",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
@@ -429,6 +431,22 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			woodDark: "#2a211d",
 		},
 		board: "bay",
+	},
+	// Kaseya Center (opened for 1999-2000 as American Airlines Arena; its
+	// boards are 2024's).
+	miami: {
+		v: 1,
+		homes: [{ abbrev: "MIA", region: "Miami", from: 2000 }],
+		colors: {
+			plaster: "#8f887c",
+			panel: "#a49d90",
+			column: "#5b4636",
+			suiteWall: "#5a4a3c",
+			slab: "#7f7a70",
+			riserL: "#6f6a62",
+			concreteL: "#97928a",
+		},
+		board: "rings",
 	},
 };
 export const DEFAULT_ARENA = "garden";

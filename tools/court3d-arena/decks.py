@@ -39,7 +39,10 @@
 #     [st, or [(D, st), ...] for one that isn't square to the rows; {"at":
 #     one of those, "only": quarters}]; kind
 #     (the seats'; kinds [(span, first row, last, kind)] some of them
-#     another), seatW (ft); gaps [(span)] no rows there;
+#     another; paint [(kind, [(quarter, st, from row, to row), ...])] another
+#     between two lines drawn over the rows, from point to point round it),
+#     seatW (ft); stepMats [(from row, step, riser), ...] its aisles'
+#     steps, where they change on the way up; gaps [(span)] no rows there;
 #     short [(span, rows)] fewer rows there; late [(span, rows)] none there
 #     but from that row back; cuts [{q, rows (from, to), a, b:
 #     [(D, st), ...]}] no rows between two lines, a the first along the path
@@ -51,7 +54,7 @@
 #   ways: a way in cut into a deck: at (st), w, rows (from, to), side: which
 #     of its walls is in the deck's accent (+1 the far one along the path, -1
 #     the near one, 0 both), stairs: (-1, 1) which sides have steps up beside
-#     it; h0, h1: how far its walls
+#     it; lit: its sign a lit board, of this material; h0, h1: how far its walls
 #     stand over the rows beside it, at its mouth and at its back; foot: its
 #     floor, where that is lower than the deck's first row; exit: False, no
 #     lit exit sign over it (its own board is there).
@@ -231,7 +234,7 @@ def build(k, spec):
             return [between(at(span[1], span[2]), at(span[3], span[4]))]
         if span[0] == "at":
             us = sorted({round(at(q, span[1]) % L, 3) for q in span[3:] or QUARTERS})
-            return [(u - feet_to_u(u, d_(60.0), span[2]), u + feet_to_u(u, d_(60.0), span[2])) for u in us]
+            return [(c - h, c + h) for c, h in (about(u, d_(60.0), span[2]) for u in us)]
         out = []
         for r in regions(span):
             if r == "ring":
@@ -280,6 +283,34 @@ def build(k, spec):
         qs = QUARTERS if region == "ring" else SIDES.get(region, (region,))
         return [q for q in qs if q in part.get("only", QUARTERS)]
 
+    def about(u, d, half):
+        # So many feet each side of u, that far out: its middle and half its
+        # width in u - where a bend starts in it too (a foot along a straight
+        # is one of u, round a tight corner far out a small part of one). For a
+        # plan that asks for it (DECKS "bends"): the ones from before were set
+        # by eye without.
+        if FLATS or OVAL or not spec.get("bends"):
+            return u, feet_to_u(u, d, half)
+        out = []
+        for way_ in (-1, 1):
+            v, left = u, half
+            for _ in range(4):
+                w = v % L
+                i = max(j for j in range(len(SEGS)) if SEG_U[j] <= w + 1e-9 or not j)
+                if way_ < 0 and i and w - SEG_U[i] < 1e-6:
+                    i -= 1
+                elif way_ < 0 and w < 1e-6:
+                    i, w = len(SEGS) - 1, L
+                room = (SEG_U[i] + SEGS[i][1] - w) if way_ > 0 else w - SEG_U[i]
+                ft = 1.0 if SEGS[i][0] == "line" else max(0.05, (RC + d) / RC)
+                step_ = min(room, left / ft)
+                v += way_ * step_
+                left -= step_ * ft
+                if left < 1e-6:
+                    break
+            out.append(v)
+        return (out[0] + out[1]) / 2, (out[1] - out[0]) / 2
+
     # ---- Rows of seats ----
     SW = k["SEAT_W"]
 
@@ -301,7 +332,7 @@ def build(k, spec):
                 u = run[j] + (run[j + 1] - run[j]) * f
                 (_, _), (nx, ny), _ = k["base"](u)
                 x, y, _ = P(u, d, 0)
-                seats.append((x, y, z + 1.45, -nx, -ny, kind))
+                seats.append((x, y, z + 1.45, -nx, -ny, kind(u) if callable(kind) else kind))
 
     def deck(dk):
         front, rows, rd = dk["front"], dk["rows"], dk["rd"]
@@ -315,6 +346,7 @@ def build(k, spec):
         dk["D"], dk["Z"] = D, Z
         kind = dk.get("kind", "lower")
         tread, riser, step = dk.get("mats", ("tread", "riser", "concreteL"))
+        steps = lambda r: next(((a, b) for r0, a, b in reversed(dk.get("stepMats", ())) if r0 <= r), (step, riser))
         wall = dk.get("wall", "riser")
         foot, lip = dk.get("foot", 0.0), dk.get("lip", 0.0)
         accent = dk.get("accent", "gold")
@@ -346,7 +378,7 @@ def build(k, spec):
                     for q in dict.fromkeys(quads(w, region)):
                         r0, r1 = w["rows"]
                         u = at(q, st, (D[r0] + D[r1]) / 2)
-                        ways.append((u, feet_to_u(u, d_((D[r0] + D[r1]) / 2), w["w"] / 2), w, q))
+                        ways.append((*about(u, d_((D[r0] + D[r1]) / 2), w["w"] / 2), w, q))
             # (One at a side's or an end's middle is in two quarters.)
             uniq = []
             for w in ways:
@@ -452,6 +484,7 @@ def build(k, spec):
                     kept.append(a)
             aisles = kept
 
+            paint = [(kd, [(at(q, st) % L, lo, hi) for q, st, lo, hi in pts]) for kd, pts in dk.get("paint", ())]
             prev = []
             for r in range(rows):
                 rr = row_runs(r)
@@ -510,7 +543,10 @@ def build(k, spec):
                 if edge and dk.get("ends"):
                     ew, eh = [(m, h) for De, m, h in dk["ends"] if De <= Dm][-1]
                     for u0, u1 in slant(r):
-                        acc(ew).poly([P(u0, d_(D[r]), foot), P(u1, d_(D[r + 1]), foot), P(u1, d_(D[r + 1]), z + eh + dk["rise"][0]), P(u0, d_(D[r]), z + eh)])
+                        # (None where this row stops short of it.)
+                        if not any(abs(e + j * L - (u0 + u1) / 2) < max(0.1, abs(u1 - u0)) for run in rr for e in (run[0], run[-1]) for j in (-1, 0, 1)):
+                            continue
+                        acc(ew).poly([P(u0, d_(D[r]), foot), P(u1, d_(D[r + 1]), foot), P(u1, d_(D[r + 1]), z + eh + (dk["rise"][0] if "rise" in dk else Z[r + 1] - z)), P(u0, d_(D[r]), z + eh)])
                 # The steps up beside each way in.
                 sh = []
                 for wy in ways:
@@ -521,12 +557,16 @@ def build(k, spec):
                     if r0 - 1 <= r < r1:
                         for sd in w.get("stairs", (-1, 1)):
                             sd = sd * sense(q)
-                            um = u + sd * (hu + feet_to_u(u, d_(Dm), sw / 2))
+                            # (From the way's edge out by its own feet.)
                             hsw = feet_to_u(u, d_(Dm), sw / 2)
+                            if spec.get("bends"):
+                                c_, h_ = about(u + sd * hu, d_(Dm), sw)
+                                hsw = abs(c_ + sd * h_ - u - sd * hu) / 2
+                            um = u + sd * (hu + hsw)
                             if r >= r0:
                                 sh.append((um, hsw + feet_to_u(u, d_(Dm), 0.3)))
                             if r + 1 <= r1:
-                                stairs(um, sw + 0.5, D[r], D[r + 1], z, Z[r + 1], step, riser)
+                                stairs(um, sw + 0.5, D[r], D[r + 1], z, Z[r + 1], *steps(r))
                         if r == r0 - 1:
                             # (The way on along the front of it.)
                             sh.append((u, hu + feet_to_u(u, d_(Dm), 0.8)))
@@ -537,18 +577,18 @@ def build(k, spec):
                         continue
                     u = line(Dm, a)
                     w2 = AW / 2 + 0.4
-                    ah.append((u, feet_to_u(u, d_(Dm), w2)))
+                    ah.append(about(u, d_(Dm), w2))
                     if r + 1 < rows and in_runs(u, rr) and in_runs(line(D[r + 1] + rd / 2, a), row_runs(r + 1)):
                         # (No wider than the row there: none out past its end.)
                         run, j = next((run, j) for run in rr for j in (0, -1, 1) if run[0] - 1e-6 <= u + j * L <= run[-1] + 1e-6)
-                        stairs(line(D[r + 1], a) + j * L, AW + 0.7, D[r], D[r + 1], z, Z[r + 1], step, riser, run)
+                        stairs(line(D[r + 1], a) + j * L, AW + 0.7, D[r], D[r + 1], z, Z[r + 1], *steps(r), run)
                 hs = holes(r) + ah + sh
                 # (Seats kept a little off a way in's walls.)
                 hs += [(u, hu + feet_to_u(u, d_(Dm), 0.5)) for u, hu in (way_at(w, Dm) for w in ways if w[2]["rows"][0] <= r < w[2]["rows"][1])]
                 a, b = ends(Dm)
                 pad = feet_to_u(a, d_(Dm), dk.get("pad", 0.6)) if edge else 0.0
                 for k0, k1, kd in styles(dk, r, region, a + pad, b - pad):
-                    seat_run(k0, k1, d_(D[r + 1] - 1.1), z, hs, kd or kind, dk.get("seatW", SW))
+                    seat_run(k0, k1, d_(D[r + 1] - 1.1), z, hs, painted(paint, r, kind) if paint and not kd else kd or kind, dk.get("seatW", SW))
             # The aisles' handrails, up the middle.
             if dk.get("handrails", True):
                 for a in aisles:
@@ -588,6 +628,20 @@ def build(k, spec):
     def in_runs(u, rr):
         return any(run[0] - 1e-6 <= u + j * L <= run[-1] + 1e-6 for run in rr for j in (-1, 0, 1))
 
+    def painted(paint, r, kind):
+        # What a seat of row r is, by where it is along it.
+        def kd(u):
+            own = kind
+            for k_, pts in paint:
+                a = min(pts, key=lambda p: (u - p[0]) % L)
+                b = min(pts, key=lambda p: (p[0] - u) % L)
+                f = ((u - a[0]) % L) / max(1e-6, (b[0] - a[0]) % L)
+                if a[1] + (b[1] - a[1]) * f <= r + 0.5 < a[2] + (b[2] - a[2]) * f:
+                    own = k_
+            return own
+
+        return kd
+
     def styles(dk, r, region, a, b):
         # (kinds: [(span, first row, last row, kind)] - some of a deck's seats
         # another kind.)
@@ -611,11 +665,11 @@ def build(k, spec):
     def stairs(u, w, D0, D1, z0, z1, step, riser, inside=None):
         # One row's rise in two steps, a light on the first.
         dm = D0 + (D1 - D0) * 0.5 + 0.2
-        h = feet_to_u(u, d_((dm + D1) / 2), w / 2)
-        us = [u - h, u + h]
+        c, h = about(u, d_((dm + D1) / 2), w / 2)
+        us = us_of(c - h, c + h) if abs(c - u) > 1e-6 else [u - h, u + h]
         if inside:
-            us = [max(us[0], inside[0]), min(us[1], inside[-1])]
-            if us[1] - us[0] < h * 0.5:
+            us = [max(us[0], inside[0]), *(v for v in us[1:-1] if inside[0] < v < inside[-1]), min(us[-1], inside[-1])]
+            if us[-1] - us[0] < h * 0.5:
                 return
         zm = (z0 + z1) / 2
         # (Over the row's own floor by enough that a camera across the
@@ -654,7 +708,7 @@ def build(k, spec):
         d0, d1, d2 = d_(D[r0]), d_(D[r1]), d_(D[r1] + deep)
         if FLATS:
             return flat_way(dk, u, w, q, D, Z, zf, deep)
-        us = [u - hu, u + hu]
+        us = us_of(u - hu, u + hu) if spec.get("bends") else [u - hu, u + hu]
         zc = zf + w.get("door", 8.0)
         ztop = Z[r1] + w.get("lip", 0.4)
         accent = dk.get("accent", "gold")
@@ -664,7 +718,7 @@ def build(k, spec):
         band(dk.get("endMat", "concourse"), us, d2, zf, d2, zc)
         s = w.get("side", 0) * sense(q)
         h0, h1 = Z[r0] + w.get("h0", 2.6), Z[r1] + w.get("h1", 2.8)
-        for sd, e in ((-1, us[0]), (1, us[1])):
+        for sd, e in ((-1, us[0]), (1, us[-1])):
             inner = accent if s in (0, sd) else "slab"
             side_poly(inner, e, [(d0, zf), (d1, zf), (d1, h1), (d0, h0)])
             t = feet_to_u(u, (d0 + d1) / 2, 0.5) * sd
@@ -678,6 +732,8 @@ def build(k, spec):
         sign = w.get("sign", 2.2)
         band(accent, us, d1, zc, d1, ztop - sign)
         band("fascia", us, d1, ztop - sign, d1, ztop)
+        if w.get("lit"):
+            band(w["lit"], us, d1 - 0.1, ztop - sign + 0.2, d1 - 0.1, ztop - 0.2)
         band("black", us, d1, ztop, d1 + 0.4, ztop)
         rail(us, D[r1] + 0.3, Z[r1], 3.0)
         (_, _), (nx, ny), _ = k["base"](u)

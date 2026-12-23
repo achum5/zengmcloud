@@ -1830,3 +1830,216 @@ GOLDEN_STATE = {
     },
 }
 ARENAS["goldenstate"] = GOLDEN_STATE
+
+
+# KASEYA CENTER, Miami (its center board and corner boards of 2024), measured
+# (2026-12-22) off its seat views, whose places are known exactly, and checked
+# for size on a photo from a game in it. 105-108 are the scorer's table's side
+# (the far one here), 101 and 124 the left end, 112-114 the right one.
+#   Every row and ring round the same four points, 73 ft along the floor and
+# 36 across from its middle: the ends' rows come on down between them to 17 ft
+# from the baseline, 33 of them in one slope; the sides' start lower and are a
+# wall under the ends' where they meet; three rows of the sides' over a cross
+# aisle, between the ways in. Seats red low down and gold over them, the line
+# between them in flames; the pulled-out rows in front black. A row of loges
+# and the suites along the sides, a dark lounge open round the ends, a ribbon
+# board over them all the way round; the 300s up the sides, a few rows of them
+# on round the ends under the 400s, which hang out over them with a ribbon
+# board of their own. A dark wall behind, a deep black grid of steel over it.
+_MIA_UP = {"front": 91.7, "rd": 2.61, "z0": 53.8, "rise": 1.8}
+_MIA_400 = {"front": 89.3, "rd": 2.75, "z0": 66.7, "rise": 1.78}
+_mia_z = lambda u, n: u["z0"] + n * u["rise"]
+_mia_back = lambda u, n: u["front"] + n * u["rd"]
+_MIA_END = C(62)  # where the ends' rows meet the sides'
+_MIA_400_END = C(66.5)
+# How many rows the 300s have along the sides, and the 400s round the ends:
+# (from, to, rows), fewer the further from the middle.
+_MIA_300_N = [(C(66.5), C(77), 10), (C(77), S(71), 13), (S(71), S(35.5), 18), (S(35.5), S(0), 21)]
+_MIA_400_N = [(C(66.5), C(51.5), 10), (C(51.5), C(33), 11), (C(33), C(17), 13), (C(17), E(35), 15), (E(35), E(0), 16)]
+
+
+def _mia_edges(runs, up):
+    """The wall behind a deck whose rows step down away from its middle, the
+    dark over it, and the bits of wall across the steps."""
+    strips, walls = [], []
+    for i, (a, b, n) in enumerate(runs):
+        d, z = _mia_back(up, n), _mia_z(up, n - 1)
+        sp = ("corner", a, b)
+        strips.append({"span": sp, "mat": "slab", "pts": [(d, z), (d, z + 3.2), (d + 0.5, z + 3.2)]})
+        strips.append({"span": sp, "mat": "black", "n": 2, "pts": [(d + 0.5, z + 3.2), (d + 0.5, z - 6.0), (d + 16.0, z - 6.0), (d + 16.0, 134.0)]})
+        if i + 1 < len(runs):
+            m = runs[i + 1][2]
+            d1, z1 = _mia_back(up, m), _mia_z(up, m - 1)
+            walls.append({"at": b, "mat": "slab", "pts": [(d, z - 2.0), (d1, z1 - 2.0), (d1, z1 + 3.2), (d, z + 3.2)]})
+    return strips, walls
+
+
+_MIA_300_S, _MIA_300_W = _mia_edges(_MIA_300_N, _MIA_UP)
+_MIA_400_S, _MIA_400_W = _mia_edges(_MIA_400_N, _MIA_400)
+# Where the gold seats are: (quarter, station, from row, to row), read off the
+# seat views seat by seat.
+_MIA_SIDE_GOLD = [
+    ("fl", S(65.9), 8, 21), ("fl", S(60.8), 9, 21), ("fl", S(55.7), 11, 21), ("fl", S(50.6), 11, 21), ("fl", S(45.5), 13, 21), ("fl", S(40.4), 15, 21),
+    ("fl", S(30.2), 16, 21), ("fl", S(25.1), 16, 21), ("fl", S(20), 15, 21), ("fl", S(14.9), 12, 21), ("fl", S(9.8), 10, 21), ("fl", S(4.7), 8, 21),
+    ("fr", S(5.5), 8, 21), ("fr", S(10.6), 9, 21), ("fr", S(15.7), 9, 21), ("fr", S(20.8), 9, 21), ("fr", S(25.9), 9, 21), ("fr", S(31), 7, 21),
+    ("fr", S(41.2), 0, 21), ("fr", S(46.3), 0, 20), ("fr", S(51.4), 8, 19), ("fr", S(56.5), 9, 20), ("fr", S(61.6), 10, 21), ("fr", S(66.7), 11, 21),
+    ("fl", C(68), 7, 21), ("fr", C(68), 13, 21), ("nl", S(65.9), 12, 21), ("nl", S(60.8), 13, 21), ("nl", S(55.7), 13, 21), ("nl", S(50.6), 13, 21),
+    ("nl", S(45.5), 14, 21), ("nl", S(40.4), 14, 21), ("nl", S(30.2), 14, 21), ("nl", S(25.1), 13, 21), ("nl", S(20), 13, 21), ("nl", S(14.9), 12, 21),
+    ("nl", S(9.8), 11, 21), ("nl", S(4.7), 11, 21), ("nr", S(5.5), 10, 21), ("nr", S(10.6), 9, 21), ("nr", S(15.7), 8, 21), ("nr", S(20.8), 0, 20),
+    ("nr", S(25.9), 8, 18), ("nr", S(31), 8, 18), ("nr", S(41.2), 9, 17), ("nr", S(46.3), 9, 17), ("nr", S(51.4), 9, 17), ("nr", S(56.5), 10, 17),
+    ("nr", S(61.6), 10, 18), ("nr", S(66.7), 10, 18), ("nl", C(68), 10, 21), ("nr", C(68), 11, 20),
+]
+_MIA_OVER_GOLD = [
+    ("fl", S(60.8), 0, 3), ("fl", S(50.6), 0, 4), ("fl", S(20), 0, 4), ("fl", S(9.8), 0, 4), ("fr", S(10.6), 0, 4), ("fr", S(20.8), 0, 4),
+    ("fr", S(51.4), 1, 2), ("fr", S(61.6), 0, 2), ("fl", C(68), 0, 3), ("fr", C(68), 0, 4), ("nl", S(60.8), 0, 4), ("nl", S(50.6), 0, 4),
+    ("nl", S(20), 0, 4), ("nl", S(9.8), 0, 2), ("nr", S(10.6), 0, 2), ("nr", S(20.8), 1, 2), ("nr", S(51.4), 1, 2), ("nr", S(61.6), 1, 2),
+    ("nl", C(68), 0, 4), ("nr", C(68), 1, 2),
+]
+_MIA_END_GOLD = [
+    ("fl", E(32), 16, 26), ("fl", E(25.5), 19, 28), ("fl", E(19), 20, 26), ("fl", E(12.5), 19, 24), ("fl", E(6), 18, 24), ("nl", E(7), 16, 25),
+    ("nl", E(13.5), 14, 28), ("nl", E(20), 15, 28), ("nl", E(26.5), 16, 33), ("fl", C(6), 15, 29), ("fl", C(18), 16, 30), ("fl", C(30), 18, 28),
+    ("fl", C(42), 14, 30), ("fl", C(55), 13, 33), ("nl", C(6), 18, 28), ("nl", C(18), 20, 28), ("nl", C(30), 21, 28), ("nl", C(42), 18, 28),
+    ("nl", C(55), 16, 30), ("fr", E(32), 22, 26), ("fr", E(25.5), 22, 26), ("fr", E(19), 23, 27), ("fr", E(12.5), 24, 27), ("fr", E(6), 23, 27),
+    ("nr", E(7), 20, 27), ("nr", E(13.5), 17, 27), ("nr", E(20), 13, 27), ("nr", E(26.5), 14, 27), ("fr", C(6), 22, 26), ("fr", C(18), 13, 27),
+    ("fr", C(30), 0, 28), ("fr", C(42), 0, 28), ("fr", C(55), 13, 28), ("nr", C(6), 17, 24), ("nr", C(18), 18, 26), ("nr", C(30), 20, 27),
+    ("nr", C(42), 20, 28), ("nr", C(55), 20, 29),
+]
+_MIA_VOM = {"door": 8.0, "h0": 1.4, "h1": 1.4, "lit": "glowWarm", "stairs": (-1, 1), "stairW": 2.8}
+MIAMI = {
+    "SIDE_BACK": 17.5,
+    "END_BACK": 32.9,
+    "RC": 6.5,
+    "WALL": "plain",
+    "SEAT": "#a81218",
+    "SEAT_THIRD": "#c4610f",
+    "PLASTER": "#8f887c",
+    "PANEL": "#a49d90",
+    "TRIM": "#7d1118",
+    "COLUMN": "#5b4636",
+    "SUITE_WALL": "#5a4a3c",
+    "SLAB": "#7f7a70",
+    "RISER_L": "#6f6a62",
+    "STEPS": "#97928a",
+    "TRUSS_GRID": True,
+    "TRUSS_GRID_Y": 34.0,
+    "TRUSS_PANEL": 17.0,
+    "ROOF_Z": 136.0,
+    # (The titles' banners low over the right end, the rest over the far side.)
+    "BANNERS_END": 150.0,
+    "BANNERS_LONG": 128.0,
+    "BANNERS_END_Z": 87.0,
+    "BANNERS_BACK": 74.0,
+    "CATWALK": (-26.0, 120.0, -78.0, 128.0),
+    "CATWALK_SIDES": True,
+    "CATWALK_Z": 103.0,
+    "LAMP_LONG": 6.5,
+    "FLOOR_RING": True,
+    "DECKS": {
+        "at": {"ribbon": 87.5, "ribbons": [(50.0, 52.5), (64.3, 67.0)], "upper": (89.3, 66.7), "top": (146.6, 92.0)},
+        "bends": True,
+        "aisleW": 3.6,
+        "decks": [
+            # The sides' lower rows, the last of them along the cross aisle.
+            {
+                "span": ("side", _MIA_END), "front": 17.5, "rows": 21, "rd": 2.75, "z0": 2.7, "rises": [(1, 1.0), (4, 1.15), (7, 1.25), (10, 1.35), (14, 1.43)], "seatW": 1.75,
+                "kinds": [(("ring",), 0, 8, "dark")],
+                "paint": [("third", _MIA_SIDE_GOLD)],
+                "mats": ("slab", "riserL", "concreteL"), "stepMats": [(9, "trim", "trim")], "wall": "black", "ends": [(17.5, "slab", 2.0)], "accent": "slab",
+                "aisles": [S(71), S(35.5), {"at": S(8.5), "rows": (0, 8)}, {"at": S(0), "rows": (7, 21)}],
+                "ways": [{"at": [S(20.5)], "w": 5.0, "rows": (0, 6), "foot": 0.05, "door": 7.0, "sign": 2.3, "lip": 0.5, "h0": 0.3, "h1": 0.3, "stairs": (), "lit": "glowWarm"}],
+            },
+            # Its rows over the cross aisle, between the ways in.
+            {
+                "span": ("side", _MIA_END), "front": 75.25, "rows": 4, "rd": 2.8, "z0": 28.9, "rise": (1.55, 0.0), "seatW": 1.75, "foot": 27.6, "paint": [("third", _MIA_OVER_GOLD)],
+                "mats": ("slab", "riserL", "concreteL"), "stepMats": [(0, "trim", "trim")], "wall": "slab", "lip": 0.3, "accent": "panel",
+                "ways": [{**_MIA_VOM, "at": [S(35.5), S(0)], "w": 9.5, "rows": (0, 4), "foot": 27.65, "lip": 3.6, "sign": 2.4}, {**_MIA_VOM, "at": [S(71)], "w": 7.5, "rows": (0, 4), "foot": 27.65, "lip": 3.6, "sign": 2.4}, {**_MIA_VOM, "at": [C(66)], "w": 7.0, "rows": (0, 4), "foot": 27.65, "lip": 3.6, "sign": 2.4, "stairs": ()}],
+            },
+            # The ends, in one slope: on the floor between the corners, and
+            # from over the corners' ways out on, round to the sides'.
+            {
+                "span": ("end", _MIA_END), "edge": [(1.6, E(36)), (32.5, E(36)), (32.51, _MIA_END)], "front": 1.6, "rows": 33, "rd": 2.816, "z0": 2.9, "rises": [(1, 0.9), (10, 0.98), (18, 1.06), (27, 1.55)], "seatW": 1.75,
+                "kinds": [(("ring",), 0, 13, "dark")],
+                "paint": [("third", _MIA_END_GOLD)],
+                "mats": ("slab", "riserL", "concreteL"), "stepMats": [(14, "trim", "trim")], "wall": "slab", "ends": [(1.6, "slab", 2.0)], "accent": "panel",
+                "late": [(("at", E(29.5), 7.6, "nl", "nr"), 4)],
+                "aisles": [{"at": E(0), "rows": (0, 26)}, {"at": E(35), "only": ("fl", "fr"), "rows": (0, 26)}, {"at": E(35), "only": ("nl", "nr"), "rows": (14, 26)}, {"at": C(37), "rows": (11, 24)}],
+                "ways": [
+                    {"at": [E(29.5)], "only": ("nl", "nr"), "w": 15.0, "rows": (4, 13), "foot": 0.05, "door": 11.0, "sign": 3.6, "lip": 0.6, "h0": 0.6, "h1": 0.6, "stairs": (), "lit": "glowWarm"},
+                    {**_MIA_VOM, "at": [E(0), E(35)], "w": 5.5, "rows": (26, 31), "lip": 1.6, "sign": 1.9},
+                    {**_MIA_VOM, "at": [C(37)], "w": 5.0, "rows": (24, 31), "lip": 1.2, "sign": 1.6},
+                ],
+            },
+            # The loges along the sides, over their wall.
+            {
+                "span": ("side", _MIA_END), "front": 87.9, "rows": 2, "rd": 3.6, "z0": 39.1, "rise": (1.6, 0.0), "kind": "upper", "seatW": 1.75, "foot": 33.5,
+                "mats": ("slab", "slab", "concreteL"), "wall": "plaster", "lip": 2.2, "cap": "plaster", "handrails": False,
+            },
+            # The 300s, up the sides.
+            {
+                "span": ("side", _MIA_400_END), "front": _MIA_UP["front"], "rows": 21, "rd": _MIA_UP["rd"], "z0": _MIA_UP["z0"], "rise": (_MIA_UP["rise"], 0.0), "kind": "upper", "seatW": 1.75,
+                "foot": 50.0, "wall": "slab", "mats": ("slab", "riserL", "concreteL"), "accent": "panel",
+                "short": [(("corner", a, b), n) for a, b, n in _MIA_300_N[:-1]],
+                "aisles": [S(71), S(35.5), S(0), C(77)],
+                "ways": [
+                    {**_MIA_VOM, "at": [S(0), S(71)], "w": 11.0, "rows": (1, 6)},
+                    {**_MIA_VOM, "at": [S(35.5), C(77)], "w": 5.0, "rows": (1, 6), "lit": None},
+                ],
+            },
+            # A few rows of them on round the ends, under the 400s.
+            {
+                "span": ("end", _MIA_400_END), "front": _MIA_UP["front"], "rows": 5, "rd": _MIA_UP["rd"], "z0": _MIA_UP["z0"], "rise": (1.5, 0.0), "kind": "upper", "seatW": 1.75,
+                "foot": 50.0, "wall": "slab", "mats": ("slab", "riserL", "concreteL"), "handrails": False,
+                "aisles": [E(0), E(35), C(16), C(34), C(52)],
+            },
+            # The 400s, over the ends.
+            {
+                "span": ("end", _MIA_400_END), "front": _MIA_400["front"], "rows": 16, "rd": _MIA_400["rd"], "z0": _MIA_400["z0"], "rise": (_MIA_400["rise"], 0.0), "kind": "upper", "seatW": 1.75,
+                "foot": 64.0, "wall": "slab", "ends": [(80.0, "slab", 2.6)], "mats": ("slab", "riserL", "concreteL"), "accent": "panel",
+                "short": [(("corner", a, b), n) for a, b, n in _MIA_400_N[:-1]],
+                "aisles": [E(0), E(36), C(15), C(33), C(53)],
+                "ways": [{**_MIA_VOM, "at": [E(0), E(36), C(15), C(33), C(53)], "w": 5.0, "rows": (1, 6), "lit": None}],
+            },
+        ],
+        "rooms": [
+            # The suites, behind the loges.
+            {"span": ("side", _MIA_END), "D": (95.1, 111.0), "z": (41.0, 49.6), "every": 21.0, "rows": 0, "mats": ("panel", "suiteWall", "column"), "ceil": "fascia", "lights": 3, "lit": 0.7},
+            # The lounge round each end.
+            {"span": ("end", _MIA_END), "D": (97.5, 118.0), "z": (41.0, 49.6), "every": 24.0, "rows": 0, "mats": ("fascia", "suiteWall", "column"), "ceil": "fascia", "lights": 2, "lit": 0.45},
+        ],
+        "strips": [
+            # The way along between the sides' rows.
+            {"span": ("side", _MIA_END), "mat": "riserL", "pts": [(75.2, 27.6), (75.25, 27.6)]},
+            # Over the sides' last rows, and the ends': the wall, its top.
+            {"span": ("side", _MIA_END), "mat": "plaster", "pts": [(86.45, 33.5), (86.45, 36.6), (87.9, 36.6)]},
+            {"span": ("end", _MIA_END), "mat": "plaster", "pts": [(94.53, 37.2), (94.53, 43.4), (95.6, 43.4)]},
+            {"span": ("end", _MIA_END), "mat": "woodDark", "pts": [(95.6, 43.4), (97.5, 43.4), (97.5, 41.0)]},
+            # The ribbon boards, a slab behind each and under what is over it.
+            *(
+                {"span": sp, "mat": m, "pts": p}
+                for sp, D, z, h, back in ((("ring",), 87.5, 50.0, 2.5, 112.0), (("end", _MIA_400_END), 87.6, 64.3, 2.7, 112.0))
+                for m, p in (("fascia", [(back, z - 0.5), (D, z - 0.5), (D, z)]), ("ribbon", [(D, z), (D, z + h)]), ("fascia", [(D, z + h), (D, z + h + 0.3), (D + 0.6, z + h + 0.3)]))
+            ),
+            {"span": ("side", _MIA_400_END), "mat": "slab", "pts": [(88.1, 52.8), (91.7, 52.8)]},
+            {"span": ("end", _MIA_400_END), "mat": "slab", "pts": [(88.1, 52.8), (91.7, 52.8)]},
+            # Behind the ends' few rows: the dark.
+            {"span": ("end", _MIA_400_END), "mat": "black", "pts": [(104.75, 59.8), (108.0, 59.8), (108.0, 63.8)]},
+            *_MIA_300_S,
+            *_MIA_400_S,
+            # Over the ways out at the corners: a lit board, a dark door.
+            {"span": ("corner", C(4), C(62)), "mat": "slab", "pts": [(30.0, 0.0), (30.0, 14.6), (30.6, 14.6), (30.6, 12.0), (32.6, 12.0)]},
+            *({"span": ("corner", C(20), C(46)), "mat": m, "pts": p} for m, p in (("glowWarm", [(29.9, 11.4), (29.9, 14.4)]), ("black", [(29.9, 0.0), (29.9, 9.0)]))),
+        ],
+        "walls": [
+            *_MIA_300_W,
+            *_MIA_400_W,
+            # Beside the near corners' ways in for trucks, in front of them.
+            *({"at": E(v), "only": ("nl", "nr"), "mat": "slab", "pts": [(1.6, 0.0), (12.9, 0.0), (12.9, 7.4), (1.6, 3.6)]} for v in (21.9,)),
+        ],
+        "blocks": [
+            # Chairs on the floor along each side and behind each basket.
+            {"at": (47.0, 63.8), "face": 270, "w": 138.0, "rows": 1, "pitch": 3.0, "z0": 0.35, "rise": 0.35, "aisles": (-35.5, -20.5, 20.5, 35.5), "aisleW": 4.5},
+            {"at": (47.0, -13.8), "face": 90, "w": 138.0, "rows": 1, "pitch": 3.0, "z0": 0.35, "rise": 0.35, "aisles": (-35.5, -20.5, 20.5, 35.5), "aisleW": 4.5},
+        ],
+    },
+}
+ARENAS["miami"] = MIAMI

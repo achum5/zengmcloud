@@ -886,8 +886,14 @@ export type SchoolArena = {
 };
 
 // What a building is called - and a picture of its name as its own signs have
-// it (light, on nothing: it goes on their black), if the file has one.
-export type VenueName = { name: string; sign?: string };
+// it (light, on nothing: it goes on their black), if the file has one. And
+// the board over its court, where the real one has a shape of its own: its
+// files as scoreboard.py exports them (see gpu/scoreboard.ts OwnBoard).
+export type VenueName = {
+	name: string;
+	sign?: string;
+	board?: { bin: string; light: string };
+};
 export type TeamVenue = VenueName & { city?: string; state?: string };
 
 // A NEUTRAL FLOOR: where a game neither team is at home for is played (the
@@ -5832,6 +5838,12 @@ export const individualRealTeamInfoSchema = z.object({
 		.object({
 			name: z.string(),
 			sign: z.string().exactOptional(),
+			board: z
+				.object({
+					bin: z.string().startsWith("https://"),
+					light: z.string().startsWith("https://"),
+				})
+				.exactOptional(),
 			city: z.string().exactOptional(),
 			state: z.string().exactOptional(),
 		})

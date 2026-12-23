@@ -15,8 +15,8 @@ import {
 import { paintStrip } from "./boardScreens.ts";
 import type { ArenaTeam, BoardScreen } from "./arena.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
-import { shade } from "./figure.ts";
-import type { BoardStyle, BuildingBoard } from "./gpu/scoreboard.ts";
+import { rgbOf, shade } from "./figure.ts";
+import type { BoardStyle, BuildingBoard, OwnBoard } from "./gpu/scoreboard.ts";
 import { COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
 import { drawTexturedPlane, type TexturedPlane } from "./planes.ts";
 
@@ -1207,17 +1207,21 @@ export type Jumbotron = {
 	// which (a building's own, see bowlData.ts COLLEGE_BOWLS, where it has
 	// one).
 	board?: BoardStyle | BuildingBoard;
+	// (Its file the building's own, where Team Info has it.)
+	own?: OwnBoard;
 };
 
 export const makeJumbotron = (
 	style: JumboStyle,
 	teams: JumboTeams,
 	board?: BoardStyle | BuildingBoard,
+	own?: OwnBoard,
 ): Jumbotron => ({
 	shape: jumboShape(style),
 	teams,
 	made: new Map(),
 	...(board ? { board } : {}),
+	...(board && own ? { own } : {}),
 });
 
 // (Kept to so many: the score's pictures go out of date as it changes.)
@@ -1335,6 +1339,76 @@ const picture = (
 	}
 };
 
+// A quarter of a ball of screens (two of its gores side by side, their feet at
+// the picture's), burning: in the team's deepest color, yellow hot toward the
+// foot, tongues of it licking up each gore, the seams between them dark.
+const deepest = (colors: readonly string[] | undefined) =>
+	[...(colors ?? [])]
+		.filter((c) => {
+			const rgb = rgbOf(c);
+			return Math.max(...rgb) - Math.min(...rgb) > 60;
+		})
+		.sort((a, b) => luminance(a) - luminance(b))[0] ?? "#c8102e";
+const HOT = "255, 176, 20";
+const HOTTEST = "255, 226, 92";
+const paintFireOn = (ctx: PicPen, w: number, h: number, color: string) => {
+	ctx.fillStyle = color;
+	ctx.fillRect(0, 0, w, h);
+	const heat = ctx.createLinearGradient(0, h, 0, 0);
+	heat.addColorStop(0, `rgba(${HOT}, 0.3)`);
+	heat.addColorStop(0.55, `rgba(${HOT}, 0.08)`);
+	heat.addColorStop(1, "rgba(0, 0, 0, 0.4)");
+	ctx.fillStyle = heat;
+	ctx.fillRect(0, 0, w, h);
+	const g = w / 2;
+	for (let i = 0; i < 2; i++) {
+		const x0 = i * g;
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(x0, 0, g, h);
+		ctx.clip();
+		for (const [hot, tall, wide] of [
+			[HOT, 0.92, 0.135],
+			[HOTTEST, 0.72, 0.07],
+		] as const) {
+			ctx.fillStyle = `rgba(${hot}, 0.9)`;
+			for (let k = 0; k < 3; k++) {
+				// (Each its own height, bent over the one way and back.)
+				const x = x0 + g * (0.2 + 0.3 * k);
+				const up = tall * (0.7 + 0.3 * Math.sin(2.9 * k + 2.3 * i + 1));
+				const bend = g * 0.2 * (k % 2 === i ? 1 : -1);
+				const half = g * wide;
+				const y = (part: number) => h * (1 - up * part);
+				ctx.beginPath();
+				ctx.moveTo(x - half, h);
+				ctx.bezierCurveTo(
+					x - half + bend,
+					y(0.35),
+					x - half - bend,
+					y(0.65),
+					x + bend * 0.6,
+					y(1),
+				);
+				ctx.bezierCurveTo(
+					x + half - bend * 0.4,
+					y(0.65),
+					x + half + bend,
+					y(0.35),
+					x + half,
+					h,
+				);
+				ctx.fill();
+			}
+		}
+		ctx.restore();
+	}
+	ctx.fillStyle = "#050506";
+	const seam = Math.max(1.5, w * 0.035);
+	for (const x of [0, g, w]) {
+		ctx.fillRect(x - seam / 2, 0, seam, h);
+	}
+};
+
 // What a building's own signs say: its name, if Team Info has it, else its
 // town's.
 export const arenaSign = (at: ArenaTeam | undefined): string =>
@@ -1425,8 +1499,10 @@ export const boardPicture = (
 						logo,
 					),
 			};
-		case "name": {
+		case "name":
+		case "plate": {
 			// The sign over it: the building's name, in white on its black head.
+			// (Or on the plate at its foot.)
 			const sign = arenaSign(j.teams.host ?? j.teams.home);
 			const own = j.teams.sign;
 			return {
@@ -1447,6 +1523,18 @@ export const boardPicture = (
 				},
 			};
 		}
+		case "ball":
+			// (A quarter of the ball in the middle of it.)
+			return {
+				key: "ball",
+				paint: (ctx, w, h) =>
+					paintFireOn(
+						ctx,
+						w,
+						h,
+						deepest((j.teams.host ?? j.teams.home)?.colors),
+					),
+			};
 		case "topSide":
 			return {
 				key: `top|${!!logo}`,

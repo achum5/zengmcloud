@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1867,
+		n: 1868,
 		date: "2026-12-22",
 		text: "3D games: passes are thrown like NBA passes now, hard and on a line instead of floated. How fast each one goes comes from more than 4,000 real NBA passes, by distance, and better passers put more on it. Players also load the ball at the hip before they let it go.",
+	},
+	{
+		n: 1867,
+		date: "2026-12-22",
+		text: "3D games: Miami plays in its real arena now. Red seats with gold flames running through them, the steep upper decks, two rings of screens over the court with a burning ball in the middle, and big screens in the corners. With the real Team Info file the building has its real name and flame, and that part gets there with Apply Team Info in League Settings.",
 	},
 	{
 		n: 1866,

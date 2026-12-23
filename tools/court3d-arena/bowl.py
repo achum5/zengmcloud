@@ -594,6 +594,9 @@ BANNERS_BACK = FAN["bannersBack"] if FAN else SPEC.get("BANNERS_BACK", 0.0)
 # this x, BANNERS_LONG of it.)
 BANNERS_END = SPEC.get("BANNERS_END", 0.0)
 BANNERS_LONG = SPEC.get("BANNERS_LONG", 120.0)
+# (BANNERS_END_Z: that pipe's own height, where it hangs lower than the far
+# side's - the ones there isn't room for on it over that side.)
+BANNERS_END_Z = SPEC.get("BANNERS_END_Z", 0.0)
 
 
 def fan_z(x, y):
@@ -795,6 +798,7 @@ MATS = {
     # (For the pictures only - the game colors the seats itself: a
     # building's black sections, see DARK_X.)
     "seatDark": mat_diffuse("seatDark", hexrgb("#141518"), 0.7),
+    "seatThird": mat_diffuse("seatThird", hexrgb(SPEC.get("SEAT_THIRD", "#c4610f")), 0.7),
     # (Cleveland's: the gold walls of its ways in.)
     "gold": mat_diffuse("gold", hexrgb(SPEC.get("GOLD", "#c08a1c"))),
     # (Madison Square Garden's: the bars of colored light between its suites.)
@@ -3158,8 +3162,9 @@ elif not SHELL:
     # The catwalk: a ring of grating over the floor (a toe board and two rails
     # each side, posts every 6 ft), hung from the trusses' bottom chords - and
     # where it runs along a truss's bay, from struts across the bay - the court
-    # lights under it.
-    CW_X0, CW_X1, CW_Y0, CW_Y1 = -22.0, COURT_W + 22.0, -26.0, 76.0
+    # lights under it. (CATWALK, Kaseya Center's: where it is, x0, x1, y0, y1;
+    # CATWALK_SIDES: a run along each side only, out over the stands.)
+    CW_X0, CW_X1, CW_Y0, CW_Y1 = SPEC.get("CATWALK", (-22.0, COURT_W + 22.0, -26.0, 76.0))
     CWW = 4.0
     CW_LEGS = [
         ((CW_X0, CW_Y0), (CW_X1, CW_Y0)),
@@ -3167,6 +3172,8 @@ elif not SHELL:
         ((CW_X1, CW_Y1), (CW_X0, CW_Y1)),
         ((CW_X0, CW_Y1), (CW_X0, CW_Y0)),
     ]
+    if SPEC.get("CATWALK_SIDES"):
+        CW_LEGS = CW_LEGS[::2]
     for (xa, ya), (xb, yb) in CW_LEGS:
         ln = math.hypot(xb - xa, yb - ya)
         dx, dy = (xb - xa) / ln, (yb - ya) / ln
@@ -3208,8 +3215,14 @@ elif not SHELL:
             x, y = xa + (xb - xa) * t, ya + (yb - ya) * t
             LIGHTS.append((x, y, CZ - 1.2))
             A = acc("fixture")
-            A.poly([(x - 0.7, y - 0.7, CZ - 1.6), (x + 0.7, y - 0.7, CZ - 1.6), (x + 0.7, y + 0.7, CZ - 1.6), (x - 0.7, y + 0.7, CZ - 1.6)])
-            beam("steel", (x, y, CZ - 1.4), (x, y, CZ), 1.6, 1.6)
+            # (LAMP_LONG: how long each is along the catwalk.)
+            lx = SPEC.get("LAMP_LONG", 1.4) / 2
+            lx, ly = (lx, 0.7) if ya == yb else (0.7, lx)
+            A.poly([(x - lx, y - ly, CZ - 1.6), (x + lx, y - ly, CZ - 1.6), (x + lx, y + ly, CZ - 1.6), (x - lx, y + ly, CZ - 1.6)])
+            if lx == ly:
+                beam("steel", (x, y, CZ - 1.4), (x, y, CZ), 1.6, 1.6)
+            else:
+                box("steel", (x, y, CZ - 0.8), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), (lx + 0.1, ly + 0.1, 0.75))
     if SPEC.get("TOP") == "rafters":
         # TD Garden's ring of house lights just inside the canopy's edge: rows
         # of three boxes, each out across the ring, hung from the bottom chords.
@@ -3229,21 +3242,22 @@ elif not SHELL:
 
     SPEAKER_TOP = CZ - 1.0
     for x, y, fx, fy in [
-        (COURT_W / 2 - 26, CW_Y0, 0, -1), (COURT_W / 2 + 26, CW_Y0, 0, -1),
-        (COURT_W / 2 - 26, CW_Y1, 0, 1), (COURT_W / 2 + 26, CW_Y1, 0, 1),
-        (CW_X0, 25.0, -1, 0), (CW_X1, 25.0, 1, 0),
+        (COURT_W / 2 - 26, -26.0, 0, -1), (COURT_W / 2 + 26, -26.0, 0, -1),
+        (COURT_W / 2 - 26, 76.0, 0, 1), (COURT_W / 2 + 26, 76.0, 0, 1),
+        (-22.0, 25.0, -1, 0), (COURT_W + 22.0, 25.0, 1, 0),
     ]:
         speaker(x + fx * 0.3, y + fy * 0.3, SPEAKER_TOP, fx, fy)
     # The banners' pipe (see bannerData.ts: the banners hang from it over the
     # far side's upper deck), clamped under the bottom chords it crosses.
     BAN_Y = Y0 - (BANNERS_BACK or DBU + 18)
-    BATTEN_Z = ZROOF - 15.8
+    BATTEN_Z = min(ZROOF - 15.8, CZ + 10.0)
     if BANNERS_END:
+        end_z = BANNERS_END_Z or BATTEN_Z
         y0, y1 = (Y0 + Y1 - BANNERS_LONG) / 2 - 1, (Y0 + Y1 + BANNERS_LONG) / 2 + 1
-        pipe("steel", (BANNERS_END, y0, BATTEN_Z), (BANNERS_END, y1, BATTEN_Z), 0.2, 8, step=12)
+        pipe("steel", (BANNERS_END, y0, end_z), (BANNERS_END, y1, end_z), 0.2, 8, step=12)
         for y in np.linspace(y0 + 1, y1 - 1, 7):
-            pipe("steel", (BANNERS_END, y, BATTEN_Z), (BANNERS_END, y, BOT - 0.7), 0.06, 4)
-    else:
+            pipe("steel", (BANNERS_END, y, end_z), (BANNERS_END, y, BOT - 0.7), 0.06, 4)
+    if not BANNERS_END or BANNERS_END_Z:
         pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
         for x in TRUSS_X:
             if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
@@ -3581,7 +3595,7 @@ if SPEC.get("DARK_X") or SPEC.get("BENCH_END"):
             SEATS[i] = (x, y, z, fx, fy, "dark")
         elif _be and abs(fx) > 0.99 and fx * _be < 0 and Y0 + RC <= y <= Y1 - RC:
             SEATS[i] = (x, y, z, fx, fy, "bench")
-print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper", "dark", "bench", "plank")})
+print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper", "dark", "bench", "plank", "third")})
 
 # THE SEAT, modeled (an arena's plastic seat, as the real refs have it):
 # its shell's back leant back, its back behind it and its top; the pan, its front rolled down; at its right the standard down
@@ -3625,16 +3639,16 @@ for x, y, z, fx, fy, kind in EXPORT_SEATS if EXPORT else SEATS:
     rx, ry = -fy, fx
     # (In the pictures: the black ones black, a bench the pan alone end to
     # end - as the game draws them; in the bake every seat the same.)
-    if not EXPORT and kind in ("dark", "bench"):
+    if not EXPORT and kind in ("dark", "bench", "third"):
         for k, pts in enumerate(SEAT_FACES):
             if kind == "bench":
                 pts = [(a * 1.19, b, min(c, 0.04)) for a, b, c in pts]
-            acc("seatDark" if kind == "dark" else "seat").poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
+            acc({"dark": "seatDark", "third": "seatThird"}.get(kind, "seat")).poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
         continue
     for pts in SEAT_FACES:
         S.poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
 
-FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88, "dark": 0.94, "bench": 0.97, "plank": 0.94}
+FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88, "dark": 0.94, "bench": 0.97, "plank": 0.94, "third": 0.94}
 FANS = []
 if EXPORT:
     FILL = {k: 0.0 for k in FILL}
@@ -3917,7 +3931,7 @@ GAME_MATS = [
     "wood", "woodDark", "woodLight", "plaster", "cream", "gold", "glowWarm", "glowCool", "glowGold",
 ]
 SEE_THROUGH = {"glass", "rail"}
-KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5}
+KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5, "third": 6}
 
 
 # FACE_FIX=1: every face of the shell turned to the side it is seen from
@@ -4397,7 +4411,7 @@ def export_bowl(path):
         # ANCHORS - in the same order).
         # (OCTAGON: the game's floor round at its corners inside the cut
         # across them - a circle that just touches it.)
-        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0]
+        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         # The near side's share, written last of each: of the opaque
         # indices, the see-through, the seats.

@@ -95,12 +95,20 @@ describe("the arena's banners", () => {
 		t.venue = {
 			name: "Old Barn",
 			sign: "https://example.com/barn.png",
+			board: {
+				bin: "https://example.com/barn.bin",
+				light: "https://example.com/barn-light.png",
+			},
 			city: "Foo",
 		};
 		await idb.cache.teams.put(t);
 		assert.deepStrictEqual((await takeArenaLooks(0, 2030))!.named, {
 			name: "Old Barn",
 			sign: "https://example.com/barn.png",
+			board: {
+				bin: "https://example.com/barn.bin",
+				light: "https://example.com/barn-light.png",
+			},
 		});
 		const then = await takeArenaLooks(0, 2030, undefined, {
 			venue: { name: "Older Barn" },

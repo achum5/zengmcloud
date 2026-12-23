@@ -184,9 +184,10 @@ const honorsOf = async (
 };
 
 // (Of a team's or school's venue: what its signs say.)
-export const venueName = ({ name, sign }: VenueName): VenueName => ({
+export const venueName = ({ name, sign, board }: VenueName): VenueName => ({
 	name,
 	...(sign ? { sign } : {}),
+	...(board ? { board } : {}),
 });
 
 // The home team's building for a game in `season` (see ArenaLooks): its
