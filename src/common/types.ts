@@ -885,6 +885,9 @@ export type SchoolArena = {
 	seatThird?: string;
 	bench?: string;
 	trim?: string;
+	// What the bands on its own walls say (the Robins Center's: the school's
+	// whole name).
+	band?: string;
 };
 
 // What a building is called, the town it is in - and a picture of its name as its own signs have
@@ -5986,6 +5989,7 @@ export const realSchoolInfoSchema = z.object({
 						seatThird: z.string().exactOptional(),
 						bench: z.string().exactOptional(),
 						trim: z.string().exactOptional(),
+						band: z.string().exactOptional(),
 					})
 					.exactOptional(),
 			}),
