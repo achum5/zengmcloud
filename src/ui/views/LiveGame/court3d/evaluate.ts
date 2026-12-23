@@ -4643,6 +4643,7 @@ export const forgetTurns = (tracks: Iterable<Track>) => {
 		beatYaws.delete(tr);
 		turnBits.delete(tr);
 		glances.delete(tr);
+		turnGaps.delete(tr);
 		forgetSteps(tr);
 	}
 };
@@ -4715,13 +4716,39 @@ const yawOnBeat = (tl: CourtTimeline, tr: Track, g: number): number => {
 	// (On the end of the game so far: eased over from the way it had him
 	// turning, over TURN_BLEND - not snapped round as the part takes over.)
 	const before = tookOver(tl, took, took);
-	const was = yawSince(tl, tr, g, before);
-	const laps =
-		TAU *
-		Math.round(
-			(yawSince(tl, tr, took, took) - yawSince(tl, tr, took, before)) / TAU,
-		);
-	return was + (now - was - laps) * smooth01(u);
+	const gap = gapSince(tl, tr, g, took, before);
+	return now - gap * (1 - smooth01(u));
+};
+// HOW FAR APART the two have him, at `g`: followed beat by beat from the part
+// taking over at `took` - the nearer way round there, and on from it as each
+// turns. (Each starts its count of whole turns again every TURN_ANCHOR, never
+// both at the same beat: taken as they stand, the one a turn on from the other
+// from one beat to the next, he was eased across all of that - spun right
+// round, and back, in half a second.)
+const turnGaps = new WeakMap<
+	Track,
+	{ tl: CourtTimeline; took: number; at: number; gap: number }
+>();
+const gapSince = (
+	tl: CourtTimeline,
+	tr: Track,
+	g: number,
+	took: number,
+	before: number,
+): number => {
+	const apart = (at: number) =>
+		yawSince(tl, tr, at, took) - yawSince(tl, tr, at, before);
+	let kept = turnGaps.get(tr);
+	if (!kept || kept.tl !== tl || kept.took !== took || kept.at > g) {
+		kept = { tl, took, at: took, gap: wrapAngle(apart(took)) };
+		turnGaps.set(tr, kept);
+	}
+	while (kept.at + TURN_STEP <= g) {
+		kept.at += TURN_STEP;
+		kept.gap += wrapAngle(apart(kept.at) - kept.gap);
+	}
+	// (Asked for between two beats: on from the one before it.)
+	return kept.at < g ? kept.gap + wrapAngle(apart(g) - kept.gap) : kept.gap;
 };
 // (Worked out from no further back than `took`.)
 const yawSince = (
@@ -10717,6 +10744,8 @@ type FootEdge = "air" | "act";
 type FootSpan = {
 	t0: number;
 	t1: number;
+	// (On the floor from when to when round it - see PlayerGoer.)
+	on: readonly [number, number];
 	into?: FootEdge;
 	out?: FootEdge;
 	// (Up off both feet as it ends - a jump shot - not off one: from his
@@ -11745,7 +11774,7 @@ const bearsAt = (
 	const body = ownBody(own.inches);
 	doesAt(tl, tr, plan, (body.thigh + body.shin) / LEG, t);
 	const goes = goingAs(
-		new PlayerGoer(tl, tr),
+		new PlayerGoer(tl, tr, plan.spans[k]!.on),
 		t,
 		from,
 		to,
@@ -12532,6 +12561,7 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 				spans.push({
 					t0: from,
 					t1: x.t0,
+					on: [a, b],
 					into,
 					out: x.edge,
 					...(x.anim && UP_BOTH(x.anim) ? { upBoth: true, dip: x.dip } : {}),
@@ -12543,7 +12573,7 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 			}
 		}
 		if (b - from >= FOOT_SPAN_LEAST) {
-			spans.push({ t0: from, t1: b, into });
+			spans.push({ t0: from, t1: b, on: [a, b], into });
 		}
 	}
 	plan = { spans, plans: spans.map(() => undefined), from: [], upTo: [] };
@@ -12594,7 +12624,14 @@ const stepsIn = (
 	}
 	if (!planner) {
 		const own = tl.gaits!.get(tr.pid)!;
-		const { t0, t1: to, into, out, upBoth, dip } = plan.spans[k]!;
+		const { t0, t1, into, out, upBoth, dip } = plan.spans[k]!;
+		// (Up to a live join, his next step planned as he goes on past it - not
+		// his last one here hurried down for the end of it, a foot over by a
+		// foot and more in a hundredth of a second: see onOver.)
+		const to =
+			t1 === tl.liveJoins?.to
+				? Math.max(t1, Math.min(t1 + STEPS_PAST, runT1(tr, runCount(tr) - 1)))
+				: t1;
 		const from = cutTo && t - t0 > FOOT_CUT ? t - FOOT_BACK : t0;
 		const moveAt = (at: number) => runMove(tr, Math.max(0, runBefore(tr, at)));
 		const legs = stepInchesOf(own.inches);
@@ -12822,6 +12859,8 @@ const keptIn = (
 		]
 	);
 };
+// (How far past a live join the part before it plans his steps, ms.)
+const STEPS_PAST = 600;
 // A FOOT ON OVER A LIVE JOIN. Each part has planned his steps by itself -
 // the one up to it, the other from it on, as if he began there. So down
 // where the one last put it, it comes up for the first of the other's he
@@ -13053,17 +13092,26 @@ export type Goer = {
 class PlayerGoer implements Goer {
 	readonly tl: CourtTimeline;
 	readonly tr: Track;
-	constructor(tl: CourtTimeline, tr: Track) {
+	// (On the floor from when to when, this time - no further back, or on:
+	// before he steps onto it his track has him on the bench. A foot in the
+	// air as he does was off his hips over there, flung out after him.)
+	readonly on: readonly [number, number];
+	constructor(tl: CourtTimeline, tr: Track, on: readonly [number, number]) {
 		this.tl = tl;
 		this.tr = tr;
+		this.on = on;
 	}
 	spot(t: number, out: Pt): void {
-		whereAt(this.tr, t);
+		whereAt(this.tr, Math.max(this.on[0], Math.min(this.on[1], t)));
 		out.x = wX;
 		out.y = wY;
 	}
 	yaw(t: number): number {
-		return yawAt(this.tl, this.tr, t);
+		return yawAt(
+			this.tl,
+			this.tr,
+			Math.max(this.on[0], Math.min(this.on[1], t)),
+		);
 	}
 }
 export const footOn = (
@@ -13281,7 +13329,7 @@ const feetUp = (
 	const at = roll > 0 ? span.t1 : span.t0;
 	const [R, L] = stepsIn(tl, tr, plan, k, at);
 	const easy = strollAt(tl, tr, at);
-	const who = new PlayerGoer(tl, tr);
+	const who = new PlayerGoer(tl, tr, span.on);
 	const r = footOn(R, at, who, undefined, undefined, undefined, easy);
 	const l = footOn(L, at, who, undefined, undefined, undefined, easy);
 	if (!r || !l || w <= 0) {
@@ -13420,9 +13468,9 @@ const feetAt = (
 		return undefined;
 	}
 	const [R, L] = stepsIn(tl, tr, plan, k, t);
-	const turn = (at: number) => yawAt(tl, tr, at);
+	const who = new PlayerGoer(tl, tr, span.on);
+	const turn = (at: number) => who.yaw(at);
 	const easy = strollAt(tl, tr, t);
-	const who = new PlayerGoer(tl, tr);
 	const r = footOn(R, t, who, L, 0, turn, easy);
 	const l = footOn(L, t, who, R, 1, turn, easy);
 	if (!r || !l) {
@@ -13438,11 +13486,9 @@ const feetAt = (
 	if (w <= 0) {
 		return undefined;
 	}
-	whereAt(tr, t - 50);
-	const x0 = wX;
-	const y0 = wY;
-	whereAt(tr, t + 50);
-	const pace = Math.hypot(wX - x0, wY - y0) * 10;
+	const h0 = hipsInto(who, t - 50, hipC0);
+	const h1 = hipsInto(who, t + 50, hipC1);
+	const pace = Math.hypot(h1.x - h0.x, h1.y - h0.y) * 10;
 	const eased = (p: FootHere): FootHere => ({
 		...p,
 		w: p.w * w,

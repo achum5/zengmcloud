@@ -213,7 +213,7 @@ describe("played along a path", () => {
 });
 
 describe("staged", () => {
-	test("game parts' moves join where each man's is the later part's", () => {
+	test("game parts' moves join where the later part takes over", () => {
 		const seg = (lo: number, hi: number): MoveSeg => ({
 			t0: lo,
 			lo,
@@ -223,7 +223,7 @@ describe("staged", () => {
 		});
 		const a = new Map([[1, [seg(0, 1000)]]]);
 		const b = new Map([[1, [seg(800, 2000)]]]);
-		const j = joinedMoves(a, b, () => 900)!.get(1)!;
+		const j = joinedMoves(a, b, 900)!.get(1)!;
 		assert.deepEqual(
 			j.map((s) => [s.lo, s.hi]),
 			[
