@@ -1297,6 +1297,28 @@ const offForOtherEnd = (
 	}
 	return Infinity;
 };
+// (But not while he is on his way in to the rim, faster than a walk: he
+// finishes his run, and turns back out of it when NBA men did - `way` his way
+// on the glass, `last` its end. Half of the shooter's men coming in on a drive
+// were turned round at full pace as the ball got to the rim: from 12-18 ft
+// out going in they were 10.4 ft from it 0.9 s after the shot, NBA 7.7.)
+const OFF_IN = 4;
+const inTill = (
+	way: (t: number) => Pt,
+	from: number,
+	last: number,
+	rim: Pt,
+): number => {
+	const out = (t: number) => {
+		const q = way(t);
+		return Math.hypot(q.x - rim.x, q.y - rim.y);
+	};
+	let t = from;
+	while (t < last && (out(t) - out(t + STEP)) / (STEP / 1000) > OFF_IN) {
+		t += STEP;
+	}
+	return t;
+};
 // A MAN AHEAD OF WHERE THE DIRECTOR HAS HIM as he sets off up the floor (the
 // floor had him farther up it as it was won) runs from there: his run as the
 // director has it, from as far on in it as he is (up to LEAD_MOST ms) - not
@@ -4052,7 +4074,12 @@ export const spliceFloor = (
 				// (Off for the other end, on his own run, from as he sets off for
 				// it: not kept on the glass till somebody has it, nor eased across
 				// after that to where he is to have got to.)
-				const off = Math.max(R, offForOtherEnd(tr, shotA, rim, dirAt));
+				const off = inTill(
+					there,
+					Math.max(R, offForOtherEnd(tr, shotA, rim, dirAt)),
+					glassTill,
+					rim,
+				);
 				const till = Math.min(glassTill, off);
 				const G = there(till);
 				// (The next thing the director has him doing - the ball his, or
