@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1986,
+		n: 1988,
 		date: "2026-12-23",
 		text: "3D games: players battle longer inside. A defender near the basket moves with his man now, step for step, instead of a beat behind him, and when a shot goes up he gets into his man and stays on him for the rebound.",
+	},
+	{
+		n: 1987,
+		date: "2026-12-23",
+		text: "3D games: every arena's stands are lit the way that building is on TV now. Brooklyn's crowd sits in the dark behind a bright floor, Denver's is bright all the way up, and in most buildings the light fades the higher you look. Games also ask less of a phone's graphics chip on every frame.",
+	},
+	{
+		n: 1986,
+		date: "2026-12-23",
+		text: "3D games: players looking around during a stoppage no longer whip their heads around in an instant, and a player knocked off his feet no longer spins halfway around in one frame. Overhead passes are stepped into instead of both feet sliding. When a player gets hurt, his teammates and the trainer go to where he is.",
 	},
 	{
 		n: 1985,

@@ -564,6 +564,14 @@ describe("3D director", () => {
 					assert.isAtLeast(a - b.actionStart, 800 - 1e-6, `${b.type} ${j}`);
 					continue;
 				}
+				// (Gone to look at again: the look is the time taken over it, seen
+				// at real speed - the walk back to it after is dead time.)
+				if (
+					tl.reviews?.some((r) => r.call >= b.preStart && r.over <= b.end + 1)
+				) {
+					assert.isAtLeast(a, b.actionStart, `${b.type} ${j}`);
+					continue;
+				}
 				const hold =
 					FT.test(b.type) && next && FT.test(next.type)
 						? 200

@@ -83,13 +83,22 @@ describe("3D clock running out", () => {
 			// Nobody up on him the last second of it...
 			for (const t of [horn - 1000, horn - 500, horn]) {
 				const P = evalPlayer(tl, pid, t);
+				const off = (o: { pid: number }, S: { x: number; y: number }) => {
+					const Q = evalPlayer(tl, o.pid, t);
+					return Math.hypot(Q.x - S.x, Q.y - S.y);
+				};
+				const others = [...tl.tracks.values()].filter((o) => o.pid >= 0);
+				const mates = others
+					.filter((o) => o.team === team && o.pid !== pid)
+					.map((o) => evalPlayer(tl, o.pid, t));
+				// (A mate of his stood near him has his own man up on him.)
 				const near = Math.min(
-					...[...tl.tracks.values()]
-						.filter((o) => o.pid >= 0 && o.team !== team)
-						.map((o) => {
-							const Q = evalPlayer(tl, o.pid, t);
-							return Math.hypot(Q.x - P.x, Q.y - P.y);
-						}),
+					...others
+						.filter(
+							(o) =>
+								o.team !== team && mates.every((m) => off(o, m) > off(o, P)),
+						)
+						.map((o) => off(o, P)),
 				);
 				assert.isAbove(
 					near,

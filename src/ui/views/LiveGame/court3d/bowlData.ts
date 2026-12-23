@@ -2,6 +2,7 @@ import { collegeArenaTier } from "../../../../common/collegeArenas.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import type { Camera } from "./camera.ts";
+import { type HouseLight, houseLight, STANDS_ON_TV } from "./standsLight.ts";
 import { type NearRow, nearRowsOf } from "./nearRows.ts";
 import type { BoardStyle, BuildingBoard } from "./gpu/scoreboard.ts";
 
@@ -208,6 +209,8 @@ export type Bowl = {
 	seatModel?: { pos: Float32Array; shade: Uint8Array; index: Uint16Array };
 	// The light a byte of 255 stands for.
 	brightest: number;
+	// How much of it there is on a game night (see standsLight.ts).
+	house: HouseLight;
 	// How many of the opaque indices, the see-through ones and the seats
 	// are the near side's - past the near sideline's stands' front, the
 	// last of each.
@@ -312,6 +315,7 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 		seatLight,
 		seatModel,
 		brightest,
+		house: [1, 1] as const,
 		near,
 		rows: [] as NearRow[],
 		anchors,
@@ -1084,7 +1088,15 @@ export const loadBowl = (key?: string): Promise<Bowl | undefined> => {
 		const { bin, light } = urlsOf(from);
 		return fetch(bin)
 			.then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("none"))))
-			.then((buf) => ({ ...parseBowl(buf), key, light }));
+			.then((buf) => {
+				const b = parseBowl(buf);
+				return {
+					...b,
+					house: houseLight(b, STANDS_ON_TV[from ?? ""]),
+					key,
+					light,
+				};
+			});
 	};
 	loadingKey = key;
 	loaded = undefined;
