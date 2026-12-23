@@ -91,6 +91,11 @@ import {
 	glassWay,
 } from "../glass.ts";
 import { pairsOf, pairWay } from "../glassPair.ts";
+import {
+	AFTER_SHOT_FROM,
+	AFTER_SHOT_TILL,
+	afterShotWay,
+} from "../afterShot.ts";
 import { levelOf, type RatingKey } from "../ratings.ts";
 import { type Body, bodyAt } from "../possession/body.ts";
 import {
@@ -1401,6 +1406,9 @@ const REACH_AFTER = 260;
 // shooter, up in his shot, holds his ground this long (ms).)
 const CHASE_APART = 1.45;
 const CHASE_UP = 700;
+// (The shooter moved off his own way after it: this much of that made up a
+// second.)
+const OWN_BACK = 4;
 const EVERY = 0.05;
 const STEP = EVERY * 1000;
 // (Laid down as runs no straighter than he went, feet: the floor's men
@@ -2240,7 +2248,14 @@ const ownMove = (
 // the gap is taken off on his way in, over the last INTO_SPOT of it: on
 // the spot as it goes - not slammed from under the rim, through the glass,
 // or chased across onto it in the air after.
+// (Further off it than he makes up in that at INTO_PACE more than he was
+// going (feet a second, at the quickest of it), for longer: run on out to the
+// corner and his dunk to come from the middle, he was brought back 15 feet in
+// it at 32 feet a second.)
 const INTO_SPOT = 900;
+const INTO_PACE = 7;
+const intoSpotFor = (gap: number): number =>
+	Math.max(INTO_SPOT, (1500 * gap) / INTO_PACE);
 const intoHisSpot = (
 	win: ShotWindow,
 	inWin: TapeFrame[],
@@ -2267,7 +2282,7 @@ const intoHisSpot = (
 	if (Math.hypot(gx, gy) < 0.05) {
 		return;
 	}
-	const from = Math.max(at(inWin[0]!), R - INTO_SPOT);
+	const from = Math.max(at(inWin[0]!), R - intoSpotFor(Math.hypot(gx, gy)));
 	for (const f of inWin) {
 		const t = at(f);
 		if (t <= from) {
@@ -2556,7 +2571,7 @@ const intoHisFlight = (
 		x: fly.v.x - (F.x - F0.x) / (STEP / 1000),
 		y: fly.v.y - (F.y - F0.y) / (STEP / 1000),
 	};
-	const from = Math.max(first, up - INTO_SPOT);
+	const from = Math.max(first, up - intoSpotFor(Math.hypot(dp.x, dp.y)));
 	const W = up - from;
 	for (const f of inWin) {
 		const t = at(f);
@@ -2814,7 +2829,7 @@ const intoHisJump = (
 		x: fly.from * ux - (P0.x - Pe.x) / (STEP / 1000),
 		y: fly.from * uy - (P0.y - Pe.y) / (STEP / 1000),
 	};
-	const from = Math.max(first, d0 - INTO_SPOT);
+	const from = Math.max(first, d0 - intoSpotFor(Math.hypot(dp.x, dp.y)));
 	const W = d0 - from;
 	for (const f of inWin) {
 		const t = at(f);
@@ -3030,6 +3045,12 @@ const runTo = (
 		);
 		return { x: q.x + (spot.x - q.x) * w, y: q.y + (spot.y - q.y) * w };
 	};
+};
+
+// Who has the ball next, once it has been shot at R.
+const gotBy = (tl: CourtTimeline, R: number): number | undefined => {
+	const next = tl.ball.find((b) => b.kind === "hold" && b.t0 > R);
+	return next?.kind === "hold" ? next.pid : undefined;
 };
 
 export const spliceFloor = (
@@ -3655,6 +3676,60 @@ export const spliceFloor = (
 			return m === win.shooter ? undefined : m;
 		};
 	})();
+	// THE SHOOTER, down from it and off as NBA ones went (see afterShot.ts):
+	// on through the air as he went up, then a way of his own from where he
+	// comes down. (Hung on the rim, or up in one that has no jump to it: the
+	// director's.)
+	const upOf = (tr: Track | undefined) =>
+		tr?.acts.find(
+			(a) =>
+				a.jump !== undefined && !a.rim && !a.zKeys && a.t0 <= R && a.t1 >= R,
+		);
+	const downOf = (up: Act | undefined) =>
+		up?.jump ? Math.max(R, up.t0 + up.jump[1] * (up.t1 - up.t0)) : R;
+	const afterIt = ((): { down: number; at: (t: number) => Pt } | undefined => {
+		const k = pids.indexOf(win.shooter);
+		const tr = tl.tracks.get(win.shooter);
+		const up = upOf(tr);
+		const got = shotA === undefined ? undefined : gotBy(tl, R);
+		if (!tr || !up || k < 0 || shotFar < AFTER_SHOT_FROM) {
+			return undefined;
+		}
+		if (shotA === undefined || got === win.shooter) {
+			return undefined;
+		}
+		const down = downOf(up);
+		const { p, v } = startOf(k, tr);
+		const on = (t: number): Pt => ({
+			x: p.x + (v.x * (t - R)) / 1000,
+			y: p.y + (v.y * (t - R)) / 1000,
+		});
+		const own =
+			got !== undefined && tl.tracks.get(got)?.team === win.team ? 1 : 2;
+		const others = order.flatMap(([j, pid]) => {
+			const o = pid === win.shooter ? undefined : tl.tracks.get(pid);
+			if (!o) {
+				return [];
+			}
+			const q = startOf(j, o);
+			return [
+				(t: number): Pt => {
+					const s = BOARD_COAST * (1 - Math.exp(-(t - R) / 1000 / BOARD_COAST));
+					return { x: q.p.x + q.v.x * s, y: q.p.y + q.v.y * s };
+				},
+			];
+		});
+		const way = afterShotWay(
+			win.made ? 0 : own,
+			on(down),
+			v,
+			rim,
+			down,
+			drawsOf(win.shooter)[0],
+			others,
+		);
+		return { down, at: (t) => (t <= down ? on(t) : way(t)) };
+	})();
 	// THE BOARD (see board.ts): a miss come down with in the air, played
 	// again off the rim from where the floor has all ten - to the man who
 	// gets it, from where he is, not from where the director had him.
@@ -3699,7 +3774,7 @@ export const spliceFloor = (
 									A0,
 									man === undefined ? undefined : ways.get(man),
 								)
-							: (t: number) => runSpotOf(tr, t);
+							: (afterIt?.at ?? ((t: number) => runSpotOf(tr, t)));
 					ways.set(pid, at);
 					if (pid !== bb.r) {
 						others.push({ pid, team: tr.team, at });
@@ -4049,38 +4124,45 @@ export const spliceFloor = (
 			const side = sideOf(tr, p);
 			const man = manOf(pid);
 			const glassWayOf =
-				glassTill !== undefined && shotA !== undefined && pid !== win.shooter
-					? glassOf(
-							pid,
-							k,
-							tr,
-							shotA,
-							man === undefined ? undefined : chasers.get(man)?.spotAt,
-							// (THE BOARD's man on the way that had him going to it.)
-							board?.glass && pid === board.r && board.pick.way > 0
-								? BOARD_DRAWS[board.pick.way - 1]
-								: undefined,
-						)
-					: undefined;
+				pid === win.shooter
+					? afterIt?.at
+					: glassTill !== undefined && shotA !== undefined
+						? glassOf(
+								pid,
+								k,
+								tr,
+								shotA,
+								man === undefined ? undefined : chasers.get(man)?.spotAt,
+								// (THE BOARD's man on the way that had him going to it.)
+								board?.glass && pid === board.r && board.pick.way > 0
+									? BOARD_DRAWS[board.pick.way - 1]
+									: undefined,
+							)
+						: undefined;
 			if (
 				glassTill !== undefined &&
 				shotA !== undefined &&
-				pid !== win.shooter &&
+				glassWayOf &&
 				heldTill === undefined
 			) {
 				// (On as the table has him after it is had too, as he is eased
 				// back onto where the director has him: not pulled up to it.)
-				const there = glassWayOf!;
+				const there = glassWayOf;
 				// (Off for the other end, on his own run, from as he sets off for
 				// it: not kept on the glass till somebody has it, nor eased across
 				// after that to where he is to have got to.)
+				// (The shooter: his own way for as long as it goes on.)
+				const last =
+					pid === win.shooter && afterIt
+						? Math.max(glassTill, afterIt.down + AFTER_SHOT_TILL)
+						: glassTill;
 				const off = inTill(
 					there,
 					Math.max(R, offForOtherEnd(tr, shotA, rim, dirAt)),
-					glassTill,
+					last,
 					rim,
 				);
-				const till = Math.min(glassTill, off);
+				const till = Math.min(last, off);
 				const G = there(till);
 				// (The next thing the director has him doing - the ball his, or
 				// something about it: on the glass if there is time after it to be
@@ -4433,21 +4515,8 @@ export const spliceFloor = (
 			// ours 21-53%, 44-61% and 51-57% till 0.6 s. A dunk he hangs on the
 			// rim for, the director's: he is on the rim.)
 			let react = R;
-			let air = R;
-			const up =
-				pid === win.shooter
-					? tr.acts.find(
-							(a) =>
-								a.jump !== undefined &&
-								!a.rim &&
-								!a.zKeys &&
-								a.t0 <= R &&
-								a.t1 >= R,
-						)
-					: undefined;
-			if (up?.jump) {
-				air = Math.max(R, up.t0 + up.jump[1] * (up.t1 - up.t0));
-			}
+			const up = pid === win.shooter ? upOf(tr) : undefined;
+			const air = downOf(up);
 			if ((pid !== win.shooter || up) && heldTill === undefined) {
 				const lateBy = (t: number, q: Pt) =>
 					t -
@@ -4771,6 +4840,21 @@ export const spliceFloor = (
 							a = { x: (a.x * most) / al, y: (a.y * most) / al };
 						}
 					}
+					// (The shooter on the way he goes from where he came down, as he
+					// was going then: along with it, not after it - and moved off it
+					// by somebody, back to it over a few steps.)
+					if (c.tr.pid === win.shooter && afterIt && t > c.air && j < c.hold) {
+						const q = afterIt.at(t - STEP);
+						const q1 = afterIt.at(t);
+						a = {
+							x: ((q1.x - q.x) / dt + (q.x - c.p.x) * OWN_BACK - c.v.x) / dt,
+							y: ((q1.y - q.y) / dt + (q.y - c.p.y) * OWN_BACK - c.v.y) / dt,
+						};
+						const al = Math.hypot(a.x, a.y);
+						if (al > CHASE_ACC) {
+							a = { x: (a.x * CHASE_ACC) / al, y: (a.y * CHASE_ACC) / al };
+						}
+					}
 					c.push = a;
 					c.v = { x: c.v.x + a.x * dt, y: c.v.y + a.y * dt };
 					const vl = Math.hypot(c.v.x, c.v.y);
@@ -4907,6 +4991,7 @@ export const spliceFloor = (
 					? [board.r]
 					: [];
 			const theirs = [...glassed].filter(([, g]) => g.side !== 0);
+			const downOver = upOf(tl.tracks.get(win.shooter))?.t1 ?? R;
 			const { boxes, fights } = boxOutsOf(
 				[...theirs.map(([pid]) => pid), ...boards],
 				[...chasers.keys()].filter(
@@ -4943,7 +5028,13 @@ export const spliceFloor = (
 				boxAct(b.pid, b.t0, b.t1, "boxOut");
 			}
 			for (const f of fights) {
-				boxAct(f.pid, f.t0, f.t1, "fight");
+				// (The shooter once he is down from it, his arms with him - if
+				// there is any of it left by then.)
+				const own = f.pid === win.shooter;
+				const from = own ? Math.max(f.t0, downOver) : f.t0;
+				if (!own || f.t1 - from >= BOX_LEAST) {
+					boxAct(f.pid, from, f.t1, "fight");
+				}
 			}
 		}
 	});
