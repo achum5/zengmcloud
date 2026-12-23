@@ -1081,9 +1081,10 @@ export const makeCourtLooks = ({
 			};
 			const spec = arenaSpecFor(host ?? h, bowlKey).jumbotron;
 			const board = buildingBoard(bowlKey) ?? spec.board;
+			const own = buildingBoard(bowlKey) ? of.arena?.named?.board : undefined;
 			// (Built in Blender, for the card: fetched now.)
 			if (gpuHere()) {
-				boardFetch(board);
+				boardFetch(board, own);
 				boardFetch("clocks");
 			}
 			return makeJumbotron(
@@ -1097,6 +1098,7 @@ export const makeCourtLooks = ({
 					...(signPicture ? { sign: signPicture } : {}),
 				},
 				board,
+				own,
 			);
 		});
 		// The bowl built in Blender (see bowlGl.ts), for the game drawn on
@@ -1165,6 +1167,7 @@ export const makeCourtLooks = ({
 				front: nearRowPeople(bowlData, looks, crowd, seed),
 				seatColor: spec.stands.seat,
 				seatDark: spec.stands.seatDark,
+				seatThird: spec.stands.seatThird,
 				seatShell: spec.stands.seatShell,
 				benchColor: spec.stands.bench,
 				trimColor: spec.stands.trim ?? h?.colors?.[0],

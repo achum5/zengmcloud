@@ -38,6 +38,9 @@ export type ArenaSpec = {
 		// A building's second seat color, where some sections have their own
 		// (Chaifetz's black chairs at center court - bowl.py DARK_X).
 		seatDark?: string;
+		// Its third (Miami's: a pattern of gold ones all round its red seats -
+		// bowl.py's "third").
+		seatThird?: string;
 		// Its seats' shells, where they aren't the color of what is sat on
 		// (Cleveland's: wine cushions in black shells).
 		seatShell?: string;
@@ -158,6 +161,19 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"CHA|Charlotte": CHARLOTTE,
 	"CHQ|Charlotte": CHARLOTTE,
 	"CHH|Charlotte": CHARLOTTE,
+	// Miami's: red seats, black ones by the floor, flames of gold ones among
+	// them; its walls red.
+	"MIA|Miami": {
+		stands: {
+			seat: "#a81218",
+			seatDark: "#1a191b",
+			seatThird: "#c4610f",
+			trim: "#7d1118",
+			signShare: 0.03,
+			tunnelEvery: 2,
+		},
+		jumbotron: { style: "halo", board: "ring" },
+	},
 	// New York's: seats of the darkest blue all through.
 	"NYK|New York": NEW_YORK,
 	"NYC|New York": NEW_YORK,

@@ -385,7 +385,8 @@ void main() {
 // toward the floor, and up - turned the way it faces. Of what kind (its
 // deck's byte, see bowl.py KINDS): 3 a seat of the building's second color
 // (Chaifetz's black ones at center court), 4 a bench's length of plank (no
-// back, wide enough to meet the next one's).
+// back, wide enough to meet the next one's), 6 one of its third (the gold
+// among Miami's red ones).
 const SEAT_VERT = `#version 300 es
 in vec3 aLocal;
 in float aShade;
@@ -396,6 +397,7 @@ uniform float uUnit;
 uniform float uBright;
 uniform vec3 uSeat;
 uniform vec3 uSeatDark;
+uniform vec3 uSeatThird;
 uniform vec3 uBench;
 uniform vec4 uShell;
 out vec3 vLight;
@@ -417,7 +419,7 @@ void main() {
 	gl_Position = kind == 5 ? vec4(2.0, 2.0, 2.0, 1.0) : uM * vec4(p, 1.0);
 	airTo(gl_Position.w);
 	vLight = aSeatL.rgb * aSeatL.rgb * uBright * aShade * ${SEAT_LIGHT.toFixed(2)} * rowLight(p);
-	vColor = kind == 4 ? uBench : kind == 3 ? uSeatDark : uSeat;
+	vColor = kind == 4 ? uBench : kind == 3 ? uSeatDark : kind == 6 ? uSeatThird : uSeat;
 	// (Its shell its own color, where it has one: all of the seat but the
 	// front of its back - the first of its faces, four corners each, in
 	// bowl.py's seat_faces.)
@@ -1973,6 +1975,8 @@ export type BowlLook = {
 	seatColor: string;
 	// (And its second, where it has one: see ArenaSpec.stands.)
 	seatDark?: string;
+	// (And its third.)
+	seatThird?: string;
 	// (And its benches', where it has its own: see ArenaSpec.stands.)
 	benchColor?: string;
 	// (And its seats' shells': see ArenaSpec.stands.)
@@ -2216,7 +2220,7 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 					{
 						x: a.bannersEnd,
 						y: midY,
-						z,
+						z: a.bannersEndZ || z,
 						dx: 0,
 						dy: 1,
 						length: a.bannersLong,
@@ -2540,6 +2544,10 @@ const seatsOn = (
 	gl.uniform3fv(
 		works.seats.u("uSeatDark"),
 		linear(look.seatDark ?? look.seatColor),
+	);
+	gl.uniform3fv(
+		works.seats.u("uSeatThird"),
+		linear(look.seatThird ?? look.seatColor),
 	);
 	gl.uniform3fv(
 		works.seats.u("uBench"),

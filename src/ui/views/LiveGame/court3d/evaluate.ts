@@ -10095,6 +10095,30 @@ const stepAt = (steps: readonly FootStep[], t: number): void => {
 	BEAR_STEP[2] = a.yaw + wrapAngle(b.yaw - a.yaw) * e;
 	BEAR_STEP[3] = 1 + u;
 };
+// How far round from the way he faces a foot points (radians, to his left),
+// `yaw` so far off it as it was put down: no further out or in than men's go
+// on film (degrees, all but one in two hundred). He turning on past that over
+// it, it is round on its ball with him - see A FOOT TURNS ON ITS BALL in
+// poses.ts, drawn so - and the same either side of straight back. (Told as it
+// was put down, a man come right round over his feet had one go from half a
+// turn off to his left to half a turn off to his right in a frame - further
+// than any man's on film, either way - and his chest was thrown with it.)
+const BEAR_TOES_OUT = 84;
+const BEAR_TOES_IN = 53;
+const toesOff = (foot: 0 | 1, yaw: number): number => {
+	const side = foot === 0 ? -1 : 1;
+	const out = (wrapAngle(yaw) * 180 * side) / Math.PI;
+	return (
+		(pastBack(
+			out,
+			Math.max(-BEAR_TOES_IN, Math.min(BEAR_TOES_OUT, out)),
+			(BEAR_TOES_OUT - BEAR_TOES_IN) / 2,
+		) *
+			side *
+			Math.PI) /
+		180
+	);
+};
 // (His path either side of now, no further than he has been on the floor and
 // not across a cut: BEAR_SPOTS spots, twice BEAR_SPOT ms apart, a stretch
 // between two of them round each of PATH_AT's moments - none told from less
@@ -10231,6 +10255,7 @@ const bearsAt = (
 		stepAt(mine, on);
 		const goes = fromHim(tl, tr, on, BEAR_STEP[0]!, BEAR_STEP[1]!);
 		stepAt(mine, t);
+		const toes = toesOff(foot, yaw - BEAR_STEP[2]!);
 		tellFoot(
 			told,
 			foot,
@@ -10238,7 +10263,7 @@ const bearsAt = (
 			offHim(BEAR_STEP[0]! - hereX, BEAR_STEP[1]! - hereY, c, s),
 			came,
 			goes,
-			wrapAngle(yaw - BEAR_STEP[2]!),
+			toes,
 			size,
 		);
 		const step = mine[Math.max(0, lastT0(mine, t))]!;
@@ -10247,7 +10272,7 @@ const bearsAt = (
 			offHim(BEAR_STEP[0]! - hereX, BEAR_STEP[1]! - hereY, c, s)[0] / size;
 		next.since = t < step.t0 ? 9000 : t - step.t0;
 		next.until = Number.isFinite(step.t1) ? step.t1 - t : 9000;
-		next.yaw = wrapAngle(yaw - BEAR_STEP[2]!);
+		next.yaw = toes;
 	}
 	const says = BEAR_SAYS;
 	const easy = strollAt(tl, tr, t);
