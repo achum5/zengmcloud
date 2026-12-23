@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2036,
+		n: 2037,
 		date: "2026-12-23",
 		text: "The menus along the top (NBA, Team, Players and the rest) now go away as soon as the window is too narrow for them, instead of squeezing out the date and the season. They're all in the side menu.",
+	},
+	{
+		n: 2036,
+		date: "2026-12-23",
+		text: "Watching several live 3D games at once on a computer: each game now runs on its own, so they no longer hold each other up and stutter together. If your computer can't keep every game at 60 frames a second, a game settles at an even 30 until it can. This is for Chrome and Edge on a computer; phones are as they were.",
 	},
 	{
 		n: 2035,

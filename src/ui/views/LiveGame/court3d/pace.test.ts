@@ -4,6 +4,7 @@ import {
 	due,
 	FAST,
 	lateNow,
+	makeEvenPace,
 	makePace,
 	rateOf,
 	slotOf,
@@ -83,6 +84,68 @@ describe("3D frame pacing", () => {
 	test("a device that draws 60 with little to spare keeps 60", () => {
 		const pace = makePace(0);
 		run(pace, 0, 15_000, 1000 / 60, 13);
+		assert.strictEqual(pace.fps, FAST);
+	});
+
+	// One of several games up at once: frames late whatever its own work takes
+	// (the card, the browser putting four pictures up).
+	const uneven = (
+		pace: ReturnType<typeof makePace>,
+		from: number,
+		ms: number,
+		lateAt: (k: number) => boolean,
+		workMs = 5,
+	) => {
+		const refresh = 1000 / 60;
+		const drawnAt: number[] = [];
+		let k = 0;
+		for (let t = from; t < from + ms; t += refresh) {
+			if (due(pace, t)) {
+				k += 1;
+				if (pace.fps === FAST && lateAt(k)) {
+					// (Come a turn late.)
+					t += refresh;
+				}
+				drawn(pace, t, workMs);
+				drawnAt.push(t);
+			}
+		}
+		return drawnAt;
+	};
+	test("one of several games, a frame in four late at 60: an even 30, tried at 60 less and less often", () => {
+		const alone = makePace(0);
+		uneven(alone, 0, 20_000, (k) => k % 4 === 0);
+		assert.strictEqual(alone.fps, FAST);
+
+		const pace = makeEvenPace(0);
+		uneven(pace, 0, 10_000, (k) => k % 4 === 0);
+		assert.strictEqual(pace.fps, SLOW);
+		const at = uneven(pace, 10_000, 8000, (k) => k % 4 === 0);
+		for (let i = 2; i < at.length; i++) {
+			assert.closeTo(at[i]! - at[i - 1]!, 1000 / 30, 1);
+		}
+		const tries: number[] = [];
+		let was: number = pace.fps;
+		for (let t = 18_000; t < 400_000; t += 1000) {
+			uneven(pace, t, 1000, (k) => k % 4 === 0);
+			if (pace.fps === FAST && was === SLOW) {
+				tries.push(t);
+			}
+			was = pace.fps;
+		}
+		assert.isAtLeast(tries.length, 3);
+		assert.isAtMost(tries.length, 6);
+		assert.isAbove(tries[2]! - tries[1]!, 1.5 * (tries[1]! - tries[0]!));
+	});
+
+	test("one of several games, slow only while they come up: back to 60 for good", () => {
+		const pace = makeEvenPace(0);
+		uneven(pace, 0, 10_000, (k) => k % 3 === 0);
+		assert.strictEqual(pace.fps, SLOW);
+		uneven(pace, 10_000, 30_000, () => false, 9);
+		assert.strictEqual(pace.fps, FAST);
+		// (A frame late now and then says nothing.)
+		uneven(pace, 40_000, 60_000, (k) => k % 20 === 0, 9);
 		assert.strictEqual(pace.fps, FAST);
 	});
 

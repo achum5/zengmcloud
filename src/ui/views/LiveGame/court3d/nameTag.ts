@@ -14,7 +14,8 @@ import type { Look } from "./figure.ts";
 // sent to the card the first time he has the ball, not a square for each
 // speck of each letter every frame.
 
-const FAMILY = '"Recap Condensed", "Arial Narrow", system-ui, sans-serif';
+const NEXT = '"Arial Narrow", system-ui, sans-serif';
+const FAMILY = `"Recap Condensed", ${NEXT}`;
 // Of the plate's height: the lettering's size (its capitals two thirds of
 // it), the room either side of it, the trim.
 const SIZE = 0.92;
@@ -72,12 +73,13 @@ export const nameTag = (
 	}
 	const num = look.jerseyNumber ?? "";
 	const { jersey, number, trim } = look.kit;
-	const font = `700 ${Math.round(h * SIZE)}px ${FAMILY}`;
+	const size = `700 ${Math.round(h * SIZE)}px`;
+	const full = `${size} ${FAMILY}`;
 	const key = [name, num, jersey, number, trim, h].join("\n");
 	const had = tags.get(key);
 	// (Whether the font is in asked only till it is: the page looks through
 	// all of its fonts for it, and this is asked every frame.)
-	const inNow = had?.fontIn || fontIn(font, num + name);
+	const inNow = had?.fontIn || fontIn(full, num + name);
 	if (had?.fontIn === inNow) {
 		// (The last used last.)
 		tags.delete(key);
@@ -90,6 +92,8 @@ export const nameTag = (
 	if (!pen) {
 		return undefined;
 	}
+	// (Not in yet: not named - see pictureFonts.ts lettersWith.)
+	const font = inNow ? full : `${size} ${NEXT}`;
 	pen.font = font;
 	const room = Math.round(h * ROOM);
 	const nw = num ? Math.ceil(pen.measureText(num).width) + 2 * room : 0;
