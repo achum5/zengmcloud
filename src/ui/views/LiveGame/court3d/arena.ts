@@ -8,6 +8,7 @@ import {
 import {
 	BANNER_SHAPES,
 	type BannerShape,
+	type BannerKind,
 } from "../../../../common/realBanners.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
 import type { BannerFace } from "./bannerStyle.ts";
@@ -2745,17 +2746,26 @@ export const BANNER_SWATCH = 6;
 const BANNER_PX_MOST = 1.8;
 const SHEET_AREA_MOST = 4_000_000;
 const SHEET_SIDE_MOST = 4096;
-export const paintBanners = (
+// What hangs in the rafters: the league's titles and retired numbers, and no
+// others - in the team's own style, or as the game's banners.
+export const bannersHung = (
 	home: ArenaTeam | undefined,
 	info: RafterInfo | undefined,
 	logos?: Map<string, PicCanvas>,
-	// The team's own (see styledBanners): in place of the game's.
-	styled?: BannerFace[],
-): BannerSheet | undefined => {
+	// The team's own (see styledBanners), and the kinds it has a style for:
+	// in place of the game's.
+	styled?: { faces: BannerFace[]; kinds: ReadonlySet<BannerKind> },
+): BannerFace[] => {
 	const own = bannerColors(home);
-	const faces: BannerFace[] =
-		styled ??
-		bannersOf(info, logos).map(({ colors, number, paint }) => ({
+	// (What its style has no banner for - a title, for a team that had never
+	// won one when the style was drawn - hangs on the game's own.)
+	const rest = info && {
+		...info,
+		titles: styled?.kinds.has("title") ? [] : info.titles,
+		retired: styled?.kinds.has("retired") ? [] : info.retired,
+	};
+	return [
+		...bannersOf(rest, logos).map(({ colors, number, paint }): BannerFace => ({
 			shape: "notch",
 			scale: 1,
 			number,
@@ -2765,7 +2775,11 @@ export const paintBanners = (
 				// corner the notch's.)
 				bannerFace(ctx, 0, 0, (px * 100) / BANNER_W, own, colors, paint);
 			},
-		}));
+		})),
+		...(styled?.faces ?? []),
+	];
+};
+export const paintBanners = (faces: BannerFace[]): BannerSheet | undefined => {
 	if (faces.length === 0) {
 		return undefined;
 	}

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1874,
+		date: "2026-12-22",
+		text: "3D arenas: every title your team wins in the league now hangs in the rafters. With the real Team Info file, Charlotte, Memphis, Minnesota, New Orleans, Orlando and Utah were missing theirs, because the real teams have no title banner to copy.",
+	},
+	{
 		n: 1873,
 		date: "2026-12-22",
 		text: "3D games: Philadelphia plays in its real arena now. Dark seats all the way round, two rings of screens with the suites between them, four long rows of court lights, and the big curved screens over the court with two more bands of screens above them. Title banners hang back over one end and retired numbers in front of them. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
@@ -23,7 +28,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1872,
 		date: "2026-12-22",
-		text: "Real Calendar leagues: everyone signed before the season, re-signed players included, can now be traded from Dec 15. No more waiting until Jan 15 for re-signings.",
+		text: "Real Calendar leagues: everyone signed before the season, re-signed players included, can now be traded from Dec 15. No more waiting until Jan 15 for re-signings, and it counts for players already signed this season.",
 	},
 	{
 		n: 1871,

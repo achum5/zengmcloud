@@ -4,7 +4,9 @@ import { makeSeededRandom } from "../../../common/random.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { createArenaLeague } from "../../../test/arena/runLeague.ts";
-import { game, league, phase, season } from "../index.ts";
+import { game, league, phase, season, trade } from "../index.ts";
+import { inCoolOff } from "../smartCpu/tradeRules.ts";
+import { shownTradableOn } from "./tradableOn.ts";
 
 // A season under way when every offseason signing went to December 15: the
 // waits kept with the old January dates end then too.
@@ -57,6 +59,38 @@ test("a running season's January waits end December 15", async () => {
 		assert.deepEqual((await waits())[0], [dec15, true]);
 		await game.play(1, conditions);
 	}
+	assert.deepEqual(await waits(), [
+		[undefined, false],
+		[undefined, false],
+		feb6,
+	]);
+
+	// Stopped on December 15 as the update loads: the January waits, kept as
+	// they were, are over with no day played. February's isn't.
+	assert.isFalse(g.get("godMode"));
+	resigned.tradableOn = `${year + 1}-01-15`;
+	resigned.gamesUntilTradable = 14;
+	preseason.tradableOn = `${year + 1}-01-01`;
+	preseason.gamesUntilTradable = 8;
+	await idb.cache.players.putAll([resigned, preseason]);
+	const now = (await Promise.all(
+		pids.map((pid) => idb.cache.players.get(pid)),
+	)) as any[];
+	assert.deepEqual(
+		now.map((p) => [
+			trade.isUntradable(p).untradable,
+			inCoolOff(p),
+			shownTradableOn(p),
+		]),
+		[
+			[false, false, undefined],
+			[false, false, undefined],
+			[true, true, feb6[0]],
+		],
+	);
+
+	// The next day played puts what's kept right.
+	await game.play(1, conditions);
 	assert.deepEqual(await waits(), [
 		[undefined, false],
 		[undefined, false],
