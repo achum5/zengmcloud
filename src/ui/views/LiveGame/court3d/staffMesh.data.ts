@@ -3,7 +3,7 @@
 // the players' body as baked (bodyMesh.data.ts: its points and faces so
 // many, as `body` has them). Do not edit: bake it again.
 export const STAFF_DATA = {
-	body: { points: 11021, faces: 19907, sum: 1386034160 },
+	body: { points: 11021, faces: 19907, sum: 1640865808 },
 	garments: ["trousers", "refShirt", "jacket", "collar", "quarterZip"],
 	outfits: {
 		ref: ["trousers", "refShirt"],

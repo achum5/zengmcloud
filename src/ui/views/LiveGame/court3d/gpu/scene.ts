@@ -62,7 +62,6 @@ import {
 	CAP_PIECES,
 	capBy,
 } from "../benchHeld.ts";
-import { APART_EVERY } from "../poseBeat.ts";
 import {
 	benchStates,
 	boardsNow,
@@ -81,6 +80,7 @@ import {
 	extrasLookOf,
 	floorScreens,
 	tableLookOf,
+	tablePeopleOf,
 } from "../scene.ts";
 import { warmupLook } from "../warmup.ts";
 import { FACE_LIFT } from "../sculpt.ts";
@@ -1228,10 +1228,7 @@ export const prepGpu = (
 		}
 		// (Under test - see bench.ts: every man every frame; or none of them
 		// once he is made ready.)
-		// (Of a game on its own whose men are worked out every other frame: every
-		// so many of those, as often as he was.)
-		const slowly = f.way?.apart ? SLOW_EVERY / APART_EVERY : SLOW_EVERY;
-		const every = cut === "every" ? 1 : slowly;
+		const every = cut === "every" ? 1 : SLOW_EVERY;
 		if (!side) {
 			sc.menCount = { made: 0, seen: 0, fresh: 0 };
 		}
@@ -2048,7 +2045,7 @@ export const prepGpu = (
 			if (people) {
 				const here = everybody(
 					seated ? f.arena.courtside?.fans : undefined,
-					tabled ? f.arena.table?.solid : undefined,
+					tabled ? tablePeopleOf(f) : undefined,
 					rows > 0 ? stands!.front : undefined,
 				);
 				peopleDraw(gl, people, here, m, courtsideNow(f), {
@@ -2650,6 +2647,8 @@ type Readied = {
 	next?: ManNumbers;
 	was?: { n: ManNumbers; st: PlayerState; at: { x: number; y: number } };
 	part?: number;
+	// (In so many of those he is there: see onWay.)
+	span: number;
 	frame: number;
 	seen: number;
 	x: number;
@@ -2664,7 +2663,12 @@ type Readied = {
 };
 // (Every fourth frame, not third, since Alex's phone logs of 2026-12-02:
 // men made ready the most of the page's work on a frame, and the bench,
-// the table, the coaches and the photographers a third of them and more.)
+// the table, the coaches and the photographers a third of them and more.
+// Where the men are worked out every other frame and shown between - see
+// poseBeat.ts -, every fourth of those moments, seven or eight a second,
+// and he is on his way from the one to the next all the time between: till
+// 2026-12-23 he was made twice as often, gone there in half the time and
+// then held still for the other half, thirty times a second.)
 const SLOW_EVERY = 4;
 const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	"sit",
@@ -2778,39 +2782,44 @@ const readied = (
 	const k = ready.get(st.pid);
 	const view = !!k && k.viewW === cam.viewW && k.viewH === cam.viewH;
 	const turn = way ? way.n : sc.frame;
+	// (One made ready only every so often: his turn - and whether he is as he
+	// was, sat or stood there, and can wait for it.)
+	const hisTurn = (turn + Math.abs(st.pid)) % every === 0;
+	const waits =
+		!!k &&
+		every > 1 &&
+		k.r.look === look &&
+		k.r.body === body &&
+		k.anim === st.anim &&
+		SLOW_ANIMS.has(st.anim) &&
+		!st.moving &&
+		!st.from &&
+		// (His hand on its way to another man's: see slaps.ts.)
+		!st.hold &&
+		Math.abs(st.x - k.x) <= SLOW_MOVE &&
+		Math.abs(st.y - k.y) <= SLOW_MOVE &&
+		Math.abs(st.z - k.z) <= SLOW_MOVE &&
+		Math.abs(st.yaw - k.yaw) <= SLOW_TURN;
 	const due =
 		!k ||
 		!view ||
 		(every !== Infinity &&
 			!(way && k.st === st && k.r.look === look && k.r.body === body) &&
-			(every <= 1 ||
-				k.r.look !== look ||
-				k.r.body !== body ||
-				k.anim !== st.anim ||
-				!SLOW_ANIMS.has(st.anim) ||
-				st.moving ||
-				!!st.from ||
-				// (His hand on its way to another man's: see slaps.ts.)
-				!!st.hold ||
-				Math.abs(st.x - k.x) > SLOW_MOVE ||
-				Math.abs(st.y - k.y) > SLOW_MOVE ||
-				Math.abs(st.z - k.z) > SLOW_MOVE ||
-				Math.abs(st.yaw - k.yaw) > SLOW_TURN ||
-				turn - k.frame >= every * 2 ||
-				turn < k.frame ||
-				(turn + Math.abs(st.pid)) % every === 0));
+			(!waits || turn - k.frame >= every * 2 || turn < k.frame || hisTurn));
 	if (!due) {
 		k.seen = sc.frame;
 		if (k.st !== st) {
 			k.st = st;
 			// (His head on round with his eyes all the same - see acting.ts.)
 			headTurned(k.r, st, k.next);
-			// (As he is: no way to it.)
-			k.was = undefined;
+			// (There: no way to it.)
+			if (!way || turn - k.frame >= k.span) {
+				k.was = undefined;
+			}
 		}
 		k.r.shift = shiftOf(cam, k.r.st, k.r.body, k.at);
 		if (way && k.next) {
-			onHisWay(cam, k, way.part);
+			onHisWay(cam, k, onWay(k, way));
 		}
 		placed(k.r, one.st);
 		return k.r;
@@ -2819,13 +2828,24 @@ const readied = (
 	if (!k || k.r.look !== look) {
 		sc.menCount.fresh += 1;
 	}
+	// (Not there yet, and something else already - he gets up, he turns: on
+	// his way to that from how he was last shown.)
+	const same = way && !!k?.next && view && turn - k.frame <= every * 2;
+	const short =
+		same &&
+		k.was &&
+		k.part !== undefined &&
+		k.part < 1 &&
+		turn - k.frame < k.span
+			? {
+					n: numbersOf(k.r, k.was.n),
+					st: k.posed,
+					at: placeOf(cam, k.posed, body),
+				}
+			: undefined;
 	const r = readyMan(cam, st, body, look, k?.r, t, lamps);
 	sc.menCount.made += 1;
 	r.shift = [0, 0];
-	const at = project(cam, handsAt(st, body));
-	// (As he was at the last: on his way from there - if he was in the
-	// picture then, and the same to look at.)
-	const same = way && !!k?.next && view && turn - k.frame <= every * 2;
 	const now: Readied = {
 		r,
 		st,
@@ -2836,24 +2856,34 @@ const readied = (
 		z: st.z,
 		yaw: st.yaw,
 		anim: st.anim,
-		at: { x: at.x, y: at.y },
+		at: placeOf(cam, st, body),
 		viewW: cam.viewW,
 		viewH: cam.viewH,
+		span: hisTurn && waits ? every : 1,
+		// (As he was at the last: on his way from there - if he was in the
+		// picture then, and the same to look at.)
 		...(way
 			? {
-					next: numbersOf(r, k?.was?.n),
-					...(same ? { was: { n: k.next!, st: k.posed, at: k.at } } : {}),
+					next: numbersOf(r, short ? k!.next : k?.was?.n),
+					...(same
+						? { was: short ?? { n: k.next!, st: k.posed, at: k.at } }
+						: {}),
 				}
 			: {}),
 		posed: st,
 	};
 	ready.set(st.pid, now);
 	if (way) {
-		onHisWay(cam, now, way.part);
+		onHisWay(cam, now, onWay(now, way));
 	}
 	placed(r, one.st);
 	return r;
 };
+// (How far on his way, `part` of the way to the moment he is shown on his
+// way to: all of it in one - or in as many as it is till he is made ready
+// again, of those who wait their turn.)
+const onWay = (k: Readied, way: NonNullable<Frame["way"]>): number =>
+	Math.min(1, (way.n - k.frame + way.part) / k.span);
 // (Where he is shown: there, or on his way.)
 const placed = (r: ManReady, st: PlayerState) => {
 	r.here[0] = st.x;
@@ -2897,6 +2927,10 @@ const handsAt = (st: PlayerState, body: Body) => ({
 	y: st.y,
 	z: Math.max(0, st.z) + body.H * 0.45,
 });
+const placeOf = (cam: Camera, st: PlayerState, body: Body) => {
+	const { x, y } = project(cam, handsAt(st, body));
+	return { x, y };
+};
 const shiftOf = (
 	cam: Camera,
 	st: PlayerState,

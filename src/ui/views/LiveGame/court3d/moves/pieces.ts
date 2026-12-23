@@ -25,6 +25,7 @@ const PARTS = [
 	"lean",
 	"twist",
 	"tilt",
+	"hipTilt",
 	"shN",
 	"elN",
 	"abN",
@@ -59,7 +60,9 @@ const OTHER = PARTS.map((k) => {
 	const i = (PARTS as readonly string[]).indexOf(o);
 	return i < 0 ? PARTS.indexOf(k) : i;
 });
-const SIGN = PARTS.map((k) => (k === "twist" || k === "tilt" ? -1 : 1));
+const SIGN = PARTS.map((k) =>
+	k === "twist" || k === "tilt" || k === "hipTilt" ? -1 : 1,
+);
 
 // Every one of them is a look at him this long after the one before (ms).
 export const LOOK_MS = 100;

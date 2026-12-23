@@ -346,7 +346,7 @@ $lc-dark: lightness($white) < 50%;
 
 	a {
 		color: inherit;
-		text-decoration: underline;
+		@include link-line;
 	}
 
 	// (Only its link above the night's.)
@@ -939,13 +939,13 @@ $lc-line: var(--bs-border-color);
 // or tap; the day around it doesn't.
 @media (hover: hover) {
 	.lc-d-team:hover .lc-d-abbrev {
-		text-decoration: underline;
+		@include link-line;
 	}
 }
 
 .lc-d-team:active .lc-d-abbrev,
 .lc-d-team:focus-visible .lc-d-abbrev {
-	text-decoration: underline;
+	@include link-line;
 }
 
 .lc-d-logo {

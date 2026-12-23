@@ -2,6 +2,7 @@ import { assert, describe, test } from "vitest";
 import { COURT_H, COURT_W } from "../../courtSpots.ts";
 import { courtsideSeats, TABLE_Y } from "../arena.ts";
 import { arenaSpecFor } from "../arenaSpec.ts";
+import { SECOND_ROW_BOX } from "../farFloor.ts";
 import { eyeOf, parseShine, SHINE_ROUGH, shineCopy } from "./shine.ts";
 import {
 	carriedOut,
@@ -178,6 +179,51 @@ describe("a chair as far off as a phone's picture has it", () => {
 });
 
 describe("the scorer's table and the benches built in Blender", () => {
+	test("the second row's counter, step and what is on it: all of it or none, by the building", async () => {
+		// (All of it in sight, as fine as built.)
+		const m = downFrom(COURT_W / 2, COURT_H / 2, 1000);
+		const [x0, y0, , x1, y1] = SECOND_ROW_BOX;
+		for (const name of ["sideline", "extras"]) {
+			const p = await load(name);
+			const count = (without?: ArrayLike<number>) => {
+				const out: number[] = [];
+				let sum = 0;
+				const k = piecesInSight(p.pieces, m, 1e5, out, without);
+				for (let i = 0; i < k; i++) {
+					sum += out[i * 2 + 1]!;
+				}
+				for (const thing of p.things) {
+					const k = lotsInSight(thing, p.pieces.off, m, 1e5, out, without);
+					for (let i = 0; i < k; i++) {
+						sum += out[i * 3 + 1]! * thing.levels[0]!.n;
+					}
+				}
+				return sum;
+			};
+			// The corners of every face there: one drawn face by face.
+			let there = 0;
+			const inIt = (x: number, y: number) =>
+				x > x0 && x < x1 && y > y0 && y < y1;
+			for (let i = 0; i < p.pieces.at[p.pieces.n]!; i++) {
+				const o = p.index[i]! * 4;
+				there += inIt(p.pos[o]! * p.unit, p.pos[o + 1]! * p.unit) ? 1 : 0;
+			}
+			const dv = new DataView(p.copies.buffer);
+			for (const { levels, lots } of p.things) {
+				for (const { from, many } of lots) {
+					for (let c = from; c < from + many; c++) {
+						const [x, y] = [0, 2].map(
+							(b) => dv.getInt16(c * 12 + b, true) * p.unit,
+						);
+						there += inIt(x!, y!) ? levels[0]!.n : 0;
+					}
+				}
+			}
+			assert.isAbove(there, 0, name);
+			assert.strictEqual(count() - count(SECOND_ROW_BOX), there, name);
+		}
+	});
+
 	test("along the far sideline where the game has them, still, nothing see-through", async () => {
 		const p = await load("sideline");
 		assert.isAbove(p.solid, 0);

@@ -110,7 +110,7 @@ const LIKE_V = 1.5;
 const LIKE_SHOT = 4;
 const LIKE_ROUND = 20;
 const LIKE_HAD = 0.3;
-const LIKE_CATCH = 2.5;
+const LIKE_CATCH = 1.2;
 // (Over this far off where he is: no use looking at the rest.)
 const NOT_HIM = 60;
 // (One of this many nearest is his, the nearer the likelier.)

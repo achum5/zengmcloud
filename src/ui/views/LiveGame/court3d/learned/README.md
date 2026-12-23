@@ -263,6 +263,12 @@ action still to start is let go, all in it with it, when the ball is to go to a
 man in it, or before it (`dropNext`, `ballMoved`). `settings.catchWhere`,
 `catchReach`, `dropPlans`: 0 off.
 
+**Where a shooter catches it for his jumper** (`shotCatch.ts`). As above for the
+man who will shoot it: each of the planner's places counts for how much likelier
+NBA shooters were to catch it that far off the spot, that long before the shot.
+He runs through the catch: told to be able to stop there, he was early and
+stood on it. Fitted on 2,449 passes in 81 SportVU games.
+
 **He goes on the way he is going** (`goOn.ts`). What the men are told says where
 to be 0.4 s on, most of it whichever way they are running now, and that turned
 them harder than NBA men ever turn. Every man ends each 0.4 s no farther from

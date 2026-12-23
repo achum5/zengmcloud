@@ -67,19 +67,9 @@ export type Settings = {
 	// brake, turn if he must and be stood at his spot as he shoots, at no
 	// more than this (ft/s, each second); off if unsaid.)
 	brakeA?: number;
-	// (A catch this near his jumper (tenths) is the shooter's catch and
-	// shoot: the pass goes where he can still be set at his spot in the
-	// time left - the planner's spot drawn this many times, one kept as
-	// likely as each is so - and he is set as it comes, as at his shot.)
-	catchShoot?: number;
+	// (A catch is drawn this many times from the planner's places, one kept
+	// as likely as each is, all told: catchWhere.ts, shotCatch.ts.)
 	catchDraws?: number;
-	// (Where the shooter of a jumper takes his last pass, as NBA men took
-	// it: no further inside his spot, toward the rim, than all but the
-	// nearest few of them took it that long before the shot - [kind: rim,
-	// post, mid, three][tenth before the shot, out to 5 s], ft beyond his
-	// spot (less than 0 inside it) - and how hard; off if unsaid.)
-	catchQ?: number[][];
-	catchW?: number;
 	// (Room for the catch, as NBA passes had it: a pass is caught where
 	// the nearest other mate is no nearer than all but the nearest few NBA
 	// catchers had theirs (catchRoom), and the other mates - not him, not
