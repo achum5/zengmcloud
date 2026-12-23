@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1878,
+		date: "2026-12-22",
+		text: "3D games: the man guarding the ball plays defense with his hands now. He reaches one out at the ball or his man, or has both out or down low, and bends over more in his stance, like NBA defenders on game film. Before, his arms mostly hung at his sides as he slid.",
+	},
+	{
 		n: 1877,
 		date: "2026-12-22",
 		text: "Nightly Recap story: on a game, the button by the X now opens that game's box score. The full recap video is still there, from the play button on the story's first and last pages.",

@@ -358,6 +358,10 @@ export const mirror = (q: Pose): Pose => {
 // angles, in the same order.)
 export const lerpPose = (a: Pose, b: Pose, f: number): Pose => {
 	const out = { ...a };
+	// (None of the way: as he is - only his arms easing over, say.)
+	if (f === 0) {
+		return out;
+	}
 	for (const k in a) {
 		const key = k as keyof Pose;
 		out[key] = a[key] + (b[key] - a[key]) * f;
