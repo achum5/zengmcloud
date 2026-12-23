@@ -125,6 +125,7 @@ import {
 	IN_CAP,
 	IN_HELP,
 	IN_KEEP,
+	IN_MOST,
 	IN_W,
 	IN_X,
 	IN_Y,
@@ -133,6 +134,16 @@ import {
 	inRoom,
 	inRow,
 } from "./behindHelp.ts";
+import {
+	ROUND_BAND,
+	ROUND_FROM,
+	ROUND_GO,
+	ROUND_LOOSE,
+	ROUND_OFF,
+	ROUND_W,
+	lineRoom,
+	roundBy,
+} from "./roundRim.ts";
 import {
 	NEXT_BAND,
 	NEXT_KEEP,
@@ -192,6 +203,13 @@ import {
 	comeInBy,
 } from "./comeIn.ts";
 import { passAirMs } from "./passAir.ts";
+import {
+	atRate,
+	keepMore,
+	passRate,
+	patienceOf,
+	shotRate,
+} from "./patience.ts";
 import { dueIn, WALK_BAND, WALK_W, walkBy } from "./screenCome.ts";
 import {
 	COVER_CALL,
@@ -1620,6 +1638,12 @@ type Scoring = {
 	cA: number;
 	cB: number;
 	cW: number;
+	rdOn: boolean;
+	rdX: number;
+	rdY: number;
+	rdA: number;
+	rdB: number;
+	rdW: number;
 	hfOn: boolean;
 	hfX: number;
 	hfY: number;
@@ -2367,6 +2391,11 @@ const scoreMoves = (m: Scoring): void => {
 	if (m.cH > 0) {
 		scoreCushion(m);
 	}
+	if (m.rdOn) {
+		// (Off a spot so far off round that way that how far it is is how far he
+		// goes: roundRim.ts.)
+		m.sums.band(m.AHEAD, m, m.rdX, m.rdY, m.rdA, m.rdB, m.rdW, m.gVar2);
+	}
 	if (m.hfOn) {
 		scoreHelpOff(m);
 	}
@@ -2506,6 +2535,9 @@ export const playLearned = (
 	// (And each mate's for how he goes in behind the help: behindHelp.ts.)
 	const behindRng = rngOf((seed ^ 0x1b873593) >>> 0);
 	const behindU = Array.from({ length: 10 }, () => behindRng.normal());
+	// (And for how far round the rim as the ball comes: roundRim.ts.)
+	const ringRng = rngOf((seed ^ 0x34b0bcb5) >>> 0);
+	const ringU = Array.from({ length: 10 }, () => ringRng.normal());
 	// (The row of its table his place was in as he last looked.)
 	const inWas = new Int32Array(10).fill(-1);
 	// (And each one's for how far out of his place off the ball he is:
@@ -2730,6 +2762,22 @@ export const playLearned = (
 		}
 		return out;
 	};
+	// (How patient each man on offense is with the ball: patience.ts.)
+	const PT = cfg.patience ?? [1, 1, 1];
+	const patience = new Array<number>(10).fill(0);
+	if (cfg.rt) {
+		const five = st.men.map((_, m) => m).filter((m) => off[m]);
+		const each = patienceOf(S.RT, five, cfg.rt.keys, cfg.rt.sd);
+		for (const [k, m] of five.entries()) {
+			patience[m] = each[k]!;
+		}
+	}
+	const fedRate = shotRate(
+		patience[r.shooter] ?? 0,
+		"fed",
+		KINDS.indexOf(r.kind),
+		PT[1],
+	);
 	const gen = new Float32Array(n * 20);
 	for (let k = 0; k <= H; k++) {
 		const f = H - k;
@@ -3014,7 +3062,10 @@ export const playLearned = (
 	if (ast < 0 && r.made !== undefined && (cfg.ownTouch ?? 1) !== 0) {
 		const ownRng = rngOf((seed ^ 0x9e3779b9) >>> 0);
 		const first = holder === shooter;
-		if (first && ownRng.next() < ownKeep(r.made, trip)) {
+		if (
+			first &&
+			ownRng.next() < ownKeep(r.made, trip, keepMore(patience[shooter]!, PT[2]))
+		) {
 			ownL = Infinity;
 		} else {
 			// (No later than a pass to him can come - off him and back, if he
@@ -3029,6 +3080,7 @@ export const playLearned = (
 					lastF - OWN_FLAG,
 					lg,
 					cornerThree(spot[0], spot[1], RIM_X, RIM_Y),
+					shotRate(patience[shooter]!, r.made ? "alone" : "miss", kind, PT[1]),
 				);
 				ownL = lastF + pickFrom(lg, ownRng);
 			} else if (first) {
@@ -3198,6 +3250,12 @@ export const playLearned = (
 			const had = Math.max(0, Math.round((st.held ?? 0) + wc));
 			for (let q = 0; q < dt.length; q++) {
 				dt[q] = boardBins(boardRim, had, dt[q]!.length);
+			}
+		} else {
+			// (As long as he keeps it, who he is - patience.ts.)
+			const lets = passRate(patience[holder]!, npass === 0, PT[0]);
+			for (const d of dt) {
+				atRate(d, lets);
 			}
 		}
 		const lp = Float64Array.from(pick);
@@ -3436,11 +3494,19 @@ export const playLearned = (
 				const hp = new Float64Array(rem + 2);
 				if (rimShot) {
 					holdLogs(rem, 0, hp);
+					atRate(hp, fedRate);
 				} else {
 					const had = Number.isFinite(caughtAt)
 						? Math.max(rem, rel - caughtAt)
 						: rem;
-					jumpHoldLogs(kind === KINDS.indexOf("three"), ast >= 0, had, 0, hp);
+					jumpHoldLogs(
+						kind === KINDS.indexOf("three"),
+						ast >= 0,
+						had,
+						0,
+						hp,
+						fedRate,
+					);
 				}
 				const cum = new Float64Array(hp.length + 1);
 				for (let h = 0; h < hp.length; h++) {
@@ -3574,6 +3640,7 @@ export const playLearned = (
 			// tracking counts the tenth he lets it go in.)
 			const hl = new Float64Array(cHi - cLo + 1);
 			holdLogs(rem, rem - cHi + 1, hl);
+			atRate(hl, fedRate);
 			for (let c = cLo; c <= cHi; c++) {
 				lc[c - cLo] = hl[cHi - c]!;
 			}
@@ -3591,6 +3658,7 @@ export const playLearned = (
 				had,
 				rem - cHi,
 				hl,
+				fedRate,
 			);
 			for (let c = cLo; c <= cHi; c++) {
 				lc[c - cLo] = hl[cHi - c]!;
@@ -8114,6 +8182,83 @@ export const playLearned = (
 			const helped = inNow[i]! >= 0 && inHelp(inNow[i]!) < IN_HELP.length;
 			const planned = WPA[i]! <= t && t < WPD[i]!;
 			let wayOff = false;
+			// ROUND THE RIM AS THE BALL COMES (roundRim.ts): a mate off the
+			// ball goes as far round the rim in the next 0.4 s as his own draw
+			// among NBA mates placed as he is to the man with it, going as he
+			// goes - and not on over a line.
+			const rdW = cfg.roundW ?? ROUND_W;
+			let rdOn = false;
+			let rdX = 0;
+			let rdY = 0;
+			let rdA = 0;
+			let rdB = 0;
+			// (Where it has him then, going in or out as he is.)
+			let rdToX = 0;
+			let rdToY = 0;
+			apart(() => {
+				if (
+					rdW > 0 &&
+					off[i] &&
+					holder >= 0 &&
+					i !== holder &&
+					t >= 2 &&
+					!goal &&
+					sdi === 0 &&
+					!(offOf[i] && offRuns) &&
+					(!planned || helped) &&
+					!scr &&
+					rimFrom(t, i) >= ROUND_FROM &&
+					rimFrom(t, holder) < IN_MOST
+				) {
+					const at = t * 20;
+					const was = at - 40;
+					const hx = gen[at + 2 * holder]! - RIM_X;
+					const hy = gen[at + 2 * holder + 1]! - RIM_Y;
+					const hr = Math.max(0.1, Math.hypot(hx, hy));
+					const hvx = (hx + RIM_X - gen[was + 2 * holder]!) / 0.2;
+					const hvy = (hy + RIM_Y - gen[was + 2 * holder + 1]!) / 0.2;
+					const rx = x0 - RIM_X;
+					const ry = y0 - RIM_Y;
+					const r = Math.hypot(rx, ry);
+					// (The side of the man with it he is on, and the way round
+					// the rim off him there.)
+					const side = hx * ry - hy * rx >= 0 ? 1 : -1;
+					const ux = (-ry / r) * side;
+					const uy = (rx / r) * side;
+					const vx = (x0 - gen[was + 2 * i]!) / 0.2;
+					const vy = (y0 - gen[was + 2 * i + 1]!) / 0.2;
+					const vin = (rimFrom(t - 2, holder) - hr) / 0.2;
+					const way = (side * (hx * hvy - hy * hvx)) / hr;
+					const place = (side * Math.atan2(ry, rx) * 180) / Math.PI;
+					const gap =
+						(Math.atan2(side * (hx * ry - hy * rx), hx * rx + hy * ry) * 180) /
+						Math.PI;
+					const v = vx * ux + vy * uy;
+					ringU[i] =
+						IN_KEEP * ringU[i]! +
+						Math.sqrt(1 - IN_KEEP * IN_KEEP) * ringRng.normal();
+					const u = normalCdf(ringU[i]!);
+					const most = lineRoom(x0, y0, ux, uy, LINE_IN);
+					const least = -lineRoom(x0, y0, -ux, -uy, LINE_IN);
+					const by = (q: number): number =>
+						Math.min(
+							most,
+							Math.max(least, roundBy(vin, way, place, gap, v, q)),
+						);
+					rdOn = true;
+					rdX = x0 + ROUND_OFF * ux;
+					rdY = y0 + ROUND_OFF * uy;
+					// (To it as his man leaves him or the ball is driven in; till
+					// then to somewhere near it, his key saying where.)
+					const band = inNow[i]! >= 0 ? ROUND_BAND : ROUND_LOOSE;
+					rdA = ROUND_OFF - by(u + band);
+					rdB = ROUND_OFF - by(u - band);
+					const on = by(u);
+					const out = (ROUND_GO * (vx * rx + vy * ry)) / r / r;
+					rdToX = x0 + ux * on + rx * out;
+					rdToY = y0 + uy * on + ry * out;
+				}
+			});
 			apart(() => {
 				if (
 					cH === 0 &&
@@ -8227,6 +8372,10 @@ export const playLearned = (
 								Math.hypot(goal[0] - cX, goal[1] - cY) +
 									(MATE_REACH * Math.max(0, dueAt - t - AHEAD)) / 10,
 							);
+						}
+						// (Nor sent round the rim from him: roundRim.ts.)
+						if (rdOn) {
+							fl = Math.min(fl, Math.hypot(rdToX - cX, rdToY - cY));
 						}
 						// (Only if he could be inside it by then.)
 						if (d0 < fl + cfg.vmax * 0.4) {
@@ -9355,7 +9504,12 @@ export const playLearned = (
 					kpX = Math.max(LINE_IN, kpX);
 					kpY = Math.min(50 - LINE_IN, Math.max(LINE_IN, kpY));
 					// (Not out of where he is going in to behind the help: that goes.)
-					if (hfOn && Math.hypot(kpX - cX, kpY - cY) > cB) {
+					// (And round the rim, once his man has left him or the ball is
+					// driven in, it is where that has him that he goes.)
+					if (
+						(rdOn && inNow[i]! >= 0) ||
+						(hfOn && Math.hypot(kpX - cX, kpY - cY) > cB)
+					) {
 						kpN = 0;
 					}
 				}
@@ -9495,6 +9649,12 @@ export const playLearned = (
 				cA,
 				cB,
 				cW,
+				rdOn,
+				rdX,
+				rdY,
+				rdA,
+				rdB,
+				rdW,
 				hfOn,
 				hfX,
 				hfY,
@@ -9684,21 +9844,32 @@ export const playLearned = (
 				putX *= share;
 				putY *= share;
 			}
+			let heldX = 0;
+			let heldY = 0;
 			for (let d = 1; d <= AHEAD; d++) {
 				const mx = C4[k * 8 + 2 * (d - 1)]!;
 				const my = C4[k * 8 + 2 * (d - 1) + 1]!;
 				const put = Math.min(1, d / STEP_ON);
-				gen[((t + d) * 10 + i) * 2] = x0 + mx * c - my * s + putX * put;
-				gen[((t + d) * 10 + i) * 2 + 1] = y0 + mx * s + my * c + putY * put;
+				const at = ((t + d) * 10 + i) * 2;
+				const gx = x0 + mx * c - my * s + putX * put;
+				const gy = y0 + mx * s + my * c + putY * put;
+				// (Off it, the rest of the move from where it held him - not from
+				// where he would have been without it: 4 ft on in a tenth.)
+				gen[at] = gx + heldX;
+				gen[at + 1] = gy + heldY;
 				// (Within his screen's hold while he holds it: a screen is
 				// set where it was set.)
 				if (setFrom[i]! >= 0 && t + d > setFrom[i]! && t + d <= setEnd[i]!) {
+					gen[at] = gx;
+					gen[at + 1] = gy;
 					onHold(
 						t + d,
 						i,
 						gen[(setFrom[i]! * 10 + i) * 2]!,
 						gen[(setFrom[i]! * 10 + i) * 2 + 1]!,
 					);
+					heldX = gen[at]! - gx;
+					heldY = gen[at + 1]! - gy;
 				}
 			}
 			upto[i] = t + AHEAD;

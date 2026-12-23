@@ -10,6 +10,8 @@
 // catch as the tracking first has the ball in his hands, 0.2 s before the
 // holder flag (frames.py) did.
 
+import { stillHas } from "./patience.ts";
+
 // [mid, three][not assisted, assisted][the thrower's catch to the shot:
 // EDGES][his catch to the shot, tenths, at 0, 5%, .. 100%]
 const EDGES = [0, 20, 25, 30, 35, 40, 50, 60, 80, 120];
@@ -89,13 +91,15 @@ const cdfOf = (q: number[], x: number): number => {
 // The log of how likely he lets it go `hold` tenths after his own catch -
 // out[k] for the hold h0 + k - with `rem` tenths from the thrower's catch to
 // the shot; any sooner than h0 counted at h0, any later than the last at the
-// last (no pass gets there sooner or later than those).
+// last (no pass gets there sooner or later than those). At `rate` times the
+// rate they let it go, for who he is (patience.ts).
 export const jumpHoldLogs = (
 	three: boolean,
 	assisted: boolean,
 	rem: number,
 	h0: number,
 	out: Float64Array,
+	rate = 1,
 ) => {
 	const T = JUMP_HOLD[three ? 1 : 0]![assisted ? 1 : 0]!;
 	// (Between the two nearest rows, by where his time falls between their
@@ -112,7 +116,9 @@ export const jumpHoldLogs = (
 		b1 === b
 			? 0
 			: Math.min(1, Math.max(0, (rem - mids[b]!) / (mids[b1]! - mids[b]!)));
-	const cdf = (x: number) => (1 - w1) * cdfOf(T[b]!, x) + w1 * cdfOf(T[b1]!, x);
+	const all = (x: number) => (1 - w1) * cdfOf(T[b]!, x) + w1 * cdfOf(T[b1]!, x);
+	const cdf = (x: number) =>
+		rate === 1 ? all(x) : 1 - stillHas(1 - all(x), rate);
 	const last = out.length - 1;
 	for (let k = 0; k <= last; k++) {
 		const lo = k === 0 ? 0 : cdf(h0 + k - 0.5);
