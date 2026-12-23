@@ -1,6 +1,8 @@
 import { assert, beforeAll, describe, test } from "vitest";
 import type { TeamDay, TeamDayMood } from "../../../../../common/teamDay.ts";
+import type { Look } from "../figure.ts";
 import { bodyOf } from "../poses.ts";
+import { inTeamCloth } from "../realCloth.ts";
 import {
 	GYM_STYLE,
 	gymDayOf,
@@ -11,9 +13,11 @@ import {
 } from "./gymScene.ts";
 import {
 	LOCKER_STYLE,
+	lockerDress,
 	lockerLook,
 	OLD_LOCKER_STYLE,
 	oldLockerDress,
+	postgameDress,
 	stageLocker,
 	stallsOf,
 	VISITORS_STYLE,
@@ -44,6 +48,7 @@ import {
 import { sceneOf } from "./scenes.ts";
 import { stageShootaround } from "./shootaroundScene.ts";
 import { DAY_LOOP, type Staged } from "./stageKit.ts";
+import { teamUniform } from "../teamUniform.ts";
 import {
 	stageTraining,
 	TRAINING_STYLE,
@@ -91,6 +96,8 @@ const team = {
 	abbrev: "DAL",
 	colors: ["#00538c", "#002b5e", "#b8c4ca"] as [string, string, string],
 };
+
+const uniform = teamUniform(team, "home", undefined);
 
 const whole = (room: Room, style: RoomStyle) => {
 	assert.isAbove(room.points, 1000);
@@ -488,6 +495,7 @@ describe("the visitors' locker room", () => {
 			lockerLook({
 				room: cabin,
 				team,
+				uniform,
 				players,
 				logo: undefined,
 				home: true,
@@ -509,6 +517,7 @@ describe("the locker room", () => {
 		const look = lockerLook({
 			room,
 			team,
+			uniform,
 			players,
 			logo: undefined,
 			home: true,
@@ -689,6 +698,7 @@ describe("the locker room after the game", () => {
 		const look = lockerLook({
 			room,
 			team,
+			uniform,
 			players,
 			logo: undefined,
 			home: true,
@@ -696,6 +706,54 @@ describe("the locker room after the game", () => {
 			seed: "1|postgame|7",
 		});
 		assert.strictEqual(look.hide, 2 ** 20 - 2 ** 15);
+	});
+});
+
+// (Each man as the court dresses him that night, home or road: his `look`.)
+describe("what they wear in the locker room", () => {
+	const look = {
+		kit: {
+			jersey: "#0b7a4b",
+			trim: "#ffffff",
+			number: "#ffffff",
+			numberEdge: "#000000",
+			shorts: "#0b7a4b",
+			stripe: "#c9a227",
+			sock: "#ffffff",
+			shoe: "#ffffff",
+			sole: "#ffffff",
+		},
+		kitArt: { id: "their own" },
+		jerseyNumber: "7",
+		name: "First Last",
+		lastName: "Last",
+		wordmark: "DALLAS",
+		skin: "#8d5524",
+		hair: "#111111",
+	} as unknown as Look;
+	const pids = Array.from({ length: 60 }, (_, i) => i);
+	test("the uniform they played in, as they played in it", () => {
+		const worn = pids.map((pid) =>
+			postgameDress(pid, "1|postgame|7", team, false, look),
+		);
+		const same = worn.filter((l) => l === look).length;
+		assert.isAbove(same, 24);
+		assert.isBelow(same, 50);
+		assert.notStrictEqual(postgameDress(1, "x", team, true, look), look);
+	});
+	test("its own shorts under a shooting shirt, before and after", () => {
+		for (const dress of [lockerDress, postgameDress]) {
+			const over = pids
+				.map((pid) => dress(pid, "1|lockerRoom|7", team, false, look))
+				.filter((l) => l.outfit?.over);
+			assert.isAbove(over.length, 5);
+			for (const l of over) {
+				assert.strictEqual(l.kitArt, look.kitArt);
+				assert.strictEqual(l.kit.shorts, look.kit.shorts);
+				assert.strictEqual(l.kit.stripe, look.kit.stripe);
+				assert.strictEqual(inTeamCloth(l), l);
+			}
+		}
 	});
 });
 
@@ -713,6 +771,7 @@ describe("the old locker room", () => {
 			lockerLook({
 				room,
 				team,
+				uniform,
 				players,
 				logo: undefined,
 				home,

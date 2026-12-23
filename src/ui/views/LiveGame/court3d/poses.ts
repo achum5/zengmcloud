@@ -18245,6 +18245,9 @@ export type Posed = Pose & {
 	holdOn?: HoldOn;
 	feetAt?: readonly [FootAt, FootAt];
 	hips?: readonly [number, number];
+	// (Gone over to it from something else he did: how much higher his hips
+	// are than all that has them, a typical man's, feet - see hipsCarried.)
+	carried?: number;
 	// Real movement on him (see moves/): a captured man's, as much of him as
 	// `w` says, and where he is on the floor - his feet held where they come
 	// down (see plant.ts).
@@ -18757,7 +18760,8 @@ const reachFeet = (
 			return;
 		}
 		if (p.air) {
-			// (Down as he was for it on the floor, eased out of as he goes up.)
+			// (Down as he was for it on the floor - no more than he was, for a
+			// foot he was leaving - eased out of as he goes up.)
 			const up = Math.max(0, -p.lift);
 			const k = 1 - ease(up / SINK_AIR);
 			if (k > 0) {
@@ -18769,7 +18773,7 @@ const reachFeet = (
 					(deg) => place(o, w, p.f, p.s, 0, p.yaw, deg),
 					rolls[i]!,
 				);
-				sink = Math.max(sink, k * needOf(i, E));
+				sink = Math.max(sink, k * needOf(i, E, 0, p.leave, p.deep));
 			}
 			return;
 		}
@@ -19922,6 +19926,26 @@ const ontoFloor = (b: Body, q: Posed, r: Limb, l: Limb) =>
 		ankleOver(b, r, q.toe + q.toeN) - r.end.u,
 		ankleOver(b, l, q.toe + q.toeF) - l.end.u,
 	);
+// How high a typical man's hips are in q, over where they are stood up
+// straight: as his legs put them, as much as they do not ride as his stride
+// has them (see Posed.hips) - before they are let down for a foot of his (see
+// reachFeet), or carried over from what he did before (see Posed.carried).
+export const hipsRest = (q: Pose, ride?: readonly [number, number]): number => {
+	const b = TYPICAL;
+	const w = ride ? Math.min(1, Math.max(0, ride[1])) : 0;
+	const rides = ride ? ride[0] - b.hipH : 0;
+	if (w >= 1) {
+		return rides;
+	}
+	const flex = flexOf(q, b);
+	const lower = ontoFloor(
+		b,
+		q,
+		skeletonLeg(b, q, q.hipN + flex, q.kneeN, -1, q.hipN + flex),
+		skeletonLeg(b, q, q.hipF + flex, q.kneeF, 1, q.hipF + flex),
+	);
+	return lower + (rides - lower) * w;
+};
 const skeletonOf = (b: Body, q: Posed): Skeleton => {
 	if (q.moved) {
 		return movedSkeleton(b, q, q.moved);
@@ -19936,11 +19960,12 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 	// does: see strideHips.)
 	const lower = ontoFloor(b, q, downR, downL);
 	const ride = q.feetAt ? q.hips : undefined;
-	const off = ride
+	const rests = ride
 		? lower +
 			((ride[0] * b.hipH) / TYPICAL.hipH - b.hipH - lower) *
 				Math.min(1, Math.max(0, ride[1]))
 		: lower;
+	const off = rests + ((q.carried ?? 0) * b.hipH) / TYPICAL.hipH;
 	// (His hips are where his legs put them before his heels come up - so a
 	// man hanging in the air draws his feet up under him, and doesn't sink.)
 	const legR =

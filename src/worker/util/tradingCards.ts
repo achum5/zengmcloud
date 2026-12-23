@@ -22,6 +22,7 @@ import {
 	type SeasonTotals,
 	type TeamLine,
 } from "../../common/cardKinds.ts";
+import { atLevel, proStatsRows } from "../../common/college.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
 import { getActiveSeasonSelector } from "../db/merged/players.ts";
@@ -57,7 +58,7 @@ type SeasonIndex = {
 const finished = new Map<string, SeasonIndex>();
 
 const regularRows = (p: Player, season: number) =>
-	p.stats.filter((row) => row.season === season && !row.playoffs);
+	proStatsRows(p.stats).filter((row) => row.season === season && !row.playoffs);
 
 const seasonOpen = (season: number) =>
 	season === g.get("season") && g.get("phase") <= PHASE.PLAYOFFS;
@@ -298,7 +299,7 @@ export type CardNoLook = Omit<CardSubject, "look">;
 const seasonsPlayed = (p: Player) =>
 	[
 		...new Set(
-			p.stats
+			proStatsRows(p.stats)
 				.filter((row) => !row.playoffs && row.tid >= 0)
 				.map((row) => row.season),
 		),
@@ -402,10 +403,12 @@ const leaderParts = (led: Led[], abbrev: string) => {
 // one, playoffs, his farewell (last season), his draft (rookie season) and
 // the teams he left in the middle of it.
 const buildCards = async (
-	raw: Player,
+	rawAll: Player,
 	wanted: number[],
 	indexes?: Map<number, SeasonIndex>,
 ): Promise<CardNoLook[]> => {
+	// (His pro career: the cards are the pro league's.)
+	const raw = atLevel(rawAll, "pro");
 	const pid = raw.pid;
 	// (Loosely typed: the rows asked for are listed right here.)
 	const p: any = await player.format(raw, {

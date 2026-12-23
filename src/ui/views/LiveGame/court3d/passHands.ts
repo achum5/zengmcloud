@@ -4,6 +4,7 @@ import {
 	facingAt,
 	floorSpotTo,
 	forgetTurns,
+	whileStill,
 	yawTarget,
 } from "./evaluate.ts";
 import { FLAIR_SIDES, type Level, throwsItShowy } from "./flair.ts";
@@ -471,7 +472,7 @@ const pick = (
 	// where he means to be: all of his turning worked through, so only where
 	// there is somebody by it on his end of its way.)
 	const to = inLast
-		? facingAt(tl, catcher.pid, t1)
+		? whileStill(() => facingAt(tl, catcher.pid, t1))
 		: yawTarget(tl, catcher, t1);
 	const cto = Math.cos(to);
 	const sto = Math.sin(to);
@@ -605,7 +606,7 @@ const pick = (
 		return;
 	}
 	const yaw = inFirst
-		? facingAt(tl, passer.pid, t0)
+		? whileStill(() => facingAt(tl, passer.pid, t0))
 		: yawTarget(tl, passer, t0);
 	cy = Math.cos(yaw);
 	sy = Math.sin(yaw);

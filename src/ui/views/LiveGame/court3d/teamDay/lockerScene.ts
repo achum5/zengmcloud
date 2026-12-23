@@ -10,7 +10,7 @@ import type { TeamDayMood } from "../../../../../common/teamDay.ts";
 import type { Race } from "../../../../../common/types.ts";
 import { makeCourtRng } from "../../courtRng.ts";
 import { dress as crewDress } from "../crew.ts";
-import { type Kit, kitsFor, lightness, shade, type Look } from "../figure.ts";
+import { type Kit, lightness, shade, type Look } from "../figure.ts";
 import { HUG_APART, HUG_SIDE, type AnimName } from "../poses.ts";
 import { pressFitOf, pressLook } from "../pressDress.ts";
 import type { PicSlot, Room, RoomLook, RoomSpot, RoomStyle } from "./room.ts";
@@ -34,7 +34,14 @@ import {
 	vividOf,
 	walkBeats,
 } from "./stageKit.ts";
-import { paintJersey } from "./stallJersey.ts";
+import type { TeamUniform } from "../teamUniform.ts";
+import { warmupLook } from "../warmup.ts";
+import {
+	letGo,
+	paintJersey,
+	type StallJerseys,
+	stallJerseys,
+} from "./stallJersey.ts";
 
 // THE TEAM IN ITS LOCKER ROOM BEFORE A GAME (see locker.py for the room,
 // TeamDayStage.tsx for the page): each man's jersey on its hanger in his
@@ -568,15 +575,18 @@ export const paintScreen = (
 // What hangs in his stall after the game: the top he came in - grey, black,
 // a lighter grey, now and then white - nothing on it.
 const HUNG = ["#8e9197", "#1e2026", "#b9bcc2", "#2c2f36", "#e9e8e4"];
-const hungClothes = (kit: Kit, seed: string): Kit => {
+const hungClothes = (kit: Kit, seed: string): TeamUniform => {
 	const c =
 		HUNG[Math.floor(makeCourtRng(`locker|hung|${seed}`)() * HUNG.length)]!;
-	return { ...kit, jersey: c, trim: c, number: c, numberEdge: c, name: c };
+	return {
+		kit: { ...kit, jersey: c, trim: c, number: c, numberEdge: c, name: c },
+	};
 };
 
 export const lockerLook = ({
 	room,
 	team,
+	uniform: { kit, art },
 	players,
 	logo,
 	home,
@@ -586,6 +596,8 @@ export const lockerLook = ({
 }: {
 	room: Room;
 	team: LockerTeam;
+	// What they play in there, home or away.
+	uniform: TeamUniform;
 	players: LockerPlayer[];
 	logo: PicCanvas | undefined;
 	home: boolean;
@@ -655,8 +667,14 @@ export const lockerLook = ({
 	if (!g) {
 		return look;
 	}
-	const [road, homeKit] = kitsFor(team, team);
-	const kit = home ? homeKit : road;
+	// What hangs in the stalls: the team's jerseys - or tops of each color
+	// (one of a kind painted once).
+	const hung = new Map<string, StallJerseys>();
+	const hungAs = (u: TeamUniform) => {
+		const its = hung.get(u.kit.jersey) ?? stallJerseys(u);
+		hung.set(u.kit.jersey, its);
+		return its;
+	};
 	// (The plates' ground: the darkest of its colors if it is dark, black
 	// if not; the number in its brightest color that stands out on it.)
 	const plateGround =
@@ -672,15 +690,14 @@ export const lockerLook = ({
 		if (s.kind === "jersey") {
 			const p = byStall[s.index];
 			if (p) {
-				g.drawImage(
-					after
-						? paintJersey(hungClothes(kit, `${seed}|${p.pid}`), "", undefined)
-						: paintJersey(kit, lastName(p.name), p.jerseyNumber || undefined),
-					s.x,
-					s.y,
-					s.w,
-					s.h,
-				);
+				const pic = after
+					? paintJersey(hungAs(hungClothes(kit, `${seed}|${p.pid}`)))
+					: paintJersey(hungAs({ kit, art }), {
+							lastName: lastName(p.name),
+							number: p.jerseyNumber,
+						});
+				g.drawImage(pic, s.x, s.y, s.w, s.h);
+				letGo(pic);
 			}
 		} else if (s.kind === "nameplate") {
 			// (At home his number in the team's color and his name on the
@@ -700,19 +717,23 @@ export const lockerLook = ({
 			paintScreen(g, s, home ? logo : undefined, home ? dark[0]! : "#14161a");
 		}
 	}
+	for (const { blank } of hung.values()) {
+		letGo(blank);
+	}
 	look.pic = pic;
 	look.colors.jersey = kit.jersey;
 	return look;
 };
 
-// WHAT THEY WEAR IN IT BEFORE THE GAME: the game's shorts and a T-shirt over
-// them, mostly - the team's, or a plain one; the team's sweats; or the
-// clothes they came in. Hurt, his own.
+// WHAT THEY WEAR IN IT BEFORE THE GAME: a shooting shirt over the uniform
+// they are about to play in, mostly, as they warm up in (see warmup.ts); the
+// team's sweats; or the clothes they came in. Hurt, his own. (`look` is each
+// man as he plays that night: at home or on the road, in the team's own
+// uniform - see TeamDayStage.tsx.)
 export const lockerDress = (
 	pid: number,
 	seed: string,
 	team: LockerTeam,
-	home: boolean,
 	hurt: boolean,
 	look: Look,
 	// (Which of them he wears, if it is not left to chance: see the
@@ -734,8 +755,6 @@ export const lockerDress = (
 	if (roll >= 0.8) {
 		return own;
 	}
-	const [road, homeKit] = kitsFor(team, team);
-	const kit = home ? homeKit : road;
 	const dark = byDark(team.colors)[0]!;
 	const top =
 		lightness(dark) > 0.45 || lightness(dark) < 0.05
@@ -746,20 +765,7 @@ export const lockerDress = (
 				? dark
 				: "#1e2026";
 	if (roll < 0.6) {
-		// A T-shirt over the game's shorts.
-		return {
-			...look,
-			kit: {
-				...look.kit,
-				jersey: top,
-				trim: top,
-				number: top,
-				numberEdge: top,
-				shorts: kit.shorts,
-				stripe: kit.stripe,
-			},
-			outfit: { sleeves: "short", plain: true },
-		};
+		return warmupLook(look, top);
 	}
 	const pants = rng() < 0.6 ? top : "#1b1c20";
 	return {
@@ -782,54 +788,34 @@ export const lockerDress = (
 };
 
 // WHAT THEY WEAR IN IT AFTER THE GAME: most of them the uniform they played
-// in, home or away; some a T-shirt over the game's shorts already; a few
+// in, home or away; some a shooting shirt over it already; a few
 // dressed to go. Hurt, his own, as he sat on the bench. (One roll for each
 // man, his towel too - see postgameTowel.)
 const postgameRoll = (pid: number, seed: string) =>
 	makeCourtRng(`locker|post|${seed}|${pid}`)();
 const IN_UNIFORM = 0.62;
-const IN_TEE = 0.88;
+const IN_SHIRT = 0.88;
 export const postgameDress = (
 	pid: number,
 	seed: string,
 	team: LockerTeam,
-	home: boolean,
 	hurt: boolean,
 	look: Look,
 ): Look => {
 	const roll = hurt ? 1 : postgameRoll(pid, seed);
-	if (roll < IN_UNIFORM) {
-		if (home) {
-			return look;
-		}
-		// (Away: his road uniform, the city across his chest.)
-		const [road] = kitsFor(team, team);
-		const { kitArt: _, ...rest } = look;
-		return {
-			...rest,
-			kit: { ...look.kit, ...road },
-			wordmark: road.chestText ?? team.region ?? team.abbrev ?? "",
-		};
-	}
-	return lockerDress(
-		pid,
-		seed,
-		team,
-		home,
-		hurt,
-		look,
-		roll < IN_TEE ? 0.3 : 0.95,
-	);
+	return roll < IN_UNIFORM
+		? look
+		: lockerDress(pid, seed, team, hurt, look, roll < IN_SHIRT ? 0.3 : 0.95);
 };
 // (A towel round his neck: most still in their uniforms, a few in a
-// T-shirt.)
+// shooting shirt.)
 const postgameTowel = (pid: number, seed: string, hurt: boolean) => {
 	if (hurt) {
 		return false;
 	}
 	const roll = postgameRoll(pid, seed);
 	const rng = makeCourtRng(`locker|towel|${seed}|${pid}`);
-	return roll < IN_UNIFORM ? rng() < 0.6 : roll < IN_TEE && rng() < 0.25;
+	return roll < IN_UNIFORM ? rng() < 0.6 : roll < IN_SHIRT && rng() < 0.25;
 };
 
 // WHAT THEY WEAR IN THE OLD ROOM (the 1960s and 70s photos): their

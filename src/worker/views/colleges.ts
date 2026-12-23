@@ -1,5 +1,5 @@
 import { getLiveShown } from "../util/liveGameShown.ts";
-import { isCollegeTid } from "../../common/college.ts";
+import { atLevel, isCollegeTid } from "../../common/college.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import type { Player } from "../../common/types.ts";
@@ -189,8 +189,8 @@ export const genView = (
 					});
 				} else {
 					await idb.merged.players.forEach(undefined, (p) => {
-						// (His pro ratings rows only, not his college seasons'.)
-						reducer(type, infosTemp, proRatingsOnly(shown(p)));
+						// (His pro ratings and stats rows only, not his college seasons'.)
+						reducer(type, infosTemp, atLevel(proRatingsOnly(shown(p))));
 					});
 				}
 
