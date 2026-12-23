@@ -230,6 +230,7 @@ export const getHistoryPlayerProcessor = (
 			"watch",
 			"jerseyNumber",
 			"awards",
+			"draft",
 		],
 		ratings: ["pos", "season"],
 		stats: ["season", "abbrev", ...historyStats],
@@ -257,7 +258,7 @@ export const getHistoryPlayerProcessor = (
 			return;
 		}
 
-		const { awards, ratings, stats: playerStats, ...p } = pFormatted;
+		const { awards, draft, ratings, stats: playerStats, ...p } = pFormatted;
 
 		let lastYr = "";
 		const lastStats = playerStats.at(-1);
@@ -284,8 +285,16 @@ export const getHistoryPlayerProcessor = (
 
 		return {
 			...p,
+			// (Where he is now: a college line's tid is his school's, even once
+			// he's left it.)
+			tid: pRaw.tid,
 			lastYr,
 			numRings,
+			// (A school's player who made it to the pros.)
+			drafted:
+				level === "college" && draft.round > 0 && draft.pick > 0
+					? { year: draft.year, round: draft.round, pick: draft.pick }
+					: undefined,
 
 			// undefined as 2nd argument because we have already filtered stats before getting here
 			pos: getBestPos({ ratings, stats: playerStats }, undefined),

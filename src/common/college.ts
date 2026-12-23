@@ -252,6 +252,14 @@ export const classPoints = (stars: number[]) =>
 		.sort((a, b) => b - a)
 		.reduce((total, s, i) => total + STAR_POINTS[s]! * 0.9 ** i, 0);
 
+// Where a player fits on a roster: a guard, a forward or a center (of BBGM's
+// in-between positions, GF a guard and FC a center).
+export type PosGroup = "G" | "F" | "C";
+export const posGroup = (pos: string): PosGroup =>
+	pos.includes("C") ? "C" : pos.includes("G") ? "G" : "F";
+// How many of each a full roster (13) carries.
+export const POS_GROUP_SIZES: Record<PosGroup, number> = { G: 5, F: 5, C: 3 };
+
 export const RECRUITING_HOURS_PER_WEEK = 100;
 export const RECRUITING_MAX_HOURS = 25;
 export const RECRUITING_VISITS = 8;

@@ -7,7 +7,7 @@
 // team, whatever it runs. Now the two are one play: a handoff called, the
 // ball changes hands where it did in an NBA one (631 SportVU games), from
 // how far apart the two were and how long before; none called, the pass is
-// no handoff.
+// no handoff. (Which passes are one, and how the man comes for it: handUse.ts.)
 //
 // HAND_AT[tenths to it][ft apart]: 24 real ones each. Where the man coming
 // for it had it - along the way from the passer to where he was, as a share
