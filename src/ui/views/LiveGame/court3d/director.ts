@@ -4690,6 +4690,8 @@ class Director {
 		men: Map<number, number>;
 		// (Off a ball won live: how quick a trip up the floor it is.)
 		quick?: number;
+		// Each of the five's place among NBA men getting back (see backDraw).
+		back: Map<number, number>;
 	}[] = [];
 	// Men on the ball letting them dribble out the clock: where they stand
 	// off him, from when till when (see concede).
@@ -12783,6 +12785,9 @@ class Director {
 				def: other(team),
 				men: this.menOf(team),
 				quick: this.outOn(team, from)?.u,
+				back: new Map(
+					this.slots(other(team)).map((pid) => [pid, this.backDraw(pid)]),
+				),
 			});
 			if (this.guarding.size === 0) {
 				this.matchUp(team);

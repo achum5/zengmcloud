@@ -119,6 +119,7 @@ import {
 	LEG_SHARE,
 	type OwnGait,
 	type StepKind,
+	stepKindOf,
 	stepsPerSecond,
 } from "./possession/gait.ts";
 import { ownTime } from "./ownTime.ts";
@@ -150,7 +151,6 @@ import {
 	bodyOf,
 	CATCH_SHOWN,
 	bounceAt,
-	landKneeOf,
 	strideHips,
 	flexOf,
 	footDown,
@@ -301,16 +301,13 @@ import {
 	waiting,
 	weightOver,
 } from "./moves/poise.ts";
+import { levelOf, paceLean, setLean } from "./moves/level.ts";
 import {
 	backStopping,
+	brakeLow,
 	driveBend,
 	driveSwing,
 	drives,
-	leanGoing,
-	leansOf,
-	leanStopping,
-	lowGoing,
-	lowSetting,
 	outStopping,
 	WEIGHT_FROM,
 	WEIGHT_TILL,
@@ -7792,18 +7789,21 @@ const postedAt = (tl: CourtTimeline, tr: Track, t: number): number => {
 };
 // Which way round he has his back to him, all the time he has the ball: by
 // the hand he first puts it on the floor with (the man's side off it) - or,
-// never on the floor, his own way of it.
+// never on the floor, his own way of it. (Since his part of the game took over
+// - see tookOver: brought up over a join, he went the one way round in the
+// game and the other in a clip of it, which has nothing from before.)
 const postSide = (tl: CourtTimeline, tr: Track, t: number): 1 | -1 => {
 	let i = ballIndexAt(tl, t);
+	const took = tookOver(tl, t);
 	const his = (s: BallSeg | undefined) =>
 		s?.kind === "hold" && s.pid === tr.pid;
-	while (i > 0 && his(tl.ball[i - 1])) {
+	while (i > 0 && tl.ball[i]!.t0 > took && his(tl.ball[i - 1])) {
 		i -= 1;
 	}
 	for (; his(tl.ball[i]); i++) {
 		const s = tl.ball[i]!;
 		if (s.kind === "hold" && s.style === "dribble") {
-			return bounceOf(tl, i, s.t0).hand === "L" ? -1 : 1;
+			return bounceOf(tl, i, Math.max(s.t0, took)).hand === "L" ? -1 : 1;
 		}
 	}
 	return tr.pid % 3 === 0 ? -1 : 1;
@@ -11051,6 +11051,9 @@ export type FootHere = {
 	// deepFor.)
 	stance?: number;
 	deep?: number;
+	// (How much of a walking man's step it is - down, or coming down: see
+	// walksOnto.)
+	walks?: number;
 	// (How much his legs go to his feet at all, as w is before a stride's
 	// own picture takes a foot swinging through - see hipsOver.)
 	on?: number;
@@ -11192,20 +11195,6 @@ const uprightOf = (
 	}
 	return w > 0 ? { upright: w * backUpright(pace) } : {};
 };
-// (His knee landing as each move he is easing between has it, by how much of
-// him is each - not a walk's straight knee thrown over to a jog's bent one in
-// a frame, his hips with it.)
-const landKneeAt = (st: PlayerState): number => {
-	let k = 0;
-	let w = 0;
-	for (const [m, share] of easedOutOf(st)) {
-		k += landKneeOf(m.anim) * share;
-		w += share;
-	}
-	const own = w > 0 ? k / w : landKneeOf(st.anim);
-	const g = st.goes;
-	return g ? own + (landKneeOf("walk") - own) * g.easy * g.w : own;
-};
 const ridingOf = (
 	st: PlayerState,
 	ease: number,
@@ -11282,11 +11271,15 @@ const wavesAt = (tr: Track, t: number): number => {
 // Film: men sliding .26 below it on
 // the middle, one in ten 1.2 below; backpedalling, right on it.)
 const BEARS_LOW = new Set<AnimName>(["slide", "shuffle", "guard"]);
-const LOW_DOWN = 0.6;
+const LOW_DOWN = 0.3;
 const LOW_OWN = 0.45;
+// (How low he goes along is one thing, how he sits in his stance another: one
+// or the other, by how far `down` in it he is.)
+const ownLow = (style: RunStyle, down: number): number =>
+	style.rides + (style.low - style.rides) * down;
 // (And on the ball, this much lower again: film's men on it 2.8 feet up at the
 // hips to 3.0 for ours.)
-const LOW_ON = 0.6;
+const LOW_ON = 0.4;
 // (His arms his own to swing: no ball in them, or on its way in or out.)
 // (Closing on it, or coming off it, they are his move's only as far as his
 // hands are on it - see gripped: given up all at once, they were thrown from
@@ -11591,7 +11584,7 @@ const STROLL_FEET: [StrollFoot, StrollFoot] = [
 ];
 const STROLL = {} as Stroll;
 // (Film's men's ankles, a man with legs LEG long - see bearing.ts.)
-const FILM_ANKLE = 0.3;
+const FILM_ANKLE = 0.25;
 const BEAR_AT: Pt = { x: 0, y: 0 };
 // A point on the floor `dx`, `dy` from him, forward and to his left of the way
 // he faces (`c`, `s`: the cosine and the sine of it).
@@ -12015,15 +12008,16 @@ const bearPace = (i: number, j: number): [number, number] => {
 // HIS WEIGHT ON HIS STEPS at `t` (see moves/weight.ts): how much higher his
 // hips ride for it, how far on it has him (x, y) - feet, a man with legs LEG
 // long - how hard he is getting going (x, y - ft/s a second), at what pace,
-// how hard he is pulling up, and from what pace, and how much of his pace he
-// is only now getting.
-const WEIGHS = new Float64Array(9);
+// how hard he is pulling up, and from what pace, how much of his pace he is
+// only now getting, and how tall and how far over that has him (degrees).
+const WEIGHS = new Float64Array(11);
 const weighsOn = (
 	who: Goer,
 	feet: readonly [readonly FootStep[], readonly FootStep[]],
 	t: number,
 	from: number,
 	to: number,
+	yaw: number,
 ): void => {
 	WEIGHS.fill(0);
 	// (Low as he is pushed, whatever step he is on: off his way over the first
@@ -12058,9 +12052,19 @@ const weighsOn = (
 	if (off > 0) {
 		WEIGHS[6] = Math.max(0, -(ax * cx + ay * cy)) / off;
 	}
-	WEIGHS[0] =
-		lowGoing(Math.max(on, off), go, pace > 0 ? (ax * uy - ay * ux) / pace : 0) +
-		lowSetting(on, go, WEIGHS[8]!);
+	// (And how tall that has him, and how far over - see moves/level.ts.)
+	const ahead = pace > 0 ? (ux * Math.cos(yaw) + uy * Math.sin(yaw)) / pace : 0;
+	WEIGHS[10] =
+		paceLean(pace, ahead) + setLean(on, go * Math.max(0, ahead), WEIGHS[8]!);
+	WEIGHS[0] = brakeLow(off, WEIGHS[6]!);
+	WEIGHS[9] = levelOf(
+		pace,
+		Math.max(on, off),
+		ahead,
+		go,
+		WEIGHS[6]!,
+		pace > 0 ? Math.abs(ax * uy - ay * ux) / pace : 0,
+	);
 
 	const his = weighedOf(who);
 	for (const steps of feet) {
@@ -12123,6 +12127,7 @@ const bearsAt = (
 	const on = easy < 1 ? guardingAt(tl, tr, t, from, to) : 0;
 	const body = ownBody(own.inches);
 	doesAt(tl, tr, plan, (body.thigh + body.shin) / LEG, t);
+	const down = w > 0 ? low / w : 0;
 	const goes = goingAs(
 		new PlayerGoer(tl, tr, plan.spans[k]!.on),
 		t,
@@ -12132,9 +12137,9 @@ const bearsAt = (
 		tr.pid,
 		own.inches,
 		easy,
-		LOW_DOWN * (w > 0 ? low / w : 0) +
+		LOW_DOWN * down +
 			LOW_ON * on +
-			LOW_OWN * (st.style ?? RUN_STYLE_MID).low,
+			LOW_OWN * ownLow(st.style ?? RUN_STYLE_MID, Math.max(on, down)),
 		on,
 		DOES,
 		poiseAt(tl, tr, t),
@@ -12267,7 +12272,7 @@ export const goingAs = (
 	if (feet[0].length === 0 || feet[1].length === 0) {
 		return undefined;
 	}
-	weighsOn(who, feet, t, Math.min(from, t), Math.max(to, t + 1));
+	weighsOn(who, feet, t, Math.min(from, t), Math.max(to, t + 1), yaw);
 	const push = Math.hypot(WEIGHS[3]!, WEIGHS[4]!);
 	// (Going both before it and after it, he waits for nothing: pulled up from
 	// one run and straight off on another, slow and pushed by nothing for the
@@ -12365,7 +12370,8 @@ export const goingAs = (
 		);
 		tellLow(
 			told,
-			(does ? does[PIECE_LOW]! * (1 - WAIT_HELD * slow) : 0) -
+			WEIGHS[9]! +
+				(does ? does[PIECE_LOW]! * (1 - WAIT_HELD * slow) : 0) -
 				down -
 				poiseLow(poise) * slow,
 		);
@@ -12375,22 +12381,10 @@ export const goingAs = (
 			DOES_MORE[SAYS_AT.lean]! *= 1 - WAIT_HELD * slow;
 			DOES_MORE[SAYS_AT.hips]! *= 1 - WAIT_HELD * slow;
 		}
-		DOES_MORE[SAYS_AT.lean]! += poiseLean(poise) * slow;
+		DOES_MORE[SAYS_AT.lean]! += poiseLean(poise) * slow + WEIGHS[10]!;
 		bearing(told, ownBearing(pid), DOES_MORE, says);
 		// (His weight on it - see weighsOn - and no further than men go for it.)
-		const { lean, hips } = SAYS_AT;
-		const over = says[lean]!;
-		says[lean] = asMenGo(
-			lean,
-			over +
-				leanGoing(
-					WEIGHS[5]!,
-					leansOf(WEIGHS[3]! * c + WEIGHS[4]! * s, push),
-					over,
-					WEIGHS[8]!,
-				) +
-				leanStopping(WEIGHS[7]!, WEIGHS[6]!, over),
-		);
+		const { hips } = SAYS_AT;
 		says[hips] = asMenGo(hips, says[hips]! + WEIGHS[0]!);
 		const drive = drives(WEIGHS[5]!, push);
 		if (drive > 0) {
@@ -12491,18 +12485,22 @@ const hipsThen = (
 	w: number,
 	duty?: number,
 ): readonly [FootHere, FootHere] => {
-	const now = strideHips(st.anim, st.phase, st.stepLen, duty);
 	const feet = st.feet!;
+	// (Walking by his feet - see walksOnto - a walk's rise and fall, highest over
+	// the foot he is on, whatever his stride's picture is.)
+	const walks = ((feet[0].walks ?? 0) + (feet[1].walks ?? 0)) / 2;
+	const high = (phase: number): number | undefined => {
+		const own = strideHips(st.anim, phase, st.stepLen, duty);
+		return own === undefined || walks <= 0 || st.anim === "walk"
+			? own
+			: own + (strideHips("walk", phase, undefined, duty)! - own) * walks;
+	};
+	const now = high(st.phase);
 	if (now === undefined || beat[1] <= 0) {
 		return feet;
 	}
 	const at = (p: Swung): Swung => {
-		const then = strideHips(
-			st.anim,
-			frac((p.t - beat[0]) / beat[1]),
-			st.stepLen,
-			duty,
-		);
+		const then = high(frac((p.t - beat[0]) / beat[1]));
 		return then === undefined ? p : { ...p, drop: (now - then) * w };
 	};
 	return feet.map((f) =>
@@ -12862,11 +12860,14 @@ const handlerBase = (tl: CourtTimeline, tr: Track, t: number): number => {
 	return frontAt(tl, tr, t, spotAt(tr, t)).ready;
 };
 // Rolling up onto its toes over the last of its time down (ms, at most
-// this share of it) - his heel coming up off the floor from about halfway
-// through a walking step, his ankle up and forward over his toes (see
-// poses.ts reachFeet): the length of his foot a lever that keeps his leg
-// reaching back as he pushes off.
-const ROLL_MS = 320;
+// this share of it) - his heel coming up off the floor, slowly and then
+// quicker (ROLL_ON), his ankle up and forward over his toes (see poses.ts
+// reachFeet): the length of his foot a lever that keeps his leg reaching back
+// as he pushes off. (NBA men on film, walking or running: flat till a fifth of
+// a second before it leaves the floor, a third of the way up a fifteenth of a
+// second before. Up from halfway through every step, ours walked with their
+// knees bent over it.)
+const ROLL_MS = 200;
 // A WALKING MAN COMES DOWN ONTO HIS STEP. His hips, let down as his heel
 // reaches the floor out in front of him, stay down as his weight comes onto
 // it - his knee giving a little under him - and rise up over it from there:
@@ -12875,7 +12876,8 @@ const ROLL_MS = 320;
 // every step. (How much of that a man walking keeps - see reachFeet.)
 const LOAD_MS = 360;
 const LOAD_SHARE = 0.55;
-const ROLL_SHARE = 0.5;
+const ROLL_ON = 1.5;
+const ROLL_SHARE = 0.7;
 // (And never quicker than this, ms, all the way up: an ankle pushes his heel
 // up only so fast. A quick step - a slide, a shuffle back, a step to start
 // off - down for less than twice this is up off the floor before it is all
@@ -13053,13 +13055,7 @@ const stepsIn = (
 			// (Set with the ball in his hands: his pivot foot.)
 			held: pivotHolds(tl, tr.pid, from, to),
 			braces: bracesIn(tl, tr, from, to),
-			cadence: (mode, v) =>
-				stepsPerSecond(
-					mode === "walk" ? "walk" : mode === "back" ? "backpedal" : "run",
-					v,
-					legs,
-					own.sig,
-				),
+			cadence: (mode, v) => stepsPerSecond(stepKindOf(mode), v, legs, own.sig),
 			height: legs / 12,
 		});
 		plan.plans[k] = planner;
@@ -13381,6 +13377,31 @@ const strolled = (
 	);
 	return pace * (1 - across);
 };
+// WALKING ONTO A STEP `n`, that foot down at `s` before: with the other foot
+// still on the floor as it comes down, or only just off it, and going on by it
+// the way he faces, further than WALK_FROM feet - 0 to 1. A runner lands on it
+// out of the air, WALK_AIR ms of it or more.
+const WALK_AIR = 60;
+const WALK_FROM = 1;
+const walksOnto = (
+	s: FootStep | undefined,
+	n: FootStep,
+	other: readonly FootStep[] | undefined,
+): number => {
+	const o = s && other ? lastT0(other, n.t0) : -1;
+	if (o < 0) {
+		return 0;
+	}
+	const both = clamp01(1 + (other![o]!.t1 - n.t0) / WALK_AIR);
+	const dx = n.x - s!.x;
+	const dy = n.y - s!.y;
+	const d = Math.hypot(dx, dy);
+	return both <= 0 || d <= WALK_FROM
+		? 0
+		: both *
+				Math.min(1, d / WALK_FROM - 1) *
+				(1 - acrossOf(wrapAngle(Math.atan2(dy, dx) - n.yaw)));
+};
 // (No higher off the floor than this for every second it is up: a foot only
 // so quick up off it and back down.)
 const SWING_RISE = 4;
@@ -13526,7 +13547,8 @@ export const footOn = (
 	if (i < 0 || t <= s.t1) {
 		const left = s.t1 - t;
 		const over = Math.min(ROLL_MS, (s.t1 - s.t0) * ROLL_SHARE);
-		let roll = i < 0 || !Number.isFinite(s.t1) ? 0 : clamp01(1 - left / over);
+		let roll =
+			i < 0 || !Number.isFinite(s.t1) ? 0 : clamp01(1 - left / over) ** ROLL_ON;
 		let heeled = 0;
 		if (roll > 0) {
 			const n = mine[i + 1];
@@ -13599,6 +13621,7 @@ export const footOn = (
 			down: true,
 			...(landed ? { landed, keep } : {}),
 			...(stance === undefined ? {} : { stance, deep: deepFor(s) }),
+			walks: walksOnto(mine[i - 1], s, other),
 		};
 	}
 	const n = mine[i + 1];
@@ -13688,6 +13711,7 @@ export const footOn = (
 		down: false,
 		swing: u,
 		swingMs: T,
+		walks: walksOnto(s, n, other),
 		land: {
 			x: c.x + n.x - c1.x,
 			y: c.y + n.y - c1.y,
@@ -13980,6 +14004,7 @@ const ownStyleOf = (tl: CourtTimeline, pid: number): RunStyle | undefined => {
 			lean: of(run, "lean"),
 			roll: of(run, "roll"),
 			low: Math.min(1, Math.max(-1, (stance?.low ?? 0) + jit("low"))),
+			rides: Math.min(1, Math.max(-1, (run?.low ?? 0) + d.rides)),
 			depth: OWN_DEPTH,
 			hands: d.hands,
 			walk: {
@@ -19418,6 +19443,7 @@ const ownPoseOf = (st: PlayerState): Posed => {
 			...(p.air ? { air: true } : {}),
 			...(p.swing === undefined ? {} : { swing: p.swing }),
 			...(p.on === undefined ? {} : { on: p.on }),
+			...(p.walks ? { walks: p.walks } : {}),
 			...(p.down && p.stance !== undefined
 				? {
 						leave: smooth01((p.stance - LEAVE_FROM) / (1 - LEAVE_FROM)),
@@ -19446,7 +19472,6 @@ const ownPoseOf = (st: PlayerState): Posed => {
 			...up,
 			feetAt,
 			...(st.ride ? { hips: st.ride } : {}),
-			kneeLand: landKneeAt(st),
 		},
 		st.room,
 		st.roomSide,

@@ -46,17 +46,14 @@ const CHECK: readonly (readonly number[])[] = [
 	[-0.003, 0.016, 0.002, -0.03, 0.06, 0.023, -0.049],
 	[-0.018, 0.011, 0.02, -0.026, 0.098, 0.019, -0.066],
 ];
-// (And lower all through while he gets going and is pushed across, whatever
-// step he is on - each 10 ft/s a second of it.)
-const LOW_GO = -0.116;
-const LOW_ACROSS = -0.065;
-// (And up on his legs this much more otherwise, going along: film's men's
-// knees 5 degrees straighter than the net has them, even paced.)
-const TALL = 0.045;
 // (Nothing of it stood still: from the first of these paces, all of it by
 // the second, ft/s.)
 const STEP_PACE = [1, 3] as const;
-const LOW_PACE = 4;
+const stepsAt = (pace: number): number =>
+	Math.max(
+		0,
+		Math.min(1, (pace - STEP_PACE[0]) / (STEP_PACE[1] - STEP_PACE[0])),
+	);
 
 // (Pushed no harder than this, for any of it, ft/s a second: past where all
 // but one step in fifty on film was, it is not known how they go.)
@@ -79,10 +76,7 @@ export const weighStep = (
 	along: number,
 	across: number,
 ): void => {
-	const w = Math.max(
-		0,
-		Math.min(1, (pace - STEP_PACE[0]) / (STEP_PACE[1] - STEP_PACE[0])),
-	);
+	const w = stepsAt(pace);
 	const v = pace / 10;
 	const brake = Math.min(PUSH_MOST, Math.max(0, -along)) / 10;
 	const go = Math.min(PUSH_MOST, Math.max(0, along)) / 10;
@@ -121,92 +115,30 @@ export const weightAt = (
 	return sum;
 };
 
-// (And how much lower he is all through, pushed so.)
-export const lowGoing = (pace: number, along: number, across: number): number =>
-	Math.min(1, pace / LOW_PACE) *
-	(TALL +
-		(LOW_GO * Math.min(PUSH_MOST, Math.max(0, along)) +
-			LOW_ACROSS * Math.min(PUSH_MOST, Math.abs(across))) /
-			10);
+// (How far down all of that has him on the middle, pulling up - feet, for each
+// 10 ft/s a second of it. How low men ride pulling up is in moves/level.ts:
+// his steps are up and down round that, not under it.)
+const BRAKE_LOW = 0.15;
+export const brakeLow = (pace: number, brake: number): number =>
+	stepsAt(pace) * BRAKE_LOW * (Math.min(PUSH_MOST, Math.max(0, brake)) / 10);
 
-// (And his chest further down over his feet as he gets going, the way he
-// faces - degrees: men on film set off with it 28 to 31 down, 12 further than
-// at an even pace. All of it by GO_ALL ft/s a second.)
-const GO_LEAN = 8;
-const GO_ALL = 10;
-// (Bent over to there already, no further for it: less and less of it from
-// the first of these to none by the second.)
-const GO_DOWN = [20, 40] as const;
-// (And off from next to nothing, or back the way he came, he is down into it
-// before he goes and through his first steps: so much lower again, feet, and
-// further over - what a hard push at speed doesn't take of him.)
-const SET_LOW = -0.1;
-const SET_LEAN = 3;
-// (Over further only as he gets up to this pace - turned right back round on
-// himself, his chest isn't thrown over all at once.)
-const SET_PACE = 8;
-export const lowSetting = (pace: number, on: number, fresh: number): number =>
-	SET_LOW *
-	fresh *
-	Math.min(1, pace / LOW_PACE) *
-	Math.max(0, Math.min(1, on / GO_ALL));
-const bentLess = (lean: number): number =>
-	Math.max(0, Math.min(1, (GO_DOWN[1] - lean) / (GO_DOWN[1] - GO_DOWN[0])));
-// (How much of a push, `on` of it the way he faces, leans him over: none of it
-// side on, all of it with this much of it ahead of him - coming round on
-// himself as he pushes, his chest goes down as he gets round to it, not all in
-// the moment it is first in front of him.)
-const PUSH_AHEAD = 0.7;
-export const leansOf = (on: number, push: number): number => {
-	if (on <= 0 || push <= 0) {
-		return 0;
-	}
-	const u = Math.min(1, on / (push * PUSH_AHEAD));
-	return on * u * u * (3 - 2 * u);
-};
-export const leanGoing = (
-	pace: number,
-	on: number,
-	lean: number,
-	fresh = 0,
-): number =>
-	(GO_LEAN * Math.min(1, pace / LOW_PACE) +
-		SET_LEAN * fresh * Math.min(1, pace / SET_PACE)) *
-	Math.max(0, Math.min(1, on / GO_ALL)) *
-	bentLess(lean);
 // (And his arms drive with his legs: swung further apart than what
 // bearing.ts says of his feet, by the same push - NBA men 1.3 to 1.5 times as
 // far as it has them, half as far again as that with what is each man's own -
-// and bent up as he sets off from slow, degrees.)
+// and bent up as he sets off from slow, degrees. All of it from this pace, by
+// this hard a push, ft/s and ft/s a second.)
 const DRIVE_SWING = 0.6;
 const DRIVE_BEND = 10;
+const DRIVE_PACE = 4;
+const DRIVE_ALL = 10;
 export const drives = (pace: number, on: number): number =>
-	Math.min(1, pace / LOW_PACE) * Math.max(0, Math.min(1, on / GO_ALL));
+	Math.min(1, pace / DRIVE_PACE) * Math.max(0, Math.min(1, on / DRIVE_ALL));
 // (Both of his arms, a shoulder or an elbow of each, so: how much more of the
 // one, and less of the other.)
 export const driveSwing = (one: number, other: number, drive: number): number =>
 	((one - other) / 2) * DRIVE_SWING * drive;
 export const driveBend = (drive: number, fresh: number): number =>
 	DRIVE_BEND * drive * fresh;
-// (And pulling up hard, he sits down into it with his chest still over his
-// knees: 12 to 16 degrees down on film however hard he brakes, not brought
-// up straight as he stops. From the first of these pulls to all of it by the
-// second, ft/s a second.)
-const STOP_LEAN = 7.5;
-const STOP_PULL = [6.5, 14] as const;
-export const leanStopping = (
-	pace: number,
-	brake: number,
-	lean: number,
-): number =>
-	STOP_LEAN *
-	Math.min(1, pace / LOW_PACE) *
-	Math.max(
-		0,
-		Math.min(1, (brake - STOP_PULL[0]) / (STOP_PULL[1] - STOP_PULL[0])),
-	) *
-	bentLess(lean);
-
 // (And his arms stay back by his sides: as his feet go out in front of him to
 // brake, what bearing.ts makes of them swings both his arms up after them,
 // fists in front of his chest - NBA men's upper arms hang 12 to 16 degrees
