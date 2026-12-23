@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2014,
+		date: "2026-12-23",
+		text: "The Warriors' jerseys look like the real ones from behind: blue names and numbers on the white one, gold on the blue one, in their own lettering, with the league logo at the back of the neck. And in 3D, every team's collar sits properly at the back of the neck instead of dipping in a deep V, with names and numbers higher up and out of the shorts.",
+	},
+	{
+		n: 2013,
+		date: "2026-12-23",
+		text: "3D games: bench players no longer walk straight through each other as they pass in front of the bench at a timeout. They go by on their own side.",
+	},
+	{
+		n: 2012,
+		date: "2026-12-23",
+		text: "3D games: when two players are up against each other, their legs go through each other much less. A player puts his foot down where there is room beside the other man's leg and swings his own leg round it, the way real players do.",
+	},
+	{
+		n: 2011,
+		date: "2026-12-23",
+		text: "Trade summaries: the trade tree is much cleaner. Each team starts with who and what it still has from the trade, then one short line for each player and pick with where he ended up and his win shares. Players who signed again with the same team no longer show as having left.",
+	},
+	{
 		n: 2010,
 		date: "2026-12-23",
 		text: "Hovering looks better everywhere: game cards, news stories and team names rise or light up under your mouse, instead of underlining every line. Plain links like player names still underline, with a thinner line that fades in.",
