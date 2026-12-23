@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2056,
+		date: "2026-12-23",
+		text: "The rest of the NBA's 3D uniforms, all the way back to 1946-47, have been cleaned up too, home and away. Team names, numbers and logos are their real shape instead of stretched and running under the arms, letters that were cut off are whole, stripes, pinstripes and belts run unbroken, half logos on the shorts are whole, and names and numbers are easier to read.",
+	},
+	{
 		n: 2055,
 		date: "2026-12-23",
 		text: "3D players look a lot more like their own faces. Haircuts, fades, beards, jaws, noses, eyes and smiles follow each player's drawing much more closely: buzz cuts and fades are a real shade instead of solid black, thin goatees and mustaches are light, and hair is as tall and as wide as it's drawn.",
