@@ -38119,7 +38119,7 @@ class Director {
 				}
 				return soft;
 			};
-			for (let k = 0; k < at.length; ) {
+			for (let k = 0; k < at.length;) {
 				let e = k;
 				while (e + 1 < at.length && at[e + 1]! - at[e]! <= 2 * (AHEAD + R)) {
 					e++;
@@ -39505,7 +39505,7 @@ class Director {
 		}
 		const t0Of = (x: { tr: Track; k: number }) => x.tr.moves[x.k]!.t0;
 		starts.sort((a, b) => t0Of(a) - t0Of(b));
-		for (let i = 0; i < starts.length; ) {
+		for (let i = 0; i < starts.length;) {
 			let n = 1;
 			while (
 				i + n < starts.length &&
@@ -41052,7 +41052,7 @@ class Director {
 			ms: number,
 		): readonly [number, number] | undefined => {
 			let from = t;
-			for (let again = true; again; ) {
+			for (let again = true; again;) {
 				again = false;
 				const till = from + OUTBURST_LEAST;
 				const past = (a: number, b: number) => {
@@ -42837,7 +42837,7 @@ const begunAt = (
 ): Going => {
 	const { events, oneEnd } = input;
 	let half: number | undefined;
-	for (let k = first; k > 0 && !oneEnd && inSecondHalf(events, k); ) {
+	for (let k = first; k > 0 && !oneEnd && inSecondHalf(events, k);) {
 		half = k;
 		k = periodFrom(events, k - 1);
 	}

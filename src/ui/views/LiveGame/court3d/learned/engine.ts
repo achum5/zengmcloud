@@ -7603,7 +7603,7 @@ export const playLearned = (
 		const to = letGo(t, i);
 		const go = Math.hypot(to[0], to[1]);
 		// (From when he has it, before this begins or not.)
-		for (; !pivot && steppedAt < t; ) {
+		for (; !pivot && steppedAt < t;) {
 			steppedAt++;
 			const v = paceAt(steppedAt);
 			handSteps += stepsAt(v, HAND_INCHES);

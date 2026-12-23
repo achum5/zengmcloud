@@ -2303,7 +2303,7 @@ const offTheBoard = (tr: Track, c: Act, ball: readonly BallSeg[]): boolean => {
 	if (!land && moves[i]!.t0 < from) {
 		out.push({ ...moves[i]!, t1: from, from: { ...P }, to: { ...P } });
 	}
-	for (let t = from; t < n.t0 - 1; ) {
+	for (let t = from; t < n.t0 - 1;) {
 		const t1 = Math.min(n.t0, t + OUT_STEP);
 		const dt = (t1 - t) / 1000;
 		const s1 =
