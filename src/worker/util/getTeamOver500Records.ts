@@ -1,5 +1,5 @@
-import type { Game } from "../../common/types.ts";
 import { idb } from "../db/index.ts";
+import type { GameResult } from "./gameResult.ts";
 
 export type Over500Record = { won: number; lost: number; tied: number };
 
@@ -25,9 +25,10 @@ export const getTeamOver500Records = async (
 	season: number,
 	// The standings page already loads a season of games for the ATS column.
 	// Passing them in avoids pulling every box score a second time.
-	preloadedGames?: Game[],
+	preloadedGames?: readonly GameResult[],
 ): Promise<Map<number, Over500Record>> => {
-	const games = preloadedGames ?? (await idb.merged.games.getAll({ season }));
+	const games: readonly GameResult[] =
+		preloadedGames ?? (await idb.merged.games.getAll({ season }));
 
 	const blank = (): Over500Record => ({ won: 0, lost: 0, tied: 0 });
 

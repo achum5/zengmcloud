@@ -2073,12 +2073,22 @@ export const gearFor = (
 			gear.accent = made.colors.stripe;
 		}
 	}
-	const marks = gearMarksOf(real?.marks);
+	const marks = gearMarksOf(real?.marks, brandsOf(real, picks));
 	if (marks) {
 		gear.marks = marks;
 	}
 	return gear;
 };
+
+// Whose each piece of his gear is, where it is said: as picked for him, over
+// what the real man wore.
+export const brandsOf = (
+	real: PlayerGear | undefined,
+	picks: PlayerGear | undefined,
+): PlayerGear["brands"] =>
+	real?.brands && picks?.brands
+		? { ...real.brands, ...picks.brands }
+		: (picks?.brands ?? real?.brands);
 
 // HOW LONG HIS SHORTS ARE (Look.hem): as picked for him, as the real man
 // wore them that season (Real Team Info), or his season's - as far ahead of

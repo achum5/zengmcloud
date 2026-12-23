@@ -26,7 +26,8 @@ const ALLOWED = [
 	/\.rosterOrder$/,
 ];
 
-const norm = (x: unknown) => {
+// As a page is sent to the UI, for comparing.
+export const norm = (x: unknown) => {
 	try {
 		return JSON.parse(
 			JSON.stringify(x, (_k, v) =>

@@ -66,6 +66,7 @@ import {
 	type HeadSprite,
 } from "./faces.ts";
 import {
+	brandsOf,
 	casualClothes,
 	gearFor,
 	hemFor,
@@ -1299,7 +1300,7 @@ export const makeCourtLooks = ({
 						shoeArtOf(f?.gear?.shoe?.art),
 						shoeArtOf(f?.gear?.shoeRoad?.art),
 						shoeArtOf(f?.realShoe),
-						gearMarksOf(f?.realGear?.marks),
+						gearMarksOf(f?.realGear?.marks, brandsOf(f?.realGear, f?.gear)),
 					];
 					const was = kept.get(p.pid);
 					if (was && was.made.every((x, i) => x === made[i])) {

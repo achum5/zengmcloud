@@ -1,3 +1,8 @@
+import {
+	BRANDED_PIECES,
+	type BrandedPiece,
+	type PlayerGear,
+} from "../../../../common/playerGear.ts";
 import { coarseHere } from "./here.ts";
 import { type ShoeArt, wornArtOf } from "./shoeArt.ts";
 
@@ -29,7 +34,34 @@ export const MARK_OF = {
 	tights: 7,
 	calf: 8,
 	knee: 9,
+	// A pad on his elbow, a brace on his ankle, on the outside.
+	elbow: 10,
+	ankle: 11,
 } as const;
+
+// Which squares are a piece's maker's (all of them: none of its marks, where
+// none is picked) - the league's stay: over his sleeve, at the top of his
+// socks.
+const MAKERS: Record<BrandedPiece, { maker: number[]; all: number[] }> = {
+	band: {
+		maker: [MARK_OF.bandFront, MARK_OF.bandBack],
+		all: [MARK_OF.bandFront, MARK_OF.bandBack],
+	},
+	sleeve: {
+		maker: [MARK_OF.sleeveWrist],
+		all: [MARK_OF.sleeveTop, MARK_OF.sleeveWrist],
+	},
+	wrist: { maker: [MARK_OF.wristband], all: [MARK_OF.wristband] },
+	elbow: { maker: [MARK_OF.elbow], all: [MARK_OF.elbow] },
+	tights: { maker: [MARK_OF.tights], all: [MARK_OF.tights] },
+	knee: { maker: [MARK_OF.knee], all: [MARK_OF.knee] },
+	calf: { maker: [MARK_OF.calf], all: [MARK_OF.calf] },
+	sock: {
+		maker: [MARK_OF.sockLow],
+		all: [MARK_OF.sockTop, MARK_OF.sockLow],
+	},
+	ankle: { maker: [MARK_OF.ankle], all: [MARK_OF.ankle] },
+};
 
 // (A square's side, pixels: half on a phone.)
 const cell = () => (coarseHere() ? 32 : 64);
@@ -57,9 +89,52 @@ export const marksFromPixels = (
 };
 
 const LINK = /^https?:\/\/\S+$/;
+// HIS SHEET: the season's (`sheet`), with the marks of whoever is picked for
+// each piece of his in their squares (`brands`). By name: the season's link,
+// then each square and its mark's link ("3=https://..." - "3=": left empty), a
+// space between - one name, and one picture on the card, for all who wear the
+// same.
+export const marksName = (
+	sheet: string | undefined,
+	brands: PlayerGear["brands"],
+): string | undefined => {
+	const season = sheet !== undefined && LINK.test(sheet) ? sheet : "";
+	const squares: string[] = [];
+	for (const piece of BRANDED_PIECES) {
+		const mark = brands?.[piece];
+		if (mark === null) {
+			squares.push(...MAKERS[piece].all.map((at) => `${at}=`));
+		} else if (mark !== undefined && LINK.test(mark)) {
+			squares.push(...MAKERS[piece].maker.map((at) => `${at}=${mark}`));
+		}
+	}
+	return season === "" && !squares.some((s) => !s.endsWith("="))
+		? undefined
+		: [season, ...squares].join(" ");
+};
+export const readMarksName = (name: string) => {
+	const [sheet, ...squares] = name.split(" ");
+	return {
+		sheet: sheet === "" ? undefined : sheet,
+		squares: squares.map((s) => {
+			const eq = s.indexOf("=");
+			const mark = s.slice(eq + 1);
+			return {
+				at: Number(s.slice(0, eq)),
+				mark: mark === "" ? undefined : mark,
+			};
+		}),
+	};
+};
+
 // The sheet, once it is in (see shoeArt.ts).
-export const gearMarksOf = (link: string | undefined): ShoeArt | undefined =>
-	link !== undefined && LINK.test(link) ? wornArtOf(link, "marks") : undefined;
+export const gearMarksOf = (
+	sheet: string | undefined,
+	brands?: PlayerGear["brands"],
+): ShoeArt | undefined => {
+	const name = marksName(sheet, brands);
+	return name === undefined ? undefined : wornArtOf(name, "marks");
+};
 
 // THE MARK OF A SQUARE on the card: `at` how far from its middle, of how big
 // it is (right, down); `px` how big a pixel is there, of the same.

@@ -40,6 +40,7 @@ import {
 	forgetTurns,
 	runSpotOf,
 	SEP_MS,
+	whileStill,
 } from "./evaluate.ts";
 import { bounceSpot, type DribbleMove, type Hand } from "./poses.ts";
 import {
@@ -1790,7 +1791,7 @@ const ballAway = (tl: Stepped) => {
 	// Each stretch of nothing but one man's plain dribble in the one hand,
 	// and something of the ball's after it.
 	const stretches: { pid: number; a: number; b: number; free: boolean }[] = [];
-	for (let k = 0; k < ball.length;) {
+	for (let k = 0; k < ball.length; ) {
 		const s = ball[k]!;
 		if (!liveDribble(s) || s.style !== "dribble" || s.still) {
 			k += 1;
@@ -1859,7 +1860,7 @@ const ballAway = (tl: Stepped) => {
 			wants.push({ t, to, d: near, sp });
 		}
 		const cuts: Cut[] = [];
-		for (let i = 0; i < wants.length;) {
+		for (let i = 0; i < wants.length; ) {
 			const w = wants[i]!;
 			let j = i + 1;
 			let tight = w.d;
@@ -2692,7 +2693,7 @@ export const sizesHimUp = (
 			i = go.indexOf(on) - 1;
 		}
 		let left = most;
-		for (let i = 0; i < go.length && left > 0;) {
+		for (let i = 0; i < go.length && left > 0; ) {
 			const q = go[i]!;
 			const slow = (x: At) =>
 				x.pace < SIZE_SLOW && x.far >= SIZE_MAN[0] && x.far <= SIZE_MAN[1];
@@ -3800,43 +3801,46 @@ export const stepTimeline = <T extends Stepped>(
 	// Where the play has each man, step by step.
 	const laid = new Map<number, Path>();
 	const helds = new Map<number, Spans>();
-	for (const tr of men) {
-		const from = first ? first.t - JOIN_LEAD : beginOf(tr);
-		const until = endOf(tr) + LOOK_MOST * 1000;
-		// (At a join, where it has him for it - eased over to it and back, if
-		// anything since has had him somewhere else.)
-		const eased = joins.flatMap((J) => {
-			const want = J.at.get(tr.pid);
-			const has = want && floorSpotOf(tr, J.t);
-			return has && (has.x !== want.x || has.y !== want.y)
-				? [{ t: J.t, dx: want.x - has.x, dy: want.y - has.y }]
-				: [];
-		});
-		let n = 0;
-		for (let t = from; t <= until; t += STEP_MS) {
-			n += 1;
-		}
-		// (Each step's time gone on to as it always was, a step added at a
-		// time.)
-		let t = from;
-		laid.set(
-			tr.pid,
-			pathOf(from, n, (_k, out) => {
-				const on = floorSpotTo(tr, t, out);
-				for (const e of eased) {
-					const u = 1 - Math.abs(t - e.t) / JOIN_EASE;
-					if (on && u > 0) {
-						const w = u * u * (3 - 2 * u);
-						out.x += e.dx * w;
-						out.y += e.dy * w;
+	// (Nobody moved while they are all read: see whileStill.)
+	whileStill(() => {
+		for (const tr of men) {
+			const from = first ? first.t - JOIN_LEAD : beginOf(tr);
+			const until = endOf(tr) + LOOK_MOST * 1000;
+			// (At a join, where it has him for it - eased over to it and back, if
+			// anything since has had him somewhere else.)
+			const eased = joins.flatMap((J) => {
+				const want = J.at.get(tr.pid);
+				const has = want && floorSpotOf(tr, J.t);
+				return has && (has.x !== want.x || has.y !== want.y)
+					? [{ t: J.t, dx: want.x - has.x, dy: want.y - has.y }]
+					: [];
+			});
+			let n = 0;
+			for (let t = from; t <= until; t += STEP_MS) {
+				n += 1;
+			}
+			// (Each step's time gone on to as it always was, a step added at a
+			// time.)
+			let t = from;
+			laid.set(
+				tr.pid,
+				pathOf(from, n, (_k, out) => {
+					const on = floorSpotTo(tr, t, out);
+					for (const e of eased) {
+						const u = 1 - Math.abs(t - e.t) / JOIN_EASE;
+						if (on && u > 0) {
+							const w = u * u * (3 - 2 * u);
+							out.x += e.dx * w;
+							out.y += e.dy * w;
+						}
 					}
-				}
-				t += STEP_MS;
-				stagingTick();
-				return on;
-			}),
-		);
-	}
+					t += STEP_MS;
+					stagingTick();
+					return on;
+				}),
+			);
+		}
+	});
 	// (The moment he goes off the floor: there for it, as for one of his
 	// acts, where whatever takes him from there has him.)
 	const offFloor = (tr: (typeof men)[number]): [number, number][] =>

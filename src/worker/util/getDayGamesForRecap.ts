@@ -17,7 +17,7 @@ import {
 import getNumPlayoffTeams from "../core/season/getNumPlayoffTeams.ts";
 import { getPlayoffsByConf } from "../core/season/getPlayoffsByConf.ts";
 import { getFormattedAll } from "../core/team/getFormatted.ts";
-import { getMaxPlayoffSeed } from "../views/standings.ts";
+import { getMaxPlayoffSeed } from "./standingsTable.ts";
 import { buildLiveShown } from "./liveGameShown.ts";
 import {
 	ORDER_TEAMS_SEASON_ATTRS,

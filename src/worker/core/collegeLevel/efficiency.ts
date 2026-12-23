@@ -135,7 +135,7 @@ export const forgetEfficiency = () => {
 	reading = undefined;
 };
 
-const effGameOf = (game: Game): EffGame & { gid: number } => ({
+export const effGameOf = (game: Game): EffGame & { gid: number } => ({
 	gid: game.gid,
 	day: game.day ?? 0,
 	neutral: !!game.neutralSite,
@@ -245,6 +245,8 @@ export const collegeEfficiency = async (
 	// Pages only: a game still being played live isn't in them yet
 	// (util/liveGameShown.ts).
 	liveShown?: LiveShown,
+	// The season's games to go by, already read (standingsThrough.ts).
+	gamesGiven?: (EffGame & { gid: number })[],
 ): Promise<CollegeEfficiency> => {
 	const current = season === g.get("season");
 	const rows = current
@@ -252,13 +254,13 @@ export const collegeEfficiency = async (
 		: await getSchoolSeasons(season);
 	// Changes with every game played (and a season's rows).
 	const key = `${g.get("lid")}:${season}:${through}:${rows.reduce((a, ss) => a + ss.won + ss.lost, 0)}:${rows.length}:${rows.some((ss) => ss.effPrior)}`;
-	if (!liveShown && cached?.key === key) {
+	if (!liveShown && !gamesGiven && cached?.key === key) {
 		return cached.value;
 	}
 	const cidOf = new Map(rows.map((ss) => [ss.tid, ss.cid]));
 	// (Each game has two rows' worth of wins and losses.)
 	const numGames = rows.reduce((a, ss) => a + ss.won + ss.lost, 0) / 2;
-	const allGames = await readGames(season, numGames);
+	const allGames = gamesGiven ?? (await readGames(season, numGames));
 	const live = liveShown
 		? allGames.filter((game) => liveShown.hides(game.gid))
 		: [];
@@ -304,7 +306,7 @@ export const collegeEfficiency = async (
 	const value = { season, league, ratings, asOfDay, numGames: games.length };
 	if (liveShown) {
 		cachedShown = { key: shownKey, value };
-	} else {
+	} else if (!gamesGiven) {
 		cached = { key, value };
 	}
 	return value;

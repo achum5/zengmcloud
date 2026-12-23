@@ -1,9 +1,11 @@
 import { assert, describe, test } from "vitest";
 import {
+	makerFor,
 	readShoe,
 	realShoeFor,
 	realShoesOf,
 	realShoesSchema,
+	shoeWornIn,
 	wornShoe,
 } from "./realShoes.ts";
 import { splitRealTeamInfo } from "./realTeamLooks.ts";
@@ -117,5 +119,77 @@ describe("real shoes", () => {
 		assert.strictEqual(realShoeFor(his, 2001), LINK(2));
 		assert.isUndefined(realShoeFor(undefined, 1990));
 		assert.isUndefined(realShoeFor({ "1990": "not a link" }, 1990));
+	});
+
+	describe("the rest of the league", () => {
+		const shoe = (brand: string, name: string) => ({
+			brand,
+			name,
+			picture: `https://example.com/${brand}-${name}.png`,
+		});
+		const shoes = realShoesSchema.parse({
+			list: {
+				"a/one": shoe("a", "one"),
+				"a/two": shoe("a", "two"),
+				"a/three": shoe("a", "three"),
+				"b/one": shoe("b", "one"),
+				"c/one": shoe("c", "one"),
+			},
+			deals: { someon01: { "2000": "b" } },
+			common: {
+				"2000": { "a/one": 6, "b/one": 3, "a/two": 1 },
+				"2001": { "a/three": 5, "b/one": 3, "a/two": 1, "c/one": 1 },
+			},
+		});
+		const pids = Array.from({ length: 2000 }, (_, i) => i);
+		const wearing = (season: number) =>
+			pids.map((pid) => shoeWornIn(shoes, undefined, pid, season)!);
+		const count = (all: string[], name: string) =>
+			all.filter((x) => x.endsWith(`/${name}.png`)).length / all.length;
+
+		test("as many in each as wore it", () => {
+			const all = wearing(2000);
+			assert.approximately(count(all, "a-one"), 0.6, 0.04);
+			assert.approximately(count(all, "a-two"), 0.1, 0.04);
+			assert.approximately(count(all, "b-one"), 0.3, 0.04);
+		});
+
+		test("with one maker for years, in what it has out", () => {
+			const brand = (x: string) => /com\/(\w)/.exec(x)![1];
+			const then = wearing(2000);
+			const next = wearing(2001);
+			const same = pids.filter((i) => brand(then[i]!) === brand(next[i]!));
+			// (One in ten changes his mind, some of them to the same one, and
+			// a tenth of the league went to the new one.)
+			assert.isAbove(same.length / pids.length, 0.75);
+			assert.strictEqual(count(next, "a-one"), 0);
+		});
+
+		test("a player with a deal, in one of that maker's", () => {
+			const his = realShoesOf(shoes, "someon01");
+			assert.deepStrictEqual(his, { "2000": "brand:b" });
+			// (Not a shoe itself.)
+			assert.isUndefined(realShoeFor(his, 2001));
+			for (const pid of pids.slice(0, 50)) {
+				assert.strictEqual(
+					shoeWornIn(shoes, his, pid, 2001),
+					"https://example.com/b-one.png",
+				);
+			}
+			assert.strictEqual(makerFor(shoes.list, his, 2001), "b");
+			assert.strictEqual(
+				makerFor(shoes.list, { "2000": "https://example.com/a-one.png" }, 2001),
+				"a",
+			);
+			assert.isUndefined(makerFor(shoes.list, undefined, 2001));
+			// With one that had none out: whatever the league wore.
+			assert.isDefined(shoeWornIn(shoes, { "2000": "brand:z" }, 1, 2001));
+			// Before anything is known: nothing.
+			assert.isUndefined(shoeWornIn(shoes, his, 1, 1999));
+			assert.isTrue(
+				realShoesSchema.safeParse({ list: {}, deals: { a: { "2000": "B b" } } })
+					.success === false,
+			);
+		});
 	});
 });
