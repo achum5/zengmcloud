@@ -886,6 +886,7 @@ const joinTrack = (
 			acts: [...t.acts],
 			arms: [...t.arms],
 			...(t.felt ? { felt: [...t.felt] } : {}),
+			...(t.backs ? { backs: [...t.backs] } : {}),
 			faces: [...t.faces],
 			looks: [...t.looks],
 			shown: [...t.shown],

@@ -258,7 +258,7 @@ const oneTo = (
 		(L(pid, "hgt") - L(man, "hgt")) * 0.6 +
 		(L(pid, "stre") - L(man, "stre")) * 0.4;
 	const ends = HOOKS.test(anim) ? 0.45 : /^fade/.test(anim) ? 0.2 : 0;
-	return clamp((inside - 0.16) * 1.7 + over * 0.8 + ends, 0, MOST);
+	return clamp((inside - 0.12) * 2.2 + over * 0.8 + ends, 0, MOST);
 };
 
 // SEALED FOR IT: caught with his man on him already, he had him on his back
