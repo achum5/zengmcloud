@@ -16,6 +16,71 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1915,
+		date: "2026-12-23",
+		text: '3D games: the sound is rebuilt to sound like an NBA game on TV. The crowd is minutes of real arena crowds now instead of short loops, so it rises and falls like one. The arena plays beats under possessions and gets "DE-FENSE" going, the refs\' whistles match real NBA whistles, and you can hear shoes, players and coaches shouting on the floor. Turn it on with the speaker button in a 3D game.',
+	},
+	{
+		n: 1914,
+		date: "2026-12-23",
+		text: "3D games look a little sharper on most phones and are less work to draw. The picture has up to a third more pixels in it, and the game now sends the graphics chip half as many instructions for every frame, with no more memory used. Computers get the lighter half too. If a phone can't keep up with the sharper picture, it goes back to the size it had before by itself.",
+	},
+	{
+		n: 1913,
+		date: "2026-12-23",
+		text: "3D games: ankle breakers. When a crossover or a cut really catches a defender leaning the wrong way, and the play pays off, he rocks back on his heels, puts a hand down, or goes all the way to the floor, then gets up and runs back into the play. How badly he is caught, his quickness and strength, and the ball handler's dribbling decide it. It comes a bit more than once a game, a full fall much less often, and it never changes a result.",
+	},
+	{
+		n: 1912,
+		date: "2026-12-23",
+		text: "3D games: players talk with their hands now, about as often as in a real NBA game. They call for the ball when they're open, show a target before a pass, point out screens and switches, call the play coming up the floor and wave teammates to their spots. Every signal comes from what's happening in the play, and some players talk a lot more than others.",
+	},
+	{
+		n: 1911,
+		date: "2026-12-23",
+		text: "3D games: poster dunks. When somebody goes up with a dunker and gets it, their bodies meet in the air and he is knocked back or put on the floor. The bench jumps up, the dunker stares him down, and then you get the replay. It comes about once a game, as in the NBA, and never changes a result.",
+	},
+	{
+		n: 1910,
+		date: "2026-12-23",
+		text: "3D games: Houston plays in its own arena now, the real building level by level: black seats, two floors of open suites along the sides, big round columns in the corners, padded sheets under the roof, and the giant scoreboard that is one screen all the way around with another one inside it. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1909,
+		date: "2026-12-23",
+		text: "3D games show off the arenas. A game opens on the building with its name, then cuts to the tip. You also see it between quarters, at some timeouts and after the final, as a slow moving shot from up in the seats or down on the floor. Phones get their own lighter version.",
+	},
+	{
+		n: 1908,
+		date: "2026-12-23",
+		text: "3D games: players look alive above the waist now. Their arms, shoulders and chest move the way NBA players' do, taken from real game film: hands come up and drop, arms swing and shake out, shoulders turn, each player in his own way. Before, their arms mostly hung in one place while their legs did the work.",
+	},
+	{
+		n: 1907,
+		date: "2026-12-23",
+		text: "3D games: the player with the ball uses a screen more like an NBA player. He slows down and waits while it's coming, then bursts off the screener's shoulder and keeps going at the rim, instead of drifting over at one speed.",
+	},
+	{
+		n: 1906,
+		date: "2026-12-23",
+		text: "3D games: players stop and start like they weigh something. Pulling up from a sprint, a player drops his hips and bends his knees into every braking step, keeps his chest down over his knees and finishes on a wide base, and taking off he stays low and drives out of his first steps, as real NBA players do on film. Before, he glided to a stop standing tall.",
+	},
+	{
+		n: 1905,
+		date: "2026-12-23",
+		text: "3D heads in every 3D game and clip on phones. Recap clips used to play with flat drawn faces from start to finish, and a new game could take a minute or more to get its heads. Now each man's head is made once and kept on your phone, tonight's players get theirs before you open a game, and from then on he has it from the first second of any game or clip. The first night takes a few minutes to make them all. They're also lighter than before.",
+	},
+	{
+		n: 1904,
+		date: "2026-12-23",
+		text: "3D games: catches no longer all look the same. A player reaches for a pass where it gets to him, high, low or off to a side, and takes longer to bring down one he caught over his head. After a jump shot he leaves his hand up and watches the ball until he has a reason to move, some players with both hands up, and passers follow through on long passes. Results don't change.",
+	},
+	{
+		n: 1903,
+		date: "2026-12-23",
+		text: "3D games: Oklahoma City plays in its own arena now, the real building level by level: the blue walls and white panels, the open terraces and suites, the upper deck all the way round, and the scoreboard that is one big screen wrapped round four sides. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1902,
 		date: "2026-12-23",
 		text: "3D games: the ball moves on as soon as it does in the NBA. Players were waiting an extra beat before passing, most of all the man who brings it up, for a lane or a screen they had already waited for. Now it leaves his hands on time, and there are fewer possessions where one player holds it for more than six seconds. Results don't change.",

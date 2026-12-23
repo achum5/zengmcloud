@@ -289,10 +289,13 @@ const pageOf = (
 };
 
 // (How many of its points a head has faces between, so big on the picture
-// (its radius, px) and over: every so many of them round him and down him.)
+// (its radius, px) and over: every so many of them round him and down him. So
+// many that his outline is within a quarter of a pixel of a round one's: any
+// more were faces smaller than the pixels they are on, and those cost a
+// phone's card the most of all.)
 const SIZES = [
-	{ r: 13, over: 1, by: 1 },
-	{ r: 6.5, over: 2, by: 2 },
+	{ r: 20, over: 1, by: 1 },
+	{ r: 7.5, over: 2, by: 2 },
 	{ r: 0, over: 4, by: 3 },
 ] as const;
 const sizeOf = (r: number) => SIZES.findIndex((s) => r >= s.r);

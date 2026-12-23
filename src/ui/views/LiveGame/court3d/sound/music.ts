@@ -2,20 +2,27 @@ import type { CourtTimeline } from "../director.ts";
 import { deadSpansOf, tensionAt } from "../evaluate.ts";
 import type { SoundEra } from "./bank.ts";
 import { HOME, crowdOf, possAt } from "./crowd.ts";
+import { hash01 } from "./mix.ts";
 
 // WHAT THE BUILDING PLAYS: the arena's own music, the way an NBA game
 // operations crew runs it. Loud in a timeout and between periods (and
 // through the warm-ups, and after a home win); a snatch of something in a
-// long dead ball; and in live play only while the road team has the ball -
-// the beat under "de-fense" once they are set up in the half court, cut the
-// moment the shot goes up. Never while the home team has it in play. Read
-// off the timeline like everything else (see crowd.ts); the same for the
-// device and a film.
+// dead ball; and in live play, once a team is set up in the half court, a
+// beat under about half the possessions - the home team's to a groove, the
+// road team's to "DE-FENSE", late in a close one nearly every time - cut
+// the moment the shot goes up. (Of a broadcast's live play about a third
+// has the building's music under it.) Read off the timeline like everything
+// else (see crowd.ts); the same for the device and a film.
 
-export type MusicKind = "musicBreak" | "musicDead" | "musicDefense";
+export type MusicKind =
+	| "musicBreak"
+	| "musicDead"
+	| "musicOffense"
+	| "musicDefense";
 export const MUSIC_KINDS: MusicKind[] = [
 	"musicBreak",
 	"musicDead",
+	"musicOffense",
 	"musicDefense",
 ];
 export type MusicLevels = Record<MusicKind, number>;
@@ -31,22 +38,29 @@ const window01 = (t: number, a: number, b: number, up: number, down: number) =>
 // A timeout, the break between periods: in once the whistle has gone, out
 // as they walk back on.
 const BREAK_IN = 1200;
-const BREAK_UP = 1500;
+const BREAK_UP = 300;
 const BREAK_OUT = 2500;
 const BREAK_LEVEL = 0.9;
 // A dead ball long enough for a snatch of music (ms) - not at the line, where
 // the building goes quiet for the shooter.
-const DEAD_LEAST = 4000;
-const DEAD_IN = 800;
-const DEAD_UP = 1000;
-const DEAD_OUT = 1500;
-const DEAD_LEVEL = 0.6;
-// The road team set up in the half court this long after it got the ball;
-// the beat comes up over so long, and is cut this quickly when the shot
-// goes up.
-const SET_UP = 3500;
-const DEFENSE_UP = 1500;
-const DEFENSE_CUT = 300;
+const DEAD_LEAST = 3000;
+const DEAD_IN = 600;
+const DEAD_UP = 200;
+const DEAD_OUT = 1000;
+const DEAD_LEVEL = 0.9;
+// A side set up in the half court this long after it got the ball: the beat
+// drops, and is cut this quickly when the shot goes up.
+const SET_UP: Record<"musicOffense" | "musicDefense", number> = {
+	musicOffense: 2500,
+	musicDefense: 3200,
+};
+const PLAY_UP = 120;
+const PLAY_CUT = 300;
+// Under so many of its possessions - the defense's more the tighter it is
+// late.
+const OFFENSE_SHARE = 0.45;
+const DEFENSE_SHARE = 0.5;
+const DEFENSE_SHARE_LATE = 0.45;
 // The warm-ups, and after a home win.
 const WARMUP_LEVEL = 0.75;
 const WIN_AFTER = 2500;
@@ -69,6 +83,7 @@ type MusicPlan = {
 	dead: [number, number][];
 	// The dead balls today's organist has (see organs).
 	organ: boolean[];
+	// Every shot in play, whosever.
 	shots: number[];
 	homeWin?: number;
 };
@@ -96,10 +111,7 @@ const planOf = (tl: CourtTimeline): MusicPlan => {
 				!overlaps(a, b, lines),
 		)
 		.map(([a, b]): [number, number] => [a, b]);
-	const shots = crowd.flights
-		.filter((f) => f.team !== HOME)
-		.map((f) => f.t0)
-		.sort((a, b) => a - b);
+	const shots = crowd.flights.map((f) => f.t0).sort((a, b) => a - b);
 	const over = tl.beats.findLast((b) => b.type === "gameOver")?.actionStart;
 	const homeWin =
 		over !== undefined &&
@@ -180,7 +192,12 @@ export const musicAt = (
 	t: number,
 	era: SoundEra = "system",
 ): MusicLevels => {
-	const out: MusicLevels = { musicBreak: 0, musicDead: 0, musicDefense: 0 };
+	const out: MusicLevels = {
+		musicBreak: 0,
+		musicDead: 0,
+		musicOffense: 0,
+		musicDefense: 0,
+	};
 	if (tl.warmup) {
 		out.musicBreak = WARMUP_LEVEL;
 		return out;
@@ -211,20 +228,27 @@ export const musicAt = (
 			return out;
 		}
 	}
-	// In play: only while the road team has it.
+	// In play: under this possession, or not.
 	const side = possAt(tl, t);
 	const since = possSince(tl, t);
-	if (side === undefined || side === HOME || since === undefined) {
+	if (side === undefined || since === undefined) {
+		return out;
+	}
+	const kind = side === HOME ? "musicOffense" : "musicDefense";
+	const late = tensionAt(tl, since);
+	const share =
+		side === HOME ? OFFENSE_SHARE : DEFENSE_SHARE + DEFENSE_SHARE_LATE * late;
+	if (hash01(since, 21) >= share) {
 		return out;
 	}
 	if (deadSpansOf(tl).some(([a, b]) => t >= a && t <= b)) {
 		return out;
 	}
-	let level = smooth((t - since - SET_UP) / DEFENSE_UP);
+	let level = smooth((t - since - SET_UP[kind]) / PLAY_UP);
 	const s = lastAt(plan.shots, t);
 	if (s >= 0 && plan.shots[s]! >= since) {
-		level *= 1 - smooth((t - plan.shots[s]!) / DEFENSE_CUT);
+		level *= 1 - smooth((t - plan.shots[s]!) / PLAY_CUT);
 	}
-	out.musicDefense = level * (0.55 + 0.45 * tensionAt(tl, t));
+	out[kind] = level * (0.7 + 0.3 * late);
 	return out;
 };

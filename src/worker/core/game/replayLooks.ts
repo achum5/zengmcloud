@@ -183,9 +183,17 @@ const honorsOf = async (
 	return out;
 };
 
-// (Of a team's or school's venue: what its signs say.)
-export const venueName = ({ name, sign, board }: VenueName): VenueName => ({
+// (Of a team's or school's venue: what its signs say, and the town it is in.)
+export const venueName = ({
 	name,
+	city,
+	state,
+	sign,
+	board,
+}: VenueName): VenueName => ({
+	name,
+	...(city ? { city } : {}),
+	...(state ? { state } : {}),
 	...(sign ? { sign } : {}),
 	...(board ? { board } : {}),
 });

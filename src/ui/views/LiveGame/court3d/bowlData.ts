@@ -606,6 +606,50 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "flare",
 	},
+	oklahomacity: {
+		v: 1,
+		homes: [
+			{ abbrev: "OKC", region: "Oklahoma City", from: 2003 },
+			// (New Orleans's two seasons here.)
+			{ abbrev: "NOK", region: "New Orleans/Oklahoma City", from: 2006 },
+		],
+		colors: {
+			plaster: "#c4c5c4",
+			panel: "#35618f",
+			trim: "#8f9396",
+			column: "#35618f",
+			suiteWall: "#b99a6a",
+			slab: "#7d7c79",
+			riserL: "#4a4a4b",
+			concreteL: "#8a8986",
+			cream: "#a9a8a4",
+			woodLight: "#b08e62",
+			boxFront: "#6a2320",
+			brick: "#4b3a33",
+			steel: "#3a3c42",
+			ceiling: "#5f6167",
+		},
+		board: "wrap",
+	},
+	// Toyota Center (opened in October 2003; its center board is 2024's).
+	houston: {
+		v: 1,
+		homes: [{ abbrev: "HOU", region: "Houston", from: 2004 }],
+		colors: {
+			plaster: "#3a3c41",
+			panel: "#a3a5a6",
+			column: "#c4c5c4",
+			suiteWall: "#978a78",
+			slab: "#7b7974",
+			riserL: "#6a6864",
+			concreteL: "#a09d95",
+			cream: "#cbc1b0",
+			tanEdge: "#dcdcd8",
+			steel: "#59626a",
+			ceiling: "#b5ae9f",
+		},
+		board: "sweep",
+	},
 };
 export const DEFAULT_ARENA = "garden";
 

@@ -135,17 +135,22 @@ nor the screener sent back out by mateRoom.ts, nor the handler's late drive
 held back.
 
 **A ball screen come to and used** (`screenUse.ts`, `screenCome.ts`). The man
-with it covers as much ground each 0.4 s as his own draw among NBA men then:
-by how long till a screen planned for him and how far off the screener he is,
-by how near a mate closing on his man is with none planned, and by how long
-since it was set - and off it he goes in at the rim as straight as NBA men as
-quick as he did. The screener comes as much nearer his spot as NBA screeners
-with as long left and as far to go, and the man with it stays no farther from
-him than 3 in 4 of them did (`roomTo`). A planned screen whose screener is
+with it covers as much ground each 0.4 s as NBA men did where he is in it: by
+how long till a screen planned for him and how far off the screener he is, by
+how near a mate closing on his man is with none planned, and by how long since
+it was set, how far off the screener he is and whether he is coming to him or
+has left him. Whether he is the quickest of them there or the slowest is his
+own place (`screenZ`), begun from how he is going as one comes and going on 0.2 s
+at a time as theirs did, so he waits on it and then hits it; and he may turn as
+far as that asks (`GO_ON_MORE`). He goes at the screener as straight as they did
+till he is by him (`wayTo`), then in at the rim as straight as NBA men as quick
+(`wayAfter`). The screener comes as much nearer his spot as NBA screeners with
+as long left and as far to go. A planned screen whose screener is
 farther off than NBA ones were with as little left waits for him (`waitFor` in
 `engine.ts`, `dueIn`), not the next pass with it; the
 shooter sets them too, till the last 1.5 s before his shot. Quantile tables
-from 60 SportVU games, 21 more held out. `settings.useW`, `useInW` and `walkW` 0 turn them off.
+from 60 SportVU games, 21 more held out. `settings.useW`, `useToW`, `useInW` and
+`walkW` 0 turn them off.
 
 **Over the screen or under it** (`screenRoute.ts`). The man it is set on is
 drawn over it or under it by the handler's three-point rating and where he is
@@ -238,17 +243,8 @@ his catch (`SHOT_TURN`, `CATCH_TURN`).
 Quantile tables from 21 SportVU games. `settings.goOnW` 0 turns it off. Anything
 new a man is told goes on top of this: it need not know how he is moving.
 
-**A change of pace, carried through** (`changePace.ts`, `changeOn` in
-`engine.ts`). NBA men with the ball stand nearly still or burst; ours went
-along in between, since nothing they were told knew which way their pace was
-changing. How much ground the man with it covers in his next 0.4 s is his own
-draw among NBA men at his pace, quickening or slowing as he is, where he is,
-with his man and his screens as they are (`likeliestPace`), and what a screen
-or going on asks of his pace gives way to it. Fitted on 58 SportVU games, 21
-more held out. `settings.changeW` 0 turns it off. (By a screen only, now: with
-none coming and none just set he goes by his next step, below.)
-
-**His next step** (`nextStep.ts`, `stW` in `engine.ts`). A crossover, a brake, a
+**His next step** (`nextStep.ts`, `stW` in `engine.ts`). With no screen coming
+for the man with it, and none just set. A crossover, a brake, a
 burst and a step back are one thing: 0.2 s at a time NBA men with it went on as
 they were, and on with nearly three quarters of the change they were making. So
 how far and which way he goes next is his own draw among NBA men going and
@@ -383,9 +379,8 @@ of 21 SportVU games, checked by playing the same trips on from the same starts.
 
 **Ball screens are set out top.** One in four was set inside 18 ft of the rim
 (NBA 4 in 100), where nobody rolls. A man to hold the ball a while is laid out
-where NBA men threw it from (`throwFrom.ts`, `settings.throwFrom`); with a
-screen on its way he goes in no faster than they did (`comeIn.ts`,
-`settings.comeInW`); and as he goes in without it, it stays
+where NBA men threw it from (`throwFrom.ts`, `settings.throwFrom`); and as he
+goes in without the one on its way, it stays
 on only as often as one is set for a man that far in; else it is called off
 (`screenOff.ts`, `settings.screenOff`). Whether one comes in the first second
 after a catch, whose and when, is settled as the pass is thrown, so its

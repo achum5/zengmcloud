@@ -28,7 +28,7 @@ import {
 	adjust,
 	adjustCard,
 	CARD_KEEP_MS,
-	CARD_SCALES,
+	cardScale,
 	cardAway,
 	cardBeat,
 	cardHeld,
@@ -197,6 +197,8 @@ import {
 	drawFrame,
 	type Frame,
 	introAim,
+	arenaNamedAt,
+	opensOn,
 	type Moment,
 	momentAt,
 	newCrowdLag,
@@ -555,8 +557,10 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	late: false,
 	// (The game stood still for its next part: see CourtSays's `waits`.)
 	waits: false,
-	// The opening tip, not won yet (see tipOff.ts).
-	tip: false,
+	// The opening tip, not won yet: on the building, or on them (see
+	// scene.ts opensOn) - and whether the building's name is up.
+	opens: undefined as "building" | "tip" | undefined,
+	named: false,
 	// The crowd a moment ago, and before that: each fan at his own pace
 	// (see crowdLagAt).
 	crowdLag: newCrowdLag(),
@@ -1785,7 +1789,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// line; at the starting lineups, each man called.
 		const arenaView = replay
 			? undefined
-			: arenaAim(tl, s.t, pc.narrow, !!card && !!p.gym);
+			: arenaAim(tl, s.t, pc.narrow, !!card && !!p.gym, lk.paint.bowl?.data);
 		const closeView =
 			replay || arenaView ? undefined : closeUpAim(tl, moment, pc.narrow);
 		const view = replay
@@ -1800,7 +1804,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			: replay
 				? "replay"
 				: arenaView
-					? arenaKindAt(tl, s.t)
+					? arenaKindAt(tl, s.t, !!card && !!p.gym)
 					: closeView
 						? "close-up"
 						: view
@@ -1888,11 +1892,24 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		// (The tip won, onto the game's own camera: a straight cut too, and
 		// the score bug in.)
-		const tip = shotName === "tip";
-		if (tip !== s.tip) {
-			s.tip = tip;
+		// (Before it, the building, its name over it: from that onto them, a
+		// straight cut as well - its name still up a moment longer.)
+		const opens =
+			replay || staging || !tl
+				? undefined
+				: opensOn(tl, s.t, !!card && !!p.gym);
+		if (opens !== s.opens) {
+			if ((opens === undefined) !== (s.opens === undefined)) {
+				say({ k: "tip", on: opens !== undefined });
+			}
+			s.opens = opens;
 			s.snapCam = true;
-			say({ k: "tip", on: tip });
+		}
+		const named =
+			opens !== undefined && arenaNamedAt(tl, s.t, !!card && !!p.gym);
+		if (named !== s.named) {
+			s.named = named;
+			say({ k: "named", on: named });
 		}
 		// (A scene of its own moves its cameras itself, and cuts between
 		// them: straight there, every frame.)
@@ -2450,7 +2467,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					)
 				) {
 					logLine(
-						`picture back to ${Math.round(CARD_SCALES[cardRes.level]! * 100)}%: the page went out of sight just after`,
+						`picture back to ${Math.round(cardScale(cardRes) * 100)}%: the page went out of sight just after`,
 					);
 				}
 			}
@@ -2484,7 +2501,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					adjustCard(cardRes, shownAt - cardShownAt, all, shownAt, whole, beat)
 				) {
 					logLine(
-						`picture ${cardRes.level > was ? "coarser" : "finer"}: ${Math.round(CARD_SCALES[cardRes.level]! * 100)}% of the screen's pixels across (${cardRes.why})`,
+						`picture ${cardRes.level > was ? "coarser" : "finer"}: ${Math.round(cardScale(cardRes) * 100)}% of the screen's pixels across (${cardRes.why})`,
 					);
 				}
 				// (The card slow on what it draws, not its pixels: the step of

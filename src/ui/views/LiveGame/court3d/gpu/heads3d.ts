@@ -90,6 +90,7 @@ import { HAIR3D } from "../hair3d.ts";
 import { LID_FACE } from "../faceReal.ts";
 import { holdSize, letGoHeld } from "../held.ts";
 import { RIG, RIG_GLSL, RIG_MOUTH_GLSL, rigAtRest } from "../faceRig.ts";
+import { seenPx } from "../resolution.ts";
 
 // THE MEN'S HEADS WITH DEPTH, ON THE GRAPHICS CARD (a trial - see look.ts
 // `head3d`, headGeo.ts): each man's head a mesh of its own, made from his
@@ -157,7 +158,7 @@ const FINEST_PHONE = 90;
 const FINER = [coarseHere() ? FINEST_PHONE : FINEST, 14, 9] as const;
 export const headLod = (r: number, meshes: number) => {
 	let i = 0;
-	while (i < FINER.length && r < FINER[i]!) {
+	while (i < FINER.length && seenPx(r) < FINER[i]!) {
 		i += 1;
 	}
 	return Math.min(meshes - 1, i);
@@ -2001,8 +2002,11 @@ const wantsOf = (h: HeadsGl, heads: readonly HeadDrawn[], most: number) => {
 	);
 };
 // A HEAD MADE SMALL (see headGeo.ts HEAD_SMALL) no bigger round than so many
-// px on the picture is drawn as its cast (see headCast.ts).
-export const CAST_R = 16;
+// px on the picture is drawn as its cast (see headCast.ts). (On a phone,
+// where a close replay had a dozen and a half past 16, 26 MB of heads as made
+// on the page for them and as much again on its card, and nothing to tell
+// them from their casts by even at 40: only who fills the picture.)
+export const CAST_R = coarseHere() ? 48 : 16;
 // (His head as made asked for from so much of that on.)
 const CAST_ASK = 0.8;
 // HIS HEAD AS MADE, WHILE HE IS CLOSE, of a head with only its cast on the
@@ -2071,7 +2075,7 @@ export const headsDeepDraw = (
 			continue;
 		}
 		const near =
-			head.r > CAST_R * CAST_ASK || held(h, deep)
+			seenPx(head.r) > CAST_R * CAST_ASK || held(h, deep)
 				? nearOf(h, deep).deep
 				: undefined;
 		// (His cast till his hair's picture is in too: without it he went from
@@ -2079,7 +2083,7 @@ export const headsDeepDraw = (
 		const hair = near?.grown?.id;
 		if (
 			near &&
-			head.r > CAST_R &&
+			seenPx(head.r) > CAST_R &&
 			(hair === undefined ||
 				!Object.hasOwn(CARD_FILES, hair) ||
 				cardsReady(gl, h.cards, hair, near.first !== undefined))

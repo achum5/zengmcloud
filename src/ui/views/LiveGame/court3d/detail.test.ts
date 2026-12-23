@@ -3,6 +3,7 @@ import {
 	CALM_MS,
 	clipLean,
 	COMPUTER_STEPS,
+	headsAheadHeldNow,
 	headsHeldNow,
 	detailAt,
 	detailCardReading,
@@ -20,10 +21,11 @@ import {
 	workerDown,
 	workerUp,
 } from "./held.ts";
+import { tellHere } from "./here.ts";
 import { onCard, paintedAgain, sentToCard } from "./letGo.ts";
 import { memoryTest } from "./memory.ts";
 import { pictureMost, picturesAgain, sendPicture } from "./gpu/cardSize.ts";
-import { CARD_SCALES, makeCardRes, sizeCard } from "./resolution.ts";
+import { makeCardRes, seenPx, sizeCard } from "./resolution.ts";
 
 // THE STEP OF DETAIL (see detail.ts): a phone begins at the bottom, steps up
 // only with room for it and at a quiet moment, and back down at once when
@@ -143,8 +145,10 @@ describe("3D: step of detail", () => {
 			assert.isTrue(detailNow().lean);
 			assert.isFalse(detailNow().crowd);
 			assert.strictEqual(detailNow().lettering, 0);
-			// (Heads with depth made for it on a computer, not on a phone.)
-			assert.strictEqual(headsHeldNow(), phone);
+			// (Its heads made for it as any game's; a later game's wait on a
+			// phone.)
+			assert.isFalse(headsHeldNow());
+			assert.isFalse(headsAheadHeldNow());
 			// (Its frames begun: still there - and never a step up while it
 			// is on, however quiet and calm.)
 			detailFromBottom();
@@ -476,16 +480,54 @@ describe("3D: step of detail", () => {
 		const size = { w: 1179, h: 663 };
 		const px = () => {
 			sizeCard(canvas, size, res, laid, true);
-			return res.px * CARD_SCALES[res.level]! ** 2;
+			return canvas.width * canvas.height;
 		};
-		assert.isAtMost(px(), 0.6e6);
+		// (To the row and the column.)
+		const near = 1.002;
+		assert.isAtMost(px(), 0.6e6 * near);
 		// (Not made finer than that by frames on time either.)
 		res.top = 0;
 		res.level = 0;
-		assert.isAtMost(px(), 0.6e6);
+		assert.isAtMost(px(), 0.6e6 * near);
 		climb(t0, 3);
 		assert.isAbove(px(), 0.6e6);
-		assert.isAtMost(px(), 0.8e6);
+		assert.isAtMost(px(), 0.8e6 * near);
+	});
+
+	test("a phone's frame as fine as the step has it, whatever its shape - and what is in it made no finer for it", () => {
+		for (const [w, h, dpr] of [
+			[390, 293, 3],
+			[430, 323, 3],
+			[360, 270, 3],
+			[844, 390, 3],
+			[932, 430, 3],
+			[412, 309, 2.625],
+			[375, 281, 2],
+		] as const) {
+			memoryTest.reset();
+			detailTest.phone(true);
+			tellHere({ dpr });
+			const res = makeCardRes(0, false);
+			const canvas = { width: 0, height: 0 } as Parameters<typeof sizeCard>[0];
+			const { art } = sizeCard(canvas, { w, h }, res, { w: 0, h: 0 }, true);
+			const all = w * h * dpr * dpr;
+			const px = canvas.width * canvas.height;
+			assert.isAtMost(px, 0.6e6 * 1.002);
+			assert.isAtLeast(px, Math.min(all, 0.6e6) * 0.998);
+			// (As if it had 1.8 of its pixels to each of the page's, or as many
+			// as it has if that is fewer.)
+			assert.closeTo(seenPx(100), 100 * Math.min(1, (1.8 * art) / dpr), 1e-6);
+		}
+		tellHere({ dpr: 1 });
+		// (A computer's: its own.)
+		sizeCard(
+			{ width: 0, height: 0 },
+			{ w: 390, h: 293 },
+			makeCardRes(0, false),
+			{ w: 0, h: 0 },
+			false,
+		);
+		assert.strictEqual(seenPx(100), 100);
 	});
 });
 

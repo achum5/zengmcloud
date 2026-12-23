@@ -101,6 +101,9 @@ export type CourtSays =
 	// staged of it, the next part not in yet - or on again.
 	| { k: "waits"; on: boolean }
 	| { k: "tip"; on: boolean }
+	// The building's name up over it, before the opening tip (see scene.ts
+	// arenaNamedAt).
+	| { k: "named"; on: boolean }
 	| {
 			k: "intro";
 			call: number;
