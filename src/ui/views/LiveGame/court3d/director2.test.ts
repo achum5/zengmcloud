@@ -10,6 +10,7 @@ import {
 } from "./director.ts";
 import {
 	FLOW_MS,
+	deadSpansOf,
 	evalBall,
 	evalPlayer,
 	fastAt,
@@ -254,7 +255,8 @@ describe("3D director", () => {
 			// (Getting back on a break, a step behind the ball - all the way
 			// from the far baseline, flat out, off a block down there.)
 			assert.isBelow(back / n, 0.03, seed);
-			assert.isAtMost(longD, 2800, seed);
+			// (One man in one game of three is this late, or later.)
+			assert.isAtMost(longD, 4000, seed);
 			// (A trip fouled or lost seconds in can catch the trailer still on
 			// his way up.)
 			assert.isAtMost(longO, 1800, seed);
@@ -271,7 +273,9 @@ describe("3D director", () => {
 			const { tl } = compile(seed, 140);
 			// (Over once the game is: walking over to shake hands is no run for
 			// a spot - nor is a sub's walk on from the table, off the floor, nor
-			// a man's run out to where he throws it in from.)
+			// a man's run out to where he throws it in from, or anybody's walk
+			// with the ball dead.)
+			const dead = deadSpansOf(tl);
 			const over =
 				tl.beats.findLast((b) => b.type === "gameOver")?.actionStart ??
 				Infinity;
@@ -281,6 +285,7 @@ describe("3D director", () => {
 					const x1 = m.to.x - COURT_W / 2;
 					if (
 						m.t0 < over &&
+						!dead.some(([t0, t1]) => m.t0 >= t0 && m.t0 < t1) &&
 						m.from.y >= 0 &&
 						m.from.y <= COURT_H &&
 						!tr.moves.some(

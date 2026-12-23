@@ -378,7 +378,7 @@ describe("3D director", () => {
 		let steals = 0;
 		let jumped = 0;
 		let going = 0;
-		for (const seed of ["a", "b"]) {
+		for (const seed of ["a", "b", "c"]) {
 			const { tl, events } = compile(seed, 140);
 			for (const b of tl.beats) {
 				const e = events[b.i];

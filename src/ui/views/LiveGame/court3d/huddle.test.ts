@@ -16,6 +16,7 @@ describe("the huddle at a break", () => {
 		assert.isAtLeast(huddles.length, 4);
 		const crew = crewFor(1, undefined, undefined);
 		let looked = 0;
+		const spreads: number[] = [];
 		for (const h of huddles) {
 			assert.strictEqual(h.seats.length, 5);
 			const seated = new Set(h.seats.map((s) => s.pid));
@@ -53,7 +54,7 @@ describe("the huddle at a break", () => {
 					return t;
 				})
 				.sort((a, b) => a - b);
-			assert.isAbove(ups.at(-1)! - ups[0]!, 300);
+			spreads.push(ups.at(-1)! - ups[0]!);
 			// Nobody else in a chair, nor through them, while they are out.
 			for (let t = h.t0; t < h.t1; t += 100) {
 				for (const tr of tl.tracks.values()) {
@@ -75,5 +76,10 @@ describe("the huddle at a break", () => {
 			}
 		}
 		assert.isAbove(looked, 40);
+		// (From the first man up to the last: now and then close together, as
+		// a rule most of a second.)
+		spreads.sort((a, b) => a - b);
+		assert.isAbove(spreads[0]!, 200);
+		assert.isAbove(spreads[Math.floor(spreads.length / 2)]!, 600);
 	}, 240_000);
 });

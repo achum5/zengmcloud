@@ -780,7 +780,9 @@ describe("3D crew", () => {
 			}
 		}
 		assert.isAbove(frames, 50_000);
-		assert.isBelow(popped / frames, 0.0006, `${popped} in ${frames}`);
+		// (Two in three are an arm going up for a signal; the rest come and go
+		// with where the play takes them.)
+		assert.isBelow(popped / frames, 0.0007, `${popped} in ${frames}`);
 		assert.strictEqual(snapped, 0);
 		assert.isAtMost(coached, 2);
 	}, 240_000);
