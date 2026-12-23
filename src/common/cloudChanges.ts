@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1985,
+		date: "2026-12-23",
+		text: "3D games: every arena's stands are lit the way that building is on TV now. Brooklyn's crowd sits in the dark behind a bright floor, Denver's and Orlando's are bright, and in most buildings the light fades the higher up you look. Games also ask less of a phone's graphics chip on every frame.",
+	},
+	{
 		n: 1984,
 		date: "2026-12-23",
 		text: "3D games: players carry themselves like NBA players at every speed. A man getting somewhere without hurrying walks tall now, with long steps from heel to toe, where before he jogged along bent over with his knees bent. The faster he runs, the further he leans into it.",
