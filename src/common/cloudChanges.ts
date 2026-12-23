@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2040,
+		date: "2026-12-23",
+		text: "Several live 3D games at once on a computer look sharper: the small pictures are drawn with up to four times the detail, so faces, jerseys and numbers are clear instead of speckled.",
+	},
+	{
 		n: 2039,
 		date: "2026-12-23",
 		text: "3D games: players moving slowly step like real ones. A longer step takes longer, as NBA players' do on film, where a foot used to be snatched into place, walking, turning on the spot or pulling up.",
