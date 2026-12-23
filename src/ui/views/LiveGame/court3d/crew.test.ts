@@ -419,7 +419,7 @@ describe("3D crew", () => {
 		let fouls = 0;
 		let reported = 0;
 		let over = 0;
-		for (const seed of ["a", "b"]) {
+		for (const seed of ["a", "b", "c"]) {
 			const { tl, crew, events } = working(seed);
 			const refs = (t: number) =>
 				crewAt(tl, t, crew).states.filter((s) => isRef(s.pid));
