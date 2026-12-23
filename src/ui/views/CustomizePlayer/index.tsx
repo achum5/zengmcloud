@@ -680,13 +680,7 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 		});
 	};
 
-	const {
-		faceCount,
-		originalTid,
-		playerMoodTraits,
-		playersRelativesList,
-		teams,
-	} = props;
+	const { originalTid, playerMoodTraits, playersRelativesList, teams } = props;
 	const { appearanceOption, editSeason, p, saving } = state;
 
 	// Every season the player has ratings for. The latest is "Current" - his
@@ -1718,7 +1712,6 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 						{appearanceOption === "Cartoon Face" ? (
 							<Face
 								face={p.face as any}
-								faceCount={faceCount}
 								onChange={(face) => {
 									setState((prevState) => {
 										return {

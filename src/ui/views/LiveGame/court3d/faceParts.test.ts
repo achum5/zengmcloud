@@ -114,7 +114,7 @@ const readPart = async (part: string) => {
 describe("faces.js parts as 3D objects", () => {
 	test("each part placed with faces.js's own transform", () => {
 		for (const { f, fat, bbox, want } of FACES_JS) {
-			const got = partPlacements(f, bbox, fat);
+			const got = partPlacements(f, bbox, { fatness: fat });
 			expect(got.length, f.part).toBe(want.length);
 			got.forEach((m, i) => {
 				m.forEach((v, k) => {

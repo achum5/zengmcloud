@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2071,
+		n: 2072,
 		date: "2026-12-23",
 		text: "College Daily Schedule: the games come first, with the standings under them. Your school's game can be watched or simmed until the day ends at midnight, even after the last NBA game of the night has tipped off. Every game to come has a headline.",
+	},
+	{
+		n: 2071,
+		date: "2026-12-23",
+		text: "Many more ways to make players look: 19 new haircuts (locs, box braids, twists, waves, a mullet, a man bun and more), 12 new beards and mustaches, and new sliders for the jaw, chin, hairline, hair volume, beard length, eyes, eyebrows, nose and lips, plus beard and eyebrow colors of their own. They're all in the face editor and all in 3D games. New players get them about as often as real players wear them; nobody already in your league changes.",
 	},
 	{
 		n: 2070,

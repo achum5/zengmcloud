@@ -52,6 +52,8 @@ export type HairCut = {
 	over?: number;
 	// Faded, from so much further down him than most fades (see SIDE).
 	low?: number;
+	// A strip down the middle (see SIDE), so much wider each side than most.
+	wide?: number;
 	// Its front edge where it is cut (a fringe), not where it grows: few
 	// hairs past it.
 	ends?: boolean;
@@ -286,6 +288,124 @@ export const CUTS: Record<string, HairCut> = {
 			}),
 		]),
 	),
+	waves: C("360 waves, faded sides", 5, { clump: 1.1 }),
+	lineup: C("short, lined up sharp", 6, { clump: 1.1 }),
+	receding: C("short, his hairline gone back", 6, { clump: 1.1 }),
+	"mini-afro": C("short afro, faded sides", 12, {
+		shape: "round",
+		fuzz: 4,
+		coil: 1,
+		clump: 2,
+		lie: 0.15,
+	}),
+	frohawk: C("frohawk, a burst fade round his ears", 14, {
+		wide: 38,
+		shape: "ridge",
+		fuzz: 5,
+		coil: 1,
+		clump: 2.2,
+		lie: 0.15,
+	}),
+	"twists-fade": C("twists on top, faded sides", 14, {
+		shape: "round",
+		coil: 1,
+		clump: 2.4,
+		lie: 0.15,
+	}),
+	"curly-fringe": C("curls down over his brow, faded sides", 14, {
+		ends: true,
+		shape: "round",
+		coil: 0.9,
+		clump: 2.4,
+		lie: 0.3,
+	}),
+	"slick-back": C("slicked straight back", 8, {
+		shape: "drawn",
+		whorl: SWEPT,
+		clump: 1.5,
+		lie: 1,
+	}),
+	quiff: C("quiff, faded sides", 12, {
+		shape: "drawn",
+		whorl: SWEPT,
+		clump: 1.6,
+	}),
+	"comb-over": C("comb over, a hard part, faded sides", 9, {
+		shape: "drawn",
+		whorl: PART,
+		clump: 1.5,
+		lie: 1,
+	}),
+	"man-bun": C("tied back in a bun on top", 7, {
+		shape: "drawn",
+		knot: true,
+		whorl: [0, -200, -40],
+		lie: 1,
+	}),
+	mullet: C("mullet: short in front, long behind", 10, {
+		ends: true,
+		whorl: CROWN,
+		clump: 2,
+		lie: 0.9,
+		fall: 0.6,
+		hang: { to: 250, round: 110 },
+	}),
+	"long-curls": C("long curls", 14, {
+		coil: 0.8,
+		whorl: MIDDLE,
+		clump: 2.4,
+		lie: 0.7,
+		fall: 0.6,
+		hang: { to: 245, round: 62 },
+	}),
+	"locs-short": C("locs down to his ears and his brow", 12, {
+		ends: true,
+		coil: 0.8,
+		clump: 2.6,
+		lie: 0.7,
+		over: 24,
+		hang: { to: 40, round: 64 },
+	}),
+	"locs-long": C("long locs, a middle part", 12, {
+		coil: 0.8,
+		whorl: MIDDLE,
+		clump: 2.6,
+		lie: 0.8,
+		fall: 0.7,
+		hang: { to: 260, round: 64 },
+	}),
+	"locs-fade": C("locs on top, faded sides", 12, {
+		ends: true,
+		coil: 0.8,
+		clump: 2.6,
+		lie: 0.7,
+	}),
+	"braids-long": C("box braids, long", 10, {
+		coil: 0.6,
+		whorl: MIDDLE,
+		clump: 2,
+		lie: 0.9,
+		fall: 0.7,
+		hang: { to: 290, round: 64 },
+	}),
+	"cornrows-back": C("cornrows straight back", 4, {
+		coil: 0.6,
+		lie: 1,
+		whorl: SWEPT,
+		rows: 23,
+	}),
+	"cornrows-hanging": C("cornrows, their ends hanging behind him", 4, {
+		coil: 0.6,
+		lie: 1,
+		whorl: SWEPT,
+		rows: 23,
+	}),
+	"cornrows-curved": C("cornrows in curves", 4, {
+		coil: 0.6,
+		lie: 1,
+		whorl: SWEPT,
+		rows: 23,
+	}),
 	female8: C("pulled up in a bun", 7, {
 		shape: "drawn",
 		knot: true,
@@ -298,6 +418,18 @@ export const fuzzOf = (cut: HairCut) =>
 	cut.fuzz ?? Math.min(6, Math.max(2, cut.len * 0.45));
 export const cutOf = (id: string | undefined) =>
 	id && id !== "bald" && id !== "none" ? CUTS[id] : undefined;
+// (A cut of short hair with what is drawn hanging behind his head: by that,
+// and by his hair, the cut that is both.)
+const BEHIND: Record<string, Record<string, string>> = {
+	"cornrow-braids": {
+		cornrows: "cornrows-hanging",
+		"cornrows-back": "cornrows-hanging",
+	},
+};
+export const cutBehind = (
+	hair: string | undefined,
+	behind: string | undefined,
+) => (hair && behind && BEHIND[behind]?.[hair]) || hair;
 
 // HIS HAIR AS GROWN, on his head as made (see headGeo.ts HeadDeep
 // `grown`): which cut, its color (0 - 255), coiled or not; and how it is
@@ -310,6 +442,7 @@ export type HeadGrown = {
 	fade: boolean;
 	// (So much further down than most: see HairCut `low`.)
 	low?: number;
+	wide?: number;
 	crown: boolean;
 	strip: boolean;
 	long: boolean;
@@ -370,7 +503,10 @@ export const grownSide = (
 	x: number,
 	y: number,
 	z: number,
-	g: Pick<HeadGrown, "fade" | "low" | "crown" | "strip" | "long" | "tied">,
+	g: Pick<
+		HeadGrown,
+		"fade" | "low" | "wide" | "crown" | "strip" | "long" | "tied"
+	>,
 	ear: GrownEar,
 ) => {
 	const top = ear.top - SIDE.overEar + ear.over;
@@ -427,7 +563,12 @@ export const grownSide = (
 		d *= mixN(
 			SIDE.strip.least,
 			1,
-			1 - sm(SIDE.strip.half, SIDE.strip.half + SIDE.strip.soft, Math.abs(x)),
+			1 -
+				sm(
+					SIDE.strip.half,
+					SIDE.strip.half + SIDE.strip.soft,
+					Math.abs(x) - (g.wide ?? 0),
+				),
 		);
 	}
 	return d;
@@ -544,6 +685,7 @@ export const grownOf = (
 		coil: cut.coil ?? (dark && !cut.hang && cut.len <= COILS_UNDER ? 1 : 0),
 		fade: !!style.fade,
 		...(style.fade && cut.low && { low: cut.low }),
+		...(style.strip && cut.wide && { wide: cut.wide }),
 		crown: !!style.crown,
 		strip: !!style.strip,
 		long: !!style.long,

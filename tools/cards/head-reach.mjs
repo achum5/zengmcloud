@@ -17,7 +17,7 @@ const root = path.resolve(import.meta.dirname, "../..");
 const require = createRequire(path.join(root, "package.json"));
 const { chromium } = require("playwright");
 const { generate, faceToSvgString, svgsIndex } = await import(
-	path.join(root, "node_modules/facesjs/build/index.js")
+	path.join(root, "facesjs/src/index.ts")
 );
 
 const ROWS = 40;
