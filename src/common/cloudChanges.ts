@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2070,
+		n: 2071,
 		date: "2026-12-23",
 		text: "College Daily Schedule: the games come first, with the standings under them. Your school's game can be watched or simmed until the day ends at midnight, even after the last NBA game of the night has tipped off. Every game to come has a headline.",
+	},
+	{
+		n: 2070,
+		date: "2026-12-23",
+		text: "3D players' shoulders sit lower. With their arms down, their traps used to ride up toward their ears and hide their necks. Now they come out about where real NBA players' do, and still rise when a player raises his arms. Jerseys were refitted to match.",
 	},
 	{
 		n: 2069,
