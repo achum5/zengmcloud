@@ -38,9 +38,9 @@
 #       skirt: another's, four bowed screens, a strip of them under it, more
 #       inside, one over each end - see build_skirt;
 #       bow: another's, two long ones bent in at the middle, two more bent out over
-#       them - see build_bow; wedge: another's, two long ones between
-#       two end slabs, a band round the top - see build_wedge; loop: another's, four screens round a drum between
-#       two rings - see build_loop; or clocks:
+#       them - see build_bow; loop: another's, four screens round a drum between
+#       two rings - see build_loop; wedge: another's, two long ones between two
+#       end slabs, a band round the top - see build_wedge; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
