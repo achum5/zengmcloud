@@ -94,6 +94,8 @@ export const passRoll = (u: number, skill: number | undefined): number =>
 // other's (ft; our men, 3 to 5 ft less; NBA ones, longer in the arm, 3 to 6).
 const REACH = 4.7;
 const REACH_SHARE = 0.4;
+export const passReach = (apart: number): number =>
+	Math.min(REACH, apart * REACH_SHARE);
 // No pass is in the air less than this (ms).
 export const PASS_AIR_LEAST = 200;
 // How long it is in the air (ms).
@@ -105,7 +107,5 @@ export const passAirMs = (
 ): number =>
 	Math.max(
 		PASS_AIR_LEAST,
-		((apart - Math.min(REACH, apart * REACH_SHARE)) /
-			passSpeed(how, apart, u, near)) *
-			1000,
+		((apart - passReach(apart)) / passSpeed(how, apart, u, near)) * 1000,
 	);

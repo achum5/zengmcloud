@@ -318,6 +318,7 @@ export const KEPT = new Set([
 	"gameSecs",
 	"clockSeen",
 	"stint",
+	"rested",
 	"overtime",
 	"introKind",
 	"stakes",
@@ -998,6 +999,11 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 		...(a.passEyes || b.passEyes
 			? { passEyes: new Map([...(b.passEyes ?? []), ...(a.passEyes ?? [])]) }
 			: {}),
+		...(a.tires || b.tires
+			? { tires: new Map([...(b.tires ?? []), ...(a.tires ?? [])]) }
+			: {}),
+		// (The later part's own is the whole game's so far.)
+		...(b.rested ? { rested: b.rested } : {}),
 		...(a.gaits || b.gaits
 			? { gaits: new Map([...(b.gaits ?? []), ...(a.gaits ?? [])]) }
 			: {}),

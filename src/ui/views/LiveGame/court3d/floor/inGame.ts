@@ -222,6 +222,9 @@ export type ShotWindow = {
 		// pass he jumps.)
 		on?: { pid: number; at: Pt; to?: number; spot?: true };
 	};
+	// The man the floor has on a run out at the shooter as it goes up, and
+	// which (see learned/closeRuns.ts).
+	out?: { pid: number; run: number };
 };
 
 const lastT0 = (list: readonly { t0: number }[], t: number): number => {
@@ -1431,6 +1434,10 @@ const REACH_AFTER = 260;
 // unless the director has the two nearer still then (a box-out, say). The
 // shooter, up in his shot, holds his ground this long (ms).)
 const CHASE_APART = 1.45;
+// (Moved aside no faster than this for it (ft/s), the rest the next step: one
+// whose time after his own was up, seen where the director has him from then
+// on, had a man running past moved 1.3 ft in a twentieth of a second.)
+const CHASE_ASIDE = 8;
 const CHASE_UP = 700;
 // (The shooter moved off his own way after it: this much of that made up a
 // second.)
@@ -3886,25 +3893,29 @@ export const spliceFloor = (
 		hash01(pid * 59 + 31, Math.round(R)),
 	];
 	// THE MAN ON THE SHOOTER, on the way he was coming and on past him: see
-	// flyBy.ts. (Who, the nearest of theirs to where it went up; and his way,
-	// once he has one.)
-	const flyer = (() => {
+	// flyBy.ts. (Who: the one on a run out at him already, and the nearest of
+	// theirs to where it went up; and the way of each, once he has one.)
+	const flyers = (() => {
 		let who: number | undefined;
 		let least = FLY_BY_FROM;
+		const out = new Set<number>();
 		for (const [k, pid] of far ? pids.entries() : []) {
 			const tr = tl.tracks.get(pid);
 			if (tr && tr.team !== win.team) {
 				const { p } = startOf(k, tr);
 				const d = Math.hypot(p.x - win.at.x, p.y - win.at.y);
+				if (d < FLY_BY_FROM && pid === win.out?.pid) {
+					out.add(pid);
+				}
 				if (d < least) {
 					least = d;
 					who = pid;
 				}
 			}
 		}
-		return who;
+		return who === undefined ? out : out.add(who);
 	})();
-	let flyWay: ((t: number) => Pt) | undefined;
+	const flyWays = new Map<number, (t: number) => Pt>();
 	// (A man of theirs off the shooter on his own man, where he has him going
 	// - `man`: see glassPair.ts.)
 	const glassOf = (
@@ -3916,19 +3927,23 @@ export const spliceFloor = (
 		[u, w] = drawsOf(pid),
 	): ((t: number) => Pt) => {
 		const { p, v } = startOf(k, tr);
-		if (pid === flyer) {
+		if (flyers.has(pid)) {
 			const shooter = tl.tracks.get(win.shooter);
-			flyWay ??= flyBy(
-				win.at,
-				rim,
-				win.made,
-				R,
-				p,
-				v,
-				afterIt?.at ?? ((t) => (shooter ? runSpotOf(shooter, t) : win.at)),
-				u,
-			);
+			const flyWay =
+				flyWays.get(pid) ??
+				flyBy(
+					win.at,
+					rim,
+					win.made,
+					R,
+					p,
+					v,
+					afterIt?.at ?? ((t) => (shooter ? runSpotOf(shooter, t) : win.at)),
+					u,
+					pid === win.out?.pid ? win.out.run : undefined,
+				);
 			if (flyWay) {
+				flyWays.set(pid, flyWay);
 				return flyWay;
 			}
 		}
@@ -4463,7 +4478,7 @@ export const spliceFloor = (
 				// after that to where he is to have got to.)
 				// (The shooter: his own way for as long as it goes on. So the man
 				// who went out at him, till he has turned round.)
-				const flying = pid === flyer && glassWayOf === flyWay;
+				const flying = glassWayOf === flyWays.get(pid);
 				const last =
 					pid === win.shooter && afterIt
 						? Math.max(glassTill, afterIt.down + AFTER_SHOT_TILL)
@@ -5190,10 +5205,8 @@ export const spliceFloor = (
 							? undefined
 							: c.tr.pid === win.shooter && t > c.air
 								? afterIt?.at
-								: c.tr.pid === flyer &&
-									  c.tr.pid !== board?.r &&
-									  t <= R + FLY_BY_TILL
-									? flyWay
+								: c.tr.pid !== board?.r && t <= R + FLY_BY_TILL
+									? flyWays.get(c.tr.pid)
 									: undefined;
 					if (own) {
 						const q = own(t - STEP);
@@ -5203,7 +5216,7 @@ export const spliceFloor = (
 							y: ((q1.y - q.y) / dt + (q.y - c.p.y) * OWN_BACK - c.v.y) / dt,
 						};
 						const al = Math.hypot(a.x, a.y);
-						const top = own === flyWay ? FLY_ACC : CHASE_ACC;
+						const top = own === flyWays.get(c.tr.pid) ? FLY_ACC : CHASE_ACC;
 						if (al > top) {
 							a = { x: (a.x * top) / al, y: (a.y * top) / al };
 						}
@@ -5319,7 +5332,7 @@ export const spliceFloor = (
 							d = 0;
 						}
 						const n = Math.hypot(ux, uy);
-						const push = (most - d) / (P.w + Q.w);
+						const push = Math.min(CHASE_ASIDE * dt, (most - d) / (P.w + Q.w));
 						for (const [M, sg] of [
 							[P, 1],
 							[Q, -1],
@@ -6241,6 +6254,7 @@ export const spliceFloor = (
 					s.t0 < (pick?.t0 ?? R + 51) &&
 					(toOn || s.t0 <= R + 50);
 				let first = true;
+				let moved = false;
 				tl.ball = tl.ball.map((s, i) => {
 					// (Knocked down out of his hands, it comes down where it
 					// first bounces from.)
@@ -6254,10 +6268,14 @@ export const spliceFloor = (
 					) {
 						return { ...s, to: { ...s.to, x: s.to.x + dx, y: s.to.y + dy } };
 					}
-					if (!goesToo(s)) {
+					// (And lies where that bounce took it.)
+					const lies = moved && s.kind === "rest";
+					moved = false;
+					if (!lies && !goesToo(s)) {
 						return s;
 					}
 					if (s.kind === "bounce") {
+						moved = true;
 						const fx = first ? dx : ex;
 						const fy = first ? dy : ey;
 						first = false;
@@ -6362,7 +6380,7 @@ export const withFloor = (
 				ten = tenAt(tl, ta);
 				h = holderAt(tl, ta);
 			}
-			const frames =
+			const got =
 				ten && h !== undefined
 					? learnedFrames(
 							nets,
@@ -6377,11 +6395,11 @@ export const withFloor = (
 							turns.findLast((x) => x.t <= ta && x.def !== first.team)?.men,
 						)
 					: undefined;
-			if (frames) {
+			if (got) {
 				spliceFloor(
 					tl,
-					{ ...first, ta },
-					frames,
+					{ ...first, ta, ...(got.out ? { out: got.out } : {}) },
+					got.frames,
 					(pid, key) => levelOf(rated.get(pid), [key]),
 					first.cut ? undefined : finishAt(first),
 					legsWith(ten!),

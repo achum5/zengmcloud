@@ -16,9 +16,29 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1977,
+		n: 1981,
 		date: "2026-12-23",
 		text: "3D games: you can hear the new moments now, not just see them. Teammates slap hands at the free throw line and along the bench, chairs clack as they are carried out for a timeout and back, the team shouts as the huddle breaks, and a man hitting the floor or landing in the front row gets a gasp and brings his bench up. A player letting out a yell or arguing with a referee has a voice. When the home team wins it all, the crowd stays up through the trophy; when the visitors do, the arena goes quiet but for them and their fans, instead of chanting for defense.",
+	},
+	{
+		n: 1980,
+		date: "2026-12-23",
+		text: "3D games: the ball never hangs in the air between plays any more. At free throws, whistles, throw-ins, breaks, the opening tip and the final buzzer the ball is in somebody's hands, bouncing or rolling, and the referee turns to whoever is throwing it to him and catches it.",
+	},
+	{
+		n: 1979,
+		date: "2026-12-23",
+		text: "3D games: when play stops, a clip or a game you join late now shows every player doing exactly what everyone else saw him do. Players with low endurance are bent over their knees catching their breath sooner again.",
+	},
+	{
+		n: 1978,
+		date: "2026-12-23",
+		text: "3D games: defenders who start close to a jump shooter come out at him like NBA defenders too. They keep their speed all the way to the shot and run on past him more often, instead of pulling up in front of him. And while the pass is still on its way to an open shooter, the man guarding him no longer heads back early.",
+	},
+	{
+		n: 1977,
+		date: "2026-12-23",
+		text: "3D games: Utah plays in its own arena now, the real building the way it looks this season: steep black stands right down to the floor on all four sides, four terraces with glowing edges stacked over one end, lounges hung high over both sides, warm suites between two ribbon boards, and the new eight-sided scoreboard with the arena's name under it and a long screen over each corner of the stands. With the real Team Info file the building has its real name and sign.",
 	},
 	{
 		n: 1976,

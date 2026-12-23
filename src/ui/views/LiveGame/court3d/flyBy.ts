@@ -51,6 +51,8 @@ export const flyBy = (
 	V: Pt,
 	his: (t: number) => Pt,
 	u: number,
+	// (The run he was on already, out at him: that one, if it is clear.)
+	was?: number,
 ): ((t: number) => Pt) | undefined => {
 	const F = shotFrame(S, rim, { x: COURT_W / 2, y: COURT_H / 2 });
 	const q = { x: 0, y: 0 };
@@ -133,6 +135,9 @@ export const flyBy = (
 		}
 		return false;
 	};
+	if (was !== undefined && clear(was)) {
+		return ways.get(was);
+	}
 	const i = pickRun(F, P, V, 0, { made }, u, clear);
 	// (None of them clear of him: as the rest go, after the board.)
 	return ways.get(i);

@@ -32,6 +32,8 @@ export const onBallClass = (r: number): number =>
 // from the rest of the floor that far out: by onBallClass, or 4 - the
 // corner, as ownTouch.ts cornerThree has it.)
 export const ON_BALL_CORNER = 4;
+// (In the air to a man who shoots a three off it: ON_BALL_AIR only.)
+export const ON_BALL_SHOT = 5;
 export const onBallSpot = (r: number, corner: boolean): number =>
 	corner ? ON_BALL_CORNER : onBallClass(r);
 
@@ -223,7 +225,11 @@ export const ON_BALL_AIR_SOON = 3;
 // ON_BALL_AIR[r][k][g][q]: spot r (onBallSpot), k 0 landing within
 // ON_BALL_AIR_SOON tenths and 1 later, the man 2g ft from him (g 0..11):
 // how much farther from him he is 0.4 s later, tenths of a foot - the
-// 10th, 30th, 50th, 70th, 90th percentiles. Gaussian kernels of 1 ft.
+// 10th, 30th, 50th, 70th, 90th percentiles. Gaussian kernels of 1 ft. The last
+// row the man on one who shoots a three off it (ON_BALL_SHOT; 1,562 tenths of
+// 81 SportVU games, kernels of 2 ft and more): caught helping, he was still
+// going away from him as it was thrown, where one off a man who only caught it
+// had started back - so 14-20 ft off he came 0-1 ft nearer in 0.4 s, not 2-3.
 // prettier-ignore
 export const ON_BALL_AIR: number[][][][] = [
 	[
@@ -246,10 +252,14 @@ export const ON_BALL_AIR: number[][][][] = [
 		[[-7,-1,3,7,14], [-12,-4,0,5,10], [-23,-13,-7,-1,6], [-30,-20,-14,-8,1], [-38,-29,-22,-14,-4], [-46,-36,-29,-22,-9], [-51,-42,-35,-28,-12], [-53,-45,-38,-30,-12], [-53,-45,-38,-28,-11], [-50,-42,-33,-21,-6], [-48,-39,-29,-18,-4], [-45,-28,-21,-13,14]],
 		[[-10,-2,1,5,10], [-13,-4,0,4,13], [-19,-10,-4,2,10], [-25,-14,-8,-2,7], [-30,-20,-14,-8,2], [-37,-28,-21,-13,-1], [-42,-32,-25,-16,4], [-45,-35,-26,-16,4], [-47,-36,-27,-16,5], [-46,-35,-25,-15,3], [-45,-31,-20,-11,8], [-41,-25,-12,-5,13]],
 	],
+	[
+		[[-15,-1,11,29,47], [-13,-1,11,31,47], [-12,-1,11,31,47], [-13,-1,11,29,45], [-13,-1,11,27,44], [-19,-4,6,21,38], [-24,-11,0,16,32], [-27,-13,-2,13,30], [-27,-13,-2,10,26], [-28,-13,-2,7,23], [-28,-13,-3,6,20], [-28,-13,-4,3,16]],
+		[[-24,-4,9,20,39], [-25,-5,9,19,38], [-25,-3,10,20,39], [-25,-2,11,20,39], [-28,0,14,22,39], [-30,0,14,20,38], [-27,-5,11,20,35], [-22,-9,4,18,29], [-25,-10,1,12,26], [-29,-14,-3,7,22], [-32,-17,-6,4,16], [-32,-19,-8,0,14]],
+	],
 ];
 
 // How much farther from the man it is flying to the man on him is 0.4 s
-// on, at draw u (0..1) among NBA men: spot r (onBallSpot), it lands `soon`
+// on, at draw u (0..1) among NBA men: spot r (onBallSpot, ON_BALL_SHOT), it lands `soon`
 // tenths from now, he is d ft from him.
 export const onBallAir = (
 	r: number,
