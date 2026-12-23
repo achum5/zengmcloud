@@ -59,9 +59,9 @@ describe("3D: step of detail", () => {
 		assert.strictEqual(detailAt().at, 0);
 		assert.isTrue(detailNow().lean);
 		workerDown(builder);
-		assert.isFalse(detailFrame(t0 + 2 * CALM_MS + 2000, true));
 		// (Whatever another test's staging left waiting meanwhile, not this.)
 		buildsWaitingClear();
+		assert.isFalse(detailFrame(t0 + 2 * CALM_MS + 2000, true));
 		// Quiet, calm, nothing built a while: out of the lean step.
 		assert.isTrue(detailFrame(t0 + 3 * CALM_MS + 1000, true));
 		assert.strictEqual(detailAt().at, 1);
