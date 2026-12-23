@@ -704,7 +704,10 @@ export const paintScoreBar = (
 
 // The middle, the scores, and each side's name: shares of the width.
 const scoreBarParts = (w: number, h: number) => {
-	const mid = Math.min(w * 0.22, h * 2.6);
+	// (A tall one - an end's, deeper than the band beside it: more of its
+	// width to the clock.)
+	const tall = Math.min(1, Math.max(0, 3 - w / h));
+	const mid = Math.min(w * (0.22 + 0.12 * tall), h * 2.6);
 	const score = Math.min(w * 0.13, h * 1.55);
 	const side = (w - mid - 2 * score) / 2;
 	const pad = Math.max(1, Math.round(h * 0.07));
@@ -756,7 +759,7 @@ export const paintScoreBarClock = (
 				mx + mid / 2,
 				pad + inner * 0.68,
 				inner * 0.62,
-				mid * 0.86,
+				Math.min(mid * 0.86, bw * 0.97),
 				"#ffffff",
 				{ face: digitsFace(face) },
 			);

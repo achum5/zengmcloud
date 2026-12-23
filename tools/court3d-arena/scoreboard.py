@@ -41,7 +41,8 @@
 #       over the ends - see build_quad;
 #       bow: another's, two long ones bent in at the middle, two more bent out over
 #       them - see build_bow; loop: another's, four screens round a drum between
-#       two rings - see build_loop; or clocks:
+#       two rings - see build_loop; wedge: another's, two long ones between two
+#       end slabs, a band round the top - see build_wedge; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -129,6 +130,9 @@ if STYLE == "bay":
 
 if STYLE == "bow":
     PX.update(main=14.4, name=13)
+
+if STYLE == "wedge":
+    PX.update(main=16, bar=18, name=18, belly=8)
 
 def hexrgb(h, a=1.0):
     h = h.lstrip("#")
@@ -1215,6 +1219,88 @@ def build_bow():
     return None, z0
 
 
+# Ball Arena's own (STYLE=wedge), of 2013: two screens along the court, 27 ft
+# high and nearly 48 wide, a little narrower at the foot; behind them at each
+# end a slab with a screen of its own, 21 x 25 ft, wider than the two are apart,
+# its dark back showing past them; a band of screen round the top, twice as
+# tall over the ends; two more underneath, a strip of lamps between; on top along
+# each side the building's name. And out over the stands' corners four boards, a
+# big screen between two narrow ones. The maker's figures; where each edge is,
+# off a photo from a game whose camera is solved from the court and the ribbon
+# boards, 2026-12-23.
+WEDGE = {
+    # Half its length at its foot and top, how far out, z.
+    "long": (22.3, 24.0, 8.9, (37.0, 63.3)),
+    "end": (11.4, 12.6, (25.3, 26.6), (36.5, 57.2)),
+    # The band: half its length, how far out at its foot and top, z; over an
+    # end from this z, so far out.
+    "band": (24.2, (9.2, 9.9), (63.7, 67.9)),
+    "bandEnd": (58.6, 24.4),
+    # The name: half its width, z.
+    "name": (17.6, (68.2, 72.0)),
+    # A corner's: where its middle is, half its width, the three's shares, z.
+    "corner": ((136.0, 112.0), 15.6, (0.25, 0.75), (86.6, 97.2)),
+}
+
+
+def build_wedge():
+    w0, w1, d, (z0, z1) = WEDGE["long"]
+    for oy in (1, -1):
+        L = lambda w, z: [(CX - oy * w, CY + oy * d, z), (CX + oy * w, CY + oy * d, z)]
+        panel(L(w0, z0), L(w1, z1), "mainLong", (0, oy), lip=0.3, thick=1.2)
+    e0, e1, (x0, x1), (ez0, ez1) = WEDGE["end"]
+    for ox in (1, -1):
+        L = lambda x, w, z: [(CX + ox * x, CY + ox * w, z), (CX + ox * x, CY - ox * w, z)]
+        panel(L(x0, e0, ez0), L(x1, e1, ez1), "mainEnd", (ox, 0), lip=0.35, thick=2.3)
+    # Between them: its floor, two screens and the lamps' strip.
+    a = d - 1.0
+    zf = z0 + 0.25
+    face([(CX - w0, CY - a, zf), (CX + w0, CY - a, zf), (CX + w0, CY + a, zf), (CX - w0, CY + a, zf)], "housing", (0, 0, -1))
+    region("belly", 17.0, 2 * a - 0.8, "belly")
+    for sx in (-1, 1):
+        q = [(CX + sx * (4.2 if u else 21.2), CY + v * (a - 0.4), zf - 0.12) for u, v in ((0, -1), (1, -1), (1, 1), (0, 1))]
+        SIDES.append((face(q, "screen", (0, 0, -1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "belly"))
+    for x in (-1.6, 1.6):
+        for y in (-5.0, -1.7, 1.7, 5.0):
+            box((CX + x - 0.5, CY + y - 0.5, zf - 0.5), (CX + x + 0.5, CY + y + 0.5, zf - 0.05), "cabinet")
+    # Its sides over the end screens' tops, dark, and the band round them.
+    bw, (b0, b1), (bz0, bz1) = WEDGE["band"]
+    for oy in (1, -1):
+        L = lambda o, z: [(CX - oy * bw, CY + oy * o, z), (CX + oy * bw, CY + oy * o, z)]
+        panel(L(b0, bz0), L(b1, bz1), "barLong", (0, oy), lip=0.12, thick=0.6)
+    tz, tx = WEDGE["bandEnd"]
+    for ox in (1, -1):
+        L = lambda z: [(CX + ox * tx, CY + ox * b0, z), (CX + ox * tx, CY - ox * b0, z)]
+        panel(L(tz), L(bz1), "barEnd", (ox, 0), lip=0.12, thick=0.6)
+    box((CX - bw + 0.3, CY - b0 + 0.6, bz1 - 1.2), (CX + bw - 0.3, CY + b0 - 0.6, bz1 - 0.6), "deck")
+    # The name, a sign to each side.
+    nw, (n0, n1) = WEDGE["name"]
+    for o in ((0, 1), (0, -1)):
+        name_sign(nw, n1 - n0, n0, b1 - 0.4, o, foot=bz1 - 0.6)
+    region("name", 2 * nw, n1 - n0, "name")
+    # What holds it, its speakers off its corners.
+    for x in (-20.0, -7.0, 7.0, 20.0):
+        for y in (-5.5, 5.5):
+            rod((CX + x, CY + y, bz1 - 0.6), (CX + x, CY + y, CZ + 14), 0.09, "cable", 4)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            speaker(CX + sx * 36.0, CY + sy * 27.0, 92.0, boxes=10, up=CZ + 12)
+    # The four over the stands' corners.
+    (mx, my), hw, (s0, s1), (cz0, cz1) = WEDGE["corner"]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            cx, cy = CX + sx * mx, CY + sy * my
+            nx, ny = -sx * math.sqrt(0.5), -sy * math.sqrt(0.5)
+            at = lambda t: (cx - ny * hw * (1 - 2 * t), cy + nx * hw * (1 - 2 * t))
+            for t0, t1, reg in ((0.0, s0 - 0.012, "sideWrap"), (s0 + 0.012, s1 - 0.012, "wrap"), (s1 + 0.012, 1.0, "sideWrap")):
+                p, q = at(t0), at(t1)
+                panel([(*p, cz0), (*q, cz0)], [(*p, cz1), (*q, cz1)], reg, (nx, ny), lip=0.12, thick=1.2)
+            for t in (0.1, 0.5, 0.9):
+                x, y = at(t)
+                rod((x - nx * 0.6, y - ny * 0.6, cz1), (x - nx * 0.6, y - ny * 0.6, CZ + 16), 0.1, "cable", 4)
+    return None, z0
+
+
 # The United Center's own (STYLE=loop), of 2019: a ring of screen right
 # round, wider along the court than across, a smaller one under it, open in its
 # middle with a screen round its inside; between them a drum of screen, and in
@@ -2159,7 +2245,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "clocks": build_clocks}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "clocks": build_clocks, "wedge": build_wedge}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -2323,6 +2409,9 @@ CAMS = {
     "bayLow": ((47, 60, 5), (47, 20, 48), 62),
     # The bow's: from a side seat, from under a corner of it.
     "bow": ((13.4, 148.3, 55.5), (47, 25, 61), 40),
+    # The wedge's: where the photo it was measured on was taken.
+    "wedge": ((-33.4, 163.5, 70.5), (47, 25, 56), 32),
+    "wedgeEnd": ((205.0, 40.0, 62.0), (47, 25, 58), 34),
     "bowLow": ((100, 62, 8), (47, 25, 62), 62),
     "leanLow": ((68, 60, 6), (47, 25, 60), 75),
     # The two rings': where three real photos of it were taken.

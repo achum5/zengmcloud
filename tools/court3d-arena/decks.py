@@ -20,6 +20,8 @@
 # where it says it is at the distance out it's asked for, and what runs back
 # from it - an aisle, a way in - runs square to its flat, not out along the
 # corner's fan. A third entry in a station, the D it was measured at.
+# A fourth, there: so many feet on from it toward the side, along the flat it
+# is on.
 #   Round an oval (bowl.py's OVAL), one more: ("A", 50), the way out from the
 # floor there, in degrees from the way a side's middle faces (0) to an end's
 # (90) - the same however far out it is. ("S" and "E" at the D of their third
@@ -58,7 +60,9 @@
 #     stand over the rows beside it, at its mouth and at its back; foot: its
 #     floor, where that is lower than the deck's first row; exit: False, no
 #     lit exit sign over it (its own board is there).
-#   pens: a row for wheelchairs between two ways: from, to (st), rows, wall.
+#   pens: a row for wheelchairs between two ways: from, to (st), rows, wall;
+#     z: up on a platform instead, its floor so high, its chairs along the
+#     rail at its front.
 #   strips: a section laid along a span: mat, pts [(D, z), ...]; period: a
 #     ribbon board.
 #   rooms: a run of open boxes: span, D (front, back), z (floor, ceiling),
@@ -156,6 +160,13 @@ def build(k, spec):
         return u + ((v - u + L / 2) % L - L / 2)
 
     def at(q, st, D=None):
+        if len(st) > 3:
+            # (So many feet on from it along its flat, toward the side.)
+            u = at(q, st[:3], st[2])
+            s = -1 if q in ("fr", "nl") else 1
+            i, t = lateral(u + 1e-3 * s * (1 if st[3] > 0 else -1), st[2])
+            u = along(i, t + s * st[3], st[2])
+            return u if D is None else sq(u, st[2], D)
         kind, v = st[0], float(st[1])
         left = q[1] == "l"
         far = q[0] == "f"
@@ -801,6 +812,19 @@ def build(k, spec):
         d0, d1 = d_(D[r0]), d_(D[r1])
         ztop = Z[r1] + p.get("lip", 2.6)
         us = us_of(u - hu, u + hu)
+        if "z" in p:
+            # (Up on a platform, z its floor: a low wall down its front to the
+            # row before it, a rail on it, its chairs along that; its ends.)
+            z, lip = p["z"], p.get("lip", 0.6)
+            band("tread", us, d0, z, d1, z)
+            band(mat, us, d0, zf, d0, z + lip)
+            band(mat, us, d0, z + lip, d0 + 0.5, z + lip)
+            band(mat, us, d0 + 0.5, z, d0 + 0.5, z + lip)
+            for e in (us[0], us[-1]):
+                side_poly(mat, e, [(d0, zf), (d1, zf), (d1, z), (d0, z + lip)])
+            k["pipe_rail"](us, d0 + 0.25, z + lip, h=2.6 - lip, post=7.0)
+            seat_run(u - hu * 0.9, u + hu * 0.9, d0 + 2.4, z, [], "dark", 2.6)
+            return
         band("tread", us, d0, zf, d1, zf)
         band(mat, us, d1, zf, d1, ztop)
         band(mat, us, d1, ztop, d1 + 0.6, ztop)

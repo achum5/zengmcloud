@@ -403,6 +403,8 @@ describe("the real buildings", () => {
 			["CHI", "Chicago", 1970, "chicago"],
 			["DAL", "Dallas", 2026, "dallas"],
 			["DAL", "Dallas", 1995, "dallas"],
+			["DEN", "Denver", 2026, "denver"],
+			["DNN", "Denver", 1976, "denver"],
 			["PHX", "Phoenix", 2026, "phoenix"],
 			["PHO", "Phoenix", 1980, "phoenix"],
 		] as const) {

@@ -189,6 +189,22 @@ describe("where the banners hang", () => {
 		}
 	});
 
+	test("round a curve, each facing its middle", () => {
+		const round = 100;
+		const hung = hangBanners(six(9), [{ ...end, length: 200, round }]);
+		// (The curve's middle: that far in front of the run's.)
+		const cx = end.x - Math.sin(end.yaw) * round;
+		const cy = end.y + Math.cos(end.yaw) * round;
+		for (const h of hung) {
+			const [x, y] = [cx - h.x, cy - h.y];
+			assert.approximately(Math.hypot(x, y), round, 1e-6);
+			assert.isAbove(
+				(-Math.sin(h.yaw) * x + Math.cos(h.yaw) * y) / round,
+				0.99,
+			);
+		}
+	});
+
 	test("as wide as each is", () => {
 		const hung = hangBanners(
 			[

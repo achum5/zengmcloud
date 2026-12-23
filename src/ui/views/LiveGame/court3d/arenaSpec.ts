@@ -160,6 +160,19 @@ const PHILADELPHIA: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	jumbotron: { style: "cube", board: "wide" },
 };
 
+// Denver's: black seats all through, floor chairs too (its board is the
+// building's own).
+const DENVER: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#1a1b1e",
+		seatDark: "#141518",
+		trim: "#1d3a6b",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "wide" },
+};
+
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there.
 const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
@@ -236,6 +249,8 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 		},
 		jumbotron: { style: "halo", board: "ring" },
 	},
+	"DEN|Denver": DENVER,
+	"DNN|Denver": DENVER,
 };
 
 // A school in a college building's neutral copy (see bowlData.ts
