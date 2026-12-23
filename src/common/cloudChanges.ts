@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2067,
+		date: "2026-12-23",
+		text: "3D games: when players on the bench stand up, at the end of a game or any other time, they stand in front of their chairs, not inside them. A man coming off the floor turns around and backs up to his chair before he sits.",
+	},
+	{
 		n: 2066,
 		date: "2026-12-23",
 		text: "Fixes from the original BBGM: PER and BPM come out right when players change teams during the season. A player finishing his rookie deal now asks your team for more if he's unhappy, as everybody else does. Saved leagues on iPhones ask Safari not to clear them when a new season starts. Late putback tries show up in the play-by-play, salaries line up in their columns, and Ctrl+K or Cmd+K works while you're typing.",
