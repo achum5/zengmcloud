@@ -798,12 +798,13 @@ const STYLES: [RegExp, HairStyle][] = [
 	[/^afro$/, { height: 0.42, top: "curly" }],
 	[/^afro2$/, { height: 0.3, top: "spiky" }],
 	[/^blowoutFade$/, { height: 0.28, top: "spiky", fade: true }],
-	[/^cornrows$/, { height: 0.04, top: "smooth", rows: true }],
+	[/^cornrows$/, { height: 0.04, top: "smooth", rows: true, fade: true }],
 	[/^crop-fade/, { height: 0.08, top: "smooth", fade: true }],
 	[/^curlyFade/, { height: 0.2, top: "curly", fade: true }],
 	[/^curly/, { height: 0.26, top: "curly" }],
-	[/^dreads$/, { height: 0.12, top: "curly", bun: true }],
-	[/^faux-?hawk/, { height: 0.34, top: "spiky", strip: true, fade: true }],
+	[/^dreads$/, { height: 0.12, top: "curly", bun: true, fade: true }],
+	[/^faux-hawk$/, { height: 0.34, top: "spiky", strip: true }],
+	[/^fauxhawk-fade$/, { height: 0.34, top: "spiky", strip: true, fade: true }],
 	[/^female8$/, { height: 0.1, top: "smooth", bun: true }],
 	[/^(high|juice)$/, { height: 0.58, top: "flat" }],
 	[/^tall-fade$/, { height: 0.46, top: "flat", fade: true }],
@@ -929,16 +930,25 @@ export const headPlan = async ({
 	small,
 }: HeadAsk): Promise<HeadPlan> => {
 	// (Nor his headband: drawn with his hair, round it.)
-	const drawn: FaceConfig = bare
+	// (Nor hair cut to a shade: faces.js draws no hair of it, a shadow on his
+	// scalp - see stubble.ts.)
+	const shade = drawnHead && grow && !bare && !!hairStyle(face.hair?.id).thin;
+	const drawn: FaceConfig = shade
 		? {
 				...face,
 				hair: { ...face.hair, id: "bald" },
 				hairBg: { ...face.hairBg, id: "none" },
-				...(BANDS.has(face.accessories?.id)
-					? { accessories: { ...face.accessories, id: "none" } }
-					: {}),
 			}
-		: face;
+		: bare
+			? {
+					...face,
+					hair: { ...face.hair, id: "bald" },
+					hairBg: { ...face.hairBg, id: "none" },
+					...(BANDS.has(face.accessories?.id)
+						? { accessories: { ...face.accessories, id: "none" } }
+						: {}),
+				}
+			: face;
 	// (No cap off the court: as drawn - see overridesOf.)
 	const parts = drawnHead
 		? facePartsOf(
@@ -1045,6 +1055,9 @@ export const headPlan = async ({
 				stubble: stubbleDark(face),
 				stubbleHair: bytes(face.hair?.color, DEFAULT_HAIR),
 				shaved: hairCut(face.hair?.id) === "bald",
+				...((shade || (growing && tone.style.fade)) && {
+					faded: shade ? ("all" as const) : ("fade" as const),
+				}),
 			}),
 			...(grown && { grow: grown }),
 		},

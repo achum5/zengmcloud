@@ -18,7 +18,7 @@ import {
 	PIC_SKIN,
 	type HeadDeep,
 } from "./headGeo.ts";
-import { stubbleAt } from "./stubble.ts";
+import { scalpShadeAt, stubbleAt } from "./stubble.ts";
 
 // HIS HEAD SEEN SMALL, CAST FROM HIS OWN: what is seen of it from every way
 // round - his face, his ears, his hair, his beard - as one skin with one
@@ -428,6 +428,7 @@ const headPaint = (deep: HeadDeep, P: Float32Array): Paint => {
 			}
 		}
 		let isSkin = 0;
+		const onHead = t[3]! > MAT_HAIR ? 1 : 0;
 		if (t[3]! > MAT_SKIN) {
 			const r = t[0]! / Math.max(skin[0], 5);
 			const g = t[1]! / Math.max(skin[1], 5);
@@ -463,6 +464,16 @@ const headPaint = (deep: HeadDeep, P: Float32Array): Paint => {
 			isSkin = grows * (1 - bare) > 0.5 ? 0 : isSkin;
 		}
 		// (His stubble: see stubble.ts.)
+		if (deep.stubble?.scalp && onHead) {
+			const shade =
+				1 -
+				scalpShadeAt(deep.stubble, at(0), at(1), at(2)) *
+					(1 - grows) *
+					(1 - deep.stubble.scalp.left);
+			for (let k = 0; k < 3; k++) {
+				t[k] = t[k]! * shade;
+			}
+		}
 		if (deep.stubble && bearded > 0) {
 			const covered =
 				bearded *

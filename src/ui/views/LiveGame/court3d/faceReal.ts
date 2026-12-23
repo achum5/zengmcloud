@@ -210,9 +210,9 @@ export const drawnEyesOf = (m: FaceMask, pupils?: Uint8Array): DrawnEye[] => {
 // upper lid (1.5 mm), a little in toward his nose; his eyeball so big
 // round (12 mm).
 const EYE_MAN = {
-	open: { least: 0.23, most: 0.35, at: 0.16, per: 0.28 },
-	upShare: { man: 0.66, drawn: 0.5, least: 0.52, most: 0.82 },
-	drawn: 0.55,
+	open: { least: 0.19, most: 0.43, at: -0.02, per: 0.74 },
+	upShare: { man: 0.66, drawn: 0.7, least: 0.5, most: 0.84 },
+	drawn: 0.8,
 	upPeak: { at: 0.42, full: 0.8 },
 	lowPeak: { at: 0.6, full: 1.05 },
 	iris: 0.195,
@@ -991,10 +991,19 @@ export const irisOf = (
 // much, so much of it.
 export const MOUTH_REST = {
 	shut: 0.25,
-	curve: 0.5,
+	// (Shut, a smile still a smile: the line between his lips curved as the
+	// middle of his mouth is, open, this far down it; so much of that curve
+	// kept, no more than so much of his mouth's width.)
+	smile: 0.55,
+	curve: 1,
+	most: 0.17,
 	line: 2,
 	man: 0.79,
-	toMan: 0.6,
+	// (Smiling, further: a smile, shut, pulls his mouth wide and his lips
+	// thinner: all of that where it curves so much of its width, `wide`.)
+	toMan: [0.5, 0.8] as const,
+	wide: 0.16,
+	thin: 0.15,
 	upper: 0.13,
 	lower: 0.16,
 	lip: [0.86, 0.6, 0.6] as const,
@@ -1050,6 +1059,8 @@ export const closedMouthOf = (
 		}
 	}
 	const at = new Float32Array(w).fill(Number.NaN);
+	// (How much further down the line his mouth's own curve is there.)
+	const under = new Float32Array(w);
 	for (let x = 0; x < w; x++) {
 		let top = -1;
 		let bot = -1;
@@ -1074,6 +1085,7 @@ export const closedMouthOf = (
 		}
 		if (open && top >= 0) {
 			at[x] = top + MOUTH_REST.shut * (bot - top);
+			under[x] = (MOUTH_REST.smile - MOUTH_REST.shut) * (bot - top);
 		} else if (runs.length > 0) {
 			// (Lines drawn round a shut mouth's lips: the middle one.)
 			at[x] = runs[Math.floor(runs.length / 2)]!;
@@ -1106,21 +1118,31 @@ export const closedMouthOf = (
 	const ya = at[xa]!;
 	const yb = at[xb]!;
 	const drawnHalf = (xb - xa + 1) / 2;
-	const half = pupils
-		? mix(drawnHalf, (MOUTH_REST.man * pupils * m.scale) / 2, MOUTH_REST.toMan)
-		: drawnHalf;
 	const mid = (xa + xb + 1) / 2;
+	const chordAt = (u: number) => ya + ((yb - ya) * (u - xa)) / (xb - xa);
+	const xm = Math.max(xa, Math.min(xb, Math.round(mid - 0.5)));
+	const sag = at[xm]! - chordAt(xm);
+	const curve = sag + (under[xm] ?? 0);
+	const smiling = clamp01(curve / (MOUTH_REST.wide * 2 * drawnHalf));
+	const half = pupils
+		? mix(
+				drawnHalf,
+				(MOUTH_REST.man * pupils * m.scale) / 2,
+				mix(MOUTH_REST.toMan[0], MOUTH_REST.toMan[1], smiling),
+			)
+		: drawnHalf;
 	const thick = Math.max(1, MOUTH_REST.line * m.scale);
 	const x0 = Math.max(0, Math.floor(mid - half));
 	const x1 = Math.min(w - 1, Math.ceil(mid + half) - 1);
+	// (Its middle as laid: the drawn one's sag kept so much - see `curve`.)
+	const most = MOUTH_REST.most * 2 * half;
+	const bow = most * Math.tanh((MOUTH_REST.curve * curve) / most);
+	const own = Math.abs(curve) > 0.5 ? bow / curve : 0;
 	for (let x = x0; x <= x1; x++) {
 		// (Where drawn, as drawn; past its corners, on the way it goes.)
 		const u = mid + ((x + 0.5 - mid) * drawnHalf) / half - 0.5;
 		const xi = Math.max(xa, Math.min(xb, Math.round(u)));
-		const chord = ya + ((yb - ya) * (u - xa)) / (xb - xa);
-		const y =
-			chord +
-			(at[xi]! - (ya + ((yb - ya) * (xi - xa)) / (xb - xa))) * MOUTH_REST.curve;
+		const y = chordAt(u) + (at[xi]! + under[xi]! - chordAt(xi)) * own;
 		const y0 = Math.max(0, Math.floor(y - thick / 2));
 		const y1 = Math.min(h - 1, Math.ceil(y + thick / 2) - 1);
 		for (let yy = y0; yy <= y1; yy++) {
@@ -1128,22 +1150,18 @@ export const closedMouthOf = (
 		}
 	}
 	const H = half / m.scale;
-	// (Its middle as laid: the drawn one's sag kept so much - see `curve`.)
-	const xm = Math.max(xa, Math.min(xb, Math.round(mid - 0.5)));
-	const chordM = ya + ((yb - ya) * (mid - 0.5 - xa)) / (xb - xa);
-	const sag = at[xm]! - (ya + ((yb - ya) * (xm - xa)) / (xb - xa));
 	return {
 		parts,
 		half: H,
-		upper: MOUTH_REST.upper * 2 * H,
-		lower: MOUTH_REST.lower * 2 * H,
+		upper: MOUTH_REST.upper * 2 * H * (1 - MOUTH_REST.thin * smiling),
+		lower: MOUTH_REST.lower * 2 * H * (1 - MOUTH_REST.thin * smiling),
 		lip: MOUTH_REST.lip,
 		tint: MOUTH_REST.tint,
 		at: {
 			x: (m.x0 ?? 0) + mid / m.scale,
-			y: (m.y0 ?? 0) + (chordM + sag * MOUTH_REST.curve) / m.scale,
+			y: (m.y0 ?? 0) + (chordAt(mid - 0.5) + bow) / m.scale,
 			tilt: (yb - ya) / (xb - xa),
-			bow: (sag * MOUTH_REST.curve) / m.scale,
+			bow: bow / m.scale,
 			grin: Math.max(0, Math.min(1, sag / (MOUTH_REST.grin * 2 * drawnHalf))),
 			teeth: open,
 		},

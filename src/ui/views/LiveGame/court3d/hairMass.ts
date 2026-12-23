@@ -7,6 +7,7 @@ import {
 	grownSide,
 	type HairCut,
 	type HeadGrown,
+	PIC_GROWN,
 	picGrown,
 } from "./hairGrown.ts";
 
@@ -606,6 +607,7 @@ export const scalpOf = (
 		return z <= bil(F.zf, X, Y, 0) && z >= bil(F.zb, X, Y, 0);
 	};
 	const silAt = (x: number, y: number) => bil(F.sil, x + MID.x, y + MID.y, -50);
+	const headAt = (x: number, y: number) => bil(F.sdf, x + MID.x, y + MID.y, -1);
 
 	// HIS SKULL ROW BY ROW (every unit down): how far forward and back, the
 	// middle of it; and how much wider than deep it is where widest.
@@ -778,7 +780,12 @@ export const scalpOf = (
 		uv[p * 4 + 3] = ((Y - F.y0) * scale) / ph;
 		back[p] = z < bil(F.zm, X, Y, 0) ? 1 : 0;
 		const face = rootN[p * 3 + 2]!;
-		const side = grownSide(x, y, z, g, ear);
+		// (None through a band round his head: under it, on round the sides and
+		// the back of him as in front.)
+		const cloth =
+			picAt(uv[p * 4 + 2]!, uv[p * 4 + 3]! + (back[p] ? 0 : 0.5), 3) <
+			PIC_GROWN.cloth;
+		const side = cloth ? 0 : grownSide(x, y, z, g, ear);
 		dens[p] =
 			!back[p] && !g.thin && face > FACE_FRONT[0]
 				? grownFront(drawnAt(uv[p * 4]!, uv[p * 4 + 1]!), side, face, g.crown)
@@ -793,6 +800,7 @@ export const scalpOf = (
 		bil,
 		skullIn,
 		silAt,
+		headAt,
 		top,
 		zHi,
 		zLo,

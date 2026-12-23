@@ -331,6 +331,9 @@ const EDGE_NEAR = 45;
 // (A drawn line of a wispy one - see `thin` - spread over so much: the hair
 // between its lines.)
 const THIN_SPREAD = 4.5;
+// (So much of it for how much of the drawing there is line: his skin through
+// it, as between the lines.)
+const THIN_MUCH = 1.2;
 // (What is drawn at his outline - or this near it, either side - goes on
 // round past it: drawn a little out from a narrow head, a little in from a
 // wide one.)
@@ -471,7 +474,7 @@ const drawnAlone = (src: BeardSource, style: BeardStyle) => {
 	if (style.thin) {
 		D = blur(D, M.w, M.h, THIN_SPREAD * M.scale);
 		for (let i = 0; i < D.length; i++) {
-			D[i] = Math.min(1, D[i]! * 2.4);
+			D[i] = Math.min(1, D[i]! * THIN_MUCH);
 		}
 	}
 	return blur(D, M.w, M.h, EDGE_SOFT * M.scale);

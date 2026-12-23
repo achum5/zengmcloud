@@ -37,6 +37,7 @@ import {
 	eyeSolidOf,
 	eyeUnderOf,
 	lidAt,
+	type DrawnEye,
 	type RealEye,
 	realEyeOf,
 	type ShutMouth,
@@ -149,6 +150,8 @@ export type HeadTone = {
 	stubble?: number;
 	stubbleHair?: readonly [number, number, number];
 	shaved?: boolean;
+	// (His hair faded at the sides, or cut to a shade all over.)
+	faded?: "all" | "fade";
 	// His hair real hair grown out of his head (see hairGrown.ts): his head
 	// bald under it, his skull - nothing of his hair's drawing in his shape,
 	// only on his picture, where it grows (see hairMass.ts).
@@ -534,8 +537,64 @@ const BACK_IN = 34;
 // His hair comes down the back of his head to here (hanging long, to
 // here), lower in the middle than by his ears by so much.
 const NAPE = { short: 455, long: 640, dip: 45, across: 110, soft: 22 };
-// (A band round his head: a row of it across so much of him.)
-const BAND_ACROSS = 0.5;
+// A BAND ROUND HIS HEAD, all the way round: drawn only as seen from in front,
+// its ends there an outline of their own. So near its ends (faces.js units) it
+// goes on as it is just in from them, up or down the way it was going; and
+// round the back of him level, from the one end of it to the other. At least
+// so much of the picture across - not a stripe on his glasses' arm.
+const BAND = { end: 9, over: 12, across: 0.3 };
+// (Where on the drawing what is at a pixel of the side of him is, and of the
+// back of him: none, no band there.)
+const bandRound = (band: Uint8Array, w: number, h: number, scale: number) => {
+	const top = new Int16Array(w).fill(-1);
+	const low = new Int16Array(w);
+	let l = -1;
+	let r = -1;
+	for (let x = 0; x < w; x++) {
+		for (let y = 0; y < h; y++) {
+			if (band[y * w + x]) {
+				if (top[x]! < 0) {
+					top[x] = y;
+				}
+				low[x] = y;
+			}
+		}
+		if (top[x]! >= 0) {
+			l = l < 0 ? x : l;
+			r = x;
+		}
+	}
+	const end = Math.round(BAND.end * scale);
+	const over = Math.round(BAND.over * scale);
+	if (l < 0 || r - l < BAND.across * w || r - l < 2 * (end + over) + 4) {
+		return;
+	}
+	const mid = (x: number) => (top[x]! + low[x]!) / 2;
+	const ends = [
+		{ x: l + end, slope: (mid(l + end) - mid(l + end + over)) / over },
+		{ x: r - end, slope: (mid(r - end) - mid(r - end - over)) / over },
+	] as const;
+	// (Down past its end, so much further on.)
+	const down = (e: (typeof ends)[number], x: number) =>
+		e.slope * Math.min(end, Math.abs(x - e.x));
+	const on = (x: number, y: number): readonly [number, number] | undefined => {
+		const yy = Math.round(y);
+		return yy >= top[x]! && yy <= low[x]! ? [x, yy] : undefined;
+	};
+	return {
+		side: (x: number, y: number) => {
+			const e = x < ends[0].x ? ends[0] : x > ends[1].x ? ends[1] : undefined;
+			return e ? on(e.x, y - down(e, x)) : on(x, y);
+		},
+		// (Level, between the two of them; as the one of them is.)
+		back: (y: number) => {
+			const e = ends[0];
+			const level =
+				(mid(e.x) + down(e, l) + mid(ends[1].x) + down(ends[1], r)) / 2;
+			return on(e.x, y - level + mid(e.x));
+		},
+	};
+};
 // His haircut from behind, as figure.ts fillHair draws it (faces.js units):
 // bald on top inside so much of the back of his head; faded from so far
 // down to his nape, toward his skin (so much of it, then so much); a strip
@@ -2854,6 +2913,55 @@ export const headLowOf = (L: HeadLayers): HeadLow => {
 // corners, their lids' edges along them; his brows where drawn (each his
 // eye's: the middle of it, half as wide), or over his eyes, a man's.
 const BROW_OVER = { up: 1.5, half: 0.62 };
+// HIS BROWS OVER REAL EYES: faces.js draws an eye open half again as wide as
+// a man's, and his brow close over it; his lid come down to a man's (see
+// faceReal.ts realEyeOf), his brow comes down with it, so much of the way -
+// as near his eye as he is drawn, as stern or as startled - but no nearer
+// his lid than so far (faces.js units).
+const BROW_DOWN = { k: 0.9, least: 9 };
+const browsDown = (
+	L: HeadLayers,
+	brows: Uint8Array,
+	drawn: readonly DrawnEye[],
+	real: readonly RealEye[],
+): Uint8Array => {
+	const { w, h, scale } = L;
+	const out = new Uint8Array(w * h);
+	const middle = (HEAD_MID.x - L.x0) * scale;
+	for (const s of [-1, 1] as const) {
+		const k = real.findIndex((e) => e.s === s);
+		const from = s < 0 ? 0 : Math.max(0, Math.round(middle));
+		const to = s < 0 ? Math.min(w, Math.round(middle)) : w;
+		let foot = -1;
+		for (let y = h - 1; y >= 0 && foot < 0; y--) {
+			for (let x = from; x < to; x++) {
+				if (brows[y * w + x]! >= 128) {
+					foot = y;
+					break;
+				}
+			}
+		}
+		let down = 0;
+		if (k >= 0 && foot >= 0) {
+			const e = real[k]!;
+			const lid = (e.inner[1] + e.outer[1]) / 2 - Math.max(...e.up);
+			down = Math.max(
+				0,
+				Math.min(
+					BROW_DOWN.k * (Math.max(...drawn[k]!.up) - Math.max(...e.up)),
+					lid - BROW_DOWN.least - (L.y0 + (foot + 1) / scale),
+				),
+			);
+		}
+		const by = Math.round(down * scale);
+		for (let y = by; y < h; y++) {
+			for (let x = from; x < to; x++) {
+				out[y * w + x] = brows[(y - by) * w + x]!;
+			}
+		}
+	}
+	return out;
+};
 const rigOf = (
 	shut: ShutMouth,
 	real: readonly { e: RealEye; b: EyeSolid }[],
@@ -2951,7 +3059,7 @@ const rigOf = (
 // half way down it.
 // (As big for a big one and as small for a small one as men's are: not half
 // as wide.)
-const NOSE_ON = { man: 388, least: 380, most: 402, lip: 26, size: 0.22 };
+const NOSE_ON = { man: 388, least: 380, most: 402, lip: 26, size: 0.55 };
 const noseFootOf = (placed: readonly PlacedPart[], low: HeadLow): number => {
 	const p = placed.find((p) => p.pins);
 	const foot = p ? p.m[3] * p.pins![2] + p.m[5] : NOSE_ON.man;
@@ -3168,7 +3276,7 @@ const field = (
 					},
 				} satisfies BeardSource)
 			: undefined;
-	const L0: HeadLayers = grown
+	let L0: HeadLayers = grown
 		? { ...cutL, facialHair: undefined, beard: undefined }
 		: cutL;
 	// (His mouth shut, at rest, real lips round it - on a head built round
@@ -3190,6 +3298,9 @@ const field = (
 				)
 			: [];
 	const realEyes = drawnEyes0.map(realEyeOf);
+	if (L0.brows && realEyes.length > 0) {
+		L0 = { ...L0, brows: browsDown(L0, L0.brows, drawnEyes0, realEyes) };
+	}
 	const pupilsApart =
 		realEyes.length === 2
 			? Math.abs(
@@ -3979,44 +4090,17 @@ const field = (
 			beardC = [r / c, g / c, b / c];
 		}
 	}
+	const worn = bandRound(band, w, h, L.scale);
 	for (let y = 0; y < h; y++) {
 		const Y = L.y0 + (y + 0.5) * px;
-		let l = -1;
-		let r = -1;
-		for (let x = 0; x < w; x++) {
-			if (all[y * w + x]) {
-				if (l < 0) {
-					l = x;
-				}
-				r = x;
-			}
-		}
-		// (A row of it: across at least half of him there - not a stripe on
-		// his glasses' arm.)
-		let round: (readonly [number, number, number])[] | undefined;
-		if (l >= 0) {
-			let bl = -1;
-			let br = -1;
-			for (let x = l; x <= r; x++) {
-				if (band[y * w + x]) {
-					if (bl < 0) {
-						bl = x;
-					}
-					br = x;
-				}
-			}
-			if (bl >= 0 && br - bl >= BAND_ACROSS * (r - l) && br - bl >= 4) {
-				round = [drawn(bl + 1, y), drawn(br - 1, y)];
-			}
-		}
 		for (let x = 0; x < w; x++) {
 			const k = y * w + x;
 			const o = (y * pw + backAt + x) * 4;
 			let c: readonly number[] = tone.skin;
 			let a = PIC_SKIN;
-			if (round) {
-				const u = clamp01((x - l) / Math.max(1, r - l));
-				c = [0, 1, 2].map((e) => round[0]![e]! * (1 - u) + round[1]![e]! * u);
+			const behind = worn?.back(y);
+			if (behind) {
+				c = drawn(behind[0], behind[1]);
 				a = PIC_CLOTH;
 			} else if (!tone.bald && !bald) {
 				const X = L.x0 + (x + 0.5) * px;
@@ -4041,8 +4125,9 @@ const field = (
 			let pc: readonly number[] | undefined;
 			let pa = PIC_SKIN;
 			const Xs = L.x0 + (x + 0.5) * px;
-			if (band[k]) {
-				pc = drawn(x, y);
+			const beside = worn?.side(x, y);
+			if (beside) {
+				pc = drawn(beside[0], beside[1]);
 				pa = PIC_CLOTH;
 			} else if (cartoon && CARTOON.sideHair > 0 && !tone.long && head[k]) {
 				const on =

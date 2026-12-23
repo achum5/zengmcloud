@@ -463,8 +463,9 @@ uniform vec4 uPart;
 // how much of it is single hairs.
 uniform vec4 uStubble;
 uniform vec4 uStubbleAt;
-// (On his scalp too, his head shaved: 1.)
-uniform float uScalp;
+// (On his scalp too, his head shaved or faded: how much, how soft,
+// what it leaves.)
+uniform vec3 uScalp;
 // His head seen small (see Far): his picture without its finest level, its
 // fine without its two finest - and what of the finest is read as it is
 // (his ears' strip and his face's parts, beside each other) on uInset: the
@@ -642,10 +643,20 @@ void main() {
 		}
 	}
 	// (His stubble: see stubble.ts.)
-	if (uStubble.w > 0.0 && vBack > -0.5) {
-		float s = stubbleAt(rq, (transpose(uTurn) * normalize(vN)).y / length(uTurn[1]), length(fwidth(rq))) *
-			bearded * (1.0 - clamp(grown, 0.0, 1.0));
-		c *= 1.0 - s * (1.0 - uStubble.rgb);
+	// (His scalp in the shade of hair cut to it is skin still, however dark.)
+	float shaded = 1.0;
+	if (vBack > -0.5) {
+		float px = length(fwidth(rq));
+		float bareOf = 1.0 - clamp(grown, 0.0, 1.0);
+		if (uStubble.w > 0.0) {
+			float s = stubbleAt(rq, (transpose(uTurn) * normalize(vN)).y / length(uTurn[1]), px) *
+				bearded * bareOf;
+			c *= 1.0 - s * (1.0 - uStubble.rgb);
+		}
+		if (uScalp.x > 0.0) {
+			shaded = 1.0 - scalpShadeAt(rq, px) * step(${pic((PIC_HAIR + PIC_CLOTH) / 2)}, t.a) * bareOf * (1.0 - uScalp.z);
+			c *= shaded;
+		}
 	}
 	// HIS EYES: through the opening of each, his eyeball (see headGeo.ts
 	// HeadEye) - what of it the way from the camera through here meets
@@ -730,7 +741,7 @@ void main() {
 	}
 	// (His skin: near his skin's color, or his skin's darker and redder -
 	// his lips, a freckle - not a line drawn on it.)
-	vec3 sq = c / max(uSkin, vec3(0.02));
+	vec3 sq = c / (shaded * max(uSkin, vec3(0.02)));
 	float sLo = min(sq.r, min(sq.g, sq.b));
 	float sHi = max(sq.r, max(sq.g, sq.b));
 	bool skinLike = distance(c, uSkin) < ${SKIN_NEAR}
@@ -960,6 +971,7 @@ const HEAD_OWN = [
 	"uEar",
 ] as const;
 const HEAD_BINDING = 2;
+const NONE3 = [0, 0, 0] as const;
 const NONE4 = [0, 0, 0, 0] as const;
 
 type Lod = {
@@ -2418,7 +2430,14 @@ export const headsDeepDraw = (
 		if (stubble) {
 			const { foot, mouth, chin, grain, scalp } = stubble;
 			ownPut(own, k, "uStubbleAt", [foot, mouth, chin, grain]);
-			ownOne(own, k, "uScalp", scalp ? 1 : 0);
+			ownPut(
+				own,
+				k,
+				"uScalp",
+				scalp ? [scalp.cover, scalp.soft, scalp.left] : NONE3,
+			);
+		} else {
+			ownPut(own, k, "uScalp", NONE3);
 		}
 		// (None on a sculpted head: as fine as its meshes.)
 		const fineK = head.deep.sculpted

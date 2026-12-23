@@ -815,6 +815,116 @@ const sm = (a: number, b: number, x: number) => {
 // HIS HAIR'S CARDS ON HIS SKULL: each laid as far off his skull as on the
 // skull it was groomed on, the way out from the middle of his skull it
 // was; mirrored if his hair is drawn mirrored.
+// HIS HAIR AS FULL AS HE IS DRAWN: a cut is groomed once, on one head, and
+// stood off every man's as far as off that one - a high top half again as
+// tall as drawn, curls flat to the sides of him where the drawing has them
+// out over his ears. So each way up from the middle of his skull, seen from in
+// front, its cards stand off him so many times as far as they were groomed to:
+// as far as the drawing's own outline does (`by`: every so many degrees, to
+// either side of straight up, up to `most` of them). A cut drawn flat to his
+// skull is still hair, so far off it; no more than so many times taller or
+// shorter - spikes hardly shorter, too thin for his outline to say how long;
+// its outline a lock wide, not each of its spikes. Straight ahead of
+// him and behind him, where no outline says, as it is on the whole.
+const FULL = {
+	by: 10,
+	most: 120,
+	flat: 9,
+	least: 0.55,
+	spikes: 0.88,
+	times: 1.7,
+	way: [0.25, 0.8],
+	grows: 0.3,
+	from: 60,
+	to: 330,
+} as const;
+const FULLS = (2 * FULL.most) / FULL.by + 1;
+const fullOf = (
+	scalp: Scalp,
+	L: CardsLod,
+	id: string,
+	flip: boolean,
+): Float32Array | undefined => {
+	const file = CARD_FILES[id];
+	if (!file || file.hang || file.whole) {
+		return;
+	}
+	const { C } = scalp;
+	const groomed = new Float32Array(FULLS);
+	for (let o = 0; o < L.pts.length; o += PER) {
+		const dx = L.pts[o]! * (flip ? -1 : 1);
+		const dy = L.pts[o + 1]!;
+		const [r, d] = scalpAt(scalp, dx, dy, L.pts[o + 2]!);
+		const at = Math.round(
+			((Math.atan2(dx, -dy) * 180) / Math.PI + FULL.most) / FULL.by,
+		);
+		if (d >= FULL.grows && at >= 0 && at < FULLS) {
+			groomed[at] = Math.max(
+				groomed[at]!,
+				(r + L.pts[o + 3]!) * Math.hypot(dx, dy),
+			);
+		}
+	}
+	const drawn = new Float32Array(FULLS);
+	const skull = new Float32Array(FULLS);
+	for (let i = 0; i < FULLS; i++) {
+		const a = ((i * FULL.by - FULL.most) * Math.PI) / 180;
+		const sx = Math.sin(a);
+		const sy = -Math.cos(a);
+		for (let t = FULL.from; t < FULL.to; t += 2) {
+			const x = C[0] + sx * t;
+			const y = C[1] + sy * t;
+			if (scalp.silAt(x, y) > 0) {
+				drawn[i] = t;
+			}
+			if (scalp.headAt(x, y) > 0) {
+				skull[i] = t;
+			}
+		}
+	}
+	const most = (of: Float32Array, i: number) =>
+		Math.max(of[Math.max(0, i - 1)]!, of[i]!, of[Math.min(FULLS - 1, i + 1)]!);
+	const least = file.atlas === "spiky" ? FULL.spikes : FULL.least;
+	const raw = new Float32Array(FULLS).fill(1);
+	for (let i = 0; i < FULLS; i++) {
+		const off = most(groomed, i) - most(skull, i);
+		if (groomed[i]! > 0 && off > 1) {
+			const want = Math.max(
+				most(drawn, i) - most(skull, i),
+				Math.min(off, FULL.flat),
+			);
+			raw[i] = Math.max(least, Math.min(FULL.times, want / off));
+		}
+	}
+	const full = new Float32Array(FULLS + 1);
+	for (let i = 0; i < FULLS; i++) {
+		full[i] =
+			(raw[Math.max(0, i - 1)]! +
+				2 * raw[i]! +
+				raw[Math.min(FULLS - 1, i + 1)]!) /
+			4;
+		// (On the whole: over the top of him.)
+		if (Math.abs(i * FULL.by - FULL.most) <= 60) {
+			full[FULLS]! += full[i]! / (120 / FULL.by + 1);
+		}
+	}
+	return full;
+};
+const fullAt = (full: Float32Array, dx: number, dy: number) => {
+	const at = Math.max(
+		0,
+		Math.min(
+			FULLS - 1.001,
+			((Math.atan2(dx, -dy) * 180) / Math.PI + FULL.most) / FULL.by,
+		),
+	);
+	const i = Math.floor(at);
+	const k = full[i]! + (full[i + 1]! - full[i]!) * (at - i);
+	return (
+		full[FULLS]! +
+		(k - full[FULLS]!) * sm(FULL.way[0], FULL.way[1], Math.hypot(dx, dy))
+	);
+};
 export const cardsBuild = (
 	scalp: Scalp,
 	kit: CardsKit,
@@ -822,8 +932,10 @@ export const cardsBuild = (
 	flip: boolean,
 ): HairCards => {
 	let reach = 0;
+	const full = fullOf(scalp, kit.lods[1] ?? kit.lods[0]!, id, flip);
+	const laid = full ? { ...scalp, full } : scalp;
 	const lods = kit.lods.map((L) => {
-		const l = cardsLod(scalp, L, id, flip);
+		const l = cardsLod(laid, L, id, flip);
 		reach = Math.max(reach, l.reach);
 		return { points: l.points, idx: l.idx };
 	});
@@ -833,7 +945,10 @@ export const cardsBuild = (
 		lods,
 		reach,
 		ear,
-		src: { scalp: { C, N, grid, rs, dens, ear }, flip },
+		src: {
+			scalp: { C, N, grid, rs, dens, ear, ...(full && { full }) },
+			flip,
+		},
 	};
 };
 // What of his skull his cards are laid from (see cardsBuild): kept, so the
@@ -841,7 +956,10 @@ export const cardsBuild = (
 export type ScalpCards = Pick<
 	Scalp,
 	"C" | "N" | "grid" | "rs" | "dens" | "ear"
->;
+> & {
+	// (How many times as far off him as groomed, each way: see FULL.)
+	full?: Float32Array;
+};
 // One of his cards' meshes, off one of its kit's (see cardsBuild).
 export const cardsLod = (
 	scalp: ScalpCards,
@@ -917,6 +1035,7 @@ export const cardsLod = (
 				// thinner at his hairline.)
 				const h =
 					L.pts[o + 3]! *
+					(scalp.full ? fullAt(scalp.full, dx, dy) : 1) *
 					(L.pts[o + 6]! > HANGING
 						? 1
 						: thin
