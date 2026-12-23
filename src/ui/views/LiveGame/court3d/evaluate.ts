@@ -6225,13 +6225,15 @@ const hisStoppageAt = (
 	}
 	let his = men.get(pid);
 	if (!his) {
-		his = all.map(([t0, t1, lead]): Stoppage => [
-			t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
-			t1,
-			lead === FOR_GOOD
-				? FOR_GOOD
-				: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
-		]);
+		his = all.map(
+			([t0, t1, lead]): Stoppage => [
+				t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
+				t1,
+				lead === FOR_GOOD
+					? FOR_GOOD
+					: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
+			],
+		);
 		men.set(pid, his);
 	}
 	return inStoppage(his, t);
@@ -11709,6 +11711,9 @@ const BORNE_KEYS = [
 	"lean",
 	"twist",
 	"tilt",
+	"hipTilt",
+	"sideBend",
+	"lines",
 	"hipN",
 	"kneeN",
 	"hipF",
@@ -12600,6 +12605,7 @@ const WAIT_SHIFT = 0.4;
 // it and his hips so far round, degrees, his weight half his feet's width over.)
 const LEG_TILT = 15;
 const LEG_TURN = 16;
+const LEG_HIP = 9;
 // How anybody on steps of his own carries himself at `t` (see Goer), on the
 // floor so from `from` till `to`: `feet`, his steps through a moment, each
 // foot's; `easy`, how much of a stroll he is on; `down`, how much lower than
@@ -12848,14 +12854,15 @@ export const goingAs = (
 		if (does) {
 			doesMore(does, says, easy * DOES_STROLL, 0);
 		}
-		// (Stood on one leg, his shoulders come over the hip he is on, and his
-		// hips round a little after it.)
-		const { tilt, legs, twist } = SAYS_AT;
+		// (Stood on one leg, his shoulders come over the hip he is on, that hip
+		// up, and his hips round a little after it.)
+		const { tilt, hipTilt, legs, twist } = SAYS_AT;
 		says[tilt] = says[tilt]! + easy * LEG_TILT * onLeg;
+		says[hipTilt] = says[hipTilt]! - easy * LEG_HIP * onLeg;
 		says[legs] = says[legs]! + easy * LEG_TURN * onLeg;
 		says[twist] = says[twist]! - easy * LEG_TURN * onLeg;
 	}
-	const q = pose({ plant: 0 });
+	const q = pose({ plant: 0, lines: 1 });
 	for (let i = 0; i < SAYS.length - 1; i++) {
 		q[SAYS[i] as keyof Pose] = says[i]!;
 	}
@@ -18009,6 +18016,8 @@ export const UPPER: (keyof Pose)[] = [
 	"free",
 	"twist",
 	"tilt",
+	"sideBend",
+	"lines",
 	"onHipN",
 	"onHipF",
 	"foldN",
@@ -19656,7 +19665,9 @@ const ranOf = (anim: AnimName, from: Blend | undefined, depth = 0): number => {
 // the foot is through its swing, most of it halfway - and both up at a run,
 // one going up as the other comes down, less of it. (Film: his chest some 3
 // degrees over toward the foot he is on, walking or running, on the mean of
-// a step - as these have it, measured the same way.)
+// a step - as these have it, measured the same way. Only of a man at
+// something as he steps - screening, boxing out: going, he is borne as men
+// on film are, his hips' line and his shoulders' with it.)
 const SWAY = 4.5;
 const SWAY_HIPS = 1.1;
 const swayOf = (feet: PlayerState["feet"]): number => {
@@ -19953,6 +19964,9 @@ const poseMoved = (st: PlayerState): Posed => {
 		lean: q.lean + (t.lean - q.lean) * w,
 		twist: turn(q.twist, t.twist),
 		tilt: q.tilt + (t.tilt - q.tilt) * w,
+		hipTilt: q.hipTilt * (1 - w),
+		sideBend: q.sideBend * (1 - w),
+		lines: q.lines * (1 - w),
 		pitch: q.pitch * (1 - w),
 		roll: q.roll * (1 - w),
 		moved: {
