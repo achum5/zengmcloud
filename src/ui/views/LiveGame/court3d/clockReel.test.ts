@@ -249,7 +249,7 @@ describe("on the timeline", () => {
 
 	test("a device that has only some of the game staged shows the same of it", () => {
 		const parts = partsOf(g.events);
-		const [a, b] = [parts[2]!, parts[3]!];
+		const [a, b] = [parts[2]!, parts[5]!];
 		const some = staged(g.events, a.from, b.to + 1);
 		const mine = clockSegments(plan, some, g.events.length);
 		let same = 0;

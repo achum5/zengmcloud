@@ -1697,12 +1697,14 @@ const P = {
 	}),
 	// An overhead pass: the ball up over his head, then whipped forward. Stood
 	// up tall for it, the ball cocked behind his head as high as his arms
-	// go - up over the top of a man, not at his face (see OVERHEAD_LET).
+	// go - up over the top of a man, not at his face (see OVERHEAD_LET). (His
+	// weight back over the foot he throws off: it stays where it is all through
+	// it, and the other steps out into the pass.)
 	overheadUp: pose({
-		hipN: -6,
-		kneeN: 10,
-		hipF: 8,
-		kneeF: 12,
+		hipN: -20,
+		kneeN: 14,
+		hipF: 10,
+		kneeF: 22,
 		shN: 174,
 		elN: 40,
 		shF: 170,
@@ -1712,12 +1714,12 @@ const P = {
 	// Let go up over the top: the arms come forward from behind his head,
 	// near straight, and the ball leaves his hands up over his forehead, as
 	// high as they reach out there - the wrists snapped over - before they
-	// follow on through and down.
+	// follow on through and down. (Stepping into it, that foot off the floor.)
 	overheadLet: pose({
-		hipN: -12,
-		kneeN: 10,
-		hipF: 18,
-		kneeF: 12,
+		hipN: -22,
+		kneeN: 14,
+		hipF: 44,
+		kneeF: 76,
 		shN: 164,
 		elN: 8,
 		wrN: -20,
@@ -1727,7 +1729,7 @@ const P = {
 		lean: 2,
 	}),
 	overheadOut: pose({
-		hipN: -22,
+		hipN: -16,
 		kneeN: 16,
 		hipF: 34,
 		kneeF: 24,
