@@ -61,6 +61,7 @@ import {
 	getRoomAutoPlay,
 	setRoomAutoPlay,
 } from "./roomAutoPlayClock.ts";
+import { createCloseFinishes } from "./closeFinish.ts";
 import { setLiveHoldHook, type LiveHold } from "./liveBroadcastHook.ts";
 import {
 	setLiveResultNotice,
@@ -2435,6 +2436,13 @@ const lookForLateNotices = () => {
 		getSyncEngine()?.lateNotices.look(true);
 	}
 };
+const closeFinishes = createCloseFinishes({
+	room: () => {
+		const engine = getSyncEngine();
+		return engine?.isCaughtUp() ? engine : undefined;
+	},
+	log: syncDebugLog,
+});
 const clockTicker = createClockTicker({
 	live: () => liveClockGames().length > 0 || !!followedBroadcast?.clock,
 	watching: () => {
@@ -2451,6 +2459,7 @@ const clockTicker = createClockTicker({
 		advanceClockWatch();
 		recheckLiveSpoilers();
 		clockGamePlays.tick();
+		closeFinishes.tick();
 		lookForLateNotices();
 	},
 });

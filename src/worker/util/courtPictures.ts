@@ -80,6 +80,12 @@ export const pictureById = async (id: string) =>
 	(await idb.cache.jerseySkins.get(id)) ??
 	(await idb.league.get("jerseySkins", id));
 
+// (Or from another league's store: an exhibition game's teams', see
+// exhibitionLooks.ts.)
+export type PictureReader = (
+	id: string,
+) => Promise<{ url: string } | undefined>;
+
 // Keep a picture, once - its id.
 export const storePicture = async (
 	url: string,
@@ -122,11 +128,12 @@ export const courtPictureIds = (court: CourtStyle | undefined): string[] => {
 // Them, by id - those there are.
 export const courtPictures = async (
 	court: CourtStyle | undefined,
+	read: PictureReader = pictureById,
 ): Promise<Record<string, string>> => {
 	const out: Record<string, string> = {};
 	for (const id of courtPictureIds(court)) {
 		try {
-			const row = await pictureById(id);
+			const row = await read(id);
 			if (row) {
 				out[id] = row.url;
 			}
@@ -141,11 +148,12 @@ export const courtPictures = async (
 // there leaves its slot empty.
 export const resolveCourt = async (
 	court: CourtStyle | undefined,
+	read?: PictureReader,
 ): Promise<CourtStyle | undefined> => {
 	if (!court || courtPictureIds(court).length === 0) {
 		return court;
 	}
-	const pictures = await courtPictures(court);
+	const pictures = await courtPictures(court, read);
 	const out: CourtStyle = { ...court };
 	for (const key of COURT_PICTURE_KEYS) {
 		const v = out[key];
@@ -198,7 +206,8 @@ export const isHomeOpener = async (game: {
 	playoffs?: boolean;
 	teams: { tid: number }[];
 }): Promise<boolean> => {
-	if (game.playoffs || game.day === undefined) {
+	// (Before day 0: a game on no schedule - an exhibition, a scrimmage.)
+	if (game.playoffs || game.day === undefined || game.day < 0) {
 		return false;
 	}
 	const tid = game.teams[0]?.tid;
@@ -356,6 +365,7 @@ export const resolveLeadInBars = async (
 
 export const resolveScoreBug = async (
 	bug: ScoreBugStyle | null | undefined,
+	read: PictureReader = pictureById,
 ): Promise<ScoreBugStyle | null> => {
 	if (!bug) {
 		return null;
@@ -365,7 +375,7 @@ export const resolveScoreBug = async (
 			return u;
 		}
 		try {
-			return (await pictureById(u.slice(PIC.length)))?.url;
+			return (await read(u.slice(PIC.length)))?.url;
 		} catch {
 			return undefined;
 		}

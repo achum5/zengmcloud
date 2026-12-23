@@ -16,9 +16,29 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1899,
+		date: "2026-12-23",
+		text: "3D games: defenders away from the ball stay a lot closer to their men, much nearer to how NBA defenders guard. They used to drift back into a crowd in front of the rim, most of all with the ball out past the arc. Now they stand up at their men, and still drop to the rim when somebody drives.",
+	},
+	{
+		n: 1898,
+		date: "2026-12-23",
+		text: "3D games: a player who catches the ball on the run and goes straight up with it no longer shoots across the floor faster than a person can run, or jumps a couple of feet on the way.",
+	},
+	{
+		n: 1897,
+		date: "2026-12-23",
+		text: "3D games: Milwaukee plays in its own arena now, built from real photos and seat views: black seats all the way up, a tunnel to the floor in every corner with a lit board over it, suites under a ribbon board that runs around the building, the open bar on top of one end, and the big four-sided scoreboard with four more boards over the corners. With the real Team Info file it says the arena's real name.",
+	},
+	{
+		n: 1896,
+		date: "2026-12-23",
+		text: "Phone notifications in a shared league tell you a lot more. New ones: a close finish while there's still time to watch it (\"Down 1 in Dallas, 2:10 left\"), an injury to one of your regulars and when he's back, a player about to reach a big career number, and your week every Sunday with your place and next games. Trades lead with who got the best player and where that team stands next to you, the draft tells you who's left when you're on the clock, and a final score no longer gets cut off.",
+	},
+	{
 		n: 1895,
 		date: "2026-12-23",
-		text: "3D games: defenders away from the ball guard their men as closely as NBA defenders. They used to drift back into a crowd in front of the rim, most of all with the ball out past the arc. Now they stand up at their men, and still drop to the rim when somebody drives.",
+		text: "Exhibition games show the right players and teams again. Faces used to come from whichever league you had open last, or were missing. Now real historical players have their photos, shoes and gear from Global Settings, players from your leagues look as they do there, and each team has its own uniforms, court, arena and score bug from that season.",
 	},
 	{
 		n: 1894,

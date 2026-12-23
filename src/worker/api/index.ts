@@ -97,6 +97,12 @@ import {
 } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { getActiveSeasonSelector } from "../db/merged/players.ts";
+import {
+	exhibitionPlayer,
+	exhibitionUniform,
+	isExhibitionPid,
+	playersShown,
+} from "../util/exhibitionPlayers.ts";
 import { coarsenPlayerForDisplay } from "../../common/coarsenRating.ts";
 import {
 	achievement,
@@ -2570,7 +2576,7 @@ const getAutoPos = (ratings: any) => {
 };
 
 const getBornLoc = async (pid: number) => {
-	const p = await idb.merged.players.get(pid);
+	const [p] = await playersShown([pid]);
 	if (p) {
 		return p.born.loc;
 	}
@@ -2657,7 +2663,7 @@ const getPlayerFaces = async (
 	}
 
 	const pids = Array.from(new Set(items.map((item) => item.pid)));
-	const players = await idb.merged.players.getAll({ pids });
+	const players = await playersShown(pids);
 	const byPid = new Map(players.map((p) => [p.pid, p]));
 	const currentSeason = g.get("season");
 
@@ -2708,8 +2714,8 @@ const getPlayerFaces = async (
 		return value;
 	};
 
-	for (const { pid, season } of items) {
-		const key = `${pid}:${season ?? ""}`;
+	for (const { pid, season: seasonAsked } of items) {
+		const key = `${pid}:${seasonAsked ?? ""}`;
 		if (result[key]) {
 			continue;
 		}
@@ -2717,6 +2723,10 @@ const getPlayerFaces = async (
 		if (!p) {
 			continue;
 		}
+		// (An exhibition game's player: always as in the one season he is from,
+		// which the game's isn't when its teams are from two.)
+		const exhibition = isExhibitionPid(pid);
+		const season = exhibition ? p.ratings.at(-1)?.season : seasonAsked;
 
 		// Which team's uniform to draw: the team the player was on that season, else
 		// their current team, else (retired) their last real team. The jersey
@@ -2755,7 +2765,9 @@ const getPlayerFaces = async (
 		let colors: [string, string, string] | undefined;
 		let jersey: string | undefined;
 		let lookTid: number | undefined;
-		if (jerseyTid !== undefined && jerseySeason !== undefined) {
+		if (exhibition) {
+			({ colors, jersey } = exhibitionUniform(pid) ?? {});
+		} else if (jerseyTid !== undefined && jerseySeason !== undefined) {
 			try {
 				const ts = await getTS(jerseyTid, jerseySeason);
 				if (ts) {
@@ -2836,8 +2848,8 @@ const getDefaultTragicDeaths = () => {
 
 const getDiamondInfo = async (pid: number) => {
 	let p;
-	if (local.exhibitionGamePlayers) {
-		p = local.exhibitionGamePlayers[pid];
+	if (isExhibitionPid(pid)) {
+		p = exhibitionPlayer(pid);
 	} else {
 		p = await idb.cache.players.get(pid);
 	}
@@ -3618,8 +3630,9 @@ const getPlayerWatch = async (pid: number) => {
 	}
 
 	let p;
-	if (local.exhibitionGamePlayers) {
-		p = local.exhibitionGamePlayers[pid];
+	const exhibition = isExhibitionPid(pid);
+	if (exhibition) {
+		p = exhibitionPlayer(pid);
 		if (!p) {
 			return 0;
 		}
@@ -6600,8 +6613,9 @@ const updatePlayerWatch = async ({
 }) => {
 	let p;
 	let eightyTwoZeroDraftPlayer = false;
-	if (local.exhibitionGamePlayers) {
-		p = local.exhibitionGamePlayers[pid];
+	const exhibition = isExhibitionPid(pid);
+	if (exhibition) {
+		p = exhibitionPlayer(pid);
 		if (!p) {
 			return;
 		}
@@ -6616,7 +6630,7 @@ const updatePlayerWatch = async ({
 	if (p) {
 		if (
 			watch < 1 ||
-			(!local.exhibitionGamePlayers &&
+			(!exhibition &&
 				!eightyTwoZeroDraftPlayer &&
 				watch > g.get("numWatchColors"))
 		) {
@@ -6624,7 +6638,7 @@ const updatePlayerWatch = async ({
 		} else {
 			p.watch = watch;
 		}
-		if (!local.exhibitionGamePlayers && !eightyTwoZeroDraftPlayer) {
+		if (!exhibition && !eightyTwoZeroDraftPlayer) {
 			await idb.cache.players.put(p);
 			await Promise.all([
 				toUI("crossTabEmit", [["updateWatch", getUpdateWatch([p])]]),
@@ -7422,8 +7436,9 @@ const setJerseySkin = async ({
 const getJerseySkins = async (ids: string[]) => {
 	const out: Record<string, string> = {};
 	for (const id of ids) {
-		// (A link is its own picture.)
-		if (JERSEY_LINK.test(id)) {
+		// (A link is its own picture - and one written in, as an exhibition
+		// game's are: see exhibitionLooks.ts.)
+		if (JERSEY_LINK.test(id) || id.startsWith("data:")) {
 			out[id] = id;
 			continue;
 		}
