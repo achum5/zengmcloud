@@ -1858,6 +1858,7 @@ const RELAXED = new Set<string>([
 	"talk",
 	"interview",
 	"mic",
+	"micLow",
 	"micOut",
 	"easy",
 	"hips",
@@ -1931,7 +1932,7 @@ const signalOf = (
 ): Grip | undefined =>
 	// (And a microphone, a camera, in his hand: his fingers round it - the
 	// lens cupped in the other.)
-	anim === "mic" && which === "R"
+	(anim === "mic" || anim === "micLow") && which === "R"
 		? "fist"
 		: (anim === "kneelShoot" ||
 					anim === "shootStand" ||

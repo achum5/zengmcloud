@@ -1013,7 +1013,13 @@ type Made = {
 };
 // (Close when last drawn; his head as made, once it is in - or none to be
 // had.)
-type Near = { seen: number; deep?: HeadDeep; none?: boolean };
+type Near = {
+	seen: number;
+	deep?: HeadDeep;
+	none?: boolean;
+	// (Asked for ahead of everybody else's.)
+	first?: boolean;
+};
 type CastCap = {
 	// (His cast with his hair pressed in under it.)
 	under: HeadCast;
@@ -1055,7 +1061,9 @@ export type HeadsGl = {
 	// for their own: see headsCloseReady.)
 	hold?: readonly HeadDeep[];
 };
-const held = (h: HeadsGl, deep: HeadDeep) => !!h.hold?.includes(deep);
+// (One made small held, his head as made is too: see nearOf.)
+const held = (h: HeadsGl, deep: HeadDeep) =>
+	!!h.hold?.some((d) => d === deep || h.near.get(d)?.deep === deep);
 // (A head not drawn for so many frames is let go - unless its page copy
 // already is: see onCardIn.)
 const KEPT = 600;
@@ -1632,16 +1640,22 @@ export const headsCloseReady = (
 	deeps: readonly HeadDeep[],
 ) => {
 	let ready = true;
-	for (const deep of deeps) {
-		// (Made small: his head as made in, if it can be, and on the card.)
-		if (deep.close) {
-			const near = nearOf(h, deep);
-			if (near.deep && !h.made.has(near.deep)) {
-				madeOn(gl, h, near.deep, 0);
-				letGoOfPage(h, near.deep);
+	for (const one of deeps) {
+		// (Made small: his head as made in, if it can be, and on the card -
+		// it, and all its close-up parts.)
+		let deep = one;
+		if (one.close) {
+			const near = nearOf(h, one, true);
+			if (!near.deep) {
+				ready &&= near.none === true;
+				continue;
 			}
-			ready &&= !!near.deep || near.none === true;
-			continue;
+			deep = near.deep;
+			if (!h.made.has(deep)) {
+				madeOn(gl, h, deep, 0);
+				letGoOfPage(h, deep);
+			}
+			ready = hairIn(gl, h, deep) && ready;
 		}
 		const m = h.made.get(deep);
 		for (const t of m?.tiers ?? []) {
@@ -2104,27 +2118,45 @@ const wantsOf = (h: HeadsGl, heads: readonly HeadDrawn[], most: number) => {
 // where a close replay had a dozen and a half past 16, 26 MB of heads as made
 // on the page for them and as much again on its card, and nothing to tell
 // them from their casts by even at 40: only who fills the picture.)
-export const CAST_R = coarseHere() ? 48 : 16;
+const CLOSE_R = 16;
+export const CAST_R = coarseHere() ? 48 : CLOSE_R;
 // (His head as made asked for from so much of that on.)
 const CAST_ASK = 0.8;
 // HIS HEAD AS MADE, WHILE HE IS CLOSE, of a head with only its cast on the
 // page (see HeadDeep `close`): asked for - his cast drawn till it is in -
 // and let go of, page and card, once he has not been close a while.
-const nearOf = (h: HeadsGl, deep: HeadDeep) => {
+// (`first`: who the picture is, or is about to be, in close on - before
+// anybody only near the lens.)
+const nearOf = (h: HeadsGl, deep: HeadDeep, first = false) => {
 	const was = h.near.get(deep);
 	if (was) {
 		was.seen = h.frame;
+		if (first && !was.first && !was.deep && !was.none) {
+			was.first = true;
+			void deep.close!(true).catch(() => undefined);
+		}
 		return was;
 	}
-	const near: Near = { seen: h.frame };
+	const near: Near = { seen: h.frame, first };
 	h.near.set(deep, near);
-	void deep.close!()
+	void deep.close!(first)
 		.catch(() => undefined)
 		.then((made) => {
 			near.deep = made;
 			near.none = !made;
 		});
 	return near;
+};
+// (Whether he can be drawn with it yet: his cast till his hair's picture is
+// in too - without it he went from his cast's cornrows to none, then to his
+// own.)
+const hairIn = (gl: WebGL2RenderingContext, h: HeadsGl, near: HeadDeep) => {
+	const hair = near.grown?.id;
+	return (
+		hair === undefined ||
+		!Object.hasOwn(CARD_FILES, hair) ||
+		cardsReady(gl, h.cards, hair, near.first !== undefined)
+	);
 };
 // (Those not close for so many draws - or held as if they were: see HeadsGl
 // hold. How many.)
@@ -2231,19 +2263,17 @@ export const headsDeepDraw = (
 			heads.push(head);
 			continue;
 		}
+		const kept = held(h, deep);
 		const near =
-			seenPx(head.r) > CAST_R * CAST_ASK || held(h, deep)
-				? nearOf(h, deep).deep
+			kept || seenPx(head.r) > CAST_R * CAST_ASK
+				? nearOf(h, deep, kept).deep
 				: undefined;
-		// (His cast till his hair's picture is in too: without it he went from
-		// his cast's cornrows to none, then to his own.)
-		const hair = near?.grown?.id;
+		// (Who the picture is of drawn with it on a phone from as far off as on a
+		// computer: it is on the card for him whatever.)
 		if (
 			near &&
-			seenPx(head.r) > CAST_R &&
-			(hair === undefined ||
-				!Object.hasOwn(CARD_FILES, hair) ||
-				cardsReady(gl, h.cards, hair, near.first !== undefined))
+			seenPx(head.r) > (kept ? CLOSE_R : CAST_R) &&
+			hairIn(gl, h, near)
 		) {
 			heads.push({ ...head, deep: near });
 		} else if (head.cap) {

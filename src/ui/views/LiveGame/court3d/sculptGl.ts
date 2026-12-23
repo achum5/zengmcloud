@@ -1668,8 +1668,10 @@ void torsoAt(float U_, float S, float F) {
 		}
 		float edge = min(dArm, dNeck);
 		if (staffTop) {
-			// (Cut where it is cut: its trim along its own edges.)
-			edge = garbEdge * uP[MISC].w;
+			// (Cut where it is cut: its trim along its own edges - and all of
+			// it cloth, a pixel only partly on it read as past its edge too:
+			// his skin there was a dotted line down the edges of his jacket.)
+			edge = max(0.0, garbEdge) * uP[MISC].w;
 		}
 		// (Round his neck, its own width if the picture says how it is cut -
 		// see sculpt.ts Cut. Its neck's trim or its armholes', whichever he

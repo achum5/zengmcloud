@@ -240,8 +240,9 @@ export type HeadDeep = {
 	// It seen small, cast from it (see headCast.ts).
 	cast?: HeadCast;
 	// Only its cast here (see headCast.ts castOf): how his head as made is
-	// had once he is close (see gpu/heads3d.ts nearOf).
-	close?: () => Promise<HeadDeep | undefined>;
+	// had once he is close (see gpu/heads3d.ts nearOf) - `first`: the picture
+	// about to be close on him, so ahead of everybody else's.
+	close?: (first?: boolean) => Promise<HeadDeep | undefined>;
 	// Never who the picture is of (the people at the back of a scene - see
 	// crew.ts CrewMember `extra`), or made with no room for more:
 	// drawn as a head seen small is however big he

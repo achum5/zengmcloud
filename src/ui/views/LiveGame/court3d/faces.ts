@@ -371,8 +371,10 @@ type DeepJob = {
 	reject: (e: unknown) => void;
 	// His cast wanted, and which head once he is close: see HeadsHow.
 	near?: "small" | "whole";
-	// (Wanted as made, not only its cast: see closeHead.)
+	// (Wanted as made, not only its cast: see closeHead - and whether before
+	// any other, which it may turn out to be while it waits its turn.)
 	close?: boolean;
+	turn?: { first: boolean };
 	// (Made only to be kept on the device: see wholeAhead, headAhead.)
 	ahead?: boolean;
 	// (Where it is kept, once that is known; his cast looked for there, and
@@ -427,20 +429,21 @@ export const holdLaterHeads = (): (() => void) => {
 		}
 	};
 };
+const rankOf = (j: DeepJob) => (j.turn?.first ? 0 : j.rank);
 const firstJob = () => {
 	let best: DeepJob | undefined;
 	for (const j of deepJobs) {
 		if (
 			j.signal?.aborted ||
-			(holds > 0 && j.rank > 0) ||
+			(holds > 0 && rankOf(j) > 0) ||
 			(j.ahead && (buildingNow() || (j.ask.small && headsAheadHeldNow())))
 		) {
 			continue;
 		}
 		if (
 			!best ||
-			j.rank < best.rank ||
-			(j.rank === best.rank && j.at < best.at)
+			rankOf(j) < rankOf(best) ||
+			(rankOf(j) === rankOf(best) && j.at < best.at)
 		) {
 			best = j;
 		}
@@ -742,7 +745,16 @@ const leanOf = (
 	const light = castOf(deep);
 	letGoWhole(deep);
 	letGoHeld(deep);
-	light.close = () => closeHead(job.ask, job.near === "whole");
+	const turn = { first: false };
+	let coming: Promise<HeadDeep | undefined> | undefined;
+	light.close = (first = false) => {
+		turn.first ||= first;
+		coming ??= closeHead(job.ask, job.near === "whole", turn).finally(() => {
+			coming = undefined;
+			turn.first = false;
+		});
+		return coming;
+	};
 	holdSize("heads", light, sizeOf(light), light);
 	if (job.near === "whole" && job.rank <= 1 && place) {
 		wholeAhead(job);
@@ -766,6 +778,7 @@ const pushJob = (job: DeepJob) => {
 const closeHead = async (
 	{ small, ...rest }: HeadAsk,
 	whole: boolean,
+	turn: { first: boolean },
 ): Promise<HeadDeep | undefined> => {
 	const ask: HeadAsk = whole ? rest : { ...rest, small };
 	const place = await headPlace(ask).catch(() => undefined);
@@ -781,6 +794,7 @@ const closeHead = async (
 			ask,
 			far: false,
 			close: true,
+			turn,
 			resolve,
 			reject,
 		});
