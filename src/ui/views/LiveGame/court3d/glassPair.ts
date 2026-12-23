@@ -421,6 +421,8 @@ export const pairWay = (
 	u: number,
 	w: number,
 	reb: number | undefined,
+	// (How much of the way there most went he goes: ./legs.ts.)
+	goes = 1,
 ): ((t: number) => Pt) => {
 	const M0 = man(R);
 	const r0 = Math.hypot(M0.x - H.x, M0.y - H.y);
@@ -447,7 +449,7 @@ export const pairWay = (
 			const rO = Math.hypot(M.x - H.x, M.y - H.y);
 			const uk = drawn(PAIR_RHO[k]!, in0, own);
 			const wk = drawn(PAIR_RHOL[k]!, side0, ownW);
-			return pairSpot(
+			const S = pairSpot(
 				M,
 				H,
 				band((b) =>
@@ -457,6 +459,7 @@ export const pairWay = (
 				) / 10,
 				band((b) => rowsAt(PAIR_DL[b]!, rO, k, wk)) / 10,
 			);
+			return { x: P.x + goes * (S.x - P.x), y: P.y + goes * (S.y - P.y) };
 		}),
 		V,
 	);

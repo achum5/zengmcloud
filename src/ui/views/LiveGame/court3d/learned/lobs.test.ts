@@ -2,7 +2,7 @@
 // dunk, thrown as a lob as often as NBA ones are. Each is up over the
 // passer's head, in the air as long as an NBA lob that long, and meets him
 // up in his jump; and no other pass is caught up there.
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { compileCourt } from "../director.ts";
 import { evalBall, floorSpotOf } from "../evaluate.ts";
 import { bodyOf, holdBall, LAYUPS, poseAt, skeleton } from "../poses.ts";
@@ -21,6 +21,21 @@ import {
 	lobOdds,
 } from "./lobs.ts";
 import { parseNets } from "./nets.ts";
+
+// (The plays the engine's floor took up, from when to the shot of each: the
+// rest are as the director stages them, and no lob is drawn there.)
+const onFloor = vi.hoisted(() => [] as [number, number][]);
+vi.mock(import("../floor/inGame.ts"), async (importOriginal) => {
+	const real = await importOriginal();
+	return {
+		...real,
+		withFloor: (...args: Parameters<typeof real.withFloor>) => {
+			const out = real.withFloor(...args);
+			onFloor.push(...out.played);
+			return out;
+		},
+	};
+});
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 beforeAll(async () => {
@@ -105,9 +120,6 @@ test("one laid in: as often as the NBA's, and never brought down", () => {
 	}
 });
 
-// A shot this soon (ms) after a steal or a rebound is off the break.
-const BREAK_MS = 7000;
-
 test("alley-oops: lobs caught up in the jump, at NBA odds (Alex 2026-12-06)", async () => {
 	const body = bodyOf();
 	const GAMES = [11, 66];
@@ -121,6 +133,7 @@ test("alley-oops: lobs caught up in the jump, at NBA odds (Alex 2026-12-06)", as
 	for (const seed of GAMES) {
 		const real = await simRealGame(seed);
 		const events = withShotsAt(real.events);
+		onFloor.length = 0;
 		const tl = compileCourt({
 			events,
 			players: real.players,
@@ -258,16 +271,12 @@ test("alley-oops: lobs caught up in the jump, at NBA odds (Alex 2026-12-06)", as
 			// dribble noCarry.ts gave him after.)
 			const draw = lobDraw(pid, by, R);
 			const G = spot(from, first.t0);
-			// (Nor on the break - won live and shot within BREAK_MS: played as
-			// the director stages it, no half court for the engine's floor to
-			// take up, and no lobs drawn there yet.)
-			const won = tl.beats.findLast(
-				(b) => (b.type === "stl" || b.type === "drb") && b.end < R,
-			);
-			const onBreak = won !== undefined && R - won.end < BREAK_MS;
+			// (Nor where the engine's floor has not taken the play up: on the
+			// break, not all ten of them up the floor with it.)
+			const its = onFloor.some(([a, b]) => a < T0 && Math.abs(b - R) < 1);
 			if (
 				!lob &&
-				!onBreak &&
+				its &&
 				draw < odds - 0.03 &&
 				Math.hypot(P.x - G.x, P.y - G.y) <= 4
 			) {

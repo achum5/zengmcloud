@@ -46,6 +46,7 @@ import {
 	meshTurns,
 	turnNeck,
 	OVER_KIT_WEAR,
+	STREET_WEAR,
 	SHOE_PANEL,
 	SHOE_PART,
 	shoeShapeOf,
@@ -124,7 +125,7 @@ import { facesInOrderSteps } from "./faceOrder.ts";
 import { attrib, buffer, compileSoon, readFrom, type Prog } from "./gl.ts";
 import { headPose } from "./heads3d.ts";
 import type { FaceKept } from "../faceLife.ts";
-import { type Coarser, coarserSteps } from "./lod.ts";
+import { type Coarser, coarserSteps, type SeenAs } from "./lod.ts";
 import { ByMaker } from "./turns.ts";
 import { coarseHere } from "../here.ts";
 import { detailNow } from "../detail.ts";
@@ -271,6 +272,12 @@ const LOCAL_STEP_GLSL = LOCAL_STEP.toFixed(12);
 // (all of it from so far) where the hem swings.
 const CLOTH_UNDER = {
 	trunk: 0.006,
+	// (Under his street clothes, looser on him, their sleeve drawn right up
+	// past his armpit with his arm straight up: his trunk and the top of his
+	// arm further in - all of it down to where a short sleeve ends, none by
+	// his elbow: so far out to his side at rest, his arms out from it.)
+	loose: 0.03,
+	arm: [0.165, 0.195],
 	in: 0.008,
 	thigh: 0.016,
 	leg: [0.17, 0.24],
@@ -442,6 +449,8 @@ out float vAway;
 // there, and how strong (0: none).
 uniform float uShine;
 out vec4 vFlat;
+// How far each of his points stands out from him (see LOD_SWELL).
+uniform float uSwell;
 `,
 	)}int row;
 float H;
@@ -647,7 +656,11 @@ ${
 		tw += w;
 `
 }	}
-	float n = length(R);
+${out(
+	!old,
+	`	y += aN * (${plain ? "uSwell" : shine ? "uWho[0].w" : "uWho[0].z"} * H);
+`,
+)}	float n = length(R);
 	R /= n;
 	D /= n;
 	vec3 qv = R.yzw;
@@ -857,11 +870,13 @@ ${out(modes, "	if (uMode <= 1) {\n")}	if (int(aMisc.x + 0.5) == ${NECK_K}) {
 			smoothstep(${CLOTH_UNDER.leg[0]} * H, ${CLOTH_UNDER.leg[1]} * H, y.z);
 	}
 	float wears = own(4).w;
+	float loose = wears > ${STREET_WEAR - 0.5} ? ${CLOTH_UNDER.loose} : ${CLOTH_UNDER.trunk};
+	// (Under his own clothes, too: his side in a T-shirt, his arm up.)
 	if (face.z > 0.0 && int(aMisc.x + 0.5) == ${TORSO_K} &&
 		(face.y > 0.5 || face.x < ${GARB.jersey}.0) &&
-		(abs(wears - 1.0) < 0.5 || abs(wears - ${TEE_WEAR}.0) < 0.5)) {
+		(abs(wears - 1.0) < 0.5 || wears > ${TEE_WEAR - 0.5})) {
 		// (All of it at his waist, where his jersey goes in his shorts.)
-		under = max(under, ${CLOTH_UNDER.trunk} * max(
+		under = max(under, loose * max(
 			smoothstep(0.0, ${CLOTH_UNDER.in} * 100.0, face.z),
 			1.0 - smoothstep(${CLOTH_UNDER.waist[0]} * H, ${CLOTH_UNDER.waist[1]} * H, y.z)));
 	}
@@ -869,7 +884,8 @@ ${out(modes, "	if (uMode <= 1) {\n")}	if (int(aMisc.x + 0.5) == ${NECK_K}) {
 		(${SLEEVE_KINDS.map((k) => `int(aMisc.x + 0.5) == ${k}`).join(" || ")})) {
 		// (His shoulders and his arms down the sleeves of whatever else he
 		// wears, or of a T-shirt under his jersey.)
-		under = max(under, ${CLOTH_UNDER.trunk});
+		under = max(under, mix(${CLOTH_UNDER.trunk}, loose,
+			1.0 - smoothstep(${CLOTH_UNDER.arm[0]} * H, ${CLOTH_UNDER.arm[1]} * H, abs(y.y))));
 	}
 	if (abs(face.x - ${GARB.jersey}.0) < 0.5 && face.y < 0.5) {
 		under = max(under, ${RIM_UNDER.most} *
@@ -1455,18 +1471,28 @@ const tex = (
 
 // HOW COARSE A BODY HE IS DRAWN WITH: the whole body's faces (his shoes'
 // laces and all, for him up close - 14,000 to 19,000 of them), then 6000,
-// 3000 (his fingers still), 1500, 750 (see lod.ts) - by how tall he is on
+// 2400 (his fingers still), 1100, 550 (see lod.ts) - by how tall he is on
 // the picture, so many pixels for each step: none of them faces over only
 // a pixel or two, which cost a phone's card as much as faces over a dozen.
 // (Alex's iPhone, 2026-12-02: thirty-odd men 70 to 130 pixels tall, at
 // 1500 and 3000 faces each, were 8 of the 17 ms the card spent on a frame
 // - a step coarser each, 4.5 ms less, hardly to be told apart.) His
 // reflection and his shadows are drawn on a sheet a third the size (see
-// scene.ts softOf), so by how tall he is THERE: down to 300 faces and then
-// 150, steps for them alone. (Two steps coarser than him till 2026-12-23: a
+// scene.ts softOf), so by how tall he is THERE: down to 250 faces and then
+// 120, steps for them alone. (Two steps coarser than him till 2026-12-23: a
 // man 35 pixels tall on that sheet three times over in 300 to 750 faces,
-// a fifth of all the faces in a phone's picture.)
-const COARSER = [6000, 3000, 1500, 750, 300, 150];
+// a fifth of all the faces in a phone's picture. And 3000, 1500, 750, 300
+// and 150 till then, picked as he stood: as he plays, and by what is seen of
+// him, a third fewer hold his outline better - see lodPoses.ts.)
+const COARSER = [6000, 2400, 1100, 550, 250, 120];
+// A BODY OF FEW FACES IS A THIN ONE: their points are on him, so what is
+// between them is cut in from the round of him - the coarser, the more. So
+// each of its points stands out from him by so much (heights), his finest's
+// first: him as thick as he is, measured over a game's poses with his finest
+// beside each (2026-12-23 - his arms and legs were a tenth too thin at the
+// 750 faces he had then, his shadow's a quarter).
+const LOD_SWELL = [0, 0, 0.0005, 0.001, 0.002, 0.005, 0.01];
+const swellOf = (lod: number) => LOD_SWELL[lod] ?? 0;
 // (No man himself drawn with the last.)
 // (And his finest, on a phone, only for a man who all but fills the picture:
 // its picture's pixels are three to a point of its screen - see heads3d.ts
@@ -1581,8 +1607,13 @@ const LIKE_BONE = MESH_BONES.map((name, b) =>
 // made so much smaller round his wrist, as they are let go: in coarser
 // bodies their faces go before his body's. Their points stay where they
 // are.)
-const HANDS_SMALLER = 0.3;
-const smallerHands = (m: Mesh, rest: Float32Array) => {
+const HANDS_SMALLER = 0.6;
+const smallerHands = (
+	m: Mesh,
+	rest: Float32Array,
+	// (Where each piece starts, 12 numbers a piece: at rest, or in a pose.)
+	bones: ArrayLike<number> = MESH_REST,
+) => {
 	const pos = rest.slice();
 	for (let i = 0; i < m.n; i++) {
 		for (const hb of HAND_BONES) {
@@ -1595,7 +1626,7 @@ const smallerHands = (m: Mesh, rest: Float32Array) => {
 			}
 			const k = 1 - (1 - HANDS_SMALLER) * w;
 			for (let c = 0; c < 3; c++) {
-				const at = MESH_REST[hb * 12 + c]!;
+				const at = bones[hb * 12 + c]!;
 				pos[i * 3 + c] = at + (rest[i * 3 + c]! - at) * k;
 			}
 		}
@@ -1640,6 +1671,7 @@ function* coarserWith(
 	rest: Float32Array,
 	wear: number,
 	baked: boolean,
+	posed?: PosedAs,
 ): Generator<undefined, { key: string; made: Coarser[] }, undefined> {
 	const faces = facesIn(m, wear);
 	yield;
@@ -1655,7 +1687,16 @@ function* coarserWith(
 		if (SHOE_KIND[faces.kind[t]!] && LOD_LEFT_OFF.has(m.face[a * 4]! / 8)) {
 			continue;
 		}
-		kept3.push(a, faces.tris[t * 3 + 1]!, faces.tris[t * 3 + 2]!);
+		// (Nor a face that is none, two of its points the same one - what is
+		// left where his jersey's neck was cut. Nothing of it to be seen, but
+		// no point of it could be let go: 120 of a uniformed man's 750 faces,
+		// and 232 with a T-shirt under it, till 2026-12-23.)
+		const b = faces.tris[t * 3 + 1]!;
+		const c = faces.tris[t * 3 + 2]!;
+		if (a === b || b === c || c === a) {
+			continue;
+		}
+		kept3.push(a, b, c);
 		kept.push(faces.kind[t]!);
 	}
 	const tris = Uint32Array.from(kept3);
@@ -1709,9 +1750,35 @@ function* coarserWith(
 	};
 	const hands = smallerHands(m, rest);
 	yield;
-	const made = yield* coarserSteps(hands, tris, kind, unlike, targets);
+	const as = posed?.(m, wear, tris, kind);
+	const made = yield* coarserSteps(
+		hands,
+		tris,
+		kind,
+		unlike,
+		targets,
+		as && {
+			poses: as.poses.map(({ at, bones }) => smallerHands(m, at, bones)),
+			seen: as.seen,
+		},
+	);
 	return { key, made };
 }
+// (How he is held to his poses and what is seen of him in them, where he is
+// made to be kept: see lodPoses.ts. A street outfit few wear, made in a game,
+// goes by how he stands at rest.)
+export type PosedAs = (
+	m: Mesh,
+	wear: number,
+	tris: Uint32Array,
+	kind: Uint8Array,
+) => {
+	poses: { at: Float32Array; bones: ArrayLike<number> }[];
+	seen: SeenAs["seen"];
+};
+// (Which way of making them this is: another number whenever it, or the poses
+// they are made by, changes - so those kept are made again.)
+const LODS_MADE = 2;
 // What his coarser bodies in an outfit are made from - each point's bones
 // and where it is held in them, how much each goes with his arm (and
 // which), what each is (his shoes' parts), his faces in it and how many
@@ -1747,7 +1814,7 @@ function* lodKeySteps(
 	const h = of.slice();
 	yield* hashSteps(h, tris);
 	yield* hashSteps(h, kind);
-	hashInto(h, Uint32Array.from(targets));
+	hashInto(h, Uint32Array.from([LODS_MADE, ...targets]));
 	const hex = (v: number) => v.toString(16).padStart(8, "0");
 	return `${m.n}-${kind.length}-${hex(h[0]!)}${hex(h[1]!)}`;
 }
@@ -1846,6 +1913,7 @@ export const coarserMadeHere = (
 	m: Mesh,
 	baked = false,
 	wears: readonly number[] = KEPT_WEARS,
+	posed?: PosedAs,
 ) => {
 	const rest = restOf(m);
 	const out: { wear: number; key: string; made: Coarser[] }[] = [];
@@ -1853,7 +1921,7 @@ export const coarserMadeHere = (
 		if (!ownLods(m, wear)) {
 			continue;
 		}
-		const steps = coarserWith(m, rest, wear, baked);
+		const steps = coarserWith(m, rest, wear, baked, posed);
 		for (;;) {
 			const r = steps.next();
 			if (r.done) {
@@ -1947,6 +2015,12 @@ const LEG_SEEN = 0.13;
 // (`coarse`: a body for further off, from INSIDE_LOD on, where the inside of
 // a collar is a pixel or two: none of them.)
 const INSIDE_LOD = 2;
+// (And from this one on none of the inside of his uniform either, so all of
+// him drawn at once, his cloth no draw of its own: he is under a hundred
+// pixels tall, up a leg of his shorts a pixel or two. Over 14 moments of a
+// game at a phone's size, 100 of 600,000 pixels told it from both sides,
+// 2026-12-23.)
+const ONE_DRAW_LOD = 4;
 const bothSides = (
 	m: Mesh,
 	tris: ArrayLike<number>,
@@ -3556,7 +3630,7 @@ export const menRows = (
 			}
 		}
 		ownPut(g, k, man);
-		ownRowPut(g, k, own, man.shade > 0);
+		ownRowPut(g, k, man, own, man.shade > 0);
 		if (man.masses > 0) {
 			man.layer = massed.length;
 			massed.push(man);
@@ -3621,7 +3695,13 @@ const tablesFor = (gl: WebGL2RenderingContext, g: MenGl, n: number) => {
 };
 // The same of his row, his own and his parts as rods (from `own`, in it),
 // in his block too: see OWN_MORE.
-const ownRowPut = (g: MenGl, k: number, own: number, caps: boolean) => {
+const ownRowPut = (
+	g: MenGl,
+	k: number,
+	man: ManReady,
+	own: number,
+	caps: boolean,
+) => {
 	const base = k * g.ownStep;
 	for (const [name, from, n] of [
 		["uMe", own, OWN],
@@ -3644,6 +3724,9 @@ const ownRowPut = (g: MenGl, k: number, own: number, caps: boolean) => {
 		const at = (base + who.at) / 4;
 		g.ownF[at] = k;
 		g.ownF[at + 1] = caps && LOOK.shade && !g.unshaded ? 1 : 0;
+		// (How far his points stand out, and his reflection's: see LOD_SWELL.)
+		g.ownF[at + 2] = g.full ? 0 : swellOf(man.lod);
+		g.ownF[at + 3] = g.full ? 0 : swellOf(man.castLod);
 	}
 };
 // His block of what is his alone of his paint (see OWN_PAINT): the `k`th.
@@ -4127,6 +4210,7 @@ export const drawEdges = (
 	)) {
 		const { local, wear, lod } = men[from]!;
 		const l = lodOf(g, wear, lod);
+		gl.uniform1f(u("uSwell"), swellOf(lod));
 		const type = vaoFor(gl, g, local, wear, l.at);
 		gl.uniform1i(u("uFirst"), from);
 		gl.drawElementsInstanced(gl.TRIANGLES, l.count, type, l.at, to - from);
@@ -4178,6 +4262,7 @@ export const drawCasts = (
 			g.castIn.set(wear, local);
 		}
 		const l = castLod(g, men[from]!);
+		gl.uniform1f(u("uSwell"), swellOf(men[from]!.castLod));
 		const type = vaoFor(gl, g, local, wear, l.at);
 		gl.uniform1i(u("uFirst"), from);
 		gl.drawElementsInstanced(
@@ -4208,6 +4293,7 @@ export const drawCast = (
 	gl.uniform1i(u("uCast"), cast);
 	gl.uniform1i(u("uOnce"), 0);
 	const l = castLod(g, man);
+	gl.uniform1f(u("uSwell"), swellOf(man.castLod));
 	const type = vaoFor(gl, g, man.local, man.wear, l.at);
 	gl.uniform1i(u("uFirst"), man.row);
 	gl.drawElements(gl.TRIANGLES, l.count, type, l.at);
@@ -4321,7 +4407,7 @@ export const drawMan = (
 	// face of it the pose has turned over is still there, not a hole in his
 	// jersey. (The rest of him, as each man is drawn: the faces toward the
 	// camera only.)
-	const cloth = faint ? 0 : l.cloth;
+	const cloth = faint || man.lod >= ONE_DRAW_LOD ? 0 : l.cloth;
 	if (cull && !cull.on) {
 		// (None left out after the man before's cloth: his own first.)
 		if (cloth > 0) {

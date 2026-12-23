@@ -99,7 +99,7 @@ test(
 		const { compile } = await import("./testGame.ts");
 		const { evalPlayer, floorSpotOf } = await import("./evaluate.ts");
 		const { BODY_MIN } = await import("./solid.ts");
-		for (const seed of ["fall61", "fall69"]) {
+		for (const seed of ["fall140", "fall69"]) {
 			const { tl } = compile(seed, 10);
 			const tracks = [...tl.tracks.values()].filter((tr) => tr.pid >= 0);
 			const [finish] = tracks.flatMap((tr) =>

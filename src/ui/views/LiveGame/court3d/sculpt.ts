@@ -1828,6 +1828,7 @@ const RELAXED = new Set<string>([
 	"hurtArm",
 	"fall",
 	"follow",
+	"screenWide",
 ]);
 // How far a thigh is from upright (0, upright, to 1, level) before the leg
 // of his shorts starts to hang off it, and how far (thigh widths) it hangs
@@ -1961,6 +1962,7 @@ const IN_PLAY = new Set<string>([
 	"boxOutHigh",
 	"boxOutWide",
 	"bump",
+	"getOver",
 	"callBall",
 	"carry",
 	"catch",
@@ -2245,7 +2247,8 @@ const gripFor = (
 		st.anim === "roarUp" ||
 		st.anim === "celebrateBoth" ||
 		st.anim === "chestPound" ||
-		st.anim === "jerseyTug"
+		st.anim === "jerseyTug" ||
+		st.anim === "screen"
 	) {
 		return "fist";
 	}

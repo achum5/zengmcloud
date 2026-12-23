@@ -206,3 +206,26 @@ export const leanStopping = (
 		Math.min(1, (brake - STOP_PULL[0]) / (STOP_PULL[1] - STOP_PULL[0])),
 	) *
 	bentLess(lean);
+
+// (And his arms stay back by his sides: as his feet go out in front of him to
+// brake, what bearing.ts makes of them swings both his arms up after them,
+// fists in front of his chest - NBA men's upper arms hang 12 to 16 degrees
+// behind them however hard they brake, elbows out a little further, only
+// their hands in front. Degrees back, and out, for each foot a second a
+// second he pulls up past the first; all of that from the second of these
+// paces.)
+const STOP_BACK = 1.05;
+const STOP_OUT = 0.2;
+const STOP_ARMS = [2, 10] as const;
+const STOP_ARMS_FROM = 2.5;
+const STOP_ARMS_MOST = 18;
+const armsStopping = (pace: number, brake: number): number =>
+	Math.max(0, Math.min(STOP_ARMS_MOST, brake) - STOP_ARMS_FROM) *
+	Math.max(
+		0,
+		Math.min(1, (pace - STOP_ARMS[0]) / (STOP_ARMS[1] - STOP_ARMS[0])),
+	);
+export const backStopping = (pace: number, brake: number): number =>
+	STOP_BACK * armsStopping(pace, brake);
+export const outStopping = (pace: number, brake: number): number =>
+	STOP_OUT * armsStopping(pace, brake);

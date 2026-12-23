@@ -1,6 +1,6 @@
 import type { Camera } from "../camera.ts";
 import type { CourtTimeline } from "../director.ts";
-import { deadSpansOf, onFeetAt } from "../evaluate.ts";
+import { onFeetAt } from "../evaluate.ts";
 import { stunnedAt, timeoutRoarAt } from "../scene.ts";
 import { COURT3D_SPEEDS } from "../setting.ts";
 import type { Slot, SoundEra } from "./bank.ts";
@@ -21,6 +21,7 @@ import {
 	ECHO_PA,
 	ECHO_VOICE,
 	FLOOR_BUS,
+	HORN_BUS,
 	hash01,
 	type Bus,
 	type Heard,
@@ -29,6 +30,7 @@ import {
 	type SoundFilm,
 	type SoundScore,
 } from "./mix.ts";
+import { lineMicsAt, micGain, micsAt } from "./mics.ts";
 import { musicAt, noMusic, riffsOf } from "./music.ts";
 
 // THE GAME'S SOUND, WORKED OUT: each frame, as the picture is drawn, the
@@ -94,6 +96,20 @@ const VOICE_OCTAVES = 0.3;
 export const voiceOf = (pid: number): number =>
 	2 ** ((hash01(pid, 19) - 0.5) * VOICE_OCTAVES);
 const VOICES = new Set<Cue["kind"]>(["shout", "call", "yell"]);
+const HORNS = new Set<Cue["kind"]>(["horn", "buzzer"]);
+
+// WHAT IS DOWN ON THE FLOOR is heard by the microphones round it (see
+// mics.ts), as well as from where the picture is taken.
+const ON_FLOOR = new Set<Cue["kind"]>([
+	"dribble",
+	"floor",
+	"squeak",
+	"step",
+	"land",
+	"catch",
+	"body",
+	"fall",
+]);
 
 // A FEW FANS TOGETHER, near one microphone or another, never the middle of
 // the building: the road team's (always the same corner of a game's), and
@@ -128,31 +144,6 @@ export const crowdLevelAt = (
 		level = level * (1 - k) + Math.min(level, STUNNED_LEVEL) * k;
 	}
 	return Math.min(1, Math.max(0, level));
-};
-
-// LIFE ON THE FLOOR (0 to 1): with the ball live, the ten of them calling
-// out to each other, both benches and both coaches on at them, their feet
-// going; between plays, and at the line, only some of it - and coming and
-// going over so long (ms) - and in a break, sat round the coach, hardly any.
-const LIFE_DEAD = 0.28;
-const LIFE_BREAK = 0.12;
-const LIFE_EASE = 500;
-export const lifeAt = (tl: CourtTimeline, t: number): number => {
-	if (tl.warmup) {
-		return 0.8;
-	}
-	let life = 1;
-	const lull = (spans: readonly (readonly number[])[], to: number) => {
-		for (const s of spans) {
-			const k = Math.min((t - s[0]!) / LIFE_EASE, (s[1]! - t) / LIFE_EASE);
-			if (k > 0) {
-				life = Math.min(life, 1 + (to - 1) * Math.min(1, k));
-			}
-		}
-	};
-	lull(deadSpansOf(tl), LIFE_DEAD);
-	lull(crowdOf(tl).breaks, LIFE_BREAK);
-	return life;
 };
 
 const slotOf = (c: Cue): Slot =>
@@ -246,7 +237,8 @@ export class SoundScorer {
 		this.score = {
 			at: 0,
 			level: 0,
-			life: 0,
+			mics: 0,
+			line: 0,
 			tune: noMusic(),
 			held: true,
 			on: false,
@@ -320,6 +312,12 @@ export class SoundScorer {
 		}
 		const slot = slotOf(c);
 		const place = placeOf(this.cam, c.x, c.y, c.z, this.place);
+		if (ON_FLOOR.has(c.kind) && c.x !== undefined && c.y !== undefined) {
+			place.gain *= micGain(c.x, c.y);
+		}
+		if (c.dull !== undefined) {
+			place.tone = place.tone ? Math.min(place.tone, c.dull) : c.dull;
+		}
 		const voice = VOICES.has(c.kind);
 		if (voice || c.kind === "bench") {
 			place.echo += ECHO_VOICE;
@@ -330,7 +328,7 @@ export class SoundScorer {
 			(MIX[slot] ?? 0.5) * (0.4 + 0.6 * c.hard),
 			place,
 			c.t,
-			FLOOR_BUS,
+			HORNS.has(c.kind) ? HORN_BUS : FLOOR_BUS,
 			!!c.fine,
 			c.pid === undefined
 				? 1
@@ -471,7 +469,8 @@ export class SoundScorer {
 		}
 		// The crowd and the music as the moment has them, whatever else.
 		sc.level = crowdLevelAt(tl, t, this.night);
-		sc.life = lifeAt(tl, t);
+		sc.mics = micsAt(tl, t);
+		sc.line = lineMicsAt(crowdOf(tl).lines, t);
 		sc.tune = musicAt(tl, t, this.era);
 		sc.on = on;
 		sc.held = !on || rate <= 0;
@@ -510,7 +509,8 @@ export class SoundScorer {
 			levels.push({
 				when: (t - t0) / 1000 / rate,
 				level: crowdLevelAt(tl, t, this.night),
-				life: lifeAt(tl, t),
+				mics: micsAt(tl, t),
+				line: lineMicsAt(crowdOf(tl).lines, t),
 				tune: musicAt(tl, t, this.era),
 			});
 		}

@@ -1450,6 +1450,7 @@ export const boardPicture = (
 		case "mainLong":
 		case "mainEnd":
 		case "inner":
+		case "innerEnd":
 		case "wrap": {
 			const scored = screen === "name" && !alt && !!live?.score;
 			return {
@@ -1620,6 +1621,7 @@ export const boardPicture = (
 					paintMainOn(ctx, w, h, "name", true, j.teams, undefined),
 			};
 		case "door":
+		case "doorWide":
 		case "lower":
 			// What the ribbon boards show, laid out to the ring's own length.
 			return {

@@ -130,7 +130,8 @@
 #   columns: round ones at stations: at, D, z (foot, head), r (or its foot's
 #     and head's), mat; seams (ft: a dark joint round it that far apart), n (how
 #     many sides).
-#   walls: a wall across the rows at a station: at, pts [(D, z), ...], mat.
+#   walls: a wall across the rows at a station: at, pts [(D, z), ...], mat;
+#     thick: how many feet, where it is seen from both sides.
 #   slants: an upright from one (st, D) to another: from, to, z (or a z at
 #     each end), mat; rail on it (ft; railMat: its material, here and on a
 #     deck's or a strip's).
@@ -1299,7 +1300,17 @@ def build(k, spec):
             if FLATS:
                 acc(sw["mat"]).poly([P(at(q, sw["at"], D), d_(D), z) for D, z in sw["pts"]])
                 continue
-            side_poly(sw["mat"], at(q, sw["at"]), [(d_(D), z) for D, z in sw["pts"]])
+            u, pts = at(q, sw["at"]), [(d_(D), z) for D, z in sw["pts"]]
+            if not sw.get("thick"):
+                side_poly(sw["mat"], u, pts)
+                continue
+            # (Seen from either side, each its own light: two faces of it, its
+            # edges between them.)
+            h = feet_to_u(u, sum(d for d, _ in pts) / len(pts), sw["thick"]) / 2
+            for v in (u - h, u + h):
+                side_poly(sw["mat"], v, pts)
+            for (d0, z0), (d1, z1) in zip(pts, [*pts[1:], pts[0]]):
+                acc(sw["mat"]).poly([P(u - h, d0, z0), P(u + h, d0, z0), P(u + h, d1, z1), P(u - h, d1, z1)])
 
     # ---- Seats on the floor ----
     def block(bl):

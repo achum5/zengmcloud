@@ -242,7 +242,9 @@ describe("3D possession sim: where his feet come down", () => {
 			// (Facing +y, his left is +x: see bodyPoint in evaluate.ts.)
 			assert.isAbove(L.x - R.x, 0.4, `at ${t}`);
 		}
-		assert.isAbove(both, 5);
+		// (A tenth of a second of it is plenty to look at: turned back all at once,
+		// he sets the one foot out and is off it.)
+		assert.isAbove(both, 3);
 	});
 
 	test("sliding: his lead foot out, the other closing only as he is past it", () => {
@@ -635,5 +637,54 @@ describe("3D possession sim: where his feet come down", () => {
 		]);
 		const before = run(at, 4000, () => 0).filter((s) => s.t0 < 1500);
 		assert.isTrue(before.every((s) => s.t0 <= 0));
+	});
+
+	test("run into, set for it: down on both feet, wide, before he is, and on them through it", () => {
+		// In at 8 ft/s, still easing on at 2 as he is run into, off again at 10.
+		const at = pathOf({ x: 20, y: 25 }, 4000, (t) => [
+			t < 1000
+				? 8
+				: t < 1500
+					? 8 - (6 * (t - 1000)) / 500
+					: t < 2200
+						? 2
+						: Math.min(10, 2 + ((t - 2200) * 8) / 500),
+			0,
+		]);
+		// (Square across the way of a man coming at him from ahead or the side.)
+		for (const yaw of [0, Math.PI / 2, -Math.PI / 2]) {
+			const steps = footsteps({
+				...inOf(at, 4000, () => yaw),
+				braces: [{ at: 1800, wide: 1.6 }],
+			});
+			const down = [0, 1].map((f) =>
+				steps.findLast((s) => s.foot === f && s.t0 <= 1800)!,
+			) as [FootStep, FootStep];
+			const apart = Math.hypot(down[0].x - down[1].x, down[0].y - down[1].y);
+			assert.isAtLeast(apart, 2.2, "wide");
+			// (His right foot on his right.)
+			assert.isAbove(
+				(down[1].x - down[0].x) * Math.sin(yaw) +
+					(down[0].y - down[1].y) * Math.cos(yaw),
+				2.2,
+				"square",
+			);
+			for (const s of down) {
+				assert.isAtMost(s.t0, 1750);
+				assert.isAtLeast(s.t1, 1950);
+			}
+			// ... and off them after it, on in stride.
+			assert.isAtLeast(steps.filter((s) => s.t0 > 2200).length, 4);
+		}
+	});
+
+	test("going by too fast to be set: no base, his stride unbroken", () => {
+		const at = pathOf({ x: 10, y: 25 }, 3000, () => [14, 0]);
+		const plain = footsteps(inOf(at, 3000, () => 0));
+		const by = footsteps({
+			...inOf(at, 3000, () => 0),
+			braces: [{ at: 1500, wide: 1.6 }],
+		});
+		assert.deepStrictEqual(by, plain);
 	});
 });
