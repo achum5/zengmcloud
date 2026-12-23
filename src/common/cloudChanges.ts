@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2073,
+		date: "2026-12-23",
+		text: "3D dunks look like real dunks. A man running in goes up off one foot with his other knee driven high, keeps the ball at his chest until he is in the air, and brings it over his head only at the end. He throws it straight down through the rim, then his arms come down and he lands on the move. No more hanging in the air with the ball held up, stopping dead before an alley-oop, or the ball jumping from his hand to the rim.",
+	},
+	{
 		n: 2072,
 		date: "2026-12-23",
 		text: "College Daily Schedule: the games come first, with the standings under them. Your school's game can be watched or simmed until the day ends at midnight, even after the last NBA game of the night has tipped off. Every game to come has a headline.",

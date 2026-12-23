@@ -5269,9 +5269,9 @@ const TOMA_N = upBy(
 	[
 		...SLAM_N.slice(0, 3),
 		[0.25, { shN: 128, elN: 100, abN: 14, wrN: 16 }],
-		[0.33, { shN: 182, elN: 88, abN: 12, wrN: 24 }],
-		[0.376, { shN: 205, elN: 78, abN: 8, wrN: 24 }],
-		[0.41, { shN: 194, elN: 40, abN: 6, wrN: 0 }],
+		[0.32, { shN: 182, elN: 88, abN: 12, wrN: 24 }],
+		[0.36, { shN: 203, elN: 78, abN: 8, wrN: 24 }],
+		[0.402, { shN: 192, elN: 42, abN: 4, wrN: 0 }],
 	],
 	SLAM_N,
 	0.44,
