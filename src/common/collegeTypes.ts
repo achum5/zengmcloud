@@ -103,6 +103,9 @@ export type School = Omit<
 	// A school someone coaches: the season its athletic director starts
 	// judging him (BBGM's gracePeriodEnd, collegeLevel/carousel.ts).
 	gracePeriodEnd?: number;
+	// The school its coach left for this job, and when: that offseason his
+	// old players and recruits know him (collegeLevel/coachMove.ts).
+	coachFrom?: { season: number; sid: number };
 	// Expense levels and ticket price (common/collegeBudget.ts), a pro
 	// team's budget's. Computer schools' are set each season from their
 	// size; a coach sets his own (auto ticket price unless autoTicketPrice is
@@ -192,6 +195,9 @@ export type SchoolSeason = Omit<
 	// Finances page's charts. Not on rows from before they were kept.
 	nilBudget?: number;
 	nilPayroll?: number;
+	// A coached school's: the class it signed on this season's signing day,
+	// best first, and its rank in the country (Coach History).
+	signed?: { rank: number; stars: number[] };
 	// Efficiency ratings (collegeLevel/efficiency.ts): the preseason rating
 	// (offense/defense per 100 against the average, tempo as a share of it,
 	// with last season's averages), and the final ratings once the season
@@ -702,8 +708,8 @@ export type RecruitPriority = 1 | 2 | 3;
 
 export type RecruitPromise = "starter" | "minutes";
 
-// A school after him. A computer school's interest grows by `rate` a week
-// from the start; a coached school's by its coach's effort.
+// A school after him. A computer school puts `rate` of its work into him a week
+// (recruiting.ts workBoards); a coached one its coach's effort.
 export type RecruitSuitor = {
 	sid: number;
 	// How well the school fits what he wants, before anyone recruits him.
@@ -711,6 +717,9 @@ export type RecruitSuitor = {
 	rate: number;
 	// Had him on an official visit.
 	visit?: true;
+	// Interest in its coach, who had him or recruited him at his last school
+	// (coachMove.ts).
+	knows?: number;
 };
 
 // A coached school's work on him.
@@ -722,6 +731,9 @@ export type RecruitCoached = {
 	// Scholarship offer: NIL a year (thousands, 0 for none) and a promise.
 	offer?: number;
 	promise?: RecruitPromise;
+	// The offer he had there when he picked another school (its NIL is the
+	// coach's again: recruiting.ts moveOn).
+	lost?: number;
 	// The week of his official visit there.
 	visitWeek?: number;
 };

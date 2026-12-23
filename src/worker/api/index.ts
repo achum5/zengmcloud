@@ -512,6 +512,7 @@ import {
 } from "../core/collegeLevel/manage.ts";
 import type { SchoolRecruitAction } from "../core/collegeLevel/recruiting.ts";
 import { collegeBoardAction } from "../core/collegeLevel/actions.ts";
+import { applyForJob } from "../core/collegeLevel/carousel.ts";
 import { updateCollegeAwards } from "../core/collegeLevel/awards.ts";
 import { updateAwards as updateAwardsCore } from "../core/awards/updateAwards.ts";
 import {
@@ -3450,6 +3451,15 @@ const collegeSchoolRecruitAction = async (action: SchoolRecruitAction) => {
 		await updatePlayMenu();
 	}
 	await toUI("realtimeUpdate", [["playerMovement"]]);
+	return result;
+};
+
+// The coaching carousel: apply for an opening, or take it back.
+const collegeApplyForJob = async (sid: number) => {
+	const result = await applyForJob(sid);
+	await updatePlayMenu();
+	await updateStatus();
+	await toUI("realtimeUpdate", [["gameAttributes"]]);
 	return result;
 };
 
@@ -9441,6 +9451,7 @@ const api = {
 		triviaTeamCatalog,
 		triviaSpinQuestion,
 		collegeRecruitAction: collegeRecruitActionApi,
+		collegeApplyForJob,
 		collegeSchoolRecruitAction,
 		collegeFollowSchool,
 		setCollegeWatchOnly,
