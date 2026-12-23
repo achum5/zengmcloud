@@ -156,8 +156,8 @@ export type CourtSays =
 	// THE GAME AS STAGED (see courtGame.ts): the pregame show - on, over or
 	// skipped, planned (the `n`th planned: the headshots of any before it
 	// let go of) and its lead-in's men in close, side by side - the lead-in's
-	// own time each frame of it, each starter's headshot as it is taken (see
-	// courtFrames.ts shootHeads); the game still being staged with nothing
+	// own time each frame of it, each starter's headshot and star's picture
+	// (`portrait`) as it is taken (see courtFrames.ts shootHeads); the game still being staged with nothing
 	// in its place, staged far enough to show, and its start over (the rest
 	// of it to be staged from now - see stageCourt.ts PACED).
 	| {
@@ -169,7 +169,7 @@ export type CourtSays =
 			leadIn: readonly (number | undefined)[] | undefined;
 	  }
 	| { k: "leadIn"; t: number }
-	| { k: "headshot"; n: number; pid: number; blob: Blob }
+	| { k: "headshot"; n: number; pid: number; blob: Blob; portrait?: true }
 	| { k: "staging"; on: boolean }
 	| { k: "showable"; on: boolean }
 	// A game on the league's clock (see clockReel.ts): the picture up and on

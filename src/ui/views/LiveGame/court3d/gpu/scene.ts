@@ -2688,6 +2688,7 @@ const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	"shootStand",
 	"crossed",
 	"mic",
+	"micLow",
 	// (A coach stood by his bench, or at the table: see crew.ts IDLE.)
 	"ready",
 	"crouch",

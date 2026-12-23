@@ -59,6 +59,13 @@ import {
 	type Body,
 } from "./poses.ts";
 import { arenaSpecFor, type ArenaSpec } from "./arenaSpec.ts";
+import {
+	ANALYST_PID,
+	HOST_PID,
+	micsAt,
+	onAirSpots,
+	THEIR_CAMERA_PID,
+} from "./broadcasters.ts";
 import { STAFF_ON, STAFF_OVER } from "./staffWear.ts";
 import { type BenchSeat, benchLife } from "./benchLife.ts";
 import {
@@ -471,35 +478,51 @@ export const crewFor = (
 			),
 		});
 	});
-	// The pre-game show, out on the floor in front of the table through the
-	// warm-ups: the host with the microphone, the analyst beside him, and
-	// their camera.
+	// The two on the air out on the floor through the warm-ups, a microphone
+	// each, and their camera (see broadcasters.ts).
 	const mr = makeCourtRng(`media|${teamKey(home)}|${gid}`);
-	MEDIA.forEach((m, n) => {
-		const seed = `media|${teamKey(home)}|${n}`;
+	const spots = onAirSpots();
+	for (const [pid, at] of [
+		[HOST_PID, spots.host],
+		[ANALYST_PID, spots.analyst],
+	] as const) {
+		const seed = `media|${teamKey(home)}|${-51 - pid}`;
 		const r = makeCourtRng(seed);
 		const suit = SUITS[Math.floor(mr() * SUITS.length)]!;
+		const woman = mr() < 0.4;
 		out.push({
-			pid: -51 - n,
+			pid,
 			role: "media",
 			team: 0,
-			spot: m.at,
-			...somebody(seed, r, 0.4),
-			dress:
-				m.anim === "shootStand"
-					? dress(
-							PHOTO_TOPS[Math.floor(r() * PHOTO_TOPS.length)]!,
-							PHOTO_PANTS[Math.floor(r() * PHOTO_PANTS.length)]!,
-							{ sleeves: "short", camera: true },
-						)
-					: dress(suit, suit, {
-							sleeves: "long",
-							shirt: r() < 0.7 ? "#f2f2ee" : "#cfdcef",
-							tie: TIES[Math.floor(r() * TIES.length)],
-							...(m.anim === "mic" ? { mic: true } : {}),
-						}),
+			spot: at,
+			...somebody(seed, r, woman ? 1 : 0),
+			dress: inCloth(
+				dress(suit, suit, {
+					sleeves: "long",
+					shirt: r() < 0.7 ? "#f2f2ee" : "#cfdcef",
+					...(woman ? {} : { tie: TIES[Math.floor(r() * TIES.length)] }),
+					trousers: true,
+					mic: true,
+				}),
+			),
 		});
-	});
+	}
+	{
+		const seed = `media|${teamKey(home)}|2`;
+		const r = makeCourtRng(seed);
+		out.push({
+			pid: THEIR_CAMERA_PID,
+			role: "media",
+			team: 0,
+			spot: spots.cameraman,
+			...somebody(seed, r, 0.4),
+			dress: dress(
+				PHOTO_TOPS[Math.floor(r() * PHOTO_TOPS.length)]!,
+				PHOTO_PANTS[Math.floor(r() * PHOTO_PANTS.length)]!,
+				{ sleeves: "short", camera: true },
+			),
+		});
+	}
 	// The moppers, one at each end, in the home team's colors (see
 	// mopState).
 	([0, 1] as const).forEach((end) => {
@@ -1067,12 +1090,6 @@ const trainerState = (
 	};
 };
 
-// Where the pre-game show stands, and what each of them does.
-const MEDIA: { at: Pt; anim: AnimName }[] = [
-	{ at: { x: 45.6, y: 3.3 }, anim: "mic" },
-	{ at: { x: 48.4, y: 3.1 }, anim: "talk" },
-	{ at: { x: 52.6, y: 6.4 }, anim: "shootStand" },
-];
 const TIES = ["#7a1f2b", "#1f3f7a", "#2b2b2f", "#6b5a2a"];
 
 // ---- the coaches --------------------------------------------------------------
@@ -2001,26 +2018,51 @@ const photoState = (
 	};
 };
 
-// The pre-game show: the two on air turned to their camera, it on them.
+// The two on the air before the game, and their camera on them: each turned
+// to it and a little to the other, taking turns at it (see broadcasters.ts) -
+// whoever is talking to the lens, the other one's eyes on him.
+const TO_EACH_OTHER = 0.24;
+const NECK = 50;
 const mediaState = (m: CrewMember, t: number): PlayerState => {
-	const k = -51 - m.pid;
+	const spots = onAirSpots();
 	const at = m.spot!;
-	const cam = MEDIA[2]!.at;
-	const anim = MEDIA[k]!.anim;
-	return {
+	const state = {
 		pid: m.pid,
 		team: m.team,
 		shown: true,
 		x: at.x,
 		y: at.y,
 		z: 0,
-		yaw:
-			anim === "shootStand"
-				? yawTo(at, { x: (MEDIA[0]!.at.x + MEDIA[1]!.at.x) / 2, y: 3.2 })
-				: yawTo(at, cam),
+		moving: false,
+	};
+	if (m.pid === THEIR_CAMERA_PID) {
+		return {
+			...state,
+			yaw: yawTo(at, spots.mid),
+			anim: "shootStand",
+			phase: loopPhase("shootStand", t, m.pid * 0.37),
+		};
+	}
+	const who = m.pid === HOST_PID ? 0 : 1;
+	const them = who === 0 ? spots.analyst : spots.host;
+	const lens = yawTo(at, spots.lens);
+	const round = (to: number) => Math.atan2(Math.sin(to), Math.cos(to));
+	const over = round(yawTo(at, them) - lens);
+	const { anim, was, w } = micsAt(who, t);
+	const deg = (rad: number) =>
+		Math.max(-NECK, Math.min(NECK, (rad * 180) / Math.PI));
+	const turned = Math.sign(over) * TO_EACH_OTHER;
+	const eyes = [deg(-turned), deg(over - turned)] as const;
+	const mine = anim === "mic" ? 0 : 1;
+	return {
+		...state,
+		yaw: lens + turned,
+		look: eyes[mine] * (1 - w) + eyes[1 - mine]! * w,
 		anim,
 		phase: loopPhase(anim, t, m.pid * 0.37),
-		moving: false,
+		...(w > 0
+			? { from: { anim: was, phase: loopPhase(was, t, m.pid * 0.37), w } }
+			: {}),
 	};
 };
 

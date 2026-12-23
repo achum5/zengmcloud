@@ -3370,11 +3370,23 @@ elif ROOF == "closed":
     # "slots": dark ones cut up into it along the court, each side the same
     # [{"y", "w", "long" (half of it), "up", "lamps": [feet from the middle,
     # ...]}] - the court's light theirs; "wells": lamps let into it one by
-    # one [(x, y), ...], alike in every quarter.
+    # one [(x, y), ...], alike in every quarter; "lamps": round floodlights
+    # just under it that light the court, as wells. Two heights at the same
+    # distance across: a step, an upright face of "step" between them.
     TRUSS_X, CW_LEGS, LIGHTS = [], [], []
     CL = SPEC["CLOSED"]
     closed_z = lambda y: float(np.interp(abs(y), *zip(*CL["across"])))
     _tx, _ty = CL["to"]
+
+    def floodlight(x, y, z):
+        # A round one, tipped in at the court.
+        at = Vector((CX + x, CY + y, z))
+        aim = Vector((-x * 0.4, -y, -46.0)).normalized()
+        ax = Vector((1.0, 0.0, 0.0))
+        uy = aim.cross(ax).normalized()
+        face("fixture", [tuple(at + ax * (0.85 * math.cos(t)) + uy * (0.85 * math.sin(t))) for t in np.linspace(0, 2 * math.pi, 9)[:-1]], tuple(aim))
+        LIGHTS.append((at.x, at.y, at.z - 0.4))
+
     _slots = CL.get("slots", ())
     _ys = {0.0, _ty} | {y for y, _ in CL["across"] if y < _ty} | {s["y"] + o * s["w"] / 2 for s in _slots for o in (-1, 1)}
     for a, b in zip(sorted(_ys), sorted(_ys)[1:]):
@@ -3382,12 +3394,20 @@ elif ROOF == "closed":
         _ys |= {a + (b - a) * i / n for i in range(n)}
     _ys = sorted(_ys)
     _xs = sorted({*np.linspace(-_tx, _tx, int(math.ceil(2 * _tx / 18.0)) + 1), *(o * s["long"] for s in _slots for o in (-1, 1))})
+    # (Beside a step each piece is as high as its own side of it.)
+    _steps = [(a[0], a[1], b[1]) for a, b in zip(CL["across"], CL["across"][1:]) if a[0] == b[0]]
+    _in = 1e-6 if _steps else 0.0
     for ya, yb in zip(_ys, _ys[1:]):
+        za, zb = closed_z(ya + _in), closed_z(yb - _in)
         for xa, xb in zip(_xs, _xs[1:]):
             if any(abs((ya + yb) / 2 - s["y"]) < s["w"] / 2 and abs(xa + xb) / 2 < s["long"] for s in _slots):
                 continue
             for sd in (-1, 1):
-                face("ceiling", [(CX + xa, CY + sd * ya, closed_z(ya)), (CX + xb, CY + sd * ya, closed_z(ya)), (CX + xb, CY + sd * yb, closed_z(yb)), (CX + xa, CY + sd * yb, closed_z(yb))], (0, 0, -1))
+                face("ceiling", [(CX + xa, CY + sd * ya, za), (CX + xb, CY + sd * ya, za), (CX + xb, CY + sd * yb, zb), (CX + xa, CY + sd * yb, zb)], (0, 0, -1))
+    for y, z0, z1 in _steps:
+        for xa, xb in zip(_xs, _xs[1:]):
+            for sd in (-1, 1):
+                face(CL.get("step", "ceiling"), [(CX + xa, CY + sd * y, z0), (CX + xb, CY + sd * y, z0), (CX + xb, CY + sd * y, z1), (CX + xa, CY + sd * y, z1)], (0, -sd if z1 < z0 else sd, 0))
     for s in _slots:
         y0, y1, x1 = s["y"] - s["w"] / 2, s["y"] + s["w"] / 2, s["long"]
         top = closed_z(s["y"]) + s["up"]
@@ -3398,24 +3418,26 @@ elif ROOF == "closed":
                 face("black", q(y0, closed_z(y0)) + q(y0, top)[::-1], (0, sd, 0))
                 face("black", q(y1, closed_z(y1)) + q(y1, top)[::-1], (0, -sd, 0))
             for x in s["lamps"]:
-                # (A round floodlight in it, tipped in at the court.)
-                at = Vector((CX + x, CY + sd * s["y"], closed_z(s["y"]) + 0.35))
-                aim = Vector((-x * 0.4, -sd * s["y"], -46.0)).normalized()
-                ax = Vector((1.0, 0.0, 0.0))
-                uy = aim.cross(ax).normalized()
-                face("fixture", [tuple(at + ax * (0.85 * math.cos(t)) + uy * (0.85 * math.sin(t))) for t in np.linspace(0, 2 * math.pi, 9)[:-1]], tuple(aim))
-                LIGHTS.append((at.x, at.y, at.z - 0.4))
+                floodlight(x, sd * s["y"], closed_z(s["y"]) + 0.35)
+    for x, y in CL.get("lamps", ()):
+        for sx in (-1, 1) if x else (1,):
+            for sy in (-1, 1) if y else (1,):
+                pipe("steel", (CX + sx * x, CY + sy * y, closed_z(y) - 1.5), (CX + sx * x, CY + sy * y, closed_z(y)), 0.35, 6)
+                floodlight(sx * x, sy * y, closed_z(y) - 1.55)
     for x, y in CL.get("wells", ()):
         for sx in (-1, 1):
             for sy in (-1, 1):
                 z = closed_z(y) - 0.04
                 face("suiteLight", [(CX + sx * x + 0.6 * i, CY + sy * y + 0.6 * j, z) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1))
-    # The banners' pipe, under the ceiling.
-    BAN_Y = Y0 - BANNERS_BACK
-    BATTEN_Z = CZ + 10.0
-    pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.12, 6, step=12)
-    for x in range(-72, 73, 24):
-        pipe("steel", (CX + x, BAN_Y, BATTEN_Z), (CX + x, BAN_Y, closed_z(BAN_Y - CY)), 0.05, 4)
+    # The banners' pipe, under the ceiling (or before its end walls).
+    if BANNERS_END:
+        hang_banners(lambda x, y: closed_z(y - CY))
+    else:
+        BAN_Y = Y0 - BANNERS_BACK
+        BATTEN_Z = CZ + 10.0
+        pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.12, 6, step=12)
+        for x in range(-72, 73, 24):
+            pipe("steel", (CX + x, BAN_Y, BATTEN_Z), (CX + x, BAN_Y, closed_z(BAN_Y - CY)), 0.05, 4)
 elif not SHELL:
     # The deck, in squares (its light baked at each corner: brighter over the
     # court than out over the stands).
