@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1975,
+		date: "2026-12-23",
+		text: "3D games: teammates go in at the rim behind a drive more often, and all the way. A man who sets off for the basket as a teammate drives now runs a real NBA player's whole cut, and a big man who has set a screen rolls, pops or slips off it the way NBA big men do, in one smooth run.",
+	},
+	{
 		n: 1974,
 		date: "2026-12-23",
 		text: "3D games: the sound was checked against 13 real NBA broadcasts, and it is wider now. The crowd and the floor spread out left to right the way they do on TV, where before most of it came from one spot in the middle. The arena plays something under most possessions, with seven new beats, and starts it up again after an offensive rebound. There is a low rumble of a full building under everything, and the floor no longer drops away so far at a whistle.",
