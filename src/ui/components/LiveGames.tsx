@@ -6,6 +6,7 @@ import type { MpLiveGame } from "../../common/types.ts";
 import {
 	inLiveOrder,
 	LIVE_LIST,
+	liveOfLevel,
 	useLiveGame,
 	useLiveOrder,
 } from "../hooks/useLiveGames.ts";
@@ -14,7 +15,8 @@ import { helpers } from "../util/helpers.ts";
 import { local, useLocal } from "../util/local.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { toWorker } from "../util/toWorker.ts";
-import { watchHere } from "../util/watchedHere.ts";
+import { getLevelSideNow } from "../util/levelSideNow.ts";
+import { watchHere, watchHereUrl } from "../util/watchedHere.ts";
 import { Excitement } from "./Excitement.tsx";
 import { BetCoin } from "./Sportsbook/BetLink.tsx";
 import { TeamLogoInline } from "./TeamLogoInline.tsx";
@@ -236,6 +238,10 @@ export const LiveScoresStrip = ({ className }: { className?: string }) => {
 	if (mpLiveGames.length === 0) {
 		return null;
 	}
+	// (The side the screen is on, if it has any.)
+	const college = getLevelSideNow() === "college";
+	const allCollege =
+		liveOfLevel(mpLiveGames, college).length > 0 ? college : !college;
 
 	return (
 		<div
@@ -246,7 +252,7 @@ export const LiveScoresStrip = ({ className }: { className?: string }) => {
 			{__SPORT === "basketball" && mpLiveGames.length > 1 && !ownLiveSim ? (
 				<a
 					className="live-score live-score-all"
-					href={helpers.leagueUrl(["daily_schedule", "live"])}
+					href={watchHereUrl(true, allCollege)}
 				>
 					<span>Live</span>
 					<span>Games</span>

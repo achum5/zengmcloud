@@ -16,9 +16,20 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2033,
+		n: 2035,
 		date: "2026-12-23",
 		text: "Point at a team, a player or a game card and it now comes slightly off the screen toward you: a touch bigger where it is, with a soft shadow under it. It no longer slides up the page.",
+	},
+	{
+		n: 2034,
+		date: "2026-12-23",
+		text: "Today's Daily Schedule keeps to its own level's live games: with college on, only college games play at the top and are in the list, and on the pro side only pro games.",
+	},
+	{
+		n: 2033,
+		date: "2026-12-23",
+		text: "3D faces: new expressions (taken back out).",
+		quiet: true,
 	},
 	{
 		n: 2032,
