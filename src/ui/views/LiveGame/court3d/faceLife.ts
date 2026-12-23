@@ -4,13 +4,21 @@ import { type BallState, type PlayerState, tellsAt } from "./evaluate.ts";
 import { yellOf } from "./figure.ts";
 import { type Pt3, rimPt, switchedAt, withBaskets } from "./geometry.ts";
 import {
-	FACE_AT_REST,
-	type FaceMoves,
-	type FaceRig,
-	rigAtRest,
-	rigNow,
-	RIG_VEC4,
-} from "./faceRig.ts";
+	addBoth,
+	addFace,
+	addLook,
+	faceTowards,
+	fadeFace,
+	littleInto,
+	type LookName,
+	LOOKS,
+	settle,
+	type Style,
+	styleOf,
+	talkInto,
+} from "./faceLooks.ts";
+import { type FaceRig, rigAtRest, rigNow, RIG_VEC4 } from "./faceRig.ts";
+import { type Face, JAW, LID, newFace, UNIT_AT } from "./faceUnits.ts";
 import type { AnimName } from "./poses.ts";
 import { hash01 } from "./stepper.ts";
 
@@ -20,91 +28,121 @@ import { hash01 } from "./stepper.ts";
 // `grin`), and from what has just happened to him (see outburst.ts,
 // feltNow.ts); his breath as he tires (see skin.ts heatAt); his blinks; and where his eyes are (see eyesOn), ahead of his head.
 //
-// As a man's face goes out there: finishing at the rim, boxing
-// out, fighting through a screen, his teeth set and his eyes narrowed, his
-// brows down; a dunk or a block let out in a shout, his brows up and
-// together, his eyes screwed up; a shooter's face still, his eyes on the
-// rim, not a blink between his gather and the ball leaving him; a man
-// called for a foul, his brows up, his mouth going; a man tired out at the
-// line, his mouth open with his breath; a man pleased with himself, his
-// own smile (see faceRig.ts `grin`).
+// As a man's face goes out there: finishing at the rim, boxing out,
+// fighting through a screen, his teeth set or his lips bitten shut, his eyes
+// narrowed, his brows down; a dunk or a block let out in a shout, all of his
+// face in it; a shooter's face still, his eyes on the rim, not a blink
+// between his gather and the ball leaving him; a man called for a foul, his
+// brows up, his mouth going; a man tired out at the line, his mouth open
+// with his breath; a man pleased with himself, his own smile. What each of
+// those is, muscle by muscle, and each man's own way of it: faceLooks.ts.
 
 // HOW HIS FACE GOES FOR AN ACT (for so much of it - from, to - eased in and
-// out; all of it if not said): his jaw open (as figure.ts yellOf has it, its
-// own: for these acts on top), his smile, his brows up (down under 0) and
-// drawn together, his eyes narrowed; his mouth going with words (`talk`:
-// jaw open so much at the most, see talking); his eyes held on what he
-// looks at, no blink (`still`).
+// out; all of it if not said): which looks (see faceLooks.ts), so much of
+// each - `effort`, his own way of setting himself to it (see Style); how
+// much of what he feels they leave there (`over`: 1, none of it - see
+// faceNow); his mouth going with words (`talk`: jaw open so much at the
+// most); his eyes held on what he looks at, no blink (`still`). His jaw as
+// figure.ts yellOf has it open.
 type Express = {
-	jaw?: number;
-	smile?: number;
-	brow?: number;
-	frown?: number;
-	squint?: number;
+	looks?: readonly (readonly [LookName | "effort", number])[];
+	over?: number;
 	talk?: number;
 	still?: boolean;
-	// His eyes shut, so far (see HUG_SHUT).
-	shut?: number;
+	// His eyes shut on it, from as he is pulled in till he is let go of (see
+	// HUG_SHUT).
+	shut?: boolean;
 	span?: readonly [number, number];
 };
-// Hard at it (teeth set, eyes narrowed, brows down) - so much of it.
+// Hard at it, so much of it.
 const effort = (k: number, span?: readonly [number, number]): Express => ({
-	frown: 0.55 * k,
-	squint: 0.7 * k,
-	jaw: 0.12 * k,
+	looks: [["effort", k]],
 	...(span && { span }),
 });
-// Letting it out in a shout (as his jaw is - see yellOf): brows drawn down
-// and together, eyes screwed up.
-const SHOUT: Express = { brow: 0.1, frown: 0.8, squint: 0.75 };
-// On the ball's flight, still.
-const FOCUS: Express = { squint: 0.15, frown: 0.12, still: true };
-const SMILE = (k: number): Express => ({ smile: k, squint: 0.35 * k });
+const looking = (look: LookName, k = 1, more?: Omit<Express, "looks">) =>
+	({ looks: [[look, k]], ...more }) satisfies Express;
+// Letting it out in a shout (as his jaw is - see yellOf).
+const SHOUT = looking("roar");
+// Pleased with him, so much: his mouth shut, up to his teeth, up to all of
+// it.
+const SMILE = (k: number): Express => ({
+	looks:
+		k < 0.45
+			? [["pleased", 0.6 + k]]
+			: k < 0.7
+				? [["grin", 0.45 + 0.75 * k]]
+				: [["beam", 0.2 + 0.85 * k]],
+});
 // Held tight in a long hug (see embrace.ts), his eyes shut, from as he is
-// pulled in till he is let go of: smiling, his brows up in the middle of it.
+// pulled in till he is let go of.
 const HUG_SHUT = [0.17, 0.77] as const;
-const HUGGED: Express = { ...SMILE(0.5), brow: 0.3, shut: 0.94 };
+const HUGGED: Express = { looks: [["pleased", 0.8]], shut: true };
 // Shouting for joy, not at anybody.
-const JOY: Express = { smile: 0.9, brow: 0.35, squint: 0.45 };
+const JOY = looking("joyShout");
+const words = (talk: number, ...looks: [LookName, number][]): Express => ({
+	talk,
+	looks,
+	over: 0.5,
+});
 const EXPRESS: Partial<Record<AnimName, Express>> = {
-	sprint: effort(0.35),
-	boxOut: effort(0.65),
-	boxOutHigh: effort(0.65),
-	boxOutWide: effort(0.65),
-	fight: effort(0.8),
-	bump: effort(0.55),
-	post: effort(0.45),
-	postUp: effort(0.5),
-	postUpSeal: effort(0.6),
-	screen: effort(0.4),
-	screenChest: effort(0.45),
-	screenWide: effort(0.45),
-	closeout: effort(0.4),
-	contest: { ...effort(0.5), brow: 0.25 },
-	contestTwo: { ...effort(0.5), brow: 0.25 },
-	contestFace: { ...effort(0.6), brow: 0.2 },
-	rebound: effort(0.7),
-	board: { ...effort(0.6), ...SHOUT, squint: 0.7 },
-	boardTuck: { ...effort(0.6), ...SHOUT, squint: 0.7 },
-	boardSplit: { ...effort(0.6), ...SHOUT, squint: 0.7 },
-	boardHigh: { ...effort(0.6), ...SHOUT, squint: 0.7 },
-	snatch: effort(0.7),
-	tip: effort(0.6),
-	tipSet: effort(0.6),
-	tipShot: effort(0.6),
-	layup: effort(0.5, [0.2, 0.95]),
-	layupHop: effort(0.55, [0.2, 0.95]),
-	lobLayup: effort(0.55, [0.2, 0.95]),
-	lobLayupTwo: effort(0.55, [0.2, 0.95]),
-	layupClutch: effort(0.6, [0.2, 0.95]),
-	reverseLayup: effort(0.55, [0.2, 0.95]),
-	fingerRoll: effort(0.4, [0.2, 0.95]),
-	scoop: effort(0.45, [0.2, 0.95]),
-	powerLayup: effort(0.8, [0.15, 0.95]),
-	euroStep: effort(0.5),
-	euroStepHigh: effort(0.5),
-	spinMove: effort(0.45),
-	spinMoveDeep: effort(0.45),
+	sprint: effort(0.4),
+	boxOut: effort(0.75),
+	boxOutHigh: effort(0.75),
+	boxOutWide: effort(0.75),
+	fight: effort(0.95),
+	bump: effort(0.7),
+	post: effort(0.55),
+	postUp: effort(0.65),
+	postUpSeal: effort(0.75),
+	screen: effort(0.5),
+	screenChest: effort(0.55),
+	screenWide: effort(0.55),
+	closeout: effort(0.5),
+	contest: effort(0.65),
+	contestTwo: effort(0.65),
+	contestFace: effort(0.75),
+	rebound: effort(0.85),
+	board: {
+		looks: [
+			["effort", 0.5],
+			["roar", 0.5],
+		],
+	},
+	boardTuck: {
+		looks: [
+			["effort", 0.5],
+			["roar", 0.5],
+		],
+	},
+	boardSplit: {
+		looks: [
+			["effort", 0.5],
+			["roar", 0.5],
+		],
+	},
+	boardHigh: {
+		looks: [
+			["effort", 0.5],
+			["roar", 0.5],
+		],
+	},
+	snatch: effort(0.85),
+	tip: effort(0.75),
+	tipSet: effort(0.75),
+	tipShot: effort(0.75),
+	layup: effort(0.65, [0.2, 0.95]),
+	layupHop: effort(0.7, [0.2, 0.95]),
+	lobLayup: effort(0.7, [0.2, 0.95]),
+	lobLayupTwo: effort(0.7, [0.2, 0.95]),
+	layupClutch: effort(0.75, [0.2, 0.95]),
+	reverseLayup: effort(0.7, [0.2, 0.95]),
+	fingerRoll: effort(0.5, [0.2, 0.95]),
+	scoop: effort(0.55, [0.2, 0.95]),
+	powerLayup: effort(1, [0.15, 0.95]),
+	euroStep: effort(0.6),
+	euroStepHigh: effort(0.6),
+	spinMove: effort(0.55),
+	spinMoveDeep: effort(0.55),
 	dunk: SHOUT,
 	dunkKnee: SHOUT,
 	dunk1: SHOUT,
@@ -126,11 +164,26 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	roarUp: SHOUT,
 	chestPound: SHOUT,
 	jerseyTug: SHOUT,
-	tooSmall: SHOUT,
+	tooSmall: {
+		looks: [
+			["disgust", 0.4],
+			["smirk", 0.6],
+		],
+	},
 	raiseRoof: SHOUT,
 	chestBump: SHOUT,
-	celebrate: { ...SHOUT, smile: 0.4 },
-	celebrateBoth: { ...SHOUT, smile: 0.4 },
+	celebrate: {
+		looks: [
+			["roar", 0.45],
+			["joyShout", 0.6],
+		],
+	},
+	celebrateBoth: {
+		looks: [
+			["roar", 0.45],
+			["joyShout", 0.6],
+		],
+	},
 	joyLeap: JOY,
 	linkLeap: JOY,
 	linkStand: SMILE(0.9),
@@ -142,59 +195,64 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	trophyGive: SMILE(0.7),
 	trophyTake: SMILE(0.7),
 	trophyPick: SMILE(0.5),
-	skyPoint: { brow: 0.4, squint: 0.3 },
-	cheer: { ...SMILE(0.5), brow: 0.4 },
-	takeCharge: { squint: 1, frown: 0.5 },
-	takeChargeFold: { squint: 1, frown: 0.5 },
-	offFeet: { squint: 0.6, frown: 0.6 },
-	chargeDown: { squint: 0.9, frown: 0.6, jaw: 0.25 },
-	chargeDownFold: { squint: 0.9, frown: 0.6, jaw: 0.25 },
-	fall: { brow: 0.7, squint: 0.5, jaw: 0.3 },
-	stumble: { brow: 0.6, jaw: 0.25 },
-	jolt: { brow: 0.4, squint: 0.4 },
-	sitFloor: { squint: 0.5, frown: 0.4 },
-	reel: { squint: 0.7, frown: 0.6 },
-	dunkedOn: { squint: 0.8, frown: 0.5, jaw: 0.3 },
-	stareDown: { squint: 0.7, frown: 0.7 },
-	hurt: { squint: 1, frown: 1, jaw: 0.3, smile: 0 },
-	hurtKnee: { squint: 1, frown: 1, jaw: 0.3 },
-	hurtAnkle: { squint: 1, frown: 1, jaw: 0.3 },
-	hurtHead: { squint: 1, frown: 1, jaw: 0.25 },
-	hurtHand: { squint: 0.9, frown: 0.9, jaw: 0.2 },
-	hurtArm: { squint: 0.9, frown: 0.9, jaw: 0.2 },
-	protest: { brow: 0.6, frown: 0.55, talk: 0.55 },
-	protestUp: { brow: 0.8, frown: 0.4, talk: 0.6 },
-	protestArm: { brow: 0.55, frown: 0.6, talk: 0.55 },
-	protestShrug: { brow: 0.9, frown: 0.3, talk: 0.4 },
-	benchProtest: { brow: 0.6, frown: 0.55, talk: 0.5 },
-	benchUpProtest: { brow: 0.7, frown: 0.5, talk: 0.6 },
-	talk: { talk: 0.45 },
-	sitTalk: { talk: 0.4 },
-	sitMicTalk: { talk: 0.4 },
-	sitCall: { talk: 0.35 },
-	sitComfort: { talk: 0.35 },
-	benchTalk: { talk: 0.4 },
-	podiumTalk: { talk: 0.4 },
-	interview: { talk: 0.4, brow: 0.1 },
-	callPlay: { talk: 0.6, brow: 0.2 },
-	coachKneel: { talk: 0.6, brow: 0.2, frown: 0.15 },
-	coachBoard: { talk: 0.45, frown: 0.2 },
-	coachTell: { talk: 0.6, brow: 0.2, frown: 0.1 },
-	tendTell: { talk: 0.6, brow: 0.15 },
-	tend: { frown: 0.15 },
-	legsOut: { talk: 0.4 },
-	direct: { talk: 0.6, brow: 0.2, frown: 0.2 },
-	callBall: { talk: 0.6, brow: 0.3 },
-	clapCall: { talk: 0.6, brow: 0.2 },
-	waveBall: { talk: 0.5, brow: 0.3 },
-	beckon: { talk: 0.6, brow: 0.3 },
-	report: { talk: 0.35 },
-	announce: { talk: 0.55, brow: 0.15 },
-	explain: { talk: 0.5, brow: 0.2 },
-	calm: { talk: 0.35 },
-	plead: { talk: 0.6, brow: 0.35, frown: 0.2 },
-	showsMonitor: { talk: 0.25, squint: 0.2 },
-	atMonitor: { squint: 0.3, frown: 0.1 },
+	skyPoint: looking("proud", 0.8),
+	cheer: {
+		looks: [
+			["grin", 0.7],
+			["awe", 0.3],
+		],
+	},
+	takeCharge: looking("wince", 1),
+	takeChargeFold: looking("wince", 1),
+	offFeet: looking("grimace", 0.8),
+	chargeDown: looking("wince", 0.9),
+	chargeDownFold: looking("wince", 0.9),
+	fall: looking("startled", 0.9),
+	stumble: looking("startled", 0.75),
+	jolt: looking("wince", 0.55),
+	sitFloor: looking("tsk", 0.8),
+	reel: looking("grimace", 0.8),
+	dunkedOn: looking("wince", 0.8),
+	stareDown: looking("stare", 1.1),
+	hurt: looking("pain", 1),
+	hurtKnee: looking("pain", 1),
+	hurtAnkle: looking("pain", 1),
+	hurtHead: looking("pain", 1),
+	hurtHand: looking("pain", 0.9),
+	hurtArm: looking("pain", 0.9),
+	protest: words(0.5, ["disbelief", 0.6], ["argue", 0.4]),
+	protestUp: words(0.55, ["plead", 0.8], ["argue", 0.2]),
+	protestArm: words(0.5, ["argue", 0.7], ["disbelief", 0.3]),
+	protestShrug: words(0.35, ["disbelief", 0.7], ["shrug", 0.4]),
+	benchProtest: words(0.45, ["argue", 0.6], ["disbelief", 0.4]),
+	benchUpProtest: words(0.55, ["disbelief", 0.6], ["argue", 0.4]),
+	talk: words(0.4),
+	sitTalk: words(0.35),
+	sitMicTalk: words(0.35),
+	sitCall: words(0.3),
+	sitComfort: words(0.3, ["plead", 0.25]),
+	benchTalk: words(0.35),
+	podiumTalk: words(0.35),
+	interview: words(0.35),
+	callPlay: words(0.55, ["focus", 0.4]),
+	coachKneel: words(0.55, ["argue", 0.3]),
+	coachBoard: words(0.4, ["focus", 0.5]),
+	coachTell: words(0.55, ["argue", 0.25]),
+	tendTell: words(0.5),
+	tend: looking("focus", 0.7, { over: 0.4 }),
+	legsOut: words(0.35),
+	direct: words(0.55, ["argue", 0.35]),
+	callBall: words(0.55, ["awe", 0.4]),
+	clapCall: words(0.55, ["argue", 0.3]),
+	waveBall: words(0.45, ["awe", 0.4]),
+	beckon: words(0.55, ["awe", 0.4]),
+	report: words(0.3),
+	announce: words(0.5),
+	explain: words(0.45, ["disbelief", 0.2]),
+	calm: words(0.3),
+	plead: words(0.55, ["plead", 0.9]),
+	showsMonitor: words(0.25, ["focus", 0.5]),
+	atMonitor: looking("focus", 0.9),
 	highFive: SMILE(0.5),
 	reachFive: SMILE(0.4),
 	lowFive: SMILE(0.4),
@@ -215,14 +273,45 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	helpUp: SMILE(0.25),
 	thanks: SMILE(0.35),
 	thanksBoth: SMILE(0.35),
-	dance: { ...SMILE(0.8), jaw: 0.2 },
-	shimmy: { ...SMILE(0.75), brow: 0.2 },
+	dance: {
+		looks: [
+			["beam", 0.6],
+			["laugh", 0.4],
+		],
+	},
+	shimmy: {
+		looks: [
+			["smirk", 0.6],
+			["grin", 0.5],
+		],
+	},
 	goggles: SMILE(0.6),
-	threeUp: { ...SMILE(0.45), brow: 0.2 },
-	nightNight: SMILE(0.4),
-	iceVeins: { smile: 0.25, frown: 0.25, squint: 0.3 },
-	shush: { frown: 0.2, squint: 0.3 },
-	waveOff: { frown: 0.3, squint: 0.3 },
+	threeUp: {
+		looks: [
+			["smirk", 0.7],
+			["pleased", 0.4],
+		],
+	},
+	nightNight: looking("smirk", 0.8),
+	iceVeins: {
+		looks: [
+			["stare", 0.7],
+			["smirk", 0.35],
+		],
+	},
+	shush: {
+		looks: [
+			["stare", 0.6],
+			["smirk", 0.3],
+		],
+	},
+	waveOff: {
+		looks: [
+			["disgust", 0.6],
+			["tsk", 0.4],
+		],
+	},
+	shootStand: looking("focus", 0.6),
 };
 // Whether he talks, doing that.
 export const talksIn = (anim: AnimName): boolean => !!EXPRESS[anim]?.talk;
@@ -257,22 +346,6 @@ const EASE = 0.08;
 const ease = (u: number, span: readonly [number, number] = [0, 1]) => {
 	const k = Math.min((u - span[0]) / EASE, (span[1] - u) / EASE, 1);
 	return k <= 0 ? 0 : k * k * (3 - 2 * k);
-};
-
-// HIS MOUTH GOING WITH WORDS: a syllable every so long (ms), each open so
-// much of the most (some hardly - the pauses between words); eased from one
-// to the next.
-const SYLLABLE = 170;
-export const talking = (pid: number, t: number, most: number): number => {
-	const f = t / SYLLABLE;
-	const k = Math.floor(f);
-	const open = (n: number) => {
-		const h = hash01(pid * 7 + 3, n);
-		return h < 0.22 ? 0.05 : 0.35 + 0.65 * hash01(pid * 7 + 4, n);
-	};
-	const a = f - k;
-	const s = (1 - Math.cos(Math.PI * a)) / 2;
-	return most * (open(k) + (open(k + 1) - open(k)) * s);
 };
 
 // HIS BREATH: worn out (see skin.ts heatAt), his mouth open with it - from
@@ -339,21 +412,32 @@ export const blinkAt = (pid: number, t: number): number => {
 
 // HIS OWN GRIN, AT EASE: a man drawn smiling (see faceRig.ts `grin`) keeps
 // so much of it about him, with nothing else on his face.
-const OWN_SMILE = 0.12;
+const OWN_SMILE = 0.16;
 
 // HIS FACE AT t, by what he is doing (`st`, its pose's face - see poses.ts
-// `yell`, `grin`), what has just happened to him (`tl`), how worked up he
-// is (`heat`) and his own grin (0 - 1) - and, in a scene, how he is with
-// those round him (see acting.ts): his smile coming and going, his words in
-// phrases, while he has the floor. `into` filled, and handed back.
-const TEETH = { from: 0.4, jaw: [0, 0.3] } as const;
-const teethOf = (pid: number, smile: number): number => {
-	const u = (smile - TEETH.from) / (1 - TEETH.from);
-	if (u <= 0) {
-		return 0;
-	}
-	const [least, most] = TEETH.jaw;
-	return Math.min(1, u) * (least + (most - least) * hash01(pid, 71) ** 0.6);
+// `yell`, `grin`), what has just happened to him and how he is with those
+// round him (`st.act`: see acting.ts, feltNow.ts), how worked up he is
+// (`heat`) and his own grin (0 - 1). `into` filled, and handed back (what is
+// asked of his face: see faceFrame for how it gets there). His blinks are
+// their own (see blinkNow).
+const under: Face = newFace();
+const GRUNT: { most: number; jaw: Partial<Record<LookName, number>> } = {
+	most: 0.45,
+	jaw: { strainTeeth: 0.3, strainShut: 0, strainLip: 0.12, strainOpen: 0.9 },
+};
+// (A shout: his teeth and his brows down, or for joy as he is glad - some
+// men roar at that too.)
+const shoutInto = (
+	into: Face,
+	k: number,
+	good: number,
+	pid: number,
+	s: Style,
+) => {
+	const joy =
+		Math.min(1, Math.max(0, 1.6 * good)) * (0.35 + 0.65 * hash01(pid, 77));
+	addLook(into, "roar", k * (1 - joy), s);
+	addLook(into, "joyShout", k * joy, s);
 };
 export const faceNow = (
 	st: PlayerState,
@@ -361,80 +445,119 @@ export const faceNow = (
 	heat: number,
 	pose: { yell: number; grin: number } | undefined,
 	ownGrin: number,
-	into: FaceMoves,
-): FaceMoves => {
+	into: Face,
+): Face => {
+	const { pid, act } = st;
+	const s = styleOf(pid);
 	const x = EXPRESS[st.anim];
 	const u = st.phase > 1 ? st.phase % 1 : st.phase;
 	const k = x ? ease(u, x.span) : 0;
-	// His mouth: as his act has it open (see yellOf - a loop's each time
-	// round), his pose's, his words.
+	const glad = act?.glad ?? 1;
+	into.set(s.rest);
+	// What he feels, wherever he is.
+	if (act) {
+		addFace(into, act.feels, 1);
+		into[LID] = into[LID]! + act.lid;
+	}
+	// What he does with his face doing that - over what he feels, most of it.
+	let on = 0;
+	under.fill(0);
+	if (x?.looks && k > 0) {
+		for (const [name, w] of x.looks) {
+			const look = name === "effort" ? s.effort : name;
+			const good = LOOKS[look] as { smile?: unknown };
+			const much = w * k * (good.smile === undefined ? 1 : glad);
+			if (look === "roar") {
+				shoutInto(under, much, act?.good ?? 0, pid, s);
+			} else {
+				addLook(under, look, much, s);
+			}
+			on = Math.max(on, much);
+		}
+	}
+	const grin = (pose?.grin ?? 0) * (act?.grin ?? 1);
+	if (grin > on) {
+		addLook(under, grin > 0.6 ? "beam" : "grin", grin - on, s);
+		on = grin;
+	}
+	// A shout on his pose - the bench up for a play - or his act's own (see
+	// yellOf): with it, all of a shout's, not his mouth alone.
 	const yell = Math.max(yellOf(st), pose?.yell ?? 0);
-	const act = st.act;
-	const talk = x?.talk ? talking(st.pid, t, x.talk) * k * (act?.voice ?? 1) : 0;
-	into.jaw = Math.max((x?.jaw ?? 0) * k, x?.talk ? talk : yell, act?.jaw ?? 0);
-	into.smile = Math.max(
-		(x?.smile ?? 0) * k * (act?.glad ?? 1),
-		(pose?.grin ?? 0) * (act?.grin ?? 1),
-		act?.smile ?? 0,
-	);
-	// (Down for how he feels, unless what he does has them somewhere.)
-	const brow = (x?.brow ?? 0) * k;
-	const own = act?.brow ?? 0;
-	into.brow = brow === 0 ? own : Math.max(brow, own);
-	into.frown = Math.max((x?.frown ?? 0) * k, act?.frown ?? 0);
-	into.lower = Math.max(
-		(x?.squint ?? 0) * k,
-		0.35 * into.smile,
-		act?.squint ?? 0,
-	);
-	// (Smiling wide, his lips come apart over his teeth - some men's, more
-	// than others'.)
-	into.jaw = Math.max(into.jaw, teethOf(st.pid, into.smile));
-	// (A mouth doesn't go both ways at once; nor one wide open.)
-	into.sorrow = act?.sorrow ?? 0;
-	into.down =
-		(act?.down ?? 0) *
-		(1 - Math.min(1, 1.5 * into.smile)) *
-		(1 - 0.6 * Math.min(1, into.jaw));
-	// (A shout on his pose - the bench up for a play - his brows up with it.)
-	if (yell > 0 && !x?.talk) {
-		into.brow = Math.max(into.brow, SHOUT.brow! * yell);
-		into.frown = Math.max(into.frown, 0.5 * SHOUT.frown! * yell);
-		into.lower = Math.max(into.lower, 0.6 * SHOUT.squint! * yell);
+	if (yell > 0 && !x?.talk && on < yell) {
+		shoutInto(
+			under,
+			0.85 * (yell - on),
+			Math.max(act?.good ?? 0, 2 * grin),
+			pid,
+			s,
+		);
+		on = Math.max(on, yell);
 	}
-	// (Getting going hard, he sets his face for it.)
+	// Getting going hard, he sets his face for it.
 	const drive = Math.max(0, st.drive ?? 0);
-	if (drive > 0) {
-		into.frown = Math.max(into.frown, 0.35 * drive);
-		into.lower = Math.max(into.lower, 0.4 * drive);
+	if (drive > 0 && on < 0.6 * drive) {
+		addLook(under, s.effort, 0.6 * drive - on, s);
+		on = Math.max(on, 0.6 * drive);
 	}
-	// Nothing on his face: his own grin - or worn out, his breath.
-	const busy =
-		into.jaw +
-		into.smile +
-		into.frown +
-		Math.abs(into.brow) +
-		into.sorrow +
-		into.down;
-	if (busy < 0.05) {
-		into.smile = OWN_SMILE * ownGrin;
+	if (on > 0) {
+		fadeFace(into, 1 - Math.min(1, 1.1 * on) * (x?.over ?? 0.9));
+		addFace(into, under, 1);
 	}
-	into.jaw = Math.max(into.jaw, breath(st.pid, t, heat) * (1 - into.smile));
-	// His blinks - none with his eyes held on the rim for his shot; his
-	// lids down a little as he narrows his eyes.
-	const still = FOCUSED.has(st.anim) || !!x?.still;
-	if (still) {
-		into.lower = Math.max(into.lower, FOCUS.squint!);
-		into.frown = Math.max(into.frown, FOCUS.frown!);
+	// (A smile caught, or of his own: see acting.ts.)
+	if (act && act.smile > on * (into[UNIT_AT.smile]! > 0 ? 1 : 0)) {
+		const more = act.smile - Math.min(act.smile, into[UNIT_AT.smile]!);
+		addLook(into, act.smile > 0.45 ? "grin" : "pleased", more, s);
 	}
-	into.lid = Math.max(
-		still ? 0 : blinkAt(st.pid, t),
-		0.3 * into.lower,
-		act?.lid ?? 0,
-		x?.shut ? x.shut * ease(u, HUG_SHUT) : 0,
+	if (yell > 0 && !x?.talk) {
+		// (Only a grunt with it, at work: his jaw as he sets it.)
+		const grunt =
+			yell <= GRUNT.most && x?.looks?.[0]?.[0] === "effort"
+				? (GRUNT.jaw[s.effort] ?? 1)
+				: 1;
+		into[JAW] = Math.max(
+			grunt < 1 ? into[JAW]! : 0,
+			yell * grunt * (0.85 + 0.15 * hash01(pid, 73)),
+		);
+	}
+	// His words.
+	const talk = Math.max(
+		x?.talk ? x.talk * k * (act?.voice ?? 1) : 0,
+		act?.talk ?? 0,
 	);
-	return into;
+	talkInto(pid, t, talk, into);
+	// Nothing on his face: his own grin, a brow of his own, what goes over
+	// anybody's (see faceLooks.ts littleInto) - and worn out, his breath.
+	const busy = Math.min(1, on + (act ? act.much : 0));
+	if (busy < 0.6) {
+		addLook(into, "pleased", OWN_SMILE * ownGrin * (1 - busy / 0.6), s);
+	}
+	littleInto(pid, t, (0.9 - 0.55 * busy) * (talk > 0.05 ? 0.3 : 1), into);
+	const smile = Math.min(1, into[UNIT_AT.smile]!);
+	const puff = breath(pid, t, heat) * (1 - smile);
+	if (puff > into[JAW]!) {
+		into[JAW] = puff;
+		addBoth(into, "funnel", 0.6 * puff);
+	}
+	if (FOCUSED.has(st.anim) || x?.still) {
+		fadeFace(into, 0.35);
+		addLook(into, hash01(pid, 74) < 0.35 ? "focusOpen" : "focus", 1, s);
+	}
+	return settle(into);
 };
+// (HIS BLINKS - none with his eyes held on the rim for his shot; his eyes
+// shut, held.)
+const blinkNow = (st: PlayerState, t: number): number => {
+	const x = EXPRESS[st.anim];
+	const u = st.phase > 1 ? st.phase % 1 : st.phase;
+	return Math.max(
+		FOCUSED.has(st.anim) || x?.still ? 0 : blinkAt(st.pid, t),
+		st.act?.blink ?? 0,
+		x?.shut ? 0.95 * ease(u, HUG_SHUT) : 0,
+	);
+};
+// Whether he has words in his mouth.
+const wordsIn = (st: PlayerState) =>
+	talksIn(st.anim) || (st.act?.talk ?? 0) > 0.05;
 
 // WHERE HIS EYES ARE (a point on the floor's frame, feet), as his act has
 // them: on the rim he shoots at, from his gather on; on the man he is about
@@ -579,21 +702,31 @@ export const wanderAt = (pid: number, t: number): [number, number] => {
 // down - past that, his eyes as far as they go); his upper lids down so
 // much with them looking all the way down, up so much looking all the way
 // up.
-export const GAZE = { yaw: 35, up: 25, down: 30, lidDown: 0.35, lidUp: 0.15 };
+export const GAZE = { yaw: 35, up: 22, down: 30, lidDown: 0.35, lidUp: 0.15 };
 // HIS HEAD WITH THEM: tipped up or down so much of the way his eyes are
-// to what they are on (to so far at the most, degrees: up, down), catching
-// up with them over so long (ms) - his eyes there first, his head after.
+// to what they are on - more of what is further than so far off (degrees), as
+// nobody watches a ball on the rim out of the top of his eyes - to so far at
+// the most (up, down), catching up with them over so long (ms): his eyes
+// there first, his head after.
 // His head rocks on his neck round where his skull sits on it (faces.js units
 // in his head - see headGeo.ts HEAD_MID: down, back - as neck.ts has it).
 export const HEAD_WITH_EYES = {
 	share: 0.35,
-	up: 15,
-	down: 12,
+	past: 14,
+	more: 0.45,
+	up: 28,
+	down: 14,
 	ms: 160,
 	pivot: [0, 60, -14],
 } as const;
 // (With somebody, not at play: his head comes up off his knees to him.)
-const HEAD_WITH_ACT = { share: 0.6, up: 26, down: 16 } as const;
+const HEAD_WITH_ACT = {
+	share: 0.6,
+	past: 14,
+	more: 0.2,
+	up: 28,
+	down: 16,
+} as const;
 
 // HIS HEAD TIPPED on his neck, `pose` (see gpu/heads3d.ts headPose: the
 // middle of his face, then the way across, down and out of his face) into
@@ -717,12 +850,15 @@ const eyeMiddle = (
 // how far his head was tipped, when (`up`: all of it, and what he acts).
 export type FaceKept = {
 	face: Float32Array;
+	// (What is on it now, each of his muscles: see faceTowards.)
+	now: Face;
 	pose: Float32Array;
 	tilt: number;
 	up: number;
 	t: number;
 };
-const moves: FaceMoves = { ...FACE_AT_REST };
+const wants: Face = newFace();
+const shown: Face = newFace();
 const onAt: [number, number, number] = [0, 0, 0];
 const angles: [number, number] = [0, 0];
 export const faceFrame = (
@@ -743,12 +879,17 @@ export const faceFrame = (
 ): FaceKept => {
 	const k: FaceKept = kept ?? {
 		face: new Float32Array(RIG_VEC4 * 4),
+		now: newFace(),
 		pose: new Float32Array(12),
 		tilt: Number.NaN,
 		up: 0,
 		t,
 	};
-	const f = faceNow(st, t, heat, pose, deep.rig?.mouth.grin ?? 0, moves);
+	const s = styleOf(st.pid);
+	faceNow(st, t, heat, pose, deep.rig?.mouth.grin ?? 0, wants);
+	faceTowards(k.now, wants, Number.isNaN(k.tilt) ? -1 : t - k.t, wordsIn(st));
+	const f = shown;
+	f.set(k.now);
 	const eye = eyeMiddle(deep.eyes);
 	const act = st.act;
 	const on = act?.on ?? eyesOn(tl, st, t, ball, men);
@@ -768,7 +909,11 @@ export const faceFrame = (
 	if (to) {
 		anglesTo(head, eye, to, angles);
 		const w = act?.on ? HEAD_WITH_ACT : HEAD_WITH_EYES;
-		want = Math.max(-w.down, Math.min(w.up, angles[1] * w.share));
+		const far = angles[1];
+		want =
+			far * w.share +
+			Math.sign(far) * Math.max(0, Math.abs(far) - w.past) * w.more;
+		want = Math.max(-w.down, Math.min(w.up, want));
 	}
 	want = (want * Math.PI) / 180;
 	const dt = t - k.t;
@@ -792,18 +937,23 @@ export const faceFrame = (
 	let [yaw, up] = to ? angles : wanderAt(st.pid, t);
 	yaw = Math.max(-GAZE.yaw, Math.min(GAZE.yaw, yaw));
 	up = Math.max(-GAZE.down, Math.min(GAZE.up, up));
-	// (His lids with them.)
-	if (up < 0) {
-		f.lid = Math.max(f.lid, (-up / GAZE.down) * GAZE.lidDown);
-	} else if (f.lid < 0.05) {
-		f.lid = Math.min(f.lid, -(up / GAZE.up) * GAZE.lidUp);
-	}
+	// (His lids with them; and his blinks, over all of it.)
+	const lid = f[LID]!;
+	f[LID] = Math.max(
+		up < 0
+			? Math.max(lid, 0.5 * lid + (-up / GAZE.down) * GAZE.lidDown)
+			: lid - (up / GAZE.up) * GAZE.lidUp,
+		blinkNow(st, t),
+	);
 	const ya = (yaw * Math.PI) / 180;
 	const pa = (up * Math.PI) / 180;
-	rigNow(rigAtRest(deep.rig), deep.rig, f, k.face, [
-		Math.sin(ya) * Math.cos(pa),
-		-Math.sin(pa),
-		Math.cos(ya) * Math.cos(pa),
-	]);
+	rigNow(
+		rigAtRest(deep.rig),
+		deep.rig,
+		f,
+		k.face,
+		[Math.sin(ya) * Math.cos(pa), -Math.sin(pa), Math.cos(ya) * Math.cos(pa)],
+		s.creased,
+	);
 	return k;
 };

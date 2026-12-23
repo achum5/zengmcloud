@@ -30,6 +30,8 @@ $teal: lighten(#20c997, 20);
 $cyan: lighten(#17a2b8, 20);
 
 $primary: $orange;
+// On a dark page a hovered link gets brighter, not dimmer.
+$link-hover-color: mix(#fff, $orange, 35%);
 $secondary: $gray-300;
 $body-secondary-color: $gray-400; // Previously was $text-muted before Bootstrap 5.3
 $input-placeholder-color: $gray-400;

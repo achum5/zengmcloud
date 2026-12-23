@@ -29,7 +29,7 @@ describe("footwork", () => {
 		const STEP = 32;
 		let travel = 0;
 		let slide = 0;
-		const { tl } = compile("a", 120);
+		const tl = (game ??= compile("a", 140).tl);
 		for (const tr of tl.tracks.values()) {
 			let prev:
 				| { x: number; y: number; feet: { x: number; y: number }[] }
@@ -76,7 +76,7 @@ describe("footwork", () => {
 		let frames = 0;
 		let up = 0;
 		let down = 0;
-		const { tl } = compile("a", 120);
+		const tl = (game ??= compile("a", 140).tl);
 		for (const tr of tl.tracks.values()) {
 			for (let t = 200_000; t < 500_000; t += STEP) {
 				const st = evalPlayer(tl, tr.pid, t);
@@ -136,7 +136,7 @@ describe("footwork", () => {
 					(SIDEWAYS.has(from) && FORWARD.has(to))));
 		let starts = 0;
 		let slid = 0;
-		const { tl } = compile("a", 120);
+		const tl = (game ??= compile("a", 140).tl);
 		for (const tr of tl.tracks.values()) {
 			let prev: { x: number; y: number; z: number }[] | undefined;
 			for (let t = 200_000; t < 500_000; t += STEP) {
@@ -273,7 +273,7 @@ describe("footwork", () => {
 	// in the first ten minutes, nearly all setting off.)
 	test("easing out of the last move, it fades to the end - not dropped in a frame", () => {
 		const STEP = 16;
-		const { tl } = compile("a", 120);
+		const tl = (game ??= compile("a", 140).tl);
 		const cuts = cameraCuts(tl);
 		let eases = 0;
 		let dropped = 0;
@@ -320,7 +320,7 @@ describe("footwork", () => {
 		]);
 		const body = bodyOf();
 		const STEP = 16;
-		const { tl } = compile("a", 120);
+		const tl = (game ??= compile("a", 140).tl);
 		let frames = 0;
 		let slid = 0;
 		for (const tr of tl.tracks.values()) {
@@ -370,14 +370,10 @@ describe("footwork", () => {
 	test("sliding, the foot he is down on stays pointed where it came down", () => {
 		const { down, spun, far } = slideSpin();
 		assert.isAbove(down, 2000);
-		// (0.24 to 0.43 a game as the director lays it, 0.27 to 0.32
-		// stepped.)
-		assert.isBelow(spun / down, 0.33);
-		// (Turned far: per foot down, as the more of a game is played at
-		// real speed - see pacing.ts - the more feet there are down. Before
-		// fast-forward played the lead-in to each shot: 4 of 4,201, now 8
-		// of 6,483.)
-		assert.isAtMost(far / down, 0.0015);
+		// (0.19 a game.)
+		assert.isBelow(spun / down, 0.25);
+		// (Turned far: none.)
+		assert.isAtMost(far / down, 0.001);
 	}, 240_000);
 
 	// Shuffling quick, the foot that steps gets going off the floor and slows
@@ -464,7 +460,7 @@ const footDrops = () => {
 	let jumps = 0;
 	let drops = 0;
 	let flicks = 0;
-	const { tl } = compile("a", 120);
+	const tl = (game ??= compile("a", 140).tl);
 	for (const tr of tl.tracks.values()) {
 		let prev:
 			| {
@@ -530,7 +526,7 @@ const leadFlips = () => {
 	const STEP = 16;
 	let flips = 0;
 	let most = 0;
-	const { tl } = compile("a", 120);
+	const tl = (game ??= compile("a", 140).tl);
 	for (const tr of tl.tracks.values()) {
 		let prev: { joints: Pt3[]; left: boolean } | undefined;
 		for (let t = 0; t < Math.min(tl.end, 900_000); t += STEP) {
@@ -575,7 +571,7 @@ const takeoffSlope = () => {
 	const DZ = 0.02;
 	let frames = 0;
 	let most = 0;
-	const { tl } = compile("a", 120);
+	const tl = (game ??= compile("a", 140).tl);
 	for (const tr of tl.tracks.values()) {
 		for (let t = 0; t < Math.min(tl.end, 900_000); t += 16) {
 			const st = evalPlayer(tl, tr.pid, t);
@@ -1053,7 +1049,10 @@ const slideSpin = () => {
 				!st.shown ||
 				st.anim !== "shuffle" ||
 				!st.way ||
-				(st.from !== undefined && st.from.w > 0.05)
+				(st.from !== undefined && st.from.w > 0.05) ||
+				// (All but stood, he turns on the ball of his foot as anybody
+				// does.)
+				speedOf(tl, tr.pid, t) < 4
 			) {
 				prev = undefined;
 				turned.fill(0);

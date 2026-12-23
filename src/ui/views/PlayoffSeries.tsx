@@ -100,7 +100,8 @@ const HeroTeam = ({
 		<a
 			className={side === "home" ? "ps-cap ps-cap-home" : "ps-cap ps-cap-away"}
 			href={rosterUrl(t, season)}
-			aria-label={`${t.region} ${t.name}`}
+			tabIndex={-1}
+			aria-hidden="true"
 		>
 			<Logo
 				url={t.imgURL ?? t.imgURLSmall}
@@ -109,7 +110,8 @@ const HeroTeam = ({
 			/>
 		</a>
 	);
-	// (Its city and name, too, a link to its page.)
+	// (Its city and name, too: the two are one button, and rise together. The
+	// words are the link a keyboard or a screen reader gets.)
 	const words = (
 		<a
 			className={clsx(
@@ -339,7 +341,7 @@ export const Leaders = ({
 		p ? (
 			<Leader
 				className={clsx(
-					"ps-leader",
+					"ps-leader lift-link",
 					side === "home" ? "ps-leader-home" : "ps-leader-away",
 				)}
 				href={linked ? helpers.leagueUrl(["player", p.pid]) : undefined}

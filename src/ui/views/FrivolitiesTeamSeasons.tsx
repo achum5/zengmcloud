@@ -10,7 +10,7 @@ import {
 	teamMovOrDiffStat,
 	wrappedTeamMovOrDiff,
 } from "../components/MovOrDiff.tsx";
-import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
+import { LogoLink } from "../components/LogoLink.tsx";
 import { useLocal } from "../util/local.ts";
 import { teamOvrDisplay } from "../../common/teamRatings.ts";
 import { schoolTid } from "../../common/college.ts";
@@ -86,9 +86,10 @@ const FrivolitiesTeamSeasons = ({
 				ts.rank,
 				{
 					value: (
-						<div className="d-flex align-items-center gap-1">
-							<TeamLogoInline imgURL={ts.imgURL} imgURLSmall={ts.imgURLSmall} />
-							<a
+						<div className="d-flex align-items-center">
+							<LogoLink
+								imgURL={ts.imgURL}
+								imgURLSmall={ts.imgURLSmall}
 								href={helpers.leagueUrl([
 									"roster",
 									`${ts.abbrev}_${ts.tid}`,
@@ -96,7 +97,7 @@ const FrivolitiesTeamSeasons = ({
 								])}
 							>
 								{teamRegionAndName}
-							</a>
+							</LogoLink>
 						</div>
 					),
 					searchValue: teamRegionAndName,

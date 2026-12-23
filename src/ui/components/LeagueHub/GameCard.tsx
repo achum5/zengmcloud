@@ -221,7 +221,10 @@ const PhonePlayerLine = ({
 	const space = name.indexOf(" ");
 	const short = space > 0 ? `${name[0]}. ${name.slice(space + 1)}` : name;
 	return (
-		<a className="lh-gc-prev" href={helpers.leagueUrl(["player", p.pid])}>
+		<a
+			className="lh-gc-prev lift-link"
+			href={helpers.leagueUrl(["player", p.pid])}
+		>
 			<Face pid={p.pid} season={season} />
 			<span className="lh-gc-prev-text">
 				<span className="lh-gc-prev-name">{short}</span>
@@ -323,7 +326,10 @@ const Leader = ({
 	return (
 		<div className="lh-gc-leader">
 			{/* (The face and the name one link to the player.) */}
-			<a className="lh-gc-player" href={helpers.leagueUrl(["player", p.pid])}>
+			<a
+				className="lh-gc-player lift-link"
+				href={helpers.leagueUrl(["player", p.pid])}
+			>
 				<Face pid={p.pid} season={season} />
 				<span className="lh-gc-leader-name">
 					<span className="lh-gc-first">{first}</span>
