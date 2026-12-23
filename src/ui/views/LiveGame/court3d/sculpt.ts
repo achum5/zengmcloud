@@ -95,6 +95,7 @@ import {
 	underPalm,
 	turnInto,
 	turnSums,
+	type AnimName,
 	type Body,
 	type Limb,
 	type Pose,
@@ -1864,8 +1865,9 @@ const REACH = new Set<string>([
 ]);
 const REACH_UP = 0.3;
 // AN OFFICIAL'S HANDS, as the signal has them: the whistle a fist straight
-// up; a charge a fist punched out; a travel the fists rolled; a three
-// three fingers up; a push both palms out.
+// up, or, no foul, his hand flat; a charge a fist punched out; a travel the
+// fists rolled; a three three fingers up; a push both palms out; so many
+// shots, so many fingers.
 const SIGNAL_UP = 0.5;
 const signalOf = (
 	anim: string,
@@ -1885,11 +1887,21 @@ const signalOf = (
 					? "fist"
 					: anim === "signalUp" && up > SIGNAL_UP
 						? "fist"
-						: anim === "threeUp" && up > SIGNAL_UP
+						: (anim === "threeUp" || anim === "signalTry") && up > SIGNAL_UP
 							? "three"
-							: anim === "signalPush"
-								? "splay"
-								: undefined;
+							: which === "R" && SHOTS_SHOWN[anim]
+								? SHOTS_SHOWN[anim]
+								: anim === "signalPush"
+									? "splay"
+									: anim === "signalStop" || anim === "signalChop"
+										? "flat"
+										: undefined;
+// (How many at the line, on his fingers.)
+const SHOTS_SHOWN: Partial<Record<string, Grip>> = {
+	signalOne: "point",
+	signalTwo: "two",
+	signalThree: "three",
+};
 // Hung on the rim this far (see onRim): his hands hooked over it.
 const HOOK_ON = 0.5;
 // Hands clasped with another man's, from when to when, and which: a dap's
@@ -2067,6 +2079,7 @@ const IN_PLAY = new Set<string>([
 	"signalHit",
 	"signalHold",
 	"signalSide",
+	"signalCount",
 	"slide",
 	"snatch",
 	"spinMove",
@@ -2135,6 +2148,38 @@ const placedGrip = (q: Pose, near: boolean): Grip | undefined => {
 	}
 	return undefined;
 };
+// The acts with his palms turned up to the roof - asking, or lifting - and
+// how far `which` of his hands is turned in one of them at the moment (0 to 1:
+// over as his arms come up for it, back as they go down).
+const PALMS_UP: ReadonlySet<AnimName> = new Set<AnimName>([
+	"protest",
+	"protestShrug",
+	"armsSpread",
+	"crowdUp",
+]);
+const palmsUp = (st: PlayerState, which: "R" | "L"): number => {
+	const as = st.arm?.as;
+	const on =
+		as && (st.arm!.both || st.arm!.hand === which)
+			? PALMS_UP.has(as.anim)
+				? as.phase
+				: undefined
+			: PALMS_UP.has(st.anim)
+				? st.phase
+				: undefined;
+	return on === undefined
+		? 0
+		: Math.min(1, Math.max(0, Math.min(on, 1 - on) / 0.18)) *
+				(as ? st.arm!.w : 1);
+};
+const ACT_GRIP: Partial<Record<AnimName, Grip>> = {
+	flex: "fist",
+	fistLow: "fist",
+	fingerWag: "point",
+	dismiss: "relaxed",
+	protestShrug: "relaxed",
+	clapHard: "flat",
+};
 const gripFor = (
 	st: PlayerState,
 	which: "R" | "L",
@@ -2142,6 +2187,14 @@ const gripFor = (
 	q?: Pose,
 	raised = false,
 ): Grip => {
+	// (With an act's arms, on the move: that act's hands - see evaluate.ts
+	// ArmPose `as`.)
+	const on = st.arm;
+	if (on?.as && on.w > 0.5 && (on.both || on.hand === which)) {
+		return (
+			ACT_GRIP[on.as.anim] ?? (q && placedGrip(q, which === "R")) ?? "open"
+		);
+	}
 	// (What that hand is saying: one arm's, or his other one's with it.)
 	const said = st.arm?.hand === which ? st.arm : st.arm?.other;
 	if (
@@ -2647,6 +2700,7 @@ export type HandGrip =
 	| "splay"
 	| "clasp"
 	| "hook"
+	| "two"
 	| "three";
 export type HandBuild = {
 	halfW: number;
@@ -2810,9 +2864,10 @@ export const handMasses = ({
 	const restOf = (i: number): number[] =>
 		grip === "fist" ||
 		(grip === "point" && i > 0) ||
+		(grip === "two" && i > 1) ||
 		(grip === "three" && i > 2)
 			? [1.45, 1.75, 1.05]
-			: grip === "point" || grip === "three"
+			: grip === "point" || grip === "two" || grip === "three"
 				? [0.02, 0.04, 0.02]
 				: grip === "relaxed"
 					? [0.24 + 0.06 * i, 0.5 + 0.08 * i, 0.32 + 0.05 * i]
@@ -2843,7 +2898,13 @@ export const handMasses = ({
 							: grip === "relaxed"
 								? 0.05
 								: 0.02;
-	if (fingerR * kMid < 0.9 && grip !== "point" && grip !== "three" && !onto) {
+	if (
+		fingerR * kMid < 0.9 &&
+		grip !== "point" &&
+		grip !== "two" &&
+		grip !== "three" &&
+		!onto
+	) {
 		// Too small to tell apart: the four as one, flat like the palm, bent
 		// as the middle two are.
 		for (const o of [-1, 1]) {
@@ -2881,6 +2942,7 @@ export const handMasses = ({
 	const thumb =
 		grip === "fist" ||
 		grip === "point" ||
+		grip === "two" ||
 		grip === "three" ||
 		grip === "clasp" ||
 		grip === "hook"
@@ -3623,6 +3685,28 @@ export const build = (
 			palmN = unit(
 				square(
 					lerpV(palmN, addV(v3(0, 0, 0), chestFwd, -1), Math.min(1, folded)),
+					h,
+				),
+				palmN,
+			);
+		}
+		// What was that? - or up, all of you: his palms to the roof.
+		const up = palmsUp(st, which);
+		if (up > 0) {
+			palmN = unit(square(lerpV(palmN, addV(upV, fwd, 0.25), up), h), palmN);
+		}
+		// A hand of his at his own face, or over his heart (see poses.ts
+		// gestured): its palm onto him - not edge on to him, the way it hangs.
+		const atFace = which === "R" ? q.faceN : q.faceF;
+		const atHeart = which === "R" ? q.heartN : q.heartF;
+		if (atFace > 0 || atHeart > 0) {
+			const onto =
+				atFace > atHeart
+					? subV(sk.head, addV(wrist, h, H * PALM_AT))
+					: cross(subV(sk.chest, sk.pelvis), subV(sk.armL.root, sk.armR.root));
+			palmN = unit(
+				square(
+					lerpV(palmN, unit(onto, fwd), Math.min(1, Math.max(atFace, atHeart))),
 					h,
 				),
 				palmN,

@@ -41,6 +41,7 @@ import {
 	LIES_LOW,
 	STROKE,
 } from "./bounce.ts";
+import { armMoved } from "./contact.ts";
 import { HUNG_APART, HUNG_FLARE, hungWrist } from "./hungHold.ts";
 import { pow, sameEverywhere, sameLog, samePow } from "./sameMath.ts";
 import {
@@ -4795,6 +4796,64 @@ const TROPHY_AT = {
 } satisfies Record<string, Partial<Pose>>;
 export const TROPHY_PASS = { in: 0.42, out: 0.62 } as const;
 
+// (Both arms: out to his sides, palms out; clapping, so far apart, so far
+// down in it; lifting the house.)
+const spread = (sh: number, el: number, ab: number, lean: number) =>
+	pose({
+		shN: sh,
+		elN: el,
+		abN: ab,
+		wrN: 38,
+		shF: sh,
+		elF: el,
+		abF: ab,
+		wrF: 38,
+		lean,
+	});
+const clapped = (apart: number, down: number) =>
+	pose({
+		clasp: 1,
+		claspOut: 1.05,
+		claspUp: -0.35 - 2 * down,
+		claspApart: apart,
+		lean: 8 + 40 * down,
+		nod: 4,
+	});
+const lifted = (sh: number, el: number, ab: number) =>
+	pose({
+		shN: sh,
+		elN: el,
+		abN: ab,
+		wrN: 48,
+		shF: sh,
+		elF: el,
+		abF: ab,
+		wrF: 48,
+		lean: 2 - sh / 25,
+		nod: -4,
+	});
+
+// An official holding up how many shots: a hand up by his shoulder, out in
+// front of him, his fingers the number (see sculpt.ts signalOf).
+const SHOTS_UP = {
+	kind: "act",
+	n: 4,
+	keys: [
+		[0, pose({ shN: 104, elN: 74, abN: 20, shF: -4, elF: 22 })],
+		[0.3, pose({ shN: 112, elN: 64, abN: 20, shF: -4, elF: 22, lean: -1 })],
+		[1, pose({ shN: 110, elN: 66, abN: 20, shF: -5, elF: 22, lean: -1 })],
+	] as [number, Pose][],
+} as const;
+const HANDS_ON_HIPS = pose({
+	shN: -6,
+	elN: 56,
+	abN: 30,
+	shF: -6,
+	elF: 56,
+	abF: 30,
+	onHipN: 1,
+	onHipF: 1,
+});
 export const ANIMS = {
 	// Never still: he settles down into his knees and back up, his
 	// shoulders swaying over his hips, his hands drifting - easy, but at a
@@ -11380,15 +11439,82 @@ export const ANIMS = {
 		],
 	},
 	// ---- the officials ----
-	// The whistle: a fist straight up, the clock stopped.
+	// (Each only his arms and how he holds himself over them: his legs are
+	// his own steps', and he is eased into it from however he was and out of
+	// it to whatever comes next - see officials.ts.)
+	//
+	// A foul: a fist straight up, the clock stopped.
 	signalUp: {
 		kind: "act",
-		n: 5,
+		n: 4,
 		keys: [
-			[0, P.ready],
-			[0.2, pose({ shN: 178, elN: 0, abN: 8, shF: 12, elF: 20, lean: -2 })],
-			[0.85, pose({ shN: 176, elN: 2, abN: 8, shF: 12, elF: 22, lean: -2 })],
-			[1, P.ready],
+			[0, pose({ shN: 172, elN: 10, abN: 9, shF: -4, elF: 20, lean: -1 })],
+			[0.3, pose({ shN: 178, elN: 2, abN: 8, shF: -4, elF: 18, lean: -2 })],
+			[1, pose({ shN: 176, elN: 4, abN: 8, shF: -5, elF: 20, lean: -2 })],
+		],
+	},
+	// Anything else that stops it - out of bounds, a violation, a timeout -
+	// his hand open, the palm to them.
+	signalStop: {
+		kind: "act",
+		n: 4,
+		keys: [
+			[0, pose({ shN: 166, elN: 12, abN: 12, shF: -4, elF: 20, lean: -1 })],
+			[0.3, pose({ shN: 172, elN: 4, abN: 11, shF: -4, elF: 18, lean: -1 })],
+			[1, pose({ shN: 170, elN: 6, abN: 11, shF: -5, elF: 20, lean: -1 })],
+		],
+	},
+	// The clock on: his arm up, and chopped down to his side.
+	signalChop: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[0, pose({ shN: 168, elN: 8, abN: 12, shF: -5, elF: 20 })],
+			[0.52, pose({ shN: 170, elN: 6, abN: 11, shF: -5, elF: 20 })],
+			[0.68, pose({ shN: 96, elN: 10, abN: 12, shF: -5, elF: 20, lean: 2 })],
+			[0.8, pose({ shN: 22, elN: 8, abN: 14, shF: -5, elF: 20, lean: 3 })],
+			[1, pose({ shN: -4, elN: 16, abN: 10, shF: -5, elF: 20, lean: 1 })],
+		],
+	},
+	// A three in the air: one arm up, three fingers.
+	signalTry: {
+		kind: "act",
+		n: 4,
+		keys: [
+			[0, pose({ shN: 164, elN: 14, abN: 14, shF: -5, elF: 20 })],
+			[0.25, pose({ shN: 172, elN: 6, abN: 12, shF: -5, elF: 18 })],
+			[1, pose({ shN: 170, elN: 8, abN: 12, shF: -5, elF: 20 })],
+		],
+	},
+	// How many at the line: one, two or three fingers, up in front of his
+	// shoulder.
+	signalOne: SHOTS_UP,
+	signalTwo: SHOTS_UP,
+	signalThree: SHOTS_UP,
+	// Good, and one: his arm up, and swung down from the shoulder - it
+	// counts.
+	signalCount: {
+		kind: "act",
+		n: 7,
+		keys: [
+			[0, pose({ shN: 150, elN: 50, abN: 14, shF: -4, elF: 24 })],
+			[0.35, pose({ shN: 158, elN: 40, abN: 12, shF: -4, elF: 24, lean: -2 })],
+			[0.62, pose({ shN: 62, elN: 18, abN: -8, shF: -6, elF: 24, lean: 7 })],
+			[1, pose({ shN: 50, elN: 20, abN: -10, shF: -6, elF: 24, lean: 6 })],
+		],
+	},
+	// The shot clock gone: his fingers tapping the top of his head.
+	signalShot: {
+		kind: "act",
+		n: 9,
+		keys: [
+			[0, pose({ onHeadN: 1, shF: -4, elF: 20 })],
+			[0.25, pose({ onHeadN: 1, shF: -4, elF: 20 })],
+			[0.4, pose({ onHeadN: 0.72, shN: 128, elN: 100, abN: 40, elF: 20 })],
+			[0.55, pose({ onHeadN: 1, shF: -4, elF: 20 })],
+			[0.7, pose({ onHeadN: 0.72, shN: 128, elN: 100, abN: 40, elF: 20 })],
+			[0.85, pose({ onHeadN: 1, shF: -4, elF: 20 })],
+			[1, pose({ onHeadN: 1, shF: -4, elF: 20 })],
 		],
 	},
 	// What the foul was, after the fist: a hand chopped down on his other
@@ -11397,58 +11523,31 @@ export const ANIMS = {
 		kind: "act",
 		n: 8,
 		keys: [
-			[0, P.ready],
-			[0.2, pose({ shN: 112, elN: 82, abN: -10, shF: 58, elF: 84, abF: -8 })],
-			[0.42, pose({ shN: 64, elN: 56, abN: -22, shF: 58, elF: 84, abF: -8 })],
-			[0.58, pose({ shN: 106, elN: 80, abN: -10, shF: 58, elF: 84, abF: -8 })],
-			[0.8, pose({ shN: 64, elN: 56, abN: -22, shF: 58, elF: 84, abF: -8 })],
-			[1, P.ready],
+			[0, pose({ shN: 104, elN: 84, abN: -8, shF: 58, elF: 84, abF: -8 })],
+			[0.24, pose({ shN: 64, elN: 56, abN: -22, shF: 58, elF: 84, abF: -8 })],
+			[0.46, pose({ shN: 102, elN: 80, abN: -10, shF: 58, elF: 84, abF: -8 })],
+			[0.68, pose({ shN: 64, elN: 56, abN: -22, shF: 58, elF: 84, abF: -8 })],
+			[1, pose({ shN: 64, elN: 58, abN: -22, shF: 57, elF: 82, abF: -8 })],
 		],
 	},
 	// a hand round his other wrist, held - holding;
 	signalHold: {
 		kind: "act",
-		n: 5,
+		n: 4,
 		keys: [
-			[0, P.ready],
-			[0.25, pose({ shN: 50, elN: 72, abN: -26, shF: 52, elF: 60, abF: -6 })],
-			[0.85, pose({ shN: 50, elN: 74, abN: -26, shF: 54, elF: 58, abF: -6 })],
-			[1, P.ready],
+			[0, pose({ shN: 50, elN: 72, abN: -26, shF: 52, elF: 60, abF: -6 })],
+			[0.5, pose({ shN: 56, elN: 74, abN: -26, shF: 58, elF: 58, abF: -6 })],
+			[1, pose({ shN: 50, elN: 74, abN: -26, shF: 54, elF: 58, abF: -6 })],
 		],
 	},
 	// both hands on his hips - blocking;
 	signalBlock: {
 		kind: "act",
-		n: 5,
+		n: 4,
 		keys: [
-			[0, P.ready],
-			[
-				0.25,
-				pose({
-					shN: -6,
-					elN: 56,
-					abN: 30,
-					shF: -6,
-					elF: 56,
-					abF: 30,
-					onHipN: 1,
-					onHipF: 1,
-				}),
-			],
-			[
-				0.85,
-				pose({
-					shN: -6,
-					elN: 56,
-					abN: 30,
-					shF: -6,
-					elF: 56,
-					abF: 30,
-					onHipN: 1,
-					onHipF: 1,
-				}),
-			],
-			[1, P.ready],
+			[0, HANDS_ON_HIPS],
+			[0.4, HANDS_ON_HIPS],
+			[1, HANDS_ON_HIPS],
 		],
 	},
 	// both hands pushed out from his chest - pushing;
@@ -11456,11 +11555,11 @@ export const ANIMS = {
 		kind: "act",
 		n: 6,
 		keys: [
-			[0, P.ready],
-			[0.3, pose({ shN: 46, elN: 120, shF: 46, elF: 120 })],
-			[0.55, pose({ shN: 84, elN: 8, shF: 84, elF: 8, lean: 4 })],
-			[0.75, pose({ shN: 50, elN: 112, shF: 50, elF: 112 })],
-			[1, P.ready],
+			[0, pose({ shN: 46, elN: 118, shF: 46, elF: 118 })],
+			[0.35, pose({ shN: 84, elN: 8, shF: 84, elF: 8, lean: 4 })],
+			[0.6, pose({ shN: 50, elN: 112, shF: 50, elF: 112, lean: 1 })],
+			[0.85, pose({ shN: 82, elN: 10, shF: 82, elF: 10, lean: 4 })],
+			[1, pose({ shN: 78, elN: 18, shF: 78, elF: 18, lean: 3 })],
 		],
 	},
 	// a fist punched out - the charge, the offensive foul.
@@ -11468,11 +11567,10 @@ export const ANIMS = {
 		kind: "act",
 		n: 6,
 		keys: [
-			[0, P.ready],
-			[0.3, pose({ shN: 62, elN: 128, abN: 6, shF: 14, elF: 22 })],
-			[0.5, pose({ shN: 88, elN: 6, abN: 6, shF: 14, elF: 22, lean: 4 })],
-			[0.85, pose({ shN: 86, elN: 8, abN: 6, shF: 14, elF: 22, lean: 2 })],
-			[1, P.ready],
+			[0, pose({ shN: 58, elN: 126, abN: 6, shF: -2, elF: 24 })],
+			[0.2, pose({ shN: 62, elN: 128, abN: 6, shF: -2, elF: 24 })],
+			[0.42, pose({ shN: 88, elN: 6, abN: 6, shF: -8, elF: 26, lean: 5 })],
+			[1, pose({ shN: 86, elN: 8, abN: 6, shF: -6, elF: 26, lean: 3 })],
 		],
 	},
 	// An arm straight out to his right: the way the ball goes, the way the
@@ -11481,10 +11579,9 @@ export const ANIMS = {
 		kind: "act",
 		n: 5,
 		keys: [
-			[0, P.ready],
-			[0.25, pose({ shN: 90, elN: 0, abN: 86, shF: 14, elF: 22 })],
-			[0.85, pose({ shN: 92, elN: 2, abN: 84, shF: 14, elF: 22 })],
-			[1, P.ready],
+			[0, pose({ shN: 88, elN: 16, abN: 78, shF: -4, elF: 22 })],
+			[0.25, pose({ shN: 92, elN: 0, abN: 86, shF: -4, elF: 22 })],
+			[1, pose({ shN: 91, elN: 3, abN: 84, shF: -5, elF: 22 })],
 		],
 	},
 	// Both hands up on top of his head, the elbows out: he can't believe
@@ -12313,13 +12410,12 @@ export const ANIMS = {
 		kind: "act",
 		n: 8,
 		keys: [
-			[0, P.ready],
-			[0.18, pose({ shN: 66, elN: 18, abN: 34, wrN: -20, lean: -2 })],
-			[0.36, pose({ shN: 74, elN: 92, abN: 28, wrN: 10, lean: -2 })],
-			[0.54, pose({ shN: 66, elN: 22, abN: 34, wrN: -20, lean: -2 })],
-			[0.72, pose({ shN: 74, elN: 92, abN: 28, wrN: 10, lean: -2 })],
-			[0.86, pose({ shN: 62, elN: 30, abN: 32, wrN: -10, lean: -1 })],
-			[1, P.ready],
+			[0, pose({ shN: 60, elN: 24, abN: 34, wrN: -20, shF: -5, elF: 20 })],
+			[0.2, pose({ shN: 66, elN: 18, abN: 34, wrN: -20, shF: -5, elF: 20 })],
+			[0.42, pose({ shN: 74, elN: 92, abN: 28, wrN: 10, shF: -5, elF: 20 })],
+			[0.62, pose({ shN: 66, elN: 22, abN: 34, wrN: -20, shF: -5, elF: 20 })],
+			[0.84, pose({ shN: 74, elN: 92, abN: 28, wrN: 10, shF: -5, elF: 20 })],
+			[1, pose({ shN: 68, elN: 80, abN: 26, wrN: 6, shF: -5, elF: 20 })],
 		],
 	},
 	// Reporting a foul to the table: who - his hands up in front of his
@@ -12329,15 +12425,15 @@ export const ANIMS = {
 		kind: "act",
 		n: 9,
 		keys: [
-			[0, P.ready],
-			[0.14, pose({ shN: 112, elN: 74, abN: 8, shF: 36, elF: 34, lean: -1 })],
-			[0.34, pose({ shN: 112, elN: 74, abN: 8, shF: 36, elF: 34, lean: -1 })],
-			[0.44, pose({ shN: 40, elN: 34, shF: 112, elF: 74, abF: 8, lean: -1 })],
-			[0.62, pose({ shN: 40, elN: 34, shF: 112, elF: 74, abF: 8, lean: -1 })],
-			[0.72, pose({ shN: 106, elN: 80, abN: -10, shF: 58, elF: 84, abF: -8 })],
-			[0.8, pose({ shN: 64, elN: 56, abN: -22, shF: 58, elF: 84, abF: -8 })],
-			[0.88, pose({ shN: 106, elN: 80, abN: -10, shF: 58, elF: 84, abF: -8 })],
-			[1, P.ready],
+			[0, pose({ shN: 108, elN: 78, abN: 8, shF: 6, elF: 30 })],
+			[0.12, pose({ shN: 114, elN: 72, abN: 8, shF: 6, elF: 30 })],
+			[0.32, pose({ shN: 113, elN: 73, abN: 8, shF: 8, elF: 32 })],
+			[0.42, pose({ shN: 40, elN: 60, abN: 6, shF: 112, elF: 74, abF: 8 })],
+			[0.6, pose({ shN: 24, elN: 40, abN: 6, shF: 113, elF: 73, abF: 8 })],
+			[0.7, pose({ shN: 104, elN: 82, abN: -8, shF: 58, elF: 84, abF: -8 })],
+			[0.79, pose({ shN: 64, elN: 56, abN: -22, shF: 58, elF: 84, abF: -8 })],
+			[0.88, pose({ shN: 100, elN: 80, abN: -8, shF: 58, elF: 84, abF: -8 })],
+			[1, pose({ shN: 64, elN: 58, abN: -22, shF: 57, elF: 82, abF: -8 })],
 		],
 	},
 	// Traveling: the fists rolling over each other in front of him.
@@ -12368,6 +12464,23 @@ export const ANIMS = {
 			[0.6, pose({ shN: 168, elN: 2, shF: 40, elF: 30, lean: -4 })],
 			[1, pose({ shN: 150, elN: 10, shF: 24, elF: 26, lean: -2 })],
 		],
+	},
+
+	// Stood with his hands behind him, one holding the other's wrist.
+	handsBack: {
+		kind: "loop",
+		n: 2,
+		fps: 0.4,
+		pose: (i) =>
+			pose({
+				shN: -34,
+				elN: 48,
+				abN: -13,
+				shF: -36,
+				elF: 50,
+				abF: -13,
+				lean: i,
+			}),
 	},
 
 	// ---- the coaches ----
@@ -12590,6 +12703,118 @@ export const ANIMS = {
 			],
 			[0.55, pose({ ...P.hold, lean: -3, tilt: -2, twist: 4 })],
 			[1, P.hold],
+		],
+	},
+	// WITH HIS ARMS, ON THE MOVE (see outburst.ts, evaluate.ts actedOver: only
+	// how each has his arms, his trunk and his head is shown).
+	// Both arms out wide and low, palms at the official: what?
+	armsSpread: {
+		kind: "act",
+		n: 6,
+		keys: [
+			[0, P.ready],
+			[0.2, spread(30, 34, 52, -3)],
+			[0.36, spread(38, 22, 64, -5)],
+			[0.7, spread(34, 28, 60, -4)],
+			[1, P.ready],
+		],
+	},
+	// Go on: a hand thrown down at him, and away from it.
+	dismiss: {
+		kind: "act",
+		n: 7,
+		keys: [
+			[0, P.ready],
+			[0.26, pose({ shN: 92, elN: 78, abN: 20, wrN: 30, twist: -4 })],
+			[0.5, pose({ shN: 66, elN: 16, abN: 34, wrN: -32, twist: 8, lean: 8 })],
+			[0.68, pose({ shN: 44, elN: 20, abN: 34, wrN: -20, twist: 8, lean: 8 })],
+			[1, P.ready],
+		],
+	},
+	// A hand up over his eyes and dragged down his face.
+	faceWipe: {
+		kind: "act",
+		n: 10,
+		keys: [
+			[0, P.ready],
+			[0.2, pose({ faceN: 1, faceHi: 0.95, nod: 15, lean: 9 })],
+			[0.46, pose({ faceN: 1, faceHi: 0.85, nod: 16, lean: 10 })],
+			[0.72, pose({ faceN: 1, faceHi: 0.1, nod: 8, lean: 8 })],
+			[1, P.ready],
+		],
+	},
+	// One clap, hard, down in front of him - and another.
+	clapHard: {
+		kind: "act",
+		n: 14,
+		keys: [
+			[0, P.ready],
+			[0.16, clapped(0.95, 0)],
+			[0.26, clapped(0.02, 0.05)],
+			[0.34, clapped(0.12, 0.02)],
+			[0.5, clapped(0.8, 0)],
+			[0.6, clapped(0.02, 0.05)],
+			[0.76, clapped(0.1, 0)],
+			[1, P.ready],
+		],
+	},
+	// That one was on him: a hand to his chest, patted there, and up open to
+	// the man it was for.
+	myBad: {
+		kind: "act",
+		n: 12,
+		keys: [
+			[0, P.ready],
+			[0.18, pose({ heartN: 1, nod: 7 })],
+			[0.3, pose({ shN: 32, elN: 112, abN: -8, wrN: 6, heartN: 0.55, nod: 6 })],
+			[0.4, pose({ heartN: 1, nod: 7 })],
+			[0.52, pose({ heartN: 1, nod: 5 })],
+			[0.7, pose({ shN: 92, elN: 66, abN: 20, wrN: 34 })],
+			[0.84, pose({ shN: 90, elN: 70, abN: 20, wrN: 34 })],
+			[1, P.ready],
+		],
+	},
+	// Yes: a fist drawn in at his side, tight.
+	fistLow: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[0, P.ready],
+			[0.24, pose({ shN: 62, elN: 84, abN: 16, lean: 5 })],
+			[0.42, pose({ shN: 8, elN: 104, abN: 14, lean: 10, twist: -6 })],
+			[0.58, pose({ shN: 16, elN: 98, abN: 14, lean: 9, twist: -5 })],
+			[0.72, pose({ shN: 6, elN: 106, abN: 14, lean: 10, twist: -6 })],
+			[1, P.ready],
+		],
+	},
+	// Not in here: a finger up in front of him, from side to side.
+	fingerWag: {
+		kind: "act",
+		n: 12,
+		keys: [
+			[0, P.ready],
+			[0.2, pose({ shN: 74, elN: 96, abN: 14, lean: 2, nod: -4 })],
+			[0.33, pose({ shN: 74, elN: 94, abN: 34, lean: 2, nod: -4 })],
+			[0.46, pose({ shN: 74, elN: 96, abN: 10, lean: 2, nod: -4 })],
+			[0.59, pose({ shN: 74, elN: 94, abN: 34, lean: 2, nod: -4 })],
+			[0.72, pose({ shN: 74, elN: 96, abN: 12, lean: 2, nod: -4 })],
+			[1, P.ready],
+		],
+	},
+	// Up, all of you: his arms out to the house, palms to the roof, lifted -
+	// again, and again.
+	crowdUp: {
+		kind: "act",
+		n: 18,
+		keys: [
+			[0, P.ready],
+			[0.14, lifted(38, 46, 46)],
+			[0.27, lifted(112, 40, 62)],
+			[0.4, lifted(48, 50, 50)],
+			[0.53, lifted(122, 36, 60)],
+			[0.66, lifted(50, 50, 50)],
+			[0.8, lifted(126, 34, 58)],
+			[1, P.ready],
 		],
 	},
 	// What was that? Arms out, palms up.
@@ -17084,7 +17309,11 @@ export type Posed = Pose & {
 	// down (see plant.ts).
 	// (And his own arms on it - dribbling, his hand on the beat of the ball -
 	// or the one arm saying something, as far into it as it is.)
-	moved?: Moved & OnFloor & { arms?: boolean; arm?: { hand: Hand; w: number } };
+	moved?: Moved &
+		OnFloor & {
+			arms?: boolean;
+			arm?: { hand: Hand; w: number; both?: boolean };
+		};
 	// (How far the floor is below him, up in the air, feet - or, less than
 	// none, how much higher it is than his feet would be, sat down in a chair
 	// lower than his legs are long.)
@@ -17857,7 +18086,11 @@ const armsOnto = (from: Skeleton, to: Skeleton): Skeleton => {
 const movedSkeleton = (
 	b: Body,
 	q: Posed,
-	m: Moved & OnFloor & { arms?: boolean; arm?: { hand: Hand; w: number } },
+	m: Moved &
+		OnFloor & {
+			arms?: boolean;
+			arm?: { hand: Hand; w: number; both?: boolean };
+		},
 ): Skeleton => {
 	const held = heldFeet(
 		m.lib,
@@ -17876,9 +18109,34 @@ const movedSkeleton = (
 	// (An arm saying something - on his man, pointing, calling for it - his
 	// own, as far into it as it is.)
 	if (m.arm && !m.arms) {
-		const side = m.arm.hand === "R" ? "armR" : "armL";
+		const { hand, w, both } = m.arm;
 		const on = armsOnto(own!, held);
-		sk = { ...sk, [side]: mixLimb(sk[side], on[side], m.arm.w) };
+		// (A hand of it at his face: at the face he has here.)
+		const put = (arm: Limb, side: 1 | -1, face: number): Limb => {
+			if (face <= 0) {
+				return arm;
+			}
+			const at = atFace(b, q, held.chest, held.head, side).wrist;
+			return armMoved(
+				arm,
+				v3(
+					(at.f - arm.end.f) * face,
+					(at.s - arm.end.s) * face,
+					(at.u - arm.end.u) * face,
+				),
+			);
+		};
+		sk = {
+			...sk,
+			armR:
+				both || hand === "R"
+					? mixLimb(sk.armR, put(on.armR, -1, q.faceN), w)
+					: sk.armR,
+			armL:
+				both || hand === "L"
+					? mixLimb(sk.armL, put(on.armL, 1, q.faceF), w)
+					: sk.armL,
+		};
 	}
 	if (!own || m.w >= 1) {
 		return sk;
@@ -19690,7 +19948,36 @@ const handAt = (
 // the fingers across onto his left side - feet, below his shoulders and out
 // in front of his chest's middle. Together: the wrists a hand's width
 // apart, at least.)
-const AT_FACE = { f: 0.7, s: 0.08, lo: 1.35, hi: 0.55, across: 0.3 };
+const AT_FACE = { f: 1, s: 0.08, lo: 1.35, hi: 0.55, across: 0.3 };
+// (Bowed, his face is further over than his chest is under it: the hand laid
+// along it as far over, at most this: degrees.)
+const FACE_BOWED = 40;
+const atFace = (
+	b: Body,
+	q: Pose,
+	chest: V3,
+	head: V3,
+	side: 1 | -1,
+): { wrist: V3; fingers: V3 } => {
+	const hi = q.faceHi;
+	const r = b.headR;
+	const over = Math.min(
+		FACE_BOWED * RAD,
+		Math.max(0, Math.atan2(head.f - r * 0.12 - chest.f, head.u - chest.u)),
+	);
+	const c = Math.cos(over);
+	const s = Math.sin(over);
+	const f = r * AT_FACE.f;
+	const u = -r * (AT_FACE.lo + (AT_FACE.hi - AT_FACE.lo) * hi);
+	return {
+		wrist: v3(
+			head.f + f * c + u * s,
+			head.s + side * r * (AT_FACE.s + AT_FACE.across * hi),
+			head.u - f * s + u * c,
+		),
+		fingers: v3(s, -side * (0.1 + 0.25 * hi), c),
+	};
+};
 const AT_HEART = { f: 0.42, s: 0.04, u: 0.48, lower: 0.18 };
 const CLASP_S = 0.07;
 const CLASP_LOW = { apart: 0.08, over: 0.07 };
@@ -19864,18 +20151,8 @@ const gestured = (
 		);
 	}
 	if (face > 0) {
-		const hi = q.faceHi;
-		const r = b.headR;
-		const at = v3(
-			head.f + r * AT_FACE.f,
-			head.s + side * r * (AT_FACE.s + AT_FACE.across * hi),
-			head.u - r * (AT_FACE.lo + (AT_FACE.hi - AT_FACE.lo) * hi),
-		);
-		out = mixArm(
-			out,
-			handAt(b, chest, at, v3(0.15, -side * (0.1 + 0.25 * hi), 1), 18, side),
-			face,
-		);
+		const { wrist, fingers } = atFace(b, q, chest, head, side);
+		out = mixArm(out, handAt(b, chest, wrist, fingers, 18, side), face);
 	}
 	const drink = side < 0 ? q.drinkN : q.drinkF;
 	if (drink > 0) {

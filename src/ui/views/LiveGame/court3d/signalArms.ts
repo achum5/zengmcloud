@@ -1,5 +1,5 @@
 import type { ArmPose } from "./evaluate.ts";
-import type { Hand } from "./geometry.ts";
+import type { Hand } from "./poses.ts";
 import type { Signal } from "./signals.ts";
 import { hash01 } from "./stepper.ts";
 

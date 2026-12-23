@@ -371,6 +371,35 @@ export const atBreakOfficial = (p: Pt | Pt3): boolean =>
 	"z" in p &&
 	Math.abs(p.z - OFFICIAL_BALL_Z) < 0.2 &&
 	Math.hypot(p.x - BREAK_OFFICIALS[2].x, p.y - BREAK_OFFICIALS[2].y) < 1.2;
+// An official handing it in after a whistle: by the line this far along it
+// from where it goes in, the ball held out to the man taking it (`side`, 1 or
+// -1: which way along it he is). Just inside a sideline; behind the end line.
+export const HANDS_IN = 5;
+const HOLDS_OUT = 0.85;
+export const throwInOfficial = (at: Pt, side: number): Pt => {
+	const end = at.x < 0 || at.x > COURT_W;
+	return end
+		? { x: at.x < 0 ? -2 : COURT_W + 2, y: at.y + side * HANDS_IN }
+		: {
+				x: at.x + side * HANDS_IN,
+				y: at.y < COURT_H / 2 ? 1.6 : COURT_H - 1.6,
+			};
+};
+export const throwInBall = (at: Pt, side: number): Pt3 => {
+	const o = throwInOfficial(at, side);
+	const d = Math.hypot(at.x - o.x, at.y - o.y) || 1;
+	return {
+		x: o.x + ((at.x - o.x) / d) * HOLDS_OUT,
+		y: o.y + ((at.y - o.y) / d) * HOLDS_OUT,
+		z: OFFICIAL_BALL_Z,
+	};
+};
+export const atThrowIn = (p: Pt | Pt3): boolean =>
+	"z" in p &&
+	Math.abs(p.z - OFFICIAL_BALL_Z) < 0.05 &&
+	p.y > 0 &&
+	p.y < COURT_H &&
+	(p.x < 0 || p.x > COURT_W || p.y < 1.8 || p.y > COURT_H - 1.8);
 // The game over, the three of them go off together, over by the near corner
 // at one end of the floor or the other (`right`), out of everybody's way -
 // the last of them given the ball (see the director's ballIn).
