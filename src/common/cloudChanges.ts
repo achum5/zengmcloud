@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2023,
+		n: 2024,
 		date: "2026-12-23",
 		text: "College games in 3D have another new building: Pacific's real arena in Stockton, with its star of timber beams overhead, wood bleachers on one side, seats on top of a padded wall behind each basket, and screens over the corner doors. With the Team Info file (press Apply Team Info again), Pacific plays in it in orange and black. Other schools whose arenas hold fewer than 7,000 play in a plain version of it.",
+	},
+	{
+		n: 2023,
+		date: "2026-12-23",
+		text: "3D games: jersey collars have their real shape. Round collars are round again instead of sagging to a point, V-necks come to a clean point, and the trim follows them in one smooth line, on every team and in every season.",
 	},
 	{
 		n: 2022,
