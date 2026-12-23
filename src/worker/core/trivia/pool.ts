@@ -1,6 +1,7 @@
 import { formatPlayerAwardName } from "../../../common/awards.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
+import { proStatsRows } from "../../../common/college.ts";
 import type { Player } from "../../../common/types.ts";
 import { proCollege } from "../../util/proCollege.ts";
 
@@ -125,7 +126,7 @@ const buildPlayer = (
 	let firstSeason = Infinity;
 	let lastSeason = -Infinity;
 
-	for (const ps of p.stats) {
+	for (const ps of proStatsRows(p.stats)) {
 		if (ps.playoffs || ps.tid < 0) {
 			continue;
 		}
