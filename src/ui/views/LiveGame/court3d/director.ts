@@ -10548,7 +10548,7 @@ class Director {
 		});
 		// (Theirs to bring up from there: where NBA men take it - see
 		// bringLane.ts.)
-		const gets = ((): Pt => {
+		const taken = ((): Pt => {
 			const u = hash01(receiver * 67 + 5, Math.round(t));
 			const v = hash01(receiver * 71 + 9, Math.round(t));
 			if (baseline && back) {
@@ -10570,12 +10570,13 @@ class Director {
 				? clampPt({ x: oob.x - dir * 9, y: oob.y + (25 - oob.y) * 0.4 })
 				: clampPt({ x: oob.x + dir * 7, y: far ? 9 : COURT_H - 9 });
 		})();
+		const gets = offHalf(taken, dir);
 		const target = (pid: number, j: number): Pt =>
 			pid === inbounder
 				? oob
 				: pid === receiver
 					? to
-						? clampPt(to.at)
+						? offHalf(clampPt(to.at), dir)
 						: back
 							? this.curlFrom(team, gets)
 							: gets
@@ -11650,14 +11651,22 @@ class Director {
 		if (quickOut) {
 			// No time for anything else: out to him where he is, a few strides
 			// on - thrown to meet him as he gets there.
-			meet = clampPt({ x: R.x + dir * OUT_NEAR[2], y: R.y });
+			meet = offHalf(
+				clampPt({ x: R.x + dir * OUT_NEAR[2], y: R.y }),
+				dir,
+				true,
+			);
 			there = this.go(to, meet, t, speed, "run");
 			pass = Math.max(still + 150, there - RELEASE_MS - passMs(dist(h, meet)));
 		} else if (near) {
-			meet = clampPt({
-				x: h.x + dir * ahead,
-				y: Math.min(44, Math.max(6, h.y + side * 8)),
-			});
+			meet = offHalf(
+				clampPt({
+					x: h.x + dir * ahead,
+					y: Math.min(44, Math.max(6, h.y + side * 8)),
+				}),
+				dir,
+				true,
+			);
 			there = this.go(to, meet, t, speed, "run");
 			pass = Math.max(still + 150, there - RELEASE_MS - passMs(dist(h, meet)));
 		} else {
@@ -12442,6 +12451,22 @@ class Director {
 					begin + FEED_LEAST,
 					runOut.there - flight(this.posAt(handler, at)),
 				);
+			}
+			// (Not pulled up astride the half court line with it, where a step
+			// takes it back: from short of it, or once he is over.)
+			const astride = (u: number) =>
+				Math.abs(this.posAt(handler, u).x - COURT_W / 2) < OUTLET_SHY_HALF;
+			if (astride(at)) {
+				let short = at;
+				while (short >= begin + FEED_LEAST && astride(short)) {
+					short -= 50;
+				}
+				let over = at;
+				while (over < arrive && astride(over)) {
+					over += 50;
+				}
+				at =
+					short >= begin + FEED_LEAST && at - short <= over - at ? short : over;
 			}
 			if (at < arrive - FEED_LATE) {
 				this.cutShort(handler, at);
@@ -42010,6 +42035,18 @@ const FAST_TRIES = 4;
 const OUT_NEAR = [8, 6, 6] as const;
 // (An outlet is caught at least this far (feet) short of half court.)
 const OUTLET_SHY_HALF = 4;
+// Where a man is to get the ball is never astride the half court line, where a
+// step takes it back: that far to the side of it he is on - or `over` it.
+// (Going to the +x end, dir 1.)
+const offHalf = (P: Pt, dir: 1 | -1, over = false): Pt => {
+	const past = (P.x - COURT_W / 2) * dir;
+	return Math.abs(past) >= OUTLET_SHY_HALF
+		? P
+		: {
+				x: COURT_W / 2 + (over || past >= 0 ? dir : -dir) * OUTLET_SHY_HALF,
+				y: P.y,
+			};
+};
 // Over half court with nothing for him to do yet, a man bringing it up slows
 // to this (ft/s) at the least: a dribble at a walk (see keepComing).
 const KEEP_COMING = 5;
