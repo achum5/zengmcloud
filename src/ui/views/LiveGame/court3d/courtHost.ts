@@ -1,8 +1,10 @@
 import { pen2d, svgForCourt } from "./canvases.ts";
 import { CARRIERS, carried, carryTest, type Carrier } from "./carry.ts";
 import { gpuHere } from "./gpu/setting.ts";
-import { pageHere, workerScript } from "./here.ts";
+import { coarseHere, pageHere, workerScript } from "./here.ts";
 import { logFailed, logLine, logLineAt } from "./runLog.ts";
+import { keepParts } from "./stageCourt.ts";
+import { partsTeller } from "./threadParts.ts";
 import { COURT_DRAWS, type Probed } from "./threadProbe.ts";
 import type { FromThread, Handed, ToThread } from "./threadWire.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
@@ -13,22 +15,53 @@ import { workerDown, workerUp } from "./held.ts";
 // of the first game that wants it - see threadProbe.ts), made there, its
 // canvases handed to it - and between the two, what is said each way.
 
-// WHETHER IT IS TO: only on this device's say-so (localStorage
-// court3dThread "on": where the worker finds it can; "force": even where
-// it finds it can't - for a test).
+// WHETHER IT IS TO. SEVERAL GAMES UP AT ONCE on a computer, each beside the
+// others (`beside` - see SideGames.tsx): there, always, where it can. One
+// game takes about half of the time between two frames of the page's one
+// thread (a frame of it is 8 to 11 ms on a good computer): four of them on it
+// came to 35-45 ms a frame, 8 to 20 uneven frames a second (Alex's Mac,
+// 2026-12-23), however evenly they took turns. On a thread each, every game
+// has the whole time between two frames to itself, as one alone has - and
+// nothing the page does (its own drawing, a part of a game read back) holds
+// any of them up.
+//
+// Any other court: only on this device's say-so (localStorage court3dThread
+// "on": where the worker finds it can; "force": even where it finds it
+// can't - for a test; "off": never, not even several).
 // (On an iPhone the court there drew the floor bare and the men's heads
 // without faces, 12-14: the page's court for everyone till it draws there
 // the same as here.)
 // (When how its drawings are going is told: ms after it is opened.)
 const DRAWINGS_TOLD_AFTER = [3500, 8500, 20500];
 const THREAD_KEY = "court3dThread";
-const threadSetting = (): "on" | "force" | undefined => {
+const threadSetting = (): "on" | "force" | "off" | undefined => {
 	try {
 		const v = localStorage.getItem(THREAD_KEY);
-		return v === "on" || v === "force" ? v : undefined;
+		return v === "on" || v === "force" || v === "off" ? v : undefined;
 	} catch {
 		return undefined;
 	}
+};
+
+// (What several games' courts need of a computer to have a thread each: a
+// processor for each of them, the memory for each to hold a game's things
+// of its own - and Chrome or a browser made of it, the ones they have been
+// seen to draw the same in as on the page.)
+const BESIDE_CORES = 4;
+const BESIDE_MEMORY_GB = 4;
+const besideThreads = (): boolean => {
+	if (coarseHere() || typeof navigator === "undefined") {
+		return false;
+	}
+	const nav = navigator as Navigator & {
+		deviceMemory?: number;
+		userAgentData?: unknown;
+	};
+	return (
+		nav.userAgentData !== undefined &&
+		(nav.hardwareConcurrency ?? 0) >= BESIDE_CORES &&
+		(nav.deviceMemory ?? BESIDE_MEMORY_GB) >= BESIDE_MEMORY_GB
+	);
 };
 
 const spawn = () => {
@@ -58,7 +91,10 @@ export const threadBroke = (why: string) => {
 
 // ASKED FOR ON THIS DEVICE (see Court3D's Thread button): whether, and
 // set so - from the next game on - as said back.
-export const courtThreadAsked = (): boolean => threadSetting() !== undefined;
+export const courtThreadAsked = (): boolean => {
+	const set = threadSetting();
+	return set === "on" || set === "force";
+};
 export const courtThreadAsk = (on: boolean): boolean => {
 	try {
 		if (on) {
@@ -72,16 +108,20 @@ export const courtThreadAsk = (on: boolean): boolean => {
 	return courtThreadAsked();
 };
 
-// Can the game's court draw on a thread of its own here? Asked once a visit.
-export const courtThreadHere = (): Promise<boolean> => {
+// Is the game's court to draw on a thread of its own, and can it here? Asked
+// of the worker once a visit. (`beside`: it is one of several up - see
+// above.)
+export const courtThreadHere = (beside = false): Promise<boolean> => {
 	if (broken || !gpuHere() || typeof Worker === "undefined") {
 		return Promise.resolve(false);
 	}
 	const set = threadSetting();
-	if (!set) {
+	if (set === "off" || (!set && !(beside && besideThreads()))) {
 		logLine("the court draws on the page");
 		return Promise.resolve(false);
 	}
+	// (Its game's parts said it one by one: see stageCourt.ts keepParts.)
+	keepParts();
 	probed ??= new Promise<boolean>((resolve) => {
 		let w: Worker;
 		try {
@@ -180,8 +220,10 @@ export type CourtThread = {
 export const openCourtThread = ({
 	paused,
 	skips,
+	beside,
 	broke,
 }: {
+	beside: boolean;
 	paused: boolean;
 	skips: number;
 	broke: (why: string) => void;
@@ -212,9 +254,17 @@ export const openCourtThread = ({
 			line.port1.postMessage(m);
 		}
 	};
+	// (The game as far as it is staged, each part of it said once.)
+	const tellParts = partsTeller(send);
 	// (What the page says, as it says it - the home floor's picture as its
 	// pixels: see threadWire.ts.)
 	const sendSaid = (m: PageSays) => {
+		if (m.k === "staged") {
+			tellParts(m.tl);
+			if (m.tl) {
+				return;
+			}
+		}
 		if (m.k === "floor" && m.floor) {
 			const { pic, ...rest } = m.floor;
 			const { canvas, ...place } = pic;
@@ -343,7 +393,7 @@ export const openCourtThread = ({
 	own(
 		{
 			t: "make",
-			here: pageHere(),
+			here: { ...pageHere(), beside },
 			store: settingsHere(),
 			origin: performance.timeOrigin,
 			paused,

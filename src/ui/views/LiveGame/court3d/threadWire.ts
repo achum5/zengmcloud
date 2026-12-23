@@ -1,6 +1,7 @@
 import type { SvgPaint } from "./canvases.ts";
 import type { Carried, Carrier } from "./carry.ts";
 import type { Here } from "./here.ts";
+import type { PartsSaid } from "./threadParts.ts";
 import type { Probed } from "./threadProbe.ts";
 import type { CourtPicture } from "./courtTexture.ts";
 import type { CourtSays, FloorSaid, PageSays } from "./wall.ts";
@@ -42,6 +43,8 @@ export type ToThread =
 			line: MessagePort;
 	  }
 	| { t: "say"; m: PageSays }
+	// The game as far as it is staged, a part at a time (see threadParts.ts).
+	| PartsSaid
 	// The home floor's picture (see wall.ts FloorSaid): its pixels, w x h.
 	| {
 			t: "floor";

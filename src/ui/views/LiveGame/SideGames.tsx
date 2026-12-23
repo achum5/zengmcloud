@@ -396,6 +396,7 @@ const Picture = ({
 	return (
 		<Court3D
 			flush
+			beside
 			quiet={quiet}
 			events={events}
 			cursor={cursor}

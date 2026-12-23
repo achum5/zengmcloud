@@ -91,6 +91,18 @@ const stagersHere = (): number => {
 	}
 	return (nav.hardwareConcurrency ?? 2) >= 8 ? 4 : 2;
 };
+// (And beside courts drawing on threads of their own - see courtHost.ts -
+// only on the processors those leave, and the page and the browser: a game
+// built sooner is no use with the ones that are up held up by it.)
+const buildersHere = (): number => {
+	const most = stagersHere();
+	const courts = workersUpAs("court");
+	if (courts === 0 || coarseHere()) {
+		return most;
+	}
+	const cores = navigator.hardwareConcurrency ?? 2;
+	return Math.max(1, Math.min(most, cores - 2 - courts));
+};
 // A PHONE'S TWO SHARE EACH PART OUT BETWEEN THEM (see stager.ts's HALVES):
 // each with half the code to compile and hold, the two of them well under
 // what two doing all of it took of the tab at its fullest - the game as it
@@ -171,7 +183,7 @@ const staged = makeStagerPool<StageInput, Staged>(
 			);
 		},
 	},
-	stagersHere,
+	buildersHere,
 	(n) => {
 		logLine(
 			`staging: a worker was put down with ${n} at work, one at a time from now`,
@@ -598,17 +610,17 @@ const countStaged = (st: Staging, more: number, afresh = false) => {
 // time between its frames (see courtFrames.ts's stridesSoon), the part the
 // picture is in first, then the ones it comes to - in long before it gets
 // there. (Saved with the part once done, for the next time.)
-type StridesAhead = {
+export type StridesAhead = {
 	tl: Staged;
 	// (More of it, for about `ms` - put in once all of it is done.)
 	on: (ms: number) => void;
 };
 const aheadOf = new WeakMap<CourtTimeline, StridesAhead[]>();
-const leftAhead = (
-	st: Staging,
+// (`list`: the game's, this part's put on it. `done`: once all of it is.)
+export const strideAhead = (
+	list: () => StridesAhead[],
 	tl: Staged,
-	keep: SavedGame | undefined,
-	part: CourtPart,
+	done: (s: Starts) => void,
 ) => {
 	const by = startsBy(tl);
 	const one: StridesAhead = {
@@ -616,22 +628,42 @@ const leftAhead = (
 		on: (ms) => {
 			const until = performance.now() + ms;
 			const s = by(() => performance.now() < until);
-			if (!s || !st.ahead.includes(one)) {
+			const ahead = list();
+			if (!s || !ahead.includes(one)) {
 				return;
 			}
-			st.ahead.splice(st.ahead.indexOf(one), 1);
-			if (keep) {
-				savePart(keep, part, "starts", s, sizeOf(s));
-			}
+			ahead.splice(ahead.indexOf(one), 1);
+			done(s);
 			withStarts(tl, s);
-			countStaged(st, sizeOf(s));
-			if (st.ahead.length === 0) {
+			if (ahead.length === 0) {
 				logLine("strides: all worked out");
 			}
 		},
 	};
-	st.ahead.push(one);
-	st.ahead.sort((a, b) => (a.tl.from ?? 0) - (b.tl.from ?? 0));
+	const ahead = list();
+	ahead.push(one);
+	ahead.sort((a, b) => (a.tl.from ?? 0) - (b.tl.from ?? 0));
+};
+const leftAhead = (
+	st: Staging,
+	tl: Staged,
+	keep: SavedGame | undefined,
+	part: CourtPart,
+) => {
+	strideAhead(
+		() => st.ahead,
+		tl,
+		(s) => {
+			stridesComing.delete(tl);
+			if (keep) {
+				savePart(keep, part, "starts", s, sizeOf(s));
+			}
+			countStaged(st, sizeOf(s));
+		},
+	);
+	if (partsKept) {
+		stridesComing.set(tl, Promise.resolve(undefined));
+	}
 };
 const partAt = (ahead: readonly StridesAhead[], t0: number, t1 = t0) =>
 	ahead.find((x) => (x.tl.from ?? 0) <= t1 && x.tl.end > t0);
@@ -661,6 +693,33 @@ export const stridesAhead = (
 // Whether the strides of the part `t` is in are in.
 export const stridesIn = (sofar: CourtTimeline, t: number): boolean =>
 	partAt(aheadOf.get(sofar) ?? [], t) === undefined;
+
+// (The game so far there: see threadParts.ts.)
+export const leftIn = (sofar: Staged, left: StridesAhead[]) => {
+	aheadOf.set(sofar, left);
+};
+
+// THE PARTS A GAME SO FAR IS MADE OF, first to last, each as it came, kept
+// with it while there is a court on a thread of its own to be said them (see
+// threadParts.ts) - and what each one's strides come to, on their way or not
+// to be had.
+let partsKept = false;
+export const keepParts = () => {
+	partsKept = true;
+};
+const madeOf = new WeakMap<CourtTimeline, readonly Staged[]>();
+export const partsIn = (sofar: Staged): readonly Staged[] =>
+	madeOf.get(sofar) ?? [sofar];
+const madeWith = (sofar: Staged, was: Staged | undefined, tl: Staged) => {
+	if (partsKept && (!was || madeOf.has(was))) {
+		madeOf.set(sofar, [...(was ? madeOf.get(was)! : []), tl]);
+	}
+};
+const stridesComing = new WeakMap<Staged, Promise<Starts | undefined>>();
+// (None said: in already.)
+export const stridesTo = (
+	part: Staged,
+): Promise<Starts | undefined> | undefined => stridesComing.get(part);
 
 // THE LAST GAME STAGED, KEPT A WHILE. A whole game takes a phone the better
 // part of a minute to stage, and it was thrown away whenever the page let go
@@ -1115,9 +1174,13 @@ const run = async (
 		// a clip, cut into its game, waits for them.
 		const got = tl;
 		roomForStarts(got);
+		if (partsKept) {
+			stridesComing.set(got, starts);
+		}
 		const strides = starts.then((s) => {
 			st.asked.delete(staging!);
 			if (s) {
+				stridesComing.delete(got);
 				if (keep) {
 					savePart(keep, part, "starts", s, sizeCarried(s));
 				}
@@ -1333,6 +1396,7 @@ const run = async (
 					throw abandoned();
 				}
 				st.sofar = before.tl;
+				madeWith(before.tl, undefined, before.tl);
 				st.leadIn = true;
 				countStaged(st, sizeCarried(before.tl), true);
 			}
@@ -1354,6 +1418,7 @@ const run = async (
 		const sofar = st.sofar ? mergeCourt(st.sofar, tl) : tl;
 		sofar.staging = id;
 		aheadOf.set(sofar, st.ahead);
+		madeWith(sofar, st.sofar, tl);
 		// (The first part in, told already, let go of once there is more: a
 		// quarter of a game's moves kept for nothing - and on a phone gone
 		// through again at every clear-up of the page's memory, all game.)
