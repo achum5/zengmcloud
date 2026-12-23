@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1918,
+		date: "2026-12-23",
+		text: "3D games: players no longer move together like a drill team when play stops. At free throws, whistles, made baskets, breaks and the final buzzer, each man reacts in his own time and does his own thing: one has his hands on his hips, one bends over to catch his breath, one just stands there.",
+	},
+	{
 		n: 1917,
 		date: "2026-12-23",
 		text: "3D games: the referees work the game like an NBA crew. Three of them split the floor, one under the basket and two up top, and trade jobs as the ball goes the other way. A raised fist stops play for a foul and an open hand for anything else, then the one who made the call shows what it was, reports it to the table and hands the ball in. They put three fingers up on a three and both arms when it drops, and they walk, jog and stay out of the players' way like real people.",

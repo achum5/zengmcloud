@@ -250,12 +250,12 @@ const curve = (
 	T: number,
 ): Curve => {
 	const c = (3 * (q - p)) / T ** 2 - (2 * v + w) / T;
-	const d = (-2 * (q - p)) / T ** 3 + (v + w) / T ** 2;
+	const d = (-2 * (q - p)) / (T * T * T) + (v + w) / (T * T);
 	return {
 		c,
 		d,
 		v,
-		at: (t) => p + v * t + c * t * t + d * t ** 3,
+		at: (t) => p + v * t + c * t * t + d * t * t * t,
 		pace: (t, o) =>
 			Math.hypot(
 				v + 2 * c * t + 3 * d * t * t,
