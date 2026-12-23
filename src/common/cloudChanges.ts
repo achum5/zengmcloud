@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2015,
+		date: "2026-12-23",
+		text: "3D players wearing an arm sleeve no longer have patches of the sleeve's color on the back of their neck, and no skin shows between the sleeve and the jersey.",
+	},
+	{
 		n: 2014,
 		date: "2026-12-23",
 		text: "The Warriors' jerseys look like the real ones from behind: blue names and numbers on the white one, gold on the blue one, in their own lettering, with the league logo at the back of the neck. And in 3D, every team's collar sits properly at the back of the neck instead of dipping in a deep V, with names and numbers higher up and out of the shorts.",

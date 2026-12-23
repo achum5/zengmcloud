@@ -122,6 +122,7 @@ import {
 	THUMB,
 	SHOE,
 	SHORTS,
+	STRAP_MIDDLE,
 	T_ZIP,
 	THIGH,
 	TONGUE,
@@ -1721,10 +1722,12 @@ void torsoAt(float U_, float S, float F) {
 			c = uP[C_SKIN].rgb;
 			cloth = false;
 			// (A sleeve on his arm is worn up under his jersey: what shows of
-			// his shoulder in its armhole, down to his armpit, is the sleeve -
-			// see sculpt.ts.)
+			// his shoulder in its armhole, down to his armpit, is the sleeve;
+			// what shows of him in its neck never is - see sculpt.ts
+			// STRAP_MIDDLE.)
 			bool sleeved = (S > 0.0 ? uP[SKIN_L].x : uP[SKIN_R].x) < 0.5;
-			if (!outfit && sleeved && dArm <= dNeck && U_ >= pit) {
+			bool inArmhole = aS > strap * ${f1(STRAP_MIDDLE)};
+			if (!outfit && !jersey && sleeved && inArmhole && U_ >= pit) {
 				c = S > 0.0 ? uP[C_UPPER_L].rgb : uP[C_UPPER_R].rgb;
 				cloth = true;
 			}
