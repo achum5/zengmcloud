@@ -2188,14 +2188,25 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			}
 			return (ROOM_COUNTS[m]! * all) / (ROOM_IN * ROOM_IN);
 		};
-		const inBy = (px: number, py: number): number => {
-			let all = 0;
-			for (let m = 0; m < ROOM_COUNTS.length; m++) {
-				all += inAt(m, px, py, 0, 0);
+		// (All of it together, from the m'th to before the n'th - on top of
+		// `so`, till it is `most`.)
+		const inBy = (
+			m: number,
+			n: number,
+			px: number,
+			py: number,
+			wx: number,
+			wy: number,
+			so: number,
+			most: number,
+		): number => {
+			for (; m < n && so < most; m++) {
+				so += inAt(m, px, py, wx, wy);
 			}
-			return all;
+			return so;
 		};
-		const here = inBy(at.x, at.y);
+		const N = ROOM_COUNTS.length;
+		const here = inBy(0, N, at.x, at.y, 0, 0, 0, Infinity);
 		if (here === 0) {
 			return as;
 		}
@@ -2209,7 +2220,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const most = ROOM_MOST * scale;
 		const pivot =
 			pivotAt(t0)?.foot === o.foot ? PIVOT_STRIDE * scale : Infinity;
-		const off = nearestRoom((dx, dy) => {
+		const off = nearestRoom((dx, dy, best) => {
 			const px = at.x + dx;
 			const py = at.y + dy;
 			const d2 = dx * dx + dy * dy;
@@ -2221,19 +2232,12 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			) {
 				return Infinity;
 			}
-			return inBy(px, py) + d2 / (ROOM_OFF * ROOM_OFF);
+			return inBy(0, N, px, py, 0, 0, d2 / (ROOM_OFF * ROOM_OFF), best);
 		}, here);
 		const spot = { x: at.x + off.x, y: at.y + off.y, yaw };
 		// (And on its way there, out round them - not in across his own other
 		// leg.)
-		const swungIn = (wx: number, wy: number): number => {
-			let all = 0;
-			for (let m = 0; m < S; m++) {
-				all += inAt(m, spot.x, spot.y, wx, wy);
-			}
-			return all;
-		};
-		const through = swungIn(0, 0);
+		const through = inBy(0, S, spot.x, spot.y, 0, 0, 0, Infinity);
 		if (through === 0) {
 			return spot;
 		}
@@ -2241,12 +2245,12 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			(((was.x + spot.x) / 2 - o.x) * r.x +
 				((was.y + spot.y) / 2 - o.y) * r.y) *
 			side;
-		const go = nearestRoom((wx, wy) => {
+		const go = nearestRoom((wx, wy, best) => {
 			const d2 = wx * wx + wy * wy;
 			const out = (wx * r.x + wy * r.y) * side;
 			return d2 > most * most || (out < 0 && past + out < ROOM_PAST * scale)
 				? Infinity
-				: swungIn(wx, wy) + d2 / (ROOM_OFF * ROOM_OFF);
+				: inBy(0, S, spot.x, spot.y, wx, wy, d2 / (ROOM_OFF * ROOM_OFF), best);
 		}, through);
 		return go.x === 0 && go.y === 0
 			? spot

@@ -13198,10 +13198,13 @@ const stepsAt: Pt = { x: 0, y: 0 };
 // the other finds room beside him, his steps told every one of the first's to
 // come - the first never asks after his. By who they are, so that it is the
 // same two ways about on every device, however the game is shown.
-const BESIDE_NEAR = 3.6;
+const BESIDE_NEAR = 3;
 // (Their steps wanted no further on than they are sure of: a step is changed
 // only till the next has come down.)
 const BESIDE_SURE = 800;
+// (Two men come at each other no quicker than about this, feet a second: one
+// so far off is not looked for again till he could be here.)
+const BESIDE_QUICK = 30;
 const legsBeside = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -13209,16 +13212,29 @@ const legsBeside = (
 	x: number,
 	y: number,
 	out: Float64Array,
+	// (Each man in turn, far off as last looked for: from when, till when - see
+	// BESIDE_QUICK.)
+	far: number[],
 ): number => {
 	let legs = 0;
+	let i = -2;
 	for (const o of tl.tracks.values()) {
-		if (o.pid < 0 || o.pid >= tr.pid || (legs + 2) * LEG_KEPT > out.length) {
+		i += 2;
+		if (
+			o.pid < 0 ||
+			o.pid >= tr.pid ||
+			(t >= far[i]! && t < far[i + 1]!) ||
+			(legs + 2) * LEG_KEPT > out.length
+		) {
 			continue;
 		}
 		whereAt(o, t);
 		const ox = wX;
 		const oy = wY;
-		if ((ox - x) * (ox - x) + (oy - y) * (oy - y) > BESIDE_NEAR * BESIDE_NEAR) {
+		const d = Math.hypot(ox - x, oy - y);
+		if (d > BESIDE_NEAR) {
+			far[i] = t;
+			far[i + 1] = t + ((d - BESIDE_NEAR) * 1000) / BESIDE_QUICK;
 			continue;
 		}
 		const plan = footPlanOf(tl, o);
@@ -13380,6 +13396,7 @@ const stepsIn = (
 		const from = cutTo && t - t0 > FOOT_CUT ? t - FOOT_BACK : t0;
 		const moveAt = (at: number) => runMove(tr, Math.max(0, runBefore(tr, at)));
 		const legs = stepInchesOf(own.inches);
+		const far: number[] = [];
 		planner = footPlanner({
 			from,
 			to,
@@ -13408,7 +13425,7 @@ const stepsIn = (
 			braces: bracesIn(tl, tr, from, to),
 			cadence: (mode, v) => stepsPerSecond(stepKindOf(mode), v, legs, own.sig),
 			height: legs / 12,
-			beside: (at, x, y, out) => legsBeside(tl, tr, at, x, y, out),
+			beside: (at, x, y, out) => legsBeside(tl, tr, at, x, y, out, far),
 		});
 		plan.plans[k] = planner;
 		plan.from[k] = from;

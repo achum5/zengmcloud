@@ -329,8 +329,9 @@ const WAYS: readonly (readonly [number, number])[] = [
 	[D, -D],
 ];
 export const nearestRoom = (
-	// What going so far off costs: Infinity, not his to do.
-	cost: (x: number, y: number) => number,
+	// What going so far off costs: Infinity, not his to do. (Or, once it is
+	// `most` or more, anything from there up: no use then.)
+	cost: (x: number, y: number, most: number) => number,
 	// (What it costs where he was going.)
 	here: number,
 ): Pt => {
@@ -341,7 +342,7 @@ export const nearestRoom = (
 			let x = at.x;
 			let y = at.y;
 			for (const [ux, uy] of WAYS) {
-				const c = cost(at.x + ux * by, at.y + uy * by);
+				const c = cost(at.x + ux * by, at.y + uy * by, best);
 				if (c < best) {
 					best = c;
 					x = at.x + ux * by;
