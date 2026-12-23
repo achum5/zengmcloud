@@ -1,6 +1,7 @@
 import type { CardTemplate } from "../../common/cardTemplate.ts";
 import type { RealGear } from "../../common/realGear.ts";
 import type { RealBalls } from "../../common/realBall.ts";
+import type { RealTrophyShapes } from "../../common/realTrophyShapes.ts";
 import type {
 	RealAllStar,
 	RealLeagueLogos,
@@ -46,6 +47,8 @@ export type MetaAttributes = {
 	realNational: NationalBroadcast[];
 	// The championship trophy it carried (see realTrophySchema).
 	realTrophy: string;
+	// And its shapes, by season (see realTrophyShapesSchema).
+	realTrophyShapes: RealTrophyShapes;
 	// The All-Star game's look it carried (see realAllStarSchema).
 	realAllStar: RealAllStar;
 	// The pro and college leagues' logos it carried (realLeagueLogosSchema).
