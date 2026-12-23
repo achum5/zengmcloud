@@ -209,7 +209,7 @@ describe("game sound: sound packs", () => {
 		// Sounds it hasn't: the game's own (its loop as the game cuts it).
 		assert.deepEqual(
 			bank.reels.get("roar")?.up.map((b) => (b as unknown as FakeBuffer).from),
-			["site roar-5", "site roar-6"],
+			["site roar-7", "site roar-8"],
 		);
 		// (The crowd's own layers in pieces - not the one the pack has.)
 		assert.deepEqual(

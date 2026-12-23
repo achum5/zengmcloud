@@ -9470,6 +9470,259 @@ FOSTER = {
 ARENAS["foster"] = {**FOSTER, "SEAT": NEUTRAL_SEAT, "SEAT_DARK": "#26282c", "SEAT_THIRD": "#5d626b", "WASHES": _fos_washes((1.0, 0.95, 0.88), 800.0), "TRIM": "#3b4049"}
 ARENAS["school-WAC"] = FOSTER
 
+
+# ALEX G. SPANOS CENTER, Stockton (1981), Pacific's - and, in grey, what every
+# school with some six thousand seats plays in (bowlData.ts COLLEGE_BOWLS).
+# Measured (2026-12-23) off seven photos, their cameras solved together from
+# the court's own lines: within a foot or so, the roof too. Pictures:
+# arenas/college/7-small-spanos.
+#   The sides straight, each end two flats that meet in the middle, a little
+# further out there than at the corners (_SPA_END: the ends' stands run on
+# past the corners, on a line of their own). The far side sixteen rows up to a
+# walk 19 ft over the floor that goes all the way round, twelve more over it;
+# the ends eight on a ten-foot wall padded dark, a ribbon board along its top;
+# a few seats turned into each far corner. The near side bleachers: planks,
+# pulled out over the floor from under the walk, the upper rows behind them as
+# the far side's (Pacific's own under a black cover). At the corners the
+# lobby's doors, off the walk. Over it all a pale roof on a star of timber
+# trusses (bowl.py TIMBER). No board over the floor: two screens over the near
+# corners' doors, an old one of lamps over a far one (scoreboard.py STYLE
+# lodge).
+def _spa_e(t, D):
+    # A point on an end's flat: so many ft along it from the middle toward the
+    # side (as at its front), D out.
+    n, a = 59.63 + D, t - 15.53
+    return ("P", round(0.9767 * n - 0.2148 * a, 3), round(0.2148 * n + 0.9767 * a, 3))
+
+
+_SPA_END = {"D": 11.0, "at": [(0.0, 62.0), (58.68, 62.0), (72.1, 1.0), (72.1, 0.0)]}
+_SPA_WALK = 19.4
+_SPA_MATS = ("riserL", "riserL", "concreteL")
+_SPA_Q = [(sx, sy, ("n" if sy > 0 else "f") + ("r" if sx > 0 else "l")) for sx in (-1, 1) for sy in (-1, 1)]
+
+
+def _spa_decks(cover):
+    low = {"kind": "lower", "seatW": 1.75, "mats": _SPA_MATS, "wall": "slab"}
+    out = [
+        # The far side's, a flight of steps down each end of it to the floor.
+        {
+            **low, "span": ("side", S(64.4, 11.0), "far"), "front": 11.0, "rows": 16, "rd": 2.72, "z0": 1.2, "rise": (1.11, 0.0), "on": _SPA_WALK, "rail": 2.3, "ends": [(0.0, "slab", 0.2)],
+            "edge": [(11.0, S(64.4, 11.0)), (33.5, S(59.6, 33.5)), (54.6, S(64.2, 54.6))],
+            "aisles": [S(13.5), S(39.6), [(11.0, S(62.3, 11.0)), (33.5, S(57.5, 33.5)), (54.6, S(62.2, 54.6))]],
+        },
+        # The ends', on their wall.
+        {
+            **low, "span": ("end", _spa_e(60.6, 11.0)), "plan": _SPA_END, "front": 11.0, "rows": 8, "rd": 2.8, "z0": 10.0, "rise": (1.11, 0.0), "on": _SPA_WALK, "wall": "boxFront", "lip": 0.6, "cap": "black", "rail": 2.1,
+            "edge": [(11.0, _spa_e(60.6, 11.0)), (33.4, _spa_e(65.8, 33.4))], "ends": [(0.0, "slab", 0.2)],
+            "aisles": [_spa_e(9.0, 11.0), _spa_e(34.3, 11.0), {"line": [_spa_e(58.4, 11.0)[1:], _spa_e(63.6, 33.4)[1:]]}],
+        },
+        # The near side's bleachers (their planks: _spa_strips).
+        {
+            "span": ("side", S(58.4, 13.0), "near"), "front": 13.0, "rows": 16, "rd": 2.594, "z0": 1.0, "rise": (1.11, 0.0), "kind": "plank", "seatW": 1.6, "mats": ("counter", "black", "counter"), "wall": "wood", "ends": [(0.0, "black", 0.0)],
+            "edge": [(13.0, S(58.4, 13.0)), (54.5, S(58.4, 54.5))], "aisles": [{"at": S(x), "w": 3.5} for x in _SPA_BENCH], "handrails": False,
+        },
+    ]
+    up = {
+        **low, "front": 62.0, "rows": 12, "rd": 2.75, "z0": 21.6, "rise": (1.22, 0.0), "foot": _SPA_WALK, "on": 36.2, "rail": 2.8, "ends": [(0.0, "slab", 0.2)],
+        "edge": [(62.0, S(62.7, 62.0)), (75.7, S(62.7, 75.7)), (75.8, S(66.6, 75.8)), (95.0, S(66.6, 95.0))], "aisles": [S(14.4), S(39.3), S(60.7)],
+    }
+    out += [{**up, "span": ("side", S(62.7, 62.0), s_)} for s_ in (("far",) if cover else ("far", "near"))]
+    return out
+
+
+_SPA_BENCH = (0.0, 21.8, 49.5)
+
+
+def _spa_strips():
+    w, both = _SPA_WALK, lambda x, D: ("side", S(x, D))
+    ends = lambda t, D: {"span": ("end", _spa_e(t, D)), "plan": _SPA_END}
+    aisle = lambda xs, D, hw=2.2: [("at", S(x, D), hw, q) for x in xs for q in ("fl", "fr")]
+    planks = [{"span": ("side", S(58.1, 13.0), "near"), "mat": "wood", "step": 30.0, "pts": [(d - 0.95, z + 1.12), (d - 0.95, z + 1.42), (d - 0.1, z + 1.42)], "gaps": [("at", S(x, d), 1.75, q) for x in _SPA_BENCH for q in ("nl", "nr")]} for d, z in ((13.0 + 2.594 * (r + 1), 1.0 + 1.11 * r) for r in range(16))]
+    return [
+        *planks,
+        # The walk: along the sides, a rail over the rows' top; the ends'.
+        {"span": both(62.2, 58.0), "mat": "slab", "pts": [(54.5, w), (62.0, w)]},
+        {"span": ("side", S(60.0, 54.6), "far"), "mat": "slab", "pts": [(54.6, w), (54.61, w)], "rail": 3.0, "gaps": aisle((13.5, 39.6), 54.6)},
+        {"span": ("side", S(62.0, 54.5), "near"), "mat": "slab", "pts": [(54.5, 16.0), (54.5, w)], "rail": 3.0},
+        {**ends(65.8, 33.4), "mat": "slab", "pts": [(33.4, w), (43.0, w)]},
+        {**ends(61.4, 33.4), "mat": "slab", "pts": [(33.4, w), (33.41, w)], "rail": 3.0, "gaps": [("at", _spa_e(t, 33.4), 2.2) for t in (9.0, 34.3)]},
+        # The ribbon board along the ends' wall.
+        {**ends(35.5, 11.0), "mat": "black", "pts": [(10.9, 6.8), (10.7, 6.8), (10.7, 10.7), (11.0, 10.7)], "ends": "black"},
+        {**ends(35.4, 11.0), "mat": "ribbon", "pts": [(10.66, 7.0), (10.66, 10.6)]},
+        # The upper rows' walk along the top, the wall behind.
+        {"span": both(66.6, 96.0), "mat": "slab", "pts": [(95.0, 36.2), (100.4, 36.2)]},
+        {"span": both(66.4, 100.4), "mat": "plaster", "pts": [(100.4, 36.2), (100.4, 51.0)]},
+        # The floor by the doorway under the last few seats of them.
+        {"span": both(66.6, 70.0), "mat": "slab", "pts": [(62.0, w), (75.8, w)], "gaps": [("side", S(62.7, 70.0))]},
+    ]
+
+
+def _spa_ends(cover):
+    # The walls behind the ends' walk: pale, the school's color over it (the
+    # left one's printed pictures left dark).
+    out = []
+    for s_, up in (("left", "boxFront" if cover else "trim"), ("right", "trim")):
+        sp = {"span": ("end", _spa_e(64.4, 43.0), s_), "plan": _SPA_END}
+        out += [
+            {**sp, "mat": "plaster", "pts": [(43.0, _SPA_WALK), (43.0, 29.3)]},
+            {**sp, "mat": up, "pts": [(43.0, 29.3), (43.0, 53.6)]},
+        ]
+    return out
+
+
+def _spa_panels(cover):
+    out = []
+    w = _SPA_WALK
+    for sx, sy, q in _SPA_Q:
+        P3 = lambda x, y, z, sx=sx, sy=sy: (47.0 + sx * x, 25.0 + sy * y, z)
+        flat = lambda mat, pts, out_=(0, 0, 1): out.append({"mat": mat, "pts": [P3(*p) for p in pts], "out": out_})
+        into = (-sx * 0.6, -sy * 0.8, 0.0)
+        # The lobby's floor, off the walk.
+        if sy < 0:
+            flat("slab", [(62.2, 79.6, w), (74.0, 76.9, w), (70.6, 86.4, w), (62.2, 87.0, w)])
+            flat("slab", [(74.0, 76.9, w), (80.3, 68.9, w), (89.9, 71.0, w), (86.2, 74.9, w)])
+            flat("slab", [(74.0, 76.9, w), (86.2, 74.9, w), (70.6, 86.4, w)])
+        else:
+            flat("slab", [(62.2, 79.5, w), (80.3, 68.9, w), (89.9, 71.0, w), (86.2, 74.9, w), (70.6, 86.4, w), (62.2, 87.0, w)])
+        # Its doors, the wall over them.
+        d = lambda f: (70.6 + 15.6 * f, 86.4 - 11.5 * f)
+        flat("black", [(*d(0.0), w), (*d(1.0), w), (*d(1.0), 28.3), (*d(0.0), 28.3)], into)
+        for i in range(4):
+            a, b = d(0.02 + 0.245 * i), d(0.02 + 0.245 * i + 0.225)
+            a, b = (a[0] - 0.1, a[1] - 0.13), (b[0] - 0.1, b[1] - 0.13)
+            for z0, z1 in ((w + 0.4, w + 7.0), (w + 7.3, 28.0)):
+                flat("concourse", [(*a, z0), (*b, z0), (*b, z1), (*a, z1)], into)
+        flat("plaster", [(*d(0.0), 28.3), (*d(1.0), 28.3), (*d(1.0), 52.4), (*d(0.0), 52.4)], into)
+        flat("plaster", [(86.2, 74.9, w), (90.0, 69.3, w), (90.0, 69.3, 52.6), (86.2, 74.9, 52.6)], into)
+        # The wall up beside the upper rows.
+        flat("slab", [(70.6, 86.4, w), (66.5, 125.4, w), (66.5, 125.4, 51.0), (70.6, 86.4, 52.4)], (-sx, 0, 0))
+        # The doorway under the last few of them.
+        flat("black", [(63.2, 100.7, w), (66.2, 100.7, w), (66.2, 100.7, 26.6), (63.2, 100.7, 26.6)], (0, -sy, 0))
+        if sy < 0:
+            # Behind the corner's few seats, a low wall in the school's color.
+            for a, b in (((64.6, 79.4), (74.0, 76.8)), ((74.0, 76.8), (79.9, 69.2))):
+                flat("trim", [(*a, 17.8), (*b, 17.8), (*b, 22.7), (*a, 22.7)], into)
+                a2, b2 = (a[0] + 0.3, a[1] + 0.4), (b[0] + 0.3, b[1] + 0.4)
+                flat("trim", [(*a2, w), (*b2, w), (*b2, 22.7), (*a2, 22.7)], tuple(-v for v in into))
+                flat("wood", [(*a, 22.7), (*b, 22.7), (*b2, 22.7), (*a2, 22.7)])
+        else:
+            # The slope in the near one, a panel on it; the wall by the
+            # bleachers' end; the floor in front of them and beside.
+            A, B, C = (59.6, 61.2, 10.0), (80.3, 69.2, w), (64.3, 79.6, w)
+            flat("riserL", [A, B, C], (-sx * 0.4, -sy * 0.6, 0.7))
+            m = tuple(sum(v) / 3 for v in zip(A, B, C))
+            for f, mat, up in ((0.86, "black", 0.25), (0.76, "trim", 0.35)):
+                flat(mat, [tuple(m[i] + (p[i] - m[i]) * f + (up if i == 2 else 0.0) for i in range(3)) for p in (A, B, C)], (-sx * 0.4, -sy * 0.6, 0.7))
+            flat("boxFront", [(58.9, 61.0, 0.0), (64.3, 79.6, 0.0), (64.3, 79.6, w), (58.9, 61.0, 10.6)], (-sx, 0, 0))
+            flat("woodLight", [(58.4, 38.0, 0.0), (64.0, 38.0, 0.0), (58.9, 61.0, 0.0), (58.4, 61.0, 0.0)])
+            flat("woodLight", [(58.4, 61.0, 0.0), (58.9, 61.0, 0.0), (64.3, 79.6, 0.0), (58.4, 79.6, 0.0)])
+            flat("woodLight", [(0.0, 36.0, 0.0), (64.4, 36.0, 0.0), (64.0, 38.0, 0.0), (0.0, 38.0, 0.0)])
+    if cover:
+        # The black cover over the near side's upper rows.
+        n = 8
+        x = lambda i: -14.0 + 122.0 * i / n
+        for i in range(n):
+            out.append({"mat": "black", "pts": [(x(i), 112.4, 25.0), (x(i + 1), 112.4, 25.0), (x(i + 1), 146.0, 39.4), (x(i), 146.0, 39.4)], "out": (0, -0.4, 0.9)})
+            out.append({"mat": "black", "pts": [(x(i), 112.4, _SPA_WALK), (x(i + 1), 112.4, _SPA_WALK), (x(i + 1), 112.4, 25.0), (x(i), 112.4, 25.0)], "out": (0, -1, 0)})
+    return out
+
+
+def _spa_boxes():
+    out = []
+    for s_ in (-1, 1):
+        # The steps up from the walk to the upper rows; the ends' dark posts.
+        for x in (14.4, 39.3, 60.7):
+            for sx in (-1, 1):
+                y = sorted((25.0 + s_ * 85.9, 25.0 + s_ * 87.0))
+                out.append({"mat": "concreteL", "x": (47.0 + sx * x - 1.8, 47.0 + sx * x + 1.8), "y": tuple(y), "z": (_SPA_WALK, 20.5)})
+        out.append({"mat": "black", "x": tuple(sorted((47.0 + s_ * 102.4, 47.0 + s_ * 104.4))), "y": (24.0, 26.0), "z": (_SPA_WALK, 47.0)})
+    return out
+
+
+def _spa_blocks():
+    # The far corners' few seats, their rows bent; the chairs along the near
+    # sideline.
+    bn = {"front": [(0.0, 0.0), (12.0, -3.1)], "back": [(0.0, 18.2), (12.0, 15.1)], "edge": [(0, 2.4), (7, 9.7)], "rises": [(0, 1.11)], "aisles": [], "kinds": [(0, "lower")], "mid": 0.5}
+    out = [{"at": (47.0 + s_ * 62.0, 25.0 - 61.5), "face": 90.0 + s_ * 22.5, "rows": 7, "pitch": 2.6, "z0": 11.2, "rise": 1.11, "mats": ("slab", "slab"), "bent": {**bn, "lean": s_ * 0.29}} for s_ in (-1, 1)]
+    out.append({"rows": 2, "pitch": 3.1, "z0": 0.2, "rise": 0.0, "mats": ("black", "black"), "at": (47.0, 54.8), "face": 270, "w": 92.0, "aisles": (-30.0, 30.0)})
+    return out
+
+
+def _spanos(cover):
+    words = [
+        {"text": word, "at": (x, y, 5.2), "facing": (-s_ * 0.9767, -(1 if y > 25.0 else -1) * 0.2148), "w": 18.6, "h": 3.1, "mat": "cream", "bold": 0.045, "lean": 0.2, "edge": ("trim", 0.03)}
+        for s_ in (-1, 1)
+        for word, way_ in (("PACIFIC", -1), ("TIGERS", 1))
+        for x, y in ((47.0 + s_ * (72.32 - 0.22 * 11.4), 25.0 + s_ * way_ * 11.4),)
+    ]
+    return {
+        **({"LETTERS": words} if cover else {}),
+        "CREAM": "#faf8f4",
+        "SIDE_BACK": 11.0,
+        "END_BACK": 25.1,
+        "RC": 4.0,
+        "FACETS": [(64.4, 36.0), (72.1, 1.0)],
+        "WALL": "plain",
+        "SEAT": "#a8321f",
+        "SEAT_DARK": "#17181a",
+        "TRIM": "#a8412a",
+        "SLAB": "#7d7b77",
+        "RISER_L": "#5f5e5d",
+        "STEPS": "#54555a",
+        "PLASTER": "#7f7d79",
+        "PILASTER": "#a56c40",
+        "BOX_FRONT": "#242428",
+        "COLUMN": "#6d6f73",
+        "STEEL": "#4a4a4c",
+        "WOOD": "#c08a3e",
+        "WOOD_DARK": "#6a3f28",
+        "WOOD_LIGHT": "#d3ae7c",
+        "CEIL": "#cfc5bb",
+        "FLOOR_RING": "woodLight",
+        "HOUSE": 0.2,
+        "ROOF": "timber",
+        "ROOF_Z": 64.0,
+        "CATWALK_Z": 36.0,
+        "TIMBER": {
+            "hub": 14.2, "foot": 47.1, "panel": 28.0, "chord": (1.3, 3.7), "web": (1.0, 1.4), "purlins": 4,
+            "top": [(0.0, 64.0), (28.0, 61.0), (56.0, 57.8), (89.0, 54.0), (114.0, 49.8)],
+            "arms": (111.2, 114.0, 91.2),
+            "edge": [(0.0, 126.0), (68.0, 126.0), (81.2, 95.4), (95.4, 81.2), (106.0, 0.0)],
+            "lampZ": 43.7,
+            "lamps": [(12.0, 15.0), (40.0, 12.0), (14.0, 43.0), (31.0, 31.0), (75.0, 9.0), (93.0, 11.0), (67.0, 40.0), (54.0, 62.0), (34.0, 76.0), (12.0, 84.0), (50.0, 100.0)],
+            "rim": [((66.0, 123.6), (0.0, 123.6)), ((89.0, 69.0), (103.6, 1.0))],
+            "duct": (52.0, 2.7, [(61.0, 0.0), (61.0, 22.0), (36.0, 62.0), (0.0, 62.0)]),
+            "cases": [(7.5, 0.0, 42.8, 0.0, 3.2, 3.6, 3.0), (0.0, 7.5, 42.8, 90.0, 3.2, 3.6, 3.0), (5.4, 5.4, 42.4, 45.0, 3.2, 3.6, 3.0), (34.0, 34.0, 44.4, 45.0, 3.4, 3.6, 3.2)],
+        },
+        "LAMP_COLOR": (1.0, 0.97, 0.93),
+        # (What the lamps throw up at the pale deck.)
+        "WASHES": [((47.0 + x, 25.0 + y, 45.0), (47.0 + x, 25.0 + y, 60.0), (44.0, 44.0), 9000) for x, y in ((0.0, 0.0), (62.0, 34.0), (-62.0, 34.0), (62.0, -34.0), (-62.0, -34.0), (0.0, 78.0), (0.0, -78.0))],
+        "BANNERS_END": 47.0 + 102.0,
+        "BANNERS_END_Z": 43.6,
+        "BANNERS_LONG": 96.0,
+        "BANNERS_ROUND": 116.0,
+        "BANNERS_BACK": 99.2,
+        "DECKS": {
+            "at": {"ribbon": 11.0, "ribbons": [(7.0, 7.0), (7.0, 10.6)], "upper": (62.0, 21.6), "top": (95.0, 36.2)},
+            "bends": True,
+            "aisleW": 3.2,
+            "railMat": "trim",
+            "railTop": ("wood", 0.4, 0.3),
+            "stepLights": False,
+            "decks": _spa_decks(cover),
+            "strips": [*_spa_strips(), *_spa_ends(cover)],
+            "panels": _spa_panels(cover),
+            "boxes": _spa_boxes(),
+            "blocks": _spa_blocks(),
+        },
+    }
+
+
+# (Grey, all its rows open: any school's of its size. Its own names, orange
+# and black: Team Info's.)
+ARENAS["spanos"] = {**_spanos(False), "SEAT": NEUTRAL_SEAT, "TRIM": "#3b4049"}
+ARENAS["school-STN"] = _spanos(True)
+
 # THE ROBINS CENTER, Richmond (since its 2013 rebuilding), measured
 # (2026-12-23) off three photos placed against the court's own lines (one from
 # the top of an end, one from the top of a side, an older one low from a side;

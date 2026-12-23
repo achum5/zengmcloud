@@ -17926,7 +17926,7 @@ const flipLimb = (l: Limb): Limb => ({
 });
 // His skeleton the other way round - the skeleton of his pose the other way
 // round (see mirror).
-const mirrorSkeleton = (sk: Skeleton): Skeleton => ({
+export const mirrorSkeleton = (sk: Skeleton): Skeleton => ({
 	pelvis: flipV(sk.pelvis),
 	chest: flipV(sk.chest),
 	head: flipV(sk.head),

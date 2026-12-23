@@ -1090,6 +1090,29 @@ export const COLLEGE_BOWLS: Record<
 		},
 		board: "gable",
 	},
+	// The Spanos Center's (Alex's photos, arenas/college/7-small-spanos): a
+	// small one under a star of timber trusses, bleachers pulled out along
+	// the near side, the ends' seats on a padded wall; a screen over three of
+	// its corners' doors, none over center court.
+	spanos: {
+		v: 1,
+		tier: 7,
+		board: "lodge",
+		colors: {
+			slab: "#7d7b77",
+			riserL: "#5f5e5d",
+			concreteL: "#54555a",
+			plaster: "#7f7d79",
+			pilaster: "#a56c40",
+			boxFront: "#242428",
+			steel: "#4a4a4c",
+			wood: "#c08a3e",
+			woodDark: "#6a3f28",
+			woodLight: "#d3ae7c",
+			ceiling: "#cfc5bb",
+			cream: "#faf8f4",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
@@ -1097,8 +1120,11 @@ export const collegeBowlKey = (
 ): string => {
 	const entries = Object.entries(COLLEGE_BOWLS);
 	const tier = collegeArenaTier(seats);
-	const d = Math.min(...entries.map(([, b]) => Math.abs(b.tier - tier)));
-	const nearest = entries.filter(([, b]) => Math.abs(b.tier - tier) === d);
+	// (A size not built yet, one built on each side of it: the bigger.)
+	const off = (b: { tier: number }) =>
+		Math.abs(b.tier - tier) + (b.tier > tier ? 0.5 : 0);
+	const d = Math.min(...entries.map(([, b]) => off(b)));
+	const nearest = entries.filter(([, b]) => off(b) === d);
 	return nearest.length > 0
 		? nearest[(sid ?? 0) % nearest.length]![0]
 		: DEFAULT_ARENA;
