@@ -16,14 +16,9 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1949,
-		date: "2026-12-23",
-		text: "Winning the title in 3D: the bench and the crowd are on their feet before the horn, the team piles together arm in arm with a real hug in the middle, and on the stage everyone packs in and reaches for the trophy as it goes up. The lift is filmed the way TV does it, the crowd soft behind them, and it runs smoother on phones. T-shirts no longer tear when somebody's arms go up.",
-	},
-	{
 		n: 1948,
 		date: "2026-12-23",
-		text: "3D games: Orlando plays in its own arena now, the real building level by level: royal blue seats all the way round, dark ones in the clubs, five tiers of wooden boxes on one side, the gold walls in the corners, the bar up at the top of one end, and the new scoreboard, one screen right round an oval with the arena's name standing on top and a long curved one over each corner of the stands.",
+		text: "3D games: rebounds, layups, hooks and loose balls fit the moment now. A man with nobody on him brings a rebound down and goes. In a crowd he tucks it under his chin with his elbows out, or a big man keeps it over his head till he finds somebody. Layups and hooks go up quicker or hang longer depending on who is shooting, how fast he is going and who is there to meet him. Before, each of them took the same time every time.",
 	},
 	{
 		n: 1947,

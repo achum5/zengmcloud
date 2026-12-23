@@ -262,14 +262,14 @@ describe("a pick made on draft night", () => {
 					if (nearest <= TABLE_R) {
 						assert.isAbove(nearest, TABLE_R, where);
 					}
-					// (Hugging him, as close as a hug is - and getting going out of it.)
+					// (Hugging him, as close as a hug is.)
 					const hugging =
 						c.pid === COMMISSIONER
 							? t >= N.arrive - 300 && t < N.photo + 300
 							: c.pid === KIN[take.hugger]
-								? t >= N.hug - 300 && t < N.hugEnd + 400
+								? t >= N.hug - 300 && t < N.hugEnd + 300
 								: c.pid === KIN[take.other]
-									? t >= N.hug2 - 300 && t < N.hug2End + 400
+									? t >= N.hug2 - 300 && t < N.hug2End + 300
 									: false;
 					const apart = Math.hypot(c.x - him.x, c.y - him.y);
 					if (!hugging && apart <= 1.3) {

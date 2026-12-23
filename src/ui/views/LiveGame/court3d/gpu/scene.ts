@@ -1778,18 +1778,12 @@ export const prepGpu = (
 			}
 			shareFaces(
 				men,
-				// (On a phone, a team on a stage in two pictures of the one -
-				// see focus.ts focusSplit - no more of them than in one.)
 				f.blurred
-					? coarseHere() && f.titleParts
-						? STAGE_FACES / 3
-						: BLURRED_FACES
+					? BLURRED_FACES
 					: coarseHere()
 						? // (A whole team of them on a stage, and the stage: a few less.)
 							f.title?.on
-							? f.titleParts && !f.titleParts.stage
-								? (STAGE_FACES * 2) / 3
-								: STAGE_FACES
+							? STAGE_FACES
 							: PHONE_FACES
 						: Infinity,
 			);
@@ -2094,13 +2088,13 @@ export const prepGpu = (
 		// (The house lights down over all of that, and the stage: see
 		// titleSet.ts. The confetti lies in the light round it.)
 		if (titled) {
-			titleStageDraw(gl, titled, m, cam.pos, f.titleParts);
+			titleStageDraw(gl, titled, m, cam.pos);
 			if (sc.on.men) {
 				menUnknown(sc.on.men, true);
 			}
 		}
 		// The confetti lying on it (see confetti.ts).
-		if (papered && floorNear(cam) && !f.titleParts) {
+		if (papered && floorNear(cam)) {
 			for (const c of paper) {
 				confettiDraw(gl, m, c, "floor", paperView);
 			}
@@ -2347,7 +2341,7 @@ export const prepGpu = (
 			}
 			// The trophy, in the hands of whoever has it (see trophyHold.ts):
 			// their fingers over it.
-			if (titled?.at && (!f.titleParts || f.titleParts.trophy)) {
+			if (titled?.at) {
 				trophyDraw(gl, titled, m, cam.pos);
 				menUnknown(g, true);
 			}
@@ -2406,7 +2400,7 @@ export const prepGpu = (
 		}
 		// The confetti in the air, and the jets it goes up on (see
 		// confetti.ts): in front of whoever is behind it.
-		if (papered && (!f.titleParts || f.titleParts.trophy)) {
+		if (papered) {
 			for (const c of paper) {
 				confettiDraw(gl, m, c, "air", paperView);
 			}

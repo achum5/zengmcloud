@@ -47,8 +47,6 @@ const CALLS: AnimName = "sitCall";
 // An arm round behind the man he is stood shoulder to shoulder with, for a
 // picture of them (see poses.ts photoArm).
 const BESIDE: AnimName = "photoArm";
-// Arm in arm with whoever is either side of him (see poses.ts LINKED).
-const LINKS = new Set<AnimName>(["linkLeap", "linkStand"]);
 
 // Pressed in, their chests this much nearer than touching (feet: clothes and
 // all, they give); his hands this far off the other's back as drawn (the
@@ -109,16 +107,6 @@ const ON_SHOULDER = { out: 0.3, up: 0.24, pat: 0.09, pats: 3 } as const;
 // how far round from the middle of it, toward him, his wrist and his
 // fingertips are (degrees).
 const ON_BACK = { low: 0.4, high: 0.82, wrist: 34, tip: -14, drop: 0.35 };
-// Arm in arm: over his shoulders so high up it, or - a man a good deal taller
-// than him, or whose arm is over his - round his back lower down; no further
-// off him than this (feet), nor further ahead of him or behind than beside him.
-const LINK = {
-	over: 1.02,
-	under: 0.62,
-	near: 3.1,
-	wrist: 30,
-	tip: -22,
-} as const;
 // (Leaning over to him for it, if he is out of reach: so far at most.)
 const LEAN_TO = 16;
 
@@ -653,80 +641,6 @@ const behind = (me: Man, him: Man): PlayerState => {
 	};
 };
 
-// Arm in arm with the men either side of him: the taller of any two of them has
-// his arm over the other's shoulders, the other his round the taller's back.
-const linked = (
-	me: Man,
-	all: readonly PlayerState[],
-	bodyFor: (pid: number) => Body,
-): PlayerState => {
-	const { st } = me;
-	const right = { x: -Math.sin(st.yaw), y: Math.cos(st.yaw) };
-	const armTo = (side: 1 | -1): HandOn | undefined => {
-		const w = side > 0 ? me.q.hugN : me.q.hugF;
-		let him: PlayerState | undefined;
-		let near: number = LINK.near;
-		for (const o of all) {
-			const x = o.x - st.x;
-			const y = o.y - st.y;
-			const d = Math.hypot(x, y);
-			if (
-				o !== st &&
-				o.shown &&
-				o.team === st.team &&
-				d < near &&
-				(x * right.x + y * right.y) * side > d * 0.72
-			) {
-				near = d;
-				him = o;
-			}
-		}
-		if (!him || w <= 0) {
-			return undefined;
-		}
-		const other = manOf(him, bodyFor(him.pid));
-		const by = shoulders(me) - st.z - (shoulders(other) - him.z);
-		const over = by === 0 ? st.pid < him.pid : by > 0;
-		const T = torsoOn(other);
-		const his =
-			(st.x - him.x) * Math.sin(him.yaw) - (st.y - him.y) * Math.cos(him.yaw) >
-			0
-				? 1
-				: -1;
-		const up = over ? LINK.over : LINK.under;
-		// (Across behind him, onto the far side of his back.)
-		const wrist = onBack(T, up, his * LINK.wrist, over ? 0.04 : 0);
-		const tip = onBack(T, up - (over ? 0.12 : 0), his * LINK.tip, 0);
-		const back = { x: -Math.cos(st.yaw), y: -Math.sin(st.yaw) };
-		return {
-			at: toBody(st, wrist.at),
-			fingers: wayIn(
-				st,
-				norm({
-					x: tip.at.x - wrist.at.x,
-					y: tip.at.y - wrist.at.y,
-					z: tip.at.z - wrist.at.z,
-				}),
-			),
-			palm: wayIn(st, { x: -wrist.out.x, y: -wrist.out.y, z: 0 }),
-			elbow: wayIn(st, norm({ x: back.x, y: back.y, z: over ? 0.1 : -0.6 })),
-			w: smooth(w),
-		};
-	};
-	const R = armTo(1);
-	const L = armTo(-1);
-	return R || L
-		? {
-				...st,
-				hold: {
-					...(st.hold ?? NONE),
-					...(R ? { R } : {}),
-					...(L ? { L } : {}),
-				},
-			}
-		: st;
-};
-
 // His phone up to his right ear (his left, the other way round).
 const calling = (m: Man): PlayerState => {
 	const side = m.st.mirror ? 1 : -1;
@@ -795,18 +709,6 @@ export const holdOn = (
 	}
 	for (const [i, st] of all.entries()) {
 		const on = st.tends;
-		// (Coming out of it, too: his arm off the other man over a moment.)
-		if (
-			st.shown &&
-			(LINKS.has(st.anim) || (st.from && LINKS.has(st.from.anim)))
-		) {
-			const has = linked(manOf(st, bodyFor(st.pid)), all, bodyFor);
-			if (has !== st) {
-				out ??= [...all];
-				out[i] = has;
-			}
-			continue;
-		}
 		if (on && st.shown && on.w > 0) {
 			const his = (out ?? all).find((o) => o.pid === on.pid);
 			if (his?.shown) {

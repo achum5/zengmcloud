@@ -294,8 +294,7 @@ const pageOf = (
 // more were faces smaller than the pixels they are on, and those cost a
 // phone's card the most of all.)
 const SIZES = [
-	{ r: 40, over: 1, by: 1 },
-	{ r: 20, over: 1, by: 2 },
+	{ r: 20, over: 1, by: 1 },
 	{ r: 7.5, over: 2, by: 2 },
 	{ r: 0, over: 4, by: 3 },
 ] as const;

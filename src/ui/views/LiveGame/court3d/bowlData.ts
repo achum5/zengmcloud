@@ -754,32 +754,6 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "barrel",
 	},
-	// Kia Center (Amway Center till 2023; opened for 2010-11).
-	orlando: {
-		v: 1,
-		homes: [{ abbrev: "ORL", region: "Orlando", from: 2011 }],
-		colors: {
-			plaster: "#858482",
-			panel: "#a5a5a8",
-			column: "#a4a5aa",
-			suiteWall: "#b3a595",
-			slab: "#605f60",
-			riserL: "#5b5a5a",
-			concreteL: "#626263",
-			cream: "#c9c6c0",
-			tanEdge: "#a9adb4",
-			trim: "#2f78b8",
-			wood: "#764535",
-			woodDark: "#472c25",
-			woodLight: "#a98163",
-			gold: "#a86f22",
-			boxFront: "#1b3a83",
-			green: "#183a78",
-			steel: "#47454a",
-			ceiling: "#4b494b",
-		},
-		board: "oval",
-	},
 	// Barclays Center (opened for 2012-13).
 	brooklyn: {
 		v: 1,

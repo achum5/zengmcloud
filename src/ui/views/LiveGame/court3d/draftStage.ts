@@ -966,54 +966,12 @@ export type Beat = {
 	tends?: Omit<Tended, "w" | "phase"> & { ms: number };
 	// Done with his other hand.
 	mirror?: true;
-	// Not walked, but leapt: over to `to` as he is off the floor in it, from so
-	// far through it to so far, facing as he is.
-	hop?: readonly [number, number];
 };
 // (How long his hands take to him, and off him: ms.)
 const TEND_MS = 700;
 // (How long his head takes to turn: ms.)
 const LOOK_MS = 420;
 const TURN_IN_MS = 350;
-// HOW FAR ALONG HIS WALK he is, `e` ms into the `T` of it (0 to 1): getting
-// going over a moment and pulling up over one, not off and stopped in a
-// frame - but on through it where one leg of a walk goes on into the next.
-const GOING_MS = 320;
-const PULL_UP_MS = 420;
-const walkAlong = (e: number, T: number, on: boolean, off: boolean) => {
-	const a = on ? Math.min(GOING_MS, T * 0.4) : 0;
-	const b = off ? Math.min(PULL_UP_MS, T * 0.45) : 0;
-	const v = 1 / (T - (a + b) / 2);
-	const t = Math.min(T, Math.max(0, e));
-	return t < a
-		? (v * t * t) / (2 * a)
-		: t <= T - b
-			? v * (t - a / 2)
-			: 1 - (v * (T - t) ** 2) / (2 * b);
-};
-const strideOf = (anim: AnimName) => {
-	const a = ANIMS[anim];
-	return a.kind === "cycle" ? a.stride : 4.8;
-};
-const walks = (b: Beat | undefined): b is Beat & { to: Pt } =>
-	b?.to !== undefined && !b.hop;
-// Where he is on beat i, `t` - and where his legs are in their stride: as far
-// as he has come on them since he set off, no foot sliding.
-const walkAt = (beats: Beat[], i: number, t: number) => {
-	const b = beats[i] as Beat & { to: Pt };
-	const k = walkAlong(
-		t - b.t0,
-		Math.max(1, b.t1 - b.t0),
-		!walks(beats[i - 1]),
-		!walks(beats[i + 1]),
-	);
-	let gone = Math.hypot(b.to.x - b.at.x, b.to.y - b.at.y) * k;
-	for (let j = i - 1; walks(beats[j]); j--) {
-		const o = beats[j] as Beat & { to: Pt };
-		gone += Math.hypot(o.to.x - o.at.x, o.to.y - o.at.y);
-	}
-	return { at: lerp(b.at, b.to, k), phase: gone / strideOf(b.anim) };
-};
 export const castState = (
 	pid: number,
 	beats: Beat[],
@@ -1026,27 +984,25 @@ export const castState = (
 	}
 	const b = beats[i]!;
 	const u = Math.min(1, Math.max(0, (t - b.t0) / Math.max(1, b.t1 - b.t0)));
+	const walking = b.to !== undefined;
+	const at = walking ? lerp(b.at, b.to!, u) : b.at;
 	const prev = beats[i - 1];
-	const walk = walks(b) ? walkAt(beats, i, t) : undefined;
-	const walking = walk !== undefined;
-	const at = walk
-		? walk.at
-		: b.to && b.hop
-			? lerp(
-					b.at,
-					b.to,
-					Math.min(1, Math.max(0, (u - b.hop[0]) / (b.hop[1] - b.hop[0]))),
+	const yaw = walking
+		? yawTo(b.at, b.to!)
+		: prev
+			? turn(
+					prev.to ? yawTo(prev.at, prev.to) : prev.yaw,
+					b.yaw,
+					(t - b.t0) / (b.turn ?? TURN_IN_MS),
 				)
-			: b.at;
-	const facing = (o: Beat) => (walks(o) ? yawTo(o.at, o.to) : o.yaw);
-	const yaw = prev
-		? turn(facing(prev), facing(b), (t - b.t0) / (b.turn ?? TURN_IN_MS))
-		: facing(b);
+			: b.yaw;
 	const anim = b.anim;
 	const phase =
 		ANIMS[anim].kind === "act"
 			? u
-			: (walk?.phase ?? loopPhase(anim, t, pid * 0.37));
+			: walking
+				? (t / 1000) * 0.85
+				: loopPhase(anim, t, pid * 0.37);
 	const since = t - b.t0;
 	const st: PlayerState = {
 		pid,
@@ -1089,8 +1045,8 @@ export const castState = (
 				phase:
 					ANIMS[prev.anim].kind === "act"
 						? 1
-						: walks(prev)
-							? walkAt(beats, i - 1, b.t0).phase
+						: prev.to
+							? (b.t0 / 1000) * 0.85
 							: loopPhase(prev.anim, b.t0, pid * 0.37),
 				w: 1 - smooth(since / 250),
 			},

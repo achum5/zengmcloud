@@ -1124,7 +1124,6 @@ const YELLS: Partial<Record<string, [number, number, number?]>> = {
 	celebrate: [0.15, 0.85],
 	celebrateBoth: [0.15, 0.85],
 	joyLeap: [0.05, 0.95],
-	linkLeap: [0.05, 0.95],
 	reachIn: [0.1, 0.9],
 	trophyLift: [0.4, 1],
 	trophyHigh: [0, 1],

@@ -684,8 +684,6 @@ export const titleStageDraw = (
 	s: TitleSet,
 	m: Float32Array,
 	eye: { x: number; y: number; z: number },
-	// (Only so much of it - see Frame.titleParts.)
-	parts: { house?: true; stage?: true } = { house: true, stage: true },
 ) => {
 	const c = cards.get(gl);
 	const prog = c?.prog();
@@ -696,7 +694,7 @@ export const titleStageDraw = (
 	gl.enable(gl.BLEND);
 	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 	gl.disable(gl.CULL_FACE);
-	if (s.down > 0 && parts.house) {
+	if (s.down > 0) {
 		gl.disable(gl.DEPTH_TEST);
 		gl.bindVertexArray(c.flat);
 		gl.useProgram(dim.p);
@@ -723,10 +721,6 @@ export const titleStageDraw = (
 		gl.uniform1f(dim.u("uBy"), s.down);
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 		gl.enable(gl.DEPTH_TEST);
-	}
-	if (!parts.stage) {
-		gl.bindVertexArray(null);
-		return;
 	}
 	const { u } = prog;
 	gl.useProgram(prog.p);

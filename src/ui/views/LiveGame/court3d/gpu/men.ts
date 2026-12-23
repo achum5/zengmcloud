@@ -46,7 +46,6 @@ import {
 	meshTurns,
 	turnNeck,
 	OVER_KIT_WEAR,
-	STREET_WEAR,
 	SHOE_PANEL,
 	SHOE_PART,
 	shoeShapeOf,
@@ -272,12 +271,6 @@ const LOCAL_STEP_GLSL = LOCAL_STEP.toFixed(12);
 // (all of it from so far) where the hem swings.
 const CLOTH_UNDER = {
 	trunk: 0.006,
-	// (Under his street clothes, looser on him, their sleeve drawn right up
-	// past his armpit with his arm straight up: his trunk and the top of his
-	// arm further in - all of it down to where a short sleeve ends, none by
-	// his elbow: so far out to his side at rest, his arms out from it.)
-	loose: 0.03,
-	arm: [0.165, 0.195],
 	in: 0.008,
 	thigh: 0.016,
 	leg: [0.17, 0.24],
@@ -864,13 +857,11 @@ ${out(modes, "	if (uMode <= 1) {\n")}	if (int(aMisc.x + 0.5) == ${NECK_K}) {
 			smoothstep(${CLOTH_UNDER.leg[0]} * H, ${CLOTH_UNDER.leg[1]} * H, y.z);
 	}
 	float wears = own(4).w;
-	float loose = wears > ${STREET_WEAR - 0.5} ? ${CLOTH_UNDER.loose} : ${CLOTH_UNDER.trunk};
-	// (Under his own clothes, too: his side in a T-shirt, his arm up.)
 	if (face.z > 0.0 && int(aMisc.x + 0.5) == ${TORSO_K} &&
 		(face.y > 0.5 || face.x < ${GARB.jersey}.0) &&
-		(abs(wears - 1.0) < 0.5 || wears > ${TEE_WEAR - 0.5})) {
+		(abs(wears - 1.0) < 0.5 || abs(wears - ${TEE_WEAR}.0) < 0.5)) {
 		// (All of it at his waist, where his jersey goes in his shorts.)
-		under = max(under, loose * max(
+		under = max(under, ${CLOTH_UNDER.trunk} * max(
 			smoothstep(0.0, ${CLOTH_UNDER.in} * 100.0, face.z),
 			1.0 - smoothstep(${CLOTH_UNDER.waist[0]} * H, ${CLOTH_UNDER.waist[1]} * H, y.z)));
 	}
@@ -878,8 +869,7 @@ ${out(modes, "	if (uMode <= 1) {\n")}	if (int(aMisc.x + 0.5) == ${NECK_K}) {
 		(${SLEEVE_KINDS.map((k) => `int(aMisc.x + 0.5) == ${k}`).join(" || ")})) {
 		// (His shoulders and his arms down the sleeves of whatever else he
 		// wears, or of a T-shirt under his jersey.)
-		under = max(under, mix(${CLOTH_UNDER.trunk}, loose,
-			1.0 - smoothstep(${CLOTH_UNDER.arm[0]} * H, ${CLOTH_UNDER.arm[1]} * H, abs(y.y))));
+		under = max(under, ${CLOTH_UNDER.trunk});
 	}
 	if (abs(face.x - ${GARB.jersey}.0) < 0.5 && face.y < 0.5) {
 		under = max(under, ${RIM_UNDER.most} *
