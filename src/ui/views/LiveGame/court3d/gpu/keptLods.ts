@@ -1,3 +1,4 @@
+import { posedAs } from "../lodPoses.ts";
 import { type Mesh, STREET_LOD_WEARS, STREET_WEAR } from "../meshBody.ts";
 import { STREET_LODS, streetPair } from "../streetLods.ts";
 import { coarserMadeHere } from "./men.ts";
@@ -16,27 +17,31 @@ const b64 = (a: ArrayBufferView) => {
 	return btoa(s);
 };
 
+type Made = ReturnType<typeof coarserMadeHere>[number];
+export const lodsMade = (m: Mesh, wears?: readonly number[]): Made[] =>
+	coarserMadeHere(m, false, wears, posedAs);
+export const asKept = ({ wear, key, made: lods }: Made) => {
+	const faces = lods.reduce((s, l) => s + l.kind.length, 0);
+	const wide = lods.some((l) => l.tris.some((v) => v > 0xffff));
+	const tris = wide ? new Uint32Array(faces * 3) : new Uint16Array(faces * 3);
+	const kind = new Uint8Array(faces);
+	let at = 0;
+	for (const l of lods) {
+		tris.set(l.tris, at * 3);
+		kind.set(l.kind, at);
+		at += l.kind.length;
+	}
+	return {
+		wear,
+		key,
+		counts: lods.map((l) => l.kind.length),
+		wide,
+		tris: b64(tris),
+		kind: b64(kind),
+	};
+};
 export const lodsToKeep = (m: Mesh, wears?: readonly number[]) =>
-	coarserMadeHere(m, false, wears).map(({ wear, key, made: lods }) => {
-		const faces = lods.reduce((s, l) => s + l.kind.length, 0);
-		const wide = lods.some((l) => l.tris.some((v) => v > 0xffff));
-		const tris = wide ? new Uint32Array(faces * 3) : new Uint16Array(faces * 3);
-		const kind = new Uint8Array(faces);
-		let at = 0;
-		for (const l of lods) {
-			tris.set(l.tris, at * 3);
-			kind.set(l.kind, at);
-			at += l.kind.length;
-		}
-		return {
-			wear,
-			key,
-			counts: lods.map((l) => l.kind.length),
-			wide,
-			tris: b64(tris),
-			kind: b64(kind),
-		};
-	});
+	lodsMade(m, wears).map(asKept);
 
 // Whether those kept are the ones this mesh is drawn with: each outfit's
 // made from just what it is made from here (see men.ts lodKeySteps).

@@ -103,8 +103,9 @@ describe("game sound: what is heard, and when", () => {
 	test("sneakers squeak about as often as on a real floor, however it is asked", () => {
 		const all = squeaksIn(tl, 0, tl.end);
 		const perMin = all.length / (tl.end / 60000);
-		assert.isAbove(perMin, 15);
-		assert.isBelow(perMin, 70);
+		// (About 10 a minute on a broadcast's own floor microphones.)
+		assert.isAbove(perMin, 3);
+		assert.isBelow(perMin, 18);
 		assert.isTrue(all.every((c) => c.fine && c.hard > 0 && c.hard <= 1));
 		// (Whose, and as long as his sole slides: a quick cut a chirp, a hard
 		// stop a long squeal.)
@@ -144,6 +145,28 @@ describe("game sound: what is heard, and when", () => {
 			all.map((c) => c.t),
 		);
 	}, 30_000);
+
+	test("bodies: into each other, and onto the floor as often as they go down", () => {
+		const into = cues.filter((c) => c.kind === "body");
+		assert.isAbove(into.length, 10);
+		for (let k = 1; k < into.length; k++) {
+			assert.isAtLeast(into[k]!.t - into[k - 1]!.t, 100);
+		}
+		const acts = [...tl.tracks.values()].flatMap((tr) => tr.acts);
+		const falls = cues.filter((c) => c.kind === "fall");
+		const down = acts.filter(
+			(a) => a.fell || a.anim === "takeCharge" || a.anim === "chargeDown",
+		);
+		assert.isAtMost(falls.length, down.length);
+		for (const f of falls) {
+			assert.isTrue(down.some((a) => f.t > a.t0 && f.t <= a.t1));
+		}
+		// (The iron let go of only where somebody had hold of it.)
+		const held = acts.filter((a) => a.rim?.grip);
+		for (const c of cues.filter((x) => x.kind === "spring")) {
+			assert.isTrue(held.some((a) => c.t > a.t0 && c.t <= a.t1));
+		}
+	});
 
 	test("down out of a jump: as hard as he was high, where he lands", () => {
 		const lands = cues.filter((c) => c.kind === "land");

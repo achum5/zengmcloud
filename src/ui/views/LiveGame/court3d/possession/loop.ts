@@ -145,6 +145,7 @@ const LOOSE = new Set<AnimName>([
 	"contestFace",
 	"reach",
 	"bump",
+	"getOver",
 ]);
 // What the man with the ball does wherever he is, working his man himself
 // (see handler.ts): facing up, a jab or a fake, a move put through where
@@ -495,6 +496,27 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			}
 		}
 		return othersList;
+	};
+	// (His four teammates at t, the same way.)
+	const backList: Sample[] = [];
+	const backRoom: Sample[] = [];
+	const matesNow = (pid: number, t: number): readonly Sample[] => {
+		backList.length = 0;
+		for (const o of x.men) {
+			if (o.pid !== pid && teamOf.get(o.pid) === teamOf.get(pid)) {
+				const q = (backRoom[backList.length] ??= {
+					t: 0,
+					x: 0,
+					y: 0,
+					vx: 0,
+					vy: 0,
+				});
+				if (atInto(o.pid, t, q)) {
+					backList.push(q);
+				}
+			}
+		}
+		return backList;
 	};
 	// (The play's way for him from `from` on, merged into from where he
 	// guarded his man himself, if he just did.)
@@ -1266,6 +1288,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 					pushed,
 					quick: guard?.quick,
 					since: sinceChange(see),
+					mates: matesNow(pid, t),
 				},
 				me,
 			);
@@ -1778,7 +1801,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			if (!P) {
 				return true;
 			}
-			if (a.anim === "bump") {
+			if (a.anim === "bump" || a.anim === "getOver") {
 				let near = Infinity;
 				for (const o of x.men) {
 					if (o.team !== tr.team) {

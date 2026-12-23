@@ -863,7 +863,15 @@ export const goesOff = (tr: Track, at: number, lost: Lost): number => {
 			}
 		}
 	};
+	// (Up to it, off the runs he is on till then alone: thrown there off a
+	// dunk, those after it still have him where he was going to be, and a
+	// moment short of it he was read part of the way over to them: 2 ft off,
+	// there and back in a frame.)
+	tr.moves = was.filter((m) => m.t0 < at);
+	forgetRuns([tr]);
 	asWas(from, at);
+	tr.moves = was;
+	forgetRuns([tr]);
 	s.push(...way);
 	asWas(lost.back + STEP_MS, to);
 	const end = floorSpotOf(tr, to);
@@ -930,6 +938,7 @@ const NO_MATTER = new Set<string>([
 	"boxOutHigh",
 	"boxOutWide",
 	"bump",
+	"getOver",
 	"headHands",
 	"headHip",
 	"headDown",

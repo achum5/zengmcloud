@@ -256,7 +256,7 @@ Quantile tables from 21 SportVU games. `settings.goOnW` 0 turns it off. Anything
 new a man is told goes on top of this: it need not know how he is moving.
 
 **His next step** (`nextStep.ts`, `stW` in `engine.ts`). With no screen coming
-for the man with it, and none just set. A crossover, a brake, a
+for the man with it, and once he is by the last one. A crossover, a brake, a
 burst and a step back are one thing: 0.2 s at a time NBA men with it went on as
 they were, and on with nearly three quarters of the change they were making. So
 how far and which way he goes next is his own draw among NBA men going and
@@ -264,14 +264,18 @@ changing as he is, he may turn as far as that asks (`goOn.ts` held him to the wa
 he had been going, and a hard cut died in the brake), and the nearest move he
 knows is put right to it. Hard cuts across his man, 3 ft/s each way: 1.7 -> 5.3 a
 minute, NBA men 5.3. `settings.stepW` 0 turns it off.
-How far in he goes with it goes by how long he still has it, as the ball plan
-or his shot has it (`STEP_LEFT`; off a set screen `USE_IN_LEFT` in
-`screenUse.ts`): NBA men stayed out with it till they were about to let it go.
+And he is on his way to where he lets it go: his shot, or the place he was laid
+at his catch to throw it from (`throwFrom.ts`), his for all of the hold. The
+less time he has left the harder he makes for it (`STEP_GO_TO`, `STEP_NEED`),
+and with a while to go he brakes short of the rim (`IN_KEPT`). That is what a
+drive and kick is: caught, driven and thrown out again in 1 to 2 s. A shot is
+taken from its spot, a pass thrown from about it (`THROW_NEAR`), in his stride.
 Far out he strays less from the likeliest (`STRAY`), and once over half court
 he does not go back over it (`HALF_COURT` in `goOn.ts`).
 On 2,102 of their own trips played on, a man 3 s into a hold is 28.3 ft out
 (24.8 before; theirs 29.5), and 66 ball screens come per 100 trips (71; theirs
-64), 10.5 per 100 s of the ball held outside 12 ft (11.5; theirs 10.4).
+64), 10.5 per 100 s of the ball held outside 12 ft (11.5; theirs 10.4). (All of
+this before he knew where he was going.)
 
 **The look to him** (`offLook.ts`, `lookOff` in `engine.ts`). Who has it next
 is planned at the holder's catch. As a mate comes off a screen away from the
@@ -387,6 +391,17 @@ overall (one height), those NBA men's .119, before .015-.039; half of it was in
 the ball plan's own ratings inputs, none in the shooter's own touch. Whoever
 changes how long the average man holds it leaves this be: it is only the
 difference between men.
+
+**Who he is says how hard he goes off the ball** (`../legs.ts`, `settings.legsW`).
+Next to the men beside him at the same job at the same moment, an NBA man ten
+points of overall better runs about 3% less when the play does not need him,
+and just as hard on the man with the ball. `legsOf` says how much more or less
+of his pace, from all his ratings, next to the four with him; each engine that
+decides how hard men go takes it: here, so much a foot for or against each
+move of a defender off the ball; up the floor and back (`director.ts` among),
+where among NBA men he falls; the glass, how much of the way there he goes.
+Measured with `jobs.py` (threads/save-legs): the strengths are such that our
+men, on whole games, differ as much as NBA men do. Zero with no ratings.
 
 **The man throwing it comes to where NBA men threw it from.** He is laid first
 of the four at the next catch, by where it is to be caught and how long a pass

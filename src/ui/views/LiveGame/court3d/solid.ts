@@ -193,6 +193,7 @@ const IN_IT = new Set<AnimName>([
 	"boxOut",
 	"fight",
 	"bump",
+	"getOver",
 	"contest",
 	"contestTwo",
 	"contestFace",

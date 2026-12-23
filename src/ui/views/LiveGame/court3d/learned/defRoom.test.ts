@@ -40,7 +40,7 @@ test("fewer of them on one spot than with the first fit", () => {
 		let close = 0;
 		let all = 0;
 		for (const [c, { start, result }] of cases.entries()) {
-			for (let seed = 1; seed <= 4; seed++) {
+			for (let seed = 1; seed <= 12; seed++) {
 				const { frames } = playLearned(n, start, result, c * 100 + seed);
 				const d = start.men.flatMap((m, i) => (m.off ? [] : [i]));
 				// (From 0.6 s on: they start where they start.)
@@ -69,4 +69,4 @@ test("fewer of them on one spot than with the first fit", () => {
 		settings: { ...N.settings, defRoom: N.settings.pairRoom!.dd },
 	};
 	expect(near(N)).toBeLessThan(0.7 * near(first));
-}, 60000);
+}, 120_000);

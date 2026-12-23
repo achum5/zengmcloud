@@ -282,6 +282,9 @@ export type Settings = {
 	// the time to his pass, his own touch before his shot, his keeping it all
 	// the way; 1 each if unsaid, 0 off.)
 	patience?: [number, number, number];
+	// (How hard a defender off the ball is held to going as hard as a man like
+	// him did - ../legs.ts; LEGS_W if unsaid, 0 off.)
+	legsW?: number;
 	closeBand?: number;
 	closeKeep?: number;
 	// (How hard the man on the man with it is kept to staying on him as NBA
@@ -341,6 +344,7 @@ export type Settings = {
 	// help is kept to taking him as NBA defenders did - rotate.ts; HELP_W if
 	// unsaid, 0 off.)
 	rotateW?: number;
+	meetRimW?: number; // to meet a man coming in alone (meetRim.ts); 0 off
 	// (How hard a defender on a man without the ball is kept to his place
 	// between that man, the ball and the rim, as NBA defenders were -
 	// place.ts; PLACE_W if unsaid, 0 off - and how much farther out of it than
@@ -398,10 +402,6 @@ export type Settings = {
 	// (With none, to his own next step among theirs - nextStep.ts STEP_W if unsaid, 0
 	// off.)
 	stepW?: number;
-	// (How hard he is kept to going off it the way NBA men as quick went -
-	// USE_IN_W if unsaid, 0 off - between his draw less and more useInBand.)
-	useInW?: number;
-	useInBand?: number;
 	// (How many times as often as passScreen.ts has it a ball screen comes with
 	// a pass, settled as it is thrown - 1 if unsaid, 0 none.)
 	passScreen?: number;

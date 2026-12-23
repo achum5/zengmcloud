@@ -60,6 +60,7 @@ import { clipDipAt, type CourtTimeline } from "./director.ts";
 import { NO_BALL, shotOf } from "./draftStage.ts";
 import {
 	titleCam,
+	titleFocus,
 	titleCast,
 	titleDipAt,
 	titleOn,
@@ -188,6 +189,7 @@ import {
 } from "./scoreBug.ts";
 import { easedAt, makeActors } from "./acting.ts";
 import { holdOn } from "./embrace.ts";
+import { handsOnTrophy } from "./trophyHands.ts";
 import { makeFeelings } from "./feltNow.ts";
 import { tagScale } from "./nameTag.ts";
 import { makeFloorMoods } from "./mood.ts";
@@ -242,11 +244,11 @@ const MESH_FIXED = 0.6;
 const CLOSE_SOFT = 1.1;
 // (Held black no longer than so far into it, a title's stage being made.)
 const TITLE_MADE_MS = 1500;
-// (Its cameras this close or closer - feet across - a long lens's.)
-const TITLE_CLOSE = 16;
 // On the card, on a long lens (see gpu/focus.ts): how far it is spread, a
 // share of the picture's width.
 const FOCUS_SOFT = 0.012;
+// (Behind a whole team, from across the floor: less.)
+const TITLE_SOFT = 0.006;
 // (A side's taken, given up if not back off the card in this long, ms.)
 const HEADS_BACK_MS = 3000;
 // The men made ahead meanwhile (see gpu/men.ts menAhead): so long after
@@ -1726,12 +1728,22 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			if (stage) {
 				const on = titleCast(stage, staged.t, pressHere());
 				const n = on.men.length;
-				const acted = s.actors.act(
+				// (Arm in arm, and their hands on it.)
+				const acted = handsOnTrophy(
+					holdOn(
+						s.actors.act(
+							staged.t,
+							[...on.men, ...on.crew],
+							[],
+							true,
+							s.floorMoods(tl, staged.t, game.stake),
+						),
+						bodyOfPid,
+					),
+					stage,
 					staged.t,
-					[...on.men, ...on.crew],
-					[],
-					true,
-					s.floorMoods(tl, staged.t, game.stake),
+					lk.trophyShape.grip ?? 0,
+					bodyOfPid,
 				);
 				const crew = acted.slice(n);
 				return {
@@ -2309,7 +2321,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			tagClear: s.covers,
 			away: !!view || !!replay || !!stage,
 			...(closeView ||
-			(stageCam && stageCam.cam.width < TITLE_CLOSE) ||
+			stageCam?.deep ||
 			shooter ||
 			(view as { close?: boolean } | undefined)?.close
 				? { soft: CLOSE_SOFT }
@@ -2387,13 +2399,28 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				(pid) => lk.heads.get(pid)?.sprite?.deep ?? [],
 			);
 		}
-		const focusOn = (view as { focus?: number | number[] } | undefined)?.focus;
+		// (A title's stage on one: all who are on it, and those kneeling right
+		// in front of it.)
+		const focusOn =
+			stage && stageCam
+				? titleFocus(
+						stage,
+						stageCam.deep,
+						[...moment.players, ...working.states],
+						pressHere(),
+					)
+				: (view as { focus?: number | number[] } | undefined)?.focus;
 		let cardFrame = frame;
 		if (card && focusOn !== undefined && !frame.black && !frame.warm) {
 			const { gl } = card;
 			const fo = focusOnto(gl, fw, fh);
 			if (fo) {
-				const [back, front] = focusSplit(frame, focusOn, fo);
+				const [back, front] = focusSplit(
+					frame,
+					focusOn,
+					fo,
+					stageCam?.deep === "two",
+				);
 				try {
 					card.target = fo.fb;
 					card.targetFor = "focus";
@@ -2403,7 +2430,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					card.targetFor = undefined;
 					gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 					if (drew) {
-						focusSoften(gl, fo, fw * FOCUS_SOFT);
+						focusSoften(gl, fo, fw * (stage ? TITLE_SOFT : FOCUS_SOFT));
 						cardFrame = { ...front, venue: focusVenue(fo) };
 					}
 				} catch (error) {
