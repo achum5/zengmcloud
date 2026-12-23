@@ -888,7 +888,6 @@ const advStatsSeasonType = async (
 	college: boolean,
 	onlyPids: Set<number> | undefined,
 ) => {
-
 	// Total player stats (not per game averages)
 	// For PER: pos, min, tp, ast, fg, ft, tov, fga, fta, trb, orb, stl, blk, pf
 	// For AST%: min, fg

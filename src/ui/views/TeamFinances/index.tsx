@@ -1199,11 +1199,13 @@ const TeamFinances = ({
 					"Cap%": { title: "NIL%", desc: "Percentage of NIL Budget" },
 				})
 			: getCols(["Pos", "Name", "Cap%", "Contract Value"])),
-		...salariesSeasons.map((season): Col => ({
-			title: String(season),
-			sortSequence: ["desc", "asc"],
-			sortType: "number",
-		})),
+		...salariesSeasons.map(
+			(season): Col => ({
+				title: String(season),
+				sortSequence: ["desc", "asc"],
+				sortType: "number",
+			}),
+		),
 	]);
 
 	const playerRows = contracts.map((p, i) => {
@@ -1374,7 +1376,7 @@ const TeamFinances = ({
 				data.push(null);
 				continue;
 			}
-			const formatted = helpers.formatCurrency(amount, "M");
+			const formatted = formatCurrencyForColumn(amount, "M");
 			data.push({
 				classNames: counted ? "fw-bold" : "text-body-secondary",
 				value: `${formatted}*`,
