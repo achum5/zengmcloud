@@ -612,6 +612,7 @@ int rigEyeOf(vec2 xy) {
 // far round a lip's edge it is, at the least, when a pixel is smaller
 // (units).
 const TEETH = {
+	hang: 0.75,
 	upper: {
 		back: 4,
 		bow: [27, 42],
@@ -765,7 +766,9 @@ float rigRound(vec3 n, vec3 d) {
 // faces, how wet it shines.
 vec3 rigInside(vec3 p, vec3 gap, vec3 eye, float px, out vec3 n, out float wet) {
 	float s = max(uRig[18].x, 1.0);
-	vec3 o = vec3(uRig[0].x, uRig[0].y, uRig[1].y);
+	// (His teeth hang from the middle of the line between his lips, however far
+	// under its corners a smile of his bows it.)
+	vec3 o = vec3(uRig[0].x, uRig[0].y + ${g(TEETH.hang)} * uRig[0].w, uRig[1].y);
 	float du = max(gap.x, 0.0) / s;
 	float dl = max(gap.y, 0.0) / s;
 	float soft = max(px / s, 0.12);
