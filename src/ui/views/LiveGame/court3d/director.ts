@@ -3759,6 +3759,16 @@ const IN_PLACE = new Set<AnimName>([
 const REACTIONS = new Set<AnimName>(
 	[...IN_PLACE].filter((a) => a !== "screen" && a !== "postUp"),
 );
+// Knocked down, or down already: how long (ms) he is still going before he is
+// on the floor - and stays where he is on it till he is up.
+const FLOORED = new Map<AnimName, number>([
+	["takeCharge", 250],
+	["chargeDown", 250],
+	["offFeet", 250],
+	["fall", 250],
+	["sitFloor", 0],
+	["pulledUp", 0],
+]);
 // How far round the arc from straight out a man spacing the floor goes
 // (radians): into the corner, and no farther.
 const ARC_EDGE = 1.62;
@@ -9054,11 +9064,15 @@ class Director {
 						);
 					})()
 				: from;
-		// (Not off a bounce: he takes it once it has come to rest.)
+		// (Not off a bounce: he takes it once it has come to rest. Nor while he
+		// is still getting up off the floor himself.)
 		const last = this.ball.at(-1);
 		const got = Math.max(
 			this.go(pid, stop, t, speed, "run", undefined, { effort }),
 			last?.kind === "rest" ? last.t0 - 150 : -Infinity,
+			...(this.track(pid)?.acts ?? [])
+				.filter((a) => FLOORED.has(a.anim) && a.t1 > t - 200)
+				.map((a) => a.t1 + 200),
 		);
 		// (Nowhere till he has it, there before it is still or not.)
 		this.free.set(pid, Math.max(this.free.get(pid) ?? 0, got));
@@ -38576,12 +38590,19 @@ class Director {
 				// Doing something where he stands - having words, hands on his
 				// hips, a flex - he is not slid over in the middle of it: kept
 				// off as he was as he started it, and eased on from there once
-				// he is done.
+				// he is done. (Knocked down: as he was as he hit the floor, not
+				// slid back along it on his back, and on from there over the
+				// first few steps he takes once he is up.)
 				for (const a of tracks[i]!.acts) {
-					if (!REACTIONS.has(a.anim) || a.t1 <= l0 || a.t0 >= l1) {
+					const falls = FLOORED.get(a.anim);
+					if (
+						(!REACTIONS.has(a.anim) && falls === undefined) ||
+						a.t1 <= l0 ||
+						a.t0 >= l1
+					) {
 						continue;
 					}
-					const s0 = Math.max(0, Math.ceil((a.t0 - l0) / DT));
+					const s0 = Math.max(0, Math.ceil((a.t0 + (falls ?? 0) - l0) / DT));
 					const s1 = Math.min(n - 1, Math.floor((a.t1 - l0) / DT));
 					if (s1 <= s0) {
 						continue;
@@ -38592,7 +38613,7 @@ class Director {
 						ex[s] = fx;
 						ey[s] = fy;
 					}
-					const E = 8;
+					const E = falls === undefined ? 8 : 24;
 					for (let s = s1 + 1; s <= Math.min(n - 1, s1 + E); s++) {
 						const u = (s - s1) / E;
 						const w = u * u * (3 - 2 * u);

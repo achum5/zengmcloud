@@ -137,6 +137,7 @@ import { DOWN, GRAVITY, heightInAir, type InHand, palmDown } from "./bounce.ts";
 import { armMoved } from "./contact.ts";
 import { type Torso, torsoShape } from "./bodyShape.ts";
 import { degreesToMeet, leanOnto, PUSH } from "./press.ts";
+import { type Feel, FEELS, whichArm } from "./feel.ts";
 import {
 	ANIMS,
 	blockContact,
@@ -12087,7 +12088,13 @@ export const goingAs = (
 	}
 	weighsOn(who, feet, t, Math.min(from, t), Math.max(to, t + 1));
 	const push = Math.hypot(WEIGHS[3]!, WEIGHS[4]!);
-	const stands = waiting(Math.hypot(nowX, nowY), Math.max(push, WEIGHS[6]!));
+	// (Going both before it and after it, he waits for nothing: pulled up from
+	// one run and straight off on another, slow and pushed by nothing for the
+	// moment between, he isn't stood up out of it and thrown down again.)
+	const stands = waiting(
+		Math.max(Math.hypot(nowX, nowY), Math.min(WEIGHS[5]!, WEIGHS[7]!)),
+		Math.max(push, WEIGHS[6]!),
+	);
 	const slow = stands * (1 - easy);
 	let shiftX = 0;
 	let shiftY = 0;
@@ -17542,13 +17549,15 @@ const regaits = (from: AnimName, to: AnimName) =>
 // (The new possession sim's men, down into their stance off a run, or up
 // out of it onto one - arms out, feet spread, trunk down over them, or back
 // up - over this long, ms: a body's pace, not a flinch. And up off the floor
-// into whatever he goes on to, low over his first steps.)
+// into whatever he goes on to, low over his first steps: up from bending down
+// to a ball there and off with it, too.)
 const STANCE_MS = 320;
 const LOW_STANCE = new Set<AnimName>(["back", "shuffle", "slide"]);
 const dropsIn = (from: AnimName, to: AnimName) =>
 	(FORWARD.has(from) && LOW_STANCE.has(to)) ||
 	(LOW_STANCE.has(from) && FORWARD.has(to)) ||
-	((from === "offFeet" || from === "reel") && to !== from);
+	((from === "offFeet" || from === "reel") && to !== from) ||
+	(from === "pickup" && STRIDES.has(to));
 // (Out of something done where he stands, his feet are where it left them -
 // see legsKept.)
 // (One gone back into his stance at its end: something done, held, and
@@ -18079,8 +18088,9 @@ export const joltAt = (
 
 // UP AGAINST A MAN, HIS WEIGHT ON HIM (see press.ts): two men of the two
 // teams near enough to touch, and at it - boxing out, posting up, a screen
-// and the man run into it (PUSH); a man with the ball and the man on his
-// hip, going the same way (RIDE_PACE, one past the other, feet a second);
+// and the man run into it (PUSH); a man and the man on his hip, going the
+// same way (RIDE_PACE, one past the other, feet a second), with the ball or
+// without it - a cutter ridden through the lane, two after the same spot;
 // or any two stood up against each other (STOOD_PACE) - each tipped over
 // his feet onto the other till their bodies meet. Worked out every
 // ROOM_STEP from the two as they are bare at it (see bareAtStep), each step
@@ -18253,13 +18263,7 @@ const pressNow = (tl: CourtTimeline, h: number): ReadonlyMap<number, Press> => {
 				w = 1 - smooth01(past / PRESS_PACE - 1);
 			} else {
 				const quick = Math.max(Math.hypot(va.x, va.y), Math.hypot(vb.x, vb.y));
-				const ride =
-					A.st.dribble !== undefined ||
-					A.st.holding ||
-					B.st.dribble !== undefined ||
-					B.st.holding
-						? 1 - smooth01(past / RIDE_PACE - 1)
-						: 0;
+				const ride = 1 - smooth01(past / RIDE_PACE - 1);
 				// (Posted up, his man has a body on him from further off.)
 				const post =
 					ride > 0 ? Math.max(postedAt(tl, a.tr, h), postedAt(tl, b.tr, h)) : 0;
@@ -18358,6 +18362,239 @@ const pressAt = (
 			u,
 		);
 	return [of(0), of(1), of(2), of(3)];
+};
+// A HAND ON THE MAN HE IS NEAR (see feel.ts): each man with a man of theirs
+// within an arm of him (FEEL_NEAR), the two of them going much the same way
+// (FEEL_PAST, feet a second one past the other) and he no faster than he can
+// keep a hand on anybody (FEEL_PACE), has one on him - a man on defense more
+// often than not, the other as often as he has a spot to keep (FEEL_SHARE) -
+// and has it there for a while (FEEL_WHILE). With his arms his own only:
+// not at the ball, up in the air, or saying something; the man guarding the
+// ball, whose hands are his work on it (see moves/onBall.ts), less often and
+// only right up on him (FEEL_ON) - but on a man backing him down. Worked out every ROOM_STEP from where the men are
+// at it, the mean of five of them - a hand is a third of a second getting
+// there, and coming off - and eased between.
+const FEEL_NEAR = [2.9, 3.7] as const;
+const FEEL_PAST = [5.5, 10.5] as const;
+const FEEL_PACE = [9, 14] as const;
+const FEEL_WHILE = 3200;
+const FEEL_FROM = [0.3, 0.5] as const;
+const FEEL_SHARE = { defense: 0.93, offense: 0.5 };
+// (Of two men, one with his back to the other can't: the one behind him
+// does - as many of them as of the men on defense. From this far round,
+// degrees.)
+const FEEL_BACK = [110, 150] as const;
+const FEEL_ON = { near: [2.3, 3.1] as const, share: 0.7 };
+// (Right up on him - run into, going round him - a hand is on him the quicker
+// they go by: this much more of FEEL_PAST, from this near.)
+const FEEL_UP = 3.5;
+const FEEL_UP_NEAR = [1.8, 2.8] as const;
+// (Up on each other, both of his on him this often.)
+const FEEL_BOTH = 0.35;
+// (A man already in at his shoulder leaves the arm nowhere to go: none of it by
+// this near his shoulder - so far out to its side and ahead of him, feet - all
+// of it from this far.)
+const FEEL_IN = [0.7, 1.15] as const;
+const SHOULDER = { s: 0.7, f: 0.3 };
+const FEEL_SPAN = 3;
+const feelSteps = new WeakMap<
+	CourtTimeline,
+	Together<ReadonlyMap<number, readonly Feel[]>>
+>();
+const NOBODY_FELT: ReadonlyMap<number, readonly Feel[]> = new Map();
+// (On him or not: a hand held halfway to a man is on nobody.)
+const onto = (w: number): number =>
+	smooth01((w - FEEL_FROM[0]) / (FEEL_FROM[1] - FEEL_FROM[0]));
+const feelNow = (
+	tl: CourtTimeline,
+	h: number,
+): ReadonlyMap<number, readonly Feel[]> => {
+	const men = stoodAtStep(tl, h).filter((m) => m.tr.pid >= 0);
+	let out: Map<number, Feel[]> | undefined;
+	let still: boolean | undefined;
+	const pace = (tr: Track): Pt => {
+		whereAt(tr, h - ROOM_STEP / 2);
+		const x = wX;
+		const y = wY;
+		whereAt(tr, h + ROOM_STEP / 2);
+		return {
+			x: ((wX - x) * 1000) / ROOM_STEP,
+			y: ((wY - y) * 1000) / ROOM_STEP,
+		};
+	};
+	for (const me of men) {
+		let mine: { q: Stood; d: number }[] | undefined;
+		for (const q of men) {
+			if (q.tr.team === me.tr.team) {
+				continue;
+			}
+			const d = Math.hypot(q.x - me.x, q.y - me.y);
+			if (d < FEEL_NEAR[1] && d > 0.01) {
+				(mine ??= []).push({ q, d });
+			}
+		}
+		if (!mine) {
+			continue;
+		}
+		still ??= stoppageAt(tl, h) !== undefined;
+		if (still) {
+			return NOBODY_FELT;
+		}
+		const v = pace(me.tr);
+		const go = falls(Math.hypot(v.x, v.y), FEEL_PACE);
+		if (go <= 0) {
+			continue;
+		}
+		const { st } = bareAtStep(tl, me.tr, h);
+		if (
+			!FEELS.has(st.anim) ||
+			!armsFree(st) ||
+			st.target !== undefined ||
+			st.z > TUCK_AIR
+		) {
+			continue;
+		}
+		const free = go * ballFree(me.tr, h);
+		if (free <= 0) {
+			continue;
+		}
+		const guards = guardsBall(tl, me.tr, h);
+		const share =
+			offenseAt(tl, h) === me.tr.team ? FEEL_SHARE.offense : FEEL_SHARE.defense;
+		// (Each arm on the one man it is most for.)
+		let R: Feel | undefined;
+		let L: Feel | undefined;
+		for (const { q, d } of mine) {
+			// (The two of them, for this while.)
+			const two = me.tr.pid * 1.37 + q.tr.pid * 0.61;
+			const i = Math.floor(h / FEEL_WHILE + hash01(two, 3.1));
+			const draw = hash01(two + i, 11.7);
+			if (draw >= FEEL_SHARE.defense) {
+				continue;
+			}
+			const his = bareAtStep(tl, q.tr, h).st;
+			const way = Math.atan2(q.y - me.y, q.x - me.x);
+			const turned = Math.cos(his.yaw - way);
+			if (
+				draw >=
+				share +
+					(FEEL_SHARE.defense - share) *
+						(1 - falls(180 - (Math.acos(turned) * 180) / Math.PI, FEEL_BACK))
+			) {
+				continue;
+			}
+			const u = pace(q.tr);
+			let w =
+				free *
+				falls(d, FEEL_NEAR) *
+				falls(
+					Math.hypot(u.x - v.x, u.y - v.y) - FEEL_UP * falls(d, FEEL_UP_NEAR),
+					FEEL_PAST,
+				);
+			if (guards > 0 && w > 0) {
+				const on = draw < FEEL_ON.share ? falls(d, FEEL_ON.near) : 0;
+				w *= 1 - guards * (1 - Math.max(on, postedAt(tl, q.tr, h)));
+			}
+			if (w <= FEEL_FROM[0] || his.z > TUCK_AIR) {
+				continue;
+			}
+			let deg = ((st.yaw - way) * 180) / Math.PI;
+			deg -= 360 * Math.round(deg / 360);
+			const [r, l] = whichArm(
+				deg,
+				2 * hash01(two, 5.3) - 1,
+				d < FEEL_NEAR[0] && hash01(two + i, 23.9) < FEEL_BOTH ? 1 : 0,
+			);
+			// (His left is s, -c: see bodyPoint.)
+			const room = (side: 1 | -1) => {
+				const c = Math.cos(st.yaw);
+				const s = Math.sin(st.yaw);
+				return (
+					1 -
+					falls(
+						Math.hypot(
+							me.x + c * SHOULDER.f + side * s * SHOULDER.s - q.x,
+							me.y + s * SHOULDER.f - side * c * SHOULDER.s - q.y,
+						),
+						FEEL_IN,
+					)
+				);
+			};
+			const f: Feel = {
+				pid: q.tr.pid,
+				R: onto(w * r) * room(-1),
+				L: onto(w * l) * room(1),
+				up: hash01(two, 7.7),
+				round: 2 * hash01(two, 9.1) - 1,
+			};
+			if (f.R > (R?.R ?? 0.02)) {
+				R = f;
+			}
+			if (f.L > (L?.L ?? 0.02)) {
+				L = f;
+			}
+		}
+		if (R || L) {
+			(out ??= new Map()).set(
+				me.tr.pid,
+				R === L
+					? [R!]
+					: [...(R ? [{ ...R, L: 0 }] : []), ...(L ? [{ ...L, R: 0 }] : [])],
+			);
+		}
+	}
+	return out ?? NOBODY_FELT;
+};
+const feelStep = (tl: CourtTimeline, h: number) => {
+	const steps = together(feelSteps, tl);
+	let r = steps.get(h);
+	if (!r) {
+		r = feelNow(tl, h);
+		keepIn(steps, h, r, STEPS_KEPT);
+	}
+	return r;
+};
+// Whom he has a hand on at `t`, and how much of which: none, nobody.
+export const feelsAt = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): readonly Feel[] | undefined => {
+	const g = stepOf(t);
+	const u = (t - g) / ROOM_STEP;
+	// (How much each step counts: the mean of FEEL_SPAN either side at each of
+	// the four steps round it, and the curve through those.)
+	const n = 2 * FEEL_SPAN + 1;
+	const c = [
+		curveThrough(1, 0, 0, 0, u) / n,
+		curveThrough(0, 1, 0, 0, u) / n,
+		curveThrough(0, 0, 1, 0, u) / n,
+		curveThrough(0, 0, 0, 1, u) / n,
+	];
+	let out: { -readonly [K in keyof Feel]: Feel[K] }[] | undefined;
+	for (let k = -1 - FEEL_SPAN; k <= 2 + FEEL_SPAN; k++) {
+		const at = feelStep(tl, g + k * ROOM_STEP).get(pid);
+		if (!at) {
+			continue;
+		}
+		let by = 0;
+		for (let j = 0; j < 4; j++) {
+			if (Math.abs(k - (j - 1)) <= FEEL_SPAN) {
+				by += c[j]!;
+			}
+		}
+		for (const f of at) {
+			out ??= [];
+			const o = out.find((x) => x.pid === f.pid);
+			if (o) {
+				o.R += f.R * by;
+				o.L += f.L * by;
+			} else {
+				out.push({ ...f, R: f.R * by, L: f.L * by });
+			}
+		}
+	}
+	return out;
 };
 // Him, that much of his weight on the man he is up against: tipped onto
 // him over his own feet - and that much nearer him with nothing more held
@@ -18820,6 +19057,15 @@ export const poseOf = (st: PlayerState): Posed => {
 		poses.set(st, q);
 	}
 	return q;
+};
+// (Him with his arms on another man - see feel.ts: his pose as it was worked
+// out without, if it was.)
+export const holdOnto = (st: PlayerState, hold: HoldOn): void => {
+	const q = poses.get(st);
+	st.hold = hold;
+	if (q) {
+		poses.set(st, { ...q, holdOn: hold });
+	}
 };
 // (A state as another with only his head, his eyes otherwise: the pose of him
 // worked out for that one his too.)

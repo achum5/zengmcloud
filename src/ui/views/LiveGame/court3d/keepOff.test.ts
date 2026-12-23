@@ -89,36 +89,42 @@ describe("keeping bodies apart", () => {
 	});
 
 	test("a loose ball bounces round a man, not through him", () => {
-		const { tl } = compile("apart", 80);
 		const body = bodyOf();
-		const tracks = [...tl.tracks.values()];
-		const fast = (t: number) => tl.fast.some(([a, b]) => t >= a && t < b);
 		let loose = 0;
 		let inside = 0;
-		for (let t = 0; t < tl.end; t += 50) {
-			const seg = tl.ball.findLast((b) => b.t0 <= t);
-			if (fast(t) || (seg?.kind !== "bounce" && seg?.kind !== "rest")) {
-				continue;
-			}
-			const B = evalBall(tl, t, () => body);
-			if (B.z > 6.3) {
-				continue;
-			}
-			loose += 1;
-			// (Not the man picking it up: it comes to his feet.)
-			const next = tl.ball.find((b) => b.t0 > t);
-			const getting =
-				next?.kind === "hold" && next.t0 - t < 700 ? next.pid : undefined;
-			for (const tr of tracks) {
-				const p = floorSpotOf(tr, t);
-				if (tr.pid !== getting && p && Math.hypot(p.x - B.x, p.y - B.y) < 0.6) {
-					inside += 1;
+		for (const seed of ["apart", "e", "h"]) {
+			const { tl } = compile(seed, 80);
+			const tracks = [...tl.tracks.values()];
+			const fast = (t: number) => tl.fast.some(([a, b]) => t >= a && t < b);
+			for (let t = 0; t < tl.end; t += 50) {
+				const seg = tl.ball.findLast((b) => b.t0 <= t);
+				if (fast(t) || (seg?.kind !== "bounce" && seg?.kind !== "rest")) {
+					continue;
+				}
+				const B = evalBall(tl, t, () => body);
+				if (B.z > 6.3) {
+					continue;
+				}
+				loose += 1;
+				// (Not the man picking it up: it comes to his feet.)
+				const next = tl.ball.find((b) => b.t0 > t);
+				const getting =
+					next?.kind === "hold" && next.t0 - t < 700 ? next.pid : undefined;
+				for (const tr of tracks) {
+					const p = floorSpotOf(tr, t);
+					if (
+						tr.pid !== getting &&
+						p &&
+						Math.hypot(p.x - B.x, p.y - B.y) < 0.6
+					) {
+						inside += 1;
+					}
 				}
 			}
 		}
 		// (Left to where it fell, about one in fifty.)
 		assert.isAbove(loose, 100);
-		assert.isBelow(inside / loose, 0.008, `${inside} of ${loose}`);
+		assert.isBelow(inside / loose, 0.004, `${inside} of ${loose}`);
 	});
 
 	// No turnover is a charge, nor a moving screen: the sim's turnovers are
