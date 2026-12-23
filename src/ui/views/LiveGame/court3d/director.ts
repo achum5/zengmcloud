@@ -33481,11 +33481,19 @@ class Director {
 					// (In so many whole bounces of the dribble he is on - quicker
 					// or slower moves for it - so it goes on after them at the
 					// beat it was at: whatever is laid out on that beat later, a
-					// move or the ball taken out of it, still on it.)
+					// move or the ball taken out of it, still on it. No quicker
+					// than a fine handler's hands go: three of them in the one slow
+					// bounce had it down out of his hand in a frame.)
 					const rate = rateOf(own[Math.max(0, k0)]);
 					const beatMs = 1000 / rate;
+					const least = n3 * CROSS_MS * (1 - COMBO_QUICK);
 					const ms =
-						(Math.max(1, Math.round((n3 * CROSS_MS) / beatMs)) * beatMs) / n3;
+						(Math.max(
+							Math.ceil(least / beatMs - 1e-6),
+							Math.round((n3 * CROSS_MS) / beatMs),
+						) *
+							beatMs) /
+						n3;
 					if (combos >= 2 || tc + n3 * ms + home() > g1 - 300) {
 						return false;
 					}

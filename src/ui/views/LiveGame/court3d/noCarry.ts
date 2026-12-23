@@ -1,5 +1,11 @@
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
-import { beatsAt, beatTime, dribbleStart, rateOf } from "./dribbleClock.ts";
+import {
+	beatsAt,
+	beatTime,
+	crossMs,
+	dribbleStart,
+	rateOf,
+} from "./dribbleClock.ts";
 import { airIn, floorSpotOf, runSpotOf, stepInchesOf } from "./evaluate.ts";
 import {
 	COURT_H,
@@ -638,8 +644,7 @@ const handAfter = (
 	t: number,
 ): Hand | undefined => {
 	const over =
-		s.style === "cross" &&
-		Math.round(((t - s.t0) * rateOf(s)) / 1000) % 2 === 1;
+		s.style === "cross" && Math.round((t - s.t0) / crossMs(s)) % 2 === 1;
 	return over ? (s.hand === "L" ? "R" : "L") : s.hand;
 };
 
