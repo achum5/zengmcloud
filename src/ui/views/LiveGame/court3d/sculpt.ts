@@ -95,6 +95,7 @@ import {
 	underPalm,
 	turnInto,
 	turnSums,
+	type AnimName,
 	type Body,
 	type Limb,
 	type Pose,
@@ -342,6 +343,8 @@ export const printedOf = (body: Body) =>
 // The team's logo on the front of a warm-up top: its middle up his torso,
 // and the most it may stand tall (in heights) and wide (in half-widths).
 const CREST = { u: 0.64, size: 0.11, maxW: 1.15 };
+// A print all over his chest (see Look.printed): bigger, a little lower.
+const PRINTED = { u: 0.6, size: 0.19, maxW: 1.5 };
 
 // Up his spine from his hips (feet): where his jersey tucks into his shorts,
 // and the tops of his shoulders.
@@ -402,9 +405,13 @@ type Sheet = {
 // Each look's sheets, a size a step: the lettering laid out once, big (see
 // SHEET_BIG), and each sheet shrunk from that.
 const sheets = new WeakMap<
-	Look,
+	object,
 	{
 		big?: PicCanvas;
+		// (Whose body it was laid out for, all of theirs one sheet: how far
+		// round he is, how far up him its top is.)
+		aS?: number;
+		u0?: number;
 		byStep: Map<number, Sheet | null>;
 	}
 >();
@@ -812,13 +819,16 @@ export const bigSheet = (
 	) {
 		return undefined;
 	}
-	let mine = sheets.get(look);
+	const key = look.printed ?? look;
+	let mine = sheets.get(key);
 	if (!mine) {
 		mine = { byStep: new Map() };
-		sheets.set(look, mine);
+		sheets.set(key, mine);
 	}
-	const aS = body.shoulderW * 1.1;
-	const u0 = body.torso + body.H * 0.08;
+	// (One laid out for another, on him: as big on him, its top at his.)
+	mine.aS ??= body.shoulderW * 1.1;
+	mine.u0 ??= body.torso + body.H * 0.08;
+	const { aS, u0 } = mine;
 	const sizeOf = (s: number) => {
 		const ppf = 1.25 ** s;
 		return {
@@ -844,7 +854,7 @@ export const bigSheet = (
 		bigPpf: 1.25 ** SHEET_BIG,
 		bigH: sizeOf(SHEET_BIG).h,
 		aS,
-		u0,
+		u0: body.torso + body.H * 0.08,
 	};
 };
 
@@ -1457,19 +1467,14 @@ const letterSheet = (
 		);
 	}
 	if (crest && crest.width > 0 && crest.height > 0) {
+		const on = look.printed ? PRINTED : CREST;
 		const k = Math.min(
-			(aS * CREST.maxW * ppf) / crest.width,
-			(printed * CREST.size * ppf) / crest.height,
+			(aS * on.maxW * ppf) / crest.width,
+			(printed * on.size * ppf) / crest.height,
 		);
 		const cw = crest.width * k;
 		const ch = crest.height * k;
-		g.drawImage(
-			crest,
-			w / 2 - cw / 2,
-			(u0 - T * CREST.u) * ppf - ch / 2,
-			cw,
-			ch,
-		);
+		g.drawImage(crest, w / 2 - cw / 2, (u0 - T * on.u) * ppf - ch / 2, cw, ch);
 	} else if (!look.kitArt) {
 		text(
 			look.wordmark.toUpperCase(),
@@ -1860,8 +1865,9 @@ const REACH = new Set<string>([
 ]);
 const REACH_UP = 0.3;
 // AN OFFICIAL'S HANDS, as the signal has them: the whistle a fist straight
-// up; a charge a fist punched out; a travel the fists rolled; a three
-// three fingers up; a push both palms out.
+// up, or, no foul, his hand flat; a charge a fist punched out; a travel the
+// fists rolled; a three three fingers up; a push both palms out; so many
+// shots, so many fingers.
 const SIGNAL_UP = 0.5;
 const signalOf = (
 	anim: string,
@@ -1881,11 +1887,21 @@ const signalOf = (
 					? "fist"
 					: anim === "signalUp" && up > SIGNAL_UP
 						? "fist"
-						: anim === "threeUp" && up > SIGNAL_UP
+						: (anim === "threeUp" || anim === "signalTry") && up > SIGNAL_UP
 							? "three"
-							: anim === "signalPush"
-								? "splay"
-								: undefined;
+							: which === "R" && SHOTS_SHOWN[anim]
+								? SHOTS_SHOWN[anim]
+								: anim === "signalPush"
+									? "splay"
+									: anim === "signalStop" || anim === "signalChop"
+										? "flat"
+										: undefined;
+// (How many at the line, on his fingers.)
+const SHOTS_SHOWN: Partial<Record<string, Grip>> = {
+	signalOne: "point",
+	signalTwo: "two",
+	signalThree: "three",
+};
 // Hung on the rim this far (see onRim): his hands hooked over it.
 const HOOK_ON = 0.5;
 // Hands clasped with another man's, from when to when, and which: a dap's
@@ -2002,6 +2018,8 @@ const IN_PLAY = new Set<string>([
 	"layupHop",
 	"lobLayup",
 	"lobLayupTwo",
+	"offFeet",
+	"reel",
 	"pass",
 	"passBehind",
 	"passBounce",
@@ -2061,6 +2079,7 @@ const IN_PLAY = new Set<string>([
 	"signalHit",
 	"signalHold",
 	"signalSide",
+	"signalCount",
 	"slide",
 	"snatch",
 	"spinMove",
@@ -2129,6 +2148,38 @@ const placedGrip = (q: Pose, near: boolean): Grip | undefined => {
 	}
 	return undefined;
 };
+// The acts with his palms turned up to the roof - asking, or lifting - and
+// how far `which` of his hands is turned in one of them at the moment (0 to 1:
+// over as his arms come up for it, back as they go down).
+const PALMS_UP: ReadonlySet<AnimName> = new Set<AnimName>([
+	"protest",
+	"protestShrug",
+	"armsSpread",
+	"crowdUp",
+]);
+const palmsUp = (st: PlayerState, which: "R" | "L"): number => {
+	const as = st.arm?.as;
+	const on =
+		as && (st.arm!.both || st.arm!.hand === which)
+			? PALMS_UP.has(as.anim)
+				? as.phase
+				: undefined
+			: PALMS_UP.has(st.anim)
+				? st.phase
+				: undefined;
+	return on === undefined
+		? 0
+		: Math.min(1, Math.max(0, Math.min(on, 1 - on) / 0.18)) *
+				(as ? st.arm!.w : 1);
+};
+const ACT_GRIP: Partial<Record<AnimName, Grip>> = {
+	flex: "fist",
+	fistLow: "fist",
+	fingerWag: "point",
+	dismiss: "relaxed",
+	protestShrug: "relaxed",
+	clapHard: "flat",
+};
 const gripFor = (
 	st: PlayerState,
 	which: "R" | "L",
@@ -2136,8 +2187,18 @@ const gripFor = (
 	q?: Pose,
 	raised = false,
 ): Grip => {
+	// (With an act's arms, on the move: that act's hands - see evaluate.ts
+	// ArmPose `as`.)
+	const on = st.arm;
+	if (on?.as && on.w > 0.5 && (on.both || on.hand === which)) {
+		return (
+			ACT_GRIP[on.as.anim] ?? (q && placedGrip(q, which === "R")) ?? "open"
+		);
+	}
+	// (What that hand is saying: one arm's, or his other one's with it.)
+	const said = st.arm?.hand === which ? st.arm : st.arm?.other;
 	if (
-		(st.arm?.point && st.arm.hand === which && st.arm.w > 0.5) ||
+		(said?.point && st.arm!.w > 0.5) ||
 		(which === "R" &&
 			(st.anim === "point" ||
 				st.anim === "stancePoint" ||
@@ -2151,8 +2212,8 @@ const gripFor = (
 		return "ball";
 	}
 	// (Celebrating on the run: a fist, three fingers.)
-	if (st.arm?.grip && st.arm.hand === which && st.arm.w > 0.5) {
-		return st.arm.grip;
+	if (said?.grip && st.arm!.w > 0.5) {
+		return said.grip;
 	}
 	// Up for a pass on its way to him: spread wide and cupped for it.
 	if ((st.target ?? 0) > 0.4) {
@@ -2639,6 +2700,7 @@ export type HandGrip =
 	| "splay"
 	| "clasp"
 	| "hook"
+	| "two"
 	| "three";
 export type HandBuild = {
 	halfW: number;
@@ -2802,9 +2864,10 @@ export const handMasses = ({
 	const restOf = (i: number): number[] =>
 		grip === "fist" ||
 		(grip === "point" && i > 0) ||
+		(grip === "two" && i > 1) ||
 		(grip === "three" && i > 2)
 			? [1.45, 1.75, 1.05]
-			: grip === "point" || grip === "three"
+			: grip === "point" || grip === "two" || grip === "three"
 				? [0.02, 0.04, 0.02]
 				: grip === "relaxed"
 					? [0.24 + 0.06 * i, 0.5 + 0.08 * i, 0.32 + 0.05 * i]
@@ -2835,7 +2898,13 @@ export const handMasses = ({
 							: grip === "relaxed"
 								? 0.05
 								: 0.02;
-	if (fingerR * kMid < 0.9 && grip !== "point" && grip !== "three" && !onto) {
+	if (
+		fingerR * kMid < 0.9 &&
+		grip !== "point" &&
+		grip !== "two" &&
+		grip !== "three" &&
+		!onto
+	) {
 		// Too small to tell apart: the four as one, flat like the palm, bent
 		// as the middle two are.
 		for (const o of [-1, 1]) {
@@ -2873,6 +2942,7 @@ export const handMasses = ({
 	const thumb =
 		grip === "fist" ||
 		grip === "point" ||
+		grip === "two" ||
 		grip === "three" ||
 		grip === "clasp" ||
 		grip === "hook"
@@ -3615,6 +3685,28 @@ export const build = (
 			palmN = unit(
 				square(
 					lerpV(palmN, addV(v3(0, 0, 0), chestFwd, -1), Math.min(1, folded)),
+					h,
+				),
+				palmN,
+			);
+		}
+		// What was that? - or up, all of you: his palms to the roof.
+		const up = palmsUp(st, which);
+		if (up > 0) {
+			palmN = unit(square(lerpV(palmN, addV(upV, fwd, 0.25), up), h), palmN);
+		}
+		// A hand of his at his own face, or over his heart (see poses.ts
+		// gestured): its palm onto him - not edge on to him, the way it hangs.
+		const atFace = which === "R" ? q.faceN : q.faceF;
+		const atHeart = which === "R" ? q.heartN : q.heartF;
+		if (atFace > 0 || atHeart > 0) {
+			const onto =
+				atFace > atHeart
+					? subV(sk.head, addV(wrist, h, H * PALM_AT))
+					: cross(subV(sk.chest, sk.pelvis), subV(sk.armL.root, sk.armR.root));
+			palmN = unit(
+				square(
+					lerpV(palmN, unit(onto, fwd), Math.min(1, Math.max(atFace, atHeart))),
 					h,
 				),
 				palmN,

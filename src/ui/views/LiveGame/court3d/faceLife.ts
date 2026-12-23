@@ -1,6 +1,6 @@
 import type { Acting } from "./acting.ts";
-import type { CourtTimeline, Fx } from "./director.ts";
-import type { BallState, PlayerState } from "./evaluate.ts";
+import type { CourtTimeline } from "./director.ts";
+import { type BallState, type PlayerState, tellsAt } from "./evaluate.ts";
 import { yellOf } from "./figure.ts";
 import { type Pt3, rimPt, switchedAt, withBaskets } from "./geometry.ts";
 import {
@@ -17,9 +17,8 @@ import { hash01 } from "./stepper.ts";
 // HIS FACE THROUGH THE GAME (moved on his head by faceRig.ts): what he is
 // doing says how his face goes, as a man's does out there - from what his
 // act is (its anim, and the face its pose has: see poses.ts `yell`,
-// `grin`), and from what has just happened to him (the timeline's moments:
-// see director.ts Fx); his breath as he tires (see skin.ts heatAt); his
-// blinks; and where his eyes are (see eyesOn), ahead of his head.
+// `grin`), and from what has just happened to him (see outburst.ts,
+// feltNow.ts); his breath as he tires (see skin.ts heatAt); his blinks; and where his eyes are (see eyesOn), ahead of his head.
 //
 // As a man's face goes out there: finishing at the rim, boxing
 // out, fighting through a screen, his teeth set and his eyes narrowed, his
@@ -65,6 +64,8 @@ const SMILE = (k: number): Express => ({ smile: k, squint: 0.35 * k });
 // pulled in till he is let go of: smiling, his brows up in the middle of it.
 const HUG_SHUT = [0.17, 0.77] as const;
 const HUGGED: Express = { ...SMILE(0.5), brow: 0.3, shut: 0.94 };
+// Shouting for joy, not at anybody.
+const JOY: Express = { smile: 0.9, brow: 0.35, squint: 0.45 };
 const EXPRESS: Partial<Record<AnimName, Express>> = {
 	sprint: effort(0.35),
 	boxOut: effort(0.65),
@@ -129,16 +130,29 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	chestBump: SHOUT,
 	celebrate: { ...SHOUT, smile: 0.4 },
 	celebrateBoth: { ...SHOUT, smile: 0.4 },
+	joyLeap: JOY,
+	reachIn: JOY,
+	trophyHold: SMILE(0.8),
+	trophyLift: JOY,
+	trophyHigh: JOY,
+	trophyDown: SMILE(0.8),
+	trophyGive: SMILE(0.7),
+	trophyTake: SMILE(0.7),
+	trophyPick: SMILE(0.5),
 	skyPoint: { brow: 0.4, squint: 0.3 },
 	cheer: { ...SMILE(0.5), brow: 0.4 },
 	takeCharge: { squint: 1, frown: 0.5 },
 	takeChargeFold: { squint: 1, frown: 0.5 },
+	offFeet: { squint: 0.6, frown: 0.6 },
 	chargeDown: { squint: 0.9, frown: 0.6, jaw: 0.25 },
 	chargeDownFold: { squint: 0.9, frown: 0.6, jaw: 0.25 },
 	fall: { brow: 0.7, squint: 0.5, jaw: 0.3 },
 	stumble: { brow: 0.6, jaw: 0.25 },
 	jolt: { brow: 0.4, squint: 0.4 },
 	sitFloor: { squint: 0.5, frown: 0.4 },
+	reel: { squint: 0.7, frown: 0.6 },
+	dunkedOn: { squint: 0.8, frown: 0.5, jaw: 0.3 },
+	stareDown: { squint: 0.7, frown: 0.7 },
 	hurt: { squint: 1, frown: 1, jaw: 0.3, smile: 0 },
 	hurtKnee: { squint: 1, frown: 1, jaw: 0.3 },
 	hurtAnkle: { squint: 1, frown: 1, jaw: 0.3 },
@@ -240,7 +254,7 @@ const ease = (u: number, span: readonly [number, number] = [0, 1]) => {
 // much of the most (some hardly - the pauses between words); eased from one
 // to the next.
 const SYLLABLE = 170;
-const talking = (pid: number, t: number, most: number): number => {
+export const talking = (pid: number, t: number, most: number): number => {
 	const f = t / SYLLABLE;
 	const k = Math.floor(f);
 	const open = (n: number) => {
@@ -250,65 +264,6 @@ const talking = (pid: number, t: number, most: number): number => {
 	const a = f - k;
 	const s = (1 - Math.cos(Math.PI * a)) / 2;
 	return most * (open(k) + (open(k + 1) - open(k)) * s);
-};
-
-// WHAT HAS JUST HAPPENED TO HIM (see director.ts Fx: his own): his roar, a
-// dunk of his thrown down, his block - let out in a shout, so long (ms)
-// from it, so open; his basket - a little pleased, from so long after it,
-// for so long.
-const MOMENTS = {
-	roar: { from: 0, ms: 1300, jaw: 0.9 },
-	dunk: { from: 0, ms: 900, jaw: 0.75 },
-	block: { from: 0, ms: 800, jaw: 0.6 },
-	swish: { from: 300, ms: 1600, smile: 0.3, brow: 0.15 },
-} as const;
-const LOOK_BACK = 1700;
-// (The last of the timeline's moments at or before t.)
-const lastFx = (fx: readonly Fx[], t: number) => {
-	let lo = 0;
-	let hi = fx.length - 1;
-	let at = -1;
-	while (lo <= hi) {
-		const mid = (lo + hi) >> 1;
-		if (fx[mid]!.t <= t) {
-			at = mid;
-			lo = mid + 1;
-		} else {
-			hi = mid - 1;
-		}
-	}
-	return at;
-};
-const momentsOn = (
-	tl: CourtTimeline,
-	pid: number,
-	t: number,
-	into: FaceMoves,
-) => {
-	const fx = tl.fx;
-	for (let i = lastFx(fx, t); i >= 0; i--) {
-		const f = fx[i]!;
-		const since = t - f.t;
-		if (since > LOOK_BACK) {
-			break;
-		}
-		if (f.pid !== pid) {
-			continue;
-		}
-		if (f.kind === "roar" || f.kind === "dunk" || f.kind === "block") {
-			const m = MOMENTS[f.kind];
-			const k = ease((since - m.from) / m.ms);
-			into.jaw = Math.max(into.jaw, m.jaw * k);
-			into.brow = Math.max(into.brow, SHOUT.brow! * k);
-			into.frown = Math.max(into.frown, SHOUT.frown! * k);
-			into.lower = Math.max(into.lower, SHOUT.squint! * k);
-		} else if (f.kind === "swish") {
-			const m = MOMENTS.swish;
-			const k = ease((since - m.from) / m.ms);
-			into.smile = Math.max(into.smile, m.smile * k);
-			into.brow = Math.max(into.brow, m.brow * k);
-		}
-	}
 };
 
 // HIS BREATH: worn out (see skin.ts heatAt), his mouth open with it - from
@@ -392,7 +347,6 @@ const teethOf = (pid: number, smile: number): number => {
 	return Math.min(1, u) * (least + (most - least) * hash01(pid, 71) ** 0.6);
 };
 export const faceNow = (
-	tl: CourtTimeline | undefined,
 	st: PlayerState,
 	t: number,
 	heat: number,
@@ -439,9 +393,6 @@ export const faceNow = (
 		into.frown = Math.max(into.frown, 0.5 * SHOUT.frown! * yell);
 		into.lower = Math.max(into.lower, 0.6 * SHOUT.squint! * yell);
 	}
-	if (tl) {
-		momentsOn(tl, st.pid, t, into);
-	}
 	// (Getting going hard, he sets his face for it.)
 	const drive = Math.max(0, st.drive ?? 0);
 	if (drive > 0) {
@@ -479,16 +430,19 @@ export const faceNow = (
 // WHERE HIS EYES ARE (a point on the floor's frame, feet), as his act has
 // them: on the rim he shoots at, from his gather on; on the man he is about
 // to pass to (so long before it goes - before his head comes round to him:
-// see evaluate.ts passLook); with the ball in another man's hands, on him
+// see evaluate.ts passLook), or whom he tells something with his hand (see
+// tellsAt there); with the ball in another man's hands, on him
 // (at so high up him: not bobbing with every bounce of his dribble); on
 // the ball, wherever else it is. Or none (straight ahead): with the ball
 // himself and nothing to look at yet, letting a shout out, hurt.
 const EYES_PASS = 650;
 const EYES_ON_MAN = 4.2;
+const EYES_TELL = 0.3;
 // (Not on the ball past so far off him - feet: out of the building, put
 // away.)
 const EYES_FAR = 100;
 const OWN_EYES = new Set<AnimName>([
+	"stareDown",
 	"roar",
 	"roarUp",
 	"flex",
@@ -501,6 +455,10 @@ const OWN_EYES = new Set<AnimName>([
 	"raiseRoof",
 	"celebrate",
 	"celebrateBoth",
+	"joyLeap",
+	"overcome",
+	"trophyLift",
+	"trophyHigh",
 	"hurt",
 	"hurtKnee",
 	"hurtAnkle",
@@ -532,6 +490,13 @@ export const eyesOn = (
 				return { x: m.x, y: m.y, z: EYES_ON_MAN };
 			}
 		}
+	}
+	// (Telling a man something: on whom he tells, his head coming round
+	// after: see evaluate.ts talkLook.)
+	const tr = tl?.tracks.get(st.pid);
+	const told = tr && tellsAt(tl!, tr, t);
+	if (told && told.w > EYES_TELL) {
+		return { x: told.at.x, y: told.at.y, z: EYES_ON_MAN };
 	}
 	if (mine || !ball) {
 		return undefined;
@@ -773,7 +738,7 @@ export const faceFrame = (
 		up: 0,
 		t,
 	};
-	const f = faceNow(tl, st, t, heat, pose, deep.rig?.mouth.grin ?? 0, moves);
+	const f = faceNow(st, t, heat, pose, deep.rig?.mouth.grin ?? 0, moves);
 	const eye = eyeMiddle(deep.eyes);
 	const act = st.act;
 	const on = act?.on ?? eyesOn(tl, st, t, ball, men);

@@ -1,5 +1,6 @@
 import type { Acting } from "./acting.ts";
 import type { Tended } from "./embrace.ts";
+import { signalArm } from "./signalArms.ts";
 import {
 	bounceOf,
 	crossHand,
@@ -233,6 +234,7 @@ import {
 	filmTurnAt,
 	finishesVersion,
 } from "./moves/finish.ts";
+import { fellKeys, freeMs, goneAt, type Gone } from "./moves/falls.ts";
 import { stagingBeat } from "./stagingTick.ts";
 import { type Moved, movedAt, type Moves } from "./moves/read.ts";
 import { trunkOf } from "./moves/retarget.ts";
@@ -553,6 +555,9 @@ export type PlayerState = {
 	// His head turned from the way he faces, to keep the ball in sight
 	// (degrees, the way his yaw turns - see lookAt).
 	look?: number;
+	// How far round ahead of his hips his chest is, coming round to
+	// something (degrees, his right +): see CHEST BEFORE HIPS.
+	ahead?: number;
 	// Shuffling, the way he goes - ahead, and across to his left (a length
 	// up to 1, as much of it as counts: none all but stood still): partly
 	// ahead or behind as well as across, each foot steps out along it (see
@@ -678,12 +683,26 @@ export type ArmPose = {
 	say?: boolean;
 	// Its hand balled into a fist, or three fingers up - and, letting it out,
 	// how far his mouth is open with it (0 to 1, at all of the arm).
-	grip?: "fist" | "three";
+	grip?: "fist" | "three" | "target";
 	yell?: number;
-	// Both arms the same way - and both hands up on his head (see Pose's
-	// onHeadN), not where these angles put them.
+	// His other arm saying something of its own with it (so much of it as `w`
+	// of this one's): a helper's, one at the ball and one at his man.
+	other?: {
+		sh: number;
+		el: number;
+		ab: number;
+		wr: number;
+		w: number;
+		point?: true;
+		grip?: "target";
+	};
+	// Both arms the same way.
 	both?: boolean;
-	head?: boolean;
+	// As an act has his arms (see poses.ts), so far through it, whatever the
+	// rest of him is doing - and as much of how it has him lean and turn
+	// (see actedOver): not where these angles put them. (The left arm's for
+	// the right's and the right's for the left's, `mirror`.)
+	as?: { anim: AnimName; phase: number; mirror: boolean };
 	// (Or both on his hips, walking: see walkHips.)
 	hips?: boolean;
 };
@@ -2711,6 +2730,76 @@ const filmedKeys = (
 // (How he comes in to it: his pace over this long before he leaves the
 // floor, ms.)
 const FINISH_PACE_MS = 250;
+// LOSING HIS FEET, from film (see moves/falls.ts): his poses through it,
+// worked out once an act; and how he has gone since it began.
+const fallen = new WeakMap<Act, ActKeys>();
+const fallenLast: Act[] = [];
+const fallKeys = (act: Act): ActKeys | undefined => {
+	if (!act.fell) {
+		return undefined;
+	}
+	let keys = fallen.get(act);
+	if (!keys) {
+		keys = fellKeys(act.fell);
+		fallen.set(act, keys);
+		fallenLast.push(act);
+		if (fallenLast.length > FILMS_KEPT) {
+			fallen.delete(fallenLast.shift()!);
+		}
+	}
+	return keys;
+};
+const fallGone: Gone = { f: 0, s: 0, turn: 0, up: 0 };
+const goneNow = (act: Act, t: number): Gone =>
+	goneAt(act.fell!, t - act.t0, act.mirror === true, fallGone);
+// (Up off his feet - his seat on the floor and them up off it - as far as
+// his legs are long.)
+const fallUp = (act: Act, t: number, inches: number | undefined): number => {
+	const up = goneNow(act, t).up;
+	return (
+		up *
+		(inches === undefined ? 1 : ownBody(inches).hipH / TYPICAL.hipH) *
+		smooth01((t - act.t0) / FALL_EASE_MS) *
+		smooth01((act.t1 - t) / FALL_EASE_MS)
+	);
+};
+const FALL_EASE_MS = 120;
+// (Turned as the filmed man was from the way he faced as he lost it - come
+// round to that from the way he was going to face, as it takes him, and
+// thrown further round if he is. His hands off the floor, he turns on his
+// feet to where he goes next, over his first steps there: not round on the
+// hand he is propped on.)
+const FALL_TAKES_MS = 220;
+const FALL_THROWN_MS = 380;
+const FALL_TURNS_MS = 600;
+const fallYaw = (tl: CourtTimeline, tr: Track, act: Act, t: number): number => {
+	const fell = act.fell!;
+	const ms = t - act.t0;
+	const own =
+		fell.yaw +
+		(fell.round ?? 0) * smooth01(ms / FALL_THROWN_MS) +
+		goneNow(act, Math.min(t, act.t1)).turn;
+	const free = freeMs(fell);
+	const w =
+		smooth01(ms / FALL_TAKES_MS) *
+		(1 - smooth01((ms - free) / (act.t1 - act.t0 + FALL_TURNS_MS - free)));
+	return w >= 1
+		? wrapAngle(own)
+		: wrapAngle(own + wrapAngle(yawAt(tl, tr, t) - own) * (1 - w));
+};
+// (The going he is in, or only just up from.)
+const fallOn = (tr: Track, t: number): Act | undefined => {
+	for (let k = lastT0(tr.acts, t); k >= 0; k--) {
+		const a = tr.acts[k]!;
+		if (a.anim === "offFeet") {
+			return t < a.t1 + FALL_TURNS_MS ? a : undefined;
+		}
+		if (a.t0 < t - FALL_TURNS_MS) {
+			return undefined;
+		}
+	}
+	return undefined;
+};
 
 // The act running now, if any (they rarely overlap; the later one wins).
 const actAt = (tr: Track, t: number): Act | undefined => {
@@ -4187,7 +4276,7 @@ const strollsRound = (
 // second on feet left pointing the old way. Unless rushed round onto where
 // he is going, with the ball in his hands or coming to him, or in a move of
 // his own or about to be (a catch, a shot) - each timed on a pivot's rate.
-const BODY_TURN = 0.42;
+const BODY_TURN = 0.5;
 const BODY_TURN_NEAR = 600;
 const bodied = (tl: CourtTimeline, tr: Track, k: number): boolean => {
 	if (!tl.gaits?.has(tr.pid)) {
@@ -4783,6 +4872,7 @@ const OWN_TURN = new Set<AnimName>([
 	"stepBack",
 	"stepBackLow",
 	"takeCharge",
+	"offFeet",
 ]);
 const openedUp = (
 	tl: CourtTimeline,
@@ -4851,6 +4941,74 @@ const sliding = (tr: Track, t: number): boolean => {
 // by a pass or a shot as the director counted on (TURN_RATE).
 const TURN_EASE = [1, 4, 6, 4, 1];
 const TURN_EASE_SUM = 16;
+// COMING ROUND AS PEOPLE DO. That is a man turning to something at once - a
+// pass, a shot, the ball in his hands. With nothing hurrying him he comes round
+// over most of a second, however far it is: under way before he goes, quickest
+// halfway, settling at the end of it - so a small turn is a slow one and a big
+// one quick, no two alike. (NBA men off film, slow or stood, 70 degrees or
+// more: their hips a tenth to nine tenths of the way round in .61 s at the
+// median, their chests in .82, at a peak of anywhere from 170 to 360 degrees a
+// second. Ours, through the short bell: .42 and .49, every one of them at the
+// 230 a second his turning was held to - a turret's.) So, as far as nothing
+// hurries him (see unhurriedAt), it is run through a longer bell, out to
+// HIPS_BELL beats either side: halfway round when he was, all the same.
+//
+// CHEST BEFORE HIPS. His shoulders come round over longer still (CHEST_BELL):
+// they are on their way while his feet are still planted, and his hips come
+// after them and by them (see chestAhead). As he runs, how he is told to carry
+// himself has that in it (see moves/bearing.ts).
+//
+// (Each read every other beat: a turn is far slower than that. How much each of
+// those counts for, from ROUND_OUT of them back to as many on: 1 in all.)
+const ROUND_EVERY = 2;
+const HIPS_BELL = 8;
+const CHEST_BELL = 16;
+const ROUND_OUT = CHEST_BELL / ROUND_EVERY - 1;
+const roundBell = (beats: number) =>
+	Float64Array.from({ length: 2 * ROUND_OUT + 1 }, (_, i) => {
+		const u = Math.min(1, Math.abs((i - ROUND_OUT) * ROUND_EVERY) / beats);
+		return ((0.5 + 0.5 * Math.cos(Math.PI * u)) * ROUND_EVERY) / beats;
+	});
+// (Less than this between them and the short bell, all told: radians.)
+const ROUND_LEAST = 0.004;
+const HIPS_ROUND = roundBell(HIPS_BELL);
+const CHEST_ROUND = roundBell(CHEST_BELL);
+// (Going faster than the first of these he is on his way round already with
+// the way he runs, none of it from the second: feet a second.)
+const ROUND_PACE = [4.5, 9] as const;
+// How far nothing hurries his turning at beat g, 0 to 1: neither the ball his,
+// or on its way to him, nor a move of his own about (see bodied), any of the
+// time the bell takes in, nor him running.
+const unhurriedAt = (
+	tl: CourtTimeline,
+	tr: Track,
+	g: number,
+	took: number,
+): number => {
+	const pace =
+		1 -
+		smooth01(
+			(watchPace(tl, tr, g) - ROUND_PACE[0]) / (ROUND_PACE[1] - ROUND_PACE[0]),
+		);
+	if (pace <= 0) {
+		return 0;
+	}
+	let bits = turnBits.get(tr);
+	if (!bits) {
+		bits = new BeatGrid(2, BEATS_KEPT, true);
+		turnBits.set(tr, bits);
+	}
+	let w = 0;
+	for (let i = 0; i < CHEST_ROUND.length; i++) {
+		const k = g + (i - ROUND_OUT) * ROUND_EVERY * TURN_STEP;
+		if (turnBitOn(bits, Math.max(took, k), BODY_BIT, tl, tr)) {
+			w += CHEST_ROUND[i]!;
+		}
+	}
+	return w * pace;
+};
+// (And how much further round than that his chest is, radians: written here.)
+let chestRound = 0;
 const yawEased = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -4873,14 +5031,51 @@ const yawEased = (
 				);
 		}
 	}
-	return c + off / TURN_EASE_SUM;
+	off /= TURN_EASE_SUM;
+	chestRound = 0;
+	if (tl.gaits?.has(tr.pid) !== true) {
+		return c + off;
+	}
+	// (Not from the far side of a cut.)
+	let from = took;
+	let to = Infinity;
+	for (const x of tl.cuts) {
+		if (x <= g) {
+			from = Math.max(from, turnBeat(x));
+		} else {
+			to = Math.min(to, turnBeat(x) - TURN_STEP);
+		}
+	}
+	let hips = 0;
+	let chest = 0;
+	for (let i = 0; i < CHEST_ROUND.length; i++) {
+		const k = g + (i - ROUND_OUT) * ROUND_EVERY * TURN_STEP;
+		const d = wrapAngle(
+			onBeatKept(
+				tl,
+				tr,
+				k < g ? Math.max(Math.min(from, g), k) : Math.min(Math.max(to, g), k),
+				kept,
+			) - c,
+		);
+		hips += HIPS_ROUND[i]! * d;
+		chest += CHEST_ROUND[i]! * d;
+	}
+	// (Not turning, or as good as: nothing to ask how hurried it is of.)
+	if (Math.abs(hips - off) + Math.abs(chest - off) > ROUND_LEAST) {
+		const w = unhurriedAt(tl, tr, g, took);
+		off += (hips - off) * w;
+		chestRound = (chest - off) * w;
+	}
+	return c + off;
 };
 // (Each beat's kept: asked of every man many times a frame - his room,
 // the arms of the men near him, his lean - and five beats round it each
-// time, each of those back through its anchors. And each beat's own, the
+// time, each of those back through its anchors; as many as 14 out, his turning
+// unhurried. And each beat's own, the
 // last few: the five round one beat are four of the five round the next -
 // worked out once, not five times over.)
-const ON_BEAT_KEPT = 16;
+const ON_BEAT_KEPT = 64;
 type Eased = {
 	tl: CourtTimeline;
 	at: BeatGrid;
@@ -4888,6 +5083,10 @@ type Eased = {
 	// NaN none.)
 	beats: Float64Array;
 	yaws: Float64Array;
+	// (The last moment between two beats asked for, and which way he was
+	// turned: asked a dozen times over of every man in a frame.)
+	t: number;
+	yaw: number;
 };
 const easedYaws = new WeakMap<Track, Eased>();
 const onBeatKept = (
@@ -4909,38 +5108,70 @@ const onBeatKept = (
 	kept.yaws[slot] = y;
 	return y;
 };
-const yawEasedKept = (tl: CourtTimeline, tr: Track, g: number): number => {
+const easedOf = (tl: CourtTimeline, tr: Track): Eased => {
 	let kept = easedYaws.get(tr);
 	if (kept?.tl !== tl) {
 		kept = {
 			tl,
-			at: new BeatGrid(1, 2),
+			at: new BeatGrid(2, 2),
 			beats: new Float64Array(ON_BEAT_KEPT).fill(Number.NaN),
 			yaws: new Float64Array(ON_BEAT_KEPT),
+			t: Number.NaN,
+			yaw: 0,
 		};
 		easedYaws.set(tr, kept);
 	}
+	return kept;
+};
+const yawEasedKept = (
+	tl: CourtTimeline,
+	tr: Track,
+	g: number,
+	kept: Eased,
+): number => {
 	let y = kept.at.get(g / TURN_STEP);
 	if (Number.isNaN(y)) {
 		y = yawEased(tl, tr, g, kept);
+		const chest = chestRound;
 		kept.at.set(g / TURN_STEP, 0, y);
+		kept.at.set(g / TURN_STEP, 1, chest);
 	}
 	return y;
 };
 const yawAt = (tl: CourtTimeline, tr: Track, t: number): number => {
+	const kept = easedOf(tl, tr);
+	if (kept.t === t) {
+		return kept.yaw;
+	}
 	const start = freshAt(tl, t);
 	const g = Math.max(start, Math.floor(t / TURN_STEP) * TURN_STEP);
-	const a = yawEasedKept(tl, tr, g);
+	const a = yawEasedKept(tl, tr, g, kept);
 	const u = (t - g) / TURN_STEP;
 	if (u <= 0) {
 		return a;
 	}
-	const b = yawEasedKept(tl, tr, g + TURN_STEP);
+	const b = yawEasedKept(tl, tr, g + TURN_STEP, kept);
 	// A fresh clip starts at rest. Never borrow a tangent from a
 	// previous possession that won't be present on standalone playback.
-	const prev = g === start ? a : yawEasedKept(tl, tr, g - TURN_STEP);
-	const next = yawEasedKept(tl, tr, g + 2 * TURN_STEP);
-	return turnBetween(prev, a, b, next, u);
+	const prev = g === start ? a : yawEasedKept(tl, tr, g - TURN_STEP, kept);
+	const next = yawEasedKept(tl, tr, g + 2 * TURN_STEP, kept);
+	kept.yaw = turnBetween(prev, a, b, next, u);
+	kept.t = t;
+	return kept.yaw;
+};
+// How far round ahead of the way he is turned his chest is at t (see CHEST
+// BEFORE HIPS), degrees, his right +. (Less than CHEST_LEAST of it, nobody
+// sees.)
+const CHEST_LEAST = 0.5;
+const chestAhead = (tl: CourtTimeline, tr: Track, t: number): number => {
+	const kept = easedOf(tl, tr);
+	const g = Math.max(freshAt(tl, t), Math.floor(t / TURN_STEP) * TURN_STEP);
+	yawEasedKept(tl, tr, g, kept);
+	const a = kept.at.get(g / TURN_STEP, 1);
+	yawEasedKept(tl, tr, g + TURN_STEP, kept);
+	const b = kept.at.get(g / TURN_STEP + 1, 1);
+	const deg = ((a + ((b - a) * (t - g)) / TURN_STEP) * 180) / Math.PI;
+	return Math.abs(deg) <= CHEST_LEAST ? 0 : deg - Math.sign(deg) * CHEST_LEAST;
 };
 // Round in a spin move: from the way he faces as he plants to the way he
 // faces coming out of it - the long way, right round, the way his right
@@ -4969,6 +5200,10 @@ const spinYawAt = (
 			: wrapAngle(
 					yawAt(tl, tr, t) + (a.mirror ? -TAU : TAU) * (u * u * (3 - 2 * u)),
 				);
+	}
+	const fell = fallOn(tr, t);
+	if (fell) {
+		return fallYaw(tl, tr, fell, t);
 	}
 	// (A finish at the rim from film: his hips round as the filmed man's
 	// went - see moves/finish.ts.)
@@ -5003,34 +5238,26 @@ const spinTurned = (u: number) => 1 - pow(1 - pow(u, 1.15), 2.5);
 // OFF THE BALL.
 //
 // Standing his ground while the ball is in play somewhere else, a man is no
-// statue: a shooter sinks into his stance and shows his hands, a man calls
-// for it or claps for it; a defender works his hands into the lane, or
-// points out his man. Which, and when, comes from who he is and when he
-// stopped - the same every viewing.
-const OFF_BALL: Record<"ready" | "stance" | "help", [AnimName, number][]> = {
+// statue: a shooter sinks into his stance and shows his hands, a defender
+// works his hands into the lane. Which, and when, comes from who he is and
+// when he stopped - the same every viewing. (What he says to the others is
+// no matter of luck: see signals.ts.)
+const OFF_BALL: Record<"ready" | "stance", [AnimName, number][]> = {
 	ready: [
 		["spotUp", 1500],
-		["callBall", 1100],
-		["clapCall", 900],
 		["spotUp", 1800],
-		["direct", 1000],
-		["waveBall", 1300],
 	],
 	stance: [
 		["stanceHands", 1100],
-		["stancePoint", 1000],
 		["stanceHands", 1400],
 		["stanceDeny", 1300],
 		["floorSlap", 900],
 		["stanceWide", 1500],
 	],
-	// (Up on his feet off the ball: now and then pointing out his man, or
-	// where a screen is coming - see LIFE_HELP.)
-	help: [["direct", 1000]],
 };
-// (Up on his feet, a beat of standing has a moment of his only this much of
-// the time.)
-const LIFE_HELP = 0.25;
+// (As often as he did either before he talked with his hands instead: so
+// much of the time none of it, a beat of standing.)
+const LIFE_NONE = { ready: 0.8, stance: 0.5 } as const;
 // HIS OWN RHYTHM. A loop of his - bouncing in his stance, swaying where he
 // stands - goes at its own pace for him, a little quicker or slower than
 // the next man's (up to LOOP_OWN either way), and drifts a little over
@@ -5058,7 +5285,7 @@ const offBall = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
-	base: "ready" | "stance" | "help",
+	base: "ready" | "stance",
 ): { anim: AnimName; phase: number } | undefined => {
 	// Only with the ball in play: in a man's hands, or on its way between
 	// two - not at a free throw.
@@ -5081,7 +5308,7 @@ const offBall = (
 		return undefined;
 	}
 	const h = hash01(tr.pid, since / 1000 + k);
-	if (h < (base === "help" ? 1 - LIFE_HELP : 0.4)) {
+	if (h < LIFE_NONE[base]) {
 		return undefined;
 	}
 	const list = OFF_BALL[base];
@@ -7500,7 +7727,7 @@ const doingNow = (
 					: a.kind === "loop"
 						? loopPhase(t, a.fps / a.n, pid)
 						: (t - act.t0) / 1000;
-		keys = filmedKeys(tl, tr, act, anim)?.keys;
+		keys = fallKeys(act) ?? filmedKeys(tl, tr, act, anim)?.keys;
 		if (anim === "chairSit") {
 			({ anim, phase } = huddleSat(tl, pid, act, t));
 		}
@@ -7510,6 +7737,9 @@ const doingNow = (
 			phase = actClock(act, clamp01(u));
 		}
 		z = Math.max(jumpZ(act, u), stillUp(tr, act, t));
+		if (act.fell && anim === "offFeet") {
+			z += fallUp(act, t, tl.gaits?.get(pid)?.inches);
+		}
 		if (act.reach && act.jump) {
 			reach = act.jump[2];
 		}
@@ -7587,7 +7817,7 @@ const doingNow = (
 			| { anim: AnimName; phase: number; mirror?: boolean }
 			| undefined = jumpBallAt(tl, t)
 			? undefined
-			: anim === "ready" || anim === "stance" || anim === "help"
+			: anim === "ready" || anim === "stance"
 				? offBall(tl, tr, t, anim)
 				: anim === "guard" && seg?.kind === "hold"
 					? swipeAt(tl, tr, t, seg.pid)
@@ -8079,6 +8309,9 @@ const ARMS_UP = new Set<AnimName>([
 	"shush",
 	"iceVeins",
 	"signalUp",
+	"signalStop",
+	"signalTry",
+	"signalChop",
 	"cheer",
 	"celebrate",
 	"celebrateBoth",
@@ -8158,6 +8391,22 @@ const sameDoing = (d: Doing, now: Doing, once: boolean): boolean =>
 	(d.dribble === undefined) === (now.dribble === undefined) &&
 	d.stride?.anim === now.stride?.anim &&
 	!(once && d.phase > now.phase + 0.02);
+// What he was doing at `t`, as against `now`. A man goes on doing what he is
+// doing nearly all the time, and every frame asks it of him several times over,
+// each at moments of its own: so first at the FLICK_MS moment of the game before
+// it, the same for every frame and worked out already as the frames came by it
+// (see doingAt). The same as now there, it is taken to be the same at `t`;
+// something else, and it is worked out at `t` itself.
+const doingAgo = (
+	tl: CourtTimeline,
+	tr: Track,
+	now: Doing,
+	once: boolean,
+	t: number,
+): Doing => {
+	const d = doingAt(tl, tr, Math.floor(t / FLICK_MS) * FLICK_MS);
+	return sameDoing(d, now, once) ? d : doingAt(tl, tr, t);
+};
 // (The first of the two moments `a` and `b` he was doing something else
 // at - `dropping`, down into his stance off it or up out of it too - and
 // what.)
@@ -8172,8 +8421,8 @@ const unlike = (
 ): { at: number; d: Doing } | undefined => {
 	const by =
 		dropping === true ? dropsIn : dropping === false ? undefined : dropping;
-	const da = doingAt(tl, tr, a);
-	const db = doingAt(tl, tr, b);
+	const da = doingAgo(tl, tr, now, once, a);
+	const db = doingAgo(tl, tr, now, once, b);
 	if (!sameDoing(da, now, once) && (!by || by(da.anim, now.anim))) {
 		return { at: a, d: da };
 	}
@@ -8306,7 +8555,7 @@ const blendInto = (
 	const anim = now.anim;
 	// (Back as far as the longest of these eases goes - stepping off, too.)
 	let lo = t - Math.max(BLEND_MS, START_MS);
-	let before = doingAt(tl, tr, lo);
+	let before = doingAgo(tl, tr, now, once, lo);
 	let settling = false;
 	let stancing = false;
 	let striding = false;
@@ -8722,6 +8971,89 @@ const smooth01 = (u: number) => {
 	const v = clamp01(u);
 	return v * v * (3 - 2 * v);
 };
+// Where what he says it to is, at t - and which way that is from the way he
+// faces (to his right, positive), and how far.
+const saidTo = (
+	tl: CourtTimeline,
+	at: Gesture["at"],
+	t: number,
+): Pt | undefined => {
+	if (typeof at !== "number") {
+		return at;
+	}
+	const who = tl.tracks.get(at);
+	return who && spotAt(who, t);
+};
+const bearingOf = (
+	tl: CourtTimeline,
+	at: Gesture["at"],
+	t: number,
+	from: Pt,
+	facing: number,
+): number => {
+	const P = saidTo(tl, at, t);
+	return P ? wrapAngle(Math.atan2(P.y - from.y, P.x - from.x) - facing) : 0;
+};
+const farOf = (
+	tl: CourtTimeline,
+	at: Gesture["at"],
+	t: number,
+	from: Pt,
+): number => {
+	const P = saidTo(tl, at, t);
+	return P ? Math.hypot(P.x - from.x, P.y - from.y) : 0;
+};
+// WHOM HE IS TELLING, at t: his head round to him as he says it (see
+// talkLook) and his eyes with it (see faceLife.ts) - a helper looking from
+// the ball to his man and back.
+const TELLING = new Set(["point", "wave", "sweep", "guide"]);
+const TELL_IN = 200;
+const TELL_OUT = 280;
+const TELL_BEFORE = 120;
+export const tellsAt = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): { at: Pt; w: number } | undefined => {
+	const g = tr.arms[lastT0(tr.arms, t + TELL_BEFORE)];
+	if (
+		g?.kind !== "talk" ||
+		t >= g.t1 ||
+		!TELLING.has(g.say!) ||
+		!seenOnScreen(tl, g)
+	) {
+		return undefined;
+	}
+	const at = saidTo(tl, g.at, t);
+	const w =
+		smooth01((t - g.t0 + TELL_BEFORE) / TELL_IN) *
+		smooth01((g.t1 - t) / Math.min(TELL_OUT, (g.t1 - g.t0) * 0.5));
+	return at && { at, w };
+};
+const TELL_MOST = 75;
+const TELL_OF_IT = 0.85;
+const NOT_TOLD = { deg: 0, w: 0 } as const;
+const talkLook = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	here: Pt,
+	yaw: number,
+): { deg: number; w: number } => {
+	const told = tr.arms.length > 0 ? tellsAt(tl, tr, t) : undefined;
+	if (!told) {
+		return NOT_TOLD;
+	}
+	const rel =
+		(wrapAngle(Math.atan2(told.at.y - here.y, told.at.x - here.x) - yaw) *
+			180) /
+		Math.PI;
+	const a = Math.abs(rel);
+	const reach = a <= LOOK_BACK ? 1 : Math.max(0, (180 - a) / (180 - LOOK_BACK));
+	const w =
+		told.w * TELL_OF_IT * clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1));
+	return { deg: Math.sign(rel) * Math.min(a, TELL_MOST) * reach * w, w };
+};
 const armAt = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -8769,21 +9101,29 @@ const armAt = (
 	if (w <= 0.02) {
 		return undefined;
 	}
-	// Which way it is from the way he faces: to his right, positive.
-	const bearingAt = (when: number, from: Pt, facing: number): number => {
-		if (g.at === undefined) {
-			return 0;
-		}
-		const who = typeof g.at === "number" ? tl.tracks.get(g.at) : undefined;
-		const P = typeof g.at === "number" ? who && spotAt(who, when) : g.at;
-		return P ? wrapAngle(Math.atan2(P.y - from.y, P.x - from.x) - facing) : 0;
-	};
-	const bearing = bearingAt(t, here, yaw);
+	if (g.kind === "as") {
+		// (His own hand of the two, where it is one - or the one he has free.)
+		const hand: Hand =
+			free === "both" || g.both ? (g.mirror ? "L" : "R") : free;
+		return g.anim === undefined || (g.both && free !== "both")
+			? undefined
+			: {
+					hand,
+					sh: 0,
+					el: 0,
+					ab: 0,
+					wr: 0,
+					w,
+					...(g.both ? { both: true } : {}),
+					as: { anim: g.anim, phase: u, mirror: hand === "L" },
+				};
+	}
+	const bearing = bearingOf(tl, g.at, t, here, yaw);
 	// The arm on that side as he started, if it is free - the same arm all
 	// the way through.
 	const t0 = Math.min(g.t1, g.t0 + 120);
 	const side: Hand =
-		bearingAt(t0, spotAt(tr, t0), yawAt(tl, tr, t0)) >= 0 ? "R" : "L";
+		bearingOf(tl, g.at, t0, spotAt(tr, t0), yawAt(tl, tr, t0)) >= 0 ? "R" : "L";
 	const hand: Hand = free === "both" ? side : free;
 	// Out from that shoulder (degrees): across his body, a little at most.
 	const out = Math.max(
@@ -8804,6 +9144,23 @@ const armAt = (
 					point: true,
 				}
 			: { hand, sh: 98, el: 4, ab: out, wr: 8, w, point: true };
+	}
+	if (g.kind === "talk") {
+		const far = farOf(tl, g.at, t, here);
+		return signalArm(
+			g.say ?? "point",
+			tr.pid,
+			g.t0,
+			t - g.t0,
+			g.t1 - g.t0,
+			hand,
+			(bearing * 180) / Math.PI,
+			far,
+			free === "both",
+			g.to === undefined
+				? 0
+				: (bearingOf(tl, g.to, t, here, yaw) * 180) / Math.PI,
+		);
 	}
 	if (g.kind === "bar") {
 		// A forearm in a man's back: out in front of him, bent, at his chest.
@@ -8850,12 +9207,6 @@ const armAt = (
 			grip: "fist",
 			yell: 1,
 		};
-	}
-	if (g.kind === "head") {
-		// (Both hands: whether one is free or not, none on the ball.)
-		return free === "both"
-			? { hand, sh: 150, el: 120, ab: 20, wr: 0, w, both: true, head: true }
-			: undefined;
 	}
 	if (g.kind === "pound") {
 		// (Twice, on the far side of his chest from the arm.)
@@ -9384,6 +9735,17 @@ const armOnGrid = (
 	kept.set(k, a ?? null);
 	return a;
 };
+// Two of those the same arms doing the same: their angles run from one to the
+// other.
+const sameArms = (a: ArmPose, b: ArmPose): boolean =>
+	a === b ||
+	(a.hand === b.hand &&
+		a.both === b.both &&
+		a.hips === b.hips &&
+		a.as?.anim === b.as?.anim &&
+		a.as?.mirror === b.as?.mirror);
+const armTap = (j: number, f: number): number =>
+	(j === 0 ? 1 - f : j === ARM_TAPS ? f : 1) / ARM_TAPS;
 const easedArm = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -9392,57 +9754,137 @@ const easedArm = (
 	const k = Math.floor(t / ARM_GRID);
 	const f = t / ARM_GRID - k;
 	// How much each grid moment counts: the last ARM_TAPS up to k, run on
-	// toward the ARM_TAPS up to k + 1.
-	const taps: { a: ArmPose; c: number }[] = [];
-	for (let j = k - ARM_TAPS + 1; j <= k + 1; j++) {
-		const c = (j === k - ARM_TAPS + 1 ? 1 - f : j === k + 1 ? f : 1) / ARM_TAPS;
-		const a = c > 0 ? armOnGrid(tl, tr, j) : undefined;
+	// toward the ARM_TAPS up to k + 1. (Every man, every frame: summed as it
+	// goes, next to nothing made on the way - and nothing of it shared, as
+	// working one out asks after other men, and them after theirs.)
+	let taps: (ArmPose | undefined)[] | undefined;
+	let total = 0;
+	for (let j = 0; j <= ARM_TAPS; j++) {
+		const c = armTap(j, f);
+		const a = c > 0 ? armOnGrid(tl, tr, k - ARM_TAPS + 1 + j) : undefined;
 		if (a && a.w > 0) {
-			taps.push({ a, c: c * a.w });
+			taps ??= [];
+			taps[j] = a;
+			total += c * a.w;
 		}
 	}
-	if (taps.length === 0) {
+	if (!taps) {
 		return undefined;
 	}
-	// The hand most of it is in, and its angles as they run.
-	let r = 0;
-	let l = 0;
-	for (const x of taps) {
-		if (x.a.hand === "R") {
-			r += x.c;
-		} else {
-			l += x.c;
+	// What most of it is - the one arm, the other, both on his hips, an act's
+	// arms - and its angles as they run.
+	let all = 0;
+	let most: ArmPose | undefined;
+	for (let i = 0; i <= ARM_TAPS && all <= total / 2; i++) {
+		const x = taps[i];
+		if (!x) {
+			continue;
+		}
+		let of = 0;
+		for (let j = 0; j <= ARM_TAPS; j++) {
+			const a = taps[j];
+			if (a && sameArms(x, a)) {
+				of += armTap(j, f) * a.w;
+			}
+		}
+		if (of > all) {
+			all = of;
+			most = x;
 		}
 	}
-	// (Going over from one arm to the other, the one comes down before the
-	// other goes up.)
-	const hand: Hand = r >= l ? "R" : "L";
-	const mine = taps.filter((x) => x.a.hand === hand);
-	const w = Math.abs(r - l);
-	if (w <= 0.02) {
+	// (Going over from one of those to another, the one comes down before the
+	// other goes up: never from the one to the other in a frame.)
+	const w = 2 * all - total;
+	if (!most || w <= 0.02) {
 		return undefined;
 	}
-	const all = hand === "R" ? r : l;
-	const mean = (get: (a: ArmPose) => number) =>
-		mine.reduce((sum, x) => sum + get(x.a) * x.c, 0) / all;
-	const tucked = mine.some((x) => x.a.tuck !== undefined);
-	const last = mine.at(-1)!.a;
-	return {
+	const { hand } = most;
+	let sh = 0;
+	let el = 0;
+	let ab = 0;
+	let wr = 0;
+	let tuck = 0;
+	let yell = 0;
+	let phase = 0;
+	let tucked = false;
+	let say = false;
+	let last: ArmPose | undefined;
+	let other: ArmPose["other"];
+	let osh = 0;
+	let oel = 0;
+	let oab = 0;
+	let owr = 0;
+	let also = 0;
+	for (let j = 0; j <= ARM_TAPS; j++) {
+		const a = taps[j];
+		if (!a || !sameArms(most, a)) {
+			continue;
+		}
+		const c = armTap(j, f) * a.w;
+		sh += a.sh * c;
+		el += a.el * c;
+		ab += a.ab * c;
+		wr += a.wr * c;
+		tuck += (a.tuck ?? 0) * c;
+		yell += (a.yell ?? 0) * c;
+		phase += (a.as?.phase ?? 0) * c;
+		tucked ||= a.tuck !== undefined;
+		say ||= a.say === true;
+		last = a;
+		const o = a.other;
+		if (o && o.w > 0) {
+			const oc = c * o.w;
+			osh += o.sh * oc;
+			oel += o.el * oc;
+			oab += o.ab * oc;
+			owr += o.wr * oc;
+			also += oc;
+			other = o;
+		}
+	}
+	const out: ArmPose = {
 		hand,
-		sh: mean((a) => a.sh),
-		el: mean((a) => a.el),
-		ab: mean((a) => a.ab),
-		wr: mean((a) => a.wr),
+		sh: sh / all,
+		el: el / all,
+		ab: ab / all,
+		wr: wr / all,
 		w: Math.min(1, w),
-		...(tucked ? { tuck: mean((a) => a.tuck ?? 0) } : {}),
-		...(last.point ? { point: true } : {}),
-		...(mine.some((x) => x.a.say) ? { say: true } : {}),
-		...(last.grip ? { grip: last.grip } : {}),
-		...(mine.some((x) => x.a.yell) ? { yell: mean((a) => a.yell ?? 0) } : {}),
-		...(last.both ? { both: true } : {}),
-		...(last.head ? { head: true } : {}),
-		...(last.hips ? { hips: true } : {}),
 	};
+	if (tucked) {
+		out.tuck = tuck / all;
+	}
+	if (last!.point) {
+		out.point = true;
+	}
+	if (say) {
+		out.say = true;
+	}
+	if (last!.grip) {
+		out.grip = last!.grip;
+	}
+	if (yell > 0) {
+		out.yell = yell / all;
+	}
+	if (other) {
+		out.other = {
+			...other,
+			sh: osh / also,
+			el: oel / also,
+			ab: oab / also,
+			wr: owr / also,
+			w: also / all,
+		};
+	}
+	if (last!.both) {
+		out.both = true;
+	}
+	if (last!.as) {
+		out.as = { ...last!.as, phase: phase / all };
+	}
+	if (last!.hips) {
+		out.hips = true;
+	}
+	return out;
 };
 
 // The hand his dribble is in at t (none, not dribbling it).
@@ -9661,7 +10103,9 @@ const evalPlain = (
 // How far each foot is through its own steps (see LegClock): down, how far
 // through its time down (0 to 1); swinging through, 1 and how far through
 // that.
-const clockOf = (feet: readonly [FootHere, FootHere]): LegClock | undefined => {
+export const clockOf = (
+	feet: readonly [FootHere, FootHere],
+): LegClock | undefined => {
 	const x = (f: FootHere) =>
 		f.air
 			? undefined
@@ -10462,18 +10906,18 @@ const FILM_ANKLE = 0.3;
 // A point on the floor from where he was at `at`, forward and to his left of
 // the way he faced then.
 const fromHim = (
-	tl: CourtTimeline,
-	tr: Track,
+	who: Goer,
 	at: number,
 	x: number,
 	y: number,
 ): [number, number] => {
-	whereAt(tr, at);
-	const hx = wX;
-	const hy = wY;
-	const a = yawAt(tl, tr, at);
+	who.spot(at, BEAR_AT);
+	const hx = BEAR_AT.x;
+	const hy = BEAR_AT.y;
+	const a = who.yaw(at);
 	return offHim(x - hx, y - hy, Math.cos(a), Math.sin(a));
 };
+const BEAR_AT: Pt = { x: 0, y: 0 };
 const offHim = (
 	dx: number,
 	dy: number,
@@ -10706,11 +11150,16 @@ const doesAt = (
 const DOES_ON = 0.6;
 const DOES_STROLL = 0.5;
 const DOES_MORE = new Float32Array(SAYS.length);
-const doesMore = (says: Float32Array, w: number, arms: boolean) => {
+const doesMore = (
+	does: Float32Array,
+	says: Float32Array,
+	w: number,
+	arms: boolean,
+) => {
 	for (let k = 0; k < PIECE_LOW; k++) {
 		if (!arms || PIECE_ARMS[k]) {
 			const at = PIECE_AT[k]!;
-			says[at] = says[at]! + DOES[k]! * w;
+			says[at] = says[at]! + does[k]! * w;
 		}
 	}
 };
@@ -10751,15 +11200,16 @@ type Weighed = {
 	// Which way he was going as each came down (x, y).
 	way: Float32Array;
 };
-const weighed = new WeakMap<Track, Weighed>();
+const weighed = new WeakMap<object, Weighed>();
 // (His pace and way as a step comes down, off his path WEIGHT_PACE ms either
 // side of it; how hard he is pushed over it, off how that changes WEIGHT_PUSH
 // ms either side of WEIGHT_MID after - as smooth as film's men's were.)
 const WEIGHT_PACE = 350;
 const WEIGHT_MID = 100;
 const WEIGHT_PUSH = 500;
-const weighedOf = (tr: Track): Weighed => {
-	let his = weighed.get(tr);
+const weighedOf = (who: Goer): Weighed => {
+	const key = who.tr ?? who;
+	let his = weighed.get(key);
 	if (!his) {
 		his = {
 			steps: new Array<FootStep | undefined>(WEIGHT_STEPS).fill(undefined),
@@ -10767,12 +11217,12 @@ const weighedOf = (tr: Track): Weighed => {
 			own: new Float32Array(WEIGHT_STEPS * WEIGHTS * 2),
 			way: new Float32Array(WEIGHT_STEPS * 2),
 		};
-		weighed.set(tr, his);
+		weighed.set(key, his);
 	}
 	return his;
 };
 const weighedAt = (
-	tr: Track,
+	who: Goer,
 	his: Weighed,
 	step: FootStep,
 	from: number,
@@ -10792,12 +11242,11 @@ const weighedAt = (
 		if (b - a < BEAR_LEAST) {
 			return [0, 0];
 		}
-		whereAt(tr, a);
-		const x = wX;
-		const y = wY;
-		whereAt(tr, b);
-		const vx = ((wX - x) * 1000) / (b - a);
-		const vy = ((wY - y) * 1000) / (b - a);
+		who.spot(a, BEAR_AT);
+		const { x, y } = BEAR_AT;
+		who.spot(b, BEAR_AT);
+		const vx = ((BEAR_AT.x - x) * 1000) / (b - a);
+		const vy = ((BEAR_AT.y - y) * 1000) / (b - a);
 		return Math.hypot(vx, vy) < TIP_JUMP ? [vx, vy] : [0, 0];
 	};
 	const [vx, vy] = over(
@@ -10845,7 +11294,7 @@ const bearPace = (i: number, j: number): [number, number] => {
 // and how hard he is pulling up.
 const WEIGHS = new Float64Array(7);
 const weighsOn = (
-	tr: Track,
+	who: Goer,
 	feet: readonly [readonly FootStep[], readonly FootStep[]],
 	t: number,
 	from: number,
@@ -10872,7 +11321,7 @@ const weighsOn = (
 		WEIGHS[4] = (uy * Math.max(0, along)) / pace;
 		WEIGHS[6] = Math.max(0, -along);
 	}
-	const his = weighedOf(tr);
+	const his = weighedOf(who);
 	for (const steps of feet) {
 		for (let i = lastT0(steps, t - WEIGHT_FROM); i >= 0; i--) {
 			const step = steps[i]!;
@@ -10884,7 +11333,7 @@ const weighsOn = (
 			if (step.t0 >= to) {
 				continue;
 			}
-			const k = weighedAt(tr, his, step, from, to);
+			const k = weighedAt(who, his, step, from, to);
 			const at = k * WEIGHTS * 2;
 			const on = weightAt(his.own, at + WEIGHTS, ms);
 			WEIGHS[0]! += weightAt(his.own, at, ms);
@@ -10928,16 +11377,55 @@ const bearsAt = (
 		return undefined;
 	}
 	const t = Math.min(now, plan.spans[k]!.t1);
+	const [from, to] = clearRound(tl, tr, t);
+	const easy = strollAt(tl, tr, t);
+	const on = easy < 1 ? guardingAt(tl, tr, t, from, to) : 0;
 	const body = ownBody(own.inches);
+	doesAt(tl, tr, plan, (body.thigh + body.shin) / LEG, t);
+	const goes = goingAs(
+		new PlayerGoer(tl, tr),
+		t,
+		from,
+		to,
+		(at) => stepsIn(tl, tr, plan, k, at),
+		tr.pid,
+		own.inches,
+		easy,
+		LOW_DOWN * (w > 0 ? low / w : 0) +
+			LOW_ON * on +
+			LOW_OWN * (st.style ?? RUN_STYLE_MID).low,
+		on,
+		DOES,
+	);
+	return goes && { ...goes, w, easy, waves: wavesAt(tr, now) };
+};
+// How anybody on steps of his own carries himself at `t` (see Goer), on the
+// floor so from `from` till `to`: `feet`, his steps through a moment, each
+// foot's; `easy`, how much of a stroll he is on; `down`, how much lower than
+// men on the middle; `on`, how much he is on the ball (see guardingAt);
+// `does`, what he does of his own as he goes (see doesAt).
+export const goingAs = (
+	who: Goer,
+	t: number,
+	from: number,
+	to: number,
+	steps: (at: number) => readonly [FootStep[], FootStep[]],
+	pid: number,
+	inches: number,
+	easy: number,
+	down: number,
+	on: number,
+	does?: Float32Array,
+): Pick<Bears, "q" | "hips" | "onX" | "onY"> | undefined => {
+	const body = ownBody(inches);
 	const size = (body.thigh + body.shin) / LEG;
 	const told = BEAR_TOLD;
-	const yaw = yawAt(tl, tr, t);
+	const yaw = who.yaw(t);
 	const c = Math.cos(yaw);
 	const s = Math.sin(yaw);
-	whereAt(tr, t);
-	const hereX = wX;
-	const hereY = wY;
-	const [from, to] = clearRound(tl, tr, t);
+	who.spot(t, BEAR_AT);
+	const hereX = BEAR_AT.x;
+	const hereY = BEAR_AT.y;
 	// (His way from each spot to the next, out from now either way: past the
 	// ends of it, as it was there.)
 	for (let i = 0; i < BEAR_SPOTS; i++) {
@@ -10945,10 +11433,10 @@ const bearsAt = (
 			Math.min(from, t),
 			Math.min(Math.max(to - 1, t), t + BEAR_SPOT * (2 * i - BEAR_SPOTS + 1)),
 		);
-		whereAt(tr, at);
+		who.spot(at, BEAR_AT);
 		BEAR_PATH[i * 3] = at;
-		BEAR_PATH[i * 3 + 1] = wX;
-		BEAR_PATH[i * 3 + 2] = wY;
+		BEAR_PATH[i * 3 + 1] = BEAR_AT.x;
+		BEAR_PATH[i * 3 + 2] = BEAR_AT.y;
 	}
 	let vx = 0;
 	let vy = 0;
@@ -10983,9 +11471,7 @@ const bearsAt = (
 				? 0
 				: wrapAngle(
 						yaw -
-							yawAt(
-								tl,
-								tr,
+							who.yaw(
 								Math.max(
 									Math.min(from, t),
 									Math.min(Math.max(to - 1, t), t + PATH_AT[i]!),
@@ -10996,17 +11482,17 @@ const bearsAt = (
 		);
 	}
 	const ago = Math.max(Math.min(from, t), t + PATH_AT[0]);
-	const on = Math.min(Math.max(to - 1, t), t + PATH_AT[4]);
-	const feet = stepsIn(tl, tr, plan, k, on);
+	const next = Math.min(Math.max(to - 1, t), t + PATH_AT[4]);
+	const feet = steps(next);
 	for (const foot of [0, 1] as const) {
 		const mine = feet[foot];
 		if (mine.length === 0) {
 			return undefined;
 		}
 		stepAt(mine, ago);
-		const came = fromHim(tl, tr, ago, BEAR_STEP[0]!, BEAR_STEP[1]!);
-		stepAt(mine, on);
-		const goes = fromHim(tl, tr, on, BEAR_STEP[0]!, BEAR_STEP[1]!);
+		const came = fromHim(who, ago, BEAR_STEP[0]!, BEAR_STEP[1]!);
+		stepAt(mine, next);
+		const goes = fromHim(who, next, BEAR_STEP[0]!, BEAR_STEP[1]!);
 		stepAt(mine, t);
 		const toes = toesOff(foot, yaw - BEAR_STEP[2]!);
 		tellFoot(
@@ -11020,17 +11506,15 @@ const bearsAt = (
 			size,
 		);
 		const step = mine[Math.max(0, lastT0(mine, t))]!;
-		const next = STROLL_FEET[foot];
-		next.ahead =
+		const strides = STROLL_FEET[foot];
+		strides.ahead =
 			offHim(BEAR_STEP[0]! - hereX, BEAR_STEP[1]! - hereY, c, s)[0] / size;
-		next.since = t < step.t0 ? 9000 : t - step.t0;
-		next.until = Number.isFinite(step.t1) ? step.t1 - t : 9000;
-		next.yaw = toes;
+		strides.since = t < step.t0 ? 9000 : t - step.t0;
+		strides.until = Number.isFinite(step.t1) ? step.t1 - t : 9000;
+		strides.yaw = toes;
 	}
 	const says = BEAR_SAYS;
-	doesAt(tl, tr, plan, size, t);
-	const easy = strollAt(tl, tr, t);
-	weighsOn(tr, feet, t, Math.min(from, t), Math.max(to, t + 1));
+	weighsOn(who, feet, t, Math.min(from, t), Math.max(to, t + 1));
 	if (easy < 1) {
 		tellHoop(
 			told,
@@ -11038,39 +11522,38 @@ const bearsAt = (
 			COURT_H / 2 - hereY,
 			yaw,
 		);
-		const on = guardingAt(tl, tr, t, from, to);
-		tellLow(
-			told,
-			DOES[PIECE_LOW]! -
-				LOW_DOWN * (w > 0 ? low / w : 0) -
-				LOW_ON * on -
-				LOW_OWN * (st.style ?? RUN_STYLE_MID).low,
-		);
+		tellLow(told, (does ? does[PIECE_LOW]! : 0) - down);
 		DOES_MORE.fill(0);
-		doesMore(DOES_MORE, 1, false);
-		bearing(told, ownBearing(tr.pid), DOES_MORE, says);
+		if (does) {
+			doesMore(does, DOES_MORE, 1, false);
+		}
+		bearing(told, ownBearing(pid), DOES_MORE, says);
 		// (His weight on it - see weighsOn - and no further than men go for it.)
 		const { lean, hips } = SAYS_AT;
-		const down = says[lean]!;
+		const over = says[lean]!;
 		says[lean] = asMenGo(
 			lean,
-			down +
-				leanGoing(WEIGHS[5]!, WEIGHS[3]! * c + WEIGHS[4]! * s, down) +
-				leanStopping(WEIGHS[5]!, WEIGHS[6]!, down),
+			over +
+				leanGoing(WEIGHS[5]!, WEIGHS[3]! * c + WEIGHS[4]! * s, over) +
+				leanStopping(WEIGHS[5]!, WEIGHS[6]!, over),
 		);
 		says[hips] = asMenGo(hips, says[hips]! + WEIGHS[0]!);
 		if (on > 0) {
 			onTheBall(says, on);
-			doesMore(says, on * DOES_ON, true);
+			if (does) {
+				doesMore(does, says, on * DOES_ON, true);
+			}
 		}
 	}
 	if (easy > 0) {
-		strolls(STROLL_FEET, FILM_ANKLE, (i) => styleUnit(tr.pid, 150 + i), STROLL);
+		strolls(STROLL_FEET, FILM_ANKLE, (i) => styleUnit(pid, 150 + i), STROLL);
 		for (let i = 0; i < SAYS.length; i++) {
 			const q = STROLL[SAYS[i]!];
 			says[i] = easy < 1 ? says[i]! + (q - says[i]!) * easy : q;
 		}
-		doesMore(says, easy * DOES_STROLL, true);
+		if (does) {
+			doesMore(does, says, easy * DOES_STROLL, true);
+		}
 	}
 	const q = pose({ plant: 0 });
 	for (let i = 0; i < SAYS.length - 1; i++) {
@@ -11082,16 +11565,13 @@ const bearsAt = (
 			TYPICAL.ankleH +
 			((says[SAYS.length - 1]! - FILM_ANKLE) * (TYPICAL.thigh + TYPICAL.shin)) /
 				LEG,
-		w,
-		easy,
-		waves: wavesAt(tr, now),
 		onX: WEIGHS[1]! * size * (1 - easy),
 		onY: WEIGHS[2]! * size * (1 - easy),
 	};
 };
 // (How high his hips ride: as men's do going so, as much as he goes as they
 // do - and as much of the rest of him as rides on a stride's.)
-const borneRide = (
+export const borneRide = (
 	bears: Bears,
 	ease: number,
 	ride: [number, number] | undefined,
@@ -11924,11 +12404,11 @@ const swungAs = (
 const strolled = (
 	s: FootStep,
 	n: FootStep,
-	tr: Track,
+	who: Goer,
 	turn: ((t: number) => number) | undefined,
 ): number => {
-	const { x, y } = hipsInto(tr, s.t1, hipC0);
-	const to = hipsInto(tr, n.t0, hipC1);
+	const { x, y } = hipsInto(who, s.t1, hipC0);
+	const to = hipsInto(who, n.t0, hipC1);
 	const { pace, across } = swungAs(
 		to.x - x,
 		to.y - y,
@@ -12015,16 +12495,40 @@ const roundOther = (
 const hipC = { x: 0, y: 0 };
 const hipC0 = { x: 0, y: 0 };
 const hipC1 = { x: 0, y: 0 };
-const hipsInto = (tr: Track, t: number, out: Pt): Pt => {
-	whereAt(tr, t);
-	out.x = wX;
-	out.y = wY;
+const hipsInto = (who: Goer, t: number, out: Pt): Pt => {
+	who.spot(t, out);
 	return out;
 };
-const footOn = (
+// WHOEVER WALKS THE FLOOR on steps of his own: where his hips are over it at
+// a moment (written into `out`), and which way he faces. A player, off his
+// track; anybody else - an official - off wherever he is worked out (see
+// walker.ts). His feet, how he carries himself going: the same for all.
+export type Goer = {
+	// (A player's own track: what is kept of him is kept by it.)
+	readonly tr?: Track;
+	spot: (t: number, out: Pt) => void;
+	yaw: (t: number) => number;
+};
+class PlayerGoer implements Goer {
+	readonly tl: CourtTimeline;
+	readonly tr: Track;
+	constructor(tl: CourtTimeline, tr: Track) {
+		this.tl = tl;
+		this.tr = tr;
+	}
+	spot(t: number, out: Pt): void {
+		whereAt(this.tr, t);
+		out.x = wX;
+		out.y = wY;
+	}
+	yaw(t: number): number {
+		return yawAt(this.tl, this.tr, t);
+	}
+}
+export const footOn = (
 	mine: FootStep[],
 	t: number,
-	tr: Track,
+	who: Goer,
 	other?: FootStep[],
 	foot?: 0 | 1,
 	turn?: (t: number) => number,
@@ -12045,8 +12549,8 @@ const footOn = (
 			const n = mine[i + 1];
 			let heel = 1;
 			if (n) {
-				const { x, y } = hipsInto(tr, s.t1, hipC0);
-				const to = hipsInto(tr, n.t0, hipC1);
+				const { x, y } = hipsInto(who, s.t1, hipC0);
+				const to = hipsInto(who, n.t0, hipC1);
 				const { pace, across } = swungAs(
 					to.x - x,
 					to.y - y,
@@ -12062,8 +12566,8 @@ const footOn = (
 			const b = mine[i - 1];
 			const n = mine[i + 1];
 			// (How fast into the step and out of it, only while it tells.)
-			const came = b && t - s.t0 < LOAD_MS ? strolled(b, s, tr, turn) : 0;
-			const goes = n && left < LOAD_MS ? strolled(s, n, tr, turn) : 0;
+			const came = b && t - s.t0 < LOAD_MS ? strolled(b, s, who, turn) : 0;
+			const goes = n && left < LOAD_MS ? strolled(s, n, who, turn) : 0;
 			heeled = (strollHeel(came, 1) / POINT) * easy;
 			const as =
 				strollRoll(t - s.t0, Number.isFinite(s.t1) ? left : 9000, came, goes) /
@@ -12077,8 +12581,8 @@ const footOn = (
 		const keep = i >= 0 && load > 0 ? 1 - smooth01((t - s.t0) / load) : 0;
 		let landed: Swung | undefined;
 		if (keep > 0) {
-			const c = hipsInto(tr, t, hipC);
-			const c0 = hipsInto(tr, s.t0, hipC0);
+			const c = hipsInto(who, t, hipC);
+			const c0 = hipsInto(who, s.t0, hipC0);
 			const o = { x: s.x - c0.x, y: s.y - c0.y };
 			if (turn) {
 				const a = wrapAngle(turn(t) - turn(s.t0));
@@ -12135,9 +12639,9 @@ const footOn = (
 	const T = Math.max(1, n.t0 - s.t1);
 	const u = clamp01((t - s.t1) / T);
 	const p = u * u * (3 - 2 * u);
-	const c0 = hipsInto(tr, s.t1, hipC0);
-	const c1 = hipsInto(tr, n.t0, hipC1);
-	const c = hipsInto(tr, t, hipC);
+	const c0 = hipsInto(who, s.t1, hipC0);
+	const c1 = hipsInto(who, n.t0, hipC1);
+	const c = hipsInto(who, t, hipC);
 	const d = Math.hypot(n.x - s.x, n.y - s.y);
 	const stride =
 		!n.set &&
@@ -12228,8 +12732,9 @@ const feetUp = (
 	const at = roll > 0 ? span.t1 : span.t0;
 	const [R, L] = stepsIn(tl, tr, plan, k, at);
 	const easy = strollAt(tl, tr, at);
-	const r = footOn(R, at, tr, undefined, undefined, undefined, easy);
-	const l = footOn(L, at, tr, undefined, undefined, undefined, easy);
+	const who = new PlayerGoer(tl, tr);
+	const r = footOn(R, at, who, undefined, undefined, undefined, easy);
+	const l = footOn(L, at, who, undefined, undefined, undefined, easy);
 	if (!r || !l || w <= 0) {
 		return undefined;
 	}
@@ -12368,8 +12873,9 @@ const feetAt = (
 	const [R, L] = stepsIn(tl, tr, plan, k, t);
 	const turn = (at: number) => yawAt(tl, tr, at);
 	const easy = strollAt(tl, tr, t);
-	const r = footOn(R, t, tr, L, 0, turn, easy);
-	const l = footOn(L, t, tr, R, 1, turn, easy);
+	const who = new PlayerGoer(tl, tr);
+	const r = footOn(R, t, who, L, 0, turn, easy);
+	const l = footOn(L, t, who, R, 1, turn, easy);
 	if (!r || !l) {
 		return undefined;
 	}
@@ -13101,10 +13607,13 @@ const playerAt = (
 	// (His eyes on the man he passes to, nothing else of his looking about -
 	// his head free the instant it is out of his hands looked round on top
 	// of it: a jerk of 30 degrees as it went.)
+	const told = shown ? talkLook(tl, tr, t, here, yaw) : NOT_TOLD;
 	const look = shown
-		? (lookAt(tl, t, here, yaw, now, from, tr) +
+		? ((lookAt(tl, t, here, yaw, now, from, tr, side) +
 				scanLook(tl, tr, t, here, yaw - side, now) -
 				(Math.max(-SIDE_LOOK, Math.min(SIDE_LOOK, side)) * 180) / Math.PI) *
+				(1 - told.w) +
+				told.deg) *
 				(1 - pl.w) +
 			pl.deg
 		: 0;
@@ -13116,7 +13625,12 @@ const playerAt = (
 			? undefined
 			: now.dribbleHand === undefined
 				? eased
-				: clearOf(tl, pid, t, eased);
+				: clearOf(
+						tl,
+						pid,
+						t,
+						eased?.other ? { ...eased, other: undefined } : eased,
+					);
 	// (His hands on the ball, or closing on it, neither arm is out saying
 	// anything: an arm up against his man as he picks up his dribble comes
 	// in to the ball with the other - not still easing down as he goes up
@@ -13142,7 +13656,10 @@ const playerAt = (
 	// (Bodies coming together only with the ball in play: not daps and hugs
 	// at a stoppage, a huddle, the end.)
 	const jolt = leans && !stoppageAt(tl, t) ? joltAt(tl, tr, t, yaw) : undefined;
-	const over = overOf(tip, jolt, up);
+	const over = plus(
+		overOf(tip, jolt, up),
+		shown && !plain ? knockedAt(tr, t, yaw) : undefined,
+	);
 	const chest = leans
 		? chestAt(tl, tr, t, yaw, tip?.[0] ?? 0, ranOf(now.anim, from))
 		: undefined;
@@ -13218,7 +13735,11 @@ const playerAt = (
 		out.slip = slip;
 	}
 	if (look !== 0) {
-		out.look = look;
+		out.look = arm?.as ? look * (1 - faceInHand(arm)) : look;
+	}
+	const ahead = shown && !plain ? chestAhead(tl, tr, t) : 0;
+	if (ahead !== 0) {
+		out.ahead = ahead;
 	}
 	if (way !== undefined) {
 		out.way = way;
@@ -13897,10 +14418,15 @@ const tuckNow = (
 	};
 	// (Nor an arm saying something - pointing, calling for it, waving him
 	// through: he says it, and away from the man.)
-	const saying = st.arm?.say && st.arm.w > SAYING ? st.arm.hand : undefined;
+	const said = st.arm?.say && st.arm.w > SAYING ? st.arm : undefined;
+	const saying = (hand: Hand) => !!said && (said.both || said.hand === hand);
 	return [
-		st.dribbleHand === "R" || saying === "R" ? 0 : way(sk0.armR, sk1.armR),
-		st.dribbleHand === "L" || saying === "L" ? 0 : way(sk0.armL, sk1.armL),
+		st.dribbleHand === "R" || saying("R") || said?.other
+			? 0
+			: way(sk0.armR, sk1.armR),
+		st.dribbleHand === "L" || saying("L") || said?.other
+			? 0
+			: way(sk0.armL, sk1.armL),
 	];
 };
 const tuckSteps = new WeakMap<Track, Map<number, readonly [number, number]>>();
@@ -14112,6 +14638,8 @@ const FREE_HEAD = new Set<AnimName>([
 	"soleWipe",
 	"crouch",
 ]);
+const LED_HEAD = new Set<AnimName>([...FREE_HEAD, "dribble", "dribbleWalk"]);
+const LED_SIDE = 0.35;
 const lookAt = (
 	tl: CourtTimeline,
 	t: number,
@@ -14119,7 +14647,8 @@ const lookAt = (
 	yaw: number,
 	now: Doing,
 	from: Blend | undefined,
-	tr?: Track,
+	tr: Track,
+	side: number,
 ): number => {
 	// (Easing out of one move, itself easing out of another: as free as
 	// each of them, as much as each still shows.)
@@ -14130,11 +14659,27 @@ const lookAt = (
 			? own * (1 - f.w) +
 				freed(f.from, free(f.anim, f.held, f.dribbleHand)) * f.w
 			: own;
-	const w =
-		freed(from, free(now.anim, now.holding, now.dribbleHand)) *
+	const loose =
 		(1 - huddledAt(tl, t)) *
 		clamp01((ARM_FAST - fastAt(tl, t)) / (ARM_FAST - 1));
-	return w > 0 ? lookToward(tl, t, here, yaw, tr) * w : 0;
+	if (loose <= 0) {
+		return 0;
+	}
+	const w = freed(from, free(now.anim, now.holding, now.dribbleHand));
+	// (And with the ball his, his eyes ahead of him as he turns all the same:
+	// see EYES FIRST. Not turning side on to his man, his eyes on him.)
+	const led = (f: Blend | undefined, own: number): number =>
+		f ? own * (1 - f.w) + led(f.from, LED_HEAD.has(f.anim) ? 1 : 0) * f.w : own;
+	const more =
+		tr && !plain && w < 1
+			? Math.max(0, led(from, LED_HEAD.has(now.anim) ? 1 : 0) - w) *
+				(1 - clamp01(Math.abs(side) / LED_SIDE))
+			: 0;
+	if (w <= 0 && more <= 0) {
+		return 0;
+	}
+	const look = lookToward(tl, t, here, yaw, tr);
+	return (look * w + eyesRound * more) * loose;
 };
 // EYES ON THE PASS. With the ball, a man's head comes round to the one he
 // is about to pass it to - over the last PASS_LOOK ms before it goes, all
@@ -14394,6 +14939,21 @@ const GLANCE_TURN = [200, 400] as const;
 const GLANCE_EVERY_LOOK = 100;
 const GLANCE_TURN_LOOKS = 5;
 const GLANCES_KEPT = 16;
+// EYES FIRST. A man about to turn has looked where he is turning to before his
+// shoulders start round, and they before his hips: his head is off ahead of
+// the rest of him and stays ahead of it till he is nearly round. (NBA men off
+// film turning 70 degrees or more: their heads 24 degrees ahead of their hips a
+// fifth of a second before they are halfway round, 18 ahead halfway. Ours, on
+// the ball whatever his body was about to do, 15 and 6.) So where his head goes
+// is worked out from the way he will be turned EYES_LEAD beats on - the mean of
+// them: a head comes round over a moment, never thrown - as far as his neck
+// takes it from the way he is turned now. A ball he can see before and after it
+// he goes on watching all the way round; one he turns away from he lets go of
+// first.
+const EYES_LEAD = [1, 3, 5, 7, 9, 11, 13, 15] as const;
+// (His head's turn for that alone, nothing to look at, degrees: written by
+// lookToward.)
+let eyesRound = 0;
 // His head's turn to the ball, as far as it goes (degrees).
 const lookToward = (
 	tl: CourtTimeline,
@@ -14403,13 +14963,62 @@ const lookToward = (
 	tr?: Track,
 ): number => {
 	const b = ballBearing(tl, t, here);
-	if (!b) {
+	const ahead = tr !== undefined && !plain;
+	eyesRound = 0;
+	if (!b && !ahead) {
 		return 0;
 	}
-	const rel = (wrapAngle(b.yaw - yaw) * 180) / Math.PI;
-	const a = Math.abs(rel);
-	const reach = a <= LOOK_BACK ? 1 : Math.max(0, (180 - a) / (180 - LOOK_BACK));
-	const front = Math.sign(rel) * Math.min(a, LOOK_MOST) * reach * b.near;
+	let front = 0;
+	let a = 0;
+	let round = 0;
+	const kept = ahead ? easedOf(tl, tr) : undefined;
+	const start = ahead ? freshAt(tl, t) : 0;
+	const beat = Math.max(start, Math.floor(t / TURN_STEP) * TURN_STEP);
+	const u = (t - beat) / TURN_STEP;
+	// (Not into what comes after a cut: how many beats on that is.)
+	let last = Infinity;
+	if (ahead) {
+		for (const x of tl.cuts) {
+			if (x > t) {
+				last = Math.min(
+					last,
+					Math.max(0, (turnBeat(x) - beat) / TURN_STEP - 2),
+				);
+			}
+		}
+	}
+	// (Which way he is turned so many beats on from now: near enough for his
+	// eyes, straight from one beat to the next.)
+	const turned = (beats: number): number => {
+		const k = beat + beats * TURN_STEP;
+		const y = yawEasedKept(tl, tr!, k, kept!);
+		return y + wrapAngle(yawEasedKept(tl, tr!, k + TURN_STEP, kept!) - y) * u;
+	};
+	let was = ahead ? turned(0) : 0;
+	const n = ahead ? EYES_LEAD.length : 1;
+	for (let i = 0; i < n; i++) {
+		if (ahead) {
+			// (Turn on turn: spun round on it, further than half round, it is
+			// still the way he is turning.)
+			const next = turned(Math.min(last, EYES_LEAD[i]!));
+			round += wrapAngle(next - was);
+			was = next;
+		}
+		let to = (round * 180) / Math.PI;
+		eyesRound += Math.max(-LOOK_MOST, Math.min(LOOK_MOST, to)) / n;
+		if (b) {
+			const rel = (wrapAngle(b.yaw - yaw - round) * 180) / Math.PI;
+			const off = Math.abs(rel);
+			const reach =
+				off <= LOOK_BACK ? 1 : Math.max(0, (180 - off) / (180 - LOOK_BACK));
+			to += Math.sign(rel) * Math.min(off, LOOK_MOST) * reach * b.near;
+			a += off / n;
+		}
+		front += Math.max(-LOOK_MOST, Math.min(LOOK_MOST, to)) / n;
+	}
+	if (!b) {
+		return front;
+	}
 	const back = smooth01((a - LOOK_BACK + GLANCE_FROM) / GLANCE_FROM);
 	if (tr === undefined || back <= 0) {
 		return front;
@@ -15380,6 +15989,9 @@ const PIVOTS = new Set<AnimName>([
 	"dapPat",
 	"dapHug",
 	"signalUp",
+	"signalStop",
+	"signalTry",
+	"signalChop",
 	"signalSide",
 	"threeUp",
 	"goggles",
@@ -15593,6 +16205,7 @@ const STRIDE_ACTS = new Set<AnimName>([
 	"blockTwo",
 	"blockSwat",
 	"tipShot",
+	"reel",
 ]);
 const STRIDE_LEGS: (keyof Pose)[] = [
 	"hipN",
@@ -15879,12 +16492,14 @@ const regaits = (from: AnimName, to: AnimName) =>
 	from !== to && STRIDES.has(from) && STRIDES.has(to);
 // (The new possession sim's men, down into their stance off a run, or up
 // out of it onto one - arms out, feet spread, trunk down over them, or back
-// up - over this long, ms: a body's pace, not a flinch.)
+// up - over this long, ms: a body's pace, not a flinch. And up off the floor
+// into whatever he goes on to, low over his first steps.)
 const STANCE_MS = 320;
 const LOW_STANCE = new Set<AnimName>(["back", "shuffle", "slide"]);
 const dropsIn = (from: AnimName, to: AnimName) =>
 	(FORWARD.has(from) && LOW_STANCE.has(to)) ||
-	(LOW_STANCE.has(from) && FORWARD.has(to));
+	(LOW_STANCE.has(from) && FORWARD.has(to)) ||
+	((from === "offFeet" || from === "reel") && to !== from);
 // (Out of something done where he stands, his feet are where it left them -
 // see legsKept.)
 // (One gone back into his stance at its end: something done, held, and
@@ -16440,7 +17055,8 @@ const RIDE_PACE = 3.5;
 const PRESS_PACE = 7;
 // (Nobody over further than this, in between two of them, degrees.)
 const PRESS_MOST = 14;
-const PRESS_DOWN = /^(fall|takeCharge|chargeDown|sit|hurt|kneel|chair|helpUp)/;
+const PRESS_DOWN =
+	/^(fall|takeCharge|chargeDown|offFeet|sit|hurt|kneel|chair|helpUp)/;
 // (How far he is tipped, degrees, across the floor; the way to the man, as
 // long as how much he is up against him.)
 type Press = readonly [number, number, number, number];
@@ -16973,6 +17589,35 @@ const ballFree = (tr: Track, t: number): number => {
 	}
 	return w;
 };
+// Knocked over backwards by a man coming through him in the air (see
+// Act.knock): further over the longer he is up, and back over his feet once
+// they are down - or on down to the floor, what he does then.
+const knockedAt = (
+	tr: Track,
+	t: number,
+	yaw: number,
+): [number, number] | undefined => {
+	const ai = lastT0(tr.acts, t);
+	for (let k = ai; k >= 0 && k >= ai - 2; k--) {
+		const a = tr.acts[k]!;
+		if (!a.knock || a.flash || t >= a.t1 + a.knock.ms) {
+			continue;
+		}
+		const { x, y, w } = a.knock;
+		const deg =
+			((w * (Math.min(t, a.t1) - a.t0)) / 1000) *
+			(1 - smooth01((t - a.t1) / a.knock.ms));
+		const fx = Math.cos(yaw);
+		const fy = Math.sin(yaw);
+		return [deg * (x * fx + y * fy), deg * (x * fy - y * fx)];
+	}
+	return undefined;
+};
+const plus = (
+	a: [number, number] | undefined,
+	b: [number, number] | undefined,
+): [number, number] | undefined =>
+	a && b ? [a[0] + b[0], a[1] + b[1]] : (a ?? b);
 const overOf = (
 	a: [number, number] | undefined,
 	b: [number, number] | undefined,
@@ -17096,8 +17741,19 @@ const lookTwist = (st: PlayerState): number => {
 // His head's turn on his neck, from his shoulders (degrees, his right +):
 // his look less what his shoulders turned with it - as much of that as is
 // still his own, not the captured man's (see poseOf).
+// (And less what they are ahead of his hips, and HEAD_STILL of how they swing
+// with his arms as he goes: his eyes stay on what he looks at, his shoulders
+// going round under them - film's heads follow two thirds of a quick swing of
+// the chest at the most, some of that only how film is read. Ours went with
+// all of it: nodded round at every step.)
+const HEAD_STILL = 0.5;
 export const neckLook = (st: PlayerState): number =>
-	(st.look ?? 0) + lookTwist(st) * (1 - (st.moved?.w ?? 0));
+	(st.look ?? 0) +
+	(lookTwist(st) - (st.ahead ?? 0)) * (1 - (st.moved?.w ?? 0)) +
+	(st.goes ? HEAD_STILL * st.goes.q.twist * st.goes.w : 0);
+// (How far round his shoulders are for the two of them, as a pose's twist.)
+const turnedTwist = (st: PlayerState): number =>
+	lookTwist(st) - (st.ahead ?? 0);
 
 // His pose: his move's, eased in from the last one's just after a change -
 // and an arm in whatever it is saying.
@@ -17122,7 +17778,7 @@ export const poseOf = (st: PlayerState): Posed => {
 // worked out for that one his too.)
 export const samePose = (of: PlayerState, st: PlayerState): void => {
 	const q = poses.get(of);
-	if (q && st.from === of.from && lookTwist(st) === lookTwist(of)) {
+	if (q && st.from === of.from && turnedTwist(st) === turnedTwist(of)) {
 		poses.set(st, borne(q, st, 0, 0));
 	}
 };
@@ -17182,7 +17838,13 @@ const poseOfState = (st: PlayerState): Posed => {
 			yaw: st.yaw,
 			arms: st.dribble !== undefined,
 			...(st.arm && st.arm.w > 0
-				? { arm: { hand: st.arm.hand, w: st.arm.w } }
+				? {
+						arm: {
+							hand: st.arm.hand,
+							w: st.arm.w,
+							...(st.arm.both ? { both: true } : {}),
+						},
+					}
 				: {}),
 		},
 	};
@@ -17240,7 +17902,7 @@ const ownPoseOf = (st: PlayerState): Posed => {
 		absorbFinish(hanging(poseFor(st), st.aloft ?? aloftAt(st.z)), st),
 		st.hold,
 	);
-	const p = borne(p0, st, lookTwist(st), st.breath ?? 0);
+	const p = borne(p0, st, turnedTwist(st), st.breath ?? 0);
 	const q1: Posed = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
 	const q = st.taking ? { ...q1, taken: st.taking.w } : q1;
 	// (How far below him the floor is - see poses.ts footLies.)
@@ -17701,17 +18363,8 @@ const poseFor = (st: PlayerState): Pose => {
 	}
 	const mix = (v: number, to: number) => v + (to - v) * a.w;
 	const tuck = a.tuck === undefined ? p.tuck : mix(p.tuck, a.tuck);
-	if (a.both && a.head) {
-		// Both hands up on his head.
-		return {
-			...p,
-			onHeadN: mix(p.onHeadN, 1),
-			onHeadF: mix(p.onHeadF, 1),
-			onHipN: mix(p.onHipN, 0),
-			onHipF: mix(p.onHipF, 0),
-			foldN: mix(p.foldN, 0),
-			foldF: mix(p.foldF, 0),
-		};
+	if (a.as) {
+		return actedOver(p, a.as, a.w, a.hand, a.both === true);
 	}
 	if (a.both && a.hips) {
 		// Both hands on his hips.
@@ -17731,8 +18384,22 @@ const poseFor = (st: PlayerState): Pose => {
 			foldF: mix(p.foldF, 0),
 		};
 	}
-	// (Off his hip, or out of his folded arms, as it does.)
-	return a.hand === "R"
+	const one = armed(p, a.hand, a, a.w);
+	const both = a.other
+		? armed(one, otherHand(a.hand), a.other, a.other.w * a.w)
+		: one;
+	return tuck === p.tuck ? both : { ...both, tuck };
+};
+// One arm of his in what it is saying - off his hip, or out of his folded
+// arms, as it does.
+const armed = <P extends Pose>(
+	p: P,
+	hand: Hand,
+	a: { sh: number; el: number; ab: number; wr: number },
+	w: number,
+): P => {
+	const mix = (v: number, to: number) => v + (to - v) * w;
+	return hand === "R"
 		? {
 				...p,
 				shN: mix(p.shN, a.sh),
@@ -17746,7 +18413,6 @@ const poseFor = (st: PlayerState): Pose => {
 				onHeadN: mix(p.onHeadN, 0),
 				onKneeN: mix(p.onKneeN, 0),
 				flexN: mix(p.flexN, 0),
-				tuck,
 			}
 		: {
 				...p,
@@ -17761,8 +18427,73 @@ const poseFor = (st: PlayerState): Pose => {
 				onHeadF: mix(p.onHeadF, 0),
 				onKneeF: mix(p.onKneeF, 0),
 				flexF: mix(p.flexF, 0),
-				tuck,
 			};
+};
+
+// WITH AN ACT'S ARMS, whatever the rest of him does (see ArmPose `as`): `w` of
+// them, the one arm (`hand`) or both - where they hang, where a hand of his
+// is put (on his head, over his heart, his face), and most of how the act
+// has him lean, turn and hold his head for it.
+const ACT_ARM = [
+	["shN", "shF"],
+	["elN", "elF"],
+	["abN", "abF"],
+	["wrN", "wrF"],
+	["elbowN", "elbowF"],
+	["onHipN", "onHipF"],
+	["foldN", "foldF"],
+	["teeN", "teeF"],
+	["onHeadN", "onHeadF"],
+	["onKneeN", "onKneeF"],
+	["flexN", "flexF"],
+	["faceN", "faceF"],
+	["heartN", "heartF"],
+] as const satisfies [keyof Pose, keyof Pose][];
+const ACT_TRUNK = 0.7;
+// (How a man stands with nothing on: what an act's lean is from.)
+const ACT_LEAN = 6;
+const actedOver = <P extends Pose>(
+	p: P,
+	as: NonNullable<ArmPose["as"]>,
+	w: number,
+	hand: Hand,
+	both: boolean,
+): P => {
+	const q = poseNow(as.anim, as.phase);
+	const out: Pose = { ...p };
+	for (const pair of ACT_ARM) {
+		for (const k of [0, 1] as const) {
+			if (both || (hand === "R") === (k === 0)) {
+				const v = q[pair[as.mirror ? 1 - k : k]!];
+				out[pair[k]] += (v - out[pair[k]]) * w;
+			}
+		}
+	}
+	const t = w * ACT_TRUNK * (both ? 1 : 0.6);
+	const side = as.mirror ? -1 : 1;
+	out.lean += t * (q.lean - ACT_LEAN);
+	out.twist += side * t * q.twist;
+	out.tilt += side * t * q.tilt;
+	out.nod += t * q.nod;
+	out.faceHi += w * (q.faceHi - out.faceHi);
+	out.tuck += w * (q.tuck - out.tuck);
+	if (both) {
+		out.clasp += w * (q.clasp - out.clasp);
+		out.claspOut += w * (q.claspOut - out.claspOut);
+		out.claspUp += w * (q.claspUp - out.claspUp);
+		out.claspApart += w * (q.claspApart - out.claspApart);
+	}
+	return out as P;
+};
+
+// How far his face is in his hand as an act's arm has it (0 to 1): there, he
+// looks at nothing round him - his head stays where the hand is.
+const faceInHand = ({ as, w }: ArmPose): number => {
+	if (!as) {
+		return 0;
+	}
+	const q = poseNow(as.anim, as.phase);
+	return w * Math.min(1, Math.max(q.faceN, q.faceF));
 };
 
 // A value through an act, from its keys (0 before the first, the last after

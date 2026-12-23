@@ -72,11 +72,13 @@
 #     z: up on a platform instead, its floor so high, its chairs along the
 #     rail at its front.
 #   strips: a section laid along a span: mat, pts [(D, z), ...]; period: a
-#     ribbon board.
+#     ribbon board; spots (ft): small lamps let into it (a ceiling), so far
+#     apart, a row down the middle of each of its pieces.
 #   rooms: a run of open boxes: span, D (front, back), z (floor, ceiling),
 #     every (ft), rows (of seats in front), mats, glow (the materials, in
 #     turn, of a bar of light down each wall's front), lit (how bright its
-#     lamp), lamps (how many along it: a long one's).
+#     lamp), cove (how bright what lights its ceiling), lamps (how many
+#     along it: a long one's).
 #   posts: upright pieces at stations: at, D, z, half (along, out), mat.
 #   blocks: seats on the floor: at (x, y) the middle of the front row's
 #     front, face (degrees: 0 toward +x, 90 toward +y), w, rows, pitch, z0,
@@ -90,7 +92,24 @@
 #     row's front and its last row's back run from the middle out, alike both
 #     ways, each row between them in turn; edge [(row, along), ...] how far
 #     out each goes; rises [(from row, rise), ...]; aisles [[(row, along),
-#     ...], ...]; kinds [(from row, kind), ...]; side: its sides' material.
+#     ...], ...] (or {"at": those, "way": +1 or -1}: on that side of its
+#     middle alone, +1 to its left as it looks); kinds [(from row, kind),
+#     ...]; side: its sides' material; mid: half as wide as the walk left
+#     open through the middle of it.
+#   ports (on flats): a way in behind rows that stop short of it, a building
+#     of its own between the stairs - pale blocks each side of an opening, a
+#     beam over it (Target Center's): at, only; D (its floor's front, its
+#     mouth, how far in), w, z (floor, head), half: how far out each side its
+#     beam goes, top: the beam's; roof [(D, z), ...] from the beam on back;
+#     blocks [(from, to, D, D, foot, top), ...] ft from its middle, both ways;
+#     sign (from its middle: from, to, z, z): a lit board set in the beam;
+#     cheeks [(D, z, z), ...] a wall down each side of all of it, foot and
+#     top; rail (its material, ft): along the beam's front; chairs: loose
+#     ones along its front at this D; mat; back: what its far end is of;
+#     lit: the lamp in it (0: none).
+#   columns: round ones at stations: at, D, z (foot, head), r (or its foot's
+#     and head's), mat; seams (ft: a dark joint round it that far apart), n (how
+#     many sides).
 #   walls: a wall across the rows at a station: at, pts [(D, z), ...], mat.
 #   slants: an upright from one (st, D) to another: from, to, z (or a z at
 #     each end), mat; rail on it (ft; railMat: its material, here and on a
@@ -880,6 +899,79 @@ def build(k, spec):
         portal_lamps.append((pt(0, D2 - 1.5, zc - 0.8), pt(0, D2, zf + 2.0), (4.0, 1.0), "wall"))
         portal_lamps.append((pt(0, D1 - 0.5, zc + 0.6), pt(0, Dm, zf), (5.0, 1.0), "out"))
 
+    def port(po):
+        # A way in standing on its own behind the rows (see the top of this
+        # file), square to its flat: worked in feet along it (a) and out (D).
+        D0, D1, D2 = po["D"]
+        zf, zc = po["z"]
+        hw, half, top = po["w"] / 2, po.get("half", po["w"] / 2), po["top"]
+        mat = po.get("mat", "plaster")
+        for q in po.get("only", QUARTERS):
+            for st in po["at"]:
+                u = at(q, st, D1)
+                (_, _), (nx, ny), _ = k["base"](u)
+                ox, oy, _ = P(u, d_(D1), 0)
+                if any(math.hypot(ox - x, oy - y) < 1.0 for x, y in po.setdefault("_done", [])):
+                    continue
+                po["_done"].append((ox, oy))
+                pt = lambda a, De, z: (ox - ny * a + nx * (De - D1), oy + nx * a + ny * (De - D1), z)
+
+                def fc(m, out, *ps):
+                    # (out: the way it faces - along, out, up.)
+                    a, o, z = out
+                    face(m, [pt(*p) for p in ps], (-ny * a + nx * o, nx * a + ny * o, z))
+
+                fc("tunnelFloor", (0, 0, 1), (-hw, D0, zf), (hw, D0, zf), (hw, D1, zf), (-hw, D1, zf))
+                fc("tunnelFloor", (0, 0, 1), (-hw, D1, zf), (hw, D1, zf), (hw, D2, zf), (-hw, D2, zf))
+                fc("suiteCeil", (0, 0, -1), (-hw, D1, zc), (hw, D1, zc), (hw, D2, zc), (-hw, D2, zc))
+                fc(po.get("back", "concourse"), (0, -1, 0), (-hw, D2, zf), (hw, D2, zf), (hw, D2, zc), (-hw, D2, zc))
+                for s in (-1, 1):
+                    fc("tunnelWall", (-s, 0, 0), (s * hw, D1, zf), (s * hw, D2, zf), (s * hw, D2, zc), (s * hw, D1, zc))
+                    if half > hw:
+                        # (Beside its mouth, up to the beam.)
+                        fc(mat, (0, -1, 0), (s * hw, D1, zf), (s * half, D1, zf), (s * half, D1, zc), (s * hw, D1, zc))
+                    for a0, a1, Da, Db, z0, z1 in po.get("blocks", ()):
+                        fc(mat, (0, -1, 0), (s * a0, Da, z0), (s * a1, Da, z0), (s * a1, Da, z1), (s * a0, Da, z1))
+                        fc(mat, (0, 0, 1), (s * a0, Da, z1), (s * a1, Da, z1), (s * a1, Db, z1), (s * a0, Db, z1))
+                        for a, o in ((a0, -s), (a1, s)):
+                            fc(mat, (o, 0, 0), (s * a, Da, z0), (s * a, Db, z0), (s * a, Db, z1), (s * a, Da, z1))
+                    ck = po.get("cheeks", ())
+                    for (Da, a0, a1), (Db, b0, b1) in zip(ck, ck[1:]):
+                        for o in (-0.12, 0.12):
+                            a = s * half + o
+                            fc(mat, (o, 0, 0), (a, Da, a0), (a, Db, b0), (a, Db, b1), (a, Da, a1))
+                # The beam over it, its board let into it.
+                sg = po.get("sign")
+                holes_ = [(-half, half, zc, top)]
+                if sg:
+                    a0, a1, z0, z1 = sg
+                    holes_ = [(-half, half, zc, z0), (-half, a0, z0, z1), (a1, half, z0, z1), (-half, half, z1, top)]
+                    c, h = about(u, d_(D1), (a1 - a0) / 2)
+                    band(po.get("signMat", "ribbon"), [c - h, c + h], d_(D1), z0, d_(D1), z1)
+                for a0, a1, z0, z1 in holes_:
+                    if a1 - a0 > 0.05 and z1 - z0 > 0.05:
+                        fc(mat, (0, -1, 0), (a0, D1, z0), (a1, D1, z0), (a1, D1, z1), (a0, D1, z1))
+                line_ = [(D1, top), *po.get("roof", ())]
+                for (Da, za), (Db, zb) in zip(line_, line_[1:]):
+                    flat = Db - Da > 0.05
+                    fc(mat, (0, 0, 1) if flat else (0, -1, 0), (-half, Da, za), (half, Da, za), (half, Db, zb), (-half, Db, zb))
+                if po.get("rail"):
+                    m, h = po["rail"]
+                    for zz in (h * 0.5, h):
+                        pipe(m, pt(-half, D1 + 0.2, top + zz), pt(half, D1 + 0.2, top + zz), 0.07, 4)
+                    n = max(1, int(round(2 * half / 7.0)))
+                    for i in range(n + 1):
+                        a = -half + 2 * half * i / n
+                        pipe(m, pt(a, D1 + 0.2, top), pt(a, D1 + 0.2, top + h), 0.06, 4)
+                if po.get("chairs"):
+                    n = int(2 * hw / 3.4)
+                    for i in range(n):
+                        x, y, _ = pt((i - (n - 1) / 2) * 3.4, po["chairs"], 0)
+                        seats.append((x, y, zf + 1.45, -nx, -ny, "dark"))
+                if po.get("lit", 1.0):
+                    portal_lamps.append((pt(0, (D1 + D2) / 2, zc - 0.3), pt(0, (D1 + D2) / 2, zf), (4.0, 6.0), "down"))
+                    portal_lamps.append((pt(0, D2 - 1.5, zc - 0.8), pt(0, D2, zf + 2.0), (4.0, 1.0), "wall"))
+
     def pen(u, hu, p, D, Z):
         # A row for wheelchairs: flat, a wall round its back in the
         # building's color, a row of chairs along it (doors: light panels in
@@ -966,7 +1058,8 @@ def build(k, spec):
                     side_poly(m, e, [(d_(Dc + 0.6), zm), (d_(D1), zm), (d_(D1), zc), (d_(Dc + 0.6), zc)])
                     if post:
                         h = feet_to_u(e, d_(Dc), rm.get("postW", 0.7))
-                        band(post, [e - h, e + h], d_(Dc + 0.5), z0 - 1.5, d_(Dc + 0.5), zc)
+                        # (In three, corners up its middle: as the walls.)
+                        k["bands"](post, [e - h, e + h], d_(Dc + 0.5), z0 - 1.5, d_(Dc + 0.5), zc, 3)
                 for j in range(n):
                     u0, u1 = walls[j], walls[j + 1]
                     m = (u0 + u1) / 2
@@ -984,6 +1077,8 @@ def build(k, spec):
                     for i in range(nb := rm.get("lamps", 1)):
                         x, y, _ = P(u0 + (u1 - u0) * (i + 0.5) / nb, d_((Dr + D1) / 2), 0)
                         lamps.append((x, y, zc - 0.3, rm.get("lit", 0.8), None))
+                        if rm.get("cove"):
+                            lamps.append((x, y, zc - 3.0, rm["cove"], (x, y, zc + 5.0)))
                 hs = [(e, feet_to_u(e, d_(D0), 1.0)) for e in walls]
                 for r in range(rows):
                     zr = z0 - (rows - r) * rm.get("step", 0.0)
@@ -1011,6 +1106,12 @@ def build(k, spec):
                         band("ribbon", run, d_(D0), z0, d_(D1), z1, period=k["BOARD_P"])
                     else:
                         k["bands"](st["mat"], run, d_(D0), z0, d_(D1), z1, n)
+                for (D0, z0), (D1, z1) in zip(st["pts"], st["pts"][1:]) if st.get("spots") else ():
+                    D, z = (D0 + D1) / 2, (z0 + z1) / 2 - 0.08
+                    u, i = run[0], 0
+                    while (u := u + feet_to_u(u, d_(D), st["spots"] / (1 if i else 2))) < run[-1]:
+                        h, i = feet_to_u(u, d_(D), 0.35), i + 1
+                        band("suiteLight", [u - h, u + h], d_(D - 0.35), z, d_(D + 0.35), z)
                 if st.get("ends"):
                     for e in (run[0], run[-1]):
                         side_poly(st["ends"], e, [(d_(D), z) for D, z in st["pts"]])
@@ -1045,6 +1146,28 @@ def build(k, spec):
                 z0, z1 = po["z"]
                 hw, hd = po.get("half", (0.7, 0.7))
                 box(po["mat"], P(u, d_(po["D"]), (z0 + z1) / 2), ((nx, ny, 0), (-ny, nx, 0), (0, 0, 1)), (hd, hw, (z1 - z0) / 2))
+
+    def column(co):
+        r0, r1 = co["r"] if isinstance(co["r"], tuple) else (co["r"], co["r"])
+        z0, z1 = co["z"]
+        n = co.get("n", 14)
+        every = co.get("seams", 12.0)
+        m = max(1, int(round((z1 - z0) / every)))
+        for st in co["at"]:
+            for q in co.get("only", QUARTERS):
+                x, y, _ = P(at(q, st, co["D"]), d_(co["D"]), 0)
+                ring = lambda f: [(x + (r0 + (r1 - r0) * f) * math.cos(2 * math.pi * i / n), y + (r0 + (r1 - r0) * f) * math.sin(2 * math.pi * i / n), z0 + (z1 - z0) * f) for i in range(n)]
+                for j in range(m):
+                    # (A dark joint at the foot of each length.)
+                    j0 = 0.35 / (z1 - z0) if j and co.get("seams") else 0.0
+                    levels = [(j / m, j / m + j0, "plaster")] if j0 else []
+                    for f0, f1, mat in (*levels, (j / m + j0, (j + 1) / m, co["mat"])):
+                        a, b = ring(f0), ring(f1)
+                        for i in range(n):
+                            i2 = (i + 1) % n
+                            t = 2 * math.pi * (i + 0.5) / n
+                            face(mat, [a[i], a[i2], b[i2], b[i]], (math.cos(t), math.sin(t), 0))
+                face(co["mat"], ring(1.0), (0, 0, 1))
 
     def side_wall(sw):
         # A wall across the rows at a station (a profile of (D, z)).
@@ -1145,12 +1268,20 @@ def build(k, spec):
                 e0 = e1
             mids = [p[0] for p in shape(r + 0.5)[1:-1]]
             # (Its own bends, its aisles' two sides.)
-            ways_ = sorted({c * s for w in bn["aisles"] for c in (val(w, r + 0.5),) for s in (-1, 1)})
+            ways_ = sorted({c * s for w in bn["aisles"] for c in (val(w["at"] if isinstance(w, dict) else w, r + 0.5),) for s in ((w["way"],) if isinstance(w, dict) else (-1, 1))})
             e = min(e0, e1)
             cuts = sorted({-e, e, *(m * s for m in mids for s in (-1, 1) if m < e), *(c + o for c in ways_ for o in (-half, half))})
             sat = [k_ for r0, k_ in bn["kinds"] if r0 <= r][-1]
+            mid = bn.get("mid", 0.0)
+            if mid:
+                cuts = sorted({c for c in cuts if abs(c) > mid + 0.05} | {-mid, mid})
+                for s in (-1, 1):
+                    p, q_ = pick(r, mid * s), pick(r + 1, mid * s)
+                    face(side, [q3(*p, 0.0), q3(*q_, 0.0), q3(*q_, z), q3(*p, z)], (-a_[0] * s, -a_[1] * s, 0))
             for a0, a1 in zip(cuts, cuts[1:]):
                 m = (a0 + a1) / 2
+                if abs(m) < mid:
+                    continue
                 aisle = any(abs(m - c) < half for c in ways_)
                 l0, l1 = (-e0 if a0 == -e else a0), (e0 if a1 == e else a1)
                 h0, h1 = (-e1 if a0 == -e else a0), (e1 if a1 == e else a1)
@@ -1178,10 +1309,11 @@ def build(k, spec):
             zs = [bl.get("z0", 0.0)]
             for r in range(1, rows + 1):
                 zs.append(zs[-1] + [d for r0, d in bn["rises"] if r0 <= r][-1])
-            for s in (-1, 1):
+            outs = [(lambda r: val(bn["edge"], r)), (lambda r: bn["mid"])][: 2 if bn.get("mid") else 1]
+            for out, s in ((o, s) for o in outs for s in (-1, 1)):
                 for r0 in range(0, rows, 3):
                     r1 = min(rows, r0 + 3)
-                    a, b = (q3(*pick(r, val(bn["edge"], r) * s), zs[min(r, rows - 1)]) for r in (r0, r1))
+                    a, b = (q3(*pick(r, out(r) * s), zs[min(r, rows - 1)]) for r in (r0, r1))
                     for g in (0.5, 1.0):
                         pipe(rm, (a[0], a[1], a[2] + h * g), (b[0], b[1], b[2] + h * g), 0.07, 4)
                     pipe(rm, a, (a[0], a[1], a[2] + h), 0.06, 4)
@@ -1300,12 +1432,16 @@ def build(k, spec):
         hung(h)
     for dk in spec.get("decks", ()):
         deck(dk)
+    for po in spec.get("ports", ()):
+        port(po)
     for rm in spec.get("rooms", ()):
         room_run(rm)
     for st in spec.get("strips", ()):
         strip(st)
     for po in spec.get("posts", ()):
         uprights(po)
+    for co in spec.get("columns", ()):
+        column(co)
     for sw in spec.get("walls", ()):
         side_wall(sw)
     for sl in spec.get("slants", ()):

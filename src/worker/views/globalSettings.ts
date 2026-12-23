@@ -21,6 +21,8 @@ export default defineView({
 			// its teams.)
 			const realNational: unknown = await attributesStore.get("realNational");
 			const realTrophy: unknown = await attributesStore.get("realTrophy");
+			const realTrophyShapes: unknown =
+				await attributesStore.get("realTrophyShapes");
 			const realAllStar: unknown = await attributesStore.get("realAllStar");
 			const realLeagueLogos: unknown =
 				await attributesStore.get("realLeagueLogos");
@@ -51,6 +53,9 @@ export default defineView({
 										? {}
 										: { leagueNames: realLeagueNames }),
 									...(realTrophy === undefined ? {} : { trophy: realTrophy }),
+									...(realTrophyShapes === undefined
+										? {}
+										: { trophyShapes: realTrophyShapes }),
 									...(realAllStar === undefined
 										? {}
 										: { allStar: realAllStar }),

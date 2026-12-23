@@ -38,6 +38,8 @@ export type { PlayInput, Wipe } from "./show.ts";
 const REPLAY_FROM = 1700;
 const REPLAY_FROM_THREE = 2300;
 const REPLAY_TO = 450;
+// (On a man he went through, on past it as that man goes down.)
+const REPLAY_TO_POSTER = 850;
 // A block's: from as he goes up with it, on past it as the ball goes away.
 const REPLAY_FROM_BLOCK = 1500;
 const REPLAY_TO_BLOCK = 800;
@@ -117,7 +119,13 @@ export const replayOf = (tl: CourtTimeline, f: Fx): Replay => {
 	return {
 		at: from,
 		from,
-		to: f.t + (block ? REPLAY_TO_BLOCK : REPLAY_TO),
+		to:
+			f.t +
+			(block
+				? REPLAY_TO_BLOCK
+				: f.on === undefined
+					? REPLAY_TO
+					: REPLAY_TO_POSTER),
 		...(pid === undefined ? {} : { pid }),
 		...(rim === undefined ? {} : { rim }),
 		...(f.kind === "dunk" ? { slam: f.t } : {}),
@@ -190,7 +198,7 @@ const replaysOf = (tl: CourtTimeline): { f: Fx; cue: number }[] => {
 		if (!replayed(f)) {
 			continue;
 		}
-		let cue = f.t + REPLAY_AFTER;
+		let cue = f.t + Math.max(REPLAY_AFTER, f.seen ?? 0);
 		if (horn !== undefined && horn >= f.t && horn - f.t <= AT_THE_HORN) {
 			// (Two of them that late: one straight after the other.)
 			cue = Math.max(horn + joyOver(tl), (out.at(-1)?.cue ?? 0) + 1);

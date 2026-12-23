@@ -128,9 +128,11 @@ export const rolldownConfig = (
 					: `${name}.js`,
 			// (The players' mesh on its own, so it is never fetched ahead of
 			// its being wanted - see src/ui/views/LiveGame/court3d/meshBody.ts
-			// and buildSw.ts.)
+			// and buildSw.ts. And his coarser bodies in each pair of street
+			// clothes: see streetLods.ts.)
 			chunkFileNames: (chunk) =>
-				chunk.name === "bodyMesh.data"
+				chunk.name === "bodyMesh.data" ||
+				chunk.facadeModuleId?.includes("/streetLods/")
 					? `${name}-mesh-[hash].js`
 					: `${name}-chunk-[hash].js`,
 			dir: path.join("build", FOLDER),

@@ -38,7 +38,6 @@ import {
 	MESH_KINDS,
 	MESH_REST,
 	meshData,
-	STREET_LOD_WEARS,
 	streetLodsIn,
 	meshLocals,
 	meshMadeOf,
@@ -127,6 +126,7 @@ import { type Coarser, coarserSteps } from "./lod.ts";
 import { ByMaker } from "./turns.ts";
 import { coarseHere } from "../here.ts";
 import { detailNow } from "../detail.ts";
+import { seenPx } from "../resolution.ts";
 
 // THE MEN AS ONE MESH EACH, BENT AND PAINTED ON THE GRAPHICS CARD: the body
 // as the court has it (see meshBody.ts), sent to the card once - each point,
@@ -372,11 +372,14 @@ uniform vec2 uClothTurn;
 // Each piece at rest: where it starts, along it, forward, his left.
 uniform vec4 uRest[${B * 3}];
 uniform sampler2D uBones;
-// His row (and each of a batch drawn at once, the next row on).
-uniform int uFirst;
 ${out(
-	modes,
-	`// Drawn as: 0 himself, 1 the dark edge round him (his back faces, a pixel
+	!blocked,
+	`// His row (and each of a batch drawn at once, the next row on).
+uniform int uFirst;
+`,
+)}${out(
+		modes,
+		`// Drawn as: 0 himself, 1 the dark edge round him (his back faces, a pixel
 // out), 2 his shadows cast over the floor - both of them, each a man of
 // the batch twice over, or only the one uCast (0 or 1) - 3 his reflection
 // in it.
@@ -385,8 +388,8 @@ uniform int uCast;
 // A pixel, in the picture's -1 to 1.
 uniform vec2 uPx;
 `,
-)}${out(
-		old || body,
+	)}${out(
+		old,
 		`// His own shade on him worked out as he is posed (see meshOcclude.ts): not
 // for a man small on the picture (see SHADE_TALL).
 uniform int uShade;
@@ -551,7 +554,7 @@ ${
 	int which = both ? gl_InstanceID % 2 : max(uCast, 0);
 	row = uFirst + (both ? gl_InstanceID / 2 : gl_InstanceID);
 `
-		: `	row = uFirst + gl_InstanceID;
+		: `	row = int(uWho[0].x + 0.5);
 `
 }	vec4 at = own(0);
 	vec4 mi = own(1);
@@ -652,10 +655,11 @@ ${
 	// (His jersey and his shorts as cloth on him: how far this point of them
 	// is off where it was hung, and its normal's turn - see clothMoves.ts.
 	// What is printed on it stays where it is on it: painted by where it was
-	// hung, below.)
+	// hung, below. His shadow as it was hung: a third of the picture's size and
+	// soft, an inch of cloth is nowhere in it.)
 	vec3 moved = vec3(0.0);
 ${out(painted, "\tvec3 turned = aN;\n")}	int cloth = int(aShade.w + 0.5) - 1;
-	if (cloth >= 0 && asCloth > 0.0) {
+	if (cloth >= 0 && asCloth > 0.0${out(modes, " && uMode != 2")}) {
 		clothMoved(cloth, moved${out(painted, ", turned")});
 		moved *= H;
 		vec3 tm = 2.0 * cross(qv, moved);
@@ -739,7 +743,7 @@ ${out(old || shine, "	vUp = p.z;\n")}	// (His creases' shade whatever he is draw
 	vShade = vec2(crease, 1.0 - ${CREASE_KEY} * (1.0 - crease));
 ${out(
 	old || body,
-	`	if (${old ? "uMode == 0 && " : ""}uShade == 1) {
+	`	if (${old ? "uMode == 0 && uShade == 1" : "uWho[0].y > 0.5"}) {
 		vShade *= mix(
 			vec2(1.0),
 			occluded(
@@ -800,7 +804,7 @@ ${out(
 	// his jersey and his shorts - see NECK_UNDER, CLOTH_UNDER: as far from
 	// the camera as if so much further along the way it looks.)
 	float under = 0.0;
-	if (int(aMisc.x + 0.5) == ${NECK_K}) {
+${out(modes, "	if (uMode <= 1) {\n")}	if (int(aMisc.x + 0.5) == ${NECK_K}) {
 		under = ${NECK_UNDER.most} *
 			smoothstep(${NECK_UNDER.from} * H, ${NECK_UNDER.to} * H, y.z);
 	} else if (face.y < 0.5 && abs(face.x - ${GARB.thigh}.0) < 0.5) {
@@ -848,7 +852,7 @@ ${out(
 			smoothstep(${LAP_UNDER.from} * H, ${LAP_UNDER.to} * H, y.z) *
 			(1.0 - smoothstep(0.01 * H, 0.03 * H, y.x));
 	}
-	if (under > 0.0${modes ? " && uMode <= 1" : ""}) {
+${out(modes, "	}\n")}	if (under > 0.0) {
 		under *= H;
 		vec3 ahead = vec3(uView[0][3], uView[1][3], uView[2][3]);
 		if (dot(ahead, ahead) < 1e-12) {
@@ -1057,6 +1061,8 @@ uniform vec2 uSize;
 uniform vec2 uShift;
 uniform highp sampler2DArray uMA;
 uniform int uMRow;
+// Which layer of uMA is his masses' (see menRows).
+uniform int uMTable;
 uniform vec3 uTint;
 out vec4 oCol;
 vec4 own(int j) {
@@ -1100,7 +1106,7 @@ void main() {
 
 // The sculptor's table of his masses read from his own layer of the one
 // all the men's are on (see menRows): each texelFetch(uM, at, lod) of the
-// shared paint made a texelFetch(uMA, ivec3(at, uMRow), lod).
+// shared paint made a texelFetch(uMA, ivec3(at, uMTable), lod).
 export const rowed = (src: string): string => {
 	const OPEN = "texelFetch(";
 	let out = "";
@@ -1136,7 +1142,7 @@ export const rowed = (src: string): string => {
 		out += src.slice(i, at);
 		out +=
 			args.length === 3 && args[0]!.trim() === "uM"
-				? `texelFetch(uMA, ivec3(${rowed(args[1]!.trim())}, uMRow), ${args[2]!.trim()})`
+				? `texelFetch(uMA, ivec3(${rowed(args[1]!.trim())}, uMTable), ${args[2]!.trim()})`
 				: `${OPEN}${args.map(rowed).join(",")})`;
 		i = end + 1;
 	}
@@ -1160,8 +1166,11 @@ const OWN_PAINT = [
 ];
 // And what is his alone of each point's numbers (see menRows), for him and
 // his reflection, drawn one man at a time (see menVert): his own (as in his
-// row: where he stands, his height...), and his parts as rods.
+// row: where he stands, his height...), and his parts as rods - and which row
+// is his, and whether his own shade is worked out on him (so nothing is told
+// the card for each man but which block is his).
 const OWN_MORE = [
+	["vec4", "uWho", 1],
 	["vec4", "uMe", OWN],
 	["vec4", "uCaps", CAPSULES * 2],
 ] as const;
@@ -1258,6 +1267,9 @@ type PointSet = {
 	from: Uint32Array;
 	byHem: ByMaker<Float32Array, WebGLVertexArrayObject>;
 	made?: [WebGLVertexArrayObject, WebGLBuffer][];
+	// (Only the first so many of its points on the card yet, and faces of
+	// them, in `index` (bytes): see wholeOnto.)
+	first?: { points: number; faces: number };
 };
 // A PLAYER'S STREET CLOTHES (see meshBody.ts STREET_WEAR), each top with
 // each bottom: his points in them and their faces on the card apart from
@@ -1308,8 +1320,11 @@ export type MenGl = {
 	type: number;
 	// ... and a vertex array for each length (see meshLocals).
 	byHem: ByMaker<Float32Array, WebGLVertexArrayObject>;
-	// Each point of the mesh once for each kind of face it is in: which.
+	made?: PointSet["made"];
+	// Each point of the mesh once for each kind of face it is in: which -
+	// and how many of them are on the card, till the rest are wanted.
 	from: Uint32Array;
+	first?: PointSet["first"];
 	// Each man's row of numbers (see ROW_W), all of them sent at once.
 	bones: WebGLTexture;
 	rows: Float32Array;
@@ -1326,9 +1341,10 @@ export type MenGl = {
 	ownAt: Record<string, { at: number; step: number }>;
 	ownSize: number;
 	ownStep: number;
-	// Each man's masses (see massTable): a layer each.
-	tables: WebGLTexture;
-	tableData: Float32Array;
+	// The masses (see massTable) of each man with hands to draw, a layer
+	// each - and how many it has room for (see tablesFor).
+	tables: WebGLTexture | undefined;
+	tableRoom: number;
 	blank: WebGLTexture;
 	sheets: ByMaker<object, SheetOnCard>;
 	// (Those with all of them on the card, and frames counted for when they
@@ -1430,6 +1446,7 @@ const lodFor = (tall: number, was: number) => {
 // of his pixels, till they are within it: the near ones finest still, the
 // ones behind them the first to go - none of them to the coarsest.
 export const PHONE_FACES = 44_000;
+export const STAGE_FACES = 36_000;
 // (And so many on any device between those only ever seen through a blur -
 // everything but the man in close up, see focus.ts: nothing finer shows.)
 export const BLURRED_FACES = 18_000;
@@ -1919,17 +1936,31 @@ const listedOn = (
 	// (Not a player's street clothes, put on in the middle of a frame: a
 	// few men, on the bench.)
 	ordered = true,
-	// (And the faces as they were, for his reflection: not his finest.)
-	shine = false,
 	coarse = false,
 ): Faces => {
-	const steps = listedSteps(pts, m, nrm, f, ordered, shine, coarse);
+	const steps = listedSteps(pts, m, nrm, f, ordered, coarse);
 	for (;;) {
 		const r = steps.next();
 		if (r.done) {
 			return r.value;
 		}
 	}
+};
+// (Each face's points as the kind of face it is - see vertexOn: those seen
+// from one side only, then those seen from both.)
+const keyedOf = (
+	m: Mesh,
+	f: { tris: ArrayLike<number>; kind: ArrayLike<number> },
+	coarse: boolean,
+) => {
+	const keyed: [number[], number[]] = [[], []];
+	for (let t = 0; t < f.kind.length; t++) {
+		const list = keyed[bothSides(m, f.tris, t, coarse) ? 1 : 0];
+		for (let c = 0; c < 3; c++) {
+			list.push(f.tris[t * 3 + c]! * K_ALL + f.kind[t]!);
+		}
+	}
+	return keyed;
 };
 // (The same a little at a time: see baseSteps.)
 const LISTED_STEP = 8192;
@@ -1939,19 +1970,12 @@ function* listedSteps(
 	nrm: Float32Array,
 	f: { tris: ArrayLike<number>; kind: ArrayLike<number> },
 	ordered: boolean,
-	shine: boolean,
 	coarse: boolean,
 ): Generator<undefined, Faces, undefined> {
-	// (Each face's points as the kind of face it is - see vertexOn - put in
-	// an order the card works each out once, near enough: see faceOrder.ts.
-	// Its points numbered in that order, those not had before.)
-	const keyed: [number[], number[]] = [[], []];
-	for (let t = 0; t < f.kind.length; t++) {
-		const list = keyed[bothSides(m, f.tris, t, coarse) ? 1 : 0];
-		for (let c = 0; c < 3; c++) {
-			list.push(f.tris[t * 3 + c]! * K_ALL + f.kind[t]!);
-		}
-	}
+	// (Its faces put in an order the card works each point out once, near
+	// enough: see faceOrder.ts. Its points numbered in that order, those not
+	// had before.)
+	const keyed = keyedOf(m, f, coarse);
 	yield;
 	const lists: [number[], number[]] = [[], []];
 	for (const k of [0, 1] as const) {
@@ -1986,16 +2010,6 @@ function* listedSteps(
 			index.push(i);
 		}
 	}
-	// (His reflection is drawn with no depth, each pixel the first of his
-	// faces over it: in the order they were made, so it is as it was.)
-	if (ordered && shine) {
-		l.shineAt = index.length;
-		for (const list of keyed) {
-			for (const key of list) {
-				index.push(pts.at.get(key)!);
-			}
-		}
-	}
 	return l;
 }
 
@@ -2010,6 +2024,9 @@ type MenBase = {
 	from: Uint32Array;
 	wears: Faces[][];
 	wide: boolean;
+	// (How many of its points, and bytes of its faces, all but his finest and
+	// his reflection are drawn from: see wholeOnto.)
+	first: { points: number; faces: number };
 };
 const bases = new WeakMap<Mesh, MenBase>();
 function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
@@ -2065,7 +2082,8 @@ function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
 	const pts = noPoints();
 	const wears: Faces[][] = [];
 	const listed = (f: { tris: ArrayLike<number>; kind: ArrayLike<number> }) =>
-		listedSteps(pts, m, nrm, f, true, false, false);
+		listedSteps(pts, m, nrm, f, true, false);
+	const later: [number, Coarser[]][] = [];
 	// (And each outfit of an official's or a coach's made as cloth: see
 	// meshBody.ts wearOf.)
 	// (And his uniform with a T-shirt under it, after those - see
@@ -2077,17 +2095,37 @@ function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
 			wears.push(wears[w === TEE_WEAR ? 1 : 0]!);
 			continue;
 		}
-		const lods = [yield* listed(facesIn(m, w))];
-		yield;
-		for (const c of yield* coarserStepsOf(m, rest, w)) {
-			const coarse = lods.length >= INSIDE_LOD;
-			lods.push(yield* listedSteps(pts, m, nrm, c, true, true, coarse));
+		const lods: Faces[] = [];
+		const made = yield* coarserStepsOf(m, rest, w);
+		for (const [i, c] of made.entries()) {
+			const coarse = i + 1 >= INSIDE_LOD;
+			lods.push(yield* listedSteps(pts, m, nrm, c, true, coarse));
 			yield;
 		}
 		wears.push(lods);
+		later.push([w, made]);
 	}
 	const { rows, index } = pts;
+	const first = { points: pts.from.length, faces: index.length };
+	// (Then what few pictures want, last of all, to be sent the card only
+	// once one does - see wholeOnto: his coarser bodies' faces again as they
+	// were made, for his reflection - drawn with no depth, each pixel the
+	// first of his faces over it - and his finest, half of all his points.)
+	for (const [w, made] of later) {
+		for (const [i, c] of made.entries()) {
+			wears[w]![i]!.shineAt = index.length;
+			for (const list of keyedOf(m, c, i + 1 >= INSIDE_LOD)) {
+				for (const key of list) {
+					index.push(pts.at.get(key)!);
+				}
+			}
+			yield;
+		}
+		wears[w]!.unshift(yield* listed(facesIn(m, w)));
+		yield;
+	}
 	const wide = pts.at.size > 65535;
+	first.faces *= wide ? 4 : 2;
 	// (Where each list starts in the faces: bytes.)
 	for (const lods of new Set(wears)) {
 		for (const l of lods) {
@@ -2106,6 +2144,7 @@ function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
 		from: new Uint32Array(pts.from),
 		wears,
 		wide,
+		first,
 	};
 }
 const baseOf = (m: Mesh) => {
@@ -2337,14 +2376,18 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 	}
 	const R = MESH_REST;
 	const base = baseOf(m);
-	const { rest, nrm, rows, index, wide } = base;
+	const { rest, nrm, rows, index, wide, first } = base;
 	// (His wears' lists his own on this card: a player's street clothes'
 	// put onto them as he is first in them - see streetReady.)
 	const wears = [...base.wears];
 	// (Its faces held by no vertex array till one is made - see arrayFor.)
 	gl.bindVertexArray(null);
-	const fixed = buffer(gl, rows);
-	const ix = buffer(gl, index, gl.ELEMENT_ARRAY_BUFFER);
+	const fixed = buffer(gl, rows.subarray(0, first.points * FIXED));
+	const ix = buffer(
+		gl,
+		index.subarray(0, first.faces / index.BYTES_PER_ELEMENT),
+		gl.ELEMENT_ARRAY_BUFFER,
+	);
 	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
 	for (const pr of [prog, plain]) {
 		gl.useProgram(pr.p);
@@ -2418,21 +2461,6 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		gl.UNSIGNED_BYTE,
 		new Uint8Array(4),
 	);
-	gl.activeTexture(gl.TEXTURE0 + TABLES_UNIT);
-	const tables = gl.createTexture();
-	gl.bindTexture(gl.TEXTURE_2D_ARRAY, tables);
-	gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-	gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-	gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-	gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-	gl.texStorage3D(
-		gl.TEXTURE_2D_ARRAY,
-		1,
-		gl.RGBA32F,
-		MASS_TABLE.w,
-		MASS_TABLE.h,
-		ROWS,
-	);
 	return {
 		prog,
 		plain,
@@ -2448,7 +2476,9 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		unshaded: false,
 		type: wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
 		byHem: new ByMaker(),
+		made: [],
 		from: base.from,
+		first,
 		rest,
 		nrm,
 		bones,
@@ -2460,8 +2490,8 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		ownAt: lay.at,
 		ownSize: lay.size,
 		ownStep: lay.step,
-		tables,
-		tableData: new Float32Array(MASS_TABLE.w * MASS_TABLE.h * 4 * ROWS),
+		tables: undefined,
+		tableRoom: 0,
 		blank,
 		sheets: new ByMaker(),
 		fineSheets: new Set(),
@@ -2545,7 +2575,7 @@ const arrayFor = (
 	// see meshBody.ts meshMadeOf.)
 	const paint = meshMadeOf(LOCAL);
 	const print = printOf(m);
-	const n = set.from.length;
+	const n = set.first?.points ?? set.from.length;
 	const data = new Int16Array(n * HELD);
 	const steps = (v: number) => Math.round(v / LOCAL_STEP);
 	for (let v = 0; v < n; v++) {
@@ -2776,11 +2806,15 @@ const streetSoon = (gl: WebGL2RenderingContext, g: MenGl) => {
 	}
 	const t0 = performance.now();
 	while (s.soon.length > 0 && performance.now() - t0 < STREET_SOON_MS) {
-		// (Those made once for every device before any made here: none of
-		// them while they are being fetched.)
+		// (Those made once for every device before any made here - with the
+		// mesh already, or fetched: all of those asked for at once, and
+		// nothing made here till they are in.)
+		const coming = s.soon.filter((j) => !!streetLodsIn(j.wear));
 		const job =
-			s.soon.find((j) => STREET_LOD_WEARS.includes(j.wear)) ?? s.soon[0]!;
-		if (streetLodsIn(job.wear)) {
+			s.soon.find(
+				(j) => !coming.includes(j) && m.lods.some((l) => l.wear === j.wear),
+			) ?? (coming.length > 0 ? undefined : s.soon[0]!);
+		if (!job) {
 			return;
 		}
 		const r = job.steps.next();
@@ -2791,7 +2825,7 @@ const streetSoon = (gl: WebGL2RenderingContext, g: MenGl) => {
 		const pts = streetPoints(s);
 		// (Its finest there already.)
 		const added = r.value.map((c, i) =>
-			listedOn(pts, m, g.nrm, c, false, false, i + 1 >= INSIDE_LOD),
+			listedOn(pts, m, g.nrm, c, false, i + 1 >= INSIDE_LOD),
 		);
 		streetSent(gl, g, s, pts, added);
 		g.wears[job.wear] = [...g.wears[job.wear]!, ...added];
@@ -2801,14 +2835,46 @@ const streetSoon = (gl: WebGL2RenderingContext, g: MenGl) => {
 // they are on the card - see streetReady.)
 const setOf = (g: MenGl, wear: number): PointSet =>
 	g.street && inStreetWear(wear) && g.wears[wear] ? g.street : g;
-// (Bound, if not already - and the points' faces' type.)
+// THE REST OF HIM ONTO THE CARD: his finest body and his reflection, the
+// first time either is drawn. A phone's game never does - his finest is for a
+// man who all but fills the picture (see LOD_TALL), its floor reflects nobody
+// (see detail.ts plain) - and they are half of what his points and faces
+// take there. (Each vertex array made again as it is next drawn.)
+const wholeOnto = (gl: WebGL2RenderingContext, g: MenGl) => {
+	const m = meshData();
+	if (!g.first || !m) {
+		return;
+	}
+	const { rows, index } = baseOf(m);
+	gl.bindVertexArray(null);
+	g.vao = undefined;
+	gl.bindBuffer(gl.ARRAY_BUFFER, g.fixed);
+	gl.bufferData(gl.ARRAY_BUFFER, rows, gl.STATIC_DRAW);
+	gl.bindBuffer(gl.ARRAY_BUFFER, null);
+	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.index);
+	gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW);
+	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+	for (const [vao, held] of g.made ?? []) {
+		gl.deleteVertexArray(vao);
+		gl.deleteBuffer(held);
+	}
+	g.byHem = new ByMaker();
+	g.made = undefined;
+	g.first = undefined;
+};
+// (Bound, if not already - and the points' faces' type: to draw those from
+// `at` on in them.)
 const vaoFor = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
 	LOCAL: Float32Array,
 	wear: number,
+	at: number,
 ) => {
 	const set = setOf(g, wear);
+	if (set.first && at >= set.first.faces) {
+		wholeOnto(gl, g);
+	}
 	const vao = arrayFor(gl, g, set, LOCAL);
 	if (g.vao !== vao) {
 		gl.bindVertexArray(vao);
@@ -2842,7 +2908,10 @@ export type ManReady = {
 	shoe?: ShoeArt;
 	// His hands' masses (see massTable): how many, and the box round them
 	// on the picture (none: x1 < x0).
+	// (None till he has any: 36 KB, and most men never do. And which layer of
+	// them on the card is his: see menRows.)
 	table: Float32Array;
+	layer: number;
 	masses: number;
 	box: { x0: number; y0: number; x1: number; y1: number };
 	// How far the picture has gone, at his hands, since they were made (px:
@@ -2939,7 +3008,8 @@ export const readyMan = (
 		lit: new Float32Array(LIT_FLOATS),
 		raised: [0, 0],
 		local: meshLocals(),
-		table: new Float32Array(MASS_TABLE.w * MASS_TABLE.h * 4),
+		table: NO_TABLE,
+		layer: 0,
 		masses: 0,
 		box: { x0: 0, y0: 0, x1: -1, y1: -1 },
 		shift: [0, 0],
@@ -2996,7 +3066,7 @@ export const readyMan = (
 	r.masses = t?.n ?? 0;
 	r.ball = t?.ball ?? 0;
 	if (t && t.n > 0) {
-		r.table.set(t.table);
+		tableOf(r).set(t.table);
 		r.box = {
 			x0: Math.floor(t.x0 - t.margin),
 			y0: Math.floor(t.y0 - t.margin),
@@ -3007,9 +3077,11 @@ export const readyMan = (
 		r.box = { x0: 0, y0: 0, x1: -1, y1: -1 };
 	}
 	r.depth = b.headDepth;
-	r.own = lodFor(b.k * body.H, r.own);
+	// (As big as he is to look at: see resolution.ts seenPx.)
+	const tall = seenPx(b.k * body.H);
+	r.own = lodFor(tall, r.own);
 	r.lod = r.own;
-	r.shade = shadeAt(b.k * body.H);
+	r.shade = shadeAt(tall);
 	if (r.shade > 0) {
 		placeCapsules(
 			// (In trousers made as cloth, too, no hem of his shorts.)
@@ -3174,6 +3246,13 @@ const kept = (from: Float32Array, into: Float32Array | undefined) => {
 	to.set(from);
 	return to;
 };
+const NO_TABLE = new Float32Array(0);
+const tableOf = (r: ManReady) => {
+	if (r.table === NO_TABLE) {
+		r.table = new Float32Array(MASS_TABLE.w * MASS_TABLE.h * 4);
+	}
+	return r.table;
+};
 export const numbersOf = (
 	r: ManReady,
 	into: ManNumbers | undefined,
@@ -3277,6 +3356,7 @@ export const numbersBetween = (
 		}
 	}
 	const own = from === b.table;
+	tableOf(r);
 	if (own && k >= 1) {
 		r.table.set(b.table);
 		r.box = b.box;
@@ -3377,9 +3457,8 @@ export const menRows = (
 	if (n === 0 || !send) {
 		return batches;
 	}
-	const T = MASS_TABLE.w * MASS_TABLE.h * 4;
-	// (The rows of those with hands to draw - see drawAllHands: their masses'
-	// layers sent, and only theirs. A game in the cloud, 2026-12-01: two or
+	// (Those with hands to draw - see drawAllHands: their masses sent, a layer
+	// each, and only theirs. A game in the cloud, 2026-12-01: two or
 	// three men of 39, and every layer up to the last of them sent - 9 to 32
 	// of them, up to 1.1 MB a frame, most of all that went to the card.)
 	massed.length = 0;
@@ -3412,8 +3491,8 @@ export const menRows = (
 		ownPut(g, k, man);
 		ownRowPut(g, k, own, man.shade > 0);
 		if (man.masses > 0) {
-			g.tableData.set(man.table, k * T);
-			massed.push(k);
+			man.layer = massed.length;
+			massed.push(man);
 		}
 	}
 	bind(gl, g, UNITS.uBones, g.bones, g.blank);
@@ -3422,36 +3501,57 @@ export const menRows = (
 	gl.bufferSubData(gl.UNIFORM_BUFFER, 0, g.ownF, 0, (n * g.ownStep) / 4);
 	gl.bindBuffer(gl.UNIFORM_BUFFER, null);
 	if (massed.length > 0) {
-		gl.activeTexture(gl.TEXTURE0 + TABLES_UNIT);
-		g.active = TABLES_UNIT;
-		gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tables);
-		massed.sort((a, b) => a - b);
-		// (Each run of them in one go.)
-		for (let i = 0; i < massed.length;) {
-			let j = i + 1;
-			while (j < massed.length && massed[j] === massed[j - 1]! + 1) {
-				j += 1;
-			}
+		tablesFor(gl, g, massed.length);
+		for (const man of massed) {
 			gl.texSubImage3D(
 				gl.TEXTURE_2D_ARRAY,
 				0,
 				0,
 				0,
-				massed[i]!,
+				man.layer,
 				MASS_TABLE.w,
 				MASS_TABLE.h,
-				j - i,
+				1,
 				gl.RGBA,
 				gl.FLOAT,
-				g.tableData,
-				massed[i]! * T,
+				man.table,
 			);
-			i = j;
 		}
 	}
 	return batches;
 };
-const massed: number[] = [];
+const massed: ManReady[] = [];
+// ROOM ON THE CARD FOR SO MANY MEN'S MASSES: two or three of those in a
+// game's picture have hands to draw, whoever has the ball. (Room for every
+// man there may be, on the card and again on the page, was 5 MB of a phone's
+// - 2026-12-23.)
+const TABLES_LEAST = 4;
+const tablesFor = (gl: WebGL2RenderingContext, g: MenGl, n: number) => {
+	gl.activeTexture(gl.TEXTURE0 + TABLES_UNIT);
+	g.active = TABLES_UNIT;
+	if (g.tables && n <= g.tableRoom) {
+		gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tables);
+		return;
+	}
+	gl.deleteTexture(g.tables ?? null);
+	g.tables = gl.createTexture();
+	g.tableRoom = Math.max(TABLES_LEAST, 2 ** Math.ceil(Math.log2(n)));
+	gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tables);
+	for (const at of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) {
+		gl.texParameteri(gl.TEXTURE_2D_ARRAY, at, gl.NEAREST);
+	}
+	for (const way of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) {
+		gl.texParameteri(gl.TEXTURE_2D_ARRAY, way, gl.CLAMP_TO_EDGE);
+	}
+	gl.texStorage3D(
+		gl.TEXTURE_2D_ARRAY,
+		1,
+		gl.RGBA32F,
+		MASS_TABLE.w,
+		MASS_TABLE.h,
+		g.tableRoom,
+	);
+};
 // The same of his row, his own and his parts as rods (from `own`, in it),
 // in his block too: see OWN_MORE.
 const ownRowPut = (g: MenGl, k: number, own: number, caps: boolean) => {
@@ -3471,6 +3571,12 @@ const ownRowPut = (g: MenGl, k: number, own: number, caps: boolean) => {
 				g.ownF[at + e * step + c] = g.rows[from + e * 4 + c]!;
 			}
 		}
+	}
+	const who = g.ownAt.uWho;
+	if (who) {
+		const at = (base + who.at) / 4;
+		g.ownF[at] = k;
+		g.ownF[at + 1] = caps && LOOK.shade && !g.unshaded ? 1 : 0;
 	}
 };
 // His block of what is his alone of his paint (see OWN_PAINT): the `k`th.
@@ -3949,7 +4055,7 @@ export const drawEdges = (
 	gl.uniform4f(u("uInk"), EDGE[0]!, EDGE[1]!, EDGE[2]!, 1);
 	for (const b of batches) {
 		const l = lodOf(g, b.wear, b.lod);
-		const type = vaoFor(gl, g, b.local, b.wear);
+		const type = vaoFor(gl, g, b.local, b.wear, l.at);
 		gl.uniform1i(u("uFirst"), b.first);
 		gl.drawElementsInstanced(gl.TRIANGLES, l.count, type, l.at, b.n);
 	}
@@ -3974,7 +4080,7 @@ export const drawCasts = (
 			continue;
 		}
 		const l = fainter(g, b.wear, b.lod);
-		const type = vaoFor(gl, g, b.local, b.wear);
+		const type = vaoFor(gl, g, b.local, b.wear, l.at);
 		gl.uniform1i(u("uFirst"), b.first);
 		gl.drawElementsInstanced(gl.TRIANGLES, l.count, type, l.at, b.casts * 2);
 	}
@@ -3998,7 +4104,7 @@ export const drawCast = (
 	gl.uniform1i(u("uCast"), cast);
 	gl.uniform1i(u("uOnce"), 0);
 	const l = fainter(g, man.wear, man.lod);
-	const type = vaoFor(gl, g, man.local, man.wear);
+	const type = vaoFor(gl, g, man.local, man.wear, l.at);
 	gl.uniform1i(u("uFirst"), man.row);
 	gl.drawElements(gl.TRIANGLES, l.count, type, l.at);
 };
@@ -4070,7 +4176,11 @@ export const drawMan = (
 	if (!pr) {
 		return;
 	}
-	const type = vaoFor(gl, g, man.local, man.wear);
+	const l = faint ? fainter(g, man.wear, man.lod) : lodOf(g, man.wear, man.lod);
+	const made = faint || asMade ? l.shineAt : undefined;
+	const at = made ?? l.at;
+	const clothAt = made === undefined ? l.clothAt : made + l.clothAt - l.at;
+	const type = vaoFor(gl, g, man.local, man.wear, at);
 	gl.uniform1i(pr.u("uFirst"), man.row);
 	gl.bindBufferRange(
 		gl.UNIFORM_BUFFER,
@@ -4096,10 +4206,6 @@ export const drawMan = (
 		bind(gl, g, UNITS.uFeat, face?.feat, g.blank);
 		bind(gl, g, UNITS.uHairA, face?.hair, g.blank);
 	}
-	const l = faint ? fainter(g, man.wear, man.lod) : lodOf(g, man.wear, man.lod);
-	const made = faint || asMade ? l.shineAt : undefined;
-	const at = made ?? l.at;
-	const clothAt = made === undefined ? l.clothAt : made + l.clothAt - l.at;
 	// (His reflection's: never - see shineReady.)
 	const shade = LOOK.shade && !g.unshaded && man.shade > 0 ? 1 : 0;
 	if (!faint && g.shade !== shade) {
@@ -4216,7 +4322,7 @@ export const drawAllHands = (
 	gl.uniform3f(u("uBallChannel"), channel[0], channel[1], channel[2]);
 	gl.activeTexture(gl.TEXTURE0 + TABLES_UNIT);
 	g.active = TABLES_UNIT;
-	gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tables);
+	gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tables ?? null);
 	for (const man of men) {
 		const { box } = man;
 		if (man.row < 0 || man.masses <= 0 || box.x1 < box.x0 || box.y1 < box.y0) {
@@ -4233,6 +4339,7 @@ export const drawAllHands = (
 		gl.uniform4f(u("uBox"), box.x0, box.y0, box.x1 + 1, box.y1 + 1);
 		gl.uniform2f(u("uShift"), man.shift[0], man.shift[1]);
 		gl.uniform1i(u("uMRow"), man.row);
+		gl.uniform1i(u("uMTable"), man.layer);
 		gl.drawArrays(gl.TRIANGLES, 0, 6);
 	}
 };

@@ -61,6 +61,8 @@ import {
 	ftDefenseSpot,
 	laneFacing,
 	ftOfficialBall,
+	throwInBall,
+	throwInOfficial,
 	BREAK_OFFICIALS,
 	lastOfficialBall,
 	breakOfficialBall,
@@ -99,7 +101,9 @@ import {
 	stoodTo,
 	wantsOf,
 } from "./mingle.ts";
+import { losesHisFeet } from "./beaten.ts";
 import type { Beat } from "./timeline.ts";
+import type { Fell } from "./moves/falls.ts";
 import type { PackedRuns, StrideCols } from "./runs.ts";
 import {
 	ASSISTANTS,
@@ -221,7 +225,9 @@ import {
 	type AnimName,
 	type DribbleMove,
 	HUG_APART,
+	EMBRACE,
 	HUG_MS,
+	JOY_LEAP,
 	HUG_SIDE,
 	type Hand,
 	holdBall,
@@ -289,6 +295,16 @@ import {
 	throughReaches,
 	throughStands,
 } from "./possession/through.ts";
+import {
+	type Felt,
+	lasts,
+	lingers,
+	makeHearts,
+	showing,
+	type Way,
+	WAYS,
+	type What,
+} from "./outburst.ts";
 import { pow, sameEverywhere } from "./sameMath.ts";
 import {
 	floorRoll,
@@ -312,6 +328,7 @@ import {
 	type Finish,
 } from "../../../util/liveGameWording.basketball.ts";
 import { pickSetUp, type SetUp, SPOT_ORDERS } from "./setUps.ts";
+import { TITLE_AT, type TitleStage } from "./titleTimes.ts";
 import { stagedEarly, stagingBeat } from "./stagingTick.ts";
 import { passHands } from "./passHands.ts";
 import { keepBodiesSolid } from "./solid.ts";
@@ -335,7 +352,9 @@ import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
 import { keepInBounds } from "./inBounds.ts";
 import { handsOnTheWayOut } from "./closeHands.ts";
+import { type Signal, talkThroughout } from "./signals.ts";
 import { noFarContests } from "./farContests.ts";
+import { dunkedOn } from "./poster.ts";
 import { upAtTheShot } from "./rimWall.ts";
 import { isLefty, withHands } from "./lefty.ts";
 import { netsNow } from "./learned/load.ts";
@@ -516,12 +535,20 @@ export type Act = {
 	// A tip: the ball his hand goes up to meet, and over the act how far
 	// his hand is on its way to it (0 to 1).
 	tap?: { at: Pt3; w: [number, number][] };
+	// Losing his feet, from film (see balance.ts): how he goes, the way he
+	// faced as it began.
+	fell?: Fell;
 	// Up for the ball where it will be: the jump is a typical player's, to
 	// get his hands there - his own reach decides how high he really goes.
 	reach?: true;
 	// What he looks at while he does it: the rim he shoots at, the man he
 	// passes to.
 	look?: Pt;
+	// Knocked over backwards up in the air by the man who came through him
+	// (see poster.ts): the way across the court, and how fast all of him goes
+	// over that way (degrees a second) - till he lands, and how long he takes
+	// to get up over his feet again (ms).
+	knock?: { x: number; y: number; w: number; ms: number };
 	// Done the other way round: his left hand doing what the move does with
 	// his right - a block or a contest with the hand on the ball's side.
 	mirror?: true;
@@ -594,11 +621,19 @@ export type Gesture = {
 		| "fist"
 		| "flex"
 		| "pound"
-		// His hands up on his head on his way back up the floor, a chance
-		// blown (see armAt).
-		| "head";
+		// All of his arms as an act has them (`anim`), on the move - palms up
+		// at the official, his hands on his head: both of them, or the one
+		// (see evaluate.ts ArmPose `as`).
+		| "as"
+		// Said to the others during play, whatever it is: see signals.ts.
+		| "talk";
+	anim?: AnimName;
+	both?: true;
+	say?: Signal;
 	// What he points or waves at: a man, wherever he is, or a spot.
 	at?: number | Pt;
+	// (And whom his other arm is at: the ball, a helper's.)
+	to?: number;
 	// A follow-through off his left hand.
 	mirror?: true;
 	// Easy about it: a point with the arm loose, the elbow bent.
@@ -614,6 +649,9 @@ export type Track = {
 	runs?: PackedRuns;
 	acts: Act[];
 	arms: Gesture[];
+	// How he is for what has just happened to him, in order of when it comes
+	// over him (see outburst.ts).
+	felt?: Felt[];
 	faces: [number, 1 | -1][];
 	// From each moment until his next move, what he stands looking at (the
 	// middle of a huddle, the rim from the free throw line).
@@ -633,6 +671,7 @@ const trackOf = (t: Track): Track => ({
 	moves: t.moves,
 	acts: t.acts,
 	arms: t.arms,
+	felt: t.felt,
 	faces: t.faces,
 	looks: t.looks,
 	shown: t.shown,
@@ -836,7 +875,7 @@ export type FxKind =
 	// The official throws the jump ball up.
 	| "toss"
 	// The game won a playoff series (`big`: the championship), and confetti
-	// down from the rafters.
+	// up from round the floor (see gpu/confetti.ts).
 	| "clinch"
 	| "confetti";
 // What a whistle was for, for the officials to signal: a foul (on a shot,
@@ -877,12 +916,20 @@ export type Fx = {
 	// touchHeard). Unsaid: the iron, as hard as a shot comes.
 	glass?: true;
 	hard?: number;
+	// A dunk's: the man he went up into and through (see poster.ts), and how
+	// long there is to see of it after it goes down (ms) - him on the floor,
+	// the man who did it stood over him - before it is shown again.
+	on?: number;
+	seen?: number;
 	// Never shown again, however big: its line said so (`replay: false` -
 	// a page showing a reel of its own, the Nightly Recap's story, keeps
 	// its replays for the shot that won the game - see beat).
 	noReplay?: true;
 	// A series won's: till when they are all over each other (`at`).
 	till?: number;
+	// Confetti: how much of it goes up (a share of all there is: all of it,
+	// unsaid).
+	share?: number;
 };
 // A foul: a hit on the arm or the ball, holding, blocking, pushing.
 export type FoulHow = "hit" | "hold" | "block" | "push";
@@ -1048,6 +1095,8 @@ export type CourtTimeline = {
 	// In close on the interview after the game.
 	closeUps?: CloseUp[];
 	interview?: Interview;
+	// A title won, the trophy presented on the floor (see titleStage.ts).
+	title?: TitleStage;
 	hurts?: Hurt[];
 	// The screens set, as the director staged them (for the scorecard: see
 	// tools/court3d-tape/scorecard.ts) - nothing in the picture reads it.
@@ -1267,6 +1316,14 @@ const JAB = 0;
 // An official gives a man the ball off a bounce from closer than this
 // (feet), and throws it to him from further.
 const OFFICIAL_BOUNCE = 26;
+// An official with the ball to hand in after a whistle is there for it so
+// long after it (ms), and as long again as it takes him to walk there from
+// the call (feet a second); has it at least so long; and bounces it to the
+// man taking it once he has been there so long.
+const HANDS_IN_FROM = 4300;
+const HANDS_IN_WALK = 9;
+const HANDS_IN_HAS = 500;
+const HANDS_IN_SET = 300;
 // A basketball's radius, feet: its middle when it touches the floor.
 const BALL_R = 0.39;
 // How near a body's middle a ball in the air at his height goes by him
@@ -1625,47 +1682,43 @@ const RIM_PLAY_MOST = 3000;
 // The new sim's defense (see defending): back and onto his man himself from
 // this long after the ball changes hands (ms).
 const TURN_READ = BACK_REACT;
-// Off an assist, how long he points back at the man who found him on his
-// way down the floor (ms).
-const THANKS_MS = 1200;
-// After a jumper off his pass, how often the passer points back at the
-// shooter; after a three, how often the man who had him puts his hands on
-// his head.
-const PASSER_POINTS = 0.4;
-const BEATEN_HEAD = 0.12;
-// (And as long letting it out with an arm, on his way back after a basket.)
-const CHEER_MS = 1000;
-// Makes in a row that have a man letting it out every time (see
-// makesInARow).
-const HOT_RUN = 3;
-// Fouled on his shot (see drewTheFoul): how often the man fouled claps it
-// (at the rim or in the post, from mid-range, off a three), and, at the rim,
-// has a word with the official instead; how often the man who fouled him
-// has his hands on his hips, or on his head; and for how long (ms).
-const DREW_CLAP: [number, number, number] = [0.3, 0.25, 0.4];
-const DREW_WORD = 0.12;
-const FOULER_HIPS = 0.2;
-const FOULER_HEAD = 0.12;
-const DREW_MS = 900;
-const DREW_LEAST = 550;
-// (Not while being eased over off a man: a nudge's ramp if unsaid - see
-// NUDGE_RAMP in evaluate.ts - and no more than this far kept off one, feet.)
-const DREW_NUDGE_RAMP = 450;
-const DREW_SEP_MOST = 0.3;
+// Beaten to a shot with nobody near him, how often a man points out whose he
+// was.
+const WHOSE_MAN = 0.2;
+// A basket through it, or thrown down: how often the nearest man on his team
+// comes over and they meet in the air, chest to chest: a man who lets it
+// show, up to twice as often (see mood.ts ownMood).
+const CHEST_BUMP = 0.1;
 // Out of bounds (see ourBall): how near where it went out (feet) the man of
 // each side nearest it is to have a say about it, how often he points the
 // way he says it goes, and for how long (ms).
 const OUR_BALL_NEAR = 16;
 const OUR_BALL = 0.5;
 const OUR_BALL_MS = 900;
-// The ball taken off him (see lostIt): how often the man stripped of it
-// has an arm up at the official, how often (else) his hands on his head -
-// and the man whose pass is picked off, or thrown away, his hands on his
-// head.
-const LOST_IT_CALL = 0.45;
-const LOST_IT_HEAD = 0.1;
-const LOST_IT_PASS = 0.35;
-const LOST_IT_AWAY = 0.34;
+// What a man shows of what has just happened to him (see outbursts): with
+// his arms for no shorter than this (ms), so long clear of anything else
+// they do, or the ball coming to him; no later than this for it; both of
+// them only under so fast (feet a second). His face shows no less than this
+// (see mood.ts Mood joy).
+const OUTBURST_LEAST = 600;
+const OUTBURST_CLEAR = 80;
+const OUTBURST_BALL = 350;
+const OUTBURST_WAITS = 1500;
+const OUTBURST_PACE = 15;
+const OUTBURST_FACE = 0.28;
+// (So many of them do what they do with one arm with the left.)
+const LEFT_WAY = 0.25;
+// (Missed inside with a man this near him (feet), he thinks he was hit; a
+// shot down over a man this near is one on him.)
+const CONTACT_NEAR = 3.2;
+const BEATEN_NEAR = 6;
+// The house got up by one of its own: its side up so many on the other of
+// late, no more often than this (seconds of the game).
+const HOUSE_RUN = 8;
+const HOUSE_EVERY = 150;
+// (What play stops for.)
+const STOPS =
+	/^(timeout|sub|outOfBounds|pf(NonShooting|Bonus|FG|TP)|endOfPeriod|gameOver)$/;
 // Where a shot is to be taken from, if its line says (`at`, feet on the
 // court: see the gamecast's withShotSpots) - a clip of a shot on the shot
 // chart taken where the chart has it - and it is a spot on his own end.
@@ -2038,12 +2091,6 @@ const CHASE_BEHIND = 3;
 const CHASE_BACK = 1.2;
 const CHASE_SIDE = 1.4;
 const CHASE_LATE = 140;
-// Crossed up so badly his feet go out from under him: this often, the game
-// knowing nothing of either of them - and, if it does, hardly ever but by
-// a great handler, and most of all with a slow man on him (see driveTo).
-const ANKLES_ANY = 0.22;
-const ANKLES_LEAST = 0.03;
-const ANKLES_MOST = 0.35;
 // A great shooter's own three, now and then, from way out - a few steps
 // back of where anybody else shoots it from (feet further out, at the
 // most): never by most, now and then by a good shooter, more by the best.
@@ -2351,6 +2398,16 @@ const HERO_IN: Pt = { x: 10, y: 11 };
 // floor (feet), for as long as the picture is on them (ms).
 const PARTY_ASIDE = 31;
 const PARTY_MS = 90_000;
+// The championship won: how long the first of it goes on, all over each
+// other (see titleStorm); a long hug between two of them; and, before the
+// trophy, how long they go round each other after (see titleHugs) - or how
+// much of a college game's handshake line is seen. And how many of them
+// there is room for up there.
+const TITLE_STORM_MS = 8200;
+const TITLE_HUG_MS = 2900;
+const TITLE_HUGS_MS = 5400;
+const TITLE_LINE_MOST = 9000;
+const TITLE_MEN = 15;
 // The game's opening tip: the picture stays with the man who has won it this
 // long (ms) before it goes to the game's own camera.
 const TIP_WON_MS = 900;
@@ -3155,20 +3212,11 @@ const DEAD_SETUPS =
 // The last of the clock, ahead, dribbled out at real speed at the end of a
 // game (ms) - and, behind, the last look for a shot that never comes.
 const FINAL_DRIBBLE = 3600;
-// A chance at the rim blown, the other side's ball: so many of them have
-// their hands on their heads going back, from so long after it (ms), for
-// so long.
-const RUE_SHARE = 0.55;
-const RUE_FROM = 450;
-const RUE_MS = 1300;
 // A star gets it going one-on-one more than most (see isoFor).
 const ISO_FROM = 0.6;
 const ISO_STAR = 2;
 // At crunch time (see crunchAt), how much more again.
 const ISO_CLUTCH = 1.5;
-// And at crunch time, how often a star lets it out after a basket of his
-// that would otherwise have had nothing.
-const CLUTCH_LET_OUT = 0.7;
 // How high the man with it at the horn, winning, throws it (feet).
 const GAME_BALL_UP = 27;
 // Nearer anybody than this (feet) at the horn, a loser steps off him.
@@ -3382,6 +3430,7 @@ const STOP_BUSY = new Set<string>([
 	"fall",
 	"takeCharge",
 	"chargeDown",
+	"offFeet",
 	"sitFloor",
 	"stumble",
 	"hurtKnee",
@@ -3552,6 +3601,7 @@ type Body2 = {
 // feet this far out the way he faces.
 const ON_FLOOR = new Set<AnimName>([
 	"chargeDown",
+	"offFeet",
 	"sitFloor",
 	"hurtKnee",
 	"hurtAnkle",
@@ -3633,15 +3683,6 @@ const MATCH_BOARD = 12;
 // how badly he fits it (see castPlay): thirty feet, about a guard's part
 // played by a forward.
 const TRAVEL_COST = 0.035;
-// Sending a teammate to his spot (see direct): from how smart a man with the
-// ball (0 to 1, see levelOf), and how much more often the smarter; only a
-// man with this far (feet) to go; the point from this long (ms) before he
-// sets off, for so long.
-const DIRECT_FROM = 0.45;
-const DIRECT_MORE = 1.4;
-const DIRECT_FAR = 10;
-const DIRECT_LEAD = 450;
-const DIRECT_MS = 950;
 // Setting up a screen for him (see setUpScreen): how far (feet) he takes his
 // man the other way first - at most, and at least - how much before the
 // screener sets off he may start (ms), how fast out (feet a second) and
@@ -4133,7 +4174,6 @@ class Director {
 	private readonly free = new Map<number, number>();
 	// Each man's run of field goals made in a row this game (a miss or a block
 	// ends it) - a man on a run lets it out.
-	private readonly makesInARow = new Map<number, number>();
 	private readonly team = new Map<number, Side>();
 	// Those out hurt, in street clothes on the bench.
 	private readonly out = new Set<number>();
@@ -4462,9 +4502,6 @@ class Director {
 	// coming in to where he is going - which following his man must not cut
 	// the corner of (see mark's straighten).
 	private readonly detours = new Set<Move>();
-	// The sets in which the man with it has sent somebody to his spot (see
-	// direct): once a set is enough.
-	private readonly directed = new WeakSet<Running>();
 	private readonly backingDown = new Map<
 		Move,
 		{ pid: number; guard: number | undefined }
@@ -7247,28 +7284,6 @@ class Director {
 		return c <= 120 && margin <= 6 ? 1 : c <= 300 && margin <= 8 ? 0.5 : 0;
 	}
 
-	// How he celebrates a three, his own way every time: both arms up, the
-	// goggles, a shimmy - or, most of all, a finger at the bench.
-	private threeCelebration(pid: number): AnimName {
-		const h = hash01(pid, 5531);
-		return h < 0.25
-			? "threeUp"
-			: h < 0.4
-				? "goggles"
-				: h < 0.52
-					? "shimmy"
-					: "point";
-	}
-
-	// After a big finish, if it is his thing: down in a crouch with a roar,
-	// or a fist pounded on his chest - the same man the same way, most times.
-	private bigFinish(pid: number, at: number): AnimName | undefined {
-		const h = hash01(pid, 6151);
-		const his: AnimName | undefined =
-			h < 0.22 ? "roar" : h < 0.4 ? "chestPound" : undefined;
-		return his && hash01(pid, at) < 0.65 ? his : undefined;
-	}
-
 	// How he throws it down, `r` of the way through his own odds: a big man
 	// two hands, mostly; an athlete up over his head, as often as not - and
 	// each man his own way of it, the same every game.
@@ -8140,51 +8155,6 @@ class Director {
 			...(mirror ? { mirror: true as const } : {}),
 			...(easy ? { easy: true as const } : {}),
 		});
-	}
-
-	// Letting it out after a basket, on his way back down the floor: his
-	// arm as the celebration he would have had - three fingers up for a
-	// three, a finger at the bench, a flex, a fist, his chest pounded. When
-	// his arm is free again.
-	private cheer(pid: number, cel: AnimName, t0: number, team: Side): number {
-		const kind: Gesture["kind"] =
-			cel === "point"
-				? "point"
-				: cel === "threeUp" || cel === "goggles" || cel === "shimmy"
-					? "three"
-					: cel === "flex"
-						? "flex"
-						: cel === "chestPound"
-							? "pound"
-							: "fist";
-		this.gesture(
-			pid,
-			kind,
-			t0,
-			t0 + CHEER_MS,
-			kind === "point" ? { x: benchX(team), y: -4 } : undefined,
-		);
-		return t0 + CHEER_MS + 60;
-	}
-
-	// A layup rolled off, a dunk off the back of the rim - off it at `off` -
-	// and the other side has it: his hands on his head as he goes back.
-	private rueMiss(
-		shot: { pid: number; dunk?: boolean; zone?: string },
-		i: number,
-		off: number,
-	) {
-		if (
-			!(shot.dunk || shot.zone === "atRim") ||
-			this.peek(i, 1)[0]?.e.type !== "drb"
-		) {
-			return;
-		}
-		const t0 = off + RUE_FROM;
-		const last = this.track(shot.pid)?.arms.at(-1);
-		if ((last?.t1 ?? -Infinity) <= t0) {
-			this.gesture(shot.pid, "head", t0, t0 + RUE_MS, undefined, RUE_SHARE);
-		}
 	}
 
 	private lookAt(pid: number, t: number, at: Pt) {
@@ -9587,21 +9557,12 @@ class Director {
 				dist(P, { x: rimX(them), y: COURT_H / 2 }),
 				0,
 			);
-			const there = this.runBack(
+			this.runBack(
 				pid,
 				spotAt((start - through + (1000 * dist(P, near)) / pace) / 1000),
 				from,
 			);
 			this.backAfter.add(pid);
-			// Back down the floor, he calls out who he has.
-			this.gesture(
-				pid,
-				"point",
-				start + 500 + j * 110,
-				Math.min(there, start + 1400 + j * 110),
-				man,
-				0.3,
-			);
 		});
 	}
 
@@ -9859,23 +9820,8 @@ class Director {
 			const off = sent
 				? t
 				: readyAt(pid, scored + 250 + j * 80, t + 250 + j * 80);
-			const back = this.runBack(
-				pid,
-				guardSpot(team, spots[j] ?? spots[0]!),
-				off,
-			);
+			this.runBack(pid, guardSpot(team, spots[j] ?? spots[0]!), off);
 			this.marks(pid, man, n, off);
-			// Back down the floor, he calls out who he has.
-			if (!sent) {
-				this.gesture(
-					pid,
-					"point",
-					t + 700 + j * 110,
-					Math.min(back, t + 1600 + j * 110),
-					man,
-					0.3,
-				);
-			}
 		});
 		this.backAfter.clear();
 		const tIn = this.passTo(inb, pg, throwAt, rush ? "chest" : undefined);
@@ -9919,6 +9865,24 @@ class Director {
 			m.t0 += late;
 			m.t1 += late;
 		}
+	}
+
+	// When play was whistled dead, if that is what this inbound is for - not a
+	// timeout since, the ball with the official by the table for it.
+	private blownAt(): { t: number; at?: Pt } | undefined {
+		if (this.backFrom || this.official) {
+			return undefined;
+		}
+		const f = this.fx.findLast((x) => x.kind === "whistle");
+		if (
+			!f?.call ||
+			f.call === "stop" ||
+			f.call === "noBasket" ||
+			this.beats.some((b) => b.type === "timeout" && b.end > f.t)
+		) {
+			return undefined;
+		}
+		return { t: f.t, ...(f.at ? { at: f.at } : {}) };
 	}
 
 	// A dead ball: everybody to his place for the inbound - the inbounder out
@@ -10066,6 +10030,16 @@ class Director {
 		// Whoever picked it up doesn't stand on the spot it goes in from, for
 		// the inbounder to walk into: a step aside and in, and he gives it up
 		// from there.
+		// (After a whistle it goes to the official there, who hands it in: he
+		// is the other side of the spot from whoever has it.)
+		const blown = holding !== undefined ? this.blownAt() : undefined;
+		let handsIn = baseline
+			? oob.y < COURT_H / 2
+				? -1
+				: 1
+			: oob.x < COURT_W / 2
+				? 1
+				: -1;
 		if (holding !== undefined) {
 			const hp = this.posOf(holding);
 			if (dist(hp, oob) < 5) {
@@ -10076,6 +10050,12 @@ class Director {
 					: hp.x >= oob.x
 						? 1
 						: -1;
+				const o = throwInOfficial(oob, -side);
+				if (
+					baseline ? o.y > 1 && o.y < COURT_H - 1 : o.x > 2 && o.x < COURT_W - 2
+				) {
+					handsIn = -side;
+				}
 				const step = inside(3);
 				this.go(
 					holding,
@@ -10103,17 +10083,41 @@ class Director {
 		});
 		// The ball to him from the official - as he gets there, but not
 		// long before the rest are set: he doesn't stand holding it.
-		const has = this.ballTo(
-			inbounder,
-			Math.max(t + 300, (this.free.get(inbounder) ?? t) - 1200, ready - 1500),
+		let from = Math.max(
+			t + 300,
+			(this.free.get(inbounder) ?? t) - 1200,
+			ready - 1500,
 		);
+		if (blown !== undefined) {
+			// (Tossed to the official once he can be there, and out of his hands
+			// to the man taking it once that one is.)
+			const ball = throwInBall(oob, handsIn);
+			const far = blown.at ? dist(blown.at, oob) : 0;
+			const there = this.tossTo(
+				ball,
+				t + 200,
+				blown.t + HANDS_IN_FROM + (far / HANDS_IN_WALK) * 1000,
+			);
+			from = Math.max(
+				there + HANDS_IN_HAS,
+				(this.free.get(inbounder) ?? t) + HANDS_IN_SET,
+				ready - 1500,
+			);
+			this.officialStands.push({
+				at: throwInOfficial(oob, handsIn),
+				t0: there - 800,
+				t1: from + 300,
+			});
+		}
+		const has = this.ballTo(inbounder, from);
 		if (holding !== undefined) {
 			const j = off.indexOf(holding);
+			const rid = blown !== undefined ? (this.free.get(holding) ?? has) : has;
 			if (j >= 0) {
-				placeOff(holding, j, has);
+				placeOff(holding, j, rid);
 			} else if (def.includes(holding)) {
 				const k = off.findIndex((m) => this.defenderOf(m) === holding);
-				placeDef(holding, k >= 0 ? k : def.indexOf(holding), has);
+				placeDef(holding, k >= 0 ? k : def.indexOf(holding), rid);
 			}
 		}
 		this.hold(inbounder, Math.max(has, this.free.get(inbounder) ?? 0), "hold");
@@ -10660,10 +10664,6 @@ class Director {
 					NO_LOOK_SHARE * 0.1,
 					NO_LOOK_SHARE * 1.6,
 				);
-		// Open, he calls for it: a hand up (cutting to get open for it, as
-		// he plants to come back out).
-		let callAt = start - 700;
-		let callTo = start + wind - 60;
 		// Stood waiting on it out on the floor, he gets himself open for it:
 		// walks his man in at the rim, plants, and comes back out hard to
 		// meet it - on his way out as it goes, there as it gets there - his
@@ -10705,8 +10705,6 @@ class Director {
 				const face = -toward as 1 | -1;
 				this.go(to, inSpot, walkAt, V_CUT_WALK, "run", face);
 				this.go(to, meet, pop, SPRINT, "run", face);
-				callAt = Math.max(callAt, pop - V_CUT_PLANT);
-				callTo = Math.max(callTo, Math.min(callAt + 320, arrive0 - 120));
 				// His man goes in with him, and is a beat behind him back out.
 				const g = this.defenderOf(to);
 				if (g !== undefined && (this.free.get(g) ?? 0) <= walkAt) {
@@ -10722,19 +10720,6 @@ class Director {
 				}
 				break;
 			}
-		}
-		if (d >= 12) {
-			// (A shooter wants it: the better he shoots it, the surer his hand
-			// is up for it.)
-			const shoots = this.level(to, "tp");
-			this.gesture(
-				to,
-				"hand",
-				callAt,
-				callTo,
-				undefined,
-				shoots === undefined ? 0.45 : 0.2 + 0.7 * shoots,
-			);
 		}
 		this.act(
 			from,
@@ -11834,7 +11819,7 @@ class Director {
 		def.forEach((pid, j) => {
 			const rimGuard = j === def.length - 1;
 			const target = backTo(rimGuard ? 4 : j);
-			const back = this.goBy(
+			this.goBy(
 				pid,
 				target,
 				t + 40 * j + this.turnLag(pid, t, "diq"),
@@ -11843,19 +11828,6 @@ class Director {
 				undefined,
 				BURST,
 			);
-			// Getting back, he calls out who he has: the last man back the
-			// ball.
-			const his = rimGuard ? handler : others[j];
-			if (his !== undefined) {
-				this.gesture(
-					pid,
-					"point",
-					t + 350 + 90 * j,
-					Math.min(back, t + 1300 + 90 * j),
-					his,
-					rimGuard ? 0.6 : 0.3,
-				);
-			}
 			this.turn(
 				pid,
 				Math.max(arrive + 200, this.free.get(pid) ?? 0),
@@ -12925,37 +12897,6 @@ class Director {
 		};
 	}
 
-	// DIRECTING TRAFFIC. A point guard who sees the floor tells his men
-	// where to go: a teammate with a long way to his spot is sent there, a
-	// finger out at it just before he sets off - a smart one most times, an
-	// ordinary one now and then, a poor one never. (Only for a man the game
-	// has ratings for.) Whether he does.
-	private direct(
-		h: number | undefined,
-		pid: number,
-		to: Pt,
-		at: number,
-	): boolean {
-		const iq = h === undefined ? undefined : this.level(h, "oiq", "pss");
-		if (
-			h === undefined ||
-			iq === undefined ||
-			iq <= DIRECT_FROM ||
-			dist(this.posOf(pid), to) < DIRECT_FAR ||
-			hash01(h * 31 + pid, at) >= (iq - DIRECT_FROM) * DIRECT_MORE
-		) {
-			return false;
-		}
-		this.gesture(
-			h,
-			"point",
-			at - DIRECT_LEAD,
-			at - DIRECT_LEAD + DIRECT_MS,
-			to,
-		);
-		return true;
-	}
-
 	// SETTING UP THE SCREEN. A good handler doesn't stand and wait on the
 	// man coming to screen for him: as he comes, he takes his own man a hard
 	// dribble the other way - to set him up for it - and comes back off it
@@ -13929,33 +13870,7 @@ class Director {
 					S = clampPt(S);
 					first ??= S;
 					const off = Math.max(t0, this.free.get(s) ?? 0);
-					const far = dist(this.posOf(s), S);
 					const there = this.go(s, S, off, 16, "run");
-					// His man calls it out: where it is coming.
-					const sd = this.defenderOf(s);
-					if (sd !== undefined && there - off > 500) {
-						this.gesture(
-							sd,
-							"point",
-							off + 150,
-							Math.min(there + 150, off + 1100),
-							S,
-							0.65,
-						);
-					}
-					// The man with the ball waves him up - a creator calls for it,
-					// most times.
-					const make = this.level(user, "drb", "oiq", "pss");
-					if (onBall && far > (make === undefined ? 10 : 7)) {
-						this.gesture(
-							user,
-							"wave",
-							off,
-							off + 900,
-							s,
-							make === undefined ? 0.5 : 0.25 + 0.65 * make,
-						);
-					}
 					// (And a good handler sets it up: his man taken the other way
 					// first.)
 					if (onBall && j === 0) {
@@ -14064,16 +13979,6 @@ class Director {
 								runMs(dist(this.posOf(pid), off.at), MOVE_SPEED[a.style] ?? 13),
 						)
 					: since;
-				// A floor general sends him there: a finger at the spot as he
-				// goes.
-				if (
-					!this.directed.has(run) &&
-					this.holder !== pid &&
-					run.play.cat !== "break" &&
-					this.direct(this.holder, pid, this.at(run, a.to), by)
-				) {
-					this.directed.add(run);
-				}
 				const handed = this.handedOn(run, pid);
 				const done =
 					this.holder === pid
@@ -15646,9 +15551,6 @@ class Director {
 			if (a !== undefined && b !== undefined && a !== b) {
 				this.guarding.set(sc.user, b);
 				this.guarding.set(sc.screeners[0]!, a);
-				// "Switch!" - each points out the man he has now.
-				this.gesture(a, "point", t0 + 40, t0 + 900, sc.screeners[0], 0.7);
-				this.gesture(b, "point", t0 + 80, t0 + 940, sc.user, 0.7);
 			}
 		}
 		const holder = this.holder;
@@ -16655,34 +16557,16 @@ class Director {
 				start,
 			);
 			if (bit) {
-				// Now and then he is crossed up so badly his feet go out from
-				// under him - and he is that much later after it.
-				let late = 80;
-				const h = this.level(pid, "drb");
-				const q = this.level(guard, "spd", "diq");
-				const ankles =
-					h === undefined || q === undefined
-						? ANKLES_ANY
-						: ANKLES_LEAST +
-							ANKLES_MOST * Math.max(0, (h - 0.5) / 0.5) ** 2 * (1.25 - q);
-				if (hash01(guard, t) < ankles) {
-					this.act(guard, "stumble", t - 60, t + 640, {
-						face: -dir as 1 | -1,
-						look: this.posOf(pid),
-					});
-					this.free.set(guard, Math.max(this.free.get(guard) ?? 0, t + 640));
-					late = 640;
-				}
 				// Then turned, chasing him to the rim from behind.
 				const u = unitVec(from, P);
 				this.shadow(
 					guard,
 					inPlay({
-						x: P.x - u.x * (late > 80 ? 4.5 : 2.6),
-						y: P.y - u.y * (late > 80 ? 4.5 : 2.6),
+						x: P.x - u.x * 2.6,
+						y: P.y - u.y * 2.6,
 					}),
-					t + late,
-					t + runMs(dist(from, P), DRIBBLE) + 200 + late,
+					t + 80,
+					t + runMs(dist(from, P), DRIBBLE) + 280,
 					this.teamOf(pid),
 					pid,
 				);
@@ -22584,7 +22468,6 @@ class Director {
 			const F = this.posAt(h, tf);
 			const at = { x: F.x + dir * 0.7, y: F.y + 0.5, z: 0.9 };
 			this.fly(tf - 110, tf, { pid: h }, at);
-			this.react(h, "protest", tf + 500, 800);
 			return this.knockOut(tf, at, unitVec(F, this.nearestOut(F)));
 		}
 		// (Knocked out sooner than he can go anywhere with it or look for
@@ -24795,9 +24678,6 @@ class Director {
 					how,
 				} = this.stageFoul(fouler, team, t, victim, deliberate);
 				this.effect("whistle", hit, { call: "foul", at: vp, team, how });
-				if (this.rng() < 0.3) {
-					this.react(fouler, "protest", hit + 420, 950);
-				}
 				this.beat(i, type, hit, hit + 900);
 				this.inboundAt = {
 					x: vp.x,
@@ -24836,22 +24716,6 @@ class Director {
 						(KNOCKED_DOWN[inAir.zone] ?? 0)
 				) {
 					this.knockedDown(inAir.pid, e.pid, T);
-				}
-				if (this.rng() < 0.4) {
-					this.react(
-						e.pid,
-						"protest",
-						Math.max(T + 300, this.free.get(e.pid) ?? 0),
-						950,
-					);
-				}
-				if (inAir) {
-					this.shotFouls.push({
-						shooter: inAir.pid,
-						fouler: e.pid,
-						t: T,
-						zone: inAir.zone,
-					});
 				}
 				this.beat(i, type, T, T + 1100);
 				this.phase = "ft";
@@ -25182,7 +25046,14 @@ class Director {
 								x: Math.min(COURT_W - HERO_IN.x, Math.max(HERO_IN.x, won.x)),
 								y: Math.min(COURT_H - 5, Math.max(HERO_IN.y, won.y)),
 							}
-						: middle;
+						: // (The championship: out toward their bench, all of it on its
+							// way out there.)
+							title && core !== undefined
+							? {
+									x: middle.x + Math.sign(benchX(winner) - middle.x) * 9,
+									y: middle.y - 2,
+								}
+							: middle;
 				let coreUp: number | undefined;
 				// (Each to the place on his own side of it: nobody through the
 				// middle of it, or round it, to the far one.)
@@ -25191,12 +25062,21 @@ class Director {
 					heart,
 					mates.map((pid) => this.posOf(pid)),
 				);
-				const mobbed = title ? 4200 : 3000;
+				const mobbed = 3000;
+				// (The championship: all of them out there at once, each of them
+				// beside himself his own way - see titleStorm.)
+				const crown = title && core !== undefined;
 				const stormed =
-					core !== undefined
+					core !== undefined && !crown
 						? this.benchStorms(winner, heart, T, mobbed)
 						: undefined;
+				if (crown) {
+					done = this.titleStorm(winner, core, heart, T);
+				}
 				this.slots(winner).forEach((pid, j) => {
+					if (crown) {
+						return;
+					}
 					const from = Math.max(T + 150 + j * 80, this.free.get(pid) ?? 0);
 					if (pid === core) {
 						if (mob) {
@@ -25236,7 +25116,7 @@ class Director {
 					}
 				}
 				// (He, as long as they are.)
-				if (core !== undefined && coreUp !== undefined) {
+				if (core !== undefined && coreUp !== undefined && !crown) {
 					this.react(core, "celebrate", coreUp, done - coreUp, crowd);
 				}
 				// (Turned from it, out to the near side.)
@@ -25303,23 +25183,65 @@ class Director {
 				});
 				// The game ball in to the officials (not by the man they are all
 				// over, nor the one wanted for the interview).
-				const lay = this.ballIn(T, done, [core, this.topScorer(W0, i)]);
+				const lay = this.ballIn(
+					T,
+					crown ? done - 3000 : done,
+					crown ? W0 : [core, this.topScorer(W0, i)],
+				);
+				// The trophy presented on the floor (see titleStage.ts), a season it
+				// is: the winners all over each other a while longer first, the
+				// beaten side off - or, a college game, the handshake line begun -
+				// and the picture cuts to it.
+				if (crown && stakes.onFloor) {
+					const college = !!this.floorLines.college;
+					let cut: number;
+					if (college) {
+						const { t1 } = this.handshakeLine(
+							winner,
+							done + 300,
+							i,
+							title,
+							false,
+						);
+						cut = Math.min(t1, done + TITLE_LINE_MOST);
+					} else {
+						cut = this.titleHugs(winner, heart, done);
+						this.beatenOff(loser, T + 3200);
+					}
+					this.titleStage = {
+						t0: cut,
+						t1: cut + TITLE_AT.end,
+						side: winner,
+						star: core,
+						men: [
+							...W0,
+							...this.benchMen(winner).filter((pid) => !this.out.has(pid)),
+						].slice(0, TITLE_MEN),
+						...(college ? { college: true as const } : {}),
+					};
+				}
+				const staged = this.titleStage;
 				// Then the two teams together, every man of them, bench and all (see
 				// mingle.ts), each off the floor in his own time. A college game:
 				// the handshake line instead (see handshake.ts).
-				const { t1, talked } = this.floorLines.college
-					? this.handshakeLine(winner, done + 300, i, title)
-					: this.mingle(
-							winner,
-							T,
-							done,
-							i,
-							{
-								big: core !== undefined || (!!stakes && margin <= 14),
-								title,
-							},
-							lay,
-						);
+				const {
+					t1,
+					talked,
+				}: { t1: number; talked?: { t0: number; t1: number } } = staged
+					? { t1: staged.t0 }
+					: this.floorLines.college
+						? this.handshakeLine(winner, done + 300, i, title)
+						: this.mingle(
+								winner,
+								T,
+								done,
+								i,
+								{
+									big: core !== undefined || (!!stakes && margin <= 14),
+									title,
+								},
+								lay,
+							);
 				// (One worth jumping up and down for, or not: a win like any
 				// other, the bench gets up for it and that is all.)
 				this.effect("cheer", T, {
@@ -25340,9 +25262,25 @@ class Director {
 						till: done,
 					});
 				}
-				// Confetti, for the home team winning it all - at home.
-				if (title && winner === 1) {
-					this.effect("confetti", T + 400, { team: winner });
+				// Confetti, for the home team winning it all - at home; a college
+				// title, on a floor of nobody's, whoever wins it. (Some of it again
+				// as the trophy goes up.)
+				if (title && (winner === 1 || this.floorLines.college)) {
+					this.effect("confetti", T + 60, { team: winner });
+					if (staged) {
+						this.effect("confetti", staged.t0 + TITLE_AT.starLift + 250, {
+							team: winner,
+							share: 0.45,
+						});
+					}
+				}
+				if (staged) {
+					// (The picture stays on them, and the trophy.)
+					this.effect("roar", staged.t0 + TITLE_AT.coachLift, { team: winner });
+					this.effect("roar", staged.t0 + TITLE_AT.starLift, { team: winner });
+					this.beat(i, type, T, staged.t1 + LAST_LOOK_MS);
+					this.phase = "dead";
+					break;
 				}
 				// The last look, the hands all shaken: the whole building from
 				// up high - the crowd as the result left it, the board over
@@ -25533,9 +25471,6 @@ class Director {
 	) {
 		const team = shot.team;
 		const rim = rimPt(team);
-		// (His run of makes: one more, or over.)
-		const run = kind === "make" ? (this.makesInARow.get(shot.pid) ?? 0) + 1 : 0;
-		this.makesInARow.set(shot.pid, run);
 		// Played out at the rim: every time it hit the iron or the glass on
 		// the way to deciding, the basket shakes with it.
 		const play = shot.dunk ? undefined : shot.rim;
@@ -25671,7 +25606,7 @@ class Director {
 							(a, b) => dist(this.posAt(a, at), D) - dist(this.posAt(b, at), D),
 						)[0];
 					if (mate !== undefined) {
-						this.gesture(d, "point", at + 200, at + 1100, mate, 0.5);
+						this.gesture(d, "point", at + 200, at + 1100, mate, WHOSE_MAN);
 					}
 				}
 			}
@@ -25696,171 +25631,28 @@ class Director {
 			if (downed) {
 				this.knockedDown(shot.pid, e.pidFoul as number, at);
 			}
-			const free = Math.max(at + 450, this.free.get(shot.pid) ?? 0);
-			const assist =
-				typeof e.pidAst === "number" && e.pidAst !== shot.pid
-					? e.pidAst
-					: undefined;
-			// (Whatever he does about it, he does on his way back down the
-			// floor: an arm, not all of him stood there doing it - nor pulled
-			// up to do it, on his way back before it was through. When that
-			// arm is free again, for a finger at the man who found him. Play
-			// stopped after it - his free throw to come, a timeout, a change,
-			// the end of the period - there is no way back to do it on: all of
-			// him, where he stands.)
-			const after = this.peek(i, 1)[0]?.e.type;
-			const dead =
-				andOne ||
-				after === "timeout" ||
-				after === "sub" ||
-				after === "endOfPeriod" ||
-				after === "gameOver";
-			let cheered = 0;
-			let thanked = false;
-			// (Whether he let it out at all, below - a man on a run always does.)
-			let showed = false;
-			if (!shot.dunk && !andOne && assist !== undefined && this.rng() < 0.55) {
-				// A finger at the man who found him - turned to him, easy about
-				// it (or on his way, below).
-				if (dead) {
-					this.react(shot.pid, "thanks", free + 100, 800, this.posOf(assist));
-					thanked = true;
-				}
-			} else if (big || this.rng() < 0.3) {
-				// (A three: his own way of it, every time - a finger at the
-				// bench, or both arms up. A dunk or an and-one: a roar or a
-				// pound of the chest, for a man whose thing that is, more
-				// often than not.)
-				const own = this.bigFinish(shot.pid, at);
-				// (A dunk through the foul: a roar, the whole of him, his own
-				// way of it - or a pound of the chest, a man whose thing that is.)
-				const roll = shot.dunk ? this.rng() : 1;
-				const cel: AnimName = shot.dunk
-					? andOne
-						? (own ?? "roar")
-						: roll < 0.5
-							? (own ?? "flex")
-							: (own ?? "celebrate")
-					: andOne
-						? (own ?? "flex")
-						: shot.zone === "three"
-							? this.threeCelebration(shot.pid)
-							: assist !== undefined
-								? "thanks"
-								: "point";
-				// Or, after a dunk or an and-one, the nearest man on his team
-				// comes over and they meet in the air, chest to chest.
-				const S = this.posOf(shot.pid);
-				const mate =
-					(shot.dunk || andOne) && hash01(shot.pid, at) < 0.45
-						? this.slots(team)
-								.filter((p) => p !== shot.pid)
-								.map((p) => ({ p, d: dist(this.posOf(p), S) }))
-								.sort((a, b) => a.d - b.d)[0]
-						: undefined;
-				showed = true;
-				if (mate && mate.d < 16) {
-					this.chestBump(shot.pid, mate.p, free + 80);
-				} else if (dead) {
-					this.act(shot.pid, cel, free + 100, free + 900, {
-						face: -dir as 1 | -1,
-						...(cel === "thanks" && assist !== undefined
-							? { look: this.posOf(assist) }
-							: {}),
-					});
-					thanked = cel === "thanks";
-				} else if (cel !== "thanks") {
-					cheered = this.cheer(shot.pid, cel, free + 100, team);
-				}
-			} else if (
-				this.isoFor(shot.pid) !== undefined &&
-				this.crunchAt(typeof e.clock === "number" ? e.clock : undefined) >= 1 &&
-				hash01(shot.pid, Math.round(at) + 41) < CLUTCH_LET_OUT
+			// (What he does about it, and the man who found him, and the man he
+			// did it to: see outbursts.) Now and then, though, after a dunk or
+			// an and-one, the nearest man on his team comes over and they meet
+			// in the air, chest to chest.
+			if (
+				(shot.dunk || andOne) &&
+				hash01(shot.pid, at) < 2 * CHEST_BUMP * hash01(shot.pid, 601)
 			) {
-				// Crunch time, and the star has just made one of his own: he
-				// lets it out - his own way of it, or a flex.
-				showed = true;
-				const own = this.bigFinish(shot.pid, at) ?? "flex";
-				if (dead) {
-					this.act(shot.pid, own, free + 100, free + 900, {
-						face: -dir as 1 | -1,
-					});
-				} else {
-					cheered = this.cheer(shot.pid, own, free + 100, team);
-				}
-			}
-			// ON A RUN - his third make in a row, and on: whatever else, he lets
-			// it out. A fist pump on the third; after that a roar, all of him (a
-			// flex of both arms, on his way back with play on).
-			if (run >= HOT_RUN && !showed && !thanked) {
-				const hype: AnimName = run === HOT_RUN ? "fistPump" : "roar";
-				if (dead) {
-					this.act(shot.pid, hype, free + 100, free + 900, {
-						face: -dir as 1 | -1,
-					});
-				} else {
-					cheered = this.cheer(
+				const S = this.posOf(shot.pid);
+				const mate = this.slots(team)
+					.filter((p) => p !== shot.pid)
+					.map((p) => ({ p, d: dist(this.posOf(p), S) }))
+					.sort((a, b) => a.d - b.d)[0];
+				if (mate && mate.d < 16) {
+					this.chestBump(
 						shot.pid,
-						hype === "roar" ? "flex" : hype,
-						free + 100,
-						team,
+						mate.p,
+						Math.max(at + 450, this.free.get(shot.pid) ?? 0) + 80,
 					);
 				}
 			}
-			// Off an assist, whatever else: a finger at the man who found him on
-			// his way back down the floor - easy about it, the arm loose.
-			if (assist !== undefined && !thanked) {
-				const from = Math.max(
-					free + 100,
-					cheered,
-					(this.free.get(shot.pid) ?? 0) + 100,
-				);
-				this.gesture(
-					shot.pid,
-					"point",
-					from,
-					from + THANKS_MS,
-					assist,
-					1,
-					false,
-					true,
-				);
-				// And the man who found him, a jumper gone down: a finger back at
-				// him now and then, on his own way back.
-				if (!shot.dunk && !andOne && !dead) {
-					const back = Math.max(at + 300, (this.free.get(assist) ?? 0) + 100);
-					this.gesture(
-						assist,
-						"point",
-						back,
-						back + THANKS_MS,
-						shot.pid,
-						PASSER_POINTS,
-						false,
-						true,
-					);
-				}
-			}
-			// A three down in his face: the man who had him, now and then, hands
-			// up on his head on his way to take it out or back up the floor.
-			const beaten =
-				shot.zone === "three" && !andOne && !dead
-					? this.defenderOf(shot.pid)
-					: undefined;
-			if (beaten !== undefined) {
-				const from = Math.max(at + 400, (this.free.get(beaten) ?? 0) + 100);
-				this.gesture(beaten, "head", from, from + 1000, undefined, BEATEN_HEAD);
-			}
-			// The man who fouled him wants to know what for; the man he dunked
-			// on stands there, hands on his hips.
-			if (andOne && this.rng() < 0.5) {
-				this.react(
-					e.pidFoul,
-					"protest",
-					downed ? Math.max(at + 450, this.free.get(e.pidFoul) ?? 0) : at + 450,
-					1000,
-				);
-			}
+			// The man he dunked on stands there, hands on his hips.
 			const victim =
 				shot.finish === "poster" && typeof e.pidDefense === "number"
 					? e.pidDefense
@@ -25886,7 +25678,6 @@ class Director {
 			if (play) {
 				// Off the rim (see shootAtRim), and on from where it leaves it.
 				const end = play.found.play.end;
-				this.rueMiss(shot, i, play.t0 + end.t);
 				const next = this.afterMiss(
 					play.t0 + end.t,
 					end.p,
@@ -25912,7 +25703,6 @@ class Director {
 				({ t, at: from } = this.rollAround(team, at, from));
 				this.effect("clank", t, { rim: attacks(team) });
 			}
-			this.rueMiss(shot, i, t);
 			const next = this.afterMiss(
 				t,
 				from,
@@ -26801,8 +26591,6 @@ class Director {
 					face: -face as 1 | -1,
 					look: { ...F },
 				});
-			} else if (how === "hold" && hash01(v, Math.round(hit)) < 0.6) {
-				this.react(v, "protest", hit + 260, 900);
 			}
 			return { hit, at: V, how };
 		};
@@ -26974,16 +26762,9 @@ class Director {
 	private readonly backAfter = new Set<number>();
 	private readonly closeUps: CloseUp[] = [];
 	private interview: Interview | undefined;
+	private titleStage: TitleStage | undefined;
 	private readonly hurts: Hurt[] = [];
 	private readonly screens: ScreenNote[] = [];
-	// Every shooting foul: who was fouled, who fouled him, the whistle, and
-	// the shot (see drewTheFoul).
-	private readonly shotFouls: {
-		shooter: number;
-		fouler: number;
-		t: number;
-		zone: Zone | undefined;
-	}[] = [];
 	// The ball sent out of bounds off a miss already (see missOut): the
 	// out-of-bounds line after it needs only the whistle.
 	private outOffMiss = false;
@@ -27256,9 +27037,6 @@ class Director {
 				at: vp,
 				team: other(team),
 			});
-			if (this.rng() < 0.35) {
-				this.react(victim, "protest", t + 650, 900);
-			}
 			this.inboundAt = {
 				x: vp.x,
 				y: vp.y < COURT_H / 2 ? -1.4 : COURT_H + 1.4,
@@ -27690,9 +27468,6 @@ class Director {
 				at: S,
 				team: other(team),
 			});
-			if (this.rng() < 0.55) {
-				this.react(victim, "protest", hit + 450, 1000);
-			}
 			this.turnOver(team, S);
 			this.beat(i, e.type, hit + 80, hit + 950);
 			return true;
@@ -28404,7 +28179,7 @@ class Director {
 				const b = backTo(CHARGE_ASIDE);
 				V = toSegment(a, M, feet) >= toSegment(b, M, feet) ? a : b;
 			}
-			const backed = this.go(victim, V, hit + 250, 4.5, "back", dir);
+			this.go(victim, V, hit + 250, 4.5, "back", dir);
 			// Down on the floor with it - sat there till a teammate gets to
 			// him, and pulled up by the hands (see helpUp); or, nobody coming,
 			// up on his own.
@@ -28426,9 +28201,6 @@ class Director {
 				at: E,
 				team: other(team),
 			});
-			if (this.rng() < 0.6) {
-				this.react(victim, "protest", backed + 80, 1000);
-			}
 			this.turnOver(team, E);
 			this.beat(i, e.type, hit + 120, up - 300);
 			return true;
@@ -28456,9 +28228,6 @@ class Director {
 			at: G,
 			team: other(team),
 		});
-		if (this.rng() < 0.35) {
-			this.react(victim, "protest", tt + 450, 900);
-		}
 		this.turnOver(team, G);
 		this.beat(i, e.type, tt + 100, tt + 900);
 		return true;
@@ -28773,13 +28542,6 @@ class Director {
 		const zone = ATTEMPT_ZONE[e.type];
 		const { pid } = e;
 		if (zone && typeof pid === "number") {
-			const came = resultOf(this.peek(k, 1)[0]?.e.type ?? "")?.kind;
-			if (came) {
-				this.makesInARow.set(
-					pid,
-					came === "make" ? (this.makesInARow.get(pid) ?? 0) + 1 : 0,
-				);
-			}
 			if (zone === "atRim") {
 				this.dunkTurns.set(pid, (this.dunkTurns.get(pid) ?? 0) + 1);
 			} else if (zone === "three") {
@@ -29244,6 +29006,7 @@ class Director {
 		to: Pt,
 		pace: number,
 		anim: AnimName,
+		effort?: number,
 	): number {
 		const seat = this.seatOf(pid);
 		const t0 = Math.max(t, (this.free.get(pid) ?? 0) + RISE_AFTER);
@@ -29255,13 +29018,17 @@ class Director {
 		this.free.set(pid, t0);
 		this.show(pid, t0, true);
 		let at = t0;
+		const out = benchWay(seat, to, this.teamOf(pid)).reverse().slice(1);
+		// (All out: straight off his chair for where he comes round the table,
+		// not up to the front of the bench first.)
 		const way = [
-			...benchWay(seat, to, this.teamOf(pid)).reverse().slice(1),
+			...(effort !== undefined && out.length > 1 ? out.slice(1) : out),
 			to,
 		];
 		for (const [n, P] of way.entries()) {
 			at = this.go(pid, P, at, pace, anim, undefined, {
 				...(n < way.length - 1 ? { onto: pace } : {}),
+				...(effort === undefined ? {} : { effort }),
 			});
 		}
 		return at;
@@ -29295,6 +29062,251 @@ class Director {
 			there.set(pid, this.free.get(pid)!);
 		}
 		return there;
+	}
+
+	// THE CHAMPIONSHIP WON, from the horn (T): all of them out on the floor at
+	// once, no two at the same thing - as it goes at a real one. The man they
+	// are all over (`core`) into the arms of whoever gets to him first, the
+	// rest of the five and the first off the bench round the two of them,
+	// leaping; more of the bench into each other's arms off to the side; the
+	// last of them down on his haunches with it on his own. Returns when they
+	// are through with the first of it.
+	private titleStorm(team: Side, core: number, heart: Pt, T: number): number {
+		const till = T + TITLE_STORM_MS;
+		const five = this.slots(team)
+			.filter((pid) => pid !== core)
+			.sort(
+				(a, b) =>
+					dist(this.posOf(a), this.posOf(core)) -
+					dist(this.posOf(b), this.posOf(core)),
+			);
+		const bench = this.benchMen(team).filter((pid) => !this.out.has(pid));
+		const sat = new Set(bench);
+		const from = (pid: number, k: number) =>
+			Math.max(
+				T + STORM_FROM * 0.5 + k * 60 + hash01(pid, 4241) * STORM_SPREAD * 0.6,
+				this.free.get(pid) ?? 0,
+			);
+		const run = (pid: number, to: Pt, t: number) =>
+			sat.delete(pid)
+				? this.offBench(pid, t, clampPt(to), STORM_PACE, "run", BURST)
+				: this.go(pid, clampPt(to), t, SPRINT, "run", undefined, {
+						effort: BURST,
+					});
+		const [first, ...others] = five;
+		// The first to him: into each other's arms, then up and down with the
+		// rest.
+		if (first !== undefined) {
+			const met = this.mateHug(core, first, heart, TITLE_HUG_MS, (pid, to) =>
+				run(pid, to, from(pid, 0)),
+			);
+			this.leaps(core, met, till, { x: heart.x, y: COURT_H + 20 });
+			this.leaps(first, met, till, heart);
+		} else {
+			this.leaps(core, run(core, heart, from(core, 0)), till, {
+				x: heart.x,
+				y: COURT_H + 20,
+			});
+		}
+		// (So many off the bench round them; the rest two and two, and one.)
+		const ring = Math.min(
+			bench.length,
+			bench.length > 7 ? 5 : bench.length - 2,
+		);
+		const round = bench.slice(0, Math.max(0, ring));
+		const inner = mobPlaces(
+			heart,
+			others.map((pid) => this.posOf(pid)),
+		);
+		others.forEach((pid, k) => {
+			const at = run(pid, inner[k]!, from(pid, k));
+			this.leaps(pid, at, till, heart);
+		});
+		const outer = mobRows(
+			heart,
+			round.map((pid) => this.seatOf(pid)),
+		);
+		round.forEach((pid, k) => {
+			const at = run(pid, outer[k]!, from(pid, k * 0.5));
+			this.leaps(pid, at, till, heart);
+		});
+		const off = bench.slice(round.length);
+		const side = benchX(team) < heart.x ? -1 : 1;
+		for (let k = 0; k + 1 < off.length; k += 2) {
+			const M = clampPt({
+				x: heart.x + side * (k === 0 ? 11.5 : -11.5),
+				y: heart.y + (k === 0 ? -5 : 2) + (k > 2 ? 8 : 0),
+			});
+			const [a, b] = [off[k]!, off[k + 1]!];
+			const met = this.mateHug(a, b, M, TITLE_HUG_MS + 700, (pid, to) =>
+				run(pid, to, from(pid, 1)),
+			);
+			this.leaps(a, met, till, { x: M.x, y: COURT_H + 20 });
+			this.leaps(b, met, till, heart);
+		}
+		if (off.length % 2 === 1) {
+			const pid = off.at(-1)!;
+			const at = run(
+				pid,
+				{ x: heart.x + side * 9.5, y: heart.y + 9 },
+				from(pid, 2),
+			);
+			this.react(pid, "headHands", at, 1300, { x: heart.x, y: COURT_H + 20 });
+			this.react(pid, "overcome", at + 1300, till + 1200 - at - 1300, {
+				x: heart.x + side * 4,
+				y: COURT_H + 20,
+			});
+		}
+		return till;
+	}
+	// Into each other's arms at M, the two of them, once both are there (`run`
+	// him to his side of it: when he is) - till when.
+	private mateHug(
+		a: number,
+		b: number,
+		M: Pt,
+		ms: number,
+		run: (pid: number, to: Pt) => number,
+	): number {
+		const at = (pid: number) =>
+			this.track(pid)?.shown.at(-1)?.[1] === true
+				? this.posOf(pid)
+				: this.seatOf(pid);
+		// (Side on to the cameras, or near it: both their faces in it.)
+		const [pa, pb] = [at(a), at(b)];
+		const { A, B, u } = stoodTo(
+			{ x: pa.x, y: M.y + (pa.y - pb.y) * 0.15 },
+			{ x: pb.x === pa.x ? pb.x + 1 : pb.x, y: M.y },
+			M,
+			EMBRACE.manApart,
+			EMBRACE.manSide,
+		);
+		const ta = run(a, A);
+		const tb = run(b, B);
+		const met = Math.max(ta, tb);
+		for (const [pid, there, me, them, way] of [
+			[a, ta, A, B, 1],
+			[b, tb, B, A, -1],
+		] as const) {
+			if (met - there > 350) {
+				this.act(pid, "armsWide", there, met, { look: them });
+			}
+			this.act(pid, "embraceMan", met, met + ms, {
+				look: { x: me.x + way * u.x * 8, y: me.y + way * u.y * 8 },
+			});
+			this.free.set(pid, met + ms);
+		}
+		return met + ms;
+	}
+	// Up and down on the spot for joy, from t0 till t1: leap after leap, and
+	// now and then a moment of something else.
+	private leaps(pid: number, t0: number, t1: number, look: Pt) {
+		let t = t0;
+		for (let k = 0; t < t1 - 300; k++) {
+			const u = hash01(pid * 5 + k, 733);
+			if (k > 0 && k % 5 === (pid % 3) + 1) {
+				const ms = Math.min(1100, t1 - t);
+				if (ms > 700) {
+					this.act(
+						pid,
+						(["flex", "roar", "skyPoint", "fistPump"] as const)[
+							Math.floor(u * 4)
+						]!,
+						t,
+						t + ms,
+						{ look },
+					);
+					t += ms;
+					continue;
+				}
+			}
+			const ms = 600 + u * 110;
+			this.act(pid, "joyLeap", t, t + ms, {
+				look,
+				jump: [JOY_LEAP.off, JOY_LEAP.land, 0.75 + 0.55 * hash01(pid, 91)],
+			});
+			t += ms;
+		}
+		this.free.set(pid, Math.max(this.free.get(pid) ?? 0, t));
+	}
+	// And then: each of them to another of them, a long hug, and arms up to the
+	// building - till when.
+	private titleHugs(team: Side, heart: Pt, t0: number): number {
+		const till = t0 + TITLE_HUGS_MS;
+		const left = [...this.slots(team), ...this.benchMen(team)].filter(
+			(pid) => this.track(pid)?.shown.at(-1)?.[1] === true,
+		);
+		const taken: Pt[] = [];
+		const spots = MEET_SPOTS.toSorted(
+			(a, b) => dist(a, heart) - dist(b, heart),
+		);
+		while (left.length > 0) {
+			const a = left.shift()!;
+			const P = this.posOf(a);
+			// (Not the man right beside him: he has had him.)
+			const b = left
+				.filter((pid) => dist(this.posOf(pid), P) > 3)
+				.sort((x, y) => dist(this.posOf(x), P) - dist(this.posOf(y), P))[0];
+			if (b === undefined) {
+				this.leaps(a, this.free.get(a) ?? t0, till, {
+					x: P.x,
+					y: COURT_H + 20,
+				});
+				continue;
+			}
+			left.splice(left.indexOf(b), 1);
+			const Q = this.posOf(b);
+			const mid = { x: (P.x + Q.x) / 2, y: (P.y + Q.y) / 2 };
+			const M =
+				spots
+					.filter((q) => !taken.includes(q))
+					.slice(0, 12)
+					.sort((x, y) => dist(x, mid) - dist(y, mid))[0] ?? mid;
+			taken.push(M);
+			const met = this.mateHug(a, b, M, TITLE_HUG_MS, (pid, to) =>
+				this.go(
+					pid,
+					to,
+					Math.max(this.free.get(pid) ?? 0, t0) + hash01(pid, 57) * 500,
+					JOG,
+					"run",
+				),
+			);
+			for (const pid of [a, b]) {
+				if (till - met > 600) {
+					this.react(
+						pid,
+						hash01(pid, 58) < 0.5 ? "raiseRoof" : "armsWide",
+						met,
+						till - met,
+						{
+							x: this.posOf(pid).x,
+							y: hash01(pid, 59) < 0.6 ? COURT_H + 20 : -20,
+						},
+					);
+				}
+			}
+		}
+		return till;
+	}
+	// The beaten side off the floor, each when he has had enough of it (from
+	// `t`).
+	private beatenOff(team: Side, t: number) {
+		for (const pid of this.slots(team)) {
+			// (By whichever end he is nearer: not through the middle of them.)
+			const [corner, gone] = wayOff(this.posOf(pid).x < COURT_W / 2 ? 0 : 1);
+			const from =
+				Math.max(t, (this.free.get(pid) ?? 0) - 2500) + hash01(pid, 61) * 2600;
+			const tr = this.track(pid);
+			const last = tr?.acts.at(-1);
+			if (last && last.t1 > from) {
+				last.t1 = Math.max(last.t0 + 1, from);
+			}
+			const over = this.go(pid, corner, from, LEAVE_PACE, "walk", undefined, {
+				onto: LEAVE_PACE,
+			});
+			this.show(pid, this.go(pid, gone, over, LEAVE_PACE, "walk"), false);
+		}
 	}
 
 	// THE BALL IN, the game over (the horn at T): the celebrating done (`done`),
@@ -29579,6 +29591,8 @@ class Director {
 		t0: number,
 		i: number,
 		title: boolean,
+		// (None of them wanted for an interview: the trophy is next.)
+		talks = true,
 	): { t1: number; talked?: { t0: number; t1: number } } {
 		const men: LineMan[] = [];
 		const n: [number, number] = [STAFF_IN_LINE, STAFF_IN_LINE];
@@ -29618,7 +29632,7 @@ class Director {
 		const star = this.topScorer(this.slots(winner), i);
 		const him = men.find((m) => m.pid === star);
 		let talked: { t0: number; t1: number } | undefined;
-		if (star !== undefined && him) {
+		if (talks && star !== undefined && him) {
 			const through = lineThrough(line, him);
 			line.until = { [star]: through.t };
 			this.go(star, through.at, through.t - 40, 1000, "walk");
@@ -32745,7 +32759,8 @@ class Director {
 						(a) =>
 							(FOR_IT.has(a.anim) ||
 								a.anim === "takeCharge" ||
-								a.anim === "chargeDown") &&
+								a.anim === "chargeDown" ||
+								a.anim === "offFeet") &&
 							a.t0 > m.t1 &&
 							a.t0 <= until,
 					)
@@ -34411,6 +34426,7 @@ class Director {
 			"fall",
 			"takeCharge",
 			"chargeDown",
+			"offFeet",
 			"sitFloor",
 			"chairDown",
 			"chairSit",
@@ -35318,6 +35334,7 @@ class Director {
 		const MEANT_TO_MEET = new Set<AnimName>([
 			"takeCharge",
 			"chargeDown",
+			"offFeet",
 			"strip",
 			"poke",
 			"reach",
@@ -35576,6 +35593,7 @@ class Director {
 			"fall",
 			"takeCharge",
 			"chargeDown",
+			"offFeet",
 			"sitFloor",
 			"chairDown",
 			"chairSit",
@@ -35600,6 +35618,7 @@ class Director {
 			"fall",
 			"takeCharge",
 			"chargeDown",
+			"offFeet",
 			"sitFloor",
 			"chairDown",
 			"chairSit",
@@ -36554,6 +36573,7 @@ class Director {
 			"fall",
 			"takeCharge",
 			"chargeDown",
+			"offFeet",
 			"sitFloor",
 			"chairDown",
 			"chairSit",
@@ -36592,6 +36612,7 @@ class Director {
 			"fall",
 			"takeCharge",
 			"chargeDown",
+			"offFeet",
 			"sitFloor",
 			"chairDown",
 			"chairSit",
@@ -36606,6 +36627,7 @@ class Director {
 			"fall",
 			"takeCharge",
 			"chargeDown",
+			"offFeet",
 			"sitFloor",
 			"chairDown",
 			"chairSit",
@@ -39673,149 +39695,340 @@ class Director {
 		}
 	}
 
-	// FOULED ON HIS SHOT, the man down from it now and then claps it - he
-	// drew it - more often off a three; at the rim, the odd word with the
-	// official, hit on the way up; and the man who fouled him, if he has
-	// nothing to say about it, now and then his hands on his hips or on his
-	// head. Only in a moment each has to himself, stood there, once all
-	// else is laid: nothing else changes for it.
-	private drewTheFoul() {
-		// (Not eased over off a man meanwhile, either: stood still in it - see
-		// Track.nudges, and keepOff's.)
-		const still = (tr: Track, t0: number, t1: number) =>
-			!(tr.nudges ?? []).some((n) => {
-				const r = Math.min(n.ramp ?? DREW_NUDGE_RAMP, (n.t1 - n.t0) / 2);
-				return (n.t0 < t1 && n.t0 + r > t0) || (n.t1 - r < t1 && n.t1 > t0);
-			}) &&
-			!(tr.sep ?? []).some(
-				(sp) =>
-					sp.t0 < t1 &&
-					sp.t0 + sp.dx.length * SEP_MS > t0 &&
-					sp.dl.at(-1)! > DREW_SEP_MOST,
-			);
-		const clear = (pid: number, t0: number, t1: number) => {
-			const tr = this.track(pid);
-			return (
-				tr !== undefined &&
-				still(tr, t0, t1) &&
-				!tr.acts.some((a) => a.t1 > t0 - 60 && a.t0 < t1 + 60) &&
-				!tr.moves.some((m) => m.t1 > t0 - 60 && m.t0 < t1 + 60) &&
-				tr.shown.findLast(([ts]) => ts <= t0)?.[1] === true &&
-				!tr.shown.some(([ts]) => ts > t0 && ts < t1)
-			);
+	// WHAT EACH MAN SHOWS OF WHAT HAS JUST HAPPENED TO HIM (see outburst.ts
+	// for what, and how often): on his face and in how he carries his head,
+	// and now and then with his arms, on his way. With nothing else on his
+	// hands, once all else is laid: nothing else changes for it.
+	private outbursts() {
+		const hearts = makeHearts(this.events, (pid) => this.team.get(pid));
+		const whistles = this.fx.filter((f) => f.kind === "whistle");
+		const dunks = this.fx.filter((f) => f.kind === "dunk");
+		// (His arms his own for so long from t, or soon after: from when, till
+		// when.)
+		const spare = (
+			tr: Track,
+			t: number,
+			ms: number,
+		): readonly [number, number] | undefined => {
+			let from = t;
+			for (let again = true; again;) {
+				again = false;
+				const till = from + OUTBURST_LEAST;
+				const past = (a: number, b: number) => {
+					if (a < till + OUTBURST_CLEAR && b > from - OUTBURST_CLEAR) {
+						from = b + OUTBURST_CLEAR + 1;
+						again = true;
+					}
+				};
+				for (const a of tr.acts) {
+					past(a.t0, a.t1);
+				}
+				for (const g of tr.arms) {
+					past(g.t0, g.t1);
+				}
+				for (let k = Math.max(0, lastT0(this.ball, from)); ; k++) {
+					const b = this.ball[k];
+					if (!b || b.t0 > till + OUTBURST_BALL) {
+						break;
+					}
+					if (b.kind === "hold" && b.pid === tr.pid) {
+						past(b.t0 - OUTBURST_BALL, this.ball[k + 1]?.t0 ?? Infinity);
+					}
+				}
+				if (from > t + OUTBURST_WAITS) {
+					return undefined;
+				}
+			}
+			let to = from + ms;
+			for (const x of [...tr.acts, ...tr.arms]) {
+				if (x.t0 > from) {
+					to = Math.min(to, x.t0 - OUTBURST_CLEAR);
+				}
+			}
+			for (let k = Math.max(0, lastT0(this.ball, from)); ; k++) {
+				const b = this.ball[k];
+				if (!b || b.t0 > to + OUTBURST_BALL) {
+					break;
+				}
+				if (b.kind === "hold" && b.pid === tr.pid) {
+					to = Math.min(to, b.t0 - OUTBURST_BALL);
+				}
+			}
+			return [from, to];
 		};
-		// (As long as he has, up to `ms`: no shorter than DREW_LEAST.)
-		const put = (pid: number, anim: AnimName, t0: number, ms: number) => {
-			const tr = this.track(pid);
-			if (!tr) {
-				return;
-			}
-			const next = Math.min(
-				...tr.acts.filter((a) => a.t0 >= t0).map((a) => a.t0),
-				...tr.moves.filter((m) => m.t0 >= t0).map((m) => m.t0),
-			);
-			const t1 = Math.min(t0 + ms, next - 70);
-			if (t1 - t0 < DREW_LEAST || !clear(pid, t0, t1)) {
-				return;
-			}
-			tr.acts.push({ t0, t1, anim });
-			tr.acts.sort((a, b) => a.t0 - b.t0);
+		const put = (tr: Track, f: Felt) => {
+			const felt = (tr.felt ??= []);
+			felt.push(f);
 		};
-		for (const f of this.shotFouls) {
-			const near = f.zone === "atRim" || f.zone === "lowPost";
-			const h = hash01(f.shooter * 3 + 7, Math.round(f.t));
-			// (Once he is down from it.)
-			const down =
-				this.track(f.shooter)
-					?.acts.filter((a) => a.t0 < f.t + 200 && a.t1 > f.t - 2000)
-					.reduce((m, a) => Math.max(m, a.t1), f.t) ?? f.t;
-			const from = Math.max(down + 120, f.t + 250);
-			const clap =
-				f.zone === "three" ? DREW_CLAP[2] : near ? DREW_CLAP[0] : DREW_CLAP[1];
-			if (h < clap) {
-				put(f.shooter, "clap", from, DREW_MS);
-			} else if (near && h < clap + DREW_WORD) {
-				put(f.shooter, "protest", from, DREW_MS);
-			}
-			const fr = this.track(f.fouler);
-			if (
-				!fr ||
-				fr.acts.some(
-					(a) => a.anim === "protest" && a.t0 >= f.t && a.t0 < f.t + 3000,
-				)
-			) {
-				continue;
-			}
-			const g = hash01(f.fouler * 5 + 3, Math.round(f.t));
-			const after = Math.max(
-				f.t + 300,
-				fr.acts
-					.filter((a) => a.t0 < f.t + 200 && a.t1 > f.t - 2000)
-					.reduce((m, a) => Math.max(m, a.t1), f.t) + 120,
-			);
-			if (g < FOULER_HIPS) {
-				put(f.fouler, "hips", after, DREW_MS);
-			} else if (g < FOULER_HIPS + FOULER_HEAD) {
-				put(f.fouler, "headHands", after, DREW_MS);
-			}
-		}
-	}
-
-	// THE BALL TAKEN OFF HIM: stripped of it, the man who lost it now and
-	// then has an arm up at the official as it goes - he was hit - or, on
-	// his way back after it, his hands up on his head; his pass picked off,
-	// it was on him - his hands on his head, now and then; thrown away out
-	// of bounds, now and then too. With his arms only, and only with
-	// nothing else on them: nothing else changes for it.
-	private lostIt() {
-		const say = (
+		// (`mate`: whom it is about; `dead`: play stopped, all the time he
+		// wants to look at the man who called it.)
+		const show = (
 			pid: number,
-			kind: Gesture["kind"],
-			t0: number,
-			t1: number,
-			at?: Pt,
-		) => {
+			what: What,
+			line: number,
+			t: number,
+			{
+				mate,
+				dead = false,
+				more = 0,
+			}: { mate?: number; dead?: boolean; more?: number } = {},
+		): boolean => {
 			const tr = this.track(pid);
-			if (
-				!tr ||
-				tr.arms.some((g) => g.t1 > t0 - 100 && g.t0 < t1 + 100) ||
-				tr.shown.findLast(([ts]) => ts <= t0)?.[1] !== true
-			) {
+			if (!tr || tr.shown.findLast(([ts]) => ts <= t)?.[1] !== true) {
 				return false;
 			}
-			tr.arms.push({ t0, t1, kind, ...(at ? { at } : {}) });
-			tr.arms.sort((a, b) => a.t0 - b.t0);
-			return true;
+			const its = showing(what, pid, line, hearts, more);
+			const from = t + its.wait;
+			let way: Way | undefined = its.way && WAYS[its.way];
+			let at = from;
+			let ms = way ? lasts(way, pid, line) : 0;
+			if (way?.arm) {
+				const free = spare(tr, from, ms);
+				const P = free && this.posAt(pid, free[0]);
+				const pace =
+					free && P ? dist(P, this.posAt(pid, free[0] + 400)) / 0.4 : 0;
+				if (free && (!way.arm.both || pace < OUTBURST_PACE)) {
+					at = free[0];
+					ms = free[1] - at;
+					const arm = way.arm;
+					tr.arms.push({
+						t0: at,
+						t1: at + ms,
+						kind: arm.kind,
+						...(arm.anim ? { anim: arm.anim } : {}),
+						...(arm.both ? { both: true as const } : {}),
+						...(arm.easy ? { easy: true as const } : {}),
+						...(way.to === "mate" && mate !== undefined
+							? { at: mate }
+							: way.to === "bench"
+								? { at: { x: benchX(tr.team), y: -4 } }
+								: {}),
+						...(hash01(pid, 607) < LEFT_WAY ? { mirror: true as const } : {}),
+					});
+					tr.arms.sort((a, b) => a.t0 - b.t0);
+				} else {
+					way = undefined;
+				}
+			}
+			const arms = way !== undefined;
+			if (!way && its.small) {
+				way = WAYS[its.small];
+				ms = lasts(way, pid, line);
+			}
+			if (!way && Math.abs(its.joy) < OUTBURST_FACE) {
+				return false;
+			}
+			const P = this.posAt(pid, at);
+			const to =
+				way?.to === "ref"
+					? "ref"
+					: way?.to === "mate"
+						? mate
+						: way?.to === "bench"
+							? { x: benchX(tr.team), y: -4 }
+							: way?.to === "house"
+								? { x: P.x, y: P.y > COURT_H / 2 ? COURT_H + 30 : -30 }
+								: undefined;
+			// (To the ms and the hundredth: a game's worth of them is kept and
+			// handed over with it.)
+			const cut = (v: number) => Math.round(v * 100) / 100;
+			put(tr, {
+				t0: Math.round(at),
+				t1: Math.round(at + Math.max(ms + 300, lingers(its))),
+				joy: cut(its.joy),
+				fire: cut(its.fire),
+				...(to === undefined
+					? {}
+					: {
+							at:
+								typeof to === "object"
+									? { x: Math.round(to.x), y: Math.round(to.y) }
+									: to,
+							eyes: Math.round(at + (dead ? ms + 500 : Math.min(ms, 1500))),
+						}),
+				...(way?.does ? { does: way.does } : {}),
+			});
+			return arms;
 		};
-		for (const b of this.beats) {
-			const e = this.events[b.i];
-			if (b.type !== "stl" && !(b.type === "tov" && e?.outOfBounds)) {
+		// The nearest of the other side to him, at t.
+		const nearest = (pid: number, t: number) => {
+			const S = this.posAt(pid, t);
+			let who: number | undefined;
+			let near = Infinity;
+			for (const o of this.tracks.values()) {
+				if (
+					o.pid < 0 ||
+					o.team === this.team.get(pid) ||
+					o.shown.findLast(([ts]) => ts <= t)?.[1] !== true
+				) {
+					continue;
+				}
+				const d = dist(this.posAt(o.pid, t), S);
+				if (d < near) {
+					near = d;
+					who = o.pid;
+				}
+			}
+			return { who, near };
+		};
+		let housed = -Infinity;
+		let lastIn: number | undefined;
+		for (const b of [...this.beats].sort((x, y) => x.i - y.i)) {
+			const { i, type } = b;
+			const e = this.events[i];
+			if (!e) {
 				continue;
 			}
-			const victim = b.type === "stl" ? e?.pidTov : e?.pid;
-			if (typeof victim !== "number" || !this.team.has(victim)) {
-				continue;
-			}
+			hearts.to(i);
 			const t = b.actionStart;
-			const h = hash01(victim * 7 + 1, Math.round(t));
-			// Picked off: the ball last left his hands in the air.
-			let last: BallSeg | undefined;
-			for (const s of this.ball) {
-				if (s.t0 < t - 1 && (!last || s.t0 >= last.t0)) {
-					last = s;
+			const pid = typeof e.pid === "number" ? e.pid : undefined;
+			const next = this.peek(i, 1)[0]?.e.type;
+			const dead = STOPS.test(next ?? "");
+			const whistle = whistles.find(
+				(f) => f.t >= t - 250 && f.t <= b.end + 250,
+			);
+			const blown = whistle?.t ?? t;
+			// (Play stopped, his side on a run at home: one of them has the
+			// house up - the man who has just put one in, or whichever of them
+			// has it most in him.)
+			if (
+				STOPS.test(type) &&
+				hearts.swing(1) >= HOUSE_RUN &&
+				hearts.played() - housed >= HOUSE_EVERY
+			) {
+				housed = hearts.played();
+				const five = [...this.tracks.values()].filter(
+					(tr) =>
+						tr.team === 1 &&
+						tr.pid >= 0 &&
+						tr.pid !== pid &&
+						tr.shown.findLast(([ts]) => ts <= blown)?.[1] === true,
+				);
+				const his = (p: number) =>
+					hearts.hot(p) + 2 * hash01(p, 601) + (p === lastIn ? 1 : 0);
+				const one = five.sort((x, y) => his(y.pid) - his(x.pid))[0];
+				if (one) {
+					show(one.pid, "house", i, blown, {
+						dead: true,
+						more: 0.12 * (hearts.swing(1) - HOUSE_RUN),
+					});
 				}
 			}
-			const picked =
-				last?.kind === "fly" && "pid" in last.from && last.from.pid === victim;
-			if (b.type !== "stl" || picked) {
-				if (h < (b.type === "stl" ? LOST_IT_PASS : LOST_IT_AWAY)) {
-					say(victim, "head", t + 600, t + 1900);
-				}
-			} else if (h < LOST_IT_CALL) {
-				say(victim, "hand", t + 250, t + 1100);
-			} else if (h < LOST_IT_CALL + LOST_IT_HEAD) {
-				say(victim, "head", t + 600, t + 1900);
+			if (pid === undefined) {
+				continue;
 			}
+			const kind = resultOf(type)?.kind;
+			if (kind === "make") {
+				lastIn = pid;
+				const three = type.startsWith("tp");
+				const dunk = dunks.some((f) => Math.abs(f.t - t) < 400);
+				const mate =
+					typeof e.pidAst === "number" && e.pidAst !== pid
+						? e.pidAst
+						: undefined;
+				const fouler = typeof e.pidFoul === "number" ? e.pidFoul : undefined;
+				const thanked =
+					mate !== undefined &&
+					fouler === undefined &&
+					show(pid, "found", i, t, { mate, dead });
+				if (!thanked) {
+					show(
+						pid,
+						fouler !== undefined
+							? "andOne"
+							: dunk
+								? "dunk"
+								: three
+									? "three"
+									: "made",
+						i,
+						t,
+						{
+							dead: dead || fouler !== undefined,
+							more: three ? 0.5 * Math.min(3, hearts.threes(pid)) : 0,
+						},
+					);
+				}
+				if (mate !== undefined) {
+					show(mate, "assist", i, t, { mate: pid, dead });
+				}
+				if (fouler !== undefined) {
+					show(fouler, "called", i, blown, {
+						dead: true,
+						more: 0.25 * Math.max(0, hearts.fouls(fouler) - 2),
+					});
+				} else if (three || dunk) {
+					const { who, near } = nearest(pid, t - 500);
+					if (who !== undefined && near < BEATEN_NEAR) {
+						show(who, "beaten", i, t, { dead });
+					}
+				}
+			} else if (kind === "miss") {
+				// (His own board of it, he is straight back up: nothing said.)
+				const again = this.peek(i, 1)[0]?.e;
+				if (again?.type === "orb" && again.pid === pid) {
+					continue;
+				}
+				const inside = type === "missAtRim" || type === "missLowPost";
+				show(
+					pid,
+					inside && nearest(pid, t - 500).near < CONTACT_NEAR
+						? "noCall"
+						: type === "missAtRim"
+							? "blown"
+							: "missed",
+					i,
+					t,
+					{ dead },
+				);
+			} else if (type === "missFt") {
+				show(pid, "missedFt", i, t, { dead: true });
+			} else if (kind === "block") {
+				show(pid, "blocked", i, t, { dead });
+			} else if (type === "stl") {
+				show(pid, "stole", i, t);
+				if (typeof e.pidTov === "number") {
+					// (Picked off, the ball last left his hands in the air; else he
+					// was stripped of it.)
+					const last = this.ball[lastT0(this.ball, t - 1)];
+					const picked =
+						last?.kind === "fly" &&
+						"pid" in last.from &&
+						last.from.pid === e.pidTov;
+					show(e.pidTov, picked ? "threwAway" : "stripped", i, t);
+				}
+			} else if (type === "tov") {
+				show(
+					pid,
+					whistle?.call === "offensive"
+						? "offensive"
+						: whistle?.call === "travel"
+							? "travel"
+							: "threwAway",
+					i,
+					blown,
+					{ dead: true },
+				);
+			} else if (type.startsWith("pf") && e.onPurpose !== true) {
+				show(pid, "called", i, blown, {
+					dead: true,
+					more: 0.25 * Math.max(0, hearts.fouls(pid) - 2),
+				});
+				if (typeof e.pidShooting === "number") {
+					show(e.pidShooting, "fouled", i, blown, { dead: true });
+				}
+			}
+		}
+		// (One thing at a time: what comes over him next has him.)
+		for (const tr of this.tracks.values()) {
+			if (!tr.felt) {
+				continue;
+			}
+			tr.felt.sort((a, b) => a.t0 - b.t0);
+			for (const [k, f] of tr.felt.entries()) {
+				f.t1 = Math.min(f.t1, tr.felt[k + 1]?.t0 ?? Infinity);
+			}
+			tr.felt = tr.felt.filter((f) => f.t1 - f.t0 > 300);
 		}
 	}
 
@@ -40324,9 +40537,7 @@ class Director {
 			// (And, after all that, nobody faking at a man no longer there.)
 			this.nobodyThere();
 		}
-		this.drewTheFoul();
-		stagingBeat();
-		this.lostIt();
+		this.outbursts();
 		stagingBeat();
 		this.ourBall();
 		stagingBeat();
@@ -40408,6 +40619,7 @@ class Director {
 			intro: this.intro ? this.intro : undefined,
 			closeUps: this.closeUps.length > 0 ? this.closeUps : undefined,
 			interview: this.interview ? this.interview : undefined,
+			title: this.titleStage ? this.titleStage : undefined,
 			hurts: this.hurts.length > 0 ? this.hurts : undefined,
 			screens: this.screens.length > 0 ? this.screens : undefined,
 			tension: this.tension,
@@ -40751,6 +40963,8 @@ export type Stakes = {
 	won: [number, number];
 	toWin: number;
 	finals: boolean;
+	// A season the trophy is presented out on the floor (see titleStage.ts).
+	onFloor?: boolean;
 };
 
 export type CourtInput = {
@@ -41271,6 +41485,7 @@ const trackUpTo = (tr: Track, by: number): void => {
 	tr.moves = tr.moves.filter((m) => m.t0 < by);
 	tr.acts = tr.acts.filter((a) => a.t0 < by);
 	tr.arms = tr.arms.filter((a) => a.t0 < by);
+	tr.felt = tr.felt?.filter((a) => a.t0 < by);
 	tr.faces = tr.faces.filter(([at]) => at < by);
 	tr.looks = tr.looks.filter(([at]) => at < by);
 	tr.shown = tr.shown.filter(([at]) => at < by);
@@ -41427,14 +41642,21 @@ const playedOut = (
 		// (Everybody in his spot on the lane before the shooter has it, however
 		// all that has left him getting there.)
 		setOnTheLane(tl, laneSets, from);
+		const level = (pid: number, keys: RatingKey[]) =>
+			levelOf(rated.get(pid), keys);
+		// (A man beaten so badly off the dribble that his feet can't go with
+		// it, off them: where he is from then on, that is where he is.)
+		losesHisFeet(tl, level, from);
 		// (Who goes up at each shot, by where they all are now: nobody from way
 		// off it, everybody right there. And a hand up on the way out at a man
 		// who has just caught it.)
 		noFarContests(tl, from);
-		const level = (pid: number, keys: RatingKey[]) =>
-			levelOf(rated.get(pid), keys);
 		upAtTheShot(tl, level, from);
+		// (And whoever went up into a dunk, and gets it.)
+		dunkedOn(tl, level, from, laid.goesOn ? tl.end : undefined);
 		handsOnTheWayOut(tl, level, from);
+		// (And what they all say to each other through it: see signals.ts.)
+		talkThroughout(tl, level, from);
 		meetAtJoins(tl);
 		// (The ball into his hands where he is, whatever has put him there.)
 		ballMeetsHands(tl, from);
@@ -41559,7 +41781,9 @@ export const stagedTakingBack = (
 				const level = (pid: number, keys: RatingKey[]) =>
 					levelOf(rated.get(pid), keys);
 				upAtTheShot(tl, level);
+				dunkedOn(tl, level);
 				handsOnTheWayOut(tl, level);
+				talkThroughout(tl, level);
 				ballMeetsHands(tl);
 				passHands(tl);
 				keepBodiesSolid(tl);

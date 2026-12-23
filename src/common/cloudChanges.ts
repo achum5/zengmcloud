@@ -16,6 +16,81 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1924,
+		date: "2026-12-23",
+		text: "3D games on phones: the stands are full of real people now. They used to be rows of round heads with no faces or arms until a phone had room for more, and now everybody sits, claps, stands up and waves from the first second. They are easier on the phone too, and games start smoother when a hurt player is on the bench in his own clothes. Highlight clips get the same crowd on every device.",
+	},
+	{
+		n: 1923,
+		date: "2026-12-23",
+		text: "3D games: Indiana plays in its own arena now, the real building level by level: the curved barn roof on its green steel trusses, the big windows, the two levels of suites, the terraces and bar over one end, and the long, low scoreboard with its underside full of screens. Retired numbers hang on one side and titles on the other. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1922,
+		date: "2026-12-23",
+		text: "3D games: players turn the way people do. A player's head goes first, then his chest, then his hips and feet. A slow turn takes its time and a hard one is quick, timed to real NBA game film. Before, everybody turned in one piece at one speed. Phones also have less to work out for every frame.",
+	},
+	{
+		n: 1921,
+		date: "2026-12-23",
+		text: "3D games: winning the title is a celebration now. The bench storms the floor, players hug and jump all over each other, and confetti in the team's colors comes down if they won it at home. Then the stage comes out: champions shirts and caps, the commissioner hands the trophy to the coach, and the team's best player lifts it with everybody around him. College national title games get it too.",
+	},
+	{
+		n: 1920,
+		date: "2026-12-23",
+		text: "3D games: defenders keep apart from each other the way NBA defenders do. Two or three of them used to end up on the same spot, mostly around screens and drives. Now they spread out, stay closer to their own men, and still help on drives.",
+	},
+	{
+		n: 1919,
+		date: "2026-12-23",
+		text: "3D games: Minnesota plays in its own arena now, the real building level by level: dark seats in eight straight sides, one ring of warm lit suites, a lit board over every way in upstairs, and the scoreboard with four big screens between open steel towers under a huge ring of bare truss. With the real Team Info file the arena's real name stands on that ring in lights, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1918,
+		date: "2026-12-23",
+		text: "3D games: players show what just happened to them, each in his own way. A man called for a foul turns to the ref with his palms up, a blown layup gets hands on the head or one hard clap, a bad pass gets a hand to the chest, and on a big home run somebody waves the crowd up. It builds during the game, so a guy who has been getting calls against him argues more and a guy who keeps scoring lets it out more. Most of the time it's just his face, as often as real NBA players do it.",
+	},
+	{
+		n: 1917,
+		date: "2026-12-23",
+		text: "3D games: the referees work the game like an NBA crew. Three of them split the floor, one under the basket and two up top, and trade jobs as the ball goes the other way. A raised fist stops play for a foul and an open hand for anything else, then the one who made the call shows what it was, reports it to the table and hands the ball in. They put three fingers up on a three and both arms when it drops, and they walk, jog and stay out of the players' way like real people.",
+	},
+	{
+		n: 1916,
+		date: "2026-12-23",
+		text: "3D games: a man who gets dunked on goes down and gets up like a real player now. If he stays on his feet, he staggers back a few steps before he catches his balance.",
+	},
+	{
+		n: 1915,
+		date: "2026-12-23",
+		text: '3D games: the sound is rebuilt to sound like an NBA game on TV. The crowd is minutes of real arena crowds now instead of short loops, so it rises and falls like one. The arena plays beats under possessions and gets "DE-FENSE" going, the refs\' whistles match real NBA whistles, and you can hear shoes, players and coaches shouting on the floor. Turn it on with the speaker button in a 3D game.',
+	},
+	{
+		n: 1914,
+		date: "2026-12-23",
+		text: "3D games look a little sharper on most phones and are less work to draw. The picture has up to a third more pixels in it, and the game now sends the graphics chip half as many instructions for every frame, with no more memory used. Computers get the lighter half too. If a phone can't keep up with the sharper picture, it goes back to the size it had before by itself.",
+	},
+	{
+		n: 1913,
+		date: "2026-12-23",
+		text: "3D games: ankle breakers. When a crossover or a cut really catches a defender leaning the wrong way, and the play pays off, he rocks back on his heels, puts a hand down, or goes all the way to the floor, then gets up and runs back into the play. How badly he is caught, his quickness and strength, and the ball handler's dribbling decide it. It comes a bit more than once a game, a full fall much less often, and it never changes a result.",
+	},
+	{
+		n: 1912,
+		date: "2026-12-23",
+		text: "3D games: players talk with their hands now, about as often as in a real NBA game. They call for the ball when they're open, show a target before a pass, point out screens and switches, call the play coming up the floor and wave teammates to their spots. Every signal comes from what's happening in the play, and some players talk a lot more than others.",
+	},
+	{
+		n: 1911,
+		date: "2026-12-23",
+		text: "3D games: poster dunks. When somebody goes up with a dunker and gets it, their bodies meet in the air and he is knocked back or put on the floor. The bench jumps up, the dunker stares him down, and then you get the replay. It comes about once a game, as in the NBA, and never changes a result.",
+	},
+	{
+		n: 1910,
+		date: "2026-12-23",
+		text: "3D games: Houston plays in its own arena now, the real building level by level: black seats, two floors of open suites along the sides, big round columns in the corners, padded sheets under the roof, and the giant scoreboard that is one screen all the way around with another one inside it. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1909,
 		date: "2026-12-23",
 		text: "3D games show off the arenas. A game opens on the building with its name, then cuts to the tip. You also see it between quarters, at some timeouts and after the final, as a slow moving shot from up in the seats or down on the floor. Phones get their own lighter version.",

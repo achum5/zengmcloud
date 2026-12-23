@@ -26,6 +26,8 @@ import { gamecastInfo, putCollegeLine } from "./liveGameInfo.ts";
 import { nationalBroadcastOf, nationalTag } from "./nationalBroadcast.ts";
 import { leagueBalls } from "../util/realBall.ts";
 import { realBallOf } from "../../common/realBall.ts";
+import { realTrophyShapeOf } from "../../common/realTrophyShapes.ts";
+import { leagueTrophyShapes } from "../util/realTrophyShapes.ts";
 import { cityFilmOf } from "../../common/cityFilm.ts";
 import type {
 	AllStars,
@@ -195,6 +197,26 @@ export const championshipStakes = (game: {
 				game.teams[1].playoffs?.won ?? 0,
 			) >= game.numGamesToWinSeries,
 	};
+};
+
+// A school's national title game: the last game of the national tournament's
+// bracket. Schools play no series, so their games carry no `finals` of the
+// pros' (it brings the pros' trophy and colors to the floor with it).
+const isNationalTitle = async (game: Game) => {
+	if (
+		!isSchoolTid(game.teams[0].tid) ||
+		(game as { kind?: string }).kind !== "ncaa"
+	) {
+		return false;
+	}
+	const row = (await idb.merged.playoffSeries.getCollege(game.season)).find(
+		(row) => row.college.kind === "ncaa",
+	);
+	const last = row?.series.at(-1);
+	return (
+		last?.length === 1 &&
+		(last[0]!.gids as number[] | undefined)?.includes(game.gid) === true
+	);
 };
 
 // Which round (from 0) a playoff game with no date is in, by its series.
@@ -543,6 +565,7 @@ export const liveSimOf = async (playByPlay: unknown[], boxScore: Game) => {
 		}
 	}
 	const { finals, confetti } = championshipStakes(boxScore);
+	const nationalTitle = await isNationalTitle(boxScore);
 	const out = await boxScoreToLiveSim({
 		allStars,
 		boxScore,
@@ -550,6 +573,9 @@ export const liveSimOf = async (playByPlay: unknown[], boxScore: Game) => {
 		playByPlay,
 	});
 	(out.initialBoxScore as any).finals = finals;
+	if (nationalTitle) {
+		(out.initialBoxScore as any).nationalTitle = true;
+	}
 	return out;
 };
 
@@ -657,6 +683,7 @@ export const loadLiveGame = async ({
 	}
 
 	const { finals, confetti } = championshipStakes(boxScore);
+	const nationalTitle = await isNationalTitle(boxScore);
 
 	// The season series and the standings, for the gamecast (see
 	// liveGameInfo.ts) - read before boxScoreToLiveSim empties the box
@@ -677,11 +704,21 @@ export const loadLiveGame = async ({
 		playByPlay,
 	});
 	(out.initialBoxScore as any).finals = finals;
+	if (nationalTitle) {
+		(out.initialBoxScore as any).nationalTitle = true;
+	}
 	// The league's real game ball that season, if it has one (see
 	// common/realBall.ts).
 	const ball = realBallOf(leagueBalls(), boxScore.season);
 	if (ball) {
 		(out.initialBoxScore as any).ball = ball;
+	}
+	// And, a title game, its trophy's shape (see common/realTrophyShapes.ts).
+	const trophyShape = finals
+		? realTrophyShapeOf(leagueTrophyShapes(), boxScore.season)
+		: undefined;
+	if (trophyShape) {
+		(out.initialBoxScore as any).trophyShape = trophyShape;
 	}
 	// Football: under the lights for the title game, or two of the
 	// league's better teams; in the afternoon otherwise.

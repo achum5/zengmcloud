@@ -2,6 +2,8 @@ import { assert, describe, test } from "vitest";
 import { stanchionClockPicture } from "../arena.ts";
 import { arenaSpecFor } from "../arenaSpec.ts";
 import {
+	atlasBox,
+	atlasFine,
 	BOARD_MATERIALS,
 	BOARD_STYLES,
 	type BoardData,
@@ -44,6 +46,8 @@ const NAMES = new Set([
 	"ball",
 	"plate",
 	"under",
+	"tarp",
+	"lamp",
 ]);
 
 describe("the boards over center court built in Blender", () => {
@@ -68,6 +72,9 @@ describe("the boards over center court built in Blender", () => {
 		"tilt",
 		"flare",
 		"wrap",
+		"sweep",
+		"hoop",
+		"vault",
 	] as const) {
 		test(`${style}: read as the card draws it`, async () => {
 			const b = await load(style);
@@ -96,6 +103,30 @@ describe("the boards over center court built in Blender", () => {
 			assert.isAbove(z1, z0 + 15);
 		});
 
+		test(`${style}: a phone's screens coarser only where finer than it shows, none on another's`, async () => {
+			const data = await load(style);
+			assert.strictEqual(atlasFine(data, false), 1);
+			const fine = atlasFine(data, true);
+			const [aw, ah] = data.atlas.map((n) => n * fine);
+			assert.isTrue(Number.isInteger(aw) && Number.isInteger(ah));
+			const main = data.regions.mainLong ?? data.regions.wrap!;
+			assert.isTrue(fine === 1 || (main.w / main.ft[0]) * fine >= 15);
+			const boxes = Object.values(data.regions).map((r) =>
+				atlasBox(fine, r.x, r.y, r.w, r.h),
+			);
+			for (const [i, b] of boxes.entries()) {
+				assert.isTrue(b.x >= 0 && b.y >= 0);
+				assert.isTrue(b.x + b.w <= aw! && b.y + b.h <= ah!);
+				for (const c of boxes.slice(i + 1)) {
+					assert.isTrue(
+						b.x + b.w <= c.x ||
+							c.x + c.w <= b.x ||
+							b.y + b.h <= c.y ||
+							c.y + c.h <= b.y,
+					);
+				}
+			}
+		});
 		test(`${style}: each screen inside its own picture`, async () => {
 			const b = await load(style);
 			const [w, h] = b.atlas;

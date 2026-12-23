@@ -160,6 +160,9 @@ const ANCHORS = [
 	// is). With one over an end as well: the titles there, the retired numbers
 	// here.
 	"bannersZ",
+	// Whether the retired numbers hang over the near side, the titles alone over
+	// the far (1), or both over the far (0).
+	"bannersNear",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
@@ -630,6 +633,71 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#5f6167",
 		},
 		board: "wrap",
+	},
+	// Toyota Center (opened in October 2003; its center board is 2024's).
+	houston: {
+		v: 1,
+		homes: [{ abbrev: "HOU", region: "Houston", from: 2004 }],
+		colors: {
+			plaster: "#3a3c41",
+			panel: "#a3a5a6",
+			column: "#c4c5c4",
+			suiteWall: "#978a78",
+			slab: "#7b7974",
+			riserL: "#6a6864",
+			concreteL: "#a09d95",
+			cream: "#cbc1b0",
+			tanEdge: "#dcdcd8",
+			steel: "#59626a",
+			ceiling: "#b5ae9f",
+		},
+		board: "sweep",
+	},
+	minnesota: {
+		v: 1,
+		homes: [
+			{ abbrev: "MIN", region: "Minnesota", from: 1991 },
+			// (The random players teams'.)
+			{ abbrev: "MIN", region: "Minneapolis", from: 1991 },
+		],
+		colors: {
+			plaster: "#8f8d88",
+			panel: "#6f6d69",
+			trim: "#27508c",
+			column: "#8d8c8a",
+			suiteWall: "#dcc4a0",
+			slab: "#82817e",
+			riserL: "#5a5a5b",
+			concreteL: "#8d8c88",
+			cream: "#8b8a87",
+			woodLight: "#a5825c",
+			steel: "#2b2d32",
+			ceiling: "#5f6167",
+		},
+		board: "hoop",
+	},
+	// Gainbridge Fieldhouse (Conseco, then Bankers Life; opened for 1999-2000).
+	indiana: {
+		v: 1,
+		homes: [{ abbrev: "IND", region: "Indiana", from: 2000 }],
+		colors: {
+			plaster: "#7d7972",
+			panel: "#8d8981",
+			column: "#857a6c",
+			suiteWall: "#574f47",
+			slab: "#5d5b57",
+			riserL: "#45443f",
+			concreteL: "#96928a",
+			cream: "#a89880",
+			woodLight: "#8f7152",
+			boxFront: "#37383b",
+			brick: "#7d5a4a",
+			slats: "#6a5038",
+			green: "#1f4a38",
+			steel: "#8b8a84",
+			ceiling: "#a9a79f",
+		},
+		board: "vault",
 	},
 };
 export const DEFAULT_ARENA = "garden";

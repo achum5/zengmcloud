@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { stillTimeline, type CourtTimeline } from "./director.ts";
+import { stillTimeline, type Track } from "./director.ts";
 import type { PlayerState } from "./evaluate.ts";
 import {
 	BLINK,
@@ -29,12 +29,8 @@ const man = (anim: AnimName, more: Partial<PlayerState> = {}): PlayerState =>
 		moving: false,
 		...more,
 	}) as PlayerState;
-const face = (
-	st: PlayerState,
-	t = 1000,
-	tl: CourtTimeline | undefined = stillTimeline(),
-	heat = 0,
-) => faceNow(tl, st, t, heat, undefined, 0, { ...FACE_AT_REST });
+const face = (st: PlayerState, t = 1000, heat = 0) =>
+	faceNow(st, t, heat, undefined, 0, { ...FACE_AT_REST });
 
 // (A head standing straight at his place, facing the way he does: his face's
 // middle 6.4 feet up; across, down, out of his face a unit each - see
@@ -93,22 +89,12 @@ describe("his face through the game", () => {
 		expect(Math.max(...opens)).toBeGreaterThan(0.2);
 		expect(Math.min(...opens)).toBeLessThan(0.1);
 	});
-	test("his dunk: a shout let out after it, gone again", () => {
-		const tl: CourtTimeline = {
-			...stillTimeline(),
-			fx: [{ kind: "dunk", t: 1000, pid: 3 }],
-		};
-		expect(face(man("easy"), 1400, tl).jaw).toBeGreaterThan(0.5);
-		expect(face(man("easy"), 2500, tl).jaw).toBe(0);
-		// (Another man's dunk: nothing on his face.)
-		expect(face(man("easy", { pid: 4 }), 1400, tl).jaw).toBe(0);
-	});
 	test("worn out: his mouth open with his breath; rested, shut", () => {
 		const most = (heat: number) =>
 			Math.max(
 				...Array.from(
 					{ length: 60 },
-					(_, k) => face(man("easy"), k * 100, undefined, heat).jaw,
+					(_, k) => face(man("easy"), k * 100, heat).jaw,
 				),
 			);
 		expect(most(0)).toBe(0);
@@ -170,6 +156,37 @@ describe("where his eyes are", () => {
 		expect(on?.x).toBe(70);
 		expect(on?.y).toBe(10);
 		expect(on?.z).toBeGreaterThan(3);
+	});
+	test("telling a man something: on whom he tells, then back on the ball", () => {
+		const st = man("easy");
+		const tl = stillTimeline();
+		const track = (pid: number, start: { x: number; y: number }) =>
+			({
+				pid,
+				team: 0,
+				start,
+				moves: [],
+				acts: [],
+				arms: [],
+				faces: [],
+				looks: [],
+				shown: [[0, true]],
+			}) as Track;
+		const he = track(st.pid, { x: st.x, y: st.y });
+		he.arms.push({
+			kind: "talk",
+			say: "point",
+			at: 9,
+			t0: 1000,
+			t1: 1900,
+		} as Track["arms"][number]);
+		tl.tracks.set(st.pid, he);
+		tl.tracks.set(9, track(9, { x: 70, y: 10 }));
+		const on = eyesOn(tl, st, 1450, ball, [st]);
+		expect(on?.x).toBeCloseTo(70, 0);
+		expect(on?.y).toBeCloseTo(10, 0);
+		expect(eyesOn(tl, st, 800, ball, [st])).toEqual(ball);
+		expect(eyesOn(tl, st, 1950, ball, [st])).toEqual(ball);
 	});
 	test("loose: on the ball - not once it is put away, out of the building", () => {
 		const st = man("easy");

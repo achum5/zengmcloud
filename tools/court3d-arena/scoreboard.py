@@ -50,7 +50,12 @@
 #       build_tilt; flare: another's, four alike leaning
 #       out, narrow ones between - see build_flare; wrap: another's, four edge
 #       to edge, a band out over their tops, four more in under them facing
-#       in, one over each end - see build_wrap; or clocks:
+#       in, one over each end - see build_wrap; sweep: another's, one
+#       screen right round a box with round corners, another round its inside
+#       - see build_sweep; hoop: another's, four in
+#       open towers of steel under a round band, a bigger ring of truss over
+#       all of it with the name on - see build_hoop; vault: another's, long
+#       and low, six more over the ends - see build_vault; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -106,6 +111,11 @@ MATS = [
     ("gold", "#bcb39a", 0.4),
     ("plate", "#a7a69f", 0.5),
     ("back", "#5c6066", 0.6),
+    # (Minneapolis: the big ring's bright bare truss.)
+    ("truss", "#e4e3dd", 0.45),
+    # (A sign of letters standing on their own: a screen, seen through
+    # wherever its picture is dark.)
+    ("letters", "#000000", 0.25),
 ]
 MAT = {m[0]: i for i, m in enumerate(MATS)}
 SCREEN = MAT["screen"]
@@ -146,11 +156,19 @@ if STYLE == "tilt":
 if STYLE == "wrap":
     PX.update(main=14.4, bar=18, name=22)
 
+if STYLE == "hoop":
+    PX.update(main=18, bar=20, lower=18, name=18, belly=9)
+
 if STYLE == "wedge":
     PX.update(main=16, bar=18, name=18, belly=8)
 
+if STYLE == "vault":
+    PX.update(main=13.2, bar=21, lower=18, name=22)
 if STYLE == "flare":
     PX.update(main=20, bar=18, lower=18, name=20, belly=9)
+
+if STYLE == "sweep":
+    PX.update(main=13.5, name=16, belly=6)
 
 
 def hexrgb(h, a=1.0):
@@ -177,7 +195,7 @@ def B(p):
 def face(pts, mat, out, uvs=None):
     """A face through the game's points pts, turned to face `out` (the game's
     frame: which way is outward), into the screens' mesh or the housing's."""
-    target = screens if mat == "screen" else housing
+    target = screens if mat in ("screen", "letters") else housing
     vs = [target.verts.new(B(p)) for p in pts]
     f = target.faces.new(vs)
     f.material_index = MAT[mat]
@@ -516,12 +534,12 @@ def rod(a, b, r, mat, n=6):
         face([tuple(a + o0 * r), tuple(a + o1 * r), tuple(b + o1 * r), tuple(b + o0 * r)], mat, tuple(om))
 
 
-def speaker(x, y, top, boxes=6, w=3.4, h=1.15, d=2.1, up=CZ + 2, curl=(1.5, 2.2)):
+def speaker(x, y, top, boxes=6, w=3.4, h=1.15, d=2.1, up=CZ + 2, curl=(1.5, 2.2), face_to=None):
     """A line array at (x, y) hung from `top`, facing out from the board, its
     cables going `up`; curl: how far each box tips under the one over it
     (degrees: the first, how much more each one on; less than nothing, back
-    under the board)."""
-    fx, fy = norm2(x - CX, y - CY)
+    under the board); face_to: the way it faces, if not out from the board."""
+    fx, fy = face_to or norm2(x - CX, y - CY)
     ax = (fx, fy, 0.0)
     ay = (-fy, fx, 0.0)
     # Its frame (the bumper) and the two cables up off it.
@@ -864,6 +882,16 @@ BAY = {
     # What it all hangs from.
     "hang": 116.0,
 }
+
+
+def letters(lo, hi, reg, out):
+    """A sign of letters on their own through two lines of points (as panel's):
+    its picture and nothing round it."""
+    n = len(lo) - 1
+    region(reg, sum(math.dist(lo[i], lo[i + 1]) for i in range(n)), math.dist(lo[n // 2], hi[n // 2]), "main")
+    for i in range(n):
+        u0, u1 = i / n, (i + 1) / n
+        SIDES.append((face([lo[i], lo[i + 1], hi[i + 1], hi[i]], "letters", (*out, 0), uvs=[(u0, 1), (u1, 1), (u1, 0), (u0, 0)]), reg))
 
 
 def panel(lo, hi, reg, out, lip=0.35, thick=1.0, back=None, mat="housing", behind=None):
@@ -1841,6 +1869,153 @@ def build_tilt():
     return None, z0
 
 
+# Gainbridge Fieldhouse's own (STYLE=vault), of 2020: long and low, four big
+# screens (two of them 53 ft across) leaning out as they go up, black down its
+# corners between them; a band of screens right round over them and one under
+# them with the score; its underside black, sloping in to a well with four more
+# facing in, tipped down to the floor seats. Open on top. No name on it: the
+# building's is on two of the boards along its lower ring. And six more, three
+# over each end, hung between the roof's trusses (11 x 22 ft, the maker's
+# figure). How big each part is and where it hangs: off two photos solved from
+# the court's lines, 2026-12-23.
+VAULT = {
+    # (Half how long, half how deep, z: the top band's foot, its top; the big
+    # screens' feet, their tops; the lower band's.)
+    "top": ((27.4, 16.1, 65.8), (27.4, 16.1, 70.9)),
+    "main": ((26.5, 11.9, 45.8), (26.8, 15.2, 65.7)),
+    "bar": ((26.4, 12.0, 40.2), (26.4, 12.0, 45.3)),
+    "well": (22.0, 8.6, 38.2),
+    "in": (5.8, 1.6),  # (the ones inside: how high, how far each leans in)
+    # (The ones over the ends: how far out, their middles, half how wide, z.)
+    "ends": (163.0, (-45.3, 0.0, 45.3), 11.0, 94.3, 105.3),
+    # (The name's two, on the lower ring: along the side from its middle, how
+    # far out, half how wide, z.)
+    "signs": ((13.5, -1), (-11.8, 1), 89.35, 5.3, 26.0, 28.05),
+    "hang": 126.0,
+}
+
+
+def build_vault():
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    up = VAULT["hang"]
+
+    def line(o, q, t0=-1, t1=1, off=0.0):
+        # Across a side at q, left to right from in front of it.
+        w, d = (q[0], q[1]) if o[1] else (q[1], q[0])
+        return [(CX + o[0] * (d + off) + o[1] * w * t, CY + o[1] * (d + off) - o[0] * w * t, q[2]) for t in (t0, t1)]
+
+    def screen(o, lo, hi, reg, e, lip):
+        # One side, flat, black round it. Its picture is drawn in as it narrows
+        # toward its foot, so none of it is cut off - in pieces, or it would
+        # bend along the one it is drawn in two halves on.
+        wl, wh = (lo[0], hi[0]) if o[1] else (lo[1], hi[1])
+        wide = (wl + wh) / 2 - e
+        slope = math.hypot(hi[2] - lo[2], (hi[1] - lo[1]) if o[1] else (hi[0] - lo[0]))
+        t = lip / slope
+        mix = lambda f: tuple(a + (b - a) * f for a, b in zip(lo, hi))
+        a, b = mix(t), mix(1 - t)
+        wa, wb = (a[0], b[0]) if o[1] else (a[1], b[1])
+        A, B = line(o, a, -1 + e / wa, 1 - e / wa), line(o, b, -1 + e / wb, 1 - e / wb)
+        region(reg, 2 * wide, slope - 2 * lip, "main" if reg.startswith("main") else "bar")
+        out = (*o, 0)
+        nu, nv = (8, 4) if abs(wh - wl) > 1 else (1, 1)
+        at = lambda u, v: tuple((p + (q - p) * u) * (1 - v) + (r_ + (s_ - r_) * u) * v for p, q, r_, s_ in zip(A[0], A[1], B[0], B[1]))
+        for i in range(nu):
+            for j in range(nv):
+                cs = [(i / nu, j / nv), ((i + 1) / nu, j / nv), ((i + 1) / nu, (j + 1) / nv), (i / nu, (j + 1) / nv)]
+                SIDES.append((face([at(*c) for c in cs], "screen", out, uvs=[(u, 1 - v) for u, v in cs]), reg))
+        L, H = line(o, lo), line(o, hi)
+        for q in ([L[0], L[1], A[1], A[0]], [B[0], B[1], H[1], H[0]], [L[0], A[0], B[0], H[0]], [A[1], L[1], H[1], B[1]]):
+            face(q, "bezel", out)
+
+    (t0, t1), (m0, m1), (b0, b1) = VAULT["top"], VAULT["main"], VAULT["bar"]
+    foot = lambda q: box_foot(2 * q[0], 2 * q[1])
+    for o in ways:
+        end = "End" if o[0] else "Long"
+        screen(o, m0, m1, "main" + end, 0.7, 0.15)
+        screen(o, b0, b1, "bar" + end, 0.15, 0.12)
+        # (The dark between them.)
+        for p, q in ((b1, m0), (m1, t0)):
+            P, Q = line(o, p), line(o, q)
+            face([P[0], P[1], Q[1], Q[0]], "bezel", (*o, 0.6 if p is b1 else -0.6))
+    # The top band, one picture along each long side and round onto its end.
+    f = foot(t0)
+    level(f, foot(t1), t0[2], t1[2], ["lower"] * 4, lip=0.12, cap_top=False, cap_bottom=False, repeat=2)
+    region("lower", 2 * (t0[0] + t0[1]) - 4 * RECESS, t1[2] - t0[2] - 0.24, "lower")
+    for o in ways:
+        # (Its back, seen over its far side's edge.)
+        P, Q = line(o, t0, off=-1.0), line(o, t1, off=-1.0)
+        face([P[0], P[1], Q[1], Q[0]], "deck", (-o[0], -o[1], 0))
+        Q2 = line(o, t1)
+        face([Q[0], Q[1], Q2[1], Q2[0]], "deck", (0, 0, 1))
+    # Its underside: sloping in to the well, the screens round that.
+    wx, wy, wz = VAULT["well"]
+    h, lean = VAULT["in"]
+    for o in ways:
+        P, Q = line(o, (wx, wy, wz)), line(o, b0)
+        face([P[0], P[1], Q[1], Q[0]], "housing", (o[0] * 0.3, o[1] * 0.3, -1))
+        i0, i1 = (wx - 0.1, wy - 0.1, wz + 0.3), (wx - 0.1 - lean, wy - 0.1 - lean, wz + 0.3 + h)
+        back = (-o[0], -o[1])
+        parts = ((-1, -0.47, "sideWrap"), (-0.47, 0.47, "barRound"), (0.47, 1, "sideWrap")) if o[1] else ((-1, 1, "sideWrap"),)
+        w = wx if o[1] else wy
+        for a, b, reg in parts:
+            k = (w - lean - 0.3) / w
+            lo = [(CX + o[0] * (i0[0] if o[0] else 0) + o[1] * w * k * t, CY + o[1] * (i0[1] if o[1] else 0) - o[0] * w * k * t, i0[2]) for t in (b, a)]
+            hi = [(CX + o[0] * (i1[0] if o[0] else 0) + o[1] * w * k * t, CY + o[1] * (i1[1] if o[1] else 0) - o[0] * w * k * t, i1[2]) for t in (b, a)]
+            panel(lo, hi, reg, back, lip=0.12, thick=0.4)
+    region("name", 2 * VAULT["signs"][3], VAULT["signs"][5] - VAULT["signs"][4], "name")
+    # (Dark over them, and what holds it all: open on top, a truss round it and
+    # across.)
+    zc = wz + h + 0.8
+    face([(*p, zc) for p in box_foot(2 * m0[0] - 1, 2 * m0[1] - 1)], "grille", (0, 0, -1))
+    for o in ways:
+        P, Q = line(o, (wx, wy, wz)), line(o, (wx, wy, zc))
+        face([P[0], P[1], Q[1], Q[0]], "bezel", (-o[0], -o[1], 0))
+    face([(*p, zc + 0.3) for p in box_foot(2 * m0[0] - 1, 2 * m0[1] - 1)], "deck", (0, 0, 1))
+    zt = t1[2] - 0.8
+    cx, cy = t0[0] - 1.6, t0[1] - 1.6
+    ring = [(CX + sx * cx, CY + sy * cy) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    spans = [*zip(ring, ring[1:] + ring[:1]), *(((CX + x, CY - cy), (CX + x, CY + cy)) for x in (-13.0, 0.0, 13.0))]
+    for a, b in spans:
+        for z in (zt - 3.0, zt):
+            rod((*a, z), (*b, z), 0.16, "steel", 4)
+        n = max(2, 2 * round(math.dist(a, b) / 12))
+        p = lambda t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+        for i in range(n):
+            rod((*p(i / n), zt if i % 2 else zt - 3.0), (*p((i + 1) / n), zt - 3.0 if i % 2 else zt), 0.09, "steel", 4)
+    for x in (-13.0, 0.0, 13.0):
+        for y in (-7.0, 7.0):
+            box((CX + x - 0.9, CY + y - 0.7, zt), (CX + x + 0.9, CY + y + 0.7, zt + 1.7), "cabinet")
+            for d in (-0.35, 0.35):
+                rod((CX + x + d, CY + y, zt + 1.7), (CX + x + 2 * d, CY + y, up), 0.07, "cable", 4)
+    # Its speakers: two over each long side, one off each end.
+    big = {"boxes": 9, "w": 4.2, "h": 1.4, "d": 2.4, "up": up, "curl": (0.6, 1.5)}
+    for s in (-1, 1):
+        speaker(CX + s * 30.5, CY, 88.0, **big)
+        for sy in (-1, 1):
+            speaker(CX + s * 11.0, CY + sy * 19.0, 88.0, face_to=(0, sy), **big)
+    # The six over the ends (the middle one with the game on it).
+    x, ys, hw, z0, z1 = VAULT["ends"]
+    for s in (-1, 1):
+        o = (-s, 0)
+        for y in ys:
+            at = lambda z: [(CX + s * x, CY + y - o[0] * hw * t, z) for t in (-1, 1)]
+            panel(at(z0), at(z1), "topSide" if y else "wrap", o, lip=0.15, thick=1.0)
+            for t in (-0.75, 0.75):
+                rod((CX + s * (x + 0.5), CY + y + hw * t, z1), (CX + s * (x + 0.5), CY + y + hw * t, up - 8), 0.1, "cable", 4)
+    # The building's name on the lower ring, one a side.
+    *two, d, hw, z0, z1 = VAULT["signs"]
+    for x, sy in two:
+        o = (0, -sy)
+        at = lambda z: [(CX + x + o[1] * hw * t, CY + sy * d, z) for t in (-1, 1)]
+        A, B = at(z0), at(z1)
+        # (The gray metal between the ring's boards, either side of it.)
+        for t0, t1 in ((-1.28, -1), (1, 1.28)):
+            face([(CX + x + o[1] * hw * t, CY + sy * d, z) for t, z in ((t0, z0 - 0.4), (t1, z0 - 0.4), (t1, z1 + 0.15), (t0, z1 + 0.15))], "plate", (*o, 0))
+        SIDES.append((face([A[0], A[1], B[1], B[0]], "screen", (*o, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "name"))
+    return None, b0[2]
+
+
 # Scotiabank Arena's own (STYLE=belt), of 2015: four big screens (32.3 x 18.9
 # ft, the maker's figures) leaning out as they go up, the home team's colors
 # down the corners between them; a belt of screens round over them (44.1 a
@@ -1993,6 +2168,284 @@ def build_wrap():
         for t in (-0.7, 0.7):
             rod((CX + s * (x + 0.5), CY + half * t, b), (CX + s * (x + 0.5), CY + half * t, up), 0.09, "cable", 4)
     return None, ze
+# Toyota Center's own (STYLE=sweep), of 2024: one tall screen right round a
+# long box, its corners tight and round, its sides bowed a little; under it a
+# dark band of small lights; a second screen round the inside, facing in, under
+# a dark ceiling with the team's name across it. The building's name stands on
+# each long side. A wide screen more under the roof at each end. All of it
+# crossed from two or more of the team's seat tour's pictures, whose places
+# are solved from the court's lines, 2026-12-23.
+SWEEP = {
+    # (Half as long, half as deep, the corners' radius, the bow, its foot and top.)
+    "ring": (24.9, 15.4, 2.6, 0.6, 34.8, 64.3),
+    # (Inside, how far in from there: at its foot, at its top; their z; the
+    # ceiling's.)
+    "in": (1.3, 2.6, 32.5, 40.4, 41.6),
+    # (The cloth on the ceiling, half its size; how far off the middle.)
+    "tarp": (21.0, 8.25, 1.7),
+    # (Half as wide, as tall, its foot.)
+    "name": (20.75, 5.2, 64.6),
+    # (Over an end: how far from the middle, half as wide, its foot and top.)
+    "end": (175.0, 21.6, 77.0, 94.0),
+    # (The speakers: out along and across, their top; the middle pair's.)
+    "arrays": (39.5, 22.0, 78.0, 88.0),
+    "hang": 128.0,
+}
+
+
+def sweep_foot(back=0.0, N=6, K=3):
+    """The ring's outline, `back` in from it: each side from the middle of the
+    corner on its left to the middle of the one on its right; how many of its
+    points a side has."""
+    a, b, r, bow = SWEEP["ring"][:4]
+    a, b, r = a - back, b - back, max(0.6, r - back)
+    out = []
+    for ox, oy in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        rx, ry = oy, -ox
+        d, h = (b, a) if oy else (a, b)
+        at = lambda u, o: out.append((CX + ox * o + rx * u, CY + oy * o + ry * u))
+        for i in range(K):
+            t = math.radians(45 * (1 - i / K))
+            at(-h + r - r * math.sin(t), d - r + r * math.cos(t))
+        for i in range(N + 1):
+            t = -1 + 2 * i / N
+            at((h - r) * t, d + bow * (1 - t * t))
+        for i in range(1, K):
+            t = math.radians(45 * i / K)
+            at(h - r + r * math.sin(t), d - r + r * math.cos(t))
+    return out, len(out) // 4
+
+
+def build_sweep():
+    _, b, _, bow, z0, z1 = SWEEP["ring"]
+    up = SWEEP["hang"]
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    ring, m = sweep_foot()
+    n = len(ring)
+    skins = ["mainEnd" if i // m % 2 else "mainLong" for i in range(n)]
+    screens_of(ring, skins, z1 - z0 - 0.1, "main")
+    level(ring, ring, z0, z1, skins, lip=0.05, cap_top=False, cap_bottom=False)
+    # Under it: the dark band, its lights, a pale edge; then in and up, the
+    # screen that faces in.
+    i0, i1, zi, zt, zc = SWEEP["in"]
+    under, edge, foot, top = (sweep_foot(back)[0] for back in (0.9, 0.5, i0, i1))
+    for i in range(n):
+        j = (i + 1) % n
+        o = (*outward(ring[i], ring[j]), 0)
+        q = lambda f, z, g, y: [(*f[i], z), (*f[j], z), (*g[j], y), (*g[i], y)]
+        face(q(ring, z0, under, z0), "housing", (0, 0, -1))
+        face(q(under, zi + 0.5, under, z0), "housing", o)
+        face(q(edge, zi + 0.5, under, zi + 0.5), "plate", (0, 0, 1))
+        face(q(edge, zi, edge, zi + 0.5), "plate", o)
+        face(q(edge, zi, foot, zi), "plate", (0, 0, -1))
+        face(q(ring, z1, top, z1 - 0.4), "trim", (0, 0, 1))
+    # The lamps in the band: in pairs, lit, tipped down a little.
+    region("lamp", 1.0, 1.0, "belly", px=16)
+    for ox, oy in ways:
+        d, h = (b, SWEEP["ring"][0]) if oy else (SWEEP["ring"][0], b)
+        N = 7 if oy else 4
+        for k in range(N):
+            for t in (-1.0, 1.0):
+                w = -h + 3.2 + (2 * h - 6.4) * k / (N - 1) + t
+                f = d + bow * (1 - (w / h) ** 2) - 0.3
+                P = lambda u, v, z: (CX + ox * (f + v) + oy * (w + u), CY + oy * (f + v) - ox * (w + u), z0 + z)
+                box(*(tuple(g(p, q) for p, q in zip(P(-0.75, -0.6, -1.5), P(0.75, -0.05, -0.3))) for g in (min, max)), "cabinet")
+                pts = [P(-0.62, -0.02, -0.42), P(0.62, -0.02, -0.42), P(0.62, -0.08, -1.38), P(-0.62, -0.08, -1.38)]
+                SIDES.append((face(pts, "screen", (ox, oy, -0.1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "lamp"))
+    # (Each side's in its frame, a corner's half at either end of it; from the
+    # middle its left end is the far one's right.)
+    for k, o in enumerate(ways):
+        side = lambda f, z: [(*f[(k * m + i) % n], z) for i in range(m + 1)][::-1]
+        panel(side(foot, zi + 0.12), side(top, zt), "barLong" if o[1] else "barEnd", (-o[0], -o[1]), lip=0.12, thick=0.3)
+    face([(*p, zc) for p in top], "deck", (0, 0, -1))
+    face([(*p, zc + 0.3) for p in top], "deck", (0, 0, 1))
+    for i in range(n):
+        j = (i + 1) % n
+        o = outward(ring[i], ring[j])
+        # (Over it to the ceiling, and its back seen from on top.)
+        for a, c in ((zt, zc), (zc + 0.3, z1 - 0.4)):
+            face([(*top[i], a), (*top[j], a), (*top[j], c), (*top[i], c)], "housing", (-o[0], -o[1], 0))
+    # The ceiling's ribs, the cloth under them.
+    tw, th, off = SWEEP["tarp"]
+    for x in range(-20, 21, 4):
+        for y0, y1 in ((-12.6, off - th - 0.6), (off + th + 0.6, 12.6)):
+            box((CX + x - 0.15, CY + y0, zc - 0.5), (CX + x + 0.15, CY + y1, zc), "trim")
+    region("tarp", 2 * tw, 2 * th, "belly")
+    P = lambda sx, sy: (CX + sx * tw, CY + off + sy * th, zc - 0.7)
+    SIDES.append((face([P(-1, 1), P(1, 1), P(1, -1), P(-1, -1)], "screen", (0, 0, -1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "tarp"))
+    # On top: what it hangs from, its cables; the name on the long sides.
+    truss(box_foot(40, 24), z1 - 0.2, 2.4, "steel")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for x in (10.0, 19.0):
+                x, y = CX + sx * x, CY + sy * 12.0
+                box((x - 0.7, y - 0.6, z1 + 2.2), (x + 0.7, y + 0.6, z1 + 3.8), "cabinet")
+                rod((x, y, z1 + 3.8), (x, y, up), 0.09, "cable", 4)
+    nw, nh, zn = SWEEP["name"]
+    region("name", 2 * nw, nh, "name")
+    for o in (ways[0], ways[2]):
+        name_sign(nw, nh, zn, b + bow - 0.5, o, foot=z1 - 0.2)
+    # The speakers: a long one curling in off each corner, a short one beside it;
+    # a pair back to back over the middle.
+    x, y, t, tm = SWEEP["arrays"]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            speaker(CX + sx * x, CY + sy * y, t, boxes=9, w=4.2, h=1.4, d=2.4, up=up, curl=(0.0, -1.5))
+            speaker(CX + sx * (x - 5.0), CY + sy * (y - 3.6), t - 1.0, boxes=3, w=3.4, h=1.5, d=2.2, up=up, curl=(0.0, 0.0))
+        speaker(CX, CY + sx * 1.6, tm, boxes=11, w=4.4, h=1.45, d=2.4, up=up, curl=(0.0, -0.3))
+    # The two over the ends.
+    d, hw, za, zb = SWEEP["end"]
+    for s in (-1, 1):
+        at = lambda z: [(CX + s * d, CY + s * hw * t, z) for t in (-1, 1)]
+        panel(at(za), at(zb), "wrap", (-s, 0), lip=0.25, thick=1.4)
+        for t in (-0.8, -0.3, 0.3, 0.8):
+            rod((CX + s * (d + 0.7), CY + hw * t, zb), (CX + s * (d + 0.7), CY + hw * t, up), 0.1, "cable", 4)
+        name_sign(12.0, 3.0, zb + 0.7, -d, (-s, 0), foot=zb)
+    return None, z0
+
+
+# Target Center's own (STYLE=hoop), of 2016: four alike screens leaning out as
+# they go up (33 x 18 ft, the maker's figure), the score on a strip over each,
+# open towers of steel lattice between them; a round band over them; over that,
+# wider, a ring of white truss with the building's name standing on it on each
+# side; a ring of truss round its foot, screens in under it facing in. Every
+# size of it fitted at once to four photos whose cameras are solved from the
+# court's lines, 2026-12-23. Its four boards over the stands' corners and the
+# speakers from there and its seat views.
+HOOP = {
+    # (How far out, z: the picture's foot and top, the strip's.)
+    "main": ((20.5, 39.4), (22.9, 57.4)),
+    "bar": ((23.4, 57.8), (24.3, 64.0)),
+    "half": 16.5,
+    "bow": 0.9,
+    "band": (29.6, 66.1, 70.9),
+    "ring": (39.4, 35.6, 75.4, 79.8),  # its outside, inside, foot, top
+    "foot": (21.6, 19.4, 37.9, 39.2),
+    "in": (8.4, 15.8, 40.2, 44.6),  # the ones inside: half how wide, out, z
+    "name": (15.4, 5.0),
+    # (Each corner's: how far out along, across; half how wide, how high, its
+    # middle; how far its foot is back of its top; the way it faces, degrees
+    # round from the ends toward the sides.)
+    "corner": (142.0, 82.0, 10.8, 12.0, 93.0, 2.2, 31.0),
+    "arrays": (40.4, 40.5, 102.0),
+    "roof": 113.0,
+}
+
+
+def hoop_ring(R, r, z0, z1, m, thick, lace, mat="truss"):
+    """A ring of box truss: four hoops, the lacing between each two."""
+    at = lambda q, z, i: (CX + q * math.cos(2 * math.pi * i / m), CY + q * math.sin(2 * math.pi * i / m), z)
+    for i in range(m):
+        for q in (R, r):
+            for z in (z0, z1):
+                rod(at(q, z, i), at(q, z, i + 1), thick, mat, 3)
+            if q == R or z1 - z0 > 3:
+                # (Its two sides: zigzag up and down.)
+                rod(at(q, z0, i), at(q, z1, i + 0.5), lace, mat, 3)
+                rod(at(q, z1, i + 0.5), at(q, z0, i + 1), lace, mat, 3)
+        rod(at(R, z0, i), at(r, z0, i + 1), lace, mat, 3)
+
+
+def build_hoop():
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    half, bow = HOOP["half"], HOOP["bow"]
+    N = 6
+
+    def line(o, d, z, h=half, b=bow, turn=1):
+        # Across a side, left to right from in front of it.
+        r = (o[1] * turn, -o[0] * turn)
+        return [(CX + o[0] * (d + b * (1 - k * k)) + r[0] * h * k, CY + o[1] * (d + b * (1 - k * k)) + r[1] * h * k, z) for k in (-1 + 2 * i / N for i in range(N + 1))]
+
+    for o in ways:
+        for key, reg in (("main", "mainLong"), ("bar", "barLong")):
+            (d0, z0), (d1, z1) = HOOP[key]
+            panel(line(o, d0, z0), line(o, d1, z1), reg, o, lip=0.08, thick=0.9, behind="housing")
+        # In under it, one facing in, tipped down a little.
+        h, d, z0, z1 = HOOP["in"]
+        flat = lambda d, z: line(o, d, z, h, 0.0, -1)[:: N]
+        panel(flat(d, z0), flat(d - 1.0, z1), "belly", (-o[0], -o[1]), lip=0.12, thick=0.5)
+    # The towers between them: each two posts up the screens' edges and one in
+    # behind, the lacing round it.
+    za, zb = HOOP["foot"][2], HOOP["band"][1] + 0.6
+    lean = (HOOP["main"][1][0] - HOOP["main"][0][0]) / (HOOP["main"][1][1] - HOOP["main"][0][1])
+    out = lambda z: HOOP["main"][0][0] + (z - HOOP["main"][0][1]) * lean
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            legs = [
+                lambda z: (CX + sx * (half + 0.7), CY + sy * (out(z) - 0.3), z),
+                lambda z: (CX + sx * (out(z) - 0.3), CY + sy * (half + 0.7), z),
+                lambda z: (CX + sx * (half + 0.3), CY + sy * (half + 0.3), z),
+            ]
+            for g in legs:
+                rod(g(za), g(zb), 0.19, "steel", 3)
+            n = 5
+            for a, b in ((0, 1), (1, 2), (2, 0)):
+                for i in range(n):
+                    z0, z1 = za + (zb - za) * i / n, za + (zb - za) * (i + 1) / n
+                    p, q = (legs[a], legs[b]) if i % 2 else (legs[b], legs[a])
+                    rod(p(z0), q(z1), 0.09, "steel", 3)
+                    rod(p(z1), q(z1), 0.09, "steel", 3)
+    # The frame over the screens, dark in the middle of it.
+    zt = HOOP["bar"][1][1]
+    foot = box_foot(44.0, 44.0, 4.0)
+    face([(*p, zt) for p in foot], "grille", (0, 0, -1))
+    face([(*p, zt + 0.3) for p in foot], "deck", (0, 0, 1))
+    # The band round over them.
+    R, z0, z1 = HOOP["band"]
+    m = 32
+    ring = lambda q: [(CX + q * math.cos(t), CY + q * math.sin(t)) for t in (math.pi / 2 - 2 * math.pi * (i - 0.5) / m for i in range(m))]
+    band_ = ring(R)
+    screens_of(band_, ["lower"] * m, z1 - z0 - 0.2, "lower", 4, -4)
+    level(band_, band_, z0, z1, ["lower"] * m, lip=0.1, repeat=4, offset=-4, cap_top=False, cap_bottom=False)
+    inn = ring(R - 1.2)
+    for i in range(m):
+        j = (i + 1) % m
+        w = outward(band_[i], band_[j])
+        for z, up in ((z0, -1), (z1, 1)):
+            face([(*band_[i], z), (*band_[j], z), (*inn[j], z), (*inn[i], z)], "housing", (0, 0, up))
+        face([(*inn[i], z0), (*inn[j], z0), (*inn[j], z1), (*inn[i], z1)], "housing", (-w[0], -w[1], 0))
+    for i in range(8):
+        # (Its arms in to the frame.)
+        a = 2 * math.pi * (i + 0.5) / 8
+        c, k = math.cos(a), math.sin(a)
+        q = 21.5 / max(abs(c), abs(k))
+        rod((CX + c * (R - 1.2), CY + k * (R - 1.2), z0 + 0.8), (CX + c * q, CY + k * q, zt + 0.2), 0.14, "steel", 4)
+    # The ring round its foot; the big one over it all.
+    r0, r1, z0, z1 = HOOP["foot"]
+    hoop_ring(r0, r1, z0, z1, 16, 0.13, 0.07, "steel")
+    R, r, z0, z1 = HOOP["ring"]
+    hoop_ring(R, r, z0, z1, 32, 0.22, 0.11)
+    for i in range(12):
+        a = 2 * math.pi * (i + 0.5) / 12
+        c, k = math.cos(a), math.sin(a)
+        rod((CX + c * r, CY + k * r, z1), (CX + c * r, CY + k * r, HOOP["roof"]), 0.07, "cable", 3)
+        rod((CX + c * (HOOP["band"][0] - 0.6), CY + k * (HOOP["band"][0] - 0.6), HOOP["band"][2]), (CX + c * (HOOP["band"][0] - 0.6), CY + k * (HOOP["band"][0] - 0.6), HOOP["roof"]), 0.06, "cable", 3)
+        if i % 3 != 1:
+            # (Lamps hung from it.)
+            x, y = CX + c * (R + r) / 2, CY + k * (R + r) / 2
+            box((x - 0.7, y - 0.7, z0 - 1.9), (x + 0.7, y + 0.7, z0 - 0.2), "cabinet")
+    # The name, standing on it on each side, bent as it is.
+    hw, nh = HOOP["name"]
+    bend = lambda o, z: [(CX + o[0] * math.cos(t) * (R + 0.2) + o[1] * math.sin(t) * (R + 0.2), CY + o[1] * math.cos(t) * (R + 0.2) - o[0] * math.sin(t) * (R + 0.2), z) for t in (hw / R * k / 5 for k in range(-5, 6))]
+    for o in ways:
+        letters(bend(o, z1 + 0.1), bend(o, z1 + 0.1 + nh), "name", o)
+    # The speakers at its four corners.
+    x, y, t = HOOP["arrays"]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            speaker(CX + sx * x, CY + sy * y, t, boxes=9, w=4.0, h=1.4, d=2.4, up=HOOP["roof"], curl=(0.4, 0.9))
+    # One over each of the stands' corners, tipped down.
+    mx, my, hw, h, zm, tip, turn = HOOP["corner"]
+    region("wrap", 2 * hw - 0.3, h - 0.3, "main", px=14)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            nx, ny = -sx * math.cos(math.radians(turn)), -sy * math.sin(math.radians(turn))
+            at = lambda k, back, z: (CX + sx * mx + ny * hw * k - nx * back, CY + sy * my - nx * hw * k - ny * back, z)
+            foot, top = (tip / 2, zm - h / 2), (-tip / 2, zm + h / 2)
+            panel([at(-1, *foot), at(1, *foot)], [at(-1, *top), at(1, *top)], "wrap", (nx, ny), lip=0.15, thick=0.8)
+            for k in (-0.75, 0.75):
+                rod(at(k, 0.0, zm + h / 2), at(k, 0.0, HOOP["roof"]), 0.09, "cable", 3)
+    return None, HOOP["main"][0][1]
 
 
 def build_tower():
@@ -2599,7 +3052,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -2637,7 +3090,7 @@ for name, alb, rough in MATS:
     b.inputs["Roughness"].default_value = rough
     if name in ("steel", "trim"):
         b.inputs["Metallic"].default_value = 0.6
-    if name == "screen":
+    if name in ("screen", "letters"):
         # (Lit by itself: what the building's screens give off on the
         # housing round them, the average of a night's pictures.)
         b.inputs["Emission Color"].default_value = hexrgb(os.environ.get("SCREEN_GLOW", "#b8c4dc"))
@@ -2725,6 +3178,13 @@ for i, (x, y, z) in enumerate(LIGHTS):
     ax = min(COURT_W - 6, max(6, x)) * 0.6 + COURT_W / 2 * 0.4
     ay = min(44, max(6, y)) * 0.6 + 25 * 0.4
     add_spot(f"court{i}", (x, y, z), (ax, ay, 0), COURT_POWER, 62, 0.55)
+if STYLE == "hoop":
+    # (Its bright truss stands clear of the court's lights: what the rows out
+    # over the stands give it.)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for k in (34, 84):
+                add_spot("rows", (COURT_W / 2 + sx * k, 25 + sy * 72, 104), (COURT_W / 2, 25, 74), 60000, 70, 0.8)
 HOUSE = float(os.environ.get("HOUSE_POWER", "0.3"))
 for cx, cy, sx, sy in (
     ((X0 + X1) / 2, Y0 - 32, X1 - X0 + 40, 40),
@@ -2766,6 +3226,8 @@ CAMS = {
     # The wedge's: where the photo it was measured on was taken.
     "wedge": ((-33.4, 163.5, 70.5), (47, 25, 56), 32),
     "flare": ((116.0, -92.0, 34.0), (47, 25, 55), 34),
+    "vault": ((-60.0, 100.0, 45.0), (47, 25, 56), 40),
+    "vaultLow": ((20.0, 62.0, 6.0), (47, 25, 48), 60),
     "flareLow": ((75.0, 62.0, 6.0), (47, 25, 52), 60),
     "wedgeEnd": ((205.0, 40.0, 62.0), (47, 25, 58), 34),
     # The belts': where a real photo of it was taken, and from the floor seats.
@@ -2776,6 +3238,9 @@ CAMS = {
     # The wrap's: where a photo of it was taken.
     "wrap": ((186.0, 147.0, 68.0), (47, 25, 55), 40),
     "wrapLow": ((70, 60, 6), (47, 25, 50), 55),
+    # The hoop's: where a photo of it was taken, and from the floor seats.
+    "hoop": ((-113.2, -10.5, 36.1), (47, 25, 60), 34),
+    "hoopLow": ((72, 62, 6), (47, 25, 52), 72),
     # The two rings': where three real photos of it were taken.
     "loopK": ((-81.9, -44.6, 23.8), (47, 25, 58), 32),
     "loopF": ((191.9, -39.5, 35.1), (47, 25, 58), 32),

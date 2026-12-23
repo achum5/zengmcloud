@@ -1,6 +1,7 @@
 import type { ReplayLooks } from "../../../../common/types.ts";
 import type { CourtPlayer, Stakes } from "./director.ts";
 import { outHurt } from "./outHurt.ts";
+import { ON_FLOOR_SINCE } from "./titleTimes.ts";
 
 // WHAT THE 3D COURT STAGES A GAME FROM, read off its box score - the roster,
 // a playoff game's stakes, the lineups' introduction. Court3D reads them
@@ -81,9 +82,18 @@ export type SeriesBox = {
 	gameOver?: boolean;
 	won?: { tid?: number };
 	teams?: { tid?: number; playoffs?: { won?: number } }[];
+	season?: number;
+	// The national title game, one game for all of it: schools play no series
+	// (see worker/views/liveGame.ts).
+	nationalTitle?: boolean;
 };
 
 export const stakesOf = (bs: SeriesBox): Stakes | undefined => {
+	const onFloor =
+		(bs.season ?? Infinity) >= ON_FLOOR_SINCE ? { onFloor: true } : {};
+	if (bs.nationalTitle) {
+		return { won: [0, 0], toWin: 1, finals: true, ...onFloor };
+	}
 	if (!bs.playoffs || typeof bs.numGamesToWinSeries !== "number") {
 		return undefined;
 	}
@@ -97,6 +107,7 @@ export const stakesOf = (bs: SeriesBox): Stakes | undefined => {
 		won: [won(1), won(0)] as [number, number],
 		toWin: bs.numGamesToWinSeries,
 		finals: !!bs.finals,
+		...(bs.finals ? onFloor : {}),
 	};
 };
 

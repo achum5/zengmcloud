@@ -847,33 +847,4 @@ describe("3D: players play like their ratings", () => {
 		assert.isAbove(great, 3, `${great} ${most}`);
 		assert.isBelow(most * 3, great, `${great} ${most}`);
 	}, 420_000);
-	// And a great handler crosses his man up so badly his feet go out from
-	// under him - a slow man on him most of all; hardly anybody else does.
-	test("a great handler crosses up a slow man; hardly anybody else does", () => {
-		// (Stumbling on defense - not the man driving, knocked off balance
-		// by a man a step late to help.)
-		const stumbles = (ratings: CourtRatings) => {
-			let n = 0;
-			for (const seed of ["r1", "r2", "r3"]) {
-				const tl = play(seed, ratings);
-				for (const tr of tl.tracks.values()) {
-					for (const a of tr.acts) {
-						const b = evalBall(tl, a.t0 + 60, () => bodyOf());
-						if (
-							a.anim === "stumble" &&
-							b.holder !== undefined &&
-							tl.tracks.get(b.holder)?.team !== tr.team
-						) {
-							n += 1;
-						}
-					}
-				}
-			}
-			return n;
-		};
-		const great = stumbles({ ...all(55), drb: 85, spd: 35, diq: 35 });
-		const most = stumbles(all(55));
-		assert.isAbove(great, 3, `${great} ${most}`);
-		assert.isBelow(most * 3, great, `${great} ${most}`);
-	});
 });

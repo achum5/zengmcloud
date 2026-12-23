@@ -289,6 +289,12 @@ two of them; ours ran by one another with nothing called near twice as often.
 Not while the drive is in at either's man (`behindHelp.ts`). 81 SportVU games.
 `settings.offRoomW` 0 turns it off.
 
+**Room between two defenders** (`defRoom.ts`). How near two of them come as
+each moves, fitted again (the first fit, `pairRoom.dd` in `engine.bin`, is from
+before they were held to their men, places and coverages, each pulled on by
+himself): pairs within 3.5 ft of each other 24 -> 11 in 1,000, NBA 12.
+`settings.defRoom` takes another table.
+
 **The mover follows the plan** (`m.e1.wa`, `m.t1.wa` in `engine.bin`,
 `settings.act`, `State.act` in `engine.ts`). Beside what each man sees: the
 action he is in - or, in none, the team's - his place in it (the offense's

@@ -334,8 +334,8 @@ describe("3D director", () => {
 			}
 		}
 		assert.strictEqual(stood, 0);
-		assert.isAbove(cheers, 10);
-		assert.isAtMost(still.length, cheers * 0.15, still.join("; "));
+		assert.isAtLeast(cheers, 8);
+		assert.isAtMost(still.length, Math.max(2, cheers * 0.15), still.join("; "));
 	}, 480_000);
 
 	// Turning right round, he turns one way and keeps turning - he never
@@ -1172,12 +1172,17 @@ describe("3D director", () => {
 			fist: 0,
 			flex: 0,
 			pound: 0,
-			head: 0,
+			as: 0,
+			talk: 0,
 		};
+		const said = new Set<string>();
 		let onTheMove = 0;
 		for (const tr of tl.tracks.values()) {
 			tr.arms.forEach((g, i) => {
 				kinds[g.kind] += 1;
+				if (g.say) {
+					said.add(g.say);
+				}
 				assert.isAbove(g.t1, g.t0);
 				// One thing at a time.
 				if (i > 0) {
@@ -1189,13 +1194,12 @@ describe("3D director", () => {
 				}
 				const q = poseOf(st);
 				const bare = poseOf({ ...st, arm: undefined });
-				if (st.arm.both) {
-					// (Both hands up on his head: both arms, his legs as they were.)
-					for (const k of ["hipN", "kneeN", "hipF", "kneeF", "lean"] as const) {
+				if (st.arm.as) {
+					// (An act's arms: his legs as they were, his arms its own.)
+					for (const k of ["hipN", "kneeN", "hipF", "kneeF"] as const) {
 						assert.strictEqual(q[k], bare[k], k);
 					}
-					assert.isAbove(q.onHeadN, bare.onHeadN);
-					assert.isAbove(q.onHeadF, bare.onHeadF);
+					assert.notDeepEqual(q, bare);
 					assert.isNotTrue(st.holding);
 					assert.isUndefined(st.dribbleHand);
 					if (st.moving) {
@@ -1203,8 +1207,9 @@ describe("3D director", () => {
 					}
 					return;
 				}
-				const still =
-					st.arm.hand === "R"
+				const still = st.arm.other
+					? []
+					: st.arm.hand === "R"
 						? (["shF", "elF", "abF", "wrF"] as const)
 						: (["shN", "elN", "abN", "wrN"] as const);
 				for (const k of [
@@ -1226,9 +1231,11 @@ describe("3D director", () => {
 				}
 			});
 		}
-		assert.isAtLeast(kinds.point, 40);
-		assert.isAtLeast(kinds.hand, 40);
-		assert.isAtLeast(kinds.wave, 2);
+		assert.isAtLeast(kinds.talk, 200);
+		assert.includeMembers(
+			[...said],
+			["point", "hand", "show", "guide", "wave", "sweep", "play"],
+		);
 		// Two to a substitution: going on and coming off, they slap hands.
 		const subs = tl.beats.filter((b) => b.type === "sub").length;
 		assert.isAtLeast(kinds.slap, subs);

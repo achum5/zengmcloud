@@ -170,6 +170,7 @@ describe("Real Team Info looks", () => {
 			teams: { BOS: {} },
 			national: undefined,
 			trophy: undefined,
+			trophyShapes: undefined,
 			shoes: undefined,
 			gear: undefined,
 			ball: undefined,
