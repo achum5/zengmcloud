@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import "./shoeArtLoad.ts";
 import { onShoeArt } from "./shoeArt.ts";
+import "./shoeArtPage.ts";
 
 // A count that goes up each time a shoe's picture comes in, so whatever
 // dresses players with them can dress them again.

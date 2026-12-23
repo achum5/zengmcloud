@@ -50,7 +50,7 @@ void main() {
 	);
 }`;
 // (How big the square a mark on it is in the middle of is, of its half width.)
-const BAND_MARK = "1.7";
+const BAND_MARK = "1.35";
 const FRAG = `#version 300 es
 precision highp float;
 precision highp int;
@@ -95,7 +95,7 @@ void main() {
 			bool behind = abs(vOn.x - uBand.x * 0.5) < uBand.x * 0.25;
 			float x = behind ? vOn.x - uBand.x * 0.5 : vOn.x > uBand.x * 0.5 ? vOn.x - uBand.x : vOn.x;
 			float size = uBand.y * ${BAND_MARK};
-			c = markOn(c, uMarks, behind ? ${MARK_OF.bandBack} : ${MARK_OF.bandFront}, vec2(x, -vOn.y) / size, px / size, 1.0);
+			c = markOn(c, uMarks, behind ? ${MARK_OF.bandBack} : ${MARK_OF.bandFront}, vec2(x, vOn.y) / size, px / size, 1.0);
 		}
 		// Terry, knit in ribs up and down it.
 		float near = 1.0 - smoothstep(0.7, 1.8, px);

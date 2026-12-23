@@ -1,5 +1,4 @@
 import { makeCanvas, type PicSource, pen2d, sourceSize } from "./canvases.ts";
-import { toWorker } from "../../../util/toWorker.ts";
 import { loadKitPicture } from "./kitArt.ts";
 import { marksFromPixels, MARKS_SIZE } from "./gearMarks.ts";
 import {
@@ -10,6 +9,14 @@ import {
 } from "./shoeArt.ts";
 
 const PIC = "pic:";
+
+// How a picture kept in the league is looked up: said by the page (see
+// shoeArtPage.ts), or by a court off it (see courtLooks.ts).
+type LookUp = (ids: string[]) => Promise<Record<string, string> | undefined>;
+let lookUp: LookUp | undefined;
+export const shoeArtsFrom = (from: LookUp) => {
+	lookUp = from;
+};
 
 // A shoe's picture loaded on the page (see shoeArt.ts): a link as it is, a
 // picture kept in the league looked up first.
@@ -53,7 +60,7 @@ setShoeArtLoader(async (name, kind) => {
 	let url: string | undefined = name;
 	if (name.startsWith(PIC)) {
 		const id = name.slice(PIC.length);
-		url = (await toWorker("main", "getJerseySkins", [id]))?.[id];
+		url = (await lookUp?.([id]))?.[id];
 	}
 	return url === undefined
 		? undefined
