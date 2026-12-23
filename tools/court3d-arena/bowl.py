@@ -5232,7 +5232,7 @@ LM_MATS = {
 }
 # (Walls the game lights by their corners alone, on either side: those too off
 # a lightmap that goes no farther than this - see export_bowl's lm_near.)
-CORNER_MATS = {"panel", "trim", "brick"}
+CORNER_MATS = {"panel", "trim", "brick", "alum"}
 
 
 def png(path, rgb):
