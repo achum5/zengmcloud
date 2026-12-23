@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1891,
+		date: "2026-12-23",
+		text: "3D games: Toronto plays in its own arena now, the real building level by level: black, gold and burgundy seats down low with blue ones up top, suites stacked over both ends under a pale curved ceiling, long gondolas hanging over the top rows, and the big four-sided scoreboard. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1890,
+		date: "2026-12-23",
+		text: "3D games: the man guarding the ball gets down in a real NBA stance. His feet stay wide apart instead of coming together as he slides, and right up on his man he bends at the waist and turns his chest a little to one side instead of standing up straight in front of him.",
+	},
+	{
+		n: 1889,
+		date: "2026-12-22",
+		text: "3D games: ball handlers go at their man like NBA players. They cut hard from one side to the other far more often, as much as NBA players do, so he has to keep sliding with them. They also spin off him now, and pull the ball back through their legs when they stop and back out.",
+	},
+	{
 		n: 1888,
 		date: "2026-12-22",
-		text: "3D games: Toronto plays in its own arena now, the real building level by level: black, gold and burgundy seats down low with blue ones up top, suites stacked over both ends under a pale curved ceiling, long gondolas hanging over the top rows, and the big four-sided scoreboard. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+		text: "Phone notifications in a shared league: no more \"Bye day ... No other games recently\" right after a day's real news. Some days it also came instead of that day's news, which now always arrives.",
 	},
 	{
 		n: 1887,
