@@ -19,6 +19,7 @@ import { type CourtRatings, levelOf } from "../ratings.ts";
 import { type Body, quicknessOf } from "./body.ts";
 import { type Goal, type Mover, STEP_S, step } from "./movement.ts";
 import { getBackPace } from "../runOut.ts";
+import { sameExp } from "../sameMath.ts";
 import { runBackPace, transitionAim, transitionQ } from "../transitionD.ts";
 
 // Who a defender is guarding, from when to when (ms), as the planner has it.
@@ -184,7 +185,18 @@ const SAG: readonly (readonly [number, number])[] = [
 	[20, 0.32],
 	[30, 0.4],
 	[40, 0.45],
+	[52, 0.54],
 ];
+// The ball still on its way up, though, nothing is coming at the rim to be
+// helped on, and they stand up nearer their men: so much less of the way a
+// foot the ball is farther out from the rim than this (feet), down to this
+// much of it. (81 SportVU games, trips up the floor: his man 35-45 ft from the
+// ball, 0.45 of the way with it 25-30 ft from the rim, then 0.40, 0.35, 0.29
+// and 0.23 with it 55 out. Ours, sunk as with the ball there, stood 3 ft
+// farther off every man who had run on ahead of it.)
+const SAG_BALL = 27;
+const SAG_FOOT = 0.01;
+const SAG_LEAST = 0.21;
 const SHADE: readonly (readonly [number, number])[] = [
 	[11, 0.42],
 	[20, 1.12],
@@ -272,9 +284,13 @@ const guardNear = (
 		return backOff(man.x + ux * c, man.y + uy * c, rim, B.x, line, ux, uy);
 	}
 	const far = Math.hypot(ball.x - man.x, ball.y - man.y);
+	const share = along(SAG, far);
+	const up = Math.hypot(ball.x - rim.x, ball.y - rim.y) - SAG_BALL;
 	const sag = Math.min(
 		Math.max(0, out - SAG_RIM),
-		along(SAG, far) *
+		(up > 0
+			? Math.max(Math.min(share, SAG_LEAST), share - SAG_FOOT * up)
+			: share) *
 			(1 - 2 * SAG_SHOOTER * (rangeThreat(threat, out) - MID)) *
 			out,
 	);
@@ -492,6 +508,84 @@ export type Guarding = {
 	// he waits on his man where NBA men were that long after (see
 	// transitionAim). Not given: long since.
 	since?: number;
+	// Where the other four on defense are.
+	mates?: readonly Seen[];
+};
+
+// ROOM BETWEEN THEM, GETTING BACK. Each of the five heads for his own man, and
+// knows where the other four are: NBA defenders on their way back were within
+// 2 ft of a teammate a sixth as often, 2 to 4 ft half as often, 4 to 6 ft
+// three quarters as often as they would have been each on his own way with no
+// thought of the rest (81 SportVU games, 2015-16: the same five places, each
+// from another trip) - and ours, with none, just as often: the five in a
+// bunch up the middle of the floor. ROOM[k]: how much more he would rather be
+// a foot farther from one of them, k ft off him (the slope of the log of that
+// share); out of ROOM_PLACE, how far (ft, squared) his own place is his to
+// move about in - so far over he aims, for each of them, and no farther than
+// ROOM_MOST for them all. Off where he and each of them come nearest to one
+// another going on as they are, no more than ROOM_AHEAD on (s).
+const ROOM = [
+	0.5, 0.5, 0.48, 0.34, 0.25, 0.18, 0.13, 0.09, 0.07, 0.05, 0.03, 0,
+];
+const ROOM_PLACE = 18;
+const ROOM_MOST = 9;
+const ROOM_AHEAD = 1;
+export const roomFrom = (m: Mover, mates: readonly Seen[]): Pt => {
+	let x = 0;
+	let y = 0;
+	for (const o of mates) {
+		const rx = m.x - o.x;
+		const ry = m.y - o.y;
+		const rvx = m.vx - o.vx;
+		const rvy = m.vy - o.vy;
+		const A = Math.min(
+			ROOM_AHEAD,
+			Math.max(0, -(rx * rvx + ry * rvy) / (rvx * rvx + rvy * rvy + 1)),
+		);
+		const dx = rx + rvx * A;
+		const dy = ry + rvy * A;
+		const d = Math.hypot(dx, dy);
+		if (d >= ROOM.length - 1 || d < 1e-6) {
+			continue;
+		}
+		const k = Math.floor(d);
+		const f = ROOM[k]! + (ROOM[k + 1]! - ROOM[k]!) * (d - k);
+		x += (f * dx) / d;
+		y += (f * dy) / d;
+	}
+	const l = Math.hypot(x, y) * ROOM_PLACE;
+	const k = l > ROOM_MOST ? (ROOM_PLACE * ROOM_MOST) / l : ROOM_PLACE;
+	return { x: x * k, y: y * k };
+};
+
+// HIS OWN LANE BACK. He does not run straight at where he will wait on his
+// man: he comes back down the side of the floor he is on, and over to it as he
+// goes. How far across the floor NBA defenders were went with where they had
+// been as the ball changed hands (1, 2, 3, 4, 5 s on) by 0.82, 0.61, 0.41,
+// 0.26 and 0.15 of it, their men's places taken out; ours, each on the
+// straight line to his spot, by 0.78, 0.49, 0.24, 0.11 and 0.06 - all five in
+// one lane up the middle from the second second on.
+// LANE_KEPT: the log of how much of how far off that line he is he still is a
+// second on. As far off his spot as he will be when he gets to it he aims, and
+// never less than LANE_LEAST (s) on. (`pace`: how fast he goes, ft/s. With it
+// 0.82, 0.57, 0.35, 0.20 and 0.13.)
+const LANE_KEPT = -0.163;
+const LANE_LEAST = 1;
+// (The man with the ball his: this near him, ft, he is on him and nothing
+// else; this far off, on his way back like the rest.)
+const ON_NEAR = [12, 28] as const;
+export const laneFrom = (m: Pt, spot: Pt, rim: Pt, pace: number): number => {
+	const sx = spot.x - rim.x;
+	const sy = spot.y - rim.y;
+	const s = Math.hypot(sx, sy);
+	if (s < 1e-6) {
+		return 0;
+	}
+	const mx = m.x - rim.x;
+	const my = m.y - rim.y;
+	const off = my - (Math.hypot(mx, my) * sy) / s;
+	const T = Math.max(LANE_LEAST, Math.hypot(spot.x - m.x, spot.y - m.y) / pace);
+	return off * sameExp(LANE_KEPT * T);
 };
 
 // Before he hands over to the plan (ms), he makes for where it has him:
@@ -654,6 +748,23 @@ export const decide = (
 			}
 		}
 	}
+	// (His man still up the floor: down his own lane, and clear of the other
+	// four. On the man with the ball too, till he is near him.)
+	const back = transShare(Math.hypot(g.man.x - g.rim.x, g.man.y - g.rim.y));
+	const own =
+		back *
+		(g.on
+			? smooth01(
+					(Math.hypot(g.man.x - m.x, g.man.y - m.y) - ON_NEAR[0]) /
+						(ON_NEAR[1] - ON_NEAR[0]),
+				)
+			: 1);
+	if (g.mates && own > 0 && !g.help) {
+		const L = laneFrom(m, spot, g.rim, Math.max(8, Math.hypot(m.vx, m.vy)));
+		spot = { x: spot.x, y: spot.y + L * own };
+		const R = roomFrom(m, g.mates);
+		spot = inside({ x: spot.x + R.x * own, y: spot.y + R.y * own });
+	}
 	let to = spot;
 	// Beaten on the ball: get back in front of him, between him and the rim.
 	let beaten = false;
@@ -703,10 +814,7 @@ export const decide = (
 	// 14.1 ft/s; ours at 11.7, 15.0 and 16.6 - off a missed free throw the
 	// men up top at 12, to the NBA's 6.)
 	const out = Math.hypot(m.x - g.rim.x, m.y - g.rim.y);
-	const w =
-		g.ahead === undefined || beaten || g.handTo?.commit
-			? 0
-			: transShare(Math.hypot(g.man.x - g.rim.x, g.man.y - g.rim.y));
+	const w = g.ahead === undefined || beaten || g.handTo?.commit ? 0 : back;
 	const pace =
 		w > 0 && out > Math.hypot(to.x - g.rim.x, to.y - g.rim.y)
 			? g.quick === undefined

@@ -2656,6 +2656,7 @@ const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	"chairSit",
 	"kneel",
 	"kneelLap",
+	"kneelShy",
 	"kneelShoot",
 	"shootStand",
 	"crossed",

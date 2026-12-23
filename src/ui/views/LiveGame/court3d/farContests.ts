@@ -9,9 +9,16 @@ import type { AnimName } from "./poses.ts";
 // the wing, his jump still on him. Further off the shooter than
 // CONTEST_REACH (feet, both as he leaves the floor and at the top of it),
 // he does not go up at it at all. (Without the learned engine, the
-// director's own contests go up from further off than that 1 time in 100.
-// Blocks are the game's, and left as they are.)
-const CONTESTS = new Set<AnimName>(["contest", "contestTwo", "contestFace"]);
+// director's own contests go up from further off than that 1 time in 100.)
+// The man a dunk is thrown down over goes up to block it, too, and comes to
+// nothing: one in four of them did it 9 ft and more from the dunk. (A shot
+// he does get to is the game's block, and left as it is.)
+const CONTESTS = new Set<AnimName>([
+	"contest",
+	"contestTwo",
+	"contestFace",
+	"block",
+]);
 const CONTEST_REACH = 8;
 // (The shot he goes up at: the ball leaving a man of theirs for the rim,
 // him up no sooner than this before it goes (ms), nor later than this
@@ -21,7 +28,11 @@ const UP_AFTER = 1000;
 
 export const noFarContests = (tl: CourtTimeline, from = -Infinity): void => {
 	const shots: { t: number; pid: number }[] = [];
+	const got: { t: number; pid: number }[] = [];
 	for (const s of tl.ball) {
+		if (s.kind === "fly" && "pid" in s.to) {
+			got.push({ t: s.t1, pid: s.to.pid });
+		}
 		if (s.kind === "fly" && !s.dead && "pid" in s.from && !("pid" in s.to)) {
 			shots.push({ t: s.t0, pid: s.from.pid });
 		}
@@ -34,7 +45,12 @@ export const noFarContests = (tl: CourtTimeline, from = -Infinity): void => {
 			continue;
 		}
 		tr.acts = tr.acts.filter((a) => {
-			if (!CONTESTS.has(a.anim) || !a.jump) {
+			if (
+				!CONTESTS.has(a.anim) ||
+				!a.jump ||
+				(a.anim === "block" &&
+					got.some((g) => g.pid === tr.pid && g.t >= a.t0 && g.t <= a.t1))
+			) {
 				return true;
 			}
 			const D = a.t1 - a.t0;

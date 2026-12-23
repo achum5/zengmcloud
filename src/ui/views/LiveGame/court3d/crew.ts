@@ -39,6 +39,10 @@ import {
 	huddleCoach,
 	other,
 	BENCH_SEATS,
+	CORNER_CAMERA_Y,
+	MOP_Y,
+	PHOTO_BACK,
+	PHOTO_ROW,
 	seatSpot,
 	type Pt,
 	type Pt3,
@@ -327,7 +331,6 @@ const SUITS = ["#1d2333", "#24262c", "#151517", "#3a3f4a", "#2f2924"];
 // Where along each baseline a photographer can be (feet across the floor),
 // how many of those places are taken, and how many there are at most (their
 // pids, -21 on down, stop short of the table's).
-const PHOTO_ROW = [3.5, 6, 8.5, 11, 13.5, 36.5, 39, 41.5, 44, 46.5];
 const PHOTO_FILL = 0.8;
 const PHOTO_MOST = 20;
 const PHOTO_TOPS = ["#18181c", "#262a33", "#3a3a3d", "#1f2a24", "#2d2230"];
@@ -430,7 +433,10 @@ export const crewFor = (
 				role: "photo",
 				team: end,
 				spot: {
-					x: end === 0 ? -3 - r() * 0.3 : COURT_W + 3 + r() * 0.3,
+					x:
+						end === 0
+							? -PHOTO_BACK - r() * 0.3
+							: COURT_W + PHOTO_BACK + r() * 0.3,
 					y: y + (r() - 0.5) * 0.5,
 				},
 				...somebody(seed, r, 0.3),
@@ -615,8 +621,8 @@ const STAFF: { at: Pt; anim: AnimName }[] = [
 	{ at: { x: COURT_W + 6.8, y: -5.2 }, anim: "crossed" },
 	// (The broadcast's own, a camera on his shoulder, at each near corner
 	// of the floor.)
-	{ at: { x: -3.6, y: COURT_H - 2.2 }, anim: "shootStand" },
-	{ at: { x: COURT_W + 3.6, y: COURT_H - 2.2 }, anim: "shootStand" },
+	{ at: { x: -3.6, y: CORNER_CAMERA_Y }, anim: "shootStand" },
+	{ at: { x: COURT_W + 3.6, y: CORNER_CAMERA_Y }, anim: "shootStand" },
 ];
 const staffState = (m: CrewMember, t: number): PlayerState => {
 	const at = m.spot!;
@@ -642,8 +648,8 @@ const staffState = (m: CrewMember, t: number): PlayerState => {
 // paint at his end (beside where a man went down there, if one did since
 // the last), wipes the floor down low, and jogs back.
 const MOP_HOME: [Pt, Pt] = [
-	{ x: -5.6, y: 16.2 },
-	{ x: COURT_W + 5.6, y: 16.2 },
+	{ x: -5.6, y: MOP_Y },
+	{ x: COURT_W + 5.6, y: MOP_Y },
 ];
 // Into the break (ms); wiping (ms); his pace there and back (feet a
 // second); how far short of where a man went down he stops (feet); and
@@ -1906,6 +1912,40 @@ const tableState = (m: CrewMember, ball: Pt, t: number): PlayerState => {
 // PHOTO_AT), and down as it goes, not snapped up and down in a frame.
 const PHOTO_AT = 38;
 const PHOTO_BAND = 8;
+// A MAN COMING AT THEM off the floor after a ball (see hustle.ts): those this
+// near where he comes down (feet) back off him, an arm up - and then every
+// one of them near enough has his camera on him, till he is up.
+const SHY_OF = 6.5;
+const SHOOTS_HIM = 24;
+const SHY_FROM = 500;
+const SHY_FOR = 700;
+const SHY_MS = 220;
+const ONTO_MS = 450;
+const comesAt = (tl: CourtTimeline, t: number, at: Pt) => {
+	const c = tl.chases?.find(
+		(x) => t > x.there - SHY_FROM && t < x.t1 + ONTO_MS,
+	);
+	const off = c && Math.hypot(c.at.x - at.x, c.at.y - at.y);
+	if (off === undefined || off > SHOOTS_HIM) {
+		return undefined;
+	}
+	const until = c!.there + SHY_FOR;
+	return {
+		at: c!.at,
+		shy:
+			off < SHY_OF
+				? Math.min(
+						smooth01((t - c!.there + SHY_FROM) / SHY_MS),
+						1 - smooth01((t - until) / ONTO_MS),
+					)
+				: 0,
+		// (How far round to him.)
+		onto: Math.min(
+			smooth01((t - until) / ONTO_MS),
+			1 - smooth01((t - c!.t1) / ONTO_MS),
+		),
+	};
+};
 const photoState = (
 	tl: CourtTimeline,
 	t: number,
@@ -1918,11 +1958,17 @@ const photoState = (
 	// (Down through a look round the building, nothing on - not the opening
 	// tip's: the ball is in play before that one is over.)
 	const look = arenaShotAt(tl, t);
+	const him = comesAt(tl, t, at);
 	const up =
-		look && look.kind !== "tip"
+		(look && look.kind !== "tip"
 			? 0
-			: smooth01((PHOTO_AT + PHOTO_BAND / 2 - depth) / PHOTO_BAND);
-	const anim: AnimName = up > 0 ? "kneelShoot" : "kneelLap";
+			: smooth01((PHOTO_AT + PHOTO_BAND / 2 - depth) / PHOTO_BAND)) *
+		(him ? 1 - him.shy : 1);
+	const anim: AnimName =
+		up > 0 ? "kneelShoot" : him?.shy ? "kneelShy" : "kneelLap";
+	const under: AnimName = him?.shy ? "kneelShy" : "kneelLap";
+	const yaw = yawTo(at, goal);
+	const round = him ? yawTo(at, him.at) - yaw : 0;
 	return {
 		pid: m.pid,
 		team: m.team,
@@ -1930,19 +1976,28 @@ const photoState = (
 		x: at.x,
 		y: at.y,
 		z: 0,
-		yaw: yawTo(at, goal),
+		yaw:
+			yaw + (him ? him.onto * Math.atan2(Math.sin(round), Math.cos(round)) : 0),
 		anim,
 		phase: loopPhase(anim, t, m.pid * 0.31),
 		moving: false,
 		...(up > 0 && up < 1
 			? {
 					from: {
-						anim: "kneelLap",
-						phase: loopPhase("kneelLap", t, m.pid * 0.31),
+						anim: under,
+						phase: loopPhase(under, t, m.pid * 0.31),
 						w: 1 - up,
 					},
 				}
-			: {}),
+			: up === 0 && him && him.shy > 0 && him.shy < 1
+				? {
+						from: {
+							anim: "kneelLap" as const,
+							phase: loopPhase("kneelLap", t, m.pid * 0.31),
+							w: 1 - him.shy,
+						},
+					}
+				: {}),
 	};
 };
 

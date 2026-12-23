@@ -222,6 +222,7 @@ import {
 	playAhead,
 	replayAim,
 	replayRig,
+	chaseAgain,
 	shooterLook,
 	type ArenaPaint,
 } from "./scene.ts";
@@ -1967,7 +1968,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const fit = replay || view || own ? undefined : courtFit(fw / fh);
 		const focus = broadcastFocus(moment);
 		const shooter =
-			replay && tl ? shooterLook(tl, moment, replay, pc.narrow) : undefined;
+			replay && tl
+				? (chaseAgain(tl, moment, replay, pc.narrow) ??
+					shooterLook(tl, moment, replay, pc.narrow))
+				: undefined;
 		const aim = replay
 			? (shooter?.shot ?? replayAim(moment, replay, fw / fh))
 			: (view?.shot ??

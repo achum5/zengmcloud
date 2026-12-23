@@ -4,6 +4,9 @@
 // where it will be. He is just too late: somebody has it already, or it is
 // over the line.
 //
+// Or, going too fast for it to stop, he is in among the people sat along the
+// line: on his feet, his hands out onto them, or up and into their laps.
+//
 // Nobody is told to dive. Where the ball goes and who comes up with it are
 // the game's; who could have got there is worked out from where everybody
 // was as it came loose and how they were moving, as fast as a man can turn
@@ -19,11 +22,28 @@ import {
 	laysOut,
 	type Lost,
 	nothingElse,
+	pulledOut,
+	REACHED_MS,
 	ROOM,
 } from "./balance.ts";
-import type { BallSeg, CourtTimeline, Track } from "./director.ts";
+import type { BallSeg, Chase, CourtTimeline, Track } from "./director.ts";
 import { ballSpotAt, floorSpotOf } from "./evaluate.ts";
-import { COURT_H, COURT_W, type Pt, type Pt3 } from "./geometry.ts";
+import {
+	byStanchion,
+	CORNER_CAMERA_Y,
+	COURT_H,
+	COURT_W,
+	END_ROW,
+	endRowSeats,
+	FLOOR_CHAIR,
+	MOP_Y,
+	NEAR_ROW,
+	nearRowSeats,
+	PHOTO_BACK,
+	PHOTO_ROW,
+	type Pt,
+	type Pt3,
+} from "./geometry.ts";
 import { bodyOf } from "./poses.ts";
 import type { RatingKey } from "./ratings.ts";
 import { hash01, STEP_MS } from "./stepper.ts";
@@ -54,7 +74,13 @@ const loose = (s: BallSeg) =>
 	s.kind === "path" ||
 	s.kind === "rest" ||
 	(s.kind === "fly" && !("pid" in s.to));
-export const looseBalls = (tl: CourtTimeline, from: number): Loose[] => {
+type Came = Pick<Loose, "free" | "out" | "by" | "to" | "team">;
+export const looseBalls = (
+	tl: CourtTimeline,
+	from: number,
+	// (Only those somebody wants: where one goes takes working out.)
+	wanted: (l: Came) => boolean = () => true,
+): Loose[] => {
 	const { ball } = tl;
 	const out: Loose[] = [];
 	for (let i = 1; i < ball.length; i++) {
@@ -89,6 +115,10 @@ export const looseBalls = (tl: CourtTimeline, from: number): Loose[] => {
 			(f) => f.kind === "whistle" && f.t > free - 300 && f.t < till,
 		);
 		if (dead?.call === "out") {
+			const came = { free, out: true, by, team: dead.team };
+			if (!wanted(came)) {
+				continue;
+			}
 			const at = goesBy(tl, first, j);
 			// (Over the line about when it is blown.)
 			for (
@@ -97,13 +127,15 @@ export const looseBalls = (tl: CourtTimeline, from: number): Loose[] => {
 				t += LOOK
 			) {
 				if (!onCourt(at(t))) {
-					out.push({ free, gone: t, out: true, by, team: dead.team, at });
+					out.push({ ...came, gone: t, at });
 					break;
 				}
 			}
 		} else if (!dead && next?.kind === "hold" && !scored(tl, free, till)) {
-			const at = goesBy(tl, first, j);
-			out.push({ free, gone: till, out: false, by, to: next.pid, at });
+			const came = { free, out: false, by, to: next.pid };
+			if (wanted(came)) {
+				out.push({ ...came, gone: till, at: goesBy(tl, first, j) });
+			}
 		}
 	}
 	return out;
@@ -127,13 +159,18 @@ const kept = <T>(of: (t: number) => T): ((t: number) => T) => {
 	};
 };
 // (Where a loose ball goes, once it has left whoever had it: nobody has to be
-// looked at again for it.)
+// looked at again for it. From about where he was: nobody is at it before it
+// is down, and by where it ends up that is all one - the hand itself is a
+// good part of a second's work a game. This high, feet.)
+const HIGH = 7;
 const goesBy = (tl: CourtTimeline, i: number, j: number) => {
 	const ball = tl.ball.slice(i, j);
 	const s = ball[0]!;
-	if (s.kind === "bounce" || s.kind === "fly") {
-		const { x, y, z } = ballSpotAt(tl, s.t0 + 1, () => anyBody);
-		ball[0] = { ...s, from: { x, y, z } };
+	const by =
+		s.kind === "fly" && "pid" in s.from ? tl.tracks.get(s.from.pid) : undefined;
+	const at = by && floorSpotOf(by, s.t0);
+	if (at && s.kind === "fly") {
+		ball[0] = { ...s, from: { x: at.x, y: at.y, z: HIGH } };
 	}
 	const alone = { ...tl, ball };
 	return kept((t) => ballSpotAt(alone, t, () => anyBody));
@@ -228,9 +265,10 @@ const roomToDive = (
 	l: Loose,
 	touch: number,
 	about: Around,
+	clear: (p: Pt) => boolean = clearOfAll,
 ): boolean => {
 	const lays = laysOut(tl, tr, lost);
-	if (!lays.every(({ at }) => at.every(clearOfAll))) {
+	if (!lays.every(({ at }) => at.every(clear))) {
 		return false;
 	}
 	for (const { t, at } of lays) {
@@ -356,6 +394,189 @@ export const chanceOf = (
 	return undefined;
 };
 
+// INTO THE SEATS. The front row of them is only so far from the line: a man
+// still at a run as he gets to it, after a ball he has just missed, has not
+// the floor left to stop on. So he is in among the people there: he gets his
+// feet down and his hands out onto them ("row"), or he was off the floor for
+// it and comes down in their laps ("laps").
+//
+// Between which two of them he comes down: a place between two chairs (the
+// middle of the seats' line), and the way out to it from the floor.
+export type Gap = Pt & { out: Pt };
+// (Clear along the baseline of what stands and sits on the floor in front of
+// the row: the photographers, the basket, whoever mops up - this much either
+// side of him, feet.)
+const PASSES = 1.7;
+const gapsOf = (seats: number[]) =>
+	seats.flatMap((a, i) => {
+		const b = seats[i + 1];
+		return b !== undefined && b - a < FLOOR_CHAIR * 1.1 ? [(a + b) / 2] : [];
+	});
+const GAPS: readonly Gap[] = [
+	...gapsOf(nearRowSeats()).map((x) => ({
+		x,
+		y: NEAR_ROW.y,
+		out: { x: 0, y: 1 },
+	})),
+	...gapsOf(endRowSeats().filter((y) => !byStanchion(y)))
+		.filter(
+			(y) =>
+				y > 0 &&
+				y < COURT_H &&
+				Math.abs(y - COURT_H / 2) > POST + 0.6 &&
+				[...PHOTO_ROW, MOP_Y, CORNER_CAMERA_Y].every(
+					(p) => Math.abs(y - p) > PASSES,
+				),
+		)
+		.flatMap((y) => [
+			{ x: -END_ROW.back, y, out: { x: -1, y: 0 } },
+			{ x: COURT_W + END_ROW.back, y, out: { x: 1, y: 0 } },
+		]),
+];
+// (Between their knees, and as far in as this: how far short of the seats'
+// line his hips are, down in their laps and stood over them, feet.)
+const SHORT_OF = { laps: 0.7, row: 2.3 } as const;
+// (Nor any of him past the backs of their chairs, or beside the two he is
+// between.)
+const PAST_SEATS = 1.6;
+const clearOfPosts = (p: Pt): boolean => {
+	const past = Math.max(-p.x, p.x - COURT_W);
+	return (
+		p.y > -TABLE &&
+		p.y < NEAR_ROW.y + PAST_SEATS &&
+		past < END_ROW.back + PAST_SEATS &&
+		!(past > POST_BACK && Math.abs(p.y - COURT_H / 2) < POST) &&
+		!(
+			Math.abs(past - PHOTO_BACK) < 1.2 &&
+			PHOTO_ROW.some((y) => Math.abs(p.y - y) < 1)
+		)
+	);
+};
+// The ball this near him as he gets to the line, going by it (ms after he is
+// off the floor or starts to stop), and no nearer: he has missed it (feet).
+const BY_IT = { laps: 300, row: 320 } as const;
+const BY_BALL = [0.9, 5] as const;
+// From where the ball goes over to where he comes down, along the seats: no
+// further than this (feet).
+const ALONG = 9;
+const GAPS_MOST = 4;
+// (From where he goes to there, no slower or faster than this: ft/s.)
+const IN_PACE = [7, 21] as const;
+// No nearer the line than this as he goes (feet): he isn't going fast enough
+// not to stop.
+const RUN_UP = 7;
+const IN_WAYS = [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6];
+const IN_CARRIES = [1, 1.12, 0.9];
+const LATE_IN = [-250, 500] as const;
+export const intoSeats = (
+	tl: CourtTimeline,
+	tr: Track,
+	l: Loose,
+	level: Level,
+	take: "laps" | "row",
+	about = aroundBall(tl),
+): Chance | undefined => {
+	const over = l.at(l.gone);
+	const gaps = GAPS.filter(
+		(g) =>
+			(over.x - g.x) * g.out.x + (over.y - g.y) * g.out.y > -END_ROW.back - 3 &&
+			Math.abs((over.x - g.x) * g.out.y) + Math.abs((over.y - g.y) * g.out.x) <
+				ALONG,
+	)
+		.sort(
+			(a, b) =>
+				Math.hypot(a.x - over.x, a.y - over.y) -
+				Math.hypot(b.x - over.x, b.y - over.y),
+		)
+		.slice(0, GAPS_MOST);
+	if (gaps.length === 0) {
+		return undefined;
+	}
+	const sharp = level(tr.pid, ["diq", "oiq"]) ?? 0.5;
+	const step = (t: number) => Math.ceil(t / STEP_MS) * STEP_MS;
+	const sees = step(l.free + SEES[1] + (SEES[0] - SEES[1]) * sharp);
+	const left = hash01(tr.pid, Math.round(l.free)) < 0.5;
+	const reached = REACHED_MS[take];
+	const late0 = l.gone + 100;
+	for (const thinks of THINKS) {
+		const from = sees + thinks;
+		const P = from < l.gone - RUN_LEAST ? floorSpotOf(tr, from) : undefined;
+		if (
+			!P ||
+			Math.hypot(over.x - P.x, over.y - P.y) > FAR ||
+			Math.hypot(over.x - P.x, over.y - P.y) < RUN_UP ||
+			!nothingElse(tl, tr, from, l.gone + UP_LEAST)
+		) {
+			continue;
+		}
+		const dives = divesFrom(tl, tr, { take, from, left });
+		const places = gaps.map((g) => {
+			const reach = {
+				x: g.x - g.out.x * SHORT_OF[take],
+				y: g.y - g.out.y * SHORT_OF[take],
+			};
+			const straight = Math.atan2(g.out.y, g.out.x);
+			// (The nearest to the way he comes, first.)
+			const comes = Math.atan2(reach.y - P.y, reach.x - P.x) - straight;
+			return {
+				reach,
+				far: Math.hypot(reach.x - P.x, reach.y - P.y),
+				ways: [...IN_WAYS]
+					.sort(
+						(a, b) =>
+							Math.abs(Math.sin((comes - a) / 2)) -
+							Math.abs(Math.sin((comes - b) / 2)),
+					)
+					.slice(0, 3)
+					.map((off) => straight + off),
+			};
+		});
+		for (const by of nearest(
+			step(l.gone + LATE_IN[0]),
+			l.gone + LATE_IN[1],
+			late0,
+		)) {
+			const touch = by - BY_IT[take] + reached;
+			const ball = l.at(by);
+			for (const { reach, far, ways } of places) {
+				const pace = (far * 1000) / (touch - from);
+				if (pace < IN_PACE[0] || pace > IN_PACE[1]) {
+					continue;
+				}
+				for (const way of ways) {
+					for (const carry of IN_CARRIES) {
+						const dive: Dive = { take, from, touch, reach, way, carry, left };
+						const lost = dives(dive, (down) => {
+							const q = down.way.find((s) => s.t >= by);
+							const near = q ? Math.hypot(q.x - ball.x, q.y - ball.y) : 0;
+							return (
+								near > BY_BALL[0] &&
+								near < BY_BALL[1] &&
+								roomToDive(tl, tr, down, l, by, about, clearOfPosts)
+							);
+						});
+						if (
+							lost &&
+							lost.back - lost.up < BACK_MOST &&
+							lost.back < tl.end &&
+							nothingElse(tl, tr, from, lost.back)
+						) {
+							return {
+								tr,
+								loose: l,
+								dive,
+								lost,
+								ran: far,
+							};
+						}
+					}
+				}
+			}
+		}
+	}
+	return undefined;
+};
+
 // WHO GOES. A man goes after so many of the balls he could: one who plays
 // that way (the way he is, all his career: how hard he defends, how long he
 // lasts, and himself), most of them; most men, a few.
@@ -374,9 +595,10 @@ export const goesAfterIt = (
 	share = 1,
 ): Hustle[] => {
 	const out: Hustle[] = [];
-	for (const l of looseBalls(tl, from)) {
+	// (Who would leave his feet for it, whoever could.)
+	const willing = (l: Came) => {
 		const [least, most] = GOES[l.out ? "out" : "floor"];
-		const men = [...tl.tracks.values()]
+		return [...tl.tracks.values()]
 			.filter(
 				(tr) =>
 					tr.pid >= 0 &&
@@ -390,12 +612,18 @@ export const goesAfterIt = (
 					share * (least + (most - least) * hustle),
 			)
 			.sort((a, b) => b.hustle - a.hustle);
+	};
+	for (const l of looseBalls(tl, from, (x) => willing(x).length > 0)) {
+		const men = willing(l);
 		const about = aroundBall(tl);
 		for (const { tr } of men) {
 			// (Off the floor, with time dead for it: over it and sat there, a
 			// teammate on his way to help him up - else up himself.)
 			let c: Hustle | undefined;
 			if (l.out) {
+				c = seated(tl, tr, l, level, about, share);
+			}
+			if (l.out && !c) {
 				c = chanceOf(tl, tr, l, level, "over", about);
 				const helps = c && helperOf(tl, c);
 				c = c && helps ? { ...c, lost: helps.him, up: helps } : undefined;
@@ -407,11 +635,85 @@ export const goesAfterIt = (
 					goesOff(c.up.mate, c.up.from, c.up.his);
 				}
 				out.push(c);
+				if (l.out) {
+					seenThrough(tl, c);
+				}
 				break;
 			}
 		}
 	}
 	return out;
+};
+// WATCHED, all of it: the time that is dead for it is not run through fast
+// till he is on his feet again, or the ball is in play - and the cameras are
+// told of it (see scene.ts chaseLook, playback.ts).
+const SEEN_UP = 500;
+const IN_PLAY = 250;
+const seenThrough = (
+	tl: CourtTimeline,
+	{ tr, loose: l, dive, lost }: Hustle,
+) => {
+	const thrown = tl.ball.find(
+		(b) => b.t0 > l.gone && b.kind === "fly" && "pid" in b.from,
+	);
+	const t0 = lost.act.t0;
+	const t1 = Math.max(
+		dive.touch,
+		Math.min(lost.up + SEEN_UP, (thrown?.t0 ?? tl.end) - IN_PLAY),
+	);
+	const without = (list: [number, number][]) =>
+		list.flatMap(([a, b]): [number, number][] =>
+			b <= t0 || a >= t1
+				? [[a, b]]
+				: [
+						...(a < t0 ? [[a, t0] as [number, number]] : []),
+						...(b > t1 ? [[t1, b] as [number, number]] : []),
+					],
+		);
+	tl.fast = without(tl.fast);
+	if (tl.calm) {
+		tl.calm = without(tl.calm);
+	}
+	const { x, y } = lost.way.find((q) => q.t >= dive.touch) ?? lost.way.at(-1)!;
+	const chase: Chase = {
+		pid: tr.pid,
+		t0,
+		there: dive.touch,
+		t1,
+		at: { x, y },
+		...(dive.take === "laps" || dive.take === "row" ? { seats: true } : {}),
+	};
+	tl.chases = [...(tl.chases ?? []), chase];
+};
+// In among the seats, on his feet or in their laps, and out of their laps by
+// a teammate's hand: so many of those who could be (most men find a way to
+// pull up, or go down short of them), their laps as often as not.
+const IN_SEATS = 0.5;
+const seated = (
+	tl: CourtTimeline,
+	tr: Track,
+	l: Loose,
+	level: Level,
+	about: Around,
+	share: number,
+): Hustle | undefined => {
+	if (hash01(tr.pid + 0.75, Math.round(l.free)) >= IN_SEATS * share) {
+		return undefined;
+	}
+	const first = hash01(tr.pid + 0.25, Math.round(l.free)) < 0.65;
+	for (const take of first
+		? (["laps", "row"] as const)
+		: (["row", "laps"] as const)) {
+		const c = intoSeats(tl, tr, l, level, take, about);
+		if (c && take === "row") {
+			return c;
+		}
+		const helps = c && helperOf(tl, c);
+		if (helps) {
+			return { ...c, lost: helps.him, up: helps };
+		}
+	}
+	return undefined;
 };
 // The teammate who gets to him soonest, if one can.
 const helperOf = (tl: CourtTimeline, c: Chance): HelpedUp | undefined => {
@@ -420,7 +722,12 @@ const helperOf = (tl: CourtTimeline, c: Chance): HelpedUp | undefined => {
 		if (mate === c.tr || mate.pid < 0 || mate.team !== c.tr.team) {
 			continue;
 		}
-		const h = helpedUp(tl, c.tr, c.lost, mate);
+		const h = (c.dive.take === "laps" ? pulledOut : helpedUp)(
+			tl,
+			c.tr,
+			c.lost,
+			mate,
+		);
 		if (
 			h &&
 			(!best || h.his.act.t0 < best.his.act.t0) &&

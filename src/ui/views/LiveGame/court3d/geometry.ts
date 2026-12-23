@@ -481,3 +481,64 @@ export const ftOffenseSpot = (
 	j: number,
 	m: CourtMarks = PRO_MARKS,
 ): [number, number] => ftOffense(m)[j] ?? ftBackSpot(j);
+
+// THE FRONT ROW OF THE SEATS ON THE FLOOR, round it (arena.ts courtsideSeats
+// sits people in them): behind each baseline, past the photographers, so far
+// back (the middles of its seats, feet) and from one end to the other, the
+// aisles through it, what holds the basket up in the middle; and all along
+// the near sideline.
+export const END_ROW = {
+	back: 8,
+	y0: -3,
+	y1: COURT_H + 3,
+	aisles: [8.5, COURT_H - 8.5],
+} as const;
+export const NEAR_ROW = {
+	y: COURT_H + 6,
+	x0: -2,
+	x1: COURT_W + 2,
+	aisles: [19, COURT_W / 2, COURT_W - 19],
+} as const;
+export const AISLE_HALF = 1.4;
+// (The stanchion's base behind each basket, see stanchion.py: how far back
+// from the baseline it runs, and half its width - no seats in it.)
+export const STANCHION_BACK = 11.6;
+export const STANCHION_HALF = 2.7;
+export const endRowSeats = (row = 0): number[] => {
+	const at: number[] = [];
+	for (
+		let y = END_ROW.y0 + FLOOR_CHAIR / 2 + (row % 2) * 0.5;
+		y < END_ROW.y1;
+		y += FLOOR_CHAIR
+	) {
+		if (!END_ROW.aisles.some((aisle) => Math.abs(y - aisle) < AISLE_HALF)) {
+			at.push(y);
+		}
+	}
+	return at;
+};
+export const nearRowSeats = (row = 0): number[] => {
+	const at: number[] = [];
+	for (
+		let x = NEAR_ROW.x0 + FLOOR_CHAIR / 2 + (row % 2) * 0.5;
+		x < NEAR_ROW.x1;
+		x += FLOOR_CHAIR
+	) {
+		if (!NEAR_ROW.aisles.some((aisle) => Math.abs(x - aisle) < AISLE_HALF)) {
+			at.push(x);
+		}
+	}
+	return at;
+};
+export const byStanchion = (y: number): boolean =>
+	Math.abs(y - COURT_H / 2) < STANCHION_HALF + FLOOR_CHAIR / 2;
+// (The photographers sat along each baseline, either side of the basket: feet
+// across the floor, and how far off it. See crew.ts.)
+export const PHOTO_ROW = [
+	3.5, 6, 8.5, 11, 13.5, 36.5, 39, 41.5, 44, 46.5,
+] as const;
+export const PHOTO_BACK = 3;
+// (And what else stands there all game: the broadcast's camera at each near
+// corner, and whoever mops up. Feet across the floor.)
+export const CORNER_CAMERA_Y = COURT_H - 2.2;
+export const MOP_Y = 16.2;

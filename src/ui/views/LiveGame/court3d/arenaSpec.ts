@@ -44,6 +44,10 @@ export type ArenaSpec = {
 		// Its upper deck's, where that isn't the lower bowl's (Toronto's: slate
 		// blue over burgundy - bowl.py's "upper").
 		seatUpper?: string;
+		// Two more of a building whose seats are of many colors, mixed (New
+		// Orleans's - bowl.py's "fourth" and "fifth", in its shells).
+		seatFourth?: string;
+		seatFifth?: string;
 		// Its seats' shells, where they aren't the color of what is sat on
 		// (Cleveland's: wine cushions in black shells).
 		seatShell?: string;
@@ -141,6 +145,47 @@ const ORLANDO: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 		seat: "#1f3f97",
 		seatThird: "#33363e",
 		trim: "#2f78b8",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+};
+
+// New Orleans's: blue seats in navy shells, pale green and grey ones mixed in
+// round the corners and the ends, tan and grey ones up top, tan in the suites.
+const NEW_ORLEANS: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#203c7a",
+		seatDark: "#1a1b1e",
+		seatUpper: "#5e5241",
+		seatThird: "#524d46",
+		seatFourth: "#454447",
+		seatFifth: "#5f6a60",
+		seatShell: "#142150",
+		trim: "#2a4690",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+};
+
+// Memphis's: every seat a charcoal just off navy.
+const MEMPHIS: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#23262f",
+		seatThird: "#2b2e37",
+		trim: "#5d76a9",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+};
+
+// Washington's: black seats all through.
+const WASHINGTON: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#1b1c20",
+		trim: "#1f4f86",
 		signShare: 0.03,
 		tunnelEvery: 2,
 	},
@@ -370,11 +415,17 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"MIN|Minnesota": MINNESOTA,
 	"ATL|Atlanta": ATLANTA,
 	"ORL|Orlando": ORLANDO,
+	"MEM|Memphis": MEMPHIS,
 	"MIN|Minneapolis": MINNESOTA,
 	"NOK|New Orleans/Oklahoma City": OKLAHOMA_CITY,
+	"NOP|New Orleans": NEW_ORLEANS,
+	"NOL|New Orleans": NEW_ORLEANS,
+	"NOH|New Orleans": NEW_ORLEANS,
 	"HOU|Houston": HOUSTON,
 	"IND|Indiana": INDIANA,
 	"DET|Detroit": DETROIT,
+	"WAS|Washington": WASHINGTON,
+	"WSB|Washington": WASHINGTON,
 	"BKN|Brooklyn": BROOKLYN,
 	"BRK|Brooklyn": BROOKLYN,
 	// New York's: seats of the darkest blue all through.
