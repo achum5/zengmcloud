@@ -9694,6 +9694,17 @@ export const ANIMS = {
 			[1, P.stance],
 		],
 	},
+	// Knocked back, his feet stepping back to get under him, till they have
+	// (see balance.ts reeling): the filmed man's too, over his own steps.
+	reel: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[0, CHARGE_FALLING],
+			[0.5, CHARGE_FALLING],
+			[1, P.stance],
+		],
+	},
 	pulledUp: {
 		kind: "act",
 		n: 10,

@@ -3,10 +3,12 @@ import type { Act, BallSeg, CourtTimeline, Fx, Track } from "./director.ts";
 import { runSpotOf } from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
 import { dunkedOn } from "./poster.ts";
+import { compile } from "./testGame.ts";
 
 // DUNKED ON (see poster.ts): a man in the way of a dunk goes up into it, and
 // is knocked back off it.
 
+const base = compile("a", 4).tl;
 const RIM = { x: 88.75, y: 25 };
 const man = (pid: number, team: 0 | 1, at: Pt): Track => ({
 	pid,
@@ -60,6 +62,7 @@ const dunk = (
 	];
 	const fx: Fx[] = [{ kind: "dunk", t: 2560 }];
 	const tl = {
+		...base,
 		tracks: new Map([by, ...them].map((tr) => [tr.pid, tr])),
 		ball,
 		fx,
@@ -120,7 +123,7 @@ describe("dunked on", () => {
 			const { made } = dunk(12, [d], strong);
 			assert.strictEqual(made[0]!.how, down ? "down" : "step");
 			assert.strictEqual(
-				d.acts.some((a) => a.anim === "takeCharge"),
+				d.acts.some((a) => a.anim === "offFeet"),
 				down,
 			);
 			const end = runSpotOf(d, 9000);
