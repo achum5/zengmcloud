@@ -399,7 +399,7 @@ export const lerpPose = (a: Pose, b: Pose, f: number): Pose => {
 	return out;
 };
 
-const keyed = (keys: [number, Pose][], u: number): Pose => {
+export const keyedPose = (keys: [number, Pose][], u: number): Pose => {
 	for (let i = 1; i < keys.length; i++) {
 		const [u1, p1] = keys[i]!;
 		if (u <= u1) {
@@ -2987,8 +2987,8 @@ const jumper = (
 		(a, b) => a - b,
 	);
 	return times.map((u) => {
-		const q = { ...keyed(feet, u) };
-		const a = keyed(arms, u);
+		const q = { ...keyedPose(feet, u) };
+		const a = keyedPose(arms, u);
 		for (const k of ARM_FIELDS) {
 			q[k] = a[k];
 		}
@@ -3023,7 +3023,7 @@ const hung = (
 		(a, c) => a - c,
 	);
 	return at.map((u) => {
-		const q = keyed(keys, u);
+		const q = keyedPose(keys, u);
 		const k = by(u);
 		return [
 			u,
@@ -3141,7 +3141,7 @@ const leaning = (keys: [number, Pose][], side: 1 | -1): [number, Pose][] => {
 		(a, b) => a - b,
 	);
 	return at.map((u) => {
-		const q = keyed(keys, u);
+		const q = keyedPose(keys, u);
 		return [u, { ...q, tilt: q.tilt + side * LEAN_TILT * by(u) }];
 	});
 };
@@ -4184,7 +4184,7 @@ const finishKeys = (
 	const full = arms.length > 0 && Object.keys(arms[0]![1]).length >= 40;
 	return times.map((t) => {
 		const p = full
-			? { ...keyed(arms as [number, Pose][], t) }
+			? { ...keyedPose(arms as [number, Pose][], t) }
 			: pose(
 					Object.fromEntries(
 						(
@@ -5054,63 +5054,322 @@ const kneeling = (i: number): Partial<Pose> => ({
 	wide: 0.2,
 });
 
-// Keep the off arm out for balance through the hang. The wing finish
-// starts with it high, so it needs a longer sweep back to the landing.
-const oneArmDunk = { kind: "act", n: 12, oneArmRim: true } as const;
-const dunkLanding = (wing: boolean): [number, Pose][] => [
+// THE DUNK. NBA men on film (a frame at a time): on the run, a long last
+// stride planted heel first out in front of him, all but straight, his trunk up
+// over it; carried over it, the other knee driven up as high as his hip and the
+// leg he goes up off out straight behind him as it leaves the floor; that knee
+// coming down again as his arm goes over, his heels up behind him. Off both
+// feet, a hop onto the two of them out in front, down over them and up. Either
+// way the ball is at his waist as he plants, at his chest as his feet leave the
+// floor, up past his face a third of the way to the rim, over his head only for
+// the last third of it - and down through the rim. Never up over his head from
+// the off, floated in under it.
+// Thrown down with the rim to hang on, he swings in under it, his knees up in
+// front of him, and back; on through it at any pace, his arms come down past
+// his face as he does, and he is down on the floor and going.
+// (Fractions of the act: off the floor at 0.16, thrown down at 0.445, hung on
+// the rim from 0.502 to 0.651 if he hangs, down at 0.9 - see director.ts.)
+//
+// Every dunk is a pair, as every finish is: its LEGS and its ARMS.
+const LEGS_DUNK_ONE: FinishRow[] = [
+	[0, { hipN: -26, kneeN: 46, hipF: 32, kneeF: 12, toe: 0, lean: 1 }],
+	[0.06, { hipN: 0, kneeN: 86, hipF: 26, kneeF: 46, toe: 0, lean: 5 }],
+	[0.12, { hipN: 56, kneeN: 102, hipF: 8, kneeF: 40, toe: 0.4, lean: 5 }],
+	[0.16, { hipN: 84, kneeN: 100, hipF: -14, kneeF: 12, toe: 1, lean: 3 }],
+	[0.25, { hipN: 90, kneeN: 98, hipF: -20, kneeF: 34, toe: 1, lean: 0 }],
+	[0.34, { hipN: 70, kneeN: 92, hipF: -16, kneeF: 48, toe: 1, lean: -3 }],
+	[0.4, { hipN: 48, kneeN: 76, hipF: -10, kneeF: 50, toe: 1, lean: -3 }],
+	[0.445, { hipN: 36, kneeN: 58, hipF: -2, kneeF: 42, toe: 1, lean: 9 }],
+	[0.502, { hipN: 18, kneeN: 40, hipF: -4, kneeF: 38, toe: 1, lean: 6 }],
+	[0.66, { hipN: 6, kneeN: 28, hipF: 8, kneeF: 34, toe: 1, lean: 2 }],
+	[0.78, { hipN: 18, kneeN: 34, hipF: 4, kneeF: 28, toe: 0.6, lean: 4 }],
+	[0.86, { hipN: 28, kneeN: 40, hipF: 12, kneeF: 24, toe: 0.3, lean: 6 }],
+	[0.93, { hipN: 34, kneeN: 66, hipF: 20, kneeF: 56, toe: 0, lean: 15 }],
+	[1, { hipN: 8, kneeN: 36, hipF: 4, kneeF: 32, toe: 0, lean: 9 }],
+];
+const LEGS_DUNK_TWO: FinishRow[] = [
+	[
+		0,
+		{ hipN: 34, kneeN: 48, hipF: 26, kneeF: 44, wide: 0.38, toe: 0, lean: 13 },
+	],
+	[
+		0.08,
+		{ hipN: 58, kneeN: 90, hipF: 52, kneeF: 86, wide: 0.38, toe: 0, lean: 26 },
+	],
+	[0.16, { hipN: 4, kneeN: 8, hipF: 0, kneeF: 8, wide: 0.28, toe: 1, lean: 6 }],
+	[
+		0.25,
+		{ hipN: 12, kneeN: 40, hipF: 4, kneeF: 48, wide: 0.22, toe: 1, lean: 0 },
+	],
+	[
+		0.34,
+		{ hipN: 8, kneeN: 54, hipF: 0, kneeF: 66, wide: 0.22, toe: 1, lean: -4 },
+	],
+	[
+		0.4,
+		{ hipN: 6, kneeN: 54, hipF: 0, kneeF: 66, wide: 0.22, toe: 1, lean: -3 },
+	],
+	[
+		0.445,
+		{ hipN: 24, kneeN: 44, hipF: 18, kneeF: 50, wide: 0.24, toe: 1, lean: 9 },
+	],
 	[
 		0.502,
-		pose({
-			hipN: 4,
-			kneeN: 24,
-			hipF: 10,
-			kneeF: 36,
-			shN: 172,
-			elN: 6,
-			shF: wing ? 132 : 48,
-			elF: 36,
-			abF: wing ? 50 : 38,
-			lean: 6,
-			toe: 1,
-		}),
+		{ hipN: 14, kneeN: 32, hipF: 8, kneeF: 38, wide: 0.24, toe: 1, lean: 6 },
 	],
 	[
 		0.66,
-		pose({
-			hipN: -2,
-			kneeN: 20,
-			hipF: 8,
-			kneeF: 30,
-			shN: 174,
-			elN: 4,
-			shF: wing ? 60 : 24,
-			elF: 48,
-			abF: 42,
-			lean: 2,
-			toe: 1,
-		}),
+		{ hipN: 4, kneeN: 24, hipF: 8, kneeF: 32, wide: 0.24, toe: 1, lean: 2 },
 	],
 	[
 		0.78,
-		pose({
-			hipN: 0,
-			kneeN: 28,
-			hipF: 12,
-			kneeF: 34,
-			shN: 120,
-			elN: 30,
-			shF: 36,
-			elF: 42,
-			abF: 30,
-			lean: 4,
-			toe: 0.5,
-		}),
+		{ hipN: 14, kneeN: 28, hipF: 12, kneeF: 30, wide: 0.3, toe: 0.6, lean: 4 },
 	],
-	[0.914, P.land],
-	[1, P.land],
+	[
+		0.86,
+		{ hipN: 24, kneeN: 32, hipF: 20, kneeF: 30, wide: 0.36, toe: 0.3, lean: 7 },
+	],
+	[
+		0.93,
+		{ hipN: 38, kneeN: 68, hipF: 36, kneeF: 66, wide: 0.4, toe: 0, lean: 17 },
+	],
+	[1, { hipN: 12, kneeN: 36, hipF: 10, kneeF: 34, wide: 0.3, toe: 0, lean: 9 }],
 ];
-const oneArmLanding = dunkLanding(false);
-const wingLanding = dunkLanding(true);
+// (His swing in under the rim as he hangs on it: his knees up in front of him
+// and his feet back under them, one further than the other, and down again as
+// he lets go of it.)
+const SWUNG: FinishRow[] = [
+	[0.445, { curlN: 0, curlF: 0, raiseN: 0, raiseF: 0 }],
+	[0.502, { curlN: 26, curlF: 12, raiseN: 20, raiseF: 8 }],
+	[0.58, { curlN: 48, curlF: 34, raiseN: 40, raiseF: 26 }],
+	[0.66, { curlN: 34, curlF: 30, raiseN: 24, raiseF: 14 }],
+	[0.78, { curlN: 0, curlF: 0, raiseN: 0, raiseF: 0 }],
+];
+// (Off both, but his left knee driven up as he goes and kept up.)
+const LEGS_DUNK_KNEE: FinishRow[] = LEGS_DUNK_TWO.map(([t, r]) => {
+	const up = t <= 0.16 || t >= 0.66 ? 0 : t < 0.3 ? 0.8 : t < 0.42 ? 1 : 0.6;
+	return [
+		t,
+		{
+			...r,
+			hipF: r.hipF! + (74 - r.hipF!) * up,
+			kneeF: r.kneeF! + (102 - r.kneeF!) * up,
+		},
+	];
+});
+// The ball, in the one hand (his right) or both: at his waist, his chest, past
+// his face, up over his head and down through it...
+type ArmRow = [number, Partial<Pose>];
+const SLAM_N: ArmRow[] = [
+	[0, { shN: 26, elN: 96, abN: 10, wrN: 0 }],
+	[0.08, { shN: 34, elN: 104, abN: 8, wrN: 0 }],
+	[0.16, { shN: 60, elN: 112, abN: 6, wrN: 6 }],
+	[0.25, { shN: 110, elN: 94, abN: 6, wrN: 14 }],
+	[0.33, { shN: 156, elN: 58, abN: 0, wrN: 20 }],
+	[0.374, { shN: 185, elN: 36, abN: -10, wrN: 16 }],
+	[0.412, { shN: 176, elN: 20, abN: -10, wrN: -20 }],
+	[0.446, { shN: 160, elN: 5, abN: -10, wrN: -58 }],
+	[0.502, { shN: 170, elN: 6, abN: -8, wrN: -30 }],
+	[0.66, { shN: 174, elN: 4, abN: -6, wrN: 0 }],
+	[0.78, { shN: 126, elN: 34, abN: 6, wrN: 0 }],
+	[0.9, { shN: 58, elN: 48, abN: 14, wrN: 0 }],
+	[1, { shN: 20, elN: 40, abN: 12, wrN: 0 }],
+];
+// (Not hung on: on down out of it, his elbow bending as his hand comes off the
+// rim past his face, down in front of him by the time he is on the floor.)
+const DOWN_N: ArmRow[] = [
+	[0.47, { shN: 146, elN: 44, abN: -4, wrN: -56 }],
+	[0.502, { shN: 122, elN: 88, abN: 4, wrN: -44 }],
+	[0.6, { shN: 88, elN: 96, abN: 12, wrN: -24 }],
+	[0.72, { shN: 58, elN: 82, abN: 16, wrN: -8 }],
+	[0.9, { shN: 40, elN: 62, abN: 18, wrN: 0 }],
+	[1, { shN: 18, elN: 46, abN: 12, wrN: 0 }],
+];
+const bothOn = (rows: ArmRow[]): FinishRow[] =>
+	rows.map(([t, r]) => [
+		t,
+		{
+			...r,
+			shF: r.shN! - (t < 0.5 ? 3 : 1),
+			elF: r.elN! + 3,
+			abF: t < 0.75 ? -4 : r.abN!,
+			abN: t < 0.75 ? -4 : r.abN!,
+			wrF: r.wrN!,
+		},
+	]);
+// ... and his other arm, if it is not on it: a hand on the ball till it is up
+// by his face, then out to his side, keeping his man off and his balance, down
+// as he swings through...
+const FREE_F: ArmRow[] = [
+	[0, { shF: 40, elF: 104, abF: -8 }],
+	[0.08, { shF: 48, elF: 108, abF: -8 }],
+	[0.16, { shF: 66, elF: 106, abF: -4 }],
+	[0.25, { shF: 82, elF: 84, abF: 12 }],
+	[0.33, { shF: 72, elF: 58, abF: 32 }],
+	[0.4, { shF: 60, elF: 42, abF: 44 }],
+	[0.446, { shF: 44, elF: 40, abF: 40 }],
+	[0.502, { shF: 34, elF: 44, abF: 36 }],
+	[0.66, { shF: 22, elF: 50, abF: 34 }],
+	[0.78, { shF: 38, elF: 44, abF: 34 }],
+	[0.9, { shF: 40, elF: 42, abF: 26 }],
+	[1, { shF: 22, elF: 40, abF: 14 }],
+];
+// ... or flung up and out like a wing.
+const WING_F: ArmRow[] = [
+	...FREE_F.slice(0, 3),
+	[0.25, { shF: 100, elF: 60, abF: 34 }],
+	[0.33, { shF: 122, elF: 26, abF: 56 }],
+	[0.4, { shF: 128, elF: 20, abF: 62 }],
+	[0.446, { shF: 108, elF: 22, abF: 60 }],
+	[0.502, { shF: 90, elF: 28, abF: 54 }],
+	[0.66, { shF: 44, elF: 44, abF: 42 }],
+	...FREE_F.slice(-3),
+];
+// (Thrown down in the one hand, that arm goes up over the rim by his other
+// shoulder dropping away under it, not out to his side.)
+const REACHES: ArmRow[] = [
+	[0, { tilt: 0 }],
+	[0.16, { tilt: 0 }],
+	[0.33, { tilt: 6 }],
+	[0.4, { tilt: 11 }],
+	[0.446, { tilt: 13 }],
+	[0.502, { tilt: 10 }],
+	[0.66, { tilt: 6 }],
+	[0.78, { tilt: 2 }],
+	[0.9, { tilt: 0 }],
+	[1, { tilt: 0 }],
+];
+const armsOf = (n: ArmRow[], f: ArmRow[]): FinishRow[] =>
+	[...new Set([...n, ...f].map(([t]) => t))]
+		.sort((a, b) => a - b)
+		.map((t) => {
+			const r: Partial<Pose> = {};
+			for (const rows of [n, f, REACHES]) {
+				for (const k of Object.keys(rows[0]![1]) as (keyof Pose)[]) {
+					r[k] = rowAt(rows, t, k);
+				}
+			}
+			return [t, r];
+		});
+// (What is done with it on the way up: over at the top as any other.)
+const upBy = (rise: ArmRow[], from: ArmRow[] = SLAM_N, at = 0.4): ArmRow[] => [
+	...rise,
+	...from.filter(([t]) => t >= at),
+];
+// Pumped: up past his face with it, down to his chest, and up again.
+const PUMP_N = upBy([
+	...SLAM_N.slice(0, 2),
+	[0.16, { shN: 72, elN: 104, abN: 6, wrN: 6 }],
+	[0.21, { shN: 138, elN: 54, abN: 6, wrN: 10 }],
+	[0.29, { shN: 50, elN: 108, abN: 14, wrN: 0 }],
+	[0.36, { shN: 164, elN: 52, abN: 8, wrN: 16 }],
+]);
+// Cocked way back behind his head, and whipped over.
+const TOMA_N = upBy(
+	[
+		...SLAM_N.slice(0, 3),
+		[0.25, { shN: 128, elN: 100, abN: 14, wrN: 16 }],
+		[0.33, { shN: 182, elN: 88, abN: 12, wrN: 24 }],
+		[0.376, { shN: 205, elN: 78, abN: 8, wrN: 24 }],
+		[0.41, { shN: 194, elN: 40, abN: 6, wrN: 0 }],
+	],
+	SLAM_N,
+	0.44,
+);
+// Cupped in his right, down past his hip, back and up behind him and over the
+// top - straight out from his side where it is all one which way round the arm
+// has come: from there it has come up over - and down through the rim.
+const MILL_N = upBy(
+	[
+		[0, { shN: 26, elN: 90, abN: 8, wrN: 0 }],
+		[0.087, { shN: 6, elN: 14, abN: 20, wrN: 0 }],
+		[0.16, { shN: -46, elN: 8, abN: 50, wrN: 0 }],
+		[0.2555, { shN: -64, elN: 4, abN: 90, wrN: 0 }],
+		[0.256, { shN: 204, elN: 4, abN: 90, wrN: 0 }],
+		[0.376, { shN: 192, elN: 12, abN: 22, wrN: 0 }],
+	],
+	SLAM_N,
+	0.44,
+);
+// Tucked in at his chest in both hands as he goes round, up over his head as he
+// comes square again.
+const ROUND_N = upBy(
+	[
+		[0, { shN: 26, elN: 92, abN: 0, wrN: 0 }],
+		[0.087, { shN: 22, elN: 36, abN: 0, wrN: 0 }],
+		[0.16, { shN: 44, elN: 112, abN: 0, wrN: 0 }],
+		[0.232, { shN: 52, elN: 108, abN: 0, wrN: 0 }],
+		[0.304, { shN: 92, elN: 82, abN: 0, wrN: 0 }],
+		[0.376, { shN: 172, elN: 40, abN: 0, wrN: 10 }],
+	],
+	SLAM_N,
+	0.4,
+);
+// (His knees up under him going round.)
+const LEGS_DUNK_ROUND: FinishRow[] = [
+	...LEGS_DUNK_TWO.slice(0, 2),
+	[
+		0.16,
+		{ hipN: 8, kneeN: 24, hipF: 14, kneeF: 32, wide: 0.24, toe: 1, lean: 6 },
+	],
+	[
+		0.232,
+		{ hipN: 44, kneeN: 78, hipF: 52, kneeF: 86, wide: 0.2, toe: 1, lean: 2 },
+	],
+	[
+		0.31,
+		{ hipN: 34, kneeN: 68, hipF: 44, kneeF: 78, wide: 0.2, toe: 1, lean: 0 },
+	],
+	...LEGS_DUNK_TWO.filter(([t]) => t >= 0.4),
+];
+// (Each dunk: what his right does with it, his other arm - or both on it - and
+// his legs off both feet, if not as most.)
+type DunkMove = { n: ArmRow[]; f?: ArmRow[]; legs?: FinishRow[] };
+const DUNK_MOVES = {
+	dunk: { n: SLAM_N },
+	dunkKnee: { n: SLAM_N, legs: LEGS_DUNK_KNEE },
+	dunk1: { n: SLAM_N, f: FREE_F },
+	dunk1Wing: { n: SLAM_N, f: WING_F },
+	dunkPump: { n: PUMP_N },
+	dunkPump1: { n: PUMP_N, f: FREE_F },
+	windmill: { n: MILL_N, f: FREE_F },
+	dunk360: { n: ROUND_N, legs: LEGS_DUNK_ROUND },
+	tomahawk: { n: TOMA_N, f: FREE_F },
+	tomahawkTwo: { n: TOMA_N },
+} satisfies Record<string, DunkMove>;
+type DunkName = keyof typeof DUNK_MOVES;
+// (As he goes up for it - off the `one` foot, or both; a 360 off both - and
+// down from it: `hung` on the rim, or on through it.)
+const dunkKeys = (
+	name: DunkName,
+	one: boolean,
+	hung: boolean,
+): [number, Pose][] => {
+	const { n, f, legs }: DunkMove = DUNK_MOVES[name];
+	const rows = hung ? n : [...n.filter(([t]) => t <= 0.446), ...DOWN_N];
+	const under =
+		(one && name !== "dunk360" ? LEGS_DUNK_ONE : legs) ?? LEGS_DUNK_TWO;
+	const arms = f ? armsOf(rows, f) : bothOn(rows);
+	return hung
+		? finishKeys(under, [
+				...arms,
+				...SWUNG.map(([t]): FinishRow => [t, {}]),
+			]).map(([t, p]) => [
+				t,
+				t > 0.445 && t < 0.78
+					? {
+							...p,
+							curlN: rowAt(SWUNG, t, "curlN"),
+							curlF: rowAt(SWUNG, t, "curlF"),
+							raiseN: rowAt(SWUNG, t, "raiseN"),
+							raiseF: rowAt(SWUNG, t, "raiseF"),
+						}
+					: p,
+			])
+		: finishKeys(under, arms);
+};
+const twoArmDunk = { kind: "act", n: 12 } as const;
+const oneArmDunk = { kind: "act", n: 12, oneArmRim: true } as const;
 
 // Rim protection starts from a staggered plant. Load both knees before
 // takeoff, then lead with the elbow and finish extending just before the
@@ -6733,1193 +6992,30 @@ export const ANIMS = {
 	},
 	// Two hands: up with it over his head, cocked behind it at the top, then
 	// thrown down over the front of the rim - and hanging on it.
-	dunk: {
-		kind: "act",
-		n: 12,
-		keys: [
-			[
-				0,
-				pose({
-					hipN: -20,
-					kneeN: 70,
-					hipF: 18,
-					kneeF: 72,
-					shN: 40,
-					elN: 95,
-					shF: 36,
-					elF: 98,
-					lean: 18,
-				}),
-			],
-			[
-				0.16,
-				pose({
-					hipN: -10,
-					kneeN: 30,
-					hipF: 30,
-					kneeF: 50,
-					shN: 120,
-					elN: 60,
-					shF: 115,
-					elF: 62,
-					lean: 8,
-				}),
-			],
-			[
-				0.304,
-				pose({
-					hipN: 12,
-					kneeN: 34,
-					hipF: 46,
-					kneeF: 84,
-					shN: 170,
-					elN: 30,
-					shF: 166,
-					elF: 32,
-					lean: 2,
-					toe: 0.8,
-				}),
-			],
-			[
-				0.4,
-				pose({
-					hipN: 6,
-					kneeN: 40,
-					hipF: 30,
-					kneeF: 70,
-					shN: 184,
-					elN: 30,
-					shF: 180,
-					elF: 32,
-					lean: -4,
-					toe: 1,
-				}),
-			],
-			[
-				0.446,
-				pose({
-					hipN: 10,
-					kneeN: 30,
-					hipF: 20,
-					kneeF: 50,
-					shN: 150,
-					elN: 6,
-					shF: 146,
-					elF: 8,
-					wrN: -60,
-					wrF: -60,
-					lean: 12,
-					toe: 1,
-				}),
-			],
-			[
-				0.502,
-				pose({
-					hipN: 4,
-					kneeN: 24,
-					hipF: 10,
-					kneeF: 36,
-					shN: 172,
-					elN: 6,
-					shF: 170,
-					elF: 8,
-					lean: 6,
-					toe: 1,
-				}),
-			],
-			[
-				0.66,
-				pose({
-					hipN: -2,
-					kneeN: 20,
-					hipF: 8,
-					kneeF: 30,
-					shN: 174,
-					elN: 4,
-					shF: 172,
-					elF: 6,
-					lean: 2,
-					toe: 1,
-				}),
-			],
-			[
-				0.78,
-				pose({
-					hipN: 0,
-					kneeN: 28,
-					hipF: 12,
-					kneeF: 34,
-					shN: 120,
-					elN: 30,
-					shF: 116,
-					elF: 34,
-					lean: 4,
-					toe: 0.5,
-				}),
-			],
-			[0.914, P.land],
-			[1, P.land],
-		],
-	},
-	// His own two-hander: the same, his left knee driven up going up and
-	// kept up through it. (Its foot as far in under him all the way as in
-	// the plain one, so he sits just as he does in that - see flexOf - and
-	// his hands are at the rim just the same.)
+	dunk: { ...twoArmDunk, keys: dunkKeys("dunk", false, true) },
+	// His own two-hander: his left knee driven up.
 	dunkKnee: {
-		kind: "act",
-		n: 12,
-		keys: [
-			[
-				0,
-				pose({
-					hipN: -20,
-					kneeN: 70,
-					hipF: 18,
-					kneeF: 72,
-					shN: 40,
-					elN: 95,
-					shF: 36,
-					elF: 98,
-					lean: 18,
-				}),
-			],
-			[
-				0.16,
-				pose({
-					hipN: -10,
-					kneeN: 30,
-					hipF: 30,
-					kneeF: 50,
-					shN: 120,
-					elN: 60,
-					shF: 115,
-					elF: 62,
-					lean: 8,
-				}),
-			],
-			[
-				0.304,
-				pose({
-					hipN: 12,
-					kneeN: 34,
-					hipF: 64,
-					kneeF: 110,
-					shN: 170,
-					elN: 30,
-					shF: 166,
-					elF: 32,
-					lean: 2,
-					toe: 0.8,
-				}),
-			],
-			[
-				0.4,
-				pose({
-					hipN: 6,
-					kneeN: 40,
-					hipF: 54,
-					kneeF: 110,
-					shN: 184,
-					elN: 30,
-					shF: 180,
-					elF: 32,
-					lean: -4,
-					toe: 1,
-				}),
-			],
-			[
-				0.446,
-				pose({
-					hipN: 10,
-					kneeN: 30,
-					hipF: 57,
-					kneeF: 109,
-					shN: 150,
-					elN: 6,
-					shF: 146,
-					elF: 8,
-					wrN: -60,
-					wrF: -60,
-					lean: 12,
-					toe: 1,
-				}),
-			],
-			[
-				0.502,
-				pose({
-					hipN: 4,
-					kneeN: 24,
-					hipF: 38,
-					kneeF: 95,
-					shN: 172,
-					elN: 6,
-					shF: 170,
-					elF: 8,
-					lean: 6,
-					toe: 1,
-				}),
-			],
-			[
-				0.66,
-				pose({
-					hipN: -2,
-					kneeN: 20,
-					hipF: 8,
-					kneeF: 30,
-					shN: 174,
-					elN: 4,
-					shF: 172,
-					elF: 6,
-					lean: 2,
-					toe: 1,
-				}),
-			],
-			[
-				0.78,
-				pose({
-					hipN: 0,
-					kneeN: 28,
-					hipF: 12,
-					kneeF: 34,
-					shN: 120,
-					elN: 30,
-					shF: 116,
-					elF: 34,
-					lean: 4,
-					toe: 0.5,
-				}),
-			],
-			[0.914, P.land],
-			[1, P.land],
-		],
+		...twoArmDunk,
+		keys: dunkKeys("dunkKnee", false, true),
 	},
-	// One hand, the other out for balance.
-	dunk1: {
-		...oneArmDunk,
-		keys: [
-			[
-				0,
-				pose({
-					hipN: -20,
-					kneeN: 70,
-					hipF: 18,
-					kneeF: 72,
-					shN: 40,
-					elN: 95,
-					shF: 36,
-					elF: 98,
-					lean: 18,
-				}),
-			],
-			[
-				0.16,
-				pose({
-					hipN: -10,
-					kneeN: 30,
-					hipF: 30,
-					kneeF: 50,
-					shN: 120,
-					elN: 60,
-					shF: 70,
-					elF: 60,
-					abF: 20,
-					lean: 8,
-				}),
-			],
-			[
-				0.304,
-				pose({
-					hipN: 12,
-					kneeN: 34,
-					hipF: 46,
-					kneeF: 84,
-					shN: 170,
-					elN: 30,
-					shF: 80,
-					elF: 50,
-					abF: 30,
-					lean: 2,
-					toe: 0.8,
-				}),
-			],
-			[
-				0.4,
-				pose({
-					hipN: 6,
-					kneeN: 40,
-					hipF: 30,
-					kneeF: 70,
-					shN: 186,
-					elN: 34,
-					shF: 70,
-					elF: 40,
-					abF: 34,
-					lean: -4,
-					toe: 1,
-				}),
-			],
-			[
-				0.446,
-				pose({
-					hipN: 10,
-					kneeN: 30,
-					hipF: 20,
-					kneeF: 50,
-					shN: 148,
-					elN: 4,
-					shF: 60,
-					elF: 30,
-					abF: 30,
-					wrN: -70,
-					lean: 12,
-					toe: 1,
-				}),
-			],
-			...oneArmLanding,
-		],
-	},
-	// The same with the free arm flung up and out, not held at his side.
-	dunk1Wing: {
-		...oneArmDunk,
-		keys: [
-			[
-				0,
-				pose({
-					hipN: -20,
-					kneeN: 70,
-					hipF: 18,
-					kneeF: 72,
-					shN: 40,
-					elN: 95,
-					shF: 36,
-					elF: 98,
-					lean: 18,
-				}),
-			],
-			[
-				0.16,
-				pose({
-					hipN: -10,
-					kneeN: 30,
-					hipF: 30,
-					kneeF: 50,
-					shN: 120,
-					elN: 60,
-					shF: 120,
-					elF: 20,
-					abF: 48,
-					lean: 8,
-				}),
-			],
-			[
-				0.304,
-				pose({
-					hipN: 12,
-					kneeN: 34,
-					hipF: 46,
-					kneeF: 84,
-					shN: 170,
-					elN: 30,
-					shF: 150,
-					elF: 20,
-					abF: 48,
-					lean: 2,
-					toe: 0.8,
-				}),
-			],
-			[
-				0.4,
-				pose({
-					hipN: 6,
-					kneeN: 40,
-					hipF: 30,
-					kneeF: 70,
-					shN: 186,
-					elN: 34,
-					shF: 160,
-					elF: 20,
-					abF: 48,
-					lean: -4,
-					toe: 1,
-				}),
-			],
-			[
-				0.446,
-				pose({
-					hipN: 10,
-					kneeN: 30,
-					hipF: 20,
-					kneeF: 50,
-					shN: 148,
-					elN: 4,
-					shF: 150,
-					elF: 20,
-					abF: 48,
-					wrN: -70,
-					lean: 12,
-					toe: 1,
-				}),
-			],
-			...wingLanding,
-		],
-	},
-	// A double pump: up with it in both hands, pumped down to his chest in
-	// the air, back up over his head - and thrown down like any other.
-	dunkPump: {
-		kind: "act",
-		n: 12,
-		keys: [
-			[
-				0,
-				pose({
-					hipN: -20,
-					kneeN: 70,
-					hipF: 18,
-					kneeF: 72,
-					shN: 40,
-					elN: 95,
-					shF: 36,
-					elF: 98,
-					lean: 18,
-				}),
-			],
-			[
-				0.12,
-				pose({
-					hipN: -10,
-					kneeN: 30,
-					hipF: 30,
-					kneeF: 50,
-					shN: 128,
-					elN: 50,
-					shF: 124,
-					elF: 52,
-					lean: 6,
-				}),
-			],
-			[
-				0.22,
-				pose({
-					hipN: 16,
-					kneeN: 40,
-					hipF: 50,
-					kneeF: 86,
-					shN: 50,
-					elN: 104,
-					shF: 46,
-					elF: 106,
-					abN: 20,
-					abF: 20,
-					lean: 14,
-					toe: 0.8,
-				}),
-			],
-			[
-				0.32,
-				pose({
-					hipN: 12,
-					kneeN: 36,
-					hipF: 44,
-					kneeF: 80,
-					shN: 176,
-					elN: 34,
-					shF: 172,
-					elF: 36,
-					lean: 0,
-					toe: 1,
-				}),
-			],
-			[
-				0.4,
-				pose({
-					hipN: 6,
-					kneeN: 40,
-					hipF: 30,
-					kneeF: 70,
-					shN: 184,
-					elN: 30,
-					shF: 180,
-					elF: 32,
-					lean: -4,
-					toe: 1,
-				}),
-			],
-			[
-				0.446,
-				pose({
-					hipN: 10,
-					kneeN: 30,
-					hipF: 20,
-					kneeF: 50,
-					shN: 150,
-					elN: 6,
-					shF: 146,
-					elF: 8,
-					wrN: -60,
-					wrF: -60,
-					lean: 12,
-					toe: 1,
-				}),
-			],
-			[
-				0.502,
-				pose({
-					hipN: 4,
-					kneeN: 24,
-					hipF: 10,
-					kneeF: 36,
-					shN: 172,
-					elN: 6,
-					shF: 170,
-					elF: 8,
-					lean: 6,
-					toe: 1,
-				}),
-			],
-			[
-				0.66,
-				pose({
-					hipN: -2,
-					kneeN: 20,
-					hipF: 8,
-					kneeF: 30,
-					shN: 174,
-					elN: 4,
-					shF: 172,
-					elF: 6,
-					lean: 2,
-					toe: 1,
-				}),
-			],
-			[
-				0.78,
-				pose({
-					hipN: 0,
-					kneeN: 28,
-					hipF: 12,
-					kneeF: 34,
-					shN: 120,
-					elN: 30,
-					shF: 116,
-					elF: 34,
-					lean: 4,
-					toe: 0.5,
-				}),
-			],
-			[0.914, P.land],
-			[1, P.land],
-		],
-	},
-	// The same with the one hand: pumped down and back up, the other arm
-	// out for balance.
-	dunkPump1: {
-		...oneArmDunk,
-		keys: [
-			[
-				0,
-				pose({
-					hipN: -20,
-					kneeN: 70,
-					hipF: 18,
-					kneeF: 72,
-					shN: 40,
-					elN: 95,
-					shF: 36,
-					elF: 98,
-					lean: 18,
-				}),
-			],
-			[
-				0.12,
-				pose({
-					hipN: -10,
-					kneeN: 30,
-					hipF: 30,
-					kneeF: 50,
-					shN: 128,
-					elN: 50,
-					shF: 74,
-					elF: 60,
-					abF: 20,
-					lean: 6,
-				}),
-			],
-			[
-				0.22,
-				pose({
-					hipN: 16,
-					kneeN: 40,
-					hipF: 50,
-					kneeF: 86,
-					shN: 50,
-					elN: 104,
-					shF: 46,
-					elF: 106,
-					abN: 20,
-					abF: 20,
-					lean: 14,
-					toe: 0.8,
-				}),
-			],
-			[
-				0.32,
-				pose({
-					hipN: 12,
-					kneeN: 36,
-					hipF: 44,
-					kneeF: 80,
-					shN: 178,
-					elN: 34,
-					shF: 78,
-					elF: 50,
-					abF: 30,
-					lean: 0,
-					toe: 1,
-				}),
-			],
-			[
-				0.4,
-				pose({
-					hipN: 6,
-					kneeN: 40,
-					hipF: 30,
-					kneeF: 70,
-					shN: 186,
-					elN: 34,
-					shF: 70,
-					elF: 40,
-					abF: 34,
-					lean: -4,
-					toe: 1,
-				}),
-			],
-			[
-				0.446,
-				pose({
-					hipN: 10,
-					kneeN: 30,
-					hipF: 20,
-					kneeF: 50,
-					shN: 148,
-					elN: 4,
-					shF: 60,
-					elF: 30,
-					abF: 30,
-					wrN: -70,
-					lean: 12,
-					toe: 1,
-				}),
-			],
-			...oneArmLanding,
-		],
-	},
-	// A windmill: off two feet, the ball cupped in his right hand swung down
-	// past his hip, back, and up round over his head in one big circle -
-	// then thrown down, and hanging on the rim like any other.
-	windmill: {
-		...oneArmDunk,
-		keys: [
-			[
-				0,
-				pose({
-					hipN: -20,
-					kneeN: 70,
-					hipF: 18,
-					kneeF: 72,
-					shN: 40,
-					elN: 95,
-					shF: 36,
-					elF: 98,
-					lean: 18,
-				}),
-			],
-			// Swung down by his hip as he loads,
-			[
-				0.087,
-				pose({
-					hipN: -14,
-					kneeN: 54,
-					hipF: 22,
-					kneeF: 62,
-					shN: 6,
-					elN: 14,
-					abN: 20,
-					shF: 56,
-					elF: 70,
-					abF: 18,
-					lean: 14,
-				}),
-			],
-			// back and out behind him as he goes up,
-			[
-				0.16,
-				pose({
-					hipN: -10,
-					kneeN: 32,
-					hipF: 30,
-					kneeF: 50,
-					shN: -46,
-					elN: 8,
-					abN: 50,
-					shF: 74,
-					elF: 56,
-					abF: 22,
-					lean: 8,
-				}),
-			],
-			// straight out from his side - (where it is all one which way
-			// round the arm has come: from here it has come up over the top)
-			[
-				0.232,
-				pose({
-					hipN: 10,
-					kneeN: 36,
-					hipF: 42,
-					kneeF: 80,
-					shN: -64,
-					elN: 4,
-					abN: 90,
-					shF: 84,
-					elF: 48,
-					abF: 28,
-					lean: 4,
-					toe: 0.8,
-				}),
-			],
-			[
-				0.256,
-				pose({
-					hipN: 10,
-					kneeN: 37,
-					hipF: 41,
-					kneeF: 79,
-					shN: 204,
-					elN: 4,
-					abN: 90,
-					shF: 82,
-					elF: 47,
-					abF: 29,
-					lean: 3,
-					toe: 0.85,
-				}),
-			],
-			// up past his ear and over the top,
-			[
-				0.376,
-				pose({
-					hipN: 6,
-					kneeN: 40,
-					hipF: 30,
-					kneeF: 70,
-					shN: 192,
-					elN: 12,
-					abN: 22,
-					shF: 72,
-					elF: 42,
-					abF: 34,
-					lean: -6,
-					toe: 1,
-				}),
-			],
-			// and down through the rim.
-			[
-				0.446,
-				pose({
-					hipN: 10,
-					kneeN: 30,
-					hipF: 20,
-					kneeF: 50,
-					shN: 148,
-					elN: 4,
-					shF: 60,
-					elF: 30,
-					abF: 30,
-					wrN: -70,
-					lean: 12,
-					toe: 1,
-				}),
-			],
-			...oneArmLanding,
-		],
-	},
+	// One hand, the other out for balance - or flung up and out.
+	dunk1: { ...oneArmDunk, keys: dunkKeys("dunk1", false, true) },
+	dunk1Wing: { ...oneArmDunk, keys: dunkKeys("dunk1Wing", false, true) },
+	// A double pump: up with it, pumped down to his chest in the air, back up
+	// over his head - and thrown down like any other. In both hands or one.
+	dunkPump: { ...twoArmDunk, keys: dunkKeys("dunkPump", false, true) },
+	dunkPump1: { ...oneArmDunk, keys: dunkKeys("dunkPump1", false, true) },
+	// A windmill.
+	windmill: { ...oneArmDunk, keys: dunkKeys("windmill", false, true) },
 	// A 360 (NBA 2K's "Athletic 360s"), an athlete's flier instead of the
-	// windmill: loaded low with it at his hips, up off two feet with the ball
-	// tucked in at his chest and his knees coming up under him as he turns
-	// right round in the air (see spinYawAt in evaluate.ts), round to the rim
-	// again with it already going up over his head in both hands - and
-	// thrown down, and hanging on the rim like any other.
+	// windmill: right round in the air (evaluate.ts spinYawAt turns him).
 	dunk360: {
-		kind: "act",
-		n: 12,
-		keys: [
-			[
-				0,
-				pose({
-					hipN: -20,
-					kneeN: 70,
-					hipF: 18,
-					kneeF: 72,
-					shN: 40,
-					elN: 95,
-					shF: 36,
-					elF: 98,
-					lean: 18,
-				}),
-			],
-			// Loaded low, the ball down at his hips in both hands,
-			[
-				0.087,
-				pose({
-					hipN: -12,
-					kneeN: 62,
-					hipF: 20,
-					kneeF: 66,
-					shN: 22,
-					elN: 34,
-					shF: 22,
-					elF: 36,
-					lean: 18,
-				}),
-			],
-			// up, the ball pulled in to his chest,
-			[
-				0.16,
-				pose({
-					hipN: 8,
-					kneeN: 34,
-					hipF: 26,
-					kneeF: 48,
-					shN: 44,
-					elN: 112,
-					shF: 42,
-					elF: 114,
-					lean: 6,
-					toe: 0.7,
-				}),
-			],
-			// tucked in round it as he turns - his knees up under him,
-			[
-				0.232,
-				pose({
-					hipN: 44,
-					kneeN: 76,
-					hipF: 52,
-					kneeF: 84,
-					shN: 52,
-					elN: 108,
-					shF: 50,
-					elF: 110,
-					lean: 2,
-					toe: 1,
-				}),
-			],
-			[
-				0.304,
-				pose({
-					hipN: 36,
-					kneeN: 66,
-					hipF: 46,
-					kneeF: 76,
-					shN: 96,
-					elN: 78,
-					shF: 94,
-					elF: 80,
-					lean: 0,
-					toe: 1,
-				}),
-			],
-			// round to the rim, and it up over his head,
-			[
-				0.376,
-				pose({
-					hipN: 10,
-					kneeN: 34,
-					hipF: 22,
-					kneeF: 52,
-					shN: 172,
-					elN: 30,
-					shF: 170,
-					elF: 32,
-					lean: -6,
-					toe: 1,
-				}),
-			],
-			// and down through the rim with both.
-			[
-				0.446,
-				pose({
-					hipN: 10,
-					kneeN: 30,
-					hipF: 20,
-					kneeF: 50,
-					shN: 150,
-					elN: 6,
-					shF: 148,
-					elF: 8,
-					wrN: -70,
-					wrF: -70,
-					lean: 12,
-					toe: 1,
-				}),
-			],
-			[
-				0.502,
-				pose({
-					hipN: 4,
-					kneeN: 24,
-					hipF: 10,
-					kneeF: 36,
-					shN: 172,
-					elN: 6,
-					shF: 170,
-					elF: 8,
-					lean: 6,
-					toe: 1,
-				}),
-			],
-			[
-				0.66,
-				pose({
-					hipN: -2,
-					kneeN: 20,
-					hipF: 8,
-					kneeF: 30,
-					shN: 174,
-					elN: 4,
-					shF: 172,
-					elF: 6,
-					lean: 2,
-					toe: 1,
-				}),
-			],
-			[
-				0.78,
-				pose({
-					hipN: 0,
-					kneeN: 28,
-					hipF: 12,
-					kneeF: 34,
-					shN: 120,
-					elN: 30,
-					shF: 116,
-					elF: 34,
-					lean: 4,
-					toe: 0.5,
-				}),
-			],
-			[0.914, P.land],
-			[1, P.land],
-		],
+		...twoArmDunk,
+		keys: dunkKeys("dunk360", false, true),
 	},
-	// One hand, cocked way back behind his head and whipped over.
-	tomahawk: {
-		...oneArmDunk,
-		keys: [
-			[
-				0,
-				pose({
-					hipN: -20,
-					kneeN: 70,
-					hipF: 18,
-					kneeF: 72,
-					shN: 40,
-					elN: 95,
-					shF: 36,
-					elF: 98,
-					lean: 18,
-				}),
-			],
-			[
-				0.16,
-				pose({
-					hipN: -10,
-					kneeN: 30,
-					hipF: 30,
-					kneeF: 50,
-					shN: 120,
-					elN: 60,
-					shF: 90,
-					elF: 50,
-					lean: 8,
-				}),
-			],
-			[
-				0.304,
-				pose({
-					hipN: 12,
-					kneeN: 34,
-					hipF: 46,
-					kneeF: 84,
-					shN: 170,
-					elN: 70,
-					shF: 90,
-					elF: 50,
-					lean: 2,
-					toe: 0.8,
-				}),
-			],
-			[
-				0.376,
-				pose({
-					hipN: 6,
-					kneeN: 40,
-					hipF: 30,
-					kneeF: 70,
-					shN: 205,
-					elN: 70,
-					shF: 70,
-					elF: 40,
-					lean: -4,
-					toe: 1,
-				}),
-			],
-			[
-				0.446,
-				pose({
-					hipN: 10,
-					kneeN: 30,
-					hipF: 20,
-					kneeF: 50,
-					shN: 146,
-					elN: 4,
-					shF: 60,
-					elF: 30,
-					wrN: -80,
-					lean: 12,
-					toe: 1,
-				}),
-			],
-			...oneArmLanding,
-		],
-	},
-	// The same with both hands on it, cocked back behind his head.
-	tomahawkTwo: {
-		kind: "act",
-		n: 12,
-		keys: [
-			[
-				0,
-				pose({
-					hipN: -20,
-					kneeN: 70,
-					hipF: 18,
-					kneeF: 72,
-					shN: 40,
-					elN: 95,
-					shF: 36,
-					elF: 98,
-					lean: 18,
-				}),
-			],
-			[
-				0.16,
-				pose({
-					hipN: -10,
-					kneeN: 30,
-					hipF: 30,
-					kneeF: 50,
-					shN: 120,
-					elN: 60,
-					shF: 120,
-					elF: 60,
-					lean: 8,
-				}),
-			],
-			[
-				0.304,
-				pose({
-					hipN: 12,
-					kneeN: 34,
-					hipF: 46,
-					kneeF: 84,
-					shN: 170,
-					elN: 70,
-					shF: 170,
-					elF: 70,
-					lean: 2,
-					toe: 0.8,
-				}),
-			],
-			[
-				0.376,
-				pose({
-					hipN: 6,
-					kneeN: 40,
-					hipF: 30,
-					kneeF: 70,
-					shN: 205,
-					elN: 70,
-					shF: 205,
-					elF: 70,
-					lean: -4,
-					toe: 1,
-				}),
-			],
-			[
-				0.446,
-				pose({
-					hipN: 10,
-					kneeN: 30,
-					hipF: 20,
-					kneeF: 50,
-					shN: 146,
-					elN: 4,
-					shF: 60,
-					elF: 30,
-					wrN: -80,
-					lean: 12,
-					toe: 1,
-				}),
-			],
-			[
-				0.502,
-				pose({
-					hipN: 4,
-					kneeN: 24,
-					hipF: 10,
-					kneeF: 36,
-					shN: 172,
-					elN: 6,
-					shF: 170,
-					elF: 8,
-					lean: 6,
-					toe: 1,
-				}),
-			],
-			[
-				0.66,
-				pose({
-					hipN: -2,
-					kneeN: 20,
-					hipF: 8,
-					kneeF: 30,
-					shN: 174,
-					elN: 4,
-					shF: 172,
-					elF: 6,
-					lean: 2,
-					toe: 1,
-				}),
-			],
-			[
-				0.78,
-				pose({
-					hipN: 0,
-					kneeN: 28,
-					hipF: 12,
-					kneeF: 34,
-					shN: 120,
-					elN: 30,
-					shF: 116,
-					elF: 34,
-					lean: 4,
-					toe: 0.5,
-				}),
-			],
-			[0.914, P.land],
-			[1, P.land],
-		],
-	},
+	// Cocked way back behind his head and whipped over: one hand, or both.
+	tomahawk: { ...oneArmDunk, keys: dunkKeys("tomahawk", false, true) },
+	tomahawkTwo: { ...twoArmDunk, keys: dunkKeys("tomahawkTwo", false, true) },
 	// A hook from the post: side-on, the shooting arm sweeping up over his
 	// head, the other arm up to keep the defender off.
 	hook: {
@@ -16887,13 +15983,39 @@ for (const [name, [n, f, raise]] of Object.entries(HANGS) as [
 		a.keys = hangs(a.keys, n, f, raise);
 	}
 }
+export type ActKeys = [number, Pose][];
+// A DUNK'S KEYS AS HE GOES UP FOR IT AND COMES DOWN: off the one foot or both
+// (see Act.oneFoot), hung on the rim or not. (Its own, in ANIMS, off both and
+// hung on; the rest made the first time one is wanted.)
+const dunkWays = new Map<string, ActKeys>();
+export const dunkKeysOf = (
+	anim: AnimName,
+	oneFoot: boolean | undefined,
+	hung: boolean,
+): ActKeys => {
+	const a: Anim = ANIMS[anim];
+	const own = a.kind === "act" ? a.keys : [];
+	if (!(anim in DUNK_MOVES) || (hung && !oneFoot)) {
+		return own;
+	}
+	const id = `${anim} ${oneFoot ? 1 : 2} ${hung ? "on" : "off"}`;
+	let keys = dunkWays.get(id);
+	if (!keys) {
+		keys = hangs(
+			dunkKeys(anim as DunkName, oneFoot === true, hung),
+			...(HANGS[anim] ?? [0, 0]),
+		);
+		dunkWays.set(id, keys);
+	}
+	return keys;
+};
 
 export const animFrames = (anim: AnimName): number => ANIMS[anim].n;
 
 export const poseFor = (anim: AnimName, frame: number): Pose => {
 	const a: Anim = ANIMS[anim];
 	if (a.kind === "act") {
-		return keyed(a.keys, a.n > 1 ? frame / (a.n - 1) : 0);
+		return keyedPose(a.keys, a.n > 1 ? frame / (a.n - 1) : 0);
 	}
 	return a.pose(frame);
 };
@@ -17070,7 +16192,7 @@ export const moveAt = (
 	}
 	if (a.kind === "act") {
 		const u = Math.min(1, Math.max(0, phase));
-		return smooth ? keyedSmooth(a.keys, u) : keyed(a.keys, u);
+		return smooth ? keyedSmooth(a.keys, u) : keyedPose(a.keys, u);
 	}
 	const p = (((phase % 1) + 1) % 1) * a.n;
 	if (a.kind === "cycle" && !frames) {
@@ -21500,7 +20622,7 @@ const GRIPS: Partial<Record<AnimName, Grip>> = {
 	dunkPump: "two",
 	dunkPump1: "palm",
 	tomahawk: "palm",
-	tomahawkTwo: "palm",
+	tomahawkTwo: "two",
 	windmill: "cup",
 	dunk360: "two",
 	hook: "palm",
