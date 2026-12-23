@@ -63,6 +63,8 @@ describe("League Settings' Apply Team Info", () => {
 	test("any device may apply it, and it is not an advance", () => {
 		assert.isFalse(isSimAuthorityLockedCall("main", "applyRealTeamInfoNow"));
 		assert.isFalse(isTimelineAdvanceLabel("main.applyRealTeamInfoNow"));
+		assert.isFalse(isSimAuthorityLockedCall("main", "applyRealGearNow"));
+		assert.isFalse(isTimelineAdvanceLabel("main.applyRealGearNow"));
 	});
 });
 

@@ -503,11 +503,14 @@ export const AllPlays = ({
 	teams,
 	season,
 	numPeriods,
+	top,
 }: {
 	rows: FeedRow[];
 	teams: [any, any];
 	season: number;
 	numPeriods: number;
+	// A finished game's best plays, as a view of their own (see TopPlays).
+	top?: ReactNode;
 }) => {
 	const periods = useMemo(() => {
 		const set = new Set<number>();
@@ -519,16 +522,17 @@ export const AllPlays = ({
 		return [...set].sort((a, b) => a - b);
 	}, [rows]);
 	const [period, setPeriod] = useState<number | "all">("all");
-	const [scoring, setScoring] = useState<"all" | "scoring">("all");
+	const [scoring, setScoring] = useState<"all" | "scoring" | "top">("all");
+	const view = scoring === "top" && !top ? "all" : scoring;
 	const shown = rows.filter(
 		(row) =>
 			(period === "all" || row.period === period) &&
-			(scoring === "all" || row.scored !== undefined),
+			(view === "all" || row.scored !== undefined),
 	);
 	return (
 		<Section title="Play-by-Play">
 			<div className="d-flex flex-wrap gap-2 mb-2">
-				{periods.length > 1 ? (
+				{periods.length > 1 && view !== "top" ? (
 					<Switch
 						options={[
 							["all", "All"] as [number | "all", string],
@@ -548,17 +552,22 @@ export const AllPlays = ({
 					options={[
 						["all", "All plays"],
 						["scoring", "Scoring plays"],
+						...(top ? [["top", "Top plays"] as ["top", string]] : []),
 					]}
-					value={scoring}
+					value={view}
 					onChange={setScoring}
 				/>
 			</div>
-			<PlayList
-				rows={shown}
-				teams={teams}
-				season={season}
-				numPeriods={numPeriods}
-			/>
+			{view === "top" ? (
+				top
+			) : (
+				<PlayList
+					rows={shown}
+					teams={teams}
+					season={season}
+					numPeriods={numPeriods}
+				/>
+			)}
 		</Section>
 	);
 };

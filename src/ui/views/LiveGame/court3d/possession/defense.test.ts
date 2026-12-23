@@ -1,6 +1,8 @@
 import { assert, describe, test } from "vitest";
 import { bodyOf } from "./body.ts";
 import {
+	BALL_OVER,
+	ballOn,
 	commitLead,
 	cushionOf,
 	decide,
@@ -273,6 +275,61 @@ describe("3D possession sim: getting back", () => {
 		// (Coming up on one stood still in his way: over before he is there.)
 		const slow = { ...stood({ x: 48, y: 24 }), vx: -2, vy: 0 };
 		assert.isAbove(roomFrom(m, [slow]).y, 0.5);
+	});
+
+	test("the ball on its way is where it has got to, not where he last saw it", () => {
+		const t = d.react / 1000;
+		const at = { x: 60, y: 20 };
+		const seen = (v: number) =>
+			ballOn(at, { x: at.x + (v * BALL_OVER) / 1000, y: at.y }, d);
+		assert.closeTo(seen(15).ball!.x, at.x - 15 * t, 0.01);
+		assert.closeTo(seen(15).ballV!.x, -15, 0.01);
+		// (A pass up the floor is not run after as thrown.)
+		assert.isAbove(seen(60).ball!.x, at.x - 30 * t);
+		assert.deepEqual(ballOn(at, undefined, d), { ball: at });
+	});
+
+	test("his man still up the floor, he does not go out to meet him", () => {
+		const man = { x: 5.25 + 38, y: 40, vx: 0, vy: 0 };
+		const ball = { x: 5.25 + 34, y: 22 };
+		const m = stood(guardSpot(man, rim, ball, false, mid, d, 0.5, 3));
+		const { toV } = decide(
+			m,
+			{
+				man,
+				on: false,
+				ball,
+				ballV: { x: 16, y: 0 },
+				rim,
+				threat: mid,
+				since: 3,
+			},
+			d,
+		).goal;
+		assert.isAtMost(toV!.x * (m.x - rim.x) + toV!.y * (m.y - rim.y), 1e-6);
+	});
+
+	test("getting back, clear of a teammate all the way to his place", () => {
+		// (His man in at the arc by now, a teammate a step off his spot.)
+		const m = { ...stood({ x: 26, y: 26 }), vx: -8, vy: 0 };
+		const to = (gettingBack: boolean, mates: ReturnType<typeof stood>[]) =>
+			decide(
+				m,
+				{
+					man: { x: 28, y: 32, vx: -8, vy: 0 },
+					on: false,
+					ball: { x: 34, y: 20 },
+					rim,
+					threat: mid,
+					since: 4,
+					mates,
+					gettingBack,
+				},
+				d,
+			).goal.to;
+		const mate = { ...stood({ x: 25, y: 24 }), vx: -8, vy: 0 };
+		assert.isAbove(to(true, [mate]).y, to(true, []).y + 1);
+		assert.deepEqual(to(false, [mate]), to(false, []));
 	});
 
 	test("in the half court his spot is as it was", () => {

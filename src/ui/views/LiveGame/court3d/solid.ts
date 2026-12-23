@@ -63,8 +63,10 @@ import {
 	floorSpotTo,
 	jumpingAt,
 	keyAt,
+	forgetStepsOf,
 	forgetTurns,
 	GRAVITY,
+	handsOnBall,
 	whileStill,
 	yawTarget,
 } from "./evaluate.ts";
@@ -352,9 +354,11 @@ export const keepBodiesSolid = (
 			y[s] = on ? p.y : Number.NaN;
 		}
 	};
-	for (let i = 0; i < N; i++) {
-		look(i, 0, n);
-	}
+	whileStill(() => {
+		for (let i = 0; i < N; i++) {
+			look(i, 0, n);
+		}
+	});
 	const index = new Map(tracks.map((tr, i) => [tr, i]));
 	// (Each man down, at each look: his head and his feet from his hips.)
 	const laid = new Map<number, ReturnType<typeof liesOut>>();
@@ -663,10 +667,10 @@ export const keepBodiesSolid = (
 			const half = (T0 + T1) / 2;
 			for (const r of runs.values()) {
 				if (r.t0 < half && f.exA === undefined) {
-					f.exA = whileStill(() => ballLetGoAt(tl, T0, bodyFor));
+					f.exA = handsOnBall(() => ballLetGoAt(tl, T0, bodyFor));
 				}
 				if (r.t1 >= half && f.exB === undefined) {
-					f.exB = whileStill(() => evalBall(tl, T1, bodyFor));
+					f.exB = handsOnBall(() => evalBall(tl, T1, bodyFor));
 				}
 			}
 			runs = lookAt(f, f.exA ?? A, f.exB ?? B, only, 0);
@@ -970,12 +974,15 @@ export const keepBodiesSolid = (
 			}
 		}
 		// (Where they are now, those moved - once their steps are in order.)
-		for (const [i, s0, s1] of again) {
-			look(i, s0, s1);
-		}
+		whileStill(() => {
+			for (const [i, s0, s1] of again) {
+				look(i, s0, s1);
+			}
+		});
 		moved = nowMoved;
 		where = nowWhere;
 	}
 	forgetTurns(touched);
+	forgetStepsOf(tracks);
 	return steps;
 };

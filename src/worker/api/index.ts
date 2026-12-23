@@ -1,4 +1,5 @@
-import { gameStoryOf } from "../views/dailyScheduleHub.ts";
+import { topPlaysOf } from "../views/dailyScheduleHub.ts";
+import { standingsThrough } from "../util/standingsThrough.ts";
 import { gamesLikeliestWatched } from "../util/courtGamesAhead.ts";
 import { clockGamesWritten, liveClockGame } from "../util/clockGames.ts";
 import { replayBuilding, replayTeamBugs } from "../util/replayRealLooks.ts";
@@ -472,6 +473,10 @@ import {
 	applyRealPlayerPhotosNow,
 	realPlayerPhotosListed,
 } from "../core/league/realPlayerPhotosNow.ts";
+import {
+	applyRealGearNow,
+	realGearListed,
+} from "../core/league/realGearNow.ts";
 import {
 	applySchoolInfo,
 	schoolInfoListed,
@@ -6373,6 +6378,12 @@ const updateCollegeConfsApi = async (
 	await toUI("realtimeUpdate", [["gameAttributes"]]);
 };
 
+// League Settings' Apply Real Gear (realGearNow.ts), as its link has it now.
+const applyRealGearNowApi = async () => {
+	await refreshRealTeamInfo({ now: true });
+	return applyRealGearNow();
+};
+
 // League Settings' Apply Team Info (realTeamInfoNow.ts), with Global
 // Settings' copy as its link has it now (realTeamInfoFile.ts), and in a
 // league with the college level its college part, School Info, as well
@@ -8747,8 +8758,8 @@ const ofClockGame = async <T>(
 	}
 };
 
-// A game's story on its box score: each side's best man and the plays.
-const getGameStory = (gid: number) => gameStoryOf(gid);
+// A finished game's best plays, for its page.
+const getTopPlays = (gid: number) => topPlaysOf(gid);
 
 // The News Feed's days before the ones on the page.
 const getEarlierNews = ({
@@ -9325,6 +9336,7 @@ const api = {
 		fixCollegeStars: whileWorkerBusy(fixCollegeStars),
 		collegeClassesNeedFit,
 		fitCollegeClasses: whileWorkerBusy(fitCollegeClasses),
+		standingsThrough,
 		addTeam,
 		advancedPlayerSearch,
 		allStarDraftAll,
@@ -9406,7 +9418,7 @@ const api = {
 		getRecapFeed,
 		getEarlierNews,
 		getLatestHeadlines: latestHeadlines,
-		getGameStory,
+		getTopPlays,
 		getNightlyRecap,
 		getPlayerAllTime,
 		getTradeTrees,
@@ -9639,6 +9651,8 @@ const api = {
 		realTeamInfoListed,
 		applyRealPlayerPhotosNow,
 		realPlayerPhotosListed,
+		applyRealGearNow: applyRealGearNowApi,
+		realGearListed,
 		schoolInfoListed,
 		updateSchoolInfo,
 		updateCollegeConfs: updateCollegeConfsApi,

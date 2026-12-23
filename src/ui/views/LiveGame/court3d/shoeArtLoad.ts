@@ -1,6 +1,11 @@
 import { makeCanvas, type PicSource, pen2d, sourceSize } from "./canvases.ts";
 import { loadKitPicture } from "./kitArt.ts";
-import { marksFromPixels, MARKS_SIZE } from "./gearMarks.ts";
+import {
+	marksFromPixels,
+	MARKS_ACROSS,
+	MARKS_SIZE,
+	readMarksName,
+} from "./gearMarks.ts";
 import {
 	setShoeArtLoader,
 	shoeArtFromPixels,
@@ -22,10 +27,10 @@ export const shoeArtsFrom = (from: LookUp) => {
 // picture kept in the league looked up first.
 const fromPicture = (
 	img: PicSource,
-	kind: WornArtKind,
+	kind: Exclude<WornArtKind, "marks">,
 ): ShoeArt | undefined => {
 	const cv = makeCanvas();
-	const { w, h } = kind === "marks" ? MARKS_SIZE() : sourceSize(img);
+	const { w, h } = sourceSize(img);
 	cv.width = w;
 	cv.height = h;
 	const g = pen2d(cv, { willReadFrequently: true });
@@ -36,9 +41,6 @@ const fromPicture = (
 	g.drawImage(img, 0, 0, w, h);
 	// (A picture from a host that won't let it be read back throws.)
 	const pixels = g.getImageData(0, 0, cv.width, cv.height).data;
-	if (kind === "marks") {
-		return marksFromPixels(pixels, w, h);
-	}
 	return shoeArtFromPixels(
 		pixels,
 		cv.width,
@@ -56,7 +58,51 @@ const fromPicture = (
 	);
 };
 
+// The marks on somebody's gear (see gearMarks.ts marksName): the season's
+// sheet, and in the squares of what is picked for him, its maker's mark. (One
+// that can't be loaded leaves its square empty.)
+const marksPicture = async (name: string): Promise<ShoeArt | undefined> => {
+	const { sheet, squares } = readMarksName(name);
+	const load = async (url: string | undefined) => {
+		try {
+			return url === undefined ? undefined : await loadKitPicture(url);
+		} catch {
+			return undefined;
+		}
+	};
+	const [all, ...marks] = await Promise.all([
+		load(sheet),
+		...squares.map(({ mark }) => load(mark)),
+	]);
+	const cv = makeCanvas();
+	const { w, h } = MARKS_SIZE();
+	cv.width = w;
+	cv.height = h;
+	const g = pen2d(cv, { willReadFrequently: true });
+	if (!g || (!all && !marks.some(Boolean))) {
+		return undefined;
+	}
+	g.imageSmoothingQuality = "high";
+	if (all) {
+		g.drawImage(all, 0, 0, w, h);
+	}
+	const cell = w / MARKS_ACROSS;
+	for (const [i, { at }] of squares.entries()) {
+		const x = (at % MARKS_ACROSS) * cell;
+		const y = Math.floor(at / MARKS_ACROSS) * cell;
+		g.clearRect(x, y, cell, cell);
+		const mark = marks[i];
+		if (mark) {
+			g.drawImage(mark, x, y, cell, cell);
+		}
+	}
+	return marksFromPixels(g.getImageData(0, 0, w, h).data, w, h);
+};
+
 setShoeArtLoader(async (name, kind) => {
+	if (kind === "marks") {
+		return marksPicture(name);
+	}
 	let url: string | undefined = name;
 	if (name.startsWith(PIC)) {
 		const id = name.slice(PIC.length);

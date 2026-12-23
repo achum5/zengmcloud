@@ -351,9 +351,41 @@ const insideOf = (x: number, y: number): Pt => ({
 // What he sees of a man: where he was his reaction time ago, carried on by
 // how he was going - as far as he reads ahead.
 export type Seen = { x: number; y: number; vx: number; vy: number };
-export const seenOf = (s: Seen, d: Defender): Seen => {
-	const k = (d.react / 1000) * d.lead;
+// (`lead`: how far ahead he reads - getting back, all of it. How a man or the
+// ball comes up the floor he sees all along: late on what they do next, not on
+// where they are.)
+export const seenOf = (s: Seen, d: Defender, lead = d.lead): Seen => {
+	const k = (d.react / 1000) * lead;
 	return { x: s.x + s.vx * k, y: s.y + s.vy * k, vx: s.vx, vy: s.vy };
+};
+
+// THE BALL ON ITS WAY, as he sees it getting back: where it was his reaction
+// time ago (`at`; `was`, BALL_OVER ms before that), carried on as it was going.
+// Where NBA defenders were (transitionD.ts) is told by where the ball and his
+// man were then. Told by where he had last seen the two of them, each came up
+// to his place a stride behind it and braked for it: as the ball got to 28 ft
+// from the rim the three nearest it went in at 5.0 ft/s to NBA defenders' 6.1,
+// and a second later one of them was within 8 ft of it 41% of the time to
+// their 50.
+export const BALL_OVER = 100;
+// (No faster than this, ft/s: a pass up the floor is not run after as thrown.)
+const BALL_FAST = 25;
+export const ballOn = (
+	at: Pt | undefined,
+	was: Pt | undefined,
+	d: Defender,
+): { ball?: Pt; ballV?: Pt } => {
+	if (!at || !was) {
+		return { ball: at };
+	}
+	const vx = ((at.x - was.x) * 1000) / BALL_OVER;
+	const vy = ((at.y - was.y) * 1000) / BALL_OVER;
+	const f = Math.min(1, BALL_FAST / Math.max(1e-6, Math.hypot(vx, vy)));
+	const t = (d.react / 1000) * f;
+	return {
+		ball: { x: at.x + vx * t, y: at.y + vy * t },
+		ballV: { x: vx * f, y: vy * f },
+	};
 };
 
 // DRIVEN AT: his man with it going at the rim at a drive's pace, he does not
@@ -400,6 +432,15 @@ const ASIDE = 8;
 // stepped round him at, not jolted.
 const HEED = 12;
 const HEED_LEAST = 4;
+// BACK UP TO HIS OWN PLACE. Farther back among NBA defenders waiting on a man
+// up the floor than his own draw has him (see transitionQ), he does not stay
+// that far back among them: he gives ground slower than they do till he is
+// among them where he belongs, this much of the way there a second. (NBA men in
+// the deepest fifth 2 s and more on were at the 12th percentile, and 2 s later at
+// the 21st. Kept at the deepest he had been, the middle one of ours went from
+// the 53rd to the 42nd over three seconds, and the last two back were 3 ft too
+// deep, in on top of the first three.)
+const BACK_UP = 0.4;
 // (How far on, s, the way his spot is going is read from.)
 const SPOT_DT = 0.1;
 // Off his spot, he means to make it up over about this long (s).
@@ -493,6 +534,8 @@ export type Guarding = {
 	on: boolean;
 	// Where the ball is, as he sees it.
 	ball: Pt | undefined;
+	// How it is going (ft/s), as he sees it.
+	ballV?: Pt;
 	rim: Pt;
 	threat: Threat;
 	// Handing over to the plan by `until` (ms from now): where it has him
@@ -527,6 +570,9 @@ export type Guarding = {
 	since?: number;
 	// Where the other four on defense are.
 	mates?: readonly Seen[];
+	// On his way back, his place in the half court not taken up yet: clear of
+	// those four all the way to it.
+	gettingBack?: boolean;
 };
 
 // ROOM BETWEEN THEM, GETTING BACK. Each of the five heads for his own man, and
@@ -704,17 +750,34 @@ export const decide = (
 	const ahead = guardSpot(
 		{ x: g.man.x + g.man.vx * SPOT_DT, y: g.man.y + g.man.vy * SPOT_DT },
 		g.rim,
-		g.ball,
+		g.ball && g.ballV
+			? {
+					x: g.ball.x + g.ballV.x * SPOT_DT,
+					y: g.ball.y + g.ballV.y * SPOT_DT,
+				}
+			: g.ball,
 		g.on,
 		g.threat,
 		d,
-		q,
+		q + Math.max(0, (d.back ?? MID) - q) * BACK_UP * SPOT_DT,
 		since + SPOT_DT,
 	);
 	let toV: Pt = {
 		x: (ahead.x - spot.x) / SPOT_DT,
 		y: (ahead.y - spot.y) / SPOT_DT,
 	};
+	// (His man still up the floor, he does not go out to meet him.)
+	const rx = spot.x - g.rim.x;
+	const ry = spot.y - g.rim.y;
+	const out2 = rx * rx + ry * ry;
+	const outward = toV.x * rx + toV.y * ry;
+	if (
+		outward > 0 &&
+		Math.hypot(g.man.x - g.rim.x, g.man.y - g.rim.y) > TRANS_FROM
+	) {
+		const k = outward / Math.max(1e-6, out2);
+		toV = { x: toV.x - k * rx, y: toV.y - k * ry };
+	}
 	if (g.help) {
 		// Stepping up into the way of the ball, going with it.
 		spot = g.help;
@@ -771,21 +834,24 @@ export const decide = (
 		}
 	}
 	// (His man still up the floor: down his own lane, and clear of the other
-	// four. On the man with the ball too, till he is near him.)
+	// four. On the man with the ball too, till he is near him. Getting back,
+	// clear of them all the way to his place: let go of as his man came in,
+	// two of the five were on one spot as the ball got there twice as often as
+	// on their way.)
+	const near = g.on
+		? smooth01(
+				(Math.hypot(g.man.x - m.x, g.man.y - m.y) - ON_NEAR[0]) /
+					(ON_NEAR[1] - ON_NEAR[0]),
+			)
+		: 1;
 	const back = transShare(Math.hypot(g.man.x - g.rim.x, g.man.y - g.rim.y));
-	const own =
-		back *
-		(g.on
-			? smooth01(
-					(Math.hypot(g.man.x - m.x, g.man.y - m.y) - ON_NEAR[0]) /
-						(ON_NEAR[1] - ON_NEAR[0]),
-				)
-			: 1);
-	if (g.mates && own > 0 && !g.help) {
+	const own = back * near;
+	const clear = g.gettingBack ? near : own;
+	if (g.mates && clear > 0 && !g.help) {
 		const L = laneFrom(m, spot, g.rim, Math.max(8, Math.hypot(m.vx, m.vy)));
 		spot = { x: spot.x, y: spot.y + L * own };
 		const R = roomFrom(m, g.mates, g.quick === undefined ? ROOM_WALK : 1);
-		spot = inside({ x: spot.x + R.x * own, y: spot.y + R.y * own });
+		spot = inside({ x: spot.x + R.x * clear, y: spot.y + R.y * clear });
 	}
 	let to = spot;
 	// Beaten on the ball: get back in front of him, between him and the rim.

@@ -210,7 +210,10 @@ const CHECK_EVERY_MS = 5 * 60 * 1000;
 let checkedAt = 0;
 let checking: Promise<boolean> | undefined;
 
-// A short fingerprint of the file's text, to tell whether it changed.
+// A short fingerprint of the file's text, to tell whether it changed - or how
+// much of it the game reads did (READS: one more each time it reads more of
+// it, so the same file is read again).
+const READS = 2;
 const hashOf = (text: string) => {
 	let h1 = 0x811c9dc5;
 	let h2 = 0;
@@ -219,7 +222,7 @@ const hashOf = (text: string) => {
 		h1 = Math.imul(h1 ^ c, 0x01000193);
 		h2 = (Math.imul(h2, 31) + c) | 0;
 	}
-	return `${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}:${text.length}`;
+	return `${READS}.${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}:${text.length}`;
 };
 
 const check = async (fallbackURL: string | undefined) => {

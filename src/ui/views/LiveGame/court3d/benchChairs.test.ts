@@ -8,7 +8,7 @@ import {
 } from "./benchChairs.ts";
 import { compileCourt } from "./director.ts";
 import { evalPlayer, shownAt } from "./evaluate.ts";
-import { BENCH_SEATS, seatSpot, type Side } from "./geometry.ts";
+import { BENCH_SEATS, seatSpot, type Side, standSpot } from "./geometry.ts";
 import { benchStates } from "./scene.ts";
 import { fakeGame, stepped } from "./testGame.ts";
 
@@ -111,7 +111,8 @@ describe("3D: a long roster on the bench", () => {
 				const k = chairs.at(sd.pid, sd.t);
 				assert.isDefined(k, `${sd.pid} at ${sd.t}`);
 				const at = evalPlayer(tl, sd.pid, sd.t - 1);
-				const seat = seatSpot(sd.team, k!);
+				// (Stood in front of it.)
+				const seat = standSpot(seatSpot(sd.team, k!));
 				assert.isBelow(Math.hypot(at.x - seat.x, at.y - seat.y), 0.6);
 			}
 			// (Every second, and closely round each man back to the bench and

@@ -36,6 +36,7 @@ import {
 	noteLiveEventMark,
 } from "./liveSpoilers.ts";
 import getWinner from "../../common/getWinner.ts";
+import type { GameResult } from "./gameResult.ts";
 import type { CollegePlayoffSeries } from "../../common/collegePlayoffSeries.ts";
 import type {
 	EventBBGM,
@@ -340,7 +341,7 @@ export type RecordDelta = {
 	oppPts: number;
 };
 
-const emptyDelta = (): RecordDelta => ({
+export const emptyDelta = (): RecordDelta => ({
 	won: 0,
 	lost: 0,
 	tied: 0,
@@ -372,7 +373,7 @@ export const countsInRecord = (game: Pick<Game, "gid" | "playoffs">) =>
 	!game.playoffs || isCollegeGid(game.gid);
 
 export const recordDeltas = (
-	games: Iterable<Game>,
+	games: Iterable<GameResult>,
 	{
 		otlSetting,
 		divByTid,
@@ -486,7 +487,7 @@ export const streakAndLastTen = (
 
 // One team's regular season results, newest first, leaving out hidden games.
 export const teamResultsNewestFirst = (
-	games: readonly Game[],
+	games: readonly GameResult[],
 	tid: number,
 	hidden: ReadonlySet<number>,
 	otlSetting: boolean,

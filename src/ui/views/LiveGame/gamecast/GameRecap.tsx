@@ -52,6 +52,10 @@ import {
 } from "./Gamecast.tsx";
 import { FlowCharts } from "./FlowCharts.tsx";
 import { GameStory } from "../../../components/LeagueHub/GameStory.tsx";
+import {
+	TopPlays,
+	useTopPlays,
+} from "../../../components/LeagueHub/TopPlays.tsx";
 import { feedFromEvents, periodBoxScore } from "./replayFeed.ts";
 import type { BoxPeriods } from "../../../components/PeriodPicker.tsx";
 import {
@@ -1370,7 +1374,25 @@ export const GameRecap = ({
 	// Who was on the floor when (rotations, lineups, on/off): from the replay,
 	// worked out only once one of them is shown (see WithStints).
 	const stints = refreshedLook ? replay : undefined;
-	const tabs = TABS.filter(([key]) => key !== "plays" || replay !== undefined);
+	// Its plays: all of them where it has a replay, its best ones where those
+	// are still kept.
+	const topPlays = useTopPlays(gid);
+	const top =
+		topPlays.length > 0 ? (
+			<TopPlays plays={topPlays} season={boxScore.season} />
+		) : undefined;
+	const plays = replay ? (
+		<AllPlays
+			rows={replay.rows}
+			teams={boxScore.teams}
+			season={boxScore.season}
+			numPeriods={numPeriods}
+			top={top}
+		/>
+	) : top ? (
+		<Section title="Top Plays">{top}</Section>
+	) : undefined;
+	const tabs = TABS.filter(([key]) => key !== "plays" || plays !== undefined);
 	const shotChart =
 		replay && replay.shots.length > 0 ? (
 			<Section title="Shot Chart">
@@ -1497,7 +1519,7 @@ export const GameRecap = ({
 					},
 				]
 			: []),
-		...(replay
+		...(plays
 			? [
 					{
 						id: "plays",
@@ -1505,16 +1527,7 @@ export const GameRecap = ({
 						// (The plays have their own heading.)
 						title: null,
 						icon: DOCK_ICONS.plays,
-						body: (
-							<div className="gamecast-narrow">
-								<AllPlays
-									rows={replay.rows}
-									teams={boxScore.teams}
-									season={boxScore.season}
-									numPeriods={numPeriods}
-								/>
-							</div>
-						),
+						body: <div className="gamecast-narrow">{plays}</div>,
 					},
 				]
 			: []),
@@ -1746,15 +1759,10 @@ export const GameRecap = ({
 										sportState={undefined}
 									/>
 								</>
-							) : tab === "plays" && replay ? (
+							) : tab === "plays" && plays ? (
 								<div className="gamecast-narrow">
 									{shotChart}
-									<AllPlays
-										rows={replay.rows}
-										teams={boxScore.teams}
-										season={boxScore.season}
-										numPeriods={numPeriods}
-									/>
+									{plays}
 								</div>
 							) : tab === "stats" ? (
 								<div className="gamecast-narrow">

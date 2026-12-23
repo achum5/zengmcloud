@@ -44,6 +44,7 @@ import {
 	PHOTO_BACK,
 	PHOTO_ROW,
 	seatSpot,
+	standSpot,
 	type Pt,
 	type Pt3,
 	type Side,
@@ -68,6 +69,7 @@ import {
 } from "./broadcasters.ts";
 import { STAFF_ON, STAFF_OVER } from "./staffWear.ts";
 import { type BenchSeat, benchLife } from "./benchLife.ts";
+import { atChair, gettingUp } from "./benchStand.ts";
 import {
 	ASSISTANTS,
 	type HandshakeLine,
@@ -2139,6 +2141,8 @@ const assistantState = (
 	t: number,
 	m: CrewMember,
 	crew: CrewMember[],
+	// (Off to the back of the handshake line then: see gettingUp.)
+	off = Infinity,
 ): PlayerState => {
 	const chair = assistantChair(m.team, assistantOf(m));
 	const at = seatSpot(m.team, chair);
@@ -2154,14 +2158,14 @@ const assistantState = (
 		}
 		return undefined;
 	};
-	const pose = benchLife(tl, m.pid, m.team, chair, t, t, sat);
+	const life = benchLife(tl, m.pid, m.team, chair, t, t, sat);
+	const pose = { ...life, ...gettingUp(life, off - t) };
 	return {
 		pid: m.pid,
 		team: m.team,
 		shown: true,
 		z: 0,
-		x: at.x,
-		y: at.y,
+		...atChair(at, pose),
 		yaw: Math.PI / 2,
 		anim: pose.anim,
 		phase: pose.phase,
@@ -2196,7 +2200,7 @@ const lineStaff = (
 		const from =
 			m.role === "coach"
 				? coachState(tl, set, m, ball)
-				: seatSpot(m.team, assistantChair(m.team, j - 1));
+				: standSpot(seatSpot(m.team, assistantChair(m.team, j - 1)));
 		out.set(m.pid, {
 			pid: m.pid,
 			team: m.team,
@@ -2247,7 +2251,7 @@ export const crewAt = (
 			? lineState(line!, lm, t, (at) =>
 					m.role === "coach"
 						? coachState(tl, at, m, ball)
-						: assistantState(tl, at, m, crew),
+						: { anim: "easy", phase: 0 },
 				)
 			: undefined;
 		if (lined) {
@@ -2257,7 +2261,7 @@ export const crewAt = (
 		} else if (m.role === "coach") {
 			states.push(coachState(tl, t, m, ball));
 		} else if (m.role === "assistant") {
-			states.push(assistantState(tl, t, m, crew));
+			states.push(assistantState(tl, t, m, crew, lm?.set));
 		} else if (m.role === "table") {
 			states.push(tableState(m, ball, t));
 		} else if (m.role === "media") {

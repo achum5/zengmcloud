@@ -16,6 +16,56 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2067,
+		date: "2026-12-23",
+		text: "3D games: when players on the bench stand up, at the end of a game or any other time, they stand in front of their chairs, not inside them. A man coming off the floor turns around and backs up to his chair before he sits.",
+	},
+	{
+		n: 2066,
+		date: "2026-12-23",
+		text: "Fixes from the original BBGM: PER and BPM come out right when players change teams during the season. A player finishing his rookie deal now asks your team for more if he's unhappy, as everybody else does. Saved leagues on iPhones ask Safari not to clear them when a new season starts. Late putback tries show up in the play-by-play, salaries line up in their columns, and Ctrl+K or Cmd+K works while you're typing.",
+	},
+	{
+		n: 2065,
+		date: "2026-12-23",
+		text: "3D games get to the arena much sooner. The skyline at the start is one short look with no graphics over it, then the title and the teams. The matchup goes up once you are inside, and the first story graphic over the warm-ups.",
+	},
+	{
+		n: 2064,
+		date: "2026-12-23",
+		text: "A computer left simming the league for days shouldn't run out of memory and crash any more. Every night CPU teams weighed trades, the game held on to hundreds of thousands of player outlooks nobody needed again. Now it keeps only the ones still in use.",
+	},
+	{
+		n: 2063,
+		date: "2026-12-23",
+		text: "Shared leagues: players' 3D heads for the next games are made ahead of time again when you open the league. Loading them could be turned away while the league was still connecting, so a game watched right after it was simmed could start with flat faces, on phones above all.",
+	},
+	{
+		n: 2062,
+		date: "2026-12-23",
+		text: "Show more on a game's recap now opens just the rest of the story, with no players or clips in the middle of it. The 3D clips of the game's best plays moved down to Plays, under Top plays.",
+	},
+	{
+		n: 2061,
+		date: "2026-12-23",
+		text: "3D games: defenders get back on fast breaks. They keep running in with the ball instead of pulling up at the three point line, so there is somebody at the rim about as often as in the NBA, and the five of them are less bunched up.",
+	},
+	{
+		n: 2060,
+		date: "2026-12-23",
+		text: "The gear editor in Customize Player has a Random button. Each press puts together gear the player could really be wearing: what players wear that season, about as often as they really wear it, in his team's colors, with shoes from his own brand if he has one. Shoes and gear are also down to name brands now, like Nike, Jordan and adidas. To clear out the little-known ones, press Apply Real Gear in League Settings again.",
+	},
+	{
+		n: 2059,
+		date: "2026-12-23",
+		text: "Real gear for the whole league: there are now more than 250 real shoes to pick from, and nearly every current NBA player wears his own. Everybody else, random players included, has a shoe deal with one brand and wears its shoes of that season. Press Apply Real Gear in League Settings to put it on every player in your league now. In Customize Player you can pick any shoe in any colors, and a brand for headbands, sleeves, wristbands, pads, tights and socks.",
+	},
+	{
+		n: 2058,
+		date: "2026-12-23",
+		text: "The Standings page has a slider for the date (Dominic's idea). Slide it back to see every team's record, the order and the rest of the table as of any night of the season, from opening night on. It works for past seasons and college too, and it stays on the same date when you switch seasons, so you can compare this January 7 with last year's.",
+	},
+	{
 		n: 2057,
 		date: "2026-12-23",
 		text: "3D arenas: black patches are gone from eight buildings: San Antonio, Toronto, Milwaukee, Oklahoma City, Houston, Minnesota, Indiana and Atlanta. Striped suite floors, black corners and dark ways in are lit the way they should be, and none of them is any heavier to draw on a phone.",

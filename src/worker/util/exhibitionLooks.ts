@@ -5,11 +5,7 @@ import {
 	realGearFor,
 	realGearOf,
 } from "../../common/realGear.ts";
-import {
-	commonShoeFor,
-	realShoeFor,
-	realShoesOf,
-} from "../../common/realShoes.ts";
+import { realShoesOf, shoeWornIn } from "../../common/realShoes.ts";
 import {
 	localBroadcasts,
 	scoreBugForGame,
@@ -88,9 +84,7 @@ export const dressRealTeams = async (
 			// (All he wears is on him: there is no league to keep what everybody
 			// wore that season.)
 			const realShoes = shoes && realShoesOf(shoes, p.srID);
-			const shoe =
-				realShoeFor(realShoes, season) ??
-				(shoes && commonShoeFor(shoes, p.pid, season));
+			const shoe = shoes && shoeWornIn(shoes, realShoes, p.pid, season);
 			if (shoe !== undefined) {
 				p.realShoes = { [season]: shoe };
 			}
