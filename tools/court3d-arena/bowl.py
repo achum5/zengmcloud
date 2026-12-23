@@ -608,6 +608,9 @@ BANNERS_ROUND = SPEC.get("BANNERS_ROUND", 0.0)
 # catwalk: with BANNERS_END too, the titles over the end, the retired numbers
 # on this one.)
 BANNERS_Z = SPEC.get("BANNERS_Z", 0.0)
+# (BANNERS_NEAR: a pipe over the near side too, as far back and as high, for
+# the retired numbers, the titles over the far one - Gainbridge Fieldhouse's.)
+BANNERS_NEAR = bool(SPEC.get("BANNERS_NEAR"))
 
 
 def fan_z(x, y):
@@ -3118,9 +3121,16 @@ elif not SHELL:
     # come down from the middle to 190 ft along the court, 160 across it.)
     ROOF_ARCH = SPEC.get("ROOF_ARCH")
     sag = (lambda x, y: ROOF_ARCH[0] * ((x - COURT_W / 2) / 190.0) ** 2 + ROOF_ARCH[1] * ((y - 25.0) / 160.0) ** 2) if ROOF_ARCH else (lambda x, y: 0.0)
+    # (VAULT - Gainbridge Fieldhouse's: a barrel roof, its trusses along the
+    # court - see below. The deck no further out than its walls: it comes down
+    # lower than the stands behind them.)
+    VAULT = SPEC.get("VAULT")
     RG = 20.0
     gx = np.linspace(BX0, BX1, int(math.ceil((BX1 - BX0) / RG)) + 1)
     gy = np.linspace(BY0, BY1, int(math.ceil((BY1 - BY0) / RG)) + 1)
+    if VAULT:
+        gx = CX + np.linspace(-VAULT["end"], VAULT["end"], 21)
+        gy = CY + np.linspace(-VAULT["window"][1], VAULT["window"][1], 21)
     for i in range(len(gx) - 1):
         for j in range(len(gy) - 1):
             face("roof", [(x, y, ZROOF - sag(x, y)) for x, y in ((gx[i], gy[j]), (gx[i + 1], gy[j]), (gx[i + 1], gy[j + 1]), (gx[i], gy[j + 1]))], (0, 0, -1))
@@ -3157,7 +3167,112 @@ elif not SHELL:
         for p, q in zip(pts, pts[1:]):
             beam("steel", p, q, w, h)
 
-    for x in TRUSS_X:
+    # (Where what hangs from it is fixed to it.)
+    HANG = lambda x, y: BOT - 0.7 - sag(x, y)
+    if VAULT:
+        # Trusses along the court, each `at` so far either side of its middle,
+        # their web a purlin's bay a panel, both chords along the arch down to
+        # the piers at the ends (`feet`); purlins across from wall to wall,
+        # rafters between the trusses. Between the purlins sails of pale cloth,
+        # strips hung slack from one to the next, none over the board (`open`:
+        # half as long, half as wide) nor out past `sails`. Along each side,
+        # over the last rows, a window (half as wide, how far out, its sill) up
+        # to the arch.
+        BAY, BOT = VAULT["bay"], TOP - VAULT["depth"]
+        TRUSS_X = [CX + BAY * 3 * k for k in range(-3, 4)]
+        HANG = lambda x, y: TOP - 1.0 - sag(x, y)
+        at_ = lambda x, y, z: (CX + x, CY + y, z - sag(CX + x, CY + y))
+        rows_y = [s * y for y in VAULT["at"] for s in (-1, 1)]
+        feet, end, (win, far, sill) = VAULT["feet"], VAULT["end"], VAULT["window"]
+        nb = int(feet / BAY)
+        xs = [BAY * k for k in range(-nb, nb + 1)]
+        for y in rows_y:
+            for z, w, ends in ((TOP, 1.0, [-end, *xs, end]), (BOT, 1.2, [-feet, *xs, feet])):
+                for a, b in zip(ends, ends[1:]):
+                    beam("green", at_(a, y, z), at_(b, y, z), w, w)
+            for k, x in enumerate(xs):
+                beam("green", at_(x, y, BOT + 0.6), at_(x, y, TOP - 0.5), 0.7, 0.7)
+                if k and k < len(xs) - 1:
+                    # (Down toward the middle.)
+                    o = x - BAY if x > 0 else x + BAY
+                    if x:
+                        beam("green", at_(x, y, TOP), at_(o, y, BOT), 0.6, 0.6)
+
+        def plank(a, b, w, h):
+            # A beam under the deck: its foot and its two sides.
+            a, b = Vector(a), Vector(b)
+            ax = (b - a).normalized()
+            s = ax.cross(Vector((0, 0, 1))).normalized() * (w / 2)
+            d = Vector((0, 0, h))
+            face("steel", [a - s - d, b - s - d, b + s - d, a + s - d], (0, 0, -1))
+            for o in (-s, s):
+                face("steel", [a + o - d, b + o - d, b + o, a + o], o)
+
+        lines = sorted(rows_y)
+        ys = [-far, *lines, far]
+        for k in range(-int(end / BAY), int(end / BAY) + 1):
+            for a, b in zip(ys, ys[1:]):
+                plank(at_(BAY * k, a, TOP), at_(BAY * k, b, TOP), 0.8, 1.0)
+        step = 2
+        for a, b in zip(ys, ys[1:]):
+            for f in (1 / 3, 2 / 3):
+                y = a + (b - a) * f
+                for k in range(-int(end / BAY), int(end / BAY), step):
+                    plank(at_(BAY * k, y, TOP + 0.4), at_(BAY * (k + step), y, TOP + 0.4), 0.6, 0.8)
+        # (The sails: strips about 3 ft wide, a gap between.)
+        ns, SEGS_ = int(VAULT["sails"] / BAY), 3
+        ox, oy = VAULT["open"]
+        for a, b in zip(ys, ys[1:]):
+            n = int((b - a - 2.0) / 4.1)
+            for i in range(n):
+                y0 = a + (b - a) / 2 + (i - n / 2) * 4.1 + 0.45
+                y1 = y0 + 3.2
+                for k in range(-ns, ns):
+                    x0, x1 = BAY * k, BAY * (k + 1)
+                    if -oy < (y0 + y1) / 2 < oy and x0 >= -ox - 0.1 and x1 <= ox + 0.1:
+                        continue
+                    hung_ = [(x0 + (x1 - x0) * t / SEGS_, TOP - 0.6 - 2.4 * math.sin(math.pi * t / SEGS_)) for t in range(SEGS_ + 1)]
+                    for (xa, za), (xb, zb) in zip(hung_, hung_[1:]):
+                        face("ceiling", [at_(xa, y0, za), at_(xb, y0, zb), at_(xb, y1, zb), at_(xa, y1, za)], (0, 0, -1))
+        # What ties the trusses at the ends: beams across at both chords, a
+        # brace up between them, a duct each side of the middle.
+        for sd in (-1, 1):
+            inner = [y for y in lines if abs(y) < 70.0]
+            for x, z in ((feet - 2.0, BOT), (feet - 2.0, TOP - 1.4), (feet - 21.0, BOT), (feet - 34.0, BOT)):
+                beam("steel", at_(sd * x, inner[0], z), at_(sd * x, inner[-1], z), 0.9, 1.1, step=23.0)
+            for a, b in zip(inner, inner[1:]):
+                m = (a + b) / 2
+                for y in (a, b):
+                    beam("steel", at_(sd * (feet - 2.0), y, BOT), at_(sd * (feet - 14.0), m, TOP - 1.0), 0.7, 0.7)
+            for s2 in (-1, 1):
+                pipe("steel", (CX + sd * 152.0, CY + s2 * 10.0, 105.0), (CX + sd * 152.0, CY + s2 * 112.0, 105.0), 1.6, 8, step=26.0)
+                pipe("steel", at_(sd * 78.0, s2 * 65.0, BOT + 3.4), at_(sd * 128.0, s2 * 65.0, BOT + 3.4), 1.7, 8, step=17.0)
+        # The windows: night outside, a frame of white steel, the wall beside
+        # them up to the roof.
+        top = lambda x: ZROOF - 0.5 - sag(CX + x, CY)
+        for sd in (-1, 1):
+            y, out = sd * far, (0, -sd, 0)
+            wx = np.linspace(-win, win, 13)
+            for a, b in zip(wx, wx[1:]):
+                face("black", [(CX + a, CY + y, sill), (CX + b, CY + y, sill), (CX + b, CY + y, top(b)), (CX + a, CY + y, top(a))], out)
+            yf = CY + y - sd * 0.8
+            for x in wx:
+                beam("steel", (CX + x, yf, sill), (CX + x, yf, top(x)), 0.8, 0.8, step=18.0)
+            for drop in (1.2, 11.0):
+                p = [(CX + x, yf, max(sill, top(x) - drop)) for x in wx]
+                for a, b in zip(p, p[1:]):
+                    beam("steel", a, b, 0.7, 0.7)
+            for i, (a, b) in enumerate(zip(wx, wx[1:])):
+                za, zb = top(a) - (1.2 if i % 2 else 11.0), top(b) - (11.0 if i % 2 else 1.2)
+                beam("steel", (CX + a, yf, za), (CX + b, yf, zb), 0.45, 0.45)
+            for z in (sill + 9.0, sill + 18.0, sill + 27.0):
+                r = [x for x in wx if top(x) - 11.0 > z]
+                for a, b in zip(r, r[1:]):
+                    beam("steel", (CX + a, yf, z), (CX + b, yf, z), 0.35, 0.35)
+            for s2 in (-1, 1):
+                a, b = s2 * win, s2 * (win + 12.0)
+                face("plaster", [(CX + a, CY + y, sill - 4.0), (CX + b, CY + y, sill - 4.0), (CX + b, CY + y, top(b)), (CX + a, CY + y, top(a))], out)
+    for x in () if VAULT else TRUSS_X:
         chord((x, BY0 + 10, TOP), (x, BY1 - 10, TOP), 1.4, 1.4, PANEL)
         chord((x, BY0 + 10, BOT), (x, BY1 - 10, BOT), 1.4, 1.4, PANEL)
         ys = np.arange(BY0 + 10, BY1 - 10, PANEL)
@@ -3166,7 +3281,7 @@ elif not SHELL:
             sa, sb = sag(x, y), sag(x, ys[i + 1])
             beam("steel", (x, y, z0 - sa), (x, ys[i + 1], z1 - sb), 0.6, 0.6)
             beam("steel", (x, y, BOT + 0.7 - sa), (x, y, TOP - 0.7 - sa), 0.5, 0.5)
-    for xa, xb in zip(TRUSS_X, TRUSS_X[1:]):
+    for xa, xb in () if VAULT else zip(TRUSS_X, TRUSS_X[1:]):
         for y in np.arange(BY0 + 16, BY1 - 10, 24):
             beam("steel", (xa + 0.7, y, TOP - 1.2 - sag(xa, y)), (xb - 0.7, y, TOP - 1.2 - sag(xb, y)), 0.5, 1.0, step=PANEL)
     # (TRUSS_GRID - Cleveland's: trusses the other way too, along the court,
@@ -3244,7 +3359,9 @@ elif not SHELL:
     # where it runs along a truss's bay, from struts across the bay - the court
     # lights under it. (CATWALK, Kaseya Center's: where it is, x0, x1, y0, y1 -
     # or a list of them, one round the other, Xfinity Mobile Arena's;
-    # CATWALK_SIDES: a run along each side only, out over the stands.)
+    # CATWALK_SIDES: a run along each side only, out over the stands;
+    # CATWALK_MAT: what it is made of, if not the roof's steel.)
+    CWM = SPEC.get("CATWALK_MAT", "steel")
     CATWALKS = SPEC.get("CATWALK", (-22.0, COURT_W + 22.0, -26.0, 76.0))
     if isinstance(CATWALKS, tuple):
         CATWALKS = [CATWALKS]
@@ -3265,16 +3382,16 @@ elif not SHELL:
         # (Past the corners by half its width, so the legs meet.)
         a0 = (xa - dx * CWW / 2, ya - dy * CWW / 2)
         b0 = (xb + dx * CWW / 2, yb + dy * CWW / 2)
-        beam("steel", (a0[0], a0[1], CZ), (b0[0], b0[1], CZ), CWW, 0.35, step=9)
+        beam(CWM, (a0[0], a0[1], CZ), (b0[0], b0[1], CZ), CWW, 0.35, step=9)
         for sd in (-1, 1):
             ex, ey = ox * sd * (CWW / 2 - 0.05), oy * sd * (CWW / 2 - 0.05)
-            beam("steel", (a0[0] + ex, a0[1] + ey, CZ + 0.42), (b0[0] + ex, b0[1] + ey, CZ + 0.42), 0.08, 0.5, step=9)
+            beam(CWM, (a0[0] + ex, a0[1] + ey, CZ + 0.42), (b0[0] + ex, b0[1] + ey, CZ + 0.42), 0.08, 0.5, step=9)
             for hz in (1.9, 3.5):
-                pipe("steel", (a0[0] + ex, a0[1] + ey, CZ + hz), (b0[0] + ex, b0[1] + ey, CZ + hz), 0.08, 4, step=9)
+                pipe(CWM, (a0[0] + ex, a0[1] + ey, CZ + hz), (b0[0] + ex, b0[1] + ey, CZ + hz), 0.08, 4, step=9)
             n = max(1, int(round(ln / 6)))
             for k in range(n + 1):
                 px, py = xa + (xb - xa) * k / n + ex, ya + (yb - ya) * k / n + ey
-                pipe("steel", (px, py, CZ + 0.17), (px, py, CZ + 3.5), 0.07, 4)
+                pipe(CWM, (px, py, CZ + 0.17), (px, py, CZ + 3.5), 0.07, 4)
         # Its hangers, each side, up to a bottom chord.
         if abs(dx) > 0.5:
             hang = [(x, ya) for x in TRUSS_X if min(xa, xb) < x < max(xa, xb)]
@@ -3289,7 +3406,7 @@ elif not SHELL:
         for hx, hy in hang:
             for sd in (-1, 1):
                 px, py = hx + ox * sd * (CWW / 2 + 0.15), hy + oy * sd * (CWW / 2 + 0.15)
-                pipe("steel", (px, py, CZ - 0.1), (px, py, BOT - 0.7 - sag(px, py)), 0.06, 4, step=7)
+                pipe(CWM, (px, py, CZ - 0.1), (px, py, HANG(px, py)), 0.06, 4, step=7)
                 beam("steel", (px - ox * sd * 0.4, py - oy * sd * 0.4, CZ - 0.25), (px + ox * sd * 0.2, py + oy * sd * 0.2, CZ - 0.25), 0.3, 0.2)
     LIGHTS = []
     for (xa, ya), (xb, yb) in CW_LEGS:
@@ -3355,10 +3472,12 @@ elif not SHELL:
             pipe("steel", (end_x, y, end_z), (end_x, y, BOT - 0.7 - sag(end_x, y)), 0.06, 4)
     if (not BANNERS_END or BANNERS_END_Z) and not BANNERS_ROUND:
         far_z = BANNERS_Z or BATTEN_Z
-        pipe("steel", (COURT_W / 2 - 76, BAN_Y, far_z), (COURT_W / 2 + 76, BAN_Y, far_z), 0.2, 8, step=12)
-        for x in TRUSS_X:
-            if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
-                pipe("steel", (x, BAN_Y, far_z), (x, BAN_Y, BOT - 0.7 - sag(x, BAN_Y)), 0.06, 4)
+        # (And one like it over the near side: BANNERS_NEAR.)
+        for by in (BAN_Y, Y0 + Y1 - BAN_Y)[: 2 if BANNERS_NEAR else 1]:
+            pipe("steel", (COURT_W / 2 - 76, by, far_z), (COURT_W / 2 + 76, by, far_z), 0.2, 8, step=12)
+            for x in TRUSS_X:
+                if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
+                    pipe("steel", (x, by, far_z), (x, by, HANG(x, by)), 0.06, 4)
 
 
 if SHELL:
@@ -3505,7 +3624,8 @@ if SHELL:
                 c0, c1 = corners[i], corners[(i + 1) % 4]
                 pipe("alum", p + c0, q + c1, 0.06, 4)
     # Its speakers: line arrays hung from the round ceiling round the board.
-    for x, y, fx, fy in [
+    # (SPEAKERS False: none here, only the scoreboard's own.)
+    for x, y, fx, fy in [] if SPEC.get("SPEAKERS") is False else [
         (COURT_W / 2 - 26, -26.0, 0, -1), (COURT_W / 2 + 26, -26.0, 0, -1),
         (COURT_W / 2 - 26, 76.0, 0, 1), (COURT_W / 2 + 26, 76.0, 0, 1),
         (-22.0, 25.0, -1, 0), (COURT_W + 22.0, 25.0, 1, 0),
@@ -4058,7 +4178,9 @@ if DECKS:
     SEEN_FROM += [(47, -_s, 12), (47, 50 + _s, 12), (47, -50, _h), (47, 100, _h), (-55, 25, _h), (149, 25, _h)]
     # (And from up under the roof: the top decks' steps, higher than all those.)
     _r = max(_h, ZROOF - 16.0)
-    SEEN_FROM += [(47, -45, _r), (47, 95, _r), (-45, 25, _r), (139, 25, _r)]
+    # (Under a barrel's, no nearer it out where it comes down.)
+    _fall = SPEC.get("ROOF_ARCH", (0.0, 0.0))[0] * (92.0 / 190.0) ** 2 if SPEC.get("VAULT") else 0.0
+    SEEN_FROM += [(47, -45, _r), (47, 95, _r), (-45, 25, _r - _fall), (139, 25, _r - _fall)]
 
 
 def face_the_floor(objs):
@@ -4529,7 +4651,7 @@ def export_bowl(path):
         # ANCHORS - in the same order).
         # (OCTAGON: the game's floor round at its corners inside the cut
         # across them - a circle that just touches it.)
-        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z, BANNERS_NEXT, BANNERS_ROUND, BANNERS_Z]
+        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z, BANNERS_NEXT, BANNERS_ROUND, BANNERS_Z, 1.0 if BANNERS_NEAR else 0.0]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         # The near side's share, written last of each: of the opaque
         # indices, the see-through, the seats.

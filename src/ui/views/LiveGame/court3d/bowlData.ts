@@ -160,6 +160,9 @@ const ANCHORS = [
 	// is). With one over an end as well: the titles there, the retired numbers
 	// here.
 	"bannersZ",
+	// Whether the retired numbers hang over the near side, the titles alone over
+	// the far (1), or both over the far (0).
+	"bannersNear",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
@@ -630,6 +633,29 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#5f6167",
 		},
 		board: "wrap",
+	},
+	// Gainbridge Fieldhouse (Conseco, then Bankers Life; opened for 1999-2000).
+	indiana: {
+		v: 1,
+		homes: [{ abbrev: "IND", region: "Indiana", from: 2000 }],
+		colors: {
+			plaster: "#7d7972",
+			panel: "#8d8981",
+			column: "#857a6c",
+			suiteWall: "#574f47",
+			slab: "#5d5b57",
+			riserL: "#45443f",
+			concreteL: "#96928a",
+			cream: "#a89880",
+			woodLight: "#8f7152",
+			boxFront: "#37383b",
+			brick: "#7d5a4a",
+			slats: "#6a5038",
+			green: "#1f4a38",
+			steel: "#8b8a84",
+			ceiling: "#a9a79f",
+		},
+		board: "vault",
 	},
 };
 export const DEFAULT_ARENA = "garden";

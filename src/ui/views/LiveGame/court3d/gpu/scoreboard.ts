@@ -59,7 +59,8 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // corner (its build_tilt); Milwaukee's four alike
 // leaning out, narrow ones between them (its build_flare); Oklahoma City's four
 // edge to edge under a band out over their tops, more under them facing in,
-// one over each end (its build_wrap).
+// one over each end (its build_wrap); Indiana's long one, six more over the
+// ends (its build_vault).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -78,6 +79,7 @@ export const BUILDING_BOARDS = [
 	"tilt",
 	"flare",
 	"wrap",
+	"vault",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -224,6 +226,7 @@ const FILES: Record<BoardFile, number> = {
 	tilt: 1,
 	flare: 1,
 	wrap: 1,
+	vault: 1,
 	clocks: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
@@ -345,6 +348,11 @@ ${SCREEN_GLSL}
 void main() {
 	vec3 c;
 	if (vMat == ${SCREEN}) {
+		// (Nothing from behind: one on a wall of the near side's stands, when
+		// those aren't drawn.)
+		if (dot(vN, uEye - vW) < 0.0) {
+			discard;
+		}
 		c = texture(uAtlas, vUv).rgb;
 		// Its LEDs: each pixel of the picture a lit dot with dark between,
 		// seen only where a pixel is several of the screen's across.

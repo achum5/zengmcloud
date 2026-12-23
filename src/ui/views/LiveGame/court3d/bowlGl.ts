@@ -2253,7 +2253,21 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 			dy: 0,
 			length: 150,
 			yaw: 0,
+			titles: !!a.bannersNear,
 		},
+		...(a.bannersNear
+			? [
+					{
+						x: COURT_W / 2,
+						y: a.y1 + back,
+						z: a.bannersZ || z,
+						dx: -1,
+						dy: 0,
+						length: 150,
+						yaw: Math.PI,
+					},
+				]
+			: []),
 		{
 			x: a.x0 - back,
 			y: midY,
@@ -2313,6 +2327,11 @@ const bannersDraw = (
 		const half = s * (k.model.w / 2 + 0.6);
 		const cos = Math.cos(h.yaw);
 		const sin = Math.sin(h.yaw);
+		// (Not from behind it, out past its pipe: it would hang in the way of
+		// the floor.)
+		if ((cam.pos.y - h.y) * cos < (cam.pos.x - h.x) * sin) {
+			return;
+		}
 		if (
 			outOfSight(m, [
 				[h.x - cos * half, h.y - sin * half, h.z + 12],
