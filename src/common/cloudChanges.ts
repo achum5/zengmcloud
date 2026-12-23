@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1958,
+		date: "2026-12-23",
+		text: "3D games: Washington plays in its own arena now, built the way it looks this season: black seats with red steps up top, dark blue walls, two rows of suites over the sides, the boxes down low across the far side and at the two ends, a ring of screens under the roof, and the big scoreboard in four tiers with the arena's name around the top and four more screens over the corners. The arena's real sign shows once you press Apply Team Info.",
+	},
+	{
 		n: 1957,
 		date: "2026-12-23",
 		text: "3D games: dunks and putbacks at the rim look right. A man dunking on a defender runs straight at the rim from his own side, instead of being swept around it faster than anyone can run. And a man who grabs a miss and goes right back up gets to the basket first, instead of the ball shooting in from wherever he caught it.",

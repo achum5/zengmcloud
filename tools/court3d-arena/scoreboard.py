@@ -189,6 +189,9 @@ if STYLE == "barrel":
 if STYLE == "oval":
     PX.update(main=12.8, bar=15.5, lower=15, name=20)
 
+if STYLE == "tiers":
+    PX.update(main=20, bar=20, lower=14, name=16)
+
 
 def hexrgb(h, a=1.0):
     h = h.lstrip("#")
@@ -2963,6 +2966,105 @@ def build_oval():
     return None, zr
 
 
+# Capital One Arena's own (STYLE=tiers), of 2019: four rings of screen one
+# under another, each further in than the one over it - the building's name
+# round the top one, the picture, the score, a round one under them - open in
+# the middle, more screen round the inside of that; square with their corners
+# cut off, screens on those too. Over each of the bowl's corners a big flat one
+# facing the floor. Its sizes: fitted at once to seven views from the team's own
+# seat tour, whose seats' places are known to a tenth of a foot, 2026-12-23
+# (the speakers off three real photos).
+TIERS = {
+    # (How far out its sides are, how much its corners take off, foot, top.)
+    "name": (25.6, 7.7, 82.5, 88.5),
+    "main": (23.0, 9.5, 63.0, 82.5),
+    "bar": (19.9, 8.2, 51.3, 63.0),
+    "round": (18.1, 45.2, 51.3),  # how far round, foot, top
+    "in": (16.2, 45.5, 50.0),  # the inside's
+    # (The corners': their middle from the floor's, half as wide, foot, top.)
+    "corner": (114.4, 90.35, 25.5, 83.4, 99.7),
+    "up": 102.0,
+}
+
+
+def build_tiers():
+    foot = lambda k: box_foot(2 * TIERS[k][0], 2 * TIERS[k][0], TIERS[k][1])
+    tiers = [foot(k) for k in ("name", "main", "bar")]
+    n = len(tiers[0])
+    half = lambda k: (TIERS[k][0] - TIERS[k][1], TIERS[k][1] * math.sqrt(2))
+    # (Each side its own picture; the ones on the cut corners, the team's.)
+    for ft, k, long, corner, kind in ((tiers[1], "main", "mainLong", "sideWrap", "main"), (tiers[2], "bar", "barLong", "crest", "bar")):
+        z0, z1 = TIERS[k][2:]
+        sk = skins_for(ft, long, long, corner)
+        a, c = half(k)
+        region(long, 2 * a, z1 - z0, kind)
+        region(corner, c, z1 - z0, kind, 10)
+        level(ft, ft, z0, z1, sk, lip=0.08, cap_top=False, cap_bottom=False)
+    # The top one: the name over each side, its band run on round the corners.
+    z0, z1 = TIERS["name"][2:]
+    a, c = half("name")
+    region("name", 2 * a, z1 - z0, "name")
+    level(tiers[0], tiers[0], z0, z1, skins_for(tiers[0], "name", "name", None), lip=0.08, cap_top=False, cap_bottom=False)
+    # The ledges under each, in to the one below it.
+    N = 32
+    r, zf, zt = TIERS["round"]
+    ri, zi, zc = TIERS["in"]
+    ring = lambda q: [(CX + q * math.sin(2 * math.pi * (i - 2) / N), CY + q * math.cos(2 * math.pi * (i - 2) / N)) for i in range(N)]
+    for up, lo in zip(tiers, tiers[1:]):
+        z = TIERS["name"][2] if up is tiers[0] else TIERS["main"][2]
+        for i in range(n):
+            j = (i + 1) % n
+            face([(*up[i], z), (*up[j], z), (*lo[j], z), (*lo[i], z)], "housing", (0, 0, -1))
+    face([(*p, TIERS["bar"][2]) for p in tiers[2]], "housing", (0, 0, -1))
+    # The round one: four pictures round it, the same inside.
+    out, rim, hole = ring(r), ring(r - 0.9), ring(ri)
+    region("lower", 2 * math.pi * r / 4, zt - zf, "lower")
+    level(out, out, zf, zt, ["lower"] * N, lip=0.1, cap_top=False, cap_bottom=False, repeat=4)
+    region("inner", 2 * math.pi * ri / 4, zc - zi, "main", 9)
+    for i in range(N):
+        j = (i + 1) % N
+        face([(*out[i], zf), (*out[j], zf), (*rim[j], zf - 0.4), (*rim[i], zf - 0.4)], "housing", (0, 0, -1))
+        face([(*rim[i], zf - 0.4), (*rim[j], zf - 0.4), (*hole[j], zi), (*hole[i], zi)], "trim", (0, 0, -1))
+        o = outward(hole[i], hole[j])
+        u = lambda t: 1 - t / 8
+        SIDES.append((face([(*hole[i], zi), (*hole[j], zi), (*hole[j], zc), (*hole[i], zc)], "screen", (-o[0], -o[1], 0), uvs=[(u(i % 8), 1), (u(i % 8 + 1), 1), (u(i % 8 + 1), 0), (u(i % 8), 0)]), "inner"))
+    face([(*p, zc) for p in hole], "deck", (0, 0, -1))
+    # Its top, what it hangs from.
+    face([(*p, TIERS["name"][3]) for p in tiers[0]], "deck", (0, 0, 1))
+    top, up = TIERS["name"][3], TIERS["up"]
+    truss(box_foot(34, 34), top + 1.0, 2.6, "trim")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 13.0, CY + sy * 13.0
+            box((x - 1.0, y - 1.0, top), (x + 1.0, y + 1.0, top + 2.2), "cabinet")
+            rod((x, y, top + 2.2), (x, y, up), 0.12, "cable", 4)
+    # Two rows of speakers off each corner of it, one to the side, one to the
+    # end.
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for x, y, o in ((30.0, 34.0, (0, sy)), (36.0, 26.0, (sx, 0))):
+                speaker(CX + sx * x, CY + sy * y, 92.5, boxes=9, w=4.4, h=1.35, d=2.4, up=up, curl=(0.0, 0.9), face_to=o)
+    # Over the bowl's corners, the frames behind them bare.
+    x, y, hw, za, zb = TIERS["corner"]
+    region("barRound", 2 * hw - 0.4, zb - za - 0.4, "bar", px=11.4)
+    ex, ey = norm2(19.6, -16.35)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            o = (-sx * abs(ey), -sy * abs(ex))
+            at = lambda t, back=0.0: (CX + sx * x - o[1] * -t * hw - o[0] * back, CY + sy * y + o[0] * -t * hw - o[1] * back)
+            line = lambda z: [(*at(t), z) for t in (-1, 1)]
+            panel(line(za), line(zb), "barRound", o, lip=0.2, thick=1.2)
+            for t in (-0.96, -0.32, 0.32, 0.96):
+                p, q = at(t, 1.4), at(t, 4.0)
+                rod((*q, za + 0.5), (*q, zb - 0.5), 0.14, "steel", 4)
+                for z in (za + 0.5, (za + zb) / 2, zb - 0.5):
+                    rod((*p, z), (*q, z), 0.1, "steel", 4)
+                rod((*q, zb - 0.5), (*q, up), 0.1, "cable", 4)
+            for z in (za + 0.5, (za + zb) / 2, zb - 0.5):
+                rod((*at(-0.96, 4.0), z), (*at(0.96, 4.0), z), 0.14, "steel", 4)
+    return None, zf - 0.4
+
+
 def facing_floor(line):
     """Which way a board through two points faces to face the floor's middle."""
     (x0, y0), (x1, y1) = line
@@ -3574,7 +3676,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "crown": build_crown}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "crown": build_crown}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -3776,6 +3878,8 @@ CAMS = {
     # The oval's: where two photos of it were taken, and from the floor seats.
     "oval": ((76.2, -74.8, 23.0), (47, 25, 52), 50),
     "ovalHigh": ((45.2, -165.6, 100.4), (47, 25, 50), 40),
+    # The tiers': from a lower bowl seat's.
+    "tiers": ((-60.0, 95.0, 30.0), (47, 25, 66), 40),
     "ovalLow": ((62, 62, 6), (47, 25, 52), 72),
     # The left stanchion's clock, from the near side, low.
     "clock": ((-1, 38, 11), (-8.7, 25, 13), 30),
