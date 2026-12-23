@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1895,
+		date: "2026-12-23",
+		text: "Exhibition games show the right players and teams again. Faces used to come from whichever league you had open last, or were missing. Now real historical players have their photos, shoes and gear from Global Settings, players from your leagues look as they do there, and each team has its own uniforms, court, arena and score bug from that season.",
+	},
+	{
 		n: 1894,
 		date: "2026-12-23",
 		text: "3D games: you can tell more from watching who runs a team. Players with the passing, dribbling and quickness for it keep the ball longer, before a pass and before their own shot, and the men who play off them move it on sooner, by as much as in real NBA games. Results don't change.",
