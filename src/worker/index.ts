@@ -247,7 +247,7 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// is still running, whose writes so far they'd take and send as their own.
 	"getLatestHeadlines",
 	"getEarlierNews",
-	"getGameStory",
+	"getTopPlays",
 	"getTeamDay",
 	"getTeamDayScene",
 	"getRosterComposition",

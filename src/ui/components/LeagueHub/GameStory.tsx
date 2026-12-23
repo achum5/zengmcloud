@@ -1,29 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
-import type { GameStoryData } from "../../../worker/views/dailyScheduleHub.ts";
-import { toWorker } from "../../util/toWorker.ts";
-import { helpers } from "../../util/helpers.ts";
+import { useMemo, useState } from "react";
 import { linkifyRecap, type RecapLink } from "../../util/linkifyRecap.ts";
 import { Markdown } from "../Markdown.tsx";
-import {
-	bigNumbers,
-	PicLogo,
-	Picture,
-	PlayHost,
-	PlayRow,
-	teamVars,
-	useColorsOf,
-} from "./FrontPage.tsx";
 import { Logo } from "./GameCard.tsx";
 import { useHubTeam } from "./hubTeams.ts";
 import { byTeam, parseStory } from "./storyParts.ts";
 
 // A GAME'S STORY ON ITS BOX SCORE: the headline and its first paragraph,
-// the whole game in a few sentences. Behind Show more (Alex), each side's
-// best man, the game's plays in 3D (a row each, as the men), the rest of
+// the whole game in a few sentences. Behind Show more (Alex), the rest of
 // the story and its closing parts (see worker/util/recapWire.ts: a "### "
 // heading each, a team's line led by its name) side by side, a team a
-// column. A note written in by hand reads the same way, as far as it has
-// the parts.
+// column. Words only: the leaders are in the score banner over it, the
+// plays with the play-by-play (see TopPlays). A note written in by hand
+// reads the same way, as far as it has the parts.
 
 export const GameStory = ({
 	boxScore,
@@ -36,26 +24,7 @@ export const GameStory = ({
 	order: [number, number];
 }) => {
 	const teamOf = useHubTeam();
-	const colorsOf = useColorsOf();
-	const [data, setData] = useState<GameStoryData | undefined>();
 	const [open, setOpen] = useState(false);
-	// (Its men and plays fetched once it's opened.)
-	useEffect(() => {
-		let live = true;
-		setData(undefined);
-		if (!open) {
-			return;
-		}
-		(async () => {
-			const out = await toWorker("main", "getGameStory", boxScore.gid);
-			if (live) {
-				setData(out);
-			}
-		})();
-		return () => {
-			live = false;
-		};
-	}, [boxScore.gid, open]);
 	const story = useMemo(() => parseStory(boxScore.note ?? ""), [boxScore.note]);
 	if (!story) {
 		return null;
@@ -94,69 +63,6 @@ export const GameStory = ({
 					<span className="tb-caret" />
 				</button>
 			) : null}
-			{open && data && data.leaders.length > 0 ? (
-				<div className="gs-men">
-					{order.map((tid) => {
-						const l = data.leaders.find((x) => x.tid === tid);
-						if (!l) {
-							return <div key={tid} />;
-						}
-						const big = bigNumbers(l.line);
-						const sub = [
-							["FG", `${l.line.fg}-${l.line.fga}`],
-							["3PT", l.line.tpa > 0 ? `${l.line.tp}-${l.line.tpa}` : ""],
-							["FT", l.line.fta > 0 ? `${l.line.ft}-${l.line.fta}` : ""],
-						]
-							.filter(
-								([label, text]) =>
-									text !== "" && !big.some(([, shown]) => shown === label),
-							)
-							.map(([label, text]) => `${text} ${label}`)
-							.join(", ");
-						return (
-							<div key={tid} className="gs-row">
-								<div
-									className="fp-story-pic gs-pic"
-									style={teamVars(colorsOf(tid))}
-								>
-									<PicLogo url={teamOf(tid)?.imgURL} />
-									<Picture
-										pid={l.line.pid}
-										season={boxScore.season}
-										tid={tid}
-									/>
-								</div>
-								<div className="gs-row-text">
-									<a
-										className="gs-row-title"
-										href={helpers.leagueUrl(["player", l.line.pid])}
-									>
-										{l.line.name}
-									</a>
-									<div className="gs-man-line">
-										{big.map(([n, label]) => (
-											<span key={label}>
-												<b>{n}</b> {label}
-											</span>
-										))}
-									</div>
-									{sub ? <div className="gs-row-sub">{sub}</div> : null}
-								</div>
-							</div>
-						);
-					})}
-				</div>
-			) : null}
-			{open && data && data.plays.length > 0 ? (
-				<div className="gs-plays-box">
-					<div className="gs-label">Plays of the game</div>
-					<div className="gs-plays">
-						{data.plays.map((p) => (
-							<PlayRow key={p.i} play={p} season={boxScore.season} />
-						))}
-					</div>
-				</div>
-			) : null}
 			{open && story.more ? (
 				<div className="recap-body gs-more">
 					<Markdown>{link(story.more)}</Markdown>
@@ -193,7 +99,6 @@ export const GameStory = ({
 					))}
 				</div>
 			) : null}
-			{open ? <PlayHost /> : null}
 		</div>
 	);
 };

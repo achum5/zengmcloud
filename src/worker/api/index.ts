@@ -1,4 +1,4 @@
-import { gameStoryOf } from "../views/dailyScheduleHub.ts";
+import { topPlaysOf } from "../views/dailyScheduleHub.ts";
 import { standingsThrough } from "../util/standingsThrough.ts";
 import { gamesLikeliestWatched } from "../util/courtGamesAhead.ts";
 import { clockGamesWritten, liveClockGame } from "../util/clockGames.ts";
@@ -8758,8 +8758,8 @@ const ofClockGame = async <T>(
 	}
 };
 
-// A game's story on its box score: each side's best man and the plays.
-const getGameStory = (gid: number) => gameStoryOf(gid);
+// A finished game's best plays, for its page.
+const getTopPlays = (gid: number) => topPlaysOf(gid);
 
 // The News Feed's days before the ones on the page.
 const getEarlierNews = ({
@@ -9418,7 +9418,7 @@ const api = {
 		getRecapFeed,
 		getEarlierNews,
 		getLatestHeadlines: latestHeadlines,
-		getGameStory,
+		getTopPlays,
 		getNightlyRecap,
 		getPlayerAllTime,
 		getTradeTrees,

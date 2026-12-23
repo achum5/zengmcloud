@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2062,
+		date: "2026-12-23",
+		text: "Show more on a game's recap now opens just the rest of the story, with no players or clips in the middle of it. The 3D clips of the game's best plays moved down to Plays, under Top plays.",
+	},
+	{
 		n: 2061,
 		date: "2026-12-23",
 		text: "3D games: defenders get back on fast breaks. They keep running in with the ball instead of pulling up at the three point line, so there is somebody at the rim about as often as in the NBA, and the five of them are less bunched up.",
