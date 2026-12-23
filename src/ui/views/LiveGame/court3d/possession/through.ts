@@ -925,7 +925,7 @@ const moveShape = (m: Move, distance: number) =>
 
 // Evaluate the refitted playback stride, including any change in start
 // time or pacing. Never worsen an already over-budget scripted run.
-const recoveryFits = (
+const fitRecovery = (
 	move: Move,
 	from: Move["from"],
 	speed: number,
@@ -935,7 +935,7 @@ const recoveryFits = (
 	const exit = { ...move, t0, t1 };
 	resumeAfterLanding(exit, from, speed);
 	const peak = moveShape(exit, len(exit)).vc;
-	return peak <= TOP_RUN || peak <= moveShape(move, len(move)).vc;
+	return peak <= TOP_RUN || peak <= moveShape(move, len(move)).vc ? exit : undefined;
 };
 
 // Sample movement independently of the defensive animation so
@@ -1552,7 +1552,7 @@ const upThrough = (
 			// is not, and nothing of his has him stood there till then.)
 			const harder = (t0: number, p: number) =>
 				n !== undefined && (
-					!recoveryFits(n, E, p, t0, till) ||
+					!fitRecovery(n, E, p, t0, till) ||
 					runShape(
 						Math.hypot(n.to.x - E.x, n.to.y - E.y),
 						(till - t0) / 1000,
@@ -2962,7 +2962,8 @@ export const throughJumpers = (
 			}
 			// Drift away from the next destination lengthens the recovery
 			// run. Test the same stride playback will use before committing.
-			if (N && !recoveryFits(N, E, p)) {
+			const recovery = N && fitRecovery(N, E, p);
+			if (N && (!recovery || !driveStrideClear(tracks, tr, recovery))) {
 				return;
 			}
 			if ([Y, E].some((q) => offFloor(q))) {
@@ -3000,7 +3001,7 @@ export const throughJumpers = (
 			if (until > end && !driveWaitClear(tracks, tr, { t0: end, from: E }, until)) {
 				return;
 			}
-			return { T, E, end, p, drift };
+			return { T, E, end, drift, recovery };
 		};
 		// A provisional stop can cap the approach below the drift draw.
 		// Try the draw, then lower SportVU quantiles when landing space
@@ -3162,7 +3163,7 @@ export const throughJumpers = (
 				}
 			}
 		}
-		const { T, E, end, p } = finish;
+		const { T, E, end, recovery } = finish;
 		const laid: Move[] = [];
 		if (came) {
 			if (pullUp) {
@@ -3218,8 +3219,8 @@ export const throughJumpers = (
 			Object.assign(moves[entryIndex]!, entry);
 			moves.splice(entryIndex + 1, a - 1 - entryIndex);
 		}
-		if (N) {
-			resumeAfterLanding(N, E, p);
+		if (N && recovery) {
+			Object.assign(N, recovery);
 		}
 		if (reception && came && staged) {
 			moves.splice(a, 1, reception, staged);

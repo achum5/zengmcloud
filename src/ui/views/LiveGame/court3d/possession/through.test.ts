@@ -969,6 +969,52 @@ describe("on through the catch", () => {
 		assert.deepEqual(shooter.moves, free.moves);
 	});
 
+	test("a rotating defender crosses the recovery run after a clear landing", () => {
+		const pickup = 1634;
+		const shooter = track(
+			[
+				{ ...run(0, pickup, 38, 22), anim: "dribble" },
+				stand(pickup, 2820, 22),
+				run(2820, 4000, 22, 10),
+			],
+			[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+		);
+		shooter.pid = 5;
+		const tracks = new Map([[5, shooter]]);
+		const ball: BallSeg[] = [
+			{ kind: "hold", t0: 0, pid: 5, style: "dribble" },
+			{ kind: "hold", t0: pickup, pid: 5, style: "hold" },
+			{
+				kind: "fly",
+				t0: 2100,
+				t1: 2950,
+				from: { pid: 5 },
+				to: { x: 5.25, y: 25, z: 10 },
+			},
+		];
+		const free = structuredClone(shooter);
+		assert.strictEqual(throughJumpers(new Map([[5, free]]), ball), 1);
+		const x = spotAt(free, 3100).x;
+		const defender = track([{
+			...run(2600, 3600, x, x),
+			from: { x, y: 14 }, to: { x, y: 26 },
+			steady: true, v0: 12, v1: 12,
+		}]);
+		defender.pid = 2;
+		defender.team = 1;
+		tracks.set(2, defender);
+		assert.strictEqual(throughJumpers(tracks, ball), 1);
+		assert.strictEqual(free.moves.find(m => m.t0 === 1830)!.v0, 4.5);
+		assert.strictEqual(shooter.moves.find(m => m.t0 === 1830)!.v0, 0.9);
+		assert.closeTo(spotAt(defender, 3100).y, spotAt(free, 3100).y, 1e-6);
+		for (let t = 2600; t <= 3600; t++) {
+			const d = spotAt(defender, t);
+			assert.isAtLeast(Math.hypot(spotAt(shooter, t).x - d.x, 20 - d.y), 1.5);
+		}
+		assert.strictEqual(shooter.moves.at(-1)!.t0, 2820);
+		assert.deepEqual(shooter.moves.at(-1)!.to, { x: 10, y: 20 });
+	});
+
 	test("a trailing defender can force a shorter plant without cancelling the pull-up", () => {
 		const pickup = 1634;
 		const shooter = track(
