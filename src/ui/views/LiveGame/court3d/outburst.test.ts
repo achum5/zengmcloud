@@ -188,11 +188,7 @@ describe("3D: what a man shows of what has just happened to him", () => {
 				}
 				const read = (x: ReturnType<typeof feel>) => ({
 					look: x[0]!.look,
-					act: {
-						...x[0]!.act!,
-						on: undefined,
-						feels: [...x[0]!.act!.feels],
-					},
+					act: { ...x[0]!.act!, on: undefined },
 					bears: [...x[0]!.bears!],
 				});
 				const a = read(feel(tl, t, [st], []));

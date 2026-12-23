@@ -1,26 +1,16 @@
 import { describe, expect, test } from "vitest";
 import { LID_SAMPLES } from "./faceRest.ts";
 import {
+	FACE_AT_REST,
 	type FaceRig,
 	RIG,
-	RIG_FOLD_GLSL,
 	RIG_GLSL,
 	RIG_MOUTH_GLSL,
 	RIG_VEC4,
 	rigAtRest,
 	rigNow,
-	rigSeen,
 	rigShape,
 } from "./faceRig.ts";
-import {
-	FACE_UNITS,
-	JAW,
-	knowUnits,
-	LID,
-	LOWER,
-	newFace,
-	UNIT_AT,
-} from "./faceUnits.ts";
 
 const RIG_OF: FaceRig = {
 	mouth: {
@@ -68,11 +58,6 @@ describe("his face's shape for the card", () => {
 		]);
 		expect([...o.subarray(56, 59)]).toEqual([-60, -10, 35]);
 		expect([...o.subarray(64, 67)]).toEqual([0, 0, 1]);
-		// (The middle between his eyes, his brows over them.)
-		expect(o[68]).toBeCloseTo(0, 6);
-		expect(o[69]).toBeCloseTo(19, 6);
-		expect(o[70]!).toBeLessThan(19);
-		expect(o[71]).toBeCloseTo(60, 6);
 		// (Made once a face.)
 		expect(rigAtRest(RIG_OF)).toBe(rigAtRest(RIG_OF));
 		// (No face of his own to move: none of it.)
@@ -84,12 +69,15 @@ describe("his face's shape for the card", () => {
 	});
 	test("his face now: his jaw no further open than it goes, a man drawn grinning smiling more, his lids as far as they go", () => {
 		const out = new Float32Array(RIG_VEC4 * 4);
-		const f = newFace();
-		f[JAW] = 3;
-		f[LID] = 2;
-		f[LOWER] = -1;
-		rigNow(rigAtRest(RIG_OF), RIG_OF, f, out, [0.1, -0.2, 0.97]);
+		rigNow(
+			rigAtRest(RIG_OF),
+			RIG_OF,
+			{ ...FACE_AT_REST, jaw: 3, smile: 0.5, lid: 2, lower: -1 },
+			out,
+			[0.1, -0.2, 0.97],
+		);
 		expect(out[8]).toBeCloseTo((RIG.jawMost * Math.PI) / 180, 6);
+		expect(out[9]).toBeCloseTo(0.5 * (1 + RIG.smile.own * 0.5), 6);
 		expect(out[12]).toBe(1);
 		expect(out[13]).toBe(0);
 		expect([...out.subarray(64, 67)].map((v) => Number(v.toFixed(3)))).toEqual([
@@ -100,48 +88,8 @@ describe("his face's shape for the card", () => {
 			...rigAtRest(RIG_OF).subarray(0, 8),
 		]);
 	});
-	test("his muscles: the most of them first, each side its own, no more than there is room for; none till the maps are in", () => {
-		const f = newFace();
-		const put = (u: keyof typeof UNIT_AT, left: number, right: number) => {
-			f[UNIT_AT[u]] = left;
-			f[UNIT_AT[u] + 1] = right;
-		};
-		const now = () =>
-			rigNow(rigAtRest(RIG_OF), RIG_OF, f, new Float32Array(RIG_VEC4 * 4));
-		put("smile", 0.5, 0.25);
-		put("browIn", 1, 1);
-		knowUnits(undefined);
-		expect(now()[75]).toBe(0);
-		try {
-			knowUnits({
-				most: new Float32Array(FACE_UNITS.length).fill(10),
-				kind: new Uint8Array(FACE_UNITS.length),
-			});
-			const out = now();
-			expect(out[75]).toBe(2);
-			expect(out[76]).toBe(FACE_UNITS.indexOf("browIn"));
-			expect(out[80]).toBe(FACE_UNITS.indexOf("smile"));
-			// (A man drawn grinning smiles more; his right first.)
-			const k = 10 * (1 + RIG.own * 0.5);
-			expect(out[81]).toBeCloseTo(0.25 * k, 5);
-			expect(out[82]).toBeCloseTo(0.5 * k, 5);
-			// (Small on the picture, only what shows of it.)
-			f[UNIT_AT.press] = f[UNIT_AT.press + 1] = 0.05;
-			const small = now();
-			expect(small[75]).toBe(3);
-			rigSeen(small, 40);
-			expect(small[75]).toBe(2);
-			const close = now();
-			rigSeen(close, 300);
-			expect(close[75]).toBe(3);
-			f.fill(0.6, 0, FACE_UNITS.length * 2);
-			expect(now()[75]).toBe(RIG.units);
-		} finally {
-			knowUnits(undefined);
-		}
-	});
 	test("the programs' own words: every number filled in", () => {
-		for (const s of [RIG_GLSL, RIG_MOUTH_GLSL, RIG_FOLD_GLSL]) {
+		for (const s of [RIG_GLSL, RIG_MOUTH_GLSL]) {
 			expect(s).not.toMatch(/undefined|NaN|\${/);
 			// (Words kept back by the card's language.)
 			expect(s).not.toMatch(/\b(half|patch|sample|input|output|filter)\b/);

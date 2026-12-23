@@ -3,7 +3,6 @@ import { makeActors } from "./acting.ts";
 import type { CourtTimeline } from "./director.ts";
 import { surpriseOf, takeOf } from "./draftStage.ts";
 import type { PlayerState } from "./evaluate.ts";
-import { type FaceUnit, UNIT_AT } from "./faceUnits.ts";
 import {
 	type Board,
 	dayMood,
@@ -58,13 +57,10 @@ const shown = (m: Mood | undefined) => {
 		}
 		for (const st of all) {
 			n++;
-			const { feels } = st.act!;
-			const of = (u: FaceUnit) =>
-				(feels[UNIT_AT[u]]! + feels[UNIT_AT[u] + 1]!) / 2;
-			sum.smile += of("smile");
-			sum.down += of("frown") + of("shrugLow");
-			sum.sorrow += Math.max(0, of("browIn") - of("browDown"));
-			sum.frown += of("browDown");
+			sum.smile += st.act!.smile;
+			sum.down += st.act!.down;
+			sum.sorrow += st.act!.sorrow;
+			sum.frown += st.act!.frown;
 			sum.lean += st.bears?.[0] ?? 0;
 			sum.nod += st.bears?.[1] ?? 0;
 		}
@@ -158,7 +154,7 @@ describe("how they feel", () => {
 		assert.isAbove(glad.smile, 0.4);
 		assert.isBelow(glad.down, 0.05);
 		assert.isBelow(low.smile, 0.12);
-		assert.isAbove(low.down, 0.25);
+		assert.isAbove(low.down, 0.4);
 		assert.isAbove(low.nod, 4);
 		assert.isAbove(low.sorrow, sour.sorrow);
 		assert.isAbove(sour.frown, 2 * low.frown);
