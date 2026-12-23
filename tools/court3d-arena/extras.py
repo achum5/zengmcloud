@@ -391,6 +391,9 @@ TX0 = 32.5
 TX1 = COURT_W - TX0
 TY, TD, TH = -5.0, 2.2, 2.7
 TABLE_SEATS = [42.6, 44.8, 49.2, 51.4]
+# (The one in the middle of the table has its screen to the floor: what the
+# officials look at again on - see reviews.ts.)
+REVIEW_SEAT = 47.0
 FRONT_X = [x for x in ((TX0 + TX1) / 2 + (i - 6) * 2.2 for i in range(13)) if all(abs(s - x) > 0.5 for s in TABLE_SEATS)]
 COUNTER_Y0, COUNTER_Y1, COUNTER_Z = -9.25, -10.05, 4.0
 BACK_N = 12
@@ -1053,7 +1056,10 @@ def table_things(rng):
             continue
         kind = "monitor" if rng.random() < 0.55 and last != "monitor" else "laptop"
         last = kind
-        if kind == "monitor":
+        if x == REVIEW_SEAT:
+            monitor(xx, TY - 0.5, TH, math.pi)
+            claim(xx - 0.82, TY - 0.8, xx + 0.82, TY)
+        elif kind == "monitor":
             monitor(xx, back + 1.2, TH)
             claim(xx - 0.82, back + 0.97, xx + 0.82, back + 1.6)
             kx = xx + (rng.random() - 0.5) * 0.2

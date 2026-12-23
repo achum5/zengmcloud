@@ -105,7 +105,8 @@
 #     row, or the first panelRows), kind (None: no seats, only the steps),
 #     seatW (as a deck's), stepMat (with within: its aisles' floors),
 #     mats (its floors', its fronts'), rail (ft, material, so
-#     far back if not all the way: down each side).
+#     far back if not all the way: down each side), foot (what its steps
+#     stand on, if not the floor).
 #     bent: one turned round at its sides (Scotiabank Arena's pulled-out rows
 #     behind the baskets): front, back [(along, back), ...] how its first
 #     row's front and its last row's back run from the middle out, alike both
@@ -134,6 +135,9 @@
 #     each end), mat; rail on it (ft; railMat: its material, here and on a
 #     deck's or a strip's).
 #   boxes: x, y, z (from, to), mat.
+#   panels: a flat piece anywhere: mat, pts [(x, y, z), ...], out (the way it
+#     is seen from).
+#   cables: a line anywhere: mat, line [(x, y, z), ...], r (how thick).
 #   hung: a run of seats hung from the roof (a bridge over the stands): line
 #     [(x, y), ...] its front on the plan, side (+1 its back is to the left
 #     of the way it goes seen with y toward the near side, -1 to the right);
@@ -752,9 +756,16 @@ def build(k, spec):
                     ew, eh = [(m, h) for De, m, h in dk["ends"] if De <= Dm][-1]
                     for u0, u1 in slant(r):
                         # (None where this row stops short of it.)
-                        if not any(abs(e + j * L - (u0 + u1) / 2) < max(0.1, abs(u1 - u0)) for run in rr for e in (run[0], run[-1]) for j in (-1, 0, 1)):
+                        side = [i for run in rr for i, e in ((1, run[0]), (-1, run[-1])) for j in (-1, 0, 1) if abs(e + j * L - (u0 + u1) / 2) < max(0.1, abs(u1 - u0))]
+                        if not side:
                             continue
-                        acc(ew).poly([P(u0, d_(D[r]), foot), P(u1, d_(D[r + 1]), foot), P(u1, d_(D[r + 1]), z + eh + (dk["rise"][0] if "rise" in dk else Z[r + 1] - z)), P(u0, d_(D[r]), z + eh)])
+                        zt = z + eh + (dk["rise"][0] if "rise" in dk else Z[r + 1] - z)
+                        acc(ew).poly([P(u0, d_(D[r]), foot), P(u1, d_(D[r + 1]), foot), P(u1, d_(D[r + 1]), zt), P(u0, d_(D[r]), z + eh)])
+                        # (Its other side, over the row, and its top: one face
+                        # seen from both sides is lit for one of them only.)
+                        v0, v1 = u0 + side[0] * feet_to_u(u0, d_(D[r]), 0.3), u1 + side[0] * feet_to_u(u1, d_(D[r + 1]), 0.3)
+                        acc(ew).poly([P(v0, d_(D[r]), z), P(v1, d_(D[r + 1]), z), P(v1, d_(D[r + 1]), zt), P(v0, d_(D[r]), z + eh)])
+                        acc(ew).poly([P(u0, d_(D[r]), z + eh), P(u1, d_(D[r + 1]), zt), P(v1, d_(D[r + 1]), zt), P(v0, d_(D[r]), z + eh)])
                 # The steps up beside each way in.
                 sh = []
                 for wy in ways:
@@ -1265,7 +1276,7 @@ def build(k, spec):
         z0, z1 = co["z"]
         n = co.get("n", 14)
         every = co.get("seams", 12.0)
-        m = max(1, int(round((z1 - z0) / every)))
+        m = max(1, int(round((z1 - z0) / every))) if every else 1
         for st in co["at"]:
             for q in co.get("only", QUARTERS):
                 x, y, _ = P(at(q, st, co["D"]), d_(co["D"]), 0)
@@ -1298,7 +1309,7 @@ def build(k, spec):
         ax, ay = -fy, fx  # along the row
         q3 = lambda a, b, z: (cx + ax * a - fx * b, cy + ay * a - fy * b, z)
         w, rows, pitch = bl.get("w", 0.0), bl["rows"], bl.get("pitch", 0.0)
-        z0, rise = bl.get("z0", 0.0), bl.get("rise", 0.0)
+        z0, rise, foot = bl.get("z0", 0.0), bl.get("rise", 0.0), bl.get("foot", 0.0)
         cuts = [(c, bl.get("aisleW", 3.6) / 2) for c in bl.get("aisles", ())]
         pn = bl.get("panel")
         top, front = bl.get("mats", ("tread", "riser"))
@@ -1313,12 +1324,12 @@ def build(k, spec):
             b0, b1 = r * pitch, (r + 1) * pitch
             z = z0 + r * rise
             pieces = k["runs_x"](-w / 2, w / 2, cuts, 12.0)
-            if z > 0.02:
+            if z - foot > 0.02:
                 for a0, a1, _ in pieces:
                     face(top, [q3(a0, b0, z), q3(a1, b0, z), q3(a1, b1, z), q3(a0, b1, z)], (0, 0, 1))
-                    face(front, [q3(a0, b0, z - rise if r else 0.0), q3(a1, b0, z - rise if r else 0.0), q3(a1, b0, z), q3(a0, b0, z)], (fx, fy, 0))
+                    face(front, [q3(a0, b0, z - rise if r else foot), q3(a1, b0, z - rise if r else foot), q3(a1, b0, z), q3(a0, b0, z)], (fx, fy, 0))
                 for a0, s in ((-w / 2, -1), (w / 2, 1)):
-                    face(front, [q3(a0, b0, 0), q3(a0, b1, 0), q3(a0, b1, z), q3(a0, b0, z)], (ax * s, ay * s, 0))
+                    face(front, [q3(a0, b0, foot), q3(a0, b1, foot), q3(a0, b1, z), q3(a0, b0, z)], (ax * s, ay * s, 0))
             for a0, a1, gap in _merge(pieces):
                 if gap:
                     continue
@@ -1339,8 +1350,8 @@ def build(k, spec):
                     seats.append((x, y, z + 1.45, fx, fy, bl.get("kind", "dark")))
         ztop = z0 + (rows - 1) * rise
         side_rails(bl, q3, w, rows * pitch, z0, ztop)
-        if ztop > 0.02:
-            face(front, [q3(-w / 2, rows * pitch, 0), q3(w / 2, rows * pitch, 0), q3(w / 2, rows * pitch, ztop), q3(-w / 2, rows * pitch, ztop)], (-fx, -fy, 0))
+        if ztop - foot > 0.02:
+            face(front, [q3(-w / 2, rows * pitch, foot), q3(w / 2, rows * pitch, foot), q3(w / 2, rows * pitch, ztop), q3(-w / 2, rows * pitch, ztop)], (-fx, -fy, 0))
 
     def side_rails(bl, q3, w, back, z0, ztop):
         # One down each side of a block of rows (so far back only, by its third
@@ -1586,6 +1597,9 @@ def build(k, spec):
         bowed(lp, lamp)
     for pn in spec.get("panels", ()):
         face(pn["mat"], pn["pts"], pn.get("out", (0, 0, -1)))
+    for cb in spec.get("cables", ()):
+        for a, b in zip(cb["line"], cb["line"][1:]):
+            pipe(cb["mat"], a, b, cb.get("r", 0.1), cb.get("n", 4))
     for pb in spec.get("boxes", ()):
         (x0, x1), (y0, y1), (z0, z1) = pb["x"], pb["y"], pb["z"]
         box(pb["mat"], ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), ((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2))

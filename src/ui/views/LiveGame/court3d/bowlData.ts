@@ -110,6 +110,8 @@ export const BOWL_MATERIALS = [
 	"glowGold",
 	// (Little Caesars Arena's: its ceiling's meshes, lit blue from over them.)
 	"louvre",
+	// (Barclays Center's: the light along its terraces' steps.)
+	"glowWhite",
 ] as const;
 export type BowlMaterial = (typeof BOWL_MATERIALS)[number];
 export const SEAT_DECKS = ["lower", "balcony", "upper"] as const;
@@ -751,6 +753,33 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#3a3734",
 		},
 		board: "barrel",
+	},
+	// Barclays Center (opened for 2012-13).
+	brooklyn: {
+		v: 1,
+		homes: [
+			{ abbrev: "BKN", region: "Brooklyn", from: 2013 },
+			// (The Team Info file's.)
+			{ abbrev: "BRK", region: "Brooklyn", from: 2013 },
+		],
+		colors: {
+			plaster: "#403f3e",
+			panel: "#757169",
+			trim: "#20293a",
+			column: "#4b4a48",
+			suiteWall: "#a39d92",
+			slab: "#6d6961",
+			riserL: "#4a4844",
+			concreteL: "#8f8b81",
+			cream: "#b7a88c",
+			woodLight: "#8a6236",
+			woodDark: "#2b2119",
+			boxFront: "#27282b",
+			brick: "#75685a",
+			steel: "#2c2d30",
+			ceiling: "#2a2b2d",
+		},
+		board: "crown",
 	},
 };
 export const DEFAULT_ARENA = "garden";

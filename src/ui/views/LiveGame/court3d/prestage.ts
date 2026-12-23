@@ -2,6 +2,7 @@ import {
 	courtRosterOf,
 	courtTeamsOf,
 	introKindOf,
+	seasonOf,
 	stakesOf,
 } from "./courtInput.ts";
 import { type ClipLines, dropStagedCourt, stageCourt } from "./stageCourt.ts";
@@ -45,6 +46,7 @@ export const courtInputOf = (
 			season: boxScore?.season,
 			nationalTitle: boxScore?.nationalTitle,
 		}),
+		season: seasonOf(boxScore),
 		// (Staged the way the device that simmed it stages a game, as the
 		// court does - see switches.ts.)
 		...switchesOf(boxScore),

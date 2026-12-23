@@ -46,6 +46,7 @@ import {
 	courtRosterOf,
 	courtTeamsOf,
 	introKindOf,
+	seasonOf,
 	startersOf,
 } from "./courtInput.ts";
 import { toWorker } from "../../../util/toWorker.ts";
@@ -810,6 +811,8 @@ const CourtHere = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[gid],
 	);
+	// (What the officials may look at again: see reviews.ts.)
+	const playedIn = seasonOf(boxScore);
 	// The game staged, off the page's thread (see stageCourt.ts and the
 	// engine's useStaged) - the court on the warm-ups until it is. A part at
 	// a time (see parts.ts): the first played as soon as it is in, each after
@@ -877,7 +880,7 @@ const CourtHere = ({
 	const { timeline: latestTl } = useStaged<Staged>(
 		events,
 		roster,
-		`${gid}|${gender}|${introKind}|${JSON.stringify(stakes ?? null)}|${JSON.stringify(switches ?? null)}`,
+		`${gid}|${gender}|${introKind}|${JSON.stringify(stakes ?? null)}|${JSON.stringify(switches ?? null)}|${playedIn}`,
 		(w) =>
 			stageCourt(
 				{
@@ -887,6 +890,7 @@ const CourtHere = ({
 					gender,
 					intro: introKind,
 					stakes,
+					season: playedIn,
 					...switches,
 				},
 				w,
