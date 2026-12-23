@@ -48,8 +48,9 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	portland: [0.061, 0.04],
 	sacramento: [0.056, 0.042],
 	clippers: [0.07, 0.048],
-	// (A college one: twelve of Baylor's home games.)
+	// (College ones: twelve of Baylor's home games, four of Pacific's.)
 	foster: [0.099, 0.044],
+	spanos: [0.072, 0.047],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -194,6 +195,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	sacramento: [0.07, 1.07],
 	clippers: [0.063, 0.9],
 	foster: [0.081, 0.9],
+	spanos: [0.08, 1.04],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;

@@ -129,8 +129,8 @@ const SAT_Z = 4;
 // a close one - and stood there silent after a road basket then, for a few
 // seconds, before it comes back (sat down) or doesn't.
 const TIMEOUT_ROAR = 0.75;
-const ON_FEET = 0.12;
-const STUNNED_LEVEL = 0.1;
+const ON_FEET = 0.03;
+const STUNNED_LEVEL = 0.13;
 const STUNNED_IN = 400;
 const STUNNED_MS = 3500;
 const STUNNED_BACK = 3000;
@@ -140,7 +140,7 @@ export const crowdLevelAt = (
 	night: CrowdNight,
 ): number => {
 	if (tl.warmup) {
-		return 0.12;
+		return 0.18;
 	}
 	let level = levelAt(tl, t, night) + ON_FEET * onFeetAt(tl, t);
 	level = Math.max(level, TIMEOUT_ROAR * timeoutRoarAt(tl, t));

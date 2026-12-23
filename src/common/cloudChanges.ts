@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2024,
+		n: 2026,
 		date: "2026-12-23",
 		text: "3D games: players dribble with their whole body now. Shoulders, arms, back and ball all move together the way real NBA ball handlers do, instead of stiff arms jerking on their own. They get down over the ball, pound it off the hip with a long loose arm, and the free hand hangs relaxed.",
+	},
+	{
+		n: 2025,
+		date: "2026-12-23",
+		text: "3D game sound: the crowd reacts like a real NBA crowd. It rises while a big shot is in the air, stays loud after a home basket, longest late in a close game, and goes quiet when the road team hits a big one. There are new real recordings of groans, boos, gasps and roars, and a miss or a free throw gets its reaction right away instead of up to a second late.",
+	},
+	{
+		n: 2024,
+		date: "2026-12-23",
+		text: "College games in 3D have another new building: Pacific's real arena in Stockton, with its star of timber beams overhead, wood bleachers on one side, seats on top of a padded wall behind each basket, and screens over the corner doors. With the Team Info file (press Apply Team Info again), Pacific plays in it in orange and black. Other schools whose arenas hold fewer than 7,000 play in a plain version of it.",
 	},
 	{
 		n: 2023,

@@ -209,20 +209,43 @@ export const AIR_LEVEL = 0.12;
 // (Noise for it: this long, gone round and round.)
 const NOISE_SECS = 1;
 
+// THE LOUDER THEY ARE, THE LESS OF IT IS DOWN LOW: a building sat talking is
+// half rumble; up and shouting, every voice in it is higher and harder. (On the
+// broadcasts a home basket brings the middle and the top of the crowd up by
+// some 4 dB and what is under 250 Hz not at all; the biggest of them the very
+// top most of all.) So much off the low end, and on to the top, with all of it
+// up (dB) - from the murmur of play on.
+export const LEAN_LOW = -5;
+export const LEAN_HIGH = 1.5;
+export const LEAN_FROM = 0.3;
+// (In steps too small to hear, each put straight there: a filter on its way
+// somewhere is worked out anew for every sample, and the crowd's level never
+// stands still.)
+const LEAN_STEPS = 24;
+export const leanOf = (level: number): number =>
+	Math.round(
+		LEAN_STEPS *
+			Math.min(1, Math.max(0, (level - LEAN_FROM) / (1 - LEAN_FROM))),
+	) / LEAN_STEPS;
+
 export type CrowdTone = { into: AudioNode; out: AudioNode; nodes: AudioNode[] };
 
 // The crowd's tone, between `into` (what the crowd is heard through) and
 // `out`; `set` it once its recordings are in.
 export const crowdTone = (
 	ctx: BaseAudioContext,
-): CrowdTone & { set: (tone: Tone) => void } => {
+): CrowdTone & {
+	set: (tone: Tone) => void;
+	// (This far up - see leanOf - at `when`.)
+	lean: (by: number, when: number) => void;
+} => {
 	const nodes: AudioNode[] = [];
 	const into = ctx.createGain();
 	const out = ctx.createGain();
 	nodes.push(into, out);
 	if (typeof ctx.createBiquadFilter !== "function") {
 		into.connect(out);
-		return { into, out, nodes, set: () => {} };
+		return { into, out, nodes, set: () => {}, lean: () => {} };
 	}
 	const deep = ctx.createBiquadFilter();
 	deep.type = "peaking";
@@ -314,11 +337,17 @@ export const crowdTone = (
 		src.start();
 		nodes.push(band, rect, follow, scale, amp, src, hp1, hp2, wide);
 	}
+	let own = { low: 0, high: 0 };
 	return {
 		into,
 		out,
 		nodes,
+		lean: (by: number, when: number) => {
+			low.gain.setValueAtTime(own.low + LEAN_LOW * by, when);
+			high.gain.setValueAtTime(own.high + LEAN_HIGH * by, when);
+		},
 		set: (tone: Tone) => {
+			own = tone;
 			deep.gain.value = tone.deep;
 			low.gain.value = tone.low;
 			high.gain.value = tone.high;
