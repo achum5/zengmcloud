@@ -384,7 +384,7 @@ const paintBuilding = (
 			? { ...courtsideFor(h, a, spec, fans), fans: [] }
 			: courtsideFor(h, a, spec, fans),
 		scorersTable: nobody
-			? { ...scorersTableFor(b, fans), people: [], solid: [] }
+			? { ...scorersTableFor(b, fans), people: [], solid: [], solidFront: [] }
 			: scorersTableFor(b, fans),
 		crowd: () =>
 			(crowdPaint ??= {
