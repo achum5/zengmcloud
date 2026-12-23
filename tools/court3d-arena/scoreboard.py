@@ -59,7 +59,9 @@
 #       four tall ones edge to edge, four more in under them facing in, the
 #       name standing on top - see build_block; barrel: another's,
 #       one bowed screen right round, open under, tall and long ones over the
-#       bowl's corners - see build_barrel; crown: another's, four leaning in at
+#       bowl's corners - see build_barrel; oval: another's, one screen right
+#       round an oval, another round its inside, a long one bent round each
+#       corner of the bowl - see build_oval; crown: another's, four leaning in at
 #       their feet under four more, a ring round their tops with the name
 #       standing on it - see build_crown; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
@@ -183,6 +185,9 @@ if STYLE == "sweep":
 
 if STYLE == "barrel":
     PX.update(main=12.6, bar=16, name=15, belly=5)
+
+if STYLE == "oval":
+    PX.update(main=12.8, bar=15.5, lower=15, name=20)
 
 
 def hexrgb(h, a=1.0):
@@ -2796,6 +2801,168 @@ def build_barrel():
     return None, z0
 
 
+# Kia Center's own (STYLE=oval), of 2025: one screen 27 ft tall right round an
+# oval nearly square at its corners (176 ft round, the maker's figures), a band
+# of scores along its top, one of sponsors along its foot; a black band over
+# it with the building's name standing before it on every side; a dark rim under
+# it with its lamps, another screen round the inside of that. Over each corner
+# of the bowl a long one (10 x 80 ft) bent round to face the floor. Lit boards
+# over the ways in. Its outline and where it hangs: fitted at once to three
+# photos of games there whose cameras are solved from the court's lines, 2026-12-23.
+OVAL = {
+    # (Half as long, half as deep, how square.)
+    "ring": (29.75, 20.8, 3.37),
+    # (The sponsors' foot, the picture's, the scores', the top.)
+    "z": (39.1, 41.7, 60.4, 66.0),
+    "name": (12.1, 2.9, 66.15),  # half as wide, as tall, its foot
+    "over": (0.7, 69.8),  # the black band: how far back, its top
+    "rim": (0.6, 1.0, 37.0),  # how far back at its top, at its foot, its foot
+    "in": (3.4, 37.7, 49.4),  # the inside's: how far in, its foot, its top
+    # (The corners': the middle of its bend, out past the baseline; how far it is
+    # from there; degrees from the ends' way to its middle, half as many as it
+    # spans; its foot and top.)
+    "corner": (16.3, 105.4, 72.7, 22.3, 82.5, 92.5),
+    # (The boards over the ways in: how far past the lines, degrees round from
+    # the ends' middle, foot, half as wide, tall. The corners' tunnels', then the
+    # upper deck's.)
+    "tunnels": (44.6, 59.0, 9.5, 7.5, 3.0),
+    "ways": (145.0, (80.9, 54.2, 27.5), 81.7, 4.0, 2.5),
+    "up": 103.0,
+}
+
+
+def oval_ring(back=0.0, M=(12, 10)):
+    """The screen's outline, `back` in from it: each side from the middle of the
+    corner on its left to the middle of the one on its right, M points along (the
+    long ones, the ends), closest where it bends; where each side starts."""
+    a, b, p = OVAL["ring"]
+    out, starts = [], []
+    N = 240
+    for k in range(4):
+        fine = []
+        for i in range(N + 1):
+            t = math.radians(135 - 90 * k - 90 * i / N)
+            c, s = math.cos(t), math.sin(t)
+            fine.append((a * math.copysign(abs(c) ** (2 / p), c), b * math.copysign(abs(s) ** (2 / p), s)))
+        # (How far along, and how far turned.)
+        way = [math.atan2(q[1] - o[1], q[0] - o[0]) for o, q in zip(fine, fine[1:])]
+        run = [0.0]
+        for i in range(N):
+            turn = abs(math.remainder(way[i] - way[i - 1], 2 * math.pi)) if i else 0.0
+            run.append(run[-1] + math.dist(fine[i], fine[i + 1]) / (a + b) + 1.6 * turn)
+        starts.append(len(out))
+        m = M[k % 2]
+        for j in range(m):
+            at = run[-1] * j / m
+            i = max(1, next(i for i, r in enumerate(run) if r >= at))
+            f = (at - run[i - 1]) / ((run[i] - run[i - 1]) or 1)
+            q, r = fine[i - 1], fine[i]
+            out.append((CX + q[0] + (r[0] - q[0]) * f, CY + q[1] + (r[1] - q[1]) * f))
+    return inset(out, back) if back else out, starts
+
+
+def build_oval():
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    a, b, _ = OVAL["ring"]
+    z = OVAL["z"]
+    ring, starts = oval_ring()
+    n = len(ring)
+    of = [sum(i >= s for s in starts) - 1 for i in range(n)]
+    skins = lambda long, end: [end if of[i] % 2 else long for i in range(n)]
+    # (The sponsors' twice round: once a side and an end.)
+    for z0, z1, sk, kind, rep in ((z[0], z[1], ["lower"] * n, "lower", 2), (z[1], z[2], skins("mainLong", "mainEnd"), "main", 1), (z[2], z[3], skins("barLong", "barEnd"), "bar", 1)):
+        screens_of(ring, sk, z1 - z0 - 0.1, kind, rep)
+        level(ring, ring, z0, z1, sk, lip=0.05, cap_top=False, cap_bottom=False, repeat=rep)
+    back, zt = OVAL["over"]
+    r0, r1, zr = OVAL["rim"]
+    bi, zi, zc = OVAL["in"]
+    over, sill, rim, foot = (oval_ring(k)[0] for k in (back, r0, r1, bi))
+    for i in range(n):
+        j = (i + 1) % n
+        o = (*outward(ring[i], ring[j]), 0)
+        q = lambda f, za, g, zb: [(*f[i], za), (*f[j], za), (*g[j], zb), (*g[i], zb)]
+        face(q(ring, z[3], over, z[3]), "trim", (0, 0, 1))
+        face(q(over, z[3], over, zt), "housing", o)
+        face(q(ring, z[0], sill, z[0]), "housing", (0, 0, -1))
+        face(q(rim, zr, sill, z[0]), "housing", o)
+        face(q(rim, zr, foot, zi), "trim", (0, 0, -1))
+    face([(*p, zt) for p in over], "deck", (0, 0, 1))
+    region("inner", 48.0, zc - zi, "main", px=9)
+    region("innerEnd", 32.0, zc - zi, "main", px=9)
+    # (The screen inside, its ceiling: from the middle a side's left end is its
+    # right from out in front.)
+    for k, o in enumerate(ways):
+        m = (12, 10)[k % 2]
+        side = lambda h: [(*foot[(starts[k] + i) % n], h) for i in range(m + 1)][::-1]
+        panel(side(zi), side(zc), "innerEnd" if o[0] else "inner", (-o[0], -o[1]), lip=0.12, thick=0.3)
+    face([(*p, zc) for p in foot], "deck", (0, 0, -1))
+    # The lamps on the rim, a small lit box between each two.
+    region("lamp", 1.0, 1.0, "belly", px=16)
+    for k, o in enumerate(ways):
+        r = (o[1], -o[0])
+        h, d, p = (a, b, OVAL["ring"][2]) if o[1] else (b, a, OVAL["ring"][2])
+        for i, w in enumerate((-20, -15, -10, -5, 0, 5, 10, 15, 20) if o[1] else (-10, -5, 0, 5, 10)):
+            f = d * (1 - abs(w / h) ** p) ** (1 / p) - r1 + 0.05
+            P = lambda u, v, zz: (CX + o[0] * (f + v) + r[0] * (w + u), CY + o[1] * (f + v) + r[1] * (w + u), zz)
+            two = lambda p, q: (tuple(map(min, p, q)), tuple(map(max, p, q)))
+            if i % 2 == 0:
+                box(*two(P(-0.55, 0.0, zr + 0.5), P(0.55, 0.9, zr + 1.9)), "cabinet")
+                box(*two(P(-0.4, 0.1, zr - 0.7), P(0.4, 0.8, zr + 0.5)), "cabinet")
+            else:
+                pts = [P(-0.6, 0.12, zr + 1.35), P(0.6, 0.12, zr + 1.35), P(0.6, 0.1, zr + 0.95), P(-0.6, 0.1, zr + 0.95)]
+                SIDES.append((face(pts, "screen", (*o, 0), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "lamp"))
+    # The name on every side, its letters standing free.
+    hw, h, zn = OVAL["name"]
+    region("name", 2 * hw, h, "name")
+    for o in ways:
+        d = b if o[1] else a
+        L = [(CX + o[0] * (d - 0.25) + o[1] * t * hw, CY + o[1] * (d - 0.25) - o[0] * t * hw) for t in (-1, 1)]
+        letters([(*q, zn) for q in L], [(*q, zn + h) for q in L], "name", o)
+    # What it hangs from: its cables in bunches, the bundle up its middle.
+    up = OVAL["up"]
+    box((CX - 1.2, CY - 1.2, zt), (CX + 1.2, CY + 1.2, up), "cabinet")
+    for x in (-10.0, 10.0):
+        box((CX + x - 1.0, CY - 5.5, zt), (CX + x + 1.0, CY + 5.5, zt + 1.2), "cabinet")
+        for y in (-4.5, 0.0, 4.5):
+            rod((CX + x, CY + y, zt + 1.2), (CX + x, CY + y, up), 0.12, "cable", 4)
+    # Over the bowl's corners.
+    region("barRound", 81.7, 9.7, "bar", px=11.4)
+    e, R, mid, half, za, zb = OVAL["corner"]
+    N = 8
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            at = lambda t, far=0.0: (CX + sx * (CX + e + (R + far) * math.cos(math.radians(t))), CY + sy * (R + far) * math.sin(math.radians(t)))
+            turn = [mid + half * (1 - 2 * i / N) * -sx * sy for i in range(N + 1)]
+            o = norm2(CX + sx * (CX + e) - at(mid)[0], CY - at(mid)[1])
+            panel([(*at(t), za) for t in turn], [(*at(t), zb) for t in turn], "barRound", o, lip=0.15, thick=0.8)
+            for t in (-0.85, -0.3, 0.3, 0.85):
+                q = at(mid + half * t, 0.5)
+                rod((*q, zb), (*q, up), 0.1, "cable", 4)
+    # The lit boards over the ways in: the tunnels', the upper deck's (one over
+    # the right end's middle too, one at the middle of each side).
+    def lit(p, o, z0, hw, h, reg):
+        L = [(p[0] + o[1] * hw * t, p[1] - o[0] * hw * t) for t in (-1, 1)]
+        panel([(*q, z0) for q in L], [(*q, z0 + h) for q in L], reg, o, lip=0.1, thick=0.4)
+
+    def round_at(sx, sy, d, c):
+        u = (sx * math.cos(math.radians(c)), sy * math.sin(math.radians(c)))
+        return (CX + sx * CX + u[0] * (CY + d), CY + u[1] * (CY + d)), (-u[0], -u[1])
+
+    d, c, z0, hw, h = OVAL["tunnels"]
+    region("doorWide", 2 * hw - 0.2, h - 0.2, "lower")
+    region("door", 2 * OVAL["ways"][3] - 0.2, OVAL["ways"][4] - 0.2, "lower")
+    D, cs, z2, hw2, h2 = OVAL["ways"]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            lit(*round_at(sx, sy, d, c), z0, hw, h, "doorWide")
+            for c2 in cs:
+                lit(*round_at(sx, sy, D, c2), z2, hw2, h2, "door")
+    lit(*round_at(1, 1, D, 0.0), z2, hw2, h2, "door")
+    for sy in (-1, 1):
+        lit((CX, CY + sy * (CY + D)), (0, -sy), z2, hw2, h2, "door")
+    return None, zr
+
+
 def facing_floor(line):
     """Which way a board through two points faces to face the floor's middle."""
     (x0, y0), (x1, y1) = line
@@ -3407,7 +3574,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "crown": build_crown}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "crown": build_crown}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -3606,6 +3773,10 @@ CAMS = {
     "loopK": ((-81.9, -44.6, 23.8), (47, 25, 58), 32),
     "loopF": ((191.9, -39.5, 35.1), (47, 25, 58), 32),
     "loopLow": ((60, 62, 6), (47, 25, 55), 75),
+    # The oval's: where two photos of it were taken, and from the floor seats.
+    "oval": ((76.2, -74.8, 23.0), (47, 25, 52), 50),
+    "ovalHigh": ((45.2, -165.6, 100.4), (47, 25, 50), 40),
+    "ovalLow": ((62, 62, 6), (47, 25, 52), 72),
     # The left stanchion's clock, from the near side, low.
     "clock": ((-1, 38, 11), (-8.7, 25, 13), 30),
     # And from the far side, toward the right end.
