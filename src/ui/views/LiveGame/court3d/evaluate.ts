@@ -2563,6 +2563,11 @@ const huddleSat = (tl: CourtTimeline, pid: number, act: Act, t: number) => {
 // dunk, as its heights do (see Act.zKeys). Worked out once an act (again as
 // more come in).
 const filmed = new WeakMap<Act, { v: number; film: Film | undefined }>();
+// (Laid over so many acts at once, the last asked for: more than are ever on
+// the go together. A game's worth of them would be megabytes; one let go is
+// laid out again, the same, if it is ever looked back at.)
+const FILMS_KEPT = 4;
+const filmedLast: Act[] = [];
 // (Whether an act is a finish at the rim film can play: a layup - not one
 // off a lob, there is none of those - or a dunk
 // - up at the rim, the heights of it its own.)
@@ -2642,6 +2647,12 @@ const filmedKeys = (
 				: undefined;
 	}
 	filmed.set(act, { v, film });
+	if (film) {
+		filmedLast.push(act);
+		if (filmedLast.length > FILMS_KEPT) {
+			filmed.delete(filmedLast.shift()!);
+		}
+	}
 	return film;
 };
 // (How he comes in to it: his pace over this long before he leaves the

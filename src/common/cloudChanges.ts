@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1878,
+		date: "2026-12-23",
+		text: "3D games: layups and dunks look a lot less alike. Players now go up in 19 different ways taken from real game film, up from 3, and each one fits the shot: off one foot or two, how fast he's going, and where his hand has to get to. The same player won't lay it in the same way every time.",
+	},
+	{
 		n: 1877,
 		date: "2026-12-22",
 		text: "Nightly Recap story: on a game, the button by the X now opens that game's box score. The full recap video is still there, from the play button on the story's first and last pages.",

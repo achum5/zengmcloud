@@ -42,7 +42,8 @@ export const FIT: (keyof Pose)[] = [
 ];
 // (Each nudged this far to see which way it goes - degrees, but feet for
 // how wide, and 0 to 1 for a pointed foot - and kept within a body's
-// reach.)
+// reach: an arm up over his head by way of his front or his side, never the
+// long way round behind him, though its bones would point the same.)
 const NUDGE: Partial<Record<keyof Pose, number>> = {
 	wideN: 0.01,
 	wideF: 0.01,
@@ -60,6 +61,19 @@ const LEAST: Partial<Record<keyof Pose, number>> = {
 	wrF: -88,
 	wideN: -0.6,
 	wideF: -0.6,
+	lean: -40,
+	twist: -50,
+	tilt: -35,
+	hipN: -45,
+	hipF: -45,
+	spinN: -70,
+	spinF: -70,
+	shN: -80,
+	shF: -80,
+	abN: -75,
+	abF: -75,
+	elbowN: -110,
+	elbowF: -110,
 };
 const MOST: Partial<Record<keyof Pose, number>> = {
 	kneeN: 150,
@@ -72,6 +86,19 @@ const MOST: Partial<Record<keyof Pose, number>> = {
 	wrF: 82,
 	wideN: 1,
 	wideF: 1,
+	lean: 75,
+	twist: 50,
+	tilt: 35,
+	hipN: 130,
+	hipF: 130,
+	spinN: 70,
+	spinF: 70,
+	shN: 215,
+	shF: 215,
+	abN: 100,
+	abF: 100,
+	elbowN: 110,
+	elbowF: 110,
 };
 // How much each bone counts: his spine most, his hands and feet least (the
 // film has them least surely).
@@ -166,7 +193,11 @@ export const kept = (x: number[]) => {
 	return x;
 };
 // How far off the film our man is at `x` (into `r`), summed squared.
-const offBy = (x: readonly number[], film: number[], r: number[]): number => {
+export const offBy = (
+	x: readonly number[],
+	film: number[],
+	r: number[],
+): number => {
 	ourWays(skeleton(TYPICAL, poseFrom(x)), r);
 	let e = 0;
 	for (let m = 0; m < R; m++) {
@@ -204,15 +235,30 @@ const solve = (A: number[][], y: number[]): number[] => {
 // A frame's pose, from `x` on: `steps` steps, each taken only if it gets
 // nearer. (A generator: it yields after every look at our man, so the work
 // can be spread over frames of the page - see loadFinishes.)
+// Held to `near`, the poses either side of his, when told to: every angle
+// free to go where the film has it, those it hardly settles (which way a
+// straight arm's elbow points) not wandering off.
+const HOLD = 3e-5;
 export function* fitFrame(
 	x0: number[],
 	film: number[],
 	steps: number,
+	near?: readonly number[],
 ): Generator<undefined, { x: number[]; e: number }> {
 	const n = FIT.length;
 	let x = [...x0];
 	const r = new Array<number>(R).fill(0);
-	let e = offBy(x, film, r);
+	const off = (y: readonly number[], into: number[]) => {
+		let s = offBy(y, film, into);
+		if (near) {
+			for (let i = 0; i < n; i++) {
+				const d = (y[i]! - near[i]!) / (NUDGE[FIT[i]!] ?? 0.5) / 2;
+				s += HOLD * d * d;
+			}
+		}
+		return s;
+	};
+	let e = off(x, r);
 	let damp = 1e-2;
 	const rn = new Array<number>(R).fill(0);
 	for (let it = 0; it < steps; it++) {
@@ -229,6 +275,13 @@ export function* fitFrame(
 			Jc.map((c) => a.reduce((s, val, m) => s + val * c[m]!, 0)),
 		);
 		const g = Jc.map((col) => -col.reduce((s, val, m) => s + val * r[m]!, 0));
+		if (near) {
+			for (let i = 0; i < n; i++) {
+				const w = HOLD / ((NUDGE[FIT[i]!] ?? 0.5) * 2) ** 2;
+				A[i]![i] = A[i]![i]! + w;
+				g[i] = g[i]! - w * (x[i]! - near[i]!);
+			}
+		}
 		let better = false;
 		for (let tries = 0; tries < 4 && !better; tries++) {
 			const dx = solve(
@@ -240,7 +293,7 @@ export function* fitFrame(
 				g,
 			);
 			const xn = kept(x.map((val, i) => val + dx[i]!));
-			const en = offBy(xn, film, rn);
+			const en = off(xn, rn);
 			yield;
 			if (en < e) {
 				x = xn;
@@ -258,7 +311,7 @@ export function* fitFrame(
 			break;
 		}
 	}
-	return { x, e };
+	return { x, e: near ? offBy(x, film, rn) : e };
 }
 
 // (A one-frame jump in a fitted angle - the film's tracking losing a limb
