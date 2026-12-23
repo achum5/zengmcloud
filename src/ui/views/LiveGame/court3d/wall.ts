@@ -231,6 +231,8 @@ export type PageSays =
 	// building's era, whether it has the organist's riffs. Or off.
 	| { k: "sound"; on: { night: CrowdNight; era: SoundEra; organ: boolean } }
 	| { k: "sound"; on: undefined }
+	// How long this device's sound takes to get out (ms), as it changes.
+	| { k: "soundLate"; ms: number }
 	// The card put to the test (see gpu/bench.ts).
 	| { k: "test"; at: number }
 	// The picture on the screen or scrolled off it, and the page out of

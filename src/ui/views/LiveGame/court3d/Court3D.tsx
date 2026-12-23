@@ -27,7 +27,7 @@ import {
 } from "./sound/bank.ts";
 import { readPack } from "./sound/pack.ts";
 import { setBallSeason } from "./gameBall.ts";
-import { keepSoundAwake, wakeSound } from "./sound/context.ts";
+import { keepSoundAwake, useSoundContext, wakeSound } from "./sound/context.ts";
 import { onSoundVolume, soundVolume, useSound } from "./sound/setting.ts";
 import { type Cover } from "./camera.ts";
 import { courtTexture } from "./courtTexture.ts";
@@ -1285,6 +1285,9 @@ const CourtHere = ({
 	// the sounds fetched once it is on.
 	const soundOn = useSound() && !quiet && !preview && !authoredProp;
 	const sound = useRef<GameSound | undefined>(undefined);
+	// (Another device sound in place of one a phone never gave back: all of it
+	// again, on that one - see sound/context.ts.)
+	const soundOf = useSoundContext();
 	const playoffsNight = !!boxScore?.playoffs;
 	const attNight: number | undefined = boxScore?.att;
 	const capacityNight: number | undefined = boxScore?.arena?.capacity;
@@ -1343,6 +1346,7 @@ const CourtHere = ({
 					k: "sound",
 					on: { night: g.night, era, organ: g.organ },
 				});
+				g.onLate = (ms) => wall.page.say({ k: "soundLate", ms });
 				logLine(
 					`game sound in: ${(held / 1e6).toFixed(1)} MB held${pack ? `, sound pack ${pack.takes.size} sounds` : ""} (${Math.round(performance.now() - began)} ms)`,
 				);
@@ -1358,7 +1362,7 @@ const CourtHere = ({
 			sound.current = undefined;
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [soundOn, gid]);
+	}, [soundOn, gid, soundOf]);
 
 	// THE PAGE'S END OF THE WALL hears the court: the score bug written, the
 	// sound played,

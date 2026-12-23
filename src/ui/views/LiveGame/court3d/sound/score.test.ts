@@ -43,3 +43,34 @@ describe("game sound at the viewer's speed", () => {
 		assert.strictEqual(kinds.get("dribble") ?? 0, 0);
 	}, 60_000);
 });
+
+describe("game sound on a device that takes a while to get it out", () => {
+	test("each sound put down that much sooner, for the same moment", () => {
+		const { tl } = compile("sound", 30);
+		const cam = makeCamera({ x: 47, y: 25, width: 60 }, 1280, 720, MAIN_RIG);
+		// (When each is to be heard, and how long before that it was put down:
+		// ms.)
+		const put = (late: number) => {
+			const scorer = new SoundScorer({ playoffs: false, full: 1 });
+			scorer.late = late;
+			const at: number[] = [];
+			let least = Infinity;
+			for (let t = 0; t < tl.end; t += 1000 / 60) {
+				const sc = scorer.frame(tl, t, 1, true, cam);
+				for (const h of sc.heard.slice(0, sc.n)) {
+					at.push(Math.round(t + h.after * 1000));
+					if (t > 1000) {
+						least = Math.min(least, h.after * 1000);
+					}
+				}
+			}
+			return { at: at.sort((a, b) => a - b), least };
+		};
+		const here = put(0);
+		const earbuds = put(200);
+		assert.isAbove(here.at.length, 20);
+		assert.approximately(earbuds.at.length, here.at.length, 3);
+		assert.isAbove(here.least, 100);
+		assert.isAbove(earbuds.least, 300);
+	}, 60_000);
+});
