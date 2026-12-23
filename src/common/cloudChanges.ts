@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1975,
+		date: "2026-12-23",
+		text: "3D games: Utah plays in its own arena now, the real building the way it looks this season: steep black stands right down to the floor on all four sides, four terraces with glowing edges stacked over one end, lounges hung high over both sides, warm suites between two ribbon boards, and the new eight-sided scoreboard with the arena's name under it and a long screen over each corner of the stands. With the real Team Info file the building has its real name and sign.",
+	},
+	{
 		n: 1974,
 		date: "2026-12-23",
 		text: "3D games: the sound was checked against 13 real NBA broadcasts, and it is wider now. The crowd and the floor spread out left to right the way they do on TV, where before most of it came from one spot in the middle. The arena plays something under most possessions, with seven new beats, and starts it up again after an offensive rebound. There is a low rumble of a full building under everything, and the floor no longer drops away so far at a whistle.",

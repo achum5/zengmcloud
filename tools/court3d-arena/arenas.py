@@ -8091,6 +8091,7 @@ UTAH = {
     "TRUSS_GRID_AT": (-120.0, -80.0, -40.0, 0.0, 40.0, 80.0, 120.0),
     "CATWALK": [(-93.0, 187.0, -19.0, 69.0), (-93.0, 187.0, -86.0, 136.0)],
     "CATWALK_Z": 114.0,
+    "CATWALK_STEP": 20.0,
     "FLOOR_RING": True,
     "SPEAKERS": False,
     "BANNERS_END": 166.0,
