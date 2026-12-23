@@ -413,7 +413,8 @@ void main() {
 // deck's byte, see bowl.py KINDS): 3 a seat of the building's second color
 // (Chaifetz's black ones at center court), 4 a bench's length of plank (no
 // back, wide enough to meet the next one's), 6 one of its third (the gold
-// among Miami's red ones).
+// among Miami's red ones), 7 and 8 its fourth and fifth (New Orleans's pale
+// ones among its blue).
 const SEAT_VERT = `#version 300 es
 in vec3 aLocal;
 in float aShade;
@@ -426,6 +427,8 @@ uniform vec3 uSeat;
 uniform vec3 uSeatDark;
 uniform vec3 uSeatThird;
 uniform vec3 uSeatUpper;
+uniform vec3 uSeatFourth;
+uniform vec3 uSeatFifth;
 uniform vec3 uBench;
 uniform vec4 uShell;
 out vec3 vLight;
@@ -447,11 +450,11 @@ void main() {
 	gl_Position = kind == 5 ? vec4(2.0, 2.0, 2.0, 1.0) : uM * vec4(p, 1.0);
 	airTo(gl_Position.w);
 	vLight = aSeatL.rgb * aSeatL.rgb * uBright * aShade * ${SEAT_LIGHT.toFixed(2)} * rowLight(p);
-	vColor = kind == 4 ? uBench : kind == 3 ? uSeatDark : kind == 6 ? uSeatThird : kind == 2 ? uSeatUpper : uSeat;
+	vColor = kind == 4 ? uBench : kind == 3 ? uSeatDark : kind == 6 ? uSeatThird : kind == 7 ? uSeatFourth : kind == 8 ? uSeatFifth : kind == 2 ? uSeatUpper : uSeat;
 	// (Its shell its own color, where it has one: all of the seat but the
 	// front of its back - the first of its faces, four corners each, in
 	// bowl.py's seat_faces.)
-	if (uShell.a > 0.5 && kind < 3 && gl_VertexID > 3) {
+	if (uShell.a > 0.5 && (kind < 3 || kind > 6) && gl_VertexID > 3) {
 		vColor = uShell.rgb;
 	}
 	vColor = mix(vec3(dot(vColor, vec3(0.2126, 0.7152, 0.0722))), vColor, ${SEAT_COLOR.toFixed(2)});
@@ -1996,6 +1999,9 @@ export type BowlLook = {
 	seatThird?: string;
 	// (And its upper deck's.)
 	seatUpper?: string;
+	// (And its fourth and fifth.)
+	seatFourth?: string;
+	seatFifth?: string;
 	// (And its benches', where it has its own: see ArenaSpec.stands.)
 	benchColor?: string;
 	// (And its seats' shells': see ArenaSpec.stands.)
@@ -2607,6 +2613,14 @@ const seatsOn = (
 	gl.uniform3fv(
 		works.seats.u("uSeatUpper"),
 		linear(look.seatUpper ?? look.seatColor),
+	);
+	gl.uniform3fv(
+		works.seats.u("uSeatFourth"),
+		linear(look.seatFourth ?? look.seatColor),
+	);
+	gl.uniform3fv(
+		works.seats.u("uSeatFifth"),
+		linear(look.seatFifth ?? look.seatColor),
 	);
 	gl.uniform3fv(
 		works.seats.u("uBench"),

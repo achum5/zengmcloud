@@ -194,7 +194,8 @@ describe("the people courtside", () => {
 			at: { x: i < 20 ? 47 : 57, y: -8, z: 0 },
 		}));
 		const d = doingFor(people);
-		const down = { x: 47, y: -3 };
+		const at47 = { x: 47, y: -3 };
+		const down = { at: at47, head: at47 };
 		const far = { x: 5, y: 20, z: 5 };
 		for (let now = 0; now < 1500; now += 16) {
 			peopleDo(
@@ -220,6 +221,41 @@ describe("the people courtside", () => {
 		// look at each other.)
 		const at = people.slice(0, 20).filter((_, i) => Math.abs(d.turn[i]!) < 0.1);
 		assert.isAbove(at.length, 10);
+	});
+
+	test("one in among them: those beside him give way, hands out to him; then a hand for him, and sat back up", () => {
+		const people = seats(9);
+		const d = doingFor(people);
+		const him = { at: { x: 5, y: -7.3 }, head: { x: 5, y: -8 } };
+		const go = (from: number, to: number, down?: typeof him) => {
+			for (let now = from; now < to; now += 16) {
+				peopleDo(
+					people,
+					d,
+					now,
+					crowd(0, 0),
+					[false, false],
+					undefined,
+					people.length,
+					undefined,
+					down,
+				);
+			}
+		};
+		go(0, 1200, him);
+		// (2 and 3 are either side of him.)
+		assert.isAbove(Math.abs(d.bentL[2]!), 0.2);
+		assert.isAbove(Math.abs(d.bentL[3]!), 0.2);
+		assert.isBelow(d.bentL[2]! * d.bentL[3]!, 0);
+		assert.strictEqual(d.to[2]!, pose("satClapOut"));
+		assert.strictEqual(d.bentL[7]!, 0);
+		go(1200, 3000);
+		assert.notStrictEqual(d.to[2]!, pose("satClapOut"));
+		go(3000, 8000);
+		for (let i = 0; i < people.length; i++) {
+			assert.strictEqual(d.bentL[i]!, 0);
+			assert.strictEqual(d.bentA[i]!, 0);
+		}
 	});
 
 	test("he looks at the ball, as far as his neck goes", () => {

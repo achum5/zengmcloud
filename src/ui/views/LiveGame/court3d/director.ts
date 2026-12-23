@@ -1018,6 +1018,18 @@ export type CloseUp = {
 	cam: Pt3;
 	aim?: Pt3;
 };
+// A MAN OVER THE LINE after a ball he couldn't get to or stop for (see
+// hustle.ts): off his feet, there, on them again (or as far as it is seen,
+// if sooner: the ball in play again by then); where he ends up, and whether
+// that is in among the people sat there.
+export type Chase = {
+	pid: number;
+	t0: number;
+	there: number;
+	t1: number;
+	at: Pt;
+	seats?: boolean;
+};
 // A man down hurt (see the injury's beat), from when to when, where - for
 // his team's trainer to come out to him (see crew's trainerState).
 export type Hurt = { pid: number; team: Side; t0: number; t1: number; at: Pt };
@@ -1127,6 +1139,8 @@ export type CourtTimeline = {
 	intro?: Intro;
 	// In close on the interview after the game.
 	closeUps?: CloseUp[];
+	// Each man off his feet over the line after a ball (see hustle.ts).
+	chases?: Chase[];
 	interview?: Interview;
 	// A title won, the trophy presented on the floor (see titleStage.ts).
 	title?: TitleStage;

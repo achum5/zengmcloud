@@ -72,7 +72,10 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // four leaning in at their feet under four more and a ring with the name
 // standing on it (its build_crown); Washington's three rings of screen, the
 // name round the top one, a round one under them, a flat one over each corner
-// (its build_tiers).
+// (its build_tiers); Memphis's one right round a square with bowed sides, two
+// more inside it (its build_cushion);
+// New Orleans's two wide ones set deep in between two end slabs, a band right
+// round over them (its build_brow).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -98,7 +101,9 @@ export const BUILDING_BOARDS = [
 	"barrel",
 	"oval",
 	"tiers",
+	"cushion",
 	"crown",
+	"brow",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -253,12 +258,14 @@ const FILES: Record<BoardFile, number> = {
 	sweep: 1,
 	vault: 1,
 	crown: 1,
+	brow: 1,
 	clocks: 1,
 	hoop: 1,
 	barrel: 1,
 	block: 1,
 	oval: 1,
 	tiers: 1,
+	cushion: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {
