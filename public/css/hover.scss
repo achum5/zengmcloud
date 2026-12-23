@@ -107,6 +107,59 @@ $hover-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
 	}
 }
 
+// A PICTURE AND ITS NAME ARE ONE BUTTON (a team's logo and name, a player's
+// face and name): no line under it, all of it rises together.
+//
+// Either one link around both (.lift-link, its children rise), or, where more
+// goes in the same box (a record, other links), a box (.lift-group) with one
+// link in it on the name (.lift-name), stretched over all of the box; its
+// .lift-part pieces rise, and any other link in it stays its own. (By `top`:
+// words in a line can't be transformed. Pieces, never the link itself: it
+// would slip out from under the pointer.)
+@mixin lift-now {
+	@include moves {
+		top: calc(-1 * var(--lift, 2px)); // (--lift: more for something big)
+	}
+}
+.lift-link > *,
+.lift-part {
+	position: relative;
+	top: 0;
+	transition: top $hover-time $hover-ease;
+}
+.lift-link {
+	text-decoration: none;
+	@include hovered {
+		> * {
+			@include lift-now;
+		}
+	}
+}
+.lift-group {
+	position: relative;
+	:where(a:not(.lift-name), button) {
+		position: relative;
+		z-index: 2;
+	}
+	@media (hover: hover) {
+		&:has(.lift-name:hover) .lift-part {
+			@include lift-now;
+		}
+	}
+	&:has(.lift-name:focus-visible) .lift-part {
+		@include lift-now;
+	}
+}
+.lift-name {
+	text-decoration: none;
+	&::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+	}
+}
+
 a {
 	text-decoration-color: transparent;
 	transition: text-decoration-color $hover-time ease;

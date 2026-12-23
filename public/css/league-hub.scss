@@ -427,11 +427,6 @@
 	flex: 0 0 auto;
 	display: block;
 }
-// (The face is a way to the player too: the name lights with it.)
-.lh-perf:has(.lh-face-link:hover) .lh-perf-name a {
-	color: var(--bs-link-hover-color);
-	@include link-line;
-}
 .lh-face {
 	flex: 0 0 auto;
 	width: 2.6rem;
@@ -1043,8 +1038,7 @@
 		height: 100%;
 	}
 }
-// The face and the name, one link to the player: on hover the last name
-// underlines, like any player link.
+// The face and the name, one link to the player.
 .lh-gc-player {
 	flex: none;
 	display: flex;
@@ -1056,9 +1050,6 @@
 	&:hover {
 		color: var(--bs-emphasis-color);
 		text-decoration: none;
-		.lh-gc-last {
-			@include link-line;
-		}
 	}
 }
 .lh-gc-leader-name {
@@ -1212,8 +1203,7 @@
 		}
 	}
 }
-// Each end and each team's words a link to its page: the words rise when
-// either is hovered.
+// Each end and each team's words a link to its page: they rise together.
 .lh-gc-upcoming {
 	a.lh-gc-team,
 	a.lh-gc-side {
@@ -1226,12 +1216,16 @@
 	a.lh-gc-team-home {
 		color: var(--gc-h-fg);
 	}
-	a.lh-gc-team {
+	a.lh-gc-team,
+	a.lh-gc-side {
 		@include hover-rise;
 	}
+	// (Whichever end is hovered, both rise.)
 	@media (hover: hover) {
-		.lh-gc-card:has(a.lh-gc-side-away:hover) .lh-gc-team-away,
-		.lh-gc-card:has(a.lh-gc-side-home:hover) .lh-gc-team-home {
+		.lh-gc-card:has(a.lh-gc-side-away:hover, a.lh-gc-team-away:hover)
+			:is(.lh-gc-side-away, .lh-gc-team-away),
+		.lh-gc-card:has(a.lh-gc-side-home:hover, a.lh-gc-team-home:hover)
+			:is(.lh-gc-side-home, .lh-gc-team-home) {
 			@include hover-rise-now;
 		}
 	}

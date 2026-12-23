@@ -368,13 +368,16 @@ export const Ladders = ({
 									<Move move={r.move} />
 								</td>
 								<td className="fp-ladder-who">
-									<div>
-										<span className="lh-face">
+									<div className="lift-group">
+										<span className="lh-face lift-part">
 											<Picture pid={r.pid} season={season} />
 										</span>
 										<span className="fp-ladder-name">
-											<a href={helpers.leagueUrl(["player", r.pid])}>
-												{r.name}
+											<a
+												className="lift-name"
+												href={helpers.leagueUrl(["player", r.pid])}
+											>
+												<span className="lift-part">{r.name}</span>
 											</a>
 											<span className="fp-ladder-team">
 												<Logo url={t?.imgURLSmall ?? t?.imgURL} size={14} />

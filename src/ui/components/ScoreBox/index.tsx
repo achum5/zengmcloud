@@ -487,20 +487,9 @@ export const ScoreBox = memo(
 										userTeamClass,
 									)}
 								>
-									{imgURL ? (
-										// Hidden from screen readers and keyboard navigation because it duplicates the team name link next to it
-										<a href={rosterURL} aria-hidden tabIndex={-1}>
-											<TeamLogoInline
-												imgURL={imgURL}
-												includePlaceholderIfNoLogo
-												size={small ? 24 : 36}
-												className="ms-1"
-											/>
-										</a>
-									) : null}
 									<div
 										className={clsx(
-											"d-flex align-items-center score-box-left-wrapper",
+											"d-flex align-items-center score-box-left-wrapper lift-group",
 											{
 												"flex-grow-1": small,
 												"score-box-teams-flex": playersColumn,
@@ -509,11 +498,20 @@ export const ScoreBox = memo(
 										style={
 											!small
 												? {
-														width: playersColumn ? 210 : 210 + room,
+														width:
+															(imgURL ? 250 : 210) + (playersColumn ? 0 : room),
 													}
 												: undefined
 										}
 									>
+										{imgURL ? (
+											<TeamLogoInline
+												imgURL={imgURL}
+												includePlaceholderIfNoLogo
+												size={small ? 24 : 36}
+												className="ms-1 flex-shrink-0 lift-part"
+											/>
+										) : null}
 										<div
 											className={clsx(
 												"flex-grow-1 text-truncate p-1",
@@ -539,13 +537,13 @@ export const ScoreBox = memo(
 											) : (
 												<a
 													href={rosterURL}
-													className={!small ? "fw-bold" : undefined}
+													className={clsx("lift-name", !small && "fw-bold")}
 												>
-													{teamName}
+													<span className="lift-part">{teamName}</span>
 												</a>
 											)}
 											{!small && t.tid >= 0 ? (
-												<div className="text-body-secondary text-truncate">
+												<div className="text-body-secondary text-truncate lift-part">
 													{getRecord(t)}
 													{hasOvrs ? (
 														<>
