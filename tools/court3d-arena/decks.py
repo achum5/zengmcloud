@@ -63,7 +63,8 @@
 #     it; lit: its sign a lit board, of this material; h0, h1: how far its walls
 #     stand over the rows beside it, at its mouth and at its back; foot: its
 #     floor, where that is lower than the deck's first row; exit: False, no
-#     lit exit sign over it (its own board is there).
+#     lit exit sign over it (its own board is there; signMat, endMat: its sign's
+#     material, that of the wall at its far end.
 #   pens: a row for wheelchairs between two ways: from, to (st), rows, wall;
 #     z: up on a platform instead, its floor so high, its chairs along the
 #     rail at its front.
@@ -762,7 +763,7 @@ def build(k, spec):
         band("tunnelFloor", us, d0, zf, d1, zf)
         band("tunnelFloor", us, d1, zf, d2, zf)
         band("suiteCeil", us, d1, zc, d2, zc)
-        band(dk.get("endMat", "concourse"), us, d2, zf, d2, zc)
+        band(w.get("endMat", dk.get("endMat", "concourse")), us, d2, zf, d2, zc)
         s = w.get("side", 0) * sense(q)
         h0, h1 = Z[r0] + w.get("h0", 2.6), Z[r1] + w.get("h1", 2.8)
         for sd, e in ((-1, us[0]), (1, us[-1])):
@@ -778,7 +779,7 @@ def build(k, spec):
             side_poly("tunnelWall", e, [(d1, zf), (d2, zf), (d2, zc), (d1, zc)])
         sign = w.get("sign", 2.2)
         band(accent, us, d1, zc, d1, ztop - sign)
-        band("fascia", us, d1, ztop - sign, d1, ztop)
+        band(w.get("signMat", "fascia"), us, d1, ztop - sign, d1, ztop)
         if w.get("lit"):
             band(w["lit"], us, d1 - 0.1, ztop - sign + 0.2, d1 - 0.1, ztop - 0.2)
         band("black", us, d1, ztop, d1 + 0.4, ztop)
@@ -810,7 +811,7 @@ def build(k, spec):
         s = w.get("side", 0) * sense(q)
         fc("tunnelFloor", (-hw, D0, zf), (hw, D0, zf), (hw, D2, zf), (-hw, D2, zf))
         fc("suiteCeil", (-hw, D1, zc), (hw, D1, zc), (hw, D2, zc), (-hw, D2, zc))
-        fc(dk.get("endMat", "concourse"), (-hw, D2, zf), (hw, D2, zf), (hw, D2, zc), (-hw, D2, zc))
+        fc(w.get("endMat", dk.get("endMat", "concourse")), (-hw, D2, zf), (hw, D2, zf), (hw, D2, zc), (-hw, D2, zc))
         h0, h1 = Z[r0] + w.get("h0", 2.6), Z[r1] + 2.8
         for sd in (-1, 1):
             e, t = sd * hw, sd * (hw + 0.5)

@@ -571,6 +571,31 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "tilt",
 	},
+	oklahomacity: {
+		v: 1,
+		homes: [
+			{ abbrev: "OKC", region: "Oklahoma City", from: 2003 },
+			// (New Orleans's two seasons here.)
+			{ abbrev: "NOK", region: "New Orleans/Oklahoma City", from: 2006 },
+		],
+		colors: {
+			plaster: "#c4c5c4",
+			panel: "#35618f",
+			trim: "#8f9396",
+			column: "#35618f",
+			suiteWall: "#b99a6a",
+			slab: "#7d7c79",
+			riserL: "#4a4a4b",
+			concreteL: "#8a8986",
+			cream: "#a9a8a4",
+			woodLight: "#b08e62",
+			boxFront: "#6a2320",
+			brick: "#4b3a33",
+			steel: "#3a3c42",
+			ceiling: "#5f6167",
+		},
+		board: "wrap",
+	},
 };
 export const DEFAULT_ARENA = "garden";
 
