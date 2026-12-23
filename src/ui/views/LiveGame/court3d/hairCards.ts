@@ -1,5 +1,5 @@
 import type { GrownEar } from "./hairGrown.ts";
-import { FACES, type Scalp } from "./hairMass.ts";
+import type { Scalp } from "./hairMass.ts";
 
 // HIS HAIR IN CARDS, as games draw hair (a groom of real strands, baked
 // onto strips that follow its locks - see tools/hair/README.md): each cut
@@ -604,32 +604,61 @@ export const scalpAt = (
 	dy: number,
 	dz: number,
 ): [number, number] => {
+	// (The cube's face it comes out through - see hairMass.ts FACES - and
+	// where across it and down it.)
 	let best = 0;
-	let most = -Infinity;
-	FACES.forEach(([o], f) => {
-		const d = o[0] * dx + o[1] * dy + o[2] * dz;
-		if (d > most) {
-			most = d;
-			best = f;
-		}
-	});
-	const [, u, v] = FACES[best]!;
-	const a = (u[0] * dx + u[1] * dy + u[2] * dz) / most;
-	const b = (v[0] * dx + v[1] * dy + v[2] * dz) / most;
+	let most = dx;
+	let u = -dz;
+	let v = dy;
+	if (-dx > most) {
+		best = 1;
+		most = -dx;
+		u = dz;
+	}
+	if (-dy > most) {
+		best = 2;
+		most = -dy;
+		u = dx;
+		v = dz;
+	}
+	if (dy > most) {
+		best = 3;
+		most = dy;
+		u = dx;
+		v = -dz;
+	}
+	if (dz > most) {
+		best = 4;
+		most = dz;
+		u = dx;
+		v = dy;
+	}
+	if (-dz > most) {
+		best = 5;
+		most = -dz;
+		u = -dx;
+		v = dy;
+	}
 	const N = s.N;
-	const fi = ((Math.atan(a) / (Math.PI / 4) + 1) / 2) * N;
-	const fj = ((Math.atan(b) / (Math.PI / 4) + 1) / 2) * N;
+	const fi = ((Math.atan(u / most) / (Math.PI / 4) + 1) / 2) * N;
+	const fj = ((Math.atan(v / most) / (Math.PI / 4) + 1) / 2) * N;
 	const i0 = Math.max(0, Math.min(N - 1, Math.floor(fi)));
 	const j0 = Math.max(0, Math.min(N - 1, Math.floor(fj)));
 	const tx = Math.max(0, Math.min(1, fi - i0));
 	const ty = Math.max(0, Math.min(1, fj - j0));
 	const G = s.grid[best]!;
-	const at = (arr: Float32Array, i: number, j: number) =>
-		arr[G[j * (N + 1) + i]!]!;
-	const bil = (arr: Float32Array) =>
-		(at(arr, i0, j0) * (1 - tx) + at(arr, i0 + 1, j0) * tx) * (1 - ty) +
-		(at(arr, i0, j0 + 1) * (1 - tx) + at(arr, i0 + 1, j0 + 1) * tx) * ty;
-	return [bil(s.rs), bil(s.dens)];
+	const k = j0 * (N + 1) + i0;
+	const p00 = G[k]!;
+	const p10 = G[k + 1]!;
+	const p01 = G[k + N + 1]!;
+	const p11 = G[k + N + 2]!;
+	const { rs, dens } = s;
+	return [
+		(rs[p00]! * (1 - tx) + rs[p10]! * tx) * (1 - ty) +
+			(rs[p01]! * (1 - tx) + rs[p11]! * tx) * ty,
+		(dens[p00]! * (1 - tx) + dens[p10]! * tx) * (1 - ty) +
+			(dens[p01]! * (1 - tx) + dens[p11]! * tx) * ty,
+	];
 };
 
 // A POINT OF HIS HAIR'S CARDS (bytes each - half what sixteen numbers in

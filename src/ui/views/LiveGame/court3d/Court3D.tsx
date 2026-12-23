@@ -35,9 +35,7 @@ import { practiceGymOf } from "./teamDay/gymGame.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { switchesOf } from "./switches.ts";
 import { playsHere } from "./floor/setting.ts";
-import type { PlayerFace } from "../../../util/playerFaces.ts";
-import { headbandWorn } from "./gearEra.ts";
-import { bareFace } from "./offCourt.ts";
+import { courtFace } from "./courtFace.ts";
 import {
 	courtRosterOf,
 	courtTeamsOf,
@@ -989,31 +987,13 @@ const CourtHere = ({
 	// in: each one's head drawn from his there (see courtLooks.ts).
 	// (How many of the men's heads are in, as the court says - for the log.)
 	const headsHere = useRef(0);
-	// (A made-up player's headband comes off in a season hardly anybody wore
-	// one - see gearEra.ts headbandWorn.)
-	const eraFaces = useRef(new WeakMap<PlayerFace, PlayerFace>());
 	const { faces, facesVersion, onFace } = useFaces(
 		looksThen,
 		roster,
 		(pid, face) => {
 			wall.page.say({ k: "face", pid, face });
 		},
-		(pid, face) => {
-			if (
-				!face.madeUp ||
-				!face.face ||
-				face.face.accessories?.id === "none" ||
-				headbandWorn(pid, season)
-			) {
-				return face;
-			}
-			let bare = eraFaces.current.get(face);
-			if (!bare) {
-				bare = { ...face, face: bareFace(face.face) };
-				eraFaces.current.set(face, bare);
-			}
-			return bare;
-		},
+		(pid, face) => courtFace(pid, face, season),
 	);
 
 	// (A long render of its own told in the log: how many of the men's
