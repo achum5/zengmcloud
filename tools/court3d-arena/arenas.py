@@ -2843,7 +2843,13 @@ DENVER = {
     "CATWALK": [(-34.0, 128.0, -52.0, 102.0), (-46.0, 140.0, -68.0, 118.0)],
     "CATWALK_SIDES": True,
     "CATWALK_Z": 110.0,
+    # (Banners: curved round the ends, under the trusses' outer ring - two
+    # photos, their cameras solved, have them there.)
     "BANNERS_BACK": 62.0,
+    "BANNERS_END": 194.5,
+    "BANNERS_END_Z": 111.5,
+    "BANNERS_LONG": 208.0,
+    "BANNERS_ROUND": 108.5,
     "FLOOR_RING": True,
     "DECKS": {
         "at": {"ribbon": 82.7, "ribbons": [(34.6, 37.2), (51.9, 54.4)], "upper": (102.4, 54.4), "top": _den_up(12)},

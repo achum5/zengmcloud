@@ -153,6 +153,9 @@ const ANCHORS = [
 	// (Where the retired numbers hang, on a pipe of their own across, the
 	// titles on the first - 0: all of them on the first, then the far side.)
 	"bannersNext",
+	// (How round that end's pipe is, its radius: it curves along the ends of
+	// the building, the other end's the same - 0: straight.)
+	"bannersRound",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 

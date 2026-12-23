@@ -1287,7 +1287,7 @@ def build_wedge():
         for sy in (-1, 1):
             cx, cy = CX + sx * mx, CY + sy * my
             nx, ny = -sx * math.sqrt(0.5), -sy * math.sqrt(0.5)
-            at = lambda t: (cx + ny * hw * (1 - 2 * t), cy - nx * hw * (1 - 2 * t))
+            at = lambda t: (cx - ny * hw * (1 - 2 * t), cy + nx * hw * (1 - 2 * t))
             for t0, t1, reg in ((0.0, s0 - 0.012, "sideWrap"), (s0 + 0.012, s1 - 0.012, "wrap"), (s1 + 0.012, 1.0, "sideWrap")):
                 p, q = at(t0), at(t1)
                 panel([(*p, cz0), (*q, cz0)], [(*p, cz1), (*q, cz1)], reg, (nx, ny), lip=0.12, thick=1.2)

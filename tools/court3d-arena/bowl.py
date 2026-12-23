@@ -601,6 +601,9 @@ BANNERS_END_Z = SPEC.get("BANNERS_END_Z", 0.0)
 # (BANNERS_NEXT: a second pipe across at this x, as long as the first, for the
 # retired numbers, the titles on the first.)
 BANNERS_NEXT = SPEC.get("BANNERS_NEXT", 0.0)
+# (BANNERS_ROUND: that pipe curves round the end of the building, this its
+# radius, and one like it round the other end - Ball Arena's.)
+BANNERS_ROUND = SPEC.get("BANNERS_ROUND", 0.0)
 
 
 def fan_z(x, y):
@@ -3329,14 +3332,23 @@ elif not SHELL:
     # far side's upper deck), clamped under the bottom chords it crosses.
     BAN_Y = Y0 - (BANNERS_BACK or DBU + 18)
     BATTEN_Z = min(ZROOF - 15.8, CZ + 10.0)
+    if BANNERS_ROUND:
+        _half = (BANNERS_LONG / 2 + 1) / BANNERS_ROUND
+        for sd in (-1, 1):
+            _mid = COURT_W / 2 + sd * (abs(BANNERS_END - COURT_W / 2) - BANNERS_ROUND)
+            _pts = [(_mid + sd * BANNERS_ROUND * math.cos(t), (Y0 + Y1) / 2 + BANNERS_ROUND * math.sin(t)) for t in np.linspace(-_half, _half, 19)]
+            for i, (a, b) in enumerate(zip(_pts, _pts[1:])):
+                pipe("steel", (*a, BANNERS_END_Z), (*b, BANNERS_END_Z), 0.2, 6)
+                if i % 3 == 1:
+                    pipe("steel", (*a, BANNERS_END_Z), (*a, BOT - 0.7 - sag(*a)), 0.06, 4)
     for end_x, end_z in ((BANNERS_END, BANNERS_END_Z or BATTEN_Z), (BANNERS_NEXT, BANNERS_END_Z or BATTEN_Z)):
-        if not end_x:
+        if not end_x or BANNERS_ROUND:
             continue
         y0, y1 = (Y0 + Y1 - BANNERS_LONG) / 2 - 1, (Y0 + Y1 + BANNERS_LONG) / 2 + 1
         pipe("steel", (end_x, y0, end_z), (end_x, y1, end_z), 0.2, 8, step=12)
         for y in np.linspace(y0 + 1, y1 - 1, 7):
             pipe("steel", (end_x, y, end_z), (end_x, y, BOT - 0.7 - sag(end_x, y)), 0.06, 4)
-    if not BANNERS_END or BANNERS_END_Z:
+    if (not BANNERS_END or BANNERS_END_Z) and not BANNERS_ROUND:
         pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
         for x in TRUSS_X:
             if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
@@ -4490,7 +4502,7 @@ def export_bowl(path):
         # ANCHORS - in the same order).
         # (OCTAGON: the game's floor round at its corners inside the cut
         # across them - a circle that just touches it.)
-        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z, BANNERS_NEXT]
+        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z, BANNERS_NEXT, BANNERS_ROUND]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         # The near side's share, written last of each: of the opaque
         # indices, the see-through, the seats.
