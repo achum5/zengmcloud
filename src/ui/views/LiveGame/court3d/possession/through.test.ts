@@ -4355,3 +4355,34 @@ test("pressure on the incoming catch cannot cancel an independent planted restar
 		assert.strictEqual(throughDrives(tracks), 0);
 	}
 });
+
+test("a blocked size-up preserves the next attack only across a full stop", () => {
+	for (const planted of [true, false]) {
+		const first: Move = {
+			...run(0, 3600, 38, 22), anim: "dribble", v1: planted ? 0 : undefined,
+		};
+		const next: Move = { ...run(3600, 6000, 22, 12), anim: "dribble", v1: 4.8 };
+		const handler = track([first, next]);
+		const before = structuredClone(handler.moves);
+		const defender = track([{
+			...run(0, 2400, 38, 38),
+			from: { x: 38, y: 14 }, to: { x: 38, y: 26 }, anim: "shuffle",
+		}]);
+		defender.team = 1;
+		defender.pid = 2;
+		const tracks = new Map([[1, handler], [2, defender]]);
+		assert.strictEqual(throughDrives(tracks), planted ? 1 : 0);
+		assert.deepEqual(first, before[0]);
+		assert.isAbove(38 - spotAt(handler, 1200).x, 1.5);
+		if (planted) {
+			assert.isAbove(next.t0, 3600);
+			assert.strictEqual(next.t1, 6000);
+			const shape = runShape(10, (6000 - next.t0) / 1000, next.v0, next.v1);
+			assert.isAtLeast(shape.vc, 11);
+			assert.strictEqual(shape.v1, 4.8);
+		} else {
+			assert.deepEqual(next, before[1]);
+		}
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});

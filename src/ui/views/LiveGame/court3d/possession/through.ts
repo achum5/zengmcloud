@@ -4190,7 +4190,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			}
 			// Each plant owns its wait. Spend only that time to beat a trap
 			// or rotating help, keeping every fitted turn and pickup fixed.
-			const clear = legs.every((leg, q) => {
+			const strideClear = (leg: Move, q: number) => {
 				const t1 = ends[q]!;
 				const v0 = speeds[q] || leg.v0;
 				const v1 = q + 1 < legs.length && speeds[q + 1] ? speeds[q + 1] : leg.v1;
@@ -4220,9 +4220,19 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				}
 				starts[q] = earlier;
 				return true;
-			});
-			if (!clear) {
-				i = j;
+			};
+			const blocked = legs.findIndex((leg, q) => !strideClear(leg, q));
+			if (blocked >= 0) {
+				// Leave the blocked sequence on its original clock. Only a
+				// later full stop can start an independent attack from rest.
+				const next = legs.findIndex((leg, q) => q > blocked &&
+					legs[q - 1]!.t1 === leg.t0 && plantedJoin(legs[q - 1]!, leg));
+				if (next >= 0) {
+					restart = i + next;
+					i = restart - 1;
+				} else {
+					i = j;
+				}
 				continue;
 			}
 			if (carry && prev) {
