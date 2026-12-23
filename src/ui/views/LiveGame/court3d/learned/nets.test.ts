@@ -5,6 +5,7 @@ import {
 	formLogits,
 	moverLogits,
 	moverLogitsMany,
+	moverRoom,
 	type Nets,
 	parseNets,
 	plannerApply,
@@ -125,19 +126,27 @@ describe("learned nets", () => {
 		}
 	});
 	// (The movers of one tenth all at once give what each gives alone, to the
-	// bit - more of them than the kernel takes in one go, too.)
+	// bit - and what they gave is not written over by the next net asked.)
 	test("movers at once = one by one", () => {
-		const seen = Array.from({ length: 60 }, (_, i) => {
-			const c = fx.mover[i % fx.mover.length]!;
-			return { me: f32(c.me), ent: f32(c.ent), same: c.same };
-		});
 		for (const nets of [N, plain]) {
-			const many = moverLogitsMany(nets, seen);
-			seen.forEach((v, q) => {
-				expect(Array.from(many[q]!)).toEqual(
-					Array.from(moverLogits(nets, v.me, v.ent, v.same)),
+			const { rows, row, own } = moverRoom(nets);
+			for (const men of [1, 4, 10]) {
+				const seen = Array.from(
+					{ length: men },
+					(_, q) => fx.mover[(q + men) % fx.mover.length]!,
 				);
-			});
+				for (const [q, c] of seen.entries()) {
+					const ent = f32(c.ent);
+					rows.set(f32(c.me), q * row);
+					rows.set(ent, q * row + own);
+					rows.set(f32(c.same), q * row + own + ent.length);
+				}
+				const many = moverLogitsMany(nets, men);
+				for (const [q, c] of seen.entries()) {
+					const alone = moverLogits(nets, f32(c.me), f32(c.ent), c.same);
+					expect(Array.from(many[q]!)).toEqual(Array.from(alone));
+				}
+			}
 		}
 	});
 	test("formation", () => {

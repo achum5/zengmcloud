@@ -122,15 +122,185 @@ const balanceHomes = (games: Pair[]) => {
 	return games.map((game, i) => oriented[i] ?? game);
 };
 
-// A conference's rounds: everyone once (circle method), then the
-// rematches its profile calls for, the last round of them the rivals'
-// (their second meeting, the season finale). Rivals are put where the
-// circle pairs them in its round 0, which is played mid-season the first
-// time around.
-const confRoundsUpToTwice = (
+// ARRANGING A SEASON: the order of its rounds, and who's home first, by
+// what real ones look like (every Division I conference, 2023-24 to
+// 2026-27): two weeks or more before a rematch, no long runs of home or
+// away games, rivals about mid-season and again in the last round.
+
+// Rounds between two meetings of the same schools, at least (two league
+// nights a week, so over two weeks: real leagues' 10th percentile is 14 to
+// 19 days, their median about 30).
+const MIN_REMATCH_ROUNDS = 5;
+const ARRANGE_TRIES = 1200;
+
+// `rounds` put in order, `finale` (one of them) last. Every pair's meetings
+// go home and home in turn. A pair that meets an odd number of times has
+// its extra game at one or the other's, shared out so that every school is
+// home as often as away; the others' first home is free. Both the order and
+// those are improved a random swap at a time.
+const arrangeRounds = (
+	rounds: Pair[][],
+	finale: Pair[] | undefined,
+	{
+		minRematch = MIN_REMATCH_ROUNDS,
+		maxRun = 2,
+	}: { minRematch?: number; maxRun?: number } = {},
+): Pair[][] => {
+	const indexOfKey = new Map<string, number>();
+	const indexOfSid = new Map<number, number>();
+	const pairs: Pair[] = [];
+	const meetings: number[] = [];
+	const sidIndex = (sid: number) => {
+		let i = indexOfSid.get(sid);
+		if (i === undefined) {
+			i = indexOfSid.size;
+			indexOfSid.set(sid, i);
+		}
+		return i;
+	};
+	const pairIndex = ([a, b]: Pair) => {
+		const key = pairKey(a, b);
+		let i = indexOfKey.get(key);
+		if (i === undefined) {
+			i = pairs.length;
+			indexOfKey.set(key, i);
+			pairs.push([a, b]);
+			meetings.push(0);
+			sidIndex(a);
+			sidIndex(b);
+		}
+		return i;
+	};
+	const rows = rounds.map((round) =>
+		round.map((game) => {
+			const i = pairIndex(game);
+			meetings[i]! += 1;
+			return i;
+		}),
+	);
+
+	const odd = pairs.map((_, i) => i).filter((i) => meetings[i]! % 2 === 1);
+	const extraHomes = balanceHomes(odd.map((i) => pairs[i]!));
+	const even: number[] = [];
+	for (const i of pairs.keys()) {
+		if (meetings[i]! % 2 === 0) {
+			even.push(i);
+			if (Math.random() < 0.5) {
+				pairs[i]!.reverse();
+			}
+		}
+	}
+	for (const [j, i] of odd.entries()) {
+		pairs[i] = extraHomes[j]!;
+	}
+	// (From here on pairs[i][0] is home the first time.)
+	const homeIdx = pairs.map(([a]) => indexOfSid.get(a)!);
+	const awayIdx = pairs.map(([, b]) => indexOfSid.get(b)!);
+
+	const last = finale ? rounds.indexOf(finale) : -1;
+	const order = rounds.map((_, r) => r).filter((r) => r !== last);
+	shuffle(order);
+	const free = order.length;
+	if (last >= 0) {
+		order.push(last);
+	}
+	const finalePairs = new Set(last >= 0 ? rows[last] : []);
+
+	const lastRound = new Int32Array(pairs.length);
+	const met = new Int32Array(pairs.length);
+	const run = new Int32Array(indexOfSid.size);
+	const play = (sid: number, side: 1 | -1) => {
+		const now = run[sid]!;
+		const next = now * side > 0 ? now + side : side;
+		run[sid] = next;
+		const over = Math.abs(next) - maxRun;
+		return over > 0 ? over * over : 0;
+	};
+	const cost = () => {
+		lastRound.fill(-1);
+		met.fill(0);
+		run.fill(0);
+		let total = 0;
+		for (let pos = 0; pos < order.length; pos++) {
+			for (const i of rows[order[pos]!]!) {
+				const before = lastRound[i]!;
+				if (before >= 0) {
+					const short = minRematch - (pos - before);
+					if (short > 0) {
+						total += 5 * short * short;
+					}
+				} else if (finalePairs.has(i) && meetings[i] === 2) {
+					// The rivals' first game: around the middle of the season.
+					const at = pos / order.length;
+					total += at < 0.25 || at > 0.6 ? 2 : 0;
+				}
+				lastRound[i] = pos;
+				const swap = met[i]! % 2 === 1;
+				met[i]! += 1;
+				total += play(homeIdx[i]!, swap ? -1 : 1);
+				total += play(awayIdx[i]!, swap ? 1 : -1);
+			}
+		}
+		return total;
+	};
+	const flip = (i: number) => {
+		const home = homeIdx[i]!;
+		homeIdx[i] = awayIdx[i]!;
+		awayIdx[i] = home;
+		pairs[i]!.reverse();
+	};
+	const pick = (n: number) => Math.floor(Math.random() * n);
+	let best = cost();
+	for (let t = 0; t < ARRANGE_TRIES && best > 0; t++) {
+		let undo: () => void;
+		if (free >= 2 && (even.length === 0 || t % 3 === 0)) {
+			const x = pick(free);
+			const y = pick(free);
+			const swap = () => {
+				const r = order[x]!;
+				order[x] = order[y]!;
+				order[y] = r;
+			};
+			swap();
+			undo = swap;
+		} else if (even.length > 0) {
+			const i = even[pick(even.length)]!;
+			flip(i);
+			undo = () => {
+				flip(i);
+			};
+		} else {
+			break;
+		}
+		const now = cost();
+		if (now <= best) {
+			best = now;
+		} else {
+			undo();
+		}
+	}
+
+	met.fill(0);
+	return order.map((r) =>
+		rows[r]!.map((i) => {
+			const [a, b] = pairs[i]!;
+			const swap = met[i]! % 2 === 1;
+			met[i]! += 1;
+			return (swap ? [b, a] : [a, b]) as Pair;
+		}),
+	);
+};
+
+// A conference's rounds: whole times through everybody (circle method),
+// then rounds of rematches for the games left over. The finale is the
+// rivals' round, which the circle pairs in its round 0. With `skips` each
+// school misses that many of the others (the ACC: 18 games among 18
+// schools, two opponents twice and one not at all).
+export const confRounds = (
 	sids: number[],
 	games: number,
 	rivals: Pair[] = [],
+	skips = 0,
 ) => {
 	const n = sids.length;
 	const size = n % 2 === 0 ? n : n + 1;
@@ -167,48 +337,43 @@ const confRoundsUpToTwice = (
 			list[j] = rest.shift()!;
 		}
 	}
-	const single = circleRounds(list);
-	const m = single.length;
+	const [rivalRound, ...others] = circleRounds(list);
+	if (!rivalRound || n < 2) {
+		return { rounds: [], rivalKeys };
+	}
+	shuffle(others);
+	const oddSize = n % 2 === 1;
 
-	// Rematches: each school plays `extra` more league games.
-	const extra = Math.max(0, games - (n - 1));
-	// Rounds of the second time through, round 0 last.
-	const second = Array.from({ length: m }, (_, j) =>
-		single[(j + 1) % m]!.map(([a, b]) => [b, a] as Pair),
-	);
-	let block: Pair[][] = [];
-	if (extra > 0) {
-		const odd = n % 2 === 1;
-		// An odd conference: in any set of rounds each school sits out at
-		// most once, so one more round than the rematches and a game dropped
-		// for each school that would have one too many (a perfect matching
-		// of them: tried over other sets of rounds until one is found).
-		const numRounds = Math.min(m, odd ? extra + 1 : extra);
-		const consecutive = Array.from(
-			{ length: numRounds },
-			(_, j) => m - numRounds + j,
-		);
-		block = consecutive.map((j) => [...second[j]!]);
-		if (odd && numRounds > extra) {
+	// Not everybody: rounds left out altogether (an odd conference has a
+	// school sitting out of each, so it always plays everybody).
+	if (!oddSize) {
+		others.splice(0, Math.max(skips, n - 1 - games));
+	}
+	const once = [rivalRound, ...others];
+	const perPass = oddSize ? n - 1 : once.length;
+
+	const rounds: Pair[][] = [];
+	let left = games;
+	while (left >= perPass) {
+		// (Copies: the finale is one round, found by identity.)
+		rounds.push(...once.map((round) => [...round]));
+		left -= perPass;
+	}
+	if (left > 0) {
+		let block = once.slice(0, left);
+		if (oddSize) {
+			// In any set of rounds each school sits out at most once, so one
+			// more round than the rematches and a game dropped for each school
+			// that would have one too many (a perfect matching of them: tried
+			// over other sets of rounds until one is found).
 			for (let attempt = 0; attempt < 300; attempt++) {
-				let idx = consecutive;
-				if (attempt > 0) {
-					const others = Array.from({ length: m - 1 }, (_, j) => j);
-					shuffle(others);
-					idx = [
-						...others.slice(0, numRounds - 1).sort((x, y) => x - y),
-						m - 1,
-					];
-				}
-				const tryBlock = idx.map((j) => [...second[j]!]);
+				shuffle(others);
+				const tryBlock = [rivalRound, ...others].slice(0, left + 1);
 				const count = new Map<number, number>();
-				for (const round of tryBlock) {
-					for (const [a, b] of round) {
-						count.set(a, (count.get(a) ?? 0) + 1);
-						count.set(b, (count.get(b) ?? 0) + 1);
-					}
+				for (const sid of tryBlock.flat().flat()) {
+					count.set(sid, (count.get(sid) ?? 0) + 1);
 				}
-				const over = sids.filter((sid) => (count.get(sid) ?? 0) > extra);
+				const over = sids.filter((sid) => (count.get(sid) ?? 0) > left);
 				if (over.length % 2 === 1) {
 					continue;
 				}
@@ -230,87 +395,15 @@ const confRoundsUpToTwice = (
 				}
 			}
 		}
+		rounds.push(...block.map((round) => [...round]));
 	}
-
-	// The first time through: round 0 (the rivals') about mid-season, or
-	// last if they only meet once; not right before its own rematch.
-	const rematch = new Set(block.flat().map(([a, b]) => pairKey(a, b)));
-	let first: Pair[][] = single;
-	if (games < n - 1) {
-		// Fewer games than a round robin: the first rounds, round 0 last.
-		first = [...single.slice(1, games), single[0]!];
-	} else {
-		const target = extra > 0 ? Math.floor(m * 0.55) : m - 1;
-		for (const p of [target, target - 1, target + 1, target - 2]) {
-			const order = Array.from(
-				{ length: m },
-				(_, j) => single[(((j - p) % m) + m) % m]!,
-			);
-			const last = order.at(-1)!;
-			const next = block[0] ?? [];
-			const nextKeys = new Set(next.map(([a, b]) => pairKey(a, b)));
-			first = order;
-			if (!last.some(([a, b]) => nextKeys.has(pairKey(a, b)))) {
-				break;
-			}
-		}
-	}
-
-	// Home and away: rematches are home and home; games played once are
-	// balanced over each school's schedule.
-	const once: { r: number; k: number }[] = [];
-	for (const [r, round] of first.entries()) {
-		for (const [k, [a, b]] of round.entries()) {
-			if (!rematch.has(pairKey(a, b))) {
-				once.push({ r, k });
-			}
-		}
-	}
-	const firstCopy = first.map((round) => [...round]);
-	const balanced = balanceHomes(once.map(({ r, k }) => firstCopy[r]![k]!));
-	for (const [j, { r, k }] of once.entries()) {
-		firstCopy[r]![k] = balanced[j]!;
-	}
-	// A rematch's home team is the first meeting's away team.
-	const homeOfFirst = new Map<string, number>();
-	for (const round of firstCopy) {
-		for (const [a, b] of round) {
-			homeOfFirst.set(pairKey(a, b), a);
-		}
-	}
-	const blockCopy = block.map((round) =>
-		round.map(([a, b]) => {
-			const home = homeOfFirst.get(pairKey(a, b));
-			return (home === a ? [b, a] : [a, b]) as Pair;
-		}),
+	// The rivals' last meeting ends the season: the last copy of their round
+	// (the rematches' if it's among them, in full or with games dropped).
+	const rivalPairs = new Set(rivalRound.map(([a, b]) => pairKey(a, b)));
+	const finale = rounds.findLast((round) =>
+		round.every(([a, b]) => rivalPairs.has(pairKey(a, b))),
 	);
-	return { rounds: [...firstCopy, ...blockCopy], rivalKeys };
-};
-
-// Up to three times through (a small league: the WAC's seven play each
-// other three times, the third time at the first meeting's home floors, in
-// the middle of the season).
-export const confRounds = (
-	sids: number[],
-	games: number,
-	rivals: Pair[] = [],
-) => {
-	const n = sids.length;
-	const twice = 2 * (n - 1);
-	if (games <= twice || n < 2) {
-		return confRoundsUpToTwice(sids, games, rivals);
-	}
-	const out = confRoundsUpToTwice(sids, twice, rivals);
-	const m = n % 2 === 0 ? n - 1 : n;
-	const first = out.rounds.slice(0, m);
-	const rest = out.rounds.slice(m);
-	const extra = games - twice;
-	const half = Math.floor(m / 2);
-	const third = [...first.slice(half), ...first.slice(0, half)].slice(
-		0,
-		extra >= n - 1 ? m : extra,
-	);
-	return { rounds: [...first, ...third, ...rest], rivalKeys: out.rivalKeys };
+	return { rounds: arrangeRounds(rounds, finale), rivalKeys };
 };
 
 // TRAVEL PARTNERS
@@ -398,76 +491,66 @@ export const podRounds = (
 		}
 	}
 
-	// Which pair hosts which, by weekend: once through (circle method, the
-	// first of each meeting at home), then the other way round, as many of
-	// those weekends as it takes, picked to keep home games even.
+	// Which pair visits which, by weekend: once through (circle method),
+	// then again for as many of those weekends as it takes, a pair of pairs
+	// hosting one and visiting the other.
 	const list = Array.from({ length: m }, (_, i) => i);
 	if (byes) {
 		list.push(-1);
 	}
 	const once = circleRounds(list);
-	const back = once.map((round) => round.map(([a, b]) => [b, a] as Pair));
-	const backOrder = back.map((_, i) => back[(i + 1) % back.length]!);
-	const wanted = numPairRounds - once.length;
-	let chosen = backOrder;
-	if (wanted < backOrder.length) {
-		let best: Pair[][] = backOrder.slice(0, wanted);
-		let bestScore = Infinity;
-		const k = backOrder.length;
-		for (let mask = 0; mask < 1 << k; mask++) {
-			let bits = 0;
-			for (let i = 0; i < k; i++) {
-				bits += (mask >> i) & 1;
-			}
-			if (bits !== wanted) {
-				continue;
-			}
-			const pick = backOrder.filter((_, i) => (mask >> i) & 1);
-			const hosted = new Map<number, number>();
-			for (const round of [...once, ...pick]) {
-				for (const [h] of round) {
-					hosted.set(h, (hosted.get(h) ?? 0) + 1);
-				}
-			}
-			let score = 0;
-			for (let p = 0; p < m; p++) {
-				score = Math.max(
-					score,
-					Math.abs((hosted.get(p) ?? 0) - numPairRounds / 2),
-				);
-			}
-			score += Math.random() * 0.01;
-			if (score < bestScore) {
-				bestScore = score;
-				best = pick;
-			}
-		}
-		chosen = best;
+	shuffle(once);
+	const weekends = [
+		...once,
+		...once.slice(0, numPairRounds - once.length).map((round) => [...round]),
+	];
+	// Weekends without a return trip are shared out so that everyone hosts
+	// half of them; an odd one over, each pair hosts one night of it.
+	const single = once.slice(numPairRounds - once.length);
+	const splitWeekend = !byes && single.length % 2 === 1 ? single[0] : undefined;
+	const pairRounds = arrangeRounds(
+		weekends.filter((round) => round !== splitWeekend),
+		undefined,
+		// (Weekends: three between meetings, no three in a row at home.)
+		{ minRematch: Math.min(3, once.length - 1), maxRun: 1 },
+	);
+	if (splitWeekend) {
+		pairRounds.splice(
+			1 + Math.floor(Math.random() * (pairRounds.length - 1)),
+			0,
+			splitWeekend,
+		);
 	}
-	const pairRounds = [...once, ...chosen];
 
 	const rounds: Pair[][] = [];
 	const podStarts = new Set<number>();
+	const partnersMet = new Set<number>();
 	const keep = (games: Pair[]) =>
 		games.filter(([a, b]) => a !== -1 && b !== -1);
 	if (partnerGames === 2) {
 		rounds.push(keep(pairs.map(([a, b]) => [a, b] as Pair)));
 	}
-	for (const [r, pairRound] of pairRounds.entries()) {
+	for (const pairRound of pairRounds) {
 		const first: Pair[] = [];
 		const second: Pair[] = [];
 		if (byes) {
 			// The pair with nobody to visit: partners play each other on the
 			// second night.
 			const busy = new Set(pairRound.flat());
-			const p = pairs[list.find((i) => i !== -1 && !busy.has(i))!]!;
-			second.push(r < once.length ? [p[0], p[1]] : [p[1], p[0]]);
+			const i = list.find((i) => i !== -1 && !busy.has(i))!;
+			const p = pairs[i]!;
+			second.push(partnersMet.has(i) ? [p[1], p[0]] : [p[0], p[1]]);
+			partnersMet.add(i);
 		}
 		for (const [hi, vi] of pairRound) {
 			const [h1, h2] = pairs[hi]!;
 			const [v1, v2] = pairs[vi]!;
 			first.push([h1, v1], [h2, v2]);
-			second.push([h1, v2], [h2, v1]);
+			if (pairRound === splitWeekend) {
+				second.push([v2, h1], [v1, h2]);
+			} else {
+				second.push([h1, v2], [h2, v1]);
+			}
 		}
 		podStarts.add(rounds.length);
 		rounds.push(keep(first), keep(second));
