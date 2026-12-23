@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2024,
+		date: "2026-12-23",
+		text: "3D games: players dribble with their whole body now. Shoulders, arms, back and ball all move together the way real NBA ball handlers do, instead of stiff arms jerking on their own. They get down over the ball, pound it off the hip with a long loose arm, and the free hand hangs relaxed.",
+	},
+	{
 		n: 2023,
 		date: "2026-12-23",
 		text: "3D games: jersey collars have their real shape. Round collars are round again instead of sagging to a point, V-necks come to a clean point, and the trim follows them in one smooth line, on every team and in every season.",
