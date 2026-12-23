@@ -2,22 +2,28 @@ import { GRAVITY } from "./bounce.ts";
 import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
 import { floorSpotOf } from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
-import type { AnimName } from "./poses.ts";
+import { isJumperAnim } from "./jumpers.ts";
+import { type AnimName, contestWith } from "./poses.ts";
 import type { RatingKey } from "./ratings.ts";
 import { hash01 } from "./stepper.ts";
 
-// UP WITH HIM AT THE RIM. Whoever of theirs is right there as a man finishes
-// in close goes up with him: his arms up as the shooter gathers, off the
-// floor about as he is, straight up with both hands high if he was set in
-// the way. In game film (the 76ers and the Hornets, 2026-12-21) nearly every
-// man within reach has his hands up by the time the ball goes, and three in
-// four leave the floor.
+// UP WITH HIM. Whoever of theirs is right there as a man finishes in close
+// goes up with him: his arms up as the shooter gathers, off the floor about
+// as he is, straight up with both hands high if he was set in the way. In
+// game film (the 76ers and the Hornets, 2026-12-21) nearly every man within
+// reach has his hands up by the time the ball goes, and three in four leave
+// the floor. And at a jumper out on the floor, the man on the shooter or on
+// his way out to him: a hand up at it as he gets there, off the floor and on
+// by him if he is in time (that game and the Nuggets and the Clippers': 11 of
+// the 13 jumpers with a man within some 8 feet had his hand up at it, 8 of
+// them with him off the floor).
 //
 // Who that is, is settled here, once everybody is where he really ends up -
 // not where the play was first laid out. The director gives men their
 // contests as it goes (see wallUp), and what comes after moves them: a man
 // it had a stride away ends up right under the ball, stood in his slide
-// watching it, and one it had right there is off boxing out already.
+// watching it, and one it had right there is off boxing out already. Out on
+// the floor, six in ten men within six feet of a jumper never got a hand up.
 
 const CONTESTS = new Set<AnimName>(["contest", "contestTwo", "contestFace"]);
 // What he leaves till he is down again: his man is still going up.
@@ -34,6 +40,17 @@ const CLOSE = new Set<AnimName>([
 	"hook",
 	"fade",
 ]);
+
+// (And a jumper. A free throw, a "setShot", nobody goes up at; a heave is the
+// director's.)
+const isJumper = (anim: string): boolean =>
+	anim.startsWith("shoot") ||
+	anim === "setShotDeep" ||
+	anim === "fadeOne" ||
+	isJumperAnim(anim);
+
+// (Faded away from this far out (feet), a jumper too.)
+const FADE_OUT = 10;
 
 // Within reach of him: this near (feet) as he leaves the floor or lets it
 // go, and no further than this as he lets it go.
@@ -65,6 +82,31 @@ const BALL_ASIDE = 0.7;
 // Not worth it in less than this (ms): off the floor, or at all.
 const LEAST_AIR = 330;
 const LEAST = 350;
+// OUT ON THE FLOOR. This near him (feet) at some moment of it, a hand goes up
+// at it: HAND_NEAR of the time from HAND_SURE in, down to HAND_FAR of it from
+// as far off as it ever does. And this near as he leaves the floor, up off it.
+const HAND_FT = 8;
+const HAND_SURE = 5.5;
+const HAND_FAR = 0.5;
+const HAND_NEAR = 0.88;
+const LEAP_FT = 6.5;
+// (Only the one nearest it, or right there on him as well.)
+const ON_HIM_FT = 4;
+// The share who leave the floor (a poor defender, and that much more a sharp
+// one), how high, and the arm on its way up this long before (ms): at a run,
+// reached up at the ball as he comes.
+const OUT_LEAP: [number, number] = [0.5, 0.35];
+const OUT_FT = 1.15;
+const OUT_BEFORE = 280;
+// The latest he goes up at it, after it has gone, and has a hand up at it (ms).
+const LEAP_LATE = 160;
+const HAND_LATE = 330;
+// Up in the air a man goes on as he was: his way there turned or braked more
+// than this (ft/s) while he would be up, he stays on his feet.
+const AIR_TURN = 4.5;
+// (Looked at this often, ms, from this long before it goes.)
+const LOOK_MS = 40;
+const LOOK_FROM = 420;
 // What is left of a box-out after, to be worth going back to (ms).
 const LEAST_LEFT = 300;
 
@@ -105,6 +147,8 @@ type Finish = {
 	rim: Pt;
 	dunk: boolean;
 	lefty: boolean;
+	// (A jumper out on the floor; else in close.)
+	out: boolean;
 };
 const finishOf = (tl: CourtTimeline, s: BallSeg): Finish | undefined => {
 	if (s.kind !== "fly" || s.dead || !("pid" in s.from) || "pid" in s.to) {
@@ -115,11 +159,15 @@ const finishOf = (tl: CourtTimeline, s: BallSeg): Finish | undefined => {
 		(a) =>
 			a.t0 <= s.t0 &&
 			a.t1 >= s.t0 &&
-			(a.rim !== undefined || CLOSE.has(a.anim)),
+			(a.rim !== undefined || CLOSE.has(a.anim) || isJumper(a.anim)),
 	);
 	if (!by || !act) {
 		return undefined;
 	}
+	const P = act.anim === "fade" ? floorSpotOf(by, s.t0) : undefined;
+	const out =
+		isJumper(act.anim) ||
+		(P !== undefined && gone(P, act.look ?? s.to) >= FADE_OUT);
 	return {
 		by,
 		release: s.t0,
@@ -127,24 +175,153 @@ const finishOf = (tl: CourtTimeline, s: BallSeg): Finish | undefined => {
 		rim: act.rim?.at ?? act.look ?? s.to,
 		dunk: act.rim !== undefined,
 		lefty: act.mirror === true,
+		out,
 	};
 };
 
-// One man at one finish.
-const goUp = (
-	tr: Track,
-	{ by: shooter, release, up, rim, dunk, lefty }: Finish,
-	level: (pid: number, keys: RatingKey[]) => number | undefined,
-): void => {
-	const S = floorSpotOf(shooter, release);
+// When and how one man goes up at one shot, if he does: off the floor (or his
+// hand up) `at`, `high` feet, his arms on the way up `before` that.
+type Up = { at: number; high: number; before: number; chasing: boolean };
+
+// (Whether he has gone by him: behind him on his way to the rim.)
+const isChasing = (P: Pt, S: Pt, rim: Pt): boolean => {
+	const far = gone(rim, S) || 1;
+	const ahead =
+		((P.x - S.x) * (rim.x - S.x) + (P.y - S.y) * (rim.y - S.y)) / far;
+	return ahead < -CHASING_FT;
+};
+
+const upInClose = (tr: Track, f: Finish, iq: number, jmp: number) => {
+	const { by, release, up, rim, dunk } = f;
+	const S = floorSpotOf(by, release);
 	const P = floorSpotOf(tr, release);
-	const S0 = floorSpotOf(shooter, up);
+	const S0 = floorSpotOf(by, up);
 	const P0 = floorSpotOf(tr, up);
 	if (!S || !P || !S0 || !P0) {
-		return;
+		return undefined;
 	}
 	const off = gone(P, S);
 	if (off > STILL_FT || Math.min(off, gone(P0, S0)) > REACH_FT) {
+		return undefined;
+	}
+	const beat = Math.round(release / 11);
+	if (hash01(tr.pid * 7 + 3, beat) > HANDS_UP) {
+		return undefined;
+	}
+	const chasing = isChasing(P0, S0, rim);
+	const share =
+		(OFF_FLOOR[0] + OFF_FLOOR[1] * iq) *
+		(chasing ? CHASING_SHARE : 1) *
+		(dunk ? DUNK_SHARE : 1);
+	const his = hash01(tr.pid * 7 + 2, beat);
+	return {
+		at: up + BEAT[0] + (BEAT[1] - BEAT[0]) * his + (1 - iq) * POOR_LATE,
+		high:
+			hash01(tr.pid * 7 + 1, beat) < share
+				? UP_FT *
+					(0.7 + 0.6 * jmp) *
+					(0.8 + 0.35 * hash01(tr.pid * 7 + 4, beat))
+				: HAND_UP_FT,
+		before: ARMS_BEFORE,
+		chasing,
+	};
+};
+
+// (How fast he is going, by where he is this long either side of t, ft/s.)
+const goingAt = (tr: Track, t: number): Pt | undefined => {
+	const a = floorSpotOf(tr, t - LOOK_MS);
+	const b = floorSpotOf(tr, t + LOOK_MS);
+	const s = (2 * LOOK_MS) / 1000;
+	return a && b && { x: (b.x - a.x) / s, y: (b.y - a.y) / s };
+};
+
+const upOut = (
+	tr: Track,
+	f: Finish,
+	iq: number,
+	jmp: number,
+	nearest: boolean,
+): Up | undefined => {
+	const { by, release, up, rim } = f;
+	const S = floorSpotOf(by, release);
+	if (!S) {
+		return undefined;
+	}
+	// (How near he gets, and when he is first near enough to reach up at it,
+	// and to leap at it.)
+	let near = Infinity;
+	let hand: number | undefined;
+	let leap: number | undefined;
+	for (let t = release - LOOK_FROM; t <= release + HAND_LATE; t += LOOK_MS) {
+		const P = floorSpotOf(tr, t);
+		if (!P) {
+			return undefined;
+		}
+		const d = gone(P, S);
+		near = Math.min(near, d);
+		if (d <= HAND_FT) {
+			hand ??= t;
+		}
+		if (d <= LEAP_FT) {
+			leap ??= t;
+		}
+	}
+	if (hand === undefined || (!nearest && near > ON_HIM_FT)) {
+		return undefined;
+	}
+	const beat = Math.round(release / 11);
+	const off = Math.max(0, near - HAND_SURE) / (HAND_FT - HAND_SURE);
+	if (hash01(tr.pid * 7 + 3, beat) > HAND_NEAR - (HAND_NEAR - HAND_FAR) * off) {
+		return undefined;
+	}
+	const S0 = floorSpotOf(by, up) ?? S;
+	const P0 = floorSpotOf(tr, up);
+	const chasing = P0 !== undefined && isChasing(P0, S0, rim);
+	const his = hash01(tr.pid * 7 + 2, beat);
+	// (With him, or as he gets there.)
+	const late = up + BEAT[0] + (BEAT[1] - BEAT[0]) * his + (1 - iq) * POOR_LATE;
+	const share =
+		(OUT_LEAP[0] + OUT_LEAP[1] * iq) * (chasing ? CHASING_SHARE : 1);
+	if (leap !== undefined && hash01(tr.pid * 7 + 1, beat) < share) {
+		const at = Math.max(late, leap);
+		const high =
+			OUT_FT * (0.7 + 0.6 * jmp) * (0.8 + 0.35 * hash01(tr.pid * 7 + 4, beat));
+		const v0 = goingAt(tr, at);
+		const v1 = goingAt(tr, at + airOf(high));
+		if (
+			at <= release + LEAP_LATE &&
+			v0 &&
+			v1 &&
+			Math.hypot(v1.x - v0.x, v1.y - v0.y) <= AIR_TURN
+		) {
+			return { at, high, before: OUT_BEFORE, chasing };
+		}
+	}
+	return {
+		at: Math.max(late, hand + OUT_BEFORE),
+		high: 0,
+		before: OUT_BEFORE,
+		chasing,
+	};
+};
+
+// One man at one shot.
+const goUp = (
+	tr: Track,
+	f: Finish,
+	level: (pid: number, keys: RatingKey[]) => number | undefined,
+	nearest: boolean,
+): void => {
+	const { by: shooter, release, up, rim, lefty, out } = f;
+	const S = floorSpotOf(shooter, release);
+	const P = floorSpotOf(tr, release);
+	if (!S || !P) {
+		return;
+	}
+	const iq = level(tr.pid, ["diq"]) ?? 0.5;
+	const jmp = level(tr.pid, ["jmp"]) ?? 0.5;
+	const his = out ? upOut(tr, f, iq, jmp, nearest) : upInClose(tr, f, iq, jmp);
+	if (!his) {
 		return;
 	}
 	// (Already up at it, or on his way down from it as it goes.)
@@ -159,32 +336,13 @@ const goUp = (
 	) {
 		return;
 	}
-
 	const beat = Math.round(release / 11);
-	const iq = level(tr.pid, ["diq"]) ?? 0.5;
-	if (hash01(tr.pid * 7 + 3, beat) > HANDS_UP) {
-		return;
-	}
-	const far = gone(rim, S0) || 1;
-	const ahead =
-		((P0.x - S0.x) * (rim.x - S0.x) + (P0.y - S0.y) * (rim.y - S0.y)) / far;
-	const chasing = ahead < -CHASING_FT;
-	const share =
-		(OFF_FLOOR[0] + OFF_FLOOR[1] * iq) *
-		(chasing ? CHASING_SHARE : 1) *
-		(dunk ? DUNK_SHARE : 1);
-	const jumps = hash01(tr.pid * 7 + 1, beat) < share;
-	const his = hash01(tr.pid * 7 + 2, beat);
-	const at = up + BEAT[0] + (BEAT[1] - BEAT[0]) * his + (1 - iq) * POOR_LATE;
-	let high = jumps
-		? UP_FT *
-			(0.7 + 0.6 * (level(tr.pid, ["jmp"]) ?? 0.5)) *
-			(0.8 + 0.35 * hash01(tr.pid * 7 + 4, beat))
-		: HAND_UP_FT;
+	const { at, chasing } = his;
+	let { high } = his;
 
 	// Between whatever else he has to do: a foul, a block, the ball - those
 	// are his to finish, and to get to.
-	let t0 = at - ARMS_BEFORE;
+	let t0 = at - his.before;
 	let end = Infinity;
 	for (const a of tr.acts) {
 		if (CONTESTS.has(a.anim) || WAITS.has(a.anim) || a.t1 <= t0) {
@@ -202,7 +360,7 @@ const goUp = (
 	}
 	if (at + airOf(high) + 40 > end) {
 		const air = end - 40 - at;
-		high = air >= LEAST_AIR ? highIn(air) : HAND_UP_FT;
+		high = air >= LEAST_AIR ? highIn(air) : out ? 0 : HAND_UP_FT;
 	}
 	const down = at + airOf(high);
 	const t1 = Math.min(end, Math.max(down, release + 150) + ARMS_AFTER);
@@ -238,20 +396,32 @@ const goUp = (
 	acts.push({
 		t0,
 		t1,
-		// (Set in the way, straight up with both.)
-		anim:
-			!chasing && hash01(tr.pid * 7 + 5, beat) < 0.5 ? "contestTwo" : "contest",
+		// (Set in the way, straight up with both. Out on the floor, each his own
+		// way.)
+		anim: out
+			? contestWith(tr.pid)
+			: !chasing && hash01(tr.pid * 7 + 5, beat) < 0.5
+				? "contestTwo"
+				: "contest",
 		look: { x: S.x, y: S.y },
-		jump: [(at - t0) / D, (down - t0) / D, high],
+		...(high > 0
+			? {
+					jump: [(at - t0) / D, (down - t0) / D, high] as [
+						number,
+						number,
+						number,
+					],
+				}
+			: {}),
 		...(left ? { mirror: true as const } : {}),
 	});
 	acts.sort((a, b) => a.t0 - b.t0);
 	tr.acts = acts;
 };
 
-// Every finish in close from `from` on. (`level`: how much of a rating a man
+// Every shot from `from` on. (`level`: how much of a rating a man
 // has, 0 to 1, if he is rated.)
-export const upAtTheRim = (
+export const upAtTheShot = (
 	tl: CourtTimeline,
 	level: (pid: number, keys: RatingKey[]) => number | undefined,
 	from = -Infinity,
@@ -264,9 +434,22 @@ export const upAtTheRim = (
 		if (!f) {
 			continue;
 		}
+		const S = f.out ? floorSpotOf(f.by, f.release) : undefined;
+		let nearest: Track | undefined;
+		let least = Infinity;
+		for (const tr of tl.tracks.values()) {
+			const P =
+				S && tr.team !== f.by.team && tr.pid >= 0
+					? floorSpotOf(tr, f.release)
+					: undefined;
+			if (P && gone(P, S!) < least) {
+				least = gone(P, S!);
+				nearest = tr;
+			}
+		}
 		for (const tr of tl.tracks.values()) {
 			if (tr.team !== f.by.team && tr.pid >= 0) {
-				goUp(tr, f, level);
+				goUp(tr, f, level, tr === nearest);
 			}
 		}
 	}

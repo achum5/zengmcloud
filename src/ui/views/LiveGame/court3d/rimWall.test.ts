@@ -3,7 +3,7 @@ import { GRAVITY } from "./bounce.ts";
 import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
 import { floorSpotOf } from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
-import { upAtTheRim } from "./rimWall.ts";
+import { upAtTheShot } from "./rimWall.ts";
 import { compile } from "./testGame.ts";
 
 // UP WITH HIM AT THE RIM (see rimWall.ts): whoever is really right there as a
@@ -48,7 +48,7 @@ const finish = (them: Track[], by: Act = LAYUP): Track[] => {
 		tracks: new Map([shooter, ...them].map((tr) => [tr.pid, tr])),
 		ball,
 	} as unknown as CourtTimeline;
-	upAtTheRim(tl, () => 0.5);
+	upAtTheShot(tl, () => 0.5);
 	return them;
 };
 // (Enough of them that the odds are the odds.)
@@ -116,6 +116,56 @@ describe("up with him at the rim", () => {
 				assert.isAtMost(a.t1, board.t0);
 			}
 		}
+	});
+
+	// (A three let go of at 2000, off the floor at 1700.)
+	const THREE: Act = {
+		t0: 1200,
+		t1: 2600,
+		anim: "shoot",
+		look: RIM,
+		jump: [0.357, 0.75, 1.2],
+	};
+	const outAt = (d: number) => {
+		const them = Array.from({ length: 200 }, (_, i) =>
+			man(i + 10, 1, { x: 60 + d, y: 25 }),
+		);
+		const tl = {
+			tracks: new Map(
+				[man(1, 0, { x: 60, y: 25 }, [THREE]), ...them].map((tr) => [
+					tr.pid,
+					tr,
+				]),
+			),
+			ball: [
+				{ kind: "hold", t0: 0, pid: 1, style: "hold" },
+				{
+					kind: "fly",
+					t0: 2000,
+					t1: 3200,
+					from: { pid: 1 },
+					to: { ...RIM, z: 10 },
+				},
+			],
+		} as unknown as CourtTimeline;
+		upAtTheShot(tl, () => 0.5);
+		return them.map(contestOf).filter((a) => a !== undefined);
+	};
+
+	test("a jumper: a hand up from right there, most off the floor", () => {
+		const up = outAt(3);
+		assert.isAbove(up.length, 160);
+		const off = up.filter((a) => a.jump);
+		assert.isAbove(off.length, 90);
+		assert.isBelow(off.length, up.length);
+		for (const a of up) {
+			assert.isBelow(a.t0, 2000);
+			assert.isAbove(a.t1, 2100);
+		}
+	});
+
+	test("a jumper: nobody from across the floor", () => {
+		assert.strictEqual(outAt(12).length, 0);
 	});
 
 	test("a game staged: hardly anybody right there just watches it go", () => {

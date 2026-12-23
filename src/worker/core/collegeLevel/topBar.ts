@@ -10,6 +10,7 @@ import { collegeNightsDated } from "./proDays.ts";
 import {
 	collegeEfficiency,
 	collegeLineOf,
+	efficiencyAtHand,
 	predictCollegeGame,
 } from "./efficiency.ts";
 import { schoolLogo } from "../../../common/collegeLogo.ts";
@@ -85,13 +86,16 @@ export const schoolNextBarGame = async (
 		branding: brand(sid2),
 	});
 	// Its line from the efficiency ratings, from the home side (positive =
-	// home favored), to the half point, as the Schedule page's.
-	const p = predictCollegeGame(
-		await collegeEfficiency(season),
-		next.homeTid,
-		next.awayTid,
-		!!next.neutralSite,
-	);
+	// home favored), to the half point, as the Schedule page's. (Without it
+	// while the season's games are still to be read: see linesLater.)
+	const p = (await efficiencyAtHand())
+		? predictCollegeGame(
+				await collegeEfficiency(season),
+				next.homeTid,
+				next.awayTid,
+				!!next.neutralSite,
+			)
+		: undefined;
 	const spread = p ? collegeLineOf(p).spread : undefined;
 	return {
 		date: collegeNightsDated(season)
@@ -223,15 +227,45 @@ export const refreshSideBarGames = async () => {
 	const sid = sideBarSid();
 	const scope =
 		__SPORT === "basketball" ? await collegeWatchScope() : undefined;
-	await toUI("updateLocal", [
-		{
-			schoolGames: scope
-				? await watchBarGames(scope)
-				: sid === undefined
-					? []
-					: await schoolBarGames(sid),
-		},
-	]);
+	const schoolGames = scope
+		? await watchBarGames(scope)
+		: sid === undefined
+			? []
+			: await schoolBarGames(sid);
+	await toUI("updateLocal", [{ schoolGames }]);
+	if (schoolGames.length > 0 && !(await efficiencyAtHand())) {
+		void linesLater();
+	}
+};
+
+// The bar's lines, once the season's games have been read: a league just
+// opened has them all to read, which opening it doesn't wait for.
+let linesComing: number | undefined;
+const linesLater = async () => {
+	const lid = g.get("lid");
+	const season = g.get("season");
+	if (linesComing === lid) {
+		return;
+	}
+	linesComing = lid;
+	try {
+		await collegeEfficiency(season);
+		if (
+			g.get("lid") === lid &&
+			g.get("season") === season &&
+			!inCollegeHistory() &&
+			(await efficiencyAtHand())
+		) {
+			await refreshSideBarGames();
+		}
+	} catch (error) {
+		// (The league closed meanwhile, most likely.)
+		console.log("Scores bar lines failed", error);
+	} finally {
+		if (linesComing === lid) {
+			linesComing = undefined;
+		}
+	}
 };
 
 // After a night of college games (or the schedule being made): the bar as

@@ -604,6 +604,10 @@ BANNERS_NEXT = SPEC.get("BANNERS_NEXT", 0.0)
 # (BANNERS_ROUND: that pipe curves round the end of the building, this its
 # radius, and one like it round the other end - Ball Arena's.)
 BANNERS_ROUND = SPEC.get("BANNERS_ROUND", 0.0)
+# (BANNERS_Z: the far side's own pipe's height, where it isn't up by the
+# catwalk: with BANNERS_END too, the titles over the end, the retired numbers
+# on this one.)
+BANNERS_Z = SPEC.get("BANNERS_Z", 0.0)
 
 
 def fan_z(x, y):
@@ -3349,10 +3353,11 @@ elif not SHELL:
         for y in np.linspace(y0 + 1, y1 - 1, 7):
             pipe("steel", (end_x, y, end_z), (end_x, y, BOT - 0.7 - sag(end_x, y)), 0.06, 4)
     if (not BANNERS_END or BANNERS_END_Z) and not BANNERS_ROUND:
-        pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
+        far_z = BANNERS_Z or BATTEN_Z
+        pipe("steel", (COURT_W / 2 - 76, BAN_Y, far_z), (COURT_W / 2 + 76, BAN_Y, far_z), 0.2, 8, step=12)
         for x in TRUSS_X:
             if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
-                pipe("steel", (x, BAN_Y, BATTEN_Z), (x, BAN_Y, BOT - 0.7 - sag(x, BAN_Y)), 0.06, 4)
+                pipe("steel", (x, BAN_Y, far_z), (x, BAN_Y, BOT - 0.7 - sag(x, BAN_Y)), 0.06, 4)
 
 
 if SHELL:
@@ -4047,6 +4052,9 @@ if DECKS:
     _e, _s, _h = END_BACK - 8, _SB - 6, min(62.0, ZROOF - 8.0)
     SEEN_FROM += [(x, y, z) for x in (-_e, COURT_W + _e) for y, z in ((25, 18), (-_s, 16), (50 + _s, 16), (-_s, 40), (50 + _s, 40))]
     SEEN_FROM += [(47, -_s, 12), (47, 50 + _s, 12), (47, -50, _h), (47, 100, _h), (-55, 25, _h), (149, 25, _h)]
+    # (And from up under the roof: the top decks' steps, higher than all those.)
+    _r = max(_h, ZROOF - 16.0)
+    SEEN_FROM += [(47, -45, _r), (47, 95, _r), (-45, 25, _r), (139, 25, _r)]
 
 
 def face_the_floor(objs):
@@ -4073,20 +4081,27 @@ def face_the_floor(objs):
             c = f.calc_center_median()
             n = f.normal
             front = back = 0
-            for e in eyes:
-                d = e - c
-                dist = d.length
-                d.normalize()
-                side = n.dot(d)
-                if abs(side) < 1e-3:
-                    continue
-                start = c + d * 0.02
-                hit = tree.ray_cast(start, d, dist - 0.05)
-                if hit[0] is None:
-                    if side > 0:
-                        front += 1
-                    else:
-                        back += 1
+            # (Its middle first - and, of a building of DECKS, where none sees
+            # that - a long tread's lies under an aisle's steps - out toward
+            # its corners.)
+            pts = [c, *((c.lerp(v.co, 0.85) for v in f.verts) if DECKS else ())]
+            for p in pts:
+                if front or back:
+                    break
+                for e in eyes:
+                    d = e - p
+                    dist = d.length
+                    d.normalize()
+                    side = n.dot(d)
+                    if abs(side) < 1e-3:
+                        continue
+                    start = p + d * 0.02
+                    hit = tree.ray_cast(start, d, dist - 0.05)
+                    if hit[0] is None:
+                        if side > 0:
+                            front += 1
+                        else:
+                            back += 1
             total += 1
             if DECKS and not front and not back:
                 # (None of them sees it: to the side there is more room on -
@@ -4098,9 +4113,17 @@ def face_the_floor(objs):
                 for i in range(2):
                     m = -n if i else n
                     for a, b in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (0.5, 0.5), (-0.5, -0.5)):
-                        hit = tree.ray_cast(c + m * 0.02, (m + u * a + v * b).normalized(), 40.0)
-                        room[i] += hit[3] or 0.0
+                        # (What is met far off, the roof over a low row, is
+                        # room too: 40 ft of it.)
+                        hit = tree.ray_cast(c + m * 0.02, (m + u * a + v * b).normalized(), 400.0)
+                        room[i] += min(hit[3] or 0.0, 40.0)
                 front, back = room[0] * 1.2, room[1]
+            if DECKS and front and back:
+                # (Seen from both sides, one of them only through the crack
+                # under it: what lies all over on something looks away from it.)
+                lies = [all(tree.ray_cast(p + m * 0.005, m, 0.3)[0] is not None for p in pts) for m in (n, -n)]
+                if lies[0] != lies[1]:
+                    front, back = (0, 1) if lies[0] else (1, 0)
             if back > front:
                 turn.append(f)
         if turn:
@@ -4502,7 +4525,7 @@ def export_bowl(path):
         # ANCHORS - in the same order).
         # (OCTAGON: the game's floor round at its corners inside the cut
         # across them - a circle that just touches it.)
-        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z, BANNERS_NEXT, BANNERS_ROUND]
+        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z, BANNERS_NEXT, BANNERS_ROUND, BANNERS_Z]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         # The near side's share, written last of each: of the opaque
         # indices, the see-through, the seats.

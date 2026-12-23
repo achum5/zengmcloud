@@ -1,4 +1,4 @@
-import { openDB } from "@dumbmatter/idb";
+import { openDB, wrap } from "@dumbmatter/idb";
 import type {
 	IDBPDatabase,
 	IDBPTransaction,
@@ -7,42 +7,12 @@ import type {
 import { WEBSITE_ROOT } from "../../common/constants.ts";
 import { logEvent, toUI } from "../util/index.ts";
 import { errorText, loadLog } from "../util/loadLog.ts";
+import {
+	isAbortError,
+	isTransientTransactionError,
+	readAgainOnConnection,
+} from "./interruptedRead.ts";
 
-// A transient IndexedDB transaction hiccup: the transaction went INACTIVE
-// before one of its requests could run. WebKit does this under write pressure,
-// and iOS aggressively kills in-flight transactions when a PWA is backgrounded
-// mid-write ("Attempt to get a record from database without an in-progress
-// transaction"). The failed operation here is always best-effort and self-heals
-// on the next attempt - the per-second league heartbeat, the phase-text cache,
-// and the multiplayer sync watermark all re-run - so it must NOT be surfaced as
-// a persistent, scary error toast. Worse, rethrowing it (below) forces the
-// transaction to abort, which pops a SECOND toast. We detect these and keep them
-// console-only: no toast, no rethrow.
-export const isTransientTransactionError = (error: any): boolean => {
-	if (!error) {
-		return false;
-	}
-	if (
-		error.name === "TransactionInactiveError" ||
-		error.name === "InvalidStateError"
-	) {
-		return true;
-	}
-	const message = typeof error.message === "string" ? error.message : "";
-	return /in-progress transaction|transaction (is )?(not active|inactive|has finished|is finished)/i.test(
-		message,
-	);
-};
-
-// An operation aborted is usually nothing wrong at all: a transaction the
-// game cancelled itself (sync catching up, replacing stale work), or one the
-// browser cut off as the app went into the background on a phone. Only when
-// storage really is all but full is it worth telling anybody about.
-export const isAbortError = (error: any): boolean =>
-	!!error &&
-	(error.name === "AbortError" ||
-		(typeof error.message === "string" &&
-			/operation was aborted/i.test(error.message)));
 const storageNearlyFull = async (): Promise<boolean> => {
 	try {
 		const storage = (globalThis as any).navigator?.storage;
@@ -148,6 +118,8 @@ const connectIndexedDB = async <DBTypes>({
 		},
 	});
 
+	readAgainOnConnection(db);
+
 	const quotaErrorMessage = `browser isn't letting the game store any more data!<br><br>Try <a href="/">deleting some old leagues</a> or deleting old data (Tools > Delete Old Data within a league). Clearing space elsewhere on your hard drive might help too. <a href="https://${WEBSITE_ROOT}/manual/debugging/quota-errors/"><b>Read this for more info.</b></a>`;
 
 	// (Aborted: a word only if storage really is all but full.)
@@ -165,15 +137,25 @@ const connectIndexedDB = async <DBTypes>({
 		});
 	};
 
+	// (Its `done`, which only writes wait for, would otherwise be reported as
+	// an unhandled rejection.)
+	const quietDone = (tx: IDBTransaction | null | undefined) => {
+		if (tx) {
+			wrap(tx).done.catch(() => {});
+		}
+	};
+
 	db.addEventListener("abort", (event: any) => {
 		console.log(`${name} database abort event`, event.target.error);
 
 		// A transaction that aborted because it went inactive under load self-heals
 		// on the next attempt; don't nag the user about it.
 		if (isTransientTransactionError(event.target.error)) {
+			quietDone(event.target);
 			return;
 		}
 		if (isAbortError(event.target.error)) {
+			quietDone(event.target);
 			warnIfFull();
 			return;
 		}
@@ -208,9 +190,11 @@ const connectIndexedDB = async <DBTypes>({
 		// Rethrowing it here (below) would force the transaction to abort and pop a
 		// SECOND toast, so bail out entirely: console-only, no toast, no rethrow.
 		if (isTransientTransactionError(event.target.error)) {
+			quietDone(event.target.transaction);
 			return;
 		}
 		if (isAbortError(event.target.error)) {
+			quietDone(event.target.transaction);
 			warnIfFull();
 			return;
 		}

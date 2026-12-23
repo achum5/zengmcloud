@@ -3,10 +3,22 @@ import { storeInfos, type Store, type StoreAPI } from "../Cache.ts";
 import type { LeagueDB } from "../connectLeague.ts";
 import { idb } from "../index.ts";
 import { isCollegeGid } from "../../../common/college.ts";
+import { readAgain } from "../interruptedRead.ts";
 
 type Row<MyStore extends Store> = LeagueDB[MyStore]["value"];
 
 type Key = number | string;
+
+// readAgain, unless another league was opened meanwhile.
+const readAgainHere = (read: () => Promise<void>) => {
+	const db = idb.league;
+	return readAgain(async () => {
+		if (idb.league !== db) {
+			throw new Error("The league was closed while being read");
+		}
+		await read();
+	});
+};
 
 // TypeScript can't tell that idb.cache[storeName] is the StoreAPI for Row<MyStore> when storeName is generic
 const cacheStore = <MyStore extends Store>(storeName: MyStore) => {
@@ -108,6 +120,30 @@ async function* rowsByKeysFromDb<MyStore extends Store>(
 	}
 }
 
+const ROWS_AT_ONCE = 100;
+
+// The rows of a stretch of primary keys, from `min` up to but not including `max`, read some at a time, each lot a short read of its own. For a stretch too big to read all at once (a season's box scores): quicker than a cursor's step per row, and if the phone cuts a read off (interruptedRead.ts) only that lot is read again. `idb.cache` has anything written meanwhile.
+export async function* rowsInKeyRange<MyStore extends Store>(
+	storeName: MyStore,
+	min: number,
+	max: number,
+) {
+	const pk = storeInfos[storeName].pk;
+	// (This league's, whichever is open by the end.)
+	const db = idb.league;
+	let range = IDBKeyRange.bound(min, max, false, true);
+	while (true) {
+		const rows = await db.getAll(storeName, range, ROWS_AT_ONCE);
+		for (const value of rows) {
+			yield { value };
+		}
+		if (rows.length < ROWS_AT_ONCE) {
+			return;
+		}
+		range = IDBKeyRange.bound((rows.at(-1) as any)[pk], max, true, true);
+	}
+}
+
 // AN INDEX'S ROWS, THE CACHE'S OWN WHERE IT HOLDS THEM: the index's primary
 // keys read first (keys only, nothing deserialized), then only the rows the
 // cache doesn't hold read from IndexedDB; in the index's order, each row the
@@ -129,14 +165,14 @@ export async function* indexRowsCacheFirst<MyStore extends Store>(
 	const cached = await store.getAllByKey();
 	const fromDb = new Map<number, Row<MyStore>>();
 	const pk = storeInfos[storeName].pk;
-	for await (const { value } of rowsByKeysFromDb(
-		storeName,
-		keys.filter(
-			(key) => !Object.hasOwn(cached, key) && !store.hasPendingDelete(key),
-		),
-	)) {
-		fromDb.set((value as any)[pk], value);
-	}
+	const keysForDb = keys.filter(
+		(key) => !Object.hasOwn(cached, key) && !store.hasPendingDelete(key),
+	);
+	await readAgainHere(async () => {
+		for await (const { value } of rowsByKeysFromDb(storeName, keysForDb)) {
+			fromDb.set((value as any)[pk], value);
+		}
+	});
 	for (const key of keys) {
 		const value = Object.hasOwn(cached, key) ? cached[key] : fromDb.get(key);
 		if (value !== undefined) {
@@ -156,7 +192,7 @@ const getAllByKeys = async <MyStore extends Store>(
 
 	const store = cacheStore(storeName);
 	const cacheByKey = await store.getAllByKey();
-	const keysForDb = [];
+	const keysForDb: number[] = [];
 	for (const key of new Set(keys)) {
 		// (College games are in the cache apart from the store's other rows.)
 		const row =
@@ -171,9 +207,11 @@ const getAllByKeys = async <MyStore extends Store>(
 		}
 	}
 
-	for await (const { value } of rowsByKeysFromDb(storeName, keysForDb)) {
-		rows.set(value[pk], value);
-	}
+	await readAgainHere(async () => {
+		for await (const { value } of rowsByKeysFromDb(storeName, keysForDb)) {
+			rows.set(value[pk], value);
+		}
+	});
 
 	const output = [];
 	for (const key of keys) {
@@ -265,16 +303,19 @@ const forEach = async <MyStore extends Store>(
 	};
 
 	if (fromDb) {
-		const rows = fromDb();
-		if (rows instanceof Promise) {
-			for (const row of await rows) {
-				addFromDb(row);
+		// (Read again if it was cut off: the rows it had got to are in seen.)
+		await readAgainHere(async () => {
+			const rows = fromDb();
+			if (rows instanceof Promise) {
+				for (const row of await rows) {
+					addFromDb(row);
+				}
+			} else {
+				for await (const { value } of rows) {
+					addFromDb(value);
+				}
 			}
-		} else {
-			for await (const { value } of rows) {
-				addFromDb(value);
-			}
-		}
+		});
 	}
 
 	const rowsCache: any[] = fromCache ? await fromCache() : await store.getAll();

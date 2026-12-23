@@ -83,6 +83,18 @@ export type ArenaSpec = {
 
 const DEFAULT_MAIN = "#8c1d40";
 
+// San Antonio's: black seats all through.
+const SAN_ANTONIO: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#1b1c1f",
+		seatDark: "#1b1c1f",
+		trim: "#c4ced4",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "ring" },
+};
+
 const NEW_YORK: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	stands: {
 		seat: "#1b2230",
@@ -225,6 +237,8 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	},
 	"PHX|Phoenix": PHOENIX,
 	"PHO|Phoenix": PHOENIX,
+	"SAS|San Antonio": SAN_ANTONIO,
+	"SA|San Antonio": SAN_ANTONIO,
 	// New York's: seats of the darkest blue all through.
 	"NYK|New York": NEW_YORK,
 	"NYC|New York": NEW_YORK,
