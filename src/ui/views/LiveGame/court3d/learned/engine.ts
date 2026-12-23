@@ -330,6 +330,17 @@ import {
 	OFF_LEAN,
 } from "./offLook.ts";
 import { OFF_ROOM_FAR, OFF_ROOM_W, offRoom } from "./offRoom.ts";
+import {
+	ACT_TRIES,
+	actRoom,
+	CLEAR_FAR,
+	CLEAR_FIRST,
+	CLEAR_LAST,
+	CLEAR_RIM,
+	CLEAR_W,
+	caughtRoom,
+	clearFloor,
+} from "./clearOut.ts";
 import { wayPull } from "./offWays.ts";
 import {
 	MAN_W,
@@ -2726,6 +2737,9 @@ export const playLearned = (
 	// stream, so the rest play as they did.)
 	const mateRng = rngOf((seed ^ 0x27d4eb2f) >>> 0);
 	const mateU = Array.from({ length: 10 }, () => mateRng.normal());
+	// (And for his room from where it is to be caught next: clearOut.ts.)
+	const clearRng = rngOf((seed ^ 0x3956c25b) >>> 0);
+	const clearU = Array.from({ length: 10 }, () => clearRng.normal());
 	const roomRng = rngOf((seed ^ 0x9159015a) >>> 0);
 	const roomU = Array.from({ length: 100 }, () => roomRng.normal());
 	const roomAt = new Int32Array(100).fill(-1);
@@ -3664,6 +3678,27 @@ export const playLearned = (
 		// by it together: picked by himself, then timed, then placed, a man in
 		// by the rim due it soon could be nowhere else. Worked out at PLACE_AT
 		// for a man as he is first asked about.)
+		// (And that the other mates leave him the room there that NBA ones did:
+		// clearOut.ts caughtRoom - each as he is going, half a second on at the
+		// most.)
+		const caughtW = cfg.caughtRoom ?? 1;
+		const roomLog = (i: number, x: number, y: number, c: number): number => {
+			const r = Math.hypot(x - RIM_X, y - RIM_Y);
+			const ahead = Math.min(c, 5) / 10;
+			let sum = 0;
+			for (let q = 0; caughtW > 0 && q < 10; q++) {
+				if (off[q] && q !== i && q !== holder) {
+					sum += caughtRoom(
+						r,
+						Math.hypot(
+							x - xy[2 * q]! - v[2 * q]! * ahead,
+							y - xy[2 * q + 1]! - v[2 * q + 1]! * ahead,
+						),
+					);
+				}
+			}
+			return caughtW * sum;
+		};
 		const placed: (number[] | undefined)[] = [];
 		const placeOdds = (k: number, c: number): number => {
 			const i = mates[k]!;
@@ -3679,7 +3714,7 @@ export const playLearned = (
 						xy[2 * i]!,
 						xy[2 * i + 1]!,
 						(x, y) =>
-							Math.exp(reachAtLog(i, x, y, at)) *
+							Math.exp(reachAtLog(i, x, y, at) + roomLog(i, x, y, at)) *
 							(rim ? caughtAtOdds(Math.hypot(x - RIM_X, y - RIM_Y)) : 1),
 					),
 				),
@@ -4209,6 +4244,7 @@ export const playLearned = (
 					where +
 					way +
 					reachAtLog(j, x, y, dtf) +
+					roomLog(j, x, y, dtf) +
 					ways[q]! -
 					(kw * crowd * crowd + rimW * off * off) / soft
 				);
@@ -4948,6 +4984,9 @@ export const playLearned = (
 	// 1.5 s after that: a place drawn from it, on the floor. Where the ball plan
 	// has him catch it, or the game his shot, one of a few that goes with it -
 	// see oneWay.ts.)
+	// (How likely NBA mates in the last action placed were to leave the next
+	// catch the room these do, over the likeliest.)
+	let actLeft = 1;
 	const placeOf = (
 		e: ReturnType<typeof actionsApply>["E"][number],
 		dts: number,
@@ -4976,7 +5015,35 @@ export const playLearned = (
 					? { x: spot[0], y: spot[1], at: rel }
 					: undefined;
 		if (!due) {
-			return draw();
+			// (A mate's off where the ball is to be caught next, as NBA ones were:
+			// clearOut.ts actRoom - where he will be by then, on his way there.)
+			const roomW = cfg.actRoom ?? 1;
+			if (!plan || roomW <= 0 || !off[i] || i === holder || plan.c <= fs) {
+				return draw();
+			}
+			const a = Math.min(1, (plan.c - fs) / ACT_AFTER);
+			const r = Math.hypot(plan.lx - RIM_X, plan.ly - RIM_Y);
+			let at = draw();
+			let sum = 0;
+			for (let z = 0; z < PLACE_DRAWS; z++) {
+				const p = z === 0 ? at : draw();
+				const w = Math.exp(
+					roomW *
+						actRoom(
+							r,
+							Math.hypot(
+								xy[2 * i]! + (p[0] - xy[2 * i]!) * a - plan.lx,
+								xy[2 * i + 1]! + (p[1] - xy[2 * i + 1]!) * a - plan.ly,
+							),
+						),
+				);
+				sum += w;
+				if (rng.next() * sum < w) {
+					at = p;
+				}
+			}
+			actLeft *= sum / PLACE_DRAWS;
+			return at;
 		}
 		const a = Math.min(1, Math.max(0, (due.at - fs) / ACT_AFTER));
 		const near =
@@ -5416,7 +5483,71 @@ export const playLearned = (
 			}
 			logit[y] = logit[y]! + Math.log(after / all);
 		}
-		const y = came
+		// (One called: when it starts, who is in it, how it is guarded and where
+		// each of them is 1.5 s on.)
+		const called = (y: number, hands: boolean) => {
+			const e = E[y - 1]!;
+			const hd = actionsHeads(N, e);
+			const dl = Float64Array.from(hd.dt);
+			for (let b = 0; b < dl.length; b++) {
+				if (!came && (b < lo[y]! || b >= top[y]!)) {
+					dl[b] = -Infinity;
+				}
+			}
+			const b = pickFrom(dl, rng);
+			let fs = Math.min(until - 1, t + Math.round((b + rng.next()) * 2));
+			if (came) {
+				fs = Math.min(until - 1, Math.max(t, came.at));
+			}
+			if (hands) {
+				// (The very pass: it starts as he lets it go.)
+				byHand(t);
+				fs = Math.min(until - 1, Math.max(t, plan!.c - 2));
+			}
+			if (fs < t) {
+				return;
+			}
+			// (Who: the offense's main man and his partner.)
+			const ty = actTy(y);
+			let m0: number;
+			let m1 = -1;
+			if (y <= 3) {
+				m0 = holder;
+			} else if (y <= 15) {
+				const k = Math.floor((y - 4) / 3);
+				const o = (y - 4) % 3;
+				m0 = o === 2 ? mates[k]! : holder;
+				m1 = o === 2 ? -1 : mates[k]!;
+			} else {
+				const k = Math.floor((y - 16) / 3);
+				let j = (y - 16) % 3;
+				j = j >= k ? j + 1 : j;
+				m0 = mates[j]!;
+				m1 = mates[k]!;
+			}
+			// (... and the defense's, how it guards ball screens and handoffs.)
+			const cov = ty <= 2 ? pickFrom(covLogits(hd.cov), rng) : -1;
+			// (WHOSE MAN A SCREEN OFF THE BALL IS SET ON: his own, as the matchup
+			// has it - as the net was fitted, and as the labeller sees one. Set on
+			// whichever defender was nearest him, half the ones that came to
+			// nothing were on another man's: the screener's own, 45 in 100 of
+			// those, come out with him. NBA, the nearest is his own 86 in 100 times
+			// 1.5 s before; ours 65.)
+			const muAt = Math.max(t0, t - 1) * 10;
+			const ownMan = (j: number) => (ty === 3 ? S.MU[muAt + j]! : nearD(j));
+			const d0 = ownMan(m0);
+			const d1 = m1 >= 0 ? ownMan(m1) : -1;
+			const men = [m0, m1, d0, d1 === d0 ? -1 : d1];
+			const dts = (fs - t) / 10;
+			actLeft = 1;
+			const at = men.map((i, r) =>
+				i < 0 ? undefined : placeOf(e, dts, r, cov, i, xy, fs),
+			);
+			return { fs, ty, m0, m1, cov, ownMan, men, at, left: actLeft };
+		};
+		// (And as likely as the men in it leave the next catch its room: called
+		// again without it as often as NBA ones there were fewer.)
+		let y = came
 			? 4 + 3 * mates.indexOf(came.s)
 			: handY >= 0
 				? handY
@@ -5425,64 +5556,21 @@ export const playLearned = (
 		if (handOn && !hands && t === touchAt) {
 			notHands();
 		}
-		if (y === 0) {
+		let act = y > 0 ? called(y, hands) : undefined;
+		for (
+			let z = 1;
+			act && !came && !hands && act.left < 1 && rng.next() >= act.left;
+			z++
+		) {
+			logit[y] = -Infinity;
+			y = z < ACT_TRIES ? pickFrom(logit, rng) : 0;
+			act = y > 0 ? called(y, false) : undefined;
+		}
+		if (!act) {
 			planNone(t);
 			return;
 		}
-		const e = E[y - 1]!;
-		const hd = actionsHeads(N, e);
-		const dl = Float64Array.from(hd.dt);
-		for (let b = 0; b < dl.length; b++) {
-			if (!came && (b < lo[y]! || b >= top[y]!)) {
-				dl[b] = -Infinity;
-			}
-		}
-		const b = pickFrom(dl, rng);
-		let fs = Math.min(until - 1, t + Math.round((b + rng.next()) * 2));
-		if (came) {
-			fs = Math.min(until - 1, Math.max(t, came.at));
-		}
-		if (hands) {
-			// (The very pass: it starts as he lets it go.)
-			byHand(t);
-			fs = Math.min(until - 1, Math.max(t, plan!.c - 2));
-		}
-		if (fs < t) {
-			planNone(t);
-			return;
-		}
-		// (Who: the offense's main man and his partner.)
-		const ty = actTy(y);
-		let m0: number;
-		let m1 = -1;
-		if (y <= 3) {
-			m0 = holder;
-		} else if (y <= 15) {
-			const k = Math.floor((y - 4) / 3);
-			const o = (y - 4) % 3;
-			m0 = o === 2 ? mates[k]! : holder;
-			m1 = o === 2 ? -1 : mates[k]!;
-		} else {
-			const k = Math.floor((y - 16) / 3);
-			let j = (y - 16) % 3;
-			j = j >= k ? j + 1 : j;
-			m0 = mates[j]!;
-			m1 = mates[k]!;
-		}
-		// (... and the defense's, how it guards ball screens and handoffs.)
-		const cov = ty <= 2 ? pickFrom(covLogits(hd.cov), rng) : -1;
-		// (WHOSE MAN A SCREEN OFF THE BALL IS SET ON: his own, as the matchup
-		// has it - as the net was fitted, and as the labeller sees one. Set on
-		// whichever defender was nearest him, half the ones that came to
-		// nothing were on another man's: the screener's own, 45 in 100 of
-		// those, come out with him. NBA, the nearest is his own 86 in 100 times
-		// 1.5 s before; ours 65.)
-		const muAt = Math.max(t0, t - 1) * 10;
-		const ownMan = (j: number) => (ty === 3 ? S.MU[muAt + j]! : nearD(j));
-		const d0 = ownMan(m0);
-		const d1 = m1 >= 0 ? ownMan(m1) : -1;
-		const men = [m0, m1, d0, d1 === d0 ? -1 : d1];
-		const dts = (fs - t) / 10;
+		const { fs, ty, m0, m1, cov, ownMan, men } = act;
 		const wp = [
 			Number.NaN,
 			Number.NaN,
@@ -5498,7 +5586,7 @@ export const playLearned = (
 			if (i < 0) {
 				continue;
 			}
-			const [px, py] = placeOf(e, dts, r, cov, i, xy, fs);
+			const [px, py] = act.at[r]!;
 			// (From the time it starts: see wayFrom. His screen's play, if he
 			// is still in one, kept till it is over.)
 			if (inScreen(i, t)) {
@@ -9331,6 +9419,7 @@ export const playLearned = (
 			// own share of NBA mates who stood as far from him were. Not one in
 			// a screen; one with a catch or his shot to get to still gets there.
 			const mtW = cfg.mateW ?? MATE_W;
+			let mateOn = false;
 			const mx = holder >= 0 ? holder : flight ? flight.to : -1;
 			apart(() => {
 				if (cH === 0 && mtW > 0 && off[i] && mx >= 0 && i !== mx && !scr) {
@@ -9396,12 +9485,102 @@ export const playLearned = (
 						}
 						// (Only if he could be inside it by then.)
 						if (d0 < fl + cfg.vmax * 0.4) {
+							mateOn = true;
 							cH = AHEAD;
 							cW = mtW;
 							cA = fl;
 							cB = Infinity;
 						}
 					}
+				}
+			});
+			// ROOM WHERE IT IS GOING (clearOut.ts): nor any nearer the place it
+			// is to be caught next than his own share of NBA mates who stood as
+			// far from that, that long before. Of the two, the one he would
+			// otherwise come farther inside.
+			const clW = cfg.clearW ?? CLEAR_W;
+			let clearOn = false;
+			apart(() => {
+				if (
+					clW <= 0 ||
+					!off[i] ||
+					!plan ||
+					flight ||
+					i === holder ||
+					i === plan.j ||
+					scr
+				) {
+					return;
+				}
+				const soon = plan.c - t;
+				const px = plan.lx;
+				const py = plan.ly;
+				const pr = Math.hypot(px - RIM_X, py - RIM_Y);
+				const d0 = Math.hypot(x0 - px, y0 - py);
+				if (
+					soon < CLEAR_FIRST ||
+					soon > CLEAR_LAST ||
+					pr < CLEAR_RIM[0]! ||
+					pr >= CLEAR_RIM.at(-1)! ||
+					d0 >= CLEAR_FAR
+				) {
+					return;
+				}
+				const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+				clearU[i] =
+					keepU * clearU[i]! + Math.sqrt(1 - keepU * keepU) * clearRng.normal();
+				const w = Math.max(0, t - 2) * 10 + i;
+				const wx = gen[w * 2]!;
+				const wy = gen[w * 2 + 1]!;
+				let fl = Math.min(
+					clearFloor(pr, soon, d0, normalCdf(clearU[i]!)),
+					d0 + roomTurn((d0 - Math.hypot(wx - px, wy - py)) / 0.2),
+				);
+				if (goal) {
+					fl = Math.min(
+						fl,
+						Math.hypot(goal[0] - px, goal[1] - py) +
+							(MATE_REACH * Math.max(0, dueAt - t - AHEAD)) / 10,
+					);
+				}
+				if (rdOn) {
+					fl = Math.min(fl, Math.hypot(rdToX - px, rdToY - py));
+				}
+				const gx = x0 + (x0 - wx) * (AHEAD / 2);
+				const gy = y0 + (y0 - wy) * (AHEAD / 2);
+				const inside = fl - Math.hypot(gx - px, gy - py);
+				// (Nor in behind the help, by where it is to be caught.)
+				const back = Math.hypot(x0 - cX, y0 - cY);
+				const on = (cA + cB) / 2 / Math.max(back, 0.1);
+				const shut =
+					cH > 0 &&
+					!mateOn &&
+					!cutting &&
+					inNow[i]! >= 0 &&
+					Math.hypot(cX + (x0 - cX) * on - px, cY + (y0 - cY) * on - py) < fl;
+				if (
+					cH === 0 ||
+					shut ||
+					(mateOn && inside > cA - Math.hypot(gx - cX, gy - cY))
+				) {
+					if (d0 < fl + cfg.vmax * 0.4) {
+						cH = AHEAD;
+						cW = clW;
+						cX = px;
+						cY = py;
+						cA = fl;
+						cB = Infinity;
+					}
+				} else if (
+					!mateOn &&
+					inside > 0 &&
+					(!hfOn || inside > hfR - Math.hypot(gx - hfX, gy - hfY))
+				) {
+					clearOn = true;
+					hfOn = true;
+					hfX = px;
+					hfY = py;
+					hfR = fl;
 				}
 			});
 			// ROOM OFF THE BALL (offRoom.ts): no nearer a mate who hasn't it
@@ -10818,7 +10997,7 @@ export const playLearned = (
 				hfX,
 				hfY,
 				hfR,
-				hpW: off[i] ? (roomOn ? orW : inW) : hpW,
+				hpW: off[i] ? (roomOn ? orW : clearOn ? clW : inW) : hpW,
 				plOn,
 				plX,
 				plY,

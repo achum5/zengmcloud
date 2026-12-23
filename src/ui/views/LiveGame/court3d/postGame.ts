@@ -261,6 +261,25 @@ const oneTo = (
 	return clamp((inside - 0.12) * 2.2 + over * 0.8 + ends, 0, MOST);
 };
 
+// AND WHERE THERE IS ROOM FOR IT. Of 1,292 NBA men who held it down there with
+// their man between them and the rim (81 games of tracking), 24 in 100 went to
+// work on him: 31 with their second nearest mate 22 ft off and more, 7 with him
+// within 15; 36 with the nearest help 13 ft off, 17 inside 6. So `odds` of it
+// go by how far off those are as he starts, over the middle one's: the nearest
+// mate, the second, the help (feet, no further than ROOM.far counted).
+const ROOM = { by: [0.034, 0.078, 0.049], far: [24, 28, 14], mid: 2.66 };
+export const roomed = (one: number, off: number[]): number => {
+	if (one <= 0) {
+		return 0;
+	}
+	let l = -ROOM.mid;
+	for (const [k, by] of ROOM.by.entries()) {
+		l += by * Math.min(ROOM.far[k]!, off[k] ?? ROOM.far[k]!);
+	}
+	const odds = (one / (1 - one)) * Math.exp(l);
+	return odds / (1 + odds);
+};
+
 // SEALED FOR IT: caught with his man on him already, he had him on his back
 // before it came - down wide, an arm on him, his other hand out where he wants
 // the ball - as long as he has been set there (slower than this, feet a
@@ -371,10 +390,27 @@ const posted = (
 	if (!man || least > MAN) {
 		return undefined;
 	}
+	const mates: number[] = [];
+	let helper = Infinity;
+	for (const o of tl.tracks.values()) {
+		if (o.pid < 0 || o === tr || o === man || !shownAt(o, up)) {
+			continue;
+		}
+		if (o.team === tr.team) {
+			mates.push(near(o, t0));
+		} else {
+			helper = Math.min(helper, near(o, t0));
+		}
+	}
+	mates.sort((a, b) => a - b);
 	const beat = Math.round(q.out / 7);
 	if (
 		hash01(pid * 31 + man.pid, beat) >
-		oneTo(level, pid, man.pid, q.act?.anim ?? "")
+		roomed(oneTo(level, pid, man.pid, q.act?.anim ?? ""), [
+			mates[0] ?? Infinity,
+			mates[1] ?? Infinity,
+			helper,
+		])
 	) {
 		return undefined;
 	}
