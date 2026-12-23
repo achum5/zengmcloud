@@ -1145,16 +1145,34 @@ describe("on through the catch", () => {
 				assert.strictEqual(throughJumpers(new Map([[1, blocked]]), ball), 0);
 				assert.deepEqual(blocked.moves, before);
 			}
-			// One side of a straight dribble join can own the shared pace.
+			// A straight route can omit either speed or leave all joins unmarked.
 			const variants: Track[] = [];
+			const unmarked = structuredClone(shooter);
 			for (let q = 1; q < shooter.moves.length - 1; q++) {
 				const incoming = structuredClone(shooter);
 				const outgoing = structuredClone(shooter);
 				delete incoming.moves[q]!.v0;
 				delete outgoing.moves[q - 1]!.v1;
 				variants.push(incoming, outgoing);
+				delete unmarked.moves[q]!.v0;
+				delete unmarked.moves[q - 1]!.v1;
 			}
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
+			variants.push(unmarked);
+			if (!extra && waypoint === 1600 && pickup === 1400) {
+				// An explicit stop on either side still owns the plant.
+				for (const arrivalStop of [true, false]) {
+					const stopped = structuredClone(unmarked);
+					if (arrivalStop) {
+						stopped.moves[0]!.v1 = 0;
+					} else {
+						stopped.moves[1]!.v0 = 0;
+					}
+					throughJumpers(new Map([[1, stopped]]), ball);
+					assert.strictEqual(stopped.moves[0]!.t1, waypoint);
+					assert.strictEqual(stopped.moves[0]!.v1 ?? 0, 0);
+				}
+			}
 			for (const variant of variants) {
 				assert.strictEqual(throughJumpers(new Map([[1, variant]]), ball), 1);
 				assert.deepEqual(variant.moves, shooter.moves);

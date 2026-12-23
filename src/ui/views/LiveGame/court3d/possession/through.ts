@@ -2399,15 +2399,17 @@ const pastArc = (team: number, p: { x: number; y: number }): number => {
 // 5.7 ft/s at -600 ms and 4.8 at -400. Keep the individual drift draw.
 const pullUpPlantTime = (release: number) => release - 400;
 
-// Route markers can specify the shared speed on either stride. A
-// missing speed on both sides, an explicit stop or a conflict stays split.
+// A straight, uninterrupted dribble can cross an unpaced route marker.
+// Use the drive planner's continuity rule. Both callers also check that
+// the path is straight before merging, and explicit stops stay split.
 const sharedPickupPace = (a: Move, b: Move) => {
-	const speed = a.v1 ?? b.v0;
-	if (!speed || (a.v1 !== undefined && b.v0 !== undefined && a.v1 !== b.v0)) {
-		return false;
+	if (a.v1 !== undefined && b.v0 !== undefined) {
+		return a.v1 > 0 && a.v1 === b.v0;
 	}
-	return a.v1 === b.v0 || (a.anim === "dribble" && b.anim === "dribble" &&
-		!a.steady && !b.steady && a.face === undefined && b.face === undefined);
+	const speed = a.v1 ?? b.v0;
+	return a.anim === "dribble" && b.anim === "dribble" &&
+		!a.steady && !b.steady && a.face === undefined && b.face === undefined &&
+		(speed === undefined ? driveTurn(a, b) !== undefined : speed > 0);
 };
 
 const planPullUp = (
