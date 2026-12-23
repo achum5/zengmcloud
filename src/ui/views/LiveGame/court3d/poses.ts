@@ -21342,16 +21342,10 @@ export const pokeWith = (pid: number): AnimName => {
 	const r = x - Math.floor(x);
 	return r < 0.5 ? "poke" : r < 0.75 ? "pokeSwipe" : "pokeChop";
 };
-const TRIPLES = ["triple", "tripleHigh", "tripleSweep"] as const;
-// Each man's own way of facing up with it, the same every game - and, having
-// held it a while (since t0; so many turns of it gone), another and back.
-export const tripleWith = (pid: number, t0 = 0, turns = 0): AnimName => {
+// Each man's own way of facing up with it, the same every game.
+export const tripleWith = (pid: number): AnimName => {
 	const r = styleUnit(pid, 18);
-	const own = r < 0.55 ? 0 : r < 0.8 ? 1 : 2;
-	const k = Math.floor(turns);
-	const x = Math.sin(pid * 9.13 + t0 * 0.0053 + k * 4.71) * 43758.5453;
-	const other = k % 2 === 1 ? (x - Math.floor(x) < 0.5 ? 1 : 2) : 0;
-	return TRIPLES[(own + other) % 3]!;
+	return r < 0.55 ? "triple" : r < 0.8 ? "tripleHigh" : "tripleSweep";
 };
 // Each man's own way of boxing out, the same every game.
 export const boxOutWith = (pid: number): AnimName => {
@@ -21893,6 +21887,73 @@ export const carried = (q: Pose, anim: AnimName): Pose =>
 // front of it at least this.)
 const HIP_CLEAR = 0.85;
 const HIP_OUT = 0.3;
+// The ball in his hands off where his move has it, over (w, 0 to 1) to where
+// it goes as he stands with it (see moves/ballWay.ts: how high off the floor,
+// how far to his left - a typical man's), and both his hands on it: out in
+// front of him however high it is, in closer to a side of him than straight
+// ahead - never through him.
+export type BallAt = readonly [u: number, s: number, w: number];
+const TYPICAL_H = bodyOf().H;
+const WAY_OFF = 0.3;
+const WAY_AHEAD = 0.62;
+const WAY_SIDE = 1.05;
+// (No higher over his shoulders than this, feet.)
+const WAY_UP = 1.75;
+export const carryAt = (
+	b: Body,
+	held: { sk: Skeleton; ball: V3 },
+	q: Pose,
+	[up, to, w]: BallAt,
+): { sk: Skeleton; ball: V3 } => {
+	const { sk, ball } = held;
+	const k = b.H / TYPICAL_H;
+	const top = (sk.armR.root.u + sk.armL.root.u) / 2;
+	const u = Math.min(up * k, top + WAY_UP * k);
+	// (His middle at that height: up his trunk from his hips to his chest, and
+	// on up over it.)
+	const rise = Math.max(
+		0,
+		Math.min(1.3, (u - sk.pelvis.u) / (sk.chest.u - sk.pelvis.u)),
+	);
+	const mf = sk.pelvis.f + (sk.chest.f - sk.pelvis.f) * rise;
+	const ms = sk.pelvis.s + (sk.chest.s - sk.pelvis.s) * rise;
+	const side = WAY_SIDE * Math.tanh(to / WAY_SIDE);
+	const out = side / WAY_SIDE;
+	const at = v3(
+		mf + (WAY_OFF + WAY_AHEAD * (1 - out * out)) * k,
+		ms + side * k,
+		u,
+	);
+	const goes = v3(
+		ball.f + (at.f - ball.f) * w,
+		ball.s + (at.s - ball.s) * w,
+		ball.u + (at.u - ball.u) * w,
+	);
+	// (His hands on it at once but for a move that had one off it.)
+	const over = Math.min(1, w * 4);
+	const hand = (arm: Limb, sgn: 1 | -1, wr: number): Limb =>
+		mixArm(
+			arm,
+			armOff(
+				b,
+				sk,
+				v3(goes.f - 0.06, goes.s + sgn * BALL_RADIUS * 1.05, goes.u),
+				wr,
+				sgn,
+				0,
+				q.flare,
+			),
+			over,
+		);
+	return {
+		sk: {
+			...sk,
+			armR: hand(sk.armR, -1, q.wrN),
+			armL: hand(sk.armL, 1, q.wrF),
+		},
+		ball: goes,
+	};
+};
 // Where the ball is while he holds it, and his skeleton with his hands put
 // on it the way the move holds it - so the ball is in his hands, not
 // floating somewhere between them.
