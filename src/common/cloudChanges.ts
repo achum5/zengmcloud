@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1991,
+		date: "2026-12-23",
+		text: "3D games on iPhones: the sound is built to come back after a call, a locked screen or another app, and if it doesn't, tapping the screen restarts it. Whistles and baskets from before you turned the sound on no longer all go off at once. Sound stays with the picture on Bluetooth earbuds, and leaving a game lets your own music play again.",
+	},
+	{
+		n: 1990,
+		date: "2026-12-23",
+		text: "3D games: players battle longer inside. A defender near the basket moves with his man now, step for step, instead of a beat behind him, and when a shot goes up he gets into his man and stays on him for the rebound.",
+	},
+	{
+		n: 1989,
+		date: "2026-12-23",
+		text: "3D games: a player turning around could come out a hair different on an iPhone than on a computer, enough for the two to drift into showing different plays. Everybody sees the same game again.",
+	},
+	{
 		n: 1988,
 		date: "2026-12-23",
 		text: "3D games: passes that get a crowd going. Players now throw it behind their back, wrap it around the man in front of them near the basket, drop it off in mid-air, whip it across the court with one hand, look one way and pass the other, and touch it straight on to the next man. The better the passer, the more you'll see, and only when the pass is there.",

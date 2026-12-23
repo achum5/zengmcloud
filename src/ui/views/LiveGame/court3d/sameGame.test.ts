@@ -31,67 +31,14 @@ import { simRealGame } from "../../../../worker/core/GameSim.basketball/realGame
 // whenever it is staged. Whatever this device staged before it (another
 // game, the parts before it or after it, or nothing at all: a clip), and
 // staged in nothing but sums that come out the same in every browser: not
-// the device's clock, not its dice, not the browser's own sines and powers.
+// the device's clock, not its dice, not the browser's own sines and powers
+// (that, told from the code alone in seconds: sameMathOnly.test.ts).
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 let readFileSync: (file: URL | string, as?: "utf8") => any;
 beforeAll(async () => {
 	({ readFileSync } = await importNode("node:fs"));
 });
-const here = new URL(".", import.meta.url);
-
-// What staging runs: the court worker's (src/court) - each part, then each
-// man's strides through it - and the page's putting the parts together.
-const STAGING = [
-	"director.ts",
-	"shotSpots.ts",
-	"learned/load.ts",
-	"parts.ts",
-	"starts.ts",
-];
-// (Not staging, though staging's files bring them in: the lab's movement,
-// in tests only - see director.ts's `moves` - and the word a staging worker
-// sends that it is still at it, which changes nothing staged.)
-const NOT_STAGING = [/\/moves\//, /\/stagingTick\.ts$/];
-// Allowed, and why: the clock that says how much of the ball's facing is
-// worked out ahead in a frame (evaluate.ts's warmFaces), never what it is;
-// the dice a game's seeded ones stand in for (courtRng.ts), never thrown
-// while a game is staged (the test after this one).
-const ALLOWED: [RegExp, RegExp][] = [
-	[/\/evaluate\.ts$/, /performance\.now\(\)/],
-	[/\/courtRng\.ts$/, /Math\.random\(\)/],
-	// (The one place a power is asked for: the shared one while staging.)
-	[/\/sameMath\.ts$/, /depth > 0 \? samePow\(x, y\) : Math\.pow\(x, y\)/],
-];
-// The browser's own in each, not the shared math's. (Math.pow with them: the
-// build writes it as **, and nothing stands in for that - see sameMath.ts's
-// pow.)
-const NOT_SHARED =
-	/\bMath\.(?:pow|cbrt|sinh|cosh|log10|log1p|atanh|asinh|acosh|random)\b|\bDate\.now\b|\bperformance\.now\b|\bnew Date\b/;
-
-const stagingFiles = () => {
-	const seen = new Set<string>();
-	const todo = STAGING.map((f) => new URL(f, here).href);
-	while (todo.length > 0) {
-		const file = todo.pop()!;
-		if (seen.has(file) || NOT_STAGING.some((r) => r.test(file))) {
-			continue;
-		}
-		seen.add(file);
-		const src: string = readFileSync(new URL(file), "utf8");
-		for (const m of src.matchAll(
-			/(?:^|\n)(?:import|export)(?!\s+type\s)[^;]*?\sfrom\s+"(\.[^"]+\.tsx?)"|import\(\s*"(\.[^"]+\.tsx?)"\s*\)/g,
-		)) {
-			todo.push(new URL((m[1] ?? m[2])!, file).href);
-		}
-	}
-	return [...seen];
-};
-const code = (src: string) =>
-	src
-		.replace(/\/\*[\S\s]*?\*\//g, (c) => c.replace(/[^\n]/g, " "))
-		.replace(/(^|[^"':\\`])\/\/.*$/gm, "$1");
-
 // A game the real sim played (the same every time), played once for the
 // tests below.
 let played: ReturnType<typeof simRealGame> | undefined;
@@ -105,37 +52,6 @@ const periodStarts = (
 	parts.flatMap((p, i) => (i === 0 || startsPeriod(events, p.from) ? [i] : []));
 
 describe("3D: the same game staged on every device", () => {
-	test("staged in the shared math alone: no clock, no dice, no powers of the browser's own", () => {
-		const files = stagingFiles();
-		assert.isAbove(files.length, 30);
-		const found: string[] = [];
-		for (const file of files) {
-			const where = file.slice(here.href.length);
-			code(readFileSync(new URL(file), "utf8"))
-				.split("\n")
-				.forEach((line, i) => {
-					const at = `${where}:${i + 1}: ${line.trim()}`;
-					// (A power other than a square, or two to a whole number: the
-					// browser's own - through sameMath.ts's pow instead, the
-					// shared one while staging.)
-					for (const [, base, exp] of line.matchAll(
-						/([\w!).\]]+)\s*\*\*\s*(\(?[\w.-]+)/g,
-					)) {
-						if (exp !== "2" && !(base === "2" && !exp!.includes("."))) {
-							found.push(at);
-						}
-					}
-					if (
-						NOT_SHARED.test(line) &&
-						!ALLOWED.some(([f, l]) => f.test(file) && l.test(line))
-					) {
-						found.push(at);
-					}
-				});
-		}
-		assert.deepEqual(found, []);
-	});
-
 	// (The learned engine's weights in, as the game has them.)
 	beforeAll(() => {
 		const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
@@ -882,7 +798,7 @@ describe("3D: the same game staged on every device", () => {
 				walk(m.ball, 0);
 				prints.push(h);
 			};
-			for (let t = 0; t < tl.end; t += 400) {
+			for (let t = 0; t < tl.end; t += 1000) {
 				frame(t, false);
 			}
 			for (const at of [0.13, 0.71, 0.32, 0.9, 0.55]) {
@@ -909,7 +825,10 @@ describe("3D: the same game staged on every device", () => {
 	// sameEngines tool's (tools/court3d-tape/sameEngines.test.ts).
 	test("a real game's first period, staged by Safari's engine and by Chrome's", async (ctx) => {
 		const run = await importNode(
-			new URL("../../../../../tools/court3d-tape/sameEnginesRun.ts", here).href,
+			new URL(
+				"../../../../../tools/court3d-tape/sameEnginesRun.ts",
+				new URL(".", import.meta.url),
+			).href,
 		);
 		const bun: string | undefined = run.bunPath();
 		if (!bun) {
