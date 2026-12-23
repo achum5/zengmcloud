@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2023,
+		date: "2026-12-23",
+		text: "3D game sound: the crowd reacts like a real NBA crowd. It rises while a big shot is in the air, stays loud after a home basket, longest late in a close game, and goes quiet when the road team hits a big one. There are new real recordings of groans, boos, gasps and roars, and a miss or a free throw gets its reaction right away instead of up to a second late.",
+	},
+	{
 		n: 2022,
 		date: "2026-12-23",
 		text: "3D faces: no more coal smeared across players' faces. Stubble now grows where a real beard does, all the way round the jaw and up to the ears, in the player's own hair color, and shaved heads get the same treatment.",
