@@ -571,6 +571,25 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "tilt",
 	},
+	// Scotiabank Arena (opened in February 1999 as the Air Canada Centre; its
+	// center board is 2015's).
+	toronto: {
+		v: 1,
+		homes: [{ abbrev: "TOR", region: "Toronto", from: 1999 }],
+		colors: {
+			plaster: "#2b2c31",
+			panel: "#4d4e54",
+			column: "#5a564f",
+			suiteWall: "#b7a27f",
+			slab: "#7f7c75",
+			riserL: "#5d5a56",
+			concreteL: "#6f6b64",
+			cream: "#b7ad98",
+			tanEdge: "#b9bbbd",
+			steel: "#6f7573",
+		},
+		board: "belt",
+	},
 	oklahomacity: {
 		v: 1,
 		homes: [

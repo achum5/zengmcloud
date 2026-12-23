@@ -41,6 +41,9 @@ export type ArenaSpec = {
 		// Its third (Miami's: a pattern of gold ones all round its red seats -
 		// bowl.py's "third").
 		seatThird?: string;
+		// Its upper deck's, where that isn't the lower bowl's (Toronto's: slate
+		// blue over burgundy - bowl.py's "upper").
+		seatUpper?: string;
 		// Its seats' shells, where they aren't the color of what is sat on
 		// (Cleveland's: wine cushions in black shells).
 		seatShell?: string;
@@ -242,6 +245,21 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 			seat: "#1c1d20",
 			seatDark: "#1c1d20",
 			trim: "#1c2a5e",
+			signShare: 0.03,
+			tunnelEvery: 2,
+		},
+		jumbotron: { style: "cube", board: "ring" },
+	},
+	// Toronto's: black seats low down, gold over them, burgundy behind those,
+	// slate blue up top, all in black shells.
+	"TOR|Toronto": {
+		stands: {
+			seat: "#6a1c29",
+			seatDark: "#1a1b1e",
+			seatThird: "#b5823c",
+			seatUpper: "#3a4c5a",
+			seatShell: "#1b1c1f",
+			trim: "#1b2a54",
 			signShare: 0.03,
 			tunnelEvery: 2,
 		},

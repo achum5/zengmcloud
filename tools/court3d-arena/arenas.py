@@ -3433,6 +3433,293 @@ SAN_ANTONIO = {
 
 ARENAS["sanantonio"] = SAN_ANTONIO
 
+
+# SCOTIABANK ARENA, Toronto (its center board of 2015), measured (2026-12-23)
+# off its seat views, laid out flat by flat; five real photos solved together
+# with its two ribbon boards agree with their plan to 1% (948 ft round, 950 by
+# the arena's own guide) and say the views stand taller than it does: every
+# height here is the photos'. The scorer's table's side is the far one, the
+# press gondola the near one.
+#   No round corner: four flats to each, every row and ring keeping them. One
+# lower bowl, black seats, gold over them, red at the top; behind the baskets
+# a steep stand pulled out over it, its own walls, a way out to the floor at
+# each corner between the two. A ring of open suites, a ribbon board right
+# round over them; eighteen rows of slate blue up the sides and round the
+# corners to the suites at each end, three floors of them at the left, two at
+# the right, a second board under them; along both sides a long gondola hung
+# from the roof over the top rows.
+def _TOR(ft, D=89.1):
+    return ("R", ft, D)
+
+
+_TOR_LOW = {"front": 15.2, "rd": 2.82}
+_TOR_RISES = [(1, 1.04), (5, 0.99), (16, 1.147)]
+_TOR_UP = {"front": 90.5, "rd": 3.36, "z0": 48.8, "rise": 2.1}
+_TOR_BACK = _TOR_UP["front"] + 18 * _TOR_UP["rd"]
+_TOR_TOP = _TOR_UP["z0"] + 17 * _TOR_UP["rise"]
+_TOR_MATS = ("slab", "riserL", "concreteL")
+# Where the sides' rows end beside the pulled-out stand's, and where the ends'
+# start: the edge between the two.
+_TOR_SEAM = [(52.0, _TOR(115.5, 52.0)), (62.0, _TOR(123.0, 62.0)), (71.6, _TOR(131.5, 71.6)), (94.2, _TOR(151.6, 94.2))]
+_TOR_BOX = _TOR(174.0, 98.0)  # the ends' suites' two corners
+_TOR_BARE = _TOR(150.0, 98.2)  # the right end's open middle, no suites in it
+_TOR_VOM = {"w": 4.6, "door": 7.0, "stairs": (-1, 1), "stairW": 3.0, "sign": 1.6, "h0": 2.6, "h1": 2.6}
+_TOR_LIT = ("from", "nr", _TOR_BARE, "fr", _TOR_BARE)
+_TOR_OPEN = ("from", "fr", _TOR_BARE, "nr", _TOR_BARE)
+
+
+def _tor_stand(sg):
+    # The pulled-out stand behind a basket, a few chairs on the floor before it.
+    f = 0 if sg < 0 else 180
+    x = lambda b: -b if sg < 0 else 94.0 + b
+    return [
+        {
+            "at": (x(16.6), 25.0), "face": f, "rows": 23, "z0": 1.0, "aisleW": 4.0, "mats": ("slab", "black"),
+            "bent": {
+                "front": [(0.0, 0.0), (20.0, 0.0), (64.0, -4.5)], "back": [(0.0, 64.9), (19.2, 64.9), (64.0, 46.4)],
+                "rises": [(1, 0.42), (10, 0.76), (18, 0.95)],
+                "edge": [(0, 36.0), (11, 36.5), (12, 45.0), (17, 53.5), (23, 60.0)],
+                "aisles": [[(0, 0.0)], [(0, 24.0), (23, 33.5)]],
+                "kinds": [(0, "dark"), (18, "third")], "side": "fascia", "rail": (3.0, "steel"),
+            },
+        },
+        *({"at": (x(9.6), 25.0 + s * 13.0), "face": f, "w": 16.0, "rows": 2, "pitch": 3.0} for s in (-1, 1)),
+    ]
+
+
+def _tor_gondola(s, booth):
+    # A gondola along one side (+1 the near one): its front, its underside, the
+    # chairs at its counter, its white walls, the navy eave over it; the near
+    # one's left end closed in, with windows.
+    y = 25.0 + s * 130.0
+    side = 1 if s > 0 else -1
+    navy, white = "trim", "tanEdge"
+    x0 = -36.0 if booth else -70.0
+    ends = [(0.0, 84.2), (0.0, 87.6), (2.4, 92.5), (0.6, 98.6), (3.6, 108.0), (17.0, 108.0), (17.0, 82.0), (1.2, 82.0)]
+    out = [
+        {
+            "line": [(x0, y), (164.0, y)], "side": side,
+            "sect": [
+                (navy, [(0.0, 84.2), (0.0, 87.6), (0.6, 87.6), (0.6, 85.0)]),
+                (white, [(0.0, 84.2), (1.2, 82.0), (17.0, 82.0)]),
+                ("fascia", [(0.6, 85.0), (9.0, 85.0), (9.0, 86.4), (16.0, 86.4)]),
+                (white, [(16.0, 86.4), (16.0, 96.5), (0.6, 98.6)]),
+                (navy, [(0.6, 98.6), (3.6, 108.0)]),
+                ("fascia", [(3.6, 108.0), (17.0, 108.0), (17.0, 82.0)]),
+            ],
+            "ends": (navy, ends), "rows": [(4.6, 85.0)], "kind": "dark",
+            "fins": {"every": 18.0, "mat": white, "pts": [(0.7, 87.6), (2.6, 92.5), (0.7, 98.5), (15.9, 96.4), (15.9, 86.4), (0.7, 85.1)]},
+            "hangers": {"at": (3.6, 16.6), "every": 33.0, "z": 108.0, "top": 121.0},
+        }
+    ]
+    if booth:
+        out.append(
+            {
+                "line": [(-70.0, y), (x0, y)], "side": side,
+                "sect": [
+                    (navy, [(0.0, 84.2), (0.0, 90.6)]), ("concourse", [(0.0, 90.6), (0.0, 95.4)]), (navy, [(0.0, 95.4), (0.6, 98.6), (3.6, 108.0)]),
+                    (white, [(0.0, 84.2), (1.2, 82.0), (17.0, 82.0)]), ("fascia", [(3.6, 108.0), (17.0, 108.0), (17.0, 82.0)]),
+                ],
+                "ends": (navy, ends),
+            }
+        )
+    return out
+
+
+def _tor_floor(side, z, zc, front, ribbon=None):
+    # One floor of an end's suites: its slab's front, its rooms.
+    sp = ("end", _TOR_BOX, side)
+    zb, zt = front
+    out = [{"span": sp, "mat": "fascia", "pts": [(100.0, zb - 0.3), (98.0, zb - 0.3), (98.0, zb)]}]
+    out.append({"span": sp, "mat": "ribbon" if ribbon else "panel", "pts": [(98.0, zb), (98.0, zt)]})
+    out.append({"span": sp, "mat": "fascia", "pts": [(98.0, zt), (98.6, zt), (98.6, z - 1.2)]})
+    room = {"span": sp, "D": (98.6, 118.0), "ceilD": 98.6, "z": (z, zc), "every": 14.5, "rows": 2, "step": 0.6, "mats": ("suiteWall", "suiteWall", "column"), "ceil": "cream", "lights": 3, "lit": 1.5}
+    return out, room
+
+
+_TOR_FLOORS = [
+    _tor_floor("left", 65.6, 71.6, (63.0, 66.4), True),
+    _tor_floor("left", 75.2, 82.4, (71.9, 76.4)),
+    _tor_floor("left", 86.0, 94.6, (82.7, 87.2)),
+    _tor_floor("right", 66.6, 79.2, (64.0, 67.3), True),
+    _tor_floor("right", 83.8, 94.6, (79.5, 84.6)),
+]
+
+# The pale ceiling that hangs over each end's suites, creased, a flat piece of
+# it out over each corner's top rows: in quads, each laid in six (the near
+# side's light is its corners' alone).
+def _tor_sky():
+    c1, c2, c3, c4 = (-85.0, 140.0, 104.0), (-103.0, 118.0, 104.0), (-111.0, 88.0, 104.0), (-113.0, 25.0, 104.0)
+    b1, b2, b3 = (-124.0, 152.0, 104.0), (-150.0, 100.0, 104.0), (-150.0, 25.0, 104.0)
+    f1, f2, f3 = (-86.0, 118.0, 107.0), (-86.0, 88.0, 108.5), (-86.0, 25.0, 109.0)
+    quads = [
+        ((-68.5, 154.0, 104.0), (-90.5, 192.0, 104.0), b1, c1), (c1, b1, b1, c2), (c2, b1, b2, c3), (c3, b2, b3, c4),
+        (c1, c2, c2, f1), (c2, c3, f2, f1), (c3, c4, f3, f2),
+    ]
+    out = []
+    for a, b, c, d in quads:
+        at = lambda u, v: tuple((p * (1 - u) + q * u) * (1 - v) + (s_ * (1 - u) + r * u) * v for p, q, r, s_ in zip(a, b, c, d))
+        for i in range(3):
+            for j in range(2):
+                pts = [at(u / 3, v / 2) for u, v in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
+                pts = [p for k, p in enumerate(pts) if p != pts[k - 1]]
+                if len(pts) > 2:
+                    out += [
+                        {"mat": "tanEdge", "pts": [(47.0 + e * (x - 47.0), 25.0 + s * (y - 25.0), z) for x, y, z in pts]}
+                        for e in (1, -1)
+                        for s in (1, -1)
+                    ]
+    return out
+
+
+TORONTO = {
+    "SIDE_BACK": 15.2,
+    "END_BACK": 44.9,
+    "RC": 8.0,
+    "FACETS": [(70.03, 40.2), (74.4, 39.43), (78.25, 37.62), (81.6, 34.91), (83.5, 32.36), (91.9, 11.91)],
+    "WALL": "plain",
+    "SEAT": "#6d1f2b",
+    "SEAT_THIRD": "#b98a45",
+    "SEAT_UPPER": "#3c4f5e",
+    "TRIM": "#1b2a54",
+    "SLAB": "#8a8780",
+    "RISER_L": "#6b6863",
+    "STEPS": "#8f8a7c",
+    "PLASTER": "#34353a",
+    "PANEL": "#55565b",
+    "COLUMN": "#4a4a4e",
+    "SUITE_WALL": "#cbb894",
+    "CREAM": "#c9bda6",
+    "TAN_EDGE": "#c9cbce",
+    "STEEL": "#7f8583",
+    "ROOF_Z": 122.0,
+    "TRUSS_GRID": True,
+    "TRUSS_GRID_Y": 34.0,
+    "TRUSS_PANEL": 17.0,
+    "TRUSS_RUN": (-123.0, 217.0),
+    "CATWALK": (-62.0, 156.0, -74.0, 124.0),
+    "CATWALK_SIDES": True,
+    "CATWALK_Z": 104.0,
+    "FLOOR_RING": True,
+    # (The roof lit up more than most; the ends' pale ceilings from in front.)
+    "ROOF_WASH": 1.6,
+    "WASHES": [
+        ((47.0 + e * (-78.0 - 47.0), 25.0 + dy, 96.0), (47.0 + e * (-100.0 - 47.0), 25.0 + dy * 1.05, 106.0), (44.0, 4.0), 5000.0)
+        for e in (1, -1)
+        for dy in (-104.0, -52.0, 0.0, 52.0, 104.0)
+    ],
+    "BANNERS_BACK": 82.0,
+    "DECKS": {
+        "at": {"ribbon": 89.1, "ribbons": [(46.9, 49.9), (63.0, 66.4)], "upper": (89.1, 49.9), "top": (_TOR_BACK, _TOR_TOP)},
+        "aisleW": 3.8,
+        "bends": True,
+        "railMat": "alum",
+        "decks": [
+            # The lower bowl along the sides and round the corners.
+            {
+                "span": ("side", _TOR(147.5)), **_TOR_LOW, "rows": 28, "z0": 1.4, "rises": _TOR_RISES, "rise": (1.0, 0.0), "seatW": 1.75, "kind": "lower",
+                "kinds": [(("side", _TOR(200.0)), 0, 9, "dark"), (("side", _TOR(200.0)), 10, 19, "third"), (("side", _TOR(106.0)), 20, 23, "third"), (("side", S(22.0)), 10, 12, "dark")],
+                "edge": [(15.2, _TOR(78.0, 15.2)), (31.9, _TOR(87.7, 31.9)), (32.2, _TOR(96.8, 32.2)), (38.0, _TOR(104.3, 38.0)), (45.0, _TOR(109.8, 45.0)), *_TOR_SEAM],
+                "ends": [(0.0, "slab", 0.8)],
+                "mats": _TOR_MATS, "wall": "black", "lip": 2.3, "cap": "black", "jut": ("slab", 0.6), "accent": "slab", "wayMat": "slab",
+                "aisles": [
+                    {"at": S(22.2), "rows": (8, 28)}, S(66.0), {"at": _TOR(108.0), "rows": (8, 28)},
+                ],
+                "ways": [
+                    {**_TOR_VOM, "at": [S(22.2), S(66.0), _TOR(108.0)], "rows": (20, 25), "lip": 1.7},
+                    {**_TOR_VOM, "at": [S(0)], "w": 6.4, "rows": (3, 7), "lip": 1.0, "door": 7.0},
+                    {**_TOR_VOM, "at": [S(44.8)], "w": 3.6, "rows": (1, 6), "lip": 1.0, "door": 7.0, "stairs": (-1,), "stairW": 2.6},
+                    # (The way in to the corner's platform.)
+                    {**_TOR_VOM, "at": [_TOR(128.0)], "w": 4.4, "rows": (20, 24), "lip": 2.4, "stairs": (), "only": ("fl", "nr")},
+                ],
+                "pens": [{"from": _TOR(72.0), "to": _TOR(146.0), "rows": (17, 20), "wall": "slab", "lip": 0.8, "only": ("fl", "nr")}],
+            },
+            # Behind the baskets: what is over the pulled-out rows.
+            {
+                "span": ("end", _TOR(147.5)), "front": 51.86, "rd": 2.82, "rows": 15, "z0": 16.8, "rises": [(1, 0.99), (3, 1.147)], "rise": (1.0, 0.0), "seatW": 1.75, "kind": "lower", "foot": 9.0,
+                "edge": _TOR_SEAM, "ends": [(0.0, "slab", 0.8)],
+                "mats": _TOR_MATS, "wall": "slab", "accent": "slab", "wayMat": "slab",
+                "aisles": [E(0), [(52.0, _TOR(188.0)), (70.0, _TOR(193.0)), (94.0, _TOR(193.5))], {"at": _TOR(153.0), "rows": (3, 15)}],
+                "ways": [{**_TOR_VOM, "at": [E(0), _TOR(193.5), _TOR(153.0)], "rows": (7, 12), "lip": 1.7}],
+                "pens": [{"from": _TOR(150.0), "to": _TOR(162.0), "rows": (4, 7), "wall": "slab", "lip": 0.8, "only": ("fl", "nr")}],
+            },
+            # The upper deck: eighteen rows, a few on round each end.
+            {
+                "span": ("ring",), **{k: v for k, v in _TOR_UP.items() if k != "rise"}, "rows": 18, "rise": (_TOR_UP["rise"], 0.0), "seatW": 1.75, "kind": "upper", "foot": 47.4,
+                "mats": _TOR_MATS, "wall": None, "accent": "slab", "wayMat": "slab",
+                "short": [
+                    (("end", _TOR(166.0, 90.5), "left"), 3), (("end", _TOR(152.6, 90.5), "right"), 6),
+                    (("corner", _TOR(149.5, 90.5), _TOR(152.6, 90.5), "fr", "nr"), 8), (("corner", _TOR(146.4, 90.5), _TOR(149.5, 90.5), "fr", "nr"), 12),
+                ],
+                "aisles": [
+                    S(22.2), S(66.0), {"at": _TOR(106.0), "only": ("fl", "nl")}, {"at": _TOR(147.0), "only": ("fl", "nl")}, {"at": _TOR(182.5), "only": ("fl", "nl")},
+                    {"at": _TOR(101.5), "only": ("fr", "nr")}, {"at": _TOR(136.5), "only": ("fr", "nr")}, {"at": _TOR(177.0), "only": ("fr", "nr")}, E(0),
+                ],
+                "ways": [
+                    {**_TOR_VOM, "at": sts, "rows": (2, 6), "door": 7.4, "sign": 3.0, "lip": 3.2, "only": qs}
+                    for sts, qs in (([S(22.2), S(66.0), _TOR(106.0), _TOR(147.0)], ("fl", "nl")), ([S(22.2), S(66.0), _TOR(101.5), _TOR(136.5)], ("fr", "nr")))
+                ]
+                + [{**_TOR_VOM, "at": [_TOR(177.0), E(0)], "rows": (2, 6), "door": 7.4, "sign": 1.6, "lip": 0.4, "h1": 1.0, "only": ("fr", "nr")}],
+                "pens": [
+                    {"from": S(15.0), "to": S(-15.0), "rows": (1, 4), "wall": "slab", "lip": 0.8, "only": ("nr",)},
+                    {"from": _TOR(78.0), "to": _TOR(96.5), "rows": (1, 4), "wall": "slab", "lip": 0.8, "only": ("fl",)},
+                ],
+            },
+        ],
+        "rooms": [
+            # The suites right round but for the right end's middle, a dark room
+            # open to its rows; the left end's lounge, over its three.
+            {"span": _TOR_LIT, "D": (98.8, 117.0), "ceilD": 98.8, "z": (38.6, 45.6), "every": 14.5, "rows": 2, "step": 0.9, "mats": ("suiteWall", "suiteWall", "column"), "lights": 3, "lit": 1.6},
+            {"span": _TOR_OPEN, "D": (98.2, 117.0), "ceilD": 96.0, "z": (31.0, 45.6), "every": 30.0, "rows": 0, "mats": ("fascia", "fascia", "column"), "ceil": "fascia", "lights": 3, "lit": 0.7},
+            {"span": ("end", _TOR_BOX, "left"), "D": (100.6, 118.0), "ceilD": 100.0, "z": (55.1, 62.6), "every": 24.0, "rows": 0, "mats": ("fascia", "woodDark", "column"), "ceil": "fascia", "lights": 3, "lit": 0.7},
+            *(room for _, room in _TOR_FLOORS),
+        ],
+        "strips": [
+            # The walk behind the lower bowl's last row, its back wall; the
+            # suites' gray front over it.
+            {"span": ("ring",), "mat": "slab", "pts": [(94.2, 31.0), (98.4, 31.0)]},
+            {"span": _TOR_LIT, "mat": "plaster", "pts": [(98.4, 31.0), (98.4, 35.6), (98.2, 35.6)]},
+            {"span": _TOR_LIT, "mat": "panel", "pts": [(98.2, 35.6), (98.2, 38.9), (98.8, 38.9), (98.8, 36.8)], "ends": "panel"},
+            # The ribbon board, right round, the slab behind it.
+            {"span": ("ring",), "mat": "fascia", "pts": [(98.8, 45.6), (89.9, 46.4), (89.1, 46.4), (89.1, 46.9)]},
+            {"span": ("ring",), "mat": "ribbon", "pts": [(89.1, 46.9), (89.1, 49.9)]},
+            {"span": ("ring",), "mat": "slab", "pts": [(89.1, 49.9), (89.1, 50.2), (89.7, 50.2), (89.7, 48.8), (90.6, 48.8)], "rail": None},
+            # The ends' floors of suites, a ribbon board under the lowest.
+            *(s for strips, _ in _TOR_FLOORS for s in strips),
+            *({"span": ("end", _TOR_BOX, side), "mat": m, "pts": p} for side in ("left", "right") for m, p in (("panel", [(98.6, 94.6), (98.0, 94.6), (98.0, 98.0), (118.0, 100.0)]),)),
+            {"span": ("end", _TOR_BOX, "right"), "mat": "fascia", "pts": [(110.7, 59.3), (110.7, 63.7), (100.0, 63.7)]},
+            # Behind the top rows: a dark wall, a beam round it, the dark over it.
+            *(
+                {"span": sp, "mat": m, "pts": p, "n": 3 if m == "plaster" else 1}
+                for sp in (("side", _TOR(230.0, 151.0), "far"), ("side", _TOR(230.0, 151.0), "near"))
+                for m, p in (("plaster", [(_TOR_BACK, _TOR_TOP), (_TOR_BACK, 94.6)]), ("slab", [(_TOR_BACK, 94.6), (_TOR_BACK - 0.8, 94.6), (_TOR_BACK - 0.8, 97.6), (_TOR_BACK, 97.6)]))
+            ),
+            {"span": ("ring",), "mat": "black", "pts": [(_TOR_BACK, 97.6), (_TOR_BACK, 122.0)], "n": 2},
+            # The ways out to the floor, on in under the corners' rows.
+            {"span": ("corner", _TOR(76.0, 15.2), _TOR(98.0, 32.0)), "mat": "tunnelFloor", "pts": [(15.2, 0.02), (52.0, 0.02)]},
+            {"span": ("corner", _TOR(85.0, 32.0), _TOR(99.0, 32.0)), "mat": "concourse", "pts": [(52.0, 0.0), (52.0, 7.6)]},
+            {"span": ("corner", _TOR(87.7, 32.0), _TOR(96.8, 32.0)), "mat": "suiteCeil", "pts": [(32.2, 7.0), (52.0, 7.0)]},
+            {"span": ("corner", _TOR(87.7, 32.0), _TOR(96.8, 32.0)), "mat": "panel", "pts": [(32.0, 7.0), (32.0, 9.6), (32.6, 9.6), (32.6, 8.2)]},
+        ],
+        "walls": [
+            # The suites' blocks' sides at the left end.
+            {"at": _TOR(174.0, 98.0), "only": ("fl", "nl"), "mat": "plaster", "pts": [(98.0, 53.0), (151.0, 84.0), (151.0, 98.0), (98.0, 98.0)]},
+        ],
+        "slants": [
+            {"from": (_TOR(174.0, 98.0), 98.0), "to": (_TOR(197.8, 151.0), 151.0), "only": ("fr", "nr"), "mat": "plaster", "z": ((53.0, 98.0), (84.0, 98.0))},
+        ],
+        "panels": _tor_sky(),
+        "hung": [*_tor_gondola(1, True), *_tor_gondola(-1, False)],
+        "blocks": [
+            *_tor_stand(-1),
+            *_tor_stand(1),
+            # Chairs along each side, before the drape at the foot of the bowl.
+            *({"at": (47.0, 25.0 + s * 33.6), "face": f, "w": 118.0, "rows": 2, "pitch": 3.0, "z0": 0.3, "rise": 0.35, "aisles": (-22.0, 22.0), "aisleW": 3.6, "kind": "third"} for s, f in ((1, 270), (-1, 90))),
+        ],
+    },
+}
+ARENAS["toronto"] = TORONTO
+
 # OKLAHOMA CITY - Paycom Center (2002; Ford Center and Chesapeake Energy
 # Arena before). Its plan (2026-12-23) from its own seat views, unrolled deck
 # by deck onto the path round the floor; its size (the views draw it a seventh

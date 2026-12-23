@@ -166,6 +166,17 @@ or a run to make, or the shooter near his shot. Fitted on 75 SportVU games.
 `settings.behindW` 0 turns it off. After the shot, `../glass.ts` (jumpers)
 and `../glassClose.ts` (shots let go inside 10 ft) take over.
 
+**Round the rim as the ball comes** (`roundRim.ts`, `ROUND THE RIM AS THE BALL
+COMES` in `engine.ts`). The other half of where a mate off the ball is: how far
+along the arc he goes in 0.4 s, by how fast the man with the ball goes in and
+whether it is round toward him or off him, where he is himself, the degrees
+between them and how he is going already, at his own draw among NBA mates. So a
+corner man lets a drive come and lifts behind it, and does not run on ahead of
+it. `mateRoom.ts` sends him no farther off than that. Once his man has left him
+or the ball is driven in his key lets him go and he is held close to it
+(`ROUND_BAND`); till then only loosely (`ROUND_LOOSE`), his key saying where. Fitted on 55 SportVU games,
+21 more held out. `settings.roundW` 0 turns it off.
+
 **One way at a time** (`oneWay.ts`; `keysFrom`, `placesNow` in `engine.ts`). A
 man in an action has a place to be 1.5 s after it starts and a key by the next
 catch, and drawn apart they sent him one way and then straight back. His key is

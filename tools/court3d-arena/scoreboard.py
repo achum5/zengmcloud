@@ -39,6 +39,8 @@
 #       inside, one over each end - see build_skirt;
 #       quad: another's, four bowed ones edge to edge, more along the sides and
 #       over the ends - see build_quad;
+#       belt: another's, four leaning ones between two belts of screen - see
+#       build_belt;
 #       bow: another's, two long ones bent in at the middle, two more bent out over
 #       them - see build_bow; loop: another's, four screens round a drum between
 #       two rings - see build_loop; wedge: another's, two long ones between two
@@ -129,6 +131,8 @@ if STYLE == "skirt":
     PX.update(main=13.6, lower=14, name=16)
 if STYLE == "quad":
     PX.update(main=12.8, name=15, belly=8)
+if STYLE == "belt":
+    PX.update(main=20, bar=27, lower=20, name=19)
 if STYLE == "bay":
     # (Its screens the biggest of all, and so many: no more pixels in all.)
     PX.update(main=10.8, bar=14, name=14)
@@ -857,11 +861,11 @@ BAY = {
 }
 
 
-def panel(lo, hi, reg, out, lip=0.35, thick=1.0, back=None, mat="housing"):
+def panel(lo, hi, reg, out, lip=0.35, thick=1.0, back=None, mat="housing", behind=None):
     """A screen in its frame through two lines of points, its foot and its
     top (left to right from in front), as bowed, sagging or leaning as they
     are; facing `out` (x, y); back: what it shows behind (a region), if it is
-    seen from both sides."""
+    seen from both sides; behind: its back's material, if not."""
     lo, hi = [Vector(p) for p in lo], [Vector(p) for p in hi]
     n = len(lo) - 1
     o = Vector((*out, 0.0))
@@ -899,7 +903,7 @@ def panel(lo, hi, reg, out, lip=0.35, thick=1.0, back=None, mat="housing"):
     for i in range(n):
         j = i + 1
         if not back:
-            face([at(p + d) for p in (lo[i], lo[j], hi[j], hi[i])], "back" if mat == "back" else "deck", -o)
+            face([at(p + d) for p in (lo[i], lo[j], hi[j], hi[i])], behind or ("back" if mat == "back" else "deck"), -o)
         face([at(lo[i]), at(lo[j]), at(lo[j] + d), at(lo[i] + d)], mat, (0, 0, -1))
         face([at(hi[i]), at(hi[j]), at(hi[j] + d), at(hi[i] + d)], mat, (0, 0, 1))
     for i, k in ((0, n), (n, 0)):
@@ -1737,6 +1741,77 @@ def build_tilt():
     return None, z0
 
 
+# Scotiabank Arena's own (STYLE=belt), of 2015: four big screens (32.3 x 18.9
+# ft, the maker's figures) leaning out as they go up, the home team's colors
+# down the corners between them; a belt of screens round over them (44.1 a
+# side), one round under them with the score (38.6 a side); the building's
+# name under that on each side, and inside four more (14.2 x 7.9) that look
+# down and in, their pale backs out. How far out and how high each is: off
+# two game photos whose cameras are solved, 2026-12-23. And the name again on
+# the dark wall on either side of the right end's suites.
+BELT = {
+    # (As DRUM's.)
+    "main": ((19.1, 16.15), (21.1, 16.15), 52.6, 71.35),
+    "bar": ((19.5, 18.5), (19.8, 18.8), 48.3, 52.25),
+    "lower": ((22.2, 21.2), (22.4, 21.4), 71.7, 75.65),
+    "bow": 1.2,
+    "name": (13.5, 2.35, 45.75, 20.1),
+    # (Half its width; its foot: how far out, z; its top.)
+    "inner": (7.1, (18.2, 42.6), (12.6, 48.2)),
+    "roof": 119.0,
+    # (The wall: from and to, x and y, the near side's; the sign on it.)
+    "wall": ((203.1, 98.5), (230.2, 150.8), (0.46, 0.83), (86.0, 88.35)),
+}
+
+
+def build_belt():
+    for k in ("main", "bar", "lower"):
+        lo, hi, z0, z1 = BELT[k]
+        lip = 0.2 if k == "main" else 0.12
+        flo, fhi = bowed_foot(*lo, BELT["bow"], 6), bowed_foot(*hi, BELT["bow"], 6)
+        n = len(flo) // 4
+        corner = {"main": "cornerMain", "lower": "cornerBar"}.get(k)
+        # (The same picture each way: its four sides are as wide.)
+        side = {"main": "mainLong", "bar": "barLong"}.get(k, k)
+        skins = [corner if i % n == n - 1 else side for i in range(len(flo))]
+        mid = [((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) for p, q in zip(flo, fhi)]
+        screens_of(mid, skins, math.hypot(z1 - z0, hi[0] - lo[0]) - 2 * lip, k)
+        level(flo, fhi, z0, z1, skins, top="deck", bottom="housing", lip=lip)
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    nw, nh, zn, off = BELT["name"]
+    hw, (d0, z0), (d1, z1) = BELT["inner"]
+    region("name", 2 * nw, nh, "name")
+    for ox, oy in ways:
+        name_sign(nw, nh, zn, off, (ox, oy), foot=BELT["bar"][2])
+        L = lambda d, z: [(CX + ox * d + oy * u, CY + oy * d - ox * u, z) for u in (hw, -hw)]
+        panel(L(d0, z0), L(d1, z1), "wrap", (-ox, -oy), lip=0.3, thick=0.7, mat="plate", behind="plate")
+        for u in (-hw * 0.8, hw * 0.8):
+            at = lambda d, z: (CX + ox * d + oy * u, CY + oy * d - ox * u, z)
+            rod(at(d0 + 0.7, z0 + 0.6), at(d0 + 0.7, BELT["bar"][2]), 0.1, "steel", 4)
+    # What it hangs from: a truss on it, its cables up to the roof; the
+    # speakers round it, a long one off each corner.
+    zt = BELT["lower"][3]
+    truss(bowed_foot(15.0, 12.5, 0.6, 2), zt + 0.02, 2.4, "steel")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 11.0, CY + sy * 11.0
+            box((x - 0.8, y - 0.7, zt + 2.4), (x + 0.8, y + 0.7, zt + 4.0), "cabinet")
+            for o in (-0.4, 0.4):
+                rod((x + o, y, zt + 4.0), (x + o * 2, y, BELT["roof"]), 0.07, "cable", 4)
+            speaker(CX + sx * 40.0, CY + sy * 24.0, 90.0, boxes=11, up=BELT["roof"] - 14)
+    # The name on the end's two walls.
+    a, b, (t0, t1), (za, zb) = BELT["wall"]
+    for s in (1, -1):
+        p, q = (tuple(m + (n - m) * t for m, n in zip(a, b)) for t in (t0, t1))
+        if s < 0:
+            p, q = (q[0], 2 * CY - q[1]), (p[0], 2 * CY - p[1])
+        o = (-(b[1] - a[1]), s * (b[0] - a[0]))
+        k = 0.35 / math.hypot(*o)
+        (px, py), (qx, qy) = ((v[0] + o[0] * k, v[1] + o[1] * k) for v in (p, q))
+        SIDES.append((face([(px, py, za), (qx, qy, za), (qx, qy, zb), (px, py, zb)], "screen", (*o, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "name"))
+    return bowed_foot(*BELT["bar"][0]), z0
+
+
 # Paycom Center's own (STYLE=wrap): one screen right round (125 ft of it, 24.5
 # high: the maker's figures), flat on its four sides; a band hung out over its
 # top (144 ft, 8 high), its corners round; the building's name on a dark box on
@@ -2424,7 +2499,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "tilt": build_tilt, "wrap": build_wrap, "clocks": build_clocks, "wedge": build_wedge}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "clocks": build_clocks, "wedge": build_wedge}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -2591,6 +2666,9 @@ CAMS = {
     # The wedge's: where the photo it was measured on was taken.
     "wedge": ((-33.4, 163.5, 70.5), (47, 25, 56), 32),
     "wedgeEnd": ((205.0, 40.0, 62.0), (47, 25, 58), 34),
+    # The belts': where a real photo of it was taken, and from the floor seats.
+    "belt": ((-67.8, -87.5, 39.7), (47, 25, 60), 26),
+    "beltLow": ((58, 62, 6), (47, 25, 58), 60),
     "bowLow": ((100, 62, 8), (47, 25, 62), 62),
     "leanLow": ((68, 60, 6), (47, 25, 60), 75),
     # The wrap's: where a photo of it was taken.

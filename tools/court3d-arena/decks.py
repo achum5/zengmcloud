@@ -24,6 +24,8 @@
 # is on.
 #   ("F", 12): along a corner's middle flat, 12 ft from its middle toward the
 # side (less than 0: toward the end).
+#   ("R", 140, 89): so many feet round the bowl from the side's middle toward
+# the end's, measured along the ring that far out.
 #   Round an oval (bowl.py's OVAL), one more: ("A", 50), the way out from the
 # floor there, in degrees from the way a side's middle faces (0) to an end's
 # (90) - the same however far out it is. ("S" and "E" at the D of their third
@@ -81,6 +83,12 @@
 #     [(rows, from, to), ...] none there; panel (a low front before each
 #     row, or the first panelRows), kind (None: no seats, only the steps),
 #     mats (its floors', its fronts'), rail (ft, material: down each side).
+#     bent: one turned round at its sides (Scotiabank Arena's pulled-out rows
+#     behind the baskets): front, back [(along, back), ...] how its first
+#     row's front and its last row's back run from the middle out, alike both
+#     ways, each row between them in turn; edge [(row, along), ...] how far
+#     out each goes; rises [(from row, rise), ...]; aisles [[(row, along),
+#     ...], ...]; kinds [(from row, kind), ...]; side: its sides' material.
 #   walls: a wall across the rows at a station: at, pts [(D, z), ...], mat.
 #   slants: an upright from one (st, D) to another: from, to, z (or a z at
 #     each end), mat; rail on it (ft; railMat: its material, here and on a
@@ -92,7 +100,8 @@
 #     sect [(mat, [(feet back, z), ...]), ...] what it's built of, rows
 #     [(feet back, z), ...] of seats (gaps [ft along, ...] its aisles), rail
 #     [(feet back, z, ft), ...], hangers {"at": [feet back], "every": ft,
-#     "z": their foot}.
+#     "z": their foot, "top": their head, if not the roof's own}, fins {"every": ft, "mat", "pts": [(feet back, z),
+#     ...]} walls across it.
 #   lamps: a lamp at stations (a bar's, a wall lit from in front): at, D, z,
 #     lit (its share of a suite's).
 import math
@@ -165,6 +174,22 @@ def build(k, spec):
         v = along(*lateral(u, Da), Db)
         return u + ((v - u + L / 2) % L - L / 2)
 
+    def ring_at(q, v, D):
+        # The u so many feet on from the side's middle toward the end's, round
+        # the ring of flats as far out as D.
+        on = 1 if q in ("fr", "nl") else -1
+        n = len(SEGS)
+        i = SEG_U.index(k["SIDE_U"]["far" if q[0] == "f" else "near"])
+        past = lambda j: (RC + d_(D)) * math.tan(SEGS[j % n][1] / RC / 2)
+        t = SEGS[i][1] / 2
+        room = t + past(i + on)
+        while v > room:
+            v -= room
+            i = (i + 2 * on) % n
+            t = -past(i - 1) if on > 0 else SEGS[i][1] + past(i + 1)
+            room = SEGS[i][1] + past(i - 1) + past(i + 1)
+        return along(i, t + on * v, D)
+
     def at(q, st, D=None):
         if len(st) > 3:
             # (So many feet on from it along its flat, toward the side.)
@@ -174,6 +199,9 @@ def build(k, spec):
             u = along(i, t + s * st[3], st[2])
             return u if D is None else sq(u, st[2], D)
         kind, v = st[0], float(st[1])
+        if kind == "R":
+            u = ring_at(q, v, st[2])
+            return u if D is None else sq(u, st[2], D)
         left = q[1] == "l"
         far = q[0] == "f"
         if OVAL:
@@ -660,6 +688,8 @@ def build(k, spec):
 
     def _on(pts, D, f):
         # A line of [(D, st), ...] at D: straight in feet between its points.
+        if any(st[0] == "R" for _, st in pts):
+            raise SystemExit("cuts: stations S, C and E")
         if D <= pts[0][0]:
             return sq(f((*pts[0][1][:2], pts[0][0])), pts[0][0], D)
         for (a, sa), (b, sb) in zip(pts, pts[1:]):
@@ -910,7 +940,12 @@ def build(k, spec):
                     if glow and 0 < j < n:
                         # (A bar of light down its front.)
                         band(glow[j % len(glow)], [e - feet_to_u(e, d_(Dc), 0.3), e + feet_to_u(e, d_(Dc), 0.3)], d_(Dc + 0.4), z0 + 2.6, d_(Dc + 0.4), zc - 1.0)
-                    side_poly(rm.get("ends", wall) if j in (0, n) else wall, e, [(d_(Dc + 0.6), z0 - 1.5), (d_(D1), z0 - 1.5), (d_(D1), zc), (d_(Dc + 0.6), zc)])
+                    # (In two, corners halfway up it, over the counter: the near
+                    # side's light is its corners' alone, and the rest of them
+                    # are tucked in dark places.)
+                    zm, m = z0 + min(3.4, (zc - z0) * 0.6), rm.get("ends", wall) if j in (0, n) else wall
+                    side_poly(m, e, [(d_(Dc + 0.6), z0 - 1.5), (d_(D1), z0 - 1.5), (d_(D1), zm), (d_(Dc + 0.6), zm)])
+                    side_poly(m, e, [(d_(Dc + 0.6), zm), (d_(D1), zm), (d_(D1), zc), (d_(Dc + 0.6), zc)])
                     if post:
                         h = feet_to_u(e, d_(Dc), rm.get("postW", 0.7))
                         band(post, [e - h, e + h], d_(Dc + 0.5), z0 - 1.5, d_(Dc + 0.5), zc)
@@ -1007,11 +1042,14 @@ def build(k, spec):
         fx, fy = math.cos(t), math.sin(t)  # the way they look
         ax, ay = -fy, fx  # along the row
         q3 = lambda a, b, z: (cx + ax * a - fx * b, cy + ay * a - fy * b, z)
-        w, rows, pitch = bl["w"], bl["rows"], bl["pitch"]
+        w, rows, pitch = bl.get("w", 0.0), bl["rows"], bl.get("pitch", 0.0)
         z0, rise = bl.get("z0", 0.0), bl.get("rise", 0.0)
         cuts = [(c, bl.get("aisleW", 3.6) / 2) for c in bl.get("aisles", ())]
         pn = bl.get("panel")
         top, front = bl.get("mats", ("tread", "riser"))
+        if bl.get("bent"):
+            bent(bl, bl["bent"], q3, (fx, fy), (ax, ay))
+            return
         if bl.get("within"):
             within(bl, q3, w, rows, pitch, z0, rise, cuts, (fx, fy), (ax, ay))
             return
@@ -1056,6 +1094,78 @@ def build(k, spec):
                     pipe(rm, (x, y, z), (x, y, z + h), 0.06, 4)
         if ztop > 0.02:
             face(front, [q3(-w / 2, rows * pitch, 0), q3(w / 2, rows * pitch, 0), q3(w / 2, rows * pitch, ztop), q3(-w / 2, rows * pitch, ztop)], (-fx, -fy, 0))
+
+    def bent(bl, bn, q3, f, a_):
+        # A block turned round at its sides, each row its own shape between
+        # the first's front and the last's back.
+        rows = bl["rows"]
+        top, front = bl.get("mats", ("tread", "riser"))
+        side = bn.get("side", front)
+        val = lambda pts, r: line(r, [(p[0], p[1]) for p in pts])
+
+        def shape(r):
+            # (Its line at row r's front, one way out: [(along, back), ...].)
+            t = r / rows
+            return [(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t) for p, q in zip(bn["front"], bn["back"])]
+
+        def pick(r, a):
+            # The point so far along that line.
+            pts, s = shape(r), abs(a)
+            for i, ((a0, b0), (a1, b1)) in enumerate(zip(pts, pts[1:])):
+                if s <= a1 or i == len(pts) - 2:
+                    return (a, b0 + (b1 - b0) * (s - a0) / (a1 - a0))
+
+        z = bl.get("z0", 0.0)
+        half = bl.get("aisleW", 3.6) / 2
+        for r in range(rows):
+            if r:
+                z += [h for r0, h in bn["rises"] if r0 <= r][-1]
+            zb = 0.0 if not r else z - [h for r0, h in bn["rises"] if r0 <= r][-1]
+            e0, e1 = val(bn["edge"], r), val(bn["edge"], r + 1)
+            if e1 - e0 > 3.0:
+                e0 = e1
+            mids = [p[0] for p in shape(r + 0.5)[1:-1]]
+            # (Its own bends, its aisles' two sides.)
+            ways_ = sorted({c * s for w in bn["aisles"] for c in (val(w, r + 0.5),) for s in (-1, 1)})
+            e = min(e0, e1)
+            cuts = sorted({-e, e, *(m * s for m in mids for s in (-1, 1) if m < e), *(c + o for c in ways_ for o in (-half, half))})
+            sat = [k_ for r0, k_ in bn["kinds"] if r0 <= r][-1]
+            for a0, a1 in zip(cuts, cuts[1:]):
+                m = (a0 + a1) / 2
+                aisle = any(abs(m - c) < half for c in ways_)
+                l0, l1 = (-e0 if a0 == -e else a0), (e0 if a1 == e else a1)
+                h0, h1 = (-e1 if a0 == -e else a0), (e1 if a1 == e else a1)
+                p0, p1, p2, p3 = pick(r, l0), pick(r, l1), pick(r + 1, h1), pick(r + 1, h0)
+                face("concreteL" if aisle else top, [q3(*p0, z), q3(*p1, z), q3(*p2, z), q3(*p3, z)], (0, 0, 1))
+                face(front, [q3(*p0, zb), q3(*p1, zb), q3(*p1, z), q3(*p0, z)], (*f, 0))
+                if aisle:
+                    continue
+                # (Its seats, square to its own line.)
+                b0, b1 = pick(r + 1, a0), pick(r + 1, a1)
+                ln = math.hypot(b1[0] - b0[0], b1[1] - b0[1])
+                ta, tb = (b1[0] - b0[0]) / ln, (b1[1] - b0[1]) / ln
+                n = int((ln - 0.3) / SW)
+                for j in range(n):
+                    t = ln / 2 + (j - (n - 1) / 2) * SW
+                    x, y, _ = q3(b0[0] + ta * t + tb * 1.0, b0[1] + tb * t - ta * 1.0, 0)
+                    seats.append((x, y, z + 1.45, f[0] * ta + a_[0] * tb, f[1] * ta + a_[1] * tb, sat))
+            for s in (-1, 1):
+                p, q_ = pick(r, e0 * s), pick(r + 1, e1 * s)
+                face(side, [q3(*p, 0.0), q3(*q_, 0.0), q3(*q_, z), q3(*p, z)], (a_[0] * s, a_[1] * s, 0))
+        rl = bn.get("rail")
+        if rl:
+            # (A rail up each side of it.)
+            h, rm = rl
+            zs = [bl.get("z0", 0.0)]
+            for r in range(1, rows + 1):
+                zs.append(zs[-1] + [d for r0, d in bn["rises"] if r0 <= r][-1])
+            for s in (-1, 1):
+                for r0 in range(0, rows, 3):
+                    r1 = min(rows, r0 + 3)
+                    a, b = (q3(*pick(r, val(bn["edge"], r) * s), zs[min(r, rows - 1)]) for r in (r0, r1))
+                    for g in (0.5, 1.0):
+                        pipe(rm, (a[0], a[1], a[2] + h * g), (b[0], b[1], b[2] + h * g), 0.07, 4)
+                    pipe(rm, a, (a[0], a[1], a[2] + h), 0.06, 4)
 
     def within(bl, q3, w, rows, pitch, z0, rise, cuts, f, a_):
         # A block whose rows are cut to a curve behind them: each row's floor
@@ -1125,7 +1235,10 @@ def build(k, spec):
         for i in (0, n - 1):
             if h.get("ends"):
                 mat, sect = h["ends"]
-                acc(mat).poly([q(i, w, z) for w, z in sect])
+                # (Two sheets: one looks out, one in.)
+                dx, dy, _ = dirs[0] if i == 0 else dirs[-1]
+                for o in (0.0, -0.3 if i == 0 else 0.3):
+                    acc(mat).poly([(x + dx * o, y + dy * o, z) for x, y, z in (q(i, w, z) for w, z in sect)])
 
         def along(w, every, from_=0.5):
             # So many feet apart along it, that far back: (x, y, ways).
@@ -1151,11 +1264,17 @@ def build(k, spec):
         for w, z, hi in h.get("rail", ()):
             for i in range(n - 1):
                 pipe("steel", q(i, w, z + hi), q(i + 1, w, z + hi), 0.08, 4)
+        fn = h.get("fins")
+        if fn:
+            # (Walls across it, square to its front.)
+            for t, x, y, d in along(0.0, fn["every"], 0.0):
+                bx, by = -d[1] * sd, d[0] * sd
+                acc(fn["mat"]).poly([(x + bx * w, y + by * w, z) for w, z in fn["pts"]])
         hg = h.get("hangers")
         if hg:
             for w in hg["at"]:
                 for _, x, y, _ in along(w, hg["every"]):
-                    pipe("steel", (x, y, hg["z"]), (x, y, k["fan_z"](x, y)), 0.14, 4)
+                    pipe("steel", (x, y, hg["z"]), (x, y, hg["top"] if "top" in hg else k["fan_z"](x, y)), 0.14, 4)
 
     for h in spec.get("hung", ()):
         hung(h)
@@ -1178,6 +1297,8 @@ def build(k, spec):
             for q in lp.get("only", QUARTERS):
                 x, y, _ = P(at(q, st, lp["D"]), d_(lp["D"]), 0)
                 lamps.append((x, y, lp["z"], lp.get("lit", 1.0), None))
+    for pn in spec.get("panels", ()):
+        face(pn["mat"], pn["pts"], pn.get("out", (0, 0, -1)))
     for pb in spec.get("boxes", ()):
         (x0, x1), (y0, y1), (z0, z1) = pb["x"], pb["y"], pb["z"]
         box(pb["mat"], ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), ((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2))
