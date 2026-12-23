@@ -391,7 +391,7 @@ export const crewFor = (
 		// (Him, whatever the season; his clothes, the season's.)
 		const clothes = coachDress(makeCourtRng(`coachDress|${key}`), team, season);
 		out.push({
-			pid: -11 - t,
+			pid: headCoach(t as Side),
 			role: "coach",
 			team: t as Side,
 			hgt: 70 + r() * 8,
@@ -1082,7 +1082,9 @@ const TIES = ["#7a1f2b", "#1f3f7a", "#2b2b2f", "#6b5a2a"];
 // His team's big plays get a clap; a call against them, sometimes, arms out
 // in disbelief. Over a break he is in the huddle.
 const PACE_MS = 6500;
-const COACH_Y = -2.7;
+export const COACH_Y = -2.7;
+// (A team's head coach, by number.)
+export const headCoach = (team: Side): number => -11 - team;
 const IDLE: AnimName[] = ["crossed", "crossed", "crouch", "ready", "talk"];
 // A tight finish: bent over watching every play, calling out to his five.
 const IDLE_TENSE: AnimName[] = ["crouch", "talk", "crouch", "talk", "point"];

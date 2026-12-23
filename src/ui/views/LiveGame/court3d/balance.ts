@@ -10,11 +10,12 @@
 
 import type { Act, CourtTimeline, Move, Track } from "./director.ts";
 import {
-	evalPlayer,
 	floorSpotOf,
 	forgetRuns,
 	forgetTurns,
 	SEP_MS,
+	turnedTo,
+	yawTarget,
 } from "./evaluate.ts";
 import {
 	type Fell,
@@ -32,7 +33,8 @@ type Pt = { x: number; y: number };
 
 // How badly: a step to catch himself, a hand to the floor, or right down.
 // Or knocked back, going too fast for his feet, and still on them: "reel".
-export type HowBad = "step" | "hand" | "down" | "reel";
+// Or hit in the chest and right over onto his back: "flat".
+export type HowBad = "step" | "hand" | "down" | "reel" | "flat";
 export type Falling = {
 	// Only so far round from the way it takes him (radians, to his right): so
 	// as not to go down in somebody's way (see roomFor).
@@ -59,6 +61,7 @@ const WAY: Record<TakeName, number> = {
 	reel: Math.PI,
 	dive: 0,
 	over: 0,
+	flat: Math.PI,
 	laps: 0,
 	pulls: 0,
 	row: 0,
@@ -103,30 +106,34 @@ export const reeling = (
 };
 // Thrown back and right down: how far he goes, by the pace he has, and how
 // much of what the filmed man went he has the room for - his feet gone from
-// under him, in the air and then on his seat (till SAT_MS). Undefined: not
-// enough of it.
-const SAT_MS = 700;
+// under him, in the air and then on his seat, or on over onto his back (till
+// SLID_MS). Undefined: not enough of it. (Over onto his back, he goes as far
+// as he was hit hard enough to: FLAT_PACE, all the way, ft/s.)
+const SLID_MS = { down: 700, flat: 1400 } as const;
 const SHORTEST = 0.45;
+const FLAT_PACE = 10;
 export const thrownDown = (
 	v: number,
 	rest = 0,
 	room = Infinity,
+	take: "down" | "flat" = "down",
 ): { ms: number; short: number; far: (ms: number) => number } | undefined => {
-	const fell: Fell = { take: "down", yaw: 0, rest };
+	const fell: Fell = { take, yaw: 0, rest };
+	const slid = SLID_MS[take];
 	const filmed = (t: number) => {
 		const g = goneAt(fell, t, false);
 		return Math.hypot(g.f, g.s);
 	};
 	const skids = SKID_S * (v - (filmed(2 * STEP_MS) * 1000) / (2 * STEP_MS));
 	const short = Math.min(
-		1,
-		1 + (room - skids - filmed(fellMs(fell))) / filmed(SAT_MS),
+		take === "flat" ? Math.max(SHORTEST, Math.min(1, v / FLAT_PACE)) : 1,
+		1 + (room - skids - filmed(fellMs(fell))) / filmed(slid),
 	);
 	if (short < SHORTEST) {
 		return undefined;
 	}
 	const film = (t: number) =>
-		filmed(t) - (1 - short) * filmed(Math.min(t, SAT_MS));
+		filmed(t) - (1 - short) * filmed(Math.min(t, slid));
 	const more = v - (film(2 * STEP_MS) * 1000) / (2 * STEP_MS);
 	return {
 		ms: fellMs(fell),
@@ -164,13 +171,15 @@ const goes = (
 ): { take: TakeName; left: boolean; round: number }[] => {
 	const off = Math.abs(rel);
 	const take: TakeName =
-		off < 50 * DEG
-			? "hands"
-			: bad === "hand" && off < 125 * DEG
-				? "hand"
-				: bad === "step"
-					? "rock"
-					: "down";
+		bad === "flat"
+			? "flat"
+			: off < 50 * DEG
+				? "hands"
+				: bad === "hand" && off < 125 * DEG
+					? "hand"
+					: bad === "step"
+						? "rock"
+						: "down";
 	const ways = [false, true].map((left) => ({
 		take,
 		left,
@@ -333,6 +342,26 @@ const howHeReels = (
 	return { act, up, back: way.at(-1)!.t, way };
 };
 
+// (Which way he is turned at `t`, worked out once however many ways down are
+// tried from there: his runs and what he does as they are.)
+const turns = new WeakMap<
+	Track,
+	{ moves: Move[]; acts: Act[]; n: number; yaw: Map<number, number> }
+>();
+const turnedAt = (tl: CourtTimeline, tr: Track, t: number): number => {
+	let k = turns.get(tr);
+	if (k?.moves !== tr.moves || k.acts !== tr.acts || k.n !== tr.acts.length) {
+		k = { moves: tr.moves, acts: tr.acts, n: tr.acts.length, yaw: new Map() };
+		turns.set(tr, k);
+	}
+	let yaw = k.yaw.get(t);
+	if (yaw === undefined) {
+		yaw = turnedTo(tl, tr, t);
+		k.yaw.set(t, yaw);
+	}
+	return yaw;
+};
+
 // HOW IT GOES, worked out and nothing laid: undefined if he is not on the
 // floor for all of it.
 export const howHeFalls = (
@@ -346,7 +375,7 @@ export const howHeFalls = (
 	if (!P || !B) {
 		return undefined;
 	}
-	const { yaw } = evalPlayer(tl, tr.pid, at);
+	const yaw = turnedAt(tl, tr, at);
 	if (bad === "reel") {
 		return howHeReels(tr, at, yaw, P, B, room, brake);
 	}
@@ -354,13 +383,15 @@ export const howHeFalls = (
 	const k = legsOf(tl, tr.pid);
 	// (Short of what the filmed man went, if there is not the room.)
 	const short =
-		bad === "down" && room !== undefined
+		(bad === "down" && room !== undefined) || bad === "flat"
 			? (thrownDown(
 					Math.hypot(P.x - B.x, P.y - B.y) / (STEP_MS / 1000),
 					rest,
 					room,
+					bad,
 				)?.short ?? SHORTEST)
 			: 1;
+	const slid = SLID_MS[bad === "flat" ? "flat" : "down"];
 	const tries = goes(rel, bad).map(({ take, left, round }) => {
 		const fell: Fell = {
 			take,
@@ -380,7 +411,7 @@ export const howHeFalls = (
 			if (short === 1) {
 				return a;
 			}
-			const b = filmed(Math.min(t, SAT_MS));
+			const b = filmed(Math.min(t, slid));
 			return { x: a.x - (1 - short) * b.x, y: a.y - (1 - short) * b.y };
 		};
 		const ms = fellMs(fell);
@@ -391,7 +422,7 @@ export const howHeFalls = (
 		const next =
 			Math.hypot(dx, dy) > FAR_OFF
 				? Math.atan2(dy, dx)
-				: evalPlayer(tl, tr.pid, at + ms).yaw;
+				: yawTarget(tl, tr, at + ms);
 		const turn = wrap(next - yaw - round - goneAt(fell, ms, left).turn);
 		return {
 			fell,
@@ -925,6 +956,9 @@ export const roomFor = (
 	tl: CourtTimeline,
 	tr: Track,
 	{ act, up, way }: Lost,
+	// (But not from him, till then: the man he is down under, or over.)
+	but?: Track,
+	till = Infinity,
 ): number => {
 	const { yaw, round = 0 } = act.fell!;
 	const left = act.mirror === true;
@@ -937,7 +971,10 @@ export const roomFor = (
 	) {
 		const q = way[i]!;
 		const near = [...tl.tracks.values()].flatMap((o) => {
-			const O = o === tr || o.pid < 0 ? undefined : floorSpotOf(o, q.t);
+			const O =
+				o === tr || (o === but && q.t < till) || o.pid < 0
+					? undefined
+					: floorSpotOf(o, q.t);
 			return O && Math.hypot(O.x - q.x, O.y - q.y) < 8 ? [O] : [];
 		});
 		if (near.length === 0) {
@@ -956,6 +993,25 @@ export const roomFor = (
 		}
 	}
 	return least;
+};
+
+// WHERE HE LIES `ms` into it: his head and each foot, from his hips, across
+// the floor (feet) - nothing much either way of them while he is up on them.
+export const liesOut = (
+	{ fell, mirror }: Act,
+	ms: number,
+	k: number,
+): { head: Pt; feet: [Pt, Pt] } => {
+	const { yaw, round = 0 } = fell!;
+	const left = mirror === true;
+	const turned = yaw + round + goneAt(fell!, ms, left).turn;
+	const c = k * Math.cos(turned);
+	const s = k * Math.sin(turned);
+	const [, , right, other, head] = spreadAt(fell!, ms, left).map((p) => ({
+		x: p.f * c - p.r * s,
+		y: p.f * s + p.r * c,
+	}));
+	return { head: head!, feet: [right!, other!] };
 };
 
 // HE GOES. When he is back in the play (ms), or undefined and nothing

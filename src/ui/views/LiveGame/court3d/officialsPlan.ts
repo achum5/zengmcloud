@@ -402,6 +402,11 @@ const callerToTable = (plan: Plan, r: Ref, t: number) => {
 	const to = { ...s, t, trail: r, side: 1 as const };
 	if (s.lead === r) {
 		to.lead = was;
+		// (The free throws are his now, or the end line: whatever he had on as
+		// the trail - a word with a coach - is over.)
+		endAt(plan.posts[was], t);
+		endAt(plan.moves[was], t);
+		endAt(plan.heeds[was], t);
 	} else if (s.slot === r) {
 		to.slot = was;
 	}
@@ -420,6 +425,11 @@ const BUSY_FAR = 6;
 const ITS_HIS = 26;
 const CHOP_BEFORE = 600;
 const CHOP_MS = 1100;
+// (Not yet gone to his place for what comes next so soon after a whistle, ms.)
+const STILL_THERE = 8000;
+// (The other team's ball by the whistle, some of the time: lost this long
+// before it, ms.)
+const LOST_BEFORE = 600;
 // Off to where he hands it in from so long before he has it (ms).
 const HAND_IN_MS = 3200;
 const hasThrowIn = (
@@ -431,18 +441,28 @@ const hasThrowIn = (
 	// The one with the call still to finish making it, till then.
 	busy?: { who: Ref; till: number },
 ) => {
-	const s = shiftAt(plan, t);
-	const team = offenseAt(tl, r.t);
+	// (Where each is: at his place in what comes next, or, given it soon after
+	// the whistle, still by the one he had in the play before.)
+	const blown = (plan.dead.at(-1)?.t0 ?? -Infinity) - LOST_BEFORE;
+	const places = [{ s: shiftAt(plan, t), team: offenseAt(tl, r.t), P: r.at }];
+	if (r.has !== undefined && r.has - blown < STILL_THERE) {
+		places.push({
+			s: shiftAt(plan, blown),
+			team: offenseAt(tl, blown),
+			P: ballSpot(tl, blown),
+		});
+	}
 	let who: Ref | undefined;
 	let near = Infinity;
 	for (const i of REFS) {
 		// (Nor the one who gives it him.)
-		if (i === not || (r.fromBreak && i === s.trail)) {
+		if (i === not || (r.fromBreak && i === places[0]!.s.trail)) {
 			continue;
 		}
 		const d =
-			dist(spotOf(tl, s, i, team, r.at), r.at) +
-			(i === busy?.who ? BUSY_FAR : 0);
+			Math.min(
+				...places.map((p) => dist(spotOf(tl, p.s, i, p.team, p.P), r.at)),
+			) + (i === busy?.who ? BUSY_FAR : 0);
 		if (d < near) {
 			near = d;
 			who = i;

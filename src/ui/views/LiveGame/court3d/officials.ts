@@ -270,34 +270,30 @@ const handedOver = (
 	}
 	return false;
 };
-// Another free throw to come: the throw that gives him the ball back - on its
-// way, or next.
-const givenBack = (
+// When the ball is next in his hands at the line: sent out to him there, or
+// back to him off the shot before.
+const toHimAt = (
 	tl: CourtTimeline,
 	t: number,
 	team: Side,
-): FlySeg | undefined => {
+): number | undefined => {
 	const near = nearBall(team);
-	for (
-		let i = Math.max(
-			0,
-			lastIndex(tl.ball, t, (b) => b.t0),
-		);
-		i < tl.ball.length && tl.ball[i]!.t0 < t + LINE_AHEAD;
-		i++
-	) {
-		const seg = tl.ball[i]!;
-		if (seg.kind === "fly" && "pid" in seg.from && near(seg.to)) {
-			return seg;
+	for (let i = lastIndex(tl.ball, t, (b) => b.t0); i < tl.ball.length; i++) {
+		const seg = tl.ball[i];
+		if (seg?.kind === "fly" && seg.t1 > t && near(seg.to)) {
+			return seg.t1;
+		}
+		if (seg && seg.t0 > t + LINE_AHEAD) {
+			break;
 		}
 	}
 	return undefined;
 };
-const LINE_AHEAD = 14_000;
-// (On his way back in so long before he has it, ms - from so far over from
-// the middle, feet, just off the lane.)
-const LINE_COMES = 2100;
-const LINE_ASIDE = 9;
+const LINE_AHEAD = 15_000;
+// (There a moment before it is, and off back in for it this long before: as
+// the shot comes down, ms.)
+const LINE_READY = 150;
+const LINE_BACK = 1900;
 const lastFreeThrow = (tl: CourtTimeline, t: number): boolean => {
 	const next = tl.beats[lastIndex(tl.beats, t, (b) => b.preStart) + 1];
 	return !next || (next.type !== "ft" && next.type !== "missFt");
@@ -612,16 +608,15 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 		// after the last of them, otherwise back in for the ball as the shot
 		// comes down.
 		if (r === s.lead) {
-			const last = lastFreeThrow(tl, t);
-			const back = last ? undefined : givenBack(tl, t, team);
+			const ball = toHimAt(tl, t, team);
 			return handedOver(tl, t, team, beat!.preStart) &&
-				(last || (back !== undefined && t < back.t1 - LINE_COMES))
-				? { at: { x: X(-1.6), y: strong(last ? 11.5 : LINE_ASIDE) } }
+				(lastFreeThrow(tl, t) || (ball ?? beat!.end) - t > LINE_BACK)
+				? { at: { x: X(-1.6), y: strong(11.5) } }
 				: {
 						at: lineAdmin(team),
 						face: spot(team, FT_SHOOTER_DEPTH, COURT_H / 2),
 						set: true,
-						...(back ? { by: back.t1 - 200 } : {}),
+						...(ball === undefined ? {} : { by: ball - LINE_READY }),
 					};
 		}
 		return r === s.trail
