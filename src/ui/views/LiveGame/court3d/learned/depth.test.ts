@@ -1,0 +1,104 @@
+// Defenders off the ball lean toward the rim no more than NBA ones (depth.ts).
+import { beforeAll, expect, test } from "vitest";
+import {
+	DEPTH_BALL,
+	DEPTH_IN,
+	DEPTH_LOW,
+	DEPTH_NEAR,
+	DEPTH_RIM,
+	DEPTH_TILT,
+	depthTilt,
+} from "./depth.ts";
+import {
+	type LearnedResult,
+	type LearnedStart,
+	playLearned,
+} from "./engine.ts";
+import fx from "./engine.fixture.json" with { type: "json" };
+import { type Nets, parseNets } from "./nets.ts";
+import { placeRow } from "./place.ts";
+
+const importNode = (name: string) => import(/* @vite-ignore */ name);
+let N: Nets;
+beforeAll(async () => {
+	const fs = await importNode("node:fs");
+	const buf: Uint8Array = fs.readFileSync("public/img/possessions/engine.bin");
+	N = parseNets(
+		buf.buffer.slice(
+			buf.byteOffset,
+			buf.byteOffset + buf.byteLength,
+		) as ArrayBuffer,
+	);
+});
+
+const cases = fx as unknown as {
+	start: LearnedStart;
+	result: LearnedResult;
+}[];
+const RIM = [5.25, 25] as const;
+
+test("against sinking, for it on a drive, and let be at the rim and by the ball", () => {
+	for (const row of DEPTH_TILT) {
+		expect(row.length).toBe(DEPTH_BALL.length);
+	}
+	const far = DEPTH_LOW + 5;
+	expect(depthTilt(0, DEPTH_BALL[0]! - 1, far, 22, 20)).toBe(0);
+	expect(depthTilt(0, 28, far, DEPTH_RIM - 1, 20)).toBe(0);
+	expect(depthTilt(0, 28, far, 22, DEPTH_NEAR - 1)).toBe(0);
+	expect(depthTilt(0, 28, far, 22, 20)).toBeGreaterThan(0);
+	expect(depthTilt(DEPTH_IN, 18, far, 22, 20)).toBeLessThan(0);
+	// (The last man back held in.)
+	expect(depthTilt(0, 18, DEPTH_LOW - 1, 22, 20)).toBeLessThan(
+		depthTilt(0, 18, far, 22, 20),
+	);
+});
+
+test("with the ball out past the arc they stand up at their men, not back at the rim", () => {
+	// (How much nearer the rim than his place each man on one off the ball is,
+	// ft; NBA defenders a tenth of a foot the other way.)
+	const deep = (depthW: number) => {
+		const nets = { ...N, settings: { ...N.settings, depthW } };
+		let sum = 0;
+		let n = 0;
+		for (const [q, c] of cases.entries()) {
+			for (let seed = 1; seed <= 12; seed++) {
+				const g = playLearned(nets, c.start, c.result, q * 37 + seed);
+				for (let f = 15; f < g.frames.length; f += 3) {
+					const { xy, mu, holder } = g.frames[f]!;
+					if (holder < 0) {
+						continue;
+					}
+					const at = (k: number) =>
+						[xy[k * 2]! - RIM[0], xy[k * 2 + 1]! - RIM[1]] as const;
+					const [bx, by] = at(holder);
+					if (Math.hypot(bx, by) < 24) {
+						continue;
+					}
+					for (const [i, man] of c.start.men.entries()) {
+						const own = mu[i]!;
+						if (man.off || own === holder || own < 0) {
+							continue;
+						}
+						const [px, py] = at(own);
+						const r = Math.hypot(px, py);
+						if (r < DEPTH_RIM) {
+							continue;
+						}
+						const [x, y] = at(i);
+						const row = placeRow(px, py, bx, by);
+						const a = row[0]! / 100;
+						const b = row[1]! / 100;
+						sum -=
+							((x - a * px - b * bx) * px + (y - a * py - b * by) * py) / r;
+						n += 1;
+					}
+				}
+			}
+		}
+		return sum / n;
+	};
+	const before = deep(0);
+	const now = deep(1);
+	expect(before - now).toBeGreaterThan(0.3);
+	expect(Math.abs(now)).toBeLessThan(0.5);
+}, 120_000);

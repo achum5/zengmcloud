@@ -151,6 +151,7 @@ import {
 	goOnWho,
 	offFloor,
 } from "./goOn.ts";
+import { depthTilt } from "./depth.ts";
 import {
 	PLACE_BAND,
 	PLACE_KEEP,
@@ -1620,6 +1621,8 @@ type Scoring = {
 	plY: number;
 	plR: number;
 	plW: number;
+	dpX: number;
+	dpY: number;
 	nxOn: boolean;
 	nxX: number;
 	nxY: number;
@@ -1826,6 +1829,15 @@ const scorePlace = (m: Scoring): void => {
 	// (And no farther out of his place off the ball than his share of
 	// NBA defenders.)
 	m.sums.band(m.AHEAD, m, m.plX, m.plY, -Infinity, m.plR, m.plW, m.gVar2);
+};
+const scoreDepth = (m: Scoring): void => {
+	// (And sinking toward the rim no more than they did: so much against each
+	// foot of it. (dpX, dpY) is that way, by how much, in the moves' frame.)
+	const { K, l, C4, AHEAD, dpX, dpY } = m;
+	const d = 2 * (AHEAD - 1);
+	for (let k = 0; k < K; k++) {
+		l[k] = l[k]! - (dpX * C4[k * 8 + d]! + dpY * C4[k * 8 + d + 1]!);
+	}
 };
 const scoreNext = (m: Scoring): void => {
 	// (And as far off the man it goes to next as NBA men left theirs.)
@@ -2343,6 +2355,9 @@ const scoreMoves = (m: Scoring): void => {
 	}
 	if (m.plOn) {
 		scorePlace(m);
+	}
+	if (m.dpX !== 0 || m.dpY !== 0) {
+		scoreDepth(m);
 	}
 	if (m.nxOn) {
 		scoreNext(m);
@@ -8461,6 +8476,10 @@ export const playLearned = (
 			let plX = 0;
 			let plY = 0;
 			let plR = 0;
+			// HOW DEEP OFF IT (depth.ts): the mover's lean toward the rim taken
+			// out of him (and, the ball coming in at it, put back).
+			let dpX = 0;
+			let dpY = 0;
 			apart(() => {
 				if (
 					plW > 0 &&
@@ -8509,6 +8528,27 @@ export const playLearned = (
 								),
 							placeBack(now),
 						);
+						const rB = Math.hypot(bx, by);
+						const rK = Math.hypot(x0 - RIM_X, y0 - RIM_Y);
+						const h2 = (Math.max(0, t - 2) * 10 + holder) * 2;
+						const tilt =
+							(cfg.depthW ?? 1) *
+							depthTilt(
+								(Math.hypot(gen[h2]! - RIM_X, gen[h2 + 1]! - RIM_Y) - rB) / 0.2,
+								rB,
+								rK,
+								Math.hypot(px, py),
+								manApart(t, own, holder),
+								cfg.depthTilt,
+								cfg.depthLow,
+							);
+						if (tilt !== 0 && rK > 1) {
+							// (Toward the rim from where he stands, in his own frame.)
+							const ux = ((RIM_X - x0) / rK) * tilt;
+							const uy = ((RIM_Y - y0) / rK) * tilt;
+							dpX = ux * c + uy * s;
+							dpY = uy * c - ux * s;
+						}
 					}
 				}
 			});
@@ -9394,6 +9434,8 @@ export const playLearned = (
 				plY,
 				plR,
 				plW,
+				dpX,
+				dpY,
 				nxOn,
 				nxX,
 				nxY,

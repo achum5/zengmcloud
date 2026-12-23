@@ -333,6 +333,12 @@ export type Settings = {
 	// his draw he may be, PLACE_BAND if unsaid.)
 	placeW?: number;
 	placeBand?: number;
+	// (How much of what depth.ts takes out of the mover's lean toward the rim
+	// is taken out of a defender off the ball - 1 if unsaid, 0 none; and its
+	// numbers, DEPTH_TILT and DEPTH_TILT_LOW if unsaid.)
+	depthW?: number;
+	depthTilt?: number[][];
+	depthLow?: number[];
 	// (How hard the man on the one a pass goes to next is kept to leaving
 	// him before it as NBA men did - nextOff.ts; NEXT_W if unsaid, 0 off.)
 	nextW?: number;
