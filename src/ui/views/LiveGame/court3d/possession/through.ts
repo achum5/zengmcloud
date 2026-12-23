@@ -2833,12 +2833,12 @@ export const throughJumpers = (
 			staged && !staged.v1) {
 			const pickup = ball[b + 1]!.t0;
 			const start = Math.min(f.t0 - 600, pickup);
-			// Pickup at or after the plant leaves no separate pre-plant gather.
-			// The last bounce can return after the feet reach the shot spot.
+			// Preserve an aligned pre-plant stop. Otherwise retry the full
+			// drive whether the last bounce returns before or after arrival.
 			const direct = staged.anim === "dribble" && !staged.steady &&
 				staged.face === undefined && !staged.v0 && staged.t0 < start &&
 				!(entry && straightDribble(tr, entry, staged)) &&
-				(pickup < staged.t1 || pickup >= pullUpPlantTime(f.t0)) &&
+				(pickup !== staged.t1 || pickup >= pullUpPlantTime(f.t0)) &&
 				canRefitEntry(staged, pickup);
 			let index = direct ? a : entryIndex;
 			let full: Move | undefined;

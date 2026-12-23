@@ -1281,6 +1281,7 @@ describe("on through the catch", () => {
 			[1500, 1750, 1750], [1550, 1750, 1750],
 			[1600, 1750, 1750], [1650, 1750, 1750],
 			// The last bounce can return after the run ends, up to takeoff.
+			[1500, 1650, 1699, false, 500], [1550, 1650, 1699, true, 500],
 			[1500, 1700, 1750, false, 500], [1650, 1700, 1830, true, 500],
 			[1500, 1700, 1750], [1650, 1700, 1830], [1600, 1830, 1830],
 			// Pickup during the final moving stride must not truncate braking.
