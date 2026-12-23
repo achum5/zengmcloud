@@ -10332,3 +10332,204 @@ REESE = {
 # (Two copies, as Spanos.)
 ARENAS["reese"] = {**REESE, "SEAT": NEUTRAL_SEAT, "TRIM": "#3b4049"}
 ARENAS["school-CHN"] = REESE
+
+
+# REILLY CENTER, St. Bonaventure (1966) - and, in grey, what every school with
+# some five thousand seats plays in (bowlData.ts COLLEGE_BOWLS). Measured
+# (2026-12-23) off photos of 2021 to 2025, their cameras solved from the
+# court's own lines: within a foot or so. Pictures:
+# arenas/college/8-small-reilly.
+#   A box: two stands only, alike, down the long sides, from one flat end wall
+# to the other; each twelve rows of chairs behind a walk nine feet over the
+# floor, a cross walk, nine more under a low pale ceiling. Under the walks
+# bleachers pulled out over the floor: chairs with backs on the far side, its
+# first rows left out behind the benches, planks on the near one and before
+# each end wall. The press sits over the middle of the near side. Over the
+# floor a flat steel roof, its trusses in squares (bowl.py GRID); two screens
+# back to back over center court, a board of the score on each end wall
+# (scoreboard.py STYLE fold).
+_REI_X = 85.35  # the end walls, from center court
+_REI_WALK, _REI_CROSS = 9.4, 24.0
+_REI_AISLES = (14.2, 42.4, 70.6)
+
+
+def _rei_decks():
+    up = ("slab", "riserL", "concreteL")
+    way_ = {"w": 6.1, "stairs": (), "side": 0, "accent": "plaster", "endMat": "plaster", "h0": 0.7, "h1": 0.7, "rail": 2.6, "sign": 1.4, "signMat": "slab"}
+    low = {
+        "span": ("side", S(85.2)), "front": 31.0, "rows": 12, "rd": 2.42, "z0": 10.2, "rise": (1.15, 0.0), "foot": _REI_WALK, "on": _REI_CROSS, "rail": 2.3, "wall": "slab", "seatW": 1.7, "mats": up, "handrails": False,
+        "aisles": [S(x) for x in _REI_AISLES],
+        "ways": [{**way_, "at": [S(28.4)], "rows": (0, 8), "foot": _REI_WALK, "door": 9.9, "lip": 1.6}],
+    }
+    top = {
+        "span": ("side", S(85.2)), "front": 64.6, "rows": 9, "rd": 2.42, "z0": 25.2, "rise": (1.17, 0.0), "foot": _REI_CROSS, "rail": 2.3, "wall": "slab", "seatW": 1.7, "mats": up, "handrails": False,
+        "aisles": [{"at": S(x), "rows": (0, 8)} for x in _REI_AISLES],
+        "ways": [{**way_, "at": [S(28.4), S(82.1)], "rows": (0, 3), "foot": _REI_CROSS, "door": 4.6, "lip": 1.8, "deep": 5.0}],
+        "short": [(("at", S(0.0), 13.5, "nl", "nr"), 6)],
+    }
+    pulled = {"span": ("side", S(72.2), "far"), "front": 7.0, "rows": 10, "rd": 1.95, "z0": 1.0, "rise": (0.87, 0.0), "wall": "black", "jut": ("riserL", 0.0), "kind": "dark", "seatW": 1.6, "mats": ("tread", "black", "concreteL"), "stepFace": "gold", "ends": [(0.0, "black", 0.0)], "handrails": False, "aisles": [{"at": S(x), "w": 3.6} for x in (0.0, 29.5, 58.2)]}
+    return [
+        low,
+        top,
+        # (The first rows left out behind the teams' benches.)
+        {**pulled, "late": [(("side", S(52.0), "far"), 3)]},
+        # (The near side's: planks, a way out through the middle.)
+        {**pulled, "span": ("side", S(72.2), "near"), "front": 8.95, "rows": 9, "kind": "bench", "gaps": [("at", S(0.0), 5.5, "nl", "nr")], "aisles": pulled["aisles"][1:]},
+    ]
+
+
+def _rei_strips():
+    side = lambda D=60.0: ("side", S(85.24, D))
+    cut_ = [("at", S(x), 2.0, q) for x in _REI_AISLES for q in ("fl", "fr", "nl", "nr")]
+    return [
+        # The walk over the bleachers: its floor, its edge and rail, what is
+        # under it.
+        {"span": side(), "mat": "slab", "pts": [(26.5, _REI_WALK), (31.0, _REI_WALK)]},
+        {"span": side(), "mat": "slab", "pts": [(26.5, 8.7), (26.5, _REI_WALK)], "rail": 3.0},
+        {"span": side(), "mat": "slab", "pts": [(26.5, 8.7), (28.0, 8.7)]},
+        {"span": side(), "mat": "cream", "pts": [(28.0, 0.0), (28.0, 8.7)]},
+        # The cross walk.
+        {"span": side(), "mat": "slab", "pts": [(60.04, _REI_CROSS), (64.6, _REI_CROSS)]},
+        {"span": side(), "mat": "slab", "pts": [(60.3, _REI_CROSS - 0.02), (60.3, _REI_CROSS)], "rail": 2.0, "gaps": cut_},
+        # The cloth on the rail before the far bleachers' first row left, over the
+        # benches: pale, the school's color in the middle of it.
+        {"span": ("side", S(52.0), "far"), "mat": "slats", "pts": [(10.9, 2.6), (10.9, 6.6)], "gaps": [("at", S(0.0), 14.0, "fl", "fr")]},
+        {"span": ("side", S(14.0), "far"), "mat": "trim", "pts": [(10.9, 2.6), (10.9, 6.6)]},
+        # Behind the last row; the low ceiling over the upper rows, its lamps,
+        # its face up to the roof.
+        {"span": side(), "mat": "slab", "pts": [(86.38, 34.56), (88.2, 34.56)]},
+        {"span": side(), "mat": "brick", "pts": [(88.2, 34.56), (88.2, 42.5)]},
+        {"span": side(), "mat": "panel", "pts": [(57.5, 40.0), (72.8, 41.3), (88.2, 42.5)], "spots": 15.5},
+        {"span": side(), "mat": "panel", "pts": [(57.5, 40.0), (57.5, 52.0)]},
+    ]
+
+
+def _rei_panels():
+    out = []
+    for s_ in (-1, 1):
+        x = lambda off=0.0, s_=s_: 47.0 + s_ * (_REI_X - off)
+        wall = lambda mat, y0, y1, z0, z1, off=0.0, x=x, s_=s_: out.append({"mat": mat, "pts": [(x(off), y0, z0), (x(off), y1, z0), (x(off), y1, z1), (x(off), y0, z1)], "out": (-s_, 0, 0)})
+        # The end wall: pale block, a dark stripe of the school's color round
+        # it at the walk.
+        for y0, y1, top in ((-88.2, -57.5, 42.5), (-57.5, 25.0, 52.0), (25.0, 107.5, 52.0), (107.5, 138.2, 42.5)):
+            wall("plaster", y0, y1, 11.8, top)
+            wall("trim", y0, y1, 9.3, 11.8)
+            wall("cream", y0, y1, 0.0, 9.3)
+        # Its doors, on the floor and off the walks (none seen at the near left).
+        wall("trim", -16.0, -9.6, 0.0, 7.6, 0.06)
+        for t in (-1, 1) if s_ > 0 else (-1,):
+            wall("trim", 25.0 + t * 52.9 - 2.5, 25.0 + t * 52.9 + 2.5, 11.2, 18.2, 0.06)
+        for t in (-1, 1):
+            # The floor by the bleachers' ends, on under the walk.
+            y = sorted((25.0 + t * 32.0, 25.0 + t * 53.0))
+            xs = sorted((x(), 47.0 + s_ * 72.0))
+            out.append({"mat": "woodLight", "pts": [(xs[0], y[0], 0.0), (xs[1], y[0], 0.0), (xs[1], y[1], 0.0), (xs[0], y[1], 0.0)], "out": (0, 0, 1)})
+        # The doors under the far walk.
+        xs = sorted((47.0 + s_ * 75.0, 47.0 + s_ * 84.0))
+        out.append({"mat": "trim", "pts": [(xs[0], -27.94, 0.0), (xs[1], -27.94, 0.0), (xs[1], -27.94, 8.2), (xs[0], -27.94, 8.2)], "out": (0, 1, 0)})
+        if s_ > 0:
+            # The windows over the right end's stripe, a door by the near side.
+            wall("trim", 56.0, 62.4, 0.0, 7.6, 0.06)
+            for y0, y1 in ((5.1, 8.8), (12.7, 24.2), (26.6, 38.8), (42.0, 46.2)):
+                wall("alum", y0 - 0.25, y1 + 0.25, 12.4, 19.3, 0.05)
+                wall("black", y0, y1, 12.7, 19.0, 0.1)
+    # The way out through the near bleachers.
+    out.append({"mat": "woodLight", "pts": [(41.5, 57.0, 0.0), (52.5, 57.0, 0.0), (52.5, 78.0, 0.0), (41.5, 78.0, 0.0)], "out": (0, 0, 1)})
+    out.append({"mat": "black", "pts": [(41.5, 77.94, 0.0), (52.5, 77.94, 0.0), (52.5, 77.94, 8.7), (41.5, 77.94, 8.7)], "out": (0, -1, 0)})
+    return out
+
+
+def _rei_boxes():
+    out = []
+    box = lambda mat, x, y, z: out.append({"mat": mat, "x": tuple(sorted(x)), "y": tuple(sorted(y)), "z": z})
+    for t in (-1, 1):
+        y = lambda D, t=t: 25.0 + t * (25.0 + D)
+        # The back wall's dark posts, its narrow windows between two of them.
+        for i in range(12):
+            x = 47.0 + 7.75 + 15.5 * (i - 6)
+            box("pilaster", (x - 0.75, x + 0.75), (y(87.8), y(88.3)), (34.5, 42.4))
+        for x in (31.0, -31.0, 77.5, -77.5):
+            box("mullion", (47.0 + x - 1.5, 47.0 + x + 1.5), (y(88.0), y(88.3)), (37.0, 42.4))
+        for s_ in (-1, 1):
+            # The steps up in the ways in off the walk.
+            for i in range(5):
+                x = 47.0 + s_ * 28.4
+                box("concreteL", (x - 3.0, x + 3.0), (y(50.6 + 1.6 * i), y(59.6)), (_REI_WALK, _REI_WALK + 0.65 * (i + 1)))
+            if t < 0 or s_ > 0:
+                # The landing by the end wall's door, off the walk.
+                for i, x in enumerate((78.0, 79.2, 80.4)):
+                    box("slab", (47.0 + s_ * x, 47.0 + s_ * _REI_X), (y(26.6), y(30.95)), (_REI_WALK, _REI_WALK + 0.6 * (i + 1)))
+    # The press: its front, its floor, its ends, the posts up to the ceiling, the
+    # pale wall behind it.
+    box("column", (33.5, 60.5), (129.6, 129.9), (31.0, 37.3))
+    box("slab", (33.5, 60.5), (129.9, 138.2), (33.8, 34.3))
+    for x in (33.5, 60.2):
+        box("column", (x, x + 0.3), (129.9, 138.2), (31.0, 37.3))
+    for x in (33.5, 42.4, 51.3, 60.2):
+        box("column", (x, x + 0.3), (129.6, 129.9), (37.3, 41.8))
+    box("suiteWall", (33.8, 60.2), (137.7, 138.0), (34.3, 42.4))
+    box("counterTop", (33.8, 60.2), (129.9, 131.6), (36.5, 36.7))
+    return out
+
+
+REILLY = {
+    "END_BACK": 38.35,
+    "SIDE_BACK": 7.0,
+    "RC": 0.1,
+    "WALL": "plain",
+    "SEAT": "#a8402a",
+    "SEAT_DARK": "#1b2a4f",
+    "TRIM": "#3a2418",
+    "SLAB": "#8a9093",
+    "RISER_L": "#7b8084",
+    "STEPS": "#727d88",
+    "PLASTER": "#dfd9cd",
+    "CREAM": "#d8d2c4",
+    "PANEL": "#d6cdbd",
+    "BRICK": "#8f9aa0",
+    "PILASTER": "#2b2a2c",
+    "CEIL": "#a89a82",
+    "COLUMN": "#6f6a60",
+    "STEEL": "#837b6e",
+    "WOOD_LIGHT": "#d9b67c",
+    "GOLD": "#8a7434",
+    "SLATS": "#a7a098",
+    "TUNNEL_WALL": "#b7b0a2",
+    "FLOOR_RING": "woodLight",
+    "HOUSE": 0.2,
+    "ROOF": "grid",
+    "ROOF_Z": 52.0,
+    "CATWALK_Z": 36.0,
+    "GRID": {
+        "x": (0.0, 31.0, 62.0), "y": (15.5, 46.5), "out": (_REI_X, 82.5), "foot": 40.9, "top": 50.3, "chord": (1.1, 1.2), "web": (0.5, 0.5), "webMat": "steel", "purlins": (5.2, 0.45, 0.9), "lampZ": 43.2,
+        "lamps": [(x, y) for x in (9.0, 26.5, 44.0) for y in (7.5, 22.0, 37.0)],
+        "cases": [(21.4, 46.4, 39.2, 270.0, 4.6, 3.6, 3.2), (1.7, 0.0, 39.0, 90.0, 1.9, 4.3, 2.6)],
+        "ducts": [((-_REI_X, 42.0), (_REI_X, 42.0), 45.6, 5.0, 4.4)],
+        "lit": [(0.0, 92.0, 39.7, 160.0, 20.0)],
+    },
+    "LAMP_COLOR": (1.0, 0.97, 0.93),
+    # (What the lamps throw up at the roof.)
+    "WASHES": [((47.0 + x, 25.0 + y, 42.0), (47.0 + x, 25.0 + y, 52.0), (44.0, 44.0), 7000) for x in (-56.0, 0.0, 56.0) for y in (-55.0, 0.0, 55.0)]
+    # (And what they throw at the end walls, over the heads of the bleachers.)
+    + [((47.0 + s_ * 45.0, 25.0, 39.0), (47.0 + s_ * _REI_X, 25.0, 30.0), (6.0, 90.0), 15000) for s_ in (-1, 1)],
+    "BANNERS_END": 47.0 + 34.5,
+    "BANNERS_NEXT": 47.0 - 34.5,
+    "BANNERS_END_Z": 40.2,
+    "BANNERS_LONG": 92.0,
+    "DECKS": {
+        "at": {"ribbon": 26.5, "ribbons": [(_REI_WALK, _REI_WALK)] * 2, "upper": (64.6, 25.2), "top": (86.38, 34.56)},
+        "bends": True,
+        "aisleW": 2.9,
+        "railMat": "alum",
+        "stepLights": False,
+        "decks": _rei_decks(),
+        "strips": _rei_strips(),
+        "panels": _rei_panels(),
+        "boxes": _rei_boxes(),
+        "walls": [{"at": S(5.5), "only": ("nl", "nr"), "mat": "black", "pts": [(8.95, 0.0), (26.5, 0.0), (26.5, 8.7), (8.95, 1.0)]}],
+        "blocks": [{"at": (47.0 + s_ * 70.5, 25.0), "face": 90.0 + 90.0 * s_, "w": 35.2, "rows": 8, "pitch": 1.85, "z0": 0.9, "rise": 0.9, "aisles": (0.0,), "aisleW": 4.0, "kind": "bench", "seatW": 1.6, "mats": ("tread", "black"), "rail": (3.0, "black")} for s_ in (-1, 1)],
+    },
+}
+# (Grey: any school's of its size. Its own seats and brown: Team Info's.)
+ARENAS["reilly"] = {**REILLY, "SEAT": NEUTRAL_SEAT, "SEAT_DARK": "#26282c", "TRIM": "#3b4049"}
+ARENAS["school-OLE"] = REILLY

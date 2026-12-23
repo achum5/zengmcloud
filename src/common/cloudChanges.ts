@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2050,
+		date: "2026-12-23",
+		text: "College games in 3D have another new building: St. Bonaventure's Reilly Center, a small, low gym with red seats down both sides, blue bleachers pulled out to the floor, open steel overhead and two big screens leaning back to back over center court. With the Team Info file (press Apply Team Info again), St. Bonaventure plays in it in its own colors. Other schools whose arenas hold fewer than about 5,500 play in a plain version of it.",
+	},
+	{
 		n: 2049,
 		date: "2026-12-23",
 		text: "3D games: players turn round like real ones. Coming out of a screen, a box-out or a pass, a man used to whip his whole body round in a third of a second; now he comes round a step at a time, as NBA players do on film, and he is already square as he gets to a screen.",
