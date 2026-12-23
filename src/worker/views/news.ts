@@ -360,7 +360,6 @@ export const latestHeadlines = async ({
 }) => {
 	const out: (NewsItem & { season: number; date?: string })[] = [];
 	const now = g.get("season");
-	// (A season just under way hasn't many yet.)
 	for (const season of [now, now - 1]) {
 		const { days } = await newsFeed({
 			season,
@@ -378,7 +377,11 @@ export const latestHeadlines = async ({
 				}
 			}
 		}
-		if (out.length >= NUM_LATEST) {
+		// (Last season's only until this one has a night of its own.)
+		if (
+			out.length >= NUM_LATEST ||
+			days.some((day) => day.phase === undefined)
+		) {
 			break;
 		}
 	}

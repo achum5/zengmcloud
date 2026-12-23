@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1997,
+		date: "2026-12-23",
+		text: "3D games: jump shooters keep moving around their shots like NBA players. They step into the catch or drift off their man instead of getting to their spot early and standing on it, square up to the rim as the ball gets to them, and carry a little of that movement through the jump and the landing.",
+	},
+	{
+		n: 1996,
+		date: "2026-12-23",
+		text: "The money icon on a game now opens the Sportsbook in a big pop-up, right on the page you're on: that game's lines, every prop, same game parlays and your bet slip, before the game and while it's live. Also fixed: Done and Clear on the bet slip now really clear it after a bet.",
+	},
+	{
+		n: 1995,
+		date: "2026-12-23",
+		text: "Headlines only has recent news now. A preseason trade or signing could sit at the top for months, as if it had just happened. Every headline now counts for less each day and is gone after three, so a quiet stretch shows fewer of them instead of old ones.",
+	},
+	{
 		n: 1994,
 		date: "2026-12-23",
 		text: "3D games: the Clippers play in their own arena in Inglewood now, the real building level by level: black seats all the way around, the Wall climbing straight up behind one basket with no suites in it, a warm row of suites and one long ribbon board around the rest, and the giant halo scoreboard ringing the whole floor with screens on its outside and inside. Seasons before 2025 stay in the building they shared with the Lakers. The new sign comes with Apply Team Info.",
