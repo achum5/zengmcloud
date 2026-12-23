@@ -381,6 +381,15 @@ export const gameComing = (): (() => void) => {
 // then the builder run beside all of it - a highlight's picture up 6.5 s
 // after the tap where it is 3.5 now, phone size, 2026-12-22.)
 //
+// READ BACK AT ONCE. All of that is about a builder beside the page's start.
+// The part the page is on, saved on this device already (a game staged ahead),
+// needs none: it is read back then and there, a moment's work, and the picture
+// made ready on the game itself. (Held with the rest, a phone's picture was
+// made ready on warm-ups, shown for a tenth of a second, then cut to the game
+// with all the game's own pictures still to send to the card: a third of a
+// second stood still, and the start a second or two longer. Alex's iPhone,
+// 2026-12-23.) The parts after it, once the start is over.
+//
 // What the game's watchers want staged now: the part the first of them is
 // in - and whether any of their pages' own start is still under way. With
 // no watcher at all (a game staged ahead, or kept once its page is gone),
@@ -420,7 +429,7 @@ const nextPart = (
 	last: number,
 	n: number,
 ): { k: number; fresh: boolean } | undefined | null => {
-	const { at, held, through } = wantsOf(st);
+	const { at, held, through, waits } = wantsOf(st);
 	const want = at === undefined ? undefined : Math.min(at, n - 1);
 	if (last < first) {
 		// (Not till its page's own start is over: see START ORDER.)
@@ -432,7 +441,11 @@ const nextPart = (
 	if (last + 1 >= n) {
 		return first === 0 ? null : undefined;
 	}
-	return last + 1 > through ? undefined : { k: last + 1, fresh: false };
+	// (Nor on from its first while that is under way - but for a picture stood
+	// still for it.)
+	return last + 1 > through || (held && !waits)
+		? undefined
+		: { k: last + 1, fresh: false };
 };
 // Part `k` staging: of no use any more - the page went on past it (see
 // nextPart).
@@ -537,7 +550,8 @@ type Staging = {
 	off: boolean;
 	timer: ReturnType<typeof setTimeout> | undefined;
 	// How soon it is wanted, while no page is watching it (see
-	// makeStagerPool's rank): a recap's games staged ahead, 1 the next.
+	// makeStagerPool's rank): a recap's games staged ahead, 1 the next - and
+	// a whole game staged ahead.
 	rank: number;
 	// Watched from the page at some point (not only staged ahead), and all
 	// of it in.
@@ -1207,9 +1221,20 @@ const run = async (
 		let k = last + 1;
 		let fresh = false;
 		if (paced) {
-			const next = nextPart(st, first, last, parts.length);
+			let next = nextPart(st, first, last, parts.length);
 			if (next === null) {
 				return;
+			}
+			// (Its page's own start under way, and the part it is on saved here:
+			// see START ORDER's READ BACK AT ONCE.)
+			if (next === undefined && last < first && saved) {
+				const at = Math.min(wantsOf(st).at ?? 0, parts.length - 1);
+				if (await allSaved(saved, [parts[at]!])) {
+					next = { k: at, fresh: true };
+				}
+				if (st.off) {
+					throw abandoned();
+				}
 			}
 			if (next === undefined) {
 				const from = performance.now();
@@ -1726,6 +1751,10 @@ export const stageCourt = (
 		undefined,
 		start,
 	);
+	// (No page's yet - staged ahead of being watched: for later, till one
+	// watches it - see Staging.rank. Nothing of it staged beside a playing
+	// picture then, whoever asked for it and whenever.)
+	st.rank = w ? 0 : 1;
 	st.saves = partsOf(full.events);
 	if (key !== undefined) {
 		keep(st);
@@ -1916,9 +1945,11 @@ export const dropStagedCourt = (gid: number) => {
 // not staged at all. (Watched meanwhile, it is that page's from then on: let
 // go of as any other.) Whether it was staged (false: saved already).
 // (`at`: from that part on, a game going on already.)
+// `wanted`: whether it still is, as it is about to begin.
 export const stageAhead = async (
 	input: CourtInput,
 	at = 0,
+	wanted: () => boolean = () => true,
 ): Promise<boolean> => {
 	const full = fullOf(input);
 	const key = keyOf(full);
@@ -1927,6 +1958,10 @@ export const stageAhead = async (
 	}
 	if (kept?.key === key && kept.watched) {
 		return false;
+	}
+	// (A picture come up while what is saved of it was looked for: not begun.)
+	if (!wanted()) {
+		throw abandoned();
 	}
 	await stageCourt(input, undefined, undefined, at);
 	const st = kept;
