@@ -74,7 +74,8 @@
 #     ribbon board.
 #   rooms: a run of open boxes: span, D (front, back), z (floor, ceiling),
 #     every (ft), rows (of seats in front), mats, glow (the materials, in
-#     turn, of a bar of light down each wall's front).
+#     turn, of a bar of light down each wall's front), lit (how bright its
+#     lamp), lamps (how many along it: a long one's).
 #   posts: upright pieces at stations: at, D, z, half (along, out), mat.
 #   blocks: seats on the floor: at (x, y) the middle of the front row's
 #     front, face (degrees: 0 toward +x, 90 toward +y), w, rows, pitch, z0,
@@ -923,7 +924,8 @@ def build(k, spec):
                 # in front in the open.)
                 Dc = rm.get("ceilD", D0)
                 k["bands"](rm.get("ceil", "suiteCeil"), run, d_(Dc), zc, d_(D1), zc, 3)
-                band(back, run, d_(D1), z0, d_(D1), zc)
+                # (In two, for the same reason as the walls between: below.)
+                k["bands"](back, run, d_(D1), z0, d_(D1), zc, 2)
                 # The walls between, a post at each one's front, the
                 # counter along the back, its lights.
                 pts = [P(u, d_(D0), 0) for u in run]
@@ -963,8 +965,9 @@ def build(k, spec):
                         c = u0 + (u1 - u0) * (i + 0.5) / nl
                         h = feet_to_u(c, d_(Dr + 1.5), 0.3)
                         band("suiteLight", [c - h, c + h], d_(Dr + 1.2), zc - 0.05, d_(Dr + 1.8), zc - 0.05)
-                    x, y, _ = P(m, d_((Dr + D1) / 2), 0)
-                    lamps.append((x, y, zc - 0.3, rm.get("lit", 0.8), None))
+                    for i in range(nb := rm.get("lamps", 1)):
+                        x, y, _ = P(u0 + (u1 - u0) * (i + 0.5) / nb, d_((Dr + D1) / 2), 0)
+                        lamps.append((x, y, zc - 0.3, rm.get("lit", 0.8), None))
                 hs = [(e, feet_to_u(e, d_(D0), 1.0)) for e in walls]
                 for r in range(rows):
                     zr = z0 - (rows - r) * rm.get("step", 0.0)

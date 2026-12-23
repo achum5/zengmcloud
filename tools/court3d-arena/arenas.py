@@ -3725,6 +3725,9 @@ ARENAS["toronto"] = TORONTO
 # by deck onto the path round the floor; its size (the views draw it a seventh
 # too big all over) from six photographs solved together against the court's
 # lines - at which its corners come out a hockey rink's to the foot.
+# Older than the building in two places, there the photographs win: the stands
+# on wheels come right up behind the floor's chairs, the corners' ways out are
+# narrower.
 # 105-107 are the scorer's table's side, 114-117 the near one.
 #   Round corners, everything alike all the way round: 19 rows from the
 # floor, a rink's length of stands on wheels at each end in front of them, a
@@ -3801,7 +3804,7 @@ OKLAHOMA_CITY = {
     "BANNERS_BACK": 42.5,
     "BANNERS_Z": 93.5,
     "DECKS": {
-        "at": {"ribbon": 107.6, "ribbons": [(20.6, 23.5), (50.4, 54.5)], "upper": (113.6, 55.9), "top": (157.9, 85.9)},
+        "at": {"ribbon": 107.6, "ribbons": [(21.6, 24.8), (50.4, 54.5)], "upper": (113.6, 55.9), "top": (157.9, 85.9)},
         "bends": True,
         "aisleW": 3.8,
         "decks": [
@@ -3812,8 +3815,8 @@ OKLAHOMA_CITY = {
                 "mats": _OK_MATS, "stepMats": [(0, "cream", "cream"), (9, "concreteL", "riserL")], "wall": "mullion", "accent": "mullion", "wayMat": "mullion",
                 "late": [(("end", C(45.5)), 6)],
                 "short": [(b, 17) for b in _OK_BOARDS],
-                "aisles": [S(0), S(42.3), [(20.4, C(68.0)), (52.0, C(77.5)), (80.0, C(80.5))], {"at": C(46.0), "rows": (12, 19)}, [(39.0, C(17.5)), (56.0, C(15.2)), (80.0, C(14.6))], E(0)],
-                "ways": [{"at": [C(45.5)], "w": 16.6, "rows": (0, 11), "foot": 0.05, "door": 9.2, "sign": 3.4, "signMat": "ribbon", "lip": 1.4, "h0": 1.0, "h1": 1.2, "endMat": "mullion", "stairs": (), "exit": False}],
+                "aisles": [S(0), S(42.3), [(20.4, C(68.0)), (52.0, C(77.5)), (80.0, C(80.5))], {"at": C(46.0), "rows": (10, 19)}, [(39.0, C(17.5)), (56.0, C(15.2)), (80.0, C(14.6))], E(0)],
+                "ways": [{"at": [C(45.5)], "w": 10.5, "rows": (0, 9), "foot": 0.05, "door": 8.2, "sign": 3.2, "signMat": "ribbon", "lip": 1.4, "h0": 1.0, "h1": 1.2, "endMat": "suiteWall", "stairs": (), "exit": False}],
             },
             # The 200s.
             {
@@ -3854,9 +3857,9 @@ OKLAHOMA_CITY = {
             # The suites.
             *({"span": g, "D": (109.8, 122.0), "ceilD": 109.8, "z": (38.2, 50.4), "every": 20.6, "rows": 1, "step": 0.0, "mats": ("plaster", "suiteWall", "plaster"), "lights": 3, "lit": 2.2} for g in _OK_SUITES),
             # Behind the ends' terraces: one long open room each.
-            *({"span": g, "D": (112.4, 126.0), "ceilD": 109.8, "z": (35.4, 50.4), "every": 60.0, "rows": 0, "mats": ("suiteWall", "suiteWall", None), "lights": 3, "lit": 2.2} for g in (_OK_LEFT, ("from", "fr", C(40.8), "nr", C(40.8)))),
+            *({"span": g, "D": (112.4, 126.0), "ceilD": 109.8, "z": (35.4, 50.4), "every": 60.0, "rows": 0, "mats": ("suiteWall", "suiteWall", None), "lights": 6, "lamps": 3, "lit": 2.0} for g in (_OK_LEFT, ("from", "fr", C(40.8), "nr", C(40.8)))),
             # High on the near side: the press's.
-            {"span": _OK_PRESS, "D": (_OK_BACK, 168.0), "z": (91.0, 98.4), "every": 41.0, "rows": 0, "mats": ("suiteWall", "suiteWall", "panel"), "lights": 3, "lit": 1.4},
+            {"span": _OK_PRESS, "D": (_OK_BACK, 168.0), "z": (91.0, 98.4), "every": 41.0, "rows": 0, "mats": ("suiteWall", "suiteWall", "panel"), "lights": 3, "lamps": 2, "lit": 1.4},
         ],
         "strips": [
             # The walk behind the lower rows, the boards on the last ones'.
@@ -3864,7 +3867,7 @@ OKLAHOMA_CITY = {
             *(
                 {"span": g, "mat": m, "pts": p}
                 for g in _OK_BOARDS
-                for m, p in (("panel", [(_ok_low(17), _ok_lowz(16)), (_ok_low(17), 20.6)]), ("ribbon", [(_ok_low(17), 20.6), (_ok_low(17), 23.5)]), ("slab", [(_ok_low(17), 23.5), (_ok_low(17) + 0.5, 23.5), (_ok_low(17) + 0.5, 20.4), (84.6, 20.4)]))
+                for m, p in (("panel", [(_ok_low(17), _ok_lowz(16)), (_ok_low(17), 21.6)]), ("ribbon", [(_ok_low(17), 21.6), (_ok_low(17), 24.8)]), ("slab", [(_ok_low(17), 24.8), (_ok_low(17) + 0.5, 24.8), (_ok_low(17) + 0.5, 20.4), (84.6, 20.4)]))
             ),
             # The blue wall in front of the 200s, its white panels.
             *(
@@ -3904,13 +3907,13 @@ OKLAHOMA_CITY = {
         "blocks": [
             # The stands on wheels at the ends.
             *(
-                {"at": (47.0 + s * 84.0, 25.0), "face": f, "w": 72.0, "rows": 12, "pitch": 3.2, "z0": 0.9, "rise": 0.47, "aisles": (0.0, -28.0, 28.0), "aisleW": 3.6, "within": 39.2, "mats": ("cream", "cream")}
+                {"at": (47.0 + s * 73.6, 25.0), "face": f, "w": 72.0, "rows": 15, "pitch": 3.2, "z0": 0.6, "rise": 0.42, "aisles": (0.0, -28.0, 28.0), "aisleW": 3.6, "within": 39.2, "mats": ("cream", "cream")}
                 for s, f in ((1, 180), (-1, 0))
             ),
-            # Chairs on the floor: two rows along each side, three behind each
+            # Chairs on the floor: two rows along each side, four behind each
             # basket.
             *({"at": (47.0, y), "face": f, "w": 96.0, "rows": 2, "pitch": 3.1, "z0": 0.05, "rise": 0.0, "aisles": (0.0, -42.3, 42.3), "aisleW": 3.6} for y, f in ((63.0, 270), (-13.0, 90))),
-            *({"at": (47.0 + s * 53.0, 25.0), "face": f, "w": 50.0, "rows": 3, "pitch": 3.0, "z0": 0.05, "rise": 0.35, "aisles": (0.0,), "aisleW": 9.0} for s, f in ((1, 180), (-1, 0))),
+            *({"at": (47.0 + s * 54.6, 25.0), "face": f, "w": 50.0, "rows": 4, "pitch": 3.0, "z0": 0.05, "rise": 0.35, "aisles": (0.0,), "aisleW": 9.0} for s, f in ((1, 180), (-1, 0))),
         ],
     },
 }
