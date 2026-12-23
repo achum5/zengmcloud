@@ -4,7 +4,15 @@ import { followWith } from "./possession/follow.ts";
 import { step, stood } from "./possession/movement.ts";
 import { steerAlong } from "./routeSteering.ts";
 
-const body = { top: 20, go: 17, brake: 18, side: 16, jerk: 130, spin: 10 };
+const body = {
+	run: 20,
+	top: 25,
+	go: 17,
+	brake: 18,
+	side: 16,
+	jerk: 130,
+	spin: 10,
+};
 const free = { hit: () => false, next: () => Infinity, last: () => -Infinity };
 
 test("both planners hold the radius through a sustained bend in either direction", () => {
