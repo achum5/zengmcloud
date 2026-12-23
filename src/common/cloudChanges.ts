@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1966,
+		n: 1968,
 		date: "2026-12-23",
 		text: "3D games: fouls on a shot are real hits now. The defender gets to the spot, sets himself and takes it in the chest, and a hard one puts him flat on his back, feet up and sliding, till a teammate pulls him up. The shooter gets the shot off through it and is knocked off his line, sometimes onto a hand or down on the floor, and the whistle on an and-one goes as the contact happens. Men also step round anybody down on the floor now, not over his legs. At free throws, nobody rushes to his spot at a sprint or drifts off it before the shot.",
+	},
+	{
+		n: 1967,
+		date: "2026-12-23",
+		text: "3D games: players look planted on the floor now. Each shoe has its own soft shade under it that gets fainter as the foot comes up, where before there was one gray smudge under the whole player. Jersey numbers are a little crisper from far off. Phones also draw about a seventh fewer shapes a frame, out of the seats, the basket and what stands round the court.",
+	},
+	{
+		n: 1966,
+		date: "2026-12-23",
+		text: "3D games: the sound breathes like a real broadcast now. When the ball is walked up the floor it goes quiet for a moment, then comes back up as everyone gets round the basket. The crowd, cheers and voices no longer come round in the same order over and over, with new crowd, cheer and floor recordings added. And no two arenas sound the same: each has its own horn, its own music and how much of it is played, an organist or none, and a louder or quieter crowd.",
 	},
 	{
 		n: 1965,

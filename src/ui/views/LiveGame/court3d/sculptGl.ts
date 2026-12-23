@@ -316,6 +316,11 @@ const NP = names.length;
 // sheet is read at is: how many times the big sheet is shrunk (see
 // gpu/men.ts SHEET_COARSE).
 export const SHEET_LOD_AT = U.SHEET1 * 4 + 2;
+// (Read this many sizes finer than that: a pixel of the sheet to each of the
+// picture's is his number already half run together with what is round it -
+// it falls between two of them, and the picture is smoothed again over the
+// screen's, a third more of them on a phone. Finer still, it shimmers.)
+const SHEET_SHARPER = 0.5;
 // (And what he is in one color each: see gpu/men.ts drawCasts.)
 export const COLOR_AT = {
 	skin: U.C_SKIN * 4,
@@ -3213,7 +3218,7 @@ export const paintParams = (
 			U.SHEET1,
 			sheet.u0,
 			sheet.bigPpf / sheet.ppf / sheet.bigH,
-			Math.max(0, Math.log2(sheet.bigPpf / sheet.ppf)),
+			Math.max(0, Math.log2(sheet.bigPpf / sheet.ppf) - SHEET_SHARPER),
 		);
 	}
 	if (b.untwist) {

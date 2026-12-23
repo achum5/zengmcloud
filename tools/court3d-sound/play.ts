@@ -1,6 +1,7 @@
 /* global OfflineAudioContext */
 // (In the page listen.mjs opens: a worked-out stretch of sound played by the
 // game's own engine onto an offline clock.)
+import { arenaSoundOf } from "../../src/ui/views/LiveGame/court3d/sound/arena.ts";
 import {
 	bankBytes,
 	loadBank,
@@ -13,7 +14,14 @@ import { GameSound } from "../../src/ui/views/LiveGame/court3d/sound/engine.ts";
 ) => {
 	const SR = 48000;
 	const ctx = new OfflineAudioContext(2, Math.ceil(SR * worked.secs), SR);
-	const bank = await loadBank(ctx, worked.era, undefined, 0);
+	const bank = await loadBank(
+		ctx,
+		worked.era,
+		undefined,
+		0,
+		"arena",
+		arenaSoundOf(worked.night.arena),
+	);
 	const stems: Record<string, RegExp> = {
 		crowd: /^(bed|cheer|roar|groan|ooh|boo|applause|fans|chant)/,
 		voices: /^(shout|call|yell|bench)/,
