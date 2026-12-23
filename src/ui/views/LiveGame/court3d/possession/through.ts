@@ -3463,6 +3463,12 @@ export const inTime = (tr: Track, c: Act, spacing?: Set<Move>): boolean => {
 		spacing.add(run);
 	}
 	moves.splice(i, k + 1 - i, ...lead, run);
+	// (Off on his next before he is all the way there - a ball carried through,
+	// say: from where he is on this one then, not on the one it was.)
+	const next = moves[i + lead.length + 1];
+	if (next && next.t0 > run.t0 && next.t0 < run.t1) {
+		next.from = goingAt([run], next.t0, run.from).P;
+	}
 	return true;
 };
 

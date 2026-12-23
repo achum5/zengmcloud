@@ -3273,6 +3273,24 @@ describe("in time for it", () => {
 		assert.strictEqual(tr.moves[0]!.t0, 0);
 	});
 
+	test("off on his next before he is there: from where he is on the way in then", () => {
+		const at = (m: { from: { x: number }; to: { x: number } }) => m.from.x;
+		const late = { ...run(2700, 4000, 45, 30) };
+		const tr = track(
+			[run(0, 2000, 40, 60), run(2000, 3000, 60, 40), late],
+			[hack],
+		);
+		assert.isTrue(inTime(tr, hack));
+		const on = tr.moves.at(-1)!;
+		const into = tr.moves.at(-2)!;
+		assert.strictEqual(on.t0, 2700);
+		// (Nearly there by then, not back at the 45 ft the old run in had him
+		// at.)
+		assert.isBelow(at(on), at(into));
+		assert.isBelow(at(on), 44);
+		assert.isAbove(at(on), 40);
+	});
+
 	test("a reach he has time for: as it was", () => {
 		const reach = act(2900, 3300, "reach");
 		const moves = [run(1000, 3000, 40, 50), stand(3000, 5000, 50)];

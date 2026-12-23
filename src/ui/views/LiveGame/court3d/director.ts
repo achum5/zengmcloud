@@ -12690,10 +12690,11 @@ class Director {
 		// their own end - the ball won, or dead in their backcourt - and ends
 		// in a shot the sim gives its word on (and drawn again once it is
 		// staged, by how long its half court came out: see onTime) - or won
-		// live, in none (see drawRace); else the ball handler. (A trip that goes on in the half court - an
-		// offensive board - is still the one who had it as it started. A
-		// shot the sim has up before any set could get one is pushed by
-		// whoever it is made off: see pusher.)
+		// live, in none (see drawRace), but for a man they foul on purpose;
+		// else the ball handler. (A trip that goes on in the half court - an
+		// offensive board - is still the one who had it as it started. A shot
+		// the sim has up before any set could get one is pushed by whoever it
+		// is made off: see pusher.)
 		const dead =
 			phase !== "loose" &&
 			phase !== "set" &&
@@ -12707,7 +12708,7 @@ class Director {
 			)
 		) {
 			const pid =
-				heave || this.tempo?.fast !== undefined
+				heave || fouled !== undefined || this.tempo?.fast !== undefined
 					? undefined
 					: shot === undefined
 						? this.drawRace(team)

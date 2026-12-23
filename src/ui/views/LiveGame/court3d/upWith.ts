@@ -221,6 +221,7 @@ export const drawnBy = (
 	}
 	return five.at(-1)!.pid;
 };
+
 export const upPick = (
 	five: readonly UpMan[],
 	w: TripWord,
