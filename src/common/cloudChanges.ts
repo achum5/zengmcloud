@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1974,
+		n: 1977,
 		date: "2026-12-23",
 		text: "3D games: the ball never hangs in the air between plays any more. At free throws, whistles, throw-ins, breaks, the opening tip and the final buzzer the ball is in somebody's hands, bouncing or rolling, and the referee turns to whoever is throwing it to him and catches it.",
+	},
+	{
+		n: 1976,
+		date: "2026-12-23",
+		text: "3D games run lighter on phones. The page now does about a fifth less work on every frame, so there is more room before it stutters, and players move a touch smoother between frames. Something that could make Safari stop and wait in the middle of every frame is gone too.",
+	},
+	{
+		n: 1975,
+		date: "2026-12-23",
+		text: "3D games: players' hands and elbows move smoothly from one thing into the next now. Arms used to jump to a new spot in an instant, going up for a catch, letting go of the ball or squeezing past somebody. They carry on from where they were going, and a caught ball is brought down instead of blinking from over his head to his chest.",
+	},
+	{
+		n: 1974,
+		date: "2026-12-23",
+		text: "3D games: the sound was checked against 13 real NBA broadcasts, and it is wider now. The crowd and the floor spread out left to right the way they do on TV, where before most of it came from one spot in the middle. The arena plays something under most possessions, with seven new beats, and starts it up again after an offensive rebound. There is a low rumble of a full building under everything, and the floor no longer drops away so far at a whistle.",
 	},
 	{
 		n: 1973,
