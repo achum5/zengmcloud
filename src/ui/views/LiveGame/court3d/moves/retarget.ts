@@ -165,10 +165,7 @@ export const carriedOn = (b: Body, j: Float32Array): Carried => {
 	const { lean, twist, tilt } = trunkOf(j);
 	const df = Math.sin(lean / DEG);
 	const du = Math.cos(lean / DEG);
-	const turn = turnUpper(
-		{ lean, twist, tilt } as Parameters<typeof turnUpper>[0],
-		pelvis,
-	);
+	const turn = turnUpper({ lean, twist, tilt, sideBend: 0 }, pelvis, b.torso);
 	const chest0 = {
 		f: pelvis.f + df * b.torso,
 		s: pelvis.s,
