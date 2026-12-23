@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1915,
+		date: "2026-12-23",
+		text: '3D games: the sound is rebuilt to sound like an NBA game on TV. The crowd is minutes of real arena crowds now instead of short loops, so it rises and falls like one. The arena plays beats under possessions and gets "DE-FENSE" going, the refs\' whistles match real NBA whistles, and you can hear shoes, players and coaches shouting on the floor. Turn it on with the speaker button in a 3D game.',
+	},
+	{
 		n: 1914,
 		date: "2026-12-23",
 		text: "3D games look a little sharper on most phones and are less work to draw. The picture has up to a third more pixels in it, and the game now sends the graphics chip half as many instructions for every frame, with no more memory used. Computers get the lighter half too. If a phone can't keep up with the sharper picture, it goes back to the size it had before by itself.",
