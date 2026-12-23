@@ -16,9 +16,64 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2062,
+		n: 2073,
 		date: "2026-12-23",
 		text: "Players in 3D games now play by the rules: no more taking the ball back over half court, stepping out of bounds with it, double dribbles, standing in the lane too long or throwing the ball in from on the court. When somebody does break a rule, it's in the play-by-play.",
+	},
+	{
+		n: 2072,
+		date: "2026-12-23",
+		text: "College Daily Schedule: the games come first, with the standings under them. Your school's game can be watched or simmed until the day ends at midnight, even after the last NBA game of the night has tipped off. Every game to come has a headline.",
+	},
+	{
+		n: 2071,
+		date: "2026-12-23",
+		text: "Many more ways to make players look: 19 new haircuts (locs, box braids, twists, waves, a mullet, a man bun and more), 12 new beards and mustaches, and new sliders for the jaw, chin, hairline, hair volume, beard length, eyes, eyebrows, nose and lips, plus beard and eyebrow colors of their own. They're all in the face editor and all in 3D games. New players get them about as often as real players wear them; nobody already in your league changes.",
+	},
+	{
+		n: 2070,
+		date: "2026-12-23",
+		text: "3D players' shoulders sit lower. With their arms down, their traps used to ride up toward their ears and hide their necks. Now they come out about where real NBA players' do, and still rise when a player raises his arms. Jerseys were refitted to match.",
+	},
+	{
+		n: 2069,
+		date: "2026-12-23",
+		text: "College schedules: schools no longer play a conference opponent three times. Conferences that changed size play the number of games real ones do (the new Pac-12: 16, everybody once at home and once away), home and away games come out even, and rematches are at least about two weeks apart. Starts with the next season's schedule.",
+	},
+	{
+		n: 2068,
+		date: "2026-12-23",
+		text: "Online leagues: when two of you do something at the same moment, everybody's league comes out the same. Two moves at once each keep their own line in the news, a signing's new roster order reaches everyone, and two playoff games played at once both count on the bracket.",
+	},
+	{
+		n: 2067,
+		date: "2026-12-23",
+		text: "3D games: when players on the bench stand up, at the end of a game or any other time, they stand in front of their chairs, not inside them. A man coming off the floor turns around and backs up to his chair before he sits.",
+	},
+	{
+		n: 2066,
+		date: "2026-12-23",
+		text: "Fixes from the original BBGM: PER and BPM come out right when players change teams during the season. A player finishing his rookie deal now asks your team for more if he's unhappy, as everybody else does. Saved leagues on iPhones ask Safari not to clear them when a new season starts. Late putback tries show up in the play-by-play, salaries line up in their columns, and Ctrl+K or Cmd+K works while you're typing.",
+	},
+	{
+		n: 2065,
+		date: "2026-12-23",
+		text: "3D games get to the arena much sooner. The skyline at the start is one short look with no graphics over it, then the title and the teams. The matchup goes up once you are inside, and the first story graphic over the warm-ups.",
+	},
+	{
+		n: 2064,
+		date: "2026-12-23",
+		text: "A computer left simming the league for days shouldn't run out of memory and crash any more. Every night CPU teams weighed trades, the game held on to hundreds of thousands of player outlooks nobody needed again. Now it keeps only the ones still in use.",
+	},
+	{
+		n: 2063,
+		date: "2026-12-23",
+		text: "Shared leagues: players' 3D heads for the next games are made ahead of time again when you open the league. Loading them could be turned away while the league was still connecting, so a game watched right after it was simmed could start with flat faces, on phones above all.",
+	},
+	{
+		n: 2062,
+		date: "2026-12-23",
+		text: "Show more on a game's recap now opens just the rest of the story, with no players or clips in the middle of it. The 3D clips of the game's best plays moved down to Plays, under Top plays.",
 	},
 	{
 		n: 2061,

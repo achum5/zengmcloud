@@ -56,7 +56,7 @@ const ALONG = {
 	most: 6,
 	near: 3.35,
 	back: 9000,
-	last: 700,
+	last: 480,
 	side: -0.2,
 	odds: 0.95,
 } as const;

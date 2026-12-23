@@ -131,3 +131,11 @@ game dens 1, not thinned or faded (`HANGING`). female11 is cut short and
 swept up (a combed cut in groom.py). `python groom_long.py ref-scalp.json
 <cut> cards.json && python pack.py cards.json - ../../public/img/hair/cards
 lock`.
+
+Cuts of our own faces.js (2026-12-23): `groom.py` curly-fringe, twists-fade
+(curls), slick-back, quiff, comb-over (lock); `groom_big.py` mini-afro, frohawk
+(coily); `groom_knots.py` cornrows-curved (knots); `groom_long.py` mullet,
+long-curls, man-bun (lock), locs-short, locs-long, locs-fade, braids-long and
+cornrow-tails, the braids behind cornrows-back (knots; ropes of cards, laid by
+`ropes.py`). `byHang` (the mullet) cuts hair by where it hangs, not by where it
+grows. waves, lineup and receding are grown from the drawing alone, no cards.

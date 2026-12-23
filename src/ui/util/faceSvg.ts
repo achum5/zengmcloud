@@ -1,6 +1,6 @@
 import { display, type FaceConfig } from "facesjs";
 import { parseUniform } from "../../common/uniform.ts";
-import { stubbleShave } from "../../common/stubbleShade.ts";
+import { stubbleShave, whiskerColor } from "../../common/stubbleShade.ts";
 import { completeFace } from "../../common/faceSlots.ts";
 import { registerUniformJersey } from "./uniformJersey.ts";
 
@@ -75,7 +75,7 @@ export const faceSvgString = (
 			faceOverrides(
 				colors,
 				jersey,
-				stubbleShave(face.head?.shave, face.hair?.color),
+				stubbleShave(face.head?.shave, whiskerColor(face)),
 			) as any,
 		);
 		const svg = box.querySelector("svg");

@@ -247,7 +247,7 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// is still running, whose writes so far they'd take and send as their own.
 	"getLatestHeadlines",
 	"getEarlierNews",
-	"getGameStory",
+	"getTopPlays",
 	"getTeamDay",
 	"getTeamDayScene",
 	"getRosterComposition",
@@ -293,6 +293,9 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// And the 3D court's, for the games it stages ahead of being watched -
 	// asked as a night's games come in, a sim's writes still on their way.
 	"courtGamesAhead",
+	// (Asked by itself a moment after a shared league opens, still
+	// reconnecting: turned away, no head was made ahead of its game.)
+	"courtGamesNext",
 	"getCourtFeed",
 	// (And a smaller picture's game, the same way.)
 	"getLiveGame",
@@ -315,6 +318,27 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"triviaCustomGrid",
 	"triviaPlayerCard",
 	"triviaNewTeamRound",
+	"trivia82Options",
+	"triviaPlayerProfile",
+	"triviaRemoteScores",
+	"triviaFaces",
+	"triviaTeamCatalog",
+	"triviaSpinQuestion",
+	// What a form or a settings page fills itself in from: pure reads, asked
+	// as it shows.
+	"getAutoPos",
+	"getDefaultInjuries",
+	"getDefaultJerseyNumbers",
+	"getDefaultNewLeagueSettings",
+	"getDefaultTragicDeaths",
+	"getJerseyNumberConflict",
+	"getLeagueInfo",
+	"getNumPlayoffTeams",
+	"getPlayersForScheduledEvents",
+	"realTeamInfoListed",
+	"realPlayerPhotosListed",
+	"realGearListed",
+	"schoolInfoListed",
 	// Cloud-only write of this team's free-agency board (no league data).
 	"faBoardSet",
 	// Which of this device's teams it controls (userTid). userTid is per-device

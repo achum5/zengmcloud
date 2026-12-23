@@ -2,6 +2,7 @@ import type { StoodOut } from "./gpu/props.ts";
 import { type BenchPose, underEase } from "./benchLife.ts";
 import type { Chairs } from "./benchChairs.ts";
 import {
+	atChair,
 	BENCH_EASE,
 	type BenchFrame,
 	benchPhase,
@@ -23,6 +24,7 @@ import {
 	type Pt,
 	seatSpot,
 	type Side,
+	standSpot,
 } from "./geometry.ts";
 import { ownDraw, ownTime, ownTurns } from "./ownTime.ts";
 import { ANIMS, type AnimName, type HoldOn, type V3 } from "./poses.ts";
@@ -57,8 +59,6 @@ const UP_CARRY: [number, number] = [80, 600];
 const STRAIGHT = 1.2;
 // (Not longer over it than this, s.)
 const CARRY_LONGEST = 1.35;
-// Out in front of his chair as he gets up (feet).
-const STEP_OUT = 1.3;
 // How far in front of him its middle is as he carries it, and how high off
 // the floor; where his hands are on it, out to either side, and up (feet).
 const CARRY = { ahead: 1.45, up: 0.62, side: 0.84, hand: 1.62 } as const;
@@ -760,7 +760,7 @@ function* planning(
 			...(goes === undefined ? {} : { goes }),
 		};
 		plan.set(pid, man);
-		const front = { x: seat.x, y: seat.y + STEP_OUT };
+		const front = standSpot(seat);
 		const lane = { x: seat.x, y: Math.max(seat.y, benchLaneY()) };
 		const k = Math.abs(spot.x - cx);
 		if (c) {
@@ -1195,7 +1195,7 @@ export const ringState = (
 	pid: number,
 	team: Side,
 	t: number,
-	// (How he is sat in his chair, his own way: see benchLife.ts.)
+	// (How he is at his chair otherwise: sat his own way, or on his feet.)
 	rest: () => BenchPose,
 ): PlayerState | undefined => {
 	const h = ringHuddle(f.tl, team, t);
@@ -1254,9 +1254,17 @@ export const ringState = (
 	const u = (t - l.t0) / (l.t1 - l.t0);
 	const P = legPlace(l, t);
 	const at = { ...base, x: P.x, y: P.y, yaw: P.yaw };
+	// (From how he was at his chair to in front of it - or back.)
+	const between = (up: number): Pt => {
+		const own = rest();
+		const S = atChair(m.seat, own);
+		const E = l.seat === "up" ? l.path.at(-1)! : l.path[0]!;
+		return { x: mix(S.x, E.x, up), y: mix(S.y, E.y, up) };
+	};
 	if (l.seat === "up") {
 		return {
 			...at,
+			...between(smooth(u)),
 			...underEase({ anim: "easy", phase: 0 }, { ...rest(), w: 1 - smooth(u) }),
 			moving: false,
 		};
@@ -1264,6 +1272,7 @@ export const ringState = (
 	if (l.seat === "down") {
 		return {
 			...at,
+			...between(1 - smooth(u)),
 			...underEase(rest(), { anim: "easy", phase: 0, w: 1 - smooth(u) }),
 			moving: false,
 		};
@@ -1284,12 +1293,17 @@ export const ringState = (
 		anim: still && Math.abs(turnBy(l)) < 0.5 ? "easy" : l.anim,
 		phase: still && Math.abs(turnBy(l)) < 0.5 ? 0 : strideAt(l, P),
 		moving: !still,
+		// (Coming round on the spot, on short steps: not a stride swung into
+		// the chair in front of him.)
+		...(l.len < 0.5 ? { stepLen: ROUND_STEP } : {}),
 		...(before && w > 0 ? { from: { ...before, w } } : {}),
 		...(c
 			? { hold: holdOf(ramp(c.hands, u), ramp(c.down, u), ramp(c.lift, u)) }
 			: {}),
 	};
 };
+// (Of a full one.)
+const ROUND_STEP: [number, number] = [0.3, 0.3];
 const turnBy = (l: Leg) =>
 	typeof l.yaw === "number"
 		? Math.atan2(Math.sin(l.yaw - l.yaw0), Math.cos(l.yaw - l.yaw0))

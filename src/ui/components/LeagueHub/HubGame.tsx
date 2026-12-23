@@ -361,7 +361,7 @@ export const HubUpcomingGame = ({
 			foot={<Foot actions={actions} series={series} />}
 			game={game}
 			headline={
-				preview && !preview.plain ? (
+				preview ? (
 					<div>
 						<h3 className="hub-game-head">{preview.headline}</h3>
 						{preview.also ? (

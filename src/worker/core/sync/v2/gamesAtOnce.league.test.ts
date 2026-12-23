@@ -5,6 +5,8 @@ import { createArenaLeague } from "../../../../test/arena/runLeague.ts";
 import {
 	captureWrites,
 	copyInto,
+	differences,
+	dump,
 	loadLeague,
 } from "../../../../test/twoDevices.ts";
 import { changeTracker } from "../../../db/changeTracker.ts";
@@ -27,6 +29,8 @@ const importNode = (name: string) => import(/* @vite-ignore */ name);
 const realRandom = Math.random;
 const conditions = {} as any;
 
+// What each device keeps for itself.
+const PER_DEVICE = [APPLIED_VERSION_KEY];
 const FIRST = 9961;
 const SECOND = 9962;
 
@@ -117,6 +121,7 @@ test("both games' stats and injuries, the same on both devices", async () => {
 	});
 	const version = await asVersion(waiting);
 	const onSecond = await currentStats();
+	const allOfSecond = await dump(idb.league);
 
 	await loadLeague(FIRST);
 	// (Its own game is version 1 here.)
@@ -126,6 +131,28 @@ test("both games' stats and injuries, the same on both devices", async () => {
 	} as any);
 	await applyVersionedChangeset(version);
 	const onFirst = await currentStats();
+	const allOfFirst = await dump(idb.league);
+
+	// Every record of the league, not only those two games' players.
+	assert.deepEqual(
+		differences(allOfFirst, allOfSecond).filter(
+			(line) => !PER_DEVICE.some((text) => line.includes(text)),
+		),
+		[],
+	);
+	// And the season's one record of who beat whom has both games in it.
+	const [headToHead] = await idb.league.getAll("headToHeads");
+	for (const { homeTid, awayTid } of [one!, two!]) {
+		const [low, high] = [homeTid, awayTid].sort((a, b) => a - b);
+		assert.isAbove(
+			(
+				Object.values(
+					headToHead!.regularSeason[low!]?.[high!] ?? {},
+				) as number[]
+			).length,
+			0,
+		);
+	}
 
 	const inGame = (tids: number[], after: typeof before) =>
 		Object.keys(after)

@@ -139,6 +139,14 @@ export const seatSpot = (t: Side, i: number): Pt => ({
 	x: benchStart(t) + 0.78 + Math.min(i, BENCH_SEATS - 1) * SEAT_GAP,
 	y: BENCH_Y + 0.9,
 });
+// ON HIS FEET AT HIS CHAIR, he is out in front of it: a man gets up over his
+// feet, and they are on the floor ahead of the seat - this far from where his
+// hips are sat (feet), the backs of his legs clear of its front edge.
+export const CHAIR_STEP = 1.3;
+export const standSpot = (seat: Pt): Pt => ({
+	x: seat.x,
+	y: seat.y + CHAIR_STEP,
+});
 // The middle of its coaching box: where the coach paces, and his huddle.
 export const benchX = (t: Side): number => (t === 0 ? 18 : COURT_W - 18);
 
@@ -217,8 +225,13 @@ export const checkInPath = (seat: Pt, t: Side, k: number): Pt[] => {
 // as the lane in front of the bench - no further along than the end of the
 // scorer's table, and round it, up to the sideline, not along in front of
 // the men down at the table - along the lane to in front of his chair, and
-// back into it.
-export const benchWay = (seat: Pt, spot: Pt, t: Side): Pt[] => {
+// back to where he is on his feet at it (`stood`).
+export const benchWay = (
+	seat: Pt,
+	spot: Pt,
+	t: Side,
+	stood = standSpot(seat),
+): Pt[] => {
 	const lane = benchLaneY();
 	const front = { x: seat.x, y: Math.max(seat.y, lane) };
 	const way: Pt[] = [];
@@ -244,7 +257,7 @@ export const benchWay = (seat: Pt, spot: Pt, t: Side): Pt[] => {
 	if (front.y - seat.y > 0.3) {
 		way.push(front);
 	}
-	way.push(seat);
+	way.push(stood);
 	return way;
 };
 export const HUDDLE_Y = 1.6;

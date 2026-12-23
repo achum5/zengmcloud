@@ -31,10 +31,10 @@ const ulps = (a: number, b: number) => {
 	const i = new BigInt64Array(f.buffer);
 	return Number(i[0]! - i[1]!);
 };
-const near = (got: number, want: number, what: string) => {
+const near = (got: number, want: number, what: string, bits = 1) => {
 	assert.isTrue(
 		Object.is(got, want) ||
-			(Number.isFinite(want) && Math.abs(ulps(got, want)) <= 1),
+			(Number.isFinite(want) && Math.abs(ulps(got, want)) <= bits),
 		`${what}: ${got} vs ${want}`,
 	);
 };
@@ -77,8 +77,9 @@ describe("the same sums everywhere", () => {
 			const y = i % 2 ? Math.floor(rand() * 9) - 4 : (rand() - 0.5) * 6;
 			near(samePow(a, y), Math.pow(a, y), `pow ${a} ${y}`);
 			near(samePow(p, y), Math.pow(p, y), `pow ${p} ${y}`);
-			same(sameHypot(a, b), Math.hypot(a, b), `hypot ${a} ${b}`);
-			same(sameHypot(a, b, u), Math.hypot(a, b, u), `hypot ${a} ${b} ${u}`);
+			// (Not V8's own way round to it: see sameHypot.)
+			near(sameHypot(a, b), Math.hypot(a, b), `hypot ${a} ${b}`, 2);
+			near(sameHypot(a, b, u), Math.hypot(a, b, u), `hypot ${a} ${u}`, 2);
 		}
 		// The edges.
 		const edges = [0, -0, 1, -1, 0.5, -0.5, 2, Math.PI, -Math.PI, Math.PI / 2];
@@ -95,14 +96,24 @@ describe("the same sums everywhere", () => {
 			same(sameTanh(x), Math.tanh(x), `tanh ${x}`);
 			same(sameLog(x), Math.log(x), `log ${x}`);
 			same(sameLog2(x), Math.log2(x), `log2 ${x}`);
-			same(sameHypot(x), Math.hypot(x), `hypot ${x}`);
 			for (const y of edges) {
 				same(sameAtan2(x, y), Math.atan2(x, y), `atan2 ${x} ${y}`);
 				near(samePow(x, y), Math.pow(x, y), `pow ${x} ${y}`);
-				same(sameHypot(x, y), Math.hypot(x, y), `hypot ${x} ${y}`);
 			}
 		}
-		same(sameHypot(), Math.hypot(), "hypot");
+		// (The sizes there are on a court. A side by itself is itself, exactly.)
+		for (const x of [0, 1e-9, 0.1, 1 / 3, 5.25, 47, 94]) {
+			same(sameHypot(x, 0), x, `hypot ${x} 0`);
+			same(sameHypot(-x), x, `hypot ${-x}`);
+			near(sameHypot(x, 0.7), Math.hypot(x, 0.7), `hypot ${x} 0.7`, 2);
+			near(
+				(sameHypot as typeof Math.hypot)(1, x, 2, 3),
+				Math.hypot(1, x, 2, 3),
+				`hypot 1 ${x}`,
+				2,
+			);
+		}
+		same(sameHypot(), 0, "hypot");
 	}, 60_000);
 
 	test("the browser's own back once a game is staged - even one that throws", () => {

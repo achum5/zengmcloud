@@ -20,9 +20,9 @@ import type { Moment } from "./scene.ts";
 // the game is staged (see pregameShow.ts), laid out off real networks'
 // lead-ins (Alex's clips, 2026-12-06 and 12-21): on from the teams' doors
 // opening on it (see leadInFront.ts, all that comes before) - from high in a
-// corner, the whole building, the matchup bar under it if it has not been up
-// yet; down on the floor among the warm-ups, panning along them up to the
-// stands; each side's star warming up, chest up on a long lens, off to a
+// corner, the whole building, the matchup bar under it; down on the floor
+// among the warm-ups, panning along them up to the stands, the first of the
+// story cards over them; each side's star warming up, chest up on a long lens, off to a
 // side of the picture and three-quarters on, the building behind him out of
 // focus, his name under him; the two on the air, out on the floor with
 // their microphones (see broadcasters.ts); each star's own card, all over the
@@ -53,13 +53,12 @@ export type LeadInSeg = { kind: LeadInKind; t0: number; t1: number };
 // LeadInBarPiece's `called`), a side's turn long enough for all five. And
 // how many story cards it has to put up (see common/leadInCards.ts).
 // `brief`: a long time coming, on a device slow to build the game - straight
-// from the building to the stars and the starters. `upYet`: what was up
-// already before the arena (see leadInFront.ts) - the matchup, how many of
-// the cards: not again.
+// from the building to the stars and the starters. `upYet`: how many of the
+// cards were up already before the arena (see leadInFront.ts): not again.
 export type LeadInPace = LeadInOrder & {
 	joined?: boolean;
 	cards?: number;
-	upYet?: { matchup: boolean; cards: number };
+	upYet?: number;
 };
 export type LeadInOrder = { calls?: boolean; brief?: boolean };
 
@@ -126,8 +125,8 @@ const CALLS_MS = CALL_IN + 5 * CALL_MS + CALL_OUT;
 // (ms)
 const CLOSE_MS = 4800;
 const coreOf = ({ calls, brief }: LeadInOrder): [LeadInKind, number][] => [
-	["wide", 4500],
-	...(brief ? [] : ([["floor", 4200]] as [LeadInKind, number][])),
+	["wide", 5200],
+	...(brief ? [] : ([["floor", 6300]] as [LeadInKind, number][])),
 	["close0", CLOSE_MS],
 	["close1", CLOSE_MS],
 	...(brief
@@ -246,11 +245,21 @@ export const graphicAt = (
 	const joined = !!pace.joined;
 	const seg = segAt(t, pace);
 	const core = coreMs(pace);
+	// The story cards, on from those up already: the first over the first look
+	// down on the floor; then, the game still staging, one over each look down
+	// there and from the corner, round and round.
+	const cards = pace.cards ?? 0;
+	const yet = pace.upYet ?? 0;
+	const first = !pace.brief && yet < cards;
 	if (t < core) {
-		// (Up over the first look, and on over the one down on the floor.)
-		const last = seg.kind === "floor" || (seg.kind === "wide" && pace.brief);
+		// (Up over the first look, and on over the one down on the floor with no
+		// card for that.)
+		const last =
+			seg.kind === "floor" || (seg.kind === "wide" && (pace.brief || first));
+		if (first && seg.kind === "floor") {
+			return t >= seg.t0 + 500 && t < seg.t1 - 400 ? cardUp(yet) : undefined;
+		}
 		if (
-			!pace.upYet?.matchup &&
 			(seg.kind === "wide" || seg.kind === "floor") &&
 			t >= MATCHUP_FROM &&
 			(!last || t < seg.t1 - 400)
@@ -278,10 +287,6 @@ export const graphicAt = (
 	if (seg.kind === "feat0" || seg.kind === "feat1") {
 		return seg.kind;
 	}
-	// The story cards, on from those up already, the game still staging: one
-	// over each look down on the floor and from the corner, each in turn.
-	const cards = pace.cards ?? 0;
-	const yet = pace.upYet?.cards ?? 0;
 	if (
 		cards > 0 &&
 		t >= core &&
@@ -290,7 +295,8 @@ export const graphicAt = (
 		t < seg.t1 - 400
 	) {
 		const n = Math.floor((seg.t0 - core) / LOOP_MS);
-		return cardUp((yet + 2 * n + (seg.kind === "corner" ? 1 : 0)) % cards);
+		const from = yet + (first ? 1 : 0);
+		return cardUp((from + 2 * n + (seg.kind === "corner" ? 1 : 0)) % cards);
 	}
 	return undefined;
 };

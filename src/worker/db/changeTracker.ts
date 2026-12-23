@@ -144,7 +144,7 @@ const takingBases = (store: string) =>
 // AND THE RECORD AS A SIM FIRST SAW IT, so the sim's writes to it go up as
 // what changed (sync/fieldPaths.ts PatchSet): a day of games changes a
 // player's stats row and a few fields, and a whole player is his whole
-// career. Players only - nearly all of a sim day's bytes. Opened empty and
+// career - nearly all of a sim day's bytes. Opened empty and
 // emptied when the window closes. A record that goes up partway through (a
 // drain inside the window), or that a league mate's version rewrites, loses
 // its base for the rest of the window and goes whole: against the old base, a
@@ -157,7 +157,21 @@ const takingBases = (store: string) =>
 // Only the ones written are read back. Numbers JSON can't hold come back as
 // strings, so a field holding one always counts as changed - never the other
 // way round.
-const SIM_BASE_STORES = new Set(["players"]);
+//
+// And the few records that every game writes its own part of: a season's
+// playoff series are one record, and its head-to-heads another, and a team's
+// season is written by more than its own games. Two league mates each playing
+// a game at the same moment both sent all of it, and the second one up took
+// the first one's win off the bracket. These still go up whole
+// (payloadParts.ts wireChange); what the sim changed is for laying a waiting
+// one over what got in first (sync/v2/applyVersion.ts).
+const SIM_BASE_STORES = new Set([
+	"players",
+	"teamSeasons",
+	"teamStats",
+	"playoffSeries",
+	"headToHeads",
+]);
 const MAX_SIM_BASES = 40_000;
 const simBases = new Map<string, string | typeof NO_BASE>();
 const takingSimBases = (store: string) =>
