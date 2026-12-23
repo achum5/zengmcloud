@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1881,
+		date: "2026-12-22",
+		text: "3D games: passes go around and over defenders the way NBA passes do. The passer throws from the hand on the open side, even when he is still turning, and with no way around the defender he throws it over the top. Far fewer passes slip right by a defender's body.",
+	},
+	{
 		n: 1880,
 		date: "2026-12-22",
 		text: "3D games: players without the ball move more like NBA players. They ease into their next spot in time instead of dawdling and then lunging at it, make fewer pointless little bursts, stand when they have nowhere to go, and keep off the sidelines.",
