@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useLiveOfLevel } from "../../hooks/useLiveGames.ts";
+import { useAnyOnClock } from "../../hooks/useLiveGames.ts";
 import { local, useLocal } from "../../util/local.ts";
 import { usePictureOver } from "../../util/pictureOver.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
@@ -35,7 +35,7 @@ export const usePlaysHere = ({
 		"mpLiveOffer",
 		"ownLiveSim",
 	]);
-	const liveGames = useLiveOfLevel(college);
+	const anyOnClock = useAnyOnClock(college);
 	const today = `${lid}-${season}-${day}${college ? "-college" : ""}`;
 	const [stopped, setStopped] = useState(() =>
 		safeLocalStorage.getItem(STOPPED_KEY),
@@ -49,10 +49,7 @@ export const usePlaysHere = ({
 	// (Undefined: not known yet.)
 	const [free, setFree] = useState<boolean | undefined>();
 	const started = free === true;
-	const any =
-		!ownLiveSim &&
-		!mpLiveOffer &&
-		liveGames.some((game) => game.byName === undefined);
+	const any = !ownLiveSim && !mpLiveOffer && anyOnClock;
 	const asks = itself && !watch && any && !started;
 	useEffect(() => {
 		if (!asks) {
