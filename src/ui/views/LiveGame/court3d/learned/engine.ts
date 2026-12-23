@@ -3191,7 +3191,7 @@ export const playLearned = (
 			}
 		} else {
 			// (As long as he keeps it, who he is - patience.ts.)
-			const lets = passRate(patience[holder]!, PT[0]);
+			const lets = passRate(patience[holder]!, npass === 0, PT[0]);
 			for (const d of dt) {
 				atRate(d, lets);
 			}

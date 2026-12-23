@@ -322,9 +322,12 @@ whatever they do with it next. One number a man says how much: what he is rated
 against) less what his four mates are, fitted on 36,000 touches of 81 SportVU
 games by the rate he lets it go. It tilts the ball plan's time to his pass, his
 own touch before his shot and how often he keeps it all the way to it; over a
-five it adds up to next to nothing. On 1,716 plays played on twice, 1 of it was
-worth .48 before a pass off a catch, now .79 (NBA 1.09), and before his own miss
-.16, now 1.19 (NBA 1.50); mean holds and tries as they were.
+five it adds up to nothing. On 1,716 plays played on three times, a full point of
+it cut the rate he let it go by e to the .48 before a pass off a catch, now 1.12
+(NBA 1.09), and to the .16 before his own miss, now 1.63 (NBA 1.50). Touches of
+over 4, 6 and 8 s are 16.3, 5.7 and 2.1 in 100 (NBA 16.5, 5.6 and 2.0). Whoever
+changes how long the average man holds it leaves this be: it is only the
+difference between men.
 
 **The man throwing it comes to where NBA men threw it from.** He is laid first
 of the four at the next catch, by where it is to be caught and how long a pass

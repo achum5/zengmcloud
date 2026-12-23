@@ -7,10 +7,10 @@
 // them, whatever they go on to do with it, and one number a man says how much.
 // It is what he is rated less what his four mates are, on average: fitted on
 // the rate he lets it go, tenth by tenth, for as long as he has had it, players
-// left out in turn; the same number holds for his passes (1.01 of it, +-.04),
-// his own mid-range shots (1.26, +-.11), his threes (.86, +-.09), for a man who
-// brought it up (.67, +-.06) - and not for a shot at the rim, which goes up as
-// it comes. Handling, passing, quickness and a post game keep it; height, a
+// left out in turn. The same number holds for his passes (1.09 of it, +-.04;
+// the man who brought it up .83, +-.07), for the shots of his own he missed
+// (1.50, +-.09) and those he made off no pass (.80, +-.18) or off one (.74,
+// +-.11). Handling, passing, quickness and a post game keep it; height, a
 // three-point shot and rebounding give it up.
 //
 // Being next to his mates, it is the same whatever the league's level is, and
@@ -69,22 +69,26 @@ export const patienceOf = (
 };
 
 // How much of it goes on top of what each part of the engine does by itself.
-// The ball plan's time to his pass.
-const PASSES = 1;
+// (More than the NBA's own: a trip here is as long as the sim has it, and
+// every hold has to fit in it. Fitted by playing trips on from the same starts,
+// 1,716 of the game's and 2,102 NBA ones with the men who played them, till
+// each came to the NBA's.)
+// The ball plan's time to his pass: the man the trip starts with, any after.
+const PASSES = [0.6, 1.8];
 // His own touch before his shot, trips of the same length together: his miss,
 // his basket off no pass (+-.19), his basket off one. [rim, post, mid, three]
 const SHOTS = {
-	miss: [2, 1.2, 1.9, 1.2],
-	alone: [0.8, 0.8, 0.8, 0.8],
-	fed: [0.7, 0.9, 1.6, 0.5],
+	miss: [2.3, 1.4, 2.2, 1.4],
+	alone: [1, 1, 1, 1],
+	fed: [0.8, 1, 1.8, 0.6],
 };
 // Whether the man who starts a trip with it keeps it all the way to his shot
 // (log odds; 1,844 trips, +-.4).
 const KEEPS = 1;
 
 // The rate he lets it go next to an ordinary man's.
-export const passRate = (patience: number, w = 1): number =>
-	Math.exp(-w * PASSES * patience);
+export const passRate = (patience: number, first: boolean, w = 1): number =>
+	Math.exp(-w * PASSES[first ? 0 : 1]! * patience);
 export const shotRate = (
 	patience: number,
 	word: keyof typeof SHOTS,

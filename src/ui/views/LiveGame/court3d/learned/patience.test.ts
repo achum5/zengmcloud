@@ -48,13 +48,13 @@ describe("how long he keeps it", () => {
 	test("the ordinary man's timing is left as it is", () => {
 		const d = Float32Array.from([-1, -0.5, 0, -0.5, -2]);
 		const was = Array.from(d);
-		atRate(d, passRate(0));
+		atRate(d, passRate(0, false));
 		expect(Array.from(d)).toEqual(was);
 	});
 	test("a patient man's pass comes later, a hurried one's sooner", () => {
 		const at = (p: number) => {
 			const d = Float64Array.from({ length: 40 }, (_, b) => -0.1 * b);
-			atRate(d, passRate(p));
+			atRate(d, passRate(p, false));
 			return mean(d);
 		};
 		expect(at(0.4)).toBeGreaterThan(at(0) * 1.2);
