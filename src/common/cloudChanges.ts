@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1963,
+		n: 1964,
 		date: "2026-12-23",
 		text: "3D games: a man setting a screen gets both feet down wide before he is hit, and stays on them a moment after, the way NBA screeners do. Before, his second foot often came down just as he was hit, so he looked like he was still sliding into it. The man with the ball also keeps his speed coming off the screen instead of slowing down at the screener's shoulder.",
+	},
+	{
+		n: 1963,
+		date: "2026-12-23",
+		text: "3D games: a man who catches the ball and goes somewhere with it dribbles as soon as he sets off. Now and then one stood still holding it while his defender ran off guarding nobody, then flew across the floor at 28 to 34 feet a second to catch up, usually right after his pass.",
 	},
 	{
 		n: 1962,
