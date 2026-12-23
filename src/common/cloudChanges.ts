@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2057,
+		n: 2058,
 		date: "2026-12-23",
 		text: "The Standings page has a slider for the date (Dominic's idea). Slide it back to see every team's record, the order and the rest of the table as of any night of the season, from opening night on. It works for past seasons and college too, and it stays on the same date when you switch seasons, so you can compare this January 7 with last year's.",
+	},
+	{
+		n: 2057,
+		date: "2026-12-23",
+		text: "3D arenas: black patches are gone from eight buildings: San Antonio, Toronto, Milwaukee, Oklahoma City, Houston, Minnesota, Indiana and Atlanta. Striped suite floors, black corners and dark ways in are lit the way they should be, and none of them is any heavier to draw on a phone.",
 	},
 	{
 		n: 2056,
