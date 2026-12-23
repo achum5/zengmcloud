@@ -1006,6 +1006,8 @@ export const COLLEGE_BOWLS: Record<
 	{
 		v: number;
 		tier: number;
+		// (What its materials are, where not as the others' - see ARENA_BOWLS.)
+		colors?: ArenaBowl["colors"];
 		board?: BoardStyle | BuildingBoard;
 	}
 > = {
@@ -1076,6 +1078,8 @@ export const buildingBoard = (
 	key: string,
 ): BoardStyle | BuildingBoard | undefined =>
 	ARENA_BOWLS[key]?.board ?? collegeBuilding(key)?.board;
+export const buildingColors = (key: string): ArenaBowl["colors"] =>
+	ARENA_BOWLS[key]?.colors ?? collegeBuilding(key)?.colors;
 // The college building a key is (a school's own copy of one, that one).
 export const collegeBuilding = (key: string) =>
 	COLLEGE_BOWLS[key.split("|")[0]!];

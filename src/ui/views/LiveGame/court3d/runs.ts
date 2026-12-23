@@ -385,10 +385,12 @@ export const SEEN_RUNS = 4;
 // (A man looked at while nobody's runs change - see evaluate.ts's
 // whileStill: which such while, the last of his runs found in it (which run
 // each is, -1 none), and where he was at the last moments asked - each in the
-// slot its moment falls in, NaN none. Only so many of either: nothing let go
-// of is kept long for this.)
+// slot its moment falls in, NaN none - and how fast he goes, the same way: see
+// watchPace. Only so many of any of it: nothing let go of is kept long for
+// this. As many as the looks a beat takes either side of it reach over - a
+// second and a half - and so a beat asks of moments others already have.)
 export const STILL_RUNS = 32;
-export const STILL_PLACES = 128;
+export const STILL_PLACES = 256;
 export type StillSeen = {
 	of: number;
 	ks: Int32Array;
@@ -397,6 +399,8 @@ export type StillSeen = {
 	x: Float64Array;
 	y: Float64Array;
 	on: (RunKept["run"] | undefined)[];
+	paceAt: Float64Array;
+	pace: Float64Array;
 };
 type Seen = {
 	// What is found of him while nobody moves (none yet).

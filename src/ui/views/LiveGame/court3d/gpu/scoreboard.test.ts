@@ -58,6 +58,10 @@ const NAMES = new Set([
 	"crestTall",
 	"door",
 	"doorWide",
+	// (Foster Pavilion's: the teams' panels beside its picture, its ground.)
+	"teamHome",
+	"teamAway",
+	"field",
 ]);
 
 describe("the boards over center court built in Blender", () => {
@@ -96,6 +100,7 @@ describe("the boards over center court built in Blender", () => {
 		"egg",
 		"bulge",
 		"waist",
+		"gable",
 	] as const) {
 		test(`${style}: read as the card draws it`, async () => {
 			const b = await load(style);

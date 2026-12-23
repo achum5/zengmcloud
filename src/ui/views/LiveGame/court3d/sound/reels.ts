@@ -29,6 +29,12 @@ const STRETCH_LONGEST = 9;
 const TAIL = 0.04;
 // A pack's are in one channel: two runs of it, one either side.
 const PAN = 0.65;
+// ALL ROUND YOU: a layer of the site's is one ear's worth a file, a different
+// one in each - as a broadcast's crowd is, its microphones a building apart
+// (the crowd's own channels of eight broadcasts, 12-23: alike by nothing at
+// all). One recording for both, and eighteen thousand people are a point
+// between the speakers: a small room with a few in it.
+const EARS = 1;
 
 // THE SAME PIECE IS NEVER THE SAME TWICE: from a little way into it, a little
 // faster or slower, and as like as not with its left for its right.
@@ -138,6 +144,25 @@ export class ReelLayer implements CrowdLayer {
 	}
 }
 
+// One that is one ear's worth a file (see bank.ts Reel's `ears`): its files
+// shared out between the two, so that no one of them is ever heard in both.
+export const earsOf = (reel: Reel): [ReelLayer, ReelLayer] => {
+	const up = reel.up.splice(0);
+	const ear = (e: number) => {
+		const first = (reel.first + e) % reel.n;
+		return new ReelLayer({
+			...reel,
+			first,
+			own: Array.from({ length: reel.n }, (_, k) => k).filter(
+				(k) => k % 2 === first % 2,
+			),
+			seed: (reel.seed ?? 0) + e * 0x51ed27,
+			up: up[e] ? [up[e]] : [],
+		});
+	};
+	return [ear(0), ear(1)];
+};
+
 // A layer that is a recording or two held whole (a sound pack's).
 export class WholeLayer implements CrowdLayer {
 	readonly wide: boolean;
@@ -179,6 +204,7 @@ const RISE = curve(true);
 const FALL = curve(false);
 
 type Run = {
+	layer: CrowdLayer;
 	pan: number;
 	// When the next piece starts on the sound clock (the one playing starts
 	// fading out then).
@@ -188,7 +214,6 @@ type Run = {
 export class CrowdReels {
 	private readonly ctx: BaseAudioContext;
 	private readonly into: readonly AudioNode[];
-	private layers: (CrowdLayer | undefined)[] = [];
 	private runs: Run[][] = [];
 	private readonly playing = new Set<AudioBufferSourceNode>();
 	private seed: number;
@@ -210,21 +235,31 @@ export class CrowdReels {
 		return (s >>> 0) / 4294967296;
 	};
 
-	setLayers(layers: (CrowdLayer | undefined)[]) {
-		this.layers = layers;
+	// (Two of them: one for each ear.)
+	setLayers(
+		layers: (CrowdLayer | readonly [CrowdLayer, CrowdLayer] | undefined)[],
+	) {
+		const next = -Infinity;
 		this.runs = layers.map((l) =>
-			(l?.wide ?? true)
-				? [{ pan: 0, next: -Infinity }]
-				: [
-						{ pan: -PAN, next: -Infinity },
-						{ pan: PAN, next: -Infinity },
-					],
+			!l
+				? []
+				: "next" in l
+					? l.wide
+						? [{ layer: l, pan: 0, next }]
+						: [
+								{ layer: l, pan: -PAN, next },
+								{ layer: l, pan: PAN, next },
+							]
+					: [
+							{ layer: l[0], pan: -EARS, next },
+							{ layer: l[1], pan: EARS, next },
+						],
 		);
 	}
 
 	// (A film's: everything here before it starts.)
 	async all() {
-		await Promise.all(this.layers.map((l) => l?.all?.()));
+		await Promise.all(this.runs.flat().map(({ layer }) => layer.all?.()));
 	}
 
 	// How many pieces are playing (for the tests).
@@ -233,7 +268,7 @@ export class CrowdReels {
 	}
 
 	private piece(j: number, run: Run, at: number, rise: number): boolean {
-		const layer = this.layers[j]!;
+		const { layer } = run;
 		const s = layer.next(this.rand);
 		if (!s) {
 			return false;
@@ -290,7 +325,7 @@ export class CrowdReels {
 	// piece is due; one that has stopped starts again now.
 	run(wanted: readonly boolean[], now: number, until: number) {
 		for (const [j, runs] of this.runs.entries()) {
-			if (!wanted[j] || !this.layers[j]) {
+			if (!wanted[j]) {
 				continue;
 			}
 			for (const run of runs) {
