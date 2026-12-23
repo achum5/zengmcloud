@@ -81,8 +81,8 @@ import {
 	extrasLookOf,
 	floorScreens,
 	tableLookOf,
-	warmupLook,
 } from "../scene.ts";
+import { warmupLook } from "../warmup.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import { CARD_LOOK_MS } from "../resolution.ts";
 import { type Lamps, LIT_FACE } from "../lamps.ts";
@@ -1967,7 +1967,10 @@ export const prepGpu = (
 					menUnknown(menAt.g, true);
 				}
 			}
-			gl.uniform1f(u("uLit"), lightIn ? 1 : 0);
+			gl.uniform1f(
+				u("uLit"),
+				lightIn ? (f.arena.bowl?.data.down.floor ?? 1) : 0,
+			);
 			gl.uniform3f(u("uEye"), cam.pos.x, cam.pos.y, cam.pos.z);
 			gl.uniform1f(u("uSheen"), FLOOR_SHEEN);
 			gl.uniform1f(u("uBoards"), 0);
@@ -2050,6 +2053,7 @@ export const prepGpu = (
 				);
 				peopleDraw(gl, people, here, m, courtsideNow(f), {
 					...propsView,
+					light: stands?.data.down.seats ?? 1,
 					rows,
 					taken:
 						rows > 0

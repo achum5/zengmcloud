@@ -20,14 +20,15 @@ engine (`court3d/sound/`) into a wav, with no page and no 3D.
    node tools/court3d-sound/listen.mjs /tmp/tl.bin 60 90 /tmp/out.wav all,crowd,floor,music
    ```
 
-   One wav a stem: `all`, `crowd`, `floor`, `music`, `voices`, or a slot's own name
-   (`court`, `whistle`...). `SOUND_ERA=organ` for an old barn,
+   One wav a stem: `all`, `crowd`, `floor`, `music`, `voices`, `acts` (the floor
+   without its voices), or a slot's own name (`squeak`, `whistle`...). `SOUND_ERA=organ` for an old barn,
    `SOUND_ARENA="Fenway Hall"` for a building's own horn, records and echo.
    `SOUND_ADD=horn@10,fall@20` puts a sound in on top at 10 s.
 
 It says how long the render took (the sound's cost, to compare a change by) and
 how much is held decoded.
 
-`echo/`: how the echo files were made. `arena.py arena|barn|gym` follows rays
-through a building's shape, `mkecho.py` turns what comes back into a sound file
-and prints how loud it is to be (`gain` in `sound/bank.ts`).
+`echo/`: how the echo files were made. `mkhall.py` makes the arena's and the old
+hall's: a gap, then a wash. The gym's: `arena.py gym` follows rays through its
+shape, `mkecho.py` turns what comes back into a sound file. Both print how loud
+it is to be (`gain` in `sound/bank.ts`).

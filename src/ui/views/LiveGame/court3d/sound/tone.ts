@@ -25,15 +25,15 @@ export const TOP_BAND: [number, number] = [5600, 10_500];
 // How the building's microphones have the crowd: so many dB under the
 // middle down low, and up top (a broadcast's crowd: its own channels, the
 // announcers in none of them).
-export const LOW_WANT = -13;
+export const LOW_WANT = -10.5;
 // THE BUILDING ITSELF: eighteen thousand people, its air, its sound system
 // through the floor - a low rumble under all of it, on every broadcast (13
 // of them, 11 cities, 12-23: most as loud down here as the crowd's own
 // middle, the leanest some 14 dB under it). Recordings of a crowd made on
 // something small have next to none. (Kept to the lean side of them.)
-export const DEEP_WANT = -8;
-export const HIGH_WANT = -8.5;
-export const TOP_WANT = -12;
+export const DEEP_WANT = -14;
+export const HIGH_WANT = -7.1;
+export const TOP_WANT = -11.1;
 // Never more lift or cut than these (dB): the low end less (lifted far, a
 // phone's little speaker only rattles).
 const LOW_LIFT_MOST = 8;

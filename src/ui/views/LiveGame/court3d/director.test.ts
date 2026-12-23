@@ -1106,7 +1106,8 @@ describe("3D director", () => {
 					),
 					`${seed} ${b.i}`,
 				);
-				const bounce = segs.find(
+				// (The last of them: the officials get it to that end first.)
+				const bounce = segs.findLast(
 					(g) =>
 						g.kind === "fly" &&
 						!("pid" in g.from) &&

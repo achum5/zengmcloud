@@ -9,7 +9,6 @@ import { makeDraftFeed } from "./DraftBroadcast.tsx";
 import { ASK_AGAIN_MS } from "./draftClock.ts";
 import { loadHead } from "./faces.ts";
 import { hungDraw, loadHung } from "./gpu/hung.ts";
-import { kitArtsFor } from "./kitArt.ts";
 import { bareFace } from "./offCourt.ts";
 import { logoPicture } from "./logoPicture.ts";
 import { PressBroadcast, type PressInfo } from "./PressBroadcast.tsx";
@@ -31,6 +30,7 @@ import {
 	pressLook,
 } from "./pressVenue.ts";
 import type { Venue } from "./scene.ts";
+import { loadTeamUniform } from "./teamUniform.ts";
 import { PRESS_LAMPS } from "./teamDay/roomLamps.ts";
 import {
 	loadRoom,
@@ -226,18 +226,15 @@ const PressStage = ({
 		let alive = true;
 		void loadHung();
 		void (async () => {
-			const skin =
-				made.team.jerseySkins?.[edition === "home" ? "home" : "away"];
-			const [art] = await kitArtsFor(
-				[skin ? [skin] : []],
+			const uniform = await loadTeamUniform(
+				made.team,
+				edition,
 				async (ids) => await toWorker("main", "getJerseySkins", ids),
-			).catch(() => []);
+			);
 			if (alive) {
 				setJerseys(
 					pressJerseys(
-						made.team,
-						{ edition },
-						art,
+						uniform,
 						made.players.slice(0, 4).map((p) => ({
 							pid: p.pid,
 							lastName: p.lastName,
