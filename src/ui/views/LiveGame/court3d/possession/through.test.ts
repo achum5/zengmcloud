@@ -902,6 +902,38 @@ describe("on through the catch", () => {
 		}
 	});
 
+	test("a pull-up cannot retime a clear drive through a crossing defender", () => {
+		const shooter = track(
+			[{ ...run(500, 1750, 38, 22), anim: "dribble" }, stand(1750, 4000, 22)],
+			[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+		);
+		const ball: BallSeg[] = [
+			{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
+			{ kind: "hold", t0: 1750, pid: 1, style: "hold" },
+			{ kind: "fly", t0: 2100, t1: 2950, from: { pid: 1 }, to: { x: 5.25, y: 25, z: 10 } },
+		];
+		const free = structuredClone(shooter);
+		assert.strictEqual(throughJumpers(new Map([[1, free]]), ball), 1);
+		const x = spotAt(free, 700).x;
+		const defender = track([
+			{ ...run(100, 1300, x, x), steady: true, v0: 10, v1: 10, from: { x, y: 14 }, to: { x, y: 26 } },
+		]);
+		defender.pid = 2;
+		defender.team = 1;
+		assert.closeTo(spotAt(defender, 700).y, spotAt(free, 700).y, 1e-6);
+		for (let t = 100; t <= 1300; t++) {
+			const at = spotAt(defender, t);
+			assert.isAbove(Math.hypot(spotAt(shooter, t).x - x, at.y - 20), 1.5);
+		}
+		const original = structuredClone(shooter.moves);
+		const tracks = new Map([[1, shooter], [2, defender]]);
+		assert.strictEqual(throughJumpers(tracks, ball), 0);
+		assert.deepEqual(shooter.moves, original);
+		defender.team = shooter.team;
+		assert.strictEqual(throughJumpers(tracks, ball), 1);
+		assert.deepEqual(shooter.moves, free.moves);
+	});
+
 	test("a provisional stop does not cap drift on a moving pull-up", () => {
 		// Same upper-decile SportVU drift draw on either side of the
 		// last pickup that fits a separate stop before takeoff.

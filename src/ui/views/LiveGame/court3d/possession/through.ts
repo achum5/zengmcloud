@@ -2649,11 +2649,24 @@ export const throughJumpers = (
 		if (f.kind !== "fly" || f.dead || !("pid" in f.from) || "pid" in f.to) {
 			continue;
 		}
-		const tr = tracks.get(f.from.pid);
-		const c = tr && jumperAtRelease(tr, f.t0);
-		if (!tr || !c?.jump) {
+		const shooter = tracks.get(f.from.pid);
+		const c = shooter && jumperAtRelease(shooter, f.t0);
+		if (!shooter || !c?.jump) {
 			continue;
 		}
+		// A pull-up can borrow time several strides upstream. Stage the
+		// whole fit so a blocked approach leaves the original drive intact.
+		const b = lastDribbleBefore(ball, k, shooter.pid);
+		const drib = b >= 0;
+		const originals = new Map<Move, Move>();
+		const tr = drib ? {
+			...shooter,
+			moves: shooter.moves.map(m => {
+				const copy = { ...m };
+				originals.set(copy, m);
+				return copy;
+			}),
+		} : shooter;
 		const D = c.t1 - c.t0;
 		const off = c.t0 + c.jump[0] * D;
 		const down = c.t0 + c.jump[1] * D;
@@ -2679,9 +2692,6 @@ export const throughJumpers = (
 		if (toRim < DRIFT_FROM || (staged && staged.t1 > off + 1)) {
 			continue;
 		}
-		// (Off the dribble: it on the floor in his hands before he went up.)
-		const b = lastDribbleBefore(ball, k, tr.pid);
-		const drib = b >= 0;
 		// A running reception can fall inside the final stride. Preserve
 		// its position and pace while fitting only the part with the ball.
 		let reception: Move | undefined;
@@ -3192,6 +3202,28 @@ export const throughJumpers = (
 		}
 		if (reception && came && staged) {
 			moves.splice(a, 1, reception, staged);
+		}
+		if (drib) {
+			const blocked = moves.some(m => {
+				if (m.t0 >= off || m.t1 <= ball[b]!.t0) {
+					return false;
+				}
+				const old = originals.get(m);
+				if (old && old.t0 === m.t0 && old.t1 === m.t1 &&
+					old.from === m.from && old.to === m.to &&
+					old.v0 === m.v0 && old.v1 === m.v1 && old.steady === m.steady) {
+					return false;
+				}
+				return !driveStrideClear(tracks, tr, m);
+			});
+			if (blocked) {
+				continue;
+			}
+			// Keep references held by other movement passes.
+			shooter.moves.splice(0, shooter.moves.length, ...moves.map(m => {
+				const old = originals.get(m);
+				return old ? Object.assign(old, m) : m;
+			}));
 		}
 		count++;
 	}
