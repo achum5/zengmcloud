@@ -57,7 +57,7 @@ test(
 	"a dunk he does not hang on flies in, is slowed by the hit on the rim, and eases off on the floor",
 	{ timeout: 60_000 },
 	async () => {
-		const { compile } = await import("./testGame.ts");
+		const { compile, whenOf } = await import("./testGame.ts");
 		const { evalPlayer } = await import("./evaluate.ts");
 		const { tl } = compile("fall86", 10);
 		const [finish] = [...tl.tracks.values()].flatMap((tr) =>
@@ -68,7 +68,7 @@ test(
 		assert.isDefined(finish);
 		const { pid, a } = finish!;
 		const speed = (start: number, end: number) => {
-			const at = (phase: number) => a.t0 + phase * (a.t1 - a.t0);
+			const at = (phase: number) => whenOf(a, phase);
 			const p = evalPlayer(tl, pid, at(start));
 			const q = evalPlayer(tl, pid, at(end));
 			return (1000 * Math.hypot(q.x - p.x, q.y - p.y)) / (at(end) - at(start));
@@ -96,7 +96,7 @@ test(
 	"spacing keeps a blocked dunk on course past a nearby player",
 	{ timeout: 60_000 },
 	async () => {
-		const { compile } = await import("./testGame.ts");
+		const { compile, whenOf } = await import("./testGame.ts");
 		const { evalPlayer, floorSpotOf } = await import("./evaluate.ts");
 		const { BODY_MIN } = await import("./solid.ts");
 		for (const seed of ["fall140", "fall69"]) {
@@ -107,7 +107,7 @@ test(
 			);
 			assert.isDefined(finish);
 			const { tr, a } = finish!;
-			const at = (phase: number) => a.t0 + (a.t1 - a.t0) * phase;
+			const at = (phase: number) => whenOf(a, phase);
 			const point = (phase: number) => evalPlayer(tl, tr.pid, at(phase));
 			// (Coming down, after the hit on the rim: see DUNK_HIT.)
 			const start = point(0.55);

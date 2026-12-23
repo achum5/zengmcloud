@@ -2,11 +2,30 @@ import { makeCourtRng } from "../courtRng.ts";
 import {
 	compileCourt,
 	compileCourtPart,
+	type Act,
 	type CourtInput,
 	type CourtPlayer,
 	type RawEvent,
 } from "./director.ts";
 import { mergeCourt, partsOf, type Staged } from "./parts.ts";
+
+// FOR THE TESTS: when in an act its move is that far along (see Act.clock:
+// each dunk has its own) - past its end, on at the act's own length.
+export const whenOf = (a: Act, phase: number): number => {
+	const k = a.clock ?? [
+		[0, 0],
+		[1, 1],
+	];
+	const i = Math.max(
+		1,
+		k.findIndex(([, p]) => p >= Math.min(phase, 1)),
+	);
+	const [u0, p0] = k[i - 1]!;
+	const [u1, p1] = k[i]!;
+	const u =
+		phase > 1 ? phase : u0 + ((u1 - u0) * (phase - p0)) / (p1 - p0 || 1);
+	return a.t0 + u * (a.t1 - a.t0);
+};
 
 // FOR THE TESTS: a small stand-in for GameSim.basketball's play-by-play,
 // made up from a seed. The same event shapes, in the same orders the sim

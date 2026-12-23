@@ -403,6 +403,7 @@ import {
 	wayTo,
 } from "./screenUse.ts";
 import {
+	cellMiddles,
 	cellPlaces,
 	FORM_PLACE,
 	outPull,
@@ -436,6 +437,7 @@ import {
 	type Nets,
 	formLogits,
 	moverLogitsMany,
+	moverRoom,
 	actionsApply,
 	actionsHeads,
 	actionsWhere,
@@ -983,11 +985,24 @@ export type LearnedResult = {
 };
 
 // (The man who blocks or fouls the shot: on his way to him from this long
-// before it (tenths), no farther off him at each moment than a run at ON_RUN
-// ft/s gets him to ON_GOAL ft off him as it goes - and no nearer than ON_CLOSE
-// ft till then: help that comes late, as it does, not a man stood on him.)
+// before it (tenths), no farther off him at each moment than he gets to ON_GOAL
+// ft off him from as it goes, from stood still (ON_ACC, ft/s a second) up to a
+// run at ON_RUN ft/s - and no nearer than ON_CLOSE ft till then: help that comes
+// late, as it does, not a man stood on him. Nearer where the shot goes up from
+// than the man on his way there, it is there he is to be, not off after him and
+// past him. Asked for at 13 ft/s from the first step, and no harder than any
+// closeout (CLOSE_W), one in four was still 4 ft or more off as it went, and the
+// play was staged over again, or left to the director: 1 in 100 now, 290
+// plays.)
 const ON_FROM = 30;
-const ON_RUN = 13;
+const ON_RUN = 10;
+const ON_ACC = 20;
+const ON_W = 64;
+// (How far he goes in so long, from stood still.)
+const onIn = (tau: number): number =>
+	tau * ON_ACC < ON_RUN
+		? (ON_ACC * tau * tau) / 2
+		: ON_RUN * (tau - ON_RUN / ON_ACC / 2);
 const ON_GOAL = 2.5;
 const ON_CLOSE = 1.5;
 // (In his way to foul him at the rim: this far on from where he lets it go,
@@ -1301,182 +1316,153 @@ type State = {
 	spot: [number, number];
 	ast: number;
 };
-// (Numbers written one after another, into room kept and grown as wanted:
-// as float32s, as the nets take them, or - for the offense's own, scaled
-// before they go in - as they are.)
-type Nums = { n: number; put(x: number): void };
-class Feats32 {
-	a = new Float32Array(64);
-	n = 0;
-	put(x: number): void {
-		if (this.n === this.a.length) {
-			const b = new Float32Array(2 * this.n);
-			b.set(this.a);
-			this.a = b;
-		}
-		this.a[this.n++] = x;
-	}
-}
-class Feats64 {
-	a = new Float64Array(32);
-	n = 0;
-	put(x: number): void {
-		if (this.n === this.a.length) {
-			const b = new Float64Array(2 * this.n);
-			b.set(this.a);
-			this.a = b;
-		}
-		this.a[this.n++] = x;
-	}
-}
-type FeatRoom = {
-	me: Feats32;
-	cond: Feats64;
-	ent: Feats32;
-	same: Feats32;
-};
-const newFeatRoom = (): FeatRoom => ({
-	me: new Feats32(),
-	cond: new Feats64(),
-	ent: new Feats32(),
-	same: new Feats32(),
-});
-const featRooms: FeatRoom[] = [];
-const featRoom = (slot: number | undefined): FeatRoom => {
-	if (slot === undefined) {
-		return newFeatRoom();
-	}
-	let r = featRooms[slot];
-	if (!r) {
-		r = newFeatRoom();
-		featRooms[slot] = r;
-	}
-	return r;
+// (x y the way he is turned, over k, as the next two numbers of a row; and
+// where the row goes on.)
+const turned = (
+	R: Float32Array,
+	n: number,
+	x: number,
+	y: number,
+	k: number,
+	c: number,
+	s: number,
+): number => {
+	R[n] = (x * c - y * s) / k;
+	R[n + 1] = (x * s + y * c) / k;
+	return n + 2;
 };
 
-// What the mover sees: his own features and the other nine's (in his frame:
-// x the way he is going).
-// (Into room of its own for each of the men deciding at once - `slot` -
-// kept from one tenth to the next and written over: made new each time, as
-// lists grown a number at a time, they were a good part of all a part's
-// staging made. So what it hands back is read before that slot is asked
-// again - as moverLogitsMany reads them, that tenth.)
+// What the mover sees: his own features, the other nine's (in his frame: x the
+// way he is going), and for each of them 1 a mate's, 0 not - one row of numbers,
+// written into R from n on (its length: nets.ts moverRoom). Where it
+// ends.
+// (Written straight into the row the nets read, each number at its place: as
+// lists grown a number at a time, they were a good part of all a part's staging
+// made. And in three functions, not one: that one alone was .7 s of a computer's
+// time to compile.)
 export const moverFeats = (
 	S: State,
 	t: number,
 	i: number,
 	lags: number[],
-	slot?: number,
-): { me: Float32Array; ent: Float32Array; same: Float32Array } => {
-	const room = featRoom(slot);
-	const me = room.me;
-	const cond = room.cond;
-	const ent = room.ent;
-	const same = room.same;
-	me.n = 0;
-	cond.n = 0;
-	ent.n = 0;
-	same.n = 0;
+	R: Float32Array,
+	n: number,
+): number => {
 	const th = S.TH[t * 10 + i]!;
 	const c = Math.cos(-th);
 	const s = Math.sin(-th);
-	const ego = (x: number, y: number, k: number, arr: Nums = me) => {
-		arr.put((x * c - y * s) / k);
-		arr.put((x * s + y * c) / k);
-	};
-	const X = (f: number, m: number) => S.XY[(f * 10 + m) * 2]!;
-	const Y = (f: number, m: number) => S.XY[(f * 10 + m) * 2 + 1]!;
-	const VX = (f: number, m: number) => S.V[(f * 10 + m) * 2]!;
-	const VY = (f: number, m: number) => S.V[(f * 10 + m) * 2 + 1]!;
-	const px = X(t, i);
-	const py = Y(t, i);
-	const vx = VX(t, i);
-	const vy = VY(t, i);
-	const tp = Math.max(t - 5, 0);
+	let at = ownFeats(S, t, i, lags, R, n, c, s);
+	at = planSeen(S, t, i, R, at, c, s);
+	for (let j = 0; j < 10; j++) {
+		if (j !== i) {
+			at = otherSeen(S, t, i, j, R, at, c, s);
+		}
+	}
+	for (let j = 0; j < 10; j++) {
+		if (j !== i) {
+			R[at++] = S.off[j] === S.off[i] ? 1 : 0;
+		}
+	}
+	return at;
+};
+// (Himself: where he is and how he is going, the ball, what the offense knows,
+// how he got there, his man, where he will be, the lines.)
+const ownFeats = (
+	S: State,
+	t: number,
+	i: number,
+	lags: number[],
+	R: Float32Array,
+	from: number,
+	c: number,
+	s: number,
+): number => {
+	const { XY, V } = S;
+	const me = (t * 10 + i) * 2;
+	const px = XY[me]!;
+	const py = XY[me + 1]!;
+	const vx = V[me]!;
+	const vy = V[me + 1]!;
+	const was = (Math.max(t - 5, 0) * 10 + i) * 2;
 	const bx = S.B[t * 3]!;
 	const by = S.B[t * 3 + 1]!;
-	const bz = S.B[t * 3 + 2]!;
 	const hold = S.HOLD[t]!;
 	const o = S.off[i] ? 1 : 0;
 	const ttr = Math.min(24, Math.max(-1, S.TTR[t]!));
-	const sc = S.SC[t]!;
-	const nc = (m: number, k: number) => S.NC[(t * 10 + m) * 3 + k]!;
-	const hasNc = (m: number) => nc(m, 0) >= 0;
-	const hx = hold >= 0 ? X(t, hold) : bx;
-	const hy = hold >= 0 ? Y(t, hold) : by;
 	const rrx = RIM_X - px;
 	const rry = RIM_Y - py;
-	me.put(px / 47);
-	me.put((py - 25) / 25);
-	me.put(Math.cos(th));
-	me.put(Math.sin(th));
-	me.put(Math.hypot(vx, vy) / 20);
-	ego(vx, vy, 20);
-	ego(VX(tp, i), VY(tp, i), 20);
-	ego(rrx, rry, 30);
-	me.put(Math.hypot(rrx, rry) / 30);
-	me.put(o);
-	me.put(S.posc[i]! / 2);
-	me.put(hold === i ? 1 : 0);
-	me.put(hold >= 0 && S.off[hold] === S.off[i] ? 1 : 0);
-	me.put(hold < 0 ? 1 : 0);
-	ego(bx - px, by - py, 30);
-	me.put(bz / 10);
-	ego(S.BV[t * 2]!, S.BV[t * 2 + 1]!, 30);
-	ego(hx - px, hy - py, 30);
-	me.put(sc / 24);
-	// (What only the offense knows: its next catch, the shot.)
-	const mi = hasNc(i);
-	const isSh = S.shooter === i ? 1 : 0;
-	cond.put(mi ? 1 : 0);
-	cond.put(mi ? nc(i, 0) / 5 : 0);
-	if (mi) {
-		ego(nc(i, 1) - px, nc(i, 2) - py, 30, cond);
-	} else {
-		cond.put(0);
-		cond.put(0);
-	}
-	cond.put(isSh);
-	cond.put(ttr / 10);
-	ego(S.spot[0] - px, S.spot[1] - py, 30, cond);
-	for (let k = 0; k < 4; k++) {
-		cond.put(S.kind === k ? 1 : 0);
-	}
+	const th = S.TH[t * 10 + i]!;
+	let n = from;
+	R[n++] = px / 47;
+	R[n++] = (py - 25) / 25;
+	R[n++] = Math.cos(th);
+	R[n++] = Math.sin(th);
+	R[n++] = Math.hypot(vx, vy) / 20;
+	n = turned(R, n, vx, vy, 20, c, s);
+	n = turned(R, n, V[was]!, V[was + 1]!, 20, c, s);
+	n = turned(R, n, rrx, rry, 30, c, s);
+	R[n++] = Math.hypot(rrx, rry) / 30;
+	R[n++] = o;
+	R[n++] = S.posc[i]! / 2;
+	R[n++] = hold === i ? 1 : 0;
+	R[n++] = hold >= 0 && S.off[hold] === S.off[i] ? 1 : 0;
+	R[n++] = hold < 0 ? 1 : 0;
+	n = turned(R, n, bx - px, by - py, 30, c, s);
+	R[n++] = S.B[t * 3 + 2]! / 10;
+	n = turned(R, n, S.BV[t * 2]!, S.BV[t * 2 + 1]!, 30, c, s);
 	{
-		const [nx, ny] = need(S.spot[0] - px, S.spot[1] - py, Math.max(ttr, 0));
-		ego(nx * isSh, ny * isSh, 20, cond);
+		const h = (t * 10 + hold) * 2;
+		const hx = hold >= 0 ? XY[h]! : bx;
+		const hy = hold >= 0 ? XY[h + 1]! : by;
+		n = turned(R, n, hx - px, hy - py, 30, c, s);
 	}
-	if (mi) {
-		const [nx, ny] = need(nc(i, 1) - px, nc(i, 2) - py, Math.max(nc(i, 0), 0));
-		ego(nx, ny, 20, cond);
+	R[n++] = S.SC[t]! / 24;
+	// (What only the offense knows: its next catch, the shot.)
+	if (o) {
+		const k = (t * 10 + i) * 3;
+		const mi = S.NC[k]! >= 0;
+		const isSh = S.shooter === i ? 1 : 0;
+		const cx = mi ? S.NC[k + 1]! - px : 0;
+		const cy = mi ? S.NC[k + 2]! - py : 0;
+		const sx = S.spot[0] - px;
+		const sy = S.spot[1] - py;
+		R[n++] = mi ? 1 : 0;
+		R[n++] = mi ? S.NC[k]! / 5 : 0;
+		n = turned(R, n, cx, cy, 30, c, s);
+		R[n++] = isSh;
+		R[n++] = ttr / 10;
+		n = turned(R, n, sx, sy, 30, c, s);
+		for (let q = 0; q < 4; q++) {
+			R[n++] = S.kind === q ? 1 : 0;
+		}
+		const [nx, ny] = need(sx, sy, Math.max(ttr, 0));
+		n = turned(R, n, nx * isSh, ny * isSh, 20, c, s);
+		const [ux, uy] = need(cx, cy, mi ? Math.max(S.NC[k]!, 0) : 0);
+		n = turned(R, n, ux, uy, 20, c, s);
 	} else {
-		cond.put(0);
-		cond.put(0);
-	}
-	for (let k = 0; k < cond.n; k++) {
-		me.put(cond.a[k]! * o);
+		R.fill(0, n, n + OFF_KNOWS);
+		n += OFF_KNOWS;
 	}
 	for (const L of lags) {
-		const f = Math.max(t - L, 0);
-		ego(X(f, i) - px, Y(f, i) - py, 10);
+		const f = (Math.max(t - L, 0) * 10 + i) * 2;
+		n = turned(R, n, XY[f]! - px, XY[f + 1]! - py, 10, c, s);
 	}
-	const mu = S.MU[t * 10 + i]!;
-	const mrx = X(t, mu) - px;
-	const mry = Y(t, mu) - py;
-	ego(mrx, mry, 30);
-	me.put(Math.hypot(mrx, mry) / 30);
-	ego(VX(t, mu), VY(t, mu), 20);
+	const mu = (t * 10 + S.MU[t * 10 + i]!) * 2;
+	const mrx = XY[mu]! - px;
+	const mry = XY[mu + 1]! - py;
+	n = turned(R, n, mrx, mry, 30, c, s);
+	R[n++] = Math.hypot(mrx, mry) / 30;
+	n = turned(R, n, V[mu]!, V[mu + 1]!, 20, c, s);
 	// Keyframes: where he will be at the next ball event (a hint).
-	const te = S.TE[t]!;
-	const kf = t + te;
-	const kdt = te * 0.1;
-	const kx = S.KXY[(kf * 10 + i) * 2]! - px;
-	const ky = S.KXY[(kf * 10 + i) * 2 + 1]! - py;
-	me.put((kdt / 5) * o);
-	ego(kx * o, ky * o, 30);
 	{
+		const kf = ((t + S.TE[t]!) * 10 + i) * 2;
+		const kdt = S.TE[t]! * 0.1;
+		const kx = o ? S.KXY[kf]! - px : 0;
+		const ky = o ? S.KXY[kf + 1]! - py : 0;
+		R[n++] = (kdt / 5) * o;
+		n = turned(R, n, kx, ky, 30, c, s);
 		const [nx, ny] = need(kx, ky, kdt);
-		ego(nx * o, ny * o, 20);
+		n = turned(R, n, nx, ny, 20, c, s);
 	}
 	// The floor's lines.
 	{
@@ -1486,142 +1472,178 @@ export const moverFeats = (
 		const corner = px < 14;
 		const arc = corner ? dy - 22 : dr - 23.75;
 		const sgn = py >= 25 ? 1 : -1;
-		me.put(Math.min(15, Math.max(-15, arc)) / 5);
-		me.put(Math.min(25, Math.max(0, side)) / 5);
-		me.put(Math.min(50, Math.max(0, px)) / 5);
-		me.put(Math.min(17, Math.max(-8, dy - 8)) / 5);
-		ego(0, sgn, 1);
-		if (corner) {
-			ego(0, sgn, 1);
-		} else {
-			const dd = Math.max(dr, 1e-3);
-			ego((px - RIM_X) / dd, (py - RIM_Y) / dd, 1);
-		}
+		const dd = Math.max(dr, 1e-3);
+		R[n++] = Math.min(15, Math.max(-15, arc)) / 5;
+		R[n++] = Math.min(25, Math.max(0, side)) / 5;
+		R[n++] = Math.min(50, Math.max(0, px)) / 5;
+		R[n++] = Math.min(17, Math.max(-8, dy - 8)) / 5;
+		n = turned(R, n, 0, sgn, 1, c, s);
+		n = turned(
+			R,
+			n,
+			corner ? 0 : (px - RIM_X) / dd,
+			corner ? sgn : (py - RIM_Y) / dd,
+			1,
+			c,
+			s,
+		);
 	}
-	// The screen plan (a hint, the offense's).
-	const SA = 40;
-	if (S.scr) {
-		for (const [DT, XY] of [
-			[S.SDT, S.SXY],
-			[S.UDT, S.UXY],
-		] as const) {
-			const d = DT[t * 10 + i]!;
-			const h = d >= 0 ? o : 0;
-			const dx = h ? XY[(t * 10 + i) * 2]! - px : 0;
-			const dy = h ? XY[(t * 10 + i) * 2 + 1]! - py : 0;
-			me.put(h);
-			me.put(h ? d / SA : 0);
-			ego(dx, dy, 30);
-			const [nx, ny] = need(dx, dy, h ? d * 0.1 : 0);
-			ego(nx, ny, 20);
-		}
+	return n;
+};
+// (How many numbers what only the offense knows is.)
+const OFF_KNOWS = 16;
+// (The plans: the next screens of his, his ratings, the action he is in, his
+// team's own way.)
+const SA = 40;
+const planSeen = (
+	S: State,
+	t: number,
+	i: number,
+	R: Float32Array,
+	from: number,
+	c: number,
+	s: number,
+): number => {
+	const k = t * 10 + i;
+	const px = S.XY[k * 2]!;
+	const py = S.XY[k * 2 + 1]!;
+	const o = S.off[i] ? 1 : 0;
+	let n = from;
+	// The screen plan (a hint, the offense's): the one he sets, the one for him.
+	for (let q = 0; S.scr && q < 2; q++) {
+		const XY = q === 0 ? S.SXY : S.UXY;
+		const d = (q === 0 ? S.SDT : S.UDT)[k]!;
+		const h = d >= 0 ? o : 0;
+		const dx = h ? XY[k * 2]! - px : 0;
+		const dy = h ? XY[k * 2 + 1]! - py : 0;
+		R[n++] = h;
+		R[n++] = h ? d / SA : 0;
+		n = turned(R, n, dx, dy, 30, c, s);
+		const [nx, ny] = need(dx, dy, h ? d * 0.1 : 0);
+		n = turned(R, n, nx, ny, 20, c, s);
 	}
 	// His ratings.
-	for (let k = 0; k < S.NR; k++) {
-		me.put(S.RT[i * S.NR + k]!);
+	for (let q = 0; q < S.NR; q++) {
+		R[n++] = S.RT[i * S.NR + q]!;
 	}
 	// The action plan: the offense knows its own; a defender sees one as it
 	// comes (ACT_SEE).
 	if (S.act) {
-		const k = t * 10 + i;
 		const ty = S.AT[k]!;
 		const sl = S.AS[k]!;
 		const cv = S.AC[k]!;
 		const ad = S.AD[k]!;
 		const see = ty >= 0 && (o === 1 || ad <= ACT_SEE);
-		for (let q = 0; q < 4; q++) {
-			me.put(see && sl === q ? 1 : 0);
+		R.fill(0, n, n + 16);
+		if (see) {
+			if (sl >= 0 && sl < 4) {
+				R[n + sl] = 1;
+			}
+			if (ty < 7) {
+				R[n + 4 + ty] = 1;
+			}
+			if (cv >= 0 && cv < 5) {
+				R[n + 11 + cv] = 1;
+			}
 		}
-		for (let q = 0; q < 7; q++) {
-			me.put(see && ty === q ? 1 : 0);
-		}
-		for (let q = 0; q < 5; q++) {
-			me.put(see && cv === q ? 1 : 0);
-		}
-		me.put(see ? Math.min(6, Math.max(-1.5, ad * 0.1)) / 3 : 0);
+		n += 16;
+		R[n++] = see ? Math.min(6, Math.max(-1.5, ad * 0.1)) / 3 : 0;
 		// (Where he is to be, and the pace that asks.)
 		const hw = see && sl >= 0;
 		const wx = hw ? S.AW[k * 2]! - px : 0;
 		const wy = hw ? S.AW[k * 2 + 1]! - py : 0;
 		const tw = (ad + 15) * 0.1;
-		me.put(hw ? 1 : 0);
-		ego(wx, wy, 30);
+		R[n++] = hw ? 1 : 0;
+		n = turned(R, n, wx, wy, 30, c, s);
 		const [nx, ny] = need(wx, wy, hw ? Math.max(tw, 0) : 0);
-		ego(nx, ny, 20);
-		me.put(hw ? Math.min(7.5, Math.max(-1, tw)) / 3 : 0);
+		n = turned(R, n, nx, ny, 20, c, s);
+		R[n++] = hw ? Math.min(7.5, Math.max(-1, tw)) / 3 : 0;
 	}
 	// (His own team's way, with the ball.)
-	for (let k = 0; k < S.TM.length; k++) {
-		me.put(S.TM[k]! * o);
+	for (let q = 0; q < S.TM.length; q++) {
+		R[n++] = S.TM[q]! * o;
 	}
-	// The other nine.
-	const tq = Math.max(t - 4, 0);
-	for (let j = 0; j < 10; j++) {
-		if (j === i) {
-			continue;
-		}
-		const ox = X(t, j);
-		const oy = Y(t, j);
-		const rx = ox - px;
-		const ry = oy - py;
-		const sm = S.off[j] === S.off[i] ? 1 : 0;
-		same.put(sm);
-		ego(rx, ry, 30, ent);
-		ent.put(Math.hypot(rx, ry) / 30);
-		ego(VX(t, j), VY(t, j), 20, ent);
-		ego(VX(tq, j), VY(tq, j), 20, ent);
-		ent.put(sm);
-		ent.put(hold === j ? 1 : 0);
-		ent.put(S.posc[j]! / 2);
-		ent.put(ox / 47);
-		ent.put((oy - 25) / 25);
-		ent.put((S.shooter === j ? 1 : 0) * o);
-		ent.put((hasNc(j) ? 1 : 0) * o);
-		ent.put((hasNc(j) ? nc(j, 0) / 5 : 0) * o);
-		ent.put(j === mu ? 1 : 0);
-		const dth = S.TH[t * 10 + j]! - th;
-		ent.put(Math.cos(dth));
-		ent.put(Math.sin(dth));
-		const km = S.off[j] && o ? 1 : 0;
-		const kxo = S.KXY[(kf * 10 + j) * 2]!;
-		const kyo = S.KXY[(kf * 10 + j) * 2 + 1]!;
-		ego((kxo - px) * km, (kyo - py) * km, 30, ent);
-		ego((kxo - ox) * km, (kyo - oy) * km, 30, ent);
-		ent.put(km);
-		if (S.scr) {
-			const sd = S.SDT[t * 10 + j]!;
-			const ud = S.UDT[t * 10 + j]!;
-			ent.put(sd >= 0 ? km : 0);
-			ent.put(ud >= 0 ? km : 0);
-			ent.put(sd >= 0 ? (sd / SA) * km : 0);
-			ent.put(ud >= 0 ? (ud / SA) * km : 0);
-		}
-		for (let k = 0; k < S.NR; k++) {
-			ent.put(S.RT[j * S.NR + k]!);
-		}
-		// (His place in his action, as this man sees it; a mate's place to
-		// be.)
-		if (S.act) {
-			const kj = t * 10 + j;
-			const so = S.AS[kj]!;
-			const vo = so >= 0 && (sm === 1 || S.AD[kj]! <= ACT_SEE);
-			for (let q = 0; q < 4; q++) {
-				ent.put(vo && so === q ? 1 : 0);
-			}
-			const mw = so >= 0 && sm === 1;
-			ego(
-				mw ? S.AW[kj * 2]! - px : 0,
-				mw ? S.AW[kj * 2 + 1]! - py : 0,
-				30,
-				ent,
-			);
-		}
+	return n;
+};
+// (One of the other nine, j.)
+const otherSeen = (
+	S: State,
+	t: number,
+	i: number,
+	j: number,
+	R: Float32Array,
+	from: number,
+	c: number,
+	s: number,
+): number => {
+	const { XY, V } = S;
+	const px = XY[(t * 10 + i) * 2]!;
+	const py = XY[(t * 10 + i) * 2 + 1]!;
+	const kj = t * 10 + j;
+	const ox = XY[kj * 2]!;
+	const oy = XY[kj * 2 + 1]!;
+	const was = (Math.max(t - 4, 0) * 10 + j) * 2;
+	const o = S.off[i] ? 1 : 0;
+	const sm = S.off[j] === S.off[i] ? 1 : 0;
+	// (A mate, and they have the ball: he knows where he will be, too.)
+	const km = S.off[j] && o ? 1 : 0;
+	const rx = ox - px;
+	const ry = oy - py;
+	const mi = S.NC[kj * 3]! >= 0 ? o : 0;
+	let n = from;
+	n = turned(R, n, rx, ry, 30, c, s);
+	R[n++] = Math.hypot(rx, ry) / 30;
+	n = turned(R, n, V[kj * 2]!, V[kj * 2 + 1]!, 20, c, s);
+	n = turned(R, n, V[was]!, V[was + 1]!, 20, c, s);
+	R[n++] = sm;
+	R[n++] = S.HOLD[t] === j ? 1 : 0;
+	R[n++] = S.posc[j]! / 2;
+	R[n++] = ox / 47;
+	R[n++] = (oy - 25) / 25;
+	R[n++] = S.shooter === j ? o : 0;
+	R[n++] = mi;
+	R[n++] = mi ? S.NC[kj * 3]! / 5 : 0;
+	R[n++] = S.MU[t * 10 + i] === j ? 1 : 0;
+	const dth = S.TH[kj]! - S.TH[t * 10 + i]!;
+	R[n++] = Math.cos(dth);
+	R[n++] = Math.sin(dth);
+	const kf = ((t + S.TE[t]!) * 10 + j) * 2;
+	const kx = S.KXY[kf]!;
+	const ky = S.KXY[kf + 1]!;
+	n = turned(R, n, (kx - px) * km, (ky - py) * km, 30, c, s);
+	n = turned(R, n, (kx - ox) * km, (ky - oy) * km, 30, c, s);
+	R[n++] = km;
+	if (S.scr) {
+		const sd = S.SDT[kj]!;
+		const ud = S.UDT[kj]!;
+		R[n++] = sd >= 0 ? km : 0;
+		R[n++] = ud >= 0 ? km : 0;
+		R[n++] = sd >= 0 ? (sd / SA) * km : 0;
+		R[n++] = ud >= 0 ? (ud / SA) * km : 0;
 	}
-	return {
-		me: me.a.subarray(0, me.n),
-		ent: ent.a.subarray(0, ent.n),
-		same: same.a.subarray(0, same.n),
-	};
+	for (let q = 0; q < S.NR; q++) {
+		R[n++] = S.RT[j * S.NR + q]!;
+	}
+	// (His place in his action, as this man sees it; a mate's place to
+	// be.)
+	if (S.act) {
+		const so = S.AS[kj]!;
+		const vo = so >= 0 && (sm === 1 || S.AD[kj]! <= ACT_SEE);
+		for (let q = 0; q < 4; q++) {
+			R[n++] = vo && so === q ? 1 : 0;
+		}
+		const mw = so >= 0 && sm === 1;
+		n = turned(
+			R,
+			n,
+			mw ? S.AW[kj * 2]! - px : 0,
+			mw ? S.AW[kj * 2 + 1]! - py : 0,
+			30,
+			c,
+			s,
+		);
+	}
+	return n;
 };
 
 // What the planner and the formation see at a catch (the man with the
@@ -1800,14 +1822,13 @@ export const actionMen = (y: number, mates: number[]): number[] => {
 type Scoring = {
 	sums: MoveSums;
 	K: number;
-	l: Float64Array;
+	l: Float32Array;
 	lg: Float32Array;
 	temp: number;
 	C4: Float32Array;
 	accelSig: number;
 	ux: number;
 	uy: number;
-	accelFree2: number;
 	accelFree: number;
 	accelVar2: number;
 	goR: number;
@@ -2021,13 +2042,15 @@ const LEGS_W = 14;
 const scoreNet = (m: Scoring): void => {
 	m.sums.net(m.lg, m.temp);
 };
+// (A move as he sees it: from where he is, no way turned.)
+const HIS_FRAME: Frame = { x0: 0, y0: 0, c: 1, s: 0 };
 const scoreAccel = (m: Scoring): void => {
 	// (Pace changed in the tenth, ft/s, each second: off by e
 	// ft in 0.1 s is a change of 10e ft/s, over 0.1 s.)
-	m.sums.accel(m.ux, m.uy, m.accelFree2, m.accelFree, m.accelVar2);
+	const { ux, uy, accelFree, accelVar2 } = m;
+	const free = accelFree / 100;
+	m.sums.band(1, HIS_FRAME, ux, uy, -Infinity, free, 1e4, accelVar2);
 };
-// (A move as he sees it: from where he is, no way turned.)
-const HIS_FRAME: Frame = { x0: 0, y0: 0, c: 1, s: 0 };
 // (No farther from where going on as he is has him than his share of NBA men:
 // goOn.ts.)
 const scoreGoOn = (m: Scoring): void => {
@@ -2050,20 +2073,12 @@ const scorePlace = (m: Scoring): void => {
 const scoreDepth = (m: Scoring): void => {
 	// (And sinking toward the rim no more than they did: so much against each
 	// foot of it. (dpX, dpY) is that way, by how much, in the moves' frame.)
-	const { K, l, C4, AHEAD, dpX, dpY } = m;
-	const d = 2 * (AHEAD - 1);
-	for (let k = 0; k < K; k++) {
-		l[k] = l[k]! - (dpX * C4[k * 8 + d]! + dpY * C4[k * 8 + d + 1]!);
-	}
+	m.sums.lean(m.AHEAD, m.dpX, m.dpY);
 };
 const scoreLegs = (m: Scoring): void => {
 	// (And as hard as a man like him goes when the play does not need him: so
 	// much for each foot it takes him, or against it. See ../legs.ts.)
-	const { K, l, legs } = m;
-	const { far } = m.sums;
-	for (let k = 0; k < K; k++) {
-		l[k] = l[k]! + legs * far[k]!;
-	}
+	m.sums.legs(m.legs);
 };
 const scoreNext = (m: Scoring): void => {
 	// (And as far off the man it goes to next as NBA men left theirs.)
@@ -4655,9 +4670,10 @@ export const playLearned = (
 			}
 			const live = [...byAt.values()].sort((a, b) => a.at - b.at);
 			const cur = live.length ? live.at(-1) : pend;
+			const about = pend ? [pend, ...live] : live;
 			for (let m = 0; m < 10; m++) {
 				let mine: (typeof plansA)[number] | undefined;
-				for (const p of pend ? [pend, ...live] : live) {
+				for (const p of about) {
 					if (p.men.includes(m)) {
 						mine = p;
 					}
@@ -6354,6 +6370,7 @@ export const playLearned = (
 				pre,
 				st.sys?.f,
 			);
+			const { x: CX, y: CY } = cellMiddles(lg.length, ny, gw);
 			// (Off the man it is for, the man throwing it, the shooter, by where
 			// he has it: FORM_ROOM, mateRoom.ts.)
 			const FR = cfg.formRoom ?? FORM_ROOM;
@@ -6363,8 +6380,8 @@ export const playLearned = (
 				const row = passLenRow(dt);
 				for (let cell = 0; cell < lg.length; cell++) {
 					const len = Math.hypot(
-						(Math.floor(cell / ny) + 0.5) * gw - endk[2 * pre]!,
-						((cell % ny) + 0.5) * gw - endk[2 * pre + 1]!,
+						CX[cell]! - endk[2 * pre]!,
+						CY[cell]! - endk[2 * pre + 1]!,
 					);
 					lg[cell] = lg[cell]! + lenW * passLenOf(row, len);
 				}
@@ -6377,8 +6394,8 @@ export const playLearned = (
 				const row = throwFromRow(dt, toShoot);
 				const gone = throwGoneRow(dt, toShoot);
 				for (let cell = 0; cell < lg.length; cell++) {
-					const cx = (Math.floor(cell / ny) + 0.5) * gw;
-					const cy = ((cell % ny) + 0.5) * gw;
+					const cx = CX[cell]!;
+					const cy = CY[cell]!;
 					lg[cell] =
 						lg[cell]! +
 						fromW *
@@ -6393,10 +6410,7 @@ export const playLearned = (
 						lg[cell]! +
 						screenGoneOf(
 							row,
-							Math.hypot(
-								(Math.floor(cell / ny) + 0.5) * gw - pos0[0]!,
-								((cell % ny) + 0.5) * gw - pos0[1]!,
-							),
+							Math.hypot(CX[cell]! - pos0[0]!, CY[cell]! - pos0[1]!),
 						);
 				}
 			}
@@ -6417,8 +6431,8 @@ export const playLearned = (
 				const ox = endk[2 * o]!;
 				const oy = endk[2 * o + 1]!;
 				for (let cell = 0; cell < lg.length; cell++) {
-					const cx = (Math.floor(cell / ny) + 0.5) * gw;
-					const cy = ((cell % ny) + 0.5) * gw;
+					const cx = CX[cell]!;
+					const cy = CY[cell]!;
 					lg[cell] = lg[cell]! + formRoom(row, Math.hypot(cx - ox, cy - oy));
 				}
 			}
@@ -6435,8 +6449,8 @@ export const playLearned = (
 					const oy = endk[2 * o + 1]!;
 					const ro = Math.hypot(ox - RIM_X, oy - RIM_Y);
 					for (let cell = 0; cell < lg.length; cell++) {
-						const cx = (Math.floor(cell / ny) + 0.5) * gw;
-						const cy = ((cell % ny) + 0.5) * gw;
+						const cx = CX[cell]!;
+						const cy = CY[cell]!;
 						const e = Math.hypot(cx - ox, cy - oy);
 						if (
 							e < FO.max &&
@@ -6458,8 +6472,8 @@ export const playLearned = (
 				const at = pos0[2 * q]! * ux + pos0[2 * q + 1]! * uy;
 				const row = formWay(cfg.formWay ?? FORM_WAY, dt, pace);
 				for (let cell = 0; cell < lg.length; cell++) {
-					const cx = (Math.floor(cell / ny) + 0.5) * gw;
-					const cy = ((cell % ny) + 0.5) * gw;
+					const cx = CX[cell]!;
+					const cy = CY[cell]!;
 					lg[cell] = lg[cell]! + row(cx * ux + cy * uy - at);
 				}
 			}
@@ -6476,9 +6490,7 @@ export const playLearned = (
 						)
 					: undefined;
 			for (let cell = 0; miss && cell < lg.length; cell++) {
-				lg[cell] =
-					lg[cell]! +
-					miss((Math.floor(cell / ny) + 0.5) * gw, ((cell % ny) + 0.5) * gw);
+				lg[cell] = lg[cell]! + miss(CX[cell]!, CY[cell]!);
 			}
 			// (Each place on the floor as often as NBA men are in it by then:
 			// FORM_PLACE, spacing.ts.)
@@ -7763,9 +7775,12 @@ export const playLearned = (
 		const contSig = cfg.contSig ?? CONT_SIG;
 		const accelFree = cfg.accelFree ?? ACCEL_FREE;
 		const accelSig = cfg.accelSig ?? ACCEL_SIG;
-		const seen = due.map((i, q) => moverFeats(S, t, i, lags, q));
+		const { rows, row } = moverRoom(N);
+		for (let q = 0; q < due.length; q++) {
+			moverFeats(S, t, due[q]!, lags, rows, q * row);
+		}
 		// (What each of them makes of it, all at once: see moverLogitsMany.)
-		const logits = moverLogitsMany(N, seen);
+		const logits = moverLogitsMany(N, due.length);
 		// (Each man's choice worked out in a function of its own, and each
 		// pass over the moves in one of its own in it. All in the one function,
 		// it was too long for the phone's script engine (Safari's) to take in
@@ -8023,17 +8038,11 @@ export const playLearned = (
 				const ry = py - y0;
 				const ax = rx * c + ry * s;
 				const ay = -rx * s + ry * c;
-				for (let k = 0; k < K; k++) {
-					let into = 0;
-					for (let d = 0; d < AHEAD; d++) {
-						const tf = from - t - d - 1;
-						if (tf >= 0) {
-							const dx = C4[k * 8 + 2 * d]! - ax;
-							const dy = C4[k * 8 + 2 * d + 1]! - ay;
-							into = Math.max(into, R(tf) - Math.sqrt(dx * dx + dy * dy));
-						}
+				for (let d = 1; d <= AHEAD; d++) {
+					const tf = from - t - d;
+					if (tf >= 0) {
+						sums.held(d, ax, ay, R(tf));
 					}
-					keep[k] = Math.max(keep[k]!, into);
 				}
 			};
 			const SK = cfg.spotKeep?.[kind];
@@ -8096,7 +8105,7 @@ export const playLearned = (
 						const ax = rx * c + ry * s;
 						const ay = -rx * s + ry * c;
 						// (Only the moves that end up near him.)
-						sums.pairsNear(d, ax, ay, max, PR.step, tab);
+						sums.pairsNear(d + 1, ax, ay, max, PR.step, tab);
 					}
 				}
 				// (Out at the arc, stood on top of a mate off the ball a while: he
@@ -8107,18 +8116,9 @@ export const playLearned = (
 						if (j === i || since < 0 || t - since < LO.after) {
 							continue;
 						}
-						const jx = wayAt(j, t + AHEAD, 0) - x0;
-						const jy = wayAt(j, t + AHEAD, 1) - y0;
-						const ax = jx * c + jy * s;
-						const ay = -jx * s + jy * c;
-						for (let k = 0; k < K; k++) {
-							const dx = C4[k * 8 + 2 * (AHEAD - 1)]! - ax;
-							const dy = C4[k * 8 + 2 * (AHEAD - 1) + 1]! - ay;
-							const into = LO.room - Math.sqrt(dx * dx + dy * dy);
-							if (into > 0) {
-								pairs[k] = pairs[k]! - (LW * into * into) / 2;
-							}
-						}
+						const jx = wayAt(j, t + AHEAD, 0);
+						const jy = wayAt(j, t + AHEAD, 1);
+						sums.apart(AHEAD, { x0, y0, c, s }, jx, jy, LO.room, LW / 2);
 					}
 				}
 				// (In the lane a while: out of it before his count runs on - see
@@ -8168,7 +8168,7 @@ export const playLearned = (
 						// (Where he is in the mover's frame.)
 						const ax = rx * c + ry * s;
 						const ay = -rx * s + ry * c;
-						sums.bodies(d, ax, ay, gap);
+						sums.bodies(d + 1, ax, ay);
 					}
 				}
 			};
@@ -8222,19 +8222,8 @@ export const playLearned = (
 						const ay = -(px - x0) * s + (py - y0) * c;
 						const vx = (qx - x0) * c + (qy - y0) * s - ax;
 						const vy = -(qx - x0) * s + (qy - y0) * c - ay;
-						const v2 = Math.max(1e-9, vx * vx + vy * vy);
-						for (let k = 0; k < K; k++) {
-							const dx = C4[k * 8 + 2 * d]! - ax;
-							const dy = C4[k * 8 + 2 * d + 1]! - ay;
-							const h = Math.min(1, Math.max(0, (dx * vx + dy * vy) / v2));
-							const ex = dx - vx * h;
-							const ey = dy - vy * h;
-							const e = ex * ex + ey * ey;
-							ballBy ||= e < BR.gap * BR.gap;
-							if (e < ballNear2[k]!) {
-								ballNear2[k] = e;
-							}
-						}
+						const e = sums.ball(d + 1, ax, ay, vx, vy);
+						ballBy ||= e < BR.gap * BR.gap;
 					}
 				}
 			};
@@ -8358,12 +8347,17 @@ export const playLearned = (
 						}
 						// (On to a spot, he may get right on it.)
 						cA = spot ? 0 : ON_CLOSE;
+						const toShot = Math.hypot(x0 - S.spot[0], y0 - S.spot[1]);
+						if (!spot && to === shooter && toShot < d0) {
+							spot = [S.spot[0], S.spot[1]];
+							d0 = toShot;
+						}
 						cB = Math.max(
 							cA,
 							Math.min(
 								d0 + 1,
 								(front ? ON_THERE : r.onFoul ? ON_FOULS : ON_GOAL) +
-									(ON_RUN * (toRel - cH)) / 10,
+									onIn((toRel - cH) / 10),
 							),
 						);
 					} else if (
@@ -8392,7 +8386,10 @@ export const playLearned = (
 					cY = spot ? spot[1] : wayAt(to, t + cH, 1);
 				}
 			});
-			let cW = onRun ? RUN_W : closeW;
+			// (In on the shot, that is all he is there for: nothing else asked of
+			// him that would have him elsewhere.)
+			const inOnIt = i === onShooter && shotOn;
+			let cW = inOnIt ? ON_W : onRun ? RUN_W : closeW;
 			// THE ROTATION (xOut.ts): a three about to go up with the man on
 			// the shooter still far off him, the next nearest comes out at him
 			// as NBA help did.
@@ -8873,7 +8870,7 @@ export const playLearned = (
 			// is to be set - kept to his side of the screener while near him.
 			const sdW = cfg.screenSideW ?? SCREEN_SIDE.w;
 			apart(() => {
-				if (!off[i] && holder >= 0 && sdW > 0 && cvK < 0) {
+				if (!off[i] && holder >= 0 && sdW > 0 && cvK < 0 && !inOnIt) {
 					let sk = -1;
 					let und = false;
 					let tau = 0;
@@ -10666,7 +10663,6 @@ export const playLearned = (
 			});
 			// (What the scoring below divides by - the same for every move:
 			// worked out once, as it was each time.)
-			const accelFree2 = accelFree * accelFree;
 			const accelVar2 = 2 * accelSig * accelSig;
 			const gVar2 = 2 * cfg.gsig * cfg.gsig;
 			const bodyVar2 = 2 * BODY_SIG * BODY_SIG;
@@ -10797,7 +10793,6 @@ export const playLearned = (
 				accelSig,
 				ux,
 				uy,
-				accelFree2,
 				accelFree,
 				accelVar2,
 				goR,
@@ -10930,7 +10925,7 @@ export const playLearned = (
 				wpN:
 					owW > 0
 						? owN
-						: cvK < 0 && !wayOff && WPA[i]! <= t && t < WPD[i]!
+						: cvK < 0 && !inOnIt && !wayOff && WPA[i]! <= t && t < WPD[i]!
 							? Math.min(AHEAD, WPD[i]! - t)
 							: 0,
 				wpLeft:

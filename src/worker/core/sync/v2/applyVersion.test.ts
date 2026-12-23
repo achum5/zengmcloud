@@ -15,6 +15,7 @@ import {
 	readAppliedVersion,
 	stageVersion,
 } from "./applyVersion.ts";
+import { wireChange } from "./payloadParts.ts";
 import { APPLIED_VERSION_KEY, type VersionedChangeset } from "./protocol.ts";
 
 // The soundness core of v2: the data and the applied-version marker commit in
@@ -30,7 +31,13 @@ const makeLeagueDb = (
 ) => {
 	const stores = new Map<string, Map<any, any>>();
 	const pkOf = (row: any) =>
-		row.key ?? row.pid ?? row.tid ?? row.gid ?? row.rid ?? JSON.stringify(row);
+		row.key ??
+		row.pid ??
+		row.tid ??
+		row.gid ??
+		row.rid ??
+		row.season ??
+		JSON.stringify(row);
 	for (const [store, rows] of Object.entries(initial)) {
 		const m = new Map();
 		for (const row of rows) {
@@ -574,6 +581,67 @@ describe("applyVersionedChangeset", () => {
 		assert.deepEqual(waiting.value, here);
 	});
 
+	// Ours goes up after theirs and replaces it in the room. Theirs landed here
+	// all the same, and this device was left with a copy nobody else had.
+	test("both whole: this device keeps what the room is about to have", async () => {
+		(idb as any).league = makeLeagueDb({
+			players: [{ pid: 1, hurt: 7 }],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		const { here, waiting } = await landOver(ourSim({ pid: 1, hurt: 7 }), {
+			value: { pid: 1, hurt: 3 },
+		});
+		assert.strictEqual(await readAppliedVersion(), 8);
+		assert.deepEqual(here, { pid: 1, hurt: 7 });
+		assert.deepEqual(waiting.value, here);
+	});
+
+	// A round of the playoffs is one record, whoever plays which game of it.
+	test("two games of a round at once: both wins stay on the bracket", async () => {
+		const bracket = (first: number, second: number) => ({
+			season: 2026,
+			series: [[{ home: { won: first } }, { home: { won: second } }]],
+		});
+		(idb as any).league = makeLeagueDb({
+			playoffSeries: [bracket(1, 3)], // (with ours)
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 7 }],
+		});
+		const put = {
+			store: "playoffSeries" as any,
+			id: 2026,
+			type: "put" as const,
+		};
+		const ours = {
+			id: "sim",
+			authorId: "me",
+			action: "playMenu.simGame",
+			changeset: {
+				changes: [
+					{
+						...put,
+						value: bracket(1, 3),
+						patch: [[["series", 0, 1, "home", "won"], 3]] as any,
+					},
+				],
+			},
+		};
+		const run = await openRun({ entries: [ours], save: async () => {} });
+		await stageVersion(run, {
+			...vcs(8, [{ ...put, value: bracket(2, 2) }]),
+			action: "playMenu.simGame",
+		});
+		await commitRun(run);
+		assert.deepEqual(
+			(await (idb as any).league.getAll("playoffSeries"))[0].series,
+			bracket(2, 3).series,
+		);
+		// And what goes up is the whole bracket, with both.
+		assert.deepEqual(wireChange(ours.changeset.changes[0]!), {
+			...put,
+			value: bracket(2, 3),
+		});
+	});
+
 	// Ours can leave this copy a shape their patch wasn't made from. It must
 	// never stop the versions from landing: ours can't publish until they have.
 	test("theirs not lining up with a record of ours lands, and ours goes whole", async () => {
@@ -906,6 +974,57 @@ describe("a version landing while a change is being made here", () => {
 		...extra,
 	});
 	const here = async () => (await idb.cache.players.get(1)) as any;
+
+	// What a move is made from (moves.ts): every record it wrote as it was.
+	test("a move keeps what it was made from, as the room has it by then", async () => {
+		await changeTracker.runCaptured(async () => {
+			const p = (await idb.cache.players.get(1)) as any;
+			p.tid = 2;
+			await idb.cache.players.put(p);
+			await idb.cache.events.put({ eid: 50, type: "trade" } as any);
+			await applyVersionedChangeset(
+				vcs(8, [theirs({ ...player1(), hof: true }, { paths: [["hof"]] })]),
+			);
+		});
+		const { before, lost } = await captureChangeset();
+		assert.deepEqual(before, {
+			"players:1": { ...player1(), hof: true },
+			"events:50": null,
+		});
+		assert.isUndefined(lost);
+
+		// Nothing that moves nobody.
+		await changeTracker.runCaptured(async () => {
+			const p = (await idb.cache.players.get(1)) as any;
+			p.rosterOrder = 3;
+			await idb.cache.players.put(p);
+		});
+		assert.isUndefined((await captureChangeset()).before);
+	});
+
+	test("one whose player went elsewhere before it was done is lost, written before or after", async () => {
+		for (const writes of ["before", "after"]) {
+			let version = (await readAppliedVersion()) + 1;
+			await applyVersionedChangeset(vcs(version, [theirs(player1())]));
+			await changeTracker.runCaptured(async () => {
+				const p = structuredClone(await idb.cache.players.get(1)) as any;
+				p.tid = 2;
+				if (writes === "before") {
+					await idb.cache.players.put(p);
+				}
+				version += 1;
+				await applyVersionedChangeset(
+					vcs(version, [theirs({ ...player1(), tid: 9 })]),
+				);
+				if (writes === "after") {
+					await idb.cache.players.put(p);
+				}
+			});
+			const { before, lost } = await captureChangeset();
+			assert.strictEqual(lost, "players:1", writes);
+			assert.deepEqual(before, { "players:1": { ...player1(), tid: 9 } });
+		}
+	});
 
 	// (The dashboard's headlines loading is such a call. The whole version went
 	// back to the room as this device's own.)

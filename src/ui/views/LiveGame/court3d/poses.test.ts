@@ -533,9 +533,9 @@ describe("3D poses", () => {
 		const meets: [AnimName, AnimName[], number[]][] = [
 			["poke", ["pokeSwipe", "pokeChop"], [0.38, 0.42, 0.46]],
 			["board", ["boardTuck", "boardSplit", "boardHigh"], [0.26, 400 / 1100]],
-			["dunk", ["dunkPump", "dunkKnee"], [0.4, 0.445, 0.5, 0.66]],
-			["dunk1", ["dunkPump1", "dunk1Wing"], [0.4, 0.445, 0.5, 0.66]],
-			["tomahawk", ["tomahawkTwo"], [0.4, 0.445, 0.5, 0.66]],
+			// (A dunk, from the slam on: each its own way up to it.)
+			["dunk", ["dunkPump", "dunkKnee"], [0.445, 0.5, 0.66]],
+			["dunk1", ["dunkPump1", "dunk1Wing"], [0.445, 0.5, 0.66]],
 			["layup", ["layupClutch", "layupHop"], [0.6, 0.65, 0.72]],
 			["setShot", ["setShotDeep"], [0.45, 0.55, 0.6]],
 			// (A pass let go as late as six tenths of the way through it.)

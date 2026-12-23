@@ -210,6 +210,42 @@ describe("learned engine", () => {
 		expect(mid(off)).toBeLessThan(4);
 		expect(mid(inside)).toBeGreaterThan(28);
 	}, 60_000);
+	test("the man who blocks it or fouls him is there as it goes", () => {
+		// (Whoever of the five it is, wherever he starts from: one still 4 ft off
+		// then and the game stages it all again - inGame.ts's ON_NEAR. 4% of 306
+		// of these; asked for as any closeout is, 28% were.)
+		let all = 0;
+		let short = 0;
+		for (const [q, c] of cases.entries()) {
+			const at = c.start.hist.at(-1)!;
+			for (const [on, m] of c.start.men.entries()) {
+				const [x, y] = at[on]!;
+				const way = Math.hypot(x - c.result.spot[0], y - c.result.spot[1]);
+				// (Not from farther than a man gets to in the time.)
+				if (m.off || way > 8 * c.result.t) {
+					continue;
+				}
+				const foul = (q + on) % 2 === 0;
+				const g = playLearned(
+					N,
+					c.start,
+					{ ...c.result, on, ...(foul ? { onFoul: true as const } : {}) },
+					q * 37 + on,
+				);
+				const { xy } = g.frames.at(-1)!;
+				const s = c.result.shooter;
+				all += 1;
+				short += +(
+					Math.hypot(
+						xy[2 * on]! - xy[2 * s]!,
+						xy[2 * on + 1]! - xy[2 * s + 1]!,
+					) > 4
+				);
+			}
+		}
+		expect(all).toBeGreaterThan(50);
+		expect(short / all).toBeLessThan(0.12);
+	}, 60_000);
 	test("the same seed plays the same possession", () => {
 		const c = cases[0]!;
 		const a = playLearned(N, c.start, c.result, 7);

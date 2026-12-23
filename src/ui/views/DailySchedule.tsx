@@ -84,8 +84,8 @@ import { helpers } from "../util/helpers.ts";
 // styles whose names it finds written out in the code.)
 const PANE_ORDER = ["", "lh-o1", "lh-o2", "lh-o3", "lh-o4", "lh-o5", "lh-o6"];
 
-// More games than this (a college night's), and the league around them comes
-// before them, not a page and a half down.
+// More games than this (a college night's) is a long night: no list of them
+// all beside a live game, and its article over them.
 const LONG_NIGHT = 24;
 
 // The hub's teams on a college night: its schools, the coach's school as
@@ -1081,7 +1081,6 @@ const Night = ({
 					<div
 						className={clsx("lh-grid hub", {
 							"lh-tabbed": hubTabs.length > 1,
-							"hub-long": long,
 						})}
 						ref={gridRef}
 					>

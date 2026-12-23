@@ -8,6 +8,7 @@ import * as random from "../common/random.ts";
 import { promiseWorker } from "./util/promiseWorker.ts";
 import { changeTracker } from "./db/changeTracker.ts";
 import { afterAction } from "./core/sync/afterAction.ts";
+import { beginEdit } from "./core/sync/editTurns.ts";
 import {
 	ALLSTAR_SIM_AUTHORITY_LOCKED,
 	isPlayoffDayAdvanceCall,
@@ -408,6 +409,17 @@ const showRefusal = (
 	}
 	refusalShownAt.set(event.text, now);
 	void util.logEvent({ ...event, saveToDb: false }, conditions);
+};
+
+// How each call that moves players says no: what its own screen shows then. Any
+// other one gets a message.
+const TURNED_DOWN: Record<string, (text: string) => unknown> = {
+	"main.acceptContractNegotiation": (text) => text,
+	"main.reSignAll": (text) => text,
+	"main.releasePlayer": (text) => text,
+	"main.revertTrade": (text) => text,
+	"main.revertTransaction": (text) => text,
+	"main.proposeTrade": (text) => ({ accepted: false, message: text }),
 };
 
 // API functions should have at most 2 arguments. First argument is passed here from toWorker. If you need to pass multiple variables, use an object/array. Second argument is Conditions.
@@ -846,19 +858,36 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 	// run concurrently. Fire-and-forget continuations that outlive the call
 	// (multi-day sims, autoplay, free agency) keep recording via their own
 	// beginSim/endSim brackets.
+	// An edit's turn, from here till its changes are queued: no league mate's
+	// version is written in the middle of it (editTurns.ts).
+	const turn =
+		syncEngineForBusy && !simAuthorityLocked ? await beginEdit() : undefined;
+
 	return changeTracker
 		.runCaptured(() => Promise.resolve(call()))
 		.then(
 			async (value) => {
+				if (turn && !turn.done()) {
+					// Another edit is still writing: it sends this one's too.
+					turn.end();
+					return value;
+				}
 				// Wait for the sync handoff for every cloud-tracked mutation. The local
 				// action has already happened; before reporting success, make sure its
 				// changeset was either confirmed uploaded or durably retained for retry.
 				// Otherwise a plain roster/depth edit can vanish while the connection dot
 				// still looks green.
 				let synced = false;
+				let turnedDown: string | undefined;
 				try {
-					synced = await afterAction(type, name);
+					synced = await afterAction(type, name, {
+						onQueued: turn?.end,
+						onTurnedDown: (text) => {
+							turnedDown = text;
+						},
+					});
 				} finally {
+					turn?.end();
 					// Released however the handoff went - one that threw used to
 					// leave followers held for the rest of the lease.
 					if (marksBusy) {
@@ -882,6 +911,20 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 						}
 					}
 				}
+				if (turnedDown !== undefined) {
+					// The room had it go to somebody else first, and it was taken
+					// back here (core/sync/v2/moves.ts): this call says so instead of
+					// yes.
+					const answer = TURNED_DOWN[`${type}.${name}`];
+					if (answer) {
+						return answer(turnedDown);
+					}
+					showRefusal(
+						{ type: "error", text: turnedDown, persistent: true },
+						conditions,
+					);
+					return value;
+				}
 				if (!synced) {
 					// Held on purpose while the league is simming is not a failure,
 					// and calling it one sends people looking for a connection
@@ -901,6 +944,13 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 				return value;
 			},
 			(error) => {
+				if (turn) {
+					// What an edit that finished meanwhile left for this one to send.
+					if (turn.done() && changeTracker.size() > 0) {
+						void afterAction(type, name);
+					}
+					turn.end();
+				}
 				// The advance threw, so nothing will publish - drop the lease now rather
 				// than making followers wait it out. No position: nothing moved.
 				if (marksBusy) {

@@ -1,7 +1,6 @@
-import { svgsIndex } from "facesjs";
+import { svgsGenders, svgsIndex } from "facesjs";
 import { assert, describe, test } from "vitest";
 
-const importNode = (name: string) => import(/* @vite-ignore */ name);
 import {
 	CIVILIAN_CLOTHES,
 	CIVILIAN_OUTFITS,
@@ -169,40 +168,15 @@ describe("faces for the cast", () => {
 		assert.isAbove(mean("insider"), mean("aggregator") + 8);
 	});
 
-	test("our copy of the library's gender table still matches it", async () => {
-		// svgsGenders is not exported, so socialFaces derives it - female art
-		// is prefixed "female", and the handful of male-only ids in types with
-		// no female art are written out. That derivation can rot if facesjs
-		// redraws its catalogue, so check it against the real table. Since
-		// facesjs 5.0.4 the table is bundled into a chunk with a hashed name
-		// rather than being a module of its own, so it's read out of whichever
-		// build file defines it.
-		const fs = await importNode("node:fs");
-		const build = new URL(
-			"../../../node_modules/facesjs/build/",
-			import.meta.url,
-		);
-		const source: string | undefined = (fs.readdirSync(build) as string[])
-			.filter((file) => file.endsWith(".js"))
-			.map((file) => fs.readFileSync(new URL(file, build), "utf8") as string)
-			.find((text) => text.includes("svgsGenders = {"));
-		assert.isDefined(source, "no svgsGenders in the facesjs build");
-		const start = source!.indexOf("{", source!.indexOf("svgsGenders = {"));
-		let end = start;
-		for (let depth = 0; end < source!.length; end++) {
-			if (source![end] === "{") {
-				depth += 1;
-			} else if (source![end] === "}") {
-				depth -= 1;
-				if (depth === 0) {
-					break;
-				}
-			}
-		}
-		const genders = JSON.parse(source!.slice(start, end + 1));
+	test("our copy of the library's gender table still matches it", () => {
+		// socialFaces derives it - female art is prefixed "female", and the
+		// handful of male-only ids in types with no female art are written out.
+		// That derivation can rot if the drawings change, so check it against
+		// the real table.
+		const genders: Record<string, readonly string[]> = svgsGenders;
 
 		const femaleTagged = (type: string, id: string) =>
-			genders[type][(svgsIndex as any)[type].indexOf(id)] === "female";
+			genders[type]![(svgsIndex as any)[type].indexOf(id)] === "female";
 
 		// 1. "starts with female" still means female-tagged, and vice versa -
 		//    except blush, which is the library's one exception and is not a
@@ -215,7 +189,7 @@ describe("faces for the cast", () => {
 				assert.strictEqual(
 					femaleTagged(type, id),
 					id.startsWith("female"),
-					`${type}.${id} is tagged ${genders[type][(svgsIndex as any)[type].indexOf(id)]}`,
+					`${type}.${id} is tagged ${genders[type]![(svgsIndex as any)[type].indexOf(id)]}`,
 				);
 			}
 		}
@@ -223,7 +197,7 @@ describe("faces for the cast", () => {
 		// 2. The written-out male-only lists are still exactly right.
 		const maleOnly = (type: string) =>
 			((svgsIndex as any)[type] as string[]).filter(
-				(id) => genders[type][(svgsIndex as any)[type].indexOf(id)] === "male",
+				(id) => genders[type]![(svgsIndex as any)[type].indexOf(id)] === "male",
 			);
 		assert.deepStrictEqual(
 			maleOnly("body").toSorted(),

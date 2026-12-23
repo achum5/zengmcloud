@@ -17,11 +17,16 @@ $sb-gap: 2px;
 	}
 }
 @include media-breakpoint-up(lg) {
-	.sb-with-slip {
+	.sb-with-side {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) 18.5rem;
 		gap: 1.5rem;
 		align-items: start;
+	}
+	// (Its live game over the slip, as big as leaves both teams' props side by
+	// side.)
+	.sb-watching {
+		grid-template-columns: minmax(0, 1fr) clamp(18.5rem, 100% - 47rem, 30rem);
 	}
 }
 .sb-main {
@@ -525,6 +530,7 @@ a.sb-bar {
 		top: calc(-1 * var(--bs-modal-padding));
 		background: var(--bs-modal-bg);
 	}
+	--sb-picture-top: calc(-1 * var(--bs-modal-padding));
 	.sb-side {
 		top: 0;
 	}
@@ -535,7 +541,7 @@ a.sb-bar {
 		.modal-content {
 			height: var(--sb-modal-height);
 		}
-		.sb-slip {
+		.sb-side {
 			max-height: calc(var(--sb-modal-height) - 6rem);
 		}
 	}
@@ -672,17 +678,53 @@ a.sb-bar {
 // --- The slip ---
 
 .sb-side {
-	display: none;
 	@include media-breakpoint-up(lg) {
+		--sb-side-height: calc(100vh - var(--header-height, 52px) - 5rem);
 		position: sticky;
 		top: calc(var(--header-height, 52px) + 0.75rem);
-		display: block;
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		max-height: var(--sb-side-height);
+	}
+	@include media-breakpoint-down(lg) {
+		> .sb-slip {
+			display: none;
+		}
+	}
+}
+// THE LIVE GAME BEING BET ON (BookPicture.tsx): over the slip, or on a narrow
+// screen at the top of it all, and there still as its prices go by under it.
+.sb-picture {
+	flex: 0 0 auto;
+}
+@include media-breakpoint-down(lg) {
+	.sb-with-side:has(.sb-picture) {
+		display: flex;
+		flex-direction: column;
+		.sb-side {
+			order: -1;
+			margin-bottom: 0.6rem;
+		}
+	}
+	.sb-watching {
+		@media (min-height: 600px) and (orientation: portrait) {
+			.sb-side {
+				position: sticky;
+				z-index: 1011;
+				top: var(--sb-picture-top, var(--header-height, 52px));
+			}
+			.sb-tabs {
+				position: static;
+			}
+		}
 	}
 }
 .sb-slip {
 	display: flex;
+	flex: 0 1 auto;
 	flex-direction: column;
-	max-height: calc(100vh - var(--header-height, 52px) - 5rem);
+	min-height: 0;
 	border: 1px solid var(--bs-border-color);
 	border-radius: 0.3rem;
 	overflow: hidden;

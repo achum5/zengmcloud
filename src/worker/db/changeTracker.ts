@@ -40,6 +40,14 @@ type PendingChange = {
 	// as the write left it - see recordBases.
 	base?: unknown;
 	simBase?: string;
+	// The whole row before the first write still waiting here, whatever store
+	// it is in: null for one that wasn't there, absent when unknown. What a
+	// move is taken back to if the room had it otherwise first
+	// (sync/v2/moves.ts).
+	was?: unknown;
+	// A league mate's version gave this player or pick to somebody else while
+	// the call that wrote it was running: the move can't stand.
+	lost?: boolean;
 };
 
 // Store names are fixed lowercase identifiers with no colon, so a colon cleanly
@@ -144,7 +152,7 @@ const takingBases = (store: string) =>
 // AND THE RECORD AS A SIM FIRST SAW IT, so the sim's writes to it go up as
 // what changed (sync/fieldPaths.ts PatchSet): a day of games changes a
 // player's stats row and a few fields, and a whole player is his whole
-// career. Players only - nearly all of a sim day's bytes. Opened empty and
+// career - nearly all of a sim day's bytes. Opened empty and
 // emptied when the window closes. A record that goes up partway through (a
 // drain inside the window), or that a league mate's version rewrites, loses
 // its base for the rest of the window and goes whole: against the old base, a
@@ -157,7 +165,21 @@ const takingBases = (store: string) =>
 // Only the ones written are read back. Numbers JSON can't hold come back as
 // strings, so a field holding one always counts as changed - never the other
 // way round.
-const SIM_BASE_STORES = new Set(["players"]);
+//
+// And the few records that every game writes its own part of: a season's
+// playoff series are one record, and its head-to-heads another, and a team's
+// season is written by more than its own games. Two league mates each playing
+// a game at the same moment both sent all of it, and the second one up took
+// the first one's win off the bracket. These still go up whole
+// (payloadParts.ts wireChange); what the sim changed is for laying a waiting
+// one over what got in first (sync/v2/applyVersion.ts).
+const SIM_BASE_STORES = new Set([
+	"players",
+	"teamSeasons",
+	"teamStats",
+	"playoffSeries",
+	"headToHeads",
+]);
 const MAX_SIM_BASES = 40_000;
 const simBases = new Map<string, string | typeof NO_BASE>();
 const takingSimBases = (store: string) =>
@@ -245,6 +267,59 @@ const recordBases = (
 	return {};
 };
 
+// What the row was before the write being recorded now (PendingChange.was),
+// noted in an ordinary window only, and not for a call that rewrites the
+// league by the thousand. The same object put back was edited in place: only a
+// base says what it was.
+const MAX_WAS = 2000;
+type Replaced = { prev: unknown; next: unknown };
+const recordWas = (
+	k: string,
+	type: ChangeType,
+	waiting: PendingChange | undefined,
+	deletedRow: unknown,
+	replaced: Replaced | undefined,
+): { was?: unknown; lost?: boolean } => {
+	const out: { was?: unknown; lost?: boolean } = {};
+	const landed = landedUnder.get(k);
+	if (landed !== undefined) {
+		return { was: landed, lost: true };
+	}
+	if (waiting !== undefined) {
+		if (waiting.was !== undefined) {
+			out.was = waiting.was;
+		}
+		return out;
+	}
+	if (captureDepth === 0 || simDepth > 0 || pending.size >= MAX_WAS) {
+		return out;
+	}
+	const read = bases.get(k);
+	if (read !== undefined) {
+		if (read !== NO_BASE) {
+			out.was = read;
+		}
+	} else if (type === "delete") {
+		// (Nothing there to delete: a signing ends a negotiation whether or not
+		// there was one.)
+		out.was = deletedRow ?? null;
+	} else if (replaced !== undefined && replaced.prev !== replaced.next) {
+		out.was = replaced.prev ?? null;
+	}
+	return out;
+};
+
+// Players and picks: what a move moves. Whose one is, or undefined for a row
+// that is gone.
+const OWNED_STORES = new Set(["players", "draftPicks"]);
+const ownerOf = (row: unknown) =>
+	(row as { tid?: number } | null | undefined)?.tid;
+
+// The room's copies of those that a version gave to somebody else while a call
+// that had read them was running (land below): whatever it goes on to write to
+// them is of a league that is no more.
+const landedUnder = new Map<string, unknown>();
+
 export const changeTracker = {
 	enable() {
 		enabled = true;
@@ -268,7 +343,14 @@ export const changeTracker = {
 	// Called from Cache on every add/put ("put") and delete ("delete"). Keyed by
 	// store+id so only the latest intent per record is kept - a put-then-delete
 	// collapses to a delete, matching whole-record last-write-wins semantics.
-	record(store: string, id: number | string, type: ChangeType, value?: any) {
+	// `replaced`: the row a put replaced, and the one it put there.
+	record(
+		store: string,
+		id: number | string,
+		type: ChangeType,
+		value?: any,
+		replaced?: Replaced,
+	) {
 		if (!enabled) {
 			return;
 		}
@@ -277,12 +359,15 @@ export const changeTracker = {
 			return;
 		}
 		const k = key(store, id);
+		const waiting = pending.get(k);
+		const against = recordBases(store, k, type, waiting);
 		pending.set(k, {
 			store,
 			id,
 			type,
 			value,
-			...recordBases(store, k, type, pending.get(k)),
+			...against,
+			...recordWas(k, type, waiting, value, replaced),
 		});
 	},
 
@@ -392,6 +477,25 @@ export const changeTracker = {
 		}
 
 		const waiting = pending.get(k);
+		// A move in the making here starts from what the room has now - unless
+		// that is somebody else's.
+		const read = bases.get(k);
+		const was = waiting ? waiting.was : read === NO_BASE ? undefined : read;
+		if (was !== undefined) {
+			const now =
+				landed.type === "delete"
+					? null
+					: was === null
+						? landed.value
+						: inRoom(was);
+			if (OWNED_STORES.has(store) && ownerOf(was) !== ownerOf(now)) {
+				landedUnder.set(k, now);
+			}
+			if (waiting) {
+				waiting.was = now;
+				waiting.lost ||= landedUnder.has(k);
+			}
+		}
 		if (waiting === undefined) {
 			return { type: "landed" };
 		}
@@ -488,6 +592,7 @@ export const changeTracker = {
 
 	clearBases() {
 		bases.clear();
+		landedUnder.clear();
 	},
 
 	// Return all pending changes and clear the buffer.

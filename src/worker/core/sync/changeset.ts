@@ -10,6 +10,7 @@ import type { LeagueUrlParts } from "../../../ui/router/types.ts";
 import { idb } from "../../db/index.ts";
 import { noteInjuryApply } from "./injuryForensics.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
+import { isMove, recordKey } from "./v2/moves.ts";
 import { normalizeAwardsRow } from "../../db/normalizeAwardsRow.ts";
 import { storeInfos, type Store } from "../../db/Cache.ts";
 import loadGameAttributes from "../league/loadGameAttributes.ts";
@@ -119,6 +120,15 @@ export type SyncChange =
 // A batch of changes, ready to be JSON-serialized and shipped to the cloud.
 export type Changeset = {
 	changes: SyncChange[];
+};
+
+// What captureChangeset gives: with it, when players or picks changed hands,
+// every record as it was before (v2/moves.ts; absent when one isn't known), and
+// whether a league mate's version had already given one of them to somebody
+// else. This device's own, never sent.
+export type CapturedChangeset = Changeset & {
+	before?: Record<string, unknown>;
+	lost?: string;
 };
 
 // Broad set of UI refresh signals - applying a remote changeset can touch
@@ -650,7 +660,7 @@ export const orderChangesForApply = (changes: SyncChange[]): SyncChange[] => {
 // Drain everything the tracker has recorded since the last capture and turn it
 // into a self-contained changeset by reading the current value of each record.
 // Whole-record values mean the receiver needs no prior state to apply this.
-export const captureChangeset = async (): Promise<Changeset> => {
+export const captureChangeset = async (): Promise<CapturedChangeset> => {
 	const pending = changeTracker.drain();
 	const changes: SyncChange[] = [];
 
@@ -746,7 +756,32 @@ export const captureChangeset = async (): Promise<Changeset> => {
 	}
 	changeTracker.clearBases();
 
-	return { changes };
+	const before: Record<string, unknown> = {};
+	const unknown: string[] = [];
+	let lost: string | undefined;
+	const waitingByKey = new Map(
+		pending.map((waiting) => [recordKey(waiting.store, waiting.id), waiting]),
+	);
+	for (const change of changes) {
+		const k = recordKey(change.store, change.id);
+		const waiting = waitingByKey.get(k)!;
+		if (waiting.was === undefined) {
+			unknown.push(k);
+		} else {
+			before[k] = waiting.was;
+		}
+		if (waiting.lost) {
+			lost ??= k;
+		}
+	}
+	if (!isMove(changes, before)) {
+		return { changes };
+	}
+	if (unknown.length > 0) {
+		syncDebugLog("capture:move-without-before", { unknown });
+		return { changes };
+	}
+	return { changes, before, ...(lost === undefined ? {} : { lost }) };
 };
 
 // Apply a changeset received from another device. Writes go THROUGH the cache

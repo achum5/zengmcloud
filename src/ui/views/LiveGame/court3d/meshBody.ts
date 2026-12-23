@@ -82,8 +82,8 @@ export const unpack = <T>(b64: string, make: (buf: ArrayBuffer) => T): T => {
 // HIS PIECES: his body's (as baked - see bodyMesh.meta.ts), then his right
 // hand's fingers and thumb, then his left's (see handRig.ts) - and last,
 // what a man has and the bake does not: his toes, bending on the ball of his
-// foot, and the far end of each upper arm and forearm, turned at his shoulder
-// and by his palm (see jointed).
+// foot, the far end of each upper arm and forearm, turned at his shoulder
+// and by his palm, and his collarbones (see jointed).
 const JOINTED = [
 	"toesR",
 	"toesL",
@@ -91,6 +91,8 @@ const JOINTED = [
 	"upperTurnL",
 	"foreTurnR",
 	"foreTurnL",
+	"collarR",
+	"collarL",
 ] as const;
 export const MESH_BONES: readonly string[] = [
 	...BODY_META.bones,
@@ -99,12 +101,23 @@ export const MESH_BONES: readonly string[] = [
 	...JOINTED,
 ];
 // (The piece each of them is the end of - his toes his foot's, his forearm's
-// turned end his forearm's - or itself: for whatever asks which of him a
-// point is, not how it bends.)
+// turned end his forearm's, his collarbone his shoulder's - or itself: for
+// whatever asks which of him a point is, not how it bends.)
 export const PIECE_OF: readonly number[] = MESH_BONES.map((b, i) =>
-	/^toes|Turn/.test(b)
-		? MESH_BONES.indexOf(b.replace("toes", "foot").replace("Turn", ""))
+	/^toes|^collar|Turn/.test(b)
+		? MESH_BONES.indexOf(
+				b
+					.replace("toes", "foot")
+					.replace("collar", "shoulder")
+					.replace("Turn", ""),
+			)
 		: i,
+);
+// (Each shoulder's collarbone; none, any other's.)
+const COLLAR_OF = MESH_BONES.map((b) =>
+	b.startsWith("shoulder")
+		? MESH_BONES.indexOf(b.replace("shoulder", "collar"))
+		: -1,
 );
 // (Where each hand's fingers start among them.)
 const FINGERS_AT = [
@@ -302,7 +315,7 @@ export const loadMesh = (): Promise<void> =>
 			[sm?.hide, st?.hide],
 		);
 		const { all, wear, face, shade } = hands;
-		const { counts, start, bone, weight, local } = jointed(hands);
+		const { counts, start, bone, weight, local } = jointed(collared(hands));
 		if (sm && hands.hides[0]) {
 			sm.hide = hands.hides[0] as Uint8Array;
 		}
@@ -949,7 +962,7 @@ const SHOULDER_ARM = 0.3;
 const ARM_BONES = MESH_BONES.map((b) =>
 	/^(upper|fore|hand|thumb|index|middle|ring|little)/.test(b)
 		? 1
-		: b.startsWith("shoulder")
+		: /^(shoulder|collar)/.test(b)
 			? SHOULDER_ARM
 			: 0,
 );
@@ -1380,6 +1393,17 @@ const UPPER_TURNS = [0.1, 0.85] as const;
 // not his back's bending over them: none of it from here up his trunk, all of
 // it from there down - see trunk.ts SACRUM.)
 const BACK_FROM = [0.17, 0] as const;
+// (And what his shoulder holds between his neck and the top of his arm - his
+// traps, his jersey's straps over them - is his collarbone's, not his arm's:
+// of the way out along it from its inner end to his shoulder's joint, all of
+// it to the first of these, none past the second; and that only up on top of
+// him, from so far under it to so far over it, heights - his chest and his
+// back beside his armpits go with his arm, as they were. No more of it than
+// this, though: so much of the way his arm's as slopes his traps out to his
+// shoulder as men's do.)
+const COLLAR_SHARE = 0.75;
+const COLLAR_ALONG = [0.45, 1.05] as const;
+const COLLAR_OVER = [-0.028, 0.004] as const;
 // (No more pieces to a point than the card has room for: see gpu/men.ts.)
 const HELD_BY = 4;
 // AS DEEP AS A MAN. Across, and round his arms and legs, the sculpted man is
@@ -1419,16 +1443,174 @@ const deepened = ({ n, start, bone, weight, local, paint }: Mesh) => {
 		}
 	}
 };
-const jointed = (m: {
+type HeldMesh = {
 	counts: Uint8Array;
 	start: Uint32Array;
 	bone: Uint8Array;
 	weight: Float32Array;
 	local: Float32Array;
-}) => {
+};
+// (How far one piece is from another on him, in pieces: up his back to his
+// chest, and from there up his neck or out along an arm - his collarbone the
+// nearest of all to his chest, which carries it.)
+const UP_HIM = [
+	"pelvis",
+	"spine1",
+	"spine2",
+	"spine3",
+	"spine4",
+	"chest",
+	"neck1",
+	"neck2",
+	"head",
+];
+const OUT_HIM = ["collar", "shoulder", "upper", "fore", "hand"];
+const COLLAR_OUT = 0.3;
+const CHEST_UP = UP_HIM.indexOf("chest");
+const PLACE_ON = MESH_BONES.map((b) => {
+	const up = UP_HIM.indexOf(b);
+	const out = OUT_HIM.indexOf(b.slice(0, -1));
+	return {
+		up: up < 0 ? CHEST_UP : up,
+		out: out < 0 ? 0 : out + COLLAR_OUT,
+		side: b.at(-1),
+	};
+});
+const apartOn = (a: number, b: number) => {
+	const p = PLACE_ON[a]!;
+	const q = PLACE_ON[b]!;
+	const arms =
+		p.out > 0 && q.out > 0 && p.side !== q.side
+			? p.out + q.out
+			: Math.abs(p.out - q.out);
+	return Math.abs(p.up - q.up) + arms;
+};
+const collared = (m: HeldMesh): HeldMesh => {
+	const n = m.counts.length;
+	const counts = m.counts.slice();
+	const start = new Uint32Array(n + 1);
+	const most = m.bone.length + n;
+	const bone = new Uint8Array(most);
+	const weight = new Float32Array(most);
+	const local = new Float32Array(most * 3);
+	let k = 0;
+	const put = (b: number, w: number, x: number, y: number, z: number) => {
+		bone[k] = b;
+		weight[k] = w;
+		local[k * 3] = x;
+		local[k * 3 + 1] = y;
+		local[k * 3 + 2] = z;
+		k += 1;
+	};
+	for (let i = 0; i < n; i++) {
+		const from = m.start[i]!;
+		const to = m.start[i + 1]!;
+		// (Which of them is his shoulder; how much of that is his collarbone's,
+		// and where on it - out along it, forward, up.)
+		let at = -1;
+		let collar = -1;
+		let share = 0;
+		let on = m.local;
+		for (let j = from; j < to; j++) {
+			const c = COLLAR_OF[m.bone[j]!]!;
+			if (c < 0) {
+				continue;
+			}
+			const R = REST_OF[m.bone[j]!]!;
+			const C = REST_OF[c]!;
+			const l0 = m.local[j * 3]!;
+			const l1 = m.local[j * 3 + 1]!;
+			const l2 = m.local[j * 3 + 2]!;
+			const d = v3(
+				R.h.f + R.a.f * l0 + R.f.f * l1 + R.s.f * l2 - C.h.f,
+				R.h.s + R.a.s * l0 + R.f.s * l1 + R.s.s * l2 - C.h.s,
+				R.h.u + R.a.u * l0 + R.f.u * l1 + R.s.u * l2 - C.h.u,
+			);
+			const w =
+				COLLAR_SHARE *
+				(1 - smoothStep(COLLAR_ALONG, dot(d, C.a) / COLLAR_LONG)) *
+				smoothStep(COLLAR_OVER, d.u);
+			if (w >= 0.02) {
+				at = j;
+				collar = c;
+				share = w;
+				on = Float32Array.of(dot(d, C.a), dot(d, C.f), dot(d, C.s));
+			}
+		}
+		// (Held by as many as it can be: the one it is least different without
+		// lets go of it, to the one of the rest that is nearest it on him - so
+		// that no point goes another way than the next one beside it does.)
+		// (His collarbone itself, where that is the least of them.)
+		let gone = -1;
+		let heir = -1;
+		let least = at < 0 ? 0 : m.weight[at]! * share;
+		if (at >= 0 && to - from >= HELD_BY) {
+			for (let j = from; j < to; j++) {
+				if (j === at) {
+					continue;
+				}
+				const mine = m.bone[j]!;
+				let near = apartOn(mine, collar);
+				let who = to;
+				for (let q = from; q < to; q++) {
+					const d = apartOn(mine, m.bone[q]!);
+					if (q !== j && d < near) {
+						near = d;
+						who = q;
+					}
+				}
+				if (m.weight[j]! * near < least) {
+					least = m.weight[j]! * near;
+					gone = j;
+					heir = who;
+				}
+			}
+			if (gone < 0) {
+				at = -1;
+				share = 0;
+			}
+		}
+		const left = gone < 0 ? 0 : m.weight[gone]!;
+		for (let j = from; j < to; j++) {
+			if (j === gone) {
+				continue;
+			}
+			const w = m.weight[j]!;
+			put(
+				m.bone[j]!,
+				(j === at ? w * (1 - share) : w) + (j === heir ? left : 0),
+				m.local[j * 3]!,
+				m.local[j * 3 + 1]!,
+				m.local[j * 3 + 2]!,
+			);
+		}
+		if (at >= 0) {
+			put(
+				collar,
+				m.weight[at]! * share + (heir === to ? left : 0),
+				on[0]!,
+				on[1]!,
+				on[2]!,
+			);
+		}
+		start[i + 1] = k;
+		counts[i] = k - start[i]!;
+	}
+	return {
+		counts,
+		start,
+		bone: bone.slice(0, k),
+		weight: weight.slice(0, k),
+		local: local.slice(0, k * 3),
+	};
+};
+const jointed = (m: HeldMesh): HeldMesh => {
 	const n = m.counts.length;
 	const over = MESH_BONES.map((name, b) => {
-		const to = PIECE_OF.findIndex((piece, i) => piece === b && i !== b);
+		const to = PIECE_OF.findIndex(
+			(piece, i) =>
+				piece === b && i !== b && !MESH_BONES[i]!.startsWith("collar"),
+		);
 		if (name.startsWith("spine")) {
 			return {
 				to: MESH_BONES.indexOf("pelvis"),
@@ -1638,6 +1820,22 @@ const handFrame = (s: string): F3 => {
 	const f = unit(ortho(sub(jt(`palm${s}`), h), a), v3(1, 0, 0));
 	return { h, a, f, s: crossV(a, f) };
 };
+// HIS COLLARBONE, from its inner end, by the top of his breastbone, out to
+// his shoulder's joint. A man's traps lie between his neck and the end of it,
+// and go up and down as it does: with his shoulder, whatever way his arm
+// points. (Held half by his arm, as all his shoulder's skin was till
+// 2026-12-23, they turned about the top of it: he was made with his arms held
+// out, and as they came down to his sides the skin toward his neck tipped up
+// like the far end of a see-saw - his traps 0.7 inch higher than twelve NBA
+// men's are, next to no neck showing over them.)
+const COLLAR_IN = 0.015;
+const collarFrame = (s: string): F3 => {
+	const to = jt(`shoulder${s}`);
+	const h = v3(to.f, to.s < 0 ? -COLLAR_IN : COLLAR_IN, to.u);
+	const a = unit(sub(to, h), v3(0, 1, 0));
+	const f = unit(ortho(v3(1, 0, 0), a), v3(1, 0, 0));
+	return { h, a, f, s: crossV(a, f) };
+};
 for (const s of ["R", "L"]) {
 	REST[`hand${s}`] = handFrame(s);
 	REST[`upper${s}`] = restFrame(`shoulder${s}`, `elbow${s}`);
@@ -1655,7 +1853,11 @@ for (const s of ["R", "L"]) {
 	};
 	REST[`upperTurn${s}`] = REST[`upper${s}`]!;
 	REST[`foreTurn${s}`] = REST[`fore${s}`]!;
+	REST[`collar${s}`] = collarFrame(s);
 }
+const COLLAR_LONG = apart(jt("shoulderR"), REST.collarR!.h);
+// (Up from the top of his back to it: it is under that.)
+const COLLAR_DOWN = REST.collarR!.h.u - jt("chest").u;
 const restLen = (from: string, to: string) => len(sub(jt(to), jt(from)));
 export const TORSO_REST = restLen("pelvis", "chest");
 
@@ -2307,6 +2509,21 @@ export const poseBones = (
 			);
 			sh.ax = (1 + p1.ax) / 2;
 			sh.rad = (chestG + upperRad) / 2;
+			// His collarbone: off his breastbone, to where his shoulder is.
+			const co = fr["collar" + s]!;
+			const cr = REST["collar" + s]!;
+			const C = sk.chest;
+			const down = COLLAR_DOWN * H;
+			const off = cr.h.s * H * chestG;
+			setV(
+				kept.to,
+				C.f + chest.a.f * down + chest.s.f * off,
+				C.s + chest.a.s * down + chest.s.s * off,
+				C.u + chest.a.u * down + chest.s.u * off,
+			);
+			swungFrom(co.fr, REST.chest!, chest, cr, kept.to, l.root);
+			co.ax = apart(l.root, co.fr.h) / (COLLAR_LONG * H);
+			co.rad = chestG;
 		}
 	};
 	// Accentuate the taper above knees and elbows for stronger builds.
@@ -2438,7 +2655,7 @@ const smoothStep = (r: readonly [number, number], x: number) => {
 	const t = Math.min(1, Math.max(0, (x - r[0]) / (r[1] - r[0])));
 	return t * t * (3 - 2 * t);
 };
-const ARM_HELD = MESH_BONES.map((b) => /^(shoulder|upper)/.test(b));
+const ARM_HELD = MESH_BONES.map((b) => /^(shoulder|collar|upper)/.test(b));
 const underArm = (
 	start: Uint32Array,
 	bone: Uint8Array,

@@ -122,7 +122,10 @@ export const collegeCalendar = (season: number): CollegeCalendar => {
 // Each conference's league season, measured from the real 2025-26 one it
 // stands for (every Division I game of 2024-25 and 2025-26 from ESPN's
 // schedule data; the audit tools are in /mnt/project-files/college/calendar/):
-// - games: league games per school
+// - games: league games per school, in a league of 12 or more (a smaller one
+//   plays everybody twice: leagueGames)
+// - bySize: what it has really played at another size (2026-27's moves)
+// - skips: how many of the others a school doesn't meet
 // - early: league rounds before Christmas, each round's nights as days from
 //   Thanksgiving (so a Tuesday stays a Tuesday): the Big Ten's two in the
 //   first weeks of December, the Big East's two the week before Christmas
@@ -142,6 +145,8 @@ export const collegeCalendar = (season: number): CollegeCalendar => {
 //   and campus (rounds at the higher seed's floor) of its tournament.
 export type ConfProfile = {
 	games: number;
+	bySize?: Record<number, number>;
+	skips?: number;
 	early?: number[][];
 	start: number;
 	end: number;
@@ -157,6 +162,7 @@ const PROFILES: Record<string, ConfProfile> = {
 	// 18 schools
 	ACC: {
 		games: 18,
+		skips: 1,
 		start: -1,
 		end: -8,
 		weeks: [
@@ -319,6 +325,7 @@ const PROFILES: Record<string, ConfProfile> = {
 	// 12 schools
 	WCC: {
 		games: 18,
+		bySize: { 10: 16 },
 		start: -4,
 		end: -15,
 		weeks: [
@@ -383,6 +390,7 @@ const PROFILES: Record<string, ConfProfile> = {
 	// 14 schools
 	SBC: {
 		games: 18,
+		skips: 1,
 		early: [[20, 21, 23]],
 		start: -1,
 		end: -16,
@@ -403,6 +411,7 @@ const PROFILES: Record<string, ConfProfile> = {
 	// 13 schools
 	MAC: {
 		games: 18,
+		bySize: { 12: 22 },
 		start: -2,
 		end: -9,
 		weeks: [
@@ -421,6 +430,7 @@ const PROFILES: Record<string, ConfProfile> = {
 	// 11 schools
 	BW: {
 		games: 20,
+		bySize: { 12: 22 },
 		early: [[7], [9]],
 		start: 0,
 		end: -8,
@@ -753,6 +763,27 @@ const PROFILES: Record<string, ConfProfile> = {
 		days: [-8, -5, -1],
 		campus: 3,
 	},
+	// 9 schools, from 2026-27 (a School Info file's conference, by its key
+	// there): its first season's schedule.
+	PAC12: {
+		games: 16,
+		start: 5,
+		end: -8,
+		weeks: [
+			[3, 6, 0.55],
+			[4, 6, 0.31],
+			[3, 0, 0.09],
+			[4, 0, 0.05],
+		],
+		single: [
+			[6, 0.41],
+			[3, 0.27],
+			[4, 0.23],
+			[0, 0.09],
+		],
+		field: 0,
+		days: [-5, -4, -3, -2, -1],
+	},
 };
 
 const BUILT_IN_CONF_ABBREVS = COLLEGE_CONFERENCES.map((conf) => conf.key);
@@ -760,27 +791,50 @@ const BUILT_IN_CONF_ABBREVS = COLLEGE_CONFERENCES.map((conf) => conf.key);
 export const builtInConfKey = (cid: number): string | undefined =>
 	BUILT_IN_CONF_ABBREVS[cid];
 
+// League games per school in a conference this size. Realignment grows and
+// shrinks conferences, and a real league's games go by its size, not by what
+// it played before. In every Division I conference from 2023-24 to 2026-27:
+// - up to 11 schools play everybody home and home (three leagues ever fewer,
+//   none more: a third regular season meeting is only for a league so small
+//   that home and home isn't 14 games, the seven-school WAC of 2025-26)
+// - 12 or more play 18 to 22, some opponents once
+const MIN_LEAGUE_GAMES = 14;
+const BIG_LEAGUE = 12;
+export const leagueGames = (
+	profile: Pick<ConfProfile, "games" | "bySize">,
+	numTeams: number,
+) => {
+	const others = Math.max(0, numTeams - 1);
+	if (2 * others < MIN_LEAGUE_GAMES) {
+		return 3 * others;
+	}
+	const own =
+		profile.bySize?.[numTeams] ??
+		(numTeams < BIG_LEAGUE ? 2 * others : Math.max(18, profile.games));
+	return Math.max(others, Math.min(own, 2 * others));
+};
+
 // A conference's profile: its built-in one (by cid, whatever it's been
-// renamed to), else one by its tier and size. League games are kept to what
-// its size allows (realignment grows and shrinks conferences: never fewer
-// than a round robin, never more than three times through), and travel
-// partners only for an even number of schools playing everyone twice or
-// fewer.
+// renamed to) or a School Info file conference's own (by its key there),
+// else one by its tier and size, with the league games its size calls for,
+// and travel partners only for an even number of schools playing everyone
+// twice or fewer.
 export const confProfile = (
-	conf: Pick<CollegeConf, "cid" | "tier"> | undefined,
+	conf: Pick<CollegeConf, "cid" | "tier" | "key"> | undefined,
 	numTeams: number,
 ): ConfProfile => {
-	const key = conf ? BUILT_IN_CONF_ABBREVS[conf.cid] : undefined;
+	const key = conf ? (BUILT_IN_CONF_ABBREVS[conf.cid] ?? conf.key) : undefined;
 	const tier = conf?.tier ?? 3;
 	const base: ConfProfile =
 		(key !== undefined ? PROFILES[key] : undefined) ??
 		(tier <= 2 ? PROFILES.A10! : tier === 3 ? PROFILES.SUM! : PROFILES.NEC!);
-	const games = Math.max(
-		numTeams - 1,
-		Math.min(base.games, 3 * (numTeams - 1)),
-		0,
-	);
+	const games = leagueGames(base, numTeams);
 	const out: ConfProfile = { ...base, games };
+	if (out.skips && (numTeams % 2 === 1 || games < numTeams)) {
+		// (Only where there are games left over for rematches; an odd league
+		// has a school sitting out every round as it is.)
+		delete out.skips;
+	}
 	if (
 		out.pods &&
 		(numTeams < 6 ||

@@ -91,6 +91,16 @@ describe("beards as real hair", () => {
 		expect(hangAcross(BEARDS.goatee1!, 0)).toBe(0);
 	});
 
+	test("a long beard hangs as wide as it is drawn, out past his chin", () => {
+		for (const id of ["beard-long", "beard-square", "beard-curly"]) {
+			const style = BEARDS[id]!;
+			expect(style.hang?.shape).toBe("drawn");
+			// (Its hang is the drawing's, not a tuft of a set width.)
+			expect(style.hang?.wide).toBeUndefined();
+			expect(hangAcross(style, 0)).toBe(0);
+		}
+	});
+
 	test("grown out of his skin, not drawn on him: none of it on his face's picture, his head no bigger for it", () => {
 		const L = drawn("full");
 		const real = headDeep(L, tone("beard2"))!;

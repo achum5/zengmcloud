@@ -26,6 +26,7 @@ import { useOnScreen } from "../../util/gamesOnScreen.ts";
 import { helpers } from "../../util/helpers.ts";
 import { liveGameOver } from "../../util/liveGameOver.ts";
 import { local, useLocal } from "../../util/local.ts";
+import { usePictureOver } from "../../util/pictureOver.ts";
 import processLiveGameEvents from "../../util/processLiveGameEvents.basketball.tsx";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { showLive } from "../../util/showLive.ts";
@@ -265,7 +266,7 @@ type Feed = { events: any[]; initialBoxScore: any; otl: boolean };
 // (Its plays not here yet: asked for again.)
 const LATER_MS = 5000;
 
-const useFeed = (gid: number, onNone: () => void) => {
+export const useFeed = (gid: number, onNone: () => void) => {
 	const [feed, setFeed] = useState<Feed>();
 	const onNoneRef = useRef(onNone);
 	onNoneRef.current = onNone;
@@ -346,7 +347,7 @@ const makeRun = ({ events, initialBoxScore, otl }: Feed) => {
 	};
 };
 
-const Picture = ({
+export const Picture = ({
 	feed,
 	held,
 	live,
@@ -438,7 +439,9 @@ const SideGame = ({
 	style: CSSProperties | undefined;
 	onPick: (gid: number) => void;
 }) => {
-	const { held, quad, setGone } = side;
+	const { quad, setGone } = side;
+	const covered = usePictureOver();
+	const held = side.held || covered;
 	const gone = useCallback(() => {
 		setGone(gid);
 	}, [gid, setGone]);
@@ -505,10 +508,10 @@ const SideGame = ({
 						<Picture
 							feed={feed}
 							held={held}
-							live={live}
+							live={live && !covered}
 							onFail={gone}
 							onLive={setLive}
-							quiet={!on}
+							quiet={!on || covered}
 						/>
 					</OwnPicture.Provider>
 				</Suspense>

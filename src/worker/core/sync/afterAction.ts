@@ -4,6 +4,7 @@ import { logChangeset } from "./devChangesetLogger.ts";
 import { getSyncEngine } from "./engineHolder.ts";
 import { getConnectedLid } from "./connect.ts";
 import { isSingleGameSimActive } from "./afterActionHook.ts";
+import { beginEdit } from "./editTurns.ts";
 import {
 	isSingleGameSimLabel,
 	isTimelineAdvanceLabel,
@@ -66,14 +67,30 @@ const scheduleRetry = (type: string, name: string) => {
 // options.silent: still publishes the changeset (sync stays sound) but skips the
 // phone-push notifications. Used for a single-game sim within a day - that
 // shouldn't ping anyone, even though its results must still reach other devices.
+//
+// options.onQueued: called once the action's changes are queued (or there are
+// none): the edit's turn is over (editTurns.ts). And options.onTurnedDown, with
+// what to tell the GM, if it was a move of players the room had gone to somebody
+// else first: it isn't in this league any more (v2/moves.ts).
 export const afterAction = async (
 	type: string,
 	name: string,
-	options?: { silent?: boolean },
+	options?: {
+		silent?: boolean;
+		onQueued?: () => void;
+		onTurnedDown?: (text: string) => void;
+	},
 ) => {
 	const label = `${type}.${name}`;
 	let changeset: Awaited<ReturnType<typeof captureChangeset>> | undefined;
 	let published = false;
+	// What is taken from the tracker here is nowhere until it is queued.
+	const turn = await beginEdit();
+	turn.done();
+	const onQueued = () => {
+		turn.end();
+		options?.onQueued?.();
+	};
 
 	try {
 		// Fast path: most actions change nothing.
@@ -226,12 +243,18 @@ export const afterAction = async (
 						records: changeset.changes.length,
 					});
 				}
-				outcome = await engine.onLocalChangeset(
+				const result = await engine.onLocalChangeset(
 					changeset,
 					publishLabel,
 					notifications,
+					onQueued,
 				);
 				published = true;
+				if (typeof result === "object") {
+					options?.onTurnedDown?.(result.turnedDown);
+				} else {
+					outcome = result;
+				}
 				if (trace) {
 					syncDebugLog(
 						outcome === "confirmed"
@@ -326,5 +349,7 @@ export const afterAction = async (
 
 		// Sync/logging must never affect gameplay.
 		return true;
+	} finally {
+		onQueued();
 	}
 };

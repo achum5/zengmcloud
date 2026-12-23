@@ -82,9 +82,6 @@ const load = async (
 };
 
 export type CityPlay = {
-	// The town, as its map has it.
-	town: string;
-	shots: number;
 	// A frame of it, if its turn has come (`stamp`: the screen's - see
 	// pace.ts), into a picture so many of the page's pixels across and down.
 	draw: (
@@ -134,8 +131,6 @@ export const cityPlay = async (
 	let last: number | undefined;
 	const paced = { n: 0, ms: 0, all: 0, frames: 0, worst: 0 };
 	return {
-		town: head.name,
-		shots: gl.shots,
 		draw: (stamp, at, fade, w, h) => {
 			if (stamp - slot < gap - SLACK_MS) {
 				return;

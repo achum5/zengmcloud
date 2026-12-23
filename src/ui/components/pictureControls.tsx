@@ -148,8 +148,8 @@ export const useControlsUp = (hold: boolean) => {
 };
 
 // Everything `el` sits in that is stacked on its own (the court pinned to
-// the top of a phone's screen, under the page's own header) lifted over the
-// page, till the returned undo.
+// the top of a phone's screen, under the page's own header; anything pinned is,
+// its z-index said or not) lifted over the page, till the returned undo.
 const liftOver = (el: HTMLElement) => {
 	const lifted: [HTMLElement, string][] = [];
 	for (
@@ -158,7 +158,11 @@ const liftOver = (el: HTMLElement) => {
 		up = up.parentElement
 	) {
 		const style = getComputedStyle(up);
-		if (style.position !== "static" && style.zIndex !== "auto") {
+		if (
+			style.position === "sticky" ||
+			style.position === "fixed" ||
+			(style.position !== "static" && style.zIndex !== "auto")
+		) {
 			lifted.push([up, up.style.zIndex]);
 			up.style.zIndex = String(FULL_SIZE.zIndex);
 		}
@@ -200,17 +204,21 @@ export const useFullSize = (
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key === "Escape" && opened.at(-1) === me) {
 				setBig(false);
+				// (In a dialog: that stays.)
+				if (root?.closest(".modal")) {
+					event.stopPropagation();
+				}
 			}
 		};
 		// The page under it held still.
 		const had = document.body.style.overflow;
 		document.body.style.overflow = "hidden";
-		window.addEventListener("keydown", onKey);
+		window.addEventListener("keydown", onKey, true);
 		return () => {
 			opened.splice(opened.indexOf(me), 1);
 			unlift?.();
 			document.body.style.overflow = had;
-			window.removeEventListener("keydown", onKey);
+			window.removeEventListener("keydown", onKey, true);
 		};
 	}, [big, rootRef]);
 	return { big, open, close };
