@@ -3421,35 +3421,40 @@ const mixBones = (
 	b: Float32Array,
 	k: number,
 ) => {
-	mix(to, a, b, k);
-	for (let i = 0; i < B; i++) {
-		const t = i * BONE * 4;
+	const on = 1 - k;
+	for (let t = 0; t < B * BONE * 4; t += BONE * 4) {
 		const dot =
 			a[t]! * b[t]! +
 			a[t + 1]! * b[t + 1]! +
 			a[t + 2]! * b[t + 2]! +
 			a[t + 3]! * b[t + 3]!;
 		const s = dot < 0 ? -k : k;
-		let l = 0;
-		for (let e = 0; e < 8; e++) {
-			to[t + e] = a[t + e]! * (1 - k) + b[t + e]! * s;
-			if (e < 4) {
-				l += to[t + e]! ** 2;
-			}
+		const r0 = a[t]! * on + b[t]! * s;
+		const r1 = a[t + 1]! * on + b[t + 1]! * s;
+		const r2 = a[t + 2]! * on + b[t + 2]! * s;
+		const r3 = a[t + 3]! * on + b[t + 3]! * s;
+		const l = 1 / Math.sqrt(r0 * r0 + r1 * r1 + r2 * r2 + r3 * r3 || 1);
+		to[t] = r0 * l;
+		to[t + 1] = r1 * l;
+		to[t + 2] = r2 * l;
+		to[t + 3] = r3 * l;
+		for (let e = t + 4; e < t + 8; e++) {
+			to[e] = (a[e]! * on + b[e]! * s) * l;
 		}
-		l = 1 / Math.sqrt(l || 1);
-		for (let e = 0; e < 8; e++) {
-			to[t + e]! *= l;
+		for (let e = t + 8; e < t + 12; e++) {
+			to[e] = a[e]! + (b[e]! - a[e]!) * k;
 		}
-		// (His axes.)
-		for (const e of [12, 16, 20]) {
-			const x = to[t + e]!;
-			const y = to[t + e + 1]!;
-			const z = to[t + e + 2]!;
+		// (His axes. The last of each row of four, his stretch round or none, is
+		// no part of its turn.)
+		for (let e = t + 12; e < t + 24; e += 4) {
+			const x = a[e]! + (b[e]! - a[e]!) * k;
+			const y = a[e + 1]! + (b[e + 1]! - a[e + 1]!) * k;
+			const z = a[e + 2]! + (b[e + 2]! - a[e + 2]!) * k;
 			const w = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
-			to[t + e] = x * w;
-			to[t + e + 1] = y * w;
-			to[t + e + 2] = z * w;
+			to[e] = x * w;
+			to[e + 1] = y * w;
+			to[e + 2] = z * w;
+			to[e + 3] = a[e + 3]! + (b[e + 3]! - a[e + 3]!) * k;
 		}
 	}
 };

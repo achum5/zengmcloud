@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2018,
+		n: 2019,
 		date: "2026-12-23",
 		text: "3D games: big men play with their back to the basket now. A man posts up, seals his defender for the pass, backs him down with real bumps a dribble at a time while the defender leans back into him, then goes to a hook, a drop step, a spin, a shoulder fake, an up and under or a turnaround jumper, or passes back out. Size, strength, inside scoring and where the help is decide who does it and which move, about as often as in today's NBA.",
+	},
+	{
+		n: 2018,
+		date: "2026-12-23",
+		text: "3D games run a little lighter, on phones above all: less for your device to work out in every frame, with the same picture. Players on the bench, coaches and photographers move more smoothly too.",
 	},
 	{
 		n: 2017,

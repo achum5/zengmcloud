@@ -1156,6 +1156,22 @@ export const whileStill = <T>(f: () => T): T => {
 		}
 	}
 };
+// A FRAME OF THE PICTURE, a game staged already: nobody moves while it is
+// worked out - the page takes what is staged between its frames, never in one
+// - so his runs are found once in it, and where he was at a moment is worked
+// out once, as in all that is staged. (A run was looked up in its memo, and
+// the moves either side of it in what is only pointed at, hundreds of times
+// a frame - 2026-12-23.) What is kept from frame to frame is still so.
+let showing = false;
+export const inOnePicture = <T>(f: () => T): T => {
+	const was = showing;
+	showing = true;
+	try {
+		return whileStill(() => inOneFrame(f));
+	} finally {
+		showing = was;
+	}
+};
 const forgetStill = (had: StillSeen): void => {
 	had.ks.fill(-1);
 	had.runs.fill(undefined);
@@ -11799,14 +11815,16 @@ const onBallOnBeat = (tl: CourtTimeline, b: number): OnBall => {
 	if (plain) {
 		return onBallWorked(tl, b * ON_STEP);
 	}
-	if (stillNow !== 0 && onBallStill?.tl !== tl) {
+	// (Shown, not staged: kept from frame to frame - see inOnePicture.)
+	const apart = stillNow !== 0 && !showing;
+	if (apart && onBallStill?.tl !== tl) {
 		onBallStill = { tl, kept: new Map() };
 	}
-	const kept = stillNow === 0 ? together(onBallKept, tl) : onBallStill!.kept;
+	const kept = apart ? onBallStill!.kept : together(onBallKept, tl);
 	let on = kept.get(b);
 	if (!on) {
 		on = onBallWorked(tl, b * ON_STEP);
-		keepIn(kept, b, on, stillNow === 0 ? ON_KEEP : Infinity);
+		keepIn(kept, b, on, apart ? Infinity : ON_KEEP);
 	}
 	return on;
 };
