@@ -2399,6 +2399,17 @@ const pastArc = (team: number, p: { x: number; y: number }): number => {
 // 5.7 ft/s at -600 ms and 4.8 at -400. Keep the individual drift draw.
 const pullUpPlantTime = (release: number) => release - 400;
 
+// Route markers can specify the shared speed on either stride. A
+// missing speed on both sides, an explicit stop or a conflict stays split.
+const sharedPickupPace = (a: Move, b: Move) => {
+	const speed = a.v1 ?? b.v0;
+	if (!speed || (a.v1 !== undefined && b.v0 !== undefined && a.v1 !== b.v0)) {
+		return false;
+	}
+	return a.v1 === b.v0 || (a.anim === "dribble" && b.anim === "dribble" &&
+		!a.steady && !b.steady && a.face === undefined && b.face === undefined);
+};
+
 const planPullUp = (
 	previous: Move | undefined,
 	gather: Move,
@@ -2449,8 +2460,7 @@ const planPullUp = (
 		(!split &&
 			(gather.t0 !== boundary ||
 				run.t1 !== boundary ||
-				run.v1 !== gather.v0 ||
-				!gather.v0 ||
+				!sharedPickupPace(run, gather) ||
 				run.to.x !== gather.from.x ||
 				run.to.y !== gather.from.y))
 	) {
@@ -2612,7 +2622,7 @@ const planPullUp = (
 const straightDribble = (tr: Track, prior: Move, entry: Move) => {
 	if (entry.anim !== "dribble" || prior.anim !== "dribble" ||
 		entry.steady || prior.steady || entry.face !== undefined ||
-		prior.face !== undefined || !entry.v0 || prior.v1 !== entry.v0 ||
+		prior.face !== undefined || !sharedPickupPace(prior, entry) ||
 		prior.t1 !== entry.t0 || prior.to.x !== entry.from.x ||
 		prior.to.y !== entry.from.y || isStepBackMove(tr, prior) ||
 		isStepBackMove(tr, entry)) {
@@ -2767,6 +2777,7 @@ export const throughJumpers = (
 			// The last bounce can return after the feet reach the shot spot.
 			const direct = staged.anim === "dribble" && !staged.steady &&
 				staged.face === undefined && !staged.v0 && staged.t0 < start &&
+				!(entry && straightDribble(tr, entry, staged)) &&
 				(pickup < staged.t1 || pickup >= pullUpPlantTime(f.t0)) &&
 				canRefitEntry(staged, pickup);
 			let index = direct ? a : entryIndex;
@@ -2779,7 +2790,8 @@ export const throughJumpers = (
 			}
 			if (full) {
 				while (index > 0 && full.t0 >= off - DRIFT_BACK &&
-					moves[index]!.v0 === moves[index]!.v1) {
+					(moves[index]!.v0 ?? moves[index - 1]!.v1) ===
+						(moves[index]!.v1 ?? moves[index + 1]?.v0)) {
 					const prior = moves[index - 1]!;
 					if (!canRefitEntry(prior, staged.t0)) {
 						break;

@@ -1145,7 +1145,20 @@ describe("on through the catch", () => {
 				assert.strictEqual(throughJumpers(new Map([[1, blocked]]), ball), 0);
 				assert.deepEqual(blocked.moves, before);
 			}
+			// One side of a straight dribble join can own the shared pace.
+			const variants: Track[] = [];
+			for (let q = 1; q < shooter.moves.length - 1; q++) {
+				const incoming = structuredClone(shooter);
+				const outgoing = structuredClone(shooter);
+				delete incoming.moves[q]!.v0;
+				delete outgoing.moves[q - 1]!.v1;
+				variants.push(incoming, outgoing);
+			}
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
+			for (const variant of variants) {
+				assert.strictEqual(throughJumpers(new Map([[1, variant]]), ball), 1);
+				assert.deepEqual(variant.moves, shooter.moves);
+			}
 			const drive = shooter.moves[0]!;
 			if (launch > 0) {
 				const direct = track(
