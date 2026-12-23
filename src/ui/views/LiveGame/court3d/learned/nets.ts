@@ -344,6 +344,7 @@ export type Settings = {
 	// help is kept to taking him as NBA defenders did - rotate.ts; HELP_W if
 	// unsaid, 0 off.)
 	rotateW?: number;
+	meetRimW?: number; // to meet a man coming in alone (meetRim.ts); 0 off
 	// (How hard a defender on a man without the ball is kept to his place
 	// between that man, the ball and the rim, as NBA defenders were -
 	// place.ts; PLACE_W if unsaid, 0 off - and how much farther out of it than

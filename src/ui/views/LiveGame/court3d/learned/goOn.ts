@@ -30,8 +30,11 @@
 // 10.7 -> 8.1 (5.8), a mate 9.9 -> 4.9 (5.8).
 
 // (How hard he is held to it: twice what the rest is, being what he can do,
-// not what he is asked to.)
-export const GO_ON_W = 16;
+// not what he is asked to. Set again once more was asked of the defense - how
+// deep, how far off each other: at 16 they went straight back a fifth more
+// often than NBA men by one count of whole games, 16.6 in 10 minutes to 14.0,
+// the offense 11.3 to 9.9; at 26, 13.6 and 10.0; at 40, 11.9 and 9.1.)
+export const GO_ON_W = 26;
 // His draw is from this share of NBA men up, by who he is (goOnWho): the
 // defense and the man with it are told the most; a mate off the ball less,
 // and he turned about as often as NBA mates with less off him.

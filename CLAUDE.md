@@ -6,6 +6,16 @@
   permission, given by the repo owner - do not open a feature branch, and do not
   ask which branch to push to. It overrides any per-session instruction naming a
   `claude/...` development branch.
+- Many threads push to `master` at once, so a push must not take anybody
+  else's work back out. Bring theirs in with `git fetch origin master && git
+  merge origin/master`, and in a conflict keep what both sides do. Never put a
+  branch on `master` by its files (`reset --soft`, `checkout <branch> -- .`,
+  `commit-tree`, copying files over): files from before somebody's push undo
+  it, and git says nothing. Right before the push run `node
+  tools/nothingUndone.ts` (a few seconds): it names every commit the push
+  takes back. The pre-push hook runs it too, but only where the hooks are
+  installed. Taken back on purpose: a line `Undoes: <sha>` in the commit
+  message.
 - Push only work that is actually finished: typecheck and lint clean, and the
   tests for what changed passing - or no worse than the state of `master`
   before the change.
