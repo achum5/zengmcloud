@@ -5,6 +5,7 @@ import { floorTouches } from "../floorRoll.ts";
 import { COURT_H, RIM_Z, endX } from "../geometry.ts";
 import { spotAt } from "../possession/through.ts";
 import { hash01 } from "./mix.ts";
+import { voiceCues } from "./voices.ts";
 
 // WHAT IS HEARD ON THE FLOOR, AND WHEN: every sound the picture makes, read
 // off the timeline the game was staged into (see director.ts) - nothing new
@@ -32,7 +33,13 @@ export type CueKind =
 	// The end of a period; the shot clock run out - and the scorer's horn
 	// for a sub going on, or a timeout.
 	| "horn"
-	| "buzzer";
+	| "buzzer"
+	// Somebody's voice (see voices.ts): a word shouted, a few of them, a man
+	// letting go after a big one, his bench up with it.
+	| "shout"
+	| "call"
+	| "yell"
+	| "bench";
 
 export type Cue = {
 	t: number;
@@ -52,8 +59,9 @@ export type Cue = {
 	// speed a viewer picks, not through a stretch run through fast (see
 	// score.ts).
 	fine?: boolean;
-	// Whose sneakers squeaked (they squeak at their own pitch: see score.ts
-	// soleOf), and for how long his sole slid (s): no longer than that.
+	// Whose sneakers squeaked, or whose voice it is (each at its own pitch:
+	// see score.ts soleOf and voiceOf), and for how long his sole slid (s):
+	// no longer than that.
 	pid?: number;
 	lasts?: number;
 };
@@ -615,14 +623,15 @@ export const ballIn = (
 	return out.sort((a, b) => a.t - b.t);
 };
 
-// The rest - at the rim, the whistles, the horn: all of the game's, in
-// order. (Worked out once a timeline.)
+// The rest - at the rim, the whistles, the horn, the voices: all of the
+// game's, in order. (Worked out once a timeline.)
 const made = new WeakMap<CourtTimeline, Cue[]>();
 export const cuesOf = (tl: CourtTimeline): Cue[] => {
 	let cues = made.get(tl);
 	if (!cues) {
 		cues = [];
 		fxCues(tl, cues);
+		cues.push(...voiceCues(tl));
 		cues.sort((a, b) => a.t - b.t);
 		made.set(tl, cues);
 	}

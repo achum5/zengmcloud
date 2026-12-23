@@ -1,8 +1,13 @@
 import { assert, test } from "vitest";
 import {
+	driveBend,
+	driveSwing,
+	drives,
 	leanGoing,
+	leansOf,
 	leanStopping,
 	lowGoing,
+	lowSetting,
 	WEIGHT_FROM,
 	WEIGHT_TILL,
 	WEIGHTS,
@@ -99,6 +104,25 @@ test("setting off he is lower, his chest down over his feet - not pulling up", (
 	assert.strictEqual(leanGoing(0, 10, 15), 0);
 	// (Bent far over already, no further.)
 	assert.strictEqual(leanGoing(6, 10, 45), 0);
+});
+
+test("off from slow he is lower and further over again, and his arms drive", () => {
+	assert.isBelow(lowSetting(6, 10, 1), -0.05);
+	assert.closeTo(lowSetting(6, 10, 0), 0, 1e-9);
+	assert.isAbove(leanGoing(6, 10, 15, 1), leanGoing(6, 10, 15) + 1);
+	// (By the push: none of it going along.)
+	assert.strictEqual(drives(12, 0), 0);
+	const drive = drives(6, 10);
+	assert.isAbove(driveSwing(20, -20, drive), 5);
+	assert.strictEqual(driveSwing(20, -20, drive), -driveSwing(-20, 20, drive));
+	assert.isAbove(driveBend(drive, 1), driveBend(drive, 0));
+});
+
+test("a push leans him over as far as he is round to it", () => {
+	assert.strictEqual(leansOf(-5, 12), 0);
+	assert.strictEqual(leansOf(0, 0), 0);
+	assert.isBelow(leansOf(4, 12), 3);
+	assert.strictEqual(leansOf(11, 12), 11);
 });
 
 test("pulling up hard his chest stays down over his knees - not easing up", () => {

@@ -270,9 +270,14 @@ import {
 	playPiece,
 } from "./moves/pieces.ts";
 import {
+	driveBend,
+	driveSwing,
+	drives,
 	leanGoing,
+	leansOf,
 	leanStopping,
 	lowGoing,
+	lowSetting,
 	WEIGHT_FROM,
 	WEIGHT_TILL,
 	WEIGHTS,
@@ -3750,6 +3755,15 @@ const angledOff = (
 // round as they went, had 32 / 59 / 9 and 38 / 59 / 4, defense 28 / 38 / 33
 // and 29 / 60 / 12.
 const WATCH_DT = 250;
+// (And how far on he looks to where he is off to, ms - all of the way he will
+// be going by then, if he will be going so much quicker, feet a second.)
+const WATCH_AHEAD = 300;
+const WATCH_GOES = 3;
+// (Setting off: all of it slower than the first of these, none quicker than
+// the second.)
+const WATCH_GOING = [11, 15] as const;
+// (And so much less of him held round to the ball while he pushes off.)
+const WATCH_LESS = 0.6;
 const WATCH_MOST: [number, number][] = [
 	[1, Math.PI],
 	[2.5, 90 * DEG],
@@ -3933,8 +3947,33 @@ const watching = (
 	if (left <= 0) {
 		return heading;
 	}
-	const v = watchPace(tl, tr, t);
-	const most = alongPts(WATCH_MOST, v) * left;
+	// ABOUT TO GO, HE TURNS TO GO. A man setting off isn't still side on to
+	// his way when he is up to a run, his eyes on the ball: his hips open to
+	// where he is off to as he loads for it (NBA men on film 71 degrees off it
+	// 800 ms before they pass 5 feet a second, 50 with 200 to go, 27 as they
+	// pass it - ours 53). So he faces what he would at the pace he will have
+	// WATCH_AHEAD on, if that is quicker, and by the way he will be going.
+	const now = watchPace(tl, tr, t);
+	let v = now;
+	let off = 0;
+	if (now < WATCH_GOING[1]) {
+		const from = readFrom(tl, t, WATCH_DT) + WATCH_DT;
+		whereAt(tr, from);
+		const ax = wX;
+		const ay = wY;
+		whereAt(tr, from + 2 * WATCH_AHEAD);
+		const soon = Math.hypot(wX - ax, wY - ay) / ((2 * WATCH_AHEAD) / 1000);
+		if (soon > now && soon < TIP_JUMP) {
+			// (Less and less of it as he is up to a run already.)
+			const w =
+				1 -
+				smooth01((now - WATCH_GOING[0]) / (WATCH_GOING[1] - WATCH_GOING[0]));
+			v = now + (soon - now) * w;
+			off = smooth01((soon - now) / WATCH_GOES) * w;
+			heading += wrapAngle(Math.atan2(wY - ay, wX - ax) - heading) * off;
+		}
+	}
+	const most = alongPts(WATCH_MOST, v) * left * (1 - WATCH_LESS * off);
 	const d = wrapAngle(watchYaw(tl, tr, t, here, mv, fallback) - heading) * left;
 	const a = Math.abs(d);
 	const back = most + LOOK_MOST * DEG;
@@ -3960,7 +3999,7 @@ const watching = (
 			return heading + d;
 		}
 	}
-	const share = alongPts(WATCH_SHARE, v) * a;
+	const share = alongPts(WATCH_SHARE, v) * a * (1 - WATCH_LESS * off);
 	const want =
 		share +
 		Math.max(0, a - LOOK_MOST * DEG - share) *
@@ -11389,8 +11428,9 @@ const bearPace = (i: number, j: number): [number, number] => {
 // HIS WEIGHT ON HIS STEPS at `t` (see moves/weight.ts): how much higher his
 // hips ride for it, how far on it has him (x, y) - feet, a man with legs LEG
 // long - how hard he is getting going (x, y - ft/s a second), at what pace,
-// and how hard he is pulling up.
-const WEIGHS = new Float64Array(7);
+// how hard he is pulling up, and from what pace, and how much of his pace he
+// is only now getting.
+const WEIGHS = new Float64Array(9);
 const weighsOn = (
 	who: Goer,
 	feet: readonly [readonly FootStep[], readonly FootStep[]],
@@ -11406,19 +11446,35 @@ const weighsOn = (
 	const [cx, cy] = [came[0], came[1]];
 	const goes = bearPace(mid, BEAR_SPOTS - 1);
 	const s = (BEAR_SPOT * mid * 2) / 1000;
+	const ax = (goes[0] - cx) / s;
+	const ay = (goes[1] - cy) / s;
 	const ux = (cx + goes[0]) / 2;
 	const uy = (cy + goes[1]) / 2;
 	const pace = Math.hypot(ux, uy);
-	WEIGHS[5] = pace;
-	if (pace > 0) {
-		const ax = (goes[0] - cx) / s;
-		const ay = (goes[1] - cy) / s;
-		const along = (ax * ux + ay * uy) / pace;
-		WEIGHS[0] = lowGoing(pace, along, (ax * uy - ay * ux) / pace);
-		WEIGHS[3] = (ux * Math.max(0, along)) / pace;
-		WEIGHS[4] = (uy * Math.max(0, along)) / pace;
-		WEIGHS[6] = Math.max(0, -along);
+	const on = Math.hypot(goes[0], goes[1]);
+	const off = Math.hypot(cx, cy);
+	// (Getting going, by the way he is off to and how fast he will be; pulling
+	// up, by the way he came - a man setting off from a stand, or back the way
+	// he came, is pushing as hard before he has any pace at all.)
+	const go = on > 0 ? Math.max(0, ax * goes[0] + ay * goes[1]) / on : 0;
+	WEIGHS[5] = on;
+	WEIGHS[7] = off;
+	if (on > 0) {
+		WEIGHS[3] = (goes[0] * go) / on;
+		WEIGHS[4] = (goes[1] * go) / on;
+		// (How much of that is new to him.)
+		WEIGHS[8] = Math.max(
+			0,
+			Math.min(1, 1 - (cx * goes[0] + cy * goes[1]) / (on * on)),
+		);
 	}
+	if (off > 0) {
+		WEIGHS[6] = Math.max(0, -(ax * cx + ay * cy)) / off;
+	}
+	WEIGHS[0] =
+		lowGoing(Math.max(on, off), go, pace > 0 ? (ax * uy - ay * ux) / pace : 0) +
+		lowSetting(on, go, WEIGHS[8]!);
+
 	const his = weighedOf(who);
 	for (const steps of feet) {
 		for (let i = lastT0(steps, t - WEIGHT_FROM); i >= 0; i--) {
@@ -11629,13 +11685,30 @@ export const goingAs = (
 		// (His weight on it - see weighsOn - and no further than men go for it.)
 		const { lean, hips } = SAYS_AT;
 		const over = says[lean]!;
+		const push = Math.hypot(WEIGHS[3]!, WEIGHS[4]!);
 		says[lean] = asMenGo(
 			lean,
 			over +
-				leanGoing(WEIGHS[5]!, WEIGHS[3]! * c + WEIGHS[4]! * s, over) +
-				leanStopping(WEIGHS[5]!, WEIGHS[6]!, over),
+				leanGoing(
+					WEIGHS[5]!,
+					leansOf(WEIGHS[3]! * c + WEIGHS[4]! * s, push),
+					over,
+					WEIGHS[8]!,
+				) +
+				leanStopping(WEIGHS[7]!, WEIGHS[6]!, over),
 		);
 		says[hips] = asMenGo(hips, says[hips]! + WEIGHS[0]!);
+		const drive = drives(WEIGHS[5]!, push);
+		if (drive > 0) {
+			const { shN, shF, elN, elF } = SAYS_AT;
+			const sh = driveSwing(says[shN]!, says[shF]!, drive);
+			const el = driveSwing(says[elN]!, says[elF]!, drive);
+			const up = driveBend(drive, WEIGHS[8]!);
+			says[shN] = says[shN]! + sh;
+			says[shF] = says[shF]! - sh;
+			says[elN] = says[elN]! + el + up;
+			says[elF] = says[elF]! - el + up;
+		}
 		if (on > 0) {
 			onTheBall(says, on);
 			if (does) {

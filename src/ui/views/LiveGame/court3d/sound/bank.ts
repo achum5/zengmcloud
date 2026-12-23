@@ -7,8 +7,7 @@ import type { MusicKind } from "./music.ts";
 // THE SOUNDS THEMSELVES: real recordings, a few takes of each so nothing
 // repeats exactly - every one free to use (CC0), from Freesound, kept in
 // public/audio/game (where each came from: its SOURCES.md). A sound with
-// none is not heard: a slam is the iron, the net and the glass together
-// (see engine.ts's LAYERS).
+// none is not heard.
 
 export type BedLevel = 0 | 1 | 2 | 3;
 export type Slot =
@@ -41,7 +40,8 @@ export type Slot =
 // takes of a cheer (takes.ts); the records of one of the sound system's
 // uses (records.ts), each going round over so long (`loops`, s). From the
 // `first` on - another each game - those of them wanted at once here
-// already (`up`).
+// already (`up`) - till whoever plays them takes them for its own, so that one
+// heard and done with is let go of.
 export type Reel = {
 	n: number;
 	loud: number;
@@ -70,7 +70,7 @@ export type Sound =
 	| { like: Slot };
 const DIR = "/audio/game/";
 // (Bumped when a file of the same name is cut again.)
-const V = 3;
+const V = 4;
 const takes = (name: string, n: number): string[] =>
 	Array.from({ length: n }, (_, k) => `${DIR}${name}-${k}.mp3?v=${V}`);
 const one = (name: string): string[] => [`${DIR}${name}.mp3?v=${V}`];
@@ -85,6 +85,17 @@ const reel = (name: string, n: number): Sound => ({
 const swell = (name: string, n: number): Sound => ({
 	reel: takes(name, n),
 	up: 2,
+	loud: REEL_LOUD,
+});
+// (A voice's: as many ready as may come close together.)
+// (How many there are of each.)
+const SHOUTS = 14;
+const CALLS = 11;
+const YELLS = 5;
+const BENCHES = 4;
+const voices = (name: string, n: number, up: number): Sound => ({
+	reel: takes(name, n),
+	up,
 	loud: REEL_LOUD,
 });
 // (Cut to whole bars, each as loud as the next to the ear - and running on
@@ -106,8 +117,13 @@ export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	squeak: { files: takes("squeak", 8) },
 	catch: { files: takes("catch", 5) },
 	block: { files: takes("block", 3) },
-	swish: { files: takes("swish", 5) },
-	rim: { files: takes("rim", 5) },
+	// Only the net: its cords whipped up and through (no thump of a ball).
+	swish: { files: takes("swish", 6) },
+	// A ball off a real rim, the hoop's own ring under it.
+	rim: { files: takes("rim", 6) },
+	// A slam: the iron pulled down and let go, the stanchion shaken and the
+	// glass with it, the net snapped through.
+	dunk: { files: takes("dunk", 3) },
 	glass: { files: takes("glass", 5) },
 	// An official's whistle - three pitches at once, some of them blown in
 	// quick bursts, as an NBA game's are; a long blast for a foul.
@@ -120,6 +136,12 @@ export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	buzzer: { files: takes("buzzer", 1) },
 	// A real game's floor, with its ball taken out: ours is the picture's.
 	court: reel("court", 13),
+	// Voices off the floor and the benches, real ones out of real games (see
+	// voices.ts): never the same one twice running.
+	shout: voices("shout", SHOUTS, 4),
+	call: voices("call", CALLS, 2),
+	yell: voices("yell", YELLS, 1),
+	bench: voices("bench", BENCHES, 1),
 	// The crowd at three levels: sat watching, into it, up and roaring
 	// (Madison Square Garden, TD Garden and others). A sound pack may have a
 	// fourth, the building shaking.
@@ -178,6 +200,10 @@ export const SLOTS: Slot[] = [
 	"hornShort",
 	"buzzer",
 	"court",
+	"shout",
+	"call",
+	"yell",
+	"bench",
 	"bed0",
 	"bed1",
 	"bed2",
@@ -216,9 +242,10 @@ const ORGANS: [Slot, Slot][] = [
 
 // DECODED AT THE RATE EACH WAS CUT AT, not the device's (a second of
 // sound at its own rate is about 190 KB): the floor's sounds, short and
-// sharp, at 32 kHz; the crowd and the music at 24 kHz.
+// sharp, at 32 kHz; the crowd, the music and the voices at 24 kHz.
 const FLOOR_RATE = 32000;
 const CROWD_RATE = 24000;
+export const VOICE_SLOTS = new Set<Slot>(["shout", "call", "yell", "bench"]);
 const CROWD_SLOTS = new Set<Slot>([
 	"cheer",
 	"roar",
@@ -232,7 +259,8 @@ export const rateOf = (slot: Slot): number =>
 	slot === "court" ||
 	slot.startsWith("music") ||
 	slot.startsWith("organ") ||
-	CROWD_SLOTS.has(slot)
+	CROWD_SLOTS.has(slot) ||
+	VOICE_SLOTS.has(slot)
 		? CROWD_RATE
 		: FLOOR_RATE;
 
@@ -340,14 +368,16 @@ export const longestOf = (slot: Slot): number =>
 	loopsRound(slot) ? LOOP_LONGEST + LOOP_JOIN : TAKE_LONGEST;
 
 // What the bank holds (bytes), for the 3D log: with, of what isn't held
-// whole, the piece of the crowd playing (its next one is here already) and
-// a record on.
+// whole, the piece of the crowd playing and of the floor's (their next ones are
+// here already) and a record on. (Before it is played: see Reel.)
 export const bankBytes = (bank: Bank): number => {
 	const seen = new Set<AudioBuffer>();
 	let n = 0;
 	const reels = [...bank.reels.values()];
-	const bed = bank.reels.get("bed0")?.up[0];
-	n += bed ? bed.length * bed.numberOfChannels * 4 : 0;
+	for (const slot of ["bed0", "court"] as const) {
+		const on = bank.reels.get(slot)?.up[0];
+		n += on ? on.length * on.numberOfChannels * 4 : 0;
+	}
 	n +=
 		Math.max(0, ...reels.flatMap((r) => r.loops ?? [])) *
 		rateOf("musicBreak") *
