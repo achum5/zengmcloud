@@ -995,9 +995,14 @@ describe("plays shown again", () => {
 			for (const call of tl.fx.filter(
 				(f) => f.kind === "whistle" && f.call === "andOne",
 			)) {
-				const made = tl.fx.findLast(
-					(f) => (f.kind === "swish" || f.kind === "dunk") && f.t < call.t,
-				)!;
+				// (Blown as he is hit, the ball going in after it - or just after
+				// it has.)
+				const made = tl.fx
+					.filter((f) => f.kind === "swish" || f.kind === "dunk")
+					.reduce((x, f) =>
+						Math.abs(f.t - call.t) < Math.abs(x.t - call.t) ? f : x,
+					);
+				assert.isBelow(Math.abs(made.t - call.t), 3000);
 				if (made.kind === "dunk") {
 					continue;
 				}
