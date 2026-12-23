@@ -1165,8 +1165,8 @@ export const makeCourtLooks = ({
 				bowlData,
 				looks,
 				// (The last crowd put up at this start once it has the
-				// crowd's faces: see FanPool.last.)
-				paintFanPool(looks, !!fans),
+				// crowd's faces, where it is given any: see FanPool.last.)
+				paintFanPool(looks, !!fans || !detailNow().crowd),
 				seed,
 				playoffs,
 				houseNight,
