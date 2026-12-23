@@ -630,6 +630,119 @@ describe("games", () => {
 	});
 });
 
+// What an iPhone does to a read when it puts the app away: its transaction is
+// gone, and the next step of its cursor fails (interruptedRead.ts).
+describe("a read cut off partway", () => {
+	const GAMES = 250;
+
+	// Fails the next `cuts` calls of an IndexedDB method, after letting `after` through.
+	const cutOff = (
+		proto: any,
+		method: string,
+		{ after, cuts }: { after: number; cuts: number },
+	) => {
+		const original = proto[method];
+		let calls = 0;
+		proto[method] = function (...args: unknown[]) {
+			calls += 1;
+			if (calls > after && calls <= after + cuts) {
+				throw new DOMException(
+					"Attempt to iterate a cursor that doesn't exist",
+					// (Safari's is an UnknownError with that message, which
+					// fake-indexeddb leaves off the transaction's own error.)
+					"TransactionInactiveError",
+				);
+			}
+			return original.apply(this, args);
+		};
+		return {
+			calls: () => calls,
+			restore: () => {
+				proto[method] = original;
+			},
+		};
+	};
+
+	test("a cursor's rows all come, once each", async () => {
+		for (let gid = 0; gid < 10; gid++) {
+			await idb.league.put("games", makeGame(gid, SEASON - 1));
+		}
+		// (_iterate: fake-indexeddb's own step, run as the request is answered.)
+		const cut = cutOff((globalThis as any).IDBCursor.prototype, "_iterate", {
+			after: 4,
+			cuts: 1,
+		});
+		try {
+			const gids = await idb.merged.games.getAll(
+				{ season: SEASON - 1 },
+				{ map: (game) => game.gid },
+			);
+			assert.deepStrictEqual(gids, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+		} finally {
+			cut.restore();
+		}
+		assert.isAbove(cut.calls(), 10);
+	});
+
+	test("a college season comes a lot at a time, only the lot cut off read again", async () => {
+		const first = SEASON * 100000;
+		const tx = idb.league.transaction("games", "readwrite");
+		// (Another season's and a pro game, neither of them wanted.)
+		for (const gid of [5, first - 1, first + 100000]) {
+			void tx.store.put(makeGame(gid, SEASON - 1));
+		}
+		for (let i = 0; i < GAMES; i++) {
+			void tx.store.put(makeGame(first + i, SEASON));
+		}
+		await tx.done;
+		const cut = cutOff((globalThis as any).IDBObjectStore.prototype, "getAll", {
+			after: 1,
+			cuts: 1,
+		});
+		try {
+			const gids = await idb.merged.games.getAll(
+				{ collegeSeason: SEASON },
+				{ map: (game) => game.gid },
+			);
+			assert.deepStrictEqual(
+				gids,
+				Array.from({ length: GAMES }, (_, i) => first + i),
+			);
+		} finally {
+			cut.restore();
+		}
+		// 100 + 100 + 50, and the second again.
+		assert.strictEqual(cut.calls(), 4);
+	});
+
+	test("one row, and filling the cache", async () => {
+		await idb.league.put("games", makeGame(3, SEASON - 1));
+		const cut = cutOff((globalThis as any).IDBObjectStore.prototype, "get", {
+			after: 0,
+			cuts: 1,
+		});
+		try {
+			assert.strictEqual((await idb.merged.games.get(3))?.gid, 3);
+		} finally {
+			cut.restore();
+		}
+
+		await idb.league.put("teamSeasons", makeTeamSeason(0, 0, SEASON));
+		const cutFill = cutOff(
+			(globalThis as any).IDBObjectStore.prototype,
+			"getAll",
+			{ after: 3, cuts: 2 },
+		);
+		try {
+			const cache = new Cache();
+			await cache.fill(SEASON);
+			assert.strictEqual((await cache.teamSeasons.getAll()).length, 1);
+		} finally {
+			cutFill.restore();
+		}
+	});
+});
+
 describe("events", () => {
 	// Older than the seasons in the cache
 	const OLD_SEASON = SEASON - 2;

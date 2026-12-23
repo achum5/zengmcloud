@@ -132,6 +132,7 @@ export const forgetEfficiency = () => {
 	cached = undefined;
 	cachedShown = undefined;
 	seasonGames = undefined;
+	reading = undefined;
 };
 
 const effGameOf = (game: Game): EffGame & { gid: number } => ({
@@ -164,7 +165,40 @@ let seasonGames:
 	  }
 	| undefined;
 
-const readGames = async (season: number, numGames: number) => {
+// Whether this season's games are kept already, so the ratings are quick to
+// work out. If not (the league just opened), every box score of the season
+// has to come off the disk first: many seconds on a phone, late in a season.
+export const efficiencyAtHand = async () => {
+	const season = g.get("season");
+	return (
+		(seasonGames?.lid === g.get("lid") && seasonGames.season === season) ||
+		(await schoolSeasonsNow(season)).every((ss) => ss.won + ss.lost === 0)
+	);
+};
+
+// (A whole season being read is waited for by whoever else wants it, not
+// read twice at once: the scores bar and the page, as a league opens.)
+let reading:
+	| { key: string; games: ReturnType<typeof readGamesNow> }
+	| undefined;
+const readGames = (season: number, numGames: number) => {
+	const key = `${g.get("lid")}:${season}:${numGames}`;
+	if (reading?.key === key) {
+		return reading.games;
+	}
+	const games = readGamesNow(season, numGames);
+	const now = { key, games };
+	reading = now;
+	const done = () => {
+		if (reading === now) {
+			reading = undefined;
+		}
+	};
+	games.then(done, done);
+	return games;
+};
+
+const readGamesNow = async (season: number, numGames: number) => {
 	const kept = seasonGames;
 	if (
 		kept?.lid === g.get("lid") &&
@@ -186,13 +220,14 @@ const readGames = async (season: number, numGames: number) => {
 			return [...kept.byDay.values()].flat();
 		}
 	}
+	const lid = g.get("lid");
 	const games = await idb.merged.games.getAll(
 		{ collegeSeason: season },
 		{ map: effGameOf },
 	);
-	if (season === g.get("season")) {
+	if (season === g.get("season") && lid === g.get("lid")) {
 		seasonGames = {
-			lid: g.get("lid"),
+			lid,
 			season,
 			byDay: Map.groupBy(games, (game) => game.day),
 			count: games.length,

@@ -3330,7 +3330,10 @@ const plannedYawOf = (
 	// A defensive slide keeps his eyes on the ball whichever way he goes -
 	// and so does a man drifting along the arc for it.
 	if (mv && here.moving && gait && EYES_ON_BALL.has(gait)) {
-		return angleTo(here, ballNear(tl, t), fallback);
+		return (
+			angleTo(here, ballNear(tl, t), fallback) +
+			angledOff(tl, tr, t, here, fallback, true)
+		);
 	}
 	// Backing his man down in the post: his back to the rim.
 	if (mv && here.moving && gait === "post") {
@@ -3424,7 +3427,10 @@ const plannedYawOf = (
 						? angleTo(here, { x: rimX(tr.team), y: 25 }, fallback)
 						: heading;
 				}
-				return angleTo(here, ballNear(tl, t), fallback);
+				return (
+					angleTo(here, ballNear(tl, t), fallback) +
+					angledOff(tl, tr, t, here, fallback, true)
+				);
 			}
 			return own
 				? watching(tl, tr, t, here, mv, heading, fallback, yawNow)
@@ -3476,7 +3482,64 @@ const watchYaw = (
 			(ax / al) * 0.65 + (bx / bl) * 0.35,
 		);
 	}
-	return angleTo(here, ball, fallback);
+	return (
+		angleTo(here, ball, fallback) + angledOff(tl, tr, t, here, fallback, false)
+	);
+};
+// ANGLED TO HIS MAN. A man guarding the ball is hardly ever square to it: he
+// stands with his chest turned off it, one side of his man taken away - and
+// their heads by each other, not nose to nose, as low as the two of them are.
+// Going across with him, he opens the way he goes, his lead foot and that
+// shoulder first. (64 NBA men on the ball off film, 12-23: nearly still, half
+// of them more than 19 degrees off it, either way; going across at 4 to 14
+// feet a second, 3.4 degrees round the way they go for each foot a second.
+// Ours were within 7 of it, going under 6.) How far round from facing the ball
+// his chest is, then: his own way of it, OFF_OWN degrees (the spread between
+// one time and another - short of film's, some of which is only how near a
+// body can be read), a while at a time (OFF_WHILE, ms); and - `going`, sliding
+// or backing off - opened OFF_BY for each foot a second across, OFF_MOST at the
+// most (past that he runs with him, and opens as a man running does: see
+// watching).
+const OFF_OWN = 15;
+const OFF_WHILE = 3500;
+const OFF_BY = 2.2;
+const OFF_MOST = 38;
+const angledOff = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	here: Pt,
+	fallback: number,
+	going: boolean,
+): number => {
+	const on = onBallOnBeat(tl, Math.floor(t / ON_STEP));
+	if (on.guard !== tr.pid || on.w <= 0) {
+		return 0;
+	}
+	const at = t / OFF_WHILE + styleUnit(tr.pid, 144);
+	const i = Math.floor(at);
+	const a = bellOf(tr.pid + 0.37 * i, 145);
+	const b = bellOf(tr.pid + 0.37 * (i + 1), 145);
+	// (Round to the other side in a step or two, not all the while.)
+	let off = OFF_OWN * (a + (b - a) * smooth01((at - i) * 4 - 3));
+	if (going) {
+		const x = here.x;
+		const y = here.y;
+		const from = readFrom(tl, t, WATCH_DT);
+		whereAt(tr, from);
+		const x0 = wX;
+		const y0 = wY;
+		whereAt(tr, from + 2 * WATCH_DT);
+		const s = (2 * WATCH_DT) / 1000;
+		const vx = (wX - x0) / s;
+		const vy = (wY - y0) / s;
+		if (Math.hypot(vx, vy) < TIP_JUMP) {
+			const to = angleTo({ x, y }, ballNear(tl, t), fallback);
+			const open = OFF_BY * (vy * Math.cos(to) - vx * Math.sin(to));
+			off += OFF_MOST * Math.tanh(open / OFF_MOST);
+		}
+	}
+	return off * DEG * on.w;
 };
 // GOING HIS WAY, STILL WATCHING. The new possession sim's men: going
 // slowly he faces what he would stood there (see watchYaw), and turns the
@@ -3499,7 +3562,11 @@ const watchYaw = (
 // so far round behind him that neither will do - his body as far as it goes
 // and his head as far as that - he turns and goes backward facing it, at up
 // to WATCH_BACK_UNDER feet a second: no more than a walk on the offense, a
-// backpedal on the defense, the one thing they do differently.
+// backpedal on the defense, the one thing they do differently - and backing
+// off his man with his dribble, a step or two of it: he keeps the ball away
+// from him and his eyes on him, square to the rim to 4 feet a second and
+// turned the way he goes from 8 (SportVU's bounces: see facingOf in
+// learned/dribbleMoves.ts).
 //
 // As the men on a broadcast's film do (SAM 3D Body; one game and few men,
 // so a rough guide), their hips forward / side on (54-120 degrees) /
@@ -3536,7 +3603,7 @@ const WATCH_SHARE: [number, number][] = [
 	[24, 0],
 ];
 const WATCH_LEAVE = [4, 8] as const;
-const WATCH_BACK_UNDER = { offense: 3.5, defense: 6.5 };
+const WATCH_BACK_UNDER = { offense: 3.5, defense: 6.5, dribbler: 6 };
 // (Going backward already, he keeps on with it as long as it is this much
 // nearer in front, and this much quicker - degrees, feet a second: not
 // turned back round to the front and round again as it wavers about the
@@ -3672,6 +3739,10 @@ const strollAt = (tl: CourtTimeline, tr: Track, t: number): number => {
 	const w = strollOnBeat(tl, tr, kept, b);
 	return u > 0 ? w + (strollOnBeat(tl, tr, kept, b + 1) - w) * u : w;
 };
+const onHisDribble = (tl: CourtTimeline, pid: number, t: number): boolean => {
+	const s = tl.ball[ballIndexAt(tl, t)];
+	return s?.kind === "hold" && s.pid === pid && s.style !== "hold";
+};
 const watching = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -3693,7 +3764,13 @@ const watching = (
 	const a = Math.abs(d);
 	const back = most + LOOK_MOST * DEG;
 	const under =
-		WATCH_BACK_UNDER[offenseAt(tl, t) === tr.team ? "offense" : "defense"];
+		WATCH_BACK_UNDER[
+			offenseAt(tl, t) !== tr.team
+				? "defense"
+				: onHisDribble(tl, tr.pid, t)
+					? "dribbler"
+					: "offense"
+		];
 	if (a > back && v < under) {
 		return heading + d;
 	}
@@ -4116,7 +4193,12 @@ const BEATS_KEPT = 6;
 // on, his legs stretched out after them.)
 // (His steps and what they were worked out from: of use only while his own
 // are - see startsIn. Which way he is turned is asked of him by others too.)
+// (And what is kept of all of them together - see onBallKept, stoodSteps:
+// kept since this many were forgotten.)
+let forgotten = 0;
 const forgetSteps = (tr: Track) => {
+	forgotten += 1;
+	openSteps.delete(tr);
 	strollKept.delete(tr);
 	easedYaws.delete(tr);
 	sideKept.delete(tr);
@@ -4136,6 +4218,24 @@ const forgetSteps = (tr: Track) => {
 	bareSteps.delete(tr);
 	tuckSteps.delete(tr);
 	tuckCurves.delete(tr);
+};
+// What is kept of all of a game's men together, by the step - none of it from
+// before any of theirs was forgotten.
+type Together<V> = Map<number, V> & { since?: number };
+const together = <V>(
+	all: WeakMap<CourtTimeline, Together<V>>,
+	tl: CourtTimeline,
+): Together<V> => {
+	let kept = all.get(tl);
+	if (!kept) {
+		kept = new Map();
+		all.set(tl, kept);
+	}
+	if (kept.since !== forgotten) {
+		kept.clear();
+		kept.since = forgotten;
+	}
+	return kept;
 };
 // (All that is kept of each man's runs: see director.ts's KEPT OF HIS RUNS.)
 export const forgetRuns = (tracks: Iterable<Track>) => {
@@ -10093,7 +10193,7 @@ const ON_SIDE = 1.2;
 const ON_RUNS = [7, 11] as const;
 type OnBall = { guard: number; man: number; w: number };
 const NOBODY_ON: OnBall = { guard: -1, man: -1, w: 0 };
-const onBallKept = new WeakMap<CourtTimeline, Map<number, OnBall>>();
+const onBallKept = new WeakMap<CourtTimeline, Together<OnBall>>();
 const ON_KEEP = 32;
 const onBallWorked = (tl: CourtTimeline, t: number): OnBall => {
 	const seg = ballSegAt(tl, t);
@@ -10130,11 +10230,11 @@ const onBallWorked = (tl: CourtTimeline, t: number): OnBall => {
 			};
 };
 const onBallOnBeat = (tl: CourtTimeline, b: number): OnBall => {
-	let kept = onBallKept.get(tl);
-	if (!kept) {
-		kept = new Map();
-		onBallKept.set(tl, kept);
+	// (A game being staged, its ball still being written: as it is now.)
+	if (plain) {
+		return onBallWorked(tl, b * ON_STEP);
 	}
+	const kept = together(onBallKept, tl);
 	let on = kept.get(b);
 	if (!on) {
 		if (kept.size >= ON_KEEP) {
@@ -10144,6 +10244,18 @@ const onBallOnBeat = (tl: CourtTimeline, b: number): OnBall => {
 		kept.set(b, on);
 	}
 	return on;
+};
+// How much he is the man guarding the ball at t (0 to 1), eased between
+// beats.
+const guardsBall = (tl: CourtTimeline, tr: Track, t: number): number => {
+	const b = Math.floor(t / ON_STEP);
+	const u = t / ON_STEP - b;
+	const on = (k: number) => {
+		const q = onBallOnBeat(tl, k);
+		return q.guard === tr.pid ? q.w : 0;
+	};
+	const w = on(b);
+	return w + (on(b + 1) - w) * u;
 };
 type HandsOwn = {
 	while: number;
@@ -11151,6 +11263,7 @@ const stepsIn = (
 			base: (at) => handlerBase(tl, tr, at),
 			wide: (at) => stoodWide(tr.pid, at),
 			guards: (at) => guardsHoop(tl, tr, at),
+			onBall: (at) => guardsBall(tl, tr, at),
 			stroll: (at) => strollAt(tl, tr, at),
 			// (Set with the ball in his hands: his pivot foot.)
 			held: pivotHolds(tl, tr.pid, from, to),
@@ -12107,11 +12220,45 @@ const tucksIn = (x: Blend, depth: number): number => {
 	const fa = f ? (f.arms ?? f.w) : 0;
 	return f && fa > 0 && depth < 3 ? a + (tucksIn(f, depth + 1) - a) * fa : a;
 };
+// The room he has off the men round him (see roomAt), doing so. (A man in his
+// arms, or his hand in his, is in no room of his: it opens up as he goes into
+// that and closes as he comes out of it - not his head and chest thrown in on
+// him in a frame.)
+const roomsFor = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	{ anim, phase }: { anim: AnimName; phase: number },
+	from: Blend | undefined,
+): ReturnType<typeof roomAt> => {
+	const near =
+		from && from.w > 0
+			? easedOutOf({ anim, phase, from }).reduce(
+					(sum, [m, share]) => sum + (EMBRACES.has(m.anim) ? share : 0),
+					0,
+				)
+			: EMBRACES.has(anim)
+				? 1
+				: 0;
+	return near < 0.999 ? opened(roomAt(tl, tr, t), near * ROOM_FAR) : undefined;
+};
+const roomed = (
+	st: PlayerState,
+	[room, left, right]: NonNullable<ReturnType<typeof roomAt>>,
+): void => {
+	if (room !== undefined) {
+		st.room = room;
+	}
+	if (left !== undefined || right !== undefined) {
+		st.roomSide = [left ?? ROOM_FAR, right ?? ROOM_FAR];
+	}
+};
 const playerAt = (
 	tl: CourtTimeline,
 	pid: number,
 	t: number,
-	// Without his arms drawn in off anybody (see tuckAt).
+	// Without his arms drawn in off anybody (see tuckAt) - nor told the room
+	// he has off the men round him (see openAtStep).
 	bare = false,
 ): PlayerState => {
 	const tr = tl.tracks.get(pid);
@@ -12146,27 +12293,7 @@ const playerAt = (
 				? { ...doing, z: doing.z + lifted }
 				: doing;
 	const yaw = spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t);
-	// (A man in his arms, or his hand in his, is in no room of his: it opens
-	// up as he goes into that and closes as he comes out of it - not his
-	// head and chest thrown in on him in a frame.)
-	const near =
-		from && from.w > 0
-			? easedOutOf({ anim: now.anim, phase: now.phase, from }).reduce(
-					(sum, [m, share]) => sum + (EMBRACES.has(m.anim) ? share : 0),
-					0,
-				)
-			: EMBRACES.has(now.anim)
-				? 1
-				: 0;
-	const rooms =
-		shown && near < 0.999
-			? opened(roomAt(tl, tr, t), near * ROOM_FAR)
-			: undefined;
-	const room = rooms?.[0];
-	const roomSide =
-		rooms && (rooms[1] !== undefined || rooms[2] !== undefined)
-			? ([rooms[1] ?? ROOM_FAR, rooms[2] ?? ROOM_FAR] as const)
-			: undefined;
+	const rooms = shown && !bare ? roomsFor(tl, tr, t, now, from) : undefined;
 	// (Easing between a move whose arms draw in off a man and one whose arms
 	// do not - out of a fight for the ball into his stance, say - drawn in as
 	// much as his arms are of the one that does: not all at once, nor let go
@@ -12314,11 +12441,8 @@ const playerAt = (
 	if (arm) {
 		out.arm = arm;
 	}
-	if (room !== undefined) {
-		out.room = room;
-	}
-	if (roomSide) {
-		out.roomSide = roomSide;
+	if (rooms) {
+		roomed(out, rooms);
 	}
 	if (armsIn) {
 		out.armsIn = armsIn;
@@ -12329,11 +12453,12 @@ const playerAt = (
 // KEPT OFF THE MAN IN FRONT OF HIM. Two men face to face - a man up on the
 // man with the ball, both down in it - each leans in no further than leaves
 // their heads apart: how much room there is in front of him, along the way
-// he faces, to the nearest man (feet - more of it the further off to one
-// side he is, past ROOM_SIDE, and the nearer beside him, inside
-// ROOM_BESIDE), if any is nearer than ROOM_FAR. And the same to his left
-// and to his right: a man up against his shoulder, he is not tipped over
-// into him either. Worked out every ROOM_STEP, each the mean of it and
+// he faces, for the two of them to put their heads in, as they would have
+// them (feet: see headsRoom). And how much to his left and to his right, to
+// the nearest man there (more of it the further off ahead or behind he is,
+// past ROOM_SIDE, and the nearer in line with him, inside ROOM_BESIDE), if
+// any is nearer than ROOM_FAR: a man up against his shoulder, he is not
+// tipped over into him either. Worked out every ROOM_STEP, each the mean of it and
 // those either side, and eased between: a man coming into it, or going by
 // across it, and his lean goes over a quarter of a second, never in a
 // frame.
@@ -12361,6 +12486,78 @@ const roomOf = (along: number, side: number): number =>
 	along +
 	Math.max(0, side - ROOM_SIDE) * 3 +
 	Math.max(0, ROOM_BESIDE - along) * 6;
+// Where he would have his head at a step, were nobody in its way: as he is
+// then, with no room told him - what each man's room is worked out from, and
+// so nothing in it asks for one. (Him so kept, and his pose, for what is asked
+// of him bare at the step: see bareAtStep.)
+type Open = { st: PlayerState; pose?: Posed; head?: Pt3 };
+const openSteps = new WeakMap<Track, Map<number, Open>>();
+const openAtStep = (tl: CourtTimeline, tr: Track, t: number): Open => {
+	const steps = perTrack(openSteps, tr);
+	let o = steps.get(t);
+	if (!o) {
+		o = { st: playerAt(tl, tr.pid, t, true) };
+		keepIn(steps, t, o, STEPS_KEPT);
+	}
+	return o;
+};
+const openPose = (o: Open): Posed => (o.pose ??= poseOf(o.st));
+const openHead = (tl: CourtTimeline, tr: Track, t: number): Pt3 => {
+	const o = openAtStep(tl, tr, t);
+	if (!o.head) {
+		o.head = bodyPoint(o.st, headOf(TYPICAL, openPose(o)));
+	}
+	return o.head;
+};
+// The room in front of him with a man there (feet, twice as far as half way
+// to him: see headKept), their heads where each would have it: his own
+// `ahead` of him, the man's `there` ahead and `aside` of his. Two heads need
+// so much between them - less of it ahead the further one is to the side of
+// the other: past each other's ears, two men up on each other get down in it
+// as low as they like, as they do, no man with his nose on the other's. What
+// they are short of it each gives as much of as he leans in: a man down in
+// it at one stood up over his dribble, all of it his.
+const headsRoom = (
+	ahead: number,
+	there: number,
+	aside: number,
+	along: number,
+): number => {
+	const clear = TYPICAL.headR * HEADS_FACING;
+	const need = Math.sqrt(Math.max(0, 4 * clear * clear - aside * aside));
+	const short = need - (there - ahead);
+	const mine = Math.max(0.05, ahead);
+	const his = Math.max(0.05, along - there);
+	const most = ahead - short * (short > 0 ? mine / (mine + his) : 1);
+	return 2 * (most + clear) + Math.max(0, aside - 2 * clear) * 6;
+};
+// (Half as much as they need, in head radii: a hand's breadth between them.)
+const HEADS_FACING = 1.5;
+// (Men no further off than this ahead of him, and to the side, feet: past it
+// their heads can't meet.)
+const HEADS_NEAR = 5;
+const HEADS_ASIDE = 3;
+// Where everybody on the floor stands at a step: asked by each of them, for
+// the men round him (see roomNow, tuckNow, pressNow) - worked out once.
+type Stood = { tr: Track; x: number; y: number };
+const stoodSteps = new WeakMap<CourtTimeline, Together<readonly Stood[]>>();
+const stoodAtStep = (tl: CourtTimeline, t: number): readonly Stood[] => {
+	const steps = together(stoodSteps, tl);
+	let men = steps.get(t);
+	if (!men) {
+		const on: Stood[] = [];
+		for (const tr of tl.tracks.values()) {
+			const si = lastFirst(tr.shown, t);
+			if (si >= 0 && tr.shown[si]![1]) {
+				const p = spotAt(tr, t, false);
+				on.push({ tr, x: p.x, y: p.y });
+			}
+		}
+		men = on;
+		keepIn(steps, t, men, STEPS_KEPT);
+	}
+	return men;
+};
 const roomNow = (tl: CourtTimeline, tr: Track, t: number): Rooms => {
 	const here = spotAt(tr, t, false);
 	const yaw = spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t);
@@ -12369,22 +12566,32 @@ const roomNow = (tl: CourtTimeline, tr: Track, t: number): Rooms => {
 	let ahead = ROOM_FAR;
 	let left = ROOM_FAR;
 	let right = ROOM_FAR;
-	for (const o of tl.tracks.values()) {
+	for (const p of stoodAtStep(tl, t)) {
+		const o = p.tr;
 		if (o === tr) {
 			continue;
 		}
-		const si = lastFirst(o.shown, t);
-		if (si < 0 || !o.shown[si]![1]) {
-			continue;
-		}
-		const p = spotAt(o, t, false);
 		const dx = p.x - here.x;
 		const dy = p.y - here.y;
 		const along = dx * fx + dy * fy;
 		// (His left, as bodyPoint has it.)
 		const by = dx * fy - dy * fx;
-		if (along > 0 && along < ahead) {
-			ahead = Math.min(ahead, roomOf(along, Math.abs(by)));
+		if (along > 0 && along < HEADS_NEAR && Math.abs(by) < HEADS_ASIDE) {
+			const mine = openHead(tl, tr, t);
+			const his = openHead(tl, o, t);
+			const hx = his.x - mine.x;
+			const hy = his.y - mine.y;
+			const out = (mine.x - here.x) * fx + (mine.y - here.y) * fy;
+			ahead = Math.min(
+				ahead,
+				headsRoom(
+					out,
+					out + hx * fx + hy * fy,
+					Math.abs(hx * fy - hy * fx),
+					along,
+				) +
+					Math.max(0, ROOM_BESIDE - along) * 6,
+			);
 		}
 		if (by > 0 && by < left) {
 			left = Math.min(left, roomOf(by, Math.abs(along)));
@@ -12523,8 +12730,9 @@ export const EMBRACES = new Set<AnimName>([
 	"pulledUp",
 ]);
 // HIS HEAD KEPT OFF THEIRS. His head no further out in front of him than
-// half that room, less a head apart (in head radii) - nor out to his left
-// or right past half the room that side: all of him as posed, his trunk's
+// half that room, less what two heads need (see headsRoom) - nor out to his
+// left or right past half the room that side, less a head apart (in head
+// radii): all of him as posed, his trunk's
 // lean, tipped over his feet getting going or pulling up (Pose.pitch), and
 // tipped or bent over to one side (roll, tilt). As much of that given up
 // as it takes - his lean no more than LEAN_GIVE degrees of it (a man bent
@@ -12547,7 +12755,7 @@ const headKept = (
 	}
 	const clear = TYPICAL.headR * HEADS_APART;
 	const most = [
-		room === undefined ? Infinity : room / 2 - clear,
+		room === undefined ? Infinity : room / 2 - TYPICAL.headR * HEADS_FACING,
 		side ? side[0] / 2 - clear : Infinity,
 		side ? side[1] / 2 - clear : Infinity,
 	] as const;
@@ -12671,6 +12879,8 @@ const seenOff = (h: Pt3, head: Pt3): number =>
 // theirs. (His pose and skeleton only once something asks for them.)
 type Bare = {
 	st: PlayerState;
+	// (Him with no room told him, and his pose so: see openAtStep.)
+	open: Open;
 	pose?: Pose;
 	sk?: Skeleton;
 	body?: { hip: Pt3; chest: Pt3; head: Pt3 };
@@ -12686,13 +12896,26 @@ const bareAtStep = (tl: CourtTimeline, tr: Track, t: number): Bare => {
 	}
 	let b = steps.get(t);
 	if (!b) {
-		b = { st: playerAt(tl, tr.pid, t, true) };
+		const open = openAtStep(tl, tr, t);
+		b = { st: open.st, open };
+		const rooms = open.st.shown
+			? roomsFor(tl, tr, t, open.st, open.st.from)
+			: undefined;
+		if (rooms) {
+			b.st = { ...open.st };
+			roomed(b.st, rooms);
+		}
 		keepIn(steps, t, b, STEPS_KEPT);
 	}
 	return b;
 };
 const bareSkeleton = (b: Bare): Skeleton => {
-	b.pose ??= poseOf(b.st);
+	// (Posed the once: his head kept in the room he has is all there is to it
+	// past how he would be with none told him - see ownPoseOf.)
+	b.pose ??=
+		b.st.moved || b.st.feet
+			? poseOf(b.st)
+			: headKept(openPose(b.open), b.st.room, b.st.roomSide);
 	b.sk ??= skeleton(TYPICAL, b.pose);
 	return b.sk;
 };
@@ -12822,15 +13045,11 @@ const tuckNow = (
 	// for every man every step whether or not anybody was near him.)
 	const me = spotAt(tr, t, false);
 	const by: Track[] = [];
-	for (const o of tl.tracks.values()) {
+	for (const p of stoodAtStep(tl, t)) {
+		const o = p.tr;
 		if (o === tr) {
 			continue;
 		}
-		const si = lastFirst(o.shown, t);
-		if (si < 0 || !o.shown[si]![1]) {
-			continue;
-		}
-		const p = spotAt(o, t, false);
 		if (Math.hypot(p.x - me.x, p.y - me.y) < TUCK_NEAR) {
 			by.push(o);
 		}
@@ -15508,14 +15727,7 @@ const pressStep = (
 	return r;
 };
 const pressNow = (tl: CourtTimeline, h: number): ReadonlyMap<number, Press> => {
-	const men: { tr: Track; x: number; y: number }[] = [];
-	for (const tr of tl.tracks.values()) {
-		const si = tr.pid < 0 ? -1 : lastFirst(tr.shown, h);
-		if (si >= 0 && tr.shown[si]![1]) {
-			const p = spotAt(tr, h, false);
-			men.push({ tr, x: p.x, y: p.y });
-		}
-	}
+	const men = stoodAtStep(tl, h).filter((m) => m.tr.pid >= 0);
 	let out: Map<number, [number, number, number, number]> | undefined;
 	let still: boolean | undefined;
 	const pace = (tr: Track): Pt => {
@@ -15726,9 +15938,6 @@ const pressed = (
 	const reach = (TYPICAL.H * Math.PI) / 180;
 	const further = (room: number, by: number) =>
 		Math.max(0, room + 2 * by * reach);
-	if (st.room !== undefined) {
-		st.room = further(st.room, x * c + y * s);
-	}
 	if (st.roomSide) {
 		const left = x * s - y * c;
 		st.roomSide = [

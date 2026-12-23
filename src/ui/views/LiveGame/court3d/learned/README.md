@@ -231,7 +231,17 @@ changing. How much ground the man with it covers in his next 0.4 s is his own
 draw among NBA men at his pace, quickening or slowing as he is, where he is,
 with his man and his screens as they are (`likeliestPace`), and what a screen
 or going on asks of his pace gives way to it. Fitted on 58 SportVU games, 21
-more held out. `settings.changeW` 0 turns it off.
+more held out. `settings.changeW` 0 turns it off. (By a screen only, now: with
+none coming and none just set he goes by his next step, below.)
+
+**His next step** (`nextStep.ts`, `stW` in `engine.ts`). A crossover, a brake, a
+burst and a step back are one thing: 0.2 s at a time NBA men with it went on as
+they were, and on with nearly three quarters of the change they were making. So
+how far and which way he goes next is his own draw among NBA men going and
+changing as he is, he may turn as far as that asks (`goOn.ts` held him to the way
+he had been going, and a hard cut died in the brake), and the nearest move he
+knows is put right to it. Hard cuts across his man, 3 ft/s each way: 1.7 -> 5.3 a
+minute, NBA men 5.3. `settings.stepW` 0 turns it off.
 
 **The look to him** (`offLook.ts`, `lookOff` in `engine.ts`). Who has it next
 is planned at the holder's catch. As a mate comes off a screen away from the
