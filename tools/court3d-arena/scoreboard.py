@@ -78,7 +78,9 @@
 #       one's, none over the floor: a wide one hung before each end wall, its
 #       top a gable like the roof's - see build_gable; lodge: a small college
 #       one's, none over the floor: one on the wall over three of its corners'
-#       doors - see build_lodge; wall: another's, none over the floor: a row of
+#       doors - see build_lodge; fold: a small college one's, two screens back
+#       to back that lean together at their feet, a board on the wall at each
+#       end - see build_fold; wall: another's, none over the floor: a row of
 #       them flat on each end's wall - see build_wall; hood: another's, four
 #       leaning in at their feet right under a black hood on the low ceiling,
 #       the score on a ring under them, a small one on the wall by two corners
@@ -216,6 +218,9 @@ if STYLE == "gable":
 
 if STYLE == "lodge":
     PX.update(main=48, bar=64)
+
+if STYLE == "fold":
+    PX.update(main=56, bar=48, lower=40)
 
 if STYLE == "wall":
     PX.update(main=44, bar=38, lower=36)
@@ -3923,6 +3928,61 @@ def build_lodge():
     return None, LODGE["at"][0][2]
 
 
+# The Reilly Center's own (STYLE=fold), off photos of 2021 to 2025 (their
+# cameras solved, see arenas.py _reilly): over center court two screens back to
+# back that lean together at their feet, a black head over them, a pale piece
+# down each side between them that narrows with them, the school's mark at its
+# top; and a board of the score on the wall at each end, over a corner of the
+# floor.
+FOLD = {
+    # Half how wide; (z, how far out) of the screens' feet, their tops, the
+    # head's top; what it hangs from.
+    "half": 6.8,
+    "foot": (21.0, 0.7),
+    "top": (31.2, 2.7),
+    "head": 34.0,
+    "hang": 50.2,
+    # The ones on the walls: x, the way it faces, y, z.
+    "walls": ((-38.4, 1, (-14.7, 4.3), (26.0, 34.2)), (132.4, -1, (43.6, 60.6), (25.6, 33.7))),
+}
+
+
+def build_fold():
+    hw = FOLD["half"]
+    (z0, d0), (z1, d1), z2 = FOLD["foot"], FOLD["top"], FOLD["head"]
+    for s in (1, -1):
+        # (Left to right from in front of it.)
+        line = lambda d, z: [(CX - s * hw, CY + s * d, z), (CX + s * hw, CY + s * d, z)]
+        panel(line(d0, z0), line(d1, z1), "mainLong", (0, s), lip=0.22, thick=0.3)
+        face([*line(d1, z1), *line(d1, z2)[::-1]], "housing", (0, s, 0))
+        # Down its side.
+        x = CX + s * (hw - 0.05)
+        side = lambda d, z: [(x, CY + s * d, z), (x, CY - s * d, z)]
+        face([*side(d0, z0), *side(d1, z1)[::-1]], "gold", (s, 0, 0))
+        face([*side(d1, z1), *side(d1, z2)[::-1]], "housing", (s, 0, 0))
+        w, m0, m1 = d1 - 0.35, z1 - 1.9, z1 + 2.5
+        region("sheet", 2 * w, m1 - m0, "lower")
+        mark = [(x + s * 0.06, CY + s * a, z) for a, z in ((w, m0), (-w, m0), (-w, m1), (w, m1))]
+        SIDES.append((face(mark, "screen", (s, 0, 0), uvs=[(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)]), "sheet"))
+    q = [(CX - hw, CY - d1), (CX + hw, CY - d1), (CX + hw, CY + d1), (CX - hw, CY + d1)]
+    face([(*p, z2) for p in q], "deck", (0, 0, 1))
+    face([(CX - hw, CY - d0, z0), (CX + hw, CY - d0, z0), (CX + hw, CY + d0, z0), (CX - hw, CY + d0, z0)], "housing", (0, 0, -1))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            rod((CX + sx * (hw - 1.2), CY + sy * 1.6, z2), (CX + sx * (hw - 1.2), CY + sy * 1.6, FOLD["hang"]), 0.05, "cable", 4)
+    for x, way_, (ya, yb), (za, zb) in FOLD["walls"]:
+        c = (x + way_ * 0.25, (ya + yb) / 2)
+        w = yb - ya
+        foot = [(c[0] + way_ * a, c[1] + way_ * b) for a, b in ((0.25, w / 2), (0.25, -w / 2), (-0.25, -w / 2), (-0.25, w / 2))]
+        b0, b1 = za + 1.6, zb - 2.2
+        level(foot, foot, za, b0, [None] * 4, cap_top=False)
+        level(foot, foot, b0, b1, ["barEnd", None, None, None], lip=0.1, cap_top=False, cap_bottom=False)
+        level(foot, foot, b1, zb, ["band", None, None, None], lip=0.25, cap_bottom=False)
+        region("barEnd", w - 2 * RECESS, b1 - b0 - 0.2, "bar")
+        region("band", w - 2 * RECESS, zb - b1 - 0.5, "bar")
+    return None, z0
+
+
 # Reese Court's own (STYLE=wall): nothing over center court - a row of boards
 # flat on each end's wall, all of one height, a strip of screen along under
 # them: at the left end the two teams' and the picture between two signs, at
@@ -4655,7 +4715,7 @@ def build_disc():
     return None, DISC["sheet"][1]
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "lodge": build_lodge, "wall": build_wall, "hood": build_hood}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -4869,6 +4929,9 @@ CAMS = {
     # The lodge's: the near right one, and the far right one, from the floor.
     "lodge": ((47, 25, 20), (125, 105, 36), 40),
     "lodgeFar": ((47, 60, 25), (126, -54, 38), 40),
+    # The fold's: from the near stands' corner, and the one on the right wall.
+    "fold": ((78, 85, 28), (47, 25, 27), 30),
+    "foldWall": ((60, 25, 20), (132, 52, 29), 30),
     # The wall's: each end's, from the floor.
     "wallLeft": ((60, 25, 18), (-39, 30, 33), 40),
     "wallRight": ((30, 25, 18), (133, 12, 31), 40),

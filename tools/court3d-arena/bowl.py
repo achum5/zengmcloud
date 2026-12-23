@@ -653,6 +653,18 @@ WHEEL = SPEC.get("ROOF_WHEEL")
 # height, how thick, [(x, y), ...]) a round one all the way round, up between
 # the trusses' chords.)
 TIMBER = SPEC.get("TIMBER")
+# (GRID, ROOF "grid" - the Reilly Center's: a flat steel roof, trusses both ways
+# across it in squares. `x`, `y`: how far either way from center court those
+# across the court and those along it are, `out` how far out they and the deck
+# go; `foot`, `top`: how high their lower and upper chords' middles are,
+# `chord`, `web` how wide and deep; between each two that cross them a post in
+# the middle, a diagonal up to it from either side (dark: `webMat`); the deck at
+# ROOF_Z on purlins along the court, `purlins` (how far apart, how wide, how
+# deep). `lamps` (at `lampZ`) and `cases` as TIMBER's; `ducts`: square ones,
+# [((x, y), (x, y), z, w, h), ...] from the middle of the floor, both sides of
+# it alike; `lit`: areas of light under its edges, over the rows under a lower
+# ceiling there, [(x, y, z, w, d), ...], both sides alike.)
+GRID = SPEC.get("GRID")
 
 
 def wheel_z(x, y, part="deck"):
@@ -818,7 +830,7 @@ MATS = {
     "stepLight": mat_emit("stepLight", (1.0, 0.78, 0.5, 1), float(os.environ.get("STEP", "1.0"))),
     "tunnelLight": mat_emit("tunnelLight", (1.0, 0.8, 0.6, 1), float(os.environ.get("TUNNEL", "0.6"))),
     "concourse": mat_emit("concourse", (1.0, 0.8, 0.58, 1), float(os.environ.get("CONCOURSE", "0.35"))),
-    "tunnelWall": mat_diffuse("tunnelWall", hexrgb(os.environ.get("TWALL", "#24221f"))),
+    "tunnelWall": mat_diffuse("tunnelWall", hexrgb(os.environ.get("TWALL", SPEC.get("TUNNEL_WALL", "#24221f")))),
     "roof": mat_diffuse("roof", hexrgb("#141519")),
     "steel": mat_diffuse("steel", hexrgb(SPEC.get("STEEL", "#3e4148"))),
     "fixture": mat_emit("fixture", (1.0, 0.97, 0.92, 1), 60.0),
@@ -3006,6 +3018,21 @@ def hang_lamps(top, mat):
             LIGHTS.append((x, y, z))
 
 
+def hang_cases(cases, mat, top):
+    # Speakers in their cases, hung from `top` there, alike all round.
+    for x, y, z, way_, w, hh, d in cases:
+        t = math.radians(way_)
+        ax = (math.cos(t), math.sin(t), 0)
+        for sx in {1, -1} if x else {1}:
+            for sy in {1, -1} if y else {1}:
+                f = (ax[0] * sx, ax[1] * sy, 0)
+                c = (CX + sx * x, CY + sy * y, z)
+                box(mat, c, (f, (-f[1], f[0], 0), (0, 0, 1)), (d / 2, w / 2, hh / 2))
+                m = (c[0] + f[0] * (d / 2 + 0.02), c[1] + f[1] * (d / 2 + 0.02))
+                face("black", [(m[0] - f[1] * u, m[1] + f[0] * u, z + v) for u, v in ((-w * 0.42, -hh * 0.42), (w * 0.42, -hh * 0.42), (w * 0.42, hh * 0.42), (-w * 0.42, hh * 0.42))], f)
+                pipe("steel", (c[0], c[1], z + hh / 2), (c[0], c[1], top(c[0], c[1])), 0.06, 4)
+
+
 def timber_out(x, y):
     # How far out from the square, along the trusses either side, (x, y) is
     # (TIMBER).
@@ -3128,18 +3155,7 @@ def build_timber():
                 k = 0.42 * r / math.dist(a, b)
                 (ax, ay), (bx, by) = ((p[0] + (p[0] - q[0]) * k, p[1] + (p[1] - q[1]) * k) for p, q in ((a, b), (b, a)))
                 pipe("pilaster", (CX + ax, CY + ay, z), (CX + bx, CY + by, z), r, 8, step=pan)
-    # The speakers in their cases.
-    for x, y, z, way_, w, hh, d in T.get("cases", ()):
-        t = math.radians(way_)
-        ax = (math.cos(t), math.sin(t), 0)
-        for sx in {1, -1} if x else {1}:
-            for sy in {1, -1} if y else {1}:
-                f = (ax[0] * sx, ax[1] * sy, 0)
-                c = (CX + sx * x, CY + sy * y, z)
-                box("pilaster", c, (f, (-f[1], f[0], 0), (0, 0, 1)), (d / 2, w / 2, hh / 2))
-                m = (c[0] + f[0] * (d / 2 + 0.02), c[1] + f[1] * (d / 2 + 0.02))
-                face("black", [(m[0] - f[1] * u, m[1] + f[0] * u, z + v) for u, v in ((-w * 0.42, -hh * 0.42), (w * 0.42, -hh * 0.42), (w * 0.42, hh * 0.42), (-w * 0.42, hh * 0.42))], f)
-                pipe("steel", (c[0], c[1], z + hh / 2), (c[0], c[1], timber_z(c[0], c[1])), 0.06, 4)
+    hang_cases(T.get("cases", ()), "pilaster", timber_z)
     # The lamps.
     for x, y in T["lamps"]:
         for sx in {1, -1} if x else {1}:
@@ -3147,6 +3163,70 @@ def build_timber():
                 PENDANTS.append((CX + sx * x, CY + sy * y, T["lampZ"]))
     hang_lamps(timber_z, "steel")
     print("timber: trusses", len(arms), "lamps", len(PENDANTS))
+
+
+def build_grid():
+    T, W = GRID, GRID.get("webMat", "black")
+    (hx, hy), foot, top = T["out"], T["foot"], T["top"]
+    (cw, ch), (ww, wh) = T["chord"], T["web"]
+    both = lambda vs: sorted({s_ * v for v in vs for s_ in (-1, 1)})
+    xs, ys = both(T["x"]), both(T["y"])
+    # The deck, in squares; the purlins under it.
+    gx = CX + np.linspace(-hx, hx, int(math.ceil(2 * hx / 16.0)) + 1)
+    gy = CY + np.linspace(-hy, hy, int(math.ceil(2 * hy / 16.0)) + 1)
+    for x0, x1 in zip(gx, gx[1:]):
+        for y0, y1 in zip(gy, gy[1:]):
+            face(SPEC.get("ROOF_MAT", "ceiling"), [(x0, y0, ZROOF), (x1, y0, ZROOF), (x1, y1, ZROOF), (x0, y1, ZROOF)], (0, 0, -1))
+    every, pw, ph = T["purlins"]
+    n = int(2 * hy / every)
+    for i in range(1, n):
+        y = CY - hy + 2 * hy * i / n
+        beam("steel", (CX - hx, y, ZROOF - ph / 2), (CX + hx, y, ZROOF - ph / 2), pw, ph, step=31.0)
+    # The trusses. (A web is cut off level at the chords' faces: with its ends
+    # inside them, where it is dark, all of it was.)
+    def web(a, b, w=ww, h=wh):
+        if a[2] > b[2]:
+            a, b = b, a
+        a, b = Vector(a), Vector(b)
+        ax = (b - a).normalized()
+        s = ax.cross(Vector((0, 0, 1)) if abs(ax.z) < 0.9 else Vector((1, 0, 0))).normalized() * (w / 2)
+        t = s.cross(ax).normalized() * (h / 2)
+        z0, z1 = a.z + ch / 2 + 0.02, b.z - ch / 2 - 0.02
+        c = [-s - t, s - t, s + t, t - s]
+        lo = [a + o + ax * ((z0 - a.z - o.z) / ax.z) for o in c]
+        hi = [b + o + ax * ((z1 - b.z - o.z) / ax.z) for o in c]
+        for i in range(4):
+            k = (i + 1) % 4
+            face(W, [lo[i], lo[k], hi[k], hi[i]], c[i] + c[k])
+
+    for rows_, crossing, end, at_ in ((ys, xs, hx, lambda v, s, z: (CX + s, CY + v, z)), (xs, ys, hy, lambda v, s, z: (CX + v, CY + s, z))):
+        for v in rows_:
+            # (Along the court over the ones across it, a hair, or the two
+            # chords' undersides are one plane.)
+            up = 0.06 if rows_ is ys else 0.0
+            for z in (foot + up, top + up):
+                beam("steel", at_(v, -end, z), at_(v, end, z), cw, ch, step=31.0)
+            stops = [-end, *crossing, end]
+            for a, b in zip(stops, stops[1:]):
+                m = (a + b) / 2
+                if b - a > 20.0:
+                    web(at_(v, m, foot), at_(v, m, top))
+                    web(at_(v, a, foot), at_(v, m, top))
+                    web(at_(v, b, foot), at_(v, m, top))
+                else:
+                    web(*((at_(v, a, top), at_(v, b, foot)) if a == -end else (at_(v, a, foot), at_(v, b, top))))
+            if rows_ is xs:
+                for s in crossing:
+                    web(at_(v, s, foot), at_(v, s, top), ww * 1.4, wh * 1.2)
+    for (xa, ya), (xb, yb), z, w, h in T.get("ducts", ()):
+        for s in (-1, 1):
+            beam("column", (CX + xa, CY + s * ya, z), (CX + xb, CY + s * yb, z), w, h, step=16.0)
+    flat = lambda x, y: ZROOF
+    hang_cases(T.get("cases", ()), "black", flat)
+    for x, y in T["lamps"]:
+        PENDANTS.extend((CX + sx * x, CY + sy * y, T["lampZ"]) for sx in (1, -1) for sy in (1, -1))
+    hang_lamps(flat, "steel")
+    print("grid: lamps", len(PENDANTS))
 
 
 if DOME:
@@ -3307,6 +3387,10 @@ elif ROOF == "timber":
     TRUSS_X, CW_LEGS, LIGHTS = [], [], []
     build_timber()
     hang_banners(lambda x, y: TIMBER["foot"])
+elif ROOF == "grid":
+    TRUSS_X, CW_LEGS, LIGHTS = [], [], []
+    build_grid()
+    hang_banners(lambda x, y: GRID["foot"])
 elif ROOF == "frames":
     # The deck: the ceiling's boards (ROOF_MAT), in squares.
     RG = 20.0
@@ -4411,11 +4495,14 @@ if SPEC.get("LIGHT_STEPS"):
 
 # ---- Build it ----
 def split_near(a):
-    """The faces past the near sideline's stands' front, and the rest."""
+    """The faces past the near sideline's stands' front, and the rest. (A
+    grid's flat end walls are in no camera's way: seen from over the near side
+    too.)"""
     far, near = Acc(), Acc()
     for f in a.f:
-        cy = sum(a.v[i][1] for i in f) / len(f)
-        (near if cy > Y1 + 0.5 else far).poly([a.v[i] for i in f], [a.uv[i] for i in f])
+        cx, cy = (sum(a.v[i][k] for i in f) / len(f) for k in range(2))
+        end = GRID and abs(cx - CX) > GRID["out"][0] - 0.5
+        (near if cy > Y1 + 0.5 and not end else far).poly([a.v[i] for i in f], [a.uv[i] for i in f])
     return far, near
 
 
@@ -4561,12 +4648,17 @@ for (cx, cy, sx, sy) in [
         cx, cy = CX + (cx - CX) * 0.68, CY + (cy - CY) * 0.68
         add_area("houseUp", (cx, cy, closed_z(cy - CY) - 1.0), (sx * 0.7, sy * 0.7), 160000 * HOUSE * CL.get("houseUp", 0.2))
         continue
+    if GRID:
+        break  # (Its own: GRID "lit".)
     if DOME:
         # (Under the fabric, over the upper deck.)
         cx, cy = DOME_C[0] + (cx - DOME_C[0]) * 0.72, DOME_C[1] + (cy - DOME_C[1]) * 0.72
         add_area("houseUp", (cx, cy, dome_z(cx, cy) - 5), (sx * 0.8, sy * 0.8), 160000 * HOUSE)
         continue
     add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else (wheel_z(cx, cy, "foot") - 4) if WHEEL else (timber_z(cx, cy) - 5) if TIMBER else ZROOF - 8), (sx, sy), 160000 * HOUSE)
+for x, y, z, w, d in GRID.get("lit", ()) if GRID else ():
+    for s_ in (-1, 1):
+        add_area("houseUp", (CX + x, CY + s_ * y, z), (w, d), 160000 * HOUSE)
 # (Under a dome, the light trusses' lamps out over the stands.)
 TRUSS_LAMP = float(os.environ.get("TRUSS_LAMP", "9000"))
 for i, (x, y, z, aim) in enumerate(RIB_LAMPS):
@@ -4720,6 +4812,10 @@ if DECKS:
     _fall = SPEC.get("ROOF_ARCH", (0.0, 0.0))[0] * (92.0 / 190.0) ** 2 if SPEC.get("VAULT") else 0.0
     SEEN_FROM += [(47, -45, _r), (47, 95, _r), (-45, 25, _r - _fall), (139, 25, _r - _fall)]
 
+
+# (Flat walls at its ends: none from behind them.)
+if GRID:
+    SEEN_FROM = [p for p in SEEN_FROM if abs(p[0] - CX) < GRID["out"][0] - 1.0]
 
 # How many of the seats a face is looked at from.
 SEAT_EYES = 60
