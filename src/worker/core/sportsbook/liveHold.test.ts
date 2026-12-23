@@ -221,3 +221,38 @@ test("live games are still to play in the schedule going in", () => {
 	);
 	assert.strictEqual(scheduleGoingIn(schedule, []), schedule);
 });
+
+test("a series decided by a live game is open again, with nothing to say so", () => {
+	const market: SportsbookMarket = {
+		type: "series",
+		season: 2025,
+		tids: [1, 2],
+		pick: { on: "winner", tid: 1 },
+	};
+	const decided = { ...market, decidedGid: 7 };
+	const won = bet(3, { market: decided, result: "won", settledAt: 5 });
+	const leg = {
+		market: decided,
+		americanOdds: 100,
+		decimalOdds: 2,
+		label: "a",
+		result: "won" as const,
+	};
+	const parlay = bet(4, {
+		market: decided,
+		legs: [leg, { ...leg, market: ml(9), result: "lost" }],
+		result: "lost",
+		settledAt: 5,
+	});
+	const wallet = {
+		balance: 100,
+		bets: [] as SportsbookBet[],
+		history: [won, parlay],
+	};
+	const out = walletBeforeLiveGames(wallet, new Set([7]));
+	assert.strictEqual(out.balance, 80);
+	assert.deepStrictEqual(out.bets[0]!.market, market);
+	assert.deepStrictEqual(out.history[0]!.legs![0]!.market, market);
+	assert.isUndefined(out.history[0]!.legs![0]!.result);
+	assert.strictEqual(walletBeforeLiveGames(wallet, new Set([8])), wallet);
+});

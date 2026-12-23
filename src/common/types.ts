@@ -4502,6 +4502,21 @@ export type SportsbookMarket =
 	| { type: "conf"; pickTid: number; cid: number; season: number }
 	| { type: "div"; pickTid: number; did: number; season: number }
 	| {
+			// A playoff series between two teams (seriesBets.ts).
+			type: "series";
+			season: number;
+			tids: [number, number];
+			pick:
+				| { on: "winner"; tid: number }
+				| { on: "spread"; tid: number; line: number }
+				| { on: "games"; side: "over" | "under"; line: number }
+				| { on: "exact"; tid: number; games: number };
+			// Its next game when the bet was made: they don't go in one parlay.
+			nextGid?: number;
+			// The game that decided it, once it's graded.
+			decidedGid?: number;
+	  }
+	| {
 			type: "winTotal";
 			pickTid: number;
 			side: "over" | "under";

@@ -150,15 +150,32 @@ const credited = (bet: SportsbookBet) =>
 			? bet.stake
 			: 0;
 
+// (A series, without the game that decided it: which game that is says how the
+// game ends.)
+const undecided = (market: SportsbookBet["market"]) => {
+	if (market.type !== "series") {
+		return market;
+	}
+	const { decidedGid: _decidedGid, ...open } = market;
+	return open;
+};
+const reopenLeg = ({
+	result: _result,
+	...leg
+}: NonNullable<SportsbookBet["legs"]>[number]) => ({
+	...leg,
+	market: undecided(leg.market),
+});
+
 // A settled bet as it was while open.
 const reopen = (bet: SportsbookBet): SportsbookBet => {
 	const { result: _result, settledAt: _settledAt, ...open } = bet;
 	if (!bet.legs || bet.legs.length === 0) {
-		return open;
+		return { ...open, market: undecided(bet.market) };
 	}
 	return {
 		...open,
-		legs: bet.legs.map(({ result: _legResult, ...leg }) => leg),
+		legs: bet.legs.map(reopenLeg),
 		// (A parlay that won is stored at what it paid, its pushed legs out.)
 		decimalOdds: parlayDecimalOdds(
 			bet.legs.map(({ americanOdds, market }) => ({
@@ -207,13 +224,7 @@ export const walletBeforeLiveGames = <W extends Wallet>(
 		if (legs.some((leg, i) => !live[i] && leg.result === "lost")) {
 			history.push({
 				...bet,
-				legs: legs.map((leg, i) => {
-					if (!live[i]) {
-						return leg;
-					}
-					const { result: _result, ...open } = leg;
-					return open;
-				}),
+				legs: legs.map((leg, i) => (live[i] ? reopenLeg(leg) : leg)),
 			});
 			continue;
 		}

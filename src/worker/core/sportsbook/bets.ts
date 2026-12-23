@@ -39,6 +39,9 @@ import {
 } from "./collegeLines.ts";
 import { resolveCollegeMarket } from "./collegeBets.ts";
 import { walletShown } from "./liveHold.ts";
+import { sameSeries } from "../../../common/seriesBets.ts";
+import { gradeSeries, withDecidingGame } from "./seriesBets.ts";
+import { seriesBoardOdds } from "./seriesLines.ts";
 import { checkLiveBet } from "./liveBets.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
 
@@ -271,6 +274,25 @@ const validateAgainstBoard = async (
 		const boardOdds =
 			market.side === "over" ? game.total.over : game.total.under;
 		if (market.line !== game.total.line || !oddsOk(americanOdds, boardOdds)) {
+			throw new Error(LINE_MOVED);
+		}
+		return;
+	}
+
+	if (market.type === "series") {
+		const row = board.series.find(({ tids }) => sameSeries(tids, market.tids));
+		if (!row) {
+			throw new Error(LINE_GONE);
+		}
+		// (As the board has the series, whatever the request says.)
+		market.tids = row.tids;
+		delete market.decidedGid;
+		delete market.nextGid;
+		if (row.nextGid !== undefined) {
+			market.nextGid = row.nextGid;
+		}
+		const boardOdds = seriesBoardOdds(row, row.tids, market.pick);
+		if (boardOdds === undefined || !oddsOk(americanOdds, boardOdds)) {
 			throw new Error(LINE_MOVED);
 		}
 		return;
@@ -732,6 +754,10 @@ const resolveMarket = async (
 		return undefined;
 	}
 
+	if (m.type === "series") {
+		return gradeSeries(m);
+	}
+
 	if (
 		context.college &&
 		m.type !== "playerProp" &&
@@ -981,7 +1007,17 @@ type BetResolution = {
 	payoutDecimal?: number;
 	// Per-leg outcomes, for a parlay (so history/UI can show which leg missed).
 	legs?: SportsbookBetLeg[];
+	// A series bet's, with the game that decided it on it.
+	market?: SportsbookMarket;
 };
+
+const decidedMarket = async (
+	market: SportsbookMarket,
+	result: BetResolution["result"],
+) =>
+	market.type === "series" && (result === "won" || result === "lost")
+		? withDecidingGame(market)
+		: market;
 
 // Resolve a whole ticket. A straight bet resolves its one market. A parlay
 // resolves every leg: it stays open until all legs are decided, then loses if
@@ -996,7 +1032,8 @@ const resolveBet = async (
 ): Promise<BetResolution> => {
 	const context = { season: bet.season, label: bet.label, localOnly, college };
 	if (!bet.legs || bet.legs.length === 0) {
-		return { result: await resolveMarket(bet.market, context) };
+		const result = await resolveMarket(bet.market, context);
+		return { result, market: await decidedMarket(bet.market, result) };
 	}
 
 	const legResults: Awaited<ReturnType<typeof resolveMarket>>[] = [];
@@ -1007,20 +1044,22 @@ const resolveBet = async (
 	}
 	// A leg lost is the ticket lost, there and then - not left open till the
 	// rest are decided (where it could still be cancelled).
-	if (legResults.some((r) => r === "lost")) {
-		return {
-			result: "lost",
-			legs: bet.legs.map((leg, i) => ({ ...leg, result: legResults[i] })),
-		};
-	}
-	if (legResults.some((r) => r === undefined)) {
+	const lost = legResults.includes("lost");
+	if (!lost && legResults.includes(undefined)) {
 		return { result: undefined };
 	}
-
-	const legs: SportsbookBetLeg[] = bet.legs.map((leg, i) => ({
-		...leg,
-		result: legResults[i] as "won" | "lost" | "push" | "void",
-	}));
+	const legs: SportsbookBetLeg[] = [];
+	for (const [i, leg] of bet.legs.entries()) {
+		const result = legResults[i];
+		legs.push({
+			...leg,
+			market: await decidedMarket(leg.market, result),
+			result,
+		});
+	}
+	if (lost) {
+		return { result: "lost", legs };
+	}
 	const survivors = legs.flatMap((leg, i) => (leg.result === "won" ? [i] : []));
 	if (survivors.length === 0) {
 		return { result: "push", payoutDecimal: 1, legs };
@@ -1109,7 +1148,7 @@ export const settleBets = async (
 					stillOpen.push(bet);
 					continue;
 				}
-				const { result, payoutDecimal, legs } = resolution;
+				const { result, payoutDecimal, legs, market } = resolution;
 				if (result === undefined) {
 					stillOpen.push(bet);
 					continue;
@@ -1121,6 +1160,7 @@ export const settleBets = async (
 				const done = {
 					...bet,
 					...(legs ? { legs } : {}),
+					...(market ? { market } : {}),
 					decimalOdds: result === "won" ? effectiveDecimal : bet.decimalOdds,
 					result,
 					settledAt: Date.now(),

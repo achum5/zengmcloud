@@ -7,6 +7,7 @@ import {
 	normalSample,
 	toHalfPointLine,
 } from "./sportsbookOdds.ts";
+import { possibleFinals, type SeriesScore } from "./seriesBets.ts";
 import { type BookDoubt, drawWorlds, type HurtRisk } from "./futuresDoubt.ts";
 
 // Bookmaker-grade futures: the rest of the season simulated, and every
@@ -57,8 +58,8 @@ export type FuturesScheduleGame = {
 
 // A best-of series from its current score, exactly: the chance the side
 // holding home court (`better`) wins it, and the chance it ends after each
-// number of games still to play (length[g - 1]: after g more). `pGame(k,
-// betterHome)` is the better side's chance in the kth game still to play
+// number of games still to play (length[g - 1]: after g more), and that it
+// ends then with the better side winning it (`winIn`). `pGame(k, betterHome)` is the better side's chance in the kth game still to play
 // (from 0), at home or away by the engine's own rule (betterSeedHome).
 export const seriesOdds = ({
 	bestOf,
@@ -70,13 +71,13 @@ export const seriesOdds = ({
 	betterWon?: number;
 	otherWon?: number;
 	pGame: (k: number, betterHome: boolean) => number;
-}): { win: number; length: number[] } => {
+}): { win: number; length: number[]; winIn: number[] } => {
 	const need = Math.ceil(bestOf / 2);
 	if (betterWon >= need) {
-		return { win: 1, length: [] };
+		return { win: 1, length: [], winIn: [] };
 	}
 	if (otherWon >= need) {
-		return { win: 0, length: [] };
+		return { win: 0, length: [], winIn: [] };
 	}
 	// layer[b]: the chance of standing at b wins for the better side after k
 	// more games (the other side's wins follow from the games played).
@@ -85,10 +86,12 @@ export const seriesOdds = ({
 	let played = betterWon + otherWon;
 	let win = 0;
 	const length: number[] = [];
+	const winIn: number[] = [];
 	for (let k = 0; ; k++) {
 		const p = pGame(k, betterSeedHome(bestOf, played));
 		const next = new Float64Array(need);
 		let ended = 0;
+		let wonNow = 0;
 		let live = false;
 		for (let b = 0; b < need; b++) {
 			const pr = layer[b]!;
@@ -98,6 +101,7 @@ export const seriesOdds = ({
 			const o = played - b;
 			if (b + 1 >= need) {
 				win += pr * p;
+				wonNow += pr * p;
 				ended += pr * p;
 			} else {
 				next[b + 1]! += pr * p;
@@ -111,13 +115,14 @@ export const seriesOdds = ({
 			}
 		}
 		length.push(ended);
+		winIn.push(wonNow);
 		if (!live) {
 			break;
 		}
 		layer = next;
 		played += 1;
 	}
-	return { win, length };
+	return { win, length, winIn };
 };
 
 // The same, the fast way, for a series whose teams are the same every game:
@@ -1172,6 +1177,18 @@ export type BracketFuturesResult = {
 	// P(win the series being played now) - through the play-in first for a
 	// team still in it.
 	seriesProb: Map<number, number>;
+	// Each series being played now, or set to be: the chance of every final
+	// score it can still have. (Not one still waiting on the play-in, nor a
+	// single game.)
+	seriesFinals: SeriesFinals[];
+};
+
+export type SeriesFinals = {
+	// The side with home court first.
+	tids: [number, number];
+	won: SeriesScore;
+	bestOf: number;
+	finals: { score: SeriesScore; prob: number }[];
 };
 
 // Which futures markets a bracket still leaves open.
@@ -1385,6 +1402,26 @@ export const simulatePlayoffBracket = ({
 	const confSum = new Map<number, number>();
 	const seriesSum = new Map<number, number>();
 
+	const bestOfNow = numGamesPlayoffSeries[startRound] ?? 7;
+	const seriesFinals = matchups.flatMap(({ away, home, nextDay }) => {
+		if (!away || home.pending || away.pending || bestOfNow <= 1) {
+			return [];
+		}
+		const won: SeriesScore = [home.won, away.won];
+		const finals = possibleFinals(bestOfNow, won);
+		return finals.length === 1
+			? []
+			: [
+					{
+						tids: [home.tid, away.tid] as [number, number],
+						won,
+						bestOf: bestOfNow,
+						finals: finals.map((score) => ({ score, prob: 0 })),
+						start: playIns.length > 0 ? playInDays : (nextDay ?? 0),
+					},
+				];
+	});
+
 	for (const { miss, hurt } of worlds) {
 		const horizon = Math.max(
 			knownHorizon,
@@ -1505,6 +1542,23 @@ export const simulatePlayoffBracket = ({
 				add(seriesSum, tid, p);
 			}
 		}
+		const neutralNow = matchups.length === 1 && finalsNeutral;
+		for (const { finals, start, tids, won } of seriesFinals) {
+			const [better, other] = tids;
+			const { length, winIn } = seriesOdds({
+				bestOf: bestOfNow,
+				betterWon: won[0],
+				otherWon: won[1],
+				pGame: (k, betterHome) =>
+					gameP(better, other, start + k, betterHome, neutralNow),
+			});
+			for (const final of finals) {
+				const [b, o] = final.score;
+				const g = b + o - won[0] - won[1] - 1;
+				final.prob +=
+					(b > o ? winIn[g]! : length[g]! - winIn[g]!) / worlds.length;
+			}
+		}
 	}
 
 	const toProb = (m: Map<number, number>) => {
@@ -1519,5 +1573,6 @@ export const simulatePlayoffBracket = ({
 		titleProb: toProb(titleSum),
 		confProb: toProb(confSum),
 		seriesProb: toProb(seriesSum),
+		seriesFinals: seriesFinals.map(({ start: _start, ...series }) => series),
 	};
 };
