@@ -11,6 +11,8 @@ import {
 	applyWrinkles,
 	baldingOnsetAge,
 	baldingProne,
+	hairlineGone,
+	HAIR_RECEDING,
 	cutsHair,
 	BALDING_ONSET_MIN_AGE,
 	inferRaceFromFace,
@@ -182,7 +184,11 @@ describe("ageFace", () => {
 	// player has his own now - see baldingOnsetAge.
 	const proneToBald = (() => {
 		for (let pid = 0; pid < 5000; pid++) {
-			if (baldingProne(pid) && baldingOnsetAge(pid) === BALDING_ONSET_MIN_AGE) {
+			if (
+				baldingProne(pid) &&
+				hairlineGone(pid) === HAIR_BALD &&
+				baldingOnsetAge(pid) === BALDING_ONSET_MIN_AGE
+			) {
 				return pid;
 			}
 		}
@@ -323,7 +329,13 @@ describe("inferRaceFromFace", () => {
 describe("nobody wears a horseshoe", () => {
 	const prone = (() => {
 		for (let pid = 0; pid < 500; pid++) {
-			if (baldingProne(pid) && !shavesHead(pid)) {
+			if (
+				baldingProne(pid) &&
+				!shavesHead(pid) &&
+				!cutsHair(pid) &&
+				baldingOnsetAge(pid) <= 33 &&
+				hairlineGone(pid) === HAIR_BALD
+			) {
 				return pid;
 			}
 		}
@@ -504,6 +516,7 @@ describe("the balding ladder", () => {
 				baldingProne(pid) &&
 				!shavesHead(pid) &&
 				!cutsHair(pid) &&
+				hairlineGone(pid) === HAIR_BALD &&
 				baldingOnsetAge(pid) <= 34
 			) {
 				return pid;
@@ -536,6 +549,24 @@ describe("the balding ladder", () => {
 		const f = face();
 		ageFace(f, 34, proneNoShave, fixed(0.001));
 		assert.strictEqual(f.hair.id, HAIR_BALD);
+	});
+
+	// A few keep what is left: back at the temples, and there it stays.
+	test("a few men's hairlines go back and stay there", () => {
+		let few = 0;
+		let all = 0;
+		for (let pid = 0; pid < 4000; pid++) {
+			if (!baldingProne(pid) || shavesHead(pid) || cutsHair(pid)) {
+				continue;
+			}
+			const f = face();
+			for (let age = 19; age <= 40; age++) {
+				ageFace(f, age, pid, fixed(0.001));
+			}
+			all += 1;
+			few += f.hair.id === HAIR_RECEDING ? 1 : 0;
+		}
+		assert.closeTo(few / all, 0.25, 0.06);
 	});
 
 	test("losing it clears the hair behind it too", () => {
@@ -739,6 +770,7 @@ describe("how much of a league goes bald", () => {
 				});
 				if (
 					f.hair.id === HAIR_THINNING ||
+					f.hair.id === HAIR_RECEDING ||
 					(f.hair.id === HAIR_BALD && !bornBald && !shavesHead(pid))
 				) {
 					lost += 1;

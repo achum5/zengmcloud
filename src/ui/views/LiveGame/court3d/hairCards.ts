@@ -529,7 +529,8 @@ export const CARD_FILES: Record<
 	quiff: { v: 1, atlas: "lock" },
 	"comb-over": { v: 1, atlas: "lock" },
 	"man-bun": { v: 1, atlas: "lock" },
-	mullet: { v: 1, atlas: "lock", hang: true },
+	// (Its nape as a short cut's: his hair is cut round his ears.)
+	mullet: { v: 1, atlas: "lock", hang: true, tied: true },
 	"long-curls": { v: 1, atlas: "lock", hang: true },
 	// (Locs and braids hanging: ropes of cards that fall as long hair does -
 	// tools/hair/groom_long.py `ropes`.)

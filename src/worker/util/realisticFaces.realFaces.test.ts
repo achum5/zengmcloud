@@ -2,7 +2,14 @@ import { generate, svgsIndex } from "facesjs";
 import { assert, describe, test } from "vitest";
 import type { Race } from "../../common/types.ts";
 import { resetG } from "../../test/helpers.ts";
+import realFaceTable from "../data/realFaceTable.json";
 import { generateFace } from "./face.ts";
+import {
+	FACIAL_HAIR_STOOD_FOR,
+	HAIR_RECEDING,
+	HAIR_STOOD_FOR,
+	tierOf,
+} from "./faceCatalog.ts";
 import { g } from "./index.ts";
 import {
 	ageFace,
@@ -103,6 +110,40 @@ describe("a generated league looks like the real one", () => {
 				assert.isBelow(tvd(drawn, table), 0.08, `${race} ${part}`);
 			}
 		}
+	});
+
+	test("drawings newer than the real faces take only from the ones they stood in for", () => {
+		const sum = (w: Record<string, number>) =>
+			Object.values(w).reduce((a, b) => a + b, 0);
+		for (const race of RACES) {
+			const now = REAL_FACE_TABLE.races[race].parts.hair;
+			const was = (realFaceTable.races as any)[race].parts.hair;
+			assert.closeTo(sum(now), sum(was), 1e-9);
+			for (const [id, others] of Object.entries(HAIR_STOOD_FOR[race])) {
+				assert.include(svgsIndex.hair, id);
+				if (was[id]) {
+					assert.isAbove(now[id]!, was[id] * 0.2, `${race} ${id}`);
+				}
+				for (const other of Object.keys(others)) {
+					assert.include(svgsIndex.hair, other);
+				}
+			}
+		}
+		// Each beard stays in the tier it came out of: a man never thins out.
+		for (const [id, others] of Object.entries(FACIAL_HAIR_STOOD_FOR)) {
+			for (const other of Object.keys(others)) {
+				assert.include(svgsIndex.facialHair, other);
+				assert.strictEqual(tierOf(other), tierOf(id), other);
+				assert.isFalse(NEVER_GENERATE.has(other), other);
+			}
+		}
+		const faces = Array.from({ length: 3000 }, (_, i) =>
+			build("black", 25, i + 1),
+		);
+		const locs = faces.filter((f) => f.hair.id === "locs-long");
+		assert.isAbove(locs.length, 20);
+		assert.isTrue(locs.every((f) => f.hairBg.id === "locs-long"));
+		assert.isTrue(faces.every((f) => f.hair.id !== HAIR_RECEDING));
 	});
 
 	test("facial hair by age is the real league's", () => {

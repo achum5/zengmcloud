@@ -168,8 +168,8 @@ CUTS = {
     'female10': cut_(to=500, front=10, vol=12, flare=0.1, part=side(-40), sweep=0.9, fall=0.25, over={1: 1.6, -1: -0.8}, lean=0.45,
                      wave=(7.0, 120.0), ragged=18, frame=60, swoop=dict(h=26.0, y=-60.0), top=16),
     # (A mullet: short over his brow and round his ears, long behind.)
-    'mullet': cut_(to=285, front=-345, ends=(124, 134), vol=13, top=20, side=12, flare=0.04, flip=8, part=None, whorl=[8, -180, -60], fall=0.35,
-                   fringe=dict(y=-84, az=40, w=1.0), tiles=[4, 5, 6, 7], wave=(5.0, 110.0), ragged=20, frame=108, over=-0.3, byHang=True),
+    'mullet': cut_(to=262, front=-334, ends=(86, 168), vol=11, top=20, side=12, flare=0.04, flip=8, part=None, whorl=[8, -180, -60], fall=0.35,
+                   fringe=dict(y=-84, az=40, w=1.0), tiles=[4, 5, 6, 7], wave=(5.0, 110.0), ragged=15, frame=108, over=-0.3, byHang=True),
     # (Long loose curls down to his shoulders, a middle part, full.)
     'long-curls': cut_(to=300, front=-30, vol=24, flare=0.12, curl=13.0, wave=(0.0, 58.0), width=26.0, widen=1.0, part=MID, fall=0.35, back=0.2,
                        tiles=[4, 5, 6, 7], over=0.3, ragged=26, frame=64, top=30, side=20, rows=(20, 11, 6)),

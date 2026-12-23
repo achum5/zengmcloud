@@ -45,6 +45,7 @@ export const FACIAL_HAIR_TIERS = {
 		"goatee19",
 		"beard-patchy",
 		"mustache-pencil",
+		"mustache-goatee-short",
 	],
 	// Connected goatees and real mustaches - reads as mid-twenties and up.
 	medium: [
@@ -59,7 +60,6 @@ export const FACIAL_HAIR_TIERS = {
 		"mustache1SB2",
 		"anchor",
 		"goatee-long",
-		"mustache-goatee-short",
 		"mustache-thick",
 	],
 	// Full beards.
@@ -246,6 +246,85 @@ export const HAIR_VOLUMINOUS: readonly string[] = [
 	"spike4",
 	"tall-fade",
 ];
+
+// A hairline gone back at the temples, and staying there.
+export const HAIR_RECEDING = "receding";
+
+// THE DRAWINGS THE REAL FACES WERE PICKED BEFORE. Our own faces.js has cuts and
+// beards the original did not when every real player's face was picked by hand,
+// so a man with locs, twists or box braids was given "cornrows", and one with a
+// long beard "beard3": the nearest there was. The share of each old drawing is
+// therefore the share of everything it stood in for, and this says how that
+// share divides, between the drawing itself (what is left over) and the ones
+// it stood in for, going by how men in the league with that kind of hair wear
+// it. How much of the league has each KIND of hair stays the real faces' own.
+//
+// Tight curls and straight hair stood behind different cuts, so the hair
+// divides one way for Black and brown-skinned men, another for the rest. Once
+// the real faces are picked again with these drawings, a drawing they use is
+// in the table by itself and its line here goes.
+export type StoodFor = Record<string, Record<string, number>>;
+const TIGHT_HAIR: StoodFor = {
+	cornrows: {
+		"cornrows-back": 0.13,
+		"cornrows-curved": 0.09,
+		"braids-long": 0.05,
+		"locs-short": 0.15,
+		"locs-fade": 0.13,
+		"locs-long": 0.07,
+		"twists-fade": 0.12,
+	},
+	dreads: { "locs-short": 0.3, "locs-fade": 0.3 },
+	curly3: { "mini-afro": 0.2, "twists-fade": 0.14, "curly-fringe": 0.06 },
+	curly2: { "twists-fade": 0.15, "curly-fringe": 0.1 },
+	afro: { "mini-afro": 0.35, frohawk: 0.05 },
+	afro2: { frohawk: 0.08 },
+	short: { waves: 0.3, lineup: 0.15 },
+	short3: { waves: 0.2, "mini-afro": 0.12, lineup: 0.08 },
+	crop: { waves: 0.25, lineup: 0.15 },
+	longHair: { "man-bun": 0.2, "long-curls": 0.2 },
+};
+const STRAIGHT_HAIR: StoodFor = {
+	hair: { quiff: 0.12, "slick-back": 0.05, "man-bun": 0.04, mullet: 0.03 },
+	parted: { "comb-over": 0.25, "slick-back": 0.12, quiff: 0.08 },
+	messy: { quiff: 0.12, "curly-fringe": 0.08 },
+	curly2: { "curly-fringe": 0.25, "long-curls": 0.05 },
+	curly3: { "curly-fringe": 0.3 },
+	short: { lineup: 0.15 },
+	short3: { lineup: 0.1 },
+	crop: { lineup: 0.15 },
+	"short-fade": { lineup: 0.2 },
+	shaggy1: { mullet: 0.12, "long-curls": 0.08 },
+	longHair: { "man-bun": 0.25, "long-curls": 0.2, mullet: 0.1 },
+	"middle-part": { "slick-back": 0.1 },
+};
+export const HAIR_STOOD_FOR: Record<Race | "all", StoodFor> = {
+	black: TIGHT_HAIR,
+	brown: TIGHT_HAIR,
+	white: STRAIGHT_HAIR,
+	asian: STRAIGHT_HAIR,
+	all: { ...STRAIGHT_HAIR, ...TIGHT_HAIR },
+};
+export const FACIAL_HAIR_STOOD_FOR: StoodFor = {
+	"goatee-thin-stache": { "beard-patchy": 0.06 },
+	"goatee1-stache": { "mustache-goatee-short": 0.35 },
+	"mustache-thin": { "mustache-pencil": 0.3 },
+	fullgoatee: { anchor: 0.06, "goatee-long": 0.03 },
+	mustache1: { "mustache-thick": 0.12 },
+	beard2: { "beard-boxed": 0.25, "beard-faded": 0.25 },
+	beard1: { "beard-boxed": 0.3 },
+	beard3: { "beard-long": 0.2, "beard-square": 0.15, "beard-curly": 0.2 },
+};
+
+// The hair that hangs behind these, drawn with them.
+export const HAIR_BACK_OF: Record<string, string> = {
+	"braids-long": "braids-long",
+	"cornrows-back": "cornrow-braids",
+	"locs-long": "locs-long",
+	"locs-short": "locs-short",
+	"long-curls": "long-curls",
+	mullet: "mullet",
+};
 
 // SKIN, ACROSS THE WHOLE RANGE, per ancestry. A tone is drawn BETWEEN two
 // neighbouring anchors, so no two players need share one, and a face's

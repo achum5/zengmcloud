@@ -360,6 +360,7 @@ const LAYERS = [12, 7, 3, 2] as const;
 const BROW_LAYERS = [7, 4, 2, 1] as const;
 const LONG_FAR = [3, 3, 3, 1] as const;
 const LONG = 26;
+const LONG_MOST = 16;
 const UNIT = 0;
 const NOISE_UNIT = 2;
 const LOCS = ["aPos", "aNor", "aChart"] as const;
@@ -597,7 +598,7 @@ export const beardsDraw = (
 			? BROW_LAYERS[Math.min(far, BROW_LAYERS.length - 1)]!
 			: LAYERS[Math.min(far, LAYERS.length - 1)]! +
 				(far === 0
-					? Math.round((hang / LONG) * 6)
+					? Math.min(LONG_MOST, Math.round((hang / LONG) * 6))
 					: hang > LONG
 						? LONG_FAR[Math.min(far, LONG_FAR.length - 1)]!
 						: 0);
