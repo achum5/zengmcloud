@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1932,
+		date: "2026-12-23",
+		text: "3D games: chase-down blocks. On some fast breaks that end in a block, a defender sprints the ball handler down from behind, takes off on one foot and swats the shot at the rim. Alley-oops look more real too: the lob is caught at different points of the jump, and about half are caught and thrown down with both hands.",
+	},
+	{
 		n: 1931,
 		date: "2026-12-23",
 		text: "3D games: when a player drives, a teammate cuts to the rim behind him more often, the way NBA players do. Big men roll to the basket on time after a screen, cutters run straight at the rim without slowing down, and men on their way in keep going once the shot is up instead of braking or turning back.",
