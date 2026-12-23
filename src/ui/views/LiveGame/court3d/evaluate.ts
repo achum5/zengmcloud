@@ -3499,7 +3499,11 @@ const watchYaw = (
 // so far round behind him that neither will do - his body as far as it goes
 // and his head as far as that - he turns and goes backward facing it, at up
 // to WATCH_BACK_UNDER feet a second: no more than a walk on the offense, a
-// backpedal on the defense, the one thing they do differently.
+// backpedal on the defense, the one thing they do differently - and backing
+// off his man with his dribble, a step or two of it: he keeps the ball away
+// from him and his eyes on him, square to the rim to 4 feet a second and
+// turned the way he goes from 8 (SportVU's bounces: see facingOf in
+// learned/dribbleMoves.ts).
 //
 // As the men on a broadcast's film do (SAM 3D Body; one game and few men,
 // so a rough guide), their hips forward / side on (54-120 degrees) /
@@ -3536,7 +3540,7 @@ const WATCH_SHARE: [number, number][] = [
 	[24, 0],
 ];
 const WATCH_LEAVE = [4, 8] as const;
-const WATCH_BACK_UNDER = { offense: 3.5, defense: 6.5 };
+const WATCH_BACK_UNDER = { offense: 3.5, defense: 6.5, dribbler: 6 };
 // (Going backward already, he keeps on with it as long as it is this much
 // nearer in front, and this much quicker - degrees, feet a second: not
 // turned back round to the front and round again as it wavers about the
@@ -3672,6 +3676,10 @@ const strollAt = (tl: CourtTimeline, tr: Track, t: number): number => {
 	const w = strollOnBeat(tl, tr, kept, b);
 	return u > 0 ? w + (strollOnBeat(tl, tr, kept, b + 1) - w) * u : w;
 };
+const onHisDribble = (tl: CourtTimeline, pid: number, t: number): boolean => {
+	const s = tl.ball[ballIndexAt(tl, t)];
+	return s?.kind === "hold" && s.pid === pid && s.style !== "hold";
+};
 const watching = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -3693,7 +3701,13 @@ const watching = (
 	const a = Math.abs(d);
 	const back = most + LOOK_MOST * DEG;
 	const under =
-		WATCH_BACK_UNDER[offenseAt(tl, t) === tr.team ? "offense" : "defense"];
+		WATCH_BACK_UNDER[
+			offenseAt(tl, t) !== tr.team
+				? "defense"
+				: onHisDribble(tl, tr.pid, t)
+					? "dribbler"
+					: "offense"
+		];
 	if (a > back && v < under) {
 		return heading + d;
 	}

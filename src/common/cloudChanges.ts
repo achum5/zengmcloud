@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1889,
+		date: "2026-12-22",
+		text: "3D games: ball handlers go at their man like NBA players. They cut hard from one side to the other far more often, as much as NBA players do, so he has to keep sliding with them. They also spin off him now, and pull the ball back through their legs when they stop and back out.",
+	},
+	{
 		n: 1888,
 		date: "2026-12-22",
 		text: "Phone notifications in a shared league: no more \"Bye day ... No other games recently\" right after a day's real news. Some days it also came instead of that day's news, which now always arrives.",
