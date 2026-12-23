@@ -1,0 +1,50 @@
+// A TOOL, not part of the game: men losing their feet, from game film, put
+// into the game's language ahead (fallBake.ts) and written to falls.data.ts.
+// The filmed men themselves - 19 joints a frame, where they were on the
+// floor (feet, y up) - are kept in tools/court3d-falls/film.json.gz (joint
+// numbers only, never film). Skipped unless asked for:
+//
+//   BAKE_FALLS=1 npx vitest run --project basketball \
+//     src/ui/views/LiveGame/court3d/moves/falls.tool.test.ts
+import { expect, test } from "vitest";
+import { fallOf } from "./fallBake.ts";
+import { packFall } from "./falls.ts";
+import { measured, moveOf } from "./library.ts";
+
+const importNode = (name: string) => import(/* @vite-ignore */ name);
+const env =
+	(
+		globalThis as {
+			process?: { env: Record<string, string | undefined> };
+		}
+	).process?.env ?? {};
+
+test.skipIf(!env.BAKE_FALLS)(
+	"put the filmed falls into the game's language",
+	{ timeout: 300_000 },
+	async () => {
+		const { readFileSync, writeFileSync } = await importNode("node:fs");
+		const { gunzipSync } = await importNode("node:zlib");
+		const film = JSON.parse(
+			gunzipSync(readFileSync("tools/court3d-falls/film.json.gz")).toString(),
+		) as Record<string, Record<string, [number, number, number]>[]>;
+		const packed = Object.entries(film).map(([name, frames]) => {
+			const { leg } = measured(frames);
+			const m = moveOf(name, "fall", 29.97, frames, leg, 0.28);
+			const { fall, off, slip } = fallOf(m, leg);
+			console.log(name, "off by", off.toFixed(2), "slips", slip.toFixed(3));
+			expect(off).toBeLessThan(0.8);
+			expect(slip).toBeLessThan(0.05);
+			return packFall(fall);
+		});
+		writeFileSync(
+			"src/ui/views/LiveGame/court3d/moves/falls.data.ts",
+			`// Written by falls.tool.test.ts: see falls.ts.\nexport const FALLS: {\n\tname: string;\n\tfps: number;\n\tat: number[];\n\trows: string;\n}[] = [\n${packed
+				.map(
+					(p) =>
+						`\t{\n\t\tname: ${JSON.stringify(p.name)},\n\t\tfps: ${p.fps},\n\t\t// prettier-ignore\n\t\tat: [${p.at.join(", ")}],\n\t\trows:\n\t\t\t"${p.rows}",\n\t},`,
+				)
+				.join("\n")}\n];\n`,
+		);
+	},
+);

@@ -2,10 +2,10 @@ import {
 	type Bank,
 	type BedLevel,
 	loudOf,
-	onsetOf,
 	type Slot,
 	type SoundEra,
 	SWELLS,
+	swellOf,
 } from "./bank.ts";
 import type { CrowdNight } from "./crowd.ts";
 import {
@@ -17,8 +17,10 @@ import {
 	type SoundFilm,
 	type SoundScore,
 } from "./mix.ts";
-import { CrowdGrains } from "./grains.ts";
 import { MUSIC_KINDS, type MusicLevels } from "./music.ts";
+import { Records } from "./records.ts";
+import { CrowdReels, ReelLayer, WholeLayer } from "./reels.ts";
+import { Takes } from "./takes.ts";
 import { crowdTone, crowdToneOf } from "./tone.ts";
 
 // THE GAME'S SOUND, PLAYED: each sound on the floor and each roar of the
@@ -32,8 +34,16 @@ import { crowdTone, crowdToneOf } from "./tone.ts";
 
 // Never more sounds at once than this: a scramble's are let go first.
 const VOICES_MOST = 28;
-// How quickly the crowd's level follows (s, a time constant).
+// How quickly the crowd's level follows, and the music's (s, a time
+// constant).
 const CROWD_EASE = 0.12;
+const TUNE_EASE = 0.05;
+// (Music this quiet isn't on.)
+const TUNE_HEARD = 0.01;
+// THE BUILDING'S MUSIC, HEARD FROM THE FLOOR: out of speakers up over it and
+// round the bowl, as much of it off the building (ECHO_PA) as straight from
+// them - straight, this much of it.
+const TUNE_STRAIGHT = 0.6;
 // The four layers of the crowd, from a murmur up (see bank.ts).
 const BEDS: BedLevel[] = [0, 1, 2, 3];
 // A slam has no recording of its own: the iron hit as hard as it gets
@@ -47,10 +57,17 @@ const LAYERS: Partial<Record<Slot, Layer[]>> = {
 		{ slot: "swish", after: 0.06, gain: 0.7, rate: 1 },
 	],
 };
+// THE FLOOR AS A BROADCAST HAS IT: microphones by the baskets and along the
+// floor, turned up till every bounce, every squeak and every pass is there
+// over the crowd, and squeezed so that the hard ones don't jump out of it:
+// over this (dB) only one part in so many gets through, all of it brought
+// up by as much as that takes off (the compressor's own doing) - about 6 dB.
+const FLOOR_THRESHOLD = -20;
+const FLOOR_RATIO = 3;
 // A sound this long (s) or longer lasts (see Heard): a dribble's or a
 // catch's is over as it lands, whatever the speed.
 const LASTS_FROM = 0.5;
-// A crowd's layer kept going (see grains.ts) this long (s) after it was
+// A crowd's layer kept going (see reels.ts) this long (s) after it was
 // last wanted - while its level dies away - and put down this far ahead of
 // the sound clock.
 const BED_HOLD = 0.8;
@@ -90,52 +107,54 @@ const brightOf = (buf: AudioBuffer): number => {
 const TONE_FULL = 12000;
 // A crowd letting go is at full voice this long after its moment (s): its
 // recording started that far before where its crowd gets there (see
-// onsetOf) - a basket's roar on the basket, not a beat after it, whatever
-// the recording's own lead-in.
+// swellOf) - a basket's roar on the basket, not a beat after it, whatever
+// the recording's own lead-in - and is this loud there (dB, at MIX 1),
+// whatever it was recorded at. The whole building's comes from both sides:
+// two of its recordings at once, one off either way.
 const SWELL_LEAD = 0.3;
+const SWELL_LOUD = -17.5;
+const SWELL_PAN = 0.6;
 // A sound cut short (see Heard's lasts) dies away over this long (s).
 const CUT_FADE = 0.03;
 
-// THE CROWD AS LOUD AS ITS LEVEL (0 to 1): from its quietest layer's
-// loudness (dB, read off the recordings - the site's or a sound pack's)
-// up evenly in dB, by as much as the layers span - no less than the
-// footage's murmur to a building shaking - so a basket's lift is as loud
-// whatever the layers are. Heard through the two layers either side of
-// that loudness, each by how much of it makes it up (their crowds crossing
-// from one to the other); what the layers can't reach made up in gain.
-const SPAN_LEAST = 12;
-const MAKEUP_MOST = 4;
+// THE CROWD AS LOUD AS ITS LEVEL (0 to 1): evenly in dB from its quietest
+// up, by as much as a broadcast's is - a basket brings it up some 6 dB from
+// the play before it, the biggest 9 or 10 (measured; the crowd letting go
+// on top of its layers is part of that) - whatever its layers were recorded
+// at. Heard through one layer at a time (see reels.ts), each for its share
+// of the range, but where one gives way to the next (`LAYER_CROSS` of the
+// level either side); under `LAYER_FROM` always the quietest.
+const CROWD_QUIET = -31;
+const CROWD_SPAN = 12;
+const LAYER_FROM = 0.15;
+const LAYER_CROSS = 0.05;
+const MAKEUP_MOST = 8;
 export const bedMix = (
 	level: number,
 	loud: readonly (number | undefined)[],
 ): number[] => {
 	const w = loud.map(() => 0);
 	const have = loud.flatMap((q, j) => (q === undefined ? [] : [j]));
-	if (have.length === 0) {
+	const n = have.length;
+	if (n === 0) {
 		return w;
 	}
-	const q = (j: number) => loud[j]!;
-	const P = (db: number) => 10 ** (db / 10);
-	const q0 = q(have[0]!);
-	const top = Math.max(...have.map(q));
-	const want =
-		q0 + Math.min(1, Math.max(0, level)) * Math.max(SPAN_LEAST, top - q0);
-	for (let k = 0; k + 1 < have.length; k++) {
-		const a = have[k]!;
-		const b = have[k + 1]!;
-		if (want >= Math.min(q(a), q(b)) && want <= Math.max(q(a), q(b))) {
-			const span = P(q(b)) - P(q(a));
-			const x = Math.abs(span) < 1e-15 ? 0.5 : (P(want) - P(q(a))) / span;
-			w[a] = Math.sqrt(Math.max(0, 1 - x));
-			w[b] = Math.sqrt(Math.min(1, Math.max(0, x)));
-			return w;
-		}
+	const l = Math.min(1, Math.max(0, level));
+	const want = CROWD_QUIET + CROWD_SPAN * l;
+	const gain = (j: number) =>
+		Math.min(MAKEUP_MOST, 10 ** ((want - loud[j]!) / 20));
+	if (n === 1) {
+		w[have[0]!] = gain(have[0]!);
+		return w;
 	}
-	// (Past the loudest layer - or a pack's out of order: the nearest one.)
-	const near = have.reduce((m, j) =>
-		Math.abs(q(j) - want) < Math.abs(q(m) - want) ? j : m,
-	);
-	w[near] = Math.min(MAKEUP_MOST, Math.sqrt(P(want) / P(q(near))));
+	const each = (1 - LAYER_FROM) / n;
+	const k = Math.min(n - 1, Math.max(1, Math.round((l - LAYER_FROM) / each)));
+	const u = (l - LAYER_FROM - k * each) / (2 * LAYER_CROSS) + 0.5;
+	const x = (Math.min(1, Math.max(0, u)) * Math.PI) / 2;
+	const a = have[k - 1]!;
+	const b = have[k]!;
+	w[a] = u >= 1 ? 0 : gain(a) * Math.cos(x);
+	w[b] = u <= 0 ? 0 : gain(b) * Math.sin(x);
 	return w;
 };
 
@@ -213,12 +232,16 @@ export class GameSound {
 	private readonly master: GainNode;
 	private readonly limiter: DynamicsCompressorNode | undefined;
 	private readonly floor: GainNode;
+	private readonly floorMics: DynamicsCompressorNode | undefined;
 	private readonly crowd: GainNode;
 	private readonly bedGains: GainNode[];
 	// The crowd through the building's microphones (see tone.ts), and its
-	// layers as stretches that never come round again (grains.ts).
+	// layers played straight through (reels.ts).
 	private readonly tone: ReturnType<typeof crowdTone>;
-	private readonly grains: CrowdGrains;
+	private readonly reels: CrowdReels;
+	// Life on the floor (see score.ts lifeAt), played the same way.
+	private readonly life: GainNode;
+	private readonly court: CrowdReels;
 	private readonly bedWant: number[] = BEDS.map(() => -Infinity);
 	private readonly music: GainNode;
 	private readonly musicGains: GainNode[];
@@ -227,10 +250,12 @@ export class GameSound {
 	// The building's echo, and what goes into it.
 	private readonly echo: ConvolverNode | undefined;
 	private readonly echoIn: GainNode;
-	private loops: AudioScheduledSourceNode[] = [];
+	private records: (Records | undefined)[] = [];
 	private bank: Bank | undefined;
 	// Each sound's takes from the softest-sounding up (see HARD_SLOTS).
 	private readonly byHard = new Map<Slot, AudioBuffer[]>();
+	// The crowd letting go, its takes in turn (see takes.ts).
+	private readonly turns = new Map<Slot, Takes>();
 	// How loud each of the crowd's layers is (see bedMix).
 	private bedLoud: (number | undefined)[] = BEDS.map(() => undefined);
 	// The night, and the building's era: the court works out its sound by
@@ -245,6 +270,7 @@ export class GameSound {
 	private levelSet = -Infinity;
 	private tune: MusicLevels | undefined;
 	private tuneSet = -Infinity;
+	private lifeSet = -1;
 	private dead = false;
 
 	constructor(
@@ -285,7 +311,23 @@ export class GameSound {
 			this.echo = c;
 		}
 		this.floor = ctx.createGain();
-		this.floor.connect(this.out);
+		if (typeof ctx.createDynamicsCompressor === "function") {
+			const c = ctx.createDynamicsCompressor();
+			c.threshold.value = FLOOR_THRESHOLD;
+			c.knee.value = 10;
+			c.ratio.value = FLOOR_RATIO;
+			c.attack.value = 0.002;
+			c.release.value = 0.12;
+			this.floor.connect(c);
+			c.connect(this.out);
+			this.floorMics = c;
+		} else {
+			this.floor.connect(this.out);
+		}
+		this.life = ctx.createGain();
+		this.life.gain.value = 0;
+		this.life.connect(this.out);
+		this.court = new CrowdReels(ctx, [this.life], 0x1b56c4e9);
 		this.crowd = ctx.createGain();
 		this.tone = crowdTone(ctx);
 		this.crowd.connect(this.tone.into);
@@ -296,9 +338,12 @@ export class GameSound {
 			g.connect(this.crowd);
 			return g;
 		});
-		this.grains = new CrowdGrains(ctx, this.bedGains, 0x2545f491);
+		this.reels = new CrowdReels(ctx, this.bedGains, 0x2545f491);
 		this.music = ctx.createGain();
-		this.music.connect(this.out);
+		const straight = ctx.createGain();
+		straight.gain.value = TUNE_STRAIGHT;
+		this.music.connect(straight);
+		straight.connect(this.out);
 		const musicEcho = ctx.createGain();
 		musicEcho.gain.value = ECHO_PA;
 		this.music.connect(musicEcho);
@@ -322,8 +367,7 @@ export class GameSound {
 	}
 
 	// The sounds, once they are here: the crowd's layers ready (see
-	// grains.ts) and the building's music going from now on (silent till
-	// wanted), each from its own point in its loop; the crowd's tone fitted
+	// reels.ts) and the building's music (records.ts); the crowd's tone fitted
 	// to its recordings (tone.ts); each sound's takes put in order of how
 	// hard they sound.
 	setBank(bank: Bank) {
@@ -331,34 +375,32 @@ export class GameSound {
 			return;
 		}
 		this.bank = bank;
-		const ctx = this.ctx;
-		const loop = (
-			buf: AudioBuffer | undefined,
-			into: GainNode,
-			from: number,
-		) => {
-			if (!buf) {
-				return;
-			}
-			const src = ctx.createBufferSource();
-			src.buffer = buf;
-			src.loop = true;
-			src.connect(into);
-			src.start(0, (from * buf.duration) % buf.duration);
-			this.loops.push(src);
+		const layerOf = (slot: Slot) => {
+			const whole = bank.get(slot);
+			const reel = bank.reels.get(slot);
+			return whole?.[0]
+				? { of: whole, loud: loudOf(whole[0]), layer: new WholeLayer(whole) }
+				: reel
+					? { of: reel.up, loud: reel.loud, layer: new ReelLayer(reel) }
+					: undefined;
 		};
-		const beds = BEDS.map((level) => bank.get(`bed${level}`)?.[0]);
-		for (const [j, buf] of beds.entries()) {
-			this.bedLoud[j] = buf ? loudOf(buf) : undefined;
-		}
-		this.grains.stopAll();
-		this.grains.setBuffers(beds);
+		this.court.stopAll();
+		this.court.setLayers([layerOf("court")?.layer]);
+		const beds = BEDS.map((level) => layerOf(`bed${level}`));
+		this.bedLoud = beds.map((b) => b?.loud);
+		this.reels.stopAll();
+		this.reels.setLayers(beds.map((b) => b?.layer));
 		this.level = -1;
-		for (const [j, kind] of MUSIC_KINDS.entries()) {
-			loop(bank.get(kind)?.[0], this.musicGains[j]!, j * 0.37);
+		for (const r of this.records) {
+			r?.stop();
 		}
+		this.records = MUSIC_KINDS.map((kind, j) => {
+			const takes = bank.get(kind);
+			const of = takes?.[0] ? takes : bank.reels.get(kind);
+			return of ? new Records(this.ctx, this.musicGains[j]!, of) : undefined;
+		});
 		const tone = crowdToneOf([
-			...beds,
+			...beds.flatMap((b) => b?.of ?? []),
 			...[...SWELLS].flatMap((slot) => bank.get(slot) ?? []),
 		]);
 		this.tone.set(tone.low, tone.high, tone.gain);
@@ -373,11 +415,16 @@ export class GameSound {
 				);
 			}
 		}
-		// (Where each crowd's recording gets there, read now - not as the
-		// game goes.)
+		// (Where each crowd's recording gets there, and how loud, read now -
+		// not as the game goes.)
+		this.turns.clear();
 		for (const slot of SWELLS) {
+			const reel = bank.reels.get(slot);
+			if (reel) {
+				this.turns.set(slot, new Takes(reel));
+			}
 			for (const take of bank.get(slot) ?? []) {
-				onsetOf(take);
+				swellOf(take);
 			}
 		}
 	}
@@ -402,8 +449,12 @@ export class GameSound {
 		lasts = 0,
 		hard = -1,
 		tone = 0,
+		nth = 0,
 	) {
-		const takes = this.byHard.get(slot) ?? this.bank?.get(slot);
+		const turn = this.turns.get(slot)?.get(nth);
+		const takes = turn
+			? [turn]
+			: (this.byHard.get(slot) ?? this.bank?.get(slot));
 		if (!takes || takes.length === 0) {
 			// (One made of others: see LAYERS.)
 			const layers = LAYERS[slot];
@@ -424,6 +475,7 @@ export class GameSound {
 						lasts,
 						hard,
 						tone,
+						nth,
 					);
 				}
 			}
@@ -444,12 +496,19 @@ export class GameSound {
 					)
 				: hash01(key, 1);
 		const take =
-			takes[Math.min(takes.length - 1, Math.floor(pick * takes.length))]!;
+			takes[
+				(Math.min(takes.length - 1, Math.floor(pick * takes.length)) + nth) %
+					takes.length
+			]!;
 		src.buffer = take;
 		// (Each a little different: a few percent in pitch and level.)
 		src.playbackRate.value = rate * (0.96 + 0.08 * hash01(key, 2));
 		const g = ctx.createGain();
-		g.gain.value = g0 * (0.88 + 0.24 * hash01(key, 3));
+		const swell = SWELLS.has(slot) ? swellOf(take) : undefined;
+		g.gain.value =
+			g0 *
+			(0.88 + 0.24 * hash01(key, 3)) *
+			(swell ? 10 ** ((SWELL_LOUD - swell.loud) / 20) : 1);
 		src.connect(g);
 		let tail: AudioNode = g;
 		// (Far off: its top end lost on the way.)
@@ -482,8 +541,8 @@ export class GameSound {
 		}
 		const start = Math.max(ctx.currentTime, when);
 		// (A crowd letting go: from just before it gets there.)
-		const from = SWELLS.has(slot)
-			? Math.min(take.duration * 0.5, Math.max(0, onsetOf(take) - SWELL_LEAD))
+		const from = swell
+			? Math.min(take.duration * 0.5, Math.max(0, swell.at - SWELL_LEAD))
 			: 0;
 		const sounds = (take.duration - from) / src.playbackRate.value;
 		let keep: number | undefined;
@@ -518,22 +577,34 @@ export class GameSound {
 	// One sound the court put down, `base` on the sound clock its frame's
 	// moment.
 	private heard(h: Heard, base: number) {
-		this.play(
-			h.slot,
-			base + h.after,
-			h.gain,
-			h.near,
-			h.pan,
-			h.echo,
-			h.key,
-			this.buses[h.bus as Bus]!,
-			h.fine,
-			h.rate,
-			h.pace,
-			h.lasts,
-			h.hard,
-			h.tone,
-		);
+		// (The whole building's: from both sides - see SWELL_PAN.)
+		const turns = this.turns.get(h.slot);
+		const sides =
+			h.pan === 0 &&
+			SWELLS.has(h.slot) &&
+			(turns?.sides ?? this.bank?.get(h.slot)?.length ?? 0) > 1
+				? 2
+				: 1;
+		for (let k = 0; k < sides; k++) {
+			this.play(
+				h.slot,
+				base + h.after,
+				h.gain,
+				h.near,
+				sides === 1 ? h.pan : k === 0 ? -SWELL_PAN : SWELL_PAN,
+				h.echo,
+				h.key,
+				this.buses[h.bus as Bus]!,
+				h.fine,
+				h.rate,
+				h.pace,
+				h.lasts,
+				h.hard,
+				h.tone,
+				k,
+			);
+		}
+		turns?.turn();
 	}
 
 	private crowdTo(level: number, when: number, ease: boolean) {
@@ -564,13 +635,27 @@ export class GameSound {
 	}
 
 	// The crowd's layers it is heard through at `when` kept going up to
-	// `until` (see grains.ts).
+	// `until` (see reels.ts).
 	private bedsOn(when: number, until: number) {
 		const wanted = this.bedWant.map((w) => when - w <= BED_HOLD);
-		this.grains.run(wanted, when, until);
+		this.reels.run(wanted, when, until);
+	}
+
+	private lifeTo(life: number, when: number, ease: boolean) {
+		this.court.run([true], when, when + BED_AHEAD);
+		const to = (MIX.court ?? 0.35) * life;
+		if (!ease) {
+			this.life.gain.linearRampToValueAtTime(to, when);
+		} else if (Math.abs(to - this.lifeSet) > 0.005) {
+			this.life.gain.setTargetAtTime(to, when, CROWD_EASE);
+			this.lifeSet = to;
+		}
 	}
 
 	private musicTo(tune: MusicLevels, when: number, ease: boolean) {
+		for (const [j, kind] of MUSIC_KINDS.entries()) {
+			this.records[j]?.run(tune[kind] > TUNE_HEARD, when);
+		}
 		const was = this.tune;
 		if (
 			ease &&
@@ -586,9 +671,9 @@ export class GameSound {
 			const g = this.musicGains[j]!.gain;
 			const to =
 				(MIX[kind === "musicBreak" && this.era === "organ" ? "organ" : kind] ??
-					0.4) * tune[kind];
+					0.5) * tune[kind];
 			if (ease) {
-				g.setTargetAtTime(to, when, CROWD_EASE);
+				g.setTargetAtTime(to, when, TUNE_EASE);
 			} else {
 				g.linearRampToValueAtTime(to, when);
 			}
@@ -604,6 +689,7 @@ export class GameSound {
 		// The crowd and the music as the moment has them, whatever else.
 		this.crowdTo(sc.level, now, true);
 		this.bedsOn(now, now + BED_AHEAD);
+		this.lifeTo(sc.life, now, true);
 		this.musicTo(sc.tune, now, true);
 		if (sc.held) {
 			this.out.gain.setTargetAtTime(sc.on ? 1 : 0, now, 0.1);
@@ -624,16 +710,25 @@ export class GameSound {
 	}
 
 	// A FILM'S SOUND (see film tooling and score.ts film): onto a sound
-	// clock starting at 0, for an OfflineAudioContext to render.
+	// clock starting at 0, for an OfflineAudioContext to render (all of the
+	// crowd here first: see allIn).
+	async allIn() {
+		await Promise.all([
+			this.reels.all(),
+			this.court.all(),
+			...[...this.turns.values(), ...this.records].map((r) => r?.all()),
+		]);
+	}
 	hearAll(film: SoundFilm) {
 		if (!this.bank) {
 			return;
 		}
 		this.filming = true;
 		this.out.gain.setValueAtTime(1, 0);
-		for (const { when, level, tune } of film.levels) {
+		for (const { when, level, life, tune } of film.levels) {
 			this.crowdTo(level, when, false);
 			this.bedsOn(when, when + BED_AHEAD);
+			this.lifeTo(life, when, false);
 			this.musicTo(tune, when, false);
 		}
 		for (const h of film.heard) {
@@ -646,10 +741,12 @@ export class GameSound {
 		const now = this.ctx.currentTime;
 		this.out.gain.cancelScheduledValues(now);
 		this.out.gain.setTargetAtTime(0, now, 0.05);
-		const { master, limiter, echo, echoIn, grains, tone } = this;
-		const sources = this.loops;
+		const { master, limiter, echo, echoIn, reels, court, tone, floorMics } =
+			this;
+		const records = this.records;
 		setTimeout(() => {
-			grains.stopAll();
+			reels.stopAll();
+			court.stopAll();
 			for (const n of tone.nodes) {
 				const src = n as Partial<AudioScheduledSourceNode>;
 				if (typeof src.stop === "function") {
@@ -661,16 +758,12 @@ export class GameSound {
 				}
 				n.disconnect();
 			}
-			for (const s of sources) {
-				try {
-					s.stop();
-				} catch {
-					// (Never started.)
-				}
-				s.disconnect();
+			for (const r of records) {
+				r?.stop();
 			}
 			echoIn.disconnect();
 			echo?.disconnect();
+			floorMics?.disconnect();
 			master.disconnect();
 			limiter?.disconnect();
 		}, 300);
@@ -680,7 +773,7 @@ export class GameSound {
 // The whole game this much louder than its sounds as mixed (MIX): about a
 // TV game's level, the limiter keeping the loudest moments in. (A slider's
 // half way is about half as loud to the ear.)
-const LOUDNESS = 1.7;
+const LOUDNESS = 1.9;
 const volumeGain = (v: number) => {
 	const u = Math.min(1, Math.max(0, v));
 	return LOUDNESS * u * u;

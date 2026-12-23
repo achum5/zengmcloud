@@ -100,6 +100,20 @@ const MOST: Partial<Record<keyof Pose, number>> = {
 	elbowN: 110,
 	elbowF: 110,
 };
+// (A man losing his feet goes past what one on them ever does: sat back on
+// his hands, over sideways on the one - see falls.ts. Fitted, so, within
+// these.)
+const DOWN_LEAST: typeof LEAST = { ...LEAST, lean: -80, tilt: -75, twist: -70 };
+const DOWN_MOST: typeof MOST = { ...MOST, lean: 85, tilt: 75, twist: 70 };
+let bounds = [LEAST, MOST] as const;
+export const fittedDown = <T>(fit: () => T): T => {
+	bounds = [DOWN_LEAST, DOWN_MOST];
+	try {
+		return fit();
+	} finally {
+		bounds = [LEAST, MOST];
+	}
+};
 // How much each bone counts: his spine most, his hands and feet least (the
 // film has them least surely).
 const SPINE_W = 1.5;
@@ -184,10 +198,11 @@ export const poseFrom = (x: readonly number[]): Pose => {
 	return pose(q);
 };
 export const kept = (x: number[]) => {
+	const [least, most] = bounds;
 	FIT.forEach((k, i) => {
 		x[i] = Math.min(
-			MOST[k] ?? Infinity,
-			Math.max(LEAST[k] ?? -Infinity, x[i]!),
+			most[k] ?? Infinity,
+			Math.max(least[k] ?? -Infinity, x[i]!),
 		);
 	});
 	return x;

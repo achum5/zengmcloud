@@ -279,10 +279,10 @@ const LONG_CALLS = new Set<Fx["call"]>([
 ]);
 
 // AS LONG AS HE BLOWS IT (s): an official's blast for a foul, hard and
-// held, some of the time a touch longer; his short one for the rest, a
-// quick tweet. No two alike.
-const BLAST_LONG: [number, number] = [0.55, 1.05];
-const BLAST_SHORT: [number, number] = [0.22, 0.42];
+// held, about half a second and more; his short one for the rest as long
+// as it was blown (its recording's own: see bank.ts). No two alike.
+const BLAST_LONG: [number, number] = [0.45, 0.85];
+const BLAST_SHORT: [number, number] = [0.6, 0.75];
 const blastOf = (t: number, long: boolean): number => {
 	const [a, b] = long ? BLAST_LONG : BLAST_SHORT;
 	return a + (b - a) * hash01(t, 11);

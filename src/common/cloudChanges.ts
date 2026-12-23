@@ -16,6 +16,36 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1915,
+		date: "2026-12-23",
+		text: '3D games: the sound is rebuilt to sound like an NBA game on TV. The crowd is minutes of real arena crowds now instead of short loops, so it rises and falls like one. The arena plays beats under possessions and gets "DE-FENSE" going, the refs\' whistles match real NBA whistles, and you can hear shoes, players and coaches shouting on the floor. Turn it on with the speaker button in a 3D game.',
+	},
+	{
+		n: 1914,
+		date: "2026-12-23",
+		text: "3D games look a little sharper on most phones and are less work to draw. The picture has up to a third more pixels in it, and the game now sends the graphics chip half as many instructions for every frame, with no more memory used. Computers get the lighter half too. If a phone can't keep up with the sharper picture, it goes back to the size it had before by itself.",
+	},
+	{
+		n: 1913,
+		date: "2026-12-23",
+		text: "3D games: ankle breakers. When a crossover or a cut really catches a defender leaning the wrong way, and the play pays off, he rocks back on his heels, puts a hand down, or goes all the way to the floor, then gets up and runs back into the play. How badly he is caught, his quickness and strength, and the ball handler's dribbling decide it. It comes a bit more than once a game, a full fall much less often, and it never changes a result.",
+	},
+	{
+		n: 1912,
+		date: "2026-12-23",
+		text: "3D games: players talk with their hands now, about as often as in a real NBA game. They call for the ball when they're open, show a target before a pass, point out screens and switches, call the play coming up the floor and wave teammates to their spots. Every signal comes from what's happening in the play, and some players talk a lot more than others.",
+	},
+	{
+		n: 1911,
+		date: "2026-12-23",
+		text: "3D games: poster dunks. When somebody goes up with a dunker and gets it, their bodies meet in the air and he is knocked back or put on the floor. The bench jumps up, the dunker stares him down, and then you get the replay. It comes about once a game, as in the NBA, and never changes a result.",
+	},
+	{
+		n: 1910,
+		date: "2026-12-23",
+		text: "3D games: Houston plays in its own arena now, the real building level by level: black seats, two floors of open suites along the sides, big round columns in the corners, padded sheets under the roof, and the giant scoreboard that is one screen all the way around with another one inside it. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1909,
 		date: "2026-12-23",
 		text: "3D games show off the arenas. A game opens on the building with its name, then cuts to the tip. You also see it between quarters, at some timeouts and after the final, as a slow moving shot from up in the seats or down on the floor. Phones get their own lighter version.",
