@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2008,
+		n: 2011,
 		date: "2026-12-23",
 		text: "3D games: when two players are up against each other, their legs go through each other much less. A player puts his foot down where there is room beside the other man's leg and swings his own leg round it, the way real players do.",
+	},
+	{
+		n: 2010,
+		date: "2026-12-23",
+		text: "Hovering looks better everywhere: game cards, news stories and team names rise or light up under your mouse, instead of underlining every line. Plain links like player names still underline, with a thinner line that fades in.",
+	},
+	{
+		n: 2009,
+		date: "2026-12-23",
+		text: "3D games: the black curtain behind the scorer's table is gone in every arena. The crowd comes right down behind the table, the way it does on TV, and each arena shows its own rows, aisles and tunnels there.",
+	},
+	{
+		n: 2008,
+		date: "2026-12-23",
+		text: "Live scores at the top always sit in their own row under the main bar now, even when only one or two games are on. They no longer squeeze in beside the date and get cut off.",
 	},
 	{
 		n: 2007,

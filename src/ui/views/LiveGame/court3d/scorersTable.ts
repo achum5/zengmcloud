@@ -15,16 +15,16 @@ import {
 import { depthOf, project, type Camera } from "./camera.ts";
 import { TABLE_SEAT_Y, TABLE_SEATS } from "./crew.ts";
 import type { CrowdFace } from "./crowdFaces.ts";
+import { SECOND_ROW_BACK } from "./farFloor.ts";
 import { shade } from "./figure.ts";
 import type { Pt3 } from "./geometry.ts";
 import type { Painter } from "./painter.ts";
-import type { TexturedPlane } from "./planes.ts";
 
 // THE SCORER'S TABLE AS IT IS ON TV. Behind it the officials and the media
 // sit in two rows: the first at the table itself, its top covered in
-// monitors, laptops, papers and water bottles; the second up a step behind
-// them at a counter of their own, its top in the home color; and a black
-// curtain behind them all. The four at the table who keep the book and the
+// monitors, laptops, papers and water bottles; the second, in a building with
+// the room for it (see farFloor.ts), up a step behind them at a black counter
+// of their own - and the crowd right behind. The four at the table who keep the book and the
 // clocks are men of the game's own (see crew.ts); the rest are the
 // people courtside's, made in Blender (see courtsidePeople.ts). (Or, where
 // there is no card to draw them, painted once, each in his seat, and stood
@@ -46,13 +46,8 @@ const COUNTER_Z = 4;
 // The second row, up on a step behind it: so many of them, along it.
 const BACK_N = 12;
 const BACK_Y = -10.75;
-const RISER_Y1 = -11.5;
+const RISER_Y1 = SECOND_ROW_BACK;
 const RISER_Z = 1.6;
-// The curtain, hung behind it all from end to end of the table.
-const CURTAIN_Y = -11.6;
-const CURTAIN_H = 7.6;
-const CURTAIN_X0 = TABLE_X0 - 0.4;
-const CURTAIN_X1 = TABLE_X1 + 0.4;
 // How high each row sits (feet off what he sits on): high enough at the
 // table to be seen over it, chest and head, the way they are on TV.
 const FRONT_SEAT = 2.45;
@@ -76,21 +71,14 @@ export type ScorersTable = {
 	atlas: () => PicCanvas;
 	cols: number;
 	people: { at: Pt3; cell: number; back: boolean }[];
-	// Them as the people made in Blender.
+	// Them as the people made in Blender: all of them, and those at the table
+	// alone.
 	solid: Person[];
+	solidFront: Person[];
 	items: Item[];
-	curtain: PicCanvas;
-	// The counter's top.
-	felt: string;
 };
-
-const CURTAIN: TexturedPlane = {
-	origin: { x: CURTAIN_X0, y: CURTAIN_Y, z: CURTAIN_H },
-	alongX: { x: 1 / 4, y: 0, z: 0 },
-	alongY: { x: 0, y: 0, z: -1 / 4 },
-	w: Math.round((CURTAIN_X1 - CURTAIN_X0) * 4),
-	h: Math.round(CURTAIN_H * 4),
-};
+// The second row's counter's top.
+export const COUNTER_TOP = "#17181c";
 
 // What they wear: suits and ties, sweaters, the home team's polos.
 const SUITS = [
@@ -293,42 +281,24 @@ export const scorersTableFor = (
 		}
 	}
 
-	// The curtain: black, in folds, on its pipe.
-	const curtain = makeCanvas();
-	curtain.width = CURTAIN.w;
-	curtain.height = CURTAIN.h;
-	const cc = pen2d(curtain)!;
-	cc.fillStyle = "#0b0b0e";
-	cc.fillRect(0, 0, curtain.width, curtain.height);
-	const fold = 0.55 * 4;
-	for (let fx = 0; fx < curtain.width; fx += fold) {
-		const grad = cc.createLinearGradient(fx, 0, fx + fold, 0);
-		grad.addColorStop(0, "#08080a");
-		grad.addColorStop(0.45, "#16161b");
-		grad.addColorStop(1, "#08080a");
-		cc.fillStyle = grad;
-		cc.fillRect(fx, 1, fold, curtain.height - 1);
-	}
-	cc.fillStyle = "#2a2b30";
-	cc.fillRect(0, 0, curtain.width, 1);
+	// (Each as high as he sits: see FRONT_SEAT.)
+	const solid = people.map((p, i): Person => ({
+		at: { ...p.at, z: p.at.z + (p.back ? BACK_SEAT : FRONT_SEAT) - SEAT },
+		face: { x: 0, y: 1 },
+		who: whos[i]!,
+		cell: 500 + i,
+		home: true,
+		rise: 1,
+		works: true,
+	}));
 
 	return {
 		atlas: () => atlas ?? paint(),
 		cols,
 		people,
-		// (Each as high as he sits: see FRONT_SEAT.)
-		solid: people.map((p, i) => ({
-			at: { ...p.at, z: p.at.z + (p.back ? BACK_SEAT : FRONT_SEAT) - SEAT },
-			face: { x: 0, y: 1 },
-			who: whos[i]!,
-			cell: 500 + i,
-			home: true,
-			rise: 1,
-			works: true,
-		})),
+		solid,
+		solidFront: solid.filter((_, i) => !people[i]!.back),
 		items,
-		curtain,
-		felt: shade(homeC, -0.12),
 	};
 };
 
@@ -478,14 +448,13 @@ const drawItem = (p: Painter, it: Item) => {
 	}
 };
 
-// Behind the table: the curtain, the step the second row is up on, them,
+// Behind the table: the step the second row is up on, them,
 // their counter and what is on it. Before anything else at the table or
 // the benches (the furthest back of it all).
 export const drawTableBack = (p: Painter, cam: Camera, t: ScorersTable) => {
-	if (depthOf(cam, { x: (TABLE_X0 + TABLE_X1) / 2, y: CURTAIN_Y, z: 0 }) < 0) {
+	if (depthOf(cam, { x: (TABLE_X0 + TABLE_X1) / 2, y: RISER_Y1, z: 0 }) < 0) {
 		return;
 	}
-	p.plane(CURTAIN, t.curtain, 6, 2);
 	box(
 		p,
 		cam,
@@ -508,7 +477,7 @@ export const drawTableBack = (p: Painter, cam: Camera, t: ScorersTable) => {
 		COUNTER_Y1,
 		COUNTER_Z,
 		"#0d0e12",
-		t.felt,
+		COUNTER_TOP,
 		"#0a0a0d",
 	);
 	for (const it of t.items) {
