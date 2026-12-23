@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1969,
+		n: 1970,
 		date: "2026-12-23",
 		text: "3D games: a player knocked to the floor stays where he fell instead of sliding back along it, players lined up for a free throw don't wander off across the lane while the shooter has the ball, and a player who stops for a split second or picks up a loose ball no longer snaps upright before he runs off.",
+	},
+	{
+		n: 1969,
+		date: "2026-12-23",
+		text: "3D games: players no longer stand like statues when play stops. At free throws and after whistles they shift their weight, look round, wipe their hands, tug at their shorts, lean on their knees and say something to the man next to them, each in his own time. Between free throws the referee now steps in and takes the ball as it comes off the net. Before, it hung in the air waiting for him.",
 	},
 	{
 		n: 1968,
