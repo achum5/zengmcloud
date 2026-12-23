@@ -177,13 +177,25 @@ one. `settings.meetW` 0 turns it off.
 who sees the ball driven in, is as much nearer the spot beside the rim on his
 side 0.4 s on as NBA mates in his place were: by how far his man is from the
 ball, how far in the drive is, how far out he is and how fast he is going in,
-at his own draw among them - and keeps the room off the ball they kept
-(`inRoom`; `mateRoom.ts` is every mate's, and keeps him out). He looks
+at his own draw among them - in a straight line (`IN_ACROSS`), and no nearer
+the ball than most of them came (`inRoom`, `IN_LOW`; `mateRoom.ts` is every
+mate's, and keeps him out). He looks
 again the moment it happens, and once his man has left him goes in over where
-the plan had him. Not the man the ball is going to, one with a screen to set
-or a run to make, or the shooter near his shot. Fitted on 75 SportVU games.
+the plan had him. So does a screener
+off his screen as the ball is driven in. Not the man the ball is going to, one
+with a screen to set or a run to make, or the shooter near his shot. Fitted on
+75 SportVU games.
 `settings.behindW` 0 turns it off. After the shot, `../glass.ts` (jumpers)
-and `../glassClose.ts` (shots let go inside 10 ft) take over.
+and `../glassClose.ts` (shots let go inside 10 ft) take over. They go by the
+clock of the release while men are on their way in, by the rim's once they turn
+to go (`GLASS_SLIP`): a man runs in the same however long the ball is up there.
+
+**Off his screen** (`screenWay.ts`, `OFF HIS SCREEN` in `engine.ts`). From just
+before he is off a ball screen till 2 s after he set it the screener is, every
+0.4 s, as far on his way to the place drawn for him as NBA screeners who stayed
+as long and went as far: on the move before he is off it, quickest half way.
+Fitted on 60 SportVU games, 21 more held out. `settings.scrWayW` 0 turns it
+off.
 
 **Round the rim as the ball comes** (`roundRim.ts`, `ROUND THE RIM AS THE BALL
 COMES` in `engine.ts`). The other half of where a mate off the ball is: how far

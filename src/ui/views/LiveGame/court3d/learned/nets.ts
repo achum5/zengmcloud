@@ -316,6 +316,8 @@ export type Settings = {
 	// unsaid.)
 	scrWho?: number[];
 	scrOffW?: number;
+	// (And how hard to NBA screeners' way there, screenWay.ts: 0 off.)
+	scrWayW?: number;
 	// (A look halfway through a man's move, nothing new since he chose it,
 	// leans to where he is going - engine.ts CONT_SIG: how near a move's
 	// start goes to his way to count, ft; 0 off, every look draws afresh.)
