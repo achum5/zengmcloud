@@ -19,6 +19,7 @@
 
 import { COURT_H, COURT_W } from "./geometry.ts";
 import {
+	CLOSE_FLIGHT,
 	CLOSE_REB,
 	CLOSE_RHO,
 	CLOSE_RHOW,
@@ -45,12 +46,22 @@ export const glassRow = (side: GlassSide, far: number): number =>
 // (Each table row this far apart (feet) from the rim, out to the last.)
 const GLASS_G = 2;
 // (The times of the table's columns: 0.5 s after the release; then the ball
-// at the rim, and this long (ms) on from it. A make, the last of them he
-// goes to is GLASS_LAST on; a miss, the last before it is had.)
+// at the rim, and this long (ms) on from it, of a shot in the air as long as
+// such shots are - GLASS_FLIGHT from far, CLOSE_FLIGHT from in close. A make,
+// the last of them he goes to is GLASS_LAST on; a miss, the last before it is
+// had.)
 const GLASS_LEAD = 500;
-// (Up and in at once - a dunk: no column for as it gets to the rim, let go
-// this short of it, ms.)
-const GLASS_SOON = 100;
+const GLASS_FLIGHT = 1100;
+// (One in the air longer or shorter than that moves them later or sooner by
+// this much of the difference. None while he goes in: a man on his way runs
+// in the same whether it is up there 0.2 s or 0.8 s - from 12-18 ft out going
+// in, 8.3, 8.8, 8.0 ft from the rim 0.6 s after shots let go from 4-10 ft in
+// the air under 0.35 s, under 0.65 s and over it (81 NBA games). All of it by
+// the time he turns to go. Asked by the rim's clock all through, he slowed
+// down on his way to it, or backed out and came again.)
+const GLASS_SLIP = [0, 0, 0.5, 1, 1, 1] as const;
+// (And never closer together than this, ms.)
+const GLASS_STEP = 100;
 const GLASS_AFTER = [0, 300, 600, 900, 1200, 1500] as const;
 export const GLASS_LAST = 600;
 export const GLASS_LATEST = 1500;
@@ -439,6 +450,30 @@ const glassThen = (
 	}
 	return glassV(tab, row, draws, scale, d0, n - 1);
 };
+// (How long a shot of a row is in the air, as its columns are.)
+const flightOf = (row: number): number =>
+	row < 3 ? GLASS_FLIGHT : CLOSE_FLIGHT[row < 6 ? 0 : 1];
+// (The moments of the table for a shot let go at R, at the rim at A, of a
+// kind in the air `flight` ms, into glassTimes and glassKs: how many. Where
+// he is at R (column -1), 0.5 s on if it is still well short of the rim then,
+// then each of the rest, see GLASS_SLIP.)
+const momentsInto = (R: number, A: number, flight: number): number => {
+	let n = 0;
+	glassTimes[n] = R;
+	glassKs[n++] = -1;
+	if (GLASS_LEAD < flight - GLASS_STEP) {
+		glassTimes[n] = R + GLASS_LEAD;
+		glassKs[n++] = 0;
+	}
+	for (let j = 0; j < GLASS_AFTER.length; j++) {
+		glassTimes[n] = Math.max(
+			glassTimes[n - 1]! + GLASS_STEP,
+			R + flight + GLASS_AFTER[j]! + (A - R - flight) * GLASS_SLIP[j]!,
+		);
+		glassKs[n++] = j + 1;
+	}
+	return n;
+};
 export const glassAt = (
 	row: number,
 	d0: number,
@@ -447,17 +482,7 @@ export const glassAt = (
 	A: number,
 	t: number,
 ): { out: number; round: number } => {
-	let n = 0;
-	glassTimes[n] = R;
-	glassKs[n++] = -1;
-	if (R + GLASS_LEAD < A - 100) {
-		glassTimes[n] = R + GLASS_LEAD;
-		glassKs[n++] = 0;
-	}
-	for (let j = A - R < GLASS_SOON ? 1 : 0; j < GLASS_AFTER.length; j++) {
-		glassTimes[n] = A + GLASS_AFTER[j]!;
-		glassKs[n++] = j + 1;
-	}
+	const n = momentsInto(R, A, flightOf(row));
 	return {
 		out: glassThen(GLASS_TAB, row, us.out, 0.1, d0, n, t),
 		round: glassThen(GLASS_ROUND, row, us.round, Math.PI / 180, d0, n, t),
@@ -493,24 +518,18 @@ export const glassSpot = (
 	};
 };
 
-// The moments of the table for a shot let go at R, at the rim at A (ms), and
-// its column at each: where he is at R (-1), 0.5 s on (if that is before it
-// gets there), then as it does and GLASS_AFTER on from it.
+// The moments of the table for a shot let go at R, at the rim at A (ms), of
+// a kind in the air `flight` ms, and its column at each (see momentsInto).
 export const glassMoments = (
 	R: number,
 	A: number,
+	flight: number = GLASS_FLIGHT,
 ): { ts: number[]; ks: number[] } => {
-	const ts = [R];
-	const ks = [-1];
-	if (R + GLASS_LEAD < A - 100) {
-		ts.push(R + GLASS_LEAD);
-		ks.push(0);
-	}
-	for (let j = A - R < GLASS_SOON ? 1 : 0; j < GLASS_AFTER.length; j++) {
-		ts.push(A + GLASS_AFTER[j]!);
-		ks.push(j + 1);
-	}
-	return { ts, ks };
+	const n = momentsInto(R, A, flight);
+	return {
+		ts: Array.from(glassTimes.subarray(0, n)),
+		ks: Array.from(glassKs.subarray(0, n)),
+	};
 };
 
 // A man's way through those spots (`at`) at those moments (`ts`, ms), going
@@ -576,7 +595,7 @@ export const glassWay = (
 	A: number,
 ): ((t: number) => { x: number; y: number }) => {
 	const d0 = Math.hypot(P.x - H.x, P.y - H.y);
-	const { ts } = glassMoments(R, A);
+	const { ts } = glassMoments(R, A, flightOf(row));
 	return smoothWay(
 		ts,
 		ts.map((t, j) =>
