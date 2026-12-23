@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1990,
+		n: 1993,
 		date: "2026-12-23",
 		text: "3D games: the Clippers play in their own arena in Inglewood now, the real building level by level: black seats all the way around, the Wall climbing straight up behind one basket with no suites in it, a warm row of suites and one long ribbon board around the rest, and the giant halo scoreboard ringing the whole floor with screens on its outside and inside. Seasons before 2025 stay in the building they shared with the Lakers. The new sign comes with Apply Team Info.",
+	},
+	{
+		n: 1992,
+		date: "2026-12-23",
+		text: "3D games: players hold the ball without dribbling about twice as often as before, like NBA players do. They catch it, face up, swing the ball from hip to hip, bring it up over their heads to look for a teammate, then go hard when they put it on the floor. The ball moves in their hands the way it did in real NBA players' hands, instead of sitting on one hip.",
+	},
+	{
+		n: 1991,
+		date: "2026-12-23",
+		text: "3D games on iPhones: the sound is built to come back after a call, a locked screen or another app, and if it doesn't, tapping the screen restarts it. Whistles and baskets from before you turned the sound on no longer all go off at once. Sound stays with the picture on Bluetooth earbuds, and leaving a game lets your own music play again.",
+	},
+	{
+		n: 1990,
+		date: "2026-12-23",
+		text: "3D games: players battle longer inside. A defender near the basket moves with his man now, step for step, instead of a beat behind him, and when a shot goes up he gets into his man and stays on him for the rebound.",
 	},
 	{
 		n: 1989,

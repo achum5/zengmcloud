@@ -15,13 +15,11 @@ import {
 	type LearnedResult,
 	type LearnedStart,
 	playLearned,
-	RIM_X,
-	RIM_Y,
 } from "./engine.ts";
-import { firstBounceOdds } from "./firstBounce.ts";
 import { hash01 } from "../stepper.ts";
-import { inchesOf, stepsPerSecond } from "../possession/gait.ts";
+import { inchesOf } from "../possession/gait.ts";
 import { goAt, heldOdds } from "./holds.ts";
+import { GATHER_STEPS, STOOD_PACE, stepsAt } from "./inHand.ts";
 import type { Nets } from "./nets.ts";
 import { passAirMs } from "./passAir.ts";
 import { ratedInputs } from "../rated/inputs.ts";
@@ -38,11 +36,6 @@ const SPOT_OFF = 2;
 // The engine's frames are a tenth apart; the floor's half that.
 const FRAME = 100;
 const HALF = 50;
-// The shooter caught it this long before his shot at the most (tenths), he
-// shoots it off the catch, no bounce first. (NBA, 13 games: of shots caught
-// from a mate 0.6 to 1.2 s before the shot 7% had a dribble first, 1.2 to
-// 1.5 s 56%, 1.5 to 2 s 89%.)
-const CATCH_SHOOT = 12;
 // (His shot begun no longer than this before he lets it go, ms: a dunk's
 // gather and rise, the slowest stroke's dip and rise.)
 const SHOT_LEAD = 1200;
@@ -322,19 +315,10 @@ export const screensOf = (
 const wordsOf = (
 	frames: LearnedFrame[],
 	off: boolean[],
-	shooter: number,
-	// The man it starts with: already on his dribble, or had it this many
-	// tenths (caught just before the start, or off a board, chinned).
-	first: { bounced: boolean; had: number },
-	// The window ends in his shot (not a turnover), and its draws.
-	shoots: boolean,
-	seed: number,
 	// (The screens the engine had set: who, and the frames he stood on it.)
 	sets: { m: number; a: number; b: number; u?: number }[] = [],
-	inchesFor: (m: number) => number | undefined = () => undefined,
 ): string[][] => {
 	const n = frames.length;
-	const way = frames.map((fr) => fr.xy);
 	const pace = (f: number, m: number) => {
 		const a = frames[Math.max(0, f - 1)]!.xy;
 		const b = frames[Math.min(n - 1, f + 1)]!.xy;
@@ -350,85 +334,13 @@ const wordsOf = (
 	const O = off.flatMap((x, i) => (x ? [i] : []));
 	const D = off.flatMap((x, i) => (x ? [] : [i]));
 	const screening = screensOf(frames, O, D, pace, dist, sets);
-	// (Caught: held till his first bounce, if it comes, as NBA men's came
-	// - see firstBounce.ts - then bounced till he lets it go. The man it
-	// starts with as the director has him. The shooter's own last catch,
-	// his shot that soon after it: caught and shot, not bounced first -
-	// what steps he takes with it are seen to by noCarry.ts.)
-	const ends = new Int32Array(n);
-	for (let f = n - 1; f >= 0; f--) {
-		const h = frames[f]!.holder;
-		ends[f] = f + 1 < n && frames[f + 1]!.holder === h ? ends[f + 1]! : f;
-	}
-	const [rx, ry] = [RIM_X, RIM_Y];
-	let caught = -1;
-	for (let f = n - 1; f > 0; f--) {
-		if (frames[f]!.holder === shooter && frames[f - 1]!.holder !== shooter) {
-			caught = f;
-			break;
-		}
-	}
-	const shotOff = caught > 0 && n - 1 - caught <= CATCH_SHOOT;
-	let had = frames[0]?.holder ?? -1;
-	let since = -first.had;
-	let bounced = first.bounced;
-	let went = 0;
-	// (Off with it from here, if not before: see setsOffAt.)
-	const offWith = (m: number, f: number): number =>
-		m < 0
-			? Infinity
-			: setsOffAt(
-					way,
-					m,
-					f,
-					ends[f]!,
-					f === 0 && first.had >= HAD_STOPPED,
-					inchesFor(m),
-				);
-	let goes = offWith(had, 0);
-	return frames.map((fr, f) => {
-		if (fr.holder !== had) {
-			had = fr.holder;
-			since = f;
-			bounced = false;
-			went = 0;
-			goes = offWith(had, f);
-		}
-		return off.map((o, m) => {
+	return frames.map((fr, f) =>
+		off.map((o, m) => {
 			const v = pace(f, m);
 			if (o) {
 				if (fr.holder === m) {
-					if (shotOff && m === shooter && f >= caught) {
-						return "hold";
-					}
-					if (!bounced) {
-						const xy = fr.xy;
-						if (f > since && f > 0) {
-							const w = frames[f - 1]!.xy;
-							went += Math.hypot(
-								xy[2 * m]! - w[2 * m]!,
-								xy[2 * m + 1]! - w[2 * m + 1]!,
-							);
-						}
-						let room = Infinity;
-						for (const d of D) {
-							room = Math.min(room, dist(f, m, d));
-						}
-						const end = ends[f]!;
-						bounced =
-							f >= goes ||
-							hash01(seed * 31 + m, f) <
-								firstBounceOdds({
-									since: Math.max(0, f - since) / 10,
-									left: (end - f) / 10,
-									pace: v,
-									room,
-									rim: Math.hypot(xy[2 * m]! - rx, xy[2 * m + 1]! - ry),
-									shot: shoots && m === shooter && end === n - 1,
-									went,
-								});
-					}
-					return bounced ? "dribble" : "hold";
+					// (As the engine had him: inHand.ts.)
+					return fr.dribbles ? "dribble" : "hold";
 				}
 				return screening[f]![m] ? "screen" : v > 9 ? "run" : "walk";
 			}
@@ -441,8 +353,8 @@ const wordsOf = (
 			// looks like a spider.)
 			const mu = fr.mu[m]!;
 			return mu === fr.holder && dist(f, m, mu) < 8 ? "slide" : "help";
-		});
-	});
+		}),
+	);
 };
 
 // HIS PIVOT FOOT. A man with the ball in his hands, not yet bounced, may
@@ -462,11 +374,9 @@ const wordsOf = (
 // is back on it, he has it where he is. The shooter who lets it go from his
 // hands, no bounce, is planted where he lets it go (the game's spot), eased
 // onto it through his gather. A man going on with it, past his gather, bounces it -
-// see firstBounce.ts (how far he has come with it, how fast) and noCarry.ts.
+// see inHand.ts and noCarry.ts.
 // (Steps counted as noCarry.ts counts them; slower than STOOD_PACE ft/s, he
 // has stopped.)
-const GATHER_STEPS = 2;
-const STOOD_PACE = 1.5;
 const EASE_BACK = 5;
 const EASE_TOP = 18;
 // (The man it starts with, had it this long already (tenths): stopped.)
@@ -492,45 +402,12 @@ const gatheredBy = (
 		if (k > c && v < STOOD_PACE) {
 			return k;
 		}
-		steps += stepsPerSecond("walk", v, inches) / 10;
+		steps += stepsAt(v, inches);
 		if (steps >= GATHER_STEPS) {
 			return k + 1;
 		}
 	}
 	return e;
-};
-
-// AND HE GOES NOWHERE WITH IT IN HIS HANDS. Where the engine has him on his
-// way from there - further off than his hips get from a pivot foot, OFF_IT
-// feet - he puts it on the floor as he sets off, his last tenth within a foot
-// of it: his way is the engine's all along. (Drawn by firstBounce.ts alone,
-// one touch in twenty stood on it while the engine walked him 4 to 28 ft on,
-// then had it to make up: a passer at 28 ft/s, a man at 34 into a foul.) Not
-// with less than BOUNCE_ROOM tenths of it left: that is a step into his pass.
-const OFF_IT = 4;
-const SETS_OFF = 1;
-const BOUNCE_ROOM = 4;
-export const setsOffAt = (
-	way: readonly ArrayLike<number>[],
-	m: number,
-	c: number,
-	e: number,
-	stood: boolean,
-	height: number | undefined,
-): number => {
-	const g = stood ? c : gatheredBy(way, m, c, e, height);
-	const px = way[g]![2 * m]!;
-	const py = way[g]![2 * m + 1]!;
-	let off = g;
-	for (let k = g; k <= e; k++) {
-		const d = Math.hypot(way[k]![2 * m]! - px, way[k]![2 * m + 1]! - py);
-		if (d <= SETS_OFF) {
-			off = k;
-		} else if (d > OFF_IT) {
-			return e - off >= BOUNCE_ROOM ? off + 1 : Infinity;
-		}
-	}
-	return Infinity;
 };
 
 const plantHolds = (
@@ -787,6 +664,21 @@ export const learnedFrames = (
 		before?.kind === "fly" && "pid" in before.to && before.to.pid === holderPid
 			? (ta - before.t1) / FRAME
 			: undefined;
+	// (The man it starts with: on his dribble if the director has him on it
+	// then - unless he has just come down with it off the glass, chinned;
+	// if not, had it since his catch.)
+	let then: BallSeg | undefined;
+	for (const s of tl.ball) {
+		if (s.t0 > ta) {
+			break;
+		}
+		then = s;
+	}
+	const dribbles =
+		win.chinned !== true &&
+		then?.kind === "hold" &&
+		then.pid === holderPid &&
+		then.style !== "hold";
 	// (Each team's system of play, where the planner has them: systems.ts.)
 	const sets = N.settings.sets;
 	const tidOf = (side: Side) => players.find((p) => p.team === side)?.tid;
@@ -809,6 +701,7 @@ export const learnedFrames = (
 		back: deeper(era),
 		...(held !== undefined && held < 20 ? { held } : {}),
 		...(win.chinned ? { board: true } : {}),
+		...(dribbles ? { dribbles: true } : {}),
 		// (The sim's own shot clock at the shot, where its lines carry one, and
 		// the window back from it - no more than a full clock.)
 		sc:
@@ -900,33 +793,11 @@ export const learnedFrames = (
 	const sgn = rimX(win.team) > COURT_W / 2 ? -1 : 1;
 	const back = (x: number, y: number): [number, number] =>
 		sgn < 0 ? [COURT_W - x, COURT_H - y] : [x, y];
-	// (The man it starts with: on his dribble if the director has him on it
-	// then - unless he has just come down with it off the glass, chinned;
-	// if not, had it since his catch.)
-	let then: BallSeg | undefined;
-	for (const s of tl.ball) {
-		if (s.t0 > ta) {
-			break;
-		}
-		then = s;
-	}
 	const inchesFor = (m: number) => tl.gaits?.get(pids[m]!)?.inches;
 	const words = wordsOf(
 		got,
 		men.map((m) => m.off),
-		shooter,
-		{
-			bounced:
-				win.chinned !== true &&
-				then?.kind === "hold" &&
-				then.pid === holderPid &&
-				then.style !== "hold",
-			had: win.chinned === true ? 0 : Math.max(0, held ?? 0),
-		},
-		!win.lose,
-		seed,
 		gotSets,
-		inchesFor,
 	);
 	plantHolds(got, words, shooter, !win.lose, held ?? 0, inchesFor);
 	const at = (f: number, m: number, c: 0 | 1) =>
