@@ -24,7 +24,7 @@ export const TOP_BAND: [number, number] = [5600, 10_500];
 // How the building's microphones have the crowd: so many dB under the
 // middle down low, and up top (a broadcast's crowd: its own channels, the
 // announcers in none of them).
-export const LOW_WANT = -10;
+export const LOW_WANT = -13;
 export const HIGH_WANT = -8.5;
 export const TOP_WANT = -12;
 // Never more lift or cut than these (dB): the low end less (lifted far, a

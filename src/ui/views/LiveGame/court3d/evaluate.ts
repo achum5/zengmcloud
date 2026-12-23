@@ -4643,6 +4643,7 @@ export const forgetTurns = (tracks: Iterable<Track>) => {
 		beatYaws.delete(tr);
 		turnBits.delete(tr);
 		glances.delete(tr);
+		turnGaps.delete(tr);
 		forgetSteps(tr);
 	}
 };
@@ -4715,13 +4716,39 @@ const yawOnBeat = (tl: CourtTimeline, tr: Track, g: number): number => {
 	// (On the end of the game so far: eased over from the way it had him
 	// turning, over TURN_BLEND - not snapped round as the part takes over.)
 	const before = tookOver(tl, took, took);
-	const was = yawSince(tl, tr, g, before);
-	const laps =
-		TAU *
-		Math.round(
-			(yawSince(tl, tr, took, took) - yawSince(tl, tr, took, before)) / TAU,
-		);
-	return was + (now - was - laps) * smooth01(u);
+	const gap = gapSince(tl, tr, g, took, before);
+	return now - gap * (1 - smooth01(u));
+};
+// HOW FAR APART the two have him, at `g`: followed beat by beat from the part
+// taking over at `took` - the nearer way round there, and on from it as each
+// turns. (Each starts its count of whole turns again every TURN_ANCHOR, never
+// both at the same beat: taken as they stand, the one a turn on from the other
+// from one beat to the next, he was eased across all of that - spun right
+// round, and back, in half a second.)
+const turnGaps = new WeakMap<
+	Track,
+	{ tl: CourtTimeline; took: number; at: number; gap: number }
+>();
+const gapSince = (
+	tl: CourtTimeline,
+	tr: Track,
+	g: number,
+	took: number,
+	before: number,
+): number => {
+	const apart = (at: number) =>
+		yawSince(tl, tr, at, took) - yawSince(tl, tr, at, before);
+	let kept = turnGaps.get(tr);
+	if (!kept || kept.tl !== tl || kept.took !== took || kept.at > g) {
+		kept = { tl, took, at: took, gap: wrapAngle(apart(took)) };
+		turnGaps.set(tr, kept);
+	}
+	while (kept.at + TURN_STEP <= g) {
+		kept.at += TURN_STEP;
+		kept.gap += wrapAngle(apart(kept.at) - kept.gap);
+	}
+	// (Asked for between two beats: on from the one before it.)
+	return kept.at < g ? kept.gap + wrapAngle(apart(g) - kept.gap) : kept.gap;
 };
 // (Worked out from no further back than `took`.)
 const yawSince = (
@@ -12597,7 +12624,14 @@ const stepsIn = (
 	}
 	if (!planner) {
 		const own = tl.gaits!.get(tr.pid)!;
-		const { t0, t1: to, into, out, upBoth, dip } = plan.spans[k]!;
+		const { t0, t1, into, out, upBoth, dip } = plan.spans[k]!;
+		// (Up to a live join, his next step planned as he goes on past it - not
+		// his last one here hurried down for the end of it, a foot over by a
+		// foot and more in a hundredth of a second: see onOver.)
+		const to =
+			t1 === tl.liveJoins?.to
+				? Math.max(t1, Math.min(t1 + STEPS_PAST, runT1(tr, runCount(tr) - 1)))
+				: t1;
 		const from = cutTo && t - t0 > FOOT_CUT ? t - FOOT_BACK : t0;
 		const moveAt = (at: number) => runMove(tr, Math.max(0, runBefore(tr, at)));
 		const legs = stepInchesOf(own.inches);
@@ -12825,6 +12859,8 @@ const keptIn = (
 		]
 	);
 };
+// (How far past a live join the part before it plans his steps, ms.)
+const STEPS_PAST = 600;
 // A FOOT ON OVER A LIVE JOIN. Each part has planned his steps by itself -
 // the one up to it, the other from it on, as if he began there. So down
 // where the one last put it, it comes up for the first of the other's he
