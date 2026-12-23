@@ -59,7 +59,8 @@
 #     another; paint [(kind, [(quarter, st, from row, to row), ...])] another
 #     between two lines drawn over the rows, from point to point round it),
 #     seatW (ft); stepMats [(from row, step, riser), ...] its aisles'
-#     steps, where they change on the way up; gaps [(span)] no rows there;
+#     steps, where they change on the way up; stepFace: their uprights, if
+#     not the same; gaps [(span)] no rows there;
 #     (on flats a span whose stations have a third entry keeps square to the
 #     rows, here and in short and late);
 #     short [(span, rows)] fewer rows there; late [(span, rows)] none there
@@ -519,7 +520,8 @@ def build(k, spec):
         dk["D"], dk["Z"] = D, Z
         kind = dk.get("kind", "lower")
         tread, riser, step = dk.get("mats", ("tread", "riser", "concreteL"))
-        steps = lambda r: next(((a, b) for r0, a, b in reversed(dk.get("stepMats", ())) if r0 <= r), (step, riser))
+        face_ = dk.get("stepFace")
+        steps = lambda r: (lambda a: (a, face_ or a))(next((a for r0, a, _ in reversed(dk.get("stepMats", ())) if r0 <= r), step))
         wall = dk.get("wall", "riser")
         foot, lip = dk.get("foot", 0.0), dk.get("lip", 0.0)
         accent = dk.get("accent", "gold")
@@ -906,8 +908,8 @@ def build(k, spec):
         up = min(0.1, (zm - z0) / 2)
         band(step, us, d_(D0), z0 + up, d_(dm), z0 + up)
         band(step, us, d_(dm), zm, d_(D1), zm)
-        band(step, us, d_(dm), z0, d_(dm), zm)
-        band(step, us, d_(D1) - 0.06, zm, d_(D1) - 0.06, z1)
+        band(riser, us, d_(dm), z0, d_(dm), zm)
+        band(riser, us, d_(D1) - 0.06, zm, d_(D1) - 0.06, z1 + 0.1)
         hl = feet_to_u(u, d_(dm), 0.2)
         band("stepLight", [u - hl, u + hl], d_(dm) - 0.02, z0 + 0.05, d_(dm) - 0.02, z0 + 0.25)
 
