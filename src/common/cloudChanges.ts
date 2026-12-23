@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1936,
+		date: "2026-12-23",
+		text: '3D game sound, more like an NBA broadcast again. Every sound echoes the way it would in a real arena, an old hall or a small gym. There is about twice as much arena music, with an air horn, the band or the organ after a big home play. The crowd chants "M-V-P" for a home star at the line on a big night, "air ball", and "de-fense" on its own late in a close one. You hear players\' feet as they run by and land, a corner of road fans going up for their team\'s baskets, and the building getting quieter between plays. The home crowd also claps for made free throws now, and cheers when the road team misses one.',
+	},
+	{
 		n: 1935,
 		date: "2026-12-23",
 		text: "3D games: the fans in the seats nearest the camera, behind the benches and along the baselines look like real people on phones now, with round heads and real arms, hands and clothes, instead of dark blocky shapes. Players' reflections show in the wood of the floor, on phones too. And it all takes less work: about a sixth fewer shapes to draw in every picture on a phone.",
