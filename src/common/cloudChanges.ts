@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1957,
+		date: "2026-12-23",
+		text: "3D games: dunks and putbacks at the rim look right. A man dunking on a defender runs straight at the rim from his own side, instead of being swept around it faster than anyone can run. And a man who grabs a miss and goes right back up gets to the basket first, instead of the ball shooting in from wherever he caught it.",
+	},
+	{
 		n: 1956,
 		date: "2026-12-23",
 		text: "3D games: teams get back on defense like NBA teams. Each man picks up the man he should and stays with him, they come back spread across the floor instead of in a bunch up the middle, and they stay close to the men who run ahead of the ball. When someone gets loose going to the rim, the nearest defender steps over to him and the others close in.",
