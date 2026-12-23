@@ -354,17 +354,12 @@ export const playCollegeNights = async (
 	}
 };
 
-// GAMES ALREADY PLAYED, STILL ON THE SCHEDULE: taken off it before a night
-// is played, as BBGM sweeps a day's before playing it (game/play.ts,
-// game/orphanedSchedule.ts), so a game whose result came in from a league
-// mate's device without its schedule row's deletion (one of theirs played
-// on its own, playOwnCollegeGame) is never played twice. Returns the
-// night's games still to play.
-const sweepPlayed = async (night: CollegeScheduleGame[]) => {
-	if (night.length === 0) {
-		return night;
+// Which of these games on the schedule have a result saved.
+const alreadyPlayed = async (games: CollegeScheduleGame[]) => {
+	if (games.length === 0) {
+		return new Set<number>();
 	}
-	const gids = night.map((game) => game.gid);
+	const gids = games.map((game) => game.gid);
 	// (The cache's first: heldTillSaved in db/Cache.ts.)
 	const saved = new Set(
 		Object.keys(await idb.cache.collegeGamesByKey()).map(Number),
@@ -375,9 +370,20 @@ const sweepPlayed = async (night: CollegeScheduleGame[]) => {
 	)) {
 		saved.add(gid);
 	}
-	const orphaned = new Set(
-		orphanedScheduleGids(night, (gid) => saved.has(gid)),
-	);
+	return new Set(orphanedScheduleGids(games, (gid) => saved.has(gid)));
+};
+
+// GAMES ALREADY PLAYED, STILL ON THE SCHEDULE: taken off it before a night
+// is played, as BBGM sweeps a day's before playing it (game/play.ts,
+// game/orphanedSchedule.ts), so a game whose result came in from a league
+// mate's device without its schedule row's deletion (one of theirs played
+// on its own, playOwnCollegeGame) is never played twice. Returns the
+// night's games still to play.
+const sweepPlayed = async (night: CollegeScheduleGame[]) => {
+	if (night.length === 0) {
+		return night;
+	}
+	const orphaned = await alreadyPlayed(night);
 	if (orphaned.size === 0) {
 		return night;
 	}
@@ -446,9 +452,13 @@ export const collegeGidsTonight = async () => {
 	if (through === undefined) {
 		return [];
 	}
-	return (await idb.cache.collegeSchedule())
-		.filter((game) => game.day <= through)
-		.map((game) => game.gid);
+	const tonight = (await idb.cache.collegeSchedule()).filter(
+		(game) => game.day <= through,
+	);
+	// (Not one played already, its row left behind: its claim is over, and
+	// asking for it again would have the whole day refused.)
+	const played = await alreadyPlayed(tonight);
+	return tonight.map((game) => game.gid).filter((gid) => !played.has(gid));
 };
 
 // Whether the next pro day has college games with it (the college side's
@@ -568,7 +578,7 @@ export const playCollegeDay = async () => {
 	}
 	// (The day's pro games are off the schedule now: the nights played
 	// through are this day's too. No pro day left: the rest of them.)
-	const clock = await collegeClock({ save: true });
+	const clock = await collegeClock({ dayOver: true, save: true });
 	await playCollegeNights(clock?.playedThrough ?? Infinity);
 };
 
@@ -607,7 +617,7 @@ export const collegeDayEnd = async (
 		return;
 	}
 	await repriceNil();
-	const clock = await collegeClock({ save: true });
+	const clock = await collegeClock({ dayOver: true, save: true });
 	const ticksThrough = night ?? clock?.playedThrough;
 	if (ticksThrough !== undefined && Number.isFinite(ticksThrough)) {
 		await collegeNightTicks(ticksThrough);
@@ -642,7 +652,7 @@ export const catchUpCollegeSeason = async (
 	await enableCollegeLevelNow();
 	await startCollegeSeason();
 	const season = g.get("season");
-	const clock = await collegeClock({ save: true });
+	const clock = await collegeClock({ dayOver: true, save: true });
 	if (!clock) {
 		// (No pro days left in the regular season: the college one is played
 		// out as the playoffs start, finishCollegeRegularSeason.)

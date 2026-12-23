@@ -28,6 +28,7 @@ import {
 	loadMesh,
 	MESH_BONES,
 	meshData,
+	restOf,
 } from "../../../src/ui/views/LiveGame/court3d/meshBody.ts";
 import {
 	bodyOf,
@@ -42,8 +43,9 @@ import type { PlayerState } from "../../../src/ui/views/LiveGame/court3d/types.t
 
 const GAMES = process.env.CLOTH_GAMES;
 const OUT = process.env.CLOTH_OUT ?? "/tmp/court3d-cloth";
-// (His body's bones, and one of his fingers': as hang.py reads them.)
-const BONES = 24;
+// (All his pieces, the ones a body is given at load among them: his
+// collarbones, his forearms' far ends - see meshBody.ts JOINTED.)
+const BONES = MESH_BONES.length;
 const FRAMES = 180;
 const FPS = 60;
 const LONGEST = 900_000;
@@ -59,6 +61,17 @@ test.skipIf(!GAMES)(
 				first: m.nBare,
 				pit: Array.from(m.pit),
 				side: Array.from(m.pitSide),
+				// (And his body as the game has it, not as baked: his pieces,
+				// which hold each point and where on them.)
+				bones: MESH_BONES,
+				rest: MESH_BONES.map((_, i) => {
+					const { h, a, f, s } = restOf(i);
+					return [h, a, f, s].flatMap((v) => [v.f, v.s, v.u]);
+				}),
+				counts: Array.from(m.counts),
+				bone: Array.from(m.bone),
+				weight: Array.from(m.weight),
+				local: Array.from(m.local),
 			}),
 		);
 		const buf = readFileSync("public/img/possessions/engine.bin");
@@ -106,7 +119,13 @@ test.skipIf(!GAMES)(
 			const n = Number(runs);
 			for (let k = 0; k < n; k++) {
 				const from = (Math.min(tl.end, LONGEST) / n) * k + 500;
-				const on = tracks.filter((t) => evalPlayer(tl, t.pid, from).shown);
+				// (On the floor through all of it: not a man subbed out halfway.)
+				const upTo = from + ((FRAMES - 1) * 1000) / FPS;
+				const on = tracks.filter((x) =>
+					[from, (from + upTo) / 2, upTo].every(
+						(t) => evalPlayer(tl, x.pid, t).shown,
+					),
+				);
 				if (on.length === 0) {
 					continue;
 				}
@@ -148,7 +167,7 @@ test.skipIf(!GAMES)(
 					n: rows.length,
 					W: wide,
 					NB: BONES,
-					bones: MESH_BONES.slice(0, BONES),
+					bones: MESH_BONES,
 					anims,
 					H: body.H,
 				}),

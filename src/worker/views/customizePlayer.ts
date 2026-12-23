@@ -94,8 +94,6 @@ export const finalizePlayersRelativesList = (
 	]);
 };
 
-let faceCount = 0;
-
 export default defineView({
 	id: "customizePlayer",
 	processInputs,
@@ -397,8 +395,6 @@ export default defineView({
 				}
 			}
 
-			faceCount += 1;
-
 			contract ??= {
 				amount: g.get("minContract"),
 				exp: g.get("season"),
@@ -420,7 +416,6 @@ export default defineView({
 				contract,
 				contractSeasons,
 				contractVariable: !isFlatContract(contractSeasons),
-				faceCount,
 				gearFrom: orderBy(gearFrom, "name"),
 				gearSeasons,
 				gearTeam,

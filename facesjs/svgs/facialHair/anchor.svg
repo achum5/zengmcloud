@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" width="400" height="600">
+	<path d="M200 408C190 398 160 402 140 424C158 422 180 418 200 420C220 418 242 422 260 424C240 402 210 398 200 408ZM194 474L206 474L208 490C236 490 256 482 268 462C268 494 240 514 200 514C160 514 132 494 132 462C144 482 164 490 192 490Z" fill="$[hairColor]" stroke="#000" stroke-width="1" stroke-linejoin="round" fill-rule="evenodd"/>
+</svg>

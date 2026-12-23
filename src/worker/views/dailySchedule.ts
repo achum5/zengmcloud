@@ -1430,8 +1430,10 @@ export default defineView({
 			// Tonight's games still to come, told like its stories.
 			let previews: HubPreview[] = [];
 			if (__SPORT === "basketball") {
+				// (A live one told with the rest: what the others' cards say
+				// doesn't change as it starts.)
 				const toCome = info.upcoming
-					.filter((game) => !game.live && game.teams.every((t) => t.tid >= 0))
+					.filter((game) => game.teams.every((t) => t.tid >= 0))
 					.map((game) => ({
 						date: game.date,
 						preview: previewGame({
@@ -1472,9 +1474,14 @@ export default defineView({
 							awayTid: preview.away.tid,
 						})),
 					});
+					// (The rest of a college night's from what its cards have, so
+					// every card says something.)
+					const deep = new Set(read);
 					previews = previewsOf(
-						read.map(({ preview }) => inContext(preview, context)),
-						NUM_PREVIEWS,
+						toCome.map((x) =>
+							deep.has(x) ? inContext(x.preview, context) : x.preview,
+						),
+						college ? Infinity : NUM_PREVIEWS,
 					);
 				}
 			}

@@ -105,24 +105,24 @@ Reply in this exact form, fence and all.
 
 ```json
 {
-  "fatness": 0.42,
-  "teamColors": ["#89bfd3", "#7a1319", "#07364f"],
-  "hairBg":      { "id": "none" },
-  "body":        { "id": "body3", "color": "#74453d", "size": 1 },
-  "jersey":      { "id": "jersey" },
-  "ear":         { "id": "ear2", "size": 1 },
-  "head":        { "id": "head5", "shave": "rgba(0,0,0,0.3)" },
-  "eyeLine":     { "id": "line1" },
-  "smileLine":   { "id": "line4", "size": 0.82 },
-  "miscLine":    { "id": "none" },
-  "facialHair":  { "id": "none" },
-  "eye":         { "id": "eye8", "angle": 6 },
-  "eyebrow":     { "id": "eyebrow11", "angle": 13 },
-  "hair":        { "id": "short", "color": "#272421", "flip": true },
-  "mouth":       { "id": "mouth7", "flip": false },
-  "nose":        { "id": "nose7", "flip": true, "size": 0.9 },
-  "glasses":     { "id": "none" },
-  "accessories": { "id": "none" }
+	"fatness": 0.42,
+	"teamColors": ["#89bfd3", "#7a1319", "#07364f"],
+	"hairBg": { "id": "none" },
+	"body": { "id": "body3", "color": "#74453d", "size": 1 },
+	"jersey": { "id": "jersey" },
+	"ear": { "id": "ear2", "size": 1 },
+	"head": { "id": "head5", "shave": "rgba(0,0,0,0.3)" },
+	"eyeLine": { "id": "line1" },
+	"smileLine": { "id": "line4", "size": 0.82 },
+	"miscLine": { "id": "none" },
+	"facialHair": { "id": "none" },
+	"eye": { "id": "eye8", "angle": 6 },
+	"eyebrow": { "id": "eyebrow11", "angle": 13 },
+	"hair": { "id": "short", "color": "#272421", "flip": true },
+	"mouth": { "id": "mouth7", "flip": false },
+	"nose": { "id": "nose7", "flip": true, "size": 0.9 },
+	"glasses": { "id": "none" },
+	"accessories": { "id": "none" }
 }
 ```
 
@@ -132,23 +132,29 @@ Use these EXACT strings. Anything not on the list renders as a blank slot.
 
 - **head**: head1, head2, head3, head4, head5, head6, head7, head8, head9,
   head10, head11, head12, head13, head14, head15, head16, head17, head18
-- **hair**: afro, afro2, bald, blowoutFade, cornrows, crop, crop-fade,
-  crop-fade2, curly, curly2, curly3, curlyFade1, curlyFade2, dreads, emo,
-  faux-hawk, fauxhawk-fade, hair, high, juice, longHair, messy, messy-short,
-  middle-part, parted, shaggy1, shaggy2, short, short2, short3, short-bald,
-  short-fade, short-fade-2, shortBangs, spike, spike2, spike3, spike4, tall-fade
-- **hairBg** (straight hair drawn hanging BEHIND the head — only for long
-  straight or wavy hair; never braids, locs or afros): none, longHair, shaggy
-- **facialHair**: none, beard1, beard2, beard3, beard4, beard5, beard6,
-  beard-point, chin-strap, chin-strapStache, fullgoatee, fullgoatee2,
+- **hair**: afro, afro2, bald, blowoutFade, braids-long, comb-over, cornrows,
+  cornrows-back, cornrows-curved, crop, crop-fade, crop-fade2, curly, curly2,
+  curly3, curly-fringe, curlyFade1, curlyFade2, dreads, emo, faux-hawk,
+  fauxhawk-fade, frohawk, hair, high, juice, lineup, locs-fade, locs-long,
+  locs-short, long-curls, longHair, man-bun, messy, messy-short, middle-part,
+  mini-afro, mullet, parted, quiff, receding, shaggy1, shaggy2, short, short2,
+  short3, short-bald, short-fade, short-fade-2, shortBangs, slick-back, spike,
+  spike2, spike3, spike4, tall-fade, twists-fade, waves
+- **hairBg** (hair drawn hanging BEHIND the head): none, braids-long,
+  cornrow-braids, locs-long, locs-short, long-curls, longHair, mullet, shaggy
+- **facialHair**: none, anchor, beard1, beard2, beard3, beard4, beard5, beard6,
+  beard-boxed, beard-curly, beard-faded, beard-long, beard-patchy, beard-point,
+  beard-square, chin-strap, chin-strapStache, fullgoatee, fullgoatee2,
   fullgoatee3, fullgoatee4, fullgoatee5, fullgoatee6, goatee1, goatee1-stache,
   goatee2, goatee3, goatee4, goatee4-stache, goatee5, goatee6, goatee7, goatee8,
   goatee9, goatee10, goatee11, goatee12, goatee15, goatee16, goatee17, goatee18,
-  goatee19, goatee-thin, goatee-thin-stache, harley1, harley1-sb-1, harley1-sb-2,
+  goatee19, goatee-long, goatee-thin, goatee-thin-stache, harley1, harley1-sb-1, harley1-sb-2,
   harley2, harley2-sb-1, harley2-sb-2, harly3, harly3-sb-1, harly3-sb-2,
   honest-abe, honest-abe-stache, logan, loganGoatee2, loganGoatee2Stache,
   loganGoatee3, loganGoatee3soul, loganGoatee3soulStache, loganSoul,
-  mustache1, mustache1SB1, mustache1SB2, mustache-thin, mutton, muttonGoatee1,
+  mustache1, mustache1SB1, mustache1SB2, mustache-goatee-short,
+  mustache-handlebar, mustache-pencil, mustache-thick, mustache-thin, mutton,
+  muttonGoatee1,
   muttonGoatee1Stache, muttonGoatee2, muttonGoatee2Stache, muttonGoatee5,
   muttonGoatee5Stache, muttonSoul, muttonStache, muttonStacheSoul, neckbeard,
   neckbeard2, neckbeard2SB1, neckbeard2SB2, neckbeardSB1, neckbeardSB2,
@@ -210,12 +216,12 @@ from the face's length and width, see "Face shape and `fatness`"):
 3. **CHIN** — small and rounded, small and flat, pointed, wide, or with a
    cleft/notch.
 
-| corner / chin → | small round | small flat        | pointed  | wide                         | cleft / notch |
-| --------------- | ----------- | ----------------- | -------- | ---------------------------- | ------------- |
+| corner / chin → | small round | small flat        | pointed  | wide                              | cleft / notch    |
+| --------------- | ----------- | ----------------- | -------- | --------------------------------- | ---------------- |
 | smooth curve    | `head1`     | `head2`, `head14` | `head11` | `head13`, `head12`; jowly `head6` | `head8`, `head9` |
-| soft, high      | `head5`     | `head4`           | `head11` | `head13`                     | `head4`       |
-| sharp, high     | `head3`     | `head7`           | `head3`  | `head7`                      | `head10`      |
-| low (near chin) | `head12`    | `head16`          | `head15` | `head17`; boxy `head16`      | `head18`      |
+| soft, high      | `head5`     | `head4`           | `head11` | `head13`                          | `head4`          |
+| sharp, high     | `head3`     | `head7`           | `head3`  | `head7`                           | `head10`         |
+| low (near chin) | `head12`    | `head16`          | `head15` | `head17`; boxy `head16`           | `head18`         |
 
 **How the head works — read this first.** All 18 head drawings are the SAME
 length, and they are identical from the top of the skull down to the
@@ -242,6 +248,7 @@ or jowly, the kind people would describe.
 
 Narrow, tapering jaws — the sides curve or angle in well above the chin to a
 small chin. Lean, oval and long faces:
+
 - `head1` — a smooth egg: the sides curve in continuously from the
   cheekbones, no jaw corner anywhere, to a small rounded chin.
 - `head2` — an egg like `head1` that ends in a small, short, FLAT-bottomed
@@ -261,6 +268,7 @@ small chin. Lean, oval and long faces:
 
 Angular V jaws — a clear, sharp jaw CORNER about level with the mouth, then
 straight lines angled in to the chin. Lean faces with a defined, bony jaw:
+
 - `head3` — sharp corners, then long straight lines to a small rounded chin:
   a strong V.
 - `head7` — sharp corners, then shorter straight lines to a short flat chin:
@@ -270,6 +278,7 @@ straight lines angled in to the chin. Lean faces with a defined, bony jaw:
 
 Full, rounded jaws — the lower face stays wide and rounds off in a U. Fleshy,
 round-cheeked faces:
+
 - `head12` — the lower face stays full nearly to the bottom, then rounds into
   a medium chin: a broad U.
 - `head13` — like `head12`, a touch softer: a full, round lower face.
@@ -278,6 +287,7 @@ round-cheeked faces:
 
 Broad jaws — the lower face stays wide right down to a wide chin. A
 visibly heavy, square or jowly jaw:
+
 - `head6` — broad and soft: full, heavy, rounded cheeks and jowls carried down
   to a wide rounded chin. No corners: a jowly round face.
 - `head15` — straight sides, jaw corners low near the chin, then short angled
@@ -307,15 +317,16 @@ Make four calls, then find the cut in the descriptions below:
    (side or centre), and whether the front lies flat, stands up, or falls
    onto the forehead as a fringe.
 
-| texture / length → | shaved / buzzed                    | short                                                  | medium                                        | long                        |
-| ------------------ | ---------------------------------- | ------------------------------------------------------ | --------------------------------------------- | --------------------------- |
-| smooth             | `short-fade`, `short-fade-2`; `bald` | flat `short`/`short2`; clipped sides `crop`; fade `crop-fade`/`crop-fade2`; side part `parted`; centre `middle-part` | fringe `emo`/`shortBangs`; bowl `afro` | `longHair`, `shaggy1`, `shaggy2` |
-| wavy               | `crop`                             | `parted`, `hair`                                       | `hair`, `messy`                               | `shaggy1`                   |
-| tight curls        | `short-fade`                       | `short3`; fade `curlyFade1`/`curlyFade2`               | `curly`, `curly3`, `curly2`                   | big `afro2`                 |
-| spiky / bristly    | `crop`                             | `spike4`, `messy-short`; flat-top `spike`/`high`       | `spike2`, `spike3`, `messy`                   | `messy`                     |
-| braids / locs      | `cornrows`                         | `cornrows`; short twists `short3`                      | `curly3`; top-knot `dreads`                   | `cornrows` / `curly3`       |
+| texture / length → | shaved / buzzed                                | short                                                                                                                                   | medium                                                                                   | long                                                          |
+| ------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| smooth             | `short-fade`, `short-fade-2`; `bald`           | flat `short`/`short2`; clipped sides `crop`; fade `crop-fade`/`crop-fade2`; side part `parted`, faded `comb-over`; centre `middle-part` | fringe `emo`/`shortBangs`; bowl `afro`; combed back `slick-back`; swept up `quiff`       | `longHair`, `shaggy1`, `shaggy2`; `mullet`; tied up `man-bun` |
+| wavy               | `crop`; pressed waves `waves`                  | `parted`, `hair`                                                                                                                        | `hair`, `messy`                                                                          | `shaggy1`; loose curls `long-curls`                           |
+| tight curls        | `short-fade`; crisp edges `lineup`             | `short3`; fade `curlyFade1`/`curlyFade2`; round `mini-afro`                                                                             | `curly`, `curly3`, `curly2`; over the brow, faded `curly-fringe`; centre strip `frohawk` | big `afro2`; loose `long-curls`                               |
+| spiky / bristly    | `crop`                                         | `spike4`, `messy-short`; flat-top `spike`/`high`                                                                                        | `spike2`, `spike3`, `messy`                                                              | `messy`                                                       |
+| braids / locs      | `cornrows`, `cornrows-back`, `cornrows-curved` | twists `twists-fade`; locs `locs-fade`                                                                                                  | `locs-short`; top-knot `dreads`                                                          | `locs-long`, `braids-long`                                    |
 
-Receding with a thin crown → `short-bald`. A tall box → `tall-fade` (faded)
+Receding with a thin crown → `short-bald`; deep bare temples, the crown still
+full → `receding`. A tall box → `tall-fade` (faded)
 or `high` (solid); a raised peak → `faux-hawk`, `fauxhawk-fade`.
 
 Match length and texture before the style name. `hair.color` colors all of
@@ -327,6 +338,7 @@ mirrors the drawing: it matters on the one-sided cuts (`emo`, `parted`,
 they can't be seen, and a fade looks like the same cut with bare sides.
 
 Bald and shaved:
+
 - `bald` — a bare scalp. The right id for essentially every bald player; pair
   it with a `head.shave` alpha (see Stubble below) and the shadow does the rest.
 - `short-bald` — bald on top with a band of hair around the sides and back:
@@ -340,6 +352,7 @@ Bald and shaved:
   the centre of the hairline.
 
 Smooth short caps (solid, clean outline):
+
 - `short` — a plain dark cap with a straight hairline, the hair running down
   both sides to the ears, lying flat with no volume on top. Draws a neat short
   cut, or hair combed flat straight back as seen from the front.
@@ -378,6 +391,7 @@ Smooth short caps (solid, clean outline):
   big rounded bowl cut than to a pick-out afro.
 
 Short and textured (bumpy or spiky outline):
+
 - `short3` — a short, dense cap of small curls: a bumpy outline all over, full
   sides. The basic short curly / textured Black hairstyle.
 - `curlyFade1` — a bumpy curly top of medium height with faded (see-through)
@@ -407,6 +421,7 @@ Short and textured (bumpy or spiky outline):
   the sides hang straight down past the tops of the ears to about mid-ear.
 
 Boxes (the flat-top family — unmistakable when right, badly wrong when not):
+
 - `high` — a squared-off box of solid hair: straight vertical sides (NOT
   faded) ending beside the tops of the ears, square top corners and a flat top
   a little above the crown. It turns the rounded head into a rectangle: a
@@ -419,6 +434,7 @@ Boxes (the flat-top family — unmistakable when right, badly wrong when not):
   and the one for a high-top fade.
 
 Curly and afro, medium to big:
+
 - `curly` — medium height, loose bumpy curls with a few wisps on top, full
   sides; the curls spill a little over the forehead corners. Draws tight waves
   or curls on top.
@@ -428,7 +444,13 @@ Curly and afro, medium to big:
   drawing scaled up.
 - `curly3` — a round, dense mass of small tight curls with a bumpy (rounded,
   not spiky) outline, as wide as `curly2`, full sides down over the tops of
-  the ears. Also twists or locs, of any length.
+  the ears.
+- `mini-afro` — a small round afro with an even, softly bumpy outline and
+  faded sides: `afro2` picked out short.
+- `curly-fringe` — a mop of curls on top falling onto the forehead, with small
+  curl marks through it, over faded sides.
+- `long-curls` — loose curls parted in the middle, hanging past the jaw on both
+  sides. Goes with `hairBg: long-curls`.
 - `afro2` — the real afro: the jagged, spiky mass of `curly2` scaled up, the
   widest hair faces.js draws (sticking out past the head by about a fifth of
   the head's width on each side), with the sides coming down over the top
@@ -444,9 +466,22 @@ out as a modest crop. An afro takes `hairBg: none`: the hanging layer only
 adds straight strands under it.
 
 Braids, locs and raised centres:
+
 - `cornrows` — clear vertical rows running back over the top, the sides faded.
-  The only braided option: use it for any braids, tight to the scalp or
-  hanging.
+- `cornrows-back` — finer, closer rows straight back over the whole head; with
+  `hairBg: cornrow-braids` the ends hang behind the neck, with `none` they stop
+  at the nape.
+- `cornrows-curved` — rows that curve across the top, faded sides.
+- `braids-long` — thin braids parted in the middle, hanging to the shoulders on
+  both sides of the face. Goes with `hairBg: braids-long`.
+- `locs-long` — thicker locs parted in the middle, hanging past the jaw. Goes
+  with `hairBg: locs-long`.
+- `locs-short` — locs hanging over the forehead and beside the face to about
+  the cheekbones. Goes with `hairBg: locs-short`.
+- `locs-fade` — locs on top only, falling onto the forehead, over faded sides.
+- `twists-fade` — short twists standing up on top, faded sides.
+- `frohawk` — a rounded strip of tight curls from the forehead back over the
+  middle, the sides shaved down.
 - `dreads` — NOT hanging locs: short faded sides with a big speckled bundle of
   locs tied up on TOP of the head (a pineapple top-knot), by far the tallest
   hair.
@@ -455,6 +490,7 @@ Braids, locs and raised centres:
 - `fauxhawk-fade` — the central peak of `faux-hawk` with faded sides.
 
 Long:
+
 - `longHair` — smooth straight hair parted to one side (your right with `flip:
   false`), the fringe swept diagonally across the forehead over the outer end
   of one eyebrow, the sides hanging past the ears and ending in
@@ -467,17 +503,26 @@ Long:
 - `shaggy2` — `shaggy1`'s exact outline plus a fringe of pointed strands
   hanging over the forehead down to the eyebrows (the eyes stay clear); sides
   over the ears to earlobe level.
+- `mullet` — short over the brow and around the ears, long down the neck. Goes
+  with `hairBg: mullet`.
+- `man-bun` — all of it pulled up smooth to a bun on top of the head.
+- `slick-back` — medium hair combed straight back flat, no part.
+- `quiff` — swept up high off the forehead and back, faded sides.
+- `comb-over` — combed across from a hard shaved part, faded sides.
+- `waves` — a close cap with rings of pressed waves, a sharp straight hairline.
+- `lineup` — a close cap with a crisp, squared-off hairline and temples.
+- `receding` — short hair with deep bare temples and a full crown.
 - `messy` — medium length, a chunky mass with a few flicked points on top and
   a ragged, notched fringe, full sides flaring slightly at the bottom.
 
-Braids, locs and twists, whatever their length, are drawn from the TOP of
-the head only, with `hairBg: none`. faces.js has no hanging locs or braids:
-its hanging layer is two smooth, pointed straight strands flaring out at the
-jaw, and on a braided or locked player it reads as a long straight haircut
-he doesn't have. In testing, every player given it for braids or locs looked
-less like himself than with `none`.
-- Braids or cornrows, tight or hanging → `cornrows`.
-- Locs or twists → `curly3` (a full head of them) or `short3` (short ones).
+Braids, locs and twists, by how far they hang:
+
+- Tight to the scalp → `cornrows`, `cornrows-back` or `cornrows-curved`.
+- Hanging braids → `braids-long`; rows with the ends hanging behind →
+  `cornrows-back` with `hairBg: cornrow-braids`.
+- Hanging locs → `locs-long` (past the jaw) or `locs-short` (above it); on top
+  only, over a fade → `locs-fade`.
+- Short twists → `twists-fade`.
 - A bun or top-knot of locs → `dreads`.
 - Hair pulled back and tied BEHIND the head (a low ponytail or bun, which a
   front-on photo barely shows): draw what the front shows — braided rows →
@@ -500,9 +545,15 @@ the hair actually hangs, not from the style name.
 - `shaggy` — a few small, thin spiky tufts poking out beside the jaw corners,
   from mouth level to the chin, well below the ears; small but visible.
 
+- `locs-long`, `locs-short`, `braids-long`, `mullet`, `long-curls` — the back
+  half of the hair id of the same name. Use each only with that hair id, and
+  always with it.
+- `cornrow-braids` — a row of thin braids hanging behind the neck, for
+  `cornrows-back`.
+
 On a cut that stops above the ears, any `hairBg` adds hair that is not there.
-Most players need `none`: in a batch of 100 players, only a few with long
-straight hair should get anything else.
+Most players need `none`: in a batch of 100 players, only the few with long
+hair should get anything else.
 
 ### facialHair
 
@@ -518,7 +569,8 @@ Only jaw and cheeks → a full beard (`beard2`, `beard1`, `beard3`,
 `beard-point`) or a jaw strap / sideburns group. Mustache + chin, cheeks
 bare → a circle beard (`fullgoatee*`, `wilt`) if they join around the mouth,
 otherwise a chin-plus-mustache goatee. Chin only → a chin-only goatee.
-Mustache only → `mustache1` / `mustache-thin`. Patchy young growth → the
+Mustache only → `mustache1` / `mustache-thick` / `mustache-thin`. Patchy young
+growth → `beard-patchy` or the
 hatch ids (`goatee-thin`, `goatee-thin-stache`, `mustache-thin`). Soft haze
 with no edge → no id, set `head.shave` instead.
 
@@ -535,6 +587,7 @@ the absence of a mustache: several plain ids are drawn with one.
 - `none` — clean shaven.
 
 Full beards (cheeks, jaw and chin, with a mustache):
+
 - `beard2` — a full beard with a mustache joined to it, a strip up the side of
   the face to the temples, hanging a little below the chin; the cheek edge
   drops straight down the side of the face and turns flat into the mustache at
@@ -549,6 +602,16 @@ Full beards (cheeks, jaw and chin, with a mustache):
 - `beard-point` — `beard2`'s cheeks and mustache, the sides running straight
   down to a sharp V point far below the chin, onto the neck: the longest beard
   in the set.
+- `beard-boxed` — a neat, medium beard with crisp straight cheek lines and a
+  rounded bottom just under the chin.
+- `beard-faded` — a neat beard whose sideburns fade out to skin before they
+  reach the hair.
+- `beard-long` — a full beard hanging in a wide, smooth curve well below the
+  chin.
+- `beard-square` — the same length cut off square at the bottom.
+- `beard-curly` — a big full beard with a curly, scalloped outline.
+- `beard-patchy` — short separate hairs over the jaw, chin and lip with skin
+  showing between them: a young or thin beard.
 - `beard4` — a boxy beard on the chin and the front of the jaw only, with a
   mustache; the cheeks and the jaw back toward the ears are bare.
 - `beard5` — a full beard whose chin is braided and tied off with a
@@ -563,6 +626,7 @@ Full beards (cheeks, jaw and chin, with a mustache):
 
 Circle beards (mustache joined around the mouth to a chin patch, cheeks
 bare):
+
 - `fullgoatee` — the narrowest circle beard: a squared ring a little wider
   than the mouth (mustache, thick bands past the mouth corners, a solid chin
   block to the bottom of the chin) with bare skin between the lower lip and
@@ -583,6 +647,7 @@ bare):
 - `wilt-sideburns-short` — `wilt` plus short sideburns.
 
 Chin only, no mustache:
+
 - `soul` — a soul patch: a small triangle just under the lower lip.
 - `goatee1` — a wide band along the bottom of the chin with a narrow strip
   rising from its middle to just under the lower lip: an inverted T.
@@ -607,7 +672,13 @@ Chin only, no mustache:
 - `goatee18` — a soul patch plus a wide crescent along the bottom of the chin.
 
 Chin plus mustache:
+
 - `goatee1-stache` — `goatee1` with a solid mustache.
+- `goatee-long` — a mustache joined around the mouth to a chin beard hanging
+  to a long point.
+- `anchor` — a mustache, a short line under the lip and a curved band along the
+  chin, not joined: an anchor.
+- `mustache-goatee-short` — a mustache and a small separate chin patch.
 - `goatee4-stache` — `goatee4` (chin crescent) with a solid mustache.
 - `goatee6` — a mustache, a soul patch and a bushy, jagged chin patch.
 - `goatee11` — `goatee10` plus a mustache: mustache, soul patch, and a chin
@@ -624,6 +695,7 @@ Chin plus mustache:
 
 Patchy growth (drawn as short BLACK hatch marks, not a solid shape; black
 even on a blond or red-haired player):
+
 - `goatee-thin` — short vertical BLACK hatch marks on the lower chin only
   (black whatever `hair.color` is).
 - `goatee-thin-stache` — black hatch marks on the upper lip and the lower
@@ -633,11 +705,16 @@ even on a blond or red-haired player):
   rather than thin; black whatever `hair.color` is.
 
 Mustache only:
+
 - `mustache1` — a solid, full mustache curving over the upper lip.
+- `mustache-thick` — a heavy, drooping walrus mustache over the whole lip.
+- `mustache-handlebar` — the ends curled up onto the cheeks.
+- `mustache-pencil` — a thin, groomed line along the lip.
 - `mustache1SB1` — `mustache1` plus long sideburns.
 - `mustache1SB2` — `mustache1` plus short sideburns.
 
 Jawline strips:
+
 - `chin-strap` — a band from the temples (it doubles as sideburns) down the
   whole jaw and round the chin, widening toward the chin, with a short square
   tab sticking up at the middle of the chin; the tab stops well short of the
@@ -654,6 +731,7 @@ Jawline strips:
 - `neckbeard2SB2` — `neckbeard2` plus short sideburns.
 
 Sideburns and mutton chops (cheeks covered, chin bare unless stated):
+
 - `sideburns1` — long sideburns from the temple down to about mouth level,
   widening into a sharp wedge whose point aims forward at the mouth.
 - `sideburns2` — long sideburns from the temple down to about mouth level,
@@ -691,6 +769,7 @@ Sideburns and mutton chops (cheeks covered, chin bare unless stated):
 
 Horseshoe / handlebar (a mustache with two strips running down past the
 corners of the mouth to the jaw):
+
 - `harley1` — the horseshoe alone.
 - `harley2` — the horseshoe plus a soul patch.
 - `harly3` — the horseshoe with the `goatee2` rounded-triangle patch filling
@@ -714,11 +793,11 @@ Make four calls, then find the eye (and `eye.angle` from the tilt):
    all round the iris).
 4. **TILT** of the line from inner to outer corner — up, level or down.
 
-| set, lid / opening → | normal almond | narrow  | wide    |
-| -------------------- | ------------- | ------- | ------- |
-| not deep, high lid   | `eye13`       | `eye16` | `eye15` |
-| not deep, low lid    | `eye14`       | `eye19` | `eye14` |
-| deep-set, high lid   | `eye12`       | `eye16` | `eye18` |
+| set, lid / opening → | normal almond | narrow                         | wide    |
+| -------------------- | ------------- | ------------------------------ | ------- |
+| not deep, high lid   | `eye13`       | `eye16`                        | `eye15` |
+| not deep, low lid    | `eye14`       | `eye19`                        | `eye14` |
+| deep-set, high lid   | `eye12`       | `eye16`                        | `eye18` |
 | deep-set, low lid    | `eye19`       | `eye16`; slanting hard `eye17` | `eye18` |
 
 Deep-set, shadowed eyes are common, above all in lit studio portraits and
@@ -801,12 +880,12 @@ Make four calls, then find the brow (and `eyebrow.angle` from the slope):
 4. **LENGTH** — short (stops above the outer corner of the eye) or long
    (runs past it).
 
-| thickness / shape → | straight                                                                 | soft arch                                  | strong arch | angled peak                     |
-| ------------------- | ------------------------------------------------------------------------ | ------------------------------------------ | ----------- | ------------------------------- |
-| thin                | even `eyebrow19`; tapered `eyebrow15`                                    | `eyebrow18`                                | `eyebrow5`  | `eyebrow17`                     |
-| medium              | tapered long `eyebrow13` / `eyebrow3`; flat top `eyebrow11`; even short `eyebrow16` | short `eyebrow16`; wavy `eyebrow20` | `eyebrow5` | `eyebrow9`; even `eyebrow4` |
+| thickness / shape → | straight                                                                                    | soft arch                             | strong arch | angled peak                     |
+| ------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------- | ----------- | ------------------------------- |
+| thin                | even `eyebrow19`; tapered `eyebrow15`                                                       | `eyebrow18`                           | `eyebrow5`  | `eyebrow17`                     |
+| medium              | tapered long `eyebrow13` / `eyebrow3`; flat top `eyebrow11`; even short `eyebrow16`         | short `eyebrow16`; wavy `eyebrow20`   | `eyebrow5`  | `eyebrow9`; even `eyebrow4`     |
 | thick               | even, blunt `eyebrow7`; squared slab `eyebrow6`; tapered `eyebrow2`; forked end `eyebrow12` | tapered `eyebrow1`; blunt `eyebrow14` | `eyebrow14` | `eyebrow9`; scooped `eyebrow10` |
-| bushy               | `eyebrow6`                                                               | `eyebrow8`                                 | `eyebrow8`  | `eyebrow8`                      |
+| bushy               | `eyebrow6`                                                                                  | `eyebrow8`                            | `eyebrow8`  | `eyebrow8`                      |
 
 `eyebrow.angle`: outer ends higher than the inner (a V, stern) 4–10; level
 0–3; outer ends lower (worried) −3 to −8.
@@ -868,14 +947,14 @@ Make three calls on every nose, each from the photo, before you pick:
 Real noses are seldom medium on all three; say which way each one leans.
 Then find the drawing:
 
-| tip            | short / narrow         | medium                     | long / big                  | wide                  |
-| -------------- | ---------------------- | -------------------------- | --------------------------- | --------------------- |
-| pointed        | `nose3`                | `nose3`; side-lit `nose9`  | `nose9`; sticking out `pinocchio` | `nose3` at size 1.15 |
-| rounded/fleshy | tip up `nose8`; level `nose10` | wings show `nose12` at 0.9–1; smooth base, clear bridge `nose7`; low soft bridge `nose1` | `honker` (narrow) / `nose12` / `nose6` | `nose11` / `nose12` |
-| bulbous        | `nose8`                | `nose13`                   | `nose13` / `nose6`          | `nose12` / `nose6`    |
-| turned up      | `nose14`               | `small`                    | `small` at size 1.15        | `nose1`               |
-| hooked         | `nose4`                | `nose2`                    | `nose2` at size 1.15–1.25   | `nose2` / `nose6`     |
-| unreadable     | `nose10`               | `nose7`                    | `nose7` at size 1.15–1.25   | `nose11`              |
+| tip            | short / narrow                 | medium                                                                                   | long / big                             | wide                 |
+| -------------- | ------------------------------ | ---------------------------------------------------------------------------------------- | -------------------------------------- | -------------------- |
+| pointed        | `nose3`                        | `nose3`; side-lit `nose9`                                                                | `nose9`; sticking out `pinocchio`      | `nose3` at size 1.15 |
+| rounded/fleshy | tip up `nose8`; level `nose10` | wings show `nose12` at 0.9–1; smooth base, clear bridge `nose7`; low soft bridge `nose1` | `honker` (narrow) / `nose12` / `nose6` | `nose11` / `nose12`  |
+| bulbous        | `nose8`                        | `nose13`                                                                                 | `nose13` / `nose6`                     | `nose12` / `nose6`   |
+| turned up      | `nose14`                       | `small`                                                                                  | `small` at size 1.15                   | `nose1`              |
+| hooked         | `nose4`                        | `nose2`                                                                                  | `nose2` at size 1.15–1.25              | `nose2` / `nose6`    |
+| unreadable     | `nose10`                       | `nose7`                                                                                  | `nose7` at size 1.15–1.25              | `nose11`             |
 
 Very broad and flat, nostrils flared wide → `nose5`. Photo lit from one side
 or the face turned three-quarters, so only one side of the nose shows as a
@@ -947,12 +1026,12 @@ Make three calls, then find the mouth:
 2. **CORNERS** — turned down, level, or up (a smile), or one side only.
 3. **LIPS / WIDTH** — thin or defined lips; a narrow or a wide mouth.
 
-| open / corners → | down     | level                                        | up                                   | one side |
-| ---------------- | -------- | -------------------------------------------- | ------------------------------------ | -------- |
-| closed           | `closed` | lips hardly show `straight`; thin upper lip, visible lower lip `mouth5`; both lips full and outlined `mouth6` | slight `smile-closed`; broad `smile4` | `side` |
-| just parted      | `mouth4` | `mouth4`, `mouth2`                           | `mouth3`                             | `side`   |
-| teeth showing    | `angry`  | `mouth7`, `mouth8`                           | `mouth7`; broad beaming `smile`      | `mouth7` |
-| wide open        | `angry`  | `mouth`                                      | laugh `smile3`, `smile2`             | `smile2` |
+| open / corners → | down     | level                                                                                                         | up                                    | one side |
+| ---------------- | -------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------- | -------- |
+| closed           | `closed` | lips hardly show `straight`; thin upper lip, visible lower lip `mouth5`; both lips full and outlined `mouth6` | slight `smile-closed`; broad `smile4` | `side`   |
+| just parted      | `mouth4` | `mouth4`, `mouth2`                                                                                            | `mouth3`                              | `side`   |
+| teeth showing    | `angry`  | `mouth7`, `mouth8`                                                                                            | `mouth7`; broad beaming `smile`       | `mouth7` |
+| wide open        | `angry`  | `mouth`                                                                                                       | laugh `smile3`, `smile2`              | `smile2` |
 
 (The expression rules above the list still apply: a shout mid-play is
 `mouth2`, a big grin is kept one step calmer.)
@@ -975,6 +1054,7 @@ not his look: → `mouth2`, slightly parted. Never `smile` for an open mouth
 that isn't smiling, and never `angry` for effort.
 
 Closed:
+
 - `straight` — a short flat bar: the most minimal mouth.
 - `closed` — a wider flat bar with the ends bent down: pressed, stern.
 - `mouth5` — a soft, slightly wavy line with small curled ends, an upper-lip
@@ -988,6 +1068,7 @@ Closed:
   strongly asymmetric.
 
 Open:
+
 - `mouth3` — a small smile with a thin white crescent of teeth under the
   upper lip, ticks at the corners, a short lower-lip line: a slight smile,
   lips just parted.
@@ -1142,15 +1223,15 @@ photo shows.
 
 Clamp to these ranges. Round to two decimals.
 
-| field            | range       | meaning                                                               |
-| ---------------- | ----------- | --------------------------------------------------------------------- |
-| `fatness`        | 0 – 1       | head width. Long narrow face ≈ 0–0.15, average ≈ 0.35, heavy ≈ 0.8    |
-| `body.size`      | 0.8 – 1.05  | shoulder width                                                        |
-| `ear.size`       | 0.5 – 1.5   | 1.0 is normal, 1.3+ for noticeably big ears                           |
-| `nose.size`      | 0.5 – 1.25  |                                                                       |
-| `smileLine.size` | 0.25 – 2.25 | LENGTH of the folds: 1 short marks by the mouth, 2 long nose-to-jaw  |
-| `eye.angle`      | -10 – 15    | integer. Negative = outer corner droops down                          |
-| `eyebrow.angle`  | -15 – 20    | integer. Positive = raised/arched outer end                           |
+| field            | range       | meaning                                                             |
+| ---------------- | ----------- | ------------------------------------------------------------------- |
+| `fatness`        | 0 – 1       | head width. Long narrow face ≈ 0–0.15, average ≈ 0.35, heavy ≈ 0.8  |
+| `body.size`      | 0.8 – 1.05  | shoulder width                                                      |
+| `ear.size`       | 0.5 – 1.5   | 1.0 is normal, 1.3+ for noticeably big ears                         |
+| `nose.size`      | 0.5 – 1.25  |                                                                     |
+| `smileLine.size` | 0.25 – 2.25 | LENGTH of the folds: 1 short marks by the mouth, 2 long nose-to-jaw |
+| `eye.angle`      | -10 – 15    | integer. Negative = outer corner droops down                        |
+| `eyebrow.angle`  | -15 – 20    | integer. Positive = raised/arched outer end                         |
 
 `flip` (on hair, mouth, nose) is a plain boolean that mirrors that piece — pick
 whichever matches the asymmetry you see, `false` if it looks symmetric. On a
@@ -1169,14 +1250,14 @@ How to read the numbers off the photo:
   not the hair). Real heads measure longer than the drawings, so map the
   photo's number like this:
 
-  | photo length ÷ width | `fatness` | looks like                        |
-  | -------------------- | --------- | --------------------------------- |
-  | 1.85 or more         | 0         | very long and narrow              |
-  | about 1.75           | 0.15      | long, lean                        |
-  | about 1.65           | 0.35      | average                           |
-  | about 1.55           | 0.55      | broad                             |
-  | about 1.45           | 0.75      | wide, full                        |
-  | 1.4 or less          | 0.9 – 1   | a short, round, heavy head        |
+  | photo length ÷ width | `fatness` | looks like                 |
+  | -------------------- | --------- | -------------------------- |
+  | 1.85 or more         | 0         | very long and narrow       |
+  | about 1.75           | 0.15      | long, lean                 |
+  | about 1.65           | 0.35      | average                    |
+  | about 1.55           | 0.55      | broad                      |
+  | about 1.45           | 0.75      | wide, full                 |
+  | 1.4 or less          | 0.9 – 1   | a short, round, heavy head |
 
   (The drawings themselves run from 1.65 long at `fatness` 0 to 1.33 at 1.)
   `fatness` widens the head, hair, facial hair, glasses and accessories, and
@@ -1186,6 +1267,7 @@ How to read the numbers off the photo:
   Judge it from the face itself, not from how big the man is overall — a
   huge, muscular centre can have a lean face. Pair a long face with one
   of the narrow tapering jaws, and a broad face with a full or broad one.
+
 - **A full beard widens the drawn face.** faces.js paints the beard as a solid
   mass around the jaw, so a bearded face reads wider and squarer than the same
   face clean-shaven. With a full beard or a large goatee, judge the head shape
@@ -1438,11 +1520,14 @@ these instead.
   - A crew cut, short and bristly on top → `spike4`; a flat-top → `spike` or
     `high`.
   - Tight waves or curls on top → `curly`; a tousled mop → `messy`.
-  - A thinning crown or receding hairline → `short-bald` or `short2`.
-  When a cut fits more than one line, the most visible trait wins: real
-  volume or waves standing up at the front → `hair` or `parted`, even over
-  receding temples; `short`/`short2` are for hair that truly lies flat;
-  `short-bald` only when the crown itself is thin.
+  - A thinning crown → `short-bald`; deep bare temples → `receding`; slightly
+    receding → `short2`.
+  - Hanging locs → `locs-long` or `locs-short`; hanging braids →
+    `braids-long`; each with the `hairBg` of the same name.
+    When a cut fits more than one line, the most visible trait wins: real
+    volume or waves standing up at the front → `hair` or `parted`, even over
+    receding temples; `short`/`short2` are for hair that truly lies flat;
+    `short-bald` only when the crown itself is thin.
 - **Action shots, a face half hidden or turned away, a blurry newspaper
   crop:** read what you can see (the hair, the skin's brightness, a clear
   feature like big ears or a heavy brow) and keep the rest neutral. It

@@ -25,17 +25,19 @@ export type Mat = { nin: number; nout: number } & (
 	| { k?: undefined; w: Float32Array; b: Float32Array }
 );
 
-// The kernel (lin.wat): the sum, and room for x, out and the rows not 0 -
-// room for a few men's rows at once (see linRows) - in its own memory at
-// xo, oo and nzo, x and out in and out of it by the small one (linRoom.wat)
-// that x and out here are views of.
+// The kernel (lin.wat): the sum, the mover whole, and room for x, out, the
+// rows not 0 and what the mover goes through - in its own memory at xo, oo,
+// nzo and to, x and out in and out of it by the small one (linRoom.wat) that
+// x and out here are views of.
 type Kernel = {
 	lin: (...a: number[]) => void;
+	mover: (...a: number[]) => void;
 	x: Float32Array;
 	out: Float32Array;
 	xo: number;
 	oo: number;
 	nzo: number;
+	to: number;
 	// (How big its memories are - no script sees the weights' one.)
 	bytes: number;
 };
@@ -465,7 +467,11 @@ export type Nets = {
 	vocab: Float32Array;
 	nVocab: number;
 	// (Its trunk's residual layers, t2 on, however many it was fitted with.)
-	mover: Record<"e1" | "e2" | "t1" | "out", Mat> & { res: Mat[] };
+	// (And where its layers are listed for the kernel, if there is one.)
+	mover: Record<"e1" | "e2" | "t1" | "out", Mat> & {
+		res: Mat[];
+		tab?: number;
+	};
 	planner: PlannerNet;
 	// (Where the blob has one.)
 	screens?: PlannerNet;
@@ -564,22 +570,45 @@ const kernelOf = (mods: KernelModules, bytes: number) => {
 		grow: (pages: number) => void;
 		take: (to: number, from: number, n: number) => void;
 		lin: Kernel["lin"];
+		mover: Kernel["mover"];
 	};
 	e.grow(Math.ceil(bytes / 65536));
 	const x = new Float32Array(room.mem.buffer, ROOM_X, SCRATCH);
 	return {
 		lin: e.lin,
+		mover: e.mover,
 		x,
 		out: new Float32Array(room.mem.buffer, ROOM_OUT, SCRATCH),
-		put: (at: number, a: Float32Array) => {
-			for (let o = 0; o < a.length; o += SCRATCH) {
-				const part = a.subarray(o, o + SCRATCH);
-				x.set(part);
-				e.take(at + o * 4, ROOM_X, part.length * 4);
+		// (`n` numbers, each as `of` has it, a roomful at a time.)
+		put: (at: number, n: number, of: (k: number) => number) => {
+			for (let o = 0; o < n; o += SCRATCH) {
+				const m = Math.min(SCRATCH, n - o);
+				for (let k = 0; k < m; k++) {
+					x[k] = of(o + k);
+				}
+				e.take(at + o * 4, ROOM_X, m * 4);
 			}
+		},
+		// (Whole numbers, a few.)
+		putInts: (at: number, a: number[]) => {
+			new Int32Array(x.buffer, ROOM_X, a.length).set(a);
+			e.take(at, ROOM_X, a.length * 4);
 		},
 	};
 };
+// (A layer's columns as the kernel has them: LANES of them together, the last
+// ones filled up with 0s - see lin.wat.)
+const LANES = 16;
+const filled = (nout: number): number => Math.ceil(nout / LANES) * LANES;
+// (The kth number of `w`, a layer's rows of nout, laid that way.)
+const packed =
+	(w: Float32Array, nin: number, nout: number) =>
+	(k: number): number => {
+		const lane = k % LANES;
+		const row = (k - lane) / LANES;
+		const col = Math.floor(row / nin) * LANES + lane;
+		return col < nout ? w[(row % nin) * nout + col]! : 0;
+	};
 
 export const parseNets = (
 	buf: ArrayBuffer,
@@ -665,18 +694,24 @@ export const parseNets = (
 	const at = new Map<string, number>();
 	let mem: ReturnType<typeof kernelOf> | undefined;
 	let k: Kernel | undefined;
+	// (Where the kernel finds the mover's layers, one after another.)
+	let tab = 0;
 	if (mods) {
 		let o = 0;
 		for (const name of layerNames) {
 			at.set(name, o);
-			o += Math.ceil((sizeOf(name) * 4) / 16) * 16;
+			const shape = shapeOf(name);
+			o += (shape[1] === undefined ? 1 : shape[0]!) * filled(shape.at(-1)!) * 4;
 		}
-		const xo = o;
+		tab = o;
+		const xo = tab + MOVER_MOST_LAYERS * 16;
 		const oo = xo + SCRATCH * 4;
 		const nzo = oo + SCRATCH * 4;
-		const bytes = nzo + SCRATCH * 4;
+		const to = nzo + SCRATCH * 4;
+		const bytes = to + SCRATCH * 4;
 		mem = kernelOf(mods, bytes);
-		k = { lin: mem.lin, x: mem.x, out: mem.out, xo, oo, nzo, bytes };
+		const { lin, mover, x, out } = mem;
+		k = { lin, mover, x, out, xo, oo, nzo, to, bytes };
 	}
 	const layer = (name: string): Float32Array =>
 		fill(name, new Float32Array(sizeOf(name)));
@@ -690,28 +725,40 @@ export const parseNets = (
 		}
 		const wo = at.get(w)!;
 		const bo = at.get(b)!;
-		mem!.put(wo, layer(w));
-		mem!.put(bo, layer(b));
+		const { nin, nout } = size;
+		mem!.put(wo, nin * filled(nout), packed(layer(w), nin, nout));
+		mem!.put(bo, filled(nout), packed(layer(b), 1, nout));
 		return { ...size, k, wo, bo };
 	};
 	const mats = <K extends string>(pre: string, names: readonly K[]) =>
 		Object.fromEntries(names.map((k) => [k, mat(pre, k)])) as Record<K, Mat>;
 	const vocab = arr("vocab");
+	const mover: Nets["mover"] = {
+		...mats("m", ["e1", "e2", "t1", "out"] as const),
+		res: Array.from(
+			{
+				length:
+					Object.keys(man.arrays).filter((k) => /^m\.t\d+\.w$/.test(k)).length -
+					1,
+			},
+			(_, r) => mat("m", `t${r + 2}`),
+		),
+	};
+	if (mem) {
+		const { e1, e2, t1, res, out } = mover;
+		mem.putInts(
+			tab,
+			[e1, e2, t1, ...res, out].flatMap((m) =>
+				m.k ? [m.wo, m.bo, m.nin, m.nout] : [],
+			),
+		);
+		mover.tab = tab;
+	}
 	return {
 		settings: man.settings,
 		vocab: vocab.a,
 		nVocab: vocab.shape[0]!,
-		mover: {
-			...mats("m", ["e1", "e2", "t1", "out"] as const),
-			res: Array.from(
-				{
-					length:
-						Object.keys(man.arrays).filter((k) => /^m\.t\d+\.w$/.test(k))
-							.length - 1,
-				},
-				(_, r) => mat("m", `t${r + 2}`),
-			),
-		},
+		mover,
 		planner: mats("p", PLANNER_LAYERS),
 		...(man.arrays["s.c1.w"] ? { screens: mats("s", PLANNER_LAYERS) } : {}),
 		...(man.arrays["a.c1.w"] ? { actions: mats("a", ACTIONS_LAYERS) } : {}),
@@ -719,30 +766,6 @@ export const parseNets = (
 		form: mats("f", ["c1", "c2", "h1", "h2", "h3", "o"] as const),
 		kern: arr("f.kern.w").a,
 	};
-};
-
-// (The kernel's sums for `rows` rows of x, left in its `out`.)
-const linIn = (
-	K: Kernel,
-	x: ArrayLike<number>,
-	m: Mat & { k: Kernel },
-	relu: boolean,
-	rows: number,
-) => {
-	K.x.set(x);
-	K.lin(
-		m.wo,
-		m.bo,
-		m.nin,
-		m.nout,
-		K.xo,
-		K.oo,
-		K.nzo,
-		relu ? 1 : 0,
-		rows,
-		ROOM_X,
-		ROOM_OUT,
-	);
 };
 
 // y = x W + b (relu'd), x of length m.nin: in float32, every product and
@@ -760,8 +783,21 @@ export const lin = (
 ): Float32Array => {
 	const { nin, nout } = m;
 	if (m.k) {
-		linIn(m.k, x, m, relu, 1);
-		out.set(m.k.out.subarray(0, nout));
+		const K = m.k;
+		K.x.set(x);
+		K.lin(
+			m.wo,
+			m.bo,
+			nin,
+			nout,
+			K.xo,
+			K.oo,
+			K.nzo,
+			relu ? 1 : 0,
+			ROOM_X,
+			ROOM_OUT,
+		);
+		out.set(K.out.subarray(0, nout));
 		return out;
 	}
 	const { w, b } = m;
@@ -811,51 +847,6 @@ export const lin = (
 				out[j] = 0;
 			}
 		}
-	}
-	return out;
-};
-
-// The same for `rows` rows of x at once (x and the result `rows` rows of
-// m.nin and m.nout, one after another): each row's sums the very ones lin
-// does for it alone - by the kernel in one call, the weights still in the
-// cache from the row before (see lin.wat).
-// (Into `into`, if given - room for them all, every one of them written -
-// rather than a list made for them.)
-export const linRows = (
-	x: Float32Array,
-	rows: number,
-	m: Mat,
-	relu: boolean,
-	into?: Float32Array,
-): Float32Array => {
-	const { nin, nout } = m;
-	const out = into
-		? into.subarray(0, rows * nout)
-		: new Float32Array(rows * nout);
-	if (!m.k) {
-		for (let r = 0; r < rows; r++) {
-			lin(
-				x.subarray(r * nin, (r + 1) * nin),
-				m,
-				relu,
-				out.subarray(r * nout, (r + 1) * nout),
-			);
-		}
-		return out;
-	}
-	const K = m.k;
-	// (As many rows as the kernel's room takes at a time.)
-	const most = Math.max(
-		1,
-		Math.min(
-			Math.floor(SCRATCH / Math.max(nin, nout)),
-			Math.floor(SCRATCH / (nin + 1)),
-		),
-	);
-	for (let r0 = 0; r0 < rows; r0 += most) {
-		const n = Math.min(most, rows - r0);
-		linIn(K, x.subarray(r0 * nin, (r0 + n) * nin), m, relu, n);
-		out.set(K.out.subarray(0, n * nout), r0 * nout);
 	}
 	return out;
 };
@@ -946,123 +937,85 @@ export const moverLogits = (
 	return lin(x, P.out, false);
 };
 
-// The movers deciding at the same tenth, all at once (each as moverLogits
-// has him, to the bit): every man's nine others through the first two
-// layers together, then every man through the trunk together.
-// (Its sums' rows, each kept from one tenth to the next and written over:
-// made new each time, they were most of all a part's staging made - and
-// clearing up after it, on a phone short of memory, slower than the sums.
-// Grown as more are wanted at once, never smaller. So what it hands back is
-// read before it is asked again - as the movers' choices are, that tenth.)
-const manyRoom: Float32Array[] = [];
-const roomFor = (i: number, n: number): Float32Array => {
-	let a = manyRoom[i];
-	if (a === undefined || a.length < n) {
-		a = new Float32Array(Math.max(n, 2 * (a?.length ?? 0)));
-		manyRoom[i] = a;
-	}
-	return a;
+// THE MOVERS DECIDING AT THE SAME TENTH, all at once (each as moverLogits has
+// him, to the bit): by the kernel in one call, every man through each layer
+// before the next (see lin.wat), the weights at hand for all but the first.
+// What each sees is written straight into the room the kernel reads: a row a
+// man (engine.ts's moverFeats) - his own numbers, then each of the other nine's,
+// then for each of them 1 a mate's, 0 not.
+const MOVER_MOST = 10;
+const OTHERS = 9;
+// (More layers than a mover has: where they are listed.)
+const MOVER_MOST_LAYERS = 16;
+// (Where its scores come out in the room: past what one layer's sum gives, so
+// the plans' sums, asked while each man chooses, are never written over them.)
+const MOVER_OUT = 4096;
+type MoverRoom = {
+	rows: Float32Array;
+	// (How long a man's row is, and how much of it is about himself.)
+	row: number;
+	own: number;
+	logits: Float32Array[];
 };
-const ENTS = 0;
-const E1 = 1;
-const E2 = 2;
-const INS = 3;
-const POOL = 4;
-const MX0 = 5;
-const MX1 = 6;
-const TRUNK_A = 7;
-const TRUNK_B = 8;
-const LOGITS = 9;
-// (Nobody on that side: the max read as -1000 - see moverLogits.)
-const nobodyOf = new Map<number, Float32Array>();
-const nobody = (we: number): Float32Array => {
-	let a = nobodyOf.get(we);
-	if (!a) {
-		a = new Float32Array(we).fill(-1000);
-		nobodyOf.set(we, a);
+const moverRooms = new WeakMap<Nets, MoverRoom>();
+export const moverRoom = (N: Nets): MoverRoom => {
+	let room = moverRooms.get(N);
+	if (!room) {
+		const { e1, t1, out } = N.mover;
+		const own = t1.nin - 4 * e1.nout;
+		const row = own + OTHERS * (e1.nin + 1);
+		const at = out.k ? MOVER_OUT : 0;
+		const scores = out.k?.out ?? new Float32Array(MOVER_MOST * out.nout);
+		room = {
+			rows: out.k?.x ?? new Float32Array(MOVER_MOST * row),
+			row,
+			own,
+			logits: Array.from({ length: MOVER_MOST }, (_, q) =>
+				scores.subarray(at + q * out.nout, at + (q + 1) * out.nout),
+			),
+		};
+		moverRooms.set(N, room);
 	}
-	return a;
+	return room;
 };
+// (The first `men` rows' scores, written over the next time: read before it is
+// asked again - as the movers' choices are, that tenth.)
 export const moverLogitsMany = (
 	N: Nets,
-	seen: readonly {
-		me: Float32Array;
-		ent: Float32Array;
-		same: ArrayLike<number>;
-	}[],
-): Float32Array[] => {
-	const P = N.mover;
-	const ne = P.e1.nin;
-	const we = P.e1.nout;
-	let rows = 0;
-	for (const v of seen) {
-		rows += v.same.length;
+	men: number,
+): readonly Float32Array[] => {
+	const { e1, res, out, tab } = N.mover;
+	const { rows, row, own, logits } = moverRoom(N);
+	const K = out.k;
+	if (K && tab !== undefined) {
+		K.mover(
+			tab,
+			res.length,
+			men,
+			OTHERS,
+			own,
+			K.xo,
+			K.oo,
+			K.nzo,
+			K.to,
+			ROOM_X,
+			ROOM_OUT + MOVER_OUT * 4,
+		);
+		return logits;
 	}
-	const ents = roomFor(ENTS, rows * ne);
-	let o = 0;
-	for (const v of seen) {
-		ents.set(v.ent.subarray(0, v.same.length * ne), o);
-		o += v.same.length * ne;
+	const ents = own + OTHERS * e1.nin;
+	for (let q = 0; q < men; q++) {
+		const his = rows.subarray(q * row, (q + 1) * row);
+		logits[q]!.set(
+			moverLogits(
+				N,
+				his.subarray(0, own),
+				his.subarray(own, ents),
+				his.subarray(ents),
+			),
+		);
 	}
-	const e2 = linRows(
-		linRows(ents, rows, P.e1, true, roomFor(E1, rows * we)),
-		rows,
-		P.e2,
-		true,
-		roomFor(E2, rows * P.e2.nout),
-	);
-	const B = seen.length;
-	const nt = P.t1.nin;
-	const ins = roomFor(INS, B * nt);
-	ins.fill(0, 0, B * nt);
-	const pool = roomFor(POOL, 4 * we).subarray(0, 4 * we);
-	const mx = [
-		roomFor(MX0, we).subarray(0, we),
-		roomFor(MX1, we).subarray(0, we),
-	];
-	const any = [false, false];
-	let r = 0;
-	for (let q = 0; q < B; q++) {
-		const { me, same } = seen[q]!;
-		pool.fill(0);
-		mx[0]!.fill(-1e9);
-		mx[1]!.fill(-1e9);
-		any[0] = false;
-		any[1] = false;
-		for (let k = 0; k < same.length; k++, r++) {
-			const g = same[k]! > 0.5 ? 0 : 1;
-			any[g] = true;
-			const off = g * 2 * we;
-			const mg = mx[g]!;
-			for (let j = 0; j < we; j++) {
-				const v = e2[r * we + j]!;
-				pool[off + j]! += v;
-				if (v > mg[j]!) {
-					mg[j] = v;
-				}
-			}
-		}
-		for (let g = 0; g < 2; g++) {
-			pool.set(any[g] ? mx[g]! : nobody(we), g * 2 * we + we);
-		}
-		ins.set(me, q * nt);
-		ins.set(pool, q * nt + me.length);
-	}
-	// (The trunk's rows, each layer's into the other of two, then the
-	// last's.)
-	let x = linRows(ins, B, P.t1, true, roomFor(TRUNK_A, B * P.t1.nout));
-	let spare = TRUNK_B;
-	for (const m of P.res) {
-		const y = linRows(x, B, m, true, roomFor(spare, B * m.nout));
-		for (let j = 0; j < y.length; j++) {
-			y[j]! += x[j]!;
-		}
-		x = y;
-		spare = spare === TRUNK_B ? TRUNK_A : TRUNK_B;
-	}
-	const lg = linRows(x, B, P.out, false, roomFor(LOGITS, B * P.out.nout));
-	const nOut = P.out.nout;
-	return seen.map((_, q) => lg.subarray(q * nOut, (q + 1) * nOut));
+	return logits;
 };
 
 // The planner: context (`ctx`) and the four mates (`per`, four rows) -> the

@@ -119,7 +119,15 @@ export type ManOn = {
 	crown: number;
 	chin: number;
 	nose: number;
-	mouth: { y: number; half: number; tilt: number; bow: number; x: number };
+	mouth: {
+		y: number;
+		half: number;
+		tilt: number;
+		bow: number;
+		x: number;
+		// (His lips so many times as tall as most: see LIPS.)
+		full?: number;
+	};
 	eyes: {
 		inner: readonly [number, number];
 		outer: readonly [number, number];
@@ -368,7 +376,7 @@ const PULL = [-0.5, 0.42] as const;
 // for a height of him, how far out his edge is.
 // (The sculpt's lips are full, their color gone before their corners: his as
 // wide as his mouth is drawn, so much thinner, within so many mm of the line
-// between them.)
+// between them - and drawn taller or shorter, that much fuller or thinner.)
 const LIPS = { wide: 1.14, thin: 0.22, over: 11 };
 export const manOn = (man: Man, on: ManOn) => {
 	const M = man.marks;
@@ -420,6 +428,9 @@ export const manOn = (man: Man, on: ManOn) => {
 		const v = Math.min(1, u);
 		return v * (1 + pulls(mm) * (1 - v * v));
 	};
+	const full = on.mouth.full ?? 1;
+	const thin = (1 + LIPS.thin) / full - 1;
+	const over = LIPS.over * Math.max(1, full);
 	const slit = (x: number) => {
 		const m = on.mouth;
 		const u = Math.min(1, Math.max(-1, (x - m.x) / Math.max(1, m.half)));
@@ -493,7 +504,7 @@ export const manOn = (man: Man, on: ManOn) => {
 		let ym = down(yy);
 		let xm = across(Math.abs(x) / on.half(y), ym) * rowAt(man.edge, ym);
 		const off = ym - M.mouth;
-		ym += off * LIPS.thin * Math.exp(-((off / LIPS.over) ** 2));
+		ym += off * thin * Math.exp(-((off / over) ** 2));
 		for (const e of eyes) {
 			if (e.s * x > 0) {
 				const by = lids(e, xm, ym);

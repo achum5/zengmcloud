@@ -23,7 +23,12 @@ import { HEAD_MID, HEAD_POINT, type HeadMesh } from "./headGeo.ts";
 // - `side`: how far back round the side of his face from his outline as
 //   drawn (sideburns and the beard along his jaw to in front of his ear);
 // - `hang`: how far a long one hangs below his chin, and its shape there
-//   (round, to a point, or square across), how wide across;
+//   (round, to a point, or square across), how wide across - or down to the
+//   bottom of the drawing of it all the way across ("drawn": `len`, the
+//   most of it anywhere);
+// - `chin`: how wide it is on his chin, of what is drawn there as laid on
+//   his face - laid as wide as his real mouth is, wider than drawn, a narrow
+//   one went out along his jaw to either side;
 // - `thin`: wispy, not dense - a young man's first beard (drawn as lines);
 // - `curly`: tightly curled whatever his hair (drawn with a curly edge);
 // - `braids`: so many braids hanging off his chin, each with a bead.
@@ -32,9 +37,18 @@ export type BeardStyle = {
 	len: number;
 	under: number;
 	side?: number;
-	hang?: { len: number; shape: "round" | "point" | "square"; wide?: number };
+	hang?: {
+		len: number;
+		shape: "round" | "point" | "square" | "drawn";
+		wide?: number;
+	};
+	chin?: number;
 	thin?: boolean;
+	// (Its lines spread over so much instead - see THIN_SPREAD.)
+	spread?: number;
 	curly?: boolean;
+	// Curls big enough to be seen, each on its own.
+	curls?: boolean;
 	braids?: number;
 };
 const S = (
@@ -49,6 +63,7 @@ const point = (len: number, wide = 55) =>
 	({ len, shape: "point", wide }) as const;
 const square = (len: number, wide = 45) =>
 	({ len, shape: "square", wide }) as const;
+const drawn = (len: number) => ({ len, shape: "drawn" }) as const;
 
 // Each of faces.js's facial hair drawings, the beard it is of.
 const FULL = 55;
@@ -79,6 +94,24 @@ export const BEARDS: Record<string, BeardStyle> = {
 	"honest-abe-stache": S("full chin curtain with a mustache", 13, FULL, {
 		hang: round(10, 70),
 	}),
+	"beard-boxed": S("full boxed beard, a thick mustache", 12, FULL, {
+		hang: round(12, 70),
+	}),
+	"beard-faded": S("full beard, its sideburns faded", 10, FULL, {
+		hang: round(8, 65),
+	}),
+	"beard-long": S("long full beard", 15, FULL, { hang: drawn(96) }),
+	"beard-square": S("long full beard cut square", 15, FULL, {
+		hang: drawn(110),
+	}),
+	"beard-curly": S("big curly full beard", 20, FULL + 5, {
+		hang: drawn(84),
+		curls: true,
+	}),
+	"beard-patchy": S("patchy young beard", 4, FULL - 15, {
+		thin: true,
+		spread: 24,
+	}),
 	// Chin straps: a line along his jaw, ear to ear.
 	"chin-strap": S("chin strap", 5, 10),
 	"chin-strapStache": S("chin strap and mustache", 5, 10),
@@ -94,6 +127,16 @@ export const BEARDS: Record<string, BeardStyle> = {
 	}),
 	fullgoatee6: S("full goatee, three beaded braids off the chin", 9, CHIN + 4, {
 		braids: 3,
+	}),
+	"goatee-long": S("long full goatee", 9, CHIN + 6, {
+		hang: drawn(80),
+		chin: 0.62,
+	}),
+	anchor: S("anchor beard: mustache and a line along the chin", 6, CHIN, {
+		chin: 0.62,
+	}),
+	"mustache-goatee-short": S("mustache and short chin goatee", 6, CHIN, {
+		chin: 0.62,
 	}),
 	wilt: S("boxed full goatee", 10, CHIN + 8, { hang: square(8) }),
 	"wilt-sideburns-long": S("boxed full goatee, long sideburns", 10, CHIN + 8, {
@@ -198,6 +241,9 @@ export const BEARDS: Record<string, BeardStyle> = {
 	mustache1: S("chevron mustache", 6, 0),
 	mustache1SB1: S("chevron mustache and mutton chops", 7, 20),
 	mustache1SB2: S("chevron mustache and sideburns", 6, 0),
+	"mustache-thick": S("thick walrus mustache", 10, 0),
+	"mustache-handlebar": S("handlebar mustache, its ends curled up", 7, 0),
+	"mustache-pencil": S("pencil mustache", 3, 0),
 	"mustache-thin": S("wispy young mustache", 3, 0, { thin: true }),
 	// Sideburns, soul patches.
 	sideburns1: S("long flared sideburns", 7, 0),
@@ -208,6 +254,21 @@ export const BEARDS: Record<string, BeardStyle> = {
 };
 export const beardOf = (id: string | undefined) =>
 	id && id !== "none" ? BEARDS[id] : undefined;
+// (Worn longer or shorter than drawn - faces.js facialHair.length: how far
+// it hangs, so much more or less.)
+const LONGER_WIDE = 42;
+export const beardStyle = ({ id, longer }: { id: string; longer?: number }) => {
+	const style = beardOf(id);
+	if (!style || !longer) {
+		return style;
+	}
+	const { len = 0, shape = "round", wide = LONGER_WIDE } = style.hang ?? {};
+	const to = Math.max(0, len + longer);
+	return {
+		...style,
+		hang: to > 0 && style.under > 0 ? { len: to, shape, wide } : undefined,
+	};
+};
 
 // HIS BEARD AS MADE (in the worker - see headWorker.ts, handed to the page
 // with his head):
@@ -231,8 +292,10 @@ export type HeadBeard = {
 	lods: { points: Float32Array; idx: Uint16Array }[];
 	color: readonly [number, number, number];
 	id: string;
+	longer?: number;
 	// Curled tight (his hair is, or his beard is drawn so).
 	coil: boolean;
+	curls?: boolean;
 	// Braids off his chin (see BeardStyle `braids`, gpu/beard3d.ts): the
 	// top of each (x y z, faces.js units), how long, and their beads'
 	// color (0 - 255: as drawn - his team's).
@@ -257,6 +320,7 @@ const CHIN_LEAST = 345;
 // and the way in from it, the middle of him front to back).
 export type BeardSource = {
 	id: string;
+	longer?: number;
 	coil: boolean;
 	color: readonly [number, number, number];
 	mask: {
@@ -350,6 +414,13 @@ const PAST_MORE = 0.12;
 // (None of it where there is less than so much, 0 - 255; so many pixels of
 // its chart round it.)
 const HAIR_LEAST = 6;
+// (Hanging as drawn: so far across either side of his middle; none of it so
+// far forward of the middle of his head, all of it from so far on.)
+const ACROSS = 200;
+// (Faces.js units down from the middle of his face: see chinNarrow.)
+const CHIN_IN = { y0: 105, y1: 165, y2: 180, y3: 225 };
+const HANGS_FROM = { z0: 20, z1: 75 };
+const DEEP = 24;
 const CHART_PAD = 4;
 
 const sampler = (
@@ -418,7 +489,7 @@ const blur = (src: Float32Array, w: number, h: number, sigma: number) => {
 // units from his middle).
 export const hangAcross = (style: BeardStyle, x: number) => {
 	const g = style.hang;
-	if (!g) {
+	if (!g || g.shape === "drawn") {
 		return 0;
 	}
 	const t = Math.abs(x) / (g.wide ?? 60);
@@ -543,12 +614,37 @@ const drawnAlone = (src: BeardSource, style: BeardStyle) => {
 		D = stacheWide(D, M, src.lip);
 	}
 	if (style.thin) {
-		D = blur(D, M.w, M.h, THIN_SPREAD * M.scale);
+		D = blur(D, M.w, M.h, (style.spread ?? THIN_SPREAD) * M.scale);
 		for (let i = 0; i < D.length; i++) {
 			D[i] = Math.min(1, D[i]! * THIN_MUCH);
 		}
 	}
 	return blur(D, M.w, M.h, EDGE_SOFT * M.scale);
+};
+
+// A NARROW ONE, on his chin so much of its width (see BeardStyle `chin`):
+// from under his mouth on in, from his chin's foot on as drawn again.
+const chinNarrow = (D: Float32Array, M: BeardSource["mask"], much: number) => {
+	const o = D.slice();
+	for (let j = 0; j < M.h; j++) {
+		const y = M.y0 + (j + 0.5) / M.scale - HEAD_MID.y;
+		const k =
+			1 -
+			(1 - much) *
+				smooth((y - CHIN_IN.y0) / (CHIN_IN.y1 - CHIN_IN.y0)) *
+				(1 - smooth((y - CHIN_IN.y2) / (CHIN_IN.y3 - CHIN_IN.y2)));
+		if (k === 1) {
+			continue;
+		}
+		for (let i = 0; i < M.w; i++) {
+			const x = M.x0 + (i + 0.5) / M.scale - HEAD_MID.x;
+			const f = (x / k + HEAD_MID.x - M.x0) * M.scale - 0.5;
+			const i0 = Math.floor(f);
+			const at = (a: number) => (a < 0 || a >= M.w ? 0 : D[j * M.w + a]!);
+			o[j * M.w + i] = at(i0) * (1 - (f - i0)) + at(i0 + 1) * (f - i0);
+		}
+	}
+	return o;
 };
 
 // HIS BEARD'S CHART (see HeadBeard), off his head's finest mesh: each pixel
@@ -570,7 +666,10 @@ const chartOf = (
 		shape.y0 - HEAD_MID.y,
 		shape.scale,
 	);
-	const D = drawnAlone(src, style);
+	let D = drawnAlone(src, style);
+	if (style.chin) {
+		D = chinNarrow(D, M, style.chin);
+	}
 	const atM = sampler(M.w, M.h, M.x0 - HEAD_MID.x, M.y0 - HEAD_MID.y, M.scale);
 	// (The way in from his outline at a point of him.)
 	const inward = (x: number, y: number) => {
@@ -664,6 +763,38 @@ const chartOf = (
 		past[i * PAST + 1] = under / sum;
 		past[i * PAST + 2] = far;
 	}
+	// HANGING AS DRAWN (see BeardStyle `hang`): how far down him it is drawn,
+	// each unit across him, and how far down he goes himself there - what
+	// hangs from a point of him hangs from it to there, so that its outline is
+	// the drawing's, not his jaw's with a tuft off his chin.
+	const drop = style.hang?.shape === "drawn" ? style.hang.len : 0;
+	const downTo = new Float32Array(ACROSS * 2 + 1).fill(-Infinity);
+	const jawAt = new Float32Array(ACROSS * 2 + 1).fill(-Infinity);
+	if (drop > 0) {
+		for (let x = -ACROSS; x <= ACROSS; x++) {
+			for (let y = ACROSS * 2; y > 0; y--) {
+				if (jawAt[x + ACROSS] === -Infinity && atS(shape.sdf, x, y) > 0) {
+					jawAt[x + ACROSS] = y;
+				}
+				if (downTo[x + ACROSS] === -Infinity && atM(D, x, y) > 0.5) {
+					downTo[x + ACROSS] = y;
+				}
+			}
+		}
+	}
+	const asDrawn = (x: number, y: number, z: number, back: boolean) => {
+		const i = Math.max(0, Math.min(ACROSS * 2, Math.round(x) + ACROSS));
+		const to = downTo[i]!;
+		const jaw = Math.max(jawAt[i]!, y);
+		if (to <= y) {
+			return 0;
+		}
+		// (Off the foot of his jaw, not down over his cheeks; and off the front
+		// of it, less and less back to its corner, not a curtain round his neck.)
+		const low = back ? 1 : smooth((y - (jaw - 75)) / 65);
+		const ahead = smooth((z - HANGS_FROM.z0) / (HANGS_FROM.z1 - HANGS_FROM.z0));
+		return (Math.min(drop, to - y) / drop) * low * ahead;
+	};
 	// (How much of it reaches there: under him, so far round from his outline
 	// as his style goes; at his side a little way round - or a full one, back
 	// to the back edge of his jaw, and in front of his ear.)
@@ -776,14 +907,23 @@ const chartOf = (
 					const under = at(past, PAST, 1);
 					const far = at(past, PAST, 2);
 					d = at(past, PAST, 0) * reaches(y, z, under, far);
-					hang = under * (1 - smooth((far - 18) / 30));
+					// (As drawn, round to its end from the side as well.)
+					const deep = Math.min(1, far / Math.max(DEEP, style.under * 0.75));
+					hang =
+						under *
+						(drop > 0
+							? (1 - deep) ** (style.chin ? 1 : 0.55)
+							: 1 - smooth((far - 18) / 30));
 				} else if (y > EDGE_FROM) {
 					d = front(x, y, z);
 				}
 				all[o * 2] = d;
 				// (Hanging from the bottom of his face - most at his chin's
 				// foot.)
-				all[o * 2 + 1] = hang * hangAcross(style, x);
+				all[o * 2 + 1] =
+					drop > 0
+						? asDrawn(x, y, z, back) * (back ? hang : 1)
+						: hang * hangAcross(style, x);
 				if (d * 255 >= HAIR_LEAST) {
 					i0 = Math.min(i0, i);
 					i1 = Math.max(i1, i);
@@ -825,7 +965,7 @@ export const beardBuild = (
 	shape: BeardShape,
 	meshes: readonly HeadMesh[],
 ): HeadBeard | undefined => {
-	const style = BEARDS[src.id];
+	const style = beardStyle(src);
 	if (!style) {
 		return;
 	}
@@ -915,7 +1055,9 @@ export const beardBuild = (
 		lods,
 		color: src.color,
 		id: src.id,
+		...(src.longer && { longer: src.longer }),
 		coil: src.coil || !!style.curly,
+		...(style.curls && { curls: true }),
 		...(braids && { braids }),
 	};
 };

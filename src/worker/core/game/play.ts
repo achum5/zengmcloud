@@ -172,6 +172,13 @@ import { roomClockEndsDay } from "../sync/roomAutoPlayClock.ts";
 const sliceOf = (gidOneGame: number | undefined, dayStep: DayStep) =>
 	gidOneGame !== undefined ? [gidOneGame] : dayStep.gids;
 
+// A college game of the day waiting for its end (dayDue.ts): part of that day,
+// so it's played before the day ends, not after.
+const isOfDayDue = async (gid: number | undefined) =>
+	gid !== undefined &&
+	isCollegeGid(gid) &&
+	(await collegeGidsTonight()).includes(gid);
+
 // Plays one day, then calls itself for the next day, until run is finished
 const playDays = async (
 	run: SimRun,
@@ -1538,7 +1545,9 @@ const playDays = async (
 	// game (sync/ownGameSimGate.ts).
 	const cbPlayCollegeGame = async (gid: number) => {
 		await updateStatus(`Playing (${helpers.daysLeft(false, numDays)})`);
-		if (await stopsAtSimStop()) {
+		// (A stop is the next day's: a day waiting for its end is past it.)
+		const due = await getDayDue();
+		if (due === undefined && (await stopsAtSimStop())) {
 			return cbNoGames();
 		}
 		if (!playByPlay) {
@@ -1550,7 +1559,7 @@ const playDays = async (
 			const granted = await claimSliceOrBail(
 				proDay,
 				gids,
-				(await season.getSchedule())[0]?.date,
+				due?.date ?? (await season.getSchedule())[0]?.date,
 			);
 			if (granted) {
 				// (Closed in cbNoGames once played. Claimed but not played, it's
@@ -1830,7 +1839,15 @@ const playDays = async (
 			syncDebugLog("sim:day-close-not-here", { day: due.day });
 			return { outcome: "refused" };
 		}
-		if (!(await claimSliceOrBail(due.day, [DAY_CLOSE_GID], due.date))) {
+		// (With the day's college games, played as it ends: a league mate may be
+		// playing his school's right now.)
+		if (
+			!(await claimSliceOrBail(
+				due.day,
+				[DAY_CLOSE_GID, ...(await collegeGidsTonight())],
+				due.date,
+			))
+		) {
 			return { outcome: "refused" };
 		}
 
@@ -1893,7 +1910,8 @@ const playDays = async (
 			if (
 				slice === undefined
 					? (await getDayDue()) !== undefined
-					: dueThisSeason(g.get("dayCloseDue"), g.get("season"))
+					: dueThisSeason(g.get("dayCloseDue"), g.get("season")) &&
+						!(await isOfDayDue(gidOneGame))
 			) {
 				if (slice !== undefined) {
 					syncDebugLog("sim:game-waits-day-close", { gid: gidOneGame });
@@ -1999,6 +2017,7 @@ const play = async (
 		slice !== undefined &&
 		advancesHere() &&
 		(await getDayDue()) !== undefined &&
+		!(await isOfDayDue(gidOneGame)) &&
 		!lock.get("newPhase") &&
 		!sim.isActive()
 	) {

@@ -1988,7 +1988,7 @@ const CourtHere = ({
 					info={leadInInfo}
 					tickRef={leadInTick}
 					brief={brief}
-					{...(told ? { upYet: told } : {})}
+					{...(told ? { upYet: told.cards } : {})}
 				/>
 			) : null}
 			{showScene && showable && !cover && !follower && !along ? (

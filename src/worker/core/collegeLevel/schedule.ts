@@ -797,7 +797,7 @@ export const collegeSchedule = (
 			}
 		}
 		if (!rounds || !slots) {
-			rounds = confRounds(sids, profile.games, rivals).rounds;
+			rounds = confRounds(sids, profile.games, rivals, profile.skips).rounds;
 			slots = leagueSlots(cal, profile, rounds.length, lastDay);
 		}
 		const backToBack = profile.pods?.[0] === 5;

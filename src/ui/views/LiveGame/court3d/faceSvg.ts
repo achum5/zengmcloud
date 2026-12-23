@@ -1,4 +1,10 @@
-import { svgs, type FaceConfig } from "facesjs";
+import {
+	featureInfos,
+	featureOps,
+	featureSvg,
+	type FaceConfig,
+	type FeatureInfo,
+} from "facesjs";
 import { svgPathBbox } from "svg-path-bbox";
 import { completeFace } from "../../../../common/faceSlots.ts";
 
@@ -14,9 +20,9 @@ import { completeFace } from "../../../../common/faceSlots.ts";
 // its transform; not its stroke; nothing in <defs>), and kept: each shape
 // the same box in every face.
 //
-// Line for line faces.js 5.0.4's display() and drawFeature() (its
-// src/display.ts), checked against it in the page: see
-// faceSvg.test.browser.ts.
+// Which drawing each part is and where it goes is faces.js's own (its
+// src/placement.ts), as display() has it; checked against display() in the
+// page: see faceSvg.test.browser.ts.
 
 // ---- A drawing as a little tree of elements (all display() needs of the
 // page's).
@@ -257,12 +263,6 @@ const addTransform = (el: El, t: string) => {
 	const old = el.attrs.get("transform");
 	el.attrs.set("transform", `${old ? `${old} ` : ""}${t}`);
 };
-const rotateCentered = (el: El, angle: number) => {
-	const b = getBBox(el);
-	const cx = b.x + b.width / 2;
-	const cy = b.y + b.height / 2;
-	addTransform(el, `rotate(${angle} ${cx} ${cy})`);
-};
 const scaleStrokeWidthAndChildren = (n: Node, factor: number) => {
 	if (typeof n === "string" || n.tag === "style") {
 		return;
@@ -275,198 +275,30 @@ const scaleStrokeWidthAndChildren = (n: Node, factor: number) => {
 		scaleStrokeWidthAndChildren(k, factor);
 	}
 };
-const scaleCentered = (el: El, x: number, y: number) => {
-	const b = getBBox(el);
-	const cx = b.x + b.width / 2;
-	const cy = b.y + b.height / 2;
-	const tx = (cx * (1 - x)) / x;
-	const ty = (cy * (1 - y)) / y;
-	addTransform(el, `scale(${x} ${y}) translate(${tx} ${ty})`);
-	if (
-		Math.abs(x) !== 1 ||
-		Math.abs(y) !== 1 ||
-		Math.abs(x) + Math.abs(y) !== 2
-	) {
-		scaleStrokeWidthAndChildren(el, (Math.abs(x) + Math.abs(y)) / 2);
-	}
-};
-type Align = "left" | "right" | "center" | "top" | "bottom";
-const translate = (
-	el: El,
-	x: number,
-	y: number,
-	xAlign: Align = "center",
-	yAlign: Align = "center",
-) => {
-	const b = getBBox(el);
-	const cx =
-		xAlign === "left"
-			? b.x
-			: xAlign === "right"
-				? b.x + b.width
-				: b.x + b.width / 2;
-	const cy =
-		yAlign === "top"
-			? b.y
-			: yAlign === "bottom"
-				? b.y + b.height
-				: b.y + b.height / 2;
-	addTransform(el, `translate(${x - cx} ${y - cy})`);
-};
-const fatScale = (fatness: number) => 0.8 + 0.2 * fatness;
-
-type Info = {
-	name: string;
-	positions: ([number, number] | null)[];
-	scaleFatness?: boolean;
-};
-const FEATURES: Info[] = [
-	{ name: "hairBg", positions: [null], scaleFatness: true },
-	{ name: "body", positions: [null] },
-	{ name: "jersey", positions: [null] },
-	{
-		name: "ear",
-		positions: [
-			[55, 325],
-			[345, 325],
-		],
-		scaleFatness: true,
-	},
-	{ name: "head", positions: [null], scaleFatness: true },
-	{ name: "eyeLine", positions: [null] },
-	{
-		name: "smileLine",
-		positions: [
-			[150, 435],
-			[250, 435],
-		],
-	},
-	{ name: "miscLine", positions: [null] },
-	{ name: "facialHair", positions: [null], scaleFatness: true },
-	{
-		name: "eye",
-		positions: [
-			[140, 310],
-			[260, 310],
-		],
-	},
-	{
-		name: "eyebrow",
-		positions: [
-			[140, 270],
-			[260, 270],
-		],
-	},
-	{ name: "mouth", positions: [[200, 440]] },
-	{ name: "nose", positions: [[200, 370]] },
-	{ name: "hair", positions: [null], scaleFatness: true },
-	{ name: "glasses", positions: [null], scaleFatness: true },
-	{ name: "accessories", positions: [null], scaleFatness: true },
-];
-const HATS = ["hat", "hat2", "hat3", "santa-hat"];
-const HAT_SHORT = [
-	"afro",
-	"afro2",
-	"curly",
-	"curly2",
-	"curly3",
-	"faux-hawk",
-	"hair",
-	"high",
-	"juice",
-	"messy-short",
-	"messy",
-	"middle-part",
-	"parted",
-	"shaggy1",
-	"shaggy2",
-	"short3",
-	"spike",
-	"spike2",
-	"spike3",
-	"spike4",
-];
-const HAT_FADE = [
-	"blowoutFade",
-	"curlyFade1",
-	"curlyFade2",
-	"dreads",
-	"fauxhawk-fade",
-	"tall-fade",
-];
-type Face = Record<string, any>;
-const ALL = svgs as unknown as Record<string, Record<string, string>>;
-const drawFeature = (svg: El, face: Face, info: Info) => {
-	const feature = face[info.name];
-	if (!feature || !ALL[info.name]) {
-		return;
-	}
-	if (HATS.includes(face.accessories?.id) && info.name === "hair") {
-		if (HAT_SHORT.includes(face.hair.id)) {
-			face.hair.id = "short";
-		} else if (HAT_FADE.includes(face.hair.id)) {
-			face.hair.id = "short-fade";
-		} else {
-			return;
-		}
-	}
-	let s = ALL[info.name]![feature.id];
+const drawFeature = (svg: El, face: FaceConfig, info: FeatureInfo) => {
+	const s = featureSvg(face, info.name);
 	if (!s) {
 		return;
 	}
-	if (feature.shave) {
-		s = s
-			.replaceAll("$[faceShave]", feature.shave)
-			.replaceAll("$[headShave]", feature.shave);
-	}
-	s = s
-		.replaceAll("$[skinColor]", face.body.color)
-		.replaceAll("$[hairColor]", face.hair.color)
-		.replaceAll("$[primary]", face.teamColors[0])
-		.replaceAll("$[secondary]", face.teamColors[1])
-		.replaceAll("$[accent]", face.teamColors[2]);
-	const bodySize = face.body.size !== undefined ? face.body.size : 1;
-	let last: El | undefined;
-	for (let i = 0; i < info.positions.length; i++) {
-		last = { tag: "g", attrs: new Map(), kids: parse(s) };
-		svg.kids.push(last);
-		const position = info.positions[i];
-		if (position !== null && position !== undefined) {
-			const xAlign: Align =
-				feature.id === "nose4" || feature.id === "pinocchio"
-					? feature.flip
-						? "right"
-						: "left"
-					: "center";
-			translate(last, position[0], position[1], xAlign);
+	const at = info.positions.map((): El => ({
+		tag: "g",
+		attrs: new Map(),
+		kids: parse(s),
+	}));
+	svg.kids.push(...at);
+	for (const [i, ops] of featureOps(face, info, getBBox(at[0]!)).entries()) {
+		for (const { transform, strokeFactor } of ops) {
+			addTransform(at[i]!, transform);
+			if (strokeFactor !== undefined) {
+				scaleStrokeWidthAndChildren(at[i]!, strokeFactor);
+			}
 		}
-		if (Object.hasOwn(feature, "angle")) {
-			rotateCentered(last, (i === 0 ? 1 : -1) * feature.angle);
-		}
-		const scale = Object.hasOwn(feature, "size") ? feature.size : 1;
-		if (info.name === "body" || info.name === "jersey") {
-			scaleCentered(last, bodySize, 1);
-		} else if (feature.flip || i === 1) {
-			scaleCentered(last, -scale, scale);
-		} else if (scale !== 1) {
-			scaleCentered(last, scale, scale);
-		}
-		if (info.scaleFatness && info.positions[0] !== null) {
-			translate(last, 31 * (1 - face.fatness), 0, "left", "top");
-		}
-	}
-	if (
-		info.scaleFatness &&
-		info.positions.length === 1 &&
-		info.positions[0] === null &&
-		last
-	) {
-		scaleCentered(last, fatScale(face.fatness), 1);
 	}
 };
 
 // (faces.js's own: its overrides into a face, and the colors it falls back
 // on.)
+type Face = Record<string, any>;
 const override = (obj: Face | undefined, overrides: Face | undefined) => {
 	if (!overrides || !obj) {
 		return;
@@ -507,6 +339,11 @@ export const faceSvgString = (
 	override(f, overrides);
 	f.body.color = safeColor(f.body.color, WHITE_SKIN);
 	f.hair.color = safeColor(f.hair.color, WHITE_HAIR);
+	for (const part of [f.eyebrow, f.facialHair]) {
+		if (part?.color !== undefined) {
+			part.color = safeColor(part.color, f.hair.color);
+		}
+	}
 	f.head.shave = safeColor(f.head.shave, "rgba(0,0,0,0)");
 	f.teamColors = DEFAULT_TEAM.map((or, i) => safeColor(f.teamColors?.[i], or));
 	const svg: El = {
@@ -522,8 +359,8 @@ export const faceSvgString = (
 		]),
 		kids: [],
 	};
-	for (const info of FEATURES) {
-		drawFeature(svg, f, info);
+	for (const info of featureInfos) {
+		drawFeature(svg, f as FaceConfig, info);
 	}
 	return write(svg);
 };

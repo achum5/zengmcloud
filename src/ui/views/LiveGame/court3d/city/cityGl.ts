@@ -57,7 +57,6 @@ export type CityGl = {
 	) => void;
 	drop: () => void;
 	lost: () => boolean;
-	shots: number;
 	// How many draws a frame, how many bytes on the card (for the log).
 	bytes: number;
 };
@@ -858,7 +857,6 @@ export const cityOnto = (
 		draw,
 		drop: () => freeCard(gl),
 		lost: () => lost,
-		shots: city.head.shots.length,
 		bytes,
 	};
 };

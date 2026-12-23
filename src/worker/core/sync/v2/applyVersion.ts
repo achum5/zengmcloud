@@ -82,6 +82,15 @@ const localRecord = async (store: string, id: number | string) => {
 	}
 };
 
+const hasOfferBoard = (...changes: Change[]) =>
+	changes.some(
+		(change) =>
+			change.store === "teams" &&
+			change.type === "put" &&
+			(change.value as { offerBoard?: unknown } | undefined)?.offerBoard !==
+				undefined,
+	);
+
 // WHAT ACTUALLY LANDS HERE, record by record (sync/fieldPaths.ts).
 //
 // - An ordinary edit carrying its fields sets those fields on this device's
@@ -91,7 +100,8 @@ const localRecord = async (store: string, id: number | string) => {
 // - A record this device has its OWN change to, still waiting to publish,
 //   keeps that change on top, as it publishes after what arrived. An edit's
 //   fields, or a sim's patch, are laid over it (and the waiting copy becomes
-//   that); a whole record of ours takes the arriving fields into it and stays.
+//   that); a whole record of ours takes the arriving fields into it and stays,
+//   or stays as it is when what arrived is whole too.
 //   Either way this device shows what it is about to publish, and what it
 //   publishes carries both. (A sim's patch used to be dropped here and the
 //   record sent whole, as it was before what arrived: two league mates playing
@@ -147,17 +157,17 @@ const resolveWrites = async (
 		}
 
 		let deleted = false;
-		// Ours and theirs both whole: as ever - theirs lands here, ours
-		// publishes after it (offerBoardMerge.ts reconciles human offers on the
-		// way).
-		let bothWhole = false;
+		// Ours is a team's whole record with offers in it or in theirs: theirs
+		// lands here, and offerBoardMerge.ts makes one of the two when ours goes
+		// up, here and in the room.
+		let boardsApart = false;
 		for (const { entry, change: own } of ownChanges) {
 			if (own.type === "delete") {
 				deleted = true;
 				continue;
 			}
 			deleted = false;
-			if (misfits.has(k) || (bothWhole && own.patch)) {
+			if (misfits.has(k) || (boardsApart && own.patch)) {
 				// What it was made from isn't what the room will have: whole.
 				goWhole(entry, own);
 			}
@@ -179,9 +189,15 @@ const resolveWrites = async (
 				merged = applyPaths(own.value, change.value, theirPaths);
 			} else if (merged === undefined && theirPatch) {
 				merged = applyPatch(own.value, theirPatch, { loose: true });
-			} else if (merged === undefined) {
-				bothWhole = true;
+			} else if (merged === undefined && hasOfferBoard(change, own)) {
+				boardsApart = true;
 				continue;
+			} else if (merged === undefined) {
+				// Both whole: ours goes up after theirs and replaces it in the
+				// room, so it is what stays here. (Theirs used to land here, and
+				// the device that saved second had a different copy from
+				// everybody else's, for good.)
+				merged = structuredClone(own.value);
 			}
 			if (!deepEqual(merged, own.value)) {
 				// (Its own copy: what lands goes in the cache, where it can be
