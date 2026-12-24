@@ -12457,6 +12457,7 @@ _PAU_B = {"front": 89.0, "rows": 11, "rd": 2.84, "z0": 34.5, "rise": (1.5, 0.0)}
 _PAU_WALK = 29.7
 _PAU_TOP = 51.0
 _PAU_SOFFIT = 53.9
+_PAU_WASH = 40.0  # (a foot of it)
 _PAU_WAY = {"stairs": (), "exit": True, "sign": 0.4, "signMat": "boxFront", "accent": "boxFront", "wayMat": "slab", "endMat": "boxFront", "foot": _PAU_WALK, "door": 8.6, "h0": 2.0, "h1": 2.0, "hb": 0.3, "deep": 3.0}
 
 
@@ -12500,7 +12501,7 @@ def _pau_strips():
         {"span": ("ring",), "mat": "slab", "pts": [(80.1, _PAU_WALK), (89.0, _PAU_WALK)], "step": n},
         {"span": ("ring",), "mat": "slab", "pts": [(120.24, _PAU_TOP), (122.0, _PAU_TOP)], "step": n},
         # The yellow over it: the wall, the ceiling, its edge; the ribbon board.
-        {"span": ("ring",), "mat": "cream", "pts": [(122.0, _PAU_TOP), (122.0, _PAU_SOFFIT), (85.4, _PAU_SOFFIT), (85.4, 61.6)], "step": n, "n": 1},
+        {"span": ("ring",), "mat": "cream", "pts": [(122.0, _PAU_TOP), (122.0, 58.0), (85.4, _PAU_SOFFIT), (85.4, 61.6)], "step": n, "n": 1},
         {"span": ("ring",), "mat": "black", "pts": [(85.4, _PAU_SOFFIT), (84.7, 54.2), (84.7, 54.6)], "step": n},
         {"span": ("ring",), "mat": "ribbon", "pts": [(84.7, 54.6), (84.7, 57.7)]},
         {"span": ("ring",), "mat": "black", "pts": [(84.7, 57.7), (85.4, 57.9)], "step": n},
@@ -12534,17 +12535,19 @@ def _pau_openings():
     # behind it, the way out through it.
     out, walls = [], []
     side = lambda q, a, b: ("from", q, a, q, b) if q in ("fr", "nl") else ("from", q, b, q, a)
+    # (An opening's side: up to its ceiling, and the wall's end over that.)
+    jambs = [(89.0, _PAU_WALK), (100.36, _PAU_WALK), (100.36, 34.6), (89.0, 34.6)], [(89.0, 34.6), (89.6, 34.6), (89.6, 36.5), (89.0, 36.5)]
     for q in ("fl", "fr", "nl", "nr"):
         x0, x1 = 98.0, _pau_x(95.0, 4.2)
         for a, b in ((x0, 104.9), (112.0, x1)):
             out += [{"span": side(q, S(a, 95.0), S(b, 95.0)), "mat": "slab", "pts": [(89.0, _PAU_WALK), (89.0, 36.5), (89.6, 36.5), (89.6, 34.6), (100.36, 34.6)], "step": 40.0}]
         out += [{"span": side(q, S(104.9, 95.0), S(112.0, 95.0)), "mat": "slab", "pts": [(89.0, _PAU_WALK), (100.36, _PAU_WALK)], "step": 40.0}]
-        walls += [{"at": S(x), "only": (q,), "mat": "boxFront", "pts": [(89.0, _PAU_WALK), (100.36, _PAU_WALK), (100.36, 34.6), (89.6, 34.6), (89.6, 36.5), (89.0, 36.5)]} for x in (104.9, 112.0)]
+        walls += [{"at": S(x), "only": (q,), "mat": "boxFront", "pts": pts} for x in (104.9, 112.0) for pts in jambs]
         walls += [{"at": S(x), "only": (q,), "mat": "slab", "pts": [(89.0, 34.5), (100.36, 34.5), (100.36, 40.5), (89.0, 36.5)]} for x in (x0, x1)]
     for a, b in ((-11.8, -4.9), (4.9, 11.8)):
         out += [{"span": ("corner", _pau_c(a, 95.0), _pau_c(b, 95.0)), "mat": "slab", "pts": [(89.0, _PAU_WALK), (89.0, 36.5), (89.6, 36.5), (89.6, 34.6), (100.36, 34.6)], "step": 40.0}]
     out += [{"span": ("corner", _pau_c(-4.9, 95.0), _pau_c(4.9, 95.0)), "mat": "slab", "pts": [(89.0, _PAU_WALK), (100.36, _PAU_WALK)], "step": 40.0}]
-    walls += [{"at": _pau_c(t, 95.0), "mat": "boxFront", "pts": [(89.0, _PAU_WALK), (100.36, _PAU_WALK), (100.36, 34.6), (89.6, 34.6), (89.6, 36.5), (89.0, 36.5)]} for t in (-4.9, 4.9)]
+    walls += [{"at": _pau_c(t, 95.0), "mat": "boxFront", "pts": pts} for t in (-4.9, 4.9) for pts in jambs]
     return out, walls
 
 
@@ -12606,10 +12609,9 @@ def _pau_blocks():
         # band's blue benches at the left.
         {**end, "at": (47.0 + 72.7, 25.0), "face": 180.0, "rows": 14, "pitch": 2.93, "rise": 0.64, "kind": "lower", "mats": ("tread", "riser")},
         {**end, "at": (47.0 - 79.5, 25.0), "face": 0.0, "rows": 12, "pitch": 2.9, "rise": 0.7, "kind": "bench", "seatW": 1.5, "mats": ("concreteL", "riser")},
-        # Black folding chairs on the floor: along the walk on the near side,
-        # two rows behind each basket.
+        # Black folding chairs on the floor, along the walk on the near side. (The
+        # two rows behind each basket: the game's own.)
         {**row, "at": (47.0, 25.0 + 41.4), "face": 270.0, "w": 137.0, "rows": 1, "aisles": (-55.2, -19.4, 19.4, 55.2), "aisleW": 3.4},
-        *({**row, "at": (47.0 + e * 58.4, 25.0 + s * 15.4), "face": 90.0 + 90.0 * e, "w": 22.6} for e in (-1, 1) for s in (-1, 1)),
     ]
 
 
@@ -12621,6 +12623,21 @@ def _pau_boxes():
             # (Up from the stands on the floor behind the baskets to the rows
             # behind them.)
             out.append(B("concreteL", (e * 113.0, e * 114.6), (y - 1.8, y + 1.8), (7.0, 9.7)))
+    return out
+
+
+def _pau_washes():
+    # The yellow band's own light, from over its foot all round.
+    out = []
+    at = lambda f, w: out.append(((*f(78.0), 64.5), (*f(85.4), 59.8), (w, 1.0), _PAU_WASH * w))
+    for e in (-1, 1):
+        for x in (-100.0, -60.0, -20.0, 20.0, 60.0, 100.0):
+            at(lambda D: (47.0 + x, 25.0 + e * (25.0 + D)), 38.0)
+        for y in (-43.0, 0.0, 43.0):
+            at(lambda D: (47.0 + e * (47.0 + _PAU_END + D), 25.0 + y), 40.0)
+        for g in (-1, 1):
+            for t in (-18.0, 18.0):
+                at(lambda D: (47.0 + e * _pau_c(t, D)[1], 25.0 + g * _pau_c(t, D)[2]), 34.0)
     return out
 
 
@@ -12652,13 +12669,14 @@ def _pauley():
         "HOUSE": 0.3,
         "ROOF": "grid",
         "ROOF_Z": 79.6,
+        "CATWALK_Z": 51.5,
         "GRID": {
             "x": (0.0, 34.6, 69.2, 103.8, 138.4, 173.0), "y": (17.3, 51.9, 86.5, 121.1), "out": (196.0, 145.0), "foot": 62.3, "top": 77.4, "chord": (1.2, 1.4), "web": (0.7, 0.7), "webMat": "steel", "purlins": (8.65, 0.5, 1.0), "lampZ": 60.6,
             "lamps": [(6.0, 49.6), (20.0, 49.6), (36.0, 49.6), (50.0, 49.6), (62.0, 17.3)],
         },
         "LIGHT_TRUSS": [((47.0 + x, 25.0 - w), (47.0 + x, 25.0 + w), 60.0, False) for x, w in ((-69.2, 53.0), (-18.0, 47.0), (18.0, 47.0), (69.2, 53.0))],
         "ROOF_WASH": 0.12,
-        "HOUSE_OUT": (140.0, 92.0),
+        "WASHES": _pau_washes(),
         "SPEAKERS": [],
         "FLOOR_RING": "woodLight",
         "BANNERS_BACK": 26.0,

@@ -1743,9 +1743,9 @@ export const boardPicture = (
 					ctx.fillStyle = "#08090b";
 					band(0.3, 0.17);
 					const g = ctx.createLinearGradient(0, 0, 0, h);
-					g.addColorStop(0, shade(home.main, -0.1));
-					g.addColorStop(0.55, shade(home.main, -0.3));
-					g.addColorStop(1, shade(home.main, -0.5));
+					g.addColorStop(0, shade(home.main, -0.35));
+					g.addColorStop(0.55, shade(home.main, -0.55));
+					g.addColorStop(1, shade(home.main, -0.68));
 					ctx.fillStyle = g;
 					band(0.26, 0.13);
 					if (logo) {

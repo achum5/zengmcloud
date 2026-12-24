@@ -242,7 +242,7 @@ if STYLE == "gym":
 if STYLE == "marquee":
     PX.update(main=30, bar=42, lower=26, name=34, belly=12)
 if STYLE == "taper":
-    PX.update(main=38, bar=44, lower=28, name=44, belly=16)
+    PX.update(main=33, bar=44, lower=24, name=40, belly=16)
 if STYLE == "trestle":
     PX.update(main=22, bar=22, lower=22, name=26)
 if STYLE == "hood":
@@ -4425,7 +4425,7 @@ def build_taper():
     region("barLong", 2 * half, tall * (split - gap), "bar")
     region("edge", 1, 1, "belly")
     q = math.sqrt(0.5)
-    region("wing", (d1 - side) / q, tall, "main", px=30)
+    region("wing", (d1 - side) / q, tall, "main", px=26)
     for i, o in enumerate(ways):
         nxt = ways[(i + 1) % 4]
         out = (o[0], o[1], -0.24)
@@ -4465,11 +4465,11 @@ def build_taper():
         nxt = ways[(i + 1) % 4]
         diag = ((o[0] + nxt[0]) * q, (o[1] + nxt[1]) * q)
         for z in slats:
-            for a, b in ((-side, -hw - 0.5), (hw + 0.5, side)):
-                face([at(o, a, dc + 0.1, z), at(o, b, dc + 0.1, z), at(o, b, dc + 0.1, z + 0.17), at(o, a, dc + 0.1, z + 0.17)], "truss", (*o, 0))
+            for a, b in ((-side, -side + 1.2), (side - 1.2, side)):
+                face([at(o, a, dc + 0.1, z), at(o, b, dc + 0.1, z), at(o, b, dc + 0.1, z + 0.17), at(o, a, dc + 0.1, z + 0.17)], "steel", (*o, 0))
             a, b = at(o, side, dc, z), at(nxt, -side, dc, z)
             p = [(x + diag[0] * 0.1, y + diag[1] * 0.1) for x, y, _ in (a, b)]
-            face([(*p[0], z), (*p[1], z), (*p[1], z + 0.17), (*p[0], z + 0.17)], "truss", (*diag, 0))
+            face([(*p[0], z), (*p[1], z), (*p[1], z + 0.17), (*p[0], z + 0.17)], "steel", (*diag, 0))
     # Its neck: in under the screens in three black steps.
     foot = box_foot(2 * d0, 2 * d0, d0 - side)
     rn, zn = TAPER["neck"]
@@ -4497,7 +4497,7 @@ def build_taper():
     r, a, b = TAPER["drum"]
     drum = [(CX + (x - CX) * r / TAPER["ring"][0], CY + (y - CY) * r / TAPER["ring"][0]) for x, y in ring]
     share = TAPER["word"]
-    region("drum", 2 * math.pi * r * share * 2, b - a - 0.3, "name", px=40)
+    region("drum", 2 * math.pi * r * share * 2, b - a - 0.3, "name", px=36)
     for i in range(n):
         p, p1 = drum[i], drum[(i + 1) % n]
         ox, oy = outward(p, p1)
@@ -4511,8 +4511,9 @@ def build_taper():
             g, h = pts[j], pts[j + 1]
             lit([(*g, a + 0.15), (*h, a + 0.15), (*h, b - 0.15), (*g, b - 0.15)], "drum", (math.cos(arc[j]), math.sin(arc[j]), 0), ((j / m, 1), ((j + 1) / m, 1), ((j + 1) / m, 0), (j / m, 0)))
     region("wheel", 2 * r - 0.5, 2 * r - 0.5, "belly")
+    # (Read from under it: left and right the other way round.)
     k = (r - 0.25) / r
-    lit([(CX + (x - CX) * k, CY + (y - CY) * k, a - 0.02) for x, y in drum], "wheel", (0, 0, -1), [(0.5 + (x - CX) / (2 * r), 0.5 + (y - CY) / (2 * r)) for x, y in drum])
+    lit([(CX + (x - CX) * k, CY + (y - CY) * k, a - 0.02) for x, y in drum], "wheel", (0, 0, -1), [(0.5 - (x - CX) / (2 * r), 0.5 + (y - CY) / (2 * r)) for x, y in drum])
     face([(*p, a) for p in drum], "bezel", (0, 0, -1))
     # What it hangs by, the speakers round it.
     truss(box_foot(20, 20), c1 + 0.1, 1.6, "housing")
