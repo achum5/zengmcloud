@@ -14,20 +14,32 @@ import type { ScreenSays } from "./cardWire.ts";
 // the page's memory (a tenth of a second, every few seconds, on Alex's iPhone)
 // - is frames never shown. Here the court has a thread to itself and never
 // waits for the screen: it works out the next frame, and the next, till it has
-// IN_HAND_MS of them the screen has yet to get to, each for the moment it will
-// be seen at - and stays that far ahead. A stop shorter than what is in hand is
+// a fifth of a second of them the screen has yet to get to, or more (see
+// makeHand), each for the moment it will be seen at - and stays that far ahead. A stop shorter than what is in hand is
 // never seen; what was used up of it is made good after, frame by frame, in
 // the time each leaves over. The page shows each as its turn comes (see
 // onScreen.ts).
 //
 // What it costs: whatever is asked of the picture (paused, another camera) is
-// seen that much later - a fifth of a second.
+// seen that much later.
 const IN_HAND_MS = 200;
+// AS MANY AS THE STOPS HERE ASK FOR. Most are gone in those. But this thread has
+// a memory of its own to clear up too, now and then all of it: everything
+// stopped once for a tenth of a second on a phone, and the frames either side of
+// that slow - a third of a second and more in all, most of them in a game's
+// first minute, as it fills up (Alex's iPhone, 12-24: three or four frames of
+// over a tenth of a second each, five times in that minute, and hardly any
+// after). So it starts out with enough for one of those, and from then on has
+// what the longest stop of the last minute used up, and a little over: soon as
+// quick to answer as ever where there are none.
+const IN_HAND_MOST_MS = 450;
+const HAND_FOR_MS = 60_000;
+const HAND_OVER_MS = 60;
 // (Nothing on the move: no more than it takes.)
 const IN_HAND_STILL_MS = 40;
 // (So many sent that the screen never got to: the page stuck, or its frames
 // stopped. No more drawn till it is back.)
-const SENT_MOST = 24;
+const SENT_MOST = 40;
 const HIDDEN_EVERY_MS = 250;
 const HELD_EVERY_MS = 20;
 // (How much of the way to the screen's own turns each frame's moment is
@@ -68,6 +80,8 @@ export type Screen = {
 	came: Came | undefined;
 	// (The last one worked out as good as black.)
 	dark: boolean;
+	// (Frames enough in hand for more than the next one to be seen to.)
+	ready: boolean;
 	hear: (m: ScreenSays, fromPage: number) => void;
 	beatIs: ((ms: number, now: number) => void) | undefined;
 };
@@ -78,6 +92,7 @@ export const makeScreen = (): Screen => {
 		sent: [],
 		came: undefined,
 		dark: false,
+		ready: false,
 		beatIs: undefined,
 		hear: (m, fromPage) => {
 			const { beat, sent } = screen;
@@ -129,6 +144,46 @@ export const nextSeen = (
 	return t;
 };
 
+// How many frames to have in hand (ms of them), from what the stops used up.
+export const makeHand = () => {
+	// (The most there were since the last stop was made good; the longest stops,
+	// each longer than any since.)
+	let most = 0;
+	let from: number | undefined;
+	const stops: { at: number; ms: number }[] = [];
+	const wanted = (now: number): number => {
+		from ??= now;
+		if (now - from < HAND_FOR_MS) {
+			return IN_HAND_MOST_MS;
+		}
+		while (stops.length > 0 && now - stops[0]!.at > HAND_FOR_MS) {
+			stops.shift();
+		}
+		const ms = stops.length > 0 ? stops[0]!.ms + HAND_OVER_MS : 0;
+		return Math.max(IN_HAND_MS, Math.min(IN_HAND_MOST_MS, ms));
+	};
+	return {
+		wanted,
+		// (`left`: how many there are, as the next is begun.)
+		left: (now: number, left: number) => {
+			const were = most;
+			most = Math.min(Math.max(most, left), wanted(now));
+			const ms = most - left;
+			if (were === 0 || ms <= 0) {
+				return;
+			}
+			while (stops.length > 0 && stops.at(-1)!.ms <= ms) {
+				stops.pop();
+			}
+			stops.push({ at: now, ms });
+		},
+		// (Used up by no stop: not on the move, or cut to somewhere else.)
+		afresh: () => {
+			most = 0;
+		},
+	};
+};
+
 // How far behind its moment the picture is, a frame `on` ms after the last.
 export const slipAfter = (
 	slip: number,
@@ -173,6 +228,7 @@ export const runAhead = ({
 }): (() => void) => {
 	let last = -Infinity;
 	let slip = 0;
+	const inHand = makeHand();
 	let wasHeld = false;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let stopped = false;
@@ -193,6 +249,7 @@ export const runAhead = ({
 		const now = performance.now();
 		if (held()) {
 			wasHeld = true;
+			inHand.afresh();
 			send();
 			turnGiven(now + HELD_EVERY_MS / 2);
 			again(HELD_EVERY_MS);
@@ -203,6 +260,7 @@ export const runAhead = ({
 			resumed(now);
 		}
 		if (seen.hidden || !seen.onScreen || screen.sent.length >= SENT_MOST) {
+			inHand.afresh();
 			tick(now, slip, false, true);
 			send();
 			turnGiven(now + USUAL_BEAT_MS / 2);
@@ -214,21 +272,27 @@ export const runAhead = ({
 		const gap = Math.max(beat, 1000 / rateOf(pacing, paused));
 		// (The one before it: nothing seen since.)
 		const { dark } = screen;
-		const hand = paused && !dark ? IN_HAND_STILL_MS : IN_HAND_MS;
+		const hand = paused && !dark ? IN_HAND_STILL_MS : inHand.wanted(now);
 		const turns = { at: screen.at, beat };
 		let t = nextSeen(last, gap, turns, now);
 		if (t - hand > now) {
 			again(t - hand - now);
 			return;
 		}
+		if (paused || dark) {
+			inHand.afresh();
+		} else {
+			inHand.left(now, last - now);
+		}
+		screen.ready = last - now > IN_HAND_MS / 2;
 		slip = slipAfter(slip, t - last, gap, paused, dark);
 		frameDrawn(t, gap, t);
 		screen.came = undefined;
 		screen.dark = false;
 		tick(t, slip, true, paused);
 		const took = performance.now() - now;
-		if (dark && t - now - took < hand - gap) {
-			const till = nextSeen(-Infinity, gap, turns, now + took + hand);
+		if (dark && t - now - took < IN_HAND_MS - gap) {
+			const till = nextSeen(-Infinity, gap, turns, now + took + IN_HAND_MS);
 			slip = Math.min(DARK_MOST_MS, slip + till - t);
 			t = till;
 		}
@@ -238,9 +302,12 @@ export const runAhead = ({
 		drawn(pacing, t, took, paused);
 		// (Then what is done a little at a time between frames: as much of it
 		// as there is time for before the next is wanted, to have as many in
-		// hand as ever - and the share of it that can't wait, whatever there
+		// hand as ever - or, enough of them there already for most stops, half
+		// of what is over - and the share of it that can't wait, whatever there
 		// is.)
-		turnGiven(Math.max(performance.now(), t + gap - hand));
+		const done = performance.now();
+		const over = t + gap - done > IN_HAND_MS ? (gap - took) / 2 : 0;
+		turnGiven(Math.max(done, t + gap - hand, done + over));
 		again(0);
 	};
 	line.port1.onmessage = go;

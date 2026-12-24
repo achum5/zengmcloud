@@ -1508,8 +1508,11 @@ const inHisHands = (
 	}
 	let off = kept[is];
 	if (!off) {
-		const ball: { off?: Pt3 } = {};
-		refStates(tl, is === "in" ? seg.t1 : seg.t0 - 0.01, refs, ball);
+		// (As he has it at that moment, whatever else becomes of it then: got
+		// and given straight on, where it came to him by and where it goes
+		// from are the one place, neither worked out from the other.)
+		const ball: RefsBall = { had: at };
+		refStates(tl, (is === "in" ? seg.t1 : seg.t0) - 0.01, refs, ball);
 		off = ball.off ?? NOT_OFF;
 		kept[is] = off;
 	}
@@ -1743,13 +1746,15 @@ type Doing = {
 	w: number;
 	mirror?: true;
 };
+// The ball, told by one of them having it, or having it coming - see
+// inHisHands: `off`, set to how far it is from where the play has it. `had`:
+// the spot one of them has it at as of then, held.
+export type RefsBall = { off?: Pt3; had?: Pt3 };
 export const refStates = (
 	tl: CourtTimeline,
 	t: number,
 	refs: CrewMember[],
-	// (Set to how far the ball is from where the play has it, one of them
-	// having it, or having it coming - see inHisHands.)
-	ball?: { off?: Pt3 },
+	ball?: RefsBall,
 ): PlayerState[] => {
 	const plan = planFor(tl, t, t + STEP * 2);
 	const beat = beatAt(tl, t);
@@ -1813,8 +1818,15 @@ export const refStates = (
 		// in - or, a jump ball, held out between the two of them, then thrown
 		// up.
 		let stay: Stay | undefined;
+		const had = ball?.had;
+		const stayOf = (near: (q: BallEnd) => boolean): Stay | undefined =>
+			had
+				? near(had)
+					? { is: "held", at: had, t }
+					: undefined
+				: stayAt(tl, t, near);
 		const has = (near: (q: BallEnd) => boolean) => {
-			stay ??= stayAt(tl, t, near);
+			stay ??= stayOf(near);
 			const hand = handing(tl, t, near);
 			if (hand) {
 				doing.push({ anim: hand.anim, phase: hand.phase, w: hand.out ?? 1 });
@@ -1828,7 +1840,7 @@ export const refStates = (
 			if (t < toss.t - TOSS_WIND) {
 				has(atCenter);
 			} else {
-				stay = stayAt(tl, t, atCenter);
+				stay = stayOf(atCenter);
 				doing.length = 0;
 				doing.push({
 					anim: "toss",

@@ -11,6 +11,7 @@ import {
 	type CardTold,
 	CLEARS,
 	CLEARS_FROM,
+	FOLLOWED,
 	KINDS,
 	LISTS,
 	LISTS_FROM,
@@ -21,6 +22,14 @@ import {
 	type Numbers,
 	OWN,
 } from "./cardWire.ts";
+import {
+	type Kept,
+	keepWhole,
+	makeKept,
+	readMoved,
+	type Views,
+	viewsOf,
+} from "./follow.ts";
 
 // THE CARD ITSELF, on the page, told what the court wrote down for it on a
 // thread of its own (see farCard.ts): a frame's worth when that frame is due,
@@ -84,11 +93,12 @@ export type Words = {
 	i: Int32Array<ArrayBuffer>;
 	f: Float32Array<ArrayBuffer>;
 	kinds: (Numbers | undefined)[];
+	views: Views;
 };
 export const wordsOn = (buffer: ArrayBuffer): Words => {
 	const i = new Int32Array(buffer);
 	const f = new Float32Array(buffer);
-	return { i, f, kinds: [f, i] };
+	return { i, f, kinds: [f, i], views: viewsOf(buffer) };
 };
 export type Told = Omit<CardTold, "words"> & { words: Words };
 
@@ -286,6 +296,8 @@ export const makeNearCard = (
 	let I = new Int32Array(0);
 	let F = new Float32Array(0);
 	let kinds: Words["kinds"] = [];
+	let views: Views = viewsOf(I.buffer);
+	const kept: Kept[] = [];
 	let big: unknown[] = [];
 	// A list of them read at `i`: itself, where it starts, how many, and
 	// where the next thing is.
@@ -305,6 +317,19 @@ export const makeNearCard = (
 			list = big[at];
 			first = 0;
 			return i + 3;
+		}
+		if (at <= FOLLOWED) {
+			const place = (FOLLOWED - at) >> 1;
+			const k = (kept[place] ??= makeKept());
+			let next = i + 3 + many;
+			if ((FOLLOWED - at) % 2 === 0) {
+				keepWhole(k, views, i + 3, many);
+			} else {
+				next = readMoved(k, views, i + 3, many);
+			}
+			list = k.f;
+			first = 0;
+			return next;
 		}
 		const each = KINDS[kind]!.BYTES_PER_ELEMENT;
 		list = kinds[kind] ??= new KINDS[kind]!(I.buffer);
@@ -331,7 +356,7 @@ export const makeNearCard = (
 		}
 		sent.bytes = 0;
 		sent.mips = 0;
-		({ i: I, f: F, kinds } = frame.words);
+		({ i: I, f: F, kinds, views } = frame.words);
 		({ big } = frame);
 		const { n } = frame;
 		let i = 0;
