@@ -2,7 +2,7 @@
 // They run on GitHub as the project's deployer (GOOGLE_TOKEN), or here against
 // the emulators (LOCAL=1).
 
-import type { Google } from "../google.ts";
+import type { Google } from "../googleCalls.ts";
 
 const env = (name: string) => {
 	const value = process.env[name];

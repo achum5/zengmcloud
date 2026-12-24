@@ -2,39 +2,20 @@
 // called by the GMs' devices after a move and by Cloud Tasks at the times the
 // server itself asked for (host.ts).
 
-import "./shims.ts";
+import { setDataElsewhere } from "./shims.ts";
 import "../src/worker/index.ts";
 import { createServer } from "node:http";
+import { Builds, dataFile } from "./builds.ts";
 import { mayWake } from "./callers.ts";
-import { GoogleRoom, type Google } from "./google.ts";
+import { GoogleRoom } from "./google.ts";
+import { Storage } from "./googleCalls.ts";
 import { LeagueHost, type WakeReport } from "./host.ts";
 import { takeOverHooks } from "./league.ts";
+import { dataDir, google, local, service, site } from "./settings.ts";
 
 takeOverHooks();
-
-const env = (name: string) => {
-	const value = process.env[name];
-	if (!value) {
-		throw new Error(`${name} isn't set`);
-	}
-	return value;
-};
-
-const local = process.env.LOCAL_FIRESTORE
-	? {
-			firestore: env("LOCAL_FIRESTORE"),
-			storage: env("LOCAL_STORAGE"),
-			tasks: env("LOCAL_TASKS"),
-		}
-	: undefined;
-const google: Google = {
-	project: env("GOOGLE_CLOUD_PROJECT"),
-	bucket: env("COPIES_BUCKET"),
-	queue: { location: env("QUEUE_LOCATION"), name: env("QUEUE_NAME") },
-	wakeUrl: env("WAKE_URL"),
-	account: env("SERVICE_ACCOUNT"),
-	hosts: local,
-};
+const files = new Storage(google);
+setDataElsewhere((name) => files.get(dataFile(name)));
 
 const log = (event: string, data: Record<string, unknown>) => {
 	process.stdout.write(`${JSON.stringify({ message: event, ...data })}\n`);
@@ -99,6 +80,42 @@ const wake = (code: string, alarm: number | undefined) => {
 	return next.report;
 };
 
+// This build, as start.ts knows it (none: it was started by hand).
+const build = process.env.SERVER_BUILD;
+const builds = build
+	? new Builds(
+			files,
+			{ id: process.env.IMAGE_BUILD ?? build, data: [] },
+			service,
+		)
+	: undefined;
+// Whether a newer one is there for the next server to start with. (With
+// nothing to do for the league: its copy is saved for that one first.)
+const lookForUpdate = async () => {
+	if (!builds || !build) {
+		return false;
+	}
+	try {
+		await builds.works(build);
+		if (waiting.size > 0 || !(await builds.look(site, build, dataDir))) {
+			return false;
+		}
+		log("update", { build });
+		const packing = last.then(() => up?.host.packUp());
+		last = packing.catch(() => {});
+		await packing;
+		return true;
+	} catch (error) {
+		// (Looked for again after a later wake-up.)
+		log("no update", { why: (error as Error).message });
+		return false;
+	}
+};
+const goDown = () => {
+	server.close(() => process.exit(0));
+	server.closeIdleConnections();
+};
+
 const server = createServer(async (request, response) => {
 	response.setHeader("Access-Control-Allow-Origin", "*");
 	response.setHeader("Access-Control-Allow-Headers", "Authorization");
@@ -119,10 +136,15 @@ const server = createServer(async (request, response) => {
 		return answer(401);
 	}
 	try {
-		answer(
-			200,
-			await wake(code, alarm === undefined ? undefined : Number(alarm)),
+		const report = await wake(
+			code,
+			alarm === undefined ? undefined : Number(alarm),
 		);
+		if (await lookForUpdate()) {
+			response.setHeader("Connection", "close");
+			response.on("finish", goDown);
+		}
+		answer(200, report);
 	} catch (error) {
 		// (Cloud Tasks comes again.)
 		console.error("Wake failed", error);
@@ -135,6 +157,4 @@ server.listen(Number(process.env.PORT ?? 8080), () => {
 		mb: Math.round(process.memoryUsage().rss / 1048576),
 	});
 });
-process.on("SIGTERM", () => {
-	server.close(() => process.exit(0));
-});
+process.on("SIGTERM", goDown);

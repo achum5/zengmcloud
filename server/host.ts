@@ -113,6 +113,7 @@ export class LeagueHost {
 	private unsavedBytes = 0;
 	private settled = false;
 	private broken = new Set<string>();
+	private packing = false;
 
 	private room: Room;
 	private log: (event: string, data: Record<string, unknown>) => void;
@@ -337,6 +338,7 @@ export class LeagueHost {
 			}
 			const oldCopy = host.copy.before;
 			const copying =
+				(this.packing && this.unsavedVersions > 0) ||
 				this.unsavedVersions >= COPY_EVERY_VERSIONS ||
 				this.unsavedBytes >= COPY_EVERY_BYTES;
 			if (copying) {
@@ -368,6 +370,17 @@ export class LeagueHost {
 			return report;
 		}
 		throw new Error("The server went round in circles");
+	}
+
+	// A full copy as of now, for another build of the game to open: it upgrades
+	// the copy, and what comes on top of it should be from after that.
+	async packUp() {
+		this.packing = true;
+		try {
+			await this.wake();
+		} finally {
+			this.packing = false;
+		}
 	}
 
 	// Plays moves, first sent first, and saves them with their answers. False:

@@ -7,8 +7,9 @@
 
 import { gunzip, gzip } from "node:zlib";
 import { promisify } from "node:util";
+import { openDB } from "@dumbmatter/idb";
 import { roomNow } from "../src/common/roomClock.ts";
-import { PHASE } from "../src/common/constants.ts";
+import { LEAGUE_DATABASE_VERSION, PHASE } from "../src/common/constants.ts";
 import type { SyncedAutoPlay } from "../src/common/types.ts";
 import Cache from "../src/worker/db/Cache.ts";
 import { changeTracker } from "../src/worker/db/changeTracker.ts";
@@ -79,6 +80,58 @@ export const takeOverHooks = () => {
 
 const stores = () => [...(idb.league as any).objectStoreNames] as string[];
 
+// The league's database as it is laid out: which version of the game's, and its
+// stores. A copy says so of its own, and is opened as that first, so that the
+// game's upgrade steps find what they expect (connectLeague).
+type Layout = {
+	db: number;
+	stores: {
+		name: string;
+		keyPath: string | string[] | null;
+		autoIncrement: boolean;
+		indexes: {
+			name: string;
+			keyPath: string | string[];
+			unique: boolean;
+			multiEntry: boolean;
+		}[];
+	}[];
+};
+
+const layout = (): Layout => {
+	const db = idb.league as any;
+	return {
+		db: db.version,
+		stores: stores().map((name) => {
+			const store = db.transaction(name).store;
+			return {
+				name,
+				keyPath: store.keyPath,
+				autoIncrement: store.autoIncrement,
+				indexes: [...store.indexNames].map((index) => {
+					const { name, keyPath, unique, multiEntry } = store.index(index);
+					return { name, keyPath, unique, multiEntry };
+				}),
+			};
+		}),
+	};
+};
+
+const layOut = ({ db, stores }: Layout) =>
+	openDB(`league${LID}`, db, {
+		upgrade(database) {
+			for (const { name, keyPath, autoIncrement, indexes } of stores) {
+				const store = database.createObjectStore(name, {
+					keyPath,
+					autoIncrement,
+				});
+				for (const { name, keyPath, ...options } of indexes) {
+					store.createIndex(name, keyPath, options);
+				}
+			}
+		},
+	});
+
 const emptyDatabase = async () => {
 	idb.cache?.stopAutoFlush();
 	(idb.league as any)?.close();
@@ -90,11 +143,12 @@ const emptyDatabase = async () => {
 	});
 };
 
-// A full copy: one line a store ("name", keys in the rows or beside them),
-// then one a record, gzipped - what a browser can read as well.
+// A full copy: a line on how it's laid out, then one a store ("name", keys in
+// the rows or beside them) and one a record, gzipped - what a browser can read
+// as well.
 export const packCopy = async (version: number) => {
 	await idb.cache.flush();
-	const lines: string[] = [];
+	const lines = [JSON.stringify(layout())];
 	for (const store of stores()) {
 		const tx = (idb.league as any).transaction(store);
 		const inline = tx.store.keyPath !== null;
@@ -124,16 +178,20 @@ export const openCopy = async (packed: Uint8Array): Promise<number> => {
 		teamRegion: "",
 	});
 	const lines = (await promisify(gunzip)(packed)).toString("utf8").split("\n");
-	const db: any = await connectLeague(LID);
+	const laidOut: Layout = JSON.parse(lines[0]!);
+	if (laidOut.db > LEAGUE_DATABASE_VERSION) {
+		throw new Error("The league's copy is from a newer version of the game");
+	}
+	const old: any = await layOut(laidOut);
 	let version = 0;
-	for (let at = 0; at < lines.length;) {
+	for (let at = 1; at < lines.length;) {
 		const head = JSON.parse(lines[at]!);
 		at += 1;
 		if (head.version !== undefined) {
 			version = head.version;
 			break;
 		}
-		const tx = db.transaction(head.store, "readwrite");
+		const tx = old.transaction(head.store, "readwrite");
 		for (const end = at + head.rows; at < end; at += 1) {
 			const row = deserializeChangeset(lines[at]!);
 			void (head.inline ? tx.store.put(row) : tx.store.put(row[1], row[0]));
@@ -141,6 +199,8 @@ export const openCopy = async (packed: Uint8Array): Promise<number> => {
 		}
 		await tx.done;
 	}
+	old.close();
+	const db: any = await connectLeague(LID);
 	const tx = db.transaction("gameAttributes", "readwrite");
 	void tx.store.put({ key: APPLIED_VERSION_KEY, value: version });
 	await tx.done;

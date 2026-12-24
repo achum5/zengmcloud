@@ -1,5 +1,6 @@
+import { gunzipSync, gzipSync } from "node:zlib";
 import { afterAll, assert, beforeAll, beforeEach, test, vi } from "vitest";
-import { PHASE } from "../src/common/constants.ts";
+import { LEAGUE_DATABASE_VERSION, PHASE } from "../src/common/constants.ts";
 import { makeSeededRandom } from "../src/common/random.ts";
 import { newRule } from "../src/common/scheduleTime.ts";
 import { createArenaLeague } from "../src/test/arena/runLeague.ts";
@@ -209,6 +210,50 @@ test("days go by on their own, and every copy is the same league", async () => {
 		await applyVersion(v, action, serialized);
 	}
 	assert.deepEqual(await sharedRows(), mate);
+});
+
+test("a copy from an older version of the game is upgraded as a device's is", async () => {
+	const [layout, ...rows] = gunzipSync(first).toString("utf8").split("\n");
+	const now = JSON.parse(layout!);
+	assert.equal(now.db, LEAGUE_DATABASE_VERSION);
+	const packed = (laidOut: any, more: string[] = []) =>
+		gzipSync([JSON.stringify(laidOut), ...more, ...rows].join("\n"));
+
+	// (As of 105, college feats had a store of their own.)
+	const old = structuredClone(now);
+	old.db = 105;
+	old.stores.push({
+		name: "collegeFeats",
+		keyPath: "fid",
+		autoIncrement: true,
+		indexes: [],
+	});
+	const players = old.stores.find(({ name }: any) => name === "players");
+	players.indexes = players.indexes.filter(
+		({ name }: any) => name !== "collegeHof",
+	);
+	await openCopy(
+		packed(old, [
+			JSON.stringify({ store: "collegeFeats", rows: 1, inline: true }),
+			JSON.stringify({ fid: 7, pid: 1, name: "An old feat" }),
+		]),
+	);
+	const db = idb.league as any;
+	assert.equal(db.version, LEAGUE_DATABASE_VERSION);
+	assert(!db.objectStoreNames.contains("collegeFeats"));
+	assert(db.transaction("players").store.indexNames.contains("collegeHof"));
+	assert.include(
+		(await db.getAll("playerFeats")).map(({ name }: any) => name),
+		"An old feat",
+	);
+
+	let why = "";
+	await openCopy(packed({ ...now, db: LEAGUE_DATABASE_VERSION + 1 })).catch(
+		(error) => {
+			why = error.message;
+		},
+	);
+	assert.match(why, /newer version/);
 });
 
 test("brought down before or after any save, everything is in once", async () => {
