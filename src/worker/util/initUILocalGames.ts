@@ -1,3 +1,4 @@
+import { env } from "./env.ts";
 import g from "./g.ts";
 import { getProcessedGames } from "./getProcessedGames.ts";
 import { toUI } from "./toUI.ts";
@@ -17,6 +18,9 @@ export const initUILocalGames = async ({
 	// memo (see updateTickerItems).
 	freshTicker?: boolean;
 } = {}) => {
+	if (env.onServer) {
+		return;
+	}
 	const userTid = g.get("userTid");
 
 	// The college side's bar, the user's school's games (see topBar.ts).

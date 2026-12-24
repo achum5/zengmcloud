@@ -4,6 +4,7 @@ import { idb } from "../db/index.ts";
 import { getPlannedPlayoffGames } from "./plannedPlayoffGames.ts";
 import { getUpcoming } from "../views/schedule.ts";
 import { nationalTags } from "../views/nationalBroadcast.ts";
+import { env } from "./env.ts";
 import g from "./g.ts";
 import { toUI } from "./toUI.ts";
 import { getLiveGate } from "./liveGameGate.ts";
@@ -156,6 +157,9 @@ const plannedPlayoffGames = async (
 };
 
 export const recomputeLocalUITeamOvrs = async () => {
+	if (env.onServer) {
+		return;
+	}
 	// Only the user's upcoming games need recomputing, no other ones are shown in UI
 	const upcomingGames = await getUpcomingGamesForUI();
 	if (upcomingGames.length > 0) {

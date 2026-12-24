@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2079,
+		n: 2080,
 		date: "2026-12-23",
 		text: "3D alley-oops look like real NBA ones. A player running in goes up off one foot with his legs split or trailing behind him, swings his arms up as he jumps, catches the lob on the way up, and brings it back behind his head or down by his ear before he throws it down. Before, everybody hopped straight up off two feet and tapped it in at the top.",
+	},
+	{
+		n: 2079,
+		date: "2026-12-23",
+		text: "3D players are solid to themselves. A player's hands and arms no longer go into his own face, head, chest or legs, in games or in cutscenes, and the ball he holds stays out of his face. Hands on hips rest on his hips, hands on his head rest on top of it, and his elbows go round his body.",
 	},
 	{
 		n: 2078,

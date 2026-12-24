@@ -50,7 +50,7 @@ import { shoeArtOf, type ShoeArt } from "./shoeArt.ts";
 import { KNIT_FROM } from "./shoeLook.ts";
 import { SHORTS_HEM, shortsHemOf } from "./shortsEra.ts";
 import { neckOf } from "./neck.ts";
-import { skeleton, type Body, type Pose, type V3 } from "./poses.ts";
+import { bowed, skeleton, type Body, type Pose, type V3 } from "./poses.ts";
 import { LOOK as GL_LOOK } from "./gpu/look.ts";
 
 // WHAT HE LOOKS LIKE - and his head (see sprite.ts).
@@ -490,22 +490,9 @@ export const headKey = (
 	);
 	return { key: out, r };
 };
-// How far his head is bowed (to 1) or tipped back (to -1) for his face: as
-// far as his neck has it - and, bowing it, as far over as all of him is
-// with it (bent forward in his chair, his head down too).
-export const bowOf = (q: Pose, body: Body): number => {
-	if (q.nod <= 0) {
-		return Math.max(-1, q.nod / BOW_MOST);
-	}
-	const sk = skeleton(body, q);
-	const over =
-		(Math.atan2(sk.head.f - sk.chest.f, sk.head.u - sk.chest.u) * 180) /
-		Math.PI;
-	return Math.min(1, Math.max(0, over / BOW_MOST)) * Math.min(1, q.nod / 10);
-};
-// (His head bowed this far - degrees - shows the crown of it all it does,
-// his face tipped down under it.)
-const BOW_MOST = 50;
+// How far his head is bowed for his face (see poses.ts bowed).
+export const bowOf = (q: Pose, body: Body): number =>
+	bowed(q, skeleton(body, q));
 // (Bowed right down, his face so much shorter and so far down - head radii;
 // tipped back, the same.)
 const BOW_FROM = 0.3;

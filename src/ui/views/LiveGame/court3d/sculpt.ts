@@ -83,7 +83,7 @@ import {
 } from "./meshBody.ts";
 import { fingersOn, IN_HAND, palmDown } from "./bounce.ts";
 import { armMoved, palmClear, rodClear } from "./contact.ts";
-import { handsKeptOff } from "./handsOff.ts";
+import { clearAsDrawn, handsKeptOff } from "./handsOff.ts";
 import { HUNG_PALM } from "./hungHold.ts";
 import { IN_HANDS_PALM, inHandsOf } from "./inHands.ts";
 import { isJumperAnim, jumperTimingOf, type JumperAnim } from "./jumpers.ts";
@@ -3488,7 +3488,13 @@ export const build = (
 	// (Just let go of it, his hands come off where it was.)
 	const held =
 		st.holding || st.grip !== undefined ? holdOf(st, body, q) : undefined;
-	let sk = handsKeptOff(armsDrawn(st, body, q, held), st);
+	let sk = clearAsDrawn(
+		handsKeptOff(armsDrawn(st, body, q, held), st),
+		st,
+		body,
+		q,
+		held?.ball,
+	);
 	const P = seerOf(cam, st, px, ox, oy);
 	const { masses, add, wants } = massesFor(P, keep);
 	const sw = body.shoulderW;
