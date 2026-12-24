@@ -21,6 +21,7 @@
 
 import { steerAlong } from "../routeSteering.ts";
 import { COURT_H, COURT_W, type Pt } from "../geometry.ts";
+import { pullUpShort } from "../rules.ts";
 import type { Sample, Spans, WantTo } from "../stepper.ts";
 import type { Body } from "./body.ts";
 import { type Goal, type Mover, STEP_S, stepTo } from "./movement.ts";
@@ -37,6 +38,8 @@ export type Follow = (
 	seeAt?: (t: number) => number,
 	sharp?: Spans,
 	before?: Sample,
+	// (With the ball over half court, or about to be: the baseline he attacks.)
+	overAt?: (t: number) => number | undefined,
 ) => Sample[];
 
 // How far ahead (s) he reads where the play is taking him: the time it
@@ -292,6 +295,7 @@ export const followWith = (body: Body): Follow => {
 		seeAt = () => LOOK_MOST,
 		sharp = zero,
 		before,
+		overAt,
 	) => {
 		const dt = STEP_S;
 		const fastest = fastestOf(body);
@@ -546,6 +550,13 @@ export const followWith = (body: Body): Follow => {
 					px = sx * k - m.vx * dt;
 					py = sy * k - m.vy * dt;
 				}
+			}
+			const base = overAt?.(t);
+			if (
+				base !== undefined &&
+				pullUpShort(m, x0, out.at(-1)?.vx ?? m.vx, base, dt)
+			) {
+				px = 0;
 			}
 			out.push({ t, x: m.x, y: m.y, vx: m.vx + px / dt, vy: m.vy + py / dt });
 		}

@@ -26,12 +26,13 @@ import {
 	dribbleStart,
 } from "./dribbleClock.ts";
 import { airIn, forgetTurns, runSpotOf, turnedTo } from "./evaluate.ts";
-import { COURT_H, type Pt, rimX } from "./geometry.ts";
+import { COURT_H, COURT_W, type Pt, rimX } from "./geometry.ts";
 import { isLefty } from "./lefty.ts";
 import { layRuns, TICK } from "./poster.ts";
 import type { Hand } from "./poses.ts";
 import { type Level, postsOn } from "./learned/postUp.ts";
 import type { RatingKey } from "./ratings.ts";
+import { COUNT, toLeaveLane } from "./rules.ts";
 import { hash01 } from "./stepper.ts";
 import { wrapAngle } from "./turnCurve.ts";
 
@@ -490,6 +491,38 @@ const posted = (
 	let set = 0;
 	let turns = 0;
 	let found = false;
+	const base = rim.x > COURT_W / 2 ? COURT_W : 0;
+	const inLane = (P: Pt) => toLeaveLane(Math.abs(P.x - base), P.y) > 0;
+	// (How long he is in there all told (ms), started at t, backed down from P0
+	// to Q.)
+	const inThere = (t: number): number => {
+		let from = t;
+		if (inLane(P0)) {
+			while (up - from <= LONGEST && inLane(runSpotOf(tr, from - 50))) {
+				from -= 50;
+			}
+		} else {
+			from = turns;
+			for (let k = 0; k < 10; k++) {
+				const u = k / 10;
+				if (
+					inLane({ x: P0.x + (Q.x - P0.x) * u, y: P0.y + (Q.y - P0.y) * u })
+				) {
+					from = set + (turns - set) * u;
+					break;
+				}
+			}
+		}
+		let till = up;
+		while (
+			how === "kick" &&
+			till - from <= LONGEST &&
+			inLane(runSpotOf(tr, till))
+		) {
+			till += 50;
+		}
+		return till - from;
+	};
 	for (let t = t0; ; t += 60) {
 		if (up - t < 1200) {
 			// (No time for the fake, or too far off for the one step: without.)
@@ -551,6 +584,11 @@ const posted = (
 				: Math.hypot(P1.x - Q.x, P1.y - Q.y);
 		const most = how === "upUnder" ? PIVOTS + 0.05 : (INTO * M.ms) / 1000;
 		if (left > most || off(Q) > r0 + 1) {
+			continue;
+		}
+		// (THREE SECONDS (rules.ts): in the lane no longer than that by when he
+		// goes up - or gives it up and is out of there. Started later, else.)
+		if (inThere(t) > COUNT * 100) {
 			continue;
 		}
 		t0 = t;

@@ -338,7 +338,8 @@ const lay = (out: AtEase, w: number): void => {
 			continue;
 		}
 		const was = out[o]!;
-		const all = 1 - (1 - was) * (1 - mine);
+		// (Of both of them: never nothing, however little there is of it yet.)
+		const all = was + mine * (1 - was);
 		for (let i = 1; i < PER; i++) {
 			out[o + i] = (out[o + i]! * was * (1 - mine) + NOW[o + i]! * mine) / all;
 		}

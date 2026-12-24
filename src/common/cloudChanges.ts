@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2089,
+		date: "2026-12-23",
+		text: "3D players are solid to each other. A crouched player's head no longer sinks into the hip of the man next to him, and shoulders don't go through faces: two players who would run into each other lean out of each other's way. Hands stay in line with their arms too, so nobody's wrist looks broken.",
+	},
+	{
+		n: 2088,
+		date: "2026-12-23",
+		text: "The new hairstyles look like real ones now. Long braids, locs, twists and cornrows were redrawn from photos of NBA players, with natural hairlines. Curls, the mullet and the rest were redrawn too, and most of them look better in 3D. So were the faded and patchy beards.",
+	},
+	{
+		n: 2087,
+		date: "2026-12-23",
+		text: "Players in 3D games now play by the rules: no more taking the ball back over half court, stepping out of bounds with it, double dribbles, standing in the lane too long or throwing the ball in from on the court. When somebody does break a rule, it's in the play-by-play.",
+	},
+	{
 		n: 2086,
 		date: "2026-12-23",
 		text: "The older 3D college arenas are cleaned up: Kentucky's, Wisconsin's, Purdue's, LSU's, New Mexico State's, Illinois State's, Saint Louis's and Duke's. The black steps, walls and patches in the stands are gone, the steps are the concrete color they are on TV, and the arenas load a little faster on phones.",

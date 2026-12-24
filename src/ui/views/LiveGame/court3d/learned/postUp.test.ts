@@ -89,7 +89,7 @@ test("played as one, his mates leave him his side of the floor", () => {
 	const near = [0, 0];
 	const looks = [0, 0];
 	for (const c of cases) {
-		for (let seed = 1; seed <= 4; seed++) {
+		for (let seed = 1; seed <= 12; seed++) {
 			for (const post of [false, true]) {
 				const g = playLearned(
 					N,

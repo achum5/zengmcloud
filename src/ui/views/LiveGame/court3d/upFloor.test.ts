@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { type HadIt, upFloorPace } from "./upFloor.ts";
+import { type HadIt, overBy, upFloorPace } from "./upFloor.ts";
 
 const HAD: HadIt[] = ["set", "kept", "out"];
 
@@ -51,5 +51,14 @@ describe("how fast the ball comes up the floor", () => {
 				}
 			}
 		}
+	});
+	test("over half court inside 8 seconds, however slow a trip", () => {
+		for (const yet of [10, 30, 45]) {
+			for (const had of [0, 2, 4]) {
+				// (Both his feet and the ball over: a step past the line.)
+				expect(had + (yet + 2) / overBy(yet, had)).toBeLessThan(8);
+			}
+		}
+		expect(overBy(0, 7)).toBe(0);
 	});
 });

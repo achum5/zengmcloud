@@ -1,5 +1,11 @@
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
-import { beatsAt, beatTime, dribbleStart, rateOf } from "./dribbleClock.ts";
+import {
+	beatsAt,
+	beatTime,
+	crossMs,
+	dribbleStart,
+	rateOf,
+} from "./dribbleClock.ts";
 import { airIn, floorSpotOf, runSpotOf, stepInchesOf } from "./evaluate.ts";
 import {
 	COURT_H,
@@ -10,6 +16,7 @@ import {
 	withBaskets,
 } from "./geometry.ts";
 import { isLefty } from "./lefty.ts";
+import { liveBall } from "./liveBall.ts";
 import type { Hand } from "./poses.ts";
 import {
 	GATHER_LANDS,
@@ -66,8 +73,10 @@ const SET_FOR = 100;
 // 6 ft 6 in): further, the pivot foot came up with the ball in his hands.
 const PIVOT_REACH = 2;
 const REACH_INCHES = 78;
-// (His steps counted every this often, ms.)
+// (His steps counted every this often, ms - and how fast he is going as it
+// comes, over so long before.)
 const EVERY = 50;
+const COMES = 100;
 // Caught, it is in his hands this long (ms) at least before it goes down;
 // picked up, this long at least before it leaves them (the throw's wind).
 const SETTLE = 150;
@@ -82,13 +91,6 @@ const CHINNED = /^(board|rebound)$/;
 // bounces that ran shortest of it (0.61 of it - see the stepper's rhythm).
 const BOUNCE_LEAST = 290;
 
-// (A whistle - or the ball through the net: dead till it is thrown back
-// in.)
-const WHISTLE =
-	/^(pf|ft|missFt|sub|timeout|endOfPeriod|outOfBounds|tov|gameOver)/;
-const DEAD =
-	/^(pf|ft|missFt|sub|timeout|endOfPeriod|outOfBounds|tov|gameOver|fg[A-Z]|tp$)/;
-
 const offFloor = (P: Pt) =>
 	P.x < 0 || P.x > COURT_W || P.y < 0 || P.y > COURT_H;
 
@@ -102,45 +104,7 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 	if (ball.length < 2) {
 		return;
 	}
-	// Put back in play after a whistle - or the ball through the net: the
-	// first time it leaves the hands it was given to, thrown in (from out
-	// of bounds, or wherever the restart has him) or bounced on a dribble.
-	// Till then it is dead and he may walk with it; from then it is live.
-	// (Not only a throw from off the floor: a restart staged from on it -
-	// the ball handed to a man after a foul, who throws it on or dribbles
-	// away - had every hold of the trip after it counted dead, walked with
-	// as far as he liked.)
-	const restarts: number[] = [];
-	for (let j = 1; j < ball.length; j++) {
-		const s = ball[j]!;
-		const p = ball[j - 1]!;
-		if (
-			(s.kind === "fly" && "pid" in s.from) ||
-			(s.kind === "hold" &&
-				s.style !== "hold" &&
-				!(p.kind === "hold" && p.pid === s.pid && p.style !== "hold"))
-		) {
-			restarts.push(s.t0);
-		}
-	}
-	const deadAt = (t: number): boolean => {
-		let last: (typeof tl.beats)[number] | undefined;
-		for (const b of tl.beats) {
-			if (b.actionStart > t) {
-				break;
-			}
-			last = b;
-		}
-		if (!last || !DEAD.test(last.type)) {
-			return false;
-		}
-		const at = last.actionStart;
-		return !restarts.some((x) => x > at && x <= t);
-	};
-	const whistledIn = (t0: number, t1: number) =>
-		tl.beats.some(
-			(b) => b.actionStart > t0 && b.actionStart < t1 && WHISTLE.test(b.type),
-		);
+	const { deadAt, whistledIn } = liveBall(tl);
 	const out: BallSeg[] = [];
 	let changed = false;
 	for (let j = 0; j < ball.length; j++) {
@@ -311,6 +275,11 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 			}
 		}
 		const reach = (PIVOT_REACH * inches) / REACH_INCHES;
+		// (How fast he is going as it comes to him.)
+		const was = where(tr, s.t0 - COMES);
+		const by = where(tr, s.t0 + EVERY);
+		const comes =
+			Math.hypot(by.x - was.x, by.y - was.y) / ((COMES + EVERY) / 1000);
 		const k0 = Math.ceil(SETTLE / EVERY);
 		// With it in his hands from the count i on: when he is set with it -
 		// stood when he has it, or once he stands (or turns back) after the
@@ -324,7 +293,9 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 			const j0 = Math.min(N - 1, i + k0);
 			const gx = P[j0]!.x - P[i]!.x;
 			const gy = P[j0]!.y - P[i]!.y;
-			const pace = j0 > i ? Math.hypot(gx, gy) / ((T[j0]! - T[i]!) / 1000) : 0;
+			const after = j0 > i ? Math.hypot(gx, gy) / ((T[j0]! - T[i]!) / 1000) : 0;
+			// (Stood as it comes to him, he has it stood, however soon he is off.)
+			const pace = caught ? Math.min(after, comes) : after;
 			const moving = pace >= MOVING;
 			const lands = caught && pace < PROGRESSING ? 1 : GATHER_LANDS;
 			let set = -1;
@@ -360,20 +331,13 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 					}
 					return j;
 				};
-				// Off again on his steps before the one he may not take comes
-				// down: the third - or the second, put down on his dribble.
-				const down = end === "dribble" && caught;
-				if (
-					S[E]! - S[i]! <=
-					GATHER_FIRST + (down ? 1 - LET_GO_SPARE : lands - STEP_SPARE)
-				) {
-					return { ...(set < 0 ? {} : { set }), lands };
-				}
-				// Or stopped on them: the first planted where he stays over it
-				// all the time he has it - or till he stands, to set off again.
+				// Stopped on them: the first planted where he stays over it all
+				// the time he has it - or till he stands, to set off again.
 				// (Down on both out of the air with it, that is where he landed.)
-				const j1 = counted(GATHER_FIRST, E);
-				const at = P[counted(GATHER_FIRST + PLANT_AHEAD, E)]!;
+				// (Stood before that is down, his feet come down under him there.)
+				const by = set < 0 ? E : set;
+				const j1 = counted(GATHER_FIRST, by);
+				const at = P[counted(GATHER_FIRST + PLANT_AHEAD, by)]!;
 				const down1 = caught && lands0 > s.t0 ? idx(lands0) : undefined;
 				const over = (to: number, from: number) => {
 					const L = P[from]!;
@@ -405,6 +369,18 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 								rises && to === E,
 								legs / REACH_INCHES,
 							));
+				// Or off again on them before the one he may not take comes down:
+				// the third - or the second, put down on his dribble. (Not if he
+				// stands first: his feet come down under him then, wherever he is
+				// in his stride.)
+				const down = end === "dribble" && caught;
+				if (
+					(set < 0 || holds(E)) &&
+					S[E]! - S[i]! <=
+						GATHER_FIRST + (down ? 1 - LET_GO_SPARE : lands - STEP_SPARE)
+				) {
+					return { ...(set < 0 ? {} : { set }), lands };
+				}
 				if (holds(E)) {
 					return { set: set < 0 ? counted(lands, E) : set, lands };
 				}
@@ -668,8 +644,7 @@ const handAfter = (
 	t: number,
 ): Hand | undefined => {
 	const over =
-		s.style === "cross" &&
-		Math.round(((t - s.t0) * rateOf(s)) / 1000) % 2 === 1;
+		s.style === "cross" && Math.round((t - s.t0) / crossMs(s)) % 2 === 1;
 	return over ? (s.hand === "L" ? "R" : "L") : s.hand;
 };
 
