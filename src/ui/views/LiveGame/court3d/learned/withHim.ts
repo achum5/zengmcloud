@@ -21,14 +21,19 @@
 // game is measured with) till those were the NBA's: within 2.5 ft 20.9%, and
 // .4 s after being 1.5 to 2 ft apart still so 78% of the time (NBA 79, 71
 // before).
+//
+// And again, up near, once nobody stands in the lane past his three seconds
+// (rules.ts): the men in there are on their way out of it more, and theirs lost
+// them - in a whole game within 2.5 ft 14.2% of the time, from 16.1, and still
+// so .4 s after 52% from 61. Twice as much of it within 4 ft: 16.8 and 60.
 
 // (By how far apart the two are, ft.)
 export const WITH_GAP = [0, 2, 4, 6, 9, 12];
 // How much each foot of a move counts, in the log of how likely he is to make
 // it, for each foot his man is off that he is not: toward him or away, and
 // across. (From 4 ft out toward him his place, place.ts, has him do that.)
-export const WITH_OUT = [1.6, 1.5, 0, 0, 0, 0];
-export const WITH_SIDE = [3.2, 3, 2.3, 1.5, 0.6, 0];
+export const WITH_OUT = [3.2, 3, 0, 0, 0, 0];
+export const WITH_SIDE = [6.4, 6, 4, 1.5, 0.6, 0];
 
 const at = (tab: number[], g: number): number => {
 	let k = 0;
