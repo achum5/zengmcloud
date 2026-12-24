@@ -1,4 +1,5 @@
-// A picture of a screen, in a HelpPopover: public/<sport>/img/help, one in the
+// A picture of a screen, in a HelpPopover: public/<sport>/img/help (or
+// public/img/help, where it is the same in both sports), one in the
 // colors of each theme.
 export const HelpPicture = ({ alt, name }: { alt: string; name: string }) => (
 	<img

@@ -238,6 +238,53 @@ export const CommissionerLinkHelp = () => (
 	</HelpPopover>
 );
 
+export const RewindHelp = () => (
+	<HelpPopover className="ms-1" maxWidth={MAX_WIDTH} title="Rewind">
+		<p>
+			This is for when something went wrong, like a day that was simmed too
+			early. The league goes back to how it was, for everyone. Only
+			commissioners can do it.
+		</p>
+		<ol className="ps-3">
+			<li className="mb-2">
+				Pick a save. The league is saved every day that something happens in it,
+				and at the end of every season. Daily saves are kept for 30 days, and
+				the others for good.
+			</li>
+			<li className="mb-2">Click "Rewind" and confirm.</li>
+			<li>
+				Everyone gets a message that you did it, and it's listed on this page:
+				<HelpPicture
+					name="rewind"
+					alt="A table with when the league was rewound, by whom, to when, and an Undo button"
+				/>
+			</li>
+		</ol>
+		<p>
+			Everything after that save is taken back: games, trades, signings, and the
+			rest. Every GM keeps the team they have now.
+		</p>
+		<p>
+			To take a rewind back, click "Undo". The league is saved right before
+			every rewind, so everything comes back.
+		</p>
+	</HelpPopover>
+);
+
+export const DeviceSavesHelp = () => (
+	<HelpPopover className="ms-1" title="Saves on this device">
+		<p>
+			Your device keeps its own copies of this league, from its last 3 days and
+			its last 3 season ends.
+		</p>
+		<p>
+			Pick one and click "Open" to open it as a new league that's only yours.
+			That changes nothing in the multiplayer league, so you can look something
+			up in it, or play on by yourself.
+		</p>
+	</HelpPopover>
+);
+
 export const JoinLinkHelp = () => (
 	<HelpPopover className="ms-1" title="League link">
 		<ol className="ps-3">
