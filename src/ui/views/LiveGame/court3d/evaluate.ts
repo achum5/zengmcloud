@@ -539,9 +539,9 @@ export type PlayerState = {
 	// not snap to it. And just after he let it go - a shot, a pass - how
 	// much they are still where it was: they come off it, not snap away.
 	grip?: number;
-	// (Picked up - off his dribble, off the floor - his arms as they were on
-	// it then: where his hands close on it from - see gripped.)
-	gripArms?: GripArms;
+	// (Picked up - off his dribble, off the floor - when: his hands close on it
+	// from where his arms were then - see gripped.)
+	gripFrom?: GripFrom;
 	// How far through a bounce of his dribble (0 the ball in his hand at the
 	// top), when he is dribbling: his hand rides it - this one.
 	dribble?: number;
@@ -7164,7 +7164,7 @@ type Doing = {
 	reach?: number;
 	holding: boolean;
 	grip?: number;
-	gripArms?: GripArms;
+	gripFrom?: GripFrom;
 	dribble?: number;
 	dribbleHand?: Hand;
 	dribbleFrom?: Hand;
@@ -8816,18 +8816,30 @@ type GripArms = Pick<
 // then is how the moves before it had him, which ease from the ones before
 // them - and a pick-up there would ask after the one before it, and so on
 // back.)
+// (And only for a man whose hands are drawn closing on it: how he was then is
+// him and every man near him over the steps either side of that moment, all
+// of it in one frame - and what works out where men are over the steps to come
+// asks after a man at every one of them, his hands never looked at. A tenth of
+// a second and more of the page at a cut, or as a pass was about to be thrown:
+// Alex's iPhone, 12-24. So a moment of him says when, and his arms are found
+// as his hands are.)
+type GripFrom = { pid: number; t: number };
+const gripsOf = new WeakMap<GripFrom, { tl: CourtTimeline; cut: boolean }>();
+const gripFromAt = (tl: CourtTimeline, pid: number, t: number): GripFrom => {
+	const from = { pid, t };
+	gripsOf.set(from, { tl, cut: cutTo });
+	return from;
+};
 const gripArmsKept = new WeakMap<CourtTimeline, Map<string, GripArms>>();
 let gripArmsIn = false;
-const gripArmsAt = (
-	tl: CourtTimeline,
-	pid: number,
-	t: number,
-): GripArms | undefined => {
+const gripArmsOf = (from: GripFrom): GripArms | undefined => {
+	const { tl, cut } = gripsOf.get(from)!;
 	let kept = gripArmsKept.get(tl);
 	if (!kept) {
 		kept = new Map();
 		gripArmsKept.set(tl, kept);
 	}
+	const { pid, t } = from;
 	const key = `${pid}:${t}`;
 	const had = kept.get(key);
 	if (had || gripArmsIn) {
@@ -8835,7 +8847,8 @@ const gripArmsAt = (
 	}
 	gripArmsIn = true;
 	try {
-		const q = poseOf(evalPlayer(tl, pid, t));
+		const then = () => inOnePicture(() => evalPlayer(tl, pid, t));
+		const q = poseOf(cut ? fromCut(then) : then());
 		const arms: GripArms = {
 			shN: q.shN,
 			elN: q.elN,
@@ -9215,12 +9228,12 @@ const doingNow = (
 	const easy = live ? calmAt(tl, tr, t, here) * (1 - ready) : bouncing ? 1 : 0;
 	// Since it came into his hands - or went out of them.
 	let grip: number | undefined;
-	let gripArms: GripArms | undefined;
+	let gripFrom: GripFrom | undefined;
 	if (has?.style === "hold") {
 		const g = closedOn(tl, pid, bi, t);
 		grip = g < 1 ? g : undefined;
 		if (grip !== undefined) {
-			gripArms = gripArmsAt(tl, pid, heldSince(tl, pid, bi).since - BEFORE);
+			gripFrom = gripFromAt(tl, pid, heldSince(tl, pid, bi).since - BEFORE);
 		}
 	} else if (
 		seg?.kind === "fly" &&
@@ -9298,8 +9311,8 @@ const doingNow = (
 	if (grip !== undefined) {
 		d.grip = grip;
 	}
-	if (gripArms) {
-		d.gripArms = gripArms;
+	if (gripFrom) {
+		d.gripFrom = gripFrom;
 	}
 	d.dribble = beat?.ph;
 	d.dribbleHand = beat?.hand;
@@ -23164,11 +23177,8 @@ export const gripped = (
 	if (g === undefined || g >= 1) {
 		return held;
 	}
-	const free = onRim(
-		skeleton(body, st.gripArms ? { ...q, ...st.gripArms } : q),
-		st,
-		body,
-	);
+	const from = st.gripFrom && gripArmsOf(st.gripFrom);
+	const free = onRim(skeleton(body, from ? { ...q, ...from } : q), st, body);
 	// (Off his dribble, kept off the men on him as it was on it.)
 	return {
 		...held,
