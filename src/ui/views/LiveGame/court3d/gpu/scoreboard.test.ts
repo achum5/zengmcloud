@@ -71,6 +71,7 @@ const NAMES = new Set([
 	"scoreCase",
 	"scoreCorner",
 	"title",
+	"wayScreen",
 ]);
 
 describe("the boards over center court built in Blender", () => {
