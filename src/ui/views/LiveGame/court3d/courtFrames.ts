@@ -443,6 +443,8 @@ const CUT_HOLD_MOST_MS = 1000;
 // (All of it done this many frames before the cut: they are worked out up to
 // two ahead of the one shown.)
 const CUT_SPARE = 3;
+// (Its strides waited for till this long before it, ms.)
+const CUT_STRIDES_MS = 1000;
 // (The strides of what comes after what is shown - see stridesSoon: this much
 // of the time left between two frames at most, ms, but at least this share of
 // the page's time, since their last turn - no longer ago than this, ms. Those
@@ -1368,8 +1370,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			return;
 		}
 		cutIn = to.ms === undefined ? Infinity : framesIn(to.ms);
-		// (Everybody there from the strides he has there: once they are in.)
-		if ((cutFor?.tl === tl && cutFor.t === to.t) || !stridesIn(tl, to.t)) {
+		// (Everybody there from the strides he has there: once they are in - or
+		// from what is worked out without them, the cut that soon. A game just
+		// joined, or gone on into a part just in, cut to before its strides were:
+		// nothing of it was done till that one frame.)
+		if (
+			(cutFor?.tl === tl && cutFor.t === to.t) ||
+			((to.ms ?? Infinity) > CUT_STRIDES_MS && !stridesIn(tl, to.t))
+		) {
 			return;
 		}
 		const pieces = evenlyAmong(
