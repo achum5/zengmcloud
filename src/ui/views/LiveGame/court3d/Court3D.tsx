@@ -84,9 +84,19 @@ import {
 	stagingWantsMore,
 	type Wants,
 } from "./stageCourt.ts";
-import { courtUp } from "./aheadAsk.ts";
-import { haveOf, makeClockJoin, type ClockJoin } from "./clockJoin.ts";
-import { JOIN_USUAL_MS, joinTakes, joinTook } from "./joinTime.ts";
+import { courtUp, goesFromGameToGame } from "./aheadAsk.ts";
+import {
+	haveOf,
+	makeClockJoin,
+	makeReach,
+	type ClockJoin,
+} from "./clockJoin.ts";
+import {
+	CLOCK_AHEAD_MS,
+	JOIN_USUAL_MS,
+	joinTakes,
+	joinTook,
+} from "./joinTime.ts";
 import {
 	buildFirstHere,
 	buildsBesideHere,
@@ -982,6 +992,10 @@ const CourtHere = ({
 	// is now, not where this court has got to) - see stageCourt.ts.
 	const partAt = gameParts.findIndex((part) => cursor <= part.to);
 	const partOn = partAt < 0 ? Math.max(0, gameParts.length - 1) : partAt;
+	const reach = useMemo(
+		() => join && makeReach(join.on, REACH_LEAST_MS, REACH_MOST_MS),
+		[join],
+	);
 	stagingWants.current = () => ({
 		at: join
 			? join(roomNow(), haveOf(latestTl), joinTakes(joinUsual()))
@@ -989,6 +1003,8 @@ const CourtHere = ({
 		held: !pageStarted.current && startFirstHere(),
 		waits: !!standsStill.current && standsStill.current.gid === gid,
 		hand: join && ((k) => join.hand(k, roomNow())),
+		// (Maybe on another game in a few seconds: see nextUp.ts.)
+		through: reach && goesFromGameToGame() ? reach(roomNow()) : undefined,
 	});
 	useEffect(() => {
 		stagingWantsMore();
@@ -2077,10 +2093,10 @@ const firstWanted = (p: Props) =>
 	!p.preview &&
 	!p.authored;
 const HAND_OVER_MS = 20_000;
-// (On the league's clock: enough of it built to last this long from when its
-// picture comes up. No builder is on beside it till it has settled, and its
-// next part takes one a few seconds then.)
-const CLOCK_AHEAD_MS = 15_000;
+// (Going from game to game, the league's clock on: this much of the one it is
+// on in hand, at least and at most - see clockJoin.ts makeReach.)
+const REACH_LEAST_MS = 20_000;
+const REACH_MOST_MS = 35_000;
 // (And `handOver`: told once the court is on the page - `goOn`, that it isn't
 // yet, though there is enough of the game for it.)
 const useBuiltFirst = (
@@ -2111,12 +2127,26 @@ const useBuiltFirst = (
 		// (On the league's clock, and some of it built already - see ahead.ts:
 		// in on it that much sooner.)
 		const found = async () => {
-			const left =
+			const leftFor = async (ms: number) =>
 				join && input
+					? await leftToBuild(
+							input,
+							join.on(roomNow()),
+							join.on(roomNow() + ms),
+						).catch(() => 1)
+					: 1;
+			// (All it comes up on here: nothing to build, and up at once. Else
+			// from further on, by the time the rest of that is built.)
+			const left =
+				(await leftFor(CLOCK_AHEAD_MS)) === 0
+					? 0
+					: await leftFor(joinTakes(joinUsual()) + CLOCK_AHEAD_MS);
+			const rest =
+				join && input && left < 1
 					? await leftToBuild(input, join.on(roomNow())).catch(() => 1)
 					: 1;
 			if (!ac.signal.aborted) {
-				join?.found(left);
+				join?.found(left, rest);
 			}
 			return left;
 		};
@@ -2161,7 +2191,9 @@ const useBuiltFirst = (
 					: join
 						? Math.max(
 								at,
-								join.on(roomNow() + joinTakes(joinUsual()) + CLOCK_AHEAD_MS),
+								join.on(
+									roomNow() + joinTakes(joinUsual()) * left + CLOCK_AHEAD_MS,
+								),
 							)
 						: at;
 			const t0 = performance.now();
@@ -2189,7 +2221,7 @@ const useBuiltFirst = (
 				}
 				fresh.current = left === 1 && how === "staged";
 				if (join && how && through === parts.length - 1) {
-					join.left = 0;
+					join.found(0);
 				}
 				logLine(
 					how === "saved"

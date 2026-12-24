@@ -29,3 +29,8 @@ export const joinTook = (ms: number, usual: number) => {
 		// As long as is usual, then.
 	}
 };
+
+// (Enough of it built to last this long from when its picture comes up. No
+// builder is on beside it till it has settled, and its next part takes one a
+// few seconds then.)
+export const CLOCK_AHEAD_MS = 15_000;
