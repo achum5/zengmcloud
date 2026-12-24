@@ -8,6 +8,7 @@ import { COURT3D_SPEEDS } from "../../../../common/court3dSpeeds.ts";
 import { haveOf, makeClockJoin, makeReach, type Have } from "./clockJoin.ts";
 import { joinTakes, joinTook } from "./joinTime.ts";
 import {
+	clockPast,
 	clockReelAt,
 	clockReelNext,
 	clockReelOn,
@@ -284,6 +285,39 @@ describe("on the timeline", () => {
 			assert.strictEqual(next!.t, next!.seg.t0);
 			assert.closeTo(clockReelAt(list, next!.at + 1)!.t, next!.t, 60);
 		}
+	});
+
+	test("what is cut past in the middle of one is known before it is", () => {
+		const some = {
+			...tl,
+			skips: tl.beats.flatMap(({ actionStart: at }, n) =>
+				(tl.beats[n + 1]?.actionStart ?? at) - at > 4000
+					? [[at + 700, at + 3000] as const]
+					: [],
+			),
+		};
+		let cuts = 0;
+		for (const seg of clockSegments(plan, some, g.events.length)) {
+			if (seg.rest) {
+				continue;
+			}
+			const last = Math.min(seg.endsAt, seg.startsAt + 60_000);
+			let was = seg.t0;
+			let said: ReturnType<typeof clockPast>;
+			for (let now = seg.startsAt; now < last; now += 16) {
+				const { t } = clockReelAt([seg], now)!;
+				if (t - was > 1000) {
+					assert.isAtMost(said!.at, now);
+					assert.closeTo(said!.t, t, 60);
+					cuts += 1;
+				} else {
+					assert.isTrue(!said || said.at > now || said.t - was < 1000);
+				}
+				was = t;
+				said = clockPast(seg, now);
+			}
+		}
+		assert.isAbove(cuts, 20);
 	});
 
 	test("gone on into the next part only for a play this one has not all of", () => {

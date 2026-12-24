@@ -648,6 +648,31 @@ export const clockReelNext = (
 	return next && { seg: next, t: next.t0, at: next.startsAt };
 };
 
+// WHAT IS CUT PAST NEXT in the middle of a stretch (what is not seen of a dead
+// ball - see coverage.ts): when, and the moment of the game on the other side.
+export const clockPast = (
+	{ marks }: ClockSegment,
+	now: number,
+): { t: number; at: number } | undefined => {
+	for (
+		let i = Math.max(
+			1,
+			lastAt(marks, (x) => x.at, now),
+		);
+		;
+		i++
+	) {
+		const a = marks[i];
+		const b = marks[i + 1];
+		if (!a || !b) {
+			return undefined;
+		}
+		if (a.at > now && b.at === a.at && b.t > a.t) {
+			return { t: b.t, at: a.at };
+		}
+	}
+};
+
 // WHAT IS ON NEXT, AND ON WHICH PICTURE OF THE GAME: the one there is (`list`),
 // as long as it has all of that just as the next part of the game has
 // (`further`), before the two part ways (`upTo`) - or, not so, that one

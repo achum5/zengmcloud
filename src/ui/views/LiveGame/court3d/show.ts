@@ -317,6 +317,135 @@ const runOn = (
 	}
 };
 
+// WHERE THE PICTURE CUTS TO NEXT, AND IN HOW LONG: the moment of it worked out
+// before it is there (see court3d/courtFrames.ts cutSoon). Whichever comes
+// first of all it is cut from by - a play shown again, what is cut past, the
+// end of a key play - and on from there to what is seen next, the way stepShow
+// goes. (Each of them was looked for by itself, wherever the picture went
+// first: in on a man over a dead ball, what comes after that was worked out -
+// and the key play over before the look was, it cut to the next of those, none
+// of it ready: all of it in that one frame, 0.7 s of Alex's iPhone, 12-24.)
+export type NextCut = {
+	t: number;
+	// (Screen ms - none: held where it is till it is worked out.)
+	ms?: number;
+	// (On the further picture of the game, gone on into there.)
+	onward?: true;
+};
+// (A picture of the game, as shown - of its key plays, `plan`.)
+type Showing = { show: Show; plan: KeySegment[] | undefined };
+// (Gone on from `t`: the first moment from there on that is seen - none: no
+// more of it.)
+const LANDS_MOST = 100;
+export const seenFrom = (
+	{ show, plan }: Showing,
+	t: number,
+): number | undefined => {
+	for (let n = 0; n < LANDS_MOST; n++) {
+		const { at, next } = plan ? segmentAt(plan, t) : {};
+		if (plan && !at) {
+			if (!next) {
+				return undefined;
+			}
+			t = next.t0;
+			continue;
+		}
+		const gap = show.gaps?.find(([a, b]) => t >= a && t < b);
+		if (!gap) {
+			return t;
+		}
+		t = at ? Math.min(at.t1, gap[1]) : gap[1];
+	}
+	return t;
+};
+// (Between two of the key plays at `t`: the next of them, and the first moment
+// of it that is seen.)
+const keyNext = (
+	show: Show,
+	plan: KeySegment[],
+	t: number,
+): { seg: KeySegment; t: number } | undefined => {
+	const { at, next } = segmentAt(plan, t);
+	if (at || !next) {
+		return undefined;
+	}
+	const to = seenFrom({ show, plan }, next.t0) ?? next.t0;
+	return { seg: segmentAt(plan, to).at ?? next, t: to };
+};
+// (How long the picture takes from `a` to `b`, screen ms - none: longer than
+// `most`.)
+const PACED_BY = 80;
+const takes = (
+	show: Show,
+	base: number,
+	a: number,
+	b: number,
+	most: number,
+): number | undefined => {
+	let ms = 0;
+	for (let t = a; t < b; t += PACED_BY) {
+		ms += Math.min(PACED_BY, b - t) / Math.max(1e-3, base * show.fastAt(t));
+		if (ms > most) {
+			return undefined;
+		}
+	}
+	return ms;
+};
+// (Two cuts closer together than this, ms of the game: as good as one.)
+const CUTS_AS_ONE = 40;
+export const nextCut = (
+	s: Pick<PlayClock, "t" | "replay" | "replayDue" | "nextReplay">,
+	here: Showing,
+	base: number,
+	// (No further off than this, screen ms.)
+	most: number,
+	// (The next part of the game in: gone on into at `from`.)
+	further?: Showing & { from: number },
+): NextCut | undefined => {
+	const { show, plan } = here;
+	const leaves = (t: number) =>
+		Math.min(
+			show.gaps?.find(([, b]) => b > t)?.[0] ?? Infinity,
+			(plan && segmentAt(plan, t).at?.t1) ?? Infinity,
+			further?.from ?? Infinity,
+		);
+	const landing = (t: number): Omit<NextCut, "ms"> | undefined => {
+		const on = seenFrom(here, t);
+		if (further && (on === undefined || on >= further.from)) {
+			const there = seenFrom(further, t);
+			return there === undefined ? undefined : { t: there, onward: true };
+		}
+		return on === undefined ? undefined : { t: on };
+	};
+	if (s.replay) {
+		const { at, to } = s.replay;
+		const ms = Math.max(0, to - at) / (base * show.replaySpeed);
+		if (ms > most) {
+			return undefined;
+		}
+		// (Back to where it was left, and on from there: right at a cut of its
+		// own as often as not - see court3d/playback.ts afterTheLook.)
+		const next = leaves(s.t);
+		const on = landing(next - s.t < CUTS_AS_ONE ? next : s.t);
+		return on && { ...on, ms };
+	}
+	if (plan && !segmentAt(plan, s.t).at) {
+		return landing(s.t);
+	}
+	const again =
+		s.replayDue === undefined ? undefined : show.replays[s.nextReplay];
+	const at = Math.min(leaves(s.t), again?.cue ?? Infinity);
+	if (at === Infinity) {
+		return undefined;
+	}
+	const ms = takes(show, base, s.t, at, most);
+	if (ms === undefined) {
+		return undefined;
+	}
+	const on = again && again.cue <= at ? { t: again.replay().at } : landing(at);
+	return on && { ...on, ms };
+};
+
 // Playing along, this many cuts to where the other picture was within this
 // long (ms) - when, with it, there is one on joining late or after a skip
 // there: the two are not showing the same game (an older build over there,
@@ -620,11 +749,11 @@ export const stepShow = <R extends Replay>(
 	// as it comes - the next part of the game in as the reel gets there -
 	// there is no time to work it out ahead before.)
 	const cutWait = () => {
-		if (!plan || !keyOn || !p.cutReady) {
+		if (!keyOn || !p.cutReady) {
 			return false;
 		}
-		const { at, next: on } = segmentAt(plan, s.t);
-		return !at && !!on && !p.cutReady(on.t0);
+		const on = keyNext(show, plan, s.t);
+		return !!on && !p.cutReady(on.t);
 	};
 	// A replay holds the live clock while it plays.
 	const r = s.replay;
@@ -688,19 +817,18 @@ export const stepShow = <R extends Replay>(
 	// stretch shown - the page catching the score and the lines up to
 	// it on the way.
 	if (keyOn && !s.replay && s.jumpTo < 0) {
-		const { at, next: on } = segmentAt(plan, s.t);
+		const on = keyNext(show, plan, s.t);
 		// (Stepped by another device, not before its page is there too;
 		// nor before it is worked out to be cut to - see cutWait.)
 		if (
-			!at &&
 			on &&
-			(!p.follower || p.cursor >= on.cursor) &&
-			(p.cutReady?.(on.t0) ?? true)
+			(!p.follower || p.cursor >= on.seg.cursor) &&
+			(p.cutReady?.(on.t) ?? true)
 		) {
 			if (p.along) {
 				noteShown(f, { w: s.w, t: s.t, rp: -1 });
 			}
-			s.t = on.t0;
+			s.t = on.t;
 			s.paceAt = -1;
 			s.keyDip = now;
 			cut = true;
@@ -709,9 +837,9 @@ export const stepShow = <R extends Replay>(
 			if (p.follower) {
 				s.lead = Math.max(s.lead, s.t + FOLLOW_BEHIND);
 			}
-			if (on.cursor > p.cursor && p.onJump) {
-				s.jumpTo = on.cursor;
-				p.onJump(on.cursor);
+			if (on.seg.cursor > p.cursor && p.onJump) {
+				s.jumpTo = on.seg.cursor;
+				p.onJump(on.seg.cursor);
 			}
 		}
 	}

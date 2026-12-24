@@ -144,12 +144,7 @@ export const joinedUp = (list: readonly Span[]): Span[] => {
 	}
 	return out;
 };
-// (What comes after the look on at t, or about to be: what is cut past from
-// it, if anything. And whether the picture from `a` on to `b` went past any.)
-export const skipAfter = (
-	skips: Spans | undefined,
-	on: Tight,
-): Spans[number] | undefined => skips?.find(([a]) => Math.abs(a - on.t1) < 1);
+// (Whether the picture from `a` on to `b` went past any of them.)
 export const skippedIn = (
 	skips: Spans | undefined,
 	a: number,

@@ -813,6 +813,7 @@ const jerseySheet = (
 // drawn `ppf0` sheet pixels to a foot would be shrunk from it to - for the
 // graphics card, which shrinks it itself (see sculptGl.ts). Nothing, where
 // jerseySheet has none.
+const waistOf = (body: Body) => body.torso * 0.2;
 export type BigSheet = {
 	big: PicCanvas;
 	// The sheet jerseySheet would make: its size, its pixels to a foot.
@@ -877,6 +878,10 @@ export const bigSheet = (
 		u0: body.torso + body.H * 0.08,
 	};
 };
+
+// (The big sheet laid out before he is drawn - see men.ts lettersAhead.)
+export const sheetAhead = (look: Look, body: Body): PicCanvas | undefined =>
+	bigSheet(look, body, 1, waistOf(body))?.big;
 
 // His number and lettering laid out on a new sheet this size.
 const letterSheet = (
@@ -4275,7 +4280,7 @@ export const build = (
 	// The camera's frame, in his.
 	const frame = frameOf(cam, st.yaw);
 	const cut: Cut = {
-		waist: T * 0.2,
+		waist: waistOf(body),
 		band: H * 0.016,
 		...armholesOf(body, look.real === true),
 		// (Round a man's neck - the mesh's, see meshBody.ts - his collar sits
