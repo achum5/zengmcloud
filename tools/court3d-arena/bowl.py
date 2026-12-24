@@ -664,6 +664,13 @@ TIMBER = SPEC.get("TIMBER")
 # [((x, y), (x, y), z, w, h), ...] from the middle of the floor, both sides of
 # it alike; `lit`: areas of light under its edges, over the rows under a lower
 # ceiling there, [(x, y, z, w, d), ...], both sides alike.)
+#   A building whose middle isn't the court's (the Gersten Pavilion's): `mid`,
+# how far from center court its own is - `x`, `y`, `out`, `lamps` and `ducts`
+# are from there. Trusses all one way (`x` empty) of bars bent up and down all
+# along them, `bars` ft a bend. `tubes`: round ducts, [((x, y), (x, y), z, r),
+# ...]; `lampsAt`: lamps, each where it is; `arrays`: speakers in a row down a
+# curve, [(x, y, its top, its foot, how far in its foot swings, how wide),
+# ...] - all from center court, as `cases`.
 GRID = SPEC.get("GRID")
 
 
@@ -848,7 +855,7 @@ MATS = {
     "pilaster": mat_diffuse("pilaster", hexrgb(SPEC.get("PILASTER", "#b08a5c"))),
     "slats": mat_diffuse("slats", hexrgb(SPEC.get("SLATS", "#b9a27a"))),
     "tanEdge": mat_diffuse("tanEdge", hexrgb(SPEC.get("TAN_EDGE", "#cdb98f"))),
-    "leather": mat_diffuse("leather", hexrgb("#6e3b22"), 0.6),
+    "leather": mat_diffuse("leather", hexrgb(SPEC.get("LEATHER", "#6e3b22")), 0.6),
     # (The Kohl Center's: its grey block walls, the white panels along the
     # boxes' fronts and the school's color in them - the game's is the home
     # school's - and the aluminium rails behind the baskets.)
@@ -3168,20 +3175,22 @@ def build_timber():
 def build_grid():
     T, W = GRID, GRID.get("webMat", "black")
     (hx, hy), foot, top = T["out"], T["foot"], T["top"]
+    (mx, my), bars = T.get("mid", (0.0, 0.0)), T.get("bars")
+    MX, MY = CX + mx, CY + my
     (cw, ch), (ww, wh) = T["chord"], T["web"]
     both = lambda vs: sorted({s_ * v for v in vs for s_ in (-1, 1)})
     xs, ys = both(T["x"]), both(T["y"])
     # The deck, in squares; the purlins under it.
-    gx = CX + np.linspace(-hx, hx, int(math.ceil(2 * hx / 16.0)) + 1)
-    gy = CY + np.linspace(-hy, hy, int(math.ceil(2 * hy / 16.0)) + 1)
+    gx = MX + np.linspace(-hx, hx, int(math.ceil(2 * hx / 16.0)) + 1)
+    gy = MY + np.linspace(-hy, hy, int(math.ceil(2 * hy / 16.0)) + 1)
     for x0, x1 in zip(gx, gx[1:]):
         for y0, y1 in zip(gy, gy[1:]):
             face(SPEC.get("ROOF_MAT", "ceiling"), [(x0, y0, ZROOF), (x1, y0, ZROOF), (x1, y1, ZROOF), (x0, y1, ZROOF)], (0, 0, -1))
-    every, pw, ph = T["purlins"]
+    every, pw, ph = T.get("purlins", (1e3, 0.0, 0.0))
     n = int(2 * hy / every)
     for i in range(1, n):
-        y = CY - hy + 2 * hy * i / n
-        beam("steel", (CX - hx, y, ZROOF - ph / 2), (CX + hx, y, ZROOF - ph / 2), pw, ph, step=31.0)
+        y = MY - hy + 2 * hy * i / n
+        beam("steel", (MX - hx, y, ZROOF - ph / 2), (MX + hx, y, ZROOF - ph / 2), pw, ph, step=31.0)
     # The trusses. (A web is cut off level at the chords' faces: with its ends
     # inside them, where it is dark, all of it was.)
     def web(a, b, w=ww, h=wh):
@@ -3199,13 +3208,19 @@ def build_grid():
             k = (i + 1) % 4
             face(W, [lo[i], lo[k], hi[k], hi[i]], c[i] + c[k])
 
-    for rows_, crossing, end, at_ in ((ys, xs, hx, lambda v, s, z: (CX + s, CY + v, z)), (xs, ys, hy, lambda v, s, z: (CX + v, CY + s, z))):
+    for rows_, crossing, end, at_ in ((ys, xs, hx, lambda v, s, z: (MX + s, MY + v, z)), (xs, ys, hy, lambda v, s, z: (MX + v, MY + s, z))):
         for v in rows_:
             # (Along the court over the ones across it, a hair, or the two
             # chords' undersides are one plane.)
             up = 0.06 if rows_ is ys else 0.0
             for z in (foot + up, top + up):
                 beam("steel", at_(v, -end, z), at_(v, end, z), cw, ch, step=31.0)
+            if bars:
+                n_ = 2 * int(round(end / bars))
+                for i in range(n_):
+                    a, b = (-end + 2 * end * j / n_ for j in (i, i + 1))
+                    web(at_(v, a, (foot, top)[i % 2]), at_(v, b, (top, foot)[i % 2]))
+                continue
             stops = [-end, *crossing, end]
             for a, b in zip(stops, stops[1:]):
                 m = (a + b) / 2
@@ -3220,11 +3235,31 @@ def build_grid():
                     web(at_(v, s, foot), at_(v, s, top), ww * 1.4, wh * 1.2)
     for (xa, ya), (xb, yb), z, w, h in T.get("ducts", ()):
         for s in (-1, 1):
-            beam("column", (CX + xa, CY + s * ya, z), (CX + xb, CY + s * yb, z), w, h, step=16.0)
+            beam("column", (MX + xa, MY + s * ya, z), (MX + xb, MY + s * yb, z), w, h, step=16.0)
+    for (xa, ya), (xb, yb), z, r in T.get("tubes", ()):
+        a, b = (CX + xa, CY + ya, z), (CX + xb, CY + yb, z)
+        pipe("column", a, b, r, 10, step=16.0)
+        t = (Vector(b) - Vector(a)).normalized()
+        u = Vector((-t.y, t.x, 0))
+        for c, o in ((a, -t), (b, t)):
+            face("column", [Vector(c) + u * (r * math.cos(k * math.pi / 5)) + Vector((0, 0, r * math.sin(k * math.pi / 5))) for k in range(10)], o)
+    for x, y, zt, zf, swing, w in T.get("arrays", ()):
+        way, n_ = (-1 if y > 0 else 1), 7
+        at = lambda t, d: (y + CY + way * (swing * t * t + d), zt + (zf - zt) * t)
+        for i in range(n_):
+            t0, t1 = i / n_, (i + 0.94) / n_
+            (y0, z0), (y1, z1), (y2, z2), (y3, z3) = at(t0, 0.0), at(t0, 2.0), at(t1, 2.0), at(t1, 0.0)
+            for (ya, za), (yb, zb), o in (((y0, z0), (y3, z3), -way), ((y1, z1), (y2, z2), way)):
+                face("black", [(CX + x - w / 2, ya, za), (CX + x + w / 2, ya, za), (CX + x + w / 2, yb, zb), (CX + x - w / 2, yb, zb)], (0, o, 0))
+            for s in (-1, 1):
+                face("black", [(CX + x + s * w / 2, yy, zz) for yy, zz in ((y0, z0), (y1, z1), (y2, z2), (y3, z3))], (s, 0, 0))
+        for s in (-1, 1):
+            pipe("steel", (CX + x + s * w * 0.4, y + CY + way, zt), (CX + x + s * w * 0.4, y + CY + way, ZROOF), 0.06, 4)
     flat = lambda x, y: ZROOF
     hang_cases(T.get("cases", ()), "black", flat)
     for x, y in T["lamps"]:
-        PENDANTS.extend((CX + sx * x, CY + sy * y, T["lampZ"]) for sx in (1, -1) for sy in (1, -1))
+        PENDANTS.extend((MX + sx * x, MY + sy * y, T["lampZ"]) for sx in ((1, -1) if x else (1,)) for sy in ((1, -1) if y else (1,)))
+    PENDANTS.extend((CX + x, CY + y, T["lampZ"]) for x, y in T.get("lampsAt", ()))
     hang_lamps(flat, "steel")
     print("grid: lamps", len(PENDANTS))
 
@@ -4501,7 +4536,7 @@ def split_near(a):
     far, near = Acc(), Acc()
     for f in a.f:
         cx, cy = (sum(a.v[i][k] for i in f) / len(f) for k in range(2))
-        end = GRID and abs(cx - CX) > GRID["out"][0] - 0.5
+        end = GRID and abs(cx - CX - GRID.get("mid", (0, 0))[0]) > GRID["out"][0] - 0.5
         (near if cy > Y1 + 0.5 and not end else far).poly([a.v[i] for i in f], [a.uv[i] for i in f])
     return far, near
 
@@ -4815,7 +4850,7 @@ if DECKS:
 
 # (Flat walls at its ends: none from behind them.)
 if GRID:
-    SEEN_FROM = [p for p in SEEN_FROM if abs(p[0] - CX) < GRID["out"][0] - 1.0]
+    SEEN_FROM = [p for p in SEEN_FROM if abs(p[0] - CX - GRID.get("mid", (0, 0))[0]) < GRID["out"][0] - 1.0]
 
 # How many of the seats a face is looked at from.
 SEAT_EYES = 60

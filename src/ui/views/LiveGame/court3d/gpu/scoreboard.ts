@@ -96,7 +96,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // build_fold); Reese Court's none over the floor, a row of them flat on each
 // end's wall (its build_wall); the Smith Center's four leaning in at their feet
 // under a black hood on its low ceiling, the score on a ring under them, a small
-// one on the wall by two corners (its build_hood).
+// one on the wall by two corners (its build_hood); Gersten Pavilion's two back to
+// back, upright, each the picture between a panel per team over the score, a
+// small one on an end's wall (its build_slab).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -135,6 +137,7 @@ export const BUILDING_BOARDS = [
 	"fold",
 	"wall",
 	"hood",
+	"slab",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -341,6 +344,7 @@ const FILES: Record<BoardFile, number> = {
 	fold: 1,
 	wall: 1,
 	hood: 1,
+	slab: 1,
 	clocks: 1,
 	hoop: 1,
 	barrel: 1,

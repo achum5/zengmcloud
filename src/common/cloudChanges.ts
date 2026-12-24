@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2097,
+		date: "2026-12-23",
+		text: "College games in 3D have another new building: Loyola Marymount's Gersten Pavilion, a white gym with a red wall behind one basket and a blue one behind the other, offices looking out over the far stands, open steel under the roof and two big screens back to back over center court. With the Team Info file (press Apply Team Info again), Loyola Marymount plays in it in its own colors, lion and all. Other schools whose arenas hold fewer than about 4,000 play in a plain version of it.",
+	},
+	{
 		n: 2096,
 		date: "2026-12-24",
 		text: "Online leagues: the All-Star teams, the dunk contest and the three-point contest are now picked once, by whoever is in charge of simming, so everybody in the league sees the same ones.",

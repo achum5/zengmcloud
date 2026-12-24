@@ -27,11 +27,25 @@
 #     last rows, a level of glass-fronted rooms with a row of benches out in
 #     front of them, under a canopy of SLATS with a TAN_EDGE (see bowl.py).
 
+import json
 import math
+import os
 
 # The seats of the neutral copies (see school-* below), the game's as well
 # (arenaSpec.ts NEUTRAL_SEAT).
 NEUTRAL_SEAT = "#3d4048"
+
+
+def own_art(key):
+    # A school's own art on its building's walls (its words, its mark), as
+    # triangles where they stand in it, traced off photos: with the rest of
+    # the real names in Team Info's folder, not here. (For DECKS "panels".)
+    d = os.environ.get("OWN_ART", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../bbgmhistoric/college/arenas/art"))
+    if not os.path.exists(os.path.join(d, key + ".json")) and os.environ.get("ARENA") != "school-" + key:
+        return []  # (Building another one, that folder not here.)
+    with open(os.path.join(d, key + ".json")) as f:
+        return [{"mat": m, "pts": [tuple(p) for p in t], "out": o} for m, t, o in json.load(f)]
+
 
 ARENAS = {
     # TD Garden, Boston (1995-): the Loge all round (16-26 rows), the club
@@ -10868,3 +10882,412 @@ def _smith(own):
 # (Grey: any school's of its size. Its own words, buff and blue: Team Info's.)
 ARENAS["smith"] = {**_smith(False), "SEAT": NEUTRAL_SEAT, "TRIM": "#3b4049"}
 ARENAS["school-FOG"] = _smith(True)
+
+
+# GERSTEN PAVILION, Los Angeles (1981), Loyola Marymount's - and, in grey, what
+# a school with some three to four thousand seats plays in (bowlData.ts
+# COLLEGE_BOWLS). Measured (2026-12-24) off ten photos and TV pictures of 2021
+# to 2025, their cameras solved together from the court's own lines: within a
+# foot or so. Pictures: arenas/college/9-gym-gersten.
+#   A white gym, its two end walls close behind the baskets, big shapes in one
+# color painted over the left one and in another over the right one, a
+# ribbon board along each; the building goes on far past the floor both ways,
+# its middle not the court's. The far side seventeen rows on the floor, plank
+# seats but for the ones by its middle, up to a white wall of offices with a
+# window in it; the near side sixteen rows of chairs up to a walk, more
+# bleachers folded up behind it. Sawtooth windows up under a flat roof of
+# open steel trusses all one way (bowl.py GRID), two long round ducts through
+# them; two screens back to back over center court (scoreboard.py STYLE slab).
+_GER_X = (-12.0, 113.0)  # the end walls
+_GER_Y = (-90.4, 145.2)  # the long ones
+_GER_ROOF = 47.5
+_GER_WALK = 16.4  # the near side's walk, the far side's ledge
+_GER_FRONT = 7.0  # the far rows
+_GER_RD, _GER_RISE, _GER_Z0 = 2.5, 0.78, 1.4
+_GER_FAR = (-7.0, 108.0)
+_GER_NEAR = (-7.0, 103.0)
+_GER_AISLES = ((6.3, 4.2), (24.85, 4.3), (40.1, 4.0), (60.0, 4.0), (75.4, 4.2), (93.6, 4.0))
+_GER_AISLES_N = ((3.5, 4.1), (33.15, 3.9), (61.65, 4.3), (91.5, 4.0))
+
+# (An end's D: the path's ends are END_BACK out where its sides are SIDE_BACK.)
+_GER_BACK = 19.0
+_GER_RIB = {"left": 7.0 + (10.6 - _GER_BACK), "right": 7.0 + (111.7 - 94.0 - _GER_BACK)}
+
+
+def _ger_x(x, *D):
+    # A place along a side: so many feet from the left baseline.
+    return {"fl": S(47.0 - x, *D), "nl": S(47.0 - x, *D), "fr": S(x - 47.0, *D), "nr": S(x - 47.0, *D)}
+
+
+def _ger_far(a, b):
+    return ("from", "fl", _ger_x(a), "fr", _ger_x(b))
+
+
+def _ger_near(a, b):
+    return ("from", "nr", _ger_x(b), "nl", _ger_x(a))
+
+
+def _ger_gap(x, w, side):
+    # (A gap so wide there.)
+    return ("at", S(abs(x - 47.0)), w / 2, side + ("l" if x < 47.0 else "r"))
+
+
+def _ger_at(x, side):
+    # (In the one quarter it is in.)
+    return {"at": _ger_x(x), "only": (side + ("l" if x < 47.0 else "r"),)}
+
+
+def _ger_decks():
+    # (The far rows: which have a chair - by the middle all of them, two
+    # nearly at the front the rest of the way - and the bare floor behind the
+    # first two.)
+    chairs = [(_ger_far(42.0, 58.0), 0, 16, "dark")]
+    for a, b, kind in ((*(_GER_FAR[0], 42.0), "lower"), (*(58.0, _GER_FAR[1]), "third")):
+        chairs += [(_ger_far(a, b), 0, 1, "plank"), (_ger_far(a, b), 2, 2, "none"), (_ger_far(a, b), 3, 4, kind), (_ger_far(a, b), 5, 16, "plank")]
+    far = {
+        "span": _ger_far(*_GER_FAR), "front": _GER_FRONT, "rows": 17, "rd": _GER_RD, "z0": _GER_Z0, "rise": (_GER_RISE, 0.0), "wall": "black", "kind": "plank", "seatW": 1.65, "mats": ("woodLight", "concreteL", "concreteL"), "handrails": "loops",
+        "ends": [(0.0, "black", 0.0)],
+        "aisles": [{**_ger_at(x, "f"), "w": w} for x, w in _GER_AISLES],
+        "kinds": chairs,
+        # (The last section's first rows left out: a platform there.)
+        "late": [(_ger_far(95.6, _GER_FAR[1]), 3)],
+    }
+    near = {
+        "span": _ger_near(*_GER_NEAR), "front": 8.4, "rows": 16, "rd": 2.97, "z0": 0.5, "rise": (0.89, 0.0), "wall": "black", "kind": "dark", "seatW": 1.75, "mats": ("tread", "riserL", "concreteL"), "handrails": "loops", "on": _GER_WALK,
+        "ends": [(0.0, "black", 0.0)],
+        "aisles": [{**_ger_at(x, "n"), "w": w} for x, w in _GER_AISLES_N],
+        "kinds": [(_ger_near(_GER_NEAR[0], 33.0), 0, 15, "lower"), (_ger_near(61.6, _GER_NEAR[1]), 0, 15, "third")],
+    }
+    return [far, near]
+
+
+def _ger_strips():
+    out = []
+    gaps = [_ger_gap(x, w, "f") for x, w in _GER_AISLES]
+    for r in (0, 1, *range(5, 17)):
+        # The plank seats of a row: their front and their top.
+        d, z = _GER_FRONT + _GER_RD * (r + 1), _GER_Z0 + _GER_RISE * r
+        for a, b, mat in ((_GER_FAR[0], 40.1, "leather"), (60.0, 95.6 if r < 3 else _GER_FAR[1], "slats")):
+            out.append({"span": _ger_far(a, b), "mat": mat, "step": 40.0, "pts": [(d - 1.15, z + 0.75), (d - 1.2, z + 1.4), (d - 0.05, z + 1.45)], "gaps": gaps})
+    top = _GER_FRONT + 17 * _GER_RD
+    ztop = _GER_Z0 + 16 * _GER_RISE
+    nback = 8.4 + 16 * 2.97
+    return out + [
+        # Behind the far rows: the dark gap, the ledge the wall stands on.
+        {"span": _ger_far(*_GER_X), "mat": "black", "step": 40.0, "pts": [(top, ztop), (top + 1.6, ztop), (top + 1.6, _GER_WALK - 0.9)]},
+        {"span": _ger_far(*_GER_X), "mat": "cream", "step": 24.0, "pts": [(top + 0.9, _GER_WALK - 0.9), (top + 0.9, _GER_WALK), (52.0, _GER_WALK)]},
+        # The near side's walk, the bleachers folded up behind it, the floor
+        # over them.
+        {"span": _ger_near(*_GER_X), "mat": "slab", "step": 24.0, "pts": [(nback, _GER_WALK), (61.0, _GER_WALK)]},
+        {"span": _ger_near(*_GER_X), "mat": "black", "step": 40.0, "pts": [(61.02, _GER_WALK), (61.02, 17.3)]},
+        {"span": _ger_near(6.8, 101.0), "mat": "riserL", "step": 24.0, "pts": [p for i in range(14) for p in ((61.0, 17.3 + i * 0.735), (61.22, 17.3 + i * 0.735 + 0.62))] + [(61.0, 27.6)], "gaps": [_ger_gap(x, 3.4, "n") for x in (20.6, 45.5, 61.0, 85.0)]},
+        {"span": _ger_near(*_GER_X), "mat": "black", "step": 40.0, "pts": [(63.5, _GER_WALK), (63.5, 27.0)]},
+        {"span": _ger_near(*_GER_X), "mat": "slab", "step": 24.0, "pts": [(61.3, 27.0), (95.2, 27.0)]},
+        # (Its rail at the walk's edge, over the last row's heads.)
+        {"span": _ger_near(*_GER_NEAR), "mat": "slab", "pts": [(nback + 0.3, _GER_WALK), (nback + 0.3, _GER_WALK + 0.02)], "rail": 3.2, "gaps": [_ger_gap(x, w, "n") for x, w in _GER_AISLES_N]},
+        {"span": _ger_near(*_GER_X), "mat": "slab", "pts": [(62.0, 27.0), (62.0, 27.02)], "rail": 3.4},
+        # The end walls' ribbon boards.
+        *({"span": ("end", E(32.2), w), "mat": "ribbon", "pts": [(_GER_RIB[w], 11.65), (_GER_RIB[w], 14.75)]} for w in ("left", "right")),
+    ]
+
+
+def _ger_clip(poly, a, b):
+    # What of a shape is between two lengths along the wall.
+    for v, s in ((a, 1), (b, -1)):
+        out = []
+        for p, q in zip(poly, poly[1:] + poly[:1]):
+            ip, iq = s * (p[0] - v) >= -1e-9, s * (q[0] - v) >= -1e-9
+            if ip:
+                out.append(p)
+            if ip != iq:
+                t = (v - p[0]) / (q[0] - p[0])
+                out.append((v, p[1] + (q[1] - p[1]) * t))
+        poly = [p for i, p in enumerate(out) if math.dist(p, out[i - 1]) > 1e-6]
+        if len(poly) < 3:
+            return []
+    return poly
+
+
+def _ger_inside(poly, y, z):
+    hit = False
+    for (y0, z0), (y1, z1) in zip(poly, poly[1:] + poly[:1]):
+        if (z0 > z) != (z1 > z) and y < y0 + (y1 - y0) * (z - z0) / (z1 - z0):
+            hit = not hit
+    return hit
+
+
+# What is painted on the end walls, in order, one over another: (material,
+# [(y, z), ...]) - plaster is the white they are all of underneath.
+_GER_PAINT = {
+    "left": [
+        ("trim", [(-7.7, 14.3), (-28.0, 37.0), (-28.0, 47.0), (89.5, 47.0), (89.5, 41.0), (82.0, 34.0), (76.0, 29.0), (68.0, 20.0), (60.4, 13.2), (-6.7, 13.2)]),
+        ("trim", [(22.9, 13.2), (60.4, 13.2), (56.5, 9.7), (45.6, 0.0), (15.9, 0.0)]),
+        ("trim", [(0.0, 11.5), (-3.5, 9.0), (-6.0, 11.5)]),
+        ("plaster", [(16.9, 14.7), (9.4, 22.6), (1.5, 14.7)]),
+        ("plaster", [(27.0, 14.8), (38.0, 25.5), (46.0, 33.4), (46.0, 31.4), (38.0, 23.5), (29.0, 14.8)]),
+        ("plaster", [(4.4, 28.5), (-1.3, 34.4), (-5.0, 38.0), (-6.9, 38.0), (-2.4, 33.4), (3.4, 27.5)]),
+        ("plaster", [(68.0, 34.0), (72.0, 38.0), (74.0, 38.0), (69.0, 33.0)]),
+    ],
+    "right": [
+        ("boxFront", [(7.0, 14.0), (7.0, 17.0), (13.5, 21.5), (19.0, 21.5), (22.0, 17.5), (20.0, 14.0)]),
+        ("boxFront", [(20.6, 14.0), (28.0, 21.5), (48.0, 21.5), (40.8, 14.0)]),
+        ("boxFront", [(11.0, 0.0), (19.5, 12.5), (39.5, 12.5), (39.5, 10.5), (32.0, 3.0), (32.0, 0.0)]),
+        ("boxFront", [(33.5, 4.0), (38.5, 10.0), (44.0, 4.0)]),
+        ("boxFront", [(63.6, 0.0), (63.6, 8.5), (75.5, 21.0), (80.0, 21.0), (80.0, 0.0)]),
+        ("boxFront", [(63.0, 17.0), (68.5, 21.0), (68.5, 17.0)]),
+        ("boxFront", [(-8.8, 0.0), (-8.8, 8.5), (-20.7, 21.0), (-25.2, 21.0), (-25.2, 0.0)]),
+        ("boxFront", [(-8.2, 17.0), (-13.7, 21.0), (-13.7, 17.0)]),
+    ],
+}
+
+
+def _ger_panels():
+    out = []
+    X0, X1 = _GER_X
+    Y0, Y1 = _GER_Y
+    put = lambda mat, pts, o: out.append({"mat": mat, "pts": pts, "out": o})
+
+    def flat(mat, x0, x1, y0, y1, z, up=1):
+        put(mat, [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], (0, 0, up))
+
+    pil = [21.2 + 12.4 * n for n in range(-9, 11)]
+    for w, wall, s in (("left", X0, 1), ("right", X1, -1)):
+        paint = _GER_PAINT[w]
+        at = lambda off, y, z, wall=wall, s=s: (wall + s * off, y, z)
+        for i, (a, b) in enumerate(zip(pil, pil[1:])):
+            # Between two of its ribs: white, what is painted on it, a window
+            # up under the roof whose foot goes up and down like a saw.
+            for z0, z1 in ((0.0, _GER_WALK), (_GER_WALK, 32.0), (32.0, _GER_ROOF)):
+                put("plaster", [at(0, a, z0), at(0, b, z0), at(0, b, z1), at(0, a, z1)], (s, 0, 0))
+            for j, (mat, poly) in enumerate(paint):
+                p = _ger_clip(poly, a, b)
+                if p:
+                    put(mat, [at(0.13 if mat != "plaster" else 0.26, y, z) for y, z in p], (s, 0, 0))
+            lo, hi = (a, b) if round((a - 21.2) / 12.4) % 2 == 0 else (b, a)
+            t = 1 if hi > lo else -1
+            for m, off, e in (("black", 0.32, 0.0), ("pilaster", 0.45, 0.32)):
+                q = lambda f, z: at(off, lo + t * f, z)
+                put(m, [q(0.9 + e, 37.1 + e * 2.4), q(7.6, 43.7 + e), q(7.6, 46.3 - e), q(0.9 + e, 46.3 - e)], (s, 0, 0))
+                put(m, [q(7.6, 43.7 + e), q(11.5 - e, 43.7 + e), q(11.5 - e, 46.3 - e), q(7.6, 46.3 - e)], (s, 0, 0))
+        for y in pil:
+            # A rib: its face and its sides, painted as the wall there is.
+            color = lambda z: next((m for m, p in reversed(paint) if _ger_inside(p, y, z)), "plaster")
+            zs = [0.0]
+            while zs[-1] < _GER_ROOF - 1e-6:
+                z = zs[-1]
+                m = color(z + 0.25)
+                e = z
+                while e < _GER_ROOF - 1e-6 and color(e + 0.25) == m and e - z < 16.0:
+                    e += 0.5
+                e = min(e, _GER_ROOF)
+                put(m, [at(1.1, y - 0.9, z), at(1.1, y + 0.9, z), at(1.1, y + 0.9, e), at(1.1, y - 0.9, e)], (s, 0, 0))
+                for t in (-1, 1):
+                    put(m, [at(0, y + 0.9 * t, z), at(1.1, y + 0.9 * t, z), at(1.1, y + 0.9 * t, e), at(0, y + 0.9 * t, e)], (0, t, 0))
+                zs.append(e)
+    # The long walls: the same ribs and windows.
+    for wall, s in ((Y0, 1), (Y1, -1)):
+        at = lambda off, x, z, wall=wall, s=s: (x, wall + s * off, z)
+        xs = [X0 + 12.5 * i for i in range(11)]
+        for i, (a, b) in enumerate(zip(xs, xs[1:])):
+            put("plaster", [at(0, a, 26.0), at(0, b, 26.0), at(0, b, _GER_ROOF), at(0, a, _GER_ROOF)], (0, s, 0))
+            lo, hi = (a, b) if i % 2 == 0 else (b, a)
+            t = 1 if hi > lo else -1
+            for m, off, e in (("black", 0.32, 0.0), ("pilaster", 0.45, 0.32)):
+                q = lambda f, z: at(off, lo + t * f, z)
+                put(m, [q(0.9 + e, 37.1 + e * 2.4), q(7.6, 43.7 + e), q(7.6, 46.3 - e), q(0.9 + e, 46.3 - e)], (0, s, 0))
+                put(m, [q(7.6, 43.7 + e), q(11.5 - e, 43.7 + e), q(11.5 - e, 46.3 - e), q(7.6, 46.3 - e)], (0, s, 0))
+    # The floor out to the walls: beside the far rows and the near ones, and
+    # what is under them.
+    for x0, x1, y0, y1 in ((X0, -7.0, -52.0, -7.0), (108.0, X1, -52.0, -7.0), (X0, -7.0, 57.0, 111.0), (103.0, X1, 57.0, 111.0)):
+        flat("woodLight", x0, x1, y0, (y0 + y1) / 2, 0.0)
+        flat("woodLight", x0, x1, (y0 + y1) / 2, y1, 0.0)
+    # The doors in the end walls.
+    X = {"left": (X0, 1), "right": (X1, -1)}
+
+    def door(w, y0, y1, z0, z1, mat, frame="black", off=0.2):
+        wall, s = X[w]
+        for m, o, e in ((frame, off, 0.25), (mat, off + 0.13, 0.0)):
+            put(m, [(wall + s * o, y0 - e, z0), (wall + s * o, y1 + e, z0), (wall + s * o, y1 + e, z1 + e), (wall + s * o, y0 - e, z1 + e)], (s, 0, 0))
+
+    door("left", 26.2, 29.4, 0.0, 7.3, "trim")
+    door("left", 29.9, 33.1, 0.0, 7.3, "trim")
+    for y in (-2.0, 1.9, 7.4, 11.3):
+        door("left", y, y + 3.5, 0.0, 7.3, "cream")
+    door("right", 51.0, 54.5, 0.0, 7.2, "cream")
+    door("right", 60.5, 63.5, 0.0, 7.2, "cream")
+    door("right", -6.9, -3.6, 0.0, 7.2, "cream")
+    door("right", 5.0, 8.4, 0.0, 7.2, "trim")
+    door("left", 111.0, 119.0, _GER_WALK, 26.0, "black", "cream")
+    return out + _ger_offices()
+
+
+def _ger_offices():
+    # The white wall over the far rows: a window along the middle of it, a dark
+    # one, a blind down before a third; its left end cut in two colors and its
+    # right end a walk, open.
+    out = []
+    y = -52.0
+    top, foot = 32.3, _GER_WALK
+    put = lambda mat, pts, o=(0, 1, 0): out.append({"mat": mat, "pts": pts, "out": o})
+    face_ = lambda mat, x0, x1, z0, z1, off=0.0: put(mat, [(x0, y + off, z0), (x1, y + off, z0), (x1, y + off, z1), (x0, y + off, z1)])
+    head, deep = 27.3, 2.4
+    a, b = 16.3, 71.9
+    for x0, x1, z0, z1 in ((-9.6, 3.0, foot, top), (3.0, a, foot, top), *((a + (b - a) * i / 4, a + (b - a) * (i + 1) / 4, head, top) for i in range(4)), (b, 85.2, foot, top), (85.2, 98.5, foot, top)):
+        face_("cream", x0, x1, z0, z1)
+    put("trim", [(-9.0, y + 0.13, 32.0), (1.2, y + 0.13, 22.8), (1.2, y + 0.13, 19.0), (-9.0, y + 0.13, 27.5)])
+    put("boxFront", [(-9.0, y + 0.13, 26.6), (1.2, y + 0.13, 18.1), (3.0, y + 0.13, foot), (-9.0, y + 0.13, foot)])
+    # The way in behind it: its floor is the ledge's, its sides, its head.
+    yb = y - deep
+    for x, s in ((a, 1), (b, -1)):
+        put("wood", [(x, y, foot), (x, yb, foot), (x, yb, head), (x, y, head)], (s, 0, 0))
+    put("wood", [(a, y, head), (b, y, head), (b, yb, head), (a, yb, head)], (0, 0, -1))
+    put("cream", [(a, y, foot), (b, y, foot), (b, yb, foot), (a, yb, foot)], (0, 0, 1))
+    back = lambda mat, x0, x1, z0, z1, off=0.0: put(mat, [(x0, yb + off, z0), (x1, yb + off, z0), (x1, yb + off, z1), (x0, yb + off, z1)])
+    for x0, x1, mat in ((a, 18.0, "wood"), (18.0, 33.0, "panel"), (33.0, 34.6, "wood"), (34.6, 56.4, "glass"), (56.4, 58.2, "wood"), (58.2, b, "suiteWall")):
+        back(mat, x0, x1, foot, head)
+    # (What shows through the glass: the school's colors on the wall in there.)
+    for x0, x1, z0, z1, mat in ((39.4, 43.4, foot + 0.4, 25.2, "boxFront"), (43.4, 49.6, 18.2, 24.0, "trim"), (50.4, 52.8, foot + 1.0, 22.4, "boxFront"), (53.6, 56.0, foot + 0.4, 25.6, "suiteWall")):
+        back(mat, x0, x1, z0, z1, 0.13)
+    for x0, x1, n, mat in ((18.0, 33.0, 6, "alum"), (34.6, 56.4, 6, "mullion"), (58.2, b, 4, "alum")):
+        for i in range(n + 1):
+            x = x0 + (x1 - x0) * i / n
+            back(mat, x - 0.12, x + 0.12, foot, head, 0.26)
+    for z0, z1 in ((foot, foot + 0.35), (head - 0.45, head)):
+        back("wood", a, b, z0, z1, 0.39)
+    # The flat top of the rooms, back to the building's own wall.
+    for i in range(4):
+        x0, x1 = -9.6 + 122.6 * i / 4, -9.6 + 122.6 * (i + 1) / 4
+        put("cream", [(x0, y, top), (x1, y, top), (x1, _GER_Y[0], top), (x0, _GER_Y[0], top)], (0, 0, 1))
+    # (On to the end wall, dark, behind its left end.)
+    put("black", [(_GER_X[0], y - 0.4, foot), (-9.6, y - 0.4, foot), (-9.6, y - 0.4, top), (_GER_X[0], y - 0.4, top)])
+    # The left end's wood edge; the walk at the right end, its wood soffit.
+    put("tanEdge", [(-9.1, y + 0.13, foot), (-10.4, y + 0.13, foot), (-10.4, y + 0.13, top), (-9.1, y + 0.13, top)])
+    put("black", [(98.5, y - 9.0, foot), (113.0, y - 9.0, foot), (113.0, y - 9.0, 27.0), (98.5, y - 9.0, 27.0)])
+    put("slab", [(98.5, y, foot), (113.0, y, foot), (113.0, y - 9.0, foot), (98.5, y - 9.0, foot)], (0, 0, 1))
+    put("cream", [(98.5, y, foot), (98.5, y - 9.0, foot), (98.5, y - 9.0, 27.0), (98.5, y, 27.0)], (1, 0, 0))
+    put("wood", [(98.5, y, 27.0), (113.0, y, 27.0), (113.0, y - 9.0, 27.0), (98.5, y - 9.0, 27.0)], (0, 0, -1))
+    put("wood", [(98.5, y, 27.0), (113.0, y, 27.0), (113.0, y, top), (98.5, y, top)])
+    return out
+
+
+def _ger_cables():
+    # The black rails down the far rows' two ends, and before the platform at
+    # the right one: bars, one a row.
+    out = []
+    pipe = lambda *line: out.append({"mat": "black", "line": list(line), "r": 0.07})
+    n = 17
+    for x, r0 in ((_GER_FAR[0] + 0.15, 0), (_GER_FAR[1] - 0.15, 3)):
+        at = lambda r, h: (x, -_GER_FRONT - _GER_RD * r, _GER_Z0 + _GER_RISE * r + h)
+        for h in (0.5, 3.3):
+            pipe(at(r0, h), at(n, h))
+        for r in range(r0, n + 1):
+            pipe(at(r, 0.5), at(r, 3.3))
+    for h in (0.3, 3.2):
+        pipe((95.8, -8.1, 3.4 + h), (108.0, -8.1, 3.4 + h))
+        pipe((95.8, -8.1, 3.4 + h), (95.8, -14.0, 3.4 + h))
+    for i in range(9):
+        pipe((95.8 + 12.2 * i / 8, -8.1, 3.4), (95.8 + 12.2 * i / 8, -8.1, 6.6))
+    return out
+
+
+def _ger_boxes():
+    box = lambda mat, x, y, z: {"mat": mat, "x": tuple(sorted(x)), "y": tuple(sorted(y)), "z": z}
+    X0, X1 = _GER_X
+    out = [
+        # The cases behind the ribbon boards.
+        box("black", (X0, -10.75), (-7.6, 57.6), (11.4, 15.0)),
+        box("black", (111.85, X1), (-7.6, 57.6), (11.4, 15.0)),
+        # The platform before the last section, its front rail's foot.
+        box("black", (96.0, 108.0), (-14.0, -8.0), (0.0, 3.4)),
+    ]
+    # The number of each section over its rows.
+    for x, mat in ((-2.0, "trim"), (14.5, "trim"), (32.5, "trim"), (50.0, "black"), (67.7, "boxFront"), (84.5, "boxFront"), (101.5, "boxFront")):
+        out.append(box(mat, (x - 0.8, x + 0.8), (-50.4, -50.25), (15.75, 16.7)))
+    # The air's long white cases along the right wall, dark grilles in them.
+    for a, b in ((-41.0, -11.0), (-2.9, 23.6), (26.9, 55.6), (66.0, 96.0)):
+        out.append(box("plaster", (110.0, X1 + 0.3), (a, b), (21.7, 25.0)))
+        n = 3
+        for i in range(n):
+            m = a + (b - a) * (i + 0.5) / n
+            out.append(box("black", (109.9, 110.0), (m - 2.0, m + 2.0), (23.4, 24.3)))
+    return out
+
+
+def _ger_letters():
+    out = [{"text": n, "at": (x, -50.5, 16.22), "facing": (0, 1), "w": 1.05, "h": 0.55, "mat": "cream", "bold": 0.03} for n, x in (("107", -2.0), ("106", 14.5), ("105", 32.5), ("104", 50.0), ("103", 67.7), ("102", 84.5), ("101", 101.5))]
+    for y in (74.5, -21.8):
+        out.append({"text": "LIONS", "at": (_GER_X[1] - 1.0, y, 13.4), "facing": (-1, 0), "w": 7.8, "h": 2.4, "mat": "cream", "bold": 0.08})
+    return out
+
+
+def _gersten(own):
+    return {
+        **({"LETTERS": _ger_letters(), "GREEN": "#143f86"} if own else {}),
+        "SIDE_BACK": 7.0,
+        "END_BACK": _GER_BACK,
+        "RC": 0.1,
+        "WALL": "plain",
+        "SEAT": "#8e1226",
+        "SEAT_DARK": "#2b2c30",
+        "SEAT_THIRD": "#155a9e",
+        "LEATHER": "#9c1a2c",
+        "SLATS": "#2368ab",
+        "TRIM": "#8c1022",
+        "BOX_FRONT": "#1557a0",
+        "PLASTER": "#d6d4ce",
+        "CREAM": "#e6e5e1",
+        "PILASTER": "#3a3d42",
+        "PANEL": "#cfc7b4",
+        "SLAB": "#8f8e8a",
+        "TREAD": "#55565a",
+        "RISER_L": "#3d3e42",
+        "STEPS": "#8d8f92",
+        "CEIL": "#bdb6a4",
+        "STEEL": "#d0cbbd",
+        "COLUMN": "#4c4d50",
+        "SUITE_WALL": "#cfc6bb",
+        "WOOD": "#c2a06a",
+        "WOOD_LIGHT": "#d2ab74",
+        "TAN_EDGE": "#b99a62",
+        "FLOOR_RING": "woodLight",
+        "HOUSE": 0.3,
+        "ROOF": "grid",
+        "ROOF_Z": _GER_ROOF,
+        "CATWALK_Z": 36.0,
+        "GRID": {
+            "mid": (3.5, 2.4), "x": (), "y": tuple(6.2 + 12.4 * i for i in range(9)), "out": (62.5, 117.6), "foot": 41.6, "top": 45.9, "bars": 11.4,
+            "chord": (0.7, 0.6), "web": (0.32, 0.32), "webMat": "steel", "lampZ": 40.7, "lamps": (),
+            "lampsAt": [(x - 47.0, y - 25.0) for x in (15.0, 33.6, 52.2, 70.8, 89.4) for y in (-57.0, -38.4, -19.8, -1.2, 17.4, 36.0, 54.6, 73.2, 91.8, 110.4)],
+            "tubes": [((-57.0, y - 25.0), (64.0, y - 25.0), 37.0, 1.35) for y in (-1.0, 50.0)],
+            "arrays": [(x, y, 34.0, 24.8, 4.6, 2.6) for x in (-34.0, 34.0) for y in (-26.0, 24.4)],
+        },
+        "LAMP_COLOR": (1.0, 0.98, 0.95),
+        # (What the lamps throw up at the roof.)
+        "WASHES": [((47.0 + x, 25.0 + y, 38.0), (47.0 + x, 25.0 + y, 47.0), (40.0, 40.0), 7000) for x in (-38.0, 38.0) for y in (-88.0, -44.0, 0.0, 44.0, 92.0)]
+        # (And at the end walls, over the heads by the baskets.)
+        + [((47.0 + s * 28.0, 25.0, 38.0), (_GER_X[0] if s < 0 else _GER_X[1], 25.0, 26.0), (6.0, 90.0), 9000) for s in (-1, 1)],
+        # (Over the wall behind the far rows, as its own.)
+        "BANNERS_BACK": 49.0,
+        "BANNERS_Z": 40.5,
+        "DECKS": {
+            "at": {"ribbon": 26.5, "ribbons": [(11.65, 11.65), (11.65, 14.75)], "upper": (55.9, _GER_WALK), "top": (61.0, 17.3)},
+            "bends": True,
+            "aisleW": 4.1,
+            "railMat": "black",
+            "stepLights": False,
+            "decks": _ger_decks(),
+            "strips": _ger_strips(),
+            "panels": _ger_panels() + (own_art("WCH") if own else []),
+            "boxes": _ger_boxes(),
+            "cables": _ger_cables(),
+            # (The bleachers pulled out of the right wall.)
+            "blocks": [{"at": (101.6, 39.75), "face": 180.0, "w": 24.5, "rows": 5, "pitch": 2.0, "z0": 0.9, "rise": 0.75, "kind": "bench", "seatW": 1.6, "mats": ("woodLight", "black")}],
+        },
+    }
+
+
+# (Grey: any school's of its size. Its own words, crimson and blue: Team
+# Info's.)
+_GER_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_DARK": "#26282c", "SEAT_THIRD": "#565a62", "LEATHER": "#4a4d55", "SLATS": "#62666e", "TRIM": "#3b4049", "BOX_FRONT": "#5a6069"}
+ARENAS["gersten"] = {**_gersten(False), **_GER_GREY}
+ARENAS["school-WCH"] = _gersten(True)
