@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2144,
+		date: "2026-12-24",
+		text: "You can watch a 3D game from any seat in the arena, courtside to the last row. Tap the gear, Camera, Spot, then Seat, and pick your section, row and seat on the arena's own seating chart. All 30 NBA arenas have their real section numbers.",
+	},
+	{
 		n: 2143,
 		date: "2026-12-24",
 		text: "Fixed 3D games going black and staying black when you skip ahead (to the last 2 minutes, for example) and press Play with Key Plays on.",
