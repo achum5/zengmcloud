@@ -524,6 +524,16 @@ SUITES = 0 if DECKS else SPEC.get("SUITES", 2)
 SL1 = suite_level(ZW)
 SL2 = suite_level(SL1["zc"] + 4.2)
 SLS = [SL1, SL2][:SUITES]
+# (LEVELS - a real building's box levels where they really are, one close over
+# the other: each level's `za` its front row's floor, `zb2` its second row's
+# and the rooms', `zc` its ceiling; the first one's `zb` and `front`, its
+# front wall's foot and top. The ribbon board over a level is the parapet of
+# what's over it: the next level's front row right behind it, the upper deck
+# behind the last - ZU.)
+LEVELS = SPEC.get("LEVELS")
+if LEVELS:
+    SLS = [{"zb": lv["za"] - 1.0, "dg": DB + 6.5, **lv} for lv in LEVELS]
+    SL1, SL2 = SLS[0], SLS[-1]
 CROSS = 0.0 if UF else SPEC.get("CROSS", 4.6)
 ZU = SLS[-1]["zc"] + 4.2 if SLS else ZW + CROSS
 # (ZU - a real building's upper deck's walkway, so high.)
@@ -874,6 +884,7 @@ MATS = {
     "seatDark": mat_diffuse("seatDark", hexrgb(SPEC.get("SEAT_DARK", "#141518")), 0.7),
     "seatUpper": mat_diffuse("seatUpper", hexrgb(SPEC.get("SEAT_UPPER", "#33414c")), 0.7),
     "seatThird": mat_diffuse("seatThird", hexrgb(SPEC.get("SEAT_THIRD", "#c4610f")), 0.7),
+    "seatBench": mat_diffuse("seatBench", hexrgb(SPEC.get("BENCH", "#4a4d55")), 0.7),
     "seatFourth": mat_diffuse("seatFourth", hexrgb(SPEC.get("SEAT_FOURTH", "#75716c")), 0.7),
     "seatFifth": mat_diffuse("seatFifth", hexrgb(SPEC.get("SEAT_FIFTH", "#9fb0a0")), 0.7),
     "seatShell": mat_diffuse("seatShell", hexrgb(SPEC.get("SEAT_SHELL", "#17181b")), 0.7),
@@ -1600,7 +1611,7 @@ def suites(sl, ribbon_mat):
     # The balcony's front, its two rows of seats, the glass of the rooms.
     # (BOXES: the first level's front a solid wall, the boxes' panels.)
     if BOXES and sl is SL1:
-        band("boxFront", ALL, DB, zb, DB, za + 2.6)
+        band("boxFront", ALL, DB, zb, DB, sl.get("front", za + 2.6))
     elif SPEC.get("BOX_PANELS") and sl is SL1:
         # (BOX_PANELS - the Kohl Center's: the boxes along the top of the
         # lower bowl fronted in white panels, a row of the school's color
@@ -1611,7 +1622,7 @@ def suites(sl, ribbon_mat):
         for sft in np.arange(1.4, _run[-1] - 1.0, 3.6):
             strip("trim", _run, sft, sft + 2.4, DB - 0.06, za + 0.4, DB - 0.06, za + 1.6)
         band("rail", ALL, DB + 0.25, za + 2.4, DB + 0.25, za + 3.4)
-    else:
+    elif not LEVELS:
         band("fascia", ALL, DB, zb, DB, za + 1.3)
         band("rail", ALL, DB, za + 1.3, DB, za + 3.6)
     band("tread", ALL, DB, za, DB + 3.0, za)
@@ -1632,7 +1643,13 @@ def suites(sl, ribbon_mat):
     # (BOXES: the second level's slab is the Balcony's front - in green.)
     trim = "green" if BOXES and sl is SL2 else "fascia"
     band(trim, ALL, DB, zc, DB, zc + 0.4)
-    band(trim, ALL, DB, zc + 3.8, DB, zc + 4.2)
+    if LEVELS:
+        # (The parapet's cap, and its back down to the floor behind it.)
+        band(trim, ALL, DB, zc + 3.8, DB, zc + 3.95)
+        band(trim, ALL, DB, zc + 3.95, DB + 0.4, zc + 3.95)
+        band("fascia", ALL, DB + 0.4, zc + 3.95, DB + 0.4, ZU if sl is SL2 else SL2["za"])
+    else:
+        band(trim, ALL, DB, zc + 3.8, DB, zc + 4.2)
     rooms(dg, zb2, zc, sl is SL2, cols=BOXES)
     # Seats for both balcony rows (fans placed with the rest).
     return [(DB + 3.0, za, "balA"), (dg, zb2, "balB")]
@@ -1681,7 +1698,7 @@ def rooms(dg, zb2, zc, upper, depth=SUITE_DEPTH, cols=False, span=None, count=No
         strip("counterTop", back, b0 + 1.0, b1 - 1.0, db, zb2 + 3.2, db - 2.0, zb2 + 3.2)
         # The TV over it.
         bm = (b0 + b1) / 2
-        strip("tv", back, bm - 1.9, bm + 1.9, db - 0.06, zb2 + 7.0, db - 0.06, zb2 + 4.9)
+        strip("tv", back, bm - 1.9, bm + 1.9, db - 0.06, min(zb2 + 7.0, zc - 0.4), db - 0.06, min(zb2 + 4.9, zc - 2.5))
         # Its lights: two rows of downlights.
         half = SRNG.random() < 0.12
         lit = 0
@@ -2079,7 +2096,10 @@ for run in UPPER:
         band("wood", run, DBU + 0.9, ztop, DBU + 0.9, ZU)
         band("tread", run, DBU + 0.9, ZU, UD[0], ZU)
         continue
-    if not UF:
+    if LEVELS:
+        # (The ribbon board its parapet; a rail on that.)
+        band("rail", run, DBU + 0.2, SLS[-1]["zc"] + 3.95, DBU + 0.2, ZU + 4.2)
+    elif not UF:
         band("green" if BOXES else SPEC.get("FRONT_MAT", "fascia"), run, DBU, ZU, DBU, ZU + 1.6)
         band("rail", run, DBU, ZU + 1.6, DBU, ZU + 4.2)
     band("tread", run, DBU, ZU, UD[0], ZU)
@@ -3857,7 +3877,53 @@ elif not SHELL:
             for s2 in (-1, 1):
                 a, b = s2 * win, s2 * (win + 12.0)
                 face("plaster", [(CX + a, CY + y, sill - 4.0), (CX + b, CY + y, sill - 4.0), (CX + b, CY + y, top(b)), (CX + a, CY + y, top(a))], out)
-    for x in () if VAULT or WHEEL else TRUSS_X:
+    # (TRUSS_PLATE - Allen Fieldhouse's: no trusses but frames of steel plate, as
+    # deep as TRUSS_DEEP and 2 ft under a pitched roof, each down a leg at its two
+    # ends: "leg" [(feet from the ridge, z), ...] from where its foot leaves the
+    # roof's slope to the leg's, "wall" how far out the leg's back is; "flange"
+    # how wide the plate along its foot; "purlins" the feet between the beams from
+    # frame to frame; "arches" [(feet from the ridge, drop, run), ...] the ones
+    # with a round haunch of plate down to the frames at both ends.)
+    PLATE = SPEC.get("TRUSS_PLATE")
+    if PLATE:
+        under = lambda y: ZROOF - 0.15 - sag(CX, y)
+        leg, back, fl = PLATE["leg"], PLATE["wall"], PLATE["flange"] / 2
+        foot_ = [(y, BOT - ROOF_GABLE * y) for y in np.linspace(0.0, leg[0][0], 6)[:-1]] + list(leg)
+        k_ = len(foot_) - len(leg) + 1  # (the last that is the rafter's)
+        for x in TRUSS_X:
+            for s_ in (-1, 1):
+                at_ = lambda dx, y, z: (x + dx, CY + s_ * y, z)
+                for i, ((y0, z0), (y1, z1)) in enumerate(zip(foot_, foot_[1:])):
+                    for o in (-1, 1):
+                        w = 0.14 * o
+                        if i < k_:
+                            face("steel", [at_(w, y0, z0), at_(w, y1, z1), at_(w, y1, under(CY + y1)), at_(w, y0, under(CY + y0))], (o, 0, 0))
+                        else:
+                            face("steel", [at_(w, y0, z0), at_(w, y1, z1), at_(w, back, z1), at_(w, back, z0)], (o, 0, 0))
+                        if i == k_:
+                            face("steel", [at_(w, y0, z0), at_(w, back, z0), at_(w, back, under(CY + back)), at_(w, y0, under(CY + y0))], (o, 0, 0))
+                    face("steel", [at_(-fl, y0, z0), at_(fl, y0, z0), at_(fl, y1, z1), at_(-fl, y1, z1)], (0, -s_ * (z0 - z1), -(y1 - y0)))
+        ends_ = [CX - SPEC["ROOF_EDGE"][0], *TRUSS_X, CX + SPEC["ROOF_EDGE"][0]]
+        n = int(back / PLATE["purlins"])
+        for xa, xb in zip(ends_, ends_[1:]):
+            for j in range(-n, n + 1):
+                y = CY + PLATE["purlins"] * j
+                z1, z0 = under(y), under(y) - 1.1
+                for o in (-1, 1):
+                    face("steel", [(xa, y + 0.22 * o, z0), (xb, y + 0.22 * o, z0), (xb, y + 0.22 * o, z1), (xa, y + 0.22 * o, z1)], (0, o, 0))
+                face("steel", [(xa, y - 0.22, z0), (xb, y - 0.22, z0), (xb, y + 0.22, z0), (xa, y + 0.22, z0)], (0, 0, -1))
+            for v, drop, run in PLATE["arches"]:
+                for y in (CY - v, CY + v):
+                    zp = under(y) - 1.1
+                    arc = [(run * t, zp - drop * (1.0 - math.sqrt(1.0 - (1.0 - t) ** 2))) for t in (0.0, 0.12, 0.45, 1.0)]
+                    for x0, o in ((xa, 1), (xb, -1)):
+                        if x0 in (ends_[0], ends_[-1]):
+                            continue
+                        for (t0, z0), (t1, z1) in zip(arc, arc[1:]):
+                            for q in (-1, 1):
+                                face("steel", [(x0 + o * t0, y + 0.12 * q, z0), (x0 + o * t1, y + 0.12 * q, z1), (x0 + o * t1, y + 0.12 * q, zp), (x0 + o * t0, y + 0.12 * q, zp)], (0, q, 0))
+                            face("steel", [(x0 + o * t0, y - 0.32, z0), (x0 + o * t1, y - 0.32, z1), (x0 + o * t1, y + 0.32, z1), (x0 + o * t0, y + 0.32, z0)], (o * (z1 - z0), 0, -abs(t1 - t0)))
+    for x in () if VAULT or WHEEL or PLATE else TRUSS_X:
         ya, yb = reach_y(x)
         chord((x, ya, TOP), (x, yb, TOP), 1.4, 1.4, PANEL)
         low_chord((x, ya), (x, yb), 1.4, 1.4, PANEL)
@@ -3871,7 +3937,7 @@ elif not SHELL:
             sa, sb = sag(x, y), sag(x, ys[i + 1])
             beam("steel", (x, y, z0 - sa), (x, ys[i + 1], z1 - sb), 0.6, 0.6)
             beam("steel", (x, y, foot(x, y) + 0.7 - sa), (x, y, TOP - 0.7 - sa), 0.5, 0.5)
-    for xa, xb in () if VAULT or WHEEL else zip(TRUSS_X, TRUSS_X[1:]):
+    for xa, xb in () if VAULT or WHEEL or PLATE else zip(TRUSS_X, TRUSS_X[1:]):
         for y in CY + PANEL * np.arange(1 - _hp, _hp) if ROOF_GABLE else np.arange(BY0 + 16, BY1 - 10, 24):
             beam("steel", (xa + 0.7, y, TOP - 1.2 - sag(xa, y)), (xb - 0.7, y, TOP - 1.2 - sag(xb, y)), 0.5, 1.0, step=PANEL)
     # (TRUSS_TIES - Foster Pavilion's: lines of steel along the court at the
@@ -4346,7 +4412,9 @@ ATW = CELL["CW"] * CELL["COLS"]
 ATH = CELL["CH"] * math.ceil(CELL["n"] / CELL["COLS"])
 CELL_W = CELL["CW"] / CELL["P"]
 CELL_H = CELL["CH"] / CELL["P"]
-SEAT_W = 1.75
+# (SEAT_W: how wide a building's own are, armrests and wheelchair places counted
+# in, so that as many fit as it holds.)
+SEAT_W = SPEC.get("SEAT_W", 1.75)
 SEATS = []  # (x, y, z of the seat pan, facing (nx, ny))
 
 
@@ -4458,7 +4526,7 @@ if SPEC.get("DARK_X") or SPEC.get("BENCH_END"):
             SEATS[i] = (x, y, z, fx, fy, "dark")
         elif _be and abs(fx) > 0.99 and fx * _be < 0 and Y0 + RC <= y <= Y1 - RC:
             SEATS[i] = (x, y, z, fx, fy, "bench")
-print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper", "dark", "bench", "plank", "third", "fourth", "fifth")})
+print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper", "dark", "bench", "bench2", "plank", "third", "fourth", "fifth")})
 
 # THE SEAT, modeled (an arena's plastic seat, as the real refs have it):
 # its shell's back leant back, its back behind it and its top; the pan, its front rolled down; at its right the standard down
@@ -4502,16 +4570,16 @@ for x, y, z, fx, fy, kind in EXPORT_SEATS if EXPORT else SEATS:
     rx, ry = -fy, fx
     # (In the pictures: the black ones black, a bench the pan alone end to
     # end - as the game draws them; in the bake every seat the same.)
-    if not EXPORT and kind in ("dark", "bench", "third", "fourth", "fifth", *(("upper",) if "SEAT_UPPER" in SPEC else ())):
+    if not EXPORT and kind in ("dark", "bench", "bench2", "third", "fourth", "fifth", *(("upper",) if "SEAT_UPPER" in SPEC else ())):
         for k, pts in enumerate(SEAT_FACES):
-            if kind == "bench":
+            if kind in ("bench", "bench2"):
                 pts = [(a * 1.19, b, min(c, 0.04)) for a, b, c in pts]
-            acc({"dark": "seatDark", "third": "seatThird", "fourth": "seatFourth", "fifth": "seatFifth", **({"upper": "seatUpper"} if "SEAT_UPPER" in SPEC else {})}.get(kind, "seat") if not k or kind in ("dark", "third") or "SEAT_SHELL" not in SPEC else "seatShell").poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
+            acc({"dark": "seatDark", "bench": "seatBench" if "BENCH" in SPEC else "seat", "third": "seatThird", "fourth": "seatFourth", "fifth": "seatFifth", **({"upper": "seatUpper"} if "SEAT_UPPER" in SPEC else {})}.get(kind, "seat") if not k or kind in ("dark", "third") or "SEAT_SHELL" not in SPEC else "seatShell").poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
         continue
     for pts in SEAT_FACES:
         S.poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
 
-FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88, "dark": 0.94, "bench": 0.97, "plank": 0.94, "third": 0.94, "fourth": 0.94, "fifth": 0.94}
+FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88, "dark": 0.94, "bench": 0.97, "bench2": 0.97, "plank": 0.94, "third": 0.94, "fourth": 0.94, "fifth": 0.94}
 FANS = []
 if EXPORT:
     FILL = {k: 0.0 for k in FILL}
@@ -4827,7 +4895,7 @@ GAME_MATS = [
     "louvre", "glowWhite",
 ]
 SEE_THROUGH = {"glass", "rail"}
-KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5, "third": 6, "fourth": 7, "fifth": 8}
+KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5, "third": 6, "fourth": 7, "fifth": 8, "bench2": 9}
 
 
 # FACE_FIX=1: every face of the shell turned to the side it is seen from
@@ -4858,6 +4926,11 @@ if DECKS:
     _fall = SPEC.get("ROOF_ARCH", (0.0, 0.0))[0] * (92.0 / 190.0) ** 2 if SPEC.get("VAULT") else 0.0
     SEEN_FROM += [(47, -45, _r), (47, 95, _r), (-45, 25, _r - _fall), (139, 25, _r - _fall)]
 
+
+# (Under a pitched roof, none over it out where it comes down: that one would
+# have the roof face the sky.)
+if ROOF_GABLE:
+    SEEN_FROM = [(x, y, min(z, ZROOF - ROOF_GABLE * abs(y - CY) - 6.0)) for x, y, z in SEEN_FROM]
 
 # (Flat walls at its ends: none from behind them.)
 if GRID:
