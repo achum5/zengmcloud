@@ -14,6 +14,7 @@ import type { Phase, StepLimits } from "../src/common/types.ts";
 import type { StepInFront } from "../src/worker/core/sync/draftReady.ts";
 import {
 	isWaitedFor,
+	waitedForTids,
 	type Decisions,
 } from "../src/worker/core/sync/absentGms.ts";
 import { FREE_AGENCY_DAYS } from "../src/worker/core/phase/newPhaseResignPlayers.ts";
@@ -24,25 +25,28 @@ import type { People, Person } from "./people.ts";
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 
-export const FIRST_LIMITS: StepLimits = { step: 24, faDay: 4 };
-// (What a field can say, in hours.)
-const LONGEST = 24 * 30;
+export const FIRST_LIMITS: StepLimits = { step: 24, faDay: 4, pick: 120 };
+const LONGEST_MS = 30 * 24 * HOUR_MS;
 
 export const readLimits = (limits: unknown): StepLimits => {
-	const read = (key: keyof StepLimits) => {
-		const hours = (limits as Partial<StepLimits> | undefined)?.[key];
-		if (hours === undefined) {
+	const read = (key: keyof StepLimits, unit = HOUR_MS) => {
+		const limit = (limits as Partial<StepLimits> | undefined)?.[key];
+		if (limit === undefined) {
 			return FIRST_LIMITS[key];
 		}
 		if (
-			hours !== null &&
-			!(typeof hours === "number" && hours > 0 && hours <= LONGEST)
+			limit !== null &&
+			!(typeof limit === "number" && limit > 0 && limit * unit <= LONGEST_MS)
 		) {
 			throw new Error("Not a time limit");
 		}
-		return hours;
+		return limit;
 	};
-	return { step: read("step"), faDay: read("faDay") };
+	return {
+		step: read("step"),
+		faDay: read("faDay"),
+		pick: read("pick", MINUTE_MS),
+	};
 };
 
 // What it waits for, since when, and how many times that has been given its
@@ -74,11 +78,10 @@ export const goesOnAt = (
 		return clock.since;
 	}
 	if (onClockTid !== undefined) {
-		const minutes = g.get("draftPickMinutes");
-		return minutes === 0
+		return limits.pick === null
 			? undefined
 			: isWaitedFor(onClockTid)
-				? tillOf(clock, minutes * MINUTE_MS)
+				? tillOf(clock, limits.pick * MINUTE_MS)
 				: clock.since + BETWEEN_PICKS_MS;
 	}
 	if (phase === PHASE.FREE_AGENCY) {
@@ -94,18 +97,34 @@ export const goesOnAt = (
 	return limitOf(clock, limits);
 };
 
-// Days on end of the same: a GM isn't missed anew at each.
-export const isMissedIn = ({ phase, onClockTid }: StepInFront) =>
-	onClockTid === undefined
-		? phase !== PHASE.AFTER_DRAFT &&
-			(phase !== PHASE.FREE_AGENCY || g.get("daysLeft") >= FREE_AGENCY_DAYS)
-		: isWaitedFor(onClockTid);
-
 // ------------------------------------------------------------------- THE GMS
 
-// A step that went on without somebody: since when it waited, for which teams,
-// and the part of the season it was in, in which nobody is missed twice.
-export type Missed = { since: number; tids: readonly number[]; stage: string };
+// Something that went on without somebody: since when it waited, and for which
+// teams, but for those that had readied up for it. Nobody is missed twice in
+// the same.
+export type Missed = {
+	what: string;
+	since: number;
+	tids: readonly number[];
+	readyFor?: Pick<StepInFront, "stageKey" | "step">;
+};
+
+// What a step going on without its GMs has them miss, if it's one that counts:
+// the draft is one, however many picks they have, and so is free agency.
+export const missedIn = (
+	{ key, stageKey, step, phase, onClockTid }: StepInFront,
+	since: number,
+): Missed | undefined => {
+	if (onClockTid !== undefined) {
+		return isWaitedFor(onClockTid)
+			? { what: stageKey, since, tids: [onClockTid] }
+			: undefined;
+	}
+	return phase === PHASE.AFTER_DRAFT ||
+		(phase === PHASE.FREE_AGENCY && g.get("daysLeft") < FREE_AGENCY_DAYS)
+		? undefined
+		: { what: key, since, tids: waitedForTids(), readyFor: { stageKey, step } };
+};
 
 const MISSED_TILL_AWAY = 2;
 
@@ -133,12 +152,13 @@ export const goesAway = (people: People, id: string): People => ({
 // (`seenAt`: when each device last had the game open.)
 export const noteMissed = (
 	people: People,
-	{ since, tids, stage }: Missed,
+	{ what, since, tids }: Missed,
 	seenAt: Record<string, number>,
 ): People => ({
 	...people,
 	list: people.list.map((person) => {
 		if (!isGm(person) || person.away === "said") {
+			// (Till they say they're back, or do something.)
 			return person;
 		}
 		const { team, devices, missed, acted = 0 } = person;
@@ -149,48 +169,46 @@ export const noteMissed = (
 		if (lastHere >= since) {
 			return here(person);
 		}
-		if (
-			person.away ||
-			!tids.includes(team!.tid) ||
-			missed?.stages.includes(stage)
-		) {
+		if (person.away || !tids.includes(team!.tid) || missed?.includes(what)) {
 			return person;
 		}
-		const stages = [...(missed?.stages ?? []), stage];
-		return stages.length >= MISSED_TILL_AWAY
+		const all = [...(missed ?? []), what];
+		return all.length >= MISSED_TILL_AWAY
 			? { ...here(person), away: "missed" }
-			: { ...person, missed: { stages } };
+			: { ...person, missed: all };
 	}),
 });
 
-// What the game decides just now for GMs who don't. (`clock`: of what is in
-// front of the league.)
+// What the game decides just now for GMs who don't: for whoever is Away always,
+// and for the others where the server has the league go on (`inTime`: with a
+// time limit, and since when it has waited for them).
 export const decisionsFor = async (
-	{ people, clock }: { people: People; clock: StepClock | undefined },
+	{ people, inTime }: { people: People; inTime?: { since?: number } },
 	faBoards: () => Promise<Record<string, FaBoardEntry | null>>,
 ): Promise<Decisions> => {
-	const away = awayTids(people);
 	const phase = g.get("phase");
-	if (phase === PHASE.RESIGN_PLAYERS) {
-		return {
-			reSigns: people.list.flatMap((person) =>
-				isGm(person) &&
-				(person.away || (clock && (person.acted ?? 0) < clock.since))
-					? person.team!.tid
-					: [],
-			),
-		};
-	}
-	if (phase === PHASE.FREE_AGENCY && away.length > 0) {
+	const away = awayTids(people);
+	const { since } = inTime ?? {};
+	const missing =
+		since !== undefined && phase === PHASE.RESIGN_PLAYERS
+			? people.list.flatMap((person) =>
+					isGm(person) && (person.acted ?? 0) < since ? person.team!.tid : [],
+				)
+			: [];
+	const decisions: Decisions = {
+		reSigns: [...away, ...missing],
+		rosters: inTime !== undefined,
+	};
+	if (away.length > 0 && phase === PHASE.FREE_AGENCY) {
 		const season = g.get("season");
 		const ranked = new Set(
 			Object.values(await faBoards()).flatMap((board) =>
 				board?.season === season && board.pids.length > 0 ? board.tid : [],
 			),
 		);
-		return { signs: away.filter((tid) => !ranked.has(tid)) };
+		decisions.signs = away.filter((tid) => !ranked.has(tid));
 	}
-	return {};
+	return decisions;
 };
 
 // The parts of a year with no days of games to them.

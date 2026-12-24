@@ -319,6 +319,21 @@ export class GoogleRoom implements Room {
 		return gms?.data.teams ?? {};
 	}
 
+	async lastSeen(uids: string[]) {
+		const seen: Record<string, number> = {};
+		const members =
+			uids.length > 0
+				? await this.docs(uids.map((uid) => `members/${uid}`))
+				: [];
+		for (const [i, member] of members.entries()) {
+			const at = member?.data.seenAt;
+			if (typeof at === "number") {
+				seen[uids[i]!] = at;
+			}
+		}
+		return seen;
+	}
+
 	async devicesCalled(id: string) {
 		const found: any[] = await this.firestore(`${this.league}:runQuery`, {
 			structuredQuery: {

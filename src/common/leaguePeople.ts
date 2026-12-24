@@ -37,6 +37,8 @@ export type OnlinePerson = Part & {
 	// Their devices, as the room knows them.
 	uids: string[];
 	own?: OwnAttributes;
+	// A GM the league doesn't wait for (server/steps.ts).
+	away?: true;
 };
 
 // A password nobody has used yet: for a part, or for another device of the
@@ -68,7 +70,8 @@ export type PeopleAsk =
 	| "give"
 	| "makePassword"
 	| "dropPassword"
-	| "signOut";
+	| "signOut"
+	| "away";
 
 type Someone = Part & { id: string };
 

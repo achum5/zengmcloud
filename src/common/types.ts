@@ -2415,20 +2415,22 @@ export type SyncedAutoPlay = {
 	// Why there's no next sim, from a league's own server: whoever set the
 	// schedule isn't looking at the one running it.
 	paused?: string;
-	// Of a league's own server too (server/steps.ts): its time limits in hours
-	// (null: none), and what it waits for just now, with when it goes on.
+	// Of a league's own server too (server/steps.ts): its time limits, and what
+	// it waits for just now, with when it goes on.
 	limits?: StepLimits;
 	step?: { key: string; till: number };
 };
 
-// How long a league's own server gives everything that waits for people.
+// How long a league's own server gives everything that waits for people. (Null:
+// it waits for all of them, however long it takes.)
 export type StepLimits = {
-	// Everybody's ready-ups and a GM's own playoff game, in hours. Null: it
-	// waits for all of them, however long it takes.
+	// Everybody's ready-ups and a GM's own playoff game, in hours.
 	step: number | null;
 	// The days of free agency, one every so many hours. Null: by the same
 	// schedule as the season's.
 	faDay: number | null;
+	// A GM's pick in the draft, in minutes.
+	pick: number | null;
 };
 
 // A live-sim broadcast this device is part of, mirrored into UI local state so

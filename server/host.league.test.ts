@@ -240,6 +240,8 @@ test("what a GM may not do is refused, and the rest is played", async () => {
 
 test("a day waits for a roster that is over, and goes on once it's put right", async () => {
 	const room = new MemoryRoom();
+	// (With a time limit the game does: steps.league.test.ts.)
+	room.host.autoPlay!.limits = { step: null, faDay: null, pick: null };
 	await openCopy(first);
 	const free = await idb.cache.players.indexGetAll("playersByTid", -1);
 	const over = free.slice(0, 5).map(({ pid }) => pid);

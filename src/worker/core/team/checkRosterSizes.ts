@@ -19,7 +19,7 @@ import {
 	frontOfficeFill,
 } from "../realisticFrontOffice/cuts.ts";
 import { userControlsTeam } from "../../util/userControlsTeam.ts";
-import { gameFixesRosters } from "../sync/absentGms.ts";
+import { gameFixesRoster } from "../sync/absentGms.ts";
 import { isSchoolTid } from "../../../common/college.ts";
 import { coachesSchool } from "../collegeLevel/coached.ts";
 import {
@@ -197,12 +197,12 @@ const checkRosterSizes = async (
 
 	const releasedPIDs: number[] = [];
 
-	// (With a time limit in an online league, a GM's is put right as well,
-	// up to the minimum and no further: sync/absentGms.ts.)
+	// (In an online league the game puts a GM's right too, up to the minimum
+	// and no further, once it doesn't wait for them: sync/absentGms.ts.)
 	const checkRosterSize = async (
 		tid: number,
 		userTeamAndActive: boolean,
-		theirsToFix = userTeamAndActive && !gameFixesRosters(),
+		theirsToFix = userTeamAndActive && !gameFixesRoster(tid),
 	) => {
 		const players = await idb.cache.players.indexGetAll("playersByTid", tid);
 		let numPlayersOnRoster = players.length;

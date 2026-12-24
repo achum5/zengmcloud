@@ -19,7 +19,7 @@ import {
 	type Said,
 } from "../src/common/leagueServer.ts";
 import type { SyncedAutoPlay } from "../src/common/types.ts";
-import type { OnlinePeople } from "../src/common/leaguePeople.ts";
+import { isGm, type OnlinePeople } from "../src/common/leaguePeople.ts";
 import type {
 	OnlineAbout,
 	OnlineGms,
@@ -27,7 +27,10 @@ import type {
 } from "../src/common/onlineLeague.ts";
 import { leagueAbout } from "../src/worker/core/sync/roomKeeper.ts";
 import type { SimDayClaimDoc } from "../src/worker/core/sync/simDayClaimPolicy.ts";
-import { stepForServer } from "../src/worker/core/sync/draftReady.ts";
+import {
+	readyTeamTids,
+	stepForServer,
+} from "../src/worker/core/sync/draftReady.ts";
 import type {
 	DraftReadyEntry,
 	FaBoardEntry,
@@ -41,6 +44,7 @@ import {
 	look,
 	whyHeld,
 	type Due,
+	type Look,
 	type RoomAutoPlay,
 } from "./autoPlay.ts";
 import {
@@ -49,6 +53,7 @@ import {
 	isMove,
 	isStop,
 	playOrder,
+	whoIsHere,
 	whyNot,
 	type Asked,
 	type Heard,
@@ -60,6 +65,7 @@ import {
 	endHeldDay,
 	nextDayOf,
 	setSchedule,
+	withMoreTime,
 	type LongSim,
 } from "./commissioner.ts";
 import {
@@ -79,6 +85,11 @@ import {
 	type Played,
 } from "./league.ts";
 import { DAY_MS, isOldSave, MOST_REWOUND_A_DAY, withSave } from "./saves.ts";
+import {
+	setNobodyWaitsFor,
+	withGameDeciding,
+} from "../src/worker/core/sync/absentGms.ts";
+import { awayTids, decisionsFor, noteMissed, type Missed } from "./steps.ts";
 import {
 	firstPeople,
 	hasItsTeams,
@@ -205,6 +216,8 @@ export interface Room {
 	gms(): Promise<OnlineGms>;
 	// The devices in it that show this ID, and what they go by.
 	devicesCalled(id: string): Promise<{ uid: string; name: unknown }[]>;
+	// When each of these devices last had the game open.
+	lastSeen(uids: string[]): Promise<Record<string, number>>;
 	// (`again`: the one asked for before has already come. `early`: it comes
 	// this long before.)
 	wakeAt(
@@ -746,15 +759,17 @@ export class LeagueHost {
 		};
 		delete host.sim;
 		delete host.stopped;
-		if (host.autoPlay?.turn) {
-			// (The real clock's day is over: the league goes on with its next.)
+		if (host.autoPlay) {
+			// (The real clock's day is over: the league goes on with its next. And
+			// whatever it waits for, it does from now on.)
+			const { step: _, turn, ...autoPlay } = host.autoPlay;
 			host.autoPlay = {
-				...host.autoPlay,
-				turn: { ...host.autoPlay.turn, done: true },
+				...autoPlay,
+				...(turn ? { turn: { ...turn, done: true } } : {}),
 			};
 		}
 		const turn = this.turnOf(host);
-		turn.people = await teamsFor(turn.people);
+		turn.people = await teamsFor(whoIsHere(order, turn.people));
 		await turn.boards.clear();
 		const done = await answer(
 			{ ok: true, version },
@@ -837,6 +852,7 @@ export class LeagueHost {
 			const host = { ...room.host };
 
 			this.autoPlayOn = host.autoPlay?.enabled === true;
+			this.waitForGms(host);
 			const looked = await look(host.autoPlay, Date.now());
 			setAutoPlay(looked?.shown);
 			host.autoPlay = looked?.autoPlay ?? host.autoPlay;
@@ -870,7 +886,11 @@ export class LeagueHost {
 			if (!due && !held && !host.sim) {
 				const step = await stepForServer(() => this.room.readyUps());
 				if (step?.run) {
-					due = { key: step.key, at: Date.now(), run: step.run };
+					due = {
+						key: step.key,
+						at: Date.now(),
+						run: step.run,
+					};
 					if (!safe) {
 						// (A device woke it: if it goes down, nobody else may.)
 						safe = true;
@@ -932,7 +952,13 @@ export class LeagueHost {
 				if (due.after) {
 					setAutoPlay(due.after.shown);
 				}
-				const played = await play(due.run, room.simDay);
+				const people = await this.peopleAfter(host, due.missed);
+				const played = await this.playDue(
+					host,
+					due.run,
+					room.simDay,
+					looked?.inTime,
+				);
 				if (await this.waitsForTheirs(played)) {
 					continue;
 				}
@@ -950,7 +976,14 @@ export class LeagueHost {
 				if (played.rest) {
 					host.sim = { rest: played.rest };
 				}
-				if (!(await this.savePlayed(now, "server.sim", played))) {
+				if (
+					!(await this.savePlayed(
+						now,
+						"server.sim",
+						played,
+						this.keepPeople(host, people),
+					))
+				) {
 					report.conflicts += 1;
 					continue;
 				}
@@ -977,8 +1010,14 @@ export class LeagueHost {
 			} else if (
 				next !== undefined &&
 				next < Date.now() + SOON_MS &&
+				Date.now() < awakeTill &&
 				!this.othersWait()
 			) {
+				if (host.autoPlay?.step?.key !== room.host.autoPlay?.step?.key) {
+					// (Since when it waits is in the room before it does.)
+					report.conflicts += (await this.save(now)) ? 0 : 1;
+					continue;
+				}
 				await this.waitTill(next);
 				held = undefined;
 				continue;
@@ -1084,12 +1123,14 @@ export class LeagueHost {
 		const answers: Save["answers"] = [];
 		const turn = this.turnOf(host);
 		let broke = false;
+		this.waitForGms(host);
 		const played = await play(async () => {
 			for (const order of batch) {
 				if (!isMove(order, turn.people)) {
 					// (Its own turn is next: whose it is was only just given a level.)
 					return;
 				}
+				turn.people = whoIsHere(order, turn.people);
 				const { id } = order;
 				const why = whyNot(order, turn.people, host.sim !== undefined);
 				const known: OrderAnswer | undefined =
@@ -1143,10 +1184,57 @@ export class LeagueHost {
 		host: HostState,
 		{ people, boards }: Turn,
 	): Pick<Save, "people" | "boards"> {
+		return { boards, ...this.keepPeople(host, people) };
+	}
+	private keepPeople(host: HostState, people: People): Pick<Save, "people"> {
 		const shown = shownPeople(people);
 		const news = !same(shown, shownPeople(host.people!));
 		host.people = people;
-		return { boards, ...(news ? { people: shown } : {}) };
+		return news ? { people: shown } : {};
+	}
+
+	private waitForGms({ people }: HostState) {
+		setNobodyWaitsFor(people ? awayTids(people) : []);
+	}
+
+	// Who is who once the league has gone on without them.
+	private async peopleAfter(
+		{ people }: HostState,
+		missed: Missed | undefined,
+	): Promise<People> {
+		if (!missed) {
+			return people!;
+		}
+		const { readyFor, tids } = missed;
+		const ready = readyFor
+			? readyTeamTids(
+					await this.room.readyUps(),
+					[...tids],
+					readyFor.stageKey,
+					readyFor.step,
+				)
+			: [];
+		const uids = people!.list
+			.filter(isGm)
+			.flatMap(({ devices }) => devices.flatMap(({ uid }) => uid ?? []));
+		return noteMissed(
+			people!,
+			{ ...missed, tids: tids.filter((tid) => !ready.includes(tid)) },
+			await this.room.lastSeen(uids),
+		);
+	}
+
+	// Has the league go on, with the game deciding for whoever doesn't.
+	private async playDue(
+		{ people }: HostState,
+		run: () => Promise<void>,
+		simDay: SimDayClaimDoc | undefined,
+		inTime?: Look["inTime"],
+	) {
+		const decisions = await decisionsFor({ people: people!, inTime }, () =>
+			this.room.faBoards(),
+		);
+		return play(() => withGameDeciding(decisions, run), simDay);
 	}
 
 	private turnOf(host: HostState): Turn {
@@ -1225,10 +1313,15 @@ export class LeagueHost {
 		if (name === "rewind") {
 			return this.rewind(now, order, answer);
 		}
-		if (name === "autoPlay") {
+		const turn = this.turnOf(host);
+		turn.people = whoIsHere(order, turn.people);
+		if (name === "autoPlay" || name === "moreTime") {
 			const before = host.autoPlay;
 			try {
-				host.autoPlay = setSchedule(before, param);
+				host.autoPlay =
+					name === "autoPlay"
+						? setSchedule(before, param)
+						: withMoreTime(before);
 			} catch (error) {
 				return answer({ ok: false, why: (error as Error).message });
 			}
@@ -1240,18 +1333,32 @@ export class LeagueHost {
 				return true;
 			}
 			// (What it comes to is worked out next turn, and told then.)
-			return answer({ ok: true }, "server.autoPlay", played);
+			return answer(
+				{ ok: true },
+				"server.autoPlay",
+				played,
+				this.keep(host, turn),
+			);
 		}
 		if (isStop(call!)) {
 			delete host.sim;
-			return answer({ ok: true, version: now.version }, "server.stop");
+			return answer(
+				{ ok: true, version: now.version },
+				"server.stop",
+				undefined,
+				this.keep(host, turn),
+			);
 		}
 
-		const turn = this.turnOf(host);
 		let outcome: Outcome;
-		const played = await play(async () => {
-			outcome = await playOrder(order, turn);
-		}, now.simDay);
+		this.waitForGms(host);
+		const played = await this.playDue(
+			host,
+			async () => {
+				outcome = await playOrder(order, turn);
+			},
+			now.simDay,
+		);
 		if (outcome!.broke) {
 			this.broken.set(id, outcome!.answer);
 			// (Again from the room, without it.)
@@ -1303,7 +1410,7 @@ export class LeagueHost {
 			end({ type: "error", text: "The sim keeps failing." });
 			return this.savePlayed(now, "server", { payloads: [], games: [] });
 		}
-		const played = await play(run, now.simDay);
+		const played = await this.playDue(host, run, now.simDay);
 		if (await this.waitsForTheirs(played)) {
 			return true;
 		}

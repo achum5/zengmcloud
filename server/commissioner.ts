@@ -6,6 +6,7 @@ import {
 	getClockDay,
 } from "../src/worker/core/game/clockDay.ts";
 import type { RoomAutoPlay } from "./autoPlay.ts";
+import { readLimits } from "./steps.ts";
 import type { Asked } from "./calls.ts";
 import { asUser, nextOf, type Rest, type User } from "./league.ts";
 
@@ -30,7 +31,7 @@ const onClock = (autoPlay: RoomAutoPlay | undefined) =>
 // where it can (planClock).
 export const setSchedule = (
 	before: RoomAutoPlay | undefined,
-	{ enabled, rules, timeZone }: CommissionerAutoPlay,
+	{ enabled, rules, limits, timeZone }: CommissionerAutoPlay,
 ): RoomAutoPlay => {
 	if (
 		typeof enabled !== "boolean" ||
@@ -42,10 +43,30 @@ export const setSchedule = (
 	}
 	// (Throws for one that isn't.)
 	new Intl.DateTimeFormat("en-US", { timeZone });
-	const after: RoomAutoPlay = { enabled, rules, timeZone };
-	return onClock(before) && onClock(after)
-		? { ...after, turn: before!.turn }
-		: after;
+	const after: RoomAutoPlay = {
+		enabled,
+		rules,
+		limits: readLimits(limits ?? before?.limits),
+		timeZone,
+	};
+	if (enabled && before?.enabled && before.step) {
+		after.step = before.step;
+	}
+	if (onClock(before) && onClock(after)) {
+		after.turn = before!.turn;
+	}
+	return after;
+};
+
+// What the league waits for just now gets its time once more.
+export const withMoreTime = (
+	autoPlay: RoomAutoPlay | undefined,
+): RoomAutoPlay => {
+	const { step } = autoPlay ?? {};
+	if (!autoPlay?.enabled || !step) {
+		throw new Error("Nothing is waiting for anybody right now.");
+	}
+	return { ...autoPlay, step: { ...step, more: (step.more ?? 0) + 1 } };
 };
 
 // Off the real clock with a day's games all played: its end isn't coming from

@@ -48,6 +48,7 @@ import { g } from "../src/worker/util/index.ts";
 import type { Room } from "./host.ts";
 import { asUser } from "./league.ts";
 import { allNumbers, CHECKS, checkTrade, need, Refused } from "./moves.ts";
+import { isHere } from "./steps.ts";
 import {
 	isOfPeople,
 	personOf,
@@ -189,12 +190,16 @@ export const isStop = ({ type, name }: ServerCall) =>
 	type === "playMenu" && (name === "stop" || name === "stopAuto");
 
 // What a commissioner asks of the server itself, and not of the game.
-const ASKS_SERVER = new Set(["autoPlay", "rewind"]);
+const ASKS_SERVER: Record<string, Level> = {
+	autoPlay: "mod",
+	moreTime: "mod",
+	rewind: "coCommissioner",
+};
 
 // The level it takes to ask for. (Undefined: it's no business of the levels'.)
 const levelFor = ({ name, call }: Heard): Level | undefined => {
-	if (ASKS_SERVER.has(name)) {
-		return "coCommissioner";
+	if (Object.hasOwn(ASKS_SERVER, name)) {
+		return ASKS_SERVER[name];
 	}
 	const who = call && (isStop(call) ? "mod" : whoAsksFor(call.type, call.name));
 	return who === "mod"
@@ -444,6 +449,16 @@ export const playOrder = async (
 		return playCall(heard, turn, asked);
 	}
 	return { answer: await playAsPeople(heard.name as any, heard, turn) };
+};
+
+// Whoever asks for something is there, but for what their device says by
+// itself, and that they're going away.
+const SAYS_NOTHING = new Set(["hello", "away"]);
+export const whoIsHere = (order: Order, people: People): People => {
+	const who = SAYS_NOTHING.has(order.name)
+		? undefined
+		: personOf(people, order);
+	return who ? isHere(people, who.id, order.at) : people;
 };
 
 // What a GM's device says of their school goes only till the server has heard

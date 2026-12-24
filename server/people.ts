@@ -32,6 +32,7 @@ import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
 import { hashOfKey, hashOfPassword, isOwner } from "./key.ts";
 import { need, Refused } from "./moves.ts";
+import { goesAway, isHere } from "./steps.ts";
 
 type Device = {
 	// (Of one that hasn't told its key yet, or hasn't been back since it had
@@ -47,6 +48,11 @@ export type Person = Part & {
 	own?: OwnAttributes;
 	// Whoever the server belongs to.
 	owner?: true;
+	// When they last did something in the league, the steps it has gone on
+	// without them since, and whether it still waits for them (steps.ts).
+	acted?: number;
+	missed?: string[];
+	away?: "missed" | "said";
 };
 
 type Password = {
@@ -129,6 +135,7 @@ export const shownPeople = (people: People): OnlinePeople => {
 			team: person.team,
 			own: person.own,
 			uids: uidsOf(person),
+			...(person.away && isGm(person) ? { away: true as const } : {}),
 		})),
 		passwords: people.passwords.filter(isGood).map((password) => ({
 			id: password.id,
@@ -292,6 +299,8 @@ const givePart = async (
 		}
 		after = change(after, who.id, {
 			team: team && { tid: team.tid, ...(team.assistant ? team : {}) },
+			away: undefined,
+			missed: undefined,
 		});
 		if (team && !team.assistant) {
 			// (Any password for it was for whoever came first.)
@@ -711,7 +720,24 @@ const signOut = async ({ people }: Desk, asks: Asks): Answer => {
 	};
 };
 
-const ASKED = { hello, password, give, makePassword, dropPassword, signOut };
+// The league isn't to wait for whoever asks, or it is again.
+const away = async ({ people }: Desk, asks: Asks, param: unknown): Answer => {
+	const by = mustBe(personOf(people, asks));
+	need(typeof param === "boolean" && isGm(by));
+	return {
+		people: param ? goesAway(people, by.id) : isHere(people, by.id, Date.now()),
+	};
+};
+
+const ASKED = {
+	hello,
+	password,
+	give,
+	makePassword,
+	dropPassword,
+	signOut,
+	away,
+};
 export const isOfPeople = (name: string): name is keyof typeof ASKED =>
 	Object.hasOwn(ASKED, name);
 

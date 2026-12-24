@@ -27,7 +27,7 @@ import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { calendarOn } from "../season/newCalendarSchedule.ts";
 import { marqueeDraw } from "../season/marqueeDraw.ts";
 import { saveRivals } from "../season/rivalries.ts";
-import { gameFixesRosters } from "../sync/absentGms.ts";
+import { gameFixesRoster } from "../sync/absentGms.ts";
 import { pruneOldGames } from "./pruneOldGames.ts";
 
 // Old box scores and replays, by Save Old Box Scores and Auto-Save Replays
@@ -55,7 +55,7 @@ const newPhaseRegularSeason = async (
 	}
 	// (And a GM's that is over, where it won't be waited for:
 	// sync/absentGms.ts.)
-	if (gameFixesRosters()) {
+	if (g.get("userTids").some(gameFixesRoster)) {
 		await team.checkRosterSizes("user");
 	}
 

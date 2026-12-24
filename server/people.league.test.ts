@@ -302,10 +302,14 @@ test("a mod keeps the league moving, and changes nothing else", async () => {
 		await press("main.releasePlayer", rosterMove(7)),
 		"You don't have a team in this league.",
 	);
-	for (const name of ["rewind", "autoPlay"]) {
-		const { why } = await asks(room, host, ann, name, {});
-		assert.equal(why, "Only a commissioner can do that.");
-	}
+	assert.equal(
+		(await asks(room, host, ann, "rewind", {})).why,
+		"Only a commissioner can do that.",
+	);
+	assert.equal(
+		(await asks(room, host, ann, "autoPlay", {})).why,
+		"Not a schedule",
+	);
 }, 120_000);
 
 test("a password gives its part once, whatever name whoever has it goes by", async () => {

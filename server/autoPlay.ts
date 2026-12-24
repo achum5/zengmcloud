@@ -26,15 +26,11 @@ import type {
 	StepLimits,
 	SyncedAutoPlay,
 } from "../src/common/types.ts";
-import {
-	setNobodyWaitsFor,
-	waitedForTids,
-} from "../src/worker/core/sync/absentGms.ts";
+import { setNobodyWaitsFor } from "../src/worker/core/sync/absentGms.ts";
 import {
 	stepInFront,
 	type StepInFront,
 } from "../src/worker/core/sync/draftReady.ts";
-import { stageKeyNow } from "../src/worker/core/sync/nudgeId.ts";
 import {
 	getClockDay,
 	closeClockDay,
@@ -51,8 +47,8 @@ import { g } from "../src/worker/util/index.ts";
 import {
 	clockOf,
 	goesOnAt,
-	isMissedIn,
 	limitOf,
+	missedIn,
 	OFFSEASON_STEPS,
 	readLimits,
 	type Missed,
@@ -100,6 +96,9 @@ export type Look = {
 	// It waits for something a GM does: a roster put right, a ready-up, a game
 	// of their own.
 	waiting?: boolean;
+	// There's a time limit: the game decides for whoever doesn't by then
+	// (decisionsFor).
+	inTime?: { since?: number };
 };
 
 const conditions = {} as Conditions;
@@ -193,18 +192,7 @@ const lookAtStep = (
 			at,
 			run: step.run,
 			after: { autoPlay, shown: shownAs(autoPlay) },
-			...(isMissedIn(step)
-				? {
-						missed: {
-							since: clock.since,
-							stage: step.stageKey,
-							tids:
-								step.onClockTid === undefined
-									? waitedForTids()
-									: [step.onClockTid],
-						},
-					}
-				: {}),
+			missed: missedIn(step, clock.since),
 		},
 	};
 };
@@ -221,6 +209,17 @@ export const look = async (
 		return undefined;
 	}
 	const { held: _held, ...autoPlay } = room;
+	const looked = await lookAt(autoPlay, now);
+	const { enabled, limits, step } = looked.autoPlay;
+	return {
+		...looked,
+		...(enabled && readLimits(limits).step !== null
+			? { inTime: { since: step?.since } }
+			: {}),
+	};
+};
+
+const lookAt = async (autoPlay: RoomAutoPlay, now: number): Promise<Look> => {
 	// (The rules' "7:00 PM" is their maker's, not the server's.)
 	process.env.TZ = autoPlay.timeZone;
 
@@ -278,11 +277,7 @@ export const look = async (
 					next: Math.min(look.next ?? Infinity, till),
 				};
 	}
-	const missed: Missed = {
-		since: clock.since,
-		stage: stop.stageKey,
-		tids: waitedForTids(),
-	};
+	const missed = missedIn(stop, clock.since);
 	if (stop.dayStop) {
 		setNobodyWaitsFor("anybody");
 		const look = await lookAtDay({ ...rest, step: clock }, now, off);
@@ -344,8 +339,8 @@ const lookAtNight = async (
 			: { ...look, next: Math.min(look.next ?? Infinity, till) };
 	}
 	const missed: Missed = {
+		what: key,
 		since: clock!.since,
-		stage: stageKeyNow(),
 		tids: waits.tids,
 	};
 	setNobodyWaitsFor("anybody");

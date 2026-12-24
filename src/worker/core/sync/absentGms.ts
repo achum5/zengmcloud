@@ -11,11 +11,11 @@ export const setNobodyWaitsFor = (tids: readonly number[] | "anybody") => {
 	away = tids === "anybody" ? tids : new Set(tids);
 };
 
+const isAway = (tid: number) => away === "anybody" || away.has(tid);
+
 // The teams the league waits for, wherever it waits for people.
 export const waitedForTids = (): number[] =>
-	away === "anybody"
-		? []
-		: g.get("userTids").filter((tid) => !(away as Set<number>).has(tid));
+	g.get("userTids").filter((tid) => !isAway(tid));
 export const isWaitedFor = (tid: number) => waitedForTids().includes(tid);
 export const nobodyIsWaitedFor = () =>
 	away === "anybody" ||
@@ -26,14 +26,16 @@ export type Decisions = {
 	reSigns?: readonly number[];
 	// Who gets free agents without having ranked any.
 	signs?: readonly number[];
-	// Everybody's: a roster over or under goes by the CPU teams' rules.
+	// Everybody's: a roster over or under goes by the CPU teams' rules. (It does
+	// always for whoever is Away.)
 	rosters?: boolean;
 };
 let decisions: Decisions = {};
 
 export const gameDecides = (what: "reSigns" | "signs", tid: number) =>
 	decisions[what]?.includes(tid) === true;
-export const gameFixesRosters = () => decisions.rosters === true;
+export const gameFixesRoster = (tid: number) =>
+	decisions.rosters === true || isAway(tid);
 
 // For as long as it runs.
 export const withGameDeciding = async <T>(

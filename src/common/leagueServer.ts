@@ -11,7 +11,7 @@
 
 import type { OnlineAbout, OnlineRewind } from "./onlineLeague.ts";
 import type { ScheduleRule } from "./scheduleTime.ts";
-import type { TradeTeams } from "./types.ts";
+import type { StepLimits, TradeTeams } from "./types.ts";
 
 // Who holds the authority document in a league with a server. (No device can
 // write that: the room's rules only take a device's own id there.)
@@ -136,6 +136,7 @@ export const REWIND_ACTION = "server.rewind";
 export type CommissionerAutoPlay = {
 	enabled: boolean;
 	rules: ScheduleRule[];
+	limits?: StepLimits;
 	// Whose clock the rules' times and days are on (an IANA name).
 	timeZone: string;
 };

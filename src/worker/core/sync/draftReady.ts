@@ -627,6 +627,7 @@ export type StepInFront = {
 	// (As devices tell it too: MpPhaseReady.stepKey.)
 	key: string;
 	stageKey: string;
+	step: number;
 	phase: Phase;
 	// The draft's: whose pick it is.
 	onClockTid?: number;
@@ -642,6 +643,7 @@ export const stepInFront = async (): Promise<StepInFront | undefined> => {
 		return {
 			key: `${stageKey}:1`,
 			stageKey,
+			step: 1,
 			phase,
 			run: () => advancePhase(PHASE.RESIGN_PLAYERS),
 		};
@@ -654,6 +656,7 @@ export const stepInFront = async (): Promise<StepInFront | undefined> => {
 		stage && {
 			key: `${stageKey}:${stage.nextStep}`,
 			stageKey,
+			step: stage.nextStep,
 			phase,
 			...(stage.onClockTid === undefined
 				? {}

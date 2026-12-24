@@ -288,6 +288,15 @@ export class MemoryRoom implements Room {
 			.filter(([uid]) => deviceIdOf(uid) === id)
 			.map(([uid, name]) => ({ uid, name }));
 	}
+	// When each of them last had the game open.
+	lookedIn: Record<string, number> = {};
+	async lastSeen(uids: string[]) {
+		return Object.fromEntries(
+			uids.flatMap((uid) =>
+				this.lookedIn[uid] === undefined ? [] : [[uid, this.lookedIn[uid]]],
+			),
+		);
+	}
 	ready: Record<string, DraftReadyEntry | null> = {};
 	async readyUps() {
 		return this.ready;
