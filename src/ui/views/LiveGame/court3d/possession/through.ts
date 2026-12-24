@@ -3852,11 +3852,24 @@ const laterDriveLaunch = (
 		return trial.v0 === entry && trial.v1 === exit && trial.vc <= TOP_RUN &&
 			(!clear || clear(t));
 	};
-	if (!fits(start)) {
-		return;
-	}
 	let lo = start;
 	let hi = limit;
+	if (clear) {
+		// Different defenders can cover both ends of the launch window.
+		// Probe backwards by the time to run one clearance radius, then
+		// refine the first clear interval. Each probe checks the full path.
+		const step = 1000 * CLOSE_NEAR / TOP_RUN;
+		lo = Math.max(start, hi - step);
+		while (!fits(lo)) {
+			if (lo === start) {
+				return;
+			}
+			hi = lo;
+			lo = Math.max(start, hi - step);
+		}
+	} else if (!fits(start)) {
+		return;
+	}
 	while (hi - lo > 1) {
 		const mid = (lo + hi) / 2;
 		if (fits(mid)) {

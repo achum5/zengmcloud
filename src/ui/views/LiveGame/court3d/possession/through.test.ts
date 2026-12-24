@@ -951,6 +951,35 @@ describe("on through the catch", () => {
 					}
 					assert.strictEqual(earlier.t1, 1830);
 					assert.isAtMost(runShape(distance, (1830 - earlier.t0) / 1000, 0, earlier.v1).vc, 18);
+					// The first helper covers an immediate drive, the second a late one.
+					const helpers = [600, 1100].map((center, i) => {
+						const x = i === 0 ? 30.2 : 30.5;
+						const help = track([{
+							...run(center - 500, center + 500, x, x),
+							steady: true, v0: 14, v1: 14,
+							from: { x, y: 13 }, to: { x, y: 27 },
+						}]);
+						help.team = 1;
+						help.pid = i + 2;
+						return help;
+					});
+					const split = structuredClone(shooter);
+					const defense = new Map([[5, split], [2, helpers[0]!], [3, helpers[1]!]]);
+					assert.strictEqual(throughJumpers(defense, ball), 1);
+					const step = split.moves[0]!;
+					const reversed = structuredClone(shooter);
+					throughJumpers(new Map([[5, reversed], [3, helpers[1]!], [2, helpers[0]!]]), ball);
+					assert.deepEqual(reversed.moves, split.moves);
+					assert.strictEqual(step.v1, 4.5);
+					assert.isAbove(step.t0, ball[0]!.t0);
+					assert.strictEqual(step.t1, 1830);
+					assert.isAtMost(runShape(distance, (1830 - step.t0) / 1000, 0, step.v1).vc, 18);
+					for (const help of helpers) {
+						for (let t = 0; t <= 1830; t++) {
+							const at = spotAt(help, t);
+							assert.isAbove(Math.hypot(spotAt(split, t).x - at.x, at.y - 20), 1.5);
+						}
+					}
 					for (const boundary of ["move", "catch", "possession"]) {
 						const blocked = structuredClone(shooter);
 						const first = blocked.moves[0]!;
