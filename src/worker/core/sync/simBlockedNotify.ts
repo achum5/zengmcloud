@@ -17,7 +17,12 @@ let lastSignature: string | undefined;
 // announced fresh rather than deduped against a stale signature.
 export const clearRosterBlockNotice = () => {
 	lastSignature = undefined;
+	blocked = false;
 };
+
+// Whether the last day asked for wasn't played for somebody's roster.
+let blocked = false;
+export const isRosterBlocked = () => blocked;
 
 const rosterBlockers = async (): Promise<Blocker[]> => {
 	// Mirror checkRosterSizes' "user team, actively managed" condition: under the
@@ -54,6 +59,7 @@ const teamName = (tid: number): string => {
 // timer came and went - otherwise a follower just sees no sim and no reason.
 // No-op outside a sync room, and deduped so a persistent block pings once.
 export const notifyRosterBlockedSim = async () => {
+	blocked = true;
 	const engine = getSyncEngine();
 	if (!engine) {
 		return;
