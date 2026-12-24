@@ -12,6 +12,8 @@ import { idb } from "../../db/index.ts";
 import getOrder from "../draft/getOrder.ts";
 import type { Game, GameAttributesLeague } from "../../../common/types.ts";
 import type { Changeset } from "./changeset.ts";
+import { championPosts, eventPosts } from "./leaguePosts.ts";
+import { nudgeId, stageKeyNow } from "./nudgeId.ts";
 import {
 	injuryNotices,
 	milestoneNotices,
@@ -41,6 +43,32 @@ import {
 	schoolTid,
 } from "../../../common/college.ts";
 
+// A notification as the league's Discord channel has it (discord.ts). Everybody
+// reads that, so nobody is "you" in it.
+export type ChannelPost = {
+	title: string;
+	body?: string;
+	// The team it's about, named over it where the title doesn't say.
+	team?: number;
+	// The team whose color it's in, where that's another or it isn't named.
+	color?: number;
+	// The title of several in a row, told as one ("Draft picks"), and how it
+	// reads among them.
+	several?: string;
+	line?: string;
+	// Whose news it is: it goes with everything of theirs too.
+	teams?: number[];
+	players?: PostPlayer[];
+	// False: with theirs only, too small for everybody.
+	feed?: false;
+	// The teams whose GMs the league is waiting on: their news, and nobody
+	// else's.
+	asks?: number[];
+};
+
+// `onlyIfThere`: not worth starting on him for.
+export type PostPlayer = { pid: number; name: string; onlyIfThere?: boolean };
+
 // A push notification to fan out to the OTHER devices in the league room. The
 // acting device (the one whose app is open, that just made the change) writes
 // this to Firestore; a Cloud Function delivers it to everyone else's phones.
@@ -64,6 +92,11 @@ export type SyncNotification = {
 	// is over, by the room's time (roomClock.ts). Till then it waits
 	// (lateNotices.ts).
 	notBefore?: number;
+	// What the league's Discord channel gets for it. Without one, what goes to
+	// everybody goes there as it is, and what's for some GMs only doesn't (nor
+	// does anything with `false`): one item is one post, however many GMs are
+	// told of it.
+	post?: ChannelPost | false;
 };
 
 // A league mate's school on the college level: the one their device coaches,
@@ -81,6 +114,8 @@ export type NotificationOpts = {
 	// here: a day's end tells of all of its games, and some were told as they
 	// were played.
 	told?: Set<string>;
+	// The league's news goes to a Discord too, where all of the teams' does.
+	discord?: boolean;
 };
 
 // Whether a changeset is the end of a day (its countdown, game/play.ts).
@@ -824,6 +859,11 @@ const buildSchoolGameNotifications = async (
 					body,
 					targetTids,
 					path,
+					post: {
+						title: withDate(gamesDateLabel(schoolGames), title),
+						body,
+						color: tid,
+					},
 				},
 				schoolGames,
 			),
@@ -956,7 +996,11 @@ const buildSimNotifications = async (
 	changeset: Changeset,
 	// The games not in this changeset itself (withDaysGames).
 	added: ReadonlySet<number>,
-	{ memberSchools, told }: Pick<NotificationOpts, "memberSchools" | "told">,
+	{
+		memberSchools,
+		told,
+		discord,
+	}: Pick<NotificationOpts, "memberSchools" | "told" | "discord">,
 ): Promise<SyncNotification[]> => {
 	const period = simPeriod(label);
 	const phase = g.get("phase");
@@ -1110,6 +1154,8 @@ const buildSimNotifications = async (
 							body,
 							targetTids: null,
 							path: "playoffs",
+							// (The same games are on the scoreboard there.)
+							...(discord ? { post: false } : {}),
 						},
 						games,
 					),
@@ -1192,7 +1238,17 @@ const buildSimNotifications = async (
 		return dayRecapParts;
 	};
 
-	for (const tid of userTids) {
+	if (discord && games.length > 1) {
+		notifications.push(...scoreboards(games, teamById));
+	}
+
+	// (Discord has a post for every team, whoever runs it: the computer's teams'
+	// news goes there, and to nobody's phone.)
+	const newsTids = discord
+		? teams.filter((t) => !t.disabled).map((t) => t.tid)
+		: userTids;
+	for (const tid of newsTids) {
+		const isUser = userTids.includes(tid);
 		const team = teamById.get(tid);
 		const teamName = team ? `${team.region} ${team.name}` : "your team";
 		const abbrev = team?.abbrev;
@@ -1218,6 +1274,7 @@ const buildSimNotifications = async (
 		// college plays on (the All-Star break, holidays).
 		if (teamGames.length === 0) {
 			if (
+				isUser &&
 				!isAllStarSim &&
 				games.length > 0 &&
 				slateTeams.over &&
@@ -1286,7 +1343,10 @@ const buildSimNotifications = async (
 		}
 
 		let title: string;
+		let channelTitle: string;
+		let color = tid;
 		let body: string;
+		let channelBody: string | undefined;
 		let path = gameLogPath;
 		if (teamGames.length === 1) {
 			// Single game (a day sim): an ESPN-style final-score headline is the
@@ -1300,6 +1360,8 @@ const buildSimNotifications = async (
 			const separator = scoreSeparator(game);
 			// (Their records go under it: in the title, a phone cut the score off.)
 			title = `${headlineName(winner)} ${game.won.pts} ${separator} ${headlineName(loser)} ${game.lost.pts}`;
+			channelTitle = title;
+			color = game.won.tid;
 			const records =
 				winnerRec !== "" && loserRec !== ""
 					? `${headlineName(winner)} ${winnerRec}, ${headlineName(loser)} ${loserRec}`
@@ -1326,14 +1388,18 @@ const buildSimNotifications = async (
 
 			// Fall back to restating the score if there's no usable box score
 			// (e.g. a non-basketball league where Game Score doesn't apply).
+			const details = [...(records ? [records] : []), ...lines].join("\n");
 			body =
 				lines.length > 0
-					? [...(records ? [records] : []), ...lines].join("\n")
+					? details
 					: `Final: ${headlineName(winner)} ${game.won.pts} ${separator} ${headlineName(loser)} ${game.lost.pts}.`;
+			channelBody = details;
 		} else {
 			// Multiple games: the record is the title; detailed blocks for the first
 			// few games are the body, then a count of any remainder.
-			title = `Your ${teamName} went ${wins}-${losses} ${period}${seasonRecord}`;
+			const went = `${teamName} went ${wins}-${losses} ${period}${seasonRecord}`;
+			title = `Your ${went}`;
+			channelTitle = went;
 			const blocks = teamGames
 				.slice(0, MAX_DETAILED_GAMES)
 				.map((game) => gameBlock(game, tid, teamName, teamById));
@@ -1343,13 +1409,22 @@ const buildSimNotifications = async (
 			}
 		}
 
+		const dateLabel = gamesDateLabel(teamGames);
 		notifications.push(
 			waitingFor(
 				{
-					title: withDate(gamesDateLabel(teamGames), title),
+					title: withDate(dateLabel, title),
 					body,
-					targetTids: [tid],
+					targetTids: isUser ? [tid] : [],
 					path,
+					post: {
+						title: withDate(dateLabel, channelTitle),
+						body: channelBody ?? body,
+						color,
+						teams: [tid],
+						// (Several games are on a scoreboard: see scoreboards.)
+						...(games.length > 1 ? { feed: false } : {}),
+					},
 				},
 				teamGames,
 			),
@@ -1360,7 +1435,7 @@ const buildSimNotifications = async (
 	if (slateTeams.over) {
 		const latest = games.find((game) => game.day === slateDay);
 		if (latest) {
-			notifications.push(...(await weekNews(userTids, latest, games)));
+			notifications.push(...(await weekNews(newsTids, latest, games)));
 		}
 	}
 
@@ -1381,6 +1456,46 @@ const buildSimNotifications = async (
 	}
 
 	return notifications;
+};
+
+// Every score of a day, for the league's Discord: "Celtics 110 vs. Lakers 86",
+// and who had the best nights.
+const scoreboards = (
+	games: Game[],
+	teamById: Map<number, { abbrev?: string; name?: string }>,
+): SyncNotification[] => {
+	const nameOf = (tid: number) => headlineName(teamById.get(tid));
+	const byDay = Map.groupBy(games, (game) => gamesDateLabel([game]));
+	// (After a long sim, its last week's.)
+	return [...byDay].slice(-7).map(([label, dayGames]) => {
+		const scores = [...dayGames]
+			.sort((a, b) => a.gid - b.gid)
+			.map(
+				(game) =>
+					`${nameOf(game.won.tid)} ${game.won.pts} ${scoreSeparator(game)} ${nameOf(game.lost.tid)} ${game.lost.pts}`,
+			);
+		const nights = dayGames.flatMap((game) =>
+			game.teams.flatMap((t) =>
+				topScorers(t.players, 1).map((p) => ({ p, tid: t.tid })),
+			),
+		);
+		const best = nights
+			.sort((a, b) => helpers.gameScore(b.p) - helpers.gameScore(a.p))
+			.slice(0, 3)
+			.flatMap(({ p, tid }) => {
+				const line = statLine(p);
+				return line ? `${teamById.get(tid)?.abbrev ?? ""} ${line}`.trim() : [];
+			});
+		const title = label === undefined ? "Scores" : `${label} scores`;
+		const body = [
+			...scores,
+			...(best.length > 0 ? ["", "Best games:", ...best] : []),
+		].join("\n");
+		return waitingFor(
+			{ title, body, targetTids: [], post: { title, body } },
+			dayGames,
+		);
+	});
 };
 
 // ---- Transaction-style descriptions (trade / signing / draft) ----------------
@@ -1416,6 +1531,29 @@ const changesToValues = (changeset: Changeset, store: string): any[] =>
 	changeset.changes
 		.filter((change) => change.store === store && change.type === "put")
 		.map((change) => (change as { value: any }).value);
+
+// A move told to the whole room, one of possibly many in a row: a phone gets
+// each, and the league's Discord one post with all of them.
+const toEverybody = (
+	title: string,
+	several: string,
+	body: string,
+	p?: { pid?: number; tid: number; firstName: string; lastName: string },
+): SyncNotification => ({
+	title,
+	body,
+	targetTids: null,
+	path: typeof p?.pid === "number" ? `player/${p.pid}` : undefined,
+	post: {
+		title: body,
+		several,
+		color: p?.tid,
+		...(p ? { teams: [p.tid] } : {}),
+		...(typeof p?.pid === "number"
+			? { players: [{ pid: p.pid, name: playerName(p) }] }
+			: {}),
+	},
+});
 
 // "The LA Lakers sign New Guy (80/85, PG) to a 3-year, $45M contract."
 const signingBody = (
@@ -1488,12 +1626,12 @@ const describeSigning = (
 	if (!contractSummaryOfRecord(p)) {
 		return undefined;
 	}
-	return {
-		title: "Signing",
-		body: signingBody(p, teamById, "sign"),
-		targetTids: null,
-		path: typeof p.pid === "number" ? `player/${p.pid}` : undefined,
-	};
+	return toEverybody(
+		"Signing",
+		"Signings",
+		signingBody(p, teamById, "sign"),
+		p,
+	);
 };
 
 // Only re-signings of players with real upside are worth a push.
@@ -1544,12 +1682,14 @@ const describeReSignings = (
 		if (typeof pot !== "number" || pot < RESIGN_MIN_POT) {
 			continue;
 		}
-		out.push({
-			title: "Re-signing",
-			body: signingBody(p, teamById, "re-sign"),
-			targetTids: null,
-			path: `player/${pid}`,
-		});
+		out.push(
+			toEverybody(
+				"Re-signing",
+				"Re-signings",
+				signingBody(p, teamById, "re-sign"),
+				p,
+			),
+		);
 	}
 	return out;
 };
@@ -1627,19 +1767,23 @@ const buildDraftNotifications = (
 		const college = collegeLine(p);
 		const collegePart =
 			college !== "" && college !== "None" ? ` from ${college}` : "";
-		out.push({
-			title: "Draft pick",
-			body: `With the ${helpers.ordinal(overall)} pick in the ${season} draft, the ${teamLabel(teamById, p.tid)} select ${playerName(p)}${ratingPart}${posPart}${collegePart}.`,
-			targetTids: null,
-			path: typeof p.pid === "number" ? `player/${p.pid}` : "draft",
-		});
+		out.push(
+			toEverybody(
+				"Draft pick",
+				"Draft picks",
+				`With the ${helpers.ordinal(overall)} pick in the ${season} draft, the ${teamLabel(teamById, p.tid)} select ${playerName(p)}${ratingPart}${posPart}${collegePart}.`,
+				p,
+			),
+		);
 	}
 	if (picks.length > maxNotifs) {
-		out.push({
-			title: "Draft",
-			body: `…and ${picks.length - maxNotifs} more picks.`,
-			targetTids: null,
-		});
+		out.push(
+			toEverybody(
+				"Draft",
+				"Draft picks",
+				`…and ${picks.length - maxNotifs} more picks.`,
+			),
+		);
 	}
 	return out;
 };
@@ -1652,6 +1796,7 @@ const buildDraftNotifications = (
 const MAX_TRADE_NOTIFS = 6;
 const describeTradesFromEvents = async (
 	changeset: Changeset,
+	discord = false,
 ): Promise<SyncNotification[]> => {
 	const events = changesToValues(changeset, "events").filter(
 		(e) =>
@@ -1687,7 +1832,8 @@ const describeTradesFromEvents = async (
 	const out: SyncNotification[] = [];
 	let shown = 0;
 	for (const e of events) {
-		if (shown >= MAX_TRADE_NOTIFS) {
+		// (Past those, in Discord only: whoever follows the team is told.)
+		if (shown >= MAX_TRADE_NOTIFS && !discord) {
 			break;
 		}
 		const notices = await tradeNotices(
@@ -1695,9 +1841,13 @@ const describeTradesFromEvents = async (
 			playerByPid,
 			tradePath(e.eid),
 		);
-		if (notices.length > 0) {
+		if (notices.length > 0 && shown < MAX_TRADE_NOTIFS) {
 			out.push(...notices);
 			shown += 1;
+		} else {
+			out.push(
+				...notices.flatMap((n) => (n.post ? { ...n, targetTids: [] } : [])),
+			);
 		}
 	}
 	const more = events.length - shown;
@@ -1706,6 +1856,7 @@ const describeTradesFromEvents = async (
 			title: "Trades",
 			body: `…and ${more} more ${more === 1 ? "trade" : "trades"}.`,
 			targetTids: null,
+			...(discord ? { post: false } : {}),
 			// A roll-up of several trades has no single summary to open.
 			path: allTradesPath,
 		});
@@ -1779,9 +1930,17 @@ const buildOnTheClockNotifications = async (): Promise<SyncNotification[]> => {
 	const overall = (next.round - 1) * g.get("numActiveTeams") + next.pick;
 	return [
 		{
-			...(await onTheClockText(overall)),
+			...(await onTheClockText(overall, next.tid)),
 			targetTids: [next.tid],
 			path: phase === PHASE.FANTASY_DRAFT ? "fantasy_draft" : "draft",
+			// (The ready-up tells them too, draftReady.ts: whichever is first. It
+			// has to be another team's device that does, so one of their own leaves
+			// it free for those.)
+			...(next.tid === g.get("userTid")
+				? { post: false }
+				: {
+						onceId: nudgeId("clock", stageKeyNow(), overall, next.tid),
+					}),
 		},
 	];
 };
@@ -1812,16 +1971,23 @@ const NOTE_ONLY_LABELS = new Set([
 	"main.clearNotes",
 ]);
 
+// `turn`: the phase the league went on to, where it did. (Told last: the news
+// is what came before it.)
+type BaseNotifications = {
+	news: SyncNotification[];
+	turn?: SyncNotification[];
+};
+
 const buildBaseNotifications = async (
 	label: string,
 	changeset: Changeset,
-	{ isHost, memberSchools, told }: NotificationOpts,
-): Promise<SyncNotification[]> => {
+	{ isHost, memberSchools, told, discord }: NotificationOpts,
+): Promise<BaseNotifications> => {
 	// Note edits (filing an AI game recap, player/game notes, etc.) rewrite whole
 	// game/player records, which would otherwise look like a sim. The note still
 	// syncs so everyone sees it - it just never triggers a push.
 	if (NOTE_ONLY_LABELS.has(label)) {
-		return [];
+		return { news: [] };
 	}
 
 	// A sim is told by its CONTENT, never its label: the games it played (or the
@@ -1862,7 +2028,7 @@ const buildBaseNotifications = async (
 			draftedPids,
 		);
 		if (draftNotifications.length > 0) {
-			return draftNotifications;
+			return { news: draftNotifications };
 		}
 	}
 
@@ -1870,27 +2036,41 @@ const buildBaseNotifications = async (
 		// Non-host devices shouldn't be simming; if they somehow do, stay quiet so
 		// the room doesn't get duplicate sim announcements.
 		if (!isHost) {
-			return [];
+			return { news: [] };
 		}
+		const simNews = () =>
+			buildSimNotifications(label, changeset, withDay.added, {
+				memberSchools,
+				told,
+				discord,
+			});
 		// Crossing into a new phase is the salient thing - announce it (free agency
 		// lists the top FAs, etc.) instead of per-team game summaries for this tick.
+		// (To the phones. Discord has the day's scores all the same.)
 		if (newPhase !== undefined) {
-			return buildPhaseChangeNotifications(newPhase);
+			return {
+				news: discord
+					? (await simNews()).flatMap((n) =>
+							n.post ? { ...n, targetTids: [] } : [],
+						)
+					: [],
+				turn: await buildPhaseChangeNotifications(newPhase),
+			};
 		}
-		return buildSimNotifications(label, changeset, withDay.added, {
-			memberSchools,
-			told,
-		});
+		return { news: await simNews() };
 	}
 
 	// A manual phase advance (not via a sim).
 	if (newPhase !== undefined) {
-		return buildPhaseChangeNotifications(newPhase);
+		return {
+			news: [],
+			turn: await buildPhaseChangeNotifications(newPhase),
+		};
 	}
 
 	// What's left of a sim, its games already told: nobody's roster move.
 	if (label.startsWith("playMenu.")) {
-		return [];
+		return { news: [] };
 	}
 
 	// Re-signings (only notable players ping). Handled before the small-changeset
@@ -1899,7 +2079,7 @@ const buildBaseNotifications = async (
 	if (
 		changesToValues(changeset, "events").some((e) => e && e.type === "reSigned")
 	) {
-		return describeReSignings(changeset, await teamsById());
+		return { news: describeReSignings(changeset, await teamsById()) };
 	}
 
 	// Only classify small changesets as trades/signings/roster moves. A bulk
@@ -1910,18 +2090,18 @@ const buildBaseNotifications = async (
 
 		const signing = describeSigning(changeset, teamById);
 		if (signing) {
-			return [signing];
+			return { news: [signing] };
 		}
 	}
 
-	return [];
+	return { news: [] };
 };
 
 // Public entry: the base notifications PLUS the always-on ones that must fire
 // regardless of how the change arrived - every trade (human or CPU-vs-CPU, even
 // mid-sim) and the draft lottery result. These ride ALONGSIDE the base (an AI
 // trade inside a sim day still gets its own ping on top of the game summaries),
-// deduped by title+body.
+// one for each title+body.
 export const buildNotifications = async (
 	label: string,
 	changeset: Changeset,
@@ -1945,8 +2125,9 @@ export const buildNotifications = async (
 
 	const extras = [
 		...(holdLottery ? [] : lotteryNotifs),
-		...(await describeTradesFromEvents(changeset)),
+		...(await describeTradesFromEvents(changeset, opts.discord)),
 	];
+	const clock: SyncNotification[] = [];
 
 	// "You're on the clock" whenever picks were just made (the order advanced) or
 	// the draft just started (someone is up for the first time).
@@ -1956,19 +2137,56 @@ export const buildNotifications = async (
 		newPhase === PHASE.DRAFT ||
 		newPhase === PHASE.FANTASY_DRAFT
 	) {
-		extras.push(...(await buildOnTheClockNotifications()));
+		clock.push(...(await buildOnTheClockNotifications()));
 	}
 
-	const base = await buildBaseNotifications(label, changeset, opts);
+	const { news, turn = [] } = await buildBaseNotifications(
+		label,
+		changeset,
+		opts,
+	);
+	// (What the game itself has news of, past what the phones are told.)
+	const more = opts.discord
+		? [
+				...(await eventPosts(
+					changesToValues(changeset, "events"),
+					news,
+					opts.told,
+				)),
+				...championPosts(changeset, opts.told),
+			]
+		: [];
 
-	const merged = [...extras, ...base];
-	const seen = new Set<string>();
-	return merged.filter((n) => {
-		const key = `${n.title} ${n.body}`;
-		if (seen.has(key)) {
-			return false;
-		}
-		seen.add(key);
-		return true;
-	});
+	// The same words are one message, to everybody any of them was for: two GMs
+	// who played each other have the one score.
+	const merged = new Map<string, SyncNotification>();
+	for (const n of [...news, ...more, ...extras, ...turn, ...clock]) {
+		const key = `${n.title}\u0000${n.body}`;
+		const same = merged.get(key);
+		merged.set(
+			key,
+			same
+				? {
+						...same,
+						targetTids:
+							same.targetTids && n.targetTids
+								? [...new Set([...same.targetTids, ...n.targetTids])]
+								: null,
+						post:
+							same.post && n.post
+								? {
+										...same.post,
+										teams: [
+											...new Set([
+												...(same.post.teams ?? []),
+												...(n.post.teams ?? []),
+											]),
+										],
+									}
+								: same.post || n.post,
+					}
+				: n,
+		);
+	}
+	return [...merged.values()];
 };

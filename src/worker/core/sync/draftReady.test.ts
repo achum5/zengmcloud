@@ -2,13 +2,13 @@ import { assert, describe, test } from "vitest";
 import {
 	advanceTookEffect,
 	lastHoldoutToNotify,
-	nudgeId,
 	onClockTeamToNotify,
 	overallPickNumber,
 	readyMapKey,
 	readyTeamTids,
 	stopStep,
 } from "./draftReady.ts";
+import { nudgeId } from "./nudgeId.ts";
 
 describe("draft ready-up", () => {
 	test("overall pick number spans rounds", () => {

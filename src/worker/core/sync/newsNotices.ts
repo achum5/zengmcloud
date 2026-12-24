@@ -83,6 +83,10 @@ const joinList = (items: readonly string[]) =>
 
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
+// (A team nobody runs has news too, for the league's Discord.)
+const phonesOf = (tid: number) =>
+	g.get("userTids").includes(tid) ? [tid] : [];
+
 const getTeams = async (): Promise<NoticeTeam[]> =>
 	await idb.cache.teams.getAll();
 
@@ -175,18 +179,34 @@ export const injuryNotices = async (
 							? ` and be back around ${formatGameDate(addDays(game.date, days + 1), "monthDay")}`
 							: ""
 					}.`;
+			const title = `${p?.lastName ?? line.name} out ${
+				days !== undefined
+					? howLong(days)
+					: plural(injury.gamesRemaining, "game")
+			}`;
+			const body = `${injury.type} in the ${won ? "win over" : "loss to"} ${opponent.text}. ${missed}`;
 			notices.push(
 				waitingFor(
 					{
-						title: `${p?.lastName ?? line.name} out ${
-							days !== undefined
-								? howLong(days)
-								: plural(injury.gamesRemaining, "game")
-						}`,
-						body: `${injury.type} in the ${won ? "win over" : "loss to"} ${opponent.text}. ${missed}`,
-						targetTids: [tid],
+						title,
+						body,
+						targetTids: phonesOf(tid),
 						path: `player/${line.pid}`,
 						onceId: `injury-${game.season}-${game.gid}-${line.pid}`,
+						post: {
+							title,
+							body,
+							several: "Injuries",
+							line: `${title} (${teams.find((t) => t.tid === tid)?.name}, ${injury.type})`,
+							team: tid,
+							teams: [tid],
+							players: [
+								{
+									pid: line.pid,
+									name: p ? `${p.firstName} ${p.lastName}` : line.name,
+								},
+							],
+						},
 					},
 					[game],
 				),
@@ -249,14 +269,23 @@ export const milestoneNotices = async (
 			if (left > perGame(row, stat, season)) {
 				continue;
 			}
+			const title = `${p.lastName} is ${plural(left, MARK_NAMES[stat])} from ${helpers.numberWithCommas(mark)}`;
+			const he = helpers.pronoun(g.get("gender"), "He");
 			notices.push(
 				waitingFor(
 					{
-						title: `${p.lastName} is ${plural(left, MARK_NAMES[stat])} from ${helpers.numberWithCommas(mark)}`,
-						body: `${helpers.pronoun(g.get("gender"), "He")} can get there in your next game, ${where}.`,
-						targetTids: [tid],
+						title,
+						body: `${he} can get there in your next game, ${where}.`,
+						targetTids: phonesOf(tid),
 						path: `player/${p.pid}`,
 						onceId: `milestone-${p.pid}-${stat}-${mark}`,
+						post: {
+							title,
+							body: `${he} can get there in the next game, ${where}.`,
+							feed: false,
+							teams: [tid],
+							players: [{ pid: p.pid, name: `${p.firstName} ${p.lastName}` }],
+						},
 					},
 					teamGames,
 				),
@@ -287,12 +316,12 @@ export const weekNotices = async (
 	latest: Game,
 	dayGames: readonly Game[],
 ): Promise<SyncNotification[]> => {
-	const week = weekOf(latest);
+	const weekNumber = weekOf(latest);
 	const { byTid, first } = await upcomingGames();
 	if (
-		week === undefined ||
+		weekNumber === undefined ||
 		g.get("phase") === PHASE.PLAYOFFS ||
-		(first && weekOf(first) === week)
+		(first && weekOf(first) === weekNumber)
 	) {
 		return [];
 	}
@@ -304,7 +333,7 @@ export const weekNotices = async (
 			!isCollegeGid(game.gid) &&
 			!isOffDay(game.teams[0].tid, game.teams[1].tid) &&
 			game.won.tid >= 0 &&
-			weekOf(game) === week,
+			weekOf(game) === weekNumber,
 	);
 	if (weekGames.length === 0) {
 		return [];
@@ -364,14 +393,22 @@ export const weekNotices = async (
 			...(next.length > 0 ? [`Next: ${next.join(", ")}.`] : []),
 		].join(" ");
 
+		const week = `${won}-${mine.length - won}`;
 		notices.push(
 			waitingFor(
 				{
-					title: `Your week: ${won}-${mine.length - won}, ${moved}`,
+					title: `Your week: ${week}, ${moved}`,
 					body,
-					targetTids: [tid],
+					targetTids: phonesOf(tid),
 					path: "standings",
-					onceId: `week-${season}-${week}-${tid}`,
+					onceId: `week-${season}-${weekNumber}-${tid}`,
+					post: {
+						title: `${week} this week, ${moved}`,
+						body,
+						color: tid,
+						feed: false,
+						teams: [tid],
+					},
 				},
 				dayGames,
 			),
@@ -470,6 +507,14 @@ export const tradeNotices = async (
 	if (got[0]!.length === 0 && got[1]!.length === 0) {
 		return [];
 	}
+	const everybody = {
+		teams: event.tids,
+		players: event.teams.flatMap(({ assets = [] }) =>
+			assets.flatMap(({ pid, name }) =>
+				pid === undefined || name === undefined ? [] : { pid, name },
+			),
+		),
+	};
 	// Told from the side of whoever got the best of it.
 	const lead = (got[0]![0]?.worth ?? -1) >= (got[1]![0]?.worth ?? -1) ? 0 : 1;
 	const [leadTid, otherTid] = [event.tids[lead]!, event.tids[1 - lead]!];
@@ -512,7 +557,17 @@ export const tradeNotices = async (
 	const userTids = g.get("userTids");
 	const users = event.tids.filter((tid) => userTids.includes(tid));
 	if (users.length === 0) {
-		return [{ ...tell(undefined), targetTids: null, ...once("all") }];
+		const { title, body } = tell(undefined);
+		return [
+			{
+				title,
+				body,
+				path,
+				targetTids: null,
+				...once("all"),
+				post: { title, body, color: leadTid, ...everybody },
+			},
+		];
 	}
 
 	const phase = g.get("phase");
@@ -526,7 +581,10 @@ export const tradeNotices = async (
 	const rival = teams.find(
 		(t) => t.tid === (users.includes(leadTid) ? leadTid : otherTid),
 	);
-	return userTids.map((tid) => ({
+	// (Discord hears it once, as anybody would.)
+	const { title, body } = tell(undefined);
+	const post = { title, body, color: leadTid, ...everybody };
+	return userTids.map((tid, i) => ({
 		...(users.includes(tid)
 			? tell(tid)
 			: tell(
@@ -535,13 +593,17 @@ export const tradeNotices = async (
 				)),
 		targetTids: [tid],
 		...once(String(tid)),
+		post: i === 0 ? post : false,
 	}));
 };
 
 // ------------------------------------------------------------------ THE DRAFT
 
 // The team on the clock is told so, and who is left.
-export const onTheClockText = async (overall: number) => {
+export const onTheClockText = async (
+	overall: number,
+	tid: number,
+): Promise<Pick<SyncNotification, "title" | "body" | "post">> => {
 	const fantasy = g.get("phase") === PHASE.FANTASY_DRAFT;
 	let left: Player[] = [];
 	try {
@@ -558,11 +620,19 @@ export const onTheClockText = async (overall: number) => {
 	} catch {
 		// Who's left is a nicety: it's their pick either way.
 	}
+	const { text, plural: many } = teamPlace(await getTeams(), tid);
+	const best =
+		left.length > 0
+			? `Best left: ${left.map((p) => `${p.firstName} ${p.lastName}`).join(", ")}.`
+			: undefined;
 	return {
 		title: `You're on the clock at ${overall}`,
-		body:
-			left.length > 0
-				? `Best left: ${left.map((p) => `${p.firstName} ${p.lastName}`).join(", ")}.`
-				: `The ${helpers.ordinal(overall)} pick is yours.`,
+		body: best ?? `The ${helpers.ordinal(overall)} pick is yours.`,
+		post: {
+			title: `${capitalize(text)} ${many ? "are" : "is"} on the clock at ${overall}`,
+			body: best,
+			color: tid,
+			asks: [tid],
+		},
 	};
 };

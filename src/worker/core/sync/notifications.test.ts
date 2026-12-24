@@ -9,7 +9,9 @@ import {
 	buildNotifications,
 	endLotteryReveal,
 	scoreSeparator,
+	type SyncNotification,
 } from "./notifications.ts";
+import { channelPost } from "./discord.ts";
 import type { Changeset } from "./changeset.ts";
 
 const opts = { isHost: true, authorName: "Alex" };
@@ -764,6 +766,65 @@ describe("buildNotifications", () => {
 		assert.deepEqual(notifs, []);
 	});
 
+	test("two GMs who played each other both hear of it", async () => {
+		g.setWithoutSavingToDB("userTids", [0, 1]);
+		const notifs = await buildNotifications(
+			"playMenu.day",
+			{ changes: [gamePut(1, { tid: 0, pts: 110 }, { tid: 1, pts: 105 })] },
+			opts,
+		);
+		const hears = (tid: number) =>
+			notifs.filter(({ targetTids }) => targetTids?.includes(tid)).length;
+		assert.deepStrictEqual([hears(0), hears(1)], [1, 1]);
+	});
+
+	test("with a Discord, every team's game is for it, and the phones ring the same", async () => {
+		await resetCache({
+			teams: ["Lakers", "Celtics", "Heat", "Bulls"].map((name, tid) => ({
+				tid,
+				region: `R${tid}`,
+				name,
+				abbrev: name.slice(0, 3).toUpperCase(),
+			})),
+		});
+		const changeset: Changeset = {
+			changes: [
+				gamePut(1, { tid: 0, pts: 110 }, { tid: 1, pts: 105 }, 7),
+				gamePut(2, { tid: 2, pts: 90 }, { tid: 3, pts: 98 }, 7),
+				phasePut(PHASE.PLAYOFFS),
+			],
+		};
+		const build = async (discord: boolean) =>
+			await buildNotifications("playMenu.day", changeset, { ...opts, discord });
+		const withDiscord = await build(true);
+		const phones = ({ title, targetTids }: SyncNotification) => ({
+			title,
+			targetTids,
+		});
+		assert.sameDeepMembers(
+			withDiscord
+				.filter(({ targetTids }) => targetTids?.length !== 0)
+				.map(phones),
+			(await build(false)).map(phones),
+		);
+
+		// The day that ends the season still has its scores, once for everybody
+		// and once for each team that played.
+		const posts = withDiscord.flatMap((notif) => channelPost(notif) ?? []);
+		const scores = posts.filter(({ title }) => title === "Day 7 scores");
+		assert.lengthOf(scores, 1);
+		assert.include(scores[0]!.body, "Lakers 110 vs. Celtics 105");
+		assert.include(scores[0]!.body, "Bulls 98 @ Heat 90");
+		for (const tid of [0, 1, 2, 3]) {
+			assert.lengthOf(
+				posts.filter(
+					({ feed, teams }) => feed === false && teams?.includes(tid),
+				),
+				1,
+			);
+		}
+	});
+
 	test("host sim that crosses into a new phase → single phase announcement to everyone", async () => {
 		const notifs = await buildNotifications(
 			"playMenu.week",
@@ -1021,9 +1082,9 @@ describe("buildNotifications", () => {
 		);
 		assert.deepEqual(
 			notifs.map(({ title }) => title),
-			["You get Traded Guy", "Lakers 110 vs. Celtics 86"],
+			["Lakers 110 vs. Celtics 86", "You get Traded Guy"],
 		);
-		assert.strictEqual(notifs[0]!.body, "Boston gets Other Guy.");
+		assert.strictEqual(notifs[1]!.body, "Boston gets Other Guy.");
 	});
 
 	test("the draft lottery result is announced (who won the #1 pick)", async () => {

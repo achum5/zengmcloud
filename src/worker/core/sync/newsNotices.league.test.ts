@@ -7,12 +7,19 @@ import { createArenaLeague } from "../../../test/arena/runLeague.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 import { idb } from "../../db/index.ts";
 import { liveClockGames } from "../../util/clockGames.ts";
+import { g } from "../../util/index.ts";
 import { closeClockDay, getClockDay, simTips } from "../game/clockDay.ts";
 import { league, phase, season } from "../index.ts";
 import { setAfterActionHook } from "./afterActionHook.ts";
 import { captureChangeset } from "./changeset.ts";
 import { createCloseFinishes } from "./closeFinish.ts";
-import { buildNotifications, type SyncNotification } from "./notifications.ts";
+import { channelPost } from "./discord.ts";
+import { leagueBoards } from "./leaguePosts.ts";
+import {
+	buildNotifications,
+	type ChannelPost,
+	type SyncNotification,
+} from "./notifications.ts";
 
 // A REAL LEAGUE'S PHONE MESSAGES, a few weeks of its season simmed a day at a
 // time and then nights live by the league's clock: each kind comes, says what
@@ -27,18 +34,38 @@ const USERS = [0, 1, 2];
 
 const pushes: SyncNotification[] = [];
 const told = new Set<string>();
+const toldDiscord = new Set<string>();
+const posts: ChannelPost[] = [];
+const forPhones = ({ title, body, targetTids, onceId }: SyncNotification) => ({
+	title,
+	body,
+	targetTids,
+	onceId,
+});
 // Runs it as a page's action would, and says what the room would be told.
 const act = async (label: string, run: () => Promise<any>) => {
 	const drain = async (silent = false) => {
 		const changeset = await captureChangeset();
 		if (changeset.changes.length > 0 && !silent) {
-			for (const push of await buildNotifications(label, changeset, {
-				isHost: true,
-				authorName: "Alex",
+			const opts = { isHost: true, authorName: "Alex" };
+			const phones = await buildNotifications(label, changeset, {
+				...opts,
 				told,
-			})) {
-				pushes.push(push);
-			}
+			});
+			pushes.push(...phones);
+			const discord = await buildNotifications(label, changeset, {
+				...opts,
+				told: toldDiscord,
+				discord: true,
+			});
+			// (A league with a Discord has the same phones ring.)
+			assert.sameDeepMembers(
+				discord
+					.filter(({ targetTids }) => targetTids?.length !== 0)
+					.map(forPhones),
+				phones.map(forPhones),
+			);
+			posts.push(...discord.flatMap((push) => channelPost(push) ?? []));
 		}
 		return true;
 	};
@@ -171,6 +198,22 @@ test("weeks of a season", async () => {
 			weeks.length,
 		);
 	}
+	// Every team's in the league's Discord, and "you" are nobody there.
+	const teams = new Set(posts.flatMap((post) => post.teams ?? []));
+	assert.strictEqual(teams.size, g.get("numActiveTeams"));
+	for (const { title, body = "", players = [] } of posts) {
+		assert.notMatch(`${title} ${body}`, /undefined|nan|\?{3}|\byour?\b/i);
+		assert.notStrictEqual(title, "");
+		for (const { name } of players) {
+			assert.match(name, /\w \w/);
+		}
+	}
+	const { standings } = await leagueBoards();
+	assert.strictEqual(
+		standings!.tables.flatMap(({ rows }) => rows.split("\n")).length,
+		g.get("numActiveTeams"),
+	);
+
 	const last = of("week").at(-1)!;
 	assert.match(last.title, /^Your week: \d-\d, (up to|down to|still) \d+\w\w$/);
 	for (const { title, body } of [...news, ...close]) {
