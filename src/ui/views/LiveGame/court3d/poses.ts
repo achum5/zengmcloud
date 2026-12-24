@@ -18449,6 +18449,19 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 	skeletons.set(q0, { b, sk });
 	return sk;
 };
+// How far his head is bowed (to 1) or tipped back (to -1) for his face: as
+// far as his neck has it - and, bowing it, as far over as all of him is with
+// it (bent forward in his chair, his head down too).
+export const bowed = (q: Pick<Pose, "nod">, sk: Skeleton): number => {
+	if (q.nod <= 0) {
+		return Math.max(-1, q.nod / BOW_MOST);
+	}
+	const over = Math.atan2(sk.head.f - sk.chest.f, sk.head.u - sk.chest.u) / RAD;
+	return Math.min(1, Math.max(0, over / BOW_MOST)) * Math.min(1, q.nod / 10);
+};
+// (His head bowed this far - degrees - shows the crown of it all it does,
+// his face tipped down under it.)
+const BOW_MOST = 50;
 // NO JOINT PAST WHAT A MAN'S GOES: whatever a pose, a planned foot or a
 // film's move asks of him, his skeleton as made goes over once more - the
 // last thing done to it, so nothing that draws him or takes hold of him can
