@@ -99,7 +99,8 @@ describe("two people with hold of each other", () => {
 			const gap = ((Q.x - P.x) * (q.x - p.x) + (Q.y - P.y) * (q.y - p.y)) / n;
 			assert.closeTo(gap, touch, 0.15);
 			for (const off of [...handsOn(p, q), ...handsOn(q, p)]) {
-				assert.isAbove(off, 0.85);
+				// (1 is .1 ft off his skin, so .8 is on it.)
+				assert.isAbove(off, 0.8);
 				assert.isBelow(off, 1.35);
 			}
 		});

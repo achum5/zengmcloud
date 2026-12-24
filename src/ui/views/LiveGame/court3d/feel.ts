@@ -15,7 +15,7 @@
 // stays on him as they both go. Who has one on whom, and when, is worked out
 // from the floor, step by step, and eased between: see evaluate.ts feelNow,
 // feelsAt; put on him: see handsOff.ts handsOnThem.
-import { onTorso, type Torso } from "./bodyShape.ts";
+import { depthAt, onTorso, type Torso } from "./bodyShape.ts";
 import type { Pt3 } from "./geometry.ts";
 import {
 	type AnimName,
@@ -117,7 +117,7 @@ const FINGERS = { ahead: 0.8, across: 0.6, up: 0.6, with: 0.9 };
 // (His elbow is where it goes on any arm out that way - see poses.ts
 // elbowFrame - so it never has to swing round on its way there; and this much
 // of it back off the man.)
-const ELBOW_OFF = 0.9;
+const ELBOW_OFF = 0.7;
 // (A man right in at his shoulder leaves his hand nowhere to go: none of it by
 // this near, all of it from this far, shares of his arm.)
 const IN = [0.05, 0.3] as const;
@@ -129,23 +129,111 @@ const UNDER = 0.85;
 // against himself.)
 const BENT = 0.55;
 
-// A hand of his on a man's body as the two of them are drawn. `root`: his
-// shoulder (the floor's frame), `yaw`: the way he faces; `side`: 1 his left
-// arm, -1 his right; `T`: the man's body; `up`: how far up it (0 his hips, 1
-// his chest), `round`: how far round from the nearest of it (its slope, on
-// past in front of him positive); `w`: how much of the arm. None, out of
-// reach.
-export const handOnHim = (
+// (The man's body, in the frame of the one with a hand on him: `c`, `s`, the
+// way that one faces.)
+const asHeHasIt = (T: Torso, at: Pt3, c: number, s: number): Torso => {
+	const p = (q: Pt3): Pt3 => {
+		const x = q.x - at.x;
+		const y = q.y - at.y;
+		return { x: x * c + y * s, y: x * s - y * c, z: q.z - at.z };
+	};
+	const w = ([x, y]: readonly [number, number]) =>
+		[x * c + y * s, x * s - y * c] as const;
+	return {
+		...T,
+		a: p(T.a),
+		b: p(T.b),
+		h: p(T.h),
+		sa: w(T.sa),
+		sb: w(T.sb),
+		hand: 1,
+	};
+};
+
+// HIS OWN ARM IN THE WAY: hanging at his side, across his ribs, it is on top of
+// him there - and a hand coming to him there lies on the arm, not through it.
+// Each arm of the man's (the floor's frame) as two rods, so big round (feet, on
+// a man of 7.06, his own size with it: at one end of it, at the other).
+type Rods = readonly { a: Pt3; b: Pt3; ra: number; rb: number }[];
+const UPPER = [0.19, 0.155] as const;
+const FORE = [0.16, 0.1] as const;
+export const rodsOf = (
+	arms: readonly (readonly [Pt3, Pt3, Pt3])[],
+	size: number,
+): Rods =>
+	arms.flatMap(([root, mid, end]) => [
+		{ a: root, b: mid, ra: UPPER[0] * size, rb: UPPER[1] * size },
+		{ a: mid, b: end, ra: FORE[0] * size, rb: FORE[1] * size },
+	]);
+// (A hand is this thick over it, half of it; room for it under an arm out off
+// him from this much on, all of it by that much more.)
+const HAND_ON = 0.09;
+const ROOM_UNDER = [0.03, 0.15] as const;
+// (Coming onto the arm from beside it, it is up on it over this much of how
+// big round it is: from there out to there.)
+const BESIDE = [0.8, 1.7] as const;
+// How much further off him a place at `p` goes, straight off him (`n`), to be
+// on top of any of those (feet).
+const overRods = (rods: Rods, p: Pt3, n: Pt3): number => {
+	let most = 0;
+	for (const { a, b, ra, rb } of rods) {
+		const lx = b.x - a.x;
+		const ly = b.y - a.y;
+		const lz = b.z - a.z;
+		const L = Math.hypot(lx, ly, lz) || 1e-6;
+		const wx = p.x - a.x;
+		const wy = p.y - a.y;
+		const wz = p.z - a.z;
+		const c = (n.x * lx + n.y * ly + n.z * lz) / L;
+		const flat = 1 - c * c;
+		if (flat < 0.1) {
+			continue;
+		}
+		const wa = (wx * lx + wy * ly + wz * lz) / L;
+		// (Where straight off him there goes by the middle of it, and how far
+		// to the side of it.)
+		const t0 = (wa * c - (wx * n.x + wy * n.y + wz * n.z)) / flat;
+		const s0 = wa + t0 * c;
+		const k = Math.max(0, Math.min(1, s0 / L));
+		const R = ra + (rb - ra) * k + HAND_ON;
+		if (t0 + R <= 0) {
+			continue;
+		}
+		const by =
+			Math.hypot(
+				wx + n.x * t0 - (lx / L) * s0,
+				wy + n.y * t0 - (ly / L) * s0,
+				wz + n.z * t0 - (lz / L) * s0,
+			) / R;
+		const past = Math.max(0, -s0, s0 - L) / R;
+		const much =
+			(1 -
+				smooth01(
+					(Math.hypot(by, past) - BESIDE[0]) / (BESIDE[1] - BESIDE[0]),
+				)) *
+			(1 -
+				smooth01((t0 - R - ROOM_UNDER[0]) / (ROOM_UNDER[1] - ROOM_UNDER[0])));
+		if (much > 0) {
+			most = Math.max(
+				most,
+				much * (t0 + (Math.max(0, 1 - (by * by) / 2) * R) / Math.sqrt(flat)),
+			);
+		}
+	}
+	return most;
+};
+
+// Where the middle of a hand of his goes on a man (`p`), which way is square off
+// the man there (`n`), which way his fingers lie (`v`): see handOnHim.
+const spotOnHim = (
 	root: Pt3,
 	yaw: number,
-	at: Pt3,
 	side: 1 | -1,
 	T: Torso,
 	body: Body,
 	up: number,
 	round: number,
-	w: number,
-): HandOn | undefined => {
+): { p: Pt3; n: Pt3; v: Pt3 } => {
 	const long = (body.upper + body.fore) * LONG;
 	// (His left, on the floor - see evaluate.ts bodyPoint.)
 	const lx = Math.sin(yaw);
@@ -164,7 +252,8 @@ export const handOnHim = (
 		const n = Math.hypot(sx, sy) || 1;
 		const wide = T.wa + (T.wb - T.wa) * u;
 		const s = (dx * sx + dy * sy) / n / wide;
-		const f = (dx * sy - dy * sx) / n / T.d;
+		const ahead = dx * sy - dy * sx;
+		const f = ahead / n / depthAt(T, u, ahead);
 		return 1 / Math.hypot(s, f);
 	};
 	const near = off(up);
@@ -220,10 +309,70 @@ export const handOnHim = (
 	vx /= fn;
 	vy /= fn;
 	vz /= fn;
-	const hand = body.handR * 2.2 * PALM;
-	const wx = px - vx * hand;
-	const wy = py - vy * hand;
-	const wz = pz - vz * hand;
+	return { p: { x: px, y: py, z: pz }, n, v: { x: vx, y: vy, z: vz } };
+};
+// (His wrist to the middle of his palm.)
+const palmAt = (body: Body) => body.handR * 2.2 * PALM;
+
+// How much further off the man that hand goes, to be over whatever of his arms
+// is there - all of it, from his wrist to his fingertips (feet).
+export const overHim = (
+	root: Pt3,
+	yaw: number,
+	side: 1 | -1,
+	T: Torso,
+	body: Body,
+	up: number,
+	round: number,
+	rods: Rods,
+): number => {
+	const { p, n, v } = spotOnHim(root, yaw, side, T, body, up, round);
+	const hand = palmAt(body);
+	let over = 0;
+	for (let k = -1; k <= 1; k++) {
+		const l = hand * k;
+		over = Math.max(
+			over,
+			overRods(
+				rods,
+				{ x: p.x + v.x * l, y: p.y + v.y * l, z: p.z + v.z * l },
+				n,
+			),
+		);
+	}
+	return over;
+};
+
+// A hand of his on a man's body as the two of them are drawn. `root`: his
+// shoulder (the floor's frame), `yaw`: the way he faces; `side`: 1 his left
+// arm, -1 his right; `T`: the man's body; `up`: how far up it (0 his hips, 1
+// his chest), `round`: how far round from the nearest of it (its slope, on
+// past in front of him positive); `w`: how much of the arm; `over`: that much
+// further off him (see overHim). None, out of reach.
+export const handOnHim = (
+	root: Pt3,
+	yaw: number,
+	at: Pt3,
+	side: 1 | -1,
+	T: Torso,
+	body: Body,
+	up: number,
+	round: number,
+	w: number,
+	over = 0,
+): HandOn | undefined => {
+	const long = (body.upper + body.fore) * LONG;
+	const c = Math.cos(yaw);
+	const s = Math.sin(yaw);
+	const {
+		p: { x: px, y: py, z: pz },
+		n,
+		v: { x: vx, y: vy, z: vz },
+	} = spotOnHim(root, yaw, side, T, body, up, round);
+	const hand = palmAt(body);
+	const wx = px + n.x * over - vx * hand;
+	const wy = py + n.y * over - vy * hand;
+	const wz = pz + n.z * over - vz * hand;
 	const far = Math.hypot(wx - root.x, wy - root.y, wz - root.z);
 	const much =
 		w *
@@ -253,6 +402,7 @@ export const handOnHim = (
 		elbow: { f: e.f / en, s: e.s / en, u: e.u / en },
 		w: much,
 		grip: "open",
+		skin: asHeHasIt(T, at, c, s),
 	};
 };
 
@@ -274,5 +424,6 @@ export const handBetween = (a: HandOn, b: HandOn, k: number): HandOn => {
 		fingers: unit(a.fingers, b.fingers),
 		palm: unit(a.palm, b.palm),
 		elbow: unit(a.elbow, b.elbow),
+		skin: k > 0.5 ? b.skin : a.skin,
 	};
 };
