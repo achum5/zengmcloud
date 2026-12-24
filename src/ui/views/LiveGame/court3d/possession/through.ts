@@ -3102,6 +3102,11 @@ export const throughJumpers = (
 		} else {
 			// Check the drawn drift too. Even a slower exit can change the
 			// acceleration needed to cover the same ground before takeoff.
+			const clearApproach = (move: Move, launch: number, speed: number) => {
+				const trial = { ...move, t0: launch, t1: off, v1: speed };
+				fitStride(trial);
+				return driveStrideClear(tracks, tr, trial);
+			};
 			let fallback: ReturnType<typeof landing>;
 			let fallbackSpeed = vd;
 			let lowestPeak = Infinity;
@@ -3133,12 +3138,8 @@ export const throughJumpers = (
 						}
 						continue;
 					}
-					if (drib) {
-						const trial = { ...A, t1: off, v1: speed };
-						fitStride(trial);
-						if (!driveStrideClear(tracks, tr, trial)) {
-							continue;
-						}
+					if (drib && !clearApproach(A, A.t0, speed)) {
+						continue;
 					}
 				}
 				finish = landing(speed);
@@ -3199,6 +3200,9 @@ export const throughJumpers = (
 								// the whole drive from rest. A cut with an unverified
 								// incoming stride still requires a fully capped fit.
 								if (lead && (!commit || (!lead.fromRest && stride.vc > TOP_RUN))) {
+									continue;
+								}
+								if (!clearApproach(A, launch, speed)) {
 									continue;
 								}
 								const candidate = landing(speed);

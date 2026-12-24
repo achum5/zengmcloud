@@ -757,11 +757,31 @@ describe("on through the catch", () => {
 					);
 					tight.start = { ...tight.moves[0]!.from };
 					const guarded = structuredClone(tight);
+					// A rotating defender can cover the preferred early launch.
+					const rotation = track([{
+						...run(900, 1900, 28.85, 28.85), steady: true, v0: 14, v1: 14,
+						from: { x: 28.85, y: 13 }, to: { x: 28.85, y: 27 },
+					}]);
+					rotation.team = 1;
+					rotation.pid = 2;
+					const retry = structuredClone(tight);
+					assert.strictEqual(throughJumpers(new Map([[5, retry], [2, rotation]]), sequence), 1);
+					const drive = retry.moves[3]!;
+					assert.strictEqual(drive.t1, 1830);
+					assert.strictEqual(drive.t0, retry.moves[2]!.t1);
+					assert.strictEqual(drive.v1, retry.moves[4]!.v0);
+					assert.isAtMost(runShape(distance, (drive.t1 - drive.t0) / 1000, entry, drive.v1).vc, 18);
 					const oneSided = structuredClone(tight);
 					delete oneSided.moves[3]!.v0;
 					throughJumpers(new Map([[5, oneSided]]), sequence);
 					throughJumpers(new Map([[5, tight]]), sequence);
 					assert.deepEqual(oneSided.moves, tight.moves);
+					const separation = (player: Track) => Math.min(...Array.from({ length: 931 }, (_, i) =>
+						Math.hypot(spotAt(player, 900 + i).x - 28.85, spotAt(rotation, 900 + i).y - 20),
+					));
+					assert.strictEqual(drive.v1, 2.6);
+					assert.isBelow(separation(tight), 1.5);
+					assert.isAbove(separation(retry), 1.5);
 					const x = 35.45;
 					const defender = track([{ ...run(350, 950, x, x), steady: true,
 						v0: 16, v1: 16, from: { x, y: 15.2 }, to: { x, y: 24.8 } }]);
