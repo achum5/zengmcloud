@@ -100,7 +100,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // back, upright, each the picture between a panel per team over the score, a
 // small one on an end's wall (its build_slab); Levien Gymnasium's none over the
 // floor, two big screens on one end's wall and an old scoreboard of bulbs on the
-// other's (its build_gym).
+// other's (its build_gym); Allen Fieldhouse's four over a painted case of digits,
+// the team's name in letters standing on top, four more in under it, a wide one on
+// the walls across two of the upper corners (its build_marquee).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -141,6 +143,7 @@ export const BUILDING_BOARDS = [
 	"hood",
 	"slab",
 	"gym",
+	"marquee",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
