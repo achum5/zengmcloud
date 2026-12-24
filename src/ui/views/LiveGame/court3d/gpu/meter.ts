@@ -106,7 +106,14 @@ type Lates = {
 	freeHalf: number;
 	// (Every late one, the page's or not: what kept it, and how many frames
 	// the screen went without for it - see lostText.)
-	lost: { by: string; n: number; from: number; to: number }[];
+	// (`known`: told, not worked out.)
+	lost: {
+		by: string;
+		known: boolean;
+		n: number;
+		from: number;
+		to: number;
+	}[];
 	on: number;
 	onSent: number;
 	onBoard: number;
@@ -177,11 +184,11 @@ const keptBy = (
 const lostText = (l: Lates): string | undefined => {
 	const by = new Map<string, number>();
 	for (const x of l.lost) {
-		const why = fullsAt.some(
-			(at) => at >= x.from && at <= x.to + CLEARS_TOLD_MS,
-		)
-			? "memory cleared through"
-			: x.by;
+		const why =
+			!x.known &&
+			fullsAt.some((at) => at >= x.from && at <= x.to + CLEARS_TOLD_MS)
+				? "memory cleared through"
+				: x.by;
 		by.set(why, (by.get(why) ?? 0) + x.n);
 	}
 	if (by.size === 0) {
@@ -403,6 +410,7 @@ export const meterTick = (
 		gl,
 		still = false,
 		gap: kept,
+		by,
 	}: {
 		gpu: boolean | undefined;
 		fps: number;
@@ -440,6 +448,9 @@ export const meterTick = (
 		// worked out ahead for it never was drawn (see Court3D's frame
 		// loop): for its line if it is slow.
 		gap?: string;
+		// What a frame late is put down to, where that is known (worked out
+		// off the page: see far/aheadOfScreen.ts).
+		by?: string;
 	},
 ) => {
 	const last = m.lastAt;
@@ -512,7 +523,8 @@ export const meterTick = (
 		l.idle.push(Math.max(0, gap - page - (parts.page ?? 0)));
 		if (gap > due * LOST) {
 			l.lost.push({
-				by: keptBy(m.work.at(-1)!, parts, m.parts.at(-1)?.timed ?? 0, due),
+				by:
+					by ?? keptBy(m.work.at(-1)!, parts, m.parts.at(-1)?.timed ?? 0, due),
 				n: gap / due - 1,
 				from: now - gap,
 				to: now,

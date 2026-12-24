@@ -1,4 +1,6 @@
 import { detailNow, detailTop } from "../detail.ts";
+import { cardHow } from "../far/cardWire.ts";
+import { farOf } from "../far/farCard.ts";
 import { coarseHere } from "../here.ts";
 import {
 	type Fetched,
@@ -544,15 +546,7 @@ export type GpuScene = Scene;
 // A card, on the canvas the game is shown on - undefined if there is none to
 // be had (today's drawing, then).
 const worksOnto = (canvas: PicCanvas): Works | undefined => {
-	const gl = gl2Of(canvas, {
-		alpha: false,
-		antialias: true,
-		depth: true,
-		stencil: true,
-		premultipliedAlpha: false,
-		preserveDrawingBuffer: false,
-		failIfMajorPerformanceCaveat: !glForced(),
-	});
+	const gl = gl2Of(canvas, cardHow(glForced()));
 	if (!gl) {
 		return undefined;
 	}
@@ -1623,7 +1617,7 @@ export const prepGpu = (
 		} else if (
 			!step &&
 			!f.warm &&
-			sc.waits &&
+			(sc.waits || farOf(gl)) &&
 			from - sc.cardAt >
 				(sc.soon
 					? CARD_LOOK_MS
@@ -1637,10 +1631,23 @@ export const prepGpu = (
 				sc.looked = { px: W * H, n: 0 };
 			}
 			sc.looked.n += 1;
+			const there = farOf(gl);
+			if (there) {
+				// (The card on the page's thread: timed there, told here once it
+				// has been - see far/farCard.ts.)
+				const px = W * H;
+				sc.cardAt = from;
+				there.time((took) => {
+					sc.whole = { ms: took, px, at: performance.now() };
+				});
+			}
 			// (Not each part while the picture's size is in question: the
 			// whole of it, each time.)
-			probe =
-				!sc.soon && sc.logged && sc.looks === CARD_PARTS_AT ? "parts" : "whole";
+			probe = there
+				? undefined
+				: !sc.soon && sc.logged && sc.looks === CARD_PARTS_AT
+					? "parts"
+					: "whole";
 			if (probe === "parts") {
 				from = waitCard();
 			}

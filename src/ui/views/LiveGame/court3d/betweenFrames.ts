@@ -216,6 +216,9 @@ const starvedOf = (held: ReadonlySet<Kind>): Piece | undefined => {
 };
 const turn = (now: number) => {
 	asked = false;
+	if (given) {
+		return;
+	}
 	const gameOn = now - drawnAt < 2 * gameGap + 50;
 	// (A game being drawn: just after one of its frames - not a fast
 	// screen's in between, when its next is nearer than the time it took.
@@ -228,9 +231,31 @@ const turn = (now: number) => {
 		soon();
 		return;
 	}
+	work(now, (gameOn ? nextFrameAt(slotAt) : now + 1000 / 60) - RESERVE_MS);
+	if (queue.length > 0) {
+		soon();
+	}
+};
+// (Its turns given it instead, one after each frame worked out: a court whose
+// frames are worked out ahead of the screen - see far/aheadOfScreen.ts - has
+// time to spare as long as it has enough of them in hand, whenever the screen's
+// next is.)
+let given = false;
+export const turnsGiven = (on: boolean) => {
+	given = on;
+	if (!on && queue.length > 0) {
+		soon();
+	}
+};
+export const turnGiven = (till: number) => {
+	if (queue.length > 0) {
+		work(performance.now(), till);
+	}
+};
+const work = (now: number, till: number) => {
 	lastTurn = now;
 	turns += 1;
-	deadline = (gameOn ? nextFrameAt(slotAt) : now + 1000 / 60) - RESERVE_MS;
+	deadline = till;
 	// (Those nobody wants any more, out of the line.)
 	for (let i = queue.length - 1; i >= 0; i--) {
 		if (queue[i]!.wanted?.() === false) {
@@ -290,12 +315,9 @@ const turn = (now: number) => {
 		run(starved);
 	}
 	fit((q) => !held.has(q.kind) && q.by === undefined);
-	if (queue.length > 0) {
-		soon();
-	}
 };
 const soon = () => {
-	if (asked) {
+	if (asked || given) {
 		return;
 	}
 	asked = true;
