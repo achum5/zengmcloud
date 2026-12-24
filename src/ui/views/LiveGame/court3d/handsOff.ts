@@ -41,7 +41,6 @@ import {
 	legsOwn,
 	legWith,
 } from "./legsApart.ts";
-import { armMoved } from "./contact.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
 	armsDrawn,
@@ -335,6 +334,126 @@ const offOwn = (
 // ball: his elbow alone goes round.
 export type ArmOff = readonly [number, number, number, number, number, number];
 const NONE: ArmOff = [0, 0, 0, 0, 0, 0];
+// HOW FAR ROUND HIS ELBOW GOES. An elbow, his shoulder and his hand where they
+// are, goes nowhere but round the line between them: so how far it goes is told
+// that way (a radian of it as so many feet), not as so far across. Told across,
+// an elbow asked for on the other side of that line went over it all at once,
+// thrown its whole width from one frame to the next.
+const ROUND = 0.6;
+// (No further round than this, radians. An elbow asked for right over on the
+// other side can go either way: neither, there, and less and less of the way
+// from this near it.)
+const ROUND_MOST = 2.4;
+const ROUND_EITHER = 0.7;
+// (An arm this straight, feet its elbow is off the line, has no way of its own
+// for it to be round to.)
+const ROUND_BENT = 0.08;
+// WHERE A HAND CAN GO: out from his shoulder the way it is from it, no nearer
+// than so much of his arm's length (it was drawn back right over his shoulder,
+// and his arm turned over with it), and no further than his arm reaches short of
+// straight (it was drawn out past its own length).
+const HAND_NEAR = 0.46;
+const HAND_FAR = 0.985;
+// (`x`, never past `room` - and none of it held back till it is most of it.)
+const within = (x: number, room: number) => {
+	if (x <= 0) {
+		return x;
+	}
+	if (room <= 0) {
+		return 0;
+	}
+	const k = (x / room) ** 2;
+	return x / Math.sqrt(Math.sqrt(1 + k * k));
+};
+// An arm in the terms of that line: along it, and off it to his elbow.
+const lined = ({ root, mid, end }: Limb) => {
+	const f = end.f - root.f;
+	const s = end.s - root.s;
+	const u = end.u - root.u;
+	const d = Math.hypot(f, s, u) || 1e-6;
+	const k = { f: f / d, s: s / d, u: u / d };
+	const mf = mid.f - root.f;
+	const ms = mid.s - root.s;
+	const mu = mid.u - root.u;
+	const x = mf * k.f + ms * k.s + mu * k.u;
+	return {
+		d,
+		k,
+		A: Math.hypot(mf, ms, mu),
+		B: Math.hypot(end.f - mid.f, end.s - mid.s, end.u - mid.u),
+		o: { f: mf - k.f * x, s: ms - k.s * x, u: mu - k.u * x },
+	};
+};
+// His arm with his hand gone `by`, his elbow carried over with it by the
+// shortest turn there is and then `round` that line.
+const armGone = (arm: Limb, by: V3, round: number): Limb => {
+	const { root, end, tip } = arm;
+	const { d, k, A, B, o } = lined(arm);
+	const L = A + B;
+	const nearer = -(by.f * k.f + by.s * k.s + by.u * k.u);
+	const back = nearer - within(nearer, d - HAND_NEAR * L);
+	let f = end.f - root.f + by.f + k.f * back;
+	let s = end.s - root.s + by.s + k.s * back;
+	let u = end.u - root.u + by.u + k.u * back;
+	const far = Math.hypot(f, s, u) || 1e-6;
+	const D = d + within(far - d, HAND_FAR * L - d);
+	const kf = f / far;
+	const ks = s / far;
+	const ku = u / far;
+	f = kf * D;
+	s = ks * D;
+	u = ku * D;
+	const x = (D * D + A * A - B * B) / (2 * D);
+	const h = Math.sqrt(Math.max(0, A * A - x * x));
+	const turn =
+		(o.f * kf + o.s * ks + o.u * ku) /
+		Math.max(0.05, 1 + k.f * kf + k.s * ks + k.u * ku);
+	let of = o.f - turn * (k.f + kf);
+	let os = o.s - turn * (k.s + ks);
+	let ou = o.u - turn * (k.u + ku);
+	const n = Math.hypot(of, os, ou) || 1e-6;
+	of /= n;
+	os /= n;
+	ou /= n;
+	const a = round / ROUND;
+	const q = a / Math.sqrt(1 + (a / ROUND_MOST) ** 2);
+	const c = Math.cos(q) * h;
+	const g = Math.sin(q) * h;
+	const gone: Limb = {
+		root,
+		mid: {
+			f: root.f + kf * x + of * c + (ks * ou - ku * os) * g,
+			s: root.s + ks * x + os * c + (ku * of - kf * ou) * g,
+			u: root.u + ku * x + ou * c + (kf * os - ks * of) * g,
+		},
+		end: { f: root.f + f, s: root.s + s, u: root.u + u },
+	};
+	if (tip) {
+		gone.tip = {
+			f: tip.f + gone.end.f - end.f,
+			s: tip.s + gone.end.s - end.s,
+			u: tip.u + gone.end.u - end.u,
+		};
+	}
+	return gone;
+};
+// How far his hand and his elbow go, for them to be there.
+const offTo = (arm: Limb, end: V3, mid: V3): ArmOff => {
+	const l = armGone(arm, end, 0);
+	const { k, o } = lined(l);
+	const { o: p } = lined({ ...l, mid });
+	const on = o.f * p.f + o.s * p.s + o.u * p.u;
+	const by =
+		k.f * (o.s * p.u - o.u * p.s) +
+		k.s * (o.u * p.f - o.f * p.u) +
+		k.u * (o.f * p.s - o.s * p.f);
+	const a = Math.atan2(by, on);
+	const bent = o.f * o.f + o.s * o.s + o.u * o.u;
+	const w =
+		smooth01((Math.PI - Math.abs(a)) / ROUND_EITHER) *
+		(bent / (bent + ROUND_BENT ** 2));
+	return [a * w * ROUND, 0, 0, end.f, end.s, end.u];
+};
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 export const armOff = (
 	st: PlayerState,
@@ -486,14 +605,16 @@ export const armOff = (
 	const m1 = my - M.y;
 	const e0 = ex - E.x;
 	const e1 = ey - E.y;
-	return [
-		m0 * c + m1 * sn,
-		m0 * sn - m1 * c,
-		mz - M.z,
-		e0 * c + e1 * sn,
-		e0 * sn - e1 * c,
-		ez - E.z,
-	];
+	const { mid } = arm;
+	return offTo(
+		arm,
+		{ f: e0 * c + e1 * sn, s: e0 * sn - e1 * c, u: ez - E.z },
+		{
+			f: mid.f + m0 * c + m1 * sn,
+			s: mid.s + m0 * sn - m1 * c,
+			u: mid.u + mz - M.z,
+		},
+	);
 };
 // How much an arm's elbow is out from the line of it (shoulder to wrist) the
 // same way as another's: all, about the same way; none, a quarter of the way
@@ -602,17 +723,17 @@ const ontoHim = (
 	const y = ((dy / d) * go) / AHEAD_MORE;
 	const f = x * c + y * sn;
 	const s = x * sn - y * c;
-	return [f / 2, s / 2, 0, f, s, 0];
+	return [0, 0, 0, f, s, 0];
 };
 const offLen = (v: ArrayLike<number>, i = 0) =>
 	Math.hypot(v[i]!, v[i + 1]!, v[i + 2]!) +
 	Math.hypot(v[i + 3]!, v[i + 4]!, v[i + 5]!);
 // His arm with its elbow and hand gone that far (`k` times it).
 const armWith = (arm: Limb, v: ArrayLike<number>, i = 0, k = 1): Limb =>
-	armMoved(
+	armGone(
 		arm,
 		{ f: v[i + 3]! * k, s: v[i + 4]! * k, u: v[i + 5]! * k },
-		{ f: v[i]! * k, s: v[i + 1]! * k, u: v[i + 2]! * k },
+		v[i]! * k,
 	);
 
 // HIS OWN BODY IN HIS ARM'S WAY (see ownBody.ts): how far its elbow and hand
@@ -630,20 +751,11 @@ const offHimself = (
 		return undefined;
 	}
 	const c = CLEARED;
-	// (His elbow on round the way it is out: see handsOffBodies.)
-	const w = sameSide(arm, {
-		root: arm.root,
-		mid: { f: c.mf, s: c.ms, u: c.mu },
-		end: { f: c.ef, s: c.es, u: c.eu },
-	});
-	return [
-		(c.mf - arm.mid.f) * w,
-		(c.ms - arm.mid.s) * w,
-		(c.mu - arm.mid.u) * w,
-		c.ef - arm.end.f,
-		c.es - arm.end.s,
-		c.eu - arm.end.u,
-	];
+	return offTo(
+		arm,
+		{ f: c.ef - arm.end.f, s: c.es - arm.end.s, u: c.eu - arm.end.u },
+		{ f: c.mf, s: c.ms, u: c.mu },
+	);
 };
 
 // (Each man's skeleton as his pose has it, worked out once a moment for
@@ -747,8 +859,10 @@ const handsOnThem = (
 				}
 				mind += f[k];
 				const sk = bonesOf(p);
+				const by0 = byAt(tl, p.pid, f, side, t, bodyFor);
+				const root = bodyPoint(p, (k === "R" ? sk.armR : sk.armL).root);
 				const on = handOnHim(
-					bodyPoint(p, (k === "R" ? sk.armR : sk.armL).root),
+					root,
 					p.yaw,
 					p,
 					side,
@@ -757,7 +871,14 @@ const handsOnThem = (
 					f.up,
 					f.round,
 					1,
-					overAt(tl, p.pid, f, side, t, bodyFor),
+					by0.over,
+					by0.yaw === undefined
+						? undefined
+						: {
+								root: { x: q.x + by0.x, y: q.y + by0.y, z: q.z + by0.z },
+								yaw: by0.yaw,
+								w: by0.w,
+							},
 				);
 				if (on) {
 					const by = f[k] * on.w;
@@ -1121,6 +1242,7 @@ const lookAtStep = (
 	return out;
 };
 // (Each arm's: the furthest still in of a step and those either side.)
+const ROUND_IT = [-ROOM_STEP, 0, ROOM_STEP] as const;
 const clearAtStep = (
 	tl: CourtTimeline,
 	pid: number,
@@ -1131,11 +1253,18 @@ const clearAtStep = (
 		lookAtStep(tl, pid, x, bodyFor),
 	);
 	const { mean } = near[0]!;
-	if (near.every((x) => x.still === NO_BACK)) {
+	if (mean === NO_BACK && near.every((x) => x.still === NO_BACK)) {
 		return mean;
 	}
 	const by = [...mean];
 	for (const arm of [0, 6]) {
+		// (On the ball at a step or the one either side, his hand stays with it:
+		// it is not feet off to the side the moment the ball leaves it.)
+		const free = Math.min(
+			...ROUND_IT.map(
+				(x) => backsAtStep(tl, h + x, bodyFor).get(pid)?.free[arm ? 1 : 0] ?? 1,
+			),
+		);
 		let most = NO_BACK;
 		for (const { still } of near) {
 			if (offLen(still, arm) > offLen(most, arm)) {
@@ -1143,7 +1272,7 @@ const clearAtStep = (
 			}
 		}
 		for (let k = arm; k < arm + 6; k++) {
-			by[k]! += most[k]!;
+			by[k] = (by[k]! + most[k]!) * (k < arm + 3 ? 1 : free);
 		}
 	}
 	return by;
@@ -1185,15 +1314,30 @@ export const handsOffAhead = (
 // they are at the step, the most of it and those either side, the mean of that
 // and those either side, and eased between: his hand is up off the man before
 // his arm gets there, and comes down on him after it.
-const overs = new WeakMap<CourtTimeline, Map<number, Map<string, number>>>();
-const overAtStep = (
+// AND HOW HE STANDS BY HIM, the same: his shoulder off the man, and the way he
+// faces. Where a hand goes on a man is told from those, and told from them as
+// they are at the moment - his shoulder swung on in a stride, a body turned by a
+// step - it slid across the man and back between one frame and the next.
+type By = {
+	over: number;
+	x: number;
+	y: number;
+	z: number;
+	// How much of his arm gets to him.
+	w: number;
+	// (None: the two of them not near each other at that step.)
+	yaw?: number;
+};
+const APART: By = { over: 0, x: 0, y: 0, z: 0, w: 0 };
+const overs = new WeakMap<CourtTimeline, Map<number, Map<string, By>>>();
+const byAtStep = (
 	tl: CourtTimeline,
 	pid: number,
 	f: Feel,
 	side: 1 | -1,
 	h: number,
 	bodyFor: (pid: number) => Body,
-): number => {
+): By => {
 	let steps = overs.get(tl);
 	if (!steps) {
 		steps = new Map();
@@ -1205,63 +1349,113 @@ const overAtStep = (
 		keepIn(steps, h, step, STEPS_KEPT);
 	}
 	const key = `${pid} ${f.pid} ${side}`;
-	let over = step.get(key);
-	if (over === undefined) {
-		over = 0;
+	let by = step.get(key);
+	if (!by) {
+		by = APART;
 		const all = backsAtStep(tl, h, bodyFor);
 		const me = all.get(pid);
 		const him = all.get(f.pid);
 		if (me && him) {
 			const body = bodyFor(f.pid);
-			over = Math.min(
-				OVER_MOST,
-				overHim(
-					bodyPoint(me.p, me.arms[side === 1 ? 1 : 0].root),
-					me.p.yaw,
-					side,
-					torsoOf(him.p, body, him.sk),
-					bodyFor(pid),
-					f.up,
-					f.round,
-					rodsOf(
-						him.arms.map((l) => [
-							bodyPoint(him.p, l.root),
-							bodyPoint(him.p, l.mid),
-							bodyPoint(him.p, l.end),
-						]),
-						body.H / TALL,
-					),
+			const { yaw } = me.p;
+			const root = bodyPoint(me.p, me.arms[side === 1 ? 1 : 0].root);
+			const T = torsoOf(him.p, body, him.sk);
+			const mine = bodyFor(pid);
+			const over = overHim(
+				root,
+				yaw,
+				side,
+				T,
+				mine,
+				f.up,
+				f.round,
+				rodsOf(
+					him.arms.map((l) => [
+						bodyPoint(him.p, l.root),
+						bodyPoint(him.p, l.mid),
+						bodyPoint(him.p, l.end),
+					]),
+					body.H / TALL,
 				),
 			);
+			by = {
+				over: Math.min(OVER_MOST, over),
+				x: root.x - him.p.x,
+				y: root.y - him.p.y,
+				z: root.z - him.p.z,
+				w: handOnHim(root, yaw, me.p, side, T, mine, f.up, f.round, 1)?.w ?? 0,
+				yaw,
+			};
 		}
-		step.set(key, over);
+		step.set(key, by);
 	}
-	return over;
+	return by;
 };
 // (No further off him than this, feet: past that, it is not on him at all.)
 const OVER_MOST = 0.6;
 // (The man those arms were made for.)
 const TALL = 7.06;
-const overAt = (
+const byAt = (
 	tl: CourtTimeline,
 	pid: number,
 	f: Feel,
 	side: 1 | -1,
 	t: number,
 	bodyFor: (pid: number) => Body,
-): number => {
+): By => {
 	const g = stepOf(t);
+	const u = (t - g) / ROOM_STEP;
 	const at = [-3, -2, -1, 0, 1, 2, 3, 4].map((k) =>
-		overAtStep(tl, pid, f, side, g + k * ROOM_STEP, bodyFor),
+		byAtStep(tl, pid, f, side, g + k * ROOM_STEP, bodyFor),
 	);
-	const most = [1, 2, 3, 4, 5, 6].map((k) =>
-		Math.max(at[k - 1]!, at[k]!, at[k + 1]!),
-	);
-	const mean = (k: number) => (most[k - 1]! + most[k]! + most[k + 1]!) / 3;
-	return Math.max(
+	const eased = (of: (k: number) => number) => {
+		const mean = (k: number) => (of(k - 1) + of(k) + of(k + 1)) / 3;
+		return curveThrough(mean(2), mean(3), mean(4), mean(5), u);
+	};
+	const over = Math.max(
 		0,
-		curveThrough(mean(1), mean(2), mean(3), mean(4), (t - g) / ROOM_STEP),
+		eased((k) => Math.max(at[k - 1]!.over, at[k]!.over, at[k + 1]!.over)),
 	);
+	// (At a step they were not near each other, as at the nearest they were; his
+	// turn from the one to the next the short way round.)
+	let near = [3, 4, 2, 5, 1, 6].find((k) => at[k]!.yaw !== undefined);
+	if (near === undefined) {
+		return { ...APART, over };
+	}
+	// (Not near each other at a step, no hand on him there.)
+	const at0 = [...at];
+	const by: (By & { yaw: number })[] = [];
+	const put = (k: number, last: number) => {
+		const to = at[k]!.yaw === undefined ? at[last]! : at[k]!;
+		const was = by[last]?.yaw ?? to.yaw!;
+		const turn = to.yaw! - was;
+		by[k] = {
+			...to,
+			yaw: was + turn - 2 * Math.PI * Math.round(turn / (2 * Math.PI)),
+		};
+		at[k] = to;
+	};
+	put(near, near);
+	for (let k = near - 1; k >= 1; k--) {
+		put(k, k + 1);
+	}
+	for (; near < 6; near++) {
+		put(near + 1, near);
+	}
+	return {
+		over,
+		x: eased((k) => by[k]!.x),
+		y: eased((k) => by[k]!.y),
+		z: eased((k) => by[k]!.z),
+		yaw: eased((k) => by[k]!.yaw),
+		w: Math.max(
+			0,
+			Math.min(
+				1,
+				eased((k) => at0[k]!.w),
+			),
+		),
+	};
 };
 // (Each man's means for a step - see stepMeans: kept, worked out once a
 // step; none, nobody near him all through it.)
@@ -1294,6 +1488,67 @@ const curveOf = (
 	keepIn(mine, g, out, STEPS_KEPT);
 	return out;
 };
+// HOW QUICK HIS HANDS GO, told from the steps round a moment: across the floor
+// (feet a second: x, y, z), and by his own body. A hand on its way by a thing is
+// in it for a frame or two - and taken out of it for just those, it went out to
+// the side and back in thirty milliseconds, as no hand does. So whatever is done
+// at the moment is only as much as a hand going by that quick could do.
+type Goes = {
+	hands: readonly [Pt3, Pt3];
+	// (Him.)
+	x: number;
+	y: number;
+	own: readonly [number, number];
+};
+const goesAt = (
+	tl: CourtTimeline,
+	pid: number,
+	g: number,
+	u: number,
+	bodyFor: (pid: number) => Body,
+): Goes | undefined => {
+	const [a, b, c, d] = [-1, 0, 1, 2].map((k) =>
+		backsAtStep(tl, g + k * ROOM_STEP, bodyFor).get(pid),
+	);
+	if (!a || !b || !c || !d) {
+		return undefined;
+	}
+	const late = Math.max(0, u - 0.5);
+	const soon = Math.max(0, 0.5 - u);
+	const eased = (of: (q: Backs) => number) => {
+		const [p, q, r, s] = [of(a), of(b), of(c), of(d)];
+		return (
+			(((q - p) * soon + (r - q) * (1 - soon - late) + (s - r) * late) * 1000) /
+			ROOM_STEP
+		);
+	};
+	const hand = (i: 0 | 1): Pt3 => {
+		const at = (q: Backs) => bodyPoint(q.p, q.arms[i].end);
+		return {
+			x: eased((q) => at(q).x),
+			y: eased((q) => at(q).y),
+			z: eased((q) => at(q).z),
+		};
+	};
+	const own = (i: 0 | 1) =>
+		Math.hypot(
+			eased((q) => q.arms[i].end.f),
+			eased((q) => q.arms[i].end.s),
+			eased((q) => q.arms[i].end.u),
+		);
+	return {
+		hands: [hand(0), hand(1)],
+		x: eased((q) => q.p.x),
+		y: eased((q) => q.p.y),
+		own: [own(0), own(1)],
+	};
+};
+// (The share of a move of `far` feet a hand going `v` by it makes: no more than
+// so far, over the square of that.)
+const LEFT_BY = 20;
+const OWN_BY = 6;
+const inTime = (far: number, v: number, by: number) =>
+	1 / Math.sqrt(1 + ((far * v * v) / by) ** 2);
 // WHAT THE FRAMES OF THE NEXT STEP READ, for these men, a frame at `t` having
 // all of its own: the last of the steps they read worked out (see
 // handsOffAhead) - and the one after it, so a frame come late has that much in
@@ -1381,10 +1636,30 @@ export const handsOffBodies = (
 		dapsOn(players, bodyFor);
 		handsOnThem(players, bodyFor, bonesOf, torsoAt, on.tl, on.t);
 	}
-	const here: (ArmHere & { p: PlayerState; hand: "R" | "L" })[] = [];
+	// (How quick a hand of his goes by the nearest of the others.)
+	const paces = new Map<PlayerState, Goes | undefined>();
+	const byThem = (p: PlayerState, mine: Goes, v: Pt3) => {
+		let near = Infinity;
+		let who: PlayerState | undefined;
+		for (const o of players) {
+			const d = o === p ? Infinity : Math.hypot(o.x - p.x, o.y - p.y);
+			if (o.shown && d < near) {
+				near = d;
+				who = o;
+			}
+		}
+		if (who && !paces.has(who)) {
+			paces.set(who, on && goesAt(on.tl, who.pid, g, u, bodyFor));
+		}
+		const his = (who && paces.get(who)) ?? mine;
+		return Math.hypot(v.x - his.x, v.y - his.y, v.z);
+	};
+	const here: (ArmHere & { p: PlayerState; hand: "R" | "L"; arm: Limb })[] = [];
 	for (const p of players) {
+		const goes = on && goesAt(on.tl, p.pid, g, u, bodyFor);
 		if (on) {
 			p.easedOff = true;
+			p.handPace = goes?.own;
 		}
 		const rim = offRim(p);
 		if (letBe(p.anim) || rim <= 0) {
@@ -1427,17 +1702,12 @@ export const handsOffBodies = (
 			// What is left in him, out of him.
 			const so = eased ? armWith(arm, by) : arm;
 			const more = them ? armOff(p, so, them, torsoAt(p), w) : undefined;
+			const far = more
+				? Math.max(Math.abs(more[0]), Math.hypot(more[3], more[4], more[5]))
+				: 0;
 			const all = more
-				? 1 -
-					smooth01(
-						(Math.max(
-							Math.hypot(more[0], more[1], more[2]),
-							Math.hypot(more[3], more[4], more[5]),
-						) -
-							LEFT_ALL -
-							held * LEFT_HELD) /
-							LEFT_NONE,
-					)
+				? (1 - smooth01((far - LEFT_ALL - held * LEFT_HELD) / LEFT_NONE)) *
+					(goes ? inTime(far, byThem(p, goes, goes.hands[i]), LEFT_BY) : 1)
 				: 0;
 			const mw = still * all;
 			// (His elbow on round the way it is going, not over to the other
@@ -1457,6 +1727,7 @@ export const handsOffBodies = (
 				here.push({
 					p,
 					hand,
+					arm: l,
 					at: [
 						bodyPoint(p, l.root),
 						bodyPoint(p, l.mid),
@@ -1466,6 +1737,7 @@ export const handsOffBodies = (
 					size: body.H / TALL,
 					free: w,
 					by: [...NONE],
+					v: goes?.hands[i],
 				});
 			}
 		}
@@ -1482,17 +1754,21 @@ export const handsOffBodies = (
 			}
 		}
 	}
-	for (const { p, hand, by } of here) {
+	for (const { p, hand, by, arm } of here) {
+		if (by.every((x) => x === 0)) {
+			continue;
+		}
 		const c = Math.cos(p.yaw);
 		const s = Math.sin(p.yaw);
-		const mine = [
-			by[0]! * c + by[1]! * s,
-			by[0]! * s - by[1]! * c,
-			by[2]!,
-			by[3]! * c + by[4]! * s,
-			by[3]! * s - by[4]! * c,
-			by[5]!,
-		].map((x) => Math.round(x / q));
+		const mine = offTo(
+			arm,
+			{ f: by[3]! * c + by[4]! * s, s: by[3]! * s - by[4]! * c, u: by[5]! },
+			{
+				f: arm.mid.f + by[0]! * c + by[1]! * s,
+				s: arm.mid.s + by[0]! * s - by[1]! * c,
+				u: arm.mid.u + by[2]!,
+			},
+		).map((x) => Math.round(x / q));
 		if (mine.some((x) => x !== 0)) {
 			const had = p.handsOff?.[hand] ?? NONE;
 			p.handsOff = {
@@ -1509,6 +1785,9 @@ export const handsOffBodies = (
 const TOES_UP = 0.155;
 const IN_AIR = [0.02, 0.15] as const;
 const SWUNG_MS = 120;
+// (How quick a foot swings by, feet a second, from how far it goes over how long:
+// gathering all the way to mid-swing, and slowing from there.)
+const SWUNG_BY = 30_000;
 // (Two men with nothing of their legs near each other: feet, middle to middle.)
 const LEGS_NEAR = 4.5;
 // (Told in steps of this, feet.)
@@ -1536,8 +1815,12 @@ const legsOffBodies = (
 				const up = Math.min(at[2].z - body.ankleH, at[3].z - TOES_UP * size);
 				// (Swung through low, its toes all but along the floor, it is as
 				// free: so long after it came up, before it comes down.)
-				const { swing = 0, swingMs = 0 } = p.feet?.[k] ?? {};
+				const { swing = 0, swingMs = 0, takes } = p.feet?.[k] ?? {};
 				const since = Math.min(swing, 1 - swing) * swingMs;
+				const goes =
+					swingMs > 0
+						? (SWUNG_BY * swing * swing * (1 - swing) * (1 - swing)) / swingMs
+						: 0;
 				return {
 					was: at,
 					at,
@@ -1546,6 +1829,7 @@ const legsOffBodies = (
 						smooth01((up - IN_AIR[0]) / IN_AIR[1]),
 						smooth01(since / SWUNG_MS),
 					),
+					v: takes ? [takes[0] * goes, takes[1] * goes] : undefined,
 					by: [0, 0, 0, 0],
 				};
 			};
@@ -1680,8 +1964,16 @@ export const clearAsDrawn = (
 			Math.hypot(l.end.f - arm.end.f, l.end.s - arm.end.s, l.end.u - arm.end.u),
 		);
 		const w =
-			(1 - smooth01((far - LEFT_OWN) / LEFT_OWN_NONE)) * sameSide(arm, l);
-		return w >= 1 ? l : w <= 0 ? arm : mixLimb(arm, l, w);
+			(1 - smooth01((far - LEFT_OWN) / LEFT_OWN_NONE)) *
+			sameSide(arm, l) *
+			(st.handPace
+				? inTime(far, st.handPace[hand === "R" ? 0 : 1], OWN_BY)
+				: 1);
+		return w >= 1
+			? l
+			: w <= 0
+				? arm
+				: mixLimb(arm, l, w, hand === "R" ? -1 : 1);
 	};
 	const armR = wristGives(clear(wristGives(sk.armR), "R"));
 	const armL = wristGives(clear(wristGives(sk.armL), "L"));
