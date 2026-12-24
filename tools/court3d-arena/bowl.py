@@ -5289,6 +5289,72 @@ def face_the_floor(objs, seats=()):
     print("faced the floor:", flipped, "of", total, "faces turned,", unseen, "seen by none,", hidden, "between two others left out,", backs, "given a back of their own")
 
 
+def into_the_open(objs):
+    """The steel's corners a beam's end has inside a joint, or out past a wall:
+    dark there, and as the light runs from one end of a beam to the other, dark
+    all along it (Kirby Sports Center's white bars came out black). Each is
+    moved along its beam to where it first has room round it, for the bake of
+    the corners alone. What was moved, to be put back: [(mesh, vertex, where)]."""
+    from mathutils.bvhtree import BVHTree
+
+    verts, polys = [], []
+    for o in objs:
+        if o.name.split(".")[0] in SEE_THROUGH:
+            continue
+        k = len(verts)
+        verts += [v.co.copy() for v in o.data.vertices]
+        polys += [[k + i for i in p.vertices] for p in o.data.polygons]
+    tree = BVHTree.FromPolygons(verts, polys)
+    n = 60
+    looks = []
+    for i in range(n):
+        z, t = 1 - (2 * i + 1) / n, i * math.pi * (3 - math.sqrt(5))
+        looks.append(Vector((math.sqrt(1 - z * z) * math.cos(t), math.sqrt(1 - z * z) * math.sin(t), z)))
+
+    def room(p, out):
+        # (Nothing at all that way is outdoors.)
+        ways = [d for d in looks if d.dot(out) > 0.1]
+        free = 0
+        for d in ways:
+            far = tree.ray_cast(p + out * 0.06, d)[3]
+            free += far is not None and far > 1.5
+        return free > 0.6 * len(ways)
+
+    was = []
+    for o in objs:
+        if o.name.split(".")[0] != "steel":
+            continue
+        me = o.data
+        along, out = {}, {}
+        for f in me.polygons:
+            q = list(f.vertices)
+            for v in q:
+                out[v] = out.get(v, Vector((0, 0, 0))) + f.normal
+            if len(q) != 4:
+                continue
+            e = [me.vertices[q[(i + 1) % 4]].co - me.vertices[q[i]].co for i in range(4)]
+            i = max(range(4), key=lambda i: e[i].length)
+            if e[i].length < 3.0 or e[i].length < 6 * e[(i + 1) % 4].length:
+                continue
+            for j in (i, (i + 2) % 4):
+                a, b = q[j], q[(j + 1) % 4]
+                along.setdefault(a, []).append(e[j])
+                along.setdefault(b, []).append(-e[j])
+        moved = []
+        for v, ways in along.items():
+            p, up = me.vertices[v].co.copy(), out[v].normalized()
+            if up.length < 0.5 or room(p, up):
+                continue
+            to = next((q for d in (0.5, 1.0, 1.5, 2.0, 3.0, 4.5, 6.0, 8.0) for w in ways if d < 0.4 * w.length for q in (p + w.normalized() * d,) if room(q, up)), None)
+            if to is not None:
+                moved.append((v, to))
+                was.append((me, v, p))
+        for v, to in moved:
+            me.vertices[v].co = to
+    print("beams' corners lit out in the open:", len(was))
+    return was
+
+
 def out_of_sight(objs, seats):
     """The faces (the tops of the roof's beams, mostly) that nobody can see: not
     over the floor, not from the seats, not from the air anywhere in the building
@@ -5782,6 +5848,7 @@ def export_bowl(path):
             o.data.color_attributes.render_color_index = o.data.color_attributes.active_color_index
         except Exception:
             pass
+    was = into_the_open([o for o in objs if o is not probe and o.name != "seatm"]) if FACE_FIX else []
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.samples = int(os.environ.get("BAKE_SAMPLES", "128"))
@@ -5799,6 +5866,8 @@ def export_bowl(path):
     t0 = time.time()
     with bpy.context.temp_override(selected_objects=objs, selected_editable_objects=objs, active_object=objs[0], object=objs[0]):
         bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
+    for me, v, co in was:
+        me.vertices[v].co = co
     print("baked", round(time.time() - t0, 1), "s")
     # (The near side, seen from the floor only, keeps its corners' light - off
     # a lightmap of its own that goes no farther than this: a corner by itself
