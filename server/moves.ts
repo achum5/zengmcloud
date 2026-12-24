@@ -13,6 +13,7 @@ import type { TradeTeams } from "../src/common/types.ts";
 import type { NoteInfo } from "../src/ui/views/Player/Note.tsx";
 import api from "../src/worker/api/index.ts";
 import { draft, season, trade } from "../src/worker/core/index.ts";
+import { draftHeld, pickOf } from "../src/worker/core/sync/draftNight.ts";
 import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
 
@@ -128,6 +129,10 @@ const ownGame = async (gid: unknown) => {
 };
 
 const asIs = (param: unknown) => param;
+const rankedPids = (pids: any) => {
+	need(Array.isArray(pids) && pids.length < 1000);
+	return pids;
+};
 const withPid = (param: any) => {
 	need(param.pid === undefined || Number.isInteger(param.pid));
 	return param;
@@ -167,8 +172,15 @@ export const CHECKS: Record<string, (param: any) => unknown> = {
 	},
 	"main.releasePlayer": async ({ pids }) => ({ pids: await own(pids) }),
 	"main.draftUser": async (pid) => {
-		const [next] = await draft.getOrder();
-		need(next?.tid === g.get("userTid"), "It isn't your pick.");
+		need(
+			pickOf(g.get("userTid"), await draft.getOrder()),
+			"It isn't your pick.",
+		);
+		const held = await draftHeld();
+		need(
+			!held,
+			held === "start" ? "The draft hasn't started." : "The draft is paused.",
+		);
 		need(
 			(await idb.cache.players.get(pid))?.tid === PLAYER.UNDRAFTED,
 			"He isn't there to be drafted.",
@@ -337,10 +349,8 @@ export const CHECKS: Record<string, (param: any) => unknown> = {
 		need(untilStep === null || Number.isFinite(untilStep));
 		return { untilStep, unreadyOnTrade };
 	},
-	"main.faBoardSet": (pids) => {
-		need(Array.isArray(pids) && pids.length < 1000);
-		return pids;
-	},
+	"main.draftBoardSet": rankedPids,
+	"main.faBoardSet": rankedPids,
 
 	"undoLog.undo": (key) => {
 		need(Number.isInteger(key));

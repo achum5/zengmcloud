@@ -8,7 +8,10 @@
 // Gated stages, each with its own notion of a "step":
 //   - PRESEASON: one step - start the regular season.
 //   - DRAFT_LOTTERY: one step - advance past the lottery (the lottery itself
-//     still runs, inside the phase change if it wasn't revealed manually).
+//     still runs, inside the phase change if it wasn't revealed manually). In a
+//     league with a server of its own the lottery is a step before that one,
+//     and either can be for a time of day or a commissioner instead
+//     (draftNight.ts).
 //   - DRAFT: each pick is a step (overall pick number). A pick on the clock
 //     belonging to a HUMAN team never auto-advances - that user drafting IS
 //     their ready (runPicks pauses on user picks regardless, as a second line
@@ -42,6 +45,7 @@ import { roomNow } from "../../../common/roomClock.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 import { idb } from "../../db/index.ts";
 import { g, local, lock, sim, toUI } from "../../util/index.ts";
+import { NotEnoughTeamsError } from "../draft/genOrder.ts";
 import getOrder from "../draft/getOrder.ts";
 import runPicks from "../draft/runPicks.ts";
 import newPhase from "../phase/newPhase.ts";
@@ -92,10 +96,19 @@ import {
 	getRoomAutoPlayNextRunAt,
 	TIMER_OVERDUE_GRACE_MS,
 } from "./roomAutoPlayClock.ts";
+import {
+	draftHeld,
+	draftStartsBy,
+	holdLottery,
+	isServed,
+	lotteryAhead,
+	setDraftNow,
+	skipPick,
+} from "./draftNight.ts";
 import { scheduleGlance } from "./glance.ts";
 import { simmedByServer, wakeIfWaiting } from "./leagueServer.ts";
 import type { DraftReadyEntry, SyncTransport } from "./types.ts";
-import type { MpPhaseReady, Phase } from "../../../common/types.ts";
+import type { DraftPick, MpPhaseReady, Phase } from "../../../common/types.ts";
 
 const EVALUATE_INTERVAL_MS = 2000;
 
@@ -314,10 +327,16 @@ type StageInfo = {
 	// (the auto play timer) instead of being run here - see timerCrossesStop.
 	timerCrosses?: boolean;
 	onClockUser: boolean;
-	// Draft only: the tid of the team currently on the clock (may be an AI team).
+	// Draft only: the pick on the clock, and its team (may be an AI team).
+	onClock?: DraftPick;
 	onClockTid?: number;
 	waypoints: { step: number; label: string }[];
 	options: { step: number; label: string; mine?: boolean }[];
+	// What starts with it, where that can be for a time of day or a commissioner
+	// (draftNight.ts).
+	starts?: "lottery" | "draft";
+	// The draft is paused.
+	held?: boolean;
 	// (`evenTheirs`: a GM's pick too, as the CPU makes one.)
 	advance: (evenTheirs?: boolean) => Promise<void>;
 };
@@ -347,6 +366,42 @@ const advancePhase = async (phase: Phase) => {
 	await runAfterActionHook("playMenu", "day");
 };
 
+const asSim = async (
+	type: string,
+	name: string,
+	run: () => Promise<unknown>,
+) => {
+	changeTracker.beginSim();
+	try {
+		await run();
+	} finally {
+		changeTracker.endSim();
+	}
+	await runAfterActionHook(type, name);
+};
+
+const startFantasyDraft = () =>
+	asSim("main", "draftPause", () => setDraftNow("started"));
+
+const advanceLottery = async () => {
+	try {
+		await asSim("main", "draftLottery", holdLottery);
+	} catch (error) {
+		if (!(error instanceof NotEnoughTeamsError)) {
+			throw error;
+		}
+		// (There's none with so few teams.)
+		await advancePhase(PHASE.DRAFT);
+	}
+};
+
+// A pick by its place in the draft. Those that were skipped come after all of
+// the others.
+const SKIPPED_STEP_BASE = 100_000;
+const pickStep = (dp: DraftPick) =>
+	overallPickNumber(dp, g.get("numActiveTeams")) +
+	(dp.skipped ? SKIPPED_STEP_BASE : 0);
+
 // The draft order from the pick on the clock on, and that pick being made.
 const pickStage = async () => {
 	const order = await getOrder();
@@ -356,7 +411,9 @@ const pickStage = async () => {
 	}
 	return {
 		order,
-		nextStep: overallPickNumber(next, g.get("numActiveTeams")),
+		onClock: next,
+		held: (await draftHeld()) !== undefined,
+		nextStep: pickStep(next),
 		nextLabel: helpers.draftSlot(next.round, next.pick),
 		waitingTo: "get to the next pick",
 		onClockUser: isWaitedFor(next.tid),
@@ -469,14 +526,47 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 	}
 
 	if (phase === PHASE.DRAFT_LOTTERY) {
+		const next = afterLotteryPhase();
+		const single = { onClockUser: false, waypoints: [], options: [] };
+		if (isServed() && next === PHASE.DRAFT) {
+			return (await lotteryAhead())
+				? {
+						...single,
+						nextStep: 1,
+						nextLabel: "Hold the lottery",
+						waitingTo: "hold the lottery",
+						starts: "lottery",
+						advance: advanceLottery,
+					}
+				: {
+						...single,
+						nextStep: 2,
+						nextLabel: "Start the draft",
+						waitingTo: "start the draft",
+						starts: "draft",
+						advance: () => advancePhase(next),
+					};
+		}
 		return {
+			...single,
 			nextStep: 1,
 			nextLabel: "Advance past the lottery",
 			waitingTo: "get past the lottery",
+			advance: () => advancePhase(next),
+		};
+	}
+
+	if (phase === PHASE.FANTASY_DRAFT && (await draftHeld()) === "start") {
+		return {
+			// (Ahead of its picks'.)
+			nextStep: 0,
+			nextLabel: "Start the draft",
+			waitingTo: "start the draft",
+			starts: "draft",
 			onClockUser: false,
 			waypoints: [],
 			options: [],
-			advance: () => advancePhase(afterLotteryPhase()),
+			advance: startFantasyDraft,
 		};
 	}
 
@@ -486,7 +576,6 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 			return undefined;
 		}
 		const { order, ...stage } = pick;
-		const numActiveTeams = g.get("numActiveTeams");
 		const userTid = g.get("userTid");
 		const next = order[0]!;
 
@@ -504,18 +593,16 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 		const options = order.map((dp) => {
 			const abbrev = abbrevByTid.get(dp.tid);
 			return {
-				step: overallPickNumber(dp, numActiveTeams),
+				step: pickStep(dp),
 				label: `${helpers.draftSlot(dp.round, dp.pick)}${abbrev ? ` · ${abbrev}` : ""}`,
 			};
 		});
 		const myNext = order.find((dp) => dp.tid === userTid);
 		const lastInRound = [...order]
-			.filter((dp) => dp.round === next.round)
+			.filter((dp) => dp.round === next.round && dp.skipped === next.skipped)
 			.at(-1);
-		const endOfDraftStep = overallPickNumber(order.at(-1)!, numActiveTeams);
-		const endOfRoundStep = lastInRound
-			? overallPickNumber(lastInRound, numActiveTeams)
-			: undefined;
+		const endOfDraftStep = pickStep(order.at(-1)!);
+		const endOfRoundStep = lastInRound ? pickStep(lastInRound) : undefined;
 
 		// One waypoint per distinct step: in the final round "through this round"
 		// IS "through end of draft", so only the latter shows (a duplicate step
@@ -523,7 +610,7 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 		const waypoints: { step: number; label: string }[] = [];
 		if (myNext) {
 			waypoints.push({
-				step: overallPickNumber(myNext, numActiveTeams),
+				step: pickStep(myNext),
 				label: "Until my pick",
 			});
 		}
@@ -605,12 +692,16 @@ export const stepForServer = async (
 	readyUps: () => Promise<Record<string, DraftReadyEntry | null>>,
 ): Promise<{ key: string; run?: () => Promise<void> } | undefined> => {
 	const stage = await getStageInfo();
-	if (!stage || stage.timerCrosses) {
+	if (
+		!stage ||
+		stage.timerCrosses ||
+		(stage.starts && draftStartsBy() !== "ready")
+	) {
 		return undefined;
 	}
 	const stageKey = stageKeyNow();
 	const key = `ready:${stageKey}:${stage.nextStep}`;
-	if (stage.onClockUser) {
+	if (stage.onClockUser || stage.held) {
 		return { key };
 	}
 	const tids = waitedForTids();
@@ -631,8 +722,12 @@ export type StepInFront = {
 	// (As in StageInfo.)
 	waitingTo: string;
 	phase: Phase;
-	// The draft's: whose pick it is.
+	// The lottery or the draft starts with it.
+	starts?: "lottery" | "draft";
+	// The draft's: whose pick it is, in which round, and whether it's paused.
 	onClockTid?: number;
+	round?: number;
+	held?: boolean;
 	// A day of games the timer plays once nobody is waited for.
 	dayStop?: true;
 	run: () => Promise<void>;
@@ -651,8 +746,11 @@ export const stepInFront = async (): Promise<StepInFront | undefined> => {
 			run: () => advancePhase(PHASE.RESIGN_PLAYERS),
 		};
 	}
-	const stage =
-		phase === PHASE.FANTASY_DRAFT ? await pickStage() : await getStageInfo();
+	// (Nobody readies up for a fantasy draft's picks.)
+	const stage: Omit<StageInfo, "waypoints" | "options"> | undefined =
+		(await getStageInfo()) ??
+		(phase === PHASE.FANTASY_DRAFT ? await pickStage() : undefined);
+	const onClock = stage?.onClock;
 	const inSeason =
 		phase === PHASE.REGULAR_SEASON || phase === PHASE.AFTER_TRADE_DEADLINE;
 	return (
@@ -662,13 +760,24 @@ export const stepInFront = async (): Promise<StepInFront | undefined> => {
 			step: stage.nextStep,
 			waitingTo: stage.waitingTo,
 			phase,
-			...(stage.onClockTid === undefined
-				? {}
-				: { onClockTid: stage.onClockTid }),
+			...(stage.starts ? { starts: stage.starts } : {}),
+			...(onClock
+				? {
+						onClockTid: onClock.tid,
+						round: onClock.round,
+						...(stage.held ? { held: true } : {}),
+					}
+				: {}),
 			...(inSeason && (await getPendingSimStop())?.kind === "day"
 				? { dayStop: true as const }
 				: {}),
-			run: () => stage.advance(true),
+			run:
+				onClock &&
+				!onClock.skipped &&
+				isWaitedFor(onClock.tid) &&
+				g.get("draftTimeOut") === "skip"
+					? () => asSim("actions", "onePick", () => skipPick(onClock.dpid))
+					: () => stage.advance(true),
 		}
 	);
 };
@@ -1259,6 +1368,15 @@ const evaluate = async () => {
 		// (getLiveGate never throws.)
 	}
 
+	if (stage.held) {
+		hide("draft-paused");
+		return;
+	}
+	if (stage.starts && draftStartsBy() !== "ready") {
+		hide("starts-by-itself");
+		return;
+	}
+
 	void probeReady(transport);
 	if (!readyKnown) {
 		hide("ready-unknown");
@@ -1770,7 +1888,7 @@ export const onePickCap = async (
 	if (!next) {
 		return;
 	}
-	const nextStep = overallPickNumber(next, g.get("numActiveTeams"));
+	const nextStep = pickStep(next);
 	const capStep =
 		dpid === undefined || dpid === next.dpid ? nextStep : nextStep - 1;
 	const untilStep = teamReadyThrough(ready, tid, stageKeyNow());

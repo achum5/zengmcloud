@@ -26,6 +26,7 @@ const newPhaseAfterDraft = async (): Promise<PhaseReturn> => {
 	// Already set in afterPicks, but do again just to be sure
 	await league.setGameAttributes({
 		numDraftPicksCurrent: undefined,
+		draftNow: undefined,
 	});
 
 	return {

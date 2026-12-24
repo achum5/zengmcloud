@@ -3,8 +3,6 @@ import { PHASE, PLAYER } from "../src/common/constants.ts";
 import { newRule } from "../src/common/scheduleTime.ts";
 import { draft, league, phase } from "../src/worker/core/index.ts";
 import { waitedForTids } from "../src/worker/core/sync/absentGms.ts";
-import { overallPickNumber } from "../src/worker/core/sync/draftReady.ts";
-import getOrder from "../src/worker/core/draft/getOrder.ts";
 import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
 import type { RoomAutoPlay } from "./autoPlay.ts";
@@ -33,13 +31,11 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const GMS = [0, 1, 2, 3];
 
-let atLottery: Uint8Array;
 let atReSigning: Uint8Array;
 beforeAll(async () => {
 	await openCopy(first);
 	await phase.newPhase(PHASE.PLAYOFFS, conditions);
 	await phase.newPhase(PHASE.DRAFT_LOTTERY, conditions);
-	atLottery = await packCopy(0);
 	await phase.newPhase(PHASE.DRAFT, conditions);
 	await league.setGameAttributes({ userTids: [], spectator: true });
 	await draft.runPicks({ type: "untilEnd" });
@@ -198,43 +194,6 @@ test("two in a row missed, and nobody waits for them till they're back", async (
 	assert.deepEqual(waitedForTids(), GMS);
 }, 60_000);
 
-test("a GM's pick has its time, and then the game makes it", async () => {
-	const room = await roomAt(atLottery, {
-		limits: { step: 1, faDay: 4, pick: 30 },
-	});
-	await runTill(room, START + HOUR + 1000);
-	assert.equal(g.get("phase"), PHASE.DRAFT);
-	// (Those before the first of theirs go by one after another.)
-	const next = async () => (await getOrder())[0]!;
-	while (!GMS.includes((await next()).tid)) {
-		const before = Date.now();
-		await server(room).wake();
-		assert(Date.now() < before + 15 * MINUTE);
-	}
-	const pick = await next();
-	const since = Date.now();
-	const { step } = room.told.at(-1)!.autoPlay!;
-	assert.closeTo(step!.till, since + 30 * MINUTE, MINUTE);
-	const at = step!.till;
-	await runTill(room, at - MINUTE);
-	assert.equal((await next()).dpid, pick.dpid);
-	await runTill(room, at + 1000);
-	const after = await next();
-	assert.isAbove(
-		overallPickNumber(after, g.get("numActiveTeams")),
-		overallPickNumber(pick, g.get("numActiveTeams")),
-	);
-	const drafted = (
-		await idb.cache.players.indexGetAll("playersByDraftYearRetiredYear", [
-			[g.get("season")],
-			[g.get("season"), Infinity],
-		])
-	).filter((p) => p.draft.round === pick.round && p.draft.pick === pick.pick);
-	assert.equal(drafted.length, 1);
-	assert.equal(drafted[0]!.draft.tid, pick.tid);
-	assert.equal(await differing(room, await sharedRows()), 0);
-}, 60_000);
-
 test("a mod gives it more time, and with no limit it waits", async () => {
 	const room = await roomAt(atReSigning);
 	room.host.people!.list.push({
@@ -261,8 +220,8 @@ test("a mod gives it more time, and with no limit it waits", async () => {
 			param: { enabled: true, rules, timeZone, limits },
 			uid: "mod",
 		});
-	const odd = set({ step: -1, faDay: 4, pick: 5 });
-	const none = set({ step: null, faDay: null, pick: null });
+	const odd = set({ step: -1, faDay: 4 });
+	const none = set({ step: null, faDay: null });
 	await host.wake();
 	assert.equal(room.why(odd), "Not a time limit");
 	assert.isUndefined(room.why(none));
@@ -317,11 +276,7 @@ test("a roster that is over doesn't hold up a day, but with no time limit", asyn
 	assert.equal(await differing(room, await sharedRows()), 0);
 
 	vi.setSystemTime(START);
-	const waits = await roomAt(
-		first,
-		{ limits: { step: null, faDay: 4, pick: 120 } },
-		over,
-	);
+	const waits = await roomAt(first, { limits: { step: null, faDay: 4 } }, over);
 	await runTill(waits, START + 2.5 * HOUR);
 	assert.match(waits.host.autoPlay!.held!, /maximum number of players/);
 	// (Whoever is Away has it put right all the same.)
@@ -334,7 +289,7 @@ test("a roster that is over doesn't hold up a day, but with no time limit", asyn
 test("open teams that make no moves, as a mod sets it", async () => {
 	const room = await roomAt(
 		atReSigning,
-		{ limits: { step: 1, faDay: 0.1, pick: 1 } },
+		{ limits: { step: 1, faDay: 0.1 } },
 		async () => {
 			await league.setGameAttributes({ smartCpu: true, salaryCapType: "none" });
 		},

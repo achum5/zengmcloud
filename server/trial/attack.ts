@@ -154,6 +154,8 @@ const inRoom = [
 	`control/v2delta_${before.version + 1}_0`,
 	"control/draftReady",
 	"control/faBoard",
+	"control/draftBoard",
+	"control/lotteryReveal",
 	"changes/new",
 	"notifications/new",
 	"private/discord",
@@ -325,7 +327,7 @@ const autoPlay = {
 			end: "23:59",
 		},
 	],
-	limits: { step: 0.001, faDay: 0.001, pick: 0.001 },
+	limits: { step: 0.001, faDay: 0.001 },
 	timeZone: "UTC",
 };
 const webhook = "https://discord.com/api/webhooks/123456789012345678/abc";
@@ -388,6 +390,13 @@ await ask(
 await ask("release a player", release, nobody, BOBS);
 await ask("god mode", godMode, nobody, BOBS);
 await ask("sim", sim, nobody, BOBS);
+await ask(
+	"rank somebody's draft board",
+	{ name: "draftBoardSet", param: [0] },
+	nobody,
+	BOBS,
+);
+await ask("pause the draft", { name: "draftPause", param: true }, nobody, BOBS);
 
 console.log("-- With a password that was for somebody else, or not any more");
 const late: Somebody = { who: await device(), key: newKey() };
@@ -486,6 +495,27 @@ await ask("ticket price NaN", {
 	},
 });
 await ask("draft out of turn", { name: "draftUser", param: free[0] });
+const draftCalls: [string, Partial<ServerCall> & { name: string }][] = [
+	["the lottery held", { name: "draftLottery" }],
+	["the draft paused", { name: "draftPause", param: true }],
+	["a pick taken back", { name: "draftTakeBack" }],
+	[
+		"a pick made for somebody else",
+		{ name: "draftPickFor", param: { dpid: 0, pid: free[0] } },
+	],
+	["the draft order changed", { name: "reorderDraftDrag", param: [] }],
+	[
+		"the time per pick changed",
+		{ name: "updateGameAttributesGodMode", param: { draftPickTime: [1] } },
+	],
+];
+for (const [what, call] of draftCalls) {
+	await ask(what, call);
+}
+await ask("a draft board that is none", {
+	name: "draftBoardSet",
+	param: { 0: 1 },
+});
 await ask("god mode", godMode);
 await ask("a player made better", {
 	name: "upsertCustomizedPlayer",
@@ -575,6 +605,19 @@ await ask("release somebody's player", release, mod, BOBS);
 await ask(
 	"a league setting",
 	{ name: "updateGameAttributes", param: { salaryCap: 1 } },
+	mod,
+);
+await ask(
+	"a draft setting with another one",
+	{
+		name: "updateGameAttributesGodMode",
+		param: { draftPickTime: [1], salaryCap: 1 },
+	},
+	mod,
+);
+await ask(
+	"a time per pick there isn't",
+	{ name: "updateGameAttributesGodMode", param: { draftPickTime: ["x"] } },
 	mod,
 );
 await askAs(mod, "the league's Discord", "discord", webhook);
