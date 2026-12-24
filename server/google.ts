@@ -7,8 +7,12 @@
 // (src/worker/core/sync/FirebaseTransport.ts), so today's game can be in a
 // room a server runs.
 
-import { SERVER_ID, SERVER_NAME } from "../src/common/leagueServer.ts";
 import type { OnlinePeople } from "../src/common/leaguePeople.ts";
+import {
+	SERVER_ID,
+	SERVER_NAME,
+	type LeagueOnServer,
+} from "../src/common/leagueServer.ts";
 import type {
 	OnlineAbout,
 	OnlineGms,
@@ -247,6 +251,31 @@ export class GoogleRoom implements Room {
 			host: saved,
 			orders,
 			simDay: simDay?.data,
+		};
+	}
+
+	// What its owner sees of it. Undefined: no server runs it.
+	async glance(): Promise<LeagueOnServer | undefined> {
+		const [host, state, about, gms] = await this.docs([
+			"control/host",
+			"control/v2state",
+			"control/about",
+			"control/gms",
+		]);
+		if (!host) {
+			return undefined;
+		}
+		const { autoPlay }: HostState = JSON.parse(host.data.json);
+		const { name, season, phase } = JSON.parse(about?.data.json ?? "{}");
+		const teams: OnlineGms = gms?.data.teams ?? {};
+		return {
+			code: this.code,
+			about: about && { name, season, phase },
+			gms: Object.values(teams)
+				.map((gm) => gm.name)
+				.filter((name) => name !== ""),
+			at: state?.data.at,
+			autoPlay: autoPlay?.enabled === true && autoPlay.paused === undefined,
 		};
 	}
 

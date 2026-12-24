@@ -1,5 +1,11 @@
 import { assert, test } from "vitest";
-import { spendingOf, WINDOW_MS, type Use } from "./spending.ts";
+import {
+	billOf,
+	monthStart,
+	spendingOf,
+	WINDOW_MS,
+	type Use,
+} from "./spending.ts";
 import { readUsage } from "./usage.ts";
 
 // WHAT THE SERVER MAY COST: whatever is used, no month over the limit.
@@ -179,4 +185,51 @@ test("what was used before it began to count isn't in it", async () => {
 	assert.equal(use!.ms, 60_000);
 	assert.isEmpty(more);
 	assert.deepEqual([...starts], [new Date(now - 60_000).toISOString()]);
+});
+
+test("a month's bill, with what is free taken off", () => {
+	const month = (used: Partial<Use>, place = "us-central1") =>
+		billOf(
+			Array.from({ length: 24 * 30 }, (_, i) => hour(i, used)),
+			{ limit: LIMIT, place },
+		);
+	const GB = 2 ** 30;
+
+	// An ordinary league: nothing to pay.
+	const ordinary = month({
+		seconds: 50,
+		calls: 100,
+		reads: 1000,
+		writes: 300,
+		fileBytes: GB,
+	});
+	assert.equal(ordinary.server.cost, 0);
+	assert.equal(ordinary.database.cost, 0);
+	assert.equal(ordinary.files.cost, 0);
+	// (Its 4 GiB run out before its processor: 90,000 seconds of them.)
+	assert.closeTo(ordinary.server.freeUsed!, (50 * 720) / 90_000, 1e-9);
+	assert.closeTo(ordinary.database.freeUsed!, (1000 * 24) / 50_000, 1e-9);
+	assert.closeTo(ordinary.files.freeUsed!, (1 / 5) * (720 / 730), 1e-9);
+
+	// Up all month.
+	const { server } = month({ seconds: 3600 });
+	const seconds = 3600 * 720;
+	assert.closeTo(
+		server.cost,
+		(seconds - 180_000) * 0.000024 + (4 * seconds - 360_000) * 0.0000025,
+		1e-6,
+	);
+	assert.closeTo(server.freeUsed!, seconds / 90_000, 1e-6);
+
+	// Files are free in some places only.
+	const { files } = month({ fileBytes: GB }, "europe-west1");
+	assert.isUndefined(files.freeUsed);
+	assert.closeTo(files.cost, 0.02 * (720 / 730), 1e-9);
+});
+
+test("a month starts at midnight on the Pacific", () => {
+	const starts = Date.parse("2026-12-01T08:00:00Z");
+	assert.equal(monthStart(starts), starts);
+	assert.equal(monthStart(Date.parse("2027-01-01T07:59:00Z")), starts);
+	assert.equal(monthStart(starts - 1), Date.parse("2026-11-01T08:00:00Z"));
 });

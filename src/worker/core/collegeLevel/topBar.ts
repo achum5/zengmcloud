@@ -1,4 +1,6 @@
+import { getLiveGate } from "../../util/liveGameGate.ts";
 import { getLiveShown } from "../../util/liveGameShown.ts";
+import { unplayed } from "../../util/liveSpoilers.ts";
 import { gameRank, schoolRanksNow } from "./ranks.ts";
 import { shownSchoolSid } from "./shownSchool.ts";
 import {
@@ -51,6 +53,23 @@ const brandingOf = async () => {
 	};
 };
 
+// A game's line from the efficiency ratings, from the home side (positive =
+// home favored), to the half point, as the Schedule page's: a game still
+// being played live isn't in them yet, so its own stays what it was. (None
+// while the season's games are still to be read: see linesLater.)
+const lineOf = async (homeTid: number, awayTid: number, neutral?: boolean) => {
+	if (!(await efficiencyAtHand())) {
+		return;
+	}
+	const p = predictCollegeGame(
+		await collegeEfficiency(g.get("season"), Infinity, await getLiveShown()),
+		homeTid,
+		awayTid,
+		!!neutral,
+	);
+	return p ? collegeLineOf(p).spread : undefined;
+};
+
 // The school's next game, or undefined once its season is over.
 export const schoolNextBarGame = async (
 	sid: number,
@@ -85,18 +104,7 @@ export const schoolNextBarGame = async (
 		...withSeed(seeds, schoolTid(sid2)),
 		branding: brand(sid2),
 	});
-	// Its line from the efficiency ratings, from the home side (positive =
-	// home favored), to the half point, as the Schedule page's. (Without it
-	// while the season's games are still to be read: see linesLater.)
-	const p = (await efficiencyAtHand())
-		? predictCollegeGame(
-				await collegeEfficiency(season),
-				next.homeTid,
-				next.awayTid,
-				!!next.neutralSite,
-			)
-		: undefined;
-	const spread = p ? collegeLineOf(p).spread : undefined;
+	const spread = await lineOf(next.homeTid, next.awayTid, next.neutralSite);
 	return {
 		date: collegeNightsDated(season)
 			? collegeDayDate(season, next.day)
@@ -112,14 +120,16 @@ export const schoolNextBarGame = async (
 const withSeed = (seeds: Record<number, number> | undefined, tid: number) =>
 	seeds?.[tid] !== undefined ? { seed: seeds[tid] } : {};
 
-// A played game as the bar shows it.
-const barGameOf = (
+// A played game as the bar shows it - one still being played live as not
+// played yet, as on the pros' bar (liveSpoilers.ts).
+const barGameOf = async (
 	game: Awaited<ReturnType<typeof getSchoolGames>>[number],
 	brand: Awaited<ReturnType<typeof brandingOf>>,
 	tourneys: Map<number, CollegeTourneyGame>,
-): BarGame => {
+	hidden: ReadonlySet<number>,
+): Promise<BarGame> => {
 	const seeds = tourneys.get(game.gid)?.seeds;
-	return {
+	const barGame: BarGame = {
 		date: (game as { date?: string }).date,
 		gid: game.gid,
 		numPeriods: NUM_PERIODS,
@@ -141,6 +151,14 @@ const barGameOf = (
 			},
 		],
 	};
+	if (!hidden.has(game.gid)) {
+		return barGame;
+	}
+	const [home, away] = game.teams;
+	return {
+		...unplayed(barGame),
+		spread: await lineOf(home.tid, away.tid, game.neutralSite),
+	};
 };
 
 // WATCH LIST ONLY (watchScope.ts): the flagged players' schools' games in
@@ -151,6 +169,7 @@ export const watchBarGames = async (scope: WatchScope): Promise<BarGame[]> => {
 	const brand = await brandingOf();
 	const season = g.get("season");
 	const tourneys = await collegeTourneyGames(season);
+	const { hidden } = await getLiveGate();
 	const shownTid =
 		shownSchoolSid() === undefined ? undefined : schoolTid(shownSchoolSid()!);
 	const barTidOf = (tids: number[]) =>
@@ -165,7 +184,7 @@ export const watchBarGames = async (scope: WatchScope): Promise<BarGame[]> => {
 				played.set(game.gid, {
 					day: game.day,
 					game: {
-						...barGameOf(game, brand, tourneys),
+						...(await barGameOf(game, brand, tourneys, hidden)),
 						barTid: barTidOf(game.teams.map((t) => t.tid)),
 					},
 				});
@@ -204,9 +223,11 @@ export const schoolBarGames = async (sid: number): Promise<BarGame[]> => {
 	const brand = await brandingOf();
 	const season = g.get("season");
 	const tourneys = await collegeTourneyGames(season);
-	const games: BarGame[] = (await getSchoolGames(sid, season)).map((game) =>
-		barGameOf(game, brand, tourneys),
-	);
+	const { hidden } = await getLiveGate();
+	const games: BarGame[] = [];
+	for (const game of await getSchoolGames(sid, season)) {
+		games.push(await barGameOf(game, brand, tourneys, hidden));
+	}
 	const next = await schoolNextBarGame(sid, brand, tourneys);
 	if (next) {
 		games.push(next);

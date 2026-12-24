@@ -148,9 +148,9 @@ const Players = ({
 			!!retirableJerseyNumbers &&
 			Object.keys(retirableJerseyNumbers).length > 1;
 
-		// Still playing (pro teams only): his number can be pre-retired. One
-		// he wears here now counts before he has played in it.
-		const canPreRetire = p.tid >= PLAYER.FREE_AGENT && !isSchoolTid(tid);
+		// Still playing (pro teams only): his number is pre-retired rather than
+		// retired. One he wears here now counts before he has played in it.
+		const showPreRetire = p.tid !== PLAYER.RETIRED && !isSchoolTid(tid);
 		const preRetirableJerseyNumbers = { ...retirableJerseyNumbers };
 		if (p.tid === tid && p.jerseyNumber !== undefined && season !== undefined) {
 			preRetirableJerseyNumbers[p.jerseyNumber] ??= [season];
@@ -193,7 +193,42 @@ const Players = ({
 					? [
 							// d-inline-grid stuff is from https://x.com/wesbos/status/1834242925401694490
 							wrappedActionCell(
-								<div className="d-flex align-items-center gap-2 text-nowrap">
+								showPreRetire ? (
+									<div
+										className="form-check form-switch mb-0 text-nowrap"
+										title={
+											preRetired
+												? `#${p.preRetiredJerseyNumber} is retired when he retires`
+												: "Retire his number when he retires"
+										}
+									>
+										<input
+											className="form-check-input"
+											type="checkbox"
+											id={`pre-retire-${p.pid}`}
+											checked={preRetired}
+											disabled={
+												!preRetired &&
+												Object.keys(preRetirableJerseyNumbers).length === 0
+											}
+											onChange={(event) => {
+												preRetireJerseyNumber(
+													{
+														...p,
+														retirableJerseyNumbers: preRetirableJerseyNumbers,
+													},
+													event.target.checked,
+												);
+											}}
+										/>
+										<label
+											className="form-check-label"
+											htmlFor={`pre-retire-${p.pid}`}
+										>
+											Pre-retire jersey
+										</label>
+									</div>
+								) : (
 									<button
 										className="btn btn-light-bordered btn-xs d-inline-grid text-start"
 										disabled={!canRetireJerseyNumber}
@@ -220,43 +255,7 @@ const Players = ({
 											Retire jersey...
 										</span>
 									</button>
-									{canPreRetire ? (
-										<div
-											className="form-check form-switch mb-0"
-											title={
-												preRetired
-													? `#${p.preRetiredJerseyNumber} is retired when he retires`
-													: "Retire his number when he retires"
-											}
-										>
-											<input
-												className="form-check-input"
-												type="checkbox"
-												id={`pre-retire-${p.pid}`}
-												checked={preRetired}
-												disabled={
-													!preRetired &&
-													Object.keys(preRetirableJerseyNumbers).length === 0
-												}
-												onChange={(event) => {
-													preRetireJerseyNumber(
-														{
-															...p,
-															retirableJerseyNumbers: preRetirableJerseyNumbers,
-														},
-														event.target.checked,
-													);
-												}}
-											/>
-											<label
-												className="form-check-label"
-												htmlFor={`pre-retire-${p.pid}`}
-											>
-												Pre-retire
-											</label>
-										</div>
-									) : null}
-								</div>,
+								),
 							),
 						]
 					: []),

@@ -1351,14 +1351,13 @@ export default defineView({
 									season: inputs.season,
 									day,
 									through: recapGames.length > 0 ? day : day - 1,
-									hidden: gate?.hidden,
+									gate,
 									liveShown: gate ? await getLiveShown() : undefined,
 									// (A night ahead: the news as of today.)
 									now: nightNamed(
 										recapGames.length > 0 ? day : (todayDay ?? day),
 									),
 									isToday: day === todayDay || recapGames.length === 0,
-									injuries: hub.injuries,
 									...(dayIsPlayoffs
 										? {
 												playoffTids: new Set(

@@ -1,5 +1,6 @@
 import { schoolPollsShown } from "../core/collegeLevel/ranks.ts";
 import {
+	getCollegeGame,
 	getCollegeGamesOnDay,
 	getSchoolGames,
 	lastCollegeGameDay,
@@ -23,10 +24,12 @@ import {
 	pollWeekRanks,
 	type CollegeGame,
 } from "../../common/collegeTypes.ts";
+import type { CollegePlayoffSeries } from "../../common/collegePlayoffSeries.ts";
 import { PHASE } from "../../common/constants.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { TRADING_CARDS_SHOWN } from "../../common/tradingCardsShown.ts";
 import getWinner from "../../common/getWinner.ts";
+import { tells } from "../../common/newsTold.ts";
 import type {
 	EventBBGM,
 	Game,
@@ -39,6 +42,7 @@ import { SHORT_RACE, storiesOf } from "../views/dailyScheduleHub.ts";
 import { gidIn } from "./eventAges.ts";
 import { formatEventText } from "./formatEventText.ts";
 import g from "./g.ts";
+import helpers from "./helpers.ts";
 import {
 	getAutoRecapsForCollegeDay,
 	recapGamesOf,
@@ -54,13 +58,15 @@ import {
 	type NewsKind,
 } from "./leagueNews.ts";
 import { eventGivesAwayLiveGame, type LiveGate } from "./liveGameGate.ts";
+import { fameScale } from "./newsFame.ts";
 import { dealOf, personOf, signingOf } from "./newsFacts.ts";
+import { matchupWon, runNews, titleNews, titleOfAward } from "./tourneyNews.ts";
 import {
+	awardIn,
 	awardNews,
 	collegeSigningNews,
 	declaredNews,
 	draftNews,
-	firstPlaceNews,
 	headAndRest,
 	listOf,
 	LONG_ABSENCE,
@@ -73,14 +79,23 @@ import {
 	rumorNews,
 	settledIn,
 	settledNews,
-	streakNews,
 	taxNews,
 	type AwardFact,
 	type Club,
 	type Named,
 	type PickFact,
 } from "./newsStories.ts";
+import {
+	MARK_KEYS,
+	markTotals,
+	seasonTrends,
+	statLine,
+	type Trend,
+	type TrendMan,
+	type TrendSeries,
+} from "./newsTrends.ts";
 import { pressTidsOf } from "./pressConference.ts";
+import { careerOnFile } from "./recapCareer.ts";
 
 // THE NEWS FEED: the season's news a day at a time, newest first, each day's
 // biggest stories first. A story is told once, however many lines the
@@ -138,7 +153,8 @@ const GAME_NEWS = 62;
 const COLLEGE_GAMES_A_NIGHT = 5;
 
 const AFTER_SEASON = 1e6;
-const DATE_ORDER = (date: string) => Math.round(Date.parse(date) / 86400000);
+export const DATE_ORDER = (date: string) =>
+	Math.round(Date.parse(date) / 86400000);
 
 type Slot = Omit<NewsDay, "stories"> & {
 	events: EventBBGM[];
@@ -250,7 +266,7 @@ const partSaid = (e: EventBBGM) =>
 type SeasonFacts = {
 	hurt: Map<number, HurtFact[]>;
 	back: Map<number, BackFact[]>;
-	runs: Map<number, HubNews[]>;
+	trends: Map<number, Trend[]>;
 	// Every team's record after each of its days.
 	records: Map<number, { day: number; record: string }[]>;
 };
@@ -271,10 +287,6 @@ type BackFact = {
 	line: string;
 };
 
-// Not the same news twice in a season's back and forth at the top.
-const TOP_AGAIN_DAYS = 21;
-const TOP_FROM_GAMES = 15;
-
 const push = <T>(map: Map<number, T[]>, day: number, x: T) => {
 	const list = map.get(day);
 	if (list) {
@@ -284,116 +296,115 @@ const push = <T>(map: Map<number, T[]>, day: number, x: T) => {
 	}
 };
 
-const statLine = (p: any) => {
-	const out = [`${p.pts} points`];
-	const reb = (p.orb ?? 0) + (p.drb ?? 0);
-	if (reb >= 5) {
-		out.push(`${reb} rebounds`);
+// The men who might make news, as they came into the season (this one's only:
+// an old season's men are known by its games), and last season's teams.
+export const beforeSeason = async (season: number) => {
+	const men = new Map<number, TrendMan>();
+	let lastLeader: number | undefined;
+	if (__SPORT === "basketball" && season === g.get("season")) {
+		const enough = 0.6 * g.get("numGames", season - 1);
+		for (const p of await idb.cache.players.getAll()) {
+			if (isSchoolTid(p.tid)) {
+				continue;
+			}
+			const rows = proStatsRows(p.stats).filter(
+				(row) => row.season < season && (row.gp ?? 0) > 0,
+			);
+			const regular = rows.filter((row) => !row.playoffs);
+			const last = regular.filter((row) => row.season === season - 1);
+			const gp = last.reduce((sum, row) => sum + (row.gp ?? 0), 0);
+			if (gp >= enough) {
+				const pts = last.reduce((sum, row) => sum + (row.pts ?? 0), 0);
+				lastLeader = Math.max(lastLeader ?? 0, pts / gp);
+			}
+			const past = markTotals({});
+			for (const row of regular) {
+				const totals = markTotals(row);
+				for (const key of MARK_KEYS) {
+					past[key] += totals[key];
+				}
+			}
+			const lastRow = rows.at(-1);
+			const { draft } = p;
+			men.set(p.pid, {
+				...(careerOnFile(p, season, g.get("startingSeason")) ? { past } : {}),
+				...(lastRow?.season === season - 1 ? { lastTid: lastRow.tid } : {}),
+				...(rows.length === 0 && draft.year === season - 1 && draft.round === 1
+					? { pick: draft.pick }
+					: {}),
+			});
+		}
 	}
-	if ((p.ast ?? 0) >= 5) {
-		out.push(`${p.ast} assists`);
-	}
-	return listOf(out);
+	const lastSeason = new Map(
+		(await idb.merged.teamSeasons.getAll({ season: season - 1 })).map((ts) => [
+			ts.tid,
+			{ won: ts.won, lost: ts.lost },
+		]),
+	);
+	return { men, lastLeader, lastSeason };
 };
 
-const seasonFacts = (
+// Its playoff series, by game.
+const playoffSeriesOf = async (season: number) => {
+	const byGid = new Map<number, TrendSeries>();
+	const bracket = await idb.merged.playoffSeries.get(season);
+	for (const [round, all] of bracket?.series.entries() ?? []) {
+		for (const { home, away, gids } of all) {
+			if (away) {
+				const series: TrendSeries = {
+					round,
+					numRounds: bracket!.series.length,
+					toWin: helpers.numGamesToWinRound(round, season),
+					seeds: new Map([
+						[home.tid, home.seed],
+						[away.tid, away.seed],
+					]),
+					byConf: !!bracket!.byConf,
+				};
+				for (const gid of gids ?? []) {
+					byGid.set(gid, series);
+				}
+			}
+		}
+	}
+	return byGid;
+};
+
+const seasonFacts = async (
 	games: Game[],
 	season: number,
 	club: (tid: number) => Club,
 	confOf: Map<number, { cid: number; name: string }>,
-): SeasonFacts => {
+): Promise<SeasonFacts> => {
+	const numGames = g.get("numGames", season);
+	const series = games.some((game) => game.playoffs)
+		? await playoffSeriesOf(season)
+		: undefined;
+	const trends = seasonTrends({
+		club,
+		confs: confOf,
+		...(await beforeSeason(season)),
+		numGames,
+		seriesOf: (gid) => series?.get(gid),
+	});
 	const facts: SeasonFacts = {
 		hurt: new Map(),
 		back: new Map(),
-		runs: new Map(),
+		trends: trends.out,
 		records: new Map(),
 	};
 	const missed = new Map<number, number>();
-	const teams = new Map<
-		number,
-		{ won: number; lost: number; streak: number }
-	>();
-	const teamOf = (tid: number) => {
-		let t = teams.get(tid);
-		if (!t) {
-			t = { won: 0, lost: 0, streak: 0 };
-			teams.set(tid, t);
-		}
-		return t;
-	};
-	const pct = (tid: number) => {
-		const t = teamOf(tid);
-		return t.won + t.lost === 0 ? 0.5 : t.won / (t.won + t.lost);
-	};
-	const record = (tid: number) => `${teamOf(tid).won}-${teamOf(tid).lost}`;
-	const top = new Map<number, number>();
-	const lastTop = new Map<number, number>();
-	const numGames = g.get("numGames", season);
-
-	const endOfDay = (day: number) => {
-		const byConf = new Map<number, { name: string; tids: number[] }>();
-		for (const tid of teams.keys()) {
-			const conf = confOf.get(tid);
-			if (conf) {
-				const row = byConf.get(conf.cid) ?? { name: conf.name, tids: [] };
-				row.tids.push(tid);
-				byConf.set(conf.cid, row);
-			}
-		}
-		for (const [cid, { name, tids }] of byConf) {
-			const was = top.get(cid);
-			const best = Math.max(...tids.map(pct));
-			const now =
-				was !== undefined && pct(was) === best
-					? was
-					: tids.find((tid) => pct(tid) === best)!;
-			if (
-				was !== undefined &&
-				now !== was &&
-				teamOf(now).won + teamOf(now).lost >= TOP_FROM_GAMES &&
-				day - (lastTop.get(now) ?? -Infinity) > TOP_AGAIN_DAYS
-			) {
-				push(facts.runs, day, firstPlaceNews(club(now), name, record(now)));
-			}
-			top.set(cid, now);
-			lastTop.set(now, day);
-		}
-	};
-
-	let day: number | undefined;
-	let regular = true;
 	for (const game of games) {
+		trends.played(game);
 		const d = game.day ?? 0;
-		if (day !== undefined && d !== day && regular) {
-			endOfDay(day);
-		}
-		day = d;
-		regular = !game.playoffs;
+		const regular = !game.playoffs;
 		const winner = getWinner(game.teams);
-		if (regular && (winner === 0 || winner === 1)) {
-			for (const i of [0, 1] as const) {
-				const { tid } = game.teams[i];
-				const t = teamOf(tid);
-				const won = i === winner;
-				t.won += won ? 1 : 0;
-				t.lost += won ? 0 : 1;
-				t.streak = won ? Math.max(1, t.streak + 1) : Math.min(-1, t.streak - 1);
-				push(facts.records, tid, { day: d, record: record(tid) });
-				const story = streakNews(
-					club(tid),
-					won,
-					Math.abs(t.streak),
-					record(tid),
-				);
-				if (story) {
-					// (A team can have the same streak twice in a season.)
-					push(facts.runs, d, { ...story, key: `${story.key}-${d}` });
-				}
-			}
-		}
 		for (const i of [0, 1] as const) {
 			const t = game.teams[i];
 			const opp = game.teams[1 - i]!;
+			if (regular) {
+				push(facts.records, t.tid, { day: d, record: trends.record(t.tid) });
+			}
 			for (const p of t.players) {
 				const injury = p.injury as
 					| {
@@ -419,7 +430,7 @@ const seasonFacts = (
 					}
 					missed.delete(p.pid);
 					if (injury?.newThisGame) {
-						const left = numGames - teamOf(t.tid).won - teamOf(t.tid).lost;
+						const left = numGames - trends.teamOf(t.tid).gp;
 						push(facts.hurt, d, {
 							pid: p.pid,
 							tid: t.tid,
@@ -441,9 +452,7 @@ const seasonFacts = (
 			}
 		}
 	}
-	if (day !== undefined && regular) {
-		endOfDay(day);
-	}
+	trends.done();
 	return facts;
 };
 
@@ -588,6 +597,8 @@ export const newsFeed = async ({
 	gate,
 	liveShown,
 	kinds,
+	since,
+	floor,
 	nights = college ? COLLEGE_NIGHTS : NIGHTS,
 }: {
 	season: number;
@@ -604,6 +615,10 @@ export const newsFeed = async ({
 	liveShown?: LiveShown;
 	// Only these kinds of story: then as far back as it takes to fill a page.
 	kinds?: ReadonlySet<NewsKind>;
+	// Only the days from this one on, however few their stories.
+	since?: number;
+	// What makes a story news (NEWS, where nothing is said).
+	floor?: number;
 	nights?: number;
 }): Promise<{ days: NewsDay[]; next: number | undefined }> => {
 	const info = new CacheTeamInfoSeason(season);
@@ -619,6 +634,7 @@ export const newsFeed = async ({
 		}
 		return club;
 	};
+	const scale = await fameScale(college);
 	const people = new Map<number, Awaited<ReturnType<typeof personOf>>>();
 	const named = async (
 		pid: number | undefined,
@@ -628,7 +644,7 @@ export const newsFeed = async ({
 			return undefined;
 		}
 		if (!people.has(pid)) {
-			people.set(pid, await personOf(pid, season));
+			people.set(pid, await personOf(pid, season, scale));
 		}
 		const p = people.get(pid);
 		return p ? { ...p, tid: t } : undefined;
@@ -691,6 +707,60 @@ export const newsFeed = async ({
 			nightList.push(nightOf(day));
 		}
 	}
+	// ---- its tournaments (only as far as they've been shown)
+	const tourneys = college
+		? (await idb.merged.playoffSeries.getCollege(season)).map(
+				(row) =>
+					((liveShown ? liveShown.playoffSeries(row) : row) ??
+						row) as CollegePlayoffSeries,
+			)
+		: [];
+	const runs = new Map<number, HubNews[]>();
+	const national = withGames
+		? undefined
+		: tourneys.find((row) => row.college.kind === "ncaa");
+	// (The last round first, back to the ones too long ago.)
+	for (let round = (national?.series.length ?? 0) - 1; round > 0; round--) {
+		let recent = false;
+		let any = false;
+		for (const m of national!.series[round]!) {
+			const won = matchupWon(m);
+			const game =
+				won && !gate?.hidden.has(won.gid)
+					? await getCollegeGame(won.gid)
+					: undefined;
+			if (!game) {
+				continue;
+			}
+			any = true;
+			const night = nightOf(game.day);
+			if (
+				since !== undefined &&
+				(night.date === undefined
+					? (night.shown ?? night.day)
+					: DATE_ORDER(night.date)) < since
+			) {
+				continue;
+			}
+			recent = true;
+			for (const { tid } of [won!.w, won!.l]) {
+				await clubOf(tid);
+			}
+			const story = runNews({
+				row: national!,
+				game: { ...won!, round },
+				clubOf: (t) => clubs.get(t)!,
+				names: g.get("collegeTourneyNames"),
+			});
+			if (story) {
+				push(runs, game.day, story);
+				nightList.push(night);
+			}
+		}
+		if (any && !recent) {
+			break;
+		}
+	}
 	// ---- what its games say
 	for (const t of new Set(proGames.flatMap((x) => x.teams.map((y) => y.tid)))) {
 		await clubOf(t);
@@ -707,7 +777,12 @@ export const newsFeed = async ({
 			}
 		}
 	}
-	const facts = seasonFacts(proGames, season, (t) => clubs.get(t)!, confOf);
+	const facts = await seasonFacts(
+		proGames,
+		season,
+		(t) => clubs.get(t)!,
+		confOf,
+	);
 	const raceNow = new Map<number, HubNews[]>();
 	if (!college) {
 		// (None that knows of a game still being played.)
@@ -715,33 +790,35 @@ export const newsFeed = async ({
 		const kept = (g.get("awardRacePulses") ?? [])
 			.filter((x) => x.season === season && !live.has(x.day))
 			.sort((a, b) => a.day - b.day);
-		for (const [i, pulse] of kept.entries()) {
-			const was = kept[i - 1];
-			for (const [race, pids] of Object.entries(pulse.races)) {
-				const from = was?.races[race]?.[0];
-				const pid = pids[0];
-				if (from !== undefined && pid !== undefined && from !== pid) {
-					const p = await idb.merged.players.get(pid);
-					const before = await named(from, -1);
-					const leader = await named(pid, p?.tid ?? -1);
-					if (leader && leader.tid >= 0) {
-						const story = raceNews({
-							name: SHORT_RACE[race] ?? race,
-							leader,
-							...(before ? { from: lastNameOf(before.name) } : {}),
-						});
-						const top = await Promise.all(
-							pids.slice(0, 4).map((x) => named(x, -1)),
-						);
-						push(raceNow, pulse.day, {
-							...story,
-							detail: top
-								.flatMap((x, n) => (x ? `${n + 1}. ${x.name}` : []))
-								.join(", "),
-							key: `${story.key}-${pulse.day}`,
-							weight: race === "mvp" ? 50 : 32,
-						});
-					}
+		for (const pulse of kept) {
+			for (const [race, now] of Object.entries(pulse.favorites ?? {})) {
+				const away = now.away === pulse.day;
+				if (now.since !== pulse.day && !away) {
+					continue;
+				}
+				const p = await idb.merged.players.get(now.pid);
+				const leader = await named(now.pid, p?.tid ?? -1);
+				const from = away ? undefined : await named(now.from, -1);
+				if (leader && leader.tid >= 0) {
+					const story = raceNews({
+						name: SHORT_RACE[race] ?? race,
+						leader,
+						...(from ? { from: from.name } : {}),
+						away,
+						sure: now.sure,
+						main: race === "mvp",
+					});
+					const line = averagesBy(
+						proGames,
+						now.pid,
+						pulse.day,
+						race === "dpoy",
+					);
+					push(raceNow, pulse.day, {
+						...story,
+						...(line === undefined ? {} : { detail: line }),
+						key: `${story.key}-${pulse.day}`,
+					});
 				}
 			}
 		}
@@ -792,6 +869,9 @@ export const newsFeed = async ({
 			if (before !== undefined && slot.order >= before) {
 				continue;
 			}
+			if (since !== undefined && slot.order < since) {
+				break;
+			}
 			if (withGames && took >= nights && slot.order > -AFTER_SEASON) {
 				next = page.at(-1)!.order;
 				break;
@@ -816,7 +896,7 @@ export const newsFeed = async ({
 		const days: NewsDay[] = [];
 		let told = 0;
 		for (const slot of page) {
-			if (!withGames && told >= FULL_PAGE) {
+			if (!withGames && since === undefined && told >= FULL_PAGE) {
 				next = days.at(-1)!.order;
 				break;
 			}
@@ -863,24 +943,18 @@ export const newsFeed = async ({
 				for (const x of facts.hurt.get(day) ?? []) {
 					const p = await named(x.pid, x.tid);
 					if (p) {
-						const story = injuryNews({
-							...p,
-							team: (await clubOf(x.tid)).name,
-							type: x.type,
-							out: x.restOfSeason
-								? "rest of season"
-								: x.daysRemaining === undefined
-									? `${x.games} ${x.games === 1 ? "game" : "games"}`
-									: timeOut(x.daysRemaining),
-							games: x.games,
-							tonight: true,
-						});
-						// (A few days off is news only of a star.)
 						add(
-							story && {
-								...story,
-								weight: story.weight * Math.min(1, 0.6 + x.games / 20),
-							},
+							injuryNews({
+								...p,
+								team: (await clubOf(x.tid)).name,
+								type: x.type,
+								out: x.restOfSeason
+									? "rest of season"
+									: x.daysRemaining === undefined
+										? `${x.games} ${x.games === 1 ? "game" : "games"}`
+										: timeOut(x.daysRemaining),
+								games: x.games,
+							}),
 						);
 					}
 				}
@@ -890,23 +964,33 @@ export const newsFeed = async ({
 						add(returnNews({ p, ...x }));
 					}
 				}
-				// (Unless the game that made it says so itself.)
-				const said = (t: number, word: RegExp) =>
-					stories.some(
-						(s) =>
-							s.kind === "game" && s.tids.includes(t) && word.test(s.headline),
-					);
-				for (const x of facts.runs.get(day) ?? []) {
+				// (Unless a game that made it says so itself. A series is its last
+				// game's story.)
+				for (const { story, fame } of facts.trends.get(day) ?? []) {
 					if (
-						!said(
-							x.tids[0]!,
-							x.kind === "streak" ? /straight|streak|in a row/ : /first/,
+						(withGames && story.topic === "series") ||
+						stories.some(
+							(s) =>
+								s.kind === "game" &&
+								s.tids.includes(story.tids[0]!) &&
+								tells(s.headline, story),
 						)
 					) {
-						add(x);
+						continue;
 					}
+					const p =
+						fame === undefined
+							? undefined
+							: await named(story.man?.pid, story.tids[0]!);
+					add({
+						...story,
+						weight: story.weight + (fame ?? 0) * (p?.fame ?? 0),
+					});
 				}
 				for (const x of raceNow.get(day) ?? []) {
+					add(x);
+				}
+				for (const x of runs.get(day) ?? []) {
 					add(x);
 				}
 				const week =
@@ -979,7 +1063,7 @@ export const newsFeed = async ({
 				const p = await named(pid, t ?? -1);
 				const text = plainText(e.text ?? "");
 				if (e.type === "trade") {
-					const deal = await dealOf(e);
+					const deal = await dealOf(e, scale);
 					const story = deal ? dealNews(deal) : undefined;
 					if (story) {
 						add({
@@ -1005,7 +1089,7 @@ export const newsFeed = async ({
 							});
 						}
 					} else {
-						const signing = await signingOf(e);
+						const signing = await signingOf(e, scale);
 						if (signing) {
 							add({
 								...signingNews(signing),
@@ -1018,7 +1102,6 @@ export const newsFeed = async ({
 					if (p && club) {
 						const story = signingNews({
 							eid: e.eid,
-							age: 0,
 							tid: club.tid,
 							team: club.name,
 							man: p,
@@ -1032,7 +1115,25 @@ export const newsFeed = async ({
 						});
 					}
 				} else if (isAward(e)) {
-					if (p) {
+					const title = titleOfAward(tourneys, awardIn(text)?.name ?? "");
+					if (title) {
+						const final = matchupWon(title.series.at(-1)![0]!);
+						for (const t of final ? [final.w.tid, final.l.tid] : []) {
+							await clubOf(t);
+						}
+						const game = final ? await getCollegeGame(final.gid) : undefined;
+						add(
+							titleNews({
+								row: title,
+								clubOf: (t) => clubs.get(t)!,
+								rank: pollRanks(g.get("schoolPolls"), season, game?.day).get(
+									sidOfTid(title.college.champion!),
+								),
+								...(p ? { mvp: { pid: p.pid, name: p.name, tid: p.tid } } : {}),
+							}),
+						);
+					}
+					if (p && (!title || title.college.kind === "ncaa")) {
 						awards.push({ text, p });
 					}
 				} else if (e.type === "hallOfFame") {
@@ -1164,7 +1265,7 @@ export const newsFeed = async ({
 							...retiredNews({
 								p: {
 									...p,
-									value: Math.max(...row.ratings.map((r) => r.ovr)),
+									fame: scale(Math.max(...row.ratings.map((r) => r.ovr))),
 									tid:
 										t !== undefined && t >= 0
 											? t
@@ -1189,13 +1290,27 @@ export const newsFeed = async ({
 							key: `event${e.eid}`,
 							kind: "signing",
 							headline: `${p.name} enters transfer portal`,
-							weight: 4 + (p.value - 45) * 1.4,
+							weight: 6 + p.fame,
 							tids: [p.tid],
 							man: { pid: p.pid, name: p.name, tid: p.tid },
 							link: { type: "player", pid: p.pid },
 							eid: e.eid,
 						});
 					}
+				} else if (e.type === "ageFraud" && p) {
+					const ages = /actually (\d+) years old, not (\d+)/.exec(text);
+					add({
+						key: `event${e.eid}`,
+						kind: "league",
+						headline: ages
+							? `${p.name} turns out to be ${ages[1]}, not ${ages[2]}`
+							: `${p.name} lied about his age`,
+						weight: 26 + p.fame * 0.5,
+						tids: p.tid >= 0 ? [p.tid] : [],
+						man: { pid: p.pid, name: p.name, tid: p.tid },
+						link: { type: "player", pid: p.pid },
+						eid: e.eid,
+					});
 				} else {
 					// The rest is rare enough to be news as it is.
 					const said =
@@ -1243,7 +1358,7 @@ export const newsFeed = async ({
 				});
 			}
 			for (const [action, list] of settled) {
-				const story = settledNews(action, list);
+				const story = settledNews(action, list, confOf.get(list[0]!.tid)?.name);
 				const record =
 					list.length === 1
 						? facts.records
@@ -1272,7 +1387,13 @@ export const newsFeed = async ({
 					const line = row
 						? story.kind === "draft"
 							? prospectLine(row)
-							: seasonLine(row, season, college, /Finals|Semi/.test(story.key))
+							: seasonLine(
+									row,
+									season,
+									college,
+									/Finals|Semi/.test(story.key),
+									/Defensive/.test(story.key),
+								)
 						: undefined;
 					if (line !== undefined) {
 						story.detail = line;
@@ -1306,7 +1427,9 @@ export const newsFeed = async ({
 					(x) =>
 						(!watchPids || x.watched) &&
 						x.story.weight >=
-							(x.mine ? OWN_NEWS + OWN_BONUS : kinds ? NEWS_OF_A_KIND : NEWS),
+							(x.mine
+								? OWN_NEWS + OWN_BONUS
+								: (floor ?? (kinds ? NEWS_OF_A_KIND : NEWS))),
 				)
 				.map((x) => x.story)
 				.sort((a, b) => b.weight - a.weight)
@@ -1344,37 +1467,73 @@ export const newsFeed = async ({
 		days.push(...page.days);
 		told += page.days.reduce((sum, day) => sum + day.stories.length, 0);
 		next = page.next;
-	} while (next !== undefined && told < ENOUGH && watchPids?.size !== 0);
+	} while (
+		next !== undefined &&
+		told < ENOUGH &&
+		since === undefined &&
+		watchPids?.size !== 0
+	);
 	return { days, next: watchPids?.size === 0 ? undefined : next };
 };
 
-// "24.1 points, 8.2 rebounds, 5.3 assists a game", in the playoffs for an
-// award won there.
+// "24.1 points, 8.2 rebounds, 5.3 assists a game"; a defender's says what he
+// does there.
+const aGame = (
+	rows: (Record<string, any> & { gp: number })[],
+	defense: boolean,
+) => {
+	const gp = rows.reduce((sum, row) => sum + row.gp, 0);
+	if (__SPORT !== "basketball" || gp === 0) {
+		return undefined;
+	}
+	const per = (...keys: string[]) =>
+		(
+			rows.reduce(
+				(sum, row) => sum + keys.reduce((n, key) => n + (row[key] ?? 0), 0),
+				0,
+			) / gp
+		).toFixed(1);
+	return defense
+		? `${per("orb", "drb")} rebounds, ${per("stl")} steals, ${per("blk")} blocks a game`
+		: `${per("pts")} points, ${per("orb", "drb")} rebounds, ${per("ast")} assists a game`;
+};
+
+// A season's, in the playoffs for an award won there.
 const seasonLine = (
 	p: Player,
 	season: number,
 	college: boolean,
 	playoffs: boolean,
-) => {
-	if (__SPORT !== "basketball") {
-		return undefined;
-	}
-	let gp = 0;
-	let pts = 0;
-	let reb = 0;
-	let ast = 0;
-	for (const row of (college ? collegeStatsRows : proStatsRows)(p.stats)) {
-		if (row.season === season && !!row.playoffs === playoffs && row.gp) {
-			gp += row.gp;
-			pts += row.pts ?? 0;
-			reb += (row.orb ?? 0) + (row.drb ?? 0);
-			ast += row.ast ?? 0;
-		}
-	}
-	return gp === 0
-		? undefined
-		: `${(pts / gp).toFixed(1)} points, ${(reb / gp).toFixed(1)} rebounds, ${(ast / gp).toFixed(1)} assists a game`;
-};
+	defense: boolean,
+) =>
+	aGame(
+		(college ? collegeStatsRows : proStatsRows)(p.stats).flatMap((row) =>
+			row.season === season && !!row.playoffs === playoffs && row.gp
+				? [{ ...row, gp: row.gp }]
+				: [],
+		),
+		defense,
+	);
+
+// The regular season's as it stood after a day's games.
+const averagesBy = (
+	games: Game[],
+	pid: number,
+	day: number,
+	defense: boolean,
+) =>
+	aGame(
+		games.flatMap((game) =>
+			game.playoffs || (game.day ?? 0) > day
+				? []
+				: game.teams.flatMap(({ players }) =>
+						players
+							.filter((p) => p.pid === pid && p.min > 0)
+							.map((p) => ({ ...p, gp: 1 })),
+					),
+		),
+		defense,
+	);
 
 // "PG from Duke, 19 years old".
 const prospectLine = (p: Player) => {
@@ -1394,4 +1553,3 @@ const HONORS: Record<string, { word: string; rank: number }> = {
 	"All-Star": { word: "All-Star", rank: 5 },
 	"Rookie of the Year": { word: "Rookie of the Year", rank: 4 },
 };
-const lastNameOf = (name: string) => name.slice(name.indexOf(" ") + 1);

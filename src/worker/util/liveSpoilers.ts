@@ -91,7 +91,7 @@ type BarGame = LocalStateUI["games"][number];
 // A game still playing out, as the bar shows one not played yet: no score, no
 // overtime, and the series standing as it was going in (a game row stores it
 // as it stood after - this game's win already counted).
-const unplayed = (game: BarGame): BarGame => {
+export const unplayed = (game: BarGame): BarGame => {
 	const [a, b] = game.teams;
 	const winner =
 		a.pts === undefined || b.pts === undefined || a.pts === b.pts
