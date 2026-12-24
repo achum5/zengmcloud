@@ -1,3 +1,4 @@
+import { isSchoolTid } from "../../../common/college.ts";
 import { LEAGUE_DATABASE_VERSION } from "../../../common/constants.ts";
 import {
 	SEEN_EVERY_MS,
@@ -20,7 +21,9 @@ import { firebaseConfig, type FirebaseConfig } from "./firebaseConfig.ts";
 import { COPY_FORMAT, packLeague } from "./leagueCopy.ts";
 import { inChargeHere } from "./leagueServer.ts";
 import { loadSyncBackend } from "./loadSyncBackend.ts";
-import type { Room } from "./roomDoor.ts";
+import { RESULTS, tryDiscordLink } from "./discord.ts";
+import { openDiscordForum, setDiscordRoom } from "./discordRoom.ts";
+import type { Room, RoomDiscord } from "./roomDoor.ts";
 import { readAppliedVersion } from "./v2/applyVersion.ts";
 
 // KEEPING THE ROOM. While a device is in an online league it also keeps up
@@ -62,6 +65,7 @@ type Keeping = {
 	copying: number | undefined;
 	makingCopy: Promise<boolean> | undefined;
 	tooFarBehind: boolean;
+	discord: RoomDiscord | undefined;
 	about: string | undefined;
 	saidHereAt: number;
 	saidHereTid: number | undefined;
@@ -87,6 +91,12 @@ const show = (keep: Keeping) => {
 		copy: keep.copy,
 		copying: keep.copying,
 		tooFarBehind: keep.tooFarBehind,
+		discord: keep.discord && {
+			forum: keep.discord.forum !== undefined,
+			channel: keep.discord.channel !== undefined,
+			lost: keep.discord.lost,
+			posts: Object.keys(keep.discord.threads).length,
+		},
 	};
 	void toUI("updateLocal", [{ mpRoom }]);
 };
@@ -411,12 +421,19 @@ const tickSafely = async (keep: Keeping) => {
 	}
 };
 
+const setDiscord = (keep: Keeping, room: Room, discord: RoomDiscord) => {
+	keep.discord = discord;
+	setDiscordRoom({ lid: keep.lid, room, discord });
+	show(keep);
+};
+
 export const stopKeepingRoom = () => {
 	const keep = keeping;
 	if (!keep) {
 		return;
 	}
 	keeping = undefined;
+	setDiscordRoom(undefined);
 	clearInterval(keep.timer);
 	for (const stop of keep.stops) {
 		stop();
@@ -448,6 +465,7 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 		copying: undefined,
 		makingCopy: undefined,
 		tooFarBehind: false,
+		discord: undefined,
 		about: undefined,
 		saidHereAt: 0,
 		saidHereTid: undefined,
@@ -472,6 +490,11 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 					setTimeout(() => {
 						void lookAround(keep).catch(() => {});
 					}, 10_000);
+				}
+			}),
+			room.onDiscord((discord) => {
+				if (keeping === keep) {
+					setDiscord(keep, room, discord);
 				}
 			}),
 			room.onCopyWanted((at) => {
@@ -531,4 +554,41 @@ export const takeTeam = async (tid: number) => {
 	await room.takeTeam(tid, await resolveSyncLocalName());
 	await league.setGameAttributes({ userTid: tid });
 	await toUI("realtimeUpdate", [["firstRun"]]);
+};
+
+// The league's news in the friends' own Discord from now on, by a link one of
+// them made there. Only one that worked is kept. True: a forum's.
+export const connectDiscord = async (link: string) => {
+	const keep = keeping;
+	if (!keep?.room) {
+		throw new Error("Not connected.");
+	}
+	const { name } = (await idb.meta.get("leagues", g.get("lid")))!;
+	const { hook, results } = await tryDiscordLink(link, name);
+	if (results === undefined) {
+		await keep.room.putDiscordChannel(hook);
+		return false;
+	}
+	const threads = { [RESULTS]: results };
+	await keep.room.putDiscordForum(hook, threads);
+	if (keeping !== keep) {
+		return true;
+	}
+	// (Its posts are made now, not once the room has said it back.)
+	setDiscord(keep, keep.room, {
+		channel: keep.discord?.channel,
+		forum: hook,
+		threads,
+		lost: false,
+	});
+	openDiscordForum(
+		(await idb.cache.teams.getAll())
+			.filter((t) => !t.disabled && !isSchoolTid(t.tid))
+			.map((t) => t.tid),
+	);
+	return true;
+};
+
+export const disconnectDiscord = async () => {
+	await keeping?.room?.dropDiscord();
 };
