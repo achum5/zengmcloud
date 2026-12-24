@@ -97,17 +97,31 @@ const CAUGHT_ROOM = [
 	[-0.52, -0.76, -0.84, -0.87, -0.8, -0.69, -0.42, -0.21, 0],
 	[0, 0, 0, -0.22, -0.36, -0.26, -0.2, -0.1, 0],
 ];
-export const caughtRoom = (r: number, d: number): number => {
+// (The row of it a place `r` ft out is on, into `row`: false if none of it.)
+export const caughtRow = (r: number, row: Float64Array): boolean => {
 	const out = CAUGHT_OUT;
-	const far = CAUGHT_OFF.length - 1;
-	if (r <= out[0]! || r >= out.at(-1)! || d >= CAUGHT_OFF[far]!) {
-		return 0;
+	if (r <= out[0]! || r >= out.at(-1)!) {
+		return false;
 	}
 	let k = 0;
 	while (r >= out[k + 1]!) {
 		k++;
 	}
 	const a = (r - out[k]!) / (out[k + 1]! - out[k]!);
+	const lo = CAUGHT_ROOM[k - 1];
+	const hi = CAUGHT_ROOM[k];
+	for (let q = 0; q < row.length; q++) {
+		row[q] = (lo ? lo[q]! * (1 - a) : 0) + (hi ? hi[q]! * a : 0);
+	}
+	return true;
+};
+export const CAUGHT_ROW = CAUGHT_OFF.length;
+// (... and a mate `d` ft off it, on that row.)
+export const caughtRoom = (row: Float64Array, d: number): number => {
+	const far = CAUGHT_OFF.length - 1;
+	if (d >= CAUGHT_OFF[far]!) {
+		return 0;
+	}
 	let q = 0;
 	while (q < far - 1 && d >= CAUGHT_OFF[q + 1]!) {
 		q++;
@@ -116,9 +130,7 @@ export const caughtRoom = (r: number, d: number): number => {
 		0,
 		(d - CAUGHT_OFF[q]!) / (CAUGHT_OFF[q + 1]! - CAUGHT_OFF[q]!),
 	);
-	const at = (row: number[] | undefined) =>
-		row ? row[q]! + (row[q + 1]! - row[q]!) * b : 0;
-	return at(CAUGHT_ROOM[k - 1]) * (1 - a) + at(CAUGHT_ROOM[k]) * a;
+	return row[q]! + (row[q + 1]! - row[q]!) * b;
 };
 
 // AND WHAT IS RUN LEAVES IT. The action planner has where each man in a screen

@@ -351,7 +351,9 @@ import {
 	CLEAR_LAST,
 	CLEAR_RIM,
 	CLEAR_W,
+	CAUGHT_ROW,
 	caughtRoom,
+	caughtRow,
 	clearFloor,
 } from "./clearOut.ts";
 import { wayPull } from "./offWays.ts";
@@ -590,7 +592,7 @@ const FORM_OUT = {
 // pass to come, handUse.ts handCall: at 0 a few more than NBA teams', those
 // that just happen on top; -0.6 was 26 per 100 trips in whole games now that
 // a pass on its way can still turn into one, NBA teams 21.)
-const ACT_ODDS = [0, 3, -0.9, 0.15, 0, 0, 0, -0.2];
+const ACT_ODDS = [0, 3.1, -0.9, 0.55, 0, 0, 0, -0.2];
 // WHO SETS A BALL SCREEN: added to the planner's odds of one by how many of
 // his mates on the floor are taller than the man setting it. NBA screeners
 // were the tallest of the five or the next 9 times in 10 (21 SportVU games of
@@ -3778,19 +3780,21 @@ export const playLearned = (
 		// clearOut.ts caughtRoom - each as he is going, half a second on at the
 		// most.)
 		const caughtW = cfg.caughtRoom ?? 1;
+		const roomRow = new Float64Array(CAUGHT_ROW);
 		const roomLog = (i: number, x: number, y: number, c: number): number => {
-			const r = Math.hypot(x - RIM_X, y - RIM_Y);
+			if (
+				caughtW <= 0 ||
+				!caughtRow(Math.hypot(x - RIM_X, y - RIM_Y), roomRow)
+			) {
+				return 0;
+			}
 			const ahead = Math.min(c, 5) / 10;
 			let sum = 0;
-			for (let q = 0; caughtW > 0 && q < 10; q++) {
-				if (off[q] && q !== i && q !== holder) {
-					sum += caughtRoom(
-						r,
-						Math.hypot(
-							x - xy[2 * q]! - v[2 * q]! * ahead,
-							y - xy[2 * q + 1]! - v[2 * q + 1]! * ahead,
-						),
-					);
+			for (const q of mates) {
+				if (q !== i) {
+					const dx = x - xy[2 * q]! - v[2 * q]! * ahead;
+					const dy = y - xy[2 * q + 1]! - v[2 * q + 1]! * ahead;
+					sum += caughtRoom(roomRow, Math.sqrt(dx * dx + dy * dy));
 				}
 			}
 			return caughtW * sum;
@@ -9608,7 +9612,10 @@ export const playLearned = (
 			// THE POST-UP (postUp.ts): there in good time to be thrown it, his man
 			// on his back - and once he has it, in to where he shoots it from as
 			// NBA ones backed theirs down, a little at a time.
-			if (i === shooter && postL > 0 && cH === 0) {
+			apart(() => {
+				if (i !== shooter || postL <= 0 || cH !== 0) {
+					return;
+				}
 				if (plan && postNext()) {
 					const d0 = Math.hypot(plan.lx - x0, plan.ly - y0);
 					const by = (POST_COMES * (plan.c - t - AHEAD)) / 10 + 1;
@@ -9629,7 +9636,7 @@ export const playLearned = (
 					cA = 0;
 					cB = 0.6;
 				}
-			}
+			});
 			// ROOM FOR THE MAN WITH IT (mateRoom.ts): a mate off the ball no
 			// nearer him - or the man a pass is flying to - 0.4 s on than his
 			// own share of NBA mates who stood as far from him were. Not one in

@@ -8,8 +8,8 @@
 // one - 10 ft from the rim, on the move, the mates cutting and screening as
 // they do for a man coming down the lane - and the back-down shown was laid
 // over that afterwards (postGame.ts): so he backed his man down through two of
-// his own (eight whole games: a mate within 10 ft of him 40% of the time, NBA
-// 5%; a second defender within 8 ft 68%, NBA 26%).
+// his own (eight whole games: a mate within 10 ft of him 33% of the time, NBA
+// 5%; a second defender within 8 ft 61%, NBA 26%).
 //
 // So whether a shot is one is known as its trip begins - by the shot and the
 // two men, postOdds - and the engine plays it as one: thrown to him that long

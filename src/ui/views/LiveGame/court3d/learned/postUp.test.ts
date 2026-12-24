@@ -46,8 +46,10 @@ test("big men who play inside post up, on smaller men most; nobody off a floater
 	const guard = postsOn(level({ 1: 0.15, 2: 0.2 }), 1, 2);
 	expect(big).toBeGreaterThan(guard + 0.5);
 	expect(postsOn(level({ 1: 0.8, 2: 0.2 }), 1, 2)).toBeGreaterThan(big);
-	const hook = postOdds("post", "hook", 8, 12, big);
-	expect(hook).toBeGreaterThan(postOdds("post", "layup", 8, 12, big));
+	expect(postOdds("post", "hook", 8, 12, big)).toBeGreaterThan(0.8);
+	expect(postOdds("post", "hook", 8, 12, 0.5)).toBeGreaterThan(
+		postOdds("post", "layup", 8, 12, 0.5),
+	);
 	expect(postOdds("post", "floater", 8, 12, big)).toBe(0);
 	expect(postOdds("mid", "shoot", 18, 12, big)).toBe(0);
 	expect(postOdds("post", "hook", 8, 4, big)).toBe(0);

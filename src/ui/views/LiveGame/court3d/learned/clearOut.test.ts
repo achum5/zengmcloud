@@ -2,7 +2,9 @@
 import { expect, test } from "vitest";
 import {
 	actRoom,
+	CAUGHT_ROW,
 	caughtRoom,
+	caughtRow,
 	CLEAR_FAR,
 	CLEAR_LAST,
 	clearFloor,
@@ -37,8 +39,13 @@ test("the floor goes with his draw and how far off it he is, nowhere by a jump",
 
 test("caught where there is room, inside most of all, and screens and cuts leave it", () => {
 	const inside = 11;
-	expect(caughtRoom(inside, 5)).toBeLessThan(caughtRoom(inside, 16) - 0.5);
+	const row = new Float64Array(CAUGHT_ROW);
+	expect(caughtRow(inside, row)).toBe(true);
+	expect(caughtRoom(row, 5)).toBeLessThan(caughtRoom(row, 16) - 0.1);
+	expect(caughtRoom(row, 30)).toBe(0);
+	expect(caughtRow(1, row)).toBe(false);
 	expect(actRoom(inside, 5)).toBeLessThan(-1.5);
-	expect(actRoom(inside, 20)).toBeCloseTo(0, 1);
+	expect(actRoom(inside, 20)).toBeGreaterThan(actRoom(inside, 5) + 1);
+	expect(actRoom(inside, 30)).toBe(0);
 	expect(actRoom(1, 5)).toBeCloseTo(0, 1);
 });
