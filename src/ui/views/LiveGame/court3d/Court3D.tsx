@@ -147,7 +147,8 @@ import type { FrontCover } from "./leadInFront.ts";
 import { LeadInSkip } from "./LeadInSkip.tsx";
 import { leadInBarsOf, leadInInfoOf, starsOf } from "./leadInInfo.ts";
 import { leadInCalls, startersClear } from "./leadIn.ts";
-import { copyLog, logLine, logParts, logRun } from "./runLog.ts";
+import { SendLogButton } from "../../../components/SendLogButton.tsx";
+import { logLine, logRun, logText } from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
 import { watchMemory } from "./memory.ts";
 import { stakesFelt } from "./mood.ts";
@@ -621,12 +622,7 @@ const cardPlace = (gid: number | undefined, scene: boolean) =>
 		? `scene ${Math.floor(-gid / 100_000)}`
 		: "game";
 
-// (The log in how many parts at first - see runLog.ts PART_CHARS -, as
-// last asked for on this device, and the most.)
-const LOG_BUTTONS = 2;
-const LOG_SPLIT_KEY = "court3dLogSplit";
-const LOG_SPLIT_MOST = 30;
-// (Each of the log's buttons - see runLog.ts.)
+// (The log's button, and those beside it - see runLog.ts.)
 const LOG_BUTTON = {
 	padding: "2px 8px",
 	font: "11px/1.4 system-ui, -apple-system, sans-serif",
@@ -1164,23 +1160,6 @@ const CourtHere = ({
 		}
 		return pagePlaying();
 	}, [pictureUp, paused, held]);
-	// (The log's part last copied, and whether it went; how many parts have
-	// a button - see runLog.ts logParts.)
-	const [copied, setCopied] = useState<
-		{ part: number; ok: boolean | "none" } | undefined
-	>();
-	// (How many parts asked for, under More - kept on this device - and its
-	// box open or not.)
-	const [logSplit, setLogSplit] = useState<number | undefined>(() => {
-		try {
-			const n = Number(localStorage.getItem(LOG_SPLIT_KEY));
-			return n >= 1 ? n : undefined;
-		} catch {
-			return undefined;
-		}
-	});
-	const [logAsking, setLogAsking] = useState(false);
-	const [logAsk, setLogAsk] = useState("");
 	// The card put to the test (see bench.ts), till the court says it is
 	// done.
 	const [testing, setTesting] = useState(false);
@@ -1829,104 +1808,7 @@ const CourtHere = ({
 							gap: 3,
 						}}
 					>
-						{Array.from({ length: logSplit ?? LOG_BUTTONS }, (_, part) => (
-							<button
-								key={part}
-								type="button"
-								title={
-									part === 0
-										? "Copy what the 3D game logged on this device, to paste: the latest games first"
-										: "Copy the next part of the log"
-								}
-								style={LOG_BUTTON}
-								onClick={(e) => {
-									e.stopPropagation();
-									void (async () => {
-										const ok =
-											part < logParts(logSplit).length
-												? await copyLog(part, logSplit)
-												: "none";
-										setCopied({ part, ok });
-										setTimeout(() => setCopied(undefined), 2000);
-									})();
-								}}
-							>
-								{copied?.part !== part
-									? `Copy log ${part + 1}`
-									: copied.ok === "none"
-										? "No more"
-										: copied.ok
-											? "Copied"
-											: "Couldn't copy"}
-							</button>
-						))}
-						{logAsking ? (
-							<form
-								style={{ display: "flex", gap: 3, pointerEvents: "auto" }}
-								onSubmit={(e) => {
-									e.preventDefault();
-									const n = Math.floor(Number(logAsk));
-									setLogAsking(false);
-									if (!(n >= 1)) {
-										return;
-									}
-									const k = Math.min(LOG_SPLIT_MOST, n);
-									setLogSplit(k);
-									try {
-										localStorage.setItem(LOG_SPLIT_KEY, String(k));
-									} catch {
-										// (Kept in this tab only.)
-									}
-								}}
-							>
-								<input
-									type="number"
-									inputMode="numeric"
-									min={1}
-									max={LOG_SPLIT_MOST}
-									aria-label="Parts"
-									title="How many parts to split the log into"
-									// eslint-disable-next-line jsx-a11y/no-autofocus
-									autoFocus
-									value={logAsk}
-									onChange={(e) => setLogAsk(e.target.value)}
-									onClick={(e) => e.stopPropagation()}
-									onKeyDown={(e) => e.stopPropagation()}
-									style={{
-										width: 48,
-										height: 19,
-										boxSizing: "border-box",
-										padding: "0 4px",
-										// (16 px: no smaller, or the phone zooms in on it.)
-										font: "16px/1 system-ui, -apple-system, sans-serif",
-										color: "#fff",
-										background: "rgba(0,0,0,0.6)",
-										border: "1px solid rgba(255,255,255,0.35)",
-										borderRadius: 3,
-									}}
-								/>
-								<button
-									type="submit"
-									style={LOG_BUTTON}
-									onClick={(e) => e.stopPropagation()}
-								>
-									OK
-								</button>
-							</form>
-						) : (
-							<button
-								type="button"
-								title="Split the log into how many parts"
-								style={LOG_BUTTON}
-								onClick={(e) => {
-									e.stopPropagation();
-									setLogAsk(String(logSplit ?? LOG_BUTTONS));
-									setLogAsking(true);
-								}}
-							>
-								More
-							</button>
-						)}
+						<SendLogButton name="3D log" text={logText} style={LOG_BUTTON} />
 						{gpuOn ? (
 							<button
 								type="button"
@@ -1953,7 +1835,7 @@ const CourtHere = ({
 						) : null}
 						{/* The court on its own thread: a test that came out worse on
 						    an iPhone (12-14) - only ever turned off here, where a
-						    device still has it on. A tap meant for Copy log beside
+						    device still has it on. A tap meant for the log beside
 						    it had turned it back on (12-15). */}
 						{gpuOn && threadAsked ? (
 							<button

@@ -156,6 +156,21 @@ service cloud.firestore {
       }
     }
 
+    // A LOG SENT from a device (ui/util/sendLog.ts): plain text about how the
+    // game ran there, under a code made for it. The code is all it takes to read
+    // it or take it down, and `get` only: nothing lists the others. Never
+    // written over.
+    match /logs/{code} {
+      allow get: if true;
+      allow create: if signedIn()
+                    && code.matches('[A-Z2-9]{8}')
+                    && request.resource.data.keys().hasOnly(['at', 'text'])
+                    && request.resource.data.at is int
+                    && request.resource.data.text is string
+                    && request.resource.data.text.size() < 900000;
+      allow delete: if signedIn();
+    }
+
     // THE LEAGUE AT A GLANCE: a few kilobytes of standings and schedule that a
     // device in the room writes for things that only read - a Home Screen
     // widget - which can't sign in and must never hold the room code. Its id

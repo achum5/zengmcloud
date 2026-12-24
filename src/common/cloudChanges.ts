@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2084,
+		date: "2026-12-23",
+		text: "Sending a 3D log takes one tap now. Send log (Settings, under 3D Log, or below the frame rate on the 3D court) sends the whole log and copies a short code, so the code is all you paste. Only somebody with the code can open the log.",
+	},
+	{
 		n: 2083,
 		date: "2026-12-23",
 		text: "Join room on the New League page takes an invite now too, the long code for a room on somebody's own Firebase project. Before, it only worked when pasted on the Multiplayer Sync page.",

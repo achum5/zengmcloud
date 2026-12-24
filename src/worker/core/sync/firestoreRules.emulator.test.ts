@@ -784,6 +784,27 @@ describe.skipIf(!FIRESTORE_HOST || !AUTH_HOST)(
 				),
 			);
 
+			// A log sent (ui/util/sendLog.ts): read by its code, never listed or
+			// written over, and nothing else put up there.
+			const log = { at: 1, text: "3D log" };
+			await setDoc(doc(s, "logs", "ABCD2345"), log);
+			assert.isTrue((await getDoc(doc(a.db, "logs", "ABCD2345"))).exists());
+			assert.isTrue(await refused(getDocs(m.fs.collection(s, "logs"))));
+			assert.isTrue(await refused(setDoc(doc(s, "logs", "ABCD2345"), log)));
+			assert.isTrue(await refused(setDoc(doc(s, "logs", "abc"), log)));
+			assert.isTrue(
+				await refused(setDoc(doc(s, "logs", "ABCD2346"), { ...log, x: 1 })),
+			);
+			assert.isTrue(
+				await refused(
+					setDoc(doc(s, "logs", "ABCD2347"), {
+						at: 1,
+						text: "y".repeat(900_000),
+					}),
+				),
+			);
+			await deleteDoc(doc(s, "logs", "ABCD2345"));
+
 			// Sanity: what a mate legitimately does still works.
 			await deleteDoc(doc(s, "leagues", code, "control", "authority"));
 		}, 60_000);
