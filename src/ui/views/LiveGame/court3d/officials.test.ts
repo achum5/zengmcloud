@@ -104,6 +104,33 @@ describe("3D officials", () => {
 		assert.isBelow(through / frames, 0.0025);
 	}, 240_000);
 
+	test("the three of them keep out of each other, and out of the photographers", () => {
+		const tl = game("a");
+		const photos = crewFor(gidOf("a"), undefined, undefined).filter(
+			(m) => m.role === "photo",
+		);
+		assert.isAbove(photos.length, 5);
+		let looks = 0;
+		let on = 0;
+		let among = 0;
+		for (let t = 5000; t < 400_000; t += 100) {
+			const at = officialsAt(tl, t);
+			for (const [i, a] of at.entries()) {
+				looks += 1;
+				on += at.some((b, j) => j > i && Math.hypot(a.x - b.x, a.y - b.y) < 1.2)
+					? 1
+					: 0;
+				among += photos.some(
+					(m) => Math.hypot(a.x - m.spot!.x, a.y - m.spot!.y) < 1.7,
+				)
+					? 1
+					: 0;
+			}
+		}
+		assert.isBelow(on / looks, 0.001);
+		assert.isBelow(among / looks, 0.001);
+	}, 120_000);
+
 	test("his feet are under him: all through a quarter, and wherever the game is jumped to", () => {
 		const refs = refsOf("a");
 		const under = (tl: CourtTimeline, t: number) => {

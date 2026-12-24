@@ -11,7 +11,14 @@
 // phone held to his own ear, which is where his own head is. In every scene
 // and once the final horn has gone (see acting.ts); nobody else is touched.
 import { depthAt, type Torso, torsoShape } from "./bodyShape.ts";
-import { bodyPoint, type PlayerState, poseOf, toBody } from "./evaluate.ts";
+import {
+	bodyPoint,
+	holdOnto,
+	type PlayerState,
+	poseOf,
+	toBody,
+} from "./evaluate.ts";
+import { asHeHasIt } from "./feel.ts";
 import type { Pt3 } from "./geometry.ts";
 import {
 	type AnimName,
@@ -40,6 +47,10 @@ const SHAKES = new Set<AnimName>([
 ]);
 // With hold of each other only this near (feet, across the floor).
 const NEAR = 3.2;
+// A dap after the game (see poses.ts): their right hands gripped, thumbs up,
+// up between them - and with it his other hand on the man's shoulder, or,
+// pulled in by the hands, round his back.
+export const DAPS = new Set<AnimName>(["dap", "dapPat", "dapHug"]);
 // A hand on the one beside him (see poses.ts sitComfort); his phone to his
 // ear (sitCall). How much of the way there his arm is: Pose.hugN.
 const COMFORTS: AnimName = "sitComfort";
@@ -98,6 +109,23 @@ const SHAKE_SIDE = 0.05;
 const GIVE_BACK = 0.52;
 const PUMP = 0.09;
 const PUMPS = 2;
+
+// A dap: the hands meet so far down from their shoulders (feet, a typical
+// man's), and pulled in on each other lower; his fingers so far up as he
+// reaches ahead for it (a share); his elbow down, a little out and behind him.
+const DAP_LOW = 0.62;
+const DAP_LOW_IN = 0.86;
+const DAP_UP = 0.85;
+const DAP_ELBOW = { out: 0.4, back: 0.7 } as const;
+// His other hand on the man's shoulder: on the outside of it, so far out
+// from the joint and down from it (feet, a typical man's).
+const DAP_ON = { out: 0.3, down: 0.16, up: 0.35 } as const;
+// Pulled in, his other arm round the man's back: over his shoulder, or - the
+// shorter of them - under his arm.
+const DAP_ROUND: [Lie, Lie] = [
+	{ up: 0.76, wrist: 48, tip: -8, rise: -0.03 },
+	{ up: 0.6, wrist: 48, tip: -8, rise: 0.06 },
+];
 
 // A hand on his shoulder: the wrist so far out along it toward whoever's
 // hand it is, and up off it (feet: the shoulder's own thickness, and the
@@ -205,6 +233,7 @@ const armRound = (
 	side: 1 | -1,
 	lie: Lie,
 	hug: number,
+	pat = side < 0 ? me.q.hugPat : 0,
 ): HandOn | undefined => {
 	if (hug <= 0) {
 		return undefined;
@@ -213,8 +242,7 @@ const armRound = (
 	// (Facing him, his right arm comes round the other's left side.)
 	const his = -side;
 	const near = q.hugIn;
-	const off =
-		COMING_OUT * (1 - smooth(hug)) + (side < 0 ? PAT_OUT * q.hugPat : 0);
+	const off = COMING_OUT * (1 - smooth(hug)) + PAT_OUT * pat;
 	const up = mix(APART_UP, lie.up, near);
 	const wrist = onBack(T, up, his * mix(APART_ROUND, lie.wrist, near), off);
 	const tip = onBack(
@@ -253,6 +281,7 @@ const armRound = (
 		palm: wayIn(st, palm),
 		elbow: wayIn(st, elbow),
 		w: smooth(hug * 1.1),
+		skin: asHeHasIt(T, st, c, s),
 	};
 };
 
@@ -383,6 +412,99 @@ const shaken = (a: Man, b: Man): [PlayerState, PlayerState] => {
 		};
 	};
 	return [one(a, 1), one(b, -1)];
+};
+
+// Two men dapping each other up: their right hands gripped midway between their
+// shoulders, up between their chests, and each one's left on the other.
+const dapped = (a: Man, b: Man): [PlayerState, PlayerState] => {
+	const ra = bodyPoint(a.st, a.sk.armR.root);
+	const rb = bodyPoint(b.st, b.sk.armR.root);
+	const near = Math.min(a.q.hugIn, b.q.hugIn);
+	const low = (m: Man, r: Pt3) =>
+		r.z - (mix(DAP_LOW, DAP_LOW_IN, near) * m.body.upper) / 0.9;
+	const spot = {
+		x: (ra.x + rb.x) / 2,
+		y: (ra.y + rb.y) / 2,
+		z: (low(a, ra) + low(b, rb)) / 2,
+	};
+	const tall = shoulders(a) >= shoulders(b);
+	const one = (m: Man, him: Man, over: boolean): PlayerState => {
+		const go = { x: Math.cos(m.st.yaw), y: Math.sin(m.st.yaw), z: 0 };
+		const left = { x: go.y, y: -go.x, z: 0 };
+		const fingers = norm({ x: go.x, y: go.y, z: DAP_UP / 0.55 });
+		const w = m.q.shake;
+		const back = SHAKE_BACK + 0.3 * (1 - smooth(w));
+		const R: HandOn | undefined =
+			w > 0
+				? {
+						at: toBody(m.st, {
+							x: spot.x - fingers.x * back - left.x * SHAKE_SIDE,
+							y: spot.y - fingers.y * back - left.y * SHAKE_SIDE,
+							z: spot.z - fingers.z * back,
+						}),
+						fingers: wayIn(m.st, fingers),
+						palm: wayIn(m.st, left),
+						elbow: wayIn(
+							m.st,
+							norm({
+								x: -left.x * DAP_ELBOW.out - go.x * DAP_ELBOW.back,
+								y: -left.y * DAP_ELBOW.out - go.y * DAP_ELBOW.back,
+								z: -1,
+							}),
+						),
+						w: smooth(w),
+					}
+				: undefined;
+		const L =
+			m.st.anim === "dapHug"
+				? armRound(
+						m,
+						torsoOn(him),
+						1,
+						DAP_ROUND[over ? 0 : 1],
+						m.q.hugF,
+						m.q.hugPat,
+					)
+				: onShoulder(m, him, m.q.hugF);
+		if (L) {
+			// (Out to his own side, the whole way in and back out.)
+			L.elbow = wayIn(m.st, norm({ ...left, z: -0.35 }));
+		}
+		return {
+			...m.st,
+			hold: { ...NONE, ...(R ? { R } : {}), ...(L ? { L } : {}) },
+		};
+	};
+	return [one(a, b, tall), one(b, a, !tall)];
+};
+// (His left hand on the outside of the other man's right shoulder.)
+const onShoulder = (me: Man, him: Man, w: number): HandOn | undefined => {
+	if (w <= 0) {
+		return undefined;
+	}
+	const k = him.body.H / 7;
+	const his = him.sk.armR.root;
+	const at = bodyPoint(him.st, {
+		f: his.f,
+		s: his.s - DAP_ON.out * k,
+		u: his.u - DAP_ON.down * k,
+	});
+	const go = { x: Math.cos(me.st.yaw), y: Math.sin(me.st.yaw) };
+	const left = { x: go.y, y: -go.x, z: 0 };
+	const fingers = norm({ x: go.x, y: go.y, z: DAP_ON.up });
+	const back = SHAKE_BACK + COMING_OUT * (1 - smooth(w));
+	return {
+		at: toBody(me.st, {
+			x: at.x - fingers.x * back,
+			y: at.y - fingers.y * back,
+			z: at.z - fingers.z * back,
+		}),
+		fingers: wayIn(me.st, fingers),
+		palm: wayIn(me.st, { x: -left.x, y: -left.y, z: 0 }),
+		elbow: wayIn(me.st, left),
+		w: smooth(w * 1.1),
+		grip: "open",
+	};
 };
 
 // HIS HANDS AT WORK ON HIM (Beat.tends): a trainer taping an ankle, loosening
@@ -756,6 +878,51 @@ const calling = (m: Man): PlayerState => {
 	};
 };
 
+// WHO HAS HOLD OF WHOM: of the men at one of these moves, each with the nearest
+// of the rest still without anybody. (Dapping each other up on the floor, they
+// have had hold of each other since their arms were kept off the rest.)
+const pairsOf = (
+	all: readonly PlayerState[],
+	moves: ReadonlySet<AnimName>,
+): [number, number][] => {
+	const left = all.flatMap((st, i) =>
+		st.shown && moves.has(st.anim) && !(moves === DAPS && st.hold) ? [i] : [],
+	);
+	const out: [number, number][] = [];
+	while (left.length > 1) {
+		const i = left.shift()!;
+		const p = all[i]!;
+		let k = -1;
+		let near = NEAR;
+		for (const [n, j] of left.entries()) {
+			const d = Math.hypot(all[j]!.x - p.x, all[j]!.y - p.y);
+			if (d < near) {
+				near = d;
+				k = n;
+			}
+		}
+		if (k >= 0) {
+			out.push([i, left.splice(k, 1)[0]!]);
+		}
+	}
+	return out;
+};
+// The men on the floor dapping each other up, their hands gripped (`hold` on
+// their states) - before any of their arms are kept out of anybody (see
+// handsOff.ts), and that the last of it.
+export const dapsOn = (
+	players: readonly PlayerState[],
+	bodyFor: (pid: number) => Body,
+): void => {
+	for (const [i, j] of pairsOf(players, DAPS)) {
+		const p = players[i]!;
+		const o = players[j]!;
+		const [a, b] = dapped(manOf(p, bodyFor(p.pid)), manOf(o, bodyFor(o.pid)));
+		holdOnto(p, a.hold!);
+		holdOnto(o, b.hold!);
+	}
+};
+
 // Everybody at a moment, those with hold of each other holding on, and those
 // at work on somebody with their hands on him.
 export const holdOn = (
@@ -766,26 +933,10 @@ export const holdOn = (
 	for (const [moves, solve] of [
 		[HUGS, hugged],
 		[SHAKES, shaken],
+		[DAPS, dapped],
 	] as const) {
-		const left = all.flatMap((st, i) =>
-			st.shown && moves.has(st.anim) ? [i] : [],
-		);
-		while (left.length > 1) {
-			const i = left.shift()!;
+		for (const [i, j] of pairsOf(all, moves)) {
 			const p = all[i]!;
-			let k = -1;
-			let near = NEAR;
-			for (const [n, j] of left.entries()) {
-				const d = Math.hypot(all[j]!.x - p.x, all[j]!.y - p.y);
-				if (d < near) {
-					near = d;
-					k = n;
-				}
-			}
-			if (k < 0) {
-				continue;
-			}
-			const [j] = left.splice(k, 1) as [number];
 			const o = all[j]!;
 			out ??= [...all];
 			[out[i], out[j]] = solve(

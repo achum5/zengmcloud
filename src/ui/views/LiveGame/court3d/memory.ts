@@ -83,6 +83,36 @@ export const onMemoryShort = (fn: () => void): (() => void) => {
 	};
 };
 
+const becameShort = () => {
+	for (const fn of onShort) {
+		fn();
+	}
+};
+const easedNow = () => {
+	const go = eased;
+	eased = [];
+	for (const fn of go) {
+		fn();
+	}
+};
+// (Short on the other side of the wall - a court on a thread of its own and
+// its page are one tab: see far/besides.ts. Short here with it.)
+let shortThere = false;
+export const tellMemoryShort = (on: boolean) => {
+	if (on === shortThere) {
+		return;
+	}
+	shortThere = on;
+	if (!short) {
+		if (on) {
+			becameShort();
+		} else {
+			easedNow();
+		}
+	}
+};
+export const memoryShortHere = () => short;
+
 const countIn = (now: number, span: number) => {
 	let n = 0;
 	for (let i = fulls.length - 1; i >= 0 && now - fulls[i]! <= span; i--) {
@@ -120,8 +150,8 @@ const judge = (now: number) => {
 			logLine(
 				`memory short: the browser cleared through all of it ${n} times in ${SHORT_SPAN_MS / 1000} s${by === "share" ? ` (${Math.round(shareIn(now, SHORT_SPAN_MS, n) * 100)}% of its clear-ups)` : ""} - work that can wait held`,
 			);
-			for (const fn of onShort) {
-				fn();
+			if (!shortThere) {
+				becameShort();
 			}
 		}
 	} else if (
@@ -133,10 +163,8 @@ const judge = (now: number) => {
 		logLine(
 			`memory no longer short after ${((now - shortSince) / 1000).toFixed(1)} s`,
 		);
-		const go = eased;
-		eased = [];
-		for (const fn of go) {
-			fn();
+		if (!shortThere) {
+			easedNow();
 		}
 	}
 };
@@ -213,21 +241,19 @@ export const watchMemory = (how: By = "count"): (() => void) => {
 			// (Nobody watching: nothing held for it.)
 			if (short) {
 				short = false;
-				const go = eased;
-				eased = [];
-				for (const fn of go) {
-					fn();
+				if (!shortThere) {
+					easedNow();
 				}
 			}
 		}
 	};
 };
 
-export const memoryShort = () => short;
+export const memoryShort = () => short || shortThere;
 
 // `fn` now, or once the page is no longer short.
 export const whenMemoryEases = (fn: () => void) => {
-	if (short) {
+	if (memoryShort()) {
 		eased.push(fn);
 	} else {
 		fn();
@@ -257,6 +283,7 @@ export const memoryTest = {
 		alls.length = 0;
 		fulls.length = 0;
 		short = false;
+		shortThere = false;
 		eased = [];
 	},
 };

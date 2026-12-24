@@ -17,6 +17,10 @@
 // of the four least likely eighths 1 in 100 (it gives them 1).
 import { between } from "./screenUse.ts";
 
+// (So many times those odds. As many plans as NBA men had come of them only
+// where the screener gets there; ours lost some on the way, and set the ones
+// left four tenths later in a touch than NBA men had theirs.)
+export const PASS_SCREEN = 2.5;
 // (Settled at the throw: one set by this many tenths after the catch.)
 export const PASS_SCR_TILL = 10;
 // (The man it is set on, ft from the catcher then: NBA, the median.)

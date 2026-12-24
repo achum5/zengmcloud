@@ -36,6 +36,7 @@ import { type BoardsOf, paintRibbon, paintStrip } from "./boardScreens.ts";
 import { type Person, type Who, whoOf } from "./courtsidePeople.ts";
 import { FAN_SHOES, fanHair } from "./fanPictures.ts";
 import { cutPaint } from "./cut.ts";
+import { drawLed, gameCells } from "./led.ts";
 import { doneWithPicture, paintedAgain } from "./letGo.ts";
 import { sliced } from "./slices.ts";
 import {
@@ -84,13 +85,16 @@ import {
 	nearRowSeats,
 	REPORTER_SEAT,
 	STANCHION_BACK,
+	TABLE_D,
+	TABLE_H,
 	TABLE_X0,
 	TABLE_X1,
+	TABLE_Y,
 	type Pt,
 	type Pt3,
 	type Side,
 } from "./geometry.ts";
-export { TABLE_X0, TABLE_X1 };
+export { TABLE_D, TABLE_H, TABLE_X0, TABLE_X1, TABLE_Y };
 
 // THE BUILDING: the stands, the LED boards along their front, the scorer's
 // table and the benches - flat pictures painted once per game and stood up in
@@ -230,9 +234,6 @@ export const END_WALL: [Plane, Plane] = [0, 1].map((side) =>
 	),
 ) as [Plane, Plane];
 
-export const TABLE_Y = -5;
-export const TABLE_D = 2.2;
-export const TABLE_H = 2.7;
 export const TABLE_TOP = plane(
 	"tableTop",
 	{ x: TABLE_X0, y: TABLE_Y - TABLE_D, z: TABLE_H },
@@ -3161,97 +3162,6 @@ const paintClockPanel = (): PicCanvas => {
 	return panelPicture;
 };
 
-// Seven-segment digits, lit (and every segment of an 8 faintly under them).
-const SEGMENTS: Record<string, string> = {
-	"0": "abcdef",
-	"1": "bc",
-	"2": "abged",
-	"3": "abgcd",
-	"4": "fgbc",
-	"5": "afgcd",
-	"6": "afgedc",
-	"7": "abc",
-	"8": "abcdefg",
-	"9": "abcdfg",
-};
-const drawLed = (
-	ctx: PicPen,
-	// What is lit, and the cells it is lit in (each an 8, or a : or .).
-	text: string,
-	cells: string,
-	cx: number,
-	top: number,
-	h: number,
-	color: string,
-) => {
-	const w = h * 0.52;
-	const t = Math.max(1.5, h * 0.14);
-	const gap = h * 0.2;
-	const sep = h * 0.24;
-	const widthOf = (c: string) => (c === ":" || c === "." ? sep : w + gap);
-	let x = cx - ([...cells].reduce((a, c) => a + widthOf(c), 0) - gap) / 2;
-	const segment = (s: string) => {
-		const half = h / 2;
-		const [sx, sy, sw, sh] =
-			s === "a"
-				? [x + t * 0.6, top, w - t * 1.2, t]
-				: s === "b"
-					? [x + w - t, top + t * 0.6, t, half - t * 0.9]
-					: s === "c"
-						? [x + w - t, top + half + t * 0.3, t, half - t * 0.9]
-						: s === "d"
-							? [x + t * 0.6, top + h - t, w - t * 1.2, t]
-							: s === "e"
-								? [x, top + half + t * 0.3, t, half - t * 0.9]
-								: s === "f"
-									? [x, top + t * 0.6, t, half - t * 0.9]
-									: [x + t * 0.6, top + half - t / 2, w - t * 1.2, t];
-		ctx.fillRect(sx, sy, sw, sh);
-	};
-	for (let i = 0; i < cells.length; i++) {
-		const cell = cells[i]!;
-		const ch = text[i] ?? " ";
-		if (cell === ":" || cell === ".") {
-			const dots = cell === ":" ? [0.3, 0.7] : [0.92];
-			for (const lit of [false, true]) {
-				if (lit && ch !== cell) {
-					continue;
-				}
-				ctx.fillStyle = lit ? color : shade(color, -0.86);
-				for (const d of dots) {
-					ctx.fillRect(x + (sep - t) / 2 - gap / 2, top + d * h - t / 2, t, t);
-				}
-			}
-			x += sep;
-			continue;
-		}
-		ctx.fillStyle = shade(color, -0.86);
-		for (const s of SEGMENTS["8"]!) {
-			segment(s);
-		}
-		ctx.fillStyle = color;
-		for (const s of SEGMENTS[ch] ?? "") {
-			segment(s);
-		}
-		x += w + gap;
-	}
-};
-
-// The game clock as the clock shows it - 5:57 in four cells round its
-// colon, 45.3 in three round a point - and nothing (just the unlit
-// segments) for anything else (FINAL, HALF).
-const gameCells = (clock: string): { text: string; cells: string } => {
-	const mm = /^(\d{1,2}):(\d\d)$/.exec(clock);
-	if (mm) {
-		return { text: `${mm[1]!.padStart(2, " ")}:${mm[2]}`, cells: "88:88" };
-	}
-	const ss = /^(\d{1,2})\.(\d)$/.exec(clock);
-	if (ss) {
-		return { text: `${ss[1]!.padStart(2, " ")}.${ss[2]}`, cells: "88.8" };
-	}
-	return { text: "", cells: "88:88" };
-};
-
 // The face, painted again whenever what it shows changes (both ends show
 // the same): the face itself, then its digits.
 let clockPicture: { key: string; canvas: PicCanvas } | undefined;
@@ -3644,18 +3554,23 @@ const paintStanchionScreen = (
 // under, on the sleeve of its arm by the glass, its own sponsor's or what
 // the pads have.
 export const paintBasketPrint = (
-	panel: PicCanvas,
+	// (The left basket's and, where its pads are another color, the right
+	// one's: side by side.)
+	panels: readonly PicCanvas[],
 	pad: ArenaAd | undefined,
 	arm: ArenaAd | undefined,
 ): PicCanvas => {
-	const over = pad ? paintStanchionAd(pad) : panel;
-	const under = arm ? paintStanchionAd(arm) : over;
 	const canvas = makeCanvas();
-	canvas.width = over.width;
-	canvas.height = over.height * 2;
+	const [first] = panels;
+	canvas.width = first!.width * panels.length;
+	canvas.height = first!.height * 2;
 	const ctx = pen2d(canvas)!;
-	ctx.drawImage(over, 0, 0);
-	ctx.drawImage(under, 0, over.height);
+	const [padAd, armAd] = [pad, arm].map((ad) => ad && paintStanchionAd(ad));
+	for (const [i, panel] of panels.entries()) {
+		const over = padAd ?? panel;
+		ctx.drawImage(over, i * panel.width, 0);
+		ctx.drawImage(armAd ?? over, i * panel.width, panel.height);
+	}
 	return canvas;
 };
 

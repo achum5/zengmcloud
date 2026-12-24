@@ -34,7 +34,13 @@
 
 import { depthAt, outFrom, type Torso, torsoShape } from "./bodyShape.ts";
 import { type ArmHere, armsApart } from "./armsApart.ts";
-import { type LegHere, legMoved, legsApart, legWith } from "./legsApart.ts";
+import {
+	type LegHere,
+	legMoved,
+	legsApart,
+	legsOwn,
+	legWith,
+} from "./legsApart.ts";
 import { armMoved } from "./contact.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
@@ -59,6 +65,7 @@ import {
 	stepOf,
 	withBody,
 } from "./evaluate.ts";
+import { DAPS, dapsOn } from "./embrace.ts";
 import { type Feel, handBetween, handOnHim, overHim, rodsOf } from "./feel.ts";
 import type { Pt3 } from "./geometry.ts";
 import {
@@ -70,6 +77,7 @@ import {
 	solidInto,
 } from "./ownBody.ts";
 import {
+	type AnimName,
 	type Body,
 	bowed,
 	type Limb,
@@ -667,19 +675,23 @@ const torsosFor = (
 		return T;
 	};
 };
+// (Two of them with hold of each other are let be, their arms where that has
+// them - but the hands of two men dapping each other up are kept off like
+// anybody's, as much as they are not on each other: see embrace.ts.)
+const letBe = (anim: AnimName) => EMBRACES.has(anim) && !DAPS.has(anim);
 // (The men near him to keep his hands off - none, if he is not to.)
 const nearOf = (
 	p: PlayerState,
 	players: readonly PlayerState[],
 	torsoAt: (q: PlayerState) => Torso,
 ): Torso[] | undefined => {
-	if (EMBRACES.has(p.anim) || offRim(p) <= 0) {
+	if (letBe(p.anim) || offRim(p) <= 0) {
 		return undefined;
 	}
 	const near = players.filter(
 		(q) =>
 			q !== p &&
-			!EMBRACES.has(q.anim) &&
+			!(p.from && letBe(p.from.anim) && letBe(q.anim)) &&
 			Math.hypot(q.x - p.x, q.y - p.y) < NEAR,
 	);
 	return near.length > 0 ? near.map(torsoAt) : undefined;
@@ -1339,6 +1351,15 @@ export const handsOffOver = (
 	return out;
 };
 
+// (How much two hands are gripped, the one in the other.)
+const gripped = (
+	a: { p: PlayerState; hand: "R" | "L" },
+	b: { p: PlayerState; hand: "R" | "L" },
+) =>
+	a.hand === "R" && b.hand === "R" && DAPS.has(a.p.anim) && DAPS.has(b.p.anim)
+		? Math.min(a.p.hold?.R?.w ?? 0, b.p.hold?.R?.w ?? 0)
+		: 0;
+
 // For a moment: each man's hands kept off the rest (`handsOff` on his
 // state, in his own frame). `ball`: where it is, the floor's frame. On a
 // timeline (`on`): drawn back as far as eased through the steps either
@@ -1357,6 +1378,7 @@ export const handsOffBodies = (
 	const u = on ? (on.t - g) / ROOM_STEP : 0;
 	const q = HANDS_OFF_STEP;
 	if (on) {
+		dapsOn(players, bodyFor);
 		handsOnThem(players, bodyFor, bonesOf, torsoAt, on.tl, on.t);
 	}
 	const here: (ArmHere & { p: PlayerState; hand: "R" | "L" })[] = [];
@@ -1365,7 +1387,7 @@ export const handsOffBodies = (
 			p.easedOff = true;
 		}
 		const rim = offRim(p);
-		if (EMBRACES.has(p.anim) || rim <= 0) {
+		if (letBe(p.anim) || rim <= 0) {
 			continue;
 		}
 		const m = on ? curveOf(on.tl, p.pid, g, bodyFor) : null;
@@ -1456,7 +1478,7 @@ export const handsOffBodies = (
 		for (let j = i + 1; j < here.length; j++) {
 			const b = here[j]!;
 			if (b.p !== a.p) {
-				armsApart(a, b);
+				armsApart(a, b, 1 - gripped(a, b));
 			}
 		}
 	}
@@ -1532,6 +1554,15 @@ const legsOffBodies = (
 		}
 		return l;
 	};
+	// (His own two first, and then the others' round them.)
+	for (const p of players) {
+		const two = legsOf(p);
+		for (let go = 0; go < 2 && legsOwn(two); go++) {
+			for (const leg of two) {
+				legMoved(leg);
+			}
+		}
+	}
 	const near: [[LegHere, LegHere], [LegHere, LegHere], number, number][] = [];
 	for (const [i, p] of players.entries()) {
 		for (let j = i + 1; j < players.length; j++) {

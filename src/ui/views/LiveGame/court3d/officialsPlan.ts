@@ -1221,8 +1221,15 @@ const setOut = (tl: CourtTimeline, plan: Plan, s: Start) => {
 	});
 	if (next?.kind === "in") {
 		const { trail, lead, slot } = plan.shifts.at(-1)!;
-		const t = Math.max(s.t, next.t - CHOP_BEFORE);
-		say(plan, trail, t, [["signalChop", CHOP_MS]]);
+		if (next.has === undefined) {
+			const t = Math.max(s.t, next.t - CHOP_BEFORE);
+			say(plan, trail, t, [["signalChop", CHOP_MS]]);
+		} else {
+			// (Handed in somewhere else than by the table: by one of the other
+			// two, the ball on its way there from him.)
+			const t = Math.max(s.t, next.has - HAND_IN_MS);
+			plan.later.push({ t, run: () => hasThrowIn(tl, plan, t, next, trail) });
+		}
 		const h = tl.huddles?.find((x) => x.t1 > s.t && x.t0 < next.t);
 		if (h && h.t1 - h.t0 > CALLED_OUT * 2) {
 			for (const r of [lead, slot]) {

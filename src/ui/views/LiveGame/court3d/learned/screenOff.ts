@@ -9,20 +9,22 @@
 //
 // 48 SportVU games of 2015-16, every tenth a man had it, no screen for him in
 // the second before: 0.14 of the most at 16 ft, 0.29 at 19, 0.5 at 21, 0.79 at
-// 23. And those are all of them. Of ours inside 18 ft nobody plans 3 or 4 in
-// 100 trips, a mate by the rim as the ball comes in on him, as many as NBA men
-// had in all: so next to none planned is left on there. The same at 19 ft:
-// those that just happen come on top (inside 19 ft 13 per 100 trips, NBA 5).
-// At 21 and 23 more than that says since mates come to him one at a time
-// (oneNear.ts) and fewer just happen: in whole games 7.5 a minute he had it
-// 20 to 24 ft out, NBA 9 and 12.
+// 23.
+//
+// Those are for a man with no screen coming. With one on its way he gets it
+// farther in: one in 20 of NBA men's was set inside 18 ft, one in
+// seven from 18 to 22. Called off by the plain odds, by where he would be
+// 0.8 s on, ours lost 45 of 130 a hundred trips, half with the screener beside
+// him by then - 60 set in 100 trips, NBA 70, and most of the men who stood round
+// the ball with nothing to do. So more of them stay on, and by where he will be
+// 0.4 s on; and he waits on it as NBA men did (awaitScreen.ts): 70.
 import { between } from "./screenUse.ts";
 
 // (By where he will be as it is set, going in as he is: so many tenths on.)
-export const SCREEN_OFF_SEE = 8;
+export const SCREEN_OFF_SEE = 4;
 const OUT_FT = [7, 16, 19, 21, 23, 25];
 // (In 100 of those a second at each, over the 17 farther out.)
-const RATE = [0.01, 0.015, 0.12, 0.7, 1, 1];
+const RATE = [0.01, 0.1, 0.6, 1, 1, 1];
 export const screenRate = (ft: number): number => {
 	const [i, a] = between(OUT_FT, ft);
 	return a > 0 ? RATE[i]! * (1 - a) + RATE[i + 1]! * a : RATE[i]!;

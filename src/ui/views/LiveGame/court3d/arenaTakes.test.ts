@@ -52,7 +52,13 @@ const blocked = (
 	const last = bowl.opaque - (away ? bowl.near.opaque : 0);
 	const at = (i: number, k: number) =>
 		bowl.pos[bowl.index[i]! * 3 + k]! * u - o[k]!;
+	const lid = bowl.anchors.roof - o[2] < 10;
 	for (let i = 0; i < last; i += 3) {
+		// (A flat ceiling right overhead, and what is rolled up against it: at the
+		// top of any picture taken under it.)
+		if (lid && [0, 1, 2].every((c) => at(i + c, 2) > 0)) {
+			continue;
+		}
 		const v = [0, 1, 2].map((c) => [0, 1, 2].map((k) => at(i + c, k)));
 		if (
 			[0, 1, 2].some(

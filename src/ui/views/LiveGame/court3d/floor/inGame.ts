@@ -132,6 +132,7 @@ import {
 import { LOOSE } from "../possession/loop.ts";
 import { finishFrom, finishOdds, pickFinish } from "../finishes.ts";
 import { stage } from "./coach.ts";
+import { pickRun } from "../runFives.ts";
 import { type Lane, laneOn, type LanePass } from "./ownLane.ts";
 import {
 	type Backer,
@@ -3928,6 +3929,13 @@ export type Turn = {
 	quick?: number;
 	back?: ReadonlyMap<number, number>;
 };
+// (The ball this far from the rim it is brought to, ft, on the way there no
+// less than so long, ms, and by so long after the floor plays: see placeOf.)
+const COMES_AT = 38;
+const COMES_LEAST = 800;
+const COMES_PAST = 1500;
+// (He is there with it no quicker than this, ft/s, from a stand.)
+const COMES_RUN = 14.5;
 // (How long it is before he has seen the ball is theirs, ms.)
 const BACK_READ = 250;
 // (One not in it on the glass is off before it is had, having seen whose it
@@ -5639,8 +5647,12 @@ export const spliceFloor = (
 			if (board && goer) {
 				const was = spotAt;
 				const { to, key } = goer;
-				const at0 = was(key);
-				const gap = { x: to.x - at0.x, y: to.y - at0.y };
+				// (Through it going as he goes on the glass, not as the director has
+				// him: off up the floor by then, his way there jumps to where that
+				// is - and as far off it as that the other way, he was sent 13 ft
+				// out past the stand.)
+				const own = glassed.has(pid) && glassWayOf ? glassWayOf : was;
+				const at0 = own(key);
 				const t0 = goer.from ?? Math.max(R, key - BOARD_RIVAL_MS);
 				const t1 = Math.max(t0 + 100, key - BOARD_UP_MS);
 				const t2 = key + BOARD_AFTER;
@@ -5655,7 +5667,14 @@ export const spliceFloor = (
 								: t <= t2
 									? 1
 									: 1 - ease((t - t2) / (t3 - t2));
-					return { x: q.x + gap.x * w, y: q.y + gap.y * w };
+					if (w === 0) {
+						return q;
+					}
+					const o = own === was ? q : own(t);
+					return {
+						x: q.x + (o.x - at0.x + to.x - q.x) * w,
+						y: q.y + (o.y - at0.y + to.y - q.y) * w,
+					};
 				};
 				glassEnd = Math.max(glassEnd, t3);
 			}
@@ -5983,6 +6002,60 @@ export const spliceFloor = (
 				dy: 0,
 				w: 0,
 			}));
+			// (Where each of the five is to be as the one of them who brings it
+			// comes to 38 ft from the rim with it, by where they all are as the
+			// first of them sets off: see ../runFives.ts.)
+			let places: { t: number; at: Map<Chaser, Pt> } | undefined;
+			let asked = false;
+			const placeOf = (c: Chaser, k: number) => {
+				if (!asked && plays) {
+					asked = true;
+					const men = all.map(([, o]) => o);
+					const b = men.find((o) => o.brings);
+					const ours = men.filter((o) => o.tr.team === c.tr.team);
+					const base = rim.x < COURT_W / 2 ? COURT_W : 0;
+					const to = { x: COURT_W - rim.x, y: rim.y };
+					const from = R + k * STEP;
+					let t = from;
+					const till = after!.next + COMES_PAST;
+					const far = (q: Pt) => Math.hypot(q.x - to.x, q.y - to.y);
+					while (b && t < till && far(b.spotAt(t)) > COMES_AT) {
+						t += STEP;
+					}
+					// (No sooner than he can have it there, from when he is off with
+					// it: the others were past their places as it came.)
+					if (b && b.runs < Infinity) {
+						const go = Math.max(from, b.runs);
+						const feet = far(whereAt(b, k - 1)) - COMES_AT;
+						t = Math.max(t, go + (feet / COMES_RUN) * 1000);
+					}
+					if (b && ours.length === 5 && t < till && t > from + COMES_LEAST) {
+						const five = [b, ...ours.filter((o) => o !== b)];
+						const run = pickRun(
+							five.map((o) => {
+								const q = whereAt(o, k - 1);
+								return { depth: Math.abs(base - q.x), across: q.y };
+							}),
+							(i) => hash01(i * 67 + b.tr.pid, Math.round(R)),
+							(t - from) / 1000,
+						);
+						places = {
+							t,
+							at: new Map(
+								five.map((o, i) => [
+									o,
+									{
+										x: Math.abs(base - run[i]!.depth),
+										y: run[i]!.across,
+									},
+								]),
+							),
+						};
+					}
+				}
+				const P = places?.at.get(c);
+				return P && { P, t: places!.t };
+			};
 			const last = Math.max(...all.map(([, c]) => c.latest));
 			const dt = STEP / 1000;
 			const kp = CHASE_W * CHASE_W;
@@ -6094,6 +6167,7 @@ export const spliceFloor = (
 								ball: c.ball,
 								next: plays ? after!.next : Infinity,
 								passes: passesOf(c),
+								place: placeOf(c, k),
 							},
 							laned,
 						);

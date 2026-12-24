@@ -377,7 +377,7 @@ import {
 	toFooting,
 	weightShared,
 } from "./moves/footing.ts";
-import { footAhead, slideStep, strideOwn } from "./moves/slides.ts";
+import { footAhead, footStrays, slideStep, strideOwn } from "./moves/slides.ts";
 import { acrossOf, heelOver, leftBehind, toesUp } from "./moves/swing.ts";
 import {
 	type Stroll,
@@ -15105,6 +15105,7 @@ const stepsIn = (
 			onBall: (at) => guardsBall(tl, tr, at),
 			ahead: (at) => footAhead(tr.pid, at),
 			uneven: (at) => strideOwn(tr.pid, at),
+			strays: (at) => footStrays(tr.pid, at),
 			stroll: (at) => strollAt(tl, tr, at),
 			// (Set with the ball in his hands: his pivot foot.)
 			held: pivotHolds(
@@ -23683,6 +23684,8 @@ export type BallState = {
 	// Loose off the rim: how it has turned, spinning as it really does off
 	// the iron, the glass and the floor (see spunBall) - in place of roll.
 	turn?: Quat;
+	// Moved this far off its own way, out of a man (see ballApart.ts).
+	off?: Pt3;
 };
 
 // Turns a second of backspin on a ball thrown or shot.

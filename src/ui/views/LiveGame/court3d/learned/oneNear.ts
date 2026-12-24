@@ -16,16 +16,23 @@ import { between } from "./offRoom.ts";
 // once it is about to come. Every sixth game held out: the tenths of the draw
 // held 10.0, 20.3, 30.5 ... 90.8 in 100.
 //
-// Two within 12 ft, 24 whole games, with this, set-ups taken as they stood
-// (setUps.ts) and mates more careful in behind the help: 11.8 -> 8.7%.
+// Two within 12 ft in whole games, with this, set-ups and ways up the floor
+// taken from NBA fives (setUps.ts, runFives.ts, throwIns.ts), handlers who wait
+// on their screens (awaitScreen.ts) and mates more careful in behind the help:
+// 11.8 -> 4.9%.
 //
 // (How hard a mate is kept to it: as mateRoom.ts MATE_W.)
 export const ONE_W = 16;
 // (With the man with it from so far out to so far, ft; this near him or
 // nearer; and another mate this near him.)
 export const ONE_RIM = [8, 40];
-export const ONE_FAR = 22;
-export const ONE_BY = 14;
+export const ONE_FAR = 24;
+export const ONE_BY = 20;
+// (His draw this many spreads of a bell curve up from where it falls. It is a
+// floor under one man, asked while he, the other one and the man with it are
+// each on their own way: at his plain draw two were still within 12 ft 5.7% of
+// the time, 4.7 at this, no fewer at more.)
+export const ONE_UP = 1.5;
 // (And bites all the way from this much nearer than that.)
 export const ONE_EASE = 4;
 

@@ -1,5 +1,7 @@
 import { pen2d, svgForCourt } from "./canvases.ts";
 import { CARRIERS, carried, carryTest, type Carrier } from "./carry.ts";
+import { makeOnScreen, type OnScreen } from "./far/onScreen.ts";
+import { aheadTrial } from "./far/trial.ts";
 import { gpuHere } from "./gpu/setting.ts";
 import { coarseHere, pageHere, workerScript } from "./here.ts";
 import { pageFontsHere } from "./pictureFonts.ts";
@@ -9,7 +11,9 @@ import { partsTeller } from "./threadParts.ts";
 import { COURT_DRAWS, type Probed } from "./threadProbe.ts";
 import type { FromThread, Handed, ToThread } from "./threadWire.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
-import { workerDown, workerUp } from "./held.ts";
+import { pageBeside } from "./far/besides.ts";
+import { workerDown, workerSaid, workerUp } from "./held.ts";
+import { glForced } from "./sculptGl.ts";
 
 // THE PAGE'S SIDE OF THE COURT ON A THREAD OF ITS OWN (see courtThread.ts):
 // the court's worker asked whether it can draw there (once a page, ahead
@@ -26,19 +30,23 @@ import { workerDown, workerUp } from "./held.ts";
 // nothing the page does (its own drawing, a part of a game read back) holds
 // any of them up.
 //
-// Any other court: only on this device's say-so (localStorage court3dThread
-// "on": where the worker finds it can; "force": even where it finds it
-// can't - for a test; "off": never, not even several).
-// (On an iPhone the court there drew the floor bare and the men's heads
-// without faces, 12-14: the page's court for everyone till it draws there
-// the same as here.)
+// Any other court: on a phone that asks for it (see far/trial.ts), its frames
+// worked out there AHEAD OF THE SCREEN, the card left on the page (see
+// far/farCard.ts).
+//
+// (By hand, for a test: localStorage court3dThreadAs "on": so, on any device
+// whose worker finds it can; "force": even where it finds it can't; "own": its
+// card there with it, as several have; "off": never, not even several.)
+//
 // (When how its drawings are going is told: ms after it is opened.)
 const DRAWINGS_TOLD_AFTER = [3500, 8500, 20500];
-const THREAD_KEY = "court3dThread";
-const threadSetting = (): "on" | "force" | "off" | undefined => {
+const THREAD_KEY = "court3dThreadAs";
+const threadSetting = (): "on" | "own" | "force" | "off" | undefined => {
 	try {
 		const v = localStorage.getItem(THREAD_KEY);
-		return v === "on" || v === "force" || v === "off" ? v : undefined;
+		return v === "on" || v === "own" || v === "force" || v === "off"
+			? v
+			: undefined;
 	} catch {
 		return undefined;
 	}
@@ -91,24 +99,20 @@ export const threadBroke = (why: string) => {
 	}
 };
 
-// ASKED FOR ON THIS DEVICE (see Court3D's Thread button): whether, and
-// set so - from the next game on - as said back.
+// ASKED FOR ON THIS DEVICE, a game on its own (see above).
 export const courtThreadAsked = (): boolean => {
 	const set = threadSetting();
-	return set === "on" || set === "force";
+	return (
+		set === "on" ||
+		set === "own" ||
+		set === "force" ||
+		(set !== "off" && coarseHere() && aheadTrial.now())
+	);
 };
-export const courtThreadAsk = (on: boolean): boolean => {
-	try {
-		if (on) {
-			localStorage.setItem(THREAD_KEY, "on");
-		} else {
-			localStorage.removeItem(THREAD_KEY);
-		}
-	} catch {
-		// (Not kept: as it was.)
-	}
-	return courtThreadAsked();
-};
+// (Its card there with it: several games up at once - or on this device's
+// say-so.)
+const cardThere = (beside: boolean) =>
+	threadSetting() === "own" || (beside && !threadSetting());
 
 // Is the game's court to draw on a thread of its own, and can it here? Asked
 // of the worker once a visit. (`beside`: it is one of several up - see
@@ -118,7 +122,12 @@ export const courtThreadHere = (beside = false): Promise<boolean> => {
 		return Promise.resolve(false);
 	}
 	const set = threadSetting();
-	if (set === "off" || (!set && !(beside && besideThreads()))) {
+	if (
+		set === "off" ||
+		// (Several games up on a phone: one card, on the page - see
+		// severalGames.ts.)
+		(!set && !(beside ? besideThreads() : courtThreadAsked()))
+	) {
 		logLine("the court draws on the page");
 		return Promise.resolve(false);
 	}
@@ -179,7 +188,10 @@ export const courtThreadHere = (beside = false): Promise<boolean> => {
 				// (Not that way, then.)
 			}
 		}
-		w.postMessage({ t: "probe" } satisfies ToThread);
+		w.postMessage({
+			t: "probe",
+			ahead: !cardThere(beside),
+		} satisfies ToThread);
 	});
 	return broken ? Promise.resolve(false) : probed;
 };
@@ -298,6 +310,22 @@ export const openCourtThread = ({
 	// The workers started for it (see threadWire.ts), till put down.
 	const workers = new Map<number, Worker>();
 	let hears: ((m: CourtSays) => void) | undefined;
+	// Its frames worked out ahead, put on the screen here (see
+	// far/onScreen.ts).
+	let onScreen: OnScreen | undefined;
+	const endWorker = (n: number) => {
+		const started = workers.get(n);
+		if (started) {
+			workerDown(started);
+			started.terminate();
+			workers.delete(n);
+		}
+	};
+	const hearAll = (says: CourtSays[]) => {
+		for (const said of says) {
+			hears?.(said);
+		}
+	};
 	w.onmessage = (e: MessageEvent<FromThread>) => {
 		const m = e.data;
 		switch (m.t) {
@@ -321,8 +349,14 @@ export const openCourtThread = ({
 						broke(said.why);
 						return;
 					}
-					hears?.(said);
 				}
+				(onScreen?.says ?? hearAll)(m.says);
+				return;
+			case "frame":
+				onScreen?.frame(m.f, m.says);
+				return;
+			case "beside":
+				besideIt.hear(m.m);
 				return;
 			case "svg": {
 				const { n, p } = m;
@@ -357,6 +391,7 @@ export const openCourtThread = ({
 						send({ t: "workerBroke", n });
 					};
 					started.postMessage({ port }, [port]);
+					workerUp(started, "heads");
 					workers.set(n, started);
 				} catch {
 					send({ t: "workerBroke", n });
@@ -364,8 +399,7 @@ export const openCourtThread = ({
 				return;
 			}
 			case "workerEnd":
-				workers.get(m.n)?.terminate();
-				workers.delete(m.n);
+				endWorker(m.n);
 				return;
 			case "broke":
 				broke(m.why);
@@ -405,6 +439,14 @@ export const openCourtThread = ({
 		},
 		[line.port2],
 	);
+	const besideIt = pageBeside(
+		(m) => {
+			send({ t: "beside", m });
+		},
+		(held) => {
+			workerSaid(w, held);
+		},
+	);
 	return {
 		page: {
 			say: sendSaid,
@@ -413,6 +455,26 @@ export const openCourtThread = ({
 			},
 		},
 		draw: (canvas, gpuCanvas, place) => {
+			if (!cardThere(beside)) {
+				onScreen = makeOnScreen(gpuCanvas, glForced(), {
+					hear: (said) => {
+						hears?.(said);
+					},
+					card: (m) => {
+						send({ t: "card", m });
+					},
+					screen: (m) => {
+						send({ t: "screen", m });
+					},
+					broke,
+				});
+				if (onScreen) {
+					send({ t: "ahead", card: onScreen.here, place });
+				} else {
+					broke("no card");
+				}
+				return;
+			}
 			const c = canvas.transferControlToOffscreen();
 			const g = gpuCanvas.transferControlToOffscreen();
 			own({ t: "draw", canvas: c, gpuCanvas: g, place }, [c, g]);
@@ -422,6 +484,8 @@ export const openCourtThread = ({
 			send({ t: "stop" });
 			own({ t: "stop" });
 			gone = true;
+			besideIt.stop();
+			onScreen?.stop();
 			w.onmessage = null;
 			w.onerror = null;
 			// (A moment for it to let go of the card, then put down - all it
@@ -430,10 +494,9 @@ export const openCourtThread = ({
 				line.port1.close();
 				workerDown(w);
 				w.terminate();
-				for (const started of workers.values()) {
-					started.terminate();
+				for (const n of workers.keys()) {
+					endWorker(n);
 				}
-				workers.clear();
 			}, 1000);
 		},
 	};

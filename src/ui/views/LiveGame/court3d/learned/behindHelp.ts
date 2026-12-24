@@ -49,6 +49,29 @@ export const IN_MOST = 30;
 export const IN_KEEP = 0.32;
 // (Held to this far either side of his draw.)
 export const IN_BAND = 0.05;
+// ON HIS WAY SOMEWHERE ALL THE SAME. His draw knew nothing of where he was
+// going: a third of our men off the ball at any time, and a man on his way to
+// the corner or up out of the backcourt as the ball was driven went in, stood
+// or came out by chance, and never got there. NBA mates went on to where they
+// were at the next catch or shot: so much of their place among those going in
+// as fast from as far (IN_TOLD), and among those going round the rim
+// (ROUND_TOLD), went with where the smoothest way there had them 0.4 s on
+// (oneWay.ts), set against how far apart such ways were with so long to go
+// (IN_SPREAD, ROUND_SPREAD ft; 112,000 man-moments of 40 SportVU games).
+export const IN_TOLD = 0.45;
+export const ROUND_TOLD = 0.57;
+const IN_SPREAD = 1.3;
+const ROUND_SPREAD = 0.72;
+const TOLD_MOST = 2.5;
+// His draw (a bell curve's), of his own (z) and of where he is going: `by` ft
+// farther on that way than the middle one of them, T s to go.
+export const toldIn = (z: number, by: number, T: number): number =>
+	told(z, by / (IN_SPREAD / (T * Math.sqrt(T))), IN_TOLD);
+export const toldRound = (z: number, by: number, T: number): number =>
+	told(z, by / (ROUND_SPREAD / T), ROUND_TOLD);
+const told = (z: number, key: number, much: number): number =>
+	much * Math.min(TOLD_MOST, Math.max(-TOLD_MOST, key)) +
+	Math.sqrt(1 - much * much) * z;
 // (How he is going already: a man on his way in goes on in - by this much
 // of his pace toward the spot, 0.4 s on, and what the table adds. By pace
 // alone, not known, men set off as often as theirs and pulled up short: 1 in
@@ -273,8 +296,12 @@ export const IN_CAP = 11;
 // asked they ran in on top of the driver: 17 of 100 within 4 ft of him then,
 // 6 like this, NBA 4. Since those going in are on a whole way in, round the
 // driver - cutRuns.ts - the rest have a draw of their own, this at the least:
-// engine.ts inShare.)
-export const IN_LOW = 0.3;
+// engine.ts inShare.
+// Up from 0.3 since the man with it keeps his own room from them too (engine.ts
+// HIS_UP), with as many cuts and drives.)
+export const IN_LOW = 0.8;
+// (And one on a cut, on his way past him.)
+export const IN_CUT = 0.3;
 // prettier-ignore
 export const IN_ROOM: number[][][] = [
 	[[-2, 4, 15, 27, 42], [-5, 6, 16, 26, 40], [-9, 3, 13, 24, 39], [-15, 1, 12, 23, 39], [-17, 0, 12, 23, 39], [-17, 0, 12, 23, 39], [-18, 0, 11, 23, 39], [-20, -2, 9, 21, 37], [-23, -4, 7, 19, 36], [-26, -8, 6, 19, 36], [-29, -10, 4, 16, 34], [-30, -12, 2, 14, 33], [-32, -17, -3, 12, 33]],

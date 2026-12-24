@@ -4400,22 +4400,66 @@ const READY_SWAY: Pose[] = [
 
 // In a bro hug (see dapHug): leaned in and turned to him, his head off to
 // his own side of the other man's, the gripped right hand folded up against
-// his chest, his left arm reached across round the other man's back - and
-// patting it.
+// his chest, his left arm reached out past his side - round the other man's
+// back, and patting it, where that is (see embrace.ts dapped).
 const HUG = pose({
 	shN: -10,
 	elN: 150,
 	abN: 0,
-	shF: 75,
-	elF: 65,
-	abF: -45,
+	shF: 70,
+	elF: 40,
+	abF: 8,
 	lean: 14,
 	twist: -18,
 	tilt: 4,
 	kneeN: 16,
 	kneeF: 18,
+	shake: 1,
+	hugF: 1,
+	hugIn: 1,
 });
-const HUG_PAT = { ...HUG, shF: 85, elF: 80, abF: -40 };
+const HUG_PAT = { ...HUG, hugPat: 1 };
+// Coming in to it, his arm out round him; and let go again, his hands back off
+// the man the way they came, not through him: his elbows by his sides.
+const HUG_COMING = pose({
+	shN: -34,
+	elN: 105,
+	abN: 14,
+	shF: 50,
+	elF: 40,
+	abF: 30,
+	lean: 10,
+	shake: 1,
+	hugF: 0.7,
+});
+const HUG_GOING = pose({
+	shN: -24,
+	elN: 105,
+	abN: 10,
+	shF: 0,
+	elF: 80,
+	abF: 24,
+	lean: 3,
+	kneeN: 8,
+	kneeF: 9,
+	shake: 0.5,
+	hugF: 0.62,
+});
+// (Still right up by him, his right arm back at his side, not down in front.)
+const HUG_GONE = pose({
+	hipN: -2,
+	kneeN: 6,
+	hipF: 4,
+	kneeF: 8,
+	lean: -1,
+	shN: -30,
+	elN: 34,
+	shF: -12,
+	elF: 34,
+	abN: 16,
+	abF: 12,
+	wide: 0.22,
+});
 // And held in a long hug (see below), this far apart, feet to feet: someone
 // a good deal shorter, and two men much of a height - those over to his
 // left this far, each head past the other's.
@@ -13462,11 +13506,11 @@ export const ANIMS = {
 		n: 6,
 		keys: [
 			[0, P.ready],
-			[0.3, pose({ shN: 40, elN: 110, abN: 0, lean: 8 })],
-			[0.5, pose({ shN: 40, elN: 125, abN: -10, lean: 8 })],
-			[0.65, pose({ shN: 45, elN: 130, abN: -10, lean: 6 })],
-			[0.8, pose({ shN: 10, elN: 150, abN: 5, wrN: -30, lean: 4 })],
-			[1, P.ready],
+			[0.3, pose({ shN: 40, elN: 110, abN: 0, lean: 8, shake: 1 })],
+			[0.5, pose({ shN: 40, elN: 125, abN: -10, lean: 8, shake: 1 })],
+			[0.65, pose({ shN: 45, elN: 130, abN: -10, lean: 6, shake: 1 })],
+			[0.82, pose({ shN: 10, elN: 130, abN: 5, lean: 4, shake: 0.35 })],
+			[1, P.easy],
 		],
 	},
 	// The same with his other hand on the man's shoulder.
@@ -13475,17 +13519,31 @@ export const ANIMS = {
 		n: 6,
 		keys: [
 			[0, P.ready],
-			[0.3, pose({ shN: 40, elN: 110, abN: 0, shF: 40, elF: 50, lean: 8 })],
+			[
+				0.3,
+				pose({
+					shN: 40,
+					elN: 110,
+					abN: 0,
+					shF: 34,
+					elF: 54,
+					lean: 8,
+					shake: 1,
+					hugF: 0.5,
+				}),
+			],
 			[
 				0.5,
 				pose({
 					shN: 40,
 					elN: 125,
 					abN: -10,
-					shF: 70,
-					elF: 60,
-					abF: -20,
+					shF: 56,
+					elF: 38,
+					abF: 0,
 					lean: 8,
+					shake: 1,
+					hugF: 1,
 				}),
 			],
 			[
@@ -13494,14 +13552,29 @@ export const ANIMS = {
 					shN: 45,
 					elN: 130,
 					abN: -10,
-					shF: 66,
-					elF: 70,
-					abF: -20,
+					shF: 56,
+					elF: 38,
+					abF: 0,
 					lean: 6,
+					shake: 1,
+					hugF: 1,
 				}),
 			],
-			[0.8, pose({ shN: 10, elN: 150, abN: 5, wrN: -30, lean: 4 })],
-			[1, P.ready],
+			[
+				0.82,
+				pose({
+					shN: 10,
+					elN: 130,
+					abN: 5,
+					shF: 28,
+					elF: 58,
+					abF: 8,
+					lean: 4,
+					shake: 0.35,
+					hugF: 0.35,
+				}),
+			],
+			[1, P.easy],
 		],
 	},
 	// A bro hug: the hands gripped, and pulled in by them - right shoulder to
@@ -13512,28 +13585,14 @@ export const ANIMS = {
 		n: 10,
 		keys: [
 			[0, P.ready],
-			[
-				0.16,
-				pose({
-					shN: 25,
-					elN: 135,
-					abN: -5,
-					shF: 50,
-					elF: 40,
-					abF: 30,
-					lean: 10,
-				}),
-			],
+			[0.16, HUG_COMING],
 			[0.32, HUG],
 			[0.44, HUG_PAT],
 			[0.54, HUG],
 			[0.64, HUG_PAT],
-			[0.76, HUG],
-			[
-				0.88,
-				pose({ shN: 25, elN: 90, abN: 0, shF: 40, elF: 30, abF: 15, lean: 8 }),
-			],
-			[1, P.ready],
+			[0.74, HUG],
+			[0.86, HUG_GOING],
+			[1, HUG_GONE],
 		],
 	},
 	// A long hug, held (see HOLD): round someone a good deal shorter; them
@@ -17878,6 +17937,14 @@ const kneesApart = (
 // if they must be, to get to a foot down on the floor (one swinging through
 // it only reaches toward). (His hips turned under him so far, degrees: each
 // foot turned on as far as a hip turns - see turnedOn.)
+// A MAN'S SHIN IS TWISTED: his foot points further out than his knee bends,
+// at every pace - 227 filmed men's toes 15-20 degrees out from their hips and
+// their knees 7-11: some 5 in from his toes with him on it, 9 or 10 with it
+// swinging by (radians; the picture's own feet and knees are 2 the other way).
+// So a knee thrown up running goes by under him, not out over his toes, half
+// as far out again as his hip.
+const SHIN_TWIST = (6 * Math.PI) / 180;
+const SHIN_TWIST_UP = (11 * Math.PI) / 180;
 const reachFeet = (
 	b: Body,
 	planned: readonly [FootAt, FootAt],
@@ -18225,11 +18292,16 @@ const reachFeet = (
 		const ux = dx / d;
 		const us = ds / d;
 		const uu = du / d;
-		// (The knee goes out over the way the foot points - a little up.)
 		const df = Math.cos(p.yaw);
 		const dsn = Math.sin(p.yaw);
-		let px = df;
-		let ps = dsn;
+		// (The knee goes out over the way the foot points, his shin's twist in
+		// from it - a little up.)
+		const up =
+			p.down || p.swing === undefined ? 0 : 4 * p.swing * (1 - p.swing);
+		const twist = SHIN_TWIST + (SHIN_TWIST_UP - SHIN_TWIST) * up;
+		const bends = p.yaw + (i === 0 ? twist : -twist);
+		let px = Math.cos(bends);
+		let ps = Math.sin(bends);
 		let pu = 0.3;
 		// (Part the way there, w of it: his knee turned that much of the way
 		// from where his move's own leg has it, round the line from his hip

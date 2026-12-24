@@ -6,6 +6,7 @@ import {
 	evalPlayer,
 	floorSpotOf,
 } from "./evaluate.ts";
+import { BLOCKS, outOfBlock, STANCHION_BACK, TABLE_X0 } from "./geometry.ts";
 import { bodyOf, overheadHeights } from "./poses.ts";
 import { OVER_CLEAR, OVER_ENDS } from "./learned/overTop.ts";
 import { BALL_ROOM, BODY_MIN, keepBodiesSolid } from "./solid.ts";
@@ -117,6 +118,55 @@ describe("bodies are solid", () => {
 		assert.isAbove(passes, 100);
 		// (About one in 200, over 22 games of them.)
 		assert.isBelow(through / passes, 0.015);
+	}, 300_000);
+
+	// WHAT STANDS ROUND THE FLOOR IS SOLID TOO: the scorer's table, the
+	// baskets' stands.
+	test("the way out of the table is the nearest there is", () => {
+		const [table, left] = BLOCKS;
+		const out = outOfBlock(table!, 47, -5.4, 0.8)!;
+		assert.strictEqual(out.x, 0);
+		assert.approximately(out.y, 1.2, 1e-9);
+		assert.isBelow(outOfBlock(table!, TABLE_X0 + 0.2, -6, 0.8)!.x, 0);
+		assert.isUndefined(outOfBlock(table!, 47, -4, 0.8));
+		assert.isAbove(outOfBlock(left!, -5.2, 25, 0.8)!.x, 0);
+		assert.isBelow(outOfBlock(left!, -STANCHION_BACK, 25, 0.8)!.x, 0);
+		assert.isUndefined(outOfBlock(left!, Number.NaN, Number.NaN, 0.8));
+	});
+
+	test("nobody runs through the scorer's table", () => {
+		const { tl } = compile("solid", 40);
+		const inside = (t: number) =>
+			[...tl.tracks.values()].filter((tr) => {
+				const p = tr.pid >= 0 && floorSpotOf(tr, t);
+				return p && BLOCKS.some((b) => outOfBlock(b, p.x, p.y, 0.5));
+			}).length;
+		let looks = 0;
+		let through = 0;
+		for (let t = 0; t < tl.end; t += 100) {
+			looks += 1;
+			through += inside(t);
+		}
+		assert.isBelow(through / looks, 0.001);
+		// (Sent along the inside of its front, whoever sent him.)
+		const tr = [...tl.tracks.values()].find(
+			(tr) => tr.pid >= 0 && tr.shown[0]?.[1],
+		)!;
+		tr.moves = [
+			{
+				t0: 20_000,
+				t1: 22_000,
+				from: { x: 40, y: -5.4 },
+				to: { x: 54, y: -5.4 },
+				anim: "run",
+			},
+		];
+		tr.nudges = [];
+		keepBodiesSolid(tl, 10_000);
+		for (let t = 20_000; t <= 22_000; t += 50) {
+			const p = floorSpotOf(tr, t)!;
+			assert.isUndefined(outOfBlock(BLOCKS[0]!, p.x, p.y, 0.7), `${t}`);
+		}
 	}, 300_000);
 
 	test("done again, nobody is moved", () => {

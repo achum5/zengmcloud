@@ -89,25 +89,27 @@ export const clearFloor = (
 // off: log odds for each of them, by how far out it is (CAUGHT_OUT, ft; 0 at
 // the ends) and how far off it he will be, going on as he is (CAUGHT_OFF, ft;
 // 0 past the last).
-const CAUGHT_OUT = [3, 9, 15, 21, 27];
+const CAUGHT_OUT = [3, 9, 15, 21, 27, 34];
 const CAUGHT_OFF = [1.5, 4.5, 7.5, 10.5, 13.5, 16.5, 20, 24, 28];
 // prettier-ignore
-const CAUGHT_ROOM = [
-	[-0.89, -1.23, -1.11, -0.93, -0.74, -0.7, -0.48, -0.35, 0],
-	[-0.52, -0.76, -0.84, -0.87, -0.8, -0.69, -0.42, -0.21, 0],
-	[0, 0, 0, -0.22, -0.36, -0.26, -0.2, -0.1, 0],
+const CAUGHT_ROOM: number[][] = [
+	[-3.73, -3.99, -3.62, -2.85, -1.91, -1.35, -0.74, -0.37, 0.0],
+	[-1.82, -2.69, -2.94, -2.71, -2.3, -1.88, -1.07, -0.29, 0.0],
+	[0.7, -0.42, -0.72, -0.78, -0.71, -0.58, -0.48, -0.17, 0.0],
+	[0.83, -0.02, -0.33, -0.31, -0.26, -0.26, -0.13, -0.06, 0.0],
+	[0.96, 0.51, 0.14, -0.2, -0.03, 0.19, 0.33, 0.16, 0.0],
 ];
 // (The row of it a place `r` ft out is on, into `row`: false if none of it.)
 export const caughtRow = (r: number, row: Float64Array): boolean => {
 	const out = CAUGHT_OUT;
-	if (r <= out[0]! || r >= out.at(-1)!) {
+	if (r <= out[0]!) {
 		return false;
 	}
 	let k = 0;
-	while (r >= out[k + 1]!) {
+	while (k < out.length - 2 && r >= out[k + 1]!) {
 		k++;
 	}
-	const a = (r - out[k]!) / (out[k + 1]! - out[k]!);
+	const a = Math.min(1, (r - out[k]!) / (out[k + 1]! - out[k]!));
 	const lo = CAUGHT_ROOM[k - 1];
 	const hi = CAUGHT_ROOM[k];
 	for (let q = 0; q < row.length; q++) {

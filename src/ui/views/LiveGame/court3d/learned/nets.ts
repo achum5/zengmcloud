@@ -304,6 +304,9 @@ export type Settings = {
 	// (How hard a mate is kept to going in behind the help as NBA ones did -
 	// behindHelp.ts; IN_W if unsaid, 0 off.)
 	behindW?: number;
+	// (0: what he does as the ball is driven goes by chance alone, not by
+	// where he is on his way to: behindHelp.ts toldIn.)
+	toldW?: number;
 	// (Mates who go in on a whole NBA way in - cutRuns.ts; 0 off.)
 	cutRuns?: number;
 	// (How hard he is kept to going round the rim as the ball comes as they did -
@@ -318,6 +321,9 @@ export type Settings = {
 	formWay?: number[][][];
 	// (And how far from where he is going now, FORM_MISS if unsaid.)
 	formMiss?: number[][][];
+	// (How much more a place on the side the ball is not on: spacing.ts
+	// FORM_SIDE if unsaid.)
+	formSide?: number;
 	// (What laying a man in each place on the floor is worth - FORM_PLACE,
 	// spacing.ts, if unsaid.)
 	formPlace?: number[][];

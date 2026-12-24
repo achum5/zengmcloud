@@ -1,6 +1,6 @@
 import type { Authored } from "./authored.ts";
 import { courtHears, type Heard, makeHeard } from "./courtEnd.ts";
-import { makePlay, runCourtFrames } from "./courtFrames.ts";
+import { type CourtFeed, makePlay, runCourtFrames } from "./courtFrames.ts";
 import { type CourtGame, makeCourtGame } from "./courtGame.ts";
 import { type CourtLooks, makeCourtLooks } from "./courtLooks.ts";
 import type { PicCanvas } from "./canvases.ts";
@@ -28,6 +28,7 @@ export type Court = {
 		gpuCanvas: { current: PicCanvas | null };
 		place: { current: string };
 		cardOnly?: boolean;
+		ahead?: CourtFeed["ahead"];
 	}) => () => void;
 };
 
@@ -62,7 +63,7 @@ export const makeCourt = ({
 		heard,
 		looks,
 		game,
-		frames: ({ canvas, gpuCanvas, place, cardOnly }) =>
+		frames: ({ canvas, gpuCanvas, place, cardOnly, ahead }) =>
 			runCourtFrames({
 				court,
 				heard,
@@ -74,6 +75,7 @@ export const makeCourt = ({
 				place,
 				looks,
 				cardOnly,
+				ahead,
 			}),
 	};
 };
