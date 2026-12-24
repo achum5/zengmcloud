@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2103,
+		n: 2105,
 		date: "2026-12-24",
 		text: "3D games: players' legs go around each other. A leg swinging past another player's no longer passes through it, and two players' shoes come down next to each other instead of in the same spot. A player holding the ball down low keeps it out in front of his leg, too, instead of inside it.",
+	},
+	{
+		n: 2104,
+		date: "2026-12-24",
+		text: "The Nightly Recap story has a whole new look. It opens on the night's biggest game with every score under it, each game has its score, 3D highlights, story, quarters and box score on one page, and the night's top 10 players close it. Swipe either way to move through it, or tap a score to jump to that game.",
+	},
+	{
+		n: 2103,
+		date: "2026-12-24",
+		text: "3D ball handlers have more room. Teammates come to the man with the ball one at a time and set up where NBA teams do, instead of crowding round him, and big men get off their screens quicker.",
 	},
 	{
 		n: 2102,

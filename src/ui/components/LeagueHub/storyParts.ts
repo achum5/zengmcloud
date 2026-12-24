@@ -54,11 +54,21 @@ export const byTeam = (part: StoryPart | undefined, names: string[]) =>
 		return line?.slice(name.length + 2);
 	});
 
+// Two that start with the same few words.
+const ALIKE_WORDS = 4;
+const startsAlike = (a: string, b: string) => {
+	const start = (text: string) =>
+		text.toLowerCase().split(/\s+/).slice(0, ALIKE_WORDS).join(" ");
+	return start(a) === start(b);
+};
+
 // Its short version, for a card with its headline: what won it, then what it
 // means and its telling number, whole sentences only and about two lines'
 // worth (`most`: characters, past its first sentence). (A note without those parts: how its story starts.)
 const SHORT = 120;
-export const shortStory = (note: string, most = SHORT) => {
+// (`said`: words already over it, its headline's - what only starts out saying
+// them again left out.)
+export const shortStory = (note: string, most = SHORT, said?: string) => {
 	const story = parseStory(note);
 	if (!story) {
 		return "";
@@ -78,7 +88,7 @@ export const shortStory = (note: string, most = SHORT) => {
 		.replace(/^[A-Z][^a-z]* — /, "");
 	let out = "";
 	for (const { boundary, text } of splitSentences(sentences)) {
-		if (boundary) {
+		if (boundary || (said !== undefined && startsAlike(text, said))) {
 			continue;
 		}
 		if (out === "") {
