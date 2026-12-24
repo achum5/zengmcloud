@@ -989,6 +989,82 @@ export const makeStager = <I, T>({
 		}
 	};
 
+	// TWO OF THEM AGAIN (see TURN_PER, the other way round): the picture they were
+	// done in turn beside is gone, and there is room for both. The one at it stays
+	// at it, its code compiled and its piece half done: as the first of the two if
+	// it is laying out, as the second if it is playing out - and one more started
+	// for the other share. What is laid out already is the second's to play.
+	// (Whether there were any.)
+	stage.share = () => {
+		const turns = [...waiting].filter(([, w]) => w.inTurn);
+		if (
+			turns.length === 0 ||
+			mate ||
+			!shared ||
+			!paired?.() ||
+			stage.onPage()
+		) {
+			return false;
+		}
+		clearTimeout(turnWait === true ? undefined : turnWait);
+		turnWait = undefined;
+		turn = "laid";
+		for (const [, w] of turns) {
+			w.inTurn = undefined;
+		}
+		const under = on;
+		if (worker && at === "played") {
+			const second = worker;
+			mate = {
+				w: second,
+				from: Date.now(),
+				fit: true,
+				...(ready ? { up: true as const } : {}),
+				on,
+				had,
+			};
+			second.onmessage = mateSaid(second);
+			second.onerror = (event) => {
+				event.preventDefault();
+				if (mate?.w === second) {
+					withoutMate("down");
+				}
+			};
+			worker = undefined;
+		}
+		on = undefined;
+		at = undefined;
+		had = undefined;
+		const w = workerFor();
+		if (!w) {
+			mateDown();
+			for (const [id, entry] of turns) {
+				waiting.delete(id);
+				here(entry);
+			}
+			return true;
+		}
+		pairUp(turns[0]![1].input);
+		for (const [id, entry] of turns) {
+			if (id === under) {
+				continue;
+			}
+			if (entry.laid === undefined) {
+				w.postMessage({
+					id,
+					input: entry.input,
+					...(mate ? { share: true } : {}),
+				});
+			} else if (!mate) {
+				allBy(id, entry);
+			}
+		}
+		listen(QUIET_FIRST_MS);
+		toMate();
+		listenToMate();
+		return true;
+	};
+
 	// PUT DOWN NOW, between one game and the next, if it has staged any (or
 	// rehearsed) and is on none: what staging left it let go of with it, the next game to a
 	// fresh one (see makeStagerPool's `memory`). (Whether it was.)
@@ -1024,6 +1100,8 @@ export type Stager<I, T> = ((
 	abandon: (promise: Promise<T>) => unknown;
 	onPage: () => boolean;
 	putDown: () => boolean;
+	// (Those done in turn by the one, by two from now on: see TURN_PER.)
+	share: () => boolean;
 	rehearse: (as: unknown, wait?: number) => void;
 	rest: () => void;
 };
@@ -1624,10 +1702,28 @@ export const makeStagerPool = <I, T>(
 			putOff("playing");
 			rest();
 		}
+		// (Those given to one to do in turn, the picture beside it gone since:
+		// two of them from here on, what is under way gone on with.)
+		if (paired()) {
+			for (const [k, those] of busy.entries()) {
+				if (
+					those.some((b) => b.turns) &&
+					those.every((b) => b.inTurn?.() === undefined) &&
+					subs[k]!.share()
+				) {
+					for (const b of those) {
+						b.turns = undefined;
+					}
+				}
+			}
+		}
 		// (Nor the many given to one to do in turn waited for, no longer wanted
 		// now themselves - the page they were for gone - by one that is.)
+		// (Nor, where what is wanted now is staged by itself, any for later under
+		// way as it is asked for: a recap's plays gone through first, a game's
+		// picture came up twice as late.)
 		if (
-			busy.flat().some((b) => b.turns && (b.rank?.() ?? 0) > 0) &&
+			busy.flat().some((b) => (b.turns || alone) && (b.rank?.() ?? 0) > 0) &&
 			queue.some((b) => (b.rank?.() ?? 0) <= 0)
 		) {
 			putOff("now");
@@ -1814,6 +1910,7 @@ export const makeStagerPool = <I, T>(
 	stage.rehearse = (as: unknown) => {
 		stage.getReady(as, 1);
 	};
+	stage.share = () => subs.map((sub) => sub.share()).some(Boolean);
 	stage.rest = rest;
 	stage.getReady = (as: unknown, many: number) => {
 		if (memory?.short() || memory?.starting?.() || memory?.playing?.()) {

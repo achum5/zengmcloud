@@ -70,7 +70,7 @@ const OFF_ROOM: number[][][] = [
 	],
 ];
 
-const between = (at: number[], x: number): [number, number] => {
+export const between = (at: number[], x: number): [number, number] => {
 	const top = at.length - 1;
 	if (x <= at[0]!) {
 		return [0, 0];

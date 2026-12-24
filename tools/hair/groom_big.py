@@ -22,16 +22,9 @@ CUT = sys.argv[2]
 C = np.array(D['C'])
 dirs = np.array(D['dirs']).reshape(-1, 3)
 rs = np.array(D['rs'])
-_here = os.path.dirname(os.path.abspath(__file__))
-_one = os.path.join(_here, 'dens', CUT + '.json')
-if os.path.exists(_one):
-    # (Its own drawing's, on its own: dens/<cut>.json.)
-    dens = np.array(json.load(open(_one)), float)
-    thick = np.zeros(len(dens))
-else:
-    _own = json.load(open(os.path.join(_here, 'big-cuts.json')))[CUT]
-    dens = np.array(_own['dens'])
-    thick = np.array(_own['thick'])
+_own = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'big-cuts.json')))[CUT]
+dens = np.array(_own['dens'])
+thick = np.array(_own['thick'])
 
 def near(d, k=4):
     d = d / np.linalg.norm(d, axis=-1, keepdims=True)
@@ -90,11 +83,6 @@ CUTS = {
                    shape=dict(kind='box', top=-260, slant=-16, half=124, depth=158, zc=-6, bot=-104)),
     'tall-fade': coily(up=True, layer=12.0, stand=(0, 0), crisp=True, side=5.0,
                        shape=dict(kind='box', top=-262, half=118, depth=152, zc=-6)),
-    # (A short afro, round on top, faded down his sides.)
-    'mini-afro': coily(shape=dict(kind='ellipsoid', c=(0, -84, -6), r=(140, 150, 170)), side=5.0, layer=12.0, minRoot=0.12),
-    # (A frohawk: a strip of afro over his head front to back, high and
-    # round, cut to nothing round his ears.)
-    'frohawk': coily(shape=dict(kind='ellipsoid', c=(0, -108, -10), r=(160, 146, 186)), side=3.0, layer=15.0, space=14.0, minRoot=0.3),
 }
 # SPIKY CUTS: short hair lying all over (`base`, flat cards, as long as
 # `side`/`nape` round the sides and back, `top` on top), and out of it,

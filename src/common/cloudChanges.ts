@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2103,
+		date: "2026-12-24",
+		text: "3D ball handlers have more room. Teammates come to the man with the ball one at a time and set up where NBA teams do, instead of crowding round him, and big men get off their screens quicker.",
+	},
+	{
+		n: 2102,
+		date: "2026-12-24",
+		text: "On phones, 3D comes up sooner when you move to another live game, by a tap or by Auto switch. The next game keeps what was already built of it, and the building goes to the game you just opened first.",
+	},
+	{
+		n: 2101,
+		date: "2026-12-23",
+		text: "The new hairstyles are gone, because they didn't look good. Hair is back to the original faces.js styles, and any player who had a new one now has the closest original. The new beards and the face sliders are still there.",
+	},
+	{
 		n: 2100,
 		date: "2026-12-24",
 		text: "Links in a story (the box score button at the top, players' names) open right away. They used to load the whole game again, which could get stuck on the loading screen on a phone. And if loading the game ever does get held up there, the screen now says so, with a Reload button.",
@@ -79,6 +94,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 2088,
 		date: "2026-12-23",
 		text: "The new hairstyles look like real ones now. Long braids, locs, twists and cornrows were redrawn from photos of NBA players, with natural hairlines. Curls, the mullet and the rest were redrawn too, and most of them look better in 3D. So were the faded and patchy beards.",
+		quiet: true,
 	},
 	{
 		n: 2087,
@@ -163,7 +179,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 2071,
 		date: "2026-12-23",
-		text: "Many more ways to make players look: 19 new haircuts (locs, box braids, twists, waves, a mullet, a man bun and more), 12 new beards and mustaches, and new sliders for the jaw, chin, hairline, hair volume, beard length, eyes, eyebrows, nose and lips, plus beard and eyebrow colors of their own. They're all in the face editor and all in 3D games. New players get them about as often as real players wear them; nobody already in your league changes.",
+		text: "Many more ways to make players look: 12 new beards and mustaches, and new sliders for the jaw, chin, hairline, hair volume, beard length, eyes, eyebrows, nose and lips, plus beard and eyebrow colors of their own. They're all in the face editor and all in 3D games. New players get them about as often as real players wear them; nobody already in your league changes.",
 	},
 	{
 		n: 2070,

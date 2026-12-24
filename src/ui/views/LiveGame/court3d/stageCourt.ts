@@ -215,7 +215,7 @@ const staged = makeStagerPool<StageInput, Staged>(
 					: why === "playing"
 						? "staging: a game staged for later put off while the picture plays"
 						: why === "now"
-							? "staging: a game no longer watched put off for what is wanted now"
+							? "staging: what was for later put off for what is wanted now"
 							: "staging: two builders put down, memory short - its part by one on its own",
 			);
 		},
@@ -1917,6 +1917,9 @@ export const stageFirst = async (
 		}
 	}
 	buildingFirst += 1;
+	// (Under way already, by one builder in turn beside the picture before
+	// this: by two from now - see stager.ts's `share`.)
+	staged.again();
 	try {
 		return await builtFirst(
 			full,
@@ -2111,6 +2114,8 @@ export const stageAhead = async (
 const soonNow = new Map<string, () => void>();
 export const quietPicture = () =>
 	playingNow.size > 0 && startingNow.size === 0 && buildingFirst === 0;
+// (Nothing of the 3D on the page yet, a game being built for it.)
+export const nothingOfItUp = () => buildingFirst > 0 && sideBySideNow();
 export const stageSoon = async (
 	input: CourtInput,
 	wants: (sofar: Staged | undefined) => { at: number; through: number },

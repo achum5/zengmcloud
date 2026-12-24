@@ -104,6 +104,8 @@ test("with the ball out past the arc they stand up at their men, not back at the
 	};
 	const before = deep(0);
 	const now = deep(1);
-	expect(before - now).toBeGreaterThan(0.3);
-	expect(Math.abs(now)).toBeLessThan(0.5);
+	// (Less for it to do since the mates give the ball room - oneNear.ts: .24,
+	// and they end .2 ft out from their places, NBA .1; it was .46 and .45.)
+	expect(before - now).toBeGreaterThan(0.15);
+	expect(Math.abs(now)).toBeLessThan(0.4);
 }, 300_000);
