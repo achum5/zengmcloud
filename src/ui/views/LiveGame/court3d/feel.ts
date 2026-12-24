@@ -104,6 +104,10 @@ const ACROSS = 0.5;
 // (And each hand its own place, as far round again as this at the most.)
 const ROUND = 0.45;
 const ACROSS_NEAR = [0.6, 1.4] as const;
+// (How far under his shoulder a hand goes, shares of his upper arm: on a man
+// that close to it, on one that far off - shares of his forearm.)
+const LOW_BY = [0.6, 1.8] as const;
+const LOW_FROM = [1, 2] as const;
 // (An arm this share of its length away it is on him; further, out toward
 // him, less and less of it to none by this much more.)
 const LONG = 0.98;
@@ -112,7 +116,9 @@ const SHORT_BY = 0.6;
 // far along it the middle of his palm is.)
 const PALM = 0.5;
 // (The way his fingers lie: see handOnHim.)
-const FINGERS = { ahead: 0.8, across: 0.6, up: 0.6, with: 0.9 };
+// `with`: on the way his forearm comes, so no hand is turned from its arm
+// further than a wrist goes.
+const FINGERS = { ahead: 0.8, across: 0.6, up: 0.6, with: 2.5 };
 
 // (His elbow is where it goes on any arm out that way - see poses.ts
 // elbowFrame - so it never has to swing round on its way there; and this much
@@ -223,6 +229,37 @@ const overRods = (rods: Rods, p: Pt3, n: Pt3): number => {
 	return most;
 };
 
+// (His wrist to the middle of his palm.)
+const palmAt = (body: Body) => body.handR * 2.2 * PALM;
+// Which way his elbow is off the line from his shoulder to a hand on a man
+// (`k`, the floor's frame): where it goes on any arm out that way, and back
+// off the man (`n`, square off him).
+const elbowOut = (
+	kx: number,
+	ky: number,
+	kz: number,
+	yaw: number,
+	side: 1 | -1,
+	n: Pt3,
+): Pt3 => {
+	const c = Math.cos(yaw);
+	const s = Math.sin(yaw);
+	const { from } = elbowFrame(
+		{ f: kx * c + ky * s, s: kx * s - ky * c, u: kz },
+		side,
+	);
+	let x = from.f * c + from.s * s + ELBOW_OFF * n.x;
+	let y = from.f * s - from.s * c + ELBOW_OFF * n.y;
+	let z = from.u + ELBOW_OFF * n.z;
+	// (Square to the arm.)
+	const l = x * kx + y * ky + z * kz;
+	x -= l * kx;
+	y -= l * ky;
+	z -= l * kz;
+	const d = Math.hypot(x, y, z) || 1;
+	return { x: x / d, y: y / d, z: z / d };
+};
+
 // Where the middle of a hand of his goes on a man (`p`), which way is square off
 // the man there (`n`), which way his fingers lie (`v`): see handOnHim.
 const spotOnHim = (
@@ -261,7 +298,16 @@ const spotOnHim = (
 	// (No further down than the arm gets that far out, and well short of it near
 	// the end of it: straight along its reach the hand shot up him as he went.)
 	const under = (l: number) => l * Math.max(0, 1 - (Math.max(0, gap) / l) ** 2);
-	const drop = UNDER * under(long);
+	// (Close to him, no lower than his own elbow: his forearm goes up to his
+	// hand, or it hangs down off a wrist bent double.)
+	const low =
+		body.upper *
+		(LOW_BY[0] +
+			(LOW_BY[1] - LOW_BY[0]) *
+				smooth01(
+					(gap / body.fore - LOW_FROM[0]) / (LOW_FROM[1] - LOW_FROM[0]),
+				));
+	const drop = Math.min(UNDER * under(long), low);
 	const bent = 0.9 * under(BENT * long);
 	const z = Math.min(
 		Math.max(T0.z + (T1.z - T0.z) * up, root.z - drop),
@@ -291,16 +337,35 @@ const spotOnHim = (
 		T0.z + (T1.z - T0.z) * u,
 		ON,
 	);
-	// His fingers laid along him: round him, ahead of his own man and across in
-	// front of him, up a man's chest, down over his hip.
+	// His fingers laid along him: on the way his forearm comes, and round him,
+	// ahead of his own man and across in front of him, up a man's chest.
+	const kx = px - root.x;
+	const ky = py - root.y;
+	const kz = pz - root.z;
+	const far = Math.hypot(kx, ky, kz) || 1e-6;
+	const e = elbowOut(kx / far, ky / far, kz / far, yaw, side, n);
+	// (His elbow that far along the line to his palm, and that far off it.)
+	const reach = body.fore + palmAt(body);
+	const along = Math.max(
+		-body.upper,
+		Math.min(
+			body.upper,
+			(far * far + body.upper * body.upper - reach * reach) / (2 * far),
+		),
+	);
+	const bow = Math.sqrt(body.upper * body.upper - along * along) / reach;
+	const on = (far - along) / far / reach;
 	const c = Math.cos(yaw);
 	const s = Math.sin(yaw);
-	let vx = c * FINGERS.ahead - side * lx * FINGERS.across;
-	let vy = s * FINGERS.ahead - side * ly * FINGERS.across;
-	let vz =
-		FINGERS.up +
-		((pz - root.z) / Math.hypot(px - root.x, py - root.y, pz - root.z)) *
-			FINGERS.with;
+	let vx =
+		c * FINGERS.ahead -
+		side * lx * FINGERS.across +
+		(kx * on - e.x * bow) * FINGERS.with;
+	let vy =
+		s * FINGERS.ahead -
+		side * ly * FINGERS.across +
+		(ky * on - e.y * bow) * FINGERS.with;
+	let vz = FINGERS.up + (kz * on - e.z * bow) * FINGERS.with;
 	const flat = vx * n.x + vy * n.y + vz * n.z;
 	vx -= flat * n.x;
 	vy -= flat * n.y;
@@ -311,8 +376,6 @@ const spotOnHim = (
 	vz /= fn;
 	return { p: { x: px, y: py, z: pz }, n, v: { x: vx, y: vy, z: vz } };
 };
-// (His wrist to the middle of his palm.)
-const palmAt = (body: Body) => body.handR * 2.2 * PALM;
 
 // How much further off the man that hand goes, to be over whatever of his arms
 // is there - all of it, from his wrist to his fingertips (feet).
@@ -386,20 +449,19 @@ export const handOnHim = (
 		s: x * s - y * c,
 		u: k,
 	});
-	const k = way((wx - root.x) / far, (wy - root.y) / far, (wz - root.z) / far);
-	const back = way(n.x, n.y, n.z);
-	const { from } = elbowFrame(k, side);
-	const e = {
-		f: from.f + ELBOW_OFF * back.f,
-		s: from.s + ELBOW_OFF * back.s,
-		u: from.u + ELBOW_OFF * back.u,
-	};
-	const en = Math.hypot(e.f, e.s, e.u) || 1;
+	const e = elbowOut(
+		(wx - root.x) / far,
+		(wy - root.y) / far,
+		(wz - root.z) / far,
+		yaw,
+		side,
+		n,
+	);
 	return {
 		at: way(wx - at.x, wy - at.y, wz - at.z),
 		fingers: way(vx, vy, vz),
 		palm: way(-n.x, -n.y, -n.z),
-		elbow: { f: e.f / en, s: e.s / en, u: e.u / en },
+		elbow: way(e.x, e.y, e.z),
 		w: much,
 		grip: "open",
 		skin: asHeHasIt(T, at, c, s),
