@@ -515,9 +515,16 @@ const Dashboard = ({ leagues }: View<"dashboard">) => {
 					<a href={`https://${WEBSITE_PLAY}/`}>the main site</a>.
 				</p>
 			) : null}
-			<h2 className="fs-4">Single player</h2>
 			<div className="dashboard-top-wrapper d-flex flex-wrap gap-3 mb-3">
 				<NewLeagueButtons />
+				<a
+					href="/join"
+					className="btn btn-primary dashboard-top-link dashboard-top-link-new"
+				>
+					Join league
+					<br />
+					<span className="dashboard-top-link-small">» Multiplayer</span>
+				</a>
 				<a
 					href="/exhibition"
 					className="btn btn-secondary dashboard-top-link dashboard-top-link-new"
@@ -530,29 +537,6 @@ const Dashboard = ({ leagues }: View<"dashboard">) => {
 				>
 					Try our other sports sim
 					<br /> games!
-				</a>
-			</div>
-			<h2 className="fs-4">Multiplayer</h2>
-			<p>
-				Play in the same league as your friends, each with your own team.{" "}
-				<a href="/multiplayer_help">How does it work?</a>
-			</p>
-			<div className="dashboard-top-wrapper d-flex flex-wrap gap-3 mb-3">
-				<a
-					href="/multiplayer"
-					className="btn btn-success dashboard-top-link dashboard-top-link-new"
-				>
-					New league
-					<br />
-					<span className="dashboard-top-link-small">» With friends</span>
-				</a>
-				<a
-					href="/join"
-					className="btn btn-success dashboard-top-link dashboard-top-link-new"
-				>
-					Join league
-					<br />
-					<span className="dashboard-top-link-small">» With a link</span>
 				</a>
 			</div>
 

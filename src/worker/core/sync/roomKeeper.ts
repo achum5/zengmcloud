@@ -21,7 +21,7 @@ import { firebaseConfig, type FirebaseConfig } from "./firebaseConfig.ts";
 import { COPY_FORMAT, packLeague } from "./leagueCopy.ts";
 import { inChargeHere } from "./leagueServer.ts";
 import { loadSyncBackend } from "./loadSyncBackend.ts";
-import { RESULTS, tryDiscordLink } from "./discord.ts";
+import { RESULTS, tryDiscordLink, type DiscordHook } from "./discord.ts";
 import { openDiscordForum, setDiscordRoom } from "./discordRoom.ts";
 import type { Room, RoomDiscord } from "./roomDoor.ts";
 import { readAppliedVersion } from "./v2/applyVersion.ts";
@@ -78,6 +78,9 @@ const isCurrent = (keep: Keeping) =>
 	g.get("lid") === keep.lid &&
 	getSyncEngine() !== undefined;
 
+const hiddenHook = (hook: DiscordHook | undefined) =>
+	hook && `https://discord.com/api/webhooks/${hook.id}/…`;
+
 const show = (keep: Keeping) => {
 	if (!isCurrent(keep) || !keep.room) {
 		return;
@@ -92,10 +95,8 @@ const show = (keep: Keeping) => {
 		copying: keep.copying,
 		tooFarBehind: keep.tooFarBehind,
 		discord: keep.discord && {
-			forum: keep.discord.forum !== undefined,
-			channel: keep.discord.channel !== undefined,
+			url: hiddenHook(keep.discord.forum ?? keep.discord.channel),
 			lost: keep.discord.lost,
-			posts: Object.keys(keep.discord.threads).length,
 		},
 	};
 	void toUI("updateLocal", [{ mpRoom }]);
@@ -557,7 +558,7 @@ export const takeTeam = async (tid: number) => {
 };
 
 // The league's news in the friends' own Discord from now on, by a link one of
-// them made there. Only one that worked is kept. True: a forum's.
+// them made there. Only one that worked is kept.
 export const connectDiscord = async (link: string) => {
 	const keep = keeping;
 	if (!keep?.room) {
@@ -565,28 +566,25 @@ export const connectDiscord = async (link: string) => {
 	}
 	const { name } = (await idb.meta.get("leagues", g.get("lid")))!;
 	const { hook, results } = await tryDiscordLink(link, name);
-	if (results === undefined) {
-		await keep.room.putDiscordChannel(hook);
-		return false;
-	}
-	const threads = { [RESULTS]: results };
-	await keep.room.putDiscordForum(hook, threads);
+	const discord: RoomDiscord = {
+		forum: results === undefined ? undefined : hook,
+		channel: results === undefined ? hook : undefined,
+		threads: results === undefined ? {} : { [RESULTS]: results },
+		lost: false,
+	};
+	await keep.room.putDiscord(discord);
 	if (keeping !== keep) {
-		return true;
+		return;
 	}
 	// (Its posts are made now, not once the room has said it back.)
-	setDiscord(keep, keep.room, {
-		channel: keep.discord?.channel,
-		forum: hook,
-		threads,
-		lost: false,
-	});
-	openDiscordForum(
-		(await idb.cache.teams.getAll())
-			.filter((t) => !t.disabled && !isSchoolTid(t.tid))
-			.map((t) => t.tid),
-	);
-	return true;
+	setDiscord(keep, keep.room, discord);
+	if (discord.forum) {
+		openDiscordForum(
+			(await idb.cache.teams.getAll())
+				.filter((t) => !t.disabled && !isSchoolTid(t.tid))
+				.map((t) => t.tid),
+		);
+	}
 };
 
 export const disconnectDiscord = async () => {

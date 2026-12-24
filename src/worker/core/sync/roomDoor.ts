@@ -246,26 +246,15 @@ export const openRoom = async (
 				() => {},
 			);
 		},
-		// A new forum has none of the last one's posts.
-		async putDiscordForum(forum: DiscordHook, threads: Record<string, string>) {
-			await runTransaction(db(), async (transaction) => {
-				const { channel } =
-					(await transaction.get(control(DISCORD))).data() ?? {};
-				transaction.set(control(DISCORD), {
-					holderId: uid,
-					forum,
-					threads,
-					channel: channel ?? null,
-					lost: false,
-				});
+		// (In place of the last one, whose posts a new one has none of.)
+		async putDiscord({ forum, channel, threads, lost }: RoomDiscord) {
+			await setDoc(control(DISCORD), {
+				holderId: uid,
+				forum: forum ?? null,
+				channel: channel ?? null,
+				threads,
+				lost,
 			});
-		},
-		async putDiscordChannel(channel: DiscordHook) {
-			await setDoc(
-				control(DISCORD),
-				{ holderId: uid, channel, lost: false },
-				{ merge: true },
-			);
 		},
 		async dropDiscord() {
 			await setDoc(control(DISCORD), { holderId: uid });

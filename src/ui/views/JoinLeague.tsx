@@ -1,10 +1,11 @@
-import { useEffect, useEffectEvent, useState, type MouseEvent } from "react";
-import { GAME_NAME, PHASE_TEXT } from "../../common/constants.ts";
+import clsx from "clsx";
+import { useEffect, useEffectEvent, useState } from "react";
+import { GAME_NAME } from "../../common/constants.ts";
 import { readInvite, type LeagueInvite } from "../../common/leagueInvite.ts";
-import type { LeagueAtDoor, OnlineTeam } from "../../common/onlineLeague.ts";
+import type { LeagueAtDoor } from "../../common/onlineLeague.ts";
+import { choice } from "../../common/random.ts";
 import { orderBy } from "../../common/utils.ts";
-import { ProgressLine } from "../components/ProgressLine.tsx";
-import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
+import { ActionButton } from "../components/ActionButton.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { getStoredSync, setStoredSync } from "../util/autoReconnectSync.ts";
 import { confirm } from "../util/confirm.tsx";
@@ -32,7 +33,6 @@ const PasteLink = ({
 
 	return (
 		<form
-			className="mb-4"
 			onSubmit={(event) => {
 				event.preventDefault();
 				const invite = readInvite(text);
@@ -44,12 +44,12 @@ const PasteLink = ({
 			}}
 		>
 			<label className="form-label" htmlFor="join-link">
-				The link your friend sent you
+				League link
 			</label>
 			<div className="input-group">
 				<input
 					id="join-link"
-					className={`form-control${wrong ? " is-invalid" : ""}`}
+					className={clsx("form-control", { "is-invalid": wrong })}
 					type="text"
 					autoCapitalize="off"
 					autoComplete="off"
@@ -65,53 +65,25 @@ const PasteLink = ({
 					type="submit"
 					disabled={text.trim() === ""}
 				>
-					Next
+					Join
 				</button>
-				{wrong ? (
-					<div className="invalid-feedback">
-						That's not a link to a league. Ask your friend to send it again.
-						They can find it in the league, under Tools &gt; Multiplayer.
-					</div>
-				) : null}
+			</div>
+			{wrong ? (
+				<div className="text-danger mt-1">Invalid league link.</div>
+			) : null}
+			<div className="form-text">
+				Ask a friend for this. It's under Tools &gt; Multiplayer in their
+				league.
 			</div>
 		</form>
 	);
 };
 
-const TeamRow = ({
-	team,
-	gm,
-	onPick,
-}: {
-	team: OnlineTeam;
-	gm: string | undefined;
-	onPick: () => void;
-}) => (
-	<button
-		type="button"
-		className="list-group-item list-group-item-action d-flex align-items-center py-2"
-		onClick={onPick}
-	>
-		<TeamLogoInline
-			imgURL={team.imgURL}
-			size={32}
-			className="me-2 flex-shrink-0"
-			includePlaceholderIfNoLogo
-		/>
-		<span className={gm ? "text-body-secondary" : undefined}>
-			{team.region} {team.name}
-		</span>
-		{gm ? (
-			<span className="ms-auto ps-2 text-body-secondary text-end">{gm}</span>
-		) : null}
-	</button>
-);
-
 type Door = NonNullable<Awaited<ReturnType<typeof lookIn>>>;
 const lookIn = (invite: LeagueInvite, ask: boolean) =>
 	toWorker("main", "lookInLeague", { ...invite, ask });
 
-const PickTeam = ({
+const JoinForm = ({
 	invite,
 	about,
 	gms,
@@ -124,7 +96,8 @@ const PickTeam = ({
 }) => {
 	const { mpDownloading } = useLocal(["mpDownloading"]);
 	const [name, setName] = useState("");
-	const [joining, setJoining] = useState<OnlineTeam | undefined>();
+	const [tid, setTid] = useState<number | undefined>();
+	const [joining, setJoining] = useState(false);
 
 	useEffect(() => {
 		void (async () => {
@@ -133,7 +106,18 @@ const PickTeam = ({
 		})();
 	}, []);
 
-	const join = async (team: OnlineTeam, gm: string | undefined) => {
+	const teams = orderBy(about.teams, ["region", "name"]);
+	const gmOf = (tid: number) => gms[tid]?.name || undefined;
+	const free = teams.filter((t) => !gmOf(t.tid));
+	const taken = teams.filter((t) => gmOf(t.tid));
+
+	const team = teams.find((t) => t.tid === tid);
+	const gm = team && gmOf(team.tid);
+
+	const join = async () => {
+		if (!team) {
+			return;
+		}
 		if (gm) {
 			const itsMe = await confirm(`${gm} runs the ${team.name}. Is that you?`, {
 				okText: "That's me",
@@ -141,11 +125,8 @@ const PickTeam = ({
 			if (!itsMe) {
 				return;
 			}
-		} else if (name.trim() === "") {
-			document.getElementById("join-name")?.focus();
-			return;
 		}
-		setJoining(team);
+		setJoining(true);
 		try {
 			const myName = gm ?? name.trim();
 			await toWorker("main", "setSyncDeviceName", myName);
@@ -157,10 +138,11 @@ const PickTeam = ({
 			});
 			if ("takenBy" in result) {
 				showNotification({
-					type: "info",
+					type: "error",
 					text: `${result.takenBy} just took the ${team.name}.`,
 				});
-				setJoining(undefined);
+				setTid(undefined);
+				setJoining(false);
 				onTaken();
 				return;
 			}
@@ -173,125 +155,104 @@ const PickTeam = ({
 				commissionerKey: invite.commissionerKey,
 			});
 			await realtimeUpdate([], `/l/${result.lid}`);
-			showNotification({
-				type: "info",
-				text: `You're in! You run the ${team.region} ${team.name}. The link and everybody in the league are under Tools > Multiplayer.`,
-				persistent: true,
-				// (Good news isn't red.)
-				extraClass: "",
-			});
 		} catch (error) {
 			showNotification({
 				type: "error",
-				text: `Couldn't get the league: ${error.message}`,
+				text: error.message,
 				persistent: true,
 			});
-			setJoining(undefined);
+			setJoining(false);
 		}
 	};
 
-	if (joining) {
-		return (
-			<>
-				<div className="d-flex align-items-center mb-3">
-					<TeamLogoInline
-						imgURL={joining.imgURL}
-						size={64}
-						className="me-3 flex-shrink-0"
-					/>
-					<div className="fs-4">
-						{joining.region} {joining.name}
-					</div>
-				</div>
-				<ProgressLine text="Downloading the league" done={mpDownloading ?? 0} />
-				<p className="mt-3">
-					The league gets stored on this device, so this only happens once. When
-					it's done, you're in!
-				</p>
-			</>
-		);
-	}
-
-	const teams = orderBy(about.teams, ["region", "name"]);
-	const free = teams.filter(({ tid }) => !gms[tid]?.name);
-	const taken = teams.filter(({ tid }) => gms[tid]?.name);
-	const list = (some: OnlineTeam[]) => (
-		<div className="list-group mb-3">
-			{some.map((team) => (
-				<TeamRow
-					key={team.tid}
-					team={team}
-					gm={gms[team.tid]?.name || undefined}
-					onPick={() => join(team, gms[team.tid]?.name || undefined)}
-				/>
-			))}
-		</div>
-	);
-
-	// (The # in the address is the league's link.)
-	const toTaken = (event: MouseEvent) => {
-		event.preventDefault();
-		document.getElementById("join-taken")?.scrollIntoView();
-	};
-
 	return (
-		<>
-			<p>
-				A friend invited you to their league. You run one team, your friends run
-				theirs, and the computer runs the rest. Type your name, pick a team, and
-				you're in. It's free, and there's no account to make.
-			</p>
+		<form
+			onSubmit={async (event) => {
+				event.preventDefault();
+				await join();
+			}}
+		>
 			<div className="mb-3">
-				<label className="form-label" htmlFor="join-name">
-					Your name
+				<label className="form-label" htmlFor="join-team">
+					Pick your team
 				</label>
-				<input
-					id="join-name"
-					className="form-control"
-					type="text"
-					maxLength={40}
-					autoComplete="nickname"
-					value={name}
-					onChange={(event) => {
-						setName(event.target.value);
-					}}
-				/>
+				<div className="input-group">
+					<select
+						id="join-team"
+						className="form-select"
+						required
+						disabled={joining}
+						value={tid ?? ""}
+						onChange={(event) => {
+							setTid(Number.parseInt(event.target.value));
+						}}
+					>
+						<option value="" disabled />
+						{free.map((t) => (
+							<option key={t.tid} value={t.tid}>
+								{t.region} {t.name}
+							</option>
+						))}
+						{taken.length > 0 ? (
+							<optgroup label="Taken">
+								{taken.map((t) => (
+									<option key={t.tid} value={t.tid}>
+										{t.region} {t.name} ({gmOf(t.tid)})
+									</option>
+								))}
+							</optgroup>
+						) : null}
+					</select>
+					<button
+						className="btn btn-light-bordered"
+						type="button"
+						disabled={joining || free.length === 0}
+						onClick={() => {
+							setTid(choice(free).tid);
+						}}
+					>
+						Random
+					</button>
+				</div>
 			</div>
-			{taken.length > 0 ? (
-				<p>
-					Already in this league on another device?{" "}
-					<a href="#join-taken" onClick={toTaken}>
-						Tap your team under "Taken".
-					</a>
-				</p>
-			) : null}
-			{free.length > 0 ? (
-				<>
-					<h2>Pick your team</h2>
-					{list(free)}
-				</>
-			) : (
-				<p>
-					<b className="text-danger">This league is full!</b> Every team already
-					has a GM.
-				</p>
+
+			{gm ? null : (
+				<div className="mb-3">
+					<label className="form-label" htmlFor="join-name">
+						Your name
+					</label>
+					<input
+						id="join-name"
+						className="form-control"
+						type="text"
+						maxLength={40}
+						autoComplete="nickname"
+						required
+						disabled={joining}
+						value={name}
+						onChange={(event) => {
+							setName(event.target.value);
+						}}
+					/>
+				</div>
 			)}
-			{taken.length > 0 ? (
-				<>
-					<h2 id="join-taken">Taken</h2>
-					<p>
-						If one of these is you, tap it, and you can play on this device,
-						too.
-					</p>
-					{list(taken)}
-				</>
-			) : null}
-		</>
+
+			<div className="text-center">
+				<ActionButton
+					size="lg"
+					type="submit"
+					processing={joining}
+					processingText="Downloading"
+					progress={Math.round(100 * (mpDownloading ?? 0))}
+				>
+					Join League
+				</ActionButton>
+			</div>
+		</form>
 	);
 };
 
-// A league's link, opened: which league it is, its teams, and a tap on one of
-// them to be its GM.
+// A league's link, opened: which league it is, and its New League form.
 const JoinLeague = () => {
 	const [invite, setInvite] = useState(() => readInvite(location.hash));
 	const [door, setDoor] = useState<Door | "nothing" | undefined>();
@@ -310,7 +271,10 @@ const JoinLeague = () => {
 	}, []);
 
 	const about = typeof door === "object" ? door.about : undefined;
-	useTitleBar({ title: about?.name ?? "Join a league", hideNewWindow: true });
+	useTitleBar({
+		title: about ? `Join ${about.name}` : "Join League",
+		hideNewWindow: true,
+	});
 
 	const waiting =
 		invite !== undefined &&
@@ -355,83 +319,50 @@ const JoinLeague = () => {
 
 	let content;
 	if (!invite) {
-		content = (
-			<>
-				<p>
-					When a friend starts a multiplayer league, they get a link to send to
-					you. Usually you just open it. If that didn't work, paste it here.
-				</p>
-				<PasteLink onInvite={setInvite} />
-				<p>
-					Don't have a link? <a href="/multiplayer">Start your own league</a>,
-					or{" "}
-					<a href="/multiplayer_help">read more about how multiplayer works</a>.
-				</p>
-			</>
-		);
+		content = <PasteLink onInvite={setInvite} />;
 	} else if (door === "nothing") {
-		content = (
-			<p>
-				There's no league at this link. It might have been deleted, or part of
-				the link might be missing. Ask your friend to send it again.
-			</p>
-		);
+		content = <p className="text-danger">League not found.</p>;
 	} else if (!door) {
 		content = problem ? (
-			<p className="text-danger">Couldn't reach the league: {problem}</p>
+			<p className="text-danger">{problem}</p>
 		) : (
-			<p className="text-body-secondary">Looking for the league…</p>
+			<p>Loading...</p>
+		);
+	} else if (door.download === "newer") {
+		content = (
+			<>
+				<p>This league is from a newer version of {GAME_NAME}.</p>
+				<button
+					type="button"
+					className="btn btn-primary"
+					onClick={() => {
+						location.reload();
+					}}
+				>
+					Update
+				</button>
+			</>
+		);
+	} else if (waiting || !about) {
+		content = (
+			<p>
+				Waiting for somebody in this league to open it. Keep this page open.
+			</p>
 		);
 	} else {
 		content = (
-			<>
-				{about ? (
-					<p className="text-body-secondary">
-						{about.season}{" "}
-						{PHASE_TEXT[String(about.phase) as keyof typeof PHASE_TEXT]}
-					</p>
-				) : null}
-				{door.download === "newer" ? (
-					<>
-						<p>
-							This league is on a newer version of {GAME_NAME} than you have.
-							Update, and then you can join.
-						</p>
-						<button
-							type="button"
-							className="btn btn-primary"
-							onClick={() => {
-								location.reload();
-							}}
-						>
-							Update
-						</button>
-					</>
-				) : waiting || !about ? (
-					<p>
-						<span
-							className="spinner-border spinner-border-sm me-2"
-							aria-hidden
-						/>
-						This league isn't ready for new people yet. Somebody who's already
-						in it has to have it open for a minute. Tell your friend, and leave
-						this page open.
-					</p>
-				) : (
-					<PickTeam
-						invite={invite}
-						about={about}
-						gms={door.gms}
-						onTaken={() => {
-							setDoor(undefined);
-						}}
-					/>
-				)}
-			</>
+			<JoinForm
+				invite={invite}
+				about={about}
+				gms={door.gms}
+				onTaken={() => {
+					setDoor(undefined);
+				}}
+			/>
 		);
 	}
 
-	return <div style={{ maxWidth: 500 }}>{content}</div>;
+	return <div style={{ maxWidth: 400 }}>{content}</div>;
 };
 
 export default JoinLeague;

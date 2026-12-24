@@ -44,15 +44,12 @@ export type LeagueAtDoor = {
 	uid: string;
 };
 
-// The league's news in Discord (worker/core/sync/discord.ts): in a forum, where
-// people follow teams and players, and in a normal channel.
+// Where the league's news goes in Discord (worker/core/sync/discord.ts).
 export type OnlineDiscord = {
-	forum: boolean;
-	channel: boolean;
+	// Its webhook, without the part that lets anybody post.
+	url: string | undefined;
 	// Discord stopped knowing the link it was given.
 	lost: boolean;
-	// How many posts the forum has so far.
-	posts: number;
 };
 
 // The league as its own Multiplayer page has it (roomKeeper.ts).

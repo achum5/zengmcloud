@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2122,
+		date: "2026-12-24",
+		text: "Multiplayer is simpler to set up. Everything you need to start an online league is on the New League page now, joining one is a short form, and a league's Multiplayer page is just its link, its GMs and a few settings.",
+	},
+	{
 		n: 2121,
 		date: "2026-12-24",
 		text: "Steadier 3D (Test) works as it should on iPhones: it was drawing the computer's version of a 3D game on the phone, about three times the picture, and fell far behind. Now it draws the phone's.",

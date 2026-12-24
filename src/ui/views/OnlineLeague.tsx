@@ -1,14 +1,16 @@
-import clsx from "clsx";
 import { useEffect, useEffectEvent, useState } from "react";
 import { firebaseConfig } from "../../common/firebaseConfig.ts";
 import { inviteLink, newLeagueCode } from "../../common/leagueInvite.ts";
-import { isInTheGame } from "../../common/onlineLeague.ts";
+import { isInTheGame, type MpRoom } from "../../common/onlineLeague.ts";
 import { orderBy } from "../../common/utils.ts";
 import { CopyableText } from "../components/CopyableText.tsx";
-import { DiscordPosts } from "../components/DiscordPosts.tsx";
-import { LeagueHomeSetup } from "../components/LeagueHomeSetup.tsx";
+import { DiscordWebhook } from "../components/DiscordWebhook.tsx";
+import { HelpPopover } from "../components/HelpPopover.tsx";
+import { MultiplayerAdvanced } from "../components/MultiplayerAdvanced.tsx";
+import { OnlineStorage } from "../components/OnlineStorage.tsx";
 import { PhoneNotifications } from "../components/PhoneNotifications.tsx";
-import { ProgressLine } from "../components/ProgressLine.tsx";
+import { ProgressBarText } from "../components/ProgressBarText.tsx";
+import { ResponsiveTableWrapper } from "../components/ResponsiveTableWrapper.tsx";
 import { SimHereButton } from "../components/SimHereButton.tsx";
 import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
@@ -25,7 +27,6 @@ import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { relativeTime } from "../util/relativeTime.ts";
 import { showNotification } from "../util/showNotification.ts";
 import { toWorker } from "../util/toWorker.ts";
-import { MultiplayerAdvanced } from "../components/MultiplayerAdvanced.tsx";
 
 const run = async (action: () => Promise<unknown>) => {
 	try {
@@ -75,40 +76,18 @@ const YourName = () => {
 	);
 };
 
-const HowItWorks = () => (
-	<a href="/multiplayer_help">Read more about how multiplayer works.</a>
-);
-
 // A single player league, made one for friends as it is.
 const MakeOnline = ({ lid }: { lid: number }) => {
 	const [home, setHome] = useState(getLeagueHome);
 
-	const off = (
-		<p>
-			<b className="text-danger">This is a single player league!</b> If you want
-			to play it with your friends, you can make it multiplayer. You keep your
-			team, everything that already happened stays, and your friends pick from
-			the other teams. <HowItWorks />
-		</p>
-	);
-
-	if (!home) {
-		return (
-			<>
-				{off}
-				<h2 className="mt-4">First, set up online storage</h2>
-				<LeagueHomeSetup onReady={setHome} />
-			</>
-		);
-	}
-
 	return (
 		<>
-			{off}
+			<OnlineStorage home={home} setHome={setHome} />
 			<YourName />
 			<button
 				type="button"
-				className="btn btn-success"
+				className="btn btn-primary mb-3"
+				disabled={!home}
 				onClick={() => {
 					setStoredSync(lid, {
 						code: newLeagueCode(),
@@ -125,13 +104,19 @@ const MakeOnline = ({ lid }: { lid: number }) => {
 	);
 };
 
-const Invite = ({ link, ownHome }: { link: string; ownHome: boolean }) => {
-	const { mpRoom } = useLocal(["mpRoom"]);
-	const there = mpRoom?.copy !== undefined;
-	const alone =
-		!mpRoom || Object.values(mpRoom.gms).filter(({ name }) => name).length <= 1;
-	const [asked, setAsked] = useState(ownHome);
-	const missing = mpRoom !== undefined && !there;
+// `automatic`: made without asking, as a league kept in somebody's own storage
+// is of no use without it.
+const LeagueLink = ({
+	mpRoom,
+	link,
+	automatic,
+}: {
+	mpRoom: MpRoom;
+	link: string;
+	automatic: boolean;
+}) => {
+	const [asked, setAsked] = useState(automatic);
+	const missing = mpRoom.copy === undefined;
 
 	useEffect(() => {
 		if (missing && asked) {
@@ -139,101 +124,47 @@ const Invite = ({ link, ownHome }: { link: string; ownHome: boolean }) => {
 		}
 	}, [missing, asked]);
 
+	if (!missing) {
+		return (
+			<CopyableText
+				className="mb-3"
+				label="League link"
+				value={link}
+				description="Anyone can open this link to join your league. To play on another device, open it there and pick your own team."
+			/>
+		);
+	}
+
 	return (
-		<div className="mb-4">
-			<h2>Invite your friends</h2>
-			{there ? (
-				<>
-					{alone ? (
-						<p>
-							<b className="text-success">Success!</b> Your league is online.
-							Now send this link to your friends. They open it, pick a team, and
-							they're in.
-						</p>
-					) : (
-						<p>
-							Send this link to anybody you want in the league. They open it,
-							pick a team, and they're in.
-						</p>
-					)}
-					<CopyableText label="Your league's link" value={link} />
-					{"share" in navigator ? (
-						<button
-							type="button"
-							className="btn btn-primary mt-2 d-sm-none"
-							onClick={() => {
-								navigator.share({ url: link }).catch(() => {});
-							}}
-						>
-							Send the link
-						</button>
-					) : null}
-					<p className="mt-3 mb-0">
-						Want to play on your phone and your computer? Open the same link on
-						the other device and pick <b>your own team</b>.
-					</p>
-				</>
-			) : !asked ? (
-				<>
-					<p>
-						With a link, somebody new can join by picking a team, and you can
-						play on another device.
-					</p>
-					<button
-						type="button"
-						className="btn btn-secondary"
-						onClick={() => {
-							setAsked(true);
-						}}
-					>
-						Make a link
-					</button>
-				</>
+		<div className="mb-3">
+			<div className="form-label">League link</div>
+			{asked ? (
+				<ProgressBarText
+					text="Uploading league..."
+					percent={Math.round(100 * (mpRoom.copying ?? 0))}
+				/>
 			) : (
-				<>
-					<ProgressLine
-						text="Putting your league online"
-						done={mpRoom?.copying ?? 0}
-					/>
-					<p className="mt-2 mb-0">
-						Keep the game open until it's done. Then you get a link here to send
-						to your friends.
-					</p>
-				</>
+				<button
+					type="button"
+					className="btn btn-secondary"
+					onClick={() => {
+						setAsked(true);
+					}}
+				>
+					Create link
+				</button>
 			)}
 		</div>
 	);
 };
 
-// `commissionerLink`: whoever opens it is a commissioner too.
-const Gms = ({
-	owner,
-	commissionerLink,
-}: {
-	owner: boolean;
-	commissionerLink: string | undefined;
-}) => {
-	const {
-		mpCommissioner,
-		mpRoom,
-		mpSyncHostName,
-		mpSyncIsHost,
-		mpSyncServer,
-		teamInfoCache,
-		userTid,
-	} = useLocal([
+const Gms = ({ mpRoom, owner }: { mpRoom: MpRoom; owner: boolean }) => {
+	const { mpCommissioner, teamInfoCache, userTid } = useLocal([
 		"mpCommissioner",
-		"mpRoom",
-		"mpSyncHostName",
-		"mpSyncIsHost",
-		"mpSyncServer",
 		"teamInfoCache",
 		"userTid",
 	]);
-	if (!mpRoom) {
-		return null;
-	}
-	const mine = owner || mpCommissioner;
+	const canRemove = owner || mpCommissioner;
 
 	const teams = orderBy(
 		teamInfoCache
@@ -246,76 +177,75 @@ const Gms = ({
 	const teamless = free.some((t) => t.tid === userTid);
 
 	return (
-		<div className="mb-4">
-			<h2>GMs</h2>
-			<p>
-				{free.length === 0
-					? "Every team has a GM."
-					: `The computer runs the ${free.length === 1 ? "one team" : `${free.length} teams`} nobody picked.`}
-			</p>
-			<ul className="list-group">
-				{playing.map((t) => {
-					const seen = mpRoom.seen[t.tid];
-					const you = t.tid === userTid;
-					return (
-						<li
-							key={t.tid}
-							className="list-group-item d-flex align-items-center py-2"
-						>
-							<TeamLogoInline
-								imgURL={t.imgURL}
-								imgURLSmall={t.imgURLSmall}
-								size={32}
-								className="me-2 flex-shrink-0"
-								includePlaceholderIfNoLogo
-							/>
-							<div>
-								<div>
-									{t.gm}
-									{you ? (
-										<span className="text-body-secondary"> (you)</span>
+		<>
+			<ResponsiveTableWrapper nonfluid>
+				<table className="table table-striped table-borderless table-sm align-middle">
+					<thead>
+						<tr>
+							<th>GM</th>
+							<th>Team</th>
+							<th>Online</th>
+							{canRemove ? <th /> : null}
+						</tr>
+					</thead>
+					<tbody>
+						{playing.map((t) => {
+							const seen = mpRoom.seen[t.tid];
+							const you = t.tid === userTid;
+							return (
+								<tr key={t.tid} className={you ? "table-info" : undefined}>
+									<td>{t.gm}</td>
+									<td>
+										<div className="d-flex align-items-center gap-1">
+											<TeamLogoInline
+												imgURL={t.imgURL}
+												imgURLSmall={t.imgURLSmall}
+												includePlaceholderIfNoLogo
+											/>
+											<div>
+												<span className="d-none d-sm-inline">{t.region} </span>
+												{t.name}
+											</div>
+										</div>
+									</td>
+									<td>
+										{you || isInTheGame(seen, mpRoom.at)
+											? "Now"
+											: seen === undefined
+												? null
+												: relativeTime(new Date(seen))}
+									</td>
+									{canRemove ? (
+										<td>
+											{you ? null : (
+												<button
+													type="button"
+													className="btn btn-light-bordered btn-xs"
+													onClick={async () => {
+														const proceed = await confirm(
+															`Remove ${t.gm} as GM of the ${t.region} ${t.name}?`,
+															{ okText: "Remove GM" },
+														);
+														if (proceed) {
+															await run(() =>
+																toWorker("main", "letGoOfTeam", t.tid),
+															);
+														}
+													}}
+												>
+													Remove
+												</button>
+											)}
+										</td>
 									) : null}
-								</div>
-								<div className="text-body-secondary small">
-									{t.region} {t.name}
-								</div>
-							</div>
-							<div className="ms-auto ps-2 text-end small">
-								{you || isInTheGame(seen, mpRoom.at) ? (
-									<span className="text-success">In the game</span>
-								) : seen === undefined ? null : (
-									<span className="text-body-secondary">
-										{relativeTime(new Date(seen))}
-									</span>
-								)}
-								{mine && !you ? (
-									<div>
-										<button
-											type="button"
-											className="btn btn-link btn-sm p-0"
-											onClick={async () => {
-												const sure = await confirm(
-													`Take the ${t.name} from ${t.gm}? The computer runs them until somebody else picks them.`,
-													{ okText: "Take the team" },
-												);
-												if (sure) {
-													await run(() =>
-														toWorker("main", "letGoOfTeam", t.tid),
-													);
-												}
-											}}
-										>
-											Take team
-										</button>
-									</div>
-								) : null}
-							</div>
-						</li>
-					);
-				})}
-			</ul>
+								</tr>
+							);
+						})}
+					</tbody>
+				</table>
+			</ResponsiveTableWrapper>
 			{teamless ? (
-				<div className="mt-3">
+				<div className="mb-3">
 					<label className="form-label" htmlFor="online-team">
 						Pick your team
 					</label>
@@ -328,7 +258,7 @@ const Gms = ({
 							void run(() => toWorker("main", "takeTeam", tid));
 						}}
 					>
-						<option value="" />
+						<option value="" disabled />
 						{free.map((t) => (
 							<option key={t.tid} value={t.tid}>
 								{t.region} {t.name}
@@ -337,37 +267,31 @@ const Gms = ({
 					</select>
 				</div>
 			) : null}
-			<h2 className="mt-4">Simming</h2>
-			{mpSyncServer ? (
-				<p className="mb-0">
-					{mpSyncHostName
-						? `${mpSyncHostName} is in charge of simming.`
-						: "Nobody is in charge of simming."}
-				</p>
-			) : (
-				<>
-					<p>
-						<b>
-							{mpSyncIsHost
-								? "You're in charge of simming."
-								: mpSyncHostName
-									? `${mpSyncHostName} is in charge of simming.`
-									: "Nobody is in charge of simming."}
-						</b>{" "}
-						{mpSyncIsHost
-							? "When you play games, everybody gets the results. If somebody else wants to do it, they can take over on this page."
-							: "One device at a time plays the games, and everybody gets the results. If you want to do it, you can take over here."}
-					</p>
-					<SimHereButton />
-				</>
-			)}
-			{mpCommissioner && commissionerLink ? (
-				<CopyableText
-					className="mt-3"
-					label="You're the commissioner. Whoever opens this link is too"
-					value={commissionerLink}
-				/>
-			) : null}
+		</>
+	);
+};
+
+const Simming = () => {
+	const { mpSyncHostName, mpSyncIsHost, mpSyncServer } = useLocal([
+		"mpSyncHostName",
+		"mpSyncIsHost",
+		"mpSyncServer",
+	]);
+	return (
+		<div className="mb-3">
+			<div className="form-label">
+				In charge of simming
+				{mpSyncServer ? null : (
+					<HelpPopover className="ms-1" title="In charge of simming">
+						One person at a time plays the games, and everybody gets the
+						results. Anybody can take over with the "Sim here" button.
+					</HelpPopover>
+				)}
+			</div>
+			<b className="me-2">
+				{mpSyncIsHost && !mpSyncServer ? "You" : (mpSyncHostName ?? "Nobody")}
+			</b>
+			<SimHereButton />
 		</div>
 	);
 };
@@ -412,21 +336,23 @@ const GetAgain = ({ lid }: { lid: number }) => {
 			Try again
 		</button>
 	) : (
-		<ProgressLine
-			text="A lot happened since you were here. Downloading the league again"
-			done={mpDownloading ?? 0}
+		<ProgressBarText
+			text="Downloading league..."
+			percent={Math.round(100 * (mpDownloading ?? 0))}
 		/>
 	);
 };
 
 const OnlineLeague = () => {
 	useTitleBar({ title: "Multiplayer" });
-	const { lid, mpRoom, mpSyncActive, mpSyncReconnecting } = useLocal([
-		"lid",
-		"mpRoom",
-		"mpSyncActive",
-		"mpSyncReconnecting",
-	]);
+	const { lid, mpCommissioner, mpRoom, mpSyncActive, mpSyncReconnecting } =
+		useLocal([
+			"lid",
+			"mpCommissioner",
+			"mpRoom",
+			"mpSyncActive",
+			"mpSyncReconnecting",
+		]);
 	const [advanced, setAdvanced] = useState(false);
 	useEffect(() => {
 		void toWorker("main", "whoIsHere", undefined);
@@ -451,12 +377,7 @@ const OnlineLeague = () => {
 			</div>
 		);
 	} else if (!mpRoom || !stored) {
-		content = (
-			<p className="text-body-secondary">
-				<span className="spinner-border spinner-border-sm me-2" aria-hidden />
-				Connecting to your league…
-			</p>
-		);
+		content = <p>Connecting...</p>;
 	} else {
 		const invite = {
 			code: stored.code,
@@ -467,22 +388,28 @@ const OnlineLeague = () => {
 		const goingOnline = ownHome && mpRoom.copy === undefined;
 		content = (
 			<>
-				<Invite link={inviteLink(location.origin, invite)} ownHome={ownHome} />
-				{goingOnline ? null : (
-					<Gms
-						owner={stored.isHost}
-						commissionerLink={
-							commissionerKey &&
-							inviteLink(location.origin, { ...invite, commissionerKey })
-						}
+				<LeagueLink
+					mpRoom={mpRoom}
+					link={inviteLink(location.origin, invite)}
+					automatic={ownHome}
+				/>
+				{mpCommissioner && commissionerKey ? (
+					<CopyableText
+						className="mb-3"
+						label="Commissioner link"
+						value={inviteLink(location.origin, { ...invite, commissionerKey })}
+						description="Anyone who opens this link becomes a commissioner."
 					/>
+				) : null}
+				{goingOnline ? null : (
+					<>
+						<Gms mpRoom={mpRoom} owner={stored.isHost} />
+						<Simming />
+					</>
 				)}
 				<YourName />
+				{goingOnline ? null : <DiscordWebhook />}
 				{ownHome ? null : <PhoneNotifications />}
-				{goingOnline ? null : <DiscordPosts />}
-				<p className="mt-4 mb-0">
-					<HowItWorks />
-				</p>
 			</>
 		);
 	}
@@ -492,7 +419,7 @@ const OnlineLeague = () => {
 			<div style={{ maxWidth: 500 }}>{content}</div>
 			<button
 				type="button"
-				className={clsx("btn btn-link p-0 mt-3", { "mb-3": advanced })}
+				className="btn btn-link p-0 mb-3"
 				aria-expanded={advanced}
 				onClick={() => {
 					setAdvanced(!advanced);

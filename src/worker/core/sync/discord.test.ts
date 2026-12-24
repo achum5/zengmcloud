@@ -320,11 +320,11 @@ describe("setting it up", () => {
 			}).catch((error) => error.message);
 		assert.match(
 			await why("https://discord.gg/abc"),
-			/isn't a Discord webhook/,
+			/Invalid Discord webhook/,
 		);
 		assert.match(
 			await why(link, new DiscordError("", 404, 10015)),
-			/doesn't know that link/,
+			/doesn't know this webhook/,
 		);
 		assert.match(await why(link, new DiscordError("", 400, 40067)), /tag/);
 	});
