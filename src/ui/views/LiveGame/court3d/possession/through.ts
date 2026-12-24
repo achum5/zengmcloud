@@ -2787,6 +2787,15 @@ export const throughJumpers = (
 		const canRefitEntry = (move: Move, until: number) =>
 			drib && move.t0 >= dribbleStart(ball, b) &&
 			!pinned(tr.acts, c, move.t0, until);
+		// Resolve a one-sided cut before pricing the final acceleration
+		// and braking ramps. Keep the candidate separate until landing fits.
+		const withCutSpeed = (drive: Move, index: number) => {
+			const prev = moves[index - 1];
+			return drib && !reception && drive.anim === "dribble" &&
+				drive.v0 === undefined && !drive.steady && drive.face === undefined &&
+				prev?.v1 && canJoinDrive(tr, dribbleStart(ball, b), prev, drive, prev.v1)
+				? { ...drive, v0: prev.v1 } : drive;
+		};
 		let entryIndex = a - 1;
 		let entry: Move | undefined = moves[entryIndex];
 		// An over-speed approach can end before the lookback window.
@@ -2816,6 +2825,14 @@ export const throughJumpers = (
 			}
 			if (reception || (entry && !canRefitEntry(entry, staged.t0))) {
 				entry = undefined;
+			}
+			// Price the measured approach with the same entry speed as
+			// the traffic search. These moves are staged until landing succeeds.
+			if (recentDrive) {
+				Object.assign(staged, withCutSpeed(staged, a));
+				if (entry) {
+					Object.assign(entry, withCutSpeed(entry, entryIndex));
+				}
 			}
 			const prior = moves[entryIndex - 1];
 			if (recentDrive && entry && entry.t0 < start && staged.t0 < start &&
@@ -2939,15 +2956,6 @@ export const throughJumpers = (
 				}
 			}
 		}
-		// Resolve a one-sided cut before pricing the final acceleration
-		// and braking ramps. Keep the candidate separate until landing fits.
-		const withCutSpeed = (drive: Move, index: number) => {
-			const prev = moves[index - 1];
-			return drib && !reception && drive.anim === "dribble" &&
-				drive.v0 === undefined && !drive.steady && drive.face === undefined &&
-				prev?.v1 && canJoinDrive(tr, dribbleStart(ball, b), prev, drive, prev.v1)
-				? { ...drive, v0: prev.v1 } : drive;
-		};
 		const approachIndex = merged ? mergeFrom : a;
 		const original = merged ?? staged;
 		const A = original && !pullUp && !hop ? withCutSpeed(original, approachIndex) : original;

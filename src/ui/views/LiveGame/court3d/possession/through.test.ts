@@ -1240,7 +1240,11 @@ describe("on through the catch", () => {
 			assert.strictEqual(player.moves[0]!.v1, player.moves[1]!.v0);
 		}
 		assert.deepEqual(split.moves, marked.moves);
+		const inherited = structuredClone(rolling);
+		delete inherited.moves[1]!.v0;
+		assert.strictEqual(throughJumpers(new Map([[1, inherited], [2, help]]), ball), 1);
 		assert.strictEqual(throughJumpers(new Map([[1, rolling], [2, help]]), ball), 1);
+		assert.deepEqual(inherited.moves, rolling.moves);
 		assert.isBelow(rolling.moves[1]!.t0, open.moves[1]!.t0);
 		assert.strictEqual(rolling.moves[0]!.t1, rolling.moves[1]!.t0);
 		assert.strictEqual(rolling.moves[0]!.v1, rolling.moves[1]!.v0);
