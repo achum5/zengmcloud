@@ -84,5 +84,5 @@ docker push -q "$IMAGE"
 # the web: it checks who calls by itself, callers.ts.)
 gcloud run deploy $SERVICE --image="$IMAGE" --region=$REGION --service-account="$RUNNER" \
 	--allow-unauthenticated --min-instances=0 --max-instances=1 --concurrency=80 \
-	--cpu=1 --memory=2Gi --timeout=1800 --quiet \
+	--cpu=1 --cpu-boost --memory=2Gi --timeout=1800 --quiet \
 	--set-env-vars="GOOGLE_CLOUD_PROJECT=$PROJECT,COPIES_BUCKET=$BUCKET,QUEUE_LOCATION=$REGION,QUEUE_NAME=wakes,WAKE_URL=$URL,SERVICE_ACCOUNT=$RUNNER"
