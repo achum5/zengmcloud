@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2086,
+		date: "2026-12-23",
+		text: "The older 3D college arenas are cleaned up: Kentucky's, Wisconsin's, Purdue's, LSU's, New Mexico State's, Illinois State's, Saint Louis's and Duke's. The black steps, walls and patches in the stands are gone, the steps are the concrete color they are on TV, and the arenas load a little faster on phones.",
+	},
+	{
 		n: 2085,
 		date: "2026-12-23",
 		text: "Opening a league while another one is open in a second tab works again. The second tab moves over to the league you just opened. Before, it could go back to its own league and push the new one out with an error.",
