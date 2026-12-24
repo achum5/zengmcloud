@@ -5,6 +5,7 @@ import type { LocalStateUI } from "../../../common/types.ts";
 import type api from "../../../worker/api/index.ts";
 import type { MissingAsset } from "../../../worker/views/savedTrades.ts";
 import { OvrChange } from "../../views/Trade/Summary.tsx";
+import { formatWhen } from "../AutoPlayScheduleTable.tsx";
 import { SaveTrade } from "../SaveTrade.tsx";
 import { TradeMoodLine } from "../TradeMood.tsx";
 
@@ -14,6 +15,8 @@ export type OfferType = Awaited<
 	missing?: MissingAsset[];
 	missingUser?: MissingAsset[];
 	willing?: boolean;
+	// (Another GM's, which stands so long.)
+	endsAt?: number;
 };
 
 type OfferProps = {
@@ -39,6 +42,7 @@ export const Offer = (props: OfferProps) => {
 		children,
 		dpids,
 		dpidsUser,
+		endsAt,
 		first,
 		hideTopTeamOvrs,
 		hideTradeMood,
@@ -106,6 +110,7 @@ export const Offer = (props: OfferProps) => {
 					{helpers.formatCurrency(salaryCapOrPayroll / 1000, "M")}{" "}
 					{salaryCapOrPayrollText}
 				</div>
+				{endsAt === undefined ? null : <div>Ends {formatWhen(endsAt)}</div>}
 				{summary.teams[0].tradeMood && !hideTradeMood ? (
 					<TradeMoodLine
 						mood={summary.teams[0].tradeMood}

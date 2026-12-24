@@ -151,6 +151,20 @@ export const shownPeople = (people: People): OnlinePeople => {
 	};
 };
 
+// The devices each team's board is for, by its tid.
+export const readersOf = ({ list }: People) => {
+	const readers: Record<number, string[]> = {};
+	for (const { devices, team } of list) {
+		if (team) {
+			readers[team.tid] = [
+				...(readers[team.tid] ?? []),
+				...devices.flatMap(({ uid }) => uid ?? []),
+			];
+		}
+	}
+	return readers;
+};
+
 const newPerson = (person: Omit<Person, "id">): Person => ({
 	id: randomUUID().slice(0, 8),
 	...person,

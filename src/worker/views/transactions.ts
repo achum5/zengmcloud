@@ -8,7 +8,7 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { g } from "../util/index.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { validateSeason } from "../util/processInputs.ts";
-import { planTradeRevert } from "../core/trade/revertTrade.ts";
+import { mayRevertTrades, planTradeRevert } from "../core/trade/revertTrade.ts";
 import { planTransactionRevert } from "../core/player/revertTransaction.ts";
 import { pressTidsOf } from "../util/pressConference.ts";
 import { isCollegeEvent, isSchoolTid } from "../../common/college.ts";
@@ -124,7 +124,10 @@ export default defineView({
 					season: event.season,
 					date: event.date,
 					score: event.score,
-					revertable: godMode && !college && (await isRevertable(event)),
+					revertable:
+						(event.type === "trade" ? mayRevertTrades() : godMode) &&
+						!college &&
+						(await isRevertable(event)),
 					// (Its press conferences - this team's, on a team's page.)
 					pressTids: college
 						? undefined
