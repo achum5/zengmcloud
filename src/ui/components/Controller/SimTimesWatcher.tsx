@@ -38,6 +38,7 @@ const SimTimesWatcher = () => {
 		mpPhaseReady,
 		mpSyncActive,
 		mpSyncIsHost,
+		mpSyncServer,
 		phase,
 	} = useLocal([
 		"calendarDate",
@@ -46,6 +47,7 @@ const SimTimesWatcher = () => {
 		"mpPhaseReady",
 		"mpSyncActive",
 		"mpSyncIsHost",
+		"mpSyncServer",
 		"phase",
 	]);
 
@@ -81,7 +83,7 @@ const SimTimesWatcher = () => {
 	}, [lid]);
 
 	// The schedule that's running, while it's counting down to a sim.
-	const simmer = !!mpSyncActive && !!mpSyncIsHost;
+	const simmer = mpSyncActive && mpSyncIsHost && !mpSyncServer;
 	let rules: ScheduleRule[] | undefined;
 	let stops: SimWindowStops = {};
 	if (mpSyncActive && SIM_TIME_PHASES.has(phase)) {

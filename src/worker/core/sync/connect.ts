@@ -157,6 +157,16 @@ import { repairLeagueHistory } from "./historyRepair.ts";
 import { checkLeagueIntegrity } from "./leagueIntegrity.ts";
 import { readRecoveryAttempt } from "./recoveryBreadcrumb.ts";
 import { createLiveHoldLease } from "./liveHoldLease.ts";
+import {
+	inChargeHere,
+	isCommissioner,
+	leagueServer,
+	leagueServerChanged,
+	setCommissionerKey,
+	setupLeagueServer,
+	teardownLeagueServer,
+	wakeIfWaiting,
+} from "./leagueServer.ts";
 import { endLotteryReveal } from "./notifications.ts";
 import {} from "../../../common/syncRetention.ts";
 import type { LiveBroadcastMeta } from "./types.ts";
@@ -523,7 +533,9 @@ const pushSyncStateFull = () => {
 		{
 			mpSyncActive: engine !== undefined,
 			mpSyncReconnecting: isReconnecting(),
-			mpSyncIsHost: engine?.isAuthority() ?? false,
+			mpSyncIsHost: inChargeHere(),
+			mpSyncServer: leagueServer() !== undefined,
+			mpCommissioner: isCommissioner(),
 			mpSyncHostName: currentHostName,
 			mpSyncReady: engine !== undefined && currentCloudReady,
 			mpSyncHealthy: healthy,
@@ -2848,18 +2860,20 @@ export const getSyncStatus = async () => {
 		ready,
 		code: currentCode,
 		// "host" now means "current sim authority", read live from the engine.
-		isHost: engine?.isAuthority() ?? false,
+		isHost: inChargeHere(),
 		hostName: currentHostName,
 	};
 };
 
 // Push the current sim authority state into reactive UI local state so the Play menu,
 // draft, and sync page can reflect who's in control without polling.
-const pushAuthorityToUI = (isHost: boolean, hostName: string | undefined) => {
+const pushAuthorityToUI = () => {
 	void toUI("updateLocal", [
 		{
-			mpSyncIsHost: isHost,
-			mpSyncHostName: hostName,
+			mpSyncIsHost: inChargeHere(),
+			mpSyncServer: leagueServer() !== undefined,
+			mpCommissioner: isCommissioner(),
+			mpSyncHostName: currentHostName,
 			mpSyncReady: currentCloudReady,
 		},
 	]);
@@ -2868,6 +2882,10 @@ const pushAuthorityToUI = (isHost: boolean, hostName: string | undefined) => {
 // Sim here on this device (become the one allowed to advance the league).
 export const claimSyncAuthority = async () => {
 	const engine = getSyncEngine();
+	// (A league's own server is in charge for good.)
+	if (leagueServer()) {
+		return;
+	}
 	// Not while the device in charge is in the middle of a step (a sim, a phase
 	// change, the smart CPU thinking): its results would land over the new
 	// one's, and league mates' held moves would go out into it.
@@ -3299,6 +3317,8 @@ export const connectSharedLeague = async (options: {
 	// A bring-your-own-Firestore project for this room. Omitted for ordinary
 	// rooms, which use the built-in default project.
 	firebaseConfig?: FirebaseConfig;
+	// From the commissioner's invite, in a league with a server of its own.
+	commissionerKey?: string;
 }) => {
 	// Serialize connects. Two connects racing (e.g. the UI auto-reconnect and an
 	// explicit join firing together) each tore down the other's half-built
@@ -3322,11 +3342,13 @@ const doConnectSharedLeague = async ({
 	isHost = false,
 	explicit = false,
 	firebaseConfig,
+	commissionerKey,
 }: {
 	code: string;
 	isHost?: boolean;
 	explicit?: boolean;
 	firebaseConfig?: FirebaseConfig;
+	commissionerKey?: string;
 }) => {
 	const trimmed = code.trim();
 	if (!trimmed) {
@@ -3382,6 +3404,10 @@ const doConnectSharedLeague = async ({
 				lid: connectedLid,
 			});
 			syncRequired = true;
+			if (commissionerKey !== undefined) {
+				setCommissionerKey(commissionerKey);
+				void leagueServerChanged();
+			}
 			pushSyncStateFull();
 			return {
 				connected: true,
@@ -3827,8 +3853,9 @@ const doConnectSharedLeague = async ({
 			}
 			wasSimmingHere = simmingHere;
 			currentHostName = displayHolderName(authority?.holderName);
-			pushAuthorityToUI(authority?.holderId === clientId, currentHostName);
+			pushAuthorityToUI();
 			pushEditsPaused();
+			void leagueServerChanged();
 		},
 		onReadyChange: (ready) => {
 			pushReadyToUI(ready);
@@ -3845,6 +3872,7 @@ const doConnectSharedLeague = async ({
 			// Everything queued is now confirmed in the room - including a single
 			// game whose fence completion was waiting on exactly that.
 			completeDeferredSimDayFence();
+			wakeIfWaiting();
 		},
 		// (A copy that is no longer the one syncing on this device leaves its
 		// queue for the copy that is.)
@@ -3873,6 +3901,7 @@ const doConnectSharedLeague = async ({
 			}
 		},
 	});
+	setupLeagueServer(transport, commissionerKey);
 	engine.start();
 	setSyncEngine(engine);
 	currentCode = trimmed;
@@ -4229,6 +4258,7 @@ export const teardownSharedLeague = async ({
 	lotteryRevealUnsub = undefined;
 	followedLotteryReveal = undefined;
 	teardownDraftReady();
+	teardownLeagueServer();
 	teardownSimDayFence();
 	teardownFaBoard();
 	teardownLiveChat();
@@ -4312,7 +4342,8 @@ export const teardownSharedLeague = async ({
 			mpSyncReconnecting: false,
 		},
 	]);
-	pushAuthorityToUI(false, undefined);
+	currentHostName = undefined;
+	pushAuthorityToUI();
 
 	// Leave the tracker enabled in dev (the console logger uses it); otherwise
 	// turn it back off so single-player has zero overhead. The canary is always

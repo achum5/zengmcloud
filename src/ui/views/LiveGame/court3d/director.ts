@@ -112,7 +112,14 @@ import {
 import { HELP_UP_FRONT, HELP_UP_MS } from "./balance.ts";
 import type { Backed } from "./backed.ts";
 import { losesHisFeet } from "./beaten.ts";
-import type { Beat } from "./timeline.ts";
+import { HUDDLE_BEAT, type Beat } from "./timeline.ts";
+import {
+	coverDead,
+	joinedUp,
+	type Look,
+	type Tight,
+	without,
+} from "./coverage.ts";
 import type { Fell } from "./moves/falls.ts";
 import type { PackedRuns, StrideCols } from "./runs.ts";
 import {
@@ -1168,6 +1175,10 @@ export type CourtTimeline = {
 	// runs through fast instead (see pacing.ts) - the ball brought up and the
 	// set got going played at real speed.
 	calm?: [number, number][];
+	// A dead ball as it is shown (see coverage.ts): in tight on a man for a
+	// part of it - and what of it is never seen, cut past.
+	tights?: Tight[];
+	skips?: [number, number][];
 	// The men going to the scorer's table to check in, before each comes on.
 	checkIns?: CheckIn[];
 	// Each man subbed out, back at his chair: when he gets there, and the
@@ -1600,7 +1611,7 @@ const CHAIR_DOWN_MS = 700;
 const CHAIR_UP_MS = 650;
 // The look over a break, all of them sat (ms): a timeout's on a huddle, most
 // of them; between periods, the building.
-const BREAK_LOOK_MS = { timeout: 2100, period: 3000 };
+const BREAK_LOOK_MS = { timeout: 3600, period: 3300 };
 // (Out from the start of the break, and gone this long after it; and a man
 // on his way to his own, round the other side's this far out from it.)
 const CHAIRS_CLEAR = 50;
@@ -10612,9 +10623,8 @@ class Director {
 		if (!kind) {
 			return;
 		}
-		// (A period's: in place of the look round the building, what they are at
-		// - and the one of them saying it is good. A timeout's has no picture of
-		// its own: over well before the timeout is.)
+		// (No picture of its own: the broadcast is on the men and the building,
+		// as over any other break - a shot at the buzzer is shown again.)
 		const look = period ? this.shots.at(-1) : undefined;
 		const from = look?.t0 ?? at;
 		if (
@@ -10633,11 +10643,6 @@ class Director {
 			over: Math.min(over, t1 + 3200),
 			team: last.t === 0 ? 1 : 0,
 		});
-		if (look) {
-			look.t1 = t1;
-			look.kind = "monitor";
-			this.shots.push({ ...look, t0: t1, t1: over, kind: "ruling" });
-		}
 	}
 
 	// A WORD about it, with the man called for one at `call`: over to the
@@ -41837,6 +41842,8 @@ class Director {
 	private layOut(): {
 		fast: [number, number][];
 		calm: [number, number][];
+		skips: [number, number][];
+		tights: Tight[];
 	} {
 		const byT0 = (a: { t0: number }, b: { t0: number }) => a.t0 - b.t0;
 		for (const tr of this.tracks.values()) {
@@ -42002,17 +42009,33 @@ class Director {
 		if (this.step) {
 			this.groundNudges();
 		}
-		const fast = hurried(
+		const hurry = hurried(
 			[...this.fast, ...this.liveFast],
 			this.beats,
 			this.reviews,
 			this.words,
 		);
-		// (What is worked out a step at a time and kept apart: all but the dead
-		// ball. The lead-ins run through fast by default are staged as if
-		// played at real speed - a device that watches whole possessions (see
-		// pacing.ts) plays them so, switched over at any point in the game.)
-		const calm = hurried(this.fast, this.beats, this.reviews, this.words);
+		// THE DEAD BALL is never run through fast: in tight on somebody, as slow
+		// as life, and the rest of it cut past (see coverage.ts).
+		const dead = hurried(this.fast, this.beats, this.reviews, this.words);
+		// (What is worked out a step at a time and kept apart: all but that. The
+		// lead-ins run through fast by default are staged as if played at real
+		// speed - a device that watches whole possessions (see pacing.ts) plays
+		// them so, switched over at any point in the game.)
+		const { skips, tights } = coverDead(
+			dead,
+			this.beats,
+			this.shots.filter((x) => x.kind !== "tip"),
+			(t0, out) => this.lookOver(t0, out),
+		);
+		const calm = joinedUp([
+			...dead.map(([a, b]): [number, number] => [a, b]),
+			...skips,
+			...tights.map((x): [number, number] => [x.t0, x.t1]),
+		]);
+		const fast = [...without(hurry, dead, FAST_MIN), ...skips].sort(
+			(x, y) => x[0] - y[0],
+		);
 		// (The new sim: a pass thrown and caught on the move, a pull-up
 		// gathered into, a closeout still coming as the shot goes up, a
 		// rebound gone up for on the way in, a loose ball grabbed on the
@@ -42032,7 +42055,74 @@ class Director {
 				clearOfTheBall(tracks, ball, this.spacing);
 			});
 		}
-		return { fast, calm };
+		return { fast, calm, skips, tights };
+	}
+
+	// WHOM THE PICTURE IS IN TIGHT ON over a dead ball from t0 (see
+	// coverage.ts): the man off to the line; who scored, was called for it or
+	// lost it; as a timeout is called or a period ends, whoever scored last -
+	// and, them back out of the huddles (`out`), or nobody else for it, the
+	// best man out there. And for how long, no two quite the same.
+	private lookOver(t0: number, out: boolean): Look | undefined {
+		const before = this.beats.findLast(
+			(b) => b.type !== "sub" && b.actionStart <= t0 + 1,
+		);
+		if (!before) {
+			return undefined;
+		}
+		const isOn = (pid: number) => {
+			const tr = this.tracks.get(pid);
+			return !!tr && tr.shown.findLast(([t]) => t <= t0)?.[1] === true;
+		};
+		const on = [...this.tracks.keys()].filter(isOn);
+		const good = (pid: number) => this.rated.get(pid)?.ovr ?? 0;
+		const stars = on.sort((a, b) => good(b) - good(a) || a - b);
+		const e = this.events[before.i]!;
+		const next = this.peek(before.i, 4).find((x) => x.e.type !== "sub")?.e;
+		const at = (pid: unknown) =>
+			typeof pid === "number" && isOn(pid) ? [pid] : [];
+		const look = (ms: number, ...first: unknown[]): Look | undefined => {
+			const pids = [...new Set([...first.flatMap(at), ...stars])].slice(
+				0,
+				TIGHT_AT_MOST,
+			);
+			return pids.length === 0
+				? undefined
+				: { pids, ms: ms * (0.85 + 0.3 * hash01(before.i, 977)) };
+		};
+		if (next && FT_LINE.test(next.type)) {
+			const his = look(
+				FT_LINE.test(e.type) ? TIGHT_MS.again : TIGHT_MS.line,
+				next.pid,
+			);
+			// (Him and nobody else.)
+			return his && { ...his, pids: his.pids.slice(0, 1) };
+		}
+		if (HUDDLE_BEAT.test(e.type)) {
+			if (out) {
+				return look(TIGHT_MS.back);
+			}
+			let scored: unknown;
+			for (let k = before.i - 1, lines = 0; k >= 0 && lines < 6; k--) {
+				const x = this.events[k];
+				if (!x || !isLineItem(x)) {
+					continue;
+				}
+				lines += 1;
+				if (resultOf(x.type)?.kind === "make") {
+					scored = x.pid;
+					break;
+				}
+			}
+			return look(
+				e.type === "timeout" ? TIGHT_MS.timeout : TIGHT_MS.horn,
+				scored,
+			);
+		}
+		return look(
+			resultOf(e.type)?.kind === "make" ? TIGHT_MS.scored : TIGHT_MS.whistle,
+			e.pid,
+		);
 	}
 
 	// WHAT IS NOT THIS PIECE'S OWN LET GO OF, once every man is stepped: past
@@ -42080,7 +42170,7 @@ class Director {
 		joins: Joins = {},
 		since = 0,
 	): Staged & { joins?: Joins } {
-		const { fast, calm } = this.layOut();
+		const { fast, calm, skips, tights } = this.layOut();
 		// Every man moved the way a man moves, a step at a time, following
 		// all that - then kept off each other, the ball's way kept clear and
 		// the rest, as he goes.
@@ -42242,7 +42332,9 @@ class Director {
 			feet: this.feet,
 			board: this.board,
 			fast,
-			calm,
+			calm: skips,
+			skips,
+			tights,
 			checkIns: this.checkIns,
 			sitDowns: this.sitDowns,
 			chairs: this.chairLog,
@@ -42291,7 +42383,20 @@ const FT_LINE = /^(ft|missFt)$/;
 // (Into a look at the officials and out of it, the picture is back at real
 // speed this long, ms, before the cut.)
 const LOOK_LEAD = 60;
-const HUDDLE_BEAT = /^(timeout|endOfPeriod|period|overtime)$/;
+// How long the picture is in tight on a man over a dead ball (ms; see
+// lookOver) - as a timeout is called, a period ends, they come back out; off
+// to the line, and before each free throw after the first; after a basket,
+// and any other whistle - and the most men it is picked from.
+const TIGHT_MS = {
+	timeout: 2800,
+	horn: 2600,
+	back: 1900,
+	line: 2100,
+	again: 1500,
+	scored: 1800,
+	whistle: 1700,
+};
+const TIGHT_AT_MOST = 4;
 const sunkIn = (
 	b: Beat,
 	next: Beat | undefined,

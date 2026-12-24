@@ -7,6 +7,11 @@ import { bundleNames, FOLDER } from "../lib/rolldownConfig.ts";
 import type { Sport } from "../lib/getSport.ts";
 import { JSON_FILENAMES, jsonKeys, type JsonHashes } from "../lib/jsonUrls.ts";
 
+export const hashedJson = (string: string) => {
+	const compressed = JSON.stringify(JSON.parse(string));
+	return { compressed, hash: fileHash(compressed) };
+};
+
 // Minify the JSON files and add a hash to their filenames. This needs to happen before bundling the JS, because the hashed URLs are inserted into the bundle by rolldown.
 const hashJsonFiles = async () => {
 	const jsonHashes: JsonHashes = {};
@@ -23,9 +28,7 @@ const hashJsonFiles = async () => {
 			throw error;
 		}
 
-		const compressed = JSON.stringify(JSON.parse(string));
-
-		const hash = fileHash(compressed);
+		const { compressed, hash } = hashedJson(string);
 		const newFilename = filePath.replace(".json", `-${hash}.json`);
 		await fs.rm(filePath);
 		await fs.writeFile(newFilename, compressed);
@@ -89,6 +92,7 @@ export const buildJs = async (sport: Sport, versionNumber: string) => {
 	});
 
 	return {
+		jsonHashes,
 		uiPaths: filenames.ui.map(toPath),
 		workerPaths: filenames.worker.map(toPath),
 	};

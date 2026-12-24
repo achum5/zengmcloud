@@ -349,6 +349,11 @@ const seenThrough = (tl: CourtTimeline, t0: number, t1: number) => {
 	if (tl.calm) {
 		tl.calm = cut(tl.calm);
 	}
+	// (Nor a look at anybody else, nor any of it cut past - see coverage.ts.)
+	if (tl.skips) {
+		tl.skips = cut(tl.skips);
+	}
+	tl.tights = tl.tights?.filter((x) => x.t1 <= t0 || x.t0 >= t1);
 	tl.shots = tl.shots.filter((x) => x.t1 <= t0 || x.t0 >= t1);
 };
 // (Off his feet from `at`, the first of these there is the room and the time

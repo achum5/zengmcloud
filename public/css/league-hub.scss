@@ -2231,7 +2231,7 @@ td.fp-ladder-who {
 	@include hover-lift-time;
 	// (Anything on its band to open: the card comes out with it.)
 	@media (hover: hover) {
-		&:has(.hub-game-band :is(a, button):hover) {
+		&:has(.hub-game-cover:hover, .hub-game-band :is(a, button):hover) {
 			border-color: var(--bs-secondary-color);
 			@include hover-lift-now;
 		}
@@ -2241,6 +2241,34 @@ td.fp-ladder-who {
 	display: flex;
 	flex: 1 1 auto;
 	flex-direction: column;
+}
+// (Over: the way to its box score is under all of it, and only what goes
+// somewhere else stops a tap on its way there.)
+.hub-game-linked {
+	position: relative;
+	.hub-game-band,
+	.hub-game-body,
+	.hub-game-men a {
+		pointer-events: none;
+	}
+	.hub-game-half > a,
+	.hub-game-story,
+	.hub-game-men b,
+	.hub-foot a {
+		pointer-events: auto;
+	}
+	// (A team's words: as wide as they are, not out to the middle.)
+	.hub-game-words {
+		flex: 0 1 auto;
+	}
+	.hub-game-body {
+		position: relative;
+	}
+}
+.hub-game-cover {
+	position: absolute;
+	inset: 0;
+	border-radius: 0.7rem;
 }
 .hub-game-band {
 	container-type: inline-size;
@@ -2480,15 +2508,6 @@ td.fp-ladder-who {
 	max-width: 3rem;
 	height: 1.15rem;
 }
-a.hub-game-mid {
-	transition: background-color $hover-time ease;
-	&:hover {
-		color: var(--tab-color);
-	}
-	@include hovered {
-		@include hover-tint(var(--tab-bg), var(--tab-color));
-	}
-}
 .hub-game-body {
 	display: flex;
 	flex: 1 1 auto;
@@ -2496,28 +2515,13 @@ a.hub-game-mid {
 	gap: 0.45rem;
 	padding: 0.6rem 0.7rem 0.65rem;
 }
-.hub-game-head,
-.hub-game .game-note-header {
+.hub-game-head {
 	margin: 0;
 	padding: 0;
 	font-size: 1rem;
 	font-weight: 700;
 	line-height: 1.25;
 	letter-spacing: -0.005em;
-}
-.hub-game .game-note-header a {
-	color: inherit;
-}
-// (Its headline opens its recap: no arrow off at the edge of it.)
-.hub-game .game-note-header {
-	.btn:not(:focus-visible) {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-	}
-	@include hover-color;
 }
 .hub-game-more {
 	margin-top: 0.15rem;

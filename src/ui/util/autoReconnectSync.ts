@@ -21,6 +21,8 @@ export type StoredSync = {
 	// invite. Absent for ordinary rooms, which use the built-in project. Persisted
 	// so an auto-reconnect after a refresh restores the same project.
 	firebaseConfig?: FirebaseConfig;
+	// Joined by the commissioner's invite of a league with its own server.
+	commissionerKey?: string;
 };
 
 const key = (lid: number) => `syncSession-${lid}`;
@@ -42,6 +44,9 @@ export const getStoredSync = (lid: number): StoredSync | undefined => {
 				...(isValidFirebaseConfig(parsed.firebaseConfig)
 					? { firebaseConfig: parsed.firebaseConfig }
 					: {}),
+				...(typeof parsed.commissionerKey === "string"
+					? { commissionerKey: parsed.commissionerKey }
+					: {}),
 			};
 		}
 	} catch {}
@@ -58,6 +63,7 @@ export const setStoredSync = (lid: number, session: StoredSync) => {
 			...(session.firebaseConfig
 				? { firebaseConfig: session.firebaseConfig }
 				: {}),
+			commissionerKey: session.commissionerKey,
 		}),
 	);
 };
@@ -123,6 +129,7 @@ const liveDeps: ReconnectDeps = {
 					// Only the FIRST connect can create the room, so the protocol
 					// choice rides along with that one-shot join and is dropped after.
 					firebaseConfig: session.firebaseConfig,
+					commissionerKey: session.commissionerKey,
 				}))(),
 		),
 	currentLid: () => {

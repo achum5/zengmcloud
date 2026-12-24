@@ -502,6 +502,7 @@ describe("the real buildings", () => {
 			COLLEGE_BOWLS[collegeBowlKey(900)]!.tier,
 			Math.max(...sizes),
 		);
+		assert.strictEqual(collegeBowlKey(3000), "gersten");
 		assert.strictEqual(collegeBowlKey(6150), "spanos");
 		assert.sameMembers(
 			[0, 1].map((sid) => collegeBowlKey(4000, sid)),
@@ -543,6 +544,18 @@ describe("the real buildings", () => {
 			light: "https://example.com/bowl-y-light.webp",
 		});
 		assert.strictEqual(buildingColors(foster), COLLEGE_BOWLS.foster!.colors);
+		// (And what the school paints of it, the rest the building's.)
+		const painted = school({
+			building: "gersten",
+			bin: "https://example.com/bowl-z.bin",
+			light: "https://example.com/bowl-z-light.webp",
+			paint: { boxFront: "#1557a0" },
+		});
+		assert.strictEqual(buildingColors(painted)!.boxFront, "#1557a0");
+		assert.strictEqual(
+			buildingColors(painted)!.plaster,
+			COLLEGE_BOWLS.gersten!.colors!.plaster,
+		);
 		// One the game doesn't have: the one its seats put it in.
 		assert.strictEqual(
 			school({ building: "nowhere", bin: "https://example.com/a.bin" }),
@@ -563,7 +576,9 @@ describe("the real buildings", () => {
 			assert.isTrue(fs.existsSync(`public/img/arena/bowl-${key}-light.webp`));
 			const bowl = await load(`bowl-${key}.bin`);
 			assert.isDefined(bowl.lm);
-			assert.isAbove(bowl.seats, COLLEGE_ARENA_TIERS[tier - 1]! * 0.75);
+			// (Those that are out in the photos: a gym's own count has its folded
+			// bleachers in it too, Gersten Pavilion's 3,900 over a third more.)
+			assert.isAbove(bowl.seats, COLLEGE_ARENA_TIERS[tier - 1]! * 0.6);
 			assert.isAbove(bowl.anchors.roof, bowl.anchors.upperTop);
 			assert.isAbove(bowl.anchors.roof, bowl.anchors.catwalk + 10);
 			if (tier !== at) {
@@ -595,6 +610,25 @@ describe("the real buildings", () => {
 		assert.isTrue(overCeiling(MAIN_RIG.high, ceilingOver(reilly)));
 		const garden = await load("bowl-garden.bin");
 		assert.isFalse(garden.chunks.some((ch) => ch.roof));
+		// (Over that roof, nothing hung under it is left between a camera and
+		// the floor.)
+		const gersten = await load("bowl-gersten.bin");
+		assert.isTrue(gersten.chunks.some((ch) => ch.roof));
+		for (const ch of gersten.chunks) {
+			for (let t = ch.tri[0]; !ch.roof && t < ch.tri[0] + ch.tri[1]; t += 3) {
+				const at = [0, 1, 2].map((k) => gersten.index[t + k]! * 3);
+				const [x, y, z] = [0, 1, 2].map((c) =>
+					at.map((p) => gersten.pos[p + c]! * gersten.unit),
+				) as [number[], number[], number[]];
+				assert.isFalse(
+					Math.min(...z) > 16 &&
+						Math.min(...x) > 0 &&
+						Math.max(...x) < 94 &&
+						Math.min(...y) > 0 &&
+						Math.max(...y) < 50,
+				);
+			}
+		}
 	});
 
 	test("TD Garden: the Loge's 23 rows, the Balcony's 15, the boxes, the Rafters out over the Balcony under their canopy, the roof's vaults", async () => {

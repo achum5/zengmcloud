@@ -1,6 +1,7 @@
 import { buildCss } from "./buildCss.ts";
 import { buildJs } from "./buildJs.ts";
 import { checkSyntax } from "./checkSyntax.ts";
+import { buildServer } from "./buildServer.ts";
 import { buildSw } from "./buildSw.ts";
 import { keepOldFiles } from "./keepOldFiles.ts";
 import { copyFiles } from "./copyFiles.ts";
@@ -29,7 +30,10 @@ export const build = async (sport: Sport, versionNumber: string) => {
 		}
 	}
 
-	const { uiPaths, workerPaths } = await buildJs(sport, versionNumber);
+	const { jsonHashes, uiPaths, workerPaths } = await buildJs(
+		sport,
+		versionNumber,
+	);
 	await checkSyntax();
 
 	const cssReplaces = (await buildCss()) ?? [];
@@ -46,4 +50,7 @@ export const build = async (sport: Sport, versionNumber: string) => {
 
 	// (After the service worker's list: not precached.)
 	await keepOldFiles();
+	if (sport === "basketball") {
+		await buildServer(jsonHashes);
+	}
 };

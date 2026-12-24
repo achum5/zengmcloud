@@ -90,6 +90,7 @@ import {
 	TIMER_OVERDUE_GRACE_MS,
 } from "./roomAutoPlayClock.ts";
 import { scheduleGlance } from "./glance.ts";
+import { leagueServer, wakeIfWaiting } from "./leagueServer.ts";
 import type { DraftReadyEntry, SyncTransport } from "./types.ts";
 import type { MpPhaseReady, Phase } from "../../../common/types.ts";
 
@@ -583,6 +584,30 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 	return undefined;
 };
 
+// THE LEAGUE'S OWN SERVER TAKES THE STEPS, where there is one (server/host.ts):
+// what the ready-ups are for just now, and its `run` once every team has.
+// Undefined: nothing here waits for them. (Nothing to claim either: the server
+// saves a step on the version it was played on, or not at all.)
+export const stepForServer = async (
+	readyUps: () => Promise<Record<string, DraftReadyEntry | null>>,
+): Promise<{ key: string; run?: () => Promise<void> } | undefined> => {
+	const stage = await getStageInfo();
+	if (!stage || stage.timerCrosses) {
+		return undefined;
+	}
+	const stageKey = stageKeyNow();
+	const key = `ready:${stageKey}:${stage.nextStep}`;
+	if (stage.onClockUser) {
+		return { key };
+	}
+	const userTids = g.get("userTids");
+	const ready =
+		userTids.length > 0 &&
+		readyTeamTids(await readyUps(), userTids, stageKey, stage.nextStep)
+			.length === userTids.length;
+	return ready ? { key, run: stage.advance } : { key };
+};
+
 // Did an advance actually move the world past the step it was claimed for?
 //
 // An advance can resolve WITHOUT doing anything: play() declines cleanly when
@@ -614,6 +639,20 @@ let currentTransport: SyncTransport | undefined;
 let unsubscribe: (() => void) | undefined;
 let evaluateTimer: ReturnType<typeof setInterval> | undefined;
 let latestReady: Record<string, DraftReadyEntry | null> | undefined;
+// The step the league's own server was last called for, and when. Whoever
+// readied up last called it, and their device may have been gone before it got
+// through: every device open calls it for a step it hasn't taken after a while.
+const CALL_SERVER_AFTER_MS = 10_000;
+let serverStep: { key: string; at: number } | undefined;
+const callServerFor = (key: string) => {
+	const now = Date.now();
+	if (serverStep?.key !== key) {
+		serverStep = { key, at: now };
+	} else if (now >= serverStep.at + CALL_SERVER_AFTER_MS) {
+		serverStep.at = now;
+		wakeIfWaiting();
+	}
+};
 // This device's turns at ready-up steps (stepTurn.ts).
 const turns = new StepTurns();
 let lastPushed: string | undefined;
@@ -1265,10 +1304,20 @@ const evaluate = async () => {
 	if (turns.busy) {
 		return;
 	}
+	const everyoneReady =
+		!stage.onClockUser &&
+		userTids.length > 0 &&
+		readyTids.length === userTids.length;
+	if (leagueServer()) {
+		// The league's own server takes the step.
+		if (everyoneReady && engine.isCaughtUp()) {
+			callServerFor(`${stageKey}:${stage.nextStep}`);
+		}
+		turns.notDue();
+		return;
+	}
 	if (
-		stage.onClockUser ||
-		userTids.length === 0 ||
-		readyTids.length < userTids.length ||
+		!everyoneReady ||
 		!engine.isCaughtUp() ||
 		!transport.claimDraftAdvance ||
 		// This device can't run an advance right now: a sim or phase change is
@@ -1597,6 +1646,7 @@ export const setDraftReady = async (
 		);
 	}
 	readyPublishedAt = Date.now();
+	wakeIfWaiting();
 	void evaluate();
 };
 
@@ -1641,15 +1691,21 @@ export const capDraftReadyForOnePick = async (dpid: number | undefined) => {
 // May the ordinary sim cross this stop? Only once every team has readied up for
 // it, and only a stop the timer plays (timerCrossesStop) - the rest are crossed
 // by the evaluator. Registered with the gate while the evaluator runs.
-const roomReadyForTimerStop = (stop: SimStopPoint): boolean => {
-	if (!currentTransport || !readyKnown || !timerCrossesStop(stop)) {
-		return false;
-	}
+const roomReadyForTimerStop = (stop: SimStopPoint): boolean =>
+	currentTransport !== undefined &&
+	readyKnown &&
+	timerCrossesStop(stop) &&
+	everyTeamReadyFor(stop, latestReady);
+
+export const everyTeamReadyFor = (
+	stop: SimStopPoint,
+	ready: Record<string, DraftReadyEntry | null | undefined> | undefined,
+) => {
 	const userTids = g.get("userTids");
 	return (
 		userTids.length > 0 &&
-		readyTeamTids(latestReady, userTids, stageKeyNow(), stopStep(stop))
-			.length === userTids.length
+		readyTeamTids(ready, userTids, stageKeyNow(), stopStep(stop)).length ===
+			userTids.length
 	);
 };
 

@@ -77,7 +77,10 @@ describe("a regular-season stop the room has readied up for", () => {
 		g.setWithoutSavingToDB("simStopDays", `${STOP_DAY}, deadline`);
 		local.leagueLoaded = true;
 		// Never caught up, so nothing here tries to notify or advance.
-		setSyncEngine({ isCaughtUp: () => false } as any);
+		setSyncEngine({
+			isCaughtUp: () => false,
+			getAuthority: () => undefined,
+		} as any);
 	});
 
 	afterEach(() => {

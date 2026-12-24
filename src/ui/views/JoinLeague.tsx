@@ -168,6 +168,7 @@ const PickTeam = ({
 				// Its first connect is the league's own room.
 				pendingJoin: true,
 				firebaseConfig: invite.config,
+				commissionerKey: invite.commissionerKey,
 			});
 			await realtimeUpdate([], `/l/${result.lid}`);
 		} catch (error) {
@@ -283,6 +284,11 @@ const JoinLeague = () => {
 		try {
 			const here = await findHere(invite.code);
 			if (here !== undefined) {
+				const { commissionerKey } = invite;
+				if (commissionerKey) {
+					const stored = getStoredSync(here)!;
+					setStoredSync(here, { ...stored, commissionerKey });
+				}
 				await realtimeUpdate([], `/l/${here}`, undefined, true);
 				return;
 			}

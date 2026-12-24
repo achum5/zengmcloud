@@ -11,6 +11,11 @@ import type { LateNotice } from "./lateNotices.ts";
 import type { SyncNotification } from "./notifications.ts";
 import type { LeaguePosition } from "./leaguePosition.ts";
 import type { LiveGameChatMessage } from "../../../common/liveGameChat.ts";
+import type {
+	LeagueServer,
+	OrderAnswer,
+	ServerOrder,
+} from "../../../common/leagueServer.ts";
 
 // One device's push registration in a league room, stored at
 // leagues/{code}/members/{uid}. The Cloud Function reads these to know where to
@@ -236,6 +241,9 @@ export type Authority = {
 	// device in charge of simming claimed): the mark lasts only as long as
 	// that step's claim is its holder's and beating (v2/engine.ts isRoomBusy).
 	busyFor?: BusyStep;
+	// The league has a server of its own, and that is who holds it
+	// (leagueServer.ts).
+	server?: LeagueServer;
 };
 
 export type BusyStep = { draftKey: string; pick: number; run: string };
@@ -592,6 +600,16 @@ export interface SyncTransport {
 		onChange: (authority: Authority | undefined) => void,
 		onError?: (error: unknown) => void,
 	): () => void;
+
+	// For the league's own server (leagueServer.ts): an order to it, the answer
+	// once there is one, and a call to wake it (false: it didn't come).
+	sendOrder?(id: string, order: ServerOrder): Promise<void>;
+	subscribeOrderAnswer?(
+		id: string,
+		onAnswer: (answer: OrderAnswer) => void,
+	): () => void;
+	fetchOrderAnswer?(id: string): Promise<OrderAnswer | undefined>;
+	wakeServer?(url: string): Promise<boolean>;
 
 	// Stamp/clear the sim authority's "actively advancing" lease on the shared
 	// authority doc (see Authority.busyUntil). Pass 0 to clear.

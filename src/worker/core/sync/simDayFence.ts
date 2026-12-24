@@ -124,6 +124,18 @@ export const outboxIsEmpty = async (): Promise<boolean> => {
 
 const stageKey = () => `sim:${g.get("season")}`;
 
+// On a league's server, which claims as it saves (claimForServer).
+export type ServerFence = (ask: {
+	stageKey: string;
+	day: number;
+	gids: number[];
+	leaseMs: number;
+}) => boolean;
+let serverFence: ServerFence | undefined;
+export const setServerFence = (fence: ServerFence | undefined) => {
+	serverFence = fence;
+};
+
 // Claim the right to sim these games. Returns true when the sim may proceed:
 // always outside a sync room, and for exactly one device per (season, day,
 // games) inside one. A false return means another device already simmed (or is
@@ -134,6 +146,14 @@ export const claimSimDayFence = async (
 	gids: number[],
 	options?: { singleGame?: boolean },
 ): Promise<boolean> => {
+	if (serverFence) {
+		return serverFence({
+			stageKey: stageKey(),
+			day,
+			gids,
+			leaseMs: simDayLeaseMs(),
+		});
+	}
 	const engine = getSyncEngine();
 	const transport = currentTransport;
 	if (!engine || !transport?.claimSimDay) {
