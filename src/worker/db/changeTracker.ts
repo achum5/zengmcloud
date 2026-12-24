@@ -1,7 +1,7 @@
 // Records exactly which cache records changed, for cloud sync. This is the
 // low-level primitive the sync layer drains to build changesets. It is
-// deliberately dependency-free (it imports only fieldPaths.ts, which imports
-// nothing) so it is safe to import from Cache.ts without any
+// deliberately dependency-free (it imports only fieldPaths.ts and serialize.ts,
+// which import nothing) so it is safe to import from Cache.ts without any
 // circular-dependency risk.
 //
 // It is DISABLED by default, so it has zero effect on normal play until the
@@ -16,6 +16,10 @@ import {
 	PatchMismatchError,
 	patchOf,
 } from "../core/sync/fieldPaths.ts";
+import {
+	deserializeChangeset,
+	serializeChangeset,
+} from "../core/sync/serialize.ts";
 
 type ChangeType = "put" | "delete";
 
@@ -184,10 +188,6 @@ const MAX_SIM_BASES = 40_000;
 const simBases = new Map<string, string | typeof NO_BASE>();
 const takingSimBases = (store: string) =>
 	enabled && simDepth > 0 && applyDepth === 0 && SIM_BASE_STORES.has(store);
-const nonFinite = (_key: string, value: unknown) =>
-	typeof value === "number" && !Number.isFinite(value)
-		? `__${String(value)}__`
-		: value;
 
 // Note `value` (as read, or as it was before a put - NO_BASE when that's
 // unknown) as the base of whichever window is open.
@@ -204,10 +204,7 @@ const noteBase = (
 	} else if (takingSimBases(store)) {
 		const k = key(store, id);
 		if (!simBases.has(k) && simBases.size < MAX_SIM_BASES) {
-			simBases.set(
-				k,
-				value === NO_BASE ? NO_BASE : JSON.stringify(value, nonFinite),
-			);
+			simBases.set(k, value === NO_BASE ? NO_BASE : serializeChangeset(value));
 		}
 	}
 };
@@ -471,7 +468,7 @@ export const changeTracker = {
 			simBases.set(
 				k,
 				landed.type === "put"
-					? JSON.stringify(inRoom(JSON.parse(simBase)), nonFinite)
+					? serializeChangeset(inRoom(deserializeChangeset(simBase)))
 					: NO_BASE,
 			);
 		}
@@ -523,13 +520,13 @@ export const changeTracker = {
 			}
 			delete waiting.base;
 		} else if (waiting.simBase !== undefined) {
-			const had = JSON.parse(waiting.simBase);
+			const had = deserializeChangeset(waiting.simBase);
 			const patch = patchOf(had, mine);
 			if (patch !== undefined) {
 				const base = inRoom(had);
 				try {
 					const value = applyPatch(base, patch);
-					waiting.simBase = JSON.stringify(base, nonFinite);
+					waiting.simBase = serializeChangeset(base);
 					return { type: "ours", value };
 				} catch (error) {
 					if (!(error instanceof PatchMismatchError)) {
@@ -587,7 +584,7 @@ export const changeTracker = {
 	simBaseOf(change: PendingChange): unknown {
 		return change.simBase === undefined
 			? undefined
-			: JSON.parse(change.simBase);
+			: deserializeChangeset(change.simBase);
 	},
 
 	clearBases() {
