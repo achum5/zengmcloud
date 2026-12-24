@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2113,
+		date: "2026-12-24",
+		text: "In 3D games nobody goes through the people and things around the floor: referees keep clear of the photographers, the players and each other, players go around the scorer's table and the basket stands, and nobody runs off into the seats after a rebound anymore. After a timeout, a referee is there to hand the ball in.",
+	},
+	{
 		n: 2112,
 		date: "2026-12-24",
 		text: "3D games on phones freeze less when the camera cuts, when a pass is about to be caught, and as play slows back down after a dead stretch: the players, the officials and the ball are worked out a little at a time beforehand.",
