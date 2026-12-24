@@ -1,4 +1,5 @@
 import { afterEach, assert, beforeEach, test, vi } from "vitest";
+import type { PartHere } from "../../../common/leaguePeople.ts";
 import { SERVER_ID, SERVER_UNDO_FROM } from "../../../common/leagueServer.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
@@ -6,11 +7,8 @@ import { g } from "../../util/index.ts";
 import * as toUI from "../../util/toUI.ts";
 import { callInServerLeague, inServerLeague } from "./callInServerLeague.ts";
 import { setSyncEngine } from "./engineHolder.ts";
-import {
-	setupLeagueServer,
-	teardownLeagueServer,
-	type ServerKeys,
-} from "./leagueServer.ts";
+import { setupLeagueServer, teardownLeagueServer } from "./leagueServer.ts";
+import { keepPartHere } from "./partHere.ts";
 import type { SyncTransport } from "./types.ts";
 
 let sent: string[] = [];
@@ -20,8 +18,9 @@ let answer: Record<string, unknown> = { ok: true };
 const transport = {
 	sendOrder: async (id: string) => {
 		sent.push(id);
+		return { place: id, param: "" };
 	},
-	subscribeOrderAnswer: (_id: string, answered: (answer: any) => void) => {
+	subscribeOrderAnswer: (_sent: unknown, answered: (answer: any) => void) => {
 		queueMicrotask(() => {
 			answered(answer);
 		});
@@ -31,7 +30,9 @@ const transport = {
 	wakeServer: async () => true,
 } as unknown as SyncTransport;
 
-const enter = (keys: ServerKeys, up = true) => {
+const GM: PartHere = { id: "a", team: { tid: 7 } };
+
+const enter = async (part: PartHere, up = true) => {
 	setSyncEngine({
 		getAuthority: () =>
 			up
@@ -42,7 +43,8 @@ const enter = (keys: ServerKeys, up = true) => {
 		catchUp: async () => true,
 		kickCatchUp: () => {},
 	} as any);
-	setupLeagueServer(transport, keys, true);
+	setupLeagueServer(transport, { device: "mine" }, true);
+	await keepPartHere(part);
 };
 
 const call = async (type: string, name: string, param?: unknown) => {
@@ -82,7 +84,8 @@ beforeEach(async () => {
 	g.setWithoutSavingToDB("lid", 12);
 	answer = { ok: true };
 });
-afterEach(() => {
+afterEach(async () => {
+	await keepPartHere(undefined);
 	(idb as any).meta = realMeta;
 	teardownLeagueServer();
 	setSyncEngine(undefined);
@@ -90,7 +93,7 @@ afterEach(() => {
 });
 
 test("a GM's move is the server's to make, never this device's", async () => {
-	enter({ team: "mine" });
+	await enter(GM);
 	assert.isTrue(await inServerLeague());
 	const nothing = { pids: [], pidsExcluded: [], dpids: [], dpidsExcluded: [] };
 	await idb.cache.trade.put({
@@ -117,7 +120,7 @@ test("a GM's move is the server's to make, never this device's", async () => {
 });
 
 test("what is only this device's runs here", async () => {
-	enter({ team: "mine" });
+	await enter(GM);
 	for (const [type, name] of [
 		["main", "updateTrade"],
 		["main", "getRandomName"],
@@ -130,7 +133,7 @@ test("what is only this device's runs here", async () => {
 });
 
 test("a commissioner's isn't even asked for by a GM", async () => {
-	enter({ team: "mine" });
+	await enter(GM);
 	// (The same words aren't said twice in half a minute.)
 	vi.setSystemTime(Date.now() + 60_000);
 	const { said } = await call("main", "updateGameAttributes", {
@@ -142,20 +145,64 @@ test("a commissioner's isn't even asked for by a GM", async () => {
 	assert.strictEqual(sent.length + ranHere, 0);
 	assert.match(day.join(" "), /in charge of simming/);
 
-	enter({ team: "mine", commissioner: "key" });
+	await enter({ ...GM, level: "coCommissioner" });
 	await call("main", "updateGameAttributes", { godMode: true });
 	assert.strictEqual(sent.length, 1);
 	assert.strictEqual(ranHere, 0);
 });
 
 test("code of one's own is nobody's to run", async () => {
-	enter({ team: "mine", commissioner: "key" });
+	await enter({ ...GM, level: "commissioner" });
 	await call("main", "evalOnWorker", "1");
 	assert.strictEqual(sent.length + ranHere, 0);
 });
 
+test("each is asked for by whoever may have it, and by nobody else", async () => {
+	const asks = async (part: PartHere) => {
+		await enter(part);
+		const does: string[] = [];
+		for (const [does1, type, name, param] of [
+			["roster", "main", "autoSortRoster", undefined],
+			["sim", "playMenu", "week", undefined],
+			["settings", "main", "updateGameAttributes", { godMode: true }],
+		] as const) {
+			await call(type, name, param);
+			assert.strictEqual(ranHere, 0);
+			if (sent.length > 0) {
+				does.push(does1);
+			}
+		}
+		return does;
+	};
+	assert.deepEqual(await asks({}), []);
+	assert.deepEqual(
+		await asks({ id: "a", team: { tid: 7, assistant: true } }),
+		[],
+	);
+	assert.deepEqual(await asks(GM), ["roster"]);
+	assert.deepEqual(await asks({ id: "a", level: "mod" }), ["sim"]);
+	assert.deepEqual(await asks({ ...GM, level: "mod" }), ["roster", "sim"]);
+	for (const level of ["coCommissioner", "commissioner"] as const) {
+		assert.deepEqual(await asks({ id: "a", level }), [
+			"roster",
+			"sim",
+			"settings",
+		]);
+	}
+});
+
+test("a viewer's device keeps what it looks at to itself", async () => {
+	await enter({});
+	const { value } = await call("main", "collegeFollowSchool", 3);
+	assert.strictEqual(value, "here");
+	assert.strictEqual(sent.length, 0);
+	await enter(GM);
+	await call("main", "collegeFollowSchool", 3);
+	assert.strictEqual(sent.length, 1);
+});
+
 test("with the server not up yet, or away from the room, nothing happens", async () => {
-	enter({ team: "mine" }, false);
+	await enter(GM, false);
 	const { value } = await call("main", "releasePlayer", { pids: [1] });
 	assert.strictEqual(sent.length + ranHere, 0);
 	assert.match(value as string, /starting/);
@@ -165,7 +212,7 @@ test("with the server not up yet, or away from the room, nothing happens", async
 });
 
 test("refused, it says why; gone wrong, it goes wrong here too", async () => {
-	enter({ team: "mine" });
+	await enter(GM);
 	answer = { ok: false, why: "He isn't on your team." };
 	// (Said where its own screen does, or in a message.)
 	const { value } = await call("main", "releasePlayer", { pids: [1] });
@@ -181,7 +228,7 @@ test("refused, it says why; gone wrong, it goes wrong here too", async () => {
 });
 
 test("each undoes where it was done", async () => {
-	enter({ team: "mine" });
+	await enter(GM);
 	await call("undoLog", "undo", 3);
 	assert.strictEqual(ranHere, 1);
 	await call("undoLog", "undo", SERVER_UNDO_FROM + 3);

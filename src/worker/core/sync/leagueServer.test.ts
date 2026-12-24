@@ -1,4 +1,5 @@
 import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
+import type { PartHere } from "../../../common/leaguePeople.ts";
 import {
 	ORDER_GOOD_FOR_MS,
 	SERVER_ID,
@@ -16,18 +17,17 @@ import * as toUI from "../../util/toUI.ts";
 import { setSyncEngine } from "./engineHolder.ts";
 import {
 	askServerForAutoPlay,
-	askServerForTeam,
+	askServerOfPeople,
 	askServerToCall,
 	inChargeHere,
 	isCommissioner,
 	leagueServerChanged,
-	seatHere,
-	setServerKeys,
+	sayHello,
 	setupLeagueServer,
 	teardownLeagueServer,
 	wakeIfWaiting,
-	type ServerKeys,
 } from "./leagueServer.ts";
+import { keepPartHere } from "./partHere.ts";
 import {
 	compressSerialized,
 	decompressSerialized,
@@ -38,6 +38,9 @@ import type { SyncTransport } from "./types.ts";
 
 const pack = (value: unknown) =>
 	compressSerialized(serializeChangeset(value as any));
+const GM: PartHere = { id: "a", team: { tid: 7 } };
+const COMMISSIONER: PartHere = { ...GM, level: "commissioner" };
+
 const unpack = async (packed: unknown) =>
 	deserializeChangeset(await decompressSerialized(packed as string)) as any;
 
@@ -75,14 +78,15 @@ class ServerRoom {
 				throw new Error("offline");
 			}
 			this.sent.set(id, order);
+			return { place: id, param: "" };
 		},
-		subscribeOrderAnswer: (id, onAnswer) => {
+		subscribeOrderAnswer: ({ place: id }, onAnswer) => {
 			this.listening.set(id, onAnswer);
 			return () => {
 				this.listening.delete(id);
 			};
 		},
-		fetchOrderAnswer: async (id) => this.answers.get(id),
+		fetchOrderAnswer: async ({ place }) => this.answers.get(place),
 		wakeServer: async () => {
 			this.wakes.push(Date.now());
 			if (!this.up) {
@@ -99,9 +103,14 @@ class ServerRoom {
 		},
 	};
 
-	enter(keys: ServerKeys = {}) {
+	async enter(part: PartHere = {}) {
 		setSyncEngine(this.engine as any);
-		setupLeagueServer(this.transport as SyncTransport, keys, true);
+		setupLeagueServer(
+			this.transport as SyncTransport,
+			{ device: "mine", commissioner: "before" },
+			true,
+		);
+		await keepPartHere(part);
 	}
 }
 
@@ -119,8 +128,10 @@ describe("who a device takes for the league's server", () => {
 
 describe("a league with a server", () => {
 	let room: ServerRoom;
+	const realMeta = idb.meta;
 
 	beforeEach(async () => {
+		(idb as any).meta = { get: async () => undefined, put: async () => {} };
 		vi.useFakeTimers();
 		resetG();
 		await resetCache();
@@ -129,26 +140,31 @@ describe("a league with a server", () => {
 		room = new ServerRoom();
 	});
 
-	afterEach(() => {
+	afterEach(async () => {
+		await keepPartHere(undefined);
+		(idb as any).meta = realMeta;
 		teardownLeagueServer();
 		setSyncEngine(undefined);
 		vi.useRealTimers();
 	});
 
-	test("only a commissioner's device is in charge", () => {
-		room.enter();
+	test("a mod's device is in charge, and a commissioner's is one's", async () => {
+		await room.enter(GM);
 		assert.isFalse(isCommissioner());
 		assert.isFalse(inChargeHere());
-		room.enter({ commissioner: "key" });
+		await room.enter({ ...GM, level: "mod" });
+		assert.isFalse(isCommissioner());
+		assert.isTrue(inChargeHere());
+		await room.enter({ ...GM, level: "coCommissioner" });
 		assert.isTrue(isCommissioner());
 		assert.isTrue(inChargeHere());
-		// Without a server the key is nothing.
+		// Without a server the part is nothing.
 		room.server = undefined as any;
 		assert.isFalse(isCommissioner());
 	});
 
 	test("what is pressed is asked for, and its answer comes home", async () => {
-		room.enter({ commissioner: "key" });
+		await room.enter(COMMISSIONER);
 		const shown = vi.spyOn(toUI, "toUIWithoutWaiting");
 		const went = vi.spyOn(toUI, "toUI");
 		room.answerWith = async ({ param }) => {
@@ -175,7 +191,7 @@ describe("a league with a server", () => {
 		);
 		assert.isUndefined(why);
 		assert.deepEqual(value, { day: 5 });
-		assert.strictEqual([...room.sent.values()][0]!.key, "key");
+		assert.strictEqual([...room.sent.values()][0]!.key, "mine");
 		// This copy has what was done before the button lets go.
 		assert.isAtLeast(room.caughtUp, 1);
 		const popUp = shown.mock.calls.find(
@@ -192,7 +208,7 @@ describe("a league with a server", () => {
 	});
 
 	test("turned down, it says why and does nothing", async () => {
-		room.enter({ commissioner: "key" });
+		await room.enter(COMMISSIONER);
 		room.answerWith = async () => ({ ok: false, why: "Not now." });
 		assert.deepEqual(await askServerToCall("playMenu", "day", undefined, {}), {
 			why: "Not now.",
@@ -201,59 +217,61 @@ describe("a league with a server", () => {
 		assert.strictEqual(room.caughtUp, 0);
 	});
 
-	test("a GM asks with their team's key, and a commissioner with theirs", async () => {
+	test("everybody asks with their device's key, and as this device", async () => {
 		room.answerWith = async () => ({ ok: true });
-		const keyOf = async (keys: ServerKeys) => {
+		for (const part of [GM, COMMISSIONER]) {
 			room.sent.clear();
-			room.enter(keys);
+			await room.enter(part);
 			await askServerToCall("main", "releasePlayer", { pids: [1] }, {});
-			return [...room.sent.values()][0]!.key;
-		};
-		assert.strictEqual(await keyOf({ team: "mine" }), "mine");
-		assert.isFalse(isCommissioner());
-		assert.strictEqual(
-			await keyOf({ team: "mine", commissioner: "key" }),
-			"key",
-		);
-		// (Opening a commissioner's link in a league that is here already.)
-		room.enter({ team: "mine" });
-		setServerKeys({ team: "mine", commissioner: "key" });
-		assert.isTrue(isCommissioner());
+			const [{ key, uid }] = [...room.sent.values()] as [ServerOrder];
+			assert.deepEqual({ key, uid }, { key: "mine", uid: "this device" });
+		}
 	});
 
-	test("a team is asked for with its key and as this device, by a commissioner too", async () => {
-		room.enter({ team: "mine", commissioner: "key" });
-		room.answerWith = async () => ({ ok: true });
-		await askServerForTeam(3, "Ann");
-		const { name, param, key, uid } = [...room.sent.values()][0]!;
+	test("somebody's part is asked for, and what comes back told", async () => {
+		await room.enter(COMMISSIONER);
+		room.answerWith = async () => ({
+			ok: true,
+			value: await pack({ id: "x", password: "K7MQ-2XPA" }),
+		});
 		assert.deepEqual(
-			{ name, param, key, uid },
-			{
-				name: "takeTeam",
-				param: { tid: 3, name: "Ann" },
-				key: "mine",
-				uid: "this device",
-			},
+			await askServerOfPeople("makePassword", { team: { tid: 3 } }),
+			{ id: "x", password: "K7MQ-2XPA" },
 		);
-		room.answerWith = async () => ({ ok: false, why: "Bo has that team." });
-		room.sent.clear();
+		const { name, param } = [...room.sent.values()][0]!;
+		assert.deepEqual(
+			{ name, param },
+			{ name: "makePassword", param: { team: { tid: 3 } } },
+		);
+		room.answerWith = async () => ({ ok: false, why: "You can't do that." });
 		let error: any;
-		await askServerForTeam(4, "Ann").catch((error_) => {
+		await askServerOfPeople("give", {}).catch((error_) => {
 			error = error_;
 		});
-		assert.strictEqual(error.message, "Bo has that team.");
+		assert.strictEqual(error.message, "You can't do that.");
 	});
 
-	test("nobody is told a team's key", async () => {
-		room.enter({ team: "mine" });
-		const seat = await seatHere();
-		assert.match(seat!, /^[\da-f]{12}$/);
-		room.enter();
-		assert.isUndefined(await seatHere());
+	test("a device says who it is, with what it has from before", async () => {
+		await room.enter();
+		room.answerWith = async () => ({ ok: true });
+		assert.isTrue(await sayHello("Ann"));
+		assert.deepEqual([...room.sent.values()][0]!.param, {
+			name: "Ann",
+			commissioner: "before",
+		});
+		room.answerWith = async () => ({ ok: false, why: "You're a viewer." });
+		assert.isFalse(await sayHello("Ann"));
+		// (Not heard at all is no answer.)
+		room.offline = true;
+		let failed = false;
+		await sayHello("Ann").catch(() => {
+			failed = true;
+		});
+		assert.isTrue(failed);
 	});
 
 	test("what went wrong there goes wrong here", async () => {
-		room.enter({ team: "mine" });
+		await room.enter(GM);
 		room.answerWith = async () => ({ ok: false, why: "Broken.", threw: true });
 		assert.deepEqual(await askServerToCall("main", "ovr", undefined, {}), {
 			why: "Broken.",
@@ -267,7 +285,7 @@ describe("a league with a server", () => {
 			{ tid: 8, pids: [2], pidsExcluded: [], dpids: [], dpidsExcluded: [] },
 		];
 		await idb.cache.trade.put({ rid: 0, teams });
-		room.enter({ team: "mine" });
+		await room.enter(GM);
 		const propose = async (value: unknown) => {
 			room.answerWith = async ({ param }) => {
 				assert.deepEqual((await unpack(param)).trade, teams);
@@ -281,7 +299,7 @@ describe("a league with a server", () => {
 	});
 
 	test("offline, nothing is left waiting to happen later", async () => {
-		room.enter({ commissioner: "key" });
+		await room.enter(COMMISSIONER);
 		room.offline = true;
 		const { why } = await askServerToCall("playMenu", "day", undefined, {});
 		assert.match(why!, /Couldn't reach/);
@@ -290,7 +308,7 @@ describe("a league with a server", () => {
 	});
 
 	test("a server that turns calls away is called till it is up", async () => {
-		room.enter({ commissioner: "key" });
+		await room.enter(COMMISSIONER);
 		room.up = false;
 		room.answerWith = async () => ({ ok: true });
 		const asked = askServerForAutoPlay({
@@ -309,7 +327,7 @@ describe("a league with a server", () => {
 	});
 
 	test("an answer the listener missed is found", async () => {
-		room.enter({ commissioner: "key" });
+		await room.enter(COMMISSIONER);
 		room.transport.subscribeOrderAnswer = () => () => {};
 		room.answerWith = async () => ({ ok: false, why: "Heard." });
 		const asked = askServerForAutoPlay({
@@ -322,7 +340,7 @@ describe("a league with a server", () => {
 	});
 
 	test("no answer: it gives up, after the server would turn it down", async () => {
-		room.enter({ commissioner: "key" });
+		await room.enter(COMMISSIONER);
 		let why: string | undefined;
 		void askServerToCall("playMenu", "day", undefined, {}).then((answer) => {
 			why = answer.why;
@@ -335,7 +353,7 @@ describe("a league with a server", () => {
 	});
 
 	test("a sim shows as one from the press till the server is done", async () => {
-		room.enter({ commissioner: "key" });
+		await room.enter(COMMISSIONER);
 		const seen: (string | undefined)[] = [];
 		room.answerWith = async () => {
 			seen.push(local.serverDoing);
@@ -356,7 +374,7 @@ describe("a league with a server", () => {
 	});
 
 	test("while the server is shut for what it costs, nothing is sent to it", async () => {
-		room.enter();
+		await room.enter(GM);
 		const url = room.server.url;
 		room.server = { url, resting: Date.now() + 60_000 };
 		await leagueServerChanged();
@@ -374,7 +392,7 @@ describe("a league with a server", () => {
 	});
 
 	test("a league mate's device shows no sim of the server's", async () => {
-		room.enter();
+		await room.enter(GM);
 		room.server = { ...room.server, simming: "Playing (30 days left)" };
 		await leagueServerChanged();
 		assert.isUndefined(local.serverDoing);
@@ -387,17 +405,17 @@ describe("a league with a server", () => {
 		(idb as any).meta = {
 			get: async () => ({ ...league }),
 			put: async (_store: string, row: any) => {
-				written += 1;
+				written += row.syncServerStopped === undefined ? 0 : 1;
 				Object.assign(league, row);
 			},
 		};
 		try {
 			const at = Date.now() - 1000;
 			room.server.stopped = { type: "error", text: "A roster is over.", at };
-			room.enter();
+			await room.enter(GM);
 			await leagueServerChanged();
 			assert.strictEqual(written, 0);
-			room.enter({ commissioner: "key" });
+			await room.enter(COMMISSIONER);
 			await leagueServerChanged();
 			await leagueServerChanged();
 			assert.strictEqual(written, 1);
@@ -434,7 +452,7 @@ describe("a league with a server", () => {
 			by: "Sam (BOS)",
 			to: { at, text: "2027 regular season, day 12" },
 		};
-		room.enter();
+		await room.enter(GM);
 		const [text, ...more] = await told({ lid: 12 });
 		assert.match(
 			text,
@@ -447,7 +465,7 @@ describe("a league with a server", () => {
 	});
 
 	test("it is woken for a change only when it waits for one", async () => {
-		room.enter();
+		await room.enter(GM);
 		wakeIfWaiting();
 		await vi.advanceTimersByTimeAsync(0);
 		assert.strictEqual(room.wakes.length, 0);

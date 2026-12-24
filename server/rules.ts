@@ -27,6 +27,27 @@ const ORDERS = `      // A room its league's server runs, from the moment that h
         return !('uids' in gms) || request.auth.uid in gms.uids;
       }
 
+      // A device's own page in the list of them, which anybody's in the room can
+      // write, a viewer's too: these few words of it and no more.
+      function isMember() {
+        let member = request.resource.data;
+        return member.keys().hasOnly(['id', 'name', 'tid', 'sid', 'fcmToken',
+            'updatedAt', 'seenAt', 'viewerAt', 'lastPingAt',
+            'gameHold', 'gameHoldAt', 'gameHoldSince'])
+          && member.get('id', '') is string && member.get('id', '').size() < 20
+          && member.get('name', '') is string && member.get('name', '').size() < 100
+          && member.get('fcmToken', '') is string && member.get('fcmToken', '').size() < 1000
+          && member.get('tid', 0) is int
+          && (member.get('sid', null) == null || member.sid is int)
+          && member.get('gameHold', false) is bool
+          && member.get('updatedAt', request.time) is timestamp
+          && member.get('seenAt', request.time) is timestamp
+          && member.get('viewerAt', request.time) is timestamp
+          && member.get('lastPingAt', request.time) is timestamp
+          && member.get('gameHoldAt', request.time) is timestamp
+          && member.get('gameHoldSince', request.time) is timestamp;
+      }
+
       // What somebody asks of the league's server (server/calls.ts). Whoever has
       // no part in the league has one thing to ask for, a password in hand, and
       // one place to do it: the next is asked once the last is answered.
@@ -80,6 +101,10 @@ const SERVED: Record<string, [line: string, only: string][]> = {
 		["allow delete: if signedIn()", "!served()"],
 	],
 	"      match /members/{uid} {\n": [
+		[
+			"allow create, update: if signedIn() && request.auth.uid == uid",
+			"(!served() || isMember())",
+		],
 		["allow delete: if signedIn()", "(request.auth.uid == uid || !served())"],
 	],
 	"      match /notifications/{notificationId} {\n": [

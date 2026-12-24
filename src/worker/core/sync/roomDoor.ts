@@ -434,7 +434,7 @@ export const openRoom = async (
 			);
 			return seen;
 		},
-		async readViewers(): Promise<OnlineViewers> {
+		async readViewers({ uids }: OnlinePeople): Promise<OnlineViewers> {
 			const viewers = query(
 				collection(db(), "leagues", code, "members"),
 				where(
@@ -444,13 +444,15 @@ export const openRoom = async (
 				),
 				orderBy("viewerAt", "desc"),
 			);
-			const { docs } = await getDocsFromServer(
+			const latest = await getDocsFromServer(
 				query(viewers, limit(VIEWERS_NAMED)),
 			);
+			// (Somebody made more than that a moment ago.)
+			const docs = latest.docs.filter(({ id }) => !uids.includes(id));
 			return {
 				names: docs.map((member) => text(member.data().name) ?? ""),
 				count:
-					docs.length < VIEWERS_NAMED
+					latest.size < VIEWERS_NAMED
 						? docs.length
 						: (await getCountFromServer(viewers)).data().count,
 			};

@@ -222,78 +222,85 @@ const FaBoardPanel = ({
 
 	return (
 		<div className="row mb-3">
-			<div className="col-md-6 mb-3 mb-md-0">
-				<h3>Board</h3>
-				{board.length === 0 ? (
-					readOnly ? null : (
+			{readOnly && board.length === 0 ? null : (
+				<div className="col-md-6 mb-3 mb-md-0">
+					<h3>Board</h3>
+					{board.length === 0 ? (
 						<p className="text-body-secondary mb-0">
 							Rank up to {faBoard.numSlots} free agents. Boards resolve when
 							everyone readies up for the next day.
 						</p>
-					)
-				) : (
-					<ul className="list-unstyled mb-0">
-						{board.map((pid, i) => {
-							const p = playerByPid.get(pid);
-							return (
-								<li key={pid} className="d-flex align-items-center gap-2 mb-1">
-									<span
-										className="text-body-secondary text-end"
-										style={{ width: 22 }}
+					) : (
+						<ul className="list-unstyled mb-0">
+							{board.map((pid, i) => {
+								const p = playerByPid.get(pid);
+								return (
+									<li
+										key={pid}
+										className="d-flex align-items-center gap-2 mb-1"
 									>
-										{i + 1}.
-									</span>
-									<div className="btn-group">
-										<button
-											type="button"
-											className="btn btn-xs btn-light-bordered"
-											disabled={i === 0}
-											onClick={() => onMove(pid, -1)}
-											title="Move up"
+										<span
+											className="text-body-secondary text-end"
+											style={{ width: 22 }}
 										>
-											▲
-										</button>
-										<button
-											type="button"
-											className="btn btn-xs btn-light-bordered"
-											disabled={i === board.length - 1}
-											onClick={() => onMove(pid, 1)}
-											title="Move down"
-										>
-											▼
-										</button>
-									</div>
-									{p ? (
-										<a href={helpers.leagueUrl(["player", pid])}>
-											{p.firstName} {p.lastName}
-										</a>
-									) : (
-										<span className="text-body-secondary">Signed/gone</span>
-									)}
-									{p ? (
-										<span className="text-body-secondary">
-											{helpers.formatCurrency(p.contract.amount, "M")}
+											{i + 1}.
 										</span>
-									) : null}
-									{p && !p.mood?.user?.willing ? (
-										<span className="badge text-bg-danger">Won't sign</span>
-									) : p && !canAfford(p) ? (
-										<span className="badge text-bg-danger">Can't afford</span>
-									) : null}
-									<button
-										type="button"
-										className="btn btn-xs btn-light-bordered"
-										onClick={() => onRemove(pid)}
-										title="Remove"
-									>
-										✕
-									</button>
-								</li>
-							);
-						})}
-					</ul>
-				)}
-			</div>
+										{readOnly ? null : (
+											<div className="btn-group">
+												<button
+													type="button"
+													className="btn btn-xs btn-light-bordered"
+													disabled={i === 0}
+													onClick={() => onMove(pid, -1)}
+													title="Move up"
+												>
+													▲
+												</button>
+												<button
+													type="button"
+													className="btn btn-xs btn-light-bordered"
+													disabled={i === board.length - 1}
+													onClick={() => onMove(pid, 1)}
+													title="Move down"
+												>
+													▼
+												</button>
+											</div>
+										)}
+										{p ? (
+											<a href={helpers.leagueUrl(["player", pid])}>
+												{p.firstName} {p.lastName}
+											</a>
+										) : (
+											<span className="text-body-secondary">Signed/gone</span>
+										)}
+										{p ? (
+											<span className="text-body-secondary">
+												{helpers.formatCurrency(p.contract.amount, "M")}
+											</span>
+										) : null}
+										{p && !p.mood?.user?.willing ? (
+											<span className="badge text-bg-danger">Won't sign</span>
+										) : p && !canAfford(p) ? (
+											<span className="badge text-bg-danger">Can't afford</span>
+										) : null}
+										{readOnly ? null : (
+											<button
+												type="button"
+												className="btn btn-xs btn-light-bordered"
+												onClick={() => onRemove(pid)}
+												title="Remove"
+											>
+												✕
+											</button>
+										)}
+									</li>
+								);
+							})}
+						</ul>
+					)}
+				</div>
+			)}
 			{results ? (
 				<div className="col-md-6">
 					<h3>

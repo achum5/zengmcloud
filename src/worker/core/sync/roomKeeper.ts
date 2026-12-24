@@ -419,7 +419,13 @@ const switchHere = async (tid: number) => {
 
 const sayPart = ({ level, team }: PartHere, before: PartHere) => {
 	const say = (text: string) => {
-		logEvent({ type: "info", text, persistent: true, saveToDb: false });
+		logEvent({
+			type: "info",
+			text,
+			extraClass: "",
+			persistent: true,
+			saveToDb: false,
+		});
 	};
 	const nameOf = (tid: number) => {
 		const t = g.get("teamInfoCache")[tid];
@@ -541,7 +547,11 @@ const keepPart = async (keep: Keeping, room: Room) => {
 // (By whoever's device this is, and once in a long while of the many who only
 // watch.)
 const sayHereToServer = async (keep: Keeping, room: Room) => {
-	const isViewer = partHere()?.id === undefined;
+	const part = partHere();
+	if (!part) {
+		return;
+	}
+	const isViewer = part.id === undefined;
 	const name = await resolveSyncLocalName();
 	const saying = JSON.stringify([name, isViewer]);
 	if (
@@ -600,7 +610,7 @@ const lookAround = async (keep: Keeping) => {
 	} else if (people) {
 		[keep.peopleSeen, keep.viewers] = await Promise.all([
 			room.readPeopleSeen(people),
-			room.readViewers(),
+			room.readViewers(people),
 		]);
 	}
 	show(keep);
@@ -660,6 +670,8 @@ const tick = async (keep: Keeping) => {
 		}
 		await sayHereToServer(keep, room);
 		await keepPart(keep, room);
+		// (Whoever they turned out to be.)
+		await sayHereToServer(keep, room);
 		return;
 	}
 	const tid = g.get("userTid");
