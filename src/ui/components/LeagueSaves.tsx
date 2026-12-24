@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
 	saveName,
 	type DeviceSave,
@@ -12,7 +12,7 @@ import { relativeTime } from "../util/relativeTime.ts";
 import { showNotification } from "../util/showNotification.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { ActionButton } from "./ActionButton.tsx";
-import { HelpPopover } from "./HelpPopover.tsx";
+import { DeviceSavesHelp, RewindHelp } from "./MultiplayerHelp.tsx";
 import { ResponsiveTableWrapper } from "./ResponsiveTableWrapper.tsx";
 
 const REWINDS_SHOWN = 5;
@@ -48,7 +48,7 @@ const PickSave = ({
 }: {
 	id: string;
 	label: string;
-	help: string;
+	help: ReactNode;
 	button: string;
 	saves: { id: string; at: number; text: string }[];
 	running: boolean;
@@ -61,10 +61,8 @@ const PickSave = ({
 		<div className="mb-3">
 			<label className="form-label" htmlFor={id}>
 				{label}
-				<HelpPopover className="ms-1" title={label}>
-					{help}
-				</HelpPopover>
 			</label>
+			{help}
 			<div className="input-group">
 				<select
 					id={id}
@@ -120,7 +118,7 @@ export const Rewind = ({ saves, rewinds }: OnlineSaves) => {
 				<PickSave
 					id="online-rewind"
 					label="Rewind"
-					help="The league goes back to how it was then, for everyone. How it is now is saved first, so a rewind can be undone. Everyone sees who did it."
+					help={<RewindHelp />}
 					button="Rewind"
 					saves={saves}
 					running={running}
@@ -203,7 +201,7 @@ export const DeviceSaves = () => {
 		<PickSave
 			id="device-saves"
 			label="Saves on this device"
-			help="A copy of the league from then, kept by this device. It opens as a new league of your own."
+			help={<DeviceSavesHelp />}
 			button="Open"
 			saves={saves}
 			running={running}
