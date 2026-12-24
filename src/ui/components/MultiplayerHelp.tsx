@@ -196,8 +196,7 @@ export const LeagueLinkHelp = ({ hasServer }: { hasServer: boolean }) =>
 				</li>
 			</ol>
 			<p>
-				You can post this link anywhere. Nobody gets a team or a role from it,
-				so there can be as many viewers as you like.
+				You can post this link anywhere. Nobody gets a team or a role from it.
 			</p>
 		</HelpPopover>
 	) : (
@@ -370,7 +369,8 @@ export const OtherDevicesHelp = () => (
 		<p>
 			If you lost a device, click "Sign out other devices". If you lost your
 			only one, open the league link on your new device and ask the commissioner
-			or a mod for your team again.
+			or a mod for your team again. If the league's server is yours, enter the
+			server's name as the password instead.
 		</p>
 	</HelpPopover>
 );
@@ -379,8 +379,8 @@ export const RewindHelp = () => (
 	<HelpPopover className="ms-1" maxWidth={MAX_WIDTH} title="Rewind">
 		<p>
 			This is for when something went wrong, like a day that was simmed too
-			early. The league goes back to how it was, for everyone. Only
-			commissioners can do it.
+			early. The league goes back to how it was, for everyone. Only the
+			commissioner and co-commissioners can do it.
 		</p>
 		<ol className="ps-3">
 			<li className="mb-2">
@@ -399,7 +399,7 @@ export const RewindHelp = () => (
 		</ol>
 		<p>
 			Everything after that save is taken back: games, trades, signings, and the
-			rest. Every GM keeps the team they have now.
+			rest. Everybody keeps the team and role they have now.
 		</p>
 		<p>
 			To take a rewind back, click "Undo". The league is saved right before
