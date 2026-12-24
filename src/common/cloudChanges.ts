@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2139,
+		date: "2026-12-24",
+		text: "Online leagues that have their own server now have roles instead of permanent role links. Everyone joins with the same league link and their name, and only watches at first. The commissioner gives them a team (as GM or assistant GM) or a level (co-commissioner or mod), either by the ID on their screen or with a password that works once. The Multiplayer page shows everyone each team's GM and who has which role. Your other devices are added with a password too.",
+	},
+	{
 		n: 2138,
 		date: "2026-12-24",
 		text: "Headlines are rebuilt, on the Daily Schedule, the Dashboard and the News Feed. No more award race leaders off a game or two: a race is news once enough of the season backs it up, and the same goes for first place. There are new kinds: debuts, surprise starts, streaks, career milestones, and playoff series won. Small injuries and minor signings stay out, and quiet days show fewer headlines. College has headlines too: the Top 25, tournament winners and March upsets.",
