@@ -7,6 +7,7 @@ import {
 	schoolTid,
 	sidOfTid,
 } from "../../common/college.ts";
+import { env } from "./env.ts";
 import g from "./g.ts";
 import { toUI } from "./toUI.ts";
 import { formatEventText } from "./formatEventText.ts";
@@ -691,6 +692,9 @@ export const tickerItemsFor = async (
 };
 
 export const updateTickerItems = async ({ fresh = false } = {}) => {
+	if (env.onServer) {
+		return;
+	}
 	let items: TickerItem[] = [];
 	let schoolItems: TickerItem[] = [];
 
