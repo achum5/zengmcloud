@@ -103,8 +103,8 @@ export type OffCallOn = {
 // or the next man is to catch it, the two come together; and how far off him
 // the nearer of them is now.
 const CLEAR = {
-	set: { odds: 2.5, all: 9, none: 17 },
-	now: { odds: 2.5, all: 12, none: 18 },
+	set: { odds: 5, all: 9, none: 17 },
+	now: { odds: 5, all: 12, none: 18 },
 };
 const byBall = (
 	{ odds, all, none }: { odds: number; all: number; none: number },

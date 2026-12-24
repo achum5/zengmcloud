@@ -296,7 +296,7 @@ export type Settings = {
 	slipDue?: number;
 	// (And thrown it where there is room - caughtRoom; 1 if unsaid, 0 off.)
 	caughtRoom?: number;
-	// (And what is run off it leaves it so - actRoom; 1 if unsaid, 0 off.)
+	// (And what is run off it leaves it so - actRoom; 2 if unsaid, 0 off.)
 	actRoom?: number;
 	// (Where the four are laid on a post-up: postUp.ts.)
 	postFloor?: number[][][];
