@@ -17,6 +17,9 @@
 // is that team's alone, never shown to anybody else. Contracts use the
 // engine's own mood-adjusted asking price, and signings go through player.sign
 // inside a capture window, so they publish like any other transaction.
+//
+// In a league with a server of its own it goes otherwise, in the season too:
+// faSettle.ts.
 
 import { PHASE, PLAYER } from "../../../common/constants.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
@@ -26,9 +29,13 @@ import { player, team } from "../index.ts";
 import { getContractDemand } from "../contract/index.ts";
 import { getSyncEngine } from "./engineHolder.ts";
 import { syncDebugLog } from "./debugLog.ts";
+import { isServed } from "./draftNight.ts";
+import { moodSum, oddsBands } from "./faOdds.ts";
+import { isForNow, settleFaBoards, settlesNow } from "./faSettle.ts";
+import { ownBoards } from "./ownBoards.ts";
 import { onlyWatches, partHere } from "./partHere.ts";
 import { tellRoom } from "./tellRoom.ts";
-import type { FaBoardEntry, SyncTransport } from "./types.ts";
+import type { FaBoardEntry, FaWants, SyncTransport } from "./types.ts";
 import type {
 	FaDayResultItem,
 	FaDayResults,
@@ -46,6 +53,10 @@ let latestBoards: Record<string, FaBoardEntry | null> | undefined;
 export const setupFaBoard = (transport: SyncTransport) => {
 	teardownFaBoard();
 	currentTransport = transport;
+	// (One with a server of its own has them elsewhere: ownBoards.ts.)
+	if (isServed()) {
+		return;
+	}
 	unsubscribe = transport.subscribeFaBoard?.((boards) => {
 		latestBoards = boards;
 	});
@@ -71,33 +82,48 @@ export const setFaBoardsAsker = (ask: typeof askRoom) => {
 
 // Publish this device's team board (empty clears it). Boards are per TEAM: the
 // newest entry from any of a team's devices wins.
-export const setFaBoard = async (pids: number[]) => {
+export const setFaBoard = async ({ pids }: FaWants) => {
 	const engine = getSyncEngine();
 	if (!engine || !currentTransport?.publishFaBoard) {
 		throw new Error("Connect to a shared league first.");
 	}
 	await currentTransport.publishFaBoard(
-		boardEntry(pids, { tid: g.get("userTid"), name: engine.localName }),
+		boardEntry({ pids }, { tid: g.get("userTid"), name: engine.localName }),
 	);
 };
 
 // A team's board as the room keeps it.
 export const boardEntry = (
-	pids: number[],
+	{ pids, offers, most }: FaWants,
 	{ tid, name }: { tid: number; name: string },
 ): FaBoardEntry | null => {
 	const clean = [...new Set(pids)].filter((pid) => typeof pid === "number");
-	return clean.length > 0
-		? { season: g.get("season"), tid, pids: clean, at: Date.now(), name }
-		: null;
+	if (clean.length === 0) {
+		return null;
+	}
+	const theirs = Object.fromEntries(
+		clean.flatMap((pid) => (offers?.[pid] ? [[pid, offers[pid]]] : [])),
+	);
+	return {
+		season: g.get("season"),
+		tid,
+		pids: clean,
+		at: Date.now(),
+		name,
+		...(Object.keys(theirs).length > 0 ? { offers: theirs } : {}),
+		...(most === undefined ? {} : { most }),
+		...(g.get("phase") === PHASE.FREE_AGENCY ? {} : { inSeason: true }),
+	};
 };
 
 // The newest board entry per team, for the current season, user teams only.
-const boardsPerTeam = (): Map<number, number[]> => {
+const boardsPerTeam = (
+	boards = Object.values(latestBoards ?? {}),
+): Map<number, FaBoardEntry> => {
 	const season = g.get("season");
 	const userTids = g.get("userTids");
 	const newest = new Map<number, FaBoardEntry>();
-	for (const entry of Object.values(latestBoards ?? {})) {
+	for (const entry of boards) {
 		if (
 			!entry ||
 			entry.season !== season ||
@@ -112,65 +138,30 @@ const boardsPerTeam = (): Map<number, number[]> => {
 			newest.set(entry.tid, entry);
 		}
 	}
-	const out = new Map<number, number[]>();
 	for (const [tid, entry] of newest) {
-		if (entry.pids.length > 0) {
-			out.set(tid, entry.pids);
+		if (entry.pids.length === 0) {
+			newest.delete(tid);
 		}
 	}
-	return out;
+	return newest;
 };
 
 // This device's own team's current board (for the UI).
-export const getMyFaBoard = (): number[] => {
+export const getMyFaBoard = (): FaBoardEntry | undefined => {
+	if (isServed()) {
+		const mine = boardsPerTeam([ownBoards()?.fa ?? null]).get(g.get("userTid"));
+		return mine && isForNow(mine) ? mine : undefined;
+	}
 	// (A viewer looks at a team, and at nothing it keeps to itself.)
 	if (!currentTransport || (onlyWatches() && !partHere()?.team)) {
-		return [];
+		return undefined;
 	}
-	return boardsPerTeam().get(g.get("userTid")) ?? [];
+	return boardsPerTeam().get(g.get("userTid"));
 };
 
 export const faBoardActive = (): boolean =>
-	currentTransport !== undefined && g.get("phase") === PHASE.FREE_AGENCY;
-
-// Sum the mood components the same way moodInfo does - this is the number the
-// UI shows as the player's mood toward a team.
-const moodSum = (components: Record<string, any>): number => {
-	let sum = 0;
-	for (const [key, value] of Object.entries(components)) {
-		if (key === "custom") {
-			for (const row of value ?? []) {
-				sum += row.amount;
-			}
-		} else if (typeof value === "number") {
-			sum += value;
-		}
-	}
-	return sum;
-};
-
-// Split 1-100 into contiguous bands proportional to the weights. Every team
-// gets at least a 1-wide band; the last band always ends at 100.
-export const oddsBands = (
-	weights: number[],
-): { pct: number; lo: number; hi: number }[] => {
-	const total = weights.reduce((s, w) => s + w, 0);
-	const out: { pct: number; lo: number; hi: number }[] = [];
-	let prevHi = 0;
-	let cum = 0;
-	for (const [i, w] of weights.entries()) {
-		cum += w;
-		let hi = i === weights.length - 1 ? 100 : Math.round((cum / total) * 100);
-		hi = Math.min(100 - (weights.length - 1 - i), Math.max(hi, prevHi + 1));
-		out.push({
-			pct: Math.round((w / total) * 1000) / 10,
-			lo: prevHi + 1,
-			hi,
-		});
-		prevHi = hi;
-	}
-	return out;
-};
+	currentTransport !== undefined &&
+	(isServed() ? settlesNow() : g.get("phase") === PHASE.FREE_AGENCY);
 
 type Candidate = {
 	pid: number;
@@ -180,13 +171,23 @@ type Candidate = {
 	exp: number;
 };
 
+// Ahead of a day's games, or of the season's first.
+export const settleBeforeGames = async () => {
+	if (isServed() && g.get("phase") !== PHASE.FREE_AGENCY) {
+		await resolveFaBoards();
+	}
+};
+
 // Resolve every team's board for the FA day that's about to sim. Runs at the
 // start of each free agency day (freeAgents/play.ts), inside the day's sim -
 // so exactly once per day that actually runs, published with the day's
 // changes. (It ran just before the day once, and a day that then didn't run
 // left its board signings behind for the retry to settle a second time.)
 export const resolveFaBoards = async (): Promise<void> => {
-	if (g.get("phase") !== PHASE.FREE_AGENCY) {
+	const served = isServed();
+	if (
+		served ? !askRoom || !settlesNow() : g.get("phase") !== PHASE.FREE_AGENCY
+	) {
 		return;
 	}
 	if (askRoom) {
@@ -194,6 +195,10 @@ export const resolveFaBoards = async (): Promise<void> => {
 	}
 	const boards = boardsPerTeam();
 	if (boards.size === 0) {
+		return;
+	}
+	if (served) {
+		await settleFaBoards([...boards.values()]);
 		return;
 	}
 
@@ -212,7 +217,7 @@ export const resolveFaBoards = async (): Promise<void> => {
 		// Refusals and cap problems are recorded once, up front (payroll can't
 		// change mid-resolution since each team signs at most one player).
 		const effective = new Map<number, Candidate[]>();
-		for (const [tid, pids] of boards) {
+		for (const [tid, { pids }] of boards) {
 			const rows: Candidate[] = [];
 			const payroll = await team.getPayroll(tid);
 			for (const pid of pids) {

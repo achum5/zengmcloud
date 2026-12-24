@@ -7,7 +7,7 @@
 import { readFile } from "node:fs/promises";
 
 // Up by one with any change to them: a server never puts older ones back.
-const VERSION = 3;
+const VERSION = 4;
 
 const LEAGUES = "    match /leagues/{code} {\n";
 const ORDERS = `      // A room its league's server runs, from the moment that has the league. A
@@ -79,6 +79,13 @@ const ORDERS = `      // A room its league's server runs, from the moment that h
                       && resource.data.at < request.time - duration.value(2, 's')
                       && (resource.data.answer != null
                         || resource.data.at < request.time - duration.value(2, 'm'));
+      }
+
+      // A team's boards (server/google.ts), for its own devices to see. (None yet:
+      // that there is none is no secret.)
+      match /boards/{tid} {
+        allow get: if signedIn()
+                   && (resource == null || request.auth.uid in resource.data.uids);
       }
 
 `;

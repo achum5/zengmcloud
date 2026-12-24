@@ -320,8 +320,8 @@ const INSTEAD: Record<
 		);
 		return { ok: true };
 	},
-	"main.faBoardSet": async (pids, name, boards) => {
-		await boards.setWanted(boardEntry(pids, { tid: g.get("userTid"), name }));
+	"main.faBoardSet": async (wants, name, boards) => {
+		await boards.setWanted(boardEntry(wants, { tid: g.get("userTid"), name }));
 		return { ok: true };
 	},
 };

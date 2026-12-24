@@ -145,6 +145,44 @@ const theirs = await pidsOf(BOBS);
 const cpus = await pidsOf(CPUS);
 const free = await pidsOf(-1);
 
+const bobsBoard = { pids: [free[0]!], offers: { [free[0]!]: 20 }, most: 1 };
+await answerTo(
+	code,
+	bobs,
+	await bobs.call(
+		code,
+		{ type: "main", name: "faBoardSet", param: bobsBoard, tid: BOBS },
+		bob.key!,
+	),
+);
+{
+	const read = (who: Somebody["who"]) =>
+		who.firestore(`${league}/boards/${BOBS}`);
+	const { fields } = await read(bobs);
+	if (!fields.fa || !(await read(assistant.who)).fields.fa) {
+		throw new Error("Bob and his assistant don't see their own board");
+	}
+}
+for (const [name, who] of [
+	["a stranger", stranger],
+	["another GM", cheat.who],
+	["a mod", mod.who],
+	["a co-commissioner", co.who],
+] as const) {
+	await attempt(`${name}: read whom Bob is after`, async () => {
+		await who.firestore(`${league}/boards/${BOBS}`);
+		return undefined;
+	});
+	await attempt(`${name}: list everybody's boards`, async () => {
+		await who.firestore(`${league}/boards?pageSize=30`);
+		return undefined;
+	});
+	await attempt(`${name}: read them where the server has them`, async () => {
+		await who.firestore(`${league}/private/boards`);
+		return undefined;
+	});
+}
+
 console.log("-- With only the league's link, straight to the room");
 const documentsThere: string[] = (
 	await asOwner.firestore(`${league}/control?pageSize=300`)
@@ -153,8 +191,8 @@ const inRoom = [
 	...documentsThere.map((id) => `control/${id}`),
 	`control/v2delta_${before.version + 1}_0`,
 	"control/draftReady",
-	"control/faBoard",
-	"control/draftBoard",
+	"private/boards",
+	`boards/${BOBS}`,
 	"control/lotteryReveal",
 	"changes/new",
 	"notifications/new",
@@ -516,6 +554,11 @@ await ask("a draft board that is none", {
 	name: "draftBoardSet",
 	param: { 0: 1 },
 });
+await ask("a free agent offered more than there is", {
+	name: "faBoardSet",
+	param: { ...bobsBoard, offers: { [free[0]!]: 500 } },
+});
+await ask("a trade taken back", { name: "revertTrade", param: 1 });
 await ask("god mode", godMode);
 await ask("a player made better", {
 	name: "upsertCustomizedPlayer",

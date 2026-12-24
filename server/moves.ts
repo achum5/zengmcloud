@@ -9,6 +9,7 @@ import { schoolTid } from "../src/common/college.ts";
 import { MAX_LEVEL } from "../src/common/budgetLevels.ts";
 import { checkCourt } from "../src/common/courtFile.ts";
 import { PLAYER } from "../src/common/constants.ts";
+import { isOffer } from "../src/common/faOffers.ts";
 import type { TradeTeams } from "../src/common/types.ts";
 import type { NoteInfo } from "../src/ui/views/Player/Note.tsx";
 import api from "../src/worker/api/index.ts";
@@ -350,7 +351,27 @@ export const CHECKS: Record<string, (param: any) => unknown> = {
 		return { untilStep, unreadyOnTrade };
 	},
 	"main.draftBoardSet": rankedPids,
-	"main.faBoardSet": rankedPids,
+	"main.faBoardSet": (param) => {
+		// (A page from before there were offers sends the ranking alone.)
+		const {
+			pids,
+			offers = {},
+			most,
+		} = Array.isArray(param) ? { pids: param } : (param ?? {});
+		rankedPids(pids);
+		need(
+			offers &&
+				typeof offers === "object" &&
+				!Array.isArray(offers) &&
+				Object.keys(offers).length <= pids.length &&
+				Object.values(offers).every(isOffer),
+		);
+		need(
+			most === undefined ||
+				(Number.isInteger(most) && most >= 0 && most <= 1000),
+		);
+		return { pids, offers, most };
+	},
 
 	"undoLog.undo": (key) => {
 		need(Number.isInteger(key));

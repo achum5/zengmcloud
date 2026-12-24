@@ -88,7 +88,11 @@
 #       parts - the picture, a panel per team, the score - and one on an end's
 #       wall - see build_slab; gym: another's, none over the floor: two big
 #       screens on one end's wall, an old scoreboard of bulbs on the other's -
-#       see build_gym; or clocks:
+#       see build_gym; marquee: a big college one's, four screens over a painted
+#       case of digits, letters standing on top, four more in under it, one flat
+#       on two of the upper corners' walls - see build_marquee; trestle: another's,
+#       two long ones and two short held apart on bare pale trusses, the name
+#       standing on it - see build_trestle; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -232,6 +236,10 @@ if STYLE == "slab":
     PX.update(main=44, bar=44, lower=36)
 if STYLE == "gym":
     PX.update(main=40, bar=40, lower=40)
+if STYLE == "marquee":
+    PX.update(main=30, bar=42, lower=26, name=34, belly=12)
+if STYLE == "trestle":
+    PX.update(main=22, bar=22, lower=22, name=26)
 if STYLE == "hood":
     # (Small, low and near.)
     PX.update(main=36, bar=48, belly=16)
@@ -4215,6 +4223,131 @@ def build_gym():
     return None, GYM[0][2][3][4]
 
 
+# Allen Fieldhouse's own (STYLE=marquee), of 2024 (Daktronics: four screens 9.84 x
+# 18.04 ft, a ring 3.28 ft high right round over them; how high it hangs and the
+# rest off five photos, their cameras solved from the court's lines, 2026-12-24):
+# a square with round corners; under the screens, which lean in a little at their
+# feet, a painted case, digits let into each side of it; the team's name in
+# letters standing on top. It is open under: its painted inside, a printed sheet
+# across it, a screen in at each side facing down at the floor. And flat on the
+# walls across two of the upper corners a wide one each.
+MARQUEE = {
+    # (Half as wide, how round its corners, z: foot, top.)
+    "case": (11.5, 2.5, 26.9, 31.9),
+    "main": ((11.0, 2.3, 32.05), (11.4, 2.4, 42.15)),
+    "ring": (11.5, 2.5, 42.3, 45.6),
+    "cap": (10.7, 2.2, 45.6, 47.9),
+    "title": (11.35, 8.25, 45.8, 47.65),
+    # Under it: the case's inside, the sheet, the four screens (half as wide;
+    # how far out and how high, foot and top).
+    "in": (10.9, 2.0, 32.0),
+    "sheet": (7.2, 4.6),
+    "low": (6.1, (10.35, 27.5), (8.0, 31.3)),
+    # The corners' walls' (the middle on the plan, from center court; how wide,
+    # foot, top; the wall's |x| + |y|).
+    "walls": ((-132.35, -104.95), (132.35, 104.95)),
+    "size": (23.0, 47.0, 56.9),
+    # Over each way in through the two decks, on its rail: (how wide, tall; each
+    # deck's: how far out from center court on the sides, its foot, where at the
+    # corners; how far along from their middles, the sides' and the ends').
+    "over": (6.8, 2.1),
+    "decks": ((73.4, 19.5, None), (98.1, 31.0, (125.97, 78.98))),
+    "along": ((-64.0, 0.0, 64.0), (-16.6, 16.6)),
+    # What it hangs from.
+    "hang": 74.0,
+}
+
+
+def round_square(half, r, n=3):
+    """A square, its corners round."""
+    return round_foot(2 * half, 2 * half, r, n)
+
+
+def build_marquee():
+    h, r, z0, z1 = MARQUEE["case"]
+    foot = round_square(h, r)
+    ks = skins_for(foot, "scoreCase", "scoreCase", "scoreCorner")
+    screens_of(foot, ks, z1 - z0 - 2 * 0.04, "bar")
+    level(foot, foot, z0, z1, ks, lip=0.04, cap_top=True, cap_bottom=False)
+    (ha, ra, a), (hb, rb, b) = MARQUEE["main"]
+    lo, hi = round_square(ha, ra), round_square(hb, rb)
+    ms = skins_for(lo, "mainLong", "mainLong", "cornerMain")
+    screens_of(hi, ms, math.hypot(b - a, hb - ha) - 2 * 0.14, "main")
+    level(lo, hi, a, b, ms, lip=0.14)
+    h2, r2, a, b = MARQUEE["ring"]
+    ring = round_square(h2, r2)
+    n = len(ring)
+    rs = ["lower"] * n
+    # (Four pictures round it, one to a side and the corner after it.)
+    first = next(i for i in range(n) if facing(ring, i) == "long")
+    screens_of(ring, rs, b - a - 0.12, "lower", 4, first)
+    level(ring, ring, a, b, rs, lip=0.06, repeat=4, offset=first, top="deck")
+    # The cap, and the letters standing round it.
+    h3, r3, a, b = MARQUEE["cap"]
+    level(round_square(h3, r3), round_square(h3, r3), a, b, [None] * n, top="deck", cap_bottom=False)
+    d, w, a, b = MARQUEE["title"]
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    line = lambda o, d, z, w: [(CX + o[0] * d + o[1] * w * k, CY + o[1] * d - o[0] * w * k, z) for k in (-1, 1)]
+    for o in ways:
+        letters(line(o, d, a, w), line(o, d, b, w), "title", o)
+    REGIONS["title"].update(w=round(2 * w * PX["name"]), h=round((b - a) * PX["name"]), kind="name")
+    # The inside of the case: painted, up to a ceiling with the sheet on it.
+    hi_, ri, zi = MARQUEE["in"]
+    inner = round_square(hi_, ri)
+    region("field", 1, 1, "belly")
+    for k in range(n):
+        p, q = inner[k], inner[(k + 1) % n]
+        p0, q0 = foot[k], foot[(k + 1) % n]
+        ox, oy = outward(p, q)
+        SIDES.append((face([(*p, z0), (*q, z0), (*q, zi), (*p, zi)], "screen", (-ox, -oy, 0), uvs=[(0.4, 0.4), (0.6, 0.4), (0.6, 0.6), (0.4, 0.6)]), "field"))
+        SIDES.append((face([(*p0, z0), (*q0, z0), (*q, z0), (*p, z0)], "screen", (0, 0, -1), uvs=[(0.4, 0.4), (0.6, 0.4), (0.6, 0.6), (0.4, 0.6)]), "field"))
+    face([(*p, zi) for p in inner], "housing", (0, 0, -1))
+    sw, sd = MARQUEE["sheet"]
+    region("sheet", 2 * sw, 2 * sd, "belly")
+    SIDES.append((face([(CX + x * sw, CY + y * sd, zi - 0.1) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], "screen", (0, 0, -1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "sheet"))
+    w, (d0, a), (d1, b) = MARQUEE["low"]
+    region("inner", 2 * w - 0.2, math.hypot(d0 - d1, b - a) - 0.2, "main", px=20)
+    for o in ways:
+        # (Read from in the middle, looking out and up at it.)
+        inn = (-o[0], -o[1])
+        ln = lambda d, z: [(CX + o[0] * d - o[1] * w * k, CY + o[1] * d + o[0] * w * k, z) for k in (-1, 1)]
+        panel(ln(d0, a), ln(d1, b), "inner", inn, lip=0.1, thick=0.3)
+        for t in (-0.7, 0.0, 0.7):
+            x, y = CX + o[0] * (d1 + 0.4) - o[1] * w * t, CY + o[1] * (d1 + 0.4) + o[0] * w * t
+            rod((x, y, b), (CX + o[0] * hi_ - o[1] * w * t, CY + o[1] * hi_ + o[0] * w * t, b), 0.07, "cable", 4)
+    # The corners' walls'.
+    w, a, b = MARQUEE["size"]
+    region("wrap", w - 0.4, b - a - 0.4, "main", px=22)
+    q = math.sqrt(0.5)
+    for x, y in MARQUEE["walls"]:
+        nx, ny = (-q if x > 0 else q), (-q if y > 0 else q)
+        rx, ry = ny, -nx
+        c = (CX + x + nx * 0.9, CY + y + ny * 0.9)
+        ln = [(c[0] + rx * k * w / 2, c[1] + ry * k * w / 2) for k in (-1, 1)]
+        panel([(*p, a) for p in ln], [(*p, b) for p in ln], "wrap", (nx, ny), lip=0.2, thick=0.8)
+    # Over the ways in: the home team's logo on each. (No case: seen from behind
+    # it is not drawn, nor are the near side's stands under the TV camera.)
+    w, tall = MARQUEE["over"]
+    region("wayScreen", w, tall, "main", px=20)
+    for d, a, corner in MARQUEE["decks"]:
+        at = [((x, s * d), (0, -s)) for s in (-1, 1) for x in MARQUEE["along"][0]]
+        at += [((s * (d + 22.0), y), (-s, 0)) for s in (-1, 1) for y in MARQUEE["along"][1]]
+        if corner:
+            at += [((sx * corner[0], sy * corner[1]), (-sx * q, -sy * q)) for sx in (-1, 1) for sy in (-1, 1)]
+        for (x, y), (nx, ny) in at:
+            (x0, y0), (x1, y1) = [(CX + x + ny * k * w / 2, CY + y - nx * k * w / 2) for k in (-1, 1)]
+            SIDES.append((face([(x0, y0, a), (x1, y1, a), (x1, y1, a + tall), (x0, y0, a + tall)], "screen", (nx, ny, 0), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "wayScreen"))
+    # On top: the frame it hangs from, its hoists and cables.
+    zt = MARQUEE["cap"][3]
+    truss(box_foot(19, 19), zt + 0.1, 1.8, "steel")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 6.5, CY + sy * 6.5
+            box((x - 0.8, y - 0.6, zt + 1.9), (x + 0.8, y + 0.6, zt + 3.4), "cabinet")
+            rod((x, y, zt + 3.4), (x, y, MARQUEE["hang"]), 0.08, "cable", 4)
+    return foot, z0
+
+
 # The Smith Center's own (STYLE=hood), off three game photos (their cameras
 # solved, see arenas.py _smith): four screens leaning in at their feet, a tall
 # narrow one between each two; the score on a ring under them, the mark under
@@ -4919,7 +5052,98 @@ def build_disc():
     return None, DISC["sheet"][1]
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym}
+# Assembly Hall's own (STYLE=trestle), off four photos of one game (their
+# cameras solved, see arenas.py _assembly): two big screens along the court and
+# a smaller one at each end, every one leaning in at its foot and bowed out,
+# each the picture between a panel per team and the score along its foot; held
+# apart on bare pale trusses, open at the corners. The building's name standing
+# on the long ones. All of it hung from two beams across the building.
+TRESTLE = {
+    # Half how wide, z of the foot and the top, how far out each is; how much
+    # further its middle is, how much lower.
+    "long": (15.5, 24.8, 42.5, 5.3, 7.7, 0.5, 0.2),
+    "end": (9.7, 28.3, 38.7, 19.4, 21.3, 1.1, 0.9),
+    # The score's strip and the teams' panels: how much of its height, of its
+    # width.
+    "bar": 0.17,
+    "team": 0.18,
+    "name": (13.4, 2.3),
+    "beams": (4.9, 14.0, 59.6),
+    "hang": 84.0,
+}
+
+
+def build_trestle():
+    n, lip = 6, 0.06
+    T = TRESTLE
+
+    def part(o, key, reg, a, b, lo, hi):
+        # (So far across, so far up it; left to right from in front.)
+        w, z0, z1, d0, d1, bow, sag = T[key]
+
+        def at(t, k):
+            m = 1 - t * t
+            d, z = d0 + (d1 - d0) * k + bow * m, z0 + (z1 - z0) * k - sag * m
+            return (CX + o[0] * d + o[1] * w * t, CY + o[1] * d - o[0] * w * t, z)
+
+        ts = [a + (b - a) * i / n for i in range(n + 1)] if b - a > 1 else [a, b]
+        panel([at(t, lo) for t in ts], [at(t, hi) for t in ts], reg, o, lip=lip, thick=0.7)
+
+    bar, team = T["bar"], 1 - 2 * T["team"]
+    for s in (1, -1):
+        for o, key, end in (((0, s), "long", "Long"), ((s, 0), "end", "End")):
+            part(o, key, "main" + end, -1, team, bar, 1)
+            part(o, key, "teamHome", team, 1, (1 + bar) / 2, 1)
+            part(o, key, "teamAway", team, 1, bar, (1 + bar) / 2)
+            part(o, key, "bar" + end, -1, 1, 0, bar)
+        w, _, z1, _, d1, bow, _ = T["long"]
+        nw, nh = T["name"]
+        line = lambda z: [(CX - s * nw * t, CY + s * (d1 - 0.35), z) for t in (-1, 1)][:: -1]
+        letters(line(z1 + 0.25), line(z1 + 0.25 + nh), "name", (0, s))
+        for t in (-0.8, 0.0, 0.8):
+            rod((CX + nw * t, CY + s * (d1 - 0.5), z1 - 0.3), (CX + nw * t, CY + s * (d1 - 0.5), z1 + 0.4), 0.1, "steel", 4)
+
+    # The trusses out to the ends' screens: a high pair and a low one either
+    # side, two chords and the web between; posts where they start.
+    def flat_truss(a, b, z0, z1, k=4):
+        p = lambda t, z: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z)
+        for z in (z0, z1):
+            rod(p(0, z), p(1, z), 0.2, "plate", 4)
+        for i in range(k):
+            rod(p(i / k, z1 if i % 2 else z0), p((i + 1) / k, z0 if i % 2 else z1), 0.12, "plate", 4)
+
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for y0, y1 in ((5.6, 7.4), (2.6, 4.4)):
+                flat_truss((CX + sx * 12.6, CY + sy * y0), (CX + sx * 19.6, CY + sy * y1), 35.0, 38.2)
+                flat_truss((CX + sx * 12.6, CY + sy * (y0 - 1.0)), (CX + sx * 18.4, CY + sy * (y1 - 1.0)), 28.6, 31.6)
+            for y0, y1 in ((4.2, 6.2), (2.0, 3.0)):
+                rod((CX + sx * 12.6, CY + sy * y0, 26.6), (CX + sx * 12.6, CY + sy * y1, 41.4), 0.2, "plate", 4)
+        # (The dark cloth behind them.)
+        for o in (-1, 1):
+            face([(CX + sx * 12.2 + o * 0.03, CY + y, z) for y, z in ((-4.4, 26.0), (4.4, 26.0), (6.4, 41.8), (-6.4, 41.8))], "grille", (o, 0, 0))
+    # Inside: its dark box and deck, and hung under it the pale panel, a lens
+    # cut off at its ends.
+    for a, b, z, o in ((12.2, 4.4, 26.0, -1), (12.2, 6.4, 41.8, 1)):
+        face([(CX - a, CY - b, z), (CX + a, CY - b, z), (CX + a, CY + b, z), (CX - a, CY + b, z)], "deck", (0, 0, o))
+    lens = [(10.6, 0.9), (8.0, 2.75), (5.0, 4.0), (0.0, 4.8), (-5.0, 4.0), (-8.0, 2.75), (-10.6, 0.9)]
+    lens += [(x, -y) for x, y in reversed(lens)]
+    face([(CX + x, CY + y, 25.4) for x, y in lens], "truss", (0, 0, -1))
+    for (x0, y0), (x1, y1) in zip(lens, lens[1:] + lens[:1]):
+        face([(CX + x0, CY + y0, 25.4), (CX + x1, CY + y1, 25.4), (CX + x1, CY + y1, 25.7), (CX + x0, CY + y0, 25.7)], "deck", (x0 + x1, y0 + y1, 0))
+    box((CX - 4.6, CY - 3.4, 41.8), (CX + 4.6, CY + 3.4, 45.6), "cabinet")
+    truss(box_foot(24.4, 11.6), 42.0, 2.6, "trim")
+    # What it hangs from.
+    bx, by, bz = T["beams"]
+    for sx in (-1, 1):
+        flat_truss((CX + sx * bx, CY - by), (CX + sx * bx, CY + by), bz, bz + 1.5, 10)
+        for sy in (-1, 1):
+            rod((CX + sx * bx, CY + sy * 5.0, 44.6), (CX + sx * bx, CY + sy * 5.0, bz), 0.08, "cable", 4)
+            rod((CX + sx * bx, CY + sy * 11.0, bz + 1.5), (CX + sx * bx, CY + sy * 11.0, T["hang"]), 0.08, "cable", 4)
+    return None, T["long"][1]
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "marquee": build_marquee, "trestle": build_trestle}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -5145,6 +5369,10 @@ CAMS = {
     "slabWall": ((40, 25, 10), (-11, 9, 26), 30),
     # The hood's: from a photo's place, and one on the wall.
     "hood": ((13.8, 84.0, 17.6), (47, 25, 30), 40),
+    # The marquee's: where two photos of it were taken; one on a corner's wall.
+    "marquee": ((191.6, 116.2, 45.2), (47, 25, 37), 14),
+    "marqueeLow": ((75, 62, 6), (47, 25, 37), 40),
+    "marqueeWall": ((100, 80, 40), (178, 129, 52), 30),
     "hoodWall": ((60, 25, 6), (103, -16, 9), 30),
     # The bulge's: from a seat upstairs, from the floor.
     "bulge": ((118, 95, 45), (47, 25, 54), 42),

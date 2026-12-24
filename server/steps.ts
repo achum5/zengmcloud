@@ -21,6 +21,7 @@ import {
 } from "../src/worker/core/sync/absentGms.ts";
 import { draftStartsBy } from "../src/worker/core/sync/draftNight.ts";
 import { FREE_AGENCY_DAYS } from "../src/worker/core/phase/newPhaseResignPlayers.ts";
+import { hasFreeAgents, isForNow } from "../src/worker/core/sync/faSettle.ts";
 import type { FaBoardEntry } from "../src/worker/core/sync/types.ts";
 import { g } from "../src/worker/util/index.ts";
 import type { People, Person } from "./people.ts";
@@ -206,11 +207,16 @@ export const decisionsFor = async (
 	};
 	if (away.length > 0 && phase === PHASE.FREE_AGENCY) {
 		const season = g.get("season");
-		const ranked = new Set(
-			Object.values(await faBoards()).flatMap((board) =>
-				board?.season === season && board.pids.length > 0 ? board.tid : [],
-			),
-		);
+		const ranked = new Set<number>();
+		for (const board of Object.values(await faBoards())) {
+			if (
+				board?.season === season &&
+				isForNow(board) &&
+				(board.most !== undefined || (await hasFreeAgents(board)))
+			) {
+				ranked.add(board.tid);
+			}
+		}
 		decisions.signs = away.filter((tid) => !ranked.has(tid));
 	}
 	return decisions;

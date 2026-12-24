@@ -609,7 +609,7 @@ test("a contract is signed for what he asks, and by the team he's with", async (
 	assert.equal(await left(2), before[1]);
 });
 
-test("a free agent signs for what he asks", async () => {
+test("free agents are signed by the boards alone", async () => {
 	const free = await idb.cache.players.indexGetAll(
 		"playersByTid",
 		PLAYER.FREE_AGENT,
@@ -618,22 +618,108 @@ test("a free agent signs for what he asks", async () => {
 		(await gm(1, "main.releasePlayer", { pids: (await roster(1)).slice(0, 2) }))
 			.answer,
 	);
-	const { value: asked } = await asUser({ tid: 1 }, async () => {
-		for (const { pid } of free) {
-			const props: any = await api.main.getNegotiationProps(pid);
-			const option = props?.contractOptions?.[0];
-			if (option && props.p.mood.user.contractAmount <= g.get("minContract")) {
-				return { pid, amount: option.amount * 1000, exp: option.exp };
-			}
+	const [p] = free.toSorted((x, y) => x.value - y.value);
+	const { pid } = p!;
+	const amount = 5000;
+	const exp = g.get("season") + 1;
+	for (const next of [undefined, PHASE.FREE_AGENCY]) {
+		if (next !== undefined) {
+			await league.setGameAttributes({ phase: next });
 		}
-	});
-	const { pid, amount, exp } = asked!;
-	const accept = (param: unknown) =>
-		gm(1, "main.acceptContractNegotiation", param);
-	assert(!(await accept({ pid, amount: amount / 2, exp })).answer.ok);
-	assert(!(await accept({ pid: (await roster(2))[0], amount, exp })).answer.ok);
-	assert.typeOf(await valueOf((await accept(asked)).answer), "number");
-	assert.equal((await idb.cache.players.get(pid))!.tid, 1);
+		const { answer } = await gm(1, "main.acceptContractNegotiation", {
+			pid,
+			amount,
+			exp,
+		});
+		assert(!answer.ok || typeof (await valueOf(answer)) === "string");
+		assert.equal((await idb.cache.players.get(pid))!.tid, PLAYER.FREE_AGENT);
+	}
+
+	const wants = { pids: [pid, 7], offers: { [pid]: 20 }, most: 1 };
+	await valueOf((await gm(1, "main.faBoardSet", wants)).answer);
+	assert.deepInclude(turn.boards.wanted.team1, { tid: 1, ...wants });
+	for (const wrong of [
+		{ ...wants, offers: { [pid]: 60 } },
+		{ ...wants, offers: { [pid]: 7 } },
+		{ ...wants, offers: [20] },
+		{ ...wants, most: -1 },
+		{ ...wants, most: 0.5 },
+		{ ...wants, pids: "a" },
+		{},
+		null,
+	]) {
+		assert(
+			!(await gm(1, "main.faBoardSet", wrong)).answer.ok,
+			JSON.stringify(wrong),
+		);
+	}
+});
+
+test("a trade offer ends by itself, and a commissioner takes a trade back", async () => {
+	const [a] = (await roster(1)) as [number];
+	const [b] = (await roster(2)) as [number];
+	const mine = side(1, [a]);
+	const theirs = side(2, [b]);
+	const propose = async (tid: number, trade: unknown) =>
+		valueOf(
+			(await gm(tid, "main.proposeTrade", false, { trade: trade as any }))
+				.answer,
+		);
+	const tidOf = async (pid: number) => (await idb.cache.players.get(pid))!.tid;
+	const DAY = 24 * 60 * 60_000;
+
+	await propose(1, [mine, theirs]);
+	assert.equal((await getOffers()).length, 1);
+	const age = (ms: number) =>
+		league.setGameAttributes({
+			tradeOffers: g
+				.get("tradeOffers")
+				.map((offer) => ({ ...offer, at: offer.at - ms })),
+		});
+	await age(3 * DAY - 60_000);
+	assert.equal((await getOffers()).length, 1);
+	await age(60_000);
+	assert.equal((await getOffers()).length, 0);
+	// (Too late to say yes to it: this is one of their own.)
+	assert.equal((await propose(2, [theirs, mine])).accepted, false);
+	assert.equal(await tidOf(a), 1);
+	assert.equal((await propose(1, [mine, theirs])).accepted, true);
+	assert.equal(await tidOf(a), 2);
+
+	const { eid } = (await idb.cache.events.getAll()).findLast(
+		({ type }) => type === "trade",
+	)!;
+	assert.equal(g.get("godMode"), false);
+	assert(!(await gm(1, "main.revertTrade", eid)).answer.ok);
+	assert(!(await gm(0, "main.revertTrade", eid, {}, "mod")).answer.ok);
+	assert.equal(await tidOf(a), 2);
+	const why = await valueOf(
+		(await gm(0, "main.revertTrade", eid, {}, "coCommissioner")).answer,
+	);
+	assert.isUndefined(why);
+	assert.equal(await tidOf(a), 1);
+	assert.equal(await tidOf(b), 2);
+	// (Anything else of the kind is God Mode's still.)
+	assert.isString(
+		await valueOf(
+			(await gm(0, "main.revertTransaction", eid, {}, "coCommissioner")).answer,
+		),
+	);
+});
+
+test("trades over for the season, so is every offer", async () => {
+	const mine = side(1, (await roster(1)).slice(0, 1));
+	const theirs = side(2, (await roster(2)).slice(0, 1));
+	await valueOf(
+		(
+			await gm(1, "main.proposeTrade", false, {
+				trade: [mine, theirs] as any,
+			})
+		).answer,
+	);
+	assert.equal(g.get("tradeOffers").length, 1);
+	await phase.newPhase(PHASE.PLAYOFFS, conditions);
+	assert.equal(g.get("tradeOffers").length, 0);
 });
 
 test("a pick is made by the team on the clock", async () => {
