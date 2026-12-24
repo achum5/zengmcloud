@@ -3208,6 +3208,19 @@ export const throughJumpers = (
 								if (candidate) {
 									if (!clearApproach(A, launch, speed) || (plan && !plan.clear(tracks))) {
 										if (stride.vc <= TOP_RUN) {
+											// From rest, beat the rotation by using idle dribble
+											// time. Keep the latest verified clear start.
+											if (!lead && earliest < launch) {
+												const earlier = laterDriveLaunch(distance, entry, speed, off,
+													earliest, launch, t => clearApproach(A, t, speed));
+												if (earlier !== undefined) {
+													bestLaunch = earlier;
+													lowestPeak = runShape(distance, (off - bestLaunch) / 1000, entry, speed).vc;
+													finish = candidate;
+													vd = speed;
+													break exits;
+												}
+											}
 											blockedLaunch = true;
 											// A later start can let the defender pass. Look for a
 											// capped stride between this and the normal fit.
@@ -3215,7 +3228,7 @@ export const throughJumpers = (
 												triedLater = true;
 												const later = laterDriveLaunch(distance, entry, speed, off,
 													launch, Math.min(earliest, A.t0));
-												if (later > launch) {
+												if (later !== undefined && later > launch) {
 													shares.push((later - lead.first) / (earliest - lead.first));
 												}
 											}
@@ -3832,14 +3845,21 @@ const canJoinDrive = (tr: Track, start: number, move: Move, outgoing: Move, spee
 // change discretely, so only return a time verified by runShape.
 const laterDriveLaunch = (
 	distance: number, entry: number, exit: number, off: number,
-	cappedLaunch: number, limit: number,
+	start: number, limit: number, clear?: (t: number) => boolean,
 ) => {
-	let lo = cappedLaunch;
+	const fits = (t: number) => {
+		const trial = runShape(distance, (off - t) / 1000, entry, exit);
+		return trial.v0 === entry && trial.v1 === exit && trial.vc <= TOP_RUN &&
+			(!clear || clear(t));
+	};
+	if (!fits(start)) {
+		return;
+	}
+	let lo = start;
 	let hi = limit;
 	while (hi - lo > 1) {
 		const mid = (lo + hi) / 2;
-		const trial = runShape(distance, (off - mid) / 1000, entry, exit);
-		if (trial.v0 === entry && trial.v1 === exit && trial.vc <= TOP_RUN) {
+		if (fits(mid)) {
 			lo = mid;
 		} else {
 			hi = mid;

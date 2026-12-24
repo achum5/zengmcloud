@@ -935,6 +935,22 @@ describe("on through the catch", () => {
 					staged.from.x - staged.to.x, (pickup - 1000) / 1000, entry, staged.v1,
 				).vc;
 				if (entry === 0 && distance === 13) {
+					const defender = track([{
+						...run(600, 1600, 30, 30), steady: true, v0: 14, v1: 14,
+						from: { x: 30, y: 13 }, to: { x: 30, y: 27 },
+					}]);
+					defender.team = 1;
+					defender.pid = 2;
+					const guarded = structuredClone(shooter);
+					assert.strictEqual(throughJumpers(new Map([[5, guarded], [2, defender]]), ball), 1);
+					const earlier = guarded.moves[0]!;
+					assert.isAtLeast(earlier.t0, ball[0]!.t0);
+					assert.strictEqual(earlier.v1, 4.5);
+					for (let t = 600; t <= 1600; t++) {
+						assert.isAbove(Math.hypot(spotAt(guarded, t).x - 30, spotAt(defender, t).y - 20), 1.5);
+					}
+					assert.strictEqual(earlier.t1, 1830);
+					assert.isAtMost(runShape(distance, (1830 - earlier.t0) / 1000, 0, earlier.v1).vc, 18);
 					for (const boundary of ["move", "catch", "possession"]) {
 						const blocked = structuredClone(shooter);
 						const first = blocked.moves[0]!;
