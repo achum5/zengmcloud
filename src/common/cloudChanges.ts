@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2129,
+		date: "2026-12-24",
+		text: "A multiplayer league's server now stops itself before it could cost much. If it locks up, it restarts. If it has used too much, it stops for some hours, the league sees when it's back, and it carries on from where it was. Google has a limit of its own for it as well now. Already set yours up? Run the setup command again to turn this on.",
+	},
+	{
 		n: 2128,
 		date: "2026-12-24",
-		text: "A multiplayer league's server can't run up a bill any more. If it locks up, it restarts itself. If it ever used too much, it stops for some hours, tells the league when it's back, and carries on from where it was. Google also stops it if it ever got to $7 in a month. Already set yours up? Run the setup command again to turn this on.",
+		text: "The question marks on the multiplayer screens now walk you through everything step by step, with pictures of what you'll see: setting up a server, getting your friends in, playing on another device, making somebody a commissioner, and posting to Discord.",
 	},
 	{
 		n: 2127,
