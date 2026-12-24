@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2088,
+		date: "2026-12-23",
+		text: "The new hairstyles look like real ones now. Long braids, locs, twists and cornrows were redrawn from photos of NBA players, with natural hairlines. Curls, the mullet and the rest were redrawn too, and most of them look better in 3D. So were the faded and patchy beards.",
+	},
+	{
 		n: 2087,
 		date: "2026-12-23",
-		text: "The new hairstyles look like real ones now. Long braids, locs, twists, cornrows, curls, the mullet and the rest were redrawn from photos of NBA players, with natural hairlines, and most of them look better in 3D too. The faded and patchy beards were redrawn as well.",
+		text: "Players in 3D games now play by the rules: no more taking the ball back over half court, stepping out of bounds with it, double dribbles, standing in the lane too long or throwing the ball in from on the court. When somebody does break a rule, it's in the play-by-play.",
 	},
 	{
 		n: 2086,

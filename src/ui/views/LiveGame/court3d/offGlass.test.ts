@@ -58,10 +58,11 @@ describe("3D game: down with the board, on the move", () => {
 			return Math.hypot(b.x - a.x, b.y - a.y) / 0.02;
 		};
 		const alone = offGlass(p, v, 0, 200, [], rim, none);
-		assert.isAbove(pace(alone, 600), 2.5);
+		// (As much of it as his pivot foot leaves him.)
+		assert.isAbove(pace(alone, 600), 2);
 		assert.isBelow(pace(alone, 6000), 0.2);
 		const guarded = offGlass(p, v, 0, 200, [{ x: 8, y: 21 }], rim, none);
-		assert.isAbove(guarded.at(1000).x, alone.at(1000).x + 0.4);
+		assert.isAbove(guarded.at(1000).x, alone.at(1000).x + 0.3);
 	});
 
 	test("onto the way he is to go: from where he is and as he is going, all of it given back", () => {

@@ -20,6 +20,7 @@ import {
 	type HandlerAt,
 } from "./learned/dribbleMoves.ts";
 import { steerAlong } from "./routeSteering.ts";
+import { OVER_HALF, PULLS_UP_FROM, pullUpShort } from "./rules.ts";
 import type { BallSeg, CourtTimeline, Move, Sep, Track } from "./director.ts";
 import {
 	beatClock,
@@ -377,6 +378,28 @@ const cornersOf = (want: WantTo, t0: number, t1: number): Corner[] => {
 	return out;
 };
 
+// How fast he is to be going across the floor, or along it, at p on a floor
+// this long that way: as fast as he wants, c, but at a line no faster than he
+// can pull up LINE_ROOM inside it - unless the play has him nearer it than
+// that himself, now or a moment from now (to throw it in, coming on).
+const LINE_ROOM = 1.2;
+const LINE_BRAKE = 0.7;
+const insideLines = (
+	p: number,
+	c: number,
+	now: number,
+	soon: number,
+	size: number,
+): number => {
+	const most = c > 0 ? Math.max(now, soon) : size - Math.min(now, soon);
+	if (most > size - LINE_ROOM) {
+		return c;
+	}
+	const room = (c > 0 ? size - p : p) - LINE_ROOM;
+	const v = Math.sqrt(2 * BRAKE * LINE_BRAKE * Math.max(0, room));
+	return Math.max(-v, Math.min(v, c));
+};
+
 // One man, stepped: where he is every STEP_MS from t0 to t1, following
 // `want`: as near on it as he can be whenever `held`, and on it outright
 // whenever the picture `cut`s.
@@ -411,6 +434,9 @@ export const follow = (
 	// Where he was the step before, and how he was going - carried on from
 	// there (not put where the play has him to start with).
 	before?: Sample,
+	// With the ball over half court, or about to be: the baseline he attacks -
+	// he pulls up short of the line (rules.ts).
+	overAt?: (t: number) => number | undefined,
 ): Sample[] => {
 	const out: Sample[] = [];
 	let p: Pt | undefined = before && { x: before.x, y: before.y };
@@ -615,6 +641,10 @@ export const follow = (
 			cx *= cap / c;
 			cy *= cap / c;
 		}
+		// The lines of the floor he sees coming too: at one no faster than he
+		// can pull up inside it - if the play keeps him inside.
+		cx = insideLines(p.x, cx, W.x, L.x, COURT_W);
+		cy = insideLines(p.y, cy, W.y, L.y, COURT_H);
 		// No quicker than his legs: speeding up as hard as he still can at
 		// the pace he is going, pulling up and turning as hard as a man can.
 		let ax = (cx - vx) / dt;
@@ -705,6 +735,13 @@ export const follow = (
 			p = { x: L.x, y: L.y };
 			vx = 0;
 			vy = 0;
+		}
+		const base = overAt?.(t);
+		if (base !== undefined) {
+			const q = { x: p.x, vx };
+			pullUpShort(q, p.x - vx * dt, out.at(-1)?.vx ?? vx, base, dt);
+			p = { x: q.x, y: p.y };
+			vx = q.vx;
 		}
 		out.push({ t, x: p.x, y: p.y, vx, vy });
 	}
@@ -3841,6 +3878,15 @@ export const stepTimeline = <T extends Stepped>(
 			);
 		}
 	});
+	// The ball up for a jump: each where the play has him till it is tipped, and
+	// nobody sees before then who has it and where that takes him (into the
+	// circle for it is a violation).
+	const tips = tl.beats.flatMap((b) =>
+		b.type === "jumpBall" ? [b.actionStart] : [],
+	);
+	const tillTipped = tips.map((tip): [number, number] => [tip - STEP_MS, tip]);
+	const tossed = (t: number) =>
+		tips.some((tip) => t < tip && t > tip - LOOK_MOST * 1000 - STEP_MS);
 	// (The moment he goes off the floor: there for it, as for one of his
 	// acts, where whatever takes him from there has him.)
 	const offFloor = (tr: (typeof men)[number]): [number, number][] =>
@@ -3872,10 +3918,14 @@ export const stepTimeline = <T extends Stepped>(
 		return rows;
 	};
 	for (const tr of men) {
-		// (His acts - and the moment he goes off the floor.)
+		// (His acts - the moment he goes off the floor, and a jump ball tipped.)
 		helds.set(
 			tr.pid,
-			spansAt([...tr.acts.map((x) => [x.t0, x.t1] as const), ...offFloor(tr)]),
+			spansAt([
+				...tr.acts.map((x) => [x.t0, x.t1] as const),
+				...offFloor(tr),
+				...tillTipped,
+			]),
 		);
 	}
 	// Who has the ball, from when.
@@ -3914,6 +3964,49 @@ export const stepTimeline = <T extends Stepped>(
 	const sharp = spansAt(shots);
 	// Each man stepped after what he wants, over his stretches on the floor
 	// - those of them from `lo` till `hi` (ms), on into `samples`.
+	// When each has the ball over half court in the play - from a second before he
+	// has it, if he keeps it there - and the baseline he attacks (rules.ts).
+	const overHalf = new Map<number, { base: number; spans: Spans }>();
+	for (const tr of men) {
+		const base = rimX(tr.team) < COURT_W / 2 ? 0 : COURT_W;
+		const over = (P: Pt) =>
+			Math.abs(P.x - base) <= OVER_HALF && P.y >= 0 && P.y <= COURT_H;
+		const spans: [number, number][] = [];
+		let has: number | undefined;
+		tl.ball.forEach((s, i) => {
+			if (s.kind !== "hold" || s.pid !== tr.pid) {
+				has = undefined;
+				return;
+			}
+			has ??= s.t0;
+			const after = tl.ball[i + 1];
+			if (after?.kind === "hold" && after.pid === tr.pid) {
+				return;
+			}
+			const a = has;
+			const b = after?.t0 ?? tl.end;
+			const his = tr.moves.filter((m) => m.t0 < b && m.t1 > a);
+			const at = tr.moves.findLast((m) => m.t0 <= a);
+			const u = at ? Math.min(1, (a - at.t0) / Math.max(1, at.t1 - at.t0)) : 0;
+			if (
+				at &&
+				over({
+					x: at.from.x + (at.to.x - at.from.x) * u,
+					y: at.from.y + (at.to.y - at.from.y) * u,
+				}) &&
+				his.every((m) => over(m.to))
+			) {
+				spans.push([a - PULLS_UP_FROM, b]);
+			}
+		});
+		if (spans.length > 0) {
+			overHalf.set(tr.pid, { base, spans: spansAt(spans) });
+		}
+	}
+	const keepsOver = (pid: number, t: number): number | undefined => {
+		const his = overHalf.get(pid);
+		return his?.spans.hit(t, t + 1) ? his.base : undefined;
+	};
 	const stepInto = (
 		tr: (typeof men)[number],
 		want: WantTo,
@@ -3934,6 +4027,9 @@ export const stepTimeline = <T extends Stepped>(
 			}
 		}
 		const his = post.length > 0 ? spansAt([...shots, ...post]) : sharp;
+		const overAt = overHalf.has(tr.pid)
+			? (t: number) => keepsOver(tr.pid, t)
+			: undefined;
 		const begin = beginOf(tr);
 		const end = endOf(tr);
 		tr.shown.forEach(([at, on], k) => {
@@ -3965,6 +4061,7 @@ export const stepTimeline = <T extends Stepped>(
 					seeAt,
 					his,
 					before && a - before.t <= STEP_MS + 1 ? before : undefined,
+					overAt,
 				)) {
 					samples.push(q);
 					stagingTick();
@@ -4466,7 +4563,7 @@ export const stepTimeline = <T extends Stepped>(
 		const want = pathAsked(L.from, L.n, (k, out) =>
 			wantNow(L.from + k * STEP_MS, out),
 		).to;
-		const seeAt = (t: number) => (behind(t) > 0 ? 0 : LOOK_MOST);
+		const seeAt = (t: number) => (behind(t) > 0 || tossed(t) ? 0 : LOOK_MOST);
 		if (defending) {
 			// (Stepped with the rest, a possession at a time: below.)
 			wanted.set(tr.pid, { want, seeAt });
@@ -4487,10 +4584,12 @@ export const stepTimeline = <T extends Stepped>(
 			holderAt,
 			ball: tl.ball,
 			poss: tl.poss,
+			joined: first?.t,
 			cut,
 			sharp,
 			ft,
 			live,
+			keepsOver,
 			skipAt,
 			spans: spansAt,
 			offFloor,

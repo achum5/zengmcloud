@@ -6,8 +6,9 @@ import {
 	playLearned,
 } from "./engine.ts";
 import fx from "./engine.fixture.json" with { type: "json" };
-import { goOnFar, goOnGround, goOnWho, HALF_COURT, offFloor } from "./goOn.ts";
+import { goOnFar, goOnGround, goOnWho, offFloor } from "./goOn.ts";
 import { type Nets, parseNets } from "./nets.ts";
+import { OVER_HALF } from "../rules.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 let N: Nets;
@@ -47,9 +48,9 @@ test("how far off his way a man may be goes with his draw and his pace", () => {
 
 test("over half court with it he may not take it back", () => {
 	// (Going out at 5 ft/s, a foot inside it; and in.)
-	expect(offFloor(HALF_COURT - 1, 25, 0.5, 0, HALF_COURT)).toBe(true);
-	expect(offFloor(HALF_COURT - 1, 25, -0.5, 0, HALF_COURT)).toBe(false);
-	expect(offFloor(HALF_COURT - 1, 25, 0.5, 0)).toBe(false);
+	expect(offFloor(OVER_HALF - 1, 25, 0.5, 0, OVER_HALF)).toBe(true);
+	expect(offFloor(OVER_HALF - 1, 25, -0.5, 0, OVER_HALF)).toBe(false);
+	expect(offFloor(OVER_HALF - 1, 25, 0.5, 0)).toBe(false);
 	let back = 0;
 	for (const { start, result } of cases) {
 		for (let seed = 1; seed <= 6; seed++) {

@@ -28,7 +28,14 @@
 // (The new sim only: called on the play's runs before they are stepped.)
 
 import type { Act, BallSeg, Move, Track } from "../director.ts";
-import { COURT_H, COURT_W, depthOf, inPlay, rimX } from "../geometry.ts";
+import {
+	COURT_H,
+	COURT_W,
+	depthOf,
+	inPlay,
+	type Pt as Spot,
+	rimX,
+} from "../geometry.ts";
 import { RIM_INSET } from "../../courtSpots.ts";
 import {
 	alongShape,
@@ -402,6 +409,9 @@ const setOffInto = (tr: Track, tc: number): boolean => {
 const isStepBackMove = (tr: Track, m: Move) =>
 	tr.acts.some((a) => a.anim === "stepBack" && a.t0 <= m.t0 && a.t1 === m.t1);
 
+const overTheLine = (p: Spot) =>
+	p.x < 0 || p.x > COURT_W || p.y < 0 || p.y > COURT_H;
+
 // Check both sides before changing either one. A catch join must
 // preserve the outside speeds and stay within the available stride time.
 const fitsCatchStride = (move: Move, v0: number, v1: number, end = move.t1) => {
@@ -476,6 +486,11 @@ export const carryThrough = (
 	}
 	const m = moves[k]!;
 	if (isStepBackMove(tr, m)) {
+		return false;
+	}
+	// (Taking it out of bounds to throw it in: he may not let go of it till
+	// both his feet are down over the line.)
+	if (!caught && overTheLine(m.to)) {
 		return false;
 	}
 	const L = len(m);

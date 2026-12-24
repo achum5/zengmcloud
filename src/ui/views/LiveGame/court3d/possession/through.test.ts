@@ -1151,8 +1151,8 @@ describe("on through the catch", () => {
 			for (const start of pickup === 1634 ? [0, 500] : [0]) {
 				for (const [x, speed] of [
 					[3.5, 2.6],
-					// The later start needs more than TOP_RUN to reach 1.5.
-					[2.5, start === 500 ? 0.9 : 1.5],
+					// (Down again as far in from the baseline as a man in play stands.)
+					[2.5, 0.9],
 					[1.4, 0],
 				] as const) {
 					const edge = track(
