@@ -11,7 +11,8 @@ import { newRule } from "../../src/common/scheduleTime.ts";
 import { hashOfKey } from "../key.ts";
 import { GoogleRoom } from "../google.ts";
 import { openCopy, packDevicesCopy, takeOverHooks } from "../league.ts";
-import { asOwner, device, documents, google } from "./google.ts";
+import { asOwner, documents, google } from "./google.ts";
+import { askFor, theCommissioner } from "./people.ts";
 
 const [code, copy, schedule] = process.argv.slice(2) as [
 	string,
@@ -57,26 +58,19 @@ console.log(
 );
 
 if (schedule !== "off") {
-	const phone = await device();
-	await phone.order(code, {
-		tid: 0,
-		name: "autoPlay",
-		param: {
-			enabled: true,
-			rules: [
-				schedule.startsWith("every:")
-					? {
-							...newRule(),
-							mode: "every",
-							everyMinutes: Number(schedule.slice(6)),
-						}
-					: { ...newRule(), mode: "clock", everyMinutes: Number(schedule) },
-			],
-			timeZone: "America/New_York",
-		},
-		key: commissioner,
+	await askFor(code, await theCommissioner(code), "autoPlay", {
+		enabled: true,
+		rules: [
+			schedule.startsWith("every:")
+				? {
+						...newRule(),
+						mode: "every",
+						everyMinutes: Number(schedule.slice(6)),
+					}
+				: { ...newRule(), mode: "clock", everyMinutes: Number(schedule) },
+		],
+		timeZone: "America/New_York",
 	});
-	await phone.wake(code);
 }
 console.log(`On ${schedule}`);
 process.exit(0);
