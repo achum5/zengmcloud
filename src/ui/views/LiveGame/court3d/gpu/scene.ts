@@ -84,7 +84,7 @@ import {
 } from "../scene.ts";
 import { warmupLook } from "../warmup.ts";
 import { FACE_LIFT } from "../sculpt.ts";
-import { CARD_LOOK_MS } from "../resolution.ts";
+import { CARD_LOOK_MS, lookAfter } from "../resolution.ts";
 import { type Lamps, LIT_FACE } from "../lamps.ts";
 import { keyWay } from "../meshOcclude.ts";
 import { BufRing } from "./bufRing.ts";
@@ -507,9 +507,11 @@ type Scene = {
 	// roster's Team Day picture: each wait the page's own thread stopped
 	// till the card is done, 400 ms on Alex's Mac, 2026-12-02.)
 	waits: boolean;
-	// (Times looked at so far: every CARD_PARTS_EVERYth, each part of it.
-	// Frames drawn under test: every BENCH_CARD_EVERYth looked at.)
+	// (Times looked at so far, and of those, the ones at this many pixels:
+	// each further from the next - see lookAfter. Frames drawn under test:
+	// every BENCH_CARD_EVERYth looked at.)
 	looks: number;
+	looked: { px: number; n: number };
 	tested: number;
 	// (This frame's waits for it, if it was waited for: not the page's own
 	// time.)
@@ -520,17 +522,8 @@ type Scene = {
 	// (And what of the arena it wanted it didn't have yet, if anything - for
 	// them to wait for that too, if not for long: see Court3D.tsx warming.)
 	coming: string | undefined;
-	// FOR THE LOG (see gpu/meter.ts lateText): now and then a frame's end
-	// marked on the card, and the next, begun late, asked whether the card was
-	// through it yet - and how long the asking took, the card's own thread
-	// still working through what it was sent. (`ended`: how many frames' ends.
-	// Not each of them marked: Safari's page stands still for the mark till the
-	// card's process is through all of the frame.)
-	fences: boolean;
-	ended: number;
-	fence?: WebGLSync;
-	fencedAt: number;
-	lateCard?: { done: boolean; ms: number };
+	// (The log on: see speedMs.)
+	logged: boolean;
 	// (And with each whole frame timed, the log on, the same sums timed on
 	// the card - its own speed: see cardSpeed.ts.)
 	speedMs?: number;
@@ -539,20 +532,12 @@ type Scene = {
 	boardSent: number;
 	clocksSent: number;
 };
-// (Every so often, ms: a frame waited for - see cardMs. Waited for once,
-// at the end of all of it, for its time in all; every so many times, after
-// each part of it too, for the log - each wait a stall, a phone's picture put
-// away and fetched back again for each part. And each a frame late, most
-// likely: the page waits out the card's whole frame in the middle of its
-// own, and works out the next one after - every 2 s, a frame in 120 on
-// Alex's iPhone, 2026-12-01, of the 2 to 7 in 100 that came late.)
-const CARD_EVERY = 5000;
 // (Its first frames, under black: the page's time on them for the men made
 // ready for the first time, ms - see prepGpu.)
 const WARM_MEN_MS = 6;
-// (Sooner while the picture's size is in question: see resolution.ts
-// CARD_LOOK_MS.)
-const CARD_PARTS_EVERY = 5;
+// (For the log, once a game: the card waited for after each part of a frame
+// as well, at this look.)
+const CARD_PARTS_AT = 2;
 const BENCH_CARD_EVERY = 6;
 export type GpuScene = Scene;
 
@@ -707,13 +692,12 @@ export const gpuScene = (
 		soon: false,
 		waits: true,
 		looks: 0,
+		looked: { px: 0, n: 0 },
 		tested: 0,
 		waited: 0,
 		behind: 0,
 		coming: undefined,
-		fences: false,
-		ended: 0,
-		fencedAt: -Infinity,
+		logged: false,
 		boardSent: 0,
 		clocksSent: 0,
 	};
@@ -745,9 +729,6 @@ const ownOff = (sc: Scene) => {
 	if (soft) {
 		gl.deleteFramebuffer(soft.fb);
 		gl.deleteRenderbuffer(soft.stencil);
-	}
-	if (sc.fence) {
-		gl.deleteSync(sc.fence);
 	}
 };
 export const gpuLost = (sc: GpuScene): boolean =>
@@ -1084,7 +1065,7 @@ export const prepGpu = (
 	const faces: Record<string, number> = side ? sc.faces : {};
 	sc.faces = faces;
 	let facesAt = counted?.faces ?? 0;
-	// Now and then (see cardMs), the card waited for at the end of the frame:
+	// Now and then (see resolution.ts lookAfter), the card waited for at the end of the frame:
 	// how long it took over all of it - or after each part as well: how long
 	// it took over each, the page's own time apart.
 	let probe: "whole" | "parts" | undefined;
@@ -1618,17 +1599,10 @@ export const prepGpu = (
 		}
 		from = performance.now();
 		if (!side) {
-			sc.lateCard = undefined;
 			sc.speedMs = undefined;
 		}
-		if (!side && sc.fence && from - sc.fencedAt > LATE_AFTER_MS) {
-			const st = gl.getSyncParameter(sc.fence, gl.SYNC_STATUS);
-			const asked = performance.now();
-			sc.lateCard = { done: st === gl.SIGNALED, ms: asked - from };
-			from = asked;
-		}
 
-		// Now and then (see cardMs), this frame waited for once it is all
+		// Now and then (see resolution.ts lookAfter), this frame waited for once it is all
 		// handed over (from now: the frame before still on the card counted
 		// in it, the card's time on a frame not thought less of than it is) -
 		// or the frame before finished first, and the card waited for after
@@ -1650,15 +1624,23 @@ export const prepGpu = (
 			!step &&
 			!f.warm &&
 			sc.waits &&
-			from - sc.cardAt > (sc.soon ? CARD_LOOK_MS : CARD_EVERY)
+			from - sc.cardAt >
+				(sc.soon
+					? CARD_LOOK_MS
+					: lookAfter(sc.looked.px === W * H ? sc.looked.n : 0))
 		) {
 			// (Never one of its first frames, under black: the card still
 			// making its programs ready, the page made to wait them out - on a
 			// phone, seconds - and nothing learned of its time on a frame.)
 			sc.looks += 1;
+			if (sc.looked.px !== W * H) {
+				sc.looked = { px: W * H, n: 0 };
+			}
+			sc.looked.n += 1;
 			// (Not each part while the picture's size is in question: the
 			// whole of it, each time.)
-			probe = !sc.soon && sc.looks % CARD_PARTS_EVERY === 0 ? "parts" : "whole";
+			probe =
+				!sc.soon && sc.logged && sc.looks === CARD_PARTS_AT ? "parts" : "whole";
 			if (probe === "parts") {
 				from = waitCard();
 			}
@@ -2492,24 +2474,12 @@ export const prepGpu = (
 		if (probe === "whole") {
 			const done = waitCard();
 			sc.whole = { ms: done - wholeFrom, px: W * H, at: done };
-			// (Only with the log on: see Scene.fences.)
-			sc.speedMs = !step && sc.fences ? cardSpeed(gl) : undefined;
+			sc.speedMs = !step && !sc.soon && sc.logged ? cardSpeed(gl) : undefined;
 		} else if (probe === "parts") {
 			sc.card = card;
 		}
 		if (probe) {
 			sc.cardAt = wholeFrom;
-		}
-		if (sc.fences && !side) {
-			if (sc.fence) {
-				gl.deleteSync(sc.fence);
-				sc.fence = undefined;
-			}
-			sc.ended += 1;
-			if (sc.ended % FENCE_EVERY === 0) {
-				sc.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) ?? undefined;
-				sc.fencedAt = performance.now();
-			}
 		}
 		if (timing && !side) {
 			const done = waitCard();
@@ -2551,13 +2521,6 @@ const titleOf = (
 // (Heads' close-up parts put on the card a frame under black: see
 // headsCloseIn.)
 const PUT_UNSEEN = 6;
-// (A frame begun this long after the one before: late - see Scene.fences.)
-const LATE_AFTER_MS = 25;
-// (One frame's end in so many marked: see Scene.fences. An odd number, not
-// always the same one of the two a game's men are worked out over - see
-// poseBeat.ts.)
-const FENCE_EVERY = 9;
-
 // The shadows the men cast, drawn a third the size of the picture (on a
 // sheet of their own) and laid over the floor drawn back up, so soft-edged
 // (as sprite.ts darkOf has them today) - undefined if the card can't.

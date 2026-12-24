@@ -1,6 +1,7 @@
 import { skipAfter, skippedIn, tightAt } from "./coverage.ts";
 import { besideHere, coarseHere } from "./here.ts";
 import {
+	detailCardLooking,
 	detailCardReading,
 	detailCardSlow,
 	detailFrame,
@@ -439,6 +440,8 @@ const STRIDES_HELD_MS = 30;
 // (On into the next part of the game in the middle of play: from this long
 // before it, screen ms - see seamSoon.)
 const SEAM_AHEAD_MS = 3000;
+// (Held where it is: gone on no further than this, ms of the game.)
+const HELD_STILL_MS = 2;
 // (Held no longer, once the reel has not asked in this long - ms.)
 const CUT_HELD_ASKED_MS = 250;
 // A frame worked out ahead (see tick): for the next, a frame's time on at
@@ -1004,7 +1007,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// held.ts.)
 	const uncounted = glCount && countCard(glCount.held);
 	if (gpu && meter) {
-		gpu.fences = true;
+		gpu.logged = true;
 	}
 	// (Its picture's size there, and the canvas it is shown on, how big it is
 	// laid on the page - see showOn.)
@@ -1103,6 +1106,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	const poses = joinPoseBeat(touch);
 	const shown = makeShown<ReturnType<typeof crewAt>>();
 	let shownTl: CourtTimeline | undefined;
+	// (As last shown - and where the reel was held on black as it went on into
+	// the next part of the game: see its cutLeft.)
+	let lastShown: ReturnType<typeof shown.show> | undefined;
+	let heldAt: number | undefined;
 	// How often it is drawn (see pace.ts) - and whether this frame says
 	// anything about how fast the device draws (not held back, paused).
 	const pacing = besideHere()
@@ -1487,6 +1494,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// onCursor.) The key plays: from the end of the last of them in
 		// the part before, black.
 		const more = game.nextTl;
+		const nextPlan =
+			more && p.timeline && goesOn(p.timeline, more)
+				? game.nextPlan
+				: undefined;
 		const seam =
 			more && p.timeline
 				? more.seams?.find((x) => x.at >= p.timeline!.end - 1)
@@ -1540,7 +1551,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			// and steps since the tip would be worked out again in one frame
 			// (a second and more on a phone). Here, in the break or black
 			// between key plays, nothing to see of it.
+			// (Or, held on black, not worked out on it at all: the men stay as
+			// they were till the next play is cut to. All of them again, for
+			// nobody to see, was a third of a second of the page.)
 			s.cutLeft = CUT_FRAMES;
+			heldAt = reelDone && !reel ? s.t : undefined;
 			noteCut(now);
 			logLine(
 				`on into the next part at ${(s.t / 1000).toFixed(1)} s${s.keyWaitFrom === undefined ? "" : `, held ${((now - s.keyWaitFrom) / 1000).toFixed(1)} s`} (${Math.round(performance.now() - swapFrom)} ms)`,
@@ -1993,29 +2008,38 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			// (Asked by the frame's own time, the same for each of them,
 			// however far behind this one's moment is: see pace.ts lateNow.)
 			const how = poses.at(now + lag);
-			if (shownTl !== tl || !card) {
+			if (heldAt !== undefined && Math.abs(at - heldAt) > HELD_STILL_MS) {
+				heldAt = undefined;
+			}
+			const asHeld = heldAt !== undefined && !replay ? lastShown : undefined;
+			if (!asHeld && (shownTl !== tl || !card)) {
 				shownTl = tl;
 				shown.forget();
 			}
 			const fewer = how.every > 1 && !still && !!card;
-			const between = shown.show(
-				at,
-				still ? 0 : at - s.evalAt,
-				{ ...how, every: fewer ? how.every : 1, cold },
-				(t) =>
-					gameAt(
-						t,
-						t === at ? now : now + (how.apart ? 2 : 1) * frameMs(),
-						fewer,
-					),
-			);
+			const between =
+				asHeld ??
+				shown.show(
+					at,
+					still ? 0 : at - s.evalAt,
+					{ ...how, every: fewer ? how.every : 1, cold },
+					(t) =>
+						gameAt(
+							t,
+							t === at ? now : now + (how.apart ? 2 : 1) * frameMs(),
+							fewer,
+						),
+				);
+			lastShown = between;
 			({ moment, bench } = between);
 			working = { ...between.works, states: between.crew };
 			way = fewer
 				? { n: between.n, part: between.part, apart: how.apart }
 				: undefined;
 			s.evalAt = at;
-			s.cutLeft = Math.max(0, s.cutLeft - 1);
+			if (!asHeld) {
+				s.cutLeft = Math.max(0, s.cutLeft - 1);
+			}
 		}
 		if (!staging && !replay && !pc.paused) {
 			// (Not run through quick, none of those steps looked at: see
@@ -2039,7 +2063,19 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					s.pace,
 				);
 			} else if (p.keyPlan) {
-				cutSoon(tl, p.keyPlan, s.t, s.pace);
+				// (On the game it is cut to in: the next part of it, if that is
+				// gone on into there - on the league's clock at the next cut,
+				// else after the last of the plays there are.)
+				const last = p.keyPlan.at(-1);
+				if (nextPlan && (reel || !last || s.t >= last.t0)) {
+					if (seamFor !== more) {
+						seamFor = more;
+						carryFaces(tl, more!, p.timeline!.end);
+					}
+					cutSoon(more!, nextPlan, s.t, s.pace);
+				} else {
+					cutSoon(tl, p.keyPlan, s.t, s.pace);
+				}
 			} else if (more && seam && goesOn(tl, more)) {
 				seamSoon(tl, more, seam.since, s.t, s.pace);
 			}
@@ -2431,7 +2467,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		if (!staging) {
 			warmFaces(tl, 1);
 		}
-		stridesSoon(tl, s.t, p.keyPlan);
+		stridesSoon(tl, s.t, nextPlan ?? p.keyPlan);
 		const warmMs = performance.now() - warmFrom;
 		const pt = lk.paint;
 		const cr = lk;
@@ -2851,7 +2887,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			// (The card's time on a frame looked at sooner while the
 			// picture's size is in question - see resolution.ts trial.)
 			if (card) {
-				card.soon = cardLooking(cardRes, shownAt);
+				card.soon =
+					cardLooking(cardRes, shownAt) ||
+					(cardRes.keep === "game" && detailCardLooking(shownAt));
 			}
 			if (benchStep()?.free) {
 				benchTick(
@@ -2906,7 +2944,6 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						faces: card?.faces,
 						men: card?.menCount,
 						whole: card?.whole,
-						lateCard: card?.lateCard,
 						cardSpeed: card?.speedMs,
 						board: card?.boardSent,
 						clocks: card?.clocksSent,

@@ -214,6 +214,8 @@ import {
 	lookInLeague,
 } from "../core/sync/joinLeague.ts";
 import {
+	connectDiscord,
+	disconnectDiscord,
 	keepRoom,
 	letGoOfTeam,
 	readyForLink,
@@ -9554,6 +9556,8 @@ const api = {
 		readyForLink,
 		letGoOfTeam,
 		takeTeam,
+		connectDiscord,
+		disconnectDiscord,
 		whoIsHere,
 		getSyncDeviceName,
 		setSyncDeviceName,

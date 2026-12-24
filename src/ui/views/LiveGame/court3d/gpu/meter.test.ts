@@ -161,12 +161,36 @@ describe("late frames", () => {
 				h: 100,
 				gl,
 				board: i === 499 || i === 200 ? 2 : 0,
-				...(late ? { lateCard: { done: false, ms: 6 } } : {}),
 			});
 			t += gap;
 		}
 		expect(lines.filter((l) => l.includes("fps")).at(-1)).toMatch(
-			/late, not the page: 1 of \d+ \(after pictures sent 1, on time 0%; after the scoreboard painted 1, on time 1%;.*; card still on the one before 1 of 1, asking took 6\.0 ms\)/,
+			/late, not the page: 1 of \d+ \(after pictures sent 1, on time 0%; after the scoreboard painted 1, on time 1%;/,
+		);
+	});
+
+	test("the frames lost told by what kept them, over the whole time since the log's last line", () => {
+		const m = makeMeter();
+		const gap = 1000 / 60;
+		let t = 1000;
+		for (let i = 0; t < 11_500; i++) {
+			// (Long before the last couple of seconds: 100 ms worked out ahead,
+			// then one the page didn't keep.)
+			const long = i === 60;
+			const free = i === 90;
+			t += long ? 100 - gap : free ? 25 - gap : 0;
+			meterTick(
+				m,
+				null,
+				t,
+				1,
+				{ held: 1, ahead: long ? 95 : 1, other: 0 },
+				{ gpu: true, fps: 60, w: 100, h: 100 },
+			);
+			t += gap;
+		}
+		expect(lines.filter((l) => l.includes("fps")).at(-1)).toMatch(
+			/ · frames lost 6 \(ahead 5, not the page 0\.5\)/,
 		);
 	});
 

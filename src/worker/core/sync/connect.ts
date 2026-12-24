@@ -152,6 +152,7 @@ import {
 	repairAggregatesFromGames,
 } from "./changeset.ts";
 import { stallTracker, withRescue } from "./connectRescue.ts";
+import { beginDiscordPost } from "./discordRoom.ts";
 import { syncDebugLog } from "./debugLog.ts";
 import { repairLeagueHistory } from "./historyRepair.ts";
 import { checkLeagueIntegrity } from "./leagueIntegrity.ts";
@@ -3882,6 +3883,7 @@ const doConnectSharedLeague = async ({
 		onPendingChange: (count) => {
 			pushPendingUploads(count);
 		},
+		onNotification: beginDiscordPost,
 		onUploadingChange: (progress) => {
 			void toUI("updateLocal", [{ mpSyncUpload: progress }]);
 		},
