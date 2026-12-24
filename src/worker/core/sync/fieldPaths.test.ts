@@ -5,9 +5,10 @@ const player = () => ({
 	pid: 7,
 	tid: 3,
 	injury: { type: "Healthy", gamesRemaining: 0 },
-	stats: [
-		{ season: 2026, tid: 3, gp: 10, pts: 150 },
-	] as Record<string, number>[],
+	stats: [{ season: 2026, tid: 3, gp: 10, pts: 150 }] as Record<
+		string,
+		number
+	>[],
 	transactions: [{ season: 2025, tid: 3, type: "draft" }] as unknown[],
 	ratings: [{ season: 2026, ovr: 60, skills: ["3", "B"] }],
 });

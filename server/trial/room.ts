@@ -53,11 +53,10 @@ console.log(
 
 if (schedule !== "off") {
 	const phone = await device();
-	await phone.order(
-		code,
-		0,
-		"autoPlay",
-		{
+	await phone.order(code, {
+		tid: 0,
+		name: "autoPlay",
+		param: {
 			enabled: true,
 			rules: [
 				schedule.startsWith("every:")
@@ -70,8 +69,8 @@ if (schedule !== "off") {
 			],
 			timeZone: "America/New_York",
 		},
-		commissioner,
-	);
+		key: commissioner,
+	});
 	await phone.wake(code);
 }
 console.log(`On ${schedule}`);

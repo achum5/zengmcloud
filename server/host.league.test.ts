@@ -5,7 +5,7 @@ import {
 	PHASE,
 	PLAYER,
 } from "../src/common/constants.ts";
-import type { OnlineAbout } from "../src/common/onlineLeague.ts";
+import type { OnlineAbout, OnlineGms } from "../src/common/onlineLeague.ts";
 import { isAllStarGame } from "../src/common/specialGames.ts";
 import { makeSeededRandom } from "../src/common/random.ts";
 import { newRule } from "../src/common/scheduleTime.ts";
@@ -25,11 +25,9 @@ import {
 	setClockGamesSimmedHook,
 	setLiveHoldHook,
 } from "../src/worker/core/sync/liveBroadcastHook.ts";
+import { seatOf } from "../src/worker/core/sync/keyHash.ts";
 import { clearRoomAutoPlay } from "../src/worker/core/sync/roomAutoPlayClock.ts";
-import {
-	compressSerialized,
-	serializeChangeset,
-} from "../src/worker/core/sync/serialize.ts";
+import { serializeChangeset } from "../src/worker/core/sync/serialize.ts";
 import type { SimDayClaimDoc } from "../src/worker/core/sync/simDayClaimPolicy.ts";
 import {
 	setRoomAgreedToStopCheck,
@@ -38,7 +36,10 @@ import {
 } from "../src/worker/core/sync/tradeDeadlineGate.ts";
 import { setFaBoardsAsker } from "../src/worker/core/sync/faBoard.ts";
 import { packLeague } from "../src/worker/core/sync/leagueCopy.ts";
-import type { FaBoardEntry } from "../src/worker/core/sync/types.ts";
+import type {
+	DraftReadyEntry,
+	FaBoardEntry,
+} from "../src/worker/core/sync/types.ts";
 import { hashOfKey } from "./key.ts";
 import {
 	LeagueHost,
@@ -50,6 +51,7 @@ import {
 } from "./host.ts";
 import {
 	applyVersion,
+	DEVICES_COPY,
 	openCopy,
 	packCopy,
 	play,
@@ -58,7 +60,8 @@ import {
 	type DevicesCopy,
 } from "./league.ts";
 import type { OrderAnswer } from "../src/common/leagueServer.ts";
-import type { Order } from "./orders.ts";
+import type { Order } from "./calls.ts";
+import type { Seats } from "./seats.ts";
 
 // THE SERVER AND ITS ROOM, over a night on the real clock: woken when it asked
 // to be and in between, brought down at the worst moments, with moves coming
@@ -71,6 +74,16 @@ const conditions = {} as any;
 
 let first: Uint8Array;
 let rosters: Map<number, number[]>;
+
+const teamKey = (tid: number) => hashOfKey(`team ${tid}`);
+// Every team has its GM.
+const allSeats = (): Seats =>
+	Object.fromEntries(
+		Array.from({ length: 30 }, (_, tid) => [
+			tid,
+			{ name: `GM ${tid}`, key: hashOfKey(teamKey(tid)), uid: `gm${tid}` },
+		]),
+	);
 
 class MemoryRoom implements Room {
 	versions: { action: string; serialized: string }[] = [];
@@ -86,6 +99,7 @@ class MemoryRoom implements Room {
 		},
 		copy: { version: 0, path: "first" },
 		commissioner: hashOfKey("the key"),
+		seats: allSeats(),
 	};
 	orders = new Map<string, Order & { answer?: OrderAnswer }>();
 	wakeUps: number[] = [];
@@ -95,20 +109,32 @@ class MemoryRoom implements Room {
 	private readAt = 0;
 	private simDayRead: SimDayClaimDoc | undefined;
 
-	send(tid: number, name: string, param: unknown, at = Date.now()) {
+	send(order: Omit<Order, "id" | "at" | "tid">, at = Date.now()) {
 		const id = `order${this.orders.size}`;
-		this.orders.set(id, { id, tid, name, param, at });
+		this.orders.set(id, { id, tid: 0, at, ...order });
 		return id;
 	}
-	// A commissioner's ask, as a device sends it.
-	ask(name: string, param: unknown, { key = "the key", at = Date.now() } = {}) {
-		const id = this.send(0, name, param, at);
-		this.orders.get(id)!.key = key;
-		return id;
+	private param(label: string, param: unknown, more: object) {
+		const [type, name] = label.split(".");
+		return serializeChangeset({ type, name, param, tid: 0, ...more });
 	}
-	async call(type: string, name: string, param?: unknown, more = {}) {
-		const call = { type, name, param, tid: 0, ...more };
-		return this.ask("call", await compressSerialized(serializeChangeset(call)));
+	// What a GM does, as their device sends it.
+	move(tid: number, label: string, param?: unknown, at?: number, more = {}) {
+		return this.send(
+			{
+				name: "call",
+				param: this.param(label, param, { tid, ...more }),
+				key: teamKey(tid),
+			},
+			at,
+		);
+	}
+	// And a commissioner.
+	ask(name: string, param: unknown) {
+		return this.send({ name, param, key: "the key" });
+	}
+	call(type: string, name: string, param?: unknown, more = {}) {
+		return this.ask("call", this.param(`${type}.${name}`, param, more));
 	}
 	answer(id: string) {
 		return this.orders.get(id)!.answer!;
@@ -131,7 +157,7 @@ class MemoryRoom implements Room {
 		};
 	}
 	// The devices' copy, and the first version they have kept.
-	atDoor: { version: number; pieces: Uint8Array[] } | undefined;
+	atDoor: Omit<DevicesCopy, "format" | "database"> | undefined;
 	since = 1;
 	async devicesCopy() {
 		return (
@@ -145,23 +171,29 @@ class MemoryRoom implements Room {
 		);
 	}
 	async putDevicesCopy({ version, pieces }: DevicesCopy) {
-		if (this.atDoor && this.atDoor.version >= version) {
+		if (this.atDoor && this.atDoor.version > version) {
 			return false;
 		}
 		this.atDoor = { version, pieces };
 		return true;
+	}
+	cleared: number[] = [];
+	async clearGames(now: number) {
+		this.cleared.push(now);
 	}
 	abouts: OnlineAbout[] = [];
 	async putAbout(about: OnlineAbout) {
 		this.abouts.push(about);
 	}
 	begun = true;
-	async begin(host: HostState) {
+	shownGms: OnlineGms | undefined;
+	async begin(host: HostState, gms: OnlineGms) {
 		if (this.begun) {
 			return false;
 		}
 		this.begun = true;
 		this.host = structuredClone(host);
+		this.shownGms = gms;
 		return true;
 	}
 	async fetchVersion(version: number) {
@@ -192,6 +224,9 @@ class MemoryRoom implements Room {
 		if (save.tell) {
 			this.told.push(structuredClone(save.tell));
 		}
+		this.seen = save.gms ?? this.seen;
+		Object.assign(this.ready, save.boards?.ready);
+		Object.assign(this.boards, save.boards?.wanted);
 		if (trouble === "after") {
 			throw new Error("The server went down");
 		}
@@ -213,11 +248,16 @@ class MemoryRoom implements Room {
 	async wakeAt(at: number) {
 		this.wakeUps.push(at);
 	}
-	ready = {};
+	// Whose team is whose, as the devices are told.
+	seen: OnlineGms = {};
+	async gms() {
+		return this.seen;
+	}
+	ready: Record<string, DraftReadyEntry | null> = {};
 	async readyUps() {
 		return this.ready;
 	}
-	boards: Record<string, FaBoardEntry> = {};
+	boards: Record<string, FaBoardEntry | null> = {};
 	async faBoards() {
 		return this.boards;
 	}
@@ -376,7 +416,7 @@ test("the devices let changes go that the server hasn't seen", async () => {
 
 	room.since = room.atDoor.version + 1;
 	room.host.copy = { version: 0, path: "first" };
-	const mine = room.send(0, "release", rosterMove(0));
+	const mine = room.move(0, "main.releasePlayer", rosterMove(0));
 	await server(room).wake();
 	assert.isUndefined(room.why(mine));
 	const { version, path } = room.host.copy;
@@ -441,7 +481,7 @@ test("brought down before or after any save, everything is in once", async () =>
 	};
 	const released = [3, 8, 21].map((tid) => rosters.get(tid)![0]!);
 	for (const [i, tid] of [3, 8, 21].entries()) {
-		room.send(tid, "release", { pids: [released[i]] });
+		room.move(tid, "main.releasePlayer", { pids: [released[i]] });
 	}
 	const failed = await runTill(room, START + 2 * 60 * 60_000);
 	assert(failed > 5);
@@ -464,19 +504,19 @@ test("a move sent before a tip counts for it, however late the server is", async
 	await server(room).wake();
 	const tip = Math.min(...room.wakeUps);
 	const played = room.versions.length;
-	const before = room.send(
+	const before = room.move(
 		5,
-		"release",
+		"main.releasePlayer",
 		{ pids: [rosters.get(5)![0]] },
 		tip - 1,
 	);
-	const after = room.send(
+	const after = room.move(
 		6,
-		"release",
+		"main.releasePlayer",
 		{ pids: [rosters.get(6)![0]] },
 		tip + 1,
 	);
-	vi.setSystemTime(tip + 20 * 60_000);
+	vi.setSystemTime(tip + 60_000);
 	await server(room).wake();
 	assert(room.orders.get(before)!.answer!.ok);
 	assert(room.orders.get(after)!.answer!.ok);
@@ -489,15 +529,40 @@ test("what a GM may not do is refused, and the rest is played", async () => {
 	const room = new MemoryRoom();
 	const theirs = rosters.get(1)![0]!;
 	const refused = [
-		room.send(0, "release", { pids: [theirs] }),
-		room.send(0, "playingTime", { pid: theirs, ptModifier: 0 }),
-		room.send(0, "playingTime", { pid: rosters.get(0)![0], ptModifier: 9 }),
-		room.send(0, "updateGameAttributes", { salaryCap: 1 }),
-		room.send(0, "constructor", {}),
-		room.send(99, "simAtTip", { value: false }),
-		room.send(0, "trade", { give: [theirs], get: [], to: 2 }),
+		room.move(0, "main.releasePlayer", { pids: [theirs] }),
+		room.move(0, "main.updatePlayingTime", { pid: theirs, ptModifier: 0 }),
+		room.move(0, "main.updatePlayingTime", {
+			pid: rosters.get(0)![0],
+			ptModifier: 9,
+		}),
+		room.move(0, "main.updateGameAttributes", { salaryCap: 1 }),
+		room.move(0, "main.constructor", {}),
+		room.move(99, "main.updateSimAtTip", false),
+		room.move(0, "main.proposeTrade", false, undefined, {
+			trade: [
+				{
+					tid: 0,
+					pids: [theirs],
+					pidsExcluded: [],
+					dpids: [],
+					dpidsExcluded: [],
+				},
+				{ tid: 2, pids: [], pidsExcluded: [], dpids: [], dpidsExcluded: [] },
+			],
+		}),
+		// (Its key says whose it is, not what is in it.)
+		room.send({
+			name: "call",
+			param: serializeChangeset({
+				type: "main",
+				name: "releasePlayer",
+				param: { pids: [theirs] },
+				tid: 1,
+			}),
+			key: teamKey(0),
+		}),
 	];
-	const played = room.send(1, "simAtTip", { value: false });
+	const played = room.move(1, "main.updateSimAtTip", false);
 	await server(room).wake();
 	for (const id of refused) {
 		assert.equal(room.orders.get(id)!.answer!.ok, false, id);
@@ -511,18 +576,19 @@ test("what a GM may not do is refused, and the rest is played", async () => {
 test("a day waits for a roster that is over, and goes on once it's put right", async () => {
 	const room = new MemoryRoom();
 	await openCopy(first);
-	const free = (await idb.cache.players.indexGetAll("playersByTid", -1))
-		.sort((a, b) => a.value - b.value)
-		.slice(0, 5);
-	for (const p of free) {
-		const { contractAmount } = await player.moodInfo(p, 4);
-		room.send(4, "sign", { pid: p.pid, amount: contractAmount, exp: 2027 });
+	const free = await idb.cache.players.indexGetAll("playersByTid", -1);
+	const over = free.slice(0, 5).map(({ pid }) => pid);
+	for (const pid of over) {
+		const p = (await idb.cache.players.get(pid))!;
+		p.tid = 4;
+		await idb.cache.players.put(p);
 	}
+	room.copies.set("first", await packCopy(0));
 	await runTill(room, START + 90 * 60_000);
 	assert.include(room.host.autoPlay!.held, "maximum number of players");
 	assert(room.host.autoPlay!.enabled);
 	const stuckAt = room.versions.length;
-	room.send(4, "release", { pids: free.map(({ pid }) => pid) });
+	room.move(4, "main.releasePlayer", { pids: over });
 	await server(room).wake();
 	assert(room.versions.length > stuckAt + 1);
 	assert.equal(room.host.autoPlay!.held, undefined);
@@ -559,7 +625,7 @@ test("a sim that keeps failing is left a while, and tried again", async () => {
 			});
 		assert(down);
 	}
-	const move = room.send(7, "simAtTip", { value: true });
+	const move = room.move(7, "main.updateSimAtTip", true);
 	const { held, nextAt } = await server(room).wake();
 	assert.equal(held, "The sim keeps failing.");
 	assert(room.orders.get(move)!.answer!.ok);
@@ -598,14 +664,14 @@ test("a commissioner's week is saved a day at a time, GMs' moves in between", as
 	const room = await quietRoom();
 	await openCopy(first);
 	const before = await season.getDaysLeftSchedule();
-	const week = await room.call("playMenu", "week");
+	const week = room.call("playMenu", "week");
 	let sims = 0;
 	let move: string | undefined;
 	room.trouble = ({ action, payloads }) => {
 		if (action === "server.sim" && payloads.length > 0) {
 			sims += 1;
 			if (sims === 3) {
-				move = room.send(9, "release", rosterMove(9));
+				move = room.move(9, "main.releasePlayer", rosterMove(9));
 			}
 			// (And it goes on from there after the server went down.)
 			return sims === 4 ? "after" : undefined;
@@ -632,9 +698,9 @@ test("a commissioner's week is saved a day at a time, GMs' moves in between", as
 
 test("a commissioner stops a long sim, and nothing goes on top of one", async () => {
 	const room = await quietRoom();
-	await room.call("playMenu", "month");
+	room.call("playMenu", "month");
 	let sims = 0;
-	const asked: Promise<string>[] = [];
+	const asked: string[] = [];
 	room.trouble = ({ action }) => {
 		if (action === "server.sim") {
 			sims += 1;
@@ -647,7 +713,7 @@ test("a commissioner stops a long sim, and nothing goes on top of one", async ()
 		return undefined;
 	};
 	await runUntilDone(room);
-	const [day, stop] = await Promise.all(asked);
+	const [day, stop] = asked;
 	assert.equal(room.why(day!), "A sim is already running.");
 	assert.equal(room.answer(stop!).ok, true);
 	assert.isAtMost(sims, 3);
@@ -657,28 +723,30 @@ test("a commissioner stops a long sim, and nothing goes on top of one", async ()
 test("only with the key, only what the main device could do, and only in time", async () => {
 	const room = await quietRoom();
 	const played = room.versions.length;
-	const strangers = await room.call("playMenu", "day");
+	const strangers = room.call("playMenu", "day");
 	room.orders.get(strangers)!.key = "another key";
-	const late = await room.call("playMenu", "day");
+	const gms = room.move(3, "playMenu.day");
+	const late = room.call("playMenu", "day");
 	room.orders.get(late)!.at -= 3 * 60_000;
 	const other = [
-		await room.call("main", "releasePlayer", rosterMove(0)),
-		await room.call("main", "constructor"),
-		await room.call("nothing", "day"),
-	];
-	const odd = [
+		room.call("main", "evalOnWorker", "1"),
+		room.call("main", "constructor"),
+		room.call("nothing", "day"),
 		room.ask("call", { type: "playMenu" }),
-		room.ask("autoPlay", { enabled: true, rules: [], timeZone: "UTC" }),
 	];
+	const odd = room.ask("autoPlay", {
+		enabled: true,
+		rules: [],
+		timeZone: "UTC",
+	});
 	await runUntilDone(room);
-	assert.equal(room.why(strangers), "Only a commissioner can do that.");
+	assert.equal(room.why(strangers), "You don't have a team in this league.");
+	assert.equal(room.why(gms), "Only a commissioner can do that.");
 	assert.match(room.why(late)!, /up in time/);
 	for (const id of other) {
 		assert.equal(room.why(id), "The league's server doesn't do that.");
 	}
-	for (const id of odd) {
-		assert.match(room.why(id)!, /^That didn't finish/);
-	}
+	assert.equal(room.why(odd), "Not a schedule");
 	assert.equal(room.versions.length, played);
 });
 
@@ -691,7 +759,7 @@ test("a sim that can't go on says why", async () => {
 		}
 	};
 	const over = await quietRoom(undefined, free);
-	const day = await over.call("playMenu", "day");
+	const day = over.call("playMenu", "day");
 	await runUntilDone(over);
 	const answer = over.answer(day);
 	assert(answer.ok);
@@ -701,12 +769,12 @@ test("a sim that can't go on says why", async () => {
 		const [next] = await season.getSchedule();
 		await league.setGameAttributes({ simStopDays: `${next!.day + 2}` } as any);
 	});
-	await stop.call("playMenu", "week");
+	stop.call("playMenu", "week");
 	await runUntilDone(stop);
 	assert.match(lastTold(stop).stopped!.text, /every team has readied up/);
 	const left = await season.getDaysLeftSchedule();
 	// (Told who hasn't, and on with it anyway.)
-	const across = await stop.call("playMenu", "day", undefined, {
+	const across = stop.call("playMenu", "day", undefined, {
 		crossing: true,
 	});
 	await runUntilDone(stop);
@@ -730,12 +798,7 @@ test("a stop every team has readied up for is auto play's to cross", async () =>
 	await runTill(room, START + 2.5 * 60 * 60_000);
 	assert.equal(room.versions.length, 0);
 	assert(room.host.autoPlay.enabled);
-	room.ready = Object.fromEntries(
-		Array.from({ length: 30 }, (_, tid) => [
-			`gm${tid}`,
-			{ tid, untilPick: day, draftKey: `${g.get("season")}-${g.get("phase")}` },
-		]),
-	);
+	room.ready = allReady(day);
 	await runTill(room, START + 3.5 * 60 * 60_000);
 	assert.deepEqual(
 		[...new Set(room.versions.map((v) => v.action))],
@@ -744,11 +807,16 @@ test("a stop every team has readied up for is auto play's to cross", async () =>
 }, 60_000);
 
 // Every team's ready-up, through a step of the part of the season it is in.
-const allReady = (untilPick: number) =>
+const allReady = (untilPick: number): Record<string, DraftReadyEntry> =>
 	Object.fromEntries(
 		Array.from({ length: 30 }, (_, tid) => [
 			`gm${tid}`,
-			{ tid, untilPick, draftKey: `${g.get("season")}-${g.get("phase")}` },
+			{
+				tid,
+				untilPick,
+				draftKey: `${g.get("season")}-${g.get("phase")}`,
+				name: "",
+			},
 		]),
 	);
 
@@ -758,7 +826,7 @@ test("with no auto play, the server goes on once every team has readied up", asy
 		day = (await season.getSchedule())[0]!.day;
 		await league.setGameAttributes({ simStopDays: `${day}` } as any);
 	});
-	const { gm3: _late, ...others } = allReady(day) as Record<string, unknown>;
+	const { gm3: _late, ...others } = allReady(day);
 	room.ready = others;
 	await server(room).wake();
 	assert.equal(room.versions.length, 0);
@@ -835,7 +903,7 @@ test("a commissioner sets auto play, and a day held by the clock ends with it", 
 	const played = room.versions.length;
 	// (A move as it comes due doesn't make it miss its turn.)
 	vi.setSystemTime(next);
-	room.send(5, "release", rosterMove(5), next - 1);
+	room.move(5, "main.releasePlayer", rosterMove(5), next - 1);
 	await server(room).wake();
 	assert.deepEqual(
 		room.versions.slice(played).map(({ action }) => action),
@@ -846,7 +914,7 @@ test("a commissioner sets auto play, and a day held by the clock ends with it", 
 test("auto play through the season goes a step at a time", async () => {
 	const room = await quietRoom(2);
 	const phases = { season: `${g.get("season")}`, phase: `${PHASE.PLAYOFFS}` };
-	const auto = await room.call("toolsMenu", "autoPlaySeasons", phases);
+	const auto = room.call("toolsMenu", "autoPlaySeasons", phases);
 	await runUntilDone(room);
 	assert(room.answer(auto).ok);
 	assert.equal(g.get("phase"), PHASE.PLAYOFFS);
@@ -877,14 +945,14 @@ test("the All-Stars are the server's, there for everybody once their game is nex
 		}
 	});
 	const year = () => idb.cache.allStars.get(g.get("season"));
-	await room.call("playMenu", "day");
+	room.call("playMenu", "day");
 	await server(room).wake();
 	await followed(room);
 	const picked = (await year())!;
 	assert.isAtLeast(picked.teams[0].length, 1);
 	assert.isUndefined(picked.dunk!.winner);
 
-	const dunks = await room.call("main", "dunkSimNext", "all");
+	const dunks = room.call("main", "dunkSimNext", "all");
 	await server(room).wake();
 	assert.equal(room.why(dunks), undefined);
 	const mine = await sharedRows();
@@ -917,7 +985,7 @@ test("a game a GM's device is playing isn't played by the server", async () => {
 	assert.notDeepEqual(await sharedRows(), now);
 
 	// It claims the game just as the server saves the day with it.
-	const press = await room.call("playMenu", "day");
+	const press = room.call("playMenu", "day");
 	let saves = 0;
 	room.trouble = ({ simDay }) => {
 		if (simDay) {
@@ -969,7 +1037,7 @@ test("a device that went away with its game doesn't stop the day for long", asyn
 		gids: [gid],
 		at: START,
 	};
-	const press = await room.call("playMenu", "day");
+	const press = room.call("playMenu", "day");
 	await server(room).wake();
 	assert.equal(room.answer(press).ok, true);
 	assert.isAtMost(Date.now(), START + 100_000);
@@ -1015,7 +1083,7 @@ test("a league starts on the server from the copy its device made, once", async 
 	assert.equal(g.get("userTid"), 2);
 	assert.deepEqual(await sharedRows(), made);
 	assert.equal(room.abouts.length, 1);
-	const day = await room.call("playMenu", "day");
+	const day = room.call("playMenu", "day");
 	await host.wake();
 	assert(room.answer(day).ok);
 	const mine = await sharedRows();
@@ -1034,10 +1102,12 @@ test("there is nothing to start from before the device's copy is up", async () =
 
 test("once a day both copies are made anew, for whoever comes much later", async () => {
 	const room = await roomJustMade();
-	await server(room).begin(hashOfKey("the key"), 0);
+	await server(room).begin(hashOfKey("the key"), 0, allSeats()[0]);
+	assert.deepEqual(Object.keys(room.shownGms!), ["0"]);
+	assert.equal(room.shownGms![0]!.seat, await seatOf(teamKey(0)));
 	await server(room).wake();
 	assert.equal(room.wakeUps.length, 1);
-	const move = room.send(0, "release", rosterMove(0));
+	const move = room.move(0, "main.releasePlayer", rosterMove(0));
 	await server(room).wake();
 	assert(room.answer(move).ok);
 	assert.equal(room.atDoor!.version, 0);
@@ -1050,7 +1120,7 @@ test("once a day both copies are made anew, for whoever comes much later", async
 	// (Nobody has the changes any more.)
 	room.since = version + 1;
 	room.host.copy = { version: 0, path: "first" };
-	await room.call("playMenu", "day");
+	room.call("playMenu", "day");
 	await server(room).wake();
 	assert.isAbove(room.versions.length, version);
 	assert.equal(await differing(room, await sharedRows()), 0);
@@ -1058,15 +1128,26 @@ test("once a day both copies are made anew, for whoever comes much later", async
 	// Nothing new, nothing made.
 	const { copies, atDoor } = room;
 	const kept = [...copies.keys()];
-	room.host.door = { version: room.versions.length, at: Date.now() };
+	room.host.door = {
+		version: room.versions.length,
+		at: Date.now(),
+		made: DEVICES_COPY,
+	};
 	await server(room).wake();
 	assert.deepEqual([...copies.keys()], kept);
 	assert.equal(room.atDoor, atDoor);
+	// (By a server with another version of the game, it is.)
+	room.host.door.made = "older";
+	const cleared = room.cleared.length;
+	await server(room).wake();
+	assert.notEqual(room.atDoor, atDoor);
+	assert.equal(room.host.door.made, DEVICES_COPY);
+	assert.equal(room.cleared.length, cleared + 1);
 }, 60_000);
 
 test("a long sim lets another league have its turn", async () => {
 	const room = await quietRoom();
-	const month = await room.call("playMenu", "month");
+	const month = room.call("playMenu", "month");
 	const host = server(room);
 	host.othersWait = () => true;
 	room.trouble = ({ action }) => {
@@ -1093,12 +1174,9 @@ test("a GM has their own team's next game played, and it's there to watch", asyn
 	await openCopy(first);
 	const [mine, theirs] = await season.getSchedule(true);
 	const { gid, homeTid } = mine!;
-	const watched = room.send(homeTid, "simMyGame", { gid, watch: true });
-	const others = room.send(homeTid, "simMyGame", {
-		gid: theirs!.gid,
-		watch: true,
-	});
-	const none = room.send(homeTid, "simMyGame", { gid: 123_456 });
+	const watched = room.move(homeTid, "actions.liveGame", gid);
+	const others = room.move(homeTid, "actions.liveGame", theirs!.gid);
+	const none = room.move(homeTid, "actions.simGame", 123_456);
 	await server(room).wake();
 	assert.isUndefined(room.why(watched));
 	assert.isDefined(room.why(others));
@@ -1108,17 +1186,17 @@ test("a GM has their own team's next game played, and it's there to watch", asyn
 	assert.equal(await eachTeamOnceADay(), 1);
 	assert(await idb.cache.games.get(gid));
 
-	const again = room.send(homeTid, "simMyGame", { gid, watch: true });
+	const again = room.move(homeTid, "actions.liveGame", gid);
 	await server(room).wake();
 	assert.isDefined(room.why(again));
 
 	const { gid: next } = (await season.getSchedule(true))[0]!;
-	const pressed = await room.call("actions", "liveGame", next);
+	const pressed = room.call("actions", "liveGame", next);
 	await server(room).wake();
 	assert.isUndefined(room.why(pressed));
 	assert.equal(await eachTeamOnceADay(), 2);
 	// (Then the day, with what is left of it.)
-	const day = await room.call("playMenu", "day");
+	const day = room.call("playMenu", "day");
 	await server(room).wake();
 	assert.isUndefined(room.why(day));
 	assert.equal(await differing(room, await sharedRows()), 0);

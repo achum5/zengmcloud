@@ -3,25 +3,30 @@ import {
 	ORDER_GOOD_FOR_MS,
 	SERVER_ID,
 	serverIn,
-	type CommissionerCall,
 	type LeagueServer,
 	type OrderAnswer,
+	type ServerCall,
 	type ServerOrder,
 } from "../../../common/leagueServer.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
+import type { TradeTeams } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g, local } from "../../util/index.ts";
 import * as toUI from "../../util/toUI.ts";
 import { setSyncEngine } from "./engineHolder.ts";
 import {
 	askServerForAutoPlay,
+	askServerForTeam,
 	askServerToCall,
 	inChargeHere,
 	isCommissioner,
 	leagueServerChanged,
+	seatHere,
+	setServerKeys,
 	setupLeagueServer,
 	teardownLeagueServer,
 	wakeIfWaiting,
+	type ServerKeys,
 } from "./leagueServer.ts";
 import {
 	compressSerialized,
@@ -64,6 +69,7 @@ class ServerRoom {
 	};
 
 	transport: Partial<SyncTransport> = {
+		clientId: "this device",
 		sendOrder: async (id, order) => {
 			if (this.offline) {
 				throw new Error("offline");
@@ -93,9 +99,9 @@ class ServerRoom {
 		},
 	};
 
-	enter(key?: string) {
+	enter(keys: ServerKeys = {}) {
 		setSyncEngine(this.engine as any);
-		setupLeagueServer(this.transport as SyncTransport, key);
+		setupLeagueServer(this.transport as SyncTransport, keys, true);
 	}
 }
 
@@ -133,7 +139,7 @@ describe("a league with a server", () => {
 		room.enter();
 		assert.isFalse(isCommissioner());
 		assert.isFalse(inChargeHere());
-		room.enter("key");
+		room.enter({ commissioner: "key" });
 		assert.isTrue(isCommissioner());
 		assert.isTrue(inChargeHere());
 		// Without a server the key is nothing.
@@ -142,11 +148,11 @@ describe("a league with a server", () => {
 	});
 
 	test("what is pressed is asked for, and its answer comes home", async () => {
-		room.enter("key");
+		room.enter({ commissioner: "key" });
 		const shown = vi.spyOn(toUI, "toUIWithoutWaiting");
 		const went = vi.spyOn(toUI, "toUI");
 		room.answerWith = async ({ param }) => {
-			const call: CommissionerCall = await unpack(param);
+			const call: ServerCall = await unpack(param);
 			assert.deepInclude(call, {
 				type: "main",
 				name: "autoSortRoster",
@@ -186,16 +192,96 @@ describe("a league with a server", () => {
 	});
 
 	test("turned down, it says why and does nothing", async () => {
-		room.enter("key");
+		room.enter({ commissioner: "key" });
 		room.answerWith = async () => ({ ok: false, why: "Not now." });
 		assert.deepEqual(await askServerToCall("playMenu", "day", undefined, {}), {
 			why: "Not now.",
+			threw: undefined,
 		});
 		assert.strictEqual(room.caughtUp, 0);
 	});
 
+	test("a GM asks with their team's key, and a commissioner with theirs", async () => {
+		room.answerWith = async () => ({ ok: true });
+		const keyOf = async (keys: ServerKeys) => {
+			room.sent.clear();
+			room.enter(keys);
+			await askServerToCall("main", "releasePlayer", { pids: [1] }, {});
+			return [...room.sent.values()][0]!.key;
+		};
+		assert.strictEqual(await keyOf({ team: "mine" }), "mine");
+		assert.isFalse(isCommissioner());
+		assert.strictEqual(
+			await keyOf({ team: "mine", commissioner: "key" }),
+			"key",
+		);
+		// (Opening a commissioner's link in a league that is here already.)
+		room.enter({ team: "mine" });
+		setServerKeys({ team: "mine", commissioner: "key" });
+		assert.isTrue(isCommissioner());
+	});
+
+	test("a team is asked for with its key and as this device, by a commissioner too", async () => {
+		room.enter({ team: "mine", commissioner: "key" });
+		room.answerWith = async () => ({ ok: true });
+		await askServerForTeam(3, "Ann");
+		const { name, param, key, uid } = [...room.sent.values()][0]!;
+		assert.deepEqual(
+			{ name, param, key, uid },
+			{
+				name: "takeTeam",
+				param: { tid: 3, name: "Ann" },
+				key: "mine",
+				uid: "this device",
+			},
+		);
+		room.answerWith = async () => ({ ok: false, why: "Bo has that team." });
+		room.sent.clear();
+		let error: any;
+		await askServerForTeam(4, "Ann").catch((error_) => {
+			error = error_;
+		});
+		assert.strictEqual(error.message, "Bo has that team.");
+	});
+
+	test("nobody is told a team's key", async () => {
+		room.enter({ team: "mine" });
+		const seat = await seatHere();
+		assert.match(seat!, /^[\da-f]{12}$/);
+		room.enter();
+		assert.isUndefined(await seatHere());
+	});
+
+	test("what went wrong there goes wrong here", async () => {
+		room.enter({ team: "mine" });
+		room.answerWith = async () => ({ ok: false, why: "Broken.", threw: true });
+		assert.deepEqual(await askServerToCall("main", "ovr", undefined, {}), {
+			why: "Broken.",
+			threw: true,
+		});
+	});
+
+	test("a trade goes with what is in it, and is cleared once it's with them", async () => {
+		const teams: TradeTeams = [
+			{ tid: 7, pids: [1], pidsExcluded: [], dpids: [], dpidsExcluded: [] },
+			{ tid: 8, pids: [2], pidsExcluded: [], dpids: [], dpidsExcluded: [] },
+		];
+		await idb.cache.trade.put({ rid: 0, teams });
+		room.enter({ team: "mine" });
+		const propose = async (value: unknown) => {
+			room.answerWith = async ({ param }) => {
+				assert.deepEqual((await unpack(param)).trade, teams);
+				return { ok: true, value: await pack(value) };
+			};
+			await askServerToCall("main", "proposeTrade", false, {});
+			return (await idb.cache.trade.get(0))!.teams[0].pids.length;
+		};
+		assert.strictEqual(await propose({ accepted: false, message: "No." }), 1);
+		assert.strictEqual(await propose({ accepted: false, offered: true }), 0);
+	});
+
 	test("offline, nothing is left waiting to happen later", async () => {
-		room.enter("key");
+		room.enter({ commissioner: "key" });
 		room.offline = true;
 		const { why } = await askServerToCall("playMenu", "day", undefined, {});
 		assert.match(why!, /Couldn't reach/);
@@ -204,7 +290,7 @@ describe("a league with a server", () => {
 	});
 
 	test("a server that turns calls away is called till it is up", async () => {
-		room.enter("key");
+		room.enter({ commissioner: "key" });
 		room.up = false;
 		room.answerWith = async () => ({ ok: true });
 		const asked = askServerForAutoPlay({
@@ -223,7 +309,7 @@ describe("a league with a server", () => {
 	});
 
 	test("an answer the listener missed is found", async () => {
-		room.enter("key");
+		room.enter({ commissioner: "key" });
 		room.transport.subscribeOrderAnswer = () => () => {};
 		room.answerWith = async () => ({ ok: false, why: "Heard." });
 		const asked = askServerForAutoPlay({
@@ -236,7 +322,7 @@ describe("a league with a server", () => {
 	});
 
 	test("no answer: it gives up, after the server would turn it down", async () => {
-		room.enter("key");
+		room.enter({ commissioner: "key" });
 		let why: string | undefined;
 		void askServerToCall("playMenu", "day", undefined, {}).then((answer) => {
 			why = answer.why;
@@ -249,7 +335,7 @@ describe("a league with a server", () => {
 	});
 
 	test("a sim shows as one from the press till the server is done", async () => {
-		room.enter("key");
+		room.enter({ commissioner: "key" });
 		const seen: (string | undefined)[] = [];
 		room.answerWith = async () => {
 			seen.push(local.serverDoing);
@@ -293,7 +379,7 @@ describe("a league with a server", () => {
 			room.enter();
 			await leagueServerChanged();
 			assert.strictEqual(written, 0);
-			room.enter("key");
+			room.enter({ commissioner: "key" });
 			await leagueServerChanged();
 			await leagueServerChanged();
 			assert.strictEqual(written, 1);

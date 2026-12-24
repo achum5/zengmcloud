@@ -1,9 +1,9 @@
 import clsx from "clsx";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
-import { useState } from "react";
 import { arrayMove } from "@dnd-kit/sortable";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
+import { usePicked } from "../hooks/usePicked.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { getCols } from "../../common/getCols.ts";
 import { useLocal } from "../util/local.ts";
@@ -124,9 +124,41 @@ const Depth = ({
 		"season",
 	]);
 
-	const [sortedPids, setSortedPids] = useState<number[] | undefined>();
-	const [prevPos, setPrevPos] = useState(pos);
-	const [prevPlayers, setPrevPlayers] = useState(players);
+	const [keepSorted, pickKeepSorted] = usePicked(
+		keepRosterSorted,
+		async (keepRosterSorted) => {
+			if (keepRosterSorted) {
+				await handleAutoSortAll();
+			}
+			await toWorker("main", "updateKeepRosterSorted", {
+				tid,
+				keepRosterSorted,
+			});
+		},
+	);
+	const getIDsToSave = (pids: number[]): number[] => {
+		// For baseball lineup where saved IDs are not player IDs
+		if (__SPORT === "baseball" && (pos === "L" || pos === "LP")) {
+			return pids.map((pid) => {
+				const p2 = players.find((p) => p.pid === pid);
+				if (!p2) {
+					throw new Error("Player not found");
+				}
+				return p2.lineupIndex;
+			});
+		}
+
+		return pids;
+	};
+
+	const [picked, pick] = usePicked(
+		{ pos, sortedPids: players.map((p) => p.pid) },
+		({ pos, sortedPids }) =>
+			toWorker("main", "reorderDepthDrag", {
+				pos,
+				sortedPids: getIDsToSave(sortedPids),
+			}),
+	);
 
 	useTitleBar({
 		title: bySport({
@@ -156,27 +188,15 @@ const Depth = ({
 		moreInfoTid: tid,
 	});
 
-	if (pos !== prevPos) {
-		setSortedPids(undefined);
-		setPrevPos(pos);
-	}
-	if (players !== prevPlayers) {
-		setSortedPids(undefined);
-		setPrevPlayers(players);
-	}
-
-	let playersSorted;
-	if (sortedPids !== undefined) {
-		playersSorted = sortedPids.map((pid) => {
-			const p2 = players.find((p) => p.pid === pid);
-			if (!p2) {
-				throw new Error("Player not found");
-			}
-			return p2;
-		});
-	} else {
-		playersSorted = players;
-	}
+	// As it was just sorted here, before it comes back as props
+	const playersPicked =
+		picked.pos === pos
+			? picked.sortedPids
+					.map((pid) => players.find((p) => p.pid === pid))
+					.filter((p) => p !== undefined)
+			: [];
+	const playersSorted =
+		playersPicked.length === players.length ? playersPicked : players;
 
 	let numStarters = 0;
 	let positions: string[];
@@ -221,21 +241,6 @@ const Depth = ({
 			];
 		}
 	}
-
-	const getIDsToSave = (pids: number[]): number[] => {
-		// For baseball lineup where saved IDs are not player IDs
-		if (__SPORT === "baseball" && (pos === "L" || pos === "LP")) {
-			return pids.map((pid) => {
-				const p2 = players.find((p) => p.pid === pid);
-				if (!p2) {
-					throw new Error("Player not found");
-				}
-				return p2.lineupIndex;
-			});
-		}
-
-		return pids;
-	};
 
 	const overrides: Parameters<typeof getCols>[1] = {};
 	for (const rating of ratings) {
@@ -460,16 +465,10 @@ const Depth = ({
 						<input
 							className="form-check-input"
 							type="checkbox"
-							checked={keepRosterSorted}
+							checked={keepSorted}
 							id="ai-sort-user-roster"
-							onChange={async () => {
-								if (!keepRosterSorted) {
-									await handleAutoSortAll();
-								}
-								await toWorker("main", "updateKeepRosterSorted", {
-									tid,
-									keepRosterSorted: !keepRosterSorted,
-								});
+							onChange={() => {
+								pickKeepSorted(!keepSorted);
 							}}
 						/>
 						<label className="form-check-label" htmlFor="ai-sort-user-roster">
@@ -542,24 +541,18 @@ const Depth = ({
 							? {
 									highlightHandle: ({ index }) =>
 										index < numStarters * numLines,
-									onChange: async ({ oldIndex, newIndex }) => {
-										const pids = players.map((p) => p.pid);
-										const newSortedPids = arrayMove(pids, oldIndex, newIndex);
-										setSortedPids(newSortedPids);
-										await toWorker("main", "reorderDepthDrag", {
+									onChange: ({ oldIndex, newIndex }) => {
+										const pids = playersSorted.map((p) => p.pid);
+										pick({
 											pos,
-											sortedPids: getIDsToSave(newSortedPids),
+											sortedPids: arrayMove(pids, oldIndex, newIndex),
 										});
 									},
-									onSwap: async (index1, index2) => {
-										const newSortedPids = players.map((p) => p.pid);
-										newSortedPids[index1] = players[index2].pid;
-										newSortedPids[index2] = players[index1].pid;
-										setSortedPids(newSortedPids);
-										await toWorker("main", "reorderDepthDrag", {
-											pos,
-											sortedPids: getIDsToSave(newSortedPids),
-										});
+									onSwap: (index1, index2) => {
+										const sortedPids = playersSorted.map((p) => p.pid);
+										sortedPids[index1] = playersSorted[index2]!.pid;
+										sortedPids[index2] = playersSorted[index1]!.pid;
+										pick({ pos, sortedPids });
 									},
 								}
 							: undefined

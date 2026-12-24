@@ -27,17 +27,34 @@ and calls `POST /start/{room}` with the server's key and the commissioners'
 nor may one before. It ends with `POST /end/{room}`, for a commissioner only.
 Leagues from before this are as they were: a league mate's device sims those.
 
+**Whatever changes the league is asked for.** No device writes it. A button's
+worker call (`src/worker/core/sync/callInServerLeague.ts`) goes to the server as
+an order, `calls.ts` makes the same call here, and what it did comes back as the
+league's next version. `serverCalls.ts` beside it says who may ask for each call
+there is: a GM, a commissioner, nobody, or that it's only the device's own
+business. One it doesn't list is a commissioner's. The room's rules
+(`rules.ts`) hold every device to it: once a room has a server they take nothing
+of the league from one, only orders and what is on GMs' screens (chat, a game
+being watched).
+
+**GMs.** A GM's device makes a key for their team as it takes it, and sends it
+with everything it asks for. The server keeps its hash (`seats.ts`), and has a
+GM's call done for the team the key opens, whatever else it says, if it's a move
+that team can make (`moves.ts`). The key is in "Your link" on the Multiplayer
+page, for the GM's other devices. A commissioner can let a team go. A trade with
+another GM's team is an offer until that GM proposes the same one
+(`src/worker/core/trade/offers.ts`).
+
 **Commissioners.** A device that joined with the commissioners' link shows
-everything the device in charge of simming would, and what is pressed there
-goes to the server as an order with the link's key
-(`src/worker/core/sync/leagueServer.ts`), played by `commissioner.ts`. The room
-holds only the key's hash. A sim of many days is saved a day at a time, with
-GMs' moves in between, and goes on with every device closed. Any other device
-is a league mate's, as with somebody else in charge of simming.
+everything the device in charge of simming would, and asks with the link's key
+(`src/worker/core/sync/leagueServer.ts`). The room holds only the key's hash. A
+sim of many days (`commissioner.ts`) is saved a day at a time, with GMs' moves
+in between, and goes on with every device closed. Any other device is a league
+mate's, as with somebody else in charge of simming.
 
 **Games to watch**, a GM's own or any a commissioner picks, are played here too
-(`simMyGame` in `orders.ts`, `liveGame`), and watched on the device from what
-the league then has of them (`src/worker/core/sync/gameOnServer.ts`).
+(`actions.liveGame`), and watched on the device from what the league then has of
+them (`src/worker/core/sync/gameOnServer.ts`).
 
 **Ready-ups.** Once every team has readied up for what is next (a pick, a day
 of free agency, the next part of the season, a stop), the server does it, as
@@ -49,13 +66,12 @@ up. The devices keep another in the room, for whoever opens the league's link
 server that has slept through them goes on from that one. Once a day the server
 renews both.
 
-GMs' own moves still go straight to the room.
-
 - `host.ts`: what a wake-up does. Everything about the room goes through its
   `Room`: `google.ts` on Google, one in memory in the tests.
-- `league.ts`: the copy in memory. `orders.ts`: the moves a GM can send.
-  `commissioner.ts`: what a commissioner can have it do. `autoPlay.ts`: what is
-  due, and when the next thing is.
+- `league.ts`: the copy in memory. `calls.ts`: does what an order asks for.
+  `moves.ts`: which of them a GM may make. `seats.ts`: whose team is whose.
+  `commissioner.ts`: long sims. `autoPlay.ts`: what is due, and when the next
+  thing is.
 - `builds.ts`: the game's updates. Each deploy of the site has this server's
   newest build beside it (`tools/build/buildServer.ts`). After a wake-up a
   server looks for one, and the next to start (`start.ts`) runs it. One that
@@ -69,7 +85,7 @@ GMs' own moves still go straight to the room.
   and runs made-up leagues there. How to start it:
   `.github/workflows/server-trial.yml`.
 
-Not done: phone notifications from the server.
+Not done: phone notifications and Discord posts from the server.
 
 ```
 node server/build.ts                    # build/server: what a deploy has of it

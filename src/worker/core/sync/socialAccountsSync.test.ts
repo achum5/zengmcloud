@@ -15,6 +15,7 @@ import { assert, describe, test } from "vitest";
 import { STORES } from "../../db/Cache.ts";
 import { DEVICE_LOCAL_STORES, isDeviceLocal } from "./changeset.ts";
 import { SIM_INERT_STORES } from "./publishGuards.ts";
+import { isChangesetSuppressedCall } from "./skipCapture.ts";
 
 describe("feed accounts across devices", () => {
 	test("the store is shared, not per-device", () => {
@@ -29,35 +30,21 @@ describe("feed accounts across devices", () => {
 		assert.isTrue(SIM_INERT_STORES.has("socialAccounts"));
 	});
 
-	test("the editors are not among the calls that skip capture", async () => {
+	test("the editors are not among the calls that skip capture", () => {
 		// A capture window is what puts a write into a changeset. The suppressed
 		// list is for bulk and read-only paths; an account editor is neither,
 		// and if one ever landed on that list the edit would stay on the device
 		// that made it with nothing to show for it.
-		const source: string = await import(("node" + ":fs") as any).then(
-			(fs: any) =>
-				fs.readFileSync(
-					new URL("../../index.ts", import.meta.url).pathname,
-					"utf8",
-				),
-		);
-		const skipBlock = source.slice(
-			source.indexOf("SKIP_CHANGESET_CAPTURE"),
-			source.indexOf("const isChangesetSuppressedCall"),
-		);
-		assert.isAbove(skipBlock.length, 0, "could not find the skip list");
-		// Sanity: the block really is the skip list.
-		assert.include(skipBlock, '"beforeView"');
 		for (const name of [
 			"socialAccountUpdate",
 			"socialAccountRemove",
 			"socialAccountsBatch",
 		]) {
-			assert.notInclude(skipBlock, `"${name}"`, name);
+			assert.isFalse(isChangesetSuppressedCall("main", name), name);
 		}
 		// And a live game's page reporting it over is - it writes nothing to the
 		// league, and refused mid-catch-up it left "Live game in progress" up
 		// for good.
-		assert.include(skipBlock, '"onLiveSimOver"');
+		assert.isTrue(isChangesetSuppressedCall("main", "onLiveSimOver"));
 	});
 });

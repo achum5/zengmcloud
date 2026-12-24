@@ -1,3 +1,5 @@
+import type { TradeTeams } from "./types.ts";
+
 export const hashSavedTrade = (
 	tradeTeams: [
 		{
@@ -20,4 +22,25 @@ export const hashSavedTrade = (
 		tradeTeams[1].pids.sort((a, b) => a - b),
 		tradeTeams[1].dpids.sort((a, b) => a - b),
 	]);
+};
+
+export const tradeTeamsOf = (hash: string): TradeTeams => {
+	const values = JSON.parse(hash);
+
+	return [
+		{
+			tid: values[0],
+			pids: values[1],
+			dpids: values[2],
+			pidsExcluded: [],
+			dpidsExcluded: [],
+		},
+		{
+			tid: values[3],
+			pids: values[4],
+			dpids: values[5],
+			pidsExcluded: [],
+			dpidsExcluded: [],
+		},
+	];
 };

@@ -282,7 +282,7 @@ const TradingBlock = ({
 		});
 	};
 
-	const handleRemove = (tid: number) => {
+	const handleRemove = ({ tid }: { tid: number }) => {
 		setState((prevState) => ({
 			...prevState,
 			offers: prevState.offers.filter((offer) => offer.tid !== tid),
@@ -616,7 +616,7 @@ const TradingBlock = ({
 									handleNegotiate(offer.tid, offer.pids, offer.dpids);
 								}}
 								onRemove={() => {
-									handleRemove(offer.tid);
+									handleRemove(offer);
 								}}
 								salaryCap={salaryCap}
 								salaryCapType={salaryCapType}

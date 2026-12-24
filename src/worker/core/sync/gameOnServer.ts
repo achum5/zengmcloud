@@ -7,28 +7,12 @@ import { isCollegeGid } from "../../../common/college.ts";
 import type { Conditions } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { helpers, local, toUI } from "../../util/index.ts";
-import { shownSchoolSid } from "../collegeLevel/shownSchool.ts";
 import { beforeLiveResult } from "../game/beforeLiveResult.ts";
 import { clockGamePayload, startLiveBroadcast } from "./connect.ts";
-import {
-	askServerToCall,
-	askServerToMove,
-	isCommissioner,
-} from "./leagueServer.ts";
+import { askServerToCall } from "./leagueServer.ts";
 
 const ask = (gid: number, watch: boolean, conditions: Conditions) =>
-	isCommissioner()
-		? askServerToCall(
-				"actions",
-				watch ? "liveGame" : "simGame",
-				gid,
-				conditions,
-			)
-		: askServerToMove(
-				"simMyGame",
-				{ gid, sid: shownSchoolSid(), watch },
-				conditions,
-			);
+	askServerToCall("actions", watch ? "liveGame" : "simGame", gid, conditions);
 
 // Everybody who may play in it, as a result has them.
 const lineups = async (gid: number) => {
@@ -51,7 +35,7 @@ export const playGameOnServer = async (
 	gid: number,
 	watch: boolean,
 	conditions: Conditions,
-): Promise<{ why?: string }> => {
+): Promise<{ why?: string; threw?: true }> => {
 	if (!watch) {
 		return ask(gid, false, conditions);
 	}
@@ -60,10 +44,10 @@ export const playGameOnServer = async (
 	// (From before its result can get here.)
 	await beforeLiveResult(gid, await lineups(gid));
 
-	const { why } = await ask(gid, true, conditions);
+	const { why, threw } = await ask(gid, true, conditions);
 	if (local.liveSimGid !== gid) {
 		// (Walked out on meanwhile. It counts all the same.)
-		return { why };
+		return { why, threw };
 	}
 	const payload = why === undefined ? await clockGamePayload(gid) : undefined;
 	if (!payload) {

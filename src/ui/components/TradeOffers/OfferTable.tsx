@@ -22,7 +22,7 @@ import { orderBy } from "../../../common/utils.ts";
 import type { OfferType } from "./Offer.tsx";
 import { wrappedActionCell } from "../../components/wrappedActionCell.ts";
 
-export const OfferTable = ({
+export const OfferTable = <Offer extends OfferType>({
 	assetCols,
 	challengeNoRatings,
 	getAssetColContents,
@@ -43,10 +43,10 @@ export const OfferTable = ({
 		dpids: number[];
 		dpidsUser: number[];
 	}) => void;
-	handleRemove?: (tid: number) => void;
+	handleRemove?: (offer: Offer) => void;
 	// When every offer trades away the same players (Trading Block)
 	hideTradeMood?: boolean;
-	offers: OfferType[];
+	offers: Offer[];
 } & Pick<LocalStateUI, "salaryCap" | "salaryCapType">) => {
 	const { hideTeamRatings, teamInfoCache, userTid } = useLocal([
 		"hideTeamRatings",
@@ -212,7 +212,7 @@ export const OfferTable = ({
 								className="btn-close ms-2 p-0"
 								title="Remove trade from list"
 								onClick={() => {
-									handleRemove(offer.tid);
+									handleRemove(offer);
 								}}
 							/>
 						) : null}

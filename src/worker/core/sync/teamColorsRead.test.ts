@@ -6,22 +6,16 @@
 // A pure read never opens one.
 
 import { assert, describe, test } from "vitest";
+import { isChangesetSuppressedCall } from "./skipCapture.ts";
 
 describe("team colors in a shared league", () => {
-	test("the color reads skip capture, so the guard never turns them away", async () => {
-		const source: string = await import(("node" + ":fs") as any).then(
-			(fs: any) =>
-				fs.readFileSync(
-					new URL("../../index.ts", import.meta.url).pathname,
-					"utf8",
-				),
-		);
-		const skipBlock = source.slice(
-			source.indexOf("SKIP_CHANGESET_CAPTURE"),
-			source.indexOf("const isChangesetSuppressedCall"),
-		);
-		assert.include(skipBlock, '"beforeView"');
-		assert.include(skipBlock, '"getAllTeamColorsUI"');
-		assert.include(skipBlock, '"getTeamColorsUI"');
+	test("the color reads skip capture, so the guard never turns them away", () => {
+		for (const name of [
+			"beforeView",
+			"getAllTeamColorsUI",
+			"getTeamColorsUI",
+		]) {
+			assert.isTrue(isChangesetSuppressedCall("main", name), name);
+		}
 	});
 });

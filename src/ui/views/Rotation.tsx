@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
+import { usePicked } from "../hooks/usePicked.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { MoreLinks } from "../components/MoreLinks.tsx";
 import { InjuryIcon } from "../components/InjuryIcon.tsx";
@@ -51,7 +52,7 @@ const cloneGrid = (grid: RotationGrid): RotationGrid =>
 	);
 
 const Rotation = ({
-	auto,
+	auto: savedAuto,
 	editable,
 	enabled,
 	generated,
@@ -84,7 +85,6 @@ const Rotation = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [tid, stintsKey, numPeriods, periodLength]);
 
-	const canEdit = editable && !auto;
 	// A school's coach is the user: there's no other coach to hand it to.
 	const school = isSchoolTid(tid);
 
@@ -95,6 +95,8 @@ const Rotation = ({
 		};
 		await toWorker("main", "updateRotation", { tid, rotation });
 	};
+	const [auto, pickAuto] = usePicked(savedAuto, (auto) => save(grid, auto));
+	const canEdit = editable && !auto;
 
 	const saveStints = async (nextStints: RotationStint[]) => {
 		const next = rotationToGrid(nextStints, pids, numPeriods, periodLength);
@@ -179,8 +181,8 @@ const Rotation = ({
 							type="checkbox"
 							checked={auto}
 							id="rotation-auto"
-							onChange={async () => {
-								await save(grid, !auto);
+							onChange={() => {
+								pickAuto(!auto);
 							}}
 						/>
 						<label className="form-check-label" htmlFor="rotation-auto">

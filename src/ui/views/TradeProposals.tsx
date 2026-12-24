@@ -9,7 +9,33 @@ import { TradeNotAllowed } from "../components/TradeNotAllowed.tsx";
 import { TradeSummaryOffers } from "../components/TradeOffers/TradeSummaryOffers.tsx";
 import { getTradeBlockedReason } from "../../common/transactionPhases.ts";
 
-const TradeProposals = ({ offers, seed }: View<"tradeProposals">) => {
+// What GMs have offered each other, where a league's server passes that on.
+const GmOffers = ({
+	layout,
+	offers,
+	title,
+}: {
+	layout: "table" | "list";
+	offers: View<"tradeProposals">["gmOffers"];
+	title: string;
+}) =>
+	offers.length > 0 ? (
+		<>
+			<h2>{title}</h2>
+			<TradeSummaryOffers
+				layout={layout}
+				offers={offers}
+				onRemove={({ hash }) => {
+					void toWorker("main", "dropTradeOffer", hash);
+				}}
+			/>
+		</>
+	) : null;
+
+const TradeProposals = ({
+	ai: { offers, seed },
+	gmOffers,
+}: View<"tradeProposals">) => {
 	const {
 		challengeNoTrades,
 		gameOver,
@@ -57,8 +83,22 @@ const TradeProposals = ({ offers, seed }: View<"tradeProposals">) => {
 		(offer) => !removedTids.includes(offer.tid),
 	);
 
+	const gmOffersToYou = gmOffers.filter((offer) => !offer.yours);
+	const yourOffers = gmOffers.filter((offer) => offer.yours);
+
 	return (
 		<>
+			<GmOffers
+				layout={tradeOffersSwitch.value}
+				offers={gmOffersToYou}
+				title="From other GMs"
+			/>
+			<GmOffers
+				layout={tradeOffersSwitch.value}
+				offers={yourOffers}
+				title="Your offers"
+			/>
+			{gmOffers.length > 0 ? <h2>From AI teams</h2> : null}
 			<p>
 				These are trade proposals from up to 5 AI teams. New teams will appear
 				here every 10 games.
@@ -79,7 +119,7 @@ const TradeProposals = ({ offers, seed }: View<"tradeProposals">) => {
 			<TradeSummaryOffers
 				layout={tradeOffersSwitch.value}
 				offers={filteredOffers}
-				onRemove={(tid) => {
+				onRemove={({ tid }) => {
 					setRemovedTids((prevTids) => [...prevTids, tid]);
 				}}
 			/>

@@ -1,6 +1,8 @@
 // What an online league says about itself to somebody who has only its link,
 // and to its own Multiplayer page.
 
+import type { OwnAttributes } from "./leagueServer.ts";
+
 export type OnlineTeam = {
 	tid: number;
 	region: string;
@@ -18,7 +20,14 @@ export type OnlineAbout = {
 
 // Who runs a team. A team let go of has an entry with nobody in it, which is
 // how the device that had it knows.
-export type OnlineGm = { name: string; uid?: string };
+export type OnlineGm = {
+	name: string;
+	uid?: string;
+	// In a league with a server: whose key it goes by, as far as anybody is told
+	// (leagueServer.ts seatId), and the school they coach.
+	seat?: string;
+	own?: OwnAttributes;
+};
 export type OnlineGms = Record<number, OnlineGm>;
 
 // The league's copy (worker/core/sync/leagueCopy.ts): `version` is the one it
@@ -42,6 +51,7 @@ export type LeagueAtDoor = {
 	copy?: OnlineCopy;
 	version: number;
 	uid: string;
+	hasServer: boolean;
 };
 
 // Where the league's news goes in Discord (worker/core/sync/discord.ts).

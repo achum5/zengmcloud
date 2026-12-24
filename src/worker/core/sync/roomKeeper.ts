@@ -10,7 +10,15 @@ import {
 import { league } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
-import { g, helpers, lock, sim, toUI } from "../../util/index.ts";
+import {
+	g,
+	helpers,
+	lock,
+	sim,
+	toUI,
+	updatePlayMenu,
+	updateStatus,
+} from "../../util/index.ts";
 import { afterAction } from "./afterAction.ts";
 import { checkApplyGuard } from "./applyGuard.ts";
 import { resolveSyncLocalName } from "./connect.ts";
@@ -19,7 +27,16 @@ import { beginEdit } from "./editTurns.ts";
 import { getSyncEngine } from "./engineHolder.ts";
 import { firebaseConfig, type FirebaseConfig } from "./firebaseConfig.ts";
 import { COPY_FORMAT, packLeague } from "./leagueCopy.ts";
-import { inChargeHere } from "./leagueServer.ts";
+import {
+	askServerForTeam,
+	askServerToFreeTeam,
+	inChargeHere,
+	isCommissioner,
+	keepOwn,
+	leagueServer,
+	seatHere,
+	simmedByServer,
+} from "./leagueServer.ts";
 import { loadSyncBackend } from "./loadSyncBackend.ts";
 import { RESULTS, tryDiscordLink, type DiscordHook } from "./discord.ts";
 import { openDiscordForum, setDiscordRoom } from "./discordRoom.ts";
@@ -67,6 +84,7 @@ type Keeping = {
 	tooFarBehind: boolean;
 	discord: RoomDiscord | undefined;
 	about: string | undefined;
+	saidName: string | undefined;
 	saidHereAt: number;
 	saidHereTid: number | undefined;
 };
@@ -249,7 +267,8 @@ const makeCopy = async (keep: Keeping, room: Room) => {
 
 const copyDue = (keep: Keeping, wantedAt?: number) => {
 	const engine = getSyncEngine();
-	if (!engine) {
+	// (A league's server makes it itself.)
+	if (!engine || leagueServer()) {
 		return false;
 	}
 	if (wantedAt !== undefined) {
@@ -313,9 +332,57 @@ const edit = async (change: () => Promise<void>) => {
 	await toUI("realtimeUpdate", [["gameAttributes"]]);
 };
 
+// The same in a league with a server of its own, which knows its GMs by their
+// keys: whatever team is this one's is this device's.
+const keepSeat = async (keep: Keeping, room: Room) => {
+	if (keep.gms === undefined || !leagueServer()) {
+		return;
+	}
+	const seat = await seatHere();
+	const gms = Object.entries(keep.gms).filter(([, { name }]) => name !== "");
+	const name = await resolveSyncLocalName();
+	const mine = gms.find(([, gm]) => gm.seat === seat);
+	let tid = g.get("userTid");
+	if (mine) {
+		if (Number(mine[0]) !== tid && !isCommissioner()) {
+			await switchHere(Number(mine[0]));
+		}
+		tid = Number(mine[0]);
+		if (mine[1].own) {
+			await keepOwn(mine[1].own);
+		}
+		// (Two devices of one GM may each have a name for them: the last to
+		// open the league.)
+		if (mine[1].name === name) {
+			return;
+		}
+	} else {
+		// (From before it had its keys; or new, and nobody's.)
+		const before = gms.find(([, { uid }]) => uid === room.uid);
+		if (before) {
+			tid = Number(before[0]);
+		} else if (keep.gms[tid] || !g.get("userTids").includes(tid)) {
+			return;
+		}
+	}
+	if (keep.saidName === name) {
+		return;
+	}
+	keep.saidName = name;
+	try {
+		await askServerForTeam(tid, name);
+	} catch (error) {
+		keep.saidName = undefined;
+		throw error;
+	}
+};
+
 // This device's team is its GM's, by name, and one the computer keeps its
 // hands off.
 const keepTeam = async (keep: Keeping, room: Room) => {
+	if (simmedByServer()) {
+		return keepSeat(keep, room);
+	}
 	const tid = g.get("userTid");
 	const there = keep.gms?.[tid];
 	if (keep.gms === undefined || there?.name === "") {
@@ -401,7 +468,7 @@ const tick = async (keep: Keeping) => {
 		await lookAround(keep);
 	}
 	await keepTeam(keep, room);
-	if (inChargeHere() && engine.isCaughtUp()) {
+	if (inChargeHere() && !leagueServer() && engine.isCaughtUp()) {
 		const about = await leagueAbout();
 		const json = JSON.stringify(about);
 		keep.about ??= JSON.stringify((await room.readAbout()) ?? null);
@@ -468,6 +535,7 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 		tooFarBehind: false,
 		discord: undefined,
 		about: undefined,
+		saidName: undefined,
 		saidHereAt: 0,
 		saidHereTid: undefined,
 	};
@@ -540,6 +608,9 @@ export const letGoOfTeam = async (tid: number) => {
 	if (!room) {
 		throw new Error("Not connected.");
 	}
+	if (simmedByServer()) {
+		return askServerToFreeTeam(tid);
+	}
 	await room.freeTeam(tid);
 	await league.setGameAttributes({
 		userTids: g.get("userTids").filter((userTid) => userTid !== tid),
@@ -547,14 +618,23 @@ export const letGoOfTeam = async (tid: number) => {
 	await toUI("realtimeUpdate", [["gameAttributes"]]);
 };
 
+const switchHere = async (tid: number) => {
+	await league.setGameAttributes({ userTid: tid });
+	await updateStatus();
+	await updatePlayMenu();
+	await toUI("realtimeUpdate", [["firstRun"]]);
+};
+
 export const takeTeam = async (tid: number) => {
 	const room = keeping?.room;
 	if (!room) {
 		throw new Error("Not connected.");
 	}
-	await room.takeTeam(tid, await resolveSyncLocalName());
-	await league.setGameAttributes({ userTid: tid });
-	await toUI("realtimeUpdate", [["firstRun"]]);
+	const name = await resolveSyncLocalName();
+	await (simmedByServer()
+		? askServerForTeam(tid, name)
+		: room.takeTeam(tid, name));
+	await switchHere(tid);
 };
 
 // The league's news in the friends' own Discord from now on, by a link one of

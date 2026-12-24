@@ -6,6 +6,11 @@
 import "../shims.ts";
 import "../../src/worker/index.ts";
 import { readFile } from "node:fs/promises";
+import type { ServerCall } from "../../src/common/leagueServer.ts";
+import {
+	decompressSerialized,
+	deserializeChangeset,
+} from "../../src/worker/core/sync/serialize.ts";
 import { idb } from "../../src/worker/db/index.ts";
 import { g } from "../../src/worker/util/index.ts";
 import { GoogleRoom } from "../google.ts";
@@ -52,19 +57,30 @@ const found: any[] = await asOwner.firestore(
 	`${documents}/leagues/${code}:runQuery`,
 	{ body: { structuredQuery: { from: [{ collectionId: "orders" }] } } },
 );
-const asked = count(
-	found.flatMap(({ document }) => {
-		const { answer, name, param, tid } = document?.fields ?? {};
-		const type = { sign: "freeAgent", release: "release" }[
-			name?.stringValue as string
-		];
-		if (!type || !answer.mapValue?.fields.ok.booleanValue) {
+const signedAndReleased = await Promise.all(
+	found.map(async ({ document }) => {
+		const { answer, name, param } = document?.fields ?? {};
+		if (
+			name?.stringValue !== "call" ||
+			!answer.mapValue?.fields.ok.booleanValue
+		) {
 			return [];
 		}
-		const { pid, pids = [pid] } = JSON.parse(param.stringValue);
-		return pids.map((one: number) => `${type} ${one} ${tid.integerValue}`);
+		const call = deserializeChangeset(
+			await decompressSerialized(JSON.parse(param.stringValue)),
+		) as unknown as ServerCall;
+		const type = {
+			acceptContractNegotiation: "freeAgent",
+			releasePlayer: "release",
+		}[call.name];
+		if (!type) {
+			return [];
+		}
+		const { pid, pids = [pid] } = call.param as any;
+		return pids.map((one: number) => `${type} ${one} ${call.tid}`) as string[];
 	}),
 );
+const asked = count(signedAndReleased.flat());
 const happened = count(
 	(await idb.league.getAll("events")).flatMap((event) =>
 		!before.has(event.eid) &&

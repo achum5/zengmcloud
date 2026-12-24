@@ -4,20 +4,33 @@ type Undo = () => Promise<boolean>;
 type InvalidateOn = "advanceDay" | "leagueChange" | "newPhase" | "transaction";
 
 export class UndoLog {
-	private nextKey = 0;
+	private nextKey: number;
+	private whose: () => unknown;
 	private log: Map<
 		number,
 		{
 			invalidateOn: Set<InvalidateOn>;
 			undo: Undo;
+			by: unknown;
 		}
 	> = new Map();
+
+	// `whose`: who is doing what is being done. What somebody else did isn't
+	// theirs to undo.
+	constructor(firstKey = 0, whose: () => unknown = () => undefined) {
+		this.nextKey = firstKey;
+		this.whose = whose;
+	}
 
 	add(undo: Undo, invalidateOn: InvalidateOn[]) {
 		const key = this.nextKey;
 		this.nextKey += 1;
 
-		this.log.set(key, { invalidateOn: new Set(invalidateOn), undo });
+		this.log.set(key, {
+			invalidateOn: new Set(invalidateOn),
+			undo,
+			by: this.whose(),
+		});
 
 		return key;
 	}
@@ -43,7 +56,7 @@ export class UndoLog {
 
 	async undo(key: number) {
 		const entry = this.log.get(key);
-		if (entry) {
+		if (entry && entry.by === this.whose()) {
 			const response = await entry.undo();
 			this.remove(key);
 			return response;

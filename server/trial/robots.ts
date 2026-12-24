@@ -5,10 +5,12 @@
 
 import "../shims.ts";
 import "../../src/worker/index.ts";
-import { player } from "../../src/worker/core/index.ts";
+import type { ServerCall } from "../../src/common/leagueServer.ts";
+import api from "../../src/worker/api/index.ts";
 import { idb } from "../../src/worker/db/index.ts";
 import { g } from "../../src/worker/util/index.ts";
 import { GoogleRoom } from "../google.ts";
+import { hashOfKey } from "../key.ts";
 import { applyVersion, openCopy, takeOverHooks } from "../league.ts";
 import { asOwner, device, documents, google } from "./google.ts";
 
@@ -65,12 +67,21 @@ const signing = async (tid: number) => {
 	try {
 		const free = (await roster(-1)).slice(0, 25);
 		for (const p of free.sort(() => Math.random() - 0.5)) {
-			const mood = await player.moodInfo(p, tid);
-			if (mood.willing && mood.contractAmount <= g.get("minContract") + 200) {
+			// (As their device would open talks with him.)
+			const talks = await api.main.getNegotiationProps(p.pid);
+			const option =
+				typeof talks === "string"
+					? undefined
+					: talks.contractOptions.find(
+							({ amount, disabledReason }) =>
+								disabledReason === undefined &&
+								amount * 1000 <= g.get("minContract") + 200,
+						);
+			if (option) {
 				return {
 					pid: p.pid,
-					amount: mood.contractAmount,
-					exp: g.get("season") + 1,
+					amount: option.amount * 1000,
+					exp: option.exp,
 				};
 			}
 		}
@@ -78,49 +89,72 @@ const signing = async (tid: number) => {
 		g.setWithoutSavingToDB("userTid", had);
 	}
 };
-const pickMove = async (tid: number): Promise<[string, unknown]> => {
+type Move = Pick<ServerCall, "name" | "param" | "trade">;
+const pickMove = async (tid: number): Promise<Move> => {
 	const mine = await roster(tid);
 	const kind = Math.random();
 	if (mine.length < 15 && (kind < 0.3 || mine.length < 14)) {
 		const sign = await signing(tid);
 		if (sign) {
-			return ["sign", sign];
+			return { name: "acceptContractNegotiation", param: sign };
 		}
 	}
 	if (kind < 0.5 && mine.length >= 14) {
-		return ["release", { pids: [mine.at(-1)!.pid] }];
+		return { name: "releasePlayer", param: { pids: [mine.at(-1)!.pid] } };
 	}
 	if (kind < 0.7) {
-		return [
-			"playingTime",
-			{
+		return {
+			name: "updatePlayingTime",
+			param: {
 				pid: oneOf(mine.slice(0, 8)).pid,
 				ptModifier: oneOf([0, 0.75, 1, 1.25, 1.5]),
 			},
-		];
+		};
 	}
 	if (kind < 0.8) {
 		const to = (tid + 1 + Math.floor(Math.random() * 29)) % 30;
 		const theirs = await roster(to);
-		return ["trade", { give: [mine[9]!.pid], get: [theirs[9]!.pid], to }];
+		const nothing = {
+			pids: [],
+			pidsExcluded: [],
+			dpids: [],
+			dpidsExcluded: [],
+		};
+		return {
+			name: "proposeTrade",
+			param: undefined,
+			trade: [
+				{ ...nothing, tid, pids: [mine[9]!.pid] },
+				{ ...nothing, tid: to, pids: [theirs[9]!.pid] },
+			],
+		};
 	}
-	return [
-		"rosterOrder",
-		{ pids: mine.map((p) => p.pid).sort(() => Math.random() - 0.5) },
-	];
+	return {
+		name: "reorderRosterDrag",
+		param: mine.map((p) => p.pid).sort(() => Math.random() - 0.5),
+	};
 };
 
-const sent: string[] = [];
+const sent: { id: string; tid: number }[] = [];
 const wakes: number[] = [];
 let wokenAgain = 0;
 let wakesFailed = 0;
 const gm = async (tid: number) => {
 	const phone = await device();
+	// (Their team's key: the same one the next time this runs.)
+	const key = hashOfKey(`${code} ${tid}`);
+	await phone.order(code, {
+		tid,
+		name: "takeTeam",
+		param: { tid, name: `Robot ${tid}` },
+		key,
+	});
 	const waiting: Promise<void>[] = [];
 	for (let i = 0; i < Number(moves); i++) {
 		await sleep((Math.random() * 2 * Number(seconds) * 1000) / Number(moves));
-		const [name, param] = await alone(() => pickMove(tid));
-		sent.push(await phone.order(code, tid, name, param));
+		const move = await alone(() => pickMove(tid));
+		const id = await phone.call(code, { type: "main", tid, ...move }, key);
+		sent.push({ id, tid });
 		waiting.push(
 			phone.wake(code).then(
 				({ ms, tries }) => {
@@ -143,7 +177,9 @@ await Promise.all(Array.from({ length: Number(gms) }, (_, i) => gm(i % 30)));
 const answered = async () => {
 	const found: any[] = await asOwner.firestore(`${documents}:batchGet`, {
 		body: {
-			documents: sent.map((id) => `${documents}/leagues/${code}/orders/${id}`),
+			documents: sent.map(
+				({ id }) => `${documents}/leagues/${code}/orders/${id}`,
+			),
 		},
 	});
 	return found.map(({ found: { fields } }) => ({

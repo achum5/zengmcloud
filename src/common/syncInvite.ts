@@ -7,8 +7,7 @@
 // the host's Firebase web config (which is public by design - see
 // firebaseConfig.ts) into a single opaque token.
 //
-// A league with a server of its own (leagueServer.ts) has a second one, for its
-// commissioners: the same with their key in it.
+// (With the keys of a league that has a server of its own: leagueInvite.ts.)
 //
 // A plain room code (no prefix) is returned unchanged with no config, so it
 // keeps using the default project exactly as before.
@@ -62,6 +61,7 @@ export const encodeSyncInvite = (
 	code: string,
 	config: FirebaseConfig,
 	commissionerKey?: string,
+	teamKey?: string,
 ): string => {
 	const trimmed = code.trim();
 	if (!trimmed) {
@@ -72,7 +72,14 @@ export const encodeSyncInvite = (
 	}
 	return (
 		INVITE_PREFIX +
-		toBase64(JSON.stringify({ c: trimmed, f: config, k: commissionerKey }))
+		toBase64(
+			JSON.stringify({
+				c: trimmed,
+				f: config,
+				k: commissionerKey,
+				t: teamKey,
+			}),
+		)
 	);
 };
 
@@ -82,7 +89,12 @@ export const encodeSyncInvite = (
 // treated as a (nonexistent) plain room code.
 export const decodeSyncInvite = (
 	input: string,
-): { code: string; config?: FirebaseConfig; commissionerKey?: string } => {
+): {
+	code: string;
+	config?: FirebaseConfig;
+	commissionerKey?: string;
+	teamKey?: string;
+} => {
 	const trimmed = input.trim();
 	if (!trimmed.startsWith(INVITE_PREFIX)) {
 		return { code: trimmed };
@@ -95,7 +107,7 @@ export const decodeSyncInvite = (
 		throw new Error("This invite code is invalid or corrupted.");
 	}
 
-	const obj = parsed as { c?: unknown; f?: unknown; k?: unknown };
+	const obj = parsed as { c?: unknown; f?: unknown; k?: unknown; t?: unknown };
 	if (
 		typeof obj.c !== "string" ||
 		obj.c.trim() === "" ||
@@ -110,5 +122,6 @@ export const decodeSyncInvite = (
 		...(typeof obj.k === "string" && obj.k !== ""
 			? { commissionerKey: obj.k }
 			: {}),
+		...(typeof obj.t === "string" && obj.t !== "" ? { teamKey: obj.t } : {}),
 	};
 };

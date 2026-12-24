@@ -149,11 +149,14 @@ const SHARE_RETRY_MS = 15_000;
 
 export const createClockGamePlays = ({
 	transport,
+	clearsOld = () => true,
 	endsAt,
 	now = roomNow,
 	log,
 }: {
 	transport: () => ClockGameTransport | undefined;
+	// (A league's own server does it itself.)
+	clearsOld?: () => boolean;
 	// When a game's live part is over; undefined: it is.
 	endsAt: (gid: number) => number | undefined;
 	now?: () => number;
@@ -173,7 +176,7 @@ export const createClockGamePlays = ({
 
 	const clearOld = async () => {
 		const to = transport();
-		if (clearing || !to?.clearOldClockGames) {
+		if (clearing || !to?.clearOldClockGames || !clearsOld()) {
 			return;
 		}
 		clearing = true;

@@ -82,6 +82,7 @@ export const gameAttributesKeysGameState: GameAttributeKey[] = [
 	"tradeProposalsSeed",
 	"numProgRerolls",
 	"userTradeMark",
+	"tradeOffers",
 ];
 export const gameAttributesKeysTeams: GameAttributeKey[] = ["confs", "divs"];
 export const gameAttributesCache: GameAttributeKey[] = [
@@ -883,6 +884,7 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	// a shared league's ready-ups can ask to be taken back by the next one
 	// (sync/draftReady.ts). Empty until the first.
 	userTradeMark: "",
+	tradeOffers: [],
 	rpdPot: true,
 	// Daily progs (player/dailyProgsLeague.ts): off unless a league turns it
 	// on (League Settings, Players) - new leagues too (Alex, 12-18).

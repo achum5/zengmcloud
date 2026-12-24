@@ -95,7 +95,16 @@ const CANARY_SKIP_STORES = new Set([
 	"savedTradingBlock",
 	"messages",
 ]);
-const CANARY_SKIP_GAME_ATTRIBUTES = new Set(["userTid", "tradeProposalsSeed"]);
+const CANARY_SKIP_GAME_ATTRIBUTES = new Set([
+	"userTid",
+	"userSid",
+	"followSid",
+	"collegeWatchOnly",
+	"userSidHistory",
+	"hideRatingsOnesDigitUserTeamToo",
+	"tradeProposalsSeed",
+	"teamFinancesPlan",
+]);
 // One report per store per session - the first hit identifies the code path,
 // repeats would just spam.
 const canaryReported = new Set<string>();

@@ -1,8 +1,10 @@
 import type { OwnServer } from "../../../common/leagueServer.ts";
 import { g, logEvent } from "../../util/index.ts";
+import { resolveSyncLocalName } from "./connect.ts";
 import { syncDebugLog } from "./debugLog.ts";
 import { type AnySyncEngine, getSyncEngine } from "./engineHolder.ts";
-import { leagueServer } from "./leagueServer.ts";
+import { hashOf } from "./keyHash.ts";
+import { leagueServer, type ServerKeys } from "./leagueServer.ts";
 import { readyForLink } from "./roomKeeper.ts";
 
 // A LEAGUE JUST PUT ONLINE GETS ITS SERVER: its owner's (server/), which from
@@ -16,22 +18,12 @@ const LONGEST_PAUSE_MS = 15_000;
 // It's said once, when it takes this long.
 const SAY_SO_MS = 2 * 60_000;
 
-const hashOf = async (key: string) => {
-	const hash = await crypto.subtle.digest(
-		"SHA-256",
-		new TextEncoder().encode(key),
-	);
-	return [...new Uint8Array(hash)]
-		.map((byte) => byte.toString(16).padStart(2, "0"))
-		.join("");
-};
-
 let startingFor: AnySyncEngine | undefined;
 
 export const startOnServer = async (
 	{ url, key }: OwnServer,
 	code: string,
-	commissionerKey: string,
+	{ commissioner, team }: Required<ServerKeys>,
 ) => {
 	const engine = getSyncEngine();
 	if (!engine || engine === startingFor) {
@@ -49,8 +41,13 @@ export const startOnServer = async (
 					method: "POST",
 					body: JSON.stringify({
 						key,
-						commissioner: await hashOf(commissionerKey),
+						commissioner: await hashOf(commissioner),
 						tid: g.get("userTid"),
+						seat: {
+							name: await resolveSyncLocalName(),
+							key: await hashOf(team),
+							uid: engine.clientId,
+						},
 					}),
 				});
 				// (The room says so next, and this is over.)

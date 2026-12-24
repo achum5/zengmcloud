@@ -2,6 +2,11 @@
 // They run on GitHub as the project's deployer (GOOGLE_TOKEN), or here against
 // the emulators (LOCAL=1).
 
+import type { ServerCall, ServerOrder } from "../../src/common/leagueServer.ts";
+import {
+	compressSerialized,
+	serializeChangeset,
+} from "../../src/worker/core/sync/serialize.ts";
 import type { Google } from "../googleCalls.ts";
 
 const env = (name: string) => {
@@ -16,7 +21,7 @@ export const local = process.env.LOCAL === "1";
 const project = local ? "demo-zengm" : env("PROJECT");
 export const google: Google = {
 	project,
-	bucket: local ? "copies" : env("BUCKET"),
+	bucket: local ? (process.env.BUCKET ?? "copies") : env("BUCKET"),
 	queue: { location: "", name: "" },
 	wakeUrl: env("WAKE_URL"),
 	account: "",
@@ -89,40 +94,53 @@ export const device = async () => {
 		{ body: { returnSecureToken: true } },
 	);
 	const token = signIn.idToken as string;
-	return {
-		// A move, stamped with Google's time.
-		order: (
-			code: string,
-			tid: number,
-			name: string,
-			param: unknown,
-			// (A commissioner's.)
-			key?: string,
-		) => {
-			const id = crypto.randomUUID();
-			return send(`${firestoreBase}/${documents}:commit`, token, {
-				body: {
-					writes: [
-						{
-							update: {
-								name: `${documents}/leagues/${code}/orders/${id}`,
-								fields: {
-									tid: { integerValue: String(tid) },
-									name: { stringValue: name },
-									param: { stringValue: JSON.stringify(param) },
-									...(key === undefined ? {} : { key: { stringValue: key } }),
-									answer: { nullValue: null },
-								},
+	const uid = signIn.localId as string;
+	// What it asks the league's server, stamped with Google's time.
+	const order = async (
+		code: string,
+		{ tid, name, param, key }: ServerOrder,
+	) => {
+		const id = crypto.randomUUID();
+		await send(`${firestoreBase}/${documents}:commit`, token, {
+			body: {
+				writes: [
+					{
+						update: {
+							name: `${documents}/leagues/${code}/orders/${id}`,
+							fields: {
+								tid: { integerValue: String(tid) },
+								name: { stringValue: name },
+								param: { stringValue: JSON.stringify(param) },
+								...(key === undefined ? {} : { key: { stringValue: key } }),
+								uid: { stringValue: uid },
+								answer: { nullValue: null },
 							},
-							updateTransforms: [
-								{ fieldPath: "at", setToServerValue: "REQUEST_TIME" },
-							],
-							currentDocument: { exists: false },
 						},
-					],
-				},
-			}).then(() => id);
-		},
+						updateTransforms: [
+							{ fieldPath: "at", setToServerValue: "REQUEST_TIME" },
+						],
+						currentDocument: { exists: false },
+					},
+				],
+			},
+		});
+		return id;
+	};
+	return {
+		uid,
+		order,
+		// Straight to the room, as only its rules can stop.
+		firestore: (path: string, init?: { method?: string; body?: unknown }) =>
+			send(`${firestoreBase}/${path}`, token, init),
+		// One of the game's own calls (../calls.ts), with the key of whoever makes
+		// it.
+		call: async (code: string, call: ServerCall, key?: string) =>
+			order(code, {
+				tid: call.tid,
+				name: "call",
+				param: await compressSerialized(serializeChangeset(call as any)),
+				key,
+			}),
 		// How long the answer to the wake-up took, and what the server says it did.
 		wake: async (code: string) => {
 			const started = performance.now();

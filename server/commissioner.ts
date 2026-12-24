@@ -1,112 +1,25 @@
-// WHAT A COMMISSIONER MAY ASK FOR: whatever the device in charge of simming
-// could do (common/leagueServer.ts), run here by the game's own calls. The key
-// that goes with the ask is from the commissioner's invite; the server keeps
-// only its hash.
+// WHAT A COMMISSIONER SETS GOING: a sim of many days, and auto play.
 
-import type {
-	CommissionerAutoPlay,
-	CommissionerCall,
-	OrderAnswer,
-	Said,
-} from "../src/common/leagueServer.ts";
-import type { Conditions } from "../src/common/types.ts";
-import api from "../src/worker/api/index.ts";
+import type { CommissionerAutoPlay } from "../src/common/leagueServer.ts";
 import {
 	closeClockDay,
 	getClockDay,
 } from "../src/worker/core/game/clockDay.ts";
-import {
-	isPlayoffDayAdvanceCall,
-	isSimAuthorityLockedCall,
-} from "../src/worker/core/sync/actionLabels.ts";
-import {
-	compressSerialized,
-	decompressSerialized,
-	deserializeChangeset,
-	serializeChangeset,
-} from "../src/worker/core/sync/serialize.ts";
-import {
-	allowCrossingNextSimStop,
-	clearCrossingNextSimStop,
-} from "../src/worker/core/sync/tradeDeadlineGate.ts";
 import type { RoomAutoPlay } from "./autoPlay.ts";
-import { asUser, nextOf, type Rest } from "./league.ts";
-
-// (Room for it beside the league's changes in one save.)
-const LONGEST_VALUE = 400_000;
-
-export type Asked = { said: Said[]; goTo?: string };
-
-export const readCall = async (param: unknown) => {
-	if (typeof param !== "string") {
-		throw new Error("Not a call");
-	}
-	return deserializeChangeset(
-		await decompressSerialized(param),
-	) as unknown as CommissionerCall;
-};
-
-export const isStop = ({ type, name }: CommissionerCall) =>
-	type === "playMenu" && (name === "stop" || name === "stopAuto");
-
-// Why it isn't done, if it isn't: only what the device in charge of simming
-// could do, and no sim on top of one part way through.
-export const mayNotCall = (
-	{ type, name }: CommissionerCall,
-	simming: boolean,
-) => {
-	if (
-		!isSimAuthorityLockedCall(type, name) ||
-		!Object.hasOwn((api as any)[type] ?? {}, name)
-	) {
-		return "The league's server doesn't do that.";
-	}
-	if (simming && isPlayoffDayAdvanceCall(type, name)) {
-		return "A sim is already running.";
-	}
-};
-
-// Runs it, for what it gives back (answer) and has to say.
-export const runCall = async (
-	{ type, name, param, tid, sid, crossing }: CommissionerCall,
-	asked: Asked,
-) => {
-	if (crossing) {
-		allowCrossingNextSimStop();
-	}
-	try {
-		return await asUser({ tid, sid }, () =>
-			(api as any)[type][name](param, { asked } satisfies Conditions),
-		);
-	} finally {
-		clearCrossingNextSimStop();
-	}
-};
-
-export const answerWith = async (
-	value: unknown,
-	{ said, goTo }: Asked,
-): Promise<OrderAnswer> => {
-	const packed =
-		value === undefined
-			? undefined
-			: await compressSerialized(serializeChangeset(value as any));
-	return {
-		ok: true,
-		...(packed !== undefined && packed.length < LONGEST_VALUE
-			? { value: packed }
-			: {}),
-		...(said.length > 0 ? { said } : {}),
-		...(goTo === undefined ? {} : { goTo }),
-	};
-};
+import type { Asked } from "./calls.ts";
+import { asUser, nextOf, type Rest, type User } from "./league.ts";
 
 // A sim of many days on its way, and whose it is.
-export type LongSim = { rest: Rest; tid?: number; sid?: number };
+export type LongSim = User & { rest: Rest };
 
 export const nextDayOf = ({ rest, ...user }: LongSim, asked: Asked) => {
 	const run = nextOf(rest, { asked });
-	return run && (() => asUser(user, run));
+	return (
+		run &&
+		(async () => {
+			await asUser(user, run);
+		})
+	);
 };
 
 const onClock = (autoPlay: RoomAutoPlay | undefined) =>

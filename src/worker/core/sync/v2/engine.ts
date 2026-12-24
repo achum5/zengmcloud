@@ -3151,7 +3151,7 @@ export class SyncEngineV2 {
 		notifications?: SyncNotification[],
 		onQueued?: () => void,
 	): Promise<"confirmed" | "queued" | { turnedDown: string }> {
-		if (changes.length === 0) {
+		if (changes.length === 0 || (await this.leftToServer())) {
 			return "confirmed";
 		}
 		const changeset: Changeset = { changes };
@@ -3555,6 +3555,21 @@ export class SyncEngineV2 {
 			| undefined;
 	}
 
+	// A league with a server of its own is written by nobody else, and the room
+	// wouldn't take it (server/rules.ts): whatever waits here from before that
+	// goes nowhere.
+	private async leftToServer(): Promise<boolean> {
+		if (!this.authority?.server) {
+			return false;
+		}
+		for (const id of await this.pendingIds()) {
+			syncDebugLog("v2:dropped-server-league", { id });
+			await this.removePending(id);
+			await this.takeNotifications(id);
+		}
+		return true;
+	}
+
 	private async doDrain(): Promise<boolean> {
 		if (this.stopped) {
 			return false;
@@ -3564,6 +3579,9 @@ export class SyncEngineV2 {
 		// the WRONG league's marker and could mint versions from it.
 		if (!checkApplyGuard()) {
 			return false;
+		}
+		if (await this.leftToServer()) {
+			return true;
 		}
 		// A follower does not publish into the middle of a sim (see
 		// publishGuards.ts). The change is already made locally and durably

@@ -1,33 +1,12 @@
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
-import type { TradeTeams } from "../../common/types.ts";
+import { tradeTeamsOf } from "../../common/hashSavedTrade.ts";
 import isUntradable from "../core/trade/isUntradable.ts";
 import { augmentOffers } from "./trade.ts";
 import { addInlinePlayerInfo } from "./tradeProposals.ts";
 import { PLAYER } from "../../common/constants.ts";
 import { last, orderBy } from "../../common/utils.ts";
 import { defineView } from "../util/defineView.ts";
-
-const savedTradeHashToTradeTeams = (hash: string): TradeTeams => {
-	const values = JSON.parse(hash);
-
-	return [
-		{
-			tid: values[0],
-			pids: values[1],
-			dpids: values[2],
-			pidsExcluded: [],
-			dpidsExcluded: [],
-		},
-		{
-			tid: values[3],
-			pids: values[4],
-			dpids: values[5],
-			pidsExcluded: [],
-			dpidsExcluded: [],
-		},
-	];
-};
 
 const getOffers = async () => {
 	const userTid = g.get("userTid");
@@ -36,9 +15,7 @@ const getOffers = async () => {
 		(savedTrade) => savedTrade.tid === userTid,
 	);
 
-	const offers = savedTrades.map((savedTrade) =>
-		savedTradeHashToTradeTeams(savedTrade.hash),
-	);
+	const offers = savedTrades.map((savedTrade) => tradeTeamsOf(savedTrade.hash));
 
 	return orderBy(
 		(await augmentOffers(offers)).map((offer, i) => {

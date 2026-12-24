@@ -293,8 +293,8 @@ const Trade = (props: View<"trade">) => {
 		// A trade with another human GM's team (a league mate's, or another of
 		// yours in multi-team mode) is settled between the two GMs, not by the
 		// AI: it goes through once this GM says theirs accepted it (and it's
-		// legal - trade.propose).
-		if (humanPartner) {
+		// legal - trade.propose). A league's own server asks theirs.
+		if (humanPartner && !mpSyncServer) {
 			const proceed = await confirm(
 				`Did the ${otherTeamName} GM accept this trade offer?`,
 				{
@@ -358,6 +358,7 @@ const Trade = (props: View<"trade">) => {
 		challengeNoRatings,
 		challengeNoTrades,
 		gameOver,
+		mpSyncServer,
 		otherTeamsWantToHire,
 		phase,
 		spectator,
@@ -368,6 +369,7 @@ const Trade = (props: View<"trade">) => {
 		"challengeNoRatings",
 		"challengeNoTrades",
 		"gameOver",
+		"mpSyncServer",
 		"otherTeamsWantToHire",
 		"phase",
 		"spectator",

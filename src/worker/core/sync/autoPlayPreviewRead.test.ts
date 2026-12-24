@@ -9,22 +9,12 @@
 
 import { afterEach, assert, describe, test } from "vitest";
 import { changeTracker } from "../../db/changeTracker.ts";
+import { isChangesetSuppressedCall } from "./skipCapture.ts";
 import { storeCounts } from "./v2/applyVersion.ts";
 
 describe("auto play preview in a shared league", () => {
-	test("the preview read skips capture", async () => {
-		const source: string = await import(("node" + ":fs") as any).then(
-			(fs: any) =>
-				fs.readFileSync(
-					new URL("../../index.ts", import.meta.url).pathname,
-					"utf8",
-				),
-		);
-		const skipBlock = source.slice(
-			source.indexOf("const SKIP_CHANGESET_CAPTURE"),
-			source.indexOf("const isChangesetSuppressedCall"),
-		);
-		assert.include(skipBlock, '"getAutoPlayPreview"');
+	test("the preview read skips capture", () => {
+		assert.isTrue(isChangesetSuppressedCall("main", "getAutoPlayPreview"));
 	});
 
 	describe("why: a captured call's drain takes another action's writes", () => {

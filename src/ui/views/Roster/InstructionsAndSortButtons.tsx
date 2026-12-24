@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { View } from "../../../common/types.ts";
+import { usePicked } from "../../hooks/usePicked.ts";
 import { toWorker } from "../../util/toWorker.ts";
 
 // (tid is the user's team, or the school he coaches on the college level.)
@@ -19,28 +20,36 @@ const KeepSorted = ({
 	keepRosterSorted: boolean;
 	tid: number;
 	className: string;
-}) => (
-	<div className={className}>
-		<input
-			className="form-check-input"
-			type="checkbox"
-			checked={keepRosterSorted}
-			id="ai-sort-user-roster"
-			onChange={async () => {
-				if (!keepRosterSorted) {
-					await handleAutoSort(tid);
-				}
-				await toWorker("main", "updateKeepRosterSorted", {
-					tid,
-					keepRosterSorted: !keepRosterSorted,
-				});
-			}}
-		/>
-		<label className="form-check-label" htmlFor="ai-sort-user-roster">
-			Keep auto sorted
-		</label>
-	</div>
-);
+}) => {
+	const [checked, pick] = usePicked(
+		keepRosterSorted,
+		async (keepRosterSorted) => {
+			if (keepRosterSorted) {
+				await handleAutoSort(tid);
+			}
+			await toWorker("main", "updateKeepRosterSorted", {
+				tid,
+				keepRosterSorted,
+			});
+		},
+	);
+	return (
+		<div className={className}>
+			<input
+				className="form-check-input"
+				type="checkbox"
+				checked={checked}
+				id="ai-sort-user-roster"
+				onChange={() => {
+					pick(!checked);
+				}}
+			/>
+			<label className="form-check-label" htmlFor="ai-sort-user-roster">
+				Keep auto sorted
+			</label>
+		</div>
+	);
+};
 
 // THE REFRESHED LOOK'S: the roster's buttons, "Keep auto sorted" and Play
 // Through Injuries, small, up by the team's logo (see .roster-top) - over the

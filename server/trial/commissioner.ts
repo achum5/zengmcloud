@@ -4,12 +4,7 @@
 
 import "../shims.ts";
 import "../../src/worker/index.ts";
-import type { CommissionerCall } from "../../src/common/leagueServer.ts";
 import { newRule } from "../../src/common/scheduleTime.ts";
-import {
-	compressSerialized,
-	serializeChangeset,
-} from "../../src/worker/core/sync/serialize.ts";
 import { asOwner, device, documents } from "./google.ts";
 
 const [code] = process.argv.slice(2) as [string];
@@ -25,13 +20,7 @@ const version = async () =>
 const simming = async () =>
 	(await read("control/authority")).server.mapValue.fields.simming?.stringValue;
 
-const ask = async (
-	what: string,
-	name: string,
-	param: unknown,
-	key = process.env.COMMISSIONER,
-) => {
-	const id = await phone.order(code, 0, name, param, key);
+const answerTo = async (what: string, id: string) => {
 	void phone.wake(code).catch(() => {});
 	for (;;) {
 		const { answer, answeredAt, at } = await read(`orders/${id}`);
@@ -53,20 +42,15 @@ const ask = async (
 		await sleep(300);
 	}
 };
-const call = async (name: string, key?: string) => {
-	const call: CommissionerCall = {
-		type: "playMenu",
+const press = async (name: string, key = process.env.COMMISSIONER) =>
+	answerTo(
 		name,
-		param: undefined,
-		tid: 0,
-	};
-	await ask(
-		name,
-		"call",
-		await compressSerialized(serializeChangeset(call as any)),
-		key,
+		await phone.call(
+			code,
+			{ type: "playMenu", name, param: undefined, tid: 0 },
+			key,
+		),
 	);
-};
 const done = async () => {
 	const from = Date.now();
 	while ((await simming()) !== undefined) {
@@ -77,20 +61,28 @@ const done = async () => {
 	);
 };
 
-await call("day", "somebody else's key");
-await call("day");
-await call("week");
+await press("day", "somebody else's key");
+await press("day");
+await press("week");
 await done();
-await call("month");
+await press("month");
 await sleep(6000);
-await call("stop");
+await press("stop");
 await done();
-const autoPlay = (enabled: boolean) =>
-	ask(`auto play ${enabled ? "on" : "off"}`, "autoPlay", {
-		enabled,
-		rules: [{ ...newRule(), mode: "every", everyMinutes: 1 }],
-		timeZone: "America/New_York",
-	});
+const autoPlay = async (enabled: boolean) =>
+	answerTo(
+		`auto play ${enabled ? "on" : "off"}`,
+		await phone.order(code, {
+			tid: 0,
+			name: "autoPlay",
+			param: {
+				enabled,
+				rules: [{ ...newRule(), mode: "every", everyMinutes: 1 }],
+				timeZone: "America/New_York",
+			},
+			key: process.env.COMMISSIONER,
+		}),
+	);
 await autoPlay(true);
 await sleep(75_000);
 await autoPlay(false);

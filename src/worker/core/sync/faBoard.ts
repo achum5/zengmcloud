@@ -74,18 +74,20 @@ export const setFaBoard = async (pids: number[]) => {
 	if (!engine || !currentTransport?.publishFaBoard) {
 		throw new Error("Connect to a shared league first.");
 	}
-	const clean = [...new Set(pids)].filter((pid) => typeof pid === "number");
 	await currentTransport.publishFaBoard(
-		clean.length > 0
-			? {
-					season: g.get("season"),
-					tid: g.get("userTid"),
-					pids: clean,
-					at: Date.now(),
-					name: engine.localName,
-				}
-			: null,
+		boardEntry(pids, { tid: g.get("userTid"), name: engine.localName }),
 	);
+};
+
+// A team's board as the room keeps it.
+export const boardEntry = (
+	pids: number[],
+	{ tid, name }: { tid: number; name: string },
+): FaBoardEntry | null => {
+	const clean = [...new Set(pids)].filter((pid) => typeof pid === "number");
+	return clean.length > 0
+		? { season: g.get("season"), tid, pids: clean, at: Date.now(), name }
+		: null;
 };
 
 // The newest board entry per team, for the current season, user teams only.
