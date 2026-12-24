@@ -1,0 +1,127 @@
+// The trial's project, for the programs that play its GMs and check on it.
+// They run on GitHub as the project's deployer (GOOGLE_TOKEN), or here against
+// the emulators (LOCAL=1).
+
+import type { Google } from "../google.ts";
+
+const env = (name: string) => {
+	const value = process.env[name];
+	if (!value) {
+		throw new Error(`${name} isn't set`);
+	}
+	return value;
+};
+
+export const local = process.env.LOCAL === "1";
+const project = local ? "demo-zengm" : env("PROJECT");
+export const google: Google = {
+	project,
+	bucket: local ? "copies" : env("BUCKET"),
+	queue: { location: "", name: "" },
+	wakeUrl: env("WAKE_URL"),
+	account: "",
+	hosts: local
+		? { firestore: "127.0.0.1:8080", storage: "127.0.0.1:9199" }
+		: undefined,
+};
+
+const ownerToken = () => (local ? "owner" : env("GOOGLE_TOKEN"));
+
+// (The server asks Google's own machine who it is. There is none here.)
+if (!local) {
+	const realFetch = globalThis.fetch;
+	globalThis.fetch = (async (input: any, init?: any) =>
+		String(input).startsWith("http://metadata.google.internal/")
+			? Response.json({ access_token: ownerToken(), expires_in: 3600 })
+			: realFetch(input, init)) as typeof fetch;
+}
+
+export const documents = `projects/${project}/databases/(default)/documents`;
+const firestoreBase = local
+	? "http://127.0.0.1:8080/v1"
+	: "https://firestore.googleapis.com/v1";
+const storageBase = local
+	? "http://127.0.0.1:9199"
+	: "https://storage.googleapis.com";
+
+const send = async (
+	url: string,
+	token: string,
+	init: { method?: string; body?: unknown } = {},
+) => {
+	const raw = init.body instanceof Uint8Array;
+	const response = await fetch(url, {
+		method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+		headers: {
+			Authorization: `Bearer ${token}`,
+			"Content-Type": raw ? "application/gzip" : "application/json",
+		},
+		body: raw
+			? (init.body as Uint8Array<ArrayBuffer>)
+			: init.body === undefined
+				? undefined
+				: JSON.stringify(init.body),
+	});
+	const text = await response.text();
+	if (!response.ok) {
+		throw new Error(`${url.slice(0, 160)}: ${response.status} ${text}`);
+	}
+	return text === "" ? undefined : (JSON.parse(text) as any);
+};
+
+export const asOwner = {
+	firestore: (path: string, init?: { method?: string; body?: unknown }) =>
+		send(`${firestoreBase}/${path}`, ownerToken(), init),
+	upload: (path: string, body: Uint8Array) =>
+		send(
+			`${storageBase}/upload/storage/v1/b/${google.bucket}/o?uploadType=media&name=${encodeURIComponent(path)}`,
+			ownerToken(),
+			{ body },
+		),
+};
+
+// A GM's device: signed in as the game signs one in, with nothing but what the
+// room's rules let it do.
+export const device = async () => {
+	const signIn = await send(
+		`${local ? "http://127.0.0.1:9099/identitytoolkit.googleapis.com" : "https://identitytoolkit.googleapis.com"}/v1/accounts:signUp?key=${local ? "key" : env("API_KEY")}`,
+		"",
+		{ body: { returnSecureToken: true } },
+	);
+	const token = signIn.idToken as string;
+	return {
+		// A move, stamped with Google's time.
+		order: (code: string, tid: number, name: string, param: unknown) => {
+			const id = crypto.randomUUID();
+			return send(`${firestoreBase}/${documents}:commit`, token, {
+				body: {
+					writes: [
+						{
+							update: {
+								name: `${documents}/leagues/${code}/orders/${id}`,
+								fields: {
+									tid: { integerValue: String(tid) },
+									name: { stringValue: name },
+									param: { stringValue: JSON.stringify(param) },
+									answer: { nullValue: null },
+								},
+							},
+							updateTransforms: [
+								{ fieldPath: "at", setToServerValue: "REQUEST_TIME" },
+							],
+							currentDocument: { exists: false },
+						},
+					],
+				},
+			}).then(() => id);
+		},
+		// How long the answer to the wake-up took, and what the server says it did.
+		wake: async (code: string) => {
+			const started = performance.now();
+			const report = await send(`${google.wakeUrl}/wake/${code}`, token, {
+				method: "POST",
+			});
+			return { ms: Math.round(performance.now() - started), report };
+		},
+	};
+};
