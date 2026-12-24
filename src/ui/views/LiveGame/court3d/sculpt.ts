@@ -107,6 +107,7 @@ import {
 	type Pose,
 	type Skeleton,
 	type V3,
+	wristTo,
 } from "./poses.ts";
 import {
 	BRACE_TOP,
@@ -3859,6 +3860,13 @@ export const build = (
 		// (Round a microphone: his thumb up its handle.)
 		if (mic) {
 			palmN = unit(cross(mic.across, h), palmN);
+		}
+		// (No further round from his forearm than a wrist goes, a hand turned to
+		// the ball or a man with the rest.)
+		const way = v3(h.f, h.s, h.u);
+		if (wristTo(way, foreDir)) {
+			palmN = unit(square(palmN, way), palmN);
+			h = way;
 		}
 		return { which, sgn, wrist, h, mic, grip, cup, palmN, touch };
 	};

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2089,
+		date: "2026-12-23",
+		text: "3D players are solid to each other. A crouched player's head no longer sinks into the hip of the man next to him, and shoulders don't go through faces: two players who would run into each other lean out of each other's way. Hands stay in line with their arms too, so nobody's wrist looks broken.",
+	},
+	{
 		n: 2088,
 		date: "2026-12-23",
 		text: "The new hairstyles look like real ones now. Long braids, locs, twists and cornrows were redrawn from photos of NBA players, with natural hairlines. Curls, the mullet and the rest were redrawn too, and most of them look better in 3D. So were the faded and patchy beards.",
