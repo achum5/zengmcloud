@@ -53,4 +53,16 @@ describe("rewriteStaleLid", () => {
 			"/l/5/player/1",
 		);
 	});
+
+	test("goes to the league that is loaded, though the page still shows another", () => {
+		// Another tab opened league 40, and this one, on league 33, follows.
+		assert.strictEqual(
+			rewriteStaleLid("/l/40/roster", "/l/33/roster", 40),
+			"/l/40/roster",
+		);
+		assert.strictEqual(
+			rewriteStaleLid("/l/5/player/123", "/l/33/roster", 33),
+			"/l/33/player/123",
+		);
+	});
 });
