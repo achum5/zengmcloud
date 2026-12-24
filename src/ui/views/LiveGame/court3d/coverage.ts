@@ -37,6 +37,7 @@ const ONE_OF = 2500;
 const OUT_OF = 12_000;
 
 type Span = [number, number];
+type Spans = readonly (readonly [number, number])[];
 
 // (`dead`: the dead stretches, ascending, each from when what stopped play has
 // sunk in till what comes next is about to begin. `views`: the pictures over
@@ -74,8 +75,7 @@ export const coverDead = (
 		// one: the game's camera is a cut away already.)
 		const into = views.some((v) => Math.abs(v.t0 - b) < VIEW_NEAR);
 		const last = views.findLast((v) => v.t1 <= from + 1);
-		const out =
-			!!last && from - last.t1 < OUT_OF && !played(last.t1, from);
+		const out = !!last && from - last.t1 < OUT_OF && !played(last.t1, from);
 		// (Straight from it, nothing of the game's camera between.)
 		const a = out && from - last.t1 < FLASH_MOST ? last.t1 : from;
 		const to = into ? b : b - BACK_BEFORE;
@@ -112,10 +112,12 @@ export const without = (
 		out = out.flatMap(([a, b]): Span[] =>
 			b <= h0 || a >= h1
 				? [[a, b]]
-				: ([
-						[a, h0],
-						[h1, b],
-					] as Span[]).filter(([x, y]) => y - x > 0),
+				: (
+						[
+							[a, h0],
+							[h1, b],
+						] as Span[]
+					).filter(([x, y]) => y - x > 0),
 		);
 	}
 	return out.filter(([a, b]) => b - a >= least);
@@ -145,11 +147,11 @@ export const joinedUp = (list: readonly Span[]): Span[] => {
 // (What comes after the look on at t, or about to be: what is cut past from
 // it, if anything. And whether the picture from `a` on to `b` went past any.)
 export const skipAfter = (
-	skips: readonly Span[] | undefined,
+	skips: Spans | undefined,
 	on: Tight,
-): Span | undefined => skips?.find(([a]) => Math.abs(a - on.t1) < 1);
+): Spans[number] | undefined => skips?.find(([a]) => Math.abs(a - on.t1) < 1);
 export const skippedIn = (
-	skips: readonly Span[] | undefined,
+	skips: Spans | undefined,
 	a: number,
 	b: number,
 ): boolean => !!skips?.some(([x, y]) => a <= x + 1 && b >= y - 1);

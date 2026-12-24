@@ -113,7 +113,13 @@ import { HELP_UP_FRONT, HELP_UP_MS } from "./balance.ts";
 import type { Backed } from "./backed.ts";
 import { losesHisFeet } from "./beaten.ts";
 import { HUDDLE_BEAT, type Beat } from "./timeline.ts";
-import { coverDead, joinedUp, type Look, type Tight, without } from "./coverage.ts";
+import {
+	coverDead,
+	joinedUp,
+	type Look,
+	type Tight,
+	without,
+} from "./coverage.ts";
 import type { Fell } from "./moves/falls.ts";
 import type { PackedRuns, StrideCols } from "./runs.ts";
 import {
@@ -42023,6 +42029,7 @@ class Director {
 			(t0, out) => this.lookOver(t0, out),
 		);
 		const calm = joinedUp([
+			...dead.map(([a, b]): [number, number] => [a, b]),
 			...skips,
 			...tights.map((x): [number, number] => [x.t0, x.t1]),
 		]);

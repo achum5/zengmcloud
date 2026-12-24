@@ -551,7 +551,8 @@ export const clockSegments = (
 			const horn = beats.findIndex((b, m) => m > i && b.type === "endOfPeriod");
 			const to = Math.min(endOf(t), beats[horn + 1]?.actionStart ?? Infinity);
 			const time = rest.from - play.at;
-			const steps = horn < 0 ? undefined : through(fast, skips, speed, t, to, time, 1);
+			const steps =
+				horn < 0 ? undefined : through(fast, skips, speed, t, to, time, 1);
 			if (steps) {
 				for (const m of steps) {
 					mark(play.at + m.ms, m.t);
@@ -571,7 +572,9 @@ export const clockSegments = (
 		}
 		const time = next.at - play.at;
 		const steps =
-			endOf(t) < nextT ? undefined : through(fast, skips, speed, t, nextT, time);
+			endOf(t) < nextT
+				? undefined
+				: through(fast, skips, speed, t, nextT, time);
 		if (steps) {
 			for (const m of steps) {
 				mark(play.at + m.ms, m.t);

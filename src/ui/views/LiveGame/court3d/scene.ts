@@ -5115,7 +5115,7 @@ type Finding = {
 };
 const findings = new WeakMap<Tight, Finding>();
 // (`steps`: as much of it as that now - all that is left of it, not said.)
-export const tightCamOf = (
+const tightCamOf = (
 	tl: CourtTimeline,
 	on: Tight,
 	steps = Infinity,
@@ -5153,10 +5153,16 @@ const tightLook = (
 	}
 	const u = (m.t - on.t0) / (on.t1 - on.t0);
 	const { lens, rig } = cam;
+	// (Looking to where he will be as the camera gets there: it trails what it
+	// is sent after by so much - see followOn - and he would walk to the edge
+	// of the picture.)
+	const now = whereIs(tl, cam.pid, m.t);
+	const x = whereIs(tl, cam.pid, m.t + 2000 / TIGHT_RATES.pan).x;
+	const y = whereIs(tl, cam.pid, m.t + 2000 / TIGHT_RATES.across).y;
 	return {
 		shot: {
-			x: him.x,
-			y: him.y,
+			x: him.x + x - now.x,
+			y: him.y + y - now.y,
 			z: lens.z + (narrow ? CLOSE_NARROW_UP : 0),
 			width:
 				lens.width * (narrow ? TIGHT_NARROW : 1) * (1 + TIGHT_IN * (0.5 - u)),

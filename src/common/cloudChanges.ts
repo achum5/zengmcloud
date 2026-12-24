@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2089,
+		date: "2026-12-24",
+		text: "3D games are shown more like a real broadcast. After a whistle, a timeout or the end of a quarter, the picture cuts to a close-up of the player it's about, at normal speed, then straight back to the game. The camera doesn't whip around or speed through stoppages any more, and the referee's bit at quarter breaks is gone.",
+	},
+	{
 		n: 2088,
 		date: "2026-12-23",
 		text: "The new hairstyles look like real ones now. Long braids, locs, twists and cornrows were redrawn from photos of NBA players, with natural hairlines. Curls, the mullet and the rest were redrawn too, and most of them look better in 3D. So were the faded and patchy beards.",

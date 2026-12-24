@@ -556,11 +556,7 @@ export const stepShow = <R extends Replay>(
 			: clipOut(p)
 				? p.stopAt!
 				: Math.min(
-						shortOfGap(
-							show,
-							stepTarget(tl, p.cursor, p.follower),
-							p.follower,
-						),
+						shortOfGap(show, stepTarget(tl, p.cursor, p.follower), p.follower),
 						p.stopAt ?? Infinity,
 					);
 	const base = p.rate;

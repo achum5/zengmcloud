@@ -192,9 +192,7 @@ export const cameraFor = (
 		cost += blocked;
 		let seen = 1;
 		if (look.faces.length > 0) {
-			seen = Math.max(
-				...look.faces.map((f) => f.x * dir.x + f.y * dir.y),
-			);
+			seen = Math.max(...look.faces.map((f) => f.x * dir.x + f.y * dir.y));
 			cost += (1 - seen) * look.care;
 		}
 		if (!best || cost < best.cost) {
