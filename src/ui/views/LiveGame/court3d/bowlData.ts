@@ -1066,7 +1066,13 @@ export const COLLEGE_BOWLS: Record<
 	// Cameron Indoor's (Alex's seat views, arenas/college/5-mid-cameron): a
 	// gym, its bleachers on the floor; grey seats. (Its twin's own copy, in
 	// its blue, is in the custom college file - bbgmhistoric college/arenas.)
-	cameron: { v: 2, tier: 5, board: "cube" },
+	cameron: {
+		v: 2,
+		tier: 5,
+		// (Its steps upstairs tan, as its walls.)
+		colors: { tread: "#a3957f", riser: "#857864", concrete: "#a3957f" },
+		board: "cube",
+	},
 	// Chaifetz Arena's (Alex's photos, arenas/college/4-bowl-chaifetz): its
 	// four boards over the corners, none over center court.
 	chaifetz: {
