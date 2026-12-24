@@ -282,7 +282,7 @@ export const huddleSpots = (t: Side): Pt[] => {
 // hips as he sits in it.
 export const HUDDLE_GAP = 2.8;
 const HUDDLE_ROUND = 9;
-const HUDDLE_COACH = 3.4;
+const HUDDLE_COACH = 3.65;
 const HUDDLE_FACE = 5.6;
 const HUDDLE_IN = 0.9;
 export type Chair = Pt & { yaw: number };
@@ -427,6 +427,36 @@ export const atBreakOfficial = (p: Pt | Pt3): boolean =>
 	"z" in p &&
 	Math.abs(p.z - OFFICIAL_BALL_Z) < 0.2 &&
 	Math.hypot(p.x - BREAK_OFFICIALS[2].x, p.y - BREAK_OFFICIALS[2].y) < 1.2;
+// WHERE AN OFFICIAL STANDS WITH THE BALL in his hands at `p`, if one does: out
+// at the circle for a tip, under the basket for a free throw, over a break, at
+// the line where it goes in.
+export const TOSS: Pt = { x: COURT_W / 2, y: COURT_H / 2 + 1.65 };
+// (`to`: where it goes from there - at a line, held out that way.)
+export const officialWith = (p: Pt3, to?: Pt): Pt | undefined => {
+	if (p.z < 2) {
+		return undefined;
+	}
+	if (to && atThrowIn(p)) {
+		const d = Math.hypot(to.x - p.x, to.y - p.y) || 1;
+		return {
+			x: p.x - ((to.x - p.x) / d) * HOLDS_OUT,
+			y: p.y - ((to.y - p.y) / d) * HOLDS_OUT,
+		};
+	}
+	if (Math.hypot(p.x - COURT_W / 2, p.y - COURT_H / 2) < 0.6) {
+		return TOSS;
+	}
+	if (atBreakOfficial(p)) {
+		return BREAK_OFFICIALS[2];
+	}
+	for (const t of [0, 1] as const) {
+		const ball = ftOfficialBall(t);
+		if (Math.hypot(p.x - ball.x, p.y - ball.y) < 0.6) {
+			return spot(t, ...FT_OFFICIAL);
+		}
+	}
+	return undefined;
+};
 // A man throwing it in stands this far behind the line, feet, his hips: the
 // step he takes into the pass comes down behind it too (Rule 8 III). After a
 // basket he runs out to there and lets it go as he turns: a stride farther.

@@ -49,6 +49,7 @@ import {
 	type Pt3,
 	type Side,
 	spot,
+	TOSS,
 } from "./geometry.ts";
 import { loopPhase } from "./loopTime.ts";
 import {
@@ -309,7 +310,6 @@ const LINE_SEES = 500;
 const LINE_SET = 700;
 const LINE_NEAR = 8;
 
-export const TOSS = { x: COURT_W / 2, y: COURT_H / 2 + 1.65 };
 const TOSS_WATCH = 13;
 // (Out of the way at the foot of the circle while they come out to it.)
 const TOSS_WAIT = { x: COURT_W / 2, y: COURT_H / 2 + 8.5 };
@@ -564,6 +564,11 @@ const giveTo = (vx: number, vy: number, down: () => boolean) => {
 		const s = side < 0 ? -1 : 1;
 		gx += (-vy / pace) * s * over;
 		gy += (vx / pace) * s * over;
+		// (Round him, not back the way he came: pushed straight back off a man
+		// stood on his way, he never got by.)
+		const back = Math.min(0, (gx * vx + gy * vy) / pace);
+		gx -= (vx / pace) * back;
+		gy -= (vy / pace) * back;
 	}
 	const g = Math.max(0.01, Math.hypot(gx, gy));
 	const by = (room - near) / when;
@@ -639,6 +644,10 @@ const giveWay = (
 		GIVE.y /= most;
 	}
 };
+// Never out past where an official stands, off the floor - but to the scorer's
+// table, and back.
+const offX = (x: number) => clamp(x, -2.8, COURT_W + 2.8);
+const offY = (y: number, least = -0.9) => clamp(y, least, COURT_H + 1.8);
 // Which way he goes, and how fast (left in GIVE), going (vx, vy) as he means
 // to - and (ux, uy) up to now: that, clear of everybody.
 const BY = new Float64Array(2 * (GIVE_LOOKS.length + 1) * 10);
@@ -684,8 +693,8 @@ const goBy = (
 			let y0 = p.y - BY[o + 1]!;
 			let from = 0;
 			for (const [k, at] of GIVE_LOOKS.entries()) {
-				const x1 = p.x + x * at - BY[o + 2 * k + 2]!;
-				const y1 = p.y + y * at - BY[o + 2 * k + 3]!;
+				const x1 = offX(p.x + x * at) - BY[o + 2 * k + 2]!;
+				const y1 = offY(p.y + y * at) - BY[o + 2 * k + 3]!;
 				nears(x0, y0, x1, y1, from, at - from);
 				x0 = x1;
 				y0 = y1;
@@ -1082,16 +1091,22 @@ const refStep = (tl: CourtTimeline, track: RefPath, run: RefRun) => {
 		}
 		vel[v] = vx;
 		vel[v + 1] = vy;
-		// (Never out past where an official stands, off the floor - but to the
-		// scorer's table, and back. Nor through anybody.)
+		// (Nor through anybody.)
 		const to0 = { x: p.x + vx * dt, y: p.y + vy * dt };
 		if (!cut) {
 			offMen(tl, t, to0);
 		}
-		const x = clamp(to0.x, -2.8, COURT_W + 2.8);
-		const y = clamp(to0.y, Math.min(-0.9, goal.at.y, p.y), COURT_H + 1.8);
+		const x = offX(to0.x);
+		const y = offY(to0.y, Math.min(-0.9, goal.at.y, p.y));
 		at[i] = x;
 		at[i + 1] = y;
+		// (Held there, he is not still going that way.)
+		if (x !== to0.x) {
+			vel[v] = 0;
+		}
+		if (y !== to0.y) {
+			vel[v + 1] = 0;
+		}
 		const here = { x, y };
 		const heed = heedAt(plan.heeds[r], t + STEP);
 		const to = heed && heedSpot(tl, heed, t);
