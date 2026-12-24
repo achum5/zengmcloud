@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2156,
+		date: "2026-12-24",
+		text: "College games in 3D have another new building: Indiana's Assembly Hall, two huge curved stands facing each other with a steep balcony over each, their concrete ends leaning together behind the baskets, a few rows of benches under them, and four big screens on bare trusses over center court at their real size and height. With the Team Info file (press Apply Team Info again), Indiana plays in it in crimson. Some of the other schools whose arenas hold about 15,000 to 18,000 play in a plain version of it. Watching from a seat, it has its real sections and rows (A to M, AA to MM and 1 to 10).",
+	},
+	{
 		n: 2155,
 		date: "2026-12-24",
 		text: "Boston's and Charlotte's real rows are back after their arenas were resized, so a real ticket leads to the right seat when you pick one in a 3D game. Boston's upper loge (107 to 145), suites, lofts and rafters now have their real names, and so do Charlotte's sections 118 and 216 to 218 and its Founders Suites.",
