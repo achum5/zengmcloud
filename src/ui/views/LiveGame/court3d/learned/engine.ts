@@ -216,6 +216,7 @@ import {
 	overIn,
 	TO_CATCH,
 	toLeaveLane,
+	worksOn,
 	HANDLER_ROOM,
 	RUN_OFF,
 } from "../rules.ts";
@@ -7752,6 +7753,14 @@ export const playLearned = (
 		if (may >= MOST_IN) {
 			return;
 		}
+		// (Out of it away from a mate with it down there, or about to have it.)
+		const by = plan ? plan.j : holder;
+		const his =
+			!off[i] || by < 0 || by === i
+				? 0
+				: plan
+					? worksOn(plan.lx, plan.ly)
+					: worksOn(gen[(t * 10 + by) * 2]!, gen[(t * 10 + by) * 2 + 1]!);
 		let near = 0;
 		for (let a = 0; !off[i] && a < 10; a++) {
 			if (off[a]) {
@@ -7765,7 +7774,7 @@ export const playLearned = (
 			const ay = C4[k * 8 + 2 * e + 1]!;
 			const x = x0 + ax * c - ay * s;
 			const y = y0 + ax * s + ay * c;
-			let to = toLeaveLane(x, y) - may;
+			let to = toLeaveLane(x, y, his) - may;
 			for (let a = 0; a < near && to > 0; a++) {
 				const dx = guardX[a]! - x;
 				const dy = guardY[a]! - y;
@@ -7859,7 +7868,7 @@ export const playLearned = (
 		const to = letGo(t, i);
 		const go = Math.hypot(to[0], to[1]);
 		// (From when he has it, before this begins or not.)
-		for (; !pivot && steppedAt < t; ) {
+		for (; !pivot && steppedAt < t;) {
 			steppedAt++;
 			const v = paceAt(steppedAt);
 			handSteps += stepsAt(v, HAND_INCHES);

@@ -33,8 +33,28 @@ export const OVER_HALF = 47 - 2.75;
 // is from being out of it, ft - 0 out of it.
 const LANE_SIDE = 8 + SHOES;
 const LANE_DEEP = 19.17 + SHOES;
-export const toLeaveLane = (x: number, y: number): number =>
-	Math.max(0, Math.min(LANE_SIDE - Math.abs(y - 25), LANE_DEEP - x));
+// (His mate at work with the ball beside it, on the side `his` - see worksOn -
+// out by the other side or up top, if he is not all but out on that one: that
+// much farther to him.)
+const BY_HIM = 8;
+export const toLeaveLane = (x: number, y: number, his = 0): number => {
+	const s = y - 25;
+	const deep = LANE_DEEP - x;
+	return Math.abs(s) >= LANE_SIDE || deep <= 0
+		? 0
+		: Math.min(
+				LANE_SIDE - s + (his > 0 ? BY_HIM : 0),
+				LANE_SIDE + s + (his < 0 ? BY_HIM : 0),
+				deep,
+			);
+};
+// Which side of the lane the man with the ball at (x, y) works from, down by it:
+// 1 or -1, or 0, nowhere near it.
+const WORKS = [3, LANE_SIDE + 8] as const;
+export const worksOn = (x: number, y: number): number => {
+	const s = Math.abs(y - 25);
+	return x < LANE_DEEP && s > WORKS[0] && s < WORKS[1] ? Math.sign(y - 25) : 0;
+};
 
 // THREE SECONDS. In there with nothing to excuse him, he is gone by COUNT
 // tenths on - and so never farther from out of it than a man on his way gets in
@@ -52,7 +72,7 @@ export const mayBeIn = (left: number): number =>
 // (And how long it takes him to be out of it from so far in, tenths.)
 export const goneIn = (to: number): number => OUT_TURN + to / OUT_PACE;
 // (As far from out of it as anybody in it is.)
-export const MOST_IN = LANE_SIDE;
+export const MOST_IN = LANE_SIDE + BY_HIM / 2;
 // Where he goes to be out of it, from (x, y), on his way to (tx, ty): the nearest
 // of its lines, one nearer where he is going than the next worth a step more.
 const PAST = 0.8;
