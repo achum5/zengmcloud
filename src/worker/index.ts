@@ -123,6 +123,8 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"removeLeague",
 	"takeTeam",
 	"whoIsHere",
+	"connectDiscord",
+	"disconnectDiscord",
 	"getSyncActivity",
 	// The debug snapshot is FOR diagnosing a broken device - it must never be
 	// eaten by the not-caught-up guard (which is the exact state being diagnosed).

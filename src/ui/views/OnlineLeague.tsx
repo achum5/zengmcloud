@@ -5,6 +5,7 @@ import { inviteLink, newLeagueCode } from "../../common/leagueInvite.ts";
 import { isInTheGame } from "../../common/onlineLeague.ts";
 import { orderBy } from "../../common/utils.ts";
 import { CopyableText } from "../components/CopyableText.tsx";
+import { DiscordPosts } from "../components/DiscordPosts.tsx";
 import { LeagueHomeSetup } from "../components/LeagueHomeSetup.tsx";
 import { PhoneNotifications } from "../components/PhoneNotifications.tsx";
 import { ProgressLine } from "../components/ProgressLine.tsx";
@@ -478,6 +479,7 @@ const OnlineLeague = () => {
 				)}
 				<YourName />
 				{ownHome ? null : <PhoneNotifications />}
+				{goingOnline ? null : <DiscordPosts />}
 				<p className="mt-4 mb-0">
 					<HowItWorks />
 				</p>

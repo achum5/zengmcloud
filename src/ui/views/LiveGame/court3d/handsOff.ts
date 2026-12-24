@@ -38,7 +38,6 @@ import { type LegHere, legMoved, legsApart, legWith } from "./legsApart.ts";
 import { armMoved } from "./contact.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
-	apartAhead,
 	armsDrawn,
 	BALL_R,
 	bodyPoint,
@@ -844,7 +843,7 @@ const backsAmong = (
 
 // (Each man's steps kept - as far round a frame as it reads them, and a
 // few over: see evaluate.ts STEPS_KEPT.)
-const STEPS_KEPT = 24;
+const STEPS_KEPT = 30;
 const keepIn = <K, V>(m: Map<K, V>, k: K, v: V, most: number) => {
 	m.set(k, v);
 	if (m.size > most) {
@@ -1137,10 +1136,12 @@ const clearAtStep = (
 	}
 	return by;
 };
-// A STEP WORKED OUT AHEAD (see evaluate.ts nextStepAhead): each man with
-// somebody near him at step `h` as the step has him, a piece each, then the
-// step from them - done between frames (see courtFrames.ts stepSoon,
-// scene.ts cutAhead), the frame that gets there finds it there already.
+// A STEP WORKED OUT AHEAD, from everybody as the front has them (see evaluate.ts
+// THE FRONT): each man with somebody near him at step `h` as the step has him,
+// a few of them a piece, then the step from them - done between frames (see
+// courtFrames.ts stepSoon, scene.ts cutAhead), the frame that gets there finds
+// it there already.
+const MEN_EACH = 3;
 export const handsOffAhead = (
 	tl: CourtTimeline,
 	h: number,
@@ -1151,12 +1152,16 @@ export const handsOffAhead = (
 	}
 	const spots = standingAt(tl, h);
 	return [
-		// (Each man at the step leans off whoever he would be in, up to the second
-		// step after it - see evaluate.ts apartNow.)
-		...apartAhead(tl, h + 2 * ROOM_STEP),
-		...spots.map((p) => () => {
-			inOnePicture(() => evalStep(tl, p.pid, h));
-		}),
+		...Array.from(
+			{ length: Math.ceil(spots.length / MEN_EACH) },
+			(_, i) => () => {
+				inOnePicture(() => {
+					for (const p of spots.slice(i * MEN_EACH, (i + 1) * MEN_EACH)) {
+						evalStep(tl, p.pid, h);
+					}
+				});
+			},
+		),
 		() => {
 			inOnePicture(() => backsAtStep(tl, h, bodyFor));
 		},
@@ -1279,7 +1284,11 @@ const curveOf = (
 };
 // WHAT THE FRAMES OF THE NEXT STEP READ, for these men, a frame at `t` having
 // all of its own: the last of the steps they read worked out (see
-// handsOffAhead), then each man's means for them.
+// handsOffAhead) - and the one after it, so a frame come late has that much in
+// hand - then each man's means for them.
+const HANDS_ON = 7;
+// (And the first of them, back from the step a frame is in.)
+const HANDS_BACK = 5;
 export const handsOffNext = (
 	tl: CourtTimeline,
 	pids: readonly number[],
@@ -1288,15 +1297,46 @@ export const handsOffNext = (
 ): (() => void)[] => {
 	const g = stepOf(t) + ROOM_STEP;
 	return [
-		...handsOffAhead(tl, g + 6 * ROOM_STEP, bodyFor),
+		...handsOffAhead(tl, g + HANDS_ON * ROOM_STEP, bodyFor),
 		() => {
-			inOnePicture(() => {
-				for (const pid of pids) {
-					curveOf(tl, pid, g, bodyFor);
-				}
-			});
+			meansAhead(tl, pids, g, bodyFor);
 		},
 	];
+};
+const meansAhead = (
+	tl: CourtTimeline,
+	pids: readonly number[],
+	g: number,
+	bodyFor: (pid: number) => Body,
+) => {
+	inOnePicture(() => {
+		for (const pid of pids) {
+			curveOf(tl, pid, g, bodyFor);
+		}
+	});
+};
+// All of what the frames from one moment to another read, none of it worked
+// out yet.
+export const handsOffOver = (
+	tl: CourtTimeline,
+	pids: readonly number[],
+	from: number,
+	to: number,
+	bodyFor: (pid: number) => Body,
+): (() => void)[] => {
+	const out: (() => void)[] = [];
+	const g0 = stepOf(from);
+	const g1 = stepOf(to);
+	for (let h = g0 - HANDS_BACK * ROOM_STEP; h < g1 + HANDS_ON * ROOM_STEP;) {
+		out.push(...handsOffAhead(tl, h, bodyFor));
+		h += ROOM_STEP;
+	}
+	for (let g = g0; g <= g1; g += ROOM_STEP) {
+		out.push(() => {
+			meansAhead(tl, pids, g, bodyFor);
+		});
+	}
+	return out;
 };
 
 // For a moment: each man's hands kept off the rest (`handsOff` on his

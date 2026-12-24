@@ -44,6 +44,17 @@ export type LeagueAtDoor = {
 	uid: string;
 };
 
+// The league's news in Discord (worker/core/sync/discord.ts): in a forum, where
+// people follow teams and players, and in a normal channel.
+export type OnlineDiscord = {
+	forum: boolean;
+	channel: boolean;
+	// Discord stopped knowing the link it was given.
+	lost: boolean;
+	// How many posts the forum has so far.
+	posts: number;
+};
+
 // The league as its own Multiplayer page has it (roomKeeper.ts).
 export type MpRoom = {
 	code: string;
@@ -58,6 +69,8 @@ export type MpRoom = {
 	// The league went on without this device for longer than its changes are
 	// kept.
 	tooFarBehind: boolean;
+	// Undefined: not read yet.
+	discord: OnlineDiscord | undefined;
 };
 
 // Still in the game, as far as the others can tell (see roomKeeper.ts, which

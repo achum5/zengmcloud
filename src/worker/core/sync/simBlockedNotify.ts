@@ -97,6 +97,7 @@ export const notifyRosterBlockedSim = async () => {
 			title,
 			body,
 			targetTids: null,
+			post: { title, body, asks: blockers.map(({ tid }) => tid) },
 			path: "roster",
 		});
 	} catch {

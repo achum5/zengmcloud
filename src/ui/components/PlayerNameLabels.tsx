@@ -314,7 +314,7 @@ export const PlayerNameLabels = (props: Props) => {
 			<>
 				{firstNameShort && !fullNames ? (
 					<>
-						<span className="d-inline-block d-sm-none">{firstNameShort}</span>
+						<span className="d-inline d-sm-none">{firstNameShort}</span>
 						<span className="d-none d-sm-inline">{firstName}</span>
 					</>
 				) : (
