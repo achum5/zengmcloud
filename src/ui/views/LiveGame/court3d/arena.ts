@@ -93,6 +93,7 @@ import {
 	type Pt,
 	type Pt3,
 	type Side,
+	type HungClock,
 } from "./geometry.ts";
 export { TABLE_D, TABLE_H, TABLE_X0, TABLE_X1, TABLE_Y };
 
@@ -3144,6 +3145,29 @@ export const shotClockFace = (
 		CLOCK_PX,
 		CLOCK_PX,
 	);
+// (One hung beside its basket: only from in front.)
+const hungClockFace = (
+	cam: Camera,
+	side: Side,
+	{ off, z, halfW, halfH, d }: HungClock,
+): TexturedPlane | undefined => {
+	const sgn = side === 0 ? 1 : -1;
+	const x = side === 0 ? d : COURT_W - d;
+	return (cam.pos.x - x) * sgn > 0
+		? facePlane(
+				cam,
+				side,
+				d,
+				0,
+				25 - sgn * off,
+				z,
+				halfW,
+				halfH,
+				CLOCK_PX,
+				Math.round((CLOCK_PX * halfH) / halfW),
+			)
+		: undefined;
+};
 // The panel under it: a strip of unlit digits.
 const PANEL = { d0: 3.62, d1: 3.98, half: 1.2, z0: 13.42, z1: 14.6 };
 let panelPicture: PicCanvas | undefined;
@@ -3189,6 +3213,27 @@ export const clockBackPicture = (): PicCanvas => {
 		paintClockBack(pen2d(clockBack)!);
 	}
 	return clockBack;
+};
+// (One in a black case of its own, square - see HungClock: its digits alone,
+// the game's as wide as it over the shot's.)
+export const paintHungClock = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	game: string,
+	shot: string,
+) => {
+	const gc = gameCells(game);
+	drawLed(ctx, gc.text, gc.cells, w / 2, h * 0.08, w * 0.28, CLOCK_AMBER);
+	drawLed(
+		ctx,
+		shot.padStart(2, " "),
+		"88",
+		w / 2,
+		h * 0.46,
+		h * 0.44,
+		CLOCK_RED,
+	);
 };
 const paintClockBack = (ctx: PicPen) => {
 	const m = CLOCK_PX / 2;
@@ -3263,6 +3308,8 @@ export type ClockTaker = {
 		plane: TexturedPlane,
 		game: string,
 		shot: string,
+		// (In a case of its own: see HungClock.)
+		cased?: boolean,
 	) => void;
 };
 
@@ -3623,10 +3670,23 @@ export const hoopRing = (fx: HoopFx): HoopRing => {
 // The face of a basket's shot clock toward the camera, with the clocks on
 // it - by itself, for a basket built in Blender (see gpu/props.ts), whose
 // drum is open for it: as far off as its middle (`at`), the box round it.
-export const clockFaceAt = (side: Side, ring: HoopRing) => {
+export const clockFaceAt = (side: Side, ring: HoopRing, hung?: HungClock) => {
 	const sgn = side === 0 ? 1 : -1;
 	const base = side === 0 ? 0 : COURT_W;
 	const X = (d: number) => base + sgn * d;
+	if (hung) {
+		const at = { x: X(hung.d), y: 25 - sgn * hung.off, z: hung.z };
+		return {
+			at,
+			box: [-1, 1].flatMap((y) =>
+				[-1, 1].map((z) => ({
+					x: at.x,
+					y: at.y + y * hung.halfW,
+					z: at.z + z * hung.halfH,
+				})),
+			),
+		};
+	}
 	return {
 		at: { x: X(CLOCK_D), y: 25 + ring.rock, z: CLOCK_Z + ring.shake },
 		box: [CLOCK_D - CLOCK_T, CLOCK_D + CLOCK_T].flatMap((d) =>
@@ -3647,11 +3707,14 @@ export const drawClockFace = (
 	ring: HoopRing,
 	shotClock: string,
 	gameClock = "",
+	hung?: HungClock,
 ) => {
-	const face = shotClockFace(cam, side, ring.rock, ring.shake);
+	const face = hung
+		? hungClockFace(cam, side, hung)
+		: shotClockFace(cam, side, ring.rock, ring.shake);
 	const taker = (ctx as Partial<ClockTaker>).clockFace;
 	if (face && taker) {
-		taker.call(ctx, cam, face, gameClock, shotClock);
+		taker.call(ctx, cam, face, gameClock, shotClock, !!hung);
 	} else if (face && canvasHere()) {
 		drawTexturedPlane(
 			ctx,

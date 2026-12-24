@@ -3,7 +3,7 @@ import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import { type Camera, MAIN_RIG } from "./camera.ts";
 import { farFloor } from "./farFloor.ts";
-import { COURT_H, COURT_W } from "./geometry.ts";
+import { COURT_H, COURT_W, type HungClock } from "./geometry.ts";
 import {
 	type DownLight,
 	downLight,
@@ -180,6 +180,9 @@ const ANCHORS = [
 	// (How high the retired numbers' own pipe across is, where that isn't as
 	// high as the titles'.)
 	"bannersNextZ",
+	// How much of the far side they hang along, in a hall whose end walls are
+	// nearer than a big building's 150 ft (0: that).
+	"bannersFar",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
@@ -1072,6 +1075,8 @@ export const COLLEGE_BOWLS: Record<
 		tier: number;
 		// Its baskets hang from the ceiling, nothing of them on the floor.
 		hung?: true;
+		// (Their shot clocks beside them, where not over the board.)
+		clock?: HungClock;
 		// (What its materials are, where not as the others' - see ARENA_BOWLS.)
 		colors?: ArenaBowl["colors"];
 		board?: BoardStyle | BuildingBoard;
@@ -1366,6 +1371,64 @@ export const COLLEGE_BOWLS: Record<
 			suiteWall: "#1b2438",
 			woodLight: "#d9bd92",
 			gold: "#7d828c",
+		},
+	},
+	// Hammel Court's (Alex's photos, arenas/college/10-gym-hammel, and two
+	// broadcasts): a college's small gym, ten rows of pulled-out bleachers up
+	// either side under bare steel joists, a painted wall behind each basket; no
+	// screens, a scoreboard of bulbs on each end's wall. (In greys, as Levien's.)
+	hammel: {
+		v: 1,
+		tier: 10,
+		board: "bulbs",
+		hung: true,
+		clock: { off: 2, z: 14.46, halfW: 0.95, halfH: 1.08, d: 3.44 },
+		colors: {
+			boxFront: "#454a54",
+			leather: "#4a4f59",
+			slats: "#8d929c",
+			gold: "#a5a9b0",
+			pilaster: "#3a3f48",
+			tread: "#8b8e92",
+			slab: "#a5a8ab",
+			riserL: "#5f6266",
+			concreteL: "#8d8f92",
+			plaster: "#dcdad4",
+			panel: "#8f9296",
+			ceiling: "#c9bfa4",
+			steel: "#d3c9ad",
+			wood: "#b9804a",
+			woodLight: "#d2ab74",
+			tanEdge: "#c25a2a",
+		},
+	},
+	// Kirby Sports Center's (Alex's photos, arenas/college/10-gym-kirby): a tan
+	// field house far longer than its stands, white steel and rows of bell lamps
+	// under its roof; fifteen rows of chairs up either side, a stand of benches
+	// pulled out behind each basket; a small box of four screens over center
+	// court. (Its benches and painted end wall in greys: a school's own colors,
+	// SchoolArena paint.)
+	kirby: {
+		v: 1,
+		tier: 10,
+		board: "cant",
+		colors: {
+			boxFront: "#4a4f59",
+			leather: "#6b7079",
+			tread: "#7b7d80",
+			slab: "#575b5f",
+			riserL: "#5b5d60",
+			concreteL: "#868a8c",
+			plaster: "#aea789",
+			cream: "#d9d8d2",
+			pilaster: "#bdb08a",
+			panel: "#b4b6b6",
+			ceiling: "#c4c3bc",
+			steel: "#d3d2cb",
+			column: "#cfcfca",
+			suiteWall: "#6f6a58",
+			wood: "#b07a3c",
+			gold: "#6b7079",
 		},
 	},
 	// Allen Fieldhouse's (photos and plans, arenas/college/2-big-allen): a great

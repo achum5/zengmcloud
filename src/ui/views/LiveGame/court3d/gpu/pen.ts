@@ -13,6 +13,7 @@ import {
 	type ClockTaker,
 	INK,
 	paintClockDigits,
+	paintHungClock,
 } from "../arena.ts";
 import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
 import { type Camera, depthOf, project } from "../camera.ts";
@@ -689,8 +690,14 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 
 	// The shot clock's face (see arena.ts drawShotClock): the face itself,
 	// painted once, and its digits on it.
-	clockFace(cam: Camera, plane: TexturedPlane, game: string, shot: string) {
-		if (canvasHere()) {
+	clockFace(
+		cam: Camera,
+		plane: TexturedPlane,
+		game: string,
+		shot: string,
+		cased = false,
+	) {
+		if (canvasHere() && !cased) {
 			this.texturedPlane(cam, plane, clockBackPicture(), 1, 1, 1);
 		}
 		// (Its pixels the plane's own: it is counted as many across as the
@@ -705,7 +712,12 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 		};
 		this.save();
 		try {
-			paintClockDigits(this as unknown as PicPen, game, shot);
+			const pen = this as unknown as PicPen;
+			if (cased) {
+				paintHungClock(pen, plane.w, plane.h, game, shot);
+			} else {
+				paintClockDigits(pen, game, shot);
+			}
 		} finally {
 			this.restore();
 			this.map = undefined;
