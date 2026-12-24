@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2094,
+		date: "2026-12-23",
+		text: "3D ball handlers have more room. Teammates come to the man with the ball one at a time and set up where NBA teams do, instead of crowding round him, and big men get off their screens quicker.",
+	},
+	{
 		n: 2093,
 		date: "2026-12-23",
 		text: "Daily Schedule: tap anywhere on a finished game's card, like its headline or recap, to open the game. Teams, faces, player names and Story still go to their own pages.",
