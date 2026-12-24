@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2142,
+		date: "2026-12-24",
+		text: "3D games stop less at cuts on phones. Wherever the picture goes next (the next key play, past a dead ball, into a replay and back) is now made ready before it cuts there. Players' names and numbers are painted before they come on, not as they do.",
+	},
+	{
 		n: 2141,
 		date: "2026-12-24",
 		text: 'Online leagues that have their own server now have roles. Everyone joins with the same league link and their name, and only watches at first. The commissioner gives them a team (as GM or assistant GM) or a role (co-commissioner or mod), by the ID on their screen or with a password that works once. The Multiplayer page shows everyone who has which team and role. The commissioner link and "Your link" are gone: a password adds your other devices too.',
