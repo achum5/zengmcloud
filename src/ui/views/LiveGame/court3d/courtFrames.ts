@@ -155,7 +155,7 @@ import {
 } from "./playback.ts";
 import type { BugNow } from "./bugWriter.ts";
 import { reviewSays } from "./reviews.ts";
-import { keyOutAt, type KeySegment, segmentAt } from "./keyPlays.ts";
+import { keyOutAt, type KeySegment, reelOver, segmentAt } from "./keyPlays.ts";
 import type { CourtGame, HeadsPlan, Sitting } from "./courtGame.ts";
 import type { CourtLooks } from "./courtLooks.ts";
 import { CONDENSED_IN_MS, CONDENSED_OUT_MS } from "./condensed.ts";
@@ -1571,9 +1571,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const further = reel && (nextPlan as ClockSegment[] | undefined);
 		const partAt = seam?.since ?? (p.timeline?.end ?? 0) - 1;
 		const clockNext = reel && clockReelOn(reel, room, further, partAt);
-		const keyEnd = p.keyPlan?.at(-1)?.t1;
 		const reelDone =
-			!!p.keyMore && !s.replay && keyEnd !== undefined && s.t >= keyEnd - 1;
+			!!p.keyMore && !s.replay && !!p.keyPlan && reelOver(p.keyPlan, s.t);
 		if (reelDone && !more && s.keyWaitFrom === undefined) {
 			s.keyWaitFrom = now;
 			logLine("key plays: held for the next part");
