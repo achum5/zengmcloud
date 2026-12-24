@@ -180,11 +180,15 @@ export default defineConfig(
 		},
 	},
 	{
-		files: ["*.{js,ts}", "tools/**/*.{js,ts}", "api/**/*.js"],
+		// (server/: the game's worker run in Node, for a league with a server.)
+		files: ["*.{js,ts}", "tools/**/*.{js,ts}", "api/**/*.js", "server/**/*.ts"],
 
 		languageOptions: {
 			globals: {
 				...globals.node,
+
+				indexedDB: "readonly",
+				__SPORT: "readonly",
 
 				// This is needed for no-undef
 				NodeJS: false,

@@ -17500,36 +17500,42 @@ const pivotEnds = (u: number): number => {
 	const e = Math.min(u, 1 - u) / PIVOT_ENDS;
 	return e >= 1 ? 0 : e <= 0 ? 1 : 1 - e * e * (3 - 2 * e);
 };
+const softOut = (x: number, most: number): number =>
+	x <= most - FOOT_SOFT
+		? x
+		: most -
+			FOOT_SOFT +
+			FOOT_SOFT * (1 - Math.exp(-(x - most + FOOT_SOFT) / FOOT_SOFT));
+// The way his foot planted pointing `yaw` is drawn pointing, his hips facing
+// `hips` (radians) - round on its ball, BALL_AT of a foot's length ahead of
+// his ankle.
+export const BALL_AT = 0.72;
+export const footTurned = (yaw: number, hips: number, i: number): number => {
+	const rad = Math.PI / 180;
+	// (How far out it is turned from his hips, degrees - his right foot
+	// round to his right, his left to his left.)
+	const side = i === 0 ? -1 : 1;
+	const rel = Math.atan2(Math.sin(yaw - hips), Math.cos(yaw - hips)) / rad;
+	const out = rel * side;
+	const to = pastBack(
+		out,
+		out >= 0 ? softOut(out, FOOT_OUT_MOST) : -softOut(-out, FOOT_IN_MOST),
+		(FOOT_OUT_MOST - FOOT_IN_MOST) / 2,
+	);
+	return to === out ? yaw : hips + to * side * rad;
+};
 const turnedOn = (
 	b: Body,
 	feet: readonly [FootAt, FootAt],
 	hips: number,
 ): readonly [FootAt, FootAt] => {
 	const rad = Math.PI / 180;
-	const toe = b.foot * 0.72;
-	const soft = (x: number, most: number) =>
-		x <= most - FOOT_SOFT
-			? x
-			: most -
-				FOOT_SOFT +
-				FOOT_SOFT * (1 - Math.exp(-(x - most + FOOT_SOFT) / FOOT_SOFT));
+	const toe = b.foot * BALL_AT;
 	const turn = (p: FootAt, i: number): FootAt => {
-		// (How far out it is turned from his hips, degrees - his right foot
-		// round to his right, his left to his left.)
-		const side = i === 0 ? -1 : 1;
-		const rel =
-			Math.atan2(Math.sin(p.yaw - hips * rad), Math.cos(p.yaw - hips * rad)) /
-			rad;
-		const out = rel * side;
-		const to = pastBack(
-			out,
-			out >= 0 ? soft(out, FOOT_OUT_MOST) : -soft(-out, FOOT_IN_MOST),
-			(FOOT_OUT_MOST - FOOT_IN_MOST) / 2,
-		);
-		if (to === out) {
+		const yaw = footTurned(p.yaw, hips * rad, i);
+		if (yaw === p.yaw) {
 			return p;
 		}
-		const yaw = (hips + to * side) * rad;
 		// (Round on its ball: its toes stay put. And a foot just up off the
 		// floor, or coming down onto it, as near where it is as it would be
 		// down so: easing on from round its ball as it gets going, not jumped
@@ -18443,6 +18449,19 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 	skeletons.set(q0, { b, sk });
 	return sk;
 };
+// How far his head is bowed (to 1) or tipped back (to -1) for his face: as
+// far as his neck has it - and, bowing it, as far over as all of him is with
+// it (bent forward in his chair, his head down too).
+export const bowed = (q: Pick<Pose, "nod">, sk: Skeleton): number => {
+	if (q.nod <= 0) {
+		return Math.max(-1, q.nod / BOW_MOST);
+	}
+	const over = Math.atan2(sk.head.f - sk.chest.f, sk.head.u - sk.chest.u) / RAD;
+	return Math.min(1, Math.max(0, over / BOW_MOST)) * Math.min(1, q.nod / 10);
+};
+// (His head bowed this far - degrees - shows the crown of it all it does,
+// his face tipped down under it.)
+const BOW_MOST = 50;
 // NO JOINT PAST WHAT A MAN'S GOES: whatever a pose, a planned foot or a
 // film's move asks of him, his skeleton as made goes over once more - the
 // last thing done to it, so nothing that draws him or takes hold of him can
