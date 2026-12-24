@@ -2,6 +2,7 @@ import {
 	hashSavedTrade,
 	tradeTeamsOf,
 } from "../../../common/hashSavedTrade.ts";
+import { tradesBlocked } from "../../../common/tradesBlocked.ts";
 import type { TradeOffer, TradeTeams } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -18,13 +19,24 @@ import isUntradable from "./isUntradable.ts";
 // Of one GM's.
 const MOST_OFFERS = 20;
 
+// How long one stands, unless trades are over before that.
+const LASTS_DAYS = 3;
+export const offerEndsAt = ({ at }: TradeOffer) =>
+	at + LASTS_DAYS * 24 * 60 * 60_000;
+
+const tradesOver = () =>
+	tradesBlocked(g.get("phase"), g.get("tradesAfterDeadline"));
+
 const sameSeenBy = ({ hash }: TradeOffer) => {
 	const [a, b] = tradeTeamsOf(hash);
 	return hashSavedTrade([b, a]);
 };
 
-const stands = async ({ hash }: TradeOffer) => {
-	for (const { tid, pids, dpids } of tradeTeamsOf(hash)) {
+const stands = async (offer: TradeOffer) => {
+	if (offerEndsAt(offer) <= Date.now() || tradesOver()) {
+		return false;
+	}
+	for (const { tid, pids, dpids } of tradeTeamsOf(offer.hash)) {
 		if (!g.get("userTids").includes(tid)) {
 			return false;
 		}
@@ -56,6 +68,16 @@ export const getOffers = async () => {
 };
 
 const put = (tradeOffers: TradeOffer[]) => setGameAttributes({ tradeOffers });
+
+// Trades are over for the season: what was offered till then is off, also once
+// there are trades again.
+export const endOffers = async () => {
+	const offers = g.get("tradeOffers");
+	const accepted = offers.filter((offer) => offer.accepted);
+	if (accepted.length < offers.length) {
+		await put(accepted);
+	}
+};
 
 // One team's GM proposes it to another's. True: the other one had offered this
 // very trade.
@@ -97,7 +119,7 @@ export const offerOrAccept = async (teams: TradeTeams) => {
 	};
 	tellRoom({
 		title: `${region} offered you a trade`,
-		body: `You get ${(await names(us)) || "nothing"} for ${(await names(them)) || "nothing"}.`,
+		body: `You get ${(await names(us)) || "nothing"} for ${(await names(them)) || "nothing"}. You have ${LASTS_DAYS} days to answer.`,
 		targetTids: [them.tid],
 		path: "trade_proposals",
 		post: false,

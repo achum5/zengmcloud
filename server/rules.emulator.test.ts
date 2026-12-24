@@ -210,6 +210,19 @@ describe.skipIf(!HOST)("the rules of a room with a server", () => {
 		assert.isFalse(await mayRead(GM, `${at}/private`));
 	});
 
+	test("a team's boards are for its own devices", async () => {
+		const at = await room(PEOPLE);
+		assert.isTrue(await mayRead(VIEWER, `${at}/boards/3`), "there is none");
+		await put(OWNER, `${at}/boards/3`, { uids: ["gm"], fa: null });
+		assert.isTrue(await mayRead(GM, `${at}/boards/3`));
+		assert.isFalse(await mayRead(VIEWER, `${at}/boards/3`));
+		assert.isFalse(await mayRead(GM, `${at}/boards`));
+		await put(OWNER, `${at}/boards/3`, { uids: [], fa: null });
+		assert.isFalse(await mayRead(GM, `${at}/boards/3`));
+		assert.isFalse(await put(GM, `${at}/boards/3`, { uids: ["gm"] }));
+		assert.isFalse(await remove(GM, `${at}/boards/3`));
+	});
+
 	test("a GM asks for anything, once each, and nobody else sees it", async () => {
 		const at = await room(PEOPLE);
 		const path = `${at}/orders/one`;

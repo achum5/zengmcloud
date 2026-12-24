@@ -4321,6 +4321,12 @@ MARQUEE = {
     # foot, top; the wall's |x| + |y|).
     "walls": ((-132.35, -104.95), (132.35, 104.95)),
     "size": (23.0, 47.0, 56.9),
+    # Over each way in through the two decks, on its rail: (how wide, tall; each
+    # deck's: how far out from center court on the sides, its foot, where at the
+    # corners; how far along from their middles, the sides' and the ends').
+    "over": (6.8, 2.1),
+    "decks": ((73.4, 19.5, None), (98.1, 31.0, (125.97, 78.98))),
+    "along": ((-64.0, 0.0, 64.0), (-16.6, 16.6)),
     # What it hangs from.
     "hang": 74.0,
 }
@@ -4393,6 +4399,18 @@ def build_marquee():
         c = (CX + x + nx * 0.9, CY + y + ny * 0.9)
         ln = [(c[0] + rx * k * w / 2, c[1] + ry * k * w / 2) for k in (-1, 1)]
         panel([(*p, a) for p in ln], [(*p, b) for p in ln], "wrap", (nx, ny), lip=0.2, thick=0.8)
+    # Over the ways in: the home team's logo on each. (No case: seen from behind
+    # it is not drawn, nor are the near side's stands under the TV camera.)
+    w, tall = MARQUEE["over"]
+    region("wayScreen", w, tall, "main", px=20)
+    for d, a, corner in MARQUEE["decks"]:
+        at = [((x, s * d), (0, -s)) for s in (-1, 1) for x in MARQUEE["along"][0]]
+        at += [((s * (d + 22.0), y), (-s, 0)) for s in (-1, 1) for y in MARQUEE["along"][1]]
+        if corner:
+            at += [((sx * corner[0], sy * corner[1]), (-sx * q, -sy * q)) for sx in (-1, 1) for sy in (-1, 1)]
+        for (x, y), (nx, ny) in at:
+            (x0, y0), (x1, y1) = [(CX + x + ny * k * w / 2, CY + y - nx * k * w / 2) for k in (-1, 1)]
+            SIDES.append((face([(x0, y0, a), (x1, y1, a), (x1, y1, a + tall), (x0, y0, a + tall)], "screen", (nx, ny, 0), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "wayScreen"))
     # On top: the frame it hangs from, its hoists and cables.
     zt = MARQUEE["cap"][3]
     truss(box_foot(19, 19), zt + 0.1, 1.8, "steel")

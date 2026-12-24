@@ -372,7 +372,7 @@ const FILES: Record<BoardFile, number> = {
 	campus: 1,
 	campusLarge: 1,
 	campusSmall: 1,
-	marquee: 1,
+	marquee: 2,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {

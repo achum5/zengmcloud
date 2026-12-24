@@ -1628,6 +1628,27 @@ export const boardPicture = (
 					}
 				},
 			};
+		case "wayScreen":
+			// (The little ones over the ways in: the home team's logo, a dark
+			// edge round it.)
+			return {
+				key: `wayScreen|${!!logo}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#0b0c0e";
+					ctx.fillRect(0, 0, w, h);
+					ctx.fillStyle = home.main;
+					ctx.fillRect(2, 2, w - 4, h - 4);
+					if (logo) {
+						// (Half as big again as the screen is tall, as Kansas has it;
+						// a long one whole.)
+						const wide = logo.width / logo.height;
+						const tall = wide > 1.5 ? 0.92 : 1.5;
+						cutPaint(ctx, { x: 2, y: 2, w: w - 4, h: h - 4 }, (ctx) =>
+							drawLogo(ctx, logo, w / 2, h / 2, h * tall * Math.max(1, wide)),
+						);
+					}
+				},
+			};
 		case "title": {
 			// Letters standing on top: the home team's (the building's, on a
 			// neutral floor), in its second color where that is one.
