@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2098,
+		date: "2026-12-24",
+		text: "3D players without the ball don't freeze at the three-point line anymore. When a team comes up the floor, the first players there used to run full speed to their spots, stop dead and wait for everybody else. Now they slow down on the way in and get there still moving, the way NBA players do.",
+	},
+	{
 		n: 2097,
 		date: "2026-12-23",
 		text: "College games in 3D have another new building: Loyola Marymount's Gersten Pavilion, a white gym with a red wall behind one basket and a blue one behind the other, offices looking out over the far stands, open steel under the roof and two big screens back to back over center court. With the Team Info file (press Apply Team Info again), Loyola Marymount plays in it in its own colors, lion and all. Other schools whose arenas hold fewer than about 4,000 play in a plain version of it.",
