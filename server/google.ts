@@ -7,42 +7,16 @@
 // (src/worker/core/sync/FirebaseTransport.ts), so today's game can be in a
 // room a server runs.
 
-import type { SyncedAutoPlay } from "../src/common/types.ts";
+import { SERVER_ID } from "../src/common/leagueServer.ts";
 import { ttlAtMsFor } from "../src/common/syncRetention.ts";
-import type { HostState, Room, RoomNow, Save } from "./host.ts";
+import { call, GoogleError, Storage, type Google } from "./googleCalls.ts";
+import type { HostState, Room, RoomNow, Save, Tell } from "./host.ts";
 
-export type Google = {
-	project: string;
-	bucket: string;
-	// Cloud Tasks: which queue, and the address it calls.
-	queue: { location: string; name: string };
-	wakeUrl: string;
-	// Who Cloud Tasks calls as.
-	account: string;
-	// Where these are, when it isn't Google (the emulators).
-	hosts?: { firestore?: string; storage?: string; tasks?: string };
-};
-
-// What the server signs as in the room.
-export const SERVER_ID = "server";
 const SERVER_NAME = "The league's server";
 
 const CHUNK = 700_000;
 // A commit is refused over 10 MiB.
 const COMMIT_LIMIT = 8_000_000;
-
-let token: { value: string; till: number } | undefined;
-const accessToken = async () => {
-	if (!token || token.till < Date.now() + 60_000) {
-		const response = await fetch(
-			"http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
-			{ headers: { "Metadata-Flavor": "Google" } },
-		);
-		const { access_token, expires_in } = (await response.json()) as any;
-		token = { value: access_token, till: Date.now() + expires_in * 1000 };
-	}
-	return token.value;
-};
 
 // Firestore's way of writing a value down.
 type Value = Record<string, any>;
@@ -97,21 +71,14 @@ const fromFields = (fields: Record<string, Value> = {}): any =>
 
 type Write = Record<string, any>;
 
-export class GoogleError extends Error {
-	readonly status: number;
-	readonly body: string;
-
-	constructor(what: string, status: number, body: string) {
-		super(`${what}: ${status} ${body.slice(0, 300)}`);
-		this.status = status;
-		this.body = body;
-	}
-}
+// The league isn't there any more (or never was).
+export class NoLeague extends Error {}
 
 export class GoogleRoom implements Room {
 	private google: Google;
 	private code: string;
-	private stamps: { state?: string; host?: string } = {};
+	private storage: Storage;
+	private stamps: { state?: string; host?: string; simDay?: string } = {};
 	private n = 0;
 	// What this server has done with the database, for working out its cost.
 	readonly used = { reads: 0, writes: 0, deletes: 0, bytes: 0 };
@@ -119,34 +86,7 @@ export class GoogleRoom implements Room {
 	constructor(google: Google, code: string) {
 		this.google = google;
 		this.code = code;
-	}
-
-	private async call(
-		base: string,
-		local: boolean,
-		path: string,
-		init: {
-			method?: string;
-			body?: string | Uint8Array<ArrayBuffer>;
-			type?: string;
-		} = {},
-	) {
-		const response = await fetch(`${base}${path}`, {
-			method: init.method ?? (init.body === undefined ? "GET" : "POST"),
-			body: init.body,
-			headers: {
-				Authorization: `Bearer ${local ? "owner" : await accessToken()}`,
-				"Content-Type": init.type ?? "application/json",
-			},
-		});
-		if (!response.ok) {
-			throw new GoogleError(
-				`${init.method ?? ""} ${path.slice(0, 120)}`,
-				response.status,
-				await response.text(),
-			);
-		}
-		return response;
+		this.storage = new Storage(google);
 	}
 
 	private get root() {
@@ -159,7 +99,7 @@ export class GoogleRoom implements Room {
 
 	private async firestore(path: string, body?: unknown): Promise<any> {
 		const host = this.google.hosts?.firestore;
-		const response = await this.call(
+		const response = await call(
 			`${host ? `http://${host}` : "https://firestore.googleapis.com"}/v1/`,
 			host !== undefined,
 			path,
@@ -236,8 +176,8 @@ export class GoogleRoom implements Room {
 	}
 
 	async read(): Promise<RoomNow> {
-		const [[state, host], pending] = await Promise.all([
-			this.docs(["control/v2state", "control/host"]),
+		const [[state, host, simDay], pending] = await Promise.all([
+			this.docs(["control/v2state", "control/host", "control/simDay"]),
 			this.firestore(`${this.league}:runQuery`, {
 				structuredQuery: {
 					from: [{ collectionId: "orders" }],
@@ -248,20 +188,25 @@ export class GoogleRoom implements Room {
 			}) as Promise<any[]>,
 		]);
 		if (!host) {
-			throw new Error(`No server runs the room ${this.code}`);
+			throw new NoLeague(`No server runs the room ${this.code}`);
 		}
-		this.stamps = { state: state?.updateTime, host: host.updateTime };
+		this.stamps = {
+			state: state?.updateTime,
+			host: host.updateTime,
+			simDay: simDay?.updateTime,
+		};
 		const orders = pending.flatMap(({ document }) => {
 			if (!document) {
 				return [];
 			}
-			const { tid, name, param, at } = fromFields(document.fields);
+			const { tid, name, param, key, at } = fromFields(document.fields);
 			return [
 				{
 					id: document.name.split("/").at(-1) as string,
 					tid,
 					name,
 					param: typeof param === "string" ? JSON.parse(param) : undefined,
+					key: typeof key === "string" ? key : undefined,
 					at,
 				},
 			];
@@ -270,7 +215,12 @@ export class GoogleRoom implements Room {
 		orders.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
 		const saved: HostState = JSON.parse(host.data.json);
 		this.n = saved.n;
-		return { version: state?.data.version ?? 0, host: saved, orders };
+		return {
+			version: state?.data.version ?? 0,
+			host: saved,
+			orders,
+			simDay: simDay?.data,
+		};
 	}
 
 	async fetchVersion(version: number) {
@@ -298,12 +248,23 @@ export class GoogleRoom implements Room {
 		return { action: data.action as string, serialized };
 	}
 
-	private authority(shown: SyncedAutoPlay): Write {
+	async readyUps() {
+		const [ready] = await this.docs(["control/draftReady"]);
+		return ready?.data.ready ?? {};
+	}
+
+	async faBoards() {
+		const [boards] = await this.docs(["control/faBoard"]);
+		return boards?.data.boards ?? {};
+	}
+
+	private authority({ autoPlay: shown, server }: Tell): Write {
 		// (Nulls where there's nothing, as a device writes it: a merge would
 		// keep what was there.)
 		return this.set("control/authority", {
 			holderName: SERVER_NAME,
-			autoPlay: {
+			server: { url: this.google.wakeUrl, ...server },
+			autoPlay: shown && {
 				enabled: shown.enabled,
 				nextRunAt: shown.nextRunAt ?? null,
 				rules: shown.rules,
@@ -315,6 +276,7 @@ export class GoogleRoom implements Room {
 					? { ...shown.clock, toEt: shown.clock.toEt ?? null }
 					: null,
 				waitsFor: shown.waitsFor ?? null,
+				paused: shown.paused,
 			},
 		});
 	}
@@ -325,8 +287,9 @@ export class GoogleRoom implements Room {
 		payloads,
 		answers,
 		host,
-		shown,
+		tell,
 		games,
+		simDay,
 	}: Save): Promise<boolean> {
 		const at = Date.now();
 		const chunks: Write[] = [];
@@ -384,8 +347,14 @@ export class GoogleRoom implements Room {
 				{ on: this.stamps.host },
 			),
 		);
-		if (shown) {
-			last.push(this.authority(shown));
+		const simDayAt = simDay ? last.length : -1;
+		if (simDay) {
+			last.push(
+				this.set("control/simDay", simDay, { on: this.stamps.simDay ?? null }),
+			);
+		}
+		if (tell) {
+			last.push(this.authority(tell));
 		}
 		if (games.length > 0) {
 			last.push({
@@ -456,56 +425,57 @@ export class GoogleRoom implements Room {
 		this.stamps = {
 			state: payloads.length > 0 ? stamps[0] : this.stamps.state,
 			host: stamps[payloads.length > 0 ? 1 : 0]!,
+			simDay: simDay ? stamps[simDayAt] : this.stamps.simDay,
 		};
 		return true;
 	}
 
-	private storage(path: string, init?: Parameters<GoogleRoom["call"]>[3]) {
-		const host = this.google.hosts?.storage;
-		return this.call(
-			host ? `http://${host}` : "https://storage.googleapis.com",
-			host !== undefined,
-			path,
-			init,
-		);
+	async fetchCopy(path: string) {
+		const copy = await this.storage.get(path);
+		if (!copy) {
+			throw new Error("The league's copy is gone");
+		}
+		return copy;
 	}
 
-	async fetchCopy(path: string) {
-		const response = await this.storage(
-			`/storage/v1/b/${this.google.bucket}/o/${encodeURIComponent(path)}?alt=media`,
-		);
-		return new Uint8Array(await response.arrayBuffer());
+	async devicesCopy() {
+		const [copy] = await this.docs(["control/copy"]);
+		if (!copy) {
+			return undefined;
+		}
+		const { version, generation, pieces } = copy.data;
+		const read = async function* (room: GoogleRoom) {
+			for (let i = 0; i < pieces; i++) {
+				const [piece] = await room.docs([`control/copy_${generation}_${i}`]);
+				if (!piece) {
+					throw new Error("Part of the devices' copy is missing");
+				}
+				yield Buffer.from(piece.data.data, "base64");
+			}
+		};
+		return { version: version as number, pieces: read(this), room: this.code };
 	}
 
 	async saveCopy(version: number, packed: Uint8Array) {
 		// (Its own name every time: two servers never write the same one.)
 		const path = `rooms/${this.code}/${version}-${crypto.randomUUID().slice(0, 8)}.gz`;
-		await this.storage(
-			`/upload/storage/v1/b/${this.google.bucket}/o?uploadType=media&name=${encodeURIComponent(path)}`,
-			{ method: "POST", body: packed as any, type: "application/gzip" },
-		);
+		await this.storage.put(path, packed, "application/gzip");
 		return path;
 	}
 
-	async dropCopy(path: string) {
-		try {
-			await this.storage(
-				`/storage/v1/b/${this.google.bucket}/o/${encodeURIComponent(path)}`,
-				{ method: "DELETE" },
-			);
-		} catch (error) {
-			if (!(error instanceof GoogleError && error.status === 404)) {
-				throw error;
-			}
-		}
+	dropCopy(path: string) {
+		return this.storage.drop(path);
 	}
 
-	async wakeAt(at: number, again = false) {
+	async wakeAt(
+		at: number,
+		{ again = false, early = 0 }: { again?: boolean; early?: number } = {},
+	) {
 		const { location, name } = this.google.queue;
 		const queue = `projects/${this.google.project}/locations/${location}/queues/${name}`;
 		const host = this.google.hosts?.tasks;
 		try {
-			await this.call(
+			await call(
 				host ? `http://${host}` : "https://cloudtasks.googleapis.com",
 				host !== undefined,
 				`/v2/${queue}/tasks`,
@@ -515,7 +485,7 @@ export class GoogleRoom implements Room {
 							// (Asked for twice, it comes once. A name it has had is refused
 							// for hours after.)
 							name: `${queue}/tasks/${this.code}-${at}${again ? `-${Date.now()}` : ""}`,
-							scheduleTime: new Date(at).toISOString(),
+							scheduleTime: new Date(at - early).toISOString(),
 							dispatchDeadline: "1800s",
 							httpRequest: {
 								url: `${this.google.wakeUrl}/wake/${this.code}?at=${at}`,

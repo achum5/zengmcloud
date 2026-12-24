@@ -463,6 +463,8 @@ import { recomputeLocalUITeamOvrs } from "../util/recomputeLocalUITeamOvrs.ts";
 import { initUILocalGames } from "../util/initUILocalGames.ts";
 import type { GenOrderResult } from "../core/draft/genOrder.ts";
 import { allowCrossingNextSimStop } from "../core/sync/tradeDeadlineGate.ts";
+import { askServerForAutoPlay } from "../core/sync/leagueServer.ts";
+import type { CommissionerAutoPlay } from "../../common/leagueServer.ts";
 import {
 	latestAppearanceSeason,
 	revertAppearance,
@@ -4627,15 +4629,10 @@ const init = async (inputEnv: Env, conditions: Conditions) => {
 	Object.assign(env, inputEnv);
 
 	// Kind of hacky, only run this for the first host tab
-	if (!initRan) {
+	const firstTab = !initRan;
+	if (firstTab) {
 		initRan = true;
 		checkNaNs();
-
-		// The real high school list college recruits' high schools came from
-		// (gone 2026-12-08), off the devices that kept it.
-		idb.meta
-			.delete("attributes", "highSchoolList" as never)
-			.catch((error: unknown) => console.error(error));
 
 		// Account and changes checks can be async. If the tab closes before they finish, there's nobody left to show anything to.
 		(async () => {
@@ -4680,6 +4677,15 @@ const init = async (inputEnv: Env, conditions: Conditions) => {
 		],
 		conditions,
 	);
+
+	// The real high school list college recruits' high schools came from (gone
+	// 2026-12-08), off the devices that kept it. (After the reads above: the page
+	// waits on them, and they would wait on this.)
+	if (firstTab) {
+		idb.meta
+			.delete("attributes", "highSchoolList" as never)
+			.catch((error: unknown) => console.error(error));
+	}
 };
 
 const initGold = async () => {
@@ -9152,6 +9158,22 @@ const lotteryRevealUpdate = async (update: {
 	return { ok: true };
 };
 
+// Auto play on the league's own server, as its commissioner sets it. Whether it
+// is set.
+const setServerAutoPlay = async (
+	autoPlay: CommissionerAutoPlay,
+	conditions: Conditions,
+) => {
+	const why = await askServerForAutoPlay(autoPlay);
+	if (why !== undefined) {
+		logEvent(
+			{ type: "error", text: why, saveToDb: false, persistent: true },
+			conditions,
+		);
+	}
+	return why === undefined;
+};
+
 // Register this device for phone push notifications. The FCM token is obtained
 // on the UI thread (Cloud Messaging can't run in a worker) and handed here so we
 // can store it - alongside this device's team and display name - in the room's
@@ -9538,6 +9560,7 @@ const api = {
 		deleteSyncRoom,
 		lotteryRevealUpdate,
 		publishAutoPlayState,
+		setServerAutoPlay,
 		resyncSharedLeague,
 		reportUnsyncedDays,
 		pushUnsyncedDays,

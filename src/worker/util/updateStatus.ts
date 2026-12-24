@@ -21,7 +21,9 @@ const updateStatus = async (statusText?: string) => {
 	if (statusText === undefined) {
 		let computedStatusText = "Idle";
 
-		if (g.get("gameOver")) {
+		if (local.serverDoing !== undefined) {
+			computedStatusText = local.serverDoing;
+		} else if (g.get("gameOver")) {
 			const t = await idb.cache.teams.get(g.get("userTid"));
 			if (t && t.disabled) {
 				computedStatusText = "Your team folded!";

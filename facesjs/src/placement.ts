@@ -1,5 +1,6 @@
 import svgs from "./svgs.ts";
 import type { FaceConfig, Feature, FeatureInfo } from "./common.ts";
+import { withoutRetired } from "./retired.ts";
 import { warpFeature } from "./warp.ts";
 
 // How a face is put together: which drawing each feature is (featureSvg), and where it goes (featureOps). Everything that draws a face - display in a page, or code that places the parts somewhere else, like on a 3D head - reads it from here, so they can't disagree.
@@ -117,15 +118,6 @@ export const underHat: Record<string, string> = {
       "spike2",
       "spike3",
       "spike4",
-      "braids-long",
-      "lineup",
-      "locs-long",
-      "locs-short",
-      "long-curls",
-      "man-bun",
-      "mullet",
-      "receding",
-      "slick-back",
     ].map((id) => [id, "short"]),
   ),
   ...Object.fromEntries(
@@ -136,16 +128,6 @@ export const underHat: Record<string, string> = {
       "dreads",
       "fauxhawk-fade",
       "tall-fade",
-      "comb-over",
-      "cornrows-back",
-      "cornrows-curved",
-      "curly-fringe",
-      "frohawk",
-      "locs-fade",
-      "mini-afro",
-      "quiff",
-      "twists-fade",
-      "waves",
     ].map((id) => [id, "short-fade"]),
   ),
 };
@@ -155,6 +137,7 @@ export const featureSvg = (
   face: FaceConfig,
   name: Feature,
 ): string | undefined => {
+  face = withoutRetired(face);
   const feature = face[name] as { id: string; shave?: string; color?: string };
   if (!feature || !svgs[name]) {
     return;

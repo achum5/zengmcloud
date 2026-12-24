@@ -247,7 +247,8 @@ const playStop = async () => {
 };
 
 const playMenu = {
-	stop: async () => {
+	// ("here": what sims on this device, not what a league's server does.)
+	stop: async (_param?: "here") => {
 		await playStop();
 	},
 	// The end of auto play's day on the real clock (game/clockDay.ts).
@@ -273,13 +274,13 @@ const playMenu = {
 	untilAllStarGame: async (param: unknown, conditions: Conditions) => {
 		if (g.get("phase") < PHASE.PLAYOFFS) {
 			const numDays = await season.getDaysLeftSchedule("allStarGame");
-			game.play(numDays, conditions);
+			await game.play(numDays, conditions);
 		}
 	},
 	untilTradeDeadline: async (param: unknown, conditions: Conditions) => {
 		if (g.get("phase") < PHASE.PLAYOFFS) {
 			const numDays = await season.getDaysLeftSchedule("tradeDeadline");
-			game.play(numDays, conditions);
+			await game.play(numDays, conditions);
 		}
 	},
 	untilPlayoffs: async (param: unknown, conditions: Conditions) => {
@@ -288,26 +289,26 @@ const playMenu = {
 			// a round at a time once the regular season ends.
 			const numDays =
 				(await season.getDaysLeftSchedule()) + (g.get("college") ? 10 : 0);
-			game.play(numDays, conditions);
+			await game.play(numDays, conditions);
 		}
 	},
 	// The college side's stops, as the pros' (season.getDaysLeftSchedule).
 	untilConfTourneys: async (param: unknown, conditions: Conditions) => {
 		if (g.get("phase") < PHASE.PLAYOFFS) {
 			const numDays = await season.getDaysLeftSchedule("confTourneys");
-			game.play(numDays, conditions);
+			await game.play(numDays, conditions);
 		}
 	},
 	untilNationalTourney: async (param: unknown, conditions: Conditions) => {
 		if (g.get("phase") < PHASE.PLAYOFFS) {
 			const numDays = await season.getDaysLeftSchedule("nationalTourney");
-			game.play(numDays, conditions);
+			await game.play(numDays, conditions);
 		}
 	},
 	throughNationalTourney: async (param: unknown, conditions: Conditions) => {
 		if (g.get("phase") < PHASE.PLAYOFFS) {
 			const numDays = await season.getDaysLeftSchedule("nationalTitle");
-			game.play(numDays, conditions);
+			await game.play(numDays, conditions);
 		}
 	},
 	untilEndOfRound: async (param: unknown, conditions: Conditions) => {
@@ -317,7 +318,7 @@ const playMenu = {
 				throw new Error("playoffSeries not found");
 			}
 			local.playingUntilEndOfRound = true;
-			game.play(getNumDaysThisRound(playoffSeries), conditions);
+			await game.play(getNumDaysThisRound(playoffSeries), conditions);
 		}
 	},
 	untilEndOfPlayIn: async (param: unknown, conditions: Conditions) => {
@@ -325,13 +326,13 @@ const playMenu = {
 			const numDays = await getNumDaysPlayIn();
 
 			// local.playingUntilEndOfPlayIn is not needed because we always know how many games to play
-			game.play(numDays, conditions);
+			await game.play(numDays, conditions);
 		}
 	},
 	throughPlayoffs: async (param: unknown, conditions: Conditions) => {
 		if (g.get("phase") === PHASE.PLAYOFFS) {
 			const numDays = await getNumDaysPlayoffs();
-			game.play(numDays, conditions);
+			await game.play(numDays, conditions);
 		}
 	},
 	untilDraft: async (param: unknown, conditions: Conditions) => {

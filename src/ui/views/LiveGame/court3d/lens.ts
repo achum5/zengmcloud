@@ -25,6 +25,10 @@ export type Subject = {
 	// the floor: the way the floor is from there (a unit vector), and how far
 	// round from square to them it goes at the least (degrees).
 	floor?: Pt & { least?: number };
+	// From up in the stands, the game's own camera's side: over everybody in
+	// the front rows, as far back as its lens asks - and round from square as
+	// far as this (degrees): past ROUND, the operator behind the baseline.
+	stands?: number;
 };
 
 // The camera stays on the floor side of the front row, and off the far
@@ -56,6 +60,16 @@ const floorBack = (aim: Pt, dir: Pt, back: number): number => {
 	);
 };
 
+// (Behind a baseline, no further than the photographers and the first rows:
+// this far past it.)
+const BASELINE_PAST = 12;
+const baselineBack = (aim: Pt, dir: Pt, back: number): number =>
+	Math.min(
+		back,
+		(dir.x > 0 ? COURT_W + BASELINE_PAST - aim.x : aim.x + BASELINE_PAST) /
+			Math.abs(dir.x),
+	);
+
 export const middleOf = (spots: readonly Pt[]): Pt => ({
 	x: spots.reduce((a, p) => a + p.x, 0) / Math.max(1, spots.length),
 	y: spots.reduce((a, p) => a + p.y, 0) / Math.max(1, spots.length),
@@ -74,6 +88,22 @@ export const chaseSpan = (c: Chase): [number, number] => [
 	Math.min(c.there + CHASE_TO, c.t1),
 ];
 
+// How much of the picture a man stood `off` feet in front of whom it is of
+// takes up, 0 to 1, from as high up as its camera is (and `reach` away): over
+// his head, none of it.
+const HEAD_TOP = 6.8;
+const covers = (frame: Lens, off: number, reach: number): number => {
+	const foot = frame.z - frame.width * 0.28;
+	const over = foot + ((frame.high - foot) * off) / reach;
+	return Math.min(1, Math.max(0, (HEAD_TOP - over) / 2.6));
+};
+// When, through a look, who is in the way of it is asked.
+export const lookedAt = (t0: number, t1: number, steps: number): number[] =>
+	Array.from(
+		{ length: steps },
+		(_, k) => t0 + (t1 - t0) * (0.15 + (0.7 * k) / (steps - 1)),
+	);
+
 // THE CAMERA FOR A LOOK: of the places round from square across the floor,
 // the one with the fewest in the way, nobody right behind them, and
 // their faces to it.
@@ -84,12 +114,9 @@ export const cameraFor = (
 	// (Anybody else on the floor.)
 	more?: (t: number) => readonly Pt[],
 ) => {
-	const { frame, floor } = look;
+	const { frame, floor, stands } = look;
 	const steps = look.steps ?? 3;
-	const times = Array.from(
-		{ length: steps },
-		(_, k) => look.t0 + (look.t1 - look.t0) * (0.15 + (0.7 * k) / (steps - 1)),
-	);
+	const times = lookedAt(look.t0, look.t1, steps);
 	// (As much for each of them, however many.)
 	const each = 3 / steps;
 	const at = times.map((t) => look.at(t));
@@ -99,8 +126,10 @@ export const cameraFor = (
 		...(more?.(t) ?? []),
 	]);
 	// (`blocked`: how much of that is men in the way.)
-	let best: { cam: Pt3; cost: number; blocked: number } | undefined;
-	const round = floor ? FLOOR_ROUND : ROUND;
+	let best:
+		| { cam: Pt3; cost: number; blocked: number; seen: number }
+		| undefined;
+	const round = floor ? FLOOR_ROUND : (stands ?? ROUND);
 	for (let deg = -round; deg <= round; deg += ROUND_STEP) {
 		if (floor?.least !== undefined && Math.abs(deg) < floor.least) {
 			continue;
@@ -113,12 +142,16 @@ export const cameraFor = (
 		// (As far back as the front row lets it.)
 		const back = floor
 			? floorBack(aim, dir, frame.back)
-			: Math.min(frame.back, (CAM_NEAR - aim.y) / dir.y);
+			: stands !== undefined
+				? Math.abs(deg) > ROUND
+					? baselineBack(aim, dir, frame.back)
+					: frame.back
+				: Math.min(frame.back, (CAM_NEAR - aim.y) / dir.y);
 		if (back < frame.back * 0.45) {
 			continue;
 		}
 		const cam = { x: aim.x + dir.x * back, y: aim.y + dir.y * back };
-		if (!floor && (cam.x < 3 || cam.x > COURT_W - 3)) {
+		if (!floor && stands === undefined && (cam.x < 3 || cam.x > COURT_W - 3)) {
 			continue;
 		}
 		let cost = Math.abs(deg) / 150 + (1 - back / frame.back) * 0.8;
@@ -146,7 +179,10 @@ export const cameraFor = (
 				if (along < reach - 1) {
 					// In front of them: in the way of them, or only at the edge.
 					if (off < half + 1) {
-						blocked += (off < half * 0.6 ? 2 : 0.7) * each;
+						blocked +=
+							(off < half * 0.6 ? 2 : 0.7) *
+							each *
+							(stands !== undefined ? covers(frame, reach - along, reach) : 1);
 					}
 				} else if (along < reach + 14 && off < half * 0.5) {
 					cost += 0.35 * each;
@@ -154,14 +190,13 @@ export const cameraFor = (
 			}
 		}
 		cost += blocked;
+		let seen = 1;
 		if (look.faces.length > 0) {
-			const seen = Math.max(
-				...look.faces.map((f) => f.x * dir.x + f.y * dir.y),
-			);
+			seen = Math.max(...look.faces.map((f) => f.x * dir.x + f.y * dir.y));
 			cost += (1 - seen) * look.care;
 		}
 		if (!best || cost < best.cost) {
-			best = { cam: { ...cam, z: frame.high }, cost, blocked };
+			best = { cam: { ...cam, z: frame.high }, cost, blocked, seen };
 		}
 	}
 	return best;

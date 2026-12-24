@@ -11,6 +11,7 @@ import {
 	weighPlays,
 } from "../../../../common/recapReel.ts";
 import { momentsOf } from "../../../../common/winProb.ts";
+import { skippedIn } from "./coverage.ts";
 import { fastAtIn } from "./evaluate.ts";
 import type { KeySegment } from "./keyPlays.ts";
 import { WARMUP_MS } from "./pregame.ts";
@@ -320,8 +321,11 @@ const STEP = 40;
 // How far on, or back (`ms` below 0), the picture is from `t` after `ms` of
 // watching at `speed`: the dead time run through fast (see evaluate.ts
 // fastAt).
+// (`skips`: what is cut past, no time at all - see coverage.ts.)
+type Spans = readonly (readonly [number, number])[];
 const along = (
 	fast: [number, number][],
+	skips: Spans,
 	speed: number,
 	t: number,
 	ms: number,
@@ -334,6 +338,11 @@ const along = (
 		const step = Math.min(STEP / speed, most - gone);
 		at += dir * step * speed * fastAtIn(fast, at + dir);
 		gone += step;
+		const past = skips.find(([a, b]) => at > a && at < b);
+		if (past) {
+			marks(dir * gone, dir > 0 ? past[0] : past[1]);
+			at = dir > 0 ? past[1] : past[0];
+		}
 		marks(dir * gone, at);
 	}
 };
@@ -343,6 +352,7 @@ const along = (
 // (`speed`: life's pace is that much quicker, all through.)
 const through = (
 	fast: [number, number][],
+	skips: Spans,
 	speed: number,
 	t0: number,
 	t1: number,
@@ -353,7 +363,9 @@ const through = (
 	const stepAt = (i: number) => Math.min(STEP, t1 - t0 - i * STEP);
 	let least = 0;
 	for (let t = t0; t < t1; t += STEP) {
-		const f = fastAtIn(fast, t);
+		const f = skips.some(([a, b]) => t >= a && t < b)
+			? Infinity
+			: fastAtIn(fast, t);
 		least += stepAt(paces.length) / (f * speed);
 		paces.push(f);
 		if (least > time * hurry) {
@@ -361,10 +373,12 @@ const through = (
 		}
 	}
 	// (`of` 1: the dead time as fast as it goes; 0: at life's pace.)
+	const msOf = (i: number, f: number, of: number) =>
+		f === Infinity ? 0 : stepAt(i) / (speed * (1 + (f - 1) * of));
 	const taking = (of: number) => {
 		let ms = 0;
 		for (const [i, f] of paces.entries()) {
-			ms += stepAt(i) / (speed * (1 + (f - 1) * of));
+			ms += msOf(i, f, of);
 		}
 		return ms;
 	};
@@ -388,7 +402,7 @@ const through = (
 	const out: { ms: number; t: number }[] = [];
 	let ms = 0;
 	for (const [i, f] of paces.entries()) {
-		ms += (stepAt(i) / (speed * (1 + (f - 1) * of))) * scale;
+		ms += msOf(i, f, of) * scale;
 		out.push({ ms, t: Math.min(t1, t0 + (i + 1) * STEP) });
 	}
 	return out;
@@ -405,6 +419,8 @@ export type ClockTimeline = Beats & {
 	// (Between one period and the next, nothing: see parts.ts's EACH PERIOD
 	// BEGINS AFRESH.)
 	gaps?: readonly (readonly [number, number])[];
+	// (And what of a dead ball is cut past: see coverage.ts.)
+	skips?: Spans;
 };
 export const clockSegments = (
 	{ plays, rests, speed }: ClockReel,
@@ -427,7 +443,7 @@ export const clockSegments = (
 	if (!tl) {
 		return out;
 	}
-	const { fast, beats, gaps = [] } = tl;
+	const { fast, beats, gaps = [], skips = [] } = tl;
 	const start = tl.from ?? tl.fresh ?? beats[0]?.preStart ?? 0;
 	// (The stretch the picture can be run through from `t`, on and back.)
 	const startOf = (t: number) =>
@@ -457,7 +473,10 @@ export const clockSegments = (
 		) {
 			b.at = ms;
 			b.t = t;
-		} else if (!b || ms > b.at) {
+		} else if (a && b && ms === b.at && a.at === b.at) {
+			// (Cut past: straight on to its other end.)
+			b.t = Math.max(b.t, t);
+		} else if (!b || ms > b.at || (ms === b.at && t > b.t)) {
 			marks.push({ at: ms, t });
 		}
 	};
@@ -466,7 +485,7 @@ export const clockSegments = (
 	const begin = (ms: number, t: number, lead: number): boolean => {
 		const back: ClockSegment["marks"] = [{ at: ms, t }];
 		const least = startOf(t);
-		along(fast, speed, t, -lead, (d, x) => {
+		along(fast, skips, speed, t, -lead, (d, x) => {
 			if (x >= least) {
 				back.push({ at: ms + d, t: x });
 			}
@@ -509,7 +528,7 @@ export const clockSegments = (
 		const next = plays[n + 1];
 		if (!next) {
 			// The end of the game, and on to the end of its picture.
-			along(fast, speed, t, 2 * Math.max(0, tl.end - t), (ms, x) => {
+			along(fast, skips, speed, t, 2 * Math.max(0, tl.end - t), (ms, x) => {
 				if (x <= tl.end) {
 					mark(play.at + ms, x);
 				}
@@ -518,7 +537,7 @@ export const clockSegments = (
 			break;
 		}
 		const onward = (ms: number, to = endOf(t)) => {
-			along(fast, speed, t, ms, (d, x) => {
+			along(fast, skips, speed, t, ms, (d, x) => {
 				if (x <= to) {
 					mark(play.at + d, x);
 				}
@@ -532,7 +551,8 @@ export const clockSegments = (
 			const horn = beats.findIndex((b, m) => m > i && b.type === "endOfPeriod");
 			const to = Math.min(endOf(t), beats[horn + 1]?.actionStart ?? Infinity);
 			const time = rest.from - play.at;
-			const steps = horn < 0 ? undefined : through(fast, speed, t, to, time, 1);
+			const steps =
+				horn < 0 ? undefined : through(fast, skips, speed, t, to, time, 1);
 			if (steps) {
 				for (const m of steps) {
 					mark(play.at + m.ms, m.t);
@@ -552,7 +572,9 @@ export const clockSegments = (
 		}
 		const time = next.at - play.at;
 		const steps =
-			endOf(t) < nextT ? undefined : through(fast, speed, t, nextT, time);
+			endOf(t) < nextT
+				? undefined
+				: through(fast, skips, speed, t, nextT, time);
 		if (steps) {
 			for (const m of steps) {
 				mark(play.at + m.ms, m.t);
@@ -634,7 +656,7 @@ export const stepClock = (
 	> & { clockAt?: number },
 	p: Pick<PlayInput, "cursor" | "eventsLength" | "onReady" | "onJump">,
 	list: readonly ClockSegment[],
-	tl: Beats | undefined,
+	tl: (Beats & { skips?: Spans }) | undefined,
 	now: number,
 	room: number,
 	leads: boolean,
@@ -660,7 +682,11 @@ export const stepClock = (
 	const off = t - s.t;
 	const cut =
 		s.clockAt !== seg.startsAt || Math.abs(off) > EASE_MOST + dt * on.rate;
-	if (cut) {
+	if (s.clockAt === seg.startsAt && skippedIn(tl?.skips, s.t, t)) {
+		// (Past what is not seen of a dead ball: a straight cut.)
+		s.t = t;
+		s.snapCam = true;
+	} else if (cut) {
 		s.clockAt = seg.startsAt;
 		s.t = t;
 		s.snapCam = true;

@@ -117,23 +117,6 @@ CUTS = {
     # her ears - a long pixie.)
     'female11': lock(chunk=0.35, top=34.0, side=14.0, nape=10.0, front=46.0, whorl=[0, -120, 420], part=None,
                      reach=dict(top=95, side=60, nape=45, front=90), back=0.55, fall=0.0, tiles=[0, 4, 5, 1], jit=0.28),
-    # (Loose curls left long on top, the front of them down over his brow,
-    # faded sides.)
-    'curly-fringe': curly(top=46.0, side=9.0, nape=6.0, front=50.0, whorl=[0, -205, -45], fade=0.9, least=0.12, **CURLS, tiles=[0, 1, 2, 3],
-                          run=1.15, slope=(0.3, 0.6), jit=1.0, width=30.0, space=13.0, crown=-150),
-    # (Twists: each a lock on its own, longer than a sponge's, out every way.)
-    'twists-fade': curly(top=60.0, side=9.0, nape=6.0, front=52.0, whorl=[0, -215, -10], fade=0.9, least=0.12, **CURLS, tiles=[8, 9, 10, 11],
-                         run=0.45, f0=(0.0, 0.1), slope=(0.95, 1.1), width=17.0, space=14.0, cross=True, layer2=999),
-    # (Slicked straight back, flat to his head, its strands all one way.)
-    'slick-back': lock(top=15.0, side=9.0, nape=7.0, front=18.0, whorl=[0, -120, 420], part=None,
-                       reach=dict(top=130, side=80, nape=45, front=130), back=0.9, fall=0.05, jit=0.04, droop=0.05),
-    # (Swept up off his brow and back, high in front, faded sides.)
-    'quiff': lock(chunk=0.2, top=36.0, side=6.0, nape=5.0, front=66.0, whorl=[-60, -120, 420], part=None, fade=0.9, least=0.12,
-                  reach=dict(top=100, side=35, nape=30, front=105), back=0.55, fall=0.0, jit=0.12),
-    # (Combed all over to one side from a part shaved in low on the other,
-    # faded sides.)
-    'comb-over': lock(partGap=5.0, lift=0.45, top=26.0, side=7.0, nape=5.0, front=36.0, whorl=[-75, -170, 60], part=[[-74, -120, 120], [-80, -170, -40]],
-                      sweep=0.6, fade=0.9, least=0.12, reach=dict(top=125, side=40, nape=30, front=120), back=0.3, fall=0.0),
 }
 cut = CUTS[CUT]
 import os

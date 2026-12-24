@@ -15,8 +15,8 @@ type SimState = "idle" | "running" | "stopping";
 
 // A handle to one sim run, given to the sim loop by sim.run. Only the loop uses it. A run that is no longer current (it already finished, or it was aborted) can't affect a newer run.
 export type SimRun = {
-	// Checked by the sim loop before each day
-	shouldContinue: () => boolean;
+	// Checked by the sim loop before each day, with how many there are left to play
+	shouldContinue: (daysLeft: number) => boolean;
 
 	// Called by the sim loop when it stops, whether it finished or was asked to stop. This needs to happen before anything that could start the next sim, like a phase change during auto play.
 	finish: () => Promise<void>;
@@ -24,6 +24,12 @@ export type SimRun = {
 
 let state: SimState = "idle";
 let currentRun: SimRun | undefined;
+
+// A league's own server saves each day before it plays the next (server/league.ts), so a run there ends after one day, and this is told how many it had left.
+let onCutShort: ((daysLeft: number) => void) | undefined;
+export const playOneDayAtATime = (cutShort: typeof onCutShort) => {
+	onCutShort = cutShort;
+};
 
 // The state changes synchronously, before anything is awaited, so callers that need the new state to take effect immediately (run, requestStop) can call this without awaiting. Keep it that way.
 const setState = async (newState: SimState) => {
@@ -52,8 +58,19 @@ export const run = async (cb: (run: SimRun) => Promise<void>) => {
 		return;
 	}
 
+	let started = false;
 	const thisRun: SimRun = {
-		shouldContinue: () => currentRun === thisRun && state === "running",
+		shouldContinue: (daysLeft) => {
+			if (currentRun !== thisRun || state !== "running") {
+				return false;
+			}
+			if (started && onCutShort) {
+				onCutShort(daysLeft);
+				return false;
+			}
+			started = true;
+			return true;
+		},
 		finish: async () => {
 			if (currentRun === thisRun) {
 				currentRun = undefined;

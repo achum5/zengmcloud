@@ -1,3 +1,4 @@
+import { skipAfter, skippedIn, tightAt } from "./coverage.ts";
 import { besideHere, coarseHere } from "./here.ts";
 import {
 	detailCardReading,
@@ -214,6 +215,7 @@ import {
 	type BenchMan,
 	benchStates,
 	closeUpAim,
+	tightSoon,
 	crowdAt,
 	crowdLagAt,
 	cutAhead,
@@ -1741,7 +1743,12 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// kept as the moment worked out - see evalAt - so each of its
 		// frames would be a cut, and its slow ones told "after a cut".)
 		const at = replay ? replay.at : s.t;
-		if (!staging && (at < s.evalAt || at > s.evalAt + CUT_JUMP)) {
+		if (
+			!staging &&
+			(at < s.evalAt ||
+				at > s.evalAt + CUT_JUMP ||
+				(!replay && skippedIn(tl.skips, s.evalAt, at)))
+		) {
 			s.cutLeft = CUT_FRAMES;
 			noteCut(now);
 		}
@@ -1950,7 +1957,20 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			if (s.cutLeft === 0 && !ranQuick(rate)) {
 				stepSoon(tl, s.t, workedTo);
 			}
-			if (p.keyPlan) {
+			// (Or what a dead ball's look is cut from to: see coverage.ts.)
+			const on = tightAt(tl.tights, s.t);
+			const past = on && skipAfter(tl.skips, on);
+			if (past) {
+				cutSoon(
+					tl,
+					[
+						{ t0: on.t0, t1: on.t1, cursor: 0, close: false },
+						{ t0: past[1], t1: Infinity, cursor: 0, close: false },
+					],
+					s.t,
+					s.pace,
+				);
+			} else if (p.keyPlan) {
 				cutSoon(tl, p.keyPlan, s.t, s.pace);
 			} else if (more && seam && goesOn(tl, more)) {
 				seamSoon(tl, more, seam.since, s.t, s.pace);
@@ -2118,7 +2138,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			secs,
 			snap,
 			fit || own?.hold ? s.camW * CAM_HOLD : 0,
-			own?.rates,
+			own?.rates ?? closeView?.rates,
 		);
 		s.snapCam = false;
 		// (Where the score bug is, asked of the page now and then: the
@@ -2501,7 +2521,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// on the card, everything but him drawn small and made soft
 		// first, him sharp over it (see gpu/focus.ts).
 		if (card) {
-			card.holdClose = game.closeOn.flatMap(
+			const soon = staging || replay ? undefined : tightSoon(tl, s.t);
+			card.holdClose = [
+				...game.closeOn,
+				...(soon === undefined ? [] : [soon]),
+			].flatMap(
 				(pid) =>
 					(lk.heads.get(pid)?.sprite ?? lk.crewLooks.get(pid)?.look.head)
 						?.deep ?? [],

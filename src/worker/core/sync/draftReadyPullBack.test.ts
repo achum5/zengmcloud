@@ -69,6 +69,7 @@ describe("pulling back from a ready-up", () => {
 			clientId: "me",
 			localName: "Me",
 			isCaughtUp: () => false,
+			getAuthority: () => undefined,
 			isRoomBusy: () => true,
 		} as any);
 	});

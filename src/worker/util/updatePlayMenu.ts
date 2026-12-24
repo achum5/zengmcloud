@@ -493,7 +493,7 @@ const updatePlayMenu = async () => {
 	}
 
 	const simState = sim.getState();
-	if (simState === "running") {
+	if (simState === "running" || local.serverDoing !== undefined) {
 		keys = ["stop"];
 	} else if (simState === "stopping") {
 		// Nothing can be started until the sim loop finishes its current day

@@ -61,6 +61,16 @@ const logEvent = async <SaveToDb extends boolean = true>(
 		});
 	}
 
+	// (A league's own server has no screen: what the one it does this for is to
+	// be told goes back with the answer.)
+	if (env.onServer && !saveToDb && showNotification && event.text) {
+		conditions?.asked?.said.push({
+			text: event.text,
+			type: event.type,
+			persistent,
+		});
+	}
+
 	// (Nothing pops up from College History's seasons.)
 	if (showNotification && event.text && !env.onServer && !inCollegeHistory()) {
 		const text = event.text;

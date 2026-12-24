@@ -184,6 +184,7 @@ describe("Unready if a trade is made, in a room", () => {
 			clientId: "me",
 			localName: "Me",
 			isCaughtUp: () => false,
+			getAuthority: () => undefined,
 		} as any);
 	});
 
@@ -282,6 +283,7 @@ describe("Unready if a trade is made, in a room", () => {
 			clientId: "mate",
 			localName: "Mate",
 			isCaughtUp: () => true,
+			getAuthority: () => undefined,
 			isRestoringAfterDiscard: () => false,
 			publishNotification: async (n: any) => {
 				sent.push(n);

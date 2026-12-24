@@ -1,4 +1,5 @@
 import { assert, describe, test, vi } from "vitest";
+import { skippedIn } from "./coverage.ts";
 import { compile, fakeGame, gidOf } from "./testGame.ts";
 import {
 	FINISH_MS,
@@ -151,6 +152,13 @@ describe("3D key plays", () => {
 				now,
 			);
 			if (s.replay) {
+				continue;
+			}
+			// (Past what is not seen of a dead ball in it: a straight cut.)
+			if (
+				skippedIn(tl.skips, was, s.t) &&
+				plan.some((x) => was >= x.t0 && s.t < x.t1)
+			) {
 				continue;
 			}
 			if (s.t > was + 2000 && segmentAt(plan, was).at) {

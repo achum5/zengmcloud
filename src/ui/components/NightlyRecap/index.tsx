@@ -435,9 +435,17 @@ const VideoPop = ({
 	}, []);
 	return createPortal(
 		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Esc is listened for on the document
-		<div className="rs-pop" onClick={onClose}>
-			{/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- As above */}
-			<div className="rs-pop-box" onClick={(event) => event.stopPropagation()}>
+		<div
+			className="rs-pop"
+			onClick={(event) => {
+				// (Only round the video: its links are the router's, see
+				// StoryPlayer.)
+				if (event.target === event.currentTarget) {
+					onClose();
+				}
+			}}
+		>
+			<div className="rs-pop-box">
 				<div className="rs-pop-head">
 					<span>Nightly Recap</span>
 					<button

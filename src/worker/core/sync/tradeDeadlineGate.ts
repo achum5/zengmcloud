@@ -194,7 +194,7 @@ export const clearCrossingNextSimStop = () => {
 	crossNextStop = false;
 };
 
-const consumeCrossingNextSimStop = () => {
+export const consumeCrossingNextSimStop = () => {
 	const allowed = crossNextStop;
 	crossNextStop = false;
 	return allowed;

@@ -16,6 +16,46 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2102,
+		date: "2026-12-24",
+		text: "On phones, 3D comes up sooner when you move to another live game, by a tap or by Auto switch. The next game keeps what was already built of it, and the building goes to the game you just opened first.",
+	},
+	{
+		n: 2101,
+		date: "2026-12-23",
+		text: "The new hairstyles are gone, because they didn't look good. Hair is back to the original faces.js styles, and any player who had a new one now has the closest original. The new beards and the face sliders are still there.",
+	},
+	{
+		n: 2100,
+		date: "2026-12-24",
+		text: "Links in a story (the box score button at the top, players' names) open right away. They used to load the whole game again, which could get stuck on the loading screen on a phone. And if loading the game ever does get held up there, the screen now says so, with a Reload button.",
+	},
+	{
+		n: 2099,
+		date: "2026-12-24",
+		text: "3D players without the ball don't freeze at the three-point line anymore. When a team comes up the floor, the first players there used to run full speed to their spots, stop dead and wait for everybody else. Now they slow down on the way in and get there still moving, the way NBA players do.",
+	},
+	{
+		n: 2098,
+		date: "2026-12-24",
+		text: "Multiplayer explains itself now. The Multiplayer page walks you through it in three steps: set up online storage, create a league, and invite your friends. It says why each step is there and tells you when it worked. Setting it up from a phone works, too: you type one short line instead of pasting a long one. If you already set it up on another device, you can connect this one with a link. The join page and each league's Multiplayer page tell you what to do next, and there's a new page about how it all works.",
+	},
+	{
+		n: 2097,
+		date: "2026-12-23",
+		text: "College games in 3D have another new building: Loyola Marymount's Gersten Pavilion, a white gym with a red wall behind one basket and a blue one behind the other, offices looking out over the far stands, open steel under the roof and two big screens back to back over center court. With the Team Info file (press Apply Team Info again), Loyola Marymount plays in it in its own colors, lion and all. Other schools whose arenas hold fewer than about 4,000 play in a plain version of it.",
+	},
+	{
+		n: 2096,
+		date: "2026-12-24",
+		text: "Online leagues: the All-Star teams, the dunk contest and the three-point contest are now picked once, by whoever is in charge of simming, so everybody in the league sees the same ones.",
+	},
+	{
+		n: 2095,
+		date: "2026-12-24",
+		text: "3D games are shown more like a real broadcast. After a whistle, a timeout or the end of a quarter, the picture cuts to a close-up of the player it's about, at normal speed, then straight back to the game. The camera doesn't whip around or speed through stoppages any more, and the referee's bit at quarter breaks is gone.",
+	},
+	{
 		n: 2094,
 		date: "2026-12-24",
 		text: "3D games: a hand on a player right next to him is laid flat with the fingers up, the way a defender keeps a hand on his man, instead of hanging off a sharply bent wrist.",
@@ -49,6 +89,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 2088,
 		date: "2026-12-23",
 		text: "The new hairstyles look like real ones now. Long braids, locs, twists and cornrows were redrawn from photos of NBA players, with natural hairlines. Curls, the mullet and the rest were redrawn too, and most of them look better in 3D. So were the faded and patchy beards.",
+		quiet: true,
 	},
 	{
 		n: 2087,
@@ -133,7 +174,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 2071,
 		date: "2026-12-23",
-		text: "Many more ways to make players look: 19 new haircuts (locs, box braids, twists, waves, a mullet, a man bun and more), 12 new beards and mustaches, and new sliders for the jaw, chin, hairline, hair volume, beard length, eyes, eyebrows, nose and lips, plus beard and eyebrow colors of their own. They're all in the face editor and all in 3D games. New players get them about as often as real players wear them; nobody already in your league changes.",
+		text: "Many more ways to make players look: 12 new beards and mustaches, and new sliders for the jaw, chin, hairline, hair volume, beard length, eyes, eyebrows, nose and lips, plus beard and eyebrow colors of their own. They're all in the face editor and all in 3D games. New players get them about as often as real players wear them; nobody already in your league changes.",
 	},
 	{
 		n: 2070,

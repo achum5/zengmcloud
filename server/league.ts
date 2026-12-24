@@ -7,13 +7,23 @@
 
 import { gunzip, gzip } from "node:zlib";
 import { promisify } from "node:util";
+import { openDB } from "@dumbmatter/idb";
+import { SERVER_ID, SERVER_LID } from "../src/common/leagueServer.ts";
 import { roomNow } from "../src/common/roomClock.ts";
-import { PHASE } from "../src/common/constants.ts";
-import type { SyncedAutoPlay } from "../src/common/types.ts";
+import {
+	LEAGUE_DATABASE_VERSION,
+	PHASE,
+	PHASE_TEXT,
+} from "../src/common/constants.ts";
+import type { Conditions, Phase, SyncedAutoPlay } from "../src/common/types.ts";
 import Cache from "../src/worker/db/Cache.ts";
 import { changeTracker } from "../src/worker/db/changeTracker.ts";
 import { connectLeague, connectMeta, idb } from "../src/worker/db/index.ts";
-import { league } from "../src/worker/core/index.ts";
+import { allStar, freeAgents, game, league } from "../src/worker/core/index.ts";
+import {
+	autoPlayStopsAt,
+	cleanupAutoPlay,
+} from "../src/worker/core/league/autoPlay.ts";
 import {
 	captureChangeset,
 	isDeviceLocal,
@@ -26,7 +36,23 @@ import {
 	type ClockGameSimmed,
 } from "../src/worker/core/sync/liveBroadcastHook.ts";
 import { setRoomAutoPlay } from "../src/worker/core/sync/roomAutoPlayClock.ts";
-import { setTradeDeadlineGateActive } from "../src/worker/core/sync/tradeDeadlineGate.ts";
+import { everyTeamReadyFor } from "../src/worker/core/sync/draftReady.ts";
+import {
+	setRoomAgreedToStopCheck,
+	setRoomReadyRefresher,
+	setTradeDeadlineGateActive,
+} from "../src/worker/core/sync/tradeDeadlineGate.ts";
+import {
+	claimForServer,
+	type SimDayClaimDoc,
+} from "../src/worker/core/sync/simDayClaimPolicy.ts";
+import { setServerFence } from "../src/worker/core/sync/simDayFence.ts";
+import { setFaBoardsAsker } from "../src/worker/core/sync/faBoard.ts";
+import { layLeague, readOwn } from "../src/worker/core/sync/leagueCopy.ts";
+import type {
+	DraftReadyEntry,
+	FaBoardEntry,
+} from "../src/worker/core/sync/types.ts";
 import {
 	compressSerialized,
 	decompressSerialized,
@@ -44,12 +70,14 @@ import {
 	setClockGamesListener,
 } from "../src/worker/util/clockGames.ts";
 import { env } from "../src/worker/util/env.ts";
-import { g } from "../src/worker/util/index.ts";
-
-const LID = 1;
+import { g, helpers, local, sim } from "../src/worker/util/index.ts";
 
 let captured: SyncChange[] = [];
 let simmed: ClockGameSimmed[] = [];
+// Which of the day's games have been simmed, or are being on a GM's device
+// right now, by the room.
+let simDay: SimDayClaimDoc | undefined;
+let beingPlayed = false;
 
 // (The game's own sync layer, imported with its worker, has set these to a
 // device's. Here everything a play writes is gathered up in play, below.)
@@ -73,28 +101,119 @@ export const takeOverHooks = () => {
 	// out, and no live games to keep moving on one.
 	env.onServer = true;
 	setClockGamesListener(undefined);
+	setServerFence((ask) => {
+		const claimed = claimForServer(simDay, {
+			...ask,
+			holderId: SERVER_ID,
+			now: Date.now(),
+		});
+		if (!claimed) {
+			beingPlayed = true;
+			return false;
+		}
+		simDay = claimed;
+		return true;
+	});
 	// Stops the league has set wait for every team to be ready.
 	setTradeDeadlineGateActive(true);
 };
 
+// What the game asks a device's listeners, the room is asked here: whether
+// every team has readied up for a stop (a stop in front of the league), with
+// auto play there to play it, and which free agents each team is after.
+export const askTheRoom = (
+	room: {
+		readyUps(): Promise<Record<string, DraftReadyEntry | null>>;
+		faBoards(): Promise<Record<string, FaBoardEntry | null>>;
+	},
+	autoPlayOn: () => boolean,
+) => {
+	let ready: Record<string, DraftReadyEntry | null> = {};
+	setRoomReadyRefresher(
+		async () => {
+			ready = await room.readyUps();
+			return true;
+		},
+		() => true,
+	);
+	setRoomAgreedToStopCheck(
+		(stop) =>
+			stop.kind === "day" && autoPlayOn() && everyTeamReadyFor(stop, ready),
+	);
+	setFaBoardsAsker(() => room.faBoards());
+};
+
 const stores = () => [...(idb.league as any).objectStoreNames] as string[];
+
+// The league's database as it is laid out: which version of the game's, and its
+// stores. A copy says so of its own, and is opened as that first, so that the
+// game's upgrade steps find what they expect (connectLeague).
+type Layout = {
+	db: number;
+	stores: {
+		name: string;
+		keyPath: string | string[] | null;
+		autoIncrement: boolean;
+		indexes: {
+			name: string;
+			keyPath: string | string[];
+			unique: boolean;
+			multiEntry: boolean;
+		}[];
+	}[];
+};
+
+const layout = (): Layout => {
+	const db = idb.league as any;
+	return {
+		db: db.version,
+		stores: stores().map((name) => {
+			const store = db.transaction(name).store;
+			return {
+				name,
+				keyPath: store.keyPath,
+				autoIncrement: store.autoIncrement,
+				indexes: [...store.indexNames].map((index) => {
+					const { name, keyPath, unique, multiEntry } = store.index(index);
+					return { name, keyPath, unique, multiEntry };
+				}),
+			};
+		}),
+	};
+};
+
+const layOut = ({ db, stores }: Layout) =>
+	openDB(`league${SERVER_LID}`, db, {
+		upgrade(database) {
+			for (const { name, keyPath, autoIncrement, indexes } of stores) {
+				const store = database.createObjectStore(name, {
+					keyPath,
+					autoIncrement,
+				});
+				for (const { name, keyPath, ...options } of indexes) {
+					store.createIndex(name, keyPath, options);
+				}
+			}
+		},
+	});
 
 const emptyDatabase = async () => {
 	idb.cache?.stopAutoFlush();
 	(idb.league as any)?.close();
 	(idb as any).league = undefined;
 	await new Promise<void>((resolve, reject) => {
-		const request = indexedDB.deleteDatabase(`league${LID}`);
+		const request = indexedDB.deleteDatabase(`league${SERVER_LID}`);
 		request.onsuccess = () => resolve();
 		request.onerror = () => reject(request.error);
 	});
 };
 
-// A full copy: one line a store ("name", keys in the rows or beside them),
-// then one a record, gzipped - what a browser can read as well.
+// A full copy: a line on how it's laid out, then one a store ("name", keys in
+// the rows or beside them) and one a record, gzipped - what a browser can read
+// as well.
 export const packCopy = async (version: number) => {
 	await idb.cache.flush();
-	const lines: string[] = [];
+	const lines = [JSON.stringify(layout())];
 	for (const store of stores()) {
 		const tx = (idb.league as any).transaction(store);
 		const inline = tx.store.keyPath !== null;
@@ -116,7 +235,7 @@ export const openCopy = async (packed: Uint8Array): Promise<number> => {
 	await emptyDatabase();
 	(idb as any).meta ??= await connectMeta();
 	await idb.meta.put("leagues", {
-		lid: LID,
+		lid: SERVER_LID,
 		name: "",
 		tid: 0,
 		phaseText: "",
@@ -124,16 +243,20 @@ export const openCopy = async (packed: Uint8Array): Promise<number> => {
 		teamRegion: "",
 	});
 	const lines = (await promisify(gunzip)(packed)).toString("utf8").split("\n");
-	const db: any = await connectLeague(LID);
+	const laidOut: Layout = JSON.parse(lines[0]!);
+	if (laidOut.db > LEAGUE_DATABASE_VERSION) {
+		throw new Error("The league's copy is from a newer version of the game");
+	}
+	const old: any = await layOut(laidOut);
 	let version = 0;
-	for (let at = 0; at < lines.length;) {
+	for (let at = 1; at < lines.length;) {
 		const head = JSON.parse(lines[at]!);
 		at += 1;
 		if (head.version !== undefined) {
 			version = head.version;
 			break;
 		}
-		const tx = db.transaction(head.store, "readwrite");
+		const tx = old.transaction(head.store, "readwrite");
 		for (const end = at + head.rows; at < end; at += 1) {
 			const row = deserializeChangeset(lines[at]!);
 			void (head.inline ? tx.store.put(row) : tx.store.put(row[1], row[0]));
@@ -141,12 +264,38 @@ export const openCopy = async (packed: Uint8Array): Promise<number> => {
 		}
 		await tx.done;
 	}
+	old.close();
+	await openUp(version);
+	return version;
+};
+
+// The copy the devices keep in the room for each other (leagueCopy.ts), in
+// place of the one that is open, with what that has of its own.
+export const openDevicesCopy = async ({
+	version,
+	pieces,
+	room,
+}: {
+	version: number;
+	pieces: AsyncIterator<Uint8Array>;
+	room: string;
+}) => {
+	const own = await readOwn(idb.league);
+	const userTid = g.get("userTid");
+	await emptyDatabase();
+	await layLeague({ lid: SERVER_LID, pieces, version, room, userTid, own });
+	await openUp(version);
+};
+
+// The database is there: the league in it, at this version.
+const openUp = async (version: number) => {
+	const db: any = await connectLeague(SERVER_LID);
 	const tx = db.transaction("gameAttributes", "readwrite");
 	void tx.store.put({ key: APPLIED_VERSION_KEY, value: version });
 	await tx.done;
 
 	idb.league = db;
-	g.setWithoutSavingToDB("lid", LID);
+	g.setWithoutSavingToDB("lid", SERVER_LID);
 	idb.cache = new Cache();
 	await idb.cache.fill();
 	await league.loadGameAttributes();
@@ -155,7 +304,6 @@ export const openCopy = async (packed: Uint8Array): Promise<number> => {
 	changeTracker.reset();
 	captured = [];
 	simmed = [];
-	return version;
 };
 
 export const applyVersion = async (
@@ -183,6 +331,19 @@ export const setAutoPlay = (autoPlay: SyncedAutoPlay | undefined) => {
 	setRoomAutoPlay(autoPlay);
 };
 
+// The rest of a sim of many days, after the first of them: each is saved
+// before the next is played, with whatever GMs did in between.
+export type Rest =
+	| {
+			days: number;
+			// Up to the end of the playoff round.
+			round?: true;
+			// The part of the season it is a sim of.
+			phase: Phase;
+	  }
+	// Auto play through whole seasons, up to this.
+	| { until: { season: number; phase: Phase } };
+
 export type Played = {
 	// The payloads of the versions to save, in order.
 	payloads: string[];
@@ -190,12 +351,47 @@ export type Played = {
 	// Play-by-play of the games simmed at their tips, packed, by gid, with
 	// when each is over.
 	games: { gid: number; packed: string; until: number }[];
+	rest?: Rest;
+	// Which of the day's games have been simmed by now, if any just were.
+	simDay?: SimDayClaimDoc;
+	// It couldn't go on: a GM's device is playing one of the day's games.
+	beingPlayed?: boolean;
 };
 
-export const play = async (action: () => Promise<void>): Promise<Played> => {
+export const play = async (
+	action: () => Promise<void>,
+	// By the room.
+	before?: SimDayClaimDoc,
+): Promise<Played> => {
 	captured = [];
 	simmed = [];
-	await changeTracker.runCaptured(action);
+	simDay = before;
+	beingPlayed = false;
+	let daysLeft: number | undefined;
+	const phase = g.get("phase");
+	sim.playOneDayAtATime((days) => {
+		daysLeft = days;
+	});
+	let rest: Rest | undefined;
+	try {
+		await changeTracker.runCaptured(async () => {
+			await action();
+			await allStar.pickWhenNext();
+		});
+		if (local.autoPlayUntil) {
+			const { season, phase } = local.autoPlayUntil;
+			rest = { until: { season, phase: phase as Phase } };
+		} else if (daysLeft !== undefined) {
+			rest = { days: daysLeft, phase };
+			if (local.playingUntilEndOfRound) {
+				rest.round = true;
+			}
+		}
+	} finally {
+		sim.playOneDayAtATime(undefined);
+		cleanupAutoPlay();
+		local.playingUntilEndOfRound = false;
+	}
 	captured.push(...(await captureChangeset()).changes);
 	await idb.cache.flush();
 
@@ -226,8 +422,83 @@ export const play = async (action: () => Promise<void>): Promise<Played> => {
 	}
 	captured = [];
 	simmed = [];
-	return { payloads, records, games };
+	return {
+		payloads,
+		records,
+		games,
+		...(rest ? { rest } : {}),
+		...(simDay !== before ? { simDay } : {}),
+		beingPlayed,
+	};
 };
+
+// Runs something as whoever it is for: some of the game goes by whose device
+// it is on.
+export const asUser = async <T>(
+	{ tid, sid }: { tid?: number; sid?: number },
+	run: () => Promise<T>,
+): Promise<T> => {
+	const before = { userTid: g.get("userTid"), userSid: g.get("userSid") };
+	if (tid !== undefined) {
+		g.setWithoutSavingToDB("userTid", tid);
+	}
+	if (sid !== undefined) {
+		g.setWithoutSavingToDB("userSid", sid);
+	}
+	try {
+		return await run();
+	} finally {
+		g.setWithoutSavingToDB("userTid", before.userTid);
+		g.setWithoutSavingToDB("userSid", before.userSid);
+	}
+};
+
+const isRegularSeason = (phase: Phase) =>
+	phase === PHASE.REGULAR_SEASON || phase === PHASE.AFTER_TRADE_DEADLINE;
+
+// The next day of it (or, of seasons, whatever comes next), to be played.
+// Undefined: the league has moved on from what it was a sim of.
+export const nextOf = (rest: Rest, conditions: Conditions) => {
+	const phase = g.get("phase");
+	if ("until" in rest) {
+		const { until } = rest;
+		if (autoPlayStopsAt(until as any, g.get("season"), phase)) {
+			return undefined;
+		}
+		return async () => {
+			local.autoPlayUntil = {
+				...until,
+				start: Date.now(),
+				byStep: true,
+				resolve: () => {},
+				reject: () => {},
+			};
+			await league.autoPlay(conditions);
+		};
+	}
+	if (
+		phase !== rest.phase &&
+		!(isRegularSeason(phase) && isRegularSeason(rest.phase))
+	) {
+		return undefined;
+	}
+	return async () => {
+		if (phase === PHASE.FREE_AGENCY) {
+			await freeAgents.play(rest.days, conditions);
+		} else {
+			local.playingUntilEndOfRound = rest.round === true;
+			await game.play(rest.days, conditions);
+		}
+	};
+};
+
+// What the play menu says while it goes on.
+export const restStatus = (rest: Rest) =>
+	"until" in rest
+		? `Auto play until ${rest.until.season} ${PHASE_TEXT[rest.until.phase]}`
+		: g.get("phase") === PHASE.FREE_AGENCY
+			? helpers.daysLeft(true)
+			: `Playing (${helpers.daysLeft(false, rest.days)})`;
 
 // The changes just played are in the room, as versions up to this one.
 export const noteSaved = async (version: number) => {

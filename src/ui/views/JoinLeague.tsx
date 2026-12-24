@@ -1,5 +1,5 @@
-import { useEffect, useEffectEvent, useState } from "react";
-import { PHASE_TEXT } from "../../common/constants.ts";
+import { useEffect, useEffectEvent, useState, type MouseEvent } from "react";
+import { GAME_NAME, PHASE_TEXT } from "../../common/constants.ts";
 import { readInvite, type LeagueInvite } from "../../common/leagueInvite.ts";
 import type { LeagueAtDoor, OnlineTeam } from "../../common/onlineLeague.ts";
 import { orderBy } from "../../common/utils.ts";
@@ -32,6 +32,7 @@ const PasteLink = ({
 
 	return (
 		<form
+			className="mb-4"
 			onSubmit={(event) => {
 				event.preventDefault();
 				const invite = readInvite(text);
@@ -43,7 +44,7 @@ const PasteLink = ({
 			}}
 		>
 			<label className="form-label" htmlFor="join-link">
-				Your league's link
+				The link your friend sent you
 			</label>
 			<div className="input-group">
 				<input
@@ -68,7 +69,8 @@ const PasteLink = ({
 				</button>
 				{wrong ? (
 					<div className="invalid-feedback">
-						That isn't a league's link. Ask your friend to send it again.
+						That's not a link to a league. Ask your friend to send it again.
+						They can find it in the league, under Tools &gt; Multiplayer.
 					</div>
 				) : null}
 			</div>
@@ -168,8 +170,16 @@ const PickTeam = ({
 				// Its first connect is the league's own room.
 				pendingJoin: true,
 				firebaseConfig: invite.config,
+				commissionerKey: invite.commissionerKey,
 			});
 			await realtimeUpdate([], `/l/${result.lid}`);
+			showNotification({
+				type: "info",
+				text: `You're in! You run the ${team.region} ${team.name}. The link and everybody in the league are under Tools > Multiplayer.`,
+				persistent: true,
+				// (Good news isn't red.)
+				extraClass: "",
+			});
 		} catch (error) {
 			showNotification({
 				type: "error",
@@ -193,7 +203,11 @@ const PickTeam = ({
 						{joining.region} {joining.name}
 					</div>
 				</div>
-				<ProgressLine text="Getting the league" done={mpDownloading ?? 0} />
+				<ProgressLine text="Downloading the league" done={mpDownloading ?? 0} />
+				<p className="mt-3">
+					The league gets stored on this device, so this only happens once. When
+					it's done, you're in!
+				</p>
 			</>
 		);
 	}
@@ -214,8 +228,19 @@ const PickTeam = ({
 		</div>
 	);
 
+	// (The # in the address is the league's link.)
+	const toTaken = (event: MouseEvent) => {
+		event.preventDefault();
+		document.getElementById("join-taken")?.scrollIntoView();
+	};
+
 	return (
 		<>
+			<p>
+				A friend invited you to their league. You run one team, your friends run
+				theirs, and the computer runs the rest. Type your name, pick a team, and
+				you're in. It's free, and there's no account to make.
+			</p>
 			<div className="mb-3">
 				<label className="form-label" htmlFor="join-name">
 					Your name
@@ -232,15 +257,32 @@ const PickTeam = ({
 					}}
 				/>
 			</div>
+			{taken.length > 0 ? (
+				<p>
+					Already in this league on another device?{" "}
+					<a href="#join-taken" onClick={toTaken}>
+						Tap your team under "Taken".
+					</a>
+				</p>
+			) : null}
 			{free.length > 0 ? (
 				<>
-					<h3 className="fs-5">Pick your team</h3>
+					<h2>Pick your team</h2>
 					{list(free)}
 				</>
-			) : null}
+			) : (
+				<p>
+					<b className="text-danger">This league is full!</b> Every team already
+					has a GM.
+				</p>
+			)}
 			{taken.length > 0 ? (
 				<>
-					<h3 className="fs-5">Taken</h3>
+					<h2 id="join-taken">Taken</h2>
+					<p>
+						If one of these is you, tap it, and you can play on this device,
+						too.
+					</p>
 					{list(taken)}
 				</>
 			) : null}
@@ -283,6 +325,11 @@ const JoinLeague = () => {
 		try {
 			const here = await findHere(invite.code);
 			if (here !== undefined) {
+				const { commissionerKey } = invite;
+				if (commissionerKey) {
+					const stored = getStoredSync(here)!;
+					setStoredSync(here, { ...stored, commissionerKey });
+				}
 				await realtimeUpdate([], `/l/${here}`, undefined, true);
 				return;
 			}
@@ -308,11 +355,25 @@ const JoinLeague = () => {
 
 	let content;
 	if (!invite) {
-		content = <PasteLink onInvite={setInvite} />;
+		content = (
+			<>
+				<p>
+					When a friend starts a multiplayer league, they get a link to send to
+					you. Usually you just open it. If that didn't work, paste it here.
+				</p>
+				<PasteLink onInvite={setInvite} />
+				<p>
+					Don't have a link? <a href="/multiplayer">Start your own league</a>,
+					or{" "}
+					<a href="/multiplayer_help">read more about how multiplayer works</a>.
+				</p>
+			</>
+		);
 	} else if (door === "nothing") {
 		content = (
 			<p>
-				There's no league here any more. Ask your friend for its link again.
+				There's no league at this link. It might have been deleted, or part of
+				the link might be missing. Ask your friend to send it again.
 			</p>
 		);
 	} else if (!door) {
@@ -332,7 +393,10 @@ const JoinLeague = () => {
 				) : null}
 				{door.download === "newer" ? (
 					<>
-						<p>This league is on a newer version of the game.</p>
+						<p>
+							This league is on a newer version of {GAME_NAME} than you have.
+							Update, and then you can join.
+						</p>
 						<button
 							type="button"
 							className="btn btn-primary"
@@ -349,8 +413,9 @@ const JoinLeague = () => {
 							className="spinner-border spinner-border-sm me-2"
 							aria-hidden
 						/>
-						Waiting for the league. Somebody who's in it has to have the game
-						open for a minute.
+						This league isn't ready for new people yet. Somebody who's already
+						in it has to have it open for a minute. Tell your friend, and leave
+						this page open.
 					</p>
 				) : (
 					<PickTeam

@@ -21,6 +21,7 @@ for NAME in "${WHO[@]}"; do
 	putServer "cold-$NAME" $BOOST &
 done
 wait
+trap 'for NAME in "${WHO[@]}"; do gcloud run services delete "cold-$NAME" --region=$REGION; done' EXIT
 for NAME in "${WHO[@]}"; do
 	SCHEDULE=off
 	[[ $NAME == timer* ]] && SCHEDULE=every:20

@@ -157,7 +157,10 @@ export const simpleRule = ({ label, ...rule }: ScheduleRule): ScheduleRule => ({
 export const isRealClock = (rules: readonly ScheduleRule[]) =>
 	__SPORT === "basketball" && rules.some((rule) => rule.mode === "clock");
 
-const withRealClock = (rules: ScheduleRule[], on: boolean): ScheduleRule[] =>
+export const withRealClock = (
+	rules: ScheduleRule[],
+	on: boolean,
+): ScheduleRule[] =>
 	rules.map((rule) => ({ ...rule, mode: on ? "clock" : "every" }));
 
 // How fast its games' 3D plays: the whole schedule's too.
@@ -489,9 +492,10 @@ class AutoPlayScheduler {
 
 	// Auto play advances the shared league, so it's only allowed when connected to
 	// the cloud AND being in charge of simming. (The worker enforces sim authority too.)
+	// A league with a server of its own has its auto play there (serverAutoPlay.ts).
 	private eligible(): boolean {
 		const s = local.getState();
-		return !!s.mpSyncActive && !!s.mpSyncIsHost;
+		return s.mpSyncActive && s.mpSyncIsHost && !s.mpSyncServer;
 	}
 
 	subscribe(cb: (settings: AutoPlaySettings, state: AutoPlayState) => void) {
@@ -1484,7 +1488,8 @@ export const autoPlayScheduler = new AutoPlayScheduler();
 local.subscribe((state, before) => {
 	if (
 		state.mpSyncActive !== before.mpSyncActive ||
-		state.mpSyncIsHost !== before.mpSyncIsHost
+		state.mpSyncIsHost !== before.mpSyncIsHost ||
+		state.mpSyncServer !== before.mpSyncServer
 	) {
 		autoPlayScheduler.nowEligible();
 	}

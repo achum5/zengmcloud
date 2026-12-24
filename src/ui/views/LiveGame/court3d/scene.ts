@@ -92,6 +92,7 @@ import {
 import { type AdPlan, adOn, type AdScreen } from "./arenaAds.ts";
 import { AD_SECONDS } from "./clock.ts";
 import { type Cut, cutsAfter } from "./afterHorn.ts";
+import { type Tight, tightAt } from "./coverage.ts";
 import { asksAt, atTable } from "./crew.ts";
 import { ballSpot } from "./crewSense.ts";
 import { slapsAlong } from "./slaps.ts";
@@ -114,7 +115,13 @@ import {
 	WALK_STRIDE,
 } from "./benchStand.ts";
 import { detailNow, detailTop } from "./detail.ts";
-import { cameraFor, chaseShown, chaseSpan, type Lens } from "./lens.ts";
+import {
+	cameraFor,
+	chaseShown,
+	chaseSpan,
+	type Lens,
+	lookedAt,
+} from "./lens.ts";
 import { coarseHere } from "./here.ts";
 import { lineManOf, lineSpan, lineState } from "./handshake.ts";
 import { huddleTake } from "./huddleTakes.ts";
@@ -149,6 +156,7 @@ import {
 	apartAhead,
 	bodyPoint,
 	cutStepsAhead,
+	facingAt,
 	poseOf,
 	ROOM_STEP,
 	stepOf,
@@ -4980,12 +4988,212 @@ const cutAt = (tl: CourtTimeline, t: number): Cut | undefined => {
 	}
 	return cuts.find((c) => t >= c.t0 && t < c.t1);
 };
+// IN TIGHT OVER A DEAD BALL (see coverage.ts): one man from the waist up on a
+// long lens, the camera with him wherever he goes, all behind him soft - from
+// up beside the game's own camera, down over the wood, or from lower on that
+// side, the seats across the way behind him. Of the men the look could be of,
+// the first with nobody in front of him and his face to be seen.
+const TIGHT_LENS: Record<"up" | "low", Lens> = {
+	up: { width: 7.6, z: 4.95, back: 62, high: 27 },
+	low: { width: 7.6, z: 4.95, back: 40, high: 12 },
+};
+// (How far round from square across the floor either goes, degrees: the low
+// one to behind the baselines too, for a man going away from the others.)
+const TIGHT_ROUND = { up: 60, low: 105 };
+// (The baskets, as in the way from there as a man is.)
+const TIGHT_BASKETS: readonly Pt[] = [-3, 4, COURT_W - 4, COURT_W + 3].map(
+	(x) => ({ x, y: COURT_H / 2 }),
+);
+// (Up there, one time in so many.)
+const TIGHT_UP = 0.45;
+// (A squarer picture, a phone's: this much wider, and looking this much
+// higher - see CLOSE_NARROW_UP.)
+const TIGHT_NARROW = 0.92;
+const TIGHT_FACE = 1.6;
+// (Where everybody is, asked this many times through it.)
+const TIGHT_STEPS = 4;
+const TIGHT_FACES = [0.1, 0.4, 0.7, 0.95];
+const TIGHT_BLOCKED = 0.9;
+// (What it costs to go to the next man there is instead - who it is of is most
+// of the point of it - or to the other lens.)
+const TIGHT_OTHER = 1.2;
+const TIGHT_OTHER_LENS = 0.35;
+// (Going in on him slowly the while: this much of it.)
+const TIGHT_IN = 0.05;
+// He stays in the middle of it whatever he does: an operator with one man to
+// follow is quicker after him than after the play.
+const TIGHT_RATES = { pan: 11, across: 9 };
+type TightCam = {
+	pid: number;
+	rig: Rig;
+	lens: Lens;
+	blocked: number;
+	seen: number;
+};
+// (Where men are and face seconds before they get there is worked out for the
+// first time here: done a man at a time, a frame each, before the picture
+// cuts to it - see tightSoon.)
+function* findTight(
+	tl: CourtTimeline,
+	on: Tight,
+): Generator<undefined, TightCam | undefined> {
+	// (Either will do if it sees him better: the one, all else the same.)
+	const up = unitHash(Math.round(on.t0), 61) < TIGHT_UP;
+	let best: (TightCam & { cost: number }) | undefined;
+	// (Where everybody is through it, asked once. Not the officials: all of
+	// their way to it would have to be worked out.)
+	const times = lookedAt(on.t0, on.t1, TIGHT_STEPS);
+	const there = new Map<number, { pid: number; at: Pt }[]>(
+		times.map((t) => [t, []]),
+	);
+	for (const pid of tl.tracks.keys()) {
+		if (!shownAt(tl, pid, on.t0)) {
+			continue;
+		}
+		for (const [t, list] of there) {
+			list.push({ pid, at: whereIs(tl, pid, t) });
+			yield;
+		}
+	}
+	const spots = (t: number) => there.get(t)!;
+	for (const [n, pid] of on.pids.entries()) {
+		const tr = tl.tracks.get(pid);
+		if (!tr || !shownAt(tl, pid, on.t0)) {
+			continue;
+		}
+		// (His face the way he has it through it, all of it together: turned
+		// half way through, neither side is better than the other.)
+		const face = { x: 0, y: 0 };
+		for (const u of TIGHT_FACES) {
+			const yaw = facingAt(tl, pid, on.t0 + (on.t1 - on.t0) * u);
+			face.x += Math.cos(yaw) / TIGHT_FACES.length;
+			face.y += Math.sin(yaw) / TIGHT_FACES.length;
+			yield;
+		}
+		let clear = false;
+		for (const kind of ["up", "low"] as const) {
+			const lens = TIGHT_LENS[kind];
+			const cam = cameraFor(
+				tl,
+				{
+					t0: on.t0,
+					t1: on.t1,
+					at: (t) => spots(t).find((x) => x.pid === pid)!.at,
+					faces: [face],
+					care: TIGHT_FACE,
+					frame: lens,
+					stands: TIGHT_ROUND[kind],
+					steps: TIGHT_STEPS,
+				},
+				[],
+				(t) => [
+					...TIGHT_BASKETS,
+					...spots(t).flatMap((x) => (x.pid === pid ? [] : [x.at])),
+				],
+			);
+			if (!cam) {
+				continue;
+			}
+			const cost =
+				cam.cost +
+				n * TIGHT_OTHER +
+				((kind === "up") === up ? 0 : TIGHT_OTHER_LENS);
+			clear ||= cam.blocked < TIGHT_BLOCKED && cam.seen > 0;
+			if (!best || cost < best.cost) {
+				best = {
+					pid,
+					cost,
+					lens,
+					rig: { ...REPLAY_RIG, at: cam.cam },
+					blocked: cam.blocked,
+					seen: cam.seen,
+				};
+			}
+		}
+		if (clear) {
+			break;
+		}
+	}
+	return best;
+}
+type Finding = {
+	by: ReturnType<typeof findTight>;
+	done?: { cam: TightCam | undefined };
+};
+const findings = new WeakMap<Tight, Finding>();
+// (`steps`: as much of it as that now - all that is left of it, not said.)
+const tightCamOf = (
+	tl: CourtTimeline,
+	on: Tight,
+	steps = Infinity,
+): TightCam | undefined => {
+	let f = findings.get(on);
+	if (!f) {
+		f = { by: findTight(tl, on) };
+		findings.set(on, f);
+	}
+	for (let k = 0; !f.done && k < steps; k++) {
+		const next = f.by.next();
+		if (next.done) {
+			f.done = { cam: next.value };
+		}
+	}
+	return f.done?.cam;
+};
+// WHO IS IN TIGHT AT t, OR SOON: his head as close as it is to be seen wanted
+// before the picture cuts to him - his alone (see gpu/heads3d.ts hold).
+const TIGHT_SOON = 9000;
+export const tightSoon = (tl: CourtTimeline, t: number): number | undefined => {
+	const on = tl.tights?.find((x) => x.t1 > t);
+	return on && on.t0 - t < TIGHT_SOON ? tightCamOf(tl, on, 1)?.pid : undefined;
+};
+const tightLook = (
+	tl: CourtTimeline,
+	m: Moment,
+	narrow: boolean,
+): CloseLook | undefined => {
+	const on = tightAt(tl.tights, m.t);
+	const cam = on && tightCamOf(tl, on);
+	const him = cam && m.players.find((p) => p.pid === cam.pid);
+	if (!him) {
+		return undefined;
+	}
+	const u = (m.t - on.t0) / (on.t1 - on.t0);
+	const { lens, rig } = cam;
+	// (Looking to where he will be as the camera gets there: it trails what it
+	// is sent after by so much - see followOn - and he would walk to the edge
+	// of the picture.)
+	const now = whereIs(tl, cam.pid, m.t);
+	const x = whereIs(tl, cam.pid, m.t + 2000 / TIGHT_RATES.pan).x;
+	const y = whereIs(tl, cam.pid, m.t + 2000 / TIGHT_RATES.across).y;
+	return {
+		shot: {
+			x: him.x + x - now.x,
+			y: him.y + y - now.y,
+			z: lens.z + (narrow ? CLOSE_NARROW_UP : 0),
+			width:
+				lens.width * (narrow ? TIGHT_NARROW : 1) * (1 + TIGHT_IN * (0.5 - u)),
+		},
+		rig,
+		from: on.t0,
+		focus: cam.pid,
+		rates: TIGHT_RATES,
+	};
+};
+// (`from`: when this look began - another one, a cut. `focus`: whom the lens
+// is on, all else soft; `rates`: how quick its operator is - see operate.)
+export type CloseLook = {
+	shot: Shot;
+	rig: Rig;
+	from: number;
+	focus?: number;
+	rates?: { pan: number; across: number };
+};
 export const closeUpAim = (
 	tl: CourtTimeline,
 	m: Moment,
 	narrow: boolean,
-	// (`from`: when this look began - another one, a cut.)
-): { shot: Shot; rig: Rig; from: number } | undefined => {
+): CloseLook | undefined => {
 	const cut = cutAt(tl, m.t);
 	if (cut) {
 		// (On one man, with him as he goes.)
@@ -5006,7 +5214,7 @@ export const closeUpAim = (
 			from: cut.t0,
 		};
 	}
-	const gone = chaseLook(tl, m, narrow);
+	const gone = chaseLook(tl, m, narrow) ?? tightLook(tl, m, narrow);
 	if (gone) {
 		return gone;
 	}

@@ -74,6 +74,11 @@ const PHASE_REDIRECT_URL: Partial<Record<Phase, LeagueUrlParts>> = {
 	[PHASE.FREE_AGENCY]: ["free_agents"],
 };
 
+export const isPhaseLanding = (url: string) =>
+	Object.values(PHASE_REDIRECT_URL).some((components) =>
+		url.endsWith(`/${components.join("/")}`),
+	);
+
 // The league-URL components a receiving device should navigate to for a synced
 // change INTO `phase`, or undefined to stay put. Mirrors finalize(): redirect
 // only when the phase has a landing page AND this device's phaseChangeRedirects

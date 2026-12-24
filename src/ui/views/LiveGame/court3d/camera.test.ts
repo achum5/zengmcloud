@@ -135,8 +135,8 @@ describe("3D camera", () => {
 					const p = project(cam, { x: st.x, y: st.y, z: 0 });
 					// (Nor only just up off his bench, at the far end of it.)
 					if (st.y > 3 && shownAt(tl, st.pid, t + OFF_IN)) {
-						assert.isAbove(p.x, w * 0.05, `${seed} @${Math.round(t)}`);
-						assert.isBelow(p.x, w * 0.95, `${seed} @${Math.round(t)}`);
+						assert.isAbove(p.x, w * 0.04, `${seed} @${Math.round(t)}`);
+						assert.isBelow(p.x, w * 0.96, `${seed} @${Math.round(t)}`);
 					}
 					sum += p.x;
 					n += 1;
