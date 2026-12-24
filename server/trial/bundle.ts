@@ -3,7 +3,11 @@
 
 import { readdir } from "node:fs/promises";
 import { build } from "rolldown";
-import { jsonUrlsDefine } from "../../tools/lib/jsonUrls.ts";
+import {
+	JSON_FILENAMES,
+	jsonKeys,
+	jsonUrlsDefine,
+} from "../../tools/lib/jsonUrls.ts";
 import { sportFunctions } from "../../tools/lib/rolldownPlugins/sportFunctions.ts";
 
 const PROGRAMS = ["league", "room", "robots", "commissioner", "check", "file"];
@@ -18,6 +22,15 @@ const noPage = {
 			: undefined,
 };
 
+// (The game's data files are the server's, which server/build.ts has made.)
+const data = await readdir("build/server/data");
+const hashes = Object.fromEntries(
+	jsonKeys.map((key) => {
+		const named = new RegExp(`^${JSON_FILENAMES[key]}-([0-9a-f]+)\\.json$`);
+		return [key, data.map((name) => named.exec(name)?.[1]).find(Boolean)];
+	}),
+);
+
 const there = new Set(await readdir("server/trial"));
 await Promise.all(
 	PROGRAMS.filter((name) => there.has(`${name}.ts`)).map((name) =>
@@ -28,7 +41,7 @@ await Promise.all(
 				define: {
 					__NODE_ENV: JSON.stringify("production"),
 					__SPORT: JSON.stringify("basketball"),
-					...jsonUrlsDefine(),
+					...jsonUrlsDefine(hashes),
 				},
 			},
 			plugins: [noPage, sportFunctions("production", "basketball")],
