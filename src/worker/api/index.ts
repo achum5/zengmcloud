@@ -212,10 +212,12 @@ import {
 	getLeagueAgain,
 	joinLeague,
 	lookInLeague,
+	openDeviceSave,
 } from "../core/sync/joinLeague.ts";
 import {
 	connectDiscord,
 	disconnectDiscord,
+	getDeviceSaves,
 	keepRoom,
 	letGoOfTeam,
 	readyForLink,
@@ -469,6 +471,7 @@ import type { GenOrderResult } from "../core/draft/genOrder.ts";
 import { allowCrossingNextSimStop } from "../core/sync/tradeDeadlineGate.ts";
 import {
 	askServerForAutoPlay,
+	askServerToRewind,
 	endLeagueOnServer,
 	simmedByServer,
 } from "../core/sync/leagueServer.ts";
@@ -9602,6 +9605,9 @@ const api = {
 		lookInLeague,
 		joinLeague: whileWorkerBusy(joinLeague),
 		getLeagueAgain: whileWorkerBusy(getLeagueAgain),
+		getDeviceSaves,
+		openDeviceSave: whileWorkerBusy(openDeviceSave),
+		rewindLeague: whileWorkerBusy(askServerToRewind),
 		readyForLink,
 		letGoOfTeam,
 		takeTeam,

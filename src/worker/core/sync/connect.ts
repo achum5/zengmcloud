@@ -243,6 +243,9 @@ const clearPersistedSyncSession = async (lid: number | undefined) => {
 	}
 	const league = await idb.meta.get("leagues", lid);
 	if (league) {
+		if (league.syncServer) {
+			league.syncServerBefore = league.syncCode;
+		}
 		delete league.syncCode;
 		delete league.syncIsHost;
 		delete league.syncClockOffset;

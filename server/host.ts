@@ -32,6 +32,7 @@ import type {
 	FaBoardEntry,
 } from "../src/worker/core/sync/types.ts";
 import { readOwn } from "../src/worker/core/sync/leagueCopy.ts";
+import { seasonOver, stageText } from "../src/worker/core/sync/stageText.ts";
 import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
 import {
@@ -77,14 +78,7 @@ import {
 	type DevicesCopy,
 	type Played,
 } from "./league.ts";
-import {
-	DAY_MS,
-	isOldSave,
-	MOST_REWOUND_A_DAY,
-	seasonOver,
-	stageText,
-	withSave,
-} from "./saves.ts";
+import { DAY_MS, isOldSave, MOST_REWOUND_A_DAY, withSave } from "./saves.ts";
 import {
 	seatsLeft,
 	shownSeats,

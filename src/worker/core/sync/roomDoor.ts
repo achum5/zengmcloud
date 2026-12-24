@@ -24,6 +24,7 @@ import type {
 	OnlineCopy,
 	OnlineGm,
 	OnlineGms,
+	OnlineSaves,
 } from "../../../common/onlineLeague.ts";
 import { serverIn } from "../../../common/leagueServer.ts";
 import { ensureAnonymousAuth } from "./auth.ts";
@@ -49,6 +50,7 @@ const COPY = "copy";
 const COPY_WANTED = "copyWanted";
 const COPY_TURN = "copyTurn";
 const DISCORD = "discord";
+const SAVES = "saves";
 
 const pieceId = (generation: string, i: number) => `copy_${generation}_${i}`;
 
@@ -92,6 +94,14 @@ const aboutOf = (data: DocumentData | undefined): OnlineAbout | undefined => {
 	try {
 		return JSON.parse(json);
 	} catch {}
+};
+
+const savesOf = (data: DocumentData | undefined): OnlineSaves => {
+	try {
+		return JSON.parse(data!.json);
+	} catch {
+		return { saves: [], rewinds: [] };
+	}
 };
 
 const gmsOf = (data: DocumentData | undefined): OnlineGms => {
@@ -205,6 +215,17 @@ export const openRoom = async (
 				json: JSON.stringify(about),
 				updatedAt: serverTimestamp(),
 			});
+		},
+
+		// What its server has saved of the league.
+		onSaves(changed: (saves: OnlineSaves) => void) {
+			return onSnapshot(
+				control(SAVES),
+				(snap) => {
+					changed(savesOf(snap.data()));
+				},
+				() => {},
+			);
 		},
 
 		// A team for this device's GM, or, with nobody, let go of. Two at the

@@ -8,7 +8,6 @@
 import { createHash, randomInt } from "node:crypto";
 import { gunzip, gzip } from "node:zlib";
 import { promisify } from "node:util";
-import { openDB } from "@dumbmatter/idb";
 import {
 	SERVER_ID,
 	SERVER_LID,
@@ -24,6 +23,7 @@ import {
 import type { Conditions, Phase, SyncedAutoPlay } from "../src/common/types.ts";
 import Cache from "../src/worker/db/Cache.ts";
 import { changeTracker } from "../src/worker/db/changeTracker.ts";
+import { type Layout, layOut, layoutOf } from "../src/worker/db/layout.ts";
 import { connectLeague, connectMeta, idb } from "../src/worker/db/index.ts";
 import { allStar, freeAgents, game, league } from "../src/worker/core/index.ts";
 import {
@@ -169,58 +169,6 @@ export const askTheRoom = (
 
 const stores = () => [...(idb.league as any).objectStoreNames] as string[];
 
-// The league's database as it is laid out: which version of the game's, and its
-// stores. A copy says so of its own, and is opened as that first, so that the
-// game's upgrade steps find what they expect (connectLeague).
-type Layout = {
-	db: number;
-	stores: {
-		name: string;
-		keyPath: string | string[] | null;
-		autoIncrement: boolean;
-		indexes: {
-			name: string;
-			keyPath: string | string[];
-			unique: boolean;
-			multiEntry: boolean;
-		}[];
-	}[];
-};
-
-const layout = (): Layout => {
-	const db = idb.league as any;
-	return {
-		db: db.version,
-		stores: stores().map((name) => {
-			const store = db.transaction(name).store;
-			return {
-				name,
-				keyPath: store.keyPath,
-				autoIncrement: store.autoIncrement,
-				indexes: [...store.indexNames].map((index) => {
-					const { name, keyPath, unique, multiEntry } = store.index(index);
-					return { name, keyPath, unique, multiEntry };
-				}),
-			};
-		}),
-	};
-};
-
-const layOut = ({ db, stores }: Layout) =>
-	openDB(`league${SERVER_LID}`, db, {
-		upgrade(database) {
-			for (const { name, keyPath, autoIncrement, indexes } of stores) {
-				const store = database.createObjectStore(name, {
-					keyPath,
-					autoIncrement,
-				});
-				for (const { name, keyPath, ...options } of indexes) {
-					store.createIndex(name, keyPath, options);
-				}
-			}
-		},
-	});
-
 const emptyDatabase = async () => {
 	(idb as any).meta ??= await connectMeta();
 	await idb.meta.put("leagues", {
@@ -246,7 +194,7 @@ const emptyDatabase = async () => {
 // as well.
 export const packCopy = async (version: number) => {
 	await idb.cache.flush();
-	const lines = [JSON.stringify(layout())];
+	const lines = [JSON.stringify(layoutOf(idb.league as any))];
 	for (const store of stores()) {
 		const tx = (idb.league as any).transaction(store);
 		const inline = tx.store.keyPath !== null;
@@ -271,7 +219,7 @@ export const openCopy = async (packed: Uint8Array): Promise<number> => {
 	if (laidOut.db > LEAGUE_DATABASE_VERSION) {
 		throw new Error("The league's copy is from a newer version of the game");
 	}
-	const old: any = await layOut(laidOut);
+	const old: any = await layOut(SERVER_LID, laidOut);
 	let version = 0;
 	for (let at = 1; at < lines.length;) {
 		const head = JSON.parse(lines[at]!);

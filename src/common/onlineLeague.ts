@@ -72,6 +72,31 @@ export type OnlineRewind = {
 };
 export type OnlineSaves = { saves: OnlineSave[]; rewinds: OnlineRewind[] };
 
+// One a device keeps itself (worker/core/sync/deviceSaves.ts), of the league
+// it has as `lid`, with its GM's team then. `season`: it's of that season's end.
+export type DeviceSave = {
+	id: string;
+	lid: number;
+	at: number;
+	text: string;
+	season?: number;
+	name: string;
+	userTid: number;
+};
+
+// "Dec 24, 5:00 AM (2027 regular season, day 12)"
+export const saveName = ({ at, text }: Pick<OnlineSave, "at" | "text">) => {
+	const date = new Date(at);
+	const thisYear = date.getFullYear() === new Date().getFullYear();
+	return `${date.toLocaleString("en-US", {
+		year: thisYear ? undefined : "numeric",
+		month: "short",
+		day: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+	})} (${text})`;
+};
+
 // Where the league's news goes in Discord (worker/core/sync/discord.ts).
 export type OnlineDiscord = {
 	// Its webhook, without the part that lets anybody post.
@@ -96,6 +121,8 @@ export type MpRoom = {
 	tooFarBehind: boolean;
 	// Undefined: not read yet.
 	discord: OnlineDiscord | undefined;
+	// (In a league with a server.)
+	saves: OnlineSaves | undefined;
 };
 
 // Still in the game, as far as the others can tell (see roomKeeper.ts, which
