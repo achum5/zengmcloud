@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2107,
+		date: "2026-12-24",
+		text: "Multiplayer leagues can post their news in your own Discord server. Make a forum channel there, copy its webhook, and paste it on the league's Multiplayer page. The game posts scores, trades, signings, injuries and draft picks, keeps the standings and the playoff bracket up to date, and makes a post for every team and player with news. Follow the ones you like, and Discord notifies you.",
+	},
+	{
 		n: 2106,
 		date: "2026-12-24",
 		text: "Trade offers sort by Your Δ and Other Δ in the right order again: ++++ comes above +++. Offers showing the same symbols are listed by team name, so the order doesn't give away which one is bigger.",

@@ -1346,6 +1346,7 @@ const buildSimNotifications = async (
 		let channelTitle: string;
 		let color = tid;
 		let body: string;
+		let channelBody: string | undefined;
 		let path = gameLogPath;
 		if (teamGames.length === 1) {
 			// Single game (a day sim): an ESPN-style final-score headline is the
@@ -1387,10 +1388,12 @@ const buildSimNotifications = async (
 
 			// Fall back to restating the score if there's no usable box score
 			// (e.g. a non-basketball league where Game Score doesn't apply).
+			const details = [...(records ? [records] : []), ...lines].join("\n");
 			body =
 				lines.length > 0
-					? [...(records ? [records] : []), ...lines].join("\n")
+					? details
 					: `Final: ${headlineName(winner)} ${game.won.pts} ${separator} ${headlineName(loser)} ${game.lost.pts}.`;
+			channelBody = details;
 		} else {
 			// Multiple games: the record is the title; detailed blocks for the first
 			// few games are the body, then a count of any remainder.
@@ -1416,7 +1419,7 @@ const buildSimNotifications = async (
 					path,
 					post: {
 						title: withDate(dateLabel, channelTitle),
-						body,
+						body: channelBody ?? body,
 						color,
 						teams: [tid],
 						// (Several games are on a scoreboard: see scoreboards.)
