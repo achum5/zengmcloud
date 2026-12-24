@@ -114,6 +114,8 @@ type Keeping = {
 	// (In a league with a server.)
 	people: OnlinePeople | undefined;
 	peopleSeen: Record<string, number>;
+	// (When the Multiplayer page last wanted to know who's here.)
+	lookingAt: number;
 	viewers: OnlineViewers | undefined;
 	deviceId: string | undefined;
 	sayingHello: boolean;
@@ -625,6 +627,7 @@ export const sayNameInRoom = () => {
 
 export const whoIsHere = async () => {
 	if (keeping) {
+		keeping.lookingAt = Date.now();
 		await lookAround(keeping).catch(() => {});
 	}
 };
@@ -758,6 +761,7 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 		saidHere: undefined,
 		people: undefined,
 		peopleSeen: {},
+		lookingAt: 0,
 		viewers: undefined,
 		deviceId: undefined,
 		sayingHello: false,
@@ -775,16 +779,23 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 		show(keep);
 		keep.stops.push(
 			room.onGms((gms, people) => {
-				const newcomer = keep.gms !== undefined && !people;
+				const before = people ? keep.people : keep.gms;
+				const isNew = people
+					? String(people.uids) !== String(keep.people?.uids) &&
+						Date.now() - keep.lookingAt < SEEN_EVERY_MS
+					: before !== undefined;
 				keep.gms = gms;
 				keep.people = people;
 				show(keep);
 				void tickSafely(keep);
-				if (newcomer) {
-					// (By the time it's in, it has said so.)
-					setTimeout(() => {
-						void lookAround(keep).catch(() => {});
-					}, 10_000);
+				if (isNew) {
+					// (By the time a newcomer is in, they have said so.)
+					setTimeout(
+						() => {
+							void lookAround(keep).catch(() => {});
+						},
+						before ? 10_000 : 0,
+					);
 				}
 			}),
 			room.onDiscord((discord) => {

@@ -531,9 +531,7 @@ const Passwords = ({
 				<tbody>
 					{passwords.map((password) => (
 						<tr key={password.id}>
-							<td>
-								<code>{here[password.id]}</code>
-							</td>
+							<td>{here[password.id]}</td>
 							<td className="text-wrap">{partName(password, teams)}</td>
 							<td>{password.by}</td>
 							<td>

@@ -29,7 +29,7 @@ const LOOK_AGAIN_MS = 5_000;
 // The league behind a link when it's on this device already: its link opens it.
 const findHere = async (code: string) => {
 	const leagues = await toWorker("main", "getLeagues", undefined);
-	return leagues.find(({ lid }) => getStoredSync(lid)?.code === code)?.lid;
+	return leagues.find(({ lid }) => getStoredSync(lid)?.code === code);
 };
 
 const PasteLink = ({
@@ -401,14 +401,21 @@ const JoinLeague = () => {
 		}
 		try {
 			const here = await findHere(invite.code);
-			if (here !== undefined) {
-				const stored = getStoredSync(here)!;
-				setStoredSync(here, {
+			if (here) {
+				const { lid, syncPart } = here;
+				const stored = getStoredSync(lid)!;
+				setStoredSync(lid, {
 					...stored,
 					commissionerKey: invite.commissionerKey ?? stored.commissionerKey,
 					deviceKey: invite.deviceKey ?? stored.deviceKey,
 				});
-				await realtimeUpdate([], `/l/${here}`, undefined, true);
+				const isViewer = syncPart !== undefined && syncPart.id === undefined;
+				await realtimeUpdate(
+					[],
+					`/l/${lid}${isViewer ? "/multiplayer" : ""}`,
+					undefined,
+					true,
+				);
 				return;
 			}
 			setDoor((await lookIn(invite, door === undefined)) ?? "nothing");
