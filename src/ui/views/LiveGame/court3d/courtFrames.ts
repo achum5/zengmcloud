@@ -24,7 +24,6 @@ import {
 	operate,
 	project,
 	type Rig,
-	zoomedOn,
 } from "./camera.ts";
 import {
 	adjust,
@@ -133,14 +132,7 @@ import { betweenFrames, timeLeft } from "./betweenFrames.ts";
 import { type Came, runAhead, type Screen } from "./far/aheadOfScreen.ts";
 import { AS_BLACK } from "./far/cardWire.ts";
 import { handsOffNext } from "./handsOff.ts";
-import {
-	COURT_H,
-	COURT_W,
-	rimX,
-	type Side,
-	switchedAt,
-	withBaskets,
-} from "./geometry.ts";
+import { COURT_W, type Side, switchedAt, withBaskets } from "./geometry.ts";
 import { darkAndPace, dipOf, holdReady, runFrames } from "./broadcastFrames.ts";
 import { spawnCourtWorker, stridesAhead, stridesIn } from "./stageCourt.ts";
 import { goesOn, type Staged, stagedSpan } from "./parts.ts";
@@ -187,7 +179,6 @@ import {
 	FOLLOW_RATES,
 	followedAt,
 	lensOf,
-	ON_HIM_WIDTH,
 	ownShot,
 	standCamera,
 	seatStand,
@@ -351,9 +342,9 @@ const seatIn = (bowl: Bowl, place: SeatPlace) => {
 };
 // THE CAMERA AS WHOEVER IS WATCHING HAS IT (see cameraSetting.ts), this
 // frame: where it stands, what it is asked to look at and how quickly it
-// goes after it - none for the broadcast's camera on the play, as it always
-// was. (`key`: which camera it is - a change of it a cut. `s.ownEnd` kept
-// up: the end it is at, for one that goes round to the ball's.)
+// goes after it. (`key`: which camera it is - a change of it a cut.
+// `s.ownEnd` kept up: the end it is at, for one that goes round to the
+// ball's.)
 const ownCameraAt = (
 	moment: Moment,
 	tl: CourtTimeline,
@@ -374,9 +365,6 @@ const ownCameraAt = (
 		seat === undefined
 			? standOf(settings)
 			: seatStand(houseSeats(bowl!), seat.seat, lensOf(settings), seat.up);
-	if (!stand && settings.follow === undefined) {
-		return undefined;
-	}
 	let f = followedAt(
 		moment.players,
 		moment.ball,
@@ -394,16 +382,13 @@ const ownCameraAt = (
 		f = { ...f, x: (span.lo + span.hi) / 2, y: LINE_Y };
 	}
 	const him = f.pid !== undefined;
-	if (!stand && !him) {
-		return undefined;
-	}
-	if (stand?.ends) {
+	if (stand.ends) {
 		s.ownEnd = endFor(s.ownEnd, f.x);
 	}
 	const lens = lensOf(settings);
 	// (How far in the man on the broadcast's camera is, kept from frame to
 	// frame while it is the same camera and picture: see tvCamera.ts.)
-	const tv = stand?.tv && !him ? stand : undefined;
+	const tv = stand.tv && !him ? stand : undefined;
 	const of = tv
 		? `${tv.around} ${tv.back} ${tv.height} ${s.ownEnd} ${lens} ${aspect.toFixed(2)}`
 		: "";
@@ -420,13 +405,9 @@ const ownCameraAt = (
 		);
 	s.held = tvAim && { of, half: tvAim.half };
 	return {
-		key: `${settings.spot} ${seat?.seat ?? ""} ${him ? f.pid : "play"} ${stand?.ends ? s.ownEnd : 0}`,
+		key: `${settings.spot} ${seat?.seat ?? ""} ${him ? f.pid : "play"} ${stand.ends ? s.ownEnd : 0}`,
 		stand,
-		// (The broadcast's camera in close on him: a little wider than the
-		// others, from that far up.)
-		shot: stand
-			? (tvAim ?? ownShot(f, stand, lens))
-			: { ...ownShot(f, stand, lens), width: (ON_HIM_WIDTH * 1.3) / lens },
+		shot: tvAim ?? ownShot(f, stand, lens),
 		foot: tv && tvFoot(tv, lens, aspect, s.covers[0]),
 		rates: him
 			? FOLLOW_RATES.him
@@ -440,19 +421,6 @@ const ownCameraAt = (
 	};
 };
 
-// Where the middle of the men on the floor is, across it (feet) - for a
-// camera in closer than the whole floor (see zoomedOn).
-const midAcross = (players: { y: number }[]): number => {
-	let sum = 0;
-	let n = 0;
-	for (const st of players) {
-		if (st.y > -1.5 && st.y < COURT_H + 1.5) {
-			sum += st.y;
-			n += 1;
-		}
-	}
-	return n > 0 ? sum / n : COURT_H / 2;
-};
 // Drawing a frame in under this long (ms, smoothed), there is time for his
 // poses in finer steps (see fineNow).
 const FINE_ON_MS = 5;
@@ -2400,15 +2368,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				own?.shot ??
 				(staging
 					? warmupAim(s.t, pc.narrow, fit)
-					: zoomedOn(
-							aimFor(moment, pc.narrow, tl, fit, focus),
-							heard.camera.zoom,
-							fit,
-							moment.ball,
-							midAcross(moment.players),
-							rimX(offenseAt(tl, s.t)),
-							focus,
-						)));
+					: aimFor(moment, pc.narrow, tl, fit, focus)));
 		const rigNow = replay ? (shooter?.rig ?? replayRig(replay)) : undefined;
 		if (rigNow !== s.replayRig) {
 			if (replay && s.replayRig) {
@@ -2472,7 +2432,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// left behind the score bug: the camera eased over off him.
 		let dodge = 0;
 		const block = s.covers[0];
-		const framed = own?.stand?.tv && !own.him ? own.stand : undefined;
+		const framed = own?.stand.tv && !own.him ? own.stand : undefined;
 		if ((fit || framed) && !staging && block) {
 			const { ball } = moment;
 			const who =

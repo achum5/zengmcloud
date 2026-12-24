@@ -1716,6 +1716,10 @@ export const makeCourtLooks = ({
 		});
 		const bk = bowlKey;
 		onBowl.run([bk, indoorsNow], () => {
+			say({
+				k: "building",
+				building: gpuHere() && !indoorsNow ? { key: bk } : undefined,
+			});
 			if (!gpuHere() || indoorsNow) {
 				return;
 			}

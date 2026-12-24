@@ -2639,6 +2639,14 @@ const paceOn = (run: Run, t: number): number => {
 // each man's keeps only the last so many put in: the oldest goes as a new
 // one comes. (Wanted again - played back, say - it is just worked out
 // again, the same.)
+//
+// Now is TWO PLACES, for the last seconds of a play: this one, and where the
+// next begins, worked out a piece between each two frames (see scene.ts's
+// cutAhead). Room for one of them only, and each has the other's out - both
+// worked out over again every frame, till the cut. So what every frame asks
+// for of a few seconds round it has room for a play and the next: PLAYS_KEPT
+// times what one of them takes.
+const PLAYS_KEPT = 2;
 const KEEP_RUNS = 96;
 const KEEP_FOOTFALLS = 256;
 const keepIn = <K, V>(m: Map<K, V>, k: K, v: V, most: number) => {
@@ -5439,7 +5447,7 @@ const HOLD_SAME = Math.PI / 6;
 // gets there, not swung round on it once he is in it.
 const TURNS_AHEAD = 320;
 // (Stretches of beats kept, played on the page - see beatGrid.ts.)
-const HOLD_KEEP = 2;
+const HOLD_KEEP = 2 * PLAYS_KEPT;
 // WHAT HE WOULD FACE, BY THE BEAT. Asked of each beat over and over: for
 // the look either side of the beats about it (heldTarget), and again as
 // each moment he is turned from works through it (yawFrom - two of them
@@ -5945,7 +5953,7 @@ const easedOf = (tl: CourtTimeline, tr: Track): Eased => {
 	if (kept?.tl !== tl) {
 		kept = {
 			tl,
-			at: new BeatGrid(2, 2),
+			at: new BeatGrid(2, 2 * PLAYS_KEPT),
 			beats: new Float64Array(ON_BEAT_KEPT).fill(Number.NaN),
 			yaws: new Float64Array(ON_BEAT_KEPT),
 			t: Number.NaN,
@@ -9869,7 +9877,7 @@ type Far = {
 	now: AnimName;
 	far: number;
 };
-const FARS_KEPT = 8;
+const FARS_KEPT = 8 * PLAYS_KEPT;
 const fars = new WeakMap<Track, Map<number, Far>>();
 // (How far his hands have to go from the one move to where the next has them
 // `within` ms on: feet, the further of the two.)
@@ -11213,7 +11221,7 @@ const ARM_TAPS = 4;
 // his side in a tenth of a second no more. As the game is staged off him,
 // the few.)
 const ARM_DRAWN = 6;
-const ARM_KEEP = 64;
+const ARM_KEEP = 64 * PLAYS_KEPT;
 const armGrids = new WeakMap<Track, Map<number, ArmPose | null>>();
 const armOnGrid = (
 	tl: CourtTimeline,
@@ -12166,6 +12174,7 @@ type FootSpan = {
 // (Jumps he goes up off both feet for: set on them first.)
 const UP_BOTH = (anim: AnimName): boolean =>
 	(anim.startsWith("shoot") && anim !== "shootStand") || anim === "fade";
+type FootPlanAside = { plan: FootPlanner; from: number; upTo: number };
 type FootPlan = {
 	spans: FootSpan[];
 	plans: (FootPlanner | undefined)[];
@@ -12174,6 +12183,10 @@ type FootPlan = {
 	from: number[];
 	// And how far on each has been worked out (ms).
 	upTo: number[];
+	// The other one of a stretch the play shown and the next one are both in,
+	// and whether the one above is the next one's (see planNear).
+	aside?: (FootPlanAside | undefined)[];
+	next?: boolean[];
 	// Which are the steps kept with the game, read out of it and held now
 	// (see keptSteps) - and the stretches, the last asked for last.
 	kept?: boolean[];
@@ -12188,6 +12201,46 @@ type FootPlan = {
 const FOOT_CUT = 3000;
 const FOOT_BACK = 1000;
 const footPlans = new WeakMap<Track, FootPlan>();
+// (Worked out ahead of a cut, a piece of it here and a piece there: as far on
+// from the last as this, ms, it is still the same place.)
+const FOOT_ON = 8000;
+// THE PLAY SHOWN, AND THE ONE CUT TO NEXT. The next is worked out while this
+// one is still on (see scene.ts's cutAhead), a piece of it between each two
+// frames - and a man may be in the one long stretch through both, his steps
+// begun afresh for the next at the moment cut to. With room for only one of
+// the two, each frame of this play threw the next one's out and planned his
+// steps from the stretch's start - a minute and more of them - and the next
+// piece threw those out again: ten frames' work and more in each, for the last
+// seconds of a play. So the two are kept, side by side - the one asked for
+// last the plan's own, the other put aside - and only ever its own is begun
+// afresh for either: which of the two is the next play's, `next` says.
+//
+// The one to go on with at `t`, made the plan's own: the one worked out up to
+// about there, or else the shown play's for a frame of it, the next one's for
+// a piece of that. (Once cut to, the next is the play shown.)
+const planNear = (plan: FootPlan, k: number, t: number): void => {
+	const other = plan.aside?.[k];
+	const now = plan.plans[k];
+	const next = plan.next?.[k] === true;
+	const near = (from: number, upTo: number, on: number) =>
+		t >= from && t - upTo <= on;
+	const isHere =
+		!other ||
+		!now ||
+		near(plan.from[k]!, plan.upTo[k]!, next ? FOOT_ON : FOOT_CUT) ||
+		(!near(other.from, other.upTo, next ? FOOT_CUT : FOOT_ON) &&
+			next === cutTo);
+	if (!isHere) {
+		plan.aside![k] = { plan: now, from: plan.from[k]!, upTo: plan.upTo[k]! };
+		plan.plans[k] = other.plan;
+		plan.from[k] = other.from;
+		plan.upTo[k] = other.upTo;
+		plan.next![k] = !next;
+	}
+	if (!cutTo && plan.next?.[k] && t >= plan.from[k]!) {
+		plan.next[k] = false;
+	}
+};
 // (A stretch shorter than this, ms, is not worth stepping.)
 const FOOT_SPAN_LEAST = 400;
 // Up off the floor between steps all his stride has him from this much
@@ -12475,7 +12528,10 @@ const ON_RUNS = [7, 11] as const;
 type OnBall = { guard: number; man: number; w: number };
 const NOBODY_ON: OnBall = { guard: -1, man: -1, w: 0 };
 const onBallKept = new WeakMap<CourtTimeline, Together<OnBall>>();
-const ON_KEEP = 32;
+const ON_KEEP = 32 * PLAYS_KEPT;
+// (Who is on the ball, of everybody's together: asked of every beat any of
+// them looks back over for which way he was turned.)
+const ON_BALL_KEEP = 128 * PLAYS_KEPT;
 // (And while nobody moves - see whileStill - all of them, till that is done:
 // each man's strides are worked out all through a part, one man after
 // another, and every one of the five guarding asks it of every beat.)
@@ -12528,7 +12584,7 @@ const onBallOnBeat = (tl: CourtTimeline, b: number): OnBall => {
 	let on = kept.get(b);
 	if (!on) {
 		on = onBallWorked(tl, b * ON_STEP);
-		keepIn(kept, b, on, apart ? Infinity : ON_KEEP);
+		keepIn(kept, b, on, apart ? Infinity : ON_BALL_KEEP);
 	}
 	return on;
 };
@@ -13852,7 +13908,7 @@ const borneSays = (
 // one way of standing to another.
 const BORNE_MS = 60;
 // (As far ahead as the steps look, and behind.)
-const BORNE_KEPT = 32;
+const BORNE_KEPT = 32 * PLAYS_KEPT;
 // (SAYS' numbers, then GOING_ON's and how much of a stroll.)
 const BORNE_SAYS = SAYS.length + 3;
 type BorneKept = {
@@ -14834,15 +14890,21 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 	}
 	// (No further back, or on, than a part joined live is his: see
 	// CourtTimeline's liveJoins.)
-	const start = Math.max(runT0(tr, 0), tl.liveJoins?.from ?? -Infinity);
-	const end = Math.min(
-		runT1(tr, runCount(tr) - 1),
-		tl.liveJoins?.to ?? Infinity,
-	);
+	const { from = -Infinity, to = Infinity } = tl.liveJoins ?? {};
+	const start = Math.max(runT0(tr, 0), from);
+	const end = Math.min(runT1(tr, runCount(tr) - 1), to);
+	// (On from when he came on till he goes off, wherever his first run begins
+	// and his last ends: only on already as the game begins, or still as it
+	// ends, does he go by them. A part's last run of a man going off is over a
+	// moment before he is out of sight, and the game it is joined into has him
+	// run again, parts later: his stretch ended by his last run was one there
+	// and another here - his steps kept with the part never found again, and
+	// planned all over in the middle of the picture. See keptSteps.)
 	const on: [number, number][] = [];
 	tr.shown.forEach(([w, shown], k) => {
-		const a = Math.max(start, w);
-		const b = Math.min(end, tr.shown[k + 1]?.[0] ?? end);
+		const off = tr.shown[k + 1]?.[0];
+		const a = k > 0 ? Math.max(from, w) : Math.max(start, w);
+		const b = off === undefined ? end : Math.min(to, off);
 		// (On over a live join: said again there, still on the floor.)
 		const last = on.at(-1);
 		if (last && last[1] === w && tl.liveJoins?.at.includes(w) && shown) {
@@ -14996,6 +15058,7 @@ const legsBeside = (
 			continue;
 		}
 		// (Begun after this, just cut to: none of his known.)
+		planNear(plan, k, t);
 		if (plan.plans[k] && t < plan.from[k]!) {
 			continue;
 		}
@@ -15114,28 +15177,45 @@ const stepsIn = (
 	// (Stretches gone by, planned to their end: only their steps kept - not
 	// all that planning them read off the game on the way, every man's
 	// path, the way he faced, on a grid, all game long. Asked of again,
-	// played back, they are the same steps.)
-	for (let j = plan.lean ?? 0; j < k; j++) {
-		const p = plan.plans[j];
-		if (p && p.through !== PLANNED && p.done()) {
-			plan.plans[j] = leanOf(p.feet);
+	// played back, they are the same steps. Gone by in the game as shown, not
+	// where it is cut to next: this play still goes by the ones before that.)
+	if (!cutTo) {
+		for (let j = plan.lean ?? 0; j < k; j++) {
+			const p = plan.plans[j];
+			if (p && p.through !== PLANNED && p.done()) {
+				plan.plans[j] = leanOf(p.feet);
+			}
+			if (plan.aside) {
+				plan.aside[j] = undefined;
+			}
 		}
+		plan.lean = Math.max(plan.lean ?? 0, k);
 	}
-	plan.lean = Math.max(plan.lean ?? 0, k);
 	if (keptSteps(tl, tr, plan, k)) {
 		return plan.plans[k]!.feet;
 	}
+	planNear(plan, k, t);
 	let planner = plan.plans[k];
 	// (Begun after it, just cut to - and now wanted before that: from the
 	// stretch's start this time. Or worked out up to a moment shown a while
 	// before, and cut to far on in the same stretch - stood in the corner
 	// through a trip down the floor and the next, his steps were worked on
 	// from the first through all that was skipped, in the one frame: begun
-	// afresh, as cut to.)
+	// afresh, as cut to - the shown play's put aside, not thrown out: see
+	// planNear.)
+	const next = plan.next?.[k] === true;
 	if (
 		planner &&
-		(t < plan.from[k]! || (cutTo && t - plan.upTo[k]! > FOOT_CUT))
+		(t < plan.from[k]! ||
+			(cutTo && t - plan.upTo[k]! > (next ? FOOT_ON : FOOT_CUT)))
 	) {
+		if (cutTo !== next) {
+			(plan.aside ??= [])[k] = {
+				plan: planner,
+				from: plan.from[k]!,
+				upTo: plan.upTo[k]!,
+			};
+		}
 		planner = undefined;
 	}
 	if (!planner) {
@@ -15194,6 +15274,7 @@ const stepsIn = (
 		plan.plans[k] = planner;
 		plan.from[k] = from;
 		plan.upTo[k] = from;
+		(plan.next ??= [])[k] = cutTo;
 	}
 	planner.through(t, past);
 	if (past === undefined) {
@@ -15367,6 +15448,12 @@ const keptSteps = (
 	plan.plans[k] = leanOf(feet);
 	plan.from[k] = span.t0;
 	plan.upTo[k] = Infinity;
+	if (plan.aside) {
+		plan.aside[k] = undefined;
+	}
+	if (plan.next) {
+		plan.next[k] = false;
+	}
 	(plan.kept ??= [])[k] = true;
 	// (The one asked for longest ago let go of - see READ_STRETCHES.)
 	const read = (plan.read ??= []);
@@ -15425,6 +15512,16 @@ const keptIn = (
 		]
 	);
 };
+// (The stretches whose steps came with none of the parts - a man's to be
+// planned with the picture on: see the tests.)
+export const stepsUnkept = (
+	tl: CourtTimeline,
+): { pid: number; t0: number; t1: number }[] =>
+	[...tl.tracks.values()].flatMap((tr) =>
+		(footPlanOf(tl, tr)?.spans ?? [])
+			.filter(({ t0, t1 }) => !tl.keptSteps || !keptIn(tl, tr.pid, t0, t1))
+			.map(({ t0, t1 }) => ({ pid: tr.pid, t0, t1 })),
+	);
 // (How far past a live join the part before it plans his steps, ms.)
 const STEPS_PAST = 600;
 // A FOOT ON OVER A LIVE JOIN. Each part has planned his steps by itself -
@@ -16173,6 +16270,7 @@ const beatPast = (
 		return undefined;
 	}
 	const at = Math.min(t, span.t1);
+	planNear(plan, k, at);
 	if (at < plan.from[k]! || at > plan.upTo[k]!) {
 		return undefined;
 	}
@@ -16224,6 +16322,7 @@ const beatAlone = (
 	if (!plan || !span) {
 		return undefined;
 	}
+	planNear(plan, k, t);
 	if (t <= span.t1 && t >= plan.from[k]! && t <= plan.upTo[k]!) {
 		const b = beatOn(stepsIn(tl, tr, plan, k, t)[0], t);
 		return b.phase ?? b.after ?? beatPast(tl, tr, t);
@@ -18277,6 +18376,30 @@ export const frontAhead = (tl: CourtTimeline, h: number): (() => void)[] => {
 	return out.map((piece) => () => {
 		inOnePicture(piece);
 	});
+};
+// NOTHING OF ANYBODY WORKED OUT YET (cut to, say), the first step of the front
+// is as much for each man as thirty of the rest: what he is doing and how he
+// came to it, the strides and the steps he is on, all of him from those. So
+// that first, a man and one of the three at a time - with three men's to a
+// piece, as on, it was a stop of its own.
+export const frontBegun = (tl: CourtTimeline, h: number): (() => void)[] => {
+	const at = h + 4 * ROOM_STEP;
+	return standingAt(tl, at)
+		.map(({ pid }) => tl.tracks.get(pid)!)
+		.flatMap((tr) => [
+			() => {
+				doingAt(tl, tr, at);
+			},
+			() => {
+				feetAt(tl, tr, at);
+			},
+			() => {
+				openAtStep(tl, tr, at);
+			},
+		])
+		.map((piece) => () => {
+			inOnePicture(piece);
+		});
 };
 // The steps of it the moments from one to another read, nothing of it worked
 // out yet (cut to, say).

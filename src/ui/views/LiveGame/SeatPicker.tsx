@@ -7,7 +7,8 @@ import {
 	type PointerEvent as ReactPointerEvent,
 } from "react";
 import { Modal } from "../../components/Modal.tsx";
-import { type Bowl, bowlOn } from "./court3d/bowlData.ts";
+import { loadBowlSeats } from "./court3d/bowlData.ts";
+import { useBuildingOn } from "./court3d/buildingOn.ts";
 import {
 	FIRST_SEAT,
 	getCamera,
@@ -33,34 +34,51 @@ import { sectionPlaces } from "./court3d/seatSections.ts";
 type House = { seats: Seats; sections: SeatSection[] };
 type Picked = { section: number; row: number; seat: number };
 
-const houses = new WeakMap<Bowl, House>();
-const houseOf = (bowl: Bowl): House => {
-	let house = houses.get(bowl);
-	if (!house) {
-		house = {
+// (The building's kept, once worked out: the menu's, then the chart's.)
+let last: { key: string | undefined; house: Promise<House> } | undefined;
+const houseOf = (key: string | undefined): Promise<House> => {
+	if (!last || last.key !== key) {
+		const house = loadBowlSeats(key).then((bowl) => ({
 			seats: houseSeats(bowl),
 			sections: houseSections(
 				bowl,
-				bowl.key ? sectionPlaces(bowl.key.split("|")[0]!) : undefined,
+				key ? sectionPlaces(key.split("|")[0]!) : undefined,
 			),
-		};
-		houses.set(bowl, house);
+		}));
+		last = { key, house };
+		// (It didn't come: asked for again the next time.)
+		house.catch(() => {
+			last = undefined;
+		});
 	}
-	return house;
+	return last.house;
 };
 const useHouse = () => {
-	const [house, setHouse] = useState<House | undefined>();
+	const building = useBuildingOn();
+	const [house, setHouse] = useState<House | "failed" | undefined>();
 	useEffect(() => {
+		setHouse(undefined);
+		if (!building) {
+			return;
+		}
 		let gone = false;
-		bowlOn()?.then((bowl) => {
-			if (bowl && !gone) {
-				setHouse(houseOf(bowl));
-			}
-		});
+		houseOf(building.key).then(
+			(h) => {
+				if (!gone) {
+					setHouse(h);
+				}
+			},
+			(error) => {
+				console.error("The arena's seats didn't load:", error);
+				if (!gone) {
+					setHouse("failed");
+				}
+			},
+		);
 		return () => {
 			gone = true;
 		};
-	}, []);
+	}, [building]);
 	return house;
 };
 
@@ -91,7 +109,7 @@ const placeOf = ({ seats: { seat, unit } }: House, s: number) =>
 // Which one it is, for the menu.
 export const SeatName = ({ place }: { place: SeatPlace | undefined }) => {
 	const house = useHouse();
-	if (!house) {
+	if (!house || house === "failed") {
 		return null;
 	}
 	const { section, row, seat } = pickedAt(house, place);
@@ -311,7 +329,7 @@ const Chart = ({
 		const label = (i: number) => {
 			const { name, x, y } = sections[i]!;
 			const short = name.replace(/^(Courtside|Floor|Suite) /, "");
-			if (short !== name && !near) {
+			if (short !== name && i !== picked.section) {
 				return;
 			}
 			const w = ctx.measureText(name).width / 2 + 1;
@@ -417,7 +435,8 @@ const Chart = ({
 };
 
 const SeatPicker = ({ onHide }: { onHide: () => void }) => {
-	const house = useHouse();
+	const found = useHouse();
+	const house = found === "failed" ? undefined : found;
 	const [chosen, setChosen] = useState<Picked | undefined>();
 	const [near, setNear] = useState(false);
 	const picked = useMemo(
@@ -505,7 +524,11 @@ const SeatPicker = ({ onHide }: { onHide: () => void }) => {
 							)}
 						</div>
 					</>
-				) : null}
+				) : found === "failed" ? (
+					"The seats didn't load. Close this and try again."
+				) : (
+					"Loading..."
+				)}
 			</Modal.Body>
 			<Modal.Footer>
 				{near ? (

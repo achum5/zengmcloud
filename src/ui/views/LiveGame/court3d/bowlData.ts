@@ -241,7 +241,8 @@ export type Bowl = {
 	light?: string;
 };
 
-export const parseBowl = (buf: ArrayBuffer): Bowl => {
+// Where each part of the file is, and what is said of it at its start.
+const bowlParts = (buf: ArrayBuffer) => {
 	const dv = new DataView(buf);
 	const magic = String.fromCharCode(
 		dv.getUint8(0),
@@ -279,29 +280,84 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 		at += 4 + n * 4;
 	}
 	const pad4 = (n: number) => Math.ceil(n / 4) * 4;
+	const next = (bytes: number) => {
+		const from = at;
+		at += pad4(bytes);
+		return from;
+	};
+	const nIdx = opaque + clear;
+	return {
+		dv,
+		version,
+		points,
+		opaque,
+		clear,
+		seats,
+		unit,
+		brightest,
+		indexBytes,
+		anchors,
+		near,
+		pad4,
+		posAt: next(points * 6),
+		uvAt: next(points * 4),
+		lightMatAt: next(points * 4),
+		lmAt: version === 2 ? next(points * 4) : undefined,
+		indexAt: next(nIdx * indexBytes),
+		nIdx,
+		seatAt: next(seats * 8),
+		seatLightAt: next(seats * 4),
+		end: at,
+	};
+};
+// (Its rows along the far sideline as they are round the game's own.)
+const seatsIn = (
+	buf: ArrayBuffer,
+	{ unit, seats, seatAt, seatLightAt }: ReturnType<typeof bowlParts>,
+) =>
+	farFloor({
+		unit,
+		seats,
+		seat: new Int16Array(buf.slice(seatAt, seatAt + seats * 8)),
+		seatLight: new Uint8Array(buf.slice(seatLightAt, seatLightAt + seats * 4)),
+	});
+
+export const parseBowl = (buf: ArrayBuffer): Bowl => {
+	const parts = bowlParts(buf);
+	const {
+		dv,
+		version,
+		points,
+		opaque,
+		clear,
+		unit,
+		brightest,
+		anchors,
+		near,
+		pad4,
+		posAt,
+		uvAt,
+		lightMatAt,
+		lmAt,
+		indexAt,
+		nIdx,
+	} = parts;
 	// (Copied out: an Int16Array has to start on an even byte, and the rest
 	// on a fourth.)
-	const pos = new Int16Array(buf.slice(at, at + points * 6));
-	at += pad4(points * 6);
-	const uv = new Uint16Array(buf.slice(at, at + points * 4));
-	at += points * 4;
-	const lightMat = new Uint8Array(buf.slice(at, at + points * 4));
-	at += points * 4;
-	let lm: Uint16Array | undefined;
-	if (version === 2) {
-		lm = new Uint16Array(buf.slice(at, at + points * 4));
-		at += points * 4;
-	}
-	const nIdx = opaque + clear;
+	const pos = new Int16Array(buf.slice(posAt, posAt + points * 6));
+	const uv = new Uint16Array(buf.slice(uvAt, uvAt + points * 4));
+	const lightMat = new Uint8Array(
+		buf.slice(lightMatAt, lightMatAt + points * 4),
+	);
+	const lm =
+		lmAt === undefined
+			? undefined
+			: new Uint16Array(buf.slice(lmAt, lmAt + points * 4));
 	const index =
-		indexBytes === 4
-			? new Uint32Array(buf.slice(at, at + nIdx * 4))
-			: new Uint16Array(buf.slice(at, at + nIdx * 2));
-	at += pad4(nIdx * indexBytes);
-	const seat = new Int16Array(buf.slice(at, at + seats * 8));
-	at += seats * 8;
-	const seatLight = new Uint8Array(buf.slice(at, at + seats * 4));
-	at += seats * 4;
+		parts.indexBytes === 4
+			? new Uint32Array(buf.slice(indexAt, indexAt + nIdx * 4))
+			: new Uint16Array(buf.slice(indexAt, indexAt + nIdx * 2));
+	let at = parts.end;
 	let seatModel: Bowl["seatModel"];
 	if (version === 2) {
 		const n = dv.getUint32(at, true);
@@ -324,8 +380,7 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 		index,
 		opaque,
 		clear,
-		// (Its rows along the far sideline as they are round the game's own.)
-		...farFloor({ unit, seats, seat, seatLight }),
+		...seatsIn(buf, parts),
 		seatModel,
 		brightest,
 		house: [1, 1] as const,
@@ -1484,8 +1539,27 @@ export const loadBowl = (key?: string): Promise<Bowl | undefined> => {
 	loading = p;
 	return p;
 };
-// (The building of the game that is on: for the chart of its seats.)
-export const bowlOn = () => loading;
+// ITS SEATS ALONE, for the chart of them (see SeatPicker.tsx): the court may
+// have the building on a thread of its own - and all the rest of it is
+// megabytes.
+export const loadBowlSeats = async (
+	key?: string,
+): Promise<Pick<Bowl, "seats" | "seat" | "unit">> => {
+	const here = bowlLoaded(key);
+	if (here) {
+		return here;
+	}
+	const from = (bin: string) =>
+		fetch(bin).then((r) =>
+			r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status}`)),
+		);
+	// (A school's own copy: that file, or the game's copy of it.)
+	const [building, own] = key?.split("|") ?? [];
+	const game = () => from(urlsOf(building).bin);
+	const buf = await (own ? from(own).catch(game) : game());
+	const parts = bowlParts(buf);
+	return { unit: parts.unit, ...seatsIn(buf, parts) };
+};
 export const bowlLoaded = (key?: string): Bowl | undefined =>
 	loaded && loaded.key === key ? loaded : undefined;
 
