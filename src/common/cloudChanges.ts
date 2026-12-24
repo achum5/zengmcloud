@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2079,
+		date: "2026-12-23",
+		text: "3D alley-oops look like real NBA ones. A player running in goes up off one foot with his legs split or trailing behind him, swings his arms up as he jumps, catches the lob on the way up, and brings it back behind his head or down by his ear before he throws it down. Before, everybody hopped straight up off two feet and tapped it in at the top.",
+	},
+	{
 		n: 2078,
 		date: "2026-12-23",
 		text: "3D players holding the ball keep their balance. A player on his pivot foot used to lean way over to one side with nothing under him and never fall. Now his weight has to be held up by where his feet are as he pivots, jabs and pump fakes, and his free foot comes down a real stance away from his pivot foot.",
