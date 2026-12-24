@@ -425,7 +425,7 @@ type ArenaBowl = {
 };
 export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// TD Garden (opened for 1995-96).
-	garden: { v: 6, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
+	garden: { v: 7, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
 	// Cleveland's, as rebuilt for 2019-20.
 	cleveland: {
 		v: 3,
@@ -447,7 +447,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	// Charlotte's, as its bowl was rebuilt for 2025-26.
 	charlotte: {
-		v: 3,
+		v: 4,
 		homes: [
 			{ abbrev: "CHA", region: "Charlotte", from: 2026 },
 			// (The Hornets of 1989-2002, by the game's name and Team Info's.)
@@ -1086,7 +1086,7 @@ export const COLLEGE_BOWLS: Record<
 		// (Its steps and rows grey, as on TV and in the photos - and those of
 		// the others below that have their own.)
 		colors: { tread: "#8a867f", riser: "#6b6863", concrete: "#8a867f" },
-		board: "cube",
+		board: "campusLarge",
 	},
 	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl); the
 	// four-sided board over center court.
@@ -1094,12 +1094,12 @@ export const COLLEGE_BOWLS: Record<
 		v: 5,
 		tier: 2,
 		colors: { tread: "#7d766d", riser: "#5f5a54", concrete: "#7d766d" },
-		board: "cube",
+		board: "campus",
 	},
 	// Mackey Arena's (Alex's seat views, arenas/college/3-large-mackey):
 	// round, under a ribbed dome; benches in the lower bowl, chairs on one
 	// side of it and on the floor, the four-sided board over center court.
-	college3: { v: 3, tier: 3, board: "cube" },
+	college3: { v: 3, tier: 3, board: "campus" },
 	// The Maravich Center's (Alex's seat views, arenas/college/3-large-
 	// maravich): round, under a concrete dome, a round light ceiling hung
 	// under it; the board with long screens along the sides over center
@@ -1117,9 +1117,9 @@ export const COLLEGE_BOWLS: Record<
 		v: 4,
 		tier: 4,
 		colors: { tread: "#928f8a", riser: "#716e6a", concrete: "#928f8a" },
-		board: "cube",
+		board: "campus",
 	},
-	college5: { v: 3, tier: 5 },
+	college5: { v: 3, tier: 5, board: "campus" },
 	// Cameron Indoor's (Alex's seat views, arenas/college/5-mid-cameron): a
 	// gym, its bleachers on the floor; grey seats. (Its twin's own copy, in
 	// its blue, is in the custom college file - bbgmhistoric college/arenas.)
@@ -1128,7 +1128,7 @@ export const COLLEGE_BOWLS: Record<
 		tier: 5,
 		// (Its steps upstairs tan, as its walls.)
 		colors: { tread: "#a3957f", riser: "#857864", concrete: "#a3957f" },
-		board: "cube",
+		board: "campusSmall",
 	},
 	// Chaifetz Arena's (Alex's photos, arenas/college/4-bowl-chaifetz): its
 	// four boards over the corners, none over center court.
@@ -1145,7 +1145,7 @@ export const COLLEGE_BOWLS: Record<
 		v: 3,
 		tier: 5,
 		colors: { tread: "#77757a", riser: "#5c5a5e", concrete: "#77757a" },
-		board: "cube",
+		board: "campus",
 	},
 	// The Robins Center's (Alex's photos, arenas/college/6-mid-robins): one bowl
 	// round its corners, a terrace over each with a big screen in its front; the

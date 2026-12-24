@@ -8,6 +8,9 @@ import { last, minBy } from "../../common/utils.ts";
 import { getDraftTeamsByTid } from "./draftHistory.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { defineView } from "../util/defineView.ts";
+import { draftBoardView } from "../core/sync/draftBoard.ts";
+import { draftHeld, isServed } from "../core/sync/draftNight.ts";
+import { stepInFront } from "../core/sync/draftReady.ts";
 import { getSyncEngine } from "../core/sync/engineHolder.ts";
 
 const processInputs = () => {
@@ -365,11 +368,25 @@ export default defineView({
 
 			const teamsByTid = await getDraftTeamsByTid(g.get("season"));
 
+			// In a league with a server of its own: whether it stands still, which
+			// step of auto play's the pick is, and this team's board.
+			const night = isServed()
+				? {
+						held: await draftHeld(),
+						stepKey: (await stepInFront())?.key,
+					}
+				: undefined;
+
 			return {
 				challengeNoDraftPicks: g.get("challengeNoDraftPicks"),
+				draftBoard:
+					g.get("phase") === PHASE.EXPANSION_DRAFT
+						? undefined
+						: await draftBoardView(),
 				drafted,
 				expansionDraftFilteredTeamsMessage,
 				fantasyDraft,
+				night,
 				stats,
 				teamsByTid,
 				undrafted,

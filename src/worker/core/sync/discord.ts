@@ -113,9 +113,12 @@ const QUIETLY = 1 << 12;
 // More than this waiting for one place are one message.
 const ONE_BY_ONE = 3;
 
-// (What a name has in it is its letters, not bold, a link or a tag.)
+// (What a name has in it is its letters, not bold, a link or a tag. A moment,
+// "<t:1798333200:F>", Discord shows on each reader's own clock.)
 const plain = (text: string) =>
-	text.replaceAll(/[*<[\\\]_`|~]/g, String.raw`\$&`);
+	text.replaceAll(/<t:\d+:[FRt]>|[*<[\\\]_`|~]/g, (found) =>
+		found.length > 1 ? found : `\\${found}`,
+	);
 
 const cut = (text: string, max: number) =>
 	text.length <= max ? text : `${text.slice(0, max - 1)}…`;
