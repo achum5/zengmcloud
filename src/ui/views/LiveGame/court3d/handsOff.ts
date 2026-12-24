@@ -34,6 +34,7 @@
 
 import { depthAt, outFrom, type Torso, torsoShape } from "./bodyShape.ts";
 import { type ArmHere, armsApart } from "./armsApart.ts";
+import { type LegHere, legMoved, legsApart, legWith } from "./legsApart.ts";
 import { armMoved } from "./contact.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
@@ -1478,21 +1479,130 @@ export const handsOffBodies = (
 			};
 		}
 	}
+	legsOffBodies(players, bodyFor, bonesOf);
+};
+
+// (His toes so far off the floor stood on them, a man of TALL; a foot this far
+// up is in the air, all of it by that much more.)
+const TOES_UP = 0.155;
+const IN_AIR = [0.02, 0.15] as const;
+const SWUNG_MS = 120;
+// (Two men with nothing of their legs near each other: feet, middle to middle.)
+const LEGS_NEAR = 4.5;
+// (Told in steps of this, feet.)
+const LEGS_OFF_STEP = 0.01;
+// Each man's legs off the others' (`legsOff` on his state, in his own frame).
+const legsOffBodies = (
+	players: readonly PlayerState[],
+	bodyFor: (pid: number) => Body,
+	bonesOf: (q: PlayerState) => Skeleton,
+): void => {
+	const legs = new Map<PlayerState, [LegHere, LegHere]>();
+	const legsOf = (p: PlayerState) => {
+		let l = legs.get(p);
+		if (!l) {
+			const sk = bonesOf(p);
+			const body = bodyFor(p.pid);
+			const size = body.H / TALL;
+			const one = ({ root, mid, end, tip }: Limb, k: 0 | 1): LegHere => {
+				const at = [
+					bodyPoint(p, root),
+					bodyPoint(p, mid),
+					bodyPoint(p, end),
+					bodyPoint(p, tip ?? end),
+				] as const;
+				const up = Math.min(at[2].z - body.ankleH, at[3].z - TOES_UP * size);
+				// (Swung through low, its toes all but along the floor, it is as
+				// free: so long after it came up, before it comes down.)
+				const { swing = 0, swingMs = 0 } = p.feet?.[k] ?? {};
+				const since = Math.min(swing, 1 - swing) * swingMs;
+				return {
+					was: at,
+					at,
+					size,
+					free: Math.max(
+						smooth01((up - IN_AIR[0]) / IN_AIR[1]),
+						smooth01(since / SWUNG_MS),
+					),
+					by: [0, 0, 0, 0],
+				};
+			};
+			l = [one(sk.legR, 0), one(sk.legL, 1)];
+			legs.set(p, l);
+		}
+		return l;
+	};
+	const near: [[LegHere, LegHere], [LegHere, LegHere], number, number][] = [];
+	for (const [i, p] of players.entries()) {
+		for (let j = i + 1; j < players.length; j++) {
+			const q = players[j]!;
+			const dx = p.x - q.x;
+			const dy = p.y - q.y;
+			const d = Math.hypot(dx, dy);
+			if (d < LEGS_NEAR && d > 0.1) {
+				const a = legsOf(p);
+				const b = legsOf(q);
+				if (legsApart(a, b, dx / d, dy / d)) {
+					near.push([a, b, dx / d, dy / d]);
+				}
+			}
+		}
+	}
+	// (And once more from where that has them: a knee over a foot that is down
+	// goes only so far, and the rest of it is the other man's.)
+	for (const [a, b, x, y] of near) {
+		for (const leg of [...a, ...b]) {
+			legMoved(leg);
+		}
+		legsApart(a, b, x, y);
+	}
+	for (const [p, two] of legs) {
+		const c = Math.cos(p.yaw);
+		const s = Math.sin(p.yaw);
+		for (const [k, { by }] of two.entries()) {
+			const v = [
+				by[0] * c + by[1] * s,
+				by[0] * s - by[1] * c,
+				by[2] * c + by[3] * s,
+				by[2] * s - by[3] * c,
+			].map((x) => Math.round(x / LEGS_OFF_STEP)) as [
+				number,
+				number,
+				number,
+				number,
+			];
+			if (v.some((x) => x !== 0)) {
+				p.legsOff = { ...p.legsOff, [k === 0 ? "R" : "L"]: v };
+			}
+		}
+	}
+};
+const legOff = (l: Limb, v: ArrayLike<number> | undefined): Limb => {
+	const q = LEGS_OFF_STEP;
+	return v ? legWith(l, v[0]! * q, v[1]! * q, v[2]! * q, v[3]! * q) : l;
 };
 
 // His skeleton with his hands kept off the rest, as worked out for the
 // moment (see handsOffBodies).
 export const handsKeptOff = (sk: Skeleton, st: PlayerState): Skeleton => {
-	const o = st.handsOff;
-	if (!o) {
+	const o = st.handsOff ?? {};
+	const legs = st.legsOff;
+	if (!st.handsOff && !legs) {
 		return sk;
 	}
 	const q = HANDS_OFF_STEP;
-	return {
-		...sk,
-		...(o.R ? { armR: armWith(sk.armR, o.R, 0, q) } : {}),
-		...(o.L ? { armL: armWith(sk.armL, o.L, 0, q) } : {}),
-	};
+	const out = { ...sk };
+	if (legs) {
+		out.legR = legOff(sk.legR, legs.R);
+		out.legL = legOff(sk.legL, legs.L);
+	}
+	if (o.R) {
+		out.armR = armWith(sk.armR, o.R, 0, q);
+	}
+	if (o.L) {
+		out.armL = armWith(sk.armL, o.L, 0, q);
+	}
+	return out;
 };
 
 // (Him, solid, as he is drawn: worked out again if somebody else has been
