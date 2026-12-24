@@ -18377,6 +18377,30 @@ export const frontAhead = (tl: CourtTimeline, h: number): (() => void)[] => {
 		inOnePicture(piece);
 	});
 };
+// NOTHING OF ANYBODY WORKED OUT YET (cut to, say), the first step of the front
+// is as much for each man as thirty of the rest: what he is doing and how he
+// came to it, the strides and the steps he is on, all of him from those. So
+// that first, a man and one of the three at a time - with three men's to a
+// piece, as on, it was a stop of its own.
+export const frontBegun = (tl: CourtTimeline, h: number): (() => void)[] => {
+	const at = h + 4 * ROOM_STEP;
+	return standingAt(tl, at)
+		.map(({ pid }) => tl.tracks.get(pid)!)
+		.flatMap((tr) => [
+			() => {
+				doingAt(tl, tr, at);
+			},
+			() => {
+				feetAt(tl, tr, at);
+			},
+			() => {
+				openAtStep(tl, tr, at);
+			},
+		])
+		.map((piece) => () => {
+			inOnePicture(piece);
+		});
+};
 // The steps of it the moments from one to another read, nothing of it worked
 // out yet (cut to, say).
 export const frontsOver = (from: number, to: number): number[] => {

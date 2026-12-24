@@ -167,6 +167,7 @@ import {
 	brakeFrom,
 	fastAt,
 	frontAhead,
+	frontBegun,
 	shownFast,
 	frontsOver,
 	nextStepAhead,
@@ -600,8 +601,10 @@ const stepsOver = (
 	to: number,
 	bodyFor: (pid: number) => Body,
 ): (() => void)[] => {
+	const fronts = frontsOver(from, to);
 	const out = [
-		...frontsOver(from, to).flatMap((h) => frontAhead(tl, h)),
+		...frontBegun(tl, fronts[0]!),
+		...fronts.flatMap((h) => frontAhead(tl, h)),
 		...handsOffOver(tl, pids, from, to, bodyFor),
 	];
 	for (let g = stepOf(from); g <= to; g += ROOM_STEP) {

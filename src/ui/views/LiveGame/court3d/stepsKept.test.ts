@@ -156,4 +156,25 @@ describe("3D: a man's steps, kept with the game", () => {
 		const beside = played(true);
 		assert.isBelow(beside / alone, 1.5);
 	});
+
+	// (Each done between two frames: one that is a tenth of it all is a frame
+	// lost by itself.)
+	test("nothing made ready for a cut is much of it by itself", () => {
+		const body = bodyOf();
+		const bodyFor = () => body;
+		const crew = crewFor(gidOf(SEED), undefined, undefined);
+		const tl = joined(true);
+		const cuts = 8;
+		let most = 0;
+		for (let i = 1; i <= cuts; i++) {
+			const t = (tl.end * i) / (cuts + 1);
+			const each = cutAhead(tl, t, players, bodyFor, crew).map((piece) =>
+				putBy(() => {
+					inOnePicture(() => fromCut(piece));
+				}),
+			);
+			most += Math.max(...each) / each.reduce((a, b) => a + b, 0);
+		}
+		assert.isBelow(most / cuts, 0.08);
+	});
 });
