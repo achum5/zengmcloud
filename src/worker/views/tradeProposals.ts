@@ -1,6 +1,8 @@
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import type { TradeTeams } from "../../common/types.ts";
+import { tradeTeamsOf } from "../../common/hashSavedTrade.ts";
+import { getOffers as getOffersBetweenGms } from "../core/trade/offers.ts";
 import isUntradable from "../core/trade/isUntradable.ts";
 import makeItWork from "../core/trade/makeItWork.ts";
 import summary from "../core/trade/summary.ts";
@@ -8,7 +10,7 @@ import { augmentOffers } from "./trade.ts";
 import { shuffle, uniformSeed, choice } from "../../common/random.ts";
 import { ValueChangeCalculator } from "../core/team/ValueChangeCalculator.ts";
 import { orderBy } from "../../common/utils.ts";
-import { defineView } from "../util/defineView.ts";
+import { defineView, keepType } from "../util/defineView.ts";
 import { smartVanillaOn } from "../core/realisticFrontOffice/isOn.ts";
 import {
 	ownReadValuer,
@@ -182,37 +184,65 @@ export const addInlinePlayerInfo = <T extends AugmentedOffer>(offer: T) => {
 	};
 };
 
+// What GMs have offered this one, and this one them, in a league whose server
+// passes that on (core/trade/offers.ts). Newest first.
+const getGmOffers = async () => {
+	const userTid = g.get("userTid");
+	const mine = (await getOffersBetweenGms())
+		.map(({ hash }) => ({ hash, teams: tradeTeamsOf(hash) }))
+		.filter(({ teams }) => teams.some(({ tid }) => tid === userTid))
+		.reverse();
+	const augmented = await augmentOffers(
+		mine.map(({ teams: [a, b] }) => (a.tid === userTid ? [a, b] : [b, a])),
+	);
+	return augmented.map((offer, i) => ({
+		...addInlinePlayerInfo(offer),
+		hash: mine[i]!.hash,
+		yours: mine[i]!.teams[0].tid === userTid,
+	}));
+};
+
+type AiOffers = {
+	offers: ReturnType<typeof addInlinePlayerInfo<AugmentedOffer>>[];
+	seed: number;
+};
+
+const getAiOffers = async (): Promise<AiOffers> => {
+	const teamSeason = await idb.cache.teamSeasons.indexGet(
+		"teamSeasonsByTidSeason",
+		[g.get("userTid"), g.get("season")],
+	);
+	const gp = teamSeason ? helpers.getTeamSeasonGp(teamSeason) : 0;
+
+	const NUM_GAMES_BEFORE_NEW_OFFERS = 10;
+
+	const seed =
+		Math.floor(gp / NUM_GAMES_BEFORE_NEW_OFFERS) +
+		g.get("season") +
+		g.get("phase") +
+		g.get("tradeProposalsSeed");
+
+	return {
+		offers: (await getOffers(seed)).map((offer) => addInlinePlayerInfo(offer)),
+		seed,
+	};
+};
+
 export default defineView({
 	id: "tradeProposals",
-	load: async ({ updateEvents }) => {
-		if (
+	keepPrevOutput: { ai: keepType<AiOffers>() },
+	load: async ({ updateEvents, prevOutput }) => {
+		const newAiOffers =
 			updateEvents.has("firstRun") ||
 			updateEvents.has("playerMovement") ||
 			updateEvents.has("gameSim") ||
 			updateEvents.has("newPhase") ||
-			updateEvents.has("g.tradeProposalsSeed")
-		) {
-			const teamSeason = await idb.cache.teamSeasons.indexGet(
-				"teamSeasonsByTidSeason",
-				[g.get("userTid"), g.get("season")],
-			);
-			const gp = teamSeason ? helpers.getTeamSeasonGp(teamSeason) : 0;
+			updateEvents.has("g.tradeProposalsSeed");
 
-			const NUM_GAMES_BEFORE_NEW_OFFERS = 10;
-
-			const seed =
-				Math.floor(gp / NUM_GAMES_BEFORE_NEW_OFFERS) +
-				g.get("season") +
-				g.get("phase") +
-				g.get("tradeProposalsSeed");
-
-			const offers = (await getOffers(seed)).map((offer) =>
-				addInlinePlayerInfo(offer),
-			);
-
+		if (newAiOffers || updateEvents.has("gameAttributes")) {
 			return {
-				offers,
-				seed,
+				ai: newAiOffers || !prevOutput.ai ? await getAiOffers() : prevOutput.ai,
+				gmOffers: await getGmOffers(),
 			};
 		}
 	},

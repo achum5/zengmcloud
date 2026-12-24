@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useLevelSide } from "../../components/Controller/LevelSwitch.tsx";
 import {
 	collegeClassLabel,
@@ -16,6 +15,7 @@ import { SocialEmbed } from "../../components/SocialEmbed.tsx";
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import { helpers } from "../../util/helpers.ts";
 import { showNotification } from "../../util/showNotification.ts";
+import { usePicked } from "../../hooks/usePicked.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { getCols } from "../../../common/getCols.ts";
 import { useLocal } from "../../util/local.ts";
@@ -136,8 +136,10 @@ const Roster = ({
 }: View<"roster">) => {
 	// (Links to the players of a country: on the college side, its own.)
 	const collegeSide = useLevelSide() === "college";
-	const [sortedPids, setSortedPids] = useState<number[] | undefined>(undefined);
-	const [prevPlayers, setPrevPlayers] = useState(players);
+	const [sortedPids, pickSortedPids] = usePicked(
+		players.map((p) => p.pid),
+		(sortedPids) => toWorker("main", "reorderRosterDrag", sortedPids),
+	);
 	const {
 		challengeNoRatings,
 		college: collegeLeague,
@@ -190,21 +192,13 @@ const Roster = ({
 		moreInfoTid: tid,
 	});
 
-	if (players !== prevPlayers) {
-		setSortedPids(undefined);
-		setPrevPlayers(players);
-	}
-
 	// Use the result of drag and drop to sort players, before the "official" order comes back as props
-	let playersSorted: typeof players;
-	if (sortedPids !== undefined) {
-		const playersByPid = groupByUnique(players, "pid");
-		playersSorted = sortedPids
-			.map((pid) => playersByPid[pid])
-			.filter((p) => p !== undefined);
-	} else {
-		playersSorted = players;
-	}
+	const playersByPid = groupByUnique(players, "pid");
+	const playersPicked = sortedPids
+		.map((pid) => playersByPid[pid])
+		.filter((p) => p !== undefined);
+	const playersSorted =
+		playersPicked.length === players.length ? playersPicked : players;
 
 	const profit = t.seasonAttrs !== undefined ? t.seasonAttrs.profit : 0;
 
@@ -772,26 +766,23 @@ const Roster = ({
 					editable
 						? {
 								highlightHandle: ({ index }) => index < numPlayersOnCourt,
-								onChange: async ({ oldIndex, newIndex }) => {
+								onChange: ({ oldIndex, newIndex }) => {
 									if (oldIndex === newIndex) {
 										return;
 									}
-									const pids = players.map((p) => p.pid);
-									const newSortedPids = arrayMove(pids, oldIndex, newIndex);
-									setSortedPids(newSortedPids);
-									await toWorker("main", "reorderRosterDrag", newSortedPids);
+									const pids = playersSorted.map((p) => p.pid);
+									pickSortedPids(arrayMove(pids, oldIndex, newIndex));
 								},
-								onSwap: async (index1, index2) => {
-									const player1 = players[index1];
-									const player2 = players[index2];
+								onSwap: (index1, index2) => {
+									const player1 = playersSorted[index1];
+									const player2 = playersSorted[index2];
 									if (!player1 || !player2) {
 										throw new Error("Invalid index");
 									}
-									const newSortedPids = players.map((p) => p.pid);
+									const newSortedPids = playersSorted.map((p) => p.pid);
 									newSortedPids[index1] = player2.pid;
 									newSortedPids[index2] = player1.pid;
-									setSortedPids(newSortedPids);
-									await toWorker("main", "reorderRosterDrag", newSortedPids);
+									pickSortedPids(newSortedPids);
 								},
 							}
 						: undefined

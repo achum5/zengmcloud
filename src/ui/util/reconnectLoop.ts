@@ -15,7 +15,7 @@ export const RECONNECT_RETRY_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000];
 export type ReconnectDeps = {
 	markSyncRequired: (session: StoredSync) => Promise<unknown>;
 	getSyncStatus: () => Promise<{ connected: boolean } | undefined>;
-	refreshSyncUIState: () => Promise<unknown>;
+	refreshSyncUIState: (session: StoredSync) => Promise<unknown>;
 	connect: (session: StoredSync) => Promise<{ connected: boolean } | undefined>;
 	currentLid: () => number | undefined;
 	stored: (lid: number) => StoredSync | undefined;
@@ -57,19 +57,13 @@ export const runReconnect = async (
 				// reload), so no connect runs to push sync state to the fresh UI. Ask
 				// the worker to re-assert it, or the UI would sit showing "nobody
 				// simming" with an unlocked Play menu while really following.
-				await deps.refreshSyncUIState();
+				await deps.refreshSyncUIState(session);
 				return "connected";
 			}
 			const result = await deps.connect(session);
 			if (result?.connected) {
 				if (session.pendingJoin) {
-					deps.setStored(lid, {
-						code: session.code,
-						isHost: session.isHost,
-						firebaseConfig: session.firebaseConfig,
-						commissionerKey: session.commissionerKey,
-						server: session.server,
-					});
+					deps.setStored(lid, { ...session, pendingJoin: false });
 				}
 				return "connected";
 			}

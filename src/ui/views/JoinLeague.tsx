@@ -1,7 +1,11 @@
 import clsx from "clsx";
 import { useEffect, useEffectEvent, useState } from "react";
 import { GAME_NAME } from "../../common/constants.ts";
-import { readInvite, type LeagueInvite } from "../../common/leagueInvite.ts";
+import {
+	newKey,
+	readInvite,
+	type LeagueInvite,
+} from "../../common/leagueInvite.ts";
 import type { LeagueAtDoor } from "../../common/onlineLeague.ts";
 import { choice } from "../../common/random.ts";
 import { orderBy } from "../../common/utils.ts";
@@ -80,23 +84,23 @@ const PasteLink = ({
 };
 
 type Door = NonNullable<Awaited<ReturnType<typeof lookIn>>>;
-const lookIn = (invite: LeagueInvite, ask: boolean) =>
-	toWorker("main", "lookInLeague", { ...invite, ask });
+const lookIn = ({ code, config, teamKey }: LeagueInvite, ask: boolean) =>
+	toWorker("main", "lookInLeague", { code, config, teamKey, ask });
 
 const JoinForm = ({
 	invite,
 	about,
-	gms,
+	door: { gms, hasServer, yours },
 	onTaken,
 }: {
 	invite: LeagueInvite;
 	about: NonNullable<LeagueAtDoor["about"]>;
-	gms: LeagueAtDoor["gms"];
+	door: Door;
 	onTaken: () => void;
 }) => {
 	const { mpDownloading } = useLocal(["mpDownloading"]);
 	const [name, setName] = useState("");
-	const [tid, setTid] = useState<number | undefined>();
+	const [tid, setTid] = useState(yours);
 	const [joining, setJoining] = useState(false);
 
 	useEffect(() => {
@@ -109,7 +113,8 @@ const JoinForm = ({
 	const teams = orderBy(about.teams, ["region", "name"]);
 	const gmOf = (tid: number) => gms[tid]?.name || undefined;
 	const free = teams.filter((t) => !gmOf(t.tid));
-	const taken = teams.filter((t) => gmOf(t.tid));
+	// (Where each team has its key, that's the only way to one that's taken.)
+	const taken = hasServer ? [] : teams.filter((t) => gmOf(t.tid));
 
 	const team = teams.find((t) => t.tid === tid);
 	const gm = team && gmOf(team.tid);
@@ -118,7 +123,7 @@ const JoinForm = ({
 		if (!team) {
 			return;
 		}
-		if (gm) {
+		if (gm && yours === undefined) {
 			const itsMe = await confirm(`${gm} runs the ${team.name}. Is that you?`, {
 				okText: "That's me",
 			});
@@ -130,29 +135,30 @@ const JoinForm = ({
 		try {
 			const myName = gm ?? name.trim();
 			await toWorker("main", "setSyncDeviceName", myName);
+			const { code, config, commissionerKey, teamKey = newKey() } = invite;
 			const result = await toWorker("main", "joinLeague", {
-				...invite,
+				code,
+				config,
 				tid: team.tid,
 				name: myName,
+				teamKey,
 				again: gm !== undefined,
 			});
-			if ("takenBy" in result) {
-				showNotification({
-					type: "error",
-					text: `${result.takenBy} just took the ${team.name}.`,
-				});
+			if ("why" in result) {
+				showNotification({ type: "error", text: result.why });
 				setTid(undefined);
 				setJoining(false);
 				onTaken();
 				return;
 			}
 			setStoredSync(result.lid, {
-				code: invite.code,
+				code,
 				isHost: false,
 				// Its first connect is the league's own room.
 				pendingJoin: true,
-				firebaseConfig: invite.config,
-				commissionerKey: invite.commissionerKey,
+				firebaseConfig: config,
+				commissionerKey,
+				teamKey,
 			});
 			await realtimeUpdate([], `/l/${result.lid}`);
 		} catch (error) {
@@ -174,26 +180,29 @@ const JoinForm = ({
 		>
 			<div className="mb-3">
 				<label className="form-label" htmlFor="join-team">
-					Pick your team
+					{yours === undefined ? "Pick your team" : "Your team"}
 				</label>
 				<div className="input-group">
 					<select
 						id="join-team"
 						className="form-select"
 						required
-						disabled={joining}
+						disabled={joining || yours !== undefined}
 						value={tid ?? ""}
 						onChange={(event) => {
 							setTid(Number.parseInt(event.target.value));
 						}}
 					>
 						<option value="" disabled />
-						{free.map((t) => (
+						{(yours === undefined
+							? free
+							: teams.filter((t) => t.tid === yours)
+						).map((t) => (
 							<option key={t.tid} value={t.tid}>
 								{t.region} {t.name}
 							</option>
 						))}
-						{taken.length > 0 ? (
+						{yours === undefined && taken.length > 0 ? (
 							<optgroup label="Taken">
 								{taken.map((t) => (
 									<option key={t.tid} value={t.tid}>
@@ -203,16 +212,18 @@ const JoinForm = ({
 							</optgroup>
 						) : null}
 					</select>
-					<button
-						className="btn btn-light-bordered"
-						type="button"
-						disabled={joining || free.length === 0}
-						onClick={() => {
-							setTid(choice(free).tid);
-						}}
-					>
-						Random
-					</button>
+					{yours === undefined ? (
+						<button
+							className="btn btn-light-bordered"
+							type="button"
+							disabled={joining || free.length === 0}
+							onClick={() => {
+								setTid(choice(free).tid);
+							}}
+						>
+							Random
+						</button>
+					) : null}
 				</div>
 			</div>
 
@@ -289,11 +300,12 @@ const JoinLeague = () => {
 		try {
 			const here = await findHere(invite.code);
 			if (here !== undefined) {
-				const { commissionerKey } = invite;
-				if (commissionerKey) {
-					const stored = getStoredSync(here)!;
-					setStoredSync(here, { ...stored, commissionerKey });
-				}
+				const stored = getStoredSync(here)!;
+				setStoredSync(here, {
+					...stored,
+					commissionerKey: invite.commissionerKey ?? stored.commissionerKey,
+					teamKey: invite.teamKey ?? stored.teamKey,
+				});
 				await realtimeUpdate([], `/l/${here}`, undefined, true);
 				return;
 			}
@@ -354,7 +366,7 @@ const JoinLeague = () => {
 			<JoinForm
 				invite={invite}
 				about={about}
-				gms={door.gms}
+				door={door}
 				onTaken={() => {
 					setDoor(undefined);
 				}}

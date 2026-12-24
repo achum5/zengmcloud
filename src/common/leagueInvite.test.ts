@@ -46,7 +46,27 @@ describe("an online league's link", () => {
 			readInvite(inviteLink("https://play.example.com", odd)),
 			odd,
 		);
-		assert.isUndefined(readInvite(`${link}~more`));
+		assert.isUndefined(readInvite(`${link}~more~yet`));
+	});
+
+	test("for a GM's other devices has their team's key, last", () => {
+		for (const keys of [
+			{ teamKey: "3d4e5f" },
+			{ commissionerKey: "0a1b2c", teamKey: "3d4e5f" },
+		]) {
+			const invite = { code, config, ...keys };
+			const link = inviteLink("https://play.example.com", invite);
+			assert.isTrue(link.endsWith("~3d4e5f"));
+			assert.deepEqual(readInvite(link), invite);
+			const odd = {
+				...invite,
+				config: { ...config, authDomain: "auth.example.com" },
+			};
+			assert.deepEqual(
+				readInvite(inviteLink("https://play.example.com", odd)),
+				odd,
+			);
+		}
 	});
 
 	test("of the game's own project is the code alone", () => {

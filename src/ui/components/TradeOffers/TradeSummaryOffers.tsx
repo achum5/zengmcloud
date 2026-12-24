@@ -34,17 +34,17 @@ const getSearchSortValues = (
 };
 
 // Offers where both sides of the trade are shown as a trade summary, like on the Saved Trades and Trade Proposals pages
-export const TradeSummaryOffers = ({
+export const TradeSummaryOffers = <
+	// hash is for saved trades and GMs' offers, where there can be multiple trades with the same team
+	SummaryOffer extends OfferType & { hash?: string },
+>({
 	layout,
 	offers,
 	onRemove,
 }: {
 	layout: "table" | "list";
-
-	// hash is for saved trades, where there can be multiple trades with the same team
-	offers: (OfferType & { hash?: string })[];
-
-	onRemove?: (tid: number) => void;
+	offers: SummaryOffer[];
+	onRemove?: (offer: SummaryOffer) => void;
 }) => {
 	const { challengeNoRatings, salaryCap, salaryCapType, teamInfoCache } =
 		useLocal([
@@ -120,7 +120,7 @@ export const TradeSummaryOffers = ({
 				onRemove={
 					onRemove
 						? () => {
-								onRemove(offer.tid);
+								onRemove(offer);
 							}
 						: undefined
 				}

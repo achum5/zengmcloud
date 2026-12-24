@@ -25,10 +25,13 @@ import type {
 	OnlineGm,
 	OnlineGms,
 } from "../../../common/onlineLeague.ts";
+import { serverIn } from "../../../common/leagueServer.ts";
 import { ensureAnonymousAuth } from "./auth.ts";
 import type { DiscordHook, DiscordRoom } from "./discord.ts";
 import { getFirebaseApp } from "./firebaseApp.ts";
 import { firebaseConfig, type FirebaseConfig } from "./firebaseConfig.ts";
+import { callServer, onAnswer, putOrder, readAnswer } from "./orderDocs.ts";
+import { sendToServer } from "./serverOrders.ts";
 
 // WHAT A ROOM KEEPS BESIDES THE LEAGUE'S CHANGES: what the league is (name,
 // season, teams), who runs which team, and a copy of it to start from
@@ -39,6 +42,7 @@ import { firebaseConfig, type FirebaseConfig } from "./firebaseConfig.ts";
 // on alone: a link can be looked at with another league open.
 
 const V2_STATE = "v2state";
+const AUTHORITY = "authority";
 const ABOUT = "about";
 const GMS = "gms";
 const COPY = "copy";
@@ -93,10 +97,12 @@ const aboutOf = (data: DocumentData | undefined): OnlineAbout | undefined => {
 const gmsOf = (data: DocumentData | undefined): OnlineGms => {
 	const out: OnlineGms = {};
 	for (const [tid, gm] of Object.entries(data?.teams ?? {})) {
-		const { name, uid } = gm as OnlineGm;
+		const { name, uid, seat, own } = gm as OnlineGm;
 		out[Number(tid)] = {
 			name: text(name) ?? "",
 			...(text(uid) ? { uid } : {}),
+			...(text(seat) ? { seat } : {}),
+			...(own ? { own } : {}),
 		};
 	}
 	return out;
@@ -152,6 +158,12 @@ export const openRoom = async (
 	const read = async (id: string) =>
 		(await getDocFromServer(control(id))).data();
 
+	// The league's own, where it has one.
+	const server = async () => {
+		const authority = await read(AUTHORITY);
+		return serverIn(authority?.holderId, authority?.server);
+	};
+
 	const deleteAll = async (ids: string[]) => {
 		for (let i = 0; i < ids.length; i += DELETES_AT_ONCE) {
 			const batch = writeBatch(db());
@@ -164,6 +176,7 @@ export const openRoom = async (
 
 	return {
 		uid,
+		server,
 
 		// Everything its link shows, or nothing where there is no such league.
 		async look(): Promise<LeagueAtDoor | undefined> {
@@ -179,6 +192,7 @@ export const openRoom = async (
 				copy: copyOf(copy),
 				version: number(state.version) ?? 0,
 				uid,
+				hasServer: (await server()) !== undefined,
 			};
 		},
 
@@ -214,6 +228,26 @@ export const openRoom = async (
 					updatedAt: serverTimestamp(),
 				});
 			});
+		},
+		// The same, where the league's server gives them out: for whoever has this
+		// key from here on. (Why not, if it doesn't.)
+		async askForTeam(url: string, tid: number, name: string, key: string) {
+			const answer = await sendToServer({
+				send: (id) =>
+					putOrder(db(), code, id, {
+						tid,
+						name: "takeTeam",
+						param: { tid, name },
+						key,
+						uid,
+					}),
+				subscribeOrderAnswer: (id, answered) =>
+					onAnswer(db(), code, id, answered),
+				fetchOrderAnswer: (id) => readAnswer(db(), code, id),
+				wake: (at) => callServer(getFirebaseApp(config), code, at),
+				url: () => url,
+			});
+			return answer.ok ? undefined : answer.why;
 		},
 		async freeTeam(tid: number) {
 			await runTransaction(db(), async (transaction) => {
@@ -386,6 +420,11 @@ export const openRoom = async (
 
 		// Somebody at the door with nothing to download.
 		async askForCopy() {
+			const its = await server();
+			if (its) {
+				await callServer(getFirebaseApp(config), code, its.url);
+				return;
+			}
 			await setDoc(control(COPY_WANTED), {
 				holderId: uid,
 				at: serverTimestamp(),

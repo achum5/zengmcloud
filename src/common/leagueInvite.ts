@@ -13,14 +13,15 @@ import { generateRoomCode } from "./roomCode.ts";
 // game's own site included. What it says about the project is what every web
 // page using one says out loud (firebaseConfig.ts); the code is the key.
 //
-// A league with a server of its own (leagueServer.ts) has a second one, for its
-// commissioners: the same with their key at the end. (The device that puts a
-// league online makes the key up.)
+// In a league with a server of its own (leagueServer.ts) there are keys, which
+// go at the end: a commissioner's, for whoever is to be one, and a GM's, for
+// their team on their other devices.
 
 export type LeagueInvite = {
 	code: string;
 	config?: FirebaseConfig;
 	commissionerKey?: string;
+	teamKey?: string;
 };
 
 const SEPARATOR = "~";
@@ -59,8 +60,9 @@ export const unpackConfig = (packed: string): FirebaseConfig | undefined => {
 
 export const inviteLink = (
 	origin: string,
-	{ code, config, commissionerKey }: LeagueInvite,
+	{ code, config, commissionerKey, teamKey }: LeagueInvite,
 ): string => {
+	const keys = teamKey ? [commissionerKey ?? "", teamKey] : [commissionerKey];
 	const hash =
 		config === undefined
 			? encodeURIComponent(code)
@@ -68,11 +70,11 @@ export const inviteLink = (
 				? [
 						encodeURIComponent(code),
 						packConfig(config),
-						...(commissionerKey === undefined
-							? []
-							: [encodeURIComponent(commissionerKey)]),
+						...keys
+							.filter((key) => key !== undefined)
+							.map((key) => encodeURIComponent(key)),
 					].join(SEPARATOR)
-				: encodeSyncInvite(code, config, commissionerKey);
+				: encodeSyncInvite(code, config, commissionerKey, teamKey);
 	return `${origin}/join#${hash}`;
 };
 
@@ -99,13 +101,15 @@ export const readInvite = (text: string): LeagueInvite | undefined => {
 	const parts = packed.split(SEPARATOR);
 	let code: string;
 	let commissionerKey: string | undefined;
+	let teamKey: string | undefined;
 	try {
 		code = decodeURIComponent(parts[0]!);
 		commissionerKey = parts[4] && decodeURIComponent(parts[4]);
+		teamKey = parts[5] && decodeURIComponent(parts[5]);
 	} catch {
 		return;
 	}
-	if (code === "" || parts.length > 5) {
+	if (code === "" || parts.length > 6) {
 		return;
 	}
 	if (parts.length === 1) {
@@ -113,12 +117,17 @@ export const readInvite = (text: string): LeagueInvite | undefined => {
 	}
 	const config = unpackConfig(parts.slice(1, 4).join(SEPARATOR));
 	return (
-		config && { code, config, ...(commissionerKey ? { commissionerKey } : {}) }
+		config && {
+			code,
+			config,
+			...(commissionerKey ? { commissionerKey } : {}),
+			...(teamKey ? { teamKey } : {}),
+		}
 	);
 };
 
-// What makes whoever has it a commissioner.
-export const newCommissionerKey = () =>
+// What makes whoever has it a commissioner, or the GM of a team.
+export const newKey = () =>
 	[...crypto.getRandomValues(new Uint8Array(32))]
 		.map((byte) => byte.toString(16).padStart(2, "0"))
 		.join("");

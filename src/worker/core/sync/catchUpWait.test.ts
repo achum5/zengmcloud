@@ -1,5 +1,6 @@
 import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
 import { waitForCatchUp, type CatchUpEngine } from "./catchUpWait.ts";
+import { isChangesetSuppressedCall } from "./skipCapture.ts";
 
 // A device `behind` versions behind the room, whose catch-up lands one
 // version per pass after `passMs` - or fails while `failing` is set.
@@ -149,17 +150,7 @@ describe("waitForCatchUp", () => {
 // The play buttons on a signing or a trade fetch their 3D scene with a pure
 // read. Not skipping capture, it went through the guard like an edit, and a
 // tap as a league mate's change arrived said "Still catching up to the cloud".
-test("scene reads behind play buttons skip capture, so the guard never stops them", async () => {
-	const source: string = await import(("node" + ":fs") as any).then((fs: any) =>
-		fs.readFileSync(
-			new URL("../../index.ts", import.meta.url).pathname,
-			"utf8",
-		),
-	);
-	const skipBlock = source.slice(
-		source.indexOf("SKIP_CHANGESET_CAPTURE"),
-		source.indexOf("const isChangesetSuppressedCall"),
-	);
+test("scene reads behind play buttons skip capture, so the guard never stops them", () => {
 	for (const name of [
 		"getPressConference",
 		"getHeadlineScene",
@@ -169,6 +160,6 @@ test("scene reads behind play buttons skip capture, so the guard never stops the
 		"getCourtFeed",
 		"getLiveGame",
 	]) {
-		assert.include(skipBlock, `"${name}"`);
+		assert.isTrue(isChangesetSuppressedCall("main", name), name);
 	}
 });

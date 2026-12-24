@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { HelpPopover } from "../../components/HelpPopover.tsx";
+import { usePicked } from "../../hooks/usePicked.ts";
 import { toWorker } from "../../util/toWorker.ts";
 
 // What resting players in garbage time means in each sport's game sim
@@ -23,6 +24,12 @@ const RestInGarbageTime = ({
 	compact?: boolean;
 }) => {
 	const id = useId();
+	const [checked, pick] = usePicked(t.restInGarbageTime, (restInGarbageTime) =>
+		toWorker("main", "updateRestInGarbageTime", {
+			tid: t.tid,
+			restInGarbageTime,
+		}),
+	);
 
 	const toggle = (
 		<div
@@ -36,13 +43,10 @@ const RestInGarbageTime = ({
 			<input
 				className="form-check-input"
 				type="checkbox"
-				checked={t.restInGarbageTime}
+				checked={checked}
 				id={id}
-				onChange={async () => {
-					await toWorker("main", "updateRestInGarbageTime", {
-						tid: t.tid,
-						restInGarbageTime: !t.restInGarbageTime,
-					});
+				onChange={() => {
+					pick(!checked);
 				}}
 			/>
 			<label className="form-check-label" htmlFor={id}>

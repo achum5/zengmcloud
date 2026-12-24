@@ -8,6 +8,7 @@ import { getNewLeagueLid } from "../../util/getNewLeagueLid.ts";
 import { g, toUI } from "../../util/index.ts";
 import { syncDebugLog } from "./debugLog.ts";
 import type { FirebaseConfig } from "./firebaseConfig.ts";
+import { seatOf } from "./keyHash.ts";
 import { COPY_FORMAT, layLeague, readOwn } from "./leagueCopy.ts";
 import { loadSyncBackend } from "./loadSyncBackend.ts";
 import type { Room } from "./roomDoor.ts";
@@ -37,23 +38,37 @@ const canTake = (copy: OnlineCopy | undefined) => {
 		: "yes";
 };
 
-// The league behind a link. With nothing to download there yet, whoever is in
-// the league is asked for it.
-export const lookInLeague = async (
-	link: Link & { ask?: boolean },
-): Promise<
-	(LeagueAtDoor & { download: "yes" | "newer" | "none" }) | undefined
+// The league behind a link, and with a team's key the team that is (a GM's
+// other device). With nothing to download there yet, whoever is in the league
+// is asked for it.
+export const lookInLeague = async ({
+	teamKey,
+	...link
+}: Link & { teamKey?: string; ask?: boolean }): Promise<
+	| (LeagueAtDoor & {
+			download: "yes" | "newer" | "none";
+			yours: number | undefined;
+	  })
+	| undefined
 > => {
 	const room = await openRoom(link);
 	const league = await room.look();
 	if (!league) {
 		return;
 	}
+	const seat = await seatOf(teamKey);
+	const yours = Object.entries(league.gms).find(
+		([, gm]) => seat !== undefined && gm.seat === seat && gm.name !== "",
+	);
 	const download = canTake(league.copy);
 	if (download === "none" && link.ask) {
 		await room.askForCopy();
 	}
-	return { ...league, download };
+	return {
+		...league,
+		download,
+		yours: yours && Number(yours[0]),
+	};
 };
 
 // The pieces in order, a few on their way at a time.
@@ -170,6 +185,26 @@ const layDown = async (
 	}
 };
 
+// Why it can't be this GM's.
+const takeTeam = async (
+	room: Room,
+	{ tid, name, teamKey }: { tid: number; name: string; teamKey: string },
+) => {
+	const server = await room.server();
+	if (server) {
+		return room.askForTeam(server.url, tid, name, teamKey);
+	}
+	try {
+		await room.takeTeam(tid, name);
+	} catch (error) {
+		const { by } = error as { by?: unknown };
+		if (typeof by === "string") {
+			return `${by} has that team.`;
+		}
+		throw error;
+	}
+};
+
 // Its team is taken first, so that nobody downloads a league for a team that
 // went to somebody else meanwhile. `again`: the same GM on another device.
 export const joinLeague = async (
@@ -178,22 +213,21 @@ export const joinLeague = async (
 		config,
 		tid,
 		name,
+		teamKey,
 		again,
-	}: Link & { tid: number; name: string; again: boolean },
+	}: Link & {
+		tid: number;
+		name: string;
+		teamKey: string;
+		again: boolean;
+	},
 	conditions: Conditions,
-): Promise<{ lid: number } | { takenBy: string }> => {
+): Promise<{ lid: number } | { why: string }> => {
 	const room = await openRoom({ code, config });
-	if (!again) {
-		try {
-			await room.takeTeam(tid, name);
-		} catch (error) {
-			if (typeof (error as { by?: unknown }).by === "string") {
-				return { takenBy: (error as { by: string }).by };
-			}
-			throw error;
-		}
-	}
-	return { lid: await layDown(room, { code, userTid: tid }, conditions) };
+	const why = again ? undefined : await takeTeam(room, { tid, name, teamKey });
+	return why === undefined
+		? { lid: await layDown(room, { code, userTid: tid }, conditions) }
+		: { why };
 };
 
 const getAgain = async (link: Link, conditions: Conditions) => {

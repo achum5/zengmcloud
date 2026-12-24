@@ -79,6 +79,7 @@ import {
 	type OrderAnswer,
 	type ServerOrder,
 } from "../../../common/leagueServer.ts";
+import { callServer, onAnswer, putOrder, readAnswer } from "./orderDocs.ts";
 import { parseLeaguePosition, type LeaguePosition } from "./leaguePosition.ts";
 import type {
 	Authority,
@@ -1522,59 +1523,27 @@ export class FirebaseTransport implements SyncTransport {
 		);
 	}
 
-	private orderRef(id: string) {
-		return doc(this.db, "leagues", this.code, "orders", id);
-	}
-
-	// (In a transaction, which fails offline where a plain write would wait in
-	// the queue and go out whenever: a sim asked for is wanted now or not.)
-	async sendOrder(id: string, { param, key, ...order }: ServerOrder) {
-		await runTransaction(this.db, async (transaction) => {
-			transaction.set(this.orderRef(id), {
-				...order,
-				param: JSON.stringify(param ?? null),
-				...(key === undefined ? {} : { key }),
-				answer: null,
-				at: serverTimestamp(),
-			});
-		});
+	async sendOrder(id: string, order: ServerOrder) {
+		await putOrder(this.db, this.code, id, order);
 		this.markContact();
 	}
 
-	subscribeOrderAnswer(id: string, onAnswer: (answer: OrderAnswer) => void) {
+	subscribeOrderAnswer(id: string, answered: (answer: OrderAnswer) => void) {
 		return this.tracked(() =>
-			onSnapshot(
-				this.orderRef(id),
-				(snapshot) => {
-					this.markContact();
-					const answer = snapshot.data()?.answer;
-					if (answer) {
-						onAnswer(answer);
-					}
-				},
-				(error) => {
-					console.error("Order answer subscription failed", error);
-				},
-			),
+			onAnswer(this.db, this.code, id, answered, () => {
+				this.markContact();
+			}),
 		);
 	}
 
-	async fetchOrderAnswer(id: string): Promise<OrderAnswer | undefined> {
-		const snapshot = await getDocFromServer(this.orderRef(id));
+	async fetchOrderAnswer(id: string) {
+		const answer = await readAnswer(this.db, this.code, id);
 		this.markContact();
-		return snapshot.data()?.answer ?? undefined;
+		return answer;
 	}
 
-	async wakeServer(url: string) {
-		const user = getAuth(getFirebaseApp()).currentUser;
-		if (!user) {
-			return false;
-		}
-		const { ok } = await fetch(`${url}/wake/${this.code}`, {
-			method: "POST",
-			headers: { Authorization: `Bearer ${await user.getIdToken()}` },
-		});
-		return ok;
+	wakeServer(url: string) {
+		return callServer(getFirebaseApp(), this.code, url);
 	}
 
 	// Merge the live-sim broadcast cursor/meta doc. Always stamps holderId (== our

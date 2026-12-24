@@ -6,6 +6,7 @@ import getPickValues from "./getPickValues.ts";
 import isUntradable from "./isUntradable.ts";
 import makeItWork from "./makeItWork.ts";
 import makeItWorkTrade from "./makeItWorkTrade.ts";
+import { dropOffer, getOffers } from "./offers.ts";
 import processTrade from "./processTrade.ts";
 import propose from "./propose.ts";
 import revertTrade from "./revertTrade.ts";
@@ -16,7 +17,9 @@ export default {
 	betweenAiTeams,
 	clear,
 	create,
+	dropOffer,
 	get,
+	getOffers,
 	getPickValues,
 	isUntradable,
 	makeItWork,

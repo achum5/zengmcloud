@@ -5,10 +5,16 @@
 // (play), whose changes come back ready to be saved as the next versions. A
 // copy whose changes couldn't be saved is thrown away and opened again.
 
+import { randomInt } from "node:crypto";
 import { gunzip, gzip } from "node:zlib";
 import { promisify } from "node:util";
 import { openDB } from "@dumbmatter/idb";
-import { SERVER_ID, SERVER_LID } from "../src/common/leagueServer.ts";
+import {
+	SERVER_ID,
+	SERVER_LID,
+	SERVER_UNDO_FROM,
+	type OwnAttributes,
+} from "../src/common/leagueServer.ts";
 import { roomNow } from "../src/common/roomClock.ts";
 import {
 	LEAGUE_DATABASE_VERSION,
@@ -30,6 +36,7 @@ import {
 	summarizeChangesetForRefresh,
 	type SyncChange,
 } from "../src/worker/core/sync/changeset.ts";
+import { OWN_ATTRIBUTES } from "../src/worker/core/sync/serverCalls.ts";
 import { setAfterActionHook } from "../src/worker/core/sync/afterActionHook.ts";
 import {
 	setClockGamesSimmedHook,
@@ -77,6 +84,7 @@ import {
 } from "../src/worker/util/clockGames.ts";
 import { env } from "../src/worker/util/env.ts";
 import { g, helpers, local, sim } from "../src/worker/util/index.ts";
+import { UndoLog } from "../src/worker/util/UndoLog.ts";
 
 let captured: SyncChange[] = [];
 let simmed: ClockGameSimmed[] = [];
@@ -122,6 +130,16 @@ export const takeOverHooks = () => {
 	});
 	// Stops the league has set wait for every team to be ready.
 	setTradeDeadlineGateActive(true);
+	newUndoLog();
+};
+
+// What can still be undone, by whoever did it. (Numbered from somewhere else
+// each time: a move of an hour ago isn't one of now.)
+const newUndoLog = () => {
+	local.undoLog = new UndoLog(
+		SERVER_UNDO_FROM + randomInt(1_000_000) * 100_000,
+		() => g.get("userTid"),
+	);
 };
 
 // What the game asks a device's listeners, the room is asked here: whether
@@ -303,7 +321,9 @@ export type DevicesCopy = {
 	database: number;
 };
 
-// The league as the devices take it.
+// The league as the devices take it: the kind this version of the game makes.
+export const DEVICES_COPY = `${COPY_FORMAT}.${LEAGUE_DATABASE_VERSION}`;
+
 export const packDevicesCopy = async (
 	version: number,
 ): Promise<DevicesCopy> => {
@@ -333,6 +353,7 @@ const openUp = async (version: number) => {
 	idb.cache.stopAutoFlush();
 	changeTracker.enable();
 	changeTracker.reset();
+	newUndoLog();
 	captured = [];
 	simmed = [];
 };
@@ -483,24 +504,56 @@ export const play = async (
 	};
 };
 
+// Who something is done for: their team, and what their device keeps of the
+// school they coach.
+export type User = { tid?: number; own?: OwnAttributes };
+
+const rowOf = (key: (typeof OWN_ATTRIBUTES)[number]) =>
+	idb.cache.gameAttributes.get(key);
+
 // Runs something as whoever it is for: some of the game goes by whose device
-// it is on.
+// it is on. What it changed of what they keep there comes back with what it
+// gave, and nothing of theirs stays here.
 export const asUser = async <T>(
-	{ tid, sid }: { tid?: number; sid?: number },
+	{ tid, own }: User,
 	run: () => Promise<T>,
-): Promise<T> => {
-	const before = { userTid: g.get("userTid"), userSid: g.get("userSid") };
+): Promise<{ value: T; own?: OwnAttributes }> => {
+	const before = {
+		userTid: g.getRaw("userTid"),
+		own: OWN_ATTRIBUTES.map((key) => [key, g.getRaw(key)] as const),
+		rows: await Promise.all(OWN_ATTRIBUTES.map(rowOf)),
+	};
 	if (tid !== undefined) {
 		g.setWithoutSavingToDB("userTid", tid);
 	}
-	if (sid !== undefined) {
-		g.setWithoutSavingToDB("userSid", sid);
+	for (const key of OWN_ATTRIBUTES) {
+		g.setWithoutSavingToDB(key, own?.[key] as any);
 	}
+	const now = () =>
+		Object.fromEntries(
+			OWN_ATTRIBUTES.map((key) => [key, g.getRaw(key)]),
+		) as OwnAttributes;
+	const had = JSON.stringify(now());
 	try {
-		return await run();
+		const value = await run();
+		const has = now();
+		return {
+			value,
+			...(JSON.stringify(has) === had ? {} : { own: has }),
+		};
 	} finally {
 		g.setWithoutSavingToDB("userTid", before.userTid);
-		g.setWithoutSavingToDB("userSid", before.userSid);
+		for (const [key, value] of before.own) {
+			g.setWithoutSavingToDB(key, value as any);
+		}
+		for (const [i, key] of OWN_ATTRIBUTES.entries()) {
+			const row = before.rows[i];
+			if ((await rowOf(key)) !== row) {
+				await (row
+					? idb.cache.gameAttributes.put(row)
+					: idb.cache.gameAttributes.delete(key));
+			}
+		}
 	}
 };
 

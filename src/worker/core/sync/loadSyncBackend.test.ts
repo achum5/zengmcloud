@@ -35,6 +35,7 @@ const BEHIND_THE_BOUNDARY = new Set([
 	"FirebaseTransport.ts",
 	"deleteRoom.ts",
 	"roomDoor.ts",
+	"orderDocs.ts",
 	"firebaseLazy.ts",
 ]);
 

@@ -162,14 +162,17 @@ import { createLiveHoldLease } from "./liveHoldLease.ts";
 import {
 	inChargeHere,
 	isCommissioner,
+	leagueServer,
 	leagueServerChanged,
-	setCommissionerKey,
+	setServerKeys,
 	setupLeagueServer,
 	simmedByServer,
 	teardownLeagueServer,
 	wakeIfWaiting,
+	type ServerKeys,
 } from "./leagueServer.ts";
 import { endLotteryReveal } from "./notifications.ts";
+import { lookForOffers } from "./offersNews.ts";
 import {} from "../../../common/syncRetention.ts";
 import type { LiveBroadcastMeta } from "./types.ts";
 import type {
@@ -496,13 +499,20 @@ const pushHealth = () => {
 // rather than a glitch. Only meaningful on a follower; the sim authority is never
 // blocked. Pushed on change from the authority subscription, the watermark
 // advance, and the health tick (which also catches a lease that quietly expired).
+// (Never where a league has a server of its own: a move goes to it, and it takes
+// them between two days of a sim.)
 let lastEditsPausedPushed: boolean | undefined;
-const pushEditsPaused = () => {
+const areEditsPaused = () => {
 	const engine = getSyncEngine();
-	const paused =
+	return (
 		engine !== undefined &&
 		!engine.isAuthority() &&
-		(engine.isRoomBusy() || !engine.isCaughtUp());
+		!simmedByServer() &&
+		(engine.isRoomBusy() || !engine.isCaughtUp())
+	);
+};
+const pushEditsPaused = () => {
+	const paused = areEditsPaused();
 	if (paused !== lastEditsPausedPushed) {
 		lastEditsPausedPushed = paused;
 		void toUI("updateLocal", [{ mpEditsPaused: paused }]);
@@ -526,10 +536,7 @@ const pushSyncStateFull = () => {
 	const authority = engine?.getAuthority();
 	const age = engine?.contactAge();
 	const healthy = age !== undefined && age < HEALTH_STALE_MS;
-	const editsPaused =
-		engine !== undefined &&
-		!engine.isAuthority() &&
-		(engine.isRoomBusy() || !engine.isCaughtUp());
+	const editsPaused = areEditsPaused();
 
 	// Keep the dedup sentinels consistent so the event-driven pushers agree.
 	lastHealthPushed = healthy;
@@ -565,7 +572,12 @@ const pushSyncStateFull = () => {
 // worker's engine ALREADY connected (so it does no connect that would push
 // state) but the UI local state was reset (e.g. the tab reloaded while a
 // persistent worker kept the engine alive).
-export const refreshSyncUIState = () => {
+// `keys`: what it may ask of the league's own server, as it is now.
+export const refreshSyncUIState = (keys?: ServerKeys) => {
+	if (keys) {
+		setServerKeys(keys);
+		void leagueServerChanged();
+	}
 	pushSyncStateFull();
 	// Live games are pushed on change too (deduped), so a fresh tab gets them now.
 	lastLiveGamesPushed = "";
@@ -2287,6 +2299,7 @@ const openFollowedGame = async ({
 // watching, whenever each came in.
 const clockGamePlays = createClockGamePlays({
 	transport: () => currentTransport,
+	clearsOld: () => !simmedByServer(),
 	endsAt: (gid) => liveClockGame(gid)?.endsAt,
 	log: syncDebugLog,
 });
@@ -3350,8 +3363,8 @@ export const connectSharedLeague = async (options: {
 	// A bring-your-own-Firestore project for this room. Omitted for ordinary
 	// rooms, which use the built-in default project.
 	firebaseConfig?: FirebaseConfig;
-	// From the commissioner's invite, in a league with a server of its own.
-	commissionerKey?: string;
+	// What it may ask of a league's own server.
+	keys?: ServerKeys;
 	// It is getting one (serverStart.ts).
 	server?: OwnServer;
 }) => {
@@ -3377,7 +3390,7 @@ const doConnectSharedLeague = async ({
 	isHost = false,
 	explicit = false,
 	firebaseConfig,
-	commissionerKey,
+	keys = {},
 	server,
 }: Parameters<typeof connectSharedLeague>[0]) => {
 	const trimmed = code.trim();
@@ -3434,10 +3447,8 @@ const doConnectSharedLeague = async ({
 				lid: connectedLid,
 			});
 			syncRequired = true;
-			if (commissionerKey !== undefined) {
-				setCommissionerKey(commissionerKey);
-				void leagueServerChanged();
-			}
+			setServerKeys(keys);
+			void leagueServerChanged();
 			pushSyncStateFull();
 			return {
 				connected: true,
@@ -3899,6 +3910,7 @@ const doConnectSharedLeague = async ({
 			pushAuthorityToUI();
 			pushEditsPaused();
 			void leagueServerChanged();
+			void lookForOffers();
 			if (authority === undefined && simmedByServer()) {
 				void lookIfEnded(engine, transport);
 			}
@@ -3940,6 +3952,7 @@ const doConnectSharedLeague = async ({
 		// The league glance: written by whoever made the change, kept level by
 		// everyone else in case that build can't (glance.ts).
 		onRemoteApplied: (changeset) => {
+			void lookForOffers();
 			if (
 				changeset === "checkpoint" ||
 				changeset.changes.some((change) => GLANCE_STORES.has(change.store))
@@ -3948,7 +3961,7 @@ const doConnectSharedLeague = async ({
 			}
 		},
 	});
-	setupLeagueServer(transport, commissionerKey, simmedElsewhere);
+	setupLeagueServer(transport, keys, simmedElsewhere);
 	engine.start();
 	setSyncEngine(engine);
 	currentCode = trimmed;
@@ -3990,7 +4003,10 @@ const doConnectSharedLeague = async ({
 	if (metaLeagueId === undefined) {
 		await saveSyncLeagueId(lidNumber, boundLeagueId);
 	}
-	void transport.touchRoom?.(boundLeagueId);
+	// (Of a league with a server of its own, that is written once.)
+	if (!leagueServer()) {
+		void transport.touchRoom?.(boundLeagueId)?.catch(() => {});
+	}
 
 	// Finish any upload a previous session left unconfirmed (interrupted mid-send
 	// or wedged before a refresh), drop long-dead outbox entries, and surface the
@@ -4021,7 +4037,10 @@ const doConnectSharedLeague = async ({
 	// "??? champion"). Runs once per connect, in the background.
 	void (async () => {
 		try {
-			await repairLeagueHistory("connect");
+			// (One with a server of its own is the server's to repair.)
+			if (!simmedByServer()) {
+				await repairLeagueHistory("connect");
+			}
 		} catch (error) {
 			syncDebugLog("connect:history-repair-failed", { error });
 		}

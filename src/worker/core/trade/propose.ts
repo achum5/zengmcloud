@@ -12,8 +12,15 @@ import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
 import type { TradeTeams } from "../../../common/types.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { smartGuardOffer } from "../smartCpu/humanTrades.ts";
+import { env } from "../../util/env.ts";
+import { offerOrAccept } from "./offers.ts";
 
-const accept = async (teams: TradeTeams, tids: [number, number]) => {
+const accept = async (
+	teams: TradeTeams,
+	tids: [number, number],
+	// Made by two GMs, on their league's server: not one's to take back.
+	byBoth = false,
+) => {
 	const hash = hashSavedTrade(teams);
 	const undo = await processTrade(teams, hash);
 
@@ -36,7 +43,7 @@ const accept = async (teams: TradeTeams, tids: [number, number]) => {
 	return {
 		accepted: true as const,
 		message: 'Trade accepted! "Nice doing business with you!"',
-		undo,
+		undo: byBoth ? undefined : undo,
 	};
 };
 
@@ -53,7 +60,13 @@ const propose = async (
 	forceTrade: boolean = false,
 ): Promise<
 	| Awaited<ReturnType<typeof accept>>
-	| { accepted: false; message: string | null; undo?: undefined }
+	| {
+			accepted: false;
+			message: string | null;
+			undo?: undefined;
+			// It's with the other team's GM.
+			offered?: true;
+	  }
 > => {
 	const tradeBlockedReason = getTradeBlockedReason({
 		challengeNoTrades: g.get("challengeNoTrades"),
@@ -89,9 +102,18 @@ const propose = async (
 
 	// Another human GM's team (a league mate's, or another of yours in
 	// multi-team mode): no AI judges the deal. Their GM accepted it - the Trade
-	// page asks before proposing - so a legal deal goes through.
+	// page asks before proposing - so a legal deal goes through. On a league's
+	// own server, that is theirs to say (offers.ts).
 	if (g.get("userTids").includes(teams[1].tid)) {
-		return accept(teams, tids);
+		if (env.onServer && !forceTrade && !(await offerOrAccept(teams))) {
+			const { region, name } = g.get("teamInfoCache")[teams[1].tid]!;
+			return {
+				accepted: false as const,
+				offered: true,
+				message: `Offer sent to the ${region} ${name}.`,
+			};
+		}
+		return accept(teams, tids, env.onServer);
 	}
 
 	const dv = await new ValueChangeCalculator().evaluate({

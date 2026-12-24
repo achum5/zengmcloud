@@ -16,6 +16,7 @@ import {
 	isLiveSimNotificationHoldActive,
 } from "./liveSimNotificationHold.ts";
 import { hasDiscord } from "./discordRoom.ts";
+import { simmedByServer } from "./leagueServer.ts";
 import { shouldTraceSyncLabel, syncDebugLog } from "./debugLog.ts";
 import { idb } from "../../db/index.ts";
 import { g, local, lock, sim } from "../../util/index.ts";
@@ -117,6 +118,18 @@ export const afterAction = async (
 					tracker: changeTracker.debugState(),
 				});
 			}
+			return true;
+		}
+
+		if (getSyncEngine() && simmedByServer()) {
+			// Nobody but its server writes this league (callInServerLeague.ts).
+			// What got here is a device's own doing that shouldn't have been.
+			const { changes } = await captureChangeset();
+			syncDebugLog("afterAction:dropped-server-league", {
+				label,
+				records: changes.length,
+				stores: [...new Set(changes.map(({ store }) => store))],
+			});
 			return true;
 		}
 

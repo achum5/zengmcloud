@@ -1915,6 +1915,8 @@ export type GameAttributesLeague = {
 	tradeProposalsSeed: number;
 	// Changes on every trade a person's team makes - see defaultGameAttributes.
 	userTradeMark: string;
+	// What GMs have offered each other (core/trade/offers.ts), oldest first.
+	tradeOffers: TradeOffer[];
 	// Purely cosmetic, and shared like every other game attribute so it follows
 	// you between devices: which rows the Team Finances salary table is counting.
 	// Keyed by team, because that page is per team and each manager plans their
@@ -2071,6 +2073,8 @@ export type League = {
 	// The last sim of the league's own server that ended early and was told of
 	// here (worker/core/sync/leagueServer.ts).
 	syncServerStopped?: number;
+	// The last trade another GM offered that was told of here (offersNews.ts).
+	syncOffersSeen?: number;
 	// The room-binding fingerprint: a stable id shared by the room registry doc
 	// and every league file legitimately connected to that room. An automatic
 	// reconnect is only allowed when they match, so a stale stored session (e.g.
@@ -5795,6 +5799,10 @@ export type TradeTeam = {
 	warning?: string | null;
 	warningAmount?: number;
 };
+
+// `hash`: the trade (hashSavedTrade), the team of whoever offers it first.
+// `accepted`: just now, there for whoever made it to be told.
+export type TradeOffer = { hash: string; at: number; accepted?: true };
 
 export type TradeTeams = [TradeTeam, TradeTeam];
 

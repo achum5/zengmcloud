@@ -6,21 +6,11 @@
 // those took. Neither changes the league.
 
 import { assert, describe, test } from "vitest";
+import { isChangesetSuppressedCall } from "./skipCapture.ts";
 
 describe("the page's hello as it loads", () => {
-	test("ping and init skip capture, so no sync check stands before the loading screen", async () => {
-		const source: string = await import(("node" + ":fs") as any).then(
-			(fs: any) =>
-				fs.readFileSync(
-					new URL("../../index.ts", import.meta.url).pathname,
-					"utf8",
-				),
-		);
-		const skipBlock = source.slice(
-			source.indexOf("SKIP_CHANGESET_CAPTURE"),
-			source.indexOf("const isChangesetSuppressedCall"),
-		);
-		assert.include(skipBlock, '"ping"');
-		assert.include(skipBlock, '"init"');
+	test("ping and init skip capture, so no sync check stands before the loading screen", () => {
+		assert.isTrue(isChangesetSuppressedCall("main", "ping"));
+		assert.isTrue(isChangesetSuppressedCall("main", "init"));
 	});
 });

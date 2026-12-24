@@ -11,14 +11,13 @@
 //   away and it all starts again from the room.
 
 import { createHash } from "node:crypto";
-import {
-	ORDER_GOOD_FOR_MS,
-	type LeagueServer,
-	type OrderAnswer,
-	type Said,
+import type {
+	LeagueServer,
+	OrderAnswer,
+	Said,
 } from "../src/common/leagueServer.ts";
 import type { SyncedAutoPlay } from "../src/common/types.ts";
-import type { OnlineAbout } from "../src/common/onlineLeague.ts";
+import type { OnlineAbout, OnlineGms } from "../src/common/onlineLeague.ts";
 import { leagueAbout } from "../src/worker/core/sync/roomKeeper.ts";
 import type { SimDayClaimDoc } from "../src/worker/core/sync/simDayClaimPolicy.ts";
 import { stepForServer } from "../src/worker/core/sync/draftReady.ts";
@@ -37,21 +36,29 @@ import {
 	type RoomAutoPlay,
 } from "./autoPlay.ts";
 import {
-	answerWith,
-	endHeldDay,
+	Boards,
+	hear,
+	isMove,
 	isStop,
-	mayNotCall,
-	nextDayOf,
-	readCall,
-	runCall,
-	setSchedule,
+	playOrder,
+	whyNot,
 	type Asked,
+	type Heard,
+	type Order,
+	type Outcome,
+	type Turn,
+} from "./calls.ts";
+import {
+	endHeldDay,
+	nextDayOf,
+	setSchedule,
 	type LongSim,
 } from "./commissioner.ts";
 import { isCommissioner } from "./key.ts";
 import {
 	applyVersion,
 	askTheRoom,
+	DEVICES_COPY,
 	noteSaved,
 	openCopy,
 	openDevicesCopy,
@@ -63,7 +70,7 @@ import {
 	type DevicesCopy,
 	type Played,
 } from "./league.ts";
-import { playOrder, type Order } from "./orders.ts";
+import { shownSeats, type Seat, type Seats } from "./seats.ts";
 
 export type HostState = {
 	// Goes up with every write of it: one made from an older one is refused.
@@ -71,6 +78,9 @@ export type HostState = {
 	autoPlay?: RoomAutoPlay;
 	// The commissioner's key, hashed.
 	commissioner?: string;
+	// Whose team is whose. (Not there: as the room has it, from before teams had
+	// keys.)
+	seats?: Seats;
 	// A sim of many days, part way through, and why the last one ended early.
 	sim?: LongSim;
 	stopped?: LeagueServer["stopped"];
@@ -78,8 +88,9 @@ export type HostState = {
 	told?: string;
 	// The newest full copy of the league, and when it was made.
 	copy: { version: number; path: string; before?: string; at?: number };
-	// And the devices' (leagueCopy.ts), when it was the server that made it.
-	door?: { version: number; at: number };
+	// And the devices' (leagueCopy.ts), when it was the server that made it, and
+	// what it was made as: another version of the game makes its own.
+	door?: { version: number; at: number; made?: string };
 	// What the league's link says it is up to.
 	about?: string;
 	// The wake-up already asked for.
@@ -108,6 +119,9 @@ export type Save = {
 	host: HostState;
 	// For the devices, when it's news.
 	tell?: Tell;
+	gms?: OnlineGms;
+	// What a move changed of the teams' boards, by where the room keeps it.
+	boards?: Pick<Boards, "ready" | "wanted">;
 	games: Played["games"];
 	// Only over what the room said of it when it was read.
 	simDay?: SimDayClaimDoc;
@@ -139,13 +153,16 @@ export interface Room {
 	>;
 	// A new one, in the last one's place. (False: somebody else's is newer.)
 	putDevicesCopy(copy: DevicesCopy): Promise<boolean>;
+	// The games shown live that are over by now: what was there to show.
+	clearGames(now: number): Promise<void>;
 	putAbout(about: OnlineAbout): Promise<void>;
-	// The room's first host document. False: it has one.
-	begin(host: HostState): Promise<boolean>;
+	// The room's first host document, and whose team is whose. False: it has one.
+	begin(host: HostState, gms: OnlineGms): Promise<boolean>;
 	// The teams' ready-ups, for what the league does once all of them are.
 	readyUps(): Promise<Record<string, DraftReadyEntry | null>>;
 	// The free agents each team is after, for the next day of free agency.
 	faBoards(): Promise<Record<string, FaBoardEntry | null>>;
+	gms(): Promise<OnlineGms>;
 	// (`again`: the one asked for before has already come. `early`: it comes
 	// this long before.)
 	wakeAt(
@@ -176,7 +193,10 @@ const EARLY_MS = 8000;
 // early, and one that went back to sleep then would have none on its way.)
 const SOON_MS = EARLY_MS + 5000;
 const MOVES_AT_ONCE = 50;
-const CANT_PLAY = "The game couldn't play that move.";
+const CANT_PLAY: OrderAnswer = {
+	ok: false,
+	why: "The game couldn't play that move.",
+};
 // A move that has brought down this many servers in a row is refused, and a
 // sim is tried again only now and then (it may be the servers, not the sim: a
 // league is never stopped for good by it).
@@ -256,8 +276,8 @@ export class LeagueHost {
 	private unsavedVersions = 0;
 	private unsavedBytes = 0;
 	private settled = false;
-	// Orders that can't be played, and why.
-	private broken = new Map<string, string>();
+	// Orders that can't be played, and what they're answered.
+	private broken = new Map<string, OrderAnswer>();
 	private packing = false;
 	private autoPlayOn = false;
 	private stopWaiting: (() => void) | undefined;
@@ -326,6 +346,7 @@ export class LeagueHost {
 	async begin(
 		commissioner: string,
 		userTid: number,
+		seat?: Seat,
 	): Promise<"not here yet" | "somebody else's" | undefined> {
 		const already = async () => {
 			const { host } = await this.room.read();
@@ -347,12 +368,17 @@ export class LeagueHost {
 		const { version } = copy;
 		const at = Date.now();
 		const path = await this.room.saveCopy(version, await packCopy(version));
-		const begun = await this.room.begin({
-			n: 0,
-			commissioner,
-			copy: { version, path, at },
-			door: { version, at },
-		});
+		const seats: Seats = seat ? { [userTid]: seat } : {};
+		const begun = await this.room.begin(
+			{
+				n: 0,
+				commissioner,
+				seats,
+				copy: { version, path, at },
+				door: { version, at, made: DEVICES_COPY },
+			},
+			shownSeats(seats),
+		);
 		if (!begun) {
 			// (Asked twice, the second time while the first was at it.)
 			this.throwAway();
@@ -375,10 +401,14 @@ export class LeagueHost {
 			await this.room.putAbout(await leagueAbout());
 			after.about = upTo;
 		}
-		if (isOld(door, version, DOOR_EVERY_VERSIONS)) {
+		if (
+			door?.made !== DEVICES_COPY ||
+			isOld(door, version, DOOR_EVERY_VERSIONS)
+		) {
 			const at = Date.now();
+			await this.room.clearGames(at);
 			await this.room.putDevicesCopy(await packDevicesCopy(version));
-			after.door = { version, at };
+			after.door = { version, at, made: DEVICES_COPY };
 			this.log("door", { version, ms: Date.now() - at });
 		}
 		return after;
@@ -397,6 +427,8 @@ export class LeagueHost {
 			games = [],
 			answers = [],
 			simDay,
+			gms,
+			boards,
 		}: Partial<Omit<Save, "from" | "host" | "tell">> = {},
 	) {
 		const { version: from, host } = now;
@@ -413,6 +445,8 @@ export class LeagueHost {
 				host,
 				games,
 				simDay,
+				gms,
+				boards,
 				...(news ? { tell } : {}),
 			});
 		} catch (error) {
@@ -451,10 +485,10 @@ export class LeagueHost {
 		now: Now,
 		action: string,
 		{ payloads, games, simDay }: Pick<Played, "payloads" | "games" | "simDay">,
-		answers: Save["answers"] = [],
+		more: Pick<Partial<Save>, "answers" | "gms" | "boards"> = {},
 	) {
 		delete now.host.trying;
-		if (!(await this.save(now, { action, payloads, games, simDay, answers }))) {
+		if (!(await this.save(now, { action, payloads, games, simDay, ...more }))) {
 			return false;
 		}
 		this.settled = true;
@@ -512,6 +546,7 @@ export class LeagueHost {
 			}
 			report.version = room.version;
 			const host = { ...room.host };
+			host.seats ??= await this.room.gms();
 
 			this.autoPlayOn = host.autoPlay?.enabled === true;
 			const looked = await look(host.autoPlay, Date.now());
@@ -554,13 +589,18 @@ export class LeagueHost {
 				.filter((order) => due === undefined || order.at < due.at)
 				.slice(0, MOVES_AT_ONCE);
 			if (orders.length > 0) {
-				// (A commissioner's goes by itself.)
-				const asked = orders.findIndex(({ key }) => key !== undefined);
-				const done = await (asked === 0
-					? this.playAsked(now, orders[0]!, report)
+				const heard: Heard[] = [];
+				for (const order of orders) {
+					heard.push(
+						await hear(order, isCommissioner(order.key, host.commissioner)),
+					);
+				}
+				const alone = heard.findIndex((order) => !isMove(order));
+				const done = await (alone === 0
+					? this.playAsked(now, heard[0]!, report)
 					: this.playMoves(
 							now,
-							asked === -1 ? orders : orders.slice(0, asked),
+							alone === -1 ? heard : heard.slice(0, alone),
 							report,
 						));
 				report.conflicts += done ? 0 : 1;
@@ -734,7 +774,8 @@ export class LeagueHost {
 
 	// Plays moves, first sent first, and saves them with their answers. False:
 	// the room has moved on, and none of it happened.
-	private async playMoves(now: Now, orders: Order[], report: WakeReport) {
+	private async playMoves(now: Now, orders: Heard[], report: WakeReport) {
+		const { host } = now;
 		const times = await this.trying(now, `moves:${orders[0]!.id}`);
 		if (times === undefined) {
 			return false;
@@ -745,20 +786,25 @@ export class LeagueHost {
 			this.broken.set(batch[0]!.id, CANT_PLAY);
 		}
 		const answers: Save["answers"] = [];
+		const turn: Turn = { seats: host.seats!, boards: new Boards(this.room) };
 		let broke = false;
 		const played = await play(async () => {
-			for (const { id, ...order } of batch) {
-				const why = this.broken.get(id);
-				const answer: OrderAnswer | undefined =
-					why === undefined
-						? await playOrder({ id, ...order })
-						: { ok: false, why };
-				if (!answer) {
-					this.broken.set(id, CANT_PLAY);
+			for (const order of batch) {
+				const { id } = order;
+				const why = whyNot(order, turn.seats, host.sim !== undefined);
+				const known: OrderAnswer | undefined =
+					why === undefined ? this.broken.get(id) : { ok: false, why };
+				if (known) {
+					answers.push({ id, answer: known });
+					continue;
+				}
+				const outcome = await playOrder(order, turn);
+				if (outcome.broke) {
+					this.broken.set(id, outcome.answer);
 					broke = true;
 					return;
 				}
-				answers.push({ id, answer });
+				answers.push({ id, answer: outcome.answer });
 			}
 		}, now.simDay);
 		if (broke) {
@@ -775,7 +821,12 @@ export class LeagueHost {
 				answer.version = version;
 			}
 		}
-		if (!(await this.savePlayed(now, "server.moves", played, answers))) {
+		if (
+			!(await this.savePlayed(now, "server.moves", played, {
+				answers,
+				...this.keep(host, turn),
+			}))
+		) {
 			return false;
 		}
 		report.did.push(`${batch.length} moves`);
@@ -787,10 +838,20 @@ export class LeagueHost {
 		return true;
 	}
 
-	// What a commissioner asks for (commissioner.ts), the same way.
-	private async playAsked(now: Now, order: Order, report: WakeReport) {
+	// What orders leave behind besides the league, for the same save.
+	private keep(
+		host: HostState,
+		{ seats, boards }: Turn,
+	): Pick<Save, "gms" | "boards"> {
+		const news = seats !== host.seats;
+		host.seats = seats;
+		return { boards, ...(news ? { gms: shownSeats(seats) } : {}) };
+	}
+
+	// What only a commissioner may ask for, the same way, one at a time.
+	private async playAsked(now: Now, order: Heard, report: WakeReport) {
 		const { host } = now;
-		const { id, name, key, at, param } = order;
+		const { id, name, param, call } = order;
 		const answer = async (
 			answer: OrderAnswer,
 			action = "server",
@@ -798,96 +859,83 @@ export class LeagueHost {
 				payloads: [],
 				games: [],
 			},
+			more: Pick<Save, "gms" | "boards"> = {},
 		) => {
-			if (!(await this.savePlayed(now, action, played, [{ id, answer }]))) {
+			const answers = [{ id, answer }];
+			if (!(await this.savePlayed(now, action, played, { answers, ...more }))) {
 				return false;
 			}
 			report.did.push(action);
 			return true;
 		};
-		const refuse = (why: string) => answer({ ok: false, why });
 
-		if (!isCommissioner(key, host.commissioner)) {
-			return refuse("Only a commissioner can do that.");
+		const why = whyNot(order, host.seats!, host.sim !== undefined);
+		if (why !== undefined) {
+			return answer({ ok: false, why });
 		}
 		const broken = this.broken.get(id);
-		if (broken !== undefined) {
-			return refuse(broken);
-		}
-		if (at < Date.now() - ORDER_GOOD_FOR_MS) {
-			return refuse("The league's server wasn't up in time.");
+		if (broken) {
+			return answer(broken);
 		}
 		const times = await this.trying(now, `asked:${id}`);
 		if (times === undefined) {
 			return false;
 		}
 		if (times > GIVE_UP_AFTER) {
-			return refuse(CANT_PLAY);
+			return answer(CANT_PLAY);
 		}
-		try {
-			if (name === "autoPlay") {
-				const before = host.autoPlay;
+		if (name === "autoPlay") {
+			const before = host.autoPlay;
+			try {
 				host.autoPlay = setSchedule(before, param);
-				const played = await play(
-					() => endHeldDay(before, host.autoPlay!),
-					now.simDay,
-				);
-				if (await this.waitsForTheirs(played)) {
-					return true;
-				}
-				// (What it comes to is worked out next turn, and told then.)
-				return await answer({ ok: true }, "server.autoPlay", played);
+			} catch (error) {
+				return answer({ ok: false, why: (error as Error).message });
 			}
-			const call = await readCall(param);
-			if (isStop(call)) {
-				delete host.sim;
-				return await answer({ ok: true, version: now.version }, "server.stop");
-			}
-			const why = mayNotCall(call, host.sim !== undefined);
-			if (why !== undefined) {
-				return await refuse(why);
-			}
-			const asked: Asked = { said: [] };
-			let value: unknown;
-			const played = await play(async () => {
-				value = await runCall(call, asked);
-			}, now.simDay);
+			const played = await play(
+				() => endHeldDay(before, host.autoPlay!),
+				now.simDay,
+			);
 			if (await this.waitsForTheirs(played)) {
 				return true;
 			}
-			delete host.stopped;
-			if (played.rest) {
-				host.sim = { rest: played.rest, tid: call.tid, sid: call.sid };
-				// (If this server goes down, nobody may be there to wake another.)
-				await this.room.wakeAt(Date.now() + SAFETY_MS, { again: true });
-			}
-			const action = `${call.type}.${call.name}`;
-			const done = await answer(
-				{
-					...(await answerWith(value, asked)),
-					version: now.version + played.payloads.length,
-				} as OrderAnswer,
-				action,
-				played,
-			);
-			if (done) {
-				this.logSim(action, played);
-			}
-			return done;
-		} catch (error) {
-			if (this.at === undefined) {
-				// (The save, not the call: it's tried again.)
-				throw error;
-			}
-			console.error(`${name} failed`, error);
-			this.broken.set(
-				id,
-				`That didn't finish: ${error instanceof Error ? error.message : error}`,
-			);
+			// (What it comes to is worked out next turn, and told then.)
+			return answer({ ok: true }, "server.autoPlay", played);
+		}
+		if (isStop(call!)) {
+			delete host.sim;
+			return answer({ ok: true, version: now.version }, "server.stop");
+		}
+
+		const turn: Turn = { seats: host.seats!, boards: new Boards(this.room) };
+		let outcome: Outcome;
+		const played = await play(async () => {
+			outcome = await playOrder(order, turn);
+		}, now.simDay);
+		if (outcome!.broke) {
+			this.broken.set(id, outcome!.answer);
 			// (Again from the room, without it.)
 			this.throwAway();
 			return true;
 		}
+		if (await this.waitsForTheirs(played)) {
+			return true;
+		}
+		delete host.stopped;
+		if (played.rest) {
+			host.sim = { rest: played.rest, tid: call!.tid, own: call!.own };
+			// (If this server goes down, nobody may be there to wake another.)
+			await this.room.wakeAt(Date.now() + SAFETY_MS, { again: true });
+		}
+		const action = `${call!.type}.${call!.name}`;
+		const said = outcome!.answer;
+		if (said.ok) {
+			said.version = now.version + played.payloads.length;
+		}
+		const done = await answer(said, action, played, this.keep(host, turn));
+		if (done) {
+			this.logSim(action, played);
+		}
+		return done;
 	}
 
 	// One more day of a long sim.

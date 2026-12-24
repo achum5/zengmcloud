@@ -33,6 +33,7 @@ const makeEngine = () => {
 			return "confirmed" as const;
 		},
 		getIsHost: () => true,
+		getAuthority: () => undefined,
 		localName: "Alex",
 		publishNotification: async (n: any) => {
 			notifications.push(n);

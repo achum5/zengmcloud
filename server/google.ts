@@ -8,7 +8,7 @@
 // room a server runs.
 
 import { SERVER_ID, SERVER_NAME } from "../src/common/leagueServer.ts";
-import type { OnlineAbout } from "../src/common/onlineLeague.ts";
+import type { OnlineAbout, OnlineGms } from "../src/common/onlineLeague.ts";
 import { ttlAtMsFor } from "../src/common/syncRetention.ts";
 import { glanceIdOf } from "../src/worker/core/sync/glance.ts";
 import { call, GoogleError, Storage, type Google } from "./googleCalls.ts";
@@ -208,7 +208,7 @@ export class GoogleRoom implements Room {
 			if (!document) {
 				return [];
 			}
-			const { tid, name, param, key, at } = fromFields(document.fields);
+			const { tid, name, param, key, uid, at } = fromFields(document.fields);
 			return [
 				{
 					id: document.name.split("/").at(-1) as string,
@@ -216,6 +216,7 @@ export class GoogleRoom implements Room {
 					name,
 					param: typeof param === "string" ? JSON.parse(param) : undefined,
 					key: typeof key === "string" ? key : undefined,
+					uid: typeof uid === "string" ? uid : undefined,
 					at,
 				},
 			];
@@ -267,6 +268,11 @@ export class GoogleRoom implements Room {
 		return boards?.data.boards ?? {};
 	}
 
+	async gms(): Promise<OnlineGms> {
+		const [gms] = await this.docs(["control/gms"]);
+		return gms?.data.teams ?? {};
+	}
+
 	private authority({ autoPlay: shown, server }: Tell): Write {
 		// (Nulls where there's nothing, as a device writes it: a merge would
 		// keep what was there.)
@@ -299,6 +305,8 @@ export class GoogleRoom implements Room {
 		tell,
 		games,
 		simDay,
+		gms,
+		boards,
 	}: Save): Promise<boolean> {
 		const at = Date.now();
 		const chunks: Write[] = [];
@@ -365,23 +373,36 @@ export class GoogleRoom implements Room {
 		if (tell) {
 			last.push(this.authority(tell));
 		}
-		if (games.length > 0) {
-			last.push({
-				...this.set("control/clockGames", {
-					games: Object.fromEntries(
-						games.map(({ gid, packed, until }) => [
-							gid,
-							{ n: Math.ceil(packed.length / CHUNK), until },
-						]),
-					),
-				}),
-				updateMask: {
-					fieldPaths: [
-						"holderId",
-						...games.map(({ gid }) => `games.\`${gid}\``),
-					],
-				},
-			});
+		if (gms) {
+			last.push(this.set("control/gms", { teams: gms }));
+		}
+		for (const [doc, field, entries] of [
+			[
+				"clockGames",
+				"games",
+				Object.fromEntries(
+					games.map(({ gid, packed, until }) => [
+						gid,
+						{ n: Math.ceil(packed.length / CHUNK), until },
+					]),
+				),
+			],
+			["draftReady", "ready", boards?.ready ?? {}],
+			["faBoard", "boards", boards?.wanted ?? {}],
+		] as const) {
+			const keys = Object.keys(entries);
+			if (keys.length > 0) {
+				// (Only these entries of it.)
+				last.push({
+					...this.set(`control/${doc}`, { [field]: entries }),
+					updateMask: {
+						fieldPaths: [
+							"holderId",
+							...keys.map((key) => `${field}.\`${key}\``),
+						],
+					},
+				});
+			}
 		}
 		for (const { id, answer } of answers) {
 			last.push({
@@ -468,7 +489,12 @@ export class GoogleRoom implements Room {
 	async putDevicesCopy({ version, pieces, format, database }: DevicesCopy) {
 		const [there] = await this.docs(["control/copy"]);
 		const before = there?.data;
-		if (before?.version >= version) {
+		if (
+			before?.version > version ||
+			(before?.version === version &&
+				before.format >= format &&
+				before.database >= database)
+		) {
 			return false;
 		}
 		const at = Date.now();
@@ -482,7 +508,12 @@ export class GoogleRoom implements Room {
 		for (const [i, piece] of pieces.entries()) {
 			await this.commit([this.set(its[i]!, { data: piece })]);
 		}
-		const since = before ? before.version + 1 : 1;
+		// (Whoever has the last one goes on from there.)
+		const since = before
+			? before.version === version
+				? before.since
+				: before.version + 1
+			: 1;
 		const put = await this.commit([
 			this.set(
 				"control/copy",
@@ -508,6 +539,33 @@ export class GoogleRoom implements Room {
 			await this.deleteAll(await this.versionsBefore(since));
 		}
 		return true;
+	}
+
+	async clearGames(now: number) {
+		const [list] = await this.docs(["control/clockGames"]);
+		const games = Object.entries<{ n: number; until: number }>(
+			list?.data.games ?? {},
+		).filter(([, { until }]) => until < now);
+		if (games.length === 0) {
+			return;
+		}
+		await this.deleteAll(
+			games.flatMap(([gid, { n }]) =>
+				Array.from(
+					{ length: n },
+					(_, i) => `control/clockGameData_${gid}_${i}`,
+				),
+			),
+		);
+		// (In the mask and not in what is written: gone.)
+		await this.commit([
+			{
+				...this.set("control/clockGames", {}),
+				updateMask: {
+					fieldPaths: ["holderId", ...games.map(([gid]) => `games.\`${gid}\``)],
+				},
+			},
+		]);
 	}
 
 	// (Their names only: reading them would be downloading them.)
@@ -558,9 +616,10 @@ export class GoogleRoom implements Room {
 		]);
 	}
 
-	async begin(host: HostState) {
+	async begin(host: HostState, gms: OnlineGms) {
 		const begun = await this.commit([
 			this.set("control/host", { json: JSON.stringify(host) }, { on: null }),
+			this.set("control/gms", { teams: gms }),
 		]);
 		return begun !== undefined;
 	}

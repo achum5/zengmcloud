@@ -91,7 +91,7 @@ import {
 	TIMER_OVERDUE_GRACE_MS,
 } from "./roomAutoPlayClock.ts";
 import { scheduleGlance } from "./glance.ts";
-import { leagueServer, wakeIfWaiting } from "./leagueServer.ts";
+import { simmedByServer, wakeIfWaiting } from "./leagueServer.ts";
 import type { DraftReadyEntry, SyncTransport } from "./types.ts";
 import type { MpPhaseReady, Phase } from "../../../common/types.ts";
 
@@ -1300,7 +1300,7 @@ const evaluate = async () => {
 		!stage.onClockUser &&
 		userTids.length > 0 &&
 		readyTids.length === userTids.length;
-	if (leagueServer()) {
+	if (simmedByServer()) {
 		// The league's own server takes the step.
 		if (everyoneReady && engine.isCaughtUp()) {
 			callServerFor(`${stageKey}:${stage.nextStep}`);
@@ -1573,6 +1573,49 @@ const readyPosition = async (
 	return { season, phase };
 };
 
+// Where a team's own ready-ups for the current stage are kept.
+export const readyEntriesOf = (
+	ready: Record<string, DraftReadyEntry | null | undefined> | undefined,
+	tid: number,
+) => {
+	const stageKey = stageKeyNow();
+	return Object.entries(ready ?? {})
+		.filter(([, entry]) => entry?.draftKey === stageKey && entry.tid === tid)
+		.map(([key]) => key);
+};
+
+// A team's ready-up as the room keeps it, given the ones there are (see
+// setDraftReady).
+export const readyEntry = (
+	ready: Record<string, DraftReadyEntry | null | undefined> | undefined,
+	{
+		tid,
+		name,
+		untilStep,
+		unreadyOnTrade,
+	}: {
+		tid: number;
+		name: string;
+		untilStep: number | null;
+		unreadyOnTrade?: boolean;
+	},
+): DraftReadyEntry | null => {
+	if (untilStep === null) {
+		return null;
+	}
+	const draftKey = stageKeyNow();
+	const dropOnTrade =
+		unreadyOnTrade ??
+		typeof teamReadyEntry(ready, tid, draftKey)?.tradeMark === "string";
+	return {
+		untilPick: untilStep,
+		draftKey,
+		tid,
+		name,
+		tradeMark: dropOnTrade ? leagueTradeMark() : null,
+	};
+};
+
 // Publish this device's ready state: ready through step `untilStep` of the
 // current stage, or null to clear. Called from the UI via the worker API.
 // `unreadyOnTrade`: taken back by the next trade a person's team makes (see
@@ -1594,18 +1637,9 @@ export const setDraftReady = async (
 	// the team's LATEST action wins (otherwise "Not ready" on this device
 	// couldn't revoke a ready published from the phone).
 	const tid = g.get("userTid");
-	const stageKey = stageKeyNow();
-	const sameTeamUids: string[] = [];
-	for (const [uid, entry] of Object.entries(latestReady ?? {})) {
-		if (
-			entry &&
-			entry.draftKey === stageKey &&
-			entry.tid === tid &&
-			uid !== engine.clientId
-		) {
-			sameTeamUids.push(uid);
-		}
-	}
+	const sameTeamUids = readyEntriesOf(latestReady, tid).filter(
+		(uid) => uid !== engine.clientId,
+	);
 
 	// ANY CHANGE, ANY TIME - pulling back included.
 	//
@@ -1619,24 +1653,14 @@ export const setDraftReady = async (
 	// A team's readiness only ever consents for that team: taking it back can
 	// halt the room, never advance it, and a halt is one tap to undo. The pick
 	// already running finishes; the next one waits.
-	const dropOnTrade =
-		unreadyOnTrade ??
-		typeof teamReadyEntry(latestReady, tid, stageKey)?.tradeMark === "string";
+	const entry = readyEntry(latestReady, {
+		tid,
+		name: engine.localName,
+		untilStep,
+		unreadyOnTrade,
+	});
 	readyPublishedAt = Date.now();
-	if (untilStep === null) {
-		await transport.publishDraftReady(null, sameTeamUids);
-	} else {
-		await transport.publishDraftReady(
-			{
-				untilPick: untilStep,
-				draftKey: stageKey,
-				tid,
-				name: engine.localName,
-				tradeMark: dropOnTrade ? leagueTradeMark() : null,
-			},
-			sameTeamUids,
-		);
-	}
+	await transport.publishDraftReady(entry, sameTeamUids);
 	readyPublishedAt = Date.now();
 	wakeIfWaiting();
 	void evaluate();
@@ -1652,32 +1676,30 @@ export const setDraftReady = async (
 // that is already made (the room got there first), the team is ready for
 // nothing further. Only ever cuts back, never readies a team up.
 export const capDraftReadyForOnePick = async (dpid: number | undefined) => {
-	const engine = getSyncEngine();
-	const transport = currentTransport;
-	if (
-		!engine ||
-		!transport?.publishDraftReady ||
-		g.get("phase") !== PHASE.DRAFT
-	) {
-		return;
+	if (getSyncEngine() && currentTransport?.publishDraftReady) {
+		const capStep = await onePickCap(latestReady, g.get("userTid"), dpid);
+		if (capStep !== undefined) {
+			await setDraftReady(capStep);
+		}
 	}
-	const next = (await getOrder())[0];
+};
+
+// (Undefined: the team is ready for nothing past it.)
+export const onePickCap = async (
+	ready: Record<string, DraftReadyEntry | null | undefined> | undefined,
+	tid: number,
+	dpid: number | undefined,
+) => {
+	const next =
+		g.get("phase") === PHASE.DRAFT ? (await getOrder())[0] : undefined;
 	if (!next) {
 		return;
 	}
 	const nextStep = overallPickNumber(next, g.get("numActiveTeams"));
 	const capStep =
 		dpid === undefined || dpid === next.dpid ? nextStep : nextStep - 1;
-
-	const teamUntilStep = teamReadyThrough(
-		latestReady,
-		g.get("userTid"),
-		stageKeyNow(),
-	);
-	if (teamUntilStep === undefined || teamUntilStep <= capStep) {
-		return;
-	}
-	await setDraftReady(capStep);
+	const untilStep = teamReadyThrough(ready, tid, stageKeyNow());
+	return untilStep !== undefined && untilStep > capStep ? capStep : undefined;
 };
 
 // May the ordinary sim cross this stop? Only once every team has readied up for

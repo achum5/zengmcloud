@@ -1,4 +1,5 @@
 import { helpers } from "../../util/helpers.ts";
+import { usePicked } from "../../hooks/usePicked.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import type { NonEmptyArray, View } from "../../../common/types.ts";
 import { showNotification } from "../../util/showNotification.ts";
@@ -61,36 +62,34 @@ export const ptModifiers: NonEmptyArray<{
 ];
 
 const PlayingTime = ({ p, userTid }: { p: Player; userTid: number }) => {
+	const [picked, pick] = usePicked(p.ptModifier, async (ptModifier) => {
+		try {
+			await toWorker("main", "updatePlayingTime", { pid: p.pid, ptModifier });
+		} catch (error) {
+			// Reset if error
+			showNotification({
+				type: "error",
+				text: `Error updating playing time: ${error.message}`,
+			});
+			throw error;
+		}
+	});
 	const { ptModifier, style } =
-		ptModifiers.find(({ ptModifier }) => ptModifier >= p.ptModifier) ??
+		ptModifiers.find(({ ptModifier }) => ptModifier >= picked) ??
 		last(ptModifiers);
 
 	return (
 		<select
 			className="form-select pt-modifier-select"
 			value={ptModifier}
-			onChange={async (event) => {
-				const ptModifier = event.currentTarget.value;
-
+			onChange={(event) => {
 				// NEVER UPDATE AI TEAMS
 				// This shouldn't be necessary, but just in case...
 				if (p.tid !== userTid) {
 					return;
 				}
 
-				try {
-					await toWorker("main", "updatePlayingTime", {
-						pid: p.pid,
-						ptModifier: helpers.localeParseFloat(ptModifier),
-					});
-				} catch (error) {
-					// Reset if error
-					showNotification({
-						type: "error",
-						text: `Error updating playing time: ${error.message}`,
-					});
-					throw error;
-				}
+				pick(helpers.localeParseFloat(event.currentTarget.value));
 			}}
 			style={style}
 			aria-label="Playing time modifier"

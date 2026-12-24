@@ -15,6 +15,7 @@ import { LeagueHost, NoLeague, type WakeReport } from "./host.ts";
 import { takeOverHooks } from "./league.ts";
 import { isCommissioner, isOwner } from "./key.ts";
 import { putRules } from "./putRules.ts";
+import type { Seat } from "./seats.ts";
 import { google, local, ownerKey, service, site } from "./settings.ts";
 
 declare const __ROOM_RULES: string;
@@ -121,11 +122,11 @@ const end = (code: string, key: string) =>
 		}
 	});
 
-const start = (code: string, commissioner: string, tid: number) =>
+const start = (code: string, ...whose: Parameters<LeagueHost["begin"]>) =>
 	inTurn(code, async () => {
 		const { host } = open(code);
 		try {
-			return await host.begin(commissioner, tid);
+			return await host.begin(...whose);
 		} catch (error) {
 			up = undefined;
 			throw error;
@@ -187,6 +188,13 @@ const readBody = async (request: IncomingMessage): Promise<any> => {
 	}
 };
 
+const HASH = /^[\da-f]{64}$/;
+// Whoever starts it, as the GM of a team in it.
+const isSeat = (seat: any): seat is Seat =>
+	typeof seat?.name === "string" &&
+	HASH.test(seat.key) &&
+	typeof seat.uid === "string";
+
 const answerTo = async (
 	request: IncomingMessage,
 ): Promise<{ status: number; body?: unknown; woke?: boolean }> => {
@@ -207,7 +215,7 @@ const answerTo = async (
 		);
 		return { status: 200, body, woke: true };
 	}
-	const { key, commissioner, tid } = await readBody(request);
+	const { key, commissioner, tid, seat } = await readBody(request);
 	if (what === "key" && !code) {
 		return { status: isOwner(key, ownerKey) ? 200 : 403 };
 	}
@@ -215,10 +223,14 @@ const answerTo = async (
 		if (!isOwner(key, ownerKey)) {
 			return { status: 403 };
 		}
-		if (!/^[\da-f]{64}$/.test(commissioner) || !Number.isInteger(tid)) {
+		if (
+			!HASH.test(commissioner) ||
+			!Number.isInteger(tid) ||
+			!(seat === undefined || isSeat(seat))
+		) {
 			return { status: 400 };
 		}
-		const why = await start(code, commissioner, tid);
+		const why = await start(code, commissioner, tid, seat);
 		if (why !== undefined) {
 			return { status: 409, body: { why } };
 		}

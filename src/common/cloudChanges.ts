@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2125,
+		date: "2026-12-24",
+		text: "In multiplayer leagues with their own server, nobody can make moves for your team or change the league behind everybody's back any more. Every move goes to the server, which only does what that team's GM is allowed to do. Your team is yours: to run it on another device, open \"Your link\" from the Multiplayer page there, and keep that link to yourself. A trade with another GM is now an offer. They get a message, see it under Trade Proposals, and it goes through once they propose the same trade.",
+	},
+	{
 		n: 2124,
 		date: "2026-12-24",
 		text: "New multiplayer leagues are simmed by a server of their own, in the Google account of whoever starts them. The league goes on with everybody's game closed, and nobody's phone or computer is in charge of simming. This changes what we told you when multiplayer came out: it isn't free of a card any more. Google wants a credit card for a server, so whoever starts a league needs one, though a league normally stays within what Google gives for free. Friends who join still need nothing. If you set up your Google account for multiplayer before today, run the line on the New League page once more. Leagues that are online already stay as they are.",

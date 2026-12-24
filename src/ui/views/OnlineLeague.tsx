@@ -108,11 +108,13 @@ const LeagueLink = ({
 	link,
 	automatic,
 	starting,
+	hasServer,
 }: {
 	mpRoom: MpRoom;
 	link: string;
 	automatic: boolean;
 	starting: boolean;
+	hasServer: boolean;
 }) => {
 	const [asked, setAsked] = useState(automatic);
 	const missing = mpRoom.copy === undefined;
@@ -129,7 +131,11 @@ const LeagueLink = ({
 				className="mb-3"
 				label="League link"
 				value={link}
-				description="Anyone can open this link to join your league. To play on another device, open it there and pick your own team."
+				description={
+					hasServer
+						? "Anyone can open this link to join your league."
+						: "Anyone can open this link to join your league. To play on another device, open it there and pick your own team."
+				}
 			/>
 		);
 	}
@@ -346,14 +352,23 @@ const GetAgain = ({ lid }: { lid: number }) => {
 
 const OnlineLeague = () => {
 	useTitleBar({ title: "Multiplayer" });
-	const { lid, mpCommissioner, mpRoom, mpSyncActive, mpSyncReconnecting } =
-		useLocal([
-			"lid",
-			"mpCommissioner",
-			"mpRoom",
-			"mpSyncActive",
-			"mpSyncReconnecting",
-		]);
+	const {
+		lid,
+		mpCommissioner,
+		mpRoom,
+		mpSyncActive,
+		mpSyncReconnecting,
+		mpSyncServer,
+		userTid,
+	} = useLocal([
+		"lid",
+		"mpCommissioner",
+		"mpRoom",
+		"mpSyncActive",
+		"mpSyncReconnecting",
+		"mpSyncServer",
+		"userTid",
+	]);
 	const [advanced, setAdvanced] = useState(false);
 	useEffect(() => {
 		void toWorker("main", "whoIsHere", undefined);
@@ -391,7 +406,7 @@ const OnlineLeague = () => {
 			code: stored.code,
 			config: ownHome ? stored.firebaseConfig : undefined,
 		};
-		const { commissionerKey } = stored;
+		const { commissionerKey, teamKey } = stored;
 		// (Its GMs aren't known yet, not even you.)
 		const goingOnline = starting || (ownHome && mpRoom.copy === undefined);
 		content = (
@@ -401,7 +416,20 @@ const OnlineLeague = () => {
 					link={inviteLink(location.origin, invite)}
 					automatic={ownHome}
 					starting={starting}
+					hasServer={mpSyncServer}
 				/>
+				{mpSyncServer && !starting && teamKey && mpRoom.gms[userTid]?.name ? (
+					<CopyableText
+						className="mb-3"
+						label="Your link"
+						value={inviteLink(location.origin, {
+							...invite,
+							commissionerKey,
+							teamKey,
+						})}
+						description="Open this on your other devices. Anyone who has it can run your team."
+					/>
+				) : null}
 				{mpCommissioner && commissionerKey ? (
 					<CopyableText
 						className="mb-3"
@@ -417,7 +445,8 @@ const OnlineLeague = () => {
 					</>
 				)}
 				<YourName />
-				{goingOnline ? null : <DiscordWebhook />}
+				{/* (A server's own news doesn't get to Discord.) */}
+				{goingOnline || mpSyncServer ? null : <DiscordWebhook />}
 				{ownHome ? null : <PhoneNotifications />}
 			</>
 		);

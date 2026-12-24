@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { readInvite } from "../../common/leagueInvite.ts";
+import { newKey, readInvite } from "../../common/leagueInvite.ts";
 import { relativeTime } from "../util/relativeTime.ts";
 import { useLocal } from "../util/local.ts";
 import { confirm } from "../util/confirm.tsx";
@@ -317,6 +317,7 @@ export const MultiplayerAdvanced = () => {
 				throw new Error("That isn't a league's code.");
 			}
 			const { code: innerCode, config, commissionerKey } = invite;
+			const teamKey = invite.teamKey ?? newKey();
 
 			await toWorker("main", "connectSharedLeague", {
 				code: innerCode,
@@ -325,7 +326,7 @@ export const MultiplayerAdvanced = () => {
 				// this league file to the room.
 				explicit: true,
 				firebaseConfig: config,
-				commissionerKey,
+				keys: { commissioner: commissionerKey, team: teamKey },
 			});
 			setCode(innerCode);
 			setStoredSync(lid, {
@@ -333,6 +334,7 @@ export const MultiplayerAdvanced = () => {
 				isHost,
 				firebaseConfig: config,
 				commissionerKey,
+				teamKey,
 			});
 			setStatus("connected");
 		} catch (error_) {
@@ -359,7 +361,7 @@ export const MultiplayerAdvanced = () => {
 
 	return (
 		<div style={{ maxWidth: 500 }}>
-			{multiTeamMode ? (
+			{multiTeamMode && (!mpSyncServer || mpCommissioner) ? (
 				<div className="mb-3">
 					<label className="form-label" htmlFor="sync-team">
 						Your team on this device
@@ -464,6 +466,10 @@ export const MultiplayerAdvanced = () => {
 						>
 							{resyncing ? "Resyncing..." : "Force full resync"}
 						</button>
+					</>
+				) : null}
+				{connected && !mpSyncServer ? (
+					<>
 						<button
 							className="btn btn-light-bordered"
 							disabled={unsyncedBusy}

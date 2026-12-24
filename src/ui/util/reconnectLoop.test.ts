@@ -160,9 +160,7 @@ describe("runReconnect", () => {
 		assert.deepStrictEqual(state.stored.get(lid), {
 			code: "room",
 			isHost: true,
-			firebaseConfig: undefined,
-			commissionerKey: undefined,
-			server: undefined,
+			pendingJoin: false,
 		});
 	});
 });

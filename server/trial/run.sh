@@ -28,6 +28,8 @@ jq -c --arg id "$NEWER" '.id = $id' build/server/site/league-server/latest.json 
 gcloud storage cp "/tmp/$NEWER.mjs.gz" /tmp/latest.json "$SITE_FILES/league-server/" --quiet 2>&1 | tail -1
 newRoom /tmp/league.gz off
 node build/trial/commissioner.mjs "$ROOM" | quiet
+echo "== Somebody tries to break into it, and to cheat in it"
+node build/trial/attack.mjs "$ROOM" | quiet
 node build/trial/check.mjs "$ROOM" /tmp/league.gz | quiet
 node build/trial/check.mjs "$FIRST" /tmp/league.gz | quiet
 echo "The server's build: $(gcloud storage cat "gs://$BUCKET/builds/$SERVICE.json")"

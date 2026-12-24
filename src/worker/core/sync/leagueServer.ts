@@ -1,21 +1,25 @@
 // A LEAGUE WITH A SERVER OF ITS OWN, from a device's side
 // (common/leagueServer.ts says what that is, server/ is the server).
 //
-// On a commissioner's device everything the device in charge of simming may do
-// is there to press, and what is pressed goes to the server (worker/index.ts).
-// Any device wakes it when it may have been waiting for something done here.
+// Nothing here writes such a league. What is pressed goes to the server, as the
+// GM of the team this device has the key of, or as a commissioner - whose
+// device shows everything the device in charge of simming may do - and what
+// comes of it comes back as it does to everybody (callInServerLeague.ts).
 
+import { hashSavedTrade } from "../../../common/hashSavedTrade.ts";
 import {
-	ORDER_GOOD_FOR_MS,
 	SERVER_LID,
 	type CommissionerAutoPlay,
-	type CommissionerCall,
 	type LeagueServer,
 	type OrderAnswer,
+	type OwnAttributes,
 	type Said,
+	type ServerCall,
+	type ServerOrder,
 } from "../../../common/leagueServer.ts";
-import type { Conditions } from "../../../common/types.ts";
+import type { Conditions, TradeTeams } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
+import { getMetaAttribute } from "../../db/metaAttributes.ts";
 import {
 	g,
 	local,
@@ -25,11 +29,15 @@ import {
 	updatePlayMenu,
 	updateStatus,
 } from "../../util/index.ts";
-import { isPlayoffDayAdvanceCall } from "./actionLabels.ts";
+import { league, trade } from "../index.ts";
+import { refreshRealTeamInfo } from "../league/realTeamInfoFile.ts";
+import {
+	isPlayoffDayAdvanceCall,
+	isSimAuthorityLockedCall,
+} from "./actionLabels.ts";
 import { waitForCatchUp } from "./catchUpWait.ts";
 import { isPhaseLanding } from "./changeset.ts";
 import { syncDebugLog } from "./debugLog.ts";
-import { capDraftReadyForOnePick } from "./draftReady.ts";
 import { getSyncEngine } from "./engineHolder.ts";
 import {
 	compressSerialized,
@@ -37,35 +45,43 @@ import {
 	deserializeChangeset,
 	serializeChangeset,
 } from "./serialize.ts";
+import { seatOf } from "./keyHash.ts";
+import { OWN_ATTRIBUTES, settingsOf } from "./serverCalls.ts";
+import { NotSent, sendToServer, wakeServer } from "./serverOrders.ts";
 import { consumeCrossingNextSimStop } from "./tradeDeadlineGate.ts";
 import type { SyncTransport } from "./types.ts";
 
 // (A document in the room holds 1 MiB.)
 const LONGEST_ASK = 900_000;
-const LOOK_FOR_ANSWER_MS = 5000;
-const LONGEST_PAUSE_MS = 8000;
 // What stopped a sim is still worth saying this long after.
 const STOPPED_IS_NEWS_MS = 24 * 60 * 60_000;
 
+// What this device may ask for: its GM's team by the one, anything by the
+// other.
+export type ServerKeys = { team?: string; commissioner?: string };
+
 let transport: SyncTransport | undefined;
-let commissionerKey: string | undefined;
+let keys: ServerKeys = {};
 let simsAsked = 0;
 // It's known to have one, from before the room has said so.
 let expected = false;
 
 export const setupLeagueServer = (
 	next: SyncTransport,
-	key: string | undefined,
+	itsKeys: ServerKeys,
 	expect = false,
 ) => {
 	transport = next;
-	commissionerKey = key;
+	keys = itsKeys;
 	expected = expect;
 };
 
-export const setCommissionerKey = (key: string) => {
-	commissionerKey = key;
+export const setServerKeys = (itsKeys: ServerKeys) => {
+	keys = itsKeys;
 };
+
+// This device's GM's team, as the room says whose it is.
+export const seatHere = () => seatOf(keys.team);
 
 export const leagueServer = (): LeagueServer | undefined =>
 	getSyncEngine()?.getAuthority()?.server;
@@ -74,7 +90,7 @@ export const leagueServer = (): LeagueServer | undefined =>
 export const simmedByServer = () => expected || leagueServer() !== undefined;
 
 export const isCommissioner = () =>
-	commissionerKey !== undefined && leagueServer() !== undefined;
+	keys.commissioner !== undefined && leagueServer() !== undefined;
 
 // Shown, and may press, what goes with being in charge of simming.
 export const inChargeHere = () =>
@@ -101,7 +117,7 @@ const showDoing = async () => {
 
 export const teardownLeagueServer = () => {
 	transport = undefined;
-	commissionerKey = undefined;
+	keys = {};
 	simsAsked = 0;
 	expected = false;
 	void showDoing().catch(console.error);
@@ -128,12 +144,12 @@ const sayStopped = async (stopped: NonNullable<LeagueServer["stopped"]>) => {
 	if (stopped.at < Date.now() - STOPPED_IS_NEWS_MS) {
 		return;
 	}
-	const league = await idb.meta.get("leagues", g.get("lid")!);
-	if (!league || (league.syncServerStopped ?? 0) >= stopped.at) {
+	const row = await idb.meta.get("leagues", g.get("lid")!);
+	if (!row || (row.syncServerStopped ?? 0) >= stopped.at) {
 		return;
 	}
-	league.syncServerStopped = stopped.at;
-	await idb.meta.put("leagues", league);
+	row.syncServerStopped = stopped.at;
+	await idb.meta.put("leagues", row);
 	await say({ ...stopped, persistent: true });
 };
 
@@ -141,10 +157,10 @@ const sayStopped = async (stopped: NonNullable<LeagueServer["stopped"]>) => {
 export const leagueServerChanged = async () => {
 	if (leagueServer() && !expected) {
 		expected = true;
-		const league = await idb.meta.get("leagues", g.get("lid")!);
-		if (league) {
-			league.syncServer = true;
-			await idb.meta.put("leagues", league);
+		const row = await idb.meta.get("leagues", g.get("lid")!);
+		if (row) {
+			row.syncServer = true;
+			await idb.meta.put("leagues", row);
 		}
 	}
 	await showDoing();
@@ -154,99 +170,56 @@ export const leagueServerChanged = async () => {
 	}
 };
 
-const pause = (ms: number) =>
-	new Promise<void>((resolve) => {
-		setTimeout(resolve, ms);
-	});
+const toWake = (its: SyncTransport) => ({
+	wake: async (url: string) => (await its.wakeServer?.(url)) ?? false,
+	url: () => leagueServer()?.url,
+});
 
-// Calls it till it has come: one just made turns every call away for its first
-// minute.
-const wake = async (till: number, noNeed: () => boolean = () => false) => {
-	for (
-		let wait = 500;
-		Date.now() < till;
-		wait = Math.min(wait * 2, LONGEST_PAUSE_MS)
-	) {
-		const url = leagueServer()?.url;
-		if (url === undefined || noNeed()) {
-			return;
-		}
-		try {
-			if (await transport?.wakeServer?.(url)) {
-				return;
-			}
-		} catch (error) {
-			syncDebugLog("server:wake-failed", { error: String(error) });
-		}
-		await pause(wait);
-	}
-};
-
-// Something it may have been waiting for - a roster put right, a ready-up - is
-// in the room.
+// Something it may have been waiting for - a change queued from before the
+// league had a server - is in the room.
 let waking = false;
 export const wakeIfWaiting = () => {
-	if (leagueServer()?.waiting && !waking) {
+	if (transport && leagueServer()?.waiting && !waking) {
 		waking = true;
-		void wake(Date.now() + 30_000).finally(() => {
+		void wakeServer(toWake(transport), Date.now() + 30_000).finally(() => {
 			waking = false;
 		});
 	}
 };
 
-const ask = async (name: string, param: unknown): Promise<OrderAnswer> => {
+// (Two moves made one right after the other get there in that order.)
+let sending: Promise<unknown> = Promise.resolve();
+
+const ask = async (
+	name: string,
+	param: () => unknown,
+	whose: Pick<ServerOrder, "key" | "uid"> = {
+		key: keys.commissioner ?? keys.team,
+	},
+): Promise<OrderAnswer> => {
 	const asked = transport;
-	if (!asked?.sendOrder || !asked.subscribeOrderAnswer) {
+	if (!asked?.sendOrder) {
 		return { ok: false, why: "Not connected to the league's server." };
 	}
-	const id = crypto.randomUUID();
-	try {
-		await asked.sendOrder(id, {
-			tid: g.get("userTid"),
-			name,
-			param,
-			key: commissionerKey,
-		});
-	} catch (error) {
-		syncDebugLog("server:ask-failed", { name, error: String(error) });
-		return {
-			ok: false,
-			why: "Couldn't reach the league's server. Check your connection and try again in a moment.",
-		};
-	}
-
-	const { promise, resolve } = Promise.withResolvers<OrderAnswer>();
-	let answered = false;
-	void promise.then(() => {
-		answered = true;
+	const tid = g.get("userTid");
+	return sendToServer({
+		send: async (id) => {
+			const sent = sending.then(async () => {
+				await asked.sendOrder!(id, {
+					tid,
+					name,
+					param: await param(),
+					...whose,
+				});
+			});
+			sending = sent.catch(() => {});
+			await sent;
+		},
+		subscribeOrderAnswer: (id, onAnswer) =>
+			asked.subscribeOrderAnswer!(id, onAnswer),
+		fetchOrderAnswer: (id) => asked.fetchOrderAnswer!(id),
+		...toWake(asked),
 	});
-	const unsubscribe = asked.subscribeOrderAnswer(id, resolve);
-	// (A listener can stop without a word.)
-	const looking = setInterval(() => {
-		asked.fetchOrderAnswer?.(id).then(
-			(answer) => {
-				if (answer) {
-					resolve(answer);
-				}
-			},
-			() => {},
-		);
-	}, LOOK_FOR_ANSWER_MS);
-	// (From then on it is turned down, should the server come after all.)
-	const givingUp = setTimeout(() => {
-		resolve({
-			ok: false,
-			why: "The league's server isn't answering. Try again in a few minutes.",
-		});
-	}, ORDER_GOOD_FOR_MS + LOOK_FOR_ANSWER_MS);
-	void wake(Date.now() + ORDER_GOOD_FOR_MS, () => answered);
-	try {
-		return await promise;
-	} finally {
-		unsubscribe();
-		clearInterval(looking);
-		clearTimeout(givingUp);
-	}
 };
 
 const levelWithRoom = async () => {
@@ -259,58 +232,82 @@ const levelWithRoom = async () => {
 	}
 };
 
+const pack = (value: unknown) =>
+	compressSerialized(serializeChangeset(value as any));
+const unpack = async (packed: string) =>
+	deserializeChangeset(await decompressSerialized(packed)) as unknown;
+
+// The school this device's GM coaches or follows, as the server keeps it.
+const ownHere = (): OwnAttributes =>
+	Object.fromEntries(OWN_ATTRIBUTES.map((key) => [key, g.get(key)]));
+export const keepOwn = async (own: OwnAttributes) => {
+	if (JSON.stringify(own) !== JSON.stringify(ownHere())) {
+		await league.setGameAttributes(own as any);
+		await updateStatus();
+		await updatePlayMenu();
+		await toUI("realtimeUpdate", [["gameAttributes"]]);
+	}
+};
+
+const callOf = async (
+	type: string,
+	name: string,
+	param: unknown,
+	proposed: TradeTeams | undefined,
+): Promise<ServerCall> => {
+	const settings = settingsOf(type, name);
+	if (settings.length > 0) {
+		await refreshRealTeamInfo({ now: true });
+	}
+	return {
+		type,
+		name,
+		param,
+		tid: g.get("userTid"),
+		own: ownHere(),
+		...(isSimAuthorityLockedCall(type, name) && consumeCrossingNextSimStop()
+			? { crossing: true }
+			: {}),
+		...(proposed ? { trade: proposed } : {}),
+		...(settings.length > 0
+			? {
+					settings: Object.fromEntries(
+						await Promise.all(
+							settings.map(async (key) => [key, await getMetaAttribute(key)]),
+						),
+					),
+				}
+			: {}),
+	};
+};
+
 // Has the server do what was pressed here, and does here what its screen would
-// have done. `why`: it wasn't done.
+// have done. `why`: it wasn't done (`threw`: it went wrong, saying this).
 export const askServerToCall = async (
 	type: string,
 	name: string,
 	param: unknown,
 	conditions: Conditions,
-): Promise<{ value?: unknown; why?: string }> => {
-	if (type === "playMenu" && name === "onePick") {
-		// (This team's own ready-up, so done from here.)
-		await capDraftReadyForOnePick(
-			typeof param === "number" ? param : undefined,
-		);
-	}
-	const call: CommissionerCall = {
-		type,
-		name,
-		param,
-		tid: g.get("userTid"),
-		sid: g.get("userSid"),
-		crossing: consumeCrossingNextSimStop(),
-	};
-	const packed = await compressSerialized(serializeChangeset(call as any));
-	if (packed.length > LONGEST_ASK) {
-		return { why: "That's more than the league's server can take at once." };
-	}
-	return askAndFollow(
-		"call",
-		packed,
-		conditions,
-		isPlayoffDayAdvanceCall(type, name) ? 1 : 0,
-	);
-};
-
-// A move of this device's own GM (server/orders.ts), the same way.
-export const askServerToMove = (
-	name: string,
-	param: unknown,
-	conditions: Conditions,
-) => askAndFollow(name, param, conditions);
-
-const askAndFollow = async (
-	name: string,
-	param: unknown,
-	conditions: Conditions,
-	sims = 0,
-): Promise<{ value?: unknown; why?: string }> => {
+): Promise<{ value?: unknown; why?: string; threw?: true }> => {
+	const proposed =
+		type === "main" && name === "proposeTrade"
+			? (await trade.get()).teams
+			: undefined;
+	const call = await callOf(type, name, param, proposed);
+	const sims = isPlayoffDayAdvanceCall(type, name) ? 1 : 0;
 	const answer = await lock.whileWorkerBusy(async () => {
 		simsAsked += sims;
 		await showDoing();
 		try {
-			const answer = await ask(name, param);
+			const answer = await ask("call", async () => {
+				const packed = await pack(call);
+				if (packed.length > LONGEST_ASK) {
+					throw new NotSent(
+						"That's more than the league's server can take at once.",
+					);
+				}
+				return packed;
+			});
 			if (answer.ok) {
 				await levelWithRoom();
 			}
@@ -320,9 +317,26 @@ const askAndFollow = async (
 			await showDoing();
 		}
 	});
-	syncDebugLog("server:answered", { name, ok: answer.ok });
+	syncDebugLog("server:answered", { type, name, ok: answer.ok });
 	if (!answer.ok) {
-		return { why: answer.why };
+		return { why: answer.why, threw: answer.threw };
+	}
+	if (answer.own !== undefined) {
+		await keepOwn((await unpack(answer.own)) as OwnAttributes);
+	}
+	const value =
+		answer.value === undefined ? undefined : await unpack(answer.value);
+	if (proposed) {
+		// (Made, or with the other GM now.)
+		const { accepted, offered } = value as {
+			accepted: boolean;
+			offered?: boolean;
+		};
+		if (accepted || offered) {
+			await idb.cache.savedTrades.delete(hashSavedTrade(proposed));
+			await trade.clear();
+			await toUI("realtimeUpdate", [[]]);
+		}
 	}
 	for (const said of answer.said ?? []) {
 		await say(said, conditions);
@@ -332,13 +346,27 @@ const askAndFollow = async (
 	if (answer.goTo !== undefined && !isPhaseLanding(answer.goTo)) {
 		void toUI("realtimeUpdate", [[], atHome(answer.goTo)], conditions);
 	}
-	return {
-		value:
-			answer.value === undefined
-				? undefined
-				: deserializeChangeset(await decompressSerialized(answer.value)),
-	};
+	return { value };
 };
+
+const askAboutTeam = async (...order: Parameters<typeof ask>) => {
+	const answer = await ask(...order);
+	if (!answer.ok) {
+		throw new Error(answer.why);
+	}
+	await levelWithRoom();
+};
+
+// A team for this device's GM, by its key: one with nobody, in place of the one
+// they have.
+export const askServerForTeam = (tid: number, name: string) =>
+	askAboutTeam("takeTeam", () => ({ tid, name }), {
+		key: keys.team,
+		uid: transport?.clientId,
+	});
+
+export const askServerToFreeTeam = (tid: number) =>
+	askAboutTeam("freeTeam", () => ({ tid }));
 
 // The league's end, from its commissioner: everything of it in the room goes,
 // which only its server may see to.
@@ -347,7 +375,7 @@ export const endLeagueOnServer = async (code: string) => {
 	expected = false;
 	const response = await fetch(`${leagueServer()!.url}/end/${code}`, {
 		method: "POST",
-		body: JSON.stringify({ key: commissionerKey }),
+		body: JSON.stringify({ key: keys.commissioner }),
 	}).catch(() => undefined);
 	if (!response?.ok) {
 		expected = true;
@@ -361,6 +389,6 @@ export const endLeagueOnServer = async (code: string) => {
 export const askServerForAutoPlay = async (
 	autoPlay: CommissionerAutoPlay,
 ): Promise<string | undefined> => {
-	const answer = await ask("autoPlay", autoPlay);
+	const answer = await ask("autoPlay", () => autoPlay);
 	return answer.ok ? undefined : answer.why;
 };

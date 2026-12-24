@@ -5,10 +5,7 @@ import { safeLocalStorage } from "./safeLocalStorage.ts";
 import { runReconnect, type ReconnectDeps } from "./reconnectLoop.ts";
 import { isValidFirebaseConfig } from "../../common/syncInvite.ts";
 import type { FirebaseConfig } from "../../common/firebaseConfig.ts";
-import {
-	newCommissionerKey,
-	newLeagueCode,
-} from "../../common/leagueInvite.ts";
+import { newKey, newLeagueCode } from "../../common/leagueInvite.ts";
 import type { LeagueHome } from "./leagueHome.ts";
 import { isOwnServer, type OwnServer } from "../../common/leagueServer.ts";
 
@@ -30,6 +27,9 @@ export type StoredSync = {
 	firebaseConfig?: FirebaseConfig;
 	// Joined by the commissioner's invite of a league with its own server.
 	commissionerKey?: string;
+	// What such a league's server knows this device's GM by. (Every league in a
+	// room has one, from its first connect on: it may get a server.)
+	teamKey?: string;
 	// Just put online: the server it is to have, till that is up.
 	server?: OwnServer;
 };
@@ -54,6 +54,9 @@ const read = (raw: string | null): StoredSync | undefined => {
 					: {}),
 				...(typeof parsed.commissionerKey === "string"
 					? { commissionerKey: parsed.commissionerKey }
+					: {}),
+				...(typeof parsed.teamKey === "string"
+					? { teamKey: parsed.teamKey }
 					: {}),
 				...(isOwnServer(parsed.server) ? { server: parsed.server } : {}),
 			};
@@ -96,6 +99,7 @@ export const setStoredSync = (lid: number, session: StoredSync) => {
 				? { firebaseConfig: session.firebaseConfig }
 				: {}),
 			commissionerKey: session.commissionerKey,
+			teamKey: session.teamKey,
 			server: session.server,
 		}),
 	);
@@ -112,7 +116,8 @@ export const newOnlineLeague = ({
 	isHost: false,
 	pendingJoin: true,
 	firebaseConfig: config,
-	commissionerKey: newCommissionerKey(),
+	commissionerKey: newKey(),
+	teamKey: newKey(),
 	server,
 });
 
@@ -160,12 +165,18 @@ const withAnswerDeadline = <T>(promise: Promise<T>) =>
 		);
 	});
 
+const keysOf = ({ commissionerKey, teamKey }: StoredSync) => ({
+	commissioner: commissionerKey,
+	team: teamKey,
+});
+
 const liveDeps: ReconnectDeps = {
 	markSyncRequired: async (session) =>
 		await toWorker("main", "markSyncRequired", session),
 	getSyncStatus: async () => await toWorker("main", "getSyncStatus", undefined),
-	refreshSyncUIState: async () =>
-		await toWorker("main", "refreshSyncUIState", undefined),
+	// (Its keys too: opening a link can have given it one.)
+	refreshSyncUIState: async (session) =>
+		await toWorker("main", "refreshSyncUIState", keysOf(session)),
 	connect: async (session) =>
 		await withAnswerDeadline(
 			(async () =>
@@ -178,7 +189,7 @@ const liveDeps: ReconnectDeps = {
 					// Only the FIRST connect can create the room, so the protocol
 					// choice rides along with that one-shot join and is dropped after.
 					firebaseConfig: session.firebaseConfig,
-					commissionerKey: session.commissionerKey,
+					keys: keysOf(session),
 					server: session.server,
 				}))(),
 		),
@@ -186,7 +197,14 @@ const liveDeps: ReconnectDeps = {
 		const lid = local.getState().lid;
 		return typeof lid === "number" ? lid : undefined;
 	},
-	stored: getStoredSync,
+	stored: (lid) => {
+		const session = getStoredSync(lid);
+		if (session && session.teamKey === undefined) {
+			session.teamKey = newKey();
+			setStoredSync(lid, session);
+		}
+		return session;
+	},
 	setStored: setStoredSync,
 	clearStored: clearStoredSync,
 	wait,

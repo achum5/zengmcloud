@@ -10,7 +10,14 @@ import {
 } from "../../tools/lib/jsonUrls.ts";
 import { sportFunctions } from "../../tools/lib/rolldownPlugins/sportFunctions.ts";
 
-const PROGRAMS = ["league", "room", "robots", "commissioner", "check"];
+const PROGRAMS = [
+	"league",
+	"room",
+	"robots",
+	"commissioner",
+	"check",
+	"attack",
+];
 
 // (The game's data files are the server's, which server/build.ts has made.)
 const data = await readdir("build/server/site/gen");

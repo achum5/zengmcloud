@@ -7,6 +7,7 @@
 // asked as the league opens ("3D: heads made ahead TypeError", 2026-12-23).
 
 import { assert, describe, test } from "vitest";
+import { isChangesetSuppressedCall } from "./skipCapture.ts";
 
 // Named like a read, and not one that can be listed.
 const NOT_LISTED = new Set([
@@ -39,16 +40,6 @@ describe("the page's reads in a shared league", () => {
 		const fs: any = await import(("node" + ":fs") as any);
 		const read = (path: string): string =>
 			fs.readFileSync(new URL(path, import.meta.url).pathname, "utf8");
-		const index = read("../../index.ts");
-		const from = index.indexOf("const SKIP_CHANGESET_CAPTURE");
-		const listed = new Set(
-			[
-				...index
-					.slice(from, index.indexOf("]);", from))
-					.replaceAll(/\/\/.*$/gm, "")
-					.matchAll(/"(\w+)"/g),
-			].map((match) => match[1]!),
-		);
 		const api = read("../../api/index.ts");
 		const main = api.slice(api.lastIndexOf("\tmain: {"));
 		const names = [...main.matchAll(/^\t\t(\w+)[,:]/gm)].map(
@@ -60,7 +51,10 @@ describe("the page's reads in a shared league", () => {
 		assert.include(reads, "courtGamesNext");
 
 		assert.deepEqual(
-			reads.filter((name) => !listed.has(name) && !NOT_LISTED.has(name)),
+			reads.filter(
+				(name) =>
+					!isChangesetSuppressedCall("main", name) && !NOT_LISTED.has(name),
+			),
 			[],
 		);
 	});

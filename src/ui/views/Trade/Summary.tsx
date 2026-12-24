@@ -202,7 +202,7 @@ const NewAssetIcon = () => {
 
 type SummaryPlayer = View<"trade">["summary"]["teams"][number]["trade"][number];
 type SummaryPlayerWithInfo =
-	View<"tradeProposals">["offers"][number]["summary"]["teams"][number]["trade"][number];
+	View<"tradeProposals">["ai"]["offers"][number]["summary"]["teams"][number]["trade"][number];
 
 export const SummaryTeam = ({
 	handleRemove,
@@ -217,7 +217,7 @@ export const SummaryTeam = ({
 	// Trade proposals and saved trades include age/ratings/stats for each player, for showInlinePlayerInfo
 	summary:
 		| View<"trade">["summary"]
-		| View<"tradeProposals">["offers"][number]["summary"];
+		| View<"tradeProposals">["ai"]["offers"][number]["summary"];
 	handleRemove?: (type: "player" | "pick", id: number) => void;
 	hideFinanceInfo?: boolean;
 	hideTeamOvr?: boolean;

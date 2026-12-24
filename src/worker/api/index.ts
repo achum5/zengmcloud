@@ -224,6 +224,7 @@ import {
 	whoIsHere,
 } from "../core/sync/roomKeeper.ts";
 import { startOnServer } from "../core/sync/serverStart.ts";
+import { inOnlineLeague } from "../core/sync/inOnlineLeague.ts";
 import { resetSingleGameSims } from "../core/sync/afterActionHook.ts";
 import { releaseLiveSimNotifications } from "../core/sync/liveSimNotificationHold.ts";
 import { liveSimBlocksDaySim } from "../core/sync/liveSimDayCollision.ts";
@@ -469,6 +470,7 @@ import { allowCrossingNextSimStop } from "../core/sync/tradeDeadlineGate.ts";
 import {
 	askServerForAutoPlay,
 	endLeagueOnServer,
+	simmedByServer,
 } from "../core/sync/leagueServer.ts";
 import type { CommissionerAutoPlay } from "../../common/leagueServer.ts";
 import {
@@ -1890,7 +1892,7 @@ const draftUser = async (pid: number, conditions: Conditions) => {
 	// draft for another.
 	if (
 		dp &&
-		(getSyncRequired() || getSyncEngine() !== undefined) &&
+		(getSyncRequired() || inOnlineLeague()) &&
 		g.get("userTids").includes(dp.tid) &&
 		dp.tid !== g.get("userTid")
 	) {
@@ -2023,7 +2025,23 @@ const dunkSimNext = async (
 	await toUI("realtimeUpdate", [["allStarDunk"]]);
 };
 
-const takeControlTeam = async (userTid: number) => {
+// Another team for this device's GM, from its league's server.
+const askForTeam = async (tid: number, conditions: Conditions) => {
+	try {
+		await takeTeam(tid);
+	} catch (error) {
+		logEvent(
+			{ type: "error", text: error.message, saveToDb: false },
+			conditions,
+		);
+	}
+};
+
+const takeControlTeam = async (userTid: number, conditions: Conditions) => {
+	if (simmedByServer()) {
+		await askForTeam(userTid, conditions);
+		return;
+	}
 	if (g.get("userTids").includes(userTid)) {
 		await league.setGameAttributes({
 			userTid,
@@ -3111,7 +3129,9 @@ const getNegotiationProps = async (pid: number) => {
 
 	// This can happen if a negotiation is somehow started with a retired player, or a player was deleted
 	if (!pFiltered || !p2) {
-		await contractNegotiation.cancel(negotiation.pid);
+		if (!simmedByServer()) {
+			await contractNegotiation.cancel(negotiation.pid);
+		}
 		return "Invalid negotiation. Please try again.";
 	}
 
@@ -5779,6 +5799,12 @@ const switchTeam = async (tid: number, conditions: Conditions) => {
 	}
 
 	const userTid = g.get("userTid");
+	if (simmedByServer()) {
+		if (userTid !== tid) {
+			await askForTeam(tid, conditions);
+		}
+		return;
+	}
 	if (userTid !== tid) {
 		await team.switchTo(tid);
 		await updateStatus();
@@ -8245,7 +8271,10 @@ const createTrade = async (teams: TradeTeams) => {
 };
 
 const proposeTrade = async (forceTrade: boolean, conditions: Conditions) => {
-	const { accepted, message, undo } = await trade.propose(forceTrade);
+	const { accepted, message, undo, offered } = {
+		offered: undefined,
+		...(await trade.propose(forceTrade)),
+	};
 	await toUI("realtimeUpdate", []);
 
 	let undoKey;
@@ -8260,8 +8289,14 @@ const proposeTrade = async (forceTrade: boolean, conditions: Conditions) => {
 	return {
 		accepted,
 		message,
+		offered,
 		undoKey,
 	};
+};
+
+const dropTradeOffer = async (hash: string) => {
+	await trade.dropOffer(hash);
+	await toUI("realtimeUpdate", [["gameAttributes"]]);
 };
 
 const toggleColaOptOut = async () => {
@@ -8503,12 +8538,15 @@ const connectOnlineLeague = async (
 ) => {
 	const session = await connectSharedLeague(options);
 	if (session.connected) {
-		const { commissionerKey, firebaseConfig, server } = options;
+		const { firebaseConfig, keys, server } = options;
 		const code = options.code.trim();
 		void (async () => {
 			await keepRoom(code, firebaseConfig);
-			if (server && commissionerKey !== undefined) {
-				await startOnServer(server, code, commissionerKey);
+			if (server && keys?.commissioner && keys.team) {
+				await startOnServer(server, code, {
+					commissioner: keys.commissioner,
+					team: keys.team,
+				});
 			}
 		})();
 	}
@@ -9598,6 +9636,7 @@ const api = {
 		markSyncRequired,
 		ovr,
 		proposeTrade,
+		dropTradeOffer,
 		linkPreview,
 		liveBoxAt,
 		ratingsStatsPopoverInfo,
