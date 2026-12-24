@@ -5,7 +5,7 @@ import { makeScreen } from "./far/aheadOfScreen.ts";
 import { type FarCard, makeFarCard } from "./far/farCard.ts";
 import { headsLineBy } from "./headWorker.ts";
 import { courtBeside } from "./far/besides.ts";
-import { tellHere } from "./here.ts";
+import { coarseHere, tellHere } from "./here.ts";
 import { watchMemory } from "./memory.ts";
 import { declareFonts } from "./pictureFonts.ts";
 import { logFailed, logLine, logTo, pageAway } from "./runLog.ts";
@@ -48,6 +48,9 @@ export const serveCourt = (
 		out.log.push([at, text]);
 		out.soon();
 	});
+	logLine(
+		`the court's thread draws it as ${coarseHere() ? "a phone" : "a computer"} does`,
+	);
 	declareFonts(make.fonts);
 	// A drawing in SVG: painted by the page, asked of it (see canvases.ts) -
 	// its pixels.

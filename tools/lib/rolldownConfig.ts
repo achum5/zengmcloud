@@ -6,6 +6,7 @@ import { jsonUrlsDefine, type JsonHashes } from "./jsonUrls.ts";
 // @ts-expect-error
 import blacklist from "rollup-plugin-blacklist";
 import { visualizer } from "rollup-plugin-visualizer";
+import { entryAlone } from "./rolldownPlugins/entryAlone.ts";
 import { headsMade } from "./rolldownPlugins/headsMade.ts";
 import { keepOut } from "./rolldownPlugins/keepOut.ts";
 import { loopsApart } from "./rolldownPlugins/loopsApart.ts";
@@ -93,6 +94,9 @@ export const rolldownConfig = (
 	if (name === "heads") {
 		plugins.push(headsMade());
 	}
+	if (name !== "ui") {
+		plugins.push(entryAlone(name));
+	}
 
 	if (envOptions.nodeEnv === "development") {
 		plugins.push(
@@ -166,7 +170,18 @@ export const rolldownConfig = (
 			nativeMagicString: true,
 		},
 		plugins,
-		preserveEntrySignatures: false,
+		// A WORKER'S FIRST SCRIPT IS NEVER ONE ITS OTHERS IMPORT FROM. Safari
+		// keeps a worker's first script by the address it was answered from,
+		// not the one it was asked for: where the two differ, a script loaded
+		// later that imports from it by its name has it run a second time -
+		// nothing set in the first is set in the second, and the second's
+		// self.onmessage takes the place of the first's. (Alex's iPhone: the
+		// court on its own thread never knew it was on a phone, 2026-12-24,
+		// and heard nothing the worker's own way after its first moments,
+		// 2026-12-14.) "strict": what the others need goes in a script of its
+		// own, the first one left only to load it (see entryAlone.ts, which holds
+		// the build to it). The page's is kept by the address asked for.
+		preserveEntrySignatures: name === "ui" ? false : "strict",
 		checks: {
 			moduleLevelDirective: false,
 			pluginTimings: false,
