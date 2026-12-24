@@ -17,7 +17,7 @@ import type { Limb, V3 } from "./poses.ts";
 
 // So big round, at a man's hip, his knee, his ankle and his toes (feet, on a man
 // of 7.06: see possession/legRoom.ts HALF_THICK).
-const ROUND = [0.325, 0.22, 0.14, 0.13] as const;
+export const ROUND = [0.325, 0.22, 0.14, 0.13] as const;
 // (Pressed together this much: flesh gives, and shorts.)
 const GIVE = 0.05;
 // (Past the middle of the other's this share of the two of them together, none

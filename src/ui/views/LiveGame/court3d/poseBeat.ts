@@ -314,6 +314,24 @@ const ballBetween = (a: BallState, b: BallState, k: number): BallState => {
 		...(a.turn && b.turn ? { turn: quatBetween(a.turn, b.turn, k) } : {}),
 	};
 };
+// (Out of whoever it goes by, as far as it is moved out of him either side: see
+// ballApart.ts.)
+const offBetween = (
+	a: BallState,
+	b: BallState,
+	k: number,
+	at: BallState | undefined,
+): BallState | undefined => {
+	if (!at || (!a.off && !b.off)) {
+		return at;
+	}
+	const off = {
+		x: lerp(a.off?.x ?? 0, b.off?.x ?? 0, k),
+		y: lerp(a.off?.y ?? 0, b.off?.y ?? 0, k),
+		z: lerp(a.off?.z ?? 0, b.off?.z ?? 0, k),
+	};
+	return { ...at, x: at.x + off.x, y: at.y + off.y, z: at.z + off.z, off };
+};
 const between = <W>(
 	a: Worked<W>,
 	b: Worked<W>,
@@ -327,7 +345,9 @@ const between = <W>(
 		...b.moment,
 		t,
 		players: menBetween(a.moment.players, b.moment.players, k),
-		ball: b.ballAlone?.(t) ?? ballBetween(a.moment.ball, b.moment.ball, k),
+		ball:
+			offBetween(a.moment.ball, b.moment.ball, k, b.ballAlone?.(t)) ??
+			ballBetween(a.moment.ball, b.moment.ball, k),
 	},
 	crew: menBetween(a.crew, b.crew, k),
 	...(b.bench
