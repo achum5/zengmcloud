@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import { assert, describe, test } from "vitest";
-import { ARENA_BOWLS, BOWL_MATERIALS, parseBowl } from "./bowlData.ts";
+import {
+	ARENA_BOWLS,
+	BOWL_MATERIALS,
+	COLLEGE_BOWLS,
+	parseBowl,
+} from "./bowlData.ts";
 import { LIT_MOST } from "./gpu/courtsidePeople.ts";
 import {
 	downLight,
@@ -106,8 +111,12 @@ describe("how light the stands are", () => {
 
 	test("down by the floor each building's own: Golden State's front row in the light, Chicago's not", () => {
 		const all = Object.values(FLOOR_ON_TV).map((tv) => downLight(tv));
-		const seats = all.map((d) => d.seats).sort((a, b) => a - b);
-		// (The middle one's as they were made.)
+		const seats = Object.entries(FLOOR_ON_TV)
+			.filter(([key]) => !(key in COLLEGE_BOWLS))
+			.map(([, tv]) => downLight(tv).seats)
+			.sort((a, b) => a - b);
+		// (The middle one's of the NBA's as they were made: the colleges' small
+		// gyms are lighter, more of them each time.)
 		assert.closeTo(seats[seats.length >> 1]!, 1, 0.05);
 		assert.isAbove(
 			downLight(FLOOR_ON_TV.goldenstate).seats,

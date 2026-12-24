@@ -44,6 +44,8 @@ const BUILDINGS = [
 	"bowl-indiana",
 	"bowl-brooklyn",
 	"bowl-college2",
+	// (Baskets folded up over its rows.)
+	"bowl-hammel",
 ];
 
 describe("the near side's front rows", () => {
@@ -83,11 +85,15 @@ describe("the near side's front rows", () => {
 					const row = rowOf(bowl.seat[s * 4]! * u, bowl.seat[s * 4 + 1]! * u);
 					assert.isBelow(row, rows.length);
 				}
-				for (let i = ch.tri[0]; i < ch.tri[0] + ch.rows.tri.at(-1)!; i++) {
-					assert.isBelow(
-						bowl.pos[bowl.index[i]! * 3 + 2]! * u,
-						rows.at(-1)!.z + 5.1,
-					);
+				// (None hung over the row it is in: not in it.)
+				for (const [r, tris] of ch.rows.tri.entries()) {
+					for (let i = ch.tri[0]; i < ch.tri[0] + tris; i++) {
+						assert.isBelow(
+							bowl.pos[bowl.index[i]! * 3 + 2]! * u,
+							rows[r]!.z + 5.1,
+							file,
+						);
+					}
 				}
 			}
 			assert.isAbove(seats, 200, file);
