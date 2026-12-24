@@ -15,8 +15,10 @@ while read -r CODE; do
 	[ "$(jq -r '.autoPlay.rules[0] | "\(.mode) \(.everyMinutes)"' <<<"$HOST")" = "clock 1" ] || continue
 	echo "== A league on a day a minute"
 	jq -c '{next: (.wakeAt / 1000 | todate), held: .autoPlay.held, paused: .autoPlay.paused, trying, copyAt: .copy.version}' <<<"$HOST"
-	gcloud storage cp "gs://$BUCKET/rooms/$CODE/0-first.gz" /tmp/first.gz --quiet 2>/dev/null
-	node build/trial/check.mjs "$CODE" /tmp/first.gz | quiet || true
+	# (Old copies are dropped as new ones are made: from the one before the last.)
+	BEFORE=$(jq -r '.copy.before // .copy.path' <<<"$HOST")
+	gcloud storage cp "gs://$BUCKET/$BEFORE" /tmp/before.gz --quiet 2>/dev/null
+	node build/trial/check.mjs "$CODE" /tmp/before.gz | quiet || true
 done </tmp/rooms
 
 echo "== What the server had to say in all that time"
