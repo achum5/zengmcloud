@@ -28,6 +28,7 @@ import { calendarOn } from "../season/newCalendarSchedule.ts";
 import { marqueeDraw } from "../season/marqueeDraw.ts";
 import { saveRivals } from "../season/rivalries.ts";
 import { gameFixesRoster } from "../sync/absentGms.ts";
+import { settleBeforeGames } from "../sync/faBoard.ts";
 import { pruneOldGames } from "./pruneOldGames.ts";
 
 // Old box scores and replays, by Save Old Box Scores and Auto-Save Replays
@@ -45,6 +46,9 @@ const newPhaseRegularSeason = async (
 		season: g.get("season"),
 		active: true,
 	});
+
+	// An online league's free agents, for whoever ranked them in the preseason.
+	await settleBeforeGames();
 
 	// With the smart CPU, CPU teams cut to the roster limit now, while it is
 	// still the preseason and a player drafted last summer can be let go for

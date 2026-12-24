@@ -123,6 +123,31 @@ meanwhile. A fantasy draft goes by the same ones.
 - Whoever runs the draft can pause it, give more time, pick for a team and take
   the last pick back, which pauses it.
 
+**Free agency** (`src/worker/core/sync/faSettle.ts`) is by the GMs' boards alone,
+and so is anybody without a team in the season: nobody signs him at once.
+
+- A board is a ranking, with what each is offered above his normal price (up to
+  half again, never past the max contract) and how many of them to sign at most
+  (left empty, as many as there are open roster spots).
+- All boards are settled at once: as each day of free agency begins, one player
+  a team, and before each day's games in the season. A day that then can't be
+  played settles only the boards changed since.
+- Who gets a player several are after is drawn (`faDraw.ts`). A team's points are
+  his mood toward it, and one for every 5% it pays above his normal price; above
+  2 points each counts half; its share is 1.5 to the power of that
+  (`src/common/faOffers.ts`). A team that loses goes after its next one, also
+  where another has him in hand, so it is always best to rank them as one wants
+  them.
+- Everybody sees the odds and the roll of whoever was drawn for, and nothing of
+  the rest of a board. The boards are in `private/boards`, and each team's in
+  `boards/{tid}` too, which only that team's own devices can read.
+- A GM who is Away and ranked nobody gets free agents as a computer's team does.
+
+**Trades.** An offer to another GM ends after three days, or with trades for the
+season (`src/worker/core/trade/offers.ts`). Commissioners and co-commissioners
+can take a trade back without God Mode, for as long as everything in it is still
+where it went (`src/worker/core/trade/revertTrade.ts`).
+
 **News** (`news.ts`) is made as the league is played and sent once that is
 saved: to a GM's phone what is about their own team and what the league waits
 for them to do, to the league's Discord everything. News of a game that is

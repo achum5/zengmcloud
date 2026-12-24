@@ -24,6 +24,7 @@ import type {
 	OnlineGms,
 	OnlineSaves,
 } from "../src/common/onlineLeague.ts";
+import { readersOf } from "./people.ts";
 import { ttlAtMsFor } from "../src/common/syncRetention.ts";
 import type { DiscordRoom } from "../src/worker/core/sync/discord.ts";
 import { glanceIdOf } from "../src/worker/core/sync/glance.ts";
@@ -322,12 +323,12 @@ export class GoogleRoom implements Room {
 	}
 
 	async draftBoards() {
-		const [boards] = await this.docs(["control/draftBoard"]);
-		return boards?.data.boards ?? {};
+		const [boards] = await this.docs(["private/boards"]);
+		return boards?.data.draft ?? {};
 	}
 	async faBoards() {
-		const [boards] = await this.docs(["control/faBoard"]);
-		return boards?.data.boards ?? {};
+		const [boards] = await this.docs(["private/boards"]);
+		return boards?.data.fa ?? {};
 	}
 
 	async gms(): Promise<OnlineGms> {
@@ -460,6 +461,7 @@ export class GoogleRoom implements Room {
 		reveal,
 		simDay,
 		people,
+		readers = {},
 		boards,
 		saves,
 	}: Save): Promise<boolean> {
@@ -551,7 +553,7 @@ export class GoogleRoom implements Room {
 		}
 		for (const [doc, field, entries] of [
 			[
-				"clockGames",
+				"control/clockGames",
 				"games",
 				Object.fromEntries(
 					games.map(({ gid, packed, until }) => [
@@ -560,15 +562,15 @@ export class GoogleRoom implements Room {
 					]),
 				),
 			],
-			["draftReady", "ready", boards?.ready ?? {}],
-			["faBoard", "boards", boards?.wanted ?? {}],
-			["draftBoard", "boards", boards?.picks ?? {}],
+			["control/draftReady", "ready", boards?.ready ?? {}],
+			["private/boards", "fa", boards?.wanted ?? {}],
+			["private/boards", "draft", boards?.picks ?? {}],
 		] as const) {
 			const keys = Object.keys(entries);
 			if (keys.length > 0) {
 				// (Only these entries of it.)
 				last.push({
-					...this.set(`control/${doc}`, { [field]: entries }),
+					...this.set(doc, { [field]: entries }),
 					updateMask: {
 						fieldPaths: [
 							"holderId",
@@ -577,6 +579,28 @@ export class GoogleRoom implements Room {
 					},
 				});
 			}
+		}
+		// (A team's own board, where only its own devices can read it.)
+		const own: Record<string, object> = {};
+		for (const [tid, uids] of Object.entries(readers)) {
+			own[tid] = { uids };
+		}
+		const devices = boards && readersOf(host.people!);
+		for (const [field, entries] of [
+			["fa", boards?.wanted ?? {}],
+			["draft", boards?.picks ?? {}],
+		] as const) {
+			for (const [key, entry] of Object.entries(entries)) {
+				const tid = key.replace("team", "");
+				own[tid] = {
+					...own[tid],
+					uids: devices![Number(tid)] ?? [],
+					[field]: entry,
+				};
+			}
+		}
+		for (const [tid, data] of Object.entries(own)) {
+			last.push(this.set(`boards/${tid}`, data, { merge: true }));
 		}
 		for (const { id, answer } of answers) {
 			last.push({
@@ -867,6 +891,7 @@ export class GoogleRoom implements Room {
 			"notifications",
 			"changes",
 			"private",
+			"boards",
 			"control",
 		]) {
 			for (;;) {

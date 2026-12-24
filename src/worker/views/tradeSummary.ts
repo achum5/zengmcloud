@@ -27,7 +27,7 @@ import { getRoundsWonText } from "./frivolitiesTeamSeasons.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { findRatingsRow } from "../util/findRatingsRow.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
-import { planTradeRevert } from "../core/trade/revertTrade.ts";
+import { mayRevertTrades, planTradeRevert } from "../core/trade/revertTrade.ts";
 import { pressTidsOf } from "../util/pressConference.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 
@@ -643,7 +643,7 @@ export default defineView({
 			// action can never disagree.
 			const godMode = g.get("godMode");
 			const revertable =
-				godMode && !("error" in (await planTradeRevert(event)));
+				mayRevertTrades() && !("error" in (await planTradeRevert(event)));
 
 			return {
 				eid,

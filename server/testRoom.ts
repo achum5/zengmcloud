@@ -9,6 +9,7 @@ import { makeSeededRandom } from "../src/common/random.ts";
 import { newRule } from "../src/common/scheduleTime.ts";
 import { createArenaLeague } from "../src/test/arena/runLeague.ts";
 import { league, phase, season } from "../src/worker/core/index.ts";
+import { env } from "../src/worker/util/env.ts";
 import { g } from "../src/worker/util/index.ts";
 import { changeTracker } from "../src/worker/db/changeTracker.ts";
 import { connectMeta, idb } from "../src/worker/db/index.ts";
@@ -460,6 +461,7 @@ export const setUp = () => {
 
 	afterAll(() => {
 		Math.random = realRandom;
+		env.onServer = false;
 		vi.useRealTimers();
 		idb.cache.stopAutoFlush();
 		setAfterActionHook(async () => false);
