@@ -1,15 +1,17 @@
 // node build/trial/commissioner.mjs CODE: a commissioner's device (its key is
 // COMMISSIONER) that has the league's server sim, stop, and change auto play,
-// and a stranger's that tries to. Says how long each took, by Google's clock.
+// and a GM's that tries to. Says how long each took, by Google's clock.
 
 import "../shims.ts";
 import "../../src/worker/index.ts";
 import type { OnlineSaves } from "../../src/common/onlineLeague.ts";
 import { newRule } from "../../src/common/scheduleTime.ts";
-import { asOwner, device, documents } from "./google.ts";
+import { asOwner, documents } from "./google.ts";
+import { newcomer, theCommissioner } from "./people.ts";
 
 const [code] = process.argv.slice(2) as [string];
-const phone = await device();
+const boss = await theCommissioner(code);
+const gm = await newcomer(code, boss, "Bob", { team: { tid: 1 } });
 const sleep = (ms: number) =>
 	new Promise((resolve) => {
 		setTimeout(resolve, ms);
@@ -22,7 +24,7 @@ const simming = async () =>
 	(await read("control/authority")).server.mapValue.fields.simming?.stringValue;
 
 const answerTo = async (what: string, id: string) => {
-	void phone.wake(code).catch(() => {});
+	void boss.who.wake(code).catch(() => {});
 	for (;;) {
 		const { answer, answeredAt, at } = await read(`orders/${id}`);
 		const fields = answer.mapValue?.fields;
@@ -43,13 +45,13 @@ const answerTo = async (what: string, id: string) => {
 		await sleep(300);
 	}
 };
-const press = async (name: string, key = process.env.COMMISSIONER) =>
+const press = async (name: string, by = boss) =>
 	answerTo(
 		name,
-		await phone.call(
+		await by.who.call(
 			code,
 			{ type: "playMenu", name, param: undefined, tid: 0 },
-			key,
+			by.key,
 		),
 	);
 const done = async () => {
@@ -62,7 +64,7 @@ const done = async () => {
 	);
 };
 
-await press("day", "somebody else's key");
+await press("day", gm);
 await press("day");
 await press("week");
 await done();
@@ -73,7 +75,7 @@ await done();
 const autoPlay = async (enabled: boolean) =>
 	answerTo(
 		`auto play ${enabled ? "on" : "off"}`,
-		await phone.order(code, {
+		await boss.who.order(code, {
 			tid: 0,
 			name: "autoPlay",
 			param: {
@@ -81,7 +83,7 @@ const autoPlay = async (enabled: boolean) =>
 				rules: [{ ...newRule(), mode: "every", everyMinutes: 1 }],
 				timeZone: "America/New_York",
 			},
-			key: process.env.COMMISSIONER,
+			key: boss.key,
 		}),
 	);
 await autoPlay(true);
@@ -91,19 +93,20 @@ console.log(`Auto play took it to version ${await version()}`);
 
 const saves = async (): Promise<OnlineSaves> =>
 	JSON.parse((await read("control/saves")).json.stringValue);
-const rewind = async (what: string, to: string, key?: string) =>
+const rewind = async (what: string, to: string, by = boss) =>
 	answerTo(
 		what,
-		await phone.order(code, { tid: 0, name: "rewind", param: { to }, key }),
+		await by.who.order(code, {
+			tid: 0,
+			name: "rewind",
+			param: { to },
+			key: by.key,
+		}),
 	);
 const first = (await saves()).saves[0]!;
-await rewind("a stranger's rewind", first.id, "somebody else's key");
-await rewind("rewind", first.id, process.env.COMMISSIONER);
-await rewind(
-	"the rewind undone",
-	(await saves()).rewinds.at(-1)!.undo,
-	process.env.COMMISSIONER,
-);
+await rewind("a GM's rewind", first.id, gm);
+await rewind("rewind", first.id);
+await rewind("the rewind undone", (await saves()).rewinds.at(-1)!.undo);
 const { saves: kept, rewinds } = await saves();
 console.log(
 	JSON.stringify({

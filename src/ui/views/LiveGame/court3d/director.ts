@@ -99,6 +99,9 @@ import {
 import { mobPlaces, mobRows, mobSpot } from "./mob.ts";
 import {
 	comeAcross,
+	DAP_APART,
+	DAP_MS,
+	DAP_SIDE,
 	greetingOf,
 	havingMet,
 	LEAVE_PACE,
@@ -296,6 +299,7 @@ import { ownSpan, ownTime, ownTurns } from "./ownTime.ts";
 import { clearOfTheBall } from "./possession/clear.ts";
 import { byClip } from "./byClip.ts";
 import { type Job, legsOf } from "./legs.ts";
+import { givenUpAt, type LetUp, letUpFrom, type Stroller } from "./letUp.ts";
 import { runBackPace, transitionAim, transitionQ } from "./transitionD.ts";
 import { PICK_UP_AT, pickUps, sizeOf, type PickUpMan } from "./pickUps.ts";
 import { bodyOf as ownBodyOf } from "./possession/body.ts";
@@ -1204,6 +1208,9 @@ export type CourtTimeline = {
 	// Each man off his feet over the line after a ball (see hustle.ts).
 	chases?: Chase[];
 	interview?: Interview;
+	// The game decided, from when the last of the clock is only run out (see
+	// letUp.ts).
+	letUp?: LetUp;
 	// A title won, the trophy presented on the floor (see titleStage.ts).
 	title?: TitleStage;
 	hurts?: Hurt[];
@@ -2564,16 +2571,6 @@ const LOW_FIVE_APART = sameEverywhere(() => {
 	const sk = skeleton(bodyOf(), poseAt("lowFive", 0.5));
 	return 2 * sk.armR.end.f + 0.3;
 });
-// After the game, dapping a man up (see gameOver): the two stand this far
-// apart (feet, middle to middle, the way they face) and this far over to
-// each one's right of the other - each one's right hand where the other's
-// is, gripped.
-const [DAP_APART, DAP_SIDE] = sameEverywhere(() => {
-	const sk = skeleton(bodyOf(), poseAt("dap", 0.5));
-	return [2 * sk.armR.end.f, -2 * sk.armR.end.s];
-});
-// (Pulled into a hug, nearer - see HUG_APART.)
-const DAP_MS = 800;
 // The interview after the game (see interviewStar): of a man with this many
 // points at least; this far in from the near sideline, the reporter this
 // far over from him (feet); and how long (ms). Its camera stands on the
@@ -3530,6 +3527,14 @@ const DEAD_SETUPS =
 // The last of the clock, ahead, dribbled out at real speed at the end of a
 // game (ms) - and, behind, the last look for a shot that never comes.
 const FINAL_DRIBBLE = 3600;
+// A game decided (see letUp.ts): so much of a trip played before it is let
+// go of, or none of it - out of his own end, or up the floor already (ms); no
+// less than this of letting up; and the last of it the picture stays with at
+// real speed.
+const LET_UP_PLAYED = 9000;
+const LET_UP_SET = 3000;
+const LET_UP_LEAST = 2500;
+const LET_UP_SEEN = 9000;
 // A star gets it going one-on-one more than most (see isoFor).
 const ISO_FROM = 0.6;
 const ISO_STAR = 2;
@@ -28366,6 +28371,7 @@ class Director {
 	private readonly backAfter = new Set<number>();
 	private readonly closeUps: CloseUp[] = [];
 	private interview: Interview | undefined;
+	private letUp: LetUp | undefined;
 	private titleStage: TitleStage | undefined;
 	private readonly hurts: Hurt[] = [];
 	private readonly reviews: Review[] = [];
@@ -30307,7 +30313,15 @@ class Director {
 		if (short) {
 			return this.shortClock(team, gap, late);
 		}
-		if (e.reason === "noShot" && gap <= NO_SHOT_RACE && back) {
+		// (The game over but for the clock, by the score: from so long before
+		// the horn - see letUp.ts.)
+		const gives = late
+			? 0
+			: givenUpAt(
+					this.score[team] - this.score[other(team)],
+					this.letUpSeed(),
+				) * 1000;
+		if (gives === 0 && e.reason === "noShot" && gap <= NO_SHOT_RACE && back) {
 			const out =
 				(told: (horn: number) => void) =>
 				(caught: number): number => {
@@ -30364,12 +30378,32 @@ class Director {
 		const from = t;
 		t = this.develop(team, t, gap, undefined, undefined, true).t;
 		if (this.holder !== undefined && this.teamOf(this.holder) === team) {
+			const live = this.shownClock?.live !== undefined;
+			const horn = this.clockOut(e, gap, from);
+			if (gives > 0) {
+				// (Up the floor with it first, if there is the time for that and
+				// to play a while before it is given up - else let up from here.)
+				let t0 = t;
+				if (
+					horn - gives - t >=
+					(this.inBackcourt(team, this.posOf(this.holder))
+						? LET_UP_PLAYED
+						: LET_UP_SET)
+				) {
+					t0 = Math.max(this.bringUp(team, t), horn - gives);
+				}
+				const t1 = Math.max(t0 + (live ? 0 : FINAL_DRIBBLE), horn);
+				if (t1 - t0 >= LET_UP_LEAST) {
+					this.letsUp(team, t0, t1);
+					this.hurryLive(from, Math.max(from, t1 - LET_UP_SEEN));
+					return { at: t1, still: t1 };
+				}
+			}
 			t = this.bringUp(team, t);
 			// (What the clock has left once he is up the floor - and all of
 			// it run through fast but for the last of it.)
 			const out = e.reason === "noShot" ? FINAL_LOOK : FINAL_DRIBBLE;
-			const live = this.shownClock?.live !== undefined;
-			t = Math.max(t + (live ? 0 : out), this.clockOut(e, gap, from));
+			t = Math.max(t + (live ? 0 : out), horn);
 			this.hurryLive(from, Math.max(from, t - out));
 			if (e.reason === "runOutClock") {
 				this.concede(team, t - out, t);
@@ -30398,6 +30432,53 @@ class Director {
 			}
 		}
 		return { at: t, still: t };
+	}
+
+	// THE GAME DECIDED, the clock only run out from t0 to the horn: all ten of
+	// them as letUp.ts has them go (here, where it leaves each; the way there
+	// itself is laid on the floor, from where each of them really is by then:
+	// see floor/inGame.ts).
+	private letUpSeed(): number {
+		return this.score[0] * 131 + this.score[1] + (this.gid ?? 0);
+	}
+	private letsUp(team: Side, t0: number, t1: number) {
+		const holder = this.holder!;
+		const seed = this.letUpSeed();
+		const ten = ([0, 1] as const).flatMap((side) =>
+			this.slots(side).map((pid): Stroller => {
+				this.stopRun(pid, t0);
+				const at = this.posAt(pid, t0);
+				const was = this.posAt(pid, t0 - 100);
+				return {
+					pid,
+					team: side,
+					at: { ...at },
+					v: { x: (at.x - was.x) * 10, y: (at.y - was.y) * 10 },
+				};
+			}),
+		);
+		const letUp = letUpFrom(ten, { t0, t1, team, holder, seed });
+		this.letUp = letUp;
+		this.hold(holder, t0, "dribble");
+		ten.forEach((m, i) => {
+			const [, x, y] = letUp.to[i]!;
+			const to = { x, y };
+			const pace = dist(m.at, to) / Math.max(0.5, (t1 - t0) / 1000 - 0.5);
+			this.go(m.pid, to, t0, Math.max(2, pace), "walk");
+			if (m.team !== team) {
+				// (Nobody on his man any more - see mark.)
+				this.conceded.push({
+					pid: m.pid,
+					of: holder,
+					t0,
+					t1: t1 + CONCEDE_AFTER,
+					at: to,
+				});
+			}
+		});
+		if (letUp.held < t1) {
+			this.hold(holder, letUp.held, "hold");
+		}
 	}
 
 	// The game theirs and the clock theirs to run out: the side without it
@@ -31099,7 +31180,12 @@ class Director {
 					),
 					at: on ? this.posOf(pid) : this.standAt(pid),
 					left: wantsOf(pid, seed, floor.includes(pid)),
-					met: new Set(),
+					// (Those he saw before the horn: see letUp.ts.)
+					met: new Set(
+						this.letUp?.greets
+							.filter((g) => g.pids.includes(pid))
+							.map((g) => g.pids[g.pids[0] === pid ? 1 : 0]),
+					),
 				});
 			}
 		}
@@ -42645,6 +42731,7 @@ class Director {
 			intro: this.intro ? this.intro : undefined,
 			closeUps: this.closeUps.length > 0 ? this.closeUps : undefined,
 			interview: this.interview ? this.interview : undefined,
+			letUp: this.letUp ? this.letUp : undefined,
 			title: this.titleStage ? this.titleStage : undefined,
 			hurts: this.hurts.length > 0 ? this.hurts : undefined,
 			reviews: this.reviews.length > 0 ? this.reviews : undefined,

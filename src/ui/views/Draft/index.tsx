@@ -54,6 +54,7 @@ const Draft = ({
 		godMode,
 		phase,
 		season,
+		mpOnlyWatches,
 		spectator,
 		teamInfoCache,
 		userTid,
@@ -65,6 +66,7 @@ const Draft = ({
 		"godMode",
 		"phase",
 		"season",
+		"mpOnlyWatches",
 		"spectator",
 		"teamInfoCache",
 		"userTid",
@@ -502,7 +504,7 @@ const Draft = ({
 				</div>,
 			);
 		}
-		if (spectator) {
+		if (spectator && !mpOnlyWatches) {
 			messages.push(
 				<div>
 					<p className="alert alert-danger d-inline-block">

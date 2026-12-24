@@ -1,18 +1,22 @@
 import clsx from "clsx";
 import { useEffect, useEffectEvent, useState } from "react";
 import { GAME_NAME } from "../../common/constants.ts";
-import {
-	newKey,
-	readInvite,
-	type LeagueInvite,
-} from "../../common/leagueInvite.ts";
+import { readInvite, type LeagueInvite } from "../../common/leagueInvite.ts";
 import type { LeagueAtDoor } from "../../common/onlineLeague.ts";
 import { choice } from "../../common/random.ts";
 import { orderBy } from "../../common/utils.ts";
 import { ActionButton } from "../components/ActionButton.tsx";
-import { JoinLinkHelp, JoinTeamHelp } from "../components/MultiplayerHelp.tsx";
+import {
+	JoinLinkHelp,
+	JoinPasswordHelp,
+	JoinTeamHelp,
+} from "../components/MultiplayerHelp.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
-import { getStoredSync, setStoredSync } from "../util/autoReconnectSync.ts";
+import {
+	getStoredSync,
+	keyToJoinWith,
+	setStoredSync,
+} from "../util/autoReconnectSync.ts";
 import { confirm } from "../util/confirm.tsx";
 import { useLocal } from "../util/local.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
@@ -25,7 +29,7 @@ const LOOK_AGAIN_MS = 5_000;
 // The league behind a link when it's on this device already: its link opens it.
 const findHere = async (code: string) => {
 	const leagues = await toWorker("main", "getLeagues", undefined);
-	return leagues.find(({ lid }) => getStoredSync(lid)?.code === code)?.lid;
+	return leagues.find(({ lid }) => getStoredSync(lid)?.code === code);
 };
 
 const PasteLink = ({
@@ -86,37 +90,172 @@ const PasteLink = ({
 };
 
 type Door = NonNullable<Awaited<ReturnType<typeof lookIn>>>;
-const lookIn = ({ code, config, teamKey }: LeagueInvite, ask: boolean) =>
-	toWorker("main", "lookInLeague", { code, config, teamKey, ask });
+const lookIn = ({ code, config }: LeagueInvite, ask: boolean) =>
+	toWorker("main", "lookInLeague", { code, config, ask });
 
-const JoinForm = ({
-	invite,
-	about,
-	door: { gms, hasServer, yours },
-	onTaken,
-}: {
-	invite: LeagueInvite;
-	about: NonNullable<LeagueAtDoor["about"]>;
-	door: Door;
-	onTaken: () => void;
-}) => {
-	const { mpDownloading } = useLocal(["mpDownloading"]);
+const useMyName = () => {
 	const [name, setName] = useState("");
-	const [tid, setTid] = useState(yours);
-	const [joining, setJoining] = useState(false);
-
 	useEffect(() => {
 		void (async () => {
 			const { stored } = await toWorker("main", "getSyncDeviceName", undefined);
 			setName((before) => before || stored);
 		})();
 	}, []);
+	return [name, setName] as const;
+};
+
+const NameField = ({
+	name,
+	setName,
+	disabled,
+}: {
+	name: string;
+	setName: (name: string) => void;
+	disabled: boolean;
+}) => (
+	<div className="mb-3">
+		<label className="form-label" htmlFor="join-name">
+			Your name
+		</label>
+		<input
+			id="join-name"
+			className="form-control"
+			type="text"
+			maxLength={40}
+			autoComplete="nickname"
+			required
+			disabled={disabled}
+			value={name}
+			onChange={(event) => {
+				setName(event.target.value);
+			}}
+		/>
+	</div>
+);
+
+const JoinButton = ({ joining }: { joining: boolean }) => {
+	const { mpDownloading } = useLocal(["mpDownloading"]);
+	return (
+		<div className="text-center">
+			<ActionButton
+				size="lg"
+				type="submit"
+				processing={joining}
+				processingText="Downloading"
+				progress={Math.round(100 * (mpDownloading ?? 0))}
+			>
+				Join League
+			</ActionButton>
+		</div>
+	);
+};
+
+const sayFailed = (error: Error) => {
+	showNotification({ type: "error", text: error.message, persistent: true });
+};
+
+// A league with a server is everybody's to watch, and a password makes them
+// more than that. (So does a link from before there were passwords.)
+const JoinServerForm = ({ invite }: { invite: LeagueInvite }) => {
+	const [name, setName] = useMyName();
+	const [password, setPassword] = useState("");
+	const [wrong, setWrong] = useState<string>();
+	const [joining, setJoining] = useState(false);
+
+	const join = async () => {
+		setJoining(true);
+		setWrong(undefined);
+		try {
+			await toWorker("main", "setSyncDeviceName", name.trim());
+			const { code, config, commissionerKey } = invite;
+			const deviceKey = invite.deviceKey ?? keyToJoinWith(code);
+			const joined = await toWorker("main", "joinServerLeague", {
+				code,
+				config,
+				name: name.trim(),
+				password: password.trim() || undefined,
+				deviceKey,
+				commissionerKey,
+				knownKey: invite.deviceKey !== undefined,
+			});
+			if ("why" in joined) {
+				setWrong(joined.why);
+				setJoining(false);
+				return;
+			}
+			const { lid, viewer } = joined;
+			setStoredSync(lid, {
+				code,
+				isHost: false,
+				pendingJoin: true,
+				firebaseConfig: config,
+				commissionerKey,
+				deviceKey,
+			});
+			// (Where a viewer sees how to become more than that.)
+			await realtimeUpdate([], `/l/${lid}${viewer ? "/multiplayer" : ""}`);
+		} catch (error) {
+			sayFailed(error);
+			setJoining(false);
+		}
+	};
+
+	return (
+		<form
+			onSubmit={async (event) => {
+				event.preventDefault();
+				await join();
+			}}
+		>
+			<NameField name={name} setName={setName} disabled={joining} />
+			{invite.deviceKey ? null : (
+				<div className="mb-3">
+					<label className="form-label" htmlFor="join-password">
+						Password
+					</label>
+					<JoinPasswordHelp />
+					<input
+						id="join-password"
+						className={clsx("form-control", { "is-invalid": wrong })}
+						type="text"
+						autoCapitalize="characters"
+						autoComplete="off"
+						spellCheck={false}
+						disabled={joining}
+						value={password}
+						onChange={(event) => {
+							setPassword(event.target.value);
+							setWrong(undefined);
+						}}
+					/>
+					{wrong ? <div className="text-danger mt-1">{wrong}</div> : null}
+					<div className="form-text">Leave this empty to join as a viewer.</div>
+				</div>
+			)}
+			<JoinButton joining={joining} />
+		</form>
+	);
+};
+
+const JoinForm = ({
+	invite: { code, config },
+	about,
+	gms,
+	onTaken,
+}: {
+	invite: LeagueInvite;
+	about: NonNullable<LeagueAtDoor["about"]>;
+	gms: LeagueAtDoor["gms"];
+	onTaken: () => void;
+}) => {
+	const [name, setName] = useMyName();
+	const [tid, setTid] = useState<number>();
+	const [joining, setJoining] = useState(false);
 
 	const teams = orderBy(about.teams, ["region", "name"]);
 	const gmOf = (tid: number) => gms[tid]?.name || undefined;
 	const free = teams.filter((t) => !gmOf(t.tid));
-	// (Where each team has its key, that's the only way to one that's taken.)
-	const taken = hasServer ? [] : teams.filter((t) => gmOf(t.tid));
+	const taken = teams.filter((t) => gmOf(t.tid));
 
 	const team = teams.find((t) => t.tid === tid);
 	const gm = team && gmOf(team.tid);
@@ -125,7 +264,7 @@ const JoinForm = ({
 		if (!team) {
 			return;
 		}
-		if (gm && yours === undefined) {
+		if (gm) {
 			const itsMe = await confirm(`${gm} runs the ${team.name}. Is that you?`, {
 				okText: "That's me",
 			});
@@ -137,13 +276,11 @@ const JoinForm = ({
 		try {
 			const myName = gm ?? name.trim();
 			await toWorker("main", "setSyncDeviceName", myName);
-			const { code, config, commissionerKey, teamKey = newKey() } = invite;
 			const result = await toWorker("main", "joinLeague", {
 				code,
 				config,
 				tid: team.tid,
 				name: myName,
-				teamKey,
 				again: gm !== undefined,
 			});
 			if ("why" in result) {
@@ -159,16 +296,10 @@ const JoinForm = ({
 				// Its first connect is the league's own room.
 				pendingJoin: true,
 				firebaseConfig: config,
-				commissionerKey,
-				teamKey,
 			});
 			await realtimeUpdate([], `/l/${result.lid}`);
 		} catch (error) {
-			showNotification({
-				type: "error",
-				text: error.message,
-				persistent: true,
-			});
+			sayFailed(error);
 			setJoining(false);
 		}
 	};
@@ -182,30 +313,27 @@ const JoinForm = ({
 		>
 			<div className="mb-3">
 				<label className="form-label" htmlFor="join-team">
-					{yours === undefined ? "Pick your team" : "Your team"}
+					Pick your team
 				</label>
-				{yours === undefined ? <JoinTeamHelp hasServer={hasServer} /> : null}
+				<JoinTeamHelp />
 				<div className="input-group">
 					<select
 						id="join-team"
 						className="form-select"
 						required
-						disabled={joining || yours !== undefined}
+						disabled={joining}
 						value={tid ?? ""}
 						onChange={(event) => {
 							setTid(Number.parseInt(event.target.value));
 						}}
 					>
 						<option value="" disabled />
-						{(yours === undefined
-							? free
-							: teams.filter((t) => t.tid === yours)
-						).map((t) => (
+						{free.map((t) => (
 							<option key={t.tid} value={t.tid}>
 								{t.region} {t.name}
 							</option>
 						))}
-						{yours === undefined && taken.length > 0 ? (
+						{taken.length > 0 ? (
 							<optgroup label="Taken">
 								{taken.map((t) => (
 									<option key={t.tid} value={t.tid}>
@@ -215,53 +343,24 @@ const JoinForm = ({
 							</optgroup>
 						) : null}
 					</select>
-					{yours === undefined ? (
-						<button
-							className="btn btn-light-bordered"
-							type="button"
-							disabled={joining || free.length === 0}
-							onClick={() => {
-								setTid(choice(free).tid);
-							}}
-						>
-							Random
-						</button>
-					) : null}
+					<button
+						className="btn btn-light-bordered"
+						type="button"
+						disabled={joining || free.length === 0}
+						onClick={() => {
+							setTid(choice(free).tid);
+						}}
+					>
+						Random
+					</button>
 				</div>
 			</div>
 
 			{gm ? null : (
-				<div className="mb-3">
-					<label className="form-label" htmlFor="join-name">
-						Your name
-					</label>
-					<input
-						id="join-name"
-						className="form-control"
-						type="text"
-						maxLength={40}
-						autoComplete="nickname"
-						required
-						disabled={joining}
-						value={name}
-						onChange={(event) => {
-							setName(event.target.value);
-						}}
-					/>
-				</div>
+				<NameField name={name} setName={setName} disabled={joining} />
 			)}
 
-			<div className="text-center">
-				<ActionButton
-					size="lg"
-					type="submit"
-					processing={joining}
-					processingText="Downloading"
-					progress={Math.round(100 * (mpDownloading ?? 0))}
-				>
-					Join League
-				</ActionButton>
-			</div>
+			<JoinButton joining={joining} />
 		</form>
 	);
 };
@@ -302,14 +401,21 @@ const JoinLeague = () => {
 		}
 		try {
 			const here = await findHere(invite.code);
-			if (here !== undefined) {
-				const stored = getStoredSync(here)!;
-				setStoredSync(here, {
+			if (here) {
+				const { lid, syncPart } = here;
+				const stored = getStoredSync(lid)!;
+				setStoredSync(lid, {
 					...stored,
 					commissionerKey: invite.commissionerKey ?? stored.commissionerKey,
-					teamKey: invite.teamKey ?? stored.teamKey,
+					deviceKey: invite.deviceKey ?? stored.deviceKey,
 				});
-				await realtimeUpdate([], `/l/${here}`, undefined, true);
+				const isViewer = syncPart !== undefined && syncPart.id === undefined;
+				await realtimeUpdate(
+					[],
+					`/l/${lid}${isViewer ? "/multiplayer" : ""}`,
+					undefined,
+					true,
+				);
 				return;
 			}
 			setDoor((await lookIn(invite, door === undefined)) ?? "nothing");
@@ -365,11 +471,13 @@ const JoinLeague = () => {
 			</p>
 		);
 	} else {
-		content = (
+		content = door.hasServer ? (
+			<JoinServerForm invite={invite} />
+		) : (
 			<JoinForm
 				invite={invite}
 				about={about}
-				door={door}
+				gms={door.gms}
 				onTaken={() => {
 					setDoor(undefined);
 				}}

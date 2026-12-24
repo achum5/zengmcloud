@@ -33,11 +33,13 @@ const PeopleToggle = forwardRef<
 // (e.g. "2/3") and the menu offers ready-through targets so a stretch of picks
 // or free-agency days can run on its own.
 const PhaseReadyControl = () => {
-	const { mpPhaseReady, mpSyncActive, liveGameInProgress } = useLocal([
-		"mpPhaseReady",
-		"mpSyncActive",
-		"liveGameInProgress",
-	]);
+	const { mpPhaseReady, mpOnlyWatches, mpSyncActive, liveGameInProgress } =
+		useLocal([
+			"mpPhaseReady",
+			"mpOnlyWatches",
+			"mpSyncActive",
+			"liveGameInProgress",
+		]);
 	const [busy, setBusy] = useState(false);
 	const [unreadyOnTrade, setUnreadyOnTrade] = useState(
 		() => safeLocalStorage.getItem(UNREADY_ON_TRADE_KEY) === "1",
@@ -77,13 +79,19 @@ const PhaseReadyControl = () => {
 				(s.waypoints.find((w) => w.step === s.myUntilStep)?.label || ""))
 			: "";
 
-	const variant = s.ready ? "success" : "danger";
+	const variant = mpOnlyWatches ? "secondary" : s.ready ? "success" : "danger";
 	const teams = s.teams ?? [];
 
 	return (
 		<ButtonGroup className="mx-2 flex-shrink-0">
 			<Dropdown as={ButtonGroup} align="end">
-				<Dropdown.Toggle as={PeopleToggle} variant={variant} />
+				{mpOnlyWatches ? (
+					<Dropdown.Toggle variant={variant} size="sm">
+						Ready {s.readyTeams}/{s.totalTeams}
+					</Dropdown.Toggle>
+				) : (
+					<Dropdown.Toggle as={PeopleToggle} variant={variant} />
+				)}
 				<Dropdown.Menu>
 					<Dropdown.Header>Ready-up status</Dropdown.Header>
 					{teams.map((t) => (
@@ -113,101 +121,103 @@ const PhaseReadyControl = () => {
 					))}
 				</Dropdown.Menu>
 			</Dropdown>
-			<Dropdown as={ButtonGroup} align="end">
-				<Dropdown.Toggle
-					variant={variant}
-					size="sm"
-					disabled={busy}
-					title={
-						s.onClockUser
-							? "A league-mate is on the clock"
-							: "Advances once every team is ready"
-					}
-				>
-					{s.ready ? "✓" : "Ready"} {s.readyTeams}/{s.totalTeams}
-					{thruLabel ? (
-						<span className="d-none d-lg-inline"> · {thruLabel}</span>
-					) : null}
-				</Dropdown.Toggle>
-				<Dropdown.Menu>
-					<Dropdown.Item
-						onClick={() => setReady(s.nextStep.number)}
+			{mpOnlyWatches ? null : (
+				<Dropdown as={ButtonGroup} align="end">
+					<Dropdown.Toggle
+						variant={variant}
+						size="sm"
 						disabled={busy}
-						active={s.myUntilStep === s.nextStep.number}
+						title={
+							s.onClockUser
+								? "A league-mate is on the clock"
+								: "Advances once every team is ready"
+						}
 					>
-						{s.options.length > 0
-							? `Ready for ${s.nextStep.label}`
-							: `Ready: ${s.nextStep.label}`}
-					</Dropdown.Item>
-					{s.waypoints.map((w) => (
+						{s.ready ? "✓" : "Ready"} {s.readyTeams}/{s.totalTeams}
+						{thruLabel ? (
+							<span className="d-none d-lg-inline"> · {thruLabel}</span>
+						) : null}
+					</Dropdown.Toggle>
+					<Dropdown.Menu>
 						<Dropdown.Item
-							key={w.step}
-							onClick={() => setReady(w.step)}
+							onClick={() => setReady(s.nextStep.number)}
 							disabled={busy}
-							active={s.myUntilStep === w.step}
+							active={s.myUntilStep === s.nextStep.number}
 						>
-							{w.label}
+							{s.options.length > 0
+								? `Ready for ${s.nextStep.label}`
+								: `Ready: ${s.nextStep.label}`}
 						</Dropdown.Item>
-					))}
-					{s.options.length > 0 ? (
-						<>
-							<Dropdown.Divider />
-							<Dropdown.Header>Ready through…</Dropdown.Header>
-							<div style={{ maxHeight: 240, overflowY: "auto" }}>
-								{s.options.map((o) => (
-									<Dropdown.Item
-										key={o.step}
-										onClick={() => setReady(o.step)}
-										disabled={busy}
-										active={s.myUntilStep === o.step}
-									>
-										{o.label}
-									</Dropdown.Item>
-								))}
-							</div>
-						</>
-					) : null}
-					{s.ready ? (
-						<>
-							<Dropdown.Divider />
-							<Dropdown.Item onClick={() => setReady(null)} disabled={busy}>
-								Not ready
+						{s.waypoints.map((w) => (
+							<Dropdown.Item
+								key={w.step}
+								onClick={() => setReady(w.step)}
+								disabled={busy}
+								active={s.myUntilStep === w.step}
+							>
+								{w.label}
 							</Dropdown.Item>
-						</>
-					) : null}
-					<Dropdown.Divider />
-					<div
-						className="form-check mx-3 mb-1 text-nowrap"
-						title="Trades between CPU teams don't count"
-					>
-						<input
-							className="form-check-input"
-							type="checkbox"
-							id="phase-ready-unready-on-trade"
-							checked={unreadyOnTrade}
-							disabled={busy}
-							onChange={() => {
-								const next = !unreadyOnTrade;
-								setUnreadyOnTrade(next);
-								safeLocalStorage.setItem(
-									UNREADY_ON_TRADE_KEY,
-									next ? "1" : "0",
-								);
-								// A ready already up takes the new choice.
-								if (s.ready && s.myUntilStep !== undefined) {
-									void setReady(s.myUntilStep, next);
-								}
-							}}
-						/>
-						<label
-							className="form-check-label"
-							htmlFor="phase-ready-unready-on-trade"
+						))}
+						{s.options.length > 0 ? (
+							<>
+								<Dropdown.Divider />
+								<Dropdown.Header>Ready through…</Dropdown.Header>
+								<div style={{ maxHeight: 240, overflowY: "auto" }}>
+									{s.options.map((o) => (
+										<Dropdown.Item
+											key={o.step}
+											onClick={() => setReady(o.step)}
+											disabled={busy}
+											active={s.myUntilStep === o.step}
+										>
+											{o.label}
+										</Dropdown.Item>
+									))}
+								</div>
+							</>
+						) : null}
+						{s.ready ? (
+							<>
+								<Dropdown.Divider />
+								<Dropdown.Item onClick={() => setReady(null)} disabled={busy}>
+									Not ready
+								</Dropdown.Item>
+							</>
+						) : null}
+						<Dropdown.Divider />
+						<div
+							className="form-check mx-3 mb-1 text-nowrap"
+							title="Trades between CPU teams don't count"
 						>
-							Unready if a trade is made
-						</label>
-					</div>
-				</Dropdown.Menu>
-			</Dropdown>
+							<input
+								className="form-check-input"
+								type="checkbox"
+								id="phase-ready-unready-on-trade"
+								checked={unreadyOnTrade}
+								disabled={busy}
+								onChange={() => {
+									const next = !unreadyOnTrade;
+									setUnreadyOnTrade(next);
+									safeLocalStorage.setItem(
+										UNREADY_ON_TRADE_KEY,
+										next ? "1" : "0",
+									);
+									// A ready already up takes the new choice.
+									if (s.ready && s.myUntilStep !== undefined) {
+										void setReady(s.myUntilStep, next);
+									}
+								}}
+							/>
+							<label
+								className="form-check-label"
+								htmlFor="phase-ready-unready-on-trade"
+							>
+								Unready if a trade is made
+							</label>
+						</div>
+					</Dropdown.Menu>
+				</Dropdown>
+			)}
 		</ButtonGroup>
 	);
 };

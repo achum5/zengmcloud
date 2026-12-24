@@ -70,6 +70,8 @@ export const MultiplayerAdvanced = () => {
 	const {
 		lid,
 		mpCommissioner,
+		mpOnlyWatches,
+		mpPart,
 		mpSyncActive,
 		mpSyncIsHost,
 		mpSyncServer,
@@ -81,6 +83,8 @@ export const MultiplayerAdvanced = () => {
 	} = useLocal([
 		"lid",
 		"mpCommissioner",
+		"mpOnlyWatches",
+		"mpPart",
 		"mpSyncActive",
 		"mpSyncIsHost",
 		"mpSyncServer",
@@ -319,7 +323,7 @@ export const MultiplayerAdvanced = () => {
 				throw new Error("That isn't a league's code.");
 			}
 			const { code: innerCode, config, commissionerKey } = invite;
-			const teamKey = invite.teamKey ?? newKey();
+			const deviceKey = invite.deviceKey ?? newKey();
 
 			await toWorker("main", "connectSharedLeague", {
 				code: innerCode,
@@ -328,7 +332,7 @@ export const MultiplayerAdvanced = () => {
 				// this league file to the room.
 				explicit: true,
 				firebaseConfig: config,
-				keys: { commissioner: commissionerKey, team: teamKey },
+				keys: { commissioner: commissionerKey, device: deviceKey },
 			});
 			setCode(innerCode);
 			setStoredSync(lid, {
@@ -336,7 +340,7 @@ export const MultiplayerAdvanced = () => {
 				isHost,
 				firebaseConfig: config,
 				commissionerKey,
-				teamKey,
+				deviceKey,
 			});
 			setStatus("connected");
 		} catch (error_) {
@@ -361,12 +365,15 @@ export const MultiplayerAdvanced = () => {
 	// only for the transient "connecting…" while a manual Connect is in flight.
 	const connected = mpSyncActive || status === "connected";
 
+	// (A viewer's is only for looking at.)
+	const isViewer = mpOnlyWatches && !mpPart?.team;
+
 	return (
 		<div style={{ maxWidth: 500 }}>
-			{multiTeamMode && (!mpSyncServer || mpCommissioner) ? (
+			{multiTeamMode && (!mpSyncServer || mpCommissioner || isViewer) ? (
 				<div className="mb-3">
 					<label className="form-label" htmlFor="sync-team">
-						Your team on this device
+						{isViewer ? "Team" : "Your team"} on this device
 					</label>
 					<select
 						id="sync-team"
@@ -522,7 +529,7 @@ export const MultiplayerAdvanced = () => {
 				</button>
 				{connected &&
 				code.trim() !== "" &&
-				(!mpSyncServer || mpCommissioner) ? (
+				(!mpSyncServer || mpPart?.level === "commissioner") ? (
 					<button
 						className="btn btn-danger"
 						disabled={adminBusy}

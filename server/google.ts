@@ -7,6 +7,7 @@
 // (src/worker/core/sync/FirebaseTransport.ts), so today's game can be in a
 // room a server runs.
 
+import type { OnlinePeople } from "../src/common/leaguePeople.ts";
 import {
 	SERVER_ID,
 	SERVER_NAME,
@@ -34,6 +35,7 @@ import {
 	type Save,
 	type Tell,
 } from "./host.ts";
+import { deviceIdOf } from "./key.ts";
 import type { DevicesCopy } from "./league.ts";
 import { ENDED_KEPT_MS } from "./saves.ts";
 
@@ -317,6 +319,31 @@ export class GoogleRoom implements Room {
 		return gms?.data.teams ?? {};
 	}
 
+	async devicesCalled(id: string) {
+		const found: any[] = await this.firestore(`${this.league}:runQuery`, {
+			structuredQuery: {
+				select: { fields: [{ fieldPath: "name" }] },
+				from: [{ collectionId: "members" }],
+				where: {
+					fieldFilter: {
+						field: { fieldPath: "id" },
+						op: "EQUAL",
+						value: toValue(id),
+					},
+				},
+				limit: 20,
+			},
+		});
+		this.used.reads += Math.max(1, found.length);
+		// (What a device says its ID is: only its uid makes it so.)
+		return found.flatMap(({ document }) => {
+			const uid: string | undefined = document?.name.split("/").at(-1);
+			return uid !== undefined && deviceIdOf(uid) === id
+				? [{ uid, name: fromFields(document.fields).name }]
+				: [];
+		});
+	}
+
 	private authority({ autoPlay: shown, server }: Tell): Write {
 		// (Nulls where there's nothing, as a device writes it: a merge would
 		// keep what was there.)
@@ -349,7 +376,7 @@ export class GoogleRoom implements Room {
 		tell,
 		games,
 		simDay,
-		gms,
+		people,
 		boards,
 		saves,
 	}: Save): Promise<boolean> {
@@ -418,8 +445,8 @@ export class GoogleRoom implements Room {
 		if (tell) {
 			last.push(this.authority(tell));
 		}
-		if (gms) {
-			last.push(this.set("control/gms", { teams: gms }));
+		if (people) {
+			last.push(this.set("control/gms", people));
 		}
 		if (saves) {
 			last.push(this.saveList(saves));
@@ -664,10 +691,10 @@ export class GoogleRoom implements Room {
 		]);
 	}
 
-	async begin(host: HostState, gms: OnlineGms, saves: OnlineSaves) {
+	async begin(host: HostState, people: OnlinePeople, saves: OnlineSaves) {
 		const begun = await this.commit([
 			this.set("control/host", { json: JSON.stringify(host) }, { on: null }),
-			this.set("control/gms", { teams: gms }),
+			this.set("control/gms", people),
 			this.saveList(saves),
 		]);
 		return begun !== undefined;

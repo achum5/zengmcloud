@@ -1,6 +1,7 @@
 // What an online league says about itself to somebody who has only its link,
 // and to its own Multiplayer page.
 
+import type { OnlinePeople } from "./leaguePeople.ts";
 import type { OwnAttributes } from "./leagueServer.ts";
 
 export type OnlineTeam = {
@@ -23,9 +24,7 @@ export type OnlineAbout = {
 export type OnlineGm = {
 	name: string;
 	uid?: string;
-	// In a league with a server: whose key it goes by, as far as anybody is told
-	// (leagueServer.ts seatId), and the school they coach.
-	seat?: string;
+	// In a league with a server: the school they coach.
 	own?: OwnAttributes;
 };
 export type OnlineGms = Record<number, OnlineGm>;
@@ -121,9 +120,20 @@ export type MpRoom = {
 	tooFarBehind: boolean;
 	// Undefined: not read yet.
 	discord: OnlineDiscord | undefined;
-	// (In a league with a server.)
+	// In a league with a server: its saves, who is who in it and when each of
+	// them was last in the game, who has been watching, and the ID of this
+	// device.
 	saves: OnlineSaves | undefined;
+	people: OnlinePeople | undefined;
+	peopleSeen: Record<string, number>;
+	viewers: OnlineViewers | undefined;
+	deviceId: string | undefined;
 };
+
+// Whoever has the league open without a part in it, the last day. (The names
+// are of the latest few.)
+export type OnlineViewers = { count: number; names: string[] };
+export const VIEWER_DAY_MS = 24 * 60 * 60_000;
 
 // Still in the game, as far as the others can tell (see roomKeeper.ts, which
 // says so this often).

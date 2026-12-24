@@ -1,7 +1,7 @@
 // node build/trial/robots.mjs CODE GMS MOVES SECONDS: robot GMs, each signed in
 // as a device of its own, making that many moves each over so many seconds from
 // what a real copy of the league shows. Says how long the answers took, by
-// Google's clock.
+// Google's clock. (COMMISSIONER is its commissioner's key.)
 
 import "../shims.ts";
 import "../../src/worker/index.ts";
@@ -12,7 +12,8 @@ import { g } from "../../src/worker/util/index.ts";
 import { GoogleRoom } from "../google.ts";
 import { hashOfKey } from "../key.ts";
 import { applyVersion, openCopy, takeOverHooks } from "../league.ts";
-import { asOwner, device, documents, google } from "./google.ts";
+import { asOwner, documents, google } from "./google.ts";
+import { newcomer, theCommissioner } from "./people.ts";
 
 const [code, gms, moves, seconds] = process.argv.slice(2) as [
 	string,
@@ -140,15 +141,15 @@ const wakes: number[] = [];
 let wokenAgain = 0;
 let wakesFailed = 0;
 const gm = async (tid: number) => {
-	const phone = await device();
 	// (Their team's key: the same one the next time this runs.)
 	const key = hashOfKey(`${code} ${tid}`);
-	await phone.order(code, {
-		tid,
-		name: "takeTeam",
-		param: { tid, name: `Robot ${tid}` },
+	const { who: phone } = await newcomer(
+		code,
+		boss,
+		`Robot ${tid}`,
+		{ team: { tid } },
 		key,
-	});
+	);
 	const waiting: Promise<void>[] = [];
 	for (let i = 0; i < Number(moves); i++) {
 		await sleep((Math.random() * 2 * Number(seconds) * 1000) / Number(moves));
@@ -170,6 +171,7 @@ const gm = async (tid: number) => {
 	await Promise.all(waiting);
 };
 
+const boss = await theCommissioner(code);
 const followed = follow();
 await Promise.all(Array.from({ length: Number(gms) }, (_, i) => gm(i % 30)));
 

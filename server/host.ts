@@ -19,6 +19,7 @@ import {
 	type Said,
 } from "../src/common/leagueServer.ts";
 import type { SyncedAutoPlay } from "../src/common/types.ts";
+import type { OnlinePeople } from "../src/common/leaguePeople.ts";
 import type {
 	OnlineAbout,
 	OnlineGms,
@@ -61,7 +62,6 @@ import {
 	setSchedule,
 	type LongSim,
 } from "./commissioner.ts";
-import { isCommissioner } from "./key.ts";
 import {
 	applyVersion,
 	askTheRoom,
@@ -80,22 +80,27 @@ import {
 } from "./league.ts";
 import { DAY_MS, isOldSave, MOST_REWOUND_A_DAY, withSave } from "./saves.ts";
 import {
-	seatsLeft,
-	shownSeats,
-	teamOf,
-	type Seat,
-	type Seats,
-} from "./seats.ts";
+	firstPeople,
+	hasItsTeams,
+	isCommissioners,
+	peopleBefore,
+	personOf,
+	setTeams,
+	shownPeople,
+	teamsFor,
+	type People,
+} from "./people.ts";
 
 export type HostState = {
 	// Goes up with every write of it: one made from an older one is refused.
 	n: number;
 	autoPlay?: RoomAutoPlay;
-	// The commissioner's key, hashed.
+	// Who is who.
+	people?: People;
+	// (From before there were people, only teams with a key each and one for the
+	// commissioners, hashed; or not even that.)
 	commissioner?: string;
-	// Whose team is whose. (Not there: as the room has it, from before teams had
-	// keys.)
-	seats?: Seats;
+	seats?: Parameters<typeof peopleBefore>[0];
 	// A sim of many days, part way through, and why the last one ended early.
 	sim?: LongSim;
 	stopped?: LeagueServer["stopped"];
@@ -139,7 +144,7 @@ export type Save = {
 	host: HostState;
 	// For the devices, when it's news.
 	tell?: Tell;
-	gms?: OnlineGms;
+	people?: OnlinePeople;
 	// What a move changed of the teams' boards, by where the room keeps it.
 	boards?: Pick<Boards, "ready" | "wanted">;
 	saves?: OnlineSaves;
@@ -178,9 +183,13 @@ export interface Room {
 	// The games shown live that are over by now: what was there to show.
 	clearGames(now: number): Promise<void>;
 	putAbout(about: OnlineAbout): Promise<void>;
-	// The room's first host document, whose team is whose, and the saves it
-	// starts with. False: it has one.
-	begin(host: HostState, gms: OnlineGms, saves: OnlineSaves): Promise<boolean>;
+	// The room's first host document, who is who, and the saves it starts with.
+	// False: it has one.
+	begin(
+		host: HostState,
+		people: OnlinePeople,
+		saves: OnlineSaves,
+	): Promise<boolean>;
 	// What there is of the league's saves, and each one's file by its id.
 	saves(): Promise<OnlineSaves>;
 	putSave(id: string, packed: Uint8Array): Promise<void>;
@@ -194,6 +203,8 @@ export interface Room {
 	// The free agents each team is after, for the next day of free agency.
 	faBoards(): Promise<Record<string, FaBoardEntry | null>>;
 	gms(): Promise<OnlineGms>;
+	// The devices in it that show this ID, and what they go by.
+	devicesCalled(id: string): Promise<{ uid: string; name: unknown }[]>;
 	// (`again`: the one asked for before has already come. `early`: it comes
 	// this long before.)
 	wakeAt(
@@ -327,6 +338,8 @@ export class LeagueHost {
 
 	// Whether another league waits for this server.
 	othersWait = () => false;
+	// Its owner's (settings.ts).
+	ownerKey = "";
 	// (Told each time it gets somewhere.)
 	alive = () => {};
 	// Whether it's to do no more: what is saved is all there is, and it goes on
@@ -389,19 +402,23 @@ export class LeagueHost {
 	}
 
 	// A league a device has just put online, from the copy of it that device has
-	// made: from here on it is the server's to run, for whoever has the key this
-	// is the hash of. What is in the way, if anything is.
+	// made: from here on it is the server's to run, for whoever has this key
+	// (hashed). What is in the way, if anything is.
 	async begin(
 		commissioner: string,
 		userTid: number,
-		seat?: Seat,
+		// The device itself.
+		seat: { name: string; key: string; uid: string },
 		// The room it was in before, when it has been online already: its saves
 		// come along.
 		before?: string,
 	): Promise<"not here yet" | "somebody else's" | undefined> {
 		const already = async () => {
 			const { host } = await this.room.read();
-			return host.commissioner === commissioner ? undefined : "somebody else's";
+			return host.commissioner === commissioner ||
+				(host.people && isCommissioners(host.people, commissioner))
+				? undefined
+				: "somebody else's";
 		};
 		try {
 			return await already();
@@ -419,18 +436,21 @@ export class LeagueHost {
 		const { version } = copy;
 		const at = Date.now();
 		const path = await this.room.saveCopy(version, await packCopy(version));
-		const seats: Seats = seat ? { [userTid]: seat } : {};
+		const { name, key, uid } = seat;
+		const people = firstPeople(userTid, name, [
+			{ key, uid },
+			...(key === commissioner ? [] : [{ key: commissioner }]),
+		]);
 		const saves =
 			before === undefined ? undefined : await this.room.savesOfEnded(before);
 		const begun = await this.room.begin(
 			{
 				n: 0,
-				commissioner,
-				seats,
+				people,
 				copy: { version, path, at },
 				door: { version, at, made: DEVICES_COPY },
 			},
-			shownSeats(seats),
+			shownPeople(people),
 			saves ?? { saves: [], rewinds: [] },
 		);
 		if (!begun) {
@@ -484,7 +504,7 @@ export class LeagueHost {
 			games = [],
 			answers = [],
 			simDay,
-			gms,
+			people,
 			boards,
 			saves,
 		}: Partial<Omit<Save, "from" | "host" | "tell">> = {},
@@ -503,7 +523,7 @@ export class LeagueHost {
 				host,
 				games,
 				simDay,
-				gms,
+				people,
 				boards,
 				saves,
 				...(news ? { tell } : {}),
@@ -544,7 +564,7 @@ export class LeagueHost {
 		now: Now,
 		action: string,
 		{ payloads, games, simDay }: Pick<Played, "payloads" | "games" | "simDay">,
-		more: Pick<Partial<Save>, "answers" | "gms" | "boards" | "saves"> = {},
+		more: Pick<Partial<Save>, "answers" | "people" | "boards" | "saves"> = {},
 	) {
 		delete now.host.trying;
 		if (!(await this.save(now, { action, payloads, games, simDay, ...more }))) {
@@ -655,15 +675,16 @@ export class LeagueHost {
 	// before is saved first. (So this is undone the same way.)
 	private async rewind(
 		now: Now,
-		{ id, param, key }: Heard,
+		order: Heard,
 		answer: (
 			answer: OrderAnswer,
 			action?: string,
 			played?: Pick<Played, "payloads" | "games" | "simDay">,
-			more?: Pick<Save, "gms" | "boards" | "saves">,
+			more?: Pick<Save, "people" | "boards" | "saves">,
 		) => Promise<boolean>,
 	) {
 		const { host } = now;
+		const { id, param } = order;
 		const refuse = (why: string) => answer({ ok: false, why });
 		const list = await this.room.saves();
 		const to = list.saves.find((save) => save.id === param?.to);
@@ -682,12 +703,10 @@ export class LeagueHost {
 		if (!isSaved && madeToday.size >= MOST_REWOUND_A_DAY) {
 			return refuse("The league has been rewound too many times today.");
 		}
-		// (Who it was, as far as their team's key says.)
-		const tid = teamOf(host.seats!, param.team ?? key);
-		const by =
-			tid === undefined
-				? "A commissioner"
-				: `${host.seats![tid]!.name} (${g.get("teamInfoCache")[tid]!.abbrev})`;
+		const { name, team } = personOf(host.people!, order)!;
+		const by = team
+			? `${name} (${g.get("teamInfoCache")[team.tid]!.abbrev})`
+			: name;
 
 		const packed = await this.room.fetchSave(to.id);
 		if (!packed) {
@@ -734,15 +753,15 @@ export class LeagueHost {
 				turn: { ...host.autoPlay.turn, done: true },
 			};
 		}
-		const seats = await seatsLeft(host.seats!);
-		const boards = new Boards(this.room);
-		await boards.clear();
+		const turn = this.turnOf(host);
+		turn.people = await teamsFor(turn.people);
+		await turn.boards.clear();
 		const done = await answer(
 			{ ok: true, version },
 			REWIND_ACTION,
 			{ payloads: went.payloads, games: [], simDay: NOTHING_SIMMED },
 			{
-				...this.keep(host, { seats, boards }),
+				...this.keep(host, turn),
 				saves: {
 					...before.list,
 					rewinds: [...list.rewinds, { ...rewound, undo: before.id }],
@@ -816,7 +835,6 @@ export class LeagueHost {
 			}
 			report.version = room.version;
 			const host = { ...room.host };
-			host.seats ??= await this.room.gms();
 
 			this.autoPlayOn = host.autoPlay?.enabled === true;
 			const looked = await look(host.autoPlay, Date.now());
@@ -831,6 +849,11 @@ export class LeagueHost {
 			};
 			if (held?.version !== room.version) {
 				held = undefined;
+			}
+			const settled = await this.settlePeople(now);
+			if (settled !== undefined) {
+				report.conflicts += settled ? 0 : 1;
+				continue;
 			}
 			const saving = await this.saveInTime(now);
 			if (saving !== undefined) {
@@ -866,11 +889,9 @@ export class LeagueHost {
 			if (orders.length > 0) {
 				const heard: Heard[] = [];
 				for (const order of orders) {
-					heard.push(
-						await hear(order, isCommissioner(order.key, host.commissioner)),
-					);
+					heard.push(await hear(order, host.people!));
 				}
-				const alone = heard.findIndex((order) => !isMove(order));
+				const alone = heard.findIndex((order) => !isMove(order, host.people!));
 				const done = await (alone === 0
 					? this.playAsked(now, heard[0]!, report)
 					: this.playMoves(
@@ -1061,12 +1082,16 @@ export class LeagueHost {
 			this.broken.set(batch[0]!.id, CANT_PLAY);
 		}
 		const answers: Save["answers"] = [];
-		const turn: Turn = { seats: host.seats!, boards: new Boards(this.room) };
+		const turn = this.turnOf(host);
 		let broke = false;
 		const played = await play(async () => {
 			for (const order of batch) {
+				if (!isMove(order, turn.people)) {
+					// (Its own turn is next: whose it is was only just given a level.)
+					return;
+				}
 				const { id } = order;
-				const why = whyNot(order, turn.seats, host.sim !== undefined);
+				const why = whyNot(order, turn.people, host.sim !== undefined);
 				const known: OrderAnswer | undefined =
 					why === undefined ? this.broken.get(id) : { ok: false, why };
 				if (known) {
@@ -1116,11 +1141,49 @@ export class LeagueHost {
 	// What orders leave behind besides the league, for the same save.
 	private keep(
 		host: HostState,
-		{ seats, boards }: Turn,
-	): Pick<Save, "gms" | "boards"> {
-		const news = seats !== host.seats;
-		host.seats = seats;
-		return { boards, ...(news ? { gms: shownSeats(seats) } : {}) };
+		{ people, boards }: Turn,
+	): Pick<Save, "people" | "boards"> {
+		const shown = shownPeople(people);
+		const news = !same(shown, shownPeople(host.people!));
+		host.people = people;
+		return { boards, ...(news ? { people: shown } : {}) };
+	}
+
+	private turnOf(host: HostState): Turn {
+		return {
+			people: host.people!,
+			ownerKey: this.ownerKey,
+			devicesCalled: (id) => this.room.devicesCalled(id),
+			boards: new Boards(this.room),
+		};
+	}
+
+	// Who is who is known, and theirs are the teams the computer keeps its hands
+	// off: in a league from before there were people, and whatever has been done
+	// to its teams since. Undefined: that's so. False: the room has moved on.
+	private async settlePeople(now: Now): Promise<boolean | undefined> {
+		const { host } = now;
+		if (!host.people) {
+			host.people = peopleBefore(
+				host.seats ?? (await this.room.gms()),
+				host.commissioner,
+			);
+			delete host.seats;
+			delete host.commissioner;
+			return this.save(now, { people: shownPeople(host.people) });
+		}
+		const people = await teamsFor(host.people);
+		if (people === host.people && hasItsTeams(people)) {
+			return;
+		}
+		const times = await this.trying(now, "people");
+		if (times === undefined) {
+			return false;
+		}
+		const turn = this.turnOf(host);
+		turn.people = people;
+		const played = await play(() => setTeams(people, host.people), now.simDay);
+		return this.savePlayed(now, "server.people", played, this.keep(host, turn));
 	}
 
 	// What only a commissioner may ask for, the same way, one at a time.
@@ -1134,7 +1197,7 @@ export class LeagueHost {
 				payloads: [],
 				games: [],
 			},
-			more: Pick<Save, "gms" | "boards" | "saves"> = {},
+			more: Pick<Save, "people" | "boards" | "saves"> = {},
 		) => {
 			const answers = [{ id, answer }];
 			if (!(await this.savePlayed(now, action, played, { answers, ...more }))) {
@@ -1144,7 +1207,7 @@ export class LeagueHost {
 			return true;
 		};
 
-		const why = whyNot(order, host.seats!, host.sim !== undefined);
+		const why = whyNot(order, host.people!, host.sim !== undefined);
 		if (why !== undefined) {
 			return answer({ ok: false, why });
 		}
@@ -1184,7 +1247,7 @@ export class LeagueHost {
 			return answer({ ok: true, version: now.version }, "server.stop");
 		}
 
-		const turn: Turn = { seats: host.seats!, boards: new Boards(this.room) };
+		const turn = this.turnOf(host);
 		let outcome: Outcome;
 		const played = await play(async () => {
 			outcome = await playOrder(order, turn);

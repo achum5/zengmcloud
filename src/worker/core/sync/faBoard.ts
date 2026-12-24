@@ -26,6 +26,7 @@ import { player, team } from "../index.ts";
 import { getContractDemand } from "../contract/index.ts";
 import { getSyncEngine } from "./engineHolder.ts";
 import { syncDebugLog } from "./debugLog.ts";
+import { onlyWatches, partHere } from "./partHere.ts";
 import type { FaBoardEntry, SyncTransport } from "./types.ts";
 import type {
 	FaDayResultItem,
@@ -121,7 +122,8 @@ const boardsPerTeam = (): Map<number, number[]> => {
 
 // This device's own team's current board (for the UI).
 export const getMyFaBoard = (): number[] => {
-	if (!currentTransport) {
+	// (A viewer looks at a team, and at nothing it keeps to itself.)
+	if (!currentTransport || (onlyWatches() && !partHere()?.team)) {
 		return [];
 	}
 	return boardsPerTeam().get(g.get("userTid")) ?? [];

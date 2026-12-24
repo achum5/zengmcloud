@@ -85,6 +85,8 @@ export const asOwner = {
 		),
 };
 
+const DOOR_EVERY_MS = 2300;
+
 // A GM's device: signed in as the game signs one in, with nothing but what the
 // room's rules let it do.
 export const device = async () => {
@@ -95,13 +97,27 @@ export const device = async () => {
 	);
 	const token = signIn.idToken as string;
 	const uid = signIn.localId as string;
-	// What it asks the league's server, stamped with Google's time.
+	// What it asks the league's server, stamped with Google's time. Whoever has
+	// no part in it has one place to ask from, for one thing at a time. (Past
+	// the rules: to see what the server says to what they stop.)
+	const door = `door_${uid}`;
+	let lastAtDoor = 0;
 	const order = async (
 		code: string,
 		{ tid, name, param, key }: ServerOrder,
+		isPastRules = false,
 	) => {
-		const id = crypto.randomUUID();
-		await send(`${firestoreBase}/${documents}:commit`, token, {
+		const isAtDoor = name === "hello" || name === "password";
+		const id = isAtDoor ? door : crypto.randomUUID();
+		if (isAtDoor) {
+			const wait = lastAtDoor + DOOR_EVERY_MS - Date.now();
+			lastAtDoor = Date.now() + Math.max(0, wait);
+			await new Promise((resolve) => {
+				setTimeout(resolve, Math.max(0, wait));
+			});
+		}
+		const by = isPastRules ? ownerToken() : token;
+		await send(`${firestoreBase}/${documents}:commit`, by, {
 			body: {
 				writes: [
 					{
@@ -119,7 +135,7 @@ export const device = async () => {
 						updateTransforms: [
 							{ fieldPath: "at", setToServerValue: "REQUEST_TIME" },
 						],
-						currentDocument: { exists: false },
+						...(isAtDoor ? {} : { currentDocument: { exists: false } }),
 					},
 				],
 			},
@@ -134,13 +150,22 @@ export const device = async () => {
 			send(`${firestoreBase}/${path}`, token, init),
 		// One of the game's own calls (../calls.ts), with the key of whoever makes
 		// it.
-		call: async (code: string, call: ServerCall, key?: string) =>
-			order(code, {
-				tid: call.tid,
-				name: "call",
-				param: await compressSerialized(serializeChangeset(call as any)),
-				key,
-			}),
+		call: async (
+			code: string,
+			call: ServerCall,
+			key?: string,
+			isPastRules?: boolean,
+		) =>
+			order(
+				code,
+				{
+					tid: call.tid,
+					name: "call",
+					param: await compressSerialized(serializeChangeset(call as any)),
+					key,
+				},
+				isPastRules,
+			),
 		// How long the answer to the wake-up took, and what the server says it did.
 		wake: async (code: string) => {
 			const started = performance.now();

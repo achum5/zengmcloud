@@ -17,6 +17,7 @@ const SavedTrades = ({ offers }: View<"savedTrades">) => {
 		gameOver,
 		otherTeamsWantToHire,
 		phase,
+		mpPart,
 		spectator,
 		tradesAfterDeadline,
 	} = useLocal([
@@ -24,6 +25,7 @@ const SavedTrades = ({ offers }: View<"savedTrades">) => {
 		"gameOver",
 		"otherTeamsWantToHire",
 		"phase",
+		"mpPart",
 		"spectator",
 		"tradesAfterDeadline",
 	]);
@@ -35,7 +37,8 @@ const SavedTrades = ({ offers }: View<"savedTrades">) => {
 		gameOver,
 		otherTeamsWantToHire,
 		phase,
-		spectator,
+		// (An assistant GM has all of it to see.)
+		spectator: spectator && !mpPart?.team,
 		tradesAfterDeadline,
 	});
 	if (tradeBlockedReason) {

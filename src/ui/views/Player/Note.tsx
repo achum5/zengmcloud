@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { helpers } from "../../util/helpers.ts";
+import { useLocal } from "../../util/local.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import clsx from "clsx";
 import { Markdown } from "../../components/Markdown.tsx";
@@ -94,6 +95,7 @@ const Note = (
 		hideSeasonLabels,
 	} = props;
 
+	const { mpOnlyWatches } = useLocal(["mpOnlyWatches"]);
 	const [editing, setEditing] = useState(false);
 	const [editedNote, setEditedNote] = useState(initialNote ?? note ?? "");
 
@@ -169,7 +171,7 @@ const Note = (
 	const noteToShow = displayNote ?? fullNote;
 
 	if (fullNote === undefined || fullNote === "") {
-		return (
+		return mpOnlyWatches ? null : (
 			<button
 				type="button"
 				className={clsx("btn btn-secondary", xs ? "btn-xs" : "btn-sm")}
@@ -187,7 +189,7 @@ const Note = (
 	// is being shown somewhere else (a career whose writeups all sit on their
 	// season rows) - there's nothing to print, but there is still plenty to edit.
 	if (editOnly || noteToShow === undefined || noteToShow === "") {
-		return (
+		return mpOnlyWatches ? null : (
 			<button
 				type="button"
 				className={clsx("btn btn-light-bordered", xs ? "btn-xs" : "btn-sm")}
@@ -236,15 +238,17 @@ const Note = (
 					<Markdown>{noteToShow}</Markdown>
 				)}
 			</div>
-			<button
-				type="button"
-				className="btn btn-secondary btn-sm mt-2"
-				onClick={() => {
-					setEditing(true);
-				}}
-			>
-				Edit {name} note
-			</button>
+			{mpOnlyWatches ? null : (
+				<button
+					type="button"
+					className="btn btn-secondary btn-sm mt-2"
+					onClick={() => {
+						setEditing(true);
+					}}
+				>
+					Edit {name} note
+				</button>
+			)}
 		</>
 	);
 };

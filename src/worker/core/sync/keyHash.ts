@@ -1,16 +1,17 @@
-import { seatId } from "../../../common/leagueServer.ts";
+import { deviceIdFrom } from "../../../common/leaguePeople.ts";
+
+const sha256 = async (text: string) =>
+	new Uint8Array(
+		await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)),
+	);
 
 // A key as the league's server knows it (server/key.ts).
-export const hashOf = async (key: string) => {
-	const hash = await crypto.subtle.digest(
-		"SHA-256",
-		new TextEncoder().encode(key),
-	);
-	return [...new Uint8Array(hash)]
+export const hashOf = async (key: string) =>
+	[...(await sha256(key))]
 		.map((byte) => byte.toString(16).padStart(2, "0"))
 		.join("");
-};
 
-// And as much of it as everybody in the room is told, where it is a team's.
-export const seatOf = async (teamKey: string | undefined) =>
-	teamKey === undefined ? undefined : seatId(await hashOf(teamKey));
+// The ID its screen shows (common/leaguePeople.ts), as the server makes it of
+// the uid itself.
+export const deviceIdOf = async (uid: string) =>
+	deviceIdFrom(await sha256(uid));

@@ -11,7 +11,6 @@ import { newRule } from "../src/common/scheduleTime.ts";
 import { game, league, player, season } from "../src/worker/core/index.ts";
 import { g } from "../src/worker/util/index.ts";
 import { idb } from "../src/worker/db/index.ts";
-import { seatOf } from "../src/worker/core/sync/keyHash.ts";
 import { serializeChangeset } from "../src/worker/core/sync/serialize.ts";
 import type { SimDayClaimDoc } from "../src/worker/core/sync/simDayClaimPolicy.ts";
 import { packLeague } from "../src/worker/core/sync/leagueCopy.ts";
@@ -27,7 +26,6 @@ import {
 } from "./league.ts";
 import {
 	allReady,
-	allSeats,
 	conditions,
 	differing,
 	eachTeamOnceADay,
@@ -385,8 +383,9 @@ test("only with the key, only what the main device could do, and only in time", 
 		timeZone: "UTC",
 	});
 	await runUntilDone(room);
-	assert.equal(room.why(strangers), "You don't have a team in this league.");
-	assert.equal(room.why(gms), "Only a commissioner can do that.");
+	for (const id of [strangers, gms]) {
+		assert.equal(room.why(id), "Only a commissioner or mod can do that.");
+	}
 	assert.match(room.why(late)!, /up in time/);
 	for (const id of other) {
 		assert.equal(room.why(id), "The league's server doesn't do that.");
@@ -684,34 +683,57 @@ test("a league starts on the server from the copy its device made, once", async 
 	});
 	const made = await followed(room);
 	const key = hashOfKey("the key");
-	assert.equal(await server(room).begin(key, 2), undefined);
-	assert.equal(room.host.commissioner, key);
+	const mine = { name: "Boss", key, uid: "boss" };
+	assert.equal(await server(room).begin(key, 2, mine), undefined);
+	const { people } = room.shown!;
+	assert.equal(people.length, 1);
+	assert.deepInclude(people[0], {
+		name: "Boss",
+		level: "commissioner",
+		team: { tid: 2 },
+		uids: ["boss"],
+	});
 	// (Its device asks again; and somebody who isn't its commissioner does.)
-	assert.equal(await server(room).begin(key, 2), undefined);
+	assert.equal(await server(room).begin(key, 2, mine), undefined);
+	const another = hashOfKey("another");
 	assert.equal(
-		await server(room).begin(hashOfKey("another"), 3),
+		await server(room).begin(another, 3, {
+			name: "Thief",
+			key: another,
+			uid: "thief",
+		}),
 		"somebody else's",
 	);
-	assert.equal(room.host.commissioner, key);
+	assert.deepEqual(room.shown!.people, people);
 	assert.equal(room.copies.size, 2);
 
 	const host = server(room);
 	await host.wake();
 	assert.equal(g.get("userTid"), 2);
-	assert.deepEqual(await sharedRows(), made);
+	// (All of it, and only their team has a GM now.)
+	assert.deepEqual(g.get("userTids"), [2]);
+	const now = await sharedRows();
+	assert.deepEqual(
+		[...now.keys()].filter((name) => now.get(name) !== made.get(name)),
+		['gameAttributes "userTids"'],
+	);
 	assert.equal(room.abouts.length, 1);
 	const day = room.call("playMenu", "day");
 	await host.wake();
 	assert(room.answer(day).ok);
-	const mine = await sharedRows();
-	assert.equal(await differing(room, mine), 0);
+	const after = await sharedRows();
+	assert.equal(await differing(room, after), 0);
 }, 60_000);
 
 test("there is nothing to start from before the device's copy is up", async () => {
 	const room = await roomJustMade();
 	delete room.atDoor;
 	assert.equal(
-		await server(room).begin(hashOfKey("the key"), 0),
+		await server(room).begin(hashOfKey("the key"), 0, {
+			name: "Boss",
+			key: hashOfKey("the key"),
+			uid: "boss",
+		}),
 		"not here yet",
 	);
 	assert(!room.begun);
@@ -719,9 +741,13 @@ test("there is nothing to start from before the device's copy is up", async () =
 
 test("once a day both copies are made anew, for whoever comes much later", async () => {
 	const room = await roomJustMade();
-	await server(room).begin(hashOfKey("the key"), 0, allSeats()[0]);
-	assert.deepEqual(Object.keys(room.shownGms!), ["0"]);
-	assert.equal(room.shownGms![0]!.seat, await seatOf(teamKey(0)));
+	// (As a device with an older version of the game starts one.)
+	await server(room).begin(hashOfKey("the key"), 0, {
+		name: "GM 0",
+		key: hashOfKey(teamKey(0)),
+		uid: "gm0",
+	});
+	assert.deepEqual(Object.keys(room.shown!.teams), ["0"]);
 	await server(room).wake();
 	assert.equal(room.wakeUps.length, 1);
 	const move = room.move(0, "main.releasePlayer", rosterMove(0));

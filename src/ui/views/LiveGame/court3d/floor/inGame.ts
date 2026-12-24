@@ -101,6 +101,13 @@ import {
 	glassWay,
 } from "../glass.ts";
 import { pairsOf, pairWay } from "../glassPair.ts";
+import {
+	type Greet,
+	LET_UP_STEP,
+	type LetUp,
+	letUpWays,
+	type Stroller,
+} from "../letUp.ts";
 import { isPassed, liveBall } from "../liveBall.ts";
 import {
 	ARMS_LENGTH,
@@ -232,6 +239,8 @@ export type ShotWindow = {
 	left?: number;
 	last?: boolean;
 	lead?: number;
+	// (The game's last, run out: from `release`, given up - see letUp.ts.)
+	letUp?: LetUp;
 	// The line that says how it went (its index in the events).
 	res?: number;
 	// Cut off as it goes up (see shotWindows' `cut`): blocked, or fouled
@@ -1004,7 +1013,11 @@ export const hornWindows = (
 				s.t0 > horn - HORN_LATE &&
 				s.t0 < horn + HORN_LATE,
 		);
-		let L = why === "runOutClock" ? horn - RUN_OUT : horn;
+		// (Decided: played till it is given up - see letUp.ts - and on from
+		// there to the horn, all ten of them strolling: letUpFrames.)
+		const letUp =
+			tl.letUp && Math.abs(tl.letUp.t1 - horn) < 1 ? tl.letUp : undefined;
+		let L = letUp ? letUp.t0 : why === "runOutClock" ? horn - RUN_OUT : horn;
 		if (late) {
 			for (const a of tr.acts) {
 				if (a.t0 >= late.t0 - HORN_LATE && a.t0 <= late.t0) {
@@ -1013,7 +1026,7 @@ export const hornWindows = (
 			}
 			L = Math.min(L, late.t0) - FRAME_MS;
 		}
-		if (holderAt(tl, L - 1) !== ender) {
+		if (holderAt(tl, letUp ? L + 1 : L - 1) !== ender) {
 			continue;
 		}
 		const at = floorSpotOf(tr, L);
@@ -1034,7 +1047,7 @@ export const hornWindows = (
 				break;
 			}
 		}
-		if (ta === undefined) {
+		if (ta === undefined && !letUp) {
 			continue;
 		}
 		const d = Math.hypot(at.x - rimX(team), at.y - COURT_H / 2);
@@ -1042,11 +1055,12 @@ export const hornWindows = (
 			beat: bi,
 			team,
 			shooter: ender,
+			...(letUp ? { letUp } : {}),
 			kind: d <= 9 ? "rim" : d < 21 ? "mid" : "three",
 			made: false,
 			release: L,
 			at,
-			ta,
+			ta: ta ?? L,
 			lose: { how: "keep", by: L },
 		});
 	}
@@ -7654,6 +7668,102 @@ export const spliceFloor = (
 // engine's word - the shooter there, on the tick - put in. With the learned
 // engine's weights (see learned/), its shots by it instead, the whole of each
 // half-court possession - and its turnovers and fouls, up to them.
+// THE LAST OF A GAME DECIDED (see letUp.ts), from when it is given up to the
+// horn: each from where he really is by then and how he is going - off the
+// end of what is played before it, or as the director has them - to where the
+// director has the horn find him.
+const letsUp = (
+	tl: CourtTimeline,
+	win: ShotWindow,
+	letUp: LetUp,
+	// (Played from then, so: none of it, nobody could start.)
+	from: number | undefined,
+	before: TapeFrame[] = [],
+	handle: (pid: number) => number | undefined,
+) => {
+	const { t0, t1, holder, held, to } = letUp;
+	const ta = from ?? t0;
+	const frames = before.filter((f) => ta + f.t < t0 - 1);
+	const last = frames.at(-1);
+	const prev = frames.at(-3) ?? frames[0];
+	const spotOf = (f: TapeFrame | undefined, pid: number): Pt | undefined => {
+		const q = f?.p.find((x) => x[0] === pid);
+		return q && { x: q[1], y: q[2] };
+	};
+	const start = last ? ta + last.t : t0;
+	const men = to.flatMap(([pid]): Stroller[] => {
+		const tr = tl.tracks.get(pid);
+		const at = last ? spotOf(last, pid) : tr && floorSpotOf(tr, t0);
+		const was = last ? spotOf(prev, pid) : tr && floorSpotOf(tr, t0 - 200);
+		const secs = last && prev && last !== prev ? (last.t - prev.t) / 1000 : 0.2;
+		return tr && at
+			? [
+					{
+						pid,
+						team: tr.team,
+						at,
+						v: was
+							? { x: (at.x - was.x) / secs, y: (at.y - was.y) / secs }
+							: { x: 0, y: 0 },
+					},
+				]
+			: [];
+	});
+	if (men.length !== 10) {
+		return;
+	}
+	const greets: Greet[] = [];
+	const ways = letUpWays(
+		men,
+		{ ...letUp, t0: start },
+		to,
+		letUp.greets,
+		greets,
+	);
+	for (let k = last ? 1 : 0; k < ways[0]!.length; k++) {
+		const t = Math.min(t1, start + k * LET_UP_STEP);
+		const h = ways[men.findIndex((m) => m.pid === holder)]![k]!;
+		frames.push({
+			t: t - ta,
+			f: k,
+			b: [h.x, h.y, 3, holder],
+			p: men.map((m, i) => {
+				const { x, y } = ways[i]![k]!;
+				return [
+					m.pid,
+					x,
+					y,
+					0,
+					m.pid !== holder ? "stroll" : t < held ? "dribble" : "hold",
+					0,
+				];
+			}),
+		});
+	}
+	spliceFloor(
+		tl,
+		{ ...win, ta, release: t1, lose: { how: "keep", by: t1 } },
+		frames,
+	);
+	beatsOnFloor(tl, ta, t1, handle);
+	for (const g of greets) {
+		for (const [i, pid] of g.pids.entries()) {
+			const me = g.at[i]!;
+			const way = i === 0 ? 1 : -1;
+			const acts = tl.tracks.get(pid)!.acts;
+			acts.push({
+				t0: g.met,
+				t1: g.shook,
+				anim: g.style,
+				look: { x: me.x + way * g.u.x * 8, y: me.y + way * g.u.y * 8 },
+			});
+			if (g.word) {
+				acts.push({ t0: g.shook, t1, anim: "talk", look: g.at[1 - i]! });
+			}
+			acts.sort((a, b) => a.t0 - b.t0);
+		}
+	}
+};
 export const withFloor = (
 	tl: CourtTimeline & { from?: number },
 	events: readonly RawEvent[],
@@ -7732,7 +7842,7 @@ export const withFloor = (
 			// since, the ball in the air there now, or his dribble picked up,
 			// from as soon after as it is in a man's hands to do with as he
 			// likes: not left to the director.)
-			let ta = learnedTa(first);
+			let ta = first.letUp?.t0 === first.ta ? first.ta : learnedTa(first);
 			let ten = tenAt(tl, ta);
 			let h = holderAt(tl, ta);
 			while (
@@ -7744,7 +7854,10 @@ export const withFloor = (
 				h = holderAt(tl, ta);
 			}
 			const got =
-				ten && h !== undefined && !pickedUp(tl, ta)
+				ten &&
+				h !== undefined &&
+				!pickedUp(tl, ta) &&
+				ta <= first.release - LEARNED_LEAST
 					? learnedFrames(
 							nets,
 							tl,
@@ -7758,7 +7871,17 @@ export const withFloor = (
 							turns.findLast((x) => x.t <= ta && x.def !== first.team)?.men,
 						)
 					: undefined;
-			if (got) {
+			if (first.letUp) {
+				letsUp(
+					tl,
+					first,
+					first.letUp,
+					got ? ta : undefined,
+					got?.frames,
+					(pid) => levelOf(rated.get(pid), ["drb"]),
+				);
+				played.push([got ? ta : first.letUp.t0, first.letUp.t1]);
+			} else if (got) {
 				spliceFloor(
 					tl,
 					{

@@ -46,12 +46,13 @@ test("encode then decode round-trips the code and config", () => {
 	assert.deepStrictEqual(result.config, config);
 });
 
-test("a commissioner's invite carries their key, and any other none", () => {
-	const theirs = decodeSyncInvite(encodeSyncInvite("room", config, "the key"));
-	assert.deepStrictEqual(theirs, {
+test("an invite from before there were roles has its keys read", () => {
+	const before = `zgm1:${btoa(JSON.stringify({ c: "room", f: config, k: "one", t: "two" }))}`;
+	assert.deepStrictEqual(decodeSyncInvite(before), {
 		code: "room",
 		config,
-		commissionerKey: "the key",
+		commissionerKey: "one",
+		deviceKey: "two",
 	});
 	assert.deepStrictEqual(decodeSyncInvite(encodeSyncInvite("room", config)), {
 		code: "room",

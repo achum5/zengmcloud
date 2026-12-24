@@ -21,11 +21,13 @@ import {
 	askServerToCall,
 	isCommissioner,
 	leagueServer,
+	maySim,
 	simmedByServer,
 	whyResting,
 } from "./leagueServer.ts";
 import { joinedMatesGame, whyWaitsForLiveGame } from "./liveGameCalls.ts";
 import { decideOwnGameSimCall, isOwnGameSimCall } from "./ownGameSimGate.ts";
+import { onlyWatches, partHere } from "./partHere.ts";
 import { turnDown } from "./refusals.ts";
 import { whoAsksFor } from "./serverCalls.ts";
 
@@ -43,7 +45,7 @@ export const inServerLeague = async () => {
 	);
 };
 
-// (Stop, in a commissioner's menu while the league's server sims.)
+// (Stop, in the menu of whoever may have it sim, while the league's server sims.)
 const stopsServer = (type: string, name: string, param: unknown) =>
 	type === "playMenu" &&
 	PLAY_MENU_SIM_AUTHORITY_EXEMPT.has(name) &&
@@ -66,10 +68,16 @@ const whyNotAsked = async (type: string, name: string, param: unknown) => {
 		const decision = await decideOwnGameSimCall(param);
 		return decision.allow ? undefined : decision.reason;
 	}
-	if (whoAsksFor(type, name) === "commissioner" && !isCommissioner()) {
+	const who = whoAsksFor(type, name);
+	if (who === "gm" && onlyWatches()) {
+		return partHere()?.team
+			? "Only the team's GM can do that."
+			: "You don't have a team in this league.";
+	}
+	if (who === "mod" ? !maySim() : who === "commissioner" && !isCommissioner()) {
 		return isSimAuthorityLockedCall(type, name)
 			? "The league's server is in charge of simming."
-			: "Only a commissioner can do that.";
+			: `Only a commissioner${who === "mod" ? " or mod" : ""} can do that.`;
 	}
 	return whyWaitsForLiveGame(type, name);
 };
@@ -82,7 +90,9 @@ export const callInServerLeague = async (
 	const isHere =
 		type === "undoLog" && name === "undo"
 			? !(typeof param === "number" && param >= SERVER_UNDO_FROM)
-			: whoAsksFor(type, name) === "here";
+			: whoAsksFor(type, name) === "here" ||
+				// (The school somebody looks at who has none of their own.)
+				(name === "collegeFollowSchool" && onlyWatches());
 	if (isHere && !stopsServer(type, name, param)) {
 		return changeTracker.runSuppressed(runHere);
 	}

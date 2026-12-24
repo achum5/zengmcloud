@@ -38,6 +38,7 @@ import { relativeTime } from "../../util/relativeTime.ts";
 import { router } from "../../router/index.ts";
 import { confirmPlayMenuAdvance } from "../../util/confirmPlayMenuAdvance.tsx";
 import { stayOrLeaveOpen } from "../../util/stayOrLeaveOpen.ts";
+import { useRunsLeague } from "../../util/whoMay.ts";
 
 const TWO_MONTHS_IN_MILLISECONDS = 2 * 30 * 24 * 60 * 60 * 1000;
 const ONE_WEEK_IN_MILLISECONDS = 7 * 24 * 60 * 60 * 1000;
@@ -101,6 +102,7 @@ const getResultsGroupedDefault = ({
 	godMode,
 	socialFeed,
 	rotationPlans,
+	runsLeague,
 	inLeague,
 	onHide,
 	playMenuOptions,
@@ -110,6 +112,7 @@ const getResultsGroupedDefault = ({
 	godMode: boolean;
 	socialFeed: boolean;
 	rotationPlans: boolean;
+	runsLeague: boolean;
 	inLeague: boolean;
 	onHide: () => void;
 	playMenuOptions: LocalStateUI["playMenuOptions"];
@@ -144,6 +147,10 @@ const getResultsGroupedDefault = ({
 		}
 
 		if (menuItem.rotationPlans && !rotationPlans) {
+			return false;
+		}
+
+		if (menuItem.runsLeague && !runsLeague) {
 			return false;
 		}
 
@@ -489,6 +496,7 @@ const getResultsGrouped = async ({
 	godMode,
 	socialFeed,
 	rotationPlans,
+	runsLeague,
 	hideDisabledTeams,
 	inLeague,
 	mode,
@@ -502,6 +510,7 @@ const getResultsGrouped = async ({
 	godMode: boolean;
 	socialFeed: boolean;
 	rotationPlans: boolean;
+	runsLeague: boolean;
 	hideDisabledTeams: LocalStateUI["hideDisabledTeams"];
 	inLeague: boolean;
 	mode: Mode | undefined;
@@ -546,6 +555,7 @@ const getResultsGrouped = async ({
 			godMode,
 			socialFeed,
 			rotationPlans,
+			runsLeague,
 			inLeague,
 			onHide,
 			playMenuOptions,
@@ -832,6 +842,7 @@ const CommandPaletteInner = ({ onHide }: { onHide: () => void }) => {
 		"teamInfoCache",
 	]);
 	const inLeague = lid !== undefined;
+	const runsLeague = useRunsLeague();
 	const collegeSideTid = useCollegeTeamTid();
 	// (The college side's Play menu has the college season's stops.)
 	const playMenuOptions =
@@ -860,6 +871,7 @@ const CommandPaletteInner = ({ onHide }: { onHide: () => void }) => {
 				godMode,
 				socialFeed,
 				rotationPlans,
+				runsLeague,
 				hideDisabledTeams,
 				inLeague,
 				mode,
@@ -885,6 +897,7 @@ const CommandPaletteInner = ({ onHide }: { onHide: () => void }) => {
 		godMode,
 		socialFeed,
 		rotationPlans,
+		runsLeague,
 		hideDisabledTeams,
 		inLeague,
 		mode,

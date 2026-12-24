@@ -387,7 +387,7 @@ const Depth = ({
 		<>
 			<MoreLinks type="team" page="depth" tid={tid} />
 			<p>
-				{__SPORT === "football" ? (
+				{__SPORT === "football" && editable ? (
 					<>
 						Click or drag row handles to move players between the starting
 						lineup <span className="table-info legend-square" /> and the bench{" "}

@@ -330,6 +330,8 @@ export const getSettingsFromGameAttributes = (
 export const getInitialSettings = (): Settings => {
 	return {
 		...getSettingsFromGameAttributes((key) => g.get(key)),
+		// (The league's own, also where this device only watches.)
+		spectator: g.getRaw("spectator"),
 		confs: g.get("confs"),
 		numActiveTeams: g.get("numActiveTeams"),
 	};

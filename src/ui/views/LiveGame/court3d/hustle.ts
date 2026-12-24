@@ -83,6 +83,9 @@ export const looseBalls = (
 ): Loose[] => {
 	const { ball } = tl;
 	const out: Loose[] = [];
+	// (The game over, one tossed up or let go of is nobody's to go after.)
+	const over =
+		tl.beats.findLast((b) => b.type === "gameOver")?.actionStart ?? Infinity;
 	for (let i = 1; i < ball.length; i++) {
 		const s = ball[i]!;
 		if (!loose(s) || loose(ball[i - 1]!)) {
@@ -99,7 +102,7 @@ export const looseBalls = (
 		const free = s.t0;
 		const first = i;
 		i = j - 1;
-		if (!bounced || free < from) {
+		if (!bounced || free < from || free >= over) {
 			continue;
 		}
 		const by =

@@ -89,7 +89,8 @@ const happened = count(
 			: [],
 	),
 );
-const notOnce = [...new Set([...asked.keys(), ...happened.keys()])].filter(
+// (A team nobody has is the computer's, which signs whom it likes.)
+const notOnce = [...asked.keys()].filter(
 	(key) => asked.get(key) !== happened.get(key),
 );
 

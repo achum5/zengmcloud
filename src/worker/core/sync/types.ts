@@ -14,6 +14,7 @@ import type { LiveGameChatMessage } from "../../../common/liveGameChat.ts";
 import type {
 	LeagueServer,
 	OrderAnswer,
+	SentOrder,
 	ServerOrder,
 } from "../../../common/leagueServer.ts";
 
@@ -603,12 +604,12 @@ export interface SyncTransport {
 
 	// For the league's own server (leagueServer.ts): an order to it, the answer
 	// once there is one, and a call to wake it (false: it didn't come).
-	sendOrder?(id: string, order: ServerOrder): Promise<void>;
+	sendOrder?(id: string, order: ServerOrder): Promise<SentOrder>;
 	subscribeOrderAnswer?(
-		id: string,
+		sent: SentOrder,
 		onAnswer: (answer: OrderAnswer) => void,
 	): () => void;
-	fetchOrderAnswer?(id: string): Promise<OrderAnswer | undefined>;
+	fetchOrderAnswer?(sent: SentOrder): Promise<OrderAnswer | undefined>;
 	wakeServer?(url: string): Promise<boolean>;
 
 	// Stamp/clear the sim authority's "actively advancing" lease on the shared

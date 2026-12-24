@@ -86,7 +86,7 @@ const updateMeta = async (
 					delete l.schoolRegion;
 					delete l.schoolImgURL;
 					if (school) {
-						if (g.get("spectator")) {
+						if (g.getRaw("spectator")) {
 							l.teamName = school.name;
 							l.teamRegion = school.region;
 							l.imgURL = school.imgURL;

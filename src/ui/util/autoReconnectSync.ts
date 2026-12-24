@@ -25,11 +25,11 @@ export type StoredSync = {
 	// invite. Absent for ordinary rooms, which use the built-in project. Persisted
 	// so an auto-reconnect after a refresh restores the same project.
 	firebaseConfig?: FirebaseConfig;
-	// Joined by the commissioner's invite of a league with its own server.
+	// What a league's own server knows this device by. (Every league in a room
+	// has one, from its first connect on: it may get a server.)
+	deviceKey?: string;
+	// From before there were roles: what makes whoever has it the commissioner.
 	commissionerKey?: string;
-	// What such a league's server knows this device's GM by. (Every league in a
-	// room has one, from its first connect on: it may get a server.)
-	teamKey?: string;
 	// Just put online: the server it is to have, till that is up.
 	server?: OwnServer;
 };
@@ -55,8 +55,9 @@ const read = (raw: string | null): StoredSync | undefined => {
 				...(typeof parsed.commissionerKey === "string"
 					? { commissionerKey: parsed.commissionerKey }
 					: {}),
-				...(typeof parsed.teamKey === "string"
-					? { teamKey: parsed.teamKey }
+				// (It was a team's once.)
+				...(typeof (parsed.deviceKey ?? parsed.teamKey) === "string"
+					? { deviceKey: parsed.deviceKey ?? parsed.teamKey }
 					: {}),
 				...(isOwnServer(parsed.server) ? { server: parsed.server } : {}),
 			};
@@ -99,7 +100,7 @@ export const setStoredSync = (lid: number, session: StoredSync) => {
 				? { firebaseConfig: session.firebaseConfig }
 				: {}),
 			commissionerKey: session.commissionerKey,
-			teamKey: session.teamKey,
+			deviceKey: session.deviceKey,
 			server: session.server,
 		}),
 	);
@@ -116,10 +117,24 @@ export const newOnlineLeague = ({
 	isHost: false,
 	pendingJoin: true,
 	firebaseConfig: config,
-	commissionerKey: newKey(),
-	teamKey: newKey(),
+	deviceKey: newKey(),
 	server,
 });
+
+// This device's key for a league it isn't in yet: the same one each time it's
+// tried, as a password is used up by the first.
+const JOINING = "syncJoining";
+export const keyToJoinWith = (code: string): string => {
+	try {
+		const joining = JSON.parse(safeLocalStorage.getItem(JOINING)!);
+		if (joining.code === code && typeof joining.key === "string") {
+			return joining.key;
+		}
+	} catch {}
+	const key = newKey();
+	safeLocalStorage.setItem(JOINING, JSON.stringify({ code, key }));
+	return key;
+};
 
 export const clearStoredSync = (lid: number) => {
 	safeLocalStorage.removeItem(key(lid));
@@ -165,9 +180,9 @@ const withAnswerDeadline = <T>(promise: Promise<T>) =>
 		);
 	});
 
-const keysOf = ({ commissionerKey, teamKey }: StoredSync) => ({
+const keysOf = ({ commissionerKey, deviceKey }: StoredSync) => ({
 	commissioner: commissionerKey,
-	team: teamKey,
+	device: deviceKey,
 });
 
 const liveDeps: ReconnectDeps = {
@@ -199,8 +214,8 @@ const liveDeps: ReconnectDeps = {
 	},
 	stored: (lid) => {
 		const session = getStoredSync(lid);
-		if (session && session.teamKey === undefined) {
-			session.teamKey = newKey();
+		if (session && session.deviceKey === undefined) {
+			session.deviceKey = newKey();
 			setStoredSync(lid, session);
 		}
 		return session;

@@ -155,6 +155,11 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 				}
 			}
 		}
+		// (The game given up on, nobody counts his steps, and he doesn't either:
+		// see letUp.ts.)
+		if (tl.letUp && s.t0 >= tl.letUp.t0) {
+			continue;
+		}
 		// (Picked up off his dribble and put straight back down on it: it never
 		// came up into his hands - a dribble is his the once.)
 		if (

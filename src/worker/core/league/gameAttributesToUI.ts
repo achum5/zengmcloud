@@ -7,6 +7,11 @@ import type {
 import { unwrapGameAttribute } from "../../../common/unwrapGameAttribute.ts";
 import { gameAttributesSyncedToUi } from "../../../common/gameAttributesSyncedToUi.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
+import {
+	isCoCommissionerHere,
+	onlyWatches,
+	partHere,
+} from "../sync/partHere.ts";
 
 const gameAttributesToUI = async (
 	gameAttributes: GameAttributesLeagueWithHistory,
@@ -18,6 +23,14 @@ const gameAttributesToUI = async (
 			(update as any)[key] = unwrapGameAttribute(gameAttributes, key);
 			updated = true;
 		}
+	}
+
+	// (What an online league lets this device's person do: partHere.ts.)
+	if (Object.hasOwn(update, "spectator") && onlyWatches()) {
+		update.spectator = true;
+	}
+	if (Object.hasOwn(update, "godMode") && partHere() !== undefined) {
+		update.godMode &&= isCoCommissionerHere();
 	}
 
 	// The phase the screen has while a game whose tip-off moved it on is still

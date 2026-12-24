@@ -33,40 +33,33 @@ describe("an online league's link", () => {
 		assert.deepEqual(readInvite(link), { code, config: odd });
 	});
 
-	test("for its commissioners has their key too", () => {
-		const invite = { code, config, commissionerKey: "0a1b2c" };
-		const link = inviteLink("https://play.example.com", invite);
-		assert.isTrue(link.endsWith("~0a1b2c"));
-		assert.deepEqual(readInvite(link), invite);
-		const odd = {
-			...invite,
-			config: { ...config, authDomain: "auth.example.com" },
-		};
-		assert.deepEqual(
-			readInvite(inviteLink("https://play.example.com", odd)),
-			odd,
-		);
-		assert.isUndefined(readInvite(`${link}~more~yet`));
+	test("from before there were roles can have keys at its end", () => {
+		const link = inviteLink("https://play.example.com", { code, config });
+		assert.deepEqual(readInvite(`${link}~0a1b2c`), {
+			code,
+			config,
+			commissionerKey: "0a1b2c",
+		});
+		assert.deepEqual(readInvite(`${link}~~3d4e5f`), {
+			code,
+			config,
+			deviceKey: "3d4e5f",
+		});
+		assert.deepEqual(readInvite(`${link}~0a1b2c~3d4e5f`), {
+			code,
+			config,
+			commissionerKey: "0a1b2c",
+			deviceKey: "3d4e5f",
+		});
+		assert.isUndefined(readInvite(`${link}~more~and~yet`));
 	});
 
-	test("for a GM's other devices has their team's key, last", () => {
-		for (const keys of [
-			{ teamKey: "3d4e5f" },
-			{ commissionerKey: "0a1b2c", teamKey: "3d4e5f" },
-		]) {
-			const invite = { code, config, ...keys };
-			const link = inviteLink("https://play.example.com", invite);
-			assert.isTrue(link.endsWith("~3d4e5f"));
-			assert.deepEqual(readInvite(link), invite);
-			const odd = {
-				...invite,
-				config: { ...config, authDomain: "auth.example.com" },
-			};
-			assert.deepEqual(
-				readInvite(inviteLink("https://play.example.com", odd)),
-				odd,
-			);
-		}
+	test("has nobody's keys in it", () => {
+		const theirs = { code, config, commissionerKey: "0a1b2c", deviceKey: "3d" };
+		assert.strictEqual(
+			inviteLink("https://play.example.com", theirs),
+			inviteLink("https://play.example.com", { code, config }),
+		);
 	});
 
 	test("of the game's own project is the code alone", () => {

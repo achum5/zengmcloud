@@ -1,4 +1,6 @@
 import { COURT_W, dist, type Pt, type Side } from "./geometry.ts";
+import { bodyOf, poseAt, skeleton } from "./poses.ts";
+import { sameEverywhere } from "./sameMath.ts";
 import { hash01 } from "./stepper.ts";
 
 // THE TWO TEAMS TOGETHER AFTER A GAME, the NBA's way - no line. Every man
@@ -167,6 +169,17 @@ export const greetingOf = (a: Mingler, b: Mingler, seed: number): Greeting => {
 		word: style === "dapHug" || w > 0.6 ? 0 : 1400 + w * 4000,
 	};
 };
+
+// After the game, dapping a man up: the two stand this far
+// apart (feet, middle to middle, the way they face) and this far over to
+// each one's right of the other - each one's right hand where the other's
+// is, gripped.
+export const [DAP_APART, DAP_SIDE] = sameEverywhere(() => {
+	const sk = skeleton(bodyOf(), poseAt("dap", 0.5));
+	return [2 * sk.armR.end.f, -2 * sk.armR.end.s];
+});
+// (Pulled into a hug, nearer - see HUG_APART.)
+export const DAP_MS = 800;
 
 // How the two of them stand to each other at a spot, `apart` the way they
 // face and `aside` over to each one's right of the other: as they come at it

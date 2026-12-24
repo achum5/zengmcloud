@@ -1,13 +1,22 @@
 import { isSchoolTid } from "../../../common/college.ts";
 import { LEAGUE_DATABASE_VERSION } from "../../../common/constants.ts";
 import {
+	gmOf,
+	isGm,
+	LEVEL_NAMES,
+	type OnlinePeople,
+	type PartHere,
+} from "../../../common/leaguePeople.ts";
+import {
 	SEEN_EVERY_MS,
 	type MpRoom,
 	type OnlineAbout,
 	type OnlineCopy,
 	type OnlineGms,
 	type OnlineSaves,
+	type OnlineViewers,
 } from "../../../common/onlineLeague.ts";
+import { escapeXml } from "../../../common/uniform.ts";
 import { league } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
@@ -16,6 +25,7 @@ import {
 	helpers,
 	local,
 	lock,
+	logEvent,
 	sim,
 	toUI,
 	updatePlayMenu,
@@ -23,27 +33,30 @@ import {
 } from "../../util/index.ts";
 import { afterAction } from "./afterAction.ts";
 import { checkApplyGuard } from "./applyGuard.ts";
-import { resolveSyncLocalName } from "./connect.ts";
+import gameAttributesToUI from "../league/gameAttributesToUI.ts";
+import { refreshSyncUIState, resolveSyncLocalName } from "./connect.ts";
 import { syncDebugLog } from "./debugLog.ts";
 import { deviceSaves } from "./deviceSaves.ts";
 import { beginEdit } from "./editTurns.ts";
 import { getSyncEngine } from "./engineHolder.ts";
 import { firebaseConfig, type FirebaseConfig } from "./firebaseConfig.ts";
 import { COPY_FORMAT, packLeague } from "./leagueCopy.ts";
+import { deviceIdOf } from "./keyHash.ts";
 import {
-	askServerForTeam,
-	askServerToFreeTeam,
+	askServerOfPeople,
 	inChargeHere,
 	isCommissioner,
 	keepOwn,
 	leagueServer,
-	seatHere,
+	sayHello,
+	serverKeys,
 	simmedByServer,
 } from "./leagueServer.ts";
 import { isWatchingLiveBroadcast } from "./liveWatchGate.ts";
 import { loadSyncBackend } from "./loadSyncBackend.ts";
 import { RESULTS, tryDiscordLink, type DiscordHook } from "./discord.ts";
 import { openDiscordForum, setDiscordRoom } from "./discordRoom.ts";
+import { keepPartHere, partHere } from "./partHere.ts";
 import type { Room, RoomDiscord } from "./roomDoor.ts";
 import { seasonOver, stageText } from "./stageText.ts";
 import { readAppliedVersion } from "./v2/applyVersion.ts";
@@ -71,6 +84,8 @@ const isPhone = () =>
 // away in the middle of it holds the others up this long.
 const COPY_TURN_MS = 10 * 60_000;
 const COPY_TRIES = 5;
+// (There can be a great many of them, and nobody waits for one.)
+const VIEWER_SEEN_EVERY_MS = 6 * 60 * 60_000;
 // A device's own saves of a league that has a server.
 const SAVE_EVERY_MS = 86_400_000;
 const SAVE_AGAIN_MS = 30 * 60_000;
@@ -94,9 +109,18 @@ type Keeping = {
 	saves: OnlineSaves | undefined;
 	about: string | undefined;
 	triedSavingAt: number;
-	saidName: string | undefined;
 	saidHereAt: number;
-	saidHereTid: number | undefined;
+	saidHere: string | undefined;
+	// (In a league with a server.)
+	people: OnlinePeople | undefined;
+	peopleSeen: Record<string, number>;
+	// (When the Multiplayer page last wanted to know who's here.)
+	lookingAt: number;
+	viewers: OnlineViewers | undefined;
+	deviceId: string | undefined;
+	sayingHello: boolean;
+	// (Which it has heard, from somebody not on its list yet.)
+	heard: string | undefined;
 };
 
 let keeping: Keeping | undefined;
@@ -127,6 +151,10 @@ const show = (keep: Keeping) => {
 			lost: keep.discord.lost,
 		},
 		saves: keep.saves,
+		people: keep.people,
+		peopleSeen: keep.peopleSeen,
+		viewers: keep.viewers,
+		deviceId: keep.deviceId,
 	};
 	void toUI("updateLocal", [{ mpRoom }]);
 };
@@ -384,62 +412,164 @@ const edit = async (change: () => Promise<void>) => {
 	await toUI("realtimeUpdate", [["gameAttributes"]]);
 };
 
-// The same in a league with a server of its own, which knows its GMs by their
-// keys: whatever team is this one's is this device's.
-const keepSeat = async (keep: Keeping, room: Room) => {
-	if (keep.gms === undefined || !leagueServer()) {
+const switchHere = async (tid: number) => {
+	await league.setGameAttributes({ userTid: tid });
+	await updateStatus();
+	await updatePlayMenu();
+	await toUI("realtimeUpdate", [["firstRun"]]);
+};
+
+const sayPart = ({ level, team }: PartHere, before: PartHere) => {
+	const say = (text: string) => {
+		logEvent({
+			type: "info",
+			text,
+			extraClass: "",
+			persistent: true,
+			saveToDb: false,
+		});
+	};
+	const nameOf = (tid: number) => {
+		const t = g.get("teamInfoCache")[tid];
+		return t ? escapeXml(`${t.region} ${t.name}`) : "team";
+	};
+	const jobOf = (part: PartHere) =>
+		isGm(part)
+			? `the GM of the ${nameOf(part.team!.tid)}`
+			: `an assistant GM of the ${nameOf(part.team!.tid)}`;
+	if (JSON.stringify(team) !== JSON.stringify(before.team)) {
+		say(
+			team
+				? `You're now ${jobOf({ team })}.`
+				: `You're no longer ${jobOf(before)}.`,
+		);
+	}
+	if (level !== before.level) {
+		const named = LEVEL_NAMES[level ?? before.level!].toLowerCase();
+		const a = (level ?? before.level) === "commissioner" ? "the" : "a";
+		say(
+			level ? `You're now ${a} ${named}.` : `You're no longer ${a} ${named}.`,
+		);
+	}
+};
+
+// Who this device's person is, from here on (partHere.ts), and the team it
+// shows.
+const setPart = async (now: PartHere) => {
+	const before = partHere();
+	const teamWas = before?.team?.tid;
+	if (JSON.stringify(before) !== JSON.stringify(now)) {
+		await keepPartHere(now);
+	}
+	const { said, ...part } = now;
+	const { said: heard, ...partBefore } = before ?? {};
+	if (!before || JSON.stringify(part) !== JSON.stringify(partBefore)) {
+		refreshSyncUIState();
+		await gameAttributesToUI({
+			godMode: g.get("godMode"),
+			spectator: g.getRaw("spectator"),
+		} as any);
+		await updatePlayMenu();
+		if (before) {
+			sayPart(part, partBefore);
+		}
+		await toUI("realtimeUpdate", [["firstRun"]]);
+	}
+	const tid = now.team?.tid;
+	if (
+		tid !== undefined &&
+		tid !== g.get("userTid") &&
+		// (Whoever runs the league may look at another.)
+		(!isCommissioner() || (before && tid !== teamWas))
+	) {
+		await switchHere(tid);
+	}
+};
+
+// WHO IS WHO, as the league's server has it (common/leaguePeople.ts). It knows
+// a device by its uid, till Google gives that another, and by its key, once it
+// has been told: somebody new to it by their ID says hello with theirs, and so
+// does whoever had a part and isn't on its list.
+const keepPart = async (keep: Keeping, room: Room) => {
+	const { people } = keep;
+	if (!people) {
 		return;
 	}
-	const missing = !g.get("teamInfoCache")[g.get("userTid")];
-	if (missing) {
+	if (!g.get("teamInfoCache")[g.get("userTid")]) {
 		// (A rewind to before there was such a team.)
 		await switchHere(g.get("userTids")[0] ?? 0);
 	}
-	const seat = await seatHere();
-	const gms = Object.entries(keep.gms).filter(([, { name }]) => name !== "");
+	const me = people.people.find(({ uids }) => uids.includes(room.uid));
+	const before = partHere();
 	const name = await resolveSyncLocalName();
-	const mine = gms.find(([, gm]) => gm.seat === seat);
-	let tid = g.get("userTid");
-	if (mine) {
-		if (Number(mine[0]) !== tid && !isCommissioner()) {
-			await switchHere(Number(mine[0]));
+	const hello = JSON.stringify([room.uid, name]);
+	if (me) {
+		const { id, level, team } = me;
+		const said = before?.id === id ? before.said : keep.heard;
+		await setPart({ id, level, team, said });
+		const own = isGm(me) || !team ? me.own : gmOf(people.people, team.tid)?.own;
+		if (own) {
+			await keepOwn(
+				own === me.own ? own : { followSid: own.userSid ?? own.followSid },
+			);
 		}
-		tid = Number(mine[0]);
-		if (mine[1].own) {
-			await keepOwn(mine[1].own);
-		}
-		// (Two devices of one GM may each have a name for them: the last to
-		// open the league.)
-		if (mine[1].name === name) {
+		if (said === hello) {
 			return;
 		}
-	} else {
-		// (From before it had its keys; or new, and nobody's.)
-		const before = gms.find(([, { uid }]) => uid === room.uid);
-		if (before) {
-			tid = Number(before[0]);
-		} else if (keep.gms[tid] || !g.get("userTids").includes(tid)) {
-			return;
-		}
-	}
-	if (keep.saidName === name) {
+	} else if (
+		before &&
+		before.id === undefined &&
+		(serverKeys().commissioner === undefined ||
+			people.people.some(({ level }) => level === "commissioner"))
+	) {
 		return;
 	}
-	keep.saidName = name;
+	if (keep.sayingHello || !leagueServer()) {
+		return;
+	}
+	keep.sayingHello = true;
 	try {
-		await askServerForTeam(tid, name);
-	} catch (error) {
-		keep.saidName = undefined;
-		throw error;
+		const known = await sayHello(name);
+		if (!isCurrent(keep)) {
+			return;
+		}
+		if (known) {
+			keep.heard = hello;
+			if (me) {
+				await setPart({ ...partHere(), said: hello });
+			}
+		} else if (!me) {
+			await setPart({});
+		}
+	} finally {
+		keep.sayingHello = false;
+	}
+};
+
+// (By whoever's device this is, and once in a long while of the many who only
+// watch.)
+const sayHereToServer = async (keep: Keeping, room: Room) => {
+	const part = partHere();
+	if (!part) {
+		return;
+	}
+	const isViewer = part.id === undefined;
+	const name = await resolveSyncLocalName();
+	const saying = JSON.stringify([name, isViewer]);
+	if (
+		keep.saidHere !== saying ||
+		Date.now() - keep.saidHereAt >=
+			(isViewer ? VIEWER_SEEN_EVERY_MS : SEEN_EVERY_MS)
+	) {
+		keep.saidHere = saying;
+		keep.saidHereAt = Date.now();
+		await room.sayWhoIsHere(keep.deviceId!, name, isViewer);
 	}
 };
 
 // This device's team is its GM's, by name, and one the computer keeps its
 // hands off.
 const keepTeam = async (keep: Keeping, room: Room) => {
-	if (simmedByServer()) {
-		return keepSeat(keep, room);
-	}
 	const tid = g.get("userTid");
 	const there = keep.gms?.[tid];
 	if (keep.gms === undefined || there?.name === "") {
@@ -473,14 +603,31 @@ const keepTeam = async (keep: Keeping, room: Room) => {
 
 // Who has been here and when, as of now.
 const lookAround = async (keep: Keeping) => {
-	if (keep.room) {
-		keep.seen = await keep.room.readSeen();
-		show(keep);
+	const { room, people } = keep;
+	if (!room) {
+		return;
+	}
+	if (!simmedByServer()) {
+		keep.seen = await room.readSeen();
+	} else if (people) {
+		[keep.peopleSeen, keep.viewers] = await Promise.all([
+			room.readPeopleSeen(people),
+			room.readViewers(people),
+		]);
+	}
+	show(keep);
+};
+
+// (Another one, just now.)
+export const sayNameInRoom = () => {
+	if (keeping) {
+		void tickSafely(keeping);
 	}
 };
 
 export const whoIsHere = async () => {
 	if (keeping) {
+		keeping.lookingAt = Date.now();
 		await lookAround(keeping).catch(() => {});
 	}
 };
@@ -514,27 +661,34 @@ const tick = async (keep: Keeping) => {
 		return;
 	}
 	const engine = getSyncEngine()!;
+	if (simmedByServer()) {
+		if (!keep.saves) {
+			keep.saves = { saves: [], rewinds: [] };
+			keep.stops.push(
+				room.onSaves((saves) => {
+					keep.saves = saves;
+					show(keep);
+				}),
+			);
+		}
+		await sayHereToServer(keep, room);
+		await keepPart(keep, room);
+		// (Whoever they turned out to be.)
+		await sayHereToServer(keep, room);
+		return;
+	}
 	const tid = g.get("userTid");
 	if (
 		Date.now() - keep.saidHereAt >= SEEN_EVERY_MS ||
-		keep.saidHereTid !== tid
+		keep.saidHere !== String(tid)
 	) {
 		keep.saidHereAt = Date.now();
-		keep.saidHereTid = tid;
+		keep.saidHere = String(tid);
 		await room.sayHere(tid, await resolveSyncLocalName());
 		await lookAround(keep);
 	}
-	if (simmedByServer() && !keep.saves) {
-		keep.saves = { saves: [], rewinds: [] };
-		keep.stops.push(
-			room.onSaves((saves) => {
-				keep.saves = saves;
-				show(keep);
-			}),
-		);
-	}
 	await keepTeam(keep, room);
-	if (inChargeHere() && !leagueServer() && engine.isCaughtUp()) {
+	if (inChargeHere() && engine.isCaughtUp()) {
 		const about = await leagueAbout();
 		const json = JSON.stringify(about);
 		keep.about ??= JSON.stringify((await room.readAbout()) ?? null);
@@ -603,9 +757,15 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 		saves: undefined,
 		about: undefined,
 		triedSavingAt: 0,
-		saidName: undefined,
 		saidHereAt: 0,
-		saidHereTid: undefined,
+		saidHere: undefined,
+		people: undefined,
+		peopleSeen: {},
+		lookingAt: 0,
+		viewers: undefined,
+		deviceId: undefined,
+		sayingHello: false,
+		heard: undefined,
 	};
 	keeping = keep;
 	try {
@@ -614,19 +774,28 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 			return;
 		}
 		keep.room = room;
+		keep.deviceId = await deviceIdOf(room.uid);
 		keep.copy = await room.readCopy();
 		show(keep);
 		keep.stops.push(
-			room.onGms((gms) => {
-				const newcomer = keep.gms !== undefined;
+			room.onGms((gms, people) => {
+				const before = people ? keep.people : keep.gms;
+				const isNew = people
+					? String(people.uids) !== String(keep.people?.uids) &&
+						Date.now() - keep.lookingAt < SEEN_EVERY_MS
+					: before !== undefined;
 				keep.gms = gms;
+				keep.people = people;
 				show(keep);
 				void tickSafely(keep);
-				if (newcomer) {
-					// (By the time it's in, it has said so.)
-					setTimeout(() => {
-						void lookAround(keep).catch(() => {});
-					}, 10_000);
+				if (isNew) {
+					// (By the time a newcomer is in, they have said so.)
+					setTimeout(
+						() => {
+							void lookAround(keep).catch(() => {});
+						},
+						before ? 10_000 : 0,
+					);
 				}
 			}),
 			room.onDiscord((discord) => {
@@ -679,9 +848,6 @@ export const letGoOfTeam = async (tid: number) => {
 	if (!room) {
 		throw new Error("Not connected.");
 	}
-	if (simmedByServer()) {
-		return askServerToFreeTeam(tid);
-	}
 	await room.freeTeam(tid);
 	await league.setGameAttributes({
 		userTids: g.get("userTids").filter((userTid) => userTid !== tid),
@@ -689,22 +855,20 @@ export const letGoOfTeam = async (tid: number) => {
 	await toUI("realtimeUpdate", [["gameAttributes"]]);
 };
 
-const switchHere = async (tid: number) => {
-	await league.setGameAttributes({ userTid: tid });
-	await updateStatus();
-	await updatePlayMenu();
-	await toUI("realtimeUpdate", [["firstRun"]]);
-};
-
 export const takeTeam = async (tid: number) => {
 	const room = keeping?.room;
 	if (!room) {
 		throw new Error("Not connected.");
 	}
-	const name = await resolveSyncLocalName();
-	await (simmedByServer()
-		? askServerForTeam(tid, name)
-		: room.takeTeam(tid, name));
+	if (simmedByServer()) {
+		const { id } = partHere() ?? {};
+		if (id === undefined) {
+			throw new Error("Only a commissioner or mod can do that.");
+		}
+		await askServerOfPeople("give", { to: { person: id }, team: { tid } });
+	} else {
+		await room.takeTeam(tid, await resolveSyncLocalName());
+	}
 	await switchHere(tid);
 };
 

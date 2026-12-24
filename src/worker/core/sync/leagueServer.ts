@@ -1,10 +1,11 @@
 // A LEAGUE WITH A SERVER OF ITS OWN, from a device's side
 // (common/leagueServer.ts says what that is, server/ is the server).
 //
-// Nothing here writes such a league. What is pressed goes to the server, as the
-// GM of the team this device has the key of, or as a commissioner - whose
-// device shows everything the device in charge of simming may do - and what
-// comes of it comes back as it does to everybody (callInServerLeague.ts).
+// Nothing here writes such a league. What is pressed goes to the server, with
+// this device's key, by which it knows whose it is (partHere.ts). A
+// commissioner's or a mod's shows what the device in charge of simming would,
+// and what comes of it all comes back as it does to everybody
+// (callInServerLeague.ts).
 
 import { hashSavedTrade } from "../../../common/hashSavedTrade.ts";
 import {
@@ -15,8 +16,8 @@ import {
 	type OwnAttributes,
 	type Said,
 	type ServerCall,
-	type ServerOrder,
 } from "../../../common/leagueServer.ts";
+import type { PeopleAsk } from "../../../common/leaguePeople.ts";
 import { saveName } from "../../../common/onlineLeague.ts";
 import { escapeXml } from "../../../common/uniform.ts";
 import type { Conditions, TradeTeams } from "../../../common/types.ts";
@@ -47,7 +48,7 @@ import {
 	deserializeChangeset,
 	serializeChangeset,
 } from "./serialize.ts";
-import { seatOf } from "./keyHash.ts";
+import { isCoCommissionerHere, isModHere } from "./partHere.ts";
 import { OWN_ATTRIBUTES, settingsOf } from "./serverCalls.ts";
 import { NotSent, sendToServer, wakeServer } from "./serverOrders.ts";
 import { consumeCrossingNextSimStop } from "./tradeDeadlineGate.ts";
@@ -59,9 +60,9 @@ const LONGEST_ASK = 900_000;
 const STOPPED_IS_NEWS_MS = 24 * 60 * 60_000;
 const REWOUND_IS_NEWS_MS = 30 * STOPPED_IS_NEWS_MS;
 
-// What this device may ask for: its GM's team by the one, anything by the
-// other.
-export type ServerKeys = { team?: string; commissioner?: string };
+// What the server knows this device by. (`commissioner`: from before there
+// were roles, what makes it the commissioner's.)
+export type ServerKeys = { device?: string; commissioner?: string };
 
 let transport: SyncTransport | undefined;
 let keys: ServerKeys = {};
@@ -100,8 +101,7 @@ export const whyResting = () =>
 		? `The league's server reached its spending limit. It's back at ${untilThen(restingTill)}, with nothing lost.`
 		: undefined;
 
-// This device's GM's team, as the room says whose it is.
-export const seatHere = () => seatOf(keys.team);
+export const serverKeys = () => keys;
 
 export const leagueServer = (): LeagueServer | undefined =>
 	getSyncEngine()?.getAuthority()?.server;
@@ -109,18 +109,20 @@ export const leagueServer = (): LeagueServer | undefined =>
 // Nobody sims this league but its server, whether or not that is up yet.
 export const simmedByServer = () => expected || leagueServer() !== undefined;
 
+// (A co-commissioner is one too.)
 export const isCommissioner = () =>
-	keys.commissioner !== undefined && leagueServer() !== undefined;
+	isCoCommissionerHere() && leagueServer() !== undefined;
+export const maySim = () => isModHere() && leagueServer() !== undefined;
 
 // Shown, and may press, what goes with being in charge of simming.
 export const inChargeHere = () =>
-	getSyncEngine()?.isAuthority() === true || isCommissioner();
+	getSyncEngine()?.isAuthority() === true || maySim();
 
 // The sim the server is part way through (or about to start on) is shown to
-// its commissioners as one running here would be: the status, Stop in the
-// menu, the logo.
+// whoever may have it sim as one running here would be: the status, Stop in
+// the menu, the logo.
 const showDoing = async () => {
-	const doing = isCommissioner()
+	const doing = maySim()
 		? (leagueServer()?.simming ??
 			(simsAsked > 0 ? "Waiting for the league's server..." : undefined))
 		: undefined;
@@ -200,7 +202,7 @@ export const leagueServerChanged = async () => {
 	await showDoing();
 	const { stopped, rewound } = server ?? {};
 	// (A sim nobody was looking at ended early.)
-	if (stopped && isCommissioner()) {
+	if (stopped && maySim()) {
 		await sayOnce("syncServerStopped", stopped, STOPPED_IS_NEWS_MS);
 	}
 	if (rewound) {
@@ -247,35 +249,32 @@ let sending: Promise<unknown> = Promise.resolve();
 const ask = async (
 	name: string,
 	param: () => unknown,
-	whose: Pick<ServerOrder, "key" | "uid"> = {
-		key: keys.commissioner ?? keys.team,
-	},
 ): Promise<OrderAnswer> => {
 	const resting = whyResting();
 	if (resting !== undefined) {
-		return { ok: false, why: resting };
+		return { ok: false, lost: true, why: resting };
 	}
 	const asked = transport;
 	if (!asked?.sendOrder) {
-		return { ok: false, why: "Not connected to the league's server." };
+		return {
+			ok: false,
+			lost: true,
+			why: "Not connected to the league's server.",
+		};
 	}
+	const whose = { key: keys.device, uid: asked.clientId };
 	const tid = g.get("userTid");
 	return sendToServer({
 		send: async (id) => {
-			const sent = sending.then(async () => {
-				await asked.sendOrder!(id, {
-					tid,
-					name,
-					param: await param(),
-					...whose,
-				});
-			});
+			const sent = sending.then(async () =>
+				asked.sendOrder!(id, { tid, name, param: await param(), ...whose }),
+			);
 			sending = sent.catch(() => {});
-			await sent;
+			return sent;
 		},
-		subscribeOrderAnswer: (id, onAnswer) =>
-			asked.subscribeOrderAnswer!(id, onAnswer),
-		fetchOrderAnswer: (id) => asked.fetchOrderAnswer!(id),
+		subscribeOrderAnswer: (sent, onAnswer) =>
+			asked.subscribeOrderAnswer!(sent, onAnswer),
+		fetchOrderAnswer: (sent) => asked.fetchOrderAnswer!(sent),
 		...toWake(asked),
 	});
 };
@@ -413,22 +412,28 @@ const askAndFollow = async (...order: Parameters<typeof ask>) => {
 		throw new Error(answer.why);
 	}
 	await levelWithRoom();
+	return answer.value === undefined ? undefined : unpack(answer.value);
 };
 
-// A team for this device's GM, by its key: one with nobody, in place of the one
-// they have.
-export const askServerForTeam = (tid: number, name: string) =>
-	askAndFollow("takeTeam", () => ({ tid, name }), {
-		key: keys.team,
-		uid: transport?.clientId,
-	});
+// Who is who, as somebody who may changes it, and passwords for it
+// (server/people.ts says what each takes).
+export const askServerOfPeople = (name: PeopleAsk, param?: unknown) =>
+	askAndFollow(name, () => param);
 
-export const askServerToFreeTeam = (tid: number) =>
-	askAndFollow("freeTeam", () => ({ tid }));
+// Says who this device's person is, and what they go by. False: nobody the
+// server knows.
+export const sayHello = async (name: string) => {
+	const { commissioner } = keys;
+	const answer = await ask("hello", () => ({ name, commissioner }));
+	if (!answer.ok && answer.lost) {
+		throw new Error(answer.why);
+	}
+	return answer.ok;
+};
 
-// The league back to one of its saves. (The team's key says who asks.)
+// The league back to one of its saves.
 export const askServerToRewind = (to: string) =>
-	askAndFollow("rewind", () => ({ to, team: keys.team }));
+	askAndFollow("rewind", () => ({ to }));
 
 // The league's end, from its commissioner: everything of it in the room goes,
 // which only its server may see to.
@@ -437,7 +442,7 @@ export const endLeagueOnServer = async (code: string) => {
 	expected = false;
 	const response = await fetch(`${leagueServer()!.url}/end/${code}`, {
 		method: "POST",
-		body: JSON.stringify({ key: keys.commissioner }),
+		body: JSON.stringify({ key: keys.device }),
 	}).catch(() => undefined);
 	if (!response?.ok) {
 		expected = true;

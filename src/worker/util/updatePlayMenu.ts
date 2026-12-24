@@ -316,7 +316,7 @@ const updatePlayMenu = async () => {
 		if (
 			nextPick &&
 			g.get("userTids").includes(nextPick.tid) &&
-			!g.get("spectator")
+			!g.getRaw("spectator")
 		) {
 			keys = ["viewDraft"];
 		} else if (draftPicks.some((dp) => g.get("userTids").includes(dp.tid))) {

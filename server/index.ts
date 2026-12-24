@@ -15,9 +15,9 @@ import { GoogleRoom } from "./google.ts";
 import { Storage } from "./googleCalls.ts";
 import { LeagueHost, NoLeague, type WakeReport } from "./host.ts";
 import { takeOverHooks } from "./league.ts";
-import { isCommissioner, isOwner } from "./key.ts";
+import { hashOfKey, isOwner } from "./key.ts";
+import { isCommissioners } from "./people.ts";
 import { putRules } from "./putRules.ts";
-import type { Seat } from "./seats.ts";
 import { cost, google, local, ownerKey, service, site } from "./settings.ts";
 import { billOf, monthStart } from "./spending.ts";
 import { readUsage } from "./usage.ts";
@@ -58,6 +58,7 @@ const open = (code: string) => {
 		const room = new GoogleRoom(google, code);
 		const host = new LeagueHost(room, log);
 		host.othersWait = () => queue.some((next) => next !== code);
+		host.ownerKey = ownerKey;
 		host.alive = () => {
 			watch.alive();
 		};
@@ -134,12 +135,16 @@ const wake = (code: string, alarm: number | undefined) => {
 	return next.report;
 };
 
-const end = (code: string, key: string) =>
+const end = (code: string, key: unknown) =>
 	inTurn(code, async () => {
 		const { room } = open(code);
 		try {
 			const { host } = await room.read();
-			if (!isCommissioner(key, host.commissioner) && !isOwner(key, ownerKey)) {
+			const isTheirs =
+				typeof key === "string" &&
+				host.people !== undefined &&
+				isCommissioners(host.people, hashOfKey(key));
+			if (!isTheirs && !isOwner(key, ownerKey)) {
 				return false;
 			}
 			await room.end();
@@ -244,7 +249,7 @@ const readBody = async (request: IncomingMessage): Promise<any> => {
 const HASH = /^[\da-f]{64}$/;
 const CODE = /^[\w-]{1,100}$/;
 // Whoever starts it, as the GM of a team in it.
-const isSeat = (seat: any): seat is Seat =>
+const isSeat = (seat: any): seat is Parameters<LeagueHost["begin"]>[2] =>
 	typeof seat?.name === "string" &&
 	HASH.test(seat.key) &&
 	typeof seat.uid === "string";
@@ -309,7 +314,7 @@ const answerTo = async (
 		if (
 			!HASH.test(commissioner) ||
 			!Number.isInteger(tid) ||
-			!(seat === undefined || isSeat(seat)) ||
+			!isSeat(seat) ||
 			!(before === undefined || CODE.test(before))
 		) {
 			return { status: 400 };

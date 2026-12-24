@@ -1,6 +1,7 @@
 import { Cache, connectLeague, idb } from "../db/index.ts";
 import { league } from "../core/index.ts";
 import { getConnectedLid, teardownSharedLeague } from "../core/sync/connect.ts";
+import { loadPartHere } from "../core/sync/partHere.ts";
 import { loadRoomClock } from "../core/sync/roomClock.ts";
 import {
 	g,
@@ -228,6 +229,7 @@ const beforeLeagueSteps = async (newLid: number, conditions?: Conditions) => {
 	}
 
 	loadLog("load settings");
+	await loadPartHere();
 	await league.loadGameAttributes();
 	loadLog("send settings to page");
 	await initUILocalGames();

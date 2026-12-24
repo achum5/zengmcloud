@@ -363,6 +363,8 @@ export const KEPT = new Set([
 	"lastFtShooter",
 	"outOffMiss",
 	"interview",
+	"letUp",
+	"viaAt",
 	"titleStage",
 	// (A college game's chairs kept for its assistant coaches, and its
 	// handshake line - see handshake.ts.)
@@ -1147,6 +1149,9 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 	}
 	if (b.enters !== undefined && a.end < b.enters) {
 		out.gaps = [...(a.gaps ?? []), [a.end, b.enters]];
+	}
+	if (b.letUp) {
+		out.letUp = b.letUp;
 	}
 	if (b.interview) {
 		out.interview = b.interview;

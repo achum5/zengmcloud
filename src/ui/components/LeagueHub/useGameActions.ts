@@ -30,6 +30,7 @@ export const useGameActions = (ownGameSimCutoffSeconds: number) => {
 		mpClockOffset,
 		mpLiveOffer,
 		mpLiveWatchable,
+		mpOnlyWatches,
 		mpSyncActive,
 		mpSyncIsHost,
 		mpSyncServer,
@@ -43,6 +44,7 @@ export const useGameActions = (ownGameSimCutoffSeconds: number) => {
 		"mpClockOffset",
 		"mpLiveOffer",
 		"mpLiveWatchable",
+		"mpOnlyWatches",
 		"mpSyncActive",
 		"mpSyncIsHost",
 		"mpSyncServer",
@@ -84,7 +86,7 @@ export const useGameActions = (ownGameSimCutoffSeconds: number) => {
 		decideOwnGameSim({
 			// (A commissioner's may be any game. The league's server plays what
 			// it is asked for before whatever comes after it.)
-			isOwnGame: isOwnGame || mpSyncIsHost,
+			isOwnGame: (isOwnGame && !mpOnlyWatches) || mpSyncIsHost,
 			isAuthority: !mpSyncActive || (mpSyncIsHost && !mpSyncServer),
 			connectedAndReady:
 				!mpSyncActive || (!!mpSyncReady && !mpSyncReconnecting),
@@ -143,7 +145,7 @@ export const useGameActions = (ownGameSimCutoffSeconds: number) => {
 	// it. (Someone else in charge of simming: your own team's game only.)
 	const cardActions = (game: ActionGame): UpcomingCardActions | undefined => {
 		const own = isOwnGame(game);
-		if (isLive(game) || (simAuthorityLocked && !own)) {
+		if (isLive(game) || (simAuthorityLocked && (!own || mpOnlyWatches))) {
 			return undefined;
 		}
 		const decision = ownGameSim(own);

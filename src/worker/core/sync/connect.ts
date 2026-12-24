@@ -157,6 +157,8 @@ import { beginDiscordPost } from "./discordRoom.ts";
 import { syncDebugLog } from "./debugLog.ts";
 import { repairLeagueHistory } from "./historyRepair.ts";
 import { checkLeagueIntegrity } from "./leagueIntegrity.ts";
+import { league } from "../index.ts";
+import gameAttributesToUI from "../league/gameAttributesToUI.ts";
 import { readRecoveryAttempt } from "./recoveryBreadcrumb.ts";
 import { createLiveHoldLease } from "./liveHoldLease.ts";
 import {
@@ -173,6 +175,7 @@ import {
 } from "./leagueServer.ts";
 import { endLotteryReveal } from "./notifications.ts";
 import { lookForOffers } from "./offersNews.ts";
+import { loadPartHere, onlyWatches, partHere } from "./partHere.ts";
 import {} from "../../../common/syncRetention.ts";
 import type { LiveBroadcastMeta } from "./types.ts";
 import type {
@@ -250,6 +253,7 @@ const clearPersistedSyncSession = async (lid: number | undefined) => {
 		delete league.syncIsHost;
 		delete league.syncClockOffset;
 		delete league.syncServer;
+		delete league.syncPart;
 		await idb.meta.put("leagues", league);
 	}
 };
@@ -275,6 +279,9 @@ export const resolveSyncLocalName = async (): Promise<string> => {
 	const explicit = await loadSyncDeviceName();
 	if (explicit !== undefined) {
 		return explicit;
+	}
+	if (partHere() && !partHere()!.team) {
+		return "Viewer";
 	}
 	try {
 		const tid = g.get("userTid");
@@ -460,6 +467,8 @@ const OUTBOX_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 // a genuinely dead one goes red after this.
 const HEALTH_STALE_MS = 45000;
 const HEALTH_TICK_MS = 5000;
+const WATCHERS_PROBE_TICKS = 6;
+let ticks = 0;
 let healthTimer: ReturnType<typeof setInterval> | undefined;
 let lastHealthPushed: boolean | undefined;
 
@@ -553,6 +562,8 @@ const pushSyncStateFull = () => {
 			mpSyncIsHost: inChargeHere(),
 			mpSyncServer: simmedByServer(),
 			mpCommissioner: isCommissioner(),
+			mpPart: partHere(),
+			mpOnlyWatches: onlyWatches(),
 			mpSyncHostName: hostName(),
 			mpSyncReady: engine !== undefined && currentCloudReady,
 			mpSyncHealthy: healthy,
@@ -2871,6 +2882,8 @@ export const markSyncRequired = async (sessionFromUI?: {
 				mpSyncReady: false,
 				mpSyncReconnecting: true,
 				mpSyncServer: league?.syncServer === true,
+				mpPart: partHere(),
+				mpOnlyWatches: onlyWatches(),
 			},
 		]);
 	}
@@ -2925,6 +2938,8 @@ const pushAuthorityToUI = () => {
 			mpSyncIsHost: inChargeHere(),
 			mpSyncServer: simmedByServer(),
 			mpCommissioner: isCommissioner(),
+			mpPart: partHere(),
+			mpOnlyWatches: onlyWatches(),
 			mpSyncHostName: hostName(),
 			mpSyncReady: currentCloudReady,
 		},
@@ -4098,7 +4113,12 @@ const doConnectSharedLeague = async ({
 			// silently slow apply (nothing failing, gap too small for the walk
 			// to report itself).
 			engineNow.reportIfStuckBehind();
-			void engineNow.probeHead();
+			// (A popular league has many who only watch, and each one's read is one
+			// its owner may pay for.)
+			ticks += 1;
+			if (!onlyWatches() || ticks % WATCHERS_PROBE_TICKS === 0) {
+				void engineNow.probeHead();
+			}
 			void engineNow.maybePublishCheckpoint();
 		}
 
@@ -4112,8 +4132,13 @@ const doConnectSharedLeague = async ({
 		// Keep this device's member doc pointing at the team it currently
 		// manages, so targeted notifications keep reaching it after a team switch.
 		try {
+			// (A league's own server knows whose team is whose, and sends none.)
 			const tid = g.get("userTid");
-			if (typeof tid === "number" && tid !== lastMemberTid) {
+			if (
+				typeof tid === "number" &&
+				tid !== lastMemberTid &&
+				!simmedByServer()
+			) {
 				lastMemberTid = tid;
 				void currentTransport?.registerMember?.(clientId, { tid }).catch(() => {
 					// Retry on a later tick.
@@ -4124,7 +4149,7 @@ const doConnectSharedLeague = async ({
 				void refreshSyncLocalName();
 			}
 			// Only where college is on, so a pro league writes nothing new.
-			if (g.get("collegeLevel")) {
+			if (g.get("collegeLevel") && !simmedByServer()) {
 				const sid = shownSchoolSid() ?? null;
 				if (sid !== lastMemberSid) {
 					lastMemberSid = sid;
@@ -4291,6 +4316,27 @@ const doConnectSharedLeague = async ({
 	return { connected: true, code: trimmed, isHost, clientId };
 };
 
+// A copy of a league that isn't online any more is this device's own, to play
+// as whichever team it was looking at.
+const leavePart = async () => {
+	if (!partHere()) {
+		return;
+	}
+	await loadPartHere();
+	const userTid = g.get("userTid");
+	const userTids = g.get("userTids");
+	if (!userTids.includes(userTid)) {
+		await league.setGameAttributes({
+			userTids: [...userTids, userTid].sort((a, b) => a - b),
+		});
+	}
+	await gameAttributesToUI({
+		godMode: g.get("godMode"),
+		spectator: g.getRaw("spectator"),
+	} as any);
+	void toUI("updateLocal", [{ mpPart: undefined, mpOnlyWatches: false }]);
+};
+
 export const teardownSharedLeague = async ({
 	clearPersisted = false,
 	keepFollow = false,
@@ -4397,6 +4443,7 @@ export const teardownSharedLeague = async ({
 	if (clearPersisted) {
 		releaseHoldOnLeave();
 		await clearPersistedSyncSession(lidToClear);
+		await leavePart();
 		// An explicit disconnect also drops any bring-your-own-Firestore project,
 		// so a later default connect (or push) uses the built-in project. A plain
 		// reconnect/league-switch teardown keeps it, since the next connect sets it

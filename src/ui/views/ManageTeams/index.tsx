@@ -18,6 +18,7 @@ import {
 import TeamForm, { getNumTeamsByDid } from "./TeamForm.tsx";
 import { useBlocker } from "../../hooks/useBlocker.ts";
 import { useLocal } from "../../util/local.ts";
+import { useRunsLeague } from "../../util/whoMay.ts";
 import JerseySkins from "./JerseySkins.tsx";
 import ImportTeamLooks from "./ImportTeamLooks.tsx";
 import { setTeamFormValue } from "./teamFormValues.ts";
@@ -144,6 +145,7 @@ const getUniqueAbbrevsErrorMessage = (teams: { abbrev: string }[]) => {
 
 const ManageTeams = (props: View<"manageTeams">) => {
 	const { godMode, phase } = useLocal(["godMode", "phase"]);
+	const runsLeague = useRunsLeague();
 	const college = props.college;
 
 	const [state, dispatchUnwrapped] = useReducer(reducer, {
@@ -309,14 +311,12 @@ const ManageTeams = (props: View<"manageTeams">) => {
 					<span className="alert alert-warning d-inline-block">
 						{college ? (
 							<>
-								Enable{" "}
-								<a href={helpers.leagueUrl(["god_mode"])}>God Mode</a> to edit
-								prestige, population and arena capacity.
+								Enable <a href={helpers.leagueUrl(["god_mode"])}>God Mode</a> to
+								edit prestige, population and arena capacity.
 							</>
 						) : (
 							<>
-								Enable{" "}
-								<a href={helpers.leagueUrl(["god_mode"])}>God Mode</a> to
+								Enable <a href={helpers.leagueUrl(["god_mode"])}>God Mode</a> to
 								access additional features, such as creating new teams and
 								activating/inactivating existing teams.
 							</>
@@ -511,7 +511,11 @@ const ManageTeams = (props: View<"manageTeams">) => {
 						</div>
 					) : null}
 					<div>
-						<button type="submit" className="btn btn-primary" disabled={saving}>
+						<button
+							type="submit"
+							className="btn btn-primary"
+							disabled={saving || !runsLeague}
+						>
 							{college ? "Update School Info" : "Update Team Info"}
 						</button>
 					</div>

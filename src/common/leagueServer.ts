@@ -1,14 +1,13 @@
 // A LEAGUE RUN BY A SERVER OF ITS OWN (server/), its GMs and COMMISSIONERS.
 //
 // The server is in charge of simming, always, and nobody else writes the
-// league. What a GM does goes to it as an order (leagues/{code}/orders), with
-// the key of their team, and it does what that team's GM may do
-// (worker/core/sync/serverCalls.ts), and writes the answer on the same
-// document.
+// league. What somebody does goes to it as an order (leagues/{code}/orders),
+// with their device's key: it does what they may do (leaguePeople.ts says who
+// is who, worker/core/sync/serverCalls.ts who may do what), and writes the
+// answer on the same document.
 //
-// A commissioner's device - any that came in with the commissioner's invite -
-// shows everything the device in charge of simming would, and its orders have
-// the key from that invite.
+// A commissioner's device shows everything the device in charge of simming
+// would.
 
 import type { OnlineAbout, OnlineRewind } from "./onlineLeague.ts";
 import type { ScheduleRule } from "./scheduleTime.ts";
@@ -94,15 +93,17 @@ export const ORDER_GOOD_FOR_MS = 2 * 60_000;
 
 export type ServerOrder = {
 	tid: number;
-	// "call" (ServerCall), "takeTeam" and "freeTeam" (whose team is whose:
-	// server/seats.ts), "autoPlay", or "rewind" (server/saves.ts).
+	// "call" (ServerCall), "autoPlay", "rewind" (server/saves.ts), or what is
+	// asked about who is who (server/people.ts).
 	name: string;
 	param: unknown;
-	// The team's, or a commissioner's.
+	// The device's own, and its uid, which the room checks.
 	key?: string;
-	// Whose device it is, as the room knows it: for a team to be taken.
 	uid?: string;
 };
+// Where one went, and what is in it: the next one from the league's door is
+// written over the last.
+export type SentOrder = { place: string; param: string };
 
 // The school a GM coaches or follows, and those they have coached: kept on
 // their device, and gone by in what they do.
@@ -117,7 +118,7 @@ export type ServerCall = {
 	type: string;
 	name: string;
 	param: unknown;
-	// The team of whoever asks, which a GM's key says as well.
+	// The team it's for, which a GM's device says no more than the server knows.
 	tid: number;
 	own?: OwnAttributes;
 	// Past the next sim stop, whoever hasn't readied up.
@@ -152,15 +153,11 @@ export type OrderAnswer =
 			// What the device keeps from here on (packed too).
 			own?: string;
 	  }
-	// `threw`: the call itself did, saying this.
-	| { ok: false; why: string; threw?: true };
+	// `threw`: the call itself did, saying this. `lost`: it's not the server
+	// that says so, which never answered.
+	| { ok: false; why: string; threw?: true; lost?: true };
 
 export type Said = { text: string; type: string; persistent?: boolean };
-
-// A TEAM'S KEY, made on its GM's device and kept there. The server knows it by
-// its hash, and the room says no more of it than this much, by which the GM's
-// other devices know the team is theirs.
-export const seatId = (hash: string) => hash.slice(0, 12);
 
 // What the server's own undo entries are numbered from, so that a device can
 // tell them from its own.

@@ -8,6 +8,7 @@ import {
 import type { BetSlip } from "./betSlip.ts";
 import type { SlipPick } from "./followed.ts";
 import { offerText } from "./offers.ts";
+import { useLocal } from "../../util/local.ts";
 
 // The slip as it's drawn: beside the page on a computer, a bar at the foot of
 // a phone's screen that pulls up into it.
@@ -126,6 +127,7 @@ const ParlayPicks = ({ slip }: { slip: BetSlip }) =>
 	});
 
 const Slip = ({ balance, slip }: { balance: number; slip: BetSlip }) => {
+	const { mpOnlyWatches } = useLocal(["mpOnlyWatches"]);
 	const { conflict, numClosed, parlay, picks, receipt, risk } = slip;
 	if (receipt && picks.length === 0) {
 		return (
@@ -215,7 +217,15 @@ const Slip = ({ balance, slip }: { balance: number; slip: BetSlip }) => {
 				<button
 					type="button"
 					className="btn btn-success w-100"
-					disabled={slip.placing || risk <= 0 || tooMuch || blocked || unpriced}
+					disabled={
+						slip.placing ||
+						risk <= 0 ||
+						tooMuch ||
+						blocked ||
+						unpriced ||
+						mpOnlyWatches
+					}
+					title={mpOnlyWatches ? "Only GMs can bet" : undefined}
 					onClick={slip.place}
 				>
 					{tooMuch

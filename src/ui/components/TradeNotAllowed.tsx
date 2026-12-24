@@ -8,10 +8,14 @@ export const TradeBlockedText = ({
 }: {
 	reason: TradeBlockedReason;
 }) => {
-	const { phase } = useLocal(["phase"]);
+	const { mpOnlyWatches, phase } = useLocal(["mpOnlyWatches", "phase"]);
 
 	if (reason === "spectator") {
-		return <>You're not allowed to make trades in spectator mode.</>;
+		return mpOnlyWatches ? (
+			<>Only a team's GM can make trades.</>
+		) : (
+			<>You're not allowed to make trades in spectator mode.</>
+		);
 	}
 
 	if (reason === "challengeNoTrades") {

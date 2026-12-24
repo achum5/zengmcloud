@@ -45,6 +45,7 @@ import {
 	useNegotiationModal,
 } from "../../components/NegotiationModal.tsx";
 import { useLocal } from "../../util/local.ts";
+import { useRunsLeague } from "../../util/whoMay.ts";
 import {
 	collegeClassLabel,
 	draftPct,
@@ -278,6 +279,7 @@ const TopStuff = ({
 		"teamInfoCache",
 		"userTid",
 	]);
+	const runsLeague = useRunsLeague();
 
 	const [showGallery, setShowGallery] = useState(false);
 
@@ -822,22 +824,26 @@ const TopStuff = ({
 
 					<div className="d-flex flex-wrap gap-2 mt-2">
 						{!godMode ? buttonsAvailableOutsideGodMode : null}
-						<a
-							href={helpers.leagueUrl(["customize_player", player.pid])}
-							className={clsx(
-								"btn",
-								godMode ? "btn-god-mode" : "btn-light-bordered",
-							)}
-						>
-							Edit
-						</a>
-						{__SPORT === "basketball" ? (
-							<a
-								href={`${helpers.leagueUrl(["customize_player", player.pid])}#gear`}
-								className="btn btn-light-bordered"
-							>
-								Gear
-							</a>
+						{runsLeague ? (
+							<>
+								<a
+									href={helpers.leagueUrl(["customize_player", player.pid])}
+									className={clsx(
+										"btn",
+										godMode ? "btn-god-mode" : "btn-light-bordered",
+									)}
+								>
+									Edit
+								</a>
+								{__SPORT === "basketball" ? (
+									<a
+										href={`${helpers.leagueUrl(["customize_player", player.pid])}#gear`}
+										className="btn btn-light-bordered"
+									>
+										Gear
+									</a>
+								) : null}
+							</>
 						) : null}
 						{godMode ? (
 							<button

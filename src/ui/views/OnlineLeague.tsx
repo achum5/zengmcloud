@@ -6,12 +6,9 @@ import { orderBy } from "../../common/utils.ts";
 import { CopyableText } from "../components/CopyableText.tsx";
 import { DiscordWebhook } from "../components/DiscordWebhook.tsx";
 import { HelpPopover } from "../components/HelpPopover.tsx";
+import { LeaguePeople } from "../components/LeaguePeople.tsx";
 import { Rewind } from "../components/LeagueSaves.tsx";
-import {
-	CommissionerLinkHelp,
-	LeagueLinkHelp,
-	YourLinkHelp,
-} from "../components/MultiplayerHelp.tsx";
+import { LeagueLinkHelp } from "../components/MultiplayerHelp.tsx";
 import { MultiplayerAdvanced } from "../components/MultiplayerAdvanced.tsx";
 import { PhoneNotifications } from "../components/PhoneNotifications.tsx";
 import { ProgressBarText } from "../components/ProgressBarText.tsx";
@@ -140,7 +137,7 @@ const LeagueLink = ({
 				value={link}
 				description={
 					hasServer
-						? "Anyone can open this link to join your league."
+						? "Anyone can open this link to watch your league."
 						: "Anyone can open this link to join your league. To play on another device, open it there and pick your own team."
 				}
 			/>
@@ -170,13 +167,12 @@ const LeagueLink = ({
 	);
 };
 
-const Gms = ({ mpRoom, owner }: { mpRoom: MpRoom; owner: boolean }) => {
-	const { mpCommissioner, teamInfoCache, userTid } = useLocal([
-		"mpCommissioner",
-		"teamInfoCache",
-		"userTid",
-	]);
-	const canRemove = owner || mpCommissioner;
+// (In a league with a server, LeaguePeople.tsx.)
+const Gms = ({ mpRoom, canRemove }: { mpRoom: MpRoom; canRemove: boolean }) => {
+	const { teamInfoCache, userTid } = useLocal(["teamInfoCache", "userTid"]);
+	useEffect(() => {
+		void toWorker("main", "whoIsHere", undefined);
+	}, []);
 
 	const teams = orderBy(
 		teamInfoCache
@@ -366,7 +362,6 @@ const OnlineLeague = () => {
 		mpSyncActive,
 		mpSyncReconnecting,
 		mpSyncServer,
-		userTid,
 	} = useLocal([
 		"lid",
 		"mpCommissioner",
@@ -374,12 +369,8 @@ const OnlineLeague = () => {
 		"mpSyncActive",
 		"mpSyncReconnecting",
 		"mpSyncServer",
-		"userTid",
 	]);
 	const [advanced, setAdvanced] = useState(false);
-	useEffect(() => {
-		void toWorker("main", "whoIsHere", undefined);
-	}, []);
 	const stored = useStoredSync(lid);
 	const starting = stored?.server !== undefined && !mpCommissioner;
 	useEffect(() => {
@@ -413,7 +404,6 @@ const OnlineLeague = () => {
 			code: stored.code,
 			config: ownHome ? stored.firebaseConfig : undefined,
 		};
-		const { commissionerKey, teamKey } = stored;
 		// (Its GMs aren't known yet, not even you.)
 		const goingOnline = starting || (ownHome && mpRoom.copy === undefined);
 		content = (
@@ -425,31 +415,13 @@ const OnlineLeague = () => {
 					starting={starting}
 					hasServer={mpSyncServer}
 				/>
-				{mpSyncServer && !starting && teamKey && mpRoom.gms[userTid]?.name ? (
-					<CopyableText
-						className="mb-3"
-						help={<YourLinkHelp />}
-						label="Your link"
-						value={inviteLink(location.origin, {
-							...invite,
-							commissionerKey,
-							teamKey,
-						})}
-						description="Open this on your other devices. Anyone who has it can run your team."
-					/>
-				) : null}
-				{mpCommissioner && commissionerKey ? (
-					<CopyableText
-						className="mb-3"
-						help={<CommissionerLinkHelp />}
-						label="Commissioner link"
-						value={inviteLink(location.origin, { ...invite, commissionerKey })}
-						description="Anyone who opens this link becomes a commissioner."
-					/>
-				) : null}
 				{goingOnline ? null : (
 					<>
-						<Gms mpRoom={mpRoom} owner={stored.isHost} />
+						{mpSyncServer ? (
+							<LeaguePeople lid={lid} mpRoom={mpRoom} />
+						) : (
+							<Gms mpRoom={mpRoom} canRemove={stored.isHost} />
+						)}
 						<Simming />
 						{mpRoom.saves ? <Rewind {...mpRoom.saves} /> : null}
 					</>

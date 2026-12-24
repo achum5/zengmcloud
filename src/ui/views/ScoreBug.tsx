@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type RefObject } from "react";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { toWorker } from "../util/toWorker.ts";
+import { useRunsTeam } from "../util/whoMay.ts";
 import { helpers } from "../util/helpers.ts";
 import { showNotification } from "../util/showNotification.ts";
 import type { ScoreBugStyle, View } from "../../common/types.ts";
@@ -54,6 +55,7 @@ const ScoreBugPage = ({
 }: View<"scoreBug">) => {
 	useTitleBar({ title: teamName ? `${teamName} Score Bug` : "Score Bug" });
 
+	const runsTeam = useRunsTeam(tid);
 	const [bug, setBug] = useState<ScoreBugStyle | null>(saved);
 	const [text, setText] = useState(saved ? JSON.stringify(saved, null, 2) : "");
 	const [error, setError] = useState<string | undefined>();
@@ -348,7 +350,7 @@ const ScoreBugPage = ({
 					type="button"
 					className="btn btn-primary"
 					onClick={save}
-					disabled={saving}
+					disabled={saving || !runsTeam}
 				>
 					Save score bug
 				</button>

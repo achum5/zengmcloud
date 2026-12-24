@@ -1,6 +1,6 @@
-// WHAT A DEVICE ASKS FOR, done here by the game's own calls: a GM's for the
-// team their key opens, if it's one of theirs to make (moves.ts); a
-// commissioner's for whichever team they are looking at.
+// WHAT A DEVICE ASKS FOR, done here by the game's own calls: a GM's for their
+// team, if it's one of theirs to make (moves.ts); a commissioner's for
+// whichever team they are looking at.
 
 import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
@@ -11,6 +11,12 @@ import {
 	type Said,
 	type ServerCall,
 } from "../src/common/leagueServer.ts";
+import {
+	gmOf,
+	isAtLeast,
+	isGm,
+	type Level,
+} from "../src/common/leaguePeople.ts";
 import type { Conditions } from "../src/common/types.ts";
 import api from "../src/worker/api/index.ts";
 import { isPlayoffDayAdvanceCall } from "../src/worker/core/sync/actionLabels.ts";
@@ -25,6 +31,7 @@ import {
 	deserializeChangeset,
 	serializeChangeset,
 } from "../src/worker/core/sync/serialize.ts";
+import { isOwnGameSimCall } from "../src/worker/core/sync/ownGameSimGate.ts";
 import { settingsOf, whoAsksFor } from "../src/worker/core/sync/serverCalls.ts";
 import {
 	allowCrossingNextSimStop,
@@ -39,25 +46,32 @@ import { idb } from "../src/worker/db/index.ts";
 import { putMetaAttribute } from "../src/worker/db/metaAttributes.ts";
 import { g } from "../src/worker/util/index.ts";
 import type { Room } from "./host.ts";
-import { hashOfKey } from "./key.ts";
 import { asUser } from "./league.ts";
 import { allNumbers, CHECKS, checkTrade, need, Refused } from "./moves.ts";
-import { freeSeat, takeSeat, teamOf, type Seats } from "./seats.ts";
+import {
+	isOfPeople,
+	personOf,
+	playPeople,
+	type Desk,
+	type People,
+	type Person,
+} from "./people.ts";
 
 export type Order = {
 	id: string;
 	tid: number;
 	name: string;
 	param: any;
+	// Whose device sent it: its own key, and its uid, which the room has
+	// checked.
 	key?: string;
-	// Whose device sent it, where the room has checked that.
 	uid?: string;
 	// When the room took it in (the cloud's clock).
 	at: number;
 };
 
-// An order as the server takes it: whose it is, and what it asks for.
-export type Heard = Order & { commissioner: boolean; call?: ServerCall };
+// An order as the server takes it, with the call it asks for.
+export type Heard = Order & { call?: ServerCall };
 
 export type Asked = { said: Said[]; goTo?: string };
 
@@ -107,9 +121,9 @@ export class Boards {
 	}
 }
 
-// What the orders of one turn leave behind besides the league: whose team is
-// whose, and the boards.
-export type Turn = { seats: Seats; boards: Boards };
+// What the orders of one turn leave behind besides the league: who is who, and
+// the boards.
+export type Turn = Desk & { boards: Boards };
 
 // `broke`: it went wrong partway, and what it was played on is no good any
 // more.
@@ -119,7 +133,11 @@ export type Outcome = { answer: OrderAnswer; broke?: true };
 // to 50.)
 const LONGEST_VALUE = 400_000;
 const LONGEST_OF_MOVE = 100_000;
-const ONLY_COMMISSIONERS = "Only a commissioner can do that.";
+const ONLY: Record<Level, string> = {
+	commissioner: "Only the commissioner can do that.",
+	coCommissioner: "Only a commissioner can do that.",
+	mod: "Only a commissioner or mod can do that.",
+};
 const NOT_HERE = "The league's server doesn't do that.";
 
 const pack = (value: unknown) =>
@@ -143,15 +161,17 @@ const unpack = async (packed: unknown, longest: number) => {
 	return deserializeChangeset(text.toString("utf8")) as unknown;
 };
 
-export const hear = async (
-	order: Order,
-	isCommissioner: boolean,
-): Promise<Heard> => {
-	const heard: Heard = { ...order, commissioner: isCommissioner };
+const levelOf = (people: People, order: Order) =>
+	personOf(people, order)?.level;
+
+export const hear = async (order: Order, people: People): Promise<Heard> => {
+	const heard: Heard = { ...order };
 	if (order.name === "call") {
 		const call = (await unpack(
 			order.param,
-			isCommissioner ? LONGEST_CALL : LONGEST_MOVE,
+			isAtLeast(levelOf(people, order), "coCommissioner")
+				? LONGEST_CALL
+				: LONGEST_MOVE,
 		).catch(() => undefined)) as ServerCall | undefined;
 		if (
 			typeof call?.type === "string" &&
@@ -171,77 +191,86 @@ export const isStop = ({ type, name }: ServerCall) =>
 // What a commissioner asks of the server itself, and not of the game.
 const ASKS_SERVER = new Set(["autoPlay", "rewind"]);
 
+// The level it takes to ask for. (Undefined: it's no business of the levels'.)
+const levelFor = ({ name, call }: Heard): Level | undefined => {
+	if (ASKS_SERVER.has(name)) {
+		return "coCommissioner";
+	}
+	const who = call && (isStop(call) ? "mod" : whoAsksFor(call.type, call.name));
+	return who === "mod"
+		? "mod"
+		: who === "commissioner"
+			? "coCommissioner"
+			: undefined;
+};
+
+// (One game: a GM's own, or any of them for whoever keeps the league moving.)
+const isOneGame = (call: ServerCall) => isOwnGameSimCall(call.type, call.name);
+
 // Whether it's played with the others that have come in, as a move of a team
-// is - and whatever is only turned down. What only a commissioner may ask for
-// goes by itself: it can be a sim.
-export const isMove = ({ name, call, commissioner }: Heard) =>
-	!commissioner ||
-	(!ASKS_SERVER.has(name) &&
-		!(
-			call &&
-			(isStop(call) || whoAsksFor(call.type, call.name) === "commissioner")
-		));
+// is - and whatever is only turned down. What it takes a level to ask for goes
+// by itself: it can be a sim.
+export const isMove = (heard: Heard, people: People) => {
+	const least = levelFor(heard);
+	return least === undefined || !isAtLeast(levelOf(people, heard), least);
+};
 
 // Why it isn't done, whatever is in it.
-export const whyNot = (
-	{ at, name, call, commissioner, key }: Heard,
-	seats: Seats,
-	simming: boolean,
-) => {
+export const whyNot = (heard: Heard, people: People, simming: boolean) => {
+	const { at, name, call } = heard;
 	if (at < Date.now() - ORDER_GOOD_FOR_MS) {
 		return "The league's server wasn't up in time.";
 	}
-	if (name === "takeTeam" || name === "freeTeam") {
+	if (isOfPeople(name)) {
 		return;
 	}
-	if (ASKS_SERVER.has(name)) {
-		return commissioner ? undefined : ONLY_COMMISSIONERS;
+	if (name === "takeTeam" || name === "freeTeam") {
+		// (A page from before there were roles.)
+		return "Reload this page to get the latest version of the game.";
 	}
-	const who =
-		call && (isStop(call) ? "commissioner" : whoAsksFor(call.type, call.name));
-	if (!call || who === "here" || who === "never") {
-		return NOT_HERE;
-	}
-	if (!commissioner) {
-		if (teamOf(seats, key) === undefined) {
-			return "You don't have a team in this league.";
+	const who = personOf(people, heard);
+	const least = levelFor(heard);
+	if (least === undefined) {
+		if (!call || whoAsksFor(call.type, call.name) !== "gm") {
+			return NOT_HERE;
 		}
-		if (who !== "gm") {
-			return ONLY_COMMISSIONERS;
+		const isTheirs = who !== undefined && isGm(who);
+		if (
+			!isTheirs &&
+			!isAtLeast(who?.level, isOneGame(call) ? "mod" : "coCommissioner")
+		) {
+			return who?.team
+				? "Only the team's GM can do that."
+				: "You don't have a team in this league.";
 		}
+	} else if (!isAtLeast(who?.level, least)) {
+		return ONLY[least];
 	}
 	// (And no sim goes on top of one part way through.)
-	if (simming && isPlayoffDayAdvanceCall(call.type, call.name)) {
+	if (simming && call && isPlayoffDayAdvanceCall(call.type, call.name)) {
 		return "A sim is already running.";
 	}
 };
 
-// Whose team is whose, as one of them asks.
-const playSeat = async (
-	{ name, param, key, uid, commissioner }: Heard,
+// Who is who, as one of them asks.
+const playAsPeople = async (
+	name: Parameters<typeof playPeople>[0],
+	heard: Heard,
 	turn: Turn,
 ): Promise<OrderAnswer> => {
-	const tid = param?.tid;
-	if (name === "freeTeam") {
-		if (!commissioner && tid !== teamOf(turn.seats, key)) {
-			throw new Refused(ONLY_COMMISSIONERS);
-		}
-		need(Number.isInteger(tid) && g.get("teamInfoCache")[tid]);
-		turn.seats = await freeSeat(turn.seats, tid);
-		return { ok: true };
-	}
-	need(key !== undefined && /^[\da-f]{64}$/.test(key));
-	const taken = await takeSeat(turn.seats, {
-		tid,
-		name: param?.name,
-		key: hashOfKey(key!),
-		uid,
-	});
-	if ("takenBy" in taken) {
-		return { ok: false, why: `${taken.takenBy} has that team.` };
-	}
-	turn.seats = taken.seats;
-	return { ok: true };
+	const { people, value, why } = await playPeople(
+		name,
+		turn,
+		heard,
+		heard.param,
+	);
+	turn.people = people;
+	return why === undefined
+		? {
+				ok: true,
+				...(value === undefined ? {} : { value: await pack(value) }),
+			}
+		: { ok: false, why };
 };
 
 // The calls that are the room's business and not the league's.
@@ -331,22 +360,27 @@ const run = async (
 
 // Does it, as whoever asked.
 const playCall = async (
-	{ call: asksFor, commissioner, key }: Heard,
+	heard: Heard,
 	turn: Turn,
 	asked: Asked,
 ): Promise<Outcome> => {
-	const call = asksFor!;
+	const call = heard.call!;
 	const label = `${call.type}.${call.name}`;
-	const tid = commissioner ? call.tid : teamOf(turn.seats, key)!;
-	const seat = turn.seats[tid];
+	const who = personOf(turn.people, heard)!;
+	const commissioner = isAtLeast(who.level, "coCommissioner");
+	const mod = isAtLeast(who.level, "mod");
+	// (Somebody without a team is looking at one all the same.)
+	const tid = commissioner || !isGm(who) ? call.tid : who.team!.tid;
 	let started = false;
 	try {
+		need(Number.isInteger(tid) && g.get("teamInfoCache")[tid]);
 		const { value, own } = await asUser(
-			{ tid, own: commissioner ? call.own : ownOf(turn.seats, tid, call.own) },
+			{ tid, own: commissioner ? call.own : ownOf(turn.people, who, call.own) },
 			async () => {
 				let { param } = call;
 				const check = CHECKS[label];
-				if (check && (!commissioner || INSTEAD[label])) {
+				const isFree = commissioner || (mod && isOneGame(call));
+				if (check && (!isFree || INSTEAD[label])) {
 					need(label === "main.updateBudget" || allNumbers(param));
 					param = await check(param);
 				}
@@ -359,16 +393,21 @@ const playCall = async (
 					param,
 					{
 						tid,
-						name: seat?.name ?? "",
-						crossing: commissioner && call.crossing === true,
+						name: gmOf(turn.people.list, tid)?.name ?? "",
+						crossing: mod && call.crossing === true,
 					},
 					asked,
 					turn.boards,
 				);
 			},
 		);
-		if (own && seat?.key !== undefined) {
-			turn.seats = { ...turn.seats, [tid]: { ...seat, own } };
+		if (own) {
+			turn.people = {
+				...turn.people,
+				list: turn.people.list.map((person) =>
+					person.id === who.id ? { ...person, own } : person,
+				),
+			};
 		}
 		const packed = value === undefined ? undefined : await pack(value);
 		return {
@@ -404,31 +443,23 @@ export const playOrder = async (
 	if (heard.call) {
 		return playCall(heard, turn, asked);
 	}
-	try {
-		return { answer: await playSeat(heard, turn) };
-	} catch (error) {
-		if (error instanceof Refused) {
-			return { answer: { ok: false, why: error.message } };
-		}
-		throw error;
-	}
+	return { answer: await playAsPeople(heard.name as any, heard, turn) };
 };
 
 // What a GM's device says of their school goes only till the server has heard
 // it once, and never for a school another GM has.
 const ownOf = (
-	seats: Seats,
-	tid: number,
+	{ list }: People,
+	who: Person,
 	told: OwnAttributes = {},
 ): OwnAttributes => {
-	const seat = seats[tid];
-	if (seat?.own) {
-		return seat.own;
+	if (who.own) {
+		return who.own;
 	}
 	const { userSid, followSid } = told;
 	const theirs =
 		userSid === undefined ||
 		((g.get("collegeUserSids") ?? []).includes(userSid) &&
-			!Object.values(seats).some(({ own }) => own?.userSid === userSid));
+			!list.some(({ own }) => own?.userSid === userSid));
 	return theirs ? told : { followSid };
 };

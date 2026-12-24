@@ -47,7 +47,7 @@ import { Boards, hear, playOrder, whyNot, type Turn } from "./calls.ts";
 import { hashOfKey } from "./key.ts";
 import { asUser, openCopy, packCopy, play, takeOverHooks } from "./league.ts";
 import { CHECKS } from "./moves.ts";
-import { shownSeats } from "./seats.ts";
+import { LEVELS, type Level } from "../src/common/leaguePeople.ts";
 
 // WHAT A GM MAY DO, with the key of their own team: every move of theirs is
 // for that team, whatever the device that sent it says.
@@ -70,18 +70,20 @@ const room = {
 	},
 };
 
-const ask = async (
-	order: { name: string; param: unknown; key?: string; uid?: string },
-	commissioner = false,
-) => {
+const ask = async (order: {
+	name: string;
+	param: unknown;
+	key?: string;
+	uid?: string;
+}) => {
 	sent += 1;
 	const heard = await hear(
 		{ id: `${sent}`, tid: 0, at: Date.now(), ...order },
-		commissioner,
+		turn.people,
 	);
 	let answer!: OrderAnswer;
 	const { records } = await play(async () => {
-		const why = whyNot(heard, turn.seats, false);
+		const why = whyNot(heard, turn.people, false);
 		if (why !== undefined) {
 			answer = { ok: false, why };
 			return;
@@ -97,17 +99,14 @@ const gm = (
 	label: string,
 	param?: unknown,
 	more: Partial<ServerCall> = {},
-	commissioner = false,
+	level?: Level,
 ) => {
 	const [type, name] = label.split(".");
-	return ask(
-		{
-			name: "call",
-			param: serializeChangeset({ type, name, param, tid, ...more }),
-			key: commissioner ? "the key" : keyOf(tid),
-		},
-		commissioner,
-	);
+	return ask({
+		name: "call",
+		param: serializeChangeset({ type, name, param, tid, ...more }),
+		key: level ? hashOfKey(level) : keyOf(tid),
+	});
 };
 const valueOf = async (answer: OrderAnswer) => {
 	assert(answer.ok, answer.ok ? undefined : answer.why);
@@ -150,12 +149,26 @@ beforeEach(async () => {
 	room.ready = {};
 	room.wanted = {};
 	turn = {
-		seats: Object.fromEntries(
-			[0, 1, 2].map((tid) => [
-				tid,
-				{ name: `GM ${tid}`, key: hashOfKey(keyOf(tid)), uid: `gm${tid}` },
-			]),
-		),
+		people: {
+			list: [
+				...[0, 1, 2].map((tid) => ({
+					id: `gm${tid}`,
+					name: `GM ${tid}`,
+					team: { tid },
+					devices: [{ key: hashOfKey(keyOf(tid)), uid: `gm${tid}` }],
+				})),
+				...LEVELS.map((level) => ({
+					id: level,
+					name: level,
+					level,
+					devices: [{ key: hashOfKey(hashOfKey(level)), uid: level }],
+				})),
+			],
+			passwords: [],
+			wrong: [],
+		},
+		ownerKey: "owner",
+		devicesCalled: async () => [],
 		boards: new Boards(room),
 	};
 });
@@ -331,13 +344,25 @@ test("what rewrites the league for everybody is a commissioner's", async () => {
 		["playMenu.stop", undefined],
 		["toolsMenu.autoPlaySeasons", {}],
 	] as const) {
-		const { answer, records } = await gm(1, label, param);
-		assert.equal(whyOf(answer), "Only a commissioner can do that.", label);
-		assert.equal(records, 0);
+		const mods = label.startsWith("playMenu.");
+		for (const level of [undefined, "mod"] as const) {
+			if (level && mods) {
+				continue;
+			}
+			const { answer, records } = await gm(1, label, param, {}, level);
+			assert.equal(
+				whyOf(answer),
+				mods
+					? "Only a commissioner or mod can do that."
+					: "Only a commissioner can do that.",
+				label,
+			);
+			assert.equal(records, 0);
+		}
 	}
 	for (const label of ["main.evalOnWorker", "main.updateMultiTeamMode"]) {
-		for (const commissioner of [false, true]) {
-			const { answer } = await gm(1, label, "1", {}, commissioner);
+		for (const level of [undefined, ...LEVELS]) {
+			const { answer } = await gm(1, label, "1", {}, level);
 			assert(!answer.ok, label);
 		}
 	}
@@ -420,7 +445,7 @@ describe("a GM's own team", () => {
 	test("plays its own next game, once", async () => {
 		const game = (await season.getSchedule(true))[0]!;
 		await league.setGameAttributes({ userTids: [game.homeTid] });
-		turn.seats = { [game.homeTid]: { ...turn.seats[1]!, key: hashOfKey("h") } };
+		turn.people.list[1]!.team = { tid: game.homeTid };
 		const press = () =>
 			ask({
 				name: "call",
@@ -430,7 +455,7 @@ describe("a GM's own team", () => {
 					param: game.gid,
 					tid: game.homeTid,
 				}),
-				key: "h",
+				key: keyOf(1),
 			});
 		assert(!whyOf((await press()).answer));
 		assert(await idb.cache.games.get(game.gid));
@@ -497,55 +522,6 @@ test("a trade between GMs goes through once both have proposed it", async () => 
 		undefined,
 	);
 	assert.equal(g.get("tradeOffers").length, 0);
-});
-
-test("a team is whoever's took it, till they let it go", async () => {
-	const take = (tid: number, name: string, key: string, uid = "somebody") =>
-		ask({ name: "takeTeam", param: { tid, name }, key, uid });
-	const key = hashOfKey("a new key");
-	assert.equal(
-		whyOf((await take(1, "Thief", key)).answer),
-		"GM 1 has that team.",
-	);
-	assert(!(await take(999, "X", key)).answer.ok);
-	assert(!(await take(5, " ", key)).answer.ok);
-	assert(!(await take(5, "X", "short")).answer.ok);
-	assert.deepEqual(g.get("userTids"), [0, 1, 2]);
-
-	assert((await take(5, "Newcomer", key)).answer.ok);
-	assert.deepEqual(g.get("userTids"), [0, 1, 2, 5]);
-	const move = () =>
-		ask({
-			name: "call",
-			param: serializeChangeset({
-				type: "main",
-				name: "updateSimAtTip",
-				param: true,
-				tid: 5,
-			}),
-			key,
-		});
-	assert((await move()).answer.ok);
-	assert(shownSeats(turn.seats)[5]!.seat);
-	assert.notInclude(JSON.stringify(shownSeats(turn.seats)), hashOfKey(key));
-
-	// One team each: the last one is let go of.
-	assert((await take(6, "Newcomer", key)).answer.ok);
-	assert.deepEqual(g.get("userTids"), [0, 1, 2, 6]);
-	assert.equal(turn.seats[5], undefined);
-	// Nobody else can.
-	const free = (tid: number, key: string, commissioner = false) =>
-		ask({ name: "freeTeam", param: { tid }, key }, commissioner);
-	assert(!(await free(1, key)).answer.ok);
-	assert((await free(6, key)).answer.ok);
-	assert.equal(
-		whyOf((await move()).answer),
-		"You don't have a team in this league.",
-	);
-	assert((await free(1, "the key", true)).answer.ok);
-	assert.deepEqual(g.get("userTids"), [0, 2]);
-	assert((await take(1, "Next", key)).answer.ok);
-	assert(!(await gm(1, "main.updateSimAtTip", true)).answer.ok);
 });
 
 test("a GM readies up and lists free agents for their own team only", async () => {

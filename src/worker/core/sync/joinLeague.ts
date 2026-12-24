@@ -2,13 +2,13 @@ import { deleteDB } from "@dumbmatter/idb";
 import { LEAGUE_DATABASE_VERSION } from "../../../common/constants.ts";
 import type { Conditions, League } from "../../../common/types.ts";
 import type { LeagueAtDoor, OnlineCopy } from "../../../common/onlineLeague.ts";
+import type { PartHere } from "../../../common/leaguePeople.ts";
 import { unwrapGameAttribute } from "../../../common/unwrapGameAttribute.ts";
 import { connectLeague, idb } from "../../db/index.ts";
 import { getNewLeagueLid } from "../../util/getNewLeagueLid.ts";
 import { g, toUI } from "../../util/index.ts";
 import { syncDebugLog } from "./debugLog.ts";
 import type { FirebaseConfig } from "./firebaseConfig.ts";
-import { seatOf } from "./keyHash.ts";
 import { deviceSaves } from "./deviceSaves.ts";
 import { COPY_FORMAT, layLeague, readOwn } from "./leagueCopy.ts";
 import { loadSyncBackend } from "./loadSyncBackend.ts";
@@ -39,37 +39,24 @@ const canTake = (copy: OnlineCopy | undefined) => {
 		: "yes";
 };
 
-// The league behind a link, and with a team's key the team that is (a GM's
-// other device). With nothing to download there yet, whoever is in the league
-// is asked for it.
+// The league behind a link. With nothing to download there yet, whoever is in
+// the league is asked for it.
 export const lookInLeague = async ({
-	teamKey,
+	ask,
 	...link
-}: Link & { teamKey?: string; ask?: boolean }): Promise<
-	| (LeagueAtDoor & {
-			download: "yes" | "newer" | "none";
-			yours: number | undefined;
-	  })
-	| undefined
+}: Link & { ask?: boolean }): Promise<
+	(LeagueAtDoor & { download: "yes" | "newer" | "none" }) | undefined
 > => {
 	const room = await openRoom(link);
 	const league = await room.look();
 	if (!league) {
 		return;
 	}
-	const seat = await seatOf(teamKey);
-	const yours = Object.entries(league.gms).find(
-		([, gm]) => seat !== undefined && gm.seat === seat && gm.name !== "",
-	);
 	const download = canTake(league.copy);
-	if (download === "none" && link.ask) {
+	if (download === "none" && ask) {
 		await room.askForCopy();
 	}
-	return {
-		...league,
-		download,
-		yours: yours && Number(yours[0]),
-	};
+	return { ...league, download };
 };
 
 // The pieces in order, a few on their way at a time.
@@ -150,7 +137,7 @@ const layDown = async (
 		code: string;
 		userTid: number;
 		own?: Record<string, unknown[]>;
-		row?: League;
+		row?: Partial<League>;
 	},
 	conditions: Conditions,
 ): Promise<number> => {
@@ -197,12 +184,8 @@ const layDown = async (
 // Why it can't be this GM's.
 const takeTeam = async (
 	room: Room,
-	{ tid, name, teamKey }: { tid: number; name: string; teamKey: string },
+	{ tid, name }: { tid: number; name: string },
 ) => {
-	const server = await room.server();
-	if (server) {
-		return room.askForTeam(server.url, tid, name, teamKey);
-	}
 	try {
 		await room.takeTeam(tid, name);
 	} catch (error) {
@@ -222,21 +205,80 @@ export const joinLeague = async (
 		config,
 		tid,
 		name,
-		teamKey,
 		again,
 	}: Link & {
 		tid: number;
 		name: string;
-		teamKey: string;
 		again: boolean;
 	},
 	conditions: Conditions,
 ): Promise<{ lid: number } | { why: string }> => {
 	const room = await openRoom({ code, config });
-	const why = again ? undefined : await takeTeam(room, { tid, name, teamKey });
+	const why = again ? undefined : await takeTeam(room, { tid, name });
 	return why === undefined
 		? { lid: await layDown(room, { code, userTid: tid }, conditions) }
 		: { why };
+};
+
+// A league with a server of its own is anybody's to watch, under a name of
+// theirs: that takes nothing but the download. A password, or the keys of a
+// link from before there were roles, makes them more than that (first, so that
+// one that doesn't work is told of here).
+export const joinServerLeague = async (
+	{
+		code,
+		config,
+		name,
+		deviceKey,
+		commissionerKey,
+		password,
+		knownKey,
+	}: Link & {
+		name: string;
+		deviceKey: string;
+		password?: string;
+		commissionerKey?: string;
+		// The device's key came with the link.
+		knownKey: boolean;
+	},
+	conditions: Conditions,
+): Promise<{ lid: number; viewer: boolean } | { why: string }> => {
+	const room = await openRoom({ code, config });
+	const server = await room.server();
+	let why: string | undefined;
+	if (server && password) {
+		const answer = await room.askServer(server.url, deviceKey, "password", {
+			password,
+			name,
+		});
+		why = answer.ok ? undefined : answer.why;
+	} else if (server && (knownKey || commissionerKey)) {
+		await room.askServer(server.url, deviceKey, "hello", {
+			name,
+			commissioner: commissionerKey,
+		});
+	}
+	const people = await room.readPeople();
+	const me = people?.people.find(({ uids }) => uids.includes(room.uid));
+	// (Used already, by this same device: the download after it was cut off.)
+	if (why !== undefined && !me) {
+		return { why };
+	}
+	const syncPart: PartHere = me
+		? { id: me.id, level: me.level, team: me.team }
+		: {};
+	// (Somebody without a team starts off looking at the commissioner's.)
+	const theirs = people?.people.find(({ level }) => level === "commissioner");
+	const userTid =
+		(me?.team ?? theirs?.team)?.tid ??
+		(await room.readAbout())?.teams[0]?.tid ??
+		0;
+	const lid = await layDown(
+		room,
+		{ code, userTid, row: { syncServer: true, syncPart } },
+		conditions,
+	);
+	return { lid, viewer: !me };
 };
 
 const getAgain = async (link: Link, conditions: Conditions) => {

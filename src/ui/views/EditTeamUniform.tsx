@@ -8,6 +8,7 @@ import {
 import type { FaceConfig } from "facesjs";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { toWorker } from "../util/toWorker.ts";
+import { useRunsTeam } from "../util/whoMay.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { helpers } from "../util/helpers.ts";
 import { showNotification } from "../util/showNotification.ts";
@@ -159,6 +160,7 @@ const EditTeamUniform = ({
 	colors,
 	jersey,
 }: View<"editTeamUniform">) => {
+	const runsTeam = useRunsTeam(tid);
 	useTitleBar({
 		title: "Customize Jersey",
 		customMenu: undefined,
@@ -318,7 +320,7 @@ const EditTeamUniform = ({
 						<div className="mt-3 d-flex gap-2">
 							<button
 								className="btn btn-primary"
-								disabled={saving}
+								disabled={saving || !runsTeam}
 								onClick={save}
 							>
 								Save

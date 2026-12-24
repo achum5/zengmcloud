@@ -709,7 +709,7 @@ export default defineView({
 					!school &&
 					inputs.season === g.get("season") &&
 					inputs.tid === g.get("userTid") &&
-					g.get("spectator"),
+					g.getRaw("spectator"),
 				showRelease,
 				social,
 				showTradeFor:

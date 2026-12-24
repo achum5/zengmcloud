@@ -10,6 +10,14 @@ import { gameAttributeHasHistory } from "../../common/gameAttributeHasHistory.ts
 import { helpers } from "../../common/helpers.ts";
 import { last } from "../../common/utils.ts";
 
+// This device only watches the league that is open (core/sync/partHere.ts):
+// everything in it is as in spectator mode, whatever the league itself has
+// that at (getRaw).
+let onlyWatches = false;
+export const setOnlyWatches = (now: boolean) => {
+	onlyWatches = now;
+};
+
 // This will get filled by values from IndexedDB
 const g: GameAttributes & {
 	get: <T extends keyof GameAttributesLeague>(
@@ -27,6 +35,10 @@ const g: GameAttributes & {
 	lid: undefined,
 
 	get: (key, season = Infinity) => {
+		if (key === "spectator" && onlyWatches) {
+			return true as any;
+		}
+
 		if (Object.hasOwn(g, key)) {
 			// @ts-expect-error
 			const gameAttribute = g[key];

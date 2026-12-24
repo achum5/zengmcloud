@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { toWorker } from "../util/toWorker.ts";
+import { useRunsLeague } from "../util/whoMay.ts";
 import { helpers } from "../util/helpers.ts";
 import { showNotification } from "../util/showNotification.ts";
 import type {
@@ -45,6 +46,7 @@ const CourtDecals = ({
 	const football = __SPORT === "football";
 	useTitleBar({ title: football ? "Field Decals" : "Court Decals" });
 
+	const runsLeague = useRunsLeague();
 	const [decals, setDecals] = useState<CourtDecal[]>(saved);
 	const [pictures, setPictures] =
 		useState<Record<string, string>>(picturesSaved);
@@ -323,7 +325,9 @@ const CourtDecals = ({
 						type="button"
 						className="btn btn-primary"
 						onClick={save}
-						disabled={saving || decals.some((d) => d.image === "")}
+						disabled={
+							saving || !runsLeague || decals.some((d) => d.image === "")
+						}
 					>
 						Save decals
 					</button>

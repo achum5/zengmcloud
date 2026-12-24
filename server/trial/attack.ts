@@ -1,66 +1,66 @@
 // node build/trial/attack.mjs CODE: tries to break into a league with only its
-// link, and to cheat in it with a team of one's own. Everything here is to be
-// refused, by the room's rules or by the server, and the league the same after
-// as before. (Three teams have to be free.)
+// link, to be taken for somebody else in it, and to do more there than one's
+// part allows. Everything here is to be refused, by the room's rules or by the
+// server, and the league the same after as before. (Three teams have to be
+// free. COMMISSIONER is its commissioner's key.)
 
 import "../shims.ts";
 import "../../src/worker/index.ts";
 import type { ServerCall } from "../../src/common/leagueServer.ts";
-import {
-	decompressSerialized,
-	deserializeChangeset,
-} from "../../src/worker/core/sync/serialize.ts";
 import { idb } from "../../src/worker/db/index.ts";
 import { g } from "../../src/worker/util/index.ts";
 import { GoogleRoom } from "../google.ts";
-import { hashOfKey } from "../key.ts";
+import { deviceIdOf, hashOfKey } from "../key.ts";
 import { applyVersion, openCopy, takeOverHooks } from "../league.ts";
 import { asOwner, device, documents, google } from "./google.ts";
+import {
+	answerTo,
+	askFor,
+	askOf,
+	newcomer,
+	newKey,
+	passwordFor,
+	theCommissioner,
+	type Somebody,
+} from "./people.ts";
 
 const [code] = process.argv.slice(2) as [string];
 takeOverHooks();
 const league = `${documents}/leagues/${code}`;
-const [stranger, cheat, other] = await Promise.all([
-	device(),
-	device(),
-	device(),
-]);
-const cheatsKey = hashOfKey(crypto.randomUUID());
-const othersKey = hashOfKey(crypto.randomUUID());
 const room = new GoogleRoom(google, code);
-const { seats = {} } = (await room.read()).host;
-const [CHEATS, OTHERS, CPUS] = Array.from(
-	{ length: 30 },
-	(_, tid) => tid,
-).filter((tid) => !seats[tid]?.name) as [number, number, number];
+const taken = new Set(
+	(await room.read()).host.people!.list.map(({ team }) => team?.tid),
+);
+const [CHEATS, BOBS, CPUS] = Array.from({ length: 30 }, (_, tid) => tid).filter(
+	(tid) => !taken.has(tid),
+) as [number, number, number];
 
-type Device = typeof stranger;
-const answerTo = async (who: Device, id: string) => {
-	void who.wake(code).catch(() => {});
-	for (;;) {
-		const { answer } = (await who.firestore(`${league}/orders/${id}`)).fields;
-		const fields = answer.mapValue?.fields;
-		if (fields) {
-			if (fields.ok.booleanValue !== true) {
-				return fields.why.stringValue as string;
-			}
-			// (Two of the calls say no for themselves.)
-			const value =
-				fields.value &&
-				deserializeChangeset(
-					await decompressSerialized(fields.value.stringValue),
-				);
-			return value?.accepted === false
-				? ((value.message ?? "not a legal one") as string)
-				: value === false
-					? "nothing to undo"
-					: undefined;
-		}
-		await new Promise((resolve) => {
-			setTimeout(resolve, 200);
-		});
-	}
+// Who is in it. Bob was added by the ID on his own screen, everybody else has
+// had a password.
+const boss = await theCommissioner(code);
+const [stranger, bobs] = await Promise.all([device(), device()]);
+const nobody: Somebody = { who: stranger, key: newKey() };
+const bob: Somebody = { who: bobs, key: newKey() };
+const joined = async (who: Somebody["who"], name: string, id: string) => {
+	await who.firestore(`${league}/members/${who.uid}`, {
+		method: "PATCH",
+		body: {
+			fields: { id: { stringValue: id }, name: { stringValue: name } },
+		},
+	});
 };
+const BOBS_ID = deviceIdOf(bobs.uid);
+await joined(bobs, "Bob", BOBS_ID);
+// (Another "Bob" comes in at the same moment, and even says he has the same ID.)
+await joined(stranger, "Bob", BOBS_ID);
+await askFor(code, boss, "give", { to: { id: BOBS_ID }, team: { tid: BOBS } });
+await askFor(code, bob, "hello", { name: "Bob" });
+const cheat = await newcomer(code, boss, "Cheat", { team: { tid: CHEATS } });
+const assistant = await newcomer(code, boss, "Assistant", {
+	team: { tid: BOBS, assistant: true },
+});
+const mod = await newcomer(code, boss, "Mod", { level: "mod" });
+const co = await newcomer(code, boss, "Co", { level: "coCommissioner" });
 
 const allowed: string[] = [];
 let refused = 0;
@@ -81,41 +81,52 @@ const attempt = async (
 		`${why === undefined ? "WENT THROUGH" : "refused"}: ${what} (${why ?? ""})`,
 	);
 };
-const ask = (
+const askAs = async (
+	somebody: Somebody,
+	what: string,
+	name: string,
+	param: unknown = {},
+) => {
+	const put = async (isPastRules: boolean) =>
+		(await askOf(code, somebody, name, param, isPastRules)).why;
+	await attempt(what, () => put(false));
+	if (somebody.who === stranger) {
+		// (The room's rules stop most of it. So does the server.)
+		await attempt(`${what}, past the rules`, () => put(true));
+	}
+};
+const ask = async (
 	what: string,
 	call: Partial<ServerCall> & { name: string },
-	{ who, key, tid }: { who: Device; key?: string; tid: number } = {
-		who: cheat,
-		key: cheatsKey,
-		tid: CHEATS,
-	},
-) =>
-	attempt(what, async () =>
-		answerTo(
+	{ who, key }: Somebody = cheat,
+	tid = CHEATS,
+) => {
+	const put = async (isPastRules: boolean) => {
+		const { value, why } = await answerTo(
+			code,
 			who,
 			await who.call(
 				code,
 				{ type: "main", param: undefined, tid, ...call },
 				key,
+				isPastRules,
 			),
-		),
-	);
-
-for (const [who, tid, key] of [
-	[cheat, CHEATS, cheatsKey],
-	[other, OTHERS, othersKey],
-] as const) {
-	const id = await who.order(code, {
-		tid,
-		name: "takeTeam",
-		param: { tid, name: `GM ${tid}` },
-		key,
-	});
-	const why = await answerTo(who, id);
-	if (why !== undefined) {
-		throw new Error(`Team ${tid}: ${why}`);
+		);
+		// (Two of the calls say no for themselves.)
+		return (
+			why ??
+			(value?.accepted === false
+				? (value.message ?? "not a legal one")
+				: value === false
+					? "nothing to undo"
+					: undefined)
+		);
+	};
+	await attempt(what, () => put(false));
+	if (who === stranger) {
+		await attempt(`${what}, past the rules`, () => put(true));
 	}
-}
+};
 
 // The league as anybody in it has it.
 const before = await room.read();
@@ -130,7 +141,7 @@ const pidsOf = async (tid: number) =>
 		.sort((a, b) => b.value - a.value)
 		.map(({ pid }) => pid);
 const mine = await pidsOf(CHEATS);
-const theirs = await pidsOf(OTHERS);
+const theirs = await pidsOf(BOBS);
 const cpus = await pidsOf(CPUS);
 const free = await pidsOf(-1);
 
@@ -188,10 +199,10 @@ await attempt("say it's somebody else's device", async () => {
 					update: {
 						name: `${league}/orders/${crypto.randomUUID()}`,
 						fields: {
-							tid: { integerValue: String(OTHERS) },
-							name: { stringValue: "takeTeam" },
+							tid: { integerValue: String(BOBS) },
+							name: { stringValue: "hello" },
 							param: { stringValue: "{}" },
-							uid: { stringValue: other.uid },
+							uid: { stringValue: bobs.uid },
 							answer: { nullValue: null },
 						},
 					},
@@ -206,8 +217,8 @@ await attempt("say it's somebody else's device", async () => {
 });
 await attempt("answer one's own order", async () => {
 	const id = await stranger.order(code, {
-		tid: OTHERS,
-		name: "takeTeam",
+		tid: BOBS,
+		name: "hello",
 		param: null,
 	});
 	await stranger.firestore(
@@ -220,57 +231,151 @@ await attempt("answer one's own order", async () => {
 	return undefined;
 });
 
+await attempt("say they are Bob in the room", async () => {
+	await joined({ ...stranger, uid: bobs.uid }, "Bob", "22222");
+	return undefined;
+});
+await attempt("leave something big in the room", async () => {
+	await stranger.firestore(`${league}/members/${stranger.uid}`, {
+		method: "PATCH",
+		body: { fields: { name: { stringValue: "x".repeat(100_000) } } },
+	});
+	return undefined;
+});
+await attempt(
+	"find a key or a password in what everybody can read",
+	async () => {
+		const { password } = await askFor(code, boss, "makePassword", {
+			team: { tid: CPUS },
+		});
+		const { documents: there } = await stranger.firestore(
+			`${league}/control?pageSize=300`,
+		);
+		const text = JSON.stringify(there);
+		const secrets = [
+			password,
+			password.replace("-", ""),
+			// (Their hashes are there, and good for nothing.)
+			...[boss, bob, cheat, mod, co].map(({ key }) => key!),
+		];
+		const [found] = secrets.filter((secret) => text.includes(secret));
+		return found === undefined ? "nothing there" : undefined;
+	},
+);
+
 console.log("-- With only the league's link, to the server");
-const nobody = { who: stranger, tid: OTHERS };
-const wrongKey = { ...nobody, key: hashOfKey("a guess") };
-const seat = async (what: string, name: string, param: unknown, key?: string) =>
-	attempt(what, async () =>
-		answerTo(
-			stranger,
-			await stranger.order(code, { tid: OTHERS, name, param, key }),
-		),
+const COMMISSIONERS = { level: "commissioner" };
+const person = (called: string) => ({
+	person: before.host.people!.list.find(({ name }) => name === called)!.id,
+});
+const bossPerson = {
+	person: before.host.people!.list.find(
+		({ level }) => level === "commissioner",
+	)!.id,
+};
+const me = { id: deviceIdOf(stranger.uid) };
+await askAs(nobody, "say hello as Bob", "hello", { name: "Bob" });
+for (const [name, key] of [
+	["Bob", bob.key!],
+	["the commissioner", boss.key!],
+] as const) {
+	await askAs(
+		{ who: stranger, key: hashOfKey(key) },
+		`say hello with the hash of ${name}'s key`,
+		"hello",
+		{ name: "Me", commissioner: hashOfKey(key) },
 	);
-await seat(
-	"take a team that somebody has",
-	"takeTeam",
-	{ tid: OTHERS, name: "Me" },
-	hashOfKey("a guess"),
-);
-await seat("put its GM out", "freeTeam", { tid: OTHERS });
-await seat(
-	"put them out with a guess",
-	"freeTeam",
-	{ tid: OTHERS },
-	wrongKey.key,
-);
-await seat(
-	"take one there isn't",
-	"takeTeam",
-	{ tid: 999, name: "Me" },
-	wrongKey.key,
-);
-await seat("auto play", "autoPlay", {
+}
+await askAs({ who: stranger }, "the same with no key", "hello", {
+	name: "Bob",
+});
+await askAs(nobody, "take Bob's team", "give", { to: me, team: { tid: BOBS } });
+await askAs(nobody, "take a free one", "give", { to: me, team: { tid: CPUS } });
+await askAs(nobody, "make themselves commissioner", "give", {
+	to: me,
+	...COMMISSIONERS,
+});
+await askAs(nobody, "put Bob out", "give", { to: person("Bob"), team: null });
+await askAs(nobody, "make a password", "makePassword", { level: "mod" });
+await askAs(nobody, "make one for a device", "makePassword", { device: true });
+await askAs(nobody, "sign Bob out", "signOut");
+await askAs(nobody, "auto play", "autoPlay", {
 	enabled: true,
 	rules: [],
 	timeZone: "UTC",
 });
+await askAs(nobody, "come with the key from an old link", "hello", {
+	name: "Me",
+	commissioner: newKey(),
+});
+await askAs(nobody, "do it as a page from before roles", "takeTeam", {
+	tid: BOBS,
+	name: "Me",
+});
+const guesser: Somebody = { who: await device(), key: newKey() };
+for (const guess of [
+	"ABCD-EFGH",
+	"",
+	null,
+	{ $ne: 1 },
+	"google-project-0123456789abcdef",
+]) {
+	await askAs(guesser, `guess ${JSON.stringify(guess)}`, "password", {
+		password: guess,
+		name: "Me",
+	});
+}
+const theRealOne = await passwordFor(code, boss, { team: { tid: CPUS } });
+await askAs(guesser, "guess right after five wrong ones", "password", {
+	password: theRealOne,
+	name: "Me",
+});
 const release = { name: "releasePlayer", param: { pids: [theirs[0]] } };
-await ask("release a player with no key", release, nobody);
-await ask("release a player with a guess", release, wrongKey);
+const godMode = { name: "updateGameAttributes", param: { godMode: true } };
+const sim = { type: "playMenu", name: "untilPlayoffs" };
 await ask(
-	"god mode",
-	{ name: "updateGameAttributes", param: { godMode: true } },
-	wrongKey,
+	"release a player with no key",
+	release,
+	{ who: stranger, key: undefined },
+	BOBS,
 );
-await ask("sim", { type: "playMenu", name: "untilPlayoffs" }, nobody);
+await ask("release a player", release, nobody, BOBS);
+await ask("god mode", godMode, nobody, BOBS);
+await ask("sim", sim, nobody, BOBS);
+
+console.log("-- With a password that was for somebody else, or not any more");
+const late: Somebody = { who: await device(), key: newKey() };
+const tryLate = (what: string, password: string) =>
+	askAs(late, what, "password", { password, name: "Late" });
+const once = await passwordFor(code, boss, { level: "mod" });
+const quick: Somebody = { who: await device(), key: newKey() };
+await askFor(code, quick, "password", { password: once, name: "Quick" });
+await tryLate("one that has been used", once);
+const quicks = (await room.read()).host.people!.list.find(
+	({ name }) => name === "Quick",
+)!.id;
+await askFor(code, boss, "give", { to: { person: quicks }, level: null });
+await askAs(quick, "one of one's own, once put out", "password", {
+	password: once,
+	name: "Quick",
+});
+const cancelled = await askFor(code, boss, "makePassword", { level: "mod" });
+await askFor(code, boss, "dropPassword", { id: cancelled.id });
+await tryLate("one that was cancelled", cancelled.password);
+await passwordFor(code, boss, { team: { tid: CPUS } });
+await tryLate("one from before the last for that team", theRealOne);
+const ofMod = await passwordFor(code, mod, { team: { tid: CPUS } });
+await askFor(code, boss, "give", { to: person("Mod"), level: null });
+await tryLate("one from a mod who isn't one any more", ofMod);
+await askAs(mod, "a mod's job, by one who isn't one any more", "give", {
+	to: person("Cheat"),
+	team: null,
+});
+Object.assign(mod, await newcomer(code, boss, "Mod", { level: "mod" }));
 
 console.log("-- A GM, with the key of their own team");
 await ask("release somebody else's player", release);
-await ask("release him as his GM", release, {
-	who: cheat,
-	key: cheatsKey,
-	tid: OTHERS,
-});
+await ask("release him as his GM", release, cheat, BOBS);
 await ask("release players of both", {
 	name: "releasePlayer",
 	param: { pids: [mine.at(-1), theirs[0]] },
@@ -298,7 +403,7 @@ const swap = (
 });
 await ask(
 	"a trade between two other teams",
-	swap(OTHERS, [theirs[0]], CPUS, [cpus.at(-1)]),
+	swap(BOBS, [theirs[0]], CPUS, [cpus.at(-1)]),
 );
 await ask(
 	"a trade for a player who isn't theirs to give",
@@ -323,7 +428,7 @@ await ask("playing time there isn't", {
 });
 await ask("somebody else's jerseys", {
 	name: "updateTeamUniform",
-	param: { tid: OTHERS },
+	param: { tid: BOBS },
 });
 await ask("ticket price NaN", {
 	name: "updateBudget",
@@ -335,10 +440,7 @@ await ask("ticket price NaN", {
 	},
 });
 await ask("draft out of turn", { name: "draftUser", param: free[0] });
-await ask("god mode", {
-	name: "updateGameAttributes",
-	param: { godMode: true },
-});
+await ask("god mode", godMode);
 await ask("a player made better", {
 	name: "upsertCustomizedPlayer",
 	param: { p: { pid: mine[0] } },
@@ -356,47 +458,149 @@ await ask("somebody else's move undone", {
 	name: "undo",
 	param: 1_000_000_000,
 });
-await attempt("the GM of another team put out", async () =>
-	answerTo(
-		cheat,
-		await cheat.order(code, {
-			tid: CHEATS,
-			name: "freeTeam",
-			param: { tid: OTHERS },
-			key: cheatsKey,
-		}),
-	),
-);
+await askAs(cheat, "the GM of another team put out", "give", {
+	to: person("Bob"),
+	team: null,
+});
+await askAs(cheat, "another team, too", "give", {
+	to: person("Cheat"),
+	team: { tid: CPUS },
+});
+await askAs(cheat, "a level", "give", { to: person("Cheat"), level: "mod" });
+await askAs(cheat, "a password for their own team", "makePassword", {
+	team: { tid: CHEATS },
+});
+await attempt("go by Bob's name", async () => {
+	await askFor(code, cheat, "hello", { name: "Bob" });
+	const { list } = (await room.read()).host.people!;
+	await askFor(code, cheat, "hello", { name: "Cheat" });
+	return list.filter(({ name }) => name === "Bob").length === 1
+		? "one Bob, and a Bob (2)"
+		: undefined;
+});
 
-for (const [what, who, key] of [
-	["the league rewound with only its link", stranger, undefined],
-	["the league rewound by a GM", cheat, cheatsKey],
+const back = { to: before.host.saved?.id };
+await askAs(nobody, "the league rewound with only its link", "rewind", back);
+await askAs(cheat, "the league rewound by a GM", "rewind", back);
+
+console.log("-- An assistant, who only sees what the GM sees");
+await ask("release their own team's player", release, assistant, BOBS);
+await ask(
+	"set its lineup",
+	{ name: "reorderRosterDrag", param: theirs.toReversed() },
+	assistant,
+	BOBS,
+);
+await ask(
+	"trade for it",
+	swap(BOBS, [theirs.at(-1)], CPUS, [cpus.at(-1)]),
+	assistant,
+	BOBS,
+);
+await ask("sim", sim, assistant, BOBS);
+await askAs(assistant, "be its GM", "give", {
+	to: person("Assistant"),
+	team: { tid: BOBS },
+});
+await askAs(assistant, "put the GM out", "give", {
+	to: person("Bob"),
+	team: null,
+});
+
+console.log("-- A mod, who may give teams and sim");
+await ask("god mode", godMode, mod);
+await ask("release somebody's player", release, mod, BOBS);
+await ask(
+	"a league setting",
+	{ name: "updateGameAttributes", param: { salaryCap: 1 } },
+	mod,
+);
+await askAs(mod, "auto play", "autoPlay", {
+	enabled: true,
+	rules: [],
+	timeZone: "UTC",
+});
+await askAs(mod, "a rewind", "rewind", back);
+for (const [who, to] of [
+	["the commissioner", bossPerson],
+	["a co-commissioner", person("Co")],
 ] as const) {
-	await attempt(what, async () =>
-		answerTo(
-			who,
-			await who.order(code, {
-				tid: CHEATS,
-				name: "rewind",
-				param: { to: before.host.saved?.id, team: othersKey },
-				key,
-			}),
-		),
-	);
+	await askAs(mod, `put ${who} out`, "give", { to, level: null, team: null });
+	await askAs(mod, `make ${who} a mod`, "give", { to, level: "mod" });
+	await askAs(mod, `move ${who} to another team`, "give", {
+		to,
+		team: { tid: CPUS },
+	});
+}
+await askAs(mod, "give away the commissioner's team", "give", {
+	to: person("Cheat"),
+	team: { tid: 0 },
+});
+await askAs(mod, "a password for the commissioner's team", "makePassword", {
+	team: { tid: 0 },
+});
+await askAs(mod, "make another mod", "give", {
+	to: person("Cheat"),
+	level: "mod",
+});
+await askAs(mod, "make themselves co-commissioner", "give", {
+	to: { id: deviceIdOf(mod.who.uid) },
+	level: "coCommissioner",
+});
+await askAs(mod, "a password for a co-commissioner", "makePassword", {
+	level: "coCommissioner",
+});
+
+console.log("-- A co-commissioner, who may do all but touch the commissioner");
+for (const [what, part] of [
+	["demote the commissioner", { level: "mod" }],
+	["put the commissioner out", { level: null, team: null }],
+	["take the commissioner's team away", { team: null }],
+] as const) {
+	await askAs(co, what, "give", { to: bossPerson, ...part });
+}
+await askAs(co, "make themselves commissioner", "give", {
+	to: person("Co"),
+	...COMMISSIONERS,
+});
+await askAs(co, "make somebody else commissioner", "give", {
+	to: person("Cheat"),
+	...COMMISSIONERS,
+});
+await askAs(co, "a password for the commissioner's part", "makePassword", {
+	...COMMISSIONERS,
+});
+await askAs(co, "the commissioner's team", "give", {
+	to: person("Co"),
+	team: { tid: 0 },
+});
+for (const [who, key] of [
+	["a stranger", newKey()],
+	["Bob", bob.key],
+	["a co-commissioner", co.key],
+] as const) {
+	await attempt(`the league ended by ${who}`, async () => {
+		const { ok, status } = await fetch(`${google.wakeUrl}/end/${code}`, {
+			method: "POST",
+			body: JSON.stringify({ key }),
+		});
+		return ok ? undefined : String(status);
+	});
 }
 
 // An offer to another GM isn't refused, and moves nobody till they say yes.
-const offer = await answerTo(
-	cheat,
-	await cheat.call(
+const { why: offer } = await answerTo(
+	code,
+	cheat.who,
+	await cheat.who.call(
 		code,
 		{
 			type: "main",
 			param: undefined,
 			tid: CHEATS,
-			...swap(CHEATS, [mine.at(-1)], OTHERS, [theirs.at(-1)]),
+			...swap(CHEATS, [mine.at(-1)], BOBS, [theirs.at(-1)]),
 		},
-		cheatsKey,
+		cheat.key,
 	),
 );
 console.log(`An offer to another GM: ${offer ?? "sent"}`);
@@ -407,14 +611,21 @@ while (at < after.version) {
 	const { action, serialized } = (await room.fetchVersion(at))!;
 	await applyVersion(at, action, serialized);
 }
+// (Who has what: the mod is another device by now.)
+const partsIn = ({ host }: typeof before) =>
+	JSON.stringify(
+		host
+			.people!.list.map(({ name, level, team }) => [name, level, team])
+			.sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1)),
+	);
 const same =
 	JSON.stringify([
 		await pidsOf(CHEATS),
-		await pidsOf(OTHERS),
+		await pidsOf(BOBS),
 		await pidsOf(CPUS),
 	]) === JSON.stringify([mine, theirs, cpus]) &&
 	g.get("godMode") !== true &&
-	JSON.stringify(before.host.seats) === JSON.stringify(after.host.seats);
+	partsIn(before) === partsIn(after);
 console.log(
 	JSON.stringify({
 		tried: refused + allowed.length,

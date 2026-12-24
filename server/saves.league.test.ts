@@ -13,12 +13,11 @@ import {
 	openRun,
 	stageVersion,
 } from "../src/worker/core/sync/v2/applyVersion.ts";
-import { hashOfKey } from "./key.ts";
+import { deviceIdOf, hashOfKey } from "./key.ts";
 import { openCopy, packCopy, play, sharedRows } from "./league.ts";
 import {
 	allReady,
 	conditions,
-	allSeats,
 	differing,
 	eachTeamOnceADay,
 	lastTold,
@@ -31,6 +30,7 @@ import {
 	server,
 	setUp,
 	START,
+	peopleOn,
 	teamKey,
 } from "./testRoom.ts";
 
@@ -144,7 +144,12 @@ test("a rewind takes every copy back, and another one undoes it", async () => {
 	room.ready = others;
 	room.boards = { team3: { tid: 3, pids: [1], name: "", day: 1 } as any };
 
-	const back = room.ask("rewind", { to: saved!.id, team: teamKey(7) });
+	Object.assign(room.host.people!.list[8]!, { level: "coCommissioner" });
+	const back = room.send({
+		name: "rewind",
+		param: { to: saved!.id },
+		key: teamKey(7),
+	});
 	await host.wake();
 	assert.isUndefined(room.why(back));
 	assert.deepEqual(await sharedRows(), then);
@@ -181,7 +186,7 @@ test("a rewind takes every copy back, and another one undoes it", async () => {
 	assert.deepEqual(await sharedRows(), champions);
 	assert.equal(await differing(room, champions), 0);
 	assert.equal(room.list.rewinds.length, 2);
-	assert.equal(room.list.rewinds[1]!.by, "A commissioner");
+	assert.equal(room.list.rewinds[1]!.by, "Boss");
 	assert.match(lastTold(room).rewound!.to.text, /end of/);
 
 	// And to the very start.
@@ -193,7 +198,7 @@ test("a rewind takes every copy back, and another one undoes it", async () => {
 	assert.deepEqual(await sharedRows(), mine);
 }, 240_000);
 
-test("a rewind isn't a GM's to ask for, and comes once whatever goes down", async () => {
+test("a rewind isn't a GM's or a mod's to ask for, and comes once whatever goes down", async () => {
 	const room = await quietRoom();
 	await server(room).wake();
 	const [start] = room.list.saves;
@@ -205,6 +210,7 @@ test("a rewind isn't a GM's to ask for, and comes once whatever goes down", asyn
 		room.send({ name: "rewind", param: { to: start!.id } }),
 		room.send({ name: "rewind", param: { to: start!.id }, key: "a guess" }),
 	];
+	Object.assign(room.host.people!.list[3]!, { level: "mod" });
 	await server(room).wake();
 	for (const id of refused) {
 		assert.equal(room.why(id), "Only a commissioner can do that.");
@@ -233,17 +239,13 @@ test("a rewind ends a long sim, and leaves whose team is whose as it is", async 
 	const room = await quietRoom(undefined, async () => {
 		await league.setGameAttributes({ userTids: [0, 1, 2] });
 	});
-	room.host.seats = Object.fromEntries(
-		Object.entries(allSeats()).filter(([tid]) => Number(tid) < 3),
-	);
+	room.host.people = peopleOn([0, 1, 2]);
+	room.members.set("new", "New");
+	const give = (tid: number, uid: string) =>
+		room.ask("give", { to: { id: deviceIdOf(uid) }, team: { tid } });
 	await server(room).wake();
 	const [start] = room.list.saves;
-	room.send({
-		name: "takeTeam",
-		param: { tid: 11, name: "New" },
-		key: hashOfKey("new"),
-		uid: "new",
-	});
+	give(11, "new");
 	room.move(1, "main.releasePlayer", rosterMove(1));
 	await server(room).wake();
 	assert.deepEqual(g.get("userTids"), [0, 1, 2, 11]);
@@ -263,7 +265,7 @@ test("a rewind ends a long sim, and leaves whose team is whose as it is", async 
 	assert.isAtMost(sims, 3);
 	assert.isUndefined(room.host.sim);
 	assert.deepEqual(g.get("userTids"), [0, 1, 2, 11]);
-	assert.equal(room.host.seats![11]!.name, "New");
+	assert.equal(room.shown!.teams[11]!.name, "New");
 	assert.equal(await differing(room, await sharedRows()), 0);
 	// (Theirs still, and their players back.)
 	const again = room.move(1, "main.releasePlayer", rosterMove(1));
@@ -291,22 +293,18 @@ test("a team and a setting there weren't yet are gone after a rewind", async () 
 	for (const serialized of payloads) {
 		room.versions.push({ action: "main.addTeam", serialized });
 	}
-	const take = room.send({
-		name: "takeTeam",
-		param: { tid: 30, name: "New" },
-		key: hashOfKey("new"),
+	room.members.set("new", "New");
+	const take = room.ask("give", {
+		to: { id: deviceIdOf("new") },
+		team: { tid: 30 },
 	});
-	const back = room.ask("rewind", { to: start!.id, team: hashOfKey("new") });
+	const back = room.ask("rewind", { to: start!.id });
 	await server(room).wake();
 	assert.isUndefined(room.why(take));
 	assert(room.answer(back).ok);
-	assert.equal(room.list.rewinds[0]!.by, "New (NEW)");
-	assert.deepEqual(room.seen[30], {
-		name: "",
-		uid: undefined,
-		own: undefined,
-		seat: undefined,
-	});
+	assert.equal(room.list.rewinds[0]!.by, "Boss");
+	assert.isUndefined(room.shown!.teams[30]);
+	assert.equal(room.shown!.people.length, 31);
 	const now = await sharedRows();
 	assert.equal(await differing(room, now), 0);
 	assert.equal(g.get("teamInfoCache").length, 30);
@@ -347,7 +345,13 @@ test("the saves of a league that ended go on with it when it's online again", as
 		rewinds: [],
 	};
 	room.ended.set("before", old);
-	await server(room).begin(hashOfKey("the key"), 0, undefined, "before");
+	const key = hashOfKey("the key");
+	await server(room).begin(
+		key,
+		0,
+		{ name: "Boss", key, uid: "boss" },
+		"before",
+	);
 	assert.equal(room.ended.size, 0);
 	await server(room).wake();
 	assert.equal(room.list.saves.length, 2);

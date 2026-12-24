@@ -26,7 +26,8 @@ import { shownSchoolSid } from "../collegeLevel/shownSchool.ts";
 import { g, local } from "../../util/index.ts";
 import { getGlobalSettings } from "../../util/getGlobalSettings.ts";
 import { getSyncEngine } from "./engineHolder.ts";
-import { isCommissioner, simmedByServer } from "./leagueServer.ts";
+import { maySim, simmedByServer } from "./leagueServer.ts";
+import { onlyWatches } from "./partHere.ts";
 import { getRoomAutoPlay } from "./roomAutoPlayClock.ts";
 
 const OWN_GAME_ACTIONS = new Set(["simGame", "liveGame"]);
@@ -84,9 +85,10 @@ export const decideOwnGameSimCall = async (
 		: autoSimsOwnGamesAt(getRoomAutoPlay());
 
 	return decideOwnGameSim({
-		// (A commissioner may have any game played, as whoever is in charge of
-		// simming may.)
-		isOwnGame: isCommissioner() || (await gidIsOwnGame(gid)),
+		// (Whoever may have the league's server sim may have any game played, as
+		// whoever is in charge of simming may. Somebody who only watches has none
+		// of their own.)
+		isOwnGame: maySim() || (!onlyWatches() && (await gidIsOwnGame(gid))),
 		isAuthority: engine?.isAuthority() ?? false,
 		connectedAndReady: engine !== undefined,
 		// Only a live sim already playing ON THIS DEVICE. A league-mate's
