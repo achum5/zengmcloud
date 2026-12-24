@@ -11642,3 +11642,348 @@ def _levien(own):
 _LEV_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_DARK": "#33363d", "LEATHER": "#7d828c", "TRIM": "#3b4049", "BOX_FRONT": "#4a4f59"}
 ARENAS["levien"] = {**_levien(False), **_LEV_GREY}
 ARENAS["school-MSD"] = _levien(True)
+
+
+# KIRBY SPORTS CENTER, Easton (1973), Lafayette's - and, in grey, what a school
+# with some two to three thousand seats plays in (bowlData.ts COLLEGE_BOWLS).
+# Measured (2026-12-24) off fifteen photos and TV pictures of 2009 to 2025, their
+# cameras solved together from the court's own lines: within a foot or so.
+# Pictures: arenas/college/10-gym-kirby.
+#   A field house, far longer than the stands round its floor: tan block walls,
+# the one behind the right basket painted, white steel up their inside with
+# braces between; a deep white space frame of trusses both ways under the roof
+# (bowl.py GRID), bell lamps in rows under it. The two sides alike, fifteen rows
+# of chairs on the floor in five blocks; behind each basket a stand of benches
+# pulled out, fourteen rows at the left, twelve at the right. A long picture on
+# the wall over the far rows, another over the near ones with a balcony beside it.
+_KIR_X = (-117.7, 133.0)  # the end walls
+_KIR_Y = (-53.3, 101.5)  # the long ones
+_KIR_ROOF = 44.0
+_KIR_STEEL = (-82.7, -47.7, -12.7, 22.3, 57.3, 92.3)  # the trusses across the floor
+_KIR_FRONT, _KIR_RD, _KIR_RISE, _KIR_Z0, _KIR_ROWS = 12.1, 2.6, 0.98, 0.96, 15
+_KIR_SPAN = (-2.8, 96.1)
+_KIR_AISLES = ((14.55, 5.1), (34.3, 5.0), (59.05, 5.1), (78.8, 5.2))
+# Each end's: where its first row's front is, the way it goes back, how deep a
+# row is and how much higher the next, how many, its blocks' ends.
+_KIR_ENDS = {
+    "left": (-17.27, -1, 2.33, 0.98, 14, ((-22.8, -12.6), (-8.3, 11.4), (15.8, 34.2), (38.5, 58.6), (62.9, 74.5))),
+    "right": (106.75, 1, 2.15, 0.95, 12, ((-15.3, -3.9), (0.0, 22.4), (26.0, 48.5), (52.5, 61.8))),
+}
+_KIR_BENCH0 = 0.06  # (their first row's feet: on the floor)
+_KIR_MURAL = (-5.9, 94.3, 16.9, 30.0)
+_KIR_MURAL_N = (42.0, 88.7, 16.4, 29.4)  # (on under the balcony, so far along)
+_KIR_UNDER = (30.6, 19.8)
+_KIR_TRACK = ((51.2, 24.1), 60.0, 70.0)  # (its bend's middle, its inner and outer edge)
+_KIR_BALCONY = (22.3, 42.0, 21.5, 28.0)
+
+
+def _kir_cut(a, b, ft):
+    n = max(1, round((b - a) / ft))
+    return [(a + (b - a) * i / n, a + (b - a) * (i + 1) / n) for i in range(n)]
+
+
+def _kir_blocks():
+    out = []
+    for x, s, rd, rise, rows, parts in _KIR_ENDS.values():
+        y0, y1 = parts[0][0], parts[-1][1]
+        way = -s  # (the way they look, along the court)
+        gaps = [((a[1] + b[0]) / 2, b[0] - a[1]) for a, b in zip(parts, parts[1:])]
+        mid = (y0 + y1) / 2
+        look = {"face": 0.0 if way > 0 else 180.0, "pitch": rd, "seatW": 1.5, "kind": "plank", "mats": ("tread", "black")}
+        out.append({**look, "at": (x, mid), "w": y1 - y0, "rows": rows, "z0": _KIR_BENCH0, "rise": rise, "aisles": [(y - mid) * way for y, _ in gaps], "aisleW": sum(w for _, w in gaps) / len(gaps)})
+        # (The last row's bench runs on across the aisles' heads.)
+        z = _KIR_BENCH0 + (rows - 1) * rise
+        for y, w in gaps:
+            out.append({**look, "at": (x + s * rd * (rows - 1), y), "w": w + 0.2, "rows": 1, "z0": z, "foot": z})
+    return out
+
+
+def _kir_boxes():
+    box = lambda mat, x, y, z: {"mat": mat, "x": tuple(sorted(x)), "y": tuple(sorted(y)), "z": z}
+    out = []
+    for x, s, rd, rise, rows, parts in _KIR_ENDS.values():
+        for r in range(rows):
+            # A row's benches, and between them the half steps up to the next.
+            front, z = x + s * (rd * r + rd - 1.5), _KIR_BENCH0 + rise * r
+            for y0, y1 in parts if r < rows - 1 else ((parts[0][0], parts[-1][1]),):
+                out.append(box("leather", (front, front + s * 0.95), (y0, y1), (z + 0.5, z + 1.42)))
+                if r == 0:
+                    out.append(box("wood", (front + s * 0.12, front + s * 0.4), (y0, y1), (0.0, z + 0.5)))
+            if r < rows - 1:
+                for a, b in zip(parts, parts[1:]):
+                    out.append(box("concreteL", (x + s * (rd * (r + 0.5)), x + s * rd * (r + 1)), (a[1] + 0.05, b[0] - 0.05), (z, z + rise / 2)))
+    # The white steel up the walls (where a picture runs over it, none).
+    X0, X1 = _KIR_X
+    (Y0, Y1), top = _KIR_Y, 43.0
+    for x in _KIR_STEEL:
+        if not _KIR_MURAL[0] < x < _KIR_MURAL[1]:
+            out.append(box("steel", (x - 0.45, x + 0.45), (Y0 - 0.3, Y0 + 0.8), (0.0, top)))
+        if not _KIR_BALCONY[0] < x < _KIR_MURAL_N[1]:
+            out.append(box("steel", (x - 0.45, x + 0.45), (Y1 - 0.8, Y1 + 0.3), (0.0, top)))
+    out.append(box("steel", (129.9, 130.9), (Y0 - 0.3, Y0 + 0.8), (0.0, top)))
+    for y in (-22.4, 8.2, 38.9, 69.5):
+        out.append(box("steel", (X0 - 0.3, X0 + 0.8), (y - 0.45, y + 0.45), (0.0, top)))
+    out.append(box("steel", (X0 - 0.3, X0 + 0.55), (Y0, Y1), (29.6, 30.5)))
+    # (The right end's, painted as its wall is.)
+    for y in (-14.9, 23.45, 61.8):
+        out.append(box("boxFront", (X1 - 0.7, X1 + 0.3), (y - 0.45, y + 0.45), (0.0, top)))
+    out.append(box("boxFront", (X1 - 0.5, X1 + 0.3), (-14.9, 61.8), (16.5, 17.3)))
+    # The block piers.
+    for x0, x1 in ((-79.0, -72.0), (-15.6, -13.3), (101.0, 107.5)):
+        out.append(box("pilaster", (x0, x1), (Y0 - 0.3, Y0 + 1.1), (0.0, 30.0)))
+    out.append(box("pilaster", (-15.6, -13.3), (Y1 - 1.1, Y1 + 0.3), (0.0, 30.0)))
+    # The balcony's floor and the platform up at the trusses' feet.
+    x0, x1, z, _ = _KIR_BALCONY
+    out.append(box("cream", (x0, x1), (Y1 - 0.5, Y1 + 0.3), (z - 1.0, z)))
+    out.append(box("cream", (-12.7, 57.3), (92.0, Y1 - 0.9), (30.95, 31.5)))
+    return out
+
+
+def _kir_panels():
+    out = []
+    (X0, X1), (Y0, Y1) = _KIR_X, _KIR_Y
+    put = lambda mat, pts, o: out.append({"mat": mat, "pts": pts, "out": o})
+
+    def flat(mat, x0, x1, y0, y1, z, up=1):
+        put(mat, [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], (0, 0, up))
+
+    def side(mat, wall, x0, x1, z0, z1, off=0.0):
+        # (On one of the long walls.)
+        s = 1 if wall == Y0 else -1
+        y = wall + s * off
+        put(mat, [(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)], (0, s, 0))
+
+    def end(mat, wall, y0, y1, z0, z1, off=0.0):
+        s = 1 if wall == X0 else -1
+        x = wall + s * off
+        put(mat, [(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)], (s, 0, 0))
+
+    # The walls: tan block; the right end's painted.
+    zs = ((0.0, 15.0), (15.0, 30.0), (30.0, _KIR_ROOF))
+    bx0, bx1, bz0, bz1 = _KIR_BALCONY
+    for a, b in ((X0, -82.7), (-82.7, -47.7), (-47.7, -12.7), (-12.7, 4.8), (4.8, bx0), (bx0, bx1), (bx1, 57.3), (57.3, 74.8), (74.8, 92.3), (92.3, 110.8), (110.8, 126.6), (126.6, X1)):
+        for z0, z1 in zs:
+            if a != 110.8 or z0 > 0.0:
+                side("plaster", Y0, a, b, z0, z1)
+            if a != bx0 or z0 != 15.0:
+                side("plaster", Y1, a, b, z0, z1)
+    side("plaster", Y1, bx0, bx1, 15.0, bz0 - 1.0)
+    side("plaster", Y1, bx0, bx1, bz1, 30.0)
+    for z0, z1 in zs:
+        for a, b in _kir_cut(Y0, Y1, 26.0):
+            end("plaster", X0, a, b, z0, z1)
+            end("boxFront", X1, a, b, z0, z1)
+    # The far wall's door by its right end, its painted frame.
+    a, b, h = 110.8, 126.6, 10.1
+    side("trim", Y0, a, a + 1.8, 0.0, h)
+    side("trim", Y0, b - 1.0, b, 0.0, h)
+    side("trim", Y0, a + 1.8, b - 1.0, 8.3, h)
+    side("plaster", Y0, a, b, h, 15.0)
+    y = Y0 - 6.0
+    put("black", [(a + 1.8, y, 0.0), (b - 1.0, y, 0.0), (b - 1.0, y, 8.3), (a + 1.8, y, 8.3)], (0, 1, 0))
+    put("slab", [(a + 1.8, y, 0.0), (b - 1.0, y, 0.0), (b - 1.0, Y0, 0.0), (a + 1.8, Y0, 0.0)], (0, 0, 1))
+    put("black", [(a + 1.8, y, 8.3), (b - 1.0, y, 8.3), (b - 1.0, Y0, 8.3), (a + 1.8, Y0, 8.3)], (0, 0, -1))
+    for x, s in ((a + 1.8, 1), (b - 1.0, -1)):
+        put("plaster", [(x, y, 0.0), (x, Y0, 0.0), (x, Y0, 8.3), (x, y, 8.3)], (s, 0, 0))
+    # The near wall's, toward the left.
+    side("trim", Y1, -35.0, -17.0, 0.0, 8.5, 0.13)
+    side("black", Y1, -34.0, -18.0, 0.0, 7.6, 0.26)
+    # The balcony: how it goes in, dark windows along its back.
+    y = Y1 + 7.0
+    put("cream", [(bx0, Y1, bz0), (bx1, Y1, bz0), (bx1, y, bz0), (bx0, y, bz0)], (0, 0, 1))
+    put("cream", [(bx0, Y1, bz1), (bx1, Y1, bz1), (bx1, y, bz1), (bx0, y, bz1)], (0, 0, -1))
+    for x, s in ((bx0, 1), (bx1, -1)):
+        put("plaster", [(x, Y1, bz0), (x, y, bz0), (x, y, bz1), (x, Y1, bz1)], (s, 0, 0))
+    put("plaster", [(bx0, y, bz0), (bx1, y, bz0), (bx1, y, bz1), (bx0, y, bz1)], (0, -1, 0))
+    for x0, x1 in _kir_cut(bx0 + 0.8, bx1 - 0.8, 4.2):
+        put("black", [(x0 + 0.2, y - 0.13, bz0 + 0.6), (x1 - 0.2, y - 0.13, bz0 + 0.6), (x1 - 0.2, y - 0.13, bz1 - 0.6), (x0 + 0.2, y - 0.13, bz1 - 0.6)], (0, -1, 0))
+    # The long pictures: here a pale ground, a line along its foot and head.
+    for wall, (x0, x1, z0, z1) in ((Y0, _KIR_MURAL), (Y1, _KIR_MURAL_N)):
+        for a, b in _kir_cut(x0, x1, 17.0):
+            side("cream", wall, a, b, z0, z0 + 0.45, 0.13)
+            side("panel", wall, a, b, z0 + 0.45, z1 - 0.3, 0.13)
+            side("cream", wall, a, b, z1 - 0.3, z1, 0.13)
+    x, z = _KIR_UNDER
+    side("panel", Y1, x, bx1, _KIR_MURAL_N[2], z, 0.13)
+    # The right wall's windows, up between its posts.
+    for y0, y1 in ((-14.4, 23.0), (23.9, 61.35)):
+        for a, b in _kir_cut(y0, y1, 9.4):
+            end("cream", X1, a + 0.15, b - 0.15, 28.6, 32.0, 0.13)
+            end("suiteWall", X1, a + 0.45, b - 0.45, 28.9, 31.7, 0.26)
+    # The signs over the left wall's doors.
+    for y in (-7.9, 23.1, 54.2, 85.0):
+        end("cream", X0, y - 1.8, y + 1.8, 22.95, 25.45, 0.13)
+    side("cream", Y1, -27.8, -24.2, 9.4, 11.9, 0.13)
+    # The floor: grey rubber, out to the walls all round.
+    ys = (Y0, -33.0, -6.0, 25.0, 56.0, 80.0, Y1)
+    for y0, y1 in zip(ys, ys[1:]):
+        for x0, x1 in (*_kir_cut(X0, -12.1, 27.0), *(((-12.1, 12.0), (12.0, 47.0), (47.0, 82.0), (82.0, 106.1)) if y1 <= -6.0 or y0 >= 56.0 else ()), (106.1, X1)):
+            flat("slab", x0, x1, y0, y1, 0.0)
+    # The running track, round the hall and on under the stands: as much of it
+    # as is in sight from the floor, the lines between its lanes.
+    (cx, cy), r0, r1 = _KIR_TRACK
+    way = [(-52.0, cy, 90.0), (-2.8, cy, 90.0), (cx, cy, 90.0)] + [(cx, cy, 90.0 - 9.0 * k) for k in range(1, 10)]
+    for (xa, ya, a), (xb, yb, b) in zip(way, way[1:]):
+        for mat, i, o, z in (("leather", r0, r1, 0.125), *(("cream", r0 + d, r0 + d + 0.17, 0.1875) for d in (0.1, 2.6, 5.1, 7.6))):
+            at = lambda x, y, d, r: (x + r * math.cos(math.radians(d)), y - r * math.sin(math.radians(d)), z)
+            put(mat, [at(xa, ya, a, i), at(xb, yb, b, i), at(xb, yb, b, o), at(xa, ya, a, o)], (0, 0, 1))
+    # The low curtains by the far stand's ends.
+    for (xa, ya), (xb, yb) in (((-32.0, -44.0), (-23.0, -41.1)), ((-15.6, -27.6), (-2.95, -28.6)), ((96.6, -27.0), (109.0, -30.0)), ((109.0, -30.0), (120.3, -34.3))):
+        ln = math.hypot(xb - xa, yb - ya)
+        nx, ny = -(yb - ya) / ln, (xb - xa) / ln
+        for s in (1, -1):
+            put("trim", [(xa + nx * 0.06 * s, ya + ny * 0.06 * s, 0.3), (xb + nx * 0.06 * s, yb + ny * 0.06 * s, 0.3), (xb + nx * 0.06 * s, yb + ny * 0.06 * s, 6.1), (xa + nx * 0.06 * s, ya + ny * 0.06 * s, 6.1)], (nx * s, ny * s, 0))
+    return out
+
+
+def _kir_cables():
+    out = []
+    pipe = lambda mat, r, *line, n=4: out.append({"mat": mat, "line": list(line), "r": r, "n": n})
+
+    def hoops(at, rows, rd, rise, z0, h):
+        # The dark screen up a stand's end: a hoop a row, a bar down its middle.
+        for r in range(rows):
+            z = z0 + rise * r
+            hoop = [(rd * r + 0.1, z), (rd * r + 0.1, z + h), (rd * (r + 1) - 0.15, z + h), (rd * (r + 1) - 0.15, z)]
+            pipe("black", 0.08, *(at(*p) for p in hoop), n=3)
+            pipe("black", 0.05, at(rd * (r + 0.52), z), at(rd * (r + 0.52), z + h), n=3)
+
+    for side in "fn":
+        for x in (_KIR_SPAN[0] - 0.12, _KIR_SPAN[1] + 0.12):
+            at = lambda d, z, side=side, x=x: (x, -_KIR_FRONT - d if side == "f" else 50.0 + _KIR_FRONT + d, z)
+            hoops(at, _KIR_ROWS, _KIR_RD, _KIR_RISE, _KIR_Z0, 4.3)
+    for x, s, rd, rise, rows, parts in _KIR_ENDS.values():
+        for y in (parts[0][0] - 0.12, parts[-1][1] + 0.12):
+            hoops(lambda d, z, x=x, s=s, y=y: (x + s * d, y, z), rows, rd, rise, _KIR_BENCH0, 4.2)
+        # The rail along the top, and the loops up the aisles.
+        back, z = x + s * (rd * rows - 0.15), _KIR_BENCH0 + rise * (rows - 1)
+        y0, y1 = parts[0][0], parts[-1][1]
+        for h in (0.9, 4.2):
+            pipe("black", 0.07, (back, y0, z + h), (back, y1, z + h))
+        n = round((y1 - y0) / 2.4)
+        for i in range(n + 1):
+            y = y0 + (y1 - y0) * i / n
+            pipe("black", 0.05, (back, y, z + 0.9), (back, y, z + 4.2), n=3)
+        for a, b in zip(parts, parts[1:]):
+            y = (a[1] + b[0]) / 2
+            for r in range(1, rows - 2, 2):
+                u = lambda d, h, r=r, x=x, s=s, y=y, rd=rd, rise=rise: (x + s * (rd * r + d), y, _KIR_BENCH0 + rise * (r + d / rd) + h)
+                pipe("black", 0.07, u(0.4, 0.3), u(0.4, 3.0), u(2.3, 3.0), u(2.3, 2.1), u(0.4, 2.1))
+    # The braces between the walls' posts.
+    (X0, X1), (Y0, Y1) = _KIR_X, _KIR_Y
+    for y in (Y0 + 0.4, Y1 - 0.4):
+        a, b, m, z = -82.7, -47.7, -65.2, 14.5
+        pipe("steel", 0.35, (a, y, z), (b, y, z))
+        for x in (a, b):
+            pipe("steel", 0.22, (x, y, 30.0), (m, y, z))
+            pipe("steel", 0.22, (x, y, 0.5), (m, y, z))
+    for a, b in ((-14.9, 23.45), (23.45, 61.8)):
+        for y in (a, b):
+            pipe("steel", 0.2, (X1 - 0.75, y, 27.5), (X1 - 0.75, (a + b) / 2, 16.9))
+            pipe("steel", 0.2, (X1 - 0.75, y, 4.5), (X1 - 0.75, (a + b) / 2, 16.9))
+    ends = (Y0, -22.4, 8.2, 38.9, 69.5, Y1)
+    for a, b in zip(ends, ends[1:]):
+        for y, o in ((a, 1), (b, -1)):
+            pipe("steel", 0.22, (X0 + 0.5, y, 30.0), (X0 + 0.5, y + o * (b - a) / 2, 17.0))
+    # The rails of the platform and the balcony.
+    x0, x1, z, _ = _KIR_BALCONY
+    runs = [
+        ((x0, Y1 - 0.4), (x1, Y1 - 0.4), z),
+        ((-12.7, 92.1), (57.3, 92.1), 31.5),
+    ]
+    for (xa, ya), (xb, yb), z in runs:
+        for h in (1.2, 2.3, 3.4):
+            pipe("steel", 0.07, (xa, ya, z + h), (xb, yb, z + h))
+        n = max(1, round(math.hypot(xb - xa, yb - ya) / 5.0))
+        for i in range(n + 1):
+            t = i / n
+            pipe("steel", 0.07, (xa + (xb - xa) * t, ya + (yb - ya) * t, z), (xa + (xb - xa) * t, ya + (yb - ya) * t, z + 3.4))
+    return out
+
+
+def _kir_letters():
+    # (The left wall's signs, the near wall's.)
+    sign = {"text": "EXIT", "w": 2.9, "h": 1.6, "mat": "exitSign", "bold": 0.05}
+    return [{**sign, "at": (_KIR_X[0] + 0.3, y, 24.2), "facing": (1, 0)} for y in (-7.9, 23.1, 54.2, 85.0)] + [{**sign, "at": (-26.0, _KIR_Y[1] - 0.3, 10.65), "facing": (0, -1)}]
+
+
+def _kirby(own):
+    chairs = lambda side: {
+        "span": _lev_run(side, *_KIR_SPAN), "front": _KIR_FRONT, "rows": _KIR_ROWS, "rd": _KIR_RD, "z0": _KIR_Z0, "rise": (_KIR_RISE, 0.0), "wall": "black", "kind": "lower", "seatW": 1.75,
+        "mats": ("tread", "riserL", "concreteL"), "handrails": "loops",
+        "ends": [(0.0, "black", 0.0)],
+        "aisles": [{**_ger_at(x, side), "w": w} for x, w in _KIR_AISLES],
+    }
+    lamps = [(x, y) for x in (13.55 + 17.5 * k for k in range(-3, 7)) for y in (-5.1 + 19.3 * k for k in range(-2, 6))]
+    lamps += [(x, y) for x in (-73.95, -108.95) for y in (-24.4, 14.2, 52.8, 91.4)]
+    return {
+        # (Its art's: the leopard's tan.)
+        **({"GOLD": "#a88f64"} if own else {}),
+        "LETTERS": _kir_letters(),
+        "WALLED": _KIR_X,
+        "SIDE_BACK": 12.1,
+        "END_BACK": 12.1,
+        "RC": 0.1,
+        "WALL": "plain",
+        "SEAT": "#4a1019",
+        "SEAT_DARK": "#4a1019",
+        "LEATHER": "#7a3438",
+        "TRIM": "#8a2a2a",
+        "BOX_FRONT": "#742424",
+        "PLASTER": "#aea789",
+        "CREAM": "#d9d8d2",
+        "PILASTER": "#bdb08a",
+        "PANEL": "#b4b6b6",
+        "SUITE_WALL": "#6f6a58",
+        "SLAB": "#535a55",
+        "TREAD": "#7b7d80",
+        "RISER_L": "#5b5d60",
+        "STEPS": "#868a8c",
+        "CEIL": "#c4c3bc",
+        "STEEL": "#d3d2cb",
+        "COLUMN": "#cfcfca",
+        "WOOD": "#b07a3c",
+        "WOOD_LIGHT": "#d9b987",
+        "FLOOR_RING": "slab",
+        "HOUSE": 0.0,
+        "ROOF": "grid",
+        "ROOF_Z": _KIR_ROOF,
+        "CATWALK_Z": 29.7,
+        "SPEAKERS": [],
+        "GRID": {
+            "mid": (-42.2, -1.5), "x": (17.5, 52.5, 87.5), "y": (15.35, 46.0), "out": (128.2, 78.0), "foot": 30.3, "top": 40.9, "vee": True,
+            "chord": (0.95, 1.1), "web": (0.55, 0.55), "webMat": "steel", "cross": (31.1, 0.5, 0.5), "purlins": (6.2, 0.3, 1.3, 64.2), "lampZ": 30.0, "lamps": (),
+            "lampsAt": [(x - 47.0, y - 25.0) for x, y in lamps],
+            "ducts": [((x, 0.0), (x, 77.0), 35.85, 4.0, 2.7) for x in (-2.0 + 35.0 * k for k in range(-3, 4))],
+            "drums": [(x - 47.0, y - 25.0, 32.0, 37.0, 2.4) for x in (4.8, 39.8, 74.8) for y in (-37.9, -7.0, 23.5, 54.2, 84.8)],
+            "cases": [(23.0, 15.8, 28.9, 215.0, 2.4, 4.0, 2.2)],
+        },
+        "LAMP_COLOR": (1.0, 0.985, 0.95),
+        # (What the lamps throw up at the roof.)
+        "WASHES": [((x, y, 29.0), (x, y, 44.0), (50.0, 40.0), 7000) for x in (-90.0, -30.0, 20.0, 74.0, 120.0) for y in (-30.0, 23.5, 77.0)],
+        "BANNERS_END": -12.0,
+        "BANNERS_END_Z": 29.5,
+        "BANNERS_LONG": 92.0,
+        "BANNERS_BACK": 52.0,
+        "BANNERS_Z": 41.0,
+        "DECKS": {
+            "at": {"ribbon": 8.0, "ribbons": [(0.35, 0.35), (0.35, 2.95)], "upper": (51.1, 15.6), "top": (53.0, 15.6)},
+            "bends": True,
+            "aisleW": 5.1,
+            "railMat": "black",
+            "stepLights": False,
+            "decks": [chairs("f"), chairs("n")],
+            "strips": [{"span": _lev_run(side, *_KIR_SPAN), "mat": "wood", "step": 40.0, "pts": [(_KIR_FRONT - 0.05, 0.0), (_KIR_FRONT - 0.05, 0.4)]} for side in "fn"],
+            "panels": _kir_panels() + (own_art("EAS") if own else []),
+            "boxes": _kir_boxes(),
+            "cables": _kir_cables(),
+            "blocks": _kir_blocks(),
+        },
+    }
+
+
+# (Grey: any school's of its size. Its own words, maroon and pictures: Team
+# Info's.)
+_KIR_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_DARK": "#33363d", "LEATHER": "#6b7079", "TRIM": "#3b4049", "BOX_FRONT": "#4a4f59"}
+ARENAS["kirby"] = {**_kirby(False), **_KIR_GREY}
+ARENAS["school-EAS"] = _kirby(True)

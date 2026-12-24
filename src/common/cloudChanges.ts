@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2153,
+		date: "2026-12-24",
+		text: "New 3D college arena: Lafayette plays in its real gym, the Kirby Sports Center, with the leopard and LEOPARDS painted on its long walls, the running track round the floor and its own four-sided scoreboard. The smallest schools play in a plain grey copy of it.",
+	},
+	{
 		n: 2152,
 		date: "2026-12-24",
 		text: "Draft night in online leagues with their own server. The lottery and the draft start at a set time (8 PM unless a commissioner or mod changes it), everybody watches the lottery drawn together, and each pick has a clock. Rank prospects on your own draft board and it picks for you if you can't be there. Commissioners and mods set it all in League Settings, Draft, and can pause, give more time, pick for a team or take back the last pick on the Draft page.",

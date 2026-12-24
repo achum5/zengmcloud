@@ -74,6 +74,9 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (College: Levien Gymnasium, 160 plays of 19 home games, 2024 to 2026: the
 	// fuller houses - light blue benches show where nobody sits.)
 	levien: [0.174, 0.109],
+	// (College: the Kirby Sports Center, 132 plays of 30 home games, 2023 to
+	// 2026.)
+	kirby: [0.102, 0.054],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -302,6 +305,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	smith: [0.115, 1.07],
 	gersten: [0.137, 1.02],
 	levien: [0.107, 1],
+	kirby: [0.112, 1],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;

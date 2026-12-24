@@ -100,7 +100,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // back, upright, each the picture between a panel per team over the score, a
 // small one on an end's wall (its build_slab); Levien Gymnasium's none over the
 // floor, two big screens on one end's wall and an old scoreboard of bulbs on the
-// other's (its build_gym).
+// other's (its build_gym); Kirby Sports Center's a small box of four leaning in
+// at their feet, the score along the foot of each, a mark on its black corners
+// and under it, two old ones on an end's wall (its build_cant).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -141,6 +143,7 @@ export const BUILDING_BOARDS = [
 	"hood",
 	"slab",
 	"gym",
+	"cant",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -349,6 +352,7 @@ const FILES: Record<BoardFile, number> = {
 	hood: 1,
 	slab: 1,
 	gym: 1,
+	cant: 1,
 	clocks: 1,
 	hoop: 1,
 	barrel: 1,

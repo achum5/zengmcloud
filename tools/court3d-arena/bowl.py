@@ -660,7 +660,7 @@ TIMBER = SPEC.get("TIMBER")
 # `chord`, `web` how wide and deep; between each two that cross them a post in
 # the middle, a diagonal up to it from either side (dark: `webMat`); the deck at
 # ROOF_Z on purlins along the court, `purlins` (how far apart, how wide, how
-# deep). `lamps` (at `lampZ`) and `cases` as TIMBER's; `ducts`: square ones,
+# deep; in pieces so long, if not 31). `lamps` (at `lampZ`) and `cases` as TIMBER's; `ducts`: square ones,
 # [((x, y), (x, y), z, w, h), ...] from the middle of the floor, both sides of
 # it alike; `lit`: areas of light under its edges, over the rows under a lower
 # ceiling there, [(x, y, z, w, d), ...], both sides alike.)
@@ -671,6 +671,11 @@ TIMBER = SPEC.get("TIMBER")
 # ...]; `lampsAt`: lamps, each where it is; `arrays`: speakers in a row down a
 # curve, [(x, y, its top, its foot, how far in its foot swings, how wide),
 # ...] - all from center court, as `cases`.
+#   `vee`: its diagonals the other way up (Kirby Sports Center's): from the
+# trusses' crossings down to the foot of the post in the middle, a post at each
+# crossing too. `cross`: (height, w, h) of the two bars from corner to corner of
+# every square they make. `drums`: round mouths of the air's under the roof,
+# [(x, y, foot, top, r), ...] from center court.
 GRID = SPEC.get("GRID")
 
 
@@ -3186,11 +3191,11 @@ def build_grid():
     for x0, x1 in zip(gx, gx[1:]):
         for y0, y1 in zip(gy, gy[1:]):
             face(SPEC.get("ROOF_MAT", "ceiling"), [(x0, y0, ZROOF), (x1, y0, ZROOF), (x1, y1, ZROOF), (x0, y1, ZROOF)], (0, 0, -1))
-    every, pw, ph = T.get("purlins", (1e3, 0.0, 0.0))
+    every, pw, ph, *long = T.get("purlins", (1e3, 0.0, 0.0))
     n = int(2 * hy / every)
     for i in range(1, n):
         y = MY - hy + 2 * hy * i / n
-        beam("steel", (MX - hx, y, ZROOF - ph / 2), (MX + hx, y, ZROOF - ph / 2), pw, ph, step=31.0)
+        beam("steel", (MX - hx, y, ZROOF - ph / 2), (MX + hx, y, ZROOF - ph / 2), pw, ph, step=long[0] if long else 31.0)
     # The trusses. (A web is cut off level at the chords' faces: with its ends
     # inside them, where it is dark, all of it was.)
     def web(a, b, w=ww, h=wh):
@@ -3224,7 +3229,11 @@ def build_grid():
             stops = [-end, *crossing, end]
             for a, b in zip(stops, stops[1:]):
                 m = (a + b) / 2
-                if b - a > 20.0:
+                if T.get("vee"):
+                    web(at_(v, m, foot), at_(v, m, top))
+                    web(at_(v, m, foot), at_(v, a, top))
+                    web(at_(v, m, foot), at_(v, b, top))
+                elif b - a > 20.0:
                     web(at_(v, m, foot), at_(v, m, top))
                     web(at_(v, a, foot), at_(v, m, top))
                     web(at_(v, b, foot), at_(v, m, top))
@@ -3233,6 +3242,23 @@ def build_grid():
             if rows_ is xs:
                 for s in crossing:
                     web(at_(v, s, foot), at_(v, s, top), ww * 1.4, wh * 1.2)
+    if T.get("cross"):
+        z, w, h = T["cross"]
+        for xa, xb in zip(xs, xs[1:]):
+            for ya, yb in zip(ys, ys[1:]):
+                # (One a hair over the other where they meet.)
+                beam("steel", (MX + xa, MY + ya, z), (MX + xb, MY + yb, z), w, h)
+                beam("steel", (MX + xa, MY + yb, z + 0.06), (MX + xb, MY + ya, z + 0.06), w, h)
+    for x, y, z0, z1, r in T.get("drums", ()):
+        pipe("column", (CX + x, CY + y, z0 + 0.5), (CX + x, CY + y, z1), r * 0.72, 10)
+        ring = lambda q, z: [(CX + x + q * math.cos(k * math.pi / 5), CY + y + q * math.sin(k * math.pi / 5), z) for k in range(10)]
+        lip, neck = ring(r, z0), ring(r * 0.72, z0 + 0.5)
+        for k in range(10):
+            j = (k + 1) % 10
+            face("column", [lip[k], lip[j], neck[j], neck[k]], (lip[k][0] + lip[j][0] - 2 * (CX + x), lip[k][1] + lip[j][1] - 2 * (CY + y), 1.0))
+        # (Its plates, one in another.)
+        for q, z, m in ((r, z0, "column"), (r * 0.74, z0 - 0.06, "black"), (r * 0.6, z0 - 0.12, "column"), (r * 0.36, z0 - 0.18, "black"), (r * 0.24, z0 - 0.24, "column")):
+            face(m, ring(q, z), (0, 0, -1))
     for (xa, ya), (xb, yb), z, w, h in T.get("ducts", ()):
         for s in (-1, 1):
             beam("column", (MX + xa, MY + s * ya, z), (MX + xb, MY + s * yb, z), w, h, step=16.0)

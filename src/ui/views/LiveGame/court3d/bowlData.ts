@@ -1344,6 +1344,35 @@ export const COLLEGE_BOWLS: Record<
 			gold: "#7d828c",
 		},
 	},
+	// Kirby Sports Center's (Alex's photos, arenas/college/10-gym-kirby): a tan
+	// field house far longer than its stands, white steel and rows of bell lamps
+	// under its roof; fifteen rows of chairs up either side, a stand of benches
+	// pulled out behind each basket; a small box of four screens over center
+	// court. (Its benches and painted end wall in greys: a school's own colors,
+	// SchoolArena paint.)
+	kirby: {
+		v: 1,
+		tier: 10,
+		board: "cant",
+		colors: {
+			boxFront: "#4a4f59",
+			leather: "#6b7079",
+			tread: "#7b7d80",
+			slab: "#575b5f",
+			riserL: "#5b5d60",
+			concreteL: "#868a8c",
+			plaster: "#aea789",
+			cream: "#d9d8d2",
+			pilaster: "#bdb08a",
+			panel: "#b4b6b6",
+			ceiling: "#c4c3bc",
+			steel: "#d3d2cb",
+			column: "#cfcfca",
+			suiteWall: "#6f6a58",
+			wood: "#b07a3c",
+			gold: "#6b7079",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

@@ -592,7 +592,8 @@ describe("the real buildings", () => {
 			// (Each one's rows counted off photos, not its seats set: the Reilly
 			// Center's come out a tenth more than Reese Court's.)
 			assert.isBelow(bowl.seats, last * 1.15);
-			least = Math.min(least, bowl.seats);
+			// (Gersten Pavilion's folded bleachers aren't in its count.)
+			least = Math.min(least, key === "gersten" ? Infinity : bowl.seats);
 		}
 	});
 
