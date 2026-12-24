@@ -1180,6 +1180,28 @@ describe("on through the catch", () => {
 			stand(1750, 4000, 22),
 		], structuredClone(shooter.acts));
 		const open = structuredClone(rolling);
+		const delayed = structuredClone(rolling);
+		delayed.moves[0]!.t0 = 450;
+		delayed.start.y = delayed.moves[0]!.from.y = 22;
+		const early = structuredClone(delayed);
+		assert.strictEqual(throughJumpers(new Map([[1, early]]), ball), 1);
+		const atCut = spotAt(early, 400);
+		const rotation = track([
+			{ ...run(0, 800, atCut.x, atCut.x), steady: true, v0: 18, v1: 18,
+				from: { x: atCut.x, y: atCut.y - 7.2 }, to: { x: atCut.x, y: atCut.y + 7.2 } },
+		]);
+		rotation.pid = 2;
+		rotation.team = 1;
+		const minGap = (player: Track) => Math.min(...Array.from({ length: 801 }, (_, t) => {
+			const a = spotAt(player, t);
+			const d = spotAt(rotation, t);
+			return Math.hypot(a.x - d.x, a.y - d.y);
+		}));
+		assert.isBelow(minGap(early), 1.5);
+		assert.isAbove(minGap(delayed), 1.5);
+		assert.strictEqual(throughJumpers(new Map([[1, delayed], [2, rotation]]), ball), 1);
+		assert.isAbove(minGap(delayed), 1.5);
+		assert.deepEqual(delayed.moves.slice(1), early.moves.slice(1));
 		assert.strictEqual(throughJumpers(new Map([[1, open]]), ball), 1);
 		const cross = spotAt(open, 1050).x + 1.9;
 		const help = track([

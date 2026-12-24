@@ -3338,7 +3338,8 @@ export const throughJumpers = (
 					const plan = lead.fit(drive.t0, 1) ??
 						lead.fit(drive.t0, 1, "compress") ??
 						lead.fit(drive.t0, 1, "redistribute");
-					if (plan) {
+					// A blocked upstream pace adjustment need not cancel the shot.
+					if (plan?.clear(tracks)) {
 						plan.apply();
 						if (approach !== drive) {
 							drive.v0 = approach.v0;
