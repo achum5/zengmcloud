@@ -28,7 +28,7 @@ export const MultiTeamMenu = () => {
 	]);
 
 	// Hide if not multi team, not loaded yet, or in a multiplayer sync session
-	// (there you pick your one team on the Multiplayer Sync page, so this
+	// (there you pick your one team on the Multiplayer page, so this
 	// switcher would just be confusing).
 	if (
 		state.userTids.length <= 1 ||

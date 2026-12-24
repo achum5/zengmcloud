@@ -1175,11 +1175,11 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 			},
 			{
 				type: "link",
-				active: (pageID) => pageID === "multiplayerSync",
+				active: (pageID) => pageID === "onlineLeague",
 				league: true,
 				commandPalette: true,
-				path: ["multiplayer_sync"],
-				text: "Multiplayer Sync",
+				path: ["multiplayer"],
+				text: "Multiplayer",
 			},
 			{
 				type: "link",

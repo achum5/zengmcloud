@@ -6,7 +6,7 @@ import { pushWanted } from "./pushNotificationsShared.ts";
 // then silently receives NOTHING until it re-registers a fresh token.
 //
 // Previously the token was only re-asserted when the user opened the
-// Multiplayer Sync page, which almost never happens mid-season — so devices
+// Multiplayer page, which almost never happens mid-season — so devices
 // quietly fell off the notification list. This re-asserts the token far more
 // aggressively: once on every app load, and again whenever the app returns to
 // the foreground (the iOS PWA resume case, where there is often no page

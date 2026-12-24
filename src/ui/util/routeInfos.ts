@@ -3,6 +3,10 @@ export const routeInfos = {
 	"/": "dashboard",
 	"/new_league": "newLeague",
 	"/new_league/:x": "newLeague",
+	"/multiplayer": "multiplayer",
+	// (Where the one-line setup of multiplayer_setup.py ends.)
+	"/multiplayer_setup": "multiplayer",
+	"/join": "joinLeague",
 	"/achievements": "achievements",
 	"/account": "account",
 	"/account/login_or_register": "loginOrRegister",
@@ -182,7 +186,9 @@ export const routeInfos = {
 	"/l/:lid/upcoming_free_agents/:season": "upcomingFreeAgents",
 	"/l/:lid/god_mode": "godMode",
 	"/l/:lid/auto_play_schedule": "autoPlaySchedule",
-	"/l/:lid/multiplayer_sync": "multiplayerSync",
+	"/l/:lid/multiplayer": "onlineLeague",
+	// (Its address before.)
+	"/l/:lid/multiplayer_sync": "onlineLeague",
 	"/l/:lid/power_rankings": "powerRankings",
 	"/l/:lid/power_rankings/:season": "powerRankings",
 	"/l/:lid/power_rankings/:season/:playoffs": "powerRankings",

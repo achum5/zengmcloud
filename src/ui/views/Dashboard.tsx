@@ -1,11 +1,7 @@
 import clsx from "clsx";
 import { useCallback, useState, type CSSProperties } from "react";
 import { Dropdown } from "react-bootstrap";
-import {
-	DIFFICULTY,
-	REAL_PLAYERS_INFO,
-	WEBSITE_PLAY,
-} from "../../common/constants.ts";
+import { DIFFICULTY, WEBSITE_PLAY } from "../../common/constants.ts";
 import {
 	DataTable,
 	type DataTableRow,
@@ -18,10 +14,11 @@ import type { View } from "../../common/types.ts";
 import { choice } from "../../common/random.ts";
 import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
 import { confirm } from "../util/confirm.tsx";
-import { clearStoredSync } from "../util/autoReconnectSync.ts";
+import { clearStoredSync, getStoredSync } from "../util/autoReconnectSync.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { relativeTime } from "../util/relativeTime.ts";
 import { helpers } from "../util/helpers.ts";
+import { NewLeagueButtons } from "../components/NewLeagueButtons.tsx";
 import { LoadLogButton } from "../components/LoadLogButton.tsx";
 import type { BulkAction } from "../components/DataTable/BulkActions.tsx";
 
@@ -32,6 +29,9 @@ const randomOtherSport = bySport({
 	football: choice(["baseball", "basketball", "hockey"]),
 	hockey: choice(["baseball", "basketball", "football"]),
 });
+
+const isOnline = (league: { lid: number; syncCode?: string }) =>
+	league.syncCode !== undefined || getStoredSync(league.lid) !== undefined;
 
 const difficultyText = (difficulty: number | undefined) => {
 	let prevText: string | undefined;
@@ -291,16 +291,23 @@ const Dashboard = ({ leagues }: View<"dashboard">) => {
 				},
 				{
 					value: (
-						<LeagueName
-							lid={league.lid}
-							starred={league.starred}
-							disabled={disabled}
-							onClick={() => setLoadingLID(league.lid)}
-						>
-							{league.name}
-						</LeagueName>
+						<>
+							<LeagueName
+								lid={league.lid}
+								starred={league.starred}
+								disabled={disabled}
+								onClick={() => setLoadingLID(league.lid)}
+							>
+								{league.name}
+							</LeagueName>
+							{isOnline(league) ? (
+								<div className="text-body-secondary small">Multiplayer</div>
+							) : null}
+						</>
 					),
-					searchValue: league.name,
+					searchValue: isOnline(league)
+						? `${league.name} Multiplayer`
+						: league.name,
 					sortValue: league.name,
 				},
 				{
@@ -481,6 +488,7 @@ const Dashboard = ({ leagues }: View<"dashboard">) => {
 						for (const lid of lids) {
 							setDeletingLID(lid);
 							await toWorker("main", "removeLeague", lid);
+							clearStoredSync(lid);
 						}
 					} finally {
 						setDeletingLID(undefined);
@@ -507,99 +515,40 @@ const Dashboard = ({ leagues }: View<"dashboard">) => {
 					<a href={`https://${WEBSITE_PLAY}/`}>the main site</a>.
 				</p>
 			) : null}
-			<div className="dashboard-top-wrapper">
-				{REAL_PLAYERS_INFO ? (
-					<>
-						<a
-							href="/new_league/real"
-							className="btn btn-primary dashboard-top-link dashboard-top-link-new me-3 mb-3"
-						>
-							New league
-							<br />
-							<span className="dashboard-top-link-small">» Real players</span>
-						</a>
-						<a
-							href="/new_league/random"
-							className="btn btn-primary dashboard-top-link dashboard-top-link-new me-sm-3 mb-3"
-						>
-							New league
-							<br />
-							<span className="dashboard-top-link-small">» Random players</span>
-						</a>
-						<div className="d-sm-none" />
-						{REAL_PLAYERS_INFO.legends ? (
-							<>
-								<a
-									href="/new_league/cross_era"
-									className="btn btn-primary dashboard-top-link dashboard-top-link-new me-3 mb-3"
-								>
-									New league
-									<br />
-									<span className="dashboard-top-link-small">» Cross-era</span>
-								</a>
-								<a
-									href="/new_league/legends"
-									className="btn btn-primary dashboard-top-link dashboard-top-link-new me-sm-3 mb-3"
-								>
-									New league
-									<br />
-									<span className="dashboard-top-link-small">» Legends</span>
-								</a>
-								<div className="d-sm-none" />
-							</>
-						) : null}
-						{__SPORT === "basketball" ? (
-							<a
-								href="/new_league/college"
-								className="btn btn-primary dashboard-top-link dashboard-top-link-new me-3 mb-3"
-							>
-								New league
-								<br />
-								<span className="dashboard-top-link-small">» College</span>
-							</a>
-						) : null}
-						<a
-							href="/new_league"
-							className={`btn btn-primary dashboard-top-link dashboard-top-link-new ${__SPORT === "basketball" ? "me-sm-3" : "me-3"} mb-3`}
-						>
-							New league
-							<br />
-							<span className="dashboard-top-link-small">» Custom</span>
-						</a>
-						{__SPORT === "basketball" ? <div className="d-sm-none" /> : null}
-						<a
-							href="/exhibition"
-							className="btn btn-secondary dashboard-top-link dashboard-top-link-new me-sm-3 mb-3"
-						>
-							Exhibition game
-						</a>
-						<div className="d-sm-none" />
-					</>
-				) : (
-					<>
-						<a
-							href="/new_league"
-							className="btn btn-primary dashboard-top-link dashboard-top-link-new me-3 mb-3"
-						>
-							Create new
-							<br />
-							league
-						</a>
-						<a
-							href="/exhibition"
-							className="btn btn-secondary dashboard-top-link dashboard-top-link-new me-sm-3 mb-3"
-						>
-							Exhibition game
-						</a>
-						<div className="d-sm-none" />
-					</>
-				)}
+			<h2 className="fs-4">Single player</h2>
+			<div className="dashboard-top-wrapper d-flex flex-wrap gap-3 mb-3">
+				<NewLeagueButtons />
+				<a
+					href="/exhibition"
+					className="btn btn-secondary dashboard-top-link dashboard-top-link-new"
+				>
+					Exhibition game
+				</a>
 				<a
 					href="https://zengm.com/"
-					className={`btn btn-light-bordered dashboard-top-link dashboard-top-link-other mb-3 dashboard-top-link-other-${randomOtherSport} dashboard-top-link-flatten`}
+					className={`btn btn-light-bordered dashboard-top-link dashboard-top-link-other dashboard-top-link-other-${randomOtherSport} dashboard-top-link-flatten`}
 				>
 					Try our other sports sim
 					<br /> games!
+				</a>
+			</div>
+			<h2 className="fs-4">Multiplayer</h2>
+			<div className="dashboard-top-wrapper d-flex flex-wrap gap-3 mb-3">
+				<a
+					href="/multiplayer"
+					className="btn btn-success dashboard-top-link dashboard-top-link-new"
+				>
+					New league
+					<br />
+					<span className="dashboard-top-link-small">» With friends</span>
+				</a>
+				<a
+					href="/join"
+					className="btn btn-success dashboard-top-link dashboard-top-link-new"
+				>
+					Join league
+					<br />
+					<span className="dashboard-top-link-small">» With a link</span>
 				</a>
 			</div>
 

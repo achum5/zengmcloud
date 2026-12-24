@@ -46,7 +46,6 @@ import { headlinesOf } from "../components/LeagueHub/headlinesOf.ts";
 import {
 	HubFinalGame,
 	HubUpcomingGame,
-	underHeadline,
 } from "../components/LeagueHub/HubGame.tsx";
 import type { UpcomingCardActions } from "../components/LeagueHub/UpcomingCard.tsx";
 import { useGameActions } from "../components/LeagueHub/useGameActions.ts";
@@ -737,17 +736,14 @@ const Night = ({
 			hubOn &&
 			!liveHere &&
 			!isAllStarGame(game.teams[0].tid, game.teams[1].tid);
-		const note = game.note ? (
-			<GameNote
-				gid={game.gid}
-				note={
-					card
-						? underHeadline(game.note, storyOf.get(game.gid)?.headline)
-						: game.note
-				}
-				links={buildRecapLinksForGame(game, teamInfoOf, teamInfoCache)}
-			/>
-		) : null;
+		const note =
+			game.note && !card ? (
+				<GameNote
+					gid={game.gid}
+					note={game.note}
+					links={buildRecapLinksForGame(game, teamInfoOf, teamInfoCache)}
+				/>
+			) : null;
 		return (
 			<div
 				className={hubOn ? "lh-game" : "flex-grow-1"}
@@ -765,9 +761,7 @@ const Night = ({
 									? () => setStoryOpen({ gid: game.gid })
 									: undefined
 							}
-						>
-							{note}
-						</HubFinalGame>
+						/>
 					) : (
 						<ScoreBox className={hubOn ? "lh-box" : undefined} game={game} />
 					)}
@@ -785,7 +779,7 @@ const Night = ({
 							</button>
 						</div>
 					) : null}
-					{card ? null : note}
+					{note}
 				</div>
 			</div>
 		);

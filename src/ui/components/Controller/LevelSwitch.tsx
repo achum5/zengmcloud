@@ -71,7 +71,7 @@ const NEUTRAL_PAGES = new Set([
 	"inbox",
 	"keyboardShortcuts",
 	"message",
-	"multiplayerSync",
+	"onlineLeague",
 	"settings",
 	"speedLog",
 ]);
