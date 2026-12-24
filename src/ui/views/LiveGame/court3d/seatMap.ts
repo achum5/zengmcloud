@@ -654,10 +654,15 @@ export const seatSections = (
 	boxes.sort(
 		(a, b) => level(a.z) - level(b.z) || round(a.x, a.y) - round(b.x, b.y),
 	);
+	// (Called something else than the real ones, where those are known.)
+	const called = (name: string, or: string) =>
+		[...named.keys()].some((n) => n.startsWith(`${name} `)) ? or : name;
+	const onFloor = called("Floor", "Riser");
+	const over = called("Suite", "Box");
 	let floor = 0;
 	let suite = 0;
 	for (const { seats, z } of boxes) {
-		give(z < FLOOR ? `Floor ${++floor}` : `Suite ${++suite}`, seats);
+		give(z < FLOOR ? `${onFloor} ${++floor}` : `${over} ${++suite}`, seats);
 	}
 
 	// Seat 1 is next to the section numbered before it.

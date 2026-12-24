@@ -395,7 +395,7 @@ const Chart = ({
 		const taken: [number, number, number][] = [];
 		const label = (i: number) => {
 			const { name, x, y } = sections[i]!;
-			const short = name.replace(/^(Courtside|Floor|Suite) /, "");
+			const short = name.replace(/^(Box|Courtside|Floor|Riser|Suite) /, "");
 			if (short !== name && i !== picked.section) {
 				return;
 			}
@@ -416,9 +416,19 @@ const Chart = ({
 			ctx.fillText(name, at[0], at[1]);
 		};
 		if (!near) {
-			label(picked.section);
+			// (On its own color, if it is as wide as that.)
+			const xs = sections[picked.section]!.rows.flatMap((row) =>
+				row.seats.map((s) => X(seat[s * 4]! * unit)),
+			);
+			const { name } = sections[picked.section]!;
+			if (Math.max(...xs) - Math.min(...xs) > ctx.measureText(name).width) {
+				label(picked.section);
+			}
 		}
-		for (const i of drawn.toReversed()) {
+		// (The big ones first: a suite is where it is to anybody.)
+		const big = (i: number) =>
+			sections[i]!.rows.reduce((n, row) => n + row.seats.length, 0);
+		for (const i of drawn.toSorted((a, b) => big(b) - big(a))) {
 			if (i !== picked.section) {
 				label(i);
 			}

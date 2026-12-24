@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2150,
+		date: "2026-12-24",
+		text: "Watching a 3D game from a seat: suites, lofts and boxes in 21 NBA arenas now have their real names (Suite 1150 in Dallas, Suite A12 in Los Angeles), so you can pick those too.",
+	},
+	{
 		n: 2149,
 		date: "2026-12-24",
 		text: "Watching a 3D game from a seat: every NBA arena now has its real rows (AA, BB, A, B...), in the order they are in the building, and seat 1 is at the end it is in real life. Look at an old ticket, pick its section, row and seat, and watch from there.",

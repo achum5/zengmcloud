@@ -151,6 +151,17 @@ describe("a building's sections, rows and seats", () => {
 		}
 	});
 
+	test("a box nobody has a name for is not given a real one's", () => {
+		const boxes = (name: string) =>
+			seatSections(bowl, [{ name, x: 47, y: 85, z: 9 }]).filter((s) =>
+				/^(Suite|Box) \d+$/.test(s.name),
+			);
+		assert.isTrue(boxes("8").every((s) => s.name.startsWith("Suite ")));
+		const named = boxes("Suite 8").map((s) => s.name);
+		assert.include(named, "Suite 8");
+		assert.isTrue(named.every((n) => n === "Suite 8" || n.startsWith("Box ")));
+	});
+
 	test("with the chairs on the floor", () => {
 		const house = houseSeats(bowl);
 		const [first, ...rest] = houseSections(bowl);
