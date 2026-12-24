@@ -32,10 +32,10 @@ const PER = 7;
 // (A point of long hair hanging off his head is marked as further out of
 // his hair than its top: 1.2 in the shade of the rest of it, to 1.9 out in
 // the light - see tools/hair/groom_long.py.)
-const HANGING = 1.15;
+export const HANGING = 1.15;
 // (The first card of a rope of them: out of his scalp no further than this -
 // see tools/hair/ropes.py.)
-const ROPE_ROOT = 0.32;
+export const ROPE_ROOT = 0.32;
 
 // Its file: "HCD2", how many of its meshes, how many pictures of locks
 // side by side; each mesh, how many cards, rows, across, then its points
@@ -839,16 +839,16 @@ export type HairCards = {
 };
 // (A card whose root has less hair than so much is left off - his
 // hairline his own; till so much, it is smaller.)
-const ROOT = [0.3, 0.75] as const;
+export const ROOT = [0.3, 0.75] as const;
 // (Its rows no further out over his scalp than where so much grows.)
-const EDGE = 0.45;
+export const EDGE = 0.45;
 // (A combed cut's cards go on past where it grows, and fade out there as
 // it thins - see gpu/hairCards.ts - its ends over his hairline soft, not
 // cut off row by row.)
 // (A short cut's cards go on down a fade, thinner and shorter as it thins
 // out - see gpu/hairCards.ts - to where so little grows; as long as they
 // are where so much grows, and so much of that at the least.)
-const THIN = { root: 0.14, edge: 0.1, full: [0.1, 0.8], least: 0.25 } as const;
+export const THIN = { root: 0.14, edge: 0.1, full: [0.1, 0.8], least: 0.25 } as const;
 
 // EACH SPAN OF A CARD AS FAR OFF HIS SKULL AS ITS ENDS: a card is laid
 // point by point round his skull, each point so far off it, and the card
@@ -962,7 +962,27 @@ const FULL = {
 	to: 330,
 } as const;
 const FULLS = (2 * FULL.most) / FULL.by + 1;
-const fullOf = (
+const mostBy = (of: ArrayLike<number>, i: number) =>
+	Math.max(of[Math.max(0, i - 1)]!, of[i]!, of[Math.min(FULLS - 1, i + 1)]!);
+// (What of his outline as drawn it goes by: his hair's, his head's.)
+type Drawn = Pick<Scalp, "C" | "silAt" | "headAt">;
+const outlineAt = ({ C }: Drawn, at: Drawn["silAt"]) => {
+	const out = new Float32Array(FULLS);
+	for (let i = 0; i < FULLS; i++) {
+		const a = ((i * FULL.by - FULL.most) * Math.PI) / 180;
+		const sx = Math.sin(a);
+		const sy = -Math.cos(a);
+		for (let t = FULL.from; t < FULL.to; t += 2) {
+			if (at(C[0] + sx * t, C[1] + sy * t) > 0) {
+				out[i] = t;
+			}
+		}
+	}
+	return out;
+};
+// (How far off his skull it was groomed to, each way: 0, none of it - or a
+// cut that stays as groomed, undefined.)
+export const fullGroomed = (
 	scalp: Scalp,
 	L: CardsLod,
 	id: string,
@@ -972,7 +992,6 @@ const fullOf = (
 	if (!file || file.hang || file.whole) {
 		return;
 	}
-	const { C } = scalp;
 	const groomed = new Float32Array(FULLS);
 	for (let o = 0; o < L.pts.length; o += PER) {
 		const dx = L.pts[o]! * (flip ? -1 : 1);
@@ -988,32 +1007,27 @@ const fullOf = (
 			);
 		}
 	}
-	const drawn = new Float32Array(FULLS);
-	const skull = new Float32Array(FULLS);
-	for (let i = 0; i < FULLS; i++) {
-		const a = ((i * FULL.by - FULL.most) * Math.PI) / 180;
-		const sx = Math.sin(a);
-		const sy = -Math.cos(a);
-		for (let t = FULL.from; t < FULL.to; t += 2) {
-			const x = C[0] + sx * t;
-			const y = C[1] + sy * t;
-			if (scalp.silAt(x, y) > 0) {
-				drawn[i] = t;
-			}
-			if (scalp.headAt(x, y) > 0) {
-				skull[i] = t;
-			}
-		}
-	}
-	const most = (of: Float32Array, i: number) =>
-		Math.max(of[Math.max(0, i - 1)]!, of[i]!, of[Math.min(FULLS - 1, i + 1)]!);
-	const least = file.atlas === "spiky" ? FULL.spikes : FULL.least;
+	const skull = outlineAt(scalp, scalp.headAt);
+	return groomed.map((g, i) =>
+		g > 0 ? Math.max(0, mostBy(groomed, i) - mostBy(skull, i)) : 0,
+	);
+};
+// (So how many times as far, each way; and last, on the whole.)
+export const fullOf = (
+	scalp: Drawn,
+	groomed: ArrayLike<number>,
+	id: string,
+): Float32Array => {
+	const drawn = outlineAt(scalp, scalp.silAt);
+	const skull = outlineAt(scalp, scalp.headAt);
+	const least =
+		CARD_FILES[id]?.atlas === "spiky" ? FULL.spikes : FULL.least;
 	const raw = new Float32Array(FULLS).fill(1);
 	for (let i = 0; i < FULLS; i++) {
-		const off = most(groomed, i) - most(skull, i);
-		if (groomed[i]! > 0 && off > 1) {
+		const off = groomed[i]!;
+		if (off > 1) {
 			const want = Math.max(
-				most(drawn, i) - most(skull, i),
+				mostBy(drawn, i) - mostBy(skull, i),
 				Math.min(off, FULL.flat),
 			);
 			raw[i] = Math.max(least, Math.min(FULL.times, want / off));
@@ -1033,7 +1047,7 @@ const fullOf = (
 	}
 	return full;
 };
-const fullAt = (full: Float32Array, dx: number, dy: number) => {
+export const fullAt = (full: Float32Array, dx: number, dy: number) => {
 	const at = Math.max(
 		0,
 		Math.min(
@@ -1056,7 +1070,8 @@ export const cardsBuild = (
 	under?: readonly Strap[],
 ): HairCards => {
 	let reach = 0;
-	const full = fullOf(scalp, kit.lods[1] ?? kit.lods[0]!, id, flip);
+	const groomed = fullGroomed(scalp, kit.lods[1] ?? kit.lods[0]!, id, flip);
+	const full = groomed && fullOf(scalp, groomed, id);
 	const { C, N, grid, rs, dens, ear } = scalp;
 	const from: ScalpCards = {
 		C,

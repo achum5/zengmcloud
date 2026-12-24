@@ -657,6 +657,8 @@ const chartOf = (
 	shape: BeardShape,
 	style: BeardStyle,
 	mesh: HeadMesh,
+	// (A pixel of it so many faces.js units: see FLAT.)
+	step: number,
 ): HeadBeard["chart"] | undefined => {
 	const M = src.mask;
 	const atS = sampler(
@@ -689,7 +691,7 @@ const chartOf = (
 		d: number,
 	) => {
 		let most = atM(D, ox + gx * d, oy + gy * d);
-		for (let t = d + FLAT.step; t < AT_EDGE; t += FLAT.step) {
+		for (let t = d + step; t < AT_EDGE; t += step) {
 			most = Math.max(most, atM(D, ox + gx * t, oy + gy * t));
 		}
 		return Math.min(1, most);
@@ -833,7 +835,7 @@ const chartOf = (
 
 	// THE CHART: each of his faces laid on it, the point of him at each of its
 	// pixels (the furthest out, where there are two).
-	const half = Math.ceil((FLAT.most * FLAT.unit) / FLAT.step);
+	const half = Math.ceil((FLAT.most * FLAT.unit) / step);
 	const wide = half * 2;
 	const all = new Float32Array(wide * wide * 2);
 	const out = new Float32Array(wide * wide);
@@ -842,8 +844,8 @@ const chartOf = (
 	for (let i = 0; i < n; i++) {
 		const o = i * HEAD_POINT;
 		const [a, b] = chartAt(P[o]!, P[o + 1]!, P[o + 2]!);
-		cx[i] = a / FLAT.step + half;
-		cy[i] = b / FLAT.step + half;
+		cx[i] = a / step + half;
+		cy[i] = b / step + half;
 	}
 	let i0 = wide;
 	let i1 = -1;
@@ -861,7 +863,7 @@ const chartOf = (
 				P[b * HEAD_POINT + 1]!,
 				P[c * HEAD_POINT + 1]!,
 			) < EDGE_FROM ||
-			tornAt(cx, cy, a, b, c, FLAT.step)
+			tornAt(cx, cy, a, b, c, step)
 		) {
 			continue;
 		}
@@ -951,9 +953,9 @@ const chartOf = (
 	return {
 		w,
 		h,
-		x0: (i0 - half) * FLAT.step,
-		y0: (j0 - half) * FLAT.step,
-		step: FLAT.step,
+		x0: (i0 - half) * step,
+		y0: (j0 - half) * step,
+		step,
 		data,
 	};
 };
@@ -964,13 +966,16 @@ export const beardBuild = (
 	src: BeardSource,
 	shape: BeardShape,
 	meshes: readonly HeadMesh[],
+	// (On a head only ever seen small - see headGeo.ts HeadTone `castOnly`: a
+	// chart half as fine.)
+	small = false,
 ): HeadBeard | undefined => {
 	const style = beardStyle(src);
 	if (!style) {
 		return;
 	}
 	const finest = meshes[0];
-	const chart = finest && chartOf(src, shape, style, finest);
+	const chart = finest && chartOf(src, shape, style, finest, small ? FLAT.step * 2 : FLAT.step);
 	if (!chart) {
 		return;
 	}

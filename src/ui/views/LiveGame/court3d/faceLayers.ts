@@ -383,6 +383,8 @@ const layersSvg = (
 	undrawn: ReadonlySet<string>,
 	// (A drawn head - see gpu/setting.ts HEADS.)
 	drawn: boolean,
+	// (His hair grown out of his head, not drawn on it.)
+	grown: boolean,
 ): string[] => {
 	const base = overridesOf(face, colors, capOn);
 	if (drawn && face.head) {
@@ -493,7 +495,8 @@ const layersSvg = (
 		only("hair"),
 		only("hairBg"),
 		BANDS.has(face.accessories?.id) ? only("accessories") : "",
-		only("eyeLine", "smileLine", "miscLine"),
+		// (A drawn head's: his skin's relief - see faceParts.ts.)
+		drawn ? "" : only("eyeLine", "smileLine", "miscLine"),
 		none("eye")
 			? ""
 			: alone("eye", { id: lookId("eye", face.eye.id, eyeOpen, EYE_OPEN) }),
@@ -516,7 +519,7 @@ const layersSvg = (
 					id: lookId("facialHair", face.facialHair.id, beardOwn, BEARD),
 				}),
 		hairLines("hair"),
-		hairLines("hairBg"),
+		grown ? "" : hairLines("hairBg"),
 	];
 };
 // (Which part of his mouth a pixel of its picture is - see mouthParts:
@@ -550,6 +553,16 @@ const tileAt = (scale: number) => ({
 });
 export const TILE = tileAt(DEEP.scale);
 export const SMALL_TILE = tileAt(DEEP.scale / 2);
+// (Of a head only ever cast - see headGeo.ts HeadTone `castOnly`: a cast's
+// picture is half as fine again over his face.)
+export const CAST_TILE = tileAt(DEEP.scale / 4);
+export const tileFor = ({
+	small,
+	castOnly,
+}: {
+	small?: boolean;
+	castOnly?: boolean;
+}) => (castOnly ? CAST_TILE : small ? SMALL_TILE : TILE);
 // (A drawing at its picture's size.)
 export const tileSized = (svg: string, tile: typeof TILE) =>
 	svg
@@ -963,6 +976,8 @@ export type HeadAsk = {
 	sculpt: boolean;
 	// Made small, for a phone's game (see headGeo.ts HEAD_SMALL).
 	small?: boolean;
+	// And only ever cast (see headGeo.ts HeadTone `castOnly`).
+	castOnly?: boolean;
 };
 // What it is made of: his face's drawings for its pictures (see layersFrom)
 // and the rest of what makes it (see headGeo.ts HeadTone).
@@ -977,6 +992,7 @@ export const headPlan = async ({
 	drawn: drawnHead,
 	sculpt,
 	small,
+	castOnly,
 }: HeadAsk): Promise<HeadPlan> => {
 	// (What he wears on his head not drawn on it: a headband, goggles, a
 	// mask - see headWear.ts.)
@@ -1060,7 +1076,14 @@ export const headPlan = async ({
 					}),
 				}
 			: drawn;
-	const tiles = layersSvg(shaped, colors, capOn, undrawn, drawnHead);
+	const tiles = layersSvg(
+		shaped,
+		colors,
+		capOn,
+		undrawn,
+		drawnHead,
+		growing,
+	);
 	const grown = growing
 		? grownOf(
 				cutBehind(drawn.hair?.id, drawn.hairBg?.id),
@@ -1093,6 +1116,7 @@ export const headPlan = async ({
 			sculpt: sculpt && !drawnHead,
 			drawn: drawnHead,
 			...(small && { small }),
+			...(castOnly && { castOnly }),
 			...(drawnHead && {
 				iris: irisOf(
 					skin,

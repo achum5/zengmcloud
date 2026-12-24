@@ -26,7 +26,7 @@ import { completeFace } from "../../../../common/faceSlots.ts";
 
 // ---- A drawing as a little tree of elements (all display() needs of the
 // page's).
-type El = {
+export type El = {
 	tag: string;
 	attrs: Map<string, string>;
 	kids: Node[];
@@ -37,7 +37,7 @@ const ATTR = /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 const TOKEN =
 	/<(\/?)([A-Za-z][\w:-]*)((?:\s+[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|<!--[\S\s]*?-->|([^<]+)/g;
 
-const parse = (xml: string): Node[] => {
+export const parse = (xml: string): Node[] => {
 	const top: Node[] = [];
 	const open: El[] = [];
 	const into = () => open.at(-1)?.kids ?? top;
@@ -83,9 +83,9 @@ const write = (n: Node): string => {
 
 // ---- Its boxes, as the page's getBBox has them: x0, y0, x1, y1.
 type Box = [number, number, number, number];
-type Affine = [number, number, number, number, number, number];
+export type Affine = [number, number, number, number, number, number];
 const ID: Affine = [1, 0, 0, 1, 0, 0];
-const times = (m: Affine, n: Affine): Affine => [
+export const times = (m: Affine, n: Affine): Affine => [
 	m[0] * n[0] + m[2] * n[1],
 	m[1] * n[0] + m[3] * n[1],
 	m[0] * n[2] + m[2] * n[3],
@@ -93,8 +93,8 @@ const times = (m: Affine, n: Affine): Affine => [
 	m[0] * n[4] + m[2] * n[5] + m[4],
 	m[1] * n[4] + m[3] * n[5] + m[5],
 ];
-const NUM = /[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi;
-const transformOf = (t: string | undefined): Affine => {
+export const NUM = /[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi;
+export const transformOf = (t: string | undefined): Affine => {
 	let m = ID;
 	if (!t) {
 		return m;
