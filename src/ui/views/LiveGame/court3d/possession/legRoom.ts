@@ -9,9 +9,10 @@ import { acrossOf, heelOver, leftBehind, toesUp } from "../moves/swing.ts";
 // there - against the legs of the men by him then, and the foot goes to the
 // nearest spot to where it was going that leaves them clear of each other.
 
-// A leg: its hip, its knee, its ankle (feet, the floor at 0) - and how tall a
-// man it is of: LEG_KEPT numbers, end to end.
-export const LEG_KEPT = 10;
+// A leg: its hip, its knee, its ankle (feet, the floor at 0), how tall a man it
+// is of - and its foot, from under his ankle to his toes: LEG_KEPT numbers, end
+// to end.
+export const LEG_KEPT = 16;
 // (As shares of how tall he is: how high his hips are, on the middle, going or
 // stood; from hip to knee; from knee to ankle; how high his ankle is, down;
 // each hip out from the middle of him; half as thick as his leg is at his hip,
@@ -23,6 +24,11 @@ const SHIN = 0.2355;
 const ANKLE_UP = 0.034;
 const HIP_OUT = 0.0585;
 const HALF_THICK = [0.046, 0.031, 0.02] as const;
+// (Half as wide as his shoe is, how long from his ankle to the toes of it but
+// for that, and how high the middle of it is, down.)
+const HALF_SHOE = 0.02;
+const TO_TOES = 0.105;
+const SHOE_UP = 0.021;
 
 // A leg into `out` from `i` on: his hips over (x, y), (rx, ry) out to his
 // right, `side` 1 his right leg and -1 his left, that foot at (fx, fy) and `up`
@@ -78,7 +84,17 @@ export const legInto = (
 	out[i + 7] = fy;
 	out[i + 8] = az;
 	out[i + 9] = height;
+	out[i + 10] = fx;
+	out[i + 11] = fy;
+	out[i + 12] = SHOE_UP * height + up;
+	out[i + 13] = fx + tx * TO_TOES * height;
+	out[i + 14] = fy + ty * TO_TOES * height;
+	// (His heel up, it is over his toes; his foot in the air, all of it is up.)
+	out[i + 15] = SHOE_UP * height + Math.max(0, up - TOES_LEFT);
 };
+
+// (His ankle up so far, feet, with his toes still down.)
+const TOES_LEFT = 0.25;
 
 // A FOOT ON ITS WAY from where it was down, (sx, sy) pointing `sYaw`, to where
 // it comes down next, (nx, ny) pointing `nYaw`, `u` of the way there, the whole
@@ -297,6 +313,10 @@ const apart2 = (
 };
 const thick = (part: number, along: number): number =>
 	HALF_THICK[part]! + (HALF_THICK[part + 1]! - HALF_THICK[part]!) * along;
+// (Two feet further apart than this, ankle to ankle, are nowhere near each
+// other - and so much less air between two shoes than between two legs.)
+const FEET_FAR = 1.8;
+const SHOE_SPARE = 0.4;
 // How far two legs are into each other (feet; 0, clear), `spare` feet between
 // them counted as in.
 export const legsIn = (
@@ -315,6 +335,19 @@ export const legsIn = (
 			if (d2 < w * w) {
 				most = Math.max(most, w - Math.sqrt(d2));
 			}
+		}
+	}
+	// (Their feet: one on the other, or on the other's shin.)
+	const x = a[i + 6]! - b[j + 6]!;
+	const y = a[i + 7]! - b[j + 7]!;
+	if (x * x + y * y > FEET_FAR * FEET_FAR) {
+		return most;
+	}
+	const shoes = HALF_SHOE * (a[i + 9]! + b[j + 9]!) + spare * SHOE_SPARE;
+	for (let m = 0; m < 3; m++) {
+		const d2 = apart2(a, m === 1 ? i + 3 : i + 10, b, m === 2 ? j + 3 : j + 10);
+		if (d2 < shoes * shoes) {
+			most = Math.max(most, shoes - Math.sqrt(d2));
 		}
 	}
 	return most;
@@ -340,11 +373,13 @@ export const nearestRoom = (
 	cost: (x: number, y: number, most: number) => number,
 	// (What it costs where he was going.)
 	here: number,
+	look: readonly number[] = LOOK,
+	goes = 2,
 ): Pt => {
 	const at = { x: 0, y: 0 };
 	let best = here;
-	for (const by of LOOK) {
-		for (let go = 0; go < 2; go++) {
+	for (const by of look) {
+		for (let go = 0; go < goes; go++) {
 			let x = at.x;
 			let y = at.y;
 			for (const [ux, uy] of WAYS) {
