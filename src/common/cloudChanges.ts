@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2155,
+		date: "2026-12-24",
+		text: "Boston's and Charlotte's real rows are back after their arenas were resized, so a real ticket leads to the right seat when you pick one in a 3D game. Boston's upper loge (107 to 145), suites, lofts and rafters now have their real names, and so do Charlotte's sections 118 and 216 to 218 and its Founders Suites.",
+	},
+	{
 		n: 2154,
 		date: "2026-12-24",
 		text: "Kansas plays its 3D home games in Allen Fieldhouse, built from photos of the real one: the steep bench stands on all four sides, the blue steel under the pitched roof, the scoreboard over the court, and BEWARE OF THE PHOG and PAY HEED on the walls. A plain version is home to other schools its size, and you can watch from its real sections and rows.",
