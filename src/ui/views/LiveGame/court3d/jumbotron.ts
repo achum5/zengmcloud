@@ -14,6 +14,11 @@ import {
 } from "./boardArt.ts";
 import { paintStrip } from "./boardScreens.ts";
 import {
+	bulbBoardClockBox,
+	paintBulbBoard,
+	paintBulbBoardClock,
+} from "./bulbBoards.ts";
+import {
 	caseClockBox,
 	digitBoardClockBox,
 	paintCaseClock,
@@ -1572,11 +1577,15 @@ export const boardPicture = (
 						}
 					: {}),
 			};
-		case "digits": {
-			// (A small gym's scoreboard, its digits bulbs: Levien's.)
+		case "digits":
+		case "digitsLong":
+		case "digitsShort": {
+			// (A small gym's scoreboard, its digits bulbs: Levien's; Hammel
+			// Court's two.)
 			const at = j.teams.host ?? j.teams.home;
+			const short = name === "digitsShort";
 			const says = {
-				name: [at?.region, j.teams.host ? "" : at?.name]
+				name: [at?.region, j.teams.host || short ? "" : at?.name]
 					.filter(Boolean)
 					.join(" ")
 					.toUpperCase(),
@@ -1585,15 +1594,22 @@ export const boardPicture = (
 				trim: home.trim,
 				face: home.face,
 			};
+			const bulbs = name === "digits" ? undefined : name;
 			return {
-				key: `digits|${liveKey(live)}`,
-				paint: (ctx, w, h) => paintDigitBoard(ctx, w, h, says, live),
+				key: `${name}|${liveKey(live)}|${!!bulbs && !!logo}`,
+				paint: (ctx, w, h) =>
+					bulbs
+						? paintBulbBoard(ctx, w, h, bulbs, says, logo, live)
+						: paintDigitBoard(ctx, w, h, says, live),
 				...(live
 					? {
 							clock: {
-								still: `digits|${live.score?.join("-") ?? ""}|${live.period}`,
-								box: digitBoardClockBox,
-								paint: (ctx, w, h) => paintDigitBoardClock(ctx, w, h, live),
+								still: `${name}|${live.score?.join("-") ?? ""}|${live.period}|${!!bulbs && !!logo}`,
+								box: bulbs ? bulbBoardClockBox(bulbs) : digitBoardClockBox,
+								paint: (ctx, w, h) =>
+									bulbs
+										? paintBulbBoardClock(ctx, w, h, bulbs, live)
+										: paintDigitBoardClock(ctx, w, h, live),
 							},
 						}
 					: {}),

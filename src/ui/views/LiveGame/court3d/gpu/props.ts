@@ -244,7 +244,7 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 // its v when props.py's export is run again: the browser keeps the old one
 // otherwise).
 const FILES = {
-	baskets: { name: "props", v: 7 },
+	baskets: { name: "props", v: 8 },
 	sideline: { name: "sideline", v: 9 },
 	courtside: { name: "courtside", v: 9 },
 	// What is on the table and round the benches (see extras.py).
@@ -349,7 +349,7 @@ export type PropsLook = {
 	carried?: readonly StoodOut[];
 	// What of the set stands in this box (x0, y0, z0, x1, y1, z1 - feet) isn't
 	// there in this building (see farFloor.ts SECOND_ROW_BOX).
-	without?: Box;
+	without?: readonly Box[];
 };
 // One of them carried out: where its middle is, how high off the floor, the
 // way it faces, whose it is (its number in PropsLook.teams) - and which of
@@ -1107,12 +1107,14 @@ const levelOf = (
 // (Whether what is in this box stands in that one: the middle of it does, no
 // piece and no lot part in and part out - see propsPieces.mjs.)
 type Box = ArrayLike<number>;
-const standsIn = (box: Box | undefined, of: Box) =>
-	box !== undefined &&
-	[0, 1, 2].every((k) => {
-		const mid = (of[k]! + of[k + 3]!) / 2;
-		return mid > box[k]! && mid < box[k + 3]!;
-	});
+const standsIn = (boxes: readonly Box[] | undefined, of: Box) =>
+	boxes !== undefined &&
+	boxes.some((box) =>
+		[0, 1, 2].every((k) => {
+			const mid = (of[k]! + of[k + 3]!) / 2;
+			return mid > box[k]! && mid < box[k + 3]!;
+		}),
+	);
 
 // (A foot across, this many px of the picture where it is a foot away.)
 export const pxOf = (m: Float32Array, viewH: number) =>
@@ -1123,7 +1125,7 @@ export const piecesInSight = (
 	m: Float32Array,
 	viewH: number,
 	out: number[] = runs,
-	without?: Box,
+	without?: readonly Box[],
 ): number => {
 	const px = pxOf(m, viewH);
 	let k = 0;
@@ -1297,7 +1299,7 @@ export const lotsInSight = (
 	m: Float32Array,
 	viewH: number,
 	out: number[] = runs,
-	without?: Box,
+	without?: readonly Box[],
 ): number => {
 	const px = pxOf(m, viewH);
 	let k = 0;
@@ -1357,7 +1359,7 @@ const listed = (
 	fineH: number,
 	glass: boolean,
 	size: number,
-	without: Box | undefined,
+	without: readonly Box[] | undefined,
 ) => {
 	for (let as = 0; as < (props.pair ? 2 : 1); as++) {
 		// (Its glass with its board: not where none of it is in sight.)
@@ -1419,7 +1421,7 @@ const lotsListed = (
 	m: Float32Array,
 	fineH: number,
 	size: number,
-	without?: Box,
+	without?: readonly Box[],
 ) => {
 	for (const thing of things) {
 		const many = lotsInSight(thing, props.pieces.off, m, fineH, runs, without);
