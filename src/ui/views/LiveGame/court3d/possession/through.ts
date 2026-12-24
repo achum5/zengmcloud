@@ -3166,6 +3166,7 @@ export const throughJumpers = (
 						// Changing the duration can change which exit fits the
 						// acceleration ramps. Recheck each exit with its landing.
 						// Keep the lowest peak if no launch fits the cap.
+						let blockedLaunch = false;
 						let bestLaunch = A.t0;
 						let applyLead: (() => void) | undefined;
 						exits: for (const speed of driftSpeeds(approach)) {
@@ -3195,11 +3196,11 @@ export const throughJumpers = (
 								if (stride.v0 !== entry || stride.v1 !== speed || stride.vc >= lowestPeak) {
 									continue;
 								}
-								const commit = lead?.fit(launch, share);
+								const plan = lead?.fit(launch, share);
 								// Only accept a partial improvement when we can check
 								// the whole drive from rest. A cut with an unverified
 								// incoming stride still requires a fully capped fit.
-								if (lead && (!commit || (!lead.fromRest && stride.vc > TOP_RUN))) {
+								if (lead && (!plan || (!lead.fromRest && stride.vc > TOP_RUN))) {
 									continue;
 								}
 								if (!clearApproach(A, launch, speed)) {
@@ -3207,7 +3208,11 @@ export const throughJumpers = (
 								}
 								const candidate = landing(speed);
 								if (candidate) {
-									applyLead = commit;
+									if (plan && !plan.clear(tracks)) {
+										blockedLaunch ||= stride.vc <= TOP_RUN;
+										continue;
+									}
+									applyLead = plan?.apply;
 									bestLaunch = launch;
 									lowestPeak = stride.vc;
 									finish = candidate;
@@ -3217,6 +3222,11 @@ export const throughJumpers = (
 									}
 								}
 							}
+						}
+						// A defender blocking a feasible launch cannot justify
+						// accelerating past the cap to squeeze through.
+						if (blockedLaunch && lowestPeak > TOP_RUN) {
+							continue;
 						}
 						applyLead?.();
 						A.t0 = bestLaunch;
@@ -3241,11 +3251,11 @@ export const throughJumpers = (
 				const approach = withCutSpeed(drive, index);
 				const lead = driveLead(tr, index, approach, start);
 				if (lead) {
-					const apply = lead.fit(drive.t0, 1) ??
+					const plan = lead.fit(drive.t0, 1) ??
 						lead.fit(drive.t0, 1, "compress") ??
 						lead.fit(drive.t0, 1, "redistribute");
-					if (apply) {
-						apply();
+					if (plan) {
+						plan.apply();
 						if (approach !== drive) {
 							drive.v0 = approach.v0;
 						}
@@ -3913,7 +3923,11 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			}
 			t1 = t0;
 		}
-		return () => {
+		const clear = (tracks: ReadonlyMap<number, Track>) =>
+			edits.every(({ move, t0, t1, v0, v1 }) =>
+				driveStrideClear(tracks, tr, { ...move, t0, t1, v0, v1 }),
+			);
+		const apply = () => {
 			for (const edit of edits) {
 				edit.move.t0 = edit.t0;
 				edit.move.t1 = edit.t1;
@@ -3923,6 +3937,7 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 				edit.move.v1 = edit.v1;
 			}
 		};
+		return { clear, apply };
 	};
 	return { first, earliest, fit, fromRest: !next.v0 };
 };

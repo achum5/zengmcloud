@@ -794,6 +794,20 @@ describe("on through the catch", () => {
 					assert.isBelow(clearance(tight), 1.5);
 					const guardedTracks = new Map([[5, guarded], [2, defender]]);
 					const guardedBefore = structuredClone(guarded.moves);
+					const help = structuredClone(defender);
+					help.moves[0]!.from.x = help.moves[0]!.to.x = help.start.x = 38.45;
+					const alternate = structuredClone(guarded);
+					assert.strictEqual(throughJumpers(new Map([[5, alternate], [2, help]]), sequence), 1);
+					const earlyGap = (player: Track) => Math.min(...Array.from({ length: 601 }, (_, i) =>
+						Math.hypot(spotAt(player, 350 + i).x - 38.45, spotAt(help, 350 + i).y - 20),
+					));
+					assert.isBelow(earlyGap(tight), 1.5);
+					assert.isAbove(earlyGap(alternate), 1.5);
+					assert.strictEqual(alternate.moves[3]!.v1, 2.6);
+					assert.strictEqual(alternate.moves[3]!.t1, 1830);
+					for (const m of alternate.moves.slice(0, 4)) {
+						assert.isAtMost(runShape(m.from.x - m.to.x, (m.t1 - m.t0) / 1000, m.v0, m.v1).vc, 18);
+					}
 					assert.strictEqual(throughJumpers(guardedTracks, sequence), 0);
 					const split = structuredClone(sequence);
 					split.splice(1, 0, { kind: "hold", t0: 1100, pid: 5, style: "dribble" });
