@@ -73,8 +73,12 @@ export const serveHeads = (end: HeadsEnd = self as unknown as HeadsEnd) => {
 // THE PAGE'S SIDE.
 // (Let go of after so long with nothing to make: a phone's memory - its
 // 25 to 60 MB counted with the page's, the game's first minute the page's
-// fullest. The crew's heads, asked one at a time, come well inside it.)
+// fullest. A phone's whole heads, a rest after each - see faces.ts
+// HEAD_GAP_MS - come well inside it. And once whoever asks says there are no
+// more - see headsDone - only so long as it takes the next set to be asked
+// for: the game's builder starts up as its first heads are in.)
 const IDLE_MS = 3_000;
+const DONE_MS = 400;
 type Waiting = {
 	ask: Ask;
 	resolve: (deep: HeadDeep | undefined) => void;
@@ -141,7 +145,7 @@ const letGo = () => {
 	worker = undefined;
 	ready = false;
 };
-const restIdle = () => {
+const restIdle = (ms = IDLE_MS) => {
 	if (idle !== undefined) {
 		clearTimeout(idle);
 	}
@@ -152,8 +156,11 @@ const restIdle = () => {
 					if (out.size === 0 && queued.length === 0) {
 						letGo();
 					}
-				}, IDLE_MS)
+				}, ms)
 			: undefined;
+};
+export const headsDone = () => {
+	restIdle(DONE_MS);
 };
 const hereFor = ({ ask, resolve }: Waiting) => {
 	headOf(ask.ask).then(resolve, () => {

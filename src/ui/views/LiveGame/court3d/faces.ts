@@ -7,7 +7,7 @@ import {
 import type { FaceConfig } from "facesjs";
 import type { HeadDeep } from "./headGeo.ts";
 import { HEAD_SCULPT } from "./headSculpt.ts";
-import { buildHead } from "./headWorker.ts";
+import { buildHead, headsDone } from "./headWorker.ts";
 import { loadPlain, plainHead } from "./plainHead.ts";
 import { betweenFrames } from "./betweenFrames.ts";
 import { memoryShort, whenMemoryEases } from "./memory.ts";
@@ -383,13 +383,14 @@ export const holdLaterHeads = (): (() => void) => {
 const rankOf = (j: DeepJob) => (j.turn?.first ? 0 : j.rank);
 // (Only ever a cast, 20 KB of it: see faceLayers.ts HeadAsk.)
 const isCast = (j: DeepJob) => !!j.ask.castOnly;
-const firstJob = (casts: boolean) => {
+const firstJob = (casts: boolean, held = false) => {
 	let best: DeepJob | undefined;
 	for (const j of deepJobs) {
 		if (
 			isCast(j) !== casts ||
 			j.signal?.aborted ||
 			(holds > 0 && !casts && rankOf(j) > 0) ||
+			(held && !j.turn?.first) ||
 			(j.ahead && (buildingNow() || (casts && headsAheadHeldNow())))
 		) {
 			continue;
@@ -418,7 +419,9 @@ let heldShort = false;
 const HEAD_BYTES = 2 * 2 ** 20;
 // AND NONE MADE WHILE THEY WAIT (see detail.ts headsHeldNow), on a phone: a
 // game being built beside the page - those asked for wait, and are made once
-// it is over.
+// it is over. But whoever the picture is about to be in close on (`first`: see
+// gpu/heads3d.ts nearOf), asked for some seconds before: his alone, made then
+// and there, or he fills the picture with a head made to be seen small.
 // (Looked at again as the step changes, and now and then meanwhile.)
 let heldHeard = false;
 let heldLook: ReturnType<typeof setTimeout> | undefined;
@@ -508,8 +511,8 @@ const nextOf = (casts: boolean) =>
 		? goingOf(true) < CASTS_GOING
 			? firstJob(true)
 			: undefined
-		: goingOf(false) < (coarseHere() ? 1 : WHOLE_GOING) && !heldHere()
-			? firstJob(false)
+		: goingOf(false) < (coarseHere() ? 1 : WHOLE_GOING)
+			? firstJob(false, heldHere())
 			: undefined;
 const deepNext = () => {
 	// (Those to be made once nothing is being built: looked at again.)
@@ -550,6 +553,9 @@ const begin = (job: DeepJob) => {
 			going.delete(job);
 			job.resolve(deep);
 			deepNext();
+			if (going.size === 0 && (deepJobs.length === 0 || heldHere())) {
+				headsDone();
+			}
 		});
 };
 const made = async (job: DeepJob): Promise<HeadDeep | undefined> => {
@@ -595,7 +601,12 @@ const withClose = (
 	const turn = { first: false };
 	let coming: Promise<HeadDeep | undefined> | undefined;
 	cast.close = (first = false) => {
-		turn.first ||= first;
+		if (first && !turn.first) {
+			turn.first = true;
+			if (coming) {
+				deepNext();
+			}
+		}
 		coming ??= closeHead(job.ask, job.near === "whole", turn).finally(() => {
 			coming = undefined;
 			turn.first = false;

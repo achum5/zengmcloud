@@ -4,6 +4,7 @@ import { afterEach, assert, beforeEach, test, vi } from "vitest";
 // (Each head kept on the device already: read back, none made.)
 // (Each kept by what it was asked for as: a cast of one asked for small.)
 const read: { small?: boolean }[] = [];
+let kept = true;
 vi.mock("./headStore.ts", () => ({
 	headPlace: async (ask: object) => ({ ask }),
 	storedCast: async () => ({
@@ -21,10 +22,23 @@ vi.mock("./headStore.ts", () => ({
 	castKept: async () => true,
 	storedHead: async ({ ask }: { ask: { small?: boolean } }) => {
 		read.push(ask);
-		return { meshes: [] };
+		return kept ? { meshes: [] } : undefined;
 	},
 	storeHead: () => undefined,
 	storeCast: () => undefined,
+}));
+let made = 0;
+vi.mock("./headWorker.ts", () => ({
+	buildHead: async () => {
+		made += 1;
+		return { meshes: [] };
+	},
+	headsDone: () => undefined,
+}));
+let held = false;
+vi.mock("./detail.ts", async (original) => ({
+	...(await original<typeof import("./detail.ts")>()),
+	headsHeldNow: () => held,
 }));
 
 // (Not those another file's tests loaded, its store and all.)
@@ -77,4 +91,42 @@ test("a man's cast drawn till he is close: then the head it is of on a phone, on
 			[near === "small"],
 		);
 	}
+});
+
+test("while a phone builds a game, only the head of who the picture is about to be close on is made; the rest once it is built", async () => {
+	const casts = await Promise.all(
+		[0, 0].map((rank) =>
+			loadHeadDeep(
+				face,
+				undefined,
+				false,
+				false,
+				true,
+				true,
+				rank,
+				undefined,
+				false,
+				"small",
+			),
+		),
+	);
+	const later = async () => {
+		await new Promise((resolve) => {
+			setTimeout(resolve, 50);
+		});
+		return made;
+	};
+	kept = false;
+	held = true;
+	made = 0;
+	const near = casts[0]!.close!();
+	assert.strictEqual(await later(), 0, "only near the lens");
+	void casts[0]!.close!(true);
+	assert.isDefined(await near);
+	assert.strictEqual(made, 1);
+	const other = casts[1]!.close!();
+	assert.strictEqual(await later(), 1);
+	held = false;
+	assert.isDefined(await other);
+	assert.strictEqual(made, 2);
 });
