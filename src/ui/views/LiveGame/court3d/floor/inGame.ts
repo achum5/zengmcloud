@@ -5639,8 +5639,12 @@ export const spliceFloor = (
 			if (board && goer) {
 				const was = spotAt;
 				const { to, key } = goer;
-				const at0 = was(key);
-				const gap = { x: to.x - at0.x, y: to.y - at0.y };
+				// (Through it going as he goes on the glass, not as the director has
+				// him: off up the floor by then, his way there jumps to where that
+				// is - and as far off it as that the other way, he was sent 13 ft
+				// out past the stand.)
+				const own = glassed.has(pid) && glassWayOf ? glassWayOf : was;
+				const at0 = own(key);
 				const t0 = goer.from ?? Math.max(R, key - BOARD_RIVAL_MS);
 				const t1 = Math.max(t0 + 100, key - BOARD_UP_MS);
 				const t2 = key + BOARD_AFTER;
@@ -5655,7 +5659,14 @@ export const spliceFloor = (
 								: t <= t2
 									? 1
 									: 1 - ease((t - t2) / (t3 - t2));
-					return { x: q.x + gap.x * w, y: q.y + gap.y * w };
+					if (w === 0) {
+						return q;
+					}
+					const o = own === was ? q : own(t);
+					return {
+						x: q.x + (o.x - at0.x + to.x - q.x) * w,
+						y: q.y + (o.y - at0.y + to.y - q.y) * w,
+					};
 				};
 				glassEnd = Math.max(glassEnd, t3);
 			}

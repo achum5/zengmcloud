@@ -121,6 +121,10 @@ export const TABLE: Pt = { x: COURT_W / 2, y: -2.2 };
 // floor): 29 feet of it, as at a real one.
 export const TABLE_X0 = 32.5;
 export const TABLE_X1 = COURT_W - TABLE_X0;
+// (Its front, and how deep and how high it is.)
+export const TABLE_Y = -5;
+export const TABLE_D = 2.2;
+export const TABLE_H = 2.7;
 // Each team's bench runs from a few courtside seats short of the table out
 // toward its end of the floor - its far end a little past the baseline, as
 // on TV - and every player not on the floor sits in a chair of his own
@@ -542,9 +546,50 @@ export const NEAR_ROW = {
 } as const;
 export const AISLE_HALF = 1.4;
 // (The stanchion's base behind each basket, see stanchion.py: how far back
-// from the baseline it runs, and half its width - no seats in it.)
+// from the baseline it starts and runs, and half its width - no seats in it.)
+export const STANCHION_FRONT = 5;
 export const STANCHION_BACK = 11.6;
 export const STANCHION_HALF = 2.7;
+// WHAT STANDS ON THE FLOOR and nobody goes through: the scorer's table, and
+// what holds up each basket.
+export type Block = { x0: number; x1: number; y0: number; y1: number };
+export const BLOCKS: readonly Block[] = [
+	{ x0: TABLE_X0, x1: TABLE_X1, y0: TABLE_Y - TABLE_D, y1: TABLE_Y },
+	...[
+		[-STANCHION_BACK, -STANCHION_FRONT] as const,
+		[COURT_W + STANCHION_FRONT, COURT_W + STANCHION_BACK] as const,
+	].map(([x0, x1]) => ({
+		x0,
+		x1,
+		y0: COURT_H / 2 - STANCHION_HALF,
+		y1: COURT_H / 2 + STANCHION_HALF,
+	})),
+];
+// The way out of `b` from (x, y), and `room` clear of it, the nearest there is
+// - none, clear of it already.
+export const outOfBlock = (
+	b: Block,
+	x: number,
+	y: number,
+	room: number,
+): Pt | undefined => {
+	const left = x - b.x0 + room;
+	const right = b.x1 + room - x;
+	const far = y - b.y0 + room;
+	const near = b.y1 + room - y;
+	const least = Math.min(left, right, far, near);
+	// (NaN - not on the floor - is in nothing.)
+	if (!(least > 0)) {
+		return undefined;
+	}
+	return least === left
+		? { x: -left, y: 0 }
+		: least === right
+			? { x: right, y: 0 }
+			: least === near
+				? { x: 0, y: near }
+				: { x: 0, y: -far };
+};
 export const endRowSeats = (row = 0): number[] => {
 	const at: number[] = [];
 	for (
@@ -574,11 +619,13 @@ export const nearRowSeats = (row = 0): number[] => {
 export const byStanchion = (y: number): boolean =>
 	Math.abs(y - COURT_H / 2) < STANCHION_HALF + FLOOR_CHAIR / 2;
 // (The photographers sat along each baseline, either side of the basket: feet
-// across the floor, and how far off it. See crew.ts.)
+// across the floor, and how far off it - in the back of their boxes on the
+// floor, their knees clear of the lead official's lane along the line in
+// front of them. See crew.ts, officials.ts LEAD_BACK.)
 export const PHOTO_ROW = [
 	3.5, 6, 8.5, 11, 13.5, 36.5, 39, 41.5, 44, 46.5,
 ] as const;
-export const PHOTO_BACK = 3;
+export const PHOTO_BACK = 4.6;
 // (And what else stands there all game: the broadcast's camera at each near
 // corner, and whoever mops up. Feet across the floor.)
 export const CORNER_CAMERA_Y = COURT_H - 2.2;

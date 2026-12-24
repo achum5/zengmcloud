@@ -469,7 +469,9 @@ export const crewFor = (
 			pid: -41 - n,
 			role: "table",
 			team: 0,
-			spot: { x: x + (tr() - 0.5) * 0.4, y: TABLE_SEAT_Y },
+			// (Shoulder to shoulder: no nearer the next man than his elbows are
+			// out on the table.)
+			spot: { x: x + (tr() - 0.5) * 0.1, y: TABLE_SEAT_Y },
 			...somebody(seed, r, 0.35),
 			dress: dress(
 				TABLE_TOPS[Math.floor(r() * TABLE_TOPS.length)]!,

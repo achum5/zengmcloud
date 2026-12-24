@@ -54,7 +54,15 @@
 
 import { legsOf, liesOut } from "./balance.ts";
 import type { Act, BallSeg, CourtTimeline, Nudge, Track } from "./director.ts";
-import type { Pt, Pt3 } from "./geometry.ts";
+import {
+	BLOCKS,
+	COURT_W,
+	outOfBlock,
+	type Pt,
+	type Pt3,
+	STANCHION_FRONT,
+	TABLE_Y,
+} from "./geometry.ts";
 import {
 	BALL_R,
 	ballLetGoAt,
@@ -216,9 +224,17 @@ const IN_IT = new Set<AnimName>([
 // (The ball coming to him this soon, ms: his hands out for it where he is.)
 const BALL_COMING = 400;
 
+// WHAT STANDS ROUND THE FLOOR (geometry.ts BLOCKS: the scorer's table, the
+// baskets' stands) is as solid: nobody's middle nearer its side than this
+// (feet), he the one to step off it - a man chasing down a ball along the
+// table's front ran the length of it, inside it.
+const BLOCK_ROOM = 0.8;
+// (None of them this near any of the floor, feet.)
+const BLOCK_FROM = Math.min(-TABLE_Y, STANCHION_FRONT) - BLOCK_ROOM;
+
 type Run = {
 	a: Track;
-	// (None: the ball.)
+	// (None: the ball, or what stands round the floor.)
 	b: Track | undefined;
 	t0: number;
 	t1: number;
@@ -742,6 +758,42 @@ export const keepBodiesSolid = (
 					continue;
 				}
 				const yi = Y[i]![s]!;
+				if (xi < -BLOCK_FROM || xi > COURT_W + BLOCK_FROM || yi < -BLOCK_FROM) {
+					for (const [k, b] of BLOCKS.entries()) {
+						const out = outOfBlock(b, xi, yi, BLOCK_ROOM);
+						if (!out) {
+							continue;
+						}
+						const A = tracks[i]!;
+						const key = N * N + i * BLOCKS.length + k;
+						let r = open.get(key);
+						if (r && t - r.t1 > JOIN_MS) {
+							close(key);
+							r = undefined;
+						}
+						if (!r) {
+							r = {
+								a: A,
+								b: undefined,
+								t0: t,
+								t1: t,
+								most: 0,
+								ux: 0,
+								uy: 0,
+								vx: 0,
+								vy: 0,
+								wa: 0,
+								wb: 3,
+							};
+							open.set(key, r);
+						}
+						r.t1 = t;
+						const d = Math.abs(out.x) + Math.abs(out.y);
+						r.most = Math.max(r.most, d + BODY_MARGIN);
+						r.ux += out.x / d;
+						r.uy += out.y / d;
+					}
+				}
 				for (let j = i + 1; j < N; j++) {
 					if (moved && !moved[i] && !moved[j]) {
 						continue;
