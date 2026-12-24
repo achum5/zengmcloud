@@ -1,4 +1,5 @@
 import { isSchoolTid } from "../../../common/college.ts";
+import { PLAYER } from "../../../common/constants.ts";
 import type { Player, Team } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
@@ -67,6 +68,14 @@ export const jerseyNumberHold = (
 		return { type: "preRetiredJerseyNumber", pid: row.pid };
 	}
 };
+
+// A pro team retires a player's number once he has retired, not while he
+// still plays: till then it can only be pre-retired (Alex 12-24). A
+// school's, once he has left it, is retired while he plays in the pros.
+export const mustPreRetireJerseyNumber = (
+	p: Pick<Player, "tid">,
+	tid: number,
+) => p.tid !== PLAYER.RETIRED && !isSchoolTid(tid);
 
 // Players on the team wearing a number it holds for someone else get
 // another (and the stats row of a season under way follows).

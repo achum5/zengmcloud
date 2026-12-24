@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2137,
+		date: "2026-12-24",
+		text: "Team History has one jersey control for each player: a Pre-retire jersey switch while they're still playing, and the Retire jersey button once they've retired. A number can't be fully retired before the player retires any more. Clicking a number on an active player's page pre-retires it too.",
+	},
+	{
 		n: 2136,
 		date: "2026-12-24",
 		text: "If you have a server for multiplayer leagues, Tools > Multiplayer Server now shows every league on it, what it has cost this month, how much of Google's free part is used, and the limit. You can copy a league's link or delete a league there, and it links to your bill at Google.",

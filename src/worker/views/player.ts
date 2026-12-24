@@ -338,6 +338,8 @@ type JerseyNumberInfo = {
 		region: string;
 	};
 	retiredIndex: number;
+	// The team retires it when he retires.
+	preRetired: boolean;
 };
 
 // The numbers he wore, team by team, from his stats rows (his pro rows, or
@@ -400,6 +402,10 @@ const jerseyNumberInfosOf = async (
 				end: ps.season,
 				t,
 				retiredIndex,
+				preRetired:
+					t2?.preRetiredJerseyNumbers?.some(
+						(row) => row.pid === pid && row.number === jerseyNumber,
+					) ?? false,
 			});
 		}
 

@@ -25,6 +25,7 @@ export const JerseyNumber = ({
 	end,
 	t,
 	retired,
+	preRetired,
 }: {
 	className?: string;
 	number: string;
@@ -38,6 +39,7 @@ export const JerseyNumber = ({
 		region: string;
 	};
 	retired?: boolean;
+	preRetired?: boolean;
 }) => {
 	const colors = getValidTeamColors(t);
 
@@ -54,15 +56,17 @@ export const JerseyNumber = ({
 		text += `${start}-${end}`;
 	}
 
-	if (retired) {
-		text += ` (retired${extraText ? `, ${extraText}` : ""})`;
+	if (retired || preRetired) {
+		text += ` (${retired ? "retired" : "pre-retired"}${extraText ? `, ${extraText}` : ""})`;
 	} else if (extraText) {
 		text += ` (${extraText})`;
 	}
 
 	const border = retired
 		? "4px double var(--bs-yellow)"
-		: `2px solid ${colors[2]}`;
+		: preRetired
+			? "3px dashed var(--bs-yellow)"
+			: `2px solid ${colors[2]}`;
 
 	let fontSize = 32;
 	const numDigits = number.length;

@@ -158,6 +158,7 @@ import { getScore } from "../core/player/checkJerseyNumberRetirement.ts";
 import {
 	jerseyNumberHold,
 	preRetireJerseyNumber as preRetireJerseyNumberCore,
+	mustPreRetireJerseyNumber,
 	setPreRetiredJerseyNumber,
 } from "../core/player/preRetiredJerseyNumbers.ts";
 import {
@@ -5192,6 +5193,15 @@ const retiredJerseyNumberUpsert = async ({
 			} ${p.lastName}</a>'s `;
 
 			score = getScore(p, tid);
+
+			// (One already retired for him can still be edited.)
+			const already =
+				i !== undefined && t.retiredJerseyNumbers?.[i]?.pid === info.pid;
+			if (!already && mustPreRetireJerseyNumber(p, tid)) {
+				throw new Error(
+					`${p.firstName} ${p.lastName} is still active, so this number can only be pre-retired`,
+				);
+			}
 		}
 	}
 

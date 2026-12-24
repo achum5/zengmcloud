@@ -944,8 +944,24 @@ const TopStuff = ({
 									const isCurrentTeamAndNumber =
 										info.end >= currentSeason && t.tid === player.tid;
 
-									// Don't allow retiring current number, cause it behaves weirdly
-									if (!isCurrentTeamAndNumber) {
+									if (
+										!retired &&
+										!isSchoolTid(t.tid) &&
+										info.retiredIndex < 0
+									) {
+										// Still playing: pre-retired, not retired.
+										onClick = async () => {
+											await toWorker("main", "preRetireJerseyNumber", {
+												tid: t.tid,
+												pid: player.pid,
+												number: info.preRetired ? undefined : info.number,
+											});
+										};
+										extraText = info.preRetired
+											? "click to undo"
+											: "click to pre-retire jersey";
+									} else if (!isCurrentTeamAndNumber) {
+										// Don't allow retiring current number, cause it behaves weirdly
 										onClick = async () => {
 											if (info.retiredIndex >= 0) {
 												await toWorker("main", "retiredJerseyNumberDelete", {
