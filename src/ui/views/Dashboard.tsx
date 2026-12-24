@@ -533,6 +533,10 @@ const Dashboard = ({ leagues }: View<"dashboard">) => {
 				</a>
 			</div>
 			<h2 className="fs-4">Multiplayer</h2>
+			<p>
+				Play in the same league as your friends, each with your own team.{" "}
+				<a href="/multiplayer_help">How does it work?</a>
+			</p>
 			<div className="dashboard-top-wrapper d-flex flex-wrap gap-3 mb-3">
 				<a
 					href="/multiplayer"

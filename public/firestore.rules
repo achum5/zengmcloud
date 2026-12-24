@@ -97,6 +97,13 @@ service cloud.firestore {
              .hasAll(resource.data.get('completedGids', []));
     }
 
+    // How a device finds this project from its name alone: the key and app id
+    // every web page using a project says out loud, put here by its owner's
+    // setup (multiplayer_setup.py). Read by anybody, written by no game.
+    match /game/app {
+      allow get: if true;
+    }
+
     match /leagues/{code} {
       // `get` only, never `list` - see the note above. This document exists so
       // a device can probe the connection and read the room's league

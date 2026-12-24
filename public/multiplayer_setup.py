@@ -22,10 +22,33 @@ import urllib.parse
 import urllib.request
 
 SITE = sys.argv[1].rstrip("/")
-# Where the database is kept: near the person who makes it.
-PLACE = sys.argv[2] if len(sys.argv) > 2 else "nam5"
 # Where to come back to (the game's own page, when this file came from elsewhere).
 GAME = sys.argv[3].rstrip("/") if len(sys.argv) > 3 else SITE
+
+
+
+# Where the database is kept: near the person who makes it. The game says where
+# that is, or else it's where Google put the computer this runs on.
+def nearby():
+    try:
+        request = urllib.request.Request(
+            "http://metadata.google.internal/computeMetadata/v1/instance/zone",
+            headers={"Metadata-Flavor": "Google"},
+        )
+        with urllib.request.urlopen(request, timeout=3) as answer:
+            area = answer.read().decode().split("/")[-1].split("-")[0]
+    except OSError:
+        area = ""
+    return {
+        "europe": "eur3",
+        "africa": "eur3",
+        "me": "eur3",
+        "asia": "asia-southeast1",
+        "australia": "australia-southeast1",
+    }.get(area, "nam5")
+
+
+PLACE = sys.argv[2] if len(sys.argv) > 2 else nearby()
 
 LABEL = "bbgm-leagues"
 NAME = "Basketball GM leagues"
@@ -335,6 +358,15 @@ def try_it(project, device):
     ask("DELETE", page, None, headers)
 
 
+# What the game needs to find the project from its name alone, for a phone, where
+# nothing can be copied out of here. (None of it is a secret: every league mate's
+# game gets the same. The rules let anybody read this page, and only you write it.)
+def leave_a_note(project, config):
+    page = f"{DOCUMENTS}/projects/{project}/databases/(default)/documents/game/app"
+    fields = {key: {"stringValue": config[key]} for key in ("apiKey", "appId")}
+    patiently(lambda: google("PATCH", page, project, {"fields": fields}))
+
+
 def main():
     try:
         account = gcloud("config", "get-value", "account")
@@ -353,16 +385,20 @@ def main():
         publish_rules(project)
         config = add_web_app(project)
         try_it(project, turn_on_sign_in(project, config))
+        leave_a_note(project, config)
     except Refused as error:
         stop(
             f"That didn't work. Google said:\n\n{error}\n\n"
             "Run the same line again: it carries on where it stopped."
         )
 
-    # (Nothing in it is a secret: every league mate's game gets the same.)
     parts = [config[key] for key in ("projectId", "apiKey", "appId")]
     say()
-    say("All done. Open this to go back to the game:")
+    say("All done. Your online storage is ready. Its name is:")
+    say()
+    say(f"    {project}")
+    say()
+    say("Go back to the game and type that name, or open this link:")
     say()
     say(f"    {GAME}/multiplayer_setup#{'~'.join(parts)}")
     say()
