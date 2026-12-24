@@ -291,6 +291,9 @@ export type Settings = {
 	// (oneNear.ts.)
 	oneW?: number;
 	oneNext?: number;
+	passStay?: number;
+	inOwn?: number;
+	inLow?: number;
 	slipDue?: number;
 	// (And thrown it where there is room - caughtRoom; 1 if unsaid, 0 off.)
 	caughtRoom?: number;

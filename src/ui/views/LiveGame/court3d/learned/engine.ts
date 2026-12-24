@@ -291,7 +291,9 @@ import {
 	PASS_SCR_OUT,
 	PASS_SCR_TILL,
 	type PassMate,
+	PASS_SCR_SHOT,
 	passScreenOdds,
+	passScreenShot,
 	passScreenWhen,
 } from "./passScreen.ts";
 import { SCREEN_OFF_SEE, screenRate } from "./screenOff.ts";
@@ -2809,6 +2811,17 @@ export const playLearned = (
 	// stream, so the rest play as they did.)
 	const mateRng = rngOf((seed ^ 0x27d4eb2f) >>> 0);
 	const mateU = Array.from({ length: 10 }, () => mateRng.normal());
+	// (And in behind the help - behindHelp.ts IN_LOW - never less than that.)
+	const behRng = rngOf((seed ^ 0x71374491) >>> 0);
+	const behU = Array.from({ length: 10 }, () => behRng.normal());
+	const inShare = (i: number): number => {
+		const keep = cfg.closeKeep ?? CLOSE_KEEP;
+		behU[i] = keep * behU[i]! + Math.sqrt(1 - keep * keep) * behRng.normal();
+		return Math.max(
+			cfg.inLow ?? IN_LOW,
+			(cfg.inOwn ?? 1) * normalCdf(behU[i]!),
+		);
+	};
 	// (And for his room from where it is to be caught next: clearOut.ts.)
 	const clearRng = rngOf((seed ^ 0x3956c25b) >>> 0);
 	const clearU = Array.from({ length: 10 }, () => clearRng.normal());
@@ -5399,7 +5412,7 @@ export const playLearned = (
 			!N.actions ||
 			out < PASS_SCR_OUT[0] ||
 			out >= PASS_SCR_OUT[1] ||
-			(p.to === shooter && rel - p.c <= USE_SHOT_LAST)
+			(p.to === shooter && rel - p.c <= PASS_SCR_SHOT)
 		) {
 			return;
 		}
@@ -5438,6 +5451,7 @@ export const playLearned = (
 				Math.log(passScr) +
 					// (Its system: one more ball screen.)
 					(sysO ? sysO[4]! : 0) +
+					(p.to === shooter ? passScreenShot((rel - p.c) / 10) : 0) +
 					passScreenOdds(mate, out, Math.abs(p.y - RIM_Y), taller[p.to]!),
 			);
 		}
@@ -5462,7 +5476,7 @@ export const playLearned = (
 		);
 		// (And the ball in his hands till it is set and he is off it, with time
 		// left to get it to the man who shoots it.)
-		if (rel - at < SCR_ON.run + USE_SHOT_LAST) {
+		if (rel - at < SCR_ON.run + PASS_SCR_SHOT) {
 			return;
 		}
 		withPass = { s, u: p.to, at };
@@ -6047,6 +6061,9 @@ export const playLearned = (
 		if (
 			(cfg.screenOff ?? 1) <= 0 ||
 			!sc ||
+			// (One that comes with the pass is as many as NBA teams set: none too
+			// many called.)
+			(sc.withPass && (cfg.passStay ?? 1) > 0) ||
 			sc.u !== holder ||
 			sc.routeU === undefined ||
 			t >= sc.end ||
@@ -7875,7 +7892,7 @@ export const playLearned = (
 		const to = letGo(t, i);
 		const go = Math.hypot(to[0], to[1]);
 		// (From when he has it, before this begins or not.)
-		for (; !pivot && steppedAt < t; ) {
+		for (; !pivot && steppedAt < t;) {
 			steppedAt++;
 			const v = paceAt(steppedAt);
 			handSteps += stepsAt(v, HAND_INCHES);
@@ -9832,7 +9849,7 @@ export const playLearned = (
 						IN_CAP,
 						Math.max(
 							0,
-							d + inRoom(row, rimFrom(t, i), d, IN_LOW),
+							d + inRoom(row, rimFrom(t, i), d, inShare(i)),
 							roomInPost(t, i, d),
 						),
 					);
