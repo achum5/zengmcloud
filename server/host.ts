@@ -19,8 +19,18 @@ import {
 } from "../src/common/leagueServer.ts";
 import type { SyncedAutoPlay } from "../src/common/types.ts";
 import type { SimDayClaimDoc } from "../src/worker/core/sync/simDayClaimPolicy.ts";
-import type { DraftReadyEntry } from "../src/worker/core/sync/types.ts";
-import { heldUp, look, whyHeld, type RoomAutoPlay } from "./autoPlay.ts";
+import { stepForServer } from "../src/worker/core/sync/draftReady.ts";
+import type {
+	DraftReadyEntry,
+	FaBoardEntry,
+} from "../src/worker/core/sync/types.ts";
+import {
+	heldUp,
+	look,
+	whyHeld,
+	type Due,
+	type RoomAutoPlay,
+} from "./autoPlay.ts";
 import {
 	answerWith,
 	endHeldDay,
@@ -36,7 +46,7 @@ import {
 } from "./commissioner.ts";
 import {
 	applyVersion,
-	askRoomIfReady,
+	askTheRoom,
 	noteSaved,
 	openCopy,
 	packCopy,
@@ -106,8 +116,10 @@ export interface Room {
 	fetchCopy(path: string): Promise<Uint8Array>;
 	saveCopy(version: number, packed: Uint8Array): Promise<string>;
 	dropCopy(path: string): Promise<void>;
-	// The teams' ready-ups for the next stop.
+	// The teams' ready-ups, for what the league does once all of them are.
 	readyUps(): Promise<Record<string, DraftReadyEntry | null>>;
+	// The free agents each team is after, for the next day of free agency.
+	faBoards(): Promise<Record<string, FaBoardEntry | null>>;
 	// (`again`: the one asked for before has already come. `early`: it comes
 	// this long before.)
 	wakeAt(
@@ -354,12 +366,10 @@ export class LeagueHost {
 	async wake(alarms: readonly number[] = []): Promise<WakeReport> {
 		const report: WakeReport = { did: [], version: 0, conflicts: 0 };
 		const awakeTill = Date.now() + AWAKE_FOR_MS;
-		askRoomIfReady(
-			() => this.room.readyUps(),
-			() => this.autoPlayOn,
-		);
+		askTheRoom(this.room, () => this.autoPlayOn);
 		// What is due but can't be simmed as the league stands at this version.
 		let held: { version: number; why: string; till: number } | undefined;
+		let safe = false;
 		// (Every turn but the last plays something, or finds the room moved on.)
 		for (let idle = 0; idle < 500; idle++) {
 			const room = await this.room.read();
@@ -389,8 +399,26 @@ export class LeagueHost {
 			if (held?.version !== room.version) {
 				held = undefined;
 			}
+			const letGo = (due: Due | undefined) => {
+				if (due?.after) {
+					({ autoPlay: host.autoPlay, shown: now.shown } = due.after);
+				}
+			};
 			// (What auto play has due while a long sim goes on is let go by.)
-			const due = held || host.sim ? undefined : looked?.due;
+			let due = held || host.sim ? undefined : looked?.due;
+			if (!due && !held && !host.sim) {
+				const step = await stepForServer(() => this.room.readyUps());
+				if (step?.run) {
+					due = { key: step.key, at: Date.now(), run: step.run };
+					if (!safe) {
+						// (A device woke it: if it goes down, nobody else may.)
+						safe = true;
+						await this.room.wakeAt(Date.now() + SAFETY_MS, { again: true });
+					}
+				} else if (step) {
+					now.waiting = true;
+				}
+			}
 
 			// Moves sent before what is due go first, whenever the server woke. (And
 			// with that held up, all of them: one may be what it waits for.)
@@ -412,9 +440,7 @@ export class LeagueHost {
 			}
 
 			if (host.sim && Date.now() < awakeTill) {
-				if (looked?.due) {
-					({ autoPlay: host.autoPlay, shown: now.shown } = looked.due.after);
-				}
+				letGo(looked?.due);
 				report.conflicts += (await this.playNextDay(now, report)) ? 0 : 1;
 				continue;
 			}
@@ -439,7 +465,9 @@ export class LeagueHost {
 					continue;
 				}
 				const late = Date.now() - due.at;
-				setAutoPlay(due.after.shown);
+				if (due.after) {
+					setAutoPlay(due.after.shown);
+				}
 				const played = await play(due.run, room.simDay);
 				if (await this.waitsForTheirs(played)) {
 					continue;
@@ -454,7 +482,7 @@ export class LeagueHost {
 					this.settled = true;
 					continue;
 				}
-				({ autoPlay: host.autoPlay, shown: now.shown } = due.after);
+				letGo(due);
 				if (played.rest) {
 					host.sim = { rest: played.rest };
 				}
@@ -470,10 +498,12 @@ export class LeagueHost {
 			// Nothing left to do till this.
 			let next = looked?.next;
 			if (held) {
-				({ autoPlay: host.autoPlay, shown: now.shown } = heldUp(
-					looked!,
-					held.why,
-				));
+				if (looked?.due) {
+					({ autoPlay: host.autoPlay, shown: now.shown } = heldUp(
+						looked,
+						held.why,
+					));
+				}
 				now.waiting = true;
 				// (On the minute: however many wake-ups ask for it, it is one.)
 				next = Math.ceil(held.till / 60_000) * 60_000;

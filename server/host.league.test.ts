@@ -1,6 +1,10 @@
 import { gunzipSync, gzipSync } from "node:zlib";
 import { afterAll, assert, beforeAll, beforeEach, test, vi } from "vitest";
-import { LEAGUE_DATABASE_VERSION, PHASE } from "../src/common/constants.ts";
+import {
+	LEAGUE_DATABASE_VERSION,
+	PHASE,
+	PLAYER,
+} from "../src/common/constants.ts";
 import { isAllStarGame } from "../src/common/specialGames.ts";
 import { makeSeededRandom } from "../src/common/random.ts";
 import { newRule } from "../src/common/scheduleTime.ts";
@@ -31,6 +35,8 @@ import {
 	setRoomReadyRefresher,
 	setTradeDeadlineGateActive,
 } from "../src/worker/core/sync/tradeDeadlineGate.ts";
+import { setFaBoardsAsker } from "../src/worker/core/sync/faBoard.ts";
+import type { FaBoardEntry } from "../src/worker/core/sync/types.ts";
 import { hashOfKey } from "./commissioner.ts";
 import {
 	LeagueHost,
@@ -167,6 +173,10 @@ class MemoryRoom implements Room {
 	async readyUps() {
 		return this.ready;
 	}
+	boards: Record<string, FaBoardEntry> = {};
+	async faBoards() {
+		return this.boards;
+	}
 }
 
 const server = (room: Room) =>
@@ -281,6 +291,7 @@ afterAll(() => {
 	setTradeDeadlineGateActive(false);
 	setRoomAgreedToStopCheck(undefined);
 	setRoomReadyRefresher(undefined, undefined);
+	setFaBoardsAsker(undefined);
 	clearRoomAutoPlay();
 	changeTracker.disable();
 	changeTracker.reset();
@@ -655,6 +666,75 @@ test("a stop every team has readied up for is auto play's to cross", async () =>
 		[...new Set(room.versions.map((v) => v.action))],
 		["server.sim"],
 	);
+}, 60_000);
+
+// Every team's ready-up, through a step of the part of the season it is in.
+const allReady = (untilPick: number) =>
+	Object.fromEntries(
+		Array.from({ length: 30 }, (_, tid) => [
+			`gm${tid}`,
+			{ tid, untilPick, draftKey: `${g.get("season")}-${g.get("phase")}` },
+		]),
+	);
+
+test("with no auto play, the server goes on once every team has readied up", async () => {
+	let day = 0;
+	const room = await quietRoom(undefined, async () => {
+		day = (await season.getSchedule())[0]!.day;
+		await league.setGameAttributes({ simStopDays: `${day}` } as any);
+	});
+	const { gm3: _late, ...others } = allReady(day) as Record<string, unknown>;
+	room.ready = others;
+	await server(room).wake();
+	assert.equal(room.versions.length, 0);
+	assert(lastTold(room).waiting);
+	room.ready = allReady(day);
+	await server(room).wake();
+	assert.isAtLeast(room.versions.length, 1);
+	assert.isAbove((await season.getSchedule())[0]!.day, day);
+	assert.isUndefined(lastTold(room).waiting);
+	assert.equal(await differing(room, await sharedRows()), 0);
+}, 60_000);
+
+test("free agency goes on as teams ready up, and settles what they are after", async () => {
+	const mostWanted = async () => {
+		const free = await idb.cache.players.indexGetAll(
+			"playersByTid",
+			PLAYER.FREE_AGENT,
+		);
+		return free.toSorted((a, b) => b.value - a.value)[0]!.pid;
+	};
+	let pid = -1;
+	const room = await quietRoom(undefined, async () => {
+		for (const pids of rosters.values()) {
+			for (const pid of pids.slice(0, 4)) {
+				const p = (await idb.cache.players.get(pid))!;
+				await player.release(p, false);
+			}
+		}
+		await league.setGameAttributes({
+			phase: PHASE.FREE_AGENCY,
+			daysLeft: 30,
+			salaryCapType: "none",
+		});
+		pid = await mostWanted();
+	});
+	room.boards = {
+		gm5: {
+			season: g.get("season"),
+			tid: 5,
+			pids: [pid],
+			at: Date.now(),
+			name: "",
+		},
+	};
+	// (Two days: the third isn't agreed to.)
+	room.ready = allReady(1000 - 28);
+	await server(room).wake();
+	assert.equal(g.get("daysLeft"), 28);
+	assert.equal((await idb.cache.players.get(pid))!.tid, 5);
+	assert(lastTold(room).waiting);
+	assert.equal(await differing(room, await sharedRows()), 0);
 }, 60_000);
 
 test("a commissioner sets auto play, and a day held by the clock ends with it", async () => {

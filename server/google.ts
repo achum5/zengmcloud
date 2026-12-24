@@ -253,6 +253,11 @@ export class GoogleRoom implements Room {
 		return ready?.data.ready ?? {};
 	}
 
+	async faBoards() {
+		const [boards] = await this.docs(["control/faBoard"]);
+		return boards?.data.boards ?? {};
+	}
+
 	private authority({ autoPlay: shown, server }: Tell): Write {
 		// (Nulls where there's nothing, as a device writes it: a merge would
 		// keep what was there.)

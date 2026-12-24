@@ -613,7 +613,7 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 				showRefusal(
 					{
 						type: "error",
-						text: `${holder} is in charge of simming. Go to Multiplayer Sync to sim here.`,
+						text: `${holder} is in charge of simming.${syncEngine.getAuthority()?.server ? "" : " Go to Multiplayer Sync to sim here."}`,
 						persistent: true,
 					},
 					conditions,

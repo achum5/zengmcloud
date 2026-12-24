@@ -57,8 +57,9 @@ export type Due = {
 	// The moment it was due. A move sent before it goes first.
 	at: number;
 	run: () => Promise<void>;
-	// Auto play once it has run, and what the devices are told of it then.
-	after: Pick<Look, "autoPlay" | "shown">;
+	// Auto play once it has run, and what the devices are told of it then, if
+	// it was auto play's.
+	after?: Pick<Look, "autoPlay" | "shown">;
 };
 
 export type Look = {

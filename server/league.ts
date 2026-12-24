@@ -47,7 +47,11 @@ import {
 	type SimDayClaimDoc,
 } from "../src/worker/core/sync/simDayClaimPolicy.ts";
 import { setServerFence } from "../src/worker/core/sync/simDayFence.ts";
-import type { DraftReadyEntry } from "../src/worker/core/sync/types.ts";
+import { setFaBoardsAsker } from "../src/worker/core/sync/faBoard.ts";
+import type {
+	DraftReadyEntry,
+	FaBoardEntry,
+} from "../src/worker/core/sync/types.ts";
 import {
 	compressSerialized,
 	decompressSerialized,
@@ -113,16 +117,20 @@ export const takeOverHooks = () => {
 	setTradeDeadlineGateActive(true);
 };
 
-// Whether every team has readied up for a stop, by what the room says when it
-// is asked (a stop in front of the league), with auto play there to play it.
-export const askRoomIfReady = (
-	ask: () => Promise<Record<string, DraftReadyEntry | null>>,
+// What the game asks a device's listeners, the room is asked here: whether
+// every team has readied up for a stop (a stop in front of the league), with
+// auto play there to play it, and which free agents each team is after.
+export const askTheRoom = (
+	room: {
+		readyUps(): Promise<Record<string, DraftReadyEntry | null>>;
+		faBoards(): Promise<Record<string, FaBoardEntry | null>>;
+	},
 	autoPlayOn: () => boolean,
 ) => {
 	let ready: Record<string, DraftReadyEntry | null> = {};
 	setRoomReadyRefresher(
 		async () => {
-			ready = await ask();
+			ready = await room.readyUps();
 			return true;
 		},
 		() => true,
@@ -131,6 +139,7 @@ export const askRoomIfReady = (
 		(stop) =>
 			stop.kind === "day" && autoPlayOn() && everyTeamReadyFor(stop, ready),
 	);
+	setFaBoardsAsker(() => room.faBoards());
 };
 
 const stores = () => [...(idb.league as any).objectStoreNames] as string[];
