@@ -1,4 +1,4 @@
-import type { FaceConfig } from "facesjs";
+import { withoutRetired, type FaceConfig } from "facesjs";
 import { loadSource, type PicSource, sourceDecoded } from "./canvases.ts";
 import { HEAD_POINT, type HeadMesh } from "./headGeo.ts";
 import { SKULL_MID } from "./headStrap.ts";
@@ -674,7 +674,7 @@ export const skullOfHead = (meshes: readonly HeadMesh[]) => {
 
 // His haircut, if it is one made here.
 export const hairIdOf = (face: FaceConfig | undefined) => {
-	const id = face?.hair?.id;
+	const id = face && withoutRetired(face).hair?.id;
 	return id && HAIR_FILES[id] !== undefined ? id : undefined;
 };
 
@@ -692,7 +692,7 @@ export const hairPartsOf = (face: FaceConfig | undefined) => {
 	let got = parts.get(face);
 	if (got === undefined) {
 		const id = hairIdOf(face);
-		const bg = face.hairBg?.id;
+		const bg = withoutRetired(face).hairBg?.id;
 		const none = !face.hair?.id || NO_HAIR.has(face.hair.id);
 		got =
 			none && bandOf(face) && (!bg || bg === "none")

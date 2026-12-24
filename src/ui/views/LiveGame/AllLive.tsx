@@ -7,6 +7,7 @@ import {
 	useState,
 	type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { isCollegeGid, teamInfoByTid } from "../../../common/college.ts";
 import {
 	createLiveDirector,
@@ -25,7 +26,7 @@ import {
 	useLiveOfLevel,
 	useLiveOrder,
 } from "../../hooks/useLiveGames.ts";
-import { local, useLocal } from "../../util/local.ts";
+import { local, localActions, useLocal } from "../../util/local.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { watchedHere, watchHere } from "../../util/watchedHere.ts";
@@ -136,7 +137,13 @@ export const useAllLive = ({
 	const reload = useCallback(async () => {
 		const data = await toWorker("main", "followedLiveGame", undefined);
 		if (data && watchingRef.current) {
-			setGame(data as View<"liveGame">);
+			// (At once: the game, and that it is being watched and where it is.)
+			flushSync(() => {
+				if (data.watch) {
+					localActions.update({ mpLiveBroadcast: data.watch });
+				}
+				setGame(data.game as View<"liveGame">);
+			});
 		}
 	}, []);
 
@@ -202,6 +209,24 @@ export const useAllLive = ({
 		}
 		let built = "";
 		let noneSince: number | undefined;
+		const buildAhead = (
+			games: { gid: number; heat: number }[],
+			on: number | undefined,
+			beside: readonly number[],
+		) => {
+			const key = `${on} ${beside.join(",")} ${games.length}`;
+			if (key === built) {
+				return;
+			}
+			built = key;
+			const rank = (gid: number) =>
+				gid === on ? 0 : beside.includes(gid) ? 1 : 2;
+			setWatchedNext(
+				games
+					.toSorted((a, b) => rank(a.gid) - rank(b.gid) || b.heat - a.heat)
+					.map(({ gid }) => gid),
+			);
+		};
 		const look = () => {
 			const state = local.getState();
 			const { ownLiveSim } = state;
@@ -251,6 +276,9 @@ export const useAllLive = ({
 					setAuto(true);
 					cut(next);
 				}
+				// (The one shown is the one a tap is on, and it is on till then: built
+				// ahead first.)
+				buildAhead(games, next ?? shownRef.current, []);
 				return;
 			}
 			const inQuad = sidesRef.current.quadNow();
@@ -258,17 +286,7 @@ export const useAllLive = ({
 			// built in 3D in that order, whenever there is no 3D picture up.
 			const on = inQuad ? shownRef.current : mpLiveBroadcast?.gid;
 			const beside = sidesRef.current.gids;
-			const rank = (gid: number) =>
-				gid === on ? 0 : beside.includes(gid) ? 1 : 2;
-			const key = `${on} ${beside.join(",")} ${games.length}`;
-			if (key !== built) {
-				built = key;
-				setWatchedNext(
-					games
-						.toSorted((a, b) => rank(a.gid) - rank(b.gid) || b.heat - a.heat)
-						.map(({ gid }) => gid),
-				);
-			}
+			buildAhead(games, on, beside);
 			// (And going by itself, the next few with enough in hand to come up at
 			// once.)
 			setNextUp(
@@ -279,6 +297,7 @@ export const useAllLive = ({
 							.slice(0, NEXT_UP)
 							.map(({ gid }) => gid)
 					: undefined,
+				on,
 			);
 			if (inQuad) {
 				// (Joined on the way in, or from elsewhere on the page: it's there,
@@ -339,6 +358,7 @@ export const useAllLive = ({
 		const interval = setInterval(look, TICK_MS);
 		return () => {
 			clearInterval(interval);
+			setWatchedNext(undefined);
 		};
 	}, [college, cut, director, go, here, watching]);
 

@@ -10,7 +10,7 @@ import { memoryShort } from "./memory.ts";
 import { courtInputOf } from "./prestage.ts";
 import { logLine } from "./runLog.ts";
 import { gamesAtOnce } from "./severalGames.ts";
-import { quietPicture, stageSoon } from "./stageCourt.ts";
+import { nothingOfItUp, quietPicture, stageSoon } from "./stageCourt.ts";
 
 // THE NEXT GAMES READY BEFORE THE PICTURE GOES TO THEM, on a phone. Going from
 // game to game by itself (AllLive.tsx's Auto switch), the picture is on each
@@ -34,7 +34,12 @@ const MOST_MS = LEAST_MS + 15_000;
 // no more at first than will do.)
 const FIRST_MS = LEAST_MS + 5000;
 const BUILD_MS = 8000;
-const TICK_MS = 1000;
+const TICK_MS = 250;
+// (The likeliest, their plays read and gone through before there is a picture
+// for it to hold up, or a builder free: a second or two of the few there are,
+// where it goes on again soon - Alex's iPhone, 2026-12-24: 7 s after the first
+// picture came up, 3 of them gone before any of the next game was begun.)
+const READ_AHEAD = 2;
 // (Its plays not here yet, or it would not build: asked again after this.)
 const AGAIN_MS = 10_000;
 
@@ -47,6 +52,7 @@ type Next = {
 	through: number;
 	notTill: number;
 	stop?: AbortController;
+	reading?: Promise<boolean>;
 };
 let games = new Map<number, Next>();
 // The one being built now: one at a time, and gone on with to the end of its
@@ -55,7 +61,7 @@ let games = new Map<number, Next>();
 let building: Next | undefined;
 let timer: ReturnType<typeof setInterval> | undefined;
 
-const read = async (next: Next) => {
+const readNow = async (next: Next) => {
 	const feed: any = await toWorker("main", "getCourtFeed", next.gid);
 	const clock =
 		feed && feed !== "later" && feed.events && feed.initialBoxScore
@@ -73,6 +79,33 @@ const read = async (next: Next) => {
 	next.join = join;
 	next.live = () => clockGameLive(clock, roomNow());
 	return true;
+};
+
+const read = (next: Next) =>
+	(next.reading ??= readNow(next).finally(() => {
+		next.reading = undefined;
+	}));
+const readAhead = () => {
+	const some = [...games.values()].slice(0, READ_AHEAD);
+	if (some.some((next) => next.reading)) {
+		return;
+	}
+	const next = some.find(
+		(one) => !one.input && performance.now() >= one.notTill,
+	);
+	if (next) {
+		read(next).then(
+			(ok) => {
+				if (!ok) {
+					next.notTill = performance.now() + AGAIN_MS;
+				}
+			},
+			(error: unknown) => {
+				next.notTill = performance.now() + AGAIN_MS;
+				console.error("3D: a game likely to be next", error);
+			},
+		);
+	}
 };
 
 // Anything of it to build now?
@@ -128,7 +161,13 @@ const tick = () => {
 		building?.stop?.abort();
 		return;
 	}
-	if (!quietPicture() || !buildsBesideHere() || gamesAtOnce() > 1) {
+	if (!buildsBesideHere() || gamesAtOnce() > 1) {
+		return;
+	}
+	if (!quietPicture()) {
+		if (nothingOfItUp()) {
+			readAhead();
+		}
 		return;
 	}
 	if (building) {
@@ -142,8 +181,10 @@ const tick = () => {
 	}
 };
 
-// The games it may be on next, the likeliest first. None: it stays where it is.
-export const setNextUp = (gids: readonly number[]) => {
+// The games it may be on next, the likeliest first. None: it stays where it is
+// (`on`: which, its page up or about to be - one being built is that page's to
+// go on with, not let go of a moment before it asks).
+export const setNextUp = (gids: readonly number[], on?: number) => {
 	const was = games;
 	games = new Map(
 		gids.map((gid) => [
@@ -158,7 +199,9 @@ export const setNextUp = (gids: readonly number[]) => {
 		]),
 	);
 	if (games.size === 0) {
-		building?.stop?.abort();
+		if (building?.gid !== on) {
+			building?.stop?.abort();
+		}
 		clearInterval(timer);
 		timer = undefined;
 	} else {

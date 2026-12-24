@@ -184,6 +184,7 @@ import {
 	clockGameCursor,
 	clockGameLines,
 	clockGameView,
+	type ClockGame,
 	type ClockGameLine,
 } from "../../../common/clockGame.ts";
 import {
@@ -2391,6 +2392,22 @@ const watchClockGame = async (
 // through its last lines before it's left to finish by itself (see
 // followedGameGone).
 const CLOCK_WATCH_END_MS = 3000;
+const clockWatchState = (
+	f: { gid: number; startedAt: number },
+	game: ClockGame,
+	cursor: number,
+	now: number,
+) => ({
+	active: true,
+	gid: f.gid,
+	isBroadcaster: false,
+	startedAt: f.startedAt,
+	cursor,
+	paused: false,
+	gameOver: now >= game.endsAt,
+	view: clockGameView(game),
+});
+
 const advanceClockWatch = () => {
 	const f = followedBroadcast;
 	if (!f?.clock) {
@@ -2411,19 +2428,21 @@ const advanceClockWatch = () => {
 	}
 	f.clock.cursor = cursor;
 	void toUI("updateLocal", [
-		{
-			mpLiveBroadcast: {
-				active: true,
-				gid: f.gid,
-				isBroadcaster: false,
-				startedAt: f.startedAt,
-				cursor,
-				paused: false,
-				gameOver: now >= game.endsAt,
-				view: clockGameView(game),
-			},
-		},
+		{ mpLiveBroadcast: clockWatchState(f, game, cursor, now) },
 	]);
+};
+
+// Where the one being watched is, for the page to be given along with the game
+// itself: told only once it was open, it took it for a game of its own first,
+// began building that from the opening tip, and started over.
+export const followedClockWatch = () => {
+	const f = followedBroadcast;
+	if (!f?.clock || f.over || f.left || f.ended) {
+		return undefined;
+	}
+	const now = roomNow();
+	const { game, lines } = f.clock;
+	return clockWatchState(f, game, clockGameCursor(game, lines, now), now);
 };
 
 // THE CLOCK'S TICK (clockLive.ts), room or no room: each live game's score
