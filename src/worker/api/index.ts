@@ -4629,15 +4629,10 @@ const init = async (inputEnv: Env, conditions: Conditions) => {
 	Object.assign(env, inputEnv);
 
 	// Kind of hacky, only run this for the first host tab
-	if (!initRan) {
+	const firstTab = !initRan;
+	if (firstTab) {
 		initRan = true;
 		checkNaNs();
-
-		// The real high school list college recruits' high schools came from
-		// (gone 2026-12-08), off the devices that kept it.
-		idb.meta
-			.delete("attributes", "highSchoolList" as never)
-			.catch((error: unknown) => console.error(error));
 
 		// Account and changes checks can be async. If the tab closes before they finish, there's nobody left to show anything to.
 		(async () => {
@@ -4682,6 +4677,15 @@ const init = async (inputEnv: Env, conditions: Conditions) => {
 		],
 		conditions,
 	);
+
+	// The real high school list college recruits' high schools came from (gone
+	// 2026-12-08), off the devices that kept it. (After the reads above: the page
+	// waits on them, and they would wait on this.)
+	if (firstTab) {
+		idb.meta
+			.delete("attributes", "highSchoolList" as never)
+			.catch((error: unknown) => console.error(error));
+	}
 };
 
 const initGold = async () => {
