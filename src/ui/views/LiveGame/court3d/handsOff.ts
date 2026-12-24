@@ -34,7 +34,13 @@
 
 import { depthAt, outFrom, type Torso, torsoShape } from "./bodyShape.ts";
 import { type ArmHere, armsApart } from "./armsApart.ts";
-import { type LegHere, legMoved, legsApart, legWith } from "./legsApart.ts";
+import {
+	type LegHere,
+	legMoved,
+	legsApart,
+	legsOwn,
+	legWith,
+} from "./legsApart.ts";
 import { armMoved } from "./contact.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
@@ -1532,6 +1538,15 @@ const legsOffBodies = (
 		}
 		return l;
 	};
+	// (His own two first, and then the others' round them.)
+	for (const p of players) {
+		const two = legsOf(p);
+		for (let go = 0; go < 2 && legsOwn(two); go++) {
+			for (const leg of two) {
+				legMoved(leg);
+			}
+		}
+	}
 	const near: [[LegHere, LegHere], [LegHere, LegHere], number, number][] = [];
 	for (const [i, p] of players.entries()) {
 		for (let j = i + 1; j < players.length; j++) {

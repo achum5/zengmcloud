@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
 import type { Pt3 } from "./geometry.ts";
-import { type LegHere, legMoved, legsApart, legWith } from "./legsApart.ts";
+import {
+	type LegHere,
+	legMoved,
+	legsApart,
+	legsOwn,
+	legWith,
+} from "./legsApart.ts";
 
 // TWO MEN'S LEGS, OFF EACH OTHER (see legsApart.ts).
 const p = (x: number, y: number, z: number): Pt3 => ({ x, y, z });
@@ -90,4 +96,23 @@ test("a leg going right through another: never thrown over to its other side", (
 	// (Feet, for a hundredth of a foot gone: thrown over, it would be half a
 	// foot at once.)
 	expect(most).toBeLessThan(0.08);
+});
+
+test("a man's own leg swinging across his other goes round it, and one with room stays", () => {
+	const stood = leg(0, 0, 0);
+	const swung = leg(0.12, 0.08, 1, 0.05);
+	const knees = gap(swung, stood, 1);
+	// (Twice, as it is drawn: a knee over a foot that is down goes only so far.)
+	for (let go = 0; go < 2; go++) {
+		expect(legsOwn([swung, stood])).toBe(true);
+		for (const l of [swung, stood]) {
+			legMoved(l);
+		}
+	}
+	expect(gap(swung, stood, 1)).toBeGreaterThan(knees + 0.1);
+	// (The foot that is down stays down.)
+	expect(stood.by.slice(2)).toEqual([0, 0]);
+	const [a, b] = [leg(0.6, 0, 1), leg(0, 0, 0)];
+	expect(legsOwn([a, b])).toBe(false);
+	expect(none(a) && none(b)).toBe(true);
 });

@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2116,
+		n: 2117,
 		date: "2026-12-24",
 		text: "Phones have a new test switch in Global Settings, under Games: Steadier 3D (Test). With it on, every frame of a 3D game is worked out a fifth of a second before it's shown, so a slow moment is over before you'd see it and the picture holds 60 frames a second better. It starts with the next game you open, and it's off unless you turn it on.",
+	},
+	{
+		n: 2116,
+		date: "2026-12-24",
+		text: "In 3D games a loose ball, a pass or a rebound no longer goes through anybody's legs or body: it goes by them. A player's own two legs no longer pass through each other as they cross. And after the final horn the ball goes to the nearest referee, not to one still on his way over.",
 	},
 	{
 		n: 2115,

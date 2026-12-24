@@ -447,15 +447,20 @@ const ballInRight = (tl: CourtTimeline, from: number): boolean => {
 	return true;
 };
 
-// Who it is given to: whichever of them works that end of the floor.
+// Who it is given to: whichever of them has the least way to go to where he
+// is to have it, from where he meant to be as the horn went at `from`.
 const lastTaker = (
 	tl: CourtTimeline,
 	plan: Plan,
-	t: number,
+	from: number,
 	right: boolean,
 ): Ref => {
-	const s = shiftAt(plan, t);
-	return attackDir(setFor(tl, plan, t)) > 0 === right ? s.lead : s.trail;
+	const there = lastOfficials(right)[2];
+	const way = ([0, 1, 2] as const).map((r) => {
+		const { at } = goalOf(tl, plan, r, from);
+		return Math.hypot(at.x - there.x, at.y - there.y);
+	});
+	return way.indexOf(Math.min(...way)) as Ref;
 };
 
 // ---- where each means to be --------------------------------------------------------------

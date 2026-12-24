@@ -23684,6 +23684,8 @@ export type BallState = {
 	// Loose off the rim: how it has turned, spinning as it really does off
 	// the iron, the glass and the floor (see spunBall) - in place of roll.
 	turn?: Quat;
+	// Moved this far off its own way, out of a man (see ballApart.ts).
+	off?: Pt3;
 };
 
 // Turns a second of backspin on a ball thrown or shot.

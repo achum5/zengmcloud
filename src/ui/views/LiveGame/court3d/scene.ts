@@ -128,7 +128,13 @@ import { huddleTake } from "./huddleTakes.ts";
 import { arenaTake } from "./arenaTakes.ts";
 import { refTake } from "./refTakes.ts";
 import { reviewAt, wordAt } from "./reviews.ts";
-import { bonesFor, handsOffBodies, handsOffOver } from "./handsOff.ts";
+import { ballOffBodies } from "./ballApart.ts";
+import {
+	bonesFor,
+	handsKeptOff,
+	handsOffBodies,
+	handsOffOver,
+} from "./handsOff.ts";
 import { SECOND_ROW_BOX } from "./farFloor.ts";
 import {
 	COUNTER_TOP,
@@ -166,6 +172,7 @@ import {
 	stepOf,
 	ballIndexAt,
 	evalBall,
+	floorSpotOf,
 	evalPlayer,
 	quickMoment,
 	onFeetAt,
@@ -689,6 +696,47 @@ const momentNow = (
 	const worked = () => momentOf(tl, t, roster, bodyFor, look, quick);
 	return quick ? quickMoment(t, worked) : worked();
 };
+// The ball in the air, or loose: how it goes (ft/s), and how long since it was in a
+// man's hands or till it is, whichever is less (ms).
+const WAY_MS = 8;
+const ballFreeAt = (
+	tl: CourtTimeline,
+	t: number,
+	bodyFor: (pid: number) => Body,
+): { v: Pt3; free: number } | undefined => {
+	const i = ballIndexAt(tl, t);
+	const seg = tl.ball[i];
+	if (!seg || seg.kind === "hold" || seg.kind === "rest") {
+		return undefined;
+	}
+	const next = tl.ball[i + 1];
+	const t1 = Math.min(next?.t0 ?? Infinity, "t1" in seg ? seg.t1 : Infinity);
+	let free = Infinity;
+	if (tl.ball[i - 1]?.kind === "hold") {
+		free = t - seg.t0;
+	}
+	if (next?.kind === "hold") {
+		free = Math.min(free, next.t0 - t);
+	}
+	const a = Math.max(seg.t0, t - WAY_MS);
+	const b = Math.min(t1 - 0.01, t + WAY_MS);
+	if (b - a < 1) {
+		return undefined;
+	}
+	const p = evalBall(tl, a, bodyFor);
+	const q = evalBall(tl, b, bodyFor);
+	const s = 1000 / (b - a);
+	return {
+		v: { x: (q.x - p.x) * s, y: (q.y - p.y) * s, z: (q.z - p.z) * s },
+		free,
+	};
+};
+const goingAt = (tl: CourtTimeline, pid: number, t: number) => {
+	const tr = tl.tracks.get(pid);
+	const p = tr && floorSpotOf(tr, t - 50);
+	const q = tr && floorSpotOf(tr, t + 50);
+	return p && q ? { x: (q.x - p.x) * 10, y: (q.y - p.y) * 10 } : { x: 0, y: 0 };
+};
 const momentOf = (
 	tl: CourtTimeline,
 	t: number,
@@ -766,6 +814,21 @@ const momentOf = (
 		ball,
 		quick ? undefined : { tl, t },
 	);
+	// (Nor the ball in anybody, in nobody's hands.)
+	if (ball.holder === undefined && !quick) {
+		const way = ballFreeAt(tl, t, bodyFor);
+		if (way && way.free > 0) {
+			ballOffBodies(
+				ball,
+				way.v,
+				way.free,
+				players,
+				(pid) => goingAt(tl, pid, t),
+				bodyFor,
+				(st) => handsKeptOff(bonesOf(st), st),
+			);
+		}
+	}
 	return { t, players, ball };
 };
 // A hand of his on another man's body - a hand check, an arm bar, boxing
