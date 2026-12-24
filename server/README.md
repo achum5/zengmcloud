@@ -25,8 +25,7 @@ leagues on it.
 and calls `POST /start/{room}` with the server's key and the hash of its own,
 which makes it the commissioner's (`src/worker/core/sync/serverStart.ts`). From
 then on nobody's device sims it, nor may one before. It ends with
-`POST /end/{room}`, for a commissioner, a co-commissioner or the server's owner
-only.
+`POST /end/{room}`, for the commissioner or the server's owner only.
 Leagues from before this are as they were: a league mate's device sims those.
 
 **Whatever changes the league is asked for.** No device writes it. A button's
