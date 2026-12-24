@@ -33,7 +33,7 @@ const EASED = 0.35;
 // swings through at twenty feet a second and more, past a shin in a frame or two:
 // thrown aside for that and back again, it was a knee jerked a hand's breadth out
 // in one frame, where nobody's legs could have gone. (Feet a second, each second.)
-const GIVES_WAY = 600;
+const GIVES_WAY = 4000;
 // How far aside, that way, a piece of a leg goes for another: `on` of the way
 // off it already, `by` past it (before it, behind it, over it), the two `R`
 // thick between them, going by each other at `v` feet a second.
@@ -163,10 +163,13 @@ export const legsApart = (
 					const on = x * dx + y * dy;
 					const off = Math.hypot((y * dx - x * dy) * BEFORE, z);
 					const by = aside(R, on, off, THROUGH, v);
+					if (by <= 0) {
+						continue;
+					}
 					const ga = gives(i, s, A.free);
 					const gb = gives(j, t, B.free);
 					const all = ga + gb;
-					if (by <= 0 || all < 1e-6) {
+					if (all < 1e-6) {
 						continue;
 					}
 					any = true;
@@ -215,11 +218,14 @@ export const legsOwn = (two: readonly [LegHere, LegHere]): boolean => {
 			const R =
 				(OWN[i]! + (OWN[i + 1]! - OWN[i]!) * s) * A.size +
 				(OWN[j]! + (OWN[j + 1]! - OWN[j]!) * t) * B.size;
-			const ga = gives(i, s, A.free);
-			const gb = gives(j, t, B.free);
 			const off = Math.hypot((y * dx - x * dy) * BEFORE, z);
 			const by = aside(R, x * dx + y * dy, off, OWN_THROUGH, v);
-			if (by <= 0 || ga + gb < 1e-6) {
+			if (by <= 0) {
+				continue;
+			}
+			const ga = gives(i, s, A.free);
+			const gb = gives(j, t, B.free);
+			if (ga + gb < 1e-6) {
 				continue;
 			}
 			const a = (by * ga) / (ga + gb);

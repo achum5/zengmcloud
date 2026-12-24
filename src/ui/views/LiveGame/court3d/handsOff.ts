@@ -105,7 +105,7 @@ const OUT = 1.06;
 // or his elbow, whichever goes further. The steps have him out of the man
 // now but for a touch - see clearAtStep; an elbow let go three feet round a
 // man for a frame, his hand hardly moving, was half of all that jolted.)
-const LEFT_ALL = 0.3;
+const LEFT_ALL = 0.6;
 const LEFT_NONE = 0.5;
 // (This much more of it, a hand on its way onto a man or off him: what the
 // steps have for it is let go as it lands - see handsOnThem - as smoothly as
@@ -352,7 +352,7 @@ const ROUND_BENT = 0.08;
 // than so much of his arm's length (it was drawn back right over his shoulder,
 // and his arm turned over with it), and no further than his arm reaches short of
 // straight (it was drawn out past its own length).
-const HAND_NEAR = 0.46;
+const HAND_NEAR = 0.08;
 const HAND_FAR = 0.985;
 // (`x`, never past `room` - and none of it held back till it is most of it.)
 const within = (x: number, room: number) => {
@@ -365,36 +365,44 @@ const within = (x: number, room: number) => {
 	const k = (x / room) ** 2;
 	return x / Math.sqrt(Math.sqrt(1 + k * k));
 };
-// An arm in the terms of that line: along it, and off it to his elbow.
-const lined = ({ root, mid, end }: Limb) => {
+// An arm in the terms of that line: along it, and off it to his elbow - of his
+// shoulder, his elbow and his hand there. (Written here, nothing made for it:
+// asked of every arm there is, a few times a step.)
+const LINE = { d: 0, kf: 0, ks: 0, ku: 0, A: 0, B: 0, of: 0, os: 0, ou: 0 };
+const lined = (root: V3, mid: V3, end: V3) => {
 	const f = end.f - root.f;
 	const s = end.s - root.s;
 	const u = end.u - root.u;
 	const d = Math.hypot(f, s, u) || 1e-6;
-	const k = { f: f / d, s: s / d, u: u / d };
+	const kf = f / d;
+	const ks = s / d;
+	const ku = u / d;
 	const mf = mid.f - root.f;
 	const ms = mid.s - root.s;
 	const mu = mid.u - root.u;
-	const x = mf * k.f + ms * k.s + mu * k.u;
-	return {
-		d,
-		k,
-		A: Math.hypot(mf, ms, mu),
-		B: Math.hypot(end.f - mid.f, end.s - mid.s, end.u - mid.u),
-		o: { f: mf - k.f * x, s: ms - k.s * x, u: mu - k.u * x },
-	};
+	const x = mf * kf + ms * ks + mu * ku;
+	LINE.d = d;
+	LINE.kf = kf;
+	LINE.ks = ks;
+	LINE.ku = ku;
+	LINE.A = Math.hypot(mf, ms, mu);
+	LINE.B = Math.hypot(end.f - mid.f, end.s - mid.s, end.u - mid.u);
+	LINE.of = mf - kf * x;
+	LINE.os = ms - ks * x;
+	LINE.ou = mu - ku * x;
 };
 // His arm with his hand gone `by`, his elbow carried over with it by the
 // shortest turn there is and then `round` that line.
 const armGone = (arm: Limb, by: V3, round: number): Limb => {
 	const { root, end, tip } = arm;
-	const { d, k, A, B, o } = lined(arm);
+	lined(root, arm.mid, end);
+	const { d, A, B } = LINE;
 	const L = A + B;
-	const nearer = -(by.f * k.f + by.s * k.s + by.u * k.u);
+	const nearer = -(by.f * LINE.kf + by.s * LINE.ks + by.u * LINE.ku);
 	const back = nearer - within(nearer, d - HAND_NEAR * L);
-	let f = end.f - root.f + by.f + k.f * back;
-	let s = end.s - root.s + by.s + k.s * back;
-	let u = end.u - root.u + by.u + k.u * back;
+	let f = end.f - root.f + by.f + LINE.kf * back;
+	let s = end.s - root.s + by.s + LINE.ks * back;
+	let u = end.u - root.u + by.u + LINE.ku * back;
 	const far = Math.hypot(f, s, u) || 1e-6;
 	const D = d + within(far - d, HAND_FAR * L - d);
 	const kf = f / far;
@@ -406,11 +414,11 @@ const armGone = (arm: Limb, by: V3, round: number): Limb => {
 	const x = (D * D + A * A - B * B) / (2 * D);
 	const h = Math.sqrt(Math.max(0, A * A - x * x));
 	const turn =
-		(o.f * kf + o.s * ks + o.u * ku) /
-		Math.max(0.05, 1 + k.f * kf + k.s * ks + k.u * ku);
-	let of = o.f - turn * (k.f + kf);
-	let os = o.s - turn * (k.s + ks);
-	let ou = o.u - turn * (k.u + ku);
+		(LINE.of * kf + LINE.os * ks + LINE.ou * ku) /
+		Math.max(0.05, 1 + LINE.kf * kf + LINE.ks * ks + LINE.ku * ku);
+	let of = LINE.of - turn * (LINE.kf + kf);
+	let os = LINE.os - turn * (LINE.ks + ks);
+	let ou = LINE.ou - turn * (LINE.ku + ku);
 	const n = Math.hypot(of, os, ou) || 1e-6;
 	of /= n;
 	os /= n;
@@ -440,15 +448,17 @@ const armGone = (arm: Limb, by: V3, round: number): Limb => {
 // How far his hand and his elbow go, for them to be there.
 const offTo = (arm: Limb, end: V3, mid: V3): ArmOff => {
 	const l = armGone(arm, end, 0);
-	const { k, o } = lined(l);
-	const { o: p } = lined({ ...l, mid });
-	const on = o.f * p.f + o.s * p.s + o.u * p.u;
+	lined(l.root, l.mid, l.end);
+	const { of, os, ou } = LINE;
+	lined(l.root, mid, l.end);
+	const { kf, ks, ku, of: pf, os: ps, ou: pu } = LINE;
+	const on = of * pf + os * ps + ou * pu;
 	const by =
-		k.f * (o.s * p.u - o.u * p.s) +
-		k.s * (o.u * p.f - o.f * p.u) +
-		k.u * (o.f * p.s - o.s * p.f);
+		kf * (os * pu - ou * ps) +
+		ks * (ou * pf - of * pu) +
+		ku * (of * ps - os * pf);
 	const a = Math.atan2(by, on);
-	const bent = o.f * o.f + o.s * o.s + o.u * o.u;
+	const bent = of * of + os * os + ou * ou;
 	const w =
 		smooth01((Math.PI - Math.abs(a)) / ROUND_EITHER) *
 		(bent / (bent + ROUND_BENT ** 2));
@@ -1490,22 +1500,20 @@ const curveOf = (
 // HOW QUICK HIS HANDS GO, told from the steps round a moment: across the floor
 // (feet a second: x, y, z), and by his own body. A hand on its way by a thing is
 // in it for a frame or two - and taken out of it for just those, it went out to
-// the side and back in thirty milliseconds, as no hand does. So whatever is done
-// at the moment is only as much as a hand going by that quick could do.
+// the side and back in thirty milliseconds, as no hand does. So as much is done of
+// it - out of himself, or two men's arms out of each other - as a hand going by
+// that quick could do.
 type Goes = {
 	hands: readonly [Pt3, Pt3];
-	// (Him.)
-	x: number;
-	y: number;
 	own: readonly [number, number];
 };
 // (Where all that is told of him is at a step, one after another: each hand on
-// the floor, each by his body, him. Kept: four steps' go into every frame.)
+// the floor, each by his body. Kept: four steps' go into every frame.)
 const spotsOf = new WeakMap<Backs, Float64Array>();
 const spotsAt = (b: Backs): Float64Array => {
 	let at = spotsOf.get(b);
 	if (!at) {
-		at = new Float64Array(14);
+		at = new Float64Array(12);
 		for (let i = 0; i < 2; i++) {
 			const h = b.arms[i]!.end;
 			const on = bodyPoint(b.p, h);
@@ -1516,24 +1524,21 @@ const spotsAt = (b: Backs): Float64Array => {
 			at[i * 3 + 7] = h.s;
 			at[i * 3 + 8] = h.u;
 		}
-		at[12] = b.p.x;
-		at[13] = b.p.y;
 		spotsOf.set(b, at);
 	}
 	return at;
 };
-const PACE = new Float64Array(14);
+const PACE = new Float64Array(12);
+// (`steps`: the step before the one it is in, that one and the two after.)
 const goesAt = (
-	tl: CourtTimeline,
+	steps: readonly Map<number, Backs>[],
 	pid: number,
-	g: number,
 	u: number,
-	bodyFor: (pid: number) => Body,
 ): Goes | undefined => {
-	const a = backsAtStep(tl, g - ROOM_STEP, bodyFor).get(pid);
-	const b = backsAtStep(tl, g, bodyFor).get(pid);
-	const c = backsAtStep(tl, g + ROOM_STEP, bodyFor).get(pid);
-	const d = backsAtStep(tl, g + 2 * ROOM_STEP, bodyFor).get(pid);
+	const a = steps[0]!.get(pid);
+	const b = steps[1]!.get(pid);
+	const c = steps[2]!.get(pid);
+	const d = steps[3]!.get(pid);
 	if (!a || !b || !c || !d) {
 		return undefined;
 	}
@@ -1559,16 +1564,13 @@ const goesAt = (
 			{ x: v[3]!, y: v[4]!, z: v[5]! },
 		],
 		own: [Math.hypot(v[6]!, v[7]!, v[8]!), Math.hypot(v[9]!, v[10]!, v[11]!)],
-		x: v[12]!,
-		y: v[13]!,
 	};
 };
-// (The share of a move of `far` feet a hand going `v` by it makes: no more than
-// so far, over the square of that.)
-const LEFT_BY = 20;
+// (The share of a move of `far` feet a hand going `v` by his own body makes: no
+// more than so far, over the square of that.)
 const OWN_BY = 6;
-const inTime = (far: number, v: number, by: number) =>
-	1 / Math.sqrt(1 + ((far * v * v) / by) ** 2);
+const inTime = (far: number, v: number) =>
+	1 / Math.sqrt(1 + ((far * v * v) / OWN_BY) ** 2);
 // WHAT THE FRAMES OF THE NEXT STEP READ, for these men, a frame at `t` having
 // all of its own: the last of the steps they read worked out (see
 // handsOffAhead) - and the one after it, so a frame come late has that much in
@@ -1656,27 +1658,12 @@ export const handsOffBodies = (
 		dapsOn(players, bodyFor);
 		handsOnThem(players, bodyFor, bonesOf, torsoAt, on.tl, on.t);
 	}
-	// (How quick a hand of his goes by the nearest of the others.)
-	const paces = new Map<PlayerState, Goes | undefined>();
-	const byThem = (p: PlayerState, mine: Goes, v: Pt3) => {
-		let near = Infinity;
-		let who: PlayerState | undefined;
-		for (const o of players) {
-			const d = o === p ? Infinity : Math.hypot(o.x - p.x, o.y - p.y);
-			if (o.shown && d < near) {
-				near = d;
-				who = o;
-			}
-		}
-		if (who && !paces.has(who)) {
-			paces.set(who, on && goesAt(on.tl, who.pid, g, u, bodyFor));
-		}
-		const his = (who && paces.get(who)) ?? mine;
-		return Math.hypot(v.x - his.x, v.y - his.y, v.z);
-	};
+	const steps =
+		on &&
+		[-1, 0, 1, 2].map((k) => backsAtStep(on.tl, g + k * ROOM_STEP, bodyFor));
 	const here: (ArmHere & { p: PlayerState; hand: "R" | "L"; arm: Limb })[] = [];
 	for (const p of players) {
-		const goes = on && goesAt(on.tl, p.pid, g, u, bodyFor);
+		const goes = steps && goesAt(steps, p.pid, u);
 		if (on) {
 			p.easedOff = true;
 			p.handPace = goes?.own;
@@ -1726,8 +1713,7 @@ export const handsOffBodies = (
 				? Math.max(Math.abs(more[0]), Math.hypot(more[3], more[4], more[5]))
 				: 0;
 			const all = more
-				? (1 - smooth01((far - LEFT_ALL - held * LEFT_HELD) / LEFT_NONE)) *
-					(goes ? inTime(far, byThem(p, goes, goes.hands[i]), LEFT_BY) : 1)
+				? 1 - smooth01((far - LEFT_ALL - held * LEFT_HELD) / LEFT_NONE)
 				: 0;
 			const mw = still * all;
 			// (His elbow on round the way it is going, not over to the other
@@ -1986,9 +1972,7 @@ export const clearAsDrawn = (
 		const w =
 			(1 - smooth01((far - LEFT_OWN) / LEFT_OWN_NONE)) *
 			sameSide(arm, l) *
-			(st.handPace
-				? inTime(far, st.handPace[hand === "R" ? 0 : 1], OWN_BY)
-				: 1);
+			(st.handPace ? inTime(far, st.handPace[hand === "R" ? 0 : 1]) : 1);
 		return w >= 1
 			? l
 			: w <= 0

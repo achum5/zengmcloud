@@ -9863,6 +9863,10 @@ const armMs = (far: number): number =>
 const ARMS_FAR_MS = 420;
 const throwsUp = (from: AnimName, to: AnimName): boolean =>
 	ARMS_UP.has(to) && !ARMS_UP.has(from);
+// (Or into a pass, some of the way on into its follow-through - see passArms.)
+const passing = (anim: AnimName): boolean => PASSES.has(baseOf(anim));
+const armsLong = (from: AnimName, to: AnimName): boolean =>
+	throwsUp(from, to) || (passing(to) && !passing(from));
 // (Going at the ball, or at an arm: there when it is, however far.)
 const MEETS = new Set<AnimName>([
 	"block",
@@ -10263,9 +10267,11 @@ const blendInto = (
 						t - (STRIDE_MS + BLEND_MS) / 2,
 						regaits,
 					);
-		// (Nor his arms thrown up: see HAND_MS.)
+		// (Nor his arms thrown up, or into a pass: see HAND_MS. A pass he is
+		// settling into as well: the settle over, his arms may not be there.)
+		const goes = passing(anim);
 		const up =
-			flick || settle || down || gait || !ARMS_UP.has(anim)
+			flick || down || gait || !(goes || (!settle && ARMS_UP.has(anim)))
 				? undefined
 				: unlike(
 						tl,
@@ -10274,7 +10280,7 @@ const blendInto = (
 						once,
 						t - ARMS_FAR_MS,
 						t - (ARMS_FAR_MS + START_MS) / 2,
-						throwsUp,
+						armsLong,
 					);
 		if (flick) {
 			lo = flick.at;
