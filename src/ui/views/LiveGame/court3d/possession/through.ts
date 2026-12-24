@@ -3339,7 +3339,7 @@ export const throughJumpers = (
 						lead.fit(drive.t0, 1, "compress") ??
 						lead.fit(drive.t0, 1, "redistribute");
 					// A blocked upstream pace adjustment need not cancel the shot.
-					if (plan?.clear(tracks)) {
+					if (plan && (plan.clear(tracks) || plan.delayStart(tracks))) {
 						plan.apply();
 						if (approach !== drive) {
 							drive.v0 = approach.v0;
@@ -4052,6 +4052,22 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			edits.every(({ move, t0, t1, v0, v1 }) =>
 				driveStrideClear(tracks, tr, { ...move, t0, t1, v0, v1 }),
 			);
+		// The full acceleration ramp can put the first dribble in traffic.
+		// Shorten only that ramp, keeping all moving cuts and the plant fixed.
+		const delayStart = (tracks: ReadonlyMap<number, Track>) => {
+			const firstEdit = edits.at(-1);
+			if (!firstEdit || firstEdit.v0 || firstEdit.t0 >= firstEdit.move.t0) {
+				return false;
+			}
+			const { move, t0, t1, v0, v1 } = firstEdit;
+			const start = laterDriveLaunch(len(move), 0, v1, t1, t0, Math.min(t1, move.t0),
+				t => driveStrideClear(tracks, tr, { ...move, t0: t, t1, v0, v1 }));
+			if (start === undefined) {
+				return false;
+			}
+			firstEdit.t0 = start;
+			return clear(tracks);
+		};
 		const apply = () => {
 			for (const edit of edits) {
 				edit.move.t0 = edit.t0;
@@ -4062,7 +4078,7 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 				edit.move.v1 = edit.v1;
 			}
 		};
-		return { clear, apply };
+		return { clear, delayStart, apply };
 	};
 	return { first, earliest, fit, fromRest: !next.v0 };
 };
