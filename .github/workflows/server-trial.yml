@@ -7,14 +7,21 @@
 # workflow this is, and lets it run that one project.
 name: Try the league server
 
-# Started by hand ("Run workflow", or `gh api -X POST
-# repos/OWNER/REPO/actions/workflows/server-trial.yml/dispatches -f ref=BRANCH
-# -f 'inputs[try]=run'`), on any branch: it puts that branch's server on.
+# Started by hand ("Run workflow"), or by pushing a branch whose
+# server/trial/TRY holds one of the words below. It puts that branch's server
+# on. Never bring that file to master: every branch that takes master in would
+# start it too.
+#
+# run: days by themselves and robot GMs. soak: how that league has got on
+# since. cold: waking up after a sleep (45 minutes). demo: a league to open in
+# the game.
 on:
+  push:
+    branches: [claude/**]
+    paths: [server/trial/TRY]
   workflow_dispatch:
     inputs:
       try:
-        description: "run: days by themselves and robot GMs. soak: how that league has got on since. cold: waking up after a sleep (45 minutes). demo: a league to open in the game."
         type: choice
         options: [run, soak, cold, demo]
         default: run
@@ -26,7 +33,6 @@ permissions:
 env:
   PROJECT: "bbgm-trial-qcz0rffg"
   NUMBER: "650062767098"
-  TRY: ${{ inputs.try }}
   USED_SINCE: "2026-12-24T00:45:00Z"
 
 jobs:
@@ -37,6 +43,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: What to try
+        env:
+          ASKED: ${{ inputs.try }}
+        run: |
+          TRY="${ASKED:-$(cat server/trial/TRY)}"
+          [[ "$TRY" =~ ^(run|soak|cold|demo)$ ]]
+          echo "TRY=$TRY" >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
           cache: true

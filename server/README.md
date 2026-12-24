@@ -18,7 +18,7 @@ It has run on Google with made-up leagues only (`trial/`).
 - `callers.ts`: who may wake it. `index.ts`: the web server. `shims.ts`: what
   the worker expects of a browser.
 - `trial/`: puts it on a Google project made for trying it and runs made-up
-  leagues there. Started by hand: `.github/workflows/server-trial.yml`.
+  leagues there. How to start it: `.github/workflows/server-trial.yml`.
 
 ```
 node server/build.ts                    # build/server: one file, its data, a Dockerfile
