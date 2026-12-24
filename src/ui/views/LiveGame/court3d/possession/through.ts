@@ -3174,6 +3174,7 @@ export const throughJumpers = (
 							// Try normal ramps first. If the clock is too short,
 							// share the deficit in proportion to each stride's
 							// run time, checking playback all the way from rest.
+							let triedLater = false;
 							const shares = [1];
 							if (lead?.fromRest && off - ms < earliest) {
 								const available = off - lead.first;
@@ -3203,13 +3204,22 @@ export const throughJumpers = (
 								if (lead && (!plan || (!lead.fromRest && stride.vc > TOP_RUN))) {
 									continue;
 								}
-								if (!clearApproach(A, launch, speed)) {
-									continue;
-								}
 								const candidate = landing(speed);
 								if (candidate) {
-									if (plan && !plan.clear(tracks)) {
-										blockedLaunch ||= stride.vc <= TOP_RUN;
+									if (!clearApproach(A, launch, speed) || (plan && !plan.clear(tracks))) {
+										if (stride.vc <= TOP_RUN) {
+											blockedLaunch = true;
+											// A later start can let the defender pass. Look for a
+											// capped stride between this and the normal fit.
+											if (lead && share < 1 && !triedLater) {
+												triedLater = true;
+												const later = laterDriveLaunch(distance, entry, speed, off,
+													launch, Math.min(earliest, A.t0));
+												if (later > launch) {
+													shares.push((later - lead.first) / (earliest - lead.first));
+												}
+											}
+										}
 										continue;
 									}
 									applyLead = plan?.apply;
@@ -3816,6 +3826,26 @@ const canJoinDrive = (tr: Track, start: number, move: Move, outgoing: Move, spee
 		move.face === undefined && (move.v1 === undefined || move.v1 === speed) &&
 		speed <= driveTurnLimit(turn) && move.t0 >= start &&
 		!tr.acts.some((act) => act.t0 < move.t1 && actionFreeAt(act) > move.t0);
+};
+
+// Bisect to playback's millisecond resolution. Compressed ramps can
+// change discretely, so only return a time verified by runShape.
+const laterDriveLaunch = (
+	distance: number, entry: number, exit: number, off: number,
+	cappedLaunch: number, limit: number,
+) => {
+	let lo = cappedLaunch;
+	let hi = limit;
+	while (hi - lo > 1) {
+		const mid = (lo + hi) / 2;
+		const trial = runShape(distance, (off - mid) / 1000, entry, exit);
+		if (trial.v0 === entry && trial.v1 === exit && trial.vc <= TOP_RUN) {
+			lo = mid;
+		} else {
+			hi = mid;
+		}
+	}
+	return lo;
 };
 
 // Work back through uninterrupted dribbles, keeping the original path

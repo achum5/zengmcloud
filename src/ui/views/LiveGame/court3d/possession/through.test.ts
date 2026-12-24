@@ -764,6 +764,25 @@ describe("on through the catch", () => {
 					}]);
 					rotation.team = 1;
 					rotation.pid = 2;
+					// A deeper rotation requires a later launch between the usual splits.
+					const deep = structuredClone(rotation);
+					deep.start.x = deep.moves[0]!.from.x = deep.moves[0]!.to.x = 24.75;
+					const trapped = structuredClone(tight);
+					const fitted = throughJumpers(new Map([[5, trapped], [2, deep]]), sequence);
+					const lastStride = trapped.moves[3]!;
+					assert.strictEqual(fitted, 1);
+					assert.strictEqual(lastStride.t1, 1830);
+					assert.strictEqual(lastStride.v1, trapped.moves[4]!.v0);
+					assert.strictEqual(lastStride.v1, 3.8);
+					let start = 300;
+					for (const m of trapped.moves.slice(0, 4)) {
+						assert.strictEqual(m.t0, start);
+						assert.isAtMost(runShape(m.from.x - m.to.x, (m.t1 - start) / 1000, m.v0, m.v1).vc, 18);
+						start = m.t1;
+					}
+					for (let t = 900; t <= 1830; t++) {
+						assert.isAbove(Math.hypot(spotAt(trapped, t).x - 24.75, spotAt(deep, t).y - 20), 1.5);
+					}
 					const retry = structuredClone(tight);
 					assert.strictEqual(throughJumpers(new Map([[5, retry], [2, rotation]]), sequence), 1);
 					const drive = retry.moves[3]!;
