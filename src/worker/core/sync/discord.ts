@@ -431,9 +431,7 @@ export const tryDiscordLink = async (
 ): Promise<{ hook: DiscordHook; results: string | undefined }> => {
 	const hook = parseDiscordHook(link);
 	if (!hook) {
-		throw new DiscordError(
-			"That isn't a Discord webhook. The link you need starts with https://discord.com/api/webhooks/",
-		);
+		throw new DiscordError("Invalid Discord webhook URL.");
 	}
 	try {
 		if (hook.thread === undefined) {
@@ -463,9 +461,7 @@ export const tryDiscordLink = async (
 		return { hook, results: undefined };
 	} catch (error) {
 		if (isUnknownHook(error)) {
-			throw new DiscordError(
-				"Discord doesn't know that link. Go back to the webhook and copy it again.",
-			);
+			throw new DiscordError("Discord doesn't know this webhook.");
 		}
 		if (is(error, TAG_NEEDED)) {
 			throw new DiscordError(
