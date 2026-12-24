@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2101,
+		date: "2026-12-24",
+		text: "On phones, 3D comes up sooner when you move to another live game, by a tap or by Auto switch. The next game keeps what was already built of it, and the building goes to the game you just opened first.",
+	},
+	{
 		n: 2100,
 		date: "2026-12-24",
 		text: "Links in a story (the box score button at the top, players' names) open right away. They used to load the whole game again, which could get stuck on the loading screen on a phone. And if loading the game ever does get held up there, the screen now says so, with a Reload button.",

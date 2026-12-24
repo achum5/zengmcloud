@@ -138,7 +138,7 @@ export const setWatchedNext = (gids: readonly number[] | undefined) => {
 let gameToGame = false;
 export const goesFromGameToGame = () => gameToGame;
 let nextUpKey = "";
-export const setNextUp = (gids: readonly number[] | undefined) => {
+export const setNextUp = (gids: readonly number[] | undefined, on?: number) => {
 	const key = gids?.join(",") ?? "";
 	if (key === nextUpKey) {
 		return;
@@ -148,7 +148,7 @@ export const setNextUp = (gids: readonly number[] | undefined) => {
 	import("./nextUp.ts")
 		.then((nextUp) => {
 			if (key === nextUpKey) {
-				nextUp.setNextUp(gids ?? []);
+				nextUp.setNextUp(gids ?? [], on);
 			}
 		})
 		.catch((error: unknown) => {

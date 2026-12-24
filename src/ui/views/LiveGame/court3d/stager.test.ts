@@ -103,6 +103,39 @@ describe("3D staging pool: a picture playing", () => {
 		assert.strictEqual(toldAfter, 1);
 	}, 20_000);
 
+	test("one for later under way as another is wanted now: put off for it", async () => {
+		log.length = 0;
+		const why: string[] = [];
+		const pool = makeStagerPool<Job, string>(
+			{
+				compile: (job) => job.name,
+				spawn: () => new FakeWorker() as unknown as Worker,
+				what: "test",
+			},
+			() => 1,
+			undefined,
+			{
+				short: () => false,
+				eased: () => {},
+				nowAlone: () => true,
+				putOff: (w) => why.push(w),
+			},
+		);
+		const later = pool({ name: "later", ms: 400 }, undefined, () => 1);
+		await wait(250);
+		const now = pool({ name: "now", ms: 50 }, undefined, () => 0);
+		assert.strictEqual(await now, "now");
+		assert.strictEqual(await later, "later");
+		assert.deepEqual(log, [
+			"begin later",
+			"begin now",
+			"done now",
+			"begin later",
+			"done later",
+		]);
+		assert.deepEqual(why, ["now"]);
+	}, 20_000);
+
 	// (A phone's: see stageCourt.ts START ORDER.)
 	test("a page's own start: whatever is under way put off, wanted now or not, and staged from the start after it", async () => {
 		log.length = 0;
@@ -728,6 +761,48 @@ describe("3D staging: a piece shared out between two workers", () => {
 		assert.strictEqual(by(3, "laid"), 3);
 		assert.strictEqual(by(4, "played"), 3);
 		assert.strictEqual(up.length, 5);
+	});
+
+	test("in turn, then the picture beside them gone: two from there on, the one at it gone on with, nothing done twice", async () => {
+		for (const at of ["laid", "played"] as const) {
+			did = [];
+			up = [];
+			let two = false;
+			const pool = poolOf(() => two);
+			holding = true;
+			const some = letters.slice(0, 6);
+			const all = inTurn(pool, some, undefined, undefined, () =>
+				two ? undefined : 3 / 4,
+			);
+			// (Three laid out at a time, then played out by a fresh one.)
+			while (by(at === "laid" ? 0 : 1, at) === 0) {
+				await go(1);
+			}
+			const before = up.length;
+			two = true;
+			holding = false;
+			for (const w of up) {
+				w.letGo();
+			}
+			pool.again();
+			await go(200);
+			assert.deepEqual(await Promise.all(all), some);
+			for (const name of some) {
+				assert.deepEqual(
+					did
+						.filter((d) => d.split(" ")[3] === name)
+						.map((d) => d.split(" ")[1]),
+					["laid", "played"],
+				);
+			}
+			// (One more started, the one at it not put down for it.)
+			assert.strictEqual(up.length, before + 1);
+			// (Each its own share.)
+			assert.isTrue(
+				up.every((_, n) => by(n, "laid") === 0 || by(n, "played") === 0),
+			);
+			assert.isTrue(up.every((w) => w.down));
+		}
 	});
 
 	test("let go of: gone on with while any of them is wanted, both put down with none", async () => {

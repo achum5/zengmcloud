@@ -10,7 +10,10 @@ import {
 	scoreBugOfGame,
 } from "../util/courtPictures.ts";
 import { player, team } from "../core/index.ts";
-import { getFollowedBroadcastPayload } from "../core/sync/connect.ts";
+import {
+	followedClockWatch,
+	getFollowedBroadcastPayload,
+} from "../core/sync/connect.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import {
@@ -913,17 +916,21 @@ export const loadLiveGame = async ({
 };
 
 // The game this device is following, for the picture on today's page (ui
-// LiveGame/AllLive.tsx): as its own page would have it.
+// LiveGame/AllLive.tsx): as its own page would have it, and where it is on the
+// league's clock.
 export const followedLiveGame = async () => {
 	const payload = getFollowedBroadcastPayload();
-	return payload
-		? loadLiveGame({
-				gid: payload.gid,
-				playByPlay: payload.playByPlay,
-				// (loadLiveGame empties it to play into.)
-				boxScore: helpers.deepCopy(payload.boxScore),
-			})
-		: undefined;
+	if (!payload) {
+		return undefined;
+	}
+	const game = await loadLiveGame({
+		gid: payload.gid,
+		playByPlay: payload.playByPlay,
+		// (loadLiveGame empties it to play into.)
+		boxScore: helpers.deepCopy(payload.boxScore),
+	});
+	const watch = followedClockWatch();
+	return { game, watch: watch?.gid === payload.gid ? watch : undefined };
 };
 
 export default defineView({
