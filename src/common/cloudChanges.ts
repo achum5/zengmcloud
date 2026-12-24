@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2156,
+		date: "2026-12-24",
+		text: "Free agency in online leagues with their own server. Rank free agents on your board, offer any of them up to 50% above his normal price, and say how many to sign at most. If others want him too, it's drawn: his mood toward you and your offer make your odds, and everybody sees the odds and the roll. Players cut during the season go the same way, before the next day's games. Only you see your board. Trade offers now end after 3 days, and commissioners can take a trade back without God Mode.",
+	},
+	{
 		n: 2155,
 		date: "2026-12-24",
 		text: "Boston's and Charlotte's real rows are back after their arenas were resized, so a real ticket leads to the right seat when you pick one in a 3D game. Boston's upper loge (107 to 145), suites, lofts and rafters now have their real names, and so do Charlotte's sections 118 and 216 to 218 and its Founders Suites.",
