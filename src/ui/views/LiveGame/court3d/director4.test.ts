@@ -558,11 +558,10 @@ describe("3D director", () => {
 		assert.isBelow(snaps, changes * 0.05);
 	}, 720_000);
 
-	// The picture never cuts in play: the ball taken out after a basket and
-	// brought up, the walk to an inbound or to the line, are all played out -
-	// fast - rather than skipped. Never fast through a shot, and always five
-	// a side out there.
-	test("the picture never cuts: it runs through the dead time fast", () => {
+	// The picture never cuts with the ball live: brought up after a basket, it
+	// is played out - fast - rather than skipped. What is cut past is dead
+	// time (see coverage.ts), never a shot, and always five a side out there.
+	test("the picture never cuts in play: only dead time is gone past", () => {
 		const { events, tl } = compile("cuts", 160);
 		assert.strictEqual(tl.cuts.length, 0);
 		assert.isAbove(tl.fast.length, 40);

@@ -24,6 +24,8 @@ export type Beats = { beats: Beat[]; end: number };
 
 // (The lines of a break between periods: see parts.ts.)
 export const BREAK_BEAT = /^(endOfPeriod|period|overtime)$/;
+// (And those with everybody off in the huddles, or on the way there or back.)
+export const HUDDLE_BEAT = /^(timeout|endOfPeriod|period|overtime)$/;
 
 // Where the animation should stand while the playback cursor (events
 // consumed) is at `cursor`: the moment the next unshown line happens. Past

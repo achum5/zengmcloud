@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2095,
+		n: 2096,
 		date: "2026-12-24",
 		text: "Online leagues: the All-Star teams, the dunk contest and the three-point contest are now picked once, by whoever is in charge of simming, so everybody in the league sees the same ones.",
+	},
+	{
+		n: 2095,
+		date: "2026-12-24",
+		text: "3D games are shown more like a real broadcast. After a whistle, a timeout or the end of a quarter, the picture cuts to a close-up of the player it's about, at normal speed, then straight back to the game. The camera doesn't whip around or speed through stoppages any more, and the referee's bit at quarter breaks is gone.",
 	},
 	{
 		n: 2094,
