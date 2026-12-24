@@ -92,6 +92,16 @@ const IN_FRONT = 8;
 const DOWN_BY = 12;
 const STEP = 4;
 const STEPS = 12;
+// How near is round it, for what hangs over it, and how far down from a roof
+// that does.
+const ROUND = 14;
+const HANGS = 13;
+// Nothing of the building stands before the camera this near.
+const CLEAR = 25;
+// An end with no seats: none further back behind its basket than this.
+const NO_SEATS = -8;
+// The widest lens: how wide a slice across, by how far off it is.
+const WIDEST = 1.75;
 const seatAt = (bowl: Bowl, i: number): [number, number, number] => [
 	bowl.seat[i * 4]! * bowl.unit,
 	bowl.seat[i * 4 + 1]! * bowl.unit,
@@ -99,38 +109,210 @@ const seatAt = (bowl: Bowl, i: number): [number, number, number] => [
 ];
 const flipped = (x: number, s: 1 | -1) => (s > 0 ? x : COURT_W - x);
 
-// The lowest thing in the building over a spot, from a height up.
-const lidOver = (bowl: Bowl, x: number, y: number, z: number): number => {
+// The first of the building met going straight on from a spot along one of
+// its axes (0 along the floor, 2 up), `way` 1 or -1: where on that axis.
+const nextFrom = (
+	bowl: Bowl,
+	axis: 0 | 2,
+	way: 1 | -1,
+	from: [number, number, number],
+): number => {
 	const { pos, index, unit } = bowl;
-	let lid = Infinity;
+	const [p, q] = axis === 0 ? ([1, 2] as const) : ([0, 1] as const);
+	let next = Infinity;
 	for (let i = 0; i < bowl.opaque; i += 3) {
 		const a = index[i]! * 3;
 		const b = index[i + 1]! * 3;
 		const c = index[i + 2]! * 3;
-		const ax = pos[a]! * unit - x;
-		const bx = pos[b]! * unit - x;
-		const cx = pos[c]! * unit - x;
-		if ((ax > 0 && bx > 0 && cx > 0) || (ax < 0 && bx < 0 && cx < 0)) {
+		const ap = pos[a + p]! * unit - from[p];
+		const bp = pos[b + p]! * unit - from[p];
+		const cp = pos[c + p]! * unit - from[p];
+		if ((ap > 0 && bp > 0 && cp > 0) || (ap < 0 && bp < 0 && cp < 0)) {
 			continue;
 		}
-		const ay = pos[a + 1]! * unit - y;
-		const by = pos[b + 1]! * unit - y;
-		const cy = pos[c + 1]! * unit - y;
+		const aq = pos[a + q]! * unit - from[q];
+		const bq = pos[b + q]! * unit - from[q];
+		const cq = pos[c + q]! * unit - from[q];
 		// (How much of each corner the spot is.)
-		const ka = bx * cy - by * cx;
-		const kb = cx * ay - cy * ax;
-		const kc = ax * by - ay * bx;
+		const ka = bp * cq - bq * cp;
+		const kb = cp * aq - cq * ap;
+		const kc = ap * bq - aq * bp;
 		const all = ka + kb + kc;
 		if (all === 0 || ka * all < 0 || kb * all < 0 || kc * all < 0) {
 			continue;
 		}
 		const at =
-			((ka * pos[a + 2]! + kb * pos[b + 2]! + kc * pos[c + 2]!) / all) * unit;
-		if (at > z && at < lid) {
-			lid = at;
+			((ka * pos[a + axis]! + kb * pos[b + axis]! + kc * pos[c + axis]!) /
+				all) *
+			unit;
+		const on = (at - from[axis]) * way;
+		if (on > 0 && on < next) {
+			next = on;
 		}
 	}
-	return lid;
+	return from[axis] + next * way;
+};
+
+// The lowest of what is all over a height, so many feet each way round a spot:
+// what hangs under a roof - its trusses, its lamps - and not a wall that goes
+// on down.
+const lowestRound = (
+	bowl: Bowl,
+	x: number,
+	y: number,
+	z: number,
+	feet: number,
+): number => {
+	const { pos, index, unit } = bowl;
+	const sides = [
+		[0, 1, x - feet],
+		[0, -1, -x - feet],
+		[1, 1, y - feet],
+		[1, -1, -y - feet],
+	] as const;
+	let lowest = Infinity;
+	for (let i = 0; i < bowl.opaque; i += 3) {
+		const a = index[i]! * 3;
+		const b = index[i + 1]! * 3;
+		const c = index[i + 2]! * 3;
+		// (Most of the building is nowhere near.)
+		if (
+			Math.max(pos[a + 2]!, pos[b + 2]!, pos[c + 2]!) * unit <= z ||
+			Math.max(pos[a]!, pos[b]!, pos[c]!) * unit < x - feet ||
+			Math.min(pos[a]!, pos[b]!, pos[c]!) * unit > x + feet ||
+			Math.max(pos[a + 1]!, pos[b + 1]!, pos[c + 1]!) * unit < y - feet ||
+			Math.min(pos[a + 1]!, pos[b + 1]!, pos[c + 1]!) * unit > y + feet
+		) {
+			continue;
+		}
+		let piece = [a, b, c].map((at) => [
+			pos[at]! * unit,
+			pos[at + 1]! * unit,
+			pos[at + 2]! * unit,
+		]);
+		// (Only what of it is in there.)
+		for (const [k, way, least] of sides) {
+			const cut: number[][] = [];
+			for (const [n, v] of piece.entries()) {
+				const w = piece[(n + 1) % piece.length]!;
+				const dv = v[k]! * way - least;
+				const dw = w[k]! * way - least;
+				if (dv >= 0) {
+					cut.push(v);
+				}
+				if (dv >= 0 !== dw >= 0) {
+					const t = dv / (dv - dw);
+					cut.push(v.map((a, m) => a + (w[m]! - a) * t));
+				}
+			}
+			piece = cut;
+			if (piece.length === 0) {
+				break;
+			}
+		}
+		const foot = Math.min(...piece.map((v) => v[2]!));
+		if (foot > z && foot < lowest) {
+			lowest = foot;
+		}
+	}
+	return lowest;
+};
+
+// Whether something of the building stands close before a camera at `eye`
+// that looks at `look`: along any of so many ways out into its picture.
+const inTheWay = (
+	bowl: Bowl,
+	eye: [number, number, number],
+	look: [number, number, number],
+	wide: number,
+): boolean => {
+	const { pos, index, unit } = bowl;
+	const [fx, fy, fz] = [look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]];
+	const flat = Math.hypot(fx, fy);
+	const all = Math.hypot(flat, fz);
+	// (Across and up the picture, square to the way it looks.)
+	const [rx, ry] = [-fy / flat, fx / flat];
+	const [ux, uy, uz] = [
+		(-fx * fz) / flat / all,
+		(-fy * fz) / flat / all,
+		flat / all,
+	];
+	const rays: [number, number, number][] = [];
+	for (const across of [-0.4, -0.2, 0, 0.2, 0.4]) {
+		for (const up of [-0.2, 0, 0.2]) {
+			const [a, b] = [across * wide, up * wide];
+			const ray = [
+				fx + rx * a + ux * b,
+				fy + ry * a + uy * b,
+				fz + uz * b,
+			] as const;
+			const k = CLEAR / Math.hypot(...ray);
+			rays.push([ray[0] * k, ray[1] * k, ray[2] * k]);
+		}
+	}
+	const v = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+	for (let i = 0; i < bowl.opaque; i += 3) {
+		let out = false;
+		for (let k = 0; k < 3 && !out; k++) {
+			for (let c = 0; c < 3; c++) {
+				v[c * 3 + k] = pos[index[i + c]! * 3 + k]! * unit - eye[k]!;
+			}
+			const [a, b, c] = [v[k]!, v[k + 3]!, v[k + 6]!];
+			out =
+				(a > CLEAR && b > CLEAR && c > CLEAR) ||
+				(a < -CLEAR && b < -CLEAR && c < -CLEAR);
+		}
+		if (out) {
+			continue;
+		}
+		const [ax, ay, az, bx, by, bz, cx, cy, cz] = v as [
+			number,
+			number,
+			number,
+			number,
+			number,
+			number,
+			number,
+			number,
+			number,
+		];
+		// (How much of the volume from the eye to the piece, and which side of
+		// each of its edges the ray goes by.)
+		const vol =
+			ax * (by * cz - bz * cy) +
+			ay * (bz * cx - bx * cz) +
+			az * (bx * cy - by * cx);
+		if (vol === 0) {
+			continue;
+		}
+		for (const [x, y, z] of rays) {
+			const ka =
+				x * (by * cz - bz * cy) +
+				y * (bz * cx - bx * cz) +
+				z * (bx * cy - by * cx);
+			const kb =
+				x * (cy * az - cz * ay) +
+				y * (cz * ax - cx * az) +
+				z * (cx * ay - cy * ax);
+			const kc =
+				x * (ay * bz - az * by) +
+				y * (az * bx - ax * bz) +
+				z * (ax * by - ay * bx);
+			const sum = ka + kb + kc;
+			// (On ahead of the eye, no further than CLEAR.)
+			if (
+				sum !== 0 &&
+				ka * sum >= 0 &&
+				kb * sum >= 0 &&
+				kc * sum >= 0 &&
+				vol / sum > 0 &&
+				vol / sum < 1
+			) {
+				return true;
+			}
+		}
+	}
+	return false;
 };
 
 // How far in a take is moved in this building, and how far up or down: once
@@ -152,7 +334,8 @@ const placeIn = (
 		return had;
 	}
 	const { from, to } = take;
-	// (Back over the end's seats: no further than there are any.)
+	// (Back over the end's seats: no further than there are any - with none
+	// there, than its wall.)
 	let by = 0;
 	if (from[0] < 0) {
 		let last = 0;
@@ -161,6 +344,14 @@ const placeIn = (
 			if (Math.abs(y - from[1]) < 15) {
 				last = Math.min(last, flipped(x, s));
 			}
+		}
+		if (last > NO_SEATS) {
+			const wall = nextFrom(bowl, 0, s > 0 ? -1 : 1, [
+				COURT_W / 2,
+				from[1],
+				Math.min(from[2], bowl.anchors.catwalk),
+			]);
+			last = Math.min(last, Math.max(from[0], flipped(wall, s)));
 		}
 		by = Math.max(0, last + IN_FRONT - from[0]);
 	}
@@ -178,17 +369,30 @@ const placeIn = (
 					seats = Math.max(seats, z);
 				}
 			}
-			const lid = lidOver(
-				bowl,
-				flipped(at[0] + by, s),
-				at[1],
-				seats + OVER / 2,
-			);
+			const [x, z] = [flipped(at[0] + by, s), seats + OVER / 2];
+			let lid = nextFrom(bowl, 2, 1, [x, at[1], z]);
+			if (lid - UNDER_BY < at[2]) {
+				// (Down under it, clear of what hangs from it round there too.)
+				lid = Math.min(
+					lid,
+					lowestRound(bowl, x, at[1], Math.max(z, lid - HANGS), ROUND),
+				);
+			}
 			least = Math.max(least, seats > 0 ? seats + OVER - at[2] : -Infinity);
 			most = Math.min(most, lid - UNDER_BY - at[2]);
 		}
 		const here = { by, up: Math.max(least, Math.min(0, most)) };
-		if (least <= most && most >= -DOWN_BY) {
+		const [a] = take.aim;
+		if (
+			least <= most &&
+			most >= -DOWN_BY &&
+			!inTheWay(
+				bowl,
+				[flipped(from[0] + by, s), from[1], from[2] + here.up],
+				[flipped(a[0], s), a[1], a[2]],
+				take.wide,
+			)
+		) {
 			out = here;
 			break;
 		}
@@ -225,13 +429,18 @@ export const arenaTake = (
 	const at = (i: 0 | 1 | 2) => take.from[i] + (take.to[i] - take.from[i]) * u;
 	const [a, b] = take.aim;
 	const aim = (i: 0 | 1 | 2) => a[i] + (b[i] - a[i]) * u;
+	const eye = { x: flipped(at(0) + by, s), y: at(1), z: at(2) + up };
+	const look = { x: flipped(aim(0), s), y: aim(1), z: aim(2) };
+	// (Moved in close, no wider a lens than a real one.)
+	const off = Math.hypot(look.x - eye.x, look.y - eye.y, look.z - eye.z);
 	return {
 		shot: {
-			x: flipped(aim(0), s),
-			y: aim(1),
-			z: aim(2),
-			width: take.wide * (on === "plain" ? HELD_WIDE : 1),
+			...look,
+			width: Math.min(
+				take.wide * (on === "plain" ? HELD_WIDE : 1),
+				off * WIDEST,
+			),
 		},
-		rig: { ...RIG, at: { x: flipped(at(0) + by, s), y: at(1), z: at(2) + up } },
+		rig: { ...RIG, at: eye },
 	};
 };

@@ -84,7 +84,9 @@
 #       them flat on each end's wall - see build_wall; hood: another's, four
 #       leaning in at their feet right under a black hood on the low ceiling,
 #       the score on a ring under them, a small one on the wall by two corners
-#       - see build_hood; or clocks:
+#       - see build_hood; slab: another's, two back to back, upright, each in
+#       parts - the picture, a panel per team, the score - and one on an end's
+#       wall - see build_slab; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -224,6 +226,8 @@ if STYLE == "fold":
 
 if STYLE == "wall":
     PX.update(main=44, bar=38, lower=36)
+if STYLE == "slab":
+    PX.update(main=44, bar=44, lower=36)
 if STYLE == "hood":
     # (Small, low and near.)
     PX.update(main=36, bar=48, belly=16)
@@ -4012,6 +4016,57 @@ def build_wall():
     return None, WALL["right"][2][3]
 
 
+# Gersten Pavilion's own (STYLE=slab), off photos of 2023 to 2025 (their
+# cameras solved, see arenas.py _gersten): over center court two screens back to
+# back, upright, a black case round them - each the picture between a tall panel
+# per team, the score along all of its foot - the school's mark on the case's two
+# ends; and a small one on the red end's wall.
+SLAB = {
+    # Half how wide, half how deep; the case's foot and top; where the score's
+    # strip ends; half how wide the picture is; what it hangs from.
+    "half": (10.5, 1.2),
+    "z": (25.7, 28.5, 36.2),
+    "picture": 7.15,
+    "hang": 45.6,
+    # On the wall: how far its face is from the middle of the floor, across
+    # it, foot and top.
+    "wall": (-57.9, (3.7, 14.9), (23.0, 28.4)),
+}
+
+
+def build_slab():
+    (hw, hd), (z0, zm, z1), hp = SLAB["half"], SLAB["z"], SLAB["picture"]
+    lip = 0.12
+    for s in (1, -1):
+        # (Left to right from in front of it: the road team's at the left.)
+        for reg, a, b, lo, hi, kind in (
+            ("mainLong", -hp, hp, zm, z1, "main"),
+            ("teamAway", -hw, -hp, zm, z1, "lower"),
+            ("teamHome", hp, hw, zm, z1, "lower"),
+            ("barLong", -hw, hw, z0, zm, "bar"),
+        ):
+            region(reg, b - a - 2 * lip, hi - lo - 2 * lip, kind)
+            line = lambda z: [(CX + s * a, CY + s * hd, z), (CX + s * b, CY + s * hd, z)]
+            panel(line(lo), line(hi), reg, (0, s), lip=lip, thick=0.3)
+        # Its end, the mark on it.
+        x = CX + s * hw
+        side = lambda z, d=hd, o=0.0: [(x + s * o, CY + s * d, z), (x + s * o, CY - s * d, z)]
+        face([*side(z0), *side(z1)[::-1]], "housing", (s, 0, 0))
+        m0, m1 = (z0 + z1) / 2 - hd, (z0 + z1) / 2 + hd
+        region("crest", 2 * hd, 2 * hd, "lower")
+        SIDES.append((face([*side(m0, hd, 0.06), *side(m1, hd, 0.06)[::-1]], "screen", (s, 0, 0), uvs=[(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)]), "crest"))
+    for z, mat, o in ((z1, "deck", 1), (z0, "housing", -1)):
+        face([(CX - hw, CY - hd, z), (CX + hw, CY - hd, z), (CX + hw, CY + hd, z), (CX - hw, CY + hd, z)], mat, (0, 0, o))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            rod((CX + sx * (hw - 2.6), CY + sy * 0.9, z1), (CX + sx * (hw - 2.6), CY + sy * 0.9, SLAB["hang"]), 0.05, "cable", 4)
+    x, (ya, yb), (za, zb) = SLAB["wall"]
+    region("mainEnd", yb - ya - 2 * lip, zb - za - 2 * lip, "main")
+    line = lambda z: [(CX + x, yb, z), (CX + x, ya, z)]
+    panel(line(za), line(zb), "mainEnd", (1, 0), lip=lip, thick=0.9)
+    return None, z0
+
+
 # The Smith Center's own (STYLE=hood), off three game photos (their cameras
 # solved, see arenas.py _smith): four screens leaning in at their feet, a tall
 # narrow one between each two; the score on a ring under them, the mark under
@@ -4715,7 +4770,7 @@ def build_disc():
     return None, DISC["sheet"][1]
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -4935,6 +4990,9 @@ CAMS = {
     # The wall's: each end's, from the floor.
     "wallLeft": ((60, 25, 18), (-39, 30, 33), 40),
     "wallRight": ((30, 25, 18), (133, 12, 31), 40),
+    # The slab's: from the near stands' corner, and the one on the left wall.
+    "slab": ((82, 95, 15.5), (47, 25, 30), 30),
+    "slabWall": ((40, 25, 10), (-11, 9, 26), 30),
     # The hood's: from a photo's place, and one on the wall.
     "hood": ((13.8, 84.0, 17.6), (47, 25, 30), 40),
     "hoodWall": ((60, 25, 6), (103, -16, 9), 30),

@@ -1227,6 +1227,37 @@ export const COLLEGE_BOWLS: Record<
 			woodLight: "#cda878",
 		},
 	},
+	// Gersten Pavilion's (Alex's photos, arenas/college/9-gym-gersten): a white
+	// gym far longer than its floor, big shapes painted over the two walls
+	// behind the baskets, plank seats up to a wall of offices on the far side,
+	// chairs on the near one, sawtooth windows under open trusses; two screens
+	// back to back over center court. (Its walls and benches in two greys: a
+	// school's own colors, SchoolArena paint.)
+	gersten: {
+		v: 1,
+		tier: 9,
+		board: "slab",
+		colors: {
+			boxFront: "#5a6069",
+			leather: "#4a4d55",
+			slats: "#62666e",
+			tread: "#55565a",
+			slab: "#8f8e8a",
+			riserL: "#3d3e42",
+			concreteL: "#8d8f92",
+			plaster: "#d6d4ce",
+			cream: "#e6e5e1",
+			pilaster: "#3a3d42",
+			panel: "#cfc7b4",
+			ceiling: "#bdb6a4",
+			steel: "#d0cbbd",
+			column: "#4c4d50",
+			suiteWall: "#cfc6bb",
+			wood: "#c2a06a",
+			woodLight: "#d2ab74",
+			tanEdge: "#b99a62",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
@@ -1248,7 +1279,10 @@ export const collegeBowlKey = (
 // building it is - under a key of its own when the file has its branded
 // copy, that copy's files kept by it - or undefined, a building the game
 // doesn't have.
-const OWN_FILES = new Map<string, { bin: string; light: string }>();
+const OWN_FILES = new Map<
+	string,
+	{ bin: string; light: string; paint?: SchoolArena["paint"] }
+>();
 export const ownBowlKey = (own: SchoolArena): string | undefined => {
 	if (!Object.hasOwn(COLLEGE_BOWLS, own.building)) {
 		return undefined;
@@ -1257,7 +1291,7 @@ export const ownBowlKey = (own: SchoolArena): string | undefined => {
 		return own.building;
 	}
 	const key = `${own.building}|${own.bin}`;
-	OWN_FILES.set(key, { bin: own.bin, light: own.light });
+	OWN_FILES.set(key, { bin: own.bin, light: own.light, paint: own.paint });
 	return key;
 };
 // The board a building has of its own, whoever plays there.
@@ -1265,8 +1299,12 @@ export const buildingBoard = (
 	key: string,
 ): BoardStyle | BuildingBoard | undefined =>
 	ARENA_BOWLS[key]?.board ?? collegeBuilding(key)?.board;
-export const buildingColors = (key: string): ArenaBowl["colors"] =>
-	ARENA_BOWLS[key]?.colors ?? collegeBuilding(key)?.colors;
+// (What it is painted, in a school's own copy of it the school's own first.)
+export const buildingColors = (key: string): ArenaBowl["colors"] => {
+	const colors = ARENA_BOWLS[key]?.colors ?? collegeBuilding(key)?.colors;
+	const paint = OWN_FILES.get(key)?.paint;
+	return paint ? { ...colors, ...paint } : colors;
+};
 // The college building a key is (a school's own copy of one, that one).
 export const collegeBuilding = (key: string) =>
 	COLLEGE_BOWLS[key.split("|")[0]!];

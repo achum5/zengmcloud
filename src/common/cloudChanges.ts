@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2097,
+		n: 2098,
 		date: "2026-12-24",
 		text: "Multiplayer explains itself now. The Multiplayer page walks you through it in three steps: set up online storage, create a league, and invite your friends. It says why each step is there and tells you when it worked. Setting it up from a phone works, too: you type one short line instead of pasting a long one. If you already set it up on another device, you can connect this one with a link. The join page and each league's Multiplayer page tell you what to do next, and there's a new page about how it all works.",
+	},
+	{
+		n: 2097,
+		date: "2026-12-23",
+		text: "College games in 3D have another new building: Loyola Marymount's Gersten Pavilion, a white gym with a red wall behind one basket and a blue one behind the other, offices looking out over the far stands, open steel under the roof and two big screens back to back over center court. With the Team Info file (press Apply Team Info again), Loyola Marymount plays in it in its own colors, lion and all. Other schools whose arenas hold fewer than about 4,000 play in a plain version of it.",
 	},
 	{
 		n: 2096,
