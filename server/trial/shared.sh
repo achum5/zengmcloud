@@ -15,12 +15,31 @@ API_KEY=$(ask "$APPS/$(ask "$APPS" | jq -r '.apps[0].appId')/config" | jq -r .ap
 export GOOGLE_TOKEN API_KEY
 
 quiet() { grep -v -e '^\[sync-debug\]' -e '^  ' -e '^}' || true; }
+# newRoom COPY SCHEDULE [WHAT ITS CODE STARTS WITH]
 newRoom() {
-	ROOM="trial-$(tr -dc 'a-z0-9' </dev/urandom | head -c 20 || true)"
+	ROOM="${3:-trial}-$(tr -dc 'a-z0-9' </dev/urandom | head -c 20 || true)"
 	echo "::add-mask::$ROOM"
 	export COMMISSIONER=$(openssl rand -hex 32)
 	echo "::add-mask::$COMMISSIONER"
 	node build/trial/room.mjs "$ROOM" "$1" "$2"
+}
+# (Not the ones there are to open in the game: demo.sh.)
+endOldLeagues() {
+	echo "== Leagues of earlier tries end"
+	gcloud run services list --region=$REGION --format="value(metadata.name)" | grep '^cold-' | while read -r OLD; do
+		gcloud run services delete "$OLD" --region=$REGION
+	done || true
+	gcloud tasks list --queue=wakes --location=$REGION --filter="httpRequest.url~cold-" --format="value(name)" 2>/dev/null | while read -r OLD; do
+		gcloud tasks delete "$OLD" --queue=wakes --location=$REGION >/dev/null 2>&1
+	done || true
+	DOCUMENTS="https://firestore.googleapis.com/v1/projects/$PROJECT/databases/(default)/documents"
+	ask "$DOCUMENTS/leagues?pageSize=100&showMissing=true" | jq -r '.documents[]?.name | split("/")[-1]' | while read -r CODE; do
+		echo "::add-mask::$CODE"
+		[[ "$CODE" == demo-* ]] && continue
+		case "$(ask "$DOCUMENTS/leagues/$CODE/control/host" 2>/dev/null | jq -r '.fields.json.stringValue | fromjson | .autoPlay.rules[0] | "\(.mode) \(.everyMinutes)"')" in
+		"clock 1" | "every 1" | "every 20" | "null null") ask -X DELETE "$DOCUMENTS/leagues/$CODE/control/host" >/dev/null && echo "One" ;;
+		esac
+	done
 }
 # What the server wrote down since then.
 said() {

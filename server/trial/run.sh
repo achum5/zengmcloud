@@ -7,21 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 source server/trial/shared.sh
 
-echo "== Leagues of earlier tries end"
-# (Not the one there is to open in the game.)
-gcloud run services list --region=$REGION --format="value(metadata.name)" | grep '^cold-' | while read -r OLD; do
-	gcloud run services delete "$OLD" --region=$REGION
-done || true
-gcloud tasks list --queue=wakes --location=$REGION --filter="httpRequest.url~cold-" --format="value(name)" 2>/dev/null | while read -r OLD; do
-	gcloud tasks delete "$OLD" --queue=wakes --location=$REGION >/dev/null 2>&1
-done || true
-DOCUMENTS="https://firestore.googleapis.com/v1/projects/$PROJECT/databases/(default)/documents"
-ask "$DOCUMENTS/leagues?pageSize=100&showMissing=true" | jq -r '.documents[]?.name | split("/")[-1]' | while read -r CODE; do
-	echo "::add-mask::$CODE"
-	case "$(ask "$DOCUMENTS/leagues/$CODE/control/host" 2>/dev/null | jq -r '.fields.json.stringValue | fromjson | .autoPlay.rules[0] | "\(.mode) \(.everyMinutes)"')" in
-	"clock 1" | "every 1" | "every 20" | "null null") ask -X DELETE "$DOCUMENTS/leagues/$CODE/control/host" >/dev/null && echo "One" ;;
-	esac
-done
+endOldLeagues
 
 echo "== A league 40 days in, with a day every minute, and 30 robot GMs at once"
 node build/trial/league.mjs /tmp/league.gz 40 | quiet

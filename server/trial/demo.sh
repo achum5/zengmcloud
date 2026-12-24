@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# A made-up league to open in the game itself, by its link: a server of its own
-# plays a day of it every 20 minutes. Run by
-# .github/workflows/server-trial.yml after deploy.sh.
+# A made-up league to open in the game itself, by its commissioners' link, on a
+# server of its own. Run by .github/workflows/server-trial.yml after deploy.sh.
 #
 # What it takes to get in is written out locked (KEY opens it), as this
 # repository's logs are public.
@@ -22,13 +21,15 @@ hMlDK9R7KTJwgX6u4ZYD3RgvbOXzemmAT97HfLvLvMsly7E/gjk9PUP9sxqd/Ij/
 CU9dfI1zgPjtBFXJJjkZdrq642SLyuNkGW4aukRPDc2tAgMBAAE=
 -----END PUBLIC KEY-----'
 
+endOldLeagues
+
 echo "== Its room, on a server of its own"
 SERVICE=league-demo-2
 export WAKE_URL
 WAKE_URL=$(urlOf $SERVICE)
 putServer $SERVICE
 node build/trial/league.mjs /tmp/league.gz 40 | quiet
-newRoom /tmp/league.gz 20
+newRoom /tmp/league.gz off demo
 node build/trial/door.mjs "$ROOM" /tmp/league.gz "Google server trial" | quiet
 node build/trial/robots.mjs "$ROOM" 1 1 1 | quiet
 
