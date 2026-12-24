@@ -6,6 +6,7 @@ import type {
 	Track,
 } from "./director.ts";
 import type { ChairAt } from "./benchChairs.ts";
+import type { Tight } from "./coverage.ts";
 import { BREAK_BEAT, type Beat } from "./timeline.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import { joinedMoves, type Moves } from "./moves/read.ts";
@@ -787,6 +788,18 @@ const joinedSpans = (
 		.filter(([, e]) => e > at)
 		.map(([s, e]): [number, number] => [Math.max(s, at), e]),
 ];
+const joinedTights = (
+	a: Tight[] | undefined,
+	b: Tight[] | undefined,
+	at: number,
+): Tight[] => [
+	...(a ?? [])
+		.filter((x) => x.t0 < at)
+		.map((x) => ({ ...x, t1: Math.min(x.t1, at) })),
+	...(b ?? [])
+		.filter((x) => x.t1 > at)
+		.map((x) => ({ ...x, t0: Math.max(x.t0, at) })),
+];
 // How things stood, on from the join: what stood as the part began, as of
 // the join.
 const joinedStanding = <T>(
@@ -1031,6 +1044,8 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 		...(a.board || b.board ? { board: joinedBoard(a.board, b.board, at) } : {}),
 		fast: joinedSpans(a.fast, b.fast, at),
 		calm: joinedSpans(a.calm, b.calm, at),
+		skips: joinedSpans(a.skips, b.skips, at),
+		tights: joinedTights(a.tights, b.tights, at),
 		checkIns: checkIns.list,
 		sitDowns: joined(a.sitDowns, b.sitDowns, at),
 		...(a.chairs || b.chairs

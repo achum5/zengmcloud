@@ -3,6 +3,7 @@ import type { Chase, CourtTimeline, Fx } from "./director.ts";
 import { cameraCuts, fastAt } from "./evaluate.ts";
 import type { Follow } from "./follow.ts";
 import { chaseShown, chaseSpan } from "./lens.ts";
+import { tightAt } from "./coverage.ts";
 import { inBreak } from "./reviews.ts";
 import { WARMUP_MS } from "./pregame.ts";
 import {
@@ -256,16 +257,38 @@ const replaysOf = (tl: CourtTimeline): Shown[] => {
 		? [...out, ...looks].sort((a, b) => a.cue - b.cue)
 		: out;
 };
+// WHAT OF A DEAD BALL IS CUT PAST (see coverage.ts), with what there is
+// nothing in at all.
+const gapsOf = (tl: CourtTimeline): [number, number][] =>
+	[...(tl.gaps ?? []), ...(tl.skips ?? [])].sort((a, b) => a[0] - b[0]);
+// (A play shown again over a dead ball: once the man the picture is in tight
+// on has been seen, and from it straight on to the game's camera - never out
+// of the middle of him and back, nor from what is not seen at all.)
+const afterTheLook = (tl: CourtTimeline, list: Shown[]): Shown[] => {
+	let last = -Infinity;
+	return list.map((x) => {
+		const on = tightAt(tl.tights, x.cue);
+		const past = tl.skips?.find(([a, b]) => x.cue > a && x.cue < b);
+		const cue = Math.max(
+			on ? on.t1 - 1 : past ? past[0] - 1 : x.cue,
+			// (Two of them there: one straight after the other.)
+			last + 0.1,
+		);
+		last = cue;
+		return cue === x.cue ? x : { ...x, cue };
+	});
+};
 const shows = new WeakMap<CourtTimeline, Show<Replay>>();
 export const courtShow = (tl: CourtTimeline): Show<Replay> => {
 	let show = shows.get(tl);
 	if (!show) {
+		const gaps = gapsOf(tl);
 		show = {
 			...REPLAYS,
 			fastAt: (t) => fastAt(tl, t),
 			cuts: cameraCuts(tl),
-			...(tl.gaps ? { gaps: tl.gaps } : {}),
-			replays: replaysOf(tl),
+			...(gaps.length > 0 ? { gaps } : {}),
+			replays: afterTheLook(tl, replaysOf(tl)),
 		};
 		shows.set(tl, show);
 	}
@@ -306,8 +329,14 @@ export const clipStopAt = (tl: CourtTimeline, cursor: number): number => {
 				beat.end + CLIP_TAIL,
 				Math.max(beat.end, tl.beats[k + 1]?.actionStart ?? Infinity),
 			);
+	// (Over before the picture is in tight on anybody over the dead ball after
+	// it.)
+	const on = tl.tights?.find((x) => x.t1 > beat.end && x.t0 < stop);
+	if (on && !toHorn) {
+		stop = Math.max(beat.end, on.t0);
+	}
 	// (Its last play - or, through the horn, the one before that.)
-	for (const { t, cue } of replaysOf(tl)) {
+	for (const { t, cue } of afterTheLook(tl, replaysOf(tl))) {
 		if (
 			t >= Math.min(beat.preStart, (horn ?? Infinity) - AT_THE_HORN) &&
 			t <= beat.end + 300
@@ -330,8 +359,10 @@ export const onCursor = (
 
 // One frame: the clock run on to `now` (ms; `wall` is Date.now()) - the
 // warm-ups' while `staging` (see pregame.ts). How long the frame was, how
-// fast the timeline ran through it, and the camera cut nearest where it got
-// to (for the dip to black across it: see Court3D).
+// fast the timeline ran through it, and the director's cut nearest where it
+// got to (for the dip to black across it: see Court3D). Into a look at a man,
+// the huddle or the building, and back, is a straight cut, as on any
+// broadcast.
 export const stepPlay = (
 	s: PlayClock,
 	p: PlayInput,
@@ -356,11 +387,10 @@ export const stepPlay = (
 		now,
 		wall,
 	);
-	return { dt, rate, cut: nearestCut(show.cuts, ran) };
+	return { dt, rate, cut: nearestCut(tl.cuts, ran) };
 };
 // (The cut nearest `t`, for a picture stepped some other way.)
-export const cutNear = (tl: CourtTimeline, t: number) =>
-	nearestCut(courtShow(tl).cuts, t);
+export const cutNear = (tl: CourtTimeline, t: number) => nearestCut(tl.cuts, t);
 
 // The wipe this frame (after the clock's step - see stepPlay). Played at
 // `base` times real time, the game going `rate` times as fast.

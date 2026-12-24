@@ -43,9 +43,11 @@ export type Show<R extends Replay = Replay> = {
 	// The wipe into a replay coming never starts further back than this
 	// (game ms) before it - not back over the play itself.
 	stingMost?: number;
-	// Stretches of the timeline with nothing in them - between the end of a
+	// Stretches of the timeline nothing is seen of - between the end of a
 	// period and the start of the next (see court3d/parts.ts's EACH PERIOD
-	// BEGINS AFRESH) - ascending: gone straight past, no time in the show.
+	// BEGINS AFRESH), or what of a dead ball the picture cuts past (see
+	// court3d/coverage.ts) - ascending: gone straight past, no time in the
+	// show.
 	gaps?: readonly (readonly [number, number])[];
 };
 // (On from `t`: past a gap it is in. And how much of the way from `a` to `b`
@@ -53,6 +55,18 @@ export type Show<R extends Replay = Replay> = {
 const pastGaps = (show: Pick<Show, "gaps">, t: number): number => {
 	const gap = show.gaps?.find(([a, b]) => t > a && t < b);
 	return gap ? gap[1] : t;
+};
+// (A line whose moment falls in one goes up as the picture gets to it: the
+// picture still on this side of it till they all have. Stepped by another
+// device, a line over somewhere in one is over at its far end: not stood
+// waiting for the word of the next on this side of it.)
+const shortOfGap = (
+	show: Pick<Show, "gaps">,
+	t: number,
+	follower: boolean,
+): number => {
+	const gap = show.gaps?.find(([a, b]) => t > a && t < b);
+	return gap ? gap[follower ? 1 : 0] : t;
 };
 const gapsIn = (show: Pick<Show, "gaps">, a: number, b: number): number => {
 	let ms = 0;
@@ -541,7 +555,14 @@ export const stepShow = <R extends Replay>(
 			? Math.min(staging, s.t + dt)
 			: clipOut(p)
 				? p.stopAt!
-				: Math.min(stepTarget(tl, p.cursor, p.follower), p.stopAt ?? Infinity);
+				: Math.min(
+						shortOfGap(
+							show,
+							stepTarget(tl, p.cursor, p.follower),
+							p.follower,
+						),
+						p.stopAt ?? Infinity,
+					);
 	const base = p.rate;
 	// Through the dead stretches, fast.
 	let rate = base * show.fastAt(s.t);
