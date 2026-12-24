@@ -18098,7 +18098,7 @@ const reachFeet = (
 		return [at(deg), deg];
 	};
 	// (How far gone from the floor he is, a foot up in the air with him.)
-	const offFloor = (p: FootAt) => ease(Math.max(0, -p.lift) / SINK_AIR);
+	const upOff = (p: FootAt) => ease(Math.max(0, -p.lift) / SINK_AIR);
 	const at = feet.map((p, i) => {
 		const o = legs[i]!.end;
 		const w = Math.min(1, Math.max(0, p.w));
@@ -18108,7 +18108,7 @@ const reachFeet = (
 			// (Up off it into his jump: still as far up over its toes as it was
 			// on the floor to reach it, easing off that as he goes up - and up
 			// onto them as he comes down to one he will be up on.)
-			const up = p.air && p.along === undefined ? offFloor(p) : 1;
+			const up = p.air && p.along === undefined ? upOff(p) : 1;
 			if (up < 1) {
 				const [, reach] = rolledUp(
 					legs[i]!.root,
@@ -18245,7 +18245,7 @@ const reachFeet = (
 		if (p.air) {
 			// (Down as he was for it on the floor - no more than he was, for a
 			// foot he was leaving - eased out of as he goes up.)
-			const k = 1 - offFloor(p);
+			const k = 1 - upOff(p);
 			if (k > 0) {
 				const o = l.end;
 				const w = Math.min(1, Math.max(0, p.w));
