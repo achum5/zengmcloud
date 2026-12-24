@@ -16,6 +16,7 @@ import { idb } from "./index.ts";
 import cmp from "./cmp.ts";
 import type { FieldPath } from "../core/sync/fieldPaths.ts";
 import { changeTracker } from "./changeTracker.ts";
+import { roomEventId } from "./roomEventId.ts";
 import {
 	forgetClockGame,
 	noteClockGame,
@@ -1881,7 +1882,10 @@ class Cache {
 				this._maxIds.schedule = this._maxIds.games;
 			}
 
-			this._maxIds[store] += 1;
+			this._maxIds[store] =
+				store === "events" && changeTracker.isEnabled()
+					? roomEventId(this._maxIds.events)
+					: this._maxIds[store] + 1;
 			obj[pk] = this._maxIds[store];
 		}
 
@@ -1926,7 +1930,10 @@ class Cache {
 		this._markDirtyIndexes(store, obj, prevObj);
 
 		if (!landed) {
-			changeTracker.record(store, obj[pk], "put");
+			changeTracker.record(store, obj[pk], "put", undefined, {
+				prev: prevObj,
+				next: obj,
+			});
 		}
 
 		return obj[pk];

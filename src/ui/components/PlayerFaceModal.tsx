@@ -1,6 +1,11 @@
-import { useDeferredValue, useMemo, useState } from "react";
+import {
+	useDeferredValue,
+	useMemo,
+	useState,
+	type ComponentProps,
+} from "react";
 import type { FaceConfig, Overrides } from "facesjs";
-import { generate, svgsIndex } from "facesjs";
+import { dialRanges, generate, svgsIndex } from "facesjs";
 import clsx from "clsx";
 import { Face } from "./Face.tsx";
 import { Modal } from "./Modal.tsx";
@@ -28,7 +33,57 @@ const RANGES = {
 	"head.shave": [0, 1, 0.05],
 	"nose.size": [0.5, 1.25, 0.01],
 	"smileLine.size": [0.25, 2.25, 0.05],
+	"head.jaw": [...dialRanges["head.jaw"], 0.01],
+	"head.chin": [...dialRanges["head.chin"], 1],
+	"ear.y": [-20, 20, 1],
+	"hair.hairline": [...dialRanges["hair.hairline"], 1],
+	"hair.volume": [...dialRanges["hair.volume"], 1],
+	"facialHair.length": [...dialRanges["facialHair.length"], 1],
+	"eye.size": [0.75, 1.3, 0.01],
+	"eye.width": [0.75, 1.25, 0.01],
+	"eye.height": [0.7, 1.3, 0.01],
+	"eye.x": [-14, 14, 1],
+	"eye.y": [-12, 12, 1],
+	"eyebrow.width": [0.7, 1.3, 0.01],
+	"eyebrow.height": [0.5, 1.7, 0.01],
+	"eyebrow.x": [-14, 14, 1],
+	"eyebrow.y": [-12, 12, 1],
+	"nose.width": [0.7, 1.4, 0.01],
+	"nose.height": [0.75, 1.3, 0.01],
+	"nose.y": [-12, 12, 1],
+	"mouth.size": [0.75, 1.3, 0.01],
+	"mouth.width": [0.7, 1.3, 0.01],
+	"mouth.height": [0.6, 1.6, 0.01],
+	"mouth.y": [-10, 12, 1],
 } satisfies Record<string, [number, number, number]>;
+
+// What a slider reads when the face doesn't have it, and what it takes away
+// again when it's back there - so a face nobody has touched stays as it was.
+// (The rest of RANGES is on every face.)
+const NORMAL: Partial<Record<keyof typeof RANGES, number>> = {
+	"head.jaw": 1,
+	"head.chin": 0,
+	"ear.y": 0,
+	"hair.hairline": 0,
+	"hair.volume": 0,
+	"facialHair.length": 0,
+	"eye.size": 1,
+	"eye.width": 1,
+	"eye.height": 1,
+	"eye.x": 0,
+	"eye.y": 0,
+	"eyebrow.width": 1,
+	"eyebrow.height": 1,
+	"eyebrow.x": 0,
+	"eyebrow.y": 0,
+	"nose.width": 1,
+	"nose.height": 1,
+	"nose.y": 0,
+	"mouth.size": 1,
+	"mouth.width": 1,
+	"mouth.height": 1,
+	"mouth.y": 0,
+};
 
 // facesjs's own palette anchors, same list the photo-conversion prompt hands the
 // model (tools/faceFromPhoto/PROMPT.md). Start from the nearest one and nudge.
@@ -69,6 +124,25 @@ const idsFor = (slot: string) =>
 		(id) => !id.startsWith("female"),
 	);
 
+// Long hair is two drawings of the same name, one in front of his head and one
+// behind it: picking the one picks the other, and picking another cut puts the
+// one behind away again. A cut with none behind it leaves whatever is there.
+const withPart = (face: FaceConfig, slot: string, id: string): FaceConfig => {
+	const next: Record<string, any> = {
+		...face,
+		[slot]: { ...(face as any)[slot], id },
+	};
+	if (slot === "hair") {
+		const behind = idsFor("hairBg");
+		if (behind.includes(id)) {
+			next.hairBg = { ...face.hairBg, id };
+		} else if (face.hairBg && face.hairBg.id === face.hair?.id) {
+			next.hairBg = { ...face.hairBg, id: "none" };
+		}
+	}
+	return next as FaceConfig;
+};
+
 // head.shave is an rgba string, but the only part that ever varies is the alpha
 // - it's a five o'clock shadow dial, not a color.
 const shaveAlpha = (shave: string | undefined) => {
@@ -81,6 +155,7 @@ const Slider = ({
 	max,
 	min,
 	onChange,
+	onReset,
 	step,
 	value,
 }: {
@@ -88,12 +163,22 @@ const Slider = ({
 	max: number;
 	min: number;
 	onChange: (value: number) => void;
+	onReset?: () => void;
 	step: number;
 	value: number;
 }) => (
 	<label className="d-block mb-2">
 		<div className="d-flex text-body-secondary small">
 			<span>{label}</span>
+			{onReset ? (
+				<button
+					className="btn btn-link btn-xs p-0 ms-2"
+					onClick={onReset}
+					type="button"
+				>
+					Reset
+				</button>
+			) : null}
 			<span className="ms-auto font-monospace">{value}</span>
 		</div>
 		<input
@@ -174,17 +259,17 @@ const Gallery = ({
 
 	// facesjs redraws a face whenever either object's identity changes, so both
 	// have to be stable across renders or every keystroke repaints the strip.
-	const rest = JSON.stringify({ ...base, [slot]: undefined });
+	const rest = JSON.stringify({
+		...base,
+		[slot]: { ...(base as any)[slot], id: undefined },
+	});
 	const faces = useMemo(
 		() =>
 			idsFor(slot).map((id) => ({
 				id,
-				face: {
-					...base,
-					[slot]: { ...(base as any)[slot], id },
-				} as FaceConfig,
+				face: withPart(base, slot, id),
 			})),
-		// `rest` stands in for `base`: the slot being varied is overwritten per
+		// `rest` stands in for `base`: the id being varied is overwritten per
 		// option anyway, so a change to it must not rebuild the whole strip.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[slot, rest],
@@ -298,16 +383,29 @@ const Picker = ({
 const Color = ({
 	label,
 	onChange,
+	onReset,
 	presets,
 	value,
 }: {
 	label: string;
 	onChange: (color: string) => void;
+	onReset?: () => void;
 	presets: string[];
 	value: string;
 }) => (
 	<div className="mb-2">
-		<div className="text-body-secondary small">{label}</div>
+		<div className="d-flex text-body-secondary small">
+			{label}
+			{onReset ? (
+				<button
+					className="btn btn-link btn-xs p-0 ms-2"
+					onClick={onReset}
+					type="button"
+				>
+					Reset
+				</button>
+			) : null}
+		</div>
 		<div className="d-flex gap-2">
 			<input
 				className="form-control form-control-color"
@@ -372,6 +470,16 @@ const Check = ({
 	</div>
 );
 
+const TABS = [
+	"Head",
+	"Hair",
+	"Beard",
+	"Eyes",
+	"Nose",
+	"Mouth",
+	"Other",
+] as const;
+
 // The editing half of the face editor - the JSON box with its Paste button,
 // and a control for every slot writing back into that same text. Shared by the
 // single-player modal and the face converter's review screen.
@@ -387,6 +495,7 @@ export const FaceEditorControls = ({
 	text: string;
 }) => {
 	const [openSlot, setOpenSlot] = useState<string>();
+	const [tab, setTab] = useState<(typeof TABS)[number]>("Head");
 
 	// Repairs the handful of things a chat AI reliably gets wrong (a value
 	// wrapped across two lines, curly quotes, a markdown fence, a trailing
@@ -408,6 +517,9 @@ export const FaceEditorControls = ({
 
 	// A control edit reads the current object, changes one field and writes the
 	// whole thing back out, so the textarea stays formatted and in sync.
+	const write = (next: object) => {
+		setText(JSON.stringify(next, undefined, 2));
+	};
 	const set = (path: string, value: unknown) => {
 		if (!face) {
 			return;
@@ -418,8 +530,11 @@ export const FaceEditorControls = ({
 			next[slot!] = value;
 		} else {
 			next[slot!] = { ...next[slot!], [field]: value };
+			if (value === undefined) {
+				delete next[slot!][field];
+			}
 		}
-		setText(JSON.stringify(next, undefined, 2));
+		write(next);
 	};
 
 	const slider = (path: keyof typeof RANGES, label: string) => {
@@ -429,16 +544,50 @@ export const FaceEditorControls = ({
 				? (face as any)?.[slot!]
 				: (face as any)?.[slot!]?.[field];
 		const [min, max, step] = RANGES[path];
+		const normal = NORMAL[path];
+		// Down the drawing is y: turned over, so further right is further up.
+		const over = field === "y" ? -1 : 1;
+		const value = typeof current === "number" ? current : (normal ?? min);
 		return (
 			<Slider
 				label={label}
-				max={max}
-				min={min}
+				max={over === 1 ? max : -min}
+				min={over === 1 ? min : -max}
 				onChange={(value) => {
-					set(path, value);
+					const to = value === 0 ? 0 : value * over;
+					set(path, to === normal ? undefined : to);
 				}}
+				onReset={
+					normal !== undefined && value !== normal
+						? () => {
+								set(path, undefined);
+							}
+						: undefined
+				}
 				step={step}
-				value={typeof current === "number" ? current : min}
+				value={value === 0 ? 0 : value * over}
+			/>
+		);
+	};
+
+	// His beard's or his brows' own color: his hair's, till it's given one.
+	const ownColor = (path: string, label: string) => {
+		const own = (face as any)?.[path.split(".")[0]!]?.color;
+		return (
+			<Color
+				label={label}
+				onChange={(color) => {
+					set(path, color);
+				}}
+				onReset={
+					own
+						? () => {
+								set(path, undefined);
+							}
+						: undefined
+				}
+				presets={HAIR_COLORS}
+				value={own ?? (face as any)?.hair?.color ?? "#272421"}
 			/>
 		);
 	};
@@ -452,7 +601,9 @@ export const FaceEditorControls = ({
 			jersey={jersey}
 			label={label}
 			onChange={(id) => {
-				set(`${slot}.id`, id);
+				if (face) {
+					write(withPart(face, slot, id));
+				}
 			}}
 			onToggle={() => {
 				setOpenSlot((previous) => (previous === slot ? undefined : slot));
@@ -509,105 +660,199 @@ export const FaceEditorControls = ({
 				<div className="text-danger small mt-1">{parseError}</div>
 			) : null}
 
-			<div className="row g-3 mt-0">
-				<div className="col-12 col-lg-6">
-					{slider("fatness", "Fatness")}
-					<Color
-						label="Skin"
-						onChange={(color) => {
-							set("body.color", color);
-						}}
-						presets={SKIN_COLORS}
-						value={(face as any)?.body?.color ?? "#f2d6cb"}
-					/>
-					{picker("head", "Head")}
-					<Slider
-						label="Stubble"
-						max={RANGES["head.shave"][1]}
-						min={RANGES["head.shave"][0]}
-						onChange={(value) => {
-							set("head.shave", `rgba(0,0,0,${value})`);
-						}}
-						step={RANGES["head.shave"][2]}
-						value={shaveAlpha((face as any)?.head?.shave)}
-					/>
-					{picker("hair", "Hair")}
-					<Color
-						label="Hair color"
-						onChange={(color) => {
-							set("hair.color", color);
-						}}
-						presets={HAIR_COLORS}
-						value={(face as any)?.hair?.color ?? "#272421"}
-					/>
-					<Check
-						label="Flip hair"
-						onChange={(value) => {
-							set("hair.flip", value);
-						}}
-						value={!!(face as any)?.hair?.flip}
-					/>
-					{picker("hairBg", "Hair behind head")}
-					{picker("facialHair", "Facial hair")}
-					{picker("ear", "Ears")}
-					{slider("ear.size", "Ear size")}
+			<ul className="nav nav-tabs flex-nowrap overflow-auto small-scrollbar mt-3 mb-2">
+				{TABS.map((name) => (
+					<li className="nav-item" key={name}>
+						<button
+							className={clsx(
+								"nav-link px-1 px-sm-3",
+								tab === name && "active",
+							)}
+							onClick={() => {
+								setTab(name);
+								setOpenSlot(undefined);
+							}}
+							type="button"
+						>
+							{name}
+						</button>
+					</li>
+				))}
+			</ul>
+			{tab === "Head" ? (
+				<div className="row gx-3">
+					<div className="col-12 col-lg-6">
+						{picker("head", "Head")}
+						<Color
+							label="Skin"
+							onChange={(color) => {
+								set("body.color", color);
+							}}
+							presets={SKIN_COLORS}
+							value={(face as any)?.body?.color ?? "#f2d6cb"}
+						/>
+						{slider("fatness", "Fatness")}
+						{slider("head.jaw", "Jaw width")}
+						{slider("head.chin", "Chin length")}
+					</div>
+					<div className="col-12 col-lg-6">
+						{picker("ear", "Ears")}
+						{slider("ear.size", "Ear size")}
+						{slider("ear.y", "Ear position")}
+						{picker("body", "Body")}
+						{slider("body.size", "Body size")}
+					</div>
 				</div>
-				<div className="col-12 col-lg-6">
-					{picker("eye", "Eyes")}
-					{slider("eye.angle", "Eye angle")}
-					{picker("eyebrow", "Eyebrows")}
-					{slider("eyebrow.angle", "Eyebrow angle")}
-					{picker("nose", "Nose")}
-					{slider("nose.size", "Nose size")}
-					<Check
-						label="Flip nose"
-						onChange={(value) => {
-							set("nose.flip", value);
-						}}
-						value={!!(face as any)?.nose?.flip}
-					/>
-					{picker("mouth", "Mouth")}
-					<Check
-						label="Flip mouth"
-						onChange={(value) => {
-							set("mouth.flip", value);
-						}}
-						value={!!(face as any)?.mouth?.flip}
-					/>
-					{picker("eyeLine", "Eye line")}
-					{picker("smileLine", "Smile line")}
-					{slider("smileLine.size", "Smile line size")}
-					{picker("miscLine", "Other lines")}
-					{picker("glasses", "Glasses")}
-					{picker("accessories", "Accessories")}
-					{picker("body", "Body")}
-					{slider("body.size", "Body size")}
+			) : null}
+			{tab === "Hair" ? (
+				<div className="row gx-3">
+					<div className="col-12 col-lg-6">
+						{picker("hair", "Hair")}
+						{picker("hairBg", "Hair behind head")}
+						<Color
+							label="Hair color"
+							onChange={(color) => {
+								set("hair.color", color);
+							}}
+							presets={HAIR_COLORS}
+							value={(face as any)?.hair?.color ?? "#272421"}
+						/>
+					</div>
+					<div className="col-12 col-lg-6">
+						{slider("hair.hairline", "Hairline")}
+						{slider("hair.volume", "Volume")}
+						<Check
+							label="Flip hair"
+							onChange={(value) => {
+								set("hair.flip", value);
+							}}
+							value={!!(face as any)?.hair?.flip}
+						/>
+					</div>
 				</div>
-			</div>
+			) : null}
+			{tab === "Beard" ? (
+				<div className="row gx-3">
+					<div className="col-12 col-lg-6">
+						{picker("facialHair", "Facial hair")}
+						{ownColor("facialHair.color", "Beard color")}
+					</div>
+					<div className="col-12 col-lg-6">
+						{slider("facialHair.length", "Length")}
+						<Slider
+							label="Stubble"
+							max={RANGES["head.shave"][1]}
+							min={RANGES["head.shave"][0]}
+							onChange={(value) => {
+								set("head.shave", `rgba(0,0,0,${value})`);
+							}}
+							step={RANGES["head.shave"][2]}
+							value={shaveAlpha((face as any)?.head?.shave)}
+						/>
+					</div>
+				</div>
+			) : null}
+			{tab === "Eyes" ? (
+				<div className="row gx-3">
+					<div className="col-12 col-lg-6">
+						{picker("eye", "Eyes")}
+						{slider("eye.size", "Eye size")}
+						{slider("eye.width", "Eye width")}
+						{slider("eye.height", "Eye openness")}
+						{slider("eye.x", "Eye spacing")}
+						{slider("eye.y", "Eye position")}
+						{slider("eye.angle", "Eye angle")}
+					</div>
+					<div className="col-12 col-lg-6">
+						{picker("eyebrow", "Eyebrows")}
+						{ownColor("eyebrow.color", "Eyebrow color")}
+						{slider("eyebrow.height", "Eyebrow thickness")}
+						{slider("eyebrow.width", "Eyebrow width")}
+						{slider("eyebrow.x", "Eyebrow spacing")}
+						{slider("eyebrow.y", "Eyebrow position")}
+						{slider("eyebrow.angle", "Eyebrow angle")}
+					</div>
+				</div>
+			) : null}
+			{tab === "Nose" ? (
+				<div className="row gx-3">
+					<div className="col-12 col-lg-6">
+						{picker("nose", "Nose")}
+						{slider("nose.size", "Nose size")}
+						<Check
+							label="Flip nose"
+							onChange={(value) => {
+								set("nose.flip", value);
+							}}
+							value={!!(face as any)?.nose?.flip}
+						/>
+					</div>
+					<div className="col-12 col-lg-6">
+						{slider("nose.width", "Nose width")}
+						{slider("nose.height", "Nose length")}
+						{slider("nose.y", "Nose position")}
+					</div>
+				</div>
+			) : null}
+			{tab === "Mouth" ? (
+				<div className="row gx-3">
+					<div className="col-12 col-lg-6">
+						{picker("mouth", "Mouth")}
+						{slider("mouth.size", "Mouth size")}
+						<Check
+							label="Flip mouth"
+							onChange={(value) => {
+								set("mouth.flip", value);
+							}}
+							value={!!(face as any)?.mouth?.flip}
+						/>
+					</div>
+					<div className="col-12 col-lg-6">
+						{slider("mouth.width", "Mouth width")}
+						{slider("mouth.height", "Lip fullness")}
+						{slider("mouth.y", "Mouth position")}
+					</div>
+				</div>
+			) : null}
+			{tab === "Other" ? (
+				<div className="row gx-3">
+					<div className="col-12 col-lg-6">
+						{picker("glasses", "Glasses")}
+						{picker("accessories", "Accessories")}
+						{picker("eyeLine", "Eye line")}
+					</div>
+					<div className="col-12 col-lg-6">
+						{picker("smileLine", "Smile line")}
+						{slider("smileLine.size", "Smile line size")}
+						{picker("miscLine", "Other lines")}
+					</div>
+				</div>
+			) : null}
 		</>
 	);
 };
 
-export const PlayerFaceModal = ({
+export const FaceEditorModal = ({
 	colors,
 	imgURL,
 	initialFace,
 	jersey,
 	name,
 	onHide,
-	pid,
+	onSave,
 }: {
 	colors: [string, string, string] | undefined;
 	// The photo currently set on the player, if any. Shown beside the face so
 	// there's something to match against while editing - and saving a face
 	// replaces it, so this is the last look at what's being given up.
-	imgURL: string | undefined;
+	imgURL?: string;
 	// The player's current face, or undefined if he only ever had an image.
 	initialFace: FaceConfig | undefined;
 	jersey: string | undefined;
 	name: string;
 	onHide: () => void;
-	pid: number;
+	// Whether it went in - if not, this stays open to try again.
+	onSave: (face: FaceConfig) => Promise<boolean>;
 }) => {
 	// The face is edited as JSON text, and the controls write back into that same
 	// text. One source of truth means pasting a config and nudging a slider are
@@ -630,24 +875,21 @@ export const PlayerFaceModal = ({
 			</Modal.Header>
 			<Modal.Body>
 				<div className="row g-3">
-					<div className="col-12 col-md-4">
-						<div className="position-sticky" style={{ top: 0, maxWidth: 200 }}>
-							<div style={{ height: 300 }}>
+					{/* On a phone the face stays in sight over the controls. */}
+					<div className="player-face-top col-12 col-md-4 position-sticky align-self-start z-3 pb-1">
+						<div className="d-flex d-md-block gap-3 justify-content-center">
+							<div className="player-face-preview">
 								{face ? (
 									<PlayerPicture colors={colors} face={face} jersey={jersey} />
 								) : null}
 							</div>
 							{imgURL ? (
-								<>
-									<div className="text-body-secondary small mt-2">
+								<div className="player-face-photo">
+									<div className="text-body-secondary small mt-md-2">
 										Current photo
 									</div>
-									<img
-										alt=""
-										src={imgURL}
-										style={{ maxHeight: 300, maxWidth: "100%" }}
-									/>
-								</>
+									<img alt="" src={imgURL} />
+								</div>
 							) : null}
 						</div>
 					</div>
@@ -682,7 +924,13 @@ export const PlayerFaceModal = ({
 				<button
 					className="btn btn-secondary"
 					onClick={() => {
-						setText(JSON.stringify(generate(), undefined, 2));
+						setText(
+							JSON.stringify(
+								generate(undefined, { extra: true }),
+								undefined,
+								2,
+							),
+						);
 					}}
 					type="button"
 				>
@@ -700,20 +948,11 @@ export const PlayerFaceModal = ({
 						}
 						setSaving(true);
 						try {
-							const saved = await toWorker("main", "updatePlayerFace", {
-								pid,
-								face,
-							});
-							// (Turned away - a shared league still catching up, which
-							// says so itself: nothing saved, so the rows keep his face
-							// and this stays open to try again.)
-							if (saved === undefined) {
-								return;
-							}
-							updatePlayerFaceData(pid, saved);
-							// No success toast: the modal closes and the face on the row
+							// No success toast: the modal closes and the face on the page
 							// changes, which says it better than a message does.
-							onHide();
+							if (await onSave(face)) {
+								onHide();
+							}
 						} catch (error) {
 							showNotification({
 								type: "error",
@@ -731,3 +970,24 @@ export const PlayerFaceModal = ({
 		</Modal>
 	);
 };
+
+export const PlayerFaceModal = ({
+	pid,
+	...props
+}: Omit<ComponentProps<typeof FaceEditorModal>, "onSave"> & {
+	pid: number;
+}) => (
+	<FaceEditorModal
+		{...props}
+		onSave={async (face) => {
+			const saved = await toWorker("main", "updatePlayerFace", { pid, face });
+			// (Turned away - a shared league still catching up, which says so
+			// itself: nothing saved, so the rows keep his face.)
+			if (saved === undefined) {
+				return false;
+			}
+			updatePlayerFaceData(pid, saved);
+			return true;
+		}}
+	/>
+);

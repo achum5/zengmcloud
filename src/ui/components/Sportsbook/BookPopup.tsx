@@ -14,7 +14,7 @@ import { BookLoading, GameBook, useGameNow } from "./GameBook.tsx";
 // same board and the same slip, so it's bet on without leaving.
 
 const Loaded = (props: View<"sportsbookGame">) => (
-	<GameBook {...props} now={useGameNow(props)} />
+	<GameBook {...props} now={useGameNow(props)} overPage />
 );
 
 const Popup = ({ gid }: { gid: number }) => {

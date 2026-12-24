@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" width="400" height="600">
+	<path d="M50 312L60 312L61 330L50 330ZM350 312L340 312L339 330L350 330Z" fill="$[hairColor]" stroke-linejoin="round" fill-opacity="0.15"/>
+	<path d="M50 330L61 330L65 348L51 348ZM350 330L339 330L335 348L349 348Z" fill="$[hairColor]" stroke-linejoin="round" fill-opacity="0.35"/>
+	<path d="M51 348L65 348L74 366L53 366ZM349 348L335 348L326 366L347 366Z" fill="$[hairColor]" stroke-linejoin="round" fill-opacity="0.58"/>
+	<path d="M53 366L74 366L86 384L57 384ZM347 366L326 366L314 384L343 384Z" fill="$[hairColor]" stroke-linejoin="round" fill-opacity="0.8"/>
+	<path d="M200 406C182 400 158 406 144 426C124 426 102 412 86 384L57 384C64 420 72 448 92 468C120 494 154 510 200 510C246 510 280 494 308 468C328 448 336 420 343 384L314 384C298 412 276 426 256 426C242 406 218 400 200 406ZM153 436C151 456 158 470 180 471C190 471 192 463 200 463C208 463 210 471 220 471C242 470 249 456 247 436C244 424 226 424 200 424C174 424 156 424 153 436Z" fill="$[hairColor]" stroke-linejoin="round" fill-rule="evenodd"/>
+</svg>

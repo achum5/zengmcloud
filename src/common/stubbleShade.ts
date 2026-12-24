@@ -30,6 +30,15 @@ const DARK_HAIR = 0.2;
 // little because stubble is sparser than hair and shows the skin through it.
 const HAIR_DARKEN = 0.6;
 
+// The hair on his face can be a color of its own - gray before the rest of it,
+// or his own under hair dyed - and the shadow, there and on his scalp, is of
+// that.
+export const whiskerColor = (
+	face:
+		| { hair?: { color?: string }; facialHair?: { color?: string } }
+		| undefined,
+): string | undefined => face?.facialHair?.color ?? face?.hair?.color;
+
 export const stubbleShave = (
 	shave: string | undefined,
 	hairColor: string | undefined,

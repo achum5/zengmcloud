@@ -96,7 +96,7 @@ export const waiting = (pace: number, push: number): number =>
 const LEG_MS = 4600;
 const LEG_EASY = 0.2;
 const LEG_SET = 0.07;
-const LEG_MOST = 0.32;
+export const LEG_MOST = 0.32;
 export const weightOver = (pid: number, t: number, poise: number): number => {
 	const most = LEG_SET + (LEG_EASY - LEG_SET) * smooth((0.8 - poise) / 1.6);
 	const by = most * 1.5 * heldAwhile(pid, t, 160, LEG_MS, 0.2);

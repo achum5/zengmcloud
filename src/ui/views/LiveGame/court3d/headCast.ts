@@ -1,4 +1,9 @@
-import { BEARDS, BEARD_POINT, BROWS_ID, type HeadBeard } from "./beard3d.ts";
+import {
+	BEARD_POINT,
+	beardStyle,
+	BROWS_ID,
+	type HeadBeard,
+} from "./beard3d.ts";
 import {
 	CARD_FILES,
 	CARD_POINT,
@@ -581,7 +586,7 @@ const beardLook = (
 		return;
 	}
 	const brows = B.id === BROWS_ID;
-	const style = brows ? undefined : BEARDS[B.id];
+	const style = brows ? undefined : beardStyle(B);
 	const len = style?.len ?? 3;
 	const hang = style?.hang?.len ?? 0;
 	const read = reader(B.chart.w, B.chart.h, B.chart.data, 2);

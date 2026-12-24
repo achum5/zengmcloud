@@ -1,50 +1,20 @@
 import { type PicCanvas, pen2d } from "./canvases.ts";
 import type { FaceConfig } from "facesjs";
+import { underHat } from "facesjs";
 import type { Cap } from "./cap.ts";
 import { loadHead, loadHeadDeep, type HeadSprite } from "./faces.ts";
 import { LOOK as GL_LOOK } from "./gpu/look.ts";
 
-// His hair under a cap, as faces.js cuts it there (see its drawFeature): a
-// head of it that would stand up out of the cap cut short, a fade a short
-// fade; the rest his own (close enough to his head to be under it).
-const TALL_HAIR = new Set([
-	"afro",
-	"afro2",
-	"curly",
-	"curly2",
-	"curly3",
-	"emo",
-	"faux-hawk",
-	"hair",
-	"high",
-	"juice",
-	"messy-short",
-	"messy",
-	"middle-part",
-	"parted",
-	"shaggy1",
-	"shaggy2",
-	"short3",
-	"spike",
-	"spike2",
-	"spike3",
-	"spike4",
-]);
-const FADED_HAIR = new Set([
-	"blowoutFade",
-	"curlyFade1",
-	"curlyFade2",
-	"dreads",
-	"fauxhawk-fade",
-	"tall-fade",
-]);
+// His hair under a cap, as faces.js cuts it there: a head of it that would
+// stand up out of the cap cut short, a fade a short fade; the rest his own
+// (close enough to his head to be under it).
 export const hairUnderCap = (id: string | undefined) =>
 	id === undefined
 		? id
-		: TALL_HAIR.has(id)
+		: id === "emo"
 			? "short"
-			: FADED_HAIR.has(id)
-				? "short-fade"
+			: Object.hasOwn(underHat, id)
+				? underHat[id]
 				: id;
 const bytesOf = (hex: string) => {
 	const m = /^#?([\da-f]{6})$/i.exec(hex.trim());

@@ -16,6 +16,61 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2078,
+		date: "2026-12-23",
+		text: "3D players holding the ball keep their balance. A player on his pivot foot used to lean way over to one side with nothing under him and never fall. Now his weight has to be held up by where his feet are as he pivots, jabs and pump fakes, and his free foot comes down a real stance away from his pivot foot.",
+	},
+	{
+		n: 2077,
+		date: "2026-12-23",
+		text: "3D defenders get back calmly. They read where their man and the ball are headed and ease into their spots like NBA players, instead of running past them, stopping dead and coming back out.",
+	},
+	{
+		n: 2076,
+		date: "2026-12-23",
+		text: "Live 3D games on phones: a game you join on today's page comes up in 3D as soon as the part being played is ready, instead of waiting for the whole rest of the game. And it plays smoother: the scores, stories and recaps on the page aren't redrawn several times a second behind the picture any more.",
+	},
+	{
+		n: 2075,
+		date: "2026-12-23",
+		text: "Sportsbook: open a live game and it plays in 3D right there, above your bet slip, while its lines move. On a phone, tap Watch live and it stays at the top as you scroll through the props.",
+	},
+	{
+		n: 2074,
+		date: "2026-12-23",
+		text: "Online leagues: a player can't end up in two moves at once any more. If two of you sign the same free agent, or trade for the same player, in the same moment, the first one gets him. The other move is undone completely, never half of it, and that GM is told who has him now.",
+	},
+	{
+		n: 2073,
+		date: "2026-12-23",
+		text: "3D dunks look like real dunks. A man running in goes up off one foot with his other knee driven high, keeps the ball at his chest until he is in the air, and brings it over his head only at the end. He throws it straight down through the rim, then his arms come down and he lands on the move. No more hanging in the air with the ball held up, stopping dead before an alley-oop, or the ball jumping from his hand to the rim.",
+	},
+	{
+		n: 2072,
+		date: "2026-12-23",
+		text: "College Daily Schedule: the games come first, with the standings under them. Your school's game can be watched or simmed until the day ends at midnight, even after the last NBA game of the night has tipped off. Every game to come has a headline.",
+	},
+	{
+		n: 2071,
+		date: "2026-12-23",
+		text: "Many more ways to make players look: 19 new haircuts (locs, box braids, twists, waves, a mullet, a man bun and more), 12 new beards and mustaches, and new sliders for the jaw, chin, hairline, hair volume, beard length, eyes, eyebrows, nose and lips, plus beard and eyebrow colors of their own. They're all in the face editor and all in 3D games. New players get them about as often as real players wear them; nobody already in your league changes.",
+	},
+	{
+		n: 2070,
+		date: "2026-12-23",
+		text: "3D players' shoulders sit lower. With their arms down, their traps used to ride up toward their ears and hide their necks. Now they come out about where real NBA players' do, and still rise when a player raises his arms. Jerseys were refitted to match.",
+	},
+	{
+		n: 2069,
+		date: "2026-12-23",
+		text: "College schedules: schools no longer play a conference opponent three times. Conferences that changed size play the number of games real ones do (the new Pac-12: 16, everybody once at home and once away), home and away games come out even, and rematches are at least about two weeks apart. Starts with the next season's schedule.",
+	},
+	{
+		n: 2068,
+		date: "2026-12-23",
+		text: "Online leagues: when two of you do something at the same moment, everybody's league comes out the same. Two moves at once each keep their own line in the news, a signing's new roster order reaches everyone, and two playoff games played at once both count on the bracket.",
+	},
+	{
 		n: 2067,
 		date: "2026-12-23",
 		text: "3D games: when players on the bench stand up, at the end of a game or any other time, they stand in front of their chairs, not inside them. A man coming off the floor turns around and backs up to his chair before he sits.",

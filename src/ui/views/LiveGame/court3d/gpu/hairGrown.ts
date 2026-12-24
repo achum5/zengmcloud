@@ -84,7 +84,7 @@ float grownSide(vec3 q) {
 	d *= mix(1.0, mix(1.0, ${f(SIDE.fade.least)}, smoothstep(${f(SIDE.fade.top)}, mix(${f(SIDE.fade.side)}, ${f(SIDE.fade.nape)}, smoothstep(${f(SIDE.fade.round[0])}, ${f(SIDE.fade.round[1])}, a)), q.y - uCut2.y)), uCut.x);
 	float edge = mix(${f(SIDE.crown.front)}, ${f(SIDE.crown.back)}, smoothstep(${f(SIDE.crown.from)}, ${f(SIDE.crown.to)}, a));
 	d *= mix(1.0, smoothstep(edge - ${f(SIDE.crown.soft)}, edge + ${f(SIDE.crown.soft)}, q.y), uCut.y);
-	d *= mix(1.0, mix(${f(SIDE.strip.least)}, 1.0, 1.0 - smoothstep(${f(SIDE.strip.half)}, ${f(SIDE.strip.half + SIDE.strip.soft)}, abs(q.x))), uCut.z);
+	d *= mix(1.0, mix(${f(SIDE.strip.least)}, 1.0, 1.0 - smoothstep(${f(SIDE.strip.half)}, ${f(SIDE.strip.half + SIDE.strip.soft)}, abs(q.x) - uCut2.z)), uCut.z);
 	return d;
 }
 // HOW MUCH OF HIM IS HAIR AT A POINT OF HIS HEAD: the drawing where he
@@ -129,7 +129,7 @@ export const grownCut = (g: HeadGrown, ear: GrownEar) =>
 			g.long ? (g.tied ? 0.5 : 1) : 0,
 		],
 		[ear.top, ear.front, ear.back, ear.over],
-		[g.thin ? 1 : 0, g.low ?? 0, 0, 0],
+		[g.thin ? 1 : 0, g.low ?? 0, g.wide ?? 0, 0],
 	] as const;
 
 // (Long hair: his face clear of the drawing's hair below his brow, from

@@ -5,24 +5,39 @@ import { BetSlipCard, PhoneBetSlip } from "./BetSlipCard.tsx";
 
 // A page of the book, with the slip beside it.
 
+// `picture`: over the slip, or on a narrow screen over the page (`watching`: a
+// game, not only the way to one).
 export const BookPage = ({
 	children,
+	picture,
 	slip,
 	wallet,
+	watching,
 }: {
 	children: ReactNode;
+	picture?: ReactNode;
 	slip: BetSlip;
 	wallet: { balance: number; canBet: boolean };
+	watching?: boolean;
 }) => (
-	<div className={clsx("sb", wallet.canBet && "sb-with-slip")}>
+	<div
+		className={clsx(
+			"sb",
+			(wallet.canBet || picture) && "sb-with-side",
+			watching && "sb-watching",
+		)}
+	>
 		<div className="sb-main">{children}</div>
-		{wallet.canBet ? (
-			<>
-				<div className="sb-side">
+		{wallet.canBet || picture ? (
+			<div className="sb-side">
+				{picture ? <div className="sb-picture">{picture}</div> : null}
+				{wallet.canBet ? (
 					<BetSlipCard balance={wallet.balance} slip={slip} />
-				</div>
-				<PhoneBetSlip balance={wallet.balance} slip={slip} />
-			</>
+				) : null}
+			</div>
+		) : null}
+		{wallet.canBet ? (
+			<PhoneBetSlip balance={wallet.balance} slip={slip} />
 		) : null}
 	</div>
 );

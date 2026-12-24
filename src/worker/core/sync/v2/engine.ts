@@ -46,6 +46,7 @@ import {
 	noticeLiveResults,
 	refreshAfterApply,
 	summarizeChangesetForRefresh,
+	type CapturedChangeset,
 	type Changeset,
 	type SyncChange,
 } from "../changeset.ts";
@@ -70,6 +71,8 @@ import {
 	readReplayThrough,
 	reapplyOwnChangesLocally,
 } from "./applyVersion.ts";
+import { recordKey, type TurnedDown, turnedDownText } from "./moves.ts";
+import { landBetweenEdits } from "../editTurns.ts";
 import { catchUpPlan, REPLAY_THROUGH_KEY } from "./protocol.ts";
 import { CATCH_UP_BEATS_KEPT, versionBeat } from "./catchUpBeats.ts";
 import { roomNow } from "../../../../common/roomClock.ts";
@@ -166,6 +169,13 @@ const CHECKPOINT_RESTORE_RETRY_MS = 2 * 60 * 1000;
 // next drain kick (immediately on the next action, every 5s from the health
 // tick while anything is queued, every 30s from the catch-up timer).
 const PUBLISH_ATTEMPT_TIMEOUT_MS = 20_000;
+
+// How many times in a row an edit that loses the race for the next version
+// goes for the one after.
+const EDIT_TRIES = 10;
+
+const teamName = (tid: number): string | undefined =>
+	g.get("teamInfoCache")[tid]?.name;
 
 // Catch-up reads are timed for the same reason publishes are: a read that
 // hangs (network died mid-request) would wedge the single-flight catch-up
@@ -348,6 +358,13 @@ export class SyncEngineV2 {
 	private catchingUp = false;
 	private drainChain: Promise<boolean> = Promise.resolve(true);
 	private draining = false;
+	// How many changes have been queued: a run opened before one was doesn't
+	// know of it (commitStaged).
+	private queued = 0;
+	// The moves whose call is still waiting to hear how they went, and what to
+	// tell those that the room got ahead of (v2/moves.ts).
+	private movesAwaited = new Set<string>();
+	private movesTurnedDown = new Map<string, string>();
 
 	// Set while this device is deliberately sitting on queued changes because
 	// the room is mid-sim. Nothing is wrong; the caller uses it to say so rather
@@ -2401,22 +2418,74 @@ export class SyncEngineV2 {
 				// it is written, and then each of its versions is counted applied
 				// as before.
 				let run: VersionRun | undefined;
-				let runVersions: {
+				let runQueued = 0;
+				type RunVersion = {
 					version: number;
-					delta: { authorId: string; action: string; at: number };
+					delta: {
+						serialized: string;
+						authorId: string;
+						action: string;
+						at: number;
+					};
 					changeset: Changeset;
-				}[] = [];
+				};
+				let runVersions: RunVersion[] = [];
+				const openRunHere = async () => {
+					runQueued = this.queued;
+					return openRun({
+						entries: await this.pendingEntries(),
+						save: (entry) => this.updatePending(entry),
+						takeBack: (entry, version) => this.takeBackMove(entry, version),
+						takenBack: (move) => this.moveTakenBack(move),
+					});
+				};
 				const commitStaged = async () => {
-					const open = run;
-					const versions = runVersions;
+					let open = run;
+					let versions = runVersions;
 					run = undefined;
 					runVersions = [];
 					if (!open) {
 						return;
 					}
 					const commitStartedAt = Date.now();
-					await commitRun(open);
+					// Between this device's own edits (editTurns.ts). One queued
+					// since the run was opened isn't under it yet, and another walk
+					// may have written some of it: then it is laid again.
+					await landBetweenEdits(async () => {
+						const here = await readAppliedVersion();
+						if (
+							runQueued !== this.queued ||
+							versions[0]?.version !== here + 1
+						) {
+							versions = versions.filter(({ version }) => version > here);
+							const again = await openRunHere();
+							for (const staged of versions) {
+								staged.changeset = await decodeDelta(staged.delta.serialized);
+								await stageVersion(again, {
+									version: staged.version,
+									authorId: staged.delta.authorId,
+									action: staged.delta.action,
+									changeset: staged.changeset,
+									at: staged.delta.at,
+								});
+							}
+							open = again;
+							progressed ||= here > applied;
+							this.appliedMirror = Math.max(this.appliedMirror, here);
+						}
+						await commitRun(open!);
+					});
 					spent.applyMs += Date.now() - commitStartedAt;
+					// What a move of ours was taken back to is on the screen too.
+					if (open.restored.length > 0 && versions.length > 0) {
+						const last = versions.at(-1)!;
+						last.changeset = {
+							changes: [
+								...last.changeset.changes,
+								...open.restored,
+							] as Changeset["changes"],
+						};
+					}
 					for (const { version, delta, changeset } of versions) {
 						this.noteVersion({
 							version,
@@ -2525,10 +2594,7 @@ export class SyncEngineV2 {
 						let outcome: Awaited<ReturnType<typeof stageVersion>>;
 						try {
 							// Our own waiting changes, laid over what arrives.
-							run ??= await openRun({
-								entries: await this.pendingEntries(),
-								save: (entry) => this.updatePending(entry),
-							});
+							run ??= await openRunHere();
 							outcome = await stageVersion(
 								run,
 								{
@@ -2946,7 +3012,24 @@ export class SyncEngineV2 {
 		const hold = currentStepHold(this.code ?? "");
 		let dropped = 0;
 		let restored = 0;
-		for (const entry of await this.pendingEntries()) {
+		const applied = await readAppliedVersion();
+		const waiting =
+			this.code === undefined
+				? [...this.memoryQueue]
+				: await outbox.pending(this.code);
+		for (const entry of waiting) {
+			// A move taken back as the app was closed: over, if the version it
+			// lost to was written, and still waiting if it wasn't.
+			if (entry.takenBackAt !== undefined) {
+				if (entry.takenBackAt <= applied) {
+					await this.removePending(entry.id);
+					await this.takeNotifications(entry.id);
+					dropped += 1;
+					continue;
+				}
+				delete entry.takenBackAt;
+				await this.updatePending(entry);
+			}
 			if (entry.queuedBy === run) {
 				// This copy's own, but held for a hold that is over (a league
 				// switched away from mid-step): never saved either.
@@ -3022,13 +3105,33 @@ export class SyncEngineV2 {
 
 	// Same contract afterAction already speaks: durably queue, then drain.
 	// Notifications ride with the entry and fire only on a confirmed commit.
+	//
+	// `onQueued` once it is in the queue: what is left is its way to the room.
+	// `turnedDown`: a move of players the room had gone to somebody else
+	// first. It is off this device again, and this is why (v2/moves.ts).
 	async onLocalChangeset(
-		changeset: Changeset,
+		changeset: Changeset & { before?: undefined },
 		action: string,
 		notifications?: SyncNotification[],
-	): Promise<"confirmed" | "queued"> {
-		if (changeset.changes.length === 0) {
+	): Promise<"confirmed" | "queued">;
+	async onLocalChangeset(
+		captured: CapturedChangeset,
+		action: string,
+		notifications?: SyncNotification[],
+		onQueued?: () => void,
+	): Promise<"confirmed" | "queued" | { turnedDown: string }>;
+	async onLocalChangeset(
+		{ changes, before, lost }: CapturedChangeset,
+		action: string,
+		notifications?: SyncNotification[],
+		onQueued?: () => void,
+	): Promise<"confirmed" | "queued" | { turnedDown: string }> {
+		if (changes.length === 0) {
 			return "confirmed";
+		}
+		const changeset: Changeset = { changes };
+		if (before !== undefined && lost !== undefined) {
+			return { turnedDown: await this.takeBackNow(changes, before, lost) };
 		}
 		const hold = currentStepHold(this.code ?? "");
 		const entry: Omit<ChangesetEntry, "seq"> = {
@@ -3044,6 +3147,17 @@ export class SyncEngineV2 {
 		// size limit too - the owner's 2026-11-30 capture, 5,842 replays refused
 		// every few seconds, never queued, gone on reload.)
 		const pieces = queuePieces(changeset.changes, this.pieceLimits);
+		// (Not a day's: one the room got ahead of is given up whole. Nor a held
+		// step's, which has nothing laid under it.)
+		const isMove =
+			before !== undefined &&
+			pieces.length === 1 &&
+			hold === undefined &&
+			!isTimelineAdvanceLabel(action);
+		if (isMove) {
+			entry.before = before;
+			this.movesAwaited.add(entry.id);
+		}
 		const entries = pieceEntries(entry, pieces);
 		if (pieces.length > 1) {
 			syncDebugLog("v2:queue-cut", {
@@ -3065,9 +3179,79 @@ export class SyncEngineV2 {
 				this.memoryNotifications.set(entry.id, notifications);
 			}
 		}
+		this.queued += 1;
+		onQueued?.();
 		void this.reportPending();
-		const drained = await this.drainOutbox();
-		return drained ? "confirmed" : "queued";
+		try {
+			const drained = await this.drainOutbox();
+			const turnedDown = this.movesTurnedDown.get(entry.id);
+			return turnedDown !== undefined
+				? { turnedDown }
+				: drained
+					? "confirmed"
+					: "queued";
+		} finally {
+			this.movesAwaited.delete(entry.id);
+			this.movesTurnedDown.delete(entry.id);
+		}
+	}
+
+	// ---- A move the room got ahead of (v2/moves.ts) --------------------------
+
+	// Noted before the version it lost to is written.
+	private async takeBackMove(
+		entry: Omit<ChangesetEntry, "seq">,
+		version: number,
+	): Promise<void> {
+		entry.takenBackAt = version;
+		await this.updatePending(entry);
+	}
+
+	// That version is here, and what the move wrote is as the room has it: off
+	// the queue, and the GM who made it is told.
+	private async moveTakenBack({ entry, ...move }: TurnedDown): Promise<void> {
+		const text = turnedDownText(move, teamName);
+		syncDebugLog("v2:move-taken-back", {
+			action: entry.action,
+			version: entry.takenBackAt,
+			lost: `${move.store}:${move.before?.pid ?? move.before?.dpid}`,
+			to: move.now?.tid,
+		});
+		await this.removePending(entry.id);
+		await this.takeNotifications(entry.id);
+		if (this.movesAwaited.has(entry.id)) {
+			this.movesTurnedDown.set(entry.id, text);
+			return;
+		}
+		// Its call has long returned.
+		try {
+			logEvent({ type: "error", text, saveToDb: false, persistent: true });
+		} catch {
+			// UI notice only.
+		}
+	}
+
+	// One that lost before it was even queued: a version that was written while
+	// it was being made (changeTracker.land).
+	private async takeBackNow(
+		changes: SyncChange[],
+		before: Record<string, unknown>,
+		lost: string,
+	): Promise<string> {
+		const rows = changes.map(({ store, id }): SyncChange => {
+			const row = before[recordKey(store, id)];
+			return row
+				? { store, id, type: "put", value: row }
+				: { store, id, type: "delete" };
+		});
+		await landBetweenEdits(() => reapplyOwnChangesLocally(rows));
+		syncDebugLog("v2:move-taken-back", { lost, queued: false });
+		await this.afterRemoteApply({ changes: rows });
+		const now = before[lost] as Record<string, any> | null;
+		return turnedDownText(
+			{ store: lost.split(":")[0]!, before: now, now },
+			teamName,
+		);
 	}
 
 	drainOutbox(): Promise<boolean> {
@@ -3078,10 +3262,18 @@ export class SyncEngineV2 {
 	}
 
 	private async pendingEntries(): Promise<Omit<ChangesetEntry, "seq">[]> {
-		if (this.code === undefined) {
-			return [...this.memoryQueue];
-		}
-		return outbox.pending(this.code);
+		const entries =
+			this.code === undefined
+				? [...this.memoryQueue]
+				: await outbox.pending(this.code);
+		return entries.filter((entry) => !this.isTakenBack(entry));
+	}
+
+	// A move taken back whose leaving the queue failed: it is not in line.
+	private isTakenBack(entry: Omit<ChangesetEntry, "seq">): boolean {
+		return (
+			entry.takenBackAt !== undefined && entry.takenBackAt <= this.appliedMirror
+		);
 	}
 
 	private async pendingIds(): Promise<string[]> {
@@ -3101,9 +3293,10 @@ export class SyncEngineV2 {
 			this.code === undefined
 				? this.memoryQueue.find((e) => e.id === id)
 				: await outbox.get(id);
-		if (entry) {
-			this.readAt.set(entry, rewrites);
+		if (!entry || this.isTakenBack(entry)) {
+			return undefined;
 		}
+		this.readAt.set(entry, rewrites);
 		return entry;
 	}
 
@@ -3154,6 +3347,7 @@ export class SyncEngineV2 {
 			return false;
 		}
 		entry.changeset = fresh.changeset;
+		entry.takenBackAt = fresh.takenBackAt;
 		this.readAt.set(entry, this.readAt.get(fresh)!);
 		return true;
 	}
@@ -3184,6 +3378,8 @@ export class SyncEngineV2 {
 		this.rewrites.set(entry.id, rewrites);
 		entry.changeset = { changes: rest };
 		entry.continues = true;
+		// (Part of it is the room's: it can't be taken back any more.)
+		delete entry.before;
 		delete entry.sent;
 		this.readAt.set(entry, rewrites);
 		if (this.code === undefined) {
@@ -3521,11 +3717,33 @@ export class SyncEngineV2 {
 		// stale advance: it goes on top of whatever got in between, as an edit
 		// does - its first part is the room's already.
 		let partsUp = entry.continues ? 1 : 0;
-		for (let attempt = 0; attempt < 3; attempt++) {
+		// (An edit is laid over whatever wins, or taken back, so it goes on until
+		// it is through: a room of GMs all moving at once takes a few.)
+		const tries = isAdvance ? 3 : EDIT_TRIES;
+		// Races lost, and whether versions were applied here meanwhile.
+		let attempt = 0;
+		let reread = this.roomState === undefined;
+		let caughtUp = false;
+		// (Every pass either publishes, loses a race or catches up. A room that
+		// never stands still long enough: later.)
+		for (let pass = 0; attempt < tries && pass < 100; pass++) {
 			// As it waits now: a version applied since it was read may have been
-			// laid under it - or it was found in the room, and is off the queue.
+			// laid under it - or it was found in the room, or taken back
+			// (moves.ts), and is off the queue.
 			if (!(await this.refreshEntry(entry))) {
 				return true;
+			}
+			// A team record this entry carries may be older than the one a
+			// version just brought: merge human offers (offerBoardMerge.ts).
+			if (caughtUp) {
+				const merged = await mergeOfferBoards(entry.changeset, entry.action);
+				if (merged > 0) {
+					this.packed.delete(entry.id);
+					syncDebugLog("v2:offer-boards-merged", {
+						action: entry.action,
+						teams: merged,
+					});
+				}
 			}
 			// Never author on top of state we don't have: catch up first,
 			// publish second. The head is the local mirror (kept fresh by the
@@ -3536,7 +3754,8 @@ export class SyncEngineV2 {
 			// harmless: the publishing transaction refuses a moved head, so the
 			// worst case is one retry - which DOES re-read the server, as does a
 			// device that has never seen the state doc at all.
-			if (attempt > 0 || this.roomState === undefined) {
+			if (reread) {
+				reread = false;
 				const state = await withTimeout(
 					this.transport.fetchRoomV2State(),
 					this.publishTimeoutMs,
@@ -3591,21 +3810,24 @@ export class SyncEngineV2 {
 				if (!caught) {
 					return false;
 				}
-				// The versions just applied were laid under it, or one of them was
-				// this very entry, and it is off the queue.
-				if (!(await this.refreshEntry(entry))) {
-					return true;
-				}
-				// A team record this entry carries may now be older than the
-				// one just applied: merge human offers (offerBoardMerge.ts).
-				const merged = await mergeOfferBoards(entry.changeset, entry.action);
-				if (merged > 0) {
-					this.packed.delete(entry.id);
-					syncDebugLog("v2:offer-boards-merged", {
-						action: entry.action,
-						teams: merged,
-					});
-				}
+				// Looked at again from the top: the versions just applied were laid
+				// under it, or one of them was this very entry - and the room may
+				// have moved on again already. (It used to go straight up from
+				// here, as the version after wherever the room had got to by then:
+				// with one in between that this device had never applied, it never
+				// got it at all.)
+				caughtUp = true;
+				continue;
+			}
+			// The live listener applies versions too, and one may have landed
+			// since the entry was read. From here to the numbering below nothing
+			// waits, so this is the entry as it goes on top of `applied`.
+			if (!this.isCurrent(entry)) {
+				caughtUp = true;
+				continue;
+			}
+			if (entry.takenBackAt !== undefined && entry.takenBackAt <= applied) {
+				return true;
 			}
 
 			const target = Math.max(this.roomVersion, applied) + 1;
@@ -3677,6 +3899,8 @@ export class SyncEngineV2 {
 					return false;
 				}
 				// Their version applies first, then this edit goes on top.
+				attempt += 1;
+				reread = true;
 				continue;
 			}
 
@@ -3738,7 +3962,7 @@ export class SyncEngineV2 {
 					...took,
 				});
 				// The next part, with fresh tries.
-				attempt = -1;
+				attempt = 0;
 				continue;
 			}
 
