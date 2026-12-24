@@ -134,29 +134,54 @@ for _tier, _spec in {
     # behind each basket a flat floor of chairs on low risers before the
     # lower bowl starts.
     1: {
+        # (Its sizes from three real photos, 2026-12-24, the camera of each
+        # solved from the court's lines: the ribbon board 80 ft out from the
+        # sidelines and 125 from the baselines, 36 to 39 ft up; the lower
+        # bowl's top row 34 up; each side's upper deck 23 rows to 84 up,
+        # ending short of the corners.)
         "LR": 24,
+        "RD": 2.8,
+        "LRISE": (1.06, 0.028),
+        "DB": 70.1,
         "SUITES": 0,
-        "CROSS": 6.0,
-        "UR": 26,
+        "CROSS": 6.6,
+        "UR": 23,
         "URD": 2.7,
-        "URISE": (1.95, 0.02),
+        "URISE": (1.75, 0.004),
+        "UPPER_WRAP": -0.2,
+        "TUNNELS": False,
+        "SEAT_W": 1.7,
+        # Behind each basket a stand of its own, benches, straight across and
+        # far lower; the corners open, a big screen on a post in each.
+        "END_DECK": {
+            "rows": 16,
+            "rd": 2.1,
+            "rise": 1.4,
+            "half": 121.0,
+            "aisles": (-91.0, -55.0, -18.0, 18.0, 55.0, 91.0),
+            "screen": (58.0, 111.0, 26.0, 20.0, 62.0),
+        },
         # The front of the stands square at the corners (the seating
         # chart: each side's sections run on past the baseline to the ends'
         # floor seats, a walkway between), the screens only along the sides
         # (the photos: a plain dark wall round the corners and ends).
         "RC": 8.0,
         "WALL_X": (-6.0, 100.0),
+        # (The rows behind each basket start 17 ft back and climb straight
+        # up into the lower bowl's eighth.)
         "ENDS": {
-            "back": 34.0,
+            "back": 55.0,
             "wall": (12.0, 2.6),
             "wallY": (-4.0, 54.0),
-            "first": 13.0,
-            "rows": 7,
-            "pitch": 2.85,
-            "rise": 0.3,
-            "aisles": (12.0, 38.0),
+            "first": 17.0,
+            "rows": 20,
+            "pitch": 2.9,
+            "rise": 0.5,
+            "aisles": (0.5, 25.0, 49.5),
             "aisleW": 3.6,
             "tables": False,
+            "under": 7,
+            "block": (57.0, 74.0),
         },
     },
     # 2, 15,000-18,000: the Kohl Center's (Alex's seat views and chart,
@@ -176,22 +201,48 @@ for _tier, _spec in {
     # school-MAD below its twin's own (its red seats).
     2: {
         "RC": 6.0,
-        "END_BACK": 15.0,
+        # (A hockey building: the ends' stands start 14 ft farther back than
+        # the sides', low rows of chairs on the floor in front of them.)
+        "ENDS": {
+            "back": 29.0,
+            "wall": (13.8, 0.3),
+            "wallY": (0.0, 50.0),
+            "first": 14.5,
+            "rows": 5,
+            "pitch": 2.85,
+            "rise": 0.07,
+            "aisles": (10.0, 40.0),
+        },
         "WALL": "plain",
         "WALL_H": 1.6,
-        "Z0": 0.6,
-        "LR": 25,
-        "FLOOR_ROWS": (5, 0.45),
-        "LRISE": (0.9, 0.012),
+        # (Its sizes from three real photos, 2026-12-24, the camera of each
+        # solved from the court's lines and all three together - the seat
+        # views it was first built from stretch its heights: from the
+        # sideline the lower bowl's top row 72 ft out and 18 up, the first
+        # ribbon's middle 28 ft up over it, the 200s' back wall 42 up at 95,
+        # the second ribbon 48 up at 78 - the 300s out over the 200s - and
+        # the 300s' top about 68 up at 107.)
+        "Z0": 0.4,
+        "LR": 23,
+        "RD": 2.55,
+        "FLOOR_ROWS": (2, 0.15),
+        "LRISE": (0.5, 0.031),
+        "WALK_UP": 0.6,
+        "DB": 59.5,
+        "SUITE_STEPS": (0.4, 1.0, 7.0),
+        "SLAB_H": 0.9,
+        "RIB_H": 2.1,
+        "FRONT_RAIL": 2.7,
         "TUNNELS": False,
         "CORNER_VOIDS": {"rows": 10, "front": 28.0, "back": 12.0},
         "END_RAILS": True,
         "SUITES": 1,
         "BOX_PANELS": True,
-        "TIER2": {"rows": 9, "rd": 2.75, "rise": 1.7, "glass": 9.5},
+        "TIER2": {"rows": 9, "rd": 2.4, "rise": 1.14, "glass": 7.0, "over": -16.0, "walk": 23.5},
         "UR": 12,
-        "URD": 2.7,
-        "URISE": (1.95, 0.02),
+        "URD": 2.4,
+        "UFRONT": 3.0,
+        "URISE": (1.7, 0.004),
         "VOMS": False,
         "TOP": "soffit",
         "SOFFIT": {"over": 3, "high": 10.0},
@@ -199,13 +250,12 @@ for _tier, _spec in {
         "COLUMN_MAT": "fascia",
         "SEAT": NEUTRAL_SEAT,
         # (The chart's sections: the lower bowl's 106-110 along each side,
-        # 108 at center court; two behind one basket (101-102), three
-        # behind the other (114-116); three round each corner. The 200s:
-        # four along each side, the 300s five.)
+        # 108 at center court; three behind each basket; three round each
+        # corner. The 200s and the 300s the same.)
         "AISLES": {
-            "lower": {"x": (2.0, 32.0, 62.0, 92.0), "yl": (11.0, 39.0), "yr": (25.0,), "corner": 2},
-            "mid": {"x": (17.0, 47.0, 77.0), "yl": (11.0, 39.0), "yr": (25.0,), "corner": 2},
-            "upper": {"x": (-5.5, 29.5, 64.5, 99.5), "yl": (11.0, 39.0), "yr": (25.0,), "corner": 2},
+            "lower": {"x": (2.0, 32.0, 62.0, 92.0), "yl": (10.0, 40.0), "yr": (10.0, 40.0), "corner": 2},
+            "mid": {"x": (-4.0, 30.0, 64.0, 98.0), "yl": (10.0, 40.0), "yr": (10.0, 40.0), "corner": 2},
+            "upper": {"x": (-4.0, 30.0, 64.0, 98.0), "yl": (10.0, 40.0), "yr": (10.0, 40.0), "corner": 2},
         },
     },
     # 3, 12,500-15,000: Mackey Arena's (Alex's seat views and chart,
@@ -232,17 +282,27 @@ for _tier, _spec in {
         "END_BACK": 13.0,
         "LR": 26,
         "RD": 2.75,
-        "Z0": 1.0,
-        "FLOOR_ROWS": (8, 1.0),
-        "LRISE": (1.3, 0.02),
+        # (Its sizes from a real photo, 2026-12-24, its camera solved from
+        # the court's lines: the pulled-out stands' back 28.5 ft off the
+        # floor's edge and 6.7 ft up; the fixed rows 2.75 ft deep and 1.07 ft
+        # up each, the last 75 ft out and 24 up; the 200s straight over the
+        # walkway behind it, their rail 31 ft up.)
+        "Z0": 0.9,
+        "FLOOR_RD": 1.84,
+        "FLOOR_ROWS": (8, 0.75),
+        "LRISE": (1.07, 0.0),
+        "WALK_UP": 0.6,
         "SUITES": 0,
-        "CROSS": 9.0,
+        "UPPER_FRONT": {"walk": 4.0, "wall": 3.2},
+        "VOM_ROWS": 4,
+        "VOM_W": 7.0,
+        "PORTALS": {"x": (-14.0, 23.0, 53.0, 86.0), "corner": (0.5,)},
         "UR": 15,
         "URD": 2.75,
-        "URISE": (1.8, 0.02),
+        "URISE": (1.28, 0.0),
         "UPPER_WRAP": 0.85,
         "SEAT": NEUTRAL_SEAT,
-        "WALK": {"row": 8, "w": 3.0, "z": 1.0, "up": 2.0},
+        "WALK": {"row": 8, "w": -1.0, "z": 0.5, "up": 0.3},
         "CORNER_VOIDS": {"rows": 9, "front": 10.0, "back": 40.0},
         "TUNNELS": False,
         "TUNNEL_X": (47.0,),
@@ -251,7 +311,7 @@ for _tier, _spec in {
         "WALL_X": (-10.0, 104.0),
         "WALL_H": 3.0,
         "WALL_H_ENDS": 1.0,
-        "CROSS_DOORS": {"x": (16.0, 78.0), "corner": True},
+        "CROSS_DOORS": {"x": ()},
         "END_TOPS": {"left": "suites", "right": "pictures"},
         "PICTURES": {"high": 11.0, "every": 5.5},
         "TOP_MAT": "panel",
@@ -288,19 +348,24 @@ for _tier, _spec in {
 # foot, four dark video boards round it; under the dome a ring of lights
 # over center court and a light truss each side of it along the court.
 MACKEY = {
-    "ROOF_MIN": 112.0,
     "END_BACK": 15.0,
     "SIDE_BACK": 28.0,
     "RC": 30.0,
     "WALL": "plain",
-    "WALL_H": 3.4,
-    "Z0": 3.8,
+    # (Its sizes from two real photos, 2026-12-24, their cameras solved from
+    # the court's lines - the seat views it was first built from stretch its
+    # heights by half: round center court the lower bowl's top row 88 ft out
+    # and 18 up, the tunnels' rail 29 up, the upper deck's top row 145 out and
+    # 50 up, the dome's edge at 59, its middle at 92, the ring of lights 45 ft
+    # round at 67.)
+    "WALL_H": 1.9,
+    "Z0": 2.2,
     "LR": 18,
-    "RD": 2.3,
-    "LRISE": (1.25, 0.004),
+    "RD": 1.95,
+    "LRISE": (0.88, 0.004),
     "TUNNELS": False,
     "SUITES": 0,
-    "UPPER_FRONT": {"walk": 7.0, "wall": 4.5},
+    "UPPER_FRONT": {"walk": 6.0, "wall": 2.4},
     "TOP_RAIL": "pipe",
     "VOMS": "aisles",
     "VOM_ROWS": 4,
@@ -308,8 +373,8 @@ MACKEY = {
     "VOM_FACE": "panel",
     "LIGHT_STEPS": True,
     "UR": 25,
-    "URD": 2.4,
-    "URISE": (2.05, 0.008),
+    "URD": 2.0,
+    "URISE": (1.08, 0.009),
     "AISLES": {
         "lower": {"angles": [10.0 + 20.0 * k for k in range(18)], "at": 20.0},
         "upper": {"angles": [10.0 + 20.0 * k for k in range(18)], "at": 70.0},
@@ -321,7 +386,7 @@ MACKEY = {
     },
     "RAMP": {"angle": 0.0, "w": 11.0, "wall": 3.5},
     "END_SCREENS": [(1.0, 9.0, 0.6, 5.8), (49.0, 9.0, 0.6, 5.8)],
-    "RIBDOME": {"walk": 5.0, "wall": 17.0, "rise": 30.0, "ring": 52.0, "ring_z": 118.0, "truss": 110.0, "boards": (45.0, 135.0, 225.0, 315.0)},
+    "RIBDOME": {"walk": 4.0, "wall": 9.0, "rise": 33.0, "ring": 45.0, "ring_z": 67.0, "truss": 64.0, "boards": (45.0, 135.0, 225.0, 315.0)},
     "CEIL": "#5d564c",
     "TAN_EDGE": "#7d7466",
 }
@@ -491,7 +556,12 @@ MARAVICH = {
     "WALL_MAT": "trim",
     "Z0": 0.9,
     "LR": 13,
-    "RD": 2.4,
+    # (Two real photos, 2026-12-24, solved together: the 200s straight behind
+    # the 100s' rail, their top row 90 ft past the baseline; a way in to the
+    # floor at each corner, a board over it.)
+    "RD": 2.25,
+    "DB": 30.9,
+    "CORNER_VOIDS": {"rows": 13, "front": 12.0, "back": 12.0},
     "LRISE": (0.55, 0.008),
     "TUNNELS": False,
     "END_RAILS": "all",
@@ -499,7 +569,7 @@ MARAVICH = {
     "RIBBON": False,
     "WALL_STRIPE": (0.2, 0.9),
     "CORNER_BOARDS": (12.0, 2.0, 0.15),
-    "TIER2": {"rows": 14, "rd": 2.6, "rise": 0.62, "boxes": False, "wall": 2.2},
+    "TIER2": {"rows": 14, "rd": 2.5, "rise": 0.62, "boxes": False, "wall": 2.2},
     "UFRONT": 6.0,
     "UZ0": 2.4,
     "UR": 22,
@@ -557,23 +627,29 @@ ARENAS["school-BTR"] = MARAVICH
 # Royal blue seats. (Its own and - grey seats, grey trim - every school
 # that size's: see bowlData.ts COLLEGE_BOWLS.)
 CAMERON = {
-    "SIDE_BACK": 13.0,
-    "END_BACK": 38.7,
+    # (Its sizes from a photo of the empty floor, 2026-12-24, its camera
+    # solved from the court's lines, the far basket's board where it should
+    # be to a pixel: the balcony's front 25 ft from the sidelines and 41 from
+    # the baselines, its rail 12 ft up; its rows 1.5 ft up each, the top one
+    # 31 ft up.)
+    "SIDE_BACK": 8.0,
+    "END_BACK": 24.0,
     "CHAMFER": 4.3,
     "RC": 0.5,
     "LOWER": False,
     "SUITES": 0,
     "RIBBON": False,
-    "DB": 21.5,
-    "ZU": 12.0,
+    "DB": 17.0,
+    "ZU": 8.6,
+    "UZ0": 0.4,
     "UFRONT": 1.5,
     "UR": 15,
-    "URD": 1.87,
-    "URISE": (1.72, 0.0),
+    "URD": 2.2,
+    "URISE": (1.45, 0.006),
     "VOM_ROW": 5,
     "VOM_BESIDE": 2.0,
     "VOM_W": 6.0,
-    "BALCONY": {"band": (8.9, 11.3), "top": 15.6, "pilaster": 12.0, "doors": (-2.5, 52.5), "doorW": 6.0, "doorH": 8.0},
+    "BALCONY": {"band": (6.9, 8.5), "top": 11.9, "pilaster": 12.0, "doors": (-2.5, 52.5), "doorW": 6.0, "doorH": 6.8},
     "TOP": "gym",
     "ROOF": "frames",
     "ROOF_Z": 66.0,
@@ -584,26 +660,26 @@ CAMERON = {
     "LAMP_COLOR": (1.0, 0.86, 0.68),
     "HOUSE": 0.15,
     "AISLES": {
-        "upper": {"x": (-25.4, 23.2, 71.5, 119.8), "yl": (-1.3, 50.6), "yr": (-1.3, 50.6), "corner": 1},
+        "upper": {"x": (-11.5, 27.5, 66.5, 105.5), "yl": (7.0, 43.0), "yr": (7.0, 43.0), "corner": 1},
     },
     "GYM": {
         "bleachers": {
             "rows": 10,
-            "rd": 2.15,
-            "rise": 0.96,
+            "rd": 1.8,
+            "rise": 0.75,
             "x_front": 58.6,
             "x_back": 43.0,
-            "aisles": (-25.4, 23.2, 71.5, 119.8),
+            "aisles": (-11.5, 27.5, 66.5, 105.5),
             "far": {"deck": "woodLight", "riser": "woodDark", "bench": "woodLight"},
             "near": {"deck": "tread", "riser": "trim", "bench": "trim"},
         },
-        "booth": {"x": (7.0, 87.0), "y": (109.0, 117.0), "z": (42.0, 47.5), "stair": {"x": (40.0, 54.0), "y": 108.0, "z": 34.0}},
+        "booth": {"x": (7.0, 87.0), "y": (111.0, 119.0), "z": (35.5, 41.0), "stair": {"x": (40.0, 54.0), "y": 110.0, "z": 27.5}},
         "press": {"x": (-5.4, 99.3), "front": 5.4, "deep": 2.2, "h": 2.6, "chairs": 1.4},
         "ends": {
             "left": [
                 {"kind": "chairs", "b": 13.2, "rows": 1, "y": (-3.0, 53.0)},
                 {"kind": "fence", "runs": [((23.0, -6.5), (23.0, 22.5)), ((23.0, 27.5), (23.0, 56.5))]},
-                {"kind": "platform", "b": (23.6, 60.2), "y": (-7.0, 57.0), "h": 1.2, "mat": "alum"},
+                {"kind": "platform", "b": (23.6, 48.0), "y": (-7.0, 57.0), "h": 1.2, "mat": "alum"},
                 {"kind": "chairs", "b": 26.0, "rows": 2, "z": 1.2, "y": (-6.0, 56.0), "aisles": (10.0, 25.0, 40.0)},
             ],
             "right": [
