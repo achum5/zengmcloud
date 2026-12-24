@@ -64,17 +64,24 @@ const gives = (i: number, k: number, free: number) => {
 // (How far each leg of the two men goes, knee and ankle, for what of it is
 // deepest in the other's.)
 const far = new Float64Array(8);
-const asked = (leg: number, i: number, k: number, by: number, free: number) => {
-	const most = MOST[0] + (MOST[1] - MOST[0]) * free;
-	const knee =
+// (`by`, so far along piece `i` of a leg: how far its knee goes for it, and its
+// ankle.)
+const kneeFor = (i: number, k: number, by: number, free: number) =>
+	Math.min(
+		MOST[0] + (MOST[1] - MOST[0]) * free,
 		i === 0
 			? by / Math.max(k, NEAR_HIP)
 			: i === 1
 				? by / Math.max(0.4, 1 - k + k * free)
-				: by * 0.6 * free;
-	far[leg * 2] = Math.max(far[leg * 2]!, Math.min(most, knee));
-	const ankle = i === 2 ? by : knee;
-	far[leg * 2 + 1] = Math.max(far[leg * 2 + 1]!, Math.min(most, ankle) * free);
+				: by * 0.6 * free,
+	);
+const ankleFor = (i: number, k: number, by: number, free: number) =>
+	(i === 2
+		? Math.min(MOST[0] + (MOST[1] - MOST[0]) * free, by)
+		: kneeFor(i, k, by, free)) * free;
+const asked = (leg: number, i: number, k: number, by: number, free: number) => {
+	far[leg * 2] = Math.max(far[leg * 2]!, kneeFor(i, k, by, free));
+	far[leg * 2 + 1] = Math.max(far[leg * 2 + 1]!, ankleFor(i, k, by, free));
 };
 
 // One man's legs (right and left) and another's: how far each goes, added to
@@ -136,6 +143,61 @@ export const legsApart = (
 		leg.by[1] += dy * w * far[k * 2]!;
 		leg.by[2] += dx * w * far[k * 2 + 1]!;
 		leg.by[3] += dy * w * far[k * 2 + 1]!;
+	}
+	return true;
+};
+
+// HIS OWN TWO LEGS, the same: one swung across the other, or crossed over it, goes
+// round it. There is no way from the one to the other here that is always theirs
+// (they cross, in front and behind), so it is the way they are off each other where
+// they are nearest - and right through each other, none of it. (Not his thighs:
+// those rub.)
+const OWN = [0.2, 0.2, 0.13, 0.125] as const;
+const OWN_THROUGH = 0.5;
+const own = new Float64Array(8);
+export const legsOwn = (two: readonly [LegHere, LegHere]): boolean => {
+	const [A, B] = two;
+	own.fill(0);
+	let all = 0;
+	for (let i = 0; i < 3; i++) {
+		for (let j = i === 0 ? 1 : 0; j < 3; j++) {
+			nearest(A.at[i]!, A.at[i + 1]!, B.at[j]!, B.at[j + 1]!);
+			const { s, t, x, y, z, d } = NEAR;
+			const R =
+				(OWN[i]! + (OWN[i + 1]! - OWN[i]!) * s) * A.size +
+				(OWN[j]! + (OWN[j + 1]! - OWN[j]!) * t) * B.size;
+			const h = Math.hypot(x, y);
+			const ga = gives(i, s, A.free);
+			const gb = gives(j, t, B.free);
+			if (d >= R || h < 1e-6 || ga + gb < 1e-6) {
+				continue;
+			}
+			// (Across the floor, to where they only touch.)
+			const by =
+				(Math.sqrt(R * R - z * z) - h) * smooth01(h / (OWN_THROUGH * R));
+			const a = (by * ga) / (ga + gb);
+			const b = (by * gb) / (ga + gb);
+			const w = by / h;
+			all += by;
+			for (const [k, v] of [
+				kneeFor(i, s, a, A.free),
+				ankleFor(i, s, a, A.free),
+				-kneeFor(j, t, b, B.free),
+				-ankleFor(j, t, b, B.free),
+			].entries()) {
+				own[k * 2] = own[k * 2]! + x * w * v;
+				own[k * 2 + 1] = own[k * 2 + 1]! + y * w * v;
+			}
+		}
+	}
+	if (all < 1e-6) {
+		return false;
+	}
+	// (Asked for by more than one piece of them: the mean of it, the deeper the
+	// more of it.)
+	for (let k = 0; k < 4; k++) {
+		A.by[k]! += own[k]! / all;
+		B.by[k]! += own[k + 4]! / all;
 	}
 	return true;
 };
