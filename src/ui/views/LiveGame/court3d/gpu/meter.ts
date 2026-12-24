@@ -104,10 +104,9 @@ type Lates = {
 	freeCleared: number;
 	freePage: number[];
 	freeHalf: number;
-	// (Asked of the card: still on the frame before; and the asking's time.)
-	freeCard: number;
-	freeAsked: number;
-	freeAskedMs: number[];
+	// (Every late one, the page's or not: what kept it, and how many frames
+	// the screen went without for it - see lostText.)
+	lost: { by: string; n: number; from: number; to: number }[];
 	on: number;
 	onSent: number;
 	onBoard: number;
@@ -127,9 +126,7 @@ const noLates = (): Lates => ({
 	freeCleared: 0,
 	freePage: [],
 	freeHalf: 0,
-	freeCard: 0,
-	freeAsked: 0,
-	freeAskedMs: [],
+	lost: [],
 	on: 0,
 	onSent: 0,
 	onBoard: 0,
@@ -145,7 +142,53 @@ const lateText = (l: Lates): string | undefined => {
 		return undefined;
 	}
 	const share = (k: number) => `${Math.round((k / Math.max(1, l.on)) * 100)}%`;
-	return `late, not the page: ${l.free} of ${l.frames} (after pictures sent ${l.freeSent}, on time ${share(l.onSent)}; after the scoreboard painted ${l.freeBoard}, on time ${share(l.onBoard)}; after the shot clocks painted ${l.freeClocks}, on time ${share(l.onClocks)}; after memory cleared ${l.freeCleared}, on time ${share(l.onCleared)}; page ${median(l.freePage).toFixed(1)} ms, on time ${median(l.onPage).toFixed(1)}; 25 ms apart ${l.freeHalf}${l.freeAsked > 0 ? `; card still on the one before ${l.freeCard} of ${l.freeAsked}, asking took ${median(l.freeAskedMs).toFixed(1)} ms` : ""})`;
+	return `late, not the page: ${l.free} of ${l.frames} (after pictures sent ${l.freeSent}, on time ${share(l.onSent)}; after the scoreboard painted ${l.freeBoard}, on time ${share(l.onBoard)}; after the shot clocks painted ${l.freeClocks}, on time ${share(l.onClocks)}; after memory cleared ${l.freeCleared}, on time ${share(l.onCleared)}; page ${median(l.freePage).toFixed(1)} ms, on time ${median(l.onPage).toFixed(1)}; 25 ms apart ${l.freeHalf})`;
+};
+// (Lost from this much of a frame's time on: an iPhone's screen of 120 puts
+// a late one up half a frame late, 25 ms after the last to the ms.)
+const LOST = 1.25;
+// WHAT KEPT A FRAME: the page's own thread busy more than a frame's time
+// between the one before and it - by the most of it: the frame before's work,
+// the wait before this one was worked out, the working out, what else came
+// after - or not the page: the card, the browser. (The frame before waited
+// for the card to time it - see GpuScene whole: its own doing.)
+const keptBy = (
+	before: number,
+	parts: Parts,
+	timedBefore: number,
+	due: number,
+): string => {
+	if (timedBefore > 0) {
+		return "timing the card";
+	}
+	const kept: [string, number][] = [
+		["work", before],
+		["held", parts.held ?? 0],
+		["ahead", parts.ahead ?? 0],
+		["other", parts.other ?? 0],
+	];
+	const page = kept.reduce((a, [, ms]) => a + ms, 0);
+	return page > due ? kept.sort((a, b) => b[1] - a[1])[0]![0] : "not the page";
+};
+// THE FRAMES LOST SINCE THE LOG'S LAST LINE, by what kept them, the most
+// first: the whole of the time, not only its last couple of seconds. (One with
+// a clear-up through all of the page's memory in it is that clear-up's: told a
+// little after - see watchClears.)
+const lostText = (l: Lates): string | undefined => {
+	const by = new Map<string, number>();
+	for (const x of l.lost) {
+		const why = fullsAt.some(
+			(at) => at >= x.from && at <= x.to + CLEARS_TOLD_MS,
+		)
+			? "memory cleared through"
+			: x.by;
+		by.set(why, (by.get(why) ?? 0) + x.n);
+	}
+	if (by.size === 0) {
+		return undefined;
+	}
+	const all = [...by].sort((a, b) => b[1] - a[1]);
+	return `frames lost ${Math.round(all.reduce((a, [, n]) => a + n, 0))} (${all.map(([k, n]) => `${k} ${n < 10 ? Math.round(n * 2) / 2 : Math.round(n)}`).join(", ")})`;
 };
 // THE PAGE'S THREAD FREE BETWEEN FRAMES: a frame's time less the page's
 // own on it - the frame's work, the wait for the next to be worked out
@@ -352,7 +395,6 @@ export const meterTick = (
 		faces: facesBy,
 		men,
 		whole,
-		lateCard,
 		cardSpeed,
 		board = 0,
 		clocks = 0,
@@ -373,9 +415,6 @@ export const meterTick = (
 		// The card's own time on a whole frame, the last time it was looked
 		// at (see GpuScene whole), and the picture's pixels then.
 		whole?: { ms: number; px: number; at?: number };
-		// Begun late: whether the card was through the frame before yet,
-		// and how long it took to say (see gpu/scene.ts Scene.fences).
-		lateCard?: { done: boolean; ms: number };
 		// The same small sums timed on the card, now and then (ms).
 		cardSpeed?: number;
 		// The scoreboard's screens painted again and sent up this frame
@@ -471,6 +510,14 @@ export const meterTick = (
 		const l = m.lates;
 		l.frames += 1;
 		l.idle.push(Math.max(0, gap - page - (parts.page ?? 0)));
+		if (gap > due * LOST) {
+			l.lost.push({
+				by: keptBy(m.work.at(-1)!, parts, m.parts.at(-1)?.timed ?? 0, due),
+				n: gap / due - 1,
+				from: now - gap,
+				to: now,
+			});
+		}
 		if (gap <= due * 1.5) {
 			l.on += 1;
 			l.onSent += sentJust ? 1 : 0;
@@ -486,11 +533,6 @@ export const meterTick = (
 			l.freeCleared += clearedJust ? 1 : 0;
 			l.freePage.push(page);
 			l.freeHalf += gap < due * 1.75 ? 1 : 0;
-			if (lateCard) {
-				l.freeAsked += 1;
-				l.freeCard += lateCard.done ? 0 : 1;
-				l.freeAskedMs.push(lateCard.ms);
-			}
 		}
 	}
 	if (gap > SLOW_MS && !awayIn(now - gap, now)) {
@@ -576,22 +618,12 @@ export const meterTick = (
 		if (m.at[i]! - m.at[i - 1]! > due * 1.5) {
 			late++;
 			lateGaps.push(m.at[i]! - m.at[i - 1]!);
-			const p = m.parts[i]!;
-			const kept: [string, number][] = [
-				["work", m.work[i - 1]!],
-				["held", p.held ?? 0],
-				["ahead", p.ahead ?? 0],
-				["other", p.other ?? 0],
-			];
-			const page = kept.reduce((a, [, ms]) => a + ms, 0);
-			// (The frame before waited for the card to time it - see
-			// GpuScene whole: its own doing.)
-			const by =
-				(m.parts[i - 1]!.timed ?? 0) > 0
-					? "timing the card"
-					: page > due
-						? kept.sort((a, b) => b[1] - a[1])[0]![0]
-						: "not the page";
+			const by = keptBy(
+				m.work[i - 1]!,
+				m.parts[i]!,
+				m.parts[i - 1]!.timed ?? 0,
+				due,
+			);
 			lateBy.set(by, (lateBy.get(by) ?? 0) + 1);
 		}
 	}
@@ -658,12 +690,13 @@ export const meterTick = (
 		const since = sinceText(m, now);
 		const lates = lateText(m.lates);
 		const idle = idleText(m.lates);
+		const lost = lostText(m.lates);
 		const starts =
 			m.speeds.length > 0
 				? ` · card speed check ${median(m.speeds).toFixed(1)} ms (${m.speeds.length} looks)`
 				: "";
 		logLine(
-			`${where ? `${where} · ` : ""}${text} · ${speedCheck()}${clearsText(now)}${idle ? ` · ${idle}` : ""}${lates ? ` · ${lates}` : ""}${starts}${since ? ` · ${since}` : ""}${longFramesText()}`,
+			`${where ? `${where} · ` : ""}${text} · ${speedCheck()}${clearsText(now)}${lost ? ` · ${lost}` : ""}${idle ? ` · ${idle}` : ""}${lates ? ` · ${lates}` : ""}${starts}${since ? ` · ${since}` : ""}${longFramesText()}`,
 		);
 		m.lates = noLates();
 		m.speeds = [];

@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2107,
+		n: 2110,
 		date: "2026-12-24",
 		text: "Multiplayer leagues can post their news in your own Discord server. Make a forum channel there, copy its webhook, and paste it on the league's Multiplayer page. The game posts scores, trades, signings, injuries and draft picks, keeps the standings and the playoff bracket up to date, and makes a post for every team and player with news. Follow the ones you like, and Discord notifies you.",
+	},
+	{
+		n: 2109,
+		date: "2026-12-24",
+		text: "3D games on phones hitch less when Key Plays or a live game cuts to the next play. More of that play is worked out before the cut.",
+	},
+	{
+		n: 2108,
+		date: "2026-12-24",
+		text: "3D games on phones skip fewer frames: the game no longer stops the picture every few seconds to check how fast the phone's graphics chip is.",
+	},
+	{
+		n: 2107,
+		date: "2026-12-24",
+		text: "Fixed a problem that kept part of some 3D games from being built, after a player who had been on the bench came back in.",
 	},
 	{
 		n: 2106,
