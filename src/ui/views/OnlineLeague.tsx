@@ -297,16 +297,12 @@ const Gms = ({
 				</span>
 				<SimHereButton />
 			</div>
-			{mpCommissioner ? (
-				<div className="mt-3">
-					<div className="mb-2">You're the commissioner.</div>
-					{commissionerLink ? (
-						<CopyableText
-							label="Whoever opens this link is one too"
-							value={commissionerLink}
-						/>
-					) : null}
-				</div>
+			{mpCommissioner && commissionerLink ? (
+				<CopyableText
+					className="mt-3"
+					label="You're the commissioner. Whoever opens this link is too"
+					value={commissionerLink}
+				/>
 			) : null}
 		</div>
 	);

@@ -12,9 +12,9 @@ It belongs to whoever's league it is, in a Google project of their own. Nobody
 else has anything to run or look after for it: it takes the game's updates in
 from the site by itself (`builds.ts`), as a browser does.
 
-**Commissioners.** A device that joined with the commissioner's invite shows
+**Commissioners.** A device that joined with the commissioners' link shows
 everything the device in charge of simming would, and what is pressed there
-goes to the server as an order with the invite's key
+goes to the server as an order with the link's key
 (`src/worker/core/sync/leagueServer.ts`), played by `commissioner.ts`. The room
 holds only the key's hash. A sim of many days is saved a day at a time, with
 GMs' moves in between, and goes on with every device closed. Any other device
@@ -24,6 +24,11 @@ plays on their own device is kept off by `control/simDay`, as between devices.
 **Ready-ups.** Once every team has readied up for what is next (a pick, a day
 of free agency, the next part of the season, a stop), the server does it, as
 one of their devices would have. Any device calls it for that.
+
+**Its copy.** A full one of its own in Cloud Storage, renewed as versions pile
+up. The devices keep another in the room, for whoever opens the league's link
+(`src/worker/core/sync/roomKeeper.ts`), and let go of the versions before it: a
+server that has slept through them goes on from that one.
 
 No league has one yet: it has run with made-up leagues only (`trial/`), and
 there is no setting one up from the game. GMs' own moves still go straight to
