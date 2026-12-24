@@ -1573,6 +1573,8 @@ export type GameAttributesLeague = {
 		season: number;
 		day: number;
 		races: Record<string, number[]>;
+		// Each race's favorite, and since when.
+		favorites?: Record<string, RaceFavorite>;
 	}[];
 	collegeConfs?: CollegeConf[];
 	// Seasons of college box scores kept, this one included (Alex, 12-04:
@@ -2106,6 +2108,18 @@ export type League = {
 		startedAt: number;
 		failures: number;
 	};
+};
+
+// An award race's favorite (core/awards/awardRacePulses.ts).
+export type RaceFavorite = {
+	pid: number;
+	// His chance of winning it, by how much of the season says so.
+	sure: number;
+	// The day he became it, and whose place he took.
+	since: number;
+	from?: number;
+	// The day it was all but won.
+	away?: number;
 };
 
 export type LogEventType =

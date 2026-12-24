@@ -1,4 +1,5 @@
 import { formatGameDate } from "../../../common/calendarDates.ts";
+import { collegeTourneyUrlParts } from "../../../common/collegePlayoffSeries.ts";
 import type { HubNews } from "../../../worker/util/leagueNews.ts";
 import { helpers } from "../../util/helpers.ts";
 import { Logo } from "./GameCard.tsx";
@@ -30,7 +31,11 @@ export const useNewsHref = (season: number) => {
 			case "standings":
 				return helpers.leagueUrl(["standings", season, ...level]);
 			case "playoffs":
-				return helpers.leagueUrl(["playoffs", season, ...level]);
+				return helpers.leagueUrl(
+					college
+						? collegeTourneyUrlParts(season, link.page)
+						: ["playoffs", season],
+				);
 			case "draft":
 				return helpers.leagueUrl(["draft_history", season]);
 			case "history":
@@ -44,6 +49,9 @@ export const useNewsHref = (season: number) => {
 		}
 	};
 };
+
+// (More than a line of the rest is its own page's.)
+const SHORT = 52;
 
 export const HeadlineList = ({
 	items,
@@ -73,11 +81,20 @@ export const HeadlineList = ({
 									{item.headline}
 								</a>
 								<small>
-									{item.kind === "injury"
-										? item.detail
-										: item.date
-											? formatGameDate(item.date, "monthDay")
-											: null}
+									{[
+										item.detail && item.detail.length <= SHORT
+											? item.detail
+											: undefined,
+										item.date
+											? // (Never broken over two lines.)
+												formatGameDate(item.date, "monthDay").replaceAll(
+													" ",
+													"\u00A0",
+												)
+											: undefined,
+									]
+										.filter(Boolean)
+										.join(" · ")}
 								</small>
 							</span>
 						</li>

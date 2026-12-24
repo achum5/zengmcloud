@@ -1,5 +1,10 @@
 import helpers from "./helpers.ts";
-import { confInProse, fame, type HubNews, type NewsMan } from "./leagueNews.ts";
+import {
+	confInProse,
+	type HubNews,
+	type NewsMan,
+	type NewsPerson,
+} from "./leagueNews.ts";
 
 // THE NEWS FEED'S OTHER STORIES, in words: beside the deals, injuries and
 // races the Daily Schedule's headlines have too (leagueNews.ts), what only a
@@ -12,7 +17,7 @@ export type Club = { tid: number; name: string; college?: boolean };
 const v = (club: Club, plural: string, singular = `${plural}s`) =>
 	club.college ? singular : plural;
 
-export type Named = { pid: number; name: string; value: number; tid: number };
+export type Named = NewsPerson & { tid: number };
 const manOf = ({ pid, name, tid }: Named): NewsMan => ({ pid, name, tid });
 const link = (p: { pid: number }) => ({ type: "player" as const, pid: p.pid });
 
@@ -65,51 +70,16 @@ export const returnNews = ({
 	kind: "return",
 	headline: `${p.name} returns after missing ${missed} games`,
 	detail: line,
-	weight: 4 + fame(p.value) * 0.8 + Math.min(missed, 40) * 0.4,
+	weight:
+		4 +
+		p.fame * (0.25 + Math.min(missed, 18) / 24) +
+		Math.min(missed, 40) * 0.2,
 	tids: [p.tid],
 	man: manOf(p),
 	link: { type: "game", gid, tid: p.tid },
 });
 
 // ---------------------------------------------------------------- STANDINGS
-// A streak is told at round numbers, not every night it grows.
-const streakIsNews = (won: boolean, n: number) =>
-	won
-		? n === 7 || n === 10 || (n > 10 && n % 5 === 0)
-		: n === 8 || n === 12 || (n > 12 && n % 5 === 0);
-
-export const streakNews = (
-	club: Club,
-	won: boolean,
-	n: number,
-	record: string,
-): HubNews | undefined =>
-	streakIsNews(won, n)
-		? {
-				key: `streak${club.tid}-${n}`,
-				kind: "streak",
-				headline: `${club.name} ${won ? v(club, "win") : v(club, "lose")} ${helpers.ordinal(n)} straight`,
-				detail: `${won ? "Up" : "Down"} to ${record}`,
-				weight: won ? 16 + 2 * n : 10 + 1.5 * n,
-				tids: [club.tid],
-				link: { type: "team", tid: club.tid },
-			}
-		: undefined;
-
-export const firstPlaceNews = (
-	club: Club,
-	conf: string,
-	record: string,
-): HubNews => ({
-	key: `first${club.tid}-${record}`,
-	kind: "standings",
-	headline: `${club.name} ${v(club, "move")} into first in the ${confInProse(conf)}`,
-	detail: record,
-	weight: 30,
-	tids: [club.tid],
-	link: { type: "standings" },
-});
-
 // The clubs a night settled something for, told together.
 const SETTLED: Record<
 	string,
@@ -155,7 +125,12 @@ const SETTLED: Record<
 export const settledIn = (text: string) =>
 	Object.keys(SETTLED).find((action) => text.endsWith(`${action}.`));
 
-export const settledNews = (action: string, clubs: Club[]): HubNews => {
+export const settledNews = (
+	action: string,
+	clubs: Club[],
+	// Its conference, where a seed is one's.
+	conf?: string,
+): HubNews => {
 	const { one, many, short, weight } = SETTLED[action]!;
 	return {
 		key: `settled-${short}-${clubs.map((c) => c.tid).join("-")}`,
@@ -163,7 +138,11 @@ export const settledNews = (action: string, clubs: Club[]): HubNews => {
 		headline: `${listOf(
 			clubs.map((c) => c.name),
 			3,
-		)} ${clubs.length === 1 ? one : many}`,
+		)} ${clubs.length === 1 ? one : many}${
+			conf !== undefined && clubs.length === 1 && short === "No. 1 seed"
+				? ` in the ${confInProse(conf)}`
+				: ""
+		}`,
 		weight,
 		tids: clubs.map((c) => c.tid),
 		link: { type: "standings" },
@@ -179,7 +158,7 @@ export type AwardFact = {
 
 // What he won, as its event says it (core/awards/awardsByPlayer.ts,
 // collegeEventText.ts awardText).
-const awardIn = (text: string) => {
+export const awardIn = (text: string) => {
 	const team = /\bmade the (.+?)\.?$/.exec(text);
 	if (team) {
 		return { kind: "team" as const, name: team[1]! };
@@ -196,8 +175,11 @@ const PLACE_TEAM =
 	/^(First|Second|Third|Fourth|Fifth|\d+(?:st|nd|rd|th)) Team /;
 
 // What an award is worth: the season's best man first, then the title's.
-const awardWeight = (name: string) =>
-	/^(MVP|Most Valuable Player|(National )?Player of the Year)$/.test(name)
+const awardWeight = (award: string) => {
+	const name = award.replace(/^College /, "");
+	return /^(MVP|Most Valuable Player|(National )?Player of the Year)$/.test(
+		name,
+	)
 		? 74
 		: /^Finals MVP|Most Outstanding/.test(name)
 			? 70
@@ -208,6 +190,7 @@ const awardWeight = (name: string) =>
 					: /MVP|of the Year|Most Improved/.test(name)
 						? 48
 						: 36;
+};
 
 // An award night's news: each man's award its own story, a team of them one
 // story however many made it, and a season's statistical leaders one.
@@ -265,8 +248,7 @@ export const awardNews = (
 			link: link(p),
 		});
 	}
-	const best = (men: Named[]) =>
-		[...men].sort((a, b) => b.value - a.value).map((p) => p);
+	const best = (men: Named[]) => [...men].sort((a, b) => b.value - a.value);
 	const group = (
 		name: string,
 		headline: string,
@@ -460,7 +442,7 @@ export const rumorNews = ({
 		key: `rumor${eid}`,
 		kind: "rumor",
 		...(headline ? { headline, detail: text } : headAndRest(text)),
-		weight: 14 + 6 * tier + fame(p.value) * 0.5,
+		weight: 14 + 6 * tier + p.fame * 0.5,
 		tids: [
 			...new Set(
 				[team, seller, ...buyers].flatMap((club) => (club ? [club.tid] : [])),
@@ -493,8 +475,8 @@ export const collegeSigningNews = ({
 		: `${club.name} ${v(club, "land")} ${stars > 0 ? `${stars}-star ` : ""}recruit ${p.name}`,
 	...(from ? { detail: `From ${from.name}` } : {}),
 	weight: from
-		? 8 + fame(p.value) * 1.4
-		: [0, 0, 0, 8, 22, 44][Math.min(5, stars)]! + fame(p.value) * 0.4,
+		? 8 + p.fame * 1.4
+		: [0, 0, 0, 8, 22, 44][Math.min(5, stars)]! + p.fame * 0.4,
 	tids: [club.tid, ...(from ? [from.tid] : [])],
 	man: manOf(p),
 	link: link(p),
@@ -569,7 +551,7 @@ export const declaredNews = ({
 				key: `draft-${key}-${p.pid}`,
 				kind: "draft",
 				headline: `${p.name} ${says}`,
-				weight: 20 + fame(p.value) - i,
+				weight: 20 + p.fame - i,
 				tids: [p.tid],
 				man: manOf(p),
 				link: link(p),
@@ -610,7 +592,7 @@ export const retiredNews = ({
 	kind: "retired",
 	headline: `${p.name} retires after ${seasons === 1 ? "one season" : `${seasons} seasons`}`,
 	...(honors.length > 0 ? { detail: honors.join(", ") } : {}),
-	weight: fame(p.value) * 1.1 + Math.min(seasons, 15) * 0.4,
+	weight: p.fame * 1.1 + Math.min(seasons, 15) * 0.4,
 	tids: p.tid >= 0 ? [p.tid] : [],
 	man: manOf(p),
 	link: link(p),

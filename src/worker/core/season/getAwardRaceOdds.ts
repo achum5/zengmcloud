@@ -45,7 +45,8 @@ type WithPlayers<R, Extra> = R extends { players: (infer P)[] }
 export type ScoredRace = WithPlayers<AwardRace, { awardScore: number }>;
 export type PricedRace = WithPlayers<
 	AwardRace,
-	{ awardScore: number; odds: number }
+	// (`chance`: of winning it, 0 to 1, before the price's hold.)
+	{ awardScore: number; chance: number; odds: number }
 >;
 
 const individualRaces = (out: RaceOutput): AwardRace[] =>
@@ -235,6 +236,7 @@ const getAwardRaceOdds = async (
 
 		const players = race.players.map((p, i) => ({
 			...p,
+			chance: probs[i] ?? 0,
 			// Award bets carry the heavier futures hold and the same cap as every
 			// other bet. The Award Races page and the Sportsbook both read this, so
 			// they show identical (taxed) prices.
