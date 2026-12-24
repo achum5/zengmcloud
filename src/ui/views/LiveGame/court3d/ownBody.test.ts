@@ -9,7 +9,7 @@ import {
 	withBody,
 } from "./evaluate.ts";
 import { clearAsDrawn, handsKeptOff, handsOffBodies } from "./handsOff.ts";
-import { armClear, newSolid, solidInto } from "./ownBody.ts";
+import { armClear, heldClear, newSolid, solidInto } from "./ownBody.ts";
 import {
 	ANIMS,
 	type AnimName,
@@ -130,4 +130,51 @@ describe("in a game", () => {
 		assert.isAbove(posed, 50);
 		assert.isBelow(drawn / posed, 0.2, `${drawn} of ${posed}`);
 	}, 120_000);
+});
+
+describe("the ball he holds, out of his own legs", () => {
+	// (Stood well down in his stance, his thighs out in front of him.)
+	const q = poseAt("guard", 0);
+	const sk = skeleton(body, q);
+	const S = solidInto(newSolid(), body, sk, 0, bowed(q, sk));
+	const { root, mid } = sk.legR;
+	const on = (k: number): V3 => ({
+		f: root.f + (mid.f - root.f) * k,
+		s: root.s + (mid.s - root.s) * k,
+		u: root.u + (mid.u - root.u) * k,
+	});
+	const gone = (p: V3): V3 => {
+		const by = heldClear(S, p, []);
+		return by ? { f: p.f + by.f, s: p.s + by.s, u: p.u + by.u } : p;
+	};
+
+	test("held in the middle of his thigh, it comes out in front of it", () => {
+		for (const k of [0.4, 0.6, 0.8]) {
+			const was = on(k);
+			const now = gone(was);
+			assert.isAbove(now.f - was.f, 0.3);
+			// (Out of it: from the nearest of the line down the middle of it.)
+			const least = Math.min(...PHASES.map((x) => off(now, on(x))));
+			assert.isAbove(least, 0.6);
+			assert.isBelow(off(gone(now), now), 0.05);
+		}
+	});
+
+	test("out in front of his legs, it stays where it is", () => {
+		const at = { ...on(0.6), f: mid.f + 1 };
+		assert.strictEqual(gone(at), at);
+	});
+
+	test("brought down past his thigh, it goes round it without a jump", () => {
+		let was: V3 | undefined;
+		let most = 0;
+		for (let u = root.u + 1.2; u > mid.u - 0.6; u -= 0.01) {
+			const now = gone({ f: on(0.8).f + 0.25, s: on(0.8).s, u });
+			if (was) {
+				most = Math.max(most, off(now, was));
+			}
+			was = now;
+		}
+		assert.isBelow(most, 0.08);
+	});
 });
