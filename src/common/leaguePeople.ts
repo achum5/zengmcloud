@@ -105,6 +105,8 @@ export const mayChangeTeam = (
 			to.assistant === true ||
 			there === undefined ||
 			there.id === who?.id ||
+			// (Their own, for somebody else.)
+			there.id === by?.id ||
 			isBelow(there, by))
 	);
 };

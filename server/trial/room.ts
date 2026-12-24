@@ -2,7 +2,7 @@
 // put online on the trial's server, as the game does it: its copy in the room
 // (src/worker/core/sync/roomDoor.ts), then /start with the owner's key
 // (OWNER_KEY). On the auto play schedule asked for (MINUTES: real-time days,
-// each that long). COMMISSIONER is its commissioners' key.
+// each that long). COMMISSIONER is its commissioner's key.
 
 import "../shims.ts";
 import "../../src/worker/index.ts";
@@ -42,6 +42,11 @@ const response = await fetch(`${google.wakeUrl}/start/${code}`, {
 		key: process.env.OWNER_KEY,
 		commissioner: hashOfKey(commissioner),
 		tid: 0,
+		seat: {
+			name: "Commissioner",
+			key: hashOfKey(commissioner),
+			uid: "nobody's",
+		},
 	}),
 });
 if (!response.ok) {
