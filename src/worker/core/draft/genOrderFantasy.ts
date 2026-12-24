@@ -27,6 +27,7 @@ const genOrderFantasy = async (
 
 	await league.setGameAttributes({
 		numDraftPicksCurrent: numRounds * tids.length,
+		draftNow: undefined,
 	});
 };
 

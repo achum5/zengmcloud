@@ -4,6 +4,8 @@ import { canBeDrafted } from "./canBeDrafted.ts";
 import getOrder from "./getOrder.ts";
 import { selectPlayer } from "./selectPlayer.ts";
 import { holdRoomForAdvance } from "../sync/advanceLease.ts";
+import { draftBoards } from "../sync/draftBoard.ts";
+import { draftTradesOn } from "../sync/draftNight.ts";
 import { idb } from "../../db/index.ts";
 import { g, local, lock } from "../../util/index.ts";
 import type {
@@ -142,6 +144,10 @@ const runPicks = async (
 		}
 		playersAll.sort((a, b) => b.value - a.value);
 
+		// What GMs have asked for, for the picks made for them.
+		const boardOf =
+			expansionDraft.phase === "draft" ? undefined : await draftBoards();
+
 		// Picks already put on the market while on the clock.
 		const looked = new Set<number>();
 
@@ -205,6 +211,7 @@ const runPicks = async (
 				if (
 					smartVanillaOn() &&
 					g.get("smartCpuDraftTrades") &&
+					draftTradesOn() &&
 					g.get("phase") === PHASE.DRAFT &&
 					!looked.has(dp.dpid)
 				) {
@@ -217,6 +224,10 @@ const runPicks = async (
 				}
 
 				draftPicks.shift();
+
+				const asked = boardOf?.(dp.tid)
+					.map((pid) => playersAll.find((p) => p.pid === pid))
+					.find((p) => p !== undefined);
 
 				const teamPlayers = await idb.cache.players.indexGetAll(
 					"playersByTid",
@@ -247,9 +258,11 @@ const runPicks = async (
 				// The smart CPU takes the prospect worth the most to the team by
 				// its worth (smartCpu/draft.ts).
 				const selection =
+					asked ??
 					(smartVanillaOn() && g.get("phase") === PHASE.DRAFT
 						? (await smartDraftChoice(dp, playersAll)).choice
-						: undefined) ?? choice(playersAll, score);
+						: undefined) ??
+					choice(playersAll, score);
 
 				const pid = selection.pid;
 				await selectPlayer(dp, pid);

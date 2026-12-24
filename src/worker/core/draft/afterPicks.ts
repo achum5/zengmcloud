@@ -19,6 +19,7 @@ const afterPicks = async (draftOver: boolean, conditions: Conditions = {}) => {
 	if (draftOver) {
 		await league.setGameAttributes({
 			numDraftPicksCurrent: undefined,
+			draftNow: undefined,
 		});
 
 		const currentPhase = g.get("phase");

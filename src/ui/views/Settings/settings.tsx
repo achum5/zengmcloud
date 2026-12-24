@@ -38,6 +38,19 @@ import {
 	DraftTrades,
 	OpenTeams,
 } from "./DifficultyBox.tsx";
+import {
+	ClockHoursField,
+	clockHours,
+	DraftStartField,
+	PickTimeField,
+	PickTimeRounds,
+	pickTimes,
+} from "./DraftNightBox.tsx";
+import {
+	isDraftHours,
+	isDraftPickTime,
+	isDraftTime,
+} from "../../../common/draftTimes.ts";
 import { JerseyNumbersEditor } from "./JerseyNumbersEditor.tsx";
 import type {
 	GameAttributesLeague,
@@ -791,6 +804,108 @@ export const settings: Setting[] = (
 			type: "bool",
 			description:
 				"NBA-like tournament to determine the lowest seeded playoff teams.",
+		},
+		{
+			category: "Draft",
+			key: "draftStart",
+			name: "Draft Start",
+			showOnlyIf: ({ onlineLeague }) => onlineLeague,
+			type: "string",
+			description: "The lottery starts the same way, the day before.",
+			descriptionLong: (
+				<>
+					<p>
+						At a set time, the lottery is the day after the Finals, and the
+						draft the day after that. Nothing starts early.
+					</p>
+					<p>
+						Set times need auto play. Without it, the draft starts when
+						everybody is ready.
+					</p>
+				</>
+			),
+			customForm: (props) => <DraftStartField {...props} />,
+			partners: ["draftStartTime"],
+		},
+		{
+			category: "Draft",
+			key: "draftStartTime",
+			name: "Draft Start Time",
+			type: "string",
+			hidden: true,
+			validator: (value, output) => {
+				if (output.draftStart === "time" && !isDraftTime(value)) {
+					throw new Error("Not a time of day");
+				}
+			},
+		},
+		{
+			category: "Draft",
+			key: "draftPickTime",
+			name: "Time Per Pick",
+			showOnlyIf: ({ onlineLeague }) => onlineLeague,
+			type: "custom",
+			stringify: pickTimes.stringify,
+			parse: pickTimes.parse,
+			descriptionLong:
+				"Empty is no limit. Each round can have a time of its own. It counts while auto play is on.",
+			customForm: (props) => <PickTimeField {...props} />,
+			customFormBelow: (props) => <PickTimeRounds {...props} />,
+			validator: (value) => {
+				if (!isDraftPickTime(value)) {
+					throw new Error("That's too long");
+				}
+			},
+		},
+		{
+			category: "Draft",
+			key: "draftClock",
+			name: "Clock Runs",
+			showOnlyIf: ({ onlineLeague }) => onlineLeague,
+			type: "string",
+			parse: clockHours.parse,
+			descriptionLong:
+				"Nobody loses a pick outside these hours, but they can still make it. Empty is all day.",
+			customForm: (props) => <ClockHoursField {...props} />,
+			validator: (value) => {
+				if (!isDraftHours(value)) {
+					throw new Error("Not a time of day");
+				}
+			},
+		},
+		{
+			category: "Draft",
+			key: "draftTimeOut",
+			name: "When Time Runs Out",
+			showOnlyIf: ({ onlineLeague }) => onlineLeague,
+			type: "string",
+			maxWidth: true,
+			values: [
+				{ key: "board", value: "Pick from the GM's draft board, then the CPU" },
+				{ key: "cpu", value: "The CPU picks" },
+				{ key: "skip", value: "Skip them, and they can pick later" },
+			],
+			descriptionLong:
+				"A GM who is Away gets a pick from their board or the CPU right away.",
+		},
+		{
+			category: "Draft",
+			key: "draftCpuSeconds",
+			name: "Seconds Between CPU Picks",
+			showOnlyIf: ({ onlineLeague }) => onlineLeague,
+			type: "int",
+			validator: (value) => {
+				if (value < 0 || value > 3600) {
+					throw new Error("Value must be between 0 and 3600");
+				}
+			},
+		},
+		{
+			category: "Draft",
+			key: "draftTrades",
+			name: "Trades During the Draft",
+			showOnlyIf: ({ onlineLeague }) => onlineLeague,
+			type: "bool",
 		},
 		{
 			category: "Draft",

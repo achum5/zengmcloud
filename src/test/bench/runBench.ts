@@ -464,6 +464,7 @@ export const makeBench = (options: BenchOptions) => {
 			phase: g.get("phase"),
 			spectator: g.get("spectator"),
 			tradesAfterDeadline: g.get("tradesAfterDeadline"),
+			draftTrades: true,
 		});
 
 	// trade.propose's test, step for step, without the trade.

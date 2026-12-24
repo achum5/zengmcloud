@@ -7,6 +7,11 @@
 // (src/worker/core/sync/FirebaseTransport.ts), so today's game can be in a
 // room a server runs.
 
+import {
+	LOTTERY_LEAD_MS,
+	LOTTERY_PICK_MS,
+	lotteryOver,
+} from "../src/common/draftTimes.ts";
 import type { OnlinePeople } from "../src/common/leaguePeople.ts";
 import {
 	SERVER_ID,
@@ -316,6 +321,10 @@ export class GoogleRoom implements Room {
 		return ready?.data.ready ?? {};
 	}
 
+	async draftBoards() {
+		const [boards] = await this.docs(["control/draftBoard"]);
+		return boards?.data.boards ?? {};
+	}
 	async faBoards() {
 		const [boards] = await this.docs(["control/faBoard"]);
 		return boards?.data.boards ?? {};
@@ -448,6 +457,7 @@ export class GoogleRoom implements Room {
 		host,
 		tell,
 		games,
+		reveal,
 		simDay,
 		people,
 		boards,
@@ -521,6 +531,21 @@ export class GoogleRoom implements Room {
 		if (people) {
 			last.push(this.set("control/gms", people));
 		}
+		if (reveal) {
+			const startedAt = at + LOTTERY_LEAD_MS;
+			last.push(
+				this.set("control/lotteryReveal", {
+					holderId: SERVER_ID,
+					byName: SERVER_NAME,
+					active: true,
+					season: reveal.season,
+					revealed: -1,
+					startedAt,
+					every: LOTTERY_PICK_MS,
+					expiresAt: lotteryOver(startedAt, reveal.picks),
+				}),
+			);
+		}
 		if (saves) {
 			last.push(this.saveList(saves));
 		}
@@ -537,6 +562,7 @@ export class GoogleRoom implements Room {
 			],
 			["draftReady", "ready", boards?.ready ?? {}],
 			["faBoard", "boards", boards?.wanted ?? {}],
+			["draftBoard", "boards", boards?.picks ?? {}],
 		] as const) {
 			const keys = Object.keys(entries);
 			if (keys.length > 0) {
