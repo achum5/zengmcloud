@@ -42,12 +42,20 @@ for METHOD in GET DELETE; do
 done
 
 echo "== The second one ends"
-LEAGUE="https://firestore.googleapis.com/v1/projects/$PROJECT/databases/(default)/documents/leagues/$ROOM"
+LEAGUES="https://firestore.googleapis.com/v1/projects/$PROJECT/databases/(default)/documents/leagues"
 left() {
-	echo "$(ask "$LEAGUE/control?pageSize=300" | jq '.documents | length') documents, $(gcloud storage ls "gs://$BUCKET/rooms/$ROOM/" 2>/dev/null | wc -l) copies"
+	echo "$(ask "$LEAGUES/$ROOM/control?pageSize=300" | jq '.documents | length') documents, $(gcloud storage ls "gs://$BUCKET/rooms/$ROOM/" 2>/dev/null | wc -l) copies"
 }
 end() { curl -s -o /dev/null -w '%{http_code}' -X POST -d "{\"key\": \"$1\"}" "$WAKE_URL/end/$ROOM"; }
 echo "Before: $(left). For a stranger: $(end nobody). For its commissioner: $(end "$COMMISSIONER"). After: $(left), $(gcloud storage ls "gs://$BUCKET/saves/$ROOM/" | wc -l) files of saves"
+
+echo "== What the server's owner sees, and nobody else"
+newRoom /tmp/league.gz off
+seen() { curl -s -w '\n%{http_code}' -X POST -d "{\"key\": \"$1\"}" "$WAKE_URL/leagues"; }
+echo "A stranger: $(seen nobody | tail -1)"
+seen "$OWNER_KEY" | sed '$d' | jq -c 'del(.leagues[].code) | .leagues[].gms |= length'
+echo "The last league ended by the owner: $(end "$OWNER_KEY"). After: $(left)"
+echo "Leagues now: $(seen "$OWNER_KEY" | sed '$d' | jq '.leagues | length')"
 
 echo "== What the server says it did"
 sleep 15

@@ -28,7 +28,7 @@ const placeNearby = () => {
 // What sets the server up, in the terminal Google gives everybody in the browser
 // (public/multiplayer_setup.py). On a phone that terminal can't be pasted into:
 // there it's a line to type.
-const SetupCommand = () => {
+export const SetupCommand = () => {
 	const site = location.origin;
 	const [typed] = useState(
 		() => window.matchMedia("(pointer: coarse)").matches,
@@ -71,9 +71,12 @@ const SetupCommand = () => {
 export const ServerField = ({
 	home,
 	setHome,
+	linked = true,
 }: {
 	home: LeagueHome | undefined;
 	setHome: (home: LeagueHome | undefined) => void;
+	// To what is on it (views/MultiplayerSetup.tsx).
+	linked?: boolean;
 }) => {
 	const [text, setText] = useState(home ? nameOfHome(home) : "");
 	const [problem, setProblem] = useState<string | undefined>();
@@ -168,6 +171,11 @@ export const ServerField = ({
 				/>
 				{problem ? <div className="invalid-feedback">{problem}</div> : null}
 				{looking ? <div className="form-text">Connecting...</div> : null}
+				{home && linked ? (
+					<div className="form-text">
+						<a href="/multiplayer_setup">Leagues and cost</a>
+					</div>
+				) : null}
 			</div>
 		</>
 	);
