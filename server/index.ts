@@ -64,6 +64,9 @@ const wakeOnce = async (
 // (`alarm`: when it was asked for, for one of the league's own.)
 const wake = (code: string, alarm: number | undefined) => {
 	let next = waiting.get(code);
+	if (up?.code === code) {
+		up.host.nudge();
+	}
 	if (!next) {
 		const alarms: number[] = [];
 		const report = last.then(() => {

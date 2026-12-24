@@ -9,18 +9,20 @@
 import api from "../src/worker/api/index.ts";
 import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
+import type { OrderAnswer } from "../src/common/leagueServer.ts";
 import type { Conditions } from "../src/common/types.ts";
+import { asUser } from "./league.ts";
 
 export type Order = {
 	id: string;
 	tid: number;
 	name: string;
 	param: any;
+	// A commissioner's (commissioner.ts).
+	key?: string;
 	// When the room took it in (the cloud's clock).
 	at: number;
 };
-
-export type Answer = { ok: true } | { ok: false; why: string };
 
 const conditions = {} as Conditions;
 const main = api.main as any;
@@ -113,15 +115,15 @@ const PLAYS: Record<string, (param: any, tid: number) => Promise<void>> = {
 };
 
 // Undefined: it broke off partway, and the league it was played on is no good.
-export const playOrder = async (order: Order): Promise<Answer | undefined> => {
+export const playOrder = async (
+	order: Order,
+): Promise<OrderAnswer | undefined> => {
 	const run = Object.hasOwn(PLAYS, order.name) ? PLAYS[order.name] : undefined;
 	if (!run || !g.get("userTids").includes(order.tid)) {
 		return { ok: false, why: "That isn't something a GM can do here." };
 	}
-	const before = g.get("userTid");
-	g.setWithoutSavingToDB("userTid", order.tid);
 	try {
-		await run(order.param ?? {}, order.tid);
+		await asUser(order, () => run(order.param ?? {}, order.tid));
 		return { ok: true };
 	} catch (error) {
 		if (error instanceof Refused) {
@@ -129,7 +131,5 @@ export const playOrder = async (order: Order): Promise<Answer | undefined> => {
 		}
 		console.error(`Order ${order.id} (${order.name}) failed`, error);
 		return undefined;
-	} finally {
-		g.setWithoutSavingToDB("userTid", before);
 	}
 };

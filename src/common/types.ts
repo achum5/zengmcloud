@@ -13,6 +13,7 @@ import type {
 	CollegeHistoryCareer,
 	CollegeHistoryPlan,
 } from "./collegeTypes.ts";
+import type { Said } from "./leagueServer.ts";
 import type { TeamRotation } from "./rotation.ts";
 import type { TradedAwayEntry } from "./tradeMood.ts";
 import type {
@@ -266,6 +267,9 @@ export type Conditions = {
 	// Run for a link's quick look (worker/api/linkPreview.ts), not opened: the
 	// page isn't seen, so nothing is marked as seen.
 	peek?: boolean;
+	// Asked of a league's own server, which has no screen (common/leagueServer.ts):
+	// what would have come up on it, for the device that asked.
+	asked?: { said: Said[]; goTo?: string };
 };
 
 export type DraftLotteryResultArray<Completed = boolean> = {
@@ -2365,6 +2369,9 @@ export type SyncedAutoPlay = {
 	// own game tonight to play (or to finish). It goes on past nextRunAt till
 	// they have.
 	waitsFor?: number[];
+	// Why there's no next sim, from a league's own server: whoever set the
+	// schedule isn't looking at the one running it.
+	paused?: string;
 };
 
 // A live-sim broadcast this device is part of, mirrored into UI local state so
@@ -3966,6 +3973,10 @@ export type Local = {
 
 		// Time in milliseconds of the start of auto play
 		start: number;
+
+		// Whoever started it takes each step itself (a league's own server,
+		// which saves one before the next).
+		byStep?: boolean;
 	};
 	autoSave: boolean;
 	email: string | undefined;

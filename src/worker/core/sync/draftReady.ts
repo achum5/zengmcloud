@@ -1641,15 +1641,21 @@ export const capDraftReadyForOnePick = async (dpid: number | undefined) => {
 // May the ordinary sim cross this stop? Only once every team has readied up for
 // it, and only a stop the timer plays (timerCrossesStop) - the rest are crossed
 // by the evaluator. Registered with the gate while the evaluator runs.
-const roomReadyForTimerStop = (stop: SimStopPoint): boolean => {
-	if (!currentTransport || !readyKnown || !timerCrossesStop(stop)) {
-		return false;
-	}
+const roomReadyForTimerStop = (stop: SimStopPoint): boolean =>
+	currentTransport !== undefined &&
+	readyKnown &&
+	timerCrossesStop(stop) &&
+	everyTeamReadyFor(stop, latestReady);
+
+export const everyTeamReadyFor = (
+	stop: SimStopPoint,
+	ready: Record<string, DraftReadyEntry | null | undefined> | undefined,
+) => {
 	const userTids = g.get("userTids");
 	return (
 		userTids.length > 0 &&
-		readyTeamTids(latestReady, userTids, stageKeyNow(), stopStep(stop))
-			.length === userTids.length
+		readyTeamTids(ready, userTids, stageKeyNow(), stopStep(stop)).length ===
+			userTids.length
 	);
 };
 

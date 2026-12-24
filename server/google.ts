@@ -7,10 +7,9 @@
 // (src/worker/core/sync/FirebaseTransport.ts), so today's game can be in a
 // room a server runs.
 
-import type { SyncedAutoPlay } from "../src/common/types.ts";
 import { ttlAtMsFor } from "../src/common/syncRetention.ts";
 import { call, GoogleError, Storage, type Google } from "./googleCalls.ts";
-import type { HostState, Room, RoomNow, Save } from "./host.ts";
+import type { HostState, Room, RoomNow, Save, Tell } from "./host.ts";
 
 // What the server signs as in the room.
 export const SERVER_ID = "server";
@@ -194,13 +193,14 @@ export class GoogleRoom implements Room {
 			if (!document) {
 				return [];
 			}
-			const { tid, name, param, at } = fromFields(document.fields);
+			const { tid, name, param, key, at } = fromFields(document.fields);
 			return [
 				{
 					id: document.name.split("/").at(-1) as string,
 					tid,
 					name,
 					param: typeof param === "string" ? JSON.parse(param) : undefined,
+					key: typeof key === "string" ? key : undefined,
 					at,
 				},
 			];
@@ -237,12 +237,18 @@ export class GoogleRoom implements Room {
 		return { action: data.action as string, serialized };
 	}
 
-	private authority(shown: SyncedAutoPlay): Write {
+	async readyUps() {
+		const [ready] = await this.docs(["control/draftReady"]);
+		return ready?.data.ready ?? {};
+	}
+
+	private authority({ autoPlay: shown, server }: Tell): Write {
 		// (Nulls where there's nothing, as a device writes it: a merge would
 		// keep what was there.)
 		return this.set("control/authority", {
 			holderName: SERVER_NAME,
-			autoPlay: {
+			server: { url: this.google.wakeUrl, ...server },
+			autoPlay: shown && {
 				enabled: shown.enabled,
 				nextRunAt: shown.nextRunAt ?? null,
 				rules: shown.rules,
@@ -254,6 +260,7 @@ export class GoogleRoom implements Room {
 					? { ...shown.clock, toEt: shown.clock.toEt ?? null }
 					: null,
 				waitsFor: shown.waitsFor ?? null,
+				paused: shown.paused,
 			},
 		});
 	}
@@ -264,7 +271,7 @@ export class GoogleRoom implements Room {
 		payloads,
 		answers,
 		host,
-		shown,
+		tell,
 		games,
 	}: Save): Promise<boolean> {
 		const at = Date.now();
@@ -323,8 +330,8 @@ export class GoogleRoom implements Room {
 				{ on: this.stamps.host },
 			),
 		);
-		if (shown) {
-			last.push(this.authority(shown));
+		if (tell) {
+			last.push(this.authority(tell));
 		}
 		if (games.length > 0) {
 			last.push({
@@ -418,7 +425,10 @@ export class GoogleRoom implements Room {
 		return this.storage.drop(path);
 	}
 
-	async wakeAt(at: number, again = false) {
+	async wakeAt(
+		at: number,
+		{ again = false, early = 0 }: { again?: boolean; early?: number } = {},
+	) {
 		const { location, name } = this.google.queue;
 		const queue = `projects/${this.google.project}/locations/${location}/queues/${name}`;
 		const host = this.google.hosts?.tasks;
@@ -433,7 +443,7 @@ export class GoogleRoom implements Room {
 							// (Asked for twice, it comes once. A name it has had is refused
 							// for hours after.)
 							name: `${queue}/tasks/${this.code}-${at}${again ? `-${Date.now()}` : ""}`,
-							scheduleTime: new Date(at).toISOString(),
+							scheduleTime: new Date(at - early).toISOString(),
 							dispatchDeadline: "1800s",
 							httpRequest: {
 								url: `${this.google.wakeUrl}/wake/${this.code}?at=${at}`,

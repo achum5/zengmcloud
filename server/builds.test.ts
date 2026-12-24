@@ -14,7 +14,7 @@ const NAMES = '{"names":1}';
 const image: Build = { id: buildIdOf("image"), data: [] };
 
 class Files {
-	kept = new Map<string, Uint8Array>();
+	kept = new Map<string, Uint8Array<ArrayBuffer>>();
 	async get(path: string) {
 		return this.kept.get(path);
 	}

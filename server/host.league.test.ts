@@ -4,7 +4,8 @@ import { LEAGUE_DATABASE_VERSION, PHASE } from "../src/common/constants.ts";
 import { makeSeededRandom } from "../src/common/random.ts";
 import { newRule } from "../src/common/scheduleTime.ts";
 import { createArenaLeague } from "../src/test/arena/runLeague.ts";
-import { league, phase, player } from "../src/worker/core/index.ts";
+import { league, phase, player, season } from "../src/worker/core/index.ts";
+import { g } from "../src/worker/util/index.ts";
 import { changeTracker } from "../src/worker/db/changeTracker.ts";
 import { connectMeta, idb } from "../src/worker/db/index.ts";
 import { setAfterActionHook } from "../src/worker/core/sync/afterActionHook.ts";
@@ -13,8 +14,23 @@ import {
 	setLiveHoldHook,
 } from "../src/worker/core/sync/liveBroadcastHook.ts";
 import { clearRoomAutoPlay } from "../src/worker/core/sync/roomAutoPlayClock.ts";
-import { setTradeDeadlineGateActive } from "../src/worker/core/sync/tradeDeadlineGate.ts";
-import { LeagueHost, type HostState, type Room, type Save } from "./host.ts";
+import {
+	compressSerialized,
+	serializeChangeset,
+} from "../src/worker/core/sync/serialize.ts";
+import {
+	setRoomAgreedToStopCheck,
+	setRoomReadyRefresher,
+	setTradeDeadlineGateActive,
+} from "../src/worker/core/sync/tradeDeadlineGate.ts";
+import { hashOfKey } from "./commissioner.ts";
+import {
+	LeagueHost,
+	type HostState,
+	type Room,
+	type Save,
+	type Tell,
+} from "./host.ts";
 import {
 	applyVersion,
 	openCopy,
@@ -22,7 +38,8 @@ import {
 	sharedRows,
 	takeOverHooks,
 } from "./league.ts";
-import type { Answer, Order } from "./orders.ts";
+import type { OrderAnswer } from "../src/common/leagueServer.ts";
+import type { Order } from "./orders.ts";
 
 // THE SERVER AND ITS ROOM, over a night on the real clock: woken when it asked
 // to be and in between, brought down at the worst moments, with moves coming
@@ -39,6 +56,8 @@ let rosters: Map<number, number[]>;
 class MemoryRoom implements Room {
 	versions: { action: string; serialized: string }[] = [];
 	copies = new Map([["first", first]]);
+	// What the devices have been told, each time it was news.
+	told: Tell[] = [];
 	host: HostState = {
 		n: 0,
 		autoPlay: {
@@ -47,8 +66,9 @@ class MemoryRoom implements Room {
 			timeZone: "America/New_York",
 		},
 		copy: { version: 0, path: "first" },
+		commissioner: hashOfKey("the key"),
 	};
-	orders = new Map<string, Order & { answer?: Answer }>();
+	orders = new Map<string, Order & { answer?: OrderAnswer }>();
 	wakeUps: number[] = [];
 	// What goes wrong, a save at a time.
 	trouble: ((save: Save) => "before" | "after" | undefined) | undefined;
@@ -58,6 +78,23 @@ class MemoryRoom implements Room {
 		const id = `order${this.orders.size}`;
 		this.orders.set(id, { id, tid, name, param, at });
 		return id;
+	}
+	// A commissioner's ask, as a device sends it.
+	ask(name: string, param: unknown, { key = "the key", at = Date.now() } = {}) {
+		const id = this.send(0, name, param, at);
+		this.orders.get(id)!.key = key;
+		return id;
+	}
+	async call(type: string, name: string, param?: unknown, more = {}) {
+		const call = { type, name, param, tid: 0, ...more };
+		return this.ask("call", await compressSerialized(serializeChangeset(call)));
+	}
+	answer(id: string) {
+		return this.orders.get(id)!.answer!;
+	}
+	why(id: string) {
+		const answer = this.answer(id);
+		return answer.ok ? undefined : answer.why;
 	}
 	async read() {
 		this.readAt = this.host.n;
@@ -86,6 +123,9 @@ class MemoryRoom implements Room {
 		for (const { id, answer } of save.answers) {
 			this.orders.get(id)!.answer = answer;
 		}
+		if (save.tell) {
+			this.told.push(structuredClone(save.tell));
+		}
 		if (trouble === "after") {
 			throw new Error("The server went down");
 		}
@@ -103,6 +143,10 @@ class MemoryRoom implements Room {
 	}
 	async wakeAt(at: number) {
 		this.wakeUps.push(at);
+	}
+	ready = {};
+	async readyUps() {
+		return this.ready;
 	}
 }
 
@@ -131,13 +175,37 @@ const runTill = async (room: MemoryRoom, till: number) => {
 	}
 };
 
+// Woken till there is nothing left to do for a commissioner.
+const runUntilDone = async (room: MemoryRoom) => {
+	let failed = 0;
+	for (;;) {
+		try {
+			await server(room).wake();
+			if (!room.host.sim) {
+				return { failed };
+			}
+		} catch (error) {
+			assert.match((error as Error).message, /went down/);
+			failed += 1;
+		}
+	}
+};
+
 // The league as a league mate has it: every version on the first copy.
 const followed = async (room: MemoryRoom) => {
-	await openCopy(first);
+	await openCopy(room.copies.get("first")!);
 	for (const [i, { action, serialized }] of room.versions.entries()) {
 		await applyVersion(i + 1, action, serialized);
 	}
 	return sharedRows();
+};
+
+// How many records a league mate has otherwise.
+const differing = async (room: MemoryRoom, mine: Map<string, string>) => {
+	const theirs = await followed(room);
+	return [...new Set([...mine.keys(), ...theirs.keys()])].filter(
+		(key) => mine.get(key) !== theirs.get(key),
+	).length;
 };
 
 const eachTeamOnceADay = async () => {
@@ -192,6 +260,8 @@ afterAll(() => {
 	setClockGamesSimmedHook(async () => {});
 	setLiveHoldHook(undefined);
 	setTradeDeadlineGateActive(false);
+	setRoomAgreedToStopCheck(undefined);
+	setRoomReadyRefresher(undefined, undefined);
 	clearRoomAutoPlay();
 	changeTracker.disable();
 	changeTracker.reset();
@@ -393,3 +463,229 @@ test("a sim that keeps failing is left a while, and tried again", async () => {
 	assert.equal((await server(room).wake()).held, undefined);
 	assert(room.versions.length > played);
 });
+
+// ---- A commissioner (commissioner.ts) --------------------------------------
+
+// The room with auto play off, and what's left of its league's schedule cut to
+// so many days.
+const quietRoom = async (days?: number, change?: () => Promise<void>) => {
+	const room = new MemoryRoom();
+	delete room.host.autoPlay;
+	if (days !== undefined || change) {
+		await openCopy(first);
+		const schedule = await season.getSchedule();
+		const last = schedule[0]!.day + (days ?? 1000);
+		for (const { gid, day } of schedule) {
+			if (day >= last) {
+				await idb.cache.schedule.delete(gid);
+			}
+		}
+		await change?.();
+		room.copies.set("first", await packCopy(0));
+	}
+	return room;
+};
+const rosterMove = (tid: number) => ({ pids: [rosters.get(tid)![0]] });
+const lastTold = (room: MemoryRoom) => room.told.at(-1)!.server;
+
+test("a commissioner's week is saved a day at a time, GMs' moves in between", async () => {
+	const room = await quietRoom();
+	await openCopy(first);
+	const before = await season.getDaysLeftSchedule();
+	const week = await room.call("playMenu", "week");
+	let sims = 0;
+	let move: string | undefined;
+	room.trouble = ({ action, payloads }) => {
+		if (action === "server.sim" && payloads.length > 0) {
+			sims += 1;
+			if (sims === 3) {
+				move = room.send(9, "release", rosterMove(9));
+			}
+			// (And it goes on from there after the server went down.)
+			return sims === 4 ? "after" : undefined;
+		}
+	};
+	const { failed } = await runUntilDone(room);
+	assert.equal(failed, 1);
+	assert.equal(room.answer(week).ok, true);
+	assert.deepEqual(room.answer(move!), { ok: true });
+	assert.equal(await season.getDaysLeftSchedule(), before - 7);
+	const actions = room.versions.map(({ action }) => action);
+	assert.equal(actions[0], "playMenu.week");
+	assert.isAbove(actions.indexOf("server.moves"), 1);
+	assert.isBelow(
+		actions.indexOf("server.moves"),
+		actions.lastIndexOf("server.sim"),
+	);
+	assert.match(room.told[1]!.server.simming!, /^Playing \(6 days left\)$/);
+	assert.deepEqual(lastTold(room), {});
+	const mine = await sharedRows();
+	assert.equal(await differing(room, mine), 0);
+	await eachTeamOnceADay();
+}, 60_000);
+
+test("a commissioner stops a long sim, and nothing goes on top of one", async () => {
+	const room = await quietRoom();
+	await room.call("playMenu", "month");
+	let sims = 0;
+	const asked: Promise<string>[] = [];
+	room.trouble = ({ action }) => {
+		if (action === "server.sim") {
+			sims += 1;
+			if (sims === 1) {
+				asked.push(room.call("playMenu", "day"));
+			} else if (sims === 2) {
+				asked.push(room.call("playMenu", "stop"));
+			}
+		}
+		return undefined;
+	};
+	await runUntilDone(room);
+	const [day, stop] = await Promise.all(asked);
+	assert.equal(room.why(day!), "A sim is already running.");
+	assert.equal(room.answer(stop!).ok, true);
+	assert.isAtMost(sims, 3);
+	assert.equal(room.host.sim, undefined);
+}, 60_000);
+
+test("only with the key, only what the main device could do, and only in time", async () => {
+	const room = await quietRoom();
+	const played = room.versions.length;
+	const strangers = await room.call("playMenu", "day");
+	room.orders.get(strangers)!.key = "another key";
+	const late = await room.call("playMenu", "day");
+	room.orders.get(late)!.at -= 3 * 60_000;
+	const other = [
+		await room.call("main", "releasePlayer", rosterMove(0)),
+		await room.call("main", "constructor"),
+		await room.call("nothing", "day"),
+		await room.call("actions", "liveGame", 1),
+	];
+	const odd = [
+		room.ask("call", { type: "playMenu" }),
+		room.ask("autoPlay", { enabled: true, rules: [], timeZone: "UTC" }),
+	];
+	await runUntilDone(room);
+	assert.equal(room.why(strangers), "Only a commissioner can do that.");
+	assert.match(room.why(late)!, /up in time/);
+	for (const id of other) {
+		assert.equal(room.why(id), "The league's server doesn't do that.");
+	}
+	for (const id of odd) {
+		assert.match(room.why(id)!, /^That didn't finish/);
+	}
+	assert.equal(room.versions.length, played);
+});
+
+test("a sim that can't go on says why", async () => {
+	const free = async () => {
+		const players = await idb.cache.players.indexGetAll("playersByTid", -1);
+		for (const p of players.slice(0, 5)) {
+			p.tid = 4;
+			await idb.cache.players.put(p);
+		}
+	};
+	const over = await quietRoom(undefined, free);
+	const day = await over.call("playMenu", "day");
+	await runUntilDone(over);
+	const answer = over.answer(day);
+	assert(answer.ok);
+	assert.match(answer.said![0]!.text, /maximum number of players/);
+
+	const stop = await quietRoom(undefined, async () => {
+		const [next] = await season.getSchedule();
+		await league.setGameAttributes({ simStopDays: `${next!.day + 2}` } as any);
+	});
+	await stop.call("playMenu", "week");
+	await runUntilDone(stop);
+	assert.match(lastTold(stop).stopped!.text, /every team has readied up/);
+	const left = await season.getDaysLeftSchedule();
+	// (Told who hasn't, and on with it anyway.)
+	const across = await stop.call("playMenu", "day", undefined, {
+		crossing: true,
+	});
+	await runUntilDone(stop);
+	assert(stop.answer(across).ok);
+	assert.equal(lastTold(stop).stopped, undefined);
+	assert.equal(await season.getDaysLeftSchedule(), left - 1);
+}, 60_000);
+
+test("a stop every team has readied up for is auto play's to cross", async () => {
+	let day = 0;
+	const room = await quietRoom(undefined, async () => {
+		const [next] = await season.getSchedule();
+		day = next!.day;
+		await league.setGameAttributes({ simStopDays: `${day}` } as any);
+	});
+	room.host.autoPlay = {
+		enabled: true,
+		rules: [{ ...newRule(), mode: "every", everyMinutes: 60 }],
+		timeZone: "America/New_York",
+	};
+	await runTill(room, START + 2.5 * 60 * 60_000);
+	assert.equal(room.versions.length, 0);
+	assert(room.host.autoPlay.enabled);
+	room.ready = Object.fromEntries(
+		Array.from({ length: 30 }, (_, tid) => [
+			`gm${tid}`,
+			{ tid, untilPick: day, draftKey: `${g.get("season")}-${g.get("phase")}` },
+		]),
+	);
+	await runTill(room, START + 3.5 * 60 * 60_000);
+	assert.deepEqual(
+		[...new Set(room.versions.map((v) => v.action))],
+		["server.sim"],
+	);
+}, 60_000);
+
+test("a commissioner sets auto play, and a day held by the clock ends with it", async () => {
+	const room = new MemoryRoom();
+	await server(room).wake();
+	// (Past the last tip, before midnight.)
+	await runTill(room, START + 59 * 60_000);
+	assert(g.get("dayCloseDue") !== undefined);
+	const { rules, timeZone } = room.host.autoPlay!;
+	const off = room.ask("autoPlay", { enabled: false, rules, timeZone });
+	await server(room).wake();
+	assert.deepEqual(room.answer(off), { ok: true });
+	assert.equal(g.get("dayCloseDue"), undefined);
+	const told = room.told.at(-1)!.autoPlay!;
+	assert.equal(told.enabled, false);
+	assert.deepEqual(told.scheduleRules, rules);
+
+	const every = [{ ...rules[0]!, mode: "every" as const, everyMinutes: 20 }];
+	room.ask("autoPlay", { enabled: true, rules: every, timeZone });
+	await server(room).wake();
+	const next = room.told.at(-1)!.autoPlay!.nextRunAt!;
+	assert.isAtMost(next - Date.now(), 20 * 60_000);
+	const played = room.versions.length;
+	// (A move as it comes due doesn't make it miss its turn.)
+	vi.setSystemTime(next);
+	room.send(5, "release", rosterMove(5), next - 1);
+	await server(room).wake();
+	assert.deepEqual(
+		room.versions.slice(played).map(({ action }) => action),
+		["server.moves", "server.sim"],
+	);
+}, 60_000);
+
+test("auto play through the season goes a step at a time", async () => {
+	const room = await quietRoom(2);
+	const phases = { season: `${g.get("season")}`, phase: `${PHASE.PLAYOFFS}` };
+	const auto = await room.call("toolsMenu", "autoPlaySeasons", phases);
+	await runUntilDone(room);
+	assert(room.answer(auto).ok);
+	assert.equal(g.get("phase"), PHASE.PLAYOFFS);
+	assert.equal(
+		room.versions.filter(({ action }) => action === "server.sim").length > 1,
+		true,
+	);
+	assert(
+		room.told.some(({ server }) =>
+			server.simming?.startsWith("Auto play until"),
+		),
+	);
+	assert.deepEqual(lastTold(room), {});
+	const mine = await sharedRows();
+	assert.equal(await differing(room, mine), 0);
+}, 60_000);
