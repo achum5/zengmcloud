@@ -609,11 +609,13 @@ const FORM_OUT = {
 // 71 per 100 of the NBA's own trips played on; now that he stays out with it
 // till he goes (nextStep.ts STEP_LEFT), 66 at 2.2; now that screeners set
 // theirs on time (screenCome.ts), 62 at 2.2 and 64 at 2.7, NBA men 64;
-// at 3 now that fewer are left on nearer in. And handoffs are called by the
+// at 3 now that fewer are left on nearer in, and at 9 now that mates come to
+// him one at a time - oneNear.ts - for whole games, not those trips: they start
+// from places no NBA five stood in, and had 58 at 4.2, 64 at 9, NBA 70. And handoffs are called by the
 // pass to come, handUse.ts handCall: at 0 a few more than NBA teams', those
 // that just happen on top; -0.6 was 26 per 100 trips in whole games now that
 // a pass on its way can still turn into one, NBA teams 21.)
-const ACT_ODDS = [0, 4.2, -0.9, 0.55, 0, 0, 0, -0.2];
+const ACT_ODDS = [0, 9, -0.9, 0.55, 0, 0, 0, -0.2];
 // WHO SETS A BALL SCREEN: added to the planner's odds of one by how many of
 // his mates on the floor are taller than the man setting it. NBA screeners
 // were the tallest of the five or the next 9 times in 10 (21 SportVU games of

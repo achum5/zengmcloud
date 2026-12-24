@@ -247,7 +247,7 @@ catch, each pick a shade in, the five ended a step nearer the rim than NBA
 ones; each place counts for what brings ours to theirs at the next catch and
 at the shot (`FORM_PLACE`, fitted a round at a time on plays played on from
 NBA starts). A trip comes up into one of 160 NBA set-ups (`pickSetUp`), the one
-its men suit. The nets are of 2015-16: a man stands out at the arc as much more
+its men suit, each as five men stood set at one moment: nobody in one is moved. The nets are of 2015-16: a man stands out at the arc as much more
 than then as his league's sim has him shoot more threes than a man of his
 ratings did (`outMore`), and the men out there as much farther back
 (`deeper`), by the league's own three-point tendency. `settings.formPlace`
@@ -384,6 +384,12 @@ as well (`FORM_ROOM`), and as mates no longer drift into his man, the ball
 screens are called for (`ACT_ODDS` in `engine.ts`). Fitted on 98 SportVU
 games, 19 held out. `settings.mateW` 0 turns the rule off.
 
+**One at a time round him** (`oneNear.ts`). And with another mate already by the
+man with it, a mate ends each 0.4 s no nearer him than NBA mates did with one as
+near him (`oneFloor`), whatever else he is at but a screen. Before it nobody knew
+of the other: two were within 12 ft of him 12% of the time, NBA 3.5.
+`settings.oneW` 0 turns it off.
+
 **Room where it is going** (`clearOut.ts`). They made it before the catch, not
 after it: a mate ends each 0.4 s no nearer the place it is to be caught next
 than NBA mates who stood as far from that, that long before (`clearFloor`,
@@ -478,7 +484,13 @@ on only as often as one is set for a man that far in; else it is called off
 (`screenOff.ts`, `settings.screenOff`). Whether one comes in the first second
 after a catch, whose and when, is settled as the pass is thrown, so its
 screener is on his way by then (`passScreen.ts`, `settings.passScreen`). Fitted
-on 48 SportVU games, checked against 21 others (`throwFrom.ts` on the 21).
+on 48 SportVU games, checked against 21 others (`throwFrom.ts` on the 21). Those
+for the man to shoot it go by how long he will have it (`passScreenShot`), and one
+that comes with the pass is not called off: they are as many as the NBA's already.
+
+**Off a screen with somewhere to be.** A screener whose shot or catch is still
+`SLIP_DUE` tenths off or more rolls or pops like any other, on an NBA way off it
+that has him there in time (`offFrom`'s `to`, `cutRuns.ts`).
 
 **A pass is let go as NBA ones were.** Due to throw it, a man waits for the way
 to open by how open NBA ways were from there: by the rim they are tight, and

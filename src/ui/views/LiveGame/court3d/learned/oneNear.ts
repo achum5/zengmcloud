@@ -1,6 +1,23 @@
 import { between } from "./offRoom.ts";
 
-// ONE AT A TIME ROUND THE MAN WITH IT.
+// ONE AT A TIME ROUND THE MAN WITH IT. NBA mates come to the man with the ball
+// one by one: two of them were within 12 ft of him 3.5% of the time (81 SportVU
+// games of 2015-16, the ball in the half court), ours 12. Each of ours was given
+// NBA room from him on his own (mateRoom.ts), as if he were the only one near -
+// and in behind the help (behindHelp.ts), or on his way off a play, hardly any -
+// so nobody knew of the one already there. NBA mates did: 9 to 12 ft off him
+// with another within 5 ft of him they were .98 ft farther off 0.4 s on, ours
+// .11; and theirs stayed as rare however long he held it, ours went from 7 to 17%.
+//
+// So a mate with another mate by the man with it, whatever else he is at, ends
+// the next 0.4 s no nearer him than his own draw among NBA mates who stood so:
+// by how that man is going, how far off him the other one is and how far he is
+// himself. Not one with a screen to set or just set, nor the next to have it
+// once it is about to come. Every sixth game held out: the tenths of the draw
+// held 10.0, 20.3, 30.5 ... 90.8 in 100.
+//
+// Two within 12 ft, 24 whole games, with this, set-ups taken as they stood
+// (setUps.ts) and mates more careful in behind the help: XXX.
 //
 // (How hard a mate is kept to it: as mateRoom.ts MATE_W.)
 export const ONE_W = 16;

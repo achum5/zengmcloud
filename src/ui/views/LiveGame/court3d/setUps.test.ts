@@ -38,6 +38,17 @@ test("no two trips have to set up alike, and all of it on the floor", () => {
 	expect(trips(five(45), 1)).toEqual(all);
 });
 
+test("the men are not on top of the man with it", () => {
+	const near = trips(five(45), 1).map(
+		([him, ...mates]) =>
+			mates.filter(
+				(m) => Math.hypot(m.depth - him!.depth, m.across - him!.across) < 12,
+			).length,
+	);
+	// (NBA: two or more in 4 of 100.)
+	expect(near.filter((n) => n > 1).length / near.length).toBeLessThan(0.09);
+});
+
 test("big men who shoot set up outside more", () => {
 	const out = (tp: number) =>
 		trips(five(tp), 1).reduce((n, s) => n + s.filter(isOut).length, 0) / 400;
