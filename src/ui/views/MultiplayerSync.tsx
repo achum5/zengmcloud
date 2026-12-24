@@ -243,12 +243,17 @@ const MultiplayerSync = () => {
 	// no team, "Not connected". Each answer is used as it comes, one lost
 	// costs only itself, and it all runs again as the connection comes or goes.
 	useEffect(() => {
-		if (typeof lid === "number" && !mpSyncActive) {
-			const stored = getStoredSync(lid);
-			if (stored) {
-				setCode((current) => current || stored.code);
-				setIsHost(stored.isHost);
-			}
+		const stored = typeof lid === "number" ? getStoredSync(lid) : undefined;
+		if (!stored) {
+			return;
+		}
+		if (mpSyncActive) {
+			// (Only this record has what a room on a project of its own is joined
+			// with. The worker isn't told.)
+			showInvites(stored.code, stored);
+		} else {
+			setCode((current) => current || stored.code);
+			setIsHost(stored.isHost);
 		}
 	}, [lid, mpSyncActive]);
 	useEffect(() => {
@@ -276,14 +281,6 @@ const MultiplayerSync = () => {
 			setCode(workerStatus.code ?? "");
 			setIsHost(!!workerStatus.isHost);
 			setStatus("connected");
-			// Restore the shareable invite if this is a bring-your-own-Firestore
-			// room (the config is only kept in localStorage, not the worker).
-			if (typeof lid === "number") {
-				const stored = getStoredSync(lid);
-				if (stored?.firebaseConfig && workerStatus.code) {
-					showInvites(workerStatus.code, stored);
-				}
-			}
 			// Re-assert the shared sync state from the engine, in case this UI's
 			// local state drifted (e.g. a reset that fired after connect) and is
 			// showing a stale "nobody simming" / unlocked Play menu.
@@ -1178,7 +1175,7 @@ const MultiplayerSync = () => {
 				</div>
 			) : null}
 
-			{connected && code.trim() !== "" ? (
+			{connected && code.trim() !== "" && !mpSyncServer ? (
 				<div className="card mt-3" style={{ maxWidth: 500 }}>
 					<div className="card-body">
 						<h3 className="card-title h5">Cloud data</h3>

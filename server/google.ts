@@ -71,6 +71,9 @@ const fromFields = (fields: Record<string, Value> = {}): any =>
 
 type Write = Record<string, any>;
 
+// The league isn't there any more (or never was).
+export class NoLeague extends Error {}
+
 export class GoogleRoom implements Room {
 	private google: Google;
 	private code: string;
@@ -185,7 +188,7 @@ export class GoogleRoom implements Room {
 			}) as Promise<any[]>,
 		]);
 		if (!host) {
-			throw new Error(`No server runs the room ${this.code}`);
+			throw new NoLeague(`No server runs the room ${this.code}`);
 		}
 		this.stamps = {
 			state: state?.updateTime,

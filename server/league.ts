@@ -19,7 +19,7 @@ import type { Conditions, Phase, SyncedAutoPlay } from "../src/common/types.ts";
 import Cache from "../src/worker/db/Cache.ts";
 import { changeTracker } from "../src/worker/db/changeTracker.ts";
 import { connectLeague, connectMeta, idb } from "../src/worker/db/index.ts";
-import { freeAgents, game, league } from "../src/worker/core/index.ts";
+import { allStar, freeAgents, game, league } from "../src/worker/core/index.ts";
 import {
 	autoPlayStopsAt,
 	cleanupAutoPlay,
@@ -341,7 +341,10 @@ export const play = async (
 	});
 	let rest: Rest | undefined;
 	try {
-		await changeTracker.runCaptured(action);
+		await changeTracker.runCaptured(async () => {
+			await action();
+			await allStar.pickWhenNext();
+		});
 		if (local.autoPlayUntil) {
 			const { season, phase } = local.autoPlayUntil;
 			rest = { until: { season, phase: phase as Phase } };

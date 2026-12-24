@@ -8,17 +8,39 @@ room's next versions, and asks for its next wake-up before it goes back to
 sleep. If it goes down at any point, the next one carries on from the last
 save.
 
-Not in use yet: no league has one, and nothing in the game sends moves to it.
-It has run on Google with made-up leagues only (`trial/`).
+It belongs to whoever's league it is, in a Google project of their own. Nobody
+else has anything to run or look after for it: it takes the game's updates in
+from the site by itself (`builds.ts`), as a browser does.
+
+**Commissioners.** A device that joined with the commissioner's invite shows
+everything the device in charge of simming would, and what is pressed there
+goes to the server as an order with the invite's key
+(`src/worker/core/sync/leagueServer.ts`), played by `commissioner.ts`. The room
+holds only the key's hash. A sim of many days is saved a day at a time, with
+GMs' moves in between, and goes on with every device closed. Any other device
+is a league mate's, as with somebody else in charge of simming. A game a GM
+plays on their own device is kept off by `control/simDay`, as between devices.
+
+No league has one yet: it has run with made-up leagues only (`trial/`), and
+there is no setting one up from the game. GMs' own moves still go straight to
+the room.
 
 - `host.ts`: what a wake-up does. Everything about the room goes through its
   `Room`: `google.ts` on Google, one in memory in the tests.
 - `league.ts`: the copy in memory. `orders.ts`: the moves a GM can send.
-  `autoPlay.ts`: what is due, and when the next thing is.
+  `commissioner.ts`: what a commissioner can have it do. `autoPlay.ts`: what is
+  due, and when the next thing is.
+- `builds.ts`: the game's updates. Each deploy of the site has this server's
+  newest build beside it (`tools/build/buildServer.ts`). After a wake-up a
+  server looks for one, and the next to start (`start.ts`) runs it. One that
+  doesn't get through a wake-up is given up for the one before.
 - `callers.ts`: who may wake it. `index.ts`: the web server. `shims.ts`: what
   the worker expects of a browser.
 - `trial/`: puts it on a Google project made for trying it and runs made-up
-  leagues there. How to start it: `.github/workflows/server-trial.yml`.
+  leagues there. How to start it: `.github/workflows/server-trial.yml`. The
+  room's rules a server needs are in `trial/rules.ts`.
+
+Not done: phone notifications from the server, settling the free agency boards.
 
 ```
 node server/build.ts                    # build/server: one file, its data, a Dockerfile

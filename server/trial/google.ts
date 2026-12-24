@@ -91,7 +91,14 @@ export const device = async () => {
 	const token = signIn.idToken as string;
 	return {
 		// A move, stamped with Google's time.
-		order: (code: string, tid: number, name: string, param: unknown) => {
+		order: (
+			code: string,
+			tid: number,
+			name: string,
+			param: unknown,
+			// (A commissioner's.)
+			key?: string,
+		) => {
 			const id = crypto.randomUUID();
 			return send(`${firestoreBase}/${documents}:commit`, token, {
 				body: {
@@ -103,6 +110,7 @@ export const device = async () => {
 									tid: { integerValue: String(tid) },
 									name: { stringValue: name },
 									param: { stringValue: JSON.stringify(param) },
+									...(key === undefined ? {} : { key: { stringValue: key } }),
 									answer: { nullValue: null },
 								},
 							},

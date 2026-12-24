@@ -18,6 +18,7 @@ import {
 import { shouldTraceSyncLabel, syncDebugLog } from "./debugLog.ts";
 import { idb } from "../../db/index.ts";
 import { g, local, lock, sim } from "../../util/index.ts";
+import { allStar } from "../index.ts";
 
 // Actions that sim a SINGLE game within a day (Sim one game / live game), as
 // opposed to advancing whole days. Their results must still sync, but they must
@@ -118,6 +119,13 @@ export const afterAction = async (
 			return true;
 		}
 
+		if (getSyncEngine()) {
+			try {
+				await allStar.pickWhenNext();
+			} catch (error) {
+				console.error("Picking the All-Stars failed", error);
+			}
+		}
 		changeset = await captureChangeset();
 		if (changeset.changes.length === 0) {
 			if (trace) {

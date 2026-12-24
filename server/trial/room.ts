@@ -1,8 +1,9 @@
 // node build/trial/room.mjs CODE COPY MINUTES|every:MINUTES|off: a room for a
 // made-up league, on the auto play schedule asked for (MINUTES: real-time days,
-// each that long).
+// each that long). COMMISSIONER is its commissioners' key.
 
 import { readFile } from "node:fs/promises";
+import { hashOfKey } from "../commissioner.ts";
 import type { HostState } from "../host.ts";
 import { asOwner, documents } from "./google.ts";
 
@@ -30,6 +31,7 @@ const rule = {
 const host = {
 	n: 0,
 	copy: { version: 0, path },
+	commissioner: hashOfKey(process.env.COMMISSIONER!),
 	...(schedule === "off"
 		? {}
 		: {
@@ -42,10 +44,16 @@ const host = {
 } as unknown as HostState;
 
 const put = (name: string, fields: object) =>
-	asOwner.firestore(`${documents}/leagues/${code}/control/${name}`, {
+	asOwner.firestore(`${documents}/leagues/${code}${name}`, {
 		method: "PATCH",
 		body: { fields },
 	});
-await put("host", { json: { stringValue: JSON.stringify(host) } });
-await put("v2state", { version: { integerValue: "0" } });
+// (Which league file is the room's. Left to the first device in, two that come
+// at once would each write their own.)
+await put("", {
+	code: { stringValue: code },
+	leagueId: { stringValue: crypto.randomUUID() },
+});
+await put("/control/host", { json: { stringValue: JSON.stringify(host) } });
+await put("/control/v2state", { version: { integerValue: "0" } });
 console.log(`A room on ${schedule}`);

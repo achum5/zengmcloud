@@ -7,7 +7,7 @@ import "../src/worker/index.ts";
 import { createServer } from "node:http";
 import { Builds, dataFile } from "./builds.ts";
 import { mayWake } from "./callers.ts";
-import { GoogleRoom } from "./google.ts";
+import { GoogleRoom, NoLeague } from "./google.ts";
 import { Storage } from "./googleCalls.ts";
 import { LeagueHost, type WakeReport } from "./host.ts";
 import { takeOverHooks } from "./league.ts";
@@ -149,6 +149,10 @@ const server = createServer(async (request, response) => {
 		}
 		answer(200, report);
 	} catch (error) {
+		if (error instanceof NoLeague) {
+			// (And Cloud Tasks stays away.)
+			return answer(204);
+		}
 		// (Cloud Tasks comes again.)
 		console.error("Wake failed", error);
 		answer(500);

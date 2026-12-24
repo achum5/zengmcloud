@@ -6,7 +6,7 @@ import { build } from "rolldown";
 import { jsonUrlsDefine } from "../../tools/lib/jsonUrls.ts";
 import { sportFunctions } from "../../tools/lib/rolldownPlugins/sportFunctions.ts";
 
-const PROGRAMS = ["league", "room", "robots", "check", "file"];
+const PROGRAMS = ["league", "room", "robots", "commissioner", "check", "file"];
 
 // (The game's export asks its worker for things. There is no page here, and
 // what it asks for has been seen to.)

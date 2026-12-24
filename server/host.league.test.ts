@@ -1,6 +1,7 @@
 import { gunzipSync, gzipSync } from "node:zlib";
 import { afterAll, assert, beforeAll, beforeEach, test, vi } from "vitest";
 import { LEAGUE_DATABASE_VERSION, PHASE } from "../src/common/constants.ts";
+import { isAllStarGame } from "../src/common/specialGames.ts";
 import { makeSeededRandom } from "../src/common/random.ts";
 import { newRule } from "../src/common/scheduleTime.ts";
 import { createArenaLeague } from "../src/test/arena/runLeague.ts";
@@ -708,6 +709,36 @@ test("auto play through the season goes a step at a time", async () => {
 	assert.equal(await differing(room, mine), 0);
 }, 60_000);
 
+test("the All-Stars are the server's, there for everybody once their game is next", async () => {
+	const room = await quietRoom(undefined, async () => {
+		const schedule = await season.getSchedule();
+		const allStarDay = schedule.find((game) =>
+			isAllStarGame(game.homeTid, game.awayTid),
+		)!.day;
+		for (const { gid, day } of schedule) {
+			if (day !== schedule[0]!.day && day < allStarDay) {
+				await idb.cache.schedule.delete(gid);
+			}
+		}
+	});
+	const year = () => idb.cache.allStars.get(g.get("season"));
+	await room.call("playMenu", "day");
+	await server(room).wake();
+	await followed(room);
+	const picked = (await year())!;
+	assert.isAtLeast(picked.teams[0].length, 1);
+	assert.isUndefined(picked.dunk!.winner);
+
+	const dunks = await room.call("main", "dunkSimNext", "all");
+	await server(room).wake();
+	assert.equal(room.why(dunks), undefined);
+	const mine = await sharedRows();
+	assert.equal(await differing(room, mine), 0);
+	const now = (await year())!;
+	assert.isDefined(now.dunk!.winner);
+	assert.deepEqual(now.teams, picked.teams);
+}, 60_000);
+
 test("a game a GM's device is playing isn't played by the server", async () => {
 	const room = await quietRoom();
 	const now = await followed(room);
@@ -724,7 +755,9 @@ test("a game a GM's device is playing isn't played by the server", async () => {
 	};
 
 	// Its result, as the device has it a few seconds later.
-	const theirs = await play(() => game.play(1, conditions, gid));
+	const theirs = await play(async () => {
+		await game.play(1, conditions, gid);
+	});
 	assert.equal(theirs.payloads.length, 1);
 	assert.notDeepEqual(await sharedRows(), now);
 

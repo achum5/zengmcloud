@@ -21,35 +21,30 @@ zz9z+yCu+yfOYG34IlqVLU7uShqyqCMTp6tz7NpQnnGN8yhmuaRfYDqfmpUz4cqR
 GrOxGJ1psT6/QTNUNKBlsFnz9+RFtT4EvO9awNSDB1k/iXfH9pmksYzmDi7zM4sq
 x1VEdhcqKyVA9elJpL1I8RtB65Jm7sIHsB2cDpJ5o0yhAgMBAAE=
 -----END PUBLIC KEY-----'
-FILES="gs://$PROJECT-files"
 
 echo "== The league, as a room's copy and as a league file"
 node build/trial/league.mjs /tmp/league.gz 40 | quiet
 node build/trial/file.mjs /tmp/league.gz /tmp/league.json.gz "Google server trial" | quiet
 
 echo "== Where the game fetches the file (by its name only: it can't be guessed or listed)"
-if ! gcloud storage buckets describe "$FILES" >/dev/null 2>&1; then
-	gcloud storage buckets create "$FILES" --location=$REGION --uniform-bucket-level-access
-	gcloud storage buckets add-iam-policy-binding "$FILES" --member=allUsers --role=roles/storage.legacyObjectReader >/dev/null
-fi
-echo '[{"origin": ["*"], "method": ["GET", "HEAD"], "responseHeader": ["Content-Type", "Content-Length"], "maxAgeSeconds": 3600}]' >/tmp/cors.json
-gcloud storage buckets update "$FILES" --cors-file=/tmp/cors.json
+putFiles
 FILE="$(tr -dc 'a-z0-9' </dev/urandom 2>/dev/null | head -c 24 || true).json.gz"
 echo "::add-mask::$FILE"
-gcloud storage cp /tmp/league.json.gz "$FILES/$FILE" --content-type=application/gzip --quiet 2>/dev/null
+gcloud storage cp /tmp/league.json.gz "gs://$FILES/$FILE" --content-type=application/gzip --quiet 2>/dev/null
 
 echo "== Its room, on a server of its own"
-SERVICE=league-demo
+SERVICE=league-demo-2
 export WAKE_URL
 WAKE_URL=$(urlOf $SERVICE)
-putServer $SERVICE --cpu-boost
+putServer $SERVICE
 newRoom /tmp/league.gz 20
 node build/trial/robots.mjs "$ROOM" 1 1 1 | quiet
 
 echo "== What it takes to get in"
 openssl rand -hex 32 >/tmp/lock
 ask "$APPS/$(ask "$APPS" | jq -r '.apps[0].appId')/config" |
-	jq -c --arg code "$ROOM" --arg file "https://storage.googleapis.com/$PROJECT-files/$FILE" '{code: $code, file: $file, config: .}' |
+	jq -c --arg code "$ROOM" --arg key "$COMMISSIONER" --arg file "https://storage.googleapis.com/$FILES/$FILE" \
+		'{code: $code, file: $file, config: ., key: $key}' |
 	openssl enc -aes-256-cbc -pbkdf2 -pass file:/tmp/lock -base64 -A >/tmp/locked
 echo "LOCK $(openssl pkeyutl -encrypt -pubin -inkey <(echo "$KEY") -pkeyopt rsa_padding_mode:oaep -in /tmp/lock | base64 -w0)"
 echo "LOCKED $(cat /tmp/locked)"
