@@ -19,6 +19,7 @@ import { DIGITS } from "./closeRunWays.ts";
 import { type Pt, onKnots } from "./closeRuns.ts";
 import { CUTS, OFF_BY, OFF_LEAST, ON_BY, ON_LEAST } from "./cutRunWays.ts";
 import { OFF_SCREEN } from "./offScreenWays.ts";
+import { POST_CLEARS_WAYS } from "./postClearWays.ts";
 import { between } from "./screenUse.ts";
 
 // (Only from this far out, ft: nearer, he is in already.)
@@ -77,8 +78,16 @@ type Ways = {
 	head: number;
 	way: Float32Array;
 	of: Uint8Array;
+	// (Its knots, tenths apart, from this many before.)
+	every: number;
+	before: number;
 };
-const readWays = (all: string, head: number): Ways => {
+const readWays = (
+	all: string,
+	head: number,
+	every = EVERY,
+	before = BEFORE,
+): Ways => {
 	const long = head + KNOTS * 4;
 	const n = all.length / long;
 	const way = new Float32Array(n * KNOTS * 2);
@@ -95,7 +104,7 @@ const readWays = (all: string, head: number): Ways => {
 				(d(c) * N + d(c + 1) - MID2) * 0.01 + (k % 2 === 0 ? 15 : 0);
 		}
 	}
-	return { n, head, way, of };
+	return { n, head, way, of, every, before };
 };
 // (Each read once, as one is first asked for.)
 let cuts: Ways | undefined;
@@ -103,7 +112,7 @@ let offs: Ways | undefined;
 const ways = (): Ways => (cuts ??= readWays(CUTS, 3));
 const offWays = (): Ways => (offs ??= readWays(OFF_SCREEN, 4));
 const wayAt = (W: Ways, i: number, t: number, out: Pt): Pt =>
-	onKnots(W.way, i * KNOTS * 2, KNOTS, (t + BEFORE) / EVERY, out);
+	onKnots(W.way, i * KNOTS * 2, KNOTS, (t + W.before) / W.every, out);
 export const cutWays = (): number => ways().n;
 // Where the man on way i is, t tenths after he set off.
 export const cutAt = (i: number, t: number, out: Pt): Pt =>
@@ -130,6 +139,8 @@ export type CutRun = {
 	go: Pt;
 	side: 1 | -1;
 	onto: number;
+	// (It goes on for so many tenths, if not LAST.)
+	last?: number;
 };
 // Off his way as he takes it up, he is on it over this many tenths, and at its
 // pace over PACE of them, from the pace he was going (put straight on it, one
@@ -395,6 +406,103 @@ export const offFrom = (
 	}
 	return { ...c, stay };
 };
+// HIS SIDE CLEARED (postUp.ts): as a man gets it to post up, a mate on his side
+// of the floor goes the way one of 482 NBA ones did, from there like that with
+// a man posting up there - through the lane and out the other side, most often:
+// of those out past 17 ft 62 in 100 were off that side 2 s later and 77 in 100
+// after 3, the man who had thrown it to him first of all. Ours stood and watched
+// him from there, two of them within 15 ft of him three times as often.
+// (How like his own one was, ft and ft/s to one: where the man posting up has
+// it, where he is himself, and going; and tenths short of as long.)
+const POST_LIKE = { him: 8, at: 3, go: 7, less: 4 };
+// (And round him: a way that comes nearer him than so many ft, where he is to
+// be then, so much less like one for him, ft to one - NBA mates were within 10
+// ft of him 9 times in 100.)
+const POST_ROUND = 11;
+const POST_ROUND_FT = 2;
+const POST_NEAREST = 24;
+const POST_EVERY = 5;
+let posts: Ways | undefined;
+const postWays = (): Ways =>
+	(posts ??= readWays(POST_CLEARS_WAYS, 3, POST_EVERY, POST_EVERY));
+// The way of a man at P going V at tenth t, the man posting up at `him` so many
+// tenths on, who has it for `left` yet.
+export const clearFrom = (
+	t: number,
+	P: Pt,
+	V: Pt,
+	him: (ahead: number) => Pt,
+	left: number,
+	rim: Pt,
+	u: number,
+): CutRun => {
+	const B = him(0);
+	const W = postWays();
+	const side = B.y >= rim.y ? 1 : -1;
+	const q = { x: 0, y: 0 };
+	const near: { run: number; off: number }[] = [];
+	const { him: like, at, go, less } = POST_LIKE;
+	for (let i = 0; i < W.n; i++) {
+		const { x: ax, y: ay } = wayAt(W, i, 1, q);
+		wayAt(W, i, -1, q);
+		const vx = (ax - q.x) * 5;
+		const vy = (ay - q.y) * 5;
+		wayAt(W, i, 0, q);
+		const off =
+			(((W.of[3 * i]! - MID) * 0.7 - B.x + rim.x) ** 2 +
+				((W.of[3 * i + 1]! - MID) * 0.7 - side * (B.y - rim.y)) ** 2) /
+				(like * like) +
+			((q.x - P.x + rim.x) ** 2 + (q.y - side * (P.y - rim.y)) ** 2) /
+				(at * at) +
+			((vx - V.x) ** 2 + (vy - side * V.y) ** 2) / (go * go) +
+			(Math.max(0, Math.min(30, left) - W.of[3 * i + 2]!) / less) ** 2;
+		if (near.length < POST_NEAREST || off < near.at(-1)!.off) {
+			let j = near.length;
+			while (j > 0 && near[j - 1]!.off > off) {
+				j -= 1;
+			}
+			near.splice(j, 0, { run: i, off });
+			near.length = Math.min(near.length, POST_NEAREST);
+		}
+	}
+	for (const one of near) {
+		wayAt(W, one.run, 0, q);
+		const dx = P.x - rim.x - q.x;
+		const dy = side * (P.y - rim.y) - q.y;
+		const far = Math.hypot(P.x - B.x, P.y - B.y);
+		let least = POST_ROUND;
+		for (let ahead = 4; ahead <= Math.min(left, 24); ahead += 4) {
+			const to = him(ahead);
+			const still = Math.max(0, 1 - ahead / ONTO);
+			wayAt(W, one.run, ahead, q);
+			least = Math.min(
+				least,
+				Math.hypot(
+					q.x + dx * still - to.x + rim.x,
+					q.y + dy * still - side * (to.y - rim.y),
+				),
+			);
+		}
+		one.off +=
+			(Math.max(0, Math.min(POST_ROUND, far) - least) / POST_ROUND_FT) ** 2;
+	}
+	const best = Math.min(...near.map(({ off }) => off));
+	const w = near.map(({ off }) => Math.exp((best - off) / 2));
+	let of = u * w.reduce((a, b) => a + b, 0);
+	let run = near.at(-1)!.run;
+	for (const [j, one] of near.entries()) {
+		of -= w[j]!;
+		if (of <= 0) {
+			run = one.run;
+			break;
+		}
+	}
+	return {
+		...takenUp({ of: W, run, into: 0, side, onto: ONTO }, t, P, V, rim),
+		last: W.of[3 * run + 2]!,
+	};
+};
+
 // Where he is to be `ahead` tenths on from tenth t, at P now, the man with it
 // at `his` by then: held up behind him if he would be nearer than CLOSE ft, and
 // so much later on the rest of it. None: through with it, or kept too far off
@@ -407,7 +515,7 @@ export const cutTo = (
 	rim: Pt,
 	his?: Pt,
 ): Pt | "over" | "lost" => {
-	if (c.into + t - c.t + ahead > LAST) {
+	if (c.into + t - c.t + ahead > (c.last ?? LAST)) {
 		return "over";
 	}
 	const at = cutPlace(c, rim, t);

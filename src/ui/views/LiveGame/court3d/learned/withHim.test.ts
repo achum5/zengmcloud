@@ -82,6 +82,8 @@ test("up on his man inside, he stays on him", () => {
 	const none = WITH_GAP.map(() => 0);
 	const now = stay();
 	const without = stay([none, none]);
-	// (0.70 and 0.62; NBA 0.71.)
-	expect(now).toBeGreaterThan(without + 0.04);
+	// (0.70 and 0.67; NBA 0.71. 0.62 without before mates cleared the next
+	// catch and took their men with them: clearOut.ts.)
+	expect(now).toBeGreaterThan(0.68);
+	expect(now).toBeGreaterThan(without + 0.02);
 }, 120_000);

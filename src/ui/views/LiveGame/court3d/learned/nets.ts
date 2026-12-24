@@ -285,6 +285,15 @@ export type Settings = {
 	// (How hard a mate off the ball is kept to moving off the man with it as
 	// NBA mates did - mateRoom.ts; MATE_W if unsaid, 0 off.)
 	mateW?: number;
+	// (And off where it is to be caught next - clearOut.ts; CLEAR_W if unsaid,
+	// 0 off.)
+	clearW?: number;
+	// (And thrown it where there is room - caughtRoom; 1 if unsaid, 0 off.)
+	caughtRoom?: number;
+	// (And what is run off it leaves it so - actRoom; 1 if unsaid, 0 off.)
+	actRoom?: number;
+	// (Where the four are laid on a post-up: postUp.ts.)
+	postFloor?: number[][][];
 	// (How hard a mate is kept to going in behind the help as NBA ones did -
 	// behindHelp.ts; IN_W if unsaid, 0 off.)
 	behindW?: number;
