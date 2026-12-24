@@ -1517,7 +1517,12 @@ export const prepGpu = (
 	// And the clocks on the backs of the stanchions (with the baskets: not
 	// under test without them).
 	const clocked =
-		shown && penned && !f.venue && cut !== "props" && cut !== "board";
+		shown &&
+		penned &&
+		!f.venue &&
+		!f.arena.bowl?.hung &&
+		cut !== "props" &&
+		cut !== "board";
 	const clocks = clocked ? boardReady(gl, "clocks") : undefined;
 	// (What of the arena it wanted it didn't have yet - see Scene.coming;
 	// the bowl and the light on the floor told it as they are drawn.)
@@ -1969,6 +1974,7 @@ export const prepGpu = (
 				u("uLit"),
 				lightIn ? (f.arena.bowl?.data.down.floor ?? 1) : 0,
 			);
+			gl.uniform1f(u("uBare"), f.arena.bowl?.hung ? 1 : 0);
 			gl.uniform3f(u("uEye"), cam.pos.x, cam.pos.y, cam.pos.z);
 			gl.uniform1f(u("uSheen"), FLOOR_SHEEN);
 			gl.uniform1f(u("uBoards"), 0);

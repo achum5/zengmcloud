@@ -92,6 +92,13 @@ const IN_FRONT = 8;
 const DOWN_BY = 12;
 const STEP = 4;
 const STEPS = 12;
+// Brought down lower than this under a low roof it isn't that look any more
+// (nearly on the floor, behind a basket, in a gym with a flat ceiling at 27
+// ft): the next of them in its place.
+const LOWEST = 12;
+// And none looks at anything nearer a roof than this: with one so low, down at
+// the floor and the stands across it, not up at the ceiling right overhead.
+const UNDER_ROOF = 18;
 // How near is round it, for what hangs over it, and how far down from a roof
 // that does.
 const ROUND = 14;
@@ -334,6 +341,7 @@ const placeIn = (
 		return had;
 	}
 	const { from, to } = take;
+	const lookTop = bowl.anchors.roof - UNDER_ROOF;
 	// (Back over the end's seats: no further than there are any - with none
 	// there, than its wall.)
 	let by = 0;
@@ -389,7 +397,7 @@ const placeIn = (
 			!inTheWay(
 				bowl,
 				[flipped(from[0] + by, s), from[1], from[2] + here.up],
-				[flipped(a[0], s), a[1], a[2]],
+				[flipped(a[0], s), a[1], Math.min(a[2], lookTop)],
 				take.wide,
 			)
 		) {
@@ -422,15 +430,31 @@ export const arenaTake = (
 	const plain = on !== "rich";
 	const takes = plain ? PLAIN : RICH;
 	const n = Math.min(takes.length * 2 - 1, Math.floor(pick * takes.length * 2));
-	const take = takes[first ? 0 : n >> 1]!;
 	const s = n % 2 === 0 ? 1 : -1;
+	const its = first ? 0 : n >> 1;
+	const take =
+		(bowl && !plain
+			? takes
+					.map((_, i) => takes[(its + i) % takes.length]!)
+					.find((t) => {
+						const { up } = placeIn(bowl, t, s);
+						return up >= 0 || Math.min(t.from[2], t.to[2]) + up >= LOWEST;
+					})
+			: undefined) ?? takes[its]!;
 	// (The near side's own seats are not in the picture for a phone's.)
 	const { by, up } = bowl && !plain ? placeIn(bowl, take, s) : { by: 0, up: 0 };
 	const at = (i: 0 | 1 | 2) => take.from[i] + (take.to[i] - take.from[i]) * u;
 	const [a, b] = take.aim;
 	const aim = (i: 0 | 1 | 2) => a[i] + (b[i] - a[i]) * u;
 	const eye = { x: flipped(at(0) + by, s), y: at(1), z: at(2) + up };
-	const look = { x: flipped(aim(0), s), y: aim(1), z: aim(2) };
+	const look = {
+		x: flipped(aim(0), s),
+		y: aim(1),
+		z:
+			bowl && !plain
+				? Math.min(aim(2), bowl.anchors.roof - UNDER_ROOF)
+				: aim(2),
+	};
 	// (Moved in close, no wider a lens than a real one.)
 	const off = Math.hypot(look.x - eye.x, look.y - eye.y, look.z - eye.z);
 	return {

@@ -3494,6 +3494,8 @@ elif ROOF == "closed":
     # distance across: a step, an upright face of "step" between them.
     #   And a hall's whose ceiling is its bare concrete (the Smith Center's):
     # "stems": the ribs across the building under it, {"every", "w", "deep"};
+    # "downs": round lamps let into it (the Levien Gymnasium's), {"at": [((x, y),
+    # ...), ...] in groups, each where it is on the plan, "r": how big round};
     # "ducts": round ones [(radius, z, [(x, y), ...]), ...] from the middle of
     # the floor; "pendants": lamps hung from it, (z, [(x, y), ...]), alike in
     # every quarter.
@@ -3574,6 +3576,15 @@ elif ROOF == "closed":
         z, at = CL["pendants"]
         PENDANTS += sorted({(CX + sx * x, CY + sy * y, z) for x, y in at for sx in (-1, 1) for sy in (-1, 1)})
         hang_lamps(lambda x, y: closed_z(y - CY), "steel")
+    if CL.get("downs"):
+        # (Each group of them one light, straight down.)
+        dn = CL["downs"]
+        for group in dn["at"]:
+            for x, y in group:
+                z = closed_z(y - CY) - 0.06
+                face("fixture", [(x + dn["r"] * math.cos(t), y + dn["r"] * math.sin(t), z) for t in np.linspace(0, 2 * math.pi, 13)[:-1]], (0, 0, -1))
+            x, y = (sum(p[i] for p in group) / len(group) for i in (0, 1))
+            PENDANTS.append((x, y, closed_z(y - CY) - 0.3))
     # The banners' pipe, under the ceiling (or before its end walls).
     if BANNERS_END:
         hang_banners(lambda x, y: closed_z(y - CY))
@@ -4852,6 +4863,11 @@ if DECKS:
 if GRID:
     SEEN_FROM = [p for p in SEEN_FROM if abs(p[0] - CX - GRID.get("mid", (0, 0))[0]) < GRID["out"][0] - 1.0]
 
+# (WALLED, where a hall's two end walls stand, right across it: none from behind
+# them, nor from over its ceiling.)
+if SPEC.get("WALLED"):
+    SEEN_FROM = [p for p in SEEN_FROM if SPEC["WALLED"][0] < p[0] < SPEC["WALLED"][1] and p[2] < ZROOF]
+
 # How many of the seats a face is looked at from.
 SEAT_EYES = 60
 # From how big (square feet) a face is always looked at all over: its middle
@@ -5479,8 +5495,12 @@ def bake_lightmap(lm_objs, share=1.0):
     # Patches: runs of faces side by side in one plane (a straight stretch
     # of a row's tread, say) laid flat as one, along the run - a patch's
     # edge a seam - each as many texels a foot as all of them fit in, a
-    # texel's gap all round, packed in shelves by height.
+    # texel's gap all round, packed in shelves by height. And what is cut up
+    # finer than that in one plane (a mark's or a word's triangles) in one too,
+    # unless that takes three times what its pieces with their gaps do: each on
+    # its own is mostly edge, dark along it.
     pad = 1
+    GAP = 2 * pad / 8.0
     flats = []
     for o in lm_objs:
         me = o.data
@@ -5491,14 +5511,14 @@ def bake_lightmap(lm_objs, share=1.0):
             for ek in poly.edge_keys:
                 edges_of.setdefault(ek, []).append(poly.index)
         group = None
+        runs = []
 
-        def close(g):
-            if g:
-                loops = [li for pi in g["faces"] for li in me.polygons[pi].loop_indices]
-                uv = [((me.vertices[me.loops[li].vertex_index].co - g["o"]).dot(g["ax"]), (me.vertices[me.loops[li].vertex_index].co - g["o"]).dot(g["ay"])) for li in loops]
-                u0, v0 = min(c[0] for c in uv), min(c[1] for c in uv)
-                uv = [(c[0] - u0, c[1] - v0) for c in uv]
-                flats.append((lay, loops, uv, max(c[0] for c in uv), max(c[1] for c in uv)))
+        def lay_flat(g):
+            loops = [li for pi in g["faces"] for li in me.polygons[pi].loop_indices]
+            uv = [((me.vertices[me.loops[li].vertex_index].co - g["o"]).dot(g["ax"]), (me.vertices[me.loops[li].vertex_index].co - g["o"]).dot(g["ay"])) for li in loops]
+            u0, v0 = min(c[0] for c in uv), min(c[1] for c in uv)
+            uv = [(c[0] - u0, c[1] - v0) for c in uv]
+            return (lay, loops, uv, max(c[0] for c in uv), max(c[1] for c in uv))
 
         for poly in me.polygons:
             P_ = [me.vertices[v].co for v in poly.vertices]
@@ -5516,11 +5536,34 @@ def bake_lightmap(lm_objs, share=1.0):
                         group["pts"] = pts
                         group["area"] += poly.area
                         continue
-            close(group)
+            if group:
+                runs.append(group)
             e = max(((P_[(k + 1) % len(P_)] - P_[k]) for k in range(len(P_))), key=lambda v: v.length)
             ax = e.normalized()
             group = {"faces": [poly.index], "pts": list(P_), "area": poly.area, "n": n.copy(), "o": P_[0].copy(), "ax": ax, "ay": n.cross(ax).normalized()}
-        close(group)
+        if group:
+            runs.append(group)
+        seen, run_of = set(), {pi: g for g in runs for pi in g["faces"]}
+        for g in runs:
+            if g["faces"][0] in seen:
+                continue
+            sheet, ask = [], [g["faces"][0]]
+            seen.add(ask[0])
+            while ask:
+                pi = ask.pop()
+                sheet.append(pi)
+                for ek in me.polygons[pi].edge_keys:
+                    for pj in edges_of[ek]:
+                        if pj not in seen and me.polygons[pj].normal.dot(g["n"]) > 0.9999:
+                            seen.add(pj)
+                            ask.append(pj)
+            # (All of each run that has a face in it.)
+            own = list({id(run_of[pi]): run_of[pi] for pi in sheet}.values())
+            seen.update(pi for r in own for pi in r["faces"])
+            apart = [lay_flat(r) for r in own]
+            one = lay_flat({**max(own, key=lambda r: r["area"]), "faces": [pi for r in own for pi in r["faces"]]})
+            room = [(f[3] + GAP) * (f[4] + GAP) for f in (one, *apart)]
+            flats += [one] if len(own) > 1 and max(one[3], one[4]) < 48 and room[0] <= 3 * sum(room[1:]) else apart
     order = sorted(range(len(flats)), key=lambda i: (-min(flats[i][3], flats[i][4]), -max(flats[i][3], flats[i][4])))
 
     def pack(dens):

@@ -201,6 +201,7 @@ import {
 	RIM_Z,
 	SEAT_GAP,
 	seatSpot,
+	STAND_BOX,
 	standSpot,
 	type Pt,
 	type Pt3,
@@ -896,6 +897,9 @@ export type ArenaPaint = {
 	// on the baskets built in Blender (see arena.ts paintBasketPrint).
 	stanchion?: PicCanvas;
 	basketPrint?: PicCanvas;
+	// What each basket's pads are colored (the left's, the right's), where it
+	// isn't the home team's first color.
+	basketPads?: readonly [string, string];
 	// Which of the building's sponsors its boards have, and when (see
 	// arenaAds.ts AdPlan) - none for a place of its own.
 	adPlan?: Pick<AdPlan, "turns" | "each">;
@@ -923,6 +927,8 @@ export type ArenaPaint = {
 	// seats' color.
 	bowl?: {
 		data: Bowl;
+		// Its baskets hang from the ceiling (see bowlData.ts).
+		hung?: boolean;
 		crowd: SeatedCrowd;
 		// Those in the near side's front rows, solid (see nearRows.ts).
 		front?: Person[];
@@ -3173,8 +3179,11 @@ export const propsLookOf = (f: Frame, screen: BoardScreen): PropsLook => {
 			big: recentFx(tl, t, ["dunk"], 1100, side)?.big,
 			t,
 		});
+	const [pad, padRight] = f.arena.basketPads ?? [f.padColor];
 	return {
-		pad: f.padColor,
+		pad,
+		...(padRight ? { padRight } : {}),
+		...(f.arena.bowl?.hung ? { without: STAND_BOX } : {}),
 		print: f.arena.basketPrint,
 		screen: stanchionScreen(f, screen),
 		rings: [ringAt(0), ringAt(1)],
