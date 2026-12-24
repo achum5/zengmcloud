@@ -3,11 +3,11 @@ import { pickRun } from "./runFives.ts";
 import { hash01 } from "./stepper.ts";
 
 const men = [
-	{ depth: 84, across: 20 },
-	{ depth: 80, across: 33 },
-	{ depth: 72, across: 10 },
-	{ depth: 86, across: 26 },
-	{ depth: 88, across: 22 },
+	{ depth: 84, across: 20, up: 2, over: 0 },
+	{ depth: 80, across: 33, up: 4, over: 1 },
+	{ depth: 72, across: 10, up: 5, over: -1 },
+	{ depth: 86, across: 26, up: 1, over: 1 },
+	{ depth: 88, across: 22, up: 0, over: 0 },
 ];
 const runs = (from = men, s?: number) =>
 	Array.from({ length: 300 }, (_, n) =>
@@ -21,7 +21,7 @@ test("the ball at 38 ft, the mates where NBA ones were by then", () => {
 	let near = 0;
 	for (const [him, ...mates] of all) {
 		expect(Math.hypot(him!.depth - 5.25, him!.across - 25)).toBeGreaterThan(35);
-		expect(Math.hypot(him!.depth - 5.25, him!.across - 25)).toBeLessThan(41);
+		expect(Math.hypot(him!.depth - 5.25, him!.across - 25)).toBeLessThan(43);
 		for (const m of mates) {
 			expect(m.across).toBeGreaterThanOrEqual(0);
 			expect(m.across).toBeLessThanOrEqual(50);
@@ -48,8 +48,41 @@ test("nobody is asked to be where he can't get to", () => {
 	expect(far(3)).toBeLessThan(0.15);
 });
 
+test("as far up it as NBA men by then, farther the longer it takes", () => {
+	const depths = (from: typeof men, s: number) => {
+		const all = runs(from, s).map((r) =>
+			r
+				.slice(1)
+				.map((p) => p.depth)
+				.sort((a, b) => a - b),
+		);
+		return [0, 1, 2, 3].map(
+			(k) => all.reduce((sum, r) => sum + r[k]!, 0) / all.length,
+		);
+	};
+	// (NBA, 4 to 4.5 s: 18, 29, 40, 52 ft from the baseline; 5 to 6 s: 14, 24,
+	// 34, 46.)
+	const [first, second, third, last] = depths(men, 4.2);
+	expect(Math.abs(first! - 18)).toBeLessThan(5);
+	expect(Math.abs(second! - 29)).toBeLessThan(5);
+	expect(Math.abs(third! - 40)).toBeLessThan(5);
+	expect(Math.abs(last! - 52)).toBeLessThan(6);
+	const longer = depths(men, 5.5);
+	expect(longer[1]!).toBeLessThan(second! - 2);
+	// (And the farther up it the harder they are going as it is won.)
+	const off = depths(
+		men.map((m) => ({ ...m, up: m.up + 4 })),
+		4.2,
+	);
+	expect(off[0]!).toBeLessThan(first! - 1);
+});
+
 test("the mirror of the same five goes to the mirror of the same places", () => {
-	const flipped = men.map((m) => ({ ...m, across: 50 - m.across }));
+	const flipped = men.map((m) => ({
+		...m,
+		across: 50 - m.across,
+		over: -m.over,
+	}));
 	const all = runs();
 	expect(
 		runs(flipped).map((r) => r.map((p) => ({ ...p, across: 50 - p.across }))),
