@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2120,
+		date: "2026-12-24",
+		text: "Every player, coach and referee in a 3D game now has his own 3D head within seconds, and the flat drawn faces are gone from 3D games. Until now a phone kept drawn faces on everybody for most of the first minute of a new game. Games also start smoother on phones, and players' 3D heads come in much sooner on computers.",
+	},
+	{
 		n: 2119,
 		date: "2026-12-24",
 		text: "In 3D games teammates crowd the player with the ball about half as often as before, much nearer to what NBA teams do. They come up the floor and set up the way real NBA fives do, are in their places when a throw-in, rebound or steal gets going, and the player with the ball waits for the screen that's coming to him.",
