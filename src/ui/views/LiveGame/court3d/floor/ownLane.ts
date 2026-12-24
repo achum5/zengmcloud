@@ -27,10 +27,11 @@ import { readAt } from "../runOut.ts";
 const LANE_LEAD = 1.3;
 const LANE_LEAD_BALL = 1.8;
 // (NBA men are on their way out to it before the ball is had; ours come to it
-// off the glass or off their men, going this much less across the floor, out
-// from the middle, as they set off - ft/s, the rest and the man with it.)
-const LANE_YET = 2;
-const LANE_YET_BALL = 2.3;
+// off the glass or off their men, 1 to 2 ft/s less of it, and 2 ft closer
+// together. So he sets off as if going this much more out from the middle,
+// ft/s, the rest and the man with it: as wide at half court as they are.)
+const LANE_YET = 3.8;
+const LANE_YET_BALL = 3.5;
 const LANE_Z = [0, 3, 6, 10, 14, 18, 24] as const;
 const LANE_AT = [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95] as const;
 // [who][where he is headed, feet off the middle: LANE_Z][percentile: LANE_AT]
@@ -85,14 +86,22 @@ const LANE_BOW = 1;
 const LANE_OUT = 18;
 // The lanes he picks from, so many of even odds for a man set off so. One that
 // goes over half court as one gone already does is this much less likely, less
-// and less so to this far (ft) from it - and one that takes him this close (ft)
-// by him on the way, looked along so often (ms).
+// and less so to this far (ft) from it - so is one that takes him this close
+// (ft) by him on the way, looked along so often (ms). And for each man past the
+// first gone up that side of the floor, one on that side is this much as
+// likely: ours come off a shot four or five to a side 33 times in 100, NBA men
+// 21, and 14 as they cross half court.
 const LANE_PICKS = 10;
-const LANE_SHARE = 0.85;
-const LANE_ROOM = 18;
+const LANE_SHARE = 0.92;
+const LANE_ROOM = 22;
 const LANE_BUMP = 0.95;
+const LANE_SIDE = 0.6;
 const LANE_CLEAR = 9;
 const LANE_SEE = 200;
+// (And one the ball would have to get to him in, or from him, faster than this
+// (ft/s): the time it is in the air is the director's. NBA passes off a change
+// of ball, 5% over 45.)
+const LANE_PASS = 38;
 // What he is off where the director has him up it by, and off how he has him
 // going, as he sets off, made up over this long at the least and the most
 // (ms): as long as it takes at this much more or less pace on the way
@@ -102,19 +111,16 @@ const LANE_CATCH_UP = 1500;
 const LANE_CATCH_MOST = 4000;
 const LANE_CATCH_PACE = 5;
 const LANE_GO = 35;
-// No floor to play it on from there, the director's to the end: over to where
-// he has him in the last so many feet up it to there, or to this far from the
-// rim - by the time the ball is next his at the latest: so long over it, and
-// there so long before it (ms). Longer if it is farther over than he runs in
-// that: so many feet up it, so many ms, a foot of it. And a lane that far (ft)
-// over from there is one he does not take.
+// (No more than this off how he has him going, ft/s: over a cut in it.)
+const LANE_OFF_MOST = 25;
+// No floor to play it on from there, the director's to the end: over to his way
+// of getting there in the last so many feet up it, or to this far from the rim -
+// by the time the ball is next his at the latest: so long over it, and there so
+// long before it (ms).
 const LANE_OVER = 16;
 const LANE_DEEP = 20;
 const LANE_BALL = 1600;
 const LANE_READY = 300;
-const LANE_OVER_FT = 1.4;
-const LANE_BALL_FT = 90;
-const LANE_FAR_OVER = 48;
 // (The floor's from then on: back over to where the director has him, if it
 // is not after all, no quicker than this, ms a foot.)
 const LANE_BACK = 90;
@@ -131,6 +137,10 @@ const near = (d: number, far: number) => {
 
 // A man gone up his lane: where he is on the way, and where across it (y) his lane is.
 export type Lane = { at: (t: number) => Pt; y: number };
+
+// A pass with him at one end of it: when, where the other end is, and how long
+// it is in the air (ms).
+export type LanePass = { t: number; other: Pt; ms: number };
 
 // Where across the floor (feet off the middle, on the side he is on) an NBA
 // man `off` it as he sets off, going across it `v` ft/s (out: more than
@@ -181,6 +191,7 @@ export const laneOn = (
 		// they all are.)
 		ball: number;
 		next: number;
+		passes: LanePass[];
 	},
 	laned: Lane[],
 ): { at: (t: number) => Pt; till: number } => {
@@ -194,7 +205,10 @@ export const laneOn = (
 	// (Up it as the director has him, from where he really is and how he is
 	// going.)
 	const e0 = P.x - p0.x;
-	const v0 = V.x - ((at(from + STEP).x - p0.x) / STEP) * 1000;
+	const v0 = Math.max(
+		-LANE_OFF_MOST,
+		Math.min(LANE_OFF_MOST, V.x - ((at(from + STEP).x - p0.x) / STEP) * 1000),
+	);
 	const make = Math.min(
 		LANE_CATCH_MOST,
 		Math.max(
@@ -215,59 +229,70 @@ export const laneOn = (
 		return P.y + (lane - P.y) * f * (1 + LANE_BOW * (1 - f));
 	};
 	const played = who.next < Infinity;
-	const seen = played ? who.next : from + LANE_LOOK / 2;
-	const ways: { x: number; gone: Pt[] }[] = [];
-	for (let t = from + LANE_SEE; t <= seen && laned.length > 0; t += LANE_SEE) {
-		ways.push({ x: upAt(t), gone: laned.map((l) => l.at(t)) });
-	}
-	// (How far up it the director has him go, and where he is across it there.)
+	// (Nothing to play from there: the lane that has him where the director has
+	// him by then - in at the rim, as he gets that near it. How far up it.)
 	let deep = Infinity;
-	let to = 0;
-	for (
-		let t = from;
-		!played && t < from + LANE_LOOK && t < who.ball;
-		t += STEP
-	) {
-		const q = at(t);
-		if (out(q) < deep - 0.5) {
-			deep = out(q);
-			to = q.y;
+	let lane = P.y;
+	if (played) {
+		const ways: { x: number; gone: Pt[] }[] = [];
+		for (
+			let t = from + LANE_SEE;
+			t <= who.next && laned.length > 0;
+			t += LANE_SEE
+		) {
+			ways.push({ x: upAt(t), gone: laned.map((l) => l.at(t)) });
 		}
-	}
-	const there = Math.max(LANE_DEEP, deep + 0.5);
-	const picks: { y: number; odds: number }[] = [];
-	let all = 0;
-	for (let i = 0; i < LANE_PICKS; i++) {
-		const y =
-			mid +
-			side *
-				laneOff(
-					side * (P.y - mid),
-					side * V.y,
-					who.ahead,
-					(i + 0.5) / LANE_PICKS,
-				);
-		let odds = played ? 1 : 0.02 + near(Math.abs(y - to), LANE_FAR_OVER);
-		for (const [k, l] of laned.entries()) {
-			let clear = Infinity;
-			for (const w of ways) {
-				const o = w.gone[k]!;
-				clear = Math.min(clear, Math.hypot(o.x - w.x, o.y - inLane(y, w.x)));
+		const picks: { y: number; odds: number }[] = [];
+		let all = 0;
+		for (let i = 0; i < LANE_PICKS; i++) {
+			const u = (i + 0.5) / LANE_PICKS;
+			const y =
+				mid + side * laneOff(side * (P.y - mid), side * V.y, who.ahead, u);
+			let odds = 1;
+			let same = 0;
+			for (const [k, l] of laned.entries()) {
+				if ((l.y - mid) * (y - mid) > 0) {
+					same += 1;
+					odds *= same > 1 ? LANE_SIDE : 1;
+				}
+				let clear = Infinity;
+				for (const w of ways) {
+					const o = w.gone[k]!;
+					clear = Math.min(clear, Math.hypot(o.x - w.x, o.y - inLane(y, w.x)));
+				}
+				odds *=
+					(1 - LANE_SHARE * near(Math.abs(y - l.y), LANE_ROOM)) *
+					(1 - LANE_BUMP * near(clear, LANE_CLEAR));
 			}
-			odds *=
-				(1 - LANE_SHARE * near(Math.abs(y - l.y), LANE_ROOM)) *
-				(1 - LANE_BUMP * near(clear, LANE_CLEAR));
+			for (const b of who.passes) {
+				const x = upAt(b.t);
+				const far = Math.hypot(b.other.x - x, b.other.y - inLane(y, x));
+				const pace = (far / Math.max(1, b.ms)) * 1000;
+				if (pace > LANE_PASS) {
+					const slow = (LANE_PASS / pace) * (LANE_PASS / pace);
+					odds *= slow * slow * slow * slow;
+				}
+			}
+			picks.push({ y, odds });
+			all += odds;
 		}
-		picks.push({ y, odds });
-		all += odds;
-	}
-	let left = who.u * all;
-	let lane = picks.at(-1)!.y;
-	for (const { y, odds } of picks) {
-		left -= odds;
-		if (left < 0) {
+		let left = who.u * all;
+		for (const { y, odds } of picks) {
 			lane = y;
-			break;
+			left -= odds;
+			if (left < 0) {
+				break;
+			}
+		}
+	} else {
+		for (let t = from; t < from + LANE_LOOK && t < who.ball; t += STEP) {
+			const q = at(t);
+			if (out(q) < deep - 0.5) {
+				if (deep > LANE_DEEP) {
+					lane = q.y;
+				}
+				deep = out(q);
+			}
 		}
 	}
 	const own = (t: number): Pt => {
@@ -295,11 +320,11 @@ export const laneOn = (
 			till: who.next + back,
 		};
 	}
-	const gap = Math.abs(lane - to);
+	const there = Math.max(LANE_DEEP, deep + 0.5);
 	const over = (t: number, q: Pt) =>
 		Math.max(
-			1 - (out(q) - there) / Math.max(LANE_OVER, gap * LANE_OVER_FT),
-			1 - (who.ball - LANE_READY - t) / Math.max(LANE_BALL, gap * LANE_BALL_FT),
+			1 - (out(q) - there) / LANE_OVER,
+			1 - (who.ball - LANE_READY - t) / LANE_BALL,
 		);
 	let till = from;
 	while (over(till, at(till)) < 1) {

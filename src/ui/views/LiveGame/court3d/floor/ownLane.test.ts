@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { COURT_H, COURT_W, type Pt } from "../geometry.ts";
-import { type Lane, laneOff, laneOn } from "./ownLane.ts";
+import { type Lane, laneOff, laneOn, type LanePass } from "./ownLane.ts";
 
 const RIM = 5.25;
 const MID = COURT_H / 2;
@@ -18,16 +18,17 @@ const wayFrom = (
 		u = 0.5,
 		ball = 8000,
 		next = Infinity,
+		passes = [] as LanePass[],
 	} = {},
 	laned: Lane[] = [],
-) => laneOn(planned, 0, P, V, RIM, { ahead, u, ball, next }, laned);
+) => laneOn(planned, 0, P, V, RIM, { ahead, u, ball, next, passes }, laned);
 
 describe("which lane", () => {
 	test("on the side he is on, wider the wider he is and the faster he goes out", () => {
-		expect(laneOff(12, 0, 0, 0.5)).toBeGreaterThan(laneOff(6, 0, 0, 0.5) + 4);
-		expect(laneOff(6, 5, 0, 0.5)).toBeGreaterThan(laneOff(6, 0, 0, 0.5) + 4);
+		expect(laneOff(10, 0, 0, 0.5)).toBeGreaterThan(laneOff(2, 0, 0, 0.5) + 4);
+		expect(laneOff(3, 6, 0, 0.5)).toBeGreaterThan(laneOff(3, 0, 0, 0.5) + 4);
 		// (On his way across to the other side, over there.)
-		expect(laneOff(3, -8, 0, 0.5)).toBeLessThan(-5);
+		expect(laneOff(3, -14, 0, 0.5)).toBeLessThan(-5);
 	});
 
 	test("the first men up it out wide, the last up the middle", () => {
@@ -50,17 +51,52 @@ describe("which lane", () => {
 });
 
 describe("up his own lane", () => {
-	test("from where he is, on the side he is on, to where the director has him", () => {
+	test("nothing to play from there: from where he is to where the director has him", () => {
 		const P = { x: 10, y: MID - 9 };
 		const { at, till } = wayFrom(P);
 		expect(at(0).y).toBeCloseTo(P.y, 5);
-		expect(at(800).y).toBeLessThan(P.y - 1);
-		// (34 ft over from there: on his way back in time to run it.)
+		// (Over there by half court, no quicker than he can run it.)
+		expect(at(2600).y).toBeGreaterThan(MID + 16);
 		for (let t = 0; t < till; t += 50) {
-			expect(Math.abs(at(t + 50).y - at(t).y) / 0.05).toBeLessThan(25);
+			expect(Math.abs(at(t + 50).y - at(t).y) / 0.05).toBeLessThan(32);
 		}
 		expect(till).toBeLessThan(8000);
 		expect(at(till + 50)).toEqual(planned(till + 50));
+	});
+
+	test("one the ball gets to him in, in the time it is in the air", () => {
+		const other = { x: 12, y: MID - 14 };
+		const passes = [{ t: 1500, other, ms: 700 }];
+		for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+			const { at } = wayFrom({ x: 10, y: MID + 6 }, { next: 4500, u, passes });
+			const q = at(1500);
+			const d = Math.hypot(q.x - other.x, q.y - other.y);
+			expect(d / 0.7).toBeLessThan(60);
+			const free = wayFrom({ x: 10, y: MID + 6 }, { next: 4500, u }).at(1500);
+			expect(q.y).toBeLessThanOrEqual(free.y + 1e-9);
+		}
+	});
+
+	test("the two sides of the floor shared out", () => {
+		const right = [4, 8, 12].map((off) => {
+			const laned: Lane[] = [];
+			for (const d of [0, 3]) {
+				wayFrom({ x: 14 + d, y: MID + off + d }, { next: 4500 }, laned);
+			}
+			return [0.05, 0.2, 0.4, 0.6, 0.8].filter((u) => {
+				const third: Lane[] = [...laned];
+				wayFrom({ x: 10, y: MID + 2 }, { next: 4500, ahead: 2, u }, third);
+				return third.at(-1)!.y > MID;
+			}).length;
+		});
+		const alone = [0.05, 0.2, 0.4, 0.6, 0.8].filter((u) => {
+			const only: Lane[] = [];
+			wayFrom({ x: 10, y: MID + 2 }, { next: 4500, ahead: 2, u }, only);
+			return only[0]!.y > MID;
+		}).length;
+		for (const n of right) {
+			expect(n).toBeLessThan(alone);
+		}
 	});
 
 	test("the floor's from there: in his lane on over half court till it is", () => {
