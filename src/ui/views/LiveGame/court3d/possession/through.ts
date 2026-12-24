@@ -4007,9 +4007,9 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 		for (const [k, { move, source, duration }] of steps.entries()) {
 			const budget = remaining;
 			remaining -= duration;
-			// At a fixed launch, look past legal cuts for an earlier burst.
+			// Even after retiming, earlier cuts can still need a missing endpoint.
 			// Preserve each untouched boundary until a step needs more time.
-			if (!durations && launch === approach.t0 && t1 === move.t1) {
+			if (!durations && t1 === move.t1) {
 				const original = runShape(len(move), (t1 - move.t0) / 1000, move.v0, move.v1);
 				// On retry, reserve enough time for earlier steps before
 				// leaving a slow cut untouched. Possession may pin the start.
@@ -4043,9 +4043,6 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 				return;
 			}
 			edits.push({ move: source, t0, t1, v0: move.v0, v1: shape.v1 });
-			if (launch !== approach.t0 && t0 === move.t0) {
-				break;
-			}
 			t1 = t0;
 		}
 		const clear = (tracks: ReadonlyMap<number, Track>) =>

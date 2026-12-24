@@ -1223,6 +1223,23 @@ describe("on through the catch", () => {
 		]);
 		help.pid = 2;
 		help.team = 1;
+		const split = structuredClone(rolling);
+		split.start.x = 35;
+		split.moves.splice(0, 1,
+			{ ...run(0, 350, 35, 33.5), anim: "dribble" },
+			{ ...run(350, 700, 33.5, 32), anim: "dribble", v0: 5.7, v1: 5.7 },
+		);
+		const marked = structuredClone(split);
+		marked.moves[0]!.v1 = 5.7;
+		for (const player of [marked, split]) {
+			assert.strictEqual(throughJumpers(new Map([[1, player], [2, help]]), ball), 1);
+			assert.isBelow(player.moves[2]!.t0, 700);
+			const incoming = (spotAt(player, 349).x - spotAt(player, 350).x) * 1000;
+			const outgoing = (spotAt(player, 350).x - spotAt(player, 351).x) * 1000;
+			assert.closeTo(incoming, outgoing, 0.01);
+			assert.strictEqual(player.moves[0]!.v1, player.moves[1]!.v0);
+		}
+		assert.deepEqual(split.moves, marked.moves);
 		assert.strictEqual(throughJumpers(new Map([[1, rolling], [2, help]]), ball), 1);
 		assert.isBelow(rolling.moves[1]!.t0, open.moves[1]!.t0);
 		assert.strictEqual(rolling.moves[0]!.t1, rolling.moves[1]!.t0);
