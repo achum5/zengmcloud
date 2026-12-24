@@ -65,6 +65,8 @@ const NAMES = new Set([
 	// (The Robins Center's: the sheet under its drum, the letters on its walls.)
 	"sheet",
 	"band",
+	// (Levien Gymnasium's: the old scoreboard on its wall.)
+	"digits",
 ]);
 
 describe("the boards over center court built in Blender", () => {
@@ -110,6 +112,7 @@ describe("the boards over center court built in Blender", () => {
 		"wall",
 		"hood",
 		"slab",
+		"gym",
 	] as const) {
 		test(`${style}: read as the card draws it`, async () => {
 			const b = await load(style);
@@ -147,11 +150,12 @@ describe("the boards over center court built in Blender", () => {
 			if (low === Infinity) {
 				low = z0;
 			}
-			assert.isAbove(low, 20);
+			// (Levien Gymnasium's are on its two end walls, over the doors.)
+			assert.isAbove(low, style === "gym" ? 9 : 20);
 			// (A small building's, nothing but screens on its walls: not as tall.)
 			assert.isAbove(
 				z1,
-				low + (style === "lodge" || style === "wall" ? 10 : 15),
+				low + (["lodge", "wall", "gym"].includes(style) ? 10 : 15),
 			);
 		});
 

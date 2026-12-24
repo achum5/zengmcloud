@@ -660,3 +660,10 @@ export const PHOTO_BACK = 4.6;
 // corner, and whoever mops up. Feet across the floor.)
 export const CORNER_CAMERA_Y = COURT_H - 2.2;
 export const MOP_Y = 16.2;
+
+// WHAT A BASKET STANDS ON: its base, its column, its arm and what is on them
+// (the left one's; the right one's is the same, mirrored) - none of it where
+// the baskets hang from the ceiling (see bowlData.ts `hung`): the board, its
+// clock and its rim alone. The props are cut so that no piece is part in it
+// (tools/court3d-arena/propsPieces.mjs).
+export const STAND_BOX = [-13, 15, -1, 3.93, 35, 12.95] as const;

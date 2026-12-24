@@ -34,6 +34,12 @@ export const strideOwn = (pid: number, t: number): number =>
 		),
 	);
 
+// (Going forward, where across him the step after the one down at `t` lands,
+// off its place: see possession/footsteps.ts STRAYS.)
+const STRAYS_MS = 10;
+export const footStrays = (pid: number, t: number): number =>
+	bellOf(pid + 0.37 * Math.round(t / STRAYS_MS), 190);
+
 // AND EACH A PUSH. His weight goes on a slide's steps as on any (see weight.ts),
 // and further: down onto the foot he leads with, off it and up through the air
 // as the other closes under him - and quickest as he drives off that one,

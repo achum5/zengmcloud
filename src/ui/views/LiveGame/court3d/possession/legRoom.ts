@@ -29,10 +29,13 @@ const HALF_THICK = [0.046, 0.031, 0.02] as const;
 const HALF_SHOE = 0.02;
 const TO_TOES = 0.105;
 const SHOE_UP = 0.021;
+// (His knee bends this much of the way in from where his toes point: his
+// shin's twist, some 8 degrees - see SHIN_TWIST in poses.ts.)
+const KNEE_IN = 0.14;
 
 // A leg into `out` from `i` on: his hips over (x, y), (rx, ry) out to his
 // right, `side` 1 his right leg and -1 his left, that foot at (fx, fy) and `up`
-// feet off the floor, pointing (tx, ty): his knee bends over his toes.
+// feet off the floor, pointing (tx, ty): his knee bends over his toes, KNEE_IN.
 export const legInto = (
 	out: Float64Array,
 	i: number,
@@ -68,10 +71,12 @@ export const legInto = (
 	// (How far down it his knee is, and how far out off the line.)
 	const along = (thigh * thigh - shin * shin + d2) / (2 * d);
 	const off = Math.sqrt(Math.max(0, thigh * thigh - along * along));
-	// (Out over his toes, square to that line.)
-	const k = (tx * dx + ty * dy) / d2;
-	const ox = tx - dx * k;
-	const oy = ty - dy * k;
+	// (Out over his toes, or near it, square to that line.)
+	const bx = tx - rx * side * KNEE_IN;
+	const by = ty - ry * side * KNEE_IN;
+	const k = (bx * dx + by * dy) / d2;
+	const ox = bx - dx * k;
+	const oy = by - dy * k;
 	const oz = -dz * k;
 	const o = off / Math.max(1e-6, Math.sqrt(ox * ox + oy * oy + oz * oz));
 	out[i] = hx;
@@ -190,6 +195,8 @@ const CLEAR = 0.4;
 // up or down right by the other has only so much room to go round.)
 const ROUND_MOST = 0.6;
 const ROUND_GAIN = 2;
+// (Going on the way he faces, within some 45 degrees.)
+const OWN_SIDE = 0.7;
 // How far out of its way (feet), at most - halfway through - a foot swung from
 // (sx, sy) to (nx, ny), pointing `nYaw` there, goes round the other, down at
 // (ox, oy): into OWN_ROUND.
@@ -220,16 +227,20 @@ export const roundOwn = (
 	if (Math.abs(off) >= CLEAR) {
 		return;
 	}
+	const own = foot === undefined ? 0 : foot === 0 ? -1 : 1;
+	// (How much of the way square to its own is out to its side of him: his
+	// left, (sin, -cos) of the way he faces as it comes down.)
+	const out = (Math.sin(nYaw) * wx - Math.cos(nYaw) * wy) * own;
 	// (Straight through it: round its own side of him - out to his right
-	// for the right foot.)
-	if (Math.abs(off) < 0.02) {
-		const own = foot === undefined ? 0 : foot === 0 ? -1 : 1;
-		// (His left, (sin, -cos) of the way he faces as it comes down.)
-		const side =
-			Math.sign((Math.sin(nYaw) * wx - Math.cos(nYaw) * wy) * own) || 1;
+	// for the right foot. And so, going on the way he faces, wherever it
+	// would pass: a step that lands across the line under him goes by the leg
+	// he is on outside it, as it hangs from his hip - not in through that
+	// leg to the far side of it.)
+	if (Math.abs(off) < 0.02 || Math.abs(out) > OWN_SIDE) {
+		const side = Math.sign(out) || 1;
 		wx *= side;
 		wy *= side;
-		off = 0;
+		off *= side;
 	} else if (off < 0) {
 		wx = -wx;
 		wy = -wy;

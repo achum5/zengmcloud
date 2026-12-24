@@ -1,3 +1,4 @@
+import { COURT_H, COURT_W } from "../../courtSpots.ts";
 import { FLOOR_EDGE, FLOOR_LIGHTS } from "../arena.ts";
 import { floorRing } from "../floorAround.ts";
 
@@ -54,6 +55,10 @@ void main() {
 	vUv = aUv;
 	vAt = aPos.xy;
 }`;
+// (The baked light has the dark under each basket's stand in it: where the
+// baskets hang, the floor there is as light as it is before the stands -
+// this far out past the baseline, and this far either side of the middle.)
+const STAND_SHADE = { out: 4.1, half: 2.75 };
 export const FLOOR_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -65,6 +70,8 @@ uniform float uPicOn;
 // much lighter or darker this building's floor is (0: not in yet).
 uniform sampler2D uLight;
 uniform float uLit;
+// (1: no baskets stand on it - see STAND_SHADE.)
+uniform float uBare;
 // Where the camera is; how strong the lights are in the floor, and how
 // much of its boards there is to see.
 uniform vec3 uEye;
@@ -92,7 +99,11 @@ void main() {
 	float wood = clamp((c.r - c.b) * 5.0, 0.0, 1.0) * clamp(1.6 - (c.r - c.g) * 4.0, 0.0, 1.0);
 	c.rgb *= 1.0 + own * ${f(BOARD_TONE)} * uBoards * mix(0.15, 1.0, wood);
 	if (uLit > 0.0) {
-		c.rgb *= texture(uLight, (vAt - vec2(${f(E.x0)}, ${f(E.y0)})) * vec2(${f(1 / (E.x1 - E.x0))}, ${f(1 / (E.y1 - E.y0))})).rgb * uLit;
+		vec2 by = vAt;
+		if (uBare > 0.5 && abs(by.y - ${f(COURT_H / 2)}) < ${f(STAND_SHADE.half)}) {
+			by.x = clamp(by.x, ${f(-STAND_SHADE.out)}, ${f(COURT_W + STAND_SHADE.out)});
+		}
+		c.rgb *= texture(uLight, (by - vec2(${f(E.x0)}, ${f(E.y0)})) * vec2(${f(1 / (E.x1 - E.x0))}, ${f(1 / (E.y1 - E.y0))})).rgb * uLit;
 	}
 	vec3 v = vec3(vAt, 0.0) - uEye;
 	vec2 up = vAt + v.xy * (${f(L.z)} / uEye.z);

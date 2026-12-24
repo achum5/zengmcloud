@@ -11291,3 +11291,354 @@ def _gersten(own):
 _GER_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_DARK": "#26282c", "SEAT_THIRD": "#565a62", "LEATHER": "#4a4d55", "SLATS": "#62666e", "TRIM": "#3b4049", "BOX_FRONT": "#5a6069"}
 ARENAS["gersten"] = {**_gersten(False), **_GER_GREY}
 ARENAS["school-WCH"] = _gersten(True)
+
+
+# LEVIEN GYMNASIUM, New York (1974), Columbia's - and, in grey, what a school
+# with some two to three thousand seats plays in (bowlData.ts COLLEGE_BOWLS).
+# Measured (2026-12-24) off eight photos and TV pictures of 2003 to 2026, their
+# cameras solved together from the court's own lines: within a foot or so.
+# Pictures: arenas/college/9-gym-levien.
+#   A low flat ceiling of white tiles over all of it, lamps let into it in
+# pairs, a divider curtain rolled up under it along either side of the floor.
+# The two sides alike: twenty-one rows of benches on the floor in five blocks
+# between four stepped aisles, up to a walk with signs along its rail and
+# windows behind it; the near side's lower rows chairs. White end walls close
+# behind the baskets, padded along their feet, doors in half of each, and over
+# them a deep dark beam from one side's stands to the other's.
+_LEV_X = (-12.4, 106.4)  # the end walls
+_LEV_DOORS = 0.7  # (how far back the halves with the doors are)
+_LEV_SPLIT = {"left": 14.6, "right": 12.1}
+_LEV_Y = (-66.0, 116.0)
+_LEV_TOP = 27.0
+_LEV_BEAM = {"left": -2.3, "right": 96.7}
+_LEV_FOOT = 22.25  # the beams', and the soffit behind them
+_LEV_RD, _LEV_RISE, _LEV_Z0, _LEV_ROWS = 2.06, 0.917, 1.78, 21
+_LEV_FRONT = {"f": 14.4, "n": 13.0}
+_LEV_ENDS = {"f": (-9.3, 103.7), "n": (-3.6, 104.0)}
+_LEV_AISLES = ((5.4, 4.6), (32.2, 4.6), (62.4, 4.5), (89.9, 4.9))
+_LEV_WALK = 21.0
+_LEV_SIGNS = 59.8  # (how far out the signs over the top rows are)
+
+
+def _lev_run(side, a, b):
+    return (_ger_far if side == "f" else _ger_near)(a, b)
+
+
+def _lev_decks():
+    out = []
+    for side in "fn":
+        run = lambda a, b, side=side: _lev_run(side, a, b)
+        out.append({
+            "span": run(*_LEV_ENDS[side]), "front": _LEV_FRONT[side], "rows": _LEV_ROWS, "rd": _LEV_RD, "z0": _LEV_Z0, "rise": (_LEV_RISE, 0.0), "wall": "black", "kind": "plank", "seatW": 1.55,
+            "mats": ("tread", "black", "concreteL"), "stepFace": "black", "handrails": "loops", "on": _LEV_WALK, "rail": 3.0, "railMat": "black",
+            "ends": [(0.0, "black", 0.0)],
+            "aisles": [{**_ger_at(x, side), "w": w} for x, w in _LEV_AISLES],
+            # (The near side's three middle blocks: chairs down low.)
+            "kinds": [(run(5.4, 89.9), 0, 5, "dark")] if side == "n" else [],
+        })
+    return out
+
+
+def _lev_strips():
+    out = []
+    for side in "fn":
+        gaps = [_ger_gap(x, w, side) for x, w in _LEV_AISLES]
+        front, (a, b) = _LEV_FRONT[side], _LEV_ENDS[side]
+        for r in range(_LEV_ROWS):
+            # The benches of a row: their front and their top.
+            d, z = front + _LEV_RD * (r + 1), _LEV_Z0 + _LEV_RISE * r
+            for x0, x1 in ((a, 5.4), (89.9, b)) if side == "n" and r < 6 else ((a, b),):
+                out.append({"span": _lev_run(side, x0, x1), "mat": "leather", "step": 40.0, "pts": [(d - 1.15, z + 0.62), (d - 1.2, z + 1.4), (d - 0.05, z + 1.45)], "gaps": gaps})
+        top = front + _LEV_ROWS * _LEV_RD
+        out += [
+            # Behind them: the walk, up a step; the wall under its windows.
+            {"span": _lev_run(side, *_LEV_X), "mat": "slab", "step": 24.0, "pts": [(top, _LEV_WALK - 0.92), (top, _LEV_WALK), (66.0, _LEV_WALK)]},
+            {"span": _lev_run(side, *_LEV_X), "mat": "plaster", "step": 24.0, "pts": [(66.0, _LEV_WALK), (66.0, 21.9)]},
+        ]
+    return out
+
+
+def _lev_panels():
+    out = []
+    put = lambda mat, pts, o: out.append({"mat": mat, "pts": pts, "out": o})
+
+    def flat(mat, x0, x1, y0, y1, z, up=1):
+        put(mat, [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], (0, 0, up))
+
+    cut = lambda a, b, n: [(a + (b - a) * i / n, a + (b - a) * (i + 1) / n) for i in range(n)]
+    for w, s in (("left", 1), ("right", -1)):
+        X, split, beam = _LEV_X[s < 0], _LEV_SPLIT[w], _LEV_BEAM[w]
+        # (The half with the doors toward the near side at the left, toward the
+        # far side at the right.)
+        doors = lambda y, split=split, s=s: (y - split) * s > 0
+        x_at = lambda y, s=s, X=X: X - s * (_LEV_DOORS if doors(y) else 0.0)
+
+        def wall(mat, y0, y1, z0, z1, off=0.0, s=s):
+            x = x_at((y0 + y1) / 2) + s * off
+            put(mat, [(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)], (s, 0, 0))
+
+        # Padded along its foot, by the stands' ends dark; white over that, up
+        # to the beam's soffit, and past the beam's ends to the ceiling.
+        far, near = (-8.0, 60.0) if w == "left" else (-8.0, 58.0)
+        ys = sorted({_LEV_Y[0], -49.0, -39.0, -24.0, far, 3.0, split, 25.0, 36.0, 47.0, near, 74.0, 89.0, 99.0, _LEV_Y[1]})
+        for a, b in zip(ys, ys[1:]):
+            m = (a + b) / 2
+            wall("boxFront" if far < m < near else "pilaster", a, b, 0.0, 6.5)
+            x = x_at(m)
+            top = lambda y: _LEV_FOOT + (_LEV_TOP - _LEV_FOOT) * min(1.0, max(0.0, (abs(y - 25.0) - 64.0) / 10.0))
+            put("plaster", [(x, a, 6.5), (x, b, 6.5), (x, b, 14.5), (x, a, 14.5)], (s, 0, 0))
+            put("plaster", [(x, a, 14.5), (x, b, 14.5), (x, b, top(b)), (x, a, top(a))], (s, 0, 0))
+        # Where its two halves meet.
+        o = 1 if w == "left" else -1
+        for mat, z0, z1 in (("boxFront", 0.0, 6.5), ("plaster", 6.5, 14.5), ("plaster", 14.5, _LEV_FOOT)):
+            put(mat, [(X, split, z0), (X - s * _LEV_DOORS, split, z0), (X - s * _LEV_DOORS, split, z1), (X, split, z1)], (0, o, 0))
+        # The beam: its face cut off aslant at its two ends, the soffit behind.
+        for a, b in cut(-39.0, 89.0, 8):
+            put("trim", [(beam, a, _LEV_FOOT), (beam, b, _LEV_FOOT), (beam, b, _LEV_TOP), (beam, a, _LEV_TOP)], (s, 0, 0))
+            flat("plaster", *sorted((beam, X - s * _LEV_DOORS)), a, b, _LEV_FOOT, -1)
+        for y, e in ((-39.0, -1), (89.0, 1)):
+            put("trim", [(beam, y, _LEV_FOOT), (beam, y + 10.0 * e, _LEV_TOP), (beam, y, _LEV_TOP)], (s, 0, 0))
+            put("plaster", [(beam, y, _LEV_FOOT), (X, y, _LEV_FOOT), (X, y + 10.0 * e, _LEV_TOP), (beam, y + 10.0 * e, _LEV_TOP)], (0, e, -1))
+        # The doors, in two bays under their own heads: each a pair of leaves.
+        bays = ((14.6, 32.2, 7.9), (34.5, 52.1, 7.9)) if w == "left" else ((-6.5, 12.1, 8.3),)
+        for y0, y1, z in bays:
+            wall("boxFront", y0, y1, 6.5, z, 0.13)
+            n = 4 if w == "left" else 4
+            for i, (a, b) in enumerate(cut(y0, y1, n)):
+                if w == "left" and i == 0 and y0 < 20.0:
+                    # (The way out to the hall, open.)
+                    wall("concourse", a + 0.4, b - 0.3, 0.0, 7.2, 0.13)
+                    continue
+                wall("black", a + 0.25, b - 0.25, 0.0, 7.2, 0.13)
+                m = (a + b) / 2
+                for p, q in ((a + 0.35, m - 0.05), (m + 0.05, b - 0.35)):
+                    wall("trim", p, q, 0.05, 7.1, 0.26)
+        # (Lit signs over them.)
+        for y in (23.2, 41.0) if w == "left" else (3.0,):
+            wall("plaster", y - 0.75, y + 0.75, 8.6, 9.5, 0.2)
+            wall("exitSign", y - 0.65, y + 0.65, 8.7, 9.4, 0.33)
+    # The left wall's windows, dark, blue round them.
+    for y0, y1, z0, z1, n in ((20.4, 25.5, 15.4, 20.4, 2), (35.6, 50.0, 15.6, 20.4, 4)):
+        X = _LEV_X[0] - _LEV_DOORS
+        for mat, off, e in (("trim", 0.13, 0.35), ("black", 0.26, 0.0)):
+            put(mat, [(X + off, y0 - e, z0 - e), (X + off, y1 + e, z0 - e), (X + off, y1 + e, z1 + e), (X + off, y0 - e, z1 + e)], (1, 0, 0))
+        for i in range(1, n):
+            y = y0 + (y1 - y0) * i / n
+            put("mullion", [(X + 0.39, y - 0.1, z0), (X + 0.39, y + 0.1, z0), (X + 0.39, y + 0.1, z1), (X + 0.39, y - 0.1, z1)], (1, 0, 0))
+    # The pictures of the city by the stands' ends: here one dark shade.
+    for x, o, pts in (
+        (_LEV_X[0] + 0.13, 1, [(-10.6, 9.8), (-18.6, 9.8), (-41.5, 21.7), (-10.6, 21.7)]),
+        (_LEV_X[1] + _LEV_DOORS - 0.13, -1, [(-13.9, 10.0), (-24.2, 10.0), (-47.9, 20.4), (-47.9, 21.9), (-13.9, 21.9)]),
+        (_LEV_X[1] - 0.13, -1, [(60.0, 9.8), (66.0, 9.8), (84.0, 20.2), (84.0, 21.6), (60.0, 21.6)]),
+    ):
+        put("boxFront", [(x, y, z) for y, z in pts], (o, 0, 0))
+    # The long walls: windows all along over the walk, posts between them.
+    for y, s in ((_LEV_Y[0], 1), (_LEV_Y[1], -1)):
+        up = lambda mat, x0, x1, z0, z1, off: put(mat, [(x0, y + s * off, z0), (x1, y + s * off, z0), (x1, y + s * off, z1), (x0, y + s * off, z1)], (0, s, 0))
+        bays = cut(_LEV_X[0], _LEV_X[1], 8)
+        for a, b in bays:
+            up("panel", a, b, 21.9, _LEV_TOP, 0.0)
+            up("tread", a - 0.7, a + 0.7, 21.9, _LEV_TOP, 0.26)
+            for i in range(1, 4):
+                x = a + (b - a) * i / 4
+                up("plaster", x - 0.12, x + 0.12, 21.9, _LEV_TOP, 0.13)
+        up("tread", bays[-1][1] - 0.7, bays[-1][1], 21.9, _LEV_TOP, 0.26)
+    # The floor: grey between the apron and the rows, and in the corners.
+    for y0, y1 in ((-14.4, -6.6), (57.6, 63.0)):
+        for a, b in cut(_LEV_X[0], _LEV_X[1], 6):
+            flat("slab", a, b, y0, y1, 0.06)
+    for x0, x1, y0, y1 in ((_LEV_X[0], -9.3, -58.0, -14.4), (103.7, _LEV_X[1] + 0.7, -58.0, -14.4), (_LEV_X[0] - 0.7, -3.6, 63.0, 84.0), (104.0, _LEV_X[1], 63.0, 107.0)):
+        flat("slab", x0, x1, y0, (y0 + y1) / 2, 0.06)
+        flat("slab", x0, x1, (y0 + y1) / 2, y1, 0.06)
+    # The ceiling's dark grilles.
+    for y in (-32.0, -3.0, 26.0, 55.0, 84.0):
+        for x in (11.0, 29.2, 47.2, 65.2, 83.4):
+            flat("black", x - 1.7, x + 1.7, y - 0.65, y + 0.65, _LEV_TOP - 0.06, -1)
+    # The curtains rolled up along both sides, on their rods: folds of pale
+    # cloth, their dark hem at the foot of them.
+    n = 24
+    for s in (-1, 1):
+        y_at = lambda v, s=s: 25.0 + s * v
+        line = lambda x, i: [(27.6, 26.15), (28.4, 24.95 + 0.25 * math.sin(x * 0.31)), (30.2, 24.0 + 0.28 * math.sin(x * 0.23 + 1.0)), (32.4, 23.62 + 0.22 * math.sin(x * 0.29)), (32.75, 23.72 + 0.22 * math.sin(x * 0.29)), (33.4, 24.4 + 0.2 * math.sin(x * 0.37)), (33.6, 26.6)][i]
+        xs = [1.0 + 92.0 * i / n for i in range(n + 1)]
+        for a, b in zip(xs, xs[1:]):
+            for i in range(6):
+                (p0, z0), (p1, z1), (q1, w1), (q0, w0) = line(a, i), line(a, i + 1), line(b, i + 1), line(b, i)
+                m = "suiteWall" if i == 3 else "cream"
+                put(m, [(a, y_at(p0), z0), (a, y_at(p1), z1), (b, y_at(q1), w1), (b, y_at(q0), w0)], (0, -s if i < 2 else s if i > 4 else 0, -1 if i < 5 else 0))
+        for x, o in ((1.0, -1), (93.0, 1)):
+            put("cream", [(x, y_at(line(x, i)[0]), line(x, i)[1]) for i in range(7)], (o, 0, 0))
+    # The platform by the near stands' left end: its front over a door, the
+    # wall up along the rows beside it.
+    x0, x1, y = _LEV_X[0] - _LEV_DOORS, _LEV_ENDS["n"][0], 84.0
+    front = lambda mat, a, b, z0, z1, off=0.0: put(mat, [(a, y - off, z0), (b, y - off, z0), (b, y - off, z1), (a, y - off, z1)], (0, -1, 0))
+    front("boxFront", x0, x1, 0.0, 6.5)
+    front("plaster", x0, x1, 6.5, 9.9)
+    front("black", x0 + 1.0, x0 + 5.2, 0.0, 6.5, 0.13)
+    flat("slab", x0, x1, y, 87.4, 9.9)
+    put("plaster", [(x1 - 0.13, y, 9.9), (x1 - 0.13, 106.3, 20.4), (x1 - 0.13, 106.3, 21.6), (x1 - 0.13, y, 11.1)], (-1, 0, 0))
+    put("plaster", [(x1 + 0.13, y, 9.0), (x1 + 0.13, 106.3, 19.9), (x1 + 0.13, 106.3, 21.6), (x1 + 0.13, y, 11.1)], (1, 0, 0))
+    put("plaster", [(x1 - 0.13, y, 11.1), (x1 + 0.13, y, 11.1), (x1 + 0.13, 106.3, 21.6), (x1 - 0.13, 106.3, 21.6)], (0, -0.4, 1))
+    return out
+
+
+def _lev_boxes():
+    box = lambda mat, x, y, z: {"mat": mat, "x": tuple(sorted(x)), "y": tuple(sorted(y)), "z": z}
+    out = []
+    # The signs along the walks' rails, one over each block of rows.
+    for side in "fn":
+        a, b = _LEV_ENDS[side]
+        ends = [a, *(x + o * w / 2 for x, w in _LEV_AISLES for o in (-1, 1)), b]
+        y0, y1 = (50.0 + _LEV_SIGNS, 50.3 + _LEV_SIGNS) if side == "n" else (-0.3 - _LEV_SIGNS, -_LEV_SIGNS)
+        for x0, x1 in zip(ends[::2], ends[1::2]):
+            out.append(box("boxFront", (x0 + 0.3, x1 - 0.3), (y0, y1), (22.55, 25.5)))
+            for x in (x0 + 1.2, x1 - 1.2):
+                out.append(box("steel", (x - 0.08, x + 0.08), (y0 + 0.07, y1 - 0.07), (_LEV_WALK, 22.55)))
+    # What hangs from the ceiling: the two big speakers, the two small ones.
+    for x, y, h, z0, z1 in ((46.8, 60.3, 1.3, 22.7, 25.2), (78.0, 66.0, 1.3, 22.7, 25.2)):
+        out.append(box("concreteL", (x - h, x + h), (y - 1.0, y + 1.0), (z0, z1)))
+    for x, y in ((17.5, 0.4), (76.9, -1.0)):
+        out.append(box("plaster", (x - 0.45, x + 0.45), (y - 0.45, y + 0.45), (23.1, 24.7)))
+    return out
+
+
+def _lev_cables():
+    out = []
+    pipe = lambda mat, r, *line: out.append({"mat": mat, "line": list(line), "r": r})
+    # The hoops down the stands' outer ends, one a row.
+    for side, x in (("f", _LEV_ENDS["f"][0] + 0.12), ("f", _LEV_ENDS["f"][1] - 0.12), ("n", _LEV_ENDS["n"][1] - 0.12)):
+        at = lambda d, z, side=side, x=x: (x, -d if side == "f" else 50.0 + d, z)
+        for r in range(_LEV_ROWS):
+            d, z = _LEV_FRONT[side] + _LEV_RD * r, _LEV_Z0 + _LEV_RISE * r
+            hoop = [(d + 0.15, z), (d + 0.15, z + 3.6), (d + 1.9, z + 3.6), (d + 1.9, z + 0.9)]
+            for p, q in zip(hoop, hoop[1:]):
+                pipe("black", 0.065, at(*p), at(*q))
+            pipe("black", 0.04, at(d + 0.73, z), at(d + 0.73, z + 3.6))
+            pipe("black", 0.04, at(d + 1.31, z), at(d + 1.31, z + 3.6))
+    # The white gates at the aisles' heads.
+    for side in "fn":
+        y = 50.15 + _LEV_SIGNS if side == "n" else -0.15 - _LEV_SIGNS
+        for x, w in _LEV_AISLES:
+            for z in (21.3, 24.4):
+                pipe("plaster", 0.06, (x - w / 2, y, z), (x + w / 2, y, z))
+            for i in range(7):
+                a = x - w / 2 + w * i / 6
+                pipe("plaster", 0.045, (a, y, 21.3), (a, y, 24.4))
+    # The curtains' rods, what they and the speakers hang by.
+    for y in (-2.6, 52.6):
+        pipe("steel", 0.09, (0.0, y, 26.2), (94.0, y, 26.2))
+        for i in range(8):
+            pipe("steel", 0.06, (3.0 + 12.57 * i, y, 26.2), (3.0 + 12.57 * i, y, _LEV_TOP))
+    for x, y, z in ((46.8, 60.3, 25.2), (78.0, 66.0, 25.2), (17.5, 0.4, 24.7), (76.9, -1.0, 24.7)):
+        pipe("steel", 0.04, (x, y, z), (x, y, _LEV_TOP))
+    # What the baskets hang by (bowlData.ts "hung"): a mast back up from behind
+    # each board to the ceiling, a brace from it up over the floor, a thinner
+    # one either side of it up to a bar across, all white.
+    for at in (lambda d, y, z: (d, y, z), lambda d, y, z: (94.0 - d, y, z)):
+        for o in (-0.36, 0.36):
+            pipe("plaster", 0.3, at(3.45, 25.0 + o, 9.6), at(0.0, 25.0 + o, 26.6))
+        pipe("plaster", 0.17, at(2.5, 25.0, 14.6), at(11.6, 25.0, 26.6))
+        pipe("plaster", 0.1, at(0.0, 19.4, 26.1), at(0.0, 30.6, 26.1))
+        for s in (-1, 1):
+            pipe("plaster", 0.1, at(2.6, 25.0 + s * 1.7, 14.2), at(0.0, 25.0 + s * 5.0, 26.1))
+            pipe("plaster", 0.07, at(1.6, 25.0 + s * 2.9, 18.6), at(1.0, 25.0, 21.7), at(0.1, 25.0 + s * 4.8, 25.6))
+            pipe("plaster", 0.08, at(0.0, 25.0 + s * 5.6, 26.1), at(0.0, 25.0 + s * 5.6, _LEV_TOP))
+        pipe("plaster", 0.07, at(3.3, 23.2, 13.6), at(2.6, 23.3, 14.2), at(2.6, 26.7, 14.2), at(3.3, 26.8, 13.6))
+    # The rail up along the platform by the near rows, and across its front.
+    x0, x1 = _LEV_X[0] - _LEV_DOORS, _LEV_ENDS["n"][0]
+    pipe("steel", 0.09, (x1, 84.0, 13.0), (x1, 106.3, 23.8))
+    pipe("steel", 0.05, (x1, 84.0, 12.1), (x1, 106.3, 22.8))
+    for i in range(6):
+        t = i / 5
+        pipe("steel", 0.06, (x1, 84.0 + 22.3 * t, 11.1 + 10.5 * t), (x1, 84.0 + 22.3 * t, 13.0 + 10.8 * t))
+    for z in (10.3, 12.9):
+        pipe("steel", 0.07, (x0, 84.0, z), (x1, 84.0, z))
+    for i in range(13):
+        x = x0 + (x1 - x0) * i / 12
+        pipe("steel", 0.04, (x, 84.0, 9.9), (x, 84.0, 12.9))
+    return out
+
+
+# (Where the lamps are: in pairs, aslant one way over one half of the floor and
+# the other way over the other.)
+_LEV_LAMPS = [
+    ((x - 0.95, y - o * 1.1), (x + 0.95, y + o * 1.1))
+    for x in (2.0, 20.0, 38.0, 56.0, 74.0, 92.0)
+    for y, o in ((-53.5, 1), (-39.0, 1), (-24.4, 1), (-9.8, 1), (4.7, 1), (19.2, 1), (32.4, -1), (47.7, -1), (62.4, -1), (77.0, -1), (91.6, -1), (106.0, -1))
+]
+
+
+def _levien(own):
+    return {
+        # (Its art's: the lighter blues of its words, its lion and the city.)
+        **({"GOLD": "#7fa6d6", "GREEN": "#2b5687", "SLATS": "#5682ad"} if own else {}),
+        "WALLED": _LEV_X,
+        "SIDE_BACK": 13.0,
+        "END_BACK": 12.4,
+        "RC": 0.1,
+        "WALL": "plain",
+        "SEAT": "#1c2a4c",
+        "SEAT_DARK": "#1c2a4c",
+        "LEATHER": "#5f97d2",
+        "TRIM": "#23437f",
+        "BOX_FRONT": "#1f3a6e",
+        "SUITE_WALL": "#1b2438",
+        "PLASTER": "#d9d5cd",
+        "CREAM": "#c9bfa9",
+        "PILASTER": "#4b4f56",
+        "PANEL": "#cfdbe6",
+        "SLAB": "#8d8f93",
+        "TREAD": "#3d3e42",
+        "STEPS": "#54565b",
+        "CEIL": "#dcd4c4",
+        "STEEL": "#a9a8a4",
+        "WOOD_LIGHT": "#d9bd92",
+        "FLOOR_RING": "woodLight",
+        "HOUSE": 0.0,
+        "ROOF": "closed",
+        "ROOF_Z": _LEV_TOP,
+        # (What is over this goes with the ceiling for a camera above it: see
+        # bowlChunks.ts.)
+        "CATWALK_Z": 22.7,
+        "SPEAKERS": [],
+        "CLOSED": {
+            "across": [(0.0, _LEV_TOP), (200.0, _LEV_TOP)],
+            "to": (60.1, 91.0),
+            "houseUp": 0.0,
+            "downs": {"at": _LEV_LAMPS, "r": 0.8},
+        },
+        "LAMP_COLOR": (1.0, 0.985, 0.96),
+        "LAMP_POWER": 5200,
+        # (What the floor and the white walls throw up at the ceiling; and daylight's
+        # worth on the windows, over the signs.)
+        "WASHES": [((47.0 + x, 25.0 + y, 20.0), (47.0 + x, 25.0 + y, 27.0), (38.0, 34.0), 2600.0) for x in (-38.0, 0.0, 38.0) for y in (-72.0, -36.0, 0.0, 36.0, 72.0)]
+        + [((47.0 + x, 25.0 + s * 87.0, 22.6), (47.0 + x, 25.0 + s * 91.0, 24.6), (36.0, 1.5), 900.0) for x in (-38.0, 0.0, 38.0) for s in (-1, 1)],
+        "BANNERS_END": _LEV_X[0] - 0.2,
+        "BANNERS_END_Z": 21.6,
+        "BANNERS_LONG": 32.0,
+        "BANNERS_BACK": 51.0,
+        "BANNERS_Z": 26.4,
+        "DECKS": {
+            "at": {"ribbon": 8.0, "ribbons": [(0.35, 0.35), (0.35, 2.95)], "upper": (57.7, _LEV_WALK), "top": (66.0, _LEV_WALK)},
+            "bends": True,
+            "aisleW": 4.6,
+            "railMat": "black",
+            "stepLights": False,
+            "decks": _lev_decks(),
+            "strips": _lev_strips(),
+            "panels": _lev_panels() + (own_art("MSD") if own else []),
+            "boxes": _lev_boxes(),
+            "cables": _lev_cables(),
+            "blocks": [
+                # The benches up on the platform.
+                {"at": (-8.4, 87.4), "face": -90.0, "w": 8.6, "rows": 10, "pitch": _LEV_RD, "z0": 10.3, "rise": _LEV_RISE, "kind": "bench", "seatW": 1.55, "mats": ("tread", "black")},
+            ],
+        },
+    }
+
+
+# (Grey: any school's of its size. Its own words, blues and pictures: Team
+# Info's.)
+_LEV_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_DARK": "#33363d", "LEATHER": "#7d828c", "TRIM": "#3b4049", "BOX_FRONT": "#4a4f59"}
+ARENAS["levien"] = {**_levien(False), **_LEV_GREY}
+ARENAS["school-MSD"] = _levien(True)
