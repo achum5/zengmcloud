@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2095,
+		date: "2026-12-24",
+		text: "Online leagues: the All-Star teams, the dunk contest and the three-point contest are now picked once, by whoever is in charge of simming, so everybody in the league sees the same ones.",
+	},
+	{
 		n: 2094,
 		date: "2026-12-24",
 		text: "3D games: a hand on a player right next to him is laid flat with the fingers up, the way a defender keeps a hand on his man, instead of hanging off a sharply bent wrist.",
