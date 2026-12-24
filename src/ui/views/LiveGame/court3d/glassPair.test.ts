@@ -19,17 +19,20 @@ const far = (P: { x: number; y: number }) => Math.hypot(P.x - H.x, P.y - H.y);
 describe("3D game: the box-out on the glass, on his own man, as NBA men played it", () => {
 	test("on the rim's side of his man, up against him, wherever he was on him as it went up", () => {
 		// (His man stood 12 ft out on the wing; he 3 ft off him as it went up,
-		// or 9 ft back off him in the lane - and in on him then.)
+		// or 9 ft back off him in the lane - and there still, by the rim: NBA
+		// men sunk that far off theirs were a median 5 ft from the rim as it
+		// went up and as it got there, 479 of them.)
 		const M = { x: H.x + out * 8.5, y: H.y + 8.5 };
-		for (const P of [
-			{ x: M.x - out * 2, y: M.y - 2 },
-			{ x: H.x + out * 4, y: H.y + 1 },
-		]) {
+		for (const [P, most] of [
+			[{ x: M.x - out * 2, y: M.y - 2 }, 6],
+			[{ x: H.x + out * 4, y: H.y + 1 }, 10],
+		] as const) {
 			const at = pairWay(() => M, H, P, still, R, A, 0.5, 0.5, undefined);
 			assert.deepEqual(at(R), P);
 			const D = at(A + 300);
 			assert.isBelow(far(D), far(M));
-			assert.isBelow(Math.hypot(D.x - M.x, D.y - M.y), 6);
+			assert.isBelow(Math.hypot(D.x - M.x, D.y - M.y), most);
+			assert.isBelow(far(D), far(P) + 2);
 			assert.isAtMost(
 				Math.hypot(D.x - M.x, D.y - M.y),
 				Math.hypot(P.x - M.x, P.y - M.y) + 1.5,
