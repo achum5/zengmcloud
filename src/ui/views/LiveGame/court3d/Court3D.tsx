@@ -84,9 +84,19 @@ import {
 	stagingWantsMore,
 	type Wants,
 } from "./stageCourt.ts";
-import { courtUp } from "./aheadAsk.ts";
-import { haveOf, makeClockJoin, type ClockJoin } from "./clockJoin.ts";
-import { JOIN_USUAL_MS, joinTakes, joinTook } from "./joinTime.ts";
+import { courtUp, goesFromGameToGame } from "./aheadAsk.ts";
+import {
+	haveOf,
+	makeClockJoin,
+	makeReach,
+	type ClockJoin,
+} from "./clockJoin.ts";
+import {
+	CLOCK_AHEAD_MS,
+	JOIN_USUAL_MS,
+	joinTakes,
+	joinTook,
+} from "./joinTime.ts";
 import {
 	buildFirstHere,
 	buildsBesideHere,
@@ -137,7 +147,8 @@ import type { FrontCover } from "./leadInFront.ts";
 import { LeadInSkip } from "./LeadInSkip.tsx";
 import { leadInBarsOf, leadInInfoOf, starsOf } from "./leadInInfo.ts";
 import { leadInCalls, startersClear } from "./leadIn.ts";
-import { copyLog, logLine, logParts, logRun } from "./runLog.ts";
+import { SendLogButton } from "../../../components/SendLogButton.tsx";
+import { logLine, logRun, logText } from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
 import { watchMemory } from "./memory.ts";
 import { stakesFelt } from "./mood.ts";
@@ -611,12 +622,7 @@ const cardPlace = (gid: number | undefined, scene: boolean) =>
 		? `scene ${Math.floor(-gid / 100_000)}`
 		: "game";
 
-// (The log in how many parts at first - see runLog.ts PART_CHARS -, as
-// last asked for on this device, and the most.)
-const LOG_BUTTONS = 2;
-const LOG_SPLIT_KEY = "court3dLogSplit";
-const LOG_SPLIT_MOST = 30;
-// (Each of the log's buttons - see runLog.ts.)
+// (The log's button, and those beside it - see runLog.ts.)
 const LOG_BUTTON = {
 	padding: "2px 8px",
 	font: "11px/1.4 system-ui, -apple-system, sans-serif",
@@ -982,6 +988,10 @@ const CourtHere = ({
 	// is now, not where this court has got to) - see stageCourt.ts.
 	const partAt = gameParts.findIndex((part) => cursor <= part.to);
 	const partOn = partAt < 0 ? Math.max(0, gameParts.length - 1) : partAt;
+	const reach = useMemo(
+		() => join && makeReach(join.on, REACH_LEAST_MS, REACH_MOST_MS),
+		[join],
+	);
 	stagingWants.current = () => ({
 		at: join
 			? join(roomNow(), haveOf(latestTl), joinTakes(joinUsual()))
@@ -989,6 +999,8 @@ const CourtHere = ({
 		held: !pageStarted.current && startFirstHere(),
 		waits: !!standsStill.current && standsStill.current.gid === gid,
 		hand: join && ((k) => join.hand(k, roomNow())),
+		// (Maybe on another game in a few seconds: see nextUp.ts.)
+		through: reach && goesFromGameToGame() ? reach(roomNow()) : undefined,
 	});
 	useEffect(() => {
 		stagingWantsMore();
@@ -1148,23 +1160,6 @@ const CourtHere = ({
 		}
 		return pagePlaying();
 	}, [pictureUp, paused, held]);
-	// (The log's part last copied, and whether it went; how many parts have
-	// a button - see runLog.ts logParts.)
-	const [copied, setCopied] = useState<
-		{ part: number; ok: boolean | "none" } | undefined
-	>();
-	// (How many parts asked for, under More - kept on this device - and its
-	// box open or not.)
-	const [logSplit, setLogSplit] = useState<number | undefined>(() => {
-		try {
-			const n = Number(localStorage.getItem(LOG_SPLIT_KEY));
-			return n >= 1 ? n : undefined;
-		} catch {
-			return undefined;
-		}
-	});
-	const [logAsking, setLogAsking] = useState(false);
-	const [logAsk, setLogAsk] = useState("");
 	// The card put to the test (see bench.ts), till the court says it is
 	// done.
 	const [testing, setTesting] = useState(false);
@@ -1813,104 +1808,7 @@ const CourtHere = ({
 							gap: 3,
 						}}
 					>
-						{Array.from({ length: logSplit ?? LOG_BUTTONS }, (_, part) => (
-							<button
-								key={part}
-								type="button"
-								title={
-									part === 0
-										? "Copy what the 3D game logged on this device, to paste: the latest games first"
-										: "Copy the next part of the log"
-								}
-								style={LOG_BUTTON}
-								onClick={(e) => {
-									e.stopPropagation();
-									void (async () => {
-										const ok =
-											part < logParts(logSplit).length
-												? await copyLog(part, logSplit)
-												: "none";
-										setCopied({ part, ok });
-										setTimeout(() => setCopied(undefined), 2000);
-									})();
-								}}
-							>
-								{copied?.part !== part
-									? `Copy log ${part + 1}`
-									: copied.ok === "none"
-										? "No more"
-										: copied.ok
-											? "Copied"
-											: "Couldn't copy"}
-							</button>
-						))}
-						{logAsking ? (
-							<form
-								style={{ display: "flex", gap: 3, pointerEvents: "auto" }}
-								onSubmit={(e) => {
-									e.preventDefault();
-									const n = Math.floor(Number(logAsk));
-									setLogAsking(false);
-									if (!(n >= 1)) {
-										return;
-									}
-									const k = Math.min(LOG_SPLIT_MOST, n);
-									setLogSplit(k);
-									try {
-										localStorage.setItem(LOG_SPLIT_KEY, String(k));
-									} catch {
-										// (Kept in this tab only.)
-									}
-								}}
-							>
-								<input
-									type="number"
-									inputMode="numeric"
-									min={1}
-									max={LOG_SPLIT_MOST}
-									aria-label="Parts"
-									title="How many parts to split the log into"
-									// eslint-disable-next-line jsx-a11y/no-autofocus
-									autoFocus
-									value={logAsk}
-									onChange={(e) => setLogAsk(e.target.value)}
-									onClick={(e) => e.stopPropagation()}
-									onKeyDown={(e) => e.stopPropagation()}
-									style={{
-										width: 48,
-										height: 19,
-										boxSizing: "border-box",
-										padding: "0 4px",
-										// (16 px: no smaller, or the phone zooms in on it.)
-										font: "16px/1 system-ui, -apple-system, sans-serif",
-										color: "#fff",
-										background: "rgba(0,0,0,0.6)",
-										border: "1px solid rgba(255,255,255,0.35)",
-										borderRadius: 3,
-									}}
-								/>
-								<button
-									type="submit"
-									style={LOG_BUTTON}
-									onClick={(e) => e.stopPropagation()}
-								>
-									OK
-								</button>
-							</form>
-						) : (
-							<button
-								type="button"
-								title="Split the log into how many parts"
-								style={LOG_BUTTON}
-								onClick={(e) => {
-									e.stopPropagation();
-									setLogAsk(String(logSplit ?? LOG_BUTTONS));
-									setLogAsking(true);
-								}}
-							>
-								More
-							</button>
-						)}
+						<SendLogButton name="3D log" text={logText} style={LOG_BUTTON} />
 						{gpuOn ? (
 							<button
 								type="button"
@@ -1937,7 +1835,7 @@ const CourtHere = ({
 						) : null}
 						{/* The court on its own thread: a test that came out worse on
 						    an iPhone (12-14) - only ever turned off here, where a
-						    device still has it on. A tap meant for Copy log beside
+						    device still has it on. A tap meant for the log beside
 						    it had turned it back on (12-15). */}
 						{gpuOn && threadAsked ? (
 							<button
@@ -2077,10 +1975,10 @@ const firstWanted = (p: Props) =>
 	!p.preview &&
 	!p.authored;
 const HAND_OVER_MS = 20_000;
-// (On the league's clock: enough of it built to last this long from when its
-// picture comes up. No builder is on beside it till it has settled, and its
-// next part takes one a few seconds then.)
-const CLOCK_AHEAD_MS = 15_000;
+// (Going from game to game, the league's clock on: this much of the one it is
+// on in hand, at least and at most - see clockJoin.ts makeReach.)
+const REACH_LEAST_MS = 20_000;
+const REACH_MOST_MS = 35_000;
 // (And `handOver`: told once the court is on the page - `goOn`, that it isn't
 // yet, though there is enough of the game for it.)
 const useBuiltFirst = (
@@ -2111,12 +2009,26 @@ const useBuiltFirst = (
 		// (On the league's clock, and some of it built already - see ahead.ts:
 		// in on it that much sooner.)
 		const found = async () => {
-			const left =
+			const leftFor = async (ms: number) =>
 				join && input
+					? await leftToBuild(
+							input,
+							join.on(roomNow()),
+							join.on(roomNow() + ms),
+						).catch(() => 1)
+					: 1;
+			// (All it comes up on here: nothing to build, and up at once. Else
+			// from further on, by the time the rest of that is built.)
+			const left =
+				(await leftFor(CLOCK_AHEAD_MS)) === 0
+					? 0
+					: await leftFor(joinTakes(joinUsual()) + CLOCK_AHEAD_MS);
+			const rest =
+				join && input && left < 1
 					? await leftToBuild(input, join.on(roomNow())).catch(() => 1)
 					: 1;
 			if (!ac.signal.aborted) {
-				join?.found(left);
+				join?.found(left, rest);
 			}
 			return left;
 		};
@@ -2161,7 +2073,9 @@ const useBuiltFirst = (
 					: join
 						? Math.max(
 								at,
-								join.on(roomNow() + joinTakes(joinUsual()) + CLOCK_AHEAD_MS),
+								join.on(
+									roomNow() + joinTakes(joinUsual()) * left + CLOCK_AHEAD_MS,
+								),
 							)
 						: at;
 			const t0 = performance.now();
@@ -2189,7 +2103,7 @@ const useBuiltFirst = (
 				}
 				fresh.current = left === 1 && how === "staged";
 				if (join && how && through === parts.length - 1) {
-					join.left = 0;
+					join.found(0);
 				}
 				logLine(
 					how === "saved"

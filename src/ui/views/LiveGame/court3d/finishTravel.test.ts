@@ -121,7 +121,9 @@ test(
 					end.x - start.x - scale * (middle.x - start.x),
 					end.y - start.y - scale * (middle.y - start.y),
 				),
-				0.1,
+				// (An inch or two is the man who blocks it, a foot from him, eased
+				// off him.)
+				0.15,
 			);
 			let nearest = Infinity;
 			for (let t = at(0.45); t < at(0.81); t += 10) {
