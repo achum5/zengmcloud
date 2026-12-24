@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { assert, describe, test } from "vitest";
 import {
 	deviceIdFrom,
@@ -115,7 +114,7 @@ describe("teams", () => {
 });
 
 test("IDs and passwords are read however they are typed", () => {
-	const id = deviceIdFrom(createHash("sha256").update("a uid").digest());
+	const id = deviceIdFrom(crypto.getRandomValues(new Uint8Array(32)));
 	assert.match(id, new RegExp(`^[${LETTERS}]{5}$`));
 	assert.strictEqual(
 		readDeviceId(` ${id.slice(0, 2)}-${id.slice(2).toLowerCase()} `),
