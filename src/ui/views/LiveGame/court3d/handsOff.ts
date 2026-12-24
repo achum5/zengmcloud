@@ -47,6 +47,8 @@ import {
 	holdOf,
 	holdOnto,
 	inOnePicture,
+	mixLimb,
+	neckLook,
 	type PlayerState,
 	poseOf,
 	ROOM_STEP,
@@ -57,7 +59,23 @@ import {
 } from "./evaluate.ts";
 import { handBetween, handOnHim } from "./feel.ts";
 import type { Pt3 } from "./geometry.ts";
-import { type Body, type Limb, type Skeleton, skeleton } from "./poses.ts";
+import {
+	armClear,
+	CLEARED,
+	clearsHim,
+	newSolid,
+	type Solid,
+	solidInto,
+} from "./ownBody.ts";
+import {
+	type Body,
+	bowed,
+	type Limb,
+	type Pose,
+	type Skeleton,
+	skeleton,
+	type V3,
+} from "./poses.ts";
 
 // (Only men this near each other across the floor, feet, middle to middle:
 // further apart, no arm of one gets up to the other - its reach and the
@@ -83,6 +101,9 @@ const LEFT_NONE = 0.5;
 // steps have for it is let go as it lands - see handsOnThem - as smoothly as
 // it does.)
 const LEFT_HELD = 0.5;
+// (And out of himself - see clearAsDrawn.)
+const LEFT_OWN = 0.1;
+const LEFT_OWN_NONE = 0.3;
 // A hand on the ball is let be: on it (its middle no further than this
 // from the ball's, feet), not moved at all; from there out over this much
 // more, more and more of the way (see offBall).
@@ -577,6 +598,37 @@ const armWith = (arm: Limb, v: ArrayLike<number>, i = 0, k = 1): Limb =>
 		{ f: v[i]! * k, s: v[i + 1]! * k, u: v[i + 2]! * k },
 	);
 
+// HIS OWN BODY IN HIS ARM'S WAY (see ownBody.ts): how far its elbow and hand
+// go to be out of him.
+const offHimself = (
+	S: Solid,
+	arm: Limb,
+	i: 0 | 1,
+	free: number,
+	room = 0,
+	by = 0,
+	head = false,
+): ArmOff | undefined => {
+	if (!clearsHim(S, arm, i ? 1 : -1, free, room, by, head)) {
+		return undefined;
+	}
+	const c = CLEARED;
+	// (His elbow on round the way it is out: see handsOffBodies.)
+	const w = sameSide(arm, {
+		root: arm.root,
+		mid: { f: c.mf, s: c.ms, u: c.mu },
+		end: { f: c.ef, s: c.es, u: c.eu },
+	});
+	return [
+		(c.mf - arm.mid.f) * w,
+		(c.ms - arm.mid.s) * w,
+		(c.mu - arm.mid.u) * w,
+		c.ef - arm.end.f,
+		c.es - arm.end.s,
+		c.eu - arm.end.u,
+	];
+};
+
 // (Each man's skeleton as his pose has it, worked out once a moment for
 // whatever asks - see scene.ts.)
 export const bonesFor = (bodyFor: (pid: number) => Body) => {
@@ -724,9 +776,16 @@ type Backs = {
 	p: PlayerState;
 	arms: readonly [Limb, Limb];
 	them: readonly Torso[];
-	own: Torso;
+	// (None, nobody near him.)
+	own: Torso | undefined;
 	free: readonly [number, number];
+	// (His bones and his head's turn: his own body, solid - see ownBody.ts.)
+	sk: Skeleton;
+	look: number;
+	bow: number;
 };
+// (Him solid, for whatever is asking just now.)
+const HIM = newSolid();
 const backsAmong = (
 	players: readonly PlayerState[],
 	bodyFor: (pid: number) => Body,
@@ -736,27 +795,39 @@ const backsAmong = (
 ) => {
 	const torsoAt = torsosFor(bodyFor, bonesOf);
 	for (const p of players) {
-		const them = nearOf(p, players, torsoAt);
-		if (!them) {
-			continue;
-		}
+		const them = nearOf(p, players, torsoAt) ?? [];
 		// (His arms as drawn - see sculpt.ts build.)
 		const body = bodyFor(p.pid);
 		const sk = armsDrawn(p, body);
 		const arms = [sk.armR, sk.armL] as const;
-		const own = torsoAt(p);
+		const look = neckLook(p);
+		const bow = bowed(poseOf(p), sk);
+		const S = solidInto(HIM, body, sk, look, bow);
+		const own = them.length > 0 ? torsoAt(p) : undefined;
 		const share = (i: 0 | 1) =>
 			keptShare(p, i ? "L" : "R", bodyPoint(p, arms[i].end), body, ball);
 		const free = [share(0), share(1)] as const;
-		const offOf = (i: 0 | 1) =>
-			armOff(p, arms[i], them, own, free[i]) ??
-			ontoHim(p, arms[i], them, free[i]);
-		const r = offOf(0);
-		const l = offOf(1);
-		if (r || l) {
-			const off = [...(r ?? NONE), ...(l ?? NONE)];
-			out(p.pid, { off, p, arms, them, own, free });
-		}
+		// (Out of himself first, then out of them.)
+		const m = ([0, 1] as const).map((i) => offHimself(S, arms[i], i, free[i]));
+		const offOf = (i: 0 | 1) => {
+			const arm = m[i] ? armWith(arms[i], m[i]) : arms[i];
+			return (
+				(own && armOff(p, arm, them, own, free[i])) ??
+				ontoHim(p, arm, them, free[i]) ??
+				NONE
+			);
+		};
+		out(p.pid, {
+			off: [...offOf(0), ...offOf(1)],
+			p,
+			arms,
+			them,
+			own,
+			free,
+			sk,
+			look,
+			bow,
+		});
 	}
 };
 
@@ -790,11 +861,8 @@ const backsAtStep = (
 	}
 	r = new Map();
 	const spots = standingAt(tl, h);
-	const busy = spots.filter((p) =>
-		spots.some((q) => q !== p && Math.hypot(q.x - p.x, q.y - p.y) < NEAR),
-	);
-	if (busy.length > 0) {
-		const players = busy
+	if (spots.length > 0) {
+		const players = spots
 			.map((p) => evalStep(tl, p.pid, h))
 			.filter((st) => st.shown)
 			.map((st) => withBody(st, bodyFor(st.pid)));
@@ -806,28 +874,148 @@ const backsAtStep = (
 	keepIn(steps, h, r, STEPS_KEPT);
 	return r;
 };
-// Each arm at a step: the furthest of it and those either side.
+// HIS OWN BODY IN HIS ARM'S WAY BETWEEN ONE STEP AND THE NEXT: a running man's
+// hand goes by his hip and is gone in half a step, out of him at the one and
+// out of him at the other. So his arms are looked at on their way from the one
+// to the other, too, all of him part way with them.
+const PASSING = [0, 0.5] as const;
+// (The further his hand goes in the step, the wider of him it goes by: this
+// much of it, no more than so far, feet - his hips and his thighs swing too,
+// and the steps have them only so nearly.)
+const WIDER = 0.25;
+const WIDER_MOST = 0.12;
+// (And out to his own side, not by the nearest way, all of it by this far.)
+const BY_ALL = 0.5;
+const newLimb = (): Limb & { tip: V3 } => ({
+	root: { f: 0, s: 0, u: 0 },
+	mid: { f: 0, s: 0, u: 0 },
+	end: { f: 0, s: 0, u: 0 },
+	tip: { f: 0, s: 0, u: 0 },
+});
+// (Him on his way from the one to the other: written over each time.)
+const ON_THE_WAY = {
+	pelvis: { f: 0, s: 0, u: 0 },
+	chest: { f: 0, s: 0, u: 0 },
+	head: { f: 0, s: 0, u: 0 },
+	legR: newLimb(),
+	legL: newLimb(),
+	armR: newLimb(),
+	armL: newLimb(),
+};
+const partWay = (o: V3, a: V3, b: V3, w: number) => {
+	o.f = a.f + (b.f - a.f) * w;
+	o.s = a.s + (b.s - a.s) * w;
+	o.u = a.u + (b.u - a.u) * w;
+};
+const limbPartWay = (
+	o: Limb & { tip: V3 },
+	a: Limb,
+	b: Limb,
+	w: number,
+	tip: boolean,
+) => {
+	partWay(o.root, a.root, b.root, w);
+	partWay(o.mid, a.mid, b.mid, w);
+	partWay(o.end, a.end, b.end, w);
+	if (tip) {
+		partWay(o.tip, a.tip ?? a.end, b.tip ?? b.end, w);
+	}
+};
+const passings = new WeakMap<Backs, { to: Backs; by: readonly number[] }>();
+const passing = (
+	a: Backs | undefined,
+	b: Backs | undefined,
+	bodyFor: (pid: number) => Body,
+): readonly number[] => {
+	if (!a || !b) {
+		return NO_BACK;
+	}
+	const had = passings.get(a);
+	if (had?.to === b) {
+		return had.by;
+	}
+	let by: number[] | undefined;
+	const goes = ([0, 1] as const).map((i) => {
+		const p = a.arms[i].end;
+		const q = b.arms[i].end;
+		return Math.hypot(p.f - q.f, p.s - q.s, p.u - q.u);
+	});
+	for (const w of PASSING) {
+		const sk = ON_THE_WAY;
+		partWay(sk.pelvis, a.sk.pelvis, b.sk.pelvis, w);
+		partWay(sk.chest, a.sk.chest, b.sk.chest, w);
+		partWay(sk.head, a.sk.head, b.sk.head, w);
+		limbPartWay(sk.legR, a.sk.legR, b.sk.legR, w, false);
+		limbPartWay(sk.legL, a.sk.legL, b.sk.legL, w, false);
+		limbPartWay(sk.armR, a.sk.armR, b.sk.armR, w, true);
+		limbPartWay(sk.armL, a.sk.armL, b.sk.armL, w, true);
+		const S = solidInto(
+			HIM,
+			bodyFor(a.p.pid),
+			sk,
+			a.look + (b.look - a.look) * w,
+			a.bow + (b.bow - a.bow) * w,
+		);
+		for (const i of [0, 1] as const) {
+			const off = offHimself(
+				S,
+				i ? sk.armL : sk.armR,
+				i,
+				a.free[i] + (b.free[i] - a.free[i]) * w,
+				Math.min(WIDER_MOST, WIDER * goes[i]!),
+				Math.min(1, goes[i]! / BY_ALL),
+			);
+			if (off && offLen(off) > (by ? offLen(by, i * 6) : 0)) {
+				by ??= [...NO_BACK];
+				for (let k = 0; k < 6; k++) {
+					by[i * 6 + k] = off[k]!;
+				}
+			}
+		}
+	}
+	const out = by ?? NO_BACK;
+	passings.set(a, { to: b, by: out });
+	return out;
+};
+// Each arm at a step: the furthest of it and those either side - out of the
+// others, and out of himself.
 const mostAtStep = (
 	tl: CourtTimeline,
 	pid: number,
 	h: number,
 	bodyFor: (pid: number) => Body,
 ): readonly number[] => {
+	const near = [h - ROOM_STEP, h, h + ROOM_STEP].map((x) =>
+		backsAtStep(tl, x, bodyFor).get(pid),
+	);
 	let by: number[] | undefined;
-	for (const arm of [0, 6]) {
-		let far = 0;
-		for (const x of [h - ROOM_STEP, h, h + ROOM_STEP]) {
-			const b = backsAtStep(tl, x, bodyFor).get(pid)?.off;
-			const n = b ? offLen(b, arm) : 0;
-			if (n > far) {
-				far = n;
+	const add = (all: readonly (readonly number[] | undefined)[], k0: number) => {
+		for (const arm of [0, 6]) {
+			let far = 0;
+			let most: readonly number[] | undefined;
+			for (const b of all) {
+				const n = b ? offLen(b, arm) : 0;
+				if (n > far) {
+					far = n;
+					most = b;
+				}
+			}
+			if (most) {
 				by ??= [...NO_BACK];
 				for (let k = arm; k < arm + 6; k++) {
-					by[k] = b![k]!;
+					by[k]! += most[k]! * k0;
 				}
 			}
 		}
-	}
+	};
+	add(
+		near.map((b) => b?.off),
+		1,
+	);
+	add(
+		[passing(near[0], near[1], bodyFor), passing(near[1], near[2], bodyFor)],
+		1 / AHEAD_MORE,
+	);
 	return by ?? NO_BACK;
 };
 // THAT, AND CLEAR OF HIM. The mean of a step and those either side is not
@@ -872,18 +1060,35 @@ const lookAtStep = (
 		let still: number[] | undefined;
 		const was = backsAtStep(tl, h, bodyFor).get(pid);
 		if (was) {
+			solidInto(HIM, bodyFor(pid), was.sk, was.look, was.bow);
 			for (const i of [0, 1] as const) {
-				const more = armOff(
-					was.p,
-					armWith(was.arms[i], mean, i * 6, AHEAD_MORE),
-					was.them,
-					was.own,
-					was.free[i],
-				);
-				if (more) {
+				const so = armWith(was.arms[i], mean, i * 6, AHEAD_MORE);
+				const mine = offHimself(HIM, so, i, was.free[i]);
+				const more =
+					was.own &&
+					armOff(
+						was.p,
+						mine ? armWith(so, mine) : so,
+						was.them,
+						was.own,
+						was.free[i],
+					);
+				if (more || mine) {
+					// (Put back against his own body by a man up on him, there is
+					// nowhere for his arm to go but round behind him: left there.)
+					const his = 1 - smooth01((offLen(was.off, i * 6) - 0.2) / 0.6);
+					const by = NONE.map(
+						(_, k) => (more?.[k] ?? 0) * STILL_IN + (mine?.[k] ?? 0) * his,
+					);
+					// (But never through his own face.)
+					const face =
+						his < 1
+							? offHimself(HIM, armWith(so, by), i, was.free[i], 0, 0, true)
+							: undefined;
 					still ??= [...NO_BACK];
 					for (let k = 0; k < 6; k++) {
-						still[i * 6 + k] = (more[k]! * STILL_IN) / AHEAD_MORE;
+						still[i * 6 + k] =
+							(by[k]! + (face?.[k] ?? 0) * (1 - his)) / AHEAD_MORE;
 					}
 				}
 			}
@@ -935,13 +1140,9 @@ export const handsOffAhead = (
 	}
 	const spots = standingAt(tl, h);
 	return [
-		...spots
-			.filter((p) =>
-				spots.some((q) => q !== p && Math.hypot(q.x - p.x, q.y - p.y) < NEAR),
-			)
-			.map((p) => () => {
-				inOnePicture(() => evalStep(tl, p.pid, h));
-			}),
+		...spots.map((p) => () => {
+			inOnePicture(() => evalStep(tl, p.pid, h));
+		}),
 		() => {
 			inOnePicture(() => backsAtStep(tl, h, bodyFor));
 		},
@@ -1021,6 +1222,9 @@ export const handsOffBodies = (
 		handsOnThem(players, bodyFor, bonesOf, torsoAt, on.tl, on.t);
 	}
 	for (const p of players) {
+		if (on) {
+			p.easedOff = true;
+		}
 		const rim = offRim(p);
 		if (EMBRACES.has(p.anim) || rim <= 0) {
 			continue;
@@ -1106,4 +1310,44 @@ export const handsKeptOff = (sk: Skeleton, st: PlayerState): Skeleton => {
 		...(o.R ? { armR: armWith(sk.armR, o.R, 0, q) } : {}),
 		...(o.L ? { armL: armWith(sk.armL, o.L, 0, q) } : {}),
 	};
+};
+
+// HIS ARMS AS THE PICTURE HAS THEM, NONE OF THEM IN HIM (see ownBody.ts): the
+// last thing done to them, whatever they were on their way to or kept off -
+// his head turned the way it is drawn. A hand on the ball, on the rim or on
+// another man stays on it: his elbow goes round.
+export const clearAsDrawn = (
+	sk: Skeleton,
+	st: PlayerState,
+	body: Body,
+	q: Pose,
+	ball: V3 | undefined,
+): Skeleton => {
+	const S = solidInto(HIM, body, sk, neckLook(st), bowed(q, sk));
+	const at = ball ? bodyPoint(st, ball) : undefined;
+	const clear = (arm: Limb, hand: "R" | "L") => {
+		const l = armClear(
+			S,
+			arm,
+			hand === "R" ? -1 : 1,
+			keptShare(st, hand, bodyPoint(st, arm.end), body, at) *
+				offRim(st) *
+				(1 - (st.hold?.[hand]?.w ?? 0)),
+		);
+		if (l === arm || !st.easedOff) {
+			return l;
+		}
+		// (Eased out of him through the steps already: what is left, as with
+		// the others - see LEFT_ALL.)
+		const far = Math.max(
+			Math.hypot(l.mid.f - arm.mid.f, l.mid.s - arm.mid.s, l.mid.u - arm.mid.u),
+			Math.hypot(l.end.f - arm.end.f, l.end.s - arm.end.s, l.end.u - arm.end.u),
+		);
+		const w =
+			(1 - smooth01((far - LEFT_OWN) / LEFT_OWN_NONE)) * sameSide(arm, l);
+		return w >= 1 ? l : w <= 0 ? arm : mixLimb(arm, l, w);
+	};
+	const armR = clear(sk.armR, "R");
+	const armL = clear(sk.armL, "L");
+	return armR === sk.armR && armL === sk.armL ? sk : { ...sk, armR, armL };
 };
