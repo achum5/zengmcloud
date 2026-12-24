@@ -14,7 +14,11 @@ import { TradeMoodButton, TradeMoodValue } from "../TradeMood.tsx";
 import { wrappedCurrency } from "../wrappedCurrency.ts";
 import { wrappedTeamAbbrevLink } from "../TeamAbbrevLink.tsx";
 import { OvrChange } from "../../views/Trade/Summary.tsx";
-import { teamOvrDeltaSymbols } from "../../../common/teamRatings.ts";
+import {
+	teamOvrDeltaBand,
+	teamOvrDeltaSymbols,
+} from "../../../common/teamRatings.ts";
+import { orderBy } from "../../../common/utils.ts";
 import type { OfferType } from "./Offer.tsx";
 import { wrappedActionCell } from "../../components/wrappedActionCell.ts";
 
@@ -55,8 +59,10 @@ export const OfferTable = ({
 			"",
 			"Team",
 			"Record",
-			"Ovr",
-			"Ovr",
+			// Not "Ovr": that is a player's rating, which Coarse Ratings sorts by
+			// its tens digit. These are a team's.
+			"Team Rating",
+			"Team Rating",
 			salaryCapType === "none" ? "Payroll" : "Cap Space",
 			...(hideTradeMood ? [] : ["Traded Away"]),
 			"Cap",
@@ -83,9 +89,9 @@ export const OfferTable = ({
 		...assetCols.map((col) => ({ ...col, align: "left" as const })),
 	);
 
-	// Sort by the CHANGE when ratings are hidden, so the column stays useful for
-	// "which of these offers helps me most" - sorting by the resulting rating
-	// would rank by how good the team already is, which is the hidden part.
+	// With team ratings hidden, the cell shows the band the change is in, and
+	// that is all the column sorts and searches by: "++++" above "+++", and
+	// nothing about which "+++" is the bigger one.
 	const ovrCell = ({
 		ovrBefore,
 		ovrAfter,
@@ -96,11 +102,7 @@ export const OfferTable = ({
 		const diff = ovrAfter - ovrBefore;
 		return {
 			value: <OvrChange before={ovrBefore} after={ovrAfter} />,
-			// SORTING stays on the true change even while the cell shows bands, so
-			// "which of these offers helps me most" still orders correctly - and
-			// ordering a list of offers is a far weaker signal than reading an exact
-			// delta off a one-player swap, which is the leak the bands close.
-			sortValue: hideTeamRatings ? diff : ovrAfter,
+			sortValue: hideTeamRatings ? teamOvrDeltaBand(diff) : ovrAfter,
 			// Searching has to match what is on screen, or typing "+++" finds
 			// nothing while typing the hidden number finds a row.
 			searchValue: hideTeamRatings
@@ -109,7 +111,14 @@ export const OfferTable = ({
 		};
 	};
 
-	const offerRows = offers.map((offer, i) => {
+	// Offers in the same band tie, and a tie keeps the order the rows came in, so
+	// they come in by team name.
+	const offersByTeam = orderBy(
+		offers.map((offer, i) => ({ offer, i })),
+		({ offer }) => teamInfoCache[offer.tid]?.abbrev ?? "",
+	);
+
+	const offerRows = offersByTeam.map(({ offer, i }) => {
 		const salaryCapOrPayroll =
 			salaryCapType === "none" ? offer.payroll : salaryCap - offer.payroll;
 
