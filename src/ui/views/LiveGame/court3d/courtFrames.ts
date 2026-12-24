@@ -420,6 +420,8 @@ const CUT_FRAMES = 3;
 const STEP_ON_MS = 1000;
 // (The longest a stretch run through quick is, about, ms of the game.)
 const QUICK_LONG = 300_000;
+// (How many of the first of what is worked out through it go one a frame.)
+const QUICK_ALONE = 14;
 // (The next key play worked out ahead from this long before the jump to it,
 // screen ms - see cutSoon. The reel held on black for it, if it is not
 // worked out by then: no longer than this, ms - the frame cut to works out
@@ -1230,8 +1232,31 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			return;
 		}
 		const within = Math.floor(on.in / frameMs()) - 1;
-		for (const piece of on.pieces()) {
-			stepTurns(piece, () => quickFor === wanted, within);
+		const still = () => quickFor === wanted;
+		// (The first of them the most work by far, with nothing there before
+		// them: one a frame. Then the rest.)
+		const pieces = on.pieces();
+		const alone = Math.min(QUICK_ALONE, pieces.length, within >> 1);
+		const rest = () => {
+			for (const piece of pieces.slice(alone)) {
+				stepTurns(piece, still, within - alone);
+			}
+		};
+		for (const [i, piece] of pieces.slice(0, alone).entries()) {
+			const last = i === alone - 1;
+			stepTurns(
+				() => {
+					piece();
+					if (last) {
+						rest();
+					}
+				},
+				still,
+				i + 1,
+			);
+		}
+		if (alone === 0) {
+			rest();
 		}
 	};
 	// THE NEXT OF THE KEY PLAYS WORKED OUT AHEAD (see scene.ts cutAhead):

@@ -18163,27 +18163,29 @@ const FRONT_MEN = 3;
 export const frontAhead = (tl: CourtTimeline, h: number): (() => void)[] => {
 	const men = (at: number) =>
 		standingAt(tl, at).map(({ pid }) => tl.tracks.get(pid)!);
-	const on = men(h);
-	const out = [
-		() => {
-			for (const tr of men(h + 4 * ROOM_STEP)) {
-				openAtStep(tl, tr, h + 4 * ROOM_STEP);
-			}
-		},
-		() => {
-			for (const tr of men(h + ROOM_STEP)) {
-				bareAtStep(tl, tr, h + ROOM_STEP);
-			}
-			pressStep(tl, h + ROOM_STEP);
-		},
-	];
-	for (let i = 0; i < on.length; i += FRONT_MEN) {
-		out.push(() => {
-			for (const tr of on.slice(i, i + FRONT_MEN)) {
-				nearStep(tl, tr, h);
-			}
-		});
-	}
+	const out: (() => void)[] = [];
+	const some = (at: number, f: (tr: Track) => void) => {
+		const on = men(at);
+		for (let i = 0; i < on.length; i += FRONT_MEN) {
+			out.push(() => {
+				for (const tr of on.slice(i, i + FRONT_MEN)) {
+					f(tr);
+				}
+			});
+		}
+	};
+	some(h + 4 * ROOM_STEP, (tr) => {
+		openAtStep(tl, tr, h + 4 * ROOM_STEP);
+	});
+	out.push(() => {
+		for (const tr of men(h + ROOM_STEP)) {
+			bareAtStep(tl, tr, h + ROOM_STEP);
+		}
+		pressStep(tl, h + ROOM_STEP);
+	});
+	some(h, (tr) => {
+		nearStep(tl, tr, h);
+	});
 	out.push(
 		() => {
 			apartStep(tl, h - ROOM_STEP);

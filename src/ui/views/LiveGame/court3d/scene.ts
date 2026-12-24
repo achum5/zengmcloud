@@ -601,8 +601,8 @@ const stepsOver = (
 // off anybody (see evaluate.ts evalQuick), so as the picture brakes into the
 // play that comes next all of that is wanted at once, and of a step of the game
 // or more each frame till it is down to real speed. Worked out through the
-// stretch instead, for the whole of the braking. (`in`: how long till then, ms
-// as it is watched. None: not in one, or it is all watched that quick.)
+// stretch instead. (`in`: how long till then, ms as it is watched. None: not in
+// one, or it is all watched that quick.)
 export const quickAhead = (
 	tl: CourtTimeline,
 	t: number,
@@ -631,12 +631,14 @@ export const quickAhead = (
 				tl,
 				roster.filter((p) => shownAt(tl, p.pid, from)).map((p) => p.pid),
 				from,
-				f[1],
+				Math.min(f[1], from + QUICK_ON),
 				bodyFor,
 			),
 	};
 };
 const QUICK_BITS = 40;
+// (From there on its steps are worked out ahead as any others are.)
+const QUICK_ON = 400;
 
 // A CUT WORKED OUT AHEAD, A MAN AT A TIME. Just cut to (the next of the
 // key plays - see fromCut), nothing about anybody there is worked out yet:

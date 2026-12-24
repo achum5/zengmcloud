@@ -12,7 +12,11 @@ const staged = () => {
 	const { tl } = compile(SEED, 24);
 	return {
 		tl,
-		crew: crewFor(gidOf(SEED), 1, 2),
+		crew: crewFor(
+			gidOf(SEED),
+			{ colors: ["#1d428a", "#ffc72c", "#ffffff"] },
+			{ colors: ["#ce1141", "#000000", "#ffffff"] },
+		),
 		roster: [...tl.tracks.keys()].map((pid) => ({ pid })),
 	};
 };
