@@ -364,6 +364,24 @@ export const CARD_KEEP_MS = 5000;
 // (Alex's iPhone, 2026-12-01: on one look before and three after, it went
 // coarser twice in a game, warm, where it was no faster for it.)
 export const CARD_LOOK_MS = 1000;
+// THE CARD TIMED: now and then a frame waited for, once all of it is handed
+// over - the page stood still till the card is through with it, and the next
+// frame late for it, most likely. So only as often as there is something to
+// learn: the first few looks at a picture this size CARD_EVERY apart (what it
+// has time for is decided on them, see adjustCard), each after that twice as
+// far from the one before, up to CARD_EVERY_MOST. Frames coming late with the
+// card a likely cause of it: looked at sooner (see CARD_LOOK_MS). (Every 5 s
+// all game, and at each fifth of those every part of the picture waited for
+// too: a frame or more lost at every look, one in 25 of all that were on
+// Alex's iPhone, 2026-12-24, the card's time the same 9 ms at each.)
+const CARD_EVERY = 5000;
+const CARD_EVERY_MOST = 120_000;
+const CARD_LOOKS_FIRST = 3;
+export const lookAfter = (n: number): number =>
+	Math.min(
+		CARD_EVERY_MOST,
+		CARD_EVERY * 2 ** Math.max(0, n - CARD_LOOKS_FIRST),
+	);
 const TRIAL_FRESH_MS = 3000;
 const TRIAL_WINDOWS = 3;
 const TRIAL_BEFORE = 2;
