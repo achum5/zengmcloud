@@ -29,7 +29,8 @@ import { local, useLocal } from "../../util/local.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { watchedHere, watchHere } from "../../util/watchedHere.ts";
-import { setWatchedNext } from "./court3d/aheadAsk.ts";
+import { setNextUp, setWatchedNext } from "./court3d/aheadAsk.ts";
+import { buildFirstHere } from "./court3d/buildFirst.ts";
 import { useSideGames, type SideGames } from "./SideGames.tsx";
 
 // THE LIVE GAMES ON TODAY'S PAGE: every game of its level (the pros', or the
@@ -65,6 +66,8 @@ export type AllLive = {
 };
 
 const TICK_MS = 1000;
+// The games it is likeliest to go to next, this many of them got ready.
+const NEXT_UP = 3;
 // The last of the night's final stays up this long.
 const LAST_MS = 8000;
 
@@ -188,6 +191,7 @@ export const useAllLive = ({
 			setAuto(true);
 			tried.current = undefined;
 			setWatchedNext(undefined);
+			setNextUp(undefined);
 			toWorker("main", "setAllLiveOpen", false);
 		};
 	}, [college, reload, watching]);
@@ -265,6 +269,17 @@ export const useAllLive = ({
 						.map(({ gid }) => gid),
 				);
 			}
+			// (And going by itself, the next few with enough in hand to come up at
+			// once.)
+			setNextUp(
+				buildFirstHere() && autoRef.current && !inQuad && on !== undefined
+					? games
+							.filter(({ gid }) => gid !== on)
+							.sort((a, b) => b.heat - a.heat || a.gid - b.gid)
+							.slice(0, NEXT_UP)
+							.map(({ gid }) => gid)
+					: undefined,
+			);
 			if (inQuad) {
 				// (Joined on the way in, or from elsewhere on the page: it's there,
 				// or will be, without that.)

@@ -25,11 +25,14 @@ const GAMES = "games";
 // MB; the ones that matter are the next one watched - and on a computer the
 // four up at once (one always let go of for the others as it was built, none
 // of it there to be read back once the page was come back to), and the ones
-// they were swapped for.
+// they were swapped for. (Staged ahead whole on a phone, no more than
+// GAMES_KEPT - see ahead.ts. Of those a phone goes between by itself, a piece
+// of each: see nextUp.ts.)
 export const GAMES_KEPT = 3;
+const GAMES_KEPT_PHONE = 6;
 const GAMES_KEPT_COMPUTER = 8;
 export const gamesKept = () =>
-	coarseHere() ? GAMES_KEPT : GAMES_KEPT_COMPUTER;
+	coarseHere() ? GAMES_KEPT_PHONE : GAMES_KEPT_COMPUTER;
 
 type GameRow = { id: string; gid: number | undefined; at: number };
 export type SavedPart = {
