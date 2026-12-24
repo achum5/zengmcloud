@@ -90,6 +90,7 @@ import type {
 	DraftReadyEntry,
 	FaBoardEntry,
 	LiveWatchEntry,
+	OwnBoards,
 	TriviaScoreEntry,
 	LiveBroadcastMeta,
 	LiveBroadcastUpdate,
@@ -1094,6 +1095,23 @@ export class FirebaseTransport implements SyncTransport {
 		);
 	}
 
+	subscribeOwnBoards(
+		tid: number,
+		onChange: (boards: OwnBoards) => void,
+		onError: () => void,
+	) {
+		return this.tracked(() =>
+			onSnapshot(
+				doc(this.db, "leagues", this.code, "boards", String(tid)),
+				(snapshot) => {
+					this.markContact();
+					onChange(snapshot.data() ?? {});
+				},
+				onError,
+			),
+		);
+	}
+
 	// Watch everyone's draft ready entries. Fires with the current map, then on
 	// every change. onError: the listener is dead (see draftReady.ts, which
 	// builds a new one).
@@ -1193,6 +1211,9 @@ export class FirebaseTransport implements SyncTransport {
 								typeof data.startedAt === "number" ? data.startedAt : 0,
 							expiresAt:
 								typeof data.expiresAt === "number" ? data.expiresAt : 0,
+							...(typeof data.every === "number" && data.every > 0
+								? { every: data.every }
+								: {}),
 						});
 					} else {
 						onChange(undefined);

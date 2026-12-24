@@ -85,7 +85,7 @@ one of their devices would have. Any device calls it for that.
 
 **Time limits** (`steps.ts`). With auto play on, whatever the league waits for
 its GMs with has an end time as well: a ready-up, a playoff game of a GM's own,
-a day of free agency, a pick. Then it goes on without whoever isn't there, and
+a day of free agency, a pick (below). Then it goes on without whoever isn't there, and
 the game decides for them (`src/worker/core/sync/absentGms.ts`): their own
 boards first, then as it does for a computer's team. It also puts a roster
 right that is too big or too small for a game. An empty limit is none: the
@@ -99,6 +99,54 @@ league waits.
 - A sim that a commissioner starts themselves waits for no time limit.
 
 The commissioners and mods set the limits on the Auto Play Scheduler page.
+
+**Draft night** goes by the league's own settings (League Settings, Draft;
+`src/common/draftTimes.ts`), which mods may change too, all of the draft's
+included (`src/common/modSettings.ts`): what the lottery and the draft wait for
+(a time of day, everybody being ready, or a commissioner or mod), how long a
+pick has, by round, the hours that clock runs, what becomes of a pick whose time
+is up, the seconds a pick takes for the computer, and whether there are trades
+meanwhile. A fantasy draft goes by the same ones.
+
+- `draftClock.ts` works out when it all is due. A lottery or draft at a time of
+  day is never within twelve hours of what came before it. With auto play off
+  there are no clocks: a set time then waits for everybody instead.
+- A clock that stands still (paused, or out of its hours) keeps what was used of
+  it. A setting changed meanwhile counts from then on.
+- Every GM has a board of prospects (`src/worker/core/sync/draftBoard.ts`), kept
+  in the room as the ones for free agents are. The game picks from it for them,
+  and as it does for a computer's team where there's none left on it.
+- A skipped pick is its GM's to make at any time, and comes up once more after
+  all of the others.
+- The lottery is held here, and `control/lotteryReveal` has every device draw it
+  pick by pick at the same moment. News of it waits for the end of that.
+- Whoever runs the draft can pause it, give more time, pick for a team and take
+  the last pick back, which pauses it.
+
+**Free agency** (`src/worker/core/sync/faSettle.ts`) is by the GMs' boards alone,
+and so is anybody without a team in the season: nobody signs him at once.
+
+- A board is a ranking, with what each is offered above his normal price (up to
+  half again, never past the max contract) and how many of them to sign at most
+  (left empty, as many as there are open roster spots).
+- All boards are settled at once: as each day of free agency begins, one player
+  a team, and before each day's games in the season. A day that then can't be
+  played settles only the boards changed since.
+- Who gets a player several are after is drawn (`faDraw.ts`). A team's points are
+  his mood toward it, and one for every 5% it pays above his normal price; above
+  2 points each counts half; its share is 1.5 to the power of that
+  (`src/common/faOffers.ts`). A team that loses goes after its next one, also
+  where another has him in hand, so it is always best to rank them as one wants
+  them.
+- Everybody sees the odds and the roll of whoever was drawn for, and nothing of
+  the rest of a board. The boards are in `private/boards`, and each team's in
+  `boards/{tid}` too, which only that team's own devices can read.
+- A GM who is Away and ranked nobody gets free agents as a computer's team does.
+
+**Trades.** An offer to another GM ends after three days, or with trades for the
+season (`src/worker/core/trade/offers.ts`). Commissioners and co-commissioners
+can take a trade back without God Mode, for as long as everything in it is still
+where it went (`src/worker/core/trade/revertTrade.ts`).
 
 **News** (`news.ts`) is made as the league is played and sent once that is
 saved: to a GM's phone what is about their own team and what the league waits
@@ -173,6 +221,7 @@ own whatever becomes of this one.
   `moves.ts`: which of them a GM may make. `people.ts`: who is who.
   `commissioner.ts`: long sims. `saves.ts`: saves. `autoPlay.ts`: what is due,
   and when the next thing is. `steps.ts`: how long anybody is waited for.
+  `draftClock.ts`: the same for the draft.
   `news.ts`: who is told what. `push.ts`: notifications on phones.
 - `builds.ts`: the game's updates. Each deploy of the site has this server's
   newest build beside it (`tools/build/buildServer.ts`). After a wake-up a

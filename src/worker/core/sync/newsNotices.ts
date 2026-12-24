@@ -12,6 +12,7 @@ import {
 import { confShort } from "../../../common/confShort.ts";
 import { PHASE, PLAYER } from "../../../common/constants.ts";
 import { atLevel, isCollegeGid } from "../../../common/college.ts";
+import { pickTimeOf, pickTimeText } from "../../../common/draftTimes.ts";
 import { isOffDay } from "../../../common/specialGames.ts";
 import type { Game, Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
@@ -29,7 +30,9 @@ import {
 	currentPlaces,
 	type StandingsPlace,
 } from "../../util/standingsPlaces.ts";
+import { isServed } from "./draftNight.ts";
 import type { SyncNotification } from "./notifications.ts";
+import { getRoomAutoPlay } from "./roomAutoPlayClock.ts";
 
 export type NoticeTeam = {
 	tid: number;
@@ -608,10 +611,7 @@ export const onTheClockText = async (
 	let left: Player[] = [];
 	try {
 		left = (
-			await idb.cache.players.indexGetAll(
-				"playersByTid",
-				fantasy ? PLAYER.UNDRAFTED_FANTASY_TEMP : PLAYER.UNDRAFTED,
-			)
+			await idb.cache.players.indexGetAll("playersByTid", PLAYER.UNDRAFTED)
 		)
 			.filter((p) => fantasy || p.draft.year === g.get("season"))
 			// (As the draft page has them.)
@@ -625,9 +625,19 @@ export const onTheClockText = async (
 		left.length > 0
 			? `Best left: ${left.map((p) => `${p.firstName} ${p.lastName}`).join(", ")}.`
 			: undefined;
+	// (The league's own server keeps the time.)
+	const time =
+		isServed() && getRoomAutoPlay()?.enabled
+			? pickTimeOf(
+					g.get("draftPickTime"),
+					Math.ceil(overall / g.get("numActiveTeams")),
+				)
+			: null;
 	return {
 		title: `You're on the clock at ${overall}`,
-		body: best ?? `The ${helpers.ordinal(overall)} pick is yours.`,
+		body:
+			(time === null ? "" : `You have ${pickTimeText(time)}. `) +
+			(best ?? `The ${helpers.ordinal(overall)} pick is yours.`),
 		post: {
 			title: `${capitalize(text)} ${many ? "are" : "is"} on the clock at ${overall}`,
 			body: best,

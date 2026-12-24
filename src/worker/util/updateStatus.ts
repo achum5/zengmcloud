@@ -36,6 +36,8 @@ const updateStatus = async (statusText?: string) => {
 			computedStatusText = "You're fired!";
 		} else if (g.get("phase") === PHASE.FREE_AGENCY) {
 			computedStatusText = helpers.daysLeft(true);
+		} else if (g.get("draftNow") === "paused") {
+			computedStatusText = "Draft paused";
 		} else if (g.get("phase") === PHASE.DRAFT) {
 			const drafted = await idb.cache.players.indexGetAll("playersByTid", [
 				0,

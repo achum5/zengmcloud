@@ -11,6 +11,7 @@ import "../../src/worker/index.ts";
 import { PHASE, PHASE_TEXT } from "../../src/common/constants.ts";
 import { newRule } from "../../src/common/scheduleTime.ts";
 import api from "../../src/worker/api/index.ts";
+import type { FaDayResults } from "../../src/common/types.ts";
 import { stepInFront } from "../../src/worker/core/sync/draftReady.ts";
 import { idb } from "../../src/worker/db/index.ts";
 import { g } from "../../src/worker/util/index.ts";
@@ -104,6 +105,23 @@ const as = async <T>(tid: number, action: () => Promise<T>) => {
 };
 
 type Move = [name: string, param: unknown];
+// Some of the best free agents, a third of them for more than they ask.
+const board = async (among: number) => {
+	const pids = (await roster(-1))
+		.slice(0, among)
+		.sort(() => Math.random() - 0.5)
+		.slice(0, 8)
+		.map(({ pid }) => pid);
+	return {
+		pids,
+		offers: Object.fromEntries(
+			pids
+				.filter(() => Math.random() < 1 / 3)
+				.map((pid) => [pid, 5 * (1 + Math.floor(Math.random() * 10))]),
+		),
+		...(Math.random() < 0.3 ? { most: Math.floor(Math.random() * 4) } : {}),
+	};
+};
 const whatToDo = async (tid: number): Promise<Move[]> => {
 	await catchUp();
 	const step = await stepInFront();
@@ -142,14 +160,7 @@ const whatToDo = async (tid: number): Promise<Move[]> => {
 		}
 	}
 	if (phase === PHASE.FREE_AGENCY) {
-		const free = (await roster(-1)).slice(0, 80);
-		moves.push([
-			"faBoardSet",
-			free
-				.sort(() => Math.random() - 0.5)
-				.slice(0, 8)
-				.map(({ pid }) => pid),
-		]);
+		moves.push(["faBoardSet", await board(80)]);
 	}
 	if (
 		(phase === PHASE.PRESEASON || phase === PHASE.REGULAR_SEASON) &&
@@ -199,13 +210,18 @@ for (let tid = 0; tid < gms; tid += 6) {
 		)),
 	);
 }
+// (A time of day doesn't come any sooner in a shorter day.)
+await ask(boss, 0, "updateGameAttributesGodMode", {
+	draftStart: "ready",
+	draftPickTime: [(2 * hourSeconds) / 60],
+	draftClock: "",
+});
 await askFor(code, boss, "autoPlay", {
 	enabled: true,
 	rules: [{ ...newRule(), mode: "every", everyMinutes: 24 * 60 }],
 	limits: {
 		step: (24 * hourSeconds) / 3600,
 		faDay: (4 * hourSeconds) / 3600,
-		pick: (2 * hourSeconds) / 60,
 	},
 	timeZone: "America/New_York",
 });
@@ -219,6 +235,35 @@ while (g.get("phase") !== PHASE.REGULAR_SEASON && Date.now() < till) {
 	await sleep(1000);
 }
 isOver = true;
+if (g.get("phase") === PHASE.REGULAR_SEASON) {
+	// The first days of it, everybody after the same few who are left.
+	for (let day = 0; day < 3; day++) {
+		await alone(catchUp);
+		await Promise.all(
+			people.slice(0, gms - gone).map(async (gm, tid) => {
+				const mine = await alone(() => roster(tid));
+				if (mine.length > 13) {
+					const pids = mine.slice(13).map(({ pid }) => pid);
+					await ask(gm, tid, "releasePlayer", { pids });
+				}
+				await ask(gm, tid, "faBoardSet", await alone(() => board(12)));
+			}),
+		);
+		const { why } = await answerTo(
+			code,
+			boss.who,
+			await boss.who.call(
+				code,
+				{ type: "playMenu", name: "day", param: undefined, tid: 0 },
+				boss.key!,
+			),
+		);
+		if (why !== undefined) {
+			console.log(`Day ${day}: ${why}`);
+		}
+	}
+	await alone(catchUp);
+}
 console.log(
 	g.get("phase") === PHASE.REGULAR_SEASON
 		? `The season is on, ${(hoursIn() / 24).toFixed(1)} days on`
@@ -234,6 +279,34 @@ console.log(
 for (const [name, { yes, no }] of asked) {
 	console.log(`${name}: ${yes} done`, Object.fromEntries(no));
 }
+// How the draws came out, beside the odds they showed.
+const days: FaDayResults[] = await alone(async () => [
+	...new Map(
+		[
+			...(await (idb.league as any).getAll("faDayResults")),
+			...(await idb.cache.faDayResults.getAll()),
+		].map((row) => [row.key, row] as const),
+	).values(),
+]);
+let contests = 0;
+let favorites = 0;
+let expected = 0;
+let wrong = 0;
+for (const { items } of days) {
+	for (const item of items) {
+		if (item.type === "contest") {
+			const [first] = item.teams.toSorted((a, b) => b.oddsPct - a.oddsPct);
+			const winner = item.teams.find(({ tid }) => tid === item.winnerTid)!;
+			contests += 1;
+			favorites += first === winner ? 1 : 0;
+			expected += first!.oddsPct / 100;
+			wrong += item.roll < winner.lo || item.roll > winner.hi ? 1 : 0;
+		}
+	}
+}
+console.log(
+	`Free agents: ${days.reduce((sum, { items }) => sum + items.length, 0)} signed by boards on ${days.length} days (${days.filter(({ day }) => day !== undefined).length} in the season), ${contests} drawn for; the favorite got ${favorites}, by the odds ${expected.toFixed(1)}; ${wrong} rolls outside the winner's range`,
+);
 const sizes = await Promise.all(
 	Array.from({ length: 30 }, async (_, tid) => (await roster(tid)).length),
 );

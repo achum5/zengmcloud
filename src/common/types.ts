@@ -327,6 +327,9 @@ export type DraftPickWithoutKey = {
 	season: DraftPickSeason;
 	note?: string;
 	noteBool?: 1; // Keep in sync with note - for indexing
+	// Its time ran out: it's made after the rest, or whenever its team wants
+	// (common/draftTimes.ts).
+	skipped?: true;
 };
 
 export type DraftPick = {
@@ -1047,8 +1050,10 @@ export type FaRollTeam = {
 	tid: number;
 	abbrev: string;
 	mood: number; // summed mood components toward this team (the UI number)
+	// What it offered him a year (in a league with a server of its own).
+	amount?: number;
 	oddsPct: number;
-	lo: number; // inclusive 1-100 band
+	lo: number; // inclusive band of the roll
 	hi: number;
 };
 
@@ -1059,7 +1064,7 @@ export type FaDayResultItem =
 			name: string;
 			round: number;
 			teams: FaRollTeam[];
-			roll: number; // 1-100
+			roll: number; // 1-100 (1-1000 in a league with a server of its own)
 			winnerTid: number;
 			amount: number;
 			exp: number;
@@ -1118,6 +1123,10 @@ export type FaDayResults = {
 	key: string; // `${season}-${daysLeft}`
 	season: number;
 	daysLeft: number; // before this day simmed
+	// Out of free agency, in a league with a server of its own: the day of games
+	// it was settled ahead of (0: the season's first), and its date.
+	day?: number;
+	date?: string;
 	// Free agency in stages: the stage (STAGES index).
 	stage?: number;
 	items: FaDayResultItem[];
@@ -1759,6 +1768,20 @@ export type GameAttributesLeague = {
 	nextPhase?: Phase;
 	numActiveTeams: number;
 	numDraftPicksCurrent?: number;
+	// Draft night, in a league with a server of its own (common/draftTimes.ts):
+	// what has the lottery and the draft start, at what time of day, the minutes
+	// a pick has by round, the hours its clock runs, what becomes of one whose
+	// time is up, the seconds between two of the CPU's, and whether there are
+	// trades while it's on.
+	draftStart: DraftStart;
+	draftStartTime: string;
+	draftPickTime: (number | null)[];
+	draftClock: string;
+	draftTimeOut: DraftTimeOut;
+	draftCpuSeconds: number;
+	draftTrades: boolean;
+	// What somebody has done about the one that is on now.
+	draftNow?: "started" | "paused";
 	numDraftRounds: number;
 	numGames: number;
 	numGamesDiv: number | null;
@@ -2422,7 +2445,16 @@ export type SyncedAutoPlay = {
 	// Of a league's own server too (server/steps.ts): its time limits, and what
 	// it waits for just now, with when it goes on.
 	limits?: StepLimits;
-	step?: { key: string; till: number };
+	// (`starts`: the lottery or the draft does then. `opens`: a pick's clock
+	// stands still till then.)
+	step?: {
+		key: string;
+		till: number;
+		starts?: "lottery" | "draft";
+		opens?: number;
+	};
+	// Whose clock a time of day with none of its own is on.
+	timeZone?: string;
 };
 
 // How long a league's own server gives everything that waits for people. (Null:
@@ -2433,8 +2465,6 @@ export type StepLimits = {
 	// The days of free agency, one every so many hours. Null: by the same
 	// schedule as the season's.
 	faDay: number | null;
-	// A GM's pick in the draft, in minutes.
-	pick: number | null;
 };
 
 // A live-sim broadcast this device is part of, mirrored into UI local state so
@@ -5611,6 +5641,7 @@ import type {
 	KeyboardShortcutsLocal,
 } from "../ui/util/keyboardShortcuts.ts";
 import type { gameAttributesSyncedToUi } from "./gameAttributesSyncedToUi.ts";
+import type { DraftStart, DraftTimeOut } from "./draftTimes.ts";
 import type { UndoLog } from "../worker/util/UndoLog.ts";
 import type { LeagueUrlParts } from "../ui/router/types.ts";
 

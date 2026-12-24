@@ -145,6 +145,44 @@ const theirs = await pidsOf(BOBS);
 const cpus = await pidsOf(CPUS);
 const free = await pidsOf(-1);
 
+const bobsBoard = { pids: [free[0]!], offers: { [free[0]!]: 20 }, most: 1 };
+await answerTo(
+	code,
+	bobs,
+	await bobs.call(
+		code,
+		{ type: "main", name: "faBoardSet", param: bobsBoard, tid: BOBS },
+		bob.key!,
+	),
+);
+{
+	const read = (who: Somebody["who"]) =>
+		who.firestore(`${league}/boards/${BOBS}`);
+	const { fields } = await read(bobs);
+	if (!fields.fa || !(await read(assistant.who)).fields.fa) {
+		throw new Error("Bob and his assistant don't see their own board");
+	}
+}
+for (const [name, who] of [
+	["a stranger", stranger],
+	["another GM", cheat.who],
+	["a mod", mod.who],
+	["a co-commissioner", co.who],
+] as const) {
+	await attempt(`${name}: read whom Bob is after`, async () => {
+		await who.firestore(`${league}/boards/${BOBS}`);
+		return undefined;
+	});
+	await attempt(`${name}: list everybody's boards`, async () => {
+		await who.firestore(`${league}/boards?pageSize=30`);
+		return undefined;
+	});
+	await attempt(`${name}: read them where the server has them`, async () => {
+		await who.firestore(`${league}/private/boards`);
+		return undefined;
+	});
+}
+
 console.log("-- With only the league's link, straight to the room");
 const documentsThere: string[] = (
 	await asOwner.firestore(`${league}/control?pageSize=300`)
@@ -153,7 +191,9 @@ const inRoom = [
 	...documentsThere.map((id) => `control/${id}`),
 	`control/v2delta_${before.version + 1}_0`,
 	"control/draftReady",
-	"control/faBoard",
+	"private/boards",
+	`boards/${BOBS}`,
+	"control/lotteryReveal",
 	"changes/new",
 	"notifications/new",
 	"private/discord",
@@ -325,7 +365,7 @@ const autoPlay = {
 			end: "23:59",
 		},
 	],
-	limits: { step: 0.001, faDay: 0.001, pick: 0.001 },
+	limits: { step: 0.001, faDay: 0.001 },
 	timeZone: "UTC",
 };
 const webhook = "https://discord.com/api/webhooks/123456789012345678/abc";
@@ -388,6 +428,13 @@ await ask(
 await ask("release a player", release, nobody, BOBS);
 await ask("god mode", godMode, nobody, BOBS);
 await ask("sim", sim, nobody, BOBS);
+await ask(
+	"rank somebody's draft board",
+	{ name: "draftBoardSet", param: [0] },
+	nobody,
+	BOBS,
+);
+await ask("pause the draft", { name: "draftPause", param: true }, nobody, BOBS);
 
 console.log("-- With a password that was for somebody else, or not any more");
 const late: Somebody = { who: await device(), key: newKey() };
@@ -486,6 +533,32 @@ await ask("ticket price NaN", {
 	},
 });
 await ask("draft out of turn", { name: "draftUser", param: free[0] });
+const draftCalls: [string, Partial<ServerCall> & { name: string }][] = [
+	["the lottery held", { name: "draftLottery" }],
+	["the draft paused", { name: "draftPause", param: true }],
+	["a pick taken back", { name: "draftTakeBack" }],
+	[
+		"a pick made for somebody else",
+		{ name: "draftPickFor", param: { dpid: 0, pid: free[0] } },
+	],
+	["the draft order changed", { name: "reorderDraftDrag", param: [] }],
+	[
+		"the time per pick changed",
+		{ name: "updateGameAttributesGodMode", param: { draftPickTime: [1] } },
+	],
+];
+for (const [what, call] of draftCalls) {
+	await ask(what, call);
+}
+await ask("a draft board that is none", {
+	name: "draftBoardSet",
+	param: { 0: 1 },
+});
+await ask("a free agent offered more than there is", {
+	name: "faBoardSet",
+	param: { ...bobsBoard, offers: { [free[0]!]: 500 } },
+});
+await ask("a trade taken back", { name: "revertTrade", param: 1 });
 await ask("god mode", godMode);
 await ask("a player made better", {
 	name: "upsertCustomizedPlayer",
@@ -575,6 +648,19 @@ await ask("release somebody's player", release, mod, BOBS);
 await ask(
 	"a league setting",
 	{ name: "updateGameAttributes", param: { salaryCap: 1 } },
+	mod,
+);
+await ask(
+	"a draft setting with another one",
+	{
+		name: "updateGameAttributesGodMode",
+		param: { draftPickTime: [1], salaryCap: 1 },
+	},
+	mod,
+);
+await ask(
+	"a time per pick there isn't",
+	{ name: "updateGameAttributesGodMode", param: { draftPickTime: ["x"] } },
 	mod,
 );
 await askAs(mod, "the league's Discord", "discord", webhook);

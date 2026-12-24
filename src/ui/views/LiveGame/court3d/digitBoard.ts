@@ -167,3 +167,101 @@ export const paintDigitBoard = (
 		});
 	}
 };
+
+// A BIG COLLEGE BUILDING'S: a painted case right round under its screens, digits
+// let into each side of it inside a white line - the clock over the period, a
+// team at either end, its name over its score, its timeouts beside that (which
+// this one leaves unlit). As Allen Fieldhouse's is, 2024.
+const WHITE = "#f3f1e9";
+const DARK = "#141519";
+const CASE_CLOCK = { x: 0.5, y: 0.32, half: 0.127, h: 0.36 };
+const CASE_PERIOD = { x: 0.572, y: 0.735, half: 0.024, h: 0.26 };
+const CASE_TEAMS = [
+	{ x: 0.138, tol: 0.285 },
+	{ x: 0.862, tol: 0.715 },
+] as const;
+
+export const caseClockBox = (w: number, h: number): PicBox => [
+	Math.round((CASE_CLOCK.x - CASE_CLOCK.half) * w),
+	Math.round((CASE_CLOCK.y - CASE_CLOCK.h / 2) * h),
+	Math.round(CASE_CLOCK.half * 2 * w),
+	Math.round(CASE_CLOCK.h * h),
+];
+export const paintCaseClock = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	live: JumboLive | undefined,
+) => {
+	const [bx, by, bw, bh] = caseClockBox(w, h);
+	cutPaint(ctx, { x: bx, y: by, w: bw, h: bh }, (ctx) => {
+		ctx.fillStyle = DARK;
+		ctx.fillRect(bx, by, bw, bh);
+		const { text, cells } = gameCells(live?.clock ?? "");
+		drawLed(ctx, text, cells, bx + bw / 2, by + bh * 0.13, bh * 0.74, WHITE);
+	});
+};
+
+export const paintScoreCase = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	says: { teams: [string, string]; main: string },
+	live: JumboLive | undefined,
+) => {
+	const paint = shade(says.main, -0.3);
+	const ink = inkOn(paint);
+	ctx.fillStyle = paint;
+	ctx.fillRect(0, 0, w, h);
+	const at = (x: number, y: number, half: number, tall: number) => {
+		ctx.fillStyle = DARK;
+		ctx.fillRect((x - half) * w, (y - tall / 2) * h, half * 2 * w, tall * h);
+	};
+	ctx.strokeStyle = ink;
+	ctx.lineWidth = Math.max(1, h * 0.012);
+	ctx.strokeRect(0.02 * w, 0.075 * h, 0.96 * w, 0.85 * h);
+	paintCaseClock(ctx, w, h, live);
+	for (const [i, { x, tol }] of CASE_TEAMS.entries()) {
+		// (The home side's at the left; the scores come the road team's first.)
+		const pts = live?.score?.[1 - i];
+		at(x, 0.25, 0.098, 0.18);
+		fitText(
+			ctx,
+			says.teams[i as 0 | 1],
+			x * w,
+			0.25 * h,
+			h * 0.17,
+			w * 0.18,
+			WHITE,
+			{ face: "narrow" },
+		);
+		at(x, 0.63, 0.092, 0.42);
+		drawLed(
+			ctx,
+			pts === undefined ? "" : String(pts).padStart(3, " "),
+			"888",
+			x * w,
+			0.475 * h,
+			0.31 * h,
+			WHITE,
+		);
+		at(tol, 0.52, 0.02, 0.24);
+		drawLed(ctx, "", "8", tol * w, 0.44 * h, 0.16 * h, WHITE);
+		fitText(ctx, "T.O.L.", tol * w, 0.755 * h, h * 0.09, w * 0.07, ink, {
+			face: "narrow",
+		});
+	}
+	fitText(ctx, "PERIOD", 0.473 * w, 0.735 * h, h * 0.13, w * 0.12, ink, {
+		face: "narrow",
+	});
+	at(CASE_PERIOD.x, CASE_PERIOD.y, CASE_PERIOD.half, CASE_PERIOD.h);
+	drawLed(
+		ctx,
+		/\d/.exec(live?.period ?? "")?.[0] ?? "",
+		"8",
+		CASE_PERIOD.x * w,
+		(CASE_PERIOD.y - 0.09) * h,
+		0.18 * h,
+		WHITE,
+	);
+};

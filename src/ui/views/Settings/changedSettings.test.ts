@@ -21,3 +21,14 @@ test("a save sends only what changed since the form opened", () => {
 		{ injuries: [{ name: "Sprained ankle", frequency: 2, games: 4 }] },
 	);
 });
+
+test("a mod's save sends only what is a mod's to change", () => {
+	assert.deepEqual(
+		changedSettings(
+			{ draftStart: "time" } as any,
+			{ draftStart: "ready", socialFeed: false } as any,
+			(key) => key === "draftStart",
+		),
+		{ draftStart: "ready" } as any,
+	);
+});

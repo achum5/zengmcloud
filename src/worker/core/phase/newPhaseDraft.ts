@@ -11,6 +11,10 @@ const newPhaseDraft = async (conditions: Conditions): Promise<PhaseReturn> => {
 	// In case some weird situation results in games still in the schedule, clear them
 	await idb.cache.schedule.clear();
 
+	if (g.get("draftNow") !== undefined) {
+		await league.setGameAttributes({ draftNow: undefined });
+	}
+
 	// A round of the college level's transfer portal.
 	await collegeOffseasonTick();
 	// College job offers not taken run out, as BBGM's do.
