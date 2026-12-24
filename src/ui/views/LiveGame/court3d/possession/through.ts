@@ -2467,7 +2467,7 @@ const planPullUp = (
 	off: number,
 	drift: number,
 	originalStart?: number,
-): ((preview?: boolean) => Move[]) | undefined => {
+): ((preview?: boolean, start?: number) => Move[]) | undefined => {
 	const sample = release - 600;
 	const plant = pullUpPlantTime(release);
 	// carryThrough can run out of braking time even before the plant.
@@ -2611,7 +2611,7 @@ const planPullUp = (
 	});
 	const at = back(last);
 	const atSample = back(room - entry * carry);
-	return (preview = false) => {
+	return (preview = false, startAt = launch) => {
 		const approach = preview ? { ...run } : run;
 		const first = split || preview ? { ...gather, t0: anchor } : gather;
 		// Preview includes the slots updated in place on commit.
@@ -2619,7 +2619,7 @@ const planPullUp = (
 		if (refit) {
 			approach.steady = false;
 		}
-		approach.t0 = launch;
+		approach.t0 = startAt;
 		approach.to = back(room);
 		approach.t1 = anchor;
 		approach.v1 = entry;
@@ -3092,12 +3092,37 @@ export const throughJumpers = (
 							merged ? moves[mergeFrom]!.t0 : undefined);
 				// Drift changes how much ground is reserved for braking.
 				// Try the next measured speed if this approach is covered.
-				if (moving && moving(true).every(m => driveStrideClear(tracks, tr, m))) {
-					finish = candidate;
-					pullUp = moving;
-					vd = speed;
-					break;
+				if (!moving) {
+					continue;
 				}
+				const [stride, ...braking] = moving(true);
+				if (!stride || !braking.every(m => driveStrideClear(tracks, tr, m))) {
+					continue;
+				}
+				if (!driveStrideClear(tracks, tr, stride)) {
+					// Keep the measured braking samples fixed. Only the run
+					// into them can start earlier from an idle dribble.
+					if (reception || stride.v0 || stride.steady || stride.face !== undefined ||
+						stride.anim !== "dribble" || stride.v1 === undefined) {
+						continue;
+					}
+					const index = stride.from === A.from ? approachIndex : entryIndex;
+					const first = driveStart(tr, index, stride, dribbleStart(ball, b));
+					if (first >= stride.t0) {
+						continue;
+					}
+					const launch = laterDriveLaunch(len(stride), 0, stride.v1, stride.t1,
+						first, stride.t0, t0 => driveStrideClear(tracks, tr, { ...stride, t0 }));
+					if (launch === undefined) {
+						continue;
+					}
+					pullUp = preview => moving(preview, launch);
+				} else {
+					pullUp = moving;
+				}
+				finish = candidate;
+				vd = speed;
+				break;
 			}
 		} else {
 			// Check the drawn drift too. Even a slower exit can change the

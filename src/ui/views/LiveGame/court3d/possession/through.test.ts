@@ -1161,6 +1161,19 @@ describe("on through the catch", () => {
 		defender.pid = 2;
 		defender.team = 1;
 		assert.closeTo(spotAt(defender, 700).y, spotAt(free, 700).y, 1e-6);
+		const edge = structuredClone(defender);
+		edge.start.x = edge.moves[0]!.from.x = edge.moves[0]!.to.x = x + 1.9;
+		const guarded = structuredClone(shooter);
+		assert.strictEqual(throughJumpers(new Map([[1, guarded], [2, edge]]), ball), 1);
+		assert.isBelow(guarded.moves[0]!.t0, free.moves[0]!.t0);
+		const gap = (player: Track) => Math.min(...Array.from({ length: 1201 }, (_, i) =>
+			Math.hypot(spotAt(player, 100 + i).x - edge.start.x, spotAt(edge, 100 + i).y - 20),
+		));
+		assert.isBelow(gap(free), 1.5);
+		assert.isAbove(gap(guarded), 1.5);
+		assert.strictEqual(guarded.moves[0]!.v1, 5.7);
+		assert.strictEqual(guarded.moves[0]!.t1, free.moves[0]!.t1);
+		assert.deepEqual(guarded.moves.slice(1), free.moves.slice(1));
 		for (let t = 100; t <= 1300; t++) {
 			const at = spotAt(defender, t);
 			assert.isAbove(Math.hypot(spotAt(shooter, t).x - x, at.y - 20), 1.5);
