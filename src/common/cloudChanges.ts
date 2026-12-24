@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2107,
+		date: "2026-12-24",
+		text: "3D games on phones skip a few less frames: the game no longer stops the picture every few seconds to check how fast the phone's graphics chip is.",
+	},
+	{
 		n: 2106,
 		date: "2026-12-24",
 		text: "Trade offers sort by Your Δ and Other Δ in the right order again: ++++ comes above +++. Offers showing the same symbols are listed by team name, so the order doesn't give away which one is bigger.",
