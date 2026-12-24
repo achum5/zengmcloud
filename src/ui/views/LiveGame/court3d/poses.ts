@@ -17878,6 +17878,14 @@ const kneesApart = (
 // if they must be, to get to a foot down on the floor (one swinging through
 // it only reaches toward). (His hips turned under him so far, degrees: each
 // foot turned on as far as a hip turns - see turnedOn.)
+// A MAN'S SHIN IS TWISTED: his foot points further out than his knee bends,
+// at every pace - 227 filmed men's toes 15-20 degrees out from their hips and
+// their knees 7-11: some 5 in from his toes with him on it, 9 or 10 with it
+// swinging by (radians; the picture's own feet and knees are 2 the other way).
+// So a knee thrown up running goes by under him, not out over his toes, half
+// as far out again as his hip.
+const SHIN_TWIST = (6 * Math.PI) / 180;
+const SHIN_TWIST_UP = (11 * Math.PI) / 180;
 const reachFeet = (
 	b: Body,
 	planned: readonly [FootAt, FootAt],
@@ -18225,11 +18233,16 @@ const reachFeet = (
 		const ux = dx / d;
 		const us = ds / d;
 		const uu = du / d;
-		// (The knee goes out over the way the foot points - a little up.)
 		const df = Math.cos(p.yaw);
 		const dsn = Math.sin(p.yaw);
-		let px = df;
-		let ps = dsn;
+		// (The knee goes out over the way the foot points, his shin's twist in
+		// from it - a little up.)
+		const up =
+			p.down || p.swing === undefined ? 0 : 4 * p.swing * (1 - p.swing);
+		const twist = SHIN_TWIST + (SHIN_TWIST_UP - SHIN_TWIST) * up;
+		const bends = p.yaw + (i === 0 ? twist : -twist);
+		let px = Math.cos(bends);
+		let ps = Math.sin(bends);
 		let pu = 0.3;
 		// (Part the way there, w of it: his knee turned that much of the way
 		// from where his move's own leg has it, round the line from his hip

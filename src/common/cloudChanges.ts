@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2115,
+		date: "2026-12-24",
+		text: "3D players step like real NBA players. Running, their feet land close to one line under them and sometimes cross it, and their knees come through under them instead of swinging out to the side. No two steps take quite the same time, and a player whose body is turned off the way he's going limps along less.",
+	},
+	{
 		n: 2114,
 		date: "2026-12-24",
 		text: "College games in 3D have another new building: Columbia's Levien Gymnasium, a white hall under a low ceiling, bleachers on both sides, two wide screens on one end wall, an old style scoreboard on the other, and baskets that hang from the ceiling. With the Team Info file (press Apply Team Info again), Columbia plays in it with its own lion, words and pictures of the city on the walls. About half of the other schools whose arenas hold fewer than about 4,000 play in a plain version of it.",

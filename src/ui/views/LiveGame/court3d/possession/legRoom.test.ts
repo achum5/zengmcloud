@@ -8,7 +8,9 @@ import {
 	legInto,
 	legsIn,
 	nearestRoom,
+	OWN_ROUND,
 	packGoes,
+	roundOwn,
 } from "./legRoom.ts";
 
 const TALL = 6.6;
@@ -147,4 +149,17 @@ test("puts his feet down beside the next man's legs, not in them", () => {
 	}
 	assert(before >= 6, `${before}`);
 	assert(after <= before / 3, `${after} of ${before}`);
+});
+
+test("a foot going by the one he is on goes round its own side of it", () => {
+	// Facing along x, the other foot down at (2, 0), landing either side of the
+	// line through it: his right foot always out to his right, his left to his
+	// left.
+	for (const y of [-0.2, -0.05, 0, 0.05, 0.2]) {
+		for (const foot of [0, 1] as const) {
+			roundOwn(0, y, 4, y, 0, 2, 0, foot);
+			const by = (y + OWN_ROUND.y) * (foot === 0 ? 1 : -1);
+			assert(by > 0.2, `${foot} at ${y}: ${by}`);
+		}
+	}
 });
