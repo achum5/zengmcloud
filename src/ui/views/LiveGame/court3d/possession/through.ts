@@ -3115,11 +3115,11 @@ export const throughJumpers = (
 					}
 					const launch = laterDriveLaunch(len(stride), stride.v0 ?? 0, stride.v1, stride.t1,
 						first, stride.t0, t0 => driveStrideClear(tracks, tr, { ...stride, t0 }) &&
-							(!lead || lead.fit(t0, 1)?.clear(tracks) === true));
+							(!lead || lead.fitClear(t0, tracks) !== undefined));
 					if (launch === undefined) {
 						continue;
 					}
-					lead?.fit(launch, 1)?.apply();
+					lead?.fitClear(launch, tracks)?.apply();
 					pullUp = preview => moving(preview, launch);
 				} else {
 					pullUp = moving;
@@ -3142,7 +3142,7 @@ export const throughJumpers = (
 			) => earliest < launch
 				? laterDriveLaunch(len(move), move.v0 ?? 0, speed, off, earliest, launch,
 					t => clearApproach(move, t, speed) &&
-						(!lead || lead.fit(t, 1)?.clear(tracks) === true))
+						(!lead || lead.fitClear(t, tracks) !== undefined))
 				: undefined;
 			const covered: number[] = [];
 			let fallback: ReturnType<typeof landing>;
@@ -3201,7 +3201,7 @@ export const throughJumpers = (
 					if (candidate) {
 						const earlier = earlierApproach(A, earliest, A.t0, speed, lead);
 						if (earlier !== undefined) {
-							lead?.fit(earlier, 1)?.apply();
+							lead?.fitClear(earlier, tracks)?.apply();
 							A.t0 = earlier;
 							finish = candidate;
 							vd = speed;
@@ -3268,7 +3268,7 @@ export const throughJumpers = (
 								}
 								const candidate = landing(speed);
 								if (candidate) {
-									if (!clearApproach(A, launch, speed) || (plan && !plan.clear(tracks))) {
+									if (!clearApproach(A, launch, speed) || (plan && !plan.resolveTraffic(tracks))) {
 										if (stride.vc <= TOP_RUN) {
 											// From rest, beat the rotation by using idle dribble
 											// time. Keep the latest verified clear start.
@@ -3339,7 +3339,7 @@ export const throughJumpers = (
 						lead.fit(drive.t0, 1, "compress") ??
 						lead.fit(drive.t0, 1, "redistribute");
 					// A blocked upstream pace adjustment need not cancel the shot.
-					if (plan && (plan.clear(tracks) || plan.delayStart(tracks))) {
+					if (plan?.resolveTraffic(tracks)) {
 						plan.apply();
 						if (approach !== drive) {
 							drive.v0 = approach.v0;
@@ -4078,9 +4078,16 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 				edit.move.v1 = edit.v1;
 			}
 		};
-		return { clear, delayStart, apply };
+		return {
+			resolveTraffic: (tracks: ReadonlyMap<number, Track>) => clear(tracks) || delayStart(tracks),
+			apply,
+		};
 	};
-	return { first, earliest, fit, fromRest: !next.v0 };
+	const fitClear = (launch: number, tracks: ReadonlyMap<number, Track>) => {
+		const plan = fit(launch, 1);
+		return plan?.resolveTraffic(tracks) ? plan : undefined;
+	};
+	return { first, earliest, fit, fitClear, fromRest: !next.v0 };
 };
 
 // A short clock can force one leg over the cap even after borrowing

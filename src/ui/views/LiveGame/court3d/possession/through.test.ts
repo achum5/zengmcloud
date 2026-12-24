@@ -1228,11 +1228,25 @@ describe("on through the catch", () => {
 		assert.strictEqual(rolling.moves[0]!.t1, rolling.moves[1]!.t0);
 		assert.strictEqual(rolling.moves[0]!.v1, rolling.moves[1]!.v0);
 		assert.deepEqual(rolling.moves.slice(2), open.moves.slice(2));
-		const clearance = (player: Track) => Math.min(...Array.from({ length: 1201 }, (_, i) =>
-			Math.hypot(spotAt(player, 450 + i).x - cross, spotAt(help, 450 + i).y - 20),
+		const clearance = (player: Track, guard = help) => Math.min(...Array.from({ length: 1201 }, (_, i) =>
+			Math.hypot(spotAt(player, 450 + i).x - guard.start.x, spotAt(guard, 450 + i).y - spotAt(player, 450 + i).y),
 		));
 		assert.isBelow(clearance(open), 1.5);
 		assert.isAbove(clearance(rolling), 1.5);
+		// Wait out the first rotation but reach the cut before the second.
+		const both = structuredClone(beforeRotation);
+		rotation.pid = 3;
+		const second = structuredClone(help);
+		second.start.x = second.moves[0]!.from.x = second.moves[0]!.to.x = cross + 0.4;
+		const traffic = new Map([[1, both], [2, second], [3, rotation]]);
+		assert.strictEqual(throughJumpers(traffic, ball), 1);
+		assert.isAbove(both.moves[0]!.t0, early.moves[0]!.t0);
+		assert.isBelow(both.moves[1]!.t0, early.moves[1]!.t0);
+		assert.strictEqual(both.moves[0]!.t1, both.moves[1]!.t0);
+		assert.strictEqual(both.moves[0]!.v1, both.moves[1]!.v0);
+		assert.isAbove(minGap(both), 1.5);
+		assert.isAbove(clearance(both, second), 1.5);
+		assert.deepEqual(both.moves.slice(2), early.moves.slice(2));
 		for (let t = 100; t <= 1300; t++) {
 			const at = spotAt(defender, t);
 			assert.isAbove(Math.hypot(spotAt(shooter, t).x - x, at.y - 20), 1.5);
