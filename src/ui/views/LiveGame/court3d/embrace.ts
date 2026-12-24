@@ -10,7 +10,7 @@
 // meet. So is a hand put on the shoulder of the one sat beside him, and a
 // phone held to his own ear, which is where his own head is. In every scene
 // and once the final horn has gone (see acting.ts); nobody else is touched.
-import { type Torso, torsoShape } from "./bodyShape.ts";
+import { depthAt, type Torso, torsoShape } from "./bodyShape.ts";
 import { bodyPoint, type PlayerState, poseOf, toBody } from "./evaluate.ts";
 import type { Pt3 } from "./geometry.ts";
 import {
@@ -182,15 +182,16 @@ const onBack = (T: Torso, up: number, round: number, off: number) => {
 	const w = mix(T.wa, T.wb, up);
 	const c = Math.cos(round * RAD);
 	const s = Math.sin(round * RAD);
+	const d = depthAt(T, up, -c);
 	const out = norm({
-		x: (b[0] * c) / T.d + (l[0] * s) / w,
-		y: (b[1] * c) / T.d + (l[1] * s) / w,
+		x: (b[0] * c) / d + (l[0] * s) / w,
+		y: (b[1] * c) / d + (l[1] * s) / w,
 		z: 0,
 	});
 	return {
 		at: {
-			x: mix(T.a.x, T.b.x, up) + b[0] * c * T.d + l[0] * s * w + out.x * off,
-			y: mix(T.a.y, T.b.y, up) + b[1] * c * T.d + l[1] * s * w + out.y * off,
+			x: mix(T.a.x, T.b.x, up) + b[0] * c * d + l[0] * s * w + out.x * off,
+			y: mix(T.a.y, T.b.y, up) + b[1] * c * d + l[1] * s * w + out.y * off,
 			z: mix(T.a.z, T.b.z, up),
 		},
 		out,

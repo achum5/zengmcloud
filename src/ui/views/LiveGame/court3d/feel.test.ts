@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
-import { outFrom, torsoShape } from "./bodyShape.ts";
-import { handOnHim, whichArm } from "./feel.ts";
+import { outFrom, SKIN, skinOf, torsoShape } from "./bodyShape.ts";
+import { handOnHim, overHim, rodsOf, whichArm } from "./feel.ts";
+import { poseFingers } from "./handRig.ts";
+import type { Posed } from "./meshBody.ts";
 import { bodyOf, MESH_BUILD } from "./poses.ts";
 
 // A HAND ON THE MAN (see feel.ts): the arm nearest him goes, and its hand
@@ -104,4 +106,124 @@ test("a man out of reach: no hand on him", () => {
 			1,
 		),
 	).toBeUndefined();
+});
+
+// (A hand laid on a man in front of him, his fingers along him: across his
+// side, up his chest, down over his hip.)
+test("his fingers and thumb lie on the man, none of them in him", () => {
+	let n = 0;
+	let held = 0;
+	for (const side of [1, -1] as const) {
+		const root = { x: 0.1, y: -side * 0.75, z: 4.9 };
+		for (let turn = 0; turn < 6; turn++) {
+			for (const up of [0.2, 0.5, 0.8]) {
+				const T = man(1.9, 0, turn);
+				const on = handOnHim(
+					root,
+					0,
+					{ x: 0, y: 0, z: 0 },
+					side,
+					T,
+					body,
+					up,
+					0,
+					1,
+				);
+				if (!on || on.w < 0.99) {
+					continue;
+				}
+				const { fingers: a, palm: f, skin } = on;
+				const s = {
+					f: a.s * f.u - a.u * f.s,
+					s: a.u * f.f - a.f * f.u,
+					u: a.f * f.s - a.s * f.f,
+				};
+				const deepest = (kept: boolean) => {
+					const out: Posed[] = [];
+					poseFingers(
+						{ h: on.at, a, f, s },
+						side === 1,
+						body.H,
+						{
+							grip: "ball",
+							...(kept
+								? {
+										skin: (x: number, y: number, z: number) => {
+											skinOf(skin!, x, y, z);
+											return true;
+										},
+									}
+								: {}),
+						},
+						out,
+						0,
+					);
+					let most = 0;
+					for (const { fr } of out) {
+						// (Along each bone, from its joint.)
+						const p = [0.06, 0.12].map(
+							(l) =>
+								[
+									fr.h.f + fr.a.f * l,
+									fr.h.s + fr.a.s * l,
+									fr.h.u + fr.a.u * l,
+								] as const,
+						);
+						for (const [x, y, z] of p) {
+							skinOf(skin!, x, y, z);
+							const off =
+								(x - SKIN.f) * SKIN.nf +
+								(y - SKIN.s) * SKIN.ns +
+								(z - SKIN.u) * SKIN.nu;
+							most = Math.max(most, -off);
+						}
+					}
+					return most;
+				};
+				n += 1;
+				held = Math.max(held, deepest(false));
+				expect(deepest(true)).toBeLessThan(0.06);
+			}
+		}
+	}
+	expect(n).toBeGreaterThan(20);
+	// (Curled as they would be round a ball, they would have been.)
+	expect(held).toBeGreaterThan(0.1);
+});
+
+test("the man's own arm in the way: his hand on top of it, down off it past it", () => {
+	const root = { x: 0.1, y: 0.75, z: 4.9 };
+	const T = man(1.9, 0, 0);
+	const at = { x: 0, y: 0, z: 0 };
+	const on = handOnHim(root, 0, at, -1, T, body, 0.6, 0, 1)!;
+	// (His arm hung down him under the hand, then further and further round.)
+	const over = (y: number) =>
+		overHim(
+			root,
+			0,
+			-1,
+			T,
+			body,
+			0.6,
+			0,
+			rodsOf(
+				[
+					[
+						{ x: on.at.f, y, z: 4.9 },
+						{ x: on.at.f, y, z: 3.8 },
+						{ x: on.at.f, y, z: 2.9 },
+					],
+				],
+				1,
+			),
+		);
+	const mid = -(on.at.s + on.fingers.s * body.handR * 1.1);
+	expect(over(mid)).toBeGreaterThan(0.12);
+	expect(over(mid + 2)).toBe(0);
+	let was = over(mid);
+	for (let y = mid; y < mid + 2; y += 0.01) {
+		const now = over(y);
+		expect(Math.abs(now - was)).toBeLessThan(0.03);
+		was = now;
+	}
 });
