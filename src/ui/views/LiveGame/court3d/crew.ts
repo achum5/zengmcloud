@@ -25,6 +25,7 @@ import {
 	type Blend,
 	type PlayerState,
 	whereIs,
+	floorSpotOf,
 } from "./evaluate.ts";
 import { shade, type Look } from "./figure.ts";
 import {
@@ -469,7 +470,9 @@ export const crewFor = (
 			pid: -41 - n,
 			role: "table",
 			team: 0,
-			spot: { x: x + (tr() - 0.5) * 0.4, y: TABLE_SEAT_Y },
+			// (Shoulder to shoulder: no nearer the next man than his elbows are
+			// out on the table.)
+			spot: { x: x + (tr() - 0.5) * 0.1, y: TABLE_SEAT_Y },
 			...somebody(seed, r, 0.35),
 			dress: dress(
 				TABLE_TOPS[Math.floor(r() * TABLE_TOPS.length)]!,
@@ -1138,6 +1141,51 @@ const timeoutCallAt = (
 		([at, by]) => by === team && t >= at - T_BEFORE && t < at + T_AFTER,
 	)?.[0];
 };
+// WHERE IN IT HE STANDS, the j'th of them (feet along the sideline): the first
+// of a few he might that nobody comes to while he is stood there - a man
+// throwing it in from in front of him was inside him, he not having moved -,
+// or the clearest of them. (Kept.)
+const COACH_SPOTS = 6;
+const COACH_ROOM = 2;
+const COACH_LOOK = 250;
+const coachSpots = new WeakMap<CourtTimeline, Map<number, number>>();
+const coachStands = (tl: CourtTimeline, team: Side, j: number): number => {
+	let kept = coachSpots.get(tl);
+	if (!kept) {
+		coachSpots.set(tl, (kept = new Map()));
+	}
+	const key = j * 2 + team;
+	const had = kept.get(key);
+	if (had !== undefined) {
+		return had;
+	}
+	const at = (k: number) =>
+		benchX(team) + (unit(j, team * 97 + 13 + k * 1009) - 0.5) * 11;
+	const near: Pt[] = [];
+	for (const [, tr] of tl.tracks) {
+		for (let t = j * PACE_MS; t < (j + 1) * PACE_MS; t += COACH_LOOK) {
+			const p = floorSpotOf(tr, t);
+			if (p && Math.abs(p.y - COACH_Y) < COACH_ROOM) {
+				near.push(p);
+			}
+		}
+	}
+	let x = at(0);
+	let least = Infinity;
+	for (let k = 0; k < COACH_SPOTS && least > 0; k++) {
+		const q = { x: at(k), y: COACH_Y };
+		let into = 0;
+		for (const p of near) {
+			into += Math.max(0, COACH_ROOM - Math.hypot(p.x - q.x, p.y - q.y));
+		}
+		if (into < least) {
+			least = into;
+			x = q.x;
+		}
+	}
+	kept.set(key, x);
+	return x;
+};
 // (All that how a head coach goes about it asks of him.)
 type Coach = Pick<CrewMember, "pid" | "team">;
 const coachState = (
@@ -1175,11 +1223,7 @@ const coachState = (
 				: {}),
 		};
 	}
-	const home = benchX(team);
-	const spotOf = (j: number) => ({
-		x: home + (unit(j, team * 97 + 13) - 0.5) * 11,
-		y: COACH_Y,
-	});
+	const spotOf = (j: number) => ({ x: coachStands(tl, team, j), y: COACH_Y });
 	const base = {
 		pid: m.pid,
 		team,

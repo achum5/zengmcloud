@@ -121,6 +121,10 @@ export const TABLE: Pt = { x: COURT_W / 2, y: -2.2 };
 // floor): 29 feet of it, as at a real one.
 export const TABLE_X0 = 32.5;
 export const TABLE_X1 = COURT_W - TABLE_X0;
+// (Its front, and how deep and how high it is.)
+export const TABLE_Y = -5;
+export const TABLE_D = 2.2;
+export const TABLE_H = 2.7;
 // Each team's bench runs from a few courtside seats short of the table out
 // toward its end of the floor - its far end a little past the baseline, as
 // on TV - and every player not on the floor sits in a chair of his own
@@ -278,7 +282,7 @@ export const huddleSpots = (t: Side): Pt[] => {
 // hips as he sits in it.
 export const HUDDLE_GAP = 2.8;
 const HUDDLE_ROUND = 9;
-const HUDDLE_COACH = 3.4;
+const HUDDLE_COACH = 3.65;
 const HUDDLE_FACE = 5.6;
 const HUDDLE_IN = 0.9;
 export type Chair = Pt & { yaw: number };
@@ -423,6 +427,36 @@ export const atBreakOfficial = (p: Pt | Pt3): boolean =>
 	"z" in p &&
 	Math.abs(p.z - OFFICIAL_BALL_Z) < 0.2 &&
 	Math.hypot(p.x - BREAK_OFFICIALS[2].x, p.y - BREAK_OFFICIALS[2].y) < 1.2;
+// WHERE AN OFFICIAL STANDS WITH THE BALL in his hands at `p`, if one does: out
+// at the circle for a tip, under the basket for a free throw, over a break, at
+// the line where it goes in.
+export const TOSS: Pt = { x: COURT_W / 2, y: COURT_H / 2 + 1.65 };
+// (`to`: where it goes from there - at a line, held out that way.)
+export const officialWith = (p: Pt3, to?: Pt): Pt | undefined => {
+	if (p.z < 2) {
+		return undefined;
+	}
+	if (to && atThrowIn(p)) {
+		const d = Math.hypot(to.x - p.x, to.y - p.y) || 1;
+		return {
+			x: p.x - ((to.x - p.x) / d) * HOLDS_OUT,
+			y: p.y - ((to.y - p.y) / d) * HOLDS_OUT,
+		};
+	}
+	if (Math.hypot(p.x - COURT_W / 2, p.y - COURT_H / 2) < 0.6) {
+		return TOSS;
+	}
+	if (atBreakOfficial(p)) {
+		return BREAK_OFFICIALS[2];
+	}
+	for (const t of [0, 1] as const) {
+		const ball = ftOfficialBall(t);
+		if (Math.hypot(p.x - ball.x, p.y - ball.y) < 0.6) {
+			return spot(t, ...FT_OFFICIAL);
+		}
+	}
+	return undefined;
+};
 // A man throwing it in stands this far behind the line, feet, his hips: the
 // step he takes into the pass comes down behind it too (Rule 8 III). After a
 // basket he runs out to there and lets it go as he turns: a stride farther.
@@ -542,9 +576,50 @@ export const NEAR_ROW = {
 } as const;
 export const AISLE_HALF = 1.4;
 // (The stanchion's base behind each basket, see stanchion.py: how far back
-// from the baseline it runs, and half its width - no seats in it.)
+// from the baseline it starts and runs, and half its width - no seats in it.)
+export const STANCHION_FRONT = 5;
 export const STANCHION_BACK = 11.6;
 export const STANCHION_HALF = 2.7;
+// WHAT STANDS ON THE FLOOR and nobody goes through: the scorer's table, and
+// what holds up each basket.
+export type Block = { x0: number; x1: number; y0: number; y1: number };
+export const BLOCKS: readonly Block[] = [
+	{ x0: TABLE_X0, x1: TABLE_X1, y0: TABLE_Y - TABLE_D, y1: TABLE_Y },
+	...[
+		[-STANCHION_BACK, -STANCHION_FRONT] as const,
+		[COURT_W + STANCHION_FRONT, COURT_W + STANCHION_BACK] as const,
+	].map(([x0, x1]) => ({
+		x0,
+		x1,
+		y0: COURT_H / 2 - STANCHION_HALF,
+		y1: COURT_H / 2 + STANCHION_HALF,
+	})),
+];
+// The way out of `b` from (x, y), and `room` clear of it, the nearest there is
+// - none, clear of it already.
+export const outOfBlock = (
+	b: Block,
+	x: number,
+	y: number,
+	room: number,
+): Pt | undefined => {
+	const left = x - b.x0 + room;
+	const right = b.x1 + room - x;
+	const far = y - b.y0 + room;
+	const near = b.y1 + room - y;
+	const least = Math.min(left, right, far, near);
+	// (NaN - not on the floor - is in nothing.)
+	if (!(least > 0)) {
+		return undefined;
+	}
+	return least === left
+		? { x: -left, y: 0 }
+		: least === right
+			? { x: right, y: 0 }
+			: least === near
+				? { x: 0, y: near }
+				: { x: 0, y: -far };
+};
 export const endRowSeats = (row = 0): number[] => {
 	const at: number[] = [];
 	for (
@@ -574,11 +649,13 @@ export const nearRowSeats = (row = 0): number[] => {
 export const byStanchion = (y: number): boolean =>
 	Math.abs(y - COURT_H / 2) < STANCHION_HALF + FLOOR_CHAIR / 2;
 // (The photographers sat along each baseline, either side of the basket: feet
-// across the floor, and how far off it. See crew.ts.)
+// across the floor, and how far off it - in the back of their boxes on the
+// floor, their knees clear of the lead official's lane along the line in
+// front of them. See crew.ts, officials.ts LEAD_BACK.)
 export const PHOTO_ROW = [
 	3.5, 6, 8.5, 11, 13.5, 36.5, 39, 41.5, 44, 46.5,
 ] as const;
-export const PHOTO_BACK = 3;
+export const PHOTO_BACK = 4.6;
 // (And what else stands there all game: the broadcast's camera at each near
 // corner, and whoever mops up. Feet across the floor.)
 export const CORNER_CAMERA_Y = COURT_H - 2.2;

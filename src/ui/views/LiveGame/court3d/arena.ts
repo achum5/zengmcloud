@@ -85,13 +85,16 @@ import {
 	nearRowSeats,
 	REPORTER_SEAT,
 	STANCHION_BACK,
+	TABLE_D,
+	TABLE_H,
 	TABLE_X0,
 	TABLE_X1,
+	TABLE_Y,
 	type Pt,
 	type Pt3,
 	type Side,
 } from "./geometry.ts";
-export { TABLE_X0, TABLE_X1 };
+export { TABLE_D, TABLE_H, TABLE_X0, TABLE_X1, TABLE_Y };
 
 // THE BUILDING: the stands, the LED boards along their front, the scorer's
 // table and the benches - flat pictures painted once per game and stood up in
@@ -231,9 +234,6 @@ export const END_WALL: [Plane, Plane] = [0, 1].map((side) =>
 	),
 ) as [Plane, Plane];
 
-export const TABLE_Y = -5;
-export const TABLE_D = 2.2;
-export const TABLE_H = 2.7;
 export const TABLE_TOP = plane(
 	"tableTop",
 	{ x: TABLE_X0, y: TABLE_Y - TABLE_D, z: TABLE_H },

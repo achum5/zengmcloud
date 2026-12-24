@@ -49,6 +49,7 @@ import {
 	type Pt3,
 	type Side,
 	spot,
+	TOSS,
 } from "./geometry.ts";
 import { loopPhase } from "./loopTime.ts";
 import {
@@ -309,7 +310,6 @@ const LINE_SEES = 500;
 const LINE_SET = 700;
 const LINE_NEAR = 8;
 
-export const TOSS = { x: COURT_W / 2, y: COURT_H / 2 + 1.65 };
 const TOSS_WATCH = 13;
 // (Out of the way at the foot of the circle while they come out to it.)
 const TOSS_WAIT = { x: COURT_W / 2, y: COURT_H / 2 + 8.5 };
@@ -484,6 +484,7 @@ type Goal = {
 // is to go, by when it is for (s).
 const GIVE_LEAST = 0.25;
 const GIVE_BY = 1;
+const GIVE_LOOKS = [0.25, 0.5, GIVE_BY] as const;
 // (As fast as a man comes at him, about.)
 const GIVE_PACE = 20;
 const GIVE_ROOM = 2.6;
@@ -497,70 +498,307 @@ const goingDown = (tr: Track, t: number): boolean => {
 };
 const GIVE_MOST = 11;
 const GIVE_STEP = 4;
+// SOLID: nobody's middle nearer his than this (feet), whoever goes by. About to
+// be, all of them given way to, he goes the nearest way to the one he means to
+// that is clear of everybody (see goBy) - these ways round from it, these
+// paces - turned to it no harder than this (ft/s a step).
+const SOLID = 1.6;
+const BY_WAYS = [0, 1, -1, 2, -2, 3, -3, 4, -4, 6, -6, 8].map((k) => {
+	const a = (k * Math.PI) / 8;
+	return [Math.cos(a), Math.sin(a)] as const;
+});
+const BY_PACES = [1, 0.75, 0.5, 1.2, 0.2] as const;
+const BY_LEAST = 5;
+const BY_TURN = 7;
+// (How much a foot into somebody costs, to a ft/s off the way he means to go.)
+const BY_COST = 12;
 const GIVE: Pt = { x: 0, y: 0 };
 const MET: Pt = { x: 0, y: 0 };
+// (The nearest somebody comes to him, going straight from (x0, y0) off him to
+// (x1, y1) over so long from `from` (s): where from him, and when.)
+let nearX = 0;
+let nearY = 0;
+let nearIn = 0;
+let nearest = Infinity;
+const nears = (
+	x0: number,
+	y0: number,
+	x1: number,
+	y1: number,
+	from: number,
+	over: number,
+) => {
+	const wx = x1 - x0;
+	const wy = y1 - y0;
+	const ww = wx * wx + wy * wy;
+	const u = ww > 1e-4 ? clamp(-(x0 * wx + y0 * wy) / ww, 0, 1) : 0;
+	const x = x0 + wx * u;
+	const y = y0 + wy * u;
+	const d = Math.sqrt(x * x + y * y);
+	if (d < nearest) {
+		nearest = d;
+		nearX = x;
+		nearY = y;
+		nearIn = from + over * u;
+	}
+};
+// (Over from him by so much more, he going (vx, vy).)
+const giveTo = (vx: number, vy: number, down: () => boolean) => {
+	const near = nearest;
+	const when = Math.max(GIVE_LEAST, nearIn);
+	if (near >= GIVE_ROOM + DOWN_ROOM) {
+		return;
+	}
+	const room = GIVE_ROOM + (down() ? DOWN_ROOM : 0);
+	if (near >= room) {
+		return;
+	}
+	let gx = nearX;
+	let gy = nearY;
+	// (Right at each other: to the side of the way he goes that he is
+	// already on, if only just.)
+	const pace = Math.hypot(vx, vy);
+	if (pace > 2) {
+		const side = (gx * -vy + gy * vx) / pace;
+		const over = near < 0.4 && Math.abs(side) < 0.4 ? 1 : 0.35;
+		const s = side < 0 ? -1 : 1;
+		gx += (-vy / pace) * s * over;
+		gy += (vx / pace) * s * over;
+		// (Round him, not back the way he came: pushed straight back off a man
+		// stood on his way, he never got by.)
+		const back = Math.min(0, (gx * vx + gy * vy) / pace);
+		gx -= (vx / pace) * back;
+		gy -= (vy / pace) * back;
+	}
+	const g = Math.max(0.01, Math.hypot(gx, gy));
+	const by = (room - near) / when;
+	GIVE.x += (gx / g) * by;
+	GIVE.y += (gy / g) * by;
+};
+// WHERE EVERYBODY IS at a step, one after another as they are in tl.tracks: x
+// and y, NaN off the floor. The three of them ask the same steps, the next few
+// again and again: the last few kept. (`k`: which step.)
+const MEN_KEPT = 8;
+type Men = { k: Float64Array; at: Float64Array[]; tracks: Track[] };
+const menOf = new WeakMap<CourtTimeline, Men>();
+const menAt = (tl: CourtTimeline, k: number): Float64Array => {
+	const n = tl.tracks.size;
+	let men = menOf.get(tl);
+	if (!men || men.tracks.length !== n) {
+		men = {
+			k: new Float64Array(MEN_KEPT).fill(Number.NaN),
+			at: Array.from({ length: MEN_KEPT }, () => new Float64Array(n * 2)),
+			tracks: [...tl.tracks.values()],
+		};
+		menOf.set(tl, men);
+	}
+	const i = ((k % MEN_KEPT) + MEN_KEPT) % MEN_KEPT;
+	const at = men.at[i]!;
+	if (men.k[i] !== k) {
+		men.k[i] = k;
+		let o = 0;
+		for (const tr of men.tracks) {
+			const on = floorSpotTo(tr, k * STEP, MET);
+			at[o++] = on ? MET.x : Number.NaN;
+			at[o++] = on ? MET.y : Number.NaN;
+		}
+	}
+	return at;
+};
+const trackOf = (tl: CourtTimeline, i: number): Track =>
+	menOf.get(tl)!.tracks[i]!;
 const giveWay = (
 	tl: CourtTimeline,
-	t: number,
+	k: number,
+	r: Ref,
 	p: Pt,
 	vx: number,
 	vy: number,
+	was: Float64Array,
+	vel: Float64Array,
 ) => {
 	GIVE.x = 0;
 	GIVE.y = 0;
 	const pace = Math.hypot(vx, vy);
-	for (const [, tr] of tl.tracks) {
-		if (!floorSpotTo(tr, t, MET)) {
+	const men = menAt(tl, k);
+	const reach = GIVE_ROOM + DOWN_ROOM + (pace + GIVE_PACE) * GIVE_BY;
+	const thens = GIVE_LOOKS.map((at) => menAt(tl, k + (at * 1000) / STEP));
+	for (let o = 0; o < men.length; o += 2) {
+		const x0 = p.x - men[o]!;
+		const y0 = p.y - men[o + 1]!;
+		// (Nor one off the floor: NaN.)
+		if (!(x0 * x0 + y0 * y0 <= reach * reach)) {
 			continue;
 		}
-		const x0 = p.x - MET.x;
-		const y0 = p.y - MET.y;
-		if (
-			Math.hypot(x0, y0) >
-			GIVE_ROOM + DOWN_ROOM + (pace + GIVE_PACE) * GIVE_BY
-		) {
+		// (Each as he goes: where that brings them nearest - looked at every
+		// so often on the way, a man cutting back across him is not where he
+		// was going.)
+		nearest = Infinity;
+		let x = x0;
+		let y = y0;
+		let from = 0;
+		for (const [l, at] of GIVE_LOOKS.entries()) {
+			const then = thens[l]!;
+			const x1 = p.x + vx * at - then[o]!;
+			const y1 = p.y + vy * at - then[o + 1]!;
+			if (Number.isNaN(x1)) {
+				break;
+			}
+			nears(x, y, x1, y1, from, at - from);
+			x = x1;
+			y = y1;
+			from = at;
+		}
+		giveTo(vx, vy, () => goingDown(trackOf(tl, o / 2), k * STEP));
+	}
+	// (The other two, as they were going.)
+	for (const o of REFS) {
+		if (o === r) {
 			continue;
 		}
-		// (Each as he goes: where that brings them nearest.)
-		if (!floorSpotTo(tr, t + GIVE_BY * 1000, MET)) {
-			continue;
-		}
-		const wx = (p.x + vx * GIVE_BY - MET.x - x0) / GIVE_BY;
-		const wy = (p.y + vy * GIVE_BY - MET.y - y0) / GIVE_BY;
-		const ww = wx * wx + wy * wy;
-		const when = clamp(
-			ww > 0.01 ? -(x0 * wx + y0 * wy) / ww : 0,
-			GIVE_LEAST,
+		const x0 = p.x - was[o * EACH]!;
+		const y0 = p.y - was[o * EACH + 1]!;
+		nearest = Infinity;
+		nears(
+			x0,
+			y0,
+			x0 + (vx - vel[o * 2]!) * GIVE_BY,
+			y0 + (vy - vel[o * 2 + 1]!) * GIVE_BY,
+			0,
 			GIVE_BY,
 		);
-		let gx = x0 + wx * when;
-		let gy = y0 + wy * when;
-		const near = Math.hypot(gx, gy);
-		if (near >= GIVE_ROOM + DOWN_ROOM) {
-			continue;
-		}
-		const room = GIVE_ROOM + (goingDown(tr, t) ? DOWN_ROOM : 0);
-		if (near >= room) {
-			continue;
-		}
-		// (Right at each other: to the side of the way he goes that he is
-		// already on, if only just.)
-		if (pace > 2) {
-			const side = (gx * -vy + gy * vx) / pace;
-			const over = near < 0.4 && Math.abs(side) < 0.4 ? 1 : 0.35;
-			const s = side < 0 ? -1 : 1;
-			gx += (-vy / pace) * s * over;
-			gy += (vx / pace) * s * over;
-		}
-		const g = Math.max(0.01, Math.hypot(gx, gy));
-		const by = (room - near) / when;
-		GIVE.x += (gx / g) * by;
-		GIVE.y += (gy / g) * by;
+		giveTo(vx, vy, () => false);
 	}
 	const most = Math.hypot(GIVE.x, GIVE.y) / GIVE_MOST;
 	if (most > 1) {
 		GIVE.x /= most;
 		GIVE.y /= most;
+	}
+};
+// Never out past where an official stands, off the floor - but to the scorer's
+// table, and back.
+const offX = (x: number) => clamp(x, -2.8, COURT_W + 2.8);
+const offY = (y: number, least = -0.9) => clamp(y, least, COURT_H + 1.8);
+// Which way he goes, and how fast (left in GIVE), going (vx, vy) as he means
+// to - and (ux, uy) up to now: that, clear of everybody.
+const BY = new Float64Array(2 * (GIVE_LOOKS.length + 1) * 10);
+const goBy = (
+	tl: CourtTimeline,
+	k: number,
+	p: Pt,
+	vx: number,
+	vy: number,
+	ux: number,
+	uy: number,
+) => {
+	GIVE.x = vx;
+	GIVE.y = vy;
+	const each = 2 * (GIVE_LOOKS.length + 1);
+	let men = 0;
+	const reach = SOLID + (Math.hypot(vx, vy) + GIVE_PACE) * GIVE_BY;
+	const now = menAt(tl, k);
+	for (let i = 0; i < now.length; i += 2) {
+		const o = men * each;
+		if (o >= BY.length) {
+			break;
+		}
+		const dx = now[i]! - p.x;
+		const dy = now[i + 1]! - p.y;
+		if (!(dx * dx + dy * dy <= reach * reach)) {
+			continue;
+		}
+		BY[o] = now[i]!;
+		BY[o + 1] = now[i + 1]!;
+		let was = o;
+		for (const at of GIVE_LOOKS) {
+			const then = menAt(tl, k + (at * 1000) / STEP);
+			// (Off the floor by then: as he was.)
+			const on = !Number.isNaN(then[i]!);
+			BY[was + 2] = on ? then[i]! : BY[was]!;
+			BY[was + 3] = on ? then[i + 1]! : BY[was + 1]!;
+			was += 2;
+		}
+		men++;
+	}
+	// (How far into anybody he is going (x, y) a second, the sooner the worse.)
+	const into = (x: number, y: number): number => {
+		let all = 0;
+		for (let m = 0; m < men; m++) {
+			const o = m * each;
+			nearest = Infinity;
+			let x0 = p.x - BY[o]!;
+			let y0 = p.y - BY[o + 1]!;
+			let from = 0;
+			for (const [k, at] of GIVE_LOOKS.entries()) {
+				const x1 = offX(p.x + x * at) - BY[o + 2 * k + 2]!;
+				const y1 = offY(p.y + y * at) - BY[o + 2 * k + 3]!;
+				nears(x0, y0, x1, y1, from, at - from);
+				x0 = x1;
+				y0 = y1;
+				from = at;
+			}
+			if (nearest < SOLID) {
+				all += (SOLID - nearest) * (1.5 - nearIn);
+			}
+		}
+		return all;
+	};
+	let least = into(vx, vy) * BY_COST;
+	if (least === 0) {
+		return;
+	}
+	const pace = Math.hypot(vx, vy);
+	const go = Math.max(pace, BY_LEAST);
+	const dx = pace > 0.1 ? vx / pace : 1;
+	const dy = pace > 0.1 ? vy / pace : 0;
+	for (const [c, s] of BY_WAYS) {
+		for (const q of BY_PACES) {
+			const x = (dx * c - dy * s) * go * q;
+			const y = (dy * c + dx * s) * go * q;
+			const off = Math.hypot(x - vx, y - vy);
+			if (off >= least || Math.hypot(x - ux, y - uy) > BY_TURN) {
+				continue;
+			}
+			const cost = off + into(x, y) * BY_COST;
+			if (cost < least) {
+				least = cost;
+				GIVE.x = x;
+				GIVE.y = y;
+			}
+		}
+	}
+};
+// (Where he is at t moved clear of anybody going by then, whatever he is
+// doing: as they go from half a step before to half a step after.)
+const offMen = (tl: CourtTimeline, k: number, q: Pt) => {
+	const men = menAt(tl, k);
+	const reach = SOLID + GIVE_PACE / 8;
+	for (let o = 0; o < men.length; o += 2) {
+		let x = q.x - men[o]!;
+		let y = q.y - men[o + 1]!;
+		if (!(x * x + y * y <= reach * reach)) {
+			continue;
+		}
+		const tr = trackOf(tl, o / 2);
+		nearest = Infinity;
+		for (const at of [-STEP / 2, STEP / 2]) {
+			if (floorSpotTo(tr, k * STEP + at, MET)) {
+				nears(x, y, q.x - MET.x, q.y - MET.y, 0, 0);
+			}
+		}
+		if (nearest >= SOLID) {
+			continue;
+		}
+		if (nearest < 0.05) {
+			// (Right through him: off to the side of his way.)
+			const d = Math.hypot(q.x - MET.x - x, q.y - MET.y - y) || 1;
+			[x, y] = [-(q.y - MET.y - y) / d, (q.x - MET.x - x) / d];
+		} else {
+			x = nearX / nearest;
+			y = nearY / nearest;
+		}
+		q.x += x * (SOLID - nearest);
+		q.y += y * (SOLID - nearest);
 	}
 };
 const postAt = (posts: Post[], t: number): Post | undefined => {
@@ -883,23 +1121,32 @@ const refStep = (tl: CourtTimeline, track: RefPath, run: RefRun) => {
 			// (Not the one with the ball among the two going up for it, nor at
 			// the line handing it over.)
 			if (!goal.set || left > SET_NEAR) {
-				giveWay(tl, t, p, vx, vy);
+				giveWay(tl, t / STEP, r, p, vx, vy, was, vel);
 				vx += clamp(GIVE.x, -GIVE_STEP, GIVE_STEP);
 				vy += clamp(GIVE.y, -GIVE_STEP, GIVE_STEP);
+				goBy(tl, t / STEP, p, vx, vy, vel[v]!, vel[v + 1]!);
+				vx = GIVE.x;
+				vy = GIVE.y;
 			}
 		}
 		vel[v] = vx;
 		vel[v + 1] = vy;
-		// (Never out past where an official stands, off the floor - but to the
-		// scorer's table, and back.)
-		const x = clamp(p.x + vx * dt, -2.8, COURT_W + 2.8);
-		const y = clamp(
-			p.y + vy * dt,
-			Math.min(-0.9, goal.at.y, p.y),
-			COURT_H + 1.8,
-		);
+		// (Nor through anybody.)
+		const to0 = { x: p.x + vx * dt, y: p.y + vy * dt };
+		if (!cut) {
+			offMen(tl, t / STEP, to0);
+		}
+		const x = offX(to0.x);
+		const y = offY(to0.y, Math.min(-0.9, goal.at.y, p.y));
 		at[i] = x;
 		at[i + 1] = y;
+		// (Held there, he is not still going that way.)
+		if (x !== to0.x) {
+			vel[v] = 0;
+		}
+		if (y !== to0.y) {
+			vel[v + 1] = 0;
+		}
 		const here = { x, y };
 		const heed = heedAt(plan.heeds[r], t + STEP);
 		const to = heed && heedSpot(tl, heed, t);
