@@ -581,7 +581,11 @@ describe("the real buildings", () => {
 			// (Those that are out in the photos: a gym's own count has its folded
 			// bleachers in it too, Gersten Pavilion's 3,900 over a third more.)
 			assert.isAbove(bowl.seats, COLLEGE_ARENA_TIERS[tier - 1]! * 0.6);
-			assert.isAbove(bowl.anchors.roof, bowl.anchors.upperTop);
+			// (Assembly Hall's hangs from side to side, lowest over the floor.)
+			assert.isAbove(
+				bowl.anchors.roof + (key === "assembly" ? 12 : 0),
+				bowl.anchors.upperTop,
+			);
 			// (Room over the catwalk - or a flat ceiling it is let into.)
 			assert.isAbove(
 				bowl.anchors.roof,

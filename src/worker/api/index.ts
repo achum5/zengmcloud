@@ -227,6 +227,7 @@ import {
 	takeTeam,
 	whoIsHere,
 } from "../core/sync/roomKeeper.ts";
+import type { FaWants } from "../core/sync/types.ts";
 import { deviceSaves } from "../core/sync/deviceSaves.ts";
 import { startOnServer } from "../core/sync/serverStart.ts";
 import { inOnlineLeague } from "../core/sync/inOnlineLeague.ts";
@@ -8696,8 +8697,8 @@ const draftSetReady = async (
 
 // Publish this team's free-agency board (ranked FA pids). Cloud-only write;
 // boards resolve when the FA day advances (see faBoard.ts).
-const faBoardSet = async (pids: number[]) => {
-	await setFaBoard(pids);
+const faBoardSet = async (wants: FaWants) => {
+	await setFaBoard(wants);
 	return { ok: true };
 };
 

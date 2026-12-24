@@ -9,7 +9,13 @@ import type {
 import { defineView } from "../util/defineView.ts";
 import { groupByUnique, orderBy } from "../../common/utils.ts";
 import { player, team } from "../core/index.ts";
-import { faBoardActive, getMyFaBoard } from "../core/sync/index.ts";
+import {
+	faBoardActive,
+	faBoardShown,
+	faResultsShown,
+	getMyFaBoard,
+	normalPrices,
+} from "../core/sync/index.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
@@ -279,6 +285,7 @@ const collegeFreeAgents = async (teamSid: number | undefined) => {
 		capSpace: school ? (school.nilBudget - school.nilPledged) / 1000 : 0,
 		challengeNoFreeAgents: false,
 		faBoard: undefined,
+		offerBoard: undefined,
 		freeAgencySeason: season,
 		numRosterSpots: school?.open ?? 0,
 		payroll: school ? school.nilPledged / 1000 : 0,
@@ -482,7 +489,27 @@ export default defineView({
 			// recent day's resolution record (odds, rolls, winners).
 			const boardActive = season === "current" && faBoardActive();
 			let faBoard;
-			if (boardActive) {
+			// (In a league with a server of its own it's another board.)
+			const wants = season === "current" ? await faBoardShown() : undefined;
+			let offerBoard;
+			if (wants) {
+				const ranked: Player[] = [];
+				for (const pid of wants.pids) {
+					const p = await idb.cache.players.get(pid);
+					if (p) {
+						ranked.push(p);
+					}
+				}
+				offerBoard = {
+					wants,
+					players: addFirstNameShort(
+						await addMood(await getPlayersFiltered(ranked), ranked),
+					),
+					normal: normalPrices([...ranked, ...playersByType.available]),
+					maxRosterSize: g.get("maxRosterSize"),
+					results: await faResultsShown(),
+				};
+			} else if (boardActive) {
 				let results: FaDayResults | undefined;
 				try {
 					const currentSeason = g.get("season");
@@ -504,7 +531,7 @@ export default defineView({
 				// Drop board entries that are no longer free agents (signed yesterday,
 				// by us or anyone else), so a dead pid never occupies a slot.
 				const pids: number[] = [];
-				for (const pid of getMyFaBoard()) {
+				for (const pid of getMyFaBoard()?.pids ?? []) {
 					const boardP = await idb.cache.players.get(pid);
 					if (boardP && boardP.tid === PLAYER.FREE_AGENT) {
 						pids.push(pid);
@@ -534,6 +561,7 @@ export default defineView({
 				capSpace,
 				challengeNoFreeAgents: g.get("challengeNoFreeAgents"),
 				faBoard,
+				offerBoard,
 				freeAgencySeason,
 				numRosterSpots: g.get("maxRosterSize") - playersByType.user.length,
 				payroll: payroll / 1000,

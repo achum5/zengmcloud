@@ -88,9 +88,9 @@ import type {
 	ChangesetEntry,
 	V2StateDoc,
 	DraftReadyEntry,
-	DraftBoardEntry,
 	FaBoardEntry,
 	LiveWatchEntry,
+	OwnBoards,
 	TriviaScoreEntry,
 	LiveBroadcastMeta,
 	LiveBroadcastUpdate,
@@ -154,7 +154,6 @@ const parseClockGames = (data: Record<string, unknown> | undefined) => {
 // atomic claim for who sims the next pick.
 const DRAFT_READY_DOC_ID = "draftReady";
 const FA_BOARD_DOC_ID = "faBoard";
-const DRAFT_BOARD_DOC_ID = "draftBoard";
 // Live game chat, one doc per room, message-keyed (see publishLiveChatMessage).
 const LIVE_CHAT_DOC_ID = "liveChat";
 // Who is watching which live game, keyed by device (see liveWatchers.ts).
@@ -1096,22 +1095,19 @@ export class FirebaseTransport implements SyncTransport {
 		);
 	}
 
-	// Watch every GM's draft board, the same way.
-	subscribeDraftBoard(
-		onChange: (
-			boards: Record<string, DraftBoardEntry | null> | undefined,
-		) => void,
+	subscribeOwnBoards(
+		tid: number,
+		onChange: (boards: OwnBoards) => void,
+		onError: () => void,
 	) {
 		return this.tracked(() =>
 			onSnapshot(
-				doc(this.db, "leagues", this.code, "control", DRAFT_BOARD_DOC_ID),
+				doc(this.db, "leagues", this.code, "boards", String(tid)),
 				(snapshot) => {
 					this.markContact();
-					onChange(snapshot.data()?.boards);
+					onChange(snapshot.data() ?? {});
 				},
-				(error) => {
-					console.error("Draft board subscription failed", error);
-				},
+				onError,
 			),
 		);
 	}

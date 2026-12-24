@@ -217,7 +217,9 @@ import {
 	RIM_Z,
 	SEAT_GAP,
 	seatSpot,
+	CLOCK_BOX,
 	STAND_BOX,
+	type HungClock,
 	standSpot,
 	type Pt,
 	type Pt3,
@@ -261,6 +263,11 @@ import {
 	type SpriteCache,
 } from "./sprite.ts";
 import { sweepRuns } from "./runs.ts";
+
+// (What is left out of the props, by the building: see gpu/props.ts.)
+const NO_SECOND_ROW = [SECOND_ROW_BOX];
+const NO_STANDS = [STAND_BOX];
+const NO_CLOCKS = [STAND_BOX, CLOCK_BOX];
 
 // ARMS ROUND SOMEONE. Each man is a picture of his own, drawn whole over
 // whoever is behind him - so a man holding someone nearer the camera than
@@ -1060,6 +1067,7 @@ export type ArenaPaint = {
 		data: Bowl;
 		// Its baskets hang from the ceiling (see bowlData.ts).
 		hung?: boolean;
+		clock?: HungClock;
 		crowd: SeatedCrowd;
 		// Those in the near side's front rows, solid (see nearRows.ts).
 		front?: Person[];
@@ -3260,7 +3268,7 @@ export const tableLookOf = (
 				...(f.arena.benchColors ? { teams: f.arena.benchColors } : {}),
 				carried: chairsOut(f),
 				light: downOf(f),
-				...(secondRowOf(f) ? {} : { without: SECOND_ROW_BOX }),
+				...(secondRowOf(f) ? {} : { without: NO_SECOND_ROW }),
 			}
 		: undefined;
 
@@ -3314,7 +3322,7 @@ export const extrasLookOf = (f: Frame): PropsLook | undefined => {
 				cooler: c.cooler,
 				near: COURTSIDE_NEAR,
 				light: downOf(f),
-				...(secondRowOf(f) ? {} : { without: SECOND_ROW_BOX }),
+				...(secondRowOf(f) ? {} : { without: NO_SECOND_ROW }),
 			}
 		: undefined;
 };
@@ -3343,7 +3351,9 @@ export const propsLookOf = (f: Frame, screen: BoardScreen): PropsLook => {
 	return {
 		pad,
 		...(padRight ? { padRight } : {}),
-		...(f.arena.bowl?.hung ? { without: STAND_BOX } : {}),
+		...(f.arena.bowl?.hung
+			? { without: f.arena.bowl.clock ? NO_CLOCKS : NO_STANDS }
+			: {}),
 		print: f.arena.basketPrint,
 		screen: stanchionScreen(f, screen),
 		rings: [ringAt(0), ringAt(1)],
@@ -3422,13 +3432,14 @@ export const hoopsAndBalls = (
 		const X = (d: number) => (side === 0 ? d : COURT_W - d);
 		if (built) {
 			const ring = hoopRing(fx);
-			const face = clockFaceAt(side, ring);
+			const hung = f.arena.bowl?.clock;
+			const face = clockFaceAt(side, ring, hung);
 			items.push({
 				depth: depthOf(cam, face.at),
 				pen: true,
 				box: face.box,
 				draw: (ctx) =>
-					drawClockFace(ctx, cam, side, ring, f.shotClock, f.clock),
+					drawClockFace(ctx, cam, side, ring, f.shotClock, f.clock, hung),
 			});
 			if (netted) {
 				continue;
