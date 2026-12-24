@@ -5,18 +5,11 @@ import { safeLocalStorage } from "../../../util/safeLocalStorage.ts";
 // anybody else watching along: it changes what is drawn here, nothing of
 // the game itself.
 //
-// `zoom`: how far in the broadcast camera is on the play, to the camera as
-// it always was (1: the whole floor's depth in the picture, the players
-// small on it, the way a cartoon game shows them). In closer it can't show
-// the whole floor at once, so it follows the play across the floor as well
-// as along it.
-//
-// `spot`: where the camera stands (see cameraView.ts) - a TV broadcast's own
-// unless another is picked, "broadcast" being the game's first one, high over
-// the floor (see camera.ts MAIN_RIG). Each but that one can be moved
-// (`tweaks`, kept for each): higher or lower, further back or in, round
-// the floor, in closer or out (`lens`: 1 as the spot has it), and whether
-// it goes round to whichever end the ball is at.
+// `spot`: where the camera stands (see cameraView.ts): a TV broadcast's own
+// game camera, unless a seat in the building is picked. TV's can be moved
+// (`tweaks`): higher or lower, further back or in, round the floor, in
+// closer or out (`lens`: 1 as the spot has it), and whether it goes round
+// to whichever end the ball is at.
 //
 // `follow`: what the camera keeps in the picture - the play, or one man
 // (his pid), in close on him wherever he goes.
@@ -24,17 +17,7 @@ import { safeLocalStorage } from "../../../util/safeLocalStorage.ts";
 // `seat`: where in the building the seat picked is, for "seat" - watching
 // from it: its place (feet, see geometry.ts), so in any other building it is
 // the seat nearest there (see seatMap.ts nearestSeat).
-export const CAMERA_SPOTS = [
-	"tv",
-	"broadcast",
-	"high",
-	"courtside",
-	"baseline",
-	"corner",
-	"end",
-	"overhead",
-	"seat",
-] as const;
+export const CAMERA_SPOTS = ["tv", "seat"] as const;
 export type CameraSpot = (typeof CAMERA_SPOTS)[number];
 export type CameraTweak = {
 	height?: number;
@@ -44,7 +27,6 @@ export type CameraTweak = {
 	ends?: boolean;
 };
 export type CameraSettings = {
-	zoom: number;
 	spot: CameraSpot;
 	tweaks: Partial<Record<CameraSpot, CameraTweak>>;
 	follow?: number;
@@ -54,12 +36,10 @@ export type SeatPlace = readonly [x: number, y: number, z: number];
 // (None picked yet: at midcourt, a dozen rows up, the TV camera's side.)
 export const FIRST_SEAT: SeatPlace = [47, 86, 14];
 export const CAMERA_DEFAULTS: CameraSettings = {
-	zoom: 1,
 	spot: "tv",
 	tweaks: {},
 };
-export const CAMERA_ZOOM = { min: 1, max: 2.5, step: 0.05 } as const;
-// How far in or out any but the broadcast's camera goes.
+// How far in or out.
 export const CAMERA_LENS = { min: 0.5, max: 3, step: 0.05 } as const;
 // How far each may be moved (feet, degrees): from down at courtside to up
 // over the stands, from out over the floor to a broadcast's own camera (on
@@ -123,14 +103,13 @@ export const parseCamera = (value: unknown): CameraSettings => {
 	if (v.tweaks && typeof v.tweaks === "object") {
 		for (const s of CAMERA_SPOTS) {
 			const t = parseTweak((v.tweaks as Record<string, unknown>)[s]);
-			if (t && s !== "broadcast") {
+			if (t) {
 				tweaks[s] = t;
 			}
 		}
 	}
 	const seat = parseSeat(v.seat);
 	return {
-		zoom: num(v.zoom, CAMERA_ZOOM) ?? 1,
 		spot,
 		tweaks,
 		...(typeof v.follow === "number" && Number.isInteger(v.follow)
@@ -142,28 +121,8 @@ export const parseCamera = (value: unknown): CameraSettings => {
 
 // WHAT IS SAVED: only what whoever is watching has picked, so that the rest
 // is whatever the game's own is by then - not what it was the day something
-// else was changed.
-//
-// (Saved before that, everything was, the default spot with it: "broadcast"
-// in one of those is nobody's pick - unless it was zoomed in, which is that
-// camera set up the way he likes it.)
-const SAVED_PICKS = 2;
+// else was changed. (A spot there is none of any more: TV's.)
 type Picked = Partial<CameraSettings>;
-export const pickedOf = (saved: unknown): Picked => {
-	if (!saved || typeof saved !== "object") {
-		return {};
-	}
-	const { v, ...picked } = saved as Picked & { v?: unknown };
-	if (
-		v !== SAVED_PICKS &&
-		picked.spot === "broadcast" &&
-		(picked.zoom ?? 1) === 1
-	) {
-		delete picked.spot;
-	}
-	return picked;
-};
-export const savedOf = (picked: Picked) => ({ v: SAVED_PICKS, ...picked });
 
 // (Read once and kept: the court asks every frame.)
 let picked: Picked | undefined;
@@ -173,7 +132,8 @@ const getPicked = (): Picked => {
 	if (!picked) {
 		try {
 			const raw = safeLocalStorage.getItem(KEY);
-			picked = pickedOf(raw ? JSON.parse(raw) : undefined);
+			const saved: unknown = raw ? JSON.parse(raw) : undefined;
+			picked = saved && typeof saved === "object" ? saved : {};
 		} catch {
 			picked = {};
 		}
@@ -189,7 +149,7 @@ export const setCamera = (settings: Partial<CameraSettings>) => {
 	picked = { ...getPicked(), ...settings };
 	now = parseCamera(picked);
 	try {
-		safeLocalStorage.setItem(KEY, JSON.stringify(savedOf(picked)));
+		safeLocalStorage.setItem(KEY, JSON.stringify(picked));
 	} catch {
 		// (Kept for this visit all the same.)
 	}
@@ -213,7 +173,7 @@ export const tweakCamera = (
 // The camera as it is, for the 3D log (see runLog.ts): where it stands,
 // how it is moved from there, how far in, whom it follows.
 export const cameraText = (c: CameraSettings): string => {
-	const t = c.spot === "broadcast" ? undefined : c.tweaks[c.spot];
+	const t = c.tweaks[c.spot];
 	const moved = t
 		? [
 				t.height === undefined ? "" : `height ${t.height}`,
@@ -225,7 +185,6 @@ export const cameraText = (c: CameraSettings): string => {
 		: [];
 	return [
 		`camera ${c.spot}${moved.length > 0 ? ` (${moved.join(", ")})` : ""}`,
-		...(c.spot === "broadcast" && c.zoom !== 1 ? [`zoom ${c.zoom}`] : []),
 		...(c.follow === undefined ? [] : ["on one man"]),
 	].join(", ");
 };

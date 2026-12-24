@@ -21,7 +21,6 @@ import {
 	CAMERA_HEIGHT,
 	CAMERA_LENS,
 	CAMERA_SPOTS,
-	CAMERA_ZOOM,
 	getCamera,
 	onCamera,
 	setCamera,
@@ -372,7 +371,6 @@ const WatchMenu = ({
 	const seated = cam.spot === "seat";
 	const stand = seated ? undefined : standOf(cam);
 	const lens = lensOf(cam);
-	const broadcastCam = cam.spot === "broadcast";
 	const tweaked = cam.tweaks[cam.spot] !== undefined;
 	const followed =
 		cam.follow === undefined
@@ -499,13 +497,9 @@ const WatchMenu = ({
 							followed ? lastName(followed.name) : "The play",
 						)
 					: null}
-				{broadcastCam
-					? slider("Zoom", CAMERA_ZOOM, cam.zoom, zoomText(cam.zoom), (z) => {
-							setCamera({ zoom: z });
-						})
-					: slider("Zoom", CAMERA_LENS, lens, zoomText(lens), (z) => {
-							tweak({ lens: z });
-						})}
+				{slider("Zoom", CAMERA_LENS, lens, zoomText(lens), (z) => {
+					tweak({ lens: z });
+				})}
 				{stand ? (
 					<>
 						{slider(
@@ -535,22 +529,20 @@ const WatchMenu = ({
 								tweak({ around: v });
 							},
 						)}
-						{stand.over ? null : (
-							<label className="watch-menu-row watch-menu-field">
-								<span className="watch-menu-name">Switch ends</span>
-								<span className="form-switch d-flex">
-									<input
-										type="checkbox"
-										role="switch"
-										className="form-check-input m-0"
-										checked={!!stand.ends}
-										onChange={(e) => {
-											tweak({ ends: e.target.checked });
-										}}
-									/>
-								</span>
-							</label>
-						)}
+						<label className="watch-menu-row watch-menu-field">
+							<span className="watch-menu-name">Switch ends</span>
+							<span className="form-switch d-flex">
+								<input
+									type="checkbox"
+									role="switch"
+									className="form-check-input m-0"
+									checked={!!stand.ends}
+									onChange={(e) => {
+										tweak({ ends: e.target.checked });
+									}}
+								/>
+							</span>
+						</label>
 						{tweaked ? (
 							<button
 								type="button"

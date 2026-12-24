@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2145,
+		n: 2146,
 		date: "2026-12-24",
 		text: "3D games no longer slow down for the last few seconds of a play on phones. While the next key play was being made ready, the players' steps in the one on screen were worked out all over again, every frame. Now both are kept.",
+	},
+	{
+		n: 2145,
+		date: "2026-12-24",
+		text: "Fixed the Seat window opening empty on some phones. The camera in 3D games is now TV or any seat you pick; the other spots are gone.",
 	},
 	{
 		n: 2144,

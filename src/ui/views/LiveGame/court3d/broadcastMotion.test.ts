@@ -1,11 +1,5 @@
 import { assert, test } from "vitest";
-import {
-	broadcastFocus,
-	courtFit,
-	operate,
-	type Operator,
-	zoomedOn,
-} from "./camera.ts";
+import { broadcastFocus, courtFit, operate, type Operator } from "./camera.ts";
 import { carriedRound, type PlayerState } from "./evaluate.ts";
 
 const handler: PlayerState = {
@@ -22,18 +16,17 @@ const handler: PlayerState = {
 	dribble: 0,
 };
 
-test("a crossover moves the zoomed shot less than a pass", () => {
-	const fit = courtFit(16 / 9);
-	const shot = { x: 47, y: 25, width: fit.min };
-	const view = (y: number, holder?: number) => {
-		const ball = { x: 47, y, z: 2, holder };
-		const focus = broadcastFocus({ ball, players: [handler], t: 0 });
-		return zoomedOn(shot, 2, fit, ball, 25, undefined, focus).y;
-	};
-	const pass = view(27) - view(23);
+test("a crossover moves the picture's focus less than a pass", () => {
+	const y = (y: number, holder?: number) =>
+		broadcastFocus({
+			ball: { x: 47, y, z: 2, holder },
+			players: [handler],
+			t: 0,
+		}).y;
+	const pass = y(27) - y(23);
 	assert.isAbove(pass, 1);
-	assert.closeTo(view(27, 3) - view(23, 3), pass / 4, 1e-8);
-	assert.equal(view(27, 8), view(27));
+	assert.closeTo(y(27, 3) - y(23, 3), pass / 4, 1e-8);
+	assert.equal(y(27, 8), y(27));
 });
 
 test("a camera at the baseline can reverse on the next frame", () => {
