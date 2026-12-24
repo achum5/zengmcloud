@@ -1,4 +1,5 @@
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { isAtLeast } from "../../common/leaguePeople.ts";
 import { useLocal } from "./local.ts";
 
 // WHAT THIS DEVICE'S PERSON MAY DO in the open league (common/leaguePeople.ts).
@@ -12,6 +13,12 @@ export const useRunsLeague = () => {
 		"mpSyncServer",
 	]);
 	return !mpSyncServer || mpCommissioner;
+};
+
+// What goes on in it and when: a mod's as well.
+export const useKeepsLeagueMoving = () => {
+	const { mpPart } = useLocal(["mpPart"]);
+	return useRunsLeague() || isAtLeast(mpPart?.level, "mod");
 };
 
 // A team's own, as its GM or coach. (No team: the league's.)

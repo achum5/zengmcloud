@@ -1,5 +1,6 @@
 import { useEffect, type ChangeEvent, type CSSProperties } from "react";
 import { DIFFICULTY } from "../../../common/constants.ts";
+import { useLocal } from "../../util/local.ts";
 import type { State } from "./SettingsForm.tsx";
 import type { HandleChange, HandleChangeRaw } from "./SettingsFormOptions.tsx";
 
@@ -22,6 +23,83 @@ const PARTS = [
 	{ key: "difficultySigning", name: "Signing" },
 	{ key: "difficultyRevenue", name: "Revenue" },
 ] as const;
+
+// (A part of the smart CPU's still being tried out.)
+export const DraftTrades = ({
+	disabled,
+	handleChange,
+	id,
+	state,
+}: Pick<Props, "disabled" | "handleChange" | "id" | "state">) =>
+	__SPORT === "basketball" &&
+	state.smartCpu === "true" &&
+	state.cpuNoMoves !== "true" ? (
+		<div className="d-flex align-items-center mt-1 ps-3">
+			<label
+				className="form-label mb-0 me-auto"
+				htmlFor={`${id}-smartCpuDraftTrades`}
+			>
+				Draft Trades
+			</label>
+			<div
+				className="form-check form-switch"
+				title={state.smartCpuDraftTrades === "true" ? "Enabled" : "Disabled"}
+			>
+				<input
+					checked={state.smartCpuDraftTrades === "true"}
+					className="form-check-input"
+					disabled={disabled}
+					id={`${id}-smartCpuDraftTrades`}
+					onChange={handleChange("smartCpuDraftTrades", "bool")}
+					type="checkbox"
+				/>
+			</div>
+		</div>
+	) : null;
+
+// Whether CPU teams are the smart CPU's: in an online league, where they are
+// the teams without a GM, that is under Open Teams.
+const MOVES = [
+	...(__SPORT === "basketball"
+		? ([{ key: "smart", value: "Smart CPU" }] as const)
+		: []),
+	{ key: "regular", value: "Regular CPU" },
+	{ key: "none", value: "No moves" },
+];
+export const OpenTeams = ({
+	disabled,
+	handleChangeRaw,
+	id,
+	inputStyle,
+	state,
+}: Props) => (
+	<select
+		className="form-select"
+		disabled={disabled}
+		id={id}
+		onChange={(event) => {
+			const { value } = event.target;
+			handleChangeRaw("cpuNoMoves")(String(value === "none"));
+			if (__SPORT === "basketball") {
+				handleChangeRaw("smartCpu")(String(value === "smart"));
+			}
+		}}
+		style={inputStyle}
+		value={
+			state.cpuNoMoves === "true"
+				? "none"
+				: state.smartCpu === "true"
+					? "smart"
+					: "regular"
+		}
+	>
+		{MOVES.map(({ key, value }) => (
+			<option key={key} value={key}>
+				{value}
+			</option>
+		))}
+	</select>
+);
 
 type Props = {
 	disabled: boolean;
@@ -98,6 +176,7 @@ export const DifficultyParts = ({
 }: Props) => {
 	const split = isSplit(state);
 	const main = mainValue(state);
+	const { mpSyncServer } = useLocal(["mpSyncServer"]);
 
 	// Opened split with one left blank (set before Revenue had its own): show
 	// the value it has, the main one's, so the greyed-out main sets nothing.
@@ -172,7 +251,7 @@ export const DifficultyParts = ({
 					</button>
 				</div>
 			) : null}
-			{__SPORT === "basketball" ? (
+			{__SPORT === "basketball" && !mpSyncServer ? (
 				<div className="d-flex align-items-center border-top mt-2 pt-2">
 					<label className="form-label mb-0 me-auto" htmlFor={`${id}-smartCpu`}>
 						Smart CPU
@@ -192,31 +271,9 @@ export const DifficultyParts = ({
 					</div>
 				</div>
 			) : null}
-			{__SPORT === "basketball" && state.smartCpu === "true" ? (
-				<div className="d-flex align-items-center mt-1 ps-3">
-					<label
-						className="form-label mb-0 me-auto"
-						htmlFor={`${id}-smartCpuDraftTrades`}
-					>
-						Draft Trades
-					</label>
-					<div
-						className="form-check form-switch"
-						title={
-							state.smartCpuDraftTrades === "true" ? "Enabled" : "Disabled"
-						}
-					>
-						<input
-							checked={state.smartCpuDraftTrades === "true"}
-							className="form-check-input"
-							disabled={disabled}
-							id={`${id}-smartCpuDraftTrades`}
-							onChange={handleChange("smartCpuDraftTrades", "bool")}
-							type="checkbox"
-						/>
-					</div>
-				</div>
-			) : null}
+			{mpSyncServer ? null : (
+				<DraftTrades {...{ disabled, handleChange, id, state }} />
+			)}
 		</div>
 	);
 };

@@ -4,7 +4,8 @@ import type { View } from "../../../common/types.ts";
 import SettingsForm from "./SettingsForm.tsx";
 import { showNotification } from "../../util/showNotification.ts";
 import { toWorker } from "../../util/toWorker.ts";
-import { useRunsLeague } from "../../util/whoMay.ts";
+import { useKeepsLeagueMoving, useRunsLeague } from "../../util/whoMay.ts";
+import { isModSetting } from "../../../common/modSettings.ts";
 import { useBlocker } from "../../hooks/useBlocker.ts";
 import type { Settings as SettingsValues } from "../../../worker/views/settings.ts";
 import { changedSettings } from "./changedSettings.ts";
@@ -14,6 +15,7 @@ const Settings = ({ initialSettings }: View<"settings">) => {
 
 	const { setDirty } = useBlocker();
 	const runsLeague = useRunsLeague();
+	const isMod = useKeepsLeagueMoving() && !runsLeague;
 
 	// What the form opened with, the baseline a save is measured against.
 	const [opened, setOpened] = useState(initialSettings);
@@ -21,8 +23,10 @@ const Settings = ({ initialSettings }: View<"settings">) => {
 	return (
 		<SettingsForm
 			initialSettings={initialSettings}
-			realTeamInfoApply
-			saveDisabled={!runsLeague}
+			realTeamInfoApply={runsLeague}
+			saveDisabled={!runsLeague && !isMod}
+			mayChange={isMod ? isModSetting : undefined}
+			hideGodModeToggle={isMod}
 			onUpdateExtra={() => {
 				setDirty(true);
 			}}

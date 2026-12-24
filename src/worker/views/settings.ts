@@ -239,6 +239,7 @@ const gameAttributeKeys = [
 	"easterEggPlayers",
 	"smartCpu",
 	"smartCpuDraftTrades",
+	"cpuNoMoves",
 	"fakeAgeProb",
 ] as const satisfies readonly (keyof GameAttributesLeague)[];
 

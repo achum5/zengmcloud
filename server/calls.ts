@@ -201,7 +201,9 @@ const levelFor = ({ name, call }: Heard): Level | undefined => {
 	if (Object.hasOwn(ASKS_SERVER, name)) {
 		return ASKS_SERVER[name];
 	}
-	const who = call && (isStop(call) ? "mod" : whoAsksFor(call.type, call.name));
+	const who =
+		call &&
+		(isStop(call) ? "mod" : whoAsksFor(call.type, call.name, call.param));
 	return who === "mod"
 		? "mod"
 		: who === "commissioner"

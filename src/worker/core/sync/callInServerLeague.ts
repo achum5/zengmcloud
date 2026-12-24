@@ -68,7 +68,7 @@ const whyNotAsked = async (type: string, name: string, param: unknown) => {
 		const decision = await decideOwnGameSimCall(param);
 		return decision.allow ? undefined : decision.reason;
 	}
-	const who = whoAsksFor(type, name);
+	const who = whoAsksFor(type, name, param);
 	if (who === "gm" && onlyWatches()) {
 		return partHere()?.team
 			? "Only the team's GM can do that."

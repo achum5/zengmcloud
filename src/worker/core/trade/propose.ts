@@ -2,6 +2,7 @@ import { PHASE } from "../../../common/constants.ts";
 import { team } from "../index.ts";
 import { g } from "../../util/index.ts";
 import clear from "./clear.ts";
+import { makesNoTrades, NO_MOVES } from "./makeItWork.ts";
 import processTrade from "./processTrade.ts";
 import summary from "./summary.ts";
 import get from "./get.ts";
@@ -114,6 +115,13 @@ const propose = async (
 			};
 		}
 		return accept(teams, tids, env.onServer);
+	}
+
+	if (makesNoTrades(teams[1].tid) && !forceTrade) {
+		return {
+			accepted: false as const,
+			message: `Trade rejected! "${NO_MOVES}"`,
+		};
 	}
 
 	const dv = await new ValueChangeCalculator().evaluate({

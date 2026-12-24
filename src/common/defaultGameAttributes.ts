@@ -783,6 +783,7 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	vplusMarket: undefined,
 	smartCpu: false,
 	smartCpuDraftTrades: false,
+	cpuNoMoves: false,
 	smartMarketMoment: undefined,
 	smartMarketRested: undefined,
 	faPoolAtOpen: undefined,

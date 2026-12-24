@@ -1,6 +1,6 @@
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
-import makeItWork from "./makeItWork.ts";
+import makeItWork, { makesNoTrades, NO_MOVES } from "./makeItWork.ts";
 import summary from "./summary.ts";
 import get from "./get.ts";
 import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
@@ -67,6 +67,12 @@ const makeItWorkTrade = async () => {
 	const teams0 = tr.teams;
 	if (g.get("userTids").includes(teams0[1].tid)) {
 		return makeItFair(teams0);
+	}
+	if (makesNoTrades(teams0[1].tid)) {
+		return {
+			changed: false,
+			message: `${g.get("teamInfoCache")[teams0[1].tid]?.region} GM: "${NO_MOVES}"`,
+		};
 	}
 	const vanilla = new ValueChangeCalculator();
 	// The smart CPU on vanilla's rules: what the team would take by its own

@@ -17,6 +17,7 @@
 // something for a GM that nobody has thought about.
 
 import type { OwnAttributes } from "../../../common/leagueServer.ts";
+import { areModSettings } from "../../../common/modSettings.ts";
 import {
 	ACTIONS_SIM_AUTHORITY_LOCKED,
 	ALLSTAR_SIM_AUTHORITY_LOCKED,
@@ -267,8 +268,16 @@ const named = (type: string, name: string): WhoAsks | undefined => {
 	}
 };
 
-export const whoAsksFor = (type: string, name: string): WhoAsks =>
-	named(type, name) ?? "commissioner";
+export const whoAsksFor = (
+	type: string,
+	name: string,
+	param?: unknown,
+): WhoAsks =>
+	type === "main" &&
+	name === "updateGameAttributesGodMode" &&
+	areModSettings(param)
+		? "mod"
+		: (named(type, name) ?? "commissioner");
 
 export const isListed = (type: string, name: string) =>
 	named(type, name) !== undefined;

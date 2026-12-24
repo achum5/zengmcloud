@@ -2,7 +2,7 @@ import { player } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import type { DraftPick, Player, TradeTeams } from "../../../common/types.ts";
 import isUntradable from "./isUntradable.ts";
-import { helpers } from "../../util/index.ts";
+import { g, helpers } from "../../util/index.ts";
 import { COMPOSITE_WEIGHTS, POSITIONS } from "../../../common/constants.ts";
 import { last } from "../../../common/utils.ts";
 import type { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
@@ -12,6 +12,11 @@ import {
 	wantsPlayer,
 	type PlayerWanted,
 } from "./lookingForPlayer.ts";
+
+// A CPU team, where they make no moves.
+export const makesNoTrades = (tid: number) =>
+	g.get("cpuNoMoves") && !g.get("userTids").includes(tid);
+export const NO_MOVES = "We aren't making any trades.";
 
 // What prices a deal for the AI team.
 export type TradeValuer = Pick<ValueChangeCalculator, "evaluate"> & {
@@ -434,6 +439,9 @@ const makeItWork = async (
 		valueChangeCalculator: TradeValuer;
 	},
 ): Promise<TradeTeams | undefined> => {
+	if (makesNoTrades(teams[1].tid)) {
+		return undefined;
+	}
 	let initialSign: -1 | 1;
 	let added = 0;
 

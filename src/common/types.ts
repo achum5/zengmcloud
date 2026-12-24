@@ -1854,6 +1854,9 @@ export type GameAttributesLeague = {
 	// draftNightDeals).
 	// Off until the owner is confident in it (2026-11-30).
 	smartCpuDraftTrades: boolean;
+	// CPU teams make no trades, and sign nobody but whom they need to have
+	// enough players. (Nor are they the smart CPU's then.)
+	cpuNoMoves: boolean;
 	// The smart CPU's last trade market moment, kept with the league so a
 	// reload - or the sim moving to a league mate's device - doesn't hold the
 	// same moment twice (smartCpu/market.ts).

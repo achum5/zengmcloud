@@ -318,6 +318,7 @@ const SettingsForm = ({
 	isInsideModal,
 	hideGodModeToggle,
 	realTeamInfoApply,
+	mayChange,
 }: {
 	// Like onCancel, but keeps the edits rather than discarding them. Only validates settings that were changed.
 	onBack?: (settings: Settings) => void | Promise<void>;
@@ -343,6 +344,9 @@ const SettingsForm = ({
 	// Team Info on it once.
 	realTeamInfoApply?: boolean;
 
+	// Not every setting is theirs to change (common/modSettings.ts).
+	mayChange?: (key: Key) => boolean;
+
 	// Used to filter displayed settings, for the DefaultSettings page
 	settingsShown?: Readonly<Key[]>;
 }) => {
@@ -367,7 +371,10 @@ const SettingsForm = ({
 	const collegeLevel =
 		(collegeLevelLocal && !newLeague) || !!collegeLevelNewLeague;
 	// (What only the new interface shows.)
-	const newInterface = useLocal(["newInterface"]).newInterface;
+	const { mpSyncServer, newInterface } = useLocal([
+		"mpSyncServer",
+		"newInterface",
+	]);
 
 	const {
 		godMode,
@@ -428,6 +435,7 @@ const SettingsForm = ({
 					hasPlayers,
 					newLeague,
 					newInterface,
+					onlineLeague: mpSyncServer && !newLeague,
 					realPlayers,
 				}))
 		);
@@ -719,6 +727,7 @@ const SettingsForm = ({
 					godMode={godMode}
 					handleChange={handleChange}
 					handleChangeRaw={handleChangeRaw}
+					mayChange={mayChange}
 					newLeague={newLeague}
 					numPlayoffTeamsInfo={numPlayoffTeamsInfo}
 					onCancelDefaultSetting={onCancelDefaultSetting}

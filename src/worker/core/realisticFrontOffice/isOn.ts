@@ -7,4 +7,4 @@ import { g } from "../../util/index.ts";
 // vanilla would take if it goes against their direction or helps a rival
 // contender more than them (smartCpu/humanTrades.ts). Basketball only.
 export const smartVanillaOn = () =>
-	__SPORT === "basketball" && !!g.get("smartCpu");
+	__SPORT === "basketball" && !!g.get("smartCpu") && !g.get("cpuNoMoves");

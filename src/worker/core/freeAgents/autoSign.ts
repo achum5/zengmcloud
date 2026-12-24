@@ -90,10 +90,11 @@ const autoSign = async ({
 			t.tid,
 		);
 
-		// With forceHistoricalRosters, only sign FAs if we have to
+		// With forceHistoricalRosters or no moves, only sign FAs if we have to
 		if (
 			playersOnRoster.length >= g.get("minRosterSize") &&
-			g.get("forceHistoricalRosters")
+			(g.get("forceHistoricalRosters") ||
+				(g.get("cpuNoMoves") && !userControlsTeam(t.tid)))
 		) {
 			continue;
 		}

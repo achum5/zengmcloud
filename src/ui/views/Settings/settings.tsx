@@ -35,6 +35,8 @@ import {
 	DIFFICULTY_VALUES,
 	DifficultyMain,
 	DifficultyParts,
+	DraftTrades,
+	OpenTeams,
 } from "./DifficultyBox.tsx";
 import { JerseyNumbersEditor } from "./JerseyNumbersEditor.tsx";
 import type {
@@ -126,6 +128,8 @@ type Setting = {
 		newLeague?: boolean;
 		newInterface?: boolean;
 		realPlayers?: boolean;
+		// (With a server of its own.)
+		onlineLeague?: boolean;
 	}) => boolean | undefined;
 	customForm?: (props: {
 		disabled: boolean;
@@ -3466,6 +3470,21 @@ export const settings: Setting[] = (
 					? (["smartCpu", "smartCpuDraftTrades"] as const)
 					: []),
 			],
+		},
+		{
+			category: "General",
+			key: "cpuNoMoves",
+			name: "Open Teams",
+			showOnlyIf: ({ onlineLeague }) => onlineLeague,
+			type: "bool",
+			descriptionLong:
+				"The teams without a GM. With no moves they make no trades and leave the free agents alone, but still draft, re-sign their own players and keep enough players to play.",
+			customForm: (props) => <OpenTeams {...props} />,
+			customFormBelow: (props) => <DraftTrades {...props} />,
+			partners:
+				__SPORT === "basketball"
+					? ["smartCpu", "smartCpuDraftTrades"]
+					: undefined,
 		},
 		{
 			category: "General",

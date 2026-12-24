@@ -346,6 +346,7 @@ const SettingsFormOptions = ({
 	godMode,
 	handleChange,
 	handleChangeRaw,
+	mayChange,
 	newLeague,
 	numPlayoffTeamsInfo,
 	onCancelDefaultSetting,
@@ -359,6 +360,7 @@ const SettingsFormOptions = ({
 	godMode: boolean;
 	handleChange: HandleChange;
 	handleChangeRaw: HandleChangeRaw;
+	mayChange?: (key: Key) => boolean;
 	newLeague?: boolean;
 	numPlayoffTeamsInfo: NumPlayoffTeamsInfo;
 	onCancelDefaultSetting?: (key: Key) => void;
@@ -440,11 +442,9 @@ const SettingsFormOptions = ({
 									},
 									i,
 								) => {
-									const enabled = settingIsEnabled(
-										godMode,
-										newLeague,
-										godModeRequired,
-									);
+									const enabled =
+										settingIsEnabled(godMode, newLeague, godModeRequired) &&
+										(!mayChange || mayChange(key));
 									const id = `settings-${category.name}-${name}`;
 
 									const customFormNode = customForm

@@ -149,7 +149,7 @@ const DEFAULT_NUM_TEAMS = 30;
 const betweenAiTeams = async ({
 	smartOnly = false,
 }: { smartOnly?: boolean } = {}) => {
-	if (g.get("forceHistoricalRosters")) {
+	if (g.get("forceHistoricalRosters") || g.get("cpuNoMoves")) {
 		return false;
 	}
 

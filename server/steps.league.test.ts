@@ -8,6 +8,7 @@ import getOrder from "../src/worker/core/draft/getOrder.ts";
 import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
 import type { RoomAutoPlay } from "./autoPlay.ts";
+import { hashOfKey } from "./key.ts";
 import { openCopy, packCopy, sharedRows } from "./league.ts";
 import {
 	allReady,
@@ -328,4 +329,74 @@ test("a roster that is over doesn't hold up a day, but with no time limit", asyn
 	await runTill(waits, Date.now() + 1.5 * HOUR);
 	assert.isUndefined(waits.host.autoPlay!.held);
 	assert.isAtMost((await playersOf(2)).length, g.get("maxRosterSize"));
+}, 60_000);
+
+test("open teams that make no moves, as a mod sets it", async () => {
+	const room = await roomAt(
+		atReSigning,
+		{ limits: { step: 1, faDay: 0.1, pick: 1 } },
+		async () => {
+			await league.setGameAttributes({ smartCpu: true, salaryCapType: "none" });
+		},
+	);
+	room.host.people!.list.push({
+		id: "mod",
+		name: "Mod",
+		level: "mod",
+		devices: [{ key: hashOfKey("the mod") }],
+	});
+	const sets = (param: unknown) => {
+		const id = room.call("main", "updateGameAttributesGodMode", param);
+		room.orders.get(id)!.key = "the mod";
+		return id;
+	};
+	const refused = [
+		sets({ salaryCap: 1 }),
+		sets({ cpuNoMoves: true, salaryCap: 1 }),
+		sets({ cpuNoMoves: 5 }),
+		sets({}),
+	];
+	const set = sets({ cpuNoMoves: true, smartCpu: false });
+	const [wanted] = (await playersOf(9)).toSorted((a, b) => a.value - b.value);
+	const [given] = (await playersOf(0)).toSorted((a, b) => b.value - a.value);
+	const asset = (tid: number, pids: number[]) => ({
+		tid,
+		pids,
+		pidsExcluded: [],
+		dpids: [],
+		dpidsExcluded: [],
+	});
+	const offer = () =>
+		room.move(0, "main.proposeTrade", false, undefined, {
+			trade: [asset(0, [given!.pid]), asset(9, [wanted!.pid])],
+		});
+	await server(room).wake();
+	for (const id of refused) {
+		assert.equal(room.why(id), "Only a commissioner can do that.");
+	}
+	assert.isUndefined(room.why(set));
+	assert.isTrue(g.get("cpuNoMoves"));
+	const proposed = offer();
+	await server(room).wake();
+	assert(room.answer(proposed).ok);
+	assert.equal((await idb.cache.players.get(given!.pid))!.tid, 0);
+
+	const before = new Map<number, number>();
+	while (g.get("phase") !== PHASE.PRESEASON) {
+		await runTill(room, Date.now() + HOUR);
+		if (g.get("phase") === PHASE.FREE_AGENCY && before.size === 0) {
+			for (const t of await idb.cache.teams.getAll()) {
+				before.set(t.tid, (await playersOf(t.tid)).length);
+			}
+		}
+		assert(Date.now() < START + 2 * DAY);
+	}
+	const events = await idb.cache.events.getAll();
+	assert.equal(events.filter(({ type }) => type === "trade").length, 0);
+	const signed = events.filter(
+		({ type, tids }) => type === "freeAgent" && !GMS.includes(tids![0]!),
+	);
+	for (const { tids } of signed) {
+		assert.isBelow(before.get(tids![0]!)!, g.get("minRosterSize"));
+	}
 }, 60_000);
