@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2081,
+		date: "2026-12-23",
+		text: "Live games on phones, with Auto switch on: while you watch one game in 3D, your phone gets the likeliest next ones ready. When the picture goes to one of them, its 3D comes up in a few seconds instead of leaving you on the 2D court until the next switch.",
+	},
+	{
 		n: 2080,
 		date: "2026-12-23",
 		text: "3D post-ups get their room. When a player backs his man down, his teammates know it's coming: one throws it in from the wing, the others clear his side of the floor and stay spread, and the help defenders stay home until he makes his move. Teammates used to stand in the paint right around him, and bring their defenders with them.",
