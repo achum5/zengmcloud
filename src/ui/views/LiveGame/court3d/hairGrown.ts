@@ -299,7 +299,7 @@ export const CUTS: Record<string, HairCut> = {
 		lie: 0.15,
 	}),
 	frohawk: C("frohawk, a burst fade round his ears", 14, {
-		wide: 38,
+		wide: 62,
 		shape: "ridge",
 		fuzz: 5,
 		coil: 1,

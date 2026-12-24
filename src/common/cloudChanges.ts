@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2087,
+		date: "2026-12-23",
+		text: "The new hairstyles look like real ones now. Long braids, locs, twists, cornrows, curls, the mullet and the rest were redrawn from photos of NBA players, with natural hairlines, and most of them look better in 3D too. The faded and patchy beards were redrawn as well.",
+	},
+	{
 		n: 2086,
 		date: "2026-12-23",
 		text: "The older 3D college arenas are cleaned up: Kentucky's, Wisconsin's, Purdue's, LSU's, New Mexico State's, Illinois State's, Saint Louis's and Duke's. The black steps, walls and patches in the stands are gone, the steps are the concrete color they are on TV, and the arenas load a little faster on phones.",

@@ -122,6 +122,9 @@ BASE = dict(top=14.0, side=10.0, vol=12.0, flare=0.08, to=420.0, front=0.0, ragg
             sweep=0.0, fall=0.45, back=0.0, space=19.0, width=34.0, widen=1.5, tiles=[0, 1, 2, 3], rows=(16, 9, 6),
             under=0.55, lean=0.0, nape=75.0, stiff=0.7, partGap=3.0, swoop=None, lockover=None, ends=(60, 170))
 MID = [[0, -185, 140], [0, -218, -20]]
+# (Right from his hairline: the hair in front of it goes off to its side too,
+# along his brow - not straight down it, out from where the part begins.)
+FRONT = [[0, -80, 196], [0, -120, 188], [0, -160, 164], [0, -195, 110], [0, -218, -20], [0, -205, -90]]
 def side(x):
     return [[x, -185, 140], [x * 0.85, -215, -10]]
 def cut_(**k):
@@ -167,32 +170,36 @@ CUTS = {
     # over one shoulder in front.)
     'female10': cut_(to=500, front=10, vol=12, flare=0.1, part=side(-40), sweep=0.9, fall=0.25, over={1: 1.6, -1: -0.8}, lean=0.45,
                      wave=(7.0, 120.0), ragged=18, frame=60, swoop=dict(h=26.0, y=-60.0), top=16),
-    # (A mullet: short over his brow and round his ears, long behind.)
-    'mullet': cut_(to=262, front=-334, ends=(86, 168), vol=11, top=20, side=12, flare=0.04, flip=8, part=None, whorl=[8, -180, -60], fall=0.35,
-                   fringe=dict(y=-84, az=40, w=1.0), tiles=[4, 5, 6, 7], wave=(5.0, 110.0), ragged=15, frame=108, over=-0.3, byHang=True),
-    # (Long loose curls down to his shoulders, a middle part, full.)
-    'long-curls': cut_(to=300, front=-30, vol=24, flare=0.12, curl=13.0, wave=(0.0, 58.0), width=26.0, widen=1.0, part=MID, fall=0.35, back=0.2,
-                       tiles=[4, 5, 6, 7], over=0.3, ragged=26, frame=64, top=30, side=20, rows=(20, 11, 6)),
+    # (A mullet: short over his brow, tapering down round his ears, long
+    # behind.)
+    'mullet': cut_(to=262, front=-268, ends=(98, 160), vol=9, top=20, side=8, flare=0.03, flip=8, part=None, whorl=[8, -180, -60], fall=0.35,
+                   fringe=dict(y=-70, az=40, w=1.0, ragged=13.0), tiles=[4, 5, 6, 7], wave=(5.0, 110.0), ragged=24, frame=84, over=-0.3, byHang=True),
+    # (Long ringlets down to his shoulders, a middle part, full: each a rope of
+    # curl - see ropes.py `curl`.)
+    'long-curls': cut_(to=205, front=-10, vol=42, flare=0.1, wave=(11.0, 120.0), loose=True, part=FRONT, fall=0.35, back=0.1,
+                       over=0.45, ragged=34, frame=58, top=40, side=38, space=22.5, stiff=0.75, ropes=dict(r=18.5, curl=True)),
     # (All of it combed up tight to a bun on top of his head.)
     'man-bun': cut_(nape=140.0, to=330, vol=5, top=9, side=7, part=None, whorl=[0, -120, 420], back=0.0, fall=0.0,
                     tail=dict(at=[0.0, -222.0, -34.0], bun=33.0), frame=95),
     # (LOCS AND BRAIDS HANGING: `ropes`, each root a rope of cards falling
     # as a lock of hair does - so thick (`r`), a loc or a braid (`plait`) -
     # laid with the "knots" picture, see ropes.py.)
-    'locs-long': cut_(to=300, front=-20, vol=14, top=13, flare=0.06, part=MID, fall=0.6, back=0.0, over=0.4, ragged=26, frame=66,
-                      space=27.0, stiff=0.6, ropes=dict(r=9.5)),
-    'braids-long': cut_(to=350, front=-10, vol=10, top=9, flare=0.06, part=MID, fall=0.6, back=0.0, over=0.4, ragged=10, frame=66,
-                        space=27.0, stiff=0.55, ropes=dict(r=7.6, plait=True)),
-    # (Down to his ears and just over his brow, out from his crown.)
-    'locs-short': cut_(to=62, front=-42, vol=16, top=15, flare=0.2, part=None, whorl=[-14, -205, -30], fall=0.4, ragged=64, frame=56,
-                       fringe=dict(y=-72, az=44, w=1.0, ragged=26.0), space=27.0, stiff=0.65, ropes=dict(r=11.5)),
+    'locs-long': cut_(to=300, front=-20, vol=14, top=13, flare=0.08, part=FRONT, fall=0.35, back=0.1, over=0.5, ragged=38, frame=64,
+                      wave=(4.5, 120.0), loose=True, space=29.5, stiff=0.6, ropes=dict(r=10.2)),
+    'braids-long': cut_(to=350, front=-10, vol=10, top=9, flare=0.06, part=FRONT, fall=0.35, back=0.1, over=0.5, ragged=16, frame=64,
+                        space=29.5, stiff=0.55, ropes=dict(r=8.3, plait=True)),
+    # (Down to his ears and just over his brow, out from his crown, each its
+    # own way and its own length.)
+    'locs-short': cut_(to=80, front=-36, vol=15, top=15, flare=0.1, part=None, whorl=[-14, -205, -30], fall=0.4, ragged=46, frame=60,
+                       wave=(5.0, 90.0), loose=True,
+                       fringe=dict(y=-66, az=44, w=1.0, ragged=34.0), space=28.5, stiff=0.65, ropes=dict(r=11.6)),
     # (The ends of cornrows hanging behind his neck, one braid to a row -
     # laid as cornrows are, to go in one mesh with them.)
-    'cornrow-tails': cut_(to=222, front=99, nape=112.0, vol=6, top=6, side=6, flare=0.0, part=None, whorl=[0, -120, 420], fall=0.8, back=0.0, over=0.4,
-                          ragged=14, frame=120, behind=(-14.0, 118.0, 26.0), space=14.5, stiff=0.6, ropes=dict(r=6.8, plait=True, laid=[(4, 5), (4, 3), (4, 2)])),
+    'cornrow-tails': cut_(to=196, front=99, nape=112.0, vol=6, top=6, side=6, flare=0.0, part=None, whorl=[0, -120, 420], fall=0.8, back=0.0, over=0.4,
+                          ragged=22, frame=120, behind=(-14.0, 118.0, 26.0), space=25.0, stiff=0.6, ropes=dict(r=7.6, plait=True, laid=[(4, 5), (4, 3), (4, 2)])),
     # (On top only, thrown forward and to one side over the fade.)
-    'locs-fade': cut_(to=-92, front=52, ends=(20, 110), vol=17, top=16, flare=0.1, part=None, whorl=[-95, -190, -30], fall=0.15, ragged=24, frame=50,
-                      fringe=dict(y=-74, az=36, w=1.0, ragged=26.0), above=-112.0, space=25.0, stiff=0.65, ropes=dict(r=11.0)),
+    'locs-fade': cut_(to=-84, front=56, ends=(20, 110), vol=17, top=16, flare=0.1, part=None, whorl=[-80, -200, -40], fall=0.2, ragged=34, wave=(5.0, 80.0), loose=True, frame=50,
+                      fringe=dict(y=-72, az=36, w=1.0, ragged=34.0), above=-112.0, space=25.0, stiff=0.65, ropes=dict(r=11.0)),
     'female12': cut_(to=245, front=48, vol=12, flare=0.04, flip=-8, part=side(-18), sweep=0.5, ragged=6, frame=58,
                      lockover=dict(x=26.0, y=40.0), top=14, rows=(14, 8, 5)),
 }
@@ -213,16 +220,33 @@ if cut.get('behind'):
 if cut.get('above') is not None:
     # (On top only, the rest of him faded.)
     hairy &= S[:, 1] < cut['above']
+def part_at(p):
+    # (The point of his part nearest.)
+    v = np.array(cut['part'], float); best = None
+    for a, b in zip(v[:-1], v[1:]):
+        t = np.clip((p - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
+        q = a + t * (b - a)
+        if best is None or np.linalg.norm(p - q) < np.linalg.norm(p - best): best = q
+    return best
 def part_d(p):
     if not cut['part']:
         return 1e9
-    a, b = (np.array(v, float) for v in cut['part'])
-    t = np.clip((p - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
-    return np.linalg.norm(p - (a + t * (b - a)))
+    return np.linalg.norm(p - part_at(p))
 if cut['part']:
     hairy &= np.array([part_d(p) > cut['partGap'] for p in S])
 cand = dirs[hairy]
 pts = []; roots = []; roots2 = []
+if cut.get('ropes') and cut['part']:
+    # (First a row of them close along each side of his part, as it is
+    # combed out: what grows by it goes away from it, none lying over it.)
+    v = np.array(cut['part'], float); seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(v, axis=0), axis=1))]
+    row = cut['space'] * 0.6
+    for s_ in np.arange(row / 2, seg[-1], row):
+        q = np.array([np.interp(s_, seg, v[:, k]) for k in range(3)])
+        for sd in (-1.0, 1.0):
+            e = unit(skull(unit(q - C)) + np.array([sd * (cut['ropes']['r'] * 0.6 + 2), 0, 0]) - C)
+            p = skull(e)
+            if p[1] < hairline(azim(p)) - 4: pts.append(p); roots.append(e)
 for i in rng.permutation(len(cand)):
     p = skull(cand[i])
     # (Locs and braids closer together over the top of him, where they are
@@ -251,9 +275,7 @@ def flow(p, n):
     if cut['tail']:
         w = np.array(cut['tail']['at']) - p
     elif cut['part']:
-        a, b = (np.array(v, float) for v in cut['part'])
-        t = np.clip((p - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
-        w = unit(p - (a + t * (b - a)))
+        w = unit(p - part_at(p))
         if cut['sweep'] and p[0] > cut['part'][0][0]:
             w = w + np.array([cut['sweep'], 0.0, 0.0])
     else:
@@ -294,7 +316,8 @@ def vol_at(q, rank):
         v += sw['h'] * sm(C[2] + 40, C[2] + 120, q[2]) * sm(sw['y'] + 40, sw['y'] - 40, q[1]) * (1 - sm(30, 150, abs(q[0] - px - 60)))
     return v * (1.0 if rank == 0 else cut['under'])
 
-FACE_PAD = 22.0
+# (Locs and braids lie as low as his hairline: no bare band along it.)
+FACE_PAD = 4.0 if cut.get('ropes') else 22.0
 def in_face(q):
     # How far into his face a point is (degrees round, + inside): his face
     # is in front of him, below his hairline, within `frame` of the middle.
@@ -358,7 +381,7 @@ def fall(q, d, to, rank, x_side, face=True, tail=None):
         rr = at(rs, dd) + h
         # (Over the top of his head it lies on it - combed, pressed down by
         # the rest: not flying off it where his head curves away under it.)
-        if dl < rr or (dl < rr + 30 and q[1] < -25 and tail is None):
+        if dl < rr or (dl < rr + 30 and q[1] < (10 if cut.get('ropes') or cut.get('byHang') else -25) and tail is None):
             q = C + dd * rr
             d = unit(d - dd * (d @ dd))
         if face and in_face(q) > 0:
@@ -366,6 +389,11 @@ def fall(q, d, to, rank, x_side, face=True, tail=None):
             fa = frame_az(q[1]); a_ = math.radians(fa) * x_side
             r = math.hypot(q[0], q[2] - C[2])
             q = np.array([r * math.sin(a_), q[1], C[2] + r * math.cos(a_)])
+            if (cut.get('ropes') or cut.get('byHang')) and q[1] < 60:
+                # (As far off his head there as it was in front: he is
+                # narrower at the side, it stood out of him there.)
+                dq = q - C; dl = np.linalg.norm(dq); dd = dq / dl
+                q = C + dd * min(dl, at(rs, dd) + h)
         q, hn = neck_push(q, 6 + vol_at(q, rank) * 0.4)
         q, ht = torso_push(q, 5 + (0 if rank else 4))
         if ht:
@@ -556,6 +584,9 @@ def shape(path, axis):
             ph = rng.uniform(0, 2 * math.pi); wl2 = wl * rng.uniform(0.85, 1.15)
         else:
             ph = az0 * 1.5 + rng.uniform(-0.25, 0.25); wl2 = wl
+            if cut.get('loose'):
+                # (Locs: each bends its own way.)
+                ph = rng.uniform(0, 2 * math.pi); wl2 = wl * rng.uniform(0.7, 1.4)
         a2 = amp * rng.uniform(0.9, 1.1)
         for j in range(i0, len(P)):
             s = seg[j - i0]

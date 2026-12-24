@@ -1,7 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" width="400" height="600">
-	<path d="M50 312L60 312L61 330L50 330ZM350 312L340 312L339 330L350 330Z" fill="$[hairColor]" stroke-linejoin="round" fill-opacity="0.15"/>
-	<path d="M50 330L61 330L65 348L51 348ZM350 330L339 330L335 348L349 348Z" fill="$[hairColor]" stroke-linejoin="round" fill-opacity="0.35"/>
-	<path d="M51 348L65 348L74 366L53 366ZM349 348L335 348L326 366L347 366Z" fill="$[hairColor]" stroke-linejoin="round" fill-opacity="0.58"/>
-	<path d="M53 366L74 366L86 384L57 384ZM347 366L326 366L314 384L343 384Z" fill="$[hairColor]" stroke-linejoin="round" fill-opacity="0.8"/>
-	<path d="M200 406C182 400 158 406 144 426C124 426 102 412 86 384L57 384C64 420 72 448 92 468C120 494 154 510 200 510C246 510 280 494 308 468C328 448 336 420 343 384L314 384C298 412 276 426 256 426C242 406 218 400 200 406ZM153 436C151 456 158 470 180 471C190 471 192 463 200 463C208 463 210 471 220 471C242 470 249 456 247 436C244 424 226 424 200 424C174 424 156 424 153 436Z" fill="$[hairColor]" stroke-linejoin="round" fill-rule="evenodd"/>
+	<defs><linearGradient id="beardfade" gradientUnits="userSpaceOnUse" x1="200" y1="300" x2="200" y2="400"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient><mask id="beardfadeMask" maskUnits="userSpaceOnUse" x="0" y="200" width="400" height="400"><rect x="0" y="200" width="400" height="400" fill="url(#beardfade)"/></mask></defs>
+	<path d="M200 404C182 396 156 404 142 424C112 424 72 398 60 300L50 300C50 392 58 436 88 466C118 496 152 512 200 512C248 512 282 496 312 466C342 436 350 392 350 300L340 300C328 398 288 424 258 424C244 404 218 396 200 404ZM153 436C151 456 158 470 180 471C190 471 192 463 200 463C208 463 210 471 220 471C242 470 249 456 247 436C244 424 226 424 200 424C174 424 156 424 153 436Z" fill="$[hairColor]" stroke-linejoin="round" fill-rule="evenodd" mask="url(#beardfadeMask)"/>
 </svg>

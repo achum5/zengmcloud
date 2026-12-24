@@ -51,6 +51,39 @@ def rope(P, O, R, rows, across, seg_len, rng, plait=False, flat=False):
             cards.append(c)
     return cards
 
+# RINGLETS: a lock of curl, laid with the "curls" picture (tiles 8-11, one
+# coil each, root to tip) card over card along it, two crossed; its last one's
+# end the lock's own.
+CURL_TILES = 16
+def ringlet(P, O, R, rows, seg_len, rng, crossed):
+    seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+    total = seg[-1]
+    if total < 10:
+        return []
+    n = max(1, int(round(total / seg_len)))
+    def at(s):
+        i = min(len(P) - 2, max(0, int(np.searchsorted(seg, s, 'right') - 1)))
+        f = min(1.0, max(0.0, (s - seg[i]) / max(seg[i + 1] - seg[i], 1e-6)))
+        o = O[i] * (1 - f) + O[i + 1] * f if (O[i] > 1.15) == (O[i + 1] > 1.15) else (O[i] if f < 0.5 else O[i + 1])
+        return P[i] * (1 - f) + P[i + 1] * f, unit(P[i + 1] - P[i]), o
+    cards = []
+    turn = rng.uniform(0, math.pi)
+    for k in range(n):
+        a, b = total * k / n, total * (k + 1) / n
+        # (Each under the start of the next: no gap where its picture thins.)
+        b = min(total, b + (b - a) * 0.45)
+        for half in range(2 if crossed else 1):
+            tile = 8 + int(rng.integers(0, 4)); c = []
+            for r in range(rows):
+                q, t, o = at(a + (b - a) * r / (rows - 1))
+                e1 = unit(np.cross(t, [0.13, 0.21, 0.97])); e2 = np.cross(t, e1)
+                w = turn + half * math.pi / 2
+                side_ = e1 * math.cos(w) + e2 * math.sin(w)
+                for u in (0.0, 1.0):
+                    c.append((q + side_ * (u - 0.5) * 2 * R, tile + u, 1 - r / (rows - 1), o))
+            cards.append(c)
+    return cards
+
 def hooked(P):
     """Turned hard down over 24 units of it, past where it comes out of his
     scalp: laid round his temple, then off the side of him."""
@@ -62,7 +95,7 @@ def hooked(P):
     d = q[4:] - q[:-4]
     d /= np.linalg.norm(d, axis=1)[:, None] + 1e-9
     turn = np.sum(d[4:] * d[:-4], 1)[8:]
-    return bool((turn[q[12:-4][:, 1] < 250] < 0.55).any())
+    return bool((turn[q[12:-4][:, 1] < 250] < -0.2).any())
 
 def long_cut(name, cut, paths, rng, C, skull_r, out_file):
     """A long cut's (groom_long.py) every lock a rope, its cards.json."""
@@ -79,13 +112,16 @@ def long_cut(name, cut, paths, rng, C, skull_r, out_file):
         return v
     lods = []
     for lod in range(3):
-        rows, across = ro['laid'][lod] if 'laid' in ro else (3, 3) if lod == 0 else (3, 2)
+        rows, across = ((4, 2), (3, 2), (3, 2))[lod] if ro.get('curl') else ro['laid'][lod] if 'laid' in ro else (3, 3) if lod == 0 else (3, 2)
         cards = []
         for i, (P, O) in enumerate(ps):
             if lod == 2 and i % 2:
+                continue
+            if ro.get('curl'):
+                cards += [pack(c) for c in ringlet(P, O, R * thick[i] * (1, 1.2, 1.7)[lod], rows, R * (5.8, 7.0, 10.0)[lod], rng, lod < 2)]
                 continue
             L = 5.6 * R * ((1.5, 2.9, 4.6) if plait else (1, 1.9, 3.2))[lod]
             cards += [pack(c) for c in rope(P, O, R * thick[i] * (1.3 if lod == 2 else 1.0), rows, across, L, rng, plait, lod > 0)]
         lods.append(dict(rows=rows, across=across, cards=cards))
         print('ropes', len(ps), 'of', len(paths), 'lod cards', len(cards), 'tris', len(cards) * (rows - 1) * (across - 1) * 2)
-    json.dump(dict(cut=name, tiles=TILES, lods=lods), open(out_file, 'w'))
+    json.dump(dict(cut=name, tiles=CURL_TILES if ro.get('curl') else TILES, lods=lods), open(out_file, 'w'))
