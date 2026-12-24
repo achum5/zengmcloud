@@ -13,16 +13,30 @@
 // every such class, and a card's city, name, score and record all got a line.
 //
 // On a phone there's no pointer to come out at, so there whatever is tapped
-// gets the line: see TAPPED, at the end.
+// gets BBGM's own plain underline: see TAPPED, at the end.
 
 $hover-time: 0.14s;
 $hover-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+
+// A screen that's touched, not pointed at.
+$touch: "(hover: none), (pointer: coarse)";
+
+// BBGM's (Bootstrap's) own underline: in the words' color, as any browser's.
+@mixin vanilla-line($important: null) {
+	text-decoration-line: underline $important;
+	text-decoration-color: currentcolor $important;
+	text-decoration-thickness: auto $important;
+	text-underline-offset: auto $important;
+}
 
 @mixin link-line {
 	text-decoration: underline;
 	text-decoration-color: color-mix(in srgb, currentcolor 50%, transparent);
 	text-decoration-thickness: 1px;
 	text-underline-offset: 0.16em;
+	@media #{$touch} {
+		@include vanilla-line;
+	}
 }
 
 // Under a real pointer (a tap would leave it lit) or reached by the keyboard.
@@ -211,11 +225,12 @@ a:where(:hover):where(:has(> :is(div, img, svg, picture))) {
 	@include link-line;
 }
 
-// TAPPED, ON A TOUCH SCREEN: the same line under every link, with a picture
-// or not, so a phone shows what was tapped until its page opens. League mates
+// TAPPED, ON A TOUCH SCREEN: links as in BBGM itself, a normal underline under
+// any that's tapped, with a picture or not, never the faint one (Alex,
+// 2026-12-24), so a phone shows what was tapped until its page opens. League mates
 // have missed it twice (11-25 and 12-24, 2026): a new class's own
 // text-decoration: none can't take it off (!important), only a place on one of
-// these two lists can. (hover.test.ts holds this.)
+// these two lists can. (tools/build/tapLine.test.ts holds this.)
 
 // Buttons and tiles, which aren't words: as they are.
 $tap-buttons: ".btn, .nav-link, .navbar-brand, .dropdown-item, .list-group-item, .page-link, .league-date-tile-link, .sidebar a, .tbd, .news-filter, .lh-week-day, .live-score, .mb-arrow, .social-nav-item, .social-me, .social-back, .btn-social-follow, .btn-social-outline, .sb-tabs a, .link-preview-touch";
@@ -240,19 +255,12 @@ $tap-cards: (
 );
 
 @mixin tap-line {
-	text-decoration-line: underline !important;
-	text-decoration-color: color-mix(
-		in srgb,
-		currentcolor 50%,
-		transparent
-	) !important;
-	text-decoration-thickness: 1px !important;
-	text-underline-offset: 0.16em !important;
+	@include vanilla-line(!important);
 	// (At once: its page may open before a fade is done.)
 	transition: none;
 }
 
-@media (hover: none), (pointer: coarse) {
+@media #{$touch} {
 	a:not(#{$tap-buttons}, #{map.keys($tap-cards)}) {
 		&:hover,
 		&:active {

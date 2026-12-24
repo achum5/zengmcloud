@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2129,
+		date: "2026-12-24",
+		text: "On phones, links work the way they do in regular BBGM: tap one and it gets a normal underline, not a faint one.",
+	},
+	{
 		n: 2128,
 		date: "2026-12-24",
 		text: "The question marks on the multiplayer screens now walk you through everything step by step, with pictures of what you'll see: setting up a server, getting your friends in, playing on another device, making somebody a commissioner, and posting to Discord.",
