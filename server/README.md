@@ -21,6 +21,10 @@ GMs' moves in between, and goes on with every device closed. Any other device
 is a league mate's, as with somebody else in charge of simming. A game a GM
 plays on their own device is kept off by `control/simDay`, as between devices.
 
+**Ready-ups.** Once every team has readied up for what is next (a pick, a day
+of free agency, the next part of the season, a stop), the server does it, as
+one of their devices would have. Any device calls it for that.
+
 No league has one yet: it has run with made-up leagues only (`trial/`), and
 there is no setting one up from the game. GMs' own moves still go straight to
 the room.
@@ -35,12 +39,12 @@ the room.
   server looks for one, and the next to start (`start.ts`) runs it. One that
   doesn't get through a wake-up is given up for the one before.
 - `callers.ts`: who may wake it. `index.ts`: the web server. `shims.ts`: what
-  the worker expects of a browser.
+  the worker expects of a browser. `key.ts`: the commissioner's key.
 - `trial/`: puts it on a Google project made for trying it and runs made-up
   leagues there. How to start it: `.github/workflows/server-trial.yml`. The
   room's rules a server needs are in `trial/rules.ts`.
 
-Not done: phone notifications from the server, settling the free agency boards.
+Not done: phone notifications from the server.
 
 ```
 node server/build.ts                    # build/server: one file, its data, a Dockerfile
