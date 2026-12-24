@@ -16,9 +16,21 @@ import { takeOverHooks } from "./league.ts";
 import { isCommissioner, isOwner } from "./key.ts";
 import { putRules } from "./putRules.ts";
 import type { Seat } from "./seats.ts";
-import { google, local, ownerKey, service, site } from "./settings.ts";
+import { cost, google, local, ownerKey, service, site } from "./settings.ts";
+import { Watch } from "./watch.ts";
 
 declare const __ROOM_RULES: string;
+declare const __GUARD: string;
+
+// A turn that gets nowhere for this long never will. (A big league's slowest
+// takes well under a minute.)
+const watch = new Watch(__GUARD, {
+	google,
+	service,
+	rules: __ROOM_RULES,
+	cost,
+	stuckAfterMs: 5 * 60_000,
+});
 
 takeOverHooks();
 const files = new Storage(google);
@@ -42,6 +54,10 @@ const open = (code: string) => {
 		const room = new GoogleRoom(google, code);
 		const host = new LeagueHost(room, log);
 		host.othersWait = () => queue.some((next) => next !== code);
+		host.alive = () => {
+			watch.alive();
+		};
+		host.mustStop = () => watch.shutTill !== undefined;
 		up = { code, room, host };
 	}
 	return up;
@@ -50,9 +66,14 @@ const open = (code: string) => {
 const queue: string[] = [];
 const inTurn = <T>(code: string, run: () => Promise<T>): Promise<T> => {
 	queue.push(code);
-	const done = last.then(() => {
+	const done = last.then(async () => {
 		queue.shift();
-		return run();
+		watch.alive();
+		try {
+			return await run();
+		} finally {
+			watch.done();
+		}
 	});
 	last = done.catch(() => {});
 	// (It may only be waiting for the time something is due.)
@@ -205,9 +226,18 @@ const answerTo = async (
 	if (request.method !== "POST") {
 		return { status: 404 };
 	}
-	if (what === "wake" && code) {
+	if ((what === "wake" && code) || (what === "check" && !code)) {
 		if (!local && !(await mayWake(request.headers.authorization, google))) {
 			return { status: 401 };
+		}
+		if (!code) {
+			await watch.look();
+			return { status: 200 };
+		}
+		await watch.ready;
+		if (watch.shutTill !== undefined) {
+			// (Each league is woken once it's open again.)
+			return { status: 204 };
 		}
 		const body = await wake(
 			code,
@@ -217,11 +247,19 @@ const answerTo = async (
 	}
 	const { key, commissioner, tid, seat } = await readBody(request);
 	if (what === "key" && !code) {
-		return { status: isOwner(key, ownerKey) ? 200 : 403 };
+		if (!isOwner(key, ownerKey)) {
+			return { status: 403 };
+		}
+		// (The setup waits for it to know what it costs.)
+		return { status: 200, body: { counted: await watch.look() } };
 	}
 	if (what === "start" && code) {
 		if (!isOwner(key, ownerKey)) {
 			return { status: 403 };
+		}
+		await watch.ready;
+		if (watch.shutTill !== undefined) {
+			return { status: 503 };
 		}
 		if (
 			!HASH.test(commissioner) ||
@@ -274,6 +312,9 @@ const server = createServer(async (request, response) => {
 		answer(500);
 	}
 });
+// (Somebody who never finishes asking would keep it up.)
+server.requestTimeout = 15_000;
+server.headersTimeout = 10_000;
 server.listen(Number(process.env.PORT ?? 8080), () => {
 	log("up", {
 		ms: Math.round(process.uptime() * 1000),

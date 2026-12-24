@@ -29,6 +29,9 @@ export type LeagueServer = {
 	// What it has next waits for something a GM does (a roster put right, a
 	// ready-up): a device that changes something wakes it.
 	waiting?: boolean;
+	// Shut till then, so that it can't cost its owner more than it may
+	// (server/keeper.ts).
+	resting?: number;
 };
 
 // (A device sends who it is to that address: anybody else's word for it is
@@ -43,6 +46,7 @@ export const serverIn = (
 				simming: value.simming ?? undefined,
 				stopped: value.stopped ?? undefined,
 				waiting: value.waiting === true,
+				resting: value.resting ?? undefined,
 			}
 		: undefined;
 

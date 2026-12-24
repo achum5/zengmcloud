@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2128,
+		date: "2026-12-24",
+		text: "A multiplayer league's server can't run up a bill any more. If it locks up, it restarts itself. If it ever used too much, it stops for some hours, tells the league when it's back, and carries on from where it was. Google also stops it if it ever got to $7 in a month. Already set yours up? Run the setup command again to turn this on.",
+	},
+	{
 		n: 2127,
 		date: "2026-12-24",
 		text: "A new multiplayer league's server no longer stops after 90 days. Google starts new accounts on a free trial, and setting up the server now includes the one button that ends it. Already set yours up? Run the setup command again and it takes you there.",

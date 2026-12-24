@@ -65,6 +65,9 @@ let keys: ServerKeys = {};
 let simsAsked = 0;
 // It's known to have one, from before the room has said so.
 let expected = false;
+// Till when it's shut, as it last said. (Its room can be shut as well by then,
+// and say nothing more.)
+let restingTill: number | undefined;
 
 export const setupLeagueServer = (
 	next: SyncTransport,
@@ -79,6 +82,20 @@ export const setupLeagueServer = (
 export const setServerKeys = (itsKeys: ServerKeys) => {
 	keys = itsKeys;
 };
+
+const untilThen = (at: number) =>
+	new Date(at).toLocaleString([], {
+		...(at - Date.now() > 20 * 60 * 60_000
+			? { month: "short", day: "numeric" }
+			: {}),
+		hour: "numeric",
+		minute: "2-digit",
+	});
+// What to say while it's shut.
+export const whyResting = () =>
+	restingTill !== undefined && restingTill > Date.now()
+		? `The league's server reached its spending limit. It's back at ${untilThen(restingTill)}, with nothing lost.`
+		: undefined;
 
 // This device's GM's team, as the room says whose it is.
 export const seatHere = () => seatOf(keys.team);
@@ -120,6 +137,8 @@ export const teardownLeagueServer = () => {
 	keys = {};
 	simsAsked = 0;
 	expected = false;
+	restingTill = undefined;
+	local.serverResting = undefined;
 	void showDoing().catch(console.error);
 };
 
@@ -163,10 +182,21 @@ export const leagueServerChanged = async () => {
 			await idb.meta.put("leagues", row);
 		}
 	}
+	const server = leagueServer();
+	if (server && server.resting !== restingTill) {
+		restingTill = server.resting;
+		local.serverResting =
+			whyResting() && `Server back at ${untilThen(restingTill!)}`;
+		await updateStatus();
+	}
 	await showDoing();
-	const stopped = leagueServer()?.stopped;
+	const stopped = server?.stopped;
 	if (stopped && isCommissioner()) {
 		await sayStopped(stopped);
+	}
+	const resting = whyResting();
+	if (resting !== undefined && isCommissioner()) {
+		await sayStopped({ type: "error", text: resting, at: restingTill! });
 	}
 };
 
@@ -197,6 +227,10 @@ const ask = async (
 		key: keys.commissioner ?? keys.team,
 	},
 ): Promise<OrderAnswer> => {
+	const resting = whyResting();
+	if (resting !== undefined) {
+		return { ok: false, why: resting };
+	}
 	const asked = transport;
 	if (!asked?.sendOrder) {
 		return { ok: false, why: "Not connected to the league's server." };
