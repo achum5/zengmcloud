@@ -360,7 +360,8 @@ export const makeOnScreen = (
 			const n = ons - Math.max(1, Math.round(k.gap / beat.ms));
 			ons = 0;
 			if (gap < NOT_DRAWN_MS * 4) {
-				if (wasDark >= AS_BLACK && dark >= AS_BLACK) {
+				// (The one before it was up all that while.)
+				if (wasDark >= AS_BLACK) {
 					tally.black += n;
 				} else {
 					tally.lost += n;
