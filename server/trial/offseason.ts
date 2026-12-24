@@ -199,13 +199,18 @@ for (let tid = 0; tid < gms; tid += 6) {
 		)),
 	);
 }
+// (A time of day doesn't come any sooner in a shorter day.)
+await ask(boss, 0, "updateGameAttributesGodMode", {
+	draftStart: "ready",
+	draftPickTime: [(2 * hourSeconds) / 60],
+	draftClock: "",
+});
 await askFor(code, boss, "autoPlay", {
 	enabled: true,
 	rules: [{ ...newRule(), mode: "every", everyMinutes: 24 * 60 }],
 	limits: {
 		step: (24 * hourSeconds) / 3600,
 		faDay: (4 * hourSeconds) / 3600,
-		pick: (2 * hourSeconds) / 60,
 	},
 	timeZone: "America/New_York",
 });

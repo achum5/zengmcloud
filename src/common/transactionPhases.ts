@@ -47,11 +47,15 @@ export type TradeBlockedReason =
 	| "spectator"
 	| "challengeNoTrades"
 	| "otherTeamsWantToHire"
-	| "phase";
+	| "phase"
+	| "draft";
 
 // Why the user can't trade right now, or undefined if they can
+// (draftTrades: whether a league with a server of its own has them on while it
+// drafts.)
 export const getTradeBlockedReason = ({
 	challengeNoTrades,
+	draftTrades,
 	gameOver,
 	otherTeamsWantToHire,
 	phase,
@@ -59,6 +63,7 @@ export const getTradeBlockedReason = ({
 	tradesAfterDeadline,
 }: {
 	challengeNoTrades: boolean;
+	draftTrades: boolean;
 	gameOver: boolean;
 	otherTeamsWantToHire: boolean;
 	phase: Phase;
@@ -79,5 +84,12 @@ export const getTradeBlockedReason = ({
 
 	if (!canTradeInPhase(phase, tradesAfterDeadline) || gameOver) {
 		return "phase";
+	}
+
+	if (
+		!draftTrades &&
+		(phase === PHASE.DRAFT || phase === PHASE.FANTASY_DRAFT)
+	) {
+		return "draft";
 	}
 };

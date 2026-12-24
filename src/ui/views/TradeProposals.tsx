@@ -44,6 +44,8 @@ const TradeProposals = ({
 }: View<"tradeProposals">) => {
 	const {
 		challengeNoTrades,
+		draftTrades,
+		mpSyncServer,
 		gameOver,
 		otherTeamsWantToHire,
 		phase,
@@ -52,6 +54,8 @@ const TradeProposals = ({
 		tradesAfterDeadline,
 	} = useLocal([
 		"challengeNoTrades",
+		"draftTrades",
+		"mpSyncServer",
 		"gameOver",
 		"otherTeamsWantToHire",
 		"phase",
@@ -77,6 +81,7 @@ const TradeProposals = ({
 
 	const tradeBlockedReason = getTradeBlockedReason({
 		challengeNoTrades,
+		draftTrades: draftTrades || !mpSyncServer,
 		gameOver,
 		otherTeamsWantToHire,
 		phase,

@@ -240,6 +240,13 @@ const gameAttributeKeys = [
 	"smartCpu",
 	"smartCpuDraftTrades",
 	"cpuNoMoves",
+	"draftStart",
+	"draftStartTime",
+	"draftPickTime",
+	"draftClock",
+	"draftTimeOut",
+	"draftCpuSeconds",
+	"draftTrades",
 	"fakeAgeProb",
 ] as const satisfies readonly (keyof GameAttributesLeague)[];
 

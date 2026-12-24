@@ -14,6 +14,10 @@ import { helpers } from "../util/helpers.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { getCols } from "../../common/getCols.ts";
 import { useLocal } from "../util/local.ts";
+import { useAction } from "../util/useAction.ts";
+import { confirmPlayMenuAdvance } from "../util/confirmPlayMenuAdvance.tsx";
+import { useKeepsLeagueMoving } from "../util/whoMay.ts";
+import { formatWhen } from "../components/AutoPlayScheduleTable.tsx";
 import type {
 	DraftLotteryResultArray,
 	View,
@@ -29,6 +33,7 @@ import {
 	COLA_ALPHA,
 	COLA_OPT_OUT_PENALTY,
 	NO_LOTTERY_DRAFT_TYPES,
+	PHASE,
 } from "../../common/constants.ts";
 import { wrappedTeamLogoAndName } from "../components/TeamLogoAndName.tsx";
 import { PlayPauseNext } from "../components/PlayPauseNext.tsx";
@@ -504,6 +509,60 @@ const NonLotteryHeader = ({ children }: { children: ReactNode }) => {
 	);
 };
 
+// In a league with a server of its own: when the lottery or the draft is, and
+// for whoever runs it, the draft's start.
+const DraftStarts = ({
+	lotteryHeld,
+	season: shownSeason,
+}: {
+	lotteryHeld: boolean;
+	season: number;
+}) => {
+	const { mpAutoPlay, mpLotteryReveal, mpSyncServer, phase, season } = useLocal(
+		["mpAutoPlay", "mpLotteryReveal", "mpSyncServer", "phase", "season"],
+	);
+	const runsIt = useKeepsLeagueMoving();
+	const { busy, run } = useAction();
+	if (
+		!mpSyncServer ||
+		phase !== PHASE.DRAFT_LOTTERY ||
+		season !== shownSeason
+	) {
+		return null;
+	}
+	const step = mpAutoPlay?.enabled ? mpAutoPlay.step : undefined;
+	return (
+		<div className="d-flex align-items-center gap-2 mb-3">
+			{lotteryHeld && !mpLotteryReveal && runsIt ? (
+				<button
+					type="button"
+					className="btn btn-success"
+					disabled={busy}
+					onClick={() =>
+						run(async () => {
+							if (
+								await confirmPlayMenuAdvance({
+									id: "untilDraft",
+									label: "Start draft",
+								})
+							) {
+								await toWorker("playMenu", "untilDraft", undefined);
+							}
+						})
+					}
+				>
+					Start draft
+				</button>
+			) : null}
+			{step?.starts ? (
+				<span>
+					The {step.starts} starts {formatWhen(step.till)}
+				</span>
+			) : null}
+		</div>
+	);
+};
+
 const DraftLotteryTable = (props: Props) => {
 	const {
 		godMode,
@@ -511,6 +570,7 @@ const DraftLotteryTable = (props: Props) => {
 		userTid,
 		mpSyncActive,
 		mpSyncIsHost,
+		mpSyncServer,
 		mpLotteryReveal,
 	} = useLocal([
 		"godMode",
@@ -518,13 +578,18 @@ const DraftLotteryTable = (props: Props) => {
 		"userTid",
 		"mpSyncActive",
 		"mpSyncIsHost",
+		"mpSyncServer",
 		"mpLotteryReveal",
 	]);
 
 	// In a shared league, only the device that's simming may run the lottery
 	// (advancing the shared timeline). The worker blocks it too, but disable the
 	// buttons here so non-simmers can't click something that won't work.
-	const blockedBySync = mpSyncActive && !mpSyncIsHost;
+	const keepsLeagueMoving = useKeepsLeagueMoving();
+	const [asking, setAsking] = useState(false);
+	const blockedBySync =
+		mpSyncActive &&
+		(mpSyncServer ? !keepsLeagueMoving || asking : !mpSyncIsHost);
 
 	const isMounted = useRef(true);
 	useEffect(() => {
@@ -586,6 +651,7 @@ const DraftLotteryTable = (props: Props) => {
 		mpLotteryReveal &&
 		broadcastStartedAt.current === undefined &&
 		mpLotteryReveal.season === props.season &&
+		props.type === "completed" &&
 		props.draftLotteryResult
 			? mpLotteryReveal
 			: undefined;
@@ -665,6 +731,16 @@ const DraftLotteryTable = (props: Props) => {
 	};
 
 	const startLottery = async () => {
+		if (mpSyncServer) {
+			// (Everybody watches the server draw it, this device too.)
+			setAsking(true);
+			try {
+				await toWorker("main", "draftLottery", undefined);
+			} finally {
+				setAsking(false);
+			}
+			return;
+		}
 		dispatch({ type: "startClicked" });
 		const draftLotteryResult = await toWorker(
 			"main",
@@ -1055,6 +1131,7 @@ const DraftLotteryTable = (props: Props) => {
 					/>
 				) : null}
 			</div>
+			<DraftStarts lotteryHeld={type === "completed"} season={season} />
 			{tooSlow ? (
 				<div className="text-warning mb-3">
 					<b>Warning:</b> Computing exact odds for so many teams and picks is

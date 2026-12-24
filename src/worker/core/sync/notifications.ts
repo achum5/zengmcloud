@@ -14,6 +14,7 @@ import type { Game, GameAttributesLeague } from "../../../common/types.ts";
 import type { Changeset } from "./changeset.ts";
 import { championPosts, eventPosts } from "./leaguePosts.ts";
 import { nudgeId, stageKeyNow } from "./nudgeId.ts";
+import { draftHeld } from "./draftNight.ts";
 import {
 	injuryNotices,
 	milestoneNotices,
@@ -1913,6 +1914,12 @@ const describeLottery = (
 	];
 };
 
+// Paused no longer, or past a pick whose time ran out (draftNight.ts).
+const draftWentOn = (changeset: Changeset) =>
+	changesToValues(changeset, "gameAttributes").some(
+		(row) => row.key === "draftNow" && row.value === "started",
+	) || changesToValues(changeset, "draftPicks").some((dp) => dp.skipped);
+
 // If a user team is now on the clock in the draft, a targeted "you're up" ping
 // for that team. Evaluated AFTER the changeset applied, so getOrder() reflects
 // the post-pick state - the first remaining pick is whoever is up next. Only
@@ -1923,6 +1930,9 @@ const buildOnTheClockNotifications = async (
 ): Promise<SyncNotification[]> => {
 	const phase = g.get("phase");
 	if (phase !== PHASE.DRAFT && phase !== PHASE.FANTASY_DRAFT) {
+		return [];
+	}
+	if (await draftHeld()) {
 		return [];
 	}
 
@@ -2141,7 +2151,8 @@ export const buildNotifications = async (
 	if (
 		draftedPidsFromEvents(changeset).size > 0 ||
 		newPhase === PHASE.DRAFT ||
-		newPhase === PHASE.FANTASY_DRAFT
+		newPhase === PHASE.FANTASY_DRAFT ||
+		draftWentOn(changeset)
 	) {
 		clock.push(...(await buildOnTheClockNotifications(opts.fromServer)));
 	}

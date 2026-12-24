@@ -528,7 +528,7 @@ describe("the real buildings", () => {
 			});
 		// The game's own copy, whatever its seats.
 		assert.strictEqual(school({ building: "college2" }), "college2");
-		assert.strictEqual(collegeBuilding("college2")!.board, "cube");
+		assert.strictEqual(collegeBuilding("college2")!.board, "campus");
 		// Its branded copy: a key of its own, that building's boards.
 		const key = school({
 			building: "chaifetz",
@@ -635,7 +635,7 @@ describe("the real buildings", () => {
 		}
 	});
 
-	test("TD Garden: the Loge's 23 rows, the Balcony's 15, the boxes, the Rafters out over the Balcony under their canopy, the roof's vaults", async () => {
+	test("TD Garden: the Loge's 23 rows behind two on the floor's risers, the Balcony's 15, the boxes, the Rafters out over the Balcony under their canopy, the roof's vaults", async () => {
 		const bowl = await load("bowl-garden.bin");
 		const a = bowl.anchors;
 		const u = bowl.unit;
@@ -658,7 +658,7 @@ describe("the real buildings", () => {
 				upperRows.add(Math.round(z * 2));
 			}
 		}
-		assert.strictEqual(lowerRows.size, 23);
+		assert.strictEqual(lowerRows.size, 25);
 		assert.strictEqual(upperRows.size, 15);
 		// (The bar's stools and the Rafters' benches, round all but the near
 		// side.)

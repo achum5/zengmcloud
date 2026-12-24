@@ -41,9 +41,11 @@ export const TradeBlockedText = ({
 	return (
 		<>
 			You're not allowed to make trades{" "}
-			{phase === PHASE.AFTER_TRADE_DEADLINE
-				? "after the trade deadline"
-				: "now"}
+			{reason === "draft"
+				? "during the draft"
+				: phase === PHASE.AFTER_TRADE_DEADLINE
+					? "after the trade deadline"
+					: "now"}
 			.
 		</>
 	);
@@ -51,7 +53,7 @@ export const TradeBlockedText = ({
 
 // Shown instead of a page about trading, if the user can't trade right now
 export const TradeNotAllowed = ({ reason }: { reason: TradeBlockedReason }) => {
-	if (reason === "phase") {
+	if (reason === "phase" || reason === "draft") {
 		return (
 			<div>
 				<h2>Error</h2>
