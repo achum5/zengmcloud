@@ -1,0 +1,163 @@
+import { assert, describe, test } from "vitest";
+import { ARENA_BOWLS, type Bowl } from "./bowlData.ts";
+import { seatStand, standCamera } from "./cameraView.ts";
+import { parseCamera } from "./cameraSetting.ts";
+import {
+	houseSeats,
+	houseSections,
+	nearestSeat,
+	seatSections,
+	type Seats,
+} from "./seatMap.ts";
+import { sectionPlaces } from "./seatSections.ts";
+import { sitsUp } from "./sightLine.ts";
+
+// A little building: along each side of the court, two decks of three
+// sections, the seats 1.7 feet apart, facing it.
+const ROWS = 6;
+const ACROSS = 10;
+const building = (): Seats => {
+	const seat: number[] = [];
+	const unit = 0.01;
+	for (const way of [-1, 1]) {
+		for (const [back, z] of [
+			[25, 6],
+			[60, 50],
+		] as const) {
+			for (const mid of [15, 47, 79]) {
+				for (let r = 0; r < ROWS; r++) {
+					for (let i = 0; i < ACROSS; i++) {
+						seat.push(
+							(mid + (i - (ACROSS - 1) / 2) * 1.7) / unit,
+							(25 + way * (25 + back + r * 2.8)) / unit,
+							(z + r * 1.2) / unit,
+							(-way / 2) * 32767,
+						);
+					}
+				}
+			}
+		}
+	}
+	return {
+		seats: seat.length / 4,
+		seat: Int16Array.from(seat, Math.round),
+		unit,
+	};
+};
+
+describe("a building's sections, rows and seats", () => {
+	const bowl = building();
+	const sections = seatSections(bowl);
+
+	test("each deck's numbered round it, its rows from the front, every seat in one", () => {
+		assert.deepEqual(
+			sections.map((s) => s.name),
+			[101, 102, 103, 104, 105, 106, 201, 202, 203, 204, 205, 206].map(String),
+		);
+		const all = new Set<number>();
+		for (const { rows } of sections) {
+			assert.deepEqual(
+				rows.map((r) => r.name),
+				["1", "2", "3", "4", "5", "6"],
+			);
+			let last = -Infinity;
+			for (const { seats } of rows) {
+				assert.strictEqual(seats.length, ACROSS);
+				const z = bowl.seat[seats[0]! * 4 + 2]!;
+				assert.isAbove(z, last);
+				last = z;
+				for (const s of seats) {
+					all.add(s);
+				}
+			}
+		}
+		assert.strictEqual(all.size, bowl.seats);
+	});
+
+	test("called what the building's own chart calls them", () => {
+		const names = seatSections(bowl, [
+			{ name: "Club 8", x: 47, y: 85, z: 9 },
+			{ name: "12", x: 15, y: 85, z: 9 },
+		]);
+		const club = names.find((s) => s.name === "Club 8")!;
+		assert.closeTo(club.x, 47, 0.1);
+		assert.closeTo(club.y, 82, 1);
+		assert.strictEqual(club.rows.length, ROWS);
+		assert.isTrue(names.some((s) => s.name === "12"));
+	});
+
+	test("with the chairs on the floor", () => {
+		const house = houseSeats(bowl);
+		const [first, ...rest] = houseSections(bowl);
+		assert.strictEqual(first!.name, "Courtside 1");
+		assert.strictEqual(
+			[first!, ...rest]
+				.flatMap((s) => s.rows)
+				.reduce((n, r) => n + r.seats.length, 0),
+			house.seats,
+		);
+		// (Each looks out at the court.)
+		for (let s = bowl.seats; s < house.seats; s++) {
+			const [x, y, , a] = house.seat.subarray(s * 4, s * 4 + 4);
+			const an = (a! / 32767) * Math.PI;
+			const to = [47 - x! * house.unit, 25 - y! * house.unit] as const;
+			assert.isAbove(to[0] * Math.cos(an) + to[1] * Math.sin(an), 0);
+		}
+	});
+
+	test("every real building's names are for one place each, somewhere in it", () => {
+		for (const key of Object.keys(ARENA_BOWLS)) {
+			for (const { name, x, y, z } of sectionPlaces(key) ?? []) {
+				assert.isAbove(name.length, 0, key);
+				assert.isBelow(Math.hypot(x - 47, y - 25), 300, `${key} ${name}`);
+				assert.isTrue(z > 0 && z < 160, `${key} ${name}`);
+			}
+		}
+	});
+});
+
+describe("watching from a seat", () => {
+	const house = houseSeats(building());
+
+	test("the one nearest the place picked, whatever the building", () => {
+		const s = nearestSeat(house, [47, 80, 6]);
+		assert.closeTo(house.seat[s * 4]! * house.unit, 47, 1);
+		assert.closeTo(house.seat[s * 4 + 1]! * house.unit, 75, 3);
+	});
+
+	test("his eyes over it, on the play, closer in with his lens", () => {
+		const s = nearestSeat(house, [47, 80, 6]);
+		const look = { camX: 60, camY: 20, camZ: 5, camW: 40 };
+		const at = (lens: number) =>
+			standCamera(seatStand(house, s, lens), look as never, 1, 900, 506);
+		const cam = at(1);
+		assert.isAbove(cam.pos.z, house.seat[s * 4 + 2]! * house.unit + 2);
+		assert.deepEqual(cam.seat?.eye, cam.pos);
+		assert.isAbove(cam.fwd.x, 0);
+		assert.isBelow(cam.fwd.y, 0);
+		assert.closeTo(at(2).f / cam.f, 2, 0.05);
+	});
+
+	test("up over a rail in front of him, if he can see over it", () => {
+		const wall = (z: number): Parameters<typeof sitsUp>[0] =>
+			({
+				unit: 1,
+				opaque: 6,
+				index: Uint16Array.from([0, 1, 2, 0, 2, 3]),
+				pos: Int16Array.from([-50, 70, 0, 150, 70, 0, 150, 70, z, -50, 70, z]),
+			}) as unknown as Bowl;
+		const eye = { x: 47, y: 75, z: 40 };
+		assert.strictEqual(sitsUp(wall(30), eye), 0);
+		const up = sitsUp(wall(37), eye);
+		assert.isTrue(up > 0 && up < 3, String(up));
+		assert.strictEqual(sitsUp(wall(80), eye), 0);
+	});
+
+	test("kept only if it is a place", () => {
+		const seat = [47, 80, 6];
+		assert.deepEqual(parseCamera({ spot: "seat", seat }).seat, [47, 80, 6]);
+		for (const bad of [[1, 2], "47", [1, 2, "3"], [1, 2, Number.NaN]]) {
+			assert.isUndefined(parseCamera({ spot: "seat", seat: bad }).seat);
+		}
+	});
+});

@@ -1,5 +1,5 @@
 import type { Moment } from "./scene.ts";
-import { COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
+import { COURT_H, COURT_W, type Pt, type Pt3 } from "./geometry.ts";
 
 // THE CAMERA.
 //
@@ -11,6 +11,7 @@ import { COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
 // World units are feet: x along the court (0 at the left baseline), y across
 // it (0 at the far sideline, 50 at the near one), z up off the floor.
 
+export type SeatHere = { at: Pt3; face: Pt; eye: Pt3 };
 export type Camera = {
 	pos: Pt3;
 	right: Pt3;
@@ -30,6 +31,9 @@ export type Camera = {
 	// How far out past the near sideline its picture ever comes (feet: see
 	// tvCamera.ts tvFoot), if it is known.
 	foot?: number;
+	// Sat in a seat of the building - where it is, the way it faces: all that
+	// is in front of it is in the picture.
+	seat?: SeatHere;
 };
 
 const sub = (a: Pt3, b: Pt3): Pt3 => ({

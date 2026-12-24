@@ -4,6 +4,7 @@ import {
 	depthOf,
 	type Framing,
 	project,
+	type SeatHere,
 	type Shot,
 } from "./camera.ts";
 import {
@@ -11,6 +12,7 @@ import {
 	type CameraSettings,
 	type CameraSpot,
 } from "./cameraSetting.ts";
+import type { Seats } from "./seatMap.ts";
 import { COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
 
 // THE CAMERA WHEREVER WHOEVER IS WATCHING PUTS IT (see cameraSetting.ts):
@@ -48,9 +50,15 @@ export type Stand = {
 	ends?: true;
 	over?: true;
 	tv?: true;
+	seat?: Sat;
 };
+// - `seat`: sat in one, in the stands (see seatStand): which, and how wide he sees (degrees, across a picture as wide as a TV's).
+export type Sat = { seat: SeatHere; wide: number };
 
-export const SPOT_STANDS: Record<Exclude<CameraSpot, "broadcast">, Stand> = {
+export const SPOT_STANDS: Record<
+	Exclude<CameraSpot, "broadcast" | "seat">,
+	Stand
+> = {
 	// The game's own unless another is picked (see cameraSetting.ts): a real
 	// broadcast's game camera, never moving from midcourt: between
 	// where NBA arenas have theirs, solved from the painted lines of their
@@ -122,6 +130,7 @@ export const SPOT_NAMES: Record<CameraSpot, string> = {
 	corner: "Corner",
 	end: "End",
 	overhead: "Overhead",
+	seat: "Seat",
 };
 
 // How far back one may be stood, that way round the floor: out where the
@@ -138,6 +147,10 @@ export const backMost = (around: number): number =>
 export const standOf = (settings: CameraSettings): Stand | undefined => {
 	if (settings.spot === "broadcast") {
 		return undefined;
+	}
+	// (In a building with no seats of its own yet: the game's own.)
+	if (settings.spot === "seat") {
+		return SPOT_STANDS.tv;
 	}
 	const t = settings.tweaks[settings.spot] ?? {};
 	const st: Stand = { ...SPOT_STANDS[settings.spot] };
@@ -163,9 +176,55 @@ export const lensOf = (settings: CameraSettings): number =>
 		? settings.zoom
 		: (settings.tweaks[settings.spot]?.lens ?? 1);
 
+// FROM A SEAT, as whoever is sat in it has it: his eyes this far up from the
+// pan of it (a tall man sat up straight: over the heads in the next few rows
+// down to the floor) and out in front of its back, what he sees as wide as looks
+// natural on a screen - in closer with his lens, as with a pair of
+// binoculars.
+const EYES_UP = 3.3;
+const EYES_OUT = 0.35;
+const SEES = 58;
+export const seatStand = (
+	{ seat, unit }: Seats,
+	at: number,
+	lens: number,
+	// (So much higher, for a sight of the court: see sightLine.ts.)
+	up = 0,
+): Stand => {
+	const a = (seat[at * 4 + 3]! / 32767) * Math.PI;
+	const face = { x: Math.cos(a), y: Math.sin(a) };
+	const his = {
+		x: seat[at * 4]! * unit,
+		y: seat[at * 4 + 1]! * unit,
+		z: seat[at * 4 + 2]! * unit,
+	};
+	const eye = {
+		x: his.x + face.x * EYES_OUT,
+		y: his.y + face.y * EYES_OUT,
+		z: his.z + EYES_UP + up,
+	};
+	return {
+		around: 0,
+		back: 0,
+		height: eye.z,
+		slide: 0,
+		width: 40,
+		seat: { seat: { at: his, face, eye }, wide: across(SEES, 1 / lens) },
+	};
+};
+// (He turns his head to the play, not all the way after it.)
+const HEAD_X = 0.85;
+const HEAD_Y = 0.6;
+
 const MID_X = COURT_W / 2;
 const MID_Y = COURT_H / 2;
 const RAD = Math.PI / 180;
+// An angle (degrees) `k` times as wide across the picture.
+const across = (deg: number, k: number) =>
+	(2 * Math.atan(Math.tan((deg / 2) * RAD) * k)) / RAD;
+// (On a picture taller than a TV's, not so wide, but more of it than its
+// width has it.)
+const TV_ASPECT = 16 / 9;
 
 // How far from the middle of the floor its edge is, the way `a` (radians)
 // goes: out to a sideline, a baseline, or a corner.
@@ -277,6 +336,9 @@ export const standAt = (
 	look: { x: number; y: number },
 	end: number,
 ): Pt3 => {
+	if (st.seat) {
+		return st.seat.seat.eye;
+	}
 	const a = (st.ends && end < 0 ? -st.around : st.around) * RAD;
 	// Out its way, and along its side (to its right, looking in).
 	const ux = Math.sin(a);
@@ -348,11 +410,17 @@ export const standCamera = (
 	const look = { x: op.camX, y: op.camY, z: op.camZ };
 	const pos = standAt(st, look, end);
 	const depth = Math.hypot(look.x - pos.x, look.y - pos.y, look.z - pos.z);
+	const wide = st.seat
+		? 2 *
+			depth *
+			Math.tan((st.seat.wide / 2) * RAD) *
+			Math.min(1.1, Math.sqrt(viewW / viewH / TV_ASPECT))
+		: op.camW;
 	const width = Math.min(
 		2 * depth * Math.tan((WIDEST / 2) * RAD),
-		Math.max(2 * depth * Math.tan((NARROWEST / 2) * RAD), op.camW),
+		Math.max(2 * depth * Math.tan((NARROWEST / 2) * RAD), wide),
 	);
-	return cameraAt(
+	const cam = cameraAt(
 		pos,
 		{ x: look.x, y: look.y, z: look.z, width },
 		viewW,
@@ -360,6 +428,10 @@ export const standCamera = (
 		false,
 		OWN_FRAMING,
 	);
+	if (st.seat) {
+		cam.seat = st.seat.seat;
+	}
+	return cam;
 };
 
 // Which end the ball is at, for a camera that goes round to it: the one it
@@ -443,9 +515,10 @@ export const ownShot = (
 	lens: number,
 ): Shot => {
 	const width = f.pid === undefined ? (st?.width ?? 0) : ON_HIM_WIDTH;
+	const turns = st?.seat && f.pid === undefined;
 	return {
-		x: f.x,
-		y: f.y,
+		x: turns ? MID_X + (f.x - MID_X) * HEAD_X : f.x,
+		y: turns ? MID_Y + (f.y - MID_Y) * HEAD_Y : f.y,
 		z: f.z,
 		width: width / lens,
 		loose: true,
@@ -461,6 +534,8 @@ export const FOLLOW_RATES = {
 	// (The man on the broadcast's camera, who zooms once and holds it: see
 	// tvCamera.ts.)
 	tv: { pan: 5.6, across: 4.2, zoom: 2.2 },
+	// (A head turning, not a camera on its mount.)
+	seat: { pan: 3.4, across: 3 },
 } as const;
 
 // WHETHER THE NEAR SIDE OF THE BUILDING IS IN THE PICTURE (the stands

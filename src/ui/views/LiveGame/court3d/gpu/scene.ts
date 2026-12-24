@@ -1,4 +1,5 @@
 import { detailNow, detailTop } from "../detail.ts";
+import { butFor } from "../nearRowPeople.ts";
 import { cardHow } from "../far/cardWire.ts";
 import { farOf } from "../far/farCard.ts";
 import { coarseHere } from "../here.ts";
@@ -544,6 +545,10 @@ const WARM_MEN_MS = 6;
 // as well, at this look.)
 const CARD_PARTS_AT = 2;
 const BENCH_CARD_EVERY = 6;
+// (Round the seat it is watched from, so many people at most themselves, none
+// further off than so many feet: see nearRowPeople.ts peopleRound.)
+const ROUND_SEAT = { far: 38, most: 300 } as const;
+const ROUND_SEAT_LEAN = { far: 18, most: 70 } as const;
 export type GpuScene = Scene;
 
 // A card, on the canvas the game is shown on - undefined if there is none to
@@ -1861,6 +1866,18 @@ export const prepGpu = (
 			menAt = { g, rows, soft, glossy };
 		}
 		const look = bowlLookOf(f);
+		// (Sat in one of its seats: whoever is round him there himself.)
+		const round =
+			look && cam.seat !== undefined && people
+				? f.arena.bowl!.round?.(
+						cam.seat,
+						(detailNow().lean ? ROUND_SEAT_LEAN : ROUND_SEAT).far,
+						(detailNow().lean ? ROUND_SEAT_LEAN : ROUND_SEAT).most,
+					)
+				: undefined;
+		if (round) {
+			look!.round = round.within;
+		}
 		const bowl =
 			look !== undefined &&
 			cut !== "bowl" &&
@@ -1868,6 +1885,7 @@ export const prepGpu = (
 		if (look !== undefined && cut !== "bowl" && (!bowl || bowlComing(gl))) {
 			wants("bowl");
 		}
+		const among = !!bowl && cam.seat !== undefined;
 		// Or a room of its own (see Venue.room), the men to go behind what of
 		// it is in front of them - a board of its own showing the game.
 		f.venue?.board?.(f.score, f.clock ?? "", f.period ?? "");
@@ -1917,12 +1935,22 @@ export const prepGpu = (
 				bowl ? f.arena.bowl!.data : undefined,
 				FLOOR_EDGE.x0,
 			);
-			gl.depthFunc(endsBack ? gl.LEQUAL : gl.ALWAYS);
-			gl.depthMask(!endsBack);
+			// From a seat in the stands, behind all that is between it and the
+			// floor: the rows down in front, their heads, a rail, a deck over it.
+			const behind = endsBack || among;
+			gl.depthFunc(behind ? gl.LEQUAL : gl.ALWAYS);
+			gl.depthMask(!behind);
+			if (among) {
+				gl.clearStencil(0);
+				gl.clear(gl.STENCIL_BUFFER_BIT);
+				gl.enable(gl.STENCIL_TEST);
+				gl.stencilFunc(gl.ALWAYS, 1, 0xff);
+				gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+			}
 			// (Tested, it is still over the bowl's own floor where that lies
 			// level with it - a gym's, Cameron Indoor's, its wood out to the
 			// walls under the court too - nudged that little nearer.)
-			if (endsBack) {
+			if (behind) {
 				gl.enable(gl.POLYGON_OFFSET_FILL);
 				gl.polygonOffset(-2, -8);
 			}
@@ -1999,6 +2027,24 @@ export const prepGpu = (
 				gl.disable(gl.BLEND);
 			}
 			gl.disable(gl.POLYGON_OFFSET_FILL);
+			// (Where the floor is what he sees, it is behind all that is on it,
+			// as for any camera - and only there: the rest of the building
+			// stays in front of what is behind it.)
+			if (among) {
+				gl.stencilFunc(gl.EQUAL, 1, 0xff);
+				gl.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO);
+				gl.colorMask(false, false, false, false);
+				gl.depthFunc(gl.ALWAYS);
+				gl.depthMask(true);
+				gl.depthRange(1, 1);
+				floorFan(sc, corner, hole, [0, 0, 0]);
+				if (court) {
+					flatQuad(sc, court.x, court.y, court.x + court.w, court.y + court.h);
+				}
+				gl.depthRange(0, 1);
+				gl.colorMask(true, true, true, true);
+				gl.disable(gl.STENCIL_TEST);
+			}
 		}
 		gl.depthFunc(gl.LEQUAL);
 		gl.depthMask(true);
@@ -2007,7 +2053,7 @@ export const prepGpu = (
 		// table they stand in front of - not, say, the floor in front of the
 		// basket's stand, nearer than its rim, hiding the foot of it. Not a
 		// room's: its seats are in front of the men in them.)
-		if (!roomed) {
+		if (!roomed && !among) {
 			gl.clear(gl.DEPTH_BUFFER_BIT);
 		}
 		lap("bowl");
@@ -2042,19 +2088,24 @@ export const prepGpu = (
 			);
 			if (people) {
 				const here = everybody(
-					seated ? f.arena.courtside?.fans : undefined,
+					seated && f.arena.courtside
+						? cam.seat
+							? butFor(f.arena.courtside.fans, cam.seat)
+							: f.arena.courtside.fans
+						: undefined,
 					tabled ? tablePeopleOf(f) : undefined,
-					rows > 0 ? stands!.front : undefined,
+					rows > 0 ? stands!.front : round?.people,
 				);
 				peopleDraw(gl, people, here, m, courtsideNow(f), {
 					...propsView,
 					light: stands?.data.down.seats ?? 1,
-					rows,
+					sat: among,
+					rows: round ? round.people.length : rows,
 					taken:
-						rows > 0
+						rows > 0 || round
 							? takenAt(stands!.crowd, shareAt(stands!.crowd, look!.full))
 							: 0,
-					lit: rows > 0 ? rowsLight(stands!.data.rows, rows).rows : undefined,
+					lit: rows > 0 ? rowsLight(stands!.data.rows, rows).rows : round?.lit,
 				});
 				if (sc.on.men) {
 					menUnknown(sc.on.men, true);
@@ -2187,7 +2238,8 @@ export const prepGpu = (
 				const once = onceOf();
 				gl.clearStencil(0);
 				gl.clear(gl.STENCIL_BUFFER_BIT);
-				if (!matte && !plain) {
+				// (Not over the heads in front, if he is sat among them.)
+				if (!matte && !plain && !among) {
 					shineOn(g, false, once);
 				}
 				lap("under", "shine");

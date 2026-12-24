@@ -1,5 +1,7 @@
 import {
 	Fragment,
+	lazy,
+	Suspense,
 	useEffect,
 	useLayoutEffect,
 	useRef,
@@ -31,6 +33,13 @@ import { backMost, lensOf, SPOT_NAMES, standOf } from "./court3d/cameraView.ts";
 import { setPacing, usePacing } from "./court3d/pacing.ts";
 import { COURT3D_SPEEDS } from "./court3d/setting.ts";
 import { useCourt3DSpeed } from "./court3d/speedSetting.ts";
+
+// (With every seat of the building, and its sections' names: only for whoever
+// goes looking for one.)
+const SeatPicker = lazy(() => import("./SeatPicker.tsx"));
+const SeatName = lazy(() =>
+	import("./SeatPicker.tsx").then((m) => ({ default: m.SeatName })),
+);
 
 // THE 3D GAME'S SETTINGS, under the gear, the way a video player has them: a
 // short list of what is set to what, each opening the list of what it can
@@ -178,6 +187,13 @@ const WatchMenu = ({
 	// Whole possessions, or on to the last seconds before the action (see
 	// pacing.ts) - read by the court as it draws.
 	const { whole } = usePacing();
+
+	// The chart of the building's seats, open over it all.
+	const [seating, setSeating] = useState(false);
+	const pickSeat = () => {
+		close();
+		setSeating(true);
+	};
 
 	const close = () => {
 		setOpen(false);
@@ -353,7 +369,8 @@ const WatchMenu = ({
 	);
 
 	// The camera: where it stands (and as moved), what it follows.
-	const stand = standOf(cam);
+	const seated = cam.spot === "seat";
+	const stand = seated ? undefined : standOf(cam);
 	const lens = lensOf(cam);
 	const broadcastCam = cam.spot === "broadcast";
 	const tweaked = cam.tweaks[cam.spot] !== undefined;
@@ -464,6 +481,17 @@ const WatchMenu = ({
 			<>
 				{back("Camera")}
 				{row("spot", "Spot", SPOT_NAMES[cam.spot])}
+				{seated ? (
+					<button type="button" className="watch-menu-row" onClick={pickSeat}>
+						<span className="watch-menu-name">Section</span>
+						<span className="watch-menu-value">
+							<Suspense fallback={null}>
+								<SeatName place={cam.seat} />
+							</Suspense>
+						</span>
+						<Chevron />
+					</button>
+				) : null}
 				{followable
 					? row(
 							"follow",
@@ -550,7 +578,11 @@ const WatchMenu = ({
 						SPOT_NAMES[spot],
 						spot === cam.spot,
 						() => {
-							setCamera({ spot });
+							if (spot === "seat") {
+								pickSeat();
+							} else {
+								setCamera({ spot });
+							}
 						},
 						"camera",
 					),
@@ -664,6 +696,15 @@ const WatchMenu = ({
 				>
 					{body}
 				</div>
+			) : null}
+			{seating ? (
+				<Suspense fallback={null}>
+					<SeatPicker
+						onHide={() => {
+							setSeating(false);
+						}}
+					/>
+				</Suspense>
 			) : null}
 		</div>
 	);
