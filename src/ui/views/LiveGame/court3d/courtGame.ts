@@ -257,6 +257,9 @@ export type CourtGame = {
 	headsPlan: HeadsPlan | undefined;
 	// The next part of the game, and the one last drawn (see onTl).
 	nextTl: Staged | undefined;
+	// (Its key plays, of the game that far: what comes after the one shown, if
+	// that is in it.)
+	nextPlan: KeySegment[] | undefined;
 	drawnTl: CourtTimeline | undefined;
 	gameOnScreen: boolean;
 	framesBegun: number;
@@ -311,6 +314,17 @@ export const memoCell = <T>() => {
 			value = make();
 		}
 		return value;
+	};
+};
+// The same, the last two of them kept: one for the game as it is shown, one for
+// the next part of it, soon to be.
+export const memoTwo = <T>() => {
+	let kept: { cell: Deps; value: T }[] = [];
+	return (deps: readonly unknown[], make: () => T): T => {
+		const had = kept.find(({ cell }) => !changed({ ...cell }, deps));
+		const now = had ?? { cell: { was: deps }, value: make() };
+		kept = [now, ...kept.filter((x) => x !== now)].slice(0, 2);
+		return now.value;
 	};
 };
 
@@ -397,9 +411,9 @@ export const makeCourtGame = ({
 	const showSceneOf = memoCell<Authored | undefined>();
 	const pregameOf = memoCell<Warmup | undefined>();
 	const clocksOf = memoCell<ReturnType<typeof buildClocks> | undefined>();
-	const keyPlanOf = memoCell<KeySegment[] | undefined>();
+	const keyPlanOf = memoTwo<KeySegment[] | undefined>();
 	const clockPlanOf = memoCell<ClockReel | undefined>();
-	const clockOf = memoCell<ClockSegment[] | undefined>();
+	const clockOf = memoTwo<ClockSegment[] | undefined>();
 	const partsOfGame = memoCell<ReturnType<typeof partsOf>>();
 	const fpOf = memoCell<string | undefined>();
 	const stagedOf = memoCell<{ from: number; to: number } | undefined>();
@@ -451,6 +465,7 @@ export const makeCourtGame = ({
 		pictureUp: false,
 		headsPlan: undefined,
 		nextTl: undefined,
+		nextPlan: undefined,
 		drawnTl: undefined,
 		gameOnScreen: false,
 		framesBegun: 0,
@@ -705,47 +720,65 @@ export const makeCourtGame = ({
 						})
 					: undefined,
 		);
-		const reel = clockOf([clockPlan, timeline], () =>
-			clockPlan && events
-				? clockSegments(clockPlan, timeline, events.length)
-				: undefined,
-		);
-		keyPlan = keyPlanOf(
-			[
-				timeline,
-				events,
-				picks,
-				keyPlays,
-				condensed,
-				rate,
-				numPeriods,
-				spread,
-				neutralSite,
-				gid,
-				gender,
-				reel,
-			],
-			(): KeySegment[] | undefined =>
-				reel
-					? reel.filter((x) => !x.rest)
-					: timeline && events && picks
-						? planPicks(timeline, events, picks)
-						: timeline && events && condensed
-							? planCondensed(timeline, events)
-							: timeline && events && keyPlays?.settings.on
-								? planKeyPlays(timeline, events, keyPlays.settings, {
-										rate,
-										numPeriods,
-										gender,
-										...(gid === undefined ? {} : { gid }),
-										mine: keyPlays.mine,
-										// (Who was expected to win, by how much - see
-										// winProb.ts. No home team on a neutral floor.)
-										...(typeof spread === "number" ? { spread } : {}),
-										...(neutralSite ? { edge: 0 } : {}),
-									})
-								: undefined,
-		);
+		const reelOf = (tl: Staged | undefined) =>
+			clockOf([clockPlan, tl], () =>
+				clockPlan && events
+					? clockSegments(clockPlan, tl, events.length)
+					: undefined,
+			);
+		const planOf = (
+			tl: Staged | undefined,
+			reel: ClockSegment[] | undefined,
+		): KeySegment[] | undefined =>
+			keyPlanOf(
+				[
+					tl,
+					events,
+					picks,
+					keyPlays,
+					condensed,
+					rate,
+					numPeriods,
+					spread,
+					neutralSite,
+					gid,
+					gender,
+					reel,
+				],
+				() =>
+					reel
+						? reel.filter((x) => !x.rest)
+						: tl && events && picks
+							? planPicks(tl, events, picks)
+							: tl && events && condensed
+								? planCondensed(tl, events)
+								: tl && events && keyPlays?.settings.on
+									? planKeyPlays(tl, events, keyPlays.settings, {
+											rate,
+											numPeriods,
+											gender,
+											...(gid === undefined ? {} : { gid }),
+											mine: keyPlays.mine,
+											// (Who was expected to win, by how much - see
+											// winProb.ts. No home team on a neutral floor.)
+											...(typeof spread === "number" ? { spread } : {}),
+											...(neutralSite ? { edge: 0 } : {}),
+										})
+									: undefined,
+			);
+		// (The next part of it in, to be gone on into: the plays of the game
+		// that far, the next of them worked out ahead on it - see courtFrames.ts
+		// cutSoon.)
+		const more =
+			timeline &&
+			stagedTl &&
+			stagedTl !== timeline &&
+			goesOn(timeline, stagedTl)
+				? stagedTl
+				: undefined;
+		g.nextPlan = more && planOf(more, reelOf(more));
+		const reel = reelOf(timeline);
+		keyPlan = planOf(timeline, reel);
 		// The reel goes on in a part still to come (see show.ts keyMore): a
 		// game staged only so far - a recap's, if its last play isn't in yet.
 		const keyMore =

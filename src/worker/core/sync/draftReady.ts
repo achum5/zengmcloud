@@ -66,6 +66,7 @@ import {
 	type ReadyPosition,
 } from "./stepClaim.ts";
 import { onTheClockText, teamPlace } from "./newsNotices.ts";
+import { nudgeId, stageKeyNow } from "./nudgeId.ts";
 import { stillSyncOwner, syncRunId } from "./instanceOwner.ts";
 import { runIsGone } from "./runAlive.ts";
 import { StepTurns, type TurnOutcome } from "./stepTurn.ts";
@@ -758,21 +759,6 @@ export const readyTakenBackByTrade = (
 	return takenBack;
 };
 
-// The state a nudge is about, as the id its notification doc is written under
-// (see above). A ready taken back by a trade is a new state - the league's
-// trade mark is in it - so the holdout hears about it even when the same team
-// was nudged for the same step before. Exported for tests.
-export const nudgeId = (
-	kind: "holdout" | "clock",
-	stageKey: string,
-	step: number,
-	tid: number,
-	tradeMark = "",
-): string =>
-	`phaseReady-${kind}-${stageKey}-${step}-${tid}${
-		kind === "holdout" && tradeMark !== "" ? `-${tradeMark}` : ""
-	}`;
-
 // Should THIS device tell the team on the clock that the draft is waiting on
 // them? The room genuinely stops on a human pick - the evaluator refuses to
 // advance past one (see the advance guard below) - so the person on the clock
@@ -872,7 +858,7 @@ const maybeNotifyLastHoldout = async (
 		tradeMark,
 	);
 
-	let teamName = "you";
+	let teamName: string | undefined;
 	try {
 		teamName = teamPlace(await idb.cache.teams.getAll(), holdoutTid).text;
 	} catch {
@@ -884,10 +870,18 @@ const maybeNotifyLastHoldout = async (
 			title: "Everyone's ready but you",
 			body: `${
 				byTrade ? "A trade took back your ready. " : ""
-			}The league is waiting on ${teamName} to ${stage.waitingTo}.`,
+			}The league is waiting on ${teamName ?? "you"} to ${stage.waitingTo}.`,
 			targetTids: [holdoutTid],
 			path: holdoutNotifPath(g.get("phase")),
 			onceId: key,
+			post: {
+				title: `The league is waiting on ${teamName ?? "one more GM"}`,
+				body: `${
+					byTrade ? "A trade took back their ready. " : ""
+				}Everyone else is ready to ${stage.waitingTo}.`,
+				color: holdoutTid,
+				asks: [holdoutTid],
+			},
 		});
 		syncDebugLog(
 			sent === false
@@ -932,7 +926,7 @@ const maybeNotifyOnTheClock = async (
 
 	try {
 		const sent = await engine.publishNotification({
-			...(await onTheClockText(stage.nextStep)),
+			...(await onTheClockText(stage.nextStep, tid)),
 			targetTids: [tid],
 			path: "draft",
 			onceId: key,
@@ -1141,8 +1135,6 @@ export const nudgeDraftReady = () => {
 	readyProbedAt = 0;
 	void evaluate();
 };
-
-const stageKeyNow = (): string => `${g.get("season")}-${g.get("phase")}`;
 
 // WHY THE READY-UP IS OFF THE SCREEN, in the log whenever the reason changes.
 // "The ready button isn't there" was reported often with nothing to say why
