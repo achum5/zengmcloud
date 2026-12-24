@@ -16,6 +16,32 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2132,
+		date: "2026-12-24",
+		text: "A multiplayer league's server now stops itself before it could cost much. If it locks up, it restarts. If it has used too much, it stops for some hours, the league sees when it's back, and it carries on from where it was. Google has a limit of its own for it as well now. Already set yours up? Run the setup command again to turn this on.",
+	},
+	{
+		n: 2131,
+		date: "2026-12-24",
+		text: "With Steadier 3D (Test) on, phones keep more finished frames ready, so short pauses while the phone clears its memory shouldn't be seen, above all in a game's first minute. Also fixed: a referee who was handed the ball and passed it straight on could break the 3D picture.",
+	},
+	{
+		n: 2130,
+		date: "2026-12-24",
+		text: "Multiplayer leagues with their own server now save themselves every day and at the end of every season. A commissioner can rewind the league to any of those saves on the Multiplayer page. Everyone sees who did it, and it can be undone, so nobody can wipe out a season or a title for good. Each GM's device keeps a few saves of its own too, under Advanced.",
+	},
+	{
+		n: 2129,
+		date: "2026-12-24",
+		text: "On phones, links work the way they do in regular BBGM: tap one and it gets a normal underline, not a faint one.",
+		quiet: true,
+	},
+	{
+		n: 2128,
+		date: "2026-12-24",
+		text: "The question marks on the multiplayer screens now walk you through everything step by step, with pictures of what you'll see: setting up a server, getting your friends in, playing on another device, making somebody a commissioner, and posting to Discord.",
+	},
+	{
 		n: 2127,
 		date: "2026-12-24",
 		text: "A new multiplayer league's server no longer stops after 90 days. Google starts new accounts on a free trial, and setting up the server now includes the one button that ends it. Already set yours up? Run the setup command again and it takes you there.",

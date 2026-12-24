@@ -204,6 +204,9 @@ export const kindOf = (v: ArrayBufferView): number => {
 // (A list longer than this, bytes: beside the rest, on its own - see
 // CardFrame `big`.)
 export const BIG_BYTES = 256 * 1024;
+// (And one sent every frame - see follow.ts: this, less two for each place
+// there is for one; one less again, only how far it has moved on.)
+export const FOLLOWED = -3;
 
 // A FRAME'S WORTH of what the card is told: the numbers, `n` of them, and
 // whatever is no number beside them (a shader's words, a name, a picture, a

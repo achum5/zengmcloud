@@ -212,6 +212,7 @@ import {
 	getLeagueAgain,
 	joinLeague,
 	lookInLeague,
+	openDeviceSave,
 } from "../core/sync/joinLeague.ts";
 import {
 	connectDiscord,
@@ -223,6 +224,7 @@ import {
 	takeTeam,
 	whoIsHere,
 } from "../core/sync/roomKeeper.ts";
+import { deviceSaves } from "../core/sync/deviceSaves.ts";
 import { startOnServer } from "../core/sync/serverStart.ts";
 import { inOnlineLeague } from "../core/sync/inOnlineLeague.ts";
 import { resetSingleGameSims } from "../core/sync/afterActionHook.ts";
@@ -469,6 +471,7 @@ import type { GenOrderResult } from "../core/draft/genOrder.ts";
 import { allowCrossingNextSimStop } from "../core/sync/tradeDeadlineGate.ts";
 import {
 	askServerForAutoPlay,
+	askServerToRewind,
 	endLeagueOnServer,
 	simmedByServer,
 } from "../core/sync/leagueServer.ts";
@@ -9602,6 +9605,9 @@ const api = {
 		lookInLeague,
 		joinLeague: whileWorkerBusy(joinLeague),
 		getLeagueAgain: whileWorkerBusy(getLeagueAgain),
+		getDeviceSaves: (lid: number) => deviceSaves.of(lid),
+		openDeviceSave: whileWorkerBusy(openDeviceSave),
+		rewindLeague: whileWorkerBusy(askServerToRewind),
 		readyForLink,
 		letGoOfTeam,
 		takeTeam,

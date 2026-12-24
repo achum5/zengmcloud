@@ -7,11 +7,14 @@ const COPIED_DURATION = 2000;
 export const CopyableText = ({
 	className,
 	description,
+	help,
 	label,
 	value,
 }: {
 	className?: string;
 	description?: ReactNode;
+	// A HelpPopover, beside the label
+	help?: ReactNode;
 	label: string;
 	value: string;
 }) => {
@@ -35,6 +38,7 @@ export const CopyableText = ({
 			<label className="form-label" htmlFor={id}>
 				{label}
 			</label>
+			{help}
 			<div className="input-group">
 				<input
 					id={id}

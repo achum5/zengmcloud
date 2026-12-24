@@ -85,6 +85,16 @@ export class Boards {
 		this.ready[`team${tid}`] = entry;
 	}
 
+	// Nobody's any more.
+	async clear() {
+		for (const key of Object.keys(await this.room.readyUps())) {
+			this.ready[key] = null;
+		}
+		for (const key of Object.keys(await this.room.faBoards())) {
+			this.wanted[key] = null;
+		}
+	}
+
 	async setWanted(entry: FaBoardEntry | null) {
 		const tid = g.get("userTid");
 		const there = { ...(await this.room.faBoards()), ...this.wanted };
@@ -158,12 +168,15 @@ export const hear = async (
 export const isStop = ({ type, name }: ServerCall) =>
 	type === "playMenu" && (name === "stop" || name === "stopAuto");
 
+// What a commissioner asks of the server itself, and not of the game.
+const ASKS_SERVER = new Set(["autoPlay", "rewind"]);
+
 // Whether it's played with the others that have come in, as a move of a team
 // is - and whatever is only turned down. What only a commissioner may ask for
 // goes by itself: it can be a sim.
 export const isMove = ({ name, call, commissioner }: Heard) =>
 	!commissioner ||
-	(name !== "autoPlay" &&
+	(!ASKS_SERVER.has(name) &&
 		!(
 			call &&
 			(isStop(call) || whoAsksFor(call.type, call.name) === "commissioner")
@@ -181,7 +194,7 @@ export const whyNot = (
 	if (name === "takeTeam" || name === "freeTeam") {
 		return;
 	}
-	if (name === "autoPlay") {
+	if (ASKS_SERVER.has(name)) {
 		return commissioner ? undefined : ONLY_COMMISSIONERS;
 	}
 	const who =

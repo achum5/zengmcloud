@@ -355,6 +355,24 @@ describe("a league with a server", () => {
 		]);
 	});
 
+	test("while the server is shut for what it costs, nothing is sent to it", async () => {
+		room.enter();
+		const url = room.server.url;
+		room.server = { url, resting: Date.now() + 60_000 };
+		await leagueServerChanged();
+		assert.isDefined(local.serverResting);
+		const { why } = await askServerToCall("main", "draftUser", 1, {});
+		assert.match(why!, /spending limit/);
+		assert.strictEqual(room.sent.size, 0);
+
+		room.answerWith = async () => ({ ok: true });
+		room.server = { url };
+		await leagueServerChanged();
+		assert.isUndefined(local.serverResting);
+		const answer = await askServerToCall("main", "draftUser", 1, {});
+		assert.isUndefined(answer.why);
+	});
+
 	test("a league mate's device shows no sim of the server's", async () => {
 		room.enter();
 		room.server = { ...room.server, simming: "Playing (30 days left)" };
@@ -387,6 +405,45 @@ describe("a league with a server", () => {
 		} finally {
 			(idb as any).meta = before;
 		}
+	});
+
+	test("a rewind is told everybody who had the league, once", async () => {
+		const at = Date.now() - 1000;
+		const shown = vi.spyOn(toUI, "toUIWithoutWaiting");
+		const told = async (row: any) => {
+			const before = idb.meta;
+			shown.mockClear();
+			(idb as any).meta = {
+				get: async () => ({ ...row }),
+				put: async (_store: string, now: any) => {
+					Object.assign(row, now);
+				},
+			};
+			try {
+				await leagueServerChanged();
+				await leagueServerChanged();
+			} finally {
+				(idb as any).meta = before;
+			}
+			return shown.mock.calls
+				.filter(([name]) => name === "showNotification")
+				.map(([, [{ text }]]: any) => text);
+		};
+		room.server.rewound = {
+			at,
+			by: "Sam (BOS)",
+			to: { at, text: "2027 regular season, day 12" },
+		};
+		room.enter();
+		const [text, ...more] = await told({ lid: 12 });
+		assert.match(
+			text,
+			/^Sam \(BOS\) rewound the league to .* \(2027 regular season, day 12\)\.$/,
+		);
+		assert.isEmpty(more);
+		// (One that got the league since has nothing to hear.)
+		assert.isEmpty(await told({ lid: 12, created: new Date() }));
+		vi.restoreAllMocks();
 	});
 
 	test("it is woken for a change only when it waits for one", async () => {

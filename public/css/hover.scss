@@ -215,7 +215,7 @@ a:where(:hover):where(:has(> :is(div, img, svg, picture))) {
 // or not, so a phone shows what was tapped until its page opens. League mates
 // have missed it twice (11-25 and 12-24, 2026): a new class's own
 // text-decoration: none can't take it off (!important), only a place on one of
-// these two lists can. (hover.test.ts holds this.)
+// these two lists can. (tools/build/tapLine.test.ts holds this.)
 
 // Buttons and tiles, which aren't words: as they are.
 $tap-buttons: ".btn, .nav-link, .navbar-brand, .dropdown-item, .list-group-item, .page-link, .league-date-tile-link, .sidebar a, .tbd, .news-filter, .lh-week-day, .live-score, .mb-arrow, .social-nav-item, .social-me, .social-back, .btn-social-follow, .btn-social-outline, .sb-tabs a, .link-preview-touch";

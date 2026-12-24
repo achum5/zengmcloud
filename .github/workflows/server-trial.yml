@@ -14,7 +14,8 @@ name: Try the league server
 #
 # run: days by themselves and robot GMs. soak: how that league has got on
 # since. cold: waking up after a sleep (45 minutes). demo: a league to open in
-# the game.
+# the game. limit: a server that has reached what it may cost, on one made for
+# it and taken away after.
 on:
   push:
     branches: [claude/**]
@@ -23,7 +24,7 @@ on:
     inputs:
       try:
         type: choice
-        options: [run, soak, cold, demo]
+        options: [run, soak, cold, demo, limit]
         default: run
 
 permissions:
@@ -48,8 +49,10 @@ jobs:
           ASKED: ${{ inputs.try }}
         run: |
           TRY="${ASKED:-$(cat server/trial/TRY)}"
-          [[ "$TRY" =~ ^(run|soak|cold|demo)$ ]]
+          [[ "$TRY" =~ ^(run|soak|cold|demo|limit)$ ]]
           echo "TRY=$TRY" >> "$GITHUB_ENV"
+          # (On a server of its own: the others go on as they are.)
+          [ "$TRY" != limit ] || echo "CALLED=limited" >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
           cache: true

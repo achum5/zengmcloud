@@ -1,7 +1,13 @@
 import { expect, test, vi } from "vitest";
 import type { Seen } from "../broadcastFrames.ts";
 import { makePace } from "../pace.ts";
-import { makeScreen, nextSeen, runAhead, slipAfter } from "./aheadOfScreen.ts";
+import {
+	makeHand,
+	makeScreen,
+	nextSeen,
+	runAhead,
+	slipAfter,
+} from "./aheadOfScreen.ts";
 import type { ScreenSays } from "./cardWire.ts";
 
 const BEAT = 1000 / 60;
@@ -128,7 +134,8 @@ test("out of the black: as many frames in hand as ever before anything is seen",
 	expect(sent[3]!.hand).toBeLessThan(40);
 	for (const k of [4, 5, 6, 7, 8, 9, 10, 11, 12, 13]) {
 		expect(sent[k]!.hand).toBeGreaterThan(170);
-		expect(sent[k]!.hand).toBeLessThan(230);
+		// (More of them only little by little once it is seen.)
+		expect(sent[k]!.hand).toBeLessThan(k <= 8 ? 230 : 300);
 	}
 	// (No moment of what is seen left out: gone on evenly from the first.)
 	for (const k of [10, 11, 12, 13]) {
@@ -136,4 +143,89 @@ test("out of the black: as many frames in hand as ever before anything is seen",
 		expect(on).toBeGreaterThan(BEAT * 0.9);
 		expect(on).toBeLessThan(BEAT * 1.6);
 	}
+});
+
+// (A frame begun every so often, from `at` on, with as many in hand as asked
+// for.)
+const going = (
+	hand: ReturnType<typeof makeHand>,
+	at: number,
+	till: number,
+): number => {
+	for (; at < till; at += BEAT) {
+		hand.left(at, hand.wanted(at));
+	}
+	return at;
+};
+
+test("enough in hand for a full clear of memory, till a minute goes by with none", () => {
+	const hand = makeHand();
+	expect(hand.wanted(0)).toBe(450);
+	let at = going(hand, 0, 59_000);
+	expect(hand.wanted(at)).toBe(450);
+	at = going(hand, at, 61_000);
+	expect(hand.wanted(at)).toBe(200);
+});
+
+test("as many in hand as the longest stop of the last minute used up", () => {
+	const hand = makeHand();
+	let at = going(hand, 0, 70_000);
+	// (All of them gone and 100 ms late; made good again.)
+	hand.left(at, -100);
+	expect(hand.wanted(at)).toBe(360);
+	for (let left = -90; left < 360; left += 10) {
+		at += BEAT;
+		hand.left(at, left);
+	}
+	expect(hand.wanted(at)).toBe(360);
+	// (A shorter one after: not for that one, till the longer is long ago.)
+	at = going(hand, at, 100_000);
+	hand.left(at, hand.wanted(at) - 200);
+	at = going(hand, at, 132_000);
+	expect(hand.wanted(at)).toBe(260);
+	at = going(hand, at, 162_000);
+	expect(hand.wanted(at)).toBe(200);
+});
+
+test("not on the move, or not seen: no stop", () => {
+	const hand = makeHand();
+	const at = going(hand, 0, 70_000);
+	hand.afresh();
+	hand.left(at, -5000);
+	hand.left(at + BEAT, 100);
+	hand.left(at + 2 * BEAT, 200);
+	expect(hand.wanted(at)).toBe(200);
+});
+
+test("everything stopped for a third of a second, a phone's full clear of memory: none of it seen", async () => {
+	const screen = makeScreen();
+	screen.at = performance.now();
+	const left: number[] = [];
+	const stop = runAhead({
+		seen: { hidden: false, onScreen: true } as Seen,
+		screen,
+		pacing: makePace(performance.now()),
+		still: () => false,
+		held: () => false,
+		resumed: () => {},
+		tick: () => {
+			// (Three frames of over a tenth of a second, once those before them
+			// have had time to get as far ahead as they go: as on Alex's iPhone,
+			// where the rest take 5 ms.)
+			const n = left.length;
+			const till = performance.now() + (n >= 90 && n < 93 ? 115 : 5);
+			while (performance.now() < till) {}
+			screen.sent.length = 0;
+		},
+		send: (t) => {
+			if (t !== undefined) {
+				left.push(t - performance.now());
+			}
+		},
+	});
+	await vi.waitFor(() => expect(left.length).toBeGreaterThan(110), {
+		timeout: 8000,
+	});
+	stop();
+	expect(Math.min(...left.slice(90, 110))).toBeGreaterThan(20);
 });

@@ -1,5 +1,5 @@
 import { afterAll, assert, beforeAll, test } from "vitest";
-import { PHASE } from "../../../common/constants.ts";
+import { LEAGUE_DATABASE_VERSION, PHASE } from "../../../common/constants.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
 import { createArenaLeague } from "../../../test/arena/runLeague.ts";
 import { differences, dump, loadLeague } from "../../../test/twoDevices.ts";
@@ -88,6 +88,50 @@ test("the league laid down from its copy is the league", async () => {
 	assert.strictEqual(await readAppliedVersion(), 12);
 	await game.play(1, conditions);
 	assert.isAbove((await idb.league.getAll("games")).length, 0);
+}, 600_000);
+
+test("a copy kept since before the game's last update opens as it is now", async () => {
+	const pieces = await packLeague(idb.league);
+	const now = await dump(idb.league);
+	const text = await new Response(
+		new Blob(pieces as any)
+			.stream()
+			.pipeThrough(new DecompressionStream("gzip")),
+	).text();
+	const [head, ...rows] = text.split("\n");
+	const old = JSON.parse(head!);
+	old.database -= 1;
+	old.layout.db -= 1;
+	// (A store that has come since.)
+	const store = old.layout.stores.pop().name;
+	const at = rows.indexOf(JSON.stringify({ store }));
+	const next = rows.findIndex((row, i) => i > at && row.startsWith('{"'));
+	const packed = new Uint8Array(
+		await new Response(
+			new Blob([
+				[JSON.stringify(old), ...rows.toSpliced(at, next - at)].join("\n"),
+			])
+				.stream()
+				.pipeThrough(new CompressionStream("gzip")),
+		).arrayBuffer(),
+	);
+	await layLeague({ lid: 9975, pieces: from([packed]), userTid: 7 });
+	const db = await connectLeague(9975);
+	const then = await dump(db);
+	assert.strictEqual(db.version, LEAGUE_DATABASE_VERSION);
+	db.close();
+	assert.isUndefined(
+		then.get("gameAttributes")!.get(JSON.stringify("syncV2Room")),
+	);
+	assert.deepEqual(
+		differences(now, then).filter(
+			(line) =>
+				!line.startsWith("gameAttributes") &&
+				!line.startsWith("trade ") &&
+				!line.startsWith(store),
+		),
+		[],
+	);
 }, 600_000);
 
 test("a copy cut short, or of another make, is refused", async () => {

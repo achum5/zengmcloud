@@ -2,6 +2,7 @@ import type { IDBPDatabase } from "@dumbmatter/idb";
 import { LEAGUE_DATABASE_VERSION } from "../../../common/constants.ts";
 import connectLeague from "../../db/connectLeague.ts";
 import type { LeagueDB } from "../../db/connectLeague.ts";
+import { layOut, layoutOf } from "../../db/layout.ts";
 import {
 	DEVICE_LOCAL_GAME_ATTRIBUTES,
 	DEVICE_LOCAL_STORES,
@@ -61,7 +62,11 @@ const shared = (store: string, row: any) => {
 
 // The copy as text: a line saying what follows, then a line a record.
 export async function* readLeague(db: AnyDb): AsyncGenerator<string> {
-	yield `${JSON.stringify({ format: COPY_FORMAT, database: LEAGUE_DATABASE_VERSION })}\n`;
+	yield `${JSON.stringify({
+		format: COPY_FORMAT,
+		database: LEAGUE_DATABASE_VERSION,
+		layout: layoutOf(db),
+	})}\n`;
 	for (const store of [...db.objectStoreNames] as string[]) {
 		if (LEFT_OUT.has(store)) {
 			continue;
@@ -172,7 +177,7 @@ export const readOwn = async (db: AnyDb) => {
 
 // Pieces of a copy, laid down as the league `lid` (which must not be there
 // yet), with what this device keeps for itself in it: its team, and which
-// version of which room's league this is.
+// version of which room's league this is, if it's to follow one.
 export const layLeague = async ({
 	lid,
 	pieces,
@@ -183,8 +188,8 @@ export const layLeague = async ({
 }: {
 	lid: number;
 	pieces: AsyncIterator<Uint8Array>;
-	version: number;
-	room: string;
+	version?: number;
+	room?: string;
 	userTid: number;
 	own?: Record<string, unknown[]>;
 }): Promise<void> => {
@@ -193,10 +198,10 @@ export const layLeague = async ({
 		.pipeThrough(new TextDecoderStream())
 		.getReader() as ReadableStreamDefaultReader<string>;
 
-	const db = await connectLeague(lid);
+	let db: AnyDb | undefined;
+	let old = false;
 	try {
 		let store: string | undefined;
-		let started = false;
 		let ended = false;
 		let rows: unknown[] = [];
 		let size = 0;
@@ -205,28 +210,37 @@ export const layLeague = async ({
 			if (rows.length === 0) {
 				return;
 			}
-			const transaction = (db as any).transaction(store, "readwrite", {
-				durability: "relaxed",
-			});
-			for (const row of rows) {
-				transaction.store.put(row);
+			// (One from an older version of the game may not have it.)
+			if (db!.objectStoreNames.contains(store as any)) {
+				const transaction = (db as any).transaction(store, "readwrite", {
+					durability: "relaxed",
+				});
+				for (const row of rows) {
+					transaction.store.put(row);
+				}
+				await transaction.done;
 			}
 			rows = [];
 			size = 0;
-			await transaction.done;
 		};
 
 		const take = async (line: string) => {
 			// (A line about what follows is never a record: records have keys.)
 			const value = deserializeChangeset(line);
-			if (!started) {
+			if (!db) {
 				if (value.format !== COPY_FORMAT) {
 					throw new CopyUnusableError("format");
 				}
-				if (value.database !== LEAGUE_DATABASE_VERSION) {
+				if (value.database === LEAGUE_DATABASE_VERSION) {
+					db = await connectLeague(lid);
+				} else if (value.database < LEAGUE_DATABASE_VERSION && value.layout) {
+					// (One kept since before the game's last update. As it was then:
+					// the update's own steps bring it up to date below.)
+					db = await layOut(lid, value.layout);
+					old = true;
+				} else {
 					throw new CopyUnusableError("database");
 				}
-				started = true;
 			} else if (typeof value.store === "string" && line.length < 100) {
 				await save();
 				store = value.store;
@@ -276,8 +290,12 @@ export const layLeague = async ({
 			gameAttributes: [
 				...(own?.gameAttributes ?? []),
 				...(own ? [] : [{ key: "userTid", value: userTid }]),
-				{ key: APPLIED_VERSION_KEY, value: version },
-				{ key: "syncV2Room", value: room },
+				...(room === undefined
+					? []
+					: [
+							{ key: APPLIED_VERSION_KEY, value: version },
+							{ key: "syncV2Room", value: room },
+						]),
 			],
 		};
 		for (const [name, records] of Object.entries(mine)) {
@@ -286,6 +304,9 @@ export const layLeague = async ({
 			await save();
 		}
 	} finally {
-		db.close();
+		db?.close();
+	}
+	if (old) {
+		(await connectLeague(lid)).close();
 	}
 };

@@ -178,7 +178,7 @@ export const serveCourt = (
 				hearParts(m);
 				return;
 			case "ahead": {
-				const { canvas, card } = makeFarCard(m.card);
+				const { canvas, card } = makeFarCard(m.card, () => screen.ready);
 				far = card;
 				framed = [];
 				stopLooks = made.looks.start();

@@ -22,6 +22,7 @@
 // ONE entry for the whole league ("d41 p392:4>3 p551:1>0!"), not one per
 // player, so the ring holds weeks of history.
 
+import { REWIND_ACTION } from "../../../common/leagueServer.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { getSyncEngine } from "./engineHolder.ts";
@@ -197,7 +198,8 @@ export const noteInjuryApply = async (
 ): Promise<void> => {
 	try {
 		const pid = incoming?.pid;
-		if (typeof pid !== "number") {
+		// (A rewind takes everybody's injuries back with it.)
+		if (typeof pid !== "number" || context.action === REWIND_ACTION) {
 			return;
 		}
 		const local = (

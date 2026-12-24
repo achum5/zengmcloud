@@ -10,6 +10,7 @@ import {
 	type CardTold,
 	CLEARS,
 	CLEARS_FROM,
+	FOLLOWED,
 	kindOf,
 	KINDS,
 	LISTS,
@@ -21,6 +22,13 @@ import {
 	type Numbers,
 	OWN,
 } from "./cardWire.ts";
+import {
+	keepWhole,
+	makeFollowed,
+	mostWords,
+	putMoved,
+	viewsOf,
+} from "./follow.ts";
 import { attribsIn, type Block, blocksIn, wordsIn } from "./shaderWords.ts";
 
 // THE CARD, FROM A THREAD OF THE COURT'S OWN: a canvas and its card as far as
@@ -114,20 +122,28 @@ export type FarCard = {
 
 export const makeFarCard = (
 	here: CardHere,
+	// (Whether there is time to see how far a list has moved on: see follow.ts.)
+	follows?: () => boolean,
 ): { canvas: PicCanvas; card: FarCard } => {
 	// ---- what is written -------------------------------------------------
 	let I = new Int32Array(ROOM);
 	let F = new Float32Array(I.buffer);
 	let B = new Uint8Array(I.buffer);
+	let W = viewsOf(I.buffer);
+	const writeIn = (i: Int32Array<ArrayBuffer>) => {
+		I = i;
+		F = new Float32Array(I.buffer);
+		B = new Uint8Array(I.buffer);
+		W = viewsOf(I.buffer);
+	};
+	const followed = makeFollowed(follows);
 	let n = 0;
 	let big: unknown[] = [];
 	const room = (words: number): number => {
 		if (n + words > I.length) {
 			const more = new Int32Array(Math.max(I.length * 2, n + words + 1024));
 			more.set(I.subarray(0, n));
-			I = more;
-			F = new Float32Array(I.buffer);
-			B = new Uint8Array(I.buffer);
+			writeIn(more);
 		}
 		const at = n;
 		n += words;
@@ -147,6 +163,23 @@ export const makeFarCard = (
 		const each = list.BYTES_PER_ELEMENT;
 		const k = Math.max(0, count || list.length - from);
 		const bytes = k * each;
+		// (One sent every frame: only as far as it has moved on - see
+		// follow.ts.)
+		const known = kind === 0 && from === 0 ? followed.placeOf(v, k) : undefined;
+		if (known) {
+			const { place, kept, begins } = known;
+			const at = room(3 + (begins ? k : mostWords(k)));
+			I[at] = kind;
+			I[at + 1] = k;
+			I[at + 2] = FOLLOWED - place * 2 - (begins ? 0 : 1);
+			if (begins) {
+				F.set(k === list.length ? list : list.subarray(0, k), at + 3);
+				keepWhole(kept, W, at + 3, k);
+			} else {
+				n = putMoved(kept, v as Float32Array, k, W, at + 3);
+			}
+			return;
+		}
 		if (bytes > BIG_BYTES) {
 			const at = room(3);
 			I[at] = kind;
@@ -964,9 +997,7 @@ export const makeFarCard = (
 			// (One frame's pictures, a game's start: no list that long kept for
 			// it after.)
 			if (I.length > ROOM_MOST) {
-				I = new Int32Array(ROOM);
-				F = new Float32Array(I.buffer);
-				B = new Uint8Array(I.buffer);
+				writeIn(new Int32Array(ROOM));
 			}
 			return frame;
 		},

@@ -8,10 +8,20 @@
 // room a server runs.
 
 import { SERVER_ID, SERVER_NAME } from "../src/common/leagueServer.ts";
-import type { OnlineAbout, OnlineGms } from "../src/common/onlineLeague.ts";
+import type {
+	OnlineAbout,
+	OnlineGms,
+	OnlineSaves,
+} from "../src/common/onlineLeague.ts";
 import { ttlAtMsFor } from "../src/common/syncRetention.ts";
 import { glanceIdOf } from "../src/worker/core/sync/glance.ts";
-import { call, GoogleError, Storage, type Google } from "./googleCalls.ts";
+import {
+	askForCall,
+	call,
+	GoogleError,
+	Storage,
+	type Google,
+} from "./googleCalls.ts";
 import {
 	NoLeague,
 	type HostState,
@@ -21,6 +31,7 @@ import {
 	type Tell,
 } from "./host.ts";
 import type { DevicesCopy } from "./league.ts";
+import { ENDED_KEPT_MS } from "./saves.ts";
 
 const CHUNK = 700_000;
 // A commit is refused over 10 MiB, or 500 writes.
@@ -83,9 +94,13 @@ const fromFields = (fields: Record<string, Value> = {}): any =>
 
 type Write = Record<string, any>;
 
+// Beside the league's own files (rooms/), which go with it.
+const saveFile = (id: string) => `saves/${id}.gz`;
+const endedFile = (code: string) => `saves/${code}/ended.json`;
+
 export class GoogleRoom implements Room {
 	private google: Google;
-	private code: string;
+	readonly code: string;
 	private storage: Storage;
 	private stamps: { state?: string; host?: string; simDay?: string } = {};
 	private n = 0;
@@ -307,6 +322,7 @@ export class GoogleRoom implements Room {
 		simDay,
 		gms,
 		boards,
+		saves,
 	}: Save): Promise<boolean> {
 		const at = Date.now();
 		const chunks: Write[] = [];
@@ -375,6 +391,9 @@ export class GoogleRoom implements Room {
 		}
 		if (gms) {
 			last.push(this.set("control/gms", { teams: gms }));
+		}
+		if (saves) {
+			last.push(this.saveList(saves));
 		}
 		for (const [doc, field, entries] of [
 			[
@@ -616,17 +635,77 @@ export class GoogleRoom implements Room {
 		]);
 	}
 
-	async begin(host: HostState, gms: OnlineGms) {
+	async begin(host: HostState, gms: OnlineGms, saves: OnlineSaves) {
 		const begun = await this.commit([
 			this.set("control/host", { json: JSON.stringify(host) }, { on: null }),
 			this.set("control/gms", { teams: gms }),
+			this.saveList(saves),
 		]);
 		return begun !== undefined;
 	}
 
-	// The league gone, everything of it. (The host document last: while it is
-	// there, its commissioner can ask for this again.)
+	private saveList(saves: OnlineSaves) {
+		return this.set("control/saves", { json: JSON.stringify(saves) });
+	}
+
+	async saves(): Promise<OnlineSaves> {
+		const [list] = await this.docs(["control/saves"]);
+		return list ? JSON.parse(list.data.json) : { saves: [], rewinds: [] };
+	}
+
+	putSave(id: string, packed: Uint8Array) {
+		return this.storage.put(saveFile(id), packed, "application/gzip");
+	}
+
+	fetchSave(id: string) {
+		return this.storage.get(saveFile(id));
+	}
+
+	dropSave(id: string) {
+		return this.storage.drop(saveFile(id));
+	}
+
+	async savesOfEnded(code: string) {
+		return (await this.ended(code))?.saves;
+	}
+
+	takeOverSaves(code: string) {
+		return this.storage.drop(endedFile(code));
+	}
+
+	private async ended(
+		code: string,
+	): Promise<{ at: number; saves: OnlineSaves } | undefined> {
+		const file = await this.storage.get(endedFile(code));
+		return file && JSON.parse(Buffer.from(file).toString("utf8"));
+	}
+
+	// A league that ended long enough ago: its saves go too.
+	async forgetEnded() {
+		const ended = await this.ended(this.code);
+		if (!ended || ended.at > Date.now() - ENDED_KEPT_MS) {
+			return;
+		}
+		for (const { id } of ended.saves.saves) {
+			await this.dropSave(id);
+		}
+		await this.takeOverSaves(this.code);
+	}
+
+	// The league gone, everything of it but its saves, which nobody can delete:
+	// they stay a while longer, for the same league put online again. (The host
+	// document last: while it is there, its commissioner can ask for this again.)
 	async end() {
+		if (!(await this.ended(this.code))) {
+			const saves = await this.saves();
+			const at = Date.now();
+			await this.wakeAt(at + ENDED_KEPT_MS + 60_000);
+			await this.storage.put(
+				endedFile(this.code),
+				JSON.stringify({ at, saves }),
+				"application/json",
+			);
+		}
 		for (const collection of [
 			"orders",
 			"members",
@@ -669,38 +748,11 @@ export class GoogleRoom implements Room {
 		at: number,
 		{ again = false, early = 0 }: { again?: boolean; early?: number } = {},
 	) {
-		const { location, name } = this.google.queue;
-		const queue = `projects/${this.google.project}/locations/${location}/queues/${name}`;
-		const host = this.google.hosts?.tasks;
-		try {
-			await call(
-				host ? `http://${host}` : "https://cloudtasks.googleapis.com",
-				host !== undefined,
-				`/v2/${queue}/tasks`,
-				{
-					body: JSON.stringify({
-						task: {
-							// (Asked for twice, it comes once. A name it has had is refused
-							// for hours after.)
-							name: `${queue}/tasks/${this.code}-${at}${again ? `-${Date.now()}` : ""}`,
-							scheduleTime: new Date(at - early).toISOString(),
-							dispatchDeadline: "1800s",
-							httpRequest: {
-								url: `${this.google.wakeUrl}/wake/${this.code}?at=${at}`,
-								httpMethod: "POST",
-								oidcToken: {
-									serviceAccountEmail: this.google.account,
-									audience: this.google.wakeUrl,
-								},
-							},
-						},
-					}),
-				},
-			);
-		} catch (error) {
-			if (!(error instanceof GoogleError && error.status === 409)) {
-				throw error;
-			}
-		}
+		await askForCall(
+			this.google,
+			`/wake/${this.code}?at=${at}`,
+			at - early,
+			`${this.code}-${at}${again ? `-${Date.now()}` : ""}`,
+		);
 	}
 }

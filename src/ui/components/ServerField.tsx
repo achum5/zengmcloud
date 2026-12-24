@@ -10,7 +10,7 @@ import {
 	type LeagueHome,
 } from "../util/leagueHome.ts";
 import { CopyableText } from "./CopyableText.tsx";
-import { HelpPopover } from "./HelpPopover.tsx";
+import { CLOUD_SHELL, ServerHelp, SetupHelp } from "./MultiplayerHelp.tsx";
 
 // Where Google has its computers, by the clock here: the nearest of a few.
 const placeNearby = () => {
@@ -34,14 +34,11 @@ const SetupCommand = () => {
 		() => window.matchMedia("(pointer: coarse)").matches,
 	);
 	const label = "Setup command";
+	const help = <SetupHelp typed={typed} />;
 	const description = (
 		<>
 			{typed ? "Type" : "Run"} this in{" "}
-			<a
-				href="https://shell.cloud.google.com/?hl=en&show=terminal"
-				target="_blank"
-				rel="noopener noreferrer"
-			>
+			<a href={CLOUD_SHELL} target="_blank" rel="noopener noreferrer">
 				Google Cloud Shell
 			</a>
 			. It gives you the name to enter below.
@@ -50,13 +47,17 @@ const SetupCommand = () => {
 
 	return typed ? (
 		<div className="mb-3">
-			<div className="form-label">{label}</div>
+			<div className="form-label">
+				{label}
+				{help}
+			</div>
 			<code className="fs-6 text-nowrap">{`curl ${site}/m|bash`}</code>
 			<div className="form-text">{description}</div>
 		</div>
 	) : (
 		<CopyableText
 			className="mb-3"
+			help={help}
 			label={label}
 			value={`python3 <(curl -fsSL ${site}/multiplayer_setup.py) ${site} ${placeNearby()}`}
 			description={description}
@@ -132,17 +133,7 @@ export const ServerField = ({
 				<label className="form-label" htmlFor="league-server">
 					Server
 				</label>
-				<HelpPopover className="ms-1" title="Server">
-					<p>
-						A multiplayer league is simmed by a server in your own Google
-						account. Google wants a credit card for it, but a league normally
-						stays within what's free, and you get an email if it ever costs $1.
-						Your friends don't need any of this.
-					</p>
-					<p className="mb-0">
-						You only set this up once. On another device, enter the same name.
-					</p>
-				</HelpPopover>
+				<ServerHelp />
 				<input
 					id="league-server"
 					className={clsx("form-control", {

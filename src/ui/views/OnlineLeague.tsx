@@ -6,6 +6,12 @@ import { orderBy } from "../../common/utils.ts";
 import { CopyableText } from "../components/CopyableText.tsx";
 import { DiscordWebhook } from "../components/DiscordWebhook.tsx";
 import { HelpPopover } from "../components/HelpPopover.tsx";
+import { Rewind } from "../components/LeagueSaves.tsx";
+import {
+	CommissionerLinkHelp,
+	LeagueLinkHelp,
+	YourLinkHelp,
+} from "../components/MultiplayerHelp.tsx";
 import { MultiplayerAdvanced } from "../components/MultiplayerAdvanced.tsx";
 import { PhoneNotifications } from "../components/PhoneNotifications.tsx";
 import { ProgressBarText } from "../components/ProgressBarText.tsx";
@@ -129,6 +135,7 @@ const LeagueLink = ({
 		return (
 			<CopyableText
 				className="mb-3"
+				help={<LeagueLinkHelp hasServer={hasServer} />}
 				label="League link"
 				value={link}
 				description={
@@ -179,7 +186,7 @@ const Gms = ({ mpRoom, owner }: { mpRoom: MpRoom; owner: boolean }) => {
 	);
 	const playing = teams.filter((t) => t.gm !== "");
 	const free = teams.filter((t) => t.gm === "");
-	const teamless = free.some((t) => t.tid === userTid);
+	const teamless = !playing.some((t) => t.tid === userTid);
 
 	return (
 		<>
@@ -421,6 +428,7 @@ const OnlineLeague = () => {
 				{mpSyncServer && !starting && teamKey && mpRoom.gms[userTid]?.name ? (
 					<CopyableText
 						className="mb-3"
+						help={<YourLinkHelp />}
 						label="Your link"
 						value={inviteLink(location.origin, {
 							...invite,
@@ -433,6 +441,7 @@ const OnlineLeague = () => {
 				{mpCommissioner && commissionerKey ? (
 					<CopyableText
 						className="mb-3"
+						help={<CommissionerLinkHelp />}
 						label="Commissioner link"
 						value={inviteLink(location.origin, { ...invite, commissionerKey })}
 						description="Anyone who opens this link becomes a commissioner."
@@ -442,6 +451,7 @@ const OnlineLeague = () => {
 					<>
 						<Gms mpRoom={mpRoom} owner={stored.isHost} />
 						<Simming />
+						{mpRoom.saves ? <Rewind {...mpRoom.saves} /> : null}
 					</>
 				)}
 				<YourName />

@@ -75,6 +75,7 @@ import { recordKey, type TurnedDown, turnedDownText } from "./moves.ts";
 import { landBetweenEdits } from "../editTurns.ts";
 import { catchUpPlan, REPLAY_THROUGH_KEY } from "./protocol.ts";
 import { CATCH_UP_BEATS_KEPT, versionBeat } from "./catchUpBeats.ts";
+import { REWIND_ACTION } from "../../../../common/leagueServer.ts";
 import { roomNow } from "../../../../common/roomClock.ts";
 import type { MpCatchUp, MpCatchUpBeat } from "../../../../common/types.ts";
 import { isTimelineAdvanceLabel } from "../actionLabels.ts";
@@ -2511,7 +2512,7 @@ export class SyncEngineV2 {
 							] as Changeset["changes"],
 						};
 					}
-					for (const { version, delta, changeset } of versions) {
+					for (const [i, { version, delta, changeset }] of versions.entries()) {
 						this.noteVersion({
 							version,
 							authorId: delta.authorId,
@@ -2541,7 +2542,13 @@ export class SyncEngineV2 {
 							this.reportCatchUpProgress(this.appliedMirror, this.roomVersion);
 						}
 						const afterStartedAt = Date.now();
-						await this.afterRemoteApply(changeset);
+						// (A rewind can touch everything, and is no phase to be taken to
+						// the page of: a restore, once it's all here.)
+						if (delta.action !== REWIND_ACTION) {
+							await this.afterRemoteApply(changeset);
+						} else if (versions[i + 1]?.delta.action !== REWIND_ACTION) {
+							await this.afterRemoteApply("checkpoint");
+						}
 						spent.afterMs += Date.now() - afterStartedAt;
 					}
 				};

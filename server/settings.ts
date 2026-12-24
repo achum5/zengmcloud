@@ -31,5 +31,13 @@ export const google: Google = {
 export const site = env("GAME_SITE");
 // (Cloud Run's own name for this server.)
 export const service = process.env.K_SERVICE ?? "server";
+// The most it may cost in a month, in dollars, and since when that counts.
+export const cost =
+	process.env.COST_LIMIT && !local
+		? {
+				limit: Number(env("COST_LIMIT")),
+				from: Date.parse(env("COST_SINCE")),
+			}
+		: undefined;
 // What the owner's own devices start leagues on it with.
 export const ownerKey = env("OWNER_KEY");
