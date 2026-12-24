@@ -36,6 +36,9 @@ const accessToken = async () => {
 	return token.value;
 };
 
+// (One that never ends would keep the server up, which costs.)
+const LONGEST_CALL_MS = 60_000;
+
 export const call = async (
 	base: string,
 	local: boolean,
@@ -47,6 +50,7 @@ export const call = async (
 	} = {},
 ) => {
 	const response = await fetch(`${base}${path}`, {
+		signal: AbortSignal.timeout(LONGEST_CALL_MS),
 		method: init.method ?? (init.body === undefined ? "GET" : "POST"),
 		body: init.body,
 		headers: {
@@ -62,6 +66,48 @@ export const call = async (
 		);
 	}
 	return response;
+};
+
+// Has Cloud Tasks call the server at a time. (Asked for twice by the same name,
+// it comes once. A name it has had is refused for hours after.)
+export const askForCall = async (
+	{ project, queue: { location, name }, wakeUrl, account, hosts }: Google,
+	path: string,
+	at: number,
+	taskName?: string,
+) => {
+	const queue = `projects/${project}/locations/${location}/queues/${name}`;
+	const host = hosts?.tasks;
+	try {
+		await call(
+			host ? `http://${host}` : "https://cloudtasks.googleapis.com",
+			host !== undefined,
+			`/v2/${queue}/tasks`,
+			{
+				body: JSON.stringify({
+					task: {
+						...(taskName === undefined
+							? {}
+							: { name: `${queue}/tasks/${taskName}` }),
+						scheduleTime: new Date(at).toISOString(),
+						dispatchDeadline: "1800s",
+						httpRequest: {
+							url: `${wakeUrl}${path}`,
+							httpMethod: "POST",
+							oidcToken: {
+								serviceAccountEmail: account,
+								audience: wakeUrl,
+							},
+						},
+					},
+				}),
+			},
+		);
+	} catch (error) {
+		if (!(error instanceof GoogleError && error.status === 409)) {
+			throw error;
+		}
+	}
 };
 
 // The league's bucket in Cloud Storage.

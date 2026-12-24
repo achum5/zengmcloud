@@ -15,7 +15,13 @@ import type {
 } from "../src/common/onlineLeague.ts";
 import { ttlAtMsFor } from "../src/common/syncRetention.ts";
 import { glanceIdOf } from "../src/worker/core/sync/glance.ts";
-import { call, GoogleError, Storage, type Google } from "./googleCalls.ts";
+import {
+	askForCall,
+	call,
+	GoogleError,
+	Storage,
+	type Google,
+} from "./googleCalls.ts";
 import {
 	NoLeague,
 	type HostState,
@@ -742,38 +748,11 @@ export class GoogleRoom implements Room {
 		at: number,
 		{ again = false, early = 0 }: { again?: boolean; early?: number } = {},
 	) {
-		const { location, name } = this.google.queue;
-		const queue = `projects/${this.google.project}/locations/${location}/queues/${name}`;
-		const host = this.google.hosts?.tasks;
-		try {
-			await call(
-				host ? `http://${host}` : "https://cloudtasks.googleapis.com",
-				host !== undefined,
-				`/v2/${queue}/tasks`,
-				{
-					body: JSON.stringify({
-						task: {
-							// (Asked for twice, it comes once. A name it has had is refused
-							// for hours after.)
-							name: `${queue}/tasks/${this.code}-${at}${again ? `-${Date.now()}` : ""}`,
-							scheduleTime: new Date(at - early).toISOString(),
-							dispatchDeadline: "1800s",
-							httpRequest: {
-								url: `${this.google.wakeUrl}/wake/${this.code}?at=${at}`,
-								httpMethod: "POST",
-								oidcToken: {
-									serviceAccountEmail: this.google.account,
-									audience: this.google.wakeUrl,
-								},
-							},
-						},
-					}),
-				},
-			);
-		} catch (error) {
-			if (!(error instanceof GoogleError && error.status === 409)) {
-				throw error;
-			}
-		}
+		await askForCall(
+			this.google,
+			`/wake/${this.code}?at=${at}`,
+			at - early,
+			`${this.code}-${at}${again ? `-${Date.now()}` : ""}`,
+		);
 	}
 }

@@ -22,6 +22,7 @@ import {
 	isCommissioner,
 	leagueServer,
 	simmedByServer,
+	whyResting,
 } from "./leagueServer.ts";
 import { joinedMatesGame, whyWaitsForLiveGame } from "./liveGameCalls.ts";
 import { decideOwnGameSimCall, isOwnGameSimCall } from "./ownGameSimGate.ts";
@@ -53,6 +54,10 @@ const stopsServer = (type: string, name: string, param: unknown) =>
 const whyNotAsked = async (type: string, name: string, param: unknown) => {
 	if (whoAsksFor(type, name) === "never") {
 		return "That can't be done in an online league.";
+	}
+	const resting = whyResting();
+	if (resting !== undefined) {
+		return resting;
 	}
 	if (!leagueServer()) {
 		return "The league's server is starting. Try again in a moment.";

@@ -13161,8 +13161,24 @@ const TRUNK_AT = (
 			: PIECE_AT.indexOf(SAYS.indexOf(k)),
 	k === "twist" || k === "tilt" || k === "hipTilt" || k === "sideBend",
 ]);
+// HIS BODY GOES WITH HIS FEET, THE BALL WITH HIS HAND. Stood with it, or
+// working at his man, a handler's trunk is all in the dribble. Off on it he is
+// running: his chest and hips rise and fall on his own steps, and how far over
+// he is comes from his pace, as anybody's does (bearing.ts has both). What a
+// man on film did there went with HIS steps - and read here by the bounce, on
+// another man's feet, it came at some other moment of them: his chest thrown
+// forward and back and his hips dropped once every bounce, two to three times
+// as far as film has a handler's, a gallop over legs that ran. So his trunk is
+// that man's all of it up to the first of these paces (ft/s), none of it from
+// the second: film's handlers are 12 degrees further over than bearing.ts has
+// a man at a stand, 6 at 3 ft/s, 4 at 6 and level with it from 8.
+const HANDLES_STOOD = [1, 8] as const;
+// (His pace over so long either side, ms: a step and more, not what one step
+// makes of it.)
+const HANDLES_PACE = 250;
 const HANDLES = {
 	w: 0,
+	stood: 0,
 	trunk: new Float32Array(TRUNK_AT.length),
 	arms: [new Float32Array(4), new Float32Array(4)] as const,
 	free: [0, 0] as [number, number],
@@ -13226,6 +13242,24 @@ const onBounce = ({ hits }: Dribbled, t: number): number => {
 const howHandled = ({ t0, t1 }: Dribbled, t: number): number =>
 	smooth01((t - t0 + HANDLES_IN / 2) / HANDLES_IN) *
 	(1 - smooth01((t - t1) / HANDLES_IN));
+const stoodWithIt = (
+	tl: CourtTimeline,
+	tr: Track,
+	size: number,
+	t: number,
+): number => {
+	const [from, to] = clearRound(tl, tr, t);
+	const t0 = Math.max(Math.min(from, t), t - HANDLES_PACE);
+	const t1 = Math.min(Math.max(to - 1, t), t + HANDLES_PACE);
+	whereAt(tr, t0);
+	const x = wX;
+	const y = wY;
+	whereAt(tr, t1);
+	const s = Math.max(BEAR_LEAST, t1 - t0) / 1000;
+	const pace = Math.hypot(wX - x, wY - y) / s / Math.sqrt(size);
+	const [none, all] = HANDLES_STOOD;
+	return 1 - Math.max(0, Math.min(1, (pace - none) / (all - none)));
+};
 const handlesAt = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -13238,6 +13272,7 @@ const handlesAt = (
 	const over = (since: number, ease: number) =>
 		smooth01((since + ease) / (2 * ease));
 	HANDLES.w = howHandled(his, t);
+	HANDLES.stood = stoodWithIt(tl, tr, size, t);
 	HANDLES.trunk.fill(0);
 	HANDLES.arms[0].fill(0);
 	HANDLES.arms[1].fill(0);
@@ -13267,7 +13302,8 @@ const handlesAt = (
 		playHandler(part.piece, beat - part.a, 1, HANDLED);
 		const left = hands[part.a] === "L";
 		for (const [q, , other] of TRUNK_AT) {
-			HANDLES.trunk[q]! += HANDLED[q]! * trunk * (left && other ? -1 : 1);
+			HANDLES.trunk[q]! +=
+				HANDLED[q]! * trunk * HANDLES.stood * (left && other ? -1 : 1);
 		}
 		const on = left ? 1 : 0;
 		for (let q = 0; q < 4; q++) {
@@ -13733,10 +13769,12 @@ const borneSays = (
 	doesAt(tl, tr, plan, size, t);
 	if (st && handles) {
 		handlesAt(tl, tr, plan, size, handles, t);
-		// (His trunk goes over to it as he gets on his dribble.)
+		// (His trunk goes over to it as he gets on his dribble, as much as he is
+		// stood with it.)
+		const his = HANDLES.w * HANDLES.stood;
 		for (let k = 0; k < PIECE_SAYS; k++) {
 			if (!PIECE_ARMS[k]) {
-				DOES[k] = DOES[k]! * (1 - HANDLES.w);
+				DOES[k] = DOES[k]! * (1 - his);
 			}
 		}
 		for (const [k, to] of TRUNK_AT) {

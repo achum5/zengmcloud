@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2135,
+		date: "2026-12-24",
+		text: "Your team's game in the scores bar at the top right looks the same whether or not it's being played live: it stays a game to come until it's over, then turns green or red. Live scores are in the Live Games row.",
+	},
+	{
+		n: 2134,
+		date: "2026-12-24",
+		text: "In 3D games, players dribbling the ball up the floor no longer look like they're galloping. Their chest used to rock and their hips dip with every bounce. Now their body goes with their own steps, the way NBA ball handlers run.",
+	},
+	{
+		n: 2133,
+		date: "2026-12-24",
+		text: "Fixed: with Steadier 3D (Test) on, a break or a black screen in a 3D game slowly filled up the phone's memory, which could make the page reload.",
+	},
+	{
+		n: 2132,
+		date: "2026-12-24",
+		text: "A multiplayer league's server now stops itself before it could cost much. If it locks up, it restarts. If it has used too much, it stops for some hours, the league sees when it's back, and it carries on from where it was. Google has a limit of its own for it as well now. Already set yours up? Run the setup command again to turn this on.",
+	},
+	{
 		n: 2131,
 		date: "2026-12-24",
 		text: "With Steadier 3D (Test) on, phones keep more finished frames ready, so short pauses while the phone clears its memory shouldn't be seen, above all in a game's first minute. Also fixed: a referee who was handed the ball and passed it straight on could break the 3D picture.",
