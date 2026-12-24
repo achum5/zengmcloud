@@ -89,6 +89,11 @@ const WHAT_IS_BOUND: Record<number, number> = {
 	0x8c1d: 0x8c1a,
 };
 
+// (How long the list a frame is written in begins, and how long it may be and
+// still be written in again: numbers.)
+const ROOM = 1 << 16;
+const ROOM_MOST = 1 << 18;
+
 const far = new WeakMap<object, FarCard>();
 // The far card this is, if it is one (told of what the court's thread can't
 // ask it - see gpu/scene.ts, the card timed; gpu/manyDraws.ts).
@@ -109,7 +114,7 @@ export const makeFarCard = (
 	here: CardHere,
 ): { canvas: PicCanvas; card: FarCard } => {
 	// ---- what is written -------------------------------------------------
-	let I = new Int32Array(1 << 16);
+	let I = new Int32Array(ROOM);
 	let F = new Float32Array(I.buffer);
 	let B = new Uint8Array(I.buffer);
 	let n = 0;
@@ -611,6 +616,28 @@ export const makeFarCard = (
 		I[at + 1] = NONE[1];
 		I[at + 2] = NONE[2];
 	};
+	// (Only as many of them as the picture takes: a list as long as the most
+	// there can be, a few rows of it used, is sent every frame.)
+	const FOURS = new Set([RGBA, 0x8d99]);
+	const PACKED = new Set([0x8033, 0x8034, 0x8368, 0x8c3b, 0x8c3e]);
+	const texels = (
+		list: ArrayBufferView,
+		from: number,
+		many: number,
+		fmt: number,
+		type: number,
+	) => {
+		const need = many * 4;
+		numbers(
+			list,
+			from,
+			FOURS.has(fmt) &&
+				!PACKED.has(type) &&
+				need <= (list as Numbers).length - from
+				? need
+				: undefined,
+		);
+	};
 	const isView = (x: unknown): x is ArrayBufferView | null =>
 		x === null || x === undefined || ArrayBuffer.isView(x);
 	gl.texImage2D = (...a: any[]) => {
@@ -636,7 +663,7 @@ export const makeFarCard = (
 		if (isView(src)) {
 			texel(OWN.texImage2D, a.slice(0, 8) as number[], false);
 			if (src) {
-				numbers(src, (a[9] as number | undefined) ?? 0);
+				texels(src, a[9] ?? 0, a[3] * a[4], a[6], a[7]);
 			} else {
 				none();
 			}
@@ -657,7 +684,7 @@ export const makeFarCard = (
 		if (!short && isView(src)) {
 			texel(OWN.texSubImage2D, a.slice(0, 8) as number[], false);
 			if (src) {
-				numbers(src, (a[9] as number | undefined) ?? 0);
+				texels(src, a[9] ?? 0, a[4] * a[5], a[6], a[7]);
 			} else {
 				none();
 			}
@@ -673,7 +700,7 @@ export const makeFarCard = (
 	gl.texImage3D = (...a: any[]) => {
 		texel(OWN.texImage3D, a.slice(0, 9) as number[], false);
 		if (a[9]) {
-			numbers(a[9] as ArrayBufferView, (a[10] as number | undefined) ?? 0);
+			texels(a[9], a[10] ?? 0, a[3] * a[4] * a[5], a[7], a[8]);
 		} else {
 			none();
 		}
@@ -683,7 +710,7 @@ export const makeFarCard = (
 		if (isView(src)) {
 			texel(OWN.texSubImage3D, a.slice(0, 10) as number[], false);
 			if (src) {
-				numbers(src, (a[11] as number | undefined) ?? 0);
+				texels(src, a[11] ?? 0, a[5] * a[6] * a[7], a[8], a[9]);
 			} else {
 				none();
 			}
@@ -914,6 +941,13 @@ export const makeFarCard = (
 			};
 			n = 0;
 			big = [];
+			// (One frame's pictures, a game's start: no list that long kept for
+			// it after.)
+			if (I.length > ROOM_MOST) {
+				I = new Int32Array(ROOM);
+				F = new Float32Array(I.buffer);
+				B = new Uint8Array(I.buffer);
+			}
 			return frame;
 		},
 		time: (then) => {

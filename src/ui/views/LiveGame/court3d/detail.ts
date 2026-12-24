@@ -344,6 +344,8 @@ export const clipLean = (): (() => void) => {
 		}
 	};
 };
+// (For a court on a thread of its own to be told: see far/besides.ts.)
+export const clipsUp = () => clips > 0;
 // (Whether there is a lean step to go to, and a clip on it.)
 const clipNow = (l: Ladder) => clips > 0 && l.steps[0]!.lean;
 
@@ -401,8 +403,22 @@ export const headsHeldNow = (): boolean => {
 export const headsAheadHeldNow = (): boolean =>
 	ladderHere().needs && gamesUp > 0 && clips === 0;
 
-// (Which step, of how many: for the log and the meter.)
+// (Which step, of how many: for the log and the meter
+// - the court's own thread's, while it is on one: see far/besides.ts.)
+let there: { at: number; of: number } | undefined;
+export const tellDetail = (d: { at: number; of: number } | undefined) => {
+	const was = there?.at;
+	there = d;
+	if (d?.at !== was) {
+		for (const fn of onChange.slice()) {
+			fn();
+		}
+	}
+};
 export const detailAt = (): { at: number; of: number } => {
+	if (there) {
+		return there;
+	}
 	const l = ladderHere();
 	return { at: l.at, of: l.steps.length };
 };

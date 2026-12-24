@@ -4,6 +4,7 @@ import { makeCourt } from "./court.ts";
 import { makeScreen } from "./far/aheadOfScreen.ts";
 import { type FarCard, makeFarCard } from "./far/farCard.ts";
 import { headsLineBy } from "./headWorker.ts";
+import { courtBeside } from "./far/besides.ts";
 import { tellHere } from "./here.ts";
 import { watchMemory } from "./memory.ts";
 import { declareFonts } from "./pictureFonts.ts";
@@ -125,6 +126,10 @@ export const serveCourt = (
 	});
 	// (A heap of its own, told as one: see memory.ts By.)
 	const memory = watchMemory("share");
+	// (And the page's with it: one tab.)
+	const beside = courtBeside((m) => {
+		post({ t: "beside", m });
+	});
 	let stopFrames: (() => void) | undefined;
 	let stopLooks: (() => void) | undefined;
 	let stopGame: (() => void) | undefined;
@@ -210,6 +215,9 @@ export const serveCourt = (
 				});
 				return;
 			}
+			case "beside":
+				beside.hear(m.m);
+				return;
 			case "screen":
 				screen.hear(m.m, fromPage);
 				return;
@@ -280,6 +288,7 @@ export const serveCourt = (
 				stopFrames?.();
 				stopGame?.();
 				stopLooks?.();
+				beside.stop();
 				memory();
 				for (const a of asks.values()) {
 					a.reject(new Error("the court is gone"));

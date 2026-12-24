@@ -23,6 +23,9 @@ const BEHIND = 0.75;
 // says heard as it comes.)
 const NOT_DRAWN_MS = 300;
 const ROOM_BYTES = 64 * 1024;
+// (A frame of more than this - a game's start, its pictures sent - kept as it
+// came: no list of this page's own that long, held for good after it.)
+const ROOM_MOST_BYTES = 1024 * 1024;
 const LOG_EVERY_MS = 10_000;
 
 type Kept = {
@@ -89,6 +92,8 @@ export const makeOnScreen = (
 		least: Infinity,
 		work: 0,
 		most: 0,
+		bytes: 0,
+		big: 0,
 	};
 	const told = (now: number) => {
 		if (now - tally.from < LOG_EVERY_MS) {
@@ -97,7 +102,7 @@ export const makeOnScreen = (
 		if (tally.seen > 0) {
 			const t = tally;
 			logLine(
-				`on the screen: ${t.seen} frames, ${t.lost} lost (${t.lostLate} not worked out in time, ${t.lost - t.lostLate} the page or the card), ${t.skipped} skipped; in hand ${(t.inHand / t.seen).toFixed(1)}, at the least ${t.least}; the page ${(t.work / t.seen).toFixed(1)} ms a frame, at the most ${Math.round(t.most)}`,
+				`on the screen: ${t.seen} frames, ${t.lost} lost (${t.lostLate} not worked out in time, ${t.lost - t.lostLate} the page or the card), ${t.skipped} skipped; in hand ${(t.inHand / t.seen).toFixed(1)}, at the least ${t.least}; the page ${(t.work / t.seen).toFixed(1)} ms a frame, at the most ${Math.round(t.most)}; ${Math.round(t.bytes / t.seen / 1024)} KB a frame, pictures and lists ${(t.big / 1e6).toFixed(1)} MB`,
 			);
 		}
 		Object.assign(tally, {
@@ -110,12 +115,17 @@ export const makeOnScreen = (
 			least: Infinity,
 			work: 0,
 			most: 0,
+			bytes: 0,
+			big: 0,
 		});
 	};
 
 	const letGo = (k: Kept) => {
 		k.big = [];
 		k.says = [];
+		if (k.words.i.length * 4 > ROOM_MOST_BYTES * 1.5) {
+			k.words = wordsOn(new ArrayBuffer(ROOM_BYTES));
+		}
 		spare.push(k);
 	};
 	const turn = (now: number) => {
@@ -196,7 +206,10 @@ export const makeOnScreen = (
 				asks: false,
 				late: false,
 			};
-			if (k.words.i.length < f.n) {
+			const long = f.n * 4 > ROOM_MOST_BYTES;
+			if (long) {
+				k.words = wordsOn(f.words);
+			} else if (k.words.i.length < f.n) {
 				k.words = wordsOn(
 					new ArrayBuffer(Math.ceil((f.n * 5) / ROOM_BYTES) * ROOM_BYTES),
 				);
@@ -205,7 +218,13 @@ export const makeOnScreen = (
 			// message let go of now, while it is new - kept till its frame is
 			// due, six of them at any time, it was cleared up after with all
 			// the rest of the page's memory.)
-			k.words.i.set(new Int32Array(f.words, 0, f.n));
+			if (!long) {
+				k.words.i.set(new Int32Array(f.words, 0, f.n));
+			}
+			tally.bytes += f.n * 4;
+			for (const x of f.big) {
+				tally.big += ArrayBuffer.isView(x) ? x.byteLength : 0;
+			}
 			k.at = f.at;
 			k.gap = f.gap;
 			k.n = f.n;
