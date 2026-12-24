@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2154,
+		date: "2026-12-24",
+		text: "3D players run more like NBA players: at speed their feet land nearly on one line and cross over it about as often as on film, quick players with their chest turned run it instead of shuffling sideways, and their hips no longer jump for an instant as they step.",
+	},
+	{
 		n: 2153,
 		date: "2026-12-24",
 		text: "3D arenas are true to size. The big boards over the court in Boston, Detroit and Washington, in arenas without a board of their own, and in college hang at the height and size of the real ones, Boston's decks and suites came down to where they really are, and Charlotte's stands are no longer a quarter too big.",
