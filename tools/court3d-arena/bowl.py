@@ -5230,6 +5230,9 @@ LM_MATS = {
     "leather", "slab", "treadL", "riserL", "concreteL", "wood", "woodDark",
     "woodLight", "plaster", "cream",
 }
+# (Walls the game lights by their corners alone, on either side: those too off
+# a lightmap that goes no farther than this - see export_bowl's lm_near.)
+CORNER_MATS = {"panel", "trim", "brick", "alum"}
 
 
 def png(path, rgb):
@@ -5623,10 +5626,11 @@ def export_bowl(path):
     # (The near side, seen from the floor only, keeps its corners' light - off
     # a lightmap of its own that goes no farther than this: a corner by itself
     # lies in under a row or up behind a beam as often as not, and its walls
-    # went black by that.)
-    lm_all = [o for o in objs if o is not probe and o.name.split(".")[0] in LM_MATS] if LM else []
-    lm_objs = [o for o in lm_all if not o.name.endswith(".near")]
-    lm_near = [o for o in lm_all if o.name.endswith(".near")]
+    # went black by that. With it the walls lit by their corners on either side:
+    # one long wall's corner behind a post threw a shade across all of it.)
+    lm_all = [o for o in objs if o is not probe and o.name.split(".")[0] in LM_MATS | CORNER_MATS] if LM else []
+    lm_near = [o for o in lm_all if o.name.endswith(".near") or o.name.split(".")[0] in CORNER_MATS]
+    lm_objs = [o for o in lm_all if o not in lm_near]
     lm_light, guides = bake_lightmap(lm_objs) if lm_objs else (None, None)
     near_light, near_guides = bake_lightmap(lm_near, 0.25) if lm_near else (None, None)
 

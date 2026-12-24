@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2086,
+		n: 2087,
 		date: "2026-12-23",
 		text: "3D fast breaks spread out. When a team wins the ball and runs, each player now takes his own lane up the floor, with teammates on both sides the way NBA teams run it, instead of bunching up in the middle. The player who grabbed the rebound gets out and runs too.",
+	},
+	{
+		n: 2086,
+		date: "2026-12-23",
+		text: "The older 3D college arenas are cleaned up: Kentucky's, Wisconsin's, Purdue's, LSU's, New Mexico State's, Illinois State's, Saint Louis's and Duke's. The black steps, walls and patches in the stands are gone, the steps are the concrete color they are on TV, and the arenas load a little faster on phones.",
 	},
 	{
 		n: 2085,
