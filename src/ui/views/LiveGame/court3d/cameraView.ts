@@ -15,12 +15,10 @@ import {
 import type { Seats } from "./seatMap.ts";
 import { COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
 
-// THE CAMERA WHEREVER WHOEVER IS WATCHING PUTS IT (see cameraSetting.ts):
-// up over the floor, down at courtside, behind a basket, in a corner,
-// straight overhead - each a real camera in true perspective, stood
-// somewhere in the building, panning and zooming after the play, or in
-// close on one man wherever he goes. (The one called Broadcast, the game's
-// first, is camera.ts's MAIN_RIG.)
+// THE CAMERA WHEREVER WHOEVER IS WATCHING PUTS IT (see cameraSetting.ts): a
+// TV broadcast's own, as it is moved, or his seat in the building - each a
+// real camera in true perspective, stood somewhere in it, panning and
+// zooming after the play, or in close on one man wherever he goes.
 //
 // Where one stands, round the floor (see standAt):
 // - `around` (degrees): which way from the middle of the floor - 0 the near
@@ -39,8 +37,6 @@ import { COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
 // - `tv`: his shot framed the way the man on a broadcast's game camera has
 //   it (see tvCamera.ts) - `width` with the offense set, wider or in closer
 //   as the play goes.
-// - `over`: stood over what it follows, `back` off straight over it, not
-//   round the floor (a camera on wires).
 export type Stand = {
 	around: number;
 	back: number;
@@ -48,17 +44,13 @@ export type Stand = {
 	slide: number;
 	width: number;
 	ends?: true;
-	over?: true;
 	tv?: true;
 	seat?: Sat;
 };
 // - `seat`: sat in one, in the stands (see seatStand): which, and how wide he sees (degrees, across a picture as wide as a TV's).
 export type Sat = { seat: SeatHere; wide: number };
 
-export const SPOT_STANDS: Record<
-	Exclude<CameraSpot, "broadcast" | "seat">,
-	Stand
-> = {
+export const SPOT_STANDS = {
 	// The game's own unless another is picked (see cameraSetting.ts): a real
 	// broadcast's game camera, never moving from midcourt: between
 	// where NBA arenas have theirs, solved from the painted lines of their
@@ -67,69 +59,10 @@ export const SPOT_STANDS: Record<
 	// midcourt) - looking down on the floor as steeply as the highest of them,
 	// the Clippers', does: the five men a side easiest told apart.
 	tv: { around: 0, back: 95, height: 42, slide: 0, width: 50, tv: true },
-	// Up over the near side, looking down on the whole set - the way a
-	// coach's film is shot (under the scoreboard's height, not looking
-	// down through it).
-	high: { around: 0, back: 22, height: 48, slide: 0.85, width: 64 },
-	// Down in the front row, at the eyes of a fan sat courtside, a phone held
-	// up and in on the play (as real courtside phone clips have it: eyes level
-	// with the men's chests, players filling the picture, a man stepping out
-	// of bounds right in front of it).
-	courtside: { around: 0, back: 5.5, height: 4.8, slide: 1, width: 32 },
-	// Down low behind the baseline at the ball's end, beside the basket's
-	// stanchion on the near side (clear of it, and of the photographers along
-	// the baseline), a man's height off the floor, the play coming at it - the
-	// way a broadcast's baseline camera has it.
-	baseline: {
-		around: 85,
-		back: 6,
-		height: 6,
-		slide: 0,
-		width: 28,
-		ends: true,
-	},
-	// Up in the lower stands on the near side toward the ball's end, across
-	// at the basket and the men round it (a broadcast's "slash" camera).
-	corner: {
-		around: 40,
-		back: 18,
-		height: 18,
-		slide: 0.15,
-		width: 44,
-		ends: true,
-	},
-	// Up behind the far basket, off to the near side of it (its backboard and
-	// shot clock out of the picture), looking the length of the floor at the
-	// play - the other end's, round again when the ball comes back.
-	end: {
-		around: -75,
-		back: 20,
-		height: 26,
-		slide: 0.2,
-		width: 50,
-		ends: true,
-	},
-	// On wires over the play (down under the scoreboard over the middle of
-	// the floor).
-	overhead: {
-		around: 0,
-		back: 9,
-		height: 46,
-		slide: 1,
-		width: 54,
-		over: true,
-	},
-};
+} satisfies Partial<Record<CameraSpot, Stand>>;
 
 export const SPOT_NAMES: Record<CameraSpot, string> = {
-	broadcast: "Broadcast",
 	tv: "TV",
-	high: "High",
-	courtside: "Courtside",
-	baseline: "Baseline",
-	corner: "Corner",
-	end: "End",
-	overhead: "Overhead",
 	seat: "Seat",
 };
 
@@ -144,10 +77,7 @@ export const backMost = (around: number): number =>
 
 // A spot as whoever is watching has moved it (see CameraSettings.tweaks),
 // and how far in it is.
-export const standOf = (settings: CameraSettings): Stand | undefined => {
-	if (settings.spot === "broadcast") {
-		return undefined;
-	}
+export const standOf = (settings: CameraSettings): Stand => {
 	// (In a building with no seats of its own yet: the game's own.)
 	if (settings.spot === "seat") {
 		return SPOT_STANDS.tv;
@@ -172,9 +102,7 @@ export const standOf = (settings: CameraSettings): Stand | undefined => {
 	return st;
 };
 export const lensOf = (settings: CameraSettings): number =>
-	settings.spot === "broadcast"
-		? settings.zoom
-		: (settings.tweaks[settings.spot]?.lens ?? 1);
+	settings.tweaks[settings.spot]?.lens ?? 1;
 
 // FROM A SEAT, as whoever is sat in it has it: his eyes this far up from the
 // pan of it (a tall man sat up straight: over the heads in the next few rows
@@ -345,17 +273,10 @@ export const standAt = (
 	const uy = Math.cos(a);
 	const vx = Math.cos(a);
 	const vy = -Math.sin(a);
-	let x: number;
-	let y: number;
-	if (st.over) {
-		x = look.x + ux * st.back;
-		y = look.y + uy * st.back;
-	} else {
-		const out = edgeOf(a) + st.back;
-		const along = st.slide * ((look.x - MID_X) * vx + (look.y - MID_Y) * vy);
-		x = MID_X + ux * out + vx * along;
-		y = MID_Y + uy * out + vy * along;
-	}
+	const out = edgeOf(a) + st.back;
+	const along = st.slide * ((look.x - MID_X) * vx + (look.y - MID_Y) * vy);
+	let x = MID_X + ux * out + vx * along;
+	let y = MID_Y + uy * out + vy * along;
 	// (Never round on the far side of what it looks at, the picture turned
 	// over; nor straight over it.)
 	const off = (x - look.x) * ux + (y - look.y) * uy;
@@ -509,13 +430,9 @@ export const followedAt = (
 };
 
 // What the operator is asked to look at, and how wide.
-export const ownShot = (
-	f: Followed,
-	st: Stand | undefined,
-	lens: number,
-): Shot => {
-	const width = f.pid === undefined ? (st?.width ?? 0) : ON_HIM_WIDTH;
-	const turns = st?.seat && f.pid === undefined;
+export const ownShot = (f: Followed, st: Stand, lens: number): Shot => {
+	const width = f.pid === undefined ? st.width : ON_HIM_WIDTH;
+	const turns = st.seat && f.pid === undefined;
 	return {
 		x: turns ? MID_X + (f.x - MID_X) * HEAD_X : f.x,
 		y: turns ? MID_Y + (f.y - MID_Y) * HEAD_Y : f.y,

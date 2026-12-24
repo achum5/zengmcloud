@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2145,
+		date: "2026-12-24",
+		text: "Fixed the Seat window opening empty on some phones. The camera in 3D games is now TV or any seat you pick; the other spots are gone.",
+	},
+	{
 		n: 2144,
 		date: "2026-12-24",
 		text: "You can watch a 3D game from any seat in the arena, courtside to the last row. Tap the gear, Camera, Spot, then Seat, and pick your section, row and seat on the arena's own seating chart. All 30 NBA arenas have their real section numbers.",

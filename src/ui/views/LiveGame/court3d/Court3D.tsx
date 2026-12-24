@@ -29,6 +29,7 @@ import { readPack } from "./sound/pack.ts";
 import { setBallSeason } from "./gameBall.ts";
 import { keepSoundAwake, useSoundContext, wakeSound } from "./sound/context.ts";
 import { onSoundVolume, soundVolume, useSound } from "./sound/setting.ts";
+import { setBuildingOn } from "./buildingOn.ts";
 import { type Cover } from "./camera.ts";
 import { courtTexture } from "./courtTexture.ts";
 import { useCourtArt } from "../courtArt/useCourtArt.ts";
@@ -359,6 +360,9 @@ const pageHears = ({
 				return;
 			case "ready":
 				c.onReady();
+				return;
+			case "building":
+				setBuildingOn(m.building);
 				return;
 			case "jump":
 				c.onJump?.(m.cursor);

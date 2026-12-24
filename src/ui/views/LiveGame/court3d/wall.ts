@@ -1,4 +1,5 @@
 import type { BugNow } from "./bugWriter.ts";
+import type { Building } from "./buildingOn.ts";
 import type { Cover } from "./camera.ts";
 import type { CameraSettings } from "./cameraSetting.ts";
 import type { GameOf } from "./courtGame.ts";
@@ -188,6 +189,8 @@ export type CourtSays =
 	// it.
 	| { k: "heads"; n: number }
 	| { k: "ask"; n: number; ask: Ask }
+	// Which building it is in (see buildingOn.ts).
+	| { k: "building"; building: Building | undefined }
 	// WHAT IT IS DOING ON THIS DEVICE, in a line (for a capture of the log -
 	// see syncDebugStore), as it changes; its picture laid on the page so
 	// big (CSS px - the card's, or today's: a picture drawn off the page,

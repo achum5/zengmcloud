@@ -277,7 +277,7 @@ describe("the wall between the court and the page", () => {
 				game: gameOn(tl),
 			}),
 		);
-		const settings = { ...CAMERA_DEFAULTS, zoom: 1.4 };
+		const settings = { ...CAMERA_DEFAULTS, follow: 31 };
 		wall.page.say({ k: "camera", settings });
 		assert.strictEqual(heard.camera, settings);
 		const box = { x0: 0.1, x1: 0.4, y0: 0.8, y1: 0.95 };
