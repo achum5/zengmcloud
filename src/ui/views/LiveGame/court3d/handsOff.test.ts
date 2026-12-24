@@ -29,7 +29,7 @@ describe("hands kept off other men", () => {
 		let near = 0;
 		let seen = 0;
 		const into = [0, 0];
-		let hugged = 0;
+		const hugged = [0, 0];
 		// (His elbow and along his forearm as well.)
 		const armIn = [0, 0];
 		let armHugged = 0;
@@ -94,7 +94,7 @@ describe("hands kept off other men", () => {
 							};
 							if (pts(arm).some(isIn)) {
 								into[k]! += 1;
-								hugged += kept && HUGS.has(p.anim) ? 1 : 0;
+								hugged[k]! += HUGS.has(p.anim) ? 1 : 0;
 							}
 							if (fore(arm).some(isIn)) {
 								armIn[k]! += 1;
@@ -107,11 +107,12 @@ describe("hands kept off other men", () => {
 		}
 		assert.isAbove(near, 1000);
 		// (Left: a hand too far into him for his arm to take it out.)
-		assert.isBelow(into[1]!, into[0]! * 0.25);
+		// (Hugs left out: embrace.ts puts those hands where they go, not here.)
+		assert.isBelow(into[1]! - hugged[1]!, (into[0]! - hugged[0]!) * 0.15);
 		// (As a share of every man's hands looked at, not only those with
 		// another man near: men a step apart on the lane at a free throw,
 		// say, are near enough to count but have hands nowhere near him.)
-		assert.isBelow((into[1]! - hugged) / seen, 0.0015);
+		assert.isBelow((into[1]! - hugged[1]!) / seen, 0.0015);
 		// (Nor his elbow or his forearm, his hand out of him.)
 		// (As a share of every man's arms too, the hugs left out: of the arms that
 		// would have been in somebody it says less and less, an arm with a hand

@@ -1,3 +1,4 @@
+import { SKIN } from "./bodyShape.ts";
 import { type Neck, neckOf, newNeck } from "./neck.ts";
 import type { Body, Limb, Skeleton, V3 } from "./poses.ts";
 
@@ -684,6 +685,67 @@ export const clearsHim = (
 	}
 	return moved;
 };
+// HIS OWN SKIN, FOR HIS FINGERS (see handRig.ts poseFingers): what of him is
+// this near (feet) a place - the middle of his palm: a bit for each part of him;
+// none, nothing.
+export const partsBy = (S: Solid, { f, s, u }: V3, near: number): number => {
+	let by = 0;
+	for (let i = 0; i < 5; i++) {
+		if (outOfRod(S.rods[i]!, f, s, u, near, 0, 0, 0)) {
+			by |= 1 << i;
+		}
+	}
+	const { head } = S.sk;
+	const x = f - head.f;
+	const y = s - head.s;
+	const z = u - head.u;
+	const far = S.hr * 1.4 + near;
+	if (x * x + y * y + z * z < far * far) {
+		if (!S.headed) {
+			withHead(S);
+		}
+		if (outOfHead(S, f, s, u, near, 0, 0, 0)) {
+			by |= 1 << 5;
+		}
+	}
+	return by;
+};
+// And the nearest of those parts to a point: into SKIN (see bodyShape.ts) -
+// false, none of him this near it (feet). `side`: whose arm it is.
+export const skinOfHim = (
+	S: Solid,
+	by: number,
+	f: number,
+	s: number,
+	u: number,
+	near: number,
+	side: 1 | -1,
+): boolean => {
+	let least = Infinity;
+	for (let i = 0; i < 6; i++) {
+		if (
+			!(by & (1 << i)) ||
+			!(i < 5
+				? outOfRod(S.rods[i]!, f, s, u, near, side * OWN_SIDE, FRONT, 0)
+				: outOfHead(S, f, s, u, near, side * OWN_SIDE, FRONT, 0))
+		) {
+			continue;
+		}
+		const d = Math.sqrt(OUT.f * OUT.f + OUT.s * OUT.s + OUT.u * OUT.u) || 1e-9;
+		const gap = near - d;
+		if (gap < least) {
+			least = gap;
+			SKIN.nf = OUT.f / d;
+			SKIN.ns = OUT.s / d;
+			SKIN.nu = OUT.u / d;
+			SKIN.f = f - SKIN.nf * gap;
+			SKIN.s = s - SKIN.ns * gap;
+			SKIN.u = u - SKIN.nu * gap;
+		}
+	}
+	return least < Infinity;
+};
+
 // That arm so (itself, if it is out of him already).
 export const armClear = (
 	S: Solid,

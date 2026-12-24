@@ -1,3 +1,4 @@
+import { SKIN } from "./bodyShape.ts";
 import { HAND_META } from "./handMesh.meta.ts";
 import type { F3, Posed } from "./meshBody.ts";
 import type { V3 } from "./poses.ts";
@@ -396,6 +397,66 @@ export type FingersOn = {
 	near?: boolean;
 	// (Coming onto it or off it: that much on it, 0 to 1 - all, not given.)
 	on?: number;
+	// Or somebody's body his hand is on or by - another man's, his own: they
+	// are kept out of it, lying on it. The skin nearest a point (feet, as his
+	// skeleton has it), into SKIN - false, none near it (see bodyShape.ts
+	// skinOf, ownBody.ts skinOfHim).
+	skin?: (f: number, s: number, u: number) => boolean;
+};
+// HIS SKIN UNDER A FINGER, as the ball that is level with it under the
+// finger's knuckle and as far round from there as it is under its tip (feet;
+// all but flat, or hollow, a ball that big): each finger its own, into BALL,
+// the right hand's frame, heights - its radius; 0, none of him near it.
+const SKIN_R = [0.12, 2.5] as const;
+// (And this much off it, feet: his jersey, his shorts.)
+const CLOTH = 0.02;
+const FINGERS = Object.values(HAND_META.chains).map(({ joints }, c) => [
+	joints[c === 0 ? 1 : 0]!,
+	joints[3]!,
+]);
+const skinBall = (
+	hand: F3,
+	mz: number,
+	H: number,
+	skin: NonNullable<FingersOn["skin"]>,
+	c: number,
+): number => {
+	const { h, a, f, s } = hand;
+	const at = (p: readonly number[]) => {
+		const x = p[0]! * H;
+		const y = p[1]! * H;
+		const z = p[2]! * H * mz;
+		return skin(
+			h.f + a.f * x + f.f * y + s.f * z,
+			h.s + a.s * x + f.s * y + s.s * z,
+			h.u + a.u * x + f.u * y + s.u * z,
+		);
+	};
+	const [knuckle, tip] = FINGERS[c]!;
+	if (!at(knuckle!)) {
+		return 0;
+	}
+	const { f: kf, s: ks, u: ku, nf, ns, nu } = SKIN;
+	let r: number = SKIN_R[1];
+	if (at(tip!)) {
+		const x = SKIN.f - kf;
+		const y = SKIN.s - ks;
+		const z = SKIN.u - ku;
+		const falls = -(x * nf + y * ns + z * nu);
+		if (falls > 1e-3) {
+			r = Math.max(
+				SKIN_R[0],
+				Math.min(r, (x * x + y * y + z * z) / (2 * falls)),
+			);
+		}
+	}
+	const df = kf - nf * r - h.f;
+	const ds = ks - ns * r - h.s;
+	const du = ku - nu * r - h.u;
+	BALL[0] = (df * a.f + ds * a.s + du * a.u) / H;
+	BALL[1] = (df * f.f + ds * f.s + du * f.u) / H;
+	BALL[2] = ((df * s.f + ds * s.s + du * s.u) / H) * mz;
+	return (r + CLOTH) / H;
 };
 const RIGHT = HAND_META.bones.length;
 // (Every man's fingers, every frame: worked out in these, made once.)
@@ -500,11 +561,16 @@ export const poseFingers = (
 		ball[2] = ((df * s.f + ds * s.s + du * s.u) / H) * mz;
 		ballR = on.ballR / H;
 	}
-	const near = on?.near === true;
+	const near = on?.near === true || on?.skin !== undefined;
 	const laid = on?.on ?? 1;
 	const rb = HAND_META.restBend;
 	const ends = HAND_META.ends;
+	const skin = ball ? undefined : on?.skin;
 	for (let c = 0; c < 5; c++) {
+		if (skin) {
+			ballR = skinBall(hand, mz, H, skin, c);
+			ball = ballR > 0 ? BALL : undefined;
+		}
 		const bends = c === 0 ? undefined : held.fingers(c - 1);
 		EASED[0] = 0;
 		EASED[1] = 0;

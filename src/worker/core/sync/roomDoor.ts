@@ -1,0 +1,326 @@
+import {
+	Bytes,
+	collection,
+	doc,
+	getCountFromServer,
+	getDocFromServer,
+	getDocsFromServer,
+	getFirestore,
+	onSnapshot,
+	query,
+	runTransaction,
+	serverTimestamp,
+	setDoc,
+	Timestamp,
+	where,
+	writeBatch,
+	type DocumentData,
+} from "firebase/firestore";
+import type {
+	LeagueAtDoor,
+	OnlineAbout,
+	OnlineCopy,
+	OnlineGm,
+	OnlineGms,
+} from "../../../common/onlineLeague.ts";
+import { ensureAnonymousAuth } from "./auth.ts";
+import { getFirebaseApp } from "./firebaseApp.ts";
+import { firebaseConfig, type FirebaseConfig } from "./firebaseConfig.ts";
+
+// WHAT A ROOM KEEPS BESIDES THE LEAGUE'S CHANGES: what the league is (name,
+// season, teams), who runs which team, and a copy of it to start from
+// (leagueCopy.ts). Read from outside, by somebody with only the link, and kept
+// up from inside (roomKeeper.ts).
+//
+// It takes its project by name and leaves the one this device's own session is
+// on alone: a link can be looked at with another league open.
+
+const V2_STATE = "v2state";
+const ABOUT = "about";
+const GMS = "gms";
+const COPY = "copy";
+const COPY_WANTED = "copyWanted";
+const COPY_TURN = "copyTurn";
+
+const pieceId = (generation: string, i: number) => `copy_${generation}_${i}`;
+
+// At most this many deleted in one go (500 is Firestore's own limit).
+const DELETES_AT_ONCE = 200;
+
+const text = (value: unknown) =>
+	typeof value === "string" ? value : undefined;
+const number = (value: unknown) =>
+	typeof value === "number" ? value : undefined;
+
+const copyOf = (data: DocumentData | undefined): OnlineCopy | undefined => {
+	const generation = text(data?.generation);
+	const pieces = number(data?.pieces);
+	const version = number(data?.version);
+	if (
+		!data ||
+		generation === undefined ||
+		pieces === undefined ||
+		version === undefined
+	) {
+		return;
+	}
+	return {
+		generation,
+		pieces,
+		version,
+		bytes: number(data.bytes) ?? 0,
+		since: number(data.since) ?? 1,
+		format: number(data.format) ?? 0,
+		database: number(data.database) ?? 0,
+		at: number(data.at) ?? 0,
+	};
+};
+
+const aboutOf = (data: DocumentData | undefined): OnlineAbout | undefined => {
+	const json = text(data?.json);
+	if (json === undefined) {
+		return;
+	}
+	try {
+		return JSON.parse(json);
+	} catch {}
+};
+
+const gmsOf = (data: DocumentData | undefined): OnlineGms => {
+	const out: OnlineGms = {};
+	for (const [tid, gm] of Object.entries(data?.teams ?? {})) {
+		const { name, uid } = gm as OnlineGm;
+		out[Number(tid)] = {
+			name: text(name) ?? "",
+			...(text(uid) ? { uid } : {}),
+		};
+	}
+	return out;
+};
+
+export class TeamTakenError extends Error {
+	readonly by: string;
+
+	constructor(by: string) {
+		super(`${by} has that team`);
+		this.by = by;
+	}
+}
+
+export type Room = Awaited<ReturnType<typeof openRoom>>;
+
+export const openRoom = async (
+	code: string,
+	config: FirebaseConfig = firebaseConfig,
+) => {
+	const uid = await ensureAnonymousAuth(config);
+	// (Asked for each time: a session on the same project can have put a new
+	// client in the old one's place, FirebaseTransport.hardRestart.)
+	const db = () => getFirestore(getFirebaseApp(config));
+	const control = (id: string) => doc(db(), "leagues", code, "control", id);
+	const read = async (id: string) =>
+		(await getDocFromServer(control(id))).data();
+
+	const deleteAll = async (ids: string[]) => {
+		for (let i = 0; i < ids.length; i += DELETES_AT_ONCE) {
+			const batch = writeBatch(db());
+			for (const id of ids.slice(i, i + DELETES_AT_ONCE)) {
+				batch.delete(control(id));
+			}
+			await batch.commit();
+		}
+	};
+
+	return {
+		uid,
+
+		// Everything its link shows, or nothing where there is no such league.
+		async look(): Promise<LeagueAtDoor | undefined> {
+			const [state, about, gms, copy] = await Promise.all(
+				[V2_STATE, ABOUT, GMS, COPY].map(read),
+			);
+			if (state === undefined) {
+				return;
+			}
+			return {
+				about: aboutOf(about),
+				gms: gmsOf(gms),
+				copy: copyOf(copy),
+				version: number(state.version) ?? 0,
+				uid,
+			};
+		},
+
+		async readAbout() {
+			return aboutOf(await read(ABOUT));
+		},
+		async writeAbout(about: OnlineAbout) {
+			await setDoc(control(ABOUT), {
+				holderId: uid,
+				json: JSON.stringify(about),
+				updatedAt: serverTimestamp(),
+			});
+		},
+
+		// A team for this device's GM, or, with nobody, let go of. Two at the
+		// same moment: the first has it. A GM has one team.
+		async takeTeam(tid: number, name: string) {
+			await runTransaction(db(), async (transaction) => {
+				const teams = gmsOf((await transaction.get(control(GMS))).data());
+				const there = teams[tid];
+				if (there?.uid !== undefined && there.uid !== uid) {
+					throw new TeamTakenError(there.name);
+				}
+				for (const [other, gm] of Object.entries(teams)) {
+					if (gm.uid === uid && Number(other) !== tid) {
+						delete teams[Number(other)];
+					}
+				}
+				teams[tid] = { name, uid };
+				transaction.set(control(GMS), {
+					holderId: uid,
+					teams,
+					updatedAt: serverTimestamp(),
+				});
+			});
+		},
+		async freeTeam(tid: number) {
+			await runTransaction(db(), async (transaction) => {
+				const teams = gmsOf((await transaction.get(control(GMS))).data());
+				teams[tid] = { name: "" };
+				transaction.set(control(GMS), {
+					holderId: uid,
+					teams,
+					updatedAt: serverTimestamp(),
+				});
+			});
+		},
+		onGms(changed: (gms: OnlineGms) => void) {
+			return onSnapshot(
+				control(GMS),
+				(snap) => {
+					changed(gmsOf(snap.data()));
+				},
+				() => {},
+			);
+		},
+
+		// "I'm in the game", and when each team's GM last was.
+		async sayHere(tid: number, name: string) {
+			await setDoc(
+				doc(db(), "leagues", code, "members", uid),
+				{ tid, name, seenAt: serverTimestamp() },
+				{ merge: true },
+			);
+		},
+		async readSeen() {
+			const members = await getDocsFromServer(
+				collection(db(), "leagues", code, "members"),
+			);
+			const seen: Record<number, number> = {};
+			for (const member of members.docs) {
+				const { tid, seenAt } = member.data();
+				if (typeof tid === "number" && seenAt instanceof Timestamp) {
+					seen[tid] = Math.max(seen[tid] ?? 0, seenAt.toMillis());
+				}
+			}
+			return seen;
+		},
+
+		async readCopy() {
+			return copyOf(await read(COPY));
+		},
+		async readPiece(generation: string, i: number) {
+			const data = (await read(pieceId(generation, i)))?.data;
+			return data instanceof Bytes ? data.toUint8Array() : undefined;
+		},
+		async writePiece(generation: string, i: number, piece: Uint8Array) {
+			await setDoc(control(pieceId(generation, i)), {
+				holderId: uid,
+				data: Bytes.fromUint8Array(piece),
+			});
+		},
+		async deletePieces(generation: string, pieces: number) {
+			await deleteAll(
+				Array.from({ length: pieces }, (_, i) => pieceId(generation, i)),
+			);
+		},
+		// All its pieces there, a copy is the one to take from here on, unless a
+		// newer one got there first. What it takes the place of comes back.
+		async putCopy(copy: OnlineCopy) {
+			return await runTransaction(db(), async (transaction) => {
+				const there = copyOf((await transaction.get(control(COPY))).data());
+				if (there && there.version > copy.version) {
+					return { put: false, before: there };
+				}
+				transaction.set(control(COPY), { holderId: uid, ...copy });
+				return { put: true, before: there };
+			});
+		},
+
+		// One device at a time makes the copy: a turn at it, unless another
+		// device's isn't over yet.
+		async takeCopyTurn(forMs: number) {
+			return await runTransaction(db(), async (transaction) => {
+				const turn = (await transaction.get(control(COPY_TURN))).data();
+				if (
+					turn &&
+					turn.holderId !== uid &&
+					(number(turn.until) ?? 0) > Date.now()
+				) {
+					return false;
+				}
+				transaction.set(control(COPY_TURN), {
+					holderId: uid,
+					until: Date.now() + forMs,
+				});
+				return true;
+			});
+		},
+		async endCopyTurn() {
+			await setDoc(control(COPY_TURN), { holderId: uid, until: 0 });
+		},
+
+		// Somebody at the door with nothing to download.
+		async askForCopy() {
+			await setDoc(control(COPY_WANTED), {
+				holderId: uid,
+				at: serverTimestamp(),
+			});
+		},
+		onCopyWanted(wanted: (at: number) => void) {
+			return onSnapshot(
+				control(COPY_WANTED),
+				(snap) => {
+					const at = snap.data()?.at;
+					if (at instanceof Timestamp) {
+						wanted(at.toMillis());
+					}
+				},
+				() => {},
+			);
+		},
+
+		// The league's changes from version `from` up to (not) `to`, gone. Not
+		// read first, only counted: reading them would be downloading them.
+		async deleteVersions(from: number, to: number) {
+			const versions = (a: number, b: number) =>
+				query(
+					collection(db(), "leagues", code, "control"),
+					where("version", ">=", a),
+					where("version", "<", b),
+				);
+			const parts = async (a: number, b: number) =>
+				(await getCountFromServer(versions(a, b))).data().count;
+			const ids: string[] = [];
+			const all = await parts(from, to);
+			for (let version = from; version < to; version++) {
+				const count = all === to - from ? 1 : await parts(version, version + 1);
+				for (let i = 0; i < count; i++) {
+					ids.push(`v2delta_${version}_${i}`);
+				}
+			}
+			await deleteAll(ids);
+		},
+	};
+};

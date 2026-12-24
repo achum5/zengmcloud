@@ -126,7 +126,7 @@ const PlayMenu = ({
 			</Dropdown.Toggle>
 			<Dropdown.Menu>
 				{locked ? (
-					<Dropdown.Item href={`/l/${lid}/multiplayer_sync`}>
+					<Dropdown.Item href={`/l/${lid}/multiplayer`}>
 						<span className="text-body-secondary">
 							{mpSyncReconnecting
 								? "🔄 Reconnecting to the league…"

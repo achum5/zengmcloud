@@ -10,6 +10,7 @@
 // Everything here is plain arithmetic, so the director and the tests can ask
 // where a hand is without a canvas.
 
+import type { Torso } from "./bodyShape.ts";
 import {
 	atEye,
 	CAM_FINGERS_L,
@@ -20774,6 +20775,9 @@ export type HandOn = {
 	// His fingers round something in it (as his own pose has them, if not
 	// said).
 	grip?: FingerGrip;
+	// The man it is on, for his fingers to lie on (his own frame, f s u as x y
+	// z - see bodyShape.ts skinOf).
+	skin?: Torso;
 };
 export type HoldOn = {
 	// And how much further he leans, bends his knees and bows his head to
