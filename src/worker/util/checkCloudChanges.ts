@@ -16,7 +16,11 @@ export const checkCloudChanges = async (conditions: Conditions) => {
 	const last = (await idb.meta.get("attributes", "lastCloudChange")) as
 		| number
 		| undefined;
-	const changes = unseenChanges(last);
+	// (Somebody here for the first time, a friend with a league's link most
+	// often: there's no last visit for anything to have changed since.)
+	const isNew =
+		last === undefined && (await idb.meta.getAll("leagues")).length === 0;
+	const changes = isNew ? [] : unseenChanges(last);
 	if (changes.length > 0) {
 		let text = "";
 		for (const change of changes.slice(0, MAX_NUM_TO_SHOW)) {

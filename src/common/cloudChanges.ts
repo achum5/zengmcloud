@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2092,
+		n: 2095,
 		date: "2026-12-24",
 		text: "3D games are shown more like a real broadcast. After a whistle, a timeout or the end of a quarter, the picture cuts to a close-up of the player it's about, at normal speed, then straight back to the game. The camera doesn't whip around or speed through stoppages any more, and the referee's bit at quarter breaks is gone.",
+	},
+	{
+		n: 2094,
+		date: "2026-12-24",
+		text: "3D games: a hand on a player right next to him is laid flat with the fingers up, the way a defender keeps a hand on his man, instead of hanging off a sharply bent wrist.",
+	},
+	{
+		n: 2093,
+		date: "2026-12-23",
+		text: "Daily Schedule: tap anywhere on a finished game's card, like its headline or recap, to open the game. Teams, faces, player names and Story still go to their own pages.",
+	},
+	{
+		n: 2092,
+		date: "2026-12-24",
+		text: "Multiplayer is part of the game now. When you start a league, you choose single player or multiplayer. A new multiplayer league is kept in your own Google account: it's free, needs no card, and you set it up once by pasting one line. Then you send your friends a link. They open it, tap a team, and they're in, with no files or codes. You can also make a single player league multiplayer from its new Multiplayer page, which shows who runs each team and who's in the game. Leagues that are online already stay as they are.",
 	},
 	{
 		n: 2091,

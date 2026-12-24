@@ -110,6 +110,17 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"connectSharedLeague",
 	"deleteSyncRoom",
 	"disconnectSharedLeague",
+	// An online league looked at from its link, downloaded (as a league of its
+	// own, not the open one), and its team taken: none of it is a change to the
+	// open league.
+	"getLeagueAgain",
+	"joinLeague",
+	"lookInLeague",
+	"readyForLink",
+	// (The old one of a league downloaded again, deleted from inside the new.)
+	"removeLeague",
+	"takeTeam",
+	"whoIsHere",
 	"getSyncActivity",
 	// The debug snapshot is FOR diagnosing a broken device - it must never be
 	// eaten by the not-caught-up guard (which is the exact state being diagnosed).
@@ -148,7 +159,7 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"liveFollowPreview",
 	"getSyncEngine",
 	"getSyncStatus",
-	// The Multiplayer Sync page's reads (this device's name, the teams it
+	// The Multiplayer page's reads (this device's name, the teams it
 	// manages). Refused while reconnecting, they left the page blank - a league
 	// in a room shown as one that had never been in one.
 	"getSyncTeams",
@@ -544,7 +555,7 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 				showRefusal(
 					{
 						type: "error",
-						text: `${holder} is in charge of simming. Go to Multiplayer Sync to sim here.`,
+						text: `${holder} is in charge of simming. Go to Multiplayer to sim here.`,
 						persistent: true,
 					},
 					conditions,

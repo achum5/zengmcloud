@@ -44,14 +44,14 @@ import {
 const BOX_STATS = ["gmsc", "min", "pts", "trb", "ast", "fg", "tp", "ft"];
 const BOX_PHONE_HIDES = new Set(["gmsc", "min"]);
 const BOX_SHOTS = new Set(["fg", "tp", "ft"]);
-const boxCols = getCols(
-	BOX_STATS.map((stat) => `stat:${stat}`),
-	{
+// (Asked for as a card is drawn: these are basketball's, and football, which
+// has the same pages, has no such columns to find while it loads.)
+const boxCol = (stat: string) =>
+	getCols([`stat:${stat}`], {
 		"stat:fg": { desc: "Field Goals" },
 		"stat:tp": { desc: "Three Pointers" },
 		"stat:ft": { desc: "Free Throws" },
-	},
-);
+	})[0]!;
 
 // (A game with only some of its box score kept as it went: only those.)
 const BOX_KEPT: Record<LiveBox["kept"], string[]> = {
@@ -75,7 +75,7 @@ const BoxTable = ({
 				<th>{t.abbrev}</th>
 				<th>Pos</th>
 				{BOX_KEPT[kept].map((stat) => {
-					const col = boxCols[BOX_STATS.indexOf(stat)]!;
+					const col = boxCol(stat);
 					return (
 						<th
 							key={stat}

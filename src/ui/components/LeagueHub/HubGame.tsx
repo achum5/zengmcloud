@@ -31,7 +31,7 @@ import {
 } from "./GameCard.tsx";
 import { seriesLine } from "./seriesLine.ts";
 import { spreadLine } from "./spreadLine.ts";
-import { shortStory } from "./storyParts.ts";
+import { parseStory, shortStory } from "./storyParts.ts";
 import {
 	PlayIcon,
 	recordOf,
@@ -267,6 +267,7 @@ const Card = ({
 	foot,
 	game,
 	headline,
+	href,
 	men: [homeMan, awayMan],
 	mid,
 	season,
@@ -274,6 +275,9 @@ const Card = ({
 	foot: ReactNode;
 	game: AnyGame;
 	headline: ReactNode;
+	// The game's own page: all of the card goes there, but for what has a place
+	// of its own to go to (its teams, its men, its series, its story).
+	href?: string;
 	// Home's first.
 	men: [CardMan | undefined, CardMan | undefined];
 	// Over the seam: when it is or that it's over, its line, its story.
@@ -286,7 +290,15 @@ const Card = ({
 			? getWinner([{ pts: home.pts }, { pts: away.pts }])
 			: undefined;
 	return (
-		<article className="hub-game">
+		<article className={clsx("hub-game", { "hub-game-linked": href })}>
+			{href ? (
+				<a
+					className="hub-game-cover"
+					href={href}
+					title="Box score"
+					aria-label="Box score"
+				/>
+			) : null}
 			<div className="hub-game-band">
 				<Half
 					t={away}
@@ -397,16 +409,13 @@ export const HubUpcomingGame = ({
 };
 
 export const HubFinalGame = ({
-	children,
 	game,
 	note,
 	onStory,
 	story,
 }: {
-	// Its recap, under its headline.
-	children?: ReactNode;
 	game: GameCardGame;
-	// The recap's own words.
+	// Its recap.
 	note?: string;
 	onStory?: () => void;
 	story: HubStory | undefined;
@@ -418,6 +427,7 @@ export const HubFinalGame = ({
 	const series = useSeries(game, season, true);
 	const ot = helpers.overtimeText(game.overtimes, game.numPeriods);
 	const short = useMemo(() => shortStory(note ?? ""), [note]);
+	const headline = story?.headline ?? parseStory(note ?? "")?.headline;
 	const manOf = (t: (typeof game.teams)[number]): CardMan | undefined => {
 		if (story?.man?.tid === t.tid) {
 			const p = story.man;
@@ -438,25 +448,19 @@ export const HubFinalGame = ({
 			game={game}
 			headline={
 				<div>
-					{children ??
-						(story ? (
-							<h3 className="hub-game-head">{story.headline}</h3>
-						) : null)}
+					{headline ? <h3 className="hub-game-head">{headline}</h3> : null}
 					{short ? <div className="hub-game-more">{short}</div> : null}
 				</div>
 			}
+			href={boxUrl(homeAbbrev, home.tid, season, game.gid)}
 			men={[manOf(home), manOf(away)]}
 			mid={
 				<>
-					<a
-						className="hub-game-mid hub-game-over"
-						href={boxUrl(homeAbbrev, home.tid, season, game.gid)}
-						title="Box score"
-					>
+					<span className="hub-game-mid hub-game-over">
 						{series?.number ? <small>{series.number}</small> : null}
 						<span>Final{ot ? `/${ot}` : ""}</span>
 						<Line game={game} played />
-					</a>
+					</span>
 					{onStory ? (
 						<button type="button" className="hub-game-story" onClick={onStory}>
 							<StoryIcon />
@@ -468,14 +472,4 @@ export const HubFinalGame = ({
 			season={season}
 		/>
 	);
-};
-
-// (The recap under its own headline without the score: the card has that.)
-export const underHeadline = (note: string, headline: string | undefined) => {
-	if (headline === undefined) {
-		return note;
-	}
-	const lines = note.split("\n");
-	const i = lines.findIndex((line) => line.trim() !== "");
-	return i < 0 ? note : [headline, ...lines.slice(i + 1)].join("\n");
 };
