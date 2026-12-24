@@ -59,10 +59,7 @@ const Arrow = ({ back, onClick }: { back?: boolean; onClick: () => void }) => (
 		className={back ? "sr-arrow sr-arrow-back" : "sr-arrow sr-arrow-next"}
 		title={back ? "Previous" : "Next"}
 		aria-label={back ? "Previous" : "Next"}
-		onClick={(event) => {
-			event.stopPropagation();
-			onClick();
-		}}
+		onClick={onClick}
 	>
 		<svg viewBox="0 0 16 16" aria-hidden>
 			<path
