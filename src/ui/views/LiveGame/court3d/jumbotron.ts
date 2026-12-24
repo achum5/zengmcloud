@@ -14,9 +14,12 @@ import {
 } from "./boardArt.ts";
 import { paintStrip } from "./boardScreens.ts";
 import {
+	caseClockBox,
 	digitBoardClockBox,
+	paintCaseClock,
 	paintDigitBoard,
 	paintDigitBoardClock,
+	paintScoreCase,
 } from "./digitBoard.ts";
 import type { ArenaTeam, BoardScreen } from "./arena.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
@@ -1512,6 +1515,11 @@ export type BoardPic = {
 		paint: (ctx: PicPen, w: number, h: number) => void;
 	};
 };
+// The two teams' names on a board of digits, the home one's first.
+const teamsSay = (teams: JumboTeams) =>
+	([teams.home, teams.away] as const).map((x, i) =>
+		(x?.region ?? (i === 0 ? "HOME" : "GUEST")).toUpperCase(),
+	) as [string, string];
 export const boardAlt = (t: number) => Math.floor(t / 8000) % 8 >= 4;
 export const boardPicture = (
 	j: Jumbotron,
@@ -1572,9 +1580,7 @@ export const boardPicture = (
 					.filter(Boolean)
 					.join(" ")
 					.toUpperCase(),
-				teams: ([j.teams.home, j.teams.away] as const).map((x, i) =>
-					(x?.region ?? (i === 0 ? "HOME" : "GUEST")).toUpperCase(),
-				) as [string, string],
+				teams: teamsSay(j.teams),
 				main: home.main,
 				trim: home.trim,
 				face: home.face,
@@ -1591,6 +1597,59 @@ export const boardPicture = (
 							},
 						}
 					: {}),
+			};
+		}
+		case "scoreCase": {
+			// (The case of digits under a big college building's screens.)
+			const says = { teams: teamsSay(j.teams), main: home.main };
+			return {
+				key: `scoreCase|${liveKey(live)}`,
+				paint: (ctx, w, h) => paintScoreCase(ctx, w, h, says, live),
+				...(live
+					? {
+							clock: {
+								still: `scoreCase|${live.score?.join("-") ?? ""}|${live.period}`,
+								box: caseClockBox,
+								paint: (ctx, w, h) => paintCaseClock(ctx, w, h, live),
+							},
+						}
+					: {}),
+			};
+		}
+		case "scoreCorner":
+			// (Its corners: the home team's logo on the same paint.)
+			return {
+				key: `scoreCorner|${!!logo}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = shade(home.main, -0.3);
+					ctx.fillRect(0, 0, w, h);
+					if (logo) {
+						drawLogo(ctx, logo, w / 2, h / 2, Math.min(w, h) * 0.86);
+					}
+				},
+			};
+		case "title": {
+			// Letters standing on top: the home team's (the building's, on a
+			// neutral floor), in its second color where that is one.
+			const at = j.teams.host ?? j.teams.home;
+			const says = j.teams.host
+				? arenaSign(at)
+				: `${at?.region ?? ""} BASKETBALL`.trim().toUpperCase();
+			const [r, g, b] = rgbOf(home.trim);
+			const ink =
+				Math.max(r, g, b) - Math.min(r, g, b) > 60 &&
+				luminance(home.trim) >= 0.16
+					? home.trim
+					: home.vivid;
+			return {
+				key: `title|${says}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#000";
+					ctx.fillRect(0, 0, w, h);
+					fitText(ctx, says, w / 2, h / 2, h * 1.25, w * 0.98, ink, {
+						face: "slab",
+					});
+				},
 			};
 		}
 		case "cornerBar":

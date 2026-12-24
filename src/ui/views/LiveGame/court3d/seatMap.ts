@@ -576,10 +576,42 @@ export const seatSections = (
 				inBlock.set(to, [...(inBlock.get(to) ?? []), place]);
 			}
 		}
+		const hasBlocks = new Map<string, number[]>();
+		for (const [b, mine] of inBlock) {
+			for (const { name } of mine) {
+				hasBlocks.set(name, [...(hasBlocks.get(name) ?? []), b]);
+			}
+		}
+		// Risers rolled out in front of a section, said to be its: low, and all
+		// of it nearer the court than the rest.
+		const onFloor = (b: number) =>
+			blocks.get(b)!.every((s) => at[s]!.z <= FLOOR);
+		const rolledOut = (b: number, name: string) => {
+			const stands = hasBlocks.get(name)!.filter((c) => !onFloor(c));
+			if (
+				stands.length === 0 ||
+				!onFloor(b) ||
+				inBlock.get(b)!.some((p) => p.name !== name)
+			) {
+				return false;
+			}
+			const seats = blocks.get(b)!;
+			const { fx, fy } = at[seats[0]!]!;
+			const depth = (s: number) => -(at[s]!.x * fx + at[s]!.y * fy);
+			const back = Math.max(...seats.map(depth));
+			return stands.every((c) =>
+				blocks.get(c)!.every((s) => depth(s) > back + ROW_BACK),
+			);
+		};
 		for (const [b, seats] of blocks) {
 			const mine = inBlock.get(b);
 			if (!mine) {
 				rest.push(seats);
+				continue;
+			}
+			const { name: first } = mine[0]!;
+			if (rolledOut(b, first)) {
+				front.set(first, [...(front.get(first) ?? []), ...seats]);
 				continue;
 			}
 			// (Two sections with no aisle between them: each seat the nearer's.)

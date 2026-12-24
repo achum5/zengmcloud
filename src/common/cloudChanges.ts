@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2153,
+		n: 2156,
 		date: "2026-12-24",
 		text: "New 3D college arena: Lafayette plays in its real gym, the Kirby Sports Center, with the leopard and LEOPARDS painted on its long walls, the running track round the floor and its own four-sided scoreboard. The smallest schools play in a plain grey copy of it.",
+	},
+	{
+		n: 2155,
+		date: "2026-12-24",
+		text: "Boston's and Charlotte's real rows are back after their arenas were resized, so a real ticket leads to the right seat when you pick one in a 3D game. Boston's upper loge (107 to 145), suites, lofts and rafters now have their real names, and so do Charlotte's sections 118 and 216 to 218 and its Founders Suites.",
+	},
+	{
+		n: 2154,
+		date: "2026-12-24",
+		text: "Kansas plays its 3D home games in Allen Fieldhouse, built from photos of the real one: the steep bench stands on all four sides, the blue steel under the pitched roof, the scoreboard over the court, and BEWARE OF THE PHOG and PAY HEED on the walls. A plain version is home to other schools its size, and you can watch from its real sections and rows.",
+	},
+	{
+		n: 2153,
+		date: "2026-12-24",
+		text: "3D arenas are true to size. The big boards over the court in Boston, Detroit and Washington, in arenas without a board of their own, and in college hang at the height and size of the real ones, Boston's decks and suites came down to where they really are, and Charlotte's stands are no longer a quarter too big.",
 	},
 	{
 		n: 2152,
