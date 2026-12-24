@@ -16,6 +16,7 @@ import {
 	SERVER_ID,
 	type LeagueServer,
 	type OrderAnswer,
+	type PhonePush,
 	type Said,
 } from "../src/common/leagueServer.ts";
 import type { SyncedAutoPlay } from "../src/common/types.ts";
@@ -25,6 +26,7 @@ import type {
 	OnlineGms,
 	OnlineSaves,
 } from "../src/common/onlineLeague.ts";
+import type { DiscordRoom } from "../src/worker/core/sync/discord.ts";
 import { leagueAbout } from "../src/worker/core/sync/roomKeeper.ts";
 import type { SimDayClaimDoc } from "../src/worker/core/sync/simDayClaimPolicy.ts";
 import {
@@ -70,6 +72,7 @@ import {
 } from "./commissioner.ts";
 import {
 	applyVersion,
+	asMoveOf,
 	askTheRoom,
 	DEVICES_COPY,
 	goBackTo,
@@ -81,6 +84,7 @@ import {
 	play,
 	restStatus,
 	setAutoPlay,
+	tellNews,
 	type DevicesCopy,
 	type Played,
 } from "./league.ts";
@@ -91,6 +95,19 @@ import {
 } from "../src/worker/core/sync/absentGms.ts";
 import { awayTids, decisionsFor, noteMissed, type Missed } from "./steps.ts";
 import {
+	LeagueDiscord,
+	newsOfAway,
+	newsOfStep,
+	nextLate,
+	sendToPhones,
+	splitNews,
+	withLate,
+	type Notice,
+	type Phone,
+	type StepTold,
+} from "./news.ts";
+import { pushKey } from "./push.ts";
+import {
 	firstPeople,
 	hasItsTeams,
 	isCommissioners,
@@ -99,6 +116,7 @@ import {
 	setTeams,
 	shownPeople,
 	teamsFor,
+	withPhones,
 	type People,
 } from "./people.ts";
 
@@ -120,6 +138,11 @@ export type HostState = {
 	// there is one of. And the last time it was taken back to one.
 	saved?: { id: string; version: number; nextAt: number; season?: number };
 	rewound?: LeagueServer["rewound"];
+	// News that isn't to be told yet, what the GMs have been told of the step in
+	// front of the league, and its Discord, as they see it (news.ts).
+	late?: Notice[];
+	stepTold?: StepTold;
+	discord?: LeagueServer["discord"];
 	// What the devices were last told of all this, hashed.
 	told?: string;
 	// The newest full copy of the league, and when it was made.
@@ -218,6 +241,14 @@ export interface Room {
 	devicesCalled(id: string): Promise<{ uid: string; name: unknown }[]>;
 	// When each of these devices last had the game open.
 	lastSeen(uids: string[]): Promise<Record<string, number>>;
+	// Where these devices' notifications go, and the league's Discord. No device
+	// can read either.
+	phones(uids: string[]): Promise<Record<string, Phone>>;
+	putPhone(uid: string, push: PhonePush | undefined): Promise<void>;
+	discord(): Promise<DiscordRoom | undefined>;
+	putDiscord(discord: DiscordRoom | undefined): Promise<void>;
+	// What the league is called.
+	name(): Promise<string>;
 	// (`again`: the one asked for before has already come. `early`: it comes
 	// this long before.)
 	wakeAt(
@@ -269,6 +300,8 @@ const AWAKE_FOR_MS = 15 * 60_000;
 const SAFETY_MS = 60_000;
 // With another league of the same owner's waiting, after this long.
 const TURN_MS = 10_000;
+// A long sim's news is told every so often, and not each day's by itself.
+const NEWS_WAITS_MS = 2 * 60_000;
 
 // (Of the games on the schedule now, whatever was said of them before.)
 const NOTHING_SIMMED: SimDayClaimDoc = {
@@ -298,6 +331,16 @@ const inOrder = (value: unknown) =>
 	);
 const same = (a: unknown, b: unknown) => inOrder(a) === inOrder(b);
 
+const labelOf = ({ name, call }: Heard) =>
+	call ? `${call.type}.${call.name}` : `server.${name}`;
+
+// The school each GM coaches, or follows.
+const schoolsOf = ({ list }: People) =>
+	list.flatMap(({ team, own }) => {
+		const sid = own?.userSid ?? own?.followSid;
+		return team && sid !== undefined ? { tid: team.tid, sid } : [];
+	});
+
 export type WakeReport = {
 	did: string[];
 	version: number;
@@ -319,10 +362,12 @@ type Now = {
 	waiting?: boolean;
 };
 
-const toTell = ({ host, shown, waiting }: Now) => {
+const toTell = ({ host, shown, waiting }: Now, ownerKey: string) => {
 	const tell: Tell = {
 		...(shown ? { autoPlay: shown } : {}),
 		server: {
+			pushKey: pushKey(ownerKey),
+			...(host.discord ? { discord: host.discord } : {}),
 			...(host.sim ? { simming: restStatus(host.sim.rest) } : {}),
 			...(host.stopped ? { stopped: host.stopped } : {}),
 			...(host.rewound ? { rewound: host.rewound } : {}),
@@ -349,10 +394,16 @@ export class LeagueHost {
 	private autoPlayOn = false;
 	private stopWaiting: (() => void) | undefined;
 
+	// To be told, once it's asleep again or has been at it for long.
+	private news: Notice[] = [];
+	private newsSince = 0;
+	private discord: LeagueDiscord;
+
 	// Whether another league waits for this server.
 	othersWait = () => false;
-	// Its owner's (settings.ts).
+	// Its owner's, and where the game is (settings.ts).
 	ownerKey = "";
+	site = "";
 	// (Told each time it gets somewhere.)
 	alive = () => {};
 	// Whether it's to do no more: what is saved is all there is, and it goes on
@@ -374,6 +425,12 @@ export class LeagueHost {
 		this.room = room;
 		this.log = log;
 		this.pause = pause;
+		this.discord = new LeagueDiscord(
+			(discord) => room.putDiscord(discord),
+			(error) => {
+				log("discord", { why: String(error) });
+			},
+		);
 	}
 
 	private async bringUpToDate(now: RoomNow) {
@@ -523,7 +580,7 @@ export class LeagueHost {
 		}: Partial<Omit<Save, "from" | "host" | "tell">> = {},
 	) {
 		const { version: from, host } = now;
-		const { tell, told } = toTell(now);
+		const { tell, told } = toTell(now, this.ownerKey);
 		const news = told !== host.told;
 		host.told = told;
 		let saved = false;
@@ -576,15 +633,119 @@ export class LeagueHost {
 	private async savePlayed(
 		now: Now,
 		action: string,
-		{ payloads, games, simDay }: Pick<Played, "payloads" | "games" | "simDay">,
+		{
+			payloads,
+			games,
+			simDay,
+			news = [],
+		}: Pick<Played, "payloads" | "games" | "simDay"> &
+			Partial<Pick<Played, "news">>,
 		more: Pick<Partial<Save>, "answers" | "people" | "boards" | "saves"> = {},
 	) {
 		delete now.host.trying;
+		const { late, due } = splitNews(news, Date.now());
+		if (late.length > 0) {
+			now.host.late = withLate(now.host.late, late);
+		}
 		if (!(await this.save(now, { action, payloads, games, simDay, ...more }))) {
 			return false;
 		}
 		this.settled = true;
+		this.isNews(due);
 		return true;
+	}
+
+	// (Only once what it's of is saved.)
+	private isNews(news: readonly Notice[]) {
+		if (news.length > 0) {
+			if (this.news.length === 0) {
+				this.newsSince = Date.now();
+			}
+			this.news.push(...news);
+		}
+	}
+
+	// Whether there's anybody to tell the league's news to.
+	private hasEars({ people, discord }: HostState) {
+		return (
+			(discord !== undefined && !discord.lost) ||
+			people?.list.some(({ devices }) => devices.some(({ phone }) => phone)) ===
+				true
+		);
+	}
+
+	// Told to the phones, and on its way to Discord. (What that finds out about
+	// them goes in with the next save.)
+	private async tellNews(host: HostState) {
+		const { news } = this;
+		this.news = [];
+		if (news.length === 0 || !host.people) {
+			return;
+		}
+		try {
+			const { later, gone, sent } = await sendToPhones(host.people, news, {
+				phones: (uids) => this.room.phones(uids),
+				ownerKey: this.ownerKey,
+				site: this.site,
+			});
+			if (later.length > 0) {
+				host.late = withLate(host.late, later);
+			}
+			if (gone.length > 0) {
+				host.people = withPhones(host.people, undefined, gone, false);
+				for (const uid of gone) {
+					await this.room.putPhone(uid, undefined);
+				}
+			}
+			this.log("news", { news: news.length, phones: sent, gone: gone.length });
+			if (host.discord && !host.discord.lost) {
+				await this.discord.post(news, await this.room.discord());
+			}
+		} catch (error) {
+			// (It's all in the game too.)
+			this.log("no news", { why: (error as Error).message });
+		}
+	}
+
+	// Once what goes to Discord is there. True: its link turned out to be no
+	// good any more, which its people are to be told.
+	async newsTold() {
+		await this.discord.done();
+		return this.discord.isLost;
+	}
+
+	// News whose time has come, and what the GMs are to know of the step in
+	// front of the league. Undefined: neither. False: the room has moved on.
+	private async lookForNews(
+		now: Now,
+		looked: Look | undefined,
+	): Promise<{ saved?: boolean; next?: number }> {
+		const { host } = now;
+		if (this.discord.isLost && host.discord && !host.discord.lost) {
+			host.discord = { ...host.discord, lost: true };
+			this.discord.isLost = false;
+			return { saved: await this.save(now) };
+		}
+		if (!this.hasEars(host)) {
+			delete host.late;
+			return {};
+		}
+		const { late, due } = splitNews(host.late ?? [], Date.now());
+		const { told, news, next } = await newsOfStep(
+			host.stepTold,
+			looked ?? {},
+			() => this.room.readyUps(),
+		);
+		if (due.length === 0 && same(told, host.stepTold ?? {})) {
+			return { next };
+		}
+		host.late = withLate(late, []);
+		host.stepTold = told;
+		if (!(await this.save(now))) {
+			return { saved: false };
+		}
+		this.isNews([...due, ...news]);
+		return { saved: true };
 	}
 
 	// The league as it is, saved: which of its saves that is, and what there is of
@@ -759,6 +920,8 @@ export class LeagueHost {
 		};
 		delete host.sim;
 		delete host.stopped;
+		delete host.late;
+		delete host.stepTold;
 		if (host.autoPlay) {
 			// (The real clock's day is over: the league goes on with its next. And
 			// whatever it waits for, it does from now on.)
@@ -853,6 +1016,17 @@ export class LeagueHost {
 
 			this.autoPlayOn = host.autoPlay?.enabled === true;
 			this.waitForGms(host);
+			tellNews(
+				this.hasEars(host)
+					? {
+							discord: host.discord !== undefined && !host.discord.lost,
+							memberSchools: async () => schoolsOf(host.people!),
+						}
+					: undefined,
+			);
+			if (Date.now() > this.newsSince + NEWS_WAITS_MS) {
+				await this.tellNews(host);
+			}
 			const looked = await look(host.autoPlay, Date.now());
 			setAutoPlay(looked?.shown);
 			host.autoPlay = looked?.autoPlay ?? host.autoPlay;
@@ -953,6 +1127,7 @@ export class LeagueHost {
 					setAutoPlay(due.after.shown);
 				}
 				const people = await this.peopleAfter(host, due.missed);
+				const wereAway = awayTids(host.people!);
 				const played = await this.playDue(
 					host,
 					due.run,
@@ -973,6 +1148,11 @@ export class LeagueHost {
 					continue;
 				}
 				letGo(due);
+				played.news.push(
+					...newsOfAway(
+						awayTids(people).filter((tid) => !wereAway.includes(tid)),
+					),
+				);
 				if (played.rest) {
 					host.sim = { rest: played.rest };
 				}
@@ -992,8 +1172,21 @@ export class LeagueHost {
 				continue;
 			}
 
+			const told = host.sim
+				? {}
+				: await this.lookForNews(now, held ? undefined : looked);
+			if (told.saved !== undefined) {
+				report.conflicts += told.saved ? 0 : 1;
+				continue;
+			}
+			await this.tellNews(host);
+
 			// Nothing left to do till this.
-			let next = looked?.next;
+			let next = Math.min(
+				looked?.next ?? Infinity,
+				told.next ?? Infinity,
+				nextLate(host.late) ?? Infinity,
+			);
 			if (held) {
 				if (looked?.due) {
 					({ autoPlay: host.autoPlay, shown: now.shown } = heldUp(
@@ -1008,12 +1201,14 @@ export class LeagueHost {
 			if (host.sim) {
 				next = Date.now() + 1000;
 			} else if (
-				next !== undefined &&
 				next < Date.now() + SOON_MS &&
 				Date.now() < awakeTill &&
 				!this.othersWait()
 			) {
-				if (host.autoPlay?.step?.key !== room.host.autoPlay?.step?.key) {
+				if (
+					host.autoPlay?.step?.key !== room.host.autoPlay?.step?.key ||
+					!same([host.late, host.people], [room.host.late, room.host.people])
+				) {
 					// (Since when it waits is in the room before it does.)
 					report.conflicts += (await this.save(now)) ? 0 : 1;
 					continue;
@@ -1028,9 +1223,7 @@ export class LeagueHost {
 
 			// The next wake-up is asked for BEFORE saying this one is done, so one
 			// is always on its way.
-			const nextAt = Math.ceil(
-				Math.min(next ?? Infinity, nextDaily(Date.now() + SOON_MS)),
-			);
+			const nextAt = Math.ceil(Math.min(next, nextDaily(Date.now() + SOON_MS)));
 			// (Asked for already - unless that one came long before its time, and is
 			// what this is: then there's none left.)
 			const tooEarly = alarms.includes(nextAt);
@@ -1062,7 +1255,7 @@ export class LeagueHost {
 			if (!host.sim && !this.othersWait()) {
 				Object.assign(host, await this.renewDoor(host, room.version));
 			}
-			const news = toTell(now).told !== host.told;
+			const news = toTell(now, this.ownerKey).told !== host.told;
 			if ((news || !same(host, room.host)) && !(await this.save(now))) {
 				report.conflicts += 1;
 				continue;
@@ -1139,7 +1332,11 @@ export class LeagueHost {
 					answers.push({ id, answer: known });
 					continue;
 				}
-				const outcome = await playOrder(order, turn);
+				const outcome = await asMoveOf(
+					personOf(turn.people, order)?.id,
+					labelOf(order),
+					() => playOrder(order, turn),
+				);
 				if (outcome.broke) {
 					this.broken.set(id, outcome.answer);
 					broke = true;
@@ -1242,6 +1439,7 @@ export class LeagueHost {
 			people: host.people!,
 			ownerKey: this.ownerKey,
 			devicesCalled: (id) => this.room.devicesCalled(id),
+			putPhone: (uid, push) => this.room.putPhone(uid, push),
 			boards: new Boards(this.room),
 		};
 	}
@@ -1281,7 +1479,8 @@ export class LeagueHost {
 		const answer = async (
 			answer: OrderAnswer,
 			action = "server",
-			played: Pick<Played, "payloads" | "games" | "simDay"> = {
+			played: Pick<Played, "payloads" | "games" | "simDay"> &
+				Partial<Pick<Played, "news">> = {
 				payloads: [],
 				games: [],
 			},
@@ -1340,6 +1539,22 @@ export class LeagueHost {
 				this.keep(host, turn),
 			);
 		}
+		if (name === "discord") {
+			try {
+				if (param === null) {
+					await this.discord.disconnect();
+					delete host.discord;
+				} else {
+					host.discord = await this.discord.connect(
+						String(param),
+						await this.room.name(),
+					);
+				}
+			} catch (error) {
+				return answer({ ok: false, why: (error as Error).message });
+			}
+			return answer({ ok: true }, "server", undefined, this.keep(host, turn));
+		}
 		if (isStop(call!)) {
 			delete host.sim;
 			return answer(
@@ -1355,7 +1570,11 @@ export class LeagueHost {
 		const played = await this.playDue(
 			host,
 			async () => {
-				outcome = await playOrder(order, turn);
+				outcome = await asMoveOf(
+					personOf(turn.people, order)?.id,
+					labelOf(order),
+					() => playOrder(order, turn),
+				);
 			},
 			now.simDay,
 		);

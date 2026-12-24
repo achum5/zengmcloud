@@ -11,6 +11,7 @@ import { promisify } from "node:util";
 import {
 	SERVER_ID,
 	SERVER_LID,
+	SERVER_NAME,
 	SERVER_UNDO_FROM,
 	type OwnAttributes,
 } from "../src/common/leagueServer.ts";
@@ -37,13 +38,21 @@ import {
 	type SyncChange,
 } from "../src/worker/core/sync/changeset.ts";
 import { OWN_ATTRIBUTES } from "../src/worker/core/sync/serverCalls.ts";
-import { setAfterActionHook } from "../src/worker/core/sync/afterActionHook.ts";
+import {
+	isSingleGameSimActive,
+	setAfterActionHook,
+} from "../src/worker/core/sync/afterActionHook.ts";
 import {
 	setClockGamesSimmedHook,
 	setLiveHoldHook,
 	type ClockGameSimmed,
 } from "../src/worker/core/sync/liveBroadcastHook.ts";
 import { releaseLiveSimNotifications } from "../src/worker/core/sync/liveSimNotificationHold.ts";
+import {
+	buildNotifications,
+	endsDay,
+	type NotificationOpts,
+} from "../src/worker/core/sync/notifications.ts";
 import { setRoomAutoPlay } from "../src/worker/core/sync/roomAutoPlayClock.ts";
 import { everyTeamReadyFor } from "../src/worker/core/sync/draftReady.ts";
 import {
@@ -57,6 +66,7 @@ import {
 } from "../src/worker/core/sync/simDayClaimPolicy.ts";
 import { setServerFence } from "../src/worker/core/sync/simDayFence.ts";
 import { setFaBoardsAsker } from "../src/worker/core/sync/faBoard.ts";
+import { setNewsTaker } from "../src/worker/core/sync/tellRoom.ts";
 import {
 	COPY_FORMAT,
 	layLeague,
@@ -85,6 +95,7 @@ import {
 import { env } from "../src/worker/util/env.ts";
 import { g, helpers, local, sim } from "../src/worker/util/index.ts";
 import { UndoLog } from "../src/worker/util/UndoLog.ts";
+import type { Notice } from "./news.ts";
 
 let captured: SyncChange[] = [];
 let simmed: ClockGameSimmed[] = [];
@@ -92,13 +103,67 @@ let simmed: ClockGameSimmed[] = [];
 // right now, by the room.
 let simDay: SimDayClaimDoc | undefined;
 let beingPlayed = false;
+// What there is to tell of it (news.ts), if there's anybody to tell.
+let news: Notice[] = [];
+let toldHow: Pick<NotificationOpts, "discord" | "memberSchools"> | undefined;
+let told = new Set<string>();
+export const tellNews = (how: typeof toldHow) => {
+	toldHow = how;
+};
+
+// What has been written since the last time, and the news in it. (A game by
+// itself is none: the end of its day tells of them all.)
+const gather = async (label: string) => {
+	const changeset = await captureChangeset();
+	captured.push(...changeset.changes);
+	if (
+		toldHow &&
+		changeset.changes.length > 0 &&
+		(!isSingleGameSimActive() || endsDay(changeset))
+	) {
+		try {
+			news.push(
+				...(await buildNotifications(label, changeset, {
+					isHost: true,
+					authorName: SERVER_NAME,
+					fromServer: true,
+					told,
+					...toldHow,
+				})),
+			);
+		} catch (error) {
+			// (The league goes on without.)
+			console.error("Its news couldn't be made", error);
+		}
+	}
+};
+
+// Something one of its people does, as part of what is played.
+export const asMoveOf = async <T>(
+	by: string | undefined,
+	label: string,
+	run: () => Promise<T>,
+) => {
+	const from = news.length;
+	const value = await run();
+	await gather(label);
+	for (const notice of news.slice(from)) {
+		notice.by = by;
+	}
+	return value;
+};
 
 // (The game's own sync layer, imported with its worker, has set these to a
 // device's. Here everything a play writes is gathered up in play, below.)
 export const takeOverHooks = () => {
-	setAfterActionHook(async () => {
-		captured.push(...(await captureChangeset()).changes);
+	setAfterActionHook(async (type, name) => {
+		await gather(`${type}.${name}`);
 		return true;
+	});
+	setNewsTaker((notice) => {
+		if (toldHow) {
+			news.push(notice);
+		}
 	});
 	setClockGamesSimmedHook(async (games) => {
 		simmed.push(...games);
@@ -370,6 +435,7 @@ export type Played = {
 	rest?: Rest;
 	// Which of the day's games have been simmed by now, if any just were.
 	simDay?: SimDayClaimDoc;
+	news: Notice[];
 	// It couldn't go on: a GM's device is playing one of the day's games.
 	beingPlayed?: boolean;
 };
@@ -396,6 +462,8 @@ export const play = async (
 	simmed = [];
 	simDay = before;
 	beingPlayed = false;
+	news = [];
+	told = new Set();
 	let daysLeft: number | undefined;
 	const phase = g.get("phase");
 	sim.playOneDayAtATime((days) => {
@@ -425,7 +493,7 @@ export const play = async (
 		local.liveSimRatingsStatsPopoverPlayers = undefined;
 		releaseLiveSimNotifications();
 	}
-	captured.push(...(await captureChangeset()).changes);
+	await gather("playMenu.day");
 	await idb.cache.flush();
 
 	const payloads = await payloadsOf(captured);
@@ -449,6 +517,7 @@ export const play = async (
 		payloads,
 		records,
 		games,
+		news,
 		...(rest ? { rest } : {}),
 		...(simDay !== before ? { simDay } : {}),
 		beingPlayed,

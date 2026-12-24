@@ -1,0 +1,400 @@
+import { createDecipheriv, createECDH, hkdfSync } from "node:crypto";
+import { afterEach, assert, beforeAll, beforeEach, test, vi } from "vitest";
+import { PHASE } from "../src/common/constants.ts";
+import { newRule } from "../src/common/scheduleTime.ts";
+import { league, phase } from "../src/worker/core/index.ts";
+import { idb } from "../src/worker/db/index.ts";
+import { g } from "../src/worker/util/index.ts";
+import type { RoomAutoPlay } from "./autoPlay.ts";
+import { openCopy, packCopy } from "./league.ts";
+import { asOne, longText, type Notice } from "./news.ts";
+import {
+	conditions,
+	first,
+	MemoryRoom,
+	peopleOn,
+	server,
+	setUp,
+	START,
+} from "./testRoom.ts";
+
+// WHO IS TOLD WHAT, as it gets to their phones and to Discord.
+
+setUp();
+
+const HOUR = 60 * 60_000;
+const GMS = [0, 1, 2, 3];
+
+// Phones, as the browsers' service has them.
+const devices = GMS.map((tid) => {
+	const ecdh = createECDH("prime256v1");
+	return {
+		ecdh,
+		auth: Buffer.alloc(16, tid + 1),
+		push: {
+			endpoint: `https://fcm.googleapis.com/fcm/send/gm${tid}`,
+			p256dh: ecdh.generateKeys("base64url"),
+			auth: Buffer.alloc(16, tid + 1).toString("base64url"),
+		},
+	};
+});
+const open = (tid: number, body: Buffer) => {
+	const { ecdh, auth } = devices[tid]!;
+	const salt = body.subarray(0, 16);
+	const theirs = body.subarray(21, 86);
+	const secret = hkdfSync(
+		"sha256",
+		ecdh.computeSecret(theirs),
+		auth,
+		Buffer.concat([
+			Buffer.from("WebPush: info\0"),
+			ecdh.getPublicKey(),
+			theirs,
+		]),
+		32,
+	);
+	const derive = (info: string, length: number) =>
+		Buffer.from(
+			hkdfSync("sha256", Buffer.from(secret), salt, `${info}\0`, length),
+		);
+	const decipher = createDecipheriv(
+		"aes-128-gcm",
+		derive("Content-Encoding: aes128gcm", 16),
+		derive("Content-Encoding: nonce", 12),
+	);
+	const text = decipher.update(body.subarray(86, -16));
+	return JSON.parse(text.subarray(0, -1).toString("utf8")).data;
+};
+
+let pushed: { tid: number; title: string; body: string; path?: string }[] = [];
+let gone = new Set<number>();
+let posted: { place: string; content?: string; embeds?: any[] }[] = [];
+let isForum = true;
+let hookGone = false;
+beforeEach(() => {
+	pushed = [];
+	posted = [];
+	gone = new Set();
+	isForum = true;
+	hookGone = false;
+	let threads = 0;
+	vi.stubGlobal("fetch", async (input: string, init: any) => {
+		const url = new URL(input);
+		const tid = /\/fcm\/send\/gm(\d+)$/.exec(url.pathname)?.[1];
+		if (tid !== undefined) {
+			if (gone.has(Number(tid))) {
+				return new Response("", { status: 410 });
+			}
+			pushed.push({ tid: Number(tid), ...open(Number(tid), init.body) });
+			return new Response("", { status: 201 });
+		}
+		assert.equal(url.host, "discord.com");
+		if (hookGone) {
+			return Response.json({ code: 10015 }, { status: 404 });
+		}
+		const message = JSON.parse(init.body);
+		if (message.thread_name && !isForum) {
+			return Response.json({ code: 220003 }, { status: 400 });
+		}
+		threads += message.thread_name ? 1 : 0;
+		const place =
+			message.thread_name ?? url.searchParams.get("thread_id") ?? "";
+		posted.push({ place, ...message });
+		return url.searchParams.has("wait")
+			? Response.json({ id: `${threads}`, channel_id: `thread${threads}` })
+			: new Response(null, { status: 204 });
+	});
+});
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
+const toldTo = (tid: number) =>
+	pushed.filter((push) => push.tid === tid).map(({ title }) => title);
+
+let atReSigning: Uint8Array;
+beforeAll(async () => {
+	await openCopy(first);
+	await phase.newPhase(PHASE.PLAYOFFS, conditions);
+	await phase.newPhase(PHASE.DRAFT_LOTTERY, conditions);
+	await phase.newPhase(PHASE.DRAFT, conditions);
+	await phase.newPhase(PHASE.AFTER_DRAFT, conditions).catch(() => {});
+	await league.setGameAttributes({ userTids: GMS, spectator: false });
+	await phase.newPhase(PHASE.RESIGN_PLAYERS, conditions);
+	atReSigning = await packCopy(0);
+}, 120_000);
+
+const roomAt = async (
+	copy: Uint8Array,
+	autoPlay: Partial<RoomAutoPlay> = {},
+) => {
+	const room = new MemoryRoom();
+	room.host.people = peopleOn(GMS);
+	room.host.autoPlay = {
+		enabled: true,
+		rules: [{ ...newRule(), mode: "every", everyMinutes: 60 }],
+		timeZone: "America/New_York",
+		...autoPlay,
+	};
+	room.copies.set("first", copy);
+	return room;
+};
+const asGm = (room: MemoryRoom, tid: number, name: string, param?: unknown) =>
+	room.send({ name, param, uid: `gm${tid}` });
+const phonesOn = (room: MemoryRoom, tids = GMS) =>
+	tids.map((tid) => asGm(room, tid, "phone", devices[tid]!.push));
+
+// Woken whenever it asked to be, up to then.
+const wakeTill = async (host: ReturnType<typeof server>, till: number) => {
+	for (;;) {
+		const { nextAt } = await host.wake();
+		if (nextAt! > till) {
+			return;
+		}
+		vi.setSystemTime(nextAt!);
+	}
+};
+
+test("a phone is told of what the league waits for, and before it goes on without its GM", async () => {
+	const room = await roomAt(atReSigning);
+	const sent = phonesOn(room);
+	const host = server(room);
+	await host.wake();
+	assert(sent.every((id) => room.answer(id)!.ok));
+	// (Nobody else sees where they are.)
+	assert(!JSON.stringify([room.host, room.told]).includes("fcm.googleapis"));
+	assert.equal(room.told.at(-1)!.server.pushKey!.length, 87);
+	assert.deepEqual(
+		pushed.map(({ tid, title, body, path }) => ({ tid, title, body, path })),
+		GMS.map((tid) => ({
+			tid,
+			title: "Time to re-sign your players",
+			body: "Ready up to start free agency. You have 24 hours.",
+			path: "negotiation",
+		})),
+	);
+
+	// Two of them ready up, and the others hear of it again two hours before.
+	pushed = [];
+	for (const tid of [0, 1]) {
+		room.move(tid, "main.draftSetReady", { untilStep: 1 });
+	}
+	await wakeTill(host, START + 22 * HOUR - 1);
+	assert.deepEqual(pushed, []);
+	await wakeTill(host, START + 22 * HOUR);
+	assert.equal(Date.now(), START + 22 * HOUR);
+	assert.deepEqual(toldTo(0), []);
+	assert.deepEqual(toldTo(2), ["2 hours left"]);
+	assert.deepEqual(toldTo(3), ["2 hours left"]);
+
+	// All but one.
+	pushed = [];
+	room.move(2, "main.draftSetReady", { untilStep: 1 });
+	await host.wake();
+	await host.wake();
+	assert.deepEqual(
+		pushed.map(({ tid, title }) => [tid, title]),
+		[[3, "Everyone's ready but you"]],
+	);
+
+	// And the league goes on.
+	pushed = [];
+	await wakeTill(host, START + 24 * HOUR);
+	for (const tid of GMS) {
+		assert(toldTo(tid).at(-1)!.includes("Free agency has begun"), `${tid}`);
+	}
+}, 60_000);
+
+test("a phone hears of its own team, and not of what its GM did", async () => {
+	const room = await roomAt(first);
+	phonesOn(room);
+	const host = server(room);
+	await host.wake();
+	await openCopy(first);
+	const [theirs] = await idb.cache.players.indexGetAll("playersByTid", 1);
+	pushed = [];
+	const mine = room.move(1, "main.releasePlayer", { pids: [theirs!.pid] });
+	await host.wake();
+	assert(room.answer(mine)!.ok);
+	assert.deepEqual(pushed, []);
+
+	// A day of games: each hears of its own game and nobody else's.
+	vi.setSystemTime(START + HOUR);
+	await host.wake();
+	const teams = g.get("teamInfoCache");
+	const season = g.get("season");
+	const games = (await idb.cache.games.getAll()).filter(
+		(game) => game.season === season,
+	);
+	assert(games.length > 0);
+	for (const tid of GMS) {
+		const played = games.find((game) => game.teams.some((t) => t.tid === tid));
+		const scores = pushed.filter(
+			(push) => push.tid === tid && / \d+ .* \d+/.test(push.title),
+		);
+		assert.equal(scores.length, played ? 1 : 0, `${tid}`);
+		if (played) {
+			assert(scores[0]!.title.includes(teams[tid]!.name), scores[0]!.title);
+		}
+	}
+}, 60_000);
+
+test("one that is in the middle of a game hears later, and one that is gone never again", async () => {
+	const room = await roomAt(atReSigning);
+	room.inGame.add("gm1");
+	gone.add(2);
+	phonesOn(room);
+	const host = server(room);
+	await host.wake();
+	assert.deepEqual(toldTo(0).length, 1);
+	assert.deepEqual(toldTo(1), []);
+	assert.equal(room.host.late!.length, 1);
+	assert.isUndefined(room.pushes.gm2);
+	const phones = () =>
+		room.host.people!.list.flatMap(({ devices }) =>
+			devices.flatMap(({ uid, phone }) => (phone ? uid : [])),
+		);
+	assert.deepEqual(phones(), ["gm0", "gm1", "gm3"]);
+
+	// (A server started since does it too.)
+	room.inGame.clear();
+	vi.setSystemTime(room.wakeUps.at(-1)!);
+	assert(Date.now() <= START + 10 * 60_000);
+	await server(room).wake();
+	assert.deepEqual(toldTo(1), ["Time to re-sign your players"]);
+	assert.isUndefined(room.host.late);
+
+	asGm(room, 1, "phone", null);
+	await server(room).wake();
+	assert.deepEqual(phones(), ["gm0", "gm3"]);
+	assert.isUndefined(room.pushes.gm1);
+	const bad = asGm(room, 1, "phone", {
+		...devices[1]!.push,
+		endpoint: "https://example.com/",
+	});
+	await server(room).wake();
+	assert(!room.answer(bad)!.ok);
+}, 60_000);
+
+test("a trade offered is told to the other GM alone", async () => {
+	const room = await roomAt(first);
+	phonesOn(room);
+	const host = server(room);
+	await host.wake();
+	pushed = [];
+	await openCopy(first);
+	const [a, b] = await Promise.all(
+		[0, 1].map(
+			async (tid) =>
+				(await idb.cache.draftPicks.getAll()).find((dp) => dp.tid === tid)!
+					.dpid,
+		),
+	);
+	const side = (tid: number, dpid: number) => ({
+		tid,
+		pids: [],
+		pidsExcluded: [],
+		dpids: [dpid],
+		dpidsExcluded: [],
+	});
+	const offer = room.move(0, "main.proposeTrade", false, undefined, {
+		trade: [side(0, a!), side(1, b!)],
+	});
+	await host.wake();
+	const said = room.answer(offer)!;
+	assert(said.ok);
+	assert.deepEqual(
+		pushed.map(({ tid, title, path }) => [tid, title, path]),
+		[
+			[
+				1,
+				`${g.get("teamInfoCache")[0]!.region} offered you a trade`,
+				"trade_proposals",
+			],
+		],
+	);
+
+	// Accepted: the one who offered it hears so, and nobody else.
+	pushed = [];
+	room.move(1, "main.proposeTrade", false, undefined, {
+		trade: [side(1, b!), side(0, a!)],
+	});
+	await host.wake();
+	assert.deepEqual(
+		pushed.map(({ tid }) => tid),
+		[0],
+	);
+	assert.include(pushed[0]!.body, "You get");
+}, 60_000);
+
+test("the league's Discord gets the news of all of it, and only its people's link", async () => {
+	const room = await roomAt(first);
+	const link = "https://discord.com/api/webhooks/123/secret-part";
+	const wrong = room.ask("discord", "https://example.com/");
+	const notTheirs = asGm(room, 0, "discord", link);
+	const right = room.ask("discord", link);
+	const host = server(room);
+	await host.wake();
+	await host.newsTold();
+	assert(!room.answer(wrong)!.ok);
+	assert(!room.answer(notTheirs)!.ok);
+	assert(room.answer(right)!.ok, JSON.stringify(room.answer(right)));
+	assert(!JSON.stringify([room.host, room.told]).includes("secret-part"));
+	assert.include(room.told.at(-1)!.server.discord!.url, "/123/");
+	// (A post for each team, and the standings.)
+	assert.equal(
+		new Set(posted.map(({ place }) => place)).size,
+		30 + 2,
+		JSON.stringify(posted.map(({ place }) => place)),
+	);
+	assert.equal(Object.keys(room.discordRoom!.threads).length, 32);
+
+	posted = [];
+	vi.setSystemTime(START + HOUR);
+	await host.wake();
+	await host.newsTold();
+	const results = posted.filter(
+		({ place }) => place === room.discordRoom!.threads.results,
+	);
+	assert(results.length > 0);
+	assert(posted.length < 80, `${posted.length}`);
+	assert.isEmpty(pushed);
+
+	// Its link is taken away: everybody is told, and nothing more is sent.
+	hookGone = true;
+	vi.setSystemTime(START + 2 * HOUR);
+	await host.wake();
+	assert(await host.newsTold());
+	await host.wake();
+	assert(room.told.at(-1)!.server.discord!.lost);
+	assert(!(await host.newsTold()));
+	const off = room.ask("discord", null);
+	await host.wake();
+	assert(room.answer(off)!.ok);
+	assert.isUndefined(room.discordRoom);
+	assert.isUndefined(room.told.at(-1)!.server.discord);
+}, 60_000);
+
+test("much of it at once is one notification", () => {
+	const notice = (title: string, body: string, more = {}): Notice => ({
+		title,
+		body,
+		targetTids: [0],
+		...more,
+	});
+	assert.deepEqual(asOne([notice("A", "one", { path: "a", tag: "t" })]), {
+		title: "A",
+		body: "one",
+		path: "a",
+		tag: "t",
+	});
+	assert.deepEqual(
+		asOne([notice("A", "one"), notice("B", ""), notice("A", "two")]),
+		{ title: "A · B", body: "one\ntwo", path: undefined },
+	);
+	const long = asOne([notice("A", "🏀".repeat(3000)), notice("B", "b")]);
+	assert(Buffer.byteLength(JSON.stringify(long)) <= 3800);
+	assert.equal(longText(24 * HOUR), "24 hours");
+	assert.equal(longText(HOUR), "1 hour");
+	assert.equal(longText(HOUR / 2), "30 minutes");
+	assert.equal(longText(72 * HOUR), "3 days");
+});

@@ -27,6 +27,7 @@ import { getContractDemand } from "../contract/index.ts";
 import { getSyncEngine } from "./engineHolder.ts";
 import { syncDebugLog } from "./debugLog.ts";
 import { onlyWatches, partHere } from "./partHere.ts";
+import { tellRoom } from "./tellRoom.ts";
 import type { FaBoardEntry, SyncTransport } from "./types.ts";
 import type {
 	FaDayResultItem,
@@ -366,43 +367,34 @@ export const resolveFaBoards = async (): Promise<void> => {
 		items: items.length,
 	});
 
-	// Push the roll outcomes to the teams involved - fire-and-forget on the
-	// notifications channel, fully decoupled from sync. Not waited on: the day
-	// this runs in must never hang on a push that isn't answered.
-	const engine = getSyncEngine();
-	if (engine) {
-		for (const item of items) {
-			if (item.type !== "contest") {
-				continue;
-			}
-			const winner = item.teams.find((t) => t.tid === item.winnerTid);
-			for (const t of item.teams) {
-				const mine = t.tid === item.winnerTid;
-				void engine
-					.publishNotification({
-						title: mine ? `You won ${item.name}` : `You lost ${item.name}`,
-						body: mine
-							? `Rolled ${item.roll}, your range was ${t.lo}–${t.hi} (${t.oddsPct}%).`
-							: `${winner?.abbrev ?? "Another team"} won: rolled ${item.roll}, your range was ${t.lo}–${t.hi} (${t.oddsPct}%).`,
-						targetTids: [t.tid],
-						path: "free_agents",
-						post: mine && {
-							title: `${t.abbrev} won ${item.name}`,
-							body: `Rolled ${item.roll}. ${item.teams
-								.map(
-									({ abbrev, lo, hi, oddsPct }) =>
-										`${abbrev} ${lo}–${hi} (${oddsPct}%)`,
-								)
-								.join(", ")}.`,
-							color: t.tid,
-							teams: item.teams.map(({ tid }) => tid),
-							players: [{ pid: item.pid, name: item.name }],
-						},
-					})
-					.catch(() => {
-						// A missed push is harmless; the results panel has everything.
-					});
-			}
+	// The roll outcomes, to the teams involved.
+	for (const item of items) {
+		if (item.type !== "contest") {
+			continue;
+		}
+		const winner = item.teams.find((t) => t.tid === item.winnerTid);
+		for (const t of item.teams) {
+			const mine = t.tid === item.winnerTid;
+			tellRoom({
+				title: mine ? `You won ${item.name}` : `You lost ${item.name}`,
+				body: mine
+					? `Rolled ${item.roll}, your range was ${t.lo}–${t.hi} (${t.oddsPct}%).`
+					: `${winner?.abbrev ?? "Another team"} won: rolled ${item.roll}, your range was ${t.lo}–${t.hi} (${t.oddsPct}%).`,
+				targetTids: [t.tid],
+				path: "free_agents",
+				post: mine && {
+					title: `${t.abbrev} won ${item.name}`,
+					body: `Rolled ${item.roll}. ${item.teams
+						.map(
+							({ abbrev, lo, hi, oddsPct }) =>
+								`${abbrev} ${lo}–${hi} (${oddsPct}%)`,
+						)
+						.join(", ")}.`,
+					color: t.tid,
+					teams: item.teams.map(({ tid }) => tid),
+					players: [{ pid: item.pid, name: item.name }],
+				},
+			});
 		}
 	}
 };

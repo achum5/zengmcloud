@@ -524,7 +524,7 @@ export const createDiscordPoster = ({
 	let outboxLeague: number | undefined;
 	let boardsDue = false;
 	const boardsSent = new Map<string, string>();
-	let running = false;
+	let running: Promise<void> | undefined;
 
 	const arm = () => {
 		clearTimeout(timer);
@@ -742,11 +742,7 @@ export const createDiscordPoster = ({
 		}
 	};
 
-	const run = async () => {
-		if (running) {
-			return;
-		}
-		running = true;
+	const sendAll = async () => {
 		let at = league();
 		// (Once each: a forum post somebody deleted is made again.)
 		const remade = new Set<string>();
@@ -800,8 +796,12 @@ export const createDiscordPoster = ({
 				}
 			}
 		} finally {
-			running = false;
+			running = undefined;
 		}
+	};
+	const run = () => {
+		running ??= Promise.resolve().then(sendAll);
+		return running;
 	};
 
 	return {
@@ -836,7 +836,22 @@ export const createDiscordPoster = ({
 				add(teamPlaceId(tid), []);
 			}
 			boardsDue = true;
-			void run();
+			return run();
+		},
+
+		// News there already is all of, from the one place it comes from (the
+		// league's own server): done once it's posted.
+		post: (news: readonly SyncNotification[]) => {
+			forLeague();
+			const there = room();
+			for (const notification of there ? news : []) {
+				const post = channelPost(notification);
+				for (const place of post ? placesOf(post, there!) : []) {
+					add(place, [post!]);
+				}
+			}
+			boardsDue = true;
+			return run();
 		},
 	};
 };

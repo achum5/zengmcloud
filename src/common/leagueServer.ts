@@ -34,7 +34,14 @@ export type LeagueServer = {
 	resting?: number;
 	// The last time a commissioner took the league back to one of its saves.
 	rewound?: Pick<OnlineRewind, "at" | "by" | "to">;
+	// What a phone subscribes to its notifications with (server/push.ts).
+	pushKey?: string;
+	// The Discord its news goes to, but for the part of its link that is secret.
+	discord?: { url: string; lost?: boolean };
 };
+
+// Where a device's notifications go, as its browser gives it.
+export type PhonePush = { endpoint: string; p256dh: string; auth: string };
 
 // (A device sends who it is to that address: anybody else's word for it is
 // not taken.)
@@ -50,6 +57,8 @@ export const serverIn = (
 				waiting: value.waiting === true,
 				resting: value.resting ?? undefined,
 				rewound: value.rewound ?? undefined,
+				pushKey: value.pushKey ?? undefined,
+				discord: value.discord ?? undefined,
 			}
 		: undefined;
 

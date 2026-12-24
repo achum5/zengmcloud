@@ -336,7 +336,11 @@ const lookAtNight = async (
 		const look = await lookAtDay(planned, now, off, isWaiting);
 		return till === undefined || !isWaiting
 			? look
-			: { ...look, next: Math.min(look.next ?? Infinity, till) };
+			: {
+					...look,
+					shown: { ...look.shown, step: { key, till } },
+					next: Math.min(look.next ?? Infinity, till),
+				};
 	}
 	const missed: Missed = {
 		what: key,

@@ -6,6 +6,7 @@ import type { TradeOffer, TradeTeams } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import setGameAttributes from "../league/setGameAttributes.ts";
+import { tellRoom } from "../sync/tellRoom.ts";
 import isUntradable from "./isUntradable.ts";
 
 // OFFERS BETWEEN GMS, in an online league with a server of its own: a trade
@@ -78,6 +79,29 @@ export const offerOrAccept = async (teams: TradeTeams) => {
 			.slice(1 - MOST_OFFERS),
 		{ hash, at: Date.now() },
 	]);
+	const [us, them] = teams;
+	const { region } = g.get("teamInfoCache")[us.tid]!;
+	const names = async ({ pids, dpids }: TradeTeams[number]) => {
+		const players = await Promise.all(
+			pids.map(async (pid) => {
+				const p = await idb.cache.players.get(pid);
+				return p ? [`${p.firstName} ${p.lastName}`] : [];
+			}),
+		);
+		return [
+			...players.flat(),
+			...(dpids.length > 0
+				? [`${dpids.length} ${dpids.length === 1 ? "pick" : "picks"}`]
+				: []),
+		].join(", ");
+	};
+	tellRoom({
+		title: `${region} offered you a trade`,
+		body: `You get ${(await names(us)) || "nothing"} for ${(await names(them)) || "nothing"}.`,
+		targetTids: [them.tid],
+		path: "trade_proposals",
+		post: false,
+	});
 	return false;
 };
 

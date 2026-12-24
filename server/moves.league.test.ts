@@ -169,6 +169,7 @@ beforeEach(async () => {
 		},
 		ownerKey: "owner",
 		devicesCalled: async () => [],
+		putPhone: async () => {},
 		boards: new Boards(room),
 	};
 });

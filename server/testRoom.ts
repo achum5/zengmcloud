@@ -49,7 +49,8 @@ import {
 	takeOverHooks,
 	type DevicesCopy,
 } from "./league.ts";
-import type { OrderAnswer } from "../src/common/leagueServer.ts";
+import type { OrderAnswer, PhonePush } from "../src/common/leagueServer.ts";
+import type { DiscordRoom } from "../src/worker/core/sync/discord.ts";
 import type { Order } from "./calls.ts";
 import type { OnlinePeople, Part } from "../src/common/leaguePeople.ts";
 import { deviceIdOf } from "./key.ts";
@@ -296,6 +297,30 @@ export class MemoryRoom implements Room {
 				this.lookedIn[uid] === undefined ? [] : [[uid, this.lookedIn[uid]]],
 			),
 		);
+	}
+	// What only the server sees, and who is in the middle of a game.
+	pushes: Record<string, PhonePush | undefined> = {};
+	inGame = new Set<string>();
+	async phones(uids: string[]) {
+		return Object.fromEntries(
+			uids.map((uid) => [
+				uid,
+				{ push: this.pushes[uid], inGame: this.inGame.has(uid) },
+			]),
+		);
+	}
+	async putPhone(uid: string, push: PhonePush | undefined) {
+		this.pushes[uid] = push;
+	}
+	discordRoom: DiscordRoom | undefined;
+	async discord() {
+		return this.discordRoom;
+	}
+	async putDiscord(discord: DiscordRoom | undefined) {
+		this.discordRoom = discord;
+	}
+	async name() {
+		return "Test league";
 	}
 	ready: Record<string, DraftReadyEntry | null> = {};
 	async readyUps() {

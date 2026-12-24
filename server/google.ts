@@ -12,6 +12,7 @@ import {
 	SERVER_ID,
 	SERVER_NAME,
 	type LeagueOnServer,
+	type PhonePush,
 } from "../src/common/leagueServer.ts";
 import type {
 	OnlineAbout,
@@ -19,7 +20,9 @@ import type {
 	OnlineSaves,
 } from "../src/common/onlineLeague.ts";
 import { ttlAtMsFor } from "../src/common/syncRetention.ts";
+import type { DiscordRoom } from "../src/worker/core/sync/discord.ts";
 import { glanceIdOf } from "../src/worker/core/sync/glance.ts";
+import { LIVE_HOLD_LEASE_MS } from "../src/worker/core/sync/liveHoldLease.ts";
 import {
 	askForCall,
 	call,
@@ -37,12 +40,16 @@ import {
 } from "./host.ts";
 import { deviceIdOf } from "./key.ts";
 import type { DevicesCopy } from "./league.ts";
+import type { Phone } from "./news.ts";
 import { ENDED_KEPT_MS } from "./saves.ts";
 
 const CHUNK = 700_000;
 // A commit is refused over 10 MiB, or 500 writes.
 const COMMIT_LIMIT = 8_000_000;
 const DELETES_AT_ONCE = 200;
+// (As functions/hold.js: a device that says for longer than this that it's in
+// the middle of a game has gone dark.)
+const HOLD_MOST_MS = 45 * 60_000;
 
 // Firestore's way of writing a value down.
 type Value = Record<string, any>;
@@ -334,6 +341,55 @@ export class GoogleRoom implements Room {
 		return seen;
 	}
 
+	// (In a part of the room its rules say nothing of, so no device can read it.)
+	async phones(uids: string[]) {
+		const found = await this.docs([
+			...uids.map((uid) => `private/phone_${uid}`),
+			...uids.map((uid) => `members/${uid}`),
+		]);
+		const phones: Record<string, Phone> = {};
+		for (const [i, uid] of uids.entries()) {
+			const push: PhonePush | undefined = found[i]?.data.push;
+			const { gameHold, gameHoldAt, gameHoldSince } =
+				found[uids.length + i]?.data ?? {};
+			const now = Date.now();
+			phones[uid] = {
+				push,
+				inGame:
+					gameHold === true &&
+					now - gameHoldAt < LIVE_HOLD_LEASE_MS &&
+					now - gameHoldSince < HOLD_MOST_MS,
+			};
+		}
+		return phones;
+	}
+
+	async putPhone(uid: string, push: PhonePush | undefined) {
+		await this.commit([
+			push
+				? this.set(`private/phone_${uid}`, { push })
+				: { delete: `${this.league}/private/phone_${uid}` },
+		]);
+	}
+
+	async discord(): Promise<DiscordRoom | undefined> {
+		const [discord] = await this.docs(["private/discord"]);
+		return discord && JSON.parse(discord.data.json);
+	}
+
+	async putDiscord(discord: DiscordRoom | undefined) {
+		await this.commit([
+			discord
+				? this.set("private/discord", { json: JSON.stringify(discord) })
+				: { delete: `${this.league}/private/discord` },
+		]);
+	}
+
+	async name(): Promise<string> {
+		const [about] = await this.docs(["control/about"]);
+		return JSON.parse(about?.data.json ?? "{}").name ?? "";
+	}
+
 	async devicesCalled(id: string) {
 		const found: any[] = await this.firestore(`${this.league}:runQuery`, {
 			structuredQuery: {
@@ -377,6 +433,8 @@ export class GoogleRoom implements Room {
 					? { ...shown.clock, toEt: shown.clock.toEt ?? null }
 					: null,
 				waitsFor: shown.waitsFor ?? null,
+				limits: shown.limits ?? null,
+				step: shown.step ?? null,
 				paused: shown.paused,
 			},
 		});
@@ -782,6 +840,7 @@ export class GoogleRoom implements Room {
 			"members",
 			"notifications",
 			"changes",
+			"private",
 			"control",
 		]) {
 			for (;;) {

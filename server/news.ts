@@ -1,0 +1,634 @@
+// WHAT THE LEAGUE'S PEOPLE ARE TOLD while the game is closed, by the server:
+// a GM's phone gets what is about their own team and what the league waits for
+// them to do, and the league's Discord everything. With 30 GMs, a phone told
+// of everybody's moves would soon be told of nothing.
+//
+// The news itself is what a device would send (worker/core/sync/
+// notifications.ts), made as it's played (league.ts) and sent once that is
+// saved. Nothing is sent twice for it; what a server goes down in the middle of
+// sending isn't sent at all.
+
+import { isGm } from "../src/common/leaguePeople.ts";
+import type { PhonePush } from "../src/common/leagueServer.ts";
+import { PHASE } from "../src/common/constants.ts";
+import { isSchoolTid } from "../src/common/college.ts";
+import { waitedForTids } from "../src/worker/core/sync/absentGms.ts";
+import {
+	createDiscordPoster,
+	DiscordError,
+	askDiscord,
+	RESULTS,
+	tryDiscordLink,
+	type Board,
+	type DiscordRoom,
+	type PostTeam,
+} from "../src/worker/core/sync/discord.ts";
+import {
+	readyTeamTids,
+	stepInFront,
+} from "../src/worker/core/sync/draftReady.ts";
+import { leagueBoards } from "../src/worker/core/sync/leaguePosts.ts";
+import type { SyncNotification } from "../src/worker/core/sync/notifications.ts";
+import type { DraftReadyEntry } from "../src/worker/core/sync/types.ts";
+import { getClockDay } from "../src/worker/core/game/clockDay.ts";
+import { FREE_AGENCY_DAYS } from "../src/worker/core/phase/newPhaseResignPlayers.ts";
+import getSchedule from "../src/worker/core/season/getSchedule.ts";
+import { idb } from "../src/worker/db/index.ts";
+import { g } from "../src/worker/util/index.ts";
+import type { Look } from "./autoPlay.ts";
+import type { People } from "./people.ts";
+import { LONGEST_PUSH, sendPush, type Push } from "./push.ts";
+
+export type Notice = SyncNotification & {
+	// Whoever did it, who knows.
+	by?: string;
+	// Asks something of the team's GM: nobody else's business, and none once
+	// it's over.
+	till?: number | null;
+	// On a phone, in the place of the last one with the same.
+	tag?: string;
+	// Kept back from these devices, and only for them.
+	uids?: string[];
+};
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+// ---------------------------------------------------------------- WHAT WAITS
+
+// News of a game that is still being shown waits for its end, and so does
+// what a phone in the middle of one is not to spoil.
+export const splitNews = (news: readonly Notice[], now: number) => {
+	const { late = [], due = [] } = Object.groupBy(news, ({ notBefore }) =>
+		notBefore !== undefined && notBefore > now ? "late" : "due",
+	);
+	return { late, due };
+};
+
+// (A room can only keep so much, and there's no news in what is this old.)
+const MOST_LATE = 150;
+const STALE_MS = 12 * HOUR_MS;
+export const withLate = (
+	before: readonly Notice[] = [],
+	late: readonly Notice[],
+) => {
+	const all = [...before, ...late]
+		.filter(({ notBefore }) => notBefore! > Date.now() - STALE_MS)
+		.slice(-MOST_LATE);
+	return all.length > 0 ? all : undefined;
+};
+
+// When some of it is due. (Every few minutes at the most: each is a wake-up.)
+const TOGETHER_MS = 5 * MINUTE_MS;
+export const nextLate = (late: readonly Notice[] = []) =>
+	late.length > 0
+		? Math.ceil(
+				Math.min(...late.map(({ notBefore }) => notBefore!)) / TOGETHER_MS,
+			) * TOGETHER_MS
+		: undefined;
+
+// -------------------------------------------------------------------- PHONES
+
+// What is known of a device: what its notifications go by, and whether it's in
+// the middle of a game right now.
+export type Phone = { push?: PhonePush; inGame: boolean };
+
+const MOST_TOGETHER = 8;
+const LONGEST_TITLE = 80;
+const LONGEST_BODY = 1500;
+const clip = (text: string, most: number) =>
+	text.length > most ? `${text.slice(0, most - 1)}…` : text;
+
+// Whatever there is for one phone, as one.
+export const asOne = (news: readonly Notice[]): Push => {
+	const latest = news.slice(-MOST_TOGETHER);
+	const last = latest.at(-1)!;
+	const tags = new Set(latest.map(({ tag }) => tag));
+	const push: Push = {
+		title: clip(
+			[...new Set(latest.map(({ title }) => title))].join(" · "),
+			latest.length === 1 ? LONGEST_BODY : LONGEST_TITLE,
+		),
+		body: clip(
+			latest.flatMap(({ body }) => body || []).join("\n"),
+			LONGEST_BODY,
+		),
+		path: last.path,
+		...(tags.size === 1 && last.tag ? { tag: last.tag } : {}),
+	};
+	while (Buffer.byteLength(JSON.stringify(push)) > LONGEST_PUSH) {
+		push.title = clip(push.title, LONGEST_TITLE);
+		push.body = clip(push.body, Math.floor(push.body.length * 0.8));
+	}
+	return push;
+};
+
+// Which devices each piece of news is for.
+export const phonesFor = (
+	{ list }: People,
+	news: readonly Notice[],
+): Map<string, Notice[]> => {
+	const byUid = new Map<string, Notice[]>();
+	for (const notice of news) {
+		const { targetTids, post, by, till, uids } = notice;
+		const tids = targetTids ?? (post ? post.teams : undefined) ?? [];
+		for (const person of list) {
+			if (
+				person.id === by ||
+				!person.team ||
+				!tids.includes(person.team.tid) ||
+				(till !== undefined && !isGm(person))
+			) {
+				continue;
+			}
+			for (const { uid, phone } of person.devices) {
+				if (uid && phone && (!uids || uids.includes(uid))) {
+					byUid.set(uid, [...(byUid.get(uid) ?? []), notice]);
+				}
+			}
+		}
+	}
+	return byUid;
+};
+
+const IN_GAME_MS = 5 * MINUTE_MS;
+
+// Sent to all of them at once. What comes back is for those in the middle of a
+// game, later, and the devices that take none any more.
+export const sendToPhones = async (
+	people: People,
+	news: readonly Notice[],
+	{
+		phones,
+		ownerKey,
+		site,
+		send = sendPush,
+	}: {
+		phones: (uids: string[]) => Promise<Record<string, Phone>>;
+		ownerKey: string;
+		site: string;
+		send?: typeof sendPush;
+	},
+) => {
+	const now = Date.now();
+	const byUid = phonesFor(
+		people,
+		news.filter(({ till }) => !till || till > now),
+	);
+	const later: Notice[] = [];
+	const gone: string[] = [];
+	const known = byUid.size > 0 ? await phones([...byUid.keys()]) : {};
+	let sent = 0;
+	await Promise.all(
+		[...byUid].map(async ([uid, its]) => {
+			const phone = known[uid];
+			if (!phone?.push) {
+				gone.push(uid);
+				return;
+			}
+			if (phone.inGame) {
+				later.push(
+					...its.map(({ post: _, targetTids, ...notice }) => ({
+						...notice,
+						targetTids: targetTids ?? (_ ? (_.teams ?? []) : []),
+						notBefore: now + IN_GAME_MS,
+						uids: [uid],
+						post: false as const,
+					})),
+				);
+				return;
+			}
+			const tills = its.flatMap(({ till }) => till ?? []);
+			const how = await send(asOne(its), phone.push, {
+				ownerKey,
+				site,
+				forMs:
+					tills.length === its.length ? Math.min(...tills) - now : STALE_MS,
+				urgent: its.some(({ till }) => till !== undefined),
+			});
+			if (how === "gone") {
+				gone.push(uid);
+			} else if (how === "sent") {
+				sent += 1;
+			}
+		}),
+	);
+	return { later, gone, sent };
+};
+
+// ------------------------------------------------------------------- DISCORD
+
+// The league's Discord, posted to beside whatever else goes on: what a post
+// needs of the league is taken from it as it's given.
+export class LeagueDiscord {
+	private room: DiscordRoom | undefined;
+	private teams: ReadonlyMap<number, PostTeam> = new Map();
+	private boards: Record<string, Board | undefined> = {};
+	private going: Promise<unknown> = Promise.resolve();
+	private isDown = false;
+	// The link is no webhook's any more.
+	isLost = false;
+
+	private keep: (room: DiscordRoom | undefined) => Promise<void>;
+	private ask: typeof askDiscord;
+	private poster: ReturnType<typeof createDiscordPoster>;
+
+	constructor(
+		// Where the room has it: nobody but the server sees that.
+		keep: LeagueDiscord["keep"],
+		failed: (error: unknown) => void,
+		ask = askDiscord,
+	) {
+		this.keep = keep;
+		this.ask = async (...what) => {
+			if (this.isDown) {
+				throw new DiscordError("Couldn't reach Discord.");
+			}
+			try {
+				return await ask(...what);
+			} catch (error) {
+				// (Asked no more till the next news: every try is time awake.)
+				this.isDown =
+					!(error instanceof DiscordError) || (error.status ?? 500) >= 500;
+				throw error;
+			}
+		};
+		const setThread = async (place: string, id: string | undefined) => {
+			if (this.room) {
+				const threads = { ...this.room.threads };
+				delete threads[place];
+				if (id !== undefined) {
+					threads[place] = id;
+				}
+				this.room = { ...this.room, threads };
+				await this.keep(this.room);
+			}
+		};
+		this.poster = createDiscordPoster({
+			league: () => 0,
+			room: () => this.room,
+			teams: async () => this.teams,
+			boards: async () => this.boards,
+			// (There's only the one of it.)
+			claimThread: async (place) => {
+				const id = this.room?.threads[place];
+				return id === undefined ? "mine" : { id };
+			},
+			putThread: setThread,
+			dropThread: (place) => setThread(place, undefined),
+			lost: () => {
+				this.isLost = true;
+			},
+			failed,
+			ask: (...what) => this.ask(...what),
+		});
+	}
+
+	private async look() {
+		this.isDown = false;
+		this.isLost = false;
+		this.teams = new Map(
+			(await idb.cache.teams.getAll()).map((t) => [
+				t.tid,
+				{
+					region: t.region,
+					name: t.name,
+					imgURL: t.imgURL,
+					imgURLSmall: t.imgURLSmall,
+					colors: t.colors,
+				},
+			]),
+		);
+		this.boards = await leagueBoards();
+	}
+
+	private then(run: () => Promise<unknown>) {
+		this.going = this.going.then(run).catch(() => {});
+	}
+
+	// By a link one of its people made there. (Throws what is wrong with it.)
+	async connect(link: string, leagueName: string) {
+		this.isDown = false;
+		const { hook, results } = await tryDiscordLink(link, leagueName, this.ask);
+		this.room =
+			results === undefined
+				? { forum: undefined, channel: hook, threads: {} }
+				: { forum: hook, channel: undefined, threads: { [RESULTS]: results } };
+		await this.keep(this.room);
+		await this.look();
+		if (this.room.forum) {
+			const tids = (await idb.cache.teams.getAll())
+				.filter((t) => !t.disabled && !isSchoolTid(t.tid))
+				.map((t) => t.tid);
+			this.then(() => this.poster.openForum(tids));
+		}
+		return { url: `https://discord.com/api/webhooks/${hook.id}/…` };
+	}
+
+	async disconnect() {
+		this.room = undefined;
+		await this.keep(undefined);
+	}
+
+	async post(news: readonly SyncNotification[], room: DiscordRoom | undefined) {
+		this.room ??= room;
+		if (this.room) {
+			await this.look();
+			this.then(() => this.poster.post(news));
+		}
+	}
+
+	// Once it's all there.
+	done() {
+		return this.going;
+	}
+}
+
+// ------------------------------------------------ WHAT THE LEAGUE WAITS FOR
+
+// What its GMs have been told of that already.
+export type StepTold = { began?: string; late?: string; last?: string };
+
+export const longText = (ms: number) => {
+	const minutes = Math.round(ms / MINUTE_MS);
+	const [n, unit] =
+		minutes >= 48 * 60
+			? [Math.round(minutes / (24 * 60)), "day"]
+			: minutes >= 60
+				? [Math.round(minutes / 60), "hour"]
+				: [minutes, "minute"];
+	return `${n} ${unit}${n === 1 ? "" : "s"}`;
+};
+
+// How long before its end whoever hasn't is told so.
+const leadOf = (whole: number) => {
+	const lead = Math.min(2 * HOUR_MS, whole / 4);
+	return lead >= 5 * MINUTE_MS ? lead : undefined;
+};
+
+const PAGES: Record<number, string> = {
+	[PHASE.PRESEASON]: "roster",
+	[PHASE.DRAFT_LOTTERY]: "draft_lottery",
+	[PHASE.DRAFT]: "draft",
+	[PHASE.FANTASY_DRAFT]: "fantasy_draft",
+	[PHASE.RESIGN_PLAYERS]: "negotiation",
+	[PHASE.FREE_AGENCY]: "free_agents",
+};
+const BEGUN: Record<number, string> = {
+	[PHASE.PRESEASON]: "The preseason has begun",
+	[PHASE.DRAFT_LOTTERY]: "The draft lottery is next",
+	[PHASE.DRAFT]: "The draft has begun",
+	[PHASE.FANTASY_DRAFT]: "The fantasy draft has begun",
+	[PHASE.RESIGN_PLAYERS]: "Time to re-sign your players",
+	[PHASE.FREE_AGENCY]: "Free agency has begun",
+};
+
+const namesOf = (tids: readonly number[]) => {
+	const names = tids.map(
+		(tid) => g.get("teamInfoCache")[tid]?.name ?? "a team",
+	);
+	const [most, more] =
+		names.length > 11 ? [names.slice(0, 10), names.length - 10] : [names, 0];
+	return more > 0
+		? `${most.join(", ")} and ${more} more`
+		: most.length > 1
+			? `${most.slice(0, -1).join(", ")} and ${most.at(-1)}`
+			: (most[0] ?? "");
+};
+
+type Text = { title: string; body: string };
+type Waits = {
+	key: string;
+	// (A stage of many steps begins once.)
+	stage: string;
+	tids: readonly number[];
+	// Said as it begins, to everybody it's for; of a playoff night, by game.
+	begins?: Text | "games";
+	// How long there is for it as it begins, of its own.
+	whole?: string;
+	// Said shortly before its end, to whoever hasn't done theirs, and in
+	// Discord. (Not at each of many short ones.)
+	reminds?: (left: string) => Text & { post: string };
+	// "The league is waiting for you to ..."
+	todo: string;
+	path: string;
+	// Those who have done theirs.
+	ready: () => Promise<readonly number[]>;
+};
+
+const whatWaits = async (
+	readyUps: () => Promise<Record<string, DraftReadyEntry | null>>,
+	pickLimit: number | undefined,
+): Promise<Waits | undefined> => {
+	const phase = g.get("phase");
+	const step = await stepInFront();
+	if (step) {
+		const { key, stageKey: stage, onClockTid, waitingTo } = step;
+		if (phase === PHASE.AFTER_DRAFT) {
+			return;
+		}
+		const path = PAGES[phase] ?? "trade";
+		if (onClockTid !== undefined) {
+			const todo = "make your pick";
+			return {
+				key,
+				stage,
+				tids: waitedForTids().filter((tid) => tid === onClockTid),
+				begins: {
+					title: BEGUN[phase]!,
+					body: "You'll be told when you're on the clock.",
+				},
+				whole: pickLimit ? ` Each pick has ${longText(pickLimit)}.` : "",
+				reminds: (left) => ({
+					title: `${left} left to ${todo}`,
+					body: "The game picks for you after that.",
+					post: `${left} left to make the pick`,
+				}),
+				todo,
+				path,
+				ready: async () => [],
+			};
+		}
+		const isOneOfMany =
+			phase === PHASE.FREE_AGENCY && g.get("daysLeft") < FREE_AGENCY_DAYS;
+		return {
+			key,
+			stage,
+			tids: waitedForTids(),
+			...(isOneOfMany
+				? {}
+				: {
+						begins: {
+							title: BEGUN[phase] ?? "The league is waiting",
+							body: `Ready up to ${waitingTo}.`,
+						},
+						reminds: (left) => ({
+							title: `${left} left`,
+							body:
+								phase === PHASE.RESIGN_PLAYERS
+									? "Re-sign your players and ready up. The game decides for you after that."
+									: `Ready up to ${waitingTo}. The league goes on without you after that.`,
+							post: `${left} left to ready up to ${waitingTo}`,
+						}),
+					}),
+			todo: waitingTo,
+			path,
+			ready: async () =>
+				readyTeamTids(await readyUps(), waitedForTids(), stage, step.step),
+		};
+	}
+	const night = phase === PHASE.PLAYOFFS ? await getClockDay() : undefined;
+	return (
+		night?.waits && {
+			key: `night:${night.key}`,
+			stage: `night:${night.key}`,
+			tids: night.waits.tids,
+			begins: "games",
+			reminds: (left) => ({
+				title: `${left} left to play your game`,
+				body: "It's simmed after that.",
+				post: `${left} left to play tonight's games`,
+			}),
+			todo: "play your game",
+			path: "daily_schedule",
+			ready: async () => [],
+		}
+	);
+};
+
+// Each GM's own game of a playoff night.
+const newsOfGames = async (tids: readonly number[], whole: string) => {
+	const teams = g.get("teamInfoCache");
+	return (await getSchedule(true)).flatMap(({ homeTid, awayTid }) => {
+		const theirs = [awayTid, homeTid].filter((tid) => tids.includes(tid));
+		const title = `${teams[awayTid]?.abbrev} @ ${teams[homeTid]?.abbrev}`;
+		return theirs.length === 0
+			? []
+			: {
+					title,
+					body: `The league is waiting for your game.${whole}`,
+					targetTids: theirs,
+					post: {
+						title,
+						body: "The league is waiting for this game.",
+						asks: theirs,
+					},
+				};
+	});
+};
+
+// Whether there's news in what the league waits for just now, and when there
+// may be next.
+export const newsOfStep = async (
+	told: StepTold = {},
+	{ autoPlay, shown }: Partial<Pick<Look, "autoPlay" | "shown">>,
+	readyUps: () => Promise<Record<string, DraftReadyEntry | null>>,
+): Promise<{ told: StepTold; news: Notice[]; next?: number }> => {
+	const pick = shown?.enabled ? shown.limits?.pick : undefined;
+	const waits = await whatWaits(readyUps, (pick ?? 0) * MINUTE_MS);
+	if (!waits) {
+		return { told, news: [] };
+	}
+	const now = Date.now();
+	const { key, stage, tids, begins, reminds, todo, path } = waits;
+	const till =
+		shown?.step?.key === key && shown.step.till > now
+			? shown.step.till
+			: undefined;
+	const after = { ...told };
+	const say = (...news: SyncNotification[]) => ({
+		told: after,
+		news: news.map((one) => ({
+			...one,
+			path,
+			tag: `step:${stage}`,
+			till: till ?? null,
+		})),
+	});
+
+	if (begins && told.began !== stage) {
+		after.began = stage;
+		const whole =
+			waits.whole ??
+			(till === undefined ? "" : ` You have ${longText(till - now)}.`);
+		if (begins === "games") {
+			return say(...(await newsOfGames(tids, whole)));
+		}
+		return say({
+			title: begins.title,
+			body: `${begins.body}${whole}`,
+			targetTids: waitedForTids(),
+			// (Its own news says so there: "Advanced to ...")
+			post: BEGUN[g.get("phase")]
+				? false
+				: {
+						title: begins.title,
+						body: `Everybody has to ready up to ${todo}.`,
+					},
+		});
+	}
+
+	const missing = async () => {
+		const ready = await waits.ready();
+		return tids.filter((tid) => !ready.includes(tid));
+	};
+	const { since } = autoPlay?.step ?? {};
+	const lead =
+		till === undefined || since === undefined
+			? undefined
+			: leadOf(till - since);
+	let next: number | undefined;
+	if (reminds && tids.length > 0 && lead !== undefined && told.late !== key) {
+		if (now >= till! - lead) {
+			after.late = key;
+			const late = await missing();
+			const { title, body, post } = reminds(longText(till! - now));
+			return say(
+				...(late.length > 0
+					? [
+							{
+								title,
+								body,
+								targetTids: late,
+								post: {
+									title: post,
+									body: `Waiting for the ${namesOf(late)}.`,
+									asks: late,
+								},
+							},
+						]
+					: []),
+			);
+		}
+		next = till! - lead;
+	}
+	if (tids.length > 1 && told.last !== key) {
+		const [last, ...more] = await missing();
+		if (last !== undefined && more.length === 0) {
+			after.last = key;
+			return say({
+				title: "Everyone's ready but you",
+				body: `The league is waiting for you to ${todo}.`,
+				targetTids: [last],
+				post: {
+					title: `The league is waiting for the ${namesOf([last])}`,
+					body: `Everyone else is ready to ${todo}.`,
+					color: last,
+					asks: [last],
+				},
+			});
+		}
+	}
+	return { told, news: [], next };
+};
+
+// A GM the league has stopped waiting for is told so.
+export const newsOfAway = (tids: readonly number[]): Notice[] =>
+	tids.map((tid) => ({
+		title: "You're Away now",
+		body: "The league doesn't wait for you, and the game decides for your team, until you do something in it again.",
+		targetTids: [tid],
+		till: null,
+		path: "multiplayer",
+		post: false,
+	}));

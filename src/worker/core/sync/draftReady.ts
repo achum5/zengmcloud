@@ -628,6 +628,8 @@ export type StepInFront = {
 	key: string;
 	stageKey: string;
 	step: number;
+	// (As in StageInfo.)
+	waitingTo: string;
 	phase: Phase;
 	// The draft's: whose pick it is.
 	onClockTid?: number;
@@ -644,6 +646,7 @@ export const stepInFront = async (): Promise<StepInFront | undefined> => {
 			key: `${stageKey}:1`,
 			stageKey,
 			step: 1,
+			waitingTo: "go on from the draft",
 			phase,
 			run: () => advancePhase(PHASE.RESIGN_PLAYERS),
 		};
@@ -657,6 +660,7 @@ export const stepInFront = async (): Promise<StepInFront | undefined> => {
 			key: `${stageKey}:${stage.nextStep}`,
 			stageKey,
 			step: stage.nextStep,
+			waitingTo: stage.waitingTo,
 			phase,
 			...(stage.onClockTid === undefined
 				? {}

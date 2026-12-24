@@ -556,6 +556,10 @@ export class FirebaseTransport implements SyncTransport {
 									...(Array.isArray(raw.waitsFor)
 										? { waitsFor: raw.waitsFor }
 										: {}),
+									...(raw.limits ? { limits: raw.limits } : {}),
+									...(typeof raw.step?.till === "number"
+										? { step: raw.step }
+										: {}),
 									...(typeof raw.paused === "string"
 										? { paused: raw.paused }
 										: {}),

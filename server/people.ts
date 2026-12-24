@@ -10,7 +10,7 @@
 // since stays out, and a password used since stays used.
 
 import { randomUUID } from "node:crypto";
-import type { OwnAttributes } from "../src/common/leagueServer.ts";
+import type { OwnAttributes, PhonePush } from "../src/common/leagueServer.ts";
 import {
 	gmOf,
 	isAtLeast,
@@ -32,6 +32,7 @@ import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
 import { hashOfKey, hashOfPassword, isOwner } from "./key.ts";
 import { need, Refused } from "./moves.ts";
+import { isPhonePush } from "./push.ts";
 import { goesAway, isHere } from "./steps.ts";
 
 type Device = {
@@ -39,6 +40,8 @@ type Device = {
 	// another uid.)
 	key?: string;
 	uid?: string;
+	// It takes notifications (push.ts).
+	phone?: true;
 };
 export type Person = Part & {
 	id: string;
@@ -397,12 +400,16 @@ export type Desk = {
 	ownerKey: string;
 	// The devices in the room that show this ID.
 	devicesCalled: (id: string) => Promise<{ uid: string; name: unknown }[]>;
+	// Where a device's notifications go, for the server alone.
+	putPhone: (uid: string, push: PhonePush | undefined) => Promise<void>;
 };
 type Answer = Promise<{ people: People; value?: unknown }>;
 
 const withDevice = (person: Person, device: Device): Device[] =>
 	[
-		device,
+		person.devices.some(({ uid, phone }) => phone && uid === device.uid)
+			? { ...device, phone: true as const }
+			: device,
 		...person.devices.filter(
 			({ key, uid }) =>
 				(key === undefined || key !== device.key) &&
@@ -712,13 +719,39 @@ const signOut = async ({ people }: Desk, asks: Asks): Answer => {
 	const by = mustBe(personOf(people, asks));
 	return {
 		people: {
-			...change(people, by.id, { devices: [deviceOf(asks)] }),
+			...change(people, by.id, {
+				devices: withDevice(by, deviceOf(asks)).slice(0, 1),
+			}),
 			passwords: people.passwords.filter(
 				({ used, person }) => used || person !== by.id,
 			),
 		},
 	};
 };
+
+export const withPhones = (
+	people: People,
+	// (Undefined: whoever's they are.)
+	id: string | undefined,
+	uids: readonly string[],
+	takes: boolean,
+): People => ({
+	...people,
+	list: people.list.map((person) =>
+		id !== undefined && person.id !== id
+			? person
+			: {
+					...person,
+					devices: person.devices.map(({ phone: had, ...device }) => {
+						const is =
+							device.uid !== undefined && uids.includes(device.uid)
+								? takes
+								: had;
+						return is ? { ...device, phone: true as const } : device;
+					}),
+				},
+	),
+});
 
 // The league isn't to wait for whoever asks, or it is again.
 const away = async ({ people }: Desk, asks: Asks, param: unknown): Answer => {
@@ -729,6 +762,24 @@ const away = async ({ people }: Desk, asks: Asks, param: unknown): Answer => {
 	};
 };
 
+// Whether this device of whoever asks takes notifications, and where: that is
+// kept out of everybody's sight.
+const phone = async (
+	{ people, putPhone }: Desk,
+	asks: Asks,
+	param: unknown,
+): Answer => {
+	const by = mustBe(personOf(people, asks));
+	const { uid } = asks;
+	need(uid !== undefined && (param === null || isPhonePush(param)));
+	const push = param === null ? undefined : (param as PhonePush);
+	await putPhone(
+		uid!,
+		push && { endpoint: push.endpoint, p256dh: push.p256dh, auth: push.auth },
+	);
+	return { people: withPhones(people, by.id, [uid!], push !== undefined) };
+};
+
 const ASKED = {
 	hello,
 	password,
@@ -737,6 +788,7 @@ const ASKED = {
 	dropPassword,
 	signOut,
 	away,
+	phone,
 };
 export const isOfPeople = (name: string): name is keyof typeof ASKED =>
 	Object.hasOwn(ASKED, name);

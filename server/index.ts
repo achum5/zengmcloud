@@ -59,6 +59,7 @@ const open = (code: string) => {
 		const host = new LeagueHost(room, log);
 		host.othersWait = () => queue.some((next) => next !== code);
 		host.ownerKey = ownerKey;
+		host.site = site;
 		host.alive = () => {
 			watch.alive();
 		};
@@ -95,6 +96,7 @@ const wakeOnce = async (
 	const { room } = open(code);
 	const used = { ...room.used };
 	try {
+		telling.set(code, up!.host);
 		const report = await up!.host.wake(alarms);
 		const { user, system } = process.cpuUsage(cpu);
 		log("wake", {
@@ -133,6 +135,14 @@ const wake = (code: string, alarm: number | undefined) => {
 		next.alarms.push(alarm);
 	}
 	return next.report;
+};
+
+// Whatever goes to its Discord is there, whichever league is up by then.
+const telling = new Map<string, LeagueHost>();
+const tellAll = async (code: string) => {
+	if (await telling.get(code)?.newsTold()) {
+		await wake(code, undefined);
+	}
 };
 
 const end = (code: string, key: unknown) =>
@@ -282,6 +292,8 @@ const answerTo = async (
 			code,
 			alarm === undefined ? undefined : Number(alarm),
 		);
+		// (Google has the server think only while somebody waits for an answer.)
+		await tellAll(code);
 		return { status: 200, body, woke: true };
 	}
 	const { key, commissioner, tid, seat, before } = await readBody(request);

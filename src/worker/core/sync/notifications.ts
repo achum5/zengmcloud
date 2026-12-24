@@ -116,6 +116,10 @@ export type NotificationOpts = {
 	told?: Set<string>;
 	// The league's news goes to a Discord too, where all of the teams' does.
 	discord?: boolean;
+	// Sent by the league's own server, which is nobody's device. A phone gets
+	// only what is about its own team from it: with 30 GMs, everybody's trades
+	// and days off are too much for one.
+	fromServer?: boolean;
 };
 
 // Whether a changeset is the end of a day (its countdown, game/play.ts).
@@ -1000,7 +1004,8 @@ const buildSimNotifications = async (
 		memberSchools,
 		told,
 		discord,
-	}: Pick<NotificationOpts, "memberSchools" | "told" | "discord">,
+		fromServer,
+	}: Omit<NotificationOpts, "isHost" | "authorName">,
 ): Promise<SyncNotification[]> => {
 	const period = simPeriod(label);
 	const phase = g.get("phase");
@@ -1275,6 +1280,7 @@ const buildSimNotifications = async (
 		if (teamGames.length === 0) {
 			if (
 				isUser &&
+				!fromServer &&
 				!isAllStarSim &&
 				games.length > 0 &&
 				slateTeams.over &&
@@ -1796,7 +1802,7 @@ const buildDraftNotifications = (
 const MAX_TRADE_NOTIFS = 6;
 const describeTradesFromEvents = async (
 	changeset: Changeset,
-	discord = false,
+	{ discord, fromServer }: Pick<NotificationOpts, "discord" | "fromServer">,
 ): Promise<SyncNotification[]> => {
 	const events = changesToValues(changeset, "events").filter(
 		(e) =>
@@ -1836,10 +1842,12 @@ const describeTradesFromEvents = async (
 		if (shown >= MAX_TRADE_NOTIFS && !discord) {
 			break;
 		}
-		const notices = await tradeNotices(
-			e as TradeEvent,
-			playerByPid,
-			tradePath(e.eid),
+		const notices = (
+			await tradeNotices(e as TradeEvent, playerByPid, tradePath(e.eid))
+		).map((n) =>
+			fromServer && !n.targetTids?.some((tid) => e.tids.includes(tid))
+				? { ...n, targetTids: [] }
+				: n,
 		);
 		if (notices.length > 0 && shown < MAX_TRADE_NOTIFS) {
 			out.push(...notices);
@@ -1910,7 +1918,9 @@ const describeLottery = (
 // the post-pick state - the first remaining pick is whoever is up next. Only
 // called when this changeset made picks or started the draft, so a random
 // mid-draft change (a trade, a note) doesn't re-ping.
-const buildOnTheClockNotifications = async (): Promise<SyncNotification[]> => {
+const buildOnTheClockNotifications = async (
+	fromServer: boolean | undefined,
+): Promise<SyncNotification[]> => {
 	const phase = g.get("phase");
 	if (phase !== PHASE.DRAFT && phase !== PHASE.FANTASY_DRAFT) {
 		return [];
@@ -1936,7 +1946,7 @@ const buildOnTheClockNotifications = async (): Promise<SyncNotification[]> => {
 			// (The ready-up tells them too, draftReady.ts: whichever is first. It
 			// has to be another team's device that does, so one of their own leaves
 			// it free for those.)
-			...(next.tid === g.get("userTid")
+			...(next.tid === g.get("userTid") && !fromServer
 				? { post: false }
 				: {
 						onceId: nudgeId("clock", stageKeyNow(), overall, next.tid),
@@ -1981,7 +1991,7 @@ type BaseNotifications = {
 const buildBaseNotifications = async (
 	label: string,
 	changeset: Changeset,
-	{ isHost, memberSchools, told, discord }: NotificationOpts,
+	{ isHost, ...opts }: NotificationOpts,
 ): Promise<BaseNotifications> => {
 	// Note edits (filing an AI game recap, player/game notes, etc.) rewrite whole
 	// game/player records, which would otherwise look like a sim. The note still
@@ -2039,17 +2049,13 @@ const buildBaseNotifications = async (
 			return { news: [] };
 		}
 		const simNews = () =>
-			buildSimNotifications(label, changeset, withDay.added, {
-				memberSchools,
-				told,
-				discord,
-			});
+			buildSimNotifications(label, changeset, withDay.added, opts);
 		// Crossing into a new phase is the salient thing - announce it (free agency
 		// lists the top FAs, etc.) instead of per-team game summaries for this tick.
 		// (To the phones. Discord has the day's scores all the same.)
 		if (newPhase !== undefined) {
 			return {
-				news: discord
+				news: opts.discord
 					? (await simNews()).flatMap((n) =>
 							n.post ? { ...n, targetTids: [] } : [],
 						)
@@ -2125,7 +2131,7 @@ export const buildNotifications = async (
 
 	const extras = [
 		...(holdLottery ? [] : lotteryNotifs),
-		...(await describeTradesFromEvents(changeset, opts.discord)),
+		...(await describeTradesFromEvents(changeset, opts)),
 	];
 	const clock: SyncNotification[] = [];
 
@@ -2137,7 +2143,7 @@ export const buildNotifications = async (
 		newPhase === PHASE.DRAFT ||
 		newPhase === PHASE.FANTASY_DRAFT
 	) {
-		clock.push(...(await buildOnTheClockNotifications()));
+		clock.push(...(await buildOnTheClockNotifications(opts.fromServer)));
 	}
 
 	const { news, turn = [] } = await buildBaseNotifications(

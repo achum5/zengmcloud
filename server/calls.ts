@@ -194,6 +194,7 @@ const ASKS_SERVER: Record<string, Level> = {
 	autoPlay: "mod",
 	moreTime: "mod",
 	rewind: "coCommissioner",
+	discord: "coCommissioner",
 };
 
 // The level it takes to ask for. (Undefined: it's no business of the levels'.)
@@ -455,7 +456,7 @@ export const playOrder = async (
 
 // Whoever asks for something is there, but for what their device says by
 // itself, and that they're going away.
-const SAYS_NOTHING = new Set(["hello", "away"]);
+const SAYS_NOTHING = new Set(["hello", "away", "phone"]);
 export const whoIsHere = (order: Order, people: People): People => {
 	const who = SAYS_NOTHING.has(order.name)
 		? undefined

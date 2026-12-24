@@ -9,7 +9,8 @@ import path from "node:path";
 const scope = globalThis as any;
 scope.self = scope;
 scope.window = scope;
-scope.location = {};
+// (Its pictures are the site's.)
+scope.location = { origin: process.env.GAME_SITE };
 
 // The page it is a worker of: it answers everything with nothing, as one that
 // was only told something does.
