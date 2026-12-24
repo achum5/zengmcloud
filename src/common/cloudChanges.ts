@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2112,
+		n: 2113,
 		date: "2026-12-24",
 		text: "3D players step like real NBA players. Running, their feet land close to one line under them and sometimes cross it, and their knees come through under them instead of swinging out to the side. No two steps take quite the same time, and nobody limps along when his body is turned off the way he's going.",
+	},
+	{
+		n: 2112,
+		date: "2026-12-24",
+		text: "3D games on phones freeze less when the camera cuts, when a pass is about to be caught, and as play slows back down after a dead stretch: the players, the officials and the ball are worked out a little at a time beforehand.",
 	},
 	{
 		n: 2111,
