@@ -3109,7 +3109,7 @@ export const throughJumpers = (
 				}
 				if (!driveStrideClear(tracks, tr, stride)) {
 					// Keep the measured braking samples fixed. Only the run
-					// into them and its connected lead can shift earlier.
+					// into them and its connected lead can shift.
 					if (reception || stride.steady || stride.face !== undefined ||
 						stride.anim !== "dribble" || stride.v1 === undefined) {
 						continue;
@@ -3118,12 +3118,23 @@ export const throughJumpers = (
 					const start = dribbleStart(ball, b);
 					const lead = stride.v0 ? driveLead(tr, index, stride, start) : undefined;
 					const first = lead?.earliest ?? driveStart(tr, index, stride, start);
-					if (first >= stride.t0) {
-						continue;
+					const distance = len(stride);
+					const clear = (t0: number) => driveStrideClear(tracks, tr, { ...stride, t0 });
+					let launch = first < stride.t0
+						? findDriveLaunch(distance, stride.v0 ?? 0, stride.v1, stride.t1,
+							first, stride.t0, t => clear(t) && (!lead || lead.fitClear(t, tracks) !== undefined))
+						: undefined;
+					// From rest, let help pass if we cannot beat it. Check the
+					// stationary interval too and keep both braking samples fixed.
+					if (launch === undefined && !stride.v0 && !pinned(tr.acts, c, stride.t0, stride.t1)) {
+						const latest = Math.min(pickup, stride.t1 - 1000 * distance / TOP_RUN);
+						if (latest > stride.t0) {
+							launch = findDriveLaunch(distance, 0, stride.v1, stride.t1,
+								latest, stride.t0, t => clear(t) && driveStrideClear(tracks, tr, {
+									...stride, t1: t, to: stride.from, v1: 0, anim: "stand",
+								}));
+						}
 					}
-					const launch = laterDriveLaunch(len(stride), stride.v0 ?? 0, stride.v1, stride.t1,
-						first, stride.t0, t0 => driveStrideClear(tracks, tr, { ...stride, t0 }) &&
-							(!lead || lead.fitClear(t0, tracks) !== undefined));
 					if (launch === undefined) {
 						continue;
 					}
@@ -3148,7 +3159,7 @@ export const throughJumpers = (
 				move: Move, earliest: number, launch: number, speed: number,
 				lead?: ReturnType<typeof driveLead>,
 			) => earliest < launch
-				? laterDriveLaunch(len(move), move.v0 ?? 0, speed, off, earliest, launch,
+				? findDriveLaunch(len(move), move.v0 ?? 0, speed, off, earliest, launch,
 					t => clearApproach(move, t, speed) &&
 						(!lead || lead.fitClear(t, tracks) !== undefined))
 				: undefined;
@@ -3295,7 +3306,7 @@ export const throughJumpers = (
 											// capped stride between this and the normal fit.
 											if (lead && share < 1 && !triedLater) {
 												triedLater = true;
-												const later = laterDriveLaunch(distance, entry, speed, off,
+												const later = findDriveLaunch(distance, entry, speed, off,
 													launch, Math.min(earliest, A.t0));
 												if (later !== undefined && later > launch) {
 													shares.push((later - lead.first) / (earliest - lead.first));
@@ -3913,7 +3924,7 @@ const canJoinDrive = (tr: Track, start: number, move: Move, outgoing: Move, spee
 
 // Bisect to playback's millisecond resolution. Compressed ramps can
 // change discretely, so only return a time verified by runShape.
-const laterDriveLaunch = (
+const findDriveLaunch = (
 	distance: number, entry: number, exit: number, off: number,
 	start: number, limit: number, clear?: (t: number) => boolean,
 ) => {
@@ -3929,18 +3940,20 @@ const laterDriveLaunch = (
 		// Probe at the time two runners closing at the speed cap need to
 		// cover one clearance radius. Refine and verify the full path.
 		const step = 1000 * CLOSE_NEAR / (2 * TOP_RUN);
-		lo = Math.max(start, hi - step);
+		// Search away from the preferred time in either direction.
+		const probe = (t: number) => start > limit ? Math.min(start, t + step) : Math.max(start, t - step);
+		lo = probe(hi);
 		while (!fits(lo)) {
 			if (lo === start) {
 				return;
 			}
 			hi = lo;
-			lo = Math.max(start, hi - step);
+			lo = probe(hi);
 		}
 	} else if (!fits(start)) {
 		return;
 	}
-	while (hi - lo > 1) {
+	while (Math.abs(hi - lo) > 1) {
 		const mid = (lo + hi) / 2;
 		if (fits(mid)) {
 			lo = mid;
@@ -4065,7 +4078,7 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 				return false;
 			}
 			const { move, t0, t1, v0, v1 } = firstEdit;
-			const start = laterDriveLaunch(len(move), 0, v1, t1, t0, Math.min(t1, move.t0),
+			const start = findDriveLaunch(len(move), 0, v1, t1, t0, Math.min(t1, move.t0),
 				t => driveStrideClear(tracks, tr, { ...move, t0: t, t1, v0, v1 }));
 			if (start === undefined) {
 				return false;

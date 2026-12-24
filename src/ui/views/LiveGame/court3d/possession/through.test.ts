@@ -1174,6 +1174,32 @@ describe("on through the catch", () => {
 		assert.strictEqual(guarded.moves[0]!.v1, 5.7);
 		assert.strictEqual(guarded.moves[0]!.t1, free.moves[0]!.t1);
 		assert.deepEqual(guarded.moves.slice(1), free.moves.slice(1));
+		const patientDrive = track([
+			{ ...run(0, 1750, 32, 22), anim: "dribble" },
+			stand(1750, 4000, 22),
+		], structuredClone(shooter.acts));
+		const baseline = structuredClone(patientDrive);
+		assert.strictEqual(throughJumpers(new Map([[1, baseline]]), ball), 1);
+		const front = structuredClone(defender);
+		front.start.x = front.moves[0]!.from.x = front.moves[0]!.to.x = spotAt(baseline, 700).x - 1;
+		const separation = (p: Track) => Math.min(...Array.from({ length: 1201 }, (_, i) =>
+			Math.hypot(spotAt(p, 100 + i).x - front.start.x, spotAt(front, 100 + i).y - 20),
+		));
+		assert.isBelow(separation(baseline), 1.5);
+		const trapped = structuredClone(patientDrive);
+		assert.strictEqual(throughJumpers(new Map([[1, patientDrive], [2, front]]), ball), 1);
+		assert.isAbove(separation(patientDrive), 1.5);
+		assert.isAbove(patientDrive.moves[0]!.t0, 0);
+		assert.deepEqual(patientDrive.moves.slice(1), baseline.moves.slice(1));
+		const pressure = track([
+			{ ...run(0, 200, 32, 32), steady: true, v0: 18, v1: 18,
+				from: { x: 32, y: 18.2 }, to: { x: 32, y: 21.8 } },
+		]);
+		pressure.pid = 3;
+		pressure.team = 1;
+		const unchanged = structuredClone(trapped.moves);
+		assert.strictEqual(throughJumpers(new Map([[1, trapped], [2, front], [3, pressure]]), ball), 0);
+		assert.deepEqual(trapped.moves, unchanged);
 		const rolling = track([
 			{ ...run(0, 700, 36, 32), anim: "dribble", v1: 5.7 },
 			{ ...run(700, 1750, 32, 22), anim: "dribble", v0: 5.7 },
