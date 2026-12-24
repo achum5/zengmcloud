@@ -631,6 +631,9 @@ BANNERS_Z = SPEC.get("BANNERS_Z", 0.0)
 # (BANNERS_NEAR: a pipe over the near side too, as far back and as high, for
 # the retired numbers, the titles over the far one - Gainbridge Fieldhouse's.)
 BANNERS_NEAR = bool(SPEC.get("BANNERS_NEAR"))
+# (BANNERS_FAR: how much of the far side its pipe is along, where a small hall's
+# walls are nearer than the 150 ft of one.)
+BANNERS_FAR = SPEC.get("BANNERS_FAR", 0.0)
 
 
 def fan_z(x, y):
@@ -670,7 +673,7 @@ TIMBER = SPEC.get("TIMBER")
 # `chord`, `web` how wide and deep; between each two that cross them a post in
 # the middle, a diagonal up to it from either side (dark: `webMat`); the deck at
 # ROOF_Z on purlins along the court, `purlins` (how far apart, how wide, how
-# deep). `lamps` (at `lampZ`) and `cases` as TIMBER's; `ducts`: square ones,
+# deep; in pieces so long, if not 31). `lamps` (at `lampZ`) and `cases` as TIMBER's; `ducts`: square ones,
 # [((x, y), (x, y), z, w, h), ...] from the middle of the floor, both sides of
 # it alike; `lit`: areas of light under its edges, over the rows under a lower
 # ceiling there, [(x, y, z, w, d), ...], both sides alike.)
@@ -681,6 +684,17 @@ TIMBER = SPEC.get("TIMBER")
 # ...]; `lampsAt`: lamps, each where it is; `arrays`: speakers in a row down a
 # curve, [(x, y, its top, its foot, how far in its foot swings, how wide),
 # ...] - all from center court, as `cases`.
+#   `short`: the lower chords end so
+# far short of the upper ones' ends, a last bar up to them (steel joists, on
+# the walls by their upper chords). `strips`: long flat lamps along the court,
+# {"at": [(x, y), ...] from center court, "z": how high their light is, "size":
+# (along, across, how thick), "power", "up": so much of that again out of its
+# top}, each hung by a wire at either end.
+#   `vee`: its diagonals the other way up (Kirby Sports Center's): from the
+# trusses' crossings down to the foot of the post in the middle, a post at each
+# crossing too. `cross`: (height, w, h) of the two bars from corner to corner of
+# every square they make. `drums`: round mouths of the air's under the roof,
+# [(x, y, foot, top, r), ...] from center court.
 GRID = SPEC.get("GRID")
 
 
@@ -693,6 +707,10 @@ def wheel_z(x, y, part="deck"):
 SHELL = SPEC.get("SHELL") if SPEC.get("TOP") == "shell" else None
 if SHELL:
     ZROOF = SHELL["crown"]
+# (FINE: how many steps a foot the game's file keeps a corner to - more in a
+# hall small enough, whose thin rods and painted lines are seen from near: 64
+# goes as far as 500 ft out.)
+FINE = SPEC.get("FINE", 16)
 RAIL_H = 2.9  # a handrail's height over the step it is on
 
 print("lower top", round(Z[-1], 1), "suites", [round(sl["zb"], 1) for sl in SLS], "upper", round(ZU, 1), round(UZ[-1], 1), "path", round(L, 1))
@@ -884,6 +902,7 @@ MATS = {
     "seatDark": mat_diffuse("seatDark", hexrgb(SPEC.get("SEAT_DARK", "#141518")), 0.7),
     "seatUpper": mat_diffuse("seatUpper", hexrgb(SPEC.get("SEAT_UPPER", "#33414c")), 0.7),
     "seatThird": mat_diffuse("seatThird", hexrgb(SPEC.get("SEAT_THIRD", "#c4610f")), 0.7),
+    "seatBench": mat_diffuse("seatBench", hexrgb(SPEC.get("BENCH", "#4a4d55")), 0.7),
     "seatFourth": mat_diffuse("seatFourth", hexrgb(SPEC.get("SEAT_FOURTH", "#75716c")), 0.7),
     "seatFifth": mat_diffuse("seatFifth", hexrgb(SPEC.get("SEAT_FIFTH", "#9fb0a0")), 0.7),
     "seatShell": mat_diffuse("seatShell", hexrgb(SPEC.get("SEAT_SHELL", "#17181b")), 0.7),
@@ -3024,9 +3043,10 @@ def hang_banners(up_at):
         far_z = BANNERS_Z or BATTEN_Z
         # (And one like it over the near side: BANNERS_NEAR.)
         for by in (BAN_Y, Y0 + Y1 - BAN_Y)[: 2 if BANNERS_NEAR else 1]:
-            pipe("steel", (COURT_W / 2 - 76, by, far_z), (COURT_W / 2 + 76, by, far_z), 0.2, 8, step=12)
+            half = BANNERS_FAR / 2 + 1 if BANNERS_FAR else 76
+            pipe("steel", (COURT_W / 2 - half, by, far_z), (COURT_W / 2 + half, by, far_z), 0.2, 8, step=12)
             for x in hangers:
-                if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
+                if COURT_W / 2 - half < x < COURT_W / 2 + half:
                     pipe("steel", (x, by, far_z), (x, by, up_at(x, by)), 0.06, 4)
 
 
@@ -3191,6 +3211,9 @@ def build_timber():
     print("timber: trusses", len(arms), "lamps", len(PENDANTS))
 
 
+STRIP_LAMPS = []  # (GRID "strips": x, y, z, how long, how wide.)
+
+
 def build_grid():
     T, W = GRID, GRID.get("webMat", "black")
     (hx, hy), foot, top = T["out"], T["foot"], T["top"]
@@ -3205,11 +3228,11 @@ def build_grid():
     for x0, x1 in zip(gx, gx[1:]):
         for y0, y1 in zip(gy, gy[1:]):
             face(SPEC.get("ROOF_MAT", "ceiling"), [(x0, y0, ZROOF), (x1, y0, ZROOF), (x1, y1, ZROOF), (x0, y1, ZROOF)], (0, 0, -1))
-    every, pw, ph = T.get("purlins", (1e3, 0.0, 0.0))
+    every, pw, ph, *long = T.get("purlins", (1e3, 0.0, 0.0))
     n = int(2 * hy / every)
     for i in range(1, n):
         y = MY - hy + 2 * hy * i / n
-        beam("steel", (MX - hx, y, ZROOF - ph / 2), (MX + hx, y, ZROOF - ph / 2), pw, ph, step=31.0)
+        beam("steel", (MX - hx, y, ZROOF - ph / 2), (MX + hx, y, ZROOF - ph / 2), pw, ph, step=long[0] if long else 31.0)
     # The trusses. (A web is cut off level at the chords' faces: with its ends
     # inside them, where it is dark, all of it was.)
     def web(a, b, w=ww, h=wh):
@@ -3232,18 +3255,26 @@ def build_grid():
             # (Along the court over the ones across it, a hair, or the two
             # chords' undersides are one plane.)
             up = 0.06 if rows_ is ys else 0.0
-            for z in (foot + up, top + up):
-                beam("steel", at_(v, -end, z), at_(v, end, z), cw, ch, step=31.0)
+            low = end - T.get("short", 0.0)
+            for z, e in ((foot + up, low), (top + up, end)):
+                beam("steel", at_(v, -e, z), at_(v, e, z), cw, ch, step=31.0)
             if bars:
-                n_ = 2 * int(round(end / bars))
+                if low < end:
+                    for s in (-1, 1):
+                        web(at_(v, s * low, foot), at_(v, s * (end - cw), top))
+                n_ = 2 * int(round(low / bars))
                 for i in range(n_):
-                    a, b = (-end + 2 * end * j / n_ for j in (i, i + 1))
+                    a, b = (-low + 2 * low * j / n_ for j in (i, i + 1))
                     web(at_(v, a, (foot, top)[i % 2]), at_(v, b, (top, foot)[i % 2]))
                 continue
             stops = [-end, *crossing, end]
             for a, b in zip(stops, stops[1:]):
                 m = (a + b) / 2
-                if b - a > 20.0:
+                if T.get("vee"):
+                    web(at_(v, m, foot), at_(v, m, top))
+                    web(at_(v, m, foot), at_(v, a, top))
+                    web(at_(v, m, foot), at_(v, b, top))
+                elif b - a > 20.0:
                     web(at_(v, m, foot), at_(v, m, top))
                     web(at_(v, a, foot), at_(v, m, top))
                     web(at_(v, b, foot), at_(v, m, top))
@@ -3252,6 +3283,23 @@ def build_grid():
             if rows_ is xs:
                 for s in crossing:
                     web(at_(v, s, foot), at_(v, s, top), ww * 1.4, wh * 1.2)
+    if T.get("cross"):
+        z, w, h = T["cross"]
+        for xa, xb in zip(xs, xs[1:]):
+            for ya, yb in zip(ys, ys[1:]):
+                # (One a hair over the other where they meet.)
+                beam("steel", (MX + xa, MY + ya, z), (MX + xb, MY + yb, z), w, h)
+                beam("steel", (MX + xa, MY + yb, z + 0.06), (MX + xb, MY + ya, z + 0.06), w, h)
+    for x, y, z0, z1, r in T.get("drums", ()):
+        pipe("column", (CX + x, CY + y, z0 + 0.5), (CX + x, CY + y, z1), r * 0.72, 10)
+        ring = lambda q, z: [(CX + x + q * math.cos(k * math.pi / 5), CY + y + q * math.sin(k * math.pi / 5), z) for k in range(10)]
+        lip, neck = ring(r, z0), ring(r * 0.72, z0 + 0.5)
+        for k in range(10):
+            j = (k + 1) % 10
+            face("column", [lip[k], lip[j], neck[j], neck[k]], (lip[k][0] + lip[j][0] - 2 * (CX + x), lip[k][1] + lip[j][1] - 2 * (CY + y), 1.0))
+        # (Its plates, one in another.)
+        for q, z, m in ((r, z0, "column"), (r * 0.74, z0 - 0.06, "black"), (r * 0.6, z0 - 0.12, "column"), (r * 0.36, z0 - 0.18, "black"), (r * 0.24, z0 - 0.24, "column")):
+            face(m, ring(q, z), (0, 0, -1))
     for (xa, ya), (xb, yb), z, w, h in T.get("ducts", ()):
         for s in (-1, 1):
             beam("column", (MX + xa, MY + s * ya, z), (MX + xb, MY + s * yb, z), w, h, step=16.0)
@@ -3279,6 +3327,14 @@ def build_grid():
     for x, y in T["lamps"]:
         PENDANTS.extend((MX + sx * x, MY + sy * y, T["lampZ"]) for sx in ((1, -1) if x else (1,)) for sy in ((1, -1) if y else (1,)))
     PENDANTS.extend((CX + x, CY + y, T["lampZ"]) for x, y in T.get("lampsAt", ()))
+    st = T.get("strips")
+    for x, y in st["at"] if st else ():
+        (w, d, h), x, y, z = st["size"], CX + x, CY + y, st["z"]
+        box("plaster", (x, y, z + h / 2 + 0.03), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), (w / 2, d / 2, h / 2))
+        face("fixture", [(x + a * (w / 2 - 0.06), y + b * (d / 2 - 0.06), z) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1))
+        for s in (-1, 1):
+            pipe("steel", (x + s * w * 0.42, y, z + h), (x + s * w * 0.42, y, foot - ch / 2), 0.03, 3)
+        STRIP_LAMPS.append((x, y, z - 0.05, w, d))
     hang_lamps(flat, "steel")
     print("grid: lamps", len(PENDANTS))
 
@@ -3512,7 +3568,8 @@ elif ROOF == "closed":
     # just under it that light the court, as wells. Two heights at the same
     # distance across: a step, an upright face of "step" between them.
     #   And a hall's whose ceiling is its bare concrete (the Smith Center's):
-    # "stems": the ribs across the building under it, {"every", "w", "deep"};
+    # "stems": the ribs across the building under it, {"every", "w", "deep"},
+    # "mat" where they aren't the ceiling's own;
     # "downs": round lamps let into it (the Levien Gymnasium's), {"at": [((x, y),
     # ...), ...] in groups, each where it is on the plan, "r": how big round};
     # "ducts": round ones [(radius, z, [(x, y), ...]), ...] from the middle of
@@ -3583,8 +3640,8 @@ elif ROOF == "closed":
                 for sd in (-1, 1):
                     a, b = ((CY + sd * y, closed_z(y)) for y in (ya, yb))
                     for o in (-st["w"] / 2, st["w"] / 2):
-                        face("ceiling", [(x + o, a[0], a[1]), (x + o, b[0], b[1]), (x + o, b[0], b[1] - st["deep"]), (x + o, a[0], a[1] - st["deep"])], (o, 0, 0))
-                    face("ceiling", [(x + i * st["w"] / 2, p[0], p[1] - st["deep"]) for p, i in ((a, -1), (a, 1), (b, 1), (b, -1))], (0, 0, -1))
+                        face(st.get("mat", "ceiling"), [(x + o, a[0], a[1]), (x + o, b[0], b[1]), (x + o, b[0], b[1] - st["deep"]), (x + o, a[0], a[1] - st["deep"])], (o, 0, 0))
+                    face(st.get("mat", "ceiling"), [(x + i * st["w"] / 2, p[0], p[1] - st["deep"]) for p, i in ((a, -1), (a, 1), (b, 1), (b, -1))], (0, 0, -1))
     for r, z, pts in CL.get("ducts", ()):
         for a, b in zip(pts, pts[1:]):
             # (On a little past each bend, or it gapes there.)
@@ -3876,7 +3933,53 @@ elif not SHELL:
             for s2 in (-1, 1):
                 a, b = s2 * win, s2 * (win + 12.0)
                 face("plaster", [(CX + a, CY + y, sill - 4.0), (CX + b, CY + y, sill - 4.0), (CX + b, CY + y, top(b)), (CX + a, CY + y, top(a))], out)
-    for x in () if VAULT or WHEEL else TRUSS_X:
+    # (TRUSS_PLATE - Allen Fieldhouse's: no trusses but frames of steel plate, as
+    # deep as TRUSS_DEEP and 2 ft under a pitched roof, each down a leg at its two
+    # ends: "leg" [(feet from the ridge, z), ...] from where its foot leaves the
+    # roof's slope to the leg's, "wall" how far out the leg's back is; "flange"
+    # how wide the plate along its foot; "purlins" the feet between the beams from
+    # frame to frame; "arches" [(feet from the ridge, drop, run), ...] the ones
+    # with a round haunch of plate down to the frames at both ends.)
+    PLATE = SPEC.get("TRUSS_PLATE")
+    if PLATE:
+        under = lambda y: ZROOF - 0.15 - sag(CX, y)
+        leg, back, fl = PLATE["leg"], PLATE["wall"], PLATE["flange"] / 2
+        foot_ = [(y, BOT - ROOF_GABLE * y) for y in np.linspace(0.0, leg[0][0], 6)[:-1]] + list(leg)
+        k_ = len(foot_) - len(leg) + 1  # (the last that is the rafter's)
+        for x in TRUSS_X:
+            for s_ in (-1, 1):
+                at_ = lambda dx, y, z: (x + dx, CY + s_ * y, z)
+                for i, ((y0, z0), (y1, z1)) in enumerate(zip(foot_, foot_[1:])):
+                    for o in (-1, 1):
+                        w = 0.14 * o
+                        if i < k_:
+                            face("steel", [at_(w, y0, z0), at_(w, y1, z1), at_(w, y1, under(CY + y1)), at_(w, y0, under(CY + y0))], (o, 0, 0))
+                        else:
+                            face("steel", [at_(w, y0, z0), at_(w, y1, z1), at_(w, back, z1), at_(w, back, z0)], (o, 0, 0))
+                        if i == k_:
+                            face("steel", [at_(w, y0, z0), at_(w, back, z0), at_(w, back, under(CY + back)), at_(w, y0, under(CY + y0))], (o, 0, 0))
+                    face("steel", [at_(-fl, y0, z0), at_(fl, y0, z0), at_(fl, y1, z1), at_(-fl, y1, z1)], (0, -s_ * (z0 - z1), -(y1 - y0)))
+        ends_ = [CX - SPEC["ROOF_EDGE"][0], *TRUSS_X, CX + SPEC["ROOF_EDGE"][0]]
+        n = int(back / PLATE["purlins"])
+        for xa, xb in zip(ends_, ends_[1:]):
+            for j in range(-n, n + 1):
+                y = CY + PLATE["purlins"] * j
+                z1, z0 = under(y), under(y) - 1.1
+                for o in (-1, 1):
+                    face("steel", [(xa, y + 0.22 * o, z0), (xb, y + 0.22 * o, z0), (xb, y + 0.22 * o, z1), (xa, y + 0.22 * o, z1)], (0, o, 0))
+                face("steel", [(xa, y - 0.22, z0), (xb, y - 0.22, z0), (xb, y + 0.22, z0), (xa, y + 0.22, z0)], (0, 0, -1))
+            for v, drop, run in PLATE["arches"]:
+                for y in (CY - v, CY + v):
+                    zp = under(y) - 1.1
+                    arc = [(run * t, zp - drop * (1.0 - math.sqrt(1.0 - (1.0 - t) ** 2))) for t in (0.0, 0.12, 0.45, 1.0)]
+                    for x0, o in ((xa, 1), (xb, -1)):
+                        if x0 in (ends_[0], ends_[-1]):
+                            continue
+                        for (t0, z0), (t1, z1) in zip(arc, arc[1:]):
+                            for q in (-1, 1):
+                                face("steel", [(x0 + o * t0, y + 0.12 * q, z0), (x0 + o * t1, y + 0.12 * q, z1), (x0 + o * t1, y + 0.12 * q, zp), (x0 + o * t0, y + 0.12 * q, zp)], (0, q, 0))
+                            face("steel", [(x0 + o * t0, y - 0.32, z0), (x0 + o * t1, y - 0.32, z1), (x0 + o * t1, y + 0.32, z1), (x0 + o * t0, y + 0.32, z0)], (o * (z1 - z0), 0, -abs(t1 - t0)))
+    for x in () if VAULT or WHEEL or PLATE else TRUSS_X:
         ya, yb = reach_y(x)
         chord((x, ya, TOP), (x, yb, TOP), 1.4, 1.4, PANEL)
         low_chord((x, ya), (x, yb), 1.4, 1.4, PANEL)
@@ -3890,7 +3993,7 @@ elif not SHELL:
             sa, sb = sag(x, y), sag(x, ys[i + 1])
             beam("steel", (x, y, z0 - sa), (x, ys[i + 1], z1 - sb), 0.6, 0.6)
             beam("steel", (x, y, foot(x, y) + 0.7 - sa), (x, y, TOP - 0.7 - sa), 0.5, 0.5)
-    for xa, xb in () if VAULT or WHEEL else zip(TRUSS_X, TRUSS_X[1:]):
+    for xa, xb in () if VAULT or WHEEL or PLATE else zip(TRUSS_X, TRUSS_X[1:]):
         for y in CY + PANEL * np.arange(1 - _hp, _hp) if ROOF_GABLE else np.arange(BY0 + 16, BY1 - 10, 24):
             beam("steel", (xa + 0.7, y, TOP - 1.2 - sag(xa, y)), (xb - 0.7, y, TOP - 1.2 - sag(xb, y)), 0.5, 1.0, step=PANEL)
     # (TRUSS_TIES - Foster Pavilion's: lines of steel along the court at the
@@ -4479,7 +4582,7 @@ if SPEC.get("DARK_X") or SPEC.get("BENCH_END"):
             SEATS[i] = (x, y, z, fx, fy, "dark")
         elif _be and abs(fx) > 0.99 and fx * _be < 0 and Y0 + RC <= y <= Y1 - RC:
             SEATS[i] = (x, y, z, fx, fy, "bench")
-print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper", "dark", "bench", "plank", "third", "fourth", "fifth")})
+print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper", "dark", "bench", "bench2", "plank", "third", "fourth", "fifth")})
 
 # THE SEAT, modeled (an arena's plastic seat, as the real refs have it):
 # its shell's back leant back, its back behind it and its top; the pan, its front rolled down; at its right the standard down
@@ -4523,16 +4626,16 @@ for x, y, z, fx, fy, kind in EXPORT_SEATS if EXPORT else SEATS:
     rx, ry = -fy, fx
     # (In the pictures: the black ones black, a bench the pan alone end to
     # end - as the game draws them; in the bake every seat the same.)
-    if not EXPORT and kind in ("dark", "bench", "third", "fourth", "fifth", *(("upper",) if "SEAT_UPPER" in SPEC else ())):
+    if not EXPORT and kind in ("dark", "bench", "bench2", "third", "fourth", "fifth", *(("upper",) if "SEAT_UPPER" in SPEC else ())):
         for k, pts in enumerate(SEAT_FACES):
-            if kind == "bench":
+            if kind in ("bench", "bench2"):
                 pts = [(a * 1.19, b, min(c, 0.04)) for a, b, c in pts]
-            acc({"dark": "seatDark", "third": "seatThird", "fourth": "seatFourth", "fifth": "seatFifth", **({"upper": "seatUpper"} if "SEAT_UPPER" in SPEC else {})}.get(kind, "seat") if not k or kind in ("dark", "third") or "SEAT_SHELL" not in SPEC else "seatShell").poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
+            acc({"dark": "seatDark", "bench": "seatBench" if "BENCH" in SPEC else "seat", "third": "seatThird", "fourth": "seatFourth", "fifth": "seatFifth", **({"upper": "seatUpper"} if "SEAT_UPPER" in SPEC else {})}.get(kind, "seat") if not k or kind in ("dark", "third") or "SEAT_SHELL" not in SPEC else "seatShell").poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
         continue
     for pts in SEAT_FACES:
         S.poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
 
-FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88, "dark": 0.94, "bench": 0.97, "plank": 0.94, "third": 0.94, "fourth": 0.94, "fifth": 0.94}
+FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88, "dark": 0.94, "bench": 0.97, "bench2": 0.97, "plank": 0.94, "third": 0.94, "fourth": 0.94, "fifth": 0.94}
 FANS = []
 if EXPORT:
     FILL = {k: 0.0 for k in FILL}
@@ -4674,6 +4777,16 @@ if PENDANTS:
     for i, (x, y, z) in enumerate(PENDANTS):
         over = -30 < x < COURT_W + 30 and -25 < y < 75
         add_spot(f"lamp{i}", (x, y, z - 0.2), (x, y, 0.0), LAMP * (1.0 if over else 0.35), 100, 0.7, color=tuple(SPEC.get("LAMP_COLOR", (1.0, 0.93, 0.82))))
+    LIGHTS = []
+for i, (x, y, z, w, d) in enumerate(STRIP_LAMPS):
+    # (Straight down, all round under it.)
+    # (`up`: so much of that again out of its top, onto the roof.)
+    _st, _lamp = GRID["strips"], tuple(SPEC.get("LAMP_COLOR", (1.0, 0.97, 0.93)))
+    add_area(f"strip{i}", (x, y, z), (w, d), _st["power"], color=_lamp)
+    if _st.get("up"):
+        top = z + 0.15 + _st["size"][2]
+        add_area(f"stripUp{i}", (x, y, top), (w, d), _st["power"] * _st["up"], color=_lamp, aim=(x, y, top + 1.0))
+if STRIP_LAMPS:
     LIGHTS = []
 # (In clusters: as much light in all as the even ones give.)
 LAMP_SHARE = even / len(LIGHTS) if SPEC.get("LAMP_GROUPS") else 1.0
@@ -4848,7 +4961,7 @@ GAME_MATS = [
     "louvre", "glowWhite",
 ]
 SEE_THROUGH = {"glass", "rail"}
-KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5, "third": 6, "fourth": 7, "fifth": 8}
+KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5, "third": 6, "fourth": 7, "fifth": 8, "bench2": 9}
 
 
 # FACE_FIX=1: every face of the shell turned to the side it is seen from
@@ -4879,6 +4992,11 @@ if DECKS:
     _fall = SPEC.get("ROOF_ARCH", (0.0, 0.0))[0] * (92.0 / 190.0) ** 2 if SPEC.get("VAULT") else 0.0
     SEEN_FROM += [(47, -45, _r), (47, 95, _r), (-45, 25, _r - _fall), (139, 25, _r - _fall)]
 
+
+# (Under a pitched roof, none over it out where it comes down: that one would
+# have the roof face the sky.)
+if ROOF_GABLE:
+    SEEN_FROM = [(x, y, min(z, ZROOF - ROOF_GABLE * abs(y - CY) - 6.0)) for x, y, z in SEEN_FROM]
 
 # (Flat walls at its ends: none from behind them.)
 if GRID:
@@ -5209,6 +5327,72 @@ def face_the_floor(objs, seats=()):
         bm.free()
     print("one plane:", {k: sum((v if isinstance(v, str) else "behind") == k for v in moved.values()) for k in ("out", "behind", "back")})
     print("faced the floor:", flipped, "of", total, "faces turned,", unseen, "seen by none,", hidden, "between two others left out,", backs, "given a back of their own")
+
+
+def into_the_open(objs):
+    """The steel's corners a beam's end has inside a joint, or out past a wall:
+    dark there, and as the light runs from one end of a beam to the other, dark
+    all along it (Kirby Sports Center's white bars came out black). Each is
+    moved along its beam to where it first has room round it, for the bake of
+    the corners alone. What was moved, to be put back: [(mesh, vertex, where)]."""
+    from mathutils.bvhtree import BVHTree
+
+    verts, polys = [], []
+    for o in objs:
+        if o.name.split(".")[0] in SEE_THROUGH:
+            continue
+        k = len(verts)
+        verts += [v.co.copy() for v in o.data.vertices]
+        polys += [[k + i for i in p.vertices] for p in o.data.polygons]
+    tree = BVHTree.FromPolygons(verts, polys)
+    n = 60
+    looks = []
+    for i in range(n):
+        z, t = 1 - (2 * i + 1) / n, i * math.pi * (3 - math.sqrt(5))
+        looks.append(Vector((math.sqrt(1 - z * z) * math.cos(t), math.sqrt(1 - z * z) * math.sin(t), z)))
+
+    def room(p, out):
+        # (Nothing at all that way is outdoors.)
+        ways = [d for d in looks if d.dot(out) > 0.1]
+        free = 0
+        for d in ways:
+            far = tree.ray_cast(p + out * 0.06, d)[3]
+            free += far is not None and far > 1.5
+        return free > 0.6 * len(ways)
+
+    was = []
+    for o in objs:
+        if o.name.split(".")[0] != "steel":
+            continue
+        me = o.data
+        along, out = {}, {}
+        for f in me.polygons:
+            q = list(f.vertices)
+            for v in q:
+                out[v] = out.get(v, Vector((0, 0, 0))) + f.normal
+            if len(q) != 4:
+                continue
+            e = [me.vertices[q[(i + 1) % 4]].co - me.vertices[q[i]].co for i in range(4)]
+            i = max(range(4), key=lambda i: e[i].length)
+            if e[i].length < 3.0 or e[i].length < 6 * e[(i + 1) % 4].length:
+                continue
+            for j in (i, (i + 2) % 4):
+                a, b = q[j], q[(j + 1) % 4]
+                along.setdefault(a, []).append(e[j])
+                along.setdefault(b, []).append(-e[j])
+        moved = []
+        for v, ways in along.items():
+            p, up = me.vertices[v].co.copy(), out[v].normalized()
+            if up.length < 0.5 or room(p, up):
+                continue
+            to = next((q for d in (0.5, 1.0, 1.5, 2.0, 3.0, 4.5, 6.0, 8.0) for w in ways if d < 0.4 * w.length for q in (p + w.normalized() * d,) if room(q, up)), None)
+            if to is not None:
+                moved.append((v, to))
+                was.append((me, v, p))
+        for v, to in moved:
+            me.vertices[v].co = to
+    print("beams' corners lit out in the open:", len(was))
+    return was
 
 
 def out_of_sight(objs, seats):
@@ -5704,6 +5888,7 @@ def export_bowl(path):
             o.data.color_attributes.render_color_index = o.data.color_attributes.active_color_index
         except Exception:
             pass
+    was = into_the_open([o for o in objs if o is not probe and o.name != "seatm"]) if FACE_FIX else []
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.samples = int(os.environ.get("BAKE_SAMPLES", "128"))
@@ -5721,12 +5906,17 @@ def export_bowl(path):
     t0 = time.time()
     with bpy.context.temp_override(selected_objects=objs, selected_editable_objects=objs, active_object=objs[0], object=objs[0]):
         bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
+    for me, v, co in was:
+        me.vertices[v].co = co
     print("baked", round(time.time() - t0, 1), "s")
     # (The near side, seen from the floor only, keeps its corners' light - off
     # a lightmap of its own that goes no farther than this: a corner by itself
     # lies in under a row or up behind a beam as often as not, and its walls
     # went black by that. With it the walls lit by their corners on either side:
     # one long wall's corner behind a post threw a shade across all of it.)
+    # (The cards at the seats have their light: out of the way of it now. They
+    # left a row of smudges on Hammel Court's wall, close behind its last bench.)
+    probe.hide_render = True
     lm_all = [o for o in objs if o is not probe and o.name.split(".")[0] in LM_MATS | CORNER_MATS] if LM else []
     lm_near = [o for o in lm_all if o.name.endswith(".near") or o.name.split(".")[0] in CORNER_MATS]
     lm_objs = [o for o in lm_all if o not in lm_near]
@@ -5777,10 +5967,13 @@ def export_bowl(path):
     # the other way round), each seat's kept under 2.5 so that no one seat
     # in an odd spot swings it.
     nF = len(SEAT_FACES)
-    # (A place on a bleacher's bench has no chair: only the chairs count.)
+    # (A place on a bleacher's bench has no chair: only the chairs count - all as bright as
+    # their probes where there is none, Hammel Court's.)
     chairs = [i for i, st in enumerate(seats) if st[5] != "plank"]
-    sl = light_of(OBJ["seatm"]).reshape(len(chairs), nF, 4, 3)[:, :, ::-1, :].mean(axis=3)
-    seat_shade = np.clip(sl / np.maximum(pl[chairs].mean(axis=1), 1e-6)[:, None, None], 0, 2.5).mean(axis=0)
+    seat_shade = np.ones((nF, 4))
+    if chairs:
+        sl = light_of(OBJ["seatm"]).reshape(len(chairs), nF, 4, 3)[:, :, ::-1, :].mean(axis=3)
+        seat_shade = np.clip(sl / np.maximum(pl[chairs].mean(axis=1), 1e-6)[:, None, None], 0, 2.5).mean(axis=0)
     print("seat shade", np.round(seat_shade, 2).tolist())
 
     pos, uvs, lms, lights, mats, opaque, clear = [], [], [], [], [], [], []
@@ -5826,7 +6019,7 @@ def export_bowl(path):
                 ids.append(index[k])
             # Wound as the game sees it (y turned back round).
             # (None that comes out flat in the file's steps.)
-            at = [(me.vertices[v].co * 16).to_tuple(0) for v in poly.vertices]
+            at = [(me.vertices[v].co * FINE).to_tuple(0) for v in poly.vertices]
             shown = [t for t in cut if (Vector(at[t[1]]) - Vector(at[t[0]])).cross(Vector(at[t[2]]) - Vector(at[t[0]])).length > 0.5]
             for a, b, c in shown:
                 out += [ids[a], ids[c], ids[b]]
@@ -5840,14 +6033,15 @@ def export_bowl(path):
     enc = lambda c: [int(round(255 * math.sqrt(min(1.0, max(0.0, v / lmax))))) for v in c]
     nv = len(pos)
     wide = nv > 65535
-    POS = 16.0
+    # (16 steps a foot, or a small hall's own, finer: FINE.)
+    POS = float(FINE)
     with open(path, "wb") as f:
         f.write(struct.pack("<4sIIIIIfffI", b"BOWL", 2, nv, len(opaque), len(clear), len(seats), 1 / POS, 1 / 65535, lmax, 4 if wide else 2))
         # Where things are, for what the game lays on it (see bowlGl.ts
         # ANCHORS - in the same order).
         # (OCTAGON: the game's floor round at its corners inside the cut
         # across them - a circle that just touches it.)
-        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z, BANNERS_NEXT, BANNERS_ROUND, BANNERS_Z, 1.0 if BANNERS_NEAR else 0.0, BANNERS_NEXT_Z]
+        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z, BANNERS_NEXT, BANNERS_ROUND, BANNERS_Z, 1.0 if BANNERS_NEAR else 0.0, BANNERS_NEXT_Z, BANNERS_FAR]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         # The near side's share, written last of each: of the opaque
         # indices, the see-through, the seats.

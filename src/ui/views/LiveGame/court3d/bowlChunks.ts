@@ -28,9 +28,9 @@ const HUNG_OFF = 4;
 // How far a fan stood up in a seat reaches past it (feet), round and up.
 const FAN_REACH = 2;
 const FAN_UP = 8.5;
-// What is in one of the near side's front rows is no higher over the last of
-// them than this (feet); and a row's floor ends within this of where the
-// next one's begins.
+// What is in one of the near side's front rows is no higher over its seats
+// than this (feet) - further up it hangs over them, a gym's folded baskets;
+// and a row's floor ends within this of where the next one's begins.
 const ROW_REACH = 5;
 const ROW_EDGE = 0.4;
 
@@ -156,23 +156,22 @@ export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 	// that runs on back over others, the last of those it is in.
 	const many = bowl.rows.length;
 	const rowOf = rowFinder(bowl.rows, bowl.anchors);
-	const top = (bowl.rows.at(-1)?.z ?? 0) + ROW_REACH;
 	const triRows = new Uint8Array(tris);
 	for (let t = tris - nearTris; t < tris; t++) {
 		const at = [0, 1, 2].map((k) => bowl.index[t * 3 + k]! * 3);
-		// (Over them, most of it.)
-		if (at.some((p) => pos[p + 2]! * u > top)) {
-			triRows[t] = many;
-			continue;
-		}
 		// (Its back edge is where the next one's front is.)
-		triRows[t] = Math.max(
+		const row = Math.max(
 			rowOf(
 				(at.reduce((a, p) => a + pos[p]!, 0) / 3) * u,
 				(at.reduce((a, p) => a + pos[p + 1]!, 0) / 3) * u,
 			),
 			...at.map((p) => rowOf(pos[p]! * u, pos[p + 1]! * u - ROW_EDGE)),
 		);
+		// (Over it, some of it.)
+		const over =
+			row < many &&
+			at.some((p) => pos[p + 2]! * u > bowl.rows[row]!.z + ROW_REACH);
+		triRows[t] = over ? many : row;
 	}
 	const seatRows = new Uint8Array(bowl.seats);
 	for (let s = bowl.seats - bowl.near.seats; s < bowl.seats; s++) {

@@ -464,7 +464,8 @@ void main() {
 // (Chaifetz's black ones at center court), 4 a bench's length of plank (no
 // back, wide enough to meet the next one's), 6 one of its third (the gold
 // among Miami's red ones), 7 and 8 its fourth and fifth (New Orleans's pale
-// ones among its blue).
+// ones among its blue), 9 a plank as 4's in the seats' own color (Allen
+// Fieldhouse's, blue over red).
 const SEAT_VERT = `#version 300 es
 in vec3 aLocal;
 in float aShade;
@@ -491,7 +492,7 @@ void main() {
 	vec2 r = vec2(-f.y, f.x);
 	int kind = int(aSeatL.a * 255.0 + 0.5);
 	vec3 l = aLocal;
-	if (kind == 4) {
+	if (kind == 4 || kind == 9) {
 		l.x *= 1.19;
 		l.z = min(l.z, 0.04);
 	}
@@ -504,7 +505,7 @@ void main() {
 	// (Its shell its own color, where it has one: all of the seat but the
 	// front of its back - the first of its faces, four corners each, in
 	// bowl.py's seat_faces.)
-	if (uShell.a > 0.5 && (kind < 3 || kind > 6) && gl_VertexID > 3) {
+	if (uShell.a > 0.5 && (kind < 3 || kind > 6 && kind < 9) && gl_VertexID > 3) {
 		vColor = uShell.rgb;
 	}
 }`;
@@ -2352,7 +2353,7 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 			z: a.bannersZ || z,
 			dx: 1,
 			dy: 0,
-			length: 150,
+			length: a.bannersFar || 150,
 			yaw: 0,
 			titles: !!a.bannersNear,
 		},
@@ -2364,7 +2365,7 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 						z: a.bannersZ || z,
 						dx: -1,
 						dy: 0,
-						length: 150,
+						length: a.bannersFar || 150,
 						yaw: Math.PI,
 					},
 				]

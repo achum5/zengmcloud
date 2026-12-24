@@ -3,7 +3,10 @@ import { idb } from "../../db/index.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 import { g, toUI, updatePlayMenu } from "../../util/index.ts";
 import type { EventBBGM } from "../../../common/types.ts";
+import { env } from "../../util/env.ts";
 import { player } from "../index.ts";
+import { isServed } from "../sync/draftNight.ts";
+import { isCoCommissionerHere } from "../sync/partHere.ts";
 import { getTeammateJerseyNumbers } from "../player/genJerseyNumber.ts";
 import { recomputeLocalUITeamOvrs } from "../../util/recomputeLocalUITeamOvrs.ts";
 import { takeBackCharge } from "./tradeMood.ts";
@@ -65,7 +68,15 @@ export const planTradeRevert = async (
 	return { pids, dpids };
 };
 
-// Undo the trade behind an event, God Mode only, leaving no trace it ever
+// Whether this is somebody who may. In a league with a server of its own that is
+// a commissioner, with God Mode off as well (the server only does it for them:
+// sync/serverCalls.ts).
+export const mayRevertTrades = () =>
+	g.get("godMode") ||
+	env.onServer === true ||
+	(isServed() && isCoCommissionerHere());
+
+// Undo the trade behind an event, by whoever may, leaving no trace it ever
 // happened. Returns an error message, or undefined on success.
 //
 // This deliberately does NOT run the reversal through processTrade. A normal
@@ -95,7 +106,7 @@ export const planTradeRevert = async (
 // (players prefer their old numbers, which are free again, so in practice
 // they come back).
 const revertTrade = async (eid: number): Promise<string | undefined> => {
-	if (!g.get("godMode")) {
+	if (!mayRevertTrades()) {
 		return "God Mode is required to revert a trade.";
 	}
 

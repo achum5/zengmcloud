@@ -41,6 +41,10 @@ import { Weight } from "../../components/Weight.tsx";
 import { confirm } from "../../util/confirm.tsx";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import {
+	FreeAgentBoardButton,
+	useFreeAgentBoard,
+} from "../../components/FreeAgentBoard.tsx";
+import {
 	NegotiationModal,
 	useNegotiationModal,
 } from "../../components/NegotiationModal.tsx";
@@ -152,6 +156,7 @@ const TopStuff = ({
 	canChangeProgs,
 	currentSeason,
 	draftStatus,
+	faBoard,
 	jerseyNumberInfos,
 	noteTeammates,
 	displayNote,
@@ -204,6 +209,8 @@ const TopStuff = ({
 	// edited; this is only the part that isn't already readable from a season
 	// row in the stats table.
 	displayNote?: string;
+	// The free agent board he can go on, in an online league that has them.
+	faBoard?: View<"player">["faBoard"];
 	// The page is already scoped to one season, so the "[YYYY]" label above the
 	// writeup restates the dropdown at the top of the page.
 	hideSeasonLabels?: boolean;
@@ -577,6 +584,7 @@ const TopStuff = ({
 		player.college && player.college !== "" ? player.college : "None";
 
 	const negotiationModal = useNegotiationModal();
+	const freeAgentBoard = useFreeAgentBoard(faBoard);
 
 	const { busy: drafting, run } = useAction();
 
@@ -598,7 +606,13 @@ const TopStuff = ({
 					{showTradeFor ? "Trade for" : "Add to trading block"}
 				</ButtonWithTitle>
 			) : null}
-			{!spectator && freeAgent && !collegeLeague ? (
+			{!spectator && faBoard ? (
+				<FreeAgentBoardButton
+					className="btn"
+					pid={player.pid}
+					{...freeAgentBoard}
+				/>
+			) : !spectator && freeAgent && !collegeLeague ? (
 				<ButtonWithTitle
 					className="btn btn-light-bordered"
 					disabled={!willingToSign}

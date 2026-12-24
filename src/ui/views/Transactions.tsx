@@ -3,6 +3,7 @@ import { MoreLinks } from "../components/MoreLinks.tsx";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
+import { useLocal } from "../util/local.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
 import type { View } from "../../common/types.ts";
 import { SafeHtml } from "../components/SafeHtml.tsx";
@@ -20,14 +21,16 @@ const CONFIRM_TEXT: Record<string, string> = {
 	draft: "Revert this pick? The player goes back into the draft.",
 };
 
-// God Mode: take a move back. The worker re-checks the move and refuses with a
+// God Mode (or a commissioner of an online league with a server of its own, for
+// a trade): take a move back. The worker re-checks the move and refuses with a
 // reason if it can no longer be undone.
 const RevertButton = ({ eid, type }: { eid: number; type: string }) => {
 	const [reverting, setReverting] = useState(false);
+	const { godMode } = useLocal(["godMode"]);
 
 	return (
 		<button
-			className="btn btn-god-mode btn-sm ms-2 flex-shrink-0"
+			className={`btn ${godMode ? "btn-god-mode" : "btn-light-bordered"} btn-sm ms-2 flex-shrink-0`}
 			disabled={reverting}
 			onClick={async () => {
 				const proceed = await confirm(CONFIRM_TEXT[type] ?? "Revert this?", {

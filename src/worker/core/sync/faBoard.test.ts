@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { oddsBands } from "./faBoard.ts";
+import { oddsBands } from "./faOdds.ts";
 
 describe("free-agency board odds bands", () => {
 	test("mood +3 vs +2 at base 1.5 -> 60/40", () => {

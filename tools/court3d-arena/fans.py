@@ -821,6 +821,9 @@ UNDER = 0.3
 # (Sat: to under his feet, seen from over them.)
 UNDER_SAT = 1.925
 PAN = 1.45
+# (Sat: how far out in front of him his hips still are, his knees and feet
+# further.)
+HIPS = 0.25
 # Rendered over this much (feet across, up from UNDER under the pan), then
 # cut down to what any of them takes up.
 FRAME_W, FRAME_H = 6.0, 8.25
@@ -884,8 +887,11 @@ def person(model, pose, cell, seed):
     elif cell == "satPhone":
         phone_object("phone", pose)
     P = np.array(pose["kit"] + pose["cloth"], dtype=np.float64).reshape(-1, 3)
-    # (Sat: his trousers' seat on the seat's pan.)
-    return P[GARB == G_TROUSERS, 2].min() if pose["name"] in SAT else PAN
+    if pose["name"] not in SAT:
+        return PAN
+    # (Sat: the seat of his trousers on the seat's pan - under his hips, not
+    # his cuffs down at his feet.)
+    return P[(GARB == G_TROUSERS) & (P[:, 0] < HIPS), 2].min()
 
 
 def clear_people():

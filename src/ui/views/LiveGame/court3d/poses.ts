@@ -2468,9 +2468,10 @@ const legTo = (
 // was measured, however long his legs are.
 const GAIT_LEGS = 2.925;
 let longer = 0;
-const hipsAt = (g: Gait, phi: number) =>
-	g.hips * (longer ||= bodyOf().hipH / GAIT_LEGS) -
-	(g.bob / 2) * Math.cos(2 * Math.PI * (2 * phi - g.duty));
+const hipsBy = (hips: number, bob: number, duty: number, phi: number) =>
+	hips * (longer ||= bodyOf().hipH / GAIT_LEGS) -
+	(bob / 2) * Math.cos(2 * Math.PI * (2 * phi - duty));
+const hipsAt = (g: Gait, phi: number) => hipsBy(g.hips, g.bob, g.duty, phi);
 // A foot while it is down: going back under him, and late on up onto its
 // toes - the toes staying put on the floor as the heel comes up.
 const plantedAt = (g: Gait, b: Body, phi: number): Leg => {
@@ -16297,7 +16298,9 @@ export const bounceAt = (anim: AnimName, phase: number): number =>
 // (Longer strides than a full one, on toward the next gait up's.)
 // (Running on steps of his own, each foot down `duty` of his stride, not
 // his stride picture's share of it: lowest halfway through his own time on
-// each foot, highest halfway through his own time in the air between.)
+// each foot, highest halfway through his own time in the air between - as
+// round over the one as under the other, however short he is up: not thrown
+// up and dropped again inside two frames.)
 export const strideHips = (
 	anim: AnimName,
 	phase: number,
@@ -16309,15 +16312,16 @@ export const strideHips = (
 		return undefined;
 	}
 	const k = len ? (len[0] + len[1]) / 2 : 1;
-	const g = ridden(GAITS[mode]);
-	const ph = ownDuty(frac(phase), g.duty, duty);
-	const here = hipsAt(
-		{ ...g, bob: g.bob * bobFor(g, k) * (g.duty >= 0.5 ? WALK_RIDE_BOB : 1) },
-		ph,
+	const g = GAITS[mode];
+	const here = ridesAt(
+		g,
+		phase,
+		bobFor(g, k) * (g.duty >= 0.5 ? WALK_RIDE_BOB : 1),
+		duty,
 	);
 	const up = RUNS_UP[mode];
 	return k > 1 && up
-		? here + (hipsAt(ridden(GAITS[up]), ph) - here) * towardUp(mode, up, k)
+		? here + (ridesAt(GAITS[up], phase, 1, duty) - here) * towardUp(mode, up, k)
 		: here;
 };
 // Running on steps of his own (each foot down where a runner's is, a little
@@ -16345,27 +16349,20 @@ const RUN_BOB_KEEP = 0.6;
 const WALK_RIDE_BOB = 0.4;
 const bobFor = (g: Gait, k: number): number =>
 	k >= 1 ? 1 : g.duty < 0.5 ? RUN_BOB_KEEP + (1 - RUN_BOB_KEEP) * k : k;
-// A point through his stride on his own steps' beat, as far through his
-// stride picture's (each step: his time on the foot, then in the air).
-const ownDuty = (ph: number, pic: number, own?: number): number => {
-	if (own === undefined || pic >= 0.5 || own >= 0.5 || own <= 0.05) {
-		return ph;
-	}
-	const half = ph >= 0.5 ? 0.5 : 0;
-	const u = ph - half;
-	return (
-		half +
-		(u < own ? (u / own) * pic : pic + ((u - own) / (0.5 - own)) * (0.5 - pic))
-	);
+// (Nothing made for it: asked several times a man, a frame.)
+const ridesAt = (
+	g: Gait,
+	phase: number,
+	bob: number,
+	duty: number | undefined,
+): number => {
+	const runs = g.duty < 0.5 && g.bob > 0;
+	const most =
+		g.bob * bob * (runs ? (g === GAITS.jog ? RIDE_BOB_JOG : RIDE_BOB) : 1);
+	const down =
+		g.duty >= 0.5 || duty === undefined ? g.duty : Math.min(0.5, duty);
+	return hipsBy(g.hips + (runs ? RIDE_UP : 0), most, down, phase);
 };
-const ridden = (g: Gait): Gait =>
-	g.duty < 0.5 && g.bob > 0
-		? {
-				...g,
-				hips: g.hips + RIDE_UP,
-				bob: g.bob * (g === GAITS.jog ? RIDE_BOB_JOG : RIDE_BOB),
-			}
-		: g;
 
 // The pose partway through an animation - an act from start (0) to finish
 // (1), a cycle or loop through one turn - blended between its key frames, so
@@ -17692,7 +17689,14 @@ const SINK_BEHIND = 0.35;
 // off it: out of reach of it with his heel up, he is gone off it - let down
 // for it he is thrown back up the frame it comes up.)
 const SINK_LEAVING = 0.12;
-const SINK_TOP = 0.08;
+// (Nothing of that all at once: into what a leg needs of him, and into as far
+// as he comes, rounded over this much either side, feet - his hips going
+// smoothly from one leg's to the other's, not off the end of the one in a
+// frame. Three times as many jolts of a man's hips as now came of that.)
+const SINK_TOP = 0.14;
+// (A runner comes down onto his step too, his knee giving under him: he keeps
+// this much of what a walking man keeps of it - see evaluate.ts LOAD_MS.)
+const KEPT_RUN = 0.7;
 // (And up off the floor with him in a jump, eased out of what he was down
 // for a foot as he goes up this far, feet - not thrown up out of it the
 // frame he leaves the floor - and back down into it as he lands.)
@@ -18166,9 +18170,7 @@ const reachFeet = (
 		// (Out in front of him, his knee still bent - see KNEE_LAND - eased
 		// in over the first few inches out in front: not one he is leaving, his
 		// leg going out straight behind it.)
-		const r =
-			most -
-			(most - bent[i]!) * Math.min(1, Math.max(0, df / 0.3)) * (1 - leave);
+		const r = most - (most - bent[i]!) * ease(df / 0.6) * (1 - leave);
 		// (How far down his hips would come for it right out at r.)
 		const top = l.root.u - (drop * b.hipH) / TYPICAL.hipH - E.u;
 		const cap = Math.min(
@@ -18180,23 +18182,49 @@ const reachFeet = (
 				),
 		);
 		// (Within his leg's reach let down that far, as far as it takes - and
-		// out past that, eased back up off it over how much further out it is.)
-		const sunk = Math.min(top, cap);
+		// out past that, eased back up off it over how much further out it is:
+		// from the one to the other round SINK_TOP.)
+		const need = top - Math.sqrt(Math.max(0, r * r - h * h));
+		if (need <= cap - SINK_TOP) {
+			return need;
+		}
+		const over = need - cap;
+		const sunk =
+			over >= SINK_TOP
+				? cap
+				: need - ((over + SINK_TOP) * (over + SINK_TOP)) / (4 * SINK_TOP);
 		const short = Math.hypot(h, Math.max(0, top - cap)) - r;
-		return short <= 0
-			? top - Math.sqrt(r * r - h * h)
-			: sunk * (1 - ease(short / SINK_FADE));
+		return short <= 0 ? sunk : sunk * (1 - ease(short / SINK_FADE));
 	};
-	// (Walking, how much.)
-	const walked = ((feet[0].walks ?? 0) + (feet[1].walks ?? 0)) / 2;
-	let sink = Number.NEGATIVE_INFINITY;
+	// (All his legs need of him, each so much of it (`share`): the most of
+	// them, near enough, but going over from one to another as they change
+	// places rather than turning there - the fourth root of their fourth
+	// powers. Rounded over SINK_TOP as each comes up off none: his hips round
+	// over the top of a step as he comes up over his foot, not stopped dead the
+	// moment his leg reaches it.)
+	let sink4 = 0;
+	const further = (need: number, share: number) => {
+		if (need <= -SINK_TOP || share <= 0) {
+			return;
+		}
+		const n =
+			share *
+			(need < SINK_TOP
+				? ((need + SINK_TOP) * (need + SINK_TOP)) / (4 * SINK_TOP)
+				: need);
+		sink4 += n * n * n * n;
+	};
 	legs.forEach((l, i) => {
 		const p = feet[i]!;
 		if (p.down) {
 			let need = needOf(i, at[i]!, 0, p.leave, p.deep);
-			// (Walking, just down on it: as far down as he came for it, kept
-			// as much as `keep` says - see evaluate.ts LOAD_MS.)
-			if (p.landed && p.keep && p.walks) {
+			// (Just down on it: as far down as he came for it, kept as much as
+			// `keep` says - see evaluate.ts LOAD_MS - and running, KEPT_RUN of
+			// that.)
+			const kept = p.keep
+				? p.keep * (KEPT_RUN + (1 - KEPT_RUN) * (p.walks ?? 0))
+				: 0;
+			if (p.landed && kept > 0) {
 				const w = Math.min(1, Math.max(0, p.landed.w));
 				const { f, s } = p.landed;
 				const [E0] = rolledUp(
@@ -18206,9 +18234,9 @@ const reachFeet = (
 					(p.landed.roll ?? 0) * POINT,
 				);
 				const then = needOf(i, E0, p.landed.drop, 0, p.deep);
-				need += Math.max(0, then - need) * p.keep * p.walks;
+				need += Math.max(0, then - need) * kept;
 			}
-			sink = Math.max(sink, need);
+			further(need, 1);
 			return;
 		}
 		if (p.along !== undefined) {
@@ -18227,7 +18255,7 @@ const reachFeet = (
 					(deg) => place(o, w, p.f, p.s, 0, p.yaw, deg),
 					rolls[i]!,
 				);
-				sink = Math.max(sink, k * needOf(i, E, 0, p.leave, p.deep));
+				further(needOf(i, E, 0, p.leave, p.deep), k);
 			}
 			return;
 		}
@@ -18249,7 +18277,7 @@ const reachFeet = (
 				(deg) => place(o, w, f, s, 0, p.yaw, deg),
 				(p.land.roll ?? 0) * POINT,
 			);
-			sink = Math.max(sink, k * needOf(i, E, p.land.drop, 0, p.land.deep));
+			further(needOf(i, E, p.land.drop, 0, p.land.deep), k);
 		}
 		// (Just up: where it came up off the floor, up on its toes.)
 		const j = 1 - ease(p.swing / SINK_OUT);
@@ -18263,20 +18291,10 @@ const reachFeet = (
 				(p.lifted.roll ?? 1) * POINT,
 				1,
 			);
-			sink = Math.max(sink, j * needOf(i, E, p.lifted.drop, 1));
+			further(needOf(i, E, p.lifted.drop, 1), j);
 		}
 	});
-	// (Up off the last of it, walking, eased over SINK_TOP: his hips round
-	// over the top of each step as he comes up over his foot, not stopped
-	// dead the moment his leg reaches it.)
-	const top = SINK_TOP * walked;
-	sink =
-		top > 0 && sink < top
-			? sink <= -top
-				? 0
-				: ((sink + top) * (sink + top)) / (4 * top)
-			: Math.max(0, sink);
-	sink = Math.min(SINK_MOST, sink);
+	const sink = Math.min(SINK_MOST, Math.sqrt(Math.sqrt(sink4)));
 	legs.forEach((l, i) => {
 		const p = feet[i]!;
 		const w = Math.min(1, Math.max(0, p.w));

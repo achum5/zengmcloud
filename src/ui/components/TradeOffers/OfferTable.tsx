@@ -9,6 +9,7 @@ import {
 	type DataTableCell,
 } from "../DataTable/index.tsx";
 import { HelpPopover } from "../HelpPopover.tsx";
+import { formatWhen } from "../AutoPlayScheduleTable.tsx";
 import { SaveTrade } from "../SaveTrade.tsx";
 import { TradeMoodButton, TradeMoodValue } from "../TradeMood.tsx";
 import { wrappedCurrency } from "../wrappedCurrency.ts";
@@ -54,6 +55,7 @@ export const OfferTable = <Offer extends OfferType>({
 		"userTid",
 	]);
 
+	const showEnds = offers.some((offer) => offer.endsAt !== undefined);
 	const offerCols = getCols(
 		[
 			"",
@@ -66,6 +68,7 @@ export const OfferTable = <Offer extends OfferType>({
 			salaryCapType === "none" ? "Payroll" : "Cap Space",
 			...(hideTradeMood ? [] : ["Traded Away"]),
 			"Cap",
+			...(showEnds ? ["Ends"] : []),
 			"Actions",
 		],
 		{
@@ -189,6 +192,17 @@ export const OfferTable = <Offer extends OfferType>({
 						offer.summary.warning ? "table-danger" : undefined,
 					),
 				},
+				...(showEnds
+					? [
+							offer.endsAt === undefined
+								? null
+								: {
+										value: formatWhen(offer.endsAt),
+										sortValue: offer.endsAt,
+										classNames: "text-nowrap",
+									},
+						]
+					: []),
 				wrappedActionCell(
 					<div className="d-flex align-items-center">
 						<button

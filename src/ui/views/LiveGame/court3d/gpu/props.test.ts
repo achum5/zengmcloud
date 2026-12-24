@@ -185,7 +185,8 @@ describe("the scorer's table and the benches built in Blender", () => {
 		const [x0, y0, , x1, y1] = SECOND_ROW_BOX;
 		for (const name of ["sideline", "extras"]) {
 			const p = await load(name);
-			const count = (without?: ArrayLike<number>) => {
+			const count = (box?: ArrayLike<number>) => {
+				const without = box && [box];
 				const out: number[] = [];
 				let sum = 0;
 				const k = piecesInSight(p.pieces, m, 1e5, out, without);
