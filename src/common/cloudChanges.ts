@@ -18,7 +18,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 2110,
 		date: "2026-12-24",
-		text: "Multiplayer leagues can post their news in your own Discord server. Make a forum channel there, copy its webhook, and paste it on the league's Multiplayer page. The game posts scores, trades, signings, injuries and draft picks, keeps the standings and the playoff bracket up to date, and makes a post for every team and player with news. Follow the ones you like, and Discord notifies you.",
+		text: "Multiplayer leagues can post their news in your own Discord server. Make a forum channel there, copy its webhook, and paste it on the league's Multiplayer page. The game posts scores, trades, signings, injuries and draft picks, keeps the standings and the playoff bracket up to date, and makes a post for every team and player with news. Follow the ones you like, and Discord notifies you. Also, when two GMs play each other, both get the score notification now.",
 	},
 	{
 		n: 2109,
