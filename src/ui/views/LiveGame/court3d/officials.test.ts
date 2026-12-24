@@ -221,6 +221,41 @@ describe("3D officials", () => {
 		assert.strictEqual(held, breaks);
 	}, 120_000);
 
+	test("the ball got and given straight on, no time in his hands: to where they are, and from there", () => {
+		const tl = game("a");
+		const crew = refsOf("a");
+		const ball = [...tl.ball];
+		const given: number[] = [];
+		for (let i = 1; i < ball.length && given.length < 40; i++) {
+			const to = ball[i - 1]!;
+			const on = ball[i]!;
+			if (
+				to.kind === "fly" &&
+				!("pid" in to.to) &&
+				on.kind === "fly" &&
+				!("pid" in on.from) &&
+				Math.hypot(on.from.x - to.to.x, on.from.y - to.to.y) < 0.01
+			) {
+				ball[i - 1] = { ...to, t1: on.t0 };
+				given.push(on.t0);
+			}
+		}
+		const straight = { ...tl, ball };
+		const off = (t: number) => crewAt(straight, t, crew).ballOff;
+		let n = 0;
+		for (const t of given) {
+			const before = off(t - 0.02);
+			const after = off(t);
+			if (before && after) {
+				n += 1;
+				for (const k of ["x", "y", "z"] as const) {
+					assert.closeTo(before[k], after[k], 0.05);
+				}
+			}
+		}
+		assert.isAbove(n, 3);
+	});
+
 	test("a foul gets a fist, anything else an open hand; a three tried an arm up", () => {
 		let fists = 0;
 		let hands = 0;
