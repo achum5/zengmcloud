@@ -90,8 +90,7 @@ const makeLines = () => {
 	};
 };
 
-const PATH =
-	/([AaCcHhLlMmQqSsTtVvZz])|([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)/gi;
+const PATH = /([achlmqstvz])|([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)/gi;
 const TAKES: Record<string, number> = {
 	a: 7,
 	c: 6,
@@ -931,7 +930,7 @@ export const svgPainter = (w: number, h: number) => {
 		}
 	};
 	const refOf = (s: string | undefined, all: Names) => {
-		const id = s && /^url\(["']?#([^)"']+)["']?\)$/.exec(s)?.[1];
+		const id = s && /^url\(["']?#([^"')]+)["']?\)$/.exec(s)?.[1];
 		return id ? all.get(id) : undefined;
 	};
 	const runOf = (g: El, m: Affine): Run => {
