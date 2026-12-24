@@ -20,6 +20,9 @@
 // His trunk and his free arm are laid on what bearing.ts says of his own path
 // and feet (that arm swings with his legs, and they are his own); the arm
 // that has the ball goes with the ball, and is as it was.
+// (His trunk only as far as he is stood with it: running with the ball his
+// chest and hips go with his own steps, not with that man's - see HIS BODY
+// GOES WITH HIS FEET in evaluate.ts.)
 //
 // (The ball in his right hand, all of it. In his left, the other way round.)
 
