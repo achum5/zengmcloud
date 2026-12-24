@@ -41,7 +41,7 @@ export const SetupCommand = () => {
 			<a href={CLOUD_SHELL} target="_blank" rel="noopener noreferrer">
 				Google Cloud Shell
 			</a>
-			. It gives you the name to enter below.
+			. It gives you your server's name.
 		</>
 	);
 

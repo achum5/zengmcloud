@@ -129,7 +129,6 @@ const Leagues = ({
 				<thead>
 					<tr>
 						<th>League</th>
-						<th>GMs</th>
 						<th>Last played</th>
 						<th />
 					</tr>
@@ -137,14 +136,14 @@ const Leagues = ({
 				<tbody>
 					{orderBy(leagues, [({ at }) => at ?? 0], ["desc"]).map(
 						({ code, about, gms, at, autoPlay }) => {
-							const name = about?.name ?? code;
+							const name = about?.name || code;
 							const link = inviteLink(location.origin, {
 								code,
 								config: home.config,
 							});
 							return (
 								<tr key={code}>
-									<td>
+									<td className="text-wrap">
 										<a href={link}>{name}</a>
 										<div className="text-body-secondary small">
 											{[
@@ -156,8 +155,13 @@ const Leagues = ({
 												.filter((text) => text !== undefined)
 												.join(", ")}
 										</div>
+										<div
+											className="text-body-secondary small"
+											title={gms.join(", ")}
+										>
+											{gmsText(gms)}
+										</div>
 									</td>
-									<td title={gms.join(", ")}>{gmsText(gms)}</td>
 									<td>
 										{at === undefined ? null : relativeTime(new Date(at))}
 									</td>
