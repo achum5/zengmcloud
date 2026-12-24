@@ -41,8 +41,8 @@ const smooth01 = (x: number) => {
 
 // How far along each of two lines they come nearest each other, and how far
 // apart they are there: into NEAR.
-const NEAR = { s: 0, t: 0, x: 0, y: 0, z: 0, d: 0 };
-const nearest = (a: Pt3, b: Pt3, c: Pt3, d: Pt3) => {
+export const NEAR = { s: 0, t: 0, x: 0, y: 0, z: 0, d: 0 };
+export const nearest = (a: Pt3, b: Pt3, c: Pt3, d: Pt3) => {
 	const ux = b.x - a.x;
 	const uy = b.y - a.y;
 	const uz = b.z - a.z;
