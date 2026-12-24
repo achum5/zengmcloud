@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2138,
+		date: "2026-12-24",
+		text: "Headlines are rebuilt, on the Daily Schedule, the Dashboard and the News Feed. No more award race leaders off a game or two: a race is news once enough of the season backs it up, and the same goes for first place. There are new kinds: debuts, surprise starts, streaks, career milestones, and playoff series won. Small injuries and minor signings stay out, and quiet days show fewer headlines. College has headlines too: the Top 25, tournament winners and March upsets.",
+	},
+	{
 		n: 2137,
 		date: "2026-12-24",
 		text: "Team History has one jersey control for each player: a Pre-retire jersey switch while they're still playing, and the Retire jersey button once they've retired. A number can't be fully retired before the player retires any more. Clicking a number on an active player's page pre-retires it too.",
