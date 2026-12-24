@@ -159,7 +159,7 @@ const finalize = async (
 			);
 			cleanupAutoPlay();
 			await updatePlayMenu();
-		} else {
+		} else if (!autoPlayUntil.byStep) {
 			await league.autoPlay(conditions);
 		}
 	}

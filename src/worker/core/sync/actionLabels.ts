@@ -26,6 +26,7 @@ export const ACTIONS_SIM_AUTHORITY_LOCKED = new Set([
 	"simTips",
 	"liveGame",
 	"simToGame",
+	"simToCollegeDay",
 	"untilPick",
 ]);
 
@@ -145,7 +146,8 @@ export const isSimAuthorityLockedCall = (type: string, name: string): boolean =>
 // game: what waits while a playoff game is being played live (worker/index.ts).
 export const isPlayoffDayAdvanceCall = (type: string, name: string): boolean =>
 	(type === "playMenu" && !PLAY_MENU_SIM_AUTHORITY_EXEMPT.has(name)) ||
-	(type === "actions" && name === "simToGame") ||
+	(type === "actions" &&
+		(name === "simToGame" || name === "simToCollegeDay")) ||
 	(type === "toolsMenu" && TOOLS_MENU_SIM_AUTHORITY_LOCKED.has(name));
 
 // A SINGLE game within a day, as opposed to a whole day. The two "actions"

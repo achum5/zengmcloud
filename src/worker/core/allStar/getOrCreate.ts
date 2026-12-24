@@ -1,6 +1,7 @@
 import { wait } from "../../../common/wait.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
+import { advancesHere } from "../sync/advanceLease.ts";
 import create from "./create.ts";
 import nextGameIsAllStar from "./nextGameIsAllStar.ts";
 
@@ -17,7 +18,8 @@ const getOrCreate = async (season: number) => {
 			numTimesWaited += 1;
 		}
 
-		if (!allStars) {
+		// (A league mate's come with the league: see pickWhenNext.)
+		if (!allStars && advancesHere()) {
 			creatingAllStars = true;
 			try {
 				allStars = await create({});

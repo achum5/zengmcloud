@@ -67,6 +67,7 @@ export const runReconnect = async (
 						code: session.code,
 						isHost: session.isHost,
 						firebaseConfig: session.firebaseConfig,
+						commissionerKey: session.commissionerKey,
 					});
 				}
 				return "connected";

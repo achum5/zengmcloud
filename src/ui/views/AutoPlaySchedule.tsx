@@ -27,10 +27,15 @@ import {
 	isRealClock,
 	newRule,
 	simpleRule,
+	withRealClock,
 	type AutoPlaySettings,
 	type AutoPlayState,
 	type ScheduleRule,
 } from "../util/autoPlayScheduler.ts";
+import {
+	setServerAutoPlay,
+	useServerAutoPlay,
+} from "../util/serverAutoPlay.ts";
 import { SimHereButton } from "../components/SimHereButton.tsx";
 import {
 	formatWhen,
@@ -298,6 +303,7 @@ const AutoPlaySchedule = () => {
 		lid,
 		mpSyncActive,
 		mpSyncIsHost,
+		mpSyncServer,
 		mpSyncHostName,
 		mpAutoPlay,
 		teamInfoCache,
@@ -305,6 +311,7 @@ const AutoPlaySchedule = () => {
 		"lid",
 		"mpSyncActive",
 		"mpSyncIsHost",
+		"mpSyncServer",
 		"mpSyncHostName",
 		"mpAutoPlay",
 		"teamInfoCache",
@@ -337,15 +344,23 @@ const AutoPlaySchedule = () => {
 	}, []);
 
 	// Somebody else is in charge of simming: this device shows the room's
-	// schedule, read only, whatever its own saved rules say.
-	const following = !!mpSyncActive && !mpSyncIsHost;
-	const roomOn = !!mpAutoPlay?.enabled;
-	const rules: ScheduleRule[] = following
-		? roomOn
-			? (mpAutoPlay?.scheduleRules ?? [])
-			: []
-		: settings.rules;
-	const on = following ? roomOn : settings.enabled;
+	// schedule, whatever its own saved rules say - read only, but for a
+	// commissioner of a league with a server of its own (serverAutoPlay.ts).
+	const readOnly = mpSyncActive && !mpSyncIsHost;
+	const onServer = mpSyncServer && mpSyncIsHost;
+	const following = readOnly || onServer;
+	const { setting } = useServerAutoPlay();
+	const on = following
+		? (setting ?? mpAutoPlay)?.enabled === true
+		: settings.enabled;
+	let rules = settings.rules;
+	if (readOnly) {
+		rules = on ? (mpAutoPlay?.scheduleRules ?? []) : [];
+	} else if (onServer) {
+		// (One that has never had any starts from this device's.)
+		const theirs = setting?.rules ?? mpAutoPlay?.scheduleRules;
+		rules = theirs?.length ? theirs : settings.rules;
+	}
 	const nextRunAt = following ? mpAutoPlay?.nextRunAt : state.nextRunAt;
 	const realClock = isRealClock(rules);
 	const clock = following ? mpAutoPlay?.clock : state.clock;
@@ -404,12 +419,27 @@ const AutoPlaySchedule = () => {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [preview, rulesKey, clock?.opensAt, minute, waiting]);
 
-	const setRules = (next: ScheduleRule[]) =>
-		autoPlayScheduler.setRules(next.map(simpleRule));
+	const setRules = (next: ScheduleRule[]) => {
+		if (onServer) {
+			setServerAutoPlay({ enabled: on, rules: next.map(simpleRule) });
+		} else {
+			autoPlayScheduler.setRules(next.map(simpleRule));
+		}
+	};
+	const setOn = (enabled: boolean) => {
+		if (onServer) {
+			setServerAutoPlay({ enabled, rules: rules.map(simpleRule) });
+		} else if (enabled) {
+			autoPlayScheduler.start();
+		} else {
+			autoPlayScheduler.stop("Turned off");
+		}
+	};
 	const setRule = (id: string, patch: Partial<ScheduleRule>) =>
 		setRules(rules.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
 	const today = preview?.upcomingDays[0];
+	const pausedReason = following ? mpAutoPlay?.paused : state.pausedReason;
 	let status;
 	if (waitingFor) {
 		status = (
@@ -433,13 +463,13 @@ const AutoPlaySchedule = () => {
 			</>
 		);
 	} else if (on) {
-		status = following ? "Paused" : (state.pausedReason ?? "Paused");
+		status = pausedReason ?? "Paused";
 	} else {
 		status = (
 			<>
 				Auto play is <b>off</b>
-				{!following && state.pausedReason && state.pausedReason !== "Turned off"
-					? `. ${state.pausedReason}`
+				{pausedReason && pausedReason !== "Turned off"
+					? `. ${pausedReason}`
 					: null}
 			</>
 		);
@@ -447,7 +477,7 @@ const AutoPlaySchedule = () => {
 
 	return (
 		<div style={{ maxWidth: 440 }}>
-			{mpSyncActive && !mpSyncIsHost ? (
+			{readOnly ? (
 				<div className="alert alert-secondary d-flex flex-wrap align-items-center gap-2 py-2">
 					<div className="flex-grow-1">
 						{mpSyncHostName
@@ -459,11 +489,11 @@ const AutoPlaySchedule = () => {
 			) : null}
 
 			<div className="d-flex align-items-center gap-3 mb-3">
-				{following ? null : settings.enabled ? (
+				{readOnly ? null : on ? (
 					<button
 						type="button"
 						className="btn btn-danger"
-						onClick={() => autoPlayScheduler.stop("Turned off")}
+						onClick={() => setOn(false)}
 					>
 						Stop
 					</button>
@@ -472,7 +502,7 @@ const AutoPlaySchedule = () => {
 						type="button"
 						className="btn btn-primary"
 						disabled={!eligible}
-						onClick={() => autoPlayScheduler.start()}
+						onClick={() => setOn(true)}
 					>
 						Start
 					</button>
@@ -480,14 +510,20 @@ const AutoPlaySchedule = () => {
 				<div>{status}</div>
 			</div>
 
-			{__SPORT === "basketball" && (!following || realClock) ? (
+			{__SPORT === "basketball" && (!readOnly || realClock) ? (
 				<Switch
 					id="ap-real-clock"
 					label="Real clock"
 					title="Games sim at their tip times"
 					checked={realClock}
-					disabled={following}
-					onChange={(on) => autoPlayScheduler.setRealClock(on)}
+					disabled={readOnly}
+					onChange={(on) => {
+						if (onServer) {
+							setRules(withRealClock(rules, on));
+						} else {
+							autoPlayScheduler.setRealClock(on);
+						}
+					}}
 				/>
 			) : null}
 			{realClock && simAtTip !== undefined ? (
@@ -512,13 +548,16 @@ const AutoPlaySchedule = () => {
 						className="form-select"
 						style={{ width: "auto" }}
 						title="Faster shows more plays, from the next tip on"
-						disabled={following}
+						disabled={readOnly}
 						value={clockSpeed(rules)}
-						onChange={(event) =>
-							autoPlayScheduler.setClockSpeed(
-								parseCourt3DSpeed(event.target.value),
-							)
-						}
+						onChange={(event) => {
+							const speed3d = parseCourt3DSpeed(event.target.value);
+							if (onServer) {
+								setRules(rules.map((rule) => ({ ...rule, speed3d })));
+							} else {
+								autoPlayScheduler.setClockSpeed(speed3d);
+							}
+						}}
 					>
 						{COURT3D_SPEEDS.map((speed) => (
 							<option key={speed} value={speed}>
@@ -537,7 +576,7 @@ const AutoPlaySchedule = () => {
 					{rules.length > 1 ? (
 						<div className="d-flex align-items-center mb-2">
 							<h3 className="h6 mb-0">Rule {i + 1}</h3>
-							{following ? null : (
+							{readOnly ? null : (
 								<button
 									type="button"
 									className="btn btn-sm btn-link ms-auto p-0"
@@ -552,13 +591,13 @@ const AutoPlaySchedule = () => {
 					) : null}
 					<RuleForm
 						rule={rule}
-						disabled={following}
+						disabled={readOnly}
 						onChange={(patch) => setRule(rule.id, patch)}
 					/>
 				</div>
 			))}
 
-			{following ? null : (
+			{readOnly ? null : (
 				<button
 					type="button"
 					className="btn btn-light-bordered btn-sm mt-2"

@@ -24,6 +24,8 @@ export const toUI = <Name extends keyof typeof api>(
 		}
 	} else if (name === "resetLeague") {
 		liveFlag = false;
+	} else if (name === "realtimeUpdate" && conditions.asked && args[1]) {
+		conditions.asked.goTo = args[1] as string;
 	}
 	if (__NODE_ENV === "test") {
 		// @ts-expect-error

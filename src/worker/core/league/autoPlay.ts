@@ -100,7 +100,10 @@ const autoPlay = async (conditions: Conditions = {}) => {
 		await phase.newPhase(PHASE.FREE_AGENCY, conditions);
 	} else if (currentPhase === PHASE.FREE_AGENCY) {
 		// Purposely call without await, to break up the promise chain. Otherwise the promise chain uses too much memory after many seasons (like 50+)
-		freeAgents.play(g.get("daysLeft"), conditions);
+		const playing = freeAgents.play(g.get("daysLeft"), conditions);
+		if (local.autoPlayUntil?.byStep) {
+			await playing;
+		}
 	} else {
 		throw new Error(`Unknown phase: ${currentPhase}`);
 	}

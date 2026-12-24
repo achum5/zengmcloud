@@ -5,7 +5,7 @@
 // memory is in the room (RoomAutoPlay), and each look says when the next one
 // is.
 
-import { PHASE } from "../src/common/constants.ts";
+import { PHASE, PHASE_TEXT } from "../src/common/constants.ts";
 import {
 	clockBlockAt,
 	clockReaches,
@@ -27,6 +27,11 @@ import {
 	closeClockDay,
 	simTips,
 } from "../src/worker/core/game/clockDay.ts";
+import {
+	getPendingSimStop,
+	refreshRoomReadyForStop,
+	roomLeftStopToSim,
+} from "../src/worker/core/sync/tradeDeadlineGate.ts";
 import playMenu from "../src/worker/api/playMenu.ts";
 import { team } from "../src/worker/core/index.ts";
 import { g } from "../src/worker/util/index.ts";
@@ -52,6 +57,9 @@ export type Due = {
 	// The moment it was due. A move sent before it goes first.
 	at: number;
 	run: () => Promise<void>;
+	// Auto play once it has run, and what the devices are told of it then, if
+	// it was auto play's.
+	after?: Pick<Look, "autoPlay" | "shown">;
 };
 
 export type Look = {
@@ -61,10 +69,16 @@ export type Look = {
 	due?: Due;
 	// When to look again (undefined: when something changes).
 	next?: number;
+	// It waits for something a GM does: a roster put right, a ready-up, a game
+	// of their own.
+	waiting?: boolean;
 };
 
 const conditions = {} as Conditions;
 const ARRIVED_MS = 250;
+// How long till it looks for itself whether what it waits for has happened (a
+// device that did something about it wakes it at once).
+const LOOK_AGAIN_MS = 10 * 60_000;
 
 const PLAYABLE = new Set<number>([
 	PHASE.REGULAR_SEASON,
@@ -88,19 +102,44 @@ const nextFire = (
 };
 
 const shownAs = (
-	{ enabled, rules }: RoomAutoPlay,
+	{ enabled, rules, paused, held }: RoomAutoPlay,
 	more: Pick<SyncedAutoPlay, "nextRunAt"> &
-		Partial<Pick<SyncedAutoPlay, "clock" | "waitsFor">>,
+		Partial<Pick<SyncedAutoPlay, "clock" | "waitsFor">> = {
+		nextRunAt: undefined,
+	},
 ): SyncedAutoPlay => {
-	const on = rules.filter((rule) => rule.enabled);
-	return enabled
-		? {
-				enabled: true,
-				rules: on.map(summarizeRule),
-				scheduleRules: on,
-				...more,
-			}
-		: { enabled: false, nextRunAt: undefined, rules: [], scheduleRules: [] };
+	const why = enabled ? held : paused;
+	return {
+		enabled,
+		rules: rules.map(summarizeRule),
+		// (Off or not: they are what its page shows to start again.)
+		scheduleRules: rules,
+		...(why === undefined ? {} : { paused: why }),
+		...more,
+	};
+};
+
+// The same schedule with what is due held up.
+export const heldUp = (
+	{ autoPlay, shown }: Pick<Look, "autoPlay" | "shown">,
+	held: string,
+) => ({
+	autoPlay: { ...autoPlay, held },
+	shown: { ...shown, paused: held },
+});
+
+// The stop in front of the league that not every team has readied up for.
+const stopInFront = async () => {
+	const phase = g.get("phase");
+	if (phase !== PHASE.REGULAR_SEASON && phase !== PHASE.AFTER_TRADE_DEADLINE) {
+		return undefined;
+	}
+	const stop = await getPendingSimStop();
+	if (!stop) {
+		return undefined;
+	}
+	await refreshRoomReadyForStop(true);
+	return roomLeftStopToSim(stop) ? undefined : stop;
 };
 
 // Why a day can't be simmed: a GM's roster is over or under.
@@ -125,13 +164,10 @@ export const look = async (
 			timeZone: autoPlay.timeZone,
 			paused,
 		};
-		return {
-			autoPlay: stopped,
-			shown: shownAs(stopped, { nextRunAt: undefined }),
-		};
+		return { autoPlay: stopped, shown: shownAs(stopped) };
 	};
 	if (!autoPlay.enabled) {
-		return { autoPlay, shown: shownAs(autoPlay, { nextRunAt: undefined }) };
+		return { autoPlay, shown: shownAs(autoPlay) };
 	}
 
 	const { rules } = autoPlay;
@@ -140,7 +176,11 @@ export const look = async (
 	const onClock =
 		__SPORT === "basketball" && rules.some((rule) => rule.mode === "clock");
 	if (!PLAYABLE.has(phase) && !(onClock && phase === PHASE.PLAYOFFS)) {
-		return off("The league is between seasons.");
+		return off(
+			phase === PHASE.PLAYOFFS
+				? "Regular season over."
+				: `Reached ${PHASE_TEXT[phase]}.`,
+		);
 	}
 
 	const day = onClock ? await getClockDay() : undefined;
@@ -153,31 +193,32 @@ export const look = async (
 		}
 		const amount = fire?.amount ?? "day";
 		const numDays = fire?.numDays ?? 1;
-		if (at <= now + ARRIVED_MS) {
-			// (Run late, the ones missed since aren't run on top of it.)
-			const after = {
-				...autoPlay,
-				turn: undefined,
-				nextRunAt: nextFire(rules, now + ARRIVED_MS, afterDeadline)?.at,
-			};
-			return {
-				autoPlay: after,
-				shown: shownAs(after, { nextRunAt: after.nextRunAt }),
-				due: {
-					key: `fire:${at}`,
-					at,
-					run: () =>
-						amount === "days"
-							? playMenu.days(numDays, conditions)
-							: playMenu[amount](undefined, conditions),
-				},
-			};
+		const waitTill = (nextRunAt: number | undefined) => {
+			const waiting = { ...autoPlay, turn: undefined, nextRunAt };
+			return { autoPlay: waiting, shown: shownAs(waiting, { nextRunAt }) };
+		};
+		if (at > now + ARRIVED_MS) {
+			return { ...waitTill(at), next: at };
 		}
-		const waiting = { ...autoPlay, turn: undefined, nextRunAt: at };
+		// (Run late, the ones missed since aren't run on top of it.)
+		const after = waitTill(
+			nextFire(rules, now + ARRIVED_MS, afterDeadline)?.at,
+		);
+		if (await stopInFront()) {
+			// Everybody readies up first, and then it's the next one's.
+			return { ...after, next: after.autoPlay.nextRunAt };
+		}
 		return {
-			autoPlay: waiting,
-			shown: shownAs(waiting, { nextRunAt: at }),
-			next: at,
+			...waitTill(at),
+			due: {
+				key: `fire:${at}`,
+				at,
+				run: () =>
+					amount === "days"
+						? playMenu.days(numDays, conditions)
+						: playMenu[amount](undefined, conditions),
+				after,
+			},
 		};
 	}
 
@@ -194,25 +235,35 @@ export const look = async (
 		...(day.waits ? { waitsFor: day.waits.tids } : {}),
 	});
 	if (step.type === "wait") {
-		return { autoPlay: planned, shown, next: step.until };
-	}
-	if (step.type === "close" || !clock) {
+		// (A playoff night at its end waits for the GMs' own games.)
+		const waiting = day.atStop || (!!day.waits && step.until === undefined);
 		return {
 			autoPlay: planned,
 			shown,
+			waiting,
+			next: waiting
+				? Math.min(step.until ?? Infinity, now + LOOK_AGAIN_MS)
+				: step.until,
+		};
+	}
+	const after = { autoPlay: planned, shown };
+	if (step.type === "close" || !clock) {
+		return {
+			...after,
 			due: {
 				key: `close:${day.key}`,
 				at: clock?.closesAt ?? now,
 				run: () => closeClockDay(day.key, conditions),
+				after,
 			},
 		};
 	}
 	// (One tip at a time, each at its own moment, however late the server is.)
 	const through = Math.min(...day.tips);
 	return {
-		autoPlay: planned,
-		shown,
+		...after,
 		due: {
+			after,
 			key: `tip:${day.key}:${through}`,
 			at: clockReaches(clock as LeagueClock, through),
 			run: () =>

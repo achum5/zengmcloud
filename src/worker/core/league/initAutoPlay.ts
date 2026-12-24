@@ -1,5 +1,6 @@
 import { startAutoPlay } from "./autoPlay.ts";
-import { g, logEvent } from "../../util/index.ts";
+import { env } from "../../util/env.ts";
+import { g, local, logEvent } from "../../util/index.ts";
 import type { Conditions, Phase } from "../../../common/types.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 import { runAfterActionHook } from "../sync/afterActionHook.ts";
@@ -53,6 +54,20 @@ export const initAutoPlay = (
 		season > g.get("season") ||
 		(season === g.get("season") && phase > g.get("phase"))
 	) {
+		if (env.onServer) {
+			// (Not run from here: the server takes it from this, a step at a time,
+			// each saved before the next - server/league.ts.)
+			local.autoPlayUntil = {
+				season,
+				phase,
+				start: Date.now(),
+				byStep: true,
+				resolve: () => {},
+				reject: () => {},
+			};
+			return;
+		}
+
 		// Deliberately not awaited (the run can span many seasons), so the
 		// dispatching action resolves immediately and no capture window is open
 		// while the run executes. Bracket the whole detached chain as a capture

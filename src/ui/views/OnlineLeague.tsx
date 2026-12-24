@@ -157,18 +157,35 @@ const Invite = ({ link, ownHome }: { link: string; ownHome: boolean }) => {
 	);
 };
 
-const Gms = ({ mine }: { mine: boolean }) => {
-	const { mpRoom, mpSyncHostName, mpSyncIsHost, teamInfoCache, userTid } =
-		useLocal([
-			"mpRoom",
-			"mpSyncHostName",
-			"mpSyncIsHost",
-			"teamInfoCache",
-			"userTid",
-		]);
+// `commissionerLink`: whoever opens it is a commissioner too.
+const Gms = ({
+	owner,
+	commissionerLink,
+}: {
+	owner: boolean;
+	commissionerLink: string | undefined;
+}) => {
+	const {
+		mpCommissioner,
+		mpRoom,
+		mpSyncHostName,
+		mpSyncIsHost,
+		mpSyncServer,
+		teamInfoCache,
+		userTid,
+	} = useLocal([
+		"mpCommissioner",
+		"mpRoom",
+		"mpSyncHostName",
+		"mpSyncIsHost",
+		"mpSyncServer",
+		"teamInfoCache",
+		"userTid",
+	]);
 	if (!mpRoom) {
 		return null;
 	}
+	const mine = owner || mpCommissioner;
 
 	const teams = orderBy(
 		teamInfoCache
@@ -272,7 +289,7 @@ const Gms = ({ mine }: { mine: boolean }) => {
 			) : null}
 			<div className="mt-3 d-flex align-items-center flex-wrap gap-2">
 				<span>
-					{mpSyncIsHost
+					{mpSyncIsHost && !mpSyncServer
 						? "You're in charge of simming."
 						: mpSyncHostName
 							? `${mpSyncHostName} is in charge of simming.`
@@ -280,6 +297,13 @@ const Gms = ({ mine }: { mine: boolean }) => {
 				</span>
 				<SimHereButton />
 			</div>
+			{mpCommissioner && commissionerLink ? (
+				<CopyableText
+					className="mt-3"
+					label="You're the commissioner. Whoever opens this link is too"
+					value={commissionerLink}
+				/>
+			) : null}
 		</div>
 	);
 };
@@ -370,16 +394,21 @@ const OnlineLeague = () => {
 			</p>
 		);
 	} else {
+		const invite = {
+			code: stored.code,
+			config: ownHome ? stored.firebaseConfig : undefined,
+		};
+		const { commissionerKey } = stored;
 		content = (
 			<>
-				<Invite
-					link={inviteLink(location.origin, {
-						code: stored.code,
-						config: ownHome ? stored.firebaseConfig : undefined,
-					})}
-					ownHome={ownHome}
+				<Invite link={inviteLink(location.origin, invite)} ownHome={ownHome} />
+				<Gms
+					owner={stored.isHost}
+					commissionerLink={
+						commissionerKey &&
+						inviteLink(location.origin, { ...invite, commissionerKey })
+					}
 				/>
-				<Gms mine={stored.isHost} />
 				<YourName />
 				{ownHome ? null : <PhoneNotifications />}
 			</>

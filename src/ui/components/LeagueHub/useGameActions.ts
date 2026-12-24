@@ -32,6 +32,7 @@ export const useGameActions = (ownGameSimCutoffSeconds: number) => {
 		mpLiveWatchable,
 		mpSyncActive,
 		mpSyncIsHost,
+		mpSyncServer,
 		mpSyncReady,
 		mpSyncReconnecting,
 		userTid,
@@ -44,6 +45,7 @@ export const useGameActions = (ownGameSimCutoffSeconds: number) => {
 		"mpLiveWatchable",
 		"mpSyncActive",
 		"mpSyncIsHost",
+		"mpSyncServer",
 		"mpSyncReady",
 		"mpSyncReconnecting",
 		"userTid",
@@ -80,8 +82,10 @@ export const useGameActions = (ownGameSimCutoffSeconds: number) => {
 	// greyed out with the reason in its tooltip rather than offered and rejected.
 	const ownGameSim = (isOwnGame: boolean) =>
 		decideOwnGameSim({
-			isOwnGame,
-			isAuthority: !mpSyncActive || !!mpSyncIsHost,
+			// (A commissioner's may be any game, but it's the league's server
+			// that sims the next day.)
+			isOwnGame: isOwnGame || mpSyncIsHost,
+			isAuthority: !mpSyncActive || (mpSyncIsHost && !mpSyncServer),
 			connectedAndReady:
 				!mpSyncActive || (!!mpSyncReady && !mpSyncReconnecting),
 			// Only a live sim of this device's own game (e.g. in another tab) -

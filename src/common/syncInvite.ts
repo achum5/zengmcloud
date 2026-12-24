@@ -7,6 +7,9 @@
 // the host's Firebase web config (which is public by design - see
 // firebaseConfig.ts) into a single opaque token.
 //
+// A league with a server of its own (leagueServer.ts) has a second one, for its
+// commissioners: the same with their key in it.
+//
 // A plain room code (no prefix) is returned unchanged with no config, so it
 // keeps using the default project exactly as before.
 
@@ -58,6 +61,7 @@ export const looksLikeSyncInvite = (input: string): boolean =>
 export const encodeSyncInvite = (
 	code: string,
 	config: FirebaseConfig,
+	commissionerKey?: string,
 ): string => {
 	const trimmed = code.trim();
 	if (!trimmed) {
@@ -66,7 +70,10 @@ export const encodeSyncInvite = (
 	if (!isValidFirebaseConfig(config)) {
 		throw new Error("Invalid Firebase config.");
 	}
-	return INVITE_PREFIX + toBase64(JSON.stringify({ c: trimmed, f: config }));
+	return (
+		INVITE_PREFIX +
+		toBase64(JSON.stringify({ c: trimmed, f: config, k: commissionerKey }))
+	);
 };
 
 // Turn a pasted string into a room code plus (for an invite) the project config.
@@ -75,7 +82,7 @@ export const encodeSyncInvite = (
 // treated as a (nonexistent) plain room code.
 export const decodeSyncInvite = (
 	input: string,
-): { code: string; config?: FirebaseConfig } => {
+): { code: string; config?: FirebaseConfig; commissionerKey?: string } => {
 	const trimmed = input.trim();
 	if (!trimmed.startsWith(INVITE_PREFIX)) {
 		return { code: trimmed };
@@ -88,7 +95,7 @@ export const decodeSyncInvite = (
 		throw new Error("This invite code is invalid or corrupted.");
 	}
 
-	const obj = parsed as { c?: unknown; f?: unknown };
+	const obj = parsed as { c?: unknown; f?: unknown; k?: unknown };
 	if (
 		typeof obj.c !== "string" ||
 		obj.c.trim() === "" ||
@@ -97,5 +104,11 @@ export const decodeSyncInvite = (
 		throw new Error("This invite code is invalid or corrupted.");
 	}
 
-	return { code: obj.c.trim(), config: obj.f };
+	return {
+		code: obj.c.trim(),
+		config: obj.f,
+		...(typeof obj.k === "string" && obj.k !== ""
+			? { commissionerKey: obj.k }
+			: {}),
+	};
 };

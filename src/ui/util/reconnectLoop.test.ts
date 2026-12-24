@@ -161,6 +161,7 @@ describe("runReconnect", () => {
 			code: "room",
 			isHost: true,
 			firebaseConfig: undefined,
+			commissionerKey: undefined,
 		});
 	});
 });

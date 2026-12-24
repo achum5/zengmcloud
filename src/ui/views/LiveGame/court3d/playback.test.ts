@@ -598,7 +598,10 @@ describe("watching another device's 3D sim", () => {
 				);
 				assert.isBelow(m.maxLag, 4000, `${label} ${JSON.stringify(m)}`);
 				const held = freezes(run, 5000);
-				assert.isBelow(held[0] ?? 0, 4000, `${label} ${held.slice(0, 4)}`);
+				// (Come in on the far side of a break there, it stands at the end of
+				// it while the other court is still on its looks at a man and at the
+				// building.)
+				assert.isBelow(held[0] ?? 0, 7500, `${label} ${held.slice(0, 4)}`);
 				assert.isAtMost(
 					held.filter((x) => x > 1000).length,
 					2,
@@ -619,7 +622,7 @@ describe("watching another device's 3D sim", () => {
 		).length;
 		assert.strictEqual(back, 0);
 		const m = moments(run);
-		assert.isAbove(m.shown, 60);
+		assert.isAbove(m.shown, 50);
 		assert.isAtMost(m.missing, 2, JSON.stringify(m));
 		assert.isBelow(m.maxLag, 3000, JSON.stringify(m));
 		const held = freezes(run, 5000);

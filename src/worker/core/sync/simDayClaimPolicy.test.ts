@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
 import {
+	claimForServer,
 	decideSimDayClaim,
 	SIM_DAY_LEGACY_COMPLETED_GRACE_MS,
 	type SimDayClaimDoc,
@@ -29,6 +30,55 @@ const ask = (
 	gids,
 	now: over.now ?? NOW,
 	leaseMs: LEASE,
+});
+
+describe("claimForServer", () => {
+	const claim = (existing: SimDayClaimDoc | undefined, gids: number[]) =>
+		claimForServer(existing, { ...ask(32, gids), holderId: "server" });
+
+	test("what it sims is done as it's claimed", () => {
+		const claimed = claim(undefined, [407, 408])!;
+		assert.deepEqual(
+			claimed,
+			doc({
+				holderId: "server",
+				gids: [407, 408],
+				at: NOW,
+				completed: true,
+				completedGids: [407, 408],
+			}),
+		);
+		// (And a device that is behind can't have it.)
+		assert.deepEqual(decideSimDayClaim(claimed, ask(32, [408])), {
+			grant: false,
+			reason: "games-already-simmed",
+		});
+		assert.deepEqual(decideSimDayClaim(claimed, ask(31, [400])), {
+			grant: false,
+			reason: "day-already-run",
+		});
+	});
+
+	test("it keeps off a game a device is playing, till that is in or its time is up", () => {
+		const playing = doc({ gids: [407], completedGids: [] });
+		assert.isUndefined(claim(playing, [407, 408]));
+		assert.isDefined(claim({ ...playing, at: NOW - LEASE }, [407, 408]));
+		// The others of the day it can have, and the claim is left as it was.
+		assert.deepEqual(claim(playing, [408]), {
+			...playing,
+			gids: [407, 408],
+			completed: true,
+			completedGids: [408],
+		});
+		const done = { ...playing, completed: true, completedGids: [407] };
+		assert.deepEqual(claim(done, [408])!.completedGids, [407, 408]);
+	});
+
+	test("the league as it has it is what counts, whatever was claimed before", () => {
+		assert.isDefined(claim(doc({ day: 40, maxDay: 40 }), [407]));
+		assert.isDefined(claim(doc({ stageKey: "sim:1999" }), [407]));
+		assert.isDefined(claim(doc({ completed: true }), [407]));
+	});
 });
 
 describe("decideSimDayClaim", () => {

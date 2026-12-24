@@ -85,6 +85,7 @@ export const MultiplayerAdvanced = () => {
 		lid,
 		mpSyncActive,
 		mpSyncIsHost,
+		mpSyncServer,
 		mpSyncHostName,
 		mpSyncReady,
 		mpSyncReconnecting,
@@ -93,6 +94,7 @@ export const MultiplayerAdvanced = () => {
 		"lid",
 		"mpSyncActive",
 		"mpSyncIsHost",
+		"mpSyncServer",
 		"mpSyncHostName",
 		"mpSyncReady",
 		"mpSyncReconnecting",
@@ -335,7 +337,7 @@ export const MultiplayerAdvanced = () => {
 			if (!invite) {
 				throw new Error("That isn't a league's code.");
 			}
-			const { code: innerCode, config } = invite;
+			const { code: innerCode, config, commissionerKey } = invite;
 
 			await toWorker("main", "connectSharedLeague", {
 				code: innerCode,
@@ -344,12 +346,14 @@ export const MultiplayerAdvanced = () => {
 				// this league file to the room.
 				explicit: true,
 				firebaseConfig: config,
+				commissionerKey,
 			});
 			setCode(innerCode);
 			setStoredSync(lid, {
 				code: innerCode,
 				isHost,
 				firebaseConfig: config,
+				commissionerKey,
 			});
 			setStatus("connected");
 		} catch (error_) {
@@ -417,7 +421,9 @@ export const MultiplayerAdvanced = () => {
 						<div>
 							<div className="text-body-secondary small">Simming</div>
 							<div className="fw-bold">
-								{mpSyncIsHost ? "You" : (mpSyncHostName ?? "Nobody")}
+								{mpSyncIsHost && !mpSyncServer
+									? "You"
+									: (mpSyncHostName ?? "Nobody")}
 							</div>
 						</div>
 					</div>
@@ -507,7 +513,7 @@ export const MultiplayerAdvanced = () => {
 							</p>
 							<div className="d-flex align-items-center gap-2 flex-wrap">
 								<span>
-									{mpSyncIsHost ? (
+									{mpSyncIsHost && !mpSyncServer ? (
 										<span
 											className={
 												mpSyncReady ? "text-success" : "text-body-secondary"
@@ -525,7 +531,7 @@ export const MultiplayerAdvanced = () => {
 										</span>
 									)}
 								</span>
-								{!mpSyncIsHost ? (
+								{!mpSyncIsHost && !mpSyncServer ? (
 									<button
 										className="btn btn-primary btn-sm"
 										disabled={claimingSimAuthority}
@@ -707,7 +713,7 @@ export const MultiplayerAdvanced = () => {
 				</div>
 			) : null}
 
-			{connected && code.trim() !== "" ? (
+			{connected && code.trim() !== "" && !mpSyncServer ? (
 				<div className="card mt-3" style={{ maxWidth: 500 }}>
 					<div className="card-body">
 						<h3 className="card-title h5">Cloud data</h3>

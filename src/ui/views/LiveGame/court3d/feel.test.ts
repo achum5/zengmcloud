@@ -227,3 +227,24 @@ test("the man's own arm in the way: his hand on top of it, down off it past it",
 		was = now;
 	}
 });
+
+test("a man right up on him: his hand no lower than his elbow, his fingers up", () => {
+	for (const side of [1, -1] as const) {
+		const root = { x: 0.1, y: -side * 0.75, z: 4.9 };
+		for (const far of [1.1, 1.3, 1.5]) {
+			const on = handOnHim(
+				root,
+				0,
+				{ x: 0, y: 0, z: 0 },
+				side,
+				man(far, 0, 0),
+				body,
+				0.1,
+				0,
+				1,
+			)!;
+			expect(root.z - on.at.u).toBeLessThan(body.upper);
+			expect(on.fingers.u).toBeGreaterThan(0.2);
+		}
+	}
+});

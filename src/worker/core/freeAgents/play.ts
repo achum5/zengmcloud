@@ -74,7 +74,7 @@ async function playDays(run: SimRun, numDays: number, conditions: Conditions) {
 		};
 
 		// Keep playing, unless a stop was requested
-		if (numDays > 0 && run.shouldContinue()) {
+		if (numDays > 0 && run.shouldContinue(numDays)) {
 			await cbYetAnother();
 		} else {
 			// If this is the last day, update play menu

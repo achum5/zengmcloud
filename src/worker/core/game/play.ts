@@ -317,7 +317,11 @@ const playDays = async (
 
 		// Auto play only picks up again on a phase change, and a conference
 		// tournament round isn't one.
-		if (collegeTourneyScheduled && local.autoPlayUntil) {
+		if (
+			collegeTourneyScheduled &&
+			local.autoPlayUntil &&
+			!local.autoPlayUntil.byStep
+		) {
 			setTimeout(() => {
 				void play(10, conditions);
 			}, 0);
@@ -1941,7 +1945,7 @@ const playDays = async (
 
 			if (numDays > 0) {
 				// Keep playing, unless a stop was requested
-				if (run.shouldContinue()) {
+				if (run.shouldContinue(numDays)) {
 					// (A long sim's box scores and replays, before there are too
 					// many to hold.)
 					await idb.cache.flushIfHeavy();

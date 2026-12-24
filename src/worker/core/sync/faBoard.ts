@@ -60,6 +60,13 @@ export const teardownFaBoard = () => {
 	latestBoards = undefined;
 };
 
+// The league's own server (server/) has no listener up between two days: it
+// asks what the boards are as each is played.
+let askRoom: (() => Promise<Record<string, FaBoardEntry | null>>) | undefined;
+export const setFaBoardsAsker = (ask: typeof askRoom) => {
+	askRoom = ask;
+};
+
 // Publish this device's team board (empty clears it). Boards are per TEAM: the
 // newest entry from any of a team's devices wins.
 export const setFaBoard = async (pids: number[]) => {
@@ -176,6 +183,9 @@ type Candidate = {
 export const resolveFaBoards = async (): Promise<void> => {
 	if (g.get("phase") !== PHASE.FREE_AGENCY) {
 		return;
+	}
+	if (askRoom) {
+		latestBoards = await askRoom();
 	}
 	const boards = boardsPerTeam();
 	if (boards.size === 0) {

@@ -18,6 +18,7 @@ import { beginEdit } from "./editTurns.ts";
 import { getSyncEngine } from "./engineHolder.ts";
 import { firebaseConfig, type FirebaseConfig } from "./firebaseConfig.ts";
 import { COPY_FORMAT, packLeague } from "./leagueCopy.ts";
+import { inChargeHere } from "./leagueServer.ts";
 import { loadSyncBackend } from "./loadSyncBackend.ts";
 import type { Room } from "./roomDoor.ts";
 import { readAppliedVersion } from "./v2/applyVersion.ts";
@@ -389,7 +390,7 @@ const tick = async (keep: Keeping) => {
 		await lookAround(keep);
 	}
 	await keepTeam(keep, room);
-	if (engine.isAuthority() && engine.isCaughtUp()) {
+	if (inChargeHere() && engine.isCaughtUp()) {
 		const about = await leagueAbout();
 		const json = JSON.stringify(about);
 		keep.about ??= JSON.stringify((await room.readAbout()) ?? null);
@@ -479,7 +480,7 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 					() => {
 						void renewCopy(keep, at);
 					},
-					getSyncEngine()?.isAuthority() ? 0 : 3_000 + Math.random() * 5_000,
+					inChargeHere() ? 0 : 3_000 + Math.random() * 5_000,
 				);
 			}),
 		);
