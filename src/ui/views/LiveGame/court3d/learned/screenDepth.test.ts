@@ -12,7 +12,8 @@ describe("a ball screen up top", () => {
 	test("called off for a man gone in, never for one out top", () => {
 		expect(screenRate(30)).toBe(1);
 		expect(screenRate(26)).toBe(1);
-		expect(screenRate(21)).toBeCloseTo(0.5, 9);
+		expect(screenRate(21)).toBeCloseTo(0.7, 9);
+		expect(screenRate(19)).toBeLessThan(0.2);
 		// (In there more than enough come by themselves.)
 		expect(screenRate(16)).toBeLessThan(0.1);
 	});

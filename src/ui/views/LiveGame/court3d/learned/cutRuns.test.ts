@@ -6,6 +6,7 @@ import {
 	type CutPlace,
 	cutAt,
 	cutFrom,
+	cutPlace,
 	cutTo,
 	cutWays,
 	offFrom,
@@ -169,6 +170,41 @@ test("off the screen he set he goes one whole way, the same on either side", () 
 	}
 	// (Most roll; not all of them.)
 	expect(nearer).toBeGreaterThan(3);
+});
+
+test("with somewhere to be he goes off his screen on a way that has him there", () => {
+	const S = { x: 30, y: 30 };
+	const B = { x: 32, y: 27 };
+	const V = { x: -8, y: -6 };
+	const ball = (ahead: number) => ({
+		x: B.x + (V.x * ahead) / 10,
+		y: Math.max(14, B.y + (V.y * ahead) / 10),
+	});
+	// (Where he is 2 s on: his shot out on the floor, or in at the rim.)
+	const ends = (to?: { x: number; y: number }) => {
+		let sum = 0;
+		for (let u = 0.05; u < 1; u += 0.1) {
+			const on = offFrom(
+				40,
+				0,
+				S,
+				{ x: 0, y: 0 },
+				S,
+				B,
+				V,
+				ball,
+				RIM,
+				u,
+				to && { ...to, due: 20 },
+			)!;
+			sum += far(cutPlace(on, RIM, 60), RIM) / 10;
+		}
+		return sum;
+	};
+	const out = ends({ x: 28, y: 38 });
+	const inside = ends({ x: 9, y: 27 });
+	expect(out).toBeGreaterThan(ends() + 3);
+	expect(inside).toBeLessThan(ends() - 3);
 });
 
 test("he sets off when his man goes to help, off a screen, and on his way in already", () => {
