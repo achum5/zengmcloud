@@ -11,7 +11,7 @@ import {
 	type FollowReport,
 	type Shown,
 } from "./follow.ts";
-import { segmentAt, type KeySegment } from "./keyPlays.ts";
+import { type KeySegment, reelOver, segmentAt } from "./keyPlays.ts";
 import {
 	linesBetween,
 	snapForCursor,
@@ -736,13 +736,9 @@ export const stepShow = <R extends Replay>(
 		(!p.keyPlan || segmentAt(p.keyPlan, next.cue).at?.close === true);
 	const plan = p.keyPlan;
 	const keyOn = !!plan && !p.paused;
-	// (Nothing of it planned yet - the first period not all in, see
-	// planKeyPlays: held from the start.)
-	const keyWait = () =>
-		!!plan &&
-		keyOn &&
-		!!p.keyMore &&
-		(plan.length === 0 || s.t >= plan.at(-1)!.t1 - 1);
+	// (Nothing of it planned yet - none of what is staged in it, see
+	// planKeyPlays: held where it is.)
+	const keyWait = () => !!plan && keyOn && !!p.keyMore && reelOver(plan, s.t);
 	// (Or between two of them, the next not worked out yet to be cut to:
 	// held on black there till it is - the frame cut to would otherwise
 	// work it all out itself, a frame stuck. Where the next is only known
@@ -844,8 +840,10 @@ export const stepShow = <R extends Replay>(
 		}
 	}
 	// (The next stretch in a part of the game still to come: black till it
-	// is in - see keyMore. Or not worked out yet: black till it is.)
-	if (!s.replay && (keyWait() || cutWait())) {
+	// is in - see keyMore. Or not worked out yet: black till it is. None of
+	// them shown yet, there is nothing to have dipped out of: the picture
+	// stays up where the page came in.)
+	if (!s.replay && ((keyWait() && plan!.length > 0) || cutWait())) {
 		s.keyHold = now;
 	}
 	if (s.jumpTo >= 0 && p.cursor >= s.jumpTo) {

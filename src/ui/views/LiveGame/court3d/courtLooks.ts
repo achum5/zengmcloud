@@ -45,7 +45,7 @@ import {
 	loadBowl,
 } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
-import { nearRowPeople } from "./nearRowPeople.ts";
+import { nearRowPeople, roundSeat } from "./nearRowPeople.ts";
 import type { PicCanvas } from "./canvases.ts";
 import type { RosterPlayer } from "./courtInput.ts";
 import type { Painted } from "./courtFrames.ts";
@@ -1201,6 +1201,7 @@ export const makeCourtLooks = ({
 				hung: !!collegeBuilding(bowlKey)?.hung,
 				crowd,
 				front: nearRowPeople(bowlData, looks, crowd, seed),
+				round: roundSeat(bowlData, looks, crowd, seed),
 				seatColor: spec.stands.seat,
 				seatDark: spec.stands.seatDark,
 				seatThird: spec.stands.seatThird,

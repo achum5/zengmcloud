@@ -1484,6 +1484,8 @@ export const loadBowl = (key?: string): Promise<Bowl | undefined> => {
 	loading = p;
 	return p;
 };
+// (The building of the game that is on: for the chart of its seats.)
+export const bowlOn = () => loading;
 export const bowlLoaded = (key?: string): Bowl | undefined =>
 	loaded && loaded.key === key ? loaded : undefined;
 

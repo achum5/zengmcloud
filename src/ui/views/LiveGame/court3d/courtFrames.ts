@@ -157,7 +157,7 @@ import {
 } from "./playback.ts";
 import type { BugNow } from "./bugWriter.ts";
 import { reviewSays } from "./reviews.ts";
-import { keyOutAt, type KeySegment, segmentAt } from "./keyPlays.ts";
+import { keyOutAt, type KeySegment, reelOver, segmentAt } from "./keyPlays.ts";
 import { nextCut, type NextCut, seenFrom } from "./show.ts";
 import type { CourtGame, HeadsPlan, Sitting } from "./courtGame.ts";
 import type { CourtLooks } from "./courtLooks.ts";
@@ -172,7 +172,14 @@ import {
 } from "./clockReel.ts";
 import { bodyOf } from "./poses.ts";
 import { glReport } from "./sculptGl.ts";
-import type { CameraSettings } from "./cameraSetting.ts";
+import {
+	type CameraSettings,
+	FIRST_SEAT,
+	type SeatPlace,
+} from "./cameraSetting.ts";
+import type { Bowl } from "./bowlData.ts";
+import { houseSeats, nearestSeat } from "./seatMap.ts";
+import { sitsUp } from "./sightLine.ts";
 import { CUT_JUMP, playInput, type Heard } from "./courtEnd.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
 import {
@@ -183,6 +190,7 @@ import {
 	ON_HIM_WIDTH,
 	ownShot,
 	standCamera,
+	seatStand,
 	standOf,
 } from "./cameraView.ts";
 import {
@@ -327,6 +335,20 @@ export const doingText = () =>
 	doing.rows === undefined
 		? `court3d: not drawn yet; card ${glReport()}`
 		: `court3d: rows=${doing.rows} art=${doing.art} dpr=${doing.dpr} coarser=${doing.coarser} (changes ${doing.changes}) drawMs=${doing.drawMs?.toFixed(1) ?? "-"} fine=${doing.fine} fps=${doing.fps} kept=${doing.kept}; card ${glReport()}; cores=${navigator.hardwareConcurrency ?? "?"}`;
+// (The seat picked, in the building the game is in, and what he has to do to
+// see from it: looked for once.)
+let satIn:
+	| { bowl: Bowl; place: SeatPlace; seat: number; up: number }
+	| undefined;
+const seatIn = (bowl: Bowl, place: SeatPlace) => {
+	if (satIn?.bowl !== bowl || satIn.place !== place) {
+		const seats = houseSeats(bowl);
+		const seat = nearestSeat(seats, place);
+		const { eye } = seatStand(seats, seat, 1).seat!.seat;
+		satIn = { bowl, place, seat, up: sitsUp(bowl, eye) };
+	}
+	return satIn;
+};
 // THE CAMERA AS WHOEVER IS WATCHING HAS IT (see cameraSetting.ts), this
 // frame: where it stands, what it is asked to look at and how quickly it
 // goes after it - none for the broadcast's camera on the play, as it always
@@ -342,8 +364,16 @@ const ownCameraAt = (
 	},
 	settings: CameraSettings,
 	aspect: number,
+	bowl: Bowl | undefined,
 ) => {
-	const stand = standOf(settings);
+	const seat =
+		settings.spot === "seat" && bowl
+			? seatIn(bowl, settings.seat ?? FIRST_SEAT)
+			: undefined;
+	const stand =
+		seat === undefined
+			? standOf(settings)
+			: seatStand(houseSeats(bowl!), seat.seat, lensOf(settings), seat.up);
 	if (!stand && settings.follow === undefined) {
 		return undefined;
 	}
@@ -390,7 +420,7 @@ const ownCameraAt = (
 		);
 	s.held = tvAim && { of, half: tvAim.half };
 	return {
-		key: `${settings.spot} ${him ? f.pid : "play"} ${stand?.ends ? s.ownEnd : 0}`,
+		key: `${settings.spot} ${seat?.seat ?? ""} ${him ? f.pid : "play"} ${stand?.ends ? s.ownEnd : 0}`,
 		stand,
 		// (The broadcast's camera in close on him: a little wider than the
 		// others, from that far up.)
@@ -398,7 +428,13 @@ const ownCameraAt = (
 			? (tvAim ?? ownShot(f, stand, lens))
 			: { ...ownShot(f, stand, lens), width: (ON_HIM_WIDTH * 1.3) / lens },
 		foot: tv && tvFoot(tv, lens, aspect, s.covers[0]),
-		rates: him ? FOLLOW_RATES.him : tv ? FOLLOW_RATES.tv : FOLLOW_RATES.play,
+		rates: him
+			? FOLLOW_RATES.him
+			: tv
+				? FOLLOW_RATES.tv
+				: seat === undefined
+					? FOLLOW_RATES.play
+					: FOLLOW_RATES.seat,
 		hold: !him,
 		him,
 	};
@@ -1621,9 +1657,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// is on the next part of the game - see clockReelOn.)
 		const further = reel && (nextPlan as ClockSegment[] | undefined);
 		const clockNext = reel && clockReelOn(reel, room, further, partAt);
-		const keyEnd = p.keyPlan?.at(-1)?.t1;
 		const reelDone =
-			!!p.keyMore && !s.replay && keyEnd !== undefined && s.t >= keyEnd - 1;
+			!!p.keyMore && !s.replay && !!p.keyPlan && reelOver(p.keyPlan, s.t);
 		if (reelDone && !more && s.keyWaitFrom === undefined) {
 			s.keyWaitFrom = now;
 			logLine("key plays: held for the next part");
@@ -2267,12 +2302,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// line; at the starting lineups, each man called.
 		const stage = replay || staging ? undefined : titleOn(tl, moment.t);
 		const stageCam = stage ? titleCam(stage, moment.t, pc.narrow) : undefined;
+		// (From a seat in the stands, none of TV's cuts: he is there.)
+		const seated = heard.camera.spot === "seat" && !!card && !!lk.paint.bowl;
 		const arenaView =
-			replay || stage
+			replay || stage || seated
 				? undefined
 				: arenaAim(tl, s.t, pc.narrow, !!card && !!p.gym, lk.paint.bowl?.data);
 		const closeView =
-			replay || arenaView || stage
+			replay || arenaView || stage || seated
 				? undefined
 				: closeUpAim(tl, moment, pc.narrow);
 		const view = replay
@@ -2333,7 +2370,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const own =
 			replay || view || staging
 				? undefined
-				: ownCameraAt(moment, tl, s, heard.camera, fw / fh);
+				: ownCameraAt(
+						moment,
+						tl,
+						s,
+						heard.camera,
+						fw / fh,
+						lk.paint.bowl?.data,
+					);
 		if (own?.key !== s.ownKey) {
 			// (Onto another camera in the game itself, or back onto the
 			// broadcast's: a cut.)

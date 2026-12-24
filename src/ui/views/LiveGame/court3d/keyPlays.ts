@@ -844,6 +844,14 @@ export const segmentAt = (
 	return {};
 };
 
+// Whether the picture is through all there is of the reel at t: past the
+// last of the stretches - or none of them in yet (a game come to partway,
+// nothing of what is staged of it in the reel). With more of the game still
+// to come, the clock is held there (see show.ts keyWait) and the next part
+// gone on into as it comes in (see courtFrames.ts): both by this.
+export const reelOver = (plan: KeySegment[], t: number): boolean =>
+	plan.length === 0 || t >= plan.at(-1)!.t1 - 1;
+
 // From one stretch shown on to the next, the picture dips to black - down
 // over the last KEY_OUT_MS of the one (screen ms; `pace` game ms to a
 // screen ms there), then up out of it into the next (see Court3D). How

@@ -2,6 +2,7 @@ import type { CourtInk } from "../../../../common/courtInks.ts";
 import type { Among, Person } from "./courtsidePeople.ts";
 import type { TitleStage } from "./titleTimes.ts";
 import type { TrophyShape } from "./trophyShape.ts";
+import type { AroundSeat } from "./nearRowPeople.ts";
 import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
 import {
 	ballAtRim,
@@ -76,6 +77,7 @@ import {
 	type Camera,
 	type CourtFit,
 	type Rig,
+	type SeatHere,
 	type Shot,
 } from "./camera.ts";
 import { nearInSight } from "./cameraView.ts";
@@ -1058,6 +1060,9 @@ export type ArenaPaint = {
 		crowd: SeatedCrowd;
 		// Those in the near side's front rows, solid (see nearRows.ts).
 		front?: Person[];
+		// And round a seat watched from: so many at most, none further off than
+		// so many feet.
+		round?: (seat: SeatHere, far: number, most: number) => AroundSeat;
 		seatColor: string;
 		seatDark?: string;
 		seatThird?: string;

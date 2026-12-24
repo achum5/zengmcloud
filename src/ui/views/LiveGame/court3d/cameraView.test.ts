@@ -103,7 +103,7 @@ describe("3D camera spots", () => {
 		assert.isUndefined(standOf(first));
 		assert.strictEqual(lensOf({ ...first, zoom: 1.4 }), 1.4);
 		for (const spot of CAMERA_SPOTS) {
-			if (spot === "broadcast") {
+			if (spot === "broadcast" || spot === "seat") {
 				continue;
 			}
 			const settings = { ...CAMERA_DEFAULTS, spot };

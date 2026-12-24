@@ -33,7 +33,7 @@ import {
 	type SeatRun,
 } from "./bowlSeats.ts";
 import { CROWD_BLOCKS, CROWD_LAG_N, FAN_PACE } from "./crowdLag.ts";
-import { FAN_PARTS, FAN_SHEET } from "./bowlFanModels.ts";
+import { FAN_MODELS, FAN_PARTS, FAN_SHEET } from "./bowlFanModels.ts";
 import { FAN_EDGES, FAN_SHEET_SMALL } from "./bowlFanSmall.ts";
 import { detailNow } from "./detail.ts";
 import {
@@ -231,6 +231,7 @@ const BAKE_WAYS: {
 	towel?: FanCell;
 	phone?: FanCell;
 	size?: number;
+	back?: true;
 }[] = [
 	{ cell: "sat", phone: "satPhone" },
 	{ cell: "up", towel: "upTowel", size: 0.78 },
@@ -240,13 +241,23 @@ const BAKE_WAYS: {
 	{ cell: "sat45", phone: "satPhone45" },
 	{ cell: "sat90", phone: "satPhone90" },
 	{ cell: "clap45" },
+	{ cell: "sat", back: true },
+	{ cell: "up", back: true, size: 0.78 },
+	{ cell: "still", back: true, size: 0.78 },
 ];
 const SAT_45 = 5;
 const SAT_90 = 6;
 const CLAP_45 = 7;
+// (And from behind - sat, up, stood still - the front of him with hair for a
+// face: put together only for whoever is sat up there with them, see
+// cameraView.ts seatStand.)
+const BACK = 8;
+const ALL_ROUND = BAKE_WAYS.filter((w) => !w.back).length;
+const HEAD_BACK = { wide: 0.46, sat: 1.95, up: 3.3 } as const;
 // (Turned so far from the camera - radians - he is seen from there.)
 const TURN_45 = 0.42;
 const TURN_90 = 1.13;
+const TURN_BACK = 2.1;
 const BAKE_W = 2048;
 // (Left clear between them - and that much of it made smaller, for those far
 // off: a phone's own small pictures of them hardly ever are, so few px are
@@ -258,10 +269,15 @@ const BAKE_RANGE = 2;
 // (As wide as leaves the least of it empty at the ends of its rows, up to
 // BAKE_W: that, and the gaps, 7.2 MB of a phone's card and now 5.3 -
 // 2026-12-23.)
-export const bakeLayout = (n: number, sheet: FanSheet = FAN_SHEET) => {
+export const bakeLayout = (
+	n: number,
+	sheet: FanSheet = FAN_SHEET,
+	back = false,
+) => {
 	const small = sheet === FAN_SHEET_SMALL;
 	const gap = small ? BAKE_GAP_SMALL : BAKE_GAP;
-	const ways = BAKE_WAYS.map((way) => {
+	const from = back ? BAKE_WAYS : BAKE_WAYS.slice(0, ALL_ROUND);
+	const ways = from.map((way) => {
 		const names = [way.cell, way.towel, way.phone];
 		const cells = sheet.cells.filter((c) => names.includes(c.cell));
 		const scale = way.size ?? 1;
@@ -595,6 +611,7 @@ uniform float uUnit;
 uniform vec3 uRight;
 uniform vec3 uUp;
 uniform float uTaken;
+uniform vec4 uRound;
 uniform float uPool;
 uniform vec2 uGrid;
 out vec2 vUv;
@@ -603,7 +620,7 @@ ${AIR_AT}
 ${HOUSE_GLSL}
 ${FAN_POSE}
 void main() {
-	if (aFan.y > uTaken) {
+	if (aFan.y > uTaken || distance(aSeat.xyz * uUnit, uRound.xyz) < uRound.w) {
 		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 		return;
 	}
@@ -704,8 +721,14 @@ uniform vec2 uBlockCols[${FAN3D_WAYS}];
 uniform float uGap;
 uniform vec2 uSheet;
 uniform vec2 uBaked;
+uniform vec4 uCellFt[${FAN3D_CELLS}];
 out vec2 vUv;
 flat out vec3 vC[${FAN3D_PARTS}];
+// (Where on him, in feet from the middle of his seat - and from how far up
+// it is his head, seen from behind.)
+out vec2 vOn;
+flat out float vHead;
+const bool BALD[${FAN_MODELS.length}] = bool[${FAN_MODELS.length}](${FAN_MODELS.map((m) => m.hair === "bald").join(", ")});
 ${FAN3D_CELL}
 vec3 lin(vec3 c) {
 	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
@@ -725,6 +748,9 @@ void main() {
 		px.x + mod(m, cols) * (px.z + uGap) + aCorner.x * px.z,
 		px.y + floor(m / cols) * (px.w + uGap) + (1.0 - aCorner.y) * px.w
 	) / uSheet;
+	vec4 ft = uCellFt[cell];
+	vOn = vec2(ft.y + aCorner.x * ft.z, aCorner.y * ft.w - ft.x);
+	vHead = way < ${BACK} || BALD[model] ? 1e3 : way == ${BACK} ? ${HEAD_BACK.sat.toFixed(2)} : ${HEAD_BACK.up.toFixed(2)};
 	for (int k = 0; k < ${FAN3D_PARTS}; k++) {
 		vC[k] = lin(texelFetch(uPal, ivec2(k, fan), 0).rgb);
 	}
@@ -736,6 +762,8 @@ precision highp float;
 precision highp sampler2DArray;
 in vec2 vUv;
 flat in vec3 vC[${FAN3D_PARTS}];
+in vec2 vOn;
+flat in float vHead;
 uniform sampler2DArray uSheets;
 out vec4 o;
 void main() {
@@ -746,7 +774,8 @@ void main() {
 	}
 	vec3 b = textureLod(uSheets, vec3(vUv, 1.0), 0.0).rgb;
 	vec3 d = textureLod(uSheets, vec3(vUv, 2.0), 0.0).rgb;
-	vec3 c = vC[0] * a.y + vC[1] * a.z + vC[2] * b.x + vC[3] * b.y +
+	vec3 skin = vOn.y > vHead && abs(vOn.x) < ${HEAD_BACK.wide.toFixed(2)} ? vC[${FAN_PARTS.indexOf("hair")}] : vC[0];
+	vec3 c = skin * a.y + vC[1] * a.z + vC[2] * b.x + vC[3] * b.y +
 		vC[4] * b.z + vC[5] * d.x + vC[6] * d.y + vC[7] * d.z;
 	// (The light on him there - every part's share of it adds up to all of
 	// it - its shadows softened: lit as much from all round him as the
@@ -772,6 +801,7 @@ uniform vec3 uRight;
 uniform vec3 uUp;
 uniform vec2 uEye;
 uniform float uTaken;
+uniform vec4 uRound;
 uniform sampler2D uPal;
 // Each cell: in the pictures (px: its block's left and top, a model's
 // width and height), and in the building (feet: how far under his seat it
@@ -785,6 +815,7 @@ uniform vec3 uCellEdge[${3 * FAN3D_CELLS}];
 uniform vec4 uBlock[${FAN3D_WAYS}];
 uniform vec2 uBlockCols[${FAN3D_WAYS}];
 uniform vec2 uBaked;
+uniform bool uBack;
 out vec2 vUv;
 out vec3 vLight;
 ${HOUSE_GLSL}
@@ -792,7 +823,7 @@ ${AIR_AT}
 ${FAN3D_CELL}
 ${FAN_POSE}
 void main() {
-	if (aFan.y > uTaken) {
+	if (aFan.y > uTaken || distance(aSeat.xyz * uUnit, uRound.xyz) < uRound.w) {
 		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 		return;
 	}
@@ -812,7 +843,9 @@ void main() {
 	float facing = dot(f, to);
 	float turned = acos(clamp(facing, -1.0, 1.0)) + 0.2 * sits.z;
 	int way = pose;
-	if (turned > ${TURN_45.toFixed(2)} && (pose == 0 || pose == 3)) {
+	if (uBack && turned > ${TURN_BACK.toFixed(2)}) {
+		way = pose == 0 || pose == 3 ? ${BACK} : pose == 4 ? ${BACK + 2} : ${BACK + 1};
+	} else if (turned > ${TURN_45.toFixed(2)} && (pose == 0 || pose == 3)) {
 		way = pose == 3 ? ${CLAP_45} : turned > ${TURN_90.toFixed(2)} ? ${SAT_90} : ${SAT_45};
 		mirror = dot(f, uRight.xy) < 0.0 ? 1.0 : -1.0;
 	}
@@ -1074,6 +1107,7 @@ type Card = {
 	baked?: WebGLTexture;
 	bakedFor?: FanPool;
 	bakedOf?: FanSheet;
+	bakedBack?: boolean;
 	bakedSize?: string;
 	bakedLay?: { blocks: number[]; cols: number[]; w: number; h: number };
 	bakeFails?: boolean;
@@ -1818,14 +1852,17 @@ const sheetsOf = (c: Card, sheet: FanSheet): WebGLTexture | undefined => {
 const bakedOf = (
 	c: Card,
 	pool: FanPool,
-	sheet: FanSheet,
+	wanted: FanSheet,
+	back: boolean,
 ): WebGLTexture | undefined => {
 	// (Put together already: again only from finer pictures than it was -
 	// drawn as it is till those are in.)
 	const had = c.bakedFor === pool ? c.baked : undefined;
-	if (had && (c.bakedOf === sheet || sheet === FAN_SHEET_SMALL)) {
+	const fine = had && (c.bakedOf === wanted || wanted === FAN_SHEET_SMALL);
+	if (fine && (c.bakedBack || !back)) {
 		return had;
 	}
+	const sheet = fine ? c.bakedOf! : wanted;
 	const { gl } = c;
 	const { fanBake, fans3d, bakeVao } = c.works;
 	if (!fanBake || !fans3d || !bakeVao || !pool.palette || c.bakeFails) {
@@ -1835,7 +1872,7 @@ const bakedOf = (
 	if (!sheets) {
 		return had;
 	}
-	const lay = bakeLayout(pool.n, sheet);
+	const lay = bakeLayout(pool.n, sheet, back);
 	// (His colors.)
 	gl.activeTexture(gl.TEXTURE7);
 	gl.bindTexture(gl.TEXTURE_2D, c.pal);
@@ -1911,6 +1948,10 @@ const bakedOf = (
 			fanBake.u("uCellPx"),
 			sheet.cells.flatMap((c) => [c.x, c.top, c.wPx, c.hPx]),
 		);
+		gl.uniform4fv(
+			fanBake.u("uCellFt"),
+			sheet.cells.flatMap((c) => [c.under, c.left, c.w, c.h]),
+		);
 		gl.uniform1fv(
 			fanBake.u("uCellCols"),
 			sheet.cells.map((c) => c.cols),
@@ -1926,7 +1967,7 @@ const bakedOf = (
 			6,
 			gl.UNSIGNED_SHORT,
 			0,
-			pool.n * BAKE_WAYS.length,
+			pool.n * lay.blocks.length,
 		);
 	}
 	gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, was.draw);
@@ -1949,6 +1990,7 @@ const bakedOf = (
 	c.works.fansFor = undefined;
 	c.bakedFor = pool;
 	c.bakedOf = sheet;
+	c.bakedBack = back;
 	// (The last crowd of the game's start put together: the pictures they
 	// are put together from let go of on the page too - 16 MB of a phone's
 	// page, kept a minute. Kept, though, while the crowd's faces are still
@@ -2040,6 +2082,9 @@ export type BowlLook = {
 	// wall clock (ms): each fan at his own pace (see FAN_POSE).
 	lag: Float32Array;
 	now: number;
+	// Whoever is this near (feet) the seat the camera is in is not in the
+	// crowd's picture: he is there himself (see nearRowPeople.ts).
+	round?: number;
 	wall: PicCanvas;
 	ribbon: PicCanvas;
 	// The score along the middle of the lower ribbon, this many feet of it
@@ -2550,9 +2595,12 @@ const KEPT_UNITS = [6, 7] as const;
 // Whether the camera sees the near side's stands (past the near sideline's
 // front of them): from anywhere in front of them, or from over them looking
 // back at them - not from up in them looking out over the floor, where they
-// would be all round it and in its way.
+// would be all round it and in its way. (Sat in one of them, they are what
+// he would see.)
 export const nearShown = (cam: Camera, bowl: Bowl) =>
-	cam.pos.y < bowl.anchors.y1 + 0.5 || cam.fwd.y > -0.25;
+	cam.seat !== undefined ||
+	cam.pos.y < bowl.anchors.y1 + 0.5 ||
+	cam.fwd.y > -0.25;
 
 // What of the bowl to draw, in runs (where from, how many): of its opaque
 // indices, of the fans in its seats, of the seats (each run of them with the
@@ -2813,6 +2861,7 @@ const fansOn = (
 			gl.uniform4fv(fp.u("uBlock"), lay.blocks);
 			gl.uniform2fv(fp.u("uBlockCols"), lay.cols);
 			gl.uniform2f(fp.u("uBaked"), lay.w, lay.h);
+			gl.uniform1i(fp.u("uBack"), c.bakedBack ? 1 : 0);
 		}
 		// (Their painted picture, sent over till they were put together,
 		// let go of on the card - a phone's card kept it all game, never
@@ -2845,6 +2894,9 @@ const fansOn = (
 	gl.uniform3f(fp.u("uUp"), cam.up.x, cam.up.y, cam.up.z);
 	gl.uniform2f(fp.u("uEye"), cam.pos.x, cam.pos.y);
 	gl.uniform1f(fp.u("uTaken"), takenAt(crowd, shareAt(crowd, look.full)));
+	// (Those round the seat watched from are there themselves.)
+	const { x, y, z } = cam.seat?.at ?? cam.pos;
+	gl.uniform4f(fp.u("uRound"), x, y, z, cam.seat ? (look.round ?? IN_SEAT) : 0);
 	gl.uniform4fv(fp.u("uStand"), look.lag);
 	gl.uniform1f(fp.u("uNow"), (look.now / 1000) % 3600);
 	const seated = baked
@@ -2863,6 +2915,9 @@ const fansOn = (
 	}
 	gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
 };
+
+// (Whoever has the seat watched from himself.)
+const IN_SEAT = 0.5;
 
 const paint = (
 	c: Card,
@@ -2885,7 +2940,9 @@ const paint = (
 		!paintedFansForced() &&
 		benchStep()?.cut !== "fans" &&
 		works.people();
-	const baked = bake ? bakedOf(c, pool, sheetWanted()) : undefined;
+	const baked = bake
+		? bakedOf(c, pool, sheetWanted(), cam.seat !== undefined)
+		: undefined;
 	const painted = !baked && (!bake || sheetsLate(c)) && works.painted();
 	// (In true perspective, even for the upright main camera: the floor is
 	// the same either way, and the stands behind the baskets, upright, stood
@@ -2927,7 +2984,7 @@ const paint = (
 	// (And of that, only the pieces of it in sight - see bowlChunks.ts: so
 	// many runs of them, of its triangles, of its fans, of its seats - and how
 	// much of each seat, see bowlSeats.ts.)
-	const over = overCeiling(cam.pos.z, built.ceiling);
+	const over = !cam.seat && overCeiling(cam.pos.z, built.ceiling);
 	const { tris, fans, seats } = runsOf(
 		bowl,
 		m,
