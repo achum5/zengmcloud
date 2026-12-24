@@ -484,7 +484,7 @@ const WatchMenu = ({
 						<span className="watch-menu-name">Section</span>
 						<span className="watch-menu-value">
 							<Suspense fallback={null}>
-								<SeatName place={cam.seat} />
+								<SeatName place={cam.seat} ticket={cam.ticket} />
 							</Suspense>
 						</span>
 						<Chevron />

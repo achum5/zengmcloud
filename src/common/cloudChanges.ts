@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2149,
+		date: "2026-12-24",
+		text: "Watching a 3D game from a seat: every NBA arena now has its real rows (AA, BB, A, B...), in the order they are in the building, and seat 1 is at the end it is in real life. Look at an old ticket, pick its section, row and seat, and watch from there.",
+	},
+	{
 		n: 2148,
 		date: "2026-12-24",
 		text: "Watching a 3D game from a seat: no more black slab along the bottom from the top row in Boston, the dark back rows of every arena have light in them, and the people right in front of you have round heads instead of blocky ones on phones.",

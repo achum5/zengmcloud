@@ -16,7 +16,8 @@ import { safeLocalStorage } from "../../../util/safeLocalStorage.ts";
 //
 // `seat`: where in the building the seat picked is, for "seat" - watching
 // from it: its place (feet, see geometry.ts), so in any other building it is
-// the seat nearest there (see seatMap.ts nearestSeat).
+// the seat nearest there (see seatMap.ts nearestSeat). `ticket`: what it was
+// picked as, "101|AA|5" - two real rows can have the one here between them.
 export const CAMERA_SPOTS = ["tv", "seat"] as const;
 export type CameraSpot = (typeof CAMERA_SPOTS)[number];
 export type CameraTweak = {
@@ -31,6 +32,7 @@ export type CameraSettings = {
 	tweaks: Partial<Record<CameraSpot, CameraTweak>>;
 	follow?: number;
 	seat?: SeatPlace;
+	ticket?: string;
 };
 export type SeatPlace = readonly [x: number, y: number, z: number];
 // (None picked yet: at midcourt, a dozen rows up, the TV camera's side.)
@@ -116,6 +118,9 @@ export const parseCamera = (value: unknown): CameraSettings => {
 			? { follow: v.follow }
 			: {}),
 		...(seat && { seat }),
+		...(seat && typeof v.ticket === "string" && v.ticket.length < 60
+			? { ticket: v.ticket }
+			: {}),
 	};
 };
 

@@ -20,9 +20,13 @@ import {
 	houseSeats,
 	houseSections,
 	nearestSeat,
+	placeIn,
+	seatIn,
 	type Seats,
+	type SeatRow,
 	type SeatSection,
 } from "./court3d/seatMap.ts";
+import { realRows } from "./court3d/seatRows.ts";
 import { sectionPlaces } from "./court3d/seatSections.ts";
 
 // WHERE TO WATCH FROM: the building's own chart of its seats, from straight
@@ -32,17 +36,20 @@ import { sectionPlaces } from "./court3d/seatSections.ts";
 // in.)
 
 type House = { seats: Seats; sections: SeatSection[] };
+// (`seat`: which of the row's, from 0 - its number from the row's `from`.)
 type Picked = { section: number; row: number; seat: number };
 
 // (The building's kept, once worked out: the menu's, then the chart's.)
 let last: { key: string | undefined; house: Promise<House> } | undefined;
 const houseOf = (key: string | undefined): Promise<House> => {
 	if (!last || last.key !== key) {
+		const building = key?.split("|")[0];
 		const house = loadBowlSeats(key).then((bowl) => ({
 			seats: houseSeats(bowl),
 			sections: houseSections(
 				bowl,
-				key ? sectionPlaces(key.split("|")[0]!) : undefined,
+				building ? sectionPlaces(building) : undefined,
+				building ? realRows(building) : undefined,
 			),
 		}));
 		last = { key, house };
@@ -82,23 +89,66 @@ const useHouse = () => {
 	return house;
 };
 
+const seatOf = ({ sections }: House, p: Picked) =>
+	seatIn(sections[p.section]!.rows[p.row]!, p.seat);
+const ticketOf = ({ sections }: House, p: Picked) => {
+	const { name, rows } = sections[p.section]!;
+	const row = rows[p.row]!;
+	return [name, row.name, String(row.from + p.seat)] as const;
+};
 const pickedAt = (
-	{ seats, sections }: House,
+	house: House,
 	place: SeatPlace = FIRST_SEAT,
+	ticket?: string,
 ): Picked => {
+	const { seats, sections } = house;
 	const at = nearestSeat(seats, place);
+	const all: Picked[] = [];
 	for (const [section, { rows }] of sections.entries()) {
 		for (const [row, r] of rows.entries()) {
-			const seat = r.seats.indexOf(at);
-			if (seat >= 0) {
-				return { section, row, seat };
+			if (r.seats.includes(at)) {
+				all.push({ section, row, seat: placeIn(r, at) });
 			}
 		}
 	}
-	return { section: 0, row: 0, seat: 0 };
+	if (ticket !== undefined) {
+		const [name, called, number] = ticket.split("|");
+		const mine = all.find((p) => {
+			const s = sections[p.section]!;
+			return s.name === name && s.rows[p.row]!.name === called;
+		});
+		if (mine) {
+			const row = sections[mine.section]!.rows[mine.row]!;
+			const seat = Number(number) - row.from;
+			if (seat >= 0 && seat < row.count && seatIn(row, seat) === at) {
+				return { ...mine, seat };
+			}
+		}
+	}
+	if (all[0]) {
+		return all[0];
+	}
+	// (One the real building doesn't have: the nearest it does.)
+	const { seat, unit } = seats;
+	let best = Infinity;
+	let nearest: Picked = { section: 0, row: 0, seat: 0 };
+	for (const [section, { rows }] of sections.entries()) {
+		for (const [row, r] of rows.entries()) {
+			for (const s of r.seats) {
+				const off = Math.hypot(
+					...[0, 1, 2].map(
+						(k) => (seat[s * 4 + k]! - seat[at * 4 + k]!) * unit,
+					),
+				);
+				if (off < best) {
+					best = off;
+					nearest = { section, row, seat: placeIn(r, s) };
+				}
+			}
+		}
+	}
+	return nearest;
 };
-const seatOf = ({ sections }: House, p: Picked) =>
-	sections[p.section]!.rows[p.row]!.seats[p.seat]!;
 const placeOf = ({ seats: { seat, unit } }: House, s: number) =>
 	[0, 1, 2].map((k) => Math.round(seat[s * 4 + k]! * unit * 10) / 10) as [
 		number,
@@ -107,14 +157,19 @@ const placeOf = ({ seats: { seat, unit } }: House, s: number) =>
 	];
 
 // Which one it is, for the menu.
-export const SeatName = ({ place }: { place: SeatPlace | undefined }) => {
+export const SeatName = ({
+	place,
+	ticket,
+}: {
+	place: SeatPlace | undefined;
+	ticket: string | undefined;
+}) => {
 	const house = useHouse();
 	if (!house || house === "failed") {
 		return null;
 	}
-	const { section, row, seat } = pickedAt(house, place);
-	const { name, rows } = house.sections[section]!;
-	return `${name}, row ${rows[row]!.name}, seat ${seat + 1}`;
+	const [name, row, seat] = ticketOf(house, pickedAt(house, place, ticket));
+	return `${name}, row ${row}, seat ${seat}`;
 };
 
 // The part of the building in the picture (feet): the middle of it, how wide.
@@ -273,6 +328,10 @@ const Chart = ({
 					}
 				}
 			}
+			for (const s of sections[i]!.spare) {
+				ctx.moveTo(X(seat[s * 4]! * unit), Y(seat[s * 4 + 1]! * unit));
+				ctx.lineTo(X(seat[s * 4]! * unit) + 0.01, Y(seat[s * 4 + 1]! * unit));
+			}
 			ctx.stroke();
 			ctx.globalAlpha = 1;
 		};
@@ -288,14 +347,22 @@ const Chart = ({
 		}
 
 		if (near) {
-			// Its seats, its rows' numbers at the end of each.
-			const { rows } = sections[picked.section]!;
+			// Its seats, its rows' names at the end of each. (Two of the real
+			// ones can be the same one here: that is drawn once.)
+			const all = sections[picked.section]!.rows;
+			const mine = all[picked.row]!;
+			const rows = all.filter(
+				(row, i) =>
+					row === mine ||
+					(row.seats !== mine.seats && row.seats !== all[i - 1]?.seats),
+			);
+			const at = seatIn(mine, picked.seat);
 			const r = Math.min(SEAT_MOST / 2, 0.78 * k);
 			ctx.textAlign = "center";
 			ctx.textBaseline = "middle";
-			for (const [i, row] of rows.entries()) {
-				for (const [j, s] of row.seats.entries()) {
-					const on = i === picked.row && j === picked.seat;
+			for (const row of rows) {
+				for (const s of row.seats) {
+					const on = row === mine && s === at;
 					const x = X(seat[s * 4]! * unit);
 					const y = Y(seat[s * 4 + 1]! * unit);
 					ctx.beginPath();
@@ -372,14 +439,14 @@ const Chart = ({
 			let d = Infinity;
 			let at: Picked = { section, row: 0, seat: 0 };
 			for (const [row, r] of sections[section]!.rows.entries()) {
-				for (const [i, s] of r.seats.entries()) {
+				for (const s of r.seats) {
 					const off = Math.hypot(
 						seat[s * 4]! * unit - x,
 						seat[s * 4 + 1]! * unit - y,
 					);
 					if (off < d) {
 						d = off;
-						at = { section, row, seat: i };
+						at = { section, row, seat: placeIn(r, s) };
 					}
 				}
 			}
@@ -434,13 +501,20 @@ const Chart = ({
 	);
 };
 
+const numbersOf = ({ from, count }: SeatRow) =>
+	Array.from({ length: count }, (_, i) => String(from + i));
+
 const SeatPicker = ({ onHide }: { onHide: () => void }) => {
 	const found = useHouse();
 	const house = found === "failed" ? undefined : found;
 	const [chosen, setChosen] = useState<Picked | undefined>();
 	const [near, setNear] = useState(false);
 	const picked = useMemo(
-		() => chosen ?? (house ? pickedAt(house, getCamera().seat) : undefined),
+		() =>
+			chosen ??
+			(house
+				? pickedAt(house, getCamera().seat, getCamera().ticket)
+				: undefined),
 		[chosen, house],
 	);
 
@@ -471,8 +545,8 @@ const SeatPicker = ({ onHide }: { onHide: () => void }) => {
 	const inSection = (section: number, row: number, from: Picked): Picked => {
 		const { rows } = house!.sections[section]!;
 		const r = Math.min(row, rows.length - 1);
-		const was = house!.sections[from.section]!.rows[from.row]!.seats.length;
-		const n = rows[r]!.seats.length;
+		const was = house!.sections[from.section]!.rows[from.row]!.count;
+		const n = rows[r]!.count;
 		return {
 			section,
 			row: r,
@@ -514,9 +588,7 @@ const SeatPicker = ({ onHide }: { onHide: () => void }) => {
 							)}
 							{pick(
 								"Seat",
-								house.sections[picked.section]!.rows[picked.row]!.seats.map(
-									(_, i) => String(i + 1),
-								),
+								numbersOf(house.sections[picked.section]!.rows[picked.row]!),
 								picked.seat,
 								(seat) => {
 									setChosen({ ...picked, seat });
@@ -551,6 +623,7 @@ const SeatPicker = ({ onHide }: { onHide: () => void }) => {
 							setCamera({
 								spot: "seat",
 								seat: placeOf(house, seatOf(house, picked)),
+								ticket: ticketOf(house, picked).join("|"),
 							});
 						}
 						onHide();
