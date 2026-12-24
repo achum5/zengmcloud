@@ -1,5 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { toWorker } from "./toWorker.ts";
+import { dropLeaguePush } from "./leaguePush.ts";
 import { local } from "./local.ts";
 import { safeLocalStorage } from "./safeLocalStorage.ts";
 import { runReconnect, type ReconnectDeps } from "./reconnectLoop.ts";
@@ -139,6 +140,7 @@ export const keyToJoinWith = (code: string): string => {
 export const clearStoredSync = (lid: number) => {
 	safeLocalStorage.removeItem(key(lid));
 	changed();
+	void dropLeaguePush(lid).catch(() => {});
 };
 
 // A connect the worker never answers must not hold the loop for good either.

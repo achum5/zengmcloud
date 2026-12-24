@@ -13,6 +13,7 @@ import {
 } from "../../../common/leagueClock.ts";
 import { roomNow } from "../../../common/roomClock.ts";
 import type { ScheduleRule } from "../../../common/scheduleTime.ts";
+import type { SyncedAutoPlay } from "../../../common/types.ts";
 import { useAutoPlayTimerStore } from "../../util/autoPlayTimer.ts";
 
 // (An older build in charge of simming sends none.)
@@ -98,11 +99,15 @@ const AutoPlayCountdown = () => {
 
 	// Simmer: local scheduler is the source of truth. Everyone else: the broadcast.
 	const isSimmer = mpSyncActive && mpSyncIsHost && !mpSyncServer;
-	const liveEnabled = isSimmer ? localEnabled : !!mpAutoPlay?.enabled;
-	const liveNextRunAt = isSimmer ? localNextRunAt : mpAutoPlay?.nextRunAt;
-	const liveClock = isSimmer ? localClock : mpAutoPlay?.clock;
-	const liveWaitsFor = isSimmer ? localWaitsFor : mpAutoPlay?.waitsFor;
-	const liveRules = isSimmer ? localRules : mpAutoPlay?.scheduleRules;
+	// (Being asked to ready up with a time limit, that is what it counts down.)
+	const till = mpPhaseReady?.till;
+	const room: Partial<SyncedAutoPlay> | undefined =
+		till === undefined ? mpAutoPlay : { enabled: true, nextRunAt: till };
+	const liveEnabled = isSimmer ? localEnabled : !!room?.enabled;
+	const liveNextRunAt = isSimmer ? localNextRunAt : room?.nextRunAt;
+	const liveClock = isSimmer ? localClock : room?.clock;
+	const liveWaitsFor = isSimmer ? localWaitsFor : room?.waitsFor;
+	const liveRules = isSimmer ? localRules : room?.scheduleRules;
 
 	// WHILE THE ROOM IS BEING ASKED TO READY UP, THE CLOCK IS A LIE.
 	//
@@ -122,8 +127,9 @@ const AutoPlayCountdown = () => {
 	// the gate opens.
 	//
 	// Exactly while PhaseReadyControl is up, which is the same condition, so the
-	// two never disagree: ready button visible, clock hidden.
-	const gated = mpPhaseReady !== undefined;
+	// two never disagree: ready button visible, clock hidden. (But where the
+	// league goes on by itself once its time is up: that's no lie.)
+	const gated = mpPhaseReady !== undefined && till === undefined;
 
 	// Held across a live game rather than recomputed - see the note above. Note
 	// nextRunAt is an absolute timestamp, so a held one keeps counting DOWN
@@ -140,6 +146,7 @@ const AutoPlayCountdown = () => {
 		waitsFor: liveWaitsFor,
 		rules: liveRules,
 		gated,
+		goesOn: till !== undefined,
 	});
 	const {
 		enabled,
@@ -148,6 +155,7 @@ const AutoPlayCountdown = () => {
 		waitsFor,
 		rules,
 		gated: gatedNow,
+		goesOn,
 	} = useMemo(() => {
 		if (liveGameInProgress) {
 			return frozen.current;
@@ -159,6 +167,7 @@ const AutoPlayCountdown = () => {
 			waitsFor: liveWaitsFor,
 			rules: liveRules,
 			gated,
+			goesOn: till !== undefined,
 		};
 		return frozen.current;
 	}, [
@@ -168,6 +177,7 @@ const AutoPlayCountdown = () => {
 		liveWaitsFor,
 		liveRules,
 		gated,
+		till,
 		liveGameInProgress,
 	]);
 
@@ -199,11 +209,12 @@ const AutoPlayCountdown = () => {
 							nextRunAt,
 							clock,
 							rules: rules ?? NO_RULES,
+							...(goesOn ? { goesOn } : {}),
 							waiting: nightWaitsFor({ nextRunAt, waitsFor }, now),
 						}
 					: undefined,
 		});
-	}, [active, now, nextRunAt, clock, rules, waitsFor]);
+	}, [active, now, nextRunAt, clock, rules, waitsFor, goesOn]);
 	useEffect(
 		() => () => {
 			useAutoPlayTimerStore.setState({ timer: undefined });

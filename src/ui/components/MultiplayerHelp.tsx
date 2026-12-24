@@ -401,6 +401,51 @@ export const OtherDevicesHelp = () => (
 	</HelpPopover>
 );
 
+export const TimeLimitHelp = () => (
+	<HelpPopover className="ms-1" title="Time limit">
+		<p>
+			How long the league waits for its GMs: to ready up, or to play their own
+			playoff game. Then it goes on, and the game decides for whoever isn't
+			ready, like it does for teams without a GM. It never trades for them.
+		</p>
+		<p>
+			A GM who misses two in a row is away. The league doesn't wait for them
+			until they do something in it again.
+		</p>
+		<p>Leave it empty to always wait for everybody.</p>
+	</HelpPopover>
+);
+
+export const FreeAgencyDayHelp = () => (
+	<HelpPopover className="ms-1" title="Free agency day every">
+		<p>
+			Free agency goes on a day at a time, or sooner if everybody is ready. The
+			first day gets the whole time limit.
+		</p>
+		<p>Leave it empty to play its days by the schedule above.</p>
+	</HelpPopover>
+);
+
+export const PickLimitHelp = () => (
+	<HelpPopover className="ms-1" title="Time per draft pick">
+		<p>
+			When a GM's time is up, the game picks from their draft board, and without
+			one like it does for teams without a GM.
+		</p>
+		<p>Leave it empty to always wait for their pick.</p>
+	</HelpPopover>
+);
+
+export const AwayHelp = () => (
+	<HelpPopover className="ms-1" title="Away">
+		<p>
+			The league doesn't wait for you, and the game decides for your team, like
+			it does for teams without a GM. It never trades for you.
+		</p>
+		<p>It's off again as soon as you do something in the league.</p>
+	</HelpPopover>
+);
+
 export const RewindHelp = () => (
 	<HelpPopover className="ms-1" maxWidth={MAX_WIDTH} title="Rewind">
 		<p>

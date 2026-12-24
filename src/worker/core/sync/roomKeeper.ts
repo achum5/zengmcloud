@@ -12,6 +12,7 @@ import {
 	type MpRoom,
 	type OnlineAbout,
 	type OnlineCopy,
+	type OnlineDiscord,
 	type OnlineGms,
 	type OnlineSaves,
 	type OnlineViewers,
@@ -31,23 +32,27 @@ import {
 	updatePlayMenu,
 	updateStatus,
 } from "../../util/index.ts";
+import { setNobodyWaitsFor } from "./absentGms.ts";
 import { afterAction } from "./afterAction.ts";
 import { checkApplyGuard } from "./applyGuard.ts";
 import gameAttributesToUI from "../league/gameAttributesToUI.ts";
 import { refreshSyncUIState, resolveSyncLocalName } from "./connect.ts";
 import { syncDebugLog } from "./debugLog.ts";
 import { deviceSaves } from "./deviceSaves.ts";
+import { nudgeDraftReady } from "./draftReady.ts";
 import { beginEdit } from "./editTurns.ts";
 import { getSyncEngine } from "./engineHolder.ts";
 import { firebaseConfig, type FirebaseConfig } from "./firebaseConfig.ts";
 import { COPY_FORMAT, packLeague } from "./leagueCopy.ts";
 import { deviceIdOf } from "./keyHash.ts";
 import {
+	askServerForDiscord,
 	askServerOfPeople,
 	inChargeHere,
 	isCommissioner,
 	keepOwn,
 	leagueServer,
+	onLeagueServerChange,
 	sayHello,
 	serverKeys,
 	simmedByServer,
@@ -133,6 +138,22 @@ const isCurrent = (keep: Keeping) =>
 const hiddenHook = (hook: DiscordHook | undefined) =>
 	hook && `https://discord.com/api/webhooks/${hook.id}/…`;
 
+const discordShown = ({ discord }: Keeping): OnlineDiscord | undefined => {
+	if (simmedByServer()) {
+		// (Its server has the link, and does what there is to do with it.)
+		const theirs = leagueServer()?.discord;
+		return isCommissioner()
+			? { url: theirs?.url, lost: theirs?.lost === true }
+			: undefined;
+	}
+	return (
+		discord && {
+			url: hiddenHook(discord.forum ?? discord.channel),
+			lost: discord.lost,
+		}
+	);
+};
+
 const show = (keep: Keeping) => {
 	if (!isCurrent(keep) || !keep.room) {
 		return;
@@ -146,15 +167,13 @@ const show = (keep: Keeping) => {
 		copy: keep.copy,
 		copying: keep.copying,
 		tooFarBehind: keep.tooFarBehind,
-		discord: keep.discord && {
-			url: hiddenHook(keep.discord.forum ?? keep.discord.channel),
-			lost: keep.discord.lost,
-		},
+		discord: discordShown(keep),
 		saves: keep.saves,
 		people: keep.people,
 		peopleSeen: keep.peopleSeen,
 		viewers: keep.viewers,
 		deviceId: keep.deviceId,
+		pushKey: leagueServer()?.pushKey,
 	};
 	void toUI("updateLocal", [{ mpRoom }]);
 };
@@ -465,6 +484,10 @@ const setPart = async (now: PartHere) => {
 	const { said: heard, ...partBefore } = before ?? {};
 	if (!before || JSON.stringify(part) !== JSON.stringify(partBefore)) {
 		refreshSyncUIState();
+		if (keeping) {
+			// (What the room shows them goes by it.)
+			show(keeping);
+		}
 		await gameAttributesToUI({
 			godMode: g.get("godMode"),
 			spectator: g.getRaw("spectator"),
@@ -722,6 +745,7 @@ export const stopKeepingRoom = () => {
 	}
 	keeping = undefined;
 	setDiscordRoom(undefined);
+	setNobodyWaitsFor([]);
 	clearInterval(keep.timer);
 	for (const stop of keep.stops) {
 		stop();
@@ -778,6 +802,9 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 		keep.copy = await room.readCopy();
 		show(keep);
 		keep.stops.push(
+			onLeagueServerChange(() => {
+				show(keep);
+			}),
 			room.onGms((gms, people) => {
 				const before = people ? keep.people : keep.gms;
 				const isNew = people
@@ -786,6 +813,12 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 					: before !== undefined;
 				keep.gms = gms;
 				keep.people = people;
+				setNobodyWaitsFor(
+					(people?.people ?? []).flatMap((person) =>
+						person.away && isGm(person) ? person.team!.tid : [],
+					),
+				);
+				nudgeDraftReady();
 				show(keep);
 				void tickSafely(keep);
 				if (isNew) {
@@ -879,6 +912,10 @@ export const connectDiscord = async (link: string) => {
 	if (!keep?.room) {
 		throw new Error("Not connected.");
 	}
+	if (simmedByServer()) {
+		await askServerForDiscord(link);
+		return;
+	}
 	const { name } = (await idb.meta.get("leagues", g.get("lid")))!;
 	const { hook, results } = await tryDiscordLink(link, name);
 	const discord: RoomDiscord = {
@@ -903,5 +940,9 @@ export const connectDiscord = async (link: string) => {
 };
 
 export const disconnectDiscord = async () => {
+	if (simmedByServer()) {
+		await askServerForDiscord(null);
+		return;
+	}
 	await keeping?.room?.dropDiscord();
 };

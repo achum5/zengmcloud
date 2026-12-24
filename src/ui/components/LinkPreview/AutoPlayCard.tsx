@@ -40,7 +40,7 @@ const Body = ({
 	a: LinkPreviewAutoPlayCard;
 	timer: AutoPlayTimer;
 }) => {
-	const { clock, nextRunAt, now, rules, waiting } = timer;
+	const { clock, goesOn, nextRunAt, now, rules, waiting } = timer;
 	const {
 		mpSyncActive,
 		mpSyncHostName,
@@ -113,7 +113,9 @@ const Body = ({
 									.join(" · ")
 							: clock
 								? "Next day starts in"
-								: "Next sim in"}
+								: goesOn
+									? "Goes on in"
+									: "Next sim in"}
 					</div>
 					<div className="lp-title lp-timer">
 						{waiting

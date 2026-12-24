@@ -1,3 +1,5 @@
+import { keepLeaguePush } from "./leaguePush.ts";
+import { local } from "./local.ts";
 import { pushWanted } from "./pushNotificationsShared.ts";
 
 // FCM push tokens rotate on their own — notably for installed iOS PWAs that
@@ -35,6 +37,10 @@ const refresh = async (force: boolean): Promise<boolean> => {
 	}
 	lastRefresh = now;
 	try {
+		if (local.getState().mpSyncServer) {
+			// (Its own server sends them.)
+			return await keepLeaguePush();
+		}
 		const { restorePushNotifications } = await import("./pushNotifications.ts");
 		return await restorePushNotifications();
 	} catch {
@@ -61,6 +67,20 @@ export const keepPushTokenFresh = () => {
 			}
 		}
 	})();
+
+	// A league's own server is known once this device is in its room, and what
+	// it has to say to this person once they have a team.
+	local.subscribe((state, before) => {
+		if (
+			state.mpRoom?.pushKey &&
+			(state.mpRoom.pushKey !== before.mpRoom?.pushKey ||
+				(state.mpRoom.people && !before.mpRoom?.people) ||
+				state.mpPart?.id !== before.mpPart?.id ||
+				state.mpPart?.team?.tid !== before.mpPart?.team?.tid)
+		) {
+			void refresh(true);
+		}
+	});
 
 	// iOS PWAs are usually resumed from the background without a full reload, so
 	// a load-time refresh alone would go stale. Re-assert on every foreground.

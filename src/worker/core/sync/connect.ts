@@ -4178,8 +4178,13 @@ const doConnectSharedLeague = async ({
 		// Kept here as well as pushed to the UI: the own-game sim gate runs in the
 		// worker and needs to know how close the room's scheduled sim is, and the
 		// ready-up evaluator whether there is a timer to hand a day stop back to.
+		const till = getRoomAutoPlay()?.step?.till;
 		setRoomAutoPlay(autoPlay);
 		void toUI("updateLocal", [{ mpAutoPlay: autoPlay }]);
+		if (autoPlay?.step?.till !== till) {
+			// (The ready-up says when it's over.)
+			nudgeDraftReady();
+		}
 	});
 
 	// Watch for a live-sim broadcast. On a follower this navigates into the live

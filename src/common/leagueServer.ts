@@ -141,6 +141,9 @@ export type ServerCall = {
 // What the versions a rewind comes as are called.
 export const REWIND_ACTION = "server.rewind";
 
+// Its time limits till somebody sets them (server/steps.ts).
+export const FIRST_LIMITS: StepLimits = { step: 24, faDay: 4, pick: 120 };
+
 // Auto play, as its page sets it.
 export type CommissionerAutoPlay = {
 	enabled: boolean;

@@ -182,8 +182,19 @@ const sayOnce = async (
 	await say({ ...said, persistent: true });
 };
 
+const listeners = new Set<() => void>();
+export const onLeagueServerChange = (changed: () => void) => {
+	listeners.add(changed);
+	return () => {
+		listeners.delete(changed);
+	};
+};
+
 // (Told of every change of who is in charge of simming.)
 export const leagueServerChanged = async () => {
+	for (const changed of listeners) {
+		changed();
+	}
 	if (leagueServer() && !expected) {
 		expected = true;
 		const row = await idb.meta.get("leagues", g.get("lid")!);
@@ -435,6 +446,10 @@ export const sayHello = async (name: string) => {
 export const askServerToRewind = (to: string) =>
 	askAndFollow("rewind", () => ({ to }));
 
+// The Discord its news goes to, by a link to it (or, null, no more).
+export const askServerForDiscord = (link: string | null) =>
+	askAndFollow("discord", () => link);
+
 // The league's end, from its commissioner: everything of it in the room goes,
 // which only its server may see to.
 export const endLeagueOnServer = async (code: string) => {
@@ -451,6 +466,10 @@ export const endLeagueOnServer = async (code: string) => {
 		);
 	}
 };
+
+// What the league waits for its GMs to do, given its time once more.
+export const askServerForMoreTime = () =>
+	askAndFollow("moreTime", () => undefined);
 
 // Auto play as a commissioner sets it. Undefined: done.
 export const askServerForAutoPlay = async (

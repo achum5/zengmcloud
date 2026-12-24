@@ -36,6 +36,14 @@ import {
 	setServerAutoPlay,
 	useServerAutoPlay,
 } from "../util/serverAutoPlay.ts";
+import { showNotification } from "../util/showNotification.ts";
+import { FIRST_LIMITS } from "../../common/leagueServer.ts";
+import type { StepLimits } from "../../common/types.ts";
+import {
+	FreeAgencyDayHelp,
+	PickLimitHelp,
+	TimeLimitHelp,
+} from "../components/MultiplayerHelp.tsx";
 import { SimHereButton } from "../components/SimHereButton.tsx";
 import {
 	formatWhen,
@@ -100,6 +108,64 @@ const MinutesInput = ({
 				}}
 			/>
 			<span className="input-group-text">min</span>
+		</div>
+	);
+};
+
+// How long the league waits for its GMs (server/steps.ts). Empty: there's no
+// such limit.
+const LimitInput = ({
+	id,
+	label,
+	help,
+	unit,
+	value,
+	disabled,
+	onChange,
+}: {
+	id: string;
+	label: string;
+	help: ReactNode;
+	unit: string;
+	value: number | null;
+	disabled: boolean;
+	onChange: (value: number | null) => void;
+}) => {
+	const [text, setText] = useState(String(value ?? ""));
+	useEffect(() => {
+		setText(String(value ?? ""));
+	}, [value]);
+	return (
+		<div className="mb-2">
+			<label className="form-label mb-1" htmlFor={id}>
+				{label}
+			</label>
+			{help}
+			<div className="input-group" style={{ width: 150 }}>
+				<input
+					id={id}
+					type="number"
+					inputMode="numeric"
+					min={1}
+					className="form-control"
+					disabled={disabled}
+					placeholder="None"
+					value={text}
+					onChange={(event) => {
+						setText(event.target.value);
+						const v = Number.parseInt(event.target.value);
+						if (event.target.value === "" && event.target.validity.valid) {
+							onChange(null);
+						} else if (v >= 1) {
+							onChange(v);
+						}
+					}}
+					onBlur={() => {
+						setText(String(value ?? ""));
+					}}
+				/>
+				<span className="input-group-text">{unit}</span>
+			</div>
 		</div>
 	);
 };
@@ -296,32 +362,55 @@ const RuleForm = ({
 	);
 };
 
+const MoreTime = () => {
+	const [asking, setAsking] = useState(false);
+	return (
+		<button
+			type="button"
+			className="btn btn-light-bordered text-nowrap ms-auto"
+			disabled={asking}
+			title="Give everybody the time limit once more"
+			onClick={async () => {
+				setAsking(true);
+				try {
+					await toWorker("main", "giveMoreTime", undefined);
+				} catch (error) {
+					showNotification({ type: "error", text: error.message });
+				}
+				setAsking(false);
+			}}
+		>
+			More time
+		</button>
+	);
+};
+
 const AutoPlaySchedule = () => {
 	useTitleBar({ title: "Auto Play Scheduler" });
 
 	const {
 		lid,
-		mpCommissioner,
 		mpSyncActive,
 		mpSyncIsHost,
 		mpSyncServer,
 		mpSyncHostName,
 		mpAutoPlay,
+		mpPhaseReady,
 		teamInfoCache,
 	} = useLocal([
 		"lid",
-		"mpCommissioner",
 		"mpSyncActive",
 		"mpSyncIsHost",
 		"mpSyncServer",
 		"mpSyncHostName",
 		"mpAutoPlay",
+		"mpPhaseReady",
 		"teamInfoCache",
 	]);
 
 	// Auto play advances the shared league, so only the device in charge of
-	// simming can run it.
-	const setsIt = mpSyncServer ? mpCommissioner : mpSyncIsHost;
+	// simming can run it. (With a server of its own: a commissioner or a mod.)
+	const setsIt = mpSyncIsHost;
 	const eligible = mpSyncActive && setsIt;
 
 	const [settings, setSettings] = useState<AutoPlaySettings>(
@@ -365,6 +454,7 @@ const AutoPlaySchedule = () => {
 		rules = theirs?.length ? theirs : settings.rules;
 	}
 	const nextRunAt = following ? mpAutoPlay?.nextRunAt : state.nextRunAt;
+	const limits = setting?.limits ?? mpAutoPlay?.limits ?? FIRST_LIMITS;
 	const realClock = isRealClock(rules);
 	const clock = following ? mpAutoPlay?.clock : state.clock;
 	// (A playoff night at its end, its users' own games still to play.)
@@ -424,27 +514,51 @@ const AutoPlaySchedule = () => {
 
 	const setRules = (next: ScheduleRule[]) => {
 		if (onServer) {
-			setServerAutoPlay({ enabled: on, rules: next.map(simpleRule) });
+			setServerAutoPlay({ enabled: on, rules: next.map(simpleRule), limits });
 		} else {
 			autoPlayScheduler.setRules(next.map(simpleRule));
 		}
 	};
 	const setOn = (enabled: boolean) => {
 		if (onServer) {
-			setServerAutoPlay({ enabled, rules: rules.map(simpleRule) });
+			setServerAutoPlay({ enabled, rules: rules.map(simpleRule), limits });
 		} else if (enabled) {
 			autoPlayScheduler.start();
 		} else {
 			autoPlayScheduler.stop("Turned off");
 		}
 	};
+	const setLimit = (limit: Partial<StepLimits>) => {
+		setServerAutoPlay({
+			enabled: on,
+			rules: rules.map(simpleRule),
+			limits: { ...limits, ...limit },
+		});
+	};
 	const setRule = (id: string, patch: Partial<ScheduleRule>) =>
 		setRules(rules.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
 	const today = preview?.upcomingDays[0];
 	const pausedReason = following ? mpAutoPlay?.paused : state.pausedReason;
+	// What it waits for its GMs to do, and when it goes on without them.
+	const step = on && mpSyncServer ? mpAutoPlay?.step : undefined;
+	const waitedFor =
+		waitingFor ??
+		mpPhaseReady?.teams.filter((t) => !t.ready && !t.away).map((t) => t.tid);
 	let status;
-	if (waitingFor) {
+	if (step) {
+		status = (
+			<>
+				{waitedFor?.length ? (
+					<div>
+						<b>{waitingForText(waitedFor, teamInfoCache)}</b>
+					</div>
+				) : null}
+				Goes on in <b>{formatCountdown(step.till - now)}</b> (
+				{formatWhen(step.till)})
+			</>
+		);
+	} else if (waitingFor) {
 		status = (
 			<>
 				<b>{waitingForText(waitingFor, teamInfoCache)}</b>
@@ -511,6 +625,7 @@ const AutoPlaySchedule = () => {
 					</button>
 				)}
 				<div>{status}</div>
+				{step && onServer ? <MoreTime /> : null}
 			</div>
 
 			{__SPORT === "basketball" && (!readOnly || realClock) ? (
@@ -618,6 +733,38 @@ const AutoPlaySchedule = () => {
 					Add rule
 				</button>
 			)}
+
+			{mpSyncServer ? (
+				<div className="border-top pt-2 mt-3">
+					<LimitInput
+						id="ap-limit-step"
+						label="Time limit"
+						help={<TimeLimitHelp />}
+						unit="hours"
+						value={limits.step}
+						disabled={readOnly}
+						onChange={(step) => setLimit({ step })}
+					/>
+					<LimitInput
+						id="ap-limit-fa"
+						label="Free agency day every"
+						help={<FreeAgencyDayHelp />}
+						unit="hours"
+						value={limits.faDay}
+						disabled={readOnly}
+						onChange={(faDay) => setLimit({ faDay })}
+					/>
+					<LimitInput
+						id="ap-limit-pick"
+						label="Time per draft pick"
+						help={<PickLimitHelp />}
+						unit="min"
+						value={limits.pick}
+						disabled={readOnly}
+						onChange={(pick) => setLimit({ pick })}
+					/>
+				</div>
+			) : null}
 
 			{schedule && schedule.length > 0 ? (
 				<>

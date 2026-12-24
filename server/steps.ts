@@ -10,6 +10,7 @@
 
 import { PHASE } from "../src/common/constants.ts";
 import { isGm } from "../src/common/leaguePeople.ts";
+import { FIRST_LIMITS } from "../src/common/leagueServer.ts";
 import type { Phase, StepLimits } from "../src/common/types.ts";
 import type { StepInFront } from "../src/worker/core/sync/draftReady.ts";
 import {
@@ -25,7 +26,6 @@ import type { People, Person } from "./people.ts";
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 
-export const FIRST_LIMITS: StepLimits = { step: 24, faDay: 4, pick: 120 };
 const LONGEST_MS = 30 * 24 * HOUR_MS;
 
 export const readLimits = (limits: unknown): StepLimits => {

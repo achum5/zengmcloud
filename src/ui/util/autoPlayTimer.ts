@@ -13,6 +13,8 @@ export type AutoPlayTimer = {
 	nextRunAt: number;
 	clock: LeagueClock | undefined;
 	rules: ScheduleRule[];
+	// It's when the league goes on without whoever isn't ready, and no sim's.
+	goesOn?: true;
 	// The teams of the users a playoff night waits for, once it does.
 	waiting?: number[];
 };

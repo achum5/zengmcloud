@@ -94,31 +94,38 @@ const PhaseReadyControl = () => {
 				)}
 				<Dropdown.Menu>
 					<Dropdown.Header>Ready-up status</Dropdown.Header>
-					{teams.map((t) => (
-						<Dropdown.ItemText
-							key={t.tid}
-							className="d-flex justify-content-between gap-3"
-						>
-							<span className="text-nowrap">{t.name}</span>
-							<span
-								className={`text-nowrap ${
-									t.ready
-										? "text-success"
-										: t.onClock
-											? "text-warning"
-											: "text-danger"
-								}`}
+					{/* (A big league's is longer than a phone.) */}
+					<div style={{ maxHeight: "60vh", overflowY: "auto" }}>
+						{teams.map((t) => (
+							<Dropdown.ItemText
+								key={t.tid}
+								className="d-flex justify-content-between gap-3"
 							>
-								{t.ready
-									? "✓ Ready"
-									: t.onClock
-										? "On the clock"
-										: t.takenBackByTrade
-											? "Unreadied by trade"
-											: "Not ready"}
-							</span>
-						</Dropdown.ItemText>
-					))}
+								<span className="text-nowrap">{t.name}</span>
+								<span
+									className={`text-nowrap ${
+										t.ready
+											? "text-success"
+											: t.onClock
+												? "text-warning"
+												: t.away
+													? "text-body-secondary"
+													: "text-danger"
+									}`}
+								>
+									{t.ready
+										? "✓ Ready"
+										: t.onClock
+											? "On the clock"
+											: t.away
+												? "Away"
+												: t.takenBackByTrade
+													? "Unreadied by trade"
+													: "Not ready"}
+								</span>
+							</Dropdown.ItemText>
+						))}
+					</div>
 				</Dropdown.Menu>
 			</Dropdown>
 			{mpOnlyWatches ? null : (

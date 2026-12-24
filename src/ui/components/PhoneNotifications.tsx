@@ -6,9 +6,75 @@ import {
 	pushSupported,
 	restorePushNotifications,
 } from "../util/pushNotifications.ts";
+import {
+	canPush,
+	turnOffLeaguePush,
+	turnOnLeaguePush,
+	useIsLeaguePushOn,
+} from "../util/leaguePush.ts";
 import { ActionButton } from "./ActionButton.tsx";
 
 type PushPermission = "default" | "denied" | "granted";
+
+const HomeScreenFirst = () => (
+	<div className="text-body-secondary">
+		On iPhone, tap Share &gt; Add to Home Screen, then turn them on from the app
+		on your home screen.
+	</div>
+);
+
+const Problem = ({
+	error,
+	isBlocked,
+}: {
+	error: string | undefined;
+	isBlocked: boolean;
+}) =>
+	error !== undefined || isBlocked ? (
+		<div className="text-danger mt-1">
+			{error ??
+				"Notifications are blocked for this site in your browser's settings."}
+		</div>
+	) : null;
+
+// In a league with a server of its own, which sends them (util/leaguePush.ts).
+export const LeaguePush = () => {
+	const isOn = useIsLeaguePushOn();
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string>();
+
+	return (
+		<div className="mb-3">
+			<div className="form-label">Phone notifications</div>
+			{canPush() ? (
+				<>
+					{isOn ? (
+						<span className="text-success me-2">On for this device</span>
+					) : null}
+					<ActionButton
+						variant="secondary"
+						processing={busy}
+						onClick={async () => {
+							setError(undefined);
+							setBusy(true);
+							try {
+								await (isOn ? turnOffLeaguePush() : turnOnLeaguePush());
+							} catch (error) {
+								setError(error.message);
+							}
+							setBusy(false);
+						}}
+					>
+						{isOn ? "Turn off" : "Turn on"}
+					</ActionButton>
+				</>
+			) : (
+				<HomeScreenFirst />
+			)}
+			<Problem error={error} isBlocked={getPushPermission() === "denied"} />
+		</div>
+	);
+};
 
 // Pushes to this phone while the game is closed. Only the game's own online
 // project can send them: that takes a server.
@@ -62,10 +128,7 @@ export const PhoneNotifications = () => {
 		<div className="mb-3">
 			<div className="form-label">Phone notifications</div>
 			{!pushSupport ? (
-				<div className="text-body-secondary">
-					On iPhone, tap Share &gt; Add to Home Screen, then turn them on from
-					the app on your home screen.
-				</div>
+				<HomeScreenFirst />
 			) : (
 				<>
 					{pushPermission === "granted" ? (
@@ -85,12 +148,7 @@ export const PhoneNotifications = () => {
 					</ActionButton>
 				</>
 			)}
-			{pushError !== undefined || pushPermission === "denied" ? (
-				<div className="text-danger mt-1">
-					{pushError ??
-						"Notifications are blocked for this site in your browser's settings."}
-				</div>
-			) : null}
+			<Problem error={pushError} isBlocked={pushPermission === "denied"} />
 		</div>
 	);
 };

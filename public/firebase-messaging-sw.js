@@ -8,6 +8,10 @@
  * with the app's main Workbox service worker (this one is registered at the
  * dedicated /firebase-cloud-messaging-push-scope scope).
  *
+ * A league with a server of its own sends its notifications itself, in the same
+ * shape (server/push.ts). It has a registration of its own for them, at
+ * /push/{lid} (src/ui/util/leaguePush.ts): that says which league they're of.
+ *
  * It must live at the site root (public/ is served from /) so it can be
  * registered as /firebase-messaging-sw.js.
  */
@@ -16,6 +20,8 @@
 // even when the app is fully closed. Kept in sync with src/ui/util/pushLid.ts.
 const LID_CACHE = "zengm-push";
 const LID_KEY = "/__push_lid";
+
+const ownLid = (/\/push\/(\d+)$/.exec(self.registration.scope) || [])[1];
 
 self.addEventListener("push", (event) => {
 	let payload = {};
@@ -49,6 +55,9 @@ self.addEventListener("push", (event) => {
 // The recipient's own league id: prefer an already-open ZenGM tab's URL, then
 // fall back to the value the app remembered in the cache.
 async function resolveLid(clientsArr) {
+	if (ownLid) {
+		return ownLid;
+	}
 	for (const client of clientsArr) {
 		const match = /\/l\/(\d+)(\/|$)/.exec(client.url || "");
 		if (match) {
@@ -83,6 +92,10 @@ self.addEventListener("notificationclick", (event) => {
 				type: "window",
 				includeUncontrolled: true,
 			});
+			// (A window that has the league open, if there's one.)
+			const has = (client) =>
+				(client.url || "").includes(`/l/${ownLid}/`) ? 1 : 0;
+			clientsArr.sort((a, b) => has(b) - has(a));
 			const lid = await resolveLid(clientsArr);
 			const url = lid && path ? `/l/${lid}/${path}` : "/";
 
@@ -98,7 +111,13 @@ self.addEventListener("notificationclick", (event) => {
 				if ("focus" in client) {
 					await client.focus();
 					if (path) {
-						client.postMessage({ type: CLICK_MESSAGE, path, url });
+						// (The window's own league is the notification's, but where that is
+						// known.)
+						client.postMessage({
+							type: CLICK_MESSAGE,
+							path: ownLid ? undefined : path,
+							url,
+						});
 					}
 					return;
 				}

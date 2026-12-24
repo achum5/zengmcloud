@@ -7,7 +7,7 @@ import type { CommissionerAutoPlay } from "../../common/leagueServer.ts";
 import { local } from "./local.ts";
 import { toWorker } from "./toWorker.ts";
 
-type Setting = Pick<CommissionerAutoPlay, "enabled" | "rules">;
+type Setting = Pick<CommissionerAutoPlay, "enabled" | "limits" | "rules">;
 
 export const useServerAutoPlay = create<{ setting?: Setting }>(() => ({}));
 

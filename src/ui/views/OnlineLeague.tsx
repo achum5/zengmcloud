@@ -10,7 +10,10 @@ import { LeaguePeople } from "../components/LeaguePeople.tsx";
 import { Rewind } from "../components/LeagueSaves.tsx";
 import { LeagueLinkHelp } from "../components/MultiplayerHelp.tsx";
 import { MultiplayerAdvanced } from "../components/MultiplayerAdvanced.tsx";
-import { PhoneNotifications } from "../components/PhoneNotifications.tsx";
+import {
+	LeaguePush,
+	PhoneNotifications,
+} from "../components/PhoneNotifications.tsx";
 import { ProgressBarText } from "../components/ProgressBarText.tsx";
 import { ResponsiveTableWrapper } from "../components/ResponsiveTableWrapper.tsx";
 import { ServerField } from "../components/ServerField.tsx";
@@ -358,6 +361,7 @@ const OnlineLeague = () => {
 	const {
 		lid,
 		mpCommissioner,
+		mpPart,
 		mpRoom,
 		mpSyncActive,
 		mpSyncReconnecting,
@@ -365,6 +369,7 @@ const OnlineLeague = () => {
 	} = useLocal([
 		"lid",
 		"mpCommissioner",
+		"mpPart",
 		"mpRoom",
 		"mpSyncActive",
 		"mpSyncReconnecting",
@@ -427,9 +432,12 @@ const OnlineLeague = () => {
 					</>
 				)}
 				<YourName />
-				{/* (A server's own news doesn't get to Discord.) */}
-				{goingOnline || mpSyncServer ? null : <DiscordWebhook />}
-				{ownHome ? null : <PhoneNotifications />}
+				{goingOnline ? null : <DiscordWebhook />}
+				{mpRoom.pushKey && mpPart?.team ? (
+					<LeaguePush />
+				) : ownHome ? null : (
+					<PhoneNotifications />
+				)}
 			</>
 		);
 	}

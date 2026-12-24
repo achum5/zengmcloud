@@ -99,6 +99,7 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"publishAutoPlayState",
 	// (To the league's own server, which plays by it.)
 	"setServerAutoPlay",
+	"giveMoreTime",
 	"refreshSyncUIState",
 	// Foreground sync kick from the UI (probe + drain): cloud reads/writes
 	// only, no league mutations, and it must run even mid-catch-up.

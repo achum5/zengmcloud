@@ -474,6 +474,7 @@ import type { GenOrderResult } from "../core/draft/genOrder.ts";
 import { allowCrossingNextSimStop } from "../core/sync/tradeDeadlineGate.ts";
 import {
 	askServerForAutoPlay,
+	askServerForMoreTime,
 	askServerOfPeople,
 	askServerToRewind,
 	endLeagueOnServer,
@@ -9251,6 +9252,10 @@ const setServerAutoPlay = async (
 	return why === undefined;
 };
 
+const giveMoreTime = async () => {
+	await askServerForMoreTime();
+};
+
 // Register this device for phone push notifications. The FCM token is obtained
 // on the UI thread (Cloud Messaging can't run in a worker) and handed here so we
 // can store it - alongside this device's team and display name - in the room's
@@ -9647,6 +9652,7 @@ const api = {
 		lotteryRevealUpdate,
 		publishAutoPlayState,
 		setServerAutoPlay,
+		giveMoreTime,
 		resyncSharedLeague,
 		reportUnsyncedDays,
 		pushUnsyncedDays,

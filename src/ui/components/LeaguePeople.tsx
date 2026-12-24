@@ -32,6 +32,7 @@ import { ActionButton } from "./ActionButton.tsx";
 import { CopyableText } from "./CopyableText.tsx";
 import { Modal } from "./Modal.tsx";
 import {
+	AwayHelp,
 	OtherDevicesHelp,
 	PasswordHelp,
 	RolesHelp,
@@ -631,6 +632,29 @@ const OtherDevices = ({
 	);
 };
 
+const Away = ({ me }: { me: OnlinePerson }) => {
+	const { asking, run } = useAsk();
+	return (
+		<div className="form-check form-switch mb-3">
+			<input
+				className="form-check-input"
+				type="checkbox"
+				role="switch"
+				id="online-away"
+				checked={me.away === true}
+				disabled={asking}
+				onChange={(event) => {
+					void run(() => ask("away", event.target.checked));
+				}}
+			/>
+			<label className="form-check-label" htmlFor="online-away">
+				Away
+			</label>
+			<AwayHelp />
+		</div>
+	);
+};
+
 export const LeaguePeople = ({
 	lid,
 	mpRoom: { at, deviceId, people: online, peopleSeen, viewers },
@@ -668,6 +692,9 @@ export const LeaguePeople = ({
 
 	const when = (person: OnlinePerson | undefined) => {
 		const seen = person && peopleSeen[person.id];
+		if (person?.away && isGm(person)) {
+			return "Away";
+		}
 		return person && (person === me || isInTheGame(seen, at))
 			? "Now"
 			: seen === undefined
@@ -822,6 +849,8 @@ export const LeaguePeople = ({
 					teams={teams}
 				/>
 			) : null}
+
+			{me && isGm(me) ? <Away me={me} /> : null}
 
 			{me ? <OtherDevices lid={lid} me={me} passwords={passwords} /> : null}
 

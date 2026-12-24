@@ -128,6 +128,8 @@ export type MpRoom = {
 	peopleSeen: Record<string, number>;
 	viewers: OnlineViewers | undefined;
 	deviceId: string | undefined;
+	// What a phone subscribes to its notifications with.
+	pushKey: string | undefined;
 };
 
 // Whoever has the league open without a part in it, the last day. (The names

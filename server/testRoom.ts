@@ -491,7 +491,11 @@ export const quietRoom = async (
 	return room;
 };
 export const rosterMove = (tid: number) => ({ pids: [rosters.get(tid)![0]] });
-export const lastTold = (room: MemoryRoom) => room.told.at(-1)!.server;
+// (But for its key for phones, which it always says.)
+export const lastTold = (room: MemoryRoom) => {
+	const { pushKey: _, ...server } = room.told.at(-1)!.server;
+	return server;
+};
 
 // Every team's ready-up, through a step of the part of the season it is in.
 export const allReady = (untilPick: number): Record<string, DraftReadyEntry> =>
