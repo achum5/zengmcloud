@@ -1,4 +1,5 @@
 import type { OwnServer } from "../../../common/leagueServer.ts";
+import { idb } from "../../db/index.ts";
 import { g, logEvent } from "../../util/index.ts";
 import { resolveSyncLocalName } from "./connect.ts";
 import { syncDebugLog } from "./debugLog.ts";
@@ -48,6 +49,8 @@ export const startOnServer = async (
 							key: await hashOf(team),
 							uid: engine.clientId,
 						},
+						before: (await idb.meta.get("leagues", g.get("lid")))
+							?.syncServerBefore,
 					}),
 				});
 				// (The room says so next, and this is over.)

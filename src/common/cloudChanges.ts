@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2130,
+		date: "2026-12-24",
+		text: "Multiplayer leagues with their own server now save themselves every day and at the end of every season. A commissioner can rewind the league to any of those saves on the Multiplayer page. Everyone sees who did it, and it can be undone, so nobody can wipe out a season or a title for good. Each GM's device keeps a few saves of its own too, under Advanced.",
+	},
+	{
 		n: 2129,
 		date: "2026-12-24",
 		text: "On phones, links work the way they do in regular BBGM: tap one and it gets a normal underline, not a faint one.",

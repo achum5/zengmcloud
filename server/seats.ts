@@ -110,3 +110,16 @@ export const freeSeat = async (seats: Seats, tid: number): Promise<Seats> => {
 	await teamWithNoGM(tid);
 	return { ...seats, [tid]: { name: "" } };
 };
+
+// Those of the teams there are. (The league taken back to before one was
+// added: whoever had it picks another.)
+export const seatsLeft = async (seats: Seats): Promise<Seats> => {
+	const left = { ...seats };
+	for (const [tid, seat] of Object.entries(seats)) {
+		const t = await idb.cache.teams.get(Number(tid));
+		if (isTaken(seat) && (!t || t.disabled)) {
+			left[tid] = { name: "" };
+		}
+	}
+	return left;
+};

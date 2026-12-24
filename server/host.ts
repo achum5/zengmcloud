@@ -11,13 +11,19 @@
 //   away and it all starts again from the room.
 
 import { createHash } from "node:crypto";
-import type {
-	LeagueServer,
-	OrderAnswer,
-	Said,
+import {
+	REWIND_ACTION,
+	SERVER_ID,
+	type LeagueServer,
+	type OrderAnswer,
+	type Said,
 } from "../src/common/leagueServer.ts";
 import type { SyncedAutoPlay } from "../src/common/types.ts";
-import type { OnlineAbout, OnlineGms } from "../src/common/onlineLeague.ts";
+import type {
+	OnlineAbout,
+	OnlineGms,
+	OnlineSaves,
+} from "../src/common/onlineLeague.ts";
 import { leagueAbout } from "../src/worker/core/sync/roomKeeper.ts";
 import type { SimDayClaimDoc } from "../src/worker/core/sync/simDayClaimPolicy.ts";
 import { stepForServer } from "../src/worker/core/sync/draftReady.ts";
@@ -26,6 +32,7 @@ import type {
 	FaBoardEntry,
 } from "../src/worker/core/sync/types.ts";
 import { readOwn } from "../src/worker/core/sync/leagueCopy.ts";
+import { seasonOver, stageText } from "../src/worker/core/sync/stageText.ts";
 import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
 import {
@@ -59,6 +66,7 @@ import {
 	applyVersion,
 	askTheRoom,
 	DEVICES_COPY,
+	goBackTo,
 	noteSaved,
 	openCopy,
 	openDevicesCopy,
@@ -70,7 +78,14 @@ import {
 	type DevicesCopy,
 	type Played,
 } from "./league.ts";
-import { shownSeats, type Seat, type Seats } from "./seats.ts";
+import { DAY_MS, isOldSave, MOST_REWOUND_A_DAY, withSave } from "./saves.ts";
+import {
+	seatsLeft,
+	shownSeats,
+	teamOf,
+	type Seat,
+	type Seats,
+} from "./seats.ts";
 
 export type HostState = {
 	// Goes up with every write of it: one made from an older one is refused.
@@ -84,6 +99,11 @@ export type HostState = {
 	// A sim of many days, part way through, and why the last one ended early.
 	sim?: LongSim;
 	stopped?: LeagueServer["stopped"];
+	// The last save there is of the league (saves.ts): which one, the version
+	// it's the league as of, when the next is due, and the last season whose end
+	// there is one of. And the last time it was taken back to one.
+	saved?: { id: string; version: number; nextAt: number; season?: number };
+	rewound?: LeagueServer["rewound"];
 	// What the devices were last told of all this, hashed.
 	told?: string;
 	// The newest full copy of the league, and when it was made.
@@ -122,6 +142,7 @@ export type Save = {
 	gms?: OnlineGms;
 	// What a move changed of the teams' boards, by where the room keeps it.
 	boards?: Pick<Boards, "ready" | "wanted">;
+	saves?: OnlineSaves;
 	games: Played["games"];
 	// Only over what the room said of it when it was read.
 	simDay?: SimDayClaimDoc;
@@ -136,6 +157,7 @@ export type Tell = {
 export class NoLeague extends Error {}
 
 export interface Room {
+	readonly code: string;
 	// (NoLeague: no server runs it.)
 	read(): Promise<RoomNow>;
 	fetchVersion(
@@ -156,8 +178,17 @@ export interface Room {
 	// The games shown live that are over by now: what was there to show.
 	clearGames(now: number): Promise<void>;
 	putAbout(about: OnlineAbout): Promise<void>;
-	// The room's first host document, and whose team is whose. False: it has one.
-	begin(host: HostState, gms: OnlineGms): Promise<boolean>;
+	// The room's first host document, whose team is whose, and the saves it
+	// starts with. False: it has one.
+	begin(host: HostState, gms: OnlineGms, saves: OnlineSaves): Promise<boolean>;
+	// What there is of the league's saves, and each one's file by its id.
+	saves(): Promise<OnlineSaves>;
+	putSave(id: string, packed: Uint8Array): Promise<void>;
+	fetchSave(id: string): Promise<Uint8Array | undefined>;
+	dropSave(id: string): Promise<void>;
+	// Those of a league that has ended. (Taken over: they aren't its any more.)
+	savesOfEnded(code: string): Promise<OnlineSaves | undefined>;
+	takeOverSaves(code: string): Promise<void>;
 	// The teams' ready-ups, for what the league does once all of them are.
 	readyUps(): Promise<Record<string, DraftReadyEntry | null>>;
 	// The free agents each team is after, for the next day of free agency.
@@ -181,7 +212,6 @@ const DOOR_EVERY_VERSIONS = 120;
 // What the league has changed is only kept for days (syncRetention.ts). So once
 // a day, whatever else goes on, the server sees to it that both copies have it
 // all.
-const DAY_MS = 24 * 60 * 60_000;
 const DAILY_AT_MS = 10 * 60 * 60_000;
 const nextDaily = (now: number) =>
 	Math.floor((now + DAY_MS - DAILY_AT_MS) / DAY_MS) * DAY_MS + DAILY_AT_MS;
@@ -202,6 +232,8 @@ const CANT_PLAY: OrderAnswer = {
 // league is never stopped for good by it).
 const GIVE_UP_AFTER = 3;
 const TRY_AGAIN_MS = 10 * 60_000;
+// A save that couldn't be made is made later.
+const SAVE_AGAIN_MS = 10 * 60_000;
 // When what is due can't be simmed - a GM's roster is over - it's tried again.
 const HELD_MS = 60_000;
 // A game a GM's device is playing is in the room in a few seconds.
@@ -213,6 +245,15 @@ const AWAKE_FOR_MS = 15 * 60_000;
 const SAFETY_MS = 60_000;
 // With another league of the same owner's waiting, after this long.
 const TURN_MS = 10_000;
+
+// (Of the games on the schedule now, whatever was said of them before.)
+const NOTHING_SIMMED: SimDayClaimDoc = {
+	holderId: SERVER_ID,
+	stageKey: "",
+	day: 0,
+	gids: [],
+	at: 0,
+};
 
 const isOld = (
 	copy: { version: number; at?: number } | undefined,
@@ -260,6 +301,7 @@ const toTell = ({ host, shown, waiting }: Now) => {
 		server: {
 			...(host.sim ? { simming: restStatus(host.sim.rest) } : {}),
 			...(host.stopped ? { stopped: host.stopped } : {}),
+			...(host.rewound ? { rewound: host.rewound } : {}),
 			...(waiting ? { waiting } : {}),
 		},
 	};
@@ -279,6 +321,7 @@ export class LeagueHost {
 	// Orders that can't be played, and what they're answered.
 	private broken = new Map<string, OrderAnswer>();
 	private packing = false;
+	private noSaveTill = 0;
 	private autoPlayOn = false;
 	private stopWaiting: (() => void) | undefined;
 
@@ -347,6 +390,9 @@ export class LeagueHost {
 		commissioner: string,
 		userTid: number,
 		seat?: Seat,
+		// The room it was in before, when it has been online already: its saves
+		// come along.
+		before?: string,
 	): Promise<"not here yet" | "somebody else's" | undefined> {
 		const already = async () => {
 			const { host } = await this.room.read();
@@ -369,6 +415,8 @@ export class LeagueHost {
 		const at = Date.now();
 		const path = await this.room.saveCopy(version, await packCopy(version));
 		const seats: Seats = seat ? { [userTid]: seat } : {};
+		const saves =
+			before === undefined ? undefined : await this.room.savesOfEnded(before);
 		const begun = await this.room.begin(
 			{
 				n: 0,
@@ -378,12 +426,16 @@ export class LeagueHost {
 				door: { version, at, made: DEVICES_COPY },
 			},
 			shownSeats(seats),
+			saves ?? { saves: [], rewinds: [] },
 		);
 		if (!begun) {
 			// (Asked twice, the second time while the first was at it.)
 			this.throwAway();
 			await this.room.dropCopy(path);
 			return already();
+		}
+		if (saves) {
+			await this.room.takeOverSaves(before!);
 		}
 		this.at = version;
 		this.unsavedVersions = 0;
@@ -429,6 +481,7 @@ export class LeagueHost {
 			simDay,
 			gms,
 			boards,
+			saves,
 		}: Partial<Omit<Save, "from" | "host" | "tell">> = {},
 	) {
 		const { version: from, host } = now;
@@ -447,6 +500,7 @@ export class LeagueHost {
 				simDay,
 				gms,
 				boards,
+				saves,
 				...(news ? { tell } : {}),
 			});
 		} catch (error) {
@@ -485,7 +539,7 @@ export class LeagueHost {
 		now: Now,
 		action: string,
 		{ payloads, games, simDay }: Pick<Played, "payloads" | "games" | "simDay">,
-		more: Pick<Partial<Save>, "answers" | "gms" | "boards"> = {},
+		more: Pick<Partial<Save>, "answers" | "gms" | "boards" | "saves"> = {},
 	) {
 		delete now.host.trying;
 		if (!(await this.save(now, { action, payloads, games, simDay, ...more }))) {
@@ -493,6 +547,213 @@ export class LeagueHost {
 		}
 		this.settled = true;
 		return true;
+	}
+
+	// The league as it is, saved: which of its saves that is, and what there is of
+	// them with it. (Nothing has changed since the last one: it's that one.)
+	private async saveLeague(
+		{ version, host }: Now,
+		list: OnlineSaves,
+		text: string,
+		kept: boolean,
+	) {
+		let id = `${this.room.code}/${version}`;
+		if (host.saved?.version === version) {
+			({ id } = host.saved);
+		} else {
+			const started = performance.now();
+			const packed = await packCopy(version);
+			await this.room.putSave(id, packed);
+			this.log("saved", {
+				version,
+				kb: Math.round(packed.length / 1000),
+				ms: Math.round(performance.now() - started),
+			});
+		}
+		return {
+			id,
+			list: withSave(list, {
+				id,
+				at: Date.now(),
+				text,
+				...(kept ? { kept } : {}),
+			}),
+		};
+	}
+
+	// The league saved, once a day and as each season ends. Undefined: neither
+	// is now. False: the room has moved on.
+	private async saveInTime(now: Now): Promise<boolean | undefined> {
+		const { host, version } = now;
+		const { saved } = host;
+		const over = seasonOver();
+		const seasonEnds = saved && over !== undefined && over !== saved.season;
+		if (
+			(saved && !seasonEnds && Date.now() + SOON_MS < saved.nextAt) ||
+			Date.now() < this.noSaveTill
+		) {
+			return;
+		}
+		const later = {
+			nextAt: nextDaily(Date.now() + SOON_MS),
+			season: over ?? saved?.season,
+		};
+		if (saved && !seasonEnds && saved.version === version) {
+			host.saved = { ...saved, ...later };
+			return this.save(now);
+		}
+		const times = await this.trying(now, `save:${version}`);
+		if (times === undefined) {
+			return false;
+		}
+		if (times > GIVE_UP_AFTER) {
+			// (It brings servers down: the league goes on without it.)
+			host.saved = { id: "", version: -1, ...saved, ...later };
+			return this.save(now);
+		}
+		let done;
+		let old;
+		try {
+			const list = await this.room.saves();
+			// (The first one is of the league as it came.)
+			done = await this.saveLeague(
+				now,
+				list,
+				seasonEnds ? `end of the ${over} season` : await stageText(),
+				seasonEnds || !saved,
+			);
+			old = done.list.saves.filter(
+				(save) => isOldSave(save) && save.id !== done!.id,
+			);
+		} catch (error) {
+			this.noSaveTill = Date.now() + SAVE_AGAIN_MS;
+			this.log("not saved", { version, why: (error as Error).message });
+			return;
+		}
+		host.saved = { id: done.id, version, ...later };
+		delete host.trying;
+		const saves = {
+			...done.list,
+			saves: done.list.saves.filter((save) => !old.includes(save)),
+		};
+		if (!(await this.save(now, { saves }))) {
+			return false;
+		}
+		this.settled = true;
+		for (const { id } of old) {
+			await this.room.dropSave(id);
+		}
+		return true;
+	}
+
+	// The league taken back to one of its saves, by a commissioner: the moment
+	// before is saved first. (So this is undone the same way.)
+	private async rewind(
+		now: Now,
+		{ id, param, key }: Heard,
+		answer: (
+			answer: OrderAnswer,
+			action?: string,
+			played?: Pick<Played, "payloads" | "games" | "simDay">,
+			more?: Pick<Save, "gms" | "boards" | "saves">,
+		) => Promise<boolean>,
+	) {
+		const { host } = now;
+		const refuse = (why: string) => answer({ ok: false, why });
+		const list = await this.room.saves();
+		const to = list.saves.find((save) => save.id === param?.to);
+		if (!to) {
+			return refuse("There's no such save.");
+		}
+		const isSaved = host.saved?.version === now.version;
+		if (isSaved && host.saved!.id === to.id) {
+			return refuse("The league is already there.");
+		}
+		const madeToday = new Set(
+			list.rewinds
+				.filter(({ at }) => at > Date.now() - DAY_MS)
+				.map(({ undo }) => undo),
+		);
+		if (!isSaved && madeToday.size >= MOST_REWOUND_A_DAY) {
+			return refuse("The league has been rewound too many times today.");
+		}
+		// (Who it was, as far as their team's key says.)
+		const tid = teamOf(host.seats!, param.team ?? key);
+		const by =
+			tid === undefined
+				? "A commissioner"
+				: `${host.seats![tid]!.name} (${g.get("teamInfoCache")[tid]!.abbrev})`;
+
+		const packed = await this.room.fetchSave(to.id);
+		if (!packed) {
+			return refuse("That save can't be read.");
+		}
+		let before;
+		try {
+			before = await this.saveLeague(now, list, await stageText(), true);
+		} catch (error) {
+			this.log("not saved", { why: (error as Error).message });
+			return refuse("The league couldn't be saved first. Try again.");
+		}
+		const started = performance.now();
+		let went;
+		try {
+			went = await goBackTo(packed);
+		} catch (error) {
+			console.error("The rewind failed", error);
+			this.broken.set(id, CANT_PLAY);
+			// (Again from the room, without it.)
+			this.throwAway();
+			return true;
+		}
+
+		const version = now.version + went.payloads.length;
+		const rewound = {
+			at: Date.now(),
+			by,
+			to: { at: to.at, text: to.text },
+		};
+		host.rewound = rewound;
+		host.saved = {
+			id: to.id,
+			version,
+			nextAt: host.saved?.nextAt ?? nextDaily(Date.now() + SOON_MS),
+			season: seasonOver(),
+		};
+		delete host.sim;
+		delete host.stopped;
+		if (host.autoPlay?.turn) {
+			// (The real clock's day is over: the league goes on with its next.)
+			host.autoPlay = {
+				...host.autoPlay,
+				turn: { ...host.autoPlay.turn, done: true },
+			};
+		}
+		const seats = await seatsLeft(host.seats!);
+		const boards = new Boards(this.room);
+		await boards.clear();
+		const done = await answer(
+			{ ok: true, version },
+			REWIND_ACTION,
+			{ payloads: went.payloads, games: [], simDay: NOTHING_SIMMED },
+			{
+				...this.keep(host, { seats, boards }),
+				saves: {
+					...before.list,
+					rewinds: [...list.rewinds, { ...rewound, undo: before.id }],
+				},
+			},
+		);
+		if (done) {
+			await this.room.clearGames(Infinity);
+			this.log("rewound", {
+				records: went.records,
+				versions: went.payloads.length,
+				kb: Math.round(went.payloads.reduce((n, p) => n + p.length, 0) / 1000),
+				ms: Math.round(performance.now() - started),
+			});
+		}
+		return done;
 	}
 
 	// Whether a GM's device is playing one of the day's games: nothing of what
@@ -561,6 +822,11 @@ export class LeagueHost {
 			};
 			if (held?.version !== room.version) {
 				held = undefined;
+			}
+			const saving = await this.saveInTime(now);
+			if (saving !== undefined) {
+				report.conflicts += saving ? 0 : 1;
+				continue;
 			}
 			const letGo = (due: Due | undefined) => {
 				if (due?.after) {
@@ -859,7 +1125,7 @@ export class LeagueHost {
 				payloads: [],
 				games: [],
 			},
-			more: Pick<Save, "gms" | "boards"> = {},
+			more: Pick<Save, "gms" | "boards" | "saves"> = {},
 		) => {
 			const answers = [{ id, answer }];
 			if (!(await this.savePlayed(now, action, played, { answers, ...more }))) {
@@ -883,6 +1149,9 @@ export class LeagueHost {
 		}
 		if (times > GIVE_UP_AFTER) {
 			return answer(CANT_PLAY);
+		}
+		if (name === "rewind") {
+			return this.rewind(now, order, answer);
 		}
 		if (name === "autoPlay") {
 			const before = host.autoPlay;

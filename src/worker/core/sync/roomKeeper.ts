@@ -6,6 +6,7 @@ import {
 	type OnlineAbout,
 	type OnlineCopy,
 	type OnlineGms,
+	type OnlineSaves,
 } from "../../../common/onlineLeague.ts";
 import { league } from "../index.ts";
 import { idb } from "../../db/index.ts";
@@ -13,6 +14,7 @@ import { changeTracker } from "../../db/changeTracker.ts";
 import {
 	g,
 	helpers,
+	local,
 	lock,
 	sim,
 	toUI,
@@ -23,6 +25,7 @@ import { afterAction } from "./afterAction.ts";
 import { checkApplyGuard } from "./applyGuard.ts";
 import { resolveSyncLocalName } from "./connect.ts";
 import { syncDebugLog } from "./debugLog.ts";
+import { deviceSaves } from "./deviceSaves.ts";
 import { beginEdit } from "./editTurns.ts";
 import { getSyncEngine } from "./engineHolder.ts";
 import { firebaseConfig, type FirebaseConfig } from "./firebaseConfig.ts";
@@ -37,10 +40,12 @@ import {
 	seatHere,
 	simmedByServer,
 } from "./leagueServer.ts";
+import { isWatchingLiveBroadcast } from "./liveWatchGate.ts";
 import { loadSyncBackend } from "./loadSyncBackend.ts";
 import { RESULTS, tryDiscordLink, type DiscordHook } from "./discord.ts";
 import { openDiscordForum, setDiscordRoom } from "./discordRoom.ts";
 import type { Room, RoomDiscord } from "./roomDoor.ts";
+import { seasonOver, stageText } from "./stageText.ts";
 import { readAppliedVersion } from "./v2/applyVersion.ts";
 
 // KEEPING THE ROOM. While a device is in an online league it also keeps up
@@ -66,6 +71,9 @@ const isPhone = () =>
 // away in the middle of it holds the others up this long.
 const COPY_TURN_MS = 10 * 60_000;
 const COPY_TRIES = 5;
+// A device's own saves of a league that has a server.
+const SAVE_EVERY_MS = 86_400_000;
+const SAVE_AGAIN_MS = 30 * 60_000;
 
 type Keeping = {
 	lid: number;
@@ -83,7 +91,9 @@ type Keeping = {
 	makingCopy: Promise<boolean> | undefined;
 	tooFarBehind: boolean;
 	discord: RoomDiscord | undefined;
+	saves: OnlineSaves | undefined;
 	about: string | undefined;
+	triedSavingAt: number;
 	saidName: string | undefined;
 	saidHereAt: number;
 	saidHereTid: number | undefined;
@@ -116,6 +126,7 @@ const show = (keep: Keeping) => {
 			url: hiddenHook(keep.discord.forum ?? keep.discord.channel),
 			lost: keep.discord.lost,
 		},
+		saves: keep.saves,
 	};
 	void toUI("updateLocal", [{ mpRoom }]);
 };
@@ -319,6 +330,47 @@ const renewCopy = async (keep: Keeping, wantedAt?: number) => {
 	}
 };
 
+// A save of the league for this device to keep (deviceSaves.ts), when it has
+// none of today or of the season that's over.
+const saveHere = async (keep: Keeping) => {
+	const now = Date.now();
+	if (
+		!leagueServer() ||
+		!isCurrent(keep) ||
+		now - keep.triedSavingAt < SAVE_AGAIN_MS ||
+		local.liveSimGid !== undefined ||
+		isWatchingLiveBroadcast()
+	) {
+		return;
+	}
+	const { lid } = keep;
+	const saves = await deviceSaves.of(lid);
+	const over = seasonOver();
+	const rewoundAt = leagueServer()?.rewound?.at ?? 0;
+	const seasonEnds =
+		over !== undefined &&
+		!saves.some(({ season, at }) => season === over && at > rewoundAt);
+	if (!seasonEnds && saves[0] && now - saves[0].at < SAVE_EVERY_MS) {
+		return;
+	}
+	keep.triedSavingAt = now;
+	const packed = await packAtOneVersion(keep);
+	if (!packed) {
+		return;
+	}
+	await deviceSaves.add(
+		{
+			lid,
+			at: Date.now(),
+			text: await stageText(),
+			season: seasonEnds ? over : undefined,
+			name: (await idb.meta.get("leagues", lid))!.name,
+			userTid: g.get("userTid"),
+		},
+		packed.pieces,
+	);
+};
+
 // A league record changed by the keeper itself: sent like an edit of the GM's.
 const edit = async (change: () => Promise<void>) => {
 	const turn = await beginEdit();
@@ -337,6 +389,11 @@ const edit = async (change: () => Promise<void>) => {
 const keepSeat = async (keep: Keeping, room: Room) => {
 	if (keep.gms === undefined || !leagueServer()) {
 		return;
+	}
+	const missing = !g.get("teamInfoCache")[g.get("userTid")];
+	if (missing) {
+		// (A rewind to before there was such a team.)
+		await switchHere(g.get("userTids")[0] ?? 0);
 	}
 	const seat = await seatHere();
 	const gms = Object.entries(keep.gms).filter(([, { name }]) => name !== "");
@@ -467,6 +524,15 @@ const tick = async (keep: Keeping) => {
 		await room.sayHere(tid, await resolveSyncLocalName());
 		await lookAround(keep);
 	}
+	if (simmedByServer() && !keep.saves) {
+		keep.saves = { saves: [], rewinds: [] };
+		keep.stops.push(
+			room.onSaves((saves) => {
+				keep.saves = saves;
+				show(keep);
+			}),
+		);
+	}
 	await keepTeam(keep, room);
 	if (inChargeHere() && !leagueServer() && engine.isCaughtUp()) {
 		const about = await leagueAbout();
@@ -534,7 +600,9 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 		makingCopy: undefined,
 		tooFarBehind: false,
 		discord: undefined,
+		saves: undefined,
 		about: undefined,
+		triedSavingAt: 0,
 		saidName: undefined,
 		saidHereAt: 0,
 		saidHereTid: undefined,
@@ -584,6 +652,9 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 				return;
 			}
 			void tickSafely(keep);
+			saveHere(keep).catch((error) => {
+				syncDebugLog("room-keeper:save-failed", { error: String(error) });
+			});
 		}, TICK_MS);
 	} catch (error) {
 		syncDebugLog("room-keeper:start-failed", { error: String(error) });

@@ -35,13 +35,19 @@ node build/trial/check.mjs "$FIRST" /tmp/league.gz | quiet
 echo "The server's build: $(gcloud storage cat "gs://$BUCKET/builds/$SERVICE.json")"
 echo "The update:         $NEWER"
 
+echo "== Its saves, to somebody without the owner's account"
+SAVE=$(gcloud storage ls "gs://$BUCKET/saves/$ROOM/" | head -1)
+for METHOD in GET DELETE; do
+	echo "$METHOD: $(curl -s -o /dev/null -w '%{http_code}' -X "$METHOD" "https://storage.googleapis.com/${SAVE#gs://}")"
+done
+
 echo "== The second one ends"
 LEAGUE="https://firestore.googleapis.com/v1/projects/$PROJECT/databases/(default)/documents/leagues/$ROOM"
 left() {
 	echo "$(ask "$LEAGUE/control?pageSize=300" | jq '.documents | length') documents, $(gcloud storage ls "gs://$BUCKET/rooms/$ROOM/" 2>/dev/null | wc -l) copies"
 }
 end() { curl -s -o /dev/null -w '%{http_code}' -X POST -d "{\"key\": \"$1\"}" "$WAKE_URL/end/$ROOM"; }
-echo "Before: $(left). For a stranger: $(end nobody). For its commissioner: $(end "$COMMISSIONER"). After: $(left)"
+echo "Before: $(left). For a stranger: $(end nobody). For its commissioner: $(end "$COMMISSIONER"). After: $(left), $(gcloud storage ls "gs://$BUCKET/saves/$ROOM/" | wc -l) files of saves"
 
 echo "== What the server says it did"
 sleep 15

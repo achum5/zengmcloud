@@ -6,6 +6,7 @@ import { orderBy } from "../../common/utils.ts";
 import { CopyableText } from "../components/CopyableText.tsx";
 import { DiscordWebhook } from "../components/DiscordWebhook.tsx";
 import { HelpPopover } from "../components/HelpPopover.tsx";
+import { Rewind } from "../components/LeagueSaves.tsx";
 import {
 	CommissionerLinkHelp,
 	LeagueLinkHelp,
@@ -185,7 +186,7 @@ const Gms = ({ mpRoom, owner }: { mpRoom: MpRoom; owner: boolean }) => {
 	);
 	const playing = teams.filter((t) => t.gm !== "");
 	const free = teams.filter((t) => t.gm === "");
-	const teamless = free.some((t) => t.tid === userTid);
+	const teamless = !playing.some((t) => t.tid === userTid);
 
 	return (
 		<>
@@ -450,6 +451,7 @@ const OnlineLeague = () => {
 					<>
 						<Gms mpRoom={mpRoom} owner={stored.isHost} />
 						<Simming />
+						{mpRoom.saves ? <Rewind {...mpRoom.saves} /> : null}
 					</>
 				)}
 				<YourName />
