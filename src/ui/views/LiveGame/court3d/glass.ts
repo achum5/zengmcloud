@@ -583,6 +583,15 @@ export const smoothWay = (
 	};
 };
 
+// (Across the floor or along it, from `from`: no nearer a line than this, feet,
+// or than he was.)
+const FROM_LINE = 1;
+export const onFloor = (from: number, to: number, size: number): number =>
+	Math.max(
+		Math.min(from, FROM_LINE),
+		Math.min(Math.max(from, size - FROM_LINE), to),
+	);
+
 // A man's way to the glass by the table, from P, going V (ft/s), as the shot
 // is let go at R, the ball at the rim (its middle at H) at A.
 export const glassWay = (
@@ -605,9 +614,11 @@ export const glassWay = (
 				return P;
 			}
 			const S = glassSpot(P, H, glassAt(row, d0, us, R, A, t));
+			// (On the floor, all of it: a long one is not chased from out past the
+			// end line.)
 			return {
-				x: P.x + goes * (S.x - P.x),
-				y: P.y + goes * (S.y - P.y),
+				x: onFloor(P.x, P.x + goes * (S.x - P.x), COURT_W),
+				y: onFloor(P.y, P.y + goes * (S.y - P.y), COURT_H),
 			};
 		}),
 		V,

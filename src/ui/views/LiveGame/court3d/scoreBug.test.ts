@@ -302,6 +302,73 @@ describe("the shot clock on the score bug", () => {
 		}
 	});
 
+	const told = (events: any[], at: number[], more: object = {}) =>
+		buildClocks(
+			{
+				beats: events.map((e, i) => ({
+					i,
+					type: e.type,
+					preStart: i === 0 ? 0 : at[i - 1]!,
+					actionStart: at[i]!,
+					end: at[i]! + 200,
+				})),
+				poss: [[600, 0]],
+				fast: [],
+				cuts: [],
+				ball: [],
+				...more,
+			} as never,
+			events,
+		);
+
+	// A foul with the shot clock run down, and a trip after it that ends in a
+	// steal: the new possession starting on that very line is no reason to
+	// leave this one's clock at 0 all the way to it.
+	test("set again by the foul, a steal after it or not", () => {
+		const clocks = told(
+			[
+				{ type: "jumpBall", t: 0, clock: 720, shotClock: 24 },
+				{ type: "pfNonShooting", t: 1, clock: 709, shotClock: 13 },
+				{ type: "stl", t: 1, clock: 693, shotClock: 8 },
+			],
+			[600, 11600, 27600],
+			{
+				poss: [
+					[600, 0],
+					[27600, 1],
+				],
+			},
+		);
+		assert.closeTo(shotClockAt(clocks, 11500)!, 13.1, 0.2);
+		for (let t = 13000; t < 27500; t += 500) {
+			assert.closeTo(shotClockAt(clocks, t)!, 8 + (27600 - t) / 1000, 0.3);
+		}
+	});
+
+	// Put back up as time runs out, the sim's clock at 0 on the line: the horn
+	// goes with it in the air, not with it in his hands.
+	test("a putback at the horn is up before it", () => {
+		const events = [
+			{ type: "jumpBall", t: 0, clock: 20, shotClock: 24 },
+			{ type: "orb", t: 0, pid: 7, clock: 0.3, shotClock: 14 },
+			{ type: "fgPutBack", t: 0, pid: 7, clock: 0, shotClock: 13.7 },
+		];
+		const clocks = told(events, [600, 20300, 20900], {
+			ball: [
+				{ kind: "hold", t0: 20300, pid: 7, style: "hold" },
+				{
+					kind: "fly",
+					t0: 22400,
+					t1: 22700,
+					from: { pid: 7 },
+					to: { x: 89, y: 25, z: 10 },
+				},
+			],
+		});
+		assert.isAbove(gameClockAt(clocks, 22350)!, 0);
+		assert.closeTo(gameClockAt(clocks, 22450)!, 0, 1e-6);
+	});
+
 	// Whole seconds as it counts down, never 0 while there is time on it;
 	// in its last five, tenths.
 	test("tenths in its last five seconds", () => {

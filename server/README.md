@@ -8,8 +8,8 @@ room's next versions, and asks for its next wake-up before it goes back to
 sleep. If it goes down at any point, the next one carries on from the last
 save.
 
-Not in use yet: no league has one, and nothing in the game talks to it. It has
-only run against Firebase's emulators, never on Google itself.
+Not in use yet: no league has one, and nothing in the game sends moves to it.
+It has run on Google with made-up leagues only (`trial/`).
 
 - `host.ts`: what a wake-up does. Everything about the room goes through its
   `Room`: `google.ts` on Google, one in memory in the tests.
@@ -17,6 +17,8 @@ only run against Firebase's emulators, never on Google itself.
   `autoPlay.ts`: what is due, and when the next thing is.
 - `callers.ts`: who may wake it. `index.ts`: the web server. `shims.ts`: what
   the worker expects of a browser.
+- `trial/`: puts it on a Google project made for trying it and runs made-up
+  leagues there. How to start it: `.github/workflows/server-trial.yml`.
 
 ```
 node server/build.ts                    # build/server: one file, its data, a Dockerfile
