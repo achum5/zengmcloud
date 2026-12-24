@@ -700,6 +700,13 @@ describe("on through the catch", () => {
 					planted.moves[1]!.v0 = 0;
 					throughJumpers(new Map([[5, planted]]), ball);
 					assert.strictEqual(planted.moves[1]!.v0, 0);
+					const stopAtGather = structuredClone(rushed);
+					stopAtGather.moves[2]!.v0 = 0;
+					throughJumpers(new Map([[5, stopAtGather]]), ball);
+					assert.strictEqual(stopAtGather.moves[2]!.v0, 0);
+					const approachOnly = structuredClone(rushed);
+					delete approachOnly.moves[2]!.v0;
+					throughJumpers(new Map([[5, approachOnly]]), ball);
 					const missingEntry = structuredClone(rushed);
 					delete missingEntry.moves[1]!.v0;
 					throughJumpers(new Map([[5, missingEntry]]), ball);
@@ -709,6 +716,7 @@ describe("on through the catch", () => {
 					throughJumpers(new Map([[5, rushed]]), ball);
 					assert.isBelow(cut.t0, 900);
 					assert.deepEqual(partial.moves, rushed.moves);
+					assert.deepEqual(approachOnly.moves, rushed.moves);
 					assert.deepEqual(missingEntry.moves, rushed.moves);
 					assert.strictEqual(first.t1, cut.t0);
 					assert.strictEqual(cut.t1, 1000);

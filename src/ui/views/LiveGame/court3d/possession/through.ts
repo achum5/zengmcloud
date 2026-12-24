@@ -3216,13 +3216,26 @@ export const throughJumpers = (
 				? entryIndex
 				: approachIndex;
 			const drive = merged ?? moves[index];
-			if (drive?.v0 && drive.anim === "dribble") {
-				const lead = driveLead(tr, index, drive, dribbleStart(ball, b));
+			if (drive?.anim === "dribble") {
+				const start = dribbleStart(ball, b);
+				const prev = moves[index - 1];
+				// A separate gather can leave the final drive with only
+				// the preceding cut's exit speed. Stage it until timing fits.
+				const approach = drive.v0 === undefined && !drive.steady &&
+					drive.face === undefined && prev?.v1 &&
+					canJoinDrive(tr, start, prev, drive, prev.v1)
+					? { ...drive, v0: prev.v1 } : drive;
+				const lead = driveLead(tr, index, approach, start);
 				if (lead) {
 					const apply = lead.fit(drive.t0, 1) ??
 						lead.fit(drive.t0, 1, "compress") ??
 						lead.fit(drive.t0, 1, "redistribute");
-					apply?.();
+					if (apply) {
+						apply();
+						if (approach !== drive) {
+							drive.v0 = approach.v0;
+						}
+					}
 				}
 			}
 		}
@@ -3768,27 +3781,28 @@ const driveStart = (tr: Track, index: number, move: Move, start: number) => {
 	return Math.min(earliest, move.t0);
 };
 
+const canJoinDrive = (tr: Track, start: number, move: Move, outgoing: Move, speed: number) => {
+	const turn = driveTurn(move, outgoing);
+	return turn !== undefined && move.anim === "dribble" && !move.steady &&
+		move.face === undefined && (move.v1 === undefined || move.v1 === speed) &&
+		speed <= driveTurnLimit(turn) && move.t0 >= start &&
+		!tr.acts.some((act) => act.t0 < move.t1 && actionFreeAt(act) > move.t0);
+};
+
 // Work back through uninterrupted dribbles, keeping the original path
 // and velocity at each cut. Only shorten a step if the next one needs it.
 const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 	const steps: { move: Move; source: Move; duration: number }[] = [];
-	const canJoin = (move: Move, outgoing: Move, speed: number) => {
-		const turn = driveTurn(move, outgoing);
-		return turn !== undefined && move.anim === "dribble" && !move.steady &&
-			move.face === undefined && (move.v1 === undefined || move.v1 === speed) &&
-			speed <= driveTurnLimit(turn) && move.t0 >= start &&
-			!tr.acts.some((act) => act.t0 < move.t1 && actionFreeAt(act) > move.t0);
-	};
 	let next = approach;
 	for (let i = index - 1; i >= 0 && next.v0; i--) {
 		const source = tr.moves[i]!;
-		if (!canJoin(source, next, next.v0)) {
+		if (!canJoinDrive(tr, start, source, next, next.v0)) {
 			break;
 		}
 		// Either side of an internal cut can supply its speed. Stage both
 		// endpoints before budgeting time and commit only a successful fit.
 		const prev = tr.moves[i - 1];
-		const v0 = source.v0 === undefined && prev?.v1 && canJoin(prev, source, prev.v1)
+		const v0 = source.v0 === undefined && prev?.v1 && canJoinDrive(tr, start, prev, source, prev.v1)
 			? prev.v1 : source.v0;
 		const move = source.v1 === undefined || v0 !== source.v0
 			? { ...source, v0, v1: next.v0 } : source;
