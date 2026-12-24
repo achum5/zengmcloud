@@ -30,3 +30,13 @@ test("every slot, fatness and colors filled; a slot that isn't an object counts 
 	assert.isNumber(done.fatness);
 	assert.lengthOf(done.teamColors, 3);
 });
+
+test("hair faces.js no longer has is filled in as the one that took its place", () => {
+	const face = generate();
+	face.hair.id = "locs-long";
+	face.hairBg.id = "locs-long";
+	const done = completeFace(face);
+	assert.strictEqual(done.hair.id, "cornrows");
+	assert.strictEqual(done.hairBg.id, "none");
+	assert.strictEqual(done.hair.color, face.hair.color);
+});

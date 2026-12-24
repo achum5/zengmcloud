@@ -1267,6 +1267,21 @@ const KEEP_UP = 1;
 const HURRY = 2;
 // (Going along that, his pace brought round to it this quickly, 1/s.)
 const CUT_KV = 4;
+// EASED IN TO A SPOT WITH NOTHING OF HIS TO DO THERE YET: the way an NBA man
+// without the ball comes up the floor - slowing at 3 to 5 ft/s2 over his last
+// 15 ft or so, less and less of it as he gets there, and there as he is due
+// and still moving. Not run all the way to it, stopped in a stride and stood
+// at the arc a second or two till the rest are up. Going at it at v, D (ft)
+// off it and T (s) before it is due, he slows by v (v / D - 1 / (T + EASE_ON))
+// - that much, kept to all the way, has him there EASE_ON late, so never quite
+// stopped by then - from when it is EASE_FROM (ft/s2) or more on. (Running to
+// all but a stop inside a second, coming up after a made basket: NBA 10 in 100,
+// ours 34 before, 13 now; ahead of the ball off a board or a steal 21, 60 and
+// 32. 81 SportVU games. Tools: /mnt/project-files/threads/offense-ease-in/.)
+const EASE_FROM = 3.5;
+const EASE_ON = 0.5;
+export const easesIn = (at: number, D: number, T: number): number =>
+	at <= 0 ? 0 : at * (at / Math.max(0.5, D) - 1 / (T + EASE_ON));
 // The man with the ball does not cut across to where he takes it: the way he
 // takes it is the play - out to his lane, up it, round a man. Back onto it as
 // soon as he gets there going this much (ft/s) quicker than it goes.
@@ -1510,9 +1525,10 @@ const inTill = (
 // A MAN AHEAD OF WHERE THE DIRECTOR HAS HIM as he sets off up the floor (the
 // floor had him farther up it as it was won) runs from there: his run as the
 // director has it, from as far on in it as he is (up to LEAD_MOST ms) - not
-// slowed till it has caught him up. What he is ahead by is given back once
-// he is there, stood (slower than LEAD_STOOD, ft/s), or on the way to the
-// next thing he has to do, no quicker than LEAD_GIVE of the time to it.
+// slowed till it has caught him up. What he is ahead by is given back easing
+// in to where he is next stood on it (slower than LEAD_STOOD, ft/s), there as
+// it has him there (see easesIn) - or on the way to the next thing he has to
+// do, no quicker than LEAD_GIVE of the time to it.
 const LEAD_MOST = 2500;
 const LEAD_STOOD = 4;
 const LEAD_GIVE = 0.3;
@@ -1520,7 +1536,7 @@ const LEAD_LAST = 7000;
 const LEAD_FROM = 1500;
 // How far ahead (ms), a step at a time from `from` on (see above), of a man
 // at `P` then - none at all: undefined.
-const leadsOf = (
+export const leadsOf = (
 	from: number,
 	P: Pt,
 	away: number,
@@ -1532,13 +1548,65 @@ const leadsOf = (
 		lead += STEP;
 	}
 	const leads: number[] = [];
-	for (let t = from; lead > 0 && t < from + LEAD_LAST; t += STEP) {
-		lead = Math.min(lead, Math.max(0, next - t) * LEAD_GIVE);
-		leads.push(lead);
-		const a = at(t + lead);
-		const b = at(t + lead + STEP);
-		if (Math.hypot(b.x - a.x, b.y - a.y) < (LEAD_STOOD * STEP) / 1000) {
-			lead -= STEP;
+	if (lead > 0) {
+		// (His run as the director has it, STEP by STEP: how far along it he is,
+		// and by when he is next stood on it.)
+		const n = Math.ceil((LEAD_LAST + LEAD_MOST) / STEP) + 1;
+		const len = [0];
+		const stood = Array.from({ length: n }, () => n - 1);
+		let was = at(from);
+		for (let i = 1; i < n; i++) {
+			const q = at(from + i * STEP);
+			len.push(len[i - 1]! + Math.hypot(q.x - was.x, q.y - was.y));
+			was = q;
+		}
+		for (let i = n - 2; i >= 0; i--) {
+			stood[i] =
+				len[i + 1]! - len[i]! < (LEAD_STOOD * STEP) / 1000 ? i : stood[i + 1]!;
+		}
+		let eased: number | undefined;
+		// (As far along it as he is, in STEPs.)
+		let i = lead / STEP;
+		for (let j = 0; j * STEP < LEAD_LAST && lead > 0; j++) {
+			lead = Math.min(
+				(i - j) * STEP,
+				Math.max(0, next - from - j * STEP) * LEAD_GIVE,
+			);
+			if (lead <= 0) {
+				break;
+			}
+			leads.push(lead);
+			i = j + lead / STEP;
+			const a = Math.min(n - 2, Math.floor(i));
+			const pace = Math.max(1e-6, len[a + 1]! - len[a]!);
+			const end = stood[a]!;
+			if (end === a) {
+				eased = undefined;
+				continue;
+			}
+			const D = len[end]! - len[a]! - (i - a) * pace;
+			const v = Math.min(eased ?? Infinity, (pace * 1000) / STEP);
+			const slow = end < n - 1 ? easesIn(v, D, ((end - j) * STEP) / 1000) : 0;
+			if (eased !== undefined || slow > EASE_FROM) {
+				eased = Math.max(0, v - (slow * STEP) / 1000);
+				// (On along it as far as that takes him.)
+				let on = Math.min(D, (eased * STEP) / 1000);
+				let b = a;
+				let f = i - a;
+				while (b < end) {
+					const left = (1 - f) * (len[b + 1]! - len[b]!);
+					if (left > on) {
+						f += on / (len[b + 1]! - len[b]!);
+						break;
+					}
+					on -= left;
+					b += 1;
+					f = 0;
+				}
+				i = b + f;
+			} else {
+				i += 1;
+			}
 		}
 	}
 	return leads.length > 0 ? leads : undefined;
@@ -4421,6 +4489,8 @@ export const spliceFloor = (
 		// off for it, he gets there - not after a spot that keeps on ahead
 		// of him.
 		cut?: number;
+		// (Easing in to it: see easesIn.)
+		eases?: number;
 		// Off after it from then (see REACT_S); till then going on as he
 		// was, speeding up or turning by this (ft/s, a second) as it went.
 		react: number;
@@ -5609,9 +5679,10 @@ export const spliceFloor = (
 					const from = offGoing;
 					leadTill = from + leads.length * STEP;
 					spotAt = (t: number): Pt => {
-						dirTo(
-							t < from ? t : t + (leads[Math.floor((t - from) / STEP)] ?? 0),
-						);
+						const i = Math.max(0, (t - from) / STEP);
+						const a = leads[Math.floor(i)] ?? 0;
+						const b = leads[Math.floor(i) + 1] ?? 0;
+						dirTo(t < from ? t : t + a + (b - a) * (i % 1));
 						return { x: dirX, y: dirY };
 					};
 				}
@@ -6289,6 +6360,22 @@ export const spliceFloor = (
 							a = { x: CUT_KV * (vdx - c.v.x), y: CUT_KV * (vdy - c.v.y) };
 							if (u !== meet) {
 								across = Math.hypot(vdx, vdy);
+								// (Nothing of his to do there: eased in to it.)
+								const wx = (q.x - c.p.x) / Math.max(1e-9, D);
+								const wy = (q.y - c.p.y) / Math.max(1e-9, D);
+								const at = c.v.x * wx + c.v.y * wy;
+								const slow = easesIn(at, D, T);
+								if (
+									c.cut !== undefined &&
+									(c.eases === u || slow > EASE_FROM)
+								) {
+									c.eases = u;
+									a = {
+										x: CUT_KV * (at * wx - c.v.x) - slow * wx,
+										y: CUT_KV * (at * wy - c.v.y) - slow * wy,
+									};
+									across = Math.max(across, at);
+								}
 							}
 						}
 					}

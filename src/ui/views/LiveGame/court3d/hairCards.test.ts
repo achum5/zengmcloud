@@ -176,11 +176,7 @@ describe("hair cards", () => {
 		expect(worst).toBeGreaterThan(0);
 	});
 	test("every groomed cut's file reads back whole", async () => {
-		// (A cut laid with other cuts' cards: theirs.)
-		const files = Object.entries(CARD_FILES).flatMap(
-			([id, f]) => f.files ?? [id],
-		);
-		for (const id of new Set(files)) {
+		for (const id of Object.keys(CARD_FILES)) {
 			const kit = await kitOf(id);
 			expect(kit.lods.length).toBeGreaterThanOrEqual(2);
 			// (Finest first, fewer faces each further off.)
@@ -226,7 +222,7 @@ describe("hair cards", () => {
 			if (!f.hang) {
 				continue;
 			}
-			const L = (await kitOf(f.files?.[0] ?? id)).lods[0]!;
+			const L = (await kitOf(id)).lods[0]!;
 			let hanging = 0;
 			let most = -1;
 			for (let o = 0; o < L.pts.length; o += 7) {
@@ -236,10 +232,8 @@ describe("hair cards", () => {
 				}
 			}
 			expect(hanging, id).toBeGreaterThan(100);
-			// (Pointing down from the middle of his skull: below his head - or
-			// short locs, below their roots.)
-			const short = id === "locs-short" || id === "locs-fade";
-			expect(most, id).toBeGreaterThan(short ? 0.15 : 0.6);
+			// (Pointing down from the middle of his skull: below his head.)
+			expect(most, id).toBeGreaterThan(0.6);
 			low[id] = most;
 		}
 		// A bob to the jaw is not hair down the back.

@@ -1,4 +1,4 @@
-import type { FaceConfig } from "facesjs";
+import { withoutRetired, type FaceConfig } from "facesjs";
 
 // EVERY SLOT OF A FACE, filled. faces.js draws a face slot by slot and only
 // dresses the slots a face has: the team's jersey and colors the game puts on
@@ -65,12 +65,14 @@ export const missingFaceParts = (face: Record<string, any>) => ({
 	teamColors: !Array.isArray(face.teamColors),
 });
 
-// The face with every slot it lacks filled in. A face that lacks nothing is
+// The face with every slot it lacks filled in, and any drawing faces.js no
+// longer has as the one that took its place. A face that lacks nothing is
 // handed back as it is - the same object - so a page drawing hundreds of them
 // makes nothing new and redraws nothing.
 export const completeFace = <T extends FaceConfig | Record<string, any>>(
-	face: T,
+	given: T,
 ): T => {
+	const face = withoutRetired(given);
 	const missing = missingFaceParts(face as Record<string, any>);
 	if (missing.slots.length === 0 && !missing.fatness && !missing.teamColors) {
 		return face;

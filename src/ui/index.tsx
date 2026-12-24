@@ -75,7 +75,7 @@ const handleVersion = () => {
 
 	void toWorker("main", "ping", undefined).then(
 		() => {
-			window.withGoodWorker?.();
+			window.bootLog?.("backend answered");
 		},
 		(error) => {
 			window.bootFailed?.("backend", error?.message ?? String(error));
@@ -272,7 +272,18 @@ const setupRoutes = async () => {
 	handleVersion();
 	// (A part of an older version gone since this page opened.)
 	watchForStaleChunks();
-	await setupEnv();
+	// The loading screen's last step is the setup, not just the worker's hello:
+	// it reads this device's storage, which can fail or keep it waiting (a page
+	// just left may still be busy with it), and until it's done there is no game
+	// on screen. Told of here, the screen says so, with its Reload and Copy log
+	// (public/index.html) - it had stood on "done!" for good.
+	try {
+		await setupEnv();
+	} catch (error) {
+		window.bootFailed?.("backend", `setup: ${error?.message ?? error}`);
+		throw error;
+	}
+	window.withGoodWorker?.();
 	render();
 	await setupRoutes();
 

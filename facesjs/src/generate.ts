@@ -202,16 +202,6 @@ export const generate = (
     };
   }
 
-  // Hair with a part behind the head of the same name goes with it
-  if (extra) {
-    const hairBg: readonly string[] = svgsIndex.hairBg;
-    if (hairBg.includes(face.hair.id)) {
-      face.hairBg.id = face.hair.id;
-    } else if (svgsGenders.hairBg[hairBg.indexOf(face.hairBg.id)] === "extra") {
-      face.hairBg.id = "none";
-    }
-  }
-
   override(face, overrides);
 
   return face;

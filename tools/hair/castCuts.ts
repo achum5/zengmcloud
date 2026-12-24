@@ -21,10 +21,8 @@ import {
 	cardsLod,
 	fullGroomed,
 	HANGING,
-	joinCards,
 	parseCards,
 	ROOT,
-	ROPE_ROOT,
 	scalpAt,
 	THIN,
 	cardsThin,
@@ -108,13 +106,8 @@ const FACE = {
 } as unknown as FaceConfig;
 
 const kitOf = (id: string): CardsKit | undefined => {
-	const { files, hang } = CARD_FILES[id]!;
-	return files
-		? joinCards(
-				files.map(kitOf),
-				files.slice(1).some((file) => CARD_FILES[file]?.hang),
-			)
-		: parseCards(read(`${PUBLIC}/img/hair/cards/${id}.bin`), !!hang);
+	const { hang } = CARD_FILES[id]!;
+	return parseCards(read(`${PUBLIC}/img/hair/cards/${id}.bin`), !!hang);
 };
 // (Only the cards that grow on him: for a cut laid out past his hairline,
 // where his own drawing of it grows them - see hairCards.ts cardsLod.)
@@ -125,19 +118,11 @@ const grownOnly = (
 	scalp: NonNullable<ReturnType<typeof scalpOf>>,
 ): CardsLod => {
 	const per = L.rows * L.across;
-	const ropes = !!CARD_FILES[id]!.whole && !!CARD_FILES[id]!.hang;
 	const least = cardsThin(id) || CARD_FILES[id]!.whole ? THIN.root : ROOT[0];
 	const kept: number[] = [];
-	let ropeD = 0;
 	for (let c = 0; c < L.cards; c++) {
 		const o = (c * per + Math.floor(L.across / 2)) * PER;
-		let [, d] = scalpAt(scalp, L.pts[o]!, L.pts[o + 1]!, L.pts[o + 2]!);
-		if (ropes) {
-			if (L.pts[o + 6]! < ROPE_ROOT) {
-				ropeD = d;
-			}
-			d = ropeD;
-		}
+		const [, d] = scalpAt(scalp, L.pts[o]!, L.pts[o + 1]!, L.pts[o + 2]!);
 		if (d >= least) {
 			kept.push(c);
 		}

@@ -1,11 +1,11 @@
-import { svgs, type FaceConfig } from "facesjs";
+import { svgs, withoutRetired, type FaceConfig } from "facesjs";
 import { stubbleShave, whiskerColor } from "../../../../common/stubbleShade.ts";
 import { beardOf } from "./beard3d.ts";
 import { facePartsOf, undrawnOf } from "./faceParts.ts";
 import { irisOf } from "./faceReal.ts";
 import { faceSvgString } from "./faceSvg.ts";
 import { strapsOf, type HeadWorn } from "./headWear.ts";
-import { cutBehind, cutOf, grownOf } from "./hairGrown.ts";
+import { cutOf, grownOf } from "./hairGrown.ts";
 import { CARD_FILES } from "./hairCards.ts";
 import {
 	type HeadLayers,
@@ -219,8 +219,8 @@ const BEARD = "~own";
 // row's bar as wide as to the next, its outline in its own color.)
 const ROWS_WHOLE = "~whole";
 const rowsWhole = (s: string) =>
-	s.replaceAll(
-		/stroke="#000"(?: stroke-linejoin="round")? stroke-width="[34]"/g,
+	s.replace(
+		/stroke="#000" stroke-width="4"/,
 		'stroke="$[hairColor]" stroke-width="12" stroke-linejoin="round"',
 	);
 const beardOwn = (s: string) =>
@@ -751,7 +751,7 @@ const stubbleDark = (face: FaceConfig) => {
 // is, or, short or shaved, his skin is dark: the tight curl most such men's
 // beards grow in.
 const COILED =
-	/^(afro|afro2|cornrows|curly|curly2|curly3|curlyFade1|curlyFade2|dreads|high|juice|blowoutFade|waves|mini-afro|frohawk|twists-fade|locs-.*|braids-long|cornrows-.*)$/;
+	/^(afro|afro2|cornrows|curly|curly2|curly3|curlyFade1|curlyFade2|dreads|high|juice|blowoutFade)$/;
 // (Long cuts grown as hair cards hanging down - see hairCards.ts
 // CARD_FILES `hang` - or, till they are, drawn as ever.)
 const longGrown = (id: string | undefined) => !!id && !!CARD_FILES[id]?.hang;
@@ -765,7 +765,7 @@ const grownBeard = (face: FaceConfig) => {
 	const dark = (skin[0] * 0.3 + skin[1] * 0.59 + skin[2] * 0.11) / 255 < 0.42;
 	const hairId = face.hair?.id ?? "";
 	const plain =
-		/^(bald|short|short2|short3|short-bald|crop|crop-fade|crop-fade2|short-fade|short-fade-2|tall-fade|fauxhawk-fade|hair|lineup|receding)$/.test(
+		/^(bald|short|short2|short3|short-bald|crop|crop-fade|crop-fade2|short-fade|short-fade-2|tall-fade|fauxhawk-fade|hair)$/.test(
 			hairId,
 		);
 	return {
@@ -781,10 +781,9 @@ const grownBeard = (face: FaceConfig) => {
 // top of it - see HairStyle); full round his head, over his ears (an afro,
 // a shag); or hanging down past his neck (long hair).
 export type HairCut = "bald" | "short" | "big" | "long";
-const BIG_HAIR = /^(afro$|shaggy|emo$|locs-short$)/;
+const BIG_HAIR = /^(afro$|shaggy|emo$)/;
 // (Not female11: swept up, cut short to his ears.)
-const LONG_HAIR =
-	/^(longHair|locs-long|braids-long|long-curls|mullet|female(?!(8|11)$))/;
+const LONG_HAIR = /^(longHair|female(?!(8|11)$))/;
 export const hairCut = (id: string | undefined): HairCut =>
 	!id || id === "bald"
 		? "bald"
@@ -815,10 +814,9 @@ const STYLES: [RegExp, HairStyle][] = [
 	[/^afro$/, { height: 0.42, top: "curly" }],
 	[/^afro2$/, { height: 0.3, top: "spiky" }],
 	[/^blowoutFade$/, { height: 0.28, top: "spiky", fade: true }],
-	[/^cornrows/, { height: 0.04, top: "smooth", rows: true, fade: true }],
+	[/^cornrows$/, { height: 0.04, top: "smooth", rows: true, fade: true }],
 	[/^crop-fade/, { height: 0.08, top: "smooth", fade: true }],
 	[/^curlyFade/, { height: 0.2, top: "curly", fade: true }],
-	[/^(twists-fade|curly-fringe)$/, { height: 0.28, top: "curly", fade: true }],
 	[/^curly/, { height: 0.26, top: "curly" }],
 	[/^dreads$/, { height: 0.12, top: "curly", bun: true, fade: true }],
 	[/^faux-hawk$/, { height: 0.34, top: "spiky", strip: true }],
@@ -829,12 +827,6 @@ const STYLES: [RegExp, HairStyle][] = [
 	[/^(messy|spike)/, { height: 0.24, top: "spiky" }],
 	[/^shaggy/, { height: 0.2, top: "spiky" }],
 	[/^short-bald$/, { height: 0.04, top: "smooth", crown: true }],
-	[/^waves$/, { height: 0.06, top: "smooth", fade: true }],
-	[/^mini-afro$/, { height: 0.24, top: "curly", fade: true }],
-	[/^frohawk$/, { height: 0.4, top: "curly", strip: true, fade: true }],
-	[/^locs-fade$/, { height: 0.14, top: "curly", fade: true }],
-	[/^(quiff|comb-over)$/, { height: 0.2, top: "smooth", fade: true }],
-	[/^man-bun$/, { height: 0.1, top: "smooth", bun: true }],
 	[/^short-fade/, { height: 0.02, top: "smooth", thin: true }],
 ];
 const CROPPED: HairStyle = { height: 0.08, top: "smooth" };
@@ -910,8 +902,9 @@ const DEFAULT_HAIR = "#1f1612";
 // Skin and hair for drawing the rest of him, straight from the face config;
 // the sprite itself arrives later.
 export const headColors = (
-	face: FaceConfig | undefined,
+	given: FaceConfig | undefined,
 ): { skin: string; hair: string; cut: HairCut; style: HairStyle } => {
+	const face = given && withoutRetired(given);
 	const skin = face?.body?.color || DEFAULT_SKIN;
 	const cut = face ? hairCut(face.hair?.id) : "short";
 	return {
@@ -983,7 +976,7 @@ export type HeadAsk = {
 // and the rest of what makes it (see headGeo.ts HeadTone).
 export type HeadPlan = { tiles: string[]; tone: HeadTone };
 export const headPlan = async ({
-	face,
+	face: given,
 	colors,
 	capOn,
 	bare,
@@ -994,6 +987,7 @@ export const headPlan = async ({
 	small,
 	castOnly,
 }: HeadAsk): Promise<HeadPlan> => {
+	const face = withoutRetired(given);
 	// (What he wears on his head not drawn on it: a headband, goggles, a
 	// mask - see headWear.ts.)
 	const worn = drawnHead || bare ? wornOnHead(face, colors) : undefined;
@@ -1086,7 +1080,7 @@ export const headPlan = async ({
 	);
 	const grown = growing
 		? grownOf(
-				cutBehind(drawn.hair?.id, drawn.hairBg?.id),
+				drawn.hair?.id,
 				bytes(tone.hair, DEFAULT_HAIR),
 				bytes(tone.skin, DEFAULT_SKIN),
 				{
