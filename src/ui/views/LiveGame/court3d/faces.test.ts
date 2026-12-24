@@ -6,6 +6,7 @@ import {
 	headSet,
 	hairStyle,
 	profileOf,
+	standIn,
 	type HeadSprite,
 } from "./faces.ts";
 import { deepNow, type Look } from "./figure.ts";
@@ -109,6 +110,35 @@ describe("3D faces", () => {
 	const sprite = (): HeadSprite => ({ img: {} as never, cx: 0, cy: 0, h: 1 });
 	const deep = () => ({ meshes: [] }) as unknown as HeadDeep;
 	const turn = () => new Promise((r) => setTimeout(r, 0));
+	test("his own cast drawn as soon as it is made, till his whole head is in - and not asked for past that", async () => {
+		const face = {
+			body: { color: "#bb876f" },
+			hair: { id: "short", color: "#272421" },
+		} as FaceConfig;
+		const his = sprite();
+		const cast = deep();
+		const whole = deep();
+		let done!: (d: HeadDeep | undefined) => void;
+		let over!: AbortSignal;
+		await standIn(his, face, new Promise((r) => (done = r)), async (signal) => {
+			over = signal;
+			return cast;
+		});
+		await turn();
+		assert.strictEqual(deepNow({ head: his } as Look), cast);
+		// (No other head of his once he is close: the whole one is on its way.)
+		assert.isUndefined(await cast.close!());
+		assert.isFalse(over.aborted);
+		done(whole);
+		await turn();
+		assert.isTrue(over.aborted);
+		// (The whole one there first: the cast nowhere.)
+		const late = sprite();
+		late.deep = whole;
+		await standIn(late, face, Promise.resolve(whole), async () => deep());
+		await turn();
+		assert.strictEqual(deepNow({ head: late } as Look), whole);
+	});
 	test("a set of heads: each on as it comes in, all of them told of once", async () => {
 		let shown = 0;
 		const set = headSet("test", () => {

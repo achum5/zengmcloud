@@ -512,7 +512,7 @@ const nextOf = (casts: boolean) =>
 			? firstJob(true)
 			: undefined
 		: goingOf(false) < (coarseHere() ? 1 : WHOLE_GOING)
-			? firstJob(false, heldHere())
+			? firstJob(false, heldHere() || goingOf(true) > 0)
 			: undefined;
 const deepNext = () => {
 	// (Those to be made once nothing is being built: looked at again.)
@@ -878,11 +878,37 @@ export const loadFaceTex = (
 	colors: [string, string, string] | undefined,
 ): Promise<FaceTex> => faceTex(face, colors);
 
-// What stands in for his head till it is made: see plainHead.ts.
-export const standIn = async (face: FaceConfig) => {
+// WHAT STANDS IN FOR HIS HEAD till it is made: nobody's (see plainHead.ts), in
+// his colors. And where it is his whole head he waits for (a scene's: draft
+// night, a press conference), his own cast from as soon as that is made - a
+// fraction of the whole one's time, and all of them before any whole one (see
+// nextOf): seen as close as those scenes come, he is somebody else only for a
+// moment.
+const none = async () => undefined;
+export const standIn = async (
+	sprite: HeadSprite,
+	face: FaceConfig,
+	whole: Promise<HeadDeep | undefined>,
+	cast?: (signal: AbortSignal) => Promise<HeadDeep | undefined>,
+	cap?: HeadDeep["cap"],
+) => {
 	await loadPlain();
 	const { skin, hair, cut } = headColors(face);
-	return plainHead(skin, cut === "bald" ? undefined : hair);
+	const plain = plainHead(skin, cut === "bald" ? undefined : hair);
+	sprite.plain = plain && { ...plain, cap };
+	if (cast) {
+		const over = new AbortController();
+		void whole.then(() => {
+			over.abort();
+		});
+		void cast(over.signal).then((d) => {
+			if (d && !sprite.deep) {
+				d.close = none;
+				d.cap = cap;
+				sprite.plain = d;
+			}
+		});
+	}
 };
 
 export const loadHead = async (
@@ -912,26 +938,36 @@ export const loadHead = async (
 			// (His head with depth asked for in its place in line: see DeepJob.)
 			const capped = capOn && CAPS.has(face.accessories?.id);
 			const bare = !capped && headHair.elsewhere(face);
+			const ask = (
+				signal: AbortSignal | undefined,
+				near: "small" | "whole" | undefined,
+			) =>
+				loadHeadDeep(
+					face,
+					colors,
+					capOn,
+					bare,
+					true,
+					true,
+					rank,
+					signal,
+					set?.far,
+					near,
+				);
 			const deep = withDeep
-				? loadHeadDeep(
-						face,
-						colors,
-						capOn,
-						bare,
-						true,
-						true,
-						rank,
-						signal,
-						set?.far,
-						withDeep === true ? undefined : withDeep,
-					)
+				? ask(signal, withDeep === true ? undefined : withDeep)
 				: undefined;
 			// (Nobody's head on him till his own is made: see plainHead.ts. His
 			// face's drawing not painted at all - only for what has no card to
 			// draw him with depth.)
 			const sprite = await faceSprite(face, colors, capOn, !!deep);
 			if (deep) {
-				sprite.plain = await standIn(face);
+				await standIn(
+					sprite,
+					face,
+					deep,
+					withDeep === true ? (over) => ask(over, "small") : undefined,
+				);
 			}
 			if (withTex) {
 				sprite.tex = await faceTex(face, colors, capOn);

@@ -54,10 +54,23 @@ export const cappedHead = async (
 			trim: bytesOf(cap.trim),
 			crest,
 		};
-		const plain = await standIn(under);
-		sprite.plain = plain && { ...plain, cap: hat };
 		// (His hair under it as painted, not grown - see hairGrown.ts.)
-		void loadHeadDeep(under, colors, false, false, false).then((deep) => {
+		const ask = (signal?: AbortSignal, near?: "small") =>
+			loadHeadDeep(
+				under,
+				colors,
+				false,
+				false,
+				false,
+				true,
+				1,
+				signal,
+				false,
+				near,
+			);
+		const whole = ask();
+		await standIn(sprite, under, whole, (over) => ask(over, "small"), hat);
+		void whole.then((deep) => {
 			if (deep) {
 				deep.cap = hat;
 				sprite.deep = deep;
