@@ -734,7 +734,11 @@ describe("on through the catch", () => {
 						{ ...run(750, 1000, 36.5, 35), anim: "dribble", v0: entry, v1: entry },
 					);
 					tight.start = { ...tight.moves[0]!.from };
+					const oneSided = structuredClone(tight);
+					delete oneSided.moves[3]!.v0;
+					throughJumpers(new Map([[5, oneSided]]), sequence);
 					throughJumpers(new Map([[5, tight]]), sequence);
+					assert.deepEqual(oneSided.moves, tight.moves);
 					let clock = 300;
 					for (const step of tight.moves.slice(0, 4)) {
 						assert.strictEqual(step.t0, clock);

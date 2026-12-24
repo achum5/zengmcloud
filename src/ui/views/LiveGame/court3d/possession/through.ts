@@ -2939,9 +2939,18 @@ export const throughJumpers = (
 				}
 			}
 		}
-		const A = merged ?? staged;
-		// A merged approach starts at the drive, before any redundant waypoints.
+		// Resolve a one-sided cut before pricing the final acceleration
+		// and braking ramps. Keep the candidate separate until landing fits.
+		const withCutSpeed = (drive: Move, index: number) => {
+			const prev = moves[index - 1];
+			return drib && !reception && drive.anim === "dribble" &&
+				drive.v0 === undefined && !drive.steady && drive.face === undefined &&
+				prev?.v1 && canJoinDrive(tr, dribbleStart(ball, b), prev, drive, prev.v1)
+				? { ...drive, v0: prev.v1 } : drive;
+		};
 		const approachIndex = merged ? mergeFrom : a;
+		const original = merged ?? staged;
+		const A = original && !pullUp && !hop ? withCutSpeed(original, approachIndex) : original;
 		const came =
 			!hop &&
 			A !== undefined &&
@@ -3215,16 +3224,10 @@ export const throughJumpers = (
 			const index = pullUp && (A.t0 === ball[b + 1]?.t0 || A.t0 >= f.t0 - 600)
 				? entryIndex
 				: approachIndex;
-			const drive = merged ?? moves[index];
+			const drive = index === approachIndex ? A : merged ?? moves[index];
 			if (drive?.anim === "dribble") {
 				const start = dribbleStart(ball, b);
-				const prev = moves[index - 1];
-				// A separate gather can leave the final drive with only
-				// the preceding cut's exit speed. Stage it until timing fits.
-				const approach = drive.v0 === undefined && !drive.steady &&
-					drive.face === undefined && prev?.v1 &&
-					canJoinDrive(tr, start, prev, drive, prev.v1)
-					? { ...drive, v0: prev.v1 } : drive;
+				const approach = withCutSpeed(drive, index);
 				const lead = driveLead(tr, index, approach, start);
 				if (lead) {
 					const apply = lead.fit(drive.t0, 1) ??
@@ -3248,6 +3251,9 @@ export const throughJumpers = (
 				A.t1 = off;
 				A.v1 = vd;
 				fitStride(A);
+				if (original && A !== original) {
+					Object.assign(original, A);
+				}
 			}
 		} else {
 			laid.push({
