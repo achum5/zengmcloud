@@ -15,8 +15,11 @@ import {
 	dropStagedCourt,
 	leftToBuild,
 	pagePlaying,
+	quietPicture,
 	stageAhead,
 	stageCourt,
+	stageFirst,
+	stageSoon,
 	stagingWantsMore,
 } from "./stageCourt.ts";
 import { startsOf } from "./starts.ts";
@@ -195,6 +198,136 @@ describe("3D: a game's parts saved on the device", () => {
 		assert.strictEqual(asked(66), partsOf(events).length);
 	}, 120_000);
 
+	test("likely to be next, a picture playing on a phone: those parts of it saved, no more", async () => {
+		vi.stubGlobal("navigator", {
+			userAgent: "iPhone",
+			maxTouchPoints: 5,
+			hardwareConcurrency: 4,
+		});
+		assert.isFalse(quietPicture());
+		const over = pagePlaying();
+		assert.isTrue(quietPicture());
+		const next = { ...input, gid: 68 };
+		const parts = partsOf(events);
+		assert.isAbove(parts.length, 3);
+		const go = new AbortController();
+		assert.isTrue(
+			await stageSoon(
+				next,
+				() => ({ at: 1, through: 2 }),
+				() => 2,
+				go.signal,
+			),
+		);
+		assert.strictEqual(await leftToBuild(next, 1, 2), 0);
+		assert.isAbove(await leftToBuild(next, 1), 0);
+		const staged = new Set(
+			StagingWorker.asked.filter((a) => a.gid === 68).map((a) => a.part!.from),
+		);
+		assert.sameMembers([...staged], [parts[1]!.from, parts[2]!.from]);
+		// (Further on later: only what isn't here.)
+		StagingWorker.asked = [];
+		assert.isTrue(
+			await stageSoon(
+				next,
+				() => ({ at: 2, through: 3 }),
+				() => 2,
+				go.signal,
+			),
+		);
+		assert.sameMembers(
+			[...new Set(StagingWorker.asked.map((a) => a.part!.from))],
+			[parts[3]!.from],
+		);
+		// (Nor any of it once it is there.)
+		StagingWorker.asked = [];
+		assert.isTrue(
+			await stageSoon(
+				next,
+				() => ({ at: 1, through: 3 }),
+				() => 2,
+				go.signal,
+			),
+		);
+		assert.strictEqual(asked(68), 0);
+		// (Its page up: the very game, those parts read back.)
+		over();
+		const seen: Staged[] = [];
+		await stageCourt(next, {
+			more: (tl) => seen.push(tl),
+			wants: () => ({ at: 1 }),
+		});
+		await until(() => seen.length > 0 && seen.at(-1)!.upTo === undefined);
+		assert.strictEqual(asked(68), parts.length - 4);
+	}, 120_000);
+
+	test("likely to be next, not wanted any more: not gone on with", async () => {
+		const next = { ...input, gid: 69 };
+		const over = pagePlaying();
+		const go = new AbortController();
+		const all = stageSoon(
+			next,
+			() => ({ at: 0, through: 3 }),
+			() => 2,
+			go.signal,
+		);
+		await until(() => asked(69) > 0);
+		go.abort();
+		assert.isFalse(await all);
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		assert.isBelow(asked(69), 4);
+		// (Nor beside another game's page, building what that comes up on.)
+		const again = stageSoon(
+			{ ...input, gid: 70 },
+			() => ({ at: 0, through: 3 }),
+			() => 2,
+			new AbortController().signal,
+		);
+		await until(() => asked(70) > 0);
+		const page = new AbortController();
+		const first = stageFirst(
+			{ ...input, gid: 71 },
+			0,
+			() => {},
+			page.signal,
+			() => 1,
+		);
+		assert.isFalse(await again);
+		assert.strictEqual(await first, "staged");
+		page.abort();
+		// (Begun from further on than its own page then is: that part too, before
+		// its picture comes up.)
+		const parts = partsOf(events);
+		const next2 = { ...input, gid: 72 };
+		const soon = stageSoon(
+			next2,
+			() => ({ at: 2, through: 3 }),
+			() => 2,
+			new AbortController().signal,
+		);
+		await until(() => asked(72) > 0);
+		const its = new AbortController();
+		assert.strictEqual(
+			await stageFirst(
+				next2,
+				1,
+				() => {},
+				its.signal,
+				() => 2,
+			),
+			"staged",
+		);
+		await soon;
+		const tl = await stageCourt(next2, {
+			more: () => {},
+			signal: its.signal,
+			wants: () => ({ at: 1, through: 2 }),
+		});
+		assert.isAtMost(haveOf(tl)!.line, parts[1]!.to);
+		its.abort();
+		over();
+	}, 120_000);
+
 	test("staged ahead, no longer wanted as it is about to begin: not begun", async () => {
 		const ahead = { ...input, gid: 67 };
 		let said = false;
@@ -239,7 +372,7 @@ describe("3D: a game's parts saved on the device", () => {
 	}, 120_000);
 
 	test.each([
-		["a phone", true, 3],
+		["a phone", true, 6],
 		["a computer", false, 8],
 	])(
 		"%s: the last few games kept, the oldest let go of",

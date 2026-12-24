@@ -15,9 +15,11 @@ import { partsOf, stagedSpan, type Staged } from "./parts.ts";
 //
 // (How long that takes: joinTime.ts.)
 
-// (A part of a game watched with nothing to hurry it, or not much less: see
-// ClockJoin's hand.)
-const PART_MS = 30_000;
+// (As much time in hand as a part of a game watched with nothing to hurry it
+// is, for what a builder does meanwhile: see ClockJoin's hand. A turn of four
+// laid out, a fresh builder up and the first of them played out are some 7 s of
+// it, on Alex's iPhone.)
+const PART_MS = 15_000;
 
 // How much of a game is staged: from the part with this line, through all
 // before that one.
@@ -50,7 +52,28 @@ export type ClockJoin = {
 	// ahead.ts, buildFirst.ts: in on it where the clock is.)
 	left: number;
 	// As it was found to be, before any of it was asked for here: aimed anew.
-	found: (left: number) => void;
+	// (`left`: of what its picture comes up on. `rest`: of all of it from there
+	// on, for one that falls behind the clock later.)
+	found: (left: number, rest?: number) => void;
+};
+
+// SO MUCH OF IT IN HAND AND NO MORE, where the picture may be on another game
+// in a few seconds (see nextUp.ts): through the part the clock is in `most` ms
+// from now, and again that far once there are only `least` left of it - a good
+// many parts at a time, for each go costs a fresh builder its code to compile
+// (see stager.ts's TURN_PER). Those `least` first, on their own.
+export const makeReach = (
+	on: (now: number) => number,
+	least: number,
+	most: number,
+) => {
+	let far = -1;
+	return (now: number): number => {
+		if (on(now + least) > far) {
+			far = on(now + (far < 0 ? least : most));
+		}
+		return far;
+	};
 };
 export const makeClockJoin = (game: ClockGame, events: any[]): ClockJoin => {
 	const lines = clockGameLines(game, events);
@@ -63,6 +86,7 @@ export const makeClockJoin = (game: ClockGame, events: any[]): ClockJoin => {
 		return k < 0 ? last : k;
 	};
 	let aim: number | undefined;
+	let rest = 1;
 	const join = (now: number, have: Have | undefined, takes: number) => {
 		const at = on(now);
 		let next = 0;
@@ -76,7 +100,7 @@ export const makeClockJoin = (game: ClockGame, events: any[]): ClockJoin => {
 		}
 		// (Kept to till the clock is past it: the time to build it goes by.)
 		if (aim === undefined || at > aim || (have && aim <= next)) {
-			aim = Math.max(at, on(now + takes * whole.left));
+			aim = Math.max(at, on(now + takes * (have ? rest : whole.left)));
 		}
 		return aim;
 	};
@@ -91,8 +115,9 @@ export const makeClockJoin = (game: ClockGame, events: any[]): ClockJoin => {
 				: Math.max(0, game.endsAt - now) / PART_MS;
 		},
 		left: 1,
-		found: (left: number) => {
+		found: (left: number, all = left) => {
 			whole.left = left;
+			rest = all;
 			aim = undefined;
 		},
 	});

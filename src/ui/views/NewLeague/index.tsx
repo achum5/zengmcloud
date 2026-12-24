@@ -57,6 +57,7 @@ import { orderBy } from "../../../common/utils.ts";
 import { analyticsEventLocal } from "../../../common/analyticsEventLocal.ts";
 import { choice } from "../../../common/random.ts";
 import { generateRoomCode, roomCodeWarning } from "../../../common/roomCode.ts";
+import { decodeSyncInvite } from "../../../common/syncInvite.ts";
 import { realContinents } from "../../../common/geographicCoordinates.ts";
 import type {
 	NewLeagueSettings,
@@ -1063,6 +1064,20 @@ const NewLeague = (props: View<"newLeague">) => {
 			}
 		}
 
+		// (Before the league is made: an invite that can't be read makes none.)
+		let room: ReturnType<typeof decodeSyncInvite> | undefined;
+		if (roomMode !== "none" && roomCode.trim() !== "") {
+			try {
+				room = decodeSyncInvite(roomCode);
+			} catch (error) {
+				showNotification({
+					type: "error",
+					text: error.message,
+				});
+				return;
+			}
+		}
+
 		dispatch({
 			type: "submit",
 		});
@@ -1160,10 +1175,11 @@ const NewLeague = (props: View<"newLeague">) => {
 			// that room once the league loads (pendingJoin marks it as an explicit,
 			// binding-capable join); blank scrubs any stored session a previous file
 			// with this (possibly recycled) lid left behind.
-			const roomCodeTrimmed = roomMode === "none" ? "" : roomCode.trim();
-			if (roomCodeTrimmed) {
+			if (room) {
 				setStoredSync(lid, {
-					code: roomCodeTrimmed,
+					code: room.code,
+					// An invite names the project its room is in.
+					firebaseConfig: room.config,
 					// Whoever creates the room runs it; a joiner only sims if they
 					// said so.
 					isHost: roomMode === "create" ? true : roomIsHost,

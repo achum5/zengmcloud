@@ -1,5 +1,6 @@
 import { coarseHere, workerScript } from "./here.ts";
 import { PHONE_TAB_MB } from "./phoneBudget.ts";
+import { haveOf } from "./clockJoin.ts";
 import {
 	compileStaged,
 	type CourtInput,
@@ -259,13 +260,17 @@ export type StagingWatch = {
 // `hand`: how many parts' worth of time there is before it needs part `k` -
 // for a game that goes by a clock, not by how long its parts take to watch
 // (see clockJoin.ts).
+// `soon`: not on the screen, only likely to be next (see stageSoon) - never so
+// urgent as what the picture is about to run out of.
 export type Wants = {
 	at: number;
 	held?: boolean;
 	through?: number;
 	waits?: boolean;
 	hand?: (k: number) => number;
+	soon?: boolean;
 };
+const SOON_HAND = 1;
 
 // A GAME STAGED A PIECE AT A TIME, STRAIGHT ON. Its parts are pieces of a
 // few minutes (see parts.ts), each the director's own going on from where
@@ -417,6 +422,15 @@ export const gameComing = (): (() => void) => {
 // in - and whether any of their pages' own start is still under way. With
 // no watcher at all (a game staged ahead, or kept once its page is gone),
 // all of it, on from what there is.
+// (Its page up, only what that wants counts: not the piece that was to be in
+// hand for it - see stageSoon.)
+const wantedBy = (st: Staging): Wants[] => {
+	const all = [...st.watching].map(
+		(one): Wants => one.w?.wants?.() ?? { at: 0 },
+	);
+	const pages = all.filter((w) => !w.soon);
+	return pages.length > 0 ? pages : all;
+};
 const wantsOf = (
 	st: Staging,
 ): {
@@ -429,8 +443,7 @@ const wantsOf = (
 	let held = false;
 	let through = 0;
 	let waits = false;
-	for (const one of st.watching) {
-		const w: Wants = one.w?.wants?.() ?? { at: 0 };
+	for (const w of wantedBy(st)) {
 		at = Math.min(at ?? Infinity, w.at);
 		held ||= w.held === true;
 		waits ||= w.waits === true;
@@ -983,8 +996,10 @@ const run = async (
 		const { at = 0, waits } = wantsOf(st);
 		const parts = Math.max(0, k - at - (waits && at <= last ? 1 : 0));
 		return Math.min(
-			parts,
-			...[...st.watching].map((one) => one.w?.wants?.()?.hand?.(k) ?? parts),
+			...wantedBy(st).map((w) => {
+				const hand = w.hand?.(k) ?? parts;
+				return w.soon ? Math.max(SOON_HAND, hand) : Math.min(parts, hand);
+			}),
 		);
 	};
 	// (Parts being looked for on this device: about to be asked for.)
@@ -1329,14 +1344,21 @@ const run = async (
 					st.quiet?.();
 				}
 				// (Its builder as good as up meanwhile, as far as the page's
-				// room goes: see held.ts buildWaits.)
-				const waits =
-					starting || last + 1 < parts.length ? buildWaits() : undefined;
+				// room goes: see held.ts buildWaits. Not where the page has all
+				// of it that it wants for now.)
+				const about = () =>
+					starting ||
+					buildingFirst > 0 ||
+					(last + 1 < parts.length && wantsOf(st).held);
+				const was = about();
+				const waits = was ? buildWaits() : undefined;
 				waiting = true;
 				try {
 					await once(
 						st,
-						() => nextPart(st, first, last, parts.length) !== undefined,
+						() =>
+							nextPart(st, first, last, parts.length) !== undefined ||
+							about() !== was,
 					);
 				} finally {
 					waiting = false;
@@ -1887,6 +1909,13 @@ export const stageFirst = async (
 	const from = parts[at]?.from ?? 0;
 	const to = (parts[through()] ?? parts.at(-1)!).to + 1;
 	const lines = Math.max(1, to - from);
+	// (Every builder there is to it, now: the others that might have been next
+	// put aside, as far as they are.)
+	for (const [soonKey, putAside] of soonNow) {
+		if (soonKey !== key) {
+			putAside();
+		}
+	}
 	buildingFirst += 1;
 	try {
 		return await builtFirst(
@@ -1975,8 +2004,13 @@ const builtFirst = async (
 		return undefined;
 	}
 	// (Enough of it in - or all of it, from the part it began at, and each
-	// part's strides.)
-	const isIn = () => (st.sofar?.upTo ?? Infinity) >= to;
+	// part's strides. From its page's part on: one likely to be next may have
+	// begun further on - see stageSoon.)
+	const lastOfIt =
+		partsOf(full.events).find((part) => part.from >= from)?.to ?? Infinity;
+	const isIn = () =>
+		(st.sofar?.upTo ?? Infinity) >= to &&
+		(haveOf(st.sofar)?.line ?? 0) <= lastOfIt;
 	const whole = to >= full.events.length;
 	await once(
 		st,
@@ -1994,15 +2028,16 @@ const builtFirst = async (
 	return "staged";
 };
 
-// How much of a game, from this part on, is still to be built: 1, all of it;
-// 0, it is all saved here (see ahead.ts). (By its lines: what a part takes to
-// build goes by them.)
+// How much of a game, from this part on (`through` that one), is still to be
+// built: 1, all of it; 0, it is all saved here (see ahead.ts). (By its lines:
+// what a part takes to build goes by them.)
 export const leftToBuild = async (
 	input: CourtInput,
 	at: number,
+	through = Infinity,
 ): Promise<number> => {
 	const full = fullOf(input);
-	const parts = partsOf(full.events).slice(at);
+	const parts = partsOf(full.events).slice(at, through + 1);
 	const left = await notSaved(savedGameOf(keyOf(full), full.gid), parts);
 	const linesOf = (some: readonly CourtPart[]) =>
 		some.reduce((sum, { from, to }) => sum + to - from + 1, 0);
@@ -2062,4 +2097,72 @@ export const stageAhead = async (
 		staged.putDown();
 	}
 	return true;
+};
+
+// THE GAMES LIKELY TO BE NEXT, A PIECE OF EACH IN HAND (see nextUp.ts): parts
+// `at` through `through` of a game not on the screen - as they are by now, the
+// league's clock going on meanwhile, with this much of it staged - built beside
+// the picture of the one that is and saved on this device, by the one builder
+// there is for that, in turn with that game's own parts, those going first
+// whenever they are needed sooner (`hand`: see Wants). Then let go of here: read back once its
+// page comes up (see savedParts.ts) - or, its page up meanwhile, the page's from
+// then on. (Another game's page up, building what its picture comes up on: put
+// aside, the parts in kept.) Whether they are all here.
+const soonNow = new Map<string, () => void>();
+export const quietPicture = () =>
+	playingNow.size > 0 && startingNow.size === 0 && buildingFirst === 0;
+export const stageSoon = async (
+	input: CourtInput,
+	wants: (sofar: Staged | undefined) => { at: number; through: number },
+	hand: (k: number) => number,
+	signal: AbortSignal,
+): Promise<boolean> => {
+	const now = wants(undefined);
+	if ((await leftToBuild(input, now.at, now.through)) === 0) {
+		return true;
+	}
+	const full = fullOf(input);
+	const key = keyOf(full);
+	if (
+		signal.aborted ||
+		!quietPicture() ||
+		kept?.key === key ||
+		[...watchedNow].some((st) => st.key === key)
+	) {
+		return false;
+	}
+	const parts = partsOf(full.events);
+	const st = begin(full, key, undefined, Promise.resolve());
+	st.rank = 1;
+	st.saves = parts;
+	const mine = new AbortController();
+	const stop = () => mine.abort();
+	signal.addEventListener("abort", stop, { once: true });
+	soonNow.set(key, stop);
+	let failed = false;
+	const fail = () => {
+		failed = true;
+		stagingWantsMore();
+	};
+	st.first.catch(fail);
+	watch(st, {
+		more: stagingWantsMore,
+		fail,
+		signal: mine.signal,
+		wants: () => ({ ...wants(st.sofar), hand, soon: true }),
+	});
+	const allIn = () =>
+		st.sofar !== undefined &&
+		(st.sofar.upTo ?? Infinity) >
+			(parts[wants(st.sofar).through] ?? parts.at(-1)!).to &&
+		st.asked.size === 0;
+	// (Its page up: the page's from here on.)
+	const taken = () => st.watching.size > 1;
+	await once(st, () => failed || mine.signal.aborted || taken() || allIn());
+	const done = !failed && !st.off && allIn();
+	signal.removeEventListener("abort", stop);
+	soonNow.delete(key);
+	// (No page watching it, it goes with this: see watch.)
+	stop();
+	return done;
 };

@@ -1,4 +1,5 @@
 import { GRAVITY } from "../bounce.ts";
+import type { AnimName } from "../poses.ts";
 import { hash01 } from "../stepper.ts";
 
 // THE ALLEY-OOP: a finish at the rim off a mate's pass, the pass a lob that
@@ -47,17 +48,17 @@ const LOB_AIR_MS = 310;
 const LOB_AIR_FT = 20.6;
 const LOB_AIR_LEAST = 450;
 const LOB_AIR_MOST = 1000;
-// Caught up in his jump, this far (0 to 1) from leaving the floor to the
-// top: just short of it, as the director's dunk lob has it (DUNK_CATCH,
-// 0.376 of the act: off the floor at 0.16, at the top at 0.4). NBA, 24
-// alley-oop dunks: caught 10.1 to 12.5 ft up, half of them under 10.9;
-// ours 10.7 to 10.9 - all of them caught at the one moment of it, 0.38 s off
-// the floor, and down 0.12 s later. Men catch it any time on their way up:
-// one on film 0.1 s off the floor, back behind his head with it and down 0.4 s
-// later. So anywhere from here to there, each his own - no sooner, or the
-// least of the jumps has it well under the 10 ft none of theirs were (0.42:
-// 9.1; 0.6: 9.38).
-const LOB_CATCH: [number, number] = [0.65, 0.92];
+// Caught on his way up, and down through the rim this much later (ms). NBA, 24
+// alley-oop dunks: caught 10.1 to 12.5 ft up, half of them under 10.9; and off
+// film (nine of them, a frame at a time): in his hands 0.05 to 0.2 s after he
+// leaves the floor, never waited for at the top of his jump, drawn back or
+// down by his ear and thrown down 0.15 to 0.35 s after that. Any sooner than
+// this and ours - their arms short for it - would have it well under 10 ft: a
+// man on his way up is as far under the top of his jump so long before it,
+// whoever he is and however high he goes.
+const LOB_CARRY: [number, number] = [150, 235];
+// (Nor any sooner than this far, 0 to 1, from leaving the floor to the top.)
+const LOB_CATCH_LEAST = 0.4;
 // The passer has had it this long at the least before he throws it (ms):
 // up over his head with it (LOB_WIND), not flicked on off the catch.
 export const LOB_HELD = 400;
@@ -84,6 +85,10 @@ export const lobOdds = (his: number, passer: number, pace: number): number => {
 const LOB_BOTH = 0.5;
 export const lobBoth = (shooter: number, release: number): boolean =>
 	hash01(shooter * 71 + 13, Math.round(release)) < LOB_BOTH;
+// (What he goes up for one with: nothing he would be swinging the ball round
+// for, or turning round himself, as it got to him.)
+export const lobDunk = (anim: AnimName): AnimName =>
+	anim === "windmill" ? "tomahawk" : anim === "dunk360" ? "dunk" : anim;
 // This one's draw (0 to 1), a lob where it is under those odds: the same
 // play, the same draw.
 export const lobDraw = (shooter: number, passer: number, release: number) =>
@@ -196,11 +201,12 @@ export const lobCatchOf = (act: {
 			off = i;
 		}
 	}
-	const u0 = k[off]![0];
-	const [a, b] = LOB_CATCH;
-	const up = a + (b - a) * hash01(311, Math.round(act.t0));
-	const u = u0 + up * (k[top]![0] - u0);
-	return top > off ? act.t0 + u * (act.t1 - act.t0) : undefined;
+	const at = (i: number) => act.t0 + k[i]![0] * (act.t1 - act.t0);
+	const [a, b] = LOB_CARRY;
+	const carry = a + (b - a) * hash01(311, Math.round(act.t0));
+	return top > off
+		? Math.max(at(off) + LOB_CATCH_LEAST * (at(top) - at(off)), at(top) - carry)
+		: undefined;
 };
 
 // How long a lob that long (ft) is in the air (ms).

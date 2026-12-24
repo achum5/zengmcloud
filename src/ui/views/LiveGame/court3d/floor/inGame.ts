@@ -85,7 +85,7 @@ import {
 	STEP_MS as CUT_STEP_MS,
 	toMoves,
 } from "../stepper.ts";
-import { goesOffOne, letGoBy } from "../dunkUp.ts";
+import { goesOffOne, letGoBy, meetsLob } from "../dunkUp.ts";
 import {
 	BOX_FROM,
 	BOX_LEAST,
@@ -158,6 +158,7 @@ import {
 	laidGo,
 	laidOff,
 	lobBoth,
+	lobDunk,
 	lobCatchOf,
 	lobDraw,
 	lobOdds,
@@ -2816,6 +2817,8 @@ const airOf = (a: Act): [number, number] | undefined => {
 		? [a.t0 + a.jump[0] * span, a.t0 + a.jump[1] * span]
 		: undefined;
 };
+// (When his feet leave the floor.)
+const leavesAt = (a: Act): number => airOf(a)?.[0] ?? a.t0;
 const intoHisFlight = (
 	tl: CourtTimeline,
 	win: ShotWindow,
@@ -2874,7 +2877,7 @@ const intoHisFlight = (
 	const F = spot(up);
 	const F0 = spot(up - STEP);
 	// (A dunk off one foot or both, by how fast the floor really has him come
-	// in to it: see dunkUp.ts. One thrown up to him he goes up off both for.)
+	// in to it: see dunkUp.ts.)
 	if (act?.rim && act.zKeys) {
 		if (act.caught === undefined && goesOffOne(win.shooter, act.t0, pace)) {
 			act.oneFoot = true;
@@ -7117,12 +7120,22 @@ export const spliceFloor = (
 					thrown.look = { ...rim };
 					setAfter(sets, passer, had, thrown);
 					delete act.caught;
-					delete act.oneFoot;
-					// (Not a slam swung from back behind his head: that one is still
-					// back there as the lob gets to him, and he caught it at the
-					// height of his ear.)
-					if (act.anim === "tomahawk" || act.anim === "windmill") {
-						act.anim = "dunk1";
+					// Up for it off one foot or both, by how fast he comes in to it
+					// (see dunkUp.ts), and there with his hands up as it comes.
+					if (act.rim && act.zKeys) {
+						const off = leavesAt(act);
+						const a = floorOf(ks, off - RUN_IN - RUN_IN_OVER);
+						const b = floorOf(ks, off - RUN_IN);
+						const pace =
+							Math.hypot(b.x - a.x, b.y - a.y) / (RUN_IN_OVER / 1000);
+						if (goesOffOne(win.shooter, act.t0, pace)) {
+							act.oneFoot = true;
+						} else {
+							delete act.oneFoot;
+						}
+						act.thrownUp = true;
+						act.clock = meetsLob(act.clock, (Tc - act.t0) / (act.t1 - act.t0));
+						act.anim = lobDunk(act.anim);
 					}
 					if (act.anim === "dunk1" && lobBoth(win.shooter, R)) {
 						act.anim = "dunk";
@@ -7140,9 +7153,11 @@ export const spliceFloor = (
 			}
 		}
 	});
-	// (Not one the passer could get off, as it turned out: his plain layup.)
+	// (Not one the passer could get off, as it turned out: his plain layup, or
+	// his plain dunk.)
 	if (!lobbed) {
 		laid?.undo();
+		delete fin?.act.thrownUp;
 	}
 	// The throw that loses it - a pass picked off, one thrown away - off his
 	// dribble: in his hands as the director's throw of it begins (his arms

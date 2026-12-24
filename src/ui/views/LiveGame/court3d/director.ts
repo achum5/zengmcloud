@@ -231,6 +231,7 @@ import {
 	releaseAt,
 	type ActKeys,
 	dunkKeysOf,
+	LOB_MET,
 	keyedPose,
 	shotWith,
 	type ShotArms,
@@ -430,7 +431,7 @@ import {
 	passSide,
 	passWay,
 } from "./learned/overTop.ts";
-import { lobAir } from "./learned/lobs.ts";
+import { lobAir, lobDunk } from "./learned/lobs.ts";
 import { passAirMs, passRoll } from "./learned/passAir.ts";
 import { type LaneSet, setOnTheLane } from "./laneSet.ts";
 
@@ -653,6 +654,9 @@ export type Act = {
 	// A dunk he goes up for off the one foot, as men on the run do (see
 	// dunkUp.ts) - the same act: only the picture of it differs.
 	oneFoot?: true;
+	// A dunk off a lob, up in the air for it as it gets to him: there as
+	// his move has it in his hands (see LOB_MET in poses.ts).
+	thrownUp?: true;
 };
 // Something he says with an arm while the rest of him goes on with whatever
 // it is doing - running, sliding, dribbling: a point (at the man he has, or
@@ -19077,7 +19081,7 @@ class Director {
 		const flight = (x: number) =>
 			Math.max(700, 380 + dist(this.posAt(lobber, x), rim) * 20);
 		const lead =
-			alongClock(this.dunkTimes(shooter, 0, "lob"), DUNK_CATCH, 0) +
+			alongClock(this.dunkTimes(shooter, 0, "lob"), LOB_MET, 0) +
 			60 -
 			RELEASE_MS -
 			OVERHEAD_WIND -
@@ -20015,21 +20019,20 @@ class Director {
 		// A slam when the words say so: "throws it down", "blocked the dunk
 		// attempt", "blows the dunk".
 		const dunk = slam;
-		// (Off one foot on the run - not up for a lob, off a move on the block
-		// or straight back up with a board, both feet under him.)
+		// (Off one foot on the run - not off a move on the block or straight
+		// back up with a board, both feet under him.)
 		const oneFoot =
 			dunk &&
-			lobber === undefined &&
 			!putback &&
 			postMove === undefined &&
 			goesOffOne(shooter, gather, this.paceInto(shooter, gather));
-		// The lob, timed to meet him at the top of his jump.
+		// The lob, timed to meet him on his way up.
 		const caught =
 			lobber === undefined
 				? -Infinity
 				: gather +
 					(dunk
-						? alongClock(this.dunkTimes(shooter, 0, "lob"), DUNK_CATCH, 0)
+						? alongClock(this.dunkTimes(shooter, 0, "lob"), LOB_MET, 0)
 						: 760 * 0.45);
 		if (lobber !== undefined) {
 			const catchT = caught;
@@ -20074,7 +20077,8 @@ class Director {
 			for (const d of met ? [] : this.slots(other(team))) {
 				room = Math.min(room, dist(this.posAt(d, gather), P1));
 			}
-			const own = this.dunkFor(shooter, turnOf(shooter * 5 + 3, turn), room);
+			const picked = this.dunkFor(shooter, turnOf(shooter * 5 + 3, turn), room);
+			const own = lobber === undefined ? picked : lobDunk(picked);
 			// (Blocked, not a slam swung from back behind his head: it is
 			// met at the top, and that one is still back there then.)
 			const anim: AnimName =
@@ -20086,7 +20090,8 @@ class Director {
 						: own;
 			// How he goes up for it, and when each part of it comes.
 			const drawn = ownWay(anim, shooter, gather);
-			const keys = dunkKeysOf(drawn, oneFoot, hang);
+			const lobbedUp = lobber !== undefined;
+			const keys = dunkKeysOf(drawn, oneFoot, hang, lobbedUp);
 			const timesOf = (on: boolean) =>
 				this.dunkTimes(
 					shooter,
@@ -20096,7 +20101,7 @@ class Director {
 						: SHOW_DUNKS.has(anim)
 							? "show"
 							: "plain",
-					oneFoot,
+					oneFoot && lobber === undefined,
 					on,
 					lobber !== undefined ? undefined : slamLeap(drawn, keys),
 				);
@@ -20350,7 +20355,7 @@ class Director {
 					{
 						gather,
 						times: on === hang ? times : timesOf(on),
-						keys: on === hang ? keys : dunkKeysOf(drawn, oneFoot, on),
+						keys: on === hang ? keys : dunkKeysOf(drawn, oneFoot, on, lobbedUp),
 						top,
 						has,
 						lets,
@@ -20372,6 +20377,7 @@ class Director {
 				},
 				clock: go.clock,
 				...(oneFoot ? { oneFoot: true as const } : {}),
+				...(lobbedUp ? { thrownUp: true as const } : {}),
 			});
 			// (From further out than a gather's steps cover in the time, he
 			// sets off for it sooner - as soon as he is free to - not shot

@@ -277,7 +277,6 @@ import {
 	type Film,
 	BLOCK,
 	DUNK,
-	LOB,
 	finishFor,
 	finishesNow,
 	filmTurnAt,
@@ -3007,17 +3006,17 @@ const filmed = new WeakMap<Act, { v: number; film: Film | undefined }>();
 // laid out again, the same, if it is ever looked back at.)
 const FILMS_KEPT = 4;
 const filmedLast: Act[] = [];
-// (Whether an act is a finish at the rim film can play: a layup - not one
-// off a lob, there is none of those - or a dunk
-// - up at the rim, the heights of it its own.)
+// (Whether an act is a finish at the rim film can play: a layup, or a dunk -
+// up at the rim, the heights of it its own. Not one off a lob: he goes up for
+// those with nothing in his hands, his arms his own - see LOB_UP_N.)
 const filmable = (act: Act): boolean =>
 	(act.jump !== undefined &&
 		act.lobbed === undefined &&
 		LAYUPS.has(act.anim)) ||
-	(act.rim !== undefined && act.zKeys !== undefined) ||
+	(act.rim !== undefined &&
+		act.zKeys !== undefined &&
+		act.thrownUp === undefined) ||
 	act.anim === "chaseDown";
-// (Thrown straight down in both hands.)
-const LOB_DUNKS = new Set<AnimName>(["dunk", "dunkKnee"]);
 // (His hands on the rim after it, or on through it - see Act.rim.)
 const hungOn = (act: Act): boolean => (act.rim?.grip.length ?? 0) > 0;
 const filmedKeys = (
@@ -3046,17 +3045,12 @@ const filmedKeys = (
 		// (Let go as the ball leaves his hand - up out of it to the rim, or
 		// thrown down through it.)
 		let release: number | undefined;
-		// (Off a lob, in both hands: the ball on its way to him as he goes up.)
-		let lob = false;
 		for (
 			let i = ballIndexAt(tl, tOff);
 			i < tl.ball.length && tl.ball[i]!.t0 < act.t1;
 			i++
 		) {
 			const s = tl.ball[i]!;
-			if (s.kind === "fly" && "pid" in s.to && s.to.pid === tr.pid) {
-				lob = dunk && s.t1 > tOff + 60 && LOB_DUNKS.has(anim);
-			}
 			if (s.kind === "fly" && "pid" in s.from && s.from.pid === tr.pid) {
 				release = (s.t0 - act.t0) / ms;
 				break;
@@ -3093,13 +3087,7 @@ const filmedKeys = (
 						Math.hypot(then.x - was.x, then.y - was.y) /
 							(FINISH_PACE_MS / 1000),
 						hash01(tr.pid + 0.25, act.t0 / 1000),
-						lob
-							? LOB
-							: dunk
-								? DUNK
-								: act.anim === "chaseDown"
-									? BLOCK
-									: undefined,
+						dunk ? DUNK : act.anim === "chaseDown" ? BLOCK : undefined,
 						dunk ? dunkKeysOf(anim, act.oneFoot, hungOn(act)) : undefined,
 					)
 				: undefined;
@@ -6692,15 +6680,13 @@ const hisStoppageAt = (
 	}
 	let his = men.get(pid);
 	if (!his) {
-		his = all.map(
-			([t0, t1, lead]): Stoppage => [
-				t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
-				t1,
-				lead === FOR_GOOD
-					? FOR_GOOD
-					: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
-			],
-		);
+		his = all.map(([t0, t1, lead]): Stoppage => [
+			t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
+			t1,
+			lead === FOR_GOOD
+				? FOR_GOOD
+				: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
+		]);
 		men.set(pid, his);
 	}
 	return inStoppage(his, t);
@@ -9015,7 +9001,7 @@ const doingNow = (
 			fallKeys(act) ??
 			filmedKeys(tl, tr, act, anim)?.keys ??
 			(act.rim && act.zKeys
-				? dunkKeysOf(anim, act.oneFoot, hungOn(act))
+				? dunkKeysOf(anim, act.oneFoot, hungOn(act), act.thrownUp)
 				: undefined);
 		if (anim === "chairSit") {
 			({ anim, phase } = huddleSat(tl, pid, act, t));
@@ -14507,7 +14493,7 @@ const ownFeetAt = (
 		? keyedSmooth(film.keys, actClock(act, u))
 		: act.rim && act.zKeys
 			? keyedSmooth(
-					dunkKeysOf(anim, act.oneFoot, hungOn(act)),
+					dunkKeysOf(anim, act.oneFoot, hungOn(act), act.thrownUp),
 					actClock(act, u),
 				)
 			: poseNow(
@@ -15334,7 +15320,7 @@ export const keptStepsOf = (
 	a: Float64Array,
 ): { a: Float64Array; at: Map<string, number> } => {
 	const at = new Map<string, number>();
-	for (let i = 0; i < a.length; ) {
+	for (let i = 0; i < a.length;) {
 		at.set(`${a[i]}|${a[i + 1]}`, i);
 		i +=
 			KEPT_SPAN + KEPT_STEP * (a[i + 2]! + a[i + 3]!) + KEPT_ROUND * a[i + 4]!;

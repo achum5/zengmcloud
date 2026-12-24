@@ -131,6 +131,31 @@ export const setWatchedNext = (gids: readonly number[] | undefined) => {
 	gamesPlayed();
 };
 
+// GOING FROM GAME TO GAME BY ITSELF, on a phone (AllLive.tsx's Auto switch):
+// those it is likeliest to go to next, the best of them first - each to have
+// enough in hand for its picture to come up at once (see nextUp.ts). None said:
+// it stays on the one it is on.
+let gameToGame = false;
+export const goesFromGameToGame = () => gameToGame;
+let nextUpKey = "";
+export const setNextUp = (gids: readonly number[] | undefined) => {
+	const key = gids?.join(",") ?? "";
+	if (key === nextUpKey) {
+		return;
+	}
+	nextUpKey = key;
+	gameToGame = !!gids && gids.length > 0;
+	import("./nextUp.ts")
+		.then((nextUp) => {
+			if (key === nextUpKey) {
+				nextUp.setNextUp(gids ?? []);
+			}
+		})
+		.catch((error: unknown) => {
+			console.error("3D: the games likely to be next", error);
+		});
+};
+
 export const setWatchedFirst = (gid: number | undefined) => {
 	watchedFirst = gid;
 	gamesPlayed();

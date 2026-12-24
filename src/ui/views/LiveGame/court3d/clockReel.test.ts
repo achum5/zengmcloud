@@ -5,7 +5,7 @@ import {
 	type ClockGame,
 } from "../../../../common/clockGame.ts";
 import { COURT3D_SPEEDS } from "../../../../common/court3dSpeeds.ts";
-import { haveOf, makeClockJoin, type Have } from "./clockJoin.ts";
+import { haveOf, makeClockJoin, makeReach, type Have } from "./clockJoin.ts";
 import { joinTakes, joinTook } from "./joinTime.ts";
 import {
 	clockReelAt,
@@ -483,9 +483,33 @@ describe("coming in on it", () => {
 		const join = makeClockJoin(game, g.events);
 		const now = into(2) + 500;
 		assert.strictEqual(join.hand(2, now), 0);
-		assert.approximately(join.hand(3, now), (into(3) - now) / 30_000, 0.1);
+		assert.approximately(join.hand(3, now), (into(3) - now) / 15_000, 0.2);
 		assert.isAbove(join.hand(5, now), join.hand(4, now));
 		assert.strictEqual(join.hand(3, into(4)), 0);
+	});
+
+	test("so much of it in hand, and that far again once little is left", () => {
+		const join = makeClockJoin(game, g.events);
+		const now = into(2) + 500;
+		const least = into(4) - into(2);
+		const most = into(7) - into(2);
+		const reach = makeReach(join.on, least, most);
+		assert.strictEqual(reach(now), 4);
+		assert.strictEqual(reach(now + 1000), 4);
+		const later = into(5) + 500 - least;
+		const far = join.on(later + most);
+		assert.isAbove(far, 6);
+		assert.strictEqual(reach(later), far);
+		assert.strictEqual(reach(later + 1000), far);
+	});
+
+	test("what it comes up on built already, the rest not: where the clock is, then ahead of it once behind", () => {
+		const join = makeClockJoin(game, g.events);
+		const takes = into(4) - into(2);
+		join.found(0, 1);
+		assert.strictEqual(join(into(2) + 500, undefined, takes), 2);
+		const have: Have = { line: parts[2]!.from, upTo: parts[3]!.to + 1 };
+		assert.strictEqual(join(into(5) + 500, have, takes), 7);
 	});
 
 	test("built already: where the clock is, however late its picture", () => {

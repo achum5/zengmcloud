@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2081,
+		n: 2084,
 		date: "2026-12-23",
 		text: "Players in 3D games now play by the rules: no more taking the ball back over half court, stepping out of bounds with it, double dribbles, standing in the lane too long or throwing the ball in from on the court. When somebody does break a rule, it's in the play-by-play.",
+	},
+	{
+		n: 2083,
+		date: "2026-12-23",
+		text: "Join room on the New League page takes an invite now too, the long code for a room on somebody's own Firebase project. Before, it only worked when pasted on the Multiplayer Sync page.",
+	},
+	{
+		n: 2082,
+		date: "2026-12-23",
+		text: "Live games on phones, with Auto switch on: while you watch one game in 3D, your phone gets the likeliest next ones ready. When the picture goes to one of them, its 3D comes up in a few seconds instead of leaving you on the 2D court until the next switch.",
+	},
+	{
+		n: 2081,
+		date: "2026-12-23",
+		text: "3D alley-oops look like real NBA ones. A player running in goes up off one foot with his legs split or trailing behind him, swings his arms up as he jumps, catches the lob on the way up, and brings it back behind his head or down by his ear before he throws it down. Before, everybody hopped straight up off two feet and tapped it in at the top.",
 	},
 	{
 		n: 2080,
