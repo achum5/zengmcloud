@@ -1199,6 +1199,7 @@ export const makeCourtLooks = ({
 			return {
 				data: bowlData,
 				hung: !!collegeBuilding(bowlKey)?.hung,
+				clock: collegeBuilding(bowlKey)?.clock,
 				crowd,
 				front: nearRowPeople(bowlData, looks, crowd, seed),
 				round: roundSeat(bowlData, looks, crowd, seed),

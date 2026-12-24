@@ -71,9 +71,13 @@
 #     is another kind;
 #     handrails: False, none up its aisles; "loops": short ones, a post and a
 #     loop each;
-#     seatW (ft); stepMats [(from row, step, riser), ...] its aisles'
+#     seatW (ft); sit: how far a seat's middle is in front of its row's back
+#     (1.1; less than 0: behind it, on the edge of the row over it, as a bench
+#     along that one's front is); z0 0: its first row is the floor itself, its
+#     bench at the back of it; stepMats [(from row, step, riser), ...] its aisles'
 #     steps, where they change on the way up; stepFace: their uprights, if
-#     not the same; gaps [(span)] no rows there;
+#     not the same, stepLow: False, no more than the one step on each row, its
+#     own floor before it; gaps [(span)] no rows there;
 #     (on flats a span whose stations have a third entry keeps square to the
 #     rows, here and in short and late);
 #     short [(span, rows)] fewer rows there; late [(span, rows)] none there
@@ -172,7 +176,8 @@
 #     "z": their foot, "top": their head, if not the roof's own}, fins {"every": ft, "mat", "pts": [(feet back, z),
 #     ...]} walls across it.
 #   rounds: a round one on the floor (a bar): at (x, y), r, z (from, to), mat,
-#     top [(mat, r), ...] its top, one ring in another.
+#     top [(mat, r), ...] its top, one ring in another; foot: it hangs, its
+#     underside seen.
 #   lamps: a lamp at stations (a bar's, a wall lit from in front): at, D, z,
 #     lit (its share of a suite's).
 #   For all of it: railMat, railTop (its rails), stepLights: False, none on
@@ -853,7 +858,9 @@ def build(k, spec):
                 z = Z[r]
                 Dm = (D[r] + D[r + 1]) / 2
                 for run in rr:
-                    band(tread, run, d_(D[r]), z, d_(D[r + 1]), z)
+                    if z > 0:
+                        # (One on the floor itself: the floor's.)
+                        band(tread, run, d_(D[r]), z, d_(D[r + 1]), z)
                     # Its front: up from the row in front, or - where none is
                     # - a wall down to the foot.
                     cov = [((a + b) / 2, (b - a) / 2) for a, b in prev]
@@ -959,7 +966,7 @@ def build(k, spec):
                     if in_runs(u, rr) and (in_runs(line(D[r + 1] + rd / 2, a), row_runs(r + 1)) if r + 1 < rows else "on" in dk):
                         # (No wider than the row there: none out past its end.)
                         run, j = next((run, j) for run in rr for j in (0, -1, 1) if run[0] - 1e-6 <= u + j * L <= run[-1] + 1e-6)
-                        stairs(line(D[r + 1], a) + j * L, a.w + 0.7, D[r], D[r + 1], z, Z[r + 1] if r + 1 < rows else dk["on"], *steps(r), run)
+                        stairs(line(D[r + 1], a) + j * L, a.w + 0.7, D[r], D[r + 1], z, Z[r + 1] if r + 1 < rows else dk["on"], *steps(r), run, dk.get("stepLow", True))
                 if "on" in dk and r + 1 == rows:
                     # (On up into the deck right behind it.)
                     for run in rr:
@@ -972,7 +979,7 @@ def build(k, spec):
                 for k0, k1, kd in styles(dk, r, region, a + pad, b - pad):
                     if kd == "none":
                         continue
-                    seat_run(k0, k1, d_(D[r + 1] - 1.1), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind) if mix and (kd or kind) in mix else kd or kind, dk.get("seatW", SW), (dk["aisleKind"], ah) if "aisleKind" in dk else None)
+                    seat_run(k0, k1, d_(D[r + 1] - dk.get("sit", 1.1)), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind) if mix and (kd or kind) in mix else kd or kind, dk.get("seatW", SW), (dk["aisleKind"], ah) if "aisleKind" in dk else None)
             # The aisles' handrails, up the middle.
             if dk.get("handrails", True) == "loops":
                 # (Short ones, each a post and a loop back down from its head,
@@ -1073,7 +1080,7 @@ def build(k, spec):
                 out = nxt
         return out
 
-    def stairs(u, w, D0, D1, z0, z1, step, riser, inside=None):
+    def stairs(u, w, D0, D1, z0, z1, step, riser, inside=None, low=True):
         # One row's rise in two steps, a light on the first.
         dm = D0 + (D1 - D0) * 0.5 + 0.2
         c, h = about(u, d_((dm + D1) / 2), w / 2)
@@ -1086,7 +1093,8 @@ def build(k, spec):
         # (Over the row's own floor by enough that a camera across the
         # building still has it on top.)
         up = min(0.1, (zm - z0) / 2)
-        band(step, us, d_(D0), z0 + up, d_(dm), z0 + up)
+        if low and z0 > 0:
+            band(step, us, d_(D0), z0 + up, d_(dm), z0 + up)
         band(step, us, d_(dm), zm, d_(D1), zm)
         band(riser, us, d_(dm), z0, d_(dm), zm)
         band(riser, us, d_(D1) - 0.06, zm, d_(D1) - 0.06, z1 + 0.1)
@@ -1872,6 +1880,8 @@ def build(k, spec):
             t = 2 * math.pi * (i + 0.5) / n
             face(rd_["mat"], [a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]], (math.cos(t), math.sin(t), 0))
         face(rd_["mat"], b, (0, 0, 1))
+        if rd_.get("foot"):
+            face(rd_["mat"], a, (0, 0, -1))
         for j, (m, r) in enumerate(rd_.get("top", ())):
             face(m, ring(r, z1 + 0.03 * (j + 1)), (0, 0, 1))
     print("decks: seats", len(seats))

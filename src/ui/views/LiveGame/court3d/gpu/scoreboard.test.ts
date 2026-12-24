@@ -67,6 +67,9 @@ const NAMES = new Set([
 	"band",
 	// (Levien Gymnasium's: the old scoreboard on its wall.)
 	"digits",
+	// (Hammel Court's two.)
+	"digitsLong",
+	"digitsShort",
 	// (Allen Fieldhouse's: the painted case under its screens, the letters on top.)
 	"scoreCase",
 	"scoreCorner",
@@ -124,6 +127,8 @@ describe("the boards over center court built in Blender", () => {
 		"hood",
 		"slab",
 		"gym",
+		"bulbs",
+		"cant",
 		"marquee",
 		"taper",
 	] as const) {
@@ -163,12 +168,18 @@ describe("the boards over center court built in Blender", () => {
 			if (low === Infinity) {
 				low = z0;
 			}
-			// (Levien Gymnasium's are on its two end walls, over the doors.)
-			assert.isAbove(low, style === "gym" ? 9 : 20);
+			// (Levien Gymnasium's and Hammel Court's are on their two end walls,
+			// over the doors.)
+			assert.isAbove(low, ["gym", "bulbs"].includes(style) ? 9 : 20);
 			// (A small building's, nothing but screens on its walls: not as tall.)
 			assert.isAbove(
 				z1,
-				low + (["lodge", "wall", "gym"].includes(style) ? 10 : 15),
+				low +
+					(style === "bulbs"
+						? 8
+						: ["lodge", "wall", "gym"].includes(style)
+							? 10
+							: 15),
 			);
 		});
 
@@ -178,7 +189,8 @@ describe("the boards over center court built in Blender", () => {
 			const fine = atlasFine(data, true);
 			const [aw, ah] = data.atlas.map((n) => n * fine);
 			assert.isTrue(Number.isInteger(aw) && Number.isInteger(ah));
-			const main = data.regions.mainLong ?? data.regions.wrap!;
+			const main =
+				data.regions.mainLong ?? data.regions.wrap ?? data.regions.digitsLong!;
 			assert.isTrue(fine === 1 || (main.w / main.ft[0]) * fine >= 15);
 			const boxes = Object.values(data.regions).map((r) =>
 				atlasBox(fine, r.x, r.y, r.w, r.h),
