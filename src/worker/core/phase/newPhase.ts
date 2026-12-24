@@ -28,6 +28,8 @@ import { holdRoomForAdvance } from "../sync/advanceLease.ts";
 import type { Conditions, Phase } from "../../../common/types.ts";
 import { cleanupAutoPlay } from "../league/autoPlay.ts";
 import setGameAttributes from "../league/setGameAttributes.ts";
+import { endOffers } from "../trade/offers.ts";
+import { tradesBlocked } from "../../../common/tradesBlocked.ts";
 import { beginPhase, endPhase } from "../collegeLevel/speedLog.ts";
 import { InvalidPlayoffSettingsError } from "../season/genPlayoffSeries.ts";
 
@@ -98,6 +100,10 @@ const newPhase = async (phase: Phase, conditions: Conditions, extra?: any) => {
 			// Trading reopened after the deadline is for that stretch only.
 			if (g.get("tradesAfterDeadline")) {
 				await setGameAttributes({ tradesAfterDeadline: false });
+			}
+
+			if (tradesBlocked(phase, false)) {
+				await endOffers();
 			}
 
 			if (doPhaseChange[phase]) {

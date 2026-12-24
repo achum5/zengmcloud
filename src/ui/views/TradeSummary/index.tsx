@@ -7,6 +7,7 @@ import { PHASE_TEXT } from "../../../common/constants.ts";
 import Charts from "./Charts.tsx";
 import { TradeAssets } from "./TradeAssets.tsx";
 import TradeTree from "./TradeTree.tsx";
+import { useLocal } from "../../util/local.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { confirm } from "../../util/confirm.tsx";
 import { showNotification } from "../../util/showNotification.ts";
@@ -23,6 +24,7 @@ const TradeSummary = ({
 	teams,
 	usePts,
 }: View<"tradeSummary">) => {
+	const { godMode } = useLocal(["godMode"]);
 	useTitleBar({
 		title: "Trade Summary",
 	});
@@ -42,7 +44,7 @@ const TradeSummary = ({
 			)}
 			{revertable ? (
 				<button
-					className="btn btn-god-mode mb-3"
+					className={`btn ${godMode ? "btn-god-mode" : "btn-light-bordered"} mb-3`}
 					onClick={async () => {
 						const proceed = await confirm(
 							"Revert this trade? Everything it moved goes back.",

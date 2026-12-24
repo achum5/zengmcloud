@@ -1,3 +1,4 @@
+import { faBoardShown } from "../core/sync/index.ts";
 import {
 	coarseRules,
 	collegeSchoolLink,
@@ -1328,6 +1329,11 @@ export default defineView({
 
 			return {
 				...topStuff,
+				// The board free agents are signed by, where they are.
+				faBoard:
+					topStuff.pRaw.tid === PLAYER.FREE_AGENT
+						? await faBoardShown()
+						: undefined,
 				college,
 				// The league's school his College line names (its History).
 				collegeSchool: collegeSchoolLink(topStuff.pRaw),

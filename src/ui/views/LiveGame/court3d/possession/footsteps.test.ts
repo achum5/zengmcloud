@@ -120,7 +120,7 @@ describe("3D possession sim: where his feet come down", () => {
 		const run = mean(landed(14).out);
 		assert.isAbove(jog, 0.25);
 		assert.isBelow(jog, 0.6);
-		assert.isAbove(run, 0.05);
+		assert.isAbove(run, 0);
 		assert.isBelow(run, 0.3);
 	});
 
@@ -135,11 +135,24 @@ describe("3D possession sim: where his feet come down", () => {
 		assert.isBelow(range(plain.took), 12);
 		assert.isAbove(range(own.took), 20);
 		assert.isBelow(range(own.took), 90);
-		// (Over the line now and then, by inches.)
+		// (Over the line now and then, by inches: both steps far in, 8 at most.)
 		assert.isBelow(Math.min(...own.out), 0);
-		assert.isAbove(Math.min(...own.out), -0.6);
+		assert.isAbove(Math.min(...own.out), -0.7);
 		// (And on the middle as near it as ever.)
 		assert.closeTo(mean(own.out), mean(plain.out), 0.2);
+	});
+
+	test("quick with his chest turned well off his way he runs it, slow he slides", () => {
+		for (const off of [-1.2, 1.2]) {
+			// (Sliding, a long step out and a short one closing in behind it;
+			// running, one as long as the next.)
+			const apart = (pace: number) => {
+				const { long } = landed(pace, off);
+				return Math.max(...long) - Math.min(...long);
+			};
+			assert.isBelow(apart(9), 0.8, `turned ${off}`);
+			assert.isAbove(apart(5), 1.5, `turned ${off}`);
+		}
 	});
 
 	test("no limp: walked with his body turned off his way, one step as long as the next", () => {

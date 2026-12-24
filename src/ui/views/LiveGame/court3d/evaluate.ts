@@ -12045,6 +12045,9 @@ const plainNow = (
 						FOOT_BOUNCE *
 						clamp01((feet.pace - FOOT_BOUNCE_V[0]) / FOOT_BOUNCE_V[1]) *
 						(1 - (ride?.[1] ?? 0));
+		} else if (!aloft && ride && isGait(st.anim)) {
+			// (Walking backward no more than that either.)
+			st.z *= 1 - ride[1];
 		}
 	} else if (tr && st.from && st.from.w > 0) {
 		// (Up off his feet altogether - off the end of his steps into a
@@ -13918,6 +13921,24 @@ type BorneKept = {
 	says: Float64Array | undefined;
 };
 const bornes = new WeakMap<Track, Map<number, BorneKept>>();
+const HIPS_SAY = SAYS.indexOf("hips");
+// (His hips halfway from the curve through those to the one that turns least
+// going by them - see curveBy: a body as heavy as his goes up and down smoothly,
+// where each number worked out alone is off a little one way or the other. All
+// the way there, a tenth of his spring at a run was gone with it.)
+const HIPS_SMOOTH = 0.5;
+// (A curve by b and then c, `a` before them and `d` after, that never turns
+// all at once: drawn a sixth of the way in to those either side of each.)
+const curveBy = (a: number, b: number, c: number, d: number, u: number) => {
+	const v = 1 - u;
+	return (
+		(v * v * v * a +
+			(3 * u * u * u - 6 * u * u + 4) * b +
+			(3 * v * v * v - 6 * v * v + 4) * c +
+			u * u * u * d) /
+		6
+	);
+};
 const BORNE_NOW = new Float64Array(BORNE_SAYS);
 const borneThrough = (
 	tl: CourtTimeline,
@@ -13966,19 +13987,25 @@ const borneThrough = (
 		return now();
 	}
 	const u = (t - g) / BORNE_MS;
-	if (u === 0) {
-		BORNE_NOW.set(b);
-	} else {
-		const a = at(g - BORNE_MS);
-		const c = at(g + BORNE_MS);
-		const d = at(g + 2 * BORNE_MS);
-		if (!a || !c || !d) {
-			return now();
-		}
-		for (let i = 0; i < BORNE_SAYS; i++) {
-			BORNE_NOW[i] = curveThrough(a[i]!, b[i]!, c[i]!, d[i]!, u);
-		}
+	const a = at(g - BORNE_MS);
+	const c = at(g + BORNE_MS);
+	const d = at(g + 2 * BORNE_MS);
+	if (!a || !c || !d) {
+		return now();
 	}
+	for (let i = 0; i < BORNE_SAYS; i++) {
+		BORNE_NOW[i] = curveThrough(a[i]!, b[i]!, c[i]!, d[i]!, u);
+	}
+	// (His hips on toward the smoothest curve by those: see HIPS_SMOOTH - over
+	// to it from where he is worked out there and then, and back.)
+	const i = HIPS_SAY;
+	const w =
+		HIPS_SMOOTH *
+		(g - 2 * BORNE_MS < Math.max(from, span.t0) ? smooth01(u) : 1) *
+		(g + 3 * BORNE_MS >= Math.min(to, span.t1) ? 1 - smooth01(u) : 1);
+	BORNE_NOW[i] =
+		BORNE_NOW[i]! +
+		(curveBy(a[i]!, b[i]!, c[i]!, d[i]!, u) - BORNE_NOW[i]!) * w;
 	for (let i = 0; i < SAYS.length; i++) {
 		BEAR_SAYS[i] = BORNE_NOW[i]!;
 	}
@@ -16309,6 +16336,29 @@ const beatOn = (R: ReturnType<typeof stepsIn>[0], t: number) => {
 				: off - Math.floor(off);
 	return { s0, s1, phase, after };
 };
+// (How much of the stride from one step to the next that foot is down.)
+const downOf = (
+	a: FootStep | undefined,
+	b: FootStep | undefined,
+): number | undefined =>
+	a && b && Number.isFinite(a.t1)
+		? clamp01((a.t1 - a.t0) / (b.t0 - a.t0))
+		: undefined;
+// How much of a stride he is on that foot: as much as he is halfway through
+// this one of his right foot's, `i`, on from the last one's and over to the
+// next one's as he goes - not from the one to the other the moment it lands,
+// his hips' rise and fall thrown to another place in it (see poses.ts
+// strideHips).
+const dutyOn = (
+	R: readonly FootStep[],
+	i: number,
+	phase: number,
+): number | undefined => {
+	const own = downOf(R[i], R[i + 1]);
+	const j = phase < 0.5 ? i - 1 : i + 1;
+	const to = own === undefined ? undefined : downOf(R[j], R[j + 1]);
+	return to === undefined ? own : own! + (to - own!) * Math.abs(phase - 0.5);
+};
 // (That alone, his feet not worked out with it - only from steps already
 // worked out: see evalStep.)
 const beatAlone = (
@@ -16413,9 +16463,7 @@ const feetAt = (
 			? {}
 			: {
 					beat: [s0!.t0, s1!.t0 - s0!.t0] as const,
-					duty: Number.isFinite(s0!.t1)
-						? clamp01((s0!.t1 - s0!.t0) / (s1!.t0 - s0!.t0))
-						: undefined,
+					duty: dutyOn(R, lastT0(R, t), phase),
 				}),
 		pace,
 		ease: w,

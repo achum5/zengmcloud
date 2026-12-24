@@ -83,7 +83,7 @@
 #     starts, the way on in under it); wall (its front's and ends'
 #     material, foot: their bottom, lip: how far over the first row; jut:
 #     (material, lip) where a row further back runs on past the ones in front
-#     of it; ends [(from D, material, how far over the row)]); on: the floor
+#     of it; ends [(from D, material or None, how far over the row)]); on: the floor
 #     its rows and aisles go on up to, a deck's right behind it;
 #     ways [ways in]; pens [wheelchair rows].
 #   ways: a way in cut into a deck: at (st), w, rows (from, to), side: which
@@ -125,7 +125,7 @@
 #     within) nothing of it so far each way from its middle at each distance
 #     back: two stands with a floor between them; panel (a low front before each
 #     row, or the first panelRows), kind (None: no seats, only the steps),
-#     seatW (as a deck's), stepMat (with within: its aisles' floors),
+#     seatW (as a deck's), stepMat (with within or bent: its aisles' floors),
 #     mats (its floors', its fronts'), rail (ft, material, so
 #     far back if not all the way: down each side), foot (what its steps
 #     stand on, if not the floor).
@@ -782,11 +782,12 @@ def build(k, spec):
             def slant(r):
                 # Row r's two ends, each (u at its front, u at its back) -
                 # square where the edge steps in or out by more than a row's
-                # worth there.
+                # worth there ("slant": more rows' worth, for a stand cut off
+                # along a wall that is nearly in line with its rows).
                 out = []
                 for i in (0, 1):
                     u0, u1 = ends(D[r] + 1e-3)[i], ends(D[r + 1] - 1e-3)[i]
-                    if edge is None or abs(u1 - u0) > feet_to_u(u0, d_(D[r]), 2.2 * rd):
+                    if edge is None or abs(u1 - u0) > feet_to_u(u0, d_(D[r]), dk.get("slant", 2.2) * rd):
                         u0 = u1 = ends((D[r] + D[r + 1]) / 2)[i]
                     out.append((u0, u1))
                 return out
@@ -903,7 +904,8 @@ def build(k, spec):
                 # Its two ends: a wall down each, over the row by `lip2`.
                 if edge and dk.get("ends"):
                     ew, eh = [(m, h) for De, m, h in dk["ends"] if De <= Dm][-1]
-                    for u0, u1 in slant(r):
+                    # (No material: a wall of the building's own is there.)
+                    for u0, u1 in slant(r) if ew else ():
                         # (None where this row stops short of it.)
                         side = [i for run in rr for i, e in ((1, run[0]), (-1, run[-1])) for j in (-1, 0, 1) if abs(e + j * L - (u0 + u1) / 2) < max(0.1, abs(u1 - u0))]
                         if not side:
@@ -1664,7 +1666,7 @@ def build(k, spec):
                 l0, l1 = (-e0 if a0 == -e else a0), (e0 if a1 == e else a1)
                 h0, h1 = (-e1 if a0 == -e else a0), (e1 if a1 == e else a1)
                 p0, p1, p2, p3 = pick(r, l0), pick(r, l1), pick(r + 1, h1), pick(r + 1, h0)
-                face("concreteL" if aisle else top, [q3(*p0, z), q3(*p1, z), q3(*p2, z), q3(*p3, z)], (0, 0, 1))
+                face(bl.get("stepMat", "concreteL") if aisle else top, [q3(*p0, z), q3(*p1, z), q3(*p2, z), q3(*p3, z)], (0, 0, 1))
                 face(front, [q3(*p0, zb), q3(*p1, zb), q3(*p1, z), q3(*p0, z)], (*f, 0))
                 if aisle:
                     continue
@@ -1672,9 +1674,10 @@ def build(k, spec):
                 b0, b1 = pick(r + 1, a0), pick(r + 1, a1)
                 ln = math.hypot(b1[0] - b0[0], b1[1] - b0[1])
                 ta, tb = (b1[0] - b0[0]) / ln, (b1[1] - b0[1]) / ln
-                n = int((ln - 0.3) / SW)
+                sw = bl.get("seatW", SW)
+                n = int((ln - 0.3) / sw)
                 for j in range(n):
-                    t = ln / 2 + (j - (n - 1) / 2) * SW
+                    t = ln / 2 + (j - (n - 1) / 2) * sw
                     x, y, _ = q3(b0[0] + ta * t + tb * 1.0, b0[1] + tb * t - ta * 1.0, 0)
                     seats.append((x, y, z + 1.45, f[0] * ta + a_[0] * tb, f[1] * ta + a_[1] * tb, sat))
             for s in (-1, 1):

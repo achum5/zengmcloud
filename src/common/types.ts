@@ -1050,8 +1050,10 @@ export type FaRollTeam = {
 	tid: number;
 	abbrev: string;
 	mood: number; // summed mood components toward this team (the UI number)
+	// What it offered him a year (in a league with a server of its own).
+	amount?: number;
 	oddsPct: number;
-	lo: number; // inclusive 1-100 band
+	lo: number; // inclusive band of the roll
 	hi: number;
 };
 
@@ -1062,7 +1064,7 @@ export type FaDayResultItem =
 			name: string;
 			round: number;
 			teams: FaRollTeam[];
-			roll: number; // 1-100
+			roll: number; // 1-100 (1-1000 in a league with a server of its own)
 			winnerTid: number;
 			amount: number;
 			exp: number;
@@ -1121,6 +1123,10 @@ export type FaDayResults = {
 	key: string; // `${season}-${daysLeft}`
 	season: number;
 	daysLeft: number; // before this day simmed
+	// Out of free agency, in a league with a server of its own: the day of games
+	// it was settled ahead of (0: the season's first), and its date.
+	day?: number;
+	date?: string;
 	// Free agency in stages: the stage (STAGES index).
 	stage?: number;
 	items: FaDayResultItem[];

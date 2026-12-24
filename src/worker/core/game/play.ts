@@ -140,6 +140,7 @@ import {
 	lastSimDayRejection,
 } from "../sync/simDayFence.ts";
 import { syncDebugLog } from "../sync/debugLog.ts";
+import { settleBeforeGames } from "../sync/faBoard.ts";
 import { getSyncEngine } from "../sync/engineHolder.ts";
 import {
 	advancesHere,
@@ -1899,6 +1900,17 @@ const playDays = async (
 
 	// This simulates a day, including game simulation and any other bookkeeping that needs to be done
 	const cbRunDay = async () => {
+		// An online league's free agents, before anybody's roster is looked at.
+		// (Not for one GM's own game: that's no hour anybody else knows of.)
+		if (
+			start &&
+			numDays > 0 &&
+			gidOneGame === undefined &&
+			!dayStep.closeOnly
+		) {
+			await settleBeforeGames();
+		}
+
 		const userTeamSizeError = await team.checkRosterSizes("user");
 
 		if (!userTeamSizeError) {

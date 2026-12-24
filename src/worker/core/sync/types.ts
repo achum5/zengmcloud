@@ -307,10 +307,27 @@ export type FaBoardEntry = {
 	pids: number[];
 	at: number; // client clock, newest-entry-per-team tiebreak
 	name?: string;
+	// In a league with a server of its own: how far above his normal price it
+	// goes for some of them, in percent, by pid; how many of the ones ranked it
+	// is to sign at most; and whether it was made out of free agency.
+	offers?: Record<string, number>;
+	most?: number;
+	inSeason?: true;
 };
 
+// What a GM changes of theirs.
+export type FaWants = Pick<FaBoardEntry, "pids" | "offers" | "most">;
+
 // A team's draft board (see draftBoard.ts).
-export type DraftBoardEntry = Omit<FaBoardEntry, "season">;
+export type DraftBoardEntry = Pick<
+	FaBoardEntry,
+	"tid" | "pids" | "at" | "name"
+>;
+
+export type OwnBoards = {
+	fa?: FaBoardEntry | null;
+	draft?: DraftBoardEntry | null;
+};
 
 export interface SyncSubscriber {
 	// Handle one entry from the shared log. Returns whether it was applied.
@@ -723,12 +740,13 @@ export interface SyncTransport {
 		onChange: (boards: Record<string, FaBoardEntry | null> | undefined) => void,
 	): () => void;
 
-	// Every GM's draft board, in a league with a server of its own, which writes
-	// them down (see draftBoard.ts).
-	subscribeDraftBoard?(
-		onChange: (
-			boards: Record<string, DraftBoardEntry | null> | undefined,
-		) => void,
+	// A team's own boards, in a league with a server of its own, which writes
+	// them down where only that team's devices can read them (see ownBoards.ts).
+	// onError: the listener is dead.
+	subscribeOwnBoards?(
+		tid: number,
+		onChange: (boards: OwnBoards) => void,
+		onError: () => void,
 	): () => void;
 
 	// Shared trivia scoreboard (see triviaScores.ts). Same per-client merge
