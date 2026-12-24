@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2112,
+		date: "2026-12-24",
+		text: "College games in 3D have another new building: Columbia's Levien Gymnasium, a white hall under a low ceiling, bleachers on both sides, two wide screens on one end wall, an old style scoreboard on the other, and baskets that hang from the ceiling. With the Team Info file (press Apply Team Info again), Columbia plays in it with its own lion, words and pictures of the city on the walls. About half of the other schools whose arenas hold fewer than about 4,000 play in a plain version of it.",
+	},
+	{
 		n: 2111,
 		date: "2026-12-24",
 		text: "On phones, the line under whatever you tap is back, and it's now under every link: player and team names with a face or logo beside them, game cards, scores and headlines too.",
