@@ -12013,9 +12013,7 @@ def _dea_low(first, last):
         return {
             **dk,
             "on": _dea_z(_DEA_OUT),
-            # (The game's own chairs stand along the near side and behind the
-            # baskets, the benches along the far one.)
-            "late": [(("side", S(47.0), "far"), 1), (_DEA_LEFT, _DEA_LATE)],
+            "late": [(_DEA_LEFT, _DEA_LATE)],
             "ways": [{"at": [F(0.0, 40.0)], "w": 8.0, "rows": (_DEA_LATE, _DEA_OUT), "only": ("fl", "nl"), "foot": 0.05, "door": 9.2, "sign": 2.5, "signMat": "panel", "endMat": "black", "lip": 2.6, "h0": 1.0, "h1": 2.0, "stairs": (), "exit": False}],
         }
     return {
@@ -12058,7 +12056,7 @@ def _dea_strips():
     left = ("end", E(37.0, 29.0), "left")
     out = [
         # The floor under the benches and the chairs along the sides, dark.
-        {"span": ("side", S(47.0), "far"), "mat": "fascia", "pts": [(9.0, 0.3), (_dea_d(1), 0.3)]},
+        {"span": ("side", S(47.0), "far"), "mat": "fascia", "pts": [(9.0, 0.3), (_DEA_FRONT + 0.1, 0.3)]},
         # The floor on in to the first row, at the left end to the ways out.
         {"span": ("from", "fr", S(47.0), "nr", S(47.0)), "mat": "woodLight", "pts": [(_DEA_RING, 0.06), (_DEA_FRONT + 0.1, 0.06)]},
         {"span": ("side", S(47.0), "near"), "mat": "woodLight", "pts": [(_DEA_RING, 0.06), (_DEA_FRONT + 0.1, 0.06)]},
