@@ -36,6 +36,7 @@ import { outFrom, type Torso, torsoShape } from "./bodyShape.ts";
 import { armMoved } from "./contact.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
+	apartAhead,
 	armsDrawn,
 	BALL_R,
 	bodyPoint,
@@ -75,6 +76,7 @@ import {
 	type Skeleton,
 	skeleton,
 	type V3,
+	wristGives,
 } from "./poses.ts";
 
 // (Only men this near each other across the floor, feet, middle to middle:
@@ -1140,6 +1142,9 @@ export const handsOffAhead = (
 	}
 	const spots = standingAt(tl, h);
 	return [
+		// (Each man at the step leans off whoever he would be in, up to the second
+		// step after it - see evaluate.ts apartNow.)
+		...apartAhead(tl, h + 2 * ROOM_STEP),
 		...spots.map((p) => () => {
 			inOnePicture(() => evalStep(tl, p.pid, h));
 		}),
@@ -1347,7 +1352,7 @@ export const clearAsDrawn = (
 			(1 - smooth01((far - LEFT_OWN) / LEFT_OWN_NONE)) * sameSide(arm, l);
 		return w >= 1 ? l : w <= 0 ? arm : mixLimb(arm, l, w);
 	};
-	const armR = clear(sk.armR, "R");
-	const armL = clear(sk.armL, "L");
+	const armR = wristGives(clear(wristGives(sk.armR), "R"));
+	const armL = wristGives(clear(wristGives(sk.armL), "L"));
 	return armR === sk.armR && armL === sk.armL ? sk : { ...sk, armR, armL };
 };

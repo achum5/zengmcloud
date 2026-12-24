@@ -139,3 +139,10 @@ long-curls, man-bun (lock), locs-short, locs-long, locs-fade, braids-long and
 cornrow-tails, the braids behind cornrows-back (knots; ropes of cards, laid by
 `ropes.py`). `byHang` (the mullet) cuts hair by where it hangs, not by where it
 grows. waves, lineup and receding are grown from the drawing alone, no cards.
+
+Redrawn 2026-12-24 from photos of NBA players: the hanging cuts' parts run
+right from the hairline (`FRONT`: any number of points), a row of roots first
+along each side of the part; `loose` bends each loc its own way; `ropes`
+`curl` lays ringlets (ropes.py `ringlet`, the "curls" picture's tiles 8-11).
+`dens/frohawk.json` is the strip hairGrown.ts gives it (`wide` 62): change
+both together, or its top narrows to a point.
