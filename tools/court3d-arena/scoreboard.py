@@ -88,7 +88,8 @@
 #       parts - the picture, a panel per team, the score - and one on an end's
 #       wall - see build_slab; gym: another's, none over the floor: two big
 #       screens on one end's wall, an old scoreboard of bulbs on the other's -
-#       see build_gym; cant: another's, a small box of four leaning in at their
+#       see build_gym; bulbs: another's, none over the floor
+#       either, a scoreboard of bulbs on each end's wall - see build_bulbs; cant: another's, a small box of four leaning in at their
 #       feet, the score along the foot of each, a mark on its black corners and
 #       under it, two old ones on an end's wall - see build_cant; marquee: a
 #       big college one's, four screens over a painted case of digits, letters
@@ -239,6 +240,8 @@ if STYLE == "slab":
     PX.update(main=44, bar=44, lower=36)
 if STYLE == "gym":
     PX.update(main=40, bar=40, lower=40)
+if STYLE == "bulbs":
+    PX.update(main=36)
 if STYLE == "cant":
     PX.update(main=38, bar=38, lower=36, belly=16)
 if STYLE == "marquee":
@@ -4218,14 +4221,27 @@ GYM = (
 )
 
 
-def build_gym():
+# Hammel Court's own (STYLE=bulbs), off two broadcasts of 2025 (their cameras
+# solved, see arenas.py _hammel): nothing over center court - on each end's wall
+# a scoreboard of bulbs in a painted case, the left end's far longer. As GYM.
+BULBS = (
+    (-11.55, 1, [("digitsLong", "main", 49.2, 32.2, 11.5, 19.9)]),
+    (105.15, -1, [("digitsShort", "main", -1.2, 9.4, 13.9, 20.3)]),
+)
+
+
+def build_bulbs():
+    return build_gym(BULBS)
+
+
+def build_gym(boards=GYM):
     lip = 0.08
-    for x, way, parts in GYM:
+    for x, way, parts in boards:
         for reg, kind, a, b, lo, hi in parts:
             region(reg, abs(b - a) - 2 * lip, hi - lo - 2 * lip, kind)
             line = lambda z: [(x, a, z), (x, b, z)]
             panel(line(lo), line(hi), reg, (way, 0), lip=lip, thick=0.35)
-    return None, GYM[0][2][3][4]
+    return None, min(p[4] for _, _, parts in boards for p in parts)
 
 
 # Kirby Sports Center's own (STYLE=cant), off photos of 2025 (their cameras
@@ -5221,9 +5237,9 @@ def build_trestle():
     return None, T["long"][1]
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "cant": build_cant, "marquee": build_marquee, "trestle": build_trestle}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "trestle": build_trestle}
 BUILD[STYLE]()
-ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
+ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
 
 # Each screen's uv into its region of the atlas (u across, v down from the
@@ -5301,7 +5317,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "lodge", "disc", "wall", "hood", "gym", "cant") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -5444,6 +5460,7 @@ CAMS = {
     # The slab's: from the near stands' corner, and the one on the left wall.
     "slab": ((82, 95, 15.5), (47, 25, 30), 30),
     "gym": ((30, 25, 12), (106, 25, 15), 50),
+    "bulbs": ((30, 25, 12), (-12, 40, 15), 50),
     # The cant's: from the floor under the left basket, and the ones on the wall.
     "cant": ((-8, 38, 5), (47, 25, 27), 32),
     "cantWall": ((60, 25, 18), (132, 25, 26), 45),

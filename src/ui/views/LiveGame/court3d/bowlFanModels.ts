@@ -57,7 +57,7 @@ export const FAN_MODELS: readonly FanModel[] = [
 ];
 export const FAN_SHEET = {
 	size: [2048, 751],
-	version: "dd96dd3c",
+	version: "986939ee",
 	gap: 4,
 	px: 12,
 	shadeMax: 2.0,
