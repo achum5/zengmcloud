@@ -9,7 +9,6 @@ import {
 	capDraftReadyForOnePick,
 	entryStands,
 	lastHoldoutToNotify,
-	nudgeId,
 	readyTakenBackByTrade,
 	readyTeamTids,
 	setDraftReady,
@@ -17,6 +16,7 @@ import {
 	shownPhaseReady,
 	teardownDraftReady,
 } from "./draftReady.ts";
+import { nudgeId } from "./nudgeId.ts";
 import type { DraftReadyEntry } from "./types.ts";
 
 // "Unready if a trade is made" (Alex, 12-21): Dom was readied up through the

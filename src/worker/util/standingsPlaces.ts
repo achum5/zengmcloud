@@ -20,6 +20,8 @@ export type StandingsPlace = {
 	cid: number | undefined;
 	won: number;
 	lost: number;
+	// "34-12", with ties and overtime losses where there are any.
+	record: string;
 };
 
 type PlacedTeam = BaseTeam & {
@@ -56,6 +58,7 @@ export const standingsPlaces = async <T extends PlacedTeam>(
 				cid: group.cid,
 				won: t.seasonAttrs.won,
 				lost: t.seasonAttrs.lost,
+				record: helpers.formatRecord(t.seasonAttrs),
 			});
 		}
 	}

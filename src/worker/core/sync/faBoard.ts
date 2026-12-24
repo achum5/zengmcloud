@@ -382,6 +382,18 @@ export const resolveFaBoards = async (): Promise<void> => {
 							: `${winner?.abbrev ?? "Another team"} won: rolled ${item.roll}, your range was ${t.lo}–${t.hi} (${t.oddsPct}%).`,
 						targetTids: [t.tid],
 						path: "free_agents",
+						post: mine && {
+							title: `${t.abbrev} won ${item.name}`,
+							body: `Rolled ${item.roll}. ${item.teams
+								.map(
+									({ abbrev, lo, hi, oddsPct }) =>
+										`${abbrev} ${lo}–${hi} (${oddsPct}%)`,
+								)
+								.join(", ")}.`,
+							color: t.tid,
+							teams: item.teams.map(({ tid }) => tid),
+							players: [{ pid: item.pid, name: item.name }],
+						},
 					})
 					.catch(() => {
 						// A missed push is harmless; the results panel has everything.

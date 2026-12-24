@@ -564,6 +564,9 @@ export class SyncEngineV2 {
 	private publishTimeoutMs: number;
 	private partLimit: number;
 	private pieceLimits: PieceLimits;
+	private onNotification:
+		| ((notification: SyncNotification) => (sent: boolean) => void)
+		| undefined;
 	private beforePublish:
 		| ((
 				entry: Omit<ChangesetEntry, "seq">,
@@ -600,6 +603,11 @@ export class SyncEngineV2 {
 			beforePublish?: (
 				entry: Omit<ChangesetEntry, "seq">,
 			) => Promise<"publish" | "drop" | "wait">;
+			// News on its way to the room. What comes back is told whether this
+			// device was the one to send it (another can have been first).
+			onNotification?: (
+				notification: SyncNotification,
+			) => (sent: boolean) => void;
 			// Test hook: shrink the publish-attempt timeout.
 			publishTimeoutMs?: number;
 			// Test hooks: shrink the most one version carries, and one queued
@@ -618,6 +626,7 @@ export class SyncEngineV2 {
 		this.onCatchUpProgress = options.onCatchUpProgress;
 		this.onRemoteApplied = options.onRemoteApplied;
 		this.beforePublish = options.beforePublish;
+		this.onNotification = options.onNotification;
 		this.publishTimeoutMs =
 			options.publishTimeoutMs ?? PUBLISH_ATTEMPT_TIMEOUT_MS;
 		this.partLimit = options.partLimit ?? PART_LIMIT;
@@ -1464,11 +1473,27 @@ export class SyncEngineV2 {
 	});
 
 	private async sendNotification(notification: SyncNotification) {
-		return await this.transport.publishNotification?.({
-			...notification,
-			authorId: this.transport.clientId,
-			authorName: this.localName,
-		});
+		const settled = this.onNotification?.(notification);
+		// (For nobody's phone, and told by this device only.)
+		if (
+			notification.targetTids?.length === 0 &&
+			notification.onceId === undefined
+		) {
+			settled?.(true);
+			return true;
+		}
+		try {
+			const sent = await this.transport.publishNotification?.({
+				...notification,
+				authorId: this.transport.clientId,
+				authorName: this.localName,
+			});
+			settled?.(sent !== false);
+			return sent;
+		} catch (error) {
+			settled?.(false);
+			throw error;
+		}
 	}
 
 	// ---- Health / readiness surface -----------------------------------------
