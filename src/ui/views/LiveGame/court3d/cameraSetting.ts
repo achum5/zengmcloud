@@ -20,6 +20,10 @@ import { safeLocalStorage } from "../../../util/safeLocalStorage.ts";
 //
 // `follow`: what the camera keeps in the picture - the play, or one man
 // (his pid), in close on him wherever he goes.
+//
+// `seat`: where in the building the seat picked is, for "seat" - watching
+// from it: its place (feet, see geometry.ts), so in any other building it is
+// the seat nearest there (see seatMap.ts nearestSeat).
 export const CAMERA_SPOTS = [
 	"tv",
 	"broadcast",
@@ -29,6 +33,7 @@ export const CAMERA_SPOTS = [
 	"corner",
 	"end",
 	"overhead",
+	"seat",
 ] as const;
 export type CameraSpot = (typeof CAMERA_SPOTS)[number];
 export type CameraTweak = {
@@ -43,7 +48,11 @@ export type CameraSettings = {
 	spot: CameraSpot;
 	tweaks: Partial<Record<CameraSpot, CameraTweak>>;
 	follow?: number;
+	seat?: SeatPlace;
 };
+export type SeatPlace = readonly [x: number, y: number, z: number];
+// (None picked yet: at midcourt, a dozen rows up, the TV camera's side.)
+export const FIRST_SEAT: SeatPlace = [47, 86, 14];
 export const CAMERA_DEFAULTS: CameraSettings = {
 	zoom: 1,
 	spot: "tv",
@@ -98,6 +107,13 @@ const parseTweak = (value: unknown): CameraTweak | undefined => {
 	return Object.keys(out).length > 0 ? out : undefined;
 };
 
+const parseSeat = (value: unknown): SeatPlace | undefined =>
+	Array.isArray(value) &&
+	value.length === 3 &&
+	value.every((v) => typeof v === "number" && Math.abs(v) < 1000)
+		? (value as unknown as SeatPlace)
+		: undefined;
+
 export const parseCamera = (value: unknown): CameraSettings => {
 	const v = (value ?? {}) as Partial<Record<keyof CameraSettings, unknown>>;
 	const spot = CAMERA_SPOTS.includes(v.spot as CameraSpot)
@@ -112,6 +128,7 @@ export const parseCamera = (value: unknown): CameraSettings => {
 			}
 		}
 	}
+	const seat = parseSeat(v.seat);
 	return {
 		zoom: num(v.zoom, CAMERA_ZOOM) ?? 1,
 		spot,
@@ -119,6 +136,7 @@ export const parseCamera = (value: unknown): CameraSettings => {
 		...(typeof v.follow === "number" && Number.isInteger(v.follow)
 			? { follow: v.follow }
 			: {}),
+		...(seat && { seat }),
 	};
 };
 

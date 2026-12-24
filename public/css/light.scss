@@ -1801,6 +1801,14 @@ tr.table-warning:hover > td {
 	width: 1.75rem;
 }
 
+// The chart of a building's seats (see SeatPicker.tsx).
+.seat-chart {
+	display: block;
+	width: 100%;
+	max-height: 60vh;
+	touch-action: pan-y;
+}
+
 // Sections: a heading and what it heads, the way the rest of the game is
 // laid out. More room above a heading than under it, so each one reads
 // with what follows it.

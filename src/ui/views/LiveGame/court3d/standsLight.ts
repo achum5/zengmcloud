@@ -160,6 +160,18 @@ uniform vec3 uHouse;
 float houseAt(float z) {
 	return mix(uHouse.y, uHouse.z, smoothstep(${HOUSE_FROM.toFixed(1)}, ${HOUSE_TO.toFixed(1)}, z));
 }`;
+// (The same, for someone in a seat so far up: see nearRowPeople.ts.)
+export const houseOver = (
+	bowl: Pick<Bowl, "brightest" | "house">,
+	z: number,
+) => {
+	const t = Math.min(
+		1,
+		Math.max(0, (z - HOUSE_FROM) / (HOUSE_TO - HOUSE_FROM)),
+	);
+	const [first, over] = bowl.house;
+	return bowl.brightest * (first + (over - first) * t * t * (3 - 2 * t));
+};
 export const houseShellGlsl = (
 	materials: readonly BowlMaterial[],
 ) => `${HOUSE_GLSL}

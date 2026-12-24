@@ -424,6 +424,15 @@ describe("the people rendered in Blender", () => {
 		},
 	);
 
+	test("from behind as well only for whoever is sat up there with them", () => {
+		for (const sheet of [FAN_SHEET, FAN_SHEET_SMALL]) {
+			const lay = bakeLayout(114, sheet);
+			const all = bakeLayout(114, sheet, true);
+			assert.strictEqual(all.blocks.length, lay.blocks.length + 3);
+			assert.isBelow((all.w * all.h) / (lay.w * lay.h), 1.6);
+		}
+	});
+
 	test("his colors in his row, then which of them he is and what he holds", () => {
 		const looks = fanLooks(HOME, AWAY, "fans-p", undefined, true);
 		const pal = fanPalette(looks);

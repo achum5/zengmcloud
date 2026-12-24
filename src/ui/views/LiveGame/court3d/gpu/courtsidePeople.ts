@@ -948,6 +948,8 @@ export const peopleReady = (
 // In front of the camera, none nearer than this (feet); and none this near a
 // camera (along the floor) down this low among them - in a seat itself.
 const NEAREST = 2.5;
+// (Of the camera sat among them, in a seat of its own: see cameraView.ts.)
+const NEAREST_SAT = 1.4;
 const BY_CAMERA = 3;
 const BY_LOW = 10;
 // How far ahead of the middle of his seat he sits, as he was made (feet).
@@ -1374,10 +1376,12 @@ export const peopleDraw = (
 	// standsLight.ts. `rows`: so many of the stands' front rows, whoever wants his seat there
 	// no less than `taken` in it, so much of the light on each row - see
 	// nearRows.ts, bowlFans.ts takenAt.)
+	// `sat`: the camera in a seat among them.
 	view: {
 		h: number;
 		blurred?: boolean;
 		light?: number;
+		sat?: boolean;
 		rows?: number;
 		taken?: number;
 		lit?: readonly number[];
@@ -1387,7 +1391,9 @@ export const peopleDraw = (
 	eyeOf(m, eye);
 	const finest =
 		pxOf(m, seenPx(view.h)) / (view.blurred ? OFF_PX_BLURRED : OFF_PX);
-	const low = eye[2]! < BY_LOW;
+	const { sat } = view;
+	const low = !sat && eye[2]! < BY_LOW;
+	const nearest = sat ? NEAREST_SAT : NEAREST;
 	// Who may be in sight, as far up as anyone ever comes.
 	let asked = 0;
 	for (let i = 0; i < people.length && asked < MOST_ASKED; i++) {
@@ -1397,7 +1403,7 @@ export const peopleDraw = (
 		}
 		const w = m[3]! * at.x + m[7]! * at.y + m[11]! * (at.z + 3) + m[15]!;
 		if (
-			w < NEAREST ||
+			w < nearest ||
 			(low && Math.hypot(at.x - eye[0]!, at.y - eye[1]!) < BY_CAMERA) ||
 			// (Of one in the stands, no more than shows over the seats behind.)
 			!(row === undefined
