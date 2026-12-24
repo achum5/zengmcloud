@@ -13,6 +13,7 @@
 //
 // Only numbers and plain arithmetic: every device stages the same one.
 
+import { LOB_MET } from "./poses.ts";
 import { hash01 } from "./stepper.ts";
 
 // How hard he is thrown up, and drawn back down (feet a second a second): a
@@ -92,6 +93,29 @@ export const offOneFoot = (pace: number, own: number, draw: number): boolean =>
 // (This man's, gathered at t.)
 export const goesOffOne = (pid: number, t: number, pace: number): boolean =>
 	offOneFoot(pace, hash01(pid, 9139), hash01(pid * 53 + 23, Math.round(t)));
+
+// A LOB IS IN HIS HANDS this far through his move, up in the air for it (see
+// LOB_UP_N in poses.ts: off the floor at 0.16, thrown down at 0.445) - and an
+// act whose clock was laid out for a dunk of his own, with it there `u` of the
+// way through the act instead.
+const LOB_OFF = 0.16;
+const LOB_SLAM = 0.445;
+export const meetsLob = (
+	clock: readonly (readonly [number, number])[] | undefined,
+	u: number,
+): [number, number][] => {
+	const keys: readonly (readonly [number, number])[] = clock ?? [
+		[0, 0],
+		[LOB_OFF, LOB_OFF],
+		[LOB_SLAM, LOB_SLAM],
+		[1, 1],
+	];
+	return [
+		...keys.filter(([a, p]) => p <= LOB_OFF && a < u),
+		[u, LOB_MET] as const,
+		...keys.filter(([a, p]) => p >= LOB_SLAM && a > u),
+	].map(([a, p]) => [a, p]);
+};
 
 // A SHOT BEGUN AT `start` IS OFF HIS HANDS BY THEN (ms): soon after, or up for
 // a dunk, however long that takes him, before he is done with it.

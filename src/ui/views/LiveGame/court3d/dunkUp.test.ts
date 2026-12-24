@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { dunkUp, letGoBy, offOneFoot, UP_G } from "./dunkUp.ts";
+import { dunkUp, letGoBy, meetsLob, offOneFoot, UP_G } from "./dunkUp.ts";
 import {
 	ANIMS,
 	type AnimName,
@@ -7,6 +7,7 @@ import {
 	dunkKeysOf,
 	holdBall,
 	keyedPose,
+	LOB_MET,
 	skeleton,
 	type V3,
 } from "./poses.ts";
@@ -168,5 +169,69 @@ describe("how he goes up for a dunk", () => {
 		assert.strictEqual(letGoBy([{ t0: 1100, t1: 1500 }], 1000), 1800);
 		assert.strictEqual(letGoBy([{ t0: 1200, t1: 2500, rim: {} }], 1000), 2500);
 		assert.strictEqual(letGoBy([{ t0: 2000, t1: 3000, rim: {} }], 1000), 1800);
+	});
+});
+
+// NBA men on film: both arms low behind them in their last strides, thrown up
+// as they leave the floor; the ball met at full stretch on the way up, drawn
+// back and thrown down where any dunk is.
+describe("a dunk off a lob", () => {
+	const LOBS = [
+		"dunk",
+		"dunkKnee",
+		"dunk1",
+		"dunk1Wing",
+		"dunkPump",
+		"dunkPump1",
+		"tomahawk",
+		"tomahawkTwo",
+	] as const satisfies AnimName[];
+	const gap = (a: V3, b: V3) => Math.hypot(a.f - b.f, a.s - b.s, a.u - b.u);
+	for (const anim of LOBS) {
+		for (const one of [false, true]) {
+			for (const hung of [false, true]) {
+				test(`${anim}, off ${one ? "one foot" : "both"}${hung ? ", hung on" : ""}`, () => {
+					const keys = dunkKeysOf(anim, one, hung, true);
+					const own = dunkKeysOf(anim, one, hung);
+					const sk = (u: number) => skeleton(body, keyedPose(keys, u));
+					const held = (u: number) => holdBall(body, keyedPose(keys, u), anim);
+					// Arms down behind him, then up.
+					assert.isBelow(sk(0.07).armR.end.u, sk(0.07).armR.root.u - 1);
+					assert.isBelow(sk(0.07).armR.end.f, sk(0.07).chest.f);
+					assert.isAbove(sk(0.21).armR.end.u, sk(0.21).head.u);
+					// His hands where the ball comes, not snapped in to it.
+					const met = held(LOB_MET);
+					assert.isBelow(gap(sk(LOB_MET).armR.end, met.sk.armR.end), 0.4);
+					// Up over his head at the reach of his arms: nowhere higher
+					// before it's over the rim.
+					assert.isAbove(met.ball.u, met.sk.head.u + 1);
+					assert.isBelow(held(0.33).ball.u, met.ball.u);
+					// Down through the rim from where any dunk of his is.
+					assert.isBelow(
+						gap(
+							held(0.445).ball,
+							holdBall(body, keyedPose(own, 0.445), anim).ball,
+						),
+						0.25,
+					);
+				});
+			}
+		}
+	}
+	test("in his hands when the act has it there", () => {
+		const clock: [number, number][] = [
+			[0, 0],
+			[0.25, 0.16],
+			[0.6, 0.445],
+			[1, 1],
+		];
+		assert.deepEqual(meetsLob(clock, 0.4), [
+			[0, 0],
+			[0.25, 0.16],
+			[0.4, LOB_MET],
+			[0.6, 0.445],
+			[1, 1],
+		]);
+		assert.deepEqual(meetsLob(meetsLob(clock, 0.4), 0.5), meetsLob(clock, 0.5));
 	});
 });
