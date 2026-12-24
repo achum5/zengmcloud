@@ -6,7 +6,7 @@ import type { FanLook, SeatedCrowd } from "./bowlFans.ts";
 import { type Person, SEAT, whoOf } from "./courtsidePeople.ts";
 import { COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
 import { NEXT_UP, rowFinder } from "./nearRows.ts";
-import { houseOver } from "./standsLight.ts";
+import { houseOver, leastSeen, seenLight } from "./standsLight.ts";
 
 // WHO IS IN THE NEAR SIDE'S FRONT ROWS (see nearRows.ts): the crowd's own, each as one of the people made in Blender
 // for the seats on the floor - all of him, from any side.
@@ -115,8 +115,9 @@ const NEVER_UP = 2;
 // Nor has anybody the seat in front whose head would be between him and the
 // play - over the line down the middle of the court, from rim to rim: he would
 // lean round him. (Up to so far off: one in the rows further down is in
-// nobody's way for long.) His head is this high over his seat, this wide.
-const HEAD = 2.95;
+// nobody's way for long.) His head is this high over his seat (a tall
+// one's, his hair on it), this wide.
+const HEAD = 3.25;
 const HEAD_WIDE = 0.45;
 const CLOSE = 14;
 const hides = (eye: Pt3, top: Pt3) => {
@@ -175,6 +176,7 @@ export const peopleRound = (
 	}
 	near.sort((p, q) => p.d - q.d || p.s - q.s);
 	const within = near[most]?.d ?? far;
+	const least = leastSeen(bowl);
 	const lit: number[] = [];
 	const there = near
 		.slice(0, most)
@@ -190,8 +192,12 @@ export const peopleRound = (
 		const [r, g, b] = [0, 1, 2].map((k) => seatLight[s * 4 + k]! / 255);
 		lit.push(
 			(SEAT_LIT *
-				(0.3 * r! ** 2 + 0.59 * g! ** 2 + 0.11 * b! ** 2) *
-				houseOver(bowl, seat[s * 4 + 2]! * u)) /
+				seenLight(
+					(0.3 * r! ** 2 + 0.59 * g! ** 2 + 0.11 * b! ** 2) *
+						houseOver(bowl, seat[s * 4 + 2]! * u),
+					least,
+					d,
+				)) /
 				bowl.down.seats,
 		);
 		return one;

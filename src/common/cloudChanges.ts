@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2148,
+		date: "2026-12-24",
+		text: "Watching a 3D game from a seat: no more black slab along the bottom from the top row in Boston, the dark back rows of every arena have light in them, and the people right in front of you have round heads instead of blocky ones on phones.",
+	},
+	{
 		n: 2147,
 		date: "2026-12-24",
 		text: "Online leagues with their own server no longer get stuck on a missing GM. With auto play on, everything the league waits for has a time limit (24 hours unless a commissioner or mod changes it), then the game decides for whoever isn't there. Miss two in a row and you're Away: nobody waits for you until you're back. The server also sends phone notifications and Discord posts itself, and League Settings has how open teams are run.",

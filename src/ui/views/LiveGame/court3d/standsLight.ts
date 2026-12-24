@@ -155,7 +155,64 @@ const OWN: BowlMaterial[] = [
 // In the shaders: uHouse, the light a byte of 255 stands for - on what has its
 // own, in the first rows, over them. (No more to tell the card than the one
 // number it was.)
+//
+// SAT IN IT YOURSELF, your eyes are used to the light you are in: up under a
+// roof of its own, or the last row under another deck, a counter an arm's
+// length off is plain to see, where a broadcast's camera across the building
+// has it next to black. So from a seat (uLeast; none from any other camera)
+// nothing is darker than a share of what light the seats have - and those
+// round him, what is right in front of him, than so much light in any
+// building, however dark it is kept: all of it near him, none of it so many
+// feet off. The most is given where there is the least, none where there is
+// twice that.
+const NEAR_LEAST = 0.16;
+const NEAR_FT = { all: 8, none: 30 } as const;
+export const LEAST_GLSL = `
+uniform vec2 uLeast;
+vec3 seenLight(vec3 l, float ft) {
+	float least = mix(uLeast.y, uLeast.x, smoothstep(${NEAR_FT.all.toFixed(1)}, ${NEAR_FT.none.toFixed(1)}, ft));
+	return l + max(least - 0.5 * dot(l, vec3(0.3, 0.59, 0.11)), 0.0);
+}`;
+export const seenLight = (
+	light: number,
+	[all, near]: readonly [number, number],
+	ft: number,
+) => {
+	const t = Math.min(
+		1,
+		Math.max(0, (ft - NEAR_FT.all) / (NEAR_FT.none - NEAR_FT.all)),
+	);
+	const least = near + (all - near) * t * t * (3 - 2 * t);
+	return light + Math.max(least - 0.5 * light, 0);
+};
+const LEAST_SEEN = 0.3;
+const leasts = new WeakMap<object, readonly [number, number]>();
+export const leastSeen = (
+	bowl: Pick<
+		Bowl,
+		"seat" | "seatLight" | "seats" | "unit" | "brightest" | "house"
+	>,
+): readonly [number, number] => {
+	let least = leasts.get(bowl);
+	if (least === undefined) {
+		const { seat, seatLight: l, seats, unit } = bowl;
+		let sum = 0;
+		let n = 0;
+		for (let i = 0; i < seats * 4; i += 32) {
+			sum +=
+				((0.3 * l[i]! ** 2 + 0.59 * l[i + 1]! ** 2 + 0.11 * l[i + 2]! ** 2) /
+					255 ** 2) *
+				houseOver(bowl, seat[i + 2]! * unit);
+			n += 1;
+		}
+		const all = (LEAST_SEEN * sum) / Math.max(n, 1);
+		least = [all, Math.max(all, NEAR_LEAST)];
+		leasts.set(bowl, least);
+	}
+	return least;
+};
 export const HOUSE_GLSL = `
+${LEAST_GLSL}
 uniform vec3 uHouse;
 float houseAt(float z) {
 	return mix(uHouse.y, uHouse.z, smoothstep(${HOUSE_FROM.toFixed(1)}, ${HOUSE_TO.toFixed(1)}, z));

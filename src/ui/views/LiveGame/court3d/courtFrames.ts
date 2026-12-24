@@ -170,7 +170,7 @@ import {
 	type SeatPlace,
 } from "./cameraSetting.ts";
 import type { Bowl } from "./bowlData.ts";
-import { houseSeats, nearestSeat } from "./seatMap.ts";
+import { houseSeats, nearestSeat, seatsNear } from "./seatMap.ts";
 import { sitsUp } from "./sightLine.ts";
 import { CUT_JUMP, playInput, type Heard } from "./courtEnd.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
@@ -334,9 +334,20 @@ let satIn:
 const seatIn = (bowl: Bowl, place: SeatPlace) => {
 	if (satIn?.bowl !== bowl || satIn.place !== place) {
 		const seats = houseSeats(bowl);
-		const seat = nearestSeat(seats, place);
-		const { eye } = seatStand(seats, seat, 1).seat!.seat;
-		satIn = { bowl, place, seat, up: sitsUp(bowl, eye) };
+		const upIn = (seat: number) =>
+			sitsUp(bowl, (up) => seatStand(seats, seat, 1, up).seat!.seat.eye);
+		let seat = nearestSeat(seats, place);
+		let up = upIn(seat);
+		if (up === undefined) {
+			for (const other of seatsNear(seats, place)) {
+				up = upIn(other);
+				if (up !== undefined) {
+					seat = other;
+					break;
+				}
+			}
+		}
+		satIn = { bowl, place, seat, up: up ?? 0 };
 	}
 	return satIn;
 };

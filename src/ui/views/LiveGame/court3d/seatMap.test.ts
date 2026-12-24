@@ -6,6 +6,7 @@ import {
 	houseSeats,
 	houseSections,
 	nearestSeat,
+	seatsNear,
 	seatSections,
 	type Seats,
 } from "./seatMap.ts";
@@ -146,11 +147,32 @@ describe("watching from a seat", () => {
 				index: Uint16Array.from([0, 1, 2, 0, 2, 3]),
 				pos: Int16Array.from([-50, 70, 0, 150, 70, 0, 150, 70, z, -50, 70, z]),
 			}) as unknown as Bowl;
-		const eye = { x: 47, y: 75, z: 40 };
+		const eye = (up: number) => ({ x: 47, y: 75, z: 40 + up });
 		assert.strictEqual(sitsUp(wall(30), eye), 0);
-		const up = sitsUp(wall(37), eye);
+		const up = sitsUp(wall(37), eye)!;
 		assert.isTrue(up > 0 && up < 3, String(up));
-		assert.strictEqual(sitsUp(wall(80), eye), 0);
+		assert.isUndefined(sitsUp(wall(80), eye));
+	});
+
+	test("up over a counter at his chest, till it is out of his way", () => {
+		// (Level, three feet wide, a foot in front of him and one under his eyes.)
+		const counter = {
+			unit: 0.1,
+			opaque: 6,
+			index: Uint16Array.from([0, 1, 2, 0, 2, 3]),
+			pos: Int16Array.from([
+				0, 1076, 590, 940, 1076, 590, 940, 1095, 590, 0, 1095, 590,
+			]),
+		} as unknown as Bowl;
+		const up = sitsUp(counter, (up) => ({ x: 47, y: 110, z: 60 + up }))!;
+		assert.isTrue(up > 0.3 && up < 2, String(up));
+	});
+
+	test("the seats near a place, nearest first, for one that sees nothing", () => {
+		const s = nearestSeat(house, [47, 80, 6]);
+		const near = seatsNear(house, [47, 80, 6]);
+		assert.isAbove(near.length, 5);
+		assert.notInclude(near, s);
 	});
 
 	test("kept only if it is a place", () => {

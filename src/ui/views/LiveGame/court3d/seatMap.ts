@@ -572,21 +572,37 @@ const SORT = new Intl.Collator("en", { numeric: true });
 
 // The seat of a building nearest a place: a seat picked in one arena is the
 // one closest to it in the next.
-export const nearestSeat = (
-	{ seats, seat, unit }: Seats,
-	[x, y, z]: SeatPlace,
-) => {
-	let best = Infinity;
-	let nearest = 0;
-	for (let s = 0; s < seats; s++) {
+const farFrom =
+	({ seat, unit }: Seats, [x, y, z]: SeatPlace) =>
+	(s: number) => {
 		const dx = seat[s * 4]! * unit - x;
 		const dy = seat[s * 4 + 1]! * unit - y;
 		const dz = (seat[s * 4 + 2]! * unit - z) * UP_COUNTS;
-		const d = dx * dx + dy * dy + dz * dz;
+		return dx * dx + dy * dy + dz * dz;
+	};
+export const nearestSeat = (of: Seats, place: SeatPlace) => {
+	const far = farFrom(of, place);
+	let best = Infinity;
+	let nearest = 0;
+	for (let s = 0; s < of.seats; s++) {
+		const d = far(s);
 		if (d < best) {
 			best = d;
 			nearest = s;
 		}
 	}
 	return nearest;
+};
+// And others near it, nearest first, each about half as many seats further
+// off again: for one that sees nothing from there.
+const TRIED = 10;
+export const seatsNear = (of: Seats, place: SeatPlace): number[] => {
+	const far = farFrom(of, place);
+	const d = Float64Array.from({ length: of.seats }, (_, s) => far(s));
+	const near = Array.from(d.keys()).sort((a, b) => d[a]! - d[b]! || a - b);
+	const out: number[] = [];
+	for (let i = 1; i < near.length && out.length < TRIED; i += (i >> 1) + 1) {
+		out.push(near[i]!);
+	}
+	return out;
 };

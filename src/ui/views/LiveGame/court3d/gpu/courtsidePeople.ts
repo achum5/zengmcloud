@@ -966,10 +966,19 @@ const OFF_PX_BLURRED = 3;
 // were made of 120.
 const MOST_FACES = 420_000;
 const MOST_FACES_PHONE = 16_000;
+// (Those in the stands among them, who are drawn without their legs: fewer
+// for as many of them.)
+const MOST_FACES_STANDS = 12_000;
 const COARSER = 1.25;
 // (Their heads the last to go: this much finer than the rest of them - no
 // more, or heads no finer to look at are all the rest of them pays for.)
 const HEADS_FINER = 1.6;
+// (From a seat among them, all that is ever seen of most of them is a head and
+// shoulders over the row behind, the nearest of them an arm's length off: the
+// faces there are go to those first, the ones further than so many feet off
+// that much coarser than the rest, and to heads before the rest of them.)
+const SAT_FINE = 6;
+const HEADS_FINER_SAT = 3;
 // Legs left out where nobody sees them are drawn by themselves for those
 // who show theirs: worth it for no fewer faces than this.
 const LEGS_WORTH = 1500;
@@ -1468,7 +1477,11 @@ export const peopleDraw = (
 	const own = ownOf(gl, p);
 	colorsFor(gl, own, people);
 	// Those too small to look any different: a picture of each.
-	const most = coarseHere() ? MOST_FACES_PHONE : MOST_FACES;
+	const most = coarseHere()
+		? rows > 0
+			? MOST_FACES_STANDS
+			: MOST_FACES_PHONE
+		: MOST_FACES;
 	const shot = p.pictures;
 	const shown = shot?.progs.draw();
 	pictures.begin();
@@ -1520,6 +1533,7 @@ export const peopleDraw = (
 	// has them: whether that is few enough faces, or the fewest there are.)
 	// (Those in the stands without their legs: all that is ever seen of them
 	// is over the seats of the row behind.)
+	const headsFiner = sat ? HEADS_FINER_SAT : HEADS_FINER;
 	const fits = (step: number) => {
 		const px = finest / COARSER ** step;
 		counts.fill(0);
@@ -1535,18 +1549,19 @@ export const peopleDraw = (
 			// (One bent out of somebody's way, no coarser for how many there
 			// are: he is who is being looked at, and there is no picture.)
 			const bent = placed[(k >> 1) * PLACED + BENT] !== 0;
+			const off = away[k >> 1]!;
 			const l = levelOf(
 				p,
 				model,
-				away[k >> 1]!,
-				bent ? finest : k & 1 ? Math.min(finest, px * HEADS_FINER) : px,
+				sat ? (off * off) / SAT_FINE : off,
+				bent ? finest : k & 1 ? Math.min(finest, px * headsFiner) : px,
 			);
 			keys[k] = l * N_MODELS + model;
 			counts[keys[k]!]! += 1;
 			const level = (l < FINER ? p.fine! : p.base).models[model]!.levels[
 				l < FINER ? l : l - FINER
 			]!;
-			faces += level.n / 3;
+			faces += (row === undefined ? level.n : level.n - level.legs) / 3;
 			if (row === undefined) {
 				whole[keys[k]!]! += 1;
 			}
@@ -1556,25 +1571,26 @@ export const peopleDraw = (
 	};
 	// The finest that fits - looked for from where it was last frame, which
 	// it nearly always still is. (Pictures of more of them, sooner than those
-	// up close much coarser.)
-	let feet = foot / PICTURED_PX;
-	pictured(feet);
+	// up close much coarser - how near they come told by the step itself, not
+	// by how long it was looked for. From a seat, none nearer: a picture up
+	// close is a blur next to a real head.)
+	const tried = (step: number) => {
+		const nearer = shot && !sat ? Math.max(0, step - COARSEST_NEAR + 1) : 0;
+		pictured(Math.max(foot / PICTURED_PX / 1.2 ** nearer, NEAREST));
+		return fits(step);
+	};
 	let step = Math.max(0, own.coarser - 1);
-	if (fits(step)) {
-		while (step > 0 && fits(step - 1)) {
+	if (tried(step)) {
+		while (step > 0 && tried(step - 1)) {
 			step -= 1;
 		}
 		if (step > 0) {
-			fits(step);
+			tried(step);
 		}
 	} else {
 		do {
 			step += 1;
-			if (shot && step >= COARSEST_NEAR && feet > NEAREST) {
-				feet /= 1.2;
-				pictured(feet);
-			}
-		} while (!fits(step));
+		} while (!tried(step));
 	}
 	own.coarser = step;
 	// Each kind of body as fine together, the first of them here - the

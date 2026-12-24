@@ -111,6 +111,8 @@ export const lensOf = (settings: CameraSettings): number =>
 // binoculars.
 const EYES_UP = 3.3;
 const EYES_OUT = 0.35;
+// (Up to see over something, he leans out to it as well: so far.)
+const LEANS_OUT = 0.9;
 const SEES = 58;
 export const seatStand = (
 	{ seat, unit }: Seats,
@@ -126,9 +128,10 @@ export const seatStand = (
 		y: seat[at * 4 + 1]! * unit,
 		z: seat[at * 4 + 2]! * unit,
 	};
+	const out = EYES_OUT + LEANS_OUT * Math.min(1, up);
 	const eye = {
-		x: his.x + face.x * EYES_OUT,
-		y: his.y + face.y * EYES_OUT,
+		x: his.x + face.x * out,
+		y: his.y + face.y * out,
 		z: his.z + EYES_UP + up,
 	};
 	return {

@@ -10,7 +10,9 @@ import {
 	houseLight,
 	houseShellGlsl,
 	houseTold,
+	leastSeen,
 	lightFor,
+	seenLight,
 	STANDS_ON_TV,
 } from "./standsLight.ts";
 
@@ -77,6 +79,18 @@ describe("how light the stands are", () => {
 
 	test("lighter on the picture takes more light", () => {
 		assert.isBelow(lightFor(0.01), lightFor(0.05));
+	});
+
+	test("from a seat, nothing round him is black, the darkest building's either", () => {
+		const bowl = bowlOf("philadelphia");
+		const least = leastSeen({
+			...bowl,
+			house: houseLight(bowl, STANDS_ON_TV.philadelphia),
+		});
+		assert.isAbove(seenLight(0, least, 3), 0.1);
+		// (Across the building it is as dark as it is kept.)
+		assert.isBelow(seenLight(0, least, 150), 0.05);
+		assert.equal(seenLight(1, least, 3), 1);
 	});
 
 	test("the rooms and the roof keep their own", () => {
