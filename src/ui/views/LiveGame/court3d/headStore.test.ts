@@ -58,6 +58,7 @@ describe("heads kept on the device", () => {
 		const now = (await b.headPlace(ask(1)))!;
 		assert.notEqual(now.id, old.id);
 		assert.isUndefined(await b.storedHead(now));
+		b.TRIM.after = 0;
 		b.storeHead(now, head(2), 100);
 		await settle();
 		const ids = await new Promise<unknown[]>((resolve) => {

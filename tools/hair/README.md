@@ -23,7 +23,11 @@ How a haircut gets its cards (src/ui/views/LiveGame/court3d/hairCards.ts):
    pushed into the empty texels so no dark fringes).
 5. A new picture (not a new cut of one there is): its name into `small.py`,
    then `python small.py ../../public/img/hair/cards` - its locks at the size
-   heads are cast at (court3d/headCast.ts) - and `LOCKS_URL`'s v up.
+   heads are cast at (`small.bin`, here).
+6. After any change to a cut, its picture or how cards are laid
+   (court3d/hairCards.ts): `node tools/hair/castCuts.ts` - each cut as a head
+   seen small has it (public/img/hair/casts.bin, see court3d/hairCasts.ts) -
+   and `CASTS_URL`'s v up.
 
 Then list the cut in `CARD_FILES` (bump `v` when its files change). In game
 each card point is laid on the man's own skull (as far off it as on the

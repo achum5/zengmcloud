@@ -234,6 +234,11 @@ export const castKept = async (at: HeadPlace): Promise<boolean> => {
 // then, so called before anything on the page has touched it. (Not kept, too
 // big for what the browser lets it have, say: made again next time.)
 let trimmed = false;
+// (What is kept gone through once a game's heads are in, not after each: a row
+// for every head there is, some thousands on a device a season old, seventy
+// times over in a game's first seconds.)
+export const TRIM = { after: 3000 };
+let trimming: ReturnType<typeof setTimeout> | undefined;
 const store = (
 	at: HeadPlace,
 	{ head, cast }: { head?: HeadDeep; cast?: HeadDeep },
@@ -250,7 +255,10 @@ const store = (
 		const row: Row = { id: at.id, bytes, at: Date.now() };
 		tx.objectStore(ROWS).put(row);
 		tx.oncomplete = () => {
-			void trim(at);
+			clearTimeout(trimming);
+			trimming = setTimeout(() => {
+				void trim(at);
+			}, TRIM.after);
 		};
 	} catch (error) {
 		console.error("3D: a head not kept", error);
