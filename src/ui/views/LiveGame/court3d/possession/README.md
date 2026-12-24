@@ -34,6 +34,21 @@ Every layer reads the man's own ratings. The floor is an NBA player for
 everyone: ratings say how far above it he is, so stars look like stars and a
 35 still looks like a pro.
 
+## The rules
+
+What the rulebook has an official call is not a choice anybody is left
+(`../rules.ts`): the ball back over half court, hips over a line with it,
+three seconds in the lane, off the floor without it. The learned engine
+(`../learned/engine.ts`), the ten here (`loop.ts`), the run after a shot
+(`../floor/inGame.ts`) and the feet (`footsteps.ts`: the pivot, two steps, down
+before the second of them on his dribble) all ask there before a man goes, so
+nothing after them puts it right.
+
+`../referee.ts` watches a staged game the way an official does, feet and ball
+as drawn, and names every violation the play-by-play has no line for;
+`referee.test.ts` has it watch a real game (`REFEREE=<seed>`: all of one). A
+call there is the engine letting somebody do it: mend that, not the one case.
+
 ## Files
 
 - `body.ts`: what his body can do (top speed, burst, brakes, cutting grip,

@@ -19,12 +19,19 @@ import {
 import { hash01 } from "../stepper.ts";
 import { inchesOf } from "../possession/gait.ts";
 import { goAt, heldOdds } from "./holds.ts";
-import { GATHER_STEPS, STOOD_PACE, stepsAt } from "./inHand.ts";
+import {
+	FIRST_STEP,
+	GATHER_STEPS,
+	PIVOT_REACH,
+	STOOD_PACE,
+	stepsAt,
+} from "./inHand.ts";
 import type { Nets } from "./nets.ts";
 import { postOdds, postsOn } from "./postUp.ts";
 import { levelOf, type RatingKey } from "../ratings.ts";
 import { passAirMs } from "./passAir.ts";
 import { ratedInputs } from "../rated/inputs.ts";
+import { ARMS_LENGTH, COUNT, IN_ALREADY, toLeaveLane } from "../rules.ts";
 import { deeper, outMore } from "./spacing.ts";
 import { systemsOf } from "./systems.ts";
 
@@ -396,6 +403,8 @@ const gatheredBy = (
 ): number => {
 	const inches = inchesOf(height);
 	let steps = 0;
+	// (His first step with it down: over that, till it leaves his hands.)
+	let on: [number, number] | undefined;
 	for (let k = c; k < e; k++) {
 		const a = way[k]!;
 		const b = way[k + 1]!;
@@ -404,9 +413,18 @@ const gatheredBy = (
 		if (k > c && v < STOOD_PACE) {
 			return k;
 		}
+		if (
+			on &&
+			Math.hypot(b[2 * m]! - on[0], b[2 * m + 1]! - on[1]) > PIVOT_REACH
+		) {
+			return k;
+		}
 		steps += stepsAt(v, inches);
 		if (steps >= GATHER_STEPS) {
 			return k + 1;
+		}
+		if (steps >= FIRST_STEP) {
+			on ??= [b[2 * m]!, b[2 * m + 1]!];
 		}
 	}
 	return e;
@@ -588,6 +606,41 @@ const holdOf = (
 export const learnedLoss = (win: ShotWindow): boolean =>
 	win.lose?.how === "keep";
 
+// Since when `team` have had it over half court by t, nobody else on it since:
+// from when the count in the lane runs (Rule 10 VI). As far back as it takes.
+const overSince = (tl: CourtTimeline, team: Side, t: number): number => {
+	let since = t;
+	for (let j = tl.ball.length - 1; j >= 0; j--) {
+		const s = tl.ball[j]!;
+		if (s.t0 > t) {
+			continue;
+		}
+		const pid =
+			s.kind === "hold"
+				? s.pid
+				: s.kind === "fly" && "pid" in s.from && "pid" in s.to
+					? s.from.pid
+					: undefined;
+		const tr = pid === undefined ? undefined : tl.tracks.get(pid);
+		if (!tr || tr.team !== team || t - since > COUNT * FRAME) {
+			break;
+		}
+		const over = (f: number) => {
+			const p = floorSpotOf(tr, f);
+			return !!p && Math.abs(p.x - rimX(team)) < COURT_W / 2;
+		};
+		if (!over(s.t0)) {
+			// (Brought over in this one.)
+			while (s.kind === "hold" && since - FRAME > s.t0 && over(since - FRAME)) {
+				since -= FRAME;
+			}
+			break;
+		}
+		since = s.t0;
+	}
+	return since;
+};
+
 // The window's start put on the tenth before the shot, so the engine's
 // frames fall on it.
 export const learnedTa = (win: ShotWindow): number =>
@@ -674,6 +727,35 @@ export const learnedFrames = (
 		before?.kind === "fly" && "pid" in before.to && before.to.pid === holderPid
 			? (ta - before.t1) / FRAME
 			: undefined;
+	// (And how long each has been in the lane by then with nothing to excuse
+	// him, since they have had it over half court: rules.ts.)
+	const laned = new Array<number>(10).fill(0);
+	const over = overSince(tl, win.team, ta);
+	const joined = tl.liveJoins?.from ?? -Infinity;
+	for (const [m, man] of men.entries()) {
+		for (let k = 0; k <= COUNT && ta - k * FRAME >= over; k++) {
+			const at = (pid: number, else_: Pt): [number, number] => {
+				const tr = tl.tracks.get(pid);
+				return toE((tr && floorSpotOf(tr, ta - k * FRAME)) ?? else_);
+			};
+			const [x, y] = at(pids[m]!, ten.get(pids[m]!)!.at);
+			if (
+				toLeaveLane(x, y) === 0 ||
+				(!man.off &&
+					men.some((o) => {
+						const [ox, oy] = at(o.pid, ten.get(o.pid)!.at);
+						return o.off && Math.hypot(ox - x, oy - y) < ARMS_LENGTH;
+					}))
+			) {
+				break;
+			}
+			laned[m] = k;
+			if (ta - (k + 1) * FRAME < joined) {
+				laned[m] = Math.min(COUNT, k + IN_ALREADY);
+				break;
+			}
+		}
+	}
 	// (The man it starts with: on his dribble if the director has him on it
 	// then - unless he has just come down with it off the glass, chinned;
 	// if not, had it since his catch.)
@@ -712,6 +794,7 @@ export const learnedFrames = (
 		...(held !== undefined && held < 20 ? { held } : {}),
 		...(win.chinned ? { board: true } : {}),
 		...(dribbles ? { dribbles: true } : {}),
+		lane: laned,
 		// (The sim's own shot clock at the shot, where its lines carry one, and
 		// the window back from it - no more than a full clock.)
 		sc:

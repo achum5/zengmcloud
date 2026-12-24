@@ -541,6 +541,21 @@ const keeps = (
 const cutList = <T>(list: T[], at: number, span = false): T[] =>
 	list.filter((x, i) => keeps(x, at, span, i === list.length - 1));
 
+// THE BALL as far back as the man with it has had it: whether he has bounced it
+// yet is his to know - picked up, he may not put it down again (Rule 10 II).
+const cutBall = (list: BallSeg[], at: number): BallSeg[] => {
+	const first = cutList(list, at)[0];
+	let k = first ? list.indexOf(first) : list.length;
+	while (first?.kind === "hold" && k > 0) {
+		const s = list[k - 1]!;
+		if (s.kind !== "hold" || s.pid !== first.pid) {
+			break;
+		}
+		k--;
+	}
+	return list.slice(k);
+};
+
 // How things stood man by man, put down in one list (who sits in which
 // chair): the last before `at` of each of them - not only of the last of
 // them it was put down for.
@@ -657,9 +672,12 @@ export const trimBefore = (
 				own.set(pid, Math.max(brk, Math.min(at, over)));
 			}
 		} else if (Array.isArray(v)) {
-			const left = EACH_MAN.has(key)
-				? cutEachMan(v, at)
-				: cutList(v, at, SPANS.has(key));
+			const left: unknown[] =
+				key === "ball"
+					? cutBall(v as BallSeg[], at)
+					: EACH_MAN.has(key)
+						? cutEachMan(v, at)
+						: cutList(v, at, SPANS.has(key));
 			undo?.push(() => {
 				d[key] = backIn(v, left, d[key] as unknown[]);
 			});
@@ -751,14 +769,27 @@ const joined = <T>(a: T[] | undefined, b: T[] | undefined, at: number): T[] => [
 // end of one from a period or more before it (a recap's plays, see
 // stageCourt.ts's stageLines): whose ball it is, how each man turns (see
 // evaluate.ts's calm). Where the two have it in the same hands, the game so
-// far's goes on as it was.
-const joinedBall = (
+// far's goes on as it was - put down on his dribble only just before, where
+// the part still has it in his hands, it never left them (JUST_NOW, ms).
+const JUST_NOW = 100;
+export const joinedBall = (
 	a: BallSeg[] | undefined,
 	b: BallSeg[] | undefined,
 	at: number,
 ): BallSeg[] => {
 	const out = before(a, at);
 	const stood = before(b, at).at(-1);
+	const late = out.at(-1);
+	if (
+		stood?.kind === "hold" &&
+		stood.style === "hold" &&
+		late?.kind === "hold" &&
+		late.style !== "hold" &&
+		late.pid === stood.pid &&
+		late.t0 > Math.max(stood.t0, at - JUST_NOW)
+	) {
+		out.pop();
+	}
 	const was = out.at(-1);
 	if (
 		(stood?.kind === "hold" &&
@@ -772,8 +803,51 @@ const joinedBall = (
 	) {
 		out.push({ ...stood, t0: at });
 	}
-	return [...out, ...from(b, at)];
+	return oneDribble(out, from(b, at));
 };
+// HIS DRIBBLE, ON OVER THE JOIN. Bounced before it and after it, he has never
+// picked it up in between, whichever of the two had him do that: his dribble is
+// the one (Rule 10 II).
+const oneDribble = (was: BallSeg[], on: BallSeg[]): BallSeg[] => {
+	const all = [...was, ...on];
+	const has = was.at(-1);
+	if (has?.kind !== "hold") {
+		return all;
+	}
+	const his = (k: number) => {
+		const s = all[k];
+		return s?.kind === "hold" && s.pid === has.pid ? s : undefined;
+	};
+	let a = was.length - 1;
+	while (his(a - 1)) {
+		a--;
+	}
+	let z = was.length - 1;
+	while (his(z + 1)) {
+		z++;
+	}
+	while (a < z && his(a)!.style === "hold") {
+		a++;
+	}
+	while (z > a && his(z)!.style === "hold") {
+		z--;
+	}
+	return all.filter((_, k) => k <= a || k >= z || his(k)!.style !== "hold");
+};
+// WHAT HE IS DOING, ON OVER THE JOIN: over when the part has it over. It knows
+// what came next, and the game so far had him at it for as long as nothing did.
+const joinedActs = (
+	a: Track["acts"],
+	b: Track["acts"],
+	at: number,
+): Track["acts"] => [
+	...before(a, at).map((x) =>
+		x.t1 > at
+			? (b.find((y) => y.anim === x.anim && Math.abs(y.t0 - x.t0) < 1) ?? x)
+			: x,
+	),
+	...from(b, at),
+];
 // (A stretch either side of the join: cut at it.)
 const joinedSpans = (
 	a: [number, number][] | undefined,
@@ -907,7 +981,7 @@ const joinTrack = (
 		start: a.start,
 		moves: runs ? [] : [...before(movesOf(a), at), ...from(movesOf(b), at)],
 		...(runs ? { runs } : {}),
-		acts: joined(a.acts, b.acts, at),
+		acts: joinedActs(a.acts, b.acts, at),
 		arms: joined(a.arms, b.arms, at),
 		felt: a.felt || b.felt ? joined(a.felt, b.felt, at) : undefined,
 		faces: joinedStanding(a.faces, b.faces, at),

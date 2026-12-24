@@ -190,5 +190,3 @@ export const offFloor = (
 		x + Math.max(0, ground(dx)) > far
 	);
 };
-// (The man with it over half court may not take it back: `far` for him.)
-export const HALF_COURT = 47 - 1;

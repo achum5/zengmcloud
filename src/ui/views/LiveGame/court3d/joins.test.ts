@@ -125,6 +125,9 @@ describe("3D: a game's pieces going on into each other", () => {
 	const most = (list: number[], share: number) =>
 		[...list].sort((a, b) => a - b)[Math.floor(share * (list.length - 1))]!;
 
+	// What each man is thrown by at every join, and between them.
+	const joins: Record<string, number[]> = {};
+	const between: Record<string, number[]> = {};
 	test.each([0, 1, 2, 3])(
 		"every join in a game, period %i: nobody hops, spins or drags a foot, and a clip is the game's own",
 		(period) => {
@@ -137,10 +140,9 @@ describe("3D: a game's pieces going on into each other", () => {
 			const from = begins[period]!.from;
 			const mine = parts.filter((p) => periodFrom(events, p.from) === from);
 			assert.isAbove(mine.length, 5);
-			const joins: Record<string, number[]> = {};
-			const between: Record<string, number[]> = {};
 			const put = (into: Record<string, number[]>, x: object) => {
 				for (const [k, v] of Object.entries(x)) {
+					assert.isTrue(Number.isFinite(v), k);
 					(into[k] ??= []).push(v);
 				}
 			};
@@ -201,17 +203,22 @@ describe("3D: a game's pieces going on into each other", () => {
 				}
 				was = alone;
 			}
-			// And all of them together, no harder than between joins.
-			for (const k of ["hips", "head", "feet"]) {
-				for (const share of [0.5, 0.9]) {
-					assert.isBelow(
-						most(joins[k]!, share),
-						1.5 * most(between[k]!, share),
-						`${k}, ${share}`,
-					);
-				}
-			}
 		},
 		300_000,
 	);
+
+	// (A period has a hundred of them, one in ten of those a foot or two: the
+	// four together.)
+	test("all of them together, no harder than between joins", () => {
+		assert.isAbove(joins.hips!.length, 200);
+		for (const k of ["hips", "head", "feet"]) {
+			for (const share of [0.5, 0.9]) {
+				assert.isBelow(
+					most(joins[k]!, share),
+					1.5 * most(between[k]!, share),
+					`${k}, ${share}`,
+				);
+			}
+		}
+	});
 });

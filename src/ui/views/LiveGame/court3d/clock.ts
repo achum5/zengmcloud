@@ -328,6 +328,7 @@ export const buildClocks = (
 			const gap = was - now;
 			if (
 				e.clock === 0 &&
+				!upAtTheHorn(e) &&
 				live !== undefined &&
 				!fast &&
 				cut === undefined &&
@@ -369,13 +370,14 @@ export const buildClocks = (
 			// rebound, a foul, a timeout, a new possession - and that happened
 			// on the earlier line, so it restarts there, not here.
 			// (A new possession already gets its fresh clock when the ball is
-			// inbounded - see tl.poss below - so it isn't restarted twice.)
+			// inbounded - see tl.poss below - so it isn't restarted twice. One
+			// that starts on this line, a steal, leaves the last one's to be.)
 			if (
 				anchor !== undefined &&
 				anchor.period === period &&
 				shot > anchor.shot - (anchor.clock - e.clock) + 0.5 &&
 				!possStarts.some(
-					(t) => t > (anchor?.t ?? Infinity) && t <= b.actionStart,
+					(t) => t > (anchor?.t ?? Infinity) && t < b.actionStart,
 				)
 			) {
 				resets.push({
@@ -549,6 +551,11 @@ const releaseOf = (
 	return undefined;
 };
 
+// Put back up, or tipped, as time runs out: the shot and how it went on one
+// line, and up before the horn as any other.
+const upAtTheHorn = (e: RawEvent): boolean =>
+	e.clock === 0 && /^(fg|miss)(PutBack|TipIn)/.test(e.type);
+
 // WHEN A LINE IS, FOR THE CLOCK: its own moment - but a shot's is as it
 // goes up. The sim has a shot up on its line and in, or off, on the next,
 // so long after; the picture has him gather it (the line's moment), let
@@ -565,6 +572,9 @@ export const shotAt = (
 	// The next line that carries the clock, and its moment (ms).
 	next: { e: RawEvent; at: number } | undefined,
 ): number => {
+	if (upAtTheHorn(e)) {
+		return releaseOf(ball, b.actionStart, e.pid) ?? b.actionStart;
+	}
 	if (
 		!/^fga/.test(e.type) ||
 		!next ||

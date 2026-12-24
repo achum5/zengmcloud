@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2087,
+		n: 2088,
 		date: "2026-12-23",
 		text: "3D fast breaks spread out. When a team wins the ball and runs, each player now takes his own lane up the floor, with teammates on both sides the way NBA teams run it, instead of bunching up in the middle. The player who grabbed the rebound gets out and runs too.",
+	},
+	{
+		n: 2087,
+		date: "2026-12-23",
+		text: "Players in 3D games now play by the rules: no more taking the ball back over half court, stepping out of bounds with it, double dribbles, standing in the lane too long or throwing the ball in from on the court. When somebody does break a rule, it's in the play-by-play.",
 	},
 	{
 		n: 2086,
