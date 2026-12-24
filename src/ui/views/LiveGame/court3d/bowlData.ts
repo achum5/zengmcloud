@@ -1098,6 +1098,30 @@ export const COLLEGE_BOWLS: Record<
 		colors: { tread: "#7d766d", riser: "#5f5a54", concrete: "#7d766d" },
 		board: "campus",
 	},
+	// Assembly Hall's (Alex's seat views and real photos, arenas/college/2-big-
+	// assembly-hall): a theater - two huge curved stands facing each other, their
+	// concrete ends leaning together over a few benches behind each basket, a roof
+	// hung between them; four screens on bare trusses over center court.
+	assembly: {
+		v: 1,
+		tier: 2,
+		board: "trestle",
+		colors: {
+			tread: "#55534f",
+			riser: "#4a4845",
+			slab: "#77736d",
+			riserL: "#6f7577",
+			concreteL: "#565250",
+			plaster: "#c2b7a2",
+			cream: "#d2cabd",
+			pilaster: "#988d7d",
+			ceiling: "#6a5f50",
+			steel: "#3c3c3e",
+			suiteWall: "#3a3632",
+			wood: "#c0913a",
+			woodLight: "#d9b373",
+		},
+	},
 	// Mackey Arena's (Alex's seat views, arenas/college/3-large-mackey):
 	// round, under a ribbed dome; benches in the lower bowl, chairs on one
 	// side of it and on the floor, the four-sided board over center court.

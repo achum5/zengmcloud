@@ -3537,7 +3537,8 @@ elif ROOF == "closed":
     # just under it that light the court, as wells. Two heights at the same
     # distance across: a step, an upright face of "step" between them.
     #   And a hall's whose ceiling is its bare concrete (the Smith Center's):
-    # "stems": the ribs across the building under it, {"every", "w", "deep"};
+    # "stems": the ribs across the building under it, {"every", "w", "deep"},
+    # "mat" where they aren't the ceiling's own;
     # "downs": round lamps let into it (the Levien Gymnasium's), {"at": [((x, y),
     # ...), ...] in groups, each where it is on the plan, "r": how big round};
     # "ducts": round ones [(radius, z, [(x, y), ...]), ...] from the middle of
@@ -3608,8 +3609,8 @@ elif ROOF == "closed":
                 for sd in (-1, 1):
                     a, b = ((CY + sd * y, closed_z(y)) for y in (ya, yb))
                     for o in (-st["w"] / 2, st["w"] / 2):
-                        face("ceiling", [(x + o, a[0], a[1]), (x + o, b[0], b[1]), (x + o, b[0], b[1] - st["deep"]), (x + o, a[0], a[1] - st["deep"])], (o, 0, 0))
-                    face("ceiling", [(x + i * st["w"] / 2, p[0], p[1] - st["deep"]) for p, i in ((a, -1), (a, 1), (b, 1), (b, -1))], (0, 0, -1))
+                        face(st.get("mat", "ceiling"), [(x + o, a[0], a[1]), (x + o, b[0], b[1]), (x + o, b[0], b[1] - st["deep"]), (x + o, a[0], a[1] - st["deep"])], (o, 0, 0))
+                    face(st.get("mat", "ceiling"), [(x + i * st["w"] / 2, p[0], p[1] - st["deep"]) for p, i in ((a, -1), (a, 1), (b, 1), (b, -1))], (0, 0, -1))
     for r, z, pts in CL.get("ducts", ()):
         for a, b in zip(pts, pts[1:]):
             # (On a little past each bend, or it gapes there.)

@@ -101,15 +101,16 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // back, upright, each the picture between a panel per team over the score, a
 // small one on an end's wall (its build_slab); Levien Gymnasium's none over the
 // floor, two big screens on one end's wall and an old scoreboard of bulbs on the
-// other's (its build_gym); Allen Fieldhouse's four over a painted case of digits,
-// the team's name in letters standing on top, four more in under it, a wide one on
-// the walls across two of the upper corners (its build_marquee); Pauley
-// Pavilion's four leaning out over their feet, the panels between them narrower
-// down, under a crown with the building's name on it, over a ring and a drum, a
-// long one low on the wall across each of the floor's corners (its build_taper).
-// The four-sided
-// one again, at a college's sizes: a big building's, Rupp Arena's, Cameron
-// Indoor's (its CUBES).
+// other's (its build_gym); Allen Fieldhouse's four over a painted case of
+// digits, the team's name in letters standing on top, four more in under it, a
+// wide one on the walls across two of the upper corners (its build_marquee);
+// Assembly Hall's two long ones and two short held apart on bare trusses, a
+// panel per team beside each picture, the name standing on it (its
+// build_trestle); Pauley Pavilion's four leaning out over their feet, the panels
+// between them narrower down, under a crown with the building's name on it, over
+// a ring and a drum, a long one low on the wall across each of the floor's
+// corners (its build_taper). The four-sided one again, at a college's sizes: a
+// big building's, Rupp Arena's, Cameron Indoor's (its CUBES).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -151,6 +152,7 @@ export const BUILDING_BOARDS = [
 	"slab",
 	"gym",
 	"marquee",
+	"trestle",
 	"taper",
 	"campus",
 	"campusLarge",
@@ -374,6 +376,7 @@ const FILES: Record<BoardFile, number> = {
 	campusLarge: 1,
 	campusSmall: 1,
 	marquee: 2,
+	trestle: 1,
 	taper: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };

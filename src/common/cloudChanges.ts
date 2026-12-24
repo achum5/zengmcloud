@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2158,
+		date: "2026-12-24",
+		text: "College games in 3D have another new building: Indiana's Assembly Hall, two huge curved stands facing each other with a steep balcony over each, their concrete ends leaning together behind the baskets, a few rows of benches under them, and four big screens on bare trusses over center court at their real size and height. With the Team Info file (press Apply Team Info again), Indiana plays in it in crimson. Some of the other schools whose arenas hold about 15,000 to 18,000 play in a plain version of it. Watching from a seat, it has its real sections and rows (A to M, AA to MM and 1 to 10).",
+	},
+	{
 		n: 2157,
 		date: "2026-12-24",
 		text: "3D players run more like NBA players: at speed their feet land nearly on one line and cross over it about as often as on film, quick players with their chest turned run it instead of shuffling sideways, and their hips no longer jump for an instant as they step.",
