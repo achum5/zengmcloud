@@ -343,6 +343,7 @@ import {
 	OFF_LEAN,
 } from "./offLook.ts";
 import { OFF_ROOM_FAR, OFF_ROOM_W, offRoom } from "./offRoom.ts";
+import { ONE_BY, ONE_FAR, ONE_RIM, ONE_W, oneFloor } from "./oneNear.ts";
 import {
 	ACT_TRIES,
 	actRoom,
@@ -592,7 +593,7 @@ const FORM_OUT = {
 // pass to come, handUse.ts handCall: at 0 a few more than NBA teams', those
 // that just happen on top; -0.6 was 26 per 100 trips in whole games now that
 // a pass on its way can still turn into one, NBA teams 21.)
-const ACT_ODDS = [0, 3.1, -0.9, 0.55, 0, 0, 0, -0.2];
+const ACT_ODDS = [0, 4.2, -0.9, 0.55, 0, 0, 0, -0.2];
 // WHO SETS A BALL SCREEN: added to the planner's odds of one by how many of
 // his mates on the floor are taller than the man setting it. NBA screeners
 // were the tallest of the five or the next 9 times in 10 (21 SportVU games of
@@ -605,6 +606,12 @@ const SCR_WHO = [0.85, 0.4, -1.9, -2.9, -2.9];
 const SCR_OFF_W = 10;
 // (And to his way there: screenWay.ts.)
 const ROLL_W = 40;
+// (A man with somewhere to be - the ball thrown to him, his shot - goes off one
+// as any screener does with more than this left, tenths: on a way that has him
+// there. He used to stay by it, however far off that was: 1.5 s after it was set
+// he was 4.9 ft from it and one in seven had rolled in, of the others 7.1 ft
+// and one in three. He is one screener in three.)
+const SLIP_DUE = 10;
 // (Which action the planner's option y > 0 is: the man with it's own, then
 // each mate's with him or alone, then each two mates'.)
 const actTy = (y: number): number =>
@@ -9265,7 +9272,8 @@ export const playLearned = (
 				setAt <= t &&
 				t < setTo[i]! &&
 				setFor[i] === holder &&
-				i !== shooter &&
+				(!goal || dueAt - t > (cfg.slipDue ?? SLIP_DUE)) &&
+				i !== holder &&
 				!(scrNext && scrNext.s === i && scrNext.at > t);
 			apart(() => {
 				if (
@@ -9273,7 +9281,7 @@ export const playLearned = (
 					cfg.cutRuns === 0 ||
 					!off[i] ||
 					i === holder ||
-					goal ||
+					(goal && !slips) ||
 					(offOf[i] && offRuns) ||
 					((scr || sdi !== 0) &&
 						!rollIn &&
@@ -9332,6 +9340,7 @@ export const playLearned = (
 						(ahead) => at(holder, t + ahead),
 						THE_RIM,
 						cutRng.next(),
+						goal && { x: goal[0], y: goal[1], due: dueAt - t },
 					);
 					if (way) {
 						on = way;
@@ -9718,6 +9727,84 @@ export const playLearned = (
 							cB = Infinity;
 						}
 					}
+				}
+			});
+			// ONE AT A TIME ROUND HIM (oneNear.ts): and with another mate by him,
+			// whatever else he is at, as his own share of NBA mates were then.
+			const onW = cfg.oneW ?? ONE_W;
+			apart(() => {
+				if (
+					onW <= 0 ||
+					!off[i] ||
+					holder < 0 ||
+					i === holder ||
+					scr ||
+					posting(t) ||
+					(hfOn && inNow[i]! < 0) ||
+					(plan && i === plan.j && plan.c - t < (cfg.oneNext ?? 15))
+				) {
+					return;
+				}
+				const hr = rimFrom(t, holder);
+				const d0 = manApart(t, i, holder);
+				if (hr < ONE_RIM[0]! || hr >= ONE_RIM[1]! || d0 >= ONE_FAR) {
+					return;
+				}
+				let by = Infinity;
+				for (let j = 0; j < 10; j++) {
+					if (off[j] && j !== i && j !== holder) {
+						by = Math.min(by, manApart(t, j, holder));
+					}
+				}
+				if (by >= ONE_BY) {
+					return;
+				}
+				if (!mateOn) {
+					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+					mateU[i] =
+						keepU * mateU[i]! + Math.sqrt(1 - keepU * keepU) * mateRng.normal();
+				}
+				const b = Math.max(0, t - 2);
+				const px = wayAt(holder, t + AHEAD, 0);
+				const py = wayAt(holder, t + AHEAD, 1);
+				const pace = helpPace(
+					(rimFrom(b, holder) - hr) / 0.2,
+					Math.hypot(
+						gen[(t * 10 + holder) * 2]! - gen[(b * 10 + holder) * 2]!,
+						gen[(t * 10 + holder) * 2 + 1]! - gen[(b * 10 + holder) * 2 + 1]!,
+					) / 0.2,
+				);
+				let fl = Math.min(
+					oneFloor(pace, by, d0, normalCdf(mateU[i]!)),
+					d0 + roomTurn((d0 - manApart(b, i, holder)) / 0.2),
+				);
+				if (goal) {
+					fl = Math.min(
+						fl,
+						Math.hypot(goal[0] - px, goal[1] - py) +
+							(MATE_REACH * Math.max(0, dueAt - t - AHEAD)) / 10,
+					);
+				}
+				if (d0 >= fl + cfg.vmax * 0.4) {
+					return;
+				}
+				if (mateOn) {
+					cA = Math.max(cA, fl);
+				} else if (cH === 0) {
+					mateOn = true;
+					cH = AHEAD;
+					cW = onW;
+					cX = px;
+					cY = py;
+					cA = fl;
+					cB = Infinity;
+				} else if (hfOn) {
+					hfR = Math.max(hfR, fl);
+				} else {
+					hfOn = true;
+					hfX = px;
+					hfY = py;
+					hfR = fl;
 				}
 			});
 			// ROOM WHERE IT IS GOING (clearOut.ts): nor any nearer the place it

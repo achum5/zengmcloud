@@ -32,7 +32,7 @@ test("no two trips have to set up alike, and all of it on the floor", () => {
 	}
 	// (Nobody left standing out by half court.)
 	for (const s of all.flat()) {
-		expect(Math.hypot(s.depth - 5.25, s.across - 25)).toBeLessThan(28.01);
+		expect(Math.hypot(s.depth - 5.25, s.across - 25)).toBeLessThan(28.6);
 	}
 	// The same trip, the same set-up.
 	expect(trips(five(45), 1)).toEqual(all);

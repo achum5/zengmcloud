@@ -288,6 +288,10 @@ export type Settings = {
 	// (And off where it is to be caught next - clearOut.ts; CLEAR_W if unsaid,
 	// 0 off.)
 	clearW?: number;
+	// (oneNear.ts.)
+	oneW?: number;
+	oneNext?: number;
+	slipDue?: number;
 	// (And thrown it where there is room - caughtRoom; 1 if unsaid, 0 off.)
 	caughtRoom?: number;
 	// (And what is run off it leaves it so - actRoom; 1 if unsaid, 0 off.)
