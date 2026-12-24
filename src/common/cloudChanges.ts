@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2109,
+		date: "2026-12-24",
+		text: "3D games on phones hitch less when Key Plays or a live game cuts to the next play. More of that play is worked out before the cut.",
+	},
+	{
 		n: 2108,
 		date: "2026-12-24",
 		text: "3D games on phones skip fewer frames: the game no longer stops the picture every few seconds to check how fast the phone's graphics chip is.",
