@@ -279,6 +279,7 @@ import {
 	MINE_SOON,
 	HELP_STRAY,
 	helpStep,
+	type Helping,
 } from "./helpStep.ts";
 import {
 	GUARD_KEEP,
@@ -11724,11 +11725,15 @@ export const playLearned = (
 				} else {
 					let mine = -1;
 					const others: [number, number][] = [];
+					const mates: Helping["mates"] = [];
 					for (let m = 0; m < 10; m++) {
 						if (off[m] && S.MU[t * 10 + m] === i) {
 							mine = m;
-						} else if (!off[m] && m !== i && m !== g) {
-							others.push(from(m, u));
+						} else if (!off[m] && m !== i) {
+							mates.push({ at: from(m, i), went: went(m) });
+							if (m !== g) {
+								others.push(from(m, u));
+							}
 						}
 					}
 					if (mine < 0) {
@@ -11752,6 +11757,7 @@ export const playLearned = (
 							on: from(g, u),
 							at: from(i, u),
 							others,
+							mates,
 							ball,
 							went: [went(i), went(i, t - 2)],
 							onWent: went(g),

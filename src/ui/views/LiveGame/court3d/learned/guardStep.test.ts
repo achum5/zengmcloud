@@ -80,15 +80,27 @@ test("run on by itself against a man stood still, he stays in his way", () => {
 	expect(strayAt(0)).toBeLessThan(strayAt(9));
 });
 
+// (Every man but him, all stood still, from where he is himself.)
+const matesOf = (at: Way, on: Way, others: Way[]): Helping["mates"] =>
+	[on, ...others].map(([x, y]) => ({
+		at: [x - at[0], y - at[1]],
+		went: [0, 0],
+	}));
+
+const AT: Way = [-10, 9];
+const ON: Way = [-4, 1];
+const OTHERS: Way[] = [
+	[-14, -14],
+	[-2, -16],
+	[0, 18],
+];
+
 const helping = (more: Partial<Helping> = {}): Helping => ({
 	toRim: TO_RIM,
-	on: [-4, 1],
-	at: [-10, 9],
-	others: [
-		[-14, -14],
-		[-2, -16],
-		[0, 18],
-	],
+	on: ON,
+	at: AT,
+	others: OTHERS,
+	mates: matesOf(more.at ?? AT, more.on ?? ON, more.others ?? OTHERS),
 	ball: [
 		[-10, 0],
 		[-8, 0],
@@ -123,6 +135,7 @@ test("the next man comes over harder for a man who has been beaten", () => {
 			on: flip(h.on),
 			at: flip(h.at),
 			others: h.others.map(flip),
+			mates: h.mates.map((m) => ({ at: flip(m.at), went: flip(m.went) })),
 			man: flip(h.man),
 		},
 		0,
@@ -130,6 +143,15 @@ test("the next man comes over harder for a man who has been beaten", () => {
 	);
 	expect(other[0]).toBeCloseTo(beaten[0], 9);
 	expect(other[1]).toBeCloseTo(-beaten[1], 9);
+});
+
+test("two of them do not stand on one spot", () => {
+	const alone = helpStep(helping(), 0, 0);
+	// (One of the others a stride the far side of him, and one this side.)
+	const by = (y: number): Way =>
+		helpStep(helping({ others: [[-10, 9 + y], OTHERS[0]!, OTHERS[1]!] }), 0, 0);
+	expect(by(1.5)[1]).toBeLessThan(alone[1] - 0.5);
+	expect(by(-1.5)[1]).toBeGreaterThan(alone[1] + 0.5);
 });
 
 test("a driver gets to where he lets it go, on time", () => {

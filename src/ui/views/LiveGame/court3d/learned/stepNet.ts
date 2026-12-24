@@ -6,7 +6,7 @@
 //
 // Not learned a step at a time: fitted so, each step is off by a little, each
 // a little its own way, and a second on he is nowhere NBA men were. Each was
-// run on from its own steps for 1.6 s, and learned by where that had him.
+// run on from its own steps for seconds, and learned by where that had him.
 
 export type StepNet = {
 	// (Of what he sees, in and across, and by itself last.)
@@ -17,7 +17,7 @@ export type StepNet = {
 	does: number[][];
 };
 
-const seen = new Float64Array(32);
+const seen = new Float64Array(37);
 let many = 0;
 let ex = 0;
 let ey = 0;
