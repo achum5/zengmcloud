@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2082,
+		date: "2026-12-23",
+		text: "The older 3D college arenas are cleaned up: Kentucky's, Wisconsin's, Purdue's, LSU's, New Mexico State's, Illinois State's, Saint Louis's and Duke's. The black steps, walls and patches in the stands are gone, the steps are the concrete color they are on TV, and the arenas load a little faster on phones.",
+	},
+	{
 		n: 2081,
 		date: "2026-12-23",
 		text: "3D alley-oops look like real NBA ones. A player running in goes up off one foot with his legs split or trailing behind him, swings his arms up as he jumps, catches the lob on the way up, and brings it back behind his head or down by his ear before he throws it down. Before, everybody hopped straight up off two feet and tapped it in at the top.",
