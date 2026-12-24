@@ -258,10 +258,16 @@ const PhaseStatusBlock = () => {
 	const text = (
 		<>
 			{liveGameInProgress ? "Live game" : phaseText}
-			<br />
-			{liveGameInProgress ? "in progress" : statusText}
-			<AutoPlayCountdown />
-			<SyncUploadIndicator />
+			{/* (On a phone the status gives way here too, never the time.) */}
+			<span className="d-flex">
+				<span className="text-truncate">
+					{liveGameInProgress ? "in progress" : statusText}
+				</span>
+				<span className="flex-shrink-0" style={{ whiteSpace: "pre" }}>
+					<AutoPlayCountdown />
+					<SyncUploadIndicator />
+				</span>
+			</span>
 		</>
 	);
 

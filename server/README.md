@@ -83,6 +83,39 @@ them (`src/worker/core/sync/gameOnServer.ts`).
 of free agency, the next part of the season, a stop), the server does it, as
 one of their devices would have. Any device calls it for that.
 
+**Time limits** (`steps.ts`). With auto play on, whatever the league waits for
+its GMs with has an end time as well: a ready-up, a playoff game of a GM's own,
+a day of free agency, a pick. Then it goes on without whoever isn't there, and
+the game decides for them (`src/worker/core/sync/absentGms.ts`): their own
+boards first, then as it does for a computer's team. It also puts a roster
+right that is too big or too small for a game. An empty limit is none: the
+league waits.
+
+- Two things in a row without a look at the game or a move, and a GM is Away
+  (a draft is one thing, however many picks they have in it). Nobody waits for
+  them until they do something in the league again. Whoever goes on a trip can
+  say so themselves, on the Multiplayer page.
+- More time gives what is being waited for its time once again.
+- A sim that a commissioner starts themselves waits for no time limit.
+
+The commissioners and mods set the limits on the Auto Play Scheduler page.
+
+**News** (`news.ts`) is made as the league is played and sent once that is
+saved: to a GM's phone what is about their own team and what the league waits
+for them to do, to the league's Discord everything. News of a game that is
+still being shown waits for its end.
+
+- Phones (`push.ts`) get it by standard Web Push, straight from the browsers'
+  own services, which costs nothing. A device subscribes to the server's own
+  public key (worked out from its key, and in `control/authority` for everybody
+  to read) and sends the address it gets as an order. Only the services' own
+  addresses are taken: the server calls nobody else's on a device's word.
+- Discord gets it through a webhook that a commissioner or co-commissioner
+  pastes in on the Multiplayer page.
+
+The addresses and the webhook are in `leagues/{room}/private`, which no rule
+lets any device read or write.
+
 **Its copy.** A full one of its own in Cloud Storage, renewed as versions pile
 up. The devices keep another in the room, for whoever opens the league's link
 (`src/worker/core/sync/roomKeeper.ts`), and let go of the versions before it: a
@@ -138,8 +171,9 @@ own whatever becomes of this one.
   `Room`: `google.ts` on Google, one in memory in the tests.
 - `league.ts`: the copy in memory. `calls.ts`: does what an order asks for.
   `moves.ts`: which of them a GM may make. `people.ts`: who is who.
-  `commissioner.ts`: long sims. `saves.ts`: saves. `autoPlay.ts`: what is due, and when the next
-  thing is.
+  `commissioner.ts`: long sims. `saves.ts`: saves. `autoPlay.ts`: what is due,
+  and when the next thing is. `steps.ts`: how long anybody is waited for.
+  `news.ts`: who is told what. `push.ts`: notifications on phones.
 - `builds.ts`: the game's updates. Each deploy of the site has this server's
   newest build beside it (`tools/build/buildServer.ts`). After a wake-up a
   server looks for one, and the next to start (`start.ts`) runs it. One that
@@ -153,8 +187,6 @@ own whatever becomes of this one.
 - `trial/`: puts it on a Google project made for trying it, as the setup would,
   and runs made-up leagues there. How to start it:
   `.github/workflows/server-trial.yml`.
-
-Not done: phone notifications and Discord posts from the server.
 
 ```
 node server/build.ts                    # build/server: what a deploy has of it

@@ -11,6 +11,7 @@
 import { PHASE } from "../src/common/constants.ts";
 import { isGm } from "../src/common/leaguePeople.ts";
 import { FIRST_LIMITS } from "../src/common/leagueServer.ts";
+import { SEEN_EVERY_MS } from "../src/common/onlineLeague.ts";
 import type { Phase, StepLimits } from "../src/common/types.ts";
 import type { StepInFront } from "../src/worker/core/sync/draftReady.ts";
 import {
@@ -149,7 +150,8 @@ export const goesAway = (people: People, id: string): People => ({
 	),
 });
 
-// (`seenAt`: when each device last had the game open.)
+// (`seenAt`: when each device last said it had the game open, which it says
+// again only so often.)
 export const noteMissed = (
 	people: People,
 	{ what, since, tids }: Missed,
@@ -164,7 +166,9 @@ export const noteMissed = (
 		const { team, devices, missed, acted = 0 } = person;
 		const lastHere = Math.max(
 			acted,
-			...devices.map(({ uid }) => (uid && seenAt[uid]) || 0),
+			...devices.map(({ uid }) =>
+				uid && seenAt[uid] ? seenAt[uid] + SEEN_EVERY_MS : 0,
+			),
 		);
 		if (lastHere >= since) {
 			return here(person);

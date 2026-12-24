@@ -259,6 +259,11 @@ const playoffs = async (): Promise<Board | undefined> => {
 						if (!away) {
 							return `${name(home.tid)} (bye)`;
 						}
+						// (Until the play-in is over, whoever is in that spot isn't
+						// in it yet.)
+						if (away.pendingPlayIn) {
+							return `${name(home.tid)} 0-0 TBD`;
+						}
 						const [a, b] = home.won >= away.won ? [home, away] : [away, home];
 						return `${name(a.tid)} ${a.won}-${b.won} ${name(b.tid)}`;
 					})

@@ -2,7 +2,7 @@ import { createDecipheriv, createECDH, hkdfSync } from "node:crypto";
 import { afterEach, assert, beforeAll, beforeEach, test, vi } from "vitest";
 import { PHASE } from "../src/common/constants.ts";
 import { newRule } from "../src/common/scheduleTime.ts";
-import { league, phase } from "../src/worker/core/index.ts";
+import { league, phase, player } from "../src/worker/core/index.ts";
 import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
 import type { RoomAutoPlay } from "./autoPlay.ts";
@@ -236,6 +236,34 @@ test("a phone hears of its own team, and not of what its GM did", async () => {
 			assert(scores[0]!.title.includes(teams[tid]!.name), scores[0]!.title);
 		}
 	}
+}, 60_000);
+
+test("a GM hears who their board got them while they were away", async () => {
+	const room = await roomAt(atReSigning);
+	phonesOn(room);
+	const host = server(room);
+	await host.wake();
+	await wakeTill(host, START + 24 * HOUR);
+	assert.equal(g.get("phase"), PHASE.FREE_AGENCY);
+	const wanted = [];
+	for (const p of await idb.cache.players.indexGetAll("playersByTid", -1)) {
+		const { willing, contractAmount } = await player.moodInfo(p, 1);
+		if (willing && contractAmount <= g.get("minContract") * 1.01) {
+			wanted.push(p);
+		}
+	}
+	const [p] = wanted;
+	room.move(1, "main.faBoardSet", [p!.pid]);
+	await host.wake();
+	pushed = [];
+	await wakeTill(host, START + 48 * HOUR);
+	const { tid } = (await idb.cache.players.get(p!.pid))!;
+	assert.equal(tid, 1);
+	assert(
+		toldTo(1).some((title) => title.includes(`You signed ${p!.firstName}`)),
+		toldTo(1).join(),
+	);
+	assert(!toldTo(2).some((title) => title.includes("You signed")));
 }, 60_000);
 
 test("one that is in the middle of a game hears later, and one that is gone never again", async () => {

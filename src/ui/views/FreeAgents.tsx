@@ -227,8 +227,8 @@ const FaBoardPanel = ({
 					<h3>Board</h3>
 					{board.length === 0 ? (
 						<p className="text-body-secondary mb-0">
-							Rank up to {faBoard.numSlots} free agents. Boards resolve when
-							everyone readies up for the next day.
+							Rank up to {faBoard.numSlots} free agents. Boards resolve when the
+							next day is played.
 						</p>
 					) : (
 						<ul className="list-unstyled mb-0">

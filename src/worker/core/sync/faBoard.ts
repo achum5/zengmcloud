@@ -21,7 +21,7 @@
 import { PHASE, PLAYER } from "../../../common/constants.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 import { idb } from "../../db/index.ts";
-import { g, toUI } from "../../util/index.ts";
+import { g, helpers, toUI } from "../../util/index.ts";
 import { player, team } from "../index.ts";
 import { getContractDemand } from "../contract/index.ts";
 import { getSyncEngine } from "./engineHolder.ts";
@@ -367,8 +367,17 @@ export const resolveFaBoards = async (): Promise<void> => {
 		items: items.length,
 	});
 
-	// The roll outcomes, to the teams involved.
+	// What came of it, to the teams involved.
 	for (const item of items) {
+		if (item.type === "unopposed") {
+			tellRoom({
+				title: `You signed ${item.name}`,
+				body: `${helpers.formatCurrency(item.amount / 1000, "M")}/year through ${item.exp}.`,
+				targetTids: [item.tid],
+				path: "roster",
+				post: false,
+			});
+		}
 		if (item.type !== "contest") {
 			continue;
 		}
