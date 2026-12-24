@@ -12,6 +12,7 @@ import { revertBefore } from "../player/revertSnapshot.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { noteVanillaPool, smartVanillaSigning } from "../smartCpu/vanilla.ts";
 import { smartDecidesHere } from "../smartCpu/decidesHere.ts";
+import { gameDecides } from "../sync/absentGms.ts";
 
 /**
  * AI teams sign free agents.
@@ -62,7 +63,7 @@ const autoSign = async ({
 
 	for (const t of teams) {
 		// Skip the user's team
-		if (userControlsTeam(t.tid)) {
+		if (userControlsTeam(t.tid) && !gameDecides("signs", t.tid)) {
 			continue;
 		}
 

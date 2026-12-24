@@ -22,16 +22,17 @@ import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import getSchedule from "../season/getSchedule.ts";
 import { scheduleTips, setTips } from "../season/setTips.ts";
+import { waitedForTids } from "../sync/absentGms.ts";
 import { getAutoPlayPreview } from "../sync/autoPlayDays.ts";
 import { getLiveHold } from "../sync/liveBroadcastHook.ts";
 import { dayUnderWay } from "../sync/tradeDeadlineGate.ts";
 import play, { closeDay } from "./play.ts";
 
 // The teams whose games wait for their users: everybody's team without "Sim
-// my games at tip".
+// my games at tip", but for GMs nobody waits for.
 const waitingTids = async () => {
 	const tids = new Set<number>();
-	for (const tid of g.get("userTids")) {
+	for (const tid of waitedForTids()) {
 		if ((await idb.cache.teams.get(tid))?.simAtTip !== true) {
 			tids.add(tid);
 		}

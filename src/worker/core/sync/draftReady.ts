@@ -86,7 +86,9 @@ import {
 	setTradeDeadlineGateActive,
 	type SimStopPoint,
 } from "./tradeDeadlineGate.ts";
+import { isWaitedFor, nobodyIsWaitedFor, waitedForTids } from "./absentGms.ts";
 import {
+	getRoomAutoPlay,
 	getRoomAutoPlayNextRunAt,
 	TIMER_OVERDUE_GRACE_MS,
 } from "./roomAutoPlayClock.ts";
@@ -316,7 +318,8 @@ type StageInfo = {
 	onClockTid?: number;
 	waypoints: { step: number; label: string }[];
 	options: { step: number; label: string; mine?: boolean }[];
-	advance: () => Promise<void>;
+	// (`evenTheirs`: a GM's pick too, as the CPU makes one.)
+	advance: (evenTheirs?: boolean) => Promise<void>;
 };
 
 // The phase advance the draft lottery leads to - mirrors autoPlay's branching
@@ -342,6 +345,35 @@ const advancePhase = async (phase: Phase) => {
 		changeTracker.endSim("playMenu.day");
 	}
 	await runAfterActionHook("playMenu", "day");
+};
+
+// The draft order from the pick on the clock on, and that pick being made.
+const pickStage = async () => {
+	const order = await getOrder();
+	const next = order[0];
+	if (!next) {
+		return undefined;
+	}
+	return {
+		order,
+		nextStep: overallPickNumber(next, g.get("numActiveTeams")),
+		nextLabel: helpers.draftSlot(next.round, next.pick),
+		waitingTo: "get to the next pick",
+		onClockUser: isWaitedFor(next.tid),
+		onClockTid: next.tid,
+		advance: async (evenTheirs?: boolean) => {
+			changeTracker.beginSim();
+			try {
+				// The pick this step was claimed for, and only it: if "Sim one
+				// pick" on the device in charge made it a moment ago, the step
+				// is done, and the pick after it is the room's to agree to.
+				await runPicks({ type: "onePick", dpid: next.dpid, evenTheirs });
+			} finally {
+				changeTracker.endSim();
+			}
+			await runAfterActionHook("actions", "onePick");
+		},
+	};
 };
 
 const getStageInfo = async (): Promise<StageInfo | undefined> => {
@@ -449,12 +481,12 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 	}
 
 	if (phase === PHASE.DRAFT) {
-		const order = await getOrder();
-		if (order.length === 0) {
+		const pick = await pickStage();
+		if (!pick) {
 			return undefined;
 		}
+		const { order, ...stage } = pick;
 		const numActiveTeams = g.get("numActiveTeams");
-		const userTids = g.get("userTids");
 		const userTid = g.get("userTid");
 		const next = order[0]!;
 
@@ -508,27 +540,7 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 			return true;
 		});
 
-		return {
-			nextStep: overallPickNumber(next, numActiveTeams),
-			nextLabel: helpers.draftSlot(next.round, next.pick),
-			waitingTo: "get to the next pick",
-			onClockUser: userTids.includes(next.tid),
-			onClockTid: next.tid,
-			waypoints: uniqueWaypoints,
-			options,
-			advance: async () => {
-				changeTracker.beginSim();
-				try {
-					// The pick this step was claimed for, and only it: if "Sim one
-					// pick" on the device in charge made it a moment ago, the step
-					// is done, and the pick after it is the room's to agree to.
-					await runPicks({ type: "onePick", dpid: next.dpid });
-				} finally {
-					changeTracker.endSim();
-				}
-				await runAfterActionHook("actions", "onePick");
-			},
-		};
+		return { ...stage, waypoints: uniqueWaypoints, options };
 	}
 
 	if (phase === PHASE.RESIGN_PLAYERS) {
@@ -601,12 +613,57 @@ export const stepForServer = async (
 	if (stage.onClockUser) {
 		return { key };
 	}
-	const userTids = g.get("userTids");
+	const tids = waitedForTids();
 	const ready =
-		userTids.length > 0 &&
-		readyTeamTids(await readyUps(), userTids, stageKey, stage.nextStep)
-			.length === userTids.length;
-	return ready ? { key, run: stage.advance } : { key };
+		tids.length > 0 &&
+		readyTeamTids(await readyUps(), tids, stageKey, stage.nextStep).length ===
+			tids.length;
+	return ready ? { key, run: () => stage.advance(true) } : { key };
+};
+
+// What the league has in front of it that isn't a day of games, whoever is
+// ready for it: what the server gives a time limit (server/steps.ts).
+export type StepInFront = {
+	// (As devices tell it too: MpPhaseReady.stepKey.)
+	key: string;
+	stageKey: string;
+	phase: Phase;
+	// The draft's: whose pick it is.
+	onClockTid?: number;
+	// A day of games the timer plays once nobody is waited for.
+	dayStop?: true;
+	run: () => Promise<void>;
+};
+export const stepInFront = async (): Promise<StepInFront | undefined> => {
+	const phase = g.get("phase");
+	const stageKey = stageKeyNow();
+	if (phase === PHASE.AFTER_DRAFT) {
+		// (Nothing to ready up for: it's the draft's end.)
+		return {
+			key: `${stageKey}:1`,
+			stageKey,
+			phase,
+			run: () => advancePhase(PHASE.RESIGN_PLAYERS),
+		};
+	}
+	const stage =
+		phase === PHASE.FANTASY_DRAFT ? await pickStage() : await getStageInfo();
+	const inSeason =
+		phase === PHASE.REGULAR_SEASON || phase === PHASE.AFTER_TRADE_DEADLINE;
+	return (
+		stage && {
+			key: `${stageKey}:${stage.nextStep}`,
+			stageKey,
+			phase,
+			...(stage.onClockTid === undefined
+				? {}
+				: { onClockTid: stage.onClockTid }),
+			...(inSeason && (await getPendingSimStop())?.kind === "day"
+				? { dayStop: true as const }
+				: {}),
+			run: () => stage.advance(true),
+		}
+	);
 };
 
 // Did an advance actually move the world past the step it was claimed for?
@@ -1201,7 +1258,7 @@ const evaluate = async () => {
 		return;
 	}
 
-	const userTids = g.get("userTids");
+	const userTids = waitedForTids();
 	const stageKey = stageKeyNow();
 	const phase = g.get("phase");
 
@@ -1246,11 +1303,12 @@ const evaluate = async () => {
 
 	// Per-team ready status for the roster popover next to the button.
 	const readySet = new Set(readyTids);
-	let teamsStatus: MpPhaseReady["teams"] = userTids.map((tid) => ({
+	let teamsStatus: MpPhaseReady["teams"] = g.get("userTids").map((tid) => ({
 		tid,
 		name: `Team ${tid}`,
 		ready: readySet.has(tid),
 		onClock: stage.onClockTid === tid,
+		...(isWaitedFor(tid) ? {} : { away: true }),
 		...(!readySet.has(tid) &&
 		readyTakenBackByTrade(latestReady, tid, stageKey, stage.nextStep)
 			? { takenBackByTrade: true }
@@ -1267,6 +1325,15 @@ const evaluate = async () => {
 		// Names are cosmetic; the tid fallback still shows ready/not-ready.
 	}
 
+	// (Who it waits for first.)
+	const place = ({ away, onClock, ready }: MpPhaseReady["teams"][number]) =>
+		onClock ? 0 : away ? 3 : ready ? 2 : 1;
+	teamsStatus.sort((a, b) => place(a) - place(b));
+
+	// When the league goes on without whoever isn't ready, if it does.
+	const timed = getRoomAutoPlay()?.step;
+	const isTimed = timed?.key === `${stageKey}:${stage.nextStep}`;
+
 	if (lastHiddenReason !== undefined) {
 		syncDebugLog("phaseReady:shown", { after: lastHiddenReason });
 		lastHiddenReason = undefined;
@@ -1275,6 +1342,7 @@ const evaluate = async () => {
 		phase,
 		readyTeams: readyTids.length,
 		totalTeams: userTids.length,
+		...(isTimed ? { till: timed.till } : {}),
 		ready: myUntilStep !== undefined,
 		myUntilStep,
 		nextStep: { number: stage.nextStep, label: stage.nextLabel },
@@ -1365,8 +1433,8 @@ const evaluate = async () => {
 					stage2.nextStep !== step ||
 					stage2.onClockUser ||
 					!engine.isCaughtUp() ||
-					readyTeamTids(latestReady, g.get("userTids"), stageKey, step).length <
-						g.get("userTids").length
+					readyTeamTids(latestReady, waitedForTids(), stageKey, step).length <
+						waitedForTids().length
 				) {
 					return false;
 				}
@@ -1715,11 +1783,12 @@ export const everyTeamReadyFor = (
 	stop: SimStopPoint,
 	ready: Record<string, DraftReadyEntry | null | undefined> | undefined,
 ) => {
-	const userTids = g.get("userTids");
+	const tids = waitedForTids();
 	return (
-		userTids.length > 0 &&
-		readyTeamTids(ready, userTids, stageKeyNow(), stopStep(stop)).length ===
-			userTids.length
+		nobodyIsWaitedFor() ||
+		(tids.length > 0 &&
+			readyTeamTids(ready, tids, stageKeyNow(), stopStep(stop)).length ===
+				tids.length)
 	);
 };
 

@@ -89,6 +89,8 @@ const runPicks = async (
 				// clock. Made only if it is still the one up - never the pick after
 				// it, which nobody asked for.
 				dpid?: number;
+				// A GM's too, who is out of time or away (sync/absentGms.ts).
+				evenTheirs?: boolean;
 		  }
 		| {
 				type: "untilYourNextPick" | "untilEnd";
@@ -185,6 +187,7 @@ const runPicks = async (
 					g.get("userTids").includes(dp.tid) &&
 					!local.autoPlayUntil &&
 					!singleUserPickInSpectatorMode &&
+					!(action.type === "onePick" && action.evenTheirs) &&
 					action.type !== "untilEnd" &&
 					action.type !== "untilPick";
 

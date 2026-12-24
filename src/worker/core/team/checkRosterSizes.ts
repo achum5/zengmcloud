@@ -19,6 +19,7 @@ import {
 	frontOfficeFill,
 } from "../realisticFrontOffice/cuts.ts";
 import { userControlsTeam } from "../../util/userControlsTeam.ts";
+import { gameFixesRosters } from "../sync/absentGms.ts";
 import { isSchoolTid } from "../../../common/college.ts";
 import { coachesSchool } from "../collegeLevel/coached.ts";
 import {
@@ -196,7 +197,13 @@ const checkRosterSizes = async (
 
 	const releasedPIDs: number[] = [];
 
-	const checkRosterSize = async (tid: number, userTeamAndActive: boolean) => {
+	// (With a time limit in an online league, a GM's is put right as well,
+	// up to the minimum and no further: sync/absentGms.ts.)
+	const checkRosterSize = async (
+		tid: number,
+		userTeamAndActive: boolean,
+		theirsToFix = userTeamAndActive && !gameFixesRosters(),
+	) => {
 		const players = await idb.cache.players.indexGetAll("playersByTid", tid);
 		let numPlayersOnRoster = players.length;
 
@@ -216,7 +223,7 @@ const checkRosterSizes = async (
 				numPlayersOnRoster += 1;
 			}
 		} else if (numPlayersOnRoster > g.get("maxRosterSize")) {
-			if (userTeamAndActive) {
+			if (theirsToFix) {
 				if (g.get("userTids").length <= 1) {
 					userTeamSizeError = "Your team has ";
 				} else {
@@ -254,7 +261,7 @@ const checkRosterSizes = async (
 				releasedPIDs.push(...releasedPIDsTemp);
 			}
 		} else if (numPlayersOnRoster < fillTo(userTeamAndActive)) {
-			if (userTeamAndActive) {
+			if (theirsToFix) {
 				if (g.get("userTids").length <= 1) {
 					userTeamSizeError = "Your team has ";
 				} else {

@@ -27,6 +27,7 @@ import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { calendarOn } from "../season/newCalendarSchedule.ts";
 import { marqueeDraw } from "../season/marqueeDraw.ts";
 import { saveRivals } from "../season/rivalries.ts";
+import { gameFixesRosters } from "../sync/absentGms.ts";
 import { pruneOldGames } from "./pruneOldGames.ts";
 
 // Old box scores and replays, by Save Old Box Scores and Auto-Save Replays
@@ -51,6 +52,11 @@ const newPhaseRegularSeason = async (
 	// were cut owing their whole deals (the owner's league).
 	if (smartVanillaOn()) {
 		await team.checkRosterSizes("other");
+	}
+	// (And a GM's that is over, where it won't be waited for:
+	// sync/absentGms.ts.)
+	if (gameFixesRosters()) {
+		await team.checkRosterSizes("user");
 	}
 
 	// Opening night, Christmas and Rivals Week get the matchups the league
