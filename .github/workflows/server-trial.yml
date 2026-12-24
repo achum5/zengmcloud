@@ -20,8 +20,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  PROJECT: ""
-  NUMBER: ""
+  PROJECT: "bbgm-trial-qcz0rffg"
+  NUMBER: "650062767098"
 
 jobs:
   trial:
