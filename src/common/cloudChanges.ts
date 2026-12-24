@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2156,
+		date: "2026-12-24",
+		text: "North Carolina plays in the Dean Dome in 3D: the eight-sided blue bowl under its peaked roof, a 100-foot board over each corner instead of one over the court, and the students standing on the risers behind the basket. Pick your seat by its real section and row. Other schools with arenas that big can play in a plain copy of it.",
+	},
+	{
 		n: 2155,
 		date: "2026-12-24",
 		text: "Boston's and Charlotte's real rows are back after their arenas were resized, so a real ticket leads to the right seat when you pick one in a 3D game. Boston's upper loge (107 to 145), suites, lofts and rafters now have their real names, and so do Charlotte's sections 118 and 216 to 218 and its Founders Suites.",

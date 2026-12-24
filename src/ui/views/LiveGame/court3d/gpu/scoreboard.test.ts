@@ -348,11 +348,12 @@ describe("a building's own boards", () => {
 		}
 		assert.strictEqual(corners.size, 4);
 		for (const at of corners.values()) {
-			const far = Math.max(
-				...at.map(([x, y]) => Math.hypot(x - at[0]![0], y - at[0]![1])),
+			// (From one end to the other.)
+			const wide = Math.max(
+				...at.flatMap(([x, y]) => at.map(([u, v]) => Math.hypot(x - u, y - v))),
 			);
-			assert.isAbove(far, 90);
-			assert.isBelow(far, 102);
+			assert.isAbove(wide, 95);
+			assert.isBelow(wide, 102);
 		}
 	});
 });
