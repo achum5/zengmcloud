@@ -1,5 +1,6 @@
 import { idb } from "../db/index.ts";
 import { clockGamesLiveTill } from "./clockGames.ts";
+import { env } from "./env.ts";
 import g from "./g.ts";
 import { eventDate } from "./eventDate.ts";
 import { toUIWithoutWaiting } from "./toUI.ts";
@@ -61,7 +62,7 @@ const logEvent = async <SaveToDb extends boolean = true>(
 	}
 
 	// (Nothing pops up from College History's seasons.)
-	if (showNotification && event.text && !inCollegeHistory()) {
+	if (showNotification && event.text && !env.onServer && !inCollegeHistory()) {
 		const text = event.text;
 		const show = () =>
 			toUIWithoutWaiting(

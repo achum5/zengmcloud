@@ -1123,6 +1123,9 @@ export type CourtTimeline = {
 	ball: BallSeg[];
 	fx: Fx[];
 	beats: Beat[];
+	// (Whose shots are post-ups, and when each is let go, as the floor is laid
+	// - postUp.ts: for postGame.ts, gone once that has had them.)
+	posts?: [number, number][];
 	// Which display team has the ball, over time (offense stands, defense crouches).
 	poss: [number, Side][];
 	// Moments the picture cuts: everyone may be somewhere else just after.
@@ -43112,6 +43115,7 @@ const playedOut = (
 		// (Down by the basket with it and his man on him: his back to him, and
 		// what he goes into off it.)
 		backToTheBasket(tl, level, from, laid.goesOn ? tl.end : undefined);
+		delete tl.posts;
 		// (Who goes up at each shot, by where they all are now: nobody from way
 		// off it, everybody right there. And a hand up on the way out at a man
 		// who has just caught it.)

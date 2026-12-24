@@ -91,20 +91,28 @@ export const keepOf = (k: readonly [number, number, number]): V3 => ({
 // His arm, its hand on the ball, gone where the ball goes.
 export const keptArm = (arm: Limb, k: readonly [number, number, number]) =>
 	armMoved(arm, keepOf(k));
+// How much on the ball that arm's hand is (0 to 1).
+export const onBallShare = (arm: Limb, ball: V3): number => {
+	const x = Math.max(
+		0,
+		Math.min(1, (OFF_BALL - offBall(arm, ball)) / (OFF_BALL - ON_BALL)),
+	);
+	return x * x * (3 - 2 * x);
+};
 // Either arm of his, gone with the ball as far as its hand is on it.
 export const keptWith = (
 	arm: Limb,
 	ball: V3,
 	k: readonly [number, number, number],
 ): Limb => {
-	const x = (OFF_BALL - offBall(arm, ball)) / (OFF_BALL - ON_BALL);
-	if (x >= 1) {
+	const on = onBallShare(arm, ball);
+	if (on >= 1) {
 		return keptArm(arm, k);
 	}
-	if (x <= 0) {
+	if (on <= 0) {
 		return arm;
 	}
-	const w = x * x * (3 - 2 * x) * KEEP_STEP;
+	const w = on * KEEP_STEP;
 	return armMoved(arm, { f: k[0] * w, s: k[1] * w, u: k[2] * w });
 };
 // How much of that the arms on it can go: none of them drawn out past its own

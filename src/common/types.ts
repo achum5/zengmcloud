@@ -98,6 +98,9 @@ export type Env = {
 	enableLogging: boolean;
 	heartbeatID: string;
 	mobile: boolean;
+	// The game is run by a league's own server (server/): there is no screen, so
+	// nothing is worked out for one.
+	onServer?: boolean;
 	useSharedWorker: boolean;
 };
 
