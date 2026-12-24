@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2112,
+		date: "2026-12-24",
+		text: "3D games on phones freeze less when the camera cuts, when a pass is about to be caught, and as play slows back down after a dead stretch: the players, the officials and the ball are worked out a little at a time beforehand.",
+	},
+	{
 		n: 2111,
 		date: "2026-12-24",
 		text: "On phones, the line under whatever you tap is back, and it's now under every link: player and team names with a face or logo beside them, game cards, scores and headlines too.",
