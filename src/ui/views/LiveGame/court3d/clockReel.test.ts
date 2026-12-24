@@ -9,9 +9,12 @@ import { haveOf, makeClockJoin, makeReach, type Have } from "./clockJoin.ts";
 import { joinTakes, joinTook } from "./joinTime.ts";
 import {
 	clockReelAt,
+	clockReelNext,
+	clockReelOn,
 	clockSegments,
 	planClockReel,
 	stepClock,
+	wholeOn,
 	type ClockSegment,
 	type ClockTimeline,
 } from "./clockReel.ts";
@@ -263,6 +266,60 @@ describe("on the timeline", () => {
 		assert.isTrue(
 			mine.every((x) => x.rest || (x.t0 >= some.from! && x.t1 <= some.end)),
 		);
+	});
+
+	test("what is on next is what the clock comes to once this is over", () => {
+		for (let now = TIP - 5000; now < game.endsAt; now += 1370) {
+			const next = clockReelNext(list, now);
+			const here = clockReelAt(list, now);
+			if (here?.seg.over) {
+				assert.strictEqual(next, undefined);
+				continue;
+			}
+			assert.isAbove(next!.at, now);
+			assert.strictEqual(
+				next!.seg,
+				list[here ? list.indexOf(here.seg) + 1 : 0],
+			);
+			assert.strictEqual(next!.t, next!.seg.t0);
+			assert.closeTo(clockReelAt(list, next!.at + 1)!.t, next!.t, 60);
+		}
+	});
+
+	test("gone on into the next part only for a play this one has not all of", () => {
+		const mine = list.filter((x) => !x.rest);
+		let short = 0;
+		for (let upTo = 20; upTo < g.events.length; upTo += 7) {
+			const tl = staged(g.events, 0, upTo);
+			const some = clockSegments(plan, tl, g.events.length);
+			const plays = some.filter((x) => !x.rest);
+			const last = plays.at(-1)!;
+			const cut = plays.filter((x) => !wholeOn(x, mine, tl.end));
+			assert.isTrue(cut.every((x) => x === last));
+			for (const [n, seg] of plays.entries()) {
+				const next = plays[n + 1];
+				const on = clockReelOn(some, seg.startsAt + 1, mine, tl.end);
+				const there = clockReelNext(some, seg.startsAt + 1, mine);
+				if (next && some[some.indexOf(seg) + 1] === next && next !== last) {
+					assert.isFalse(on.onward);
+					assert.strictEqual(on.next!.seg, next);
+					assert.strictEqual(on.next!.t, there!.t);
+				} else if (!next) {
+					// (Where the clock is by then - in the middle of this one, if
+					// it was cut short.)
+					assert.isTrue(on.onward || !!seg.over);
+					assert.deepEqual(on.next, there);
+				}
+			}
+			// (Up to where the two part ways only.)
+			const first = plays[0]!;
+			assert.isTrue(wholeOn(first, mine, first.t1));
+			assert.isFalse(wholeOn(first, mine, first.t1 - 1));
+			// (No further part in: this one, whatever it has.)
+			assert.isFalse(clockReelOn(some, last.startsAt + 1, undefined, 0).onward);
+			short += cut.length;
+		}
+		assert.isAbove(short, 5);
 	});
 
 	test("nothing staged yet: only the long break", () => {

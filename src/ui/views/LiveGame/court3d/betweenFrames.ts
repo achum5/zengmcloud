@@ -130,8 +130,10 @@ type Piece = {
 	from: number;
 	wanted?: () => boolean;
 	// (The turn it has to be done by - see `turns`: none, whenever there is
-	// time.)
+	// time. And how many turns there are left for it, asked every turn, where
+	// that is not known for good as it is asked for.)
 	by?: number;
+	left?: () => number;
 };
 const KEPT = 8;
 const costOf = (took: readonly number[]) => {
@@ -189,9 +191,9 @@ const fit = (these: (p: Piece) => boolean, till = deadline) => {
 		run(p);
 	}
 };
-// How many of these - in the order asked for, `by` the turn each has to be
-// done by - go this turn, for none of them to be late and no turn to have
-// more of them than the next.
+// How many of these - `by` the turn each has to be done by, the soonest first -
+// go this turn, for none of them to be late and no turn to have more of them
+// than the next.
 export const dueNow = (by: readonly number[], turn: number): number => {
 	let need = 0;
 	for (const [i, at] of by.entries()) {
@@ -256,10 +258,15 @@ const work = (now: number, till: number) => {
 	lastTurn = now;
 	turns += 1;
 	deadline = till;
-	// (Those nobody wants any more, out of the line.)
+	// (Those nobody wants any more, out of the line - and how long there is for
+	// the rest.)
 	for (let i = queue.length - 1; i >= 0; i--) {
-		if (queue[i]!.wanted?.() === false) {
+		const p = queue[i]!;
+		if (p.wanted?.() === false) {
 			queue.splice(i, 1);
+		} else if (p.left) {
+			const left = p.left();
+			p.by = left < Infinity ? turns + Math.max(1, left) - 1 : undefined;
 		}
 	}
 	// (The work something is held on, this turn: the first in line of each
@@ -286,8 +293,13 @@ const work = (now: number, till: number) => {
 		fit((q) => held.has(q.kind) && !q.kind.fills, till);
 		fit((q) => held.has(q.kind));
 	}
-	// (Then this turn's share of what has to be done in time.)
-	const timed = queue.filter((q) => q.by !== undefined && !held.has(q.kind));
+	// (Then this turn's share of what has to be done in time: what has to be
+	// done soonest first. In the order asked for, everybody's next step behind
+	// a cut's few hundred pieces, wanted a second later, had all of those gone
+	// through in the frame or two there were for the step.)
+	const timed = queue
+		.filter((q) => q.by !== undefined && !held.has(q.kind))
+		.sort((a, b) => a.by! - b.by!);
 	const share = dueNow(
 		timed.map((q) => q.by!),
 		turns,
@@ -360,12 +372,19 @@ const failed = (error: unknown) => {
 // on it now - its turn first, every turn.) A piece asked for with `wanted` is
 // let go of once that is false; one asked for `within` so many turns goes in
 // one of them, whatever the time (`round`: a turn's share of those, all done
-// inside it - what they have in common worked out once).
+// inside it - what they have in common worked out once). How many turns there
+// are only told as they go by - till a cut, the frames slower or the game
+// faster by then - `within` is asked each turn: Infinity, whenever there is
+// time.
 export const betweenFrames = (
 	fills?: number,
 	held?: () => boolean,
 	round?: (all: () => void) => void,
-): ((go: () => void, wanted?: () => boolean, within?: number) => void) => {
+): ((
+	go: () => void,
+	wanted?: () => boolean,
+	within?: number | (() => number),
+) => void) => {
 	const kind: Kind = {
 		took: [],
 		cost: fills ?? 1,
@@ -380,7 +399,9 @@ export const betweenFrames = (
 			kind,
 			from: performance.now(),
 			...(wanted && { wanted }),
-			...(within !== undefined && { by: turns + Math.max(1, within) }),
+			...(typeof within === "function"
+				? { left: within }
+				: within !== undefined && { by: turns + Math.max(1, within) }),
 		});
 		soon();
 	};

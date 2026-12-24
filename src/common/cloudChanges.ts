@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2139,
+		n: 2140,
 		date: "2026-12-24",
 		text: "Online leagues that have their own server now have roles instead of permanent role links. Everyone joins with the same league link and their name, and only watches at first. The commissioner gives them a team (as GM or assistant GM) or a level (co-commissioner or mod), either by the ID on their screen or with a password that works once. The Multiplayer page shows everyone each team's GM and who has which role. Your other devices are added with a password too.",
+	},
+	{
+		n: 2139,
+		date: "2026-12-24",
+		text: "Live 3D games are smoother on phones: the next play is made ready bit by bit before the picture cuts to it, instead of all at once as it does. And a live game no longer keeps old copies of itself in the phone's memory while the rest of it is being built.",
 	},
 	{
 		n: 2138,
