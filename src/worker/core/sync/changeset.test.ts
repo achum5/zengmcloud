@@ -2299,6 +2299,11 @@ describe("the regression guard does not invent a phase", () => {
 		// be handed it - a phase change on its own carries no season.
 		g.setWithoutSavingToDB("season", 2005);
 		g.setWithoutSavingToDB("phase", PHASE.FREE_AGENCY);
+		// (And what is in memory is that season's from then on.)
+		const filledFor: unknown[] = [];
+		idb.cache.fill = async (season) => {
+			filledFor.push(season ?? g.get("season"));
+		};
 
 		await applyChangeset(
 			{
@@ -2323,6 +2328,7 @@ describe("the regression guard does not invent a phase", () => {
 		// Preseason is a LOWER phase number than free agency, so without the
 		// season the guard would decline the rollover and strand the league in the
 		// previous year's free agency forever.
+		assert.deepStrictEqual(filledFor, [2006]);
 		assert.strictEqual(g.get("season"), 2006);
 		assert.strictEqual(g.get("phase"), PHASE.PRESEASON);
 	});

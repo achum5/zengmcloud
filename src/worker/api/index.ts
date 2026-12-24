@@ -223,6 +223,7 @@ import {
 	takeTeam,
 	whoIsHere,
 } from "../core/sync/roomKeeper.ts";
+import { startOnServer } from "../core/sync/serverStart.ts";
 import { resetSingleGameSims } from "../core/sync/afterActionHook.ts";
 import { releaseLiveSimNotifications } from "../core/sync/liveSimNotificationHold.ts";
 import { liveSimBlocksDaySim } from "../core/sync/liveSimDayCollision.ts";
@@ -465,7 +466,10 @@ import { recomputeLocalUITeamOvrs } from "../util/recomputeLocalUITeamOvrs.ts";
 import { initUILocalGames } from "../util/initUILocalGames.ts";
 import type { GenOrderResult } from "../core/draft/genOrder.ts";
 import { allowCrossingNextSimStop } from "../core/sync/tradeDeadlineGate.ts";
-import { askServerForAutoPlay } from "../core/sync/leagueServer.ts";
+import {
+	askServerForAutoPlay,
+	endLeagueOnServer,
+} from "../core/sync/leagueServer.ts";
 import type { CommissionerAutoPlay } from "../../common/leagueServer.ts";
 import {
 	latestAppearanceSeason,
@@ -8499,7 +8503,14 @@ const connectOnlineLeague = async (
 ) => {
 	const session = await connectSharedLeague(options);
 	if (session.connected) {
-		void keepRoom(options.code.trim(), options.firebaseConfig);
+		const { commissionerKey, firebaseConfig, server } = options;
+		const code = options.code.trim();
+		void (async () => {
+			await keepRoom(code, firebaseConfig);
+			if (server && commissionerKey !== undefined) {
+				await startOnServer(server, code, commissionerKey);
+			}
+		})();
 	}
 	return session;
 };
@@ -9562,6 +9573,7 @@ const api = {
 		getSyncDeviceName,
 		setSyncDeviceName,
 		deleteSyncRoom,
+		endLeagueOnServer,
 		lotteryRevealUpdate,
 		publishAutoPlayState,
 		setServerAutoPlay,

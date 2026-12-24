@@ -67,6 +67,7 @@ const prettyAction = (action: string): string => {
 export const MultiplayerAdvanced = () => {
 	const {
 		lid,
+		mpCommissioner,
 		mpSyncActive,
 		mpSyncIsHost,
 		mpSyncServer,
@@ -77,6 +78,7 @@ export const MultiplayerAdvanced = () => {
 		userTid,
 	} = useLocal([
 		"lid",
+		"mpCommissioner",
 		"mpSyncActive",
 		"mpSyncIsHost",
 		"mpSyncServer",
@@ -282,13 +284,18 @@ export const MultiplayerAdvanced = () => {
 		setAdminBusy(true);
 		setAdminMsg(undefined);
 		try {
+			if (mpSyncServer) {
+				await toWorker("main", "endLeagueOnServer", room);
+			}
 			// (The stored room first, so a reconnect between tries sees it gone.)
 			if (typeof lid === "number") {
 				clearStoredSync(lid);
 			}
 			await toWorker("main", "disconnectSharedLeague", undefined);
 			setStatus("disconnected");
-			await toWorker("main", "deleteSyncRoom", room);
+			if (!mpSyncServer) {
+				await toWorker("main", "deleteSyncRoom", room);
+			}
 			setAdminMsg(`Deleted the cloud data for "${room}".`);
 		} catch (error) {
 			setAdminMsg((error as Error).message ?? String(error));
@@ -503,7 +510,9 @@ export const MultiplayerAdvanced = () => {
 				>
 					{logCopied ? "Copied!" : "Copy sync logs"}
 				</button>
-				{connected && code.trim() !== "" && !mpSyncServer ? (
+				{connected &&
+				code.trim() !== "" &&
+				(!mpSyncServer || mpCommissioner) ? (
 					<button
 						className="btn btn-danger"
 						disabled={adminBusy}

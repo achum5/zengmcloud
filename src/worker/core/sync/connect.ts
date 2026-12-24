@@ -21,6 +21,7 @@ import { outbox } from "./outbox.ts";
 import { loadSyncBackend } from "./loadSyncBackend.ts";
 import { setActiveFirebaseConfig } from "./firebaseAppState.ts";
 import type { FirebaseConfig } from "./firebaseConfig.ts";
+import { SERVER_NAME, type OwnServer } from "../../../common/leagueServer.ts";
 import { setApplyGuard } from "./applyGuard.ts";
 import {
 	nudgeDraftReady,
@@ -161,10 +162,10 @@ import { createLiveHoldLease } from "./liveHoldLease.ts";
 import {
 	inChargeHere,
 	isCommissioner,
-	leagueServer,
 	leagueServerChanged,
 	setCommissionerKey,
 	setupLeagueServer,
+	simmedByServer,
 	teardownLeagueServer,
 	wakeIfWaiting,
 } from "./leagueServer.ts";
@@ -242,6 +243,7 @@ const clearPersistedSyncSession = async (lid: number | undefined) => {
 		delete league.syncCode;
 		delete league.syncIsHost;
 		delete league.syncClockOffset;
+		delete league.syncServer;
 		await idb.meta.put("leagues", league);
 	}
 };
@@ -412,6 +414,9 @@ let connectedLid: number | undefined;
 export const getConnectedLid = (): number | undefined => connectedLid;
 // Name of whoever currently is in charge of simming (for display), from the shared doc.
 let currentHostName: string | undefined;
+// (A league's server is in charge from before it is up.)
+const hostName = () =>
+	currentHostName ?? (simmedByServer() ? SERVER_NAME : undefined);
 let currentCloudReady = false;
 
 // Whether this device is *supposed* to be in a sync session. Stays true across
@@ -536,9 +541,9 @@ const pushSyncStateFull = () => {
 			mpSyncActive: engine !== undefined,
 			mpSyncReconnecting: isReconnecting(),
 			mpSyncIsHost: inChargeHere(),
-			mpSyncServer: leagueServer() !== undefined,
+			mpSyncServer: simmedByServer(),
 			mpCommissioner: isCommissioner(),
-			mpSyncHostName: currentHostName,
+			mpSyncHostName: hostName(),
 			mpSyncReady: engine !== undefined && currentCloudReady,
 			mpSyncHealthy: healthy,
 			mpEditsPaused: editsPaused,
@@ -966,7 +971,10 @@ setPhasePaintHold(() => {
 	);
 });
 setLiveResultNotice((gid, liveAt) => {
-	liveResultWait.notice(gid, liveAt);
+	// (This device's own, played by the league's server: gameOnServer.ts.)
+	if (gid !== local.liveSimGid) {
+		liveResultWait.notice(gid, liveAt);
+	}
 	recheckLiveSpoilers();
 });
 
@@ -2834,11 +2842,16 @@ export const markSyncRequired = async (sessionFromUI?: {
 		currentCode = session.code;
 	}
 	if (getSyncEngine() === undefined) {
+		const league =
+			lidNumber === undefined
+				? undefined
+				: await idb.meta.get("leagues", lidNumber);
 		void toUI("updateLocal", [
 			{
 				mpSyncActive: true,
 				mpSyncReady: false,
 				mpSyncReconnecting: true,
+				mpSyncServer: league?.syncServer === true,
 			},
 		]);
 	}
@@ -2881,7 +2894,7 @@ export const getSyncStatus = async () => {
 		code: currentCode,
 		// "host" now means "current sim authority", read live from the engine.
 		isHost: inChargeHere(),
-		hostName: currentHostName,
+		hostName: hostName(),
 	};
 };
 
@@ -2891,9 +2904,9 @@ const pushAuthorityToUI = () => {
 	void toUI("updateLocal", [
 		{
 			mpSyncIsHost: inChargeHere(),
-			mpSyncServer: leagueServer() !== undefined,
+			mpSyncServer: simmedByServer(),
 			mpCommissioner: isCommissioner(),
-			mpSyncHostName: currentHostName,
+			mpSyncHostName: hostName(),
 			mpSyncReady: currentCloudReady,
 		},
 	]);
@@ -2903,7 +2916,7 @@ const pushAuthorityToUI = () => {
 export const claimSyncAuthority = async () => {
 	const engine = getSyncEngine();
 	// (A league's own server is in charge for good.)
-	if (leagueServer()) {
+	if (simmedByServer()) {
 		return;
 	}
 	// Not while the device in charge is in the middle of a step (a sim, a phase
@@ -3339,6 +3352,8 @@ export const connectSharedLeague = async (options: {
 	firebaseConfig?: FirebaseConfig;
 	// From the commissioner's invite, in a league with a server of its own.
 	commissionerKey?: string;
+	// It is getting one (serverStart.ts).
+	server?: OwnServer;
 }) => {
 	// Serialize connects. Two connects racing (e.g. the UI auto-reconnect and an
 	// explicit join firing together) each tore down the other's half-built
@@ -3363,13 +3378,8 @@ const doConnectSharedLeague = async ({
 	explicit = false,
 	firebaseConfig,
 	commissionerKey,
-}: {
-	code: string;
-	isHost?: boolean;
-	explicit?: boolean;
-	firebaseConfig?: FirebaseConfig;
-	commissionerKey?: string;
-}) => {
+	server,
+}: Parameters<typeof connectSharedLeague>[0]) => {
 	const trimmed = code.trim();
 	if (!trimmed) {
 		throw new Error("A league code is required.");
@@ -3475,6 +3485,10 @@ const doConnectSharedLeague = async ({
 		keepBroadcast,
 	});
 
+	const hadServer =
+		(await idb.meta.get("leagues", lidAtConnect!))?.syncServer === true;
+	const simmedElsewhere = hadServer || server !== undefined;
+
 	// From here on this device is committed to the session, so simming stays
 	// gated through the whole async connect (and if it throws) - never sim
 	// offline and diverge.
@@ -3486,7 +3500,12 @@ const doConnectSharedLeague = async ({
 	// ran, and one that never got through read that way for good.
 	if (!explicit) {
 		void toUI("updateLocal", [
-			{ mpSyncActive: true, mpSyncReady: false, mpSyncReconnecting: true },
+			{
+				mpSyncActive: true,
+				mpSyncReady: false,
+				mpSyncReconnecting: true,
+				mpSyncServer: simmedElsewhere,
+			},
 		]);
 	}
 
@@ -3583,6 +3602,10 @@ const doConnectSharedLeague = async ({
 		const legacyEntries = await transport
 			.countEntriesSince(0)
 			.catch(() => undefined);
+		if (legacyEntries === 0 && !explicit && hadServer) {
+			await leagueEnded(trimmed);
+			throw new Error(ERROR_MESSAGE_SYNC_ROOM_MISMATCH);
+		}
 		if (legacyEntries === undefined || legacyEntries > 0) {
 			await teardownSharedLeague({ clearPersisted: false, keepBroadcast });
 			void toUI("updateLocal", [{ mpSyncActive: false }]);
@@ -3876,6 +3899,9 @@ const doConnectSharedLeague = async ({
 			pushAuthorityToUI();
 			pushEditsPaused();
 			void leagueServerChanged();
+			if (authority === undefined && simmedByServer()) {
+				void lookIfEnded(engine, transport);
+			}
 		},
 		onReadyChange: (ready) => {
 			pushReadyToUI(ready);
@@ -3922,7 +3948,7 @@ const doConnectSharedLeague = async ({
 			}
 		},
 	});
-	setupLeagueServer(transport, commissionerKey);
+	setupLeagueServer(transport, commissionerKey, simmedElsewhere);
 	engine.start();
 	setSyncEngine(engine);
 	currentCode = trimmed;
@@ -4379,3 +4405,36 @@ export const teardownSharedLeague = async ({
 
 export const disconnectSharedLeague = () =>
 	teardownSharedLeague({ clearPersisted: true });
+
+// A league with a server of its own that its commissioner has ended: what is
+// here is this device's own from now on.
+const leagueEnded = async (code: string) => {
+	syncDebugLog("connect:league-ended", { code });
+	const lid = g.get("lid");
+	await teardownSharedLeague({ clearPersisted: true });
+	if (lid !== undefined) {
+		await toUI("leftOnlineLeague", [lid]);
+	}
+	logEvent({
+		type: "info",
+		text: "This league isn't online any more. The copy on this device is yours to play on your own.",
+		saveToDb: false,
+		persistent: true,
+	});
+};
+
+// Its server is gone from the room: with the room, or it's only that this
+// device can't see it for now.
+const lookIfEnded = async (
+	engine: SyncEngineV2,
+	transport: FirebaseTransport,
+) => {
+	const code = currentCode;
+	const gone = await transport.fetchRoomV2State().then(
+		(state) => state === undefined,
+		() => false,
+	);
+	if (gone && code !== undefined && getSyncEngine() === engine) {
+		await leagueEnded(code);
+	}
+};

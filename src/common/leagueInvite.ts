@@ -14,7 +14,8 @@ import { generateRoomCode } from "./roomCode.ts";
 // page using one says out loud (firebaseConfig.ts); the code is the key.
 //
 // A league with a server of its own (leagueServer.ts) has a second one, for its
-// commissioners: the same with their key at the end.
+// commissioners: the same with their key at the end. (The device that puts a
+// league online makes the key up.)
 
 export type LeagueInvite = {
 	code: string;
@@ -115,6 +116,12 @@ export const readInvite = (text: string): LeagueInvite | undefined => {
 		config && { code, config, ...(commissionerKey ? { commissionerKey } : {}) }
 	);
 };
+
+// What makes whoever has it a commissioner.
+export const newCommissionerKey = () =>
+	[...crypto.getRandomValues(new Uint8Array(32))]
+		.map((byte) => byte.toString(16).padStart(2, "0"))
+		.join("");
 
 // Nobody types a league's code any more, and whoever has it is in: too long
 // to guess.

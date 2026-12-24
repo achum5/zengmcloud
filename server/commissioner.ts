@@ -57,8 +57,6 @@ export const mayNotCall = (
 ) => {
 	if (
 		!isSimAuthorityLockedCall(type, name) ||
-		// (Watched as it's played: a device's own.)
-		(type === "actions" && name === "liveGame") ||
 		!Object.hasOwn((api as any)[type] ?? {}, name)
 	) {
 		return "The league's server doesn't do that.";

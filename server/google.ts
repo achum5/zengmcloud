@@ -7,16 +7,25 @@
 // (src/worker/core/sync/FirebaseTransport.ts), so today's game can be in a
 // room a server runs.
 
-import { SERVER_ID } from "../src/common/leagueServer.ts";
+import { SERVER_ID, SERVER_NAME } from "../src/common/leagueServer.ts";
+import type { OnlineAbout } from "../src/common/onlineLeague.ts";
 import { ttlAtMsFor } from "../src/common/syncRetention.ts";
+import { glanceIdOf } from "../src/worker/core/sync/glance.ts";
 import { call, GoogleError, Storage, type Google } from "./googleCalls.ts";
-import type { HostState, Room, RoomNow, Save, Tell } from "./host.ts";
-
-const SERVER_NAME = "The league's server";
+import {
+	NoLeague,
+	type HostState,
+	type Room,
+	type RoomNow,
+	type Save,
+	type Tell,
+} from "./host.ts";
+import type { DevicesCopy } from "./league.ts";
 
 const CHUNK = 700_000;
-// A commit is refused over 10 MiB.
+// A commit is refused over 10 MiB, or 500 writes.
 const COMMIT_LIMIT = 8_000_000;
+const DELETES_AT_ONCE = 200;
 
 // Firestore's way of writing a value down.
 type Value = Record<string, any>;
@@ -26,6 +35,9 @@ const toValue = (value: unknown): Value => {
 	}
 	if (value instanceof Date) {
 		return { timestampValue: value.toISOString() };
+	}
+	if (value instanceof Uint8Array) {
+		return { bytesValue: Buffer.from(value).toString("base64") };
 	}
 	switch (typeof value) {
 		case "string":
@@ -70,9 +82,6 @@ const fromFields = (fields: Record<string, Value> = {}): any =>
 	);
 
 type Write = Record<string, any>;
-
-// The league isn't there any more (or never was).
-export class NoLeague extends Error {}
 
 export class GoogleRoom implements Room {
 	private google: Google;
@@ -454,6 +463,136 @@ export class GoogleRoom implements Room {
 			}
 		};
 		return { version: version as number, pieces: read(this), room: this.code };
+	}
+
+	async putDevicesCopy({ version, pieces, format, database }: DevicesCopy) {
+		const [there] = await this.docs(["control/copy"]);
+		const before = there?.data;
+		if (before?.version >= version) {
+			return false;
+		}
+		const at = Date.now();
+		const generation = `${version}_${at.toString(36)}`;
+		const names = (generation: string, pieces: number) =>
+			Array.from(
+				{ length: pieces },
+				(_, i) => `control/copy_${generation}_${i}`,
+			);
+		const its = names(generation, pieces.length);
+		for (const [i, piece] of pieces.entries()) {
+			await this.commit([this.set(its[i]!, { data: piece })]);
+		}
+		const since = before ? before.version + 1 : 1;
+		const put = await this.commit([
+			this.set(
+				"control/copy",
+				{
+					generation,
+					pieces: pieces.length,
+					bytes: pieces.reduce((sum, { length }) => sum + length, 0),
+					version,
+					since,
+					format,
+					database,
+					at,
+				},
+				{ on: there?.updateTime ?? null },
+			),
+		]);
+		if (!put) {
+			await this.deleteAll(its);
+			return false;
+		}
+		if (before) {
+			await this.deleteAll(names(before.generation, before.pieces));
+			await this.deleteAll(await this.versionsBefore(since));
+		}
+		return true;
+	}
+
+	// (Their names only: reading them would be downloading them.)
+	private async names(collection: string, where?: object): Promise<string[]> {
+		const found: any[] = await this.firestore(`${this.league}:runQuery`, {
+			structuredQuery: {
+				select: { fields: [{ fieldPath: "__name__" }] },
+				from: [{ collectionId: collection }],
+				...(where ? { where } : {}),
+				limit: 5000,
+			},
+		});
+		this.used.reads += found.length;
+		return found.flatMap(({ document }) =>
+			document ? [document.name.slice(this.league.length + 1)] : [],
+		);
+	}
+
+	private async versionsBefore(version: number) {
+		const names = await this.names("control", {
+			fieldFilter: {
+				field: { fieldPath: "version" },
+				op: "LESS_THAN",
+				value: toValue(version),
+			},
+		});
+		return names.filter((name) => name.startsWith("control/v2delta_"));
+	}
+
+	private async deleteAll(names: string[]) {
+		for (let i = 0; i < names.length; i += DELETES_AT_ONCE) {
+			await this.commit(
+				names
+					.slice(i, i + DELETES_AT_ONCE)
+					.map((name) => ({ delete: `${this.league}/${name}` })),
+			);
+		}
+	}
+
+	async putAbout(about: OnlineAbout) {
+		// (What the league is called is its people's.)
+		const [there] = await this.docs(["control/about"]);
+		const { name } = JSON.parse(there?.data.json ?? "{}");
+		await this.commit([
+			this.set("control/about", {
+				json: JSON.stringify({ ...about, name: name ?? about.name }),
+			}),
+		]);
+	}
+
+	async begin(host: HostState) {
+		const begun = await this.commit([
+			this.set("control/host", { json: JSON.stringify(host) }, { on: null }),
+		]);
+		return begun !== undefined;
+	}
+
+	// The league gone, everything of it. (The host document last: while it is
+	// there, its commissioner can ask for this again.)
+	async end() {
+		for (const collection of [
+			"orders",
+			"members",
+			"notifications",
+			"changes",
+			"control",
+		]) {
+			for (;;) {
+				const names = (await this.names(collection)).filter(
+					(name) => name !== "control/host",
+				);
+				if (names.length === 0) {
+					break;
+				}
+				await this.deleteAll(names);
+			}
+		}
+		for (const path of await this.storage.list(`rooms/${this.code}/`)) {
+			await this.storage.drop(path);
+		}
+		await this.commit([
+			{ delete: `${this.root}/glance/${await glanceIdOf(this.code)}` },
+			{ delete: this.league },
+			{ delete: `${this.league}/control/host` },
+		]);
 	}
 
 	async saveCopy(version: number, packed: Uint8Array) {

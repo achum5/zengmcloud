@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2124,
+		date: "2026-12-24",
+		text: "New multiplayer leagues are simmed by a server of their own, in the Google account of whoever starts them. The league goes on with everybody's game closed, and nobody's phone or computer is in charge of simming. This changes what we told you when multiplayer came out: it isn't free of a card any more. Google wants a credit card for a server, so whoever starts a league needs one, though a league normally stays within what Google gives for free. Friends who join still need nothing. If you set up your Google account for multiplayer before today, run the line on the New League page once more. Leagues that are online already stay as they are.",
+	},
+	{
 		n: 2123,
 		date: "2026-12-24",
 		text: "Steadier 3D (Test) on phones goes after the steady little stutters: every frame is now drawn before it's due, so a slow one has time to finish instead of showing late. And when Key Plays jumps to another play, the picture waits for a full supply of frames before it fades in.",

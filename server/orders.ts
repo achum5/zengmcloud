@@ -7,9 +7,11 @@
 // the order).
 
 import api from "../src/worker/api/index.ts";
+import { game, season } from "../src/worker/core/index.ts";
 import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
 import type { OrderAnswer } from "../src/common/leagueServer.ts";
+import { isCollegeGid, schoolTid } from "../src/common/college.ts";
 import type { Conditions } from "../src/common/types.ts";
 import { asUser } from "./league.ts";
 
@@ -101,16 +103,32 @@ const PLAYS: Record<string, (param: any, tid: number) => Promise<void>> = {
 			throw new Refused(message ?? "The trade isn't allowed.");
 		}
 	},
-	// The GM's own game tonight, ahead of its tip.
-	simMyGame: async (_param, tid) => {
-		const { season, game } = await import("../src/worker/core/index.ts");
-		const mine = (await season.getSchedule(true)).find(
-			({ homeTid, awayTid }) => homeTid === tid || awayTid === tid,
+	// The GM's own game tonight, ahead of its tip: `watch`, to be watched as it
+	// goes. (Or his school's.)
+	simMyGame: async ({ gid, sid, watch }, tid) => {
+		const own =
+			isCollegeGid(gid) && Number.isInteger(sid) ? schoolTid(sid) : tid;
+		const mine = (
+			isCollegeGid(gid)
+				? await idb.cache.collegeSchedule()
+				: await season.getSchedule(true)
+		).find(
+			({ homeTid, awayTid, ...game }) =>
+				(homeTid === own || awayTid === own) &&
+				(gid === undefined || game.gid === gid),
 		);
 		if (!mine) {
-			throw new Refused("Your game tonight has already been played.");
+			throw new Refused(
+				"That isn't a game of yours that's still to be played.",
+			);
 		}
-		await game.play(1, conditions, mine.gid);
+		const asked: NonNullable<Conditions["asked"]> = { said: [] };
+		await game.play(1, { asked }, mine.gid, watch === true);
+		if (!(await idb.cache.games.get(mine.gid))) {
+			throw new Refused(
+				asked.said.at(-1)?.text ?? "That game can't be played right now.",
+			);
+		}
 	},
 };
 
@@ -123,7 +141,12 @@ export const playOrder = async (
 		return { ok: false, why: "That isn't something a GM can do here." };
 	}
 	try {
-		await asUser(order, () => run(order.param ?? {}, order.tid));
+		const param = order.param ?? {};
+		const { sid } = param;
+		await asUser(
+			{ tid: order.tid, ...(Number.isInteger(sid) ? { sid } : {}) },
+			() => run(param, order.tid),
+		);
 		return { ok: true };
 	} catch (error) {
 		if (error instanceof Refused) {

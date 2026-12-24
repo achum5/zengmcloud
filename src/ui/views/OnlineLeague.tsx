@@ -1,16 +1,16 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { firebaseConfig } from "../../common/firebaseConfig.ts";
-import { inviteLink, newLeagueCode } from "../../common/leagueInvite.ts";
+import { inviteLink } from "../../common/leagueInvite.ts";
 import { isInTheGame, type MpRoom } from "../../common/onlineLeague.ts";
 import { orderBy } from "../../common/utils.ts";
 import { CopyableText } from "../components/CopyableText.tsx";
 import { DiscordWebhook } from "../components/DiscordWebhook.tsx";
 import { HelpPopover } from "../components/HelpPopover.tsx";
 import { MultiplayerAdvanced } from "../components/MultiplayerAdvanced.tsx";
-import { OnlineStorage } from "../components/OnlineStorage.tsx";
 import { PhoneNotifications } from "../components/PhoneNotifications.tsx";
 import { ProgressBarText } from "../components/ProgressBarText.tsx";
 import { ResponsiveTableWrapper } from "../components/ResponsiveTableWrapper.tsx";
+import { ServerField } from "../components/ServerField.tsx";
 import { SimHereButton } from "../components/SimHereButton.tsx";
 import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
@@ -18,7 +18,9 @@ import {
 	autoReconnectSync,
 	clearStoredSync,
 	getStoredSync,
+	newOnlineLeague,
 	setStoredSync,
+	useStoredSync,
 } from "../util/autoReconnectSync.ts";
 import { confirm } from "../util/confirm.tsx";
 import { getLeagueHome } from "../util/leagueHome.ts";
@@ -82,19 +84,14 @@ const MakeOnline = ({ lid }: { lid: number }) => {
 
 	return (
 		<>
-			<OnlineStorage home={home} setHome={setHome} />
+			<ServerField home={home} setHome={setHome} />
 			<YourName />
 			<button
 				type="button"
 				className="btn btn-primary mb-3"
 				disabled={!home}
 				onClick={() => {
-					setStoredSync(lid, {
-						code: newLeagueCode(),
-						isHost: true,
-						pendingJoin: true,
-						firebaseConfig: home,
-					});
+					setStoredSync(lid, newOnlineLeague(home!));
 					void autoReconnectSync(lid);
 				}}
 			>
@@ -104,16 +101,18 @@ const MakeOnline = ({ lid }: { lid: number }) => {
 	);
 };
 
-// `automatic`: made without asking, as a league kept in somebody's own storage
-// is of no use without it.
+// `automatic`: made without asking, as a league in a project of its owner's is
+// of no use without it. `starting`: its server isn't up yet.
 const LeagueLink = ({
 	mpRoom,
 	link,
 	automatic,
+	starting,
 }: {
 	mpRoom: MpRoom;
 	link: string;
 	automatic: boolean;
+	starting: boolean;
 }) => {
 	const [asked, setAsked] = useState(automatic);
 	const missing = mpRoom.copy === undefined;
@@ -124,7 +123,7 @@ const LeagueLink = ({
 		}
 	}, [missing, asked]);
 
-	if (!missing) {
+	if (!missing && !starting) {
 		return (
 			<CopyableText
 				className="mb-3"
@@ -140,8 +139,8 @@ const LeagueLink = ({
 			<div className="form-label">League link</div>
 			{asked ? (
 				<ProgressBarText
-					text="Uploading league..."
-					percent={Math.round(100 * (mpRoom.copying ?? 0))}
+					text={missing ? "Uploading league..." : "Starting server..."}
+					percent={missing ? Math.round(100 * (mpRoom.copying ?? 0)) : 100}
 				/>
 			) : (
 				<button
@@ -271,25 +270,27 @@ const Gms = ({ mpRoom, owner }: { mpRoom: MpRoom; owner: boolean }) => {
 	);
 };
 
+// (Not in a league with a server, which is the only one that ever is.)
 const Simming = () => {
 	const { mpSyncHostName, mpSyncIsHost, mpSyncServer } = useLocal([
 		"mpSyncHostName",
 		"mpSyncIsHost",
 		"mpSyncServer",
 	]);
+	if (mpSyncServer) {
+		return null;
+	}
 	return (
 		<div className="mb-3">
 			<div className="form-label">
 				In charge of simming
-				{mpSyncServer ? null : (
-					<HelpPopover className="ms-1" title="In charge of simming">
-						One person at a time plays the games, and everybody gets the
-						results. Anybody can take over with the "Sim here" button.
-					</HelpPopover>
-				)}
+				<HelpPopover className="ms-1" title="In charge of simming">
+					One person at a time plays the games, and everybody gets the results.
+					Anybody can take over with the "Sim here" button.
+				</HelpPopover>
 			</div>
 			<b className="me-2">
-				{mpSyncIsHost && !mpSyncServer ? "You" : (mpSyncHostName ?? "Nobody")}
+				{mpSyncIsHost ? "You" : (mpSyncHostName ?? "Nobody")}
 			</b>
 			<SimHereButton />
 		</div>
@@ -357,11 +358,18 @@ const OnlineLeague = () => {
 	useEffect(() => {
 		void toWorker("main", "whoIsHere", undefined);
 	}, []);
+	const stored = useStoredSync(lid);
+	const starting = stored?.server !== undefined && !mpCommissioner;
+	useEffect(() => {
+		if (lid !== undefined && stored?.server && mpCommissioner) {
+			// (It's up, and has the league.)
+			setStoredSync(lid, { ...stored, server: undefined });
+		}
+	}, [lid, stored, mpCommissioner]);
 	if (lid === undefined) {
 		return null;
 	}
 
-	const stored = getStoredSync(lid);
 	const ownHome =
 		stored?.firebaseConfig !== undefined &&
 		stored.firebaseConfig.projectId !== firebaseConfig.projectId;
@@ -385,13 +393,14 @@ const OnlineLeague = () => {
 		};
 		const { commissionerKey } = stored;
 		// (Its GMs aren't known yet, not even you.)
-		const goingOnline = ownHome && mpRoom.copy === undefined;
+		const goingOnline = starting || (ownHome && mpRoom.copy === undefined);
 		content = (
 			<>
 				<LeagueLink
 					mpRoom={mpRoom}
 					link={inviteLink(location.origin, invite)}
 					automatic={ownHome}
+					starting={starting}
 				/>
 				{mpCommissioner && commissionerKey ? (
 					<CopyableText

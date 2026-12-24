@@ -1078,14 +1078,18 @@ export const refreshAfterApply = async ({
 		// then computes against missing data until something else happens to
 		// re-fill. Worth one immediate retry (the usual cause is a transient flush
 		// collision); a second failure is loud because there is no silent recovery.
-		try {
+		// (The season as it now is: g still has the one before.)
+		const refill = async () => {
+			const season = await idb.cache.gameAttributes.get("season");
 			await idb.cache.flush();
-			await idb.cache.fill();
+			await idb.cache.fill(season?.value as number | undefined);
+		};
+		try {
+			await refill();
 		} catch (error) {
 			console.error("Failed to re-fill cache after synced rollover", error);
 			try {
-				await idb.cache.flush();
-				await idb.cache.fill();
+				await refill();
 			} catch (error_) {
 				console.error(
 					"RETRY FAILED: cache is stale after a synced season rollover - the app may show wrong data until this league is closed and reopened",

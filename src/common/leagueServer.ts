@@ -11,6 +11,7 @@ import type { ScheduleRule } from "./scheduleTime.ts";
 // Who holds the authority document in a league with a server. (No device can
 // write that: the room's rules only take a device's own id there.)
 export const SERVER_ID = "server";
+export const SERVER_NAME = "The league's server";
 
 // What the server says about itself, beside who is in charge of simming.
 export type LeagueServer = {
@@ -39,6 +40,11 @@ export const serverIn = (
 				waiting: value.waiting === true,
 			}
 		: undefined;
+
+// The server of whoever starts a league, and the key it takes one on for.
+export type OwnServer = { url: string; key: string };
+export const isOwnServer = (value: any): value is OwnServer =>
+	typeof value?.url === "string" && typeof value.key === "string";
 
 // The league's id on the server, in the links it writes.
 export const SERVER_LID = 1;

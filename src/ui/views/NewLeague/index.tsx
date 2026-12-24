@@ -56,7 +56,6 @@ import { getHashOption } from "./getHashOption.ts";
 import { orderBy } from "../../../common/utils.ts";
 import { analyticsEventLocal } from "../../../common/analyticsEventLocal.ts";
 import { choice } from "../../../common/random.ts";
-import { newLeagueCode } from "../../../common/leagueInvite.ts";
 import { getLeagueHome } from "../../util/leagueHome.ts";
 import { takeNextLeagueOnline } from "../../util/nextLeagueOnline.ts";
 import { realContinents } from "../../../common/geographicCoordinates.ts";
@@ -66,13 +65,14 @@ import type {
 } from "../../../worker/views/settings.ts";
 import { analyticsEvent } from "../../util/analyticsEvent.ts";
 import { ProgressBarText } from "../../components/ProgressBarText.tsx";
-import { OnlineStorage } from "../../components/OnlineStorage.tsx";
+import { ServerField } from "../../components/ServerField.tsx";
 import { PopText } from "../../components/PopText.tsx";
 import { NextPrevButtons } from "../../components/NextPrevButtons.tsx";
 import { confirm } from "../../util/confirm.tsx";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import {
 	clearStoredSync,
+	newOnlineLeague,
 	setStoredSync,
 } from "../../util/autoReconnectSync.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
@@ -1169,12 +1169,7 @@ const NewLeague = (props: View<"newLeague">) => {
 			// (A stored session here is one a league that had this lid before left.)
 			if (online && home) {
 				await toWorker("main", "setSyncDeviceName", gmName);
-				setStoredSync(lid, {
-					code: newLeagueCode(),
-					firebaseConfig: home,
-					isHost: true,
-					pendingJoin: true,
-				});
+				setStoredSync(lid, newOnlineLeague(home));
 			} else {
 				clearStoredSync(lid);
 			}
@@ -1635,7 +1630,7 @@ const NewLeague = (props: View<"newLeague">) => {
 					</div>
 					<div className="row">
 						<div className="col-sm-6">
-							{online ? <OnlineStorage home={home} setHome={setHome} /> : null}
+							{online ? <ServerField home={home} setHome={setHome} /> : null}
 
 							<div className="mb-3">
 								<label className="form-label" htmlFor="new-league-name">

@@ -10,14 +10,19 @@ import {
 	jsonUrlsDefine,
 	type JsonHashes,
 } from "../lib/jsonUrls.ts";
+import { roomRules } from "../../server/rules.ts";
+import type { Sport } from "../lib/getSport.ts";
 import { sportFunctions } from "../lib/rolldownPlugins/sportFunctions.ts";
 
-// A LEAGUE'S OWN SERVER (server/), in one file: what a server already running
-// takes in from the site by itself after each deploy (server/builds.ts).
+// A LEAGUE'S OWN SERVER (server/), beside each deploy of the site: in one file,
+// what a server already running takes in by itself (server/builds.ts); and what
+// a new one is put on with (public/multiplayer_setup.py).
 
 export const bundleForServer = async (
 	input: string,
-	jsonHashes: JsonHashes,
+	sport: Sport,
+	jsonHashes: JsonHashes = {},
+	define: Record<string, string> = {},
 ) => {
 	const { output } = await build({
 		input,
@@ -25,11 +30,12 @@ export const bundleForServer = async (
 		transform: {
 			define: {
 				__NODE_ENV: JSON.stringify("production"),
-				__SPORT: JSON.stringify("basketball"),
+				__SPORT: JSON.stringify(sport),
 				...jsonUrlsDefine(jsonHashes),
+				...define,
 			},
 		},
-		plugins: [sportFunctions("production", "basketball")],
+		plugins: [sportFunctions("production", sport)],
 		output: { format: "esm", minify: true, codeSplitting: false },
 		logLevel: "warn",
 		write: false,
@@ -37,26 +43,33 @@ export const bundleForServer = async (
 	return output[0].code;
 };
 
-export const serverBuild = async (jsonHashes: JsonHashes) => {
-	const code = await bundleForServer("server/index.ts", jsonHashes);
-	const about: Build = {
+export const buildServer = async (
+	sport: Sport,
+	jsonHashes: JsonHashes,
+	site = "build",
+) => {
+	const rules = await roomRules();
+	const code = await bundleForServer("server/index.ts", sport, jsonHashes, {
+		__ROOM_RULES: JSON.stringify(rules),
+	});
+	const latest: Build = {
 		id: buildIdOf(code),
+		sport,
 		data: jsonKeys.flatMap((key) =>
 			jsonHashes[key] === undefined
 				? []
 				: [`${JSON_FILENAMES[key]}-${jsonHashes[key]}.json`],
 		),
 	};
-	return { code, about };
-};
-
-export const buildServer = async (jsonHashes: JsonHashes) => {
-	const { code, about } = await serverBuild(jsonHashes);
-	const dir = path.join("build", "league-server");
+	const dir = path.join(site, "league-server");
 	await fs.mkdir(dir, { recursive: true });
-	await fs.writeFile(
-		path.join(dir, `${about.id}.mjs.gz`),
-		await promisify(gzip)(code),
-	);
-	await fs.writeFile(path.join(dir, "latest.json"), JSON.stringify(about));
+	for (const [name, contents] of Object.entries({
+		[`${latest.id}.mjs.gz`]: await promisify(gzip)(code),
+		"latest.json": JSON.stringify(latest),
+		"start.mjs": await bundleForServer("server/start.ts", sport),
+		"firestore.rules": rules,
+	})) {
+		await fs.writeFile(path.join(dir, name), contents);
+	}
+	return code;
 };

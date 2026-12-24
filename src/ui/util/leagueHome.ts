@@ -1,55 +1,80 @@
 import type { FirebaseConfig } from "../../common/firebaseConfig.ts";
-import { configFrom, unpackConfig } from "../../common/leagueInvite.ts";
+import { configFrom } from "../../common/leagueInvite.ts";
+import { isOwnServer, type OwnServer } from "../../common/leagueServer.ts";
 import { isValidFirebaseConfig } from "../../common/syncInvite.ts";
 import { safeLocalStorage } from "./safeLocalStorage.ts";
 
-// WHERE A PERSON'S ONLINE LEAGUES LIVE: a free Google (Firebase) project of
-// their own, set up once (components/OnlineStorage.tsx) and used for every
-// league they start. The game keeps none itself. Which one it is stays on this
-// device, and goes along in each league's link.
+// WHERE A PERSON'S ONLINE LEAGUES LIVE: a Google (Firebase) project of their
+// own, with a server that plays them, set up once (components/ServerField.tsx)
+// and used for every league they start. The game keeps none itself. Which one
+// it is stays on this device; the project goes along in each league's link.
+
+export type LeagueHome = { config: FirebaseConfig; server: OwnServer };
 
 const KEY = "leagueHome";
 
-export const getLeagueHome = (): FirebaseConfig | undefined => {
+export const getLeagueHome = (): LeagueHome | undefined => {
 	try {
-		const config = JSON.parse(safeLocalStorage.getItem(KEY) ?? "null");
-		return isValidFirebaseConfig(config) ? config : undefined;
+		const home = JSON.parse(safeLocalStorage.getItem(KEY) ?? "null");
+		return isValidFirebaseConfig(home?.config) && isOwnServer(home.server)
+			? home
+			: undefined;
 	} catch {}
 };
 
-export const setLeagueHome = (config: FirebaseConfig) => {
-	safeLocalStorage.setItem(KEY, JSON.stringify(config));
+export const setLeagueHome = (home: LeagueHome) => {
+	safeLocalStorage.setItem(KEY, JSON.stringify(home));
 };
 
 export const forgetLeagueHome = () => {
 	safeLocalStorage.removeItem(KEY);
 };
 
-// What somebody typed or pasted about a project they've set up: the link its
-// setup ended with, or only the project's name. Undefined when it isn't either.
+// What its owner types on another device: the project's name, and the key the
+// server takes leagues on for.
+export const nameOfHome = ({ config, server }: LeagueHome) =>
+	`${config.projectId}-${server.key}`;
+
+// (With a project as the setup names them: all of it is there.)
+export const isWholeName = (text: string) =>
+	/^bbgm-[\da-z]{10}-[\da-z]{8}$/i.test(text.trim());
+
+// The one somebody typed the name of, or pasted the link its setup ended with.
+// Undefined when there's none like it.
 export const findLeagueHome = async (
 	text: string,
-): Promise<FirebaseConfig | undefined> => {
-	const typed = text.trim();
-	const linked = unpackConfig(typed.split("#").at(-1)!);
-	if (linked) {
-		return linked;
-	}
-	const name = typed.toLowerCase();
-	if (!/^[a-z][\da-z-]{4,28}[\da-z]$/.test(name)) {
+): Promise<LeagueHome | undefined> => {
+	const name = text.trim().split("#").at(-1)!.toLowerCase();
+	const [, projectId, key] =
+		/^([a-z][\da-z-]{4,28}[\da-z])-([\da-z]{8})$/.exec(name) ?? [];
+	if (!projectId || !key) {
 		return;
 	}
 	const response = await fetch(
-		`https://firestore.googleapis.com/v1/projects/${name}/databases/(default)/documents/game/app`,
+		`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/game/app`,
 	);
 	if (!response.ok) {
 		return;
 	}
 	const { fields } = await response.json();
 	const config = configFrom(
-		name,
+		projectId,
 		fields?.apiKey?.stringValue ?? "",
 		fields?.appId?.stringValue ?? "",
 	);
-	return isValidFirebaseConfig(config) ? config : undefined;
+	const url = fields?.[`${__SPORT}Server`]?.stringValue;
+	if (!url || !isValidFirebaseConfig(config)) {
+		return;
+	}
+	const known = await fetch(`${url}/key`, {
+		method: "POST",
+		body: JSON.stringify({ key }),
+	});
+	if (known.status === 403) {
+		return;
+	}
+	if (!known.ok) {
+		throw new Error(`The server said ${known.status}`);
+	}
+	return { config, server: { url, key } };
 };

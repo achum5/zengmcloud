@@ -8,9 +8,24 @@ room's next versions, and asks for its next wake-up before it goes back to
 sleep. If it goes down at any point, the next one carries on from the last
 save.
 
-It belongs to whoever's league it is, in a Google project of their own. Nobody
-else has anything to run or look after for it: it takes the game's updates in
-from the site by itself (`builds.ts`), as a browser does.
+It belongs to whoever's leagues they are, in a Google project of their own, one
+server for all of them. Nobody else has anything to run or look after for it:
+it takes the game's updates in from the site by itself (`builds.ts`), as a
+browser does.
+
+**Setting it up** is one line in Google's own terminal, from New League
+(`public/multiplayer_setup.py`): the project's database and rules, the server,
+its timer and a bucket for its copies, each made only if it isn't there yet. No
+image is built or kept: the service runs Node's own, with `start.ts` as its
+command, which gets the server's build from the site. It ends with a name to
+type into the game: the project's, and the key without which nobody can start
+leagues on it.
+
+**A league starts** when the device it was made on has put its copy in the room
+and calls `POST /start/{room}` with the server's key and the commissioners'
+(`src/worker/core/sync/serverStart.ts`). From then on nobody's device sims it,
+nor may one before. It ends with `POST /end/{room}`, for a commissioner only.
+Leagues from before this are as they were: a league mate's device sims those.
 
 **Commissioners.** A device that joined with the commissioners' link shows
 everything the device in charge of simming would, and what is pressed there
@@ -18,8 +33,11 @@ goes to the server as an order with the link's key
 (`src/worker/core/sync/leagueServer.ts`), played by `commissioner.ts`. The room
 holds only the key's hash. A sim of many days is saved a day at a time, with
 GMs' moves in between, and goes on with every device closed. Any other device
-is a league mate's, as with somebody else in charge of simming. A game a GM
-plays on their own device is kept off by `control/simDay`, as between devices.
+is a league mate's, as with somebody else in charge of simming.
+
+**Games to watch**, a GM's own or any a commissioner picks, are played here too
+(`simMyGame` in `orders.ts`, `liveGame`), and watched on the device from what
+the league then has of them (`src/worker/core/sync/gameOnServer.ts`).
 
 **Ready-ups.** Once every team has readied up for what is next (a pick, a day
 of free agency, the next part of the season, a stop), the server does it, as
@@ -28,11 +46,10 @@ one of their devices would have. Any device calls it for that.
 **Its copy.** A full one of its own in Cloud Storage, renewed as versions pile
 up. The devices keep another in the room, for whoever opens the league's link
 (`src/worker/core/sync/roomKeeper.ts`), and let go of the versions before it: a
-server that has slept through them goes on from that one.
+server that has slept through them goes on from that one. Once a day the server
+renews both.
 
-No league has one yet: it has run with made-up leagues only (`trial/`), and
-there is no setting one up from the game. GMs' own moves still go straight to
-the room.
+GMs' own moves still go straight to the room.
 
 - `host.ts`: what a wake-up does. Everything about the room goes through its
   `Room`: `google.ts` on Google, one in memory in the tests.
@@ -43,16 +60,19 @@ the room.
   newest build beside it (`tools/build/buildServer.ts`). After a wake-up a
   server looks for one, and the next to start (`start.ts`) runs it. One that
   doesn't get through a wake-up is given up for the one before.
-- `callers.ts`: who may wake it. `index.ts`: the web server. `shims.ts`: what
-  the worker expects of a browser. `key.ts`: the commissioner's key.
-- `trial/`: puts it on a Google project made for trying it and runs made-up
-  leagues there. How to start it: `.github/workflows/server-trial.yml`. The
-  room's rules a server needs are in `trial/rules.ts`.
+- `rules.ts`: the project's database rules. `putRules.ts`: puts them on, once
+  an update has newer ones.
+- `index.ts`: the web server. `callers.ts`: who may wake it. `key.ts`: the
+  commissioner's key. `settings.ts`: what the setup tells it. `shims.ts`: what
+  the worker expects of a browser.
+- `trial/`: puts it on a Google project made for trying it, as the setup would,
+  and runs made-up leagues there. How to start it:
+  `.github/workflows/server-trial.yml`.
 
 Not done: phone notifications from the server.
 
 ```
-node server/build.ts                    # build/server: one file, its data, a Dockerfile
+node server/build.ts                    # build/server: what a deploy has of it
 npx vitest run --project basketball server/
 npx tsc -p server/tsconfig.json --noEmit | grep '^server'
 ```

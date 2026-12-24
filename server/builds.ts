@@ -4,10 +4,10 @@
 // league's bucket, and goes down; the next to come up (start.ts) runs it.
 //
 // One that doesn't get through a wake-up in a few starts is given up for the
-// one before it, till the site has another.
+// one before it, till the site has another. The first one comes from the site
+// too: what a server is put on with is only what starts it (start.ts).
 
 import { createHash } from "node:crypto";
-import { readdir } from "node:fs/promises";
 import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
 import { fileHash } from "../tools/build/fileHash.ts";
@@ -19,12 +19,11 @@ export type Build = {
 	id: string;
 	// The game's data files it asks for.
 	data: string[];
+	sport: string;
 };
 
 type State = {
-	// The build this server was put on with. A new one starts all this over.
-	image: string;
-	// The build to run and the one before it (none: the image's own).
+	// The build to run and the one before it.
 	now?: string;
 	before?: string;
 	// How often `now` has been started, till it has got through a wake-up.
@@ -45,28 +44,27 @@ type Files = Pick<Storage, "get" | "has" | "put" | "drop">;
 
 export class Builds {
 	private files: Files;
-	private image: Build;
+	private site: string;
 	private stateFile: string;
+	private fetchFrom: typeof fetch;
 	private looked = -Infinity;
 	private worked = false;
 
-	constructor(files: Files, image: Build, service: string) {
+	constructor(
+		files: Files,
+		site: string,
+		service: string,
+		fetchFrom: typeof fetch = (...args) => fetch(...args),
+	) {
 		this.files = files;
-		this.image = image;
+		this.site = site;
 		this.stateFile = `builds/${service}.json`;
+		this.fetchFrom = fetchFrom;
 	}
 
 	private async state(): Promise<State> {
 		const saved = await this.files.get(this.stateFile);
-		try {
-			const state = JSON.parse(Buffer.from(saved!).toString("utf8"));
-			if (state.image === this.image.id) {
-				return state;
-			}
-		} catch {
-			// (None yet.)
-		}
-		return { image: this.image.id };
+		return saved ? JSON.parse(Buffer.from(saved).toString("utf8")) : {};
 	}
 
 	private save(state: State) {
@@ -77,34 +75,42 @@ export class Builds {
 		);
 	}
 
-	private goBack({ image, now, before }: State): State {
-		return { image, now: before, bad: now };
+	// (With none before it, whatever else the site has - or it again: a server
+	// has to run something.)
+	private async goBack({ now, before }: State) {
+		await this.save({ now: before, bad: now });
+		if (before === undefined && !(await this.take().catch(() => false))) {
+			await this.save({ now, tries: 0 });
+		}
 	}
 
-	// The build to start now, and its code (none: it's the image's own).
-	async pick(): Promise<{ id: string; code?: Uint8Array }> {
+	// The build to start now, and its code.
+	async pick(): Promise<{ id: string; code: Uint8Array }> {
 		let state = await this.state();
 		if (state.now !== undefined && (state.tries ?? 0) >= GIVE_UP_AFTER) {
-			state = this.goBack(state);
-			await this.save(state);
-		} else if (state.tries !== undefined) {
-			state = { ...state, tries: state.tries + 1 };
-			await this.save(state);
+			await this.goBack(state);
+			state = await this.state();
 		}
-		const { now } = state;
-		const packed =
-			now === undefined ? undefined : await this.files.get(buildFile(now));
-		if (now === undefined || !packed) {
-			return { id: this.image.id };
+		let packed =
+			state.now === undefined
+				? undefined
+				: await this.files.get(buildFile(state.now));
+		if (!packed) {
+			await this.take();
+			state = await this.state();
+			packed = await this.files.get(buildFile(state.now!));
 		}
-		return { id: now, code: await promisify(gunzip)(packed) };
+		if (state.tries !== undefined) {
+			await this.save({ ...state, tries: state.tries + 1 });
+		}
+		return { id: state.now!, code: await promisify(gunzip)(packed!) };
 	}
 
 	// It doesn't even start.
 	async giveUp(id: string) {
 		const state = await this.state();
 		if (state.now === id) {
-			await this.save(this.goBack(state));
+			await this.goBack(state);
 		}
 	}
 
@@ -122,18 +128,17 @@ export class Builds {
 
 	// Whether the site has a build other than this one, now kept for the next
 	// server to start.
-	async look(
-		site: string,
-		running: string,
-		dataDir: string,
-		fetchFrom: typeof fetch = fetch,
-	): Promise<boolean> {
+	async look(running: string): Promise<boolean> {
 		if (Date.now() < this.looked + LOOK_EVERY_MS) {
 			return false;
 		}
 		this.looked = Date.now();
+		return this.take(running);
+	}
+
+	private async take(running?: string): Promise<boolean> {
 		const fetched = async (path: string) => {
-			const response = await fetchFrom(`${site}/${path}`, {
+			const response = await this.fetchFrom(`${this.site}/${path}`, {
 				signal: AbortSignal.timeout(60_000),
 			});
 			if (!response.ok) {
@@ -147,7 +152,7 @@ export class Builds {
 		);
 		if (
 			id === running ||
-			!/^[0-9a-f]{64}$/.test(id) ||
+			!/^[\da-f]{64}$/.test(id) ||
 			!data.every((name) => /^[\w-]+\.json$/.test(name))
 		) {
 			return false;
@@ -160,9 +165,8 @@ export class Builds {
 		if (buildIdOf(await promisify(gunzip)(packed)) !== id) {
 			throw new Error("The site's build isn't the one it says");
 		}
-		const here = new Set(await readdir(dataDir));
 		for (const name of data) {
-			if (!here.has(name) && !(await this.files.has(dataFile(name)))) {
+			if (!(await this.files.has(dataFile(name)))) {
 				const file = await fetched(`gen/${name}`);
 				if (!name.endsWith(`-${fileHash(file.toString("utf8"))}.json`)) {
 					throw new Error(`The site's ${name} isn't the one it says`);
@@ -172,15 +176,12 @@ export class Builds {
 		}
 		await this.files.put(buildFile(id), packed, "application/gzip");
 		// (The one running has got through a wake-up: it's the one to go back
-		// to. The image's own is always there.)
-		const next: State = { image: state.image, now: id, tries: 0 };
-		if (running !== state.image) {
-			next.before = running;
-		}
-		if (id === state.image) {
-			delete next.now;
-			delete next.tries;
-		}
+		// to.)
+		const next: State = {
+			now: id,
+			tries: 0,
+			...(running === undefined ? {} : { before: running }),
+		};
 		await this.save(next);
 		for (const old of [state.now, state.before]) {
 			if (old !== undefined && old !== next.now && old !== next.before) {

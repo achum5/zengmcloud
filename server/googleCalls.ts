@@ -117,6 +117,20 @@ export class Storage {
 		);
 	}
 
+	async list(prefix: string) {
+		const names: string[] = [];
+		let page = "";
+		do {
+			const response = await this.call(
+				`/storage/v1/b/${this.bucket}/o?prefix=${encodeURIComponent(prefix)}${page && `&pageToken=${encodeURIComponent(page)}`}`,
+			);
+			const { items = [], nextPageToken } = (await response.json()) as any;
+			names.push(...items.map(({ name }: { name: string }) => name));
+			page = nextPageToken ?? "";
+		} while (page);
+		return names;
+	}
+
 	async drop(path: string) {
 		await this.ifThere(this.call(this.file(path), { method: "DELETE" }));
 	}

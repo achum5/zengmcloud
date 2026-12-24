@@ -5,6 +5,7 @@ import {
 	PHASE,
 	PLAYER,
 } from "../src/common/constants.ts";
+import type { OnlineAbout } from "../src/common/onlineLeague.ts";
 import { isAllStarGame } from "../src/common/specialGames.ts";
 import { makeSeededRandom } from "../src/common/random.ts";
 import { newRule } from "../src/common/scheduleTime.ts";
@@ -41,6 +42,7 @@ import type { FaBoardEntry } from "../src/worker/core/sync/types.ts";
 import { hashOfKey } from "./key.ts";
 import {
 	LeagueHost,
+	NoLeague,
 	type HostState,
 	type Room,
 	type Save,
@@ -53,6 +55,7 @@ import {
 	play,
 	sharedRows,
 	takeOverHooks,
+	type DevicesCopy,
 } from "./league.ts";
 import type { OrderAnswer } from "../src/common/leagueServer.ts";
 import type { Order } from "./orders.ts";
@@ -115,6 +118,9 @@ class MemoryRoom implements Room {
 		return answer.ok ? undefined : answer.why;
 	}
 	async read() {
+		if (!this.begun) {
+			throw new NoLeague();
+		}
 		this.readAt = this.host.n;
 		this.simDayRead = this.simDay;
 		return {
@@ -137,6 +143,26 @@ class MemoryRoom implements Room {
 				room: "room",
 			}
 		);
+	}
+	async putDevicesCopy({ version, pieces }: DevicesCopy) {
+		if (this.atDoor && this.atDoor.version >= version) {
+			return false;
+		}
+		this.atDoor = { version, pieces };
+		return true;
+	}
+	abouts: OnlineAbout[] = [];
+	async putAbout(about: OnlineAbout) {
+		this.abouts.push(about);
+	}
+	begun = true;
+	async begin(host: HostState) {
+		if (this.begun) {
+			return false;
+		}
+		this.begun = true;
+		this.host = structuredClone(host);
+		return true;
 	}
 	async fetchVersion(version: number) {
 		return version < this.since ? undefined : this.versions[version - 1];
@@ -174,9 +200,12 @@ class MemoryRoom implements Room {
 	async fetchCopy(path: string) {
 		return this.copies.get(path)!;
 	}
+	private saved = 0;
 	async saveCopy(version: number, packed: Uint8Array) {
-		this.copies.set(`copy${version}`, packed);
-		return `copy${version}`;
+		this.saved += 1;
+		const path = `copy${version}-${this.saved}`;
+		this.copies.set(path, packed);
+		return path;
 	}
 	async dropCopy(path: string) {
 		this.copies.delete(path);
@@ -240,6 +269,11 @@ const followed = async (room: MemoryRoom) => {
 	await openCopy(room.copies.get("first")!);
 	for (const [i, { action, serialized }] of room.versions.entries()) {
 		await applyVersion(i + 1, action, serialized);
+	}
+	// (What the game goes by is what the last of them left.)
+	for (const key of ["season", "phase", "dayCloseDue"] as const) {
+		const row = await idb.league.get("gameAttributes", key);
+		assert.deepEqual(g.get(key), row?.value as any);
 	}
 	return sharedRows();
 };
@@ -412,7 +446,7 @@ test("brought down before or after any save, everything is in once", async () =>
 	const failed = await runTill(room, START + 2 * 60 * 60_000);
 	assert(failed > 5);
 	for (const { answer } of room.orders.values()) {
-		assert.deepEqual(answer, { ok: true });
+		assert(answer!.ok);
 	}
 	await followed(room);
 	assert((await eachTeamOnceADay()) > 5);
@@ -580,7 +614,7 @@ test("a commissioner's week is saved a day at a time, GMs' moves in between", as
 	const { failed } = await runUntilDone(room);
 	assert.equal(failed, 1);
 	assert.equal(room.answer(week).ok, true);
-	assert.deepEqual(room.answer(move!), { ok: true });
+	assert(room.answer(move!).ok);
 	assert.equal(await season.getDaysLeftSchedule(), before - 7);
 	const actions = room.versions.map(({ action }) => action);
 	assert.equal(actions[0], "playMenu.week");
@@ -631,7 +665,6 @@ test("only with the key, only what the main device could do, and only in time", 
 		await room.call("main", "releasePlayer", rosterMove(0)),
 		await room.call("main", "constructor"),
 		await room.call("nothing", "day"),
-		await room.call("actions", "liveGame", 1),
 	];
 	const odd = [
 		room.ask("call", { type: "playMenu" }),
@@ -941,4 +974,152 @@ test("a device that went away with its game doesn't stop the day for long", asyn
 	assert.equal(room.answer(press).ok, true);
 	assert.isAtMost(Date.now(), START + 100_000);
 	await eachTeamOnceADay();
+}, 60_000);
+
+// ---- A league put online (LeagueHost.begin) --------------------------------
+
+// The room as the device that made the league leaves it: its copy, and maybe
+// more it has done since.
+const roomJustMade = async (since: () => Promise<void> = async () => {}) => {
+	await openCopy(first);
+	const room = new MemoryRoom();
+	room.begun = false;
+	room.atDoor = { version: 0, pieces: await packLeague(idb.league) };
+	const { payloads } = await play(since);
+	for (const serialized of payloads) {
+		room.versions.push({ action: "main.releasePlayer", serialized });
+	}
+	return room;
+};
+
+test("a league starts on the server from the copy its device made, once", async () => {
+	const room = await roomJustMade(async () => {
+		const [pid] = rosters.get(2)!;
+		await player.release((await idb.cache.players.get(pid!))!, false);
+	});
+	const made = await followed(room);
+	const key = hashOfKey("the key");
+	assert.equal(await server(room).begin(key, 2), undefined);
+	assert.equal(room.host.commissioner, key);
+	// (Its device asks again; and somebody who isn't its commissioner does.)
+	assert.equal(await server(room).begin(key, 2), undefined);
+	assert.equal(
+		await server(room).begin(hashOfKey("another"), 3),
+		"somebody else's",
+	);
+	assert.equal(room.host.commissioner, key);
+	assert.equal(room.copies.size, 2);
+
+	const host = server(room);
+	await host.wake();
+	assert.equal(g.get("userTid"), 2);
+	assert.deepEqual(await sharedRows(), made);
+	assert.equal(room.abouts.length, 1);
+	const day = await room.call("playMenu", "day");
+	await host.wake();
+	assert(room.answer(day).ok);
+	const mine = await sharedRows();
+	assert.equal(await differing(room, mine), 0);
+}, 60_000);
+
+test("there is nothing to start from before the device's copy is up", async () => {
+	const room = await roomJustMade();
+	delete room.atDoor;
+	assert.equal(
+		await server(room).begin(hashOfKey("the key"), 0),
+		"not here yet",
+	);
+	assert(!room.begun);
+});
+
+test("once a day both copies are made anew, for whoever comes much later", async () => {
+	const room = await roomJustMade();
+	await server(room).begin(hashOfKey("the key"), 0);
+	await server(room).wake();
+	assert.equal(room.wakeUps.length, 1);
+	const move = room.send(0, "release", rosterMove(0));
+	await server(room).wake();
+	assert(room.answer(move).ok);
+	assert.equal(room.atDoor!.version, 0);
+	await runTill(room, START + 36 * 60 * 60_000);
+	const { version } = room.atDoor!;
+	assert.equal(version, room.versions.length);
+	assert.equal(room.host.copy.version, version);
+	const mine = await sharedRows();
+
+	// (Nobody has the changes any more.)
+	room.since = version + 1;
+	room.host.copy = { version: 0, path: "first" };
+	await room.call("playMenu", "day");
+	await server(room).wake();
+	assert.isAbove(room.versions.length, version);
+	assert.equal(await differing(room, await sharedRows()), 0);
+	assert.notDeepEqual(await sharedRows(), mine);
+	// Nothing new, nothing made.
+	const { copies, atDoor } = room;
+	const kept = [...copies.keys()];
+	room.host.door = { version: room.versions.length, at: Date.now() };
+	await server(room).wake();
+	assert.deepEqual([...copies.keys()], kept);
+	assert.equal(room.atDoor, atDoor);
+}, 60_000);
+
+test("a long sim lets another league have its turn", async () => {
+	const room = await quietRoom();
+	const month = await room.call("playMenu", "month");
+	const host = server(room);
+	host.othersWait = () => true;
+	room.trouble = ({ action }) => {
+		if (action === "server.sim") {
+			vi.setSystemTime(Date.now() + 4000);
+		}
+		return undefined;
+	};
+	const { nextAt } = await host.wake();
+	assert(room.answer(month).ok);
+	assert.isDefined(room.host.sim);
+	assert.isBelow(room.versions.length, 8);
+	assert.isAtMost(nextAt!, Date.now() + 1000);
+	const before = room.versions.length;
+	host.othersWait = () => false;
+	await runUntilDone(room);
+	assert.isAbove(room.versions.length, before + 10);
+}, 60_000);
+
+// ---- One game, for a GM to watch (sync/gameOnServer.ts) --------------------
+
+test("a GM has their own team's next game played, and it's there to watch", async () => {
+	const room = await quietRoom();
+	await openCopy(first);
+	const [mine, theirs] = await season.getSchedule(true);
+	const { gid, homeTid } = mine!;
+	const watched = room.send(homeTid, "simMyGame", { gid, watch: true });
+	const others = room.send(homeTid, "simMyGame", {
+		gid: theirs!.gid,
+		watch: true,
+	});
+	const none = room.send(homeTid, "simMyGame", { gid: 123_456 });
+	await server(room).wake();
+	assert.isUndefined(room.why(watched));
+	assert.isDefined(room.why(others));
+	assert.isDefined(room.why(none));
+	const mate = await sharedRows();
+	assert.equal(await differing(room, mate), 0);
+	assert.equal(await eachTeamOnceADay(), 1);
+	assert(await idb.cache.games.get(gid));
+
+	const again = room.send(homeTid, "simMyGame", { gid, watch: true });
+	await server(room).wake();
+	assert.isDefined(room.why(again));
+
+	const { gid: next } = (await season.getSchedule(true))[0]!;
+	const pressed = await room.call("actions", "liveGame", next);
+	await server(room).wake();
+	assert.isUndefined(room.why(pressed));
+	assert.equal(await eachTeamOnceADay(), 2);
+	// (Then the day, with what is left of it.)
+	const day = await room.call("playMenu", "day");
+	await server(room).wake();
+	assert.isUndefined(room.why(day));
+	assert.equal(await differing(room, await sharedRows()), 0);
 }, 60_000);

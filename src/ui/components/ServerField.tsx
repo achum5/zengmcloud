@@ -1,29 +1,31 @@
 import clsx from "clsx";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { FirebaseConfig } from "../../common/firebaseConfig.ts";
 import {
 	findLeagueHome,
 	forgetLeagueHome,
 	getLeagueHome,
+	isWholeName,
+	nameOfHome,
 	setLeagueHome,
+	type LeagueHome,
 } from "../util/leagueHome.ts";
 import { CopyableText } from "./CopyableText.tsx";
 import { HelpPopover } from "./HelpPopover.tsx";
 
-// Google's database places, by the clock here: the nearest of a few.
+// Where Google has its computers, by the clock here: the nearest of a few.
 const placeNearby = () => {
 	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const [area] = zone.split("/");
 	return area === "Europe" || area === "Africa"
-		? "eur3"
+		? "europe-west1"
 		: area === "Asia"
 			? "asia-southeast1"
 			: area === "Australia"
 				? "australia-southeast1"
-				: "nam5";
+				: "us-central1";
 };
 
-// What makes the storage, in the terminal Google gives everybody in the browser
+// What sets the server up, in the terminal Google gives everybody in the browser
 // (public/multiplayer_setup.py). On a phone that terminal can't be pasted into:
 // there it's a line to type.
 const SetupCommand = () => {
@@ -42,7 +44,7 @@ const SetupCommand = () => {
 			>
 				Google Cloud Shell
 			</a>
-			. It's free, and gives you the name to enter below.
+			. It gives you the name to enter below.
 		</>
 	);
 
@@ -62,35 +64,34 @@ const SetupCommand = () => {
 	);
 };
 
-// A name as the setup makes them, all of it there.
-const WHOLE_NAME = /^bbgm-[\da-z]{10}$/;
-
-// The field that says where a multiplayer league is kept online: the name of
-// the storage in its owner's Google account (util/leagueHome.ts). `home` is
+// The field that says where a multiplayer league is played: the name of the
+// server in its owner's Google account (util/leagueHome.ts). `home` is
 // undefined until it's the name of one.
-export const OnlineStorage = ({
+export const ServerField = ({
 	home,
 	setHome,
 }: {
-	home: FirebaseConfig | undefined;
-	setHome: (home: FirebaseConfig | undefined) => void;
+	home: LeagueHome | undefined;
+	setHome: (home: LeagueHome | undefined) => void;
 }) => {
-	const [text, setText] = useState(home?.projectId ?? "");
+	const [text, setText] = useState(home ? nameOfHome(home) : "");
 	const [problem, setProblem] = useState<string | undefined>();
+	const [looking, setLooking] = useState(false);
 	const latest = useRef(text);
 
-	const found = (config: FirebaseConfig) => {
-		latest.current = config.projectId;
-		setText(config.projectId);
+	const found = (home: LeagueHome) => {
+		const name = nameOfHome(home);
+		latest.current = name;
+		setText(name);
 		setProblem(undefined);
-		setHome(config);
+		setHome(home);
 	};
 
 	// (Set up in another tab, by the link it ends with.)
 	const otherTab = useEffectEvent(() => {
-		const config = getLeagueHome();
-		if (config) {
-			found(config);
+		const home = getLeagueHome();
+		if (home) {
+			found(home);
 		}
 	});
 	useEffect(() => {
@@ -104,19 +105,21 @@ export const OnlineStorage = ({
 	}, []);
 
 	const find = async (typed: string) => {
-		let config;
-		let problem = "There's no online storage with that name.";
+		let home;
+		let problem = "There's no server with that name.";
+		setLooking(true);
 		try {
-			config = await findLeagueHome(typed);
+			home = await findLeagueHome(typed);
 		} catch {
 			problem = "Couldn't reach Google. Try again.";
 		}
 		if (latest.current !== typed) {
 			return;
 		}
-		if (config) {
-			setLeagueHome(config);
-			found(config);
+		setLooking(false);
+		if (home) {
+			setLeagueHome(home);
+			found(home);
 		} else {
 			setProblem(problem);
 		}
@@ -126,21 +129,22 @@ export const OnlineStorage = ({
 		<>
 			{home ? null : <SetupCommand />}
 			<div className="mb-3">
-				<label className="form-label" htmlFor="online-storage">
-					Online storage
+				<label className="form-label" htmlFor="league-server">
+					Server
 				</label>
-				<HelpPopover className="ms-1" title="Online storage">
+				<HelpPopover className="ms-1" title="Server">
 					<p>
-						A multiplayer league needs a copy online. It goes in your own Google
-						account, for free and without a credit card. Your friends don't need
-						one.
+						A multiplayer league is simmed by a server in your own Google
+						account. Google wants a credit card for it, but a league normally
+						stays within what's free, and you get an email if it ever costs $1.
+						Your friends don't need any of this.
 					</p>
 					<p className="mb-0">
 						You only set this up once. On another device, enter the same name.
 					</p>
 				</HelpPopover>
 				<input
-					id="online-storage"
+					id="league-server"
 					className={clsx("form-control", {
 						"is-valid": home,
 						"is-invalid": problem,
@@ -157,20 +161,22 @@ export const OnlineStorage = ({
 						latest.current = typed;
 						setText(typed);
 						setProblem(undefined);
+						setLooking(false);
 						setHome(undefined);
-						if (WHOLE_NAME.test(typed.trim()) || typed.includes("~")) {
+						if (isWholeName(typed.split("#").at(-1)!)) {
 							void find(typed);
 						}
 					}}
 					onBlur={() => {
 						if (text.trim() === "") {
 							forgetLeagueHome();
-						} else if (!home) {
+						} else if (!home && !looking) {
 							void find(text);
 						}
 					}}
 				/>
 				{problem ? <div className="invalid-feedback">{problem}</div> : null}
+				{looking ? <div className="form-text">Connecting...</div> : null}
 			</div>
 		</>
 	);
