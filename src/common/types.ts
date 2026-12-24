@@ -4104,6 +4104,8 @@ export type Local = {
 	// What the league's own server is simming for this commissioner
 	// (worker/core/sync/leagueServer.ts).
 	serverDoing: string | undefined;
+	// When it's back, while it's shut so as not to cost its owner too much.
+	serverResting: string | undefined;
 	statusText: string;
 	undoLog: UndoLog;
 	unviewedSeasonSummary: boolean;

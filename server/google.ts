@@ -7,7 +7,11 @@
 // (src/worker/core/sync/FirebaseTransport.ts), so today's game can be in a
 // room a server runs.
 
-import { SERVER_ID, SERVER_NAME } from "../src/common/leagueServer.ts";
+import {
+	SERVER_ID,
+	SERVER_NAME,
+	type LeagueOnServer,
+} from "../src/common/leagueServer.ts";
 import type {
 	OnlineAbout,
 	OnlineGms,
@@ -15,7 +19,13 @@ import type {
 } from "../src/common/onlineLeague.ts";
 import { ttlAtMsFor } from "../src/common/syncRetention.ts";
 import { glanceIdOf } from "../src/worker/core/sync/glance.ts";
-import { call, GoogleError, Storage, type Google } from "./googleCalls.ts";
+import {
+	askForCall,
+	call,
+	GoogleError,
+	Storage,
+	type Google,
+} from "./googleCalls.ts";
 import {
 	NoLeague,
 	type HostState,
@@ -239,6 +249,31 @@ export class GoogleRoom implements Room {
 			host: saved,
 			orders,
 			simDay: simDay?.data,
+		};
+	}
+
+	// What its owner sees of it. Undefined: no server runs it.
+	async glance(): Promise<LeagueOnServer | undefined> {
+		const [host, state, about, gms] = await this.docs([
+			"control/host",
+			"control/v2state",
+			"control/about",
+			"control/gms",
+		]);
+		if (!host) {
+			return undefined;
+		}
+		const { autoPlay }: HostState = JSON.parse(host.data.json);
+		const { name, season, phase } = JSON.parse(about?.data.json ?? "{}");
+		const teams: OnlineGms = gms?.data.teams ?? {};
+		return {
+			code: this.code,
+			about: about && { name, season, phase },
+			gms: Object.values(teams)
+				.map((gm) => gm.name)
+				.filter((name) => name !== ""),
+			at: state?.data.at,
+			autoPlay: autoPlay?.enabled === true && autoPlay.paused === undefined,
 		};
 	}
 
@@ -742,38 +777,11 @@ export class GoogleRoom implements Room {
 		at: number,
 		{ again = false, early = 0 }: { again?: boolean; early?: number } = {},
 	) {
-		const { location, name } = this.google.queue;
-		const queue = `projects/${this.google.project}/locations/${location}/queues/${name}`;
-		const host = this.google.hosts?.tasks;
-		try {
-			await call(
-				host ? `http://${host}` : "https://cloudtasks.googleapis.com",
-				host !== undefined,
-				`/v2/${queue}/tasks`,
-				{
-					body: JSON.stringify({
-						task: {
-							// (Asked for twice, it comes once. A name it has had is refused
-							// for hours after.)
-							name: `${queue}/tasks/${this.code}-${at}${again ? `-${Date.now()}` : ""}`,
-							scheduleTime: new Date(at - early).toISOString(),
-							dispatchDeadline: "1800s",
-							httpRequest: {
-								url: `${this.google.wakeUrl}/wake/${this.code}?at=${at}`,
-								httpMethod: "POST",
-								oidcToken: {
-									serviceAccountEmail: this.google.account,
-									audience: this.google.wakeUrl,
-								},
-							},
-						},
-					}),
-				},
-			);
-		} catch (error) {
-			if (!(error instanceof GoogleError && error.status === 409)) {
-				throw error;
-			}
-		}
+		await askForCall(
+			this.google,
+			`/wake/${this.code}?at=${at}`,
+			at - early,
+			`${this.code}-${at}${again ? `-${Date.now()}` : ""}`,
+		);
 	}
 }

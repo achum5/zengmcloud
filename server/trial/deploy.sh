@@ -24,7 +24,10 @@ gcloud storage cp --recursive build/server/site/gen build/server/site/league-ser
 echo "== The setup"
 SECONDS=0
 DONE=0
-BBGM_PROJECT=$PROJECT python3 public/multiplayer_setup.py "$SITE" us-central1 https://bbgmcloud.vercel.app >/tmp/setup.txt 2>&1 || DONE=$?
+# (Nor is whose card it is anybody's business.)
+CARD=$(gcloud billing projects describe "$PROJECT" --format="value(billingAccountName.basename())")
+[ -z "$CARD" ] || echo "::add-mask::$CARD"
+BBGM_PROJECT=$PROJECT BBGM_SPORT=${CALLED:-} python3 public/multiplayer_setup.py "$SITE" us-central1 https://bbgmcloud.vercel.app >/tmp/setup.txt 2>&1 || DONE=$?
 # (This repository's logs are public, and the key is in the name it gives.)
 OWNER_KEY=$(sed -n "s/^    $PROJECT-\([a-z0-9]\{8\}\)$/\1/p" /tmp/setup.txt)
 [ -z "$OWNER_KEY" ] || echo "::add-mask::$OWNER_KEY"
@@ -34,4 +37,5 @@ echo "It took $SECONDS s"
 {
 	echo "OWNER_KEY=$OWNER_KEY"
 	echo "SITE_FILES=$SITE_FILES"
+	echo "SITE=$SITE"
 } >>"$GITHUB_ENV"

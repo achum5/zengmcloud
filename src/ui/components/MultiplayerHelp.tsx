@@ -121,6 +121,29 @@ export const SetupHelp = ({ typed }: { typed: boolean }) => (
 	</HelpPopover>
 );
 
+// What goes with the costs on the Multiplayer Server page.
+export const MonthHelp = () => (
+	<HelpPopover className="ms-1" title="This month">
+		<p>
+			Google only charges for what goes over the free part. All of your leagues
+			together count, also when a league plays by itself with auto play.
+		</p>
+		<p>
+			This is an estimate, a few minutes behind. It assumes you use nothing else
+			on the same Google billing account. "Google bill" shows what Google
+			charges.
+		</p>
+		<p>
+			The server stops for some hours before it reaches the limit. The free part
+			counts towards the limit too, so you normally pay less than that.
+		</p>
+		<p className="mb-0">
+			To never pay anything again, use "Delete server" and then "Shut down" at
+			Google. That ends every league on it, so delete those here first.
+		</p>
+	</HelpPopover>
+);
+
 export const ServerHelp = () => (
 	<HelpPopover className="ms-1" maxWidth={MAX_WIDTH} title="Server">
 		<p>
@@ -135,7 +158,12 @@ export const ServerHelp = () => (
 		</p>
 		<p>
 			Google wants a credit card for it, but a league normally stays within
-			what's free. You get an email if it ever costs $1.
+			what's free. You get an email if it ever costs $1. Before it costs $5 in a
+			month, it stops for some hours and comes back by itself, with nothing
+			lost. The status at the top says when, like "Server back at 3:00 AM".
+		</p>
+		<p>
+			To see its leagues and what it costs, go to Tools &gt; Multiplayer Server.
 		</p>
 		<p className="mb-1">When the server is filled in:</p>
 		<ol className="ps-3">

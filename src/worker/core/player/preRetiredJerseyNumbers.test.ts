@@ -1,6 +1,7 @@
 import { assert, beforeEach, describe, test } from "vitest";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
+import { SCHOOL_TID_OFFSET } from "../../../common/college.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type { Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
@@ -10,6 +11,7 @@ import checkJerseyNumberRetirement from "./checkJerseyNumberRetirement.ts";
 import genJerseyNumber, { heldJerseyNumbers } from "./genJerseyNumber.ts";
 import {
 	cpuPreRetireJerseyNumbers,
+	mustPreRetireJerseyNumber,
 	preRetireJerseyNumber,
 } from "./preRetiredJerseyNumbers.ts";
 
@@ -112,6 +114,15 @@ test("pre-retiring takes the number off a teammate wearing it", async () => {
 	// Taken back: free again.
 	await preRetireJerseyNumber({ tid: 0, pid: 1, number: undefined });
 	assert.isUndefined((await idb.cache.teams.get(0))!.preRetiredJerseyNumbers);
+});
+
+test("a pro team can't retire a number before he retires, a school can", () => {
+	const school = SCHOOL_TID_OFFSET;
+	for (const tid of [0, 3, PLAYER.FREE_AGENT]) {
+		assert.isTrue(mustPreRetireJerseyNumber({ tid }, 0));
+		assert.isFalse(mustPreRetireJerseyNumber({ tid }, school));
+	}
+	assert.isFalse(mustPreRetireJerseyNumber({ tid: PLAYER.RETIRED }, 0));
 });
 
 describe("when he retires", () => {

@@ -2,10 +2,12 @@
 // GMs' devices after a move and by Cloud Tasks at the times the server itself
 // asked for (host.ts). The rest are for whoever has the key they go with:
 // /start/<room> has a league just put online run here from then on, /end/<room>
-// is the end of one, and /key only says whether a key is this server's.
+// is the end of one, /leagues tells the server's owner what is on it and what it
+// costs, and /key only says whether a key is this server's.
 
 import { setDataElsewhere } from "./shims.ts";
 import "../src/worker/index.ts";
+import type { OwnersServer, ServerBill } from "../src/common/leagueServer.ts";
 import { createServer, type IncomingMessage } from "node:http";
 import { Builds, dataFile } from "./builds.ts";
 import { mayWake } from "./callers.ts";
@@ -16,9 +18,23 @@ import { takeOverHooks } from "./league.ts";
 import { isCommissioner, isOwner } from "./key.ts";
 import { putRules } from "./putRules.ts";
 import type { Seat } from "./seats.ts";
-import { google, local, ownerKey, service, site } from "./settings.ts";
+import { cost, google, local, ownerKey, service, site } from "./settings.ts";
+import { billOf, monthStart } from "./spending.ts";
+import { readUsage } from "./usage.ts";
+import { Watch } from "./watch.ts";
 
 declare const __ROOM_RULES: string;
+declare const __GUARD: string;
+
+// A turn that gets nowhere for this long never will. (A big league's slowest
+// takes well under a minute.)
+const watch = new Watch(__GUARD, {
+	google,
+	service,
+	rules: __ROOM_RULES,
+	cost,
+	stuckAfterMs: 5 * 60_000,
+});
 
 takeOverHooks();
 const files = new Storage(google);
@@ -42,6 +58,10 @@ const open = (code: string) => {
 		const room = new GoogleRoom(google, code);
 		const host = new LeagueHost(room, log);
 		host.othersWait = () => queue.some((next) => next !== code);
+		host.alive = () => {
+			watch.alive();
+		};
+		host.mustStop = () => watch.shutTill !== undefined;
 		up = { code, room, host };
 	}
 	return up;
@@ -50,9 +70,14 @@ const open = (code: string) => {
 const queue: string[] = [];
 const inTurn = <T>(code: string, run: () => Promise<T>): Promise<T> => {
 	queue.push(code);
-	const done = last.then(() => {
+	const done = last.then(async () => {
 		queue.shift();
-		return run();
+		watch.alive();
+		try {
+			return await run();
+		} finally {
+			watch.done();
+		}
 	});
 	last = done.catch(() => {});
 	// (It may only be waiting for the time something is due.)
@@ -114,7 +139,7 @@ const end = (code: string, key: string) =>
 		const { room } = open(code);
 		try {
 			const { host } = await room.read();
-			if (!isCommissioner(key, host.commissioner)) {
+			if (!isCommissioner(key, host.commissioner) && !isOwner(key, ownerKey)) {
 				return false;
 			}
 			await room.end();
@@ -124,6 +149,31 @@ const end = (code: string, key: string) =>
 			up = undefined;
 		}
 	});
+
+const bill = async (): Promise<ServerBill | undefined> => {
+	if (cost) {
+		try {
+			const now = Date.now();
+			return billOf(await readUsage(google.project, monthStart(now), now), {
+				limit: cost.limit,
+				place: google.queue.location,
+			});
+		} catch (error) {
+			log("no bill", { why: (error as Error).message });
+		}
+	}
+};
+
+// (Each league there is has a copy of its own.)
+const leagues = async () => {
+	const codes = new Set(
+		(await files.list("rooms/")).map((name) => name.split("/")[1]!),
+	);
+	const found = await Promise.all(
+		[...codes].map((code) => new GoogleRoom(google, code).glance()),
+	);
+	return found.filter((league) => league !== undefined);
+};
 
 const start = (code: string, ...whose: Parameters<LeagueHost["begin"]>) =>
 	inTurn(code, async () => {
@@ -209,9 +259,19 @@ const answerTo = async (
 	if (request.method !== "POST") {
 		return { status: 404 };
 	}
-	if (what === "wake" && code) {
+	if ((what === "wake" && code) || (what === "check" && !code)) {
 		if (!local && !(await mayWake(request.headers.authorization, google))) {
 			return { status: 401 };
+		}
+		if (!code) {
+			// (Google's timer asks again until the next look is sure to come.)
+			const { comesBack } = await watch.look();
+			return { status: comesBack ? 200 : 503 };
+		}
+		await watch.ready;
+		if (watch.shutTill !== undefined) {
+			// (Each league is woken once it's open again.)
+			return { status: 204 };
 		}
 		const body = await wake(
 			code,
@@ -221,11 +281,30 @@ const answerTo = async (
 	}
 	const { key, commissioner, tid, seat, before } = await readBody(request);
 	if (what === "key" && !code) {
-		return { status: isOwner(key, ownerKey) ? 200 : 403 };
+		if (!isOwner(key, ownerKey)) {
+			return { status: 403 };
+		}
+		// (The setup waits for it to know what it costs.)
+		const { counted } = await watch.look();
+		return { status: 200, body: { counted } };
+	}
+	if (what === "leagues" && !code) {
+		if (!isOwner(key, ownerKey)) {
+			return { status: 403 };
+		}
+		const body: OwnersServer = {
+			leagues: await leagues(),
+			bill: await bill(),
+		};
+		return { status: 200, body };
 	}
 	if (what === "start" && code) {
 		if (!isOwner(key, ownerKey)) {
 			return { status: 403 };
+		}
+		await watch.ready;
+		if (watch.shutTill !== undefined) {
+			return { status: 503 };
 		}
 		if (
 			!HASH.test(commissioner) ||
@@ -279,6 +358,9 @@ const server = createServer(async (request, response) => {
 		answer(500);
 	}
 });
+// (Somebody who never finishes asking would keep it up.)
+server.requestTimeout = 15_000;
+server.headersTimeout = 10_000;
 server.listen(Number(process.env.PORT ?? 8080), () => {
 	log("up", {
 		ms: Math.round(process.uptime() * 1000),

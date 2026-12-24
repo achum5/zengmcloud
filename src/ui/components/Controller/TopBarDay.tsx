@@ -1,12 +1,10 @@
 import clsx from "clsx";
 import { memo, type ReactNode } from "react";
-import { useLiveGame, useLiveGoingIn } from "../../hooks/useLiveGames.ts";
 import { useLocal } from "../../util/local.ts";
 import { useSimTimes } from "../../util/simTimes.ts";
 import { helpers } from "../../util/helpers.ts";
 import { TeamLogoInline } from "../TeamLogoInline.tsx";
 import { NationalTag } from "../NationalTag.tsx";
-import { statusLines } from "../../../common/liveGameStatus.ts";
 import getWinner from "../../../common/getWinner.ts";
 import {
 	isAllStarGame,
@@ -15,15 +13,15 @@ import {
 import { formatGameDate, weekdayOf } from "../../../common/calendarDates.ts";
 import type { LocalStateUI } from "../../../common/types.ts";
 import { RankTag } from "../SchoolRank.tsx";
-import { bannerColors, brandVars } from "../TeamBanner.tsx";
 
 // ONE DAY OF THE SCORES BAR on the NBA calendar: the strip is the team's
 // calendar laid out in a single row, every day, bye days too. Each game is a
-// scoreboard cell like the networks': the day and where the game stands on
-// top ("SAT 11/15", the quarter and clock while it's live, the network on a
-// national game), then both teams on their own rows, away over home, logo,
-// abbreviation, score. A game being played live has each in its colors. One played is green if the team won it, red if it
-// lost; one still to come plain; today outlined red.
+// scoreboard cell like the networks': the day on top ("SAT 11/15", the network
+// on a national game), then both teams on their own rows, away over home,
+// logo, abbreviation, score. One played is green if the team won it, red if it
+// lost; one still to come plain; today outlined red. A game being played live
+// is still to come here till it's over, however it's being played: its score
+// is in the header's live scores (LiveGames.tsx).
 
 type BarGame = LocalStateUI["games"][number];
 
@@ -54,11 +52,6 @@ export const TopBarDay = memo(
 			userTid: userTidLocal,
 		} = useLocal(["season", "teamInfoCache", "userTid"]);
 		const userTid = teamTid ?? userTidLocal;
-		// (Being played live: as it stands.)
-		const live = useLiveGame(
-			game?.teams[0].pts === undefined ? game?.gid : undefined,
-		);
-		const liveColors = useLiveGoingIn(live?.gid)?.colors;
 		// When auto play sims the day, on this device's clock.
 		const simTimes = useSimTimes();
 
@@ -104,7 +97,6 @@ export const TopBarDay = memo(
 		const winner = getWinner(game.teams);
 		const final = winner !== undefined;
 		const simTime = final || past ? undefined : simTimes.date(date);
-		const livePts = !final ? live?.score?.pts : undefined;
 
 		const href = final
 			? helpers.leagueUrl([
@@ -132,9 +124,8 @@ export const TopBarDay = memo(
 						? "W"
 						: "L";
 
-		// On the right of the day's head: the network on a national game (live,
-		// the clock takes the date's place - it's tonight - as on the networks'
-		// scoreboards), and OT on a game that went to overtime.
+		// On the right of the day's head: the network on a national game,
+		// and OT on a game that went to overtime.
 		const overtimes = final
 			? helpers.overtimeText(game.overtimes, game.numPeriods)
 			: "";
@@ -174,15 +165,14 @@ export const TopBarDay = memo(
 					imgURL?: string;
 					imgURLSmall?: string;
 				} = brandingOf(t) ?? { region: "", name: "", abbrev: "" };
-				const pts = final ? t.pts : livePts?.[i];
-				const otherPts = final ? other.pts : livePts?.[i === 0 ? 1 : 0];
+				const pts = final ? t.pts : undefined;
+				const otherPts = final ? other.pts : undefined;
 				const trailing =
 					pts !== undefined && otherPts !== undefined && pts < otherPts;
 				// (Before tip-off, the favorite's line where its score will be.)
 				const spread = game.spread;
 				const line =
 					!final &&
-					livePts === undefined &&
 					spread !== undefined &&
 					spread !== 0 &&
 					spread > 0 === (i === 0)
@@ -192,7 +182,6 @@ export const TopBarDay = memo(
 					<div
 						key={i}
 						className={clsx("tbd-row", trailing && "tbd-row-trailing")}
-						style={livePts ? brandVars(liveColors?.[i]) : undefined}
 					>
 						<a
 							className="tbd-team lift-link"
@@ -207,7 +196,6 @@ export const TopBarDay = memo(
 								imgURL={branding.imgURL}
 								imgURLSmall={branding.imgURLSmall}
 								includePlaceholderIfNoLogo
-								on={livePts ? bannerColors(liveColors?.[i]).bg : undefined}
 								size={16}
 								className="tbd-logo"
 							/>
@@ -249,7 +237,6 @@ export const TopBarDay = memo(
 					wl === "L" && "tbd-lost",
 					isToday && "tbd-today",
 					past && "tbd-past",
-					livePts !== undefined && "tbd-is-live",
 					game.ifNecessary && "tbd-maybe",
 					simTime && "sim-time-day",
 				)}
@@ -268,14 +255,8 @@ export const TopBarDay = memo(
 					}
 				/>
 				<div className="tbd-head">
-					{live && !final ? (
-						<span className="tbd-live">{statusLines(live).join(" · ")}</span>
-					) : (
-						<>
-							<span className="tbd-weekday">{weekday}</span>
-							<span className="tbd-num">{dayNum}</span>
-						</>
-					)}
+					<span className="tbd-weekday">{weekday}</span>
+					<span className="tbd-num">{dayNum}</span>
 					<span className="tbd-status">{status}</span>
 				</div>
 				<div className="tbd-body">{body}</div>

@@ -784,6 +784,22 @@ test("a long sim lets another league have its turn", async () => {
 	assert.isAbove(room.versions.length, before + 10);
 }, 60_000);
 
+test("a server that is shut in the middle of a sim goes on with it later", async () => {
+	const room = await quietRoom();
+	const month = room.call("playMenu", "month");
+	const host = server(room);
+	host.mustStop = () => room.versions.length >= 4;
+	await host.wake();
+	assert(room.answer(month).ok);
+	assert.equal(room.versions.length, 4);
+	assert.isDefined(room.host.sim);
+	await server(room).wake();
+	await runUntilDone(room);
+	assert.isUndefined(room.host.sim);
+	assert.isAbove(room.versions.length, 20);
+	assert.equal(await differing(room, await sharedRows()), 0);
+}, 60_000);
+
 // ---- One game, for a GM to watch (sync/gameOnServer.ts) --------------------
 
 test("a GM has their own team's next game played, and it's there to watch", async () => {

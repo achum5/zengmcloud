@@ -41,6 +41,8 @@ export const initUILocalGames = async ({
 		gid: game.gid,
 		overtimes: game.overtimes,
 		numPeriods: game.numPeriods,
+		// (The line it was quoted at, for one still being played live.)
+		spread: game.spread,
 		teams: [
 			{
 				ovr: game.teams[0].ovr,

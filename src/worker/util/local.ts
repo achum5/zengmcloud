@@ -29,6 +29,7 @@ const getLeagueLocal = (): Omit<Local, AccountKey> => ({
 	seasonLeaders: undefined,
 	playingUntilEndOfRound: false,
 	serverDoing: undefined,
+	serverResting: undefined,
 	statusText: "Idle",
 	unviewedSeasonSummary: false, // Set to true when a live game sim of the final game prevents an automatic redirect to the season summary page
 });

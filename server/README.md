@@ -24,7 +24,7 @@ leagues on it.
 **A league starts** when the device it was made on has put its copy in the room
 and calls `POST /start/{room}` with the server's key and the commissioners'
 (`src/worker/core/sync/serverStart.ts`). From then on nobody's device sims it,
-nor may one before. It ends with `POST /end/{room}`, for a commissioner only.
+nor may one before. It ends with `POST /end/{room}`, for a commissioner or the server's owner only.
 Leagues from before this are as they were: a league mate's device sims those.
 
 **Whatever changes the league is asked for.** No device writes it. A button's
@@ -66,6 +66,32 @@ up. The devices keep another in the room, for whoever opens the league's link
 server that has slept through them goes on from that one. Once a day the server
 renews both.
 
+**What it may cost** its owner is held to a limit, $5 in any month, by the
+server itself. A thread of its own (`guard.ts`) watches the one the game runs
+in:
+
+- a turn that gets nowhere for five minutes has the server brought down, and the
+  next one goes on from the last save;
+- every five minutes, and every quarter of an hour while the server is asleep, it reads
+  what Google has counted of everything in the project (`usage.ts`) and works
+  out what is left (`spending.ts`). A fifth of the limit can go at once, and the
+  rest comes back bit by bit over the month;
+- with nothing left, the server is shut (`keeper.ts`): GMs' devices are told till
+  when, and Google turns calls away at the door for nothing. Where it's the
+  database that costs, its rules are closed too. The league is as last saved.
+  With enough left again, some hours later, it all opens by itself. Running the
+  setup again opens it at once, with a new allowance.
+
+Should all of that fail, the setup has given Google a limit of its own for the
+server ($7, `add_limit`): over it, Google stops the server till the next month.
+Google has no such limit for the database. What nothing here stops at once is a
+flood of it by somebody with the league's link, between two of those looks.
+
+**What its owner sees** of it, on the game's Multiplayer Server page, comes from
+`POST /leagues` with the server's key: the leagues on it, and what this month
+comes to so far, from the same counts and prices as the limit but with Google's
+free part taken off (`billOf`). The key also ends any of them.
+
 **Saves** (`saves.ts`). The league as it was when it came, every day it changed
 (for a month), and at the end of every season (for good), in Cloud Storage,
 where no device gets. `control/saves` has the list of them, and of rewinds, for
@@ -96,6 +122,7 @@ own whatever becomes of this one.
   doesn't get through a wake-up is given up for the one before.
 - `rules.ts`: the project's database rules. `putRules.ts`: puts them on, once
   an update has newer ones.
+- `watch.ts`: starts the guard, and tells it that the server is getting on.
 - `index.ts`: the web server. `callers.ts`: who may wake it. `key.ts`: the
   commissioner's key. `settings.ts`: what the setup tells it. `shims.ts`: what
   the worker expects of a browser.

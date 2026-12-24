@@ -10,7 +10,7 @@
 // shows everything the device in charge of simming would, and its orders have
 // the key from that invite.
 
-import type { OnlineRewind } from "./onlineLeague.ts";
+import type { OnlineAbout, OnlineRewind } from "./onlineLeague.ts";
 import type { ScheduleRule } from "./scheduleTime.ts";
 import type { TradeTeams } from "./types.ts";
 
@@ -30,6 +30,9 @@ export type LeagueServer = {
 	// What it has next waits for something a GM does (a roster put right, a
 	// ready-up): a device that changes something wakes it.
 	waiting?: boolean;
+	// Shut till then, so that it can't cost its owner more than it may
+	// (server/keeper.ts).
+	resting?: number;
 	// The last time a commissioner took the league back to one of its saves.
 	rewound?: Pick<OnlineRewind, "at" | "by" | "to">;
 };
@@ -46,6 +49,7 @@ export const serverIn = (
 				simming: value.simming ?? undefined,
 				stopped: value.stopped ?? undefined,
 				waiting: value.waiting === true,
+				resting: value.resting ?? undefined,
 				rewound: value.rewound ?? undefined,
 			}
 		: undefined;
@@ -54,6 +58,32 @@ export const serverIn = (
 export type OwnServer = { url: string; key: string };
 export const isOwnServer = (value: any): value is OwnServer =>
 	typeof value?.url === "string" && typeof value.key === "string";
+
+// What a server tells its owner (POST /leagues): the leagues on it, and what this
+// month comes to so far, in dollars. `freeUsed`: how much of what Google gives
+// for free, 1 being all of it. (None: nothing of it is free there.)
+export type LeagueOnServer = {
+	code: string;
+	about?: Pick<OnlineAbout, "name" | "season" | "phase">;
+	gms: string[];
+	// When it last changed.
+	at?: number;
+	// It plays on by itself.
+	autoPlay: boolean;
+};
+export type BillPart = { cost: number; freeUsed?: number };
+export type ServerBill = {
+	// The server stops before a month costs this much.
+	limit: number;
+	server: BillPart;
+	database: BillPart;
+	files: BillPart;
+};
+export type OwnersServer = {
+	leagues: LeagueOnServer[];
+	// Undefined: it can't see what it costs.
+	bill?: ServerBill;
+};
 
 // The league's id on the server, in the links it writes.
 export const SERVER_LID = 1;
