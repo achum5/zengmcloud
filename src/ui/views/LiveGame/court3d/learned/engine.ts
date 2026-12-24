@@ -64,6 +64,7 @@ import {
 	cutPlace,
 	cutTo,
 	offFrom,
+	clearFrom,
 	setsOff,
 } from "./cutRuns.ts";
 import {
@@ -101,6 +102,18 @@ import {
 	playedOn,
 } from "./ownTouch.ts";
 import { caughtAtOdds, caughtOdds, reachLog } from "./catchWhere.ts";
+import {
+	POST_FIRST,
+	POST_FLOOR,
+	POST_IN,
+	postCatch,
+	postDone,
+	postFeed,
+	postFloor,
+	postHelp,
+	postHold,
+	postWay,
+} from "./postUp.ts";
 import { shotCatchLog } from "./shotCatch.ts";
 import { ownCatchRank, RIM_CATCH_W, rimCatchRank } from "./rimCatch.ts";
 import {
@@ -347,6 +360,19 @@ import {
 	OFF_LEAN,
 } from "./offLook.ts";
 import { OFF_ROOM_FAR, OFF_ROOM_W, offRoom } from "./offRoom.ts";
+import {
+	ACT_TRIES,
+	actRoom,
+	CLEAR_FAR,
+	CLEAR_FIRST,
+	CLEAR_LAST,
+	CLEAR_RIM,
+	CLEAR_W,
+	CAUGHT_ROW,
+	caughtRoom,
+	caughtRow,
+	clearFloor,
+} from "./clearOut.ts";
 import { wayPull } from "./offWays.ts";
 import {
 	MAN_W,
@@ -583,7 +609,7 @@ const FORM_OUT = {
 // pass to come, handUse.ts handCall: at 0 a few more than NBA teams', those
 // that just happen on top; -0.6 was 26 per 100 trips in whole games now that
 // a pass on its way can still turn into one, NBA teams 21.)
-const ACT_ODDS = [0, 3, -0.9, 0.15, 0, 0, 0, -0.2];
+const ACT_ODDS = [0, 3.1, -0.9, 0.55, 0, 0, 0, -0.2];
 // WHO SETS A BALL SCREEN: added to the planner's odds of one by how many of
 // his mates on the floor are taller than the man setting it. NBA screeners
 // were the tallest of the five or the next 9 times in 10 (21 SportVU games of
@@ -975,6 +1001,8 @@ export type LearnedResult = {
 	// The box score's word on it: a basket, or a miss (unsaid: not a shot).
 	made?: boolean;
 	kind: Kind;
+	// A post-up, thrown to him for it (postUp.ts).
+	post?: true;
 	t: number; // s from the start to the release
 	// The trip's time to the release as NBA tracking has it (s), from when
 	// the last of the ten came over half court - what the odds of his own
@@ -1033,6 +1061,23 @@ const ON_FRONT_FROM = 2;
 // (There, or on him to foul him, this near as he lets it go: ft.)
 const ON_THERE = 0.7;
 const ON_FOULS = 1.6;
+
+// (A post-up's catch, of so many places: postUp.ts. And it was one if he had
+// it this long, tenths.)
+const POST_DRAWS = 24;
+const POST_ROOM = 2;
+const POST_LEAST = 12;
+// (And help comes as he turns to go up, this long before it, tenths.)
+const POST_GOES = 6;
+// (His side is cleared from this long before it is thrown to him, tenths.)
+const POST_CLEARS = 40;
+// (The mates on it look to clear it within this many tenths of his catch. He
+// is to be there by then, coming to it no faster at the end than this, ft/s:
+// NBA ones 3.8 ft off it a second before, 7.5 two.)
+const POST_CLEAR_BY = 8;
+const POST_COMES = 3.7;
+const POST_COMES_W = 60;
+const POST_RUNS = 16;
 
 // (Where he steps in: see ON_FRONT.)
 const inFrontOf = (
@@ -2730,6 +2775,8 @@ export const playLearned = (
 	out?: { m: number; run: number };
 	// (The way to his shot the shooter is on as it leaves: shotRuns.ts.)
 	hisRun?: number;
+	// (It was played as a post-up: postUp.ts.)
+	post: boolean;
 } => {
 	const cfg = N.settings;
 	const AHEAD = cfg.ahead;
@@ -2754,6 +2801,9 @@ export const playLearned = (
 	// stream, so the rest play as they did.)
 	const mateRng = rngOf((seed ^ 0x27d4eb2f) >>> 0);
 	const mateU = Array.from({ length: 10 }, () => mateRng.normal());
+	// (And for his room from where it is to be caught next: clearOut.ts.)
+	const clearRng = rngOf((seed ^ 0x3956c25b) >>> 0);
+	const clearU = Array.from({ length: 10 }, () => clearRng.normal());
 	const roomRng = rngOf((seed ^ 0x9159015a) >>> 0);
 	const roomU = Array.from({ length: 100 }, () => roomRng.normal());
 	const roomAt = new Int32Array(100).fill(-1);
@@ -3286,6 +3336,7 @@ export const playLearned = (
 	let playOn = false;
 	// (When the man with it caught it - the one it starts with has had it.)
 	let caughtAt = -Infinity;
+	let caughtXY: [number, number] = [0, 0];
 	// (And how far from the rim he caught it, ft.)
 	let caughtR = 0;
 	// The shooter's last catch this long before the shot at the latest
@@ -3351,7 +3402,21 @@ export const playLearned = (
 	// (The man who has it first, next to the usual one - off a board, anybody.)
 	const startPatience =
 		boardRim >= 0 ? patience[st.holder]! : nextToStarters(patience[st.holder]!);
-	if (ast < 0 && r.made !== undefined && (cfg.ownTouch ?? 1) !== 0) {
+	// (A post-up: thrown to him that long before it, tenths - postUp.ts.)
+	const postRng = rngOf((seed ^ 0x6a09e667) >>> 0);
+	const postL =
+		r.post && ast < 0 && holder !== shooter
+			? Math.round(
+					10 *
+						(postHold(
+							postRng,
+							Math.min(trip, (rel - t0) / 10 - 1) - POST_FIRST,
+						) ?? 0),
+				)
+			: 0;
+	if (postL > 0) {
+		ownL = Math.max(lastF, postL);
+	} else if (ast < 0 && r.made !== undefined && (cfg.ownTouch ?? 1) !== 0) {
 		const ownRng = rngOf((seed ^ 0x9e3779b9) >>> 0);
 		const first = holder === shooter;
 		if (
@@ -3380,6 +3445,38 @@ export const playLearned = (
 			}
 		}
 	}
+	// (He has it, at work on his man: his back to him, backing him down -
+	// postGame.ts - whatever his way here says of his pace.)
+	const posting = (t: number): boolean =>
+		postL > 0 && holder === shooter && rel - t <= postL + OWN_SLACK;
+	// (How far across the floor the man posting up has it, or is to have it - at
+	// tenth t, the next catch at tenth c: his side of it cleared for him, from
+	// the last pass or two before his.)
+	// (The next catch is his, to post up.)
+	const postNext = (): boolean =>
+		postL > 0 &&
+		plan !== undefined &&
+		plan.j === shooter &&
+		rel - plan.c <= postL + OWN_SLACK;
+	// (Where he is to be so many tenths on from tenth t, backing his man in.)
+	const postingAt =
+		(t: number) =>
+		(ahead: number): { x: number; y: number } => {
+			const [x, y] = caughtXY;
+			const k = postDone((t + ahead - caughtAt) / Math.max(1, rel - caughtAt));
+			return { x: x + (spot[0] - x) * k, y: y + (spot[1] - y) * k };
+		};
+	const clearedAt = new Array<number>(10).fill(-1);
+	const postAcross = (t: number, c: number | undefined): number | undefined =>
+		postL <= 0
+			? undefined
+			: c === undefined
+				? posting(t)
+					? gen[(t * 10 + holder) * 2 + 1]!
+					: undefined
+				: rel - c <= postL + POST_CLEARS
+					? spot[1]
+					: undefined;
 	// (His last catch no later than this before the shot, tenths.)
 	const lastTo = Number.isFinite(ownL) ? Math.max(lastF, ownL) : lastF;
 	// (He shoots it off the pass, whoever it comes from: this long after it,
@@ -3720,6 +3817,29 @@ export const playLearned = (
 		// by it together: picked by himself, then timed, then placed, a man in
 		// by the rim due it soon could be nowhere else. Worked out at PLACE_AT
 		// for a man as he is first asked about.)
+		// (And that the other mates leave him the room there that NBA ones did:
+		// clearOut.ts caughtRoom - each as he is going, half a second on at the
+		// most.)
+		const caughtW = cfg.caughtRoom ?? 1;
+		const roomRow = new Float64Array(CAUGHT_ROW);
+		const roomLog = (i: number, x: number, y: number, c: number): number => {
+			if (
+				caughtW <= 0 ||
+				!caughtRow(Math.hypot(x - RIM_X, y - RIM_Y), roomRow)
+			) {
+				return 0;
+			}
+			const ahead = Math.min(c, 5) / 10;
+			let sum = 0;
+			for (const q of mates) {
+				if (q !== i) {
+					const dx = x - xy[2 * q]! - v[2 * q]! * ahead;
+					const dy = y - xy[2 * q + 1]! - v[2 * q + 1]! * ahead;
+					sum += caughtRoom(roomRow, Math.sqrt(dx * dx + dy * dy));
+				}
+			}
+			return caughtW * sum;
+		};
 		const placed: (number[] | undefined)[] = [];
 		const placeOdds = (k: number, c: number): number => {
 			const i = mates[k]!;
@@ -3735,7 +3855,9 @@ export const playLearned = (
 						xy[2 * i]!,
 						xy[2 * i + 1]!,
 						(x, y) =>
-							(front && x > OVER_HALF ? 0 : Math.exp(reachAtLog(i, x, y, at))) *
+							(front && x > OVER_HALF
+								? 0
+								: Math.exp(reachAtLog(i, x, y, at) + roomLog(i, x, y, at))) *
 							(rim ? caughtAtOdds(Math.hypot(x - RIM_X, y - RIM_Y)) : 1),
 					),
 				),
@@ -4184,7 +4306,32 @@ export const playLearned = (
 			}
 			return near;
 		};
+		// (Thrown to him to post up: where NBA men were, on the side he shoots
+		// it from, that he can be by then - postUp.ts.)
+		const postIt =
+			postL > 0 && j === shooter && rem - dtf <= lastTo + OWN_SLACK;
+		const posted = (r: Rng): [number, number] => {
+			const side = spot[1] >= RIM_Y ? 1 : -1;
+			const cand = Array.from({ length: POST_DRAWS }, () => {
+				const [x, y] = postCatch(r, side);
+				return [Math.max(CATCH_IN, RIM_X + x), RIM_Y + y] as [number, number];
+			});
+			const lw = Float64Array.from(cand, ([x, y]) => {
+				const need = laneFt(Math.hypot(x - RIM_X, y - RIM_Y), CL.ft);
+				const shut = Math.max(0, need - wayOpen(x, y));
+				return (
+					postWay(Math.hypot(x - spot[0], y - spot[1]), (rem - dtf) / 10) +
+					reachAtLog(j, x, y, dtf) +
+					POST_ROOM * roomLog(j, x, y, dtf) -
+					(CL.w * shut * shut) / (2 * cfg.gsig * cfg.gsig)
+				);
+			});
+			return cand[pickFrom(lw, r)]!;
+		};
 		const kept = (r: Rng, one: [number, number]): [number, number] => {
+			if (postIt) {
+				return posted(postRng);
+			}
 			if (
 				draws <= 1 ||
 				(!forJumper && CR === undefined && rimAt === undefined)
@@ -4266,6 +4413,7 @@ export const playLearned = (
 					where +
 					way +
 					reachAtLog(j, x, y, dtf) +
+					roomLog(j, x, y, dtf) +
 					ways[q]! -
 					(kw * crowd * crowd + rimW * off * off) / soft
 				);
@@ -5014,6 +5162,9 @@ export const playLearned = (
 	// 1.5 s after that: a place drawn from it, on the floor. Where the ball plan
 	// has him catch it, or the game his shot, one of a few that goes with it -
 	// see oneWay.ts.)
+	// (How likely NBA mates in the last action placed were to leave the next
+	// catch the room these do, over the likeliest.)
+	let actLeft = 1;
 	const placeOf = (
 		e: ReturnType<typeof actionsApply>["E"][number],
 		dts: number,
@@ -5042,7 +5193,49 @@ export const playLearned = (
 					? { x: spot[0], y: spot[1], at: rel }
 					: undefined;
 		if (!due) {
-			return draw();
+			// (A mate's off where the ball is to be caught next, as NBA ones were:
+			// clearOut.ts actRoom - where he will be by then, on his way there.)
+			// (And off a man posting up, his side of the floor too: postUp.ts.)
+			const roomW = cfg.actRoom ?? 1;
+			const his = postAcross(fs, plan?.c);
+			const to = plan
+				? { x: plan.lx, y: plan.ly, c: plan.c }
+				: his === undefined
+					? undefined
+					: { x: xy[2 * holder]!, y: xy[2 * holder + 1]!, c: fs + ACT_AFTER };
+			if (!to || roomW <= 0 || !off[i] || i === holder || to.c <= fs) {
+				return draw();
+			}
+			const a = Math.min(1, (to.c - fs) / ACT_AFTER);
+			const r = Math.hypot(to.x - RIM_X, to.y - RIM_Y);
+			const floor = cfg.postFloor ?? POST_FLOOR;
+			let at = draw();
+			let sum = 0;
+			for (let z = 0; z < PLACE_DRAWS; z++) {
+				const p = z === 0 ? at : draw();
+				const px = xy[2 * i]! + (p[0] - xy[2 * i]!) * a;
+				const py = xy[2 * i + 1]! + (p[1] - xy[2 * i + 1]!) * a;
+				const cleared =
+					his === undefined
+						? 0
+						: Math.min(
+								0,
+								postFloor(
+									floor[plan ? 0 : 1]!,
+									px - RIM_X,
+									(py - RIM_Y) * (his >= RIM_Y ? 1 : -1),
+								),
+							);
+				const w = Math.exp(
+					roomW * actRoom(r, Math.hypot(px - to.x, py - to.y)) + cleared,
+				);
+				sum += w;
+				if (rng.next() * sum < w) {
+					at = p;
+				}
+			}
+			actLeft *= sum / PLACE_DRAWS;
+			return at;
 		}
 		const a = Math.min(1, Math.max(0, (due.at - fs) / ACT_AFTER));
 		const near =
@@ -5333,7 +5526,8 @@ export const playLearned = (
 		// not by how soon that is and how far off he is now, asked once a pass:
 		// handUse.ts handCall.)
 		let handY = -1;
-		if (handUse && plan && plan.j !== holder && !came) {
+		// (Nor to a man to post up: thrown to him down there.)
+		if (handUse && plan && plan.j !== holder && !came && !postNext()) {
 			const y5 = 4 + 3 * mates.indexOf(plan.j) + 1;
 			if (y5 > 4 && (handAsked.at !== touchAt || handAsked.j !== plan.j)) {
 				handAsked = { ...handAsked, at: touchAt, j: plan.j };
@@ -5482,7 +5676,71 @@ export const playLearned = (
 			}
 			logit[y] = logit[y]! + Math.log(after / all);
 		}
-		const y = came
+		// (One called: when it starts, who is in it, how it is guarded and where
+		// each of them is 1.5 s on.)
+		const called = (y: number, hands: boolean) => {
+			const e = E[y - 1]!;
+			const hd = actionsHeads(N, e);
+			const dl = Float64Array.from(hd.dt);
+			for (let b = 0; b < dl.length; b++) {
+				if (!came && (b < lo[y]! || b >= top[y]!)) {
+					dl[b] = -Infinity;
+				}
+			}
+			const b = pickFrom(dl, rng);
+			let fs = Math.min(until - 1, t + Math.round((b + rng.next()) * 2));
+			if (came) {
+				fs = Math.min(until - 1, Math.max(t, came.at));
+			}
+			if (hands) {
+				// (The very pass: it starts as he lets it go.)
+				byHand(t);
+				fs = Math.min(until - 1, Math.max(t, plan!.c - 2));
+			}
+			if (fs < t) {
+				return;
+			}
+			// (Who: the offense's main man and his partner.)
+			const ty = actTy(y);
+			let m0: number;
+			let m1 = -1;
+			if (y <= 3) {
+				m0 = holder;
+			} else if (y <= 15) {
+				const k = Math.floor((y - 4) / 3);
+				const o = (y - 4) % 3;
+				m0 = o === 2 ? mates[k]! : holder;
+				m1 = o === 2 ? -1 : mates[k]!;
+			} else {
+				const k = Math.floor((y - 16) / 3);
+				let j = (y - 16) % 3;
+				j = j >= k ? j + 1 : j;
+				m0 = mates[j]!;
+				m1 = mates[k]!;
+			}
+			// (... and the defense's, how it guards ball screens and handoffs.)
+			const cov = ty <= 2 ? pickFrom(covLogits(hd.cov), rng) : -1;
+			// (WHOSE MAN A SCREEN OFF THE BALL IS SET ON: his own, as the matchup
+			// has it - as the net was fitted, and as the labeller sees one. Set on
+			// whichever defender was nearest him, half the ones that came to
+			// nothing were on another man's: the screener's own, 45 in 100 of
+			// those, come out with him. NBA, the nearest is his own 86 in 100 times
+			// 1.5 s before; ours 65.)
+			const muAt = Math.max(t0, t - 1) * 10;
+			const ownMan = (j: number) => (ty === 3 ? S.MU[muAt + j]! : nearD(j));
+			const d0 = ownMan(m0);
+			const d1 = m1 >= 0 ? ownMan(m1) : -1;
+			const men = [m0, m1, d0, d1 === d0 ? -1 : d1];
+			const dts = (fs - t) / 10;
+			actLeft = 1;
+			const at = men.map((i, r) =>
+				i < 0 ? undefined : placeOf(e, dts, r, cov, i, xy, fs),
+			);
+			return { fs, ty, m0, m1, cov, ownMan, men, at, left: actLeft };
+		};
+		// (And as likely as the men in it leave the next catch its room: called
+		// again without it as often as NBA ones there were fewer.)
+		let y = came
 			? 4 + 3 * mates.indexOf(came.s)
 			: handY >= 0
 				? handY
@@ -5491,64 +5749,21 @@ export const playLearned = (
 		if (handOn && !hands && t === touchAt) {
 			notHands();
 		}
-		if (y === 0) {
+		let act = y > 0 ? called(y, hands) : undefined;
+		for (
+			let z = 1;
+			act && !came && !hands && act.left < 1 && rng.next() >= act.left;
+			z++
+		) {
+			logit[y] = -Infinity;
+			y = z < ACT_TRIES ? pickFrom(logit, rng) : 0;
+			act = y > 0 ? called(y, false) : undefined;
+		}
+		if (!act) {
 			planNone(t);
 			return;
 		}
-		const e = E[y - 1]!;
-		const hd = actionsHeads(N, e);
-		const dl = Float64Array.from(hd.dt);
-		for (let b = 0; b < dl.length; b++) {
-			if (!came && (b < lo[y]! || b >= top[y]!)) {
-				dl[b] = -Infinity;
-			}
-		}
-		const b = pickFrom(dl, rng);
-		let fs = Math.min(until - 1, t + Math.round((b + rng.next()) * 2));
-		if (came) {
-			fs = Math.min(until - 1, Math.max(t, came.at));
-		}
-		if (hands) {
-			// (The very pass: it starts as he lets it go.)
-			byHand(t);
-			fs = Math.min(until - 1, Math.max(t, plan!.c - 2));
-		}
-		if (fs < t) {
-			planNone(t);
-			return;
-		}
-		// (Who: the offense's main man and his partner.)
-		const ty = actTy(y);
-		let m0: number;
-		let m1 = -1;
-		if (y <= 3) {
-			m0 = holder;
-		} else if (y <= 15) {
-			const k = Math.floor((y - 4) / 3);
-			const o = (y - 4) % 3;
-			m0 = o === 2 ? mates[k]! : holder;
-			m1 = o === 2 ? -1 : mates[k]!;
-		} else {
-			const k = Math.floor((y - 16) / 3);
-			let j = (y - 16) % 3;
-			j = j >= k ? j + 1 : j;
-			m0 = mates[j]!;
-			m1 = mates[k]!;
-		}
-		// (... and the defense's, how it guards ball screens and handoffs.)
-		const cov = ty <= 2 ? pickFrom(covLogits(hd.cov), rng) : -1;
-		// (WHOSE MAN A SCREEN OFF THE BALL IS SET ON: his own, as the matchup
-		// has it - as the net was fitted, and as the labeller sees one. Set on
-		// whichever defender was nearest him, half the ones that came to
-		// nothing were on another man's: the screener's own, 45 in 100 of
-		// those, come out with him. NBA, the nearest is his own 86 in 100 times
-		// 1.5 s before; ours 65.)
-		const muAt = Math.max(t0, t - 1) * 10;
-		const ownMan = (j: number) => (ty === 3 ? S.MU[muAt + j]! : nearD(j));
-		const d0 = ownMan(m0);
-		const d1 = m1 >= 0 ? ownMan(m1) : -1;
-		const men = [m0, m1, d0, d1 === d0 ? -1 : d1];
-		const dts = (fs - t) / 10;
+		const { fs, ty, m0, m1, cov, ownMan, men } = act;
 		const wp = [
 			Number.NaN,
 			Number.NaN,
@@ -5564,7 +5779,7 @@ export const playLearned = (
 			if (i < 0) {
 				continue;
 			}
-			const [px, py] = placeOf(e, dts, r, cov, i, xy, fs);
+			const [px, py] = act.at[r]!;
 			// (From the time it starts: see wayFrom. His screen's play, if he
 			// is still in one, kept till it is over.)
 			if (inScreen(i, t)) {
@@ -6407,6 +6622,8 @@ export const playLearned = (
 		const [, ny, gw] = cfg.formGrid;
 		const fctx = ratedCtx(ctx, holder);
 		const fper = ratedPer(per, mates);
+		// (A post-up - postUp.ts: how far across the floor the man is.)
+		const posted = postAcross(rel - rem, p && rel - rem + p.dtf);
 		for (const q of todo) {
 			const lg = formLogits(
 				N,
@@ -6426,15 +6643,21 @@ export const playLearned = (
 			// he has it: FORM_ROOM, mateRoom.ts.)
 			const FR = cfg.formRoom ?? FORM_ROOM;
 			// (The man throwing it, by how long a pass that makes it: PASS_LEN.)
+			// (Into the post from no nearer than NBA ones were: postUp.ts.)
 			const lenW = cfg.passLen ?? 1;
 			if (q === 0 && pre > 0 && lenW > 0) {
 				const row = passLenRow(dt);
+				const into =
+					posted !== undefined &&
+					p?.j === shooter &&
+					rem - p.dtf <= lastTo + OWN_SLACK;
 				for (let cell = 0; cell < lg.length; cell++) {
 					const len = Math.hypot(
 						CX[cell]! - endk[2 * pre]!,
 						CY[cell]! - endk[2 * pre + 1]!,
 					);
-					lg[cell] = lg[cell]! + lenW * passLenOf(row, len);
+					lg[cell] =
+						lg[cell]! + lenW * passLenOf(row, len) + (into ? postFeed(len) : 0);
 				}
 			}
 			// (And by how far out NBA men threw one that long on: throwFrom.ts.)
@@ -6478,13 +6701,36 @@ export const playLearned = (
 					kind === 1
 						? [pos0[0]!, pos0[1]!]
 						: [endk[2 * pre]!, endk[2 * pre + 1]!];
-				const row = FR[kind]![formClass(Math.hypot(rx - RIM_X, ry - RIM_Y))]!;
+				// (Round a man posting up as round one thrown it down there, not
+				// one at the rim: postUp.ts.)
+				const row =
+					pre === 0 && kind === 2 && posting(rel - rem)
+						? FR[0]![1]!
+						: FR[kind]![formClass(Math.hypot(rx - RIM_X, ry - RIM_Y))]!;
 				const ox = endk[2 * o]!;
 				const oy = endk[2 * o + 1]!;
 				for (let cell = 0; cell < lg.length; cell++) {
 					const cx = CX[cell]!;
 					const cy = CY[cell]!;
 					lg[cell] = lg[cell]! + formRoom(row, Math.hypot(cx - ox, cy - oy));
+				}
+			}
+			// (On a post-up, by where that is to the man it is thrown to, or who
+			// has it, there: his side of the floor his. Not the man throwing it.)
+			if (
+				posted !== undefined &&
+				!(q === 0 && pre > 0) &&
+				slots[q] !== shooter
+			) {
+				const tab = (cfg.postFloor ?? POST_FLOOR)[pre > 0 ? 0 : 1]!;
+				for (let cell = 0; cell < lg.length; cell++) {
+					lg[cell] =
+						lg[cell]! +
+						postFloor(
+							tab,
+							CX[cell]! - RIM_X,
+							(CY[cell]! - RIM_Y) * (posted >= RIM_Y ? 1 : -1),
+						);
 				}
 			}
 			// (Out at the arc, not laid on top of a mate who will be off the
@@ -6644,7 +6890,7 @@ export const playLearned = (
 			return;
 		}
 		// (How fast he is going in at the spot beside the rim, ft/s.)
-		const py = RIM_Y + (gen[(t * 10 + i) * 2 + 1]! >= RIM_Y ? IN_Y : -IN_Y);
+		const py = inSideOf(t, gen[(t * 10 + i) * 2 + 1]!);
 		const from = (f: number): number =>
 			Math.hypot(
 				gen[(f * 10 + i) * 2]! - RIM_X - IN_X,
@@ -7559,15 +7805,25 @@ export const playLearned = (
 	const catchKeepMax = Math.max(0, ...(cfg.catchKeep ?? []));
 	// (The row of behindHelp.ts's table a mate is in at tenth t: -1 none.)
 	const inNow = new Int32Array(10).fill(-1);
+	// (The spot beside the rim a man goes in to is on the side he is on - and,
+	// with a man posting up, on the other side of it from him: postUp.ts.)
+	const inSideOf = (t: number, y: number): number => {
+		const at = posting(t) ? 2 * RIM_Y - gen[(t * 10 + holder) * 2 + 1]! : y;
+		return RIM_Y + (at >= RIM_Y ? IN_Y : -IN_Y);
+	};
+	// (And no nearer him than a mate of a man standing with it: mateRoom.ts.)
+	const roomInPost = (t: number, i: number, d: number): number =>
+		posting(t) ? roomFloor(0, 0, d, normalCdf(mateU[i]!)) : 0;
 	const inRowOf = (t: number, i: number): number => {
 		if (holder < 0 || i === holder) {
 			return -1;
 		}
 		const r = rimFrom(t, holder);
+		// (Backing his man down is no drive.)
 		return inRow(
 			manApart(t, S.MU[t * 10 + i]!, holder),
 			r,
-			(rimFrom(t - 2, holder) - r) / 0.2,
+			posting(t) ? 0 : (rimFrom(t - 2, holder) - r) / 0.2,
 			rimShot && holder === shooter && rel - t <= IN_UP,
 		);
 	};
@@ -7662,6 +7918,7 @@ export const playLearned = (
 		if (flight && t >= flight.c) {
 			holder = flight.to;
 			caughtAt = t;
+			caughtXY = [gen[(t * 10 + holder) * 2]!, gen[(t * 10 + holder) * 2 + 1]!];
 			inHand = true;
 			gotAt = t;
 			thrown = flight.d;
@@ -9239,6 +9496,29 @@ export const playLearned = (
 				const vx = (x0 - gen[was]!) / 0.2;
 				const vy = (y0 - gen[was + 1]!) / 0.2;
 				let on = cutOn[i];
+				// (A man has it to post up on his side of the floor: he clears it.)
+				if (
+					posting(t) &&
+					t - caughtAt < POST_CLEAR_BY &&
+					clearedAt[i] !== caughtAt
+				) {
+					clearedAt[i] = caughtAt;
+					const at = wayAt(holder, t, 1);
+					if (
+						(y0 - RIM_Y) * (at >= RIM_Y ? 1 : -1) > -4 &&
+						rimFrom(t, i) >= 8
+					) {
+						on = clearFrom(
+							t,
+							P,
+							{ x: vx, y: vy },
+							postingAt(t),
+							rel - t,
+							THE_RIM,
+							cutRng.next(),
+						);
+					}
+				}
 				// (The man who set the screen, as soon as it is set: all of his way
 				// off it, and how long he stays with it.)
 				if (slips && offSeen[i] !== setAt && (cfg.scrWayW ?? ROLL_W) > 0) {
@@ -9375,7 +9655,11 @@ export const playLearned = (
 					hfY = wayAt(holder, t + AHEAD, 1);
 					hfR = Math.min(
 						IN_CAP,
-						Math.max(0, d + inRoom(inNow[i]!, r, d, IN_LOW)),
+						Math.max(
+							0,
+							d + inRoom(inNow[i]!, r, d, IN_LOW),
+							roomInPost(t, i, d),
+						),
 					);
 				}
 			});
@@ -9472,7 +9756,7 @@ export const playLearned = (
 					const row = inNow[i]!;
 					// (To the spot beside the rim, on the side he is on.)
 					cX = RIM_X + IN_X;
-					cY = RIM_Y + (y0 >= RIM_Y ? IN_Y : -IN_Y);
+					cY = inSideOf(t, y0);
 					const r = Math.hypot(x0 - cX, y0 - cY);
 					cH = AHEAD;
 					cW = inW;
@@ -9528,8 +9812,40 @@ export const playLearned = (
 					hfY = wayAt(holder, t + AHEAD, 1);
 					hfR = Math.min(
 						IN_CAP,
-						Math.max(0, d + inRoom(row, rimFrom(t, i), d, IN_LOW)),
+						Math.max(
+							0,
+							d + inRoom(row, rimFrom(t, i), d, IN_LOW),
+							roomInPost(t, i, d),
+						),
 					);
+				}
+			});
+			// THE POST-UP (postUp.ts): there in good time to be thrown it, his man
+			// on his back - and once he has it, in to where he shoots it from as
+			// NBA ones backed theirs down, a little at a time.
+			apart(() => {
+				if (i !== shooter || postL <= 0 || cH !== 0) {
+					return;
+				}
+				if (plan && postNext()) {
+					const d0 = Math.hypot(plan.lx - x0, plan.ly - y0);
+					const by = (POST_COMES * (plan.c - t - AHEAD)) / 10 + 1;
+					if (d0 > by) {
+						cH = AHEAD;
+						cW = POST_COMES_W;
+						cX = plan.lx;
+						cY = plan.ly;
+						cA = 0;
+						cB = Math.max(by, d0 - 0.4 * POST_RUNS);
+					}
+				} else if (posting(t) && rel - t > POST_GOES && caughtAt >= 0) {
+					const to = postingAt(t)(AHEAD);
+					cH = AHEAD;
+					cW = POST_COMES_W;
+					cX = to.x;
+					cY = to.y;
+					cA = 0;
+					cB = 0.6;
 				}
 			});
 			// ROOM FOR THE MAN WITH IT (mateRoom.ts): a mate off the ball no
@@ -9537,13 +9853,15 @@ export const playLearned = (
 			// own share of NBA mates who stood as far from him were. Not one in
 			// a screen; one with a catch or his shot to get to still gets there.
 			const mtW = cfg.mateW ?? MATE_W;
+			let mateOn = false;
 			const mx = holder >= 0 ? holder : flight ? flight.to : -1;
 			apart(() => {
 				if (cH === 0 && mtW > 0 && off[i] && mx >= 0 && i !== mx && !scr) {
 					const hx = gen[(t * 10 + mx) * 2]!;
 					const hy = gen[(t * 10 + mx) * 2 + 1]!;
 					const hr = Math.hypot(hx - RIM_X, hy - RIM_Y);
-					if (hr >= MATE_RIM[0]! && hr < MATE_RIM.at(-1)!) {
+					const posts = mx === holder && posting(t);
+					if (hr >= (posts ? POST_IN : MATE_RIM[0]!) && hr < MATE_RIM.at(-1)!) {
 						const keepU = cfg.closeKeep ?? CLOSE_KEEP;
 						mateU[i] =
 							keepU * mateU[i]! +
@@ -9566,10 +9884,12 @@ export const playLearned = (
 							MATE_CAP[mateClass(hr)]!,
 							roomFloor(
 								roomWho(
-									helpPace(
-										(Math.hypot(hx2 - RIM_X, hy2 - RIM_Y) - hr) / 0.2,
-										Math.hypot(hx - hx2, hy - hy2) / 0.2,
-									),
+									posts
+										? 0
+										: helpPace(
+												(Math.hypot(hx2 - RIM_X, hy2 - RIM_Y) - hr) / 0.2,
+												Math.hypot(hx - hx2, hy - hy2) / 0.2,
+											),
 									toThrow,
 									holder < 0,
 									flight?.from === i,
@@ -9602,12 +9922,102 @@ export const playLearned = (
 						}
 						// (Only if he could be inside it by then.)
 						if (d0 < fl + cfg.vmax * 0.4) {
+							mateOn = true;
 							cH = AHEAD;
 							cW = mtW;
 							cA = fl;
 							cB = Infinity;
 						}
 					}
+				}
+			});
+			// ROOM WHERE IT IS GOING (clearOut.ts): nor any nearer the place it
+			// is to be caught next than his own share of NBA mates who stood as
+			// far from that, that long before. Of the two, the one he would
+			// otherwise come farther inside.
+			const clW = cfg.clearW ?? CLEAR_W;
+			let clearOn = false;
+			apart(() => {
+				if (
+					clW <= 0 ||
+					!off[i] ||
+					!plan ||
+					flight ||
+					i === holder ||
+					i === plan.j ||
+					scr
+				) {
+					return;
+				}
+				const soon = plan.c - t;
+				const px = plan.lx;
+				const py = plan.ly;
+				const pr = Math.hypot(px - RIM_X, py - RIM_Y);
+				const d0 = Math.hypot(x0 - px, y0 - py);
+				if (
+					soon < CLEAR_FIRST ||
+					soon > CLEAR_LAST ||
+					pr < CLEAR_RIM[0]! ||
+					pr >= CLEAR_RIM.at(-1)! ||
+					d0 >= CLEAR_FAR
+				) {
+					return;
+				}
+				const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+				clearU[i] =
+					keepU * clearU[i]! + Math.sqrt(1 - keepU * keepU) * clearRng.normal();
+				const w = Math.max(0, t - 2) * 10 + i;
+				const wx = gen[w * 2]!;
+				const wy = gen[w * 2 + 1]!;
+				let fl = Math.min(
+					clearFloor(pr, soon, d0, normalCdf(clearU[i]!)),
+					d0 + roomTurn((d0 - Math.hypot(wx - px, wy - py)) / 0.2),
+				);
+				if (goal) {
+					fl = Math.min(
+						fl,
+						Math.hypot(goal[0] - px, goal[1] - py) +
+							(MATE_REACH * Math.max(0, dueAt - t - AHEAD)) / 10,
+					);
+				}
+				if (rdOn) {
+					fl = Math.min(fl, Math.hypot(rdToX - px, rdToY - py));
+				}
+				const gx = x0 + (x0 - wx) * (AHEAD / 2);
+				const gy = y0 + (y0 - wy) * (AHEAD / 2);
+				const inside = fl - Math.hypot(gx - px, gy - py);
+				// (Nor in behind the help, by where it is to be caught.)
+				const back = Math.hypot(x0 - cX, y0 - cY);
+				const on = (cA + cB) / 2 / Math.max(back, 0.1);
+				const shut =
+					cH > 0 &&
+					!mateOn &&
+					!cutting &&
+					inNow[i]! >= 0 &&
+					Math.hypot(cX + (x0 - cX) * on - px, cY + (y0 - cY) * on - py) < fl;
+				if (
+					cH === 0 ||
+					shut ||
+					(mateOn && inside > cA - Math.hypot(gx - cX, gy - cY))
+				) {
+					if (d0 < fl + cfg.vmax * 0.4) {
+						cH = AHEAD;
+						cW = clW;
+						cX = px;
+						cY = py;
+						cA = fl;
+						cB = Infinity;
+					}
+				} else if (
+					!mateOn &&
+					inside > 0 &&
+					(!hfOn || inside > hfR - Math.hypot(gx - hfX, gy - hfY))
+				) {
+					clearOn = true;
+					hfOn = true;
+					hfX = px;
+					hfY = py;
+					hfR = fl;
 				}
 			});
 			// ROOM OFF THE BALL (offRoom.ts): no nearer a mate who hasn't it
@@ -9779,14 +10189,15 @@ export const playLearned = (
 					i !== S.MU[t * 10 + holder] &&
 					!(
 						holder === shooter &&
-						toRel <= HELP_SHOT &&
+						toRel <= (posting(t) ? POST_GOES : HELP_SHOT) &&
 						Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y) < HELP_SHOT_R
 					)
 				) {
 					const hx = gen[(t * 10 + holder) * 2]!;
 					const hy = gen[(t * 10 + holder) * 2 + 1]!;
 					const hr = Math.hypot(hx - RIM_X, hy - RIM_Y);
-					if (hr >= HELP_RIM[0]! && hr < HELP_RIM.at(-1)!) {
+					const posts = posting(t);
+					if (hr >= (posts ? POST_IN : HELP_RIM[0]!) && hr < HELP_RIM.at(-1)!) {
 						const keepU = cfg.closeKeep ?? CLOSE_KEEP;
 						helpU[i] =
 							keepU * helpU[i]! +
@@ -9796,7 +10207,9 @@ export const playLearned = (
 						const hy2 = gen[(Math.max(0, t - 2) * 10 + holder) * 2 + 1]!;
 						const vin = (Math.hypot(hx2 - RIM_X, hy2 - RIM_Y) - hr) / 0.2;
 						// (Still, on the move or coming in at the rim.)
-						const pace = helpPace(vin, Math.hypot(hx - hx2, hy - hy2) / 0.2);
+						const pace = posts
+							? 0
+							: helpPace(vin, Math.hypot(hx - hx2, hy - hy2) / 0.2);
 						const mFrom = Math.hypot(
 							gen[(t * 10 + m) * 2]! - hx,
 							gen[(t * 10 + m) * 2 + 1]! - hy,
@@ -9804,7 +10217,8 @@ export const playLearned = (
 						// (By who the ball goes to next: his own man, and when it
 						// is to be thrown him.)
 						const w = helpWho(throwTo(m, t));
-						const u = normalCdf(helpU[i]!);
+						const own = normalCdf(helpU[i]!);
+						const u = posts ? postHelp(own, hr) : own;
 						const band = cfg.helpBand ?? HELP_BAND;
 						const cls = helpClass(hr);
 						const bx = wayAt(holder, t + AHEAD, 0);
@@ -11021,7 +11435,7 @@ export const playLearned = (
 				hfX,
 				hfY,
 				hfR,
-				hpW: off[i] ? (roomOn ? orW : inW) : hpW,
+				hpW: off[i] ? (roomOn ? orW : clearOn ? clW : inW) : hpW,
 				plOn,
 				plX,
 				plY,
@@ -11343,5 +11757,6 @@ export const playLearned = (
 		sets,
 		...(out ? { out } : {}),
 		...(hisRun === undefined ? {} : { hisRun }),
+		post: postL > 0 && holder === shooter && rel - caughtAt >= POST_LEAST,
 	};
 };

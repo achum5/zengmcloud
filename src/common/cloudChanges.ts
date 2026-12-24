@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2079,
+		n: 2081,
 		date: "2026-12-23",
 		text: "Players in 3D games now play by the rules: no more taking the ball back over half court, stepping out of bounds with it, double dribbles, standing in the lane too long or throwing the ball in from on the court. When somebody does break a rule, it's in the play-by-play.",
+	},
+	{
+		n: 2080,
+		date: "2026-12-23",
+		text: "3D post-ups get their room. When a player backs his man down, his teammates know it's coming: one throws it in from the wing, the others clear his side of the floor and stay spread, and the help defenders stay home until he makes his move. Teammates used to stand in the paint right around him, and bring their defenders with them.",
+	},
+	{
+		n: 2079,
+		date: "2026-12-23",
+		text: "3D players are solid to themselves. A player's hands and arms no longer go into his own face, head, chest or legs, in games or in cutscenes, and the ball he holds stays out of his face. Hands on hips rest on his hips, hands on his head rest on top of it, and his elbows go round his body.",
 	},
 	{
 		n: 2078,

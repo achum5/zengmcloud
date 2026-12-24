@@ -5,6 +5,7 @@ import {
 	TIME_BETWEEN_GAMES,
 } from "../../common/constants.ts";
 import { draft, season } from "../core/index.ts";
+import { env } from "./env.ts";
 import g from "./g.ts";
 import helpers from "./helpers.ts";
 import local from "./local.ts";
@@ -113,7 +114,7 @@ const collegePhaseNow = async () => {
 };
 
 const updatePlayMenu = async () => {
-	if (__NODE_ENV === "test") {
+	if (__NODE_ENV === "test" || env.onServer) {
 		return;
 	}
 

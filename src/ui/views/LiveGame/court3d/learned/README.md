@@ -384,6 +384,27 @@ as well (`FORM_ROOM`), and as mates no longer drift into his man, the ball
 screens are called for (`ACT_ODDS` in `engine.ts`). Fitted on 98 SportVU
 games, 19 held out. `settings.mateW` 0 turns the rule off.
 
+**Room where it is going** (`clearOut.ts`). They made it before the catch, not
+after it: a mate ends each 0.4 s no nearer the place it is to be caught next
+than NBA mates who stood as far from that, that long before (`clearFloor`,
+290,000 looks at a mate before a catch); a place to catch it is as likely as the
+mates' distance from it makes it (`caughtRoom`); and a screen or a cut that ends
+beside that place is called as seldom as theirs (`actRoom`, a refit of
+`ACT_ODDS` going with it). `settings.clearW`, `caughtRoom` and `actRoom` at 0
+turn them off.
+
+**The post-up** (`postUp.ts`). A play all ten know of before the pass goes in.
+Whether a shot is one is drawn as its trip begins, by the shot and the two men
+(`postOdds`), and the ball plan is then made for it: thrown to him 1.2-9.5 s
+before he shoots it (`postHold`), where NBA men caught theirs (`postCatch`), by a
+man 14 ft off (`postFeed`), the other three and the help laid as the 645 NBA
+ones had them (`POST_FLOOR`), his man on his back and no nearer the rim than he
+can back him in from by then (`postDone`). As he catches it the mates on his
+side clear it by a way an NBA mate took (`postClearWays.ts`, 482 of them). The
+director's `postGame.ts` lays the back-down itself over that; the trips are
+handed to it on `CourtTimeline.posts` and it backs down few others.
+`settings.postFloor` is the table.
+
 **The ball in the air** (`airReal` in `engine.ts`). How near a pass comes to a
 man, for the lane it is thrown down and for the men who keep out of its way,
 is worked out for when it is really in the air (`passAir.ts`: 20 ft in 0.44
