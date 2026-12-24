@@ -76,6 +76,26 @@ const WHYS: Record<Why, string> = {
 	none: "none of these",
 };
 
+// One done with, for a frame of so many words: the shortest list there is with
+// room for them - none with: the longest, to be made longer. Never one more
+// than twice as long: that is one of the few for a frame sent whole (three times
+// the rest: see follow.ts) - taken for any, all of them were soon that long.
+export const spareFor = <K extends { words: { i: { length: number } } }>(
+	spare: K[],
+	n: number,
+): K | undefined => {
+	let best = -1;
+	let was = -1;
+	for (const [j, { words }] of spare.entries()) {
+		const has = words.i.length;
+		if (has <= 2 * n && (was < n ? has > was : has >= n && has < was)) {
+			best = j;
+			was = has;
+		}
+	}
+	return best < 0 ? undefined : spare.splice(best, 1)[0];
+};
+
 export type OnScreen = {
 	here: CardHere;
 	frame: (f: CardFrame, says: CourtSays[]) => void;
@@ -340,7 +360,8 @@ export const makeOnScreen = (
 			const n = ons - Math.max(1, Math.round(k.gap / beat.ms));
 			ons = 0;
 			if (gap < NOT_DRAWN_MS * 4) {
-				if (wasDark >= AS_BLACK && dark >= AS_BLACK) {
+				// (The one before it was up all that while.)
+				if (wasDark >= AS_BLACK) {
 					tally.black += n;
 				} else {
 					tally.lost += n;
@@ -377,7 +398,7 @@ export const makeOnScreen = (
 			if (stopped) {
 				return;
 			}
-			const k = spare.pop() ?? {
+			const k = spareFor(spare, f.n) ?? {
 				at: 0,
 				gap: 0,
 				words: wordsOn(new ArrayBuffer(ROOM_BYTES)),

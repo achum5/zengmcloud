@@ -30,6 +30,9 @@ export type LeagueServer = {
 	// What it has next waits for something a GM does (a roster put right, a
 	// ready-up): a device that changes something wakes it.
 	waiting?: boolean;
+	// Shut till then, so that it can't cost its owner more than it may
+	// (server/keeper.ts).
+	resting?: number;
 	// The last time a commissioner took the league back to one of its saves.
 	rewound?: Pick<OnlineRewind, "at" | "by" | "to">;
 };
@@ -46,6 +49,7 @@ export const serverIn = (
 				simming: value.simming ?? undefined,
 				stopped: value.stopped ?? undefined,
 				waiting: value.waiting === true,
+				resting: value.resting ?? undefined,
 				rewound: value.rewound ?? undefined,
 			}
 		: undefined;

@@ -135,7 +135,9 @@ export const ServerHelp = () => (
 		</p>
 		<p>
 			Google wants a credit card for it, but a league normally stays within
-			what's free. You get an email if it ever costs $1.
+			what's free. You get an email if it ever costs $1. Before it costs $5 in a
+			month, it stops for some hours and comes back by itself, with nothing
+			lost. The status at the top says when, like "Server back at 3:00 AM".
 		</p>
 		<p className="mb-1">When the server is filled in:</p>
 		<ol className="ps-3">

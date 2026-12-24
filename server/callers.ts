@@ -15,7 +15,9 @@ const cached = new Map<string, { keys: any[]; till: number }>();
 const keyFor = async (url: string, kid: string) => {
 	let known = cached.get(url);
 	if (!known || known.till < Date.now()) {
-		const { keys } = (await (await fetch(url)).json()) as any;
+		const { keys } = (await (
+			await fetch(url, { signal: AbortSignal.timeout(10_000) })
+		).json()) as any;
 		known = { keys, till: Date.now() + 60 * 60_000 };
 		cached.set(url, known);
 	}

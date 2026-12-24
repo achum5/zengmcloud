@@ -5,10 +5,11 @@
 # what deploy.sh leaves (OWNER_KEY, SITE_FILES).
 
 REGION=us-central1
-SERVICE=basketball-server
-QUEUE=basketball-wakes
+CALLED=${CALLED:-basketball}
+SERVICE=$CALLED-server
+QUEUE=$CALLED-wakes
 export CLOUDSDK_CORE_PROJECT=$PROJECT CLOUDSDK_CORE_DISABLE_PROMPTS=1
-export BUCKET="$PROJECT-basketball" WAKE_URL="https://$SERVICE-$NUMBER.$REGION.run.app"
+export BUCKET="$PROJECT-$CALLED" WAKE_URL="https://$SERVICE-$NUMBER.$REGION.run.app"
 export GAME_DATA_DIR="$PWD/build/server/site/gen"
 GOOGLE_TOKEN=$(gcloud auth print-access-token)
 APPS="https://firebase.googleapis.com/v1beta1/projects/$PROJECT/webApps"

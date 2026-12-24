@@ -51,6 +51,7 @@ export const buildServer = async (
 	const rules = await roomRules();
 	const code = await bundleForServer("server/index.ts", sport, jsonHashes, {
 		__ROOM_RULES: JSON.stringify(rules),
+		__GUARD: JSON.stringify(await bundleForServer("server/guard.ts", sport)),
 	});
 	const latest: Build = {
 		id: buildIdOf(code),

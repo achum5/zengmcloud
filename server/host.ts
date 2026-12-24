@@ -340,6 +340,11 @@ export class LeagueHost {
 	othersWait = () => false;
 	// Its owner's (settings.ts).
 	ownerKey = "";
+	// (Told each time it gets somewhere.)
+	alive = () => {};
+	// Whether it's to do no more: what is saved is all there is, and it goes on
+	// from that once somebody wakes it again.
+	mustStop = () => false;
 
 	private room: Room;
 	private log: (event: string, data: Record<string, unknown>) => void;
@@ -814,6 +819,10 @@ export class LeagueHost {
 		let safe = false;
 		// (Every turn but the last plays something, or finds the room moved on.)
 		for (let idle = 0; idle < 500; idle++) {
+			this.alive();
+			if (this.mustStop()) {
+				return report;
+			}
 			const room = await this.room.read();
 			const started = performance.now();
 			const cold = this.at === undefined;

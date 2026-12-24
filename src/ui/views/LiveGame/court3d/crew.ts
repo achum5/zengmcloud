@@ -14,7 +14,7 @@ import {
 	unit,
 	yawTo,
 } from "./crewSense.ts";
-import { refStates } from "./officials.ts";
+import { type RefsBall, refStates } from "./officials.ts";
 import { ASIDE_COACH, asidesOf, asksUntil, WORD_HIS } from "./reviews.ts";
 import type { CourtTimeline, Huddle } from "./director.ts";
 import {
@@ -2302,7 +2302,7 @@ export const crewAt = (
 	const ball = ballSpot(tl, t);
 	const states: PlayerState[] = [];
 	const refs = crew.filter((m) => m.role === "ref");
-	const held: { off?: Pt3 } = {};
+	const held: RefsBall = {};
 	if (refs.length > 0) {
 		states.push(...refStates(tl, t, refs, held));
 	}

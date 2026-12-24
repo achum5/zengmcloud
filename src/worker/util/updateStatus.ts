@@ -23,6 +23,8 @@ const updateStatus = async (statusText?: string) => {
 
 		if (local.serverDoing !== undefined) {
 			computedStatusText = local.serverDoing;
+		} else if (local.serverResting !== undefined) {
+			computedStatusText = local.serverResting;
 		} else if (g.get("gameOver")) {
 			const t = await idb.cache.teams.get(g.get("userTid"));
 			if (t && t.disabled) {

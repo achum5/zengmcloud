@@ -6,14 +6,17 @@
 # sign-in without accounts for the people in your leagues, the rules that keep
 # everybody else out, and a server that is only up while there is something to
 # play. The server is why Google wants a card. A league normally stays within
-# what Google gives everybody for free each month; there is never more than one
-# server, and Google writes you an email should it cost anything.
+# what Google gives everybody for free each month, and Google writes you an email
+# should it cost anything. There is never more than one server, it shuts itself
+# for some hours before it has cost $5 in a month, and Google shuts it for the
+# rest of the month should that ever fail.
 #
 # Run again, it carries on with the same project and puts the newest of it all
 # on. To undo it all, delete the project:
 # https://console.cloud.google.com/cloud-resource-manager
 
 import json
+import math
 import os
 import random
 import secrets
@@ -64,11 +67,20 @@ IDENTITY = "https://identitytoolkit.googleapis.com"
 DOCUMENTS = "https://firestore.googleapis.com/v1"
 PROJECTS = "https://cloudresourcemanager.googleapis.com/v3"
 RUN = "https://run.googleapis.com/v2"
+BILLING = "https://cloudbilling.googleapis.com/v1"
+BUDGETS = "https://billingbudgets.googleapis.com/v1"
+# Cloud Run, as Google's bills know it.
+CLOUD_RUN = "services/152E-C115-5142"
 
 # What the server runs on: Node, as its makers put it out. (What it runs there
 # it gets from the game's site by itself, now and with each update.)
 IMAGES = ("docker.io/library/node:24-slim", "mirror.gcr.io/library/node:24-slim")
 BUDGET = 5
+# What the server itself keeps to, in dollars a month (server/spending.ts), and
+# where Google stops it, whatever it does itself. (Google's own count has no
+# free part in it, so it stops well before that much is on the card.)
+LIMIT = float(os.environ.get("BBGM_LIMIT", "5"))
+GOOGLES_LIMIT = 7
 
 
 class Refused(Exception):
@@ -207,6 +219,25 @@ def number_of(project):
     return gcloud("projects", "describe", project, "--format=value(projectNumber)")
 
 
+# Dollars in the money the card is billed in, in whole ones.
+def in_your_money(project, account, dollars):
+    currency = google("GET", f"{BILLING}/billingAccounts/{account}", project).get(
+        "currencyCode", "USD"
+    )
+    if currency == "USD":
+        return dollars, currency
+    prices = google(
+        "GET",
+        f"{BILLING}/{CLOUD_RUN}/skus?currencyCode={currency}&pageSize=1",
+        project,
+    )
+    try:
+        rate = prices["skus"][0]["pricingInfo"][0]["currencyConversionRate"]
+    except (KeyError, IndexError):
+        raise Refused(0, f"No prices in {currency}") from None
+    return math.ceil(dollars * rate), currency
+
+
 # The card, which is in what Google calls a billing account.
 def add_billing(project):
     def there():
@@ -272,6 +303,7 @@ def add_billing(project):
     )
     number = number_of(project)
     try:
+        amount, _ = patiently(lambda: in_your_money(project, account, BUDGET))
         # (A project just made takes a while to let its owner in.)
         patiently(
             lambda: gcloud(
@@ -280,7 +312,7 @@ def add_billing(project):
                 "create",
                 f"--billing-account={account}",
                 f"--display-name={NAME}",
-                f"--budget-amount={BUDGET}",
+                f"--budget-amount={amount}",
                 f"--threshold-rule=percent={1 / BUDGET}",
                 "--threshold-rule=percent=1.0",
                 f"--filter-projects=projects/{number}",
@@ -298,14 +330,8 @@ def add_billing(project):
         )
 
 
-# A new Google account is on a free trial, and Google stops all of it after 90
-# days unless its owner presses Activate. Only they can, and nothing Google
-# answers here says whether they have: so they say so, once for each card.
-def end_trial(project):
-    # (Not when trying this file out: nobody is there to answer.)
-    if os.environ.get("BBGM_PROJECT"):
-        return
-    account = gcloud(
+def billed_to(project):
+    return gcloud(
         "billing",
         "projects",
         "describe",
@@ -313,6 +339,16 @@ def end_trial(project):
         f"--billing-project={project}",
         "--format=value(billingAccountName.basename())",
     )
+
+
+# A new Google account is on a free trial, and Google stops all of it after 90
+# days unless its owner presses Activate. Only they can, and nothing Google
+# answers here says whether they have: so they say so, once for each card.
+def end_trial(project):
+    # (Not when trying this file out: nobody is there to answer.)
+    if os.environ.get("BBGM_PROJECT"):
+        return
+    account = billed_to(project)
     labels = json.loads(
         gcloud("projects", "describe", project, "--format=json(labels)")
     ).get("labels", {})
@@ -348,6 +384,53 @@ def end_trial(project):
         pass
 
 
+# Google's own stop: over this much in a month, it takes no more calls for the
+# server until the next.
+def add_limit(project):
+    name = f"{NAME}: the most the server may cost"
+    try:
+        account = billed_to(project)
+        budgets = f"{BUDGETS}/billingAccounts/{account}/budgets"
+        only = f"projects/{number_of(project)}"
+        found = google("GET", f"{budgets}?scope={only}", project).get("budgets", [])
+        if any("spendCap" in budget for budget in found):
+            return
+        amount, currency = in_your_money(project, account, GOOGLES_LIMIT)
+        patiently(
+            lambda: google(
+                "POST",
+                budgets,
+                project,
+                {
+                    "displayName": name,
+                    "budgetFilter": {
+                        "projects": [only],
+                        "services": [CLOUD_RUN],
+                        "creditTypesTreatment": "EXCLUDE_ALL_CREDITS",
+                        "calendarPeriod": "MONTH",
+                    },
+                    "amount": {
+                        "specifiedAmount": {
+                            "currencyCode": currency,
+                            "units": str(amount),
+                        }
+                    },
+                    "thresholdRules": [
+                        {"thresholdPercent": part, "spendBasis": "CURRENT_SPEND"}
+                        for part in (0.5, 0.8, 1.0)
+                    ],
+                    "notificationsRule": {"enableProjectLevelRecipients": True},
+                    "spendCap": {"inputState": "CONFIGURED"},
+                },
+            ),
+            tries=4,
+        )
+        say(f"Google stops the server if it ever gets to ${GOOGLES_LIMIT} in a month.")
+    except Refused as error:
+        say(f"(Google didn't take a limit for the server: {error}")
+        say(f"The server still keeps to ${LIMIT:g} a month by itself.)")
+
+
 def add_firebase(project):
     say("Adding Firebase to it")
     gcloud(
@@ -360,6 +443,7 @@ def add_firebase(project):
         "firestore.googleapis.com",
         "iam.googleapis.com",
         "identitytoolkit.googleapis.com",
+        "monitoring.googleapis.com",
         "run.googleapis.com",
         "storage.googleapis.com",
         f"--project={project}",
@@ -589,7 +673,11 @@ def find_key(project, place):
 
 
 def add_server(project, place):
-    sport = json.loads(from_site("league-server/latest.json"))["sport"]
+    # (Another name than the sport's, for trying one out beside it.)
+    sport = (
+        os.environ.get("BBGM_SPORT")
+        or json.loads(from_site("league-server/latest.json"))["sport"]
+    )
     code = from_site("league-server/start.mjs")
     name = f"{sport}-server"
     bucket = f"{project}-{sport}"
@@ -610,6 +698,12 @@ def add_server(project, place):
             "--public-access-prevention",
             f"--project={project}",
         ),
+    )
+    # (Google keeps what is deleted another week otherwise, and charges for it.)
+    patiently(
+        lambda: gcloud(
+            "storage", "buckets", "update", f"gs://{bucket}", "--clear-soft-delete"
+        )
     )
     say("Making its alarm clock")
     here = (queue, f"--location={place}", f"--project={project}")
@@ -642,6 +736,8 @@ def add_server(project, place):
         "roles/datastore.user",
         "roles/cloudtasks.enqueuer",
         "roles/firebaserules.admin",
+        # (What Google counts of what the project uses.)
+        "roles/monitoring.viewer",
     ):
         patiently(
             lambda: gcloud(
@@ -710,6 +806,10 @@ def add_server(project, place):
                                 "SERVICE_ACCOUNT": runner,
                                 "GAME_SITE": SITE,
                                 "OWNER_KEY": key,
+                                "COST_LIMIT": f"{LIMIT:g}",
+                                "COST_SINCE": time.strftime(
+                                    "%Y-%m-%dT%H:%M:%SZ", time.gmtime()
+                                ),
                             }.items()
                         ],
                         "resources": {
@@ -736,7 +836,8 @@ def add_server(project, place):
         raise last
 
     patiently(deploy_any, tries=4, seconds=15)
-    # (Open to the web: it checks who calls by itself, server/callers.ts.)
+    # (Open to the web: it checks who calls by itself, server/callers.ts. And it
+    # can shut that door, server/keeper.ts.)
     patiently(
         lambda: google(
             "POST",
@@ -745,14 +846,23 @@ def add_server(project, place):
             {
                 "policy": {
                     "bindings": [
-                        {"role": "roles/run.invoker", "members": ["allUsers"]}
+                        {"role": "roles/run.invoker", "members": ["allUsers"]},
+                        {
+                            "role": "roles/run.admin",
+                            "members": [f"serviceAccount:{runner}"],
+                        },
                     ]
                 }
             },
         )
     )
-    # (Google turns everybody away from one just made for its first minutes.)
-    patiently(lambda: ask("POST", f"{url}/key", {"key": key}), tries=60, seconds=5)
+    # (Google turns everybody away from one just made for its first minutes.
+    # And it isn't ready until it can tell what it costs.)
+    def ready():
+        if not ask("POST", f"{url}/key", {"key": key}).get("counted"):
+            raise Refused(0, "The server can't see what it costs yet")
+
+    patiently(ready, tries=60, seconds=5)
     return sport, url, key
 
 
@@ -786,6 +896,7 @@ def main():
         project = find_project()
         add_billing(project)
         end_trial(project)
+        add_limit(project)
         add_firebase(project)
         place = add_database(project)
         publish_rules(project)

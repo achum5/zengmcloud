@@ -4,7 +4,12 @@ import { rulesVersion } from "./rules.ts";
 const API = "https://firebaserules.googleapis.com";
 
 // The rooms' rules as this build has them, where the project's are older.
-export const putRules = async (project: string, rules: string) => {
+// (`always`: whatever the project's are.)
+export const putRules = async (
+	project: string,
+	rules: string,
+	always = false,
+) => {
 	const ask = async (path: string, method?: string, body?: unknown) =>
 		(
 			await call(API, false, `/v1/${path}`, {
@@ -15,7 +20,7 @@ export const putRules = async (project: string, rules: string) => {
 	const release = `projects/${project}/releases/cloud.firestore`;
 	const { rulesetName } = await ask(release);
 	const { source } = await ask(rulesetName);
-	if (rulesVersion(source.files[0].content) >= rulesVersion(rules)) {
+	if (!always && rulesVersion(source.files[0].content) >= rulesVersion(rules)) {
 		return false;
 	}
 	const { name } = await ask(`projects/${project}/rulesets`, "POST", {
