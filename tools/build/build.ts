@@ -50,7 +50,5 @@ export const build = async (sport: Sport, versionNumber: string) => {
 
 	// (After the service worker's list: not precached.)
 	await keepOldFiles();
-	if (sport === "basketball") {
-		await buildServer(jsonHashes);
-	}
+	await buildServer(sport, jsonHashes);
 };

@@ -1,9 +1,16 @@
+import { useMemo, useSyncExternalStore } from "react";
 import { toWorker } from "./toWorker.ts";
 import { local } from "./local.ts";
 import { safeLocalStorage } from "./safeLocalStorage.ts";
 import { runReconnect, type ReconnectDeps } from "./reconnectLoop.ts";
 import { isValidFirebaseConfig } from "../../common/syncInvite.ts";
 import type { FirebaseConfig } from "../../common/firebaseConfig.ts";
+import {
+	newCommissionerKey,
+	newLeagueCode,
+} from "../../common/leagueInvite.ts";
+import type { LeagueHome } from "./leagueHome.ts";
+import { isOwnServer, type OwnServer } from "../../common/leagueServer.ts";
 
 // The intent to be connected to a shared-league room is persisted per-league in
 // localStorage, so a full page refresh (which tears down the worker and its
@@ -23,12 +30,13 @@ export type StoredSync = {
 	firebaseConfig?: FirebaseConfig;
 	// Joined by the commissioner's invite of a league with its own server.
 	commissionerKey?: string;
+	// Just put online: the server it is to have, till that is up.
+	server?: OwnServer;
 };
 
 const key = (lid: number) => `syncSession-${lid}`;
 
-export const getStoredSync = (lid: number): StoredSync | undefined => {
-	const raw = safeLocalStorage.getItem(key(lid));
+const read = (raw: string | null): StoredSync | undefined => {
 	if (!raw) {
 		return undefined;
 	}
@@ -47,10 +55,34 @@ export const getStoredSync = (lid: number): StoredSync | undefined => {
 				...(typeof parsed.commissionerKey === "string"
 					? { commissionerKey: parsed.commissionerKey }
 					: {}),
+				...(isOwnServer(parsed.server) ? { server: parsed.server } : {}),
 			};
 		}
 	} catch {}
 	return undefined;
+};
+
+export const getStoredSync = (lid: number) =>
+	read(safeLocalStorage.getItem(key(lid)));
+
+const watchers = new Set<() => void>();
+const changed = () => {
+	for (const watcher of watchers) {
+		watcher();
+	}
+};
+
+export const useStoredSync = (lid: number | undefined) => {
+	const raw = useSyncExternalStore(
+		(watcher) => {
+			watchers.add(watcher);
+			return () => {
+				watchers.delete(watcher);
+			};
+		},
+		() => (lid === undefined ? null : safeLocalStorage.getItem(key(lid))),
+	);
+	return useMemo(() => read(raw), [raw]);
 };
 
 export const setStoredSync = (lid: number, session: StoredSync) => {
@@ -64,12 +96,29 @@ export const setStoredSync = (lid: number, session: StoredSync) => {
 				? { firebaseConfig: session.firebaseConfig }
 				: {}),
 			commissionerKey: session.commissionerKey,
+			server: session.server,
 		}),
 	);
+	changed();
 };
+
+// A league that is to be online from now on, on its owner's server.
+export const newOnlineLeague = ({
+	config,
+	server,
+}: LeagueHome): StoredSync => ({
+	code: newLeagueCode(),
+	// (It's the server that sims it.)
+	isHost: false,
+	pendingJoin: true,
+	firebaseConfig: config,
+	commissionerKey: newCommissionerKey(),
+	server,
+});
 
 export const clearStoredSync = (lid: number) => {
 	safeLocalStorage.removeItem(key(lid));
+	changed();
 };
 
 // A connect the worker never answers must not hold the loop for good either.
@@ -130,6 +179,7 @@ const liveDeps: ReconnectDeps = {
 					// choice rides along with that one-shot join and is dropped after.
 					firebaseConfig: session.firebaseConfig,
 					commissionerKey: session.commissionerKey,
+					server: session.server,
 				}))(),
 		),
 	currentLid: () => {

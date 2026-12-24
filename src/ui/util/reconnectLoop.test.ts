@@ -162,6 +162,7 @@ describe("runReconnect", () => {
 			isHost: true,
 			firebaseConfig: undefined,
 			commissionerKey: undefined,
+			server: undefined,
 		});
 	});
 });

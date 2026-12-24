@@ -116,3 +116,31 @@ export const restNow = (b: ScreenBeat): boolean => {
 	a.rested = true;
 	return true;
 };
+
+// THE SCREEN'S TURNS, COUNTED AS THEY COME: how many of them it is on by, a
+// frame's time apart each. A turn is told of when the page gets to it, not
+// when the screen came round to it, so one begun late is still that turn, and
+// the next comes sooner after it: reckoned by the time between two of them
+// alone, each of those read as a frame lost - more frames seen and lost in ten
+// seconds than the screen has (Alex's iPhone, 2026-12-24). So told by the
+// earliest they have come, moved along with the screen's own clock a little at
+// a time. (More than a frame's time late, taken for the turn after: none at
+// all, the one that does come in that turn.) `late`: by how much, ms.
+const EARLY = 0.2;
+const TURNS_ON = 0.02;
+export type ScreenTurns = { from: number; late: number };
+export const makeScreenTurns = (): ScreenTurns => ({
+	from: Number.NaN,
+	late: 0,
+});
+export const turnsOn = (t: ScreenTurns, now: number, beat: number): number => {
+	if (Number.isNaN(t.from)) {
+		t.from = now;
+		return 1;
+	}
+	const on = Math.max(0, Math.floor((now - t.from) / beat + EARLY));
+	const turn = t.from + on * beat;
+	t.late = Math.max(0, now - turn);
+	t.from = now < turn ? now : turn + t.late * TURNS_ON;
+	return on;
+};

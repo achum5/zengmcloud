@@ -42,6 +42,15 @@ const TO_SCREEN = 0.05;
 // time, too little to see: this share of a frame's time each.
 const SLIP_MOST_MS = 400;
 const SLIP_GOOD = 0.08;
+// OUT OF THE BLACK (dipped at a cut, held there for the next part of the
+// game), nothing is seen till as many frames are in hand as ever: with fewer,
+// the frame is for that much later than it was worked out for, the black up
+// till then - or the light came up on frames only just in time, right where
+// the most is to be worked out. What it puts the moment behind is caught up on
+// this much a frame (ms) while it is still black, and at no jump after - a
+// second of it at the most.
+const DARK_STEP_MS = 50;
+const DARK_MOST_MS = 1000;
 
 // What the court makes of a frame once it was seen (this thread's clock): how
 // evenly they come, how fine a picture there is time for.
@@ -57,6 +66,8 @@ export type Screen = {
 	// `came`, of the one being worked out.)
 	sent: { at: number; came?: Came }[];
 	came: Came | undefined;
+	// (The last one worked out as good as black.)
+	dark: boolean;
 	hear: (m: ScreenSays, fromPage: number) => void;
 	beatIs: ((ms: number, now: number) => void) | undefined;
 };
@@ -66,6 +77,7 @@ export const makeScreen = (): Screen => {
 		beat: makeScreenBeat(),
 		sent: [],
 		came: undefined,
+		dark: false,
 		beatIs: undefined,
 		hear: (m, fromPage) => {
 			const { beat, sent } = screen;
@@ -115,6 +127,25 @@ export const nextSeen = (
 	}
 	t += on(t) * TO_SCREEN;
 	return t;
+};
+
+// How far behind its moment the picture is, a frame `on` ms after the last.
+export const slipAfter = (
+	slip: number,
+	on: number,
+	gap: number,
+	paused: boolean,
+	dark: boolean,
+): number => {
+	const missed = on - gap;
+	if (paused || !(missed < SLIP_MOST_MS)) {
+		return 0;
+	}
+	return dark
+		? Math.max(0, slip + on - DARK_STEP_MS)
+		: missed > gap / 2
+			? Math.max(slip, Math.min(SLIP_MOST_MS, slip + missed))
+			: Math.max(0, slip - gap * SLIP_GOOD);
 };
 
 export const runAhead = ({
@@ -181,26 +212,30 @@ export const runAhead = ({
 		const paused = still();
 		const beat = screen.beat.ms;
 		const gap = Math.max(beat, 1000 / rateOf(pacing, paused));
-		const hand = paused ? IN_HAND_STILL_MS : IN_HAND_MS;
-		const t = nextSeen(last, gap, { at: screen.at, beat }, now);
+		// (The one before it: nothing seen since.)
+		const { dark } = screen;
+		const hand = paused && !dark ? IN_HAND_STILL_MS : IN_HAND_MS;
+		const turns = { at: screen.at, beat };
+		let t = nextSeen(last, gap, turns, now);
 		if (t - hand > now) {
 			again(t - hand - now);
 			return;
 		}
-		const missed = t - last - gap;
-		slip =
-			paused || !(missed < SLIP_MOST_MS)
-				? 0
-				: missed > gap / 2
-					? Math.min(SLIP_MOST_MS, slip + missed)
-					: Math.max(0, slip - gap * SLIP_GOOD);
-		last = t;
+		slip = slipAfter(slip, t - last, gap, paused, dark);
 		frameDrawn(t, gap, t);
 		screen.came = undefined;
+		screen.dark = false;
 		tick(t, slip, true, paused);
+		const took = performance.now() - now;
+		if (dark && t - now - took < hand - gap) {
+			const till = nextSeen(-Infinity, gap, turns, now + took + hand);
+			slip = Math.min(DARK_MOST_MS, slip + till - t);
+			t = till;
+		}
+		last = t;
 		screen.sent.push({ at: t, came: screen.came });
 		send(t, gap);
-		drawn(pacing, t, performance.now() - now, paused);
+		drawn(pacing, t, took, paused);
 		// (Then what is done a little at a time between frames: as much of it
 		// as there is time for before the next is wanted, to have as many in
 		// hand as ever - and the share of it that can't wait, whatever there

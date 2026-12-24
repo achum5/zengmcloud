@@ -1,5 +1,7 @@
 import { expect, test, vi } from "vitest";
-import { makeScreen, nextSeen } from "./aheadOfScreen.ts";
+import type { Seen } from "../broadcastFrames.ts";
+import { makePace } from "../pace.ts";
+import { makeScreen, nextSeen, runAhead, slipAfter } from "./aheadOfScreen.ts";
 import type { ScreenSays } from "./cardWire.ts";
 
 const BEAT = 1000 / 60;
@@ -71,4 +73,67 @@ test("how often the screen comes: told as it changes", () => {
 	screen.hear(says(8, { beat: 1000 / 120 }), 0);
 	expect(beatIs).toHaveBeenCalledTimes(1);
 	expect(screen.beat.ms).toBeCloseTo(1000 / 120, 6);
+});
+
+test("a stop while the picture is up: gone on from where it held, made good a little at a time", () => {
+	let slip = slipAfter(0, BEAT + 120, BEAT, false, false);
+	expect(slip).toBeCloseTo(120, 6);
+	const was = slip;
+	slip = slipAfter(slip, BEAT, BEAT, false, false);
+	expect(was - slip).toBeGreaterThan(0);
+	expect(was - slip).toBeLessThan(2);
+});
+
+test("one while it is black: made good at once, a few frames' worth a frame", () => {
+	// (The black up 200 ms longer, to have as many in hand as ever.)
+	let slip = slipAfter(0, 200, BEAT, false, true);
+	expect(slip).toBeCloseTo(150, 6);
+	let n = 0;
+	for (; slip > 0; n++) {
+		slip = slipAfter(slip, BEAT, BEAT, false, true);
+	}
+	expect(n).toBeLessThan(6);
+});
+
+test("out of the black: as many frames in hand as ever before anything is seen", async () => {
+	const screen = makeScreen();
+	screen.at = performance.now();
+	const sent: { t: number; hand: number; moment: number }[] = [];
+	let moment = 0;
+	const stop = runAhead({
+		seen: { hidden: false, onScreen: true } as Seen,
+		screen,
+		pacing: makePace(performance.now()),
+		still: () => false,
+		held: () => false,
+		resumed: () => {},
+		tick: (t, slip) => {
+			moment = t - slip;
+			// (Too dear to have any in hand till the one the light comes up on,
+			// the dearest of them.)
+			const n = sent.length;
+			const till = performance.now() + (n < 8 ? 30 : n === 8 ? 150 : 5);
+			while (performance.now() < till) {}
+			screen.dark = n >= 3 && n < 8;
+			screen.sent.length = 0;
+		},
+		send: (t) => {
+			if (t !== undefined) {
+				sent.push({ t, hand: t - performance.now(), moment });
+			}
+		},
+	});
+	await vi.waitFor(() => expect(sent.length).toBeGreaterThan(14));
+	stop();
+	expect(sent[3]!.hand).toBeLessThan(40);
+	for (const k of [4, 5, 6, 7, 8, 9, 10, 11, 12, 13]) {
+		expect(sent[k]!.hand).toBeGreaterThan(170);
+		expect(sent[k]!.hand).toBeLessThan(230);
+	}
+	// (No moment of what is seen left out: gone on evenly from the first.)
+	for (const k of [10, 11, 12, 13]) {
+		const on = sent[k]!.moment - sent[k - 1]!.moment;
+		expect(on).toBeGreaterThan(BEAT * 0.9);
+		expect(on).toBeLessThan(BEAT * 1.6);
+	}
 });

@@ -2065,6 +2065,9 @@ export type League = {
 	// How far out this device's clock is (ms), as the room's server last had
 	// it (worker/core/sync/roomClock.ts).
 	syncClockOffset?: number;
+	// The league has a server of its own (or is getting one), which plays it:
+	// this device never does.
+	syncServer?: boolean;
 	// The last sim of the league's own server that ended early and was told of
 	// here (worker/core/sync/leagueServer.ts).
 	syncServerStopped?: number;

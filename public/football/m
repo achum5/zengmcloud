@@ -1,5 +1,5 @@
 # The setup for online leagues in one line short enough to type, for phones:
-# Google's terminal won't be pasted into there (LeagueHomeSetup.tsx).
+# Google's terminal won't be pasted into there (OnlineStorage.tsx).
 #
 #     curl https://fbgmcloud.vercel.app/m|bash
 site=https://fbgmcloud.vercel.app

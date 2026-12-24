@@ -130,6 +130,7 @@ import {
 } from "./gpu/men.ts";
 import { betweenFrames, timeLeft } from "./betweenFrames.ts";
 import { type Came, runAhead, type Screen } from "./far/aheadOfScreen.ts";
+import { AS_BLACK } from "./far/cardWire.ts";
 import { handsOffNext } from "./handsOff.ts";
 import {
 	COURT_H,
@@ -2408,6 +2409,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			dt,
 			now,
 		);
+		if (screen) {
+			screen.dark = o >= AS_BLACK;
+		}
 		const ballAt = project(cam, moment.ball);
 		say({
 			k: "over",

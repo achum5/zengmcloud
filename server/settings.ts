@@ -28,7 +28,8 @@ export const google: Google = {
 };
 
 // Where the game is played, and its updates are.
-export const site = process.env.GAME_SITE ?? "https://bbgmcloud.vercel.app";
+export const site = env("GAME_SITE");
 // (Cloud Run's own name for this server.)
 export const service = process.env.K_SERVICE ?? "server";
-export const dataDir = env("GAME_DATA_DIR");
+// What the owner's own devices start leagues on it with.
+export const ownerKey = env("OWNER_KEY");

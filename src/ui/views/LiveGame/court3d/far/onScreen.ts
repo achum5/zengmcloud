@@ -1,20 +1,34 @@
+import { meterHere } from "../gpu/setting.ts";
+import { renderTaken } from "../renderTime.ts";
 import { logLine } from "../runLog.ts";
 import {
 	askBeat,
 	beatFrame,
 	makeScreenBeat,
+	makeScreenTurns,
 	restNow,
+	turnsOn,
 	USUAL_BEAT_MS,
 } from "../screenBeat.ts";
 import type { CourtSays } from "../wall.ts";
-import type { CardFrame, CardHere, CardSays, ScreenSays } from "./cardWire.ts";
+import {
+	AS_BLACK,
+	type CardFrame,
+	type CardHere,
+	type CardSays,
+	type ScreenSays,
+} from "./cardWire.ts";
 import { makeNearCard, type Words, wordsOn } from "./nearCard.ts";
 
 // THE FRAMES WORKED OUT AHEAD, PUT ON THE SCREEN: each kept here as it comes
 // from the court's thread (see aheadOfScreen.ts) till the screen gets to its
 // moment - then the card told what was written down for it (see nearCard.ts),
 // what the court said with it heard, and the court told it was seen, and when.
-// All the page does of the game's picture: 2 or 3 ms at the start of a frame.
+//
+// The card told a frame while the one before is up (`ready`), and drawing it
+// then; its turn come, there is only that to put on the canvas. Neither the
+// page's work on it nor the card's has to fit in what is left of its own turn
+// (see nearCard.ts).
 
 // Behind by more than this much of a frame's time: on to the one after (and
 // the one between never seen).
@@ -27,6 +41,8 @@ const ROOM_BYTES = 64 * 1024;
 // came: no list of this page's own that long, held for good after it.)
 const ROOM_MOST_BYTES = 1024 * 1024;
 const LOG_EVERY_MS = 10_000;
+// (A turn begun this much of a frame's time late, or more: a late one.)
+const LATE = 0.4;
 
 type Kept = {
 	at: number;
@@ -37,6 +53,27 @@ type Kept = {
 	says: CourtSays[];
 	asks: boolean;
 	late: boolean;
+	// (Told the card already, its picture ready to be put on the canvas.)
+	ready: boolean;
+	work: number;
+};
+
+// WHY A TURN CAME LATE, as near as the page can tell: its thread busy with
+// something else just before - drawn again (React's), its memory cleared, or
+// what else -, a picture sent the card with the frame told last, or none of
+// these: the browser's own, or the phone's. (How often a picture is sent
+// before one on time told with it: that much of it is chance.)
+const LOOK_MS = 4;
+const LOOK_LATE_MS = 2;
+const BUSY_MS = 4;
+const PICTURE_BYTES = 60_000;
+type Why = "drawn again" | "memory cleared" | "busy" | "pictures" | "none";
+const WHYS: Record<Why, string> = {
+	"drawn again": "the page drawn again",
+	"memory cleared": "its memory cleared",
+	busy: "the page busy",
+	pictures: "pictures sent the card",
+	none: "none of these",
 };
 
 export type OnScreen = {
@@ -75,10 +112,86 @@ export const makeOnScreen = (
 	let stopped = false;
 	let turnAt = -Infinity;
 	let shownAt = -Infinity;
+	// (The screen's turns, and how many since the frame shown last.)
+	const turns = makeScreenTurns();
+	let ons = 0;
+	// (How dark the picture is, as last heard: see broadcastFrames.ts dipOf.)
+	let dark = 0;
 	const hearAll = (m: CourtSays[]) => {
 		for (const said of m) {
+			if (said.k === "over") {
+				dark = said.dip;
+			}
 			hear(said);
 		}
+	};
+
+	// What the page's thread was at since the last turn (looked in on every few
+	// ms, where the frame rate is looked at: see gpu/setting.ts).
+	const looking = meterHere();
+	let lookAt = -Infinity;
+	let busy = 0;
+	let busyTo = -Infinity;
+	let lookNext: ReturnType<typeof setTimeout> | undefined;
+	let clearRef: WeakRef<object> | undefined;
+	const look = () => {
+		const now = performance.now();
+		const late = now - lookAt - LOOK_MS;
+		if (late > LOOK_LATE_MS) {
+			busy += late;
+			busyTo = now;
+		}
+		lookAt = now;
+	};
+	const lookIn = () => {
+		look();
+		lookNext = setTimeout(lookIn, LOOK_MS);
+	};
+	const whys = new Map<Why, number>();
+	const lates: number[] = [];
+	let onTime = 0;
+	let onTimeSent = 0;
+	const looked = (late: boolean, by: number) => {
+		if (!looking) {
+			return;
+		}
+		clearTimeout(lookNext);
+		look();
+		const drawn = renderTaken();
+		const cleared = clearRef !== undefined && clearRef.deref() === undefined;
+		const pictures = near.sent.mips > 0 || near.sent.bytes > PICTURE_BYTES;
+		if (late) {
+			const why: Why =
+				busy >= BUSY_MS && lookAt - busyTo < LOOK_MS
+					? drawn >= busy / 2
+						? "drawn again"
+						: cleared
+							? "memory cleared"
+							: "busy"
+					: pictures
+						? "pictures"
+						: "none";
+			whys.set(why, (whys.get(why) ?? 0) + 1);
+			lates.push(by);
+		} else {
+			onTime += 1;
+			onTimeSent += pictures ? 1 : 0;
+		}
+		clearRef = typeof WeakRef === "function" ? new WeakRef({}) : undefined;
+		busy = 0;
+		lookNext = setTimeout(lookIn, LOOK_MS);
+	};
+	const whysText = () => {
+		if (lates.length === 0) {
+			return "";
+		}
+		const by = lates.sort((a, b) => a - b);
+		return ` (${[...whys]
+			.sort((a, b) => b[1] - a[1])
+			.map(([why, n]) => `${WHYS[why]} ${n}`)
+			.join(
+				", ",
+			)}; ${Math.round(by[by.length >> 1]!)} ms, at the most ${Math.round(by.at(-1)!)}; pictures sent before ${Math.round((100 * onTimeSent) / Math.max(1, onTime))}% of those on time)`;
 	};
 
 	// How it goes, into the log every so often.
@@ -88,6 +201,9 @@ export const makeOnScreen = (
 		skipped: 0,
 		lost: 0,
 		lostLate: 0,
+		black: 0,
+		unready: 0,
+		longest: 0,
 		inHand: 0,
 		least: Infinity,
 		work: 0,
@@ -102,7 +218,7 @@ export const makeOnScreen = (
 		if (tally.seen > 0) {
 			const t = tally;
 			logLine(
-				`on the screen: ${t.seen} frames, ${t.lost} lost (${t.lostLate} not worked out in time, ${t.lost - t.lostLate} the page or the card), ${t.skipped} skipped; in hand ${(t.inHand / t.seen).toFixed(1)}, at the least ${t.least}; the page ${(t.work / t.seen).toFixed(1)} ms a frame, at the most ${Math.round(t.most)}; ${Math.round(t.bytes / t.seen / 1024)} KB a frame, pictures and lists ${(t.big / 1e6).toFixed(1)} MB`,
+				`on the screen: ${t.seen} frames, ${t.lost} lost (${t.lostLate} not worked out in time, ${t.lost - t.lostLate} the page or the card), the longest ${Math.round(t.longest)} ms; ${t.black} more under black, ${lates.length} turns begun late${whysText()}, ${t.skipped} skipped, ${t.unready} not drawn before their turn; in hand ${(t.inHand / t.seen).toFixed(1)}, at the least ${t.least}; the page ${(t.work / t.seen).toFixed(1)} ms a frame, at the most ${Math.round(t.most)}; ${Math.round(t.bytes / t.seen / 1024)} KB a frame, pictures and lists ${(t.big / 1e6).toFixed(1)} MB`,
 			);
 		}
 		Object.assign(tally, {
@@ -111,6 +227,9 @@ export const makeOnScreen = (
 			skipped: 0,
 			lost: 0,
 			lostLate: 0,
+			black: 0,
+			unready: 0,
+			longest: 0,
 			inHand: 0,
 			least: Infinity,
 			work: 0,
@@ -118,15 +237,53 @@ export const makeOnScreen = (
 			bytes: 0,
 			big: 0,
 		});
+		whys.clear();
+		lates.length = 0;
+		onTime = 0;
+		onTimeSent = 0;
 	};
 
 	const letGo = (k: Kept) => {
+		k.ready = false;
+		k.work = 0;
 		k.big = [];
 		k.says = [];
 		if (k.words.i.length * 4 > ROOM_MOST_BYTES * 1.5) {
 			k.words = wordsOn(new ArrayBuffer(ROOM_BYTES));
 		}
 		spare.push(k);
+	};
+	const failed = (error: unknown) => {
+		stopped = true;
+		broke(`its picture on the page: ${String(error)}`);
+	};
+	// (Once what this turn put on the canvas is on its way to the screen: a
+	// message of its own, heard after.)
+	const line = new MessageChannel();
+	let asked = false;
+	const soon = () => {
+		if (!asked && queue[0] && !queue[0].ready) {
+			asked = true;
+			line.port2.postMessage(0);
+		}
+	};
+	line.port1.onmessage = () => {
+		asked = false;
+		const [k] = queue;
+		if (stopped || !k || k.ready) {
+			return;
+		}
+		const began = performance.now();
+		try {
+			near.tell(k, false);
+		} catch (error) {
+			failed(error);
+			return;
+		}
+		k.ready = true;
+		k.work = performance.now() - began;
+		// (The page's own doing for the picture, not something else's.)
+		lookAt += k.work;
 	};
 	const turn = (now: number) => {
 		if (stopped) {
@@ -135,13 +292,21 @@ export const makeOnScreen = (
 		raf = requestAnimationFrame(turn);
 		turnAt = now;
 		beatFrame(beat, now);
+		const on = turnsOn(turns, now, beat.ms);
+		looked(
+			on > 1 || turns.late > beat.ms * LATE,
+			turns.late + Math.max(0, on - 1) * beat.ms,
+		);
 		const [first] = queue;
 		if (!first || first.at > now + beat.ms / 2) {
+			ons += on;
+			soon();
 			return;
 		}
 		if (first.asks) {
 			askBeat(beat, now);
 			if (restNow(beat)) {
+				ons += on;
 				return;
 			}
 		}
@@ -149,23 +314,39 @@ export const makeOnScreen = (
 		try {
 			while (queue.length > 1 && queue[1]!.at <= now - beat.ms * BEHIND) {
 				const k = queue.shift()!;
-				near.tell(k, true);
+				if (!k.ready) {
+					near.tell(k, true);
+				}
 				hearAll(k.says);
 				letGo(k);
 				tally.skipped += 1;
 			}
 			const k = queue.shift()!;
-			near.tell(k, false);
+			const wasDark = dark;
+			if (!k.ready) {
+				near.tell(k, false);
+				tally.unready += 1;
+			}
+			near.show();
 			hearAll(k.says);
 			near.ask();
-			const work = performance.now() - began;
-			// (Longer since the one before it than a frame is up: some lost.)
+			const took = performance.now() - began;
+			lookAt += took;
+			const work = took + k.work;
+			// (More of the screen's turns since the one before it than a frame is
+			// up for: those lost.)
 			const gap = now - shownAt;
-			const due = k.gap;
-			if (gap > due * 1.25 && gap < NOT_DRAWN_MS * 4) {
-				const n = Math.round(gap / due) - 1;
-				tally.lost += n;
-				tally.lostLate += k.late ? n : 0;
+			ons += on;
+			const n = ons - Math.max(1, Math.round(k.gap / beat.ms));
+			ons = 0;
+			if (gap < NOT_DRAWN_MS * 4) {
+				if (wasDark >= AS_BLACK && dark >= AS_BLACK) {
+					tally.black += n;
+				} else {
+					tally.lost += n;
+					tally.lostLate += k.late && n > 0 ? n : 0;
+					tally.longest = Math.max(tally.longest, gap);
+				}
 			}
 			shownAt = now;
 			tally.seen += 1;
@@ -183,9 +364,9 @@ export const makeOnScreen = (
 			});
 			letGo(k);
 			told(now);
+			soon();
 		} catch (error) {
-			stopped = true;
-			broke(`its picture on the page: ${String(error)}`);
+			failed(error);
 		}
 	};
 	raf = requestAnimationFrame(turn);
@@ -205,6 +386,8 @@ export const makeOnScreen = (
 				says: [],
 				asks: false,
 				late: false,
+				ready: false,
+				work: 0,
 			};
 			const long = f.n * 4 > ROOM_MOST_BYTES;
 			if (long) {
@@ -233,6 +416,7 @@ export const makeOnScreen = (
 			k.asks = f.asks;
 			k.late = queue.length === 0 && turnAt >= f.at - USUAL_BEAT_MS / 2;
 			queue.push(k);
+			soon();
 		},
 		says: (m) => {
 			if (m.length === 0) {
@@ -252,6 +436,8 @@ export const makeOnScreen = (
 		stop: () => {
 			stopped = true;
 			cancelAnimationFrame(raf);
+			clearTimeout(lookNext);
+			line.port1.close();
 			queue.length = 0;
 			near.drop();
 		},

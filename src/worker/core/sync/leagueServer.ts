@@ -50,13 +50,17 @@ const STOPPED_IS_NEWS_MS = 24 * 60 * 60_000;
 let transport: SyncTransport | undefined;
 let commissionerKey: string | undefined;
 let simsAsked = 0;
+// It's known to have one, from before the room has said so.
+let expected = false;
 
 export const setupLeagueServer = (
 	next: SyncTransport,
 	key: string | undefined,
+	expect = false,
 ) => {
 	transport = next;
 	commissionerKey = key;
+	expected = expect;
 };
 
 export const setCommissionerKey = (key: string) => {
@@ -65,6 +69,9 @@ export const setCommissionerKey = (key: string) => {
 
 export const leagueServer = (): LeagueServer | undefined =>
 	getSyncEngine()?.getAuthority()?.server;
+
+// Nobody sims this league but its server, whether or not that is up yet.
+export const simmedByServer = () => expected || leagueServer() !== undefined;
 
 export const isCommissioner = () =>
 	commissionerKey !== undefined && leagueServer() !== undefined;
@@ -96,6 +103,7 @@ export const teardownLeagueServer = () => {
 	transport = undefined;
 	commissionerKey = undefined;
 	simsAsked = 0;
+	expected = false;
 	void showDoing().catch(console.error);
 };
 
@@ -131,6 +139,14 @@ const sayStopped = async (stopped: NonNullable<LeagueServer["stopped"]>) => {
 
 // (Told of every change of who is in charge of simming.)
 export const leagueServerChanged = async () => {
+	if (leagueServer() && !expected) {
+		expected = true;
+		const league = await idb.meta.get("leagues", g.get("lid")!);
+		if (league) {
+			league.syncServer = true;
+			await idb.meta.put("leagues", league);
+		}
+	}
 	await showDoing();
 	const stopped = leagueServer()?.stopped;
 	if (stopped && isCommissioner()) {
@@ -269,12 +285,32 @@ export const askServerToCall = async (
 	if (packed.length > LONGEST_ASK) {
 		return { why: "That's more than the league's server can take at once." };
 	}
-	const sims = isPlayoffDayAdvanceCall(type, name) ? 1 : 0;
+	return askAndFollow(
+		"call",
+		packed,
+		conditions,
+		isPlayoffDayAdvanceCall(type, name) ? 1 : 0,
+	);
+};
+
+// A move of this device's own GM (server/orders.ts), the same way.
+export const askServerToMove = (
+	name: string,
+	param: unknown,
+	conditions: Conditions,
+) => askAndFollow(name, param, conditions);
+
+const askAndFollow = async (
+	name: string,
+	param: unknown,
+	conditions: Conditions,
+	sims = 0,
+): Promise<{ value?: unknown; why?: string }> => {
 	const answer = await lock.whileWorkerBusy(async () => {
 		simsAsked += sims;
 		await showDoing();
 		try {
-			const answer = await ask("call", packed);
+			const answer = await ask(name, param);
 			if (answer.ok) {
 				await levelWithRoom();
 			}
@@ -284,7 +320,7 @@ export const askServerToCall = async (
 			await showDoing();
 		}
 	});
-	syncDebugLog("server:answered", { type, name, ok: answer.ok });
+	syncDebugLog("server:answered", { name, ok: answer.ok });
 	if (!answer.ok) {
 		return { why: answer.why };
 	}
@@ -302,6 +338,23 @@ export const askServerToCall = async (
 				? undefined
 				: deserializeChangeset(await decompressSerialized(answer.value)),
 	};
+};
+
+// The league's end, from its commissioner: everything of it in the room goes,
+// which only its server may see to.
+export const endLeagueOnServer = async (code: string) => {
+	// (The room going is no news to this device.)
+	expected = false;
+	const response = await fetch(`${leagueServer()!.url}/end/${code}`, {
+		method: "POST",
+		body: JSON.stringify({ key: commissionerKey }),
+	}).catch(() => undefined);
+	if (!response?.ok) {
+		expected = true;
+		throw new Error(
+			"The league's server isn't answering. Try again in a few minutes.",
+		);
+	}
 };
 
 // Auto play as a commissioner sets it. Undefined: done.

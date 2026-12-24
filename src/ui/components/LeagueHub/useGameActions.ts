@@ -82,8 +82,8 @@ export const useGameActions = (ownGameSimCutoffSeconds: number) => {
 	// greyed out with the reason in its tooltip rather than offered and rejected.
 	const ownGameSim = (isOwnGame: boolean) =>
 		decideOwnGameSim({
-			// (A commissioner's may be any game, but it's the league's server
-			// that sims the next day.)
+			// (A commissioner's may be any game. The league's server plays what
+			// it is asked for before whatever comes after it.)
 			isOwnGame: isOwnGame || mpSyncIsHost,
 			isAuthority: !mpSyncActive || (mpSyncIsHost && !mpSyncServer),
 			connectedAndReady:
@@ -95,7 +95,7 @@ export const useGameActions = (ownGameSimCutoffSeconds: number) => {
 			// game and yours run side by side.
 			simInFlight: !!ownLiveSim,
 			msUntilAutoSim:
-				typeof autoPlayNextRunAt === "number"
+				typeof autoPlayNextRunAt === "number" && !mpSyncServer
 					? autoPlayNextRunAt - now
 					: undefined,
 			cutoffSeconds: ownGameSimCutoffSeconds,

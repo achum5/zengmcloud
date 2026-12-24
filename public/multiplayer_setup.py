@@ -1,18 +1,22 @@
-# Sets up the place where YOUR online leagues meet, in your own Google account.
+# Sets up the server that plays YOUR online leagues, in your own Google account.
 #
-# The game itself is only a web page: nobody else stores your leagues. Run from
-# Google's Cloud Shell (https://shell.cloud.google.com), signed in as you, this
-# makes one new free project of your own and, in it, a small database, sign-in
-# without accounts for the people in your leagues, and the rules that keep
-# everybody else out (firestore.rules, next to this file). No card, no bill:
-# the project is on Google's free plan and has nowhere to send one.
+# The game itself is only a web page: nobody else keeps or runs your leagues.
+# Run from Google's Cloud Shell (https://shell.cloud.google.com), signed in as
+# you, this makes one new project of your own and, in it, a small database,
+# sign-in without accounts for the people in your leagues, the rules that keep
+# everybody else out, and a server that is only up while there is something to
+# play. The server is why Google wants a card. A league normally stays within
+# what Google gives everybody for free each month; there is never more than one
+# server, and Google writes you an email should it cost anything.
 #
-# Run again, it carries on with the same project and puts the newest rules on.
-# To undo it all, delete the project:
+# Run again, it carries on with the same project and puts the newest of it all
+# on. To undo it all, delete the project:
 # https://console.cloud.google.com/cloud-resource-manager
 
 import json
+import os
 import random
+import secrets
 import string
 import subprocess
 import sys
@@ -27,8 +31,8 @@ GAME = sys.argv[3].rstrip("/") if len(sys.argv) > 3 else SITE
 
 
 
-# Where the database is kept: near the person who makes it. The game says where
-# that is, or else it's where Google put the computer this runs on.
+# Where it all is: near the person who makes it. The game says where that is, or
+# else it's where Google put the computer this runs on.
 def nearby():
     try:
         request = urllib.request.Request(
@@ -40,12 +44,12 @@ def nearby():
     except OSError:
         area = ""
     return {
-        "europe": "eur3",
-        "africa": "eur3",
-        "me": "eur3",
+        "europe": "europe-west1",
+        "africa": "europe-west1",
+        "me": "europe-west1",
         "asia": "asia-southeast1",
         "australia": "australia-southeast1",
-    }.get(area, "nam5")
+    }.get(area, "us-central1")
 
 
 PLACE = sys.argv[2] if len(sys.argv) > 2 else nearby()
@@ -57,6 +61,12 @@ FIREBASE = "https://firebase.googleapis.com"
 RULES = "https://firebaserules.googleapis.com/v1"
 IDENTITY = "https://identitytoolkit.googleapis.com"
 DOCUMENTS = "https://firestore.googleapis.com/v1"
+RUN = "https://run.googleapis.com/v2"
+
+# What the server runs on: Node, as its makers put it out. (What it runs there
+# it gets from the game's site by itself, now and with each update.)
+IMAGES = ("docker.io/library/node:24-slim", "mirror.gcr.io/library/node:24-slim")
+BUDGET = 5
 
 
 class Refused(Exception):
@@ -76,12 +86,24 @@ def stop(text):
     sys.exit(1)
 
 
+def typed(prompt):
+    print(prompt, end="", flush=True)
+    with open("/dev/tty") as keyboard:
+        return keyboard.readline().strip()
+
+
 def wait_for_enter(text):
     say()
     say(text)
-    print("Then press Enter here. ", end="", flush=True)
-    with open("/dev/tty") as keyboard:
-        keyboard.readline()
+    typed("Then press Enter here. ")
+
+
+def from_site(path):
+    try:
+        with urllib.request.urlopen(f"{SITE}/{path}", timeout=60) as answer:
+            return answer.read().decode()
+    except OSError as error:
+        raise Refused(0, f"{path}: {error}") from None
 
 
 def gcloud(*args):
@@ -132,16 +154,20 @@ def patiently(action, tries=12, seconds=8):
     raise last
 
 
-def finished(operation, project):
+def finished(operation, project, api=f"{FIREBASE}/v1beta1"):
     while not operation.get("done"):
         time.sleep(2)
-        operation = google("GET", f"{FIREBASE}/v1beta1/{operation['name']}", project)
+        operation = google("GET", f"{api}/{operation['name']}", project)
     if "error" in operation:
         raise Refused(operation["error"].get("code"), json.dumps(operation["error"]))
     return operation.get("response", {})
 
 
 def find_project():
+    # (A project that is there already, for trying this file out.)
+    given = os.environ.get("BBGM_PROJECT")
+    if given:
+        return given
     found = gcloud(
         "projects",
         "list",
@@ -175,16 +201,115 @@ def find_project():
         )
 
 
+def number_of(project):
+    return gcloud("projects", "describe", project, "--format=value(projectNumber)")
+
+
+# The card, which is in what Google calls a billing account.
+def add_billing(project):
+    def there():
+        return (
+            gcloud(
+                "billing",
+                "projects",
+                "describe",
+                project,
+                f"--billing-project={project}",
+                "--format=value(billingEnabled)",
+            )
+            == "True"
+        )
+
+    gcloud(
+        "services",
+        "enable",
+        "cloudbilling.googleapis.com",
+        "billingbudgets.googleapis.com",
+        f"--project={project}",
+    )
+    if patiently(there):
+        return
+    while True:
+        found = gcloud(
+            "billing",
+            "accounts",
+            "list",
+            "--filter=open=true",
+            "--format=value(name.basename(),displayName)",
+            f"--billing-project={project}",
+        )
+        accounts = [line.split("\t") for line in found.splitlines()]
+        if accounts:
+            break
+        wait_for_enter(
+            "Google wants a card for the server. Open this and add one:\n"
+            "https://console.cloud.google.com/billing/create"
+        )
+    account = accounts[0][0]
+    if len(accounts) > 1:
+        say()
+        say("Which card should it be on?")
+        for number, (_, *name) in enumerate(accounts, 1):
+            say(f"  {number}. {''.join(name)}")
+        while True:
+            answer = typed("Type its number and press Enter: ")
+            if answer.isdigit() and 1 <= int(answer) <= len(accounts):
+                account = accounts[int(answer) - 1][0]
+                break
+    say("Putting the project on your card")
+    patiently(
+        lambda: gcloud(
+            "billing",
+            "projects",
+            "link",
+            project,
+            f"--billing-account={account}",
+            f"--billing-project={project}",
+        ),
+        tries=4,
+    )
+    number = number_of(project)
+    try:
+        # (A project just made takes a while to let its owner in.)
+        patiently(
+            lambda: gcloud(
+                "billing",
+                "budgets",
+                "create",
+                f"--billing-account={account}",
+                f"--display-name={NAME}",
+                f"--budget-amount={BUDGET}",
+                f"--threshold-rule=percent={1 / BUDGET}",
+                "--threshold-rule=percent=1.0",
+                f"--filter-projects=projects/{number}",
+                f"--billing-project={project}",
+            ),
+            tries=6,
+            seconds=15,
+        )
+        say(f"Google emails you if it ever costs $1, and again at ${BUDGET}.")
+    except Refused:
+        say(
+            "(Google didn't take the request to email you if it ever costs\n"
+            "anything. You can ask for that yourself:\n"
+            "https://console.cloud.google.com/billing/budgets)"
+        )
+
+
 def add_firebase(project):
     say("Adding Firebase to it")
     gcloud(
         "services",
         "enable",
         "cloudresourcemanager.googleapis.com",
+        "cloudtasks.googleapis.com",
         "firebase.googleapis.com",
         "firebaserules.googleapis.com",
         "firestore.googleapis.com",
+        "iam.googleapis.com",
         "identitytoolkit.googleapis.com",
+        "run.googleapis.com",
+        "storage.googleapis.com",
         f"--project={project}",
     )
 
@@ -217,13 +342,24 @@ def add_firebase(project):
     patiently(there)
 
 
+# Where it is, which is where the rest goes too.
 def add_database(project):
     say("Making the database")
-    try:
-        gcloud(
-            "firestore", "databases", "describe", "--database=(default)", f"--project={project}"
+
+    def place():
+        return gcloud(
+            "firestore",
+            "databases",
+            "describe",
+            "--database=(default)",
+            "--format=value(locationId)",
+            f"--project={project}",
         )
-        return
+
+    try:
+        found = place()
+        # (Two of them are over several of Google's places.)
+        return {"nam5": "us-central1", "eur3": "europe-west1"}.get(found, found)
     except Refused:
         pass
     patiently(
@@ -238,12 +374,31 @@ def add_database(project):
         ),
         tries=6,
     )
+    return PLACE
+
+
+# What has been played goes from the database by itself after some days.
+def clear_up(project):
+    for group in ("control", "orders"):
+        patiently(
+            lambda: gcloud(
+                "firestore",
+                "fields",
+                "ttls",
+                "update",
+                "ttlAt",
+                f"--collection-group={group}",
+                "--enable-ttl",
+                "--async",
+                f"--project={project}",
+            ),
+            tries=6,
+        )
 
 
 def publish_rules(project):
     say("Putting its rules on")
-    with urllib.request.urlopen(f"{SITE}/firestore.rules", timeout=60) as answer:
-        rules = answer.read().decode()
+    rules = from_site("league-server/firestore.rules")
     ruleset = patiently(
         lambda: google(
             "POST",
@@ -358,13 +513,210 @@ def try_it(project, device):
     ask("DELETE", page, None, headers)
 
 
-# What the game needs to find the project from its name alone, for a phone, where
+# (What is there from an earlier time is left as it is.)
+def make(there, make_it):
+    try:
+        gcloud(*there)
+    except Refused:
+        patiently(lambda: gcloud(*make_it), tries=6)
+
+
+# The key it was given before is kept: it is part of the name you know it by.
+# (No letters and numbers that look alike: it gets typed on phones.)
+def find_key(project, place):
+    services = google(
+        "GET", f"{RUN}/projects/{project}/locations/{place}/services", project
+    ).get("services", [])
+    for service in services:
+        for container in service["template"]["containers"]:
+            for variable in container.get("env", []):
+                if variable["name"] == "OWNER_KEY" and variable.get("value"):
+                    return variable["value"]
+    letters = "abcdefghjkmnpqrstuvwxyz23456789"
+    return "".join(secrets.choice(letters) for _ in range(8))
+
+
+def add_server(project, place):
+    sport = json.loads(from_site("league-server/latest.json"))["sport"]
+    code = from_site("league-server/start.mjs")
+    name = f"{sport}-server"
+    bucket = f"{project}-{sport}"
+    queue = f"{sport}-wakes"
+    runner = f"league-server@{project}.iam.gserviceaccount.com"
+    url = f"https://{name}-{number_of(project)}.{place}.run.app"
+
+    say("Making room for full copies of your leagues")
+    make(
+        ("storage", "buckets", "describe", f"gs://{bucket}"),
+        (
+            "storage",
+            "buckets",
+            "create",
+            f"gs://{bucket}",
+            f"--location={place}",
+            "--uniform-bucket-level-access",
+            "--public-access-prevention",
+            f"--project={project}",
+        ),
+    )
+    say("Making its alarm clock")
+    here = (queue, f"--location={place}", f"--project={project}")
+    make(
+        ("tasks", "queues", "describe", *here),
+        (
+            "tasks",
+            "queues",
+            "create",
+            *here,
+            "--max-attempts=-1",
+            "--min-backoff=1s",
+            "--max-backoff=300s",
+        ),
+    )
+    say("Letting the server at these, and at nothing else")
+    make(
+        ("iam", "service-accounts", "describe", runner, f"--project={project}"),
+        (
+            "iam",
+            "service-accounts",
+            "create",
+            "league-server",
+            f"--display-name={NAME}",
+            f"--project={project}",
+        ),
+    )
+    member = f"--member=serviceAccount:{runner}"
+    for role in (
+        "roles/datastore.user",
+        "roles/cloudtasks.enqueuer",
+        "roles/firebaserules.admin",
+    ):
+        patiently(
+            lambda: gcloud(
+                "projects",
+                "add-iam-policy-binding",
+                project,
+                member,
+                f"--role={role}",
+                "--condition=None",
+            )
+        )
+    patiently(
+        lambda: gcloud(
+            "storage",
+            "buckets",
+            "add-iam-policy-binding",
+            f"gs://{bucket}",
+            member,
+            "--role=roles/storage.objectAdmin",
+        )
+    )
+    # (Its own wake-ups come signed as itself.)
+    patiently(
+        lambda: gcloud(
+            "iam",
+            "service-accounts",
+            "add-iam-policy-binding",
+            runner,
+            member,
+            "--role=roles/iam.serviceAccountUser",
+            f"--project={project}",
+        )
+    )
+
+    say("Putting the server on")
+    key = patiently(lambda: find_key(project, place))
+    service = f"projects/{project}/locations/{place}/services/{name}"
+
+    def deploy(image):
+        body = {
+            "template": {
+                "serviceAccount": runner,
+                "timeout": "1800s",
+                "maxInstanceRequestConcurrency": 80,
+                # (Never more than one, so that nothing gone wrong can run up a
+                # bill.)
+                "scaling": {"minInstanceCount": 0, "maxInstanceCount": 1},
+                "containers": [
+                    {
+                        "image": image,
+                        "command": ["node"],
+                        "args": [
+                            "--max-old-space-size=3072",
+                            "--input-type=module",
+                            "-e",
+                            code,
+                        ],
+                        "env": [
+                            {"name": variable, "value": value}
+                            for variable, value in {
+                                "GOOGLE_CLOUD_PROJECT": project,
+                                "COPIES_BUCKET": bucket,
+                                "QUEUE_LOCATION": place,
+                                "QUEUE_NAME": queue,
+                                "WAKE_URL": url,
+                                "SERVICE_ACCOUNT": runner,
+                                "GAME_SITE": SITE,
+                                "OWNER_KEY": key,
+                            }.items()
+                        ],
+                        "resources": {
+                            "limits": {"cpu": "1", "memory": "4Gi"},
+                            "cpuIdle": True,
+                            "startupCpuBoost": True,
+                        },
+                    }
+                ],
+            }
+        }
+        finished(
+            google("PATCH", f"{RUN}/{service}?allowMissing=true", project, body),
+            project,
+            RUN,
+        )
+
+    def deploy_any():
+        for image in IMAGES:
+            try:
+                return deploy(image)
+            except Refused as error:
+                last = error
+        raise last
+
+    patiently(deploy_any, tries=4, seconds=15)
+    # (Open to the web: it checks who calls by itself, server/callers.ts.)
+    patiently(
+        lambda: google(
+            "POST",
+            f"{RUN}/{service}:setIamPolicy",
+            project,
+            {
+                "policy": {
+                    "bindings": [
+                        {"role": "roles/run.invoker", "members": ["allUsers"]}
+                    ]
+                }
+            },
+        )
+    )
+    # (Google turns everybody away from one just made for its first minutes.)
+    patiently(lambda: ask("POST", f"{url}/key", {"key": key}), tries=60, seconds=5)
+    return sport, url, key
+
+
+# What the game needs to find it all from the project's name, for a phone, where
 # nothing can be copied out of here. (None of it is a secret: every league mate's
 # game gets the same. The rules let anybody read this page, and only you write it.)
-def leave_a_note(project, config):
+def leave_a_note(project, config, sport, url):
     page = f"{DOCUMENTS}/projects/{project}/databases/(default)/documents/game/app"
-    fields = {key: {"stringValue": config[key]} for key in ("apiKey", "appId")}
-    patiently(lambda: google("PATCH", page, project, {"fields": fields}))
+    fields = {
+        "apiKey": config["apiKey"],
+        "appId": config["appId"],
+        f"{sport}Server": url,
+    }
+    only = "&".join(f"updateMask.fieldPaths={field}" for field in fields)
+    body = {"fields": {key: {"stringValue": value} for key, value in fields.items()}}
+    patiently(lambda: google("PATCH", f"{page}?{only}", project, body))
 
 
 def main():
@@ -380,27 +732,34 @@ def main():
 
     try:
         project = find_project()
+        add_billing(project)
         add_firebase(project)
-        add_database(project)
+        place = add_database(project)
         publish_rules(project)
         config = add_web_app(project)
         try_it(project, turn_on_sign_in(project, config))
-        leave_a_note(project, config)
+        clear_up(project)
+        sport, url, key = add_server(project, place)
+        leave_a_note(project, config, sport, url)
     except Refused as error:
         stop(
             f"That didn't work. Google said:\n\n{error}\n\n"
             "Run the same line again: it carries on where it stopped."
         )
 
-    parts = [config[key] for key in ("projectId", "apiKey", "appId")]
     say()
-    say("All done. Your online storage is ready. Its name is:")
+    say("If you're new to Google Cloud, you're on a free trial, and Google stops the")
+    say("server when that ends. To keep it, press Activate at the top of this page")
+    say("within 90 days:")
+    say("https://console.cloud.google.com")
     say()
-    say(f"    {project}")
+    say("All done. Your server is ready. Its name is:")
+    say()
+    say(f"    {project}-{key}")
     say()
     say("Go back to the game and type that name, or open this link:")
     say()
-    say(f"    {GAME}/multiplayer_setup#{'~'.join(parts)}")
+    say(f"    {GAME}/multiplayer_setup#{project}-{key}")
     say()
 
 

@@ -1,17 +1,23 @@
-// The league's server, as Cloud Run runs it: one address, POST /wake/<room>,
-// called by the GMs' devices after a move and by Cloud Tasks at the times the
-// server itself asked for (host.ts).
+// The league's server, as Cloud Run runs it. POST /wake/<room> is called by the
+// GMs' devices after a move and by Cloud Tasks at the times the server itself
+// asked for (host.ts). The rest are for whoever has the key they go with:
+// /start/<room> has a league just put online run here from then on, /end/<room>
+// is the end of one, and /key only says whether a key is this server's.
 
 import { setDataElsewhere } from "./shims.ts";
 import "../src/worker/index.ts";
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
 import { Builds, dataFile } from "./builds.ts";
 import { mayWake } from "./callers.ts";
-import { GoogleRoom, NoLeague } from "./google.ts";
+import { GoogleRoom } from "./google.ts";
 import { Storage } from "./googleCalls.ts";
-import { LeagueHost, type WakeReport } from "./host.ts";
+import { LeagueHost, NoLeague, type WakeReport } from "./host.ts";
 import { takeOverHooks } from "./league.ts";
-import { dataDir, google, local, service, site } from "./settings.ts";
+import { isCommissioner, isOwner } from "./key.ts";
+import { putRules } from "./putRules.ts";
+import { google, local, ownerKey, service, site } from "./settings.ts";
+
+declare const __ROOM_RULES: string;
 
 takeOverHooks();
 const files = new Storage(google);
@@ -30,19 +36,39 @@ const waiting = new Map<
 	{ report: Promise<WakeReport>; alarms: number[] }
 >();
 
+const open = (code: string) => {
+	if (up?.code !== code) {
+		const room = new GoogleRoom(google, code);
+		const host = new LeagueHost(room, log);
+		host.othersWait = () => queue.some((next) => next !== code);
+		up = { code, room, host };
+	}
+	return up;
+};
+// Whose turns are next, once what is going on now is done.
+const queue: string[] = [];
+const inTurn = <T>(code: string, run: () => Promise<T>): Promise<T> => {
+	queue.push(code);
+	const done = last.then(() => {
+		queue.shift();
+		return run();
+	});
+	last = done.catch(() => {});
+	// (It may only be waiting for the time something is due.)
+	up?.host.nudge();
+	return done;
+};
+
 const wakeOnce = async (
 	code: string,
 	alarms: readonly number[],
 ): Promise<WakeReport> => {
 	const started = performance.now();
 	const cpu = process.cpuUsage();
-	if (up?.code !== code) {
-		const room = new GoogleRoom(google, code);
-		up = { code, room, host: new LeagueHost(room, log) };
-	}
-	const used = { ...up.room.used };
+	const { room } = open(code);
+	const used = { ...room.used };
 	try {
-		const report = await up.host.wake(alarms);
+		const report = await up!.host.wake(alarms);
 		const { user, system } = process.cpuUsage(cpu);
 		log("wake", {
 			code,
@@ -50,9 +76,9 @@ const wakeOnce = async (
 			ms: Math.round(performance.now() - started),
 			cpuMs: Math.round((user + system) / 1000),
 			mb: Math.round(process.memoryUsage().rss / 1048576),
-			reads: up.room.used.reads - used.reads,
-			writes: up.room.used.writes - used.writes,
-			kb: Math.round((up.room.used.bytes - used.bytes) / 1000),
+			reads: room.used.reads - used.reads,
+			writes: room.used.writes - used.writes,
+			kb: Math.round((room.used.bytes - used.bytes) / 1000),
 		});
 		return report;
 	} catch (error) {
@@ -64,18 +90,14 @@ const wakeOnce = async (
 // (`alarm`: when it was asked for, for one of the league's own.)
 const wake = (code: string, alarm: number | undefined) => {
 	let next = waiting.get(code);
-	if (up?.code === code) {
-		up.host.nudge();
-	}
 	if (!next) {
 		const alarms: number[] = [];
-		const report = last.then(() => {
+		const report = inTurn(code, () => {
 			waiting.delete(code);
 			return wakeOnce(code, alarms);
 		});
 		next = { report, alarms };
 		waiting.set(code, next);
-		last = report.catch(() => {});
 	}
 	if (alarm !== undefined) {
 		next.alarms.push(alarm);
@@ -83,30 +105,61 @@ const wake = (code: string, alarm: number | undefined) => {
 	return next.report;
 };
 
+const end = (code: string, key: string) =>
+	inTurn(code, async () => {
+		const { room } = open(code);
+		try {
+			const { host } = await room.read();
+			if (!isCommissioner(key, host.commissioner)) {
+				return false;
+			}
+			await room.end();
+			log("end", { code });
+			return true;
+		} finally {
+			up = undefined;
+		}
+	});
+
+const start = (code: string, commissioner: string, tid: number) =>
+	inTurn(code, async () => {
+		const { host } = open(code);
+		try {
+			return await host.begin(commissioner, tid);
+		} catch (error) {
+			up = undefined;
+			throw error;
+		}
+	});
+
 // This build, as start.ts knows it (none: it was started by hand).
 const build = process.env.SERVER_BUILD;
-const builds = build
-	? new Builds(
-			files,
-			{ id: process.env.IMAGE_BUILD ?? build, data: [] },
-			service,
-		)
-	: undefined;
+const builds = build ? new Builds(files, site, service) : undefined;
 // Whether a newer one is there for the next server to start with. (With
 // nothing to do for the league: its copy is saved for that one first.)
-const lookForUpdate = async () => {
+let rulesSeenTo = local;
+const lookForUpdate = async (works: boolean) => {
 	if (!builds || !build) {
 		return false;
 	}
 	try {
-		await builds.works(build);
-		if (waiting.size > 0 || !(await builds.look(site, build, dataDir))) {
+		if (works) {
+			await builds.works(build);
+			if (!rulesSeenTo) {
+				rulesSeenTo = true;
+				if (await putRules(google.project, __ROOM_RULES)) {
+					log("rules", {});
+				}
+			}
+		}
+		if (queue.length > 0 || !(await builds.look(build))) {
 			return false;
 		}
 		log("update", { build });
-		const packing = last.then(() => up?.host.packUp());
-		last = packing.catch(() => {});
-		await packing;
+		if (works && up) {
+			const { code, host } = up;
+			await inTurn(code, () => host.packUp());
+		}
 		return true;
 	} catch (error) {
 		// (Looked for again after a later wake-up.)
@@ -119,6 +172,64 @@ const goDown = () => {
 	server.closeIdleConnections();
 };
 
+const readBody = async (request: IncomingMessage): Promise<any> => {
+	let text = "";
+	for await (const chunk of request.setEncoding("utf8")) {
+		text += chunk;
+		if (text.length > 10_000) {
+			return {};
+		}
+	}
+	try {
+		return JSON.parse(text) ?? {};
+	} catch {
+		return {};
+	}
+};
+
+const answerTo = async (
+	request: IncomingMessage,
+): Promise<{ status: number; body?: unknown; woke?: boolean }> => {
+	const [, what, code, alarm] =
+		/^\/(\w+)(?:\/([\w-]{1,100}))?(?:\?at=(\d{1,15}))?$/.exec(
+			request.url ?? "",
+		) ?? [];
+	if (request.method !== "POST") {
+		return { status: 404 };
+	}
+	if (what === "wake" && code) {
+		if (!local && !(await mayWake(request.headers.authorization, google))) {
+			return { status: 401 };
+		}
+		const body = await wake(
+			code,
+			alarm === undefined ? undefined : Number(alarm),
+		);
+		return { status: 200, body, woke: true };
+	}
+	const { key, commissioner, tid } = await readBody(request);
+	if (what === "key" && !code) {
+		return { status: isOwner(key, ownerKey) ? 200 : 403 };
+	}
+	if (what === "start" && code) {
+		if (!isOwner(key, ownerKey)) {
+			return { status: 403 };
+		}
+		if (!/^[\da-f]{64}$/.test(commissioner) || !Number.isInteger(tid)) {
+			return { status: 400 };
+		}
+		const why = await start(code, commissioner, tid);
+		if (why !== undefined) {
+			return { status: 409, body: { why } };
+		}
+		return { status: 200, body: await wake(code, undefined), woke: true };
+	}
+	if (what === "end" && code) {
+		return { status: (await end(code, key)) ? 200 : 403 };
+	}
+	return { status: 404 };
+};
+
 const server = createServer(async (request, response) => {
 	response.setHeader("Access-Control-Allow-Origin", "*");
 	response.setHeader("Access-Control-Allow-Headers", "Authorization");
@@ -129,32 +240,25 @@ const server = createServer(async (request, response) => {
 	if (request.method === "OPTIONS") {
 		return answer(204);
 	}
-	const [, code, alarm] =
-		/^\/wake\/([\w-]{1,100})(?:\?at=(\d{1,15}))?$/.exec(request.url ?? "") ??
-		[];
-	if (request.method !== "POST" || !code) {
-		return answer(404);
-	}
-	if (!local && !(await mayWake(request.headers.authorization, google))) {
-		return answer(401);
-	}
 	try {
-		const report = await wake(
-			code,
-			alarm === undefined ? undefined : Number(alarm),
-		);
-		if (await lookForUpdate()) {
+		const { status, body, woke } = await answerTo(request);
+		if (woke && (await lookForUpdate(true))) {
 			response.setHeader("Connection", "close");
 			response.on("finish", goDown);
 		}
-		answer(200, report);
+		answer(status, body);
 	} catch (error) {
 		if (error instanceof NoLeague) {
 			// (And Cloud Tasks stays away.)
 			return answer(204);
 		}
-		// (Cloud Tasks comes again.)
-		console.error("Wake failed", error);
+		// (Cloud Tasks comes again. What went wrong may be put right in the next
+		// build.)
+		console.error("It failed", error);
+		if (await lookForUpdate(false)) {
+			response.setHeader("Connection", "close");
+			response.on("finish", goDown);
+		}
 		answer(500);
 	}
 });

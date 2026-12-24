@@ -10,13 +10,15 @@ import {
 } from "../../tools/lib/jsonUrls.ts";
 import { sportFunctions } from "../../tools/lib/rolldownPlugins/sportFunctions.ts";
 
-const PROGRAMS = ["league", "room", "robots", "commissioner", "check", "door"];
+const PROGRAMS = ["league", "room", "robots", "commissioner", "check"];
 
 // (The game's data files are the server's, which server/build.ts has made.)
-const data = await readdir("build/server/data");
+const data = await readdir("build/server/site/gen");
 const hashes = Object.fromEntries(
 	jsonKeys.map((key) => {
-		const named = new RegExp(`^${JSON_FILENAMES[key]}-([0-9a-f]+)\\.json$`);
+		const named = new RegExp(
+			String.raw`^${JSON_FILENAMES[key]}-([\da-f]+)\.json$`,
+		);
 		return [key, data.map((name) => named.exec(name)?.[1]).find(Boolean)];
 	}),
 );

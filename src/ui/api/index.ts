@@ -15,6 +15,7 @@ import type {
 } from "../../common/types.ts";
 import { crossTabEmitter } from "../util/crossTabEmitter.ts";
 import { ads } from "../util/ads.ts";
+import { clearStoredSync } from "../util/autoReconnectSync.ts";
 import { analyticsEvent } from "../util/analyticsEvent.ts";
 import { requestPersistentStorage } from "../util/requestPersistentStorage.tsx";
 import {
@@ -243,6 +244,7 @@ const api = {
 	getRememberedGraphParams,
 	initAds,
 	initGold,
+	leftOnlineLeague: clearStoredSync,
 	mergeGames,
 	newLid,
 	openWatchedGame,

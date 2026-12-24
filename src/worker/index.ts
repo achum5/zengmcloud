@@ -15,7 +15,13 @@ import {
 	isSimAuthorityLockedCall,
 	PLAY_MENU_SIM_AUTHORITY_EXEMPT,
 } from "./core/sync/actionLabels.ts";
-import { askServerToCall, isCommissioner } from "./core/sync/leagueServer.ts";
+import { playGameOnServer } from "./core/sync/gameOnServer.ts";
+import {
+	askServerToCall,
+	isCommissioner,
+	leagueServer,
+	simmedByServer,
+} from "./core/sync/leagueServer.ts";
 import {
 	decideOwnGameSimCall,
 	isOwnGameSimCall,
@@ -112,6 +118,7 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"connectSharedLeague",
 	"deleteSyncRoom",
 	"disconnectSharedLeague",
+	"endLeagueOnServer",
 	// An online league looked at from its link, downloaded (as a league of its
 	// own, not the open one), and its team taken: none of it is a change to the
 	// open league.
@@ -556,34 +563,12 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 				return true;
 			};
 
-			// The league has a server of its own, and this device is one of its
-			// commissioners: the server does it (core/sync/leagueServer.ts). A
-			// game to watch is played here, as a league mate's own is.
-			if (
-				simAuthorityLocked &&
-				isCommissioner() &&
-				!(type === "actions" && name === "liveGame")
-			) {
-				if (waitsForLiveGame()) {
-					return undefined;
-				}
-				const { value, why } = await askServerToCall(
-					type,
-					name,
-					param,
-					conditions,
-				);
-				if (why !== undefined) {
-					syncDebugLog("api:guard-refused", { type, name, step: "server" });
-					turnedDownByServer(why);
-				}
-				return value;
-			}
-
-			// One carve-out: your OWN team's single game. A one-gid sim is a
-			// disjoint slice of the day and simDayClaimPolicy's fence refuses any
-			// overlapping claim atomically, so this cannot double-sim a game
-			// whatever the UI allows. See core/sync/ownGameSimGate.ts.
+			// One carve-out from who may sim: your OWN team's single game. A
+			// one-gid sim is a disjoint slice of the day and simDayClaimPolicy's
+			// fence refuses any overlapping claim atomically, so this cannot
+			// double-sim a game whatever the UI allows. See
+			// core/sync/ownGameSimGate.ts. (And for a commissioner of a league
+			// with a server of its own, any game: see right below.)
 			let ownGameSimAllowed = false;
 			if (
 				simAuthorityLocked &&
@@ -610,6 +595,38 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 				}
 			}
 
+			// The league has a server of its own: that plays every game
+			// (core/sync/gameOnServer.ts), and does whatever else a commissioner
+			// asks for (core/sync/leagueServer.ts).
+			if (ownGameSimAllowed && leagueServer()) {
+				const { why } = await playGameOnServer(
+					param,
+					name === "liveGame",
+					conditions,
+				);
+				if (why !== undefined) {
+					syncDebugLog("api:guard-refused", { type, name, step: "server" });
+					turnedDownByServer(why);
+				}
+				return undefined;
+			}
+			if (simAuthorityLocked && isCommissioner()) {
+				if (waitsForLiveGame()) {
+					return undefined;
+				}
+				const { value, why } = await askServerToCall(
+					type,
+					name,
+					param,
+					conditions,
+				);
+				if (why !== undefined) {
+					syncDebugLog("api:guard-refused", { type, name, step: "server" });
+					turnedDownByServer(why);
+				}
+				return value;
+			}
+
 			if (
 				simAuthorityLocked &&
 				!syncEngine.isAuthority() &&
@@ -626,7 +643,9 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 				showRefusal(
 					{
 						type: "error",
-						text: `${holder} is in charge of simming.${syncEngine.getAuthority()?.server ? "" : " Go to Multiplayer to sim here."}`,
+						text: simmedByServer()
+							? "The league's server is in charge of simming."
+							: `${holder} is in charge of simming. Go to Multiplayer to sim here.`,
 						persistent: true,
 					},
 					conditions,

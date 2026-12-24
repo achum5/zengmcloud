@@ -27,6 +27,7 @@ import {
 import {
 	captureChangeset,
 	isDeviceLocal,
+	summarizeChangesetForRefresh,
 	type SyncChange,
 } from "../src/worker/core/sync/changeset.ts";
 import { setAfterActionHook } from "../src/worker/core/sync/afterActionHook.ts";
@@ -35,6 +36,7 @@ import {
 	setLiveHoldHook,
 	type ClockGameSimmed,
 } from "../src/worker/core/sync/liveBroadcastHook.ts";
+import { releaseLiveSimNotifications } from "../src/worker/core/sync/liveSimNotificationHold.ts";
 import { setRoomAutoPlay } from "../src/worker/core/sync/roomAutoPlayClock.ts";
 import { everyTeamReadyFor } from "../src/worker/core/sync/draftReady.ts";
 import {
@@ -48,7 +50,11 @@ import {
 } from "../src/worker/core/sync/simDayClaimPolicy.ts";
 import { setServerFence } from "../src/worker/core/sync/simDayFence.ts";
 import { setFaBoardsAsker } from "../src/worker/core/sync/faBoard.ts";
-import { layLeague, readOwn } from "../src/worker/core/sync/leagueCopy.ts";
+import {
+	COPY_FORMAT,
+	layLeague,
+	packLeague,
+} from "../src/worker/core/sync/leagueCopy.ts";
 import type {
 	DraftReadyEntry,
 	FaBoardEntry,
@@ -198,6 +204,15 @@ const layOut = ({ db, stores }: Layout) =>
 	});
 
 const emptyDatabase = async () => {
+	(idb as any).meta ??= await connectMeta();
+	await idb.meta.put("leagues", {
+		lid: SERVER_LID,
+		name: "",
+		tid: 0,
+		phaseText: "",
+		teamName: "",
+		teamRegion: "",
+	});
 	idb.cache?.stopAutoFlush();
 	(idb.league as any)?.close();
 	(idb as any).league = undefined;
@@ -233,15 +248,6 @@ export const packCopy = async (version: number) => {
 
 export const openCopy = async (packed: Uint8Array): Promise<number> => {
 	await emptyDatabase();
-	(idb as any).meta ??= await connectMeta();
-	await idb.meta.put("leagues", {
-		lid: SERVER_LID,
-		name: "",
-		tid: 0,
-		phaseText: "",
-		teamName: "",
-		teamRegion: "",
-	});
 	const lines = (await promisify(gunzip)(packed)).toString("utf8").split("\n");
 	const laidOut: Layout = JSON.parse(lines[0]!);
 	if (laidOut.db > LEAGUE_DATABASE_VERSION) {
@@ -269,22 +275,45 @@ export const openCopy = async (packed: Uint8Array): Promise<number> => {
 	return version;
 };
 
-// The copy the devices keep in the room for each other (leagueCopy.ts), in
-// place of the one that is open, with what that has of its own.
+// The copy the devices take the league from (leagueCopy.ts), in place of the one
+// that is open, with what that has of its own - or, given whose team it is to
+// go by, as a league new here.
 export const openDevicesCopy = async ({
 	version,
 	pieces,
 	room,
+	userTid = g.get("userTid"),
+	own,
 }: {
 	version: number;
 	pieces: AsyncIterator<Uint8Array>;
 	room: string;
+	userTid?: number;
+	own?: Record<string, unknown[]>;
 }) => {
-	const own = await readOwn(idb.league);
-	const userTid = g.get("userTid");
 	await emptyDatabase();
 	await layLeague({ lid: SERVER_LID, pieces, version, room, userTid, own });
 	await openUp(version);
+};
+
+export type DevicesCopy = {
+	version: number;
+	pieces: Uint8Array[];
+	format: number;
+	database: number;
+};
+
+// The league as the devices take it.
+export const packDevicesCopy = async (
+	version: number,
+): Promise<DevicesCopy> => {
+	await idb.cache.flush();
+	return {
+		version,
+		pieces: await packLeague(idb.league),
+		format: COPY_FORMAT,
+		database: LEAGUE_DATABASE_VERSION,
+	};
 };
 
 // The database is there: the league in it, at this version.
@@ -295,6 +324,8 @@ const openUp = async (version: number) => {
 	await tx.done;
 
 	idb.league = db;
+	// (Another league's may be what's there.)
+	helpers.resetG();
 	g.setWithoutSavingToDB("lid", SERVER_LID);
 	idb.cache = new Cache();
 	await idb.cache.fill();
@@ -322,6 +353,22 @@ export const applyVersion = async (
 	if (outcome !== "apply") {
 		throw new Error(`Version ${version} did not apply: ${outcome}`);
 	}
+	// (What the game goes by comes from the league as it is now, as on any
+	// device: refreshAfterApply.)
+	const { touchedGameAttributes, touchedSeason } =
+		summarizeChangesetForRefresh(changeset);
+	if (touchedSeason) {
+		const season = await idb.cache.gameAttributes.get("season");
+		await idb.cache.flush();
+		await idb.cache.fill(season!.value as number);
+		idb.cache.stopAutoFlush();
+		local.playerOvrMeanStdStale = true;
+	}
+	if (touchedGameAttributes) {
+		await league.loadGameAttributes();
+	}
+	local.seasonLeaders = undefined;
+	local.minFractionDiffs = undefined;
 	changeTracker.reset();
 };
 
@@ -391,6 +438,10 @@ export const play = async (
 		sim.playOneDayAtATime(undefined);
 		cleanupAutoPlay();
 		local.playingUntilEndOfRound = false;
+		// (A game somebody watches is theirs to watch from here.)
+		local.liveSimGid = undefined;
+		local.liveSimRatingsStatsPopoverPlayers = undefined;
+		releaseLiveSimNotifications();
 	}
 	captured.push(...(await captureChangeset()).changes);
 	await idb.cache.flush();

@@ -265,3 +265,6 @@ export const cardHow = (forced: boolean) => ({
 	preserveDrawingBuffer: false,
 	failIfMajorPerformanceCaveat: !forced,
 });
+
+// A picture dipped this far: as good as black - what goes by of it, not seen.
+export const AS_BLACK = 0.98;

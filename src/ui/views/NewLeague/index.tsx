@@ -56,12 +56,8 @@ import { getHashOption } from "./getHashOption.ts";
 import { orderBy } from "../../../common/utils.ts";
 import { analyticsEventLocal } from "../../../common/analyticsEventLocal.ts";
 import { choice } from "../../../common/random.ts";
-import { newLeagueCode } from "../../../common/leagueInvite.ts";
 import { getLeagueHome } from "../../util/leagueHome.ts";
-import {
-	setNextLeagueOnline,
-	takeNextLeagueOnline,
-} from "../../util/nextLeagueOnline.ts";
+import { takeNextLeagueOnline } from "../../util/nextLeagueOnline.ts";
 import { realContinents } from "../../../common/geographicCoordinates.ts";
 import type {
 	NewLeagueSettings,
@@ -69,12 +65,14 @@ import type {
 } from "../../../worker/views/settings.ts";
 import { analyticsEvent } from "../../util/analyticsEvent.ts";
 import { ProgressBarText } from "../../components/ProgressBarText.tsx";
+import { ServerField } from "../../components/ServerField.tsx";
 import { PopText } from "../../components/PopText.tsx";
 import { NextPrevButtons } from "../../components/NextPrevButtons.tsx";
 import { confirm } from "../../util/confirm.tsx";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import {
 	clearStoredSync,
+	newOnlineLeague,
 	setStoredSync,
 } from "../../util/autoReconnectSync.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
@@ -873,7 +871,7 @@ const NewLeague = (props: View<"newLeague">) => {
 	const [online, setOnline] = useState(
 		() => props.lid === undefined && takeNextLeagueOnline(),
 	);
-	const [home] = useState(getLeagueHome);
+	const [home, setHome] = useState(getLeagueHome);
 	const notSetUp = online && !home;
 	const [gmName, setGmName] = useState("");
 	useEffect(() => {
@@ -1171,12 +1169,7 @@ const NewLeague = (props: View<"newLeague">) => {
 			// (A stored session here is one a league that had this lid before left.)
 			if (online && home) {
 				await toWorker("main", "setSyncDeviceName", gmName);
-				setStoredSync(lid, {
-					code: newLeagueCode(),
-					firebaseConfig: home,
-					isHost: true,
-					pendingJoin: true,
-				});
+				setStoredSync(lid, newOnlineLeague(home));
 			} else {
 				clearStoredSync(lid);
 			}
@@ -1635,31 +1628,10 @@ const NewLeague = (props: View<"newLeague">) => {
 							</button>
 						))}
 					</div>
-					{notSetUp ? (
-						<>
-							<p>
-								<b className="text-danger">Not set up yet!</b> Before you can
-								create a multiplayer league, you need a place online to store
-								it. It's free, and you only have to set it up once.
-							</p>
-							<a
-								href="/multiplayer"
-								className="btn btn-lg btn-primary"
-								onClick={() => {
-									setNextLeagueOnline(true);
-								}}
-							>
-								Set it up
-							</a>
-						</>
-					) : online ? (
-						<p>
-							Create your league like any other. After that, you'll get a link
-							to send to your friends.
-						</p>
-					) : null}
-					<div className={notSetUp ? "d-none" : "row"}>
+					<div className="row">
 						<div className="col-sm-6">
+							{online ? <ServerField home={home} setHome={setHome} /> : null}
+
 							<div className="mb-3">
 								<label className="form-label" htmlFor="new-league-name">
 									League name
@@ -1695,9 +1667,6 @@ const NewLeague = (props: View<"newLeague">) => {
 											setGmName(event.target.value);
 										}}
 									/>
-									<div className="text-body-secondary mt-1">
-										This is how your friends will see you in the league.
-									</div>
 								</div>
 							) : null}
 

@@ -18,12 +18,17 @@ import {
 	type Said,
 } from "../src/common/leagueServer.ts";
 import type { SyncedAutoPlay } from "../src/common/types.ts";
+import type { OnlineAbout } from "../src/common/onlineLeague.ts";
+import { leagueAbout } from "../src/worker/core/sync/roomKeeper.ts";
 import type { SimDayClaimDoc } from "../src/worker/core/sync/simDayClaimPolicy.ts";
 import { stepForServer } from "../src/worker/core/sync/draftReady.ts";
 import type {
 	DraftReadyEntry,
 	FaBoardEntry,
 } from "../src/worker/core/sync/types.ts";
+import { readOwn } from "../src/worker/core/sync/leagueCopy.ts";
+import { idb } from "../src/worker/db/index.ts";
+import { g } from "../src/worker/util/index.ts";
 import {
 	heldUp,
 	look,
@@ -51,9 +56,11 @@ import {
 	openCopy,
 	openDevicesCopy,
 	packCopy,
+	packDevicesCopy,
 	play,
 	restStatus,
 	setAutoPlay,
+	type DevicesCopy,
 	type Played,
 } from "./league.ts";
 import { playOrder, type Order } from "./orders.ts";
@@ -69,8 +76,12 @@ export type HostState = {
 	stopped?: LeagueServer["stopped"];
 	// What the devices were last told of all this, hashed.
 	told?: string;
-	// The newest full copy of the league.
-	copy: { version: number; path: string; before?: string };
+	// The newest full copy of the league, and when it was made.
+	copy: { version: number; path: string; before?: string; at?: number };
+	// And the devices' (leagueCopy.ts), when it was the server that made it.
+	door?: { version: number; at: number };
+	// What the league's link says it is up to.
+	about?: string;
 	// The wake-up already asked for.
 	wakeAt?: number;
 	// What a server just started had in front of it, and how many have: one
@@ -107,7 +118,11 @@ export type Tell = {
 	server: Omit<LeagueServer, "url">;
 };
 
+// The league isn't there any more, or not yet.
+export class NoLeague extends Error {}
+
 export interface Room {
+	// (NoLeague: no server runs it.)
 	read(): Promise<RoomNow>;
 	fetchVersion(
 		version: number,
@@ -117,11 +132,16 @@ export interface Room {
 	fetchCopy(path: string): Promise<Uint8Array>;
 	saveCopy(version: number, packed: Uint8Array): Promise<string>;
 	dropCopy(path: string): Promise<void>;
-	// The copy the devices keep in the room for each other, if there is one.
+	// The copy the devices take the league from, if there is one.
 	devicesCopy(): Promise<
 		| { version: number; pieces: AsyncIterator<Uint8Array>; room: string }
 		| undefined
 	>;
+	// A new one, in the last one's place. (False: somebody else's is newer.)
+	putDevicesCopy(copy: DevicesCopy): Promise<boolean>;
+	putAbout(about: OnlineAbout): Promise<void>;
+	// The room's first host document. False: it has one.
+	begin(host: HostState): Promise<boolean>;
 	// The teams' ready-ups, for what the league does once all of them are.
 	readyUps(): Promise<Record<string, DraftReadyEntry | null>>;
 	// The free agents each team is after, for the next day of free agency.
@@ -138,6 +158,16 @@ export interface Room {
 // the last one: opening the league goes through them all.
 const COPY_EVERY_VERSIONS = 40;
 const COPY_EVERY_BYTES = 6_000_000;
+// The devices' is made anew less often: it takes longer, and is only for one
+// that is new, or has been away.
+const DOOR_EVERY_VERSIONS = 120;
+// What the league has changed is only kept for days (syncRetention.ts). So once
+// a day, whatever else goes on, the server sees to it that both copies have it
+// all.
+const DAY_MS = 24 * 60 * 60_000;
+const DAILY_AT_MS = 10 * 60 * 60_000;
+const nextDaily = (now: number) =>
+	Math.floor((now + DAY_MS - DAILY_AT_MS) / DAY_MS) * DAY_MS + DAILY_AT_MS;
 // Google puts a server nobody has called for this long to sleep, and one
 // asleep takes seconds to be up: it's woken this much before its time.
 const ASLEEP_AFTER_MS = 10 * 60_000;
@@ -145,8 +175,6 @@ const EARLY_MS = 8000;
 // Closer than this, it stays up for what is next. (A wake-up can come a little
 // early, and one that went back to sleep then would have none on its way.)
 const SOON_MS = EARLY_MS + 5000;
-// Asked for a wake-up at most this far ahead (Cloud Tasks takes 30 days).
-const FARTHEST_MS = 7 * 24 * 60 * 60_000;
 const MOVES_AT_ONCE = 50;
 const CANT_PLAY = "The game couldn't play that move.";
 // A move that has brought down this many servers in a row is refused, and a
@@ -163,6 +191,17 @@ const BEING_PLAYED_MS = 3000;
 // down.
 const AWAKE_FOR_MS = 15 * 60_000;
 const SAFETY_MS = 60_000;
+// With another league of the same owner's waiting, after this long.
+const TURN_MS = 10_000;
+
+const isOld = (
+	copy: { version: number; at?: number } | undefined,
+	version: number,
+	most: number,
+) =>
+	version > (copy?.version ?? -1) &&
+	(version >= (copy?.version ?? -Infinity) + most ||
+		Date.now() > (copy?.at ?? 0) + DAY_MS - 60 * 60_000);
 
 const inOrder = (value: unknown) =>
 	JSON.stringify(value, (_key, v) =>
@@ -223,6 +262,9 @@ export class LeagueHost {
 	private autoPlayOn = false;
 	private stopWaiting: (() => void) | undefined;
 
+	// Whether another league waits for this server.
+	othersWait = () => false;
+
 	private room: Room;
 	private log: (event: string, data: Record<string, unknown>) => void;
 	private pause: (ms: number) => Promise<unknown>;
@@ -273,9 +315,73 @@ export class LeagueHost {
 			throw new Error(`Version ${version} can't be read`);
 		}
 		this.throwAway();
-		await openDevicesCopy(copy);
+		await openDevicesCopy({ ...copy, own: await readOwn(idb.league) });
 		this.at = copy.version;
 		this.unsavedVersions = COPY_EVERY_VERSIONS;
+	}
+
+	// A league a device has just put online, from the copy of it that device has
+	// made: from here on it is the server's to run, for whoever has the key this
+	// is the hash of. What is in the way, if anything is.
+	async begin(
+		commissioner: string,
+		userTid: number,
+	): Promise<"not here yet" | "somebody else's" | undefined> {
+		const already = async () => {
+			const { host } = await this.room.read();
+			return host.commissioner === commissioner ? undefined : "somebody else's";
+		};
+		try {
+			return await already();
+		} catch (error) {
+			if (!(error instanceof NoLeague)) {
+				throw error;
+			}
+		}
+		const copy = await this.room.devicesCopy();
+		if (!copy) {
+			return "not here yet";
+		}
+		this.throwAway();
+		await openDevicesCopy({ ...copy, userTid });
+		const { version } = copy;
+		const at = Date.now();
+		const path = await this.room.saveCopy(version, await packCopy(version));
+		const begun = await this.room.begin({
+			n: 0,
+			commissioner,
+			copy: { version, path, at },
+			door: { version, at },
+		});
+		if (!begun) {
+			// (Asked twice, the second time while the first was at it.)
+			this.throwAway();
+			await this.room.dropCopy(path);
+			return already();
+		}
+		this.at = version;
+		this.unsavedVersions = 0;
+		this.unsavedBytes = 0;
+	}
+
+	// The copy the league's link gives, and what the link says of the league.
+	private async renewDoor(
+		{ door, about }: HostState,
+		version: number,
+	): Promise<Pick<HostState, "door" | "about">> {
+		const after = { door, about };
+		const upTo = `${g.get("season")} ${g.get("phase")}`;
+		if (upTo !== about) {
+			await this.room.putAbout(await leagueAbout());
+			after.about = upTo;
+		}
+		if (isOld(door, version, DOOR_EVERY_VERSIONS)) {
+			const at = Date.now();
+			await this.room.putDevicesCopy(await packDevicesCopy(version));
+			after.door = { version, at };
+			this.log("door", { version, ms: Date.now() - at });
+		}
+		return after;
 	}
 
 	// (A copy with changes the room hasn't got is never played on.)
@@ -387,6 +493,7 @@ export class LeagueHost {
 	async wake(alarms: readonly number[] = []): Promise<WakeReport> {
 		const report: WakeReport = { did: [], version: 0, conflicts: 0 };
 		const awakeTill = Date.now() + AWAKE_FOR_MS;
+		const turnTill = Date.now() + TURN_MS;
 		askTheRoom(this.room, () => this.autoPlayOn);
 		// What is due but can't be simmed as the league stands at this version.
 		let held: { version: number; why: string; till: number } | undefined;
@@ -460,7 +567,7 @@ export class LeagueHost {
 				continue;
 			}
 
-			if (host.sim && Date.now() < awakeTill) {
+			if (host.sim && Date.now() < (this.othersWait() ? turnTill : awakeTill)) {
 				letGo(looked?.due);
 				report.conflicts += (await this.playNextDay(now, report)) ? 0 : 1;
 				continue;
@@ -531,7 +638,11 @@ export class LeagueHost {
 			}
 			if (host.sim) {
 				next = Date.now() + 1000;
-			} else if (next !== undefined && next < Date.now() + SOON_MS) {
+			} else if (
+				next !== undefined &&
+				next < Date.now() + SOON_MS &&
+				!this.othersWait()
+			) {
 				await this.waitTill(next);
 				held = undefined;
 				continue;
@@ -542,29 +653,25 @@ export class LeagueHost {
 
 			// The next wake-up is asked for BEFORE saying this one is done, so one
 			// is always on its way.
-			const nextAt =
-				next === undefined
-					? undefined
-					: Math.ceil(Math.min(next, Date.now() + FARTHEST_MS));
+			const nextAt = Math.ceil(
+				Math.min(next ?? Infinity, nextDaily(Date.now() + SOON_MS)),
+			);
 			// (Asked for already - unless that one came long before its time, and is
 			// what this is: then there's none left.)
-			const tooEarly = nextAt !== undefined && alarms.includes(nextAt);
-			if (nextAt !== undefined && (nextAt !== room.host.wakeAt || tooEarly)) {
+			const tooEarly = alarms.includes(nextAt);
+			if (nextAt !== room.host.wakeAt || tooEarly) {
 				await this.room.wakeAt(nextAt, {
 					again: tooEarly,
 					early: nextAt - Date.now() > ASLEEP_AFTER_MS ? EARLY_MS : 0,
 				});
 			}
-			if (nextAt === undefined) {
-				delete host.wakeAt;
-			} else {
-				host.wakeAt = nextAt;
-			}
+			host.wakeAt = nextAt;
 			const oldCopy = host.copy.before;
 			const copying =
 				(this.packing && this.unsavedVersions > 0) ||
 				this.unsavedVersions >= COPY_EVERY_VERSIONS ||
-				this.unsavedBytes >= COPY_EVERY_BYTES;
+				this.unsavedBytes >= COPY_EVERY_BYTES ||
+				isOld(host.copy, room.version, COPY_EVERY_VERSIONS);
 			if (copying) {
 				const packed = await packCopy(room.version);
 				// (The one before stays till the next: somebody may be opening it.)
@@ -572,8 +679,13 @@ export class LeagueHost {
 					version: room.version,
 					path: await this.room.saveCopy(room.version, packed),
 					before: host.copy.path,
+					at: Date.now(),
 				};
 				report.did.push(`copy ${Math.round(packed.length / 1000)} kB`);
+			}
+			// (Not in the middle of something: it can wait.)
+			if (!host.sim && !this.othersWait()) {
+				Object.assign(host, await this.renewDoor(host, room.version));
 			}
 			const news = toTell(now).told !== host.told;
 			if ((news || !same(host, room.host)) && !(await this.save(now))) {
@@ -648,11 +760,20 @@ export class LeagueHost {
 				}
 				answers.push({ id, answer });
 			}
-		});
+		}, now.simDay);
 		if (broke) {
 			// (Again from the room, without it.)
 			this.throwAway();
 			return true;
+		}
+		if (await this.waitsForTheirs(played)) {
+			return true;
+		}
+		const version = now.version + played.payloads.length;
+		for (const { answer } of answers) {
+			if (answer.ok) {
+				answer.version = version;
+			}
 		}
 		if (!(await this.savePlayed(now, "server.moves", played, answers))) {
 			return false;

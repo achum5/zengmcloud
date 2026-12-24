@@ -6,6 +6,7 @@ import {
 	pushSupported,
 	restorePushNotifications,
 } from "../util/pushNotifications.ts";
+import { ActionButton } from "./ActionButton.tsx";
 
 type PushPermission = "default" | "denied" | "granted";
 
@@ -58,64 +59,38 @@ export const PhoneNotifications = () => {
 	};
 
 	return (
-		<div className="mt-4">
-			<div>
-				<h2 className="fs-4">Phone notifications</h2>
-				<p className="text-body-secondary">
-					Push alerts to your phone when the app is closed.
-				</p>
-
-				{!pushConfigured() ? (
-					<div className="alert alert-warning mb-0">
-						Push notifications aren't set up on the server yet. See{" "}
-						<code>docs/PUSH_NOTIFICATIONS_SETUP.md</code>.
-					</div>
-				) : !pushSupport ? (
-					<div className="alert alert-warning mb-0">
-						This browser can't do push notifications. On iPhone, tap{" "}
-						<b>Share → Add to Home Screen</b>, then open ZenGM from the new icon
-						and come back here.
-					</div>
-				) : pushPermission === "granted" ? (
-					<div className="d-flex flex-wrap align-items-center gap-2">
-						<span className="text-success">
-							Notifications are on for this device.
-						</span>
-						<button
-							className="btn btn-sm btn-outline-secondary"
-							disabled={pushBusy}
-							onClick={enablePush}
-							title="Not getting them? Register this device again"
-						>
-							{pushBusy
-								? "Re-registering…"
-								: pushRedone
-									? "Re-registered"
-									: "Re-register"}
-						</button>
-					</div>
-				) : (
-					<>
-						<button
-							className="btn btn-primary"
-							disabled={pushBusy}
-							onClick={enablePush}
-						>
-							{pushBusy ? "Enabling…" : "Enable phone notifications"}
-						</button>
-						{pushPermission === "denied" ? (
-							<div className="form-text">
-								Notifications are blocked for this site. Enable them in your
-								browser settings, then try again.
-							</div>
-						) : null}
-					</>
-				)}
-
-				{pushError ? (
-					<div className="alert alert-danger mt-3 mb-0">{pushError}</div>
-				) : null}
-			</div>
+		<div className="mb-3">
+			<div className="form-label">Phone notifications</div>
+			{!pushSupport ? (
+				<div className="text-body-secondary">
+					On iPhone, tap Share &gt; Add to Home Screen, then turn them on from
+					the app on your home screen.
+				</div>
+			) : (
+				<>
+					{pushPermission === "granted" ? (
+						<span className="text-success me-2">On for this device</span>
+					) : null}
+					<ActionButton
+						variant="secondary"
+						disabled={!pushConfigured()}
+						processing={pushBusy}
+						onClick={enablePush}
+					>
+						{pushPermission !== "granted"
+							? "Turn on"
+							: pushRedone
+								? "Turned on again"
+								: "Turn on again"}
+					</ActionButton>
+				</>
+			)}
+			{pushError !== undefined || pushPermission === "denied" ? (
+				<div className="text-danger mt-1">
+					{pushError ??
+						"Notifications are blocked for this site in your browser's settings."}
+				</div>
+			) : null}
 		</div>
 	);
 };
