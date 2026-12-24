@@ -54,7 +54,16 @@
 
 import { legsOf, liesOut } from "./balance.ts";
 import type { Act, BallSeg, CourtTimeline, Nudge, Track } from "./director.ts";
-import type { Pt, Pt3 } from "./geometry.ts";
+import {
+	BLOCKS,
+	COURT_W,
+	officialWith,
+	outOfBlock,
+	type Pt,
+	type Pt3,
+	STANCHION_FRONT,
+	TABLE_Y,
+} from "./geometry.ts";
 import {
 	BALL_R,
 	ballLetGoAt,
@@ -216,9 +225,21 @@ const IN_IT = new Set<AnimName>([
 // (The ball coming to him this soon, ms: his hands out for it where he is.)
 const BALL_COMING = 400;
 
+// WHAT STANDS ROUND THE FLOOR (geometry.ts BLOCKS: the scorer's table, the
+// baskets' stands) is as solid: nobody's middle nearer its side than this
+// (feet), he the one to step off it - a man chasing down a ball along the
+// table's front ran the length of it, inside it.
+const BLOCK_ROOM = 0.8;
+// (None of them this near any of the floor, feet.)
+const BLOCK_FROM = Math.min(-TABLE_Y, STANCHION_FRONT) - BLOCK_ROOM;
+
+// AN OFFICIAL WITH THE BALL in his hands (geometry.ts officialWith) holds his
+// ground: a man on his way anywhere goes round him, this far off (feet).
+const OFFICIAL_ROOM = 1.6;
+
 type Run = {
 	a: Track;
-	// (None: the ball.)
+	// (None: the ball, an official with it, or what stands round the floor.)
 	b: Track | undefined;
 	t0: number;
 	t1: number;
@@ -687,6 +708,30 @@ export const keepBodiesSolid = (
 		}
 		out.push(...runs.values());
 	};
+	// (The officials with the ball, when: from it on its way to one of them.)
+	const officials: { t0: number; t1: number; at: Pt }[] = [];
+	for (let k = 0; k < ball.length; k++) {
+		const s = ball[k]!;
+		const next = ball[k + 1];
+		const till = next?.t0 ?? T;
+		const p =
+			s.kind === "rest"
+				? s.at
+				: s.kind === "fly" && !("pid" in s.to)
+					? s.to
+					: undefined;
+		if (!p || till <= Math.max(t0, s.kind === "fly" ? s.t1 : s.t0)) {
+			continue;
+		}
+		const to =
+			next?.kind === "fly" && !("pid" in next.to) ? next.to : undefined;
+		const at = officialWith(p, to);
+		if (at) {
+			officials.push({ t0: s.t0, t1: till, at });
+		}
+	}
+	const officialAt = (t: number): Pt | undefined =>
+		officials.find((o) => t >= o.t0 && t < o.t1)?.at;
 	let steps = 0;
 	const touched = new Set<Track>();
 	// The steps aside each man has been given here, and how far all of them
@@ -730,18 +775,85 @@ export const keepBodiesSolid = (
 				done.push(r);
 			}
 		};
+		// (Man i `into` something that does not give way, the k'th there is of
+		// them, at look s: out of it this way.)
+		const offFixed = (
+			i: number,
+			s: number,
+			k: number,
+			ux: number,
+			uy: number,
+			into: number,
+		) => {
+			const t = t0 + s * BODY_STEP;
+			const key = N * N + i * (BLOCKS.length + 1) + k;
+			let r = open.get(key);
+			if (r && t - r.t1 > JOIN_MS) {
+				close(key);
+				r = undefined;
+			}
+			if (!r) {
+				r = {
+					a: tracks[i]!,
+					b: undefined,
+					t0: t,
+					t1: t,
+					most: 0,
+					ux: 0,
+					uy: 0,
+					vx: 0,
+					vy: 0,
+					wa: 0,
+					wb: 3,
+				};
+				open.set(key, r);
+			}
+			r.t1 = t;
+			r.most = Math.max(r.most, into + BODY_MARGIN);
+			r.ux += ux;
+			r.uy += uy;
+			if (s + 1 < n && !Number.isNaN(X[i]![s + 1]!)) {
+				r.vx += X[i]![s + 1]! - X[i]![s]!;
+				r.vy += Y[i]![s + 1]! - Y[i]![s]!;
+			}
+		};
 		for (let s = 0; s < n; s++) {
 			if (where && !where[s]) {
 				continue;
 			}
 			const t = t0 + s * BODY_STEP;
 			let at: { holder?: number; coming?: number } | undefined;
+			const official = officialAt(t);
 			for (let i = 0; i < N; i++) {
 				const xi = X[i]![s]!;
 				if (Number.isNaN(xi)) {
 					continue;
 				}
 				const yi = Y[i]![s]!;
+				if (xi < -BLOCK_FROM || xi > COURT_W + BLOCK_FROM || yi < -BLOCK_FROM) {
+					for (const [k, b] of BLOCKS.entries()) {
+						const out = outOfBlock(b, xi, yi, BLOCK_ROOM);
+						if (out) {
+							const d = Math.abs(out.x) + Math.abs(out.y);
+							offFixed(i, s, k, out.x / d, out.y / d, d);
+						}
+					}
+				}
+				if (official) {
+					const dx = xi - official.x;
+					const dy = yi - official.y;
+					const d = Math.hypot(dx, dy);
+					if (d < OFFICIAL_ROOM) {
+						offFixed(
+							i,
+							s,
+							BLOCKS.length,
+							d > 0.05 ? dx / d : 0,
+							d > 0.05 ? dy / d : 0,
+							OFFICIAL_ROOM - d,
+						);
+					}
+				}
 				for (let j = i + 1; j < N; j++) {
 					if (moved && !moved[i] && !moved[j]) {
 						continue;
@@ -863,9 +975,17 @@ export const keepBodiesSolid = (
 			let ux = r.ux;
 			let uy = r.uy;
 			let u = Math.hypot(ux, uy);
-			if (r.b && u / ((r.t1 - r.t0) / BODY_STEP + 1) < 0.3) {
-				const v = Math.hypot(r.vx, r.vy);
-				const side = r.a.pid > r.b.pid ? 1 : -1;
+			const v = Math.hypot(r.vx, r.vy);
+			if ((r.b || v > 0) && u / ((r.t1 - r.t0) / BODY_STEP + 1) < 0.3) {
+				// (Through one who holds his ground: to the side of him he is on, if
+				// only just.)
+				const side = r.b
+					? r.a.pid > r.b.pid
+						? 1
+						: -1
+					: r.uy * r.vx - r.ux * r.vy < 0
+						? -1
+						: 1;
 				ux = v > 1e-3 ? (-r.vy / v) * side : 0;
 				uy = v > 1e-3 ? (r.vx / v) * side : side;
 				u = Math.hypot(ux, uy);

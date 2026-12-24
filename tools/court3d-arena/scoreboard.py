@@ -86,7 +86,9 @@
 #       the score on a ring under them, a small one on the wall by two corners
 #       - see build_hood; slab: another's, two back to back, upright, each in
 #       parts - the picture, a panel per team, the score - and one on an end's
-#       wall - see build_slab; or clocks:
+#       wall - see build_slab; gym: another's, none over the floor: two big
+#       screens on one end's wall, an old scoreboard of bulbs on the other's -
+#       see build_gym; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -228,6 +230,8 @@ if STYLE == "wall":
     PX.update(main=44, bar=38, lower=36)
 if STYLE == "slab":
     PX.update(main=44, bar=44, lower=36)
+if STYLE == "gym":
+    PX.update(main=40, bar=40, lower=40)
 if STYLE == "hood":
     # (Small, low and near.)
     PX.update(main=36, bar=48, belly=16)
@@ -4067,6 +4071,41 @@ def build_slab():
     return None, z0
 
 
+# Levien Gymnasium's own (STYLE=gym), off photos of 2025 (their cameras solved,
+# see arenas.py _levien): nothing over center court - on the right end's wall two
+# big screens, each the picture between a panel per team over the score, and on
+# the left one's an old scoreboard of bulbs in a painted case. Each: (how far its
+# face is along the floor, which way it looks, [(region, kind, from, to, foot,
+# top), ...]), from and to left to right from in front of it, across the floor.
+def _screens(y, z0, z1):
+    # (From its left end y: 23.4 ft wide.)
+    at = lambda *u: [y + k for k in u]
+    zb = z0 + 2.7
+    return [
+        ("teamAway", "lower", *at(0, 4.9), zb, z1),
+        ("mainLong", "main", *at(4.9, 18.5), zb, z1),
+        ("teamHome", "lower", *at(18.5, 23.4), zb, z1),
+        ("barLong", "bar", *at(0, 23.4), z0, zb),
+    ]
+
+
+GYM = (
+    (105.95, -1, _screens(36.2, 9.9, 21.1)),
+    (106.65, -1, _screens(-13.2, 10.1, 21.3)),
+    (-11.95, 1, [("digits", "main", 8.2, -2.3, 11.4, 19.4)]),
+)
+
+
+def build_gym():
+    lip = 0.08
+    for x, way, parts in GYM:
+        for reg, kind, a, b, lo, hi in parts:
+            region(reg, abs(b - a) - 2 * lip, hi - lo - 2 * lip, kind)
+            line = lambda z: [(x, a, z), (x, b, z)]
+            panel(line(lo), line(hi), reg, (way, 0), lip=lip, thick=0.35)
+    return None, GYM[0][2][3][4]
+
+
 # The Smith Center's own (STYLE=hood), off three game photos (their cameras
 # solved, see arenas.py _smith): four screens leaning in at their feet, a tall
 # narrow one between each two; the score on a ring under them, the mark under
@@ -4770,7 +4809,7 @@ def build_disc():
     return None, DISC["sheet"][1]
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -4850,7 +4889,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "lodge", "disc", "wall", "hood") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "lodge", "disc", "wall", "hood", "gym") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -4992,6 +5031,7 @@ CAMS = {
     "wallRight": ((30, 25, 18), (133, 12, 31), 40),
     # The slab's: from the near stands' corner, and the one on the left wall.
     "slab": ((82, 95, 15.5), (47, 25, 30), 30),
+    "gym": ((30, 25, 12), (106, 25, 15), 50),
     "slabWall": ((40, 25, 10), (-11, 9, 26), 30),
     # The hood's: from a photo's place, and one on the wall.
     "hood": ((13.8, 84.0, 17.6), (47, 25, 30), 40),

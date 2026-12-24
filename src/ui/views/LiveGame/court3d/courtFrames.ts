@@ -628,6 +628,7 @@ export type Painted = {
 	scorersTable: ArenaPaint["table"];
 	stanchion: ArenaPaint["stanchion"];
 	basketPrint: ArenaPaint["basketPrint"];
+	basketPads: ArenaPaint["basketPads"];
 	adPlan: ArenaPaint["adPlan"];
 	boards: ArenaPaint["boards"];
 	jumbotron: ArenaPaint["jumbotron"];
@@ -2565,6 +2566,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				table: pt.scorersTable,
 				stanchion: pt.stanchion,
 				basketPrint: pt.basketPrint,
+				basketPads: pt.basketPads,
 				adPlan: pt.adPlan,
 				boards: pt.boards,
 				jumbotron: pt.jumbotron,

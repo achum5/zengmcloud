@@ -244,7 +244,7 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 // its v when props.py's export is run again: the browser keeps the old one
 // otherwise).
 const FILES = {
-	baskets: { name: "props", v: 6 },
+	baskets: { name: "props", v: 7 },
 	sideline: { name: "sideline", v: 9 },
 	courtside: { name: "courtside", v: 9 },
 	// What is on the table and round the benches (see extras.py).
@@ -316,6 +316,9 @@ const load = (set: PropSet) => {
 // counter's top, its own top's picture, its face's.)
 export type PropsLook = {
 	pad: string;
+	// The right basket's, where it isn't the left one's: its picture then two
+	// side by side, one for each.
+	padRight?: string;
 	// How much of the light on it the pads' color gives back at the least (0:
 	// as it is told).
 	padLeast?: number;
@@ -481,6 +484,7 @@ uniform vec3 uRing[2];
 // The rims' bar at least this thick on the picture (px; 0: as built), the
 // picture this big (px).
 uniform float uRimPx;
+uniform float uTwo;
 uniform vec2 uView;
 uniform vec3 uEye;
 out vec2 vUv;
@@ -531,6 +535,7 @@ void main() {
 	// paintBasketPrint.)
 	if (g > 0 && vMat == ${id("print")}) {
 		vUv.y = vUv.y * 0.5 + (aMat.z > 0.5 ? 0.5 : 0.0);
+		vUv.x = uTwo > 0.5 ? (vUv.x + (g == 2 ? 1.0 : 0.0)) * 0.5 : vUv.x;
 	}
 	vSide = g - 1;
 	if (g > 0 && uRimPx > 0.0 && int(aMat.x + 0.5) == ${id("bracket")}) {
@@ -590,8 +595,9 @@ uniform sampler2D uPrint;
 uniform sampler2D uScreen;
 uniform sampler2D uCrest;
 uniform highp sampler3D uTone;
-// (The two teams' colors after what they are made of.)
-uniform vec3 uAlbedo[${N + 2}];
+// (The two teams' colors after what they are made of, then the right basket's
+// pads.)
+uniform vec3 uAlbedo[${N + 3}];
 // How rough each is, how much of a metal, the copy of what is round it that
 // is as rough (see shine.ts), and how much of its shine is left.
 uniform vec4 uSurface[${N}];
@@ -630,6 +636,7 @@ void main() {
 	// (A logo: over the vinyl it is printed on.)
 	vec4 logo = vMat == ${id("crest")} ? texture(uCrest, vUv) : vec4(0.0);
 	int of = vMat == ${id("crest")} ? vOwn : vMat;
+	of = of == ${id("pad")} && vSide > 0 ? ${N + 2} : of;
 	if (vMat == ${id("print")}) {
 		c = texture(uPrint, vUv).rgb * light;
 	} else if (vMat == ${id("screen")}) {
@@ -996,7 +1003,7 @@ const albedos = new Map<string, Float32Array>();
 const albedoOf = (key: string, look: PropsLook): Float32Array => {
 	let albedo = albedos.get(key);
 	if (!albedo) {
-		albedo = new Float32Array((N + 2) * 3);
+		albedo = new Float32Array((N + 3) * 3);
 		for (const [i, name] of PROP_MATERIALS.entries()) {
 			albedo.set(
 				linear(
@@ -1016,8 +1023,11 @@ const albedoOf = (key: string, look: PropsLook): Float32Array => {
 			N * 3,
 		);
 		const least = look.padLeast ?? 0;
-		for (let c = id("pad") * 3; c < id("pad") * 3 + 3; c++) {
-			albedo[c] = least + (1 - least) * albedo[c]!;
+		albedo.set(linear(look.padRight ?? look.pad), (N + 2) * 3);
+		for (const pad of [id("pad"), N + 2]) {
+			for (let c = pad * 3; c < pad * 3 + 3; c++) {
+				albedo[c] = least + (1 - least) * albedo[c]!;
+			}
 		}
 		if (albedos.size > 64) {
 			albedos.clear();
@@ -1508,6 +1518,7 @@ export const propsDrawn = (
 		tell(gl, prog, t, "uOut", look.out ? 1 : 0);
 		tell(gl, prog, t, "uClear", glass ? 1 : 0, true);
 		tell(gl, prog, t, "uRimPx", look.rimPx ?? 0);
+		tell(gl, prog, t, "uTwo", look.padRight ? 1 : 0);
 		if (t.viewW !== viewW || t.viewH !== viewH) {
 			t.viewW = viewW;
 			t.viewH = viewH;
@@ -1521,7 +1532,7 @@ export const propsDrawn = (
 		if (changed(t.rings, ringsNow)) {
 			gl.uniform3fv(prog.u("uRing"), t.rings);
 		}
-		const albedo = `${look.pad}|${look.padLeast ?? 0}|${look.cooler ?? ""}|${look.tape ?? ""}|${look.teams?.[0] ?? ""}|${look.teams?.[1] ?? ""}`;
+		const albedo = `${look.pad}|${look.padRight ?? ""}|${look.padLeast ?? 0}|${look.cooler ?? ""}|${look.tape ?? ""}|${look.teams?.[0] ?? ""}|${look.teams?.[1] ?? ""}`;
 		if (t.albedo !== albedo) {
 			gl.uniform3fv(prog.u("uAlbedo"), albedoOf(albedo, look));
 			t.albedo = albedo;

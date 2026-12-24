@@ -41,6 +41,7 @@ import {
 	type Bowl,
 	bowlLoaded,
 	buildingBoard,
+	collegeBuilding,
 	loadBowl,
 } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
@@ -297,7 +298,7 @@ const AD_PICTURE_PX = 256;
 // pictures and the lettering come in.
 type SignsPaint = Pick<
 	Painted,
-	"boards" | "stanchion" | "basketPrint" | "adPlan"
+	"boards" | "stanchion" | "basketPrint" | "basketPads" | "adPlan"
 >;
 
 // None of it, in a room of its own (see noArenaIn).
@@ -1010,6 +1011,7 @@ export const makeCourtLooks = ({
 						boards: arenaNone().boards,
 						stanchion: undefined,
 						basketPrint: undefined,
+						basketPads: undefined,
 						adPlan: undefined,
 					};
 				}
@@ -1020,9 +1022,16 @@ export const makeCourtLooks = ({
 					colors: home?.colors,
 				};
 				const stanchion = paintStanchionPanel(b, b.colors?.[0] ?? "#8c1d40");
+				// (A school's own two, where they aren't its first color.)
+				const pads = host ? undefined : of.arena?.own?.pads;
 				return {
 					stanchion,
-					basketPrint: paintBasketPrint(stanchion, plan.pad, plan.arm),
+					basketPrint: paintBasketPrint(
+						pads?.map((color) => paintStanchionPanel(b, color)) ?? [stanchion],
+						plan.pad,
+						plan.arm,
+					),
+					basketPads: pads,
 					adPlan: plan,
 					boards: boardsWhenSeen(() =>
 						paintBoards({
@@ -1208,6 +1217,7 @@ export const makeCourtLooks = ({
 			);
 			return {
 				data: bowlData,
+				hung: !!collegeBuilding(bowlKey)?.hung,
 				crowd,
 				front: nearRowPeople(bowlData, looks, crowd, seed),
 				seatColor: spec.stands.seat,
