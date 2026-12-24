@@ -219,7 +219,7 @@ export const goingOn = (
 // kept, this much his own - fitted by least squares, NBA men's places on those
 // going on had them at, 6,500 shots of 60 SportVU games.)
 export type Kept = readonly (readonly number[])[];
-export const keptAt = (
+const keptAt = (
 	[goes, on, own]: Kept,
 	k: number,
 	there: number,
@@ -324,17 +324,18 @@ export const GLASS_KEPT_ROUND: readonly (readonly Kept[])[] = [
 		[[-0.03, -0.03, -0.05, -0.04, -0.08, -0.07, -0.08], [0.87, 0.87, 0.74, 0.54, 0.44, 0.37, 0.39], [0.39, 0.39, 0.55, 0.71, 0.75, 0.73, 0.7]],
 	],
 ];
-const keptFrom = (
+export const keptFrom = (
 	bands: readonly Kept[],
-	d0: number,
+	from: readonly number[],
+	at: number,
 	k: number,
 	there: number,
 	mine: number,
 ): number => {
-	const b = d0 < KEPT_FROM[1] ? 0 : 1;
+	const b = at < from[1]! ? 0 : 1;
 	const f = Math.min(
 		1,
-		Math.max(0, (d0 - KEPT_FROM[b]!) / (KEPT_FROM[b + 1]! - KEPT_FROM[b]!)),
+		Math.max(0, (at - from[b]!) / (from[b + 1]! - from[b]!)),
 	);
 	const lo = scoreOf(keptAt(bands[b]!, k, there, mine));
 	const hi = scoreOf(keptAt(bands[b + 1]!, k, there, mine));
@@ -640,9 +641,17 @@ export const glassDraws = (
 		const round = ((a0 >= 0 ? 1 : -1) * (roundOf(Q, H) - a0) * 180) / Math.PI;
 		const at = (tab: number[][][][], v: number) =>
 			between(d0, (g) => drawOf(tab[row]![g]![k]!, v));
-		us.out[k] = keptFrom(GLASS_KEPT[row]!, d0, k, at(GLASS_TAB, out * 10), own);
+		us.out[k] = keptFrom(
+			GLASS_KEPT[row]!,
+			KEPT_FROM,
+			d0,
+			k,
+			at(GLASS_TAB, out * 10),
+			own,
+		);
 		us.round[k] = keptFrom(
 			GLASS_KEPT_ROUND[row]!,
+			KEPT_FROM,
 			d0,
 			k,
 			at(GLASS_ROUND, round),

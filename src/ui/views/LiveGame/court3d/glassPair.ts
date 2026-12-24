@@ -32,7 +32,7 @@ import {
 	glassMoments,
 	goingOn,
 	type Kept,
-	keptAt,
+	keptFrom,
 	onFloor,
 	rebScore,
 	roundOf,
@@ -341,15 +341,43 @@ export const PAIR_DL: number[][][][] = [
 // ours were as likely as not sent the other way from how they were going: 53 of
 // 100 off at over 12 ft/s2 at once as it left the hand, the NBA's men from the
 // same places 4.
-const PAIR_ON: Kept = [
-	[-0.17, -0.37, -0.39, -0.39, -0.38, -0.31, -0.24],
-	[0.86, 0.65, 0.58, 0.56, 0.57, 0.58, 0.6],
-	[0.28, 0.64, 0.73, 0.79, 0.84, 0.88, 0.89],
+// (By how far off him he was, PAIR_OFF ft: up against him, he is onto him
+// wherever he was going; sunk off him into the lane, he goes on in there, and
+// is as far off him when it gets there.)
+const PAIR_OFF = [3, 6, 10] as const;
+const PAIR_ON: readonly Kept[] = [
+	[
+		[-0.08, -0.14, -0.12, -0.08, -0.08, -0.04, -0.04],
+		[0.68, 0.36, 0.3, 0.27, 0.26, 0.23, 0.26],
+		[0.34, 0.69, 0.76, 0.78, 0.81, 0.84, 0.86],
+	],
+	[
+		[-0.13, -0.24, -0.26, -0.25, -0.26, -0.23, -0.22],
+		[0.82, 0.56, 0.49, 0.45, 0.45, 0.49, 0.5],
+		[0.31, 0.66, 0.74, 0.79, 0.83, 0.86, 0.88],
+	],
+	[
+		[-0.19, -0.48, -0.53, -0.54, -0.51, -0.42, -0.31],
+		[0.92, 0.79, 0.73, 0.71, 0.7, 0.71, 0.72],
+		[0.22, 0.57, 0.68, 0.76, 0.82, 0.86, 0.87],
+	],
 ];
-const PAIR_ONL: Kept = [
-	[-0.02, -0.08, -0.11, -0.12, -0.1, -0.07, -0.05],
-	[0.93, 0.74, 0.65, 0.58, 0.51, 0.42, 0.37],
-	[0.25, 0.6, 0.72, 0.79, 0.85, 0.88, 0.9],
+const PAIR_ONL: readonly Kept[] = [
+	[
+		[0, -0.02, -0.03, -0.03, -0.01, 0.03, 0.05],
+		[0.82, 0.53, 0.45, 0.4, 0.35, 0.29, 0.25],
+		[0.33, 0.65, 0.73, 0.78, 0.81, 0.84, 0.82],
+	],
+	[
+		[-0.01, -0.09, -0.12, -0.14, -0.13, -0.09, -0.08],
+		[0.9, 0.68, 0.59, 0.53, 0.47, 0.39, 0.36],
+		[0.27, 0.61, 0.71, 0.78, 0.83, 0.85, 0.89],
+	],
+	[
+		[-0.02, -0.08, -0.12, -0.14, -0.13, -0.11, -0.08],
+		[0.97, 0.86, 0.78, 0.7, 0.61, 0.5, 0.45],
+		[0.2, 0.55, 0.69, 0.78, 0.85, 0.9, 0.92],
+	],
 ];
 // (A better rebounder's draw nearer the rim, by his rebounding 0-1, as
 // ratings.ts levelOf has it, from the middle one: NBA defenders in 2016.)
@@ -446,6 +474,7 @@ export const pairWay = (
 	const M0 = man(R);
 	const r0 = Math.hypot(M0.x - H.x, M0.y - H.y);
 	const was = pairFrom(P, M0, H);
+	const off = Math.hypot(P.x - M0.x, P.y - M0.y);
 	const near = -was.dr;
 	const band = (at: (b: number) => number) => bandsAt(PAIR_IN, near, at);
 	const [k0, mid] = PAIR_REB;
@@ -467,8 +496,8 @@ export const pairWay = (
 				),
 			);
 			const sideOn = band((b) => rowsOf(PAIR_DL[b]!, rO, k, C.dl * 10));
-			const uk = keptAt(PAIR_ON, k, inOn, own);
-			const wk = keptAt(PAIR_ONL, k, sideOn, ownW);
+			const uk = keptFrom(PAIR_ON, PAIR_OFF, off, k, inOn, own);
+			const wk = keptFrom(PAIR_ONL, PAIR_OFF, off, k, sideOn, ownW);
 			const S = pairSpot(
 				M,
 				H,
