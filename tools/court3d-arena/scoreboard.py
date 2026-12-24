@@ -90,7 +90,10 @@
 #       screens on one end's wall, an old scoreboard of bulbs on the other's -
 #       see build_gym; marquee: a big college one's, four screens over a painted
 #       case of digits, letters standing on top, four more in under it, one flat
-#       on two of the upper corners' walls - see build_marquee; or clocks:
+#       on two of the upper corners' walls - see build_marquee; taper: another's,
+#       four screens leaning out over their feet, panels between them narrower
+#       and narrower down, a round ring and a drum under them, a long one low on
+#       the wall across each of the floor's corners - see build_taper; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -236,6 +239,8 @@ if STYLE == "gym":
     PX.update(main=40, bar=40, lower=40)
 if STYLE == "marquee":
     PX.update(main=30, bar=42, lower=26, name=34, belly=12)
+if STYLE == "taper":
+    PX.update(main=38, bar=44, lower=28, name=44, belly=16)
 if STYLE == "hood":
     # (Small, low and near.)
     PX.update(main=36, bar=48, belly=16)
@@ -4363,6 +4368,172 @@ HOOD = {
     "size": (12.2, 7.4, 10.9),
 }
 
+# Pauley Pavilion's own (STYLE=taper), of 2012 (Daktronics: four screens 12 x 16
+# ft, a ring 2 ft tall, 27 ft across with its case), off five seat photos whose
+# cameras are solved from the court's lines (see arenas.py _pauley): the screens
+# lean out over their feet, the score along the foot of each, a strip of trim up
+# either side; the panels between them go narrower down, the home team's color
+# between white louvers, its logo across; over it all a black crown, the
+# building's name in lit letters on each side and louvers round its corners.
+# Under it a black neck, a ring of screen, a drum with a name on it and a round
+# painted sheet underneath. Four stacks of speakers hang round it. And low on the
+# wall across each of the floor's corners a long one: two of the score, two of
+# what the ribbon shows.
+TAPER = {
+    # (How far out the screens' faces are and how high, foot and top; half as
+    # wide; where the score's strip ends, of the way up; the trim's width.)
+    "foot": (11.0, 35.0),
+    "head": (13.7, 46.1),
+    "half": 8.45,
+    "bar": 0.185,
+    "trim": 0.6,
+    "crown": (14.0, 46.15, 48.45),
+    "sign": (6.75, 46.6, 48.4),
+    "neck": (9.9, 33.5),
+    "ring": (10.65, 31.2, 33.5),
+    "drum": (8.6, 29.1, 31.2),
+    "word": 0.17,
+    "speakers": (15.0, 14.0, 60.0),
+    "up": 62.3,
+    # The corners' (on the plan from center court, how wide, foot, top).
+    "corner": ((106.0, 54.5), 21.5, 8.65, 12.25),
+}
+
+
+def build_taper():
+    (d0, z0), (d1, z1) = TAPER["foot"], TAPER["head"]
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    half, trim, up = TAPER["half"], TAPER["trim"], TAPER["up"]
+    side = half + trim
+
+    def at(o, u, d, z):
+        # So far to the right of a way's middle as read from in front of it, out.
+        return (CX + o[0] * d + o[1] * u, CY + o[1] * d - o[0] * u, z)
+
+    lean = lambda t, more=0.0: (d0 + (d1 - d0) * t + more, z0 + (z1 - z0) * t)
+
+    def lit(pts, reg, out, uvs=((0, 1), (1, 1), (1, 0), (0, 0))):
+        SIDES.append((face(pts, "screen", out, uvs=list(uvs)), reg))
+
+    tall = math.hypot(d1 - d0, z1 - z0)
+    split, gap = TAPER["bar"], 0.004
+    region("mainLong", 2 * half, tall * (1 - split - gap), "main")
+    region("barLong", 2 * half, tall * (split - gap), "bar")
+    region("edge", 1, 1, "belly")
+    q = math.sqrt(0.5)
+    region("wing", (d1 - side) / q, tall, "main", px=30)
+    for i, o in enumerate(ways):
+        nxt = ways[(i + 1) % 4]
+        out = (o[0], o[1], -0.24)
+        strip = lambda a, b, t0, t1, reg, more=0.0: lit([at(o, a, *lean(t0, more)), at(o, b, *lean(t0, more)), at(o, b, *lean(t1, more)), at(o, a, *lean(t1, more))], reg, out)
+        strip(-half, half, 0.0, split - gap, "barLong")
+        strip(-half, half, split + gap, 1.0, "mainLong")
+        # (Its case, seen round them: the strip of black between the two.)
+        face([at(o, u, *lean(t, -0.03)) for u, t in ((-side, 0.0), (side, 0.0), (side, 1.0), (-side, 1.0))], "bezel", out)
+        for s in (-1, 1):
+            a, b = sorted((s * (half + 0.06), s * side))
+            strip(a, b, 0.0, 1.0, "edge", 0.18)
+            for u, way in ((a, -1), (b, 1)):
+                w = (o[1] * way, -o[0] * way, 0)
+                face([at(o, u, *lean(0.0, -0.03)), at(o, u, *lean(0.0, 0.18)), at(o, u, *lean(1.0, 0.18)), at(o, u, *lean(1.0, -0.03))], "trim", w)
+        # The panel to the next one's: from this one's right edge to its left.
+        diag = ((o[0] + nxt[0]) * q, (o[1] + nxt[1]) * q)
+        r = [at(o, side, *lean(0.0)), at(nxt, -side, *lean(0.0)), at(nxt, -side, *lean(1.0)), at(o, side, *lean(1.0))]
+        # (Its picture as wide as its top: its foot shows the middle of it.)
+        k = (d0 - side) / (d1 - side) / 2
+        # (In rows, or a picture on two triangles bends.)
+        n = 4
+        mix = lambda a, b, t: tuple(x + (y - x) * t for x, y in zip(a, b))
+        for j in range(n):
+            t0, t1 = j / n, (j + 1) / n
+            w0, w1 = k + (0.5 - k) * t0, k + (0.5 - k) * t1
+            lit([mix(r[0], r[3], t0), mix(r[1], r[2], t0), mix(r[1], r[2], t1), mix(r[0], r[3], t1)], "wing", (*diag, -0.2), ((0.5 - w0, 1 - t0), (0.5 + w0, 1 - t0), (0.5 + w1, 1 - t1), (0.5 - w1, 1 - t1)))
+    # The crown, the name on each side of it, louvers at its corners.
+    dc, c0, c1 = TAPER["crown"]
+    cut = dc - side
+    crown = box_foot(2 * dc, 2 * dc, cut)
+    level(crown, crown, c0, c1, [None] * len(crown), top="deck")
+    hw, s0, s1 = TAPER["sign"]
+    region("name", 2 * hw, s1 - s0, "name")
+    slats = [c0 + 0.45 + 0.44 * j for j in range(4)]
+    for i, o in enumerate(ways):
+        lit([at(o, -hw, dc + 0.12, s0), at(o, hw, dc + 0.12, s0), at(o, hw, dc + 0.12, s1), at(o, -hw, dc + 0.12, s1)], "name", (*o, 0))
+        nxt = ways[(i + 1) % 4]
+        diag = ((o[0] + nxt[0]) * q, (o[1] + nxt[1]) * q)
+        for z in slats:
+            for a, b in ((-side, -hw - 0.5), (hw + 0.5, side)):
+                face([at(o, a, dc + 0.1, z), at(o, b, dc + 0.1, z), at(o, b, dc + 0.1, z + 0.17), at(o, a, dc + 0.1, z + 0.17)], "truss", (*o, 0))
+            a, b = at(o, side, dc, z), at(nxt, -side, dc, z)
+            p = [(x + diag[0] * 0.1, y + diag[1] * 0.1) for x, y, _ in (a, b)]
+            face([(*p[0], z), (*p[1], z), (*p[1], z + 0.17), (*p[0], z + 0.17)], "truss", (*diag, 0))
+    # Its neck: in under the screens in three black steps.
+    foot = box_foot(2 * d0, 2 * d0, d0 - side)
+    rn, zn = TAPER["neck"]
+    steps = 3
+    for j in range(steps):
+        a, b = d0 + (rn - d0) * j / steps, d0 + (rn - d0) * (j + 1) / steps
+        h, l = z0 + (zn - z0) * j / steps, z0 + (zn - z0) * (j + 1) / steps
+        hi, lo = box_foot(2 * a, 2 * a, (d0 - side) * a / d0), box_foot(2 * b, 2 * b, (d0 - side) * b / d0)
+        for i in range(len(hi)):
+            m = (i + 1) % len(hi)
+            ox, oy = outward(hi[i], hi[m])
+            face([(*lo[i], h), (*lo[m], h), (*hi[m], h), (*hi[i], h)], "housing", (0, 0, -1))
+            face([(*lo[i], l), (*lo[m], l), (*lo[m], h), (*lo[i], h)], "grille", (ox, oy, 0))
+    # The ring: two pictures round it, their middles to the two sides.
+    r, a, b = TAPER["ring"]
+    n = 32
+    ring = round_foot(2 * r, 2 * r, r - 0.001, n // 4)
+    ring = [p for i, p in enumerate(ring) if math.dist(p, ring[i - 1]) > 0.1]
+    n = len(ring)
+    rs = ["lower"] * n
+    first = min(range(n), key=lambda i: abs(math.atan2(ring[i][1] - CY, ring[i][0] - CX) - math.pi))
+    screens_of(ring, rs, b - a - 0.16, "lower", 2, first)
+    level(ring, ring, a, b, rs, lip=0.08, repeat=2, offset=first, top="deck")
+    # The drum: black, the word on it twice; its sheet underneath.
+    r, a, b = TAPER["drum"]
+    drum = [(CX + (x - CX) * r / TAPER["ring"][0], CY + (y - CY) * r / TAPER["ring"][0]) for x, y in ring]
+    share = TAPER["word"]
+    region("drum", 2 * math.pi * r * share * 2, b - a - 0.3, "name", px=40)
+    for i in range(n):
+        p, p1 = drum[i], drum[(i + 1) % n]
+        ox, oy = outward(p, p1)
+        # (Cut into where the word is and where it isn't by whole sides.)
+        face([(*p, a), (*p1, a), (*p1, b), (*p, b)], "housing", (ox, oy, 0))
+    m = 8
+    for s in (1, -1):
+        arc = [s * math.pi / 2 + (0.5 - j / m) * 2 * math.pi * share * 2 for j in range(m + 1)]
+        pts = [(CX + (r + 0.09) * math.cos(t), CY + (r + 0.09) * math.sin(t)) for t in arc]
+        for j in range(m):
+            g, h = pts[j], pts[j + 1]
+            lit([(*g, a + 0.15), (*h, a + 0.15), (*h, b - 0.15), (*g, b - 0.15)], "drum", (math.cos(arc[j]), math.sin(arc[j]), 0), ((j / m, 1), ((j + 1) / m, 1), ((j + 1) / m, 0), (j / m, 0)))
+    region("wheel", 2 * r - 0.5, 2 * r - 0.5, "belly")
+    k = (r - 0.25) / r
+    lit([(CX + (x - CX) * k, CY + (y - CY) * k, a - 0.02) for x, y in drum], "wheel", (0, 0, -1), [(0.5 + (x - CX) / (2 * r), 0.5 + (y - CY) / (2 * r)) for x, y in drum])
+    face([(*p, a) for p in drum], "bezel", (0, 0, -1))
+    # What it hangs by, the speakers round it.
+    truss(box_foot(20, 20), c1 + 0.1, 1.6, "housing")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 7.0, CY + sy * 7.0
+            box((x - 0.7, y - 0.6, c1 + 1.7), (x + 0.7, y + 0.6, c1 + 3.0), "cabinet")
+            rod((x, y, c1 + 3.0), (x, y, up), 0.07, "cable", 4)
+            x, y, top = TAPER["speakers"]
+            speaker(CX + sx * x, CY + sy * y, top, boxes=7, w=3.6, h=1.2, d=2.3, up=up, curl=(1.0, 2.0), face_to=(sx, 0))
+            speaker(CX + sx * (x - 3.4), CY + sy * (y + 2.2), top - 2.0, boxes=5, w=3.0, h=1.1, d=2.1, up=up, curl=(1.0, 2.5), face_to=(0, sy))
+    # Low on the walls of the floor's corners: one's far right and its near left
+    # the score, the other two what the ribbon shows. (No case: from behind they
+    # are not drawn, nor are the near side's stands under the TV camera.)
+    (x, y), w, a, b = TAPER["corner"]
+    region("barRound", w, b - a, "bar", px=26)
+    region("doorWide", w, b - a, "bar", px=26)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            nx, ny = -sx * q, -sy * q
+            c = (CX + sx * x + nx * 0.3, CY + sy * y + ny * 0.3)
+            (x0, y0), (x1, y1) = [(c[0] + ny * j * w / 2, c[1] - nx * j * w / 2) for j in (-1, 1)]
+            lit([(x0, y0, a), (x1, y1, a), (x1, y1, b), (x0, y0, b)], "barRound" if sx != sy else "doorWide", (nx, ny, 0))
+    return None, TAPER["drum"][1]
+
 
 def build_hood():
     (a, ca, z0), (b, cb, z1) = HOOD["foot"], HOOD["head"]
@@ -5048,7 +5219,7 @@ def build_disc():
     return None, DISC["sheet"][1]
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "marquee": build_marquee}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "marquee": build_marquee, "taper": build_taper}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -5276,6 +5447,10 @@ CAMS = {
     "hood": ((13.8, 84.0, 17.6), (47, 25, 30), 40),
     # The marquee's: where two photos of it were taken; one on a corner's wall.
     "marquee": ((191.6, 116.2, 45.2), (47, 25, 37), 14),
+    # The taper's: from two seats photos of it were taken in; from the floor.
+    "taper": ((45.1, -108.8, 47.7), (47, 25, 41), 17),
+    "taperSide": ((-73.8, 113.5, 29.7), (47, 25, 41), 14),
+    "taperLow": ((62, 62, 6), (47, 25, 39), 50),
     "marqueeLow": ((75, 62, 6), (47, 25, 37), 40),
     "marqueeWall": ((100, 80, 40), (178, 129, 52), 30),
     "hoodWall": ((60, 25, 6), (103, -16, 9), 30),

@@ -1075,6 +1075,8 @@ export const COLLEGE_BOWLS: Record<
 		// (What its materials are, where not as the others' - see ARENA_BOWLS.)
 		colors?: ArenaBowl["colors"];
 		board?: BoardStyle | BuildingBoard;
+		// Its seats' shells, where they aren't the color of what is sat on.
+		seatShell?: string;
 	}
 > = {
 	// Rupp's (Alex's photos, arenas/college/1-mega): baked with dark seats
@@ -1366,6 +1368,30 @@ export const COLLEGE_BOWLS: Record<
 			ceiling: "#34383f",
 			steel: "#565b64",
 			concreteL: "#77777a",
+		},
+	},
+	// Pauley Pavilion's (photos and plans, arenas/college/3-large-pauley): eight
+	// flats, two decks with a wide open walk between them, padded seats in black
+	// shells, a gold ceiling's edge with a ribbon board right round it under dark
+	// trusses; four screens leaning out over a ring, a long one low on the wall
+	// at each of the floor's corners. (Its walls' fronts and the gold in greys: a
+	// school's own colors, SchoolArena paint.)
+	pauley: {
+		v: 1,
+		tier: 3,
+		board: "taper",
+		seatShell: "#17181b",
+		colors: {
+			boxFront: "#2f343d",
+			cream: "#8d8f93",
+			tread: "#3b3b3e",
+			concreteL: "#8b8a86",
+			slab: "#6b6a6b",
+			woodLight: "#c79a62",
+			woodDark: "#4a3022",
+			plaster: "#d5d6d8",
+			ceiling: "#77787b",
+			steel: "#77797c",
 		},
 	},
 };

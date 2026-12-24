@@ -1710,6 +1710,121 @@ export const boardPicture = (
 					ctx.fillRect(0, 0, w, h);
 				},
 			};
+		case "edge":
+			// (A strip of trim up a screen's side: Pauley Pavilion's.)
+			return {
+				key: "edge",
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = shade(home.accent, -0.12);
+					ctx.fillRect(0, 0, w, h);
+				},
+			};
+		case "wing":
+			// The panel between two screens, narrower down (what is seen of it at
+			// its foot is the middle): the home team's color between pale louvers,
+			// its logo out across both.
+			return {
+				key: `wing|${!!logo}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#08090b";
+					ctx.fillRect(0, 0, w, h);
+					ctx.fillStyle = "#a9adb2";
+					for (let y = 0.17; y < 0.74; y += 0.047) {
+						ctx.fillRect(0, h * y, w, h * 0.014);
+					}
+					const band = (top: number, foot: number) => {
+						ctx.beginPath();
+						ctx.moveTo(w * (0.5 - top), 0);
+						ctx.lineTo(w * (0.5 + top), 0);
+						ctx.lineTo(w * (0.5 + foot), h);
+						ctx.lineTo(w * (0.5 - foot), h);
+						ctx.fill();
+					};
+					ctx.fillStyle = "#08090b";
+					band(0.3, 0.17);
+					const g = ctx.createLinearGradient(0, 0, 0, h);
+					g.addColorStop(0, shade(home.main, -0.1));
+					g.addColorStop(0.55, shade(home.main, -0.3));
+					g.addColorStop(1, shade(home.main, -0.5));
+					ctx.fillStyle = g;
+					band(0.26, 0.13);
+					if (logo) {
+						drawLogo(ctx, logo, w / 2, h * 0.38, w * 0.82);
+					}
+				},
+			};
+		case "drum": {
+			// The name round the drum under it: the home team's town and its own,
+			// each in a color of theirs, on black.
+			const at = j.teams.host ?? j.teams.home;
+			const words = [at?.region, j.teams.host ? "" : at?.name].filter(
+				(x): x is string => !!x,
+			);
+			return {
+				key: `drum|${words.join(" ")}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#08090b";
+					ctx.fillRect(0, 0, w, h);
+					const chars = words.join(" ").length;
+					let x = w * 0.02;
+					for (const [i, word] of words.entries()) {
+						const room = (w * 0.96 * word.length) / Math.max(1, chars);
+						fitText(
+							ctx,
+							word.toUpperCase(),
+							x + room / 2,
+							h / 2,
+							h * 1.05,
+							room * 0.94,
+							i === 0 ? home.accent : home.vivid,
+							{ face: home.face },
+						);
+						x += room + (w * 0.96) / Math.max(1, chars);
+					}
+				},
+			};
+		}
+		case "wheel": {
+			// The round sheet under it, printed: the home team's town in letters
+			// round a disc, twice, a star between.
+			const at = j.teams.host ?? j.teams.home;
+			const says = (at?.region ?? "").toUpperCase();
+			const short =
+				says.length > 0 && says.length <= 9
+					? says
+					: (at?.abbrev ?? "").toUpperCase();
+			return {
+				key: `wheel|${short}`,
+				paint: (ctx, w, h) => {
+					const r = Math.min(w, h) / 2;
+					const ink = shade(home.accent, -0.3);
+					ctx.fillStyle = shade(home.main, -0.35);
+					ctx.fillRect(0, 0, w, h);
+					ctx.fillStyle = ink;
+					ctx.beginPath();
+					ctx.arc(w / 2, h / 2, r * 0.34, 0, 2 * Math.PI);
+					ctx.fill();
+					const signs = [...short, "\u2605"];
+					const step = Math.PI / signs.length;
+					for (const [i, c] of [...signs, ...signs].entries()) {
+						ctx.save();
+						ctx.translate(w / 2, h / 2);
+						ctx.rotate((i - (signs.length - 2) / 2) * step);
+						fitText(
+							ctx,
+							c,
+							0,
+							-r * 0.68,
+							r * (c === "\u2605" ? 0.4 : 0.55),
+							r * 0.62 * step,
+							ink,
+							{ face: home.face },
+						);
+						ctx.restore();
+					}
+				},
+			};
+		}
 		case "name":
 		case "nameEnd":
 		case "plate":
