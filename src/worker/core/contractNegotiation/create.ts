@@ -2,6 +2,8 @@ import { PHASE, PLAYER } from "../../../common/constants.ts";
 import { player } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers, sim } from "../../util/index.ts";
+import { isServed } from "../sync/draftNight.ts";
+import { settlesNow } from "../sync/faSettle.ts";
 import { inOnlineLeague } from "../sync/inOnlineLeague.ts";
 import { canSignFreeAgentsInPhase } from "../../../common/transactionPhases.ts";
 
@@ -30,7 +32,13 @@ const create = async (
 	// In a synced multiplayer league, free agents during the free agency phase
 	// are signed through the board (waiver rolls), never by direct negotiation -
 	// otherwise a user could snipe a player the room is rolling for.
-	if (!resigning && g.get("phase") === PHASE.FREE_AGENCY && inOnlineLeague()) {
+	// In one with a server of its own that goes for the season as well.
+	if (
+		!resigning &&
+		(isServed()
+			? settlesNow()
+			: g.get("phase") === PHASE.FREE_AGENCY && inOnlineLeague())
+	) {
 		return "Free agents are signed through the free agency board in this league.";
 	}
 

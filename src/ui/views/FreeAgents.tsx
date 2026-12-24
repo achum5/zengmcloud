@@ -1,3 +1,9 @@
+import { FaResultItem } from "../components/FaResultItem.tsx";
+import {
+	FreeAgentBoard,
+	FreeAgentBoardButton,
+	useFreeAgentBoard,
+} from "../components/FreeAgentBoard.tsx";
 import { Fragment, useEffect, useState } from "react";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
 import { PHASE, PHASE_TEXT } from "../../common/constants.ts";
@@ -138,66 +144,7 @@ const signedFreeAgentWrapped = (
 	};
 };
 
-// One resolved item in the FA day results panel. Contested signings show the
-// full roll: every team's mood, odds, and 1-100 band, plus where it landed.
-const FaResultItem = ({ item }: { item: FaDayResultItemType }) => {
-	if (item.type === "refused") {
-		return (
-			<div className="text-body-secondary">
-				{item.name} refused to negotiate with {item.abbrev}
-			</div>
-		);
-	}
-	if (item.type === "ineligible") {
-		return (
-			<div className="text-body-secondary">
-				{item.abbrev} couldn't afford {item.name}
-			</div>
-		);
-	}
-	if (item.type === "choice") {
-		// Old realistic-mode signings: not shown.
-		return null;
-	}
-	if (item.type === "unopposed") {
-		return (
-			<div>
-				<a href={helpers.leagueUrl(["player", item.pid])}>{item.name}</a> →{" "}
-				{item.abbrev} unopposed,{" "}
-				{helpers.formatCurrency(item.amount / 1000, "M")} thru {item.exp}
-			</div>
-		);
-	}
-	return (
-		<div className="mb-2">
-			<div>
-				<a href={helpers.leagueUrl(["player", item.pid])}>{item.name}</a> →{" "}
-				<b>
-					{item.teams.find((t) => t.tid === item.winnerTid)?.abbrev ?? "???"}
-				</b>
-				, {helpers.formatCurrency(item.amount / 1000, "M")} thru {item.exp} ·
-				rolled <b>{item.roll}</b>
-			</div>
-			{item.teams.map((t) => (
-				<div
-					key={t.tid}
-					className={
-						t.tid === item.winnerTid ? "text-success" : "text-body-secondary"
-					}
-				>
-					{t.abbrev} · mood {t.mood >= 0 ? "+" : ""}
-					{t.mood} · {t.oddsPct}% · {t.lo}–{t.hi}
-					{t.tid === item.winnerTid ? " ✓" : ""}
-				</div>
-			))}
-		</div>
-	);
-};
-
 type FaBoardProps = NonNullable<View<"freeAgents">["faBoard"]>;
-type FaDayResultItemType = NonNullable<
-	FaBoardProps["results"]
->["items"][number];
 
 // The team's ranked free-agent board plus the last day's transparent results.
 const FaBoardPanel = ({
@@ -933,6 +880,7 @@ const FreeAgents = (props: View<"freeAgents">) => {
 		capSpace,
 		challengeNoFreeAgents,
 		faBoard,
+		offerBoard,
 		freeAgencySeason,
 		numRosterSpots,
 		payroll,
@@ -952,6 +900,7 @@ const FreeAgents = (props: View<"freeAgents">) => {
 	const [negotiatePid, setNegotiatePid] = useState<number | undefined>();
 	const seasonsFreeAgents = useSeasonsFreeAgents();
 	const [board, setBoard] = useState<number[]>(faBoard?.pids ?? []);
+	const offers = useFreeAgentBoard(offerBoard?.wants);
 	const [hideRefusals, setHideRefusals] = useState(false);
 
 	// Re-sync the local board whenever the view delivers fresh pids (already
@@ -966,15 +915,16 @@ const FreeAgents = (props: View<"freeAgents">) => {
 	// reads whatever the room has when the day advances.
 	const updateBoard = (next: number[]) => {
 		setBoard(next);
-		void toWorker("main", "faBoardSet", next);
+		void toWorker("main", "faBoardSet", { pids: next });
 	};
 
 	// Same affordability rule as the Sign button: under the cap (or it's a
 	// min contract, or the league has no cap). Amounts here are in millions.
-	const canAffordBoard = (p: any) =>
+	const canAffordAmount = (amount: number) =>
 		salaryCapType === "none" ||
-		p.contract.amount <= capSpace + 1 / 1000 ||
-		p.contract.amount <= (minContract + 1) / 1000;
+		amount <= capSpace + 1 / 1000 ||
+		amount <= (minContract + 1) / 1000;
+	const canAffordBoard = (p: any) => canAffordAmount(p.contract.amount);
 
 	useTitleBar({
 		title: recruiting
@@ -1313,65 +1263,71 @@ const FreeAgents = (props: View<"freeAgents">) => {
 				p.freeAgentType === "available"
 					? spectator
 						? null
-						: faBoard
+						: offerBoard
 							? {
-									value: board.includes(p.pid) ? (
-										<button
-											type="button"
-											className="btn btn-sm btn-secondary"
-											onClick={() =>
-												updateBoard(board.filter((pid) => pid !== p.pid))
-											}
-										>
-											#{board.indexOf(p.pid) + 1} ✕
-										</button>
-									) : (
-										<button
-											type="button"
-											className="btn btn-sm btn-light-bordered"
-											disabled={
-												board.length >= faBoard.numSlots ||
-												!p.mood.user.willing ||
-												!canAffordBoard(p)
-											}
-											title={
-												!p.mood.user.willing
-													? "Refuses to sign with you"
-													: !canAffordBoard(p)
-														? "Can't afford"
-														: undefined
-											}
-											onClick={() => updateBoard([...board, p.pid])}
-										>
-											Board
-										</button>
-									),
+									value: <FreeAgentBoardButton pid={p.pid} {...offers} />,
 									searchValue: "Board",
 									sortValue: "Board",
 								}
-							: {
-									value: (
-										<NegotiateButtons
-											canGoOverCap={salaryCapType === "none"}
-											capSpace={capSpace}
-											disabled={gameSimInProgress}
-											minContract={minContract}
-											onNegotiate={async () => {
-												await negotiationModal.negotiate(p.pid);
-											}}
-											spectator={spectator}
-											p={p}
-											willingToNegotiate={p.mood.user.willing}
-										/>
-									),
-									classNames: "d-flex align-items-center gap-2",
-									searchValue: p.mood.user.willing
-										? "Negotiate Sign"
-										: "Refuses!",
-									sortValue: p.mood.user.willing
-										? "Negotiate Sign"
-										: "Refuses!",
-								}
+							: faBoard
+								? {
+										value: board.includes(p.pid) ? (
+											<button
+												type="button"
+												className="btn btn-sm btn-secondary"
+												onClick={() =>
+													updateBoard(board.filter((pid) => pid !== p.pid))
+												}
+											>
+												#{board.indexOf(p.pid) + 1} ✕
+											</button>
+										) : (
+											<button
+												type="button"
+												className="btn btn-sm btn-light-bordered"
+												disabled={
+													board.length >= faBoard.numSlots ||
+													!p.mood.user.willing ||
+													!canAffordBoard(p)
+												}
+												title={
+													!p.mood.user.willing
+														? "Refuses to sign with you"
+														: !canAffordBoard(p)
+															? "Can't afford"
+															: undefined
+												}
+												onClick={() => updateBoard([...board, p.pid])}
+											>
+												Board
+											</button>
+										),
+										searchValue: "Board",
+										sortValue: "Board",
+									}
+								: {
+										value: (
+											<NegotiateButtons
+												canGoOverCap={salaryCapType === "none"}
+												capSpace={capSpace}
+												disabled={gameSimInProgress}
+												minContract={minContract}
+												onNegotiate={async () => {
+													await negotiationModal.negotiate(p.pid);
+												}}
+												spectator={spectator}
+												p={p}
+												willingToNegotiate={p.mood.user.willing}
+											/>
+										),
+										classNames: "d-flex align-items-center gap-2",
+										searchValue: p.mood.user.willing
+											? "Negotiate Sign"
+											: "Refuses!",
+										sortValue: p.mood.user.willing
+											? "Negotiate Sign"
+											: "Refuses!",
+									}
 					: signedFreeAgentWrapped(
 							p.freeAgentTransaction,
 							freeAgencySeason,
@@ -1582,6 +1538,21 @@ const FreeAgents = (props: View<"freeAgents">) => {
 				/>
 			) : null}
 
+			{offerBoard ? (
+				<FreeAgentBoard
+					{...offers}
+					board={offerBoard}
+					canAfford={(amount) => canAffordAmount(amount / 1000)}
+					challengeNoRatings={challengeNoRatings}
+					numRosterSpots={numRosterSpots}
+					rankable={players.flatMap((p) =>
+						p.freeAgentType === "available" ? p : [],
+					)}
+					readOnly={spectator}
+					season={playerInfoSeason}
+				/>
+			) : null}
+
 			{faBoard ? (
 				<FaBoardPanel
 					board={board}
@@ -1605,7 +1576,8 @@ const FreeAgents = (props: View<"freeAgents">) => {
 				/>
 			) : null}
 
-			{gameSimInProgress && (collegeSchool || (!recruiting && !spectator)) ? (
+			{gameSimInProgress &&
+			(collegeSchool || (!recruiting && !spectator && !offerBoard)) ? (
 				<p className="text-danger">
 					{recruiting
 						? "Stop game simulation to make offers."

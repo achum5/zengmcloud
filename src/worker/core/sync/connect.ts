@@ -35,7 +35,7 @@ import {
 	setupSimDayFence,
 	teardownSimDayFence,
 } from "./simDayFence.ts";
-import { setupDraftBoard, teardownDraftBoard } from "./draftBoard.ts";
+import { setupOwnBoards, teardownOwnBoards } from "./ownBoards.ts";
 import { setupFaBoard, teardownFaBoard } from "./faBoard.ts";
 import { shownSchoolSid } from "../collegeLevel/shownSchool.ts";
 import {
@@ -4265,7 +4265,7 @@ const doConnectSharedLeague = async ({
 	// can resolve them (see faBoard.ts). No-op outside free agency.
 	setupFaBoard(transport);
 	if (simmedByServer()) {
-		setupDraftBoard(transport);
+		setupOwnBoards(transport);
 	}
 	setupLiveChat(transport);
 	setupLiveWatchers(transport, clientId);
@@ -4404,7 +4404,7 @@ export const teardownSharedLeague = async ({
 	teardownLeagueServer();
 	teardownSimDayFence();
 	teardownFaBoard();
-	teardownDraftBoard();
+	teardownOwnBoards();
 	teardownLiveChat();
 	teardownLiveWatchers();
 	teardownTriviaScores();

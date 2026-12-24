@@ -39,6 +39,10 @@ import type {
 	FaBoardEntry,
 } from "../src/worker/core/sync/types.ts";
 import { readOwn } from "../src/worker/core/sync/leagueCopy.ts";
+import {
+	clearRosterBlockNotice,
+	isRosterBlocked,
+} from "../src/worker/core/sync/simBlockedNotify.ts";
 import { seasonOver, stageText } from "../src/worker/core/sync/stageText.ts";
 import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
@@ -113,6 +117,7 @@ import {
 	hasItsTeams,
 	isCommissioners,
 	peopleBefore,
+	readersOf,
 	personOf,
 	setTeams,
 	shownPeople,
@@ -180,6 +185,8 @@ export type Save = {
 	// For the devices, when it's news.
 	tell?: Tell;
 	people?: OnlinePeople;
+	// The teams whose devices aren't the same as before, and what they are now.
+	readers?: Record<number, string[]>;
 	// What a move changed of the teams' boards, by where the room keeps it.
 	boards?: Pick<Boards, "ready" | "wanted" | "picks">;
 	saves?: OnlineSaves;
@@ -648,7 +655,10 @@ export class LeagueHost {
 			news = [],
 		}: Pick<Played, "payloads" | "games" | "simDay" | "reveal"> &
 			Partial<Pick<Played, "news">>,
-		more: Pick<Partial<Save>, "answers" | "people" | "boards" | "saves"> = {},
+		more: Pick<
+			Partial<Save>,
+			"answers" | "people" | "readers" | "boards" | "saves"
+		> = {},
 	) {
 		delete now.host.trying;
 		const { late, due } = splitNews(news, Date.now());
@@ -871,7 +881,7 @@ export class LeagueHost {
 			answer: OrderAnswer,
 			action?: string,
 			played?: Pick<Played, "payloads" | "games" | "simDay">,
-			more?: Pick<Save, "people" | "boards" | "saves">,
+			more?: Pick<Save, "people" | "readers" | "boards" | "saves">,
 		) => Promise<boolean>,
 	) {
 		const { host } = now;
@@ -1164,6 +1174,14 @@ export class LeagueHost {
 					this.settled = true;
 					continue;
 				}
+				if (isRosterBlocked()) {
+					// (All it came to is that the boards were settled: the day itself
+					// is still to be played.)
+					report.conflicts += (await this.savePlayed(now, "server.sim", played))
+						? 0
+						: 1;
+					continue;
+				}
 				letGo(due);
 				played.news.push(
 					...newsOfAway(
@@ -1400,14 +1418,25 @@ export class LeagueHost {
 	private keep(
 		host: HostState,
 		{ people, boards }: Turn,
-	): Pick<Save, "people" | "boards"> {
+	): Pick<Save, "people" | "readers" | "boards"> {
 		return { boards, ...this.keepPeople(host, people) };
 	}
-	private keepPeople(host: HostState, people: People): Pick<Save, "people"> {
+	private keepPeople(
+		host: HostState,
+		people: People,
+	): Pick<Save, "people" | "readers"> {
 		const shown = shownPeople(people);
 		const news = !same(shown, shownPeople(host.people!));
+		const before = readersOf(host.people!);
+		const now = readersOf(people);
+		const readers = Object.fromEntries(
+			Object.keys({ ...before, ...now })
+				.map(Number)
+				.filter((tid) => !same(before[tid] ?? [], now[tid] ?? []))
+				.map((tid) => [tid, now[tid] ?? []]),
+		);
 		host.people = people;
-		return news ? { people: shown } : {};
+		return news ? { people: shown, readers } : {};
 	}
 
 	private waitForGms({ people }: HostState) {
@@ -1451,6 +1480,7 @@ export class LeagueHost {
 		const decisions = await decisionsFor({ people: people!, inTime }, () =>
 			this.room.faBoards(),
 		);
+		clearRosterBlockNotice();
 		return play(() => withGameDeciding(decisions, run), simDay);
 	}
 
@@ -1504,7 +1534,7 @@ export class LeagueHost {
 				payloads: [],
 				games: [],
 			},
-			more: Pick<Save, "people" | "boards" | "saves"> = {},
+			more: Pick<Save, "people" | "readers" | "boards" | "saves"> = {},
 		) => {
 			const answers = [{ id, answer }];
 			if (!(await this.savePlayed(now, action, played, { answers, ...more }))) {

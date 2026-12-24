@@ -1,7 +1,7 @@
 import { arrayMove } from "@dnd-kit/sortable";
-import { useEffect, useRef, useState } from "react";
 import { getCols } from "../../common/getCols.ts";
 import type { View } from "../../common/types.ts";
+import { useSentLater } from "../hooks/useSentLater.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { DataTable, type DataTableRow } from "./DataTable/index.tsx";
 import { wrappedPlayerNameLabels } from "./PlayerNameLabels.tsx";
@@ -12,43 +12,13 @@ import { wrappedPlayerNameLabels } from "./PlayerNameLabels.tsx";
 
 type Board = NonNullable<View<"draft">["draftBoard"]>;
 
-const LATE_MS = 5000;
-
 // As it was just changed, which the server has a moment later.
 export const useDraftBoard = (board: Board | undefined) => {
-	const key = JSON.stringify(board?.players.map(({ pid }) => pid) ?? []);
-	const [pids, setPids] = useState<number[]>(JSON.parse(key));
-	const known = useRef(key);
-	const sent = useRef<string | undefined>(undefined);
-	useEffect(() => {
-		known.current = key;
-		if (sent.current === undefined || sent.current === key) {
-			sent.current = undefined;
-			setPids(JSON.parse(key));
-		}
-	}, [key]);
-
-	const change = async (next: number[]) => {
-		const mine = JSON.stringify(next);
-		sent.current = mine;
-		setPids(next);
-		try {
-			await toWorker("main", "draftBoardSet", [
-				...next,
-				...(board?.others ?? []),
-			]);
-			await new Promise((resolve) => {
-				setTimeout(resolve, LATE_MS);
-			});
-		} finally {
-			// (Refused, or somebody on it has been drafted since.)
-			if (sent.current === mine) {
-				sent.current = undefined;
-				setPids(JSON.parse(known.current));
-			}
-		}
-	};
-
+	const [pids, change] = useSentLater(
+		board?.players.map(({ pid }) => pid) ?? [],
+		(next) =>
+			toWorker("main", "draftBoardSet", [...next, ...(board?.others ?? [])]),
+	);
 	return { board, pids, change };
 };
 
