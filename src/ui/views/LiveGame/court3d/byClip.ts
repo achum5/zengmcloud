@@ -46,9 +46,10 @@ export const byClip = (
 		);
 		for (const [pid, tr] of tracks) {
 			const own = mine.get(pid)!;
-			tr.moves = [...tr.moves.filter((m) => !inClip(m.t0)), ...own.moves].sort(
-				(a, b) => a.t0 - b.t0,
-			);
+			tr.moves = [
+				...tr.moves.filter((m) => !inClip(m.t0)),
+				...own.moves,
+			].sort((a, b) => a.t0 - b.t0);
 		}
 	}
 };

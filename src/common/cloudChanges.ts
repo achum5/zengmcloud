@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2091,
+		date: "2026-12-24",
+		text: "3D games: hands stay out of other players. A hand on somebody lies on his back, his side or his arm, fingers and all, instead of sinking into him, fingers stay out of a player's own legs, hips and head too, and two players' arms push each other aside instead of crossing through.",
+	},
+	{
 		n: 2090,
 		date: "2026-12-23",
 		text: "3D fast breaks spread out. When a team wins the ball and runs, each player now takes his own lane up the floor, with teammates on both sides the way NBA teams run it, instead of bunching up in the middle. The player who grabbed the rebound gets out and runs too.",

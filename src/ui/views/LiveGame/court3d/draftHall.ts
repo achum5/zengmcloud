@@ -211,10 +211,13 @@ const rigRow = (
 	z: number,
 	aim: Pt3,
 ) =>
-	Array.from({ length: n }, (_, i): RigLight => ({
-		at: { x: x0 + ((x1 - x0) * i) / (n - 1), y, z },
-		aim: unit3({ ...aim, x: aim.x + ((i % 3) - 1) * 0.32 }),
-	}));
+	Array.from(
+		{ length: n },
+		(_, i): RigLight => ({
+			at: { x: x0 + ((x1 - x0) * i) / (n - 1), y, z },
+			aim: unit3({ ...aim, x: aim.x + ((i % 3) - 1) * 0.32 }),
+		}),
+	);
 // (Out over the front of the stage, and higher over the back of it: a row
 // of lamps each in draft.py, just here.)
 const RIG: RigLight[][] = [
