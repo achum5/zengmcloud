@@ -19,25 +19,25 @@ import {
 	waitedForTids,
 	type Decisions,
 } from "../src/worker/core/sync/absentGms.ts";
+import { draftStartsBy } from "../src/worker/core/sync/draftNight.ts";
 import { FREE_AGENCY_DAYS } from "../src/worker/core/phase/newPhaseResignPlayers.ts";
 import type { FaBoardEntry } from "../src/worker/core/sync/types.ts";
 import { g } from "../src/worker/util/index.ts";
 import type { People, Person } from "./people.ts";
 
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
+const HOUR_MS = 60 * 60_000;
 
 const LONGEST_MS = 30 * 24 * HOUR_MS;
 
 export const readLimits = (limits: unknown): StepLimits => {
-	const read = (key: keyof StepLimits, unit = HOUR_MS) => {
+	const read = (key: keyof StepLimits) => {
 		const limit = (limits as Partial<StepLimits> | undefined)?.[key];
 		if (limit === undefined) {
 			return FIRST_LIMITS[key];
 		}
 		if (
 			limit !== null &&
-			!(typeof limit === "number" && limit > 0 && limit * unit <= LONGEST_MS)
+			!(typeof limit === "number" && limit > 0 && limit * HOUR_MS <= LONGEST_MS)
 		) {
 			throw new Error("Not a time limit");
 		}
@@ -46,13 +46,21 @@ export const readLimits = (limits: unknown): StepLimits => {
 	return {
 		step: read("step"),
 		faDay: read("faDay"),
-		pick: read("pick", MINUTE_MS),
 	};
 };
 
 // What it waits for, since when, and how many times that has been given its
 // time again.
-export type StepClock = { key: string; since: number; more?: number };
+export type StepClock = {
+	key: string;
+	since: number;
+	more?: number;
+	// Of draft night (draftClock.ts): what it goes by, from when it counts (not
+	// at all while the draft is paused), and how much it had counted by then.
+	goesBy?: string;
+	from?: number;
+	used?: number;
+};
 
 export const clockOf = (
 	before: StepClock | undefined,
@@ -65,25 +73,16 @@ const tillOf = ({ since, more = 0 }: StepClock, ms: number) =>
 export const limitOf = (clock: StepClock, { step }: StepLimits) =>
 	step === null ? undefined : tillOf(clock, step * HOUR_MS);
 
-// The computer's picks come one at a time, for people to follow.
-const BETWEEN_PICKS_MS = 5000;
-
 // When the league goes on from what is in front of it, everybody ready or not.
-// Undefined: only once they are.
+// Undefined: only once they are. (A pick, and what starts at a time of day, are
+// draftClock.ts's.)
 export const goesOnAt = (
-	{ phase, onClockTid }: StepInFront,
+	{ phase }: StepInFront,
 	clock: StepClock,
 	limits: StepLimits,
 ): number | undefined => {
 	if (phase === PHASE.AFTER_DRAFT) {
 		return clock.since;
-	}
-	if (onClockTid !== undefined) {
-		return limits.pick === null
-			? undefined
-			: isWaitedFor(onClockTid)
-				? tillOf(clock, limits.pick * MINUTE_MS)
-				: clock.since + BETWEEN_PICKS_MS;
 	}
 	if (phase === PHASE.FREE_AGENCY) {
 		// (Its first day is when everybody makes up their minds.)
@@ -113,7 +112,7 @@ export type Missed = {
 // What a step going on without its GMs has them miss, if it's one that counts:
 // the draft is one, however many picks they have, and so is free agency.
 export const missedIn = (
-	{ key, stageKey, step, phase, onClockTid }: StepInFront,
+	{ key, stageKey, step, phase, onClockTid, starts }: StepInFront,
 	since: number,
 ): Missed | undefined => {
 	if (onClockTid !== undefined) {
@@ -122,6 +121,8 @@ export const missedIn = (
 			: undefined;
 	}
 	return phase === PHASE.AFTER_DRAFT ||
+		// (Nobody has to be there for it.)
+		(starts !== undefined && draftStartsBy() !== "ready") ||
 		(phase === PHASE.FREE_AGENCY && g.get("daysLeft") < FREE_AGENCY_DAYS)
 		? undefined
 		: { what: key, since, tids: waitedForTids(), readyFor: { stageKey, step } };

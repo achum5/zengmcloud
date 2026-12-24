@@ -2,7 +2,7 @@ import { createDecipheriv, createECDH, hkdfSync } from "node:crypto";
 import { afterEach, assert, beforeAll, beforeEach, test, vi } from "vitest";
 import { PHASE } from "../src/common/constants.ts";
 import { newRule } from "../src/common/scheduleTime.ts";
-import { league, phase, player } from "../src/worker/core/index.ts";
+import { draft, league, phase, player } from "../src/worker/core/index.ts";
 import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
 import type { RoomAutoPlay } from "./autoPlay.ts";
@@ -111,11 +111,14 @@ afterEach(() => {
 const toldTo = (tid: number) =>
 	pushed.filter((push) => push.tid === tid).map(({ title }) => title);
 
+let atLottery: Uint8Array;
 let atReSigning: Uint8Array;
 beforeAll(async () => {
 	await openCopy(first);
 	await phase.newPhase(PHASE.PLAYOFFS, conditions);
 	await phase.newPhase(PHASE.DRAFT_LOTTERY, conditions);
+	await league.setGameAttributes({ userTids: GMS, spectator: false });
+	atLottery = await packCopy(0);
 	await phase.newPhase(PHASE.DRAFT, conditions);
 	await phase.newPhase(PHASE.AFTER_DRAFT, conditions).catch(() => {});
 	await league.setGameAttributes({ userTids: GMS, spectator: false });
@@ -430,3 +433,66 @@ test("much of it at once is one notification", () => {
 	assert.equal(longText(HOUR / 2), "30 minutes");
 	assert.equal(longText(72 * HOUR), "3 days");
 });
+
+test("the lottery and the draft: when they are, and again an hour before", async () => {
+	const room = await roomAt(atLottery);
+	phonesOn(room);
+	room.ask("discord", "https://discord.com/api/webhooks/123/secret-part");
+	const host = server(room);
+	await host.wake();
+	const lottery = START + 25 * HOUR;
+	assert.equal(toldTo(0).at(-1), "The draft lottery is next");
+	assert.equal(
+		pushed.at(-1)!.body,
+		"It starts Saturday, December 26 at 8:00 PM EST.",
+	);
+	pushed = [];
+	await wakeTill(host, lottery - HOUR - 1);
+	assert.deepEqual(pushed, []);
+	await wakeTill(host, lottery - HOUR);
+	assert.deepEqual(toldTo(0), ["The draft lottery starts in 1 hour"]);
+
+	// Everybody watches it drawn before they read how it went.
+	pushed = [];
+	posted = [];
+	await wakeTill(host, lottery + 1000);
+	assert(await idb.merged.draftLotteryResults.get(g.get("season")));
+	assert.deepEqual(toldTo(0), ["The draft is next"]);
+	const results = () => JSON.stringify(posted).includes("won the #1 pick!");
+	assert(!results());
+	await wakeTill(host, lottery + 5 * 60_000);
+	await host.newsTold();
+	assert(results());
+	assert.match(JSON.stringify(posted), /It starts <t:\d+:F>/);
+
+	// Moved: said again.
+	pushed = [];
+	room.call("main", "updateGameAttributesGodMode", {
+		draftStartTime: "21:00 America/New_York",
+	});
+	await host.wake();
+	assert.deepEqual(toldTo(0), ["The draft is next"]);
+	assert.include(pushed.at(-1)!.body, "Sunday, December 27 at 9:00 PM EST.");
+	const draftAt = lottery + 25 * HOUR;
+	await wakeTill(host, draftAt - 1);
+	pushed = [];
+	await wakeTill(host, draftAt + 1000);
+	assert.equal(g.get("phase"), PHASE.DRAFT);
+	assert.include(toldTo(0).join(), "The draft has begun");
+
+	// Whoever is on the clock hears it, and nobody hears a thing while it's
+	// paused.
+	const order = await draft.getOrder();
+	const { tid } = order.find((dp) => GMS.includes(dp.tid))!;
+	while ((await draft.getOrder())[0]!.tid !== tid) {
+		const { nextAt } = await host.wake();
+		vi.setSystemTime(nextAt!);
+	}
+	await host.wake();
+	assert.include(toldTo(tid).join(), "on the clock");
+	room.call("main", "draftPause", true);
+	await host.wake();
+	pushed = [];
+	await wakeTill(host, Date.now() + 10 * HOUR);
+	assert.deepEqual(pushed, []);
+}, 60_000);

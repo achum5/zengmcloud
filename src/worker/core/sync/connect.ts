@@ -35,6 +35,7 @@ import {
 	setupSimDayFence,
 	teardownSimDayFence,
 } from "./simDayFence.ts";
+import { setupDraftBoard, teardownDraftBoard } from "./draftBoard.ts";
 import { setupFaBoard, teardownFaBoard } from "./faBoard.ts";
 import { shownSchoolSid } from "../collegeLevel/shownSchool.ts";
 import {
@@ -2686,6 +2687,8 @@ const checkStrandedLiveFlag = () => {
 // ---------------------------------------------------------------------------
 
 let lotteryRevealUnsub: (() => void) | undefined;
+// The next look at one the league's server draws by the clock.
+let nextLotteryPick: ReturnType<typeof setTimeout> | undefined;
 
 // The reveal this device is currently FOLLOWING (not its own), so a new
 // broadcast navigates exactly once and expiry can release it.
@@ -2742,18 +2745,22 @@ const handleLotteryRevealMeta = (
 	meta: import("./types.ts").LotteryRevealMeta | undefined,
 	clientId: string,
 ) => {
+	clearTimeout(nextLotteryPick);
 	// Our own reveal is driven locally; ignore the echo.
 	if (meta && meta.holderId === clientId) {
 		return;
 	}
 
-	if (!meta || !meta.active || meta.expiresAt < Date.now()) {
+	const now = meta?.every ? roomNow() : Date.now();
+	if (!meta || !meta.active || meta.expiresAt < now) {
 		if (followedLotteryReveal) {
 			followedLotteryReveal = undefined;
 			void toUI("updateLocal", [{ mpLotteryReveal: undefined }]);
 		}
 		return;
 	}
+
+	const expiresAt = meta.expiresAt + Date.now() - now;
 
 	// A new reveal: navigate this device to the lottery page so everyone
 	// watches the picks flip together.
@@ -2763,23 +2770,32 @@ const handleLotteryRevealMeta = (
 	) {
 		followedLotteryReveal = {
 			startedAt: meta.startedAt,
-			expiresAt: meta.expiresAt,
+			expiresAt,
 		};
 		void toUI("realtimeUpdate", [[], helpers.leagueUrl(["draft_lottery"])]);
 	} else {
-		followedLotteryReveal.expiresAt = meta.expiresAt;
+		followedLotteryReveal.expiresAt = expiresAt;
 	}
 
 	void toUI("updateLocal", [
 		{
 			mpLotteryReveal: {
 				season: meta.season,
-				revealed: meta.revealed,
+				revealed: meta.every
+					? Math.max(-1, Math.floor((now - meta.startedAt) / meta.every) - 1)
+					: meta.revealed,
 				byName: meta.byName,
 				startedAt: meta.startedAt,
 			},
 		},
 	]);
+	if (meta.every) {
+		const passed = now - meta.startedAt;
+		nextLotteryPick = setTimeout(
+			() => handleLotteryRevealMeta(meta, clientId),
+			passed < 0 ? -passed : meta.every - (passed % meta.every) + 20,
+		);
+	}
 };
 
 // Time out a reveal whose broadcaster vanished, so viewers fall back to the
@@ -4248,6 +4264,9 @@ const doConnectSharedLeague = async ({
 	// Free-agency boards: watch everyone's ranked FA lists so the day advance
 	// can resolve them (see faBoard.ts). No-op outside free agency.
 	setupFaBoard(transport);
+	if (simmedByServer()) {
+		setupDraftBoard(transport);
+	}
 	setupLiveChat(transport);
 	setupLiveWatchers(transport, clientId);
 	setupTriviaScores(transport);
@@ -4379,11 +4398,13 @@ export const teardownSharedLeague = async ({
 	liveBroadcastUnsub = undefined;
 	lotteryRevealUnsub?.();
 	lotteryRevealUnsub = undefined;
+	clearTimeout(nextLotteryPick);
 	followedLotteryReveal = undefined;
 	teardownDraftReady();
 	teardownLeagueServer();
 	teardownSimDayFence();
 	teardownFaBoard();
+	teardownDraftBoard();
 	teardownLiveChat();
 	teardownLiveWatchers();
 	teardownTriviaScores();

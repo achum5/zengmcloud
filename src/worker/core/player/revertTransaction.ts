@@ -4,6 +4,7 @@ import { changeTracker } from "../../db/changeTracker.ts";
 import {
 	g,
 	helpers,
+	local,
 	lock,
 	sim,
 	toUI,
@@ -23,6 +24,7 @@ import {
 	getCurrentContract,
 	getNearestContractAmount,
 } from "../../../common/contracts.ts";
+import { maxBy } from "../../../common/utils.ts";
 import {
 	createContract,
 	getContractSummary,
@@ -697,16 +699,19 @@ const revertDraftPick = async (revert: TransactionRevert, p: Player) => {
 	const { before } = revert;
 	const dp = revert.dp!;
 
-	// The rookie contract the pick signed him to, if it did, goes; a contract
-	// demand the pick gave him is replaced below
-	const signed = getCurrentContract(p);
-	if (signed) {
-		p.contracts = p.contracts.filter((contract) => contract !== signed);
+	// The contract the pick signed him to, if it did, goes; a contract demand
+	// the pick gave him is replaced. (In a fantasy draft, whoever was under one
+	// has kept it.)
+	if (revert.contract) {
+		const signed = getCurrentContract(p);
+		if (signed) {
+			p.contracts = p.contracts.filter((contract) => contract !== signed);
+		}
+		p.contractDemand = askingFor(before.contract);
 	}
 
 	p.tid = before.tid;
 	p.draft = helpers.deepCopy(before.draft!);
-	p.contractDemand = askingFor(before.contract);
 	p.numDaysFreeAgent = before.numDaysFreeAgent;
 	p.gamesUntilTradable = before.gamesUntilTradable;
 	if (before.tradableOn === undefined) {
@@ -771,7 +776,14 @@ export const revertMove = async (eid: number): Promise<string | undefined> => {
 		return plan.error;
 	}
 	const { p, revert } = plan;
+	await undoMove(event, revert, p);
+};
 
+const undoMove = async (
+	event: EventBBGM,
+	revert: TransactionRevert,
+	p: Player,
+) => {
 	if (event.type === "release") {
 		await revertRelease(event.tids![0]!, revert, p);
 	} else if (event.type === "draft") {
@@ -780,6 +792,7 @@ export const revertMove = async (eid: number): Promise<string | undefined> => {
 		await revertSigning(event, revert, p);
 	}
 
+	const { eid } = event;
 	await idb.cache.events.delete(eid);
 	// The event may live only on disk (the cache holds recent seasons), in
 	// which case the delete above recorded no snapshot and would stay local.
@@ -792,6 +805,44 @@ export const revertMove = async (eid: number): Promise<string | undefined> => {
 	if (event.type === "draft") {
 		await updatePlayMenu();
 	}
+};
+
+// The last pick of the draft that is on, a fantasy draft too, taken back by
+// whoever runs it in a league with a server of its own (sync/draftNight.ts):
+// its team is on the clock with it again.
+export const revertLastPick = async (): Promise<string | undefined> => {
+	const phase = g.get("phase");
+	const season = g.get("season");
+	const event = maxBy(
+		(await idb.cache.events.getAll()).filter(
+			(event) =>
+				event.type === "draft" &&
+				event.season === season &&
+				event.revert?.phase === phase,
+		),
+		"eid",
+	);
+	if (!event) {
+		return "There's no pick to take back.";
+	}
+	if (phase !== PHASE.FANTASY_DRAFT) {
+		return revertMove(event.eid);
+	}
+	const { revert } = event as { revert?: TransactionRevert };
+	const p = await idb.cache.players.get(event.pids![0]!);
+	if (
+		!p ||
+		!revert?.dp ||
+		p.tid !== revert.dp.tid ||
+		(p.transactions ?? []).length !== revert.numTransactions + 1 ||
+		(await idb.cache.draftPicks.get(revert.dp.dpid))
+	) {
+		return "That pick can't be taken back any more.";
+	}
+	await undoMove(event, revert, p);
+	local.fantasyDraftResults = local.fantasyDraftResults.filter(
+		({ pid }) => pid !== p.pid,
+	);
 };
 
 export default revertTransaction;

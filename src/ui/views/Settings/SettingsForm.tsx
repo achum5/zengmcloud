@@ -13,6 +13,7 @@ import { showNotification } from "../../util/showNotification.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { localActions, useLocal } from "../../util/local.ts";
 import { settings } from "./settings.tsx";
+import { isDraftSetting } from "../../../common/modSettings.ts";
 import type { Key, Values } from "./types.ts";
 import type { Settings } from "../../../worker/views/settings.ts";
 import type {
@@ -425,21 +426,29 @@ const SettingsForm = ({
 	const isShown = (key: Key) => !settingsShown || settingsShown.includes(key);
 
 	// Filter out the new league only ones when appropriate
-	const contextSettings = settings.filter((setting) => {
-		return (
-			!(college && COLLEGE_HIDDEN_CATEGORIES.has(setting.category)) &&
-			(!setting.showOnlyIf ||
-				setting.showOnlyIf({
-					college,
-					collegeLevel,
-					hasPlayers,
-					newLeague,
-					newInterface,
-					onlineLeague: mpSyncServer && !newLeague,
-					realPlayers,
-				}))
-		);
-	});
+	const ownServer = mpSyncServer && !newLeague;
+	const contextSettings = settings
+		// (Nothing about its draft takes God Mode there: common/modSettings.ts.)
+		.map((setting) =>
+			ownServer && isDraftSetting(setting.key)
+				? { ...setting, godModeRequired: undefined }
+				: setting,
+		)
+		.filter((setting) => {
+			return (
+				!(college && COLLEGE_HIDDEN_CATEGORIES.has(setting.category)) &&
+				(!setting.showOnlyIf ||
+					setting.showOnlyIf({
+						college,
+						collegeLevel,
+						hasPlayers,
+						newLeague,
+						newInterface,
+						onlineLeague: ownServer,
+						realPlayers,
+					}))
+			);
+		});
 	const filteredSettings = contextSettings.filter((setting) =>
 		isShown(setting.key),
 	);

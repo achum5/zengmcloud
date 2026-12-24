@@ -470,7 +470,6 @@ import { getNewLeagueLid } from "../util/getNewLeagueLid.ts";
 import { env } from "../util/env.ts";
 import { recomputeLocalUITeamOvrs } from "../util/recomputeLocalUITeamOvrs.ts";
 import { initUILocalGames } from "../util/initUILocalGames.ts";
-import type { GenOrderResult } from "../core/draft/genOrder.ts";
 import { allowCrossingNextSimStop } from "../core/sync/tradeDeadlineGate.ts";
 import {
 	askServerForAutoPlay,
@@ -487,7 +486,16 @@ import {
 	revertAppearance,
 } from "../../common/playerAppearance.ts";
 import undoLog from "./undoLog.ts";
-import revertTransaction from "../core/player/revertTransaction.ts";
+import revertTransaction, {
+	revertLastPick,
+} from "../core/player/revertTransaction.ts";
+import {
+	draftHeld,
+	holdLottery,
+	isServed,
+	pickOf,
+	setDraftNow,
+} from "../core/sync/draftNight.ts";
 import { updatePlayerAwards } from "../core/awards/awardsByPlayer.ts";
 import { registerGlobal } from "../../common/registerGlobal.ts";
 import { getTeamInfoCache } from "../core/team/getTeamInfoCache.ts";
@@ -1854,14 +1862,11 @@ const draftLottery = async () => {
 	// repeated (COLA winners get their future chances penalized on EVERY run).
 	// Guard against a double trigger - a double-click, or two devices racing -
 	// by treating an existing result as authoritative.
-	const existing = await idb.merged.draftLotteryResults.get(g.get("season"));
-	if (existing) {
-		return existing as unknown as GenOrderResult<false>["draftLotteryResult"];
+	const { result: draftLotteryResult, isNew } = await holdLottery();
+	if (!isNew) {
+		return draftLotteryResult;
 	}
 
-	const { draftLotteryResult } = (await draft.genOrder(
-		false,
-	)) as unknown as GenOrderResult<false>;
 	// In a synced league the result is revealed pick-by-pick on every device.
 	// Mark the reveal as starting so the lottery push (built from this same
 	// action's changeset) is held until the reveal finishes, rather than spoiling
@@ -1894,7 +1899,19 @@ const draftUser = async (pid: number, conditions: Conditions) => {
 	}
 
 	const draftPicks = await draft.getOrder();
-	const dp = draftPicks[0];
+	const dp = isServed() ? pickOf(g.get("userTid"), draftPicks) : draftPicks[0];
+	const held = await draftHeld();
+	if (held) {
+		logEvent(
+			{
+				type: "error",
+				text: `The draft ${held === "start" ? "hasn't started" : "is paused"}.`,
+				saveToDb: false,
+			},
+			conditions,
+		);
+		return;
+	}
 
 	// In a synced league, each person drafts only for the team THEIR device
 	// manages - multi-team mode's "any user team" default would let one friend
@@ -1922,10 +1939,73 @@ const draftUser = async (pid: number, conditions: Conditions) => {
 			if (smartVanillaOn()) {
 				await realisticFrontOfficeAfterPick();
 			}
-			draftPicks.shift();
-			await draft.afterPicks(draftPicks.length === 0, conditions);
+			await draft.afterPicks(draftPicks.length === 1, conditions);
 		}
 	}
+};
+
+// THE DRAFT'S BUTTONS for whoever runs a league with a server of its own
+// (sync/draftNight.ts).
+const isDrafting = () =>
+	g.get("phase") === PHASE.DRAFT || g.get("phase") === PHASE.FANTASY_DRAFT;
+
+// (A fantasy draft starts with the first "go on".)
+const draftPause = async (pause: boolean) => {
+	if (isDrafting()) {
+		await setDraftNow(pause ? "paused" : "started");
+	}
+};
+
+// Whoever takes a pick back has something to put right: it's paused till they
+// say so.
+const draftTakeBack = async (_: unknown, conditions: Conditions) => {
+	if (!isDrafting() || lock.get("drafting")) {
+		return;
+	}
+	const error = await revertLastPick();
+	if (error !== undefined) {
+		logEvent({ type: "error", text: error, saveToDb: false }, conditions);
+		return;
+	}
+	await setDraftNow("paused");
+};
+
+const draftPickFor = async (
+	{ dpid, pid }: { dpid: number; pid: number },
+	conditions: Conditions,
+) => {
+	if (!isDrafting() || lock.get("drafting")) {
+		return;
+	}
+	const draftPicks = await draft.getOrder();
+	const dp = draftPicks.find((dp) => dp.dpid === dpid);
+	const p = await idb.cache.players.get(pid);
+	if (
+		!dp ||
+		(dp !== draftPicks[0] && !dp.skipped) ||
+		p?.tid !== PLAYER.UNDRAFTED
+	) {
+		logEvent(
+			{
+				type: "error",
+				text: "The draft has gone on since.",
+				saveToDb: false,
+			},
+			conditions,
+		);
+		return;
+	}
+	if (await draft.selectPlayer(dp, pid)) {
+		if (smartVanillaOn()) {
+			await realisticFrontOfficeAfterPick();
+		}
+		await draft.afterPicks(draftPicks.length === 1, conditions);
+	}
+};
+
+// (Kept by the league's server, server/calls.ts.)
+const draftBoardSet = async (pids: number[]): Promise<{ ok: true }> => {
+	throw new Error(`No league server to keep a board of ${pids.length}`);
 };
 
 const dunkGetProjected = async ({
@@ -5077,6 +5157,7 @@ const reorderDraftDrag = async (sortedDpids: number[]) => {
 				...dp,
 				round: dpToTakeOrderFrom.round,
 				pick: dpToTakeOrderFrom.pick,
+				skipped: dpToTakeOrderFrom.skipped,
 			});
 		}
 	}
@@ -9505,6 +9586,10 @@ const api = {
 		discardUnsavedProgress,
 		draftLottery,
 		draftSetReady,
+		draftBoardSet,
+		draftPause,
+		draftPickFor,
+		draftTakeBack,
 		faBoardSet,
 		getImages,
 		upsertImage,

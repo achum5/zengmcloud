@@ -25,10 +25,12 @@ import {
 	setRoomReadyRefresher,
 	setTradeDeadlineGateActive,
 } from "../src/worker/core/sync/tradeDeadlineGate.ts";
+import { setDraftBoardsAsker } from "../src/worker/core/sync/draftBoard.ts";
 import { setFaBoardsAsker } from "../src/worker/core/sync/faBoard.ts";
 import { packLeague } from "../src/worker/core/sync/leagueCopy.ts";
 import type {
 	DraftReadyEntry,
+	DraftBoardEntry,
 	FaBoardEntry,
 } from "../src/worker/core/sync/types.ts";
 import { hashOfKey } from "./key.ts";
@@ -252,6 +254,7 @@ export class MemoryRoom implements Room {
 		this.list = structuredClone(save.saves ?? this.list);
 		Object.assign(this.ready, save.boards?.ready);
 		Object.assign(this.boards, save.boards?.wanted);
+		Object.assign(this.picks, save.boards?.picks);
 		if (trouble === "after") {
 			throw new Error("The server went down");
 		}
@@ -329,6 +332,10 @@ export class MemoryRoom implements Room {
 	boards: Record<string, FaBoardEntry | null> = {};
 	async faBoards() {
 		return this.boards;
+	}
+	picks: Record<string, DraftBoardEntry | null> = {};
+	async draftBoards() {
+		return this.picks;
 	}
 }
 
@@ -462,6 +469,7 @@ export const setUp = () => {
 		setRoomAgreedToStopCheck(undefined);
 		setRoomReadyRefresher(undefined, undefined);
 		setFaBoardsAsker(undefined);
+		setDraftBoardsAsker(undefined);
 		clearRoomAutoPlay();
 		changeTracker.disable();
 		changeTracker.reset();

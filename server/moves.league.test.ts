@@ -68,6 +68,10 @@ const room = {
 	async faBoards() {
 		return this.wanted;
 	},
+	picks: {} as Record<string, any>,
+	async draftBoards() {
+		return this.picks;
+	},
 };
 
 const ask = async (order: {
