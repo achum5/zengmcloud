@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2081,
+		date: "2026-12-23",
+		text: "3D alley-oops look like real NBA ones. A player running in goes up off one foot with his legs split or trailing behind him, swings his arms up as he jumps, catches the lob on the way up, and brings it back behind his head or down by his ear before he throws it down. Before, everybody hopped straight up off two feet and tapped it in at the top.",
+	},
+	{
 		n: 2080,
 		date: "2026-12-23",
 		text: "3D post-ups get their room. When a player backs his man down, his teammates know it's coming: one throws it in from the wing, the others clear his side of the floor and stay spread, and the help defenders stay home until he makes his move. Teammates used to stand in the paint right around him, and bring their defenders with them.",

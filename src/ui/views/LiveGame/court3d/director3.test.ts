@@ -61,10 +61,19 @@ describe("3D director", () => {
 						`pid ${tr.pid} move ${k}`,
 					);
 				}
-				// On the floor, or on his way to or from the bench.
+				// On the floor, or on his way to or from the bench - or down in the
+				// front row, after a loose ball (see hustle.ts).
+				const row = tr.acts.some(
+					(a) =>
+						a.t0 < m.t1 &&
+						a.t1 > m.t0 &&
+						(a.fell?.take === "laps" || a.fell?.take === "row"),
+				)
+					? 3
+					: 0;
 				for (const p of [m.from, m.to]) {
 					assert.isTrue(
-						p.x > -4 && p.x < 98 && p.y > -8.5 && p.y < 54,
+						p.x > -4 - row && p.x < 98 + row && p.y > -8.5 && p.y < 54 + row,
 						`pid ${tr.pid} off the floor: ${p.x},${p.y}`,
 					);
 				}
