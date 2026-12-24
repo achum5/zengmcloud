@@ -1,7 +1,10 @@
 import { pixelsOn, svgBy, type SvgPaint } from "./canvases.ts";
 import { uncarried } from "./carry.ts";
 import { makeCourt } from "./court.ts";
+import { makeScreen } from "./far/aheadOfScreen.ts";
+import { type FarCard, makeFarCard } from "./far/farCard.ts";
 import { headsLineBy } from "./headWorker.ts";
+import { courtBeside } from "./far/besides.ts";
 import { tellHere } from "./here.ts";
 import { watchMemory } from "./memory.ts";
 import { declareFonts } from "./pictureFonts.ts";
@@ -94,10 +97,19 @@ export const serveCourt = (
 	// a frame's worth at a time - and the times in it put on the page's
 	// clock.
 	let hears: ((m: PageSays) => void) | undefined;
+	// (Said as a frame is worked out ahead of the screen: with it, heard when
+	// it is seen - see far/aheadOfScreen.ts.)
+	let framed: CourtSays[] | undefined;
+	let far: FarCard | undefined;
+	const screen = makeScreen();
 	const court: End<CourtSays, PageSays> = {
 		say: (m) => {
 			if (m.k === "sound") {
 				m = { k: "sound", score: { ...m.score, at: m.score.at - fromPage } };
+			}
+			if (framed && m.k !== "fail") {
+				framed.push(m);
+				return;
 			}
 			out.says.push(m);
 			out.soon();
@@ -114,6 +126,10 @@ export const serveCourt = (
 	});
 	// (A heap of its own, told as one: see memory.ts By.)
 	const memory = watchMemory("share");
+	// (And the page's with it: one tab.)
+	const beside = courtBeside((m) => {
+		post({ t: "beside", m });
+	});
 	let stopFrames: (() => void) | undefined;
 	let stopLooks: (() => void) | undefined;
 	let stopGame: (() => void) | undefined;
@@ -157,6 +173,56 @@ export const serveCourt = (
 			case "parts":
 			case "strides":
 				hearParts(m);
+				return;
+			case "ahead": {
+				const { canvas, card } = makeFarCard(m.card);
+				far = card;
+				framed = [];
+				stopLooks = made.looks.start();
+				stopGame = made.game.start();
+				stopFrames = made.frames({
+					canvas: { current: new OffscreenCanvas(1, 1) },
+					gpuCanvas: { current: canvas },
+					place: { current: m.place },
+					cardOnly: true,
+					ahead: {
+						screen,
+						send: (at, gap) => {
+							const says = framed ?? [];
+							framed = [];
+							if (at === undefined || gap === undefined) {
+								if (says.length > 0) {
+									out.says.push(...says);
+									out.soon();
+								}
+								return;
+							}
+							const f = {
+								...card.take(),
+								at: at - fromPage,
+								gap,
+								asks: screen.beat.asking !== undefined,
+							};
+							const over: Handed[] = [f.words];
+							for (const x of f.big) {
+								if (ArrayBuffer.isView(x)) {
+									over.push(x.buffer as ArrayBuffer);
+								}
+							}
+							post({ t: "frame", f, says }, over);
+						},
+					},
+				});
+				return;
+			}
+			case "beside":
+				beside.hear(m.m);
+				return;
+			case "screen":
+				screen.hear(m.m, fromPage);
+				return;
+			case "card":
+				far?.hear(m.m);
 				return;
 			case "draw":
 				for (const after of TOLD_AFTER) {
@@ -222,6 +288,7 @@ export const serveCourt = (
 				stopFrames?.();
 				stopGame?.();
 				stopLooks?.();
+				beside.stop();
 				memory();
 				for (const a of asks.values()) {
 					a.reject(new Error("the court is gone"));

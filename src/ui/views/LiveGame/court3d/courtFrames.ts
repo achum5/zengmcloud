@@ -129,6 +129,7 @@ import {
 	menMadeAhead,
 } from "./gpu/men.ts";
 import { betweenFrames, timeLeft } from "./betweenFrames.ts";
+import { type Came, runAhead, type Screen } from "./far/aheadOfScreen.ts";
 import { handsOffNext } from "./handsOff.ts";
 import {
 	COURT_H,
@@ -691,6 +692,13 @@ export type CourtFeed = {
 	// Off the page (see courtThread.ts): the graphics card a must, the
 	// page's own court in its place without one.
 	cardOnly?: boolean;
+	// And its card on the page's thread still (see far/farCard.ts): each
+	// frame worked out ahead of the screen, and handed over (`send`) to be
+	// seen at `at`.
+	ahead?: {
+		screen: Screen;
+		send: (at?: number, gap?: number) => void;
+	};
 };
 
 // THE FRAMES, run till they are stopped (the function handed back).
@@ -1120,7 +1128,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		: makePace(performance.now() + 1500, touch);
 	const frameMs = () => 1000 / pacing.fps;
 	let paceTold: number = pacing.fps;
-	const beat = makeScreenBeat();
+	const screen = f.ahead?.screen;
+	const beat = screen?.beat ?? makeScreenBeat();
 	// (Drawn on the card, a test: at 60 whatever, for the readout to say
 	// whether it keeps up.)
 	pacing.fixed = gpu !== undefined && !pacing.even;
@@ -2764,227 +2773,257 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					}
 				}
 			}
-			// (Its first frames, under black: coming in on time now? - see
-			// warming.)
-			if (warm && drawnOn) {
-				warm.onTime =
-					warm.at !== undefined && shownAt - warm.at <= WARM_GAP_MS
-						? warm.onTime + 1
-						: 0;
-				warm.at = shownAt;
-				// (The first of them done: all it took the page, after it.)
-				warm.first ??= performance.now();
-				// (And nothing still being made for it - a program, the
-				// men's heads, their faces still to come in, the arena -
-				// drawn the first time under black too: see gl.ts
-				// stillMaking, gpu/scene.ts Scene.coming.)
-				// (The arena, and the crowd's faces - the building painted
-				// again with them - waited for longer: see WARM_ARENA_MS.)
-				const arena =
-					!lk.faced && detailNow().crowd && crowdFacesComing()
-						? "crowd's faces"
-						: gpu?.coming;
-				const making =
-					makingNow() ?? (lk.headsWait ? "heads with depth" : arena);
-				if (
-					(warm.onTime >= WARM_ON_TIME && !making) ||
-					shownAt - warm.first >=
-						(lk.headsWait
-							? touch
-								? WARM_HEADS_TOUCH_MS
-								: WARM_HEADS_MS
-							: arena
-								? WARM_ARENA_MS
-								: WARM_MOST_MS)
-				) {
-					warming = undefined;
-					headsLet();
-					logLine(
-						`made ready on the graphics card under black in ${((shownAt - (warm.from ?? shownAt)) / 1000).toFixed(1)} s${making ? ` (${making}${arena && arena !== making ? `, ${arena}` : ""} still being made)` : ""}`,
-					);
-				}
-			}
-			if (!warming && !saidShown) {
-				saidShown = true;
-				upAt = shownAt;
-				game.pictureUp = true;
-				say({ k: "shown" });
-			}
-			// (And then settled: see SETTLED_ON_TIME.)
-			if (saidShown && !saidSettled) {
-				settledOnTime =
-					settledAt !== undefined && shownAt - settledAt <= WARM_GAP_MS
-						? settledOnTime + 1
-						: 0;
-				settledAt = shownAt;
-				if (settledOnTime >= SETTLED_ON_TIME && !makingNow()) {
-					saidSettled = true;
-					logLine(
-						`the picture settled ${((shownAt - upAt) / 1000).toFixed(1)} s after it came up`,
-					);
-					say({ k: "settled" });
-				}
-			}
 			const done = performance.now();
-			// (The page's work in the frame itself.)
-			const work = done - (early ? from : began) - (card?.waited ?? 0);
-			const others = poses.others();
-			poses.worked(work + (early ? prepped - began : 0));
-			// On the card: its picture a size coarser if the card is what
-			// keeps frames apart, finer if there is time (see adjustCard).
-			// (And now and then, the card's own time on a whole frame: how
-			// fine a picture it has time for.)
-			const whole =
-				card?.whole && card.whole.at > wholeSeen ? card.whole : undefined;
-			if (whole) {
-				wholeSeen = whole.at;
-				// (And for a step of detail on trial for the card - on the
-				// frames the picture's size is judged on, not while the phone
-				// wakes up: see cardAway.)
+			// WHAT IS MADE OF IT ONCE IT IS SEEN: now - or, worked out ahead
+			// of the screen, once the page says it was (`how`: what it took
+			// the page, and whether it came too late - see
+			// far/aheadOfScreen.ts).
+			const came = (shownAt: number, how?: Parameters<Came>[1]) => {
+				// (Its first frames, under black: coming in on time now? - see
+				// warming.)
+				if (warm && drawnOn && warming) {
+					warm.onTime =
+						warm.at !== undefined && shownAt - warm.at <= WARM_GAP_MS
+							? warm.onTime + 1
+							: 0;
+					warm.at = shownAt;
+					// (The first of them done: all it took the page, after it.)
+					warm.first ??= performance.now();
+					// (And nothing still being made for it - a program, the
+					// men's heads, their faces still to come in, the arena -
+					// drawn the first time under black too: see gl.ts
+					// stillMaking, gpu/scene.ts Scene.coming.)
+					// (The arena, and the crowd's faces - the building painted
+					// again with them - waited for longer: see WARM_ARENA_MS.)
+					const arena =
+						!lk.faced && detailNow().crowd && crowdFacesComing()
+							? "crowd's faces"
+							: gpu?.coming;
+					const making =
+						makingNow() ?? (lk.headsWait ? "heads with depth" : arena);
+					if (
+						(warm.onTime >= WARM_ON_TIME && !making) ||
+						shownAt - warm.first >=
+							(lk.headsWait
+								? touch
+									? WARM_HEADS_TOUCH_MS
+									: WARM_HEADS_MS
+								: arena
+									? WARM_ARENA_MS
+									: WARM_MOST_MS)
+					) {
+						warming = undefined;
+						headsLet();
+						logLine(
+							`made ready on the graphics card under black in ${((shownAt - (warm.from ?? shownAt)) / 1000).toFixed(1)} s${making ? ` (${making}${arena && arena !== making ? `, ${arena}` : ""} still being made)` : ""}`,
+						);
+					}
+				}
+				if (!warming && !saidShown) {
+					saidShown = true;
+					upAt = shownAt;
+					game.pictureUp = true;
+					say({ k: "shown" });
+				}
+				// (And then settled: see SETTLED_ON_TIME.)
+				if (saidShown && !saidSettled) {
+					settledOnTime =
+						settledAt !== undefined && shownAt - settledAt <= WARM_GAP_MS
+							? settledOnTime + 1
+							: 0;
+					settledAt = shownAt;
+					if (settledOnTime >= SETTLED_ON_TIME && !makingNow()) {
+						saidSettled = true;
+						logLine(
+							`the picture settled ${((shownAt - upAt) / 1000).toFixed(1)} s after it came up`,
+						);
+						say({ k: "settled" });
+					}
+				}
+				// (The page's work in the frame itself.)
+				const work = done - (early ? from : began) - (card?.waited ?? 0);
+				const others = poses.others();
+				poses.worked(work + (early ? prepped - began : 0));
+				// On the card: its picture a size coarser if the card is what
+				// keeps frames apart, finer if there is time (see adjustCard).
+				// (And now and then, the card's own time on a whole frame: how
+				// fine a picture it has time for.)
+				const whole =
+					card?.whole && card.whole.at > wholeSeen ? card.whole : undefined;
+				if (whole) {
+					wholeSeen = whole.at;
+					// (And for a step of detail on trial for the card - on the
+					// frames the picture's size is judged on, not while the phone
+					// wakes up: see cardAway.)
+					if (
+						cardRes.keep === "game" &&
+						!still &&
+						!warm &&
+						shownAt >= cardRes.wake
+					) {
+						detailCardReading(shownAt, whole.ms, whole.px);
+					}
+				}
+				// (The page out of sight since the frame before: its first frames
+				// back not judged, and a step coarser just before it went undone -
+				// see cardAway.)
+				if (card && lastShownAt !== undefined && awayIn(lastShownAt, shownAt)) {
+					const step = cardRes.step;
+					if (
+						cardAway(
+							cardRes,
+							shownAt,
+							!!step && awayIn(step.at, step.at + CARD_KEEP_MS),
+						)
+					) {
+						logLine(
+							`picture back to ${Math.round(cardScale(cardRes) * 100)}%: the page went out of sight just after`,
+						);
+					}
+				}
+				lastShownAt = shownAt;
 				if (
-					cardRes.keep === "game" &&
+					card &&
 					!still &&
 					!warm &&
-					shownAt >= cardRes.wake
+					cardShownAt !== undefined &&
+					// (Nor in close on a man, more of him to paint: how the game is
+					// drawn from then on not decided on a few seconds of that.)
+					!closeView &&
+					!shooter &&
+					!benchStep() &&
+					// (Nor on a computer with a game being built beside the page:
+					// see resolution.ts CEIL_KEY_COMPUTER.)
+					(touch || !buildingNow())
 				) {
-					detailCardReading(shownAt, whole.ms, whole.px);
+					// (The page's: its work on the frame, worked out ahead or
+					// not, and the browser's own on the page after the frame
+					// before - see aheadHeld. Without that, frames 19 ms apart
+					// with the page on them 15 of it read as the card's, and
+					// the picture went coarser for nothing: Alex's phone,
+					// 2026-12-02. And the other games' on the page with it.)
+					// (Worked out off the page: only what it took the page to hand
+					// the card its frame - or, come too late, all of the wait.)
+					const all = how
+						? how.late
+							? shownAt - cardShownAt
+							: how.work
+						: work +
+							(early ? prepped - began + Math.max(aheadHeld, others) : others);
+					const was = cardRes.level;
+					const notPixelsWas = cardRes.notPixels;
+					if (
+						adjustCard(
+							cardRes,
+							shownAt - cardShownAt,
+							all,
+							shownAt,
+							whole,
+							beat,
+						)
+					) {
+						logLine(
+							`picture ${cardRes.level > was ? "coarser" : "finer"}: ${Math.round(cardScale(cardRes) * 100)}% of the screen's pixels across (${cardRes.why})`,
+						);
+					}
+					// (The card slow on what it draws, not its pixels: the step of
+					// detail's to answer - the game's picture only, not a scene's
+					// of its own - see detail.ts.)
+					const np = cardRes.notPixels;
+					if (np && np !== notPixelsWas && cardRes.keep === "game") {
+						detailCardSlow(shownAt, np.ms, np.px);
+					}
+				} else if (card) {
+					cardHeld(cardRes, shownAt);
 				}
-			}
-			// (The page out of sight since the frame before: its first frames
-			// back not judged, and a step coarser just before it went undone -
-			// see cardAway.)
-			if (card && lastShownAt !== undefined && awayIn(lastShownAt, shownAt)) {
-				const step = cardRes.step;
-				if (
-					cardAway(
-						cardRes,
+				cardShownAt = card && !still ? shownAt : undefined;
+				// (The card's time on a frame looked at sooner while the
+				// picture's size is in question - see resolution.ts trial.)
+				if (card) {
+					card.soon =
+						cardLooking(cardRes, shownAt) ||
+						(cardRes.keep === "game" && detailCardLooking(shownAt));
+				}
+				if (benchStep()?.free) {
+					benchTick(
 						shownAt,
-						!!step && awayIn(step.at, step.at + CARD_KEEP_MS),
-					)
-				) {
-					logLine(
-						`picture back to ${Math.round(cardScale(cardRes) * 100)}%: the page went out of sight just after`,
+						work,
+						staging ? "pregame" : (shotName ?? "play"),
+						whole?.ms,
 					);
 				}
-			}
-			lastShownAt = shownAt;
-			if (
-				card &&
-				!still &&
-				!warm &&
-				cardShownAt !== undefined &&
-				// (Nor in close on a man, more of him to paint: how the game is
-				// drawn from then on not decided on a few seconds of that.)
-				!closeView &&
-				!shooter &&
-				!benchStep() &&
-				// (Nor on a computer with a game being built beside the page:
-				// see resolution.ts CEIL_KEY_COMPUTER.)
-				(touch || !buildingNow())
-			) {
-				// (The page's: its work on the frame, worked out ahead or
-				// not, and the browser's own on the page after the frame
-				// before - see aheadHeld. Without that, frames 19 ms apart
-				// with the page on them 15 of it read as the card's, and
-				// the picture went coarser for nothing: Alex's phone,
-				// 2026-12-02. And the other games' on the page with it.)
-				const all =
-					work +
-					(early ? prepped - began + Math.max(aheadHeld, others) : others);
-				const was = cardRes.level;
-				const notPixelsWas = cardRes.notPixels;
-				if (
-					adjustCard(cardRes, shownAt - cardShownAt, all, shownAt, whole, beat)
-				) {
-					logLine(
-						`picture ${cardRes.level > was ? "coarser" : "finer"}: ${Math.round(cardScale(cardRes) * 100)}% of the screen's pixels across (${cardRes.why})`,
-					);
-				}
-				// (The card slow on what it draws, not its pixels: the step of
-				// detail's to answer - the game's picture only, not a scene's
-				// of its own - see detail.ts.)
-				const np = cardRes.notPixels;
-				if (np && np !== notPixelsWas && cardRes.keep === "game") {
-					detailCardSlow(shownAt, np.ms, np.px);
-				}
-			} else if (card) {
-				cardHeld(cardRes, shownAt);
-			}
-			cardShownAt = card && !still ? shownAt : undefined;
-			// (The card's time on a frame looked at sooner while the
-			// picture's size is in question - see resolution.ts trial.)
-			if (card) {
-				card.soon =
-					cardLooking(cardRes, shownAt) ||
-					(cardRes.keep === "game" && detailCardLooking(shownAt));
-			}
-			if (benchStep()?.free) {
-				benchTick(
-					shownAt,
-					work,
-					staging ? "pregame" : (shotName ?? "play"),
-					whole?.ms,
-				);
-			}
-			if (meter) {
-				const game = drawStart - began;
-				meterTick(
-					meter,
-					sayFps,
-					shownAt,
-					work,
-					card
-						? {
-								// (Worked out ahead, all of it; the game's part: the
-								// moment, the way the ball faces worked out ahead, the
-								// rest.)
-								...(early
-									? {
-											ahead: prepped - began,
-											held: aheadHeld,
-											other: aheadOther,
-										}
-									: missed
+				if (meter) {
+					const game = drawStart - began;
+					meterTick(
+						meter,
+						sayFps,
+						shownAt,
+						work,
+						card
+							? {
+									// (Worked out ahead, all of it; the game's part: the
+									// moment, the way the ball faces worked out ahead, the
+									// rest.)
+									...(early
 										? {
-												ahead: missed.ahead,
-												held: missed.held,
-												other: missed.other,
+												ahead: prepped - began,
+												held: aheadHeld,
+												other: aheadOther,
 											}
-										: {}),
-								eval: evalMs,
-								warm: warmMs,
-								step: stepMs,
-								game: game - evalMs - warmMs - stepMs,
-								...card.ms,
-								// (Waited for the card, to time it: see meter.ts.)
-								timed: card.waited,
-							}
-						: { game, draw: done - drawStart },
-					{
-						gpu: !drawn || (gpu && !card) ? undefined : !!card,
-						// (No more than the screen asks for: see screenBeat.ts.)
-						fps: Math.min(pacing.fps, Math.round(1000 / beat.ms)),
-						w: fw,
-						h: fh,
-						sheet: card?.sheet,
-						card: card?.card,
-						faces: card?.faces,
-						men: card?.menCount,
-						whole: card?.whole,
-						cardSpeed: card?.speedMs,
-						board: card?.boardSent,
-						clocks: card?.clocksSent,
-						where: `${
-							staging
-								? "pregame"
-								: `${pc.period || "?"} at ${(s.t / 1000).toFixed(0)} s${shotName ? ` · ${shotName}` : ""}`
-						}${warm ? " · under black, made ready" : ""}`,
-						shot: staging ? "pregame" : shotName,
-						gl: gpu ? glCount : undefined,
-						still,
-						gap: missed ? missedText(missed) : undefined,
-					},
-				);
+										: missed
+											? {
+													ahead: missed.ahead,
+													held: missed.held,
+													other: missed.other,
+												}
+											: {}),
+									eval: evalMs,
+									warm: warmMs,
+									step: stepMs,
+									game: game - evalMs - warmMs - stepMs,
+									...card.ms,
+									// (Waited for the card, to time it: see meter.ts.)
+									timed: card.waited,
+								}
+							: { game, draw: done - drawStart },
+						{
+							gpu: !drawn || (gpu && !card) ? undefined : !!card,
+							// (No more than the screen asks for: see screenBeat.ts.)
+							fps: Math.min(pacing.fps, Math.round(1000 / beat.ms)),
+							w: fw,
+							h: fh,
+							sheet: card?.sheet,
+							card: card?.card,
+							faces: card?.faces,
+							men: card?.menCount,
+							whole: card?.whole,
+							cardSpeed: card?.speedMs,
+							board: card?.boardSent,
+							clocks: card?.clocksSent,
+							where: `${
+								staging
+									? "pregame"
+									: `${pc.period || "?"} at ${(s.t / 1000).toFixed(0)} s${shotName ? ` · ${shotName}` : ""}`
+							}${warm ? " · under black, made ready" : ""}`,
+							shot: staging ? "pregame" : shotName,
+							gl: gpu ? glCount : undefined,
+							still,
+							gap: missed ? missedText(missed) : undefined,
+							by:
+								how &&
+								(how.late
+									? "not worked out in time"
+									: how.work > 1000 / FAST
+										? "the page"
+										: "not the page"),
+						},
+					);
+				}
+			};
+			if (screen) {
+				screen.came = came;
+			} else {
+				came(shownAt);
 			}
 		};
 		if (early && ahead) {
@@ -3073,128 +3112,165 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	};
 	sayDoing();
 	const doingTimer = setInterval(sayDoing, DOING_SAY_MS);
-	const stop = runFrames({
-		seen: heard.seen,
-		pacing,
-		held: () => heard.controls.held,
-		beat,
-		beatIs: (ms, now) => {
-			cardBeat(cardRes, now);
-			logLine(
-				ms > USUAL_BEAT_MS
-					? `the phone or browser holds the screen to ${Math.round(1000 / ms)} frames a second, whatever is drawn, as Low Power Mode does: the picture's size kept`
-					: "the screen back to 60 frames a second",
-			);
-		},
-		// (The time held not a frame late: neither for the log nor for
-		// the picture's size.)
-		resumed: (now) => {
-			cardShownAt = undefined;
-			if (meter) {
-				meterHeld(meter, now);
-			}
-		},
-		// (Paused, under a test of the card - see bench.ts: the moment
-		// it is paused on drawn at the full rate, the same for each way
-		// it is drawn.)
-		still: () => {
-			const s = play.current;
-			return heard.controls.paused && !s.stepping && !s.replay && !benchOn();
-		},
-		tick: (now, draw, still) => {
-			// (The card's test over: said to the page - see gpu/bench.ts.)
-			if (heard.testing && !benchOn()) {
-				heard.testing = false;
-				say({ k: "testing", on: false });
-			}
-			const a = ahead;
-			ahead = undefined;
-			// (Asked for after the frame before, and never begun.)
-			const unbegun = aheadNext !== undefined;
-			clearTimeout(aheadNext);
-			aheadNext = undefined;
-			clearTimeout(otherNext);
-			aheadOther = other;
-			other = 0;
-			const most = otherMost;
-			otherMost = 0;
-			const heads = lk.headsIn - headsSeen;
-			headsSeen = lk.headsIn;
-			const step = benchStep();
-			lag = 0;
-			if (draw && !still && !step) {
-				frameTold(tally, now, a, frameMs());
-			}
-			pacing.before = a?.spent;
-			if (pacing.fps !== paceTold) {
-				paceTold = pacing.fps;
-				logLine(
-					paceTold === FAST
-						? "back to 60 frames a second"
-						: `an even ${paceTold} frames a second: ${Math.round(100 * (pacing.even?.late ?? 0))}% of them late at 60`,
-				);
-			}
-			if (!draw || !gpu || (step && !step.ahead)) {
-				tick(now, draw, still);
-				return;
-			}
-			// (Worked out ahead for a frame long gone - the page hidden a
-			// while, say: this one worked out now - and what kept the page
-			// meanwhile told with it, if it is slow.)
-			if (a && now - a.at < AHEAD_STALE_MS) {
-				a.draw?.(now);
-				// (Come late: the next one's moment not jumped on to - see
-				// pace.ts lateNow. Held still, there is nothing to jump.)
-				if (!still && !step) {
-					lag = lateNow(now - a.at);
+	// (Paused, under a test of the card - see bench.ts: the moment it is
+	// paused on drawn at the full rate, the same for each way it is drawn.)
+	const stillNow = () => {
+		const s = play.current;
+		return heard.controls.paused && !s.stepping && !s.replay && !benchOn();
+	};
+	// (The time held not a frame late: neither for the log nor for the
+	// picture's size.)
+	const resumed = (now: number) => {
+		cardShownAt = undefined;
+		if (meter) {
+			meterHeld(meter, now);
+		}
+	};
+	const beatIs = (ms: number, now: number) => {
+		cardBeat(cardRes, now);
+		logLine(
+			ms > USUAL_BEAT_MS
+				? `the phone or browser holds the screen to ${Math.round(1000 / ms)} frames a second, whatever is drawn, as Low Power Mode does: the picture's size kept`
+				: "the screen back to 60 frames a second",
+		);
+	};
+	if (screen) {
+		screen.beatIs = beatIs;
+	}
+	const testOver = () => {
+		// (The card's test over: said to the page - see gpu/bench.ts.)
+		if (heard.testing && !benchOn()) {
+			heard.testing = false;
+			say({ k: "testing", on: false });
+		}
+	};
+	const stopAhead =
+		f.ahead &&
+		runAhead({
+			seen: heard.seen,
+			screen: f.ahead.screen,
+			pacing,
+			held: () => heard.controls.held,
+			resumed,
+			still: stillNow,
+			send: f.ahead.send,
+			// (All of it one after the other: what the card is told of it is
+			// only written down here, and told it when it is to be seen.)
+			tick: (at, slip, draw, still) => {
+				testOver();
+				// (How far behind its moment is: see `lag`.)
+				lag = slip;
+				if (!draw || !gpu) {
+					tick(at - slip, draw, still);
+					return;
 				}
-			} else {
-				// (Not over the page out of sight: no slow frame then - see
-				// meter.ts.)
-				missed =
-					(a || unbegun) && !awayIn(a ? a.at - frameMs() : aheadAsked, now)
-						? {
-								ahead: a?.spent ?? 0,
-								...(a?.parts
-									? { parts: { eval: a.evalMs ?? 0, ...a.parts } }
-									: {}),
-								fresh: a?.men?.fresh ?? 0,
-								held: a ? a.held : now - aheadAsked,
-								other: a ? aheadOther : 0,
-								most: a ? most : 0,
-								heads,
-							}
-						: undefined;
-				tick(now, draw, still);
-				missed = undefined;
-			}
-			const next = now + frameMs() - lag;
-			// (Under test, in the frame itself: what the card is to draw
-			// sent on its way first.)
-			if (step?.flush) {
-				gpu?.gl.flush();
-				ahead = { at: next, held: 0 };
-				tick(next, true, still, true);
-				return;
-			}
-			const asked = performance.now();
-			aheadAsked = asked;
-			aheadNext = setTimeout(() => {
+				const a: NonNullable<typeof ahead> = { at, held: 0 };
+				ahead = a;
+				tick(at - slip, true, still, true);
+				ahead = undefined;
+				a.draw?.(at);
+			},
+		});
+	const stop =
+		stopAhead ??
+		runFrames({
+			seen: heard.seen,
+			pacing,
+			held: () => heard.controls.held,
+			beat,
+			beatIs,
+			resumed,
+			still: stillNow,
+			tick: (now, draw, still) => {
+				testOver();
+				const a = ahead;
+				ahead = undefined;
+				// (Asked for after the frame before, and never begun.)
+				const unbegun = aheadNext !== undefined;
+				clearTimeout(aheadNext);
 				aheadNext = undefined;
-				// (How long the page's thread was kept on other things -
-				// the page's own drawing, a part of the game coming in, the
-				// browser cleaning up - before this frame could be begun.)
-				aheadHeld = performance.now() - asked;
-				ahead = { at: next, held: aheadHeld };
-				tick(next, true, still, true);
-				// (Only where the frame rate is looked at: see meter.ts.)
-				if (meter) {
-					otherAt = performance.now();
-					otherNext = setTimeout(otherWatch, OTHER_EVERY_MS);
+				clearTimeout(otherNext);
+				aheadOther = other;
+				other = 0;
+				const most = otherMost;
+				otherMost = 0;
+				const heads = lk.headsIn - headsSeen;
+				headsSeen = lk.headsIn;
+				const step = benchStep();
+				lag = 0;
+				if (draw && !still && !step) {
+					frameTold(tally, now, a, frameMs());
 				}
-			}, 0);
-		},
-	});
+				pacing.before = a?.spent;
+				if (pacing.fps !== paceTold) {
+					paceTold = pacing.fps;
+					logLine(
+						paceTold === FAST
+							? "back to 60 frames a second"
+							: `an even ${paceTold} frames a second: ${Math.round(100 * (pacing.even?.late ?? 0))}% of them late at 60`,
+					);
+				}
+				if (!draw || !gpu || (step && !step.ahead)) {
+					tick(now, draw, still);
+					return;
+				}
+				// (Worked out ahead for a frame long gone - the page hidden a
+				// while, say: this one worked out now - and what kept the page
+				// meanwhile told with it, if it is slow.)
+				if (a && now - a.at < AHEAD_STALE_MS) {
+					a.draw?.(now);
+					// (Come late: the next one's moment not jumped on to - see
+					// pace.ts lateNow. Held still, there is nothing to jump.)
+					if (!still && !step) {
+						lag = lateNow(now - a.at);
+					}
+				} else {
+					// (Not over the page out of sight: no slow frame then - see
+					// meter.ts.)
+					missed =
+						(a || unbegun) && !awayIn(a ? a.at - frameMs() : aheadAsked, now)
+							? {
+									ahead: a?.spent ?? 0,
+									...(a?.parts
+										? { parts: { eval: a.evalMs ?? 0, ...a.parts } }
+										: {}),
+									fresh: a?.men?.fresh ?? 0,
+									held: a ? a.held : now - aheadAsked,
+									other: a ? aheadOther : 0,
+									most: a ? most : 0,
+									heads,
+								}
+							: undefined;
+					tick(now, draw, still);
+					missed = undefined;
+				}
+				const next = now + frameMs() - lag;
+				// (Under test, in the frame itself: what the card is to draw
+				// sent on its way first.)
+				if (step?.flush) {
+					gpu?.gl.flush();
+					ahead = { at: next, held: 0 };
+					tick(next, true, still, true);
+					return;
+				}
+				const asked = performance.now();
+				aheadAsked = asked;
+				aheadNext = setTimeout(() => {
+					aheadNext = undefined;
+					// (How long the page's thread was kept on other things -
+					// the page's own drawing, a part of the game coming in, the
+					// browser cleaning up - before this frame could be begun.)
+					aheadHeld = performance.now() - asked;
+					ahead = { at: next, held: aheadHeld };
+					tick(next, true, still, true);
+					// (Only where the frame rate is looked at: see meter.ts.)
+					if (meter) {
+						otherAt = performance.now();
+						otherNext = setTimeout(otherWatch, OTHER_EVERY_MS);
+					}
+				}, 0);
+			},
+		});
 	return () => {
 		clearTimeout(aheadNext);
 		clearTimeout(otherNext);

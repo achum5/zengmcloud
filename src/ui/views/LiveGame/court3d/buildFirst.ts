@@ -1,4 +1,5 @@
 import { detailAt, onDetailChange } from "./detail.ts";
+import { aheadTrial } from "./far/trial.ts";
 import { onWorkersUp, workersUpAs } from "./held.ts";
 import { coarseHere } from "./here.ts";
 import { logLine } from "./runLog.ts";
@@ -34,7 +35,8 @@ import { makeRoom } from "./trial.ts";
 // the step of detail it was drawn at then - nothing drawn differently for
 // it (see detail.ts: none of it kept) - and whether a builder was up beside
 // the picture: no room for the two at once (see above) - or several games'
-// pictures: one at a time then, for a day (see severalGames.ts).
+// pictures: one at a time then, for a day (see severalGames.ts) - or its frames
+// worked out on a thread of their own: on the page's, for a day (far/trial.ts).
 const UP_KEY = "court3dUp";
 // (What builds before 2026-12-20 kept of a phone found to have run out:
 // read no more, and taken off the device once.)
@@ -44,6 +46,7 @@ type UpNote = {
 	step?: number;
 	building?: boolean;
 	games?: number;
+	ahead?: boolean;
 };
 const upNoteOf = (kept: string): UpNote => {
 	try {
@@ -54,6 +57,7 @@ const upNoteOf = (kept: string): UpNote => {
 				step: typeof v.step === "number" ? v.step : undefined,
 				building: v.building === true,
 				games: typeof v.games === "number" ? v.games : undefined,
+				ahead: v.ahead === true,
 			};
 		}
 	} catch {
@@ -77,11 +81,13 @@ const lookForGone = () => {
 			const several = (note.games ?? 1) > 1;
 			if (several) {
 				twoGames.noRoom();
+			} else if (note.ahead) {
+				aheadTrial.noRoom();
 			} else if (note.building) {
 				besideRoom.none();
 			}
 			logLine(
-				`the page before went with ${several ? `${note.games} 3D pictures` : "a 3D picture"} up (${note.what}${note.step !== undefined ? `, detail step ${note.step + 1}` : ""}${several ? ": one at a time for a day" : note.building ? ", a builder beside it: games built whole first for a day" : ""})`,
+				`the page before went with ${several ? `${note.games} 3D pictures` : "a 3D picture"} up (${note.what}${note.step !== undefined ? `, detail step ${note.step + 1}` : ""}${several ? ": one at a time for a day" : note.ahead ? ", its frames worked out ahead: on the page for a day" : note.building ? ", a builder beside it: games built whole first for a day" : ""})`,
 			);
 		}
 	} catch {
@@ -198,6 +204,7 @@ const noteUp = () => {
 				step: detailAt().at,
 				...(workersUpAs("builder") > 0 ? { building: true } : {}),
 				...(upNow > 1 ? { games: upNow } : {}),
+				...(workersUpAs("court") > 0 ? { ahead: true } : {}),
 			};
 			localStorage.setItem(UP_KEY, JSON.stringify(note));
 		} else {

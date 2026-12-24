@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2117,
+		n: 2118,
 		date: "2026-12-24",
 		text: "After a 3D game, players slapping hands and hugging really have hold of each other: their hands meet between them, however tall each one is, and an arm goes round the other man's back. Before, a hand went into a shorter man's face and an arm went right through his chest.",
+	},
+	{
+		n: 2117,
+		date: "2026-12-24",
+		text: "Phones have a new test switch in Global Settings, under Games: Steadier 3D (Test). With it on, every frame of a 3D game is worked out a fifth of a second before it's shown, so a slow moment is over before you'd see it and the picture holds 60 frames a second better. It starts with the next game you open, and it's off unless you turn it on.",
 	},
 	{
 		n: 2116,

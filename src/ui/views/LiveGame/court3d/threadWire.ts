@@ -1,5 +1,12 @@
 import type { SvgPaint } from "./canvases.ts";
 import type { Carried, Carrier } from "./carry.ts";
+import type {
+	CardFrame,
+	CardHere,
+	CardSays,
+	ScreenSays,
+} from "./far/cardWire.ts";
+import type { CourtBeside, PageBeside } from "./far/besides.ts";
 import type { Here } from "./here.ts";
 import type { PageFont } from "./pictureFonts.ts";
 import type { PartsSaid } from "./threadParts.ts";
@@ -29,7 +36,7 @@ import type { CourtSays, FloorSaid, PageSays } from "./wall.ts";
 export type ToThread =
 	// Can it draw there (see threadProbe.ts)? Before it, a test of each way
 	// pixels can be carried (see carry.ts).
-	| { t: "probe" }
+	| { t: "probe"; ahead: boolean }
 	| { t: "carry"; c: Carried }
 	// The court made, before anything else is said it.
 	| {
@@ -63,6 +70,14 @@ export type ToThread =
 			gpuCanvas: OffscreenCanvas;
 			place: string;
 	  }
+	// Or worked out there ahead of the screen, the card left on the page
+	// (see far/farCard.ts): the card as it is here - and then what the screen
+	// has to say of each frame, and what the card has.
+	| { t: "ahead"; card: CardHere; place: string }
+	| { t: "screen"; m: ScreenSays }
+	| { t: "card"; m: CardSays }
+	// What is up and held on the page beside it (see far/besides.ts).
+	| { t: "beside"; m: PageBeside }
 	// The nth drawing asked for, painted - its pixels -, or not.
 	| {
 			t: "svg";
@@ -89,6 +104,11 @@ export type FromThread =
 			log: [number, string][];
 			store: [string, string | null][];
 	  }
+	// A frame worked out ahead: what the card is to be told when it is to be
+	// seen, and what the court says with it, heard then.
+	| { t: "frame"; f: CardFrame; says: CourtSays[] }
+	// What it holds there, the step it is drawn at (see far/besides.ts).
+	| { t: "beside"; m: CourtBeside }
 	| { t: "svg"; n: number; p: SvgPaint }
 	// A worker of the app's own (see here.ts workerScript), started by the
 	// page and handed `port` - the court's channel to it; and put down.
