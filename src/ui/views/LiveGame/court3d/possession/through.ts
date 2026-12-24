@@ -3107,6 +3107,12 @@ export const throughJumpers = (
 				fitStride(trial);
 				return driveStrideClear(tracks, tr, trial);
 			};
+			const earlierFromRest = (move: Move, earliest: number, launch: number, speed: number) =>
+				earliest < launch
+					? laterDriveLaunch(len(move), 0, speed, off, earliest, launch,
+							t => clearApproach(move, t, speed))
+					: undefined;
+			const covered: number[] = [];
 			let fallback: ReturnType<typeof landing>;
 			let fallbackSpeed = vd;
 			let lowestPeak = Infinity;
@@ -3139,6 +3145,7 @@ export const throughJumpers = (
 						continue;
 					}
 					if (drib && !clearApproach(A, A.t0, speed)) {
+						covered.push(speed);
 						continue;
 					}
 				}
@@ -3146,6 +3153,24 @@ export const throughJumpers = (
 				if (finish) {
 					vd = speed;
 					break;
+				}
+			}
+			// Exhaust exits at the original start before spending idle time.
+			// A legal speed can still put the drive directly into a rotation.
+			if (!finish && covered.length && came && !reception && !A.v0 &&
+				A.anim === "dribble" && !A.steady && A.face === undefined) {
+				const earliest = driveStart(tr, approachIndex, A, dribbleStart(ball, b));
+				for (const speed of covered) {
+					const candidate = landing(speed);
+					if (candidate) {
+						const earlier = earlierFromRest(A, earliest, A.t0, speed);
+						if (earlier !== undefined) {
+							A.t0 = earlier;
+							finish = candidate;
+							vd = speed;
+							break;
+						}
+					}
 				}
 			}
 			if (!finish && fallback) {
@@ -3211,8 +3236,7 @@ export const throughJumpers = (
 											// From rest, beat the rotation by using idle dribble
 											// time. Keep the latest verified clear start.
 											if (!lead && earliest < launch) {
-												const earlier = laterDriveLaunch(distance, entry, speed, off,
-													earliest, launch, t => clearApproach(A, t, speed));
+												const earlier = earlierFromRest(A, earliest, launch, speed);
 												if (earlier !== undefined) {
 													bestLaunch = earlier;
 													lowestPeak = runShape(distance, (off - bestLaunch) / 1000, entry, speed).vc;

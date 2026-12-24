@@ -934,6 +934,32 @@ describe("on through the catch", () => {
 				const peak = runShape(
 					staged.from.x - staged.to.x, (pickup - 1000) / 1000, entry, staged.v1,
 				).vc;
+				if (entry === 0 && distance === 9 && pickup === 1634) {
+					// Every measured exit at the normal start crosses this rotation.
+					const defender = track([{
+						...run(900, 1900, 28, 28), steady: true, v0: 14, v1: 14,
+						from: { x: 28, y: 13 }, to: { x: 28, y: 27 },
+					}]);
+					defender.team = 1;
+					defender.pid = 2;
+					const guarded = structuredClone(shooter);
+					const defense = new Map([[5, guarded], [2, defender]]);
+					assert.strictEqual(throughJumpers(defense, ball), 1);
+					const attack = guarded.moves[0]!;
+					const pinned = structuredClone(shooter);
+					pinned.acts.unshift(act(500, 1000, "catch"));
+					const original = structuredClone(pinned.moves);
+					assert.strictEqual(throughJumpers(new Map([[5, pinned], [2, defender]]), ball), 0);
+					assert.deepEqual(pinned.moves, original);
+					assert.strictEqual(attack.v1, 4.5);
+					assert.isBelow(attack.t0, 1000);
+					assert.strictEqual(attack.t1, 1830);
+					assert.strictEqual(attack.v1, guarded.moves[1]!.v0);
+					assert.isAtMost(runShape(distance, (1830 - attack.t0) / 1000, 0, attack.v1).vc, 18);
+					for (let t = 900; t <= 1830; t++) {
+						assert.isAbove(Math.hypot(spotAt(guarded, t).x - 28, spotAt(defender, t).y - 20), 1.5);
+					}
+				}
 				if (entry === 0 && distance === 13) {
 					const defender = track([{
 						...run(600, 1600, 30, 30), steady: true, v0: 14, v1: 14,
