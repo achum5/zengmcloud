@@ -177,8 +177,11 @@ const A_OVER = 100;
 const STOOD = 1.2;
 const STOOD_LOOK = 300;
 // Down in his stance, he slides - up to this pace (feet a second): past it
-// he is running, as the picture draws him (SLIDE_FTPS in evaluate.ts).
-const STANCE_RUN = 11.5;
+// he runs, however low he is and whichever way he faces: NBA men on film going
+// 7 to 9 feet a second and quicker with their chests turned well off their way
+// run it, one foot over past the other, and slide one step in five at most.
+// Ours slid three in four of them, up to 11.
+const STANCE_RUN = 8.5;
 // Each foot this far out from the line he goes along (feet, for a man 6 ft
 // 6 in - in proportion for anybody else): close in running, wider walking,
 // and wide in his stance. (NBA men on film, 227 of them in two games: stood
@@ -201,20 +204,29 @@ const SPREAD: Record<StepMode, number> = {
 const WALK_CLOSE = [1.5, 4.2] as const;
 // (THE FASTER HE RUNS, THE NEARER ONE LINE under him, by his pace: 228
 // running steps of the same men land .4 ft from ankle to ankle across his way
-// at 8 ft/s, .2 from 12 on - ours were as wide at a sprint as at a jog.)
+// at 8 ft/s, next to nothing from 13 on - ours were as wide at a sprint as at
+// a jog.)
 const SPREAD_RUN: readonly (readonly [pace: number, out: number])[] = [
 	[7, 0.22],
 	[9.5, 0.12],
-	[13, 0.05],
+	[13, 0.02],
 ];
 // NO TWO STEPS ALIKE. Each lands a little out from its place across him or in
 // from it (feet, on the middle: see StepIn.strays), running now and then over
 // the line under him and past the other's; and each takes a little longer or
 // less than the last, so much of how much a slide's do (see StepIn.uneven).
-// (On film a third of the steps at 12 ft/s and more cross over, and one step
-// takes 20 ms more than the next, on the middle - reading them off a picture
-// some of both. Ours all landed on two rails, to a hundredth of a second.)
-const STRAYS = { walk: 0.09, run: 0.15 };
+// (On film a third of the steps at 12 ft/s and more cross over, one in seven
+// at 10, one in fifteen at a jog - so the quicker he goes, the further off -
+// and one step takes 20 ms more than the next, on the middle - reading them
+// off a picture some of both. Ours all landed on two rails, to a hundredth of
+// a second.)
+const STRAYS_WALK = 0.09;
+const STRAYS_RUN: readonly (readonly [pace: number, off: number])[] = [
+	[7, 0.12],
+	[10, 0.16],
+	[13, 0.2],
+	[17, 0.3],
+];
 const STRAYS_MOST = 2;
 const UNEVEN_OF = { walk: 0.4, run: 0.28 };
 // (A step that takes longer is not all that much longer a step: so much of how
@@ -561,10 +573,16 @@ const LEAN_SHARE = 0.55;
 const LEAN_BRAKE = 0.28;
 const LEAN_GO = -0.1;
 const LEAN_TURN = 0.44;
+// (Running round a bend, the foot on the outside of it goes out for all of
+// that and the one on the inside comes in for only this much of it: over the
+// line under him now and then, as one step in four of theirs is on a bend, not
+// every other one.)
+const LEAN_INSIDE = 0.35;
 // And on a wider base the harder he is pushed, whichever way: this much
 // further out to either side (feet) by the second of PUSHED (ft/s a second),
 // from the first - most on the last steps of a stop, set wide to hold him.
-const PUSHED_SPREAD = { walk: 0.5, run: 0.25 };
+const PUSHED_SPREAD = { walk: 0.5, run: 0.12 };
+// (Running, hardly: he leans into a cut off feet as near one line as ever.)
 const PUSHED = [3, 8] as const;
 // (Running, from harder than that: his feet stay near the one line through
 // the little pushes any run is made of, and go out only as he drives or cuts.)
@@ -671,8 +689,8 @@ const POINT_OFF_EASE = (40 * Math.PI) / 180;
 // (radians), not as far as the second - under SLIDE_UNDER feet a second, he
 // slides: steps out and closes, his feet pointing the way he faces. (Drawn
 // as push steps, up on his feet out of his stance - see stepsOf in
-// evaluate.ts.)
-export const SLIDE_UNDER = 11;
+// evaluate.ts. Quicker than that he runs across, as men do: see STANCE_RUN.)
+export const SLIDE_UNDER = 8;
 export const SLIDE_OFF = [Math.PI * 0.3, Math.PI * 0.72] as const;
 // Toes turned out (radians): a little going, more in his stance.
 // (The same men: 14 to 17 degrees on the middle, stood or going.)
@@ -1451,15 +1469,26 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		}
 		const w = spread * (foot === 0 ? 1 : -1);
 		// (His lean out to the side carries the foot on the inside of it in
-		// toward the other only so far - no nearer the line he goes along
-		// than SIDE_KEEP of how far out it goes: not across under him to the
-		// far side of his hips, leaning into a tight corner, his legs crossed.)
-		const lat = lx * r.x + ly * r.y;
+		// toward the other only so far - walking or sliding, no nearer the line
+		// he goes along than SIDE_KEEP of how far out it goes: not across under
+		// him to the far side of his hips, leaning into a tight corner, his legs
+		// crossed. Running, LEAN_INSIDE of it, over the line if that is where it
+		// comes down.)
+		const lean = lx * r.x + ly * r.y;
+		const lat = mode === "run" && lean * w < 0 ? lean * LEAN_INSIDE : lean;
 		const keep = SIDE_KEEP * spread - SLIDE_MOST * scale * braking;
 		const want =
-			foot === 0 ? Math.max(w + lat, keep) : Math.min(w + lat, -keep);
-		const off = strides ? stray * STRAYS[strides] * scale : 0;
-		const by = want - w - lat + (foot === 0 ? off : -off);
+			mode === "run"
+				? w + lat
+				: foot === 0
+					? Math.max(w + lat, keep)
+					: Math.min(w + lat, -keep);
+		const off = strides
+			? stray *
+				(strides === "run" ? alongPace(STRAYS_RUN, paceAt(mid)) : STRAYS_WALK) *
+				scale
+			: 0;
+		const by = want - w - lean + (foot === 0 ? off : -off);
 		const at = {
 			x: c.x + lx + r.x * (w + by),
 			y: c.y + ly + r.y * (w + by),
