@@ -42,6 +42,8 @@ import {
 	hoopRing,
 } from "./arena.ts";
 import { isJumperAnim } from "./jumpers.ts";
+import { BENCH_UP, type LetUp } from "./letUp.ts";
+import { ownTime } from "./ownTime.ts";
 import type { Confetti } from "./gpu/confetti.ts";
 import type { PropsLook, StoodOut } from "./gpu/props.ts";
 import {
@@ -110,7 +112,7 @@ import {
 	type BenchFrame,
 	benchPhase,
 	gettingUp,
-	STANDING,
+	standsHis,
 	turnTo,
 	WALK_STRIDE,
 } from "./benchStand.ts";
@@ -1962,6 +1964,11 @@ const titleNear = (
 		? "theirs"
 		: "near";
 };
+// A GAME DECIDED (see letUp.ts), when the first of a bench gets up for the
+// last of it, and how long till all of them have (ms).
+const upForLast = (letUp: LetUp): number =>
+	Math.max(letUp.t0, letUp.t1 - BENCH_UP);
+const LAST_UP = 3500;
 // How a bench is at t: up cheering, on its feet, or sat.
 export type BenchMood = "up" | "stood" | "sat";
 const benchMood = (
@@ -1971,6 +1978,8 @@ const benchMood = (
 	// (Or as each man is there through the plays, his own way - see
 	// benchLife.ts: sat, or on his feet for a close finish.)
 	plays = true,
+	// (How long after the first of them this one gets up: see letUp.ts.)
+	own = 0,
 ): BenchMood => {
 	// A big play brings the bench to its feet for a moment - a block too -
 	// and so does each of its starters called out.
@@ -1980,7 +1989,13 @@ const benchMood = (
 	const horn = finalHorn(tl, t);
 	const won = horn?.winner === team;
 	const near = horn ? undefined : titleNear(tl, t, team);
-	const stood = won || near !== undefined || (!horn && tensionAt(tl, t) >= 1);
+	// (Decided, both of them up for the last of it, and on out from there.)
+	const { letUp } = tl;
+	const stood =
+		won ||
+		near !== undefined ||
+		(!horn && tensionAt(tl, t) >= 1) ||
+		(letUp !== undefined && t >= upForLast(letUp) + own);
 	return near === "theirs" ||
 		(roar?.team === team && plays) ||
 		callAt(tl.intro, t)?.team === team ||
@@ -2001,9 +2016,10 @@ export const benchMoodAt = (
 	team: Side,
 	depth = 2,
 	plays = true,
+	own = 0,
 ): { now: BenchMood; from?: BenchEase } => {
-	const now = benchMood(tl, t, team, plays);
-	if (depth === 0 || benchMood(tl, t - BENCH_EASE, team, plays) === now) {
+	const now = benchMood(tl, t, team, plays, own);
+	if (depth === 0 || benchMood(tl, t - BENCH_EASE, team, plays, own) === now) {
 		return { now };
 	}
 	// (When it changed: halved down to a few ms.)
@@ -2011,14 +2027,14 @@ export const benchMoodAt = (
 	let hi = t;
 	for (let k = 0; k < 7; k++) {
 		const mid = (lo + hi) / 2;
-		if (benchMood(tl, mid, team, plays) === now) {
+		if (benchMood(tl, mid, team, plays, own) === now) {
 			hi = mid;
 		} else {
 			lo = mid;
 		}
 	}
 	const w = 1 - (t - hi) / BENCH_EASE;
-	const before = benchMoodAt(tl, lo, team, depth - 1, plays);
+	const before = benchMoodAt(tl, lo, team, depth - 1, plays, own);
 	return {
 		now,
 		from: {
@@ -2482,6 +2498,9 @@ export const benchStates = (
 	const moods = ([0, 1] as const).map((team) =>
 		benchMoodAt(tl, t, team, 2, false),
 	);
+	// (Each up for the last of a game decided in his own time.)
+	const since = tl.letUp ? t - upForLast(tl.letUp) : -1;
+	const rising = since >= 0 && since < LAST_UP + BENCH_EASE;
 	// Who is sat in each chair all through a span: nothing else on.
 	const satIn = ([0, 1] as const).map((team): BenchSeat => (k, a, b) => {
 		for (const pid of chairs.men[team]) {
@@ -2539,7 +2558,7 @@ export const benchStates = (
 		// And on his feet for a close finish, his own way of standing there -
 		// and what he does about each play up there (see benchLife.ts).
 		let up: ReturnType<typeof benchLife> | undefined;
-		const standing = STANDING[Math.abs(p.pid) % STANDING.length]!;
+		const standing = standsHis(p.pid, since >= 0);
 		const onFeet = () =>
 			(up ??= benchLife(tl, p.pid, p.team, i, t, now, satIn[p.team]!, {
 				anim: standing,
@@ -2547,7 +2566,16 @@ export const benchStates = (
 			}));
 		// How he is at his chair at t, nothing else on: sat, on his feet, up
 		// cheering - eased between them.
-		const mood = moods[p.team]!;
+		const mood = rising
+			? benchMoodAt(
+					tl,
+					t,
+					p.team,
+					2,
+					false,
+					ownTime(p.pid, tl.letUp!.t1, 0, LAST_UP),
+				)
+			: moods[p.team]!;
 		const poseOf = (m: BenchMood): BenchPose => {
 			if (m === "sat") {
 				const { look: _, lookW: __, ...pose } = rest();

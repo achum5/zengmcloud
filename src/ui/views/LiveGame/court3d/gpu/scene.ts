@@ -2682,6 +2682,12 @@ const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	"sitMicListen",
 	"sitMicBack",
 ]);
+// (And stood easy by his chair, the game decided - see benchStand.ts. Out on
+// the floor a man stood so has his own feet planned, and things he does.)
+const SLOW_STOOD: ReadonlySet<string> = new Set(["easy", "hips"]);
+const heldStill = (st: PlayerState) =>
+	SLOW_ANIMS.has(st.anim) ||
+	(SLOW_STOOD.has(st.anim) && !st.feet && !st.ease && !st.arm);
 // Sat down - on the bench, in a chair at a table: not seen in the floor.
 const SAT_ANIMS: ReadonlySet<string> = new Set([
 	"sit",
@@ -2768,7 +2774,7 @@ const readied = (
 		k.r.look === look &&
 		k.r.body === body &&
 		k.anim === st.anim &&
-		SLOW_ANIMS.has(st.anim) &&
+		heldStill(st) &&
 		!st.moving &&
 		!st.from &&
 		// (His hand on its way to another man's: see slaps.ts.)
