@@ -1,14 +1,12 @@
 // THE SCORES BAR on the NBA calendar (Controller/LeagueTopBar.tsx and
 // TopBarDay.tsx): the team's calendar in one row, every day with bye days too.
-// Each game a scoreboard cell, as on the networks' score strips: the day (or
-// the live clock) and the network on top, the two teams under it. Played
+// Each game a scoreboard cell, as on the networks' score strips: the day
+// and the network on top, the two teams under it. Played
 // games green for a win, red for a loss; today in red.
 
 // Like the classic bar (light.scss .league-top-bar), just taller for the
 // days: their full height, with room under them for the scrollbar that
 // shows on hover (and never a scrollbar up and down).
-// A game being played live: its clock in the networks' orange.
-$tbd-live: #f28b20;
 // A game won and a game lost, the whole day.
 $tbd-won: #1e7d3e;
 $tbd-lost: #b4252f;
@@ -149,14 +147,6 @@ $tbd-lost: #b4252f;
 	font-size: 0.55rem;
 }
 
-.tbd-live {
-	font-size: 0.6rem;
-	font-weight: 800;
-	letter-spacing: 0.02em;
-	color: $tbd-live;
-	font-variant-numeric: tabular-nums;
-}
-
 .tbd-note {
 	font-size: 0.55rem;
 	font-weight: 700;
@@ -283,30 +273,6 @@ $tbd-lost: #b4252f;
 	.tbd-row-trailing > *,
 	.tbd-ot {
 		opacity: 0.7;
-	}
-}
-
-// A game being played live: each team's row in its colors, as in the header's
-// live scores.
-.tbd-is-live {
-	.tbd-body {
-		gap: 0;
-		padding: 0;
-	}
-	.tbd-row {
-		flex: 1;
-		padding: 0 6px 0 4px;
-		border-left: 3px solid var(--tb-accent);
-		color: var(--tb-fg);
-		background:
-			linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(0 0 0 / 0.12)),
-			var(--tb-bg);
-	}
-	.tbd-row-trailing > * {
-		opacity: 0.7;
-	}
-	.tbd-team:hover .tbd-abbrev {
-		color: inherit;
 	}
 }
 
