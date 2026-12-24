@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2117,
+		date: "2026-12-24",
+		text: "After a 3D game, players slapping hands and hugging really have hold of each other: their hands meet between them, however tall each one is, and an arm goes round the other man's back. Before, a hand went into a shorter man's face and an arm went right through his chest.",
+	},
+	{
 		n: 2116,
 		date: "2026-12-24",
 		text: "In 3D games a loose ball, a pass or a rebound no longer goes through anybody's legs or body: it goes by them. A player's own two legs no longer pass through each other as they cross. And after the final horn the ball goes to the nearest referee, not to one still on his way over.",

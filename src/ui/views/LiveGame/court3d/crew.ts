@@ -1858,13 +1858,35 @@ const coachAfter = (
 	const gone = done + coachWalk(at, off);
 	const base = { pid: m.pid, team, shown: true, z: 0 };
 	const facing = team === 0 ? 0 : Math.PI;
-	const walking = (A: Pt, B: Pt, a: number, b: number): PlayerState => {
+	// (Turned the way he goes as he sets off, and to what he is there for as he
+	// gets there: about, over twice as long as a quarter of the way round.)
+	const walking = (
+		A: Pt,
+		B: Pt,
+		a: number,
+		b: number,
+		yaw0: number,
+		yaw1: number,
+	): PlayerState => {
 		const p = lerp(A, B, Math.min(1, (t - a) / Math.max(1, b - a)));
+		const way = yawTo(A, B);
+		const over = (from: number, to: number) => {
+			const x = Math.abs(Math.atan2(Math.sin(to - from), Math.cos(to - from)));
+			return Math.min(
+				COACH_TURN * Math.max(1, x / (Math.PI / 2)),
+				Math.max(1, (b - a) / 2),
+			);
+		};
+		const last = over(way, yaw1);
 		return {
 			...base,
 			x: p.x,
 			y: p.y,
-			yaw: Math.atan2(B.y - A.y, B.x - A.x),
+			yaw: turnToward(
+				turnToward(yaw0, way, smooth01((t - a) / over(yaw0, way))),
+				yaw1,
+				smooth01((t - (b - last)) / last),
+			),
 			anim: "walk",
 			phase: (t / 1000) * COACH_STRIDE,
 			moving: true,
@@ -1877,7 +1899,7 @@ const coachAfter = (
 	};
 	if (t < there) {
 		const was = coachState(tl, t0 - 1, m, ball);
-		return eased(walking(P, at, t0, there), t - t0, {
+		return eased(walking(P, at, t0, there, was.yaw, facing), t - t0, {
 			anim: was.anim,
 			phase: was.phase,
 			w: 1,
@@ -1920,7 +1942,7 @@ const coachAfter = (
 		);
 	}
 	if (t < gone) {
-		return eased(walking(at, off, done, gone), t - done, {
+		return eased(walking(at, off, done, gone, facing, FACING_US), t - done, {
 			anim: "dapHug",
 			phase: 1,
 			w: 1,

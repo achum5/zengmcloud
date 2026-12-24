@@ -107,8 +107,8 @@ const move = (
 	arm.by[5]! += z * by * e;
 };
 
-// One arm and another man's: how far each goes, added to each.
-export const armsApart = (a: ArmHere, b: ArmHere): void => {
+// One arm and another man's: how far each goes, added to each (`much` of it).
+export const armsApart = (a: ArmHere, b: ArmHere, much = 1): void => {
 	// (Nowhere near each other.)
 	const mx = a.at[1].x - b.at[1].x;
 	const my = a.at[1].y - b.at[1].y;
@@ -148,6 +148,7 @@ export const armsApart = (a: ArmHere, b: ArmHere): void => {
 			}
 		}
 	}
+	most *= much;
 	if (most <= 0) {
 		return;
 	}
