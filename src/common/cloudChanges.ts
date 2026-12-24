@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2136,
+		date: "2026-12-24",
+		text: "If you have a server for multiplayer leagues, Tools > Multiplayer Server now shows every league on it, what it has cost this month, how much of Google's free part is used, and the limit. You can copy a league's link or delete a league there, and it links to your bill at Google.",
+	},
+	{
 		n: 2135,
 		date: "2026-12-24",
 		text: "Your team's game in the scores bar at the top right looks the same whether or not it's being played live: it stays a game to come until it's over, then turns green or red. Live scores are in the Live Games row.",
