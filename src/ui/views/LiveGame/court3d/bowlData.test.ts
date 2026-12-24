@@ -580,7 +580,11 @@ describe("the real buildings", () => {
 			// bleachers in it too, Gersten Pavilion's 3,900 over a third more.)
 			assert.isAbove(bowl.seats, COLLEGE_ARENA_TIERS[tier - 1]! * 0.6);
 			assert.isAbove(bowl.anchors.roof, bowl.anchors.upperTop);
-			assert.isAbove(bowl.anchors.roof, bowl.anchors.catwalk + 10);
+			// (Room over the catwalk - or a flat ceiling it is let into.)
+			assert.isAbove(
+				bowl.anchors.roof,
+				bowl.anchors.catwalk + (bowl.anchors.roof < 40 ? 0 : 10),
+			);
 			if (tier !== at) {
 				last = least;
 				at = tier;

@@ -28,8 +28,9 @@
 // fewer faces for farther off (see props.py many_of): that one's next level,
 // as it was made - it stays in the file, for the next time it is cut.
 //
-// What only some buildings have (farFloor.ts SECOND_ROW_BOX) is cut apart from
-// the rest first: no piece, and no lot, is part in it.
+// What only some buildings have (farFloor.ts SECOND_ROW_BOX; of the baskets,
+// what they stand on: geometry.ts STAND_BOX) is cut apart from the rest first: no
+// piece, and no lot, is part in it.
 //
 // A piece is whole things (what touches, kept together), so two pieces next
 // to each other, one coarser than the other, have no crack between them.
@@ -44,6 +45,14 @@ const { ALBEDO, PROP_MATERIALS } = await import(
 		path.join(
 			import.meta.dirname,
 			"../../src/ui/views/LiveGame/court3d/gpu/props.ts",
+		),
+	).href
+);
+const { STAND_BOX } = await import(
+	pathToFileURL(
+		path.join(
+			import.meta.dirname,
+			"../../src/ui/views/LiveGame/court3d/geometry.ts",
 		),
 	).href
 );
@@ -66,8 +75,10 @@ await MeshoptSimplifier.ready;
 
 // How far off its finest each level is let be (feet).
 const LEVELS = [0, 0.05, 0.075, 0.12];
-// A piece no longer than this, unless it is one thing (feet).
+// A piece no longer than this, unless it is one thing (feet) - a basket, two:
+// what it stands on, and the rest of it.
 const PIECE = 12;
+const BASKET_PIECE = 17;
 // ... and no opaque face longer than this along any side of it (feet).
 const FACE = 12;
 // The rims, drawn fatter far off by their own shape, up to so many times as
@@ -139,6 +150,9 @@ const shortened = (faces, xyzOf, add) => {
 };
 
 for (const file of files) {
+	const basket = path.basename(file) === "props.bin";
+	const apart = basket ? STAND_BOX : SECOND_ROW_BOX;
+	const piece = basket ? BASKET_PIECE : PIECE;
 	const b = fs.readFileSync(file);
 	const buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 	const dv = new DataView(buf);
@@ -234,10 +248,10 @@ for (const file of files) {
 	const cut = (list, out) => {
 		const { lo, hi } = boxOf(list);
 		const long = hi[0] - lo[0] >= hi[1] - lo[1] ? 0 : 1;
-		if (list.length > 1 && hi[long] - lo[long] > PIECE) {
+		if (list.length > 1 && hi[long] - lo[long] > piece) {
 			// (One thing most of the way across is a piece of its own.)
 			const wide = list.filter(
-				(t) => t.hi[long] - t.lo[long] > PIECE && list.length > 1,
+				(t) => t.hi[long] - t.lo[long] > piece && list.length > 1,
 			);
 			if (wide.length > 0 && wide.length < list.length) {
 				cut(wide, out);
@@ -262,8 +276,7 @@ for (const file of files) {
 	};
 	const cutApart = (list, out) => {
 		const inIt = ({ lo, hi }) =>
-			lo.every((v, c) => v > SECOND_ROW_BOX[c]) &&
-			hi.every((v, c) => v < SECOND_ROW_BOX[c + 3]);
+			lo.every((v, c) => v > apart[c]) && hi.every((v, c) => v < apart[c + 3]);
 		for (const part of [
 			list.filter((t) => !inIt(t)),
 			list.filter((t) => inIt(t)),

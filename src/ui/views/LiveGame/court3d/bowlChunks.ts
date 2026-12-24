@@ -126,9 +126,10 @@ export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 				Math.abs(pos[p + 1]! * u - COURT_H / 2) - COURT_H / 2,
 			);
 		}
-		// (What is over the floor itself, up there, hangs from that roof.)
+		// (What is over the floor itself, up there, hangs from that roof. To
+		// within the file's own step: all it is kept to.)
 		const roof =
-			low >= roofFrom ||
+			low >= roofFrom - u ||
 			(roofFrom < Infinity && off < HUNG_OFF && low >= HUNG_FROM);
 		return keyAt((x * u) / 3, (y * u) / 3, (z * u) / 3, roof);
 	};

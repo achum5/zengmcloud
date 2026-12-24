@@ -897,6 +897,9 @@ export type SchoolArena = {
 	// What else of the building is painted in the school's colors, by material
 	// (court3d/bowlGl.ts BOWL_MATERIALS): Gersten Pavilion's walls, benches.
 	paint?: Record<string, string>;
+	// What the pads of its two baskets are colored (the left one's from the TV
+	// side, the right one's), where not the school's first color.
+	pads?: [string, string];
 	// What the bands on its own walls say (the Robins Center's: the school's
 	// whole name).
 	band?: string;
@@ -6037,6 +6040,7 @@ export const realSchoolInfoSchema = z.object({
 						bench: z.string().exactOptional(),
 						trim: z.string().exactOptional(),
 						paint: z.record(z.string(), z.string()).exactOptional(),
+						pads: z.tuple([z.string(), z.string()]).exactOptional(),
 						band: z.string().exactOptional(),
 					})
 					.exactOptional(),
