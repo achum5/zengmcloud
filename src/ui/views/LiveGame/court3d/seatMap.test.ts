@@ -6,10 +6,13 @@ import {
 	houseSeats,
 	houseSections,
 	nearestSeat,
+	placeIn,
+	seatIn,
 	seatsNear,
 	seatSections,
 	type Seats,
 } from "./seatMap.ts";
+import { parseRows, realRows } from "./seatRows.ts";
 import { sectionPlaces } from "./seatSections.ts";
 import { sitsUp } from "./sightLine.ts";
 
@@ -85,6 +88,78 @@ describe("a building's sections, rows and seats", () => {
 		assert.closeTo(club.y, 82, 1);
 		assert.strictEqual(club.rows.length, ROWS);
 		assert.isTrue(names.some((s) => s.name === "12"));
+	});
+
+	const club = (rows: string, left = false) =>
+		seatSections(bowl, [{ name: "8", x: 47, y: 85, z: 9 }], {
+			left,
+			sections: new Map([["8", parseRows(rows)]]),
+		}).find((s) => s.name === "8")!;
+
+	test("its rows and seats what they are called on a ticket", () => {
+		const { rows, spare } = club("AA-BB A-D:18");
+		assert.deepEqual(
+			rows.map((r) => r.name),
+			["AA", "BB", "A", "B", "C", "D"],
+		);
+		assert.lengthOf(spare, 0);
+		// (None known: as many as are here. Known: those, over the ones here.)
+		assert.deepEqual([rows[0]!.from, rows[0]!.count], [1, ACROSS]);
+		assert.deepEqual([rows[5]!.from, rows[5]!.count], [1, 18]);
+		assert.strictEqual(seatIn(rows[5]!, 0), rows[5]!.seats[0]);
+		assert.strictEqual(seatIn(rows[5]!, 17), rows[5]!.seats.at(-1));
+		for (const s of rows[5]!.seats) {
+			assert.strictEqual(seatIn(rows[5]!, placeIn(rows[5]!, s)), s);
+		}
+		// Seat 1 to the right, looking at the court, or to the left.
+		const x = (s: number) => bowl.seat[s * 4]!;
+		assert.isAbove(x(rows[0]!.seats[0]!), x(rows[0]!.seats[1]!));
+		const [other] = club("AA-BB A-D", true).rows;
+		assert.isBelow(x(other!.seats[0]!), x(other!.seats[1]!));
+	});
+
+	test("rows it has more of, or fewer, and where they are said to be", () => {
+		const more = club("1-12");
+		assert.lengthOf(more.rows, 12);
+		assert.strictEqual(more.rows[0]!.seats, more.rows[1]!.seats);
+		const fewer = club("H-K@1,3");
+		assert.deepEqual(
+			fewer.rows.map((r) => r.name),
+			["H", "J", "K"],
+		);
+		assert.lengthOf(fewer.spare, 3 * ACROSS);
+	});
+
+	test("every real building's rows are ones of its sections, each once, with seats in them", () => {
+		for (const key of Object.keys(ARENA_BOWLS)) {
+			const real = realRows(key);
+			const names = new Set((sectionPlaces(key) ?? []).map((p) => p.name));
+			for (const [name, rows] of real?.sections ?? []) {
+				assert.isTrue(names.has(name), `${key} ${name}`);
+				assert.strictEqual(
+					new Set(rows.map((r) => r.name)).size,
+					rows.length,
+					`${key} ${name}`,
+				);
+				for (const { from, to } of rows) {
+					assert.isTrue(
+						from === undefined || (from > 0 && to! >= from && to! < 100),
+						`${key} ${name}`,
+					);
+				}
+			}
+		}
+	});
+
+	test("a box nobody has a name for is not given a real one's", () => {
+		const boxes = (name: string) =>
+			seatSections(bowl, [{ name, x: 47, y: 85, z: 9 }]).filter((s) =>
+				/^(Suite|Box) \d+$/.test(s.name),
+			);
+		assert.isTrue(boxes("8").every((s) => s.name.startsWith("Suite ")));
+		const named = boxes("Suite 8").map((s) => s.name);
+		assert.include(named, "Suite 8");
+		assert.isTrue(named.every((n) => n === "Suite 8" || n.startsWith("Box ")));
 	});
 
 	test("with the chairs on the floor", () => {

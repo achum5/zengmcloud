@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2151,
+		date: "2026-12-24",
+		text: "Watching a 3D game from a seat: 16 college arenas now have their real sections where they are in life (Kentucky, Wisconsin, Purdue, LSU, Saint Louis, Duke, Baylor, New Mexico State, Illinois State, Richmond, Pacific, Eastern Washington, St. Bonaventure, George Washington, Loyola Marymount and Columbia), and Kentucky, Wisconsin, Purdue, LSU, Saint Louis, Duke, Baylor and George Washington their real rows too.",
+	},
+	{
+		n: 2150,
+		date: "2026-12-24",
+		text: "Watching a 3D game from a seat: suites, lofts and boxes in 21 NBA arenas now have their real names (Suite 1150 in Dallas, Suite A12 in Los Angeles), so you can pick those too.",
+	},
+	{
+		n: 2149,
+		date: "2026-12-24",
+		text: "Watching a 3D game from a seat: every NBA arena now has its real rows (AA, BB, A, B...), in the order they are in the building, and seat 1 is at the end it is in real life. Look at an old ticket, pick its section, row and seat, and watch from there.",
+	},
+	{
 		n: 2148,
 		date: "2026-12-24",
 		text: "Watching a 3D game from a seat: no more black slab along the bottom from the top row in Boston, the dark back rows of every arena have light in them, and the people right in front of you have round heads instead of blocky ones on phones.",

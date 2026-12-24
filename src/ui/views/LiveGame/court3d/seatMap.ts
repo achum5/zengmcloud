@@ -3,19 +3,25 @@ import type { Bowl } from "./bowlData.ts";
 import type { SeatPlace } from "./cameraSetting.ts";
 import { SEAT } from "./courtsidePeople.ts";
 import { COURT_H, COURT_W } from "./geometry.ts";
+import type { RealRow, RealRows } from "./seatRows.ts";
 import type { SectionPlace } from "./seatSections.ts";
 
 // EVERY SEAT IN THE BUILDING, BY SECTION, ROW AND SEAT - read off the seats
 // themselves (see bowlData.ts: where each is, the way it faces), so any bowl
 // has its own the moment it is built: a row is the seats side by side with no
 // aisle between them, a section the rows one behind another between the same
-// two aisles. What a real building calls each section is in seatSections.ts;
-// anywhere else they are numbered round it, deck by deck.
+// two aisles. What a real building calls each section is in seatSections.ts,
+// its rows and seats in seatRows.ts; anywhere else they are numbered round it,
+// deck by deck.
 
 export type SeatRow = {
 	name: string;
 	// Which of the bowl's seats, from seat 1 on.
 	seats: number[];
+	// The numbers on the real row's: the first, and how many (it can have one
+	// more or less than are here).
+	from: number;
+	count: number;
 };
 export type SeatSection = {
 	name: string;
@@ -24,7 +30,21 @@ export type SeatSection = {
 	y: number;
 	z: number;
 	rows: SeatRow[];
+	// Seats that are here in a row the real one doesn't have.
+	spare: number[];
 };
+
+const rowOf = (
+	name: string,
+	seats: number[],
+	from = 1,
+	to = from + seats.length - 1,
+): SeatRow => ({ name, seats, from, count: to - from + 1 });
+// Which seat here a row's i'th is, and the other way round.
+export const seatIn = ({ seats, count }: SeatRow, i: number) =>
+	seats[Math.floor(((i + 0.5) / count) * seats.length)]!;
+export const placeIn = ({ seats, count }: SeatRow, seat: number) =>
+	Math.floor(((seats.indexOf(seat) + 0.5) / seats.length) * count);
 
 export type Seats = Pick<Bowl, "seats" | "seat" | "unit">;
 
@@ -90,12 +110,15 @@ const chairSections = (bowl: Seats): SeatSection[] => {
 				z: SEAT,
 				rows: [...groupBy(of, (p) => p.z)]
 					.toSorted(([a], [b]) => a - b)
-					.map(([, row], r) => ({
-						name: String(r + 1),
-						seats: row
-							.toSorted((a, b) => along(a) - along(b))
-							.map((p) => bowl.seats + p.i),
-					})),
+					.map(([, row], r) =>
+						rowOf(
+							String(r + 1),
+							row
+								.toSorted((a, b) => along(a) - along(b))
+								.map((p) => bowl.seats + p.i),
+						),
+					),
+				spare: [],
 			};
 		});
 };
@@ -374,7 +397,7 @@ const rowsOf = (
 	block: Int32Array,
 	seats: number[],
 	back: boolean,
-): SeatRow[] => {
+): number[][] => {
 	const pieces = [...groupBy(seats, (s) => block[s]!).values()].toSorted(
 		(a, b) => b.length - a.length,
 	);
@@ -408,10 +431,100 @@ const rowsOf = (
 		((round(at[s]!.x, at[s]!.y) - from + 1.5) % 1) * (back ? -1 : 1);
 	return rows
 		.toSorted((a, b) => a.z - b.z)
-		.map((row, i) => ({
-			name: String(i + 1),
-			seats: row.seats.toSorted((a, b) => along(a) - along(b)),
-		}));
+		.map((row) => row.seats.toSorted((a, b) => along(a) - along(b)));
+};
+
+// The real rows over the ones here, front to front and back to back: those on
+// the floor over those on the floor, if it has any.
+const calledRows = (
+	front: number[][],
+	own: number[][],
+	real: RealRow[] | undefined,
+): Pick<SeatSection, "rows" | "spare"> => {
+	const all = [...front, ...own];
+	if (!real) {
+		return { rows: all.map((r, i) => rowOf(String(i + 1), r)), spare: [] };
+	}
+	const spare = new Set(all);
+	const last = (rows: number[][]) => rows.length - 1;
+	const over = (rows: number[][], names: RealRow[]) => {
+		let [a, b, from, to] = [0, last(rows), 0, names.length - 1];
+		return names.map((row, i) => {
+			if (row.at) {
+				[a, b] = row.at;
+				from = i;
+				const next = names.findIndex((r, j) => j > i && r.at);
+				to = (next < 0 ? names.length : next) - 1;
+			}
+			const at = Math.round(
+				a + ((i - from) * (b - a)) / Math.max(1, to - from),
+			);
+			const here = rows[Math.max(0, Math.min(last(rows), at))]!;
+			spare.delete(here);
+			return rowOf(row.name, here, row.from, row.to);
+		});
+	};
+	const onFloor = real.filter((row) => row.floor);
+	return {
+		rows:
+			front.length > 0 && onFloor.length > 0
+				? [
+						...over(front, onFloor),
+						...over(
+							own,
+							real.filter((row) => !row.floor),
+						),
+					]
+				: over(all, real),
+		spare: [...spare].flat(),
+	};
+};
+
+// THE ROWS ON THE FLOOR IN FRONT OF A SECTION'S OWN (risers rolled out for the
+// game) are that section's: each seat with the one straight behind it.
+const IN_FRONT = 60;
+const STRAIGHT = 4;
+const GAP = 28;
+const LOW = 12;
+const inFrontOf = (at: At[], block: number[], named: Map<string, number[]>) => {
+	if (middleOf(at, block).z > LOW) {
+		return undefined;
+	}
+	const has = new Map<string, number[]>();
+	let gap = Infinity;
+	let found = 0;
+	for (const s of block) {
+		const p = at[s]!;
+		let best = Infinity;
+		let of: string | undefined;
+		for (const [name, seats] of named) {
+			for (const j of seats) {
+				const q = at[j]!;
+				const dx = q.x - p.x;
+				const dy = q.y - p.y;
+				const back = -(dx * p.fx + dy * p.fy);
+				const side = Math.abs(dy * p.fx - dx * p.fy);
+				if (
+					back > 0 &&
+					back + side * 3 < best &&
+					back < IN_FRONT &&
+					side < STRAIGHT &&
+					p.fx * q.fx + p.fy * q.fy > 0.7 &&
+					q.z > p.z &&
+					q.z - p.z < 3 + back * 0.7
+				) {
+					best = back + side * 3;
+					of = name;
+				}
+			}
+		}
+		if (of !== undefined) {
+			found += 1;
+			gap = Math.min(gap, best);
+			has.set(of, [...(has.get(of) ?? []), s]);
+		}
+	}
+	return gap < GAP && found > block.length / 2 ? has : undefined;
 };
 
 const number = (name: string) => {
@@ -427,6 +540,7 @@ const number = (name: string) => {
 export const seatSections = (
 	bowl: Seats,
 	places?: SectionPlace[],
+	real?: RealRows,
 ): SeatSection[] => {
 	const { at, block } = seatBlocks(bowl);
 	const blocks = groupBy(at.keys(), (s) => block[s]!);
@@ -444,7 +558,8 @@ export const seatSections = (
 	const off = (s: number, p: { x: number; y: number; z: number }) =>
 		Math.hypot(at[s]!.x - p.x, at[s]!.y - p.y, (at[s]!.z - p.z) * UP_COUNTS);
 
-	const rest: number[][] = [];
+	let rest: number[][] = [];
+	const front = new Map<string, number[]>();
 	if (places) {
 		const inBlock = new Map<number, SectionPlace[]>();
 		for (const place of places) {
@@ -475,6 +590,24 @@ export const seatSections = (
 				give(name, part);
 			}
 		}
+		// (Unless the real section is known to have none there.)
+		rest = rest.filter((seats) => {
+			const has = inFrontOf(at, seats, named);
+			if (!has) {
+				return true;
+			}
+			const [most] = [...has].reduce((a, b) =>
+				b[1].length > a[1].length ? b : a,
+			);
+			const rows = real?.sections.get(most);
+			if (rows && !rows[0]!.floor) {
+				return true;
+			}
+			for (const [name, mine] of has) {
+				front.set(name, [...(front.get(name) ?? []), ...mine]);
+			}
+			return false;
+		});
 	} else {
 		const big: { seats: number[]; front: number; round: number }[] = [];
 		for (const seats of blocks.values()) {
@@ -521,10 +654,15 @@ export const seatSections = (
 	boxes.sort(
 		(a, b) => level(a.z) - level(b.z) || round(a.x, a.y) - round(b.x, b.y),
 	);
+	// (Called something else than the real ones, where those are known.)
+	const called = (name: string, or: string) =>
+		[...named.keys()].some((n) => n.startsWith(`${name} `)) ? or : name;
+	const onFloor = called("Floor", "Riser");
+	const over = called("Suite", "Box");
 	let floor = 0;
 	let suite = 0;
 	for (const { seats, z } of boxes) {
-		give(z < FLOOR ? `Floor ${++floor}` : `Suite ${++suite}`, seats);
+		give(z < FLOOR ? `${onFloor} ${++floor}` : `${over} ${++suite}`, seats);
 	}
 
 	// Seat 1 is next to the section numbered before it.
@@ -548,16 +686,22 @@ export const seatSections = (
 		return Math.abs(way) < 0.25 ? way * by : undefined;
 	};
 	return [...named]
-		.map(([name, seats]) => ({
-			name,
-			...middles.get(name)!,
-			rows: rowsOf(
-				at,
-				block,
-				seats,
-				(beside(name, 1) ?? beside(name, -1) ?? 1) < 0,
-			),
-		}))
+		.map(([name, seats]) => {
+			const rows = real?.sections.get(name);
+			const back =
+				rows && real
+					? real.left
+					: (beside(name, 1) ?? beside(name, -1) ?? 1) < 0;
+			return {
+				name,
+				...middles.get(name)!,
+				...calledRows(
+					rowsOf(at, block, front.get(name) ?? [], back),
+					rowsOf(at, block, seats, back),
+					rows,
+				),
+			};
+		})
 		.toSorted((a, b) => SORT.compare(a.name, b.name));
 };
 
@@ -565,7 +709,11 @@ export const seatSections = (
 export const houseSections = (
 	bowl: Seats,
 	places?: SectionPlace[],
-): SeatSection[] => [...chairSections(bowl), ...seatSections(bowl, places)];
+	real?: RealRows,
+): SeatSection[] => [
+	...chairSections(bowl),
+	...seatSections(bowl, places, real),
+];
 
 // (101 before 1000, and the numbers before the names.)
 const SORT = new Intl.Collator("en", { numeric: true });
