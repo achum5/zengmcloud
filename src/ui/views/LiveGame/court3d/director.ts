@@ -15108,7 +15108,8 @@ class Director {
 	// THE PITCH AHEAD. On the break, the man with it does not stand in the
 	// backcourt waiting for the man he is throwing to to get out ahead: he
 	// pushes it up the floor until it is time to let it go - never past
-	// him, nor far over half court.
+	// him, nor far over half court - and he throws it from one side of that
+	// line or the other (see offHalf), not pulled up astride it.
 	private pushAhead(team: Side, from: number, to: number, t0: number) {
 		const P = this.posOf(from);
 		if (!this.inBackcourt(team, P)) {
@@ -15117,11 +15118,16 @@ class Director {
 		const R = this.posOf(to);
 		const dir = attackDir(team);
 		const half = COURT_W / 2;
-		const Q = clampPt({
-			x:
-				dir === 1 ? Math.min(half + 4, R.x - 10) : Math.max(half - 4, R.x + 10),
-			y: P.y + (R.y - P.y) * 0.25,
-		});
+		const Q = offHalf(
+			clampPt({
+				x:
+					dir === 1
+						? Math.min(half + 4, R.x - 10)
+						: Math.max(half - 4, R.x + 10),
+				y: P.y + (R.y - P.y) * 0.25,
+			}),
+			dir,
+		);
 		if ((Q.x - P.x) * dir < 4) {
 			return;
 		}
