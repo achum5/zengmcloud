@@ -15,4 +15,5 @@ export {
   underHat,
   type FeatureOp,
 } from "./placement.ts";
+export { withoutRetired } from "./retired.ts";
 export { dialRanges } from "./warp.ts";

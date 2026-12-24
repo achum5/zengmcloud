@@ -13,7 +13,7 @@
 // away from anyone - so a generated league uses the drawings the real league
 // uses, as often as it uses them. Re-fitting the table is all it takes to
 // follow the repo. (Drawings added since the faces were picked share what the
-// nearest old one had - see HAIR_STOOD_FOR.)
+// nearest old one had - see FACIAL_HAIR_STOOD_FOR.)
 //
 // And faces AGE. A face is generated once and kept forever, so at the age a
 // man's own schedule says, his facial hair comes in and fills out, lines set
@@ -22,16 +22,13 @@
 // ever contradicting itself, and each man's schedule is fixed from his id, so
 // a face BUILT at an age and one AGED there come out the same.
 
-import type { FaceConfig } from "facesjs";
+import { withoutRetired, type FaceConfig } from "facesjs";
 import { makeSeededRandom } from "../../common/random.ts";
 import type { Race } from "../../common/types.ts";
 import realFaceTable from "../data/realFaceTable.json";
 import {
 	FACIAL_HAIR_STOOD_FOR,
-	HAIR_BACK_OF,
 	HAIR_BALD,
-	HAIR_RECEDING,
-	HAIR_STOOD_FOR,
 	HAIR_THINNING,
 	HAIR_VOLUMINOUS,
 	NEVER_GENERATE,
@@ -45,7 +42,6 @@ import {
 export {
 	FACIAL_HAIR_TIERS,
 	HAIR_BALD,
-	HAIR_RECEDING,
 	HAIR_THINNING,
 	HAIR_VOLUMINOUS,
 	NEVER_GENERATE,
@@ -125,8 +121,8 @@ export type RealFaceTable = {
 };
 
 // Each drawing's share divided among those it stood in for (see
-// HAIR_STOOD_FOR). In place, so a roll lands on the same kind of hair or beard
-// it did before, and the rest of the face is drawn as it was.
+// FACIAL_HAIR_STOOD_FOR). In place, so a roll lands on the same kind of beard it
+// did before, and the rest of the face is drawn as it was.
 const divided = (weights: Weights, stoodFor: StoodFor): Weights => {
 	const out: Weights = {};
 	for (const [id, w] of Object.entries(weights)) {
@@ -145,15 +141,13 @@ const divided = (weights: Weights, stoodFor: StoodFor): Weights => {
 // A new drawing goes with whatever the one it came out of goes with.
 const alsoFor = <T>(
 	byId: Record<string, T>,
-	...stoodFor: StoodFor[]
+	stoodFor: StoodFor,
 ): Record<string, T> => {
 	const out = { ...byId };
-	for (const one of stoodFor) {
-		for (const [id, others] of Object.entries(one)) {
-			for (const other of Object.keys(others)) {
-				if (byId[id] !== undefined && out[other] === undefined) {
-					out[other] = byId[id];
-				}
+	for (const [id, others] of Object.entries(stoodFor)) {
+		for (const other of Object.keys(others)) {
+			if (byId[id] !== undefined && out[other] === undefined) {
+				out[other] = byId[id];
 			}
 		}
 	}
@@ -161,24 +155,10 @@ const alsoFor = <T>(
 };
 
 const withNewDrawings = (table: RealFaceTable): RealFaceTable => {
-	const hair = [HAIR_STOOD_FOR.black, HAIR_STOOD_FOR.white];
 	const styles = (list: Weights[]) =>
 		list.map((weights) => divided(weights, FACIAL_HAIR_STOOD_FOR));
-	const { lift, parent } = table.links;
 	return {
 		...table,
-		races: Object.fromEntries(
-			Object.entries(table.races).map(([race, one]) => [
-				race,
-				{
-					...one,
-					parts: {
-						...one.parts,
-						hair: divided(one.parts.hair, HAIR_STOOD_FOR[race as Race | "all"]),
-					},
-				},
-			]),
-		) as RealFaceTable["races"],
 		facialHairStyles: {
 			light: styles(table.facialHairStyles.light),
 			medium: styles(table.facialHairStyles.medium),
@@ -187,23 +167,6 @@ const withNewDrawings = (table: RealFaceTable): RealFaceTable => {
 		stubble: {
 			...table.stubble,
 			byStyle: alsoFor(table.stubble.byStyle, FACIAL_HAIR_STOOD_FOR),
-		},
-		links: {
-			...table.links,
-			lift: Object.fromEntries(
-				Object.entries(lift).map(([part, leans]) => [
-					part,
-					parent[part as DrawnPart] === "hair"
-						? alsoFor(leans, ...hair)
-						: leans,
-				]),
-			),
-		},
-		hairBacks: {
-			...table.hairBacks,
-			...Object.fromEntries(
-				Object.entries(HAIR_BACK_OF).map(([id, back]) => [id, { [back]: 1 }]),
-			),
 		},
 	};
 };
@@ -306,11 +269,10 @@ const SALT = {
 //   real players     1%    1%    1%    2%    2%    7%    7%    8%   13%
 //   replayed         2%    3%    3%    3%    4%    5%    7%   10%   14%
 //
-// ONE successful roll is a big visual step, and the horseshoe between is a
-// style nobody in the league wears - so a hairline that goes, goes to a shaved
-// head, and only past each man's own onset age (see baldingOnsetAge). A few men
-// keep what is left instead: theirs goes back at the temples and stays there
-// (see hairlineGone). One change of hair in a career either way.
+// ONE successful roll is a big visual step - facesjs has no gentle "slightly
+// receding" hair, and the horseshoe between is a style nobody in the league
+// wears - so a hairline that goes, goes to a shaved head, and only past each
+// man's own onset age (see baldingOnsetAge).
 type AgeBand = {
 	minAge: number;
 	// Share of players this age with their hair gone, when a face is built.
@@ -376,14 +338,6 @@ export const baldingProne = (
 			: BALDING_PRONE_SHARE_OUT_OF_FAMILY)
 	);
 };
-
-// What a man's hair is once his hairline goes: shaved, or for a few left as it
-// is, gone back at the temples.
-export const KEEPS_RECEDING_SHARE = 0.25;
-export const hairlineGone = (pid: number | undefined): string =>
-	pid !== undefined && hashPid(pid, 13) < KEEPS_RECEDING_SHARE
-		? HAIR_RECEDING
-		: HAIR_BALD;
 
 // Is this player both predisposed AND old enough for it to have begun?
 export const baldingStarted = (
@@ -1343,17 +1297,14 @@ export const applyRealisticFace = (
 	// Hairline. A face BUILT at some age asks the same question ageFace asks:
 	// is this player old enough for his own balding to have started? The onset
 	// only - `band.balding` is already the population share.
-	const shaved = face.hair.id === HAIR_BALD || face.hair.id === HAIR_RECEDING;
+	const shaved = face.hair.id === HAIR_BALD;
 	const couldBeBalding =
 		Number.isFinite(age) &&
 		age >= baldingOnsetAge(pid) &&
 		!VOLUMINOUS_HAIR.has(face.hair.id) &&
 		!cutsHair(pid);
 	if (couldBeBalding && !shaved && rand() < band.balding) {
-		face.hair.id = hairlineGone(pid);
-		if (face.hairBg) {
-			face.hairBg.id = "none";
-		}
+		face.hair.id = HAIR_BALD;
 	}
 	if (face.hair.id === HAIR_BALD) {
 		shaveScalp(face);
@@ -1412,6 +1363,9 @@ export const ageFace = (
 	const race = inferRaceFromFace(face);
 	let changed = false;
 
+	// (Hair faces.js no longer has: what it is drawn as now, from here on.)
+	Object.assign(face, withoutRetired(face));
+
 	// Facial hair: a tier he has just reached, in the style he reaches it in,
 	// with the stubble that goes under it.
 	const grown = growFacialHair(face.facialHair.id, age, pid, rand, race);
@@ -1469,18 +1423,12 @@ export const ageFace = (
 	if (
 		baldingStarted(age, pid, familyPid) &&
 		face.hair.id !== HAIR_BALD &&
-		face.hair.id !== HAIR_RECEDING &&
 		!VOLUMINOUS_HAIR.has(face.hair.id) &&
 		!cutsHair(pid) &&
 		rand() < band.baldingPerYear
 	) {
-		face.hair.id =
-			face.hair.id === HAIR_THINNING ? HAIR_BALD : hairlineGone(pid);
-		if (face.hair.id === HAIR_BALD) {
-			shaveScalp(face);
-		} else if (face.hairBg) {
-			face.hairBg.id = "none";
-		}
+		face.hair.id = HAIR_BALD;
+		shaveScalp(face);
 		changed = true;
 	}
 
