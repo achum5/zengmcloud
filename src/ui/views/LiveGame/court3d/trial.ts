@@ -26,6 +26,8 @@ export const makeTrial = (key: string, noRoomKey: string) => {
 	const room = makeRoom(noRoomKey);
 	const told = new Set<() => void>();
 	const here = (): boolean => safeLocalStorage.getItem(key) === "1";
+	// (On, and room for it as far as is known.)
+	const now = (): boolean => here() && room.now();
 	const listen = (tell: () => void) => {
 		told.add(tell);
 		return () => {
@@ -46,9 +48,10 @@ export const makeTrial = (key: string, noRoomKey: string) => {
 				tell();
 			}
 		},
-		use: (): boolean => useSyncExternalStore(listen, here),
+		// (As it is: off while it has turned itself off for want of room - and
+		// turned on again there, tried again.)
+		use: (): boolean => useSyncExternalStore(listen, now),
 		noRoom: room.none,
-		// (On, and room for it as far as is known.)
-		now: (): boolean => here() && room.now(),
+		now,
 	};
 };
