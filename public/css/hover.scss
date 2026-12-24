@@ -1,3 +1,5 @@
+@use "sass:map";
+
 // WHAT A LINK, A CARD OR A BUTTON DOES UNDER THE POINTER, for every page.
 //
 // Words are underlined, a thin quiet line that fades in. Anything that's more
@@ -9,6 +11,9 @@
 // The underline is the weakest rule there is (:where), so a class that says
 // text-decoration: none means it, hovered too. Bootstrap's own a:hover beat
 // every such class, and a card's city, name, score and record all got a line.
+//
+// On a phone there's no pointer to come out at, so there whatever is tapped
+// gets the line: see TAPPED, at the end.
 
 $hover-time: 0.14s;
 $hover-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
@@ -204,4 +209,60 @@ a:where(:hover):where(:has(> :is(div, img, svg, picture))) {
 }
 .btn-link:hover {
 	@include link-line;
+}
+
+// TAPPED, ON A TOUCH SCREEN: the same line under every link, with a picture
+// or not, so a phone shows what was tapped until its page opens. League mates
+// have missed it twice (11-25 and 12-24, 2026): a new class's own
+// text-decoration: none can't take it off (!important), only a place on one of
+// these two lists can. (hover.test.ts holds this.)
+
+// Buttons and tiles, which aren't words: as they are.
+$tap-buttons: ".btn, .nav-link, .navbar-brand, .dropdown-item, .list-group-item, .page-link, .league-date-tile-link, .sidebar a, .tbd, .news-filter, .lh-week-day, .live-score, .mb-arrow, .social-nav-item, .social-me, .social-back, .btn-social-follow, .btn-social-outline, .sb-tabs a, .link-preview-touch";
+
+// Whole cards, which hold more than a name (a score, a record, stats): the
+// line goes under the name alone.
+$tap-cards: (
+	"a.hub-game-words": ".hub-game-name",
+	".hub-game-men a": "b",
+	"a.hub-series": ".hub-series-name",
+	"a.lh-gc-team": ".lh-gc-name",
+	"a.lh-gc-prev": ".lh-gc-prev-name",
+	"a.ps-team": ".ps-team-name",
+	"a.ps-mid": ".ps-status",
+	"a.ps-leader": ".ps-leader-name",
+	"a.recap-day-game": ".recap-day-abbrev",
+	"a.recap-phone-team": ".recap-phone-text > .fw-bold",
+	"a.gt": ".gt-opp",
+	"a.sb-bar": ".sb-bar-name",
+	"a.lc-d-team": ".lc-d-abbrev",
+	"a.social-trend": ".social-trend-title",
+);
+
+@mixin tap-line {
+	text-decoration-line: underline !important;
+	text-decoration-color: color-mix(
+		in srgb,
+		currentcolor 50%,
+		transparent
+	) !important;
+	text-decoration-thickness: 1px !important;
+	text-underline-offset: 0.16em !important;
+	// (At once: its page may open before a fade is done.)
+	transition: none;
+}
+
+@media (hover: none), (pointer: coarse) {
+	a:not(#{$tap-buttons}, #{map.keys($tap-cards)}) {
+		&:hover,
+		&:active {
+			@include tap-line;
+		}
+	}
+	@each $card, $name in $tap-cards {
+		#{$card}:hover #{$name},
+		#{$card}:active #{$name} {
+			@include tap-line;
+		}
+	}
 }

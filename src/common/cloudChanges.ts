@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2110,
+		date: "2026-12-24",
+		text: "On phones, the line under whatever you tap is back, and it's now under every link: player and team names with a face or logo beside them, game cards, scores and headlines too.",
+	},
+	{
 		n: 2109,
 		date: "2026-12-24",
 		text: "3D games on phones hitch less when Key Plays or a live game cuts to the next play. More of that play is worked out before the cut.",
