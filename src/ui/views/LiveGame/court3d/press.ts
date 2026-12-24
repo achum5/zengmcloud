@@ -61,6 +61,10 @@ export const PUSH: Partial<Record<AnimName, number>> = {
 // (its own widths across and front to back there): the reach of an ellipse
 // that way.
 const at = new Float64Array(12);
+// (As men lean on each other: a little wider than he is, and as deep front to
+// back all the way up, a share of his build.)
+const SLICE_WIDE = 1.08;
+const SLICE_DP = 0.5;
 const slice = (T: Torso, z: number, k: number) => {
 	const u = Math.max(0, Math.min(1, (z - T.a.z) / (T.b.z - T.a.z || 1e-9)));
 	const sx = T.sa[0] + (T.sb[0] - T.sa[0]) * u;
@@ -70,8 +74,8 @@ const slice = (T: Torso, z: number, k: number) => {
 	at[k + 1] = T.a.y + (T.b.y - T.a.y) * u;
 	at[k + 2] = sx / n;
 	at[k + 3] = sy / n;
-	at[k + 4] = T.wa + (T.wb - T.wa) * u;
-	at[k + 5] = T.d;
+	at[k + 4] = (T.wa + (T.wb - T.wa) * u) * SLICE_WIDE;
+	at[k + 5] = T.dp * SLICE_DP + T.pad;
 };
 const reach = (k: number, dx: number, dy: number) => {
 	const s = dx * at[k + 2]! + dy * at[k + 3]!;

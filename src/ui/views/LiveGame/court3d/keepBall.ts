@@ -209,8 +209,8 @@ export const keptBy = (
 		const sb = way(g.sb[0], g.sb[1]);
 		const off = Math.hypot(a.x, a.y) || 1;
 		return {
-			ball: torsoShape(a, b, sa, sb, h, TYPICAL, BALL_R + KEEP_PAD),
-			hand: torsoShape(a, b, sa, sb, h, TYPICAL, HAND_HALF + KEEP_PAD),
+			ball: torsoShape(a, b, sa, sb, h, TYPICAL, BALL_R + KEEP_PAD, 1),
+			hand: torsoShape(a, b, sa, sb, h, TYPICAL, HAND_HALF + KEEP_PAD, 1),
 			back: [-a.x / off, -a.y / off] as [number, number],
 		};
 	});
@@ -230,6 +230,7 @@ export const keptBy = (
 		{ x: sk.head.f, y: sk.head.s, z: sk.head.u },
 		body,
 		BALL_R,
+		1,
 	);
 	const ownToo = balls.filter((b) => !inside(own, b.f, b.s, b.u));
 	// Clear of them all, moved by this much?

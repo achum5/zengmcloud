@@ -10,6 +10,7 @@
 // Everything here is plain arithmetic, so the director and the tests can ask
 // where a hand is without a canvas.
 
+import type { Torso } from "./bodyShape.ts";
 import {
 	atEye,
 	CAM_FINGERS_L,
@@ -19160,6 +19161,86 @@ const wristWithin = (l: Limb): Limb => {
 		),
 	};
 };
+// HIS HAND ON THE END OF HIS FOREARM, WHEREVER THAT HAS GONE. Drawn, an arm is
+// not where his pose has it: it is laid on a man, moved off another, out of
+// his own ribs - its hand turned the way it was, or the way the man is, his
+// forearm come round to anywhere: folded back flat on it, one frame in Alex's
+// clip (12-24: "Looks like a broken wrist"). Near as far as a wrist bends it
+// gives less and less, and past that, none: whatever has moved the arm, the
+// last thing done to it. `way`: which way the hand goes (one long), written
+// over; `fore`: his forearm.
+const WRIST_GIVES = 58;
+// (The cosine of that: a number, the same in every browser - see sameMath.ts.)
+const WRIST_FROM = 0.529919264;
+const WRIST_MOST = 78;
+// (Turned right back on it, it might as well go the one way round as the
+// other: from here on less and less, so it never goes over from the one to the
+// other at once.)
+const BACK_ON_IT = 115;
+const bendGives = (deg: number, from: number, most: number): number =>
+	deg <= from
+		? deg
+		: (from + (most - from) * Math.tanh((deg - from) / (most - from))) *
+			(1 - smoothIn((deg - BACK_ON_IT) / (180 - BACK_ON_IT)));
+export const wristTo = (way: V3, fore: V3): boolean => {
+	const c = way.f * fore.f + way.s * fore.s + way.u * fore.u;
+	if (c >= WRIST_FROM) {
+		return false;
+	}
+	const to =
+		bendGives(Math.acos(Math.max(-1, c)) / RAD, WRIST_GIVES, WRIST_MOST) * RAD;
+	let pf = way.f - fore.f * c;
+	let ps = way.s - fore.s * c;
+	let pu = way.u - fore.u * c;
+	const p = Math.hypot(pf, ps, pu);
+	if (p < 1e-4) {
+		way.f = fore.f;
+		way.s = fore.s;
+		way.u = fore.u;
+		return true;
+	}
+	pf /= p;
+	ps /= p;
+	pu /= p;
+	const co = Math.cos(to);
+	const si = Math.sin(to);
+	way.f = fore.f * co + pf * si;
+	way.s = fore.s * co + ps * si;
+	way.u = fore.u * co + pu * si;
+	return true;
+};
+const WAY: V3 = { f: 0, s: 0, u: 0 };
+const FORE: V3 = { f: 0, s: 0, u: 0 };
+// That arm, its hand so.
+export const wristGives = (l: Limb): Limb => {
+	const { mid, end, tip } = l;
+	if (!tip) {
+		return l;
+	}
+	WAY.f = tip.f - end.f;
+	WAY.s = tip.s - end.s;
+	WAY.u = tip.u - end.u;
+	const h = Math.hypot(WAY.f, WAY.s, WAY.u);
+	FORE.f = end.f - mid.f;
+	FORE.s = end.s - mid.s;
+	FORE.u = end.u - mid.u;
+	const a = Math.hypot(FORE.f, FORE.s, FORE.u);
+	if (h < 1e-6 || a < 1e-6) {
+		return l;
+	}
+	WAY.f /= h;
+	WAY.s /= h;
+	WAY.u /= h;
+	FORE.f /= a;
+	FORE.s /= a;
+	FORE.u /= a;
+	return wristTo(WAY, FORE)
+		? {
+				...l,
+				tip: v3(end.f + WAY.f * h, end.s + WAY.s * h, end.u + WAY.u * h),
+			}
+		: l;
+};
 // SAT LOWER THAN HIS LEGS ARE LONG: a chair is as high as it is, and a tall
 // man in it has his hips nearer the floor than his shins would have them
 // (see Posed.up, less than none). His feet stay on the floor all the same: his
@@ -19789,12 +19870,6 @@ const offFloor = (arm: Limb, side: number): Limb => {
 
 const RAD = Math.PI / 180;
 
-// An angle in the plane he faces along: 0 straight down, 90 straight ahead.
-const dirOf = (deg: number) => ({
-	f: Math.sin(deg * RAD),
-	u: -Math.cos(deg * RAD),
-});
-
 // A cartoon's reach: an arm thrown up over his head stretches and swings a
 // little wide, so the hand clears that big head instead of hiding behind it.
 const reachOf = (shDeg: number): number => {
@@ -19830,28 +19905,33 @@ const buildArm = (
 	wrDeg: number,
 	side: 1 | -1,
 ): Limb => {
-	const along = (deg: number) => {
-		const d = dirOf(deg);
-		return {
-			f: d.f * Math.cos(abRad),
-			s: side * Math.sin(abRad),
-			u: d.u * Math.cos(abRad),
-		};
-	};
+	// (Each bone's way: its angle in the plane he faces along - 0 straight down,
+	// 90 straight ahead - and out from his side. The sums of that done the once,
+	// and nothing made to hold them: every arm of every man there is.)
+	const flat = Math.cos(abRad);
+	const out = side * Math.sin(abRad);
 	const root = shoulderOf(b, chest, side);
-	const a = along(shDeg);
 	const upper = b.upper * reach;
 	const fore = b.fore * reach;
-	const mid = v3(
-		root.f + a.f * upper,
-		root.s + a.s * upper,
-		root.u + a.u * upper,
-	);
-	const c = along(shDeg + elDeg);
-	const end = v3(mid.f + c.f * fore, mid.s + c.s * fore, mid.u + c.u * fore);
-	const h = along(shDeg + elDeg + wrDeg);
 	const hand = b.handR * 2.2;
-	const tip = v3(end.f + h.f * hand, end.s + h.s * hand, end.u + h.u * hand);
+	const a = shDeg * RAD;
+	const mid = v3(
+		root.f + Math.sin(a) * flat * upper,
+		root.s + out * upper,
+		root.u + -Math.cos(a) * flat * upper,
+	);
+	const c = (shDeg + elDeg) * RAD;
+	const end = v3(
+		mid.f + Math.sin(c) * flat * fore,
+		mid.s + out * fore,
+		mid.u + -Math.cos(c) * flat * fore,
+	);
+	const h = (shDeg + elDeg + wrDeg) * RAD;
+	const tip = v3(
+		end.f + Math.sin(h) * flat * hand,
+		end.s + out * hand,
+		end.u + -Math.cos(h) * flat * hand,
+	);
 	return { root, mid, end, tip };
 };
 
@@ -20695,6 +20775,9 @@ export type HandOn = {
 	// His fingers round something in it (as his own pose has them, if not
 	// said).
 	grip?: FingerGrip;
+	// The man it is on, for his fingers to lie on (his own frame, f s u as x y
+	// z - see bodyShape.ts skinOf).
+	skin?: Torso;
 };
 export type HoldOn = {
 	// And how much further he leans, bends his knees and bows his head to
@@ -20740,8 +20823,56 @@ const armOn = (b: Body, arm: Limb, on: HandOn): Limb => {
 		),
 	};
 };
-const armHeldOn = (b: Body, arm: Limb, on: HandOn): Limb => {
-	const there = armOn(b, arm, on);
+// HIS FINGERS LAID ON HIM THE WAY HIS ARM COMES TO HIM: turned round on the
+// man's body, flat on it as they were, toward the way his forearm goes along
+// it - from this far round from that (degrees) less and less, to that much at
+// the most. Told a way with no thought of the arm it is on the end of, his hand
+// lay on a man bent back on its own wrist.
+const ROUND_GIVES = 30;
+const ROUND_MOST = 62;
+const FLAT_FROM = 0.3;
+const FLAT_ENOUGH = 0.7;
+const laidWith = (l: Limb, on: HandOn): V3 => {
+	const { palm: n, fingers: f } = on;
+	const aF = l.end.f - l.mid.f;
+	const aS = l.end.s - l.mid.s;
+	const aU = l.end.u - l.mid.u;
+	const a = Math.hypot(aF, aS, aU) || 1;
+	const k = (aF * n.f + aS * n.s + aU * n.u) / a;
+	const tF = aF / a - n.f * k;
+	const tS = aS / a - n.s * k;
+	const tU = aU / a - n.u * k;
+	const t = Math.hypot(tF, tS, tU);
+	if (t < 1e-3) {
+		return f;
+	}
+	// (Round from that way about the way his palm faces.)
+	const x = (f.f * tF + f.s * tS + f.u * tU) / t;
+	const oF = (n.s * tU - n.u * tS) / t;
+	const oS = (n.u * tF - n.f * tU) / t;
+	const oU = (n.f * tS - n.s * tF) / t;
+	const y = f.f * oF + f.s * oS + f.u * oU;
+	const at = Math.atan2(y, x) / RAD;
+	const far = Math.abs(at);
+	if (far <= ROUND_GIVES) {
+		return f;
+	}
+	const most = bendGives(far, ROUND_GIVES, ROUND_MOST);
+	// (Straight at him, his arm goes no way along him: his fingers their own.)
+	const to =
+		Math.sign(at) *
+		(far +
+			(most - far) * smoothIn((t - FLAT_FROM) / (FLAT_ENOUGH - FLAT_FROM))) *
+		RAD;
+	const c = (Math.cos(to) * Math.hypot(x, y)) / t;
+	const s = Math.sin(to) * Math.hypot(x, y);
+	return v3(tF * c + oF * s, tS * c + oS * s, tU * c + oU * s);
+};
+const armHeldOn = (b: Body, arm: Limb, on0: HandOn): Limb => {
+	const l0 = armOn(b, arm, on0);
+	const fingers = laidWith(l0, on0);
+	const on = fingers === on0.fingers ? on0 : { ...on0, fingers };
+	const there = fingers === on0.fingers ? l0 : armOn(b, arm, on);
 	const l = mixArm(arm, there, on.w);
 	if (on.lay === undefined || !arm.tip || !l.tip) {
 		return l;

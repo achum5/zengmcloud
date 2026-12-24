@@ -153,6 +153,7 @@ import {
 	benchLook,
 	BALL_R,
 	ballFaceAt,
+	apartAhead,
 	bodyPoint,
 	cutStepsAhead,
 	facingAt,
@@ -594,7 +595,13 @@ export const cutAhead = (
 			fromCut(() => inOnePicture(() => evalPlayer(tl, p.pid, t)));
 		}),
 		// (How far each man's hands are drawn back off the men near him, the
-		// steps either side - see handsOff.ts.)
+		// steps either side - see handsOff.ts - each of them leant off whoever he
+		// would be in, from the steps before those on.)
+		...[-7, -6, -5, -4].flatMap((k) =>
+			apartAhead(tl, stepOf(t) + k * ROOM_STEP).map((piece) => () => {
+				fromCut(piece);
+			}),
+		),
 		...[-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].flatMap((k) =>
 			handsOffAhead(tl, stepOf(t) + k * ROOM_STEP, bodyFor).map(
 				(piece) => () => {

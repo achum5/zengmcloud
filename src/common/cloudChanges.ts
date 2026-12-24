@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2089,
+		n: 2092,
 		date: "2026-12-24",
 		text: "3D games are shown more like a real broadcast. After a whistle, a timeout or the end of a quarter, the picture cuts to a close-up of the player it's about, at normal speed, then straight back to the game. The camera doesn't whip around or speed through stoppages any more, and the referee's bit at quarter breaks is gone.",
+	},
+	{
+		n: 2091,
+		date: "2026-12-24",
+		text: "3D games: hands stay out of other players. A hand on somebody lies on his back, his side or his arm, fingers and all, instead of sinking into him, fingers stay out of a player's own legs, hips and head too, and two players' arms push each other aside instead of crossing through.",
+	},
+	{
+		n: 2090,
+		date: "2026-12-23",
+		text: "3D fast breaks spread out. When a team wins the ball and runs, each player now takes his own lane up the floor, with teammates on both sides the way NBA teams run it, instead of bunching up in the middle. The player who grabbed the rebound gets out and runs too.",
+	},
+	{
+		n: 2089,
+		date: "2026-12-23",
+		text: "3D players are solid to each other. A crouched player's head no longer sinks into the hip of the man next to him, and shoulders don't go through faces: two players who would run into each other lean out of each other's way. Hands stay in line with their arms too, so nobody's wrist looks broken.",
 	},
 	{
 		n: 2088,
