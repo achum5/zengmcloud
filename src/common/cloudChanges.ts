@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2108,
+		date: "2026-12-24",
+		text: "3D games on phones skip fewer frames: the game no longer stops the picture every few seconds to check how fast the phone's graphics chip is.",
+	},
+	{
+		n: 2107,
+		date: "2026-12-24",
+		text: "Fixed a problem that kept part of some 3D games from being built, after a player who had been on the bench came back in.",
+	},
+	{
+		n: 2106,
+		date: "2026-12-24",
+		text: "Trade offers sort by Your Δ and Other Δ in the right order again: ++++ comes above +++. Offers showing the same symbols are listed by team name, so the order doesn't give away which one is bigger.",
+	},
+	{
 		n: 2105,
 		date: "2026-12-24",
 		text: "3D games: players' legs go around each other. A leg swinging past another player's no longer passes through it, and two players' shoes come down next to each other instead of in the same spot. A player holding the ball down low keeps it out in front of his leg, too, instead of inside it.",

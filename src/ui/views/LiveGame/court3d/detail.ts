@@ -664,6 +664,13 @@ export const detailCardReading = (now: number, ms: number, px: number) => {
 	}
 };
 
+// (Whether the card's time is waited for by that trial: looked at soon - see
+// gpu/scene.ts lookAfter.)
+export const detailCardLooking = (now: number): boolean => {
+	const tr = ladderHere().cardTrial;
+	return !!tr && now - tr.at >= CARD_TRIAL_SETTLE_MS;
+};
+
 // (For tests: the ladder as it is on a phone - or a computer - from its
 // bottom step.)
 export const detailTest = {

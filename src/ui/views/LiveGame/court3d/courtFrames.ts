@@ -1,6 +1,7 @@
 import { skipAfter, skippedIn, tightAt } from "./coverage.ts";
 import { besideHere, coarseHere } from "./here.ts";
 import {
+	detailCardLooking,
 	detailCardReading,
 	detailCardSlow,
 	detailFrame,
@@ -996,7 +997,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// held.ts.)
 	const uncounted = glCount && countCard(glCount.held);
 	if (gpu && meter) {
-		gpu.fences = true;
+		gpu.logged = true;
 	}
 	// (Its picture's size there, and the canvas it is shown on, how big it is
 	// laid on the page - see showOn.)
@@ -2783,7 +2784,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			// (The card's time on a frame looked at sooner while the
 			// picture's size is in question - see resolution.ts trial.)
 			if (card) {
-				card.soon = cardLooking(cardRes, shownAt);
+				card.soon =
+					cardLooking(cardRes, shownAt) ||
+					(cardRes.keep === "game" && detailCardLooking(shownAt));
 			}
 			if (benchStep()?.free) {
 				benchTick(
@@ -2838,7 +2841,6 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						faces: card?.faces,
 						men: card?.menCount,
 						whole: card?.whole,
-						lateCard: card?.lateCard,
 						cardSpeed: card?.speedMs,
 						board: card?.boardSent,
 						clocks: card?.clocksSent,
