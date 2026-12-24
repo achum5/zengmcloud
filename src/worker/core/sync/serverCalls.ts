@@ -4,10 +4,12 @@
 // which does them (server/calls.ts). Pure data, like actionLabels.ts.
 //
 // - A GM's: a move for the team (or the school) that is theirs. The server
-//   checks each one against whose key it came with (server/moves.ts has the
+//   checks each one against whose device it came from (server/moves.ts has the
 //   checks, one a call).
-// - A commissioner's: what the device in charge of simming could do, and
-//   whatever rewrites the league for everybody.
+// - A mod's: what keeps the league moving, and nothing else of what the device
+//   in charge of simming could do.
+// - A commissioner's: the rest of that, and whatever rewrites the league for
+//   everybody.
 // - Here: nothing in it is the league's. It runs on the device, and what it
 //   writes stays there. (With those in skipCapture.ts.)
 //
@@ -15,7 +17,12 @@
 // something for a GM that nobody has thought about.
 
 import type { OwnAttributes } from "../../../common/leagueServer.ts";
-import { isSimAuthorityLockedCall } from "./actionLabels.ts";
+import {
+	ACTIONS_SIM_AUTHORITY_LOCKED,
+	ALLSTAR_SIM_AUTHORITY_LOCKED,
+	isSimAuthorityLockedCall,
+	PLAY_MENU_SIM_AUTHORITY_EXEMPT,
+} from "./actionLabels.ts";
 import { isChangesetSuppressedCall } from "./skipCapture.ts";
 
 const GMS = new Set([
@@ -70,6 +77,20 @@ const GMS = new Set([
 	"main.updateTeamUniform",
 	"undoLog.undo",
 ]);
+
+// (Who is in an All-Star event is the commissioner's to change.)
+const SETS_UP_ALL_STARS = new Set([
+	"allStarDraftSetPlayers",
+	"contestSetPlayers",
+	"dunkSetControlling",
+]);
+const isMods = (type: string, name: string) =>
+	(type === "playMenu" && !PLAY_MENU_SIM_AUTHORITY_EXEMPT.has(name)) ||
+	(type === "actions" && ACTIONS_SIM_AUTHORITY_LOCKED.has(name)) ||
+	(type === "main" &&
+		((ALLSTAR_SIM_AUTHORITY_LOCKED.has(name) && !SETS_UP_ALL_STARS.has(name)) ||
+			name === "allStarGameNow" ||
+			name === "draftLottery"));
 
 const COMMISSIONERS = new Set([
 	"awardSettings.save",
@@ -220,12 +241,15 @@ const NEVER = new Set([
 	"main.upgrade65",
 ]);
 
-export type WhoAsks = "gm" | "commissioner" | "here" | "never";
+export type WhoAsks = "gm" | "mod" | "commissioner" | "here" | "never";
 
 const named = (type: string, name: string): WhoAsks | undefined => {
 	const call = `${type}.${name}`;
 	if (GMS.has(call)) {
 		return "gm";
+	}
+	if (isMods(type, name)) {
+		return "mod";
 	}
 	if (isSimAuthorityLockedCall(type, name) || COMMISSIONERS.has(call)) {
 		return "commissioner";

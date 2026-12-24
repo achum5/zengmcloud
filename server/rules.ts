@@ -7,12 +7,13 @@
 import { readFile } from "node:fs/promises";
 
 // Up by one with any change to them: a server never puts older ones back.
-const VERSION = 2;
+const VERSION = 3;
 
 const LEAGUES = "    match /leagues/{code} {\n";
-const ORDERS = `      // A room its league's server runs, from the moment that has the league. Its
-      // device can write what is on GMs' screens there and nothing of the
-      // league itself: that takes an order, which the server checks.
+const ORDERS = `      // A room its league's server runs, from the moment that has the league. A
+      // device of one of its people (server/people.ts) can write what is on
+      // screens there, and nothing of the league itself: that takes an order,
+      // which the server checks. Anybody else's can write nothing at all.
       function served() {
         return exists(/databases/$(database)/documents/leagues/$(code)/control/host);
       }
@@ -20,26 +21,48 @@ const ORDERS = `      // A room its league's server runs, from the moment that h
         return docId in ['liveChat', 'liveWatchers', 'triviaScores', 'lotteryReveal']
           || docId.matches('live(Broadcast|Game)(Data)?[0-9_]*');
       }
+      function hasPart() {
+        let gms = get(/databases/$(database)/documents/leagues/$(code)/control/gms).data;
+        // (With no such list yet, its server is from before there was one.)
+        return !('uids' in gms) || request.auth.uid in gms.uids;
+      }
 
-      // What somebody asks of the league's server (server/calls.ts).
-      // (\`get\` only: it has their key in it.)
+      // What somebody asks of the league's server (server/calls.ts). Whoever has
+      // no part in the league has one thing to ask for, a password in hand, and
+      // one place to do it: the next is asked once the last is answered.
       match /orders/{id} {
-        allow get: if signedIn();
-        allow create: if signedIn()
-                      && request.resource.data.keys()
-                           .hasOnly(['tid', 'name', 'param', 'key', 'uid', 'answer', 'at'])
-                      && request.resource.data.tid is int
-                      && request.resource.data.name is string
-                      && request.resource.data.param is string
-                      && request.resource.data.param.size() < 900100
-                      && request.resource.data.get('key', '') is string
-                      && request.resource.data.get('key', '').size() < 100
-                      && request.resource.data.get('uid', request.auth.uid) == request.auth.uid
-                      && request.resource.data.answer == null
-                      && request.resource.data.at == request.time;
+        function isOrder() {
+          return signedIn()
+            && request.resource.data.keys()
+                 .hasOnly(['tid', 'name', 'param', 'key', 'uid', 'answer', 'at'])
+            && request.resource.data.tid is int
+            && request.resource.data.name is string
+            && request.resource.data.param is string
+            && request.resource.data.param.size() < 900100
+            && request.resource.data.get('key', '') is string
+            && request.resource.data.get('key', '').size() < 100
+            && request.resource.data.get('uid', request.auth.uid) == request.auth.uid
+            && request.resource.data.answer == null
+            && request.resource.data.at == request.time;
+        }
+        function isAtDoor() {
+          return id == 'door_' + request.auth.uid
+            && request.resource.data.name in ['password', 'hello']
+            && request.resource.data.param.size() < 1000;
+        }
+        // (Only by whoever's it is: there can be a password in it.)
+        allow get: if signedIn()
+                   && resource.data.get('uid', request.auth.uid) == request.auth.uid;
+        allow create: if isOrder() && (isAtDoor() || hasPart());
+        allow update: if isOrder() && isAtDoor()
+                      && resource.data.at < request.time - duration.value(2, 's')
+                      && (resource.data.answer != null
+                        || resource.data.at < request.time - duration.value(2, 'm'));
       }
 
 `;
+
+const ON_SCREENS = "(!served() || (isOnScreens(docId) && hasPart()))";
 
 // In each part of a room, what the game's own rules say and what is added.
 const SERVED: Record<string, [line: string, only: string][]> = {
@@ -48,12 +71,9 @@ const SERVED: Record<string, [line: string, only: string][]> = {
 		["allow delete: if signedIn()", "!served()"],
 	],
 	"      match /control/{docId} {\n": [
-		[
-			"allow create: if signedIn()",
-			"docId != 'host' && (isOnScreens(docId) || !served())",
-		],
-		["allow update: if signedIn()", "(isOnScreens(docId) || !served())"],
-		["allow delete: if signedIn()", "(isOnScreens(docId) || !served())"],
+		["allow create: if signedIn()", `docId != 'host' && ${ON_SCREENS}`],
+		["allow update: if signedIn()", ON_SCREENS],
+		["allow delete: if signedIn()", ON_SCREENS],
 	],
 	"      match /changes/{changeId} {\n": [
 		["allow create: if signedIn()", "!served()"],

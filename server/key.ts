@@ -1,13 +1,12 @@
-// The keys a device sends with what it asks for: a commissioner's, whose hash
-// the room keeps, and the server's owner's.
+// What a device proves with who it is: its own key, whose hash is kept with
+// the person it's of, a password somebody gave its owner, or the key of the
+// server's owner.
 
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { deviceIdFrom } from "../src/common/leaguePeople.ts";
 
 export const hashOfKey = (key: string) =>
 	createHash("sha256").update(key).digest("hex");
-
-export const isCommissioner = (key: unknown, hash: string | undefined) =>
-	hash !== undefined && typeof key === "string" && hashOfKey(key) === hash;
 
 export const isOwner = (key: unknown, ownerKey: string) =>
 	typeof key === "string" &&
@@ -15,3 +14,11 @@ export const isOwner = (key: unknown, ownerKey: string) =>
 		Buffer.from(hashOfKey(key)),
 		Buffer.from(hashOfKey(ownerKey)),
 	);
+
+// (A password is short enough to try them all, for whoever got to see its
+// hash: not without the server's key as well.)
+export const hashOfPassword = (password: string, ownerKey: string) =>
+	createHmac("sha256", ownerKey).update(password).digest("hex");
+
+export const deviceIdOf = (uid: string) =>
+	deviceIdFrom(createHash("sha256").update(uid).digest());

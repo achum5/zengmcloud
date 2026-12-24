@@ -51,7 +51,9 @@ import {
 } from "./league.ts";
 import type { OrderAnswer } from "../src/common/leagueServer.ts";
 import type { Order } from "./calls.ts";
-import type { Seats } from "./seats.ts";
+import type { OnlinePeople, Part } from "../src/common/leaguePeople.ts";
+import { deviceIdOf } from "./key.ts";
+import type { People } from "./people.ts";
 
 // THE SERVER'S ROOM, in memory, and a league in it, for the tests of the server
 // (host.league.test.ts, saves.league.test.ts).
@@ -65,14 +67,24 @@ export let first: Uint8Array;
 export let rosters: Map<number, number[]>;
 
 export const teamKey = (tid: number) => hashOfKey(`team ${tid}`);
-// Every team has its GM.
-export const allSeats = (): Seats =>
-	Object.fromEntries(
-		Array.from({ length: 30 }, (_, tid) => [
-			tid,
-			{ name: `GM ${tid}`, key: hashOfKey(teamKey(tid)), uid: `gm${tid}` },
-		]),
-	);
+const person = (name: string, key: string, uid: string, part: Part) => ({
+	id: uid,
+	name,
+	devices: [{ key: hashOfKey(key), uid }],
+	...part,
+});
+// These teams have their GMs, and the commissioner has none.
+export const peopleOn = (tids: number[]): People => ({
+	list: [
+		person("Boss", "the key", "boss", { level: "commissioner" }),
+		...tids.map((tid) =>
+			person(`GM ${tid}`, teamKey(tid), `gm${tid}`, { team: { tid } }),
+		),
+	],
+	passwords: [],
+	wrong: [],
+});
+const ALL_TIDS = Array.from({ length: 30 }, (_, tid) => tid);
 
 export class MemoryRoom implements Room {
 	readonly code = "room";
@@ -88,8 +100,7 @@ export class MemoryRoom implements Room {
 			timeZone: "America/New_York",
 		},
 		copy: { version: 0, path: "first" },
-		commissioner: hashOfKey("the key"),
-		seats: allSeats(),
+		people: peopleOn(ALL_TIDS),
 	};
 	orders = new Map<string, Order & { answer?: OrderAnswer }>();
 	wakeUps: number[] = [];
@@ -176,15 +187,14 @@ export class MemoryRoom implements Room {
 		this.abouts.push(about);
 	}
 	begun = true;
-	shownGms: OnlineGms | undefined;
-	async begin(host: HostState, gms: OnlineGms, saves: OnlineSaves) {
+	async begin(host: HostState, people: OnlinePeople, saves: OnlineSaves) {
 		if (this.begun) {
 			return false;
 		}
 		this.begun = true;
 		this.list = saves;
 		this.host = structuredClone(host);
-		this.shownGms = gms;
+		this.shown = people;
 		return true;
 	}
 	// The league's saves, and those of others that have ended.
@@ -237,7 +247,7 @@ export class MemoryRoom implements Room {
 		if (save.tell) {
 			this.told.push(structuredClone(save.tell));
 		}
-		this.seen = save.gms ?? this.seen;
+		this.shown = structuredClone(save.people ?? this.shown);
 		this.list = structuredClone(save.saves ?? this.list);
 		Object.assign(this.ready, save.boards?.ready);
 		Object.assign(this.boards, save.boards?.wanted);
@@ -265,10 +275,18 @@ export class MemoryRoom implements Room {
 	async wakeAt(at: number) {
 		this.wakeUps.push(at);
 	}
-	// Whose team is whose, as the devices are told.
+	// Who is who, as the devices are told, and whose team was whose before.
+	shown: OnlinePeople | undefined;
 	seen: OnlineGms = {};
 	async gms() {
 		return this.seen;
+	}
+	// The devices in it: what each says it goes by.
+	members = new Map<string, unknown>();
+	async devicesCalled(id: string) {
+		return [...this.members]
+			.filter(([uid]) => deviceIdOf(uid) === id)
+			.map(([uid, name]) => ({ uid, name }));
 	}
 	ready: Record<string, DraftReadyEntry | null> = {};
 	async readyUps() {
