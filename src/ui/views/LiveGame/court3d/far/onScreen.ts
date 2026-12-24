@@ -76,24 +76,43 @@ const WHYS: Record<Why, string> = {
 	none: "none of these",
 };
 
-// One done with, for a frame of so many words: the shortest list there is with
-// room for them - none with: the longest, to be made longer. Never one more
-// than twice as long: that is one of the few for a frame sent whole (three times
-// the rest: see follow.ts) - taken for any, all of them were soon that long.
-export const spareFor = <K extends { words: { i: { length: number } } }>(
-	spare: K[],
-	n: number,
-): K | undefined => {
-	let best = -1;
-	let was = -1;
-	for (const [j, { words }] of spare.entries()) {
-		const has = words.i.length;
-		if (has <= 2 * n && (was < n ? has > was : has >= n && has < was)) {
-			best = j;
-			was = has;
-		}
-	}
-	return best < 0 ? undefined : spare.splice(best, 1)[0];
+// THE LISTS DONE WITH, used again: for a frame of so many words, the shortest
+// there is with room for them - none with: the longest, to be made longer.
+// Never one more than twice as long as it needs (and longer than a list is made
+// at the least): that is one of the few for a frame sent whole (three times the
+// rest: see follow.ts) - taken for any, all of them were soon that long.
+//
+// No more of them than the frames ever in hand at once: over that, the one
+// longest without a frame let go of. (Frames of next to nothing - a break, a
+// court under black - took none of the lists there were, each a new one: 60 a
+// second, 64 KB each, all of them kept.)
+const SPARE_MOST = 40;
+type Listed = { words: { i: { length: number } } };
+export const makeSpare = <K extends Listed>() => {
+	// (The one done with last at the end.)
+	const spare: K[] = [];
+	return {
+		all: spare as readonly K[],
+		take: (n: number): K | undefined => {
+			const most = Math.max(2 * n, ROOM_BYTES / 4);
+			let best = -1;
+			let was = -1;
+			for (const [j, { words }] of spare.entries()) {
+				const has = words.i.length;
+				if (has <= most && (was < n ? has > was : has >= n && has < was)) {
+					best = j;
+					was = has;
+				}
+			}
+			return best < 0 ? undefined : spare.splice(best, 1)[0];
+		},
+		give: (k: K) => {
+			spare.push(k);
+			if (spare.length > SPARE_MOST) {
+				spare.shift();
+			}
+		},
+	};
 };
 
 export type OnScreen = {
@@ -127,7 +146,7 @@ export const makeOnScreen = (
 	// (In the order they are to be seen - and those done with, their lists
 	// used again.)
 	const queue: Kept[] = [];
-	const spare: Kept[] = [];
+	const spare = makeSpare<Kept>();
 	let raf = 0;
 	let stopped = false;
 	let turnAt = -Infinity;
@@ -271,7 +290,7 @@ export const makeOnScreen = (
 		if (k.words.i.length * 4 > ROOM_MOST_BYTES * 1.5) {
 			k.words = wordsOn(new ArrayBuffer(ROOM_BYTES));
 		}
-		spare.push(k);
+		spare.give(k);
 	};
 	const failed = (error: unknown) => {
 		stopped = true;
@@ -398,7 +417,7 @@ export const makeOnScreen = (
 			if (stopped) {
 				return;
 			}
-			const k = spareFor(spare, f.n) ?? {
+			const k = spare.take(f.n) ?? {
 				at: 0,
 				gap: 0,
 				words: wordsOn(new ArrayBuffer(ROOM_BYTES)),

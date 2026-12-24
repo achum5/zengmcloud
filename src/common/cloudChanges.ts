@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2133,
+		date: "2026-12-24",
+		text: "Fixed: with Steadier 3D (Test) on, a break or a black screen in a 3D game slowly filled up the phone's memory, which could make the page reload.",
+	},
+	{
 		n: 2132,
 		date: "2026-12-24",
 		text: "A multiplayer league's server now stops itself before it could cost much. If it locks up, it restarts. If it has used too much, it stops for some hours, the league sees when it's back, and it carries on from where it was. Google has a limit of its own for it as well now. Already set yours up? Run the setup command again to turn this on.",
