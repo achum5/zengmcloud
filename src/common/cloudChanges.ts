@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2083,
+		date: "2026-12-23",
+		text: "Join room on the New League page takes an invite now too, the long code for a room on somebody's own Firebase project. Before, it only worked when pasted on the Multiplayer Sync page.",
+	},
+	{
 		n: 2082,
 		date: "2026-12-23",
 		text: "Live games on phones, with Auto switch on: while you watch one game in 3D, your phone gets the likeliest next ones ready. When the picture goes to one of them, its 3D comes up in a few seconds instead of leaving you on the 2D court until the next switch.",
