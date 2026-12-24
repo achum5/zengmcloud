@@ -30,8 +30,6 @@ import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { watchedHere, watchHere } from "../../util/watchedHere.ts";
 import { setWatchedNext } from "./court3d/aheadAsk.ts";
-import { buildFirstHere } from "./court3d/buildFirst.ts";
-import { JOIN_USUAL_MS, joinTakes } from "./court3d/joinTime.ts";
 import { useSideGames, type SideGames } from "./SideGames.tsx";
 
 // THE LIVE GAMES ON TODAY'S PAGE: every game of its level (the pros', or the
@@ -315,11 +313,7 @@ export const useAllLive = ({
 				}
 				return;
 			}
-			const next = director.next(games, now, {
-				stay: !autoRef.current,
-				// (A phone's is built first, on the 2D court meanwhile.)
-				takes: buildFirstHere() ? joinTakes(JOIN_USUAL_MS) : 0,
-			});
+			const next = director.next(games, now, { stay: !autoRef.current });
 			if (next !== undefined) {
 				// (The one stayed on is over.)
 				setAuto(true);

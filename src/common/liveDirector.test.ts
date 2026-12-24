@@ -202,39 +202,6 @@ describe("createLiveDirector", () => {
 		assert.strictEqual(director.next(games, 6 * s), 2);
 	});
 
-	test("a picture slow to come up isn't left for a short break, nor before it was worth the wait", () => {
-		const takes = 8 * s;
-		const at = (onBreak: boolean) => [
-			{ gid: 1, heat: onBreak ? 5 : 30, onBreak },
-			{ gid: 2, heat: onBreak ? 10 : 40 },
-		];
-		const director = createLiveDirector();
-		director.cut(1, 0);
-		// Over in 20 s, then the next one goes on.
-		for (let t = 10; t < 30; t++) {
-			assert.isUndefined(director.next(at(true), t * s, { takes }));
-		}
-		assert.isUndefined(director.next(at(false), 30 * s, { takes }));
-		assert.isUndefined(director.next(at(false), 39 * s, { takes }));
-		assert.strictEqual(director.next(at(false), 40 * s, { takes }), 2);
-
-		const long = createLiveDirector();
-		long.cut(1, 0);
-		assert.isUndefined(long.next(at(true), 10 * s, { takes }));
-		assert.isUndefined(long.next(at(true), 41 * s, { takes }));
-		assert.strictEqual(long.next(at(true), 42 * s, { takes }), 2);
-
-		// (A finish worth far more: as soon as this one's been seen.)
-		const far = createLiveDirector();
-		far.cut(1, 0);
-		const finish = [
-			{ gid: 1, heat: 20 },
-			{ gid: 2, heat: 90 },
-		];
-		assert.isUndefined(far.next(finish, 15 * s, { takes }));
-		assert.strictEqual(far.next(finish, 16 * s, { takes }), 2);
-	});
-
 	test("one left at a break is gone back to soon after it", () => {
 		const director = createLiveDirector();
 		director.cut(1, 0);
