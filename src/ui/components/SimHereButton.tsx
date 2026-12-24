@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useLocal } from "../util/local.ts";
 import { toWorker } from "../util/toWorker.ts";
 
-// Take over simming on this device, without a trip to the Multiplayer Sync
+// Take over simming on this device, without a trip to the Multiplayer
 // page. Renders nothing unless this device is synced AND somebody else is
 // currently in charge - so on a solo league, or when you already hold it, it
 // stays out of the way entirely. (Nor in a league with a server of its own,

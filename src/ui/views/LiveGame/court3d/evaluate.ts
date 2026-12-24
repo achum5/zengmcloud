@@ -14428,13 +14428,29 @@ export const airIn = (a: Act): [number, number] | undefined => {
 	return u0 < 0 ? undefined : [a.t0 + u0 * D, a.t0 + u1 * D];
 };
 // A foot up in the air with him (see FootHere.air).
-const aloftFoot = (p: FootHere): FootHere => ({
-	...p,
+// (Written out, not copied: a copy of one of these - no two with the same
+// things on them - cost a phone's browser more than working it out did.)
+const aloftFoot = (p: FootHere, roll = p.roll, w = p.w): FootHere => ({
+	x: p.x,
+	y: p.y,
 	lift: 0,
+	yaw: p.yaw,
+	roll,
+	w,
 	down: false,
 	air: true,
+	swing: p.swing,
+	land: p.land,
+	lifted: p.lifted,
+	landed: p.landed,
+	keep: p.keep,
+	swingMs: p.swingMs,
+	stride: p.stride,
 	// (Up already as he left the floor: left for good.)
-	...(p.down ? {} : { stance: 1 }),
+	stance: p.down ? p.stance : 1,
+	deep: p.deep,
+	walks: p.walks,
+	on: p.on,
 });
 // Where what he is doing has his feet at t, on the floor - right, left - if
 // it is an act done stood on his feet: its picture's, for a man his size,
@@ -16024,11 +16040,8 @@ const feetUp = (
 	// (Rolled onto its toes - or back off them - from as it was at the edge,
 	// as his legs go over to his move's: not up onto them, or flat, in a
 	// frame as he leaves the floor or comes down.)
-	const up = (p: FootHere): FootHere => ({
-		...aloftFoot(p),
-		roll: p.roll + (roll - p.roll) * (1 - w),
-		w: p.w * w,
-	});
+	const up = (p: FootHere): FootHere =>
+		aloftFoot(p, p.roll + (roll - p.roll) * (1 - w), p.w * w);
 	return { feet: [up(r), up(l)], pace: 0, ease: w, up: true };
 };
 // Where his stride would be at t on the beat of his last steps, past the

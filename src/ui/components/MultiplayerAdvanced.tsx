@@ -1,6 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { generateRoomCode, roomCodeWarning } from "../../common/roomCode.ts";
-import useTitleBar from "../hooks/useTitleBar.tsx";
+import { useEffect, useRef, useState } from "react";
+import { readInvite } from "../../common/leagueInvite.ts";
 import { useLocal } from "../util/local.ts";
 import { confirm } from "../util/confirm.tsx";
 import { toWorker } from "../util/toWorker.ts";
@@ -9,36 +8,13 @@ import {
 	clearStoredSync,
 	getStoredSync,
 	setStoredSync,
-	type StoredSync,
 } from "../util/autoReconnectSync.ts";
-import {
-	enablePushNotifications,
-	getPushPermission,
-	pushConfigured,
-	pushSupported,
-	restorePushNotifications,
-} from "../util/pushNotifications.ts";
 import {
 	setSyncDebugEnabled,
 	syncDebugEnabled,
 } from "../util/syncDebugStore.ts";
-import {
-	decodeSyncInvite,
-	encodeSyncInvite,
-	looksLikeSyncInvite,
-} from "../../common/syncInvite.ts";
-import {
-	consoleUrls,
-	parseFirebaseConfig,
-} from "../../common/parseFirebaseConfig.ts";
-import {
-	PREFLIGHT_STEP_LABELS,
-	type PreflightResult,
-} from "../../common/preflight.ts";
-import type { FirebaseConfig } from "../../common/firebaseConfig.ts";
 
 type Status = "disconnected" | "connecting" | "connected";
-type PushPermission = "default" | "denied" | "granted";
 
 type SyncActivityItem = {
 	key: string;
@@ -102,43 +78,14 @@ const relativeTime = (ts: number): string => {
 	return `${Math.round(hours / 24)}d ago`;
 };
 
-const Invite = ({ label, invite }: { label: string; invite: string }) => {
-	const id = useId();
-	return (
-		<div className="mb-3" style={{ maxWidth: 500 }}>
-			<label className="form-label" htmlFor={id}>
-				{label}
-			</label>
-			<textarea
-				id={id}
-				className="form-control"
-				rows={3}
-				readOnly
-				value={invite}
-				onFocus={(event) => event.target.select()}
-			/>
-			<button
-				type="button"
-				className="btn btn-light btn-sm mt-2"
-				onClick={() => {
-					void navigator.clipboard?.writeText(invite);
-				}}
-			>
-				Copy {label[0]!.toLowerCase() + label.slice(1)}
-			</button>
-		</div>
-	);
-};
-
-const MultiplayerSync = () => {
-	useTitleBar({ title: "Multiplayer Sync" });
-
+// The technical side of an online league, behind Advanced on its Multiplayer
+// page (OnlineLeague.tsx).
+export const MultiplayerAdvanced = () => {
 	const {
 		lid,
 		mpSyncActive,
 		mpSyncIsHost,
 		mpSyncServer,
-		mpCommissioner,
 		mpSyncHostName,
 		mpSyncReady,
 		mpSyncReconnecting,
@@ -148,7 +95,6 @@ const MultiplayerSync = () => {
 		"mpSyncActive",
 		"mpSyncIsHost",
 		"mpSyncServer",
-		"mpCommissioner",
 		"mpSyncHostName",
 		"mpSyncReady",
 		"mpSyncReconnecting",
@@ -157,59 +103,17 @@ const MultiplayerSync = () => {
 
 	const [code, setCode] = useState("");
 	const [isHost, setIsHost] = useState(false);
-	// Creating a room and joining one are different acts with different
-	// inputs, and collapsing them into a single code box hid the one option
-	// that can ONLY be set while creating: the protocol. Asking outright also
-	// means each mode can say what it needs and nothing else.
-	const [mode, setMode] = useState<"create" | "join">("join");
 	const logCopied = useRef(false);
 	const [, setLogCopiedTick] = useState(0);
 	const [status, setStatus] = useState<Status>("disconnected");
 	const [error, setError] = useState<string | undefined>();
 	const [claimingSimAuthority, setClaimingSimAuthority] = useState(false);
 
-	// Bring-your-own-Firestore. `byoConfigText` is whatever the host pasted out
-	// of the Firebase console; `byoCheck` is the last preflight result, which is
-	// what the setup checklist draws. `invite` is the one string a league-mate
-	// needs - room code and project together - shown once connected.
-	const [byoConfigText, setByoConfigText] = useState("");
-	const [byoCheck, setByoCheck] = useState<PreflightResult | undefined>();
-	const [byoChecking, setByoChecking] = useState(false);
-	const [byoError, setByoError] = useState<string | undefined>();
-	const [copiedRules, setCopiedRules] = useState(false);
-	const [invite, setInvite] = useState<string | undefined>();
-	const [commissionerInvite, setCommissionerInvite] = useState<
-		string | undefined
-	>();
-	const showInvites = (
-		code: string,
-		{
-			firebaseConfig: config,
-			commissionerKey: key,
-		}: Pick<StoredSync, "firebaseConfig" | "commissionerKey">,
-	) => {
-		setInvite(config && encodeSyncInvite(code, config));
-		setCommissionerInvite(config && key && encodeSyncInvite(code, config, key));
-	};
-
-	// What the rest of the room sees next to this device's sims, notes and cards.
-	// Blank falls back to the team this device manages.
-	const [deviceName, setDeviceName] = useState("");
-	const [deviceNamePlaceholder, setDeviceNamePlaceholder] = useState("");
-
 	const [teams, setTeams] = useState<
 		{ tid: number; region: string; name: string }[]
 	>([]);
 	const [userTid, setUserTid] = useState<number | undefined>();
 	const [multiTeamMode, setMultiTeamMode] = useState(true);
-
-	// Phone push notifications.
-	const [pushSupport, setPushSupport] = useState(true);
-	const [pushPermission, setPushPermission] =
-		useState<PushPermission>(getPushPermission());
-	const [pushBusy, setPushBusy] = useState(false);
-	const [pushError, setPushError] = useState<string | undefined>();
-	const [pushRedone, setPushRedone] = useState(false);
 
 	// Sync activity log + manual recovery.
 	const [activity, setActivity] = useState<SyncActivityItem[]>([]);
@@ -243,28 +147,16 @@ const MultiplayerSync = () => {
 	// no team, "Not connected". Each answer is used as it comes, one lost
 	// costs only itself, and it all runs again as the connection comes or goes.
 	useEffect(() => {
-		const stored = typeof lid === "number" ? getStoredSync(lid) : undefined;
-		if (!stored) {
-			return;
-		}
-		if (mpSyncActive) {
-			// (Only this record has what a room on a project of its own is joined
-			// with. The worker isn't told.)
-			showInvites(stored.code, stored);
-		} else {
-			setCode((current) => current || stored.code);
-			setIsHost(stored.isHost);
+		if (typeof lid === "number" && !mpSyncActive) {
+			const stored = getStoredSync(lid);
+			if (stored) {
+				setCode((current) => current || stored.code);
+				setIsHost(stored.isHost);
+			}
 		}
 	}, [lid, mpSyncActive]);
 	useEffect(() => {
 		let cancelled = false;
-		void (async () => {
-			const name = await toWorker("main", "getSyncDeviceName", undefined);
-			if (!cancelled && name) {
-				setDeviceName(name.stored);
-				setDeviceNamePlaceholder(name.effective);
-			}
-		})().catch(() => {});
 		void (async () => {
 			const syncTeams = await toWorker("main", "getSyncTeams", undefined);
 			if (!cancelled && syncTeams) {
@@ -291,28 +183,6 @@ const MultiplayerSync = () => {
 		};
 	}, [lid, mpSyncActive]);
 
-	// Detect push support once, and silently re-assert the token after a refresh
-	// if the user had already enabled it.
-	useEffect(() => {
-		let cancelled = false;
-		(async () => {
-			const supported = await pushSupported();
-			if (cancelled) {
-				return;
-			}
-			setPushSupport(supported);
-			if (supported) {
-				await restorePushNotifications();
-				if (!cancelled) {
-					setPushPermission(getPushPermission());
-				}
-			}
-		})();
-		return () => {
-			cancelled = true;
-		};
-	}, []);
-
 	const switchTeam = async (tid: number) => {
 		// Device-local team pick (userTid never syncs). Uses the dedicated,
 		// non-sim-authority-locked call so a league-mate can switch even while
@@ -320,11 +190,6 @@ const MultiplayerSync = () => {
 		// blocked for them.
 		await toWorker("main", "setUserTidLocal", tid);
 		setUserTid(tid);
-		// The unnamed-device fallback is the team, so the placeholder just changed.
-		const team = teams.find((t) => t.tid === tid);
-		if (team) {
-			setDeviceNamePlaceholder(`${team.region} ${team.name}`);
-		}
 	};
 
 	const refreshActivity = async () => {
@@ -415,8 +280,8 @@ const MultiplayerSync = () => {
 				);
 			}
 			await refreshActivity();
-		} catch (err) {
-			setResyncResult((err as Error).message ?? String(err));
+		} catch (error_) {
+			setResyncResult((error_ as Error).message ?? String(error_));
 		} finally {
 			setResyncing(false);
 		}
@@ -428,48 +293,7 @@ const MultiplayerSync = () => {
 		if (status === "connected") {
 			void refreshActivity();
 		}
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [status, mpSyncIsHost, mpSyncHostName]);
-
-	// Check the pasted project before a league is trusted to it. The steps and
-	// their fixes come back from the worker (which owns the Firebase side); this
-	// only draws them.
-	const checkByoProject = async () => {
-		const parsed = parseFirebaseConfig(byoConfigText);
-		if (!parsed.ok) {
-			setByoCheck(undefined);
-			setByoError(parsed.error);
-			return;
-		}
-		setByoError(undefined);
-		setByoChecking(true);
-		try {
-			setByoCheck(
-				await toWorker("main", "preflightFirebaseConfig", parsed.config),
-			);
-		} catch (error) {
-			setByoCheck(undefined);
-			setByoError((error as Error).message ?? String(error));
-		} finally {
-			setByoChecking(false);
-		}
-	};
-
-	// The rules ship with the app (public/firestore.rules), so the button hands
-	// over the exact file `firebase deploy` would publish - there is no second
-	// copy to fall behind it.
-	const copyRules = async () => {
-		try {
-			const response = await fetch("/firestore.rules");
-			await navigator.clipboard?.writeText(await response.text());
-			setCopiedRules(true);
-			setTimeout(() => setCopiedRules(false), 2000);
-		} catch {
-			setByoError(
-				"Couldn't copy the rules. Open public/firestore.rules instead.",
-			);
-		}
-	};
 
 	// Clear this league's cloud data: every document the room accumulated, then
 	// the room itself. Scoped to the room this device is actually in - there is
@@ -491,8 +315,6 @@ const MultiplayerSync = () => {
 				clearStoredSync(lid);
 			}
 			await toWorker("main", "disconnectSharedLeague", undefined);
-			setInvite(undefined);
-			setCommissionerInvite(undefined);
 			setStatus("disconnected");
 			await toWorker("main", "deleteSyncRoom", room);
 			setAdminMsg(`Deleted the cloud data for "${room}".`);
@@ -503,22 +325,6 @@ const MultiplayerSync = () => {
 		}
 	};
 
-	const enablePush = async () => {
-		setPushError(undefined);
-		setPushRedone(false);
-		setPushBusy(true);
-		try {
-			const was = getPushPermission();
-			await enablePushNotifications();
-			setPushPermission(getPushPermission());
-			setPushRedone(was === "granted");
-		} catch (error_) {
-			setPushError((error_ as Error).message ?? String(error_));
-		} finally {
-			setPushBusy(false);
-		}
-	};
-
 	const connect = async () => {
 		if (typeof lid !== "number") {
 			return;
@@ -526,32 +332,16 @@ const MultiplayerSync = () => {
 		setError(undefined);
 		setStatus("connecting");
 		try {
-			let innerCode = code.trim();
-			let config: FirebaseConfig | undefined;
-			let commissionerKey: string | undefined;
-
-			if (looksLikeSyncInvite(code)) {
-				// Joining via an invite: one string carrying the room code AND the
-				// project it lives in, so a league-mate needs no console of their own.
-				const decoded = decodeSyncInvite(code);
-				innerCode = decoded.code;
-				config = decoded.config;
-				commissionerKey = decoded.commissionerKey;
-			} else if (byoConfigText.trim() !== "") {
-				// Hosting on your own project.
-				const parsed = parseFirebaseConfig(byoConfigText);
-				if (!parsed.ok) {
-					throw new Error(parsed.error);
-				}
-				config = parsed.config;
+			// (A code, an invite or the league's whole link.)
+			const invite = readInvite(code);
+			if (!invite) {
+				throw new Error("That isn't a league's code.");
 			}
+			const { code: innerCode, config, commissionerKey } = invite;
 
 			await toWorker("main", "connectSharedLeague", {
 				code: innerCode,
-				// Whoever creates the room is by definition its first simmer;
-				// joining a room leaves that to the person already running it
-				// unless the user asks for it.
-				isHost: mode === "create" ? true : isHost,
+				isHost,
 				// Typed by the user on this page - an explicit join, allowed to bind
 				// this league file to the room.
 				explicit: true,
@@ -561,11 +351,10 @@ const MultiplayerSync = () => {
 			setCode(innerCode);
 			setStoredSync(lid, {
 				code: innerCode,
-				isHost: mode === "create" ? true : isHost,
+				isHost,
 				firebaseConfig: config,
 				commissionerKey,
 			});
-			showInvites(innerCode, { firebaseConfig: config, commissionerKey });
 			setStatus("connected");
 		} catch (error_) {
 			setError((error_ as Error).message ?? String(error_));
@@ -579,8 +368,6 @@ const MultiplayerSync = () => {
 			clearStoredSync(lid);
 		}
 		await toWorker("main", "disconnectSharedLeague", undefined);
-		setInvite(undefined);
-		setCommissionerInvite(undefined);
 		setStatus("disconnected");
 	};
 
@@ -600,68 +387,29 @@ const MultiplayerSync = () => {
 	// only for the transient "connecting…" while a manual Connect is in flight.
 	const connected = mpSyncActive || status === "connected";
 
-	// The project the pasted config names, so a failing step can link straight
-	// into THAT project's console. Read from the text rather than the checked
-	// config, because the link matters most when the check just failed.
-	const byoParsed = parseFirebaseConfig(byoConfigText);
-	const byoProjectId = byoParsed.ok ? byoParsed.config.projectId : undefined;
-
-	// Only worth saying while picking a NEW code; a code someone hands you is
-	// not yours to second-guess.
-	const codeWarning = roomCodeWarning(code);
-
 	return (
 		<>
-			<div className="row" style={{ maxWidth: 500 }}>
-				<div className="col-12 mb-3">
-					<label className="form-label" htmlFor="sync-name">
-						Your name
-					</label>
-					<input
-						id="sync-name"
-						type="text"
-						className="form-control"
-						maxLength={40}
-						placeholder={deviceNamePlaceholder}
-						value={deviceName}
-						onChange={(event) => {
-							setDeviceName(event.target.value);
-						}}
-						onBlur={() => {
-							void toWorker("main", "setSyncDeviceName", deviceName);
-						}}
-					/>
-				</div>
-				<div className="col-12 mb-3">
+			{multiTeamMode ? (
+				<div className="mb-3" style={{ maxWidth: 500 }}>
 					<label className="form-label" htmlFor="sync-team">
-						Your team
+						Your team on this device
 					</label>
-					{multiTeamMode ? (
-						<>
-							<select
-								id="sync-team"
-								className="form-select"
-								value={userTid ?? ""}
-								onChange={(event) => {
-									void switchTeam(Number.parseInt(event.target.value));
-								}}
-							>
-								{teams.map((t) => (
-									<option key={t.tid} value={t.tid}>
-										{t.region} {t.name}
-									</option>
-								))}
-							</select>
-							<div className="form-text">Only affects this device.</div>
-						</>
-					) : (
-						<div className="alert alert-warning mb-0">
-							Enable <b>Multi Team Mode</b> (Tools → Multi Team Mode) with each
-							team first, then pick yours here.
-						</div>
-					)}
+					<select
+						id="sync-team"
+						className="form-select"
+						value={userTid ?? ""}
+						onChange={(event) => {
+							void switchTeam(Number.parseInt(event.target.value));
+						}}
+					>
+						{teams.map((t) => (
+							<option key={t.tid} value={t.tid}>
+								{t.region} {t.name}
+							</option>
+						))}
+					</select>
 				</div>
-			</div>
+			) : null}
 
 			{connected ? (
 				<div className="mb-3" style={{ maxWidth: 500 }}>
@@ -682,180 +430,36 @@ const MultiplayerSync = () => {
 				</div>
 			) : (
 				<div style={{ maxWidth: 500 }}>
-					<div className="btn-group mb-3" role="group">
-						<button
-							type="button"
-							className={`btn ${mode === "join" ? "btn-primary" : "btn-light"}`}
-							disabled={status === "connecting"}
-							onClick={() => setMode("join")}
-						>
-							Join a room
-						</button>
-						<button
-							type="button"
-							className={`btn ${mode === "create" ? "btn-primary" : "btn-light"}`}
-							disabled={status === "connecting"}
-							onClick={() => {
-								setMode("create");
-								// Land on a usable code rather than a disabled button.
-								if (code.trim() === "") {
-									setCode(generateRoomCode());
-								}
-							}}
-						>
-							Create a room
-						</button>
-					</div>
-
 					<div className="mb-3">
 						<label className="form-label" htmlFor="sync-code">
-							{mode === "create"
-								? "New room code"
-								: "Room code from your league-mate"}
+							Join a room with this league file
 						</label>
-						<div className="input-group">
-							<input
-								id="sync-code"
-								type="text"
-								className="form-control"
-								placeholder={
-									mode === "create" ? "brisk-falcon-482" : "e.g. smith-dynasty"
-								}
-								value={code}
-								disabled={status === "connecting"}
-								onChange={(event) => setCode(event.target.value)}
-							/>
-							{mode === "create" ? (
-								<button
-									type="button"
-									className="btn btn-secondary"
-									disabled={status === "connecting"}
-									onClick={() => setCode(generateRoomCode())}
-								>
-									Generate
-								</button>
-							) : null}
-						</div>
-						{mode === "create" && codeWarning ? (
-							<div className="form-text text-warning">{codeWarning}</div>
-						) : null}
+						<input
+							id="sync-code"
+							type="text"
+							className="form-control"
+							placeholder="Room code"
+							value={code}
+							disabled={status === "connecting"}
+							onChange={(event) => setCode(event.target.value)}
+						/>
 					</div>
 
-					{mode === "create" ? null : (
-						<div className="form-check mb-3">
-							<input
-								id="sync-host"
-								type="checkbox"
-								className="form-check-input"
-								checked={isHost}
-								disabled={status === "connecting"}
-								onChange={(event) => setIsHost(event.target.checked)}
-							/>
-							<label className="form-check-label" htmlFor="sync-host">
-								Sim here on connect
-							</label>
-						</div>
-					)}
+					<div className="form-check mb-3">
+						<input
+							id="sync-host"
+							type="checkbox"
+							className="form-check-input"
+							checked={isHost}
+							disabled={status === "connecting"}
+							onChange={(event) => setIsHost(event.target.checked)}
+						/>
+						<label className="form-check-label" htmlFor="sync-host">
+							Sim here on connect
+						</label>
+					</div>
 				</div>
 			)}
-
-			{!connected && !looksLikeSyncInvite(code) ? (
-				<div className="card mb-3" style={{ maxWidth: 500 }}>
-					<div className="card-body">
-						<h3 className="card-title h5">Your Firebase project</h3>
-
-						<label className="form-label" htmlFor="sync-byo-config">
-							Config from Project settings → General → Your apps
-						</label>
-						<textarea
-							id="sync-byo-config"
-							className="form-control"
-							rows={5}
-							spellCheck={false}
-							placeholder={
-								'const firebaseConfig = {\n  apiKey: "…",\n  authDomain: "…",\n  …\n};'
-							}
-							value={byoConfigText}
-							onChange={(event) => {
-								setByoConfigText(event.target.value);
-								setByoCheck(undefined);
-								setByoError(undefined);
-							}}
-						/>
-
-						<div className="d-flex align-items-center gap-2 mt-2">
-							<button
-								type="button"
-								className="btn btn-secondary"
-								disabled={byoChecking || byoConfigText.trim() === ""}
-								onClick={() => void checkByoProject()}
-							>
-								{byoChecking ? "Checking…" : "Check project"}
-							</button>
-							{byoCheck?.ok ? (
-								<span className="text-success">Ready to host.</span>
-							) : null}
-						</div>
-
-						{byoError ? (
-							<div className="alert alert-danger py-2 mt-3 mb-0">
-								{byoError}
-							</div>
-						) : null}
-
-						{byoCheck ? (
-							<ul className="list-unstyled mt-3 mb-0">
-								{byoCheck.steps.map(({ step, ok }) => (
-									<li
-										key={step}
-										className={ok ? "text-success" : "text-danger"}
-									>
-										{ok ? "✓" : "✗"} {PREFLIGHT_STEP_LABELS[step]}
-									</li>
-								))}
-							</ul>
-						) : null}
-
-						{byoCheck?.problem ? (
-							<div className="alert alert-warning py-2 mt-3 mb-0">
-								<b>{byoCheck.problem.title}</b>
-								<div>{byoCheck.problem.fix}</div>
-								<div className="d-flex flex-wrap gap-2 mt-2">
-									{byoCheck.link ? (
-										<a
-											className="btn btn-sm btn-light-bordered"
-											href={consoleUrls(byoProjectId ?? "_")[byoCheck.link.url]}
-											target="_blank"
-											rel="noopener noreferrer"
-										>
-											{byoCheck.link.label}
-										</a>
-									) : null}
-									{byoCheck.link?.rules ? (
-										<button
-											type="button"
-											className="btn btn-sm btn-light-bordered"
-											onClick={() => void copyRules()}
-										>
-											{copiedRules ? "Copied" : "Copy rules"}
-										</button>
-									) : null}
-								</div>
-								{byoCheck.detail ? (
-									<div className="small text-body-secondary mt-2">
-										{byoCheck.detail}
-									</div>
-								) : null}
-							</div>
-						) : null}
-					</div>
-				</div>
-			) : null}
-
-			{connected && invite ? <Invite label="Invite" invite={invite} /> : null}
-			{connected && commissionerInvite ? (
-				<Invite label="Commissioner invite" invite={commissionerInvite} />
-			) : null}
 
 			<div className="d-flex gap-2 mb-3">
 				{connected ? (
@@ -868,11 +472,7 @@ const MultiplayerSync = () => {
 						disabled={status === "connecting" || code.trim() === ""}
 						onClick={connect}
 					>
-						{status === "connecting"
-							? "Connecting…"
-							: mode === "create"
-								? "Create room"
-								: "Join room"}
+						{status === "connecting" ? "Connecting…" : "Join room"}
 					</button>
 				)}
 			</div>
@@ -913,9 +513,7 @@ const MultiplayerSync = () => {
 							</p>
 							<div className="d-flex align-items-center gap-2 flex-wrap">
 								<span>
-									{mpCommissioner ? (
-										<b>You're the commissioner</b>
-									) : mpSyncIsHost ? (
+									{mpSyncIsHost && !mpSyncServer ? (
 										<span
 											className={
 												mpSyncReady ? "text-success" : "text-body-secondary"
@@ -974,66 +572,6 @@ const MultiplayerSync = () => {
 					)}
 					{error ? (
 						<div className="alert alert-danger mt-3 mb-0">{error}</div>
-					) : null}
-				</div>
-			</div>
-
-			<div className="card mt-3" style={{ maxWidth: 500 }}>
-				<div className="card-body">
-					<h3 className="card-title h5">Phone notifications</h3>
-					<p className="text-body-secondary">
-						Push alerts to your phone when the app is closed.
-					</p>
-
-					{!pushConfigured() ? (
-						<div className="alert alert-warning mb-0">
-							Push notifications aren't set up on the server yet. See{" "}
-							<code>docs/PUSH_NOTIFICATIONS_SETUP.md</code>.
-						</div>
-					) : !pushSupport ? (
-						<div className="alert alert-warning mb-0">
-							This browser can't do push notifications. On iPhone, tap{" "}
-							<b>Share → Add to Home Screen</b>, then open ZenGM from the new
-							icon and come back here.
-						</div>
-					) : pushPermission === "granted" ? (
-						<div className="d-flex flex-wrap align-items-center gap-2">
-							<span className="text-success">
-								Notifications are on for this device.
-							</span>
-							<button
-								className="btn btn-sm btn-outline-secondary"
-								disabled={pushBusy}
-								onClick={enablePush}
-								title="Not getting them? Register this device again"
-							>
-								{pushBusy
-									? "Re-registering…"
-									: pushRedone
-										? "Re-registered"
-										: "Re-register"}
-							</button>
-						</div>
-					) : (
-						<>
-							<button
-								className="btn btn-primary"
-								disabled={pushBusy}
-								onClick={enablePush}
-							>
-								{pushBusy ? "Enabling…" : "Enable phone notifications"}
-							</button>
-							{pushPermission === "denied" ? (
-								<div className="form-text">
-									Notifications are blocked for this site. Enable them in your
-									browser settings, then try again.
-								</div>
-							) : null}
-						</>
-					)}
-
-					{pushError ? (
-						<div className="alert alert-danger mt-3 mb-0">{pushError}</div>
 					) : null}
 				</div>
 			</div>
@@ -1217,5 +755,3 @@ const MultiplayerSync = () => {
 		</>
 	);
 };
-
-export default MultiplayerSync;

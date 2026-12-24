@@ -56,8 +56,10 @@ import { getHashOption } from "./getHashOption.ts";
 import { orderBy } from "../../../common/utils.ts";
 import { analyticsEventLocal } from "../../../common/analyticsEventLocal.ts";
 import { choice } from "../../../common/random.ts";
-import { generateRoomCode, roomCodeWarning } from "../../../common/roomCode.ts";
-import { decodeSyncInvite } from "../../../common/syncInvite.ts";
+import { newLeagueCode } from "../../../common/leagueInvite.ts";
+import { LeagueHomeSetup } from "../../components/LeagueHomeSetup.tsx";
+import { getLeagueHome } from "../../util/leagueHome.ts";
+import { takeNextLeagueOnline } from "../../util/nextLeagueOnline.ts";
 import { realContinents } from "../../../common/geographicCoordinates.ts";
 import type {
 	NewLeagueSettings,
@@ -864,17 +866,20 @@ const NewLeague = (props: View<"newLeague">) => {
 	const [startingSeason, setStartingSeason] = useState(
 		String(new Date().getFullYear()),
 	);
-	// Multiplayer room to join right after this league is created/imported.
-	// Blank = single-player. Deciding this HERE (rather than inheriting whatever
-	// session a previous file on this device had) is what keeps one device's
-	// multiple league files from ever cross-connecting to the wrong room.
-	const [roomCode, setRoomCode] = useState("");
-	const [roomIsHost, setRoomIsHost] = useState(false);
-	// Creating the room here versus joining one someone else made. It decides
-	// two things the user cannot change afterwards - who sims, and which sync
-	// engine the room runs - so it has to be asked, not inferred from whether
-	// the code happens to exist yet.
-	const [roomMode, setRoomMode] = useState<"none" | "create" | "join">("none");
+	// Single player or multiplayer, said outright: which it is belongs to the
+	// league being made, never to whatever the last one on this device was.
+	const [online, setOnline] = useState(
+		() => props.lid === undefined && takeNextLeagueOnline(),
+	);
+	const [home, setHome] = useState(getLeagueHome);
+	const notSetUp = online && !home;
+	const [gmName, setGmName] = useState("");
+	useEffect(() => {
+		void (async () => {
+			const { stored } = await toWorker("main", "getSyncDeviceName", undefined);
+			setGmName((before) => before || stored);
+		})();
+	}, []);
 	const [currentScreen, setCurrentScreen] = useState<Screen>("default");
 
 	// The main screen stays mounted (but hidden) while another screen is open, so nothing on it gets reset. It is only hidden after it finishes sliding out, hence this tracking which screen it was hidden for.
@@ -1064,18 +1069,8 @@ const NewLeague = (props: View<"newLeague">) => {
 			}
 		}
 
-		// (Before the league is made: an invite that can't be read makes none.)
-		let room: ReturnType<typeof decodeSyncInvite> | undefined;
-		if (roomMode !== "none" && roomCode.trim() !== "") {
-			try {
-				room = decodeSyncInvite(roomCode);
-			} catch (error) {
-				showNotification({
-					type: "error",
-					text: error.message,
-				});
-				return;
-			}
+		if (notSetUp) {
+			return;
 		}
 
 		dispatch({
@@ -1171,22 +1166,14 @@ const NewLeague = (props: View<"newLeague">) => {
 				safeLocalStorage.setItem("prevSchoolSid", String(sid));
 			}
 
-			// This lid's sync destiny is decided HERE, explicitly. A room code joins
-			// that room once the league loads (pendingJoin marks it as an explicit,
-			// binding-capable join); blank scrubs any stored session a previous file
-			// with this (possibly recycled) lid left behind.
-			if (room) {
+			// (A stored session here is one a league that had this lid before left.)
+			if (online && home) {
+				await toWorker("main", "setSyncDeviceName", gmName);
 				setStoredSync(lid, {
-					code: room.code,
-					// An invite names the project its room is in.
-					firebaseConfig: room.config,
-					commissionerKey: room.commissionerKey,
-					// Whoever creates the room runs it; a joiner only sims if they
-					// said so.
-					isHost: roomMode === "create" ? true : roomIsHost,
+					code: newLeagueCode(),
+					firebaseConfig: home,
+					isHost: true,
 					pendingJoin: true,
-					// Only the device that CREATES the room picks the engine - an
-					// existing room keeps whatever it was made with.
 				});
 			} else {
 				clearStoredSync(lid);
@@ -1208,7 +1195,8 @@ const NewLeague = (props: View<"newLeague">) => {
 				analyticsEventLocal("new_league");
 			}
 
-			realtimeUpdate([], `/l/${lid}`);
+			// (A multiplayer league opens on its link.)
+			realtimeUpdate([], online ? `/l/${lid}/multiplayer` : `/l/${lid}`);
 		} catch (error) {
 			dispatch({
 				type: "error",
@@ -1630,6 +1618,26 @@ const NewLeague = (props: View<"newLeague">) => {
 							</p>
 						</>
 					) : null}
+					<div className="btn-group d-flex mb-3" role="group">
+						{([false, true] as const).map((value) => (
+							<button
+								key={String(value)}
+								type="button"
+								className={`btn ${online === value ? "btn-primary" : "btn-light-bordered"}`}
+								aria-pressed={online === value}
+								onClick={() => {
+									setOnline(value);
+								}}
+							>
+								{value ? "Multiplayer" : "Single player"}
+							</button>
+						))}
+					</div>
+					{online && !home ? (
+						<div className="mb-4">
+							<LeagueHomeSetup onReady={setHome} />
+						</div>
+					) : null}
 					<div className="row">
 						<div className="col-sm-6">
 							<div className="mb-3">
@@ -1650,88 +1658,25 @@ const NewLeague = (props: View<"newLeague">) => {
 								/>
 							</div>
 
-							<div className="mb-3">
-								<label className="form-label">Multiplayer</label>
-								<div className="btn-group d-flex" role="group">
-									{(
-										[
-											["none", "Single player"],
-											["create", "Create room"],
-											["join", "Join room"],
-										] as const
-									).map(([value, label]) => (
-										<button
-											key={value}
-											type="button"
-											className={`btn ${roomMode === value ? "btn-primary" : "btn-light"}`}
-											onClick={() => {
-												setRoomMode(value);
-												if (value === "create" && roomCode.trim() === "") {
-													setRoomCode(generateRoomCode());
-												}
-											}}
-										>
-											{label}
-										</button>
-									))}
+							{online ? (
+								<div className="mb-3">
+									<label className="form-label" htmlFor="new-league-gm-name">
+										Your name
+									</label>
+									<input
+										id="new-league-gm-name"
+										className="form-control"
+										type="text"
+										maxLength={40}
+										autoComplete="nickname"
+										required
+										value={gmName}
+										onChange={(event) => {
+											setGmName(event.target.value);
+										}}
+									/>
 								</div>
-
-								{roomMode !== "none" ? (
-									<div className="mt-2">
-										<div className="input-group">
-											<input
-												id="new-league-room-code"
-												className="form-control"
-												type="text"
-												placeholder={
-													roomMode === "create"
-														? "brisk-falcon-482"
-														: "Code from your league-mate"
-												}
-												value={roomCode}
-												onChange={(event) => {
-													setRoomCode(event.target.value);
-												}}
-											/>
-											{roomMode === "create" ? (
-												<button
-													type="button"
-													className="btn btn-secondary"
-													onClick={() => setRoomCode(generateRoomCode())}
-												>
-													Generate
-												</button>
-											) : null}
-										</div>
-										{roomMode === "create" &&
-										roomCodeWarning(roomCode) !== undefined ? (
-											<div className="form-text text-warning">
-												{roomCodeWarning(roomCode)}
-											</div>
-										) : null}
-
-										{roomMode === "create" ? null : (
-											<div className="form-check mt-2">
-												<input
-													id="new-league-room-host"
-													className="form-check-input"
-													type="checkbox"
-													checked={roomIsHost}
-													onChange={(event) => {
-														setRoomIsHost(event.target.checked);
-													}}
-												/>
-												<label
-													className="form-check-label"
-													htmlFor="new-league-room-host"
-												>
-													Sim here
-												</label>
-											</div>
-										)}
-									</div>
-								) : null}
-							</div>
+							) : null}
 
 							{state.customize === "default" ||
 							state.customize === "crossEra" ? (
@@ -2111,6 +2056,7 @@ const NewLeague = (props: View<"newLeague">) => {
 									disabled={
 										state.creating ||
 										disableWhileLoadingLeagueFile ||
+										notSetUp ||
 										!!invalidSeasonPhaseMessage
 									}
 									processing={state.creating}
@@ -2124,6 +2070,7 @@ const NewLeague = (props: View<"newLeague">) => {
 									disabled={
 										state.creating ||
 										disableWhileLoadingLeagueFile ||
+										notSetUp ||
 										!!invalidSeasonPhaseMessage
 									}
 									onClick={() => {

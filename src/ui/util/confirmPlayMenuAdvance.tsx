@@ -22,7 +22,7 @@ const nameList = (names: string[]) =>
 export const confirmPlayMenuAdvance = async (
 	option: Pick<Option, "id" | "label" | "url">,
 ): Promise<boolean> => {
-	const { mpSyncActive, mpPhaseReady } = local.getState();
+	const { mpSyncActive, mpPhaseReady, userTid } = local.getState();
 	const warning = getPlayMenuAdvanceWarning({
 		option,
 		mpSyncActive,
@@ -47,28 +47,34 @@ export const confirmPlayMenuAdvance = async (
 		);
 	}
 
-	const confirmed = await confirm(
-		<>
-			<p>
-				{warning.readyTeams} of {warning.totalTeams} teams are ready.
-				{warning.notReady.length > 0
-					? ` Waiting on ${nameList(warning.notReady)}.`
-					: ""}
-				{warning.onClock.length > 0
-					? ` ${nameList(warning.onClock)} on the clock.`
-					: ""}
-			</p>
-			<p className="mb-0">
-				<b>{warning.action}</b> runs it for the whole league anyway.
-			</p>
-		</>,
-		{
-			title: "Not everyone is readied up",
-			danger: true,
-			okText: "Advance anyway",
-			cancelText: "Cancel",
-		},
-	);
+	// (Nobody else has joined yet: there's only yourself to wait on.)
+	const alone =
+		mpPhaseReady?.totalTeams === 1 && mpPhaseReady.teams?.[0]?.tid === userTid;
+
+	const confirmed =
+		alone ||
+		(await confirm(
+			<>
+				<p>
+					{warning.readyTeams} of {warning.totalTeams} teams are ready.
+					{warning.notReady.length > 0
+						? ` Waiting on ${nameList(warning.notReady)}.`
+						: ""}
+					{warning.onClock.length > 0
+						? ` ${nameList(warning.onClock)} on the clock.`
+						: ""}
+				</p>
+				<p className="mb-0">
+					<b>{warning.action}</b> runs it for the whole league anyway.
+				</p>
+			</>,
+			{
+				title: "Not everyone is readied up",
+				danger: true,
+				okText: "Advance anyway",
+				cancelText: "Cancel",
+			},
+		));
 
 	// Saying yes here is what gets a room past a sim stop. The ordinary sim path
 	// refuses to cross one on its own - deliberately, so that simming harder is

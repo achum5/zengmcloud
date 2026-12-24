@@ -83,7 +83,9 @@ import {
 } from "./meshBody.ts";
 import { fingersOn, IN_HAND, palmDown } from "./bounce.ts";
 import { armMoved, palmClear, rodClear } from "./contact.ts";
-import { clearAsDrawn, handsKeptOff } from "./handsOff.ts";
+import { skinOf } from "./bodyShape.ts";
+import { clearAsDrawn, handsKeptOff, himAsDrawn } from "./handsOff.ts";
+import { partsBy, skinOfHim } from "./ownBody.ts";
 import { HUNG_PALM } from "./hungHold.ts";
 import { IN_HANDS_PALM, inHandsOf } from "./inHands.ts";
 import { isJumperAnim, jumperTimingOf, type JumperAnim } from "./jumpers.ts";
@@ -2375,6 +2377,10 @@ const SEAT_OFF = 0.08;
 const PALM_AT = 0.04;
 const PALM_COS_MOST = 0.9;
 const PALM_TURN_BACK = 0.35;
+// (His skin no further than this from the middle of his palm for any of his
+// fingers to get to it, and from a finger for that one to: feet - see hisOwn.)
+const BY_HAND = 0.45;
+const BY_FINGER = 0.35;
 // (His forearm, kept out of the ball too: so much of it up from his wrist,
 // as thick as so much of how thick it is at its thickest.)
 const WRIST_ROD = 0.35;
@@ -3919,6 +3925,25 @@ export const build = (
 		const x = Math.min(1, Math.max(0, (rel - st.phase) / SEAT_OFF));
 		return x * x * (3 - 2 * x);
 	};
+	// HIS FINGERS OUT OF HIMSELF: his hand by his thigh, on his hip, up at his
+	// face, none of them in him (see ownBody.ts, handRig.ts).
+	const hisOwn = (side: 0 | 1, palm: V3) => {
+		const by = partsBy(himAsDrawn(sk, st, body, q), palm, BY_HAND);
+		return by === 0
+			? {}
+			: {
+					skin: (f: number, s: number, u: number) =>
+						skinOfHim(
+							himAsDrawn(sk, st, body, q),
+							by,
+							f,
+							s,
+							u,
+							BY_FINGER,
+							side ? 1 : -1,
+						),
+				};
+	};
 	const hand = (limb: Limb, side: 0 | 1, foreDir: V3) => {
 		const { which, sgn, wrist, h, mic, grip, cup, palmN, touch } = handSet(
 			limb,
@@ -3936,6 +3961,7 @@ export const build = (
 		// is drawn of it here - see gpu/gear.ts.)
 		const camera = q.camera > 0.5 ? 1 : q.cameraLap > 0.5 ? 2 : 0;
 		const onto = which === "R" ? st.hold?.R : st.hold?.L;
+		const skin = onto?.skin;
 		// (Off the ball he holds, his fingers kept out of it all the same:
 		// see handRig.ts.)
 		fingers[side] = cup
@@ -3946,7 +3972,16 @@ export const build = (
 					...(touch > 0 && touch < 1 ? { on: touch } : {}),
 				}
 			: {
-					...(held ? { ball: held.ball, ballR: HELD_BALL_R, near: true } : {}),
+					...(held
+						? { ball: held.ball, ballR: HELD_BALL_R, near: true }
+						: skin
+							? {
+									skin: (f: number, s: number, u: number) => {
+										skinOf(skin, f, s, u);
+										return true;
+									},
+								}
+							: hisOwn(side, addV(wrist, h, H * PALM_AT))),
 					grip:
 						onto?.grip && onto.w > 0.5
 							? onto.grip

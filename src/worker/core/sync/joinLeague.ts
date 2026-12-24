@@ -1,0 +1,232 @@
+import { deleteDB } from "@dumbmatter/idb";
+import { LEAGUE_DATABASE_VERSION } from "../../../common/constants.ts";
+import type { Conditions, League } from "../../../common/types.ts";
+import type { LeagueAtDoor, OnlineCopy } from "../../../common/onlineLeague.ts";
+import { unwrapGameAttribute } from "../../../common/unwrapGameAttribute.ts";
+import { connectLeague, idb } from "../../db/index.ts";
+import { getNewLeagueLid } from "../../util/getNewLeagueLid.ts";
+import { g, toUI } from "../../util/index.ts";
+import { syncDebugLog } from "./debugLog.ts";
+import type { FirebaseConfig } from "./firebaseConfig.ts";
+import { COPY_FORMAT, layLeague, readOwn } from "./leagueCopy.ts";
+import { loadSyncBackend } from "./loadSyncBackend.ts";
+import type { Room } from "./roomDoor.ts";
+
+// GETTING AN ONLINE LEAGUE ONTO THIS DEVICE: from its link, or again, when it
+// went on without this device for too long. What comes down is its copy
+// (leagueCopy.ts), as a league of its own here; the changes since come the way
+// they do for everybody, once it connects.
+
+type Link = { code: string; config?: FirebaseConfig };
+
+const openRoom = async ({ code, config }: Link) =>
+	(await loadSyncBackend()).openRoom(code, config);
+
+// Whether this version of the game can take a copy: one made by an older
+// version has to be made again, and one by a newer needs the newer game here.
+const canTake = (copy: OnlineCopy | undefined) => {
+	if (
+		copy === undefined ||
+		copy.format < COPY_FORMAT ||
+		copy.database < LEAGUE_DATABASE_VERSION
+	) {
+		return "none";
+	}
+	return copy.format > COPY_FORMAT || copy.database > LEAGUE_DATABASE_VERSION
+		? "newer"
+		: "yes";
+};
+
+// The league behind a link. With nothing to download there yet, whoever is in
+// the league is asked for it.
+export const lookInLeague = async (
+	link: Link & { ask?: boolean },
+): Promise<
+	(LeagueAtDoor & { download: "yes" | "newer" | "none" }) | undefined
+> => {
+	const room = await openRoom(link);
+	const league = await room.look();
+	if (!league) {
+		return;
+	}
+	const download = canTake(league.copy);
+	if (download === "none" && link.ask) {
+		await room.askForCopy();
+	}
+	return { ...league, download };
+};
+
+// The pieces in order, a few on their way at a time.
+const AHEAD = 3;
+const download = async function* (
+	room: Room,
+	copy: OnlineCopy,
+	conditions: Conditions,
+) {
+	const coming: Promise<Uint8Array | undefined>[] = [];
+	const ask = (i: number) => {
+		const piece = room.readPiece(copy.generation, i);
+		// (Heard when its turn comes.)
+		piece.catch(() => {});
+		coming.push(piece);
+	};
+	for (let i = 0; i < Math.min(AHEAD, copy.pieces); i++) {
+		ask(i);
+	}
+	for (let i = 0; i < copy.pieces; i++) {
+		const piece = await coming[i];
+		if (!piece) {
+			throw new Error("Part of the league is missing.");
+		}
+		if (i + AHEAD < copy.pieces) {
+			ask(i + AHEAD);
+		}
+		yield piece;
+		void toUI(
+			"updateLocal",
+			[{ mpDownloading: (i + 1) / copy.pieces }],
+			conditions,
+		);
+	}
+};
+
+const layDown = async (
+	room: Room,
+	{
+		code,
+		userTid,
+		own,
+		row,
+	}: {
+		code: string;
+		userTid: number;
+		own?: Record<string, unknown[]>;
+		row?: League;
+	},
+	conditions: Conditions,
+): Promise<number> => {
+	const lid = await getNewLeagueLid();
+	void toUI("updateLocal", [{ mpDownloading: 0 }], conditions);
+	try {
+		// (A new copy can take the place of the one coming down: that one, then.)
+		for (let tries = 1; ; tries++) {
+			const copy = await room.readCopy();
+			if (!copy || canTake(copy) !== "yes") {
+				throw new Error("There's nothing to download yet.");
+			}
+			try {
+				await layLeague({
+					lid,
+					pieces: download(room, copy, conditions),
+					version: copy.version,
+					room: code,
+					userTid,
+					own,
+				});
+				break;
+			} catch (error) {
+				syncDebugLog("join:download-failed", { tries, error: String(error) });
+				await deleteDB(`league${lid}`);
+				const now = await room.readCopy();
+				if (tries >= 3 || now?.generation === copy.generation) {
+					throw error;
+				}
+			}
+		}
+
+		const db = await connectLeague(lid);
+		const attributes: Record<string, any> = Object.fromEntries(
+			(await db.getAll("gameAttributes")).map(({ key, value }) => [key, value]),
+		);
+		const t = await db.get("teams", userTid);
+		db.close();
+		const about = await room.readAbout();
+		const now = new Date();
+		const league: League = {
+			name: about?.name ?? "Online league",
+			created: now,
+			starred: undefined,
+			...row,
+			lid,
+			tid: userTid,
+			phaseText: "",
+			teamName: t?.name ?? "",
+			teamRegion: t?.region ?? "",
+			imgURL: t?.imgURLSmall ?? t?.imgURL,
+			heartbeatID: undefined,
+			heartbeatTimestamp: undefined,
+			difficulty: unwrapGameAttribute(attributes as any, "difficulty"),
+			startingSeason: attributes.startingSeason,
+			season: attributes.season,
+			lastPlayed: now,
+		};
+		await idb.meta.add("leagues", league);
+		return lid;
+	} catch (error) {
+		await deleteDB(`league${lid}`);
+		throw error;
+	} finally {
+		void toUI("updateLocal", [{ mpDownloading: undefined }], conditions);
+	}
+};
+
+// Its team is taken first, so that nobody downloads a league for a team that
+// went to somebody else meanwhile. `again`: the same GM on another device.
+export const joinLeague = async (
+	{
+		code,
+		config,
+		tid,
+		name,
+		again,
+	}: Link & { tid: number; name: string; again: boolean },
+	conditions: Conditions,
+): Promise<{ lid: number } | { takenBy: string }> => {
+	const room = await openRoom({ code, config });
+	if (!again) {
+		try {
+			await room.takeTeam(tid, name);
+		} catch (error) {
+			if (typeof (error as { by?: unknown }).by === "string") {
+				return { takenBy: (error as { by: string }).by };
+			}
+			throw error;
+		}
+	}
+	return { lid: await layDown(room, { code, userTid: tid }, conditions) };
+};
+
+const getAgain = async (link: Link, conditions: Conditions) => {
+	await idb.cache.flush();
+	const lid = g.get("lid");
+	const row = await idb.meta.get("leagues", lid);
+	return await layDown(
+		await openRoom(link),
+		{
+			code: link.code,
+			userTid: g.get("userTid"),
+			own: await readOwn(idb.league),
+			row,
+		},
+		conditions,
+	);
+};
+
+// The open league, downloaded again as a league of its own, with what this
+// device keeps for itself in it. (The old one goes once the new one is here.
+// Two tabs that ask get the same one.)
+const gettingAgain = new Map<number, Promise<number>>();
+export const getLeagueAgain = async (
+	link: Link,
+	conditions: Conditions,
+): Promise<number> => {
+	const lid = g.get("lid");
+	const getting = gettingAgain.get(lid) ?? getAgain(link, conditions);
+	gettingAgain.set(lid, getting);
+	try {
+		return await getting;
+	} catch (error) {
+		gettingAgain.delete(lid);
+		throw error;
+	}
+};

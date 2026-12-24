@@ -1,5 +1,6 @@
 import { getAuth, signInAnonymously } from "firebase/auth";
 import { getFirebaseApp } from "./firebaseApp.ts";
+import type { FirebaseConfig } from "./firebaseConfig.ts";
 
 // Sign in anonymously and return this device's stable Firebase uid. We use the
 // uid as the sync clientId, which (a) lets Firestore rules require that a change
@@ -14,8 +15,10 @@ import { getFirebaseApp } from "./firebaseApp.ts";
 const pendingByApp = new Map<string, Promise<string>>();
 const SIGN_IN_MS = 20_000;
 
-export const ensureAnonymousAuth = async (): Promise<string> => {
-	const app = getFirebaseApp();
+export const ensureAnonymousAuth = async (
+	config?: FirebaseConfig,
+): Promise<string> => {
+	const app = getFirebaseApp(config);
 	const auth = getAuth(app);
 
 	if (auth.currentUser) {

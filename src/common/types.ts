@@ -1,3 +1,4 @@
+import type { MpRoom } from "./onlineLeague.ts";
 import type {
 	CollegeConf,
 	CollegePostseason,
@@ -2720,6 +2721,11 @@ export type LocalStateUI = {
 	// True when we intend to be synced but aren't connected yet (reconnecting
 	// after a refresh, or offline). Simming is paused while this is true.
 	mpSyncReconnecting: boolean;
+	// The online league's room: who runs which team, and the copy its link
+	// gives (worker/core/sync/roomKeeper.ts). Undefined when not in one.
+	mpRoom: MpRoom | undefined;
+	// How much of an online league being downloaded is here (0-1).
+	mpDownloading: number | undefined;
 	// The auto-play schedule the SIMMER is running, shared to every device in the
 	// room so all users see the same schedule + countdown. Undefined if nobody is
 	// auto-playing.
