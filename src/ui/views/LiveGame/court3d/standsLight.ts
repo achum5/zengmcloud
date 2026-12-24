@@ -76,6 +76,8 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	levien: [0.174, 0.109],
 	// (140 plays of 42 of North Carolina's home games.)
 	deanDome: [0.152, 0.091],
+	// (College: Allen Fieldhouse, 431 pictures of 33 home games.)
+	allen: [0.058, 0.025],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -305,6 +307,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	gersten: [0.137, 1.02],
 	levien: [0.107, 1],
 	deanDome: [0.125, 1.28],
+	allen: [0.068, 1.08],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;

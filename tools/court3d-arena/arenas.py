@@ -11772,6 +11772,78 @@ def _dea_decks():
             "ways": [{"at": _DEA_DOORS, "rows": (0, 3), **door}],
             # (A section with its seats out, bare steps.)
             "kinds": [(("corner", F(14.0, 110.0), _DEA_0, "fl"), 0, 11, "none")],
+
+
+# ALLEN FIELDHOUSE, Lawrence (1955, its boards and corners of 2024), Kansas's -
+# and, in grey, one of the two buildings a school with 15,000 seats or more plays
+# in (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-24) off the architects' plans
+# of 2023 and eight photos and TV pictures, their cameras solved from the court's
+# own lines and held against each other: within a foot or so.
+# Pictures: arenas/college/2-big-allen. North is the left end, the side the TV
+# cameras look at (east) the far one.
+#   Benches nearly everywhere, painted: on the floor a stand along each side and
+# behind each basket, blue, its ends cut off aslant along a way out to the floor
+# at each corner; over them eleven red rows all round in eight flats, a walk, and
+# sixteen blue ones up to the walls; wooden chairs in the sides' five middle
+# sections, to the nineteenth row. Aisles in the other color. Dark blue frames of
+# steel plate across the building 32 ft apart, up from the sides' last rows to a
+# low ridge along the court; between their legs windows. The end walls brick, in
+# four bays between columns, three bands of windows. Flat dark walls across the
+# upper corners, a wide screen on two of them, words on the others.
+def _aln_x(D, back=0.0):
+    # Where a side's flat turns into the corner's, along the court, D out.
+    return 90.2 + 0.41421 * (D - 32.9) - back
+
+
+def _aln_c(t, D):
+    # A point on a corner's flat, t ft along it from its middle toward the end.
+    n, m = D + 71.82, 33.23 + t
+    return ("P", round((n + m) / math.sqrt(2), 3), round((n - m) / math.sqrt(2), 3))
+
+
+def _aln_roof(y):
+    return 82.4 - 0.264 * abs(y)
+
+
+_ALN_WALK = 11.4
+_ALN_A = {"front": 32.9, "rows": 11, "rd": 2.26, "z0": 12.3, "rise": (1.0, 0.0)}
+_ALN_B = {"front": 59.9, "rows": 16, "rd": 2.25, "z0": 24.4, "rise": (0.967, 0.0)}
+_ALN_CROSS = 23.3
+_ALN_WAY = {"stairs": (), "exit": False, "sign": 1.6, "signMat": "black", "accent": "boxFront", "wayMat": "boxFront", "endMat": "concourse", "h0": 2.6, "h1": 2.6, "hb": 2.6}
+# (The walls across the upper corners: how far out, from where to where.)
+_ALN_BOX = (237.2, -27.7, 26.8)
+
+
+def _aln_low():
+    # The stands on the floor along the sides. (The far one's first two rows
+    # give way to the benches and the table: farFloor.ts.)
+    edge = [(8.3, S(73.2, 8.3)), (14.2, S(73.2, 14.2)), (14.4, S(76.5, 14.4)), (30.1, S(89.0, 30.1))]
+    low = {
+        "front": 8.3, "rows": 11, "rd": 1.982, "z0": 1.35, "rise": (0.945, 0.0), "edge": edge, "kind": "bench2", "seatW": 1.4, "mats": ("tread", "tread", "leather"),
+        "wall": "tread", "ends": [(0.0, "boxFront", 0.1)], "handrails": False, "aisles": [S(16.0), S(48.0), S(71.2)], "aisleW": 3.6, "on": _ALN_WALK,
+    }
+    return [
+        {**low, "span": ("side", S(73.2, 8.3), "near")},
+        {**low, "span": ("side", S(73.2, 8.3), "far"), "late": [(("side", S(53.5), "far"), 2)]},
+    ]
+
+
+def _aln_ring():
+    # The two decks all round: red, then blue; chairs in the sides' middle.
+    a = {**_ALN_WAY, "w": 6.6, "rows": (0, 7), "door": 6.9}
+    b = {**_ALN_WAY, "w": 6.6, "rows": (0, 6), "door": 7.4, "foot": _ALN_CROSS}
+    return [
+        {
+            **_ALN_A, "span": ("ring",), "kind": "bench", "seatW": 1.4, "mats": ("pilaster", "pilaster", "trim"), "wall": "leather", "foot": _ALN_WALK, "lip": 1.2, "cap": "leather",
+            "handrails": False, "aisles": [S(16.0), S(48.0), S(80.0), E(0.0), E(32.5), _aln_c(0.0, 45.0)], "aisleW": 3.6, "on": _ALN_CROSS,
+            "kinds": [(("side", S(78.2)), 0, 11, "third")],
+            "ways": [{**a, "at": [S(0.0), S(64.0), E(16.6)]}],
+        },
+        {
+            **_ALN_B, "span": ("ring",), "kind": "bench2", "seatW": 1.4, "mats": ("tread", "tread", "leather"), "wall": "tread", "foot": _ALN_CROSS,
+            "handrails": False, "aisles": [S(16.0), S(48.0), S(80.0), E(0.0), E(32.5), _aln_c(-15.4, 70.0), _aln_c(15.4, 70.0)], "aisleW": 3.6,
+            "kinds": [(("side", S(78.2)), 0, 8, "third")],
+            "ways": [{**b, "at": [S(0.0), S(64.0), E(16.6), _aln_c(0.0, 66.0)]}],
         },
     ]
 
@@ -11881,6 +11953,196 @@ def _dean(own):
                 {"at": [*_DEA_AISLES, _DEA_0, _DEA_1], "D": 148.8, "z": (74.0, _DEA_LEDGE), "half": (0.8, 0.5), "mat": "column"},
                 {"at": [(st[0], st[1], 149.0) for st in _DEA_DOORS], "D": 149.2, "z": (80.6, 82.2), "half": (1.7, 0.15), "mat": "tv"},
             ],
+
+
+def _aln_ends():
+    # The stands on the floor behind the baskets: an aisle down each side, a few
+    # shorter rows past it.
+    return [
+        {
+            "at": (47.0 + s * 73.4, 25.0), "face": 180.0 if s > 0 else 0.0, "w": 48.6, "rows": 14, "pitch": 2.022, "z0": 1.3, "seatW": 1.4, "mats": ("tread", "tread"), "stepMat": "leather", "aisleW": 3.4,
+            "bent": {
+                "front": [(0.0, 0.0), (60.0, 0.0)], "back": [(0.0, 28.3), (60.0, 28.3)], "rises": [(1, 0.745)],
+                "edge": [(0, 24.6), (4, 24.6), (5, 28.0), (14, 42.0)], "aisles": [[(0, 22.6), (14, 22.6)]], "kinds": [(0, "bench2")], "side": "boxFront",
+            },
+        }
+        for s in (-1, 1)
+    ]
+
+
+def _aln_strips():
+    n = 40.0
+    out = [
+        # The walk between the stands on the floor and the red rows.
+        {"span": ("side", S(89.0, 31.0)), "mat": "slab", "pts": [(30.1, _ALN_WALK), (32.9, _ALN_WALK)], "step": n},
+        {"span": ("end", E(42.6, 31.0)), "mat": "slab", "pts": [(29.7, _ALN_WALK), (32.9, _ALN_WALK)], "step": n},
+        # The one between the decks.
+        {"span": ("ring",), "mat": "slab", "pts": [(57.76, _ALN_CROSS), (59.9, _ALN_CROSS)], "step": n},
+        # Behind the last row.
+        {"span": ("ring",), "mat": "slab", "pts": [(95.9, 38.9), (95.9, 40.4), (99.5, 40.4)], "step": n},
+        # The way out to the floor at each corner: a floor over it with a rail, a
+        # board along the front of that, dark under it.
+        {"span": ("corner", _aln_c(-9.4, 18.3), _aln_c(8.0, 18.3)), "mat": "slab", "pts": [(18.3, 10.7), (18.3, _ALN_WALK), (32.9, _ALN_WALK)], "rail": 3.2},
+        {"span": ("corner", _aln_c(-7.7, 18.2), _aln_c(7.3, 18.2)), "mat": "ribbon", "pts": [(18.2, 7.3), (18.2, 10.65)]},
+        {"span": ("corner", _aln_c(-9.4, 18.3), _aln_c(8.0, 18.3)), "mat": "black", "pts": [(46.0, 0.0), (46.0, 7.3), (18.35, 7.3)]},
+        {"span": ("corner", _aln_c(-10.4, 32.9), _aln_c(10.4, 32.9)), "mat": "slab", "pts": [(18.3, 0.05), (46.0, 0.05)]},
+        # The boards along the near sideline.
+        {"span": ("side", S(38.0, 6.2), "near"), "mat": "ribbon", "pts": [(6.2, 0.35), (6.2, 2.75)]},
+    ]
+    return out
+
+
+def _aln_slants():
+    # The walls beside the ways out to the floor.
+    r = []
+    for a, b, Da, Db in ((-9.4, -10.4, 18.3, 32.9), (8.0, 10.4, 18.3, 32.9)):
+        r.append({"mat": "boxFront", "thick": 0.5, "from": (_aln_c(a, Da), Da), "to": (_aln_c(b, Db), Db), "z": ((0.0, 10.7), (0.0, _ALN_WALK))})
+    return r
+
+
+def _aln_panels(own):
+    out = []
+    P3 = lambda x, y, z: (47.0 + x, 25.0 + y, z)
+    X, Y = 171.0, 124.5
+
+    # The end walls: four bays between columns, windows in three bands, brick.
+    cols = [-124.5, -93.0, -62.0, -31.0, 0.0, 31.0, 62.0, 93.0, 124.5]
+    bands = [(38.0, 43.5, "brick"), (43.5, 48.0, "panel"), (48.0, 52.6, "brick"), (52.6, 57.4, "panel"), (57.4, 61.9, "brick"), (61.9, 65.5, "panel"), (65.5, 90.0, "brick")]
+    for e in (-1, 1):
+        for y0, y1 in zip(cols, cols[1:]):
+            for a, b in ((y0, (y0 + y1) / 2), ((y0 + y1) / 2, y1)):
+                for z0, z1, m in bands:
+                    lo = min(_aln_roof(a), _aln_roof(b))
+                    if abs(a + b) / 2 > 93.0 and z0 > 40.0:
+                        m = "brick"
+                    if m == "panel" and z1 > lo:
+                        m = "brick"
+                    q = [(a, z0), (b, z0), (b, min(z1, _aln_roof(b))), (a, min(z1, _aln_roof(a)))]
+                    if min(q[2][1], q[3][1]) <= z0 + 0.05:
+                        continue
+                    out.append({"mat": m, "pts": [P3(e * X, y, z) for y, z in q], "out": (-e, 0, 0)})
+
+    # The side walls, between the frames' legs: two windows a bay.
+    fr = [-171.0, *(16.0 + 32.0 * k for k in range(-5, 5)), 171.0]
+    top = _aln_roof(Y)
+    for s in (-1, 1):
+        y = s * Y
+        for x0, x1 in zip(fr, fr[1:]):
+            put = lambda m, a, b, z0, z1, y=y, s=s: out.append({"mat": m, "pts": [P3(a, y, z0), P3(b, y, z0), P3(b, y, z1), P3(a, y, z1)], "out": (0, -s, 0)})
+            put("boxFront", x0, x1, 38.0, 43.6)
+            put("boxFront", x0, x1, 48.0, top)
+            if x1 - x0 < 30:
+                put("boxFront", x0, x1, 43.6, 48.0)
+                continue
+            for a, b, m in ((0.0, 4.1, 0), (4.1, 13.8, 1), (13.8, 19.1, 0), (19.1, 28.5, 1), (28.5, 32.0, 0)):
+                put("panel" if m else "boxFront", x0 + a, x0 + b, 43.6, 48.0)
+
+    # Across the upper corners: flat walls, back to the outer ones at their ends.
+    sm, t0, t1 = _ALN_BOX
+    at = lambda t, sx, sy, up=0.0: (sx * (sm + 33.23 * math.sqrt(2) + t * math.sqrt(2)) / 2, sy * (sm - 33.23 * math.sqrt(2) - t * math.sqrt(2)) / 2)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            n = 4
+            for i in range(n):
+                a, b = (at(t0 + (t1 - t0) * k / n, sx, sy) for k in (i, i + 1))
+                out.append({"mat": "boxFront", "pts": [P3(*a, 38.0), P3(*b, 38.0), P3(*b, _aln_roof(b[1]) - 0.1), P3(*a, _aln_roof(a[1]) - 0.1)], "out": (-sx, -sy, 0)})
+            a, b = at(t0, sx, sy), at(t1, sx, sy)
+            c = (a[0] + sx * (Y - abs(a[1])), sy * Y)
+            d = (sx * X, b[1] + sy * (X - abs(b[0])))
+            out.append({"mat": "boxFront", "pts": [P3(*a, 38.0), P3(*c, 38.0), P3(*c, _aln_roof(c[1]) - 0.1), P3(*a, _aln_roof(a[1]) - 0.1)], "out": (-sx, sy, 0)})
+            out.append({"mat": "boxFront", "pts": [P3(*b, 38.0), P3(*d, 38.0), P3(*d, _aln_roof(d[1]) - 0.1), P3(*b, _aln_roof(b[1]) - 0.1)], "out": (sx, -sy, 0)})
+    return out + (own_art("LAW") if own else [])
+
+
+def _aln_boxes():
+    B = lambda mat, x, y, z: {"mat": mat, "x": tuple(sorted((47.0 + x[0], 47.0 + x[1]))), "y": tuple(sorted((25.0 + y[0], 25.0 + y[1]))), "z": z}
+    out = []
+    for e in (-1, 1):
+        # The end walls' columns; a board over the head of each bay's way in.
+        for y in (-62.0, -31.0, 0.0, 31.0, 62.0):
+            out.append(B("steel", (e * 169.4, e * 170.9), (y - 0.95, y + 0.95), (38.5, _aln_roof(y) - 0.2)))
+        for y in (-46.5, -15.5, 15.5, 46.5):
+            out.append(B("boxFront", (e * 168.8, e * 170.9), (y - 2.9, y + 2.9), (42.0, 50.8)))
+        # The padded front of the stands behind the baskets.
+        out.append(B("trim", (e * 72.6, e * 73.1), (-20.8, 20.8), (0.0, 3.0)))
+    # The backs of the boards along the near sideline.
+    for a, b in ((-38.0, -0.3), (0.3, 38.0)):
+        out.append(B("trim", (a, b), (31.35, 32.5), (0.05, 3.0)))
+    # The screens' cases in two of the upper corners are the board's (scoreboard.py).
+    return out
+
+
+def _aln_cables():
+    # The ladders of lights hung under the catwalks.
+    out = []
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = 47.0 + sx * 32.0, 25.0 + sy * 35.0
+            for o in (-1.6, 1.6):
+                out.append({"mat": "steel", "line": [(x + o, y, 60.8), (x + o, y, 44.0)], "r": 0.12})
+            for i in range(8):
+                z = 58.6 - 2.05 * i
+                out.append({"mat": "steel", "line": [(x - 1.6, y, z), (x + 1.6, y, z)], "r": 0.08})
+    return out
+
+
+def _allen(own):
+    return {
+        "SIDE_BACK": 8.3,
+        "END_BACK": 33.3,
+        "RC": 0.3,
+        "FACETS": [(80.0, 33.3), (80.3, 33.0)],
+        "WALL": "plain",
+        "SEAT": "#1c53b4",
+        "BENCH": "#a5202f",
+        "SEAT_DARK": "#17181a",
+        "SEAT_THIRD": "#a8803f",
+        "TREAD": "#15357a",
+        "LEATHER": "#a5262c",
+        "PILASTER": "#76202a",
+        "TRIM": "#1a4a9e",
+        "BOX_FRONT": "#17305c",
+        "BRICK": "#857a66",
+        "PANEL": "#8fa1b3",
+        "SLAB": "#77777a",
+        "CEIL": "#1d3a66",
+        "STEEL": "#2c5288",
+        "HOUSE": 0.3,
+        "ROOF_Z": 82.4,
+        "ROOF_GABLE": 0.264,
+        "ROOF_EDGE": (171.0, 124.5),
+        "TRUSS_AT": [16.0 + 32.0 * k for k in range(-5, 5)],
+        "TRUSS_DEEP": 2.2,
+        "TRUSS_PLATE": {"leg": [(108.0, 49.7), (112.0, 48.0), (114.4, 45.4), (115.6, 42.2), (116.4, 36.6)], "wall": 124.4, "flange": 1.1, "purlins": 7.6, "arches": [(30.4, 3.6, 9.0), (60.8, 3.6, 9.0), (91.2, 3.6, 9.0), (106.4, 3.6, 9.0), (121.6, 4.4, 8.0)]},
+        "DECK_MAT": "ceiling",
+        "CATWALK": (-73.0, 167.0, -10.0, 60.0),
+        "CATWALK_Z": 61.3,
+        "CATWALK_STEP": 16,
+        "LAMP_GROUPS": {"side": [(m, 3, 6.0) for m in (-96.0, -64.0, -32.0, 0.0, 32.0, 64.0, 96.0)], "end": [(0.0, 3, 9.0)]},
+        "LAMP_LONG": 1.6,
+        "ROOF_WASH": 0.12,
+        # (What the floor and the crowd throw up at the walls across the corners.)
+        "WASHES": [((47.0 + sx * 120.0, 25.0 + sy * 90.0, 47.0), (47.0 + sx * 138.0, 25.0 + sy * 99.0, 52.0), (34.0, 6.0), 2800.0, (0.92, 0.95, 1.0)) for sx in (-1, 1) for sy in (-1, 1)],
+        "HOUSE_OUT": (140.0, 92.0),
+        "SPEAKERS": [(47.0 + x, 25.0 + s * 31.0, 0.0, s, 66.5, 9) for x in (-52.0, 52.0) for s in (-1, 1)] + [(47.0 + s * 66.0, 25.0, s, 0.0, 68.0, 9) for s in (-1, 1)],
+        "SPEAKER": {"w": 3.6, "h": 1.0, "d": 1.9, "curl": 40.0},
+        "FLOOR_RING": "trim",
+        "BANNERS_BACK": 26.4,
+        "BANNERS_Z": 59.8,
+        "BANNERS_NEAR": True,
+        "DECKS": {
+            "at": {"ribbon": 18.2, "ribbons": [(0.35, 2.75), (7.3, 10.65)], "upper": (59.9, 24.4), "top": (95.9, 38.9)},
+            "bends": True,
+            "aisleW": 3.6,
+            "railMat": "alum",
+            "stepLights": False,
+            "decks": [*_aln_low(), *_aln_ring()],
+            "strips": _aln_strips(),
+            "slants": _aln_slants(),
+            "panels": _aln_panels(own),
+            "boxes": _aln_boxes(),
+            "cables": _aln_cables(),
+            "blocks": _aln_ends(),
         },
     }
 
@@ -11889,3 +12151,12 @@ def _dean(own):
 _DEA_GREY = {"SEAT": NEUTRAL_SEAT, "TRIM": "#4a4e56", "BOX_FRONT": "#2b2f37", "COLUMN": "#9aa0a8", "STEEL": "#878c94"}
 ARENAS["deanDome"] = {**_dean(False), **_DEA_GREY}
 ARENAS["school-CHH"] = _dean(True)
+
+
+# (Grey: any school's of its size. Its own red and blue, its words: Team Info's.)
+_ALN_GREY = {
+    "SEAT": NEUTRAL_SEAT, "BENCH": "#5d626b", "SEAT_DARK": "#26282c", "SEAT_THIRD": "#8a7350", "TREAD": "#33363d", "LEATHER": "#6a6f79", "PILASTER": "#474b53",
+    "TRIM": "#3b4049", "BOX_FRONT": "#2b2f37", "CEIL": "#34383f", "STEEL": "#565b64",
+}
+ARENAS["allen"] = {**_allen(False), **_ALN_GREY}
+ARENAS["school-LAW"] = _allen(True)

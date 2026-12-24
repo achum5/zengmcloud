@@ -1368,6 +1368,30 @@ export const COLLEGE_BOWLS: Record<
 			gold: "#7d828c",
 		},
 	},
+	// Allen Fieldhouse's (photos and plans, arenas/college/2-big-allen): a great
+	// hall of eight flats, benches in two colors all the way round, wooden chairs
+	// midway along the sides, frames of steel plate up to a low ridge, brick and
+	// windows behind the baskets; four screens over a case of digits, a wide one
+	// across two of the upper corners. (Its benches, steel and walls in greys: a
+	// school's own colors, SchoolArena paint.)
+	allen: {
+		v: 1,
+		tier: 2,
+		board: "marquee",
+		colors: {
+			boxFront: "#2b2f37",
+			leather: "#6a6f79",
+			tread: "#33363d",
+			pilaster: "#474b53",
+			slab: "#77777a",
+			brick: "#857a66",
+			panel: "#8fa1b3",
+			plaster: "#d3d6da",
+			ceiling: "#34383f",
+			steel: "#565b64",
+			concreteL: "#77777a",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

@@ -457,7 +457,7 @@ const SCATTER = { up: 0.4, luck: 1 };
 
 // A place to stand, no seat in it (a stage the students stand on: see bowl.py
 // KINDS): whoever is there is on his feet all game.
-const STOOD = 9;
+const STOOD = 10;
 
 export const seatCrowd = (
 	bowl: Bowl,
