@@ -104,6 +104,9 @@ export const DraftBoard = ({
 		[...board.players, ...rankable].map((p) => [p.pid, p] as const),
 	);
 	const shown = pids.flatMap((pid) => byPid.get(pid) ?? []);
+	if (shown.length === 0) {
+		return null;
+	}
 	const showDraft = shown.some((p) => p.draftYear !== shown[0]!.draftYear);
 	const swap = (i: number, j: number) => {
 		const next = [...pids];
