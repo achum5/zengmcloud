@@ -17,8 +17,9 @@ const isOut = (s: { depth: number; across: number }) =>
 		? Math.abs(s.across - 25) > 21
 		: Math.hypot(s.depth - 5.25, s.across - 25) > 22.75;
 const trips = (men: ReturnType<typeof five>, era: number) =>
-	Array.from({ length: 400 }, (_, n) =>
-		pickSetUp(men, (k) => hash01(k * 61 + 7, n), era),
+	Array.from(
+		{ length: 400 },
+		(_, n) => pickSetUp(men, (k) => hash01(k * 61 + 7, n), era).spots,
 	);
 
 test("no two trips have to set up alike, and all of it on the floor", () => {

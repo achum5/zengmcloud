@@ -10,6 +10,7 @@
 // All in the engine's own frame: attacking the rim at (5.25, 25), ft, a
 // frame every tenth of a second.
 
+import { waitIn, WAIT_KEEP, WAIT_LAST } from "./awaitScreen.ts";
 import { pow } from "../sameMath.ts";
 import { apart } from "../apart.ts";
 import {
@@ -176,6 +177,7 @@ import {
 	IN_ACROSS,
 	IN_CAP,
 	IN_LINE,
+	IN_CUT,
 	IN_LOW,
 	IN_OFF,
 	IN_PASS,
@@ -192,6 +194,8 @@ import {
 	inHelp,
 	inRoom,
 	inRow,
+	toldIn,
+	toldRound,
 } from "./behindHelp.ts";
 import {
 	ROUND_BAND,
@@ -287,6 +291,7 @@ import {
 	throwGoneRow,
 } from "./throwFrom.ts";
 import {
+	PASS_SCREEN,
 	PASS_SCR_D,
 	PASS_SCR_OUT,
 	PASS_SCR_TILL,
@@ -367,6 +372,7 @@ import {
 	ONE_BY,
 	ONE_EASE,
 	ONE_FAR,
+	ONE_UP,
 	ONE_RIM,
 	ONE_W,
 	oneFloor,
@@ -461,7 +467,9 @@ import {
 	cellPlaces,
 	FORM_PLACE,
 	outPull,
+	FORM_SIDE,
 	PLACE_OUT,
+	SIDE_OFF,
 	stepBack,
 } from "./spacing.ts";
 import { type TeamSystems, tiltAtLevel } from "./systems.ts";
@@ -618,11 +626,26 @@ const FORM_OUT = {
 // theirs on time (screenCome.ts), 62 at 2.2 and 64 at 2.7, NBA men 64;
 // at 3 now that fewer are left on nearer in, and at 9 now that mates come to
 // him one at a time - oneNear.ts - for whole games, not those trips: they start
-// from places no NBA five stood in, and had 58 at 4.2, 64 at 9, NBA 70. And handoffs are called by the
+// from places no NBA five stood in, and had 58 at 4.2, 64 at 9, NBA 70;
+// 70 at 5 now that the man with it waits on them, awaitScreen.ts, and more of
+// those called are set. And handoffs are called by the
 // pass to come, handUse.ts handCall: at 0 a few more than NBA teams', those
 // that just happen on top; -0.6 was 26 per 100 trips in whole games now that
 // a pass on its way can still turn into one, NBA teams 21.)
-const ACT_ODDS = [0, 9, -0.9, 0.55, 0, 0, 0, -0.2];
+const ACT_ODDS = [0, 5, -0.9, 0.55, 0, 0, 0, -0.2];
+// A ball screen for the man about to shoot is set this long before his shot at
+// the latest, tenths, or this little later: see waitFor.
+const SHOT_SCREEN = 7;
+const SHOT_SCREEN_LATE = 2;
+// (Off the ball and this far out or farther, ft, he is still coming up the
+// floor: no going in behind the help yet.)
+const UP_FROM = 30;
+// THE MAN WITH IT KEEPS HIS ROOM TOO. Only his mates kept off him; he went where
+// he liked, and dribbled up to one who was in nothing with him 25 times in 100
+// trips, NBA men 14. So he goes no nearer the one he is coming up to than NBA
+// mates so far apart came to each other (mateRoom.ts roomFloor), his draw this
+// many spreads up: two within 12 ft of him 4.6 -> 3.9% of the time.
+const HIS_UP = 2;
 // WHO SETS A BALL SCREEN: added to the planner's odds of one by how many of
 // his mates on the floor are taller than the man setting it. NBA screeners
 // were the tallest of the five or the next 9 times in 10 (21 SportVU games of
@@ -2891,13 +2914,23 @@ export const playLearned = (
 	const useRng = rngOf((seed ^ 0x27d4eb2f) >>> 0);
 	// (The man at one, when he last chose, his place among them then and the
 	// time before, and his draw for how straight at the screener he goes.)
-	const useZ = { who: -1, t: -1, last: [0, 0] as [number, number], toU: 0 };
+	const useZ = {
+		who: -1,
+		t: -1,
+		last: [0, 0] as [number, number],
+		toU: 0,
+		waitU: 0,
+		waitT: -9,
+		hisU: 0,
+		hisT: -9,
+	};
 	// (And his next step, with none: nextStep.ts.)
 	const stepW = cfg.stepW ?? STEP_W;
 	const stepRng = rngOf((seed ^ 0x5bd1e995) >>> 0);
 	let stepU = 0;
 	// (And for which way he goes by it.)
 	const inRng = rngOf((seed ^ 0xa54ff53a) >>> 0);
+	const waitRng = rngOf((seed ^ 0x71374491) >>> 0);
 	// (The man coming for a handoff: handUse.ts.)
 	const handURng = rngOf((seed ^ 0xcbbb9d5d) >>> 0);
 	const handUse = (cfg.handoffs ?? 1) !== 0 && cfg.handUse !== 0;
@@ -5405,7 +5438,7 @@ export const playLearned = (
 	// THE SCREEN THAT COMES WITH THE PASS (passScreen.ts): as it is thrown to
 	// the man it is for, who sets it if anyone does and when, he on his way
 	// from then; it is the first action of that touch.
-	const passScr = cfg.passScreen ?? 1;
+	const passScr = cfg.passScreen ?? PASS_SCREEN;
 	let withPass: { s: number; u: number; at: number } | undefined;
 	let passAsked = false;
 	const screenWithPass = (
@@ -6161,7 +6194,27 @@ export const playLearned = (
 		const was = sc.at;
 		const coming = comingTo(sc.s, sc.u, sc.g, t, sc.withPass);
 		sc.z = (sc.z ?? comeZ(coming, was - t)) * COME_KEEP;
-		const due = t + Math.max(1, Math.round(comeIn(coming, sc.z)));
+		let due = t + Math.max(1, Math.round(comeIn(coming, sc.z)));
+		// (And in time for it to be used before he is to throw it or shoot, if
+		// the screener can be there by then: not come up to him for nothing.)
+		const shoots = !(plan && plan.j !== holder) && holder === shooter;
+		if (shoots || (plan && plan.j !== holder)) {
+			const last = shoots
+				? rel - SHOT_SCREEN
+				: t + throwTo(plan!.j, t) - SCR_ON.run - 1;
+			if (due > last) {
+				due = Math.min(due, Math.max(t + 1, last, t + dueIn(coming.spot)));
+			}
+			// (There too late for his shot all the same: not set. Put back and
+			// put back, one trip in eight had its screener get there as it went
+			// up, NBA one in a hundred.)
+			if (shoots && due > last + SHOT_SCREEN_LATE) {
+				dropNext(t);
+				planNone(t);
+				keysFrom(t);
+				return;
+			}
+		}
 		// (Not the next pass with it: the planner timed that by NBA men with
 		// screens coming as late as theirs came, and put back with each late
 		// one it was thrown a second and more after they threw it, one touch
@@ -6833,6 +6886,15 @@ export const playLearned = (
 				for (let cell = 0; cell < lg.length; cell++) {
 					const p = at[cell]!;
 					lg[cell] = lg[cell]! + FP[p]! + (PLACE_OUT[p] ? more : 0);
+				}
+				// (And the side of the floor the ball is not on: FORM_SIDE.)
+				const by = endk[2 * pre + 1]! - RIM_Y;
+				const side = cfg.formSide ?? FORM_SIDE;
+				if (placed[pre] && Math.abs(by) >= SIDE_OFF) {
+					for (let cell = 0; cell < lg.length; cell++) {
+						lg[cell] =
+							lg[cell]! + ((CY[cell]! - RIM_Y) * by > 0 ? -side : side);
+					}
 				}
 			}
 			const cell = pickFrom(lg, rng);
@@ -9701,12 +9763,32 @@ export const playLearned = (
 						IN_CAP,
 						Math.max(
 							0,
-							d + inRoom(inNow[i]!, r, d, IN_LOW),
+							d + inRoom(inNow[i]!, r, d, IN_CUT),
 							roomInPost(t, i, d),
 						),
 					);
 				}
 			});
+			// (Still coming up the floor: past where NBA mates were as they went in
+			// behind the help or didn't, on his way to where he is going whatever
+			// the ball does.)
+			const comesUp = rimFrom(t, i) >= UP_FROM;
+			// (Where he would be 0.4 s on, on the smoothest way to his key, and how
+			// long he has to get there: what he does as the ball is driven goes
+			// with it - toldIn.)
+			const keyT =
+				oneWay && keyW > 0 && (cfg.toldW ?? 1) > 0 && S.TE[t]! > 0
+					? Math.max(0.5, S.TE[t]! / 10)
+					: 0;
+			const keyOn = (k: 0 | 1): number => {
+				const at = k === 0 ? x0 : y0;
+				const v = ((at - gen[(Math.max(0, t - 2) * 10 + i) * 2 + k]!) / 2) * 10;
+				return (
+					v * 0.4 +
+					(S.KXY[((t + S.TE[t]!) * 10 + i) * 2 + k]! - at - v * keyT) *
+						smoothOn(keyT, 0.4)
+				);
+			};
 			// ROUND THE RIM AS THE BALL COMES (roundRim.ts): a mate off the
 			// ball goes as far round the rim in the next 0.4 s as his own draw
 			// among NBA mates placed as he is to the man with it, going as he
@@ -9763,7 +9845,17 @@ export const playLearned = (
 					ringU[i] =
 						IN_KEEP * ringU[i]! +
 						Math.sqrt(1 - IN_KEEP * IN_KEEP) * ringRng.normal();
-					const u = normalCdf(ringU[i]!);
+					const u = normalCdf(
+						keyT > 0
+							? toldRound(
+									ringU[i]!,
+									keyOn(0) * ux +
+										keyOn(1) * uy -
+										roundBy(vin, way, place, gap, v, 0.5),
+									keyT,
+								)
+							: ringU[i]!,
+					);
 					const most = lineRoom(x0, y0, ux, uy, LINE_IN);
 					const least = -lineRoom(x0, y0, -ux, -uy, LINE_IN);
 					const by = (q: number): number =>
@@ -9776,7 +9868,7 @@ export const playLearned = (
 					rdY = y0 + ROUND_OFF * uy;
 					// (To it as his man leaves him or the ball is driven in; till
 					// then to somewhere near it, his key saying where.)
-					const band = inNow[i]! >= 0 ? ROUND_BAND : ROUND_LOOSE;
+					const band = inNow[i]! >= 0 && !comesUp ? ROUND_BAND : ROUND_LOOSE;
 					rdA = ROUND_OFF - by(u + band);
 					rdB = ROUND_OFF - by(u - band);
 					const on = by(u);
@@ -9790,6 +9882,7 @@ export const playLearned = (
 					cH === 0 &&
 					inW > 0 &&
 					inNow[i]! >= 0 &&
+					!comesUp &&
 					!goal &&
 					sdi === 0 &&
 					!(offOf[i] && offRuns) &&
@@ -9811,9 +9904,17 @@ export const playLearned = (
 					behindU[i] =
 						IN_KEEP * behindU[i]! +
 						Math.sqrt(1 - IN_KEEP * IN_KEEP) * behindRng.normal();
-					const u = normalCdf(behindU[i]!);
 					const ex = (cX - x0) / Math.max(r, 0.1);
 					const ey = (cY - y0) / Math.max(r, 0.1);
+					const u = normalCdf(
+						keyT > 0
+							? toldIn(
+									behindU[i]!,
+									-keyOn(0) * ex - keyOn(1) * ey - inBy(row, r, v, 0.5),
+									keyT,
+								)
+							: behindU[i]!,
+					);
 					// (Stepping out from it, no farther than the lines.)
 					const most = r + lineRoom(x0, y0, -ex, -ey, LINE_IN);
 					cA = Math.min(most, r + inBy(row, r, v, u - IN_BAND));
@@ -9840,7 +9941,17 @@ export const playLearned = (
 								-lineRoom(x0, y0, -ux, -uy, LINE_IN),
 								IN_ACROSS * va +
 									IN_STEER * (r - (cA + cB) / 2) +
-									IN_OFF * ringU[i]!,
+									IN_OFF *
+										(keyT > 0
+											? toldRound(
+													ringU[i]!,
+													keyOn(0) * ux +
+														keyOn(1) * uy -
+														IN_ACROSS * va -
+														IN_STEER * (r - (cA + cB) / 2),
+													keyT,
+												)
+											: ringU[i]!),
 							),
 						);
 						rdOn = true;
@@ -10021,7 +10132,7 @@ export const playLearned = (
 					) / 0.2,
 				);
 				let fl = Math.min(
-					oneFloor(pace, by, d0, normalCdf(mateU[i]!)),
+					oneFloor(pace, by, d0, normalCdf(mateU[i]! + ONE_UP)),
 					d0 + roomTurn((d0 - manApart(b, i, holder)) / 0.2),
 				);
 				if (goal) {
@@ -10945,6 +11056,118 @@ export const playLearned = (
 					}
 				}
 			});
+			// (And while it is on its way, no nearer the rim than his place among
+			// NBA men a screen was coming for: awaitScreen.ts.)
+			apart(() => {
+				const next = scrNext;
+				if (
+					!next ||
+					next.u !== i ||
+					i !== holder ||
+					next.at <= t ||
+					next.at - t > WAIT_LAST ||
+					flight ||
+					(i === shooter && rel - t <= USE_SHOT_LAST) ||
+					hfOn
+				) {
+					return;
+				}
+				useZ.waitU =
+					useZ.waitT >= t - 2
+						? WAIT_KEEP * useZ.waitU +
+							Math.sqrt(1 - WAIT_KEEP * WAIT_KEEP) * waitRng.normal()
+						: waitRng.normal();
+				useZ.waitT = t;
+				const r = Math.hypot(x0 - RIM_X, y0 - RIM_Y);
+				const b = Math.max(0, t - 2);
+				const pace =
+					(Math.hypot(
+						gen[(b * 10 + i) * 2]! - RIM_X,
+						gen[(b * 10 + i) * 2 + 1]! - RIM_Y,
+					) -
+						r) *
+					5;
+				hfOn = true;
+				hfX = RIM_X;
+				hfY = RIM_Y;
+				hfR = r - waitIn(next.at - t, r, pace, normalCdf(useZ.waitU));
+			});
+			// (Nor does the man with it go any nearer a mate who is in nothing
+			// with him than NBA men so far off each other came: mateRoom.ts.)
+			apart(() => {
+				if (
+					i !== holder ||
+					hfOn ||
+					flight ||
+					goal ||
+					(i === shooter && rel - t <= USE_SHOT_LAST) ||
+					posting(t)
+				) {
+					return;
+				}
+				const hr = rimFrom(t, i);
+				if (hr < MATE_RIM[0]! || hr >= MATE_RIM.at(-1)!) {
+					return;
+				}
+				const b = Math.max(0, t - 2);
+				let who = -1;
+				let least = Infinity;
+				for (let j = 0; j < 10; j++) {
+					if (
+						off[j] &&
+						j !== i &&
+						!(scrNext && scrNext.s === j && scrNext.u === i) &&
+						!inScreen(j, t) &&
+						!(plan?.j === j && plan.c - t < 15)
+					) {
+						const e = Math.hypot(
+							wayAt(j, t + AHEAD, 0) - wayAt(i, t + AHEAD, 0),
+							wayAt(j, t + AHEAD, 1) - wayAt(i, t + AHEAD, 1),
+						);
+						if (e < least) {
+							least = e;
+							who = j;
+						}
+					}
+				}
+				if (who < 0) {
+					return;
+				}
+				useZ.hisU =
+					useZ.hisT >= t - 2
+						? WAIT_KEEP * useZ.hisU +
+							Math.sqrt(1 - WAIT_KEEP * WAIT_KEEP) * waitRng.normal()
+						: waitRng.normal();
+				useZ.hisT = t;
+				const d0 = manApart(t, i, who);
+				const fl = Math.min(
+					MATE_CAP[mateClass(hr)]!,
+					roomFloor(
+						roomWho(
+							helpPace(
+								(rimFrom(b, i) - hr) / 0.2,
+								Math.hypot(
+									x0 - gen[(b * 10 + i) * 2]!,
+									y0 - gen[(b * 10 + i) * 2 + 1]!,
+								) / 0.2,
+							),
+							Infinity,
+							false,
+							false,
+						),
+						mateClass(hr),
+						d0,
+						normalCdf(useZ.hisU + HIS_UP),
+					),
+					d0 + roomTurn((d0 - manApart(b, i, who)) / 0.2),
+				);
+				if (least < fl + 3) {
+					hfOn = true;
+					hfX = wayAt(who, t + AHEAD, 0);
+					hfY = wayAt(who, t + AHEAD, 1);
+					hfR = fl;
+				}
+			});
 			// THE SCREEN OFF THE BALL, RUN OFF (offScreen.ts): the man one is
 			// planned for, from 1.5 s before it starts to 1.5 s after, covering
 			// as much ground in the next 0.4 s as his own draw among NBA men
@@ -11400,7 +11623,7 @@ export const playLearned = (
 					// driven in, it is where that has him that he goes.)
 					if (
 						cutting ||
-						(rdOn && inNow[i]! >= 0) ||
+						(rdOn && inNow[i]! >= 0 && !comesUp) ||
 						(hfOn && Math.hypot(kpX - cX, kpY - cY) > cB)
 					) {
 						kpN = 0;

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2119,
+		date: "2026-12-24",
+		text: "In 3D games teammates crowd the player with the ball about half as often as before, close to what NBA teams do. They come up the floor and set up the way real NBA fives do, are in their places when a throw-in, rebound or steal gets going, and the player with the ball waits for the screen that's coming to him.",
+	},
+	{
 		n: 2107,
 		date: "2026-12-24",
 		text: "Fixed a problem that kept part of some 3D games from being built, after a player who had been on the bench came back in.",

@@ -20,13 +20,17 @@ export const PLACE_ARC = [-14, -8, -4, -1, 1, 4, 7, 11];
 export const CORNER_TOP = 14;
 // prettier-ignore
 export const FORM_PLACE: number[][] = [
-	[-0.37, 0.28, -0.29, -0.74, 0.7, -0.86, -2.5, -0.64, -0.93, -0.76, 1.43, 0.82, -0.24, 0.86],
-	[-0.36, -1.84, -1.88, -2.5, 1.83, -0.41, -2.5, -2.5, -2.5, -1.86, 2.5, 1.58, -0.79, -1.31],
+	[1.21, 0.49, -0.44, -1.03, 0.82, -0.49, -2.17, -0.57, -0.87, -0.72, 1.38, 0.19, -2.08, -2.79],
+	[1.06, -1.69, -2.43, -3.19, 2.09, -0.2, -2.17, -2.93, -3.16, -2.06, 2.76, 0.94, -2.48, -4.0],
 ];
-// (Which of them are out at the arc.)
+// (Which of them are out at the arc: not on back past where men stand to
+// shoot one, or the more threes a man takes the more he hung back by half
+// court.)
 export const PLACE_OUT = Array.from(
 	{ length: PLACE_LOW.length + PLACE_ARC.length + 2 },
-	(_, p) => p === PLACE_LOW.length || p > PLACE_LOW.length + 1 + 3,
+	(_, p) =>
+		p === PLACE_LOW.length ||
+		(p > PLACE_LOW.length + 1 + 3 && p < PLACE_LOW.length + PLACE_ARC.length),
 );
 
 const upTo = (edges: readonly number[], v: number): number => {
@@ -42,6 +46,13 @@ export const placeAt = (dx: number, dy: number, r: number): number =>
 	dx < CORNER_TOP
 		? upTo(PLACE_LOW, dy)
 		: PLACE_LOW.length + 1 + upTo(PLACE_ARC, r - 23.75);
+
+// THE OTHER SIDE OF THE FLOOR. NBA mates were laid on the side the ball was
+// not on more than the net has it: him SIDE_OFF ft or more off the middle, a
+// cell over there is worth this much more (logits), one on his side as much
+// less.
+export const SIDE_OFF = 5;
+export const FORM_SIDE = 1;
 
 // The formation grid's cells' places, worked out once.
 let cells: { key: number; at: Uint8Array } | undefined;
