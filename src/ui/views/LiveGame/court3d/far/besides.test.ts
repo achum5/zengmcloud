@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { headsHeldNow } from "../detail.ts";
+import { detailTest, headsHeldNow } from "../detail.ts";
 import { tellHere } from "../here.ts";
 import { buildingNow, pageRoom, workersUpAs, workerUp } from "../held.ts";
 import { memoryShort, memoryTest, whenMemoryEases } from "../memory.ts";
@@ -18,9 +18,12 @@ beforeEach(() => {
 	vi.useFakeTimers();
 	tellHere({ coarse: true });
 	memoryTest.reset();
+	// (Tests of other files may have been here before, on a computer.)
+	detailTest.reset();
 });
 afterEach(() => {
 	tellHere({ coarse: false });
+	detailTest.reset();
 	vi.useRealTimers();
 });
 
