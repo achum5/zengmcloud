@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2125,
+		n: 2126,
 		date: "2026-12-24",
 		text: "In multiplayer leagues with their own server, nobody can make moves for your team or change the league behind everybody's back any more. Every move goes to the server, which only does what that team's GM is allowed to do. Your team is yours: to run it on another device, open \"Your link\" from the Multiplayer page there, and keep that link to yourself. A trade with another GM is now an offer. They get a message, see it under Trade Proposals, and it goes through once they propose the same trade.",
+	},
+	{
+		n: 2125,
+		date: "2026-12-24",
+		text: "Small touches to how players run in 3D games: drives, cuts and pull-ups start a bit earlier and are less often rushed, and a defender with time to spare leaves sooner to close out on a shooter.",
 	},
 	{
 		n: 2124,
