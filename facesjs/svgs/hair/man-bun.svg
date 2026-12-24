@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" width="400" height="600">
-	<path d="M200 96C166 98 144 84 144 62C142 44 156 32 174 30C186 20 216 18 228 28C248 32 258 46 255 64C256 84 234 98 200 96Z" fill="$[hairColor]" stroke="#000" stroke-width="4" stroke-linejoin="round"/>
-	<path d="M154 62C158 42 186 34 208 44C224 52 220 72 202 72C188 72 184 60 194 56M170 82C196 92 236 84 244 60" fill="none" stroke="rgba(0,0,0,0.7)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-	<path d="M158 62C158 42 186 34 208 44C224 52 220 72 202 72C188 72 184 60 194 56M174 82C196 92 236 84 244 60" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-	<path d="M62 310L49 308C44 160 100 91 200 91C300 91 356 160 351 308L338 310C339 292 335 278 326 266C322 244 320 222 308 208C284 194 244 197 200 197C156 197 116 194 92 208C80 222 78 244 74 266C65 278 61 292 62 310Z" fill="$[hairColor]" stroke="#000" stroke-width="4" stroke-linejoin="round"/>
-	<path d="M166 97C178 87 222 87 234 97C224 105 176 105 166 97Z" fill="$[hairColor]" stroke="#000" stroke-width="3" stroke-linejoin="round"/>
-	<path d="M92 199C88 157 120 125 164 102M122 194C120 154 143 122 174 100M154 190C153 151 166 119 185 99M185 188C185 150 189 118 195 98M216 188C217 150 212 118 205 98M248 190C250 151 235 119 216 99M280 194C283 154 259 122 227 100M309 199C313 157 281 125 236 102" fill="none" stroke="rgba(0,0,0,0.7)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-	<path d="M96 199C88 157 120 125 164 102M126 194C120 154 143 122 174 100M158 190C153 151 166 119 185 99M189 188C185 150 189 118 195 98M220 188C217 150 212 118 205 98M252 190C250 151 235 119 216 99M284 194C283 154 259 122 227 100M313 199C313 157 281 125 236 102" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>

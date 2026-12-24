@@ -5,7 +5,7 @@ import {
 	type ComponentProps,
 } from "react";
 import type { FaceConfig, Overrides } from "facesjs";
-import { dialRanges, generate, svgsIndex } from "facesjs";
+import { dialRanges, generate, svgsIndex, withoutRetired } from "facesjs";
 import clsx from "clsx";
 import { Face } from "./Face.tsx";
 import { Modal } from "./Modal.tsx";
@@ -858,7 +858,7 @@ export const FaceEditorModal = ({
 	// text. One source of truth means pasting a config and nudging a slider are
 	// the same operation, and the textarea always shows exactly what will save.
 	const [text, setText] = useState(() =>
-		JSON.stringify(initialFace ?? generate(), undefined, 2),
+		JSON.stringify(withoutRetired(initialFace ?? generate()), undefined, 2),
 	);
 	const [saving, setSaving] = useState(false);
 	// Stays "Copied" for the rest of the modal's life. It's a confirmation, not

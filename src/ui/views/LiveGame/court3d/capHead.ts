@@ -1,6 +1,6 @@
 import { type PicCanvas, pen2d } from "./canvases.ts";
 import type { FaceConfig } from "facesjs";
-import { underHat } from "facesjs";
+import { underHat, withoutRetired } from "facesjs";
 import type { Cap } from "./cap.ts";
 import { loadHead, loadHeadDeep, type HeadSprite } from "./faces.ts";
 import { LOOK as GL_LOOK } from "./gpu/look.ts";
@@ -54,7 +54,10 @@ export const cappedHead = async (
 	if (sprite && GL_LOOK.head3d) {
 		const under: FaceConfig = {
 			...face,
-			hair: { ...face.hair, id: hairUnderCap(face.hair?.id) ?? "short" },
+			hair: {
+				...face.hair,
+				id: hairUnderCap(withoutRetired(face).hair?.id) ?? "short",
+			},
 			accessories: { id: "none" },
 		};
 		// (His hair under it as painted, not grown - see hairGrown.ts.)

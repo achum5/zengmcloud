@@ -132,16 +132,13 @@ Use these EXACT strings. Anything not on the list renders as a blank slot.
 
 - **head**: head1, head2, head3, head4, head5, head6, head7, head8, head9,
   head10, head11, head12, head13, head14, head15, head16, head17, head18
-- **hair**: afro, afro2, bald, blowoutFade, braids-long, comb-over, cornrows,
-  cornrows-back, cornrows-curved, crop, crop-fade, crop-fade2, curly, curly2,
-  curly3, curly-fringe, curlyFade1, curlyFade2, dreads, emo, faux-hawk,
-  fauxhawk-fade, frohawk, hair, high, juice, lineup, locs-fade, locs-long,
-  locs-short, long-curls, longHair, man-bun, messy, messy-short, middle-part,
-  mini-afro, mullet, parted, quiff, receding, shaggy1, shaggy2, short, short2,
-  short3, short-bald, short-fade, short-fade-2, shortBangs, slick-back, spike,
-  spike2, spike3, spike4, tall-fade, twists-fade, waves
-- **hairBg** (hair drawn hanging BEHIND the head): none, braids-long,
-  cornrow-braids, locs-long, locs-short, long-curls, longHair, mullet, shaggy
+- **hair**: afro, afro2, bald, blowoutFade, cornrows, crop, crop-fade,
+  crop-fade2, curly, curly2, curly3, curlyFade1, curlyFade2, dreads, emo,
+  faux-hawk, fauxhawk-fade, hair, high, juice, longHair, messy, messy-short,
+  middle-part, parted, shaggy1, shaggy2, short, short2, short3, short-bald,
+  short-fade, short-fade-2, shortBangs, spike, spike2, spike3, spike4, tall-fade
+- **hairBg** (straight hair drawn hanging BEHIND the head — only for long
+  straight or wavy hair; never braids, locs or afros): none, longHair, shaggy
 - **facialHair**: none, anchor, beard1, beard2, beard3, beard4, beard5, beard6,
   beard-boxed, beard-curly, beard-faded, beard-long, beard-patchy, beard-point,
   beard-square, chin-strap, chin-strapStache, fullgoatee, fullgoatee2,
@@ -317,16 +314,15 @@ Make four calls, then find the cut in the descriptions below:
    (side or centre), and whether the front lies flat, stands up, or falls
    onto the forehead as a fringe.
 
-| texture / length → | shaved / buzzed                                | short                                                                                                                                   | medium                                                                                   | long                                                          |
-| ------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| smooth             | `short-fade`, `short-fade-2`; `bald`           | flat `short`/`short2`; clipped sides `crop`; fade `crop-fade`/`crop-fade2`; side part `parted`, faded `comb-over`; centre `middle-part` | fringe `emo`/`shortBangs`; bowl `afro`; combed back `slick-back`; swept up `quiff`       | `longHair`, `shaggy1`, `shaggy2`; `mullet`; tied up `man-bun` |
-| wavy               | `crop`; pressed waves `waves`                  | `parted`, `hair`                                                                                                                        | `hair`, `messy`                                                                          | `shaggy1`; loose curls `long-curls`                           |
-| tight curls        | `short-fade`; crisp edges `lineup`             | `short3`; fade `curlyFade1`/`curlyFade2`; round `mini-afro`                                                                             | `curly`, `curly3`, `curly2`; over the brow, faded `curly-fringe`; centre strip `frohawk` | big `afro2`; loose `long-curls`                               |
-| spiky / bristly    | `crop`                                         | `spike4`, `messy-short`; flat-top `spike`/`high`                                                                                        | `spike2`, `spike3`, `messy`                                                              | `messy`                                                       |
-| braids / locs      | `cornrows`, `cornrows-back`, `cornrows-curved` | twists `twists-fade`; locs `locs-fade`                                                                                                  | `locs-short`; top-knot `dreads`                                                          | `locs-long`, `braids-long`                                    |
+| texture / length → | shaved / buzzed                      | short                                                                                                                | medium                                 | long                             |
+| ------------------ | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | -------------------------------- |
+| smooth             | `short-fade`, `short-fade-2`; `bald` | flat `short`/`short2`; clipped sides `crop`; fade `crop-fade`/`crop-fade2`; side part `parted`; centre `middle-part` | fringe `emo`/`shortBangs`; bowl `afro` | `longHair`, `shaggy1`, `shaggy2` |
+| wavy               | `crop`                               | `parted`, `hair`                                                                                                     | `hair`, `messy`                        | `shaggy1`                        |
+| tight curls        | `short-fade`                         | `short3`; fade `curlyFade1`/`curlyFade2`                                                                             | `curly`, `curly3`, `curly2`            | big `afro2`                      |
+| spiky / bristly    | `crop`                               | `spike4`, `messy-short`; flat-top `spike`/`high`                                                                     | `spike2`, `spike3`, `messy`            | `messy`                          |
+| braids / locs      | `cornrows`                           | `cornrows`; short twists `short3`                                                                                    | `curly3`; top-knot `dreads`            | `cornrows` / `curly3`            |
 
-Receding with a thin crown → `short-bald`; deep bare temples, the crown still
-full → `receding`. A tall box → `tall-fade` (faded)
+Receding with a thin crown → `short-bald`. A tall box → `tall-fade` (faded)
 or `high` (solid); a raised peak → `faux-hawk`, `fauxhawk-fade`.
 
 Match length and texture before the style name. `hair.color` colors all of
@@ -444,13 +440,7 @@ Curly and afro, medium to big:
   drawing scaled up.
 - `curly3` — a round, dense mass of small tight curls with a bumpy (rounded,
   not spiky) outline, as wide as `curly2`, full sides down over the tops of
-  the ears.
-- `mini-afro` — a small round afro with an even, softly bumpy outline and
-  faded sides: `afro2` picked out short.
-- `curly-fringe` — a mop of curls on top falling onto the forehead, with small
-  curl marks through it, over faded sides.
-- `long-curls` — loose curls parted in the middle, hanging past the jaw on both
-  sides. Goes with `hairBg: long-curls`.
+  the ears. Also twists or locs, of any length.
 - `afro2` — the real afro: the jagged, spiky mass of `curly2` scaled up, the
   widest hair faces.js draws (sticking out past the head by about a fifth of
   the head's width on each side), with the sides coming down over the top
@@ -468,20 +458,8 @@ adds straight strands under it.
 Braids, locs and raised centres:
 
 - `cornrows` — clear vertical rows running back over the top, the sides faded.
-- `cornrows-back` — finer, closer rows straight back over the whole head; with
-  `hairBg: cornrow-braids` the ends hang behind the neck, with `none` they stop
-  at the nape.
-- `cornrows-curved` — rows that curve across the top, faded sides.
-- `braids-long` — thin braids parted in the middle, hanging to the shoulders on
-  both sides of the face. Goes with `hairBg: braids-long`.
-- `locs-long` — thicker locs parted in the middle, hanging past the jaw. Goes
-  with `hairBg: locs-long`.
-- `locs-short` — locs hanging over the forehead and beside the face to about
-  the cheekbones. Goes with `hairBg: locs-short`.
-- `locs-fade` — locs on top only, falling onto the forehead, over faded sides.
-- `twists-fade` — short twists standing up on top, faded sides.
-- `frohawk` — a rounded strip of tight curls from the forehead back over the
-  middle, the sides shaved down.
+  The only braided option: use it for any braids, tight to the scalp or
+  hanging.
 - `dreads` — NOT hanging locs: short faded sides with a big speckled bundle of
   locs tied up on TOP of the head (a pineapple top-knot), by far the tallest
   hair.
@@ -503,26 +481,18 @@ Long:
 - `shaggy2` — `shaggy1`'s exact outline plus a fringe of pointed strands
   hanging over the forehead down to the eyebrows (the eyes stay clear); sides
   over the ears to earlobe level.
-- `mullet` — short over the brow and around the ears, long down the neck. Goes
-  with `hairBg: mullet`.
-- `man-bun` — all of it pulled up smooth to a bun on top of the head.
-- `slick-back` — medium hair combed straight back flat, no part.
-- `quiff` — swept up high off the forehead and back, faded sides.
-- `comb-over` — combed across from a hard shaved part, faded sides.
-- `waves` — a close cap with rings of pressed waves, a sharp straight hairline.
-- `lineup` — a close cap with a crisp, squared-off hairline and temples.
-- `receding` — short hair with deep bare temples and a full crown.
 - `messy` — medium length, a chunky mass with a few flicked points on top and
   a ragged, notched fringe, full sides flaring slightly at the bottom.
 
-Braids, locs and twists, by how far they hang:
+Braids, locs and twists, whatever their length, are drawn from the TOP of
+the head only, with `hairBg: none`. faces.js has no hanging locs or braids:
+its hanging layer is two smooth, pointed straight strands flaring out at the
+jaw, and on a braided or locked player it reads as a long straight haircut
+he doesn't have. In testing, every player given it for braids or locs looked
+less like himself than with `none`.
 
-- Tight to the scalp → `cornrows`, `cornrows-back` or `cornrows-curved`.
-- Hanging braids → `braids-long`; rows with the ends hanging behind →
-  `cornrows-back` with `hairBg: cornrow-braids`.
-- Hanging locs → `locs-long` (past the jaw) or `locs-short` (above it); on top
-  only, over a fade → `locs-fade`.
-- Short twists → `twists-fade`.
+- Braids or cornrows, tight or hanging → `cornrows`.
+- Locs or twists → `curly3` (a full head of them) or `short3` (short ones).
 - A bun or top-knot of locs → `dreads`.
 - Hair pulled back and tied BEHIND the head (a low ponytail or bun, which a
   front-on photo barely shows): draw what the front shows — braided rows →
@@ -545,15 +515,9 @@ the hair actually hangs, not from the style name.
 - `shaggy` — a few small, thin spiky tufts poking out beside the jaw corners,
   from mouth level to the chin, well below the ears; small but visible.
 
-- `locs-long`, `locs-short`, `braids-long`, `mullet`, `long-curls` — the back
-  half of the hair id of the same name. Use each only with that hair id, and
-  always with it.
-- `cornrow-braids` — a row of thin braids hanging behind the neck, for
-  `cornrows-back`.
-
 On a cut that stops above the ears, any `hairBg` adds hair that is not there.
-Most players need `none`: in a batch of 100 players, only the few with long
-hair should get anything else.
+Most players need `none`: in a batch of 100 players, only a few with long
+straight hair should get anything else.
 
 ### facialHair
 
@@ -1520,10 +1484,7 @@ these instead.
   - A crew cut, short and bristly on top → `spike4`; a flat-top → `spike` or
     `high`.
   - Tight waves or curls on top → `curly`; a tousled mop → `messy`.
-  - A thinning crown → `short-bald`; deep bare temples → `receding`; slightly
-    receding → `short2`.
-  - Hanging locs → `locs-long` or `locs-short`; hanging braids →
-    `braids-long`; each with the `hairBg` of the same name.
+  - A thinning crown or receding hairline → `short-bald` or `short2`.
     When a cut fits more than one line, the most visible trait wins: real
     volume or waves standing up at the front → `hair` or `parted`, even over
     receding temples; `short`/`short2` are for hair that truly lies flat;
