@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2116,
+		date: "2026-12-24",
+		text: "Phones have a new test switch in Global Settings, under Games: Steadier 3D (Test). With it on, every frame of a 3D game is worked out a fifth of a second before it's shown, so a slow moment is over before you'd see it and the picture holds 60 frames a second better. It starts with the next game you open, and it's off unless you turn it on.",
+	},
+	{
 		n: 2115,
 		date: "2026-12-24",
 		text: "3D players step like real NBA players. Running, their feet land close to one line under them and sometimes cross it, and their knees come through under them instead of swinging out to the side. No two steps take quite the same time, and a player whose body is turned off the way he's going limps along less.",

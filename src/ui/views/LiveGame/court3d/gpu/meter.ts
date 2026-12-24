@@ -525,6 +525,7 @@ export const meterTick = (
 			l.lost.push({
 				by:
 					by ?? keptBy(m.work.at(-1)!, parts, m.parts.at(-1)?.timed ?? 0, due),
+				known: by !== undefined,
 				n: gap / due - 1,
 				from: now - gap,
 				to: now,
