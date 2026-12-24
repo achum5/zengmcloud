@@ -4004,10 +4004,12 @@ export type Turn = {
 	back?: ReadonlyMap<number, number>;
 };
 // (The ball this far from the rim it is brought to, ft, on the way there no
-// less than so long, ms, and by so long after the floor plays: see placeOf.)
+// less than so long, ms, and by so long after the floor plays: see placeOf.
+// And from there on he makes up no more than this, ft/s, to what is his next.)
 const COMES_AT = 38;
 const COMES_LEAST = 800;
 const COMES_PAST = 1500;
+const PLACE_MAKES_UP = 14;
 // (He is there with it no quicker than this, ft/s, from a stand.)
 const COMES_RUN = 14.5;
 // (How long it is before he has seen the ball is theirs, ms.)
@@ -6092,6 +6094,26 @@ export const spliceFloor = (
 			// first of them sets off: see ../runFives.ts.)
 			let places: { t: number; at: Map<Chaser, Pt> } | undefined;
 			let asked = false;
+			// (No farther behind than he can still make up by when the play next
+			// has something for him: an NBA five has a man still back under the
+			// other rim then one time in thirty - never the one the ball is on its
+			// way to in the corner three seconds later.)
+			const inTimeFrom = (c: Chaser, t: number, P: Pt): Pt => {
+				const m = c.meets.find((q) => R + q * STEP > t);
+				if (m === undefined) {
+					return P;
+				}
+				const due = R + m * STEP;
+				const S = c.spotAt(due);
+				const d = Math.hypot(P.x - S.x, P.y - S.y);
+				const may = (PLACE_MAKES_UP * (due - t)) / 1000;
+				return d <= may
+					? P
+					: {
+							x: S.x + ((P.x - S.x) * may) / d,
+							y: S.y + ((P.y - S.y) * may) / d,
+						};
+			};
 			const placeOf = (c: Chaser, k: number) => {
 				if (!asked && plays) {
 					asked = true;
@@ -6129,10 +6151,10 @@ export const spliceFloor = (
 							at: new Map(
 								five.map((o, i) => [
 									o,
-									{
+									inTimeFrom(o, t, {
 										x: Math.abs(base - run[i]!.depth),
 										y: run[i]!.across,
-									},
+									}),
 								]),
 							),
 						};
