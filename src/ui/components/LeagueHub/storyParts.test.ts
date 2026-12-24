@@ -73,4 +73,9 @@ test("its short version: whole sentences from its closing parts", () => {
 	// (Room for less: its first sentence, whole.)
 	assert.strictEqual(shortStory(note, 65), "Boston leads the East by 3 games.");
 	assert.strictEqual(shortStory("A big night"), "");
+	// (Under a headline that's said it already: from the next sentence on.)
+	assert.strictEqual(
+		shortStory(note, 65, "Boston leads the East after beating Miami"),
+		"Antetokounmpo has four double-doubles in a row.",
+	);
 });

@@ -40,6 +40,18 @@ const SMALL = 0.38;
 // (Caught 16 to 42 ft out: where it was fitted.)
 export const PASS_SCR_OUT = [16, 42] as const;
 
+// FOR THE MAN WHO SHOOTS IT. How long he will have it is settled by then, and
+// NBA screens for him go by that: caught to shoot 1 to 3 s later he had one
+// within 1.2 s of his catch 1 time in 4, later 1 in 8, sooner next to none (81
+// games, 9,300 catches 17 ft out or farther). Ours were asked for no more often
+// than for a man who passes it on, and never with so little left: 1 in 20.
+// (Logits more, by the seconds he has it.)
+const SHOT_S = [0.8, 1.2, 2.7, 3.5];
+const SHOT = [-1, 1, 1, 0];
+export const passScreenShot = (s: number): number => at(SHOT_S, SHOT, s);
+// (Set this many tenths before his shot at the least.)
+export const PASS_SCR_SHOT = 4;
+
 const at = (X: number[], Y: number[], x: number): number => {
 	const [i, a] = between(X, x);
 	return a > 0 ? Y[i]! * (1 - a) + Y[i + 1]! * a : Y[i]!;

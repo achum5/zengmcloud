@@ -238,10 +238,12 @@ jobs:
       # the first of it built, then its 3D at the plain step, the rest built
       # beside it - and what it holds held to fixed numbers
       # (tools/court3d-memory/budget.ts PLAIN_LINES).
-      # Over them, this fails and the build doesn't go live. About 5 minutes.
+      # Over them, this fails and the build doesn't go live. About 5 minutes -
+      # or 8 to 11, near them: played again, and the middle of up to three games
+      # counts (one game is some 35 MB from the next, the same code).
       - name: Phone 3D memory line
         if: matrix.site.sport == 'basketball'
-        timeout-minutes: 15
+        timeout-minutes: 18
         run: |
           node tools/preview.ts > /tmp/preview.log 2>&1 &
           for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3000/ && break; sleep 1; done

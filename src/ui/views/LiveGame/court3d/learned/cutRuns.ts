@@ -324,6 +324,10 @@ const SET_GO = 2.5;
 const SET_NEAREST = 30;
 // (Off it: this far from where he set it, ft.)
 const SET_OFF = 2;
+// (Somewhere to be: a way that has him so far, ft, from where he could be in
+// time for it is a spread less like his. After its end he makes so much a tenth.)
+const SET_TO = 2.5;
+const SET_ON = 0.8;
 // The way of a man at P going G who set a screen `since` tenths ago at S, the
 // man it was for at B then and going V, that man on from now at `ball`; and how many
 // tenths after it was set he is off it.
@@ -338,9 +342,14 @@ export const offFrom = (
 	ball: (ahead: number) => Pt,
 	rim: Pt,
 	u: number,
+	// (Where he is to be, due so many tenths from now.)
+	to?: Pt & { due: number },
 ): (CutRun & { stay: number }) | undefined => {
 	const W = offWays();
 	const q = { x: 0, y: 0 };
+	const end = { x: 0, y: 0 };
+	const then = to && Math.min(LAST, since + to.due);
+	const more = to ? Math.max(0, since + to.due - LAST) * SET_ON : 0;
 	const near: { run: number; side: 1 | -1; off: number }[] = [];
 	for (let i = 0; i < W.n; i++) {
 		const { x: ax, y: ay } = wayAt(W, i, since + 1, q);
@@ -353,6 +362,7 @@ export const offFrom = (
 		const by = (W.of[o + 1]! - MID) * 0.3;
 		const vx = (W.of[o + 2]! - MID) * 0.5;
 		const vy = (W.of[o + 3]! - MID) * 0.5;
+		const e = then === undefined ? q : wayAt(W, i, then, end);
 		// (Either side: the floor turned over is the same floor.)
 		for (const side of [1, -1] as const) {
 			const off =
@@ -360,7 +370,15 @@ export const offFrom = (
 				((rim.x + q.x - S.x) ** 2 + (rim.y + side * q.y - S.y) ** 2) /
 					SET_AT ** 2 +
 				((bx - B.x + S.x) ** 2 + (side * by - B.y + S.y) ** 2) / SET_BY ** 2 +
-				((vx - V.x) ** 2 + (side * vy - V.y) ** 2) / SET_V ** 2;
+				((vx - V.x) ** 2 + (side * vy - V.y) ** 2) / SET_V ** 2 +
+				(to
+					? (Math.max(
+							0,
+							Math.hypot(rim.x + e.x - to.x, rim.y + side * e.y - to.y) - more,
+						) /
+							SET_TO) **
+						2
+					: 0);
 			if (near.length < SET_NEAREST || off < near.at(-1)!.off) {
 				let j = near.length;
 				while (j > 0 && near[j - 1]!.off > off) {

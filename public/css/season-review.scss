@@ -26,13 +26,49 @@
 	cursor: pointer;
 }
 @include media-breakpoint-up(sm) {
+	.sr-backdrop {
+		--sr-w: 440px;
+	}
 	.sr-story {
-		width: 440px;
+		width: var(--sr-w);
 		height: min(800px, 92vh);
 		border: var(--bs-border-width) solid var(--bs-border-color-translucent);
 		border-radius: var(--bs-border-radius-lg);
 		box-shadow: var(--bs-box-shadow-lg);
 	}
+}
+
+// Back and on, either side of it where there's room.
+.sr-arrow {
+	position: absolute;
+	top: 50%;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	width: 3rem;
+	height: 5rem;
+	margin-top: -2.5rem;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: #fff;
+	opacity: 0.75;
+	&:hover {
+		opacity: 1;
+	}
+	svg {
+		width: 1.75rem;
+		height: 1.75rem;
+	}
+	@include media-breakpoint-up(sm) {
+		display: flex;
+	}
+}
+.sr-arrow-back {
+	right: calc(50% + var(--sr-w) / 2 + 0.35rem);
+}
+.sr-arrow-next {
+	left: calc(50% + var(--sr-w) / 2 + 0.35rem);
 }
 
 // The bars across the top, then the story's name and the cross.
