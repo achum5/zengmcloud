@@ -129,6 +129,9 @@ const cutAfter = (tl: CourtTimeline, t: number): number => {
 	const next = cameraCuts(tl).find((c) => c > t);
 	return next === undefined ? tl.end : next - 1;
 };
+// (Where his steps for t begin, none planned yet that have it.)
+export const stepsFrom = (tl: CourtTimeline, t: number): number =>
+	Math.max(0, lastCut(tl, t), t - STEPS_BACK);
 const stepsOf = (tl: CourtTimeline, w: Walker, t: number): FootPlanner => {
 	const last = w.plan;
 	// (Not on through all of a jump ahead: begun again short of where it lands,
@@ -150,7 +153,7 @@ const stepsOf = (tl: CourtTimeline, w: Walker, t: number): FootPlanner => {
 	const cut = Math.max(0, lastCut(tl, t));
 	const ranOut =
 		last !== undefined && t > w.to && w.to > cut && t - w.to < 1000;
-	const from = on ? t : ranOut ? w.to : Math.max(cut, t - STEPS_BACK);
+	const from = on ? t : ranOut ? w.to : stepsFrom(tl, t);
 	const to = Math.max(from + 100, Math.min(w.until, from + STEPS_LONG));
 	const legs = stepInchesOf(w.inches);
 	const pace = (at: number) => paceOf(w, at, from, to);
