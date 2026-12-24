@@ -10,6 +10,7 @@ import type { LeagueAtDoor } from "../../common/onlineLeague.ts";
 import { choice } from "../../common/random.ts";
 import { orderBy } from "../../common/utils.ts";
 import { ActionButton } from "../components/ActionButton.tsx";
+import { JoinLinkHelp, JoinTeamHelp } from "../components/MultiplayerHelp.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { getStoredSync, setStoredSync } from "../util/autoReconnectSync.ts";
 import { confirm } from "../util/confirm.tsx";
@@ -50,6 +51,7 @@ const PasteLink = ({
 			<label className="form-label" htmlFor="join-link">
 				League link
 			</label>
+			<JoinLinkHelp />
 			<div className="input-group">
 				<input
 					id="join-link"
@@ -182,6 +184,7 @@ const JoinForm = ({
 				<label className="form-label" htmlFor="join-team">
 					{yours === undefined ? "Pick your team" : "Your team"}
 				</label>
+				{yours === undefined ? <JoinTeamHelp hasServer={hasServer} /> : null}
 				<div className="input-group">
 					<select
 						id="join-team"

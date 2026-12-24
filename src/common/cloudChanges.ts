@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2128,
+		date: "2026-12-24",
+		text: "The question marks on the multiplayer screens now walk you through everything step by step, with pictures of what you'll see: setting up a server, getting your friends in, playing on another device, making somebody a commissioner, and posting to Discord.",
+	},
+	{
 		n: 2127,
 		date: "2026-12-24",
 		text: "A new multiplayer league's server no longer stops after 90 days. Google starts new accounts on a free trial, and setting up the server now includes the one button that ends it. Already set yours up? Run the setup command again and it takes you there.",
