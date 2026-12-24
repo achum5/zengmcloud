@@ -6408,8 +6408,13 @@ const wayAt = (tl: CourtTimeline, tr: Track, t: number): BallAt | undefined => {
 			break;
 		}
 	}
+	// (Bounced no more for the last of a game decided - see letUp.ts: at his
+	// belt, his chest, till he is done with it.)
+	const { letUp } = tl;
+	const idle =
+		letUp !== undefined && t >= letUp.t0 && from < Math.min(till, letUp.t1);
 	// (Live only: over by the whistle, not as it goes.)
-	if (!tl.warmup) {
+	if (!tl.warmup && !idle) {
 		const dead = deadSpansOf(tl);
 		const di = lastFirst(dead, t);
 		for (let i = Math.max(0, di); i <= di + 1; i++) {
@@ -6427,7 +6432,7 @@ const wayAt = (tl: CourtTimeline, tr: Track, t: number): BallAt | undefined => {
 	if (t <= from || t >= to) {
 		return undefined;
 	}
-	const easy = takingOut(tl, tr, t) !== undefined;
+	const easy = idle || takingOut(tl, tr, t) !== undefined;
 	const pace = easy ? EASY_PACE : WAY_PACE;
 	const w =
 		smooth01((t - from) / WAY_EASE) *
@@ -6633,6 +6638,12 @@ export const deadSpansOf = (tl: CourtTimeline): Stoppage[] => {
 	const over = tl.beats.find((b) => b.type === "gameOver");
 	if (over) {
 		out.push([over.actionStart, Math.max(over.end, tl.end), FOR_GOOD]);
+	}
+	// (And let go of before it is, decided: from then on nobody is playing,
+	// the ball bounced till the horn or not - see letUp.ts.)
+	if (tl.letUp) {
+		const { t0, t1 } = tl.letUp;
+		out.push([t0, Math.max(t1, over?.actionStart ?? t1), FOR_GOOD]);
 	}
 	for (let i = 0; i < runs.length; i++) {
 		const r = runs[i]!;

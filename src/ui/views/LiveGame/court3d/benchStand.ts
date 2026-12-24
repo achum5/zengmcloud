@@ -3,6 +3,7 @@ import { BENCH_SAT, type BenchPose, underEase } from "./benchLife.ts";
 import type { Blend } from "./evaluate.ts";
 import { type Pt, standSpot } from "./geometry.ts";
 import { ANIMS, type AnimName } from "./poses.ts";
+import { hash01 } from "./stepper.ts";
 
 // WHAT EVERYTHING ABOUT A MAN ON HIS BENCH SHARES (see scene.ts benchStates,
 // benchRing.ts, slaps.ts).
@@ -13,7 +14,13 @@ export const BENCH_EASE = 450;
 
 // The players who are not in the game, up on their feet: his own way of
 // standing there.
-export const STANDING: AnimName[] = ["ready", "crossed", "ready", "crouch"];
+const STANDING: AnimName[] = ["ready", "crossed", "ready", "crouch"];
+// (The game decided, nothing left in it to be tense about: see letUp.ts.)
+const DECIDED: AnimName[] = ["easy", "crossed", "easy", "hips", "easy"];
+export const standsHis = (pid: number, decided: boolean): AnimName =>
+	decided
+		? DECIDED[Math.floor(hash01(pid, 61) * DECIDED.length)]!
+		: STANDING[Math.abs(pid) % STANDING.length]!;
 
 const WALK = ANIMS.walk;
 export const WALK_STRIDE = WALK.kind === "cycle" ? WALK.stride : 4.6;

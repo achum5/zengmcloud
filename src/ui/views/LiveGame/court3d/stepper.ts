@@ -219,7 +219,7 @@ export type Sample = {
 // (Of the game, what stepping it goes by.)
 type Stepped = Pick<
 	CourtTimeline,
-	"tracks" | "ball" | "poss" | "cuts" | "beats" | "end"
+	"tracks" | "ball" | "poss" | "cuts" | "beats" | "end" | "letUp"
 > & { joins?: Joins };
 
 // WHERE ONE PART OF A GAME CHANGES OVER TO THE NEXT WITH THE BALL IN PLAY
@@ -1828,7 +1828,7 @@ const ballAway = (tl: Stepped) => {
 	// Each stretch of nothing but one man's plain dribble in the one hand,
 	// and something of the ball's after it.
 	const stretches: { pid: number; a: number; b: number; free: boolean }[] = [];
-	for (let k = 0; k < ball.length; ) {
+	for (let k = 0; k < ball.length;) {
 		const s = ball[k]!;
 		if (!liveDribble(s) || s.style !== "dribble" || s.still) {
 			k += 1;
@@ -1897,7 +1897,7 @@ const ballAway = (tl: Stepped) => {
 			wants.push({ t, to, d: near, sp });
 		}
 		const cuts: Cut[] = [];
-		for (let i = 0; i < wants.length; ) {
+		for (let i = 0; i < wants.length;) {
 			const w = wants[i]!;
 			let j = i + 1;
 			let tight = w.d;
@@ -2601,7 +2601,8 @@ export const sizesHimUp = (
 ) => {
 	const ball = tl.ball;
 	// (None of it over into the part the next one takes over: see Join.)
-	const till = tl.joins?.to?.t ?? Infinity;
+	// (Nor of a man nobody is on any more: see letUp.ts.)
+	const till = Math.min(tl.joins?.to?.t ?? Infinity, tl.letUp?.t0 ?? Infinity);
 	for (let k = 0; k < ball.length; k++) {
 		const s = ball[k]!;
 		if (!liveDribble(s)) {
@@ -2730,7 +2731,7 @@ export const sizesHimUp = (
 			i = go.indexOf(on) - 1;
 		}
 		let left = most;
-		for (let i = 0; i < go.length && left > 0; ) {
+		for (let i = 0; i < go.length && left > 0;) {
 			const q = go[i]!;
 			const slow = (x: At) =>
 				x.pace < SIZE_SLOW && x.far >= SIZE_MAN[0] && x.far <= SIZE_MAN[1];

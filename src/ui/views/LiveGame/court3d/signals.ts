@@ -109,7 +109,12 @@ const possessionsOf = (tl: CourtTimeline, from: number): Possession[] => {
 	const lines = tl.beats.filter((b) => b.type === "ft" || b.type === "missFt");
 	let li = 0;
 	let now: Possession | undefined;
+	// (Nor with the game given up on: see letUp.ts.)
+	const till = tl.letUp?.t0 ?? Infinity;
 	const over = () => {
+		if (now) {
+			now.t1 = Math.min(now.t1, till);
+		}
 		if (now && now.t1 > from && now.t1 - now.t0 >= 1500) {
 			out.push(now);
 		}
