@@ -18,7 +18,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 2140,
 		date: "2026-12-24",
-		text: "Online leagues that have their own server now have roles instead of permanent role links. Everyone joins with the same league link and their name, and only watches at first. The commissioner gives them a team (as GM or assistant GM) or a level (co-commissioner or mod), either by the ID on their screen or with a password that works once. The Multiplayer page shows everyone each team's GM and who has which role. Your other devices are added with a password too.",
+		text: 'Online leagues that have their own server now have roles. Everyone joins with the same league link and their name, and only watches at first. The commissioner gives them a team (as GM or assistant GM) or a role (co-commissioner or mod), by the ID on their screen or with a password that works once. The Multiplayer page shows everyone who has which team and role. The commissioner link and "Your link" are gone: a password adds your other devices too.',
 	},
 	{
 		n: 2139,
