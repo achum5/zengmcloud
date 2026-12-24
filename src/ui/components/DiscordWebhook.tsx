@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useLocal } from "../util/local.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { ActionButton } from "./ActionButton.tsx";
-import { HelpPopover } from "./HelpPopover.tsx";
+import { DiscordHelp } from "./MultiplayerHelp.tsx";
 
 // The league's news in the friends' own Discord server
 // (worker/core/sync/discord.ts): the webhook it goes to.
@@ -43,21 +43,8 @@ export const DiscordWebhook = () => {
 		>
 			<label className="form-label" htmlFor="discord-webhook">
 				Discord webhook URL
-				<HelpPopover className="ms-1" title="Discord webhook URL">
-					<p>
-						In Discord on a computer, create a Forum channel. In its settings,
-						go to Integrations &gt; Webhooks, click New Webhook, and copy its
-						URL.
-					</p>
-					<p>
-						Every team and player gets a post in the forum. Follow a post to get
-						notified about it.
-					</p>
-					<p className="mb-0">
-						News is posted while somebody in the league has the game open.
-					</p>
-				</HelpPopover>
 			</label>
+			<DiscordHelp />
 			<div className="input-group">
 				<input
 					id="discord-webhook"

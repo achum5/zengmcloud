@@ -9,6 +9,7 @@ import { g, toUI } from "../../util/index.ts";
 import { syncDebugLog } from "./debugLog.ts";
 import type { FirebaseConfig } from "./firebaseConfig.ts";
 import { seatOf } from "./keyHash.ts";
+import { deviceSaves } from "./deviceSaves.ts";
 import { COPY_FORMAT, layLeague, readOwn } from "./leagueCopy.ts";
 import { loadSyncBackend } from "./loadSyncBackend.ts";
 import type { Room } from "./roomDoor.ts";
@@ -105,6 +106,39 @@ const download = async function* (
 	}
 };
 
+// Among this device's leagues, once it's laid down.
+const listLeague = async (
+	lid: number,
+	userTid: number,
+	row: Partial<League>,
+) => {
+	const db = await connectLeague(lid);
+	const attributes: Record<string, any> = Object.fromEntries(
+		(await db.getAll("gameAttributes")).map(({ key, value }) => [key, value]),
+	);
+	const t = await db.get("teams", userTid);
+	db.close();
+	const now = new Date();
+	await idb.meta.add("leagues", {
+		created: now,
+		starred: undefined,
+		...row,
+		name: row.name ?? "Online league",
+		lid,
+		tid: userTid,
+		phaseText: "",
+		teamName: t?.name ?? "",
+		teamRegion: t?.region ?? "",
+		imgURL: t?.imgURLSmall ?? t?.imgURL,
+		heartbeatID: undefined,
+		heartbeatTimestamp: undefined,
+		difficulty: unwrapGameAttribute(attributes as any, "difficulty"),
+		startingSeason: attributes.startingSeason,
+		season: attributes.season,
+		lastPlayed: now,
+	});
+};
+
 const layDown = async (
 	room: Room,
 	{
@@ -149,33 +183,8 @@ const layDown = async (
 			}
 		}
 
-		const db = await connectLeague(lid);
-		const attributes: Record<string, any> = Object.fromEntries(
-			(await db.getAll("gameAttributes")).map(({ key, value }) => [key, value]),
-		);
-		const t = await db.get("teams", userTid);
-		db.close();
 		const about = await room.readAbout();
-		const now = new Date();
-		const league: League = {
-			name: about?.name ?? "Online league",
-			created: now,
-			starred: undefined,
-			...row,
-			lid,
-			tid: userTid,
-			phaseText: "",
-			teamName: t?.name ?? "",
-			teamRegion: t?.region ?? "",
-			imgURL: t?.imgURLSmall ?? t?.imgURL,
-			heartbeatID: undefined,
-			heartbeatTimestamp: undefined,
-			difficulty: unwrapGameAttribute(attributes as any, "difficulty"),
-			startingSeason: attributes.startingSeason,
-			season: attributes.season,
-			lastPlayed: now,
-		};
-		await idb.meta.add("leagues", league);
+		await listLeague(lid, userTid, { name: about?.name, ...row });
 		return lid;
 	} catch (error) {
 		await deleteDB(`league${lid}`);
@@ -234,7 +243,7 @@ const getAgain = async (link: Link, conditions: Conditions) => {
 	await idb.cache.flush();
 	const lid = g.get("lid");
 	const row = await idb.meta.get("leagues", lid);
-	return await layDown(
+	const now = await layDown(
 		await openRoom(link),
 		{
 			code: link.code,
@@ -244,6 +253,8 @@ const getAgain = async (link: Link, conditions: Conditions) => {
 		},
 		conditions,
 	);
+	await deviceSaves.move(lid, now);
+	return now;
 };
 
 // The open league, downloaded again as a league of its own, with what this
@@ -261,6 +272,33 @@ export const getLeagueAgain = async (
 		return await getting;
 	} catch (error) {
 		gettingAgain.delete(lid);
+		throw error;
+	}
+};
+
+const inOrder = async function* (pieces: Uint8Array[]) {
+	yield* pieces;
+};
+
+// One of the open league's saves on this device, as a league of its own.
+export const openDeviceSave = async (id: string): Promise<number> => {
+	const found = await deviceSaves.get(id);
+	if (!found) {
+		throw new Error("That save is gone.");
+	}
+	const { save, pieces } = found;
+	const lid = await getNewLeagueLid();
+	const { userTid } = save;
+	try {
+		await layLeague({ lid, pieces: inOrder(pieces), userTid });
+		const from = await idb.meta.get("leagues", save.lid);
+		await listLeague(lid, userTid, {
+			name: `${save.name} (${save.text})`,
+			syncServerBefore: from?.syncCode ?? from?.syncServerBefore,
+		});
+		return lid;
+	} catch (error) {
+		await deleteDB(`league${lid}`);
 		throw error;
 	}
 };

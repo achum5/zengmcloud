@@ -55,12 +55,14 @@ def nearby():
 PLACE = sys.argv[2] if len(sys.argv) > 2 else nearby()
 
 LABEL = "bbgm-leagues"
+ACTIVATED = "bbgm-activated"
 NAME = "Basketball GM leagues"
 
 FIREBASE = "https://firebase.googleapis.com"
 RULES = "https://firebaserules.googleapis.com/v1"
 IDENTITY = "https://identitytoolkit.googleapis.com"
 DOCUMENTS = "https://firestore.googleapis.com/v1"
+PROJECTS = "https://cloudresourcemanager.googleapis.com/v3"
 RUN = "https://run.googleapis.com/v2"
 
 # What the server runs on: Node, as its makers put it out. (What it runs there
@@ -294,6 +296,56 @@ def add_billing(project):
             "anything. You can ask for that yourself:\n"
             "https://console.cloud.google.com/billing/budgets)"
         )
+
+
+# A new Google account is on a free trial, and Google stops all of it after 90
+# days unless its owner presses Activate. Only they can, and nothing Google
+# answers here says whether they have: so they say so, once for each card.
+def end_trial(project):
+    # (Not when trying this file out: nobody is there to answer.)
+    if os.environ.get("BBGM_PROJECT"):
+        return
+    account = gcloud(
+        "billing",
+        "projects",
+        "describe",
+        project,
+        f"--billing-project={project}",
+        "--format=value(billingAccountName.basename())",
+    )
+    labels = json.loads(
+        gcloud("projects", "describe", project, "--format=json(labels)")
+    ).get("labels", {})
+    if labels.get(ACTIVATED) == account.lower():
+        return
+    say()
+    say("Google starts new accounts on a free trial, and stops the server when it")
+    say("ends after 90 days. So that yours stays, open this and press Activate:")
+    say(f"https://console.cloud.google.com/billing/{account}")
+    say("(No Activate button there? Then you're not on a trial.)")
+    say("You keep the free credit. After it, your card pays for anything over what's")
+    say("free each month.")
+    while typed("Then type done and press Enter: ").lower() != "done":
+        pass
+    # (Without this it only asks again the next time.)
+    try:
+        gcloud(
+            "services",
+            "enable",
+            "cloudresourcemanager.googleapis.com",
+            f"--project={project}",
+        )
+        patiently(
+            lambda: google(
+                "PATCH",
+                f"{PROJECTS}/projects/{project}?updateMask=labels",
+                project,
+                {"labels": {**labels, ACTIVATED: account.lower()}},
+            ),
+            tries=4,
+        )
+    except Refused:
+        pass
 
 
 def add_firebase(project):
@@ -733,6 +785,7 @@ def main():
     try:
         project = find_project()
         add_billing(project)
+        end_trial(project)
         add_firebase(project)
         place = add_database(project)
         publish_rules(project)
@@ -747,11 +800,6 @@ def main():
             "Run the same line again: it carries on where it stopped."
         )
 
-    say()
-    say("If you're new to Google Cloud, you're on a free trial, and Google stops the")
-    say("server when that ends. To keep it, press Activate at the top of this page")
-    say("within 90 days:")
-    say("https://console.cloud.google.com")
     say()
     say("All done. Your server is ready. Its name is:")
     say()
