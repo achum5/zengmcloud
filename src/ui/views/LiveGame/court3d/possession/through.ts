@@ -3107,11 +3107,14 @@ export const throughJumpers = (
 				fitStride(trial);
 				return driveStrideClear(tracks, tr, trial);
 			};
-			const earlierFromRest = (move: Move, earliest: number, launch: number, speed: number) =>
-				earliest < launch
-					? laterDriveLaunch(len(move), 0, speed, off, earliest, launch,
-							t => clearApproach(move, t, speed))
-					: undefined;
+			const earlierApproach = (
+				move: Move, earliest: number, launch: number, speed: number,
+				lead?: ReturnType<typeof driveLead>,
+			) => earliest < launch
+				? laterDriveLaunch(len(move), move.v0 ?? 0, speed, off, earliest, launch,
+					t => clearApproach(move, t, speed) &&
+						(!lead || lead.fit(t, 1)?.clear(tracks) === true))
+				: undefined;
 			const covered: number[] = [];
 			let fallback: ReturnType<typeof landing>;
 			let fallbackSpeed = vd;
@@ -3157,14 +3160,19 @@ export const throughJumpers = (
 			}
 			// Exhaust exits at the original start before spending idle time.
 			// A legal speed can still put the drive directly into a rotation.
-			if (!finish && covered.length && came && !reception && !A.v0 &&
+			if (!finish && covered.length && came && !reception &&
 				A.anim === "dribble" && !A.steady && A.face === undefined) {
-				const earliest = driveStart(tr, approachIndex, A, dribbleStart(ball, b));
+				// A moving start can only shift with a continuous incoming
+				// dribble that reaches the same cut at the same speed.
+				const start = dribbleStart(ball, b);
+				const lead = A.v0 ? driveLead(tr, approachIndex, A, start) : undefined;
+				const earliest = lead?.earliest ?? driveStart(tr, approachIndex, A, start);
 				for (const speed of covered) {
 					const candidate = landing(speed);
 					if (candidate) {
-						const earlier = earlierFromRest(A, earliest, A.t0, speed);
+						const earlier = earlierApproach(A, earliest, A.t0, speed, lead);
 						if (earlier !== undefined) {
+							lead?.fit(earlier, 1)?.apply();
 							A.t0 = earlier;
 							finish = candidate;
 							vd = speed;
@@ -3236,7 +3244,7 @@ export const throughJumpers = (
 											// From rest, beat the rotation by using idle dribble
 											// time. Keep the latest verified clear start.
 											if (!lead && earliest < launch) {
-												const earlier = earlierFromRest(A, earliest, launch, speed);
+												const earlier = earlierApproach(A, earliest, launch, speed);
 												if (earlier !== undefined) {
 													bestLaunch = earlier;
 													lowestPeak = runShape(distance, (off - bestLaunch) / 1000, entry, speed).vc;
