@@ -29,10 +29,13 @@ const HALF_THICK = [0.046, 0.031, 0.02] as const;
 const HALF_SHOE = 0.02;
 const TO_TOES = 0.105;
 const SHOE_UP = 0.021;
+// (His knee bends this much of the way in from where his toes point: his
+// shin's twist, some 8 degrees - see SHIN_TWIST in poses.ts.)
+const KNEE_IN = 0.14;
 
 // A leg into `out` from `i` on: his hips over (x, y), (rx, ry) out to his
 // right, `side` 1 his right leg and -1 his left, that foot at (fx, fy) and `up`
-// feet off the floor, pointing (tx, ty): his knee bends over his toes.
+// feet off the floor, pointing (tx, ty): his knee bends over his toes, KNEE_IN.
 export const legInto = (
 	out: Float64Array,
 	i: number,
@@ -68,10 +71,12 @@ export const legInto = (
 	// (How far down it his knee is, and how far out off the line.)
 	const along = (thigh * thigh - shin * shin + d2) / (2 * d);
 	const off = Math.sqrt(Math.max(0, thigh * thigh - along * along));
-	// (Out over his toes, square to that line.)
-	const k = (tx * dx + ty * dy) / d2;
-	const ox = tx - dx * k;
-	const oy = ty - dy * k;
+	// (Out over his toes, or near it, square to that line.)
+	const bx = tx - rx * side * KNEE_IN;
+	const by = ty - ry * side * KNEE_IN;
+	const k = (bx * dx + by * dy) / d2;
+	const ox = bx - dx * k;
+	const oy = by - dy * k;
 	const oz = -dz * k;
 	const o = off / Math.max(1e-6, Math.sqrt(ox * ox + oy * oy + oz * oz));
 	out[i] = hx;

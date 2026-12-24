@@ -232,9 +232,10 @@ const EVENED = 0.75;
 const EVENED_PACE = [1.2, 3] as const;
 // (And a foot that comes down well out ahead of the other may come down past
 // it to the far side, so much of a foot for each past the first of these: as a
-// man walks on over his shoulder. Beside it, never.)
+// man walks on over his shoulder, a few inches at most. Beside it, never.)
 const PAST_FROM = 0.5;
 const PAST_OF = 0.5;
+const PAST_MOST = 0.1;
 const GETS_OVER = 500;
 // (Strolling, the ball dead, his feet land as people's do: four inches or so
 // from one to the other across his line, each turned out 7 degrees.)
@@ -3698,7 +3699,10 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						by,
 						rr,
 						mode === "walk"
-							? least - PAST_OF * Math.max(0, on - PAST_FROM * scale)
+							? Math.max(
+									-PAST_MOST * scale,
+									least - PAST_OF * Math.max(0, on - PAST_FROM * scale),
+								)
 							: least,
 					);
 				}
