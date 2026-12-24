@@ -376,7 +376,7 @@ import {
 	toFooting,
 	weightShared,
 } from "./moves/footing.ts";
-import { footAhead, slideStep, strideOwn } from "./moves/slides.ts";
+import { footAhead, footStrays, slideStep, strideOwn } from "./moves/slides.ts";
 import { acrossOf, heelOver, leftBehind, toesUp } from "./moves/swing.ts";
 import {
 	type Stroll,
@@ -15069,6 +15069,7 @@ const stepsIn = (
 			onBall: (at) => guardsBall(tl, tr, at),
 			ahead: (at) => footAhead(tr.pid, at),
 			uneven: (at) => strideOwn(tr.pid, at),
+			strays: (at) => footStrays(tr.pid, at),
 			stroll: (at) => strollAt(tl, tr, at),
 			// (Set with the ball in his hands: his pivot foot.)
 			held: pivotHolds(

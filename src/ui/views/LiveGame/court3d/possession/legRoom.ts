@@ -174,6 +174,8 @@ const CLEAR = 0.4;
 // up or down right by the other has only so much room to go round.)
 const ROUND_MOST = 0.6;
 const ROUND_GAIN = 2;
+// (Going on the way he faces, within some 45 degrees.)
+const OWN_SIDE = 0.7;
 // How far out of its way (feet), at most - halfway through - a foot swung from
 // (sx, sy) to (nx, ny), pointing `nYaw` there, goes round the other, down at
 // (ox, oy): into OWN_ROUND.
@@ -204,16 +206,20 @@ export const roundOwn = (
 	if (Math.abs(off) >= CLEAR) {
 		return;
 	}
+	const own = foot === undefined ? 0 : foot === 0 ? -1 : 1;
+	// (How much of the way square to its own is out to its side of him: his
+	// left, (sin, -cos) of the way he faces as it comes down.)
+	const out = (Math.sin(nYaw) * wx - Math.cos(nYaw) * wy) * own;
 	// (Straight through it: round its own side of him - out to his right
-	// for the right foot.)
-	if (Math.abs(off) < 0.02) {
-		const own = foot === undefined ? 0 : foot === 0 ? -1 : 1;
-		// (His left, (sin, -cos) of the way he faces as it comes down.)
-		const side =
-			Math.sign((Math.sin(nYaw) * wx - Math.cos(nYaw) * wy) * own) || 1;
+	// for the right foot. And so, going on the way he faces, wherever it
+	// would pass: a step that lands across the line under him goes by the leg
+	// he is on outside it, as it hangs from his hip - not in through that
+	// leg to the far side of it.)
+	if (Math.abs(off) < 0.02 || Math.abs(out) > OWN_SIDE) {
+		const side = Math.sign(out) || 1;
 		wx *= side;
 		wy *= side;
-		off = 0;
+		off *= side;
 	} else if (off < 0) {
 		wx = -wx;
 		wy = -wy;
