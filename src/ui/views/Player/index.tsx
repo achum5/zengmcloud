@@ -136,6 +136,7 @@ const Player2 = ({
 	canChangeProgs,
 	customMenu,
 	draftStatus,
+	faBoard,
 	events,
 	feats,
 	jerseyNumberInfos,
@@ -425,6 +426,7 @@ const Player2 = ({
 				currentSeason={currentSeason}
 				// (The college side: the numbers he wore at his schools.)
 				draftStatus={draftStatus}
+				faBoard={faBoard}
 				jerseyNumberInfos={
 					collegeSide ? (collegeJerseyNumberInfos ?? []) : jerseyNumberInfos
 				}

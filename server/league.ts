@@ -5,6 +5,7 @@
 // (play), whose changes come back ready to be saved as the next versions. A
 // copy whose changes couldn't be saved is thrown away and opened again.
 
+import { LOTTERY_LEAD_MS, lotteryOver } from "../src/common/draftTimes.ts";
 import { createHash, randomInt } from "node:crypto";
 import { gunzip, gzip } from "node:zlib";
 import { promisify } from "node:util";
@@ -65,7 +66,12 @@ import {
 	type SimDayClaimDoc,
 } from "../src/worker/core/sync/simDayClaimPolicy.ts";
 import { setServerFence } from "../src/worker/core/sync/simDayFence.ts";
+import { setDraftBoardsAsker } from "../src/worker/core/sync/draftBoard.ts";
 import { setFaBoardsAsker } from "../src/worker/core/sync/faBoard.ts";
+import {
+	setLotteryShower,
+	type LotteryToShow,
+} from "../src/worker/core/sync/draftNight.ts";
 import { setNewsTaker } from "../src/worker/core/sync/tellRoom.ts";
 import {
 	COPY_FORMAT,
@@ -74,6 +80,7 @@ import {
 } from "../src/worker/core/sync/leagueCopy.ts";
 import type {
 	DraftReadyEntry,
+	DraftBoardEntry,
 	FaBoardEntry,
 } from "../src/worker/core/sync/types.ts";
 import {
@@ -105,6 +112,11 @@ let simDay: SimDayClaimDoc | undefined;
 let beingPlayed = false;
 // What there is to tell of it (news.ts), if there's anybody to tell.
 let news: Notice[] = [];
+// The lottery it held, for everybody to watch.
+let reveal: LotteryToShow | undefined;
+setLotteryShower((lottery) => {
+	reveal = lottery;
+});
 let toldHow: Pick<NotificationOpts, "discord" | "memberSchools"> | undefined;
 let told = new Set<string>();
 export const tellNews = (how: typeof toldHow) => {
@@ -122,15 +134,22 @@ const gather = async (label: string) => {
 		(!isSingleGameSimActive() || endsDay(changeset))
 	) {
 		try {
-			news.push(
-				...(await buildNotifications(label, changeset, {
-					isHost: true,
-					authorName: SERVER_NAME,
-					fromServer: true,
-					told,
-					...toldHow,
-				})),
-			);
+			const notices: Notice[] = await buildNotifications(label, changeset, {
+				isHost: true,
+				authorName: SERVER_NAME,
+				fromServer: true,
+				told,
+				...toldHow,
+			});
+			for (const notice of notices) {
+				if (reveal && notice.path === "draft_lottery") {
+					notice.notBefore = lotteryOver(
+						Date.now() + LOTTERY_LEAD_MS,
+						reveal.picks,
+					);
+				}
+			}
+			news.push(...notices);
 		} catch (error) {
 			// (The league goes on without.)
 			console.error("Its news couldn't be made", error);
@@ -209,11 +228,13 @@ const newUndoLog = () => {
 
 // What the game asks a device's listeners, the room is asked here: whether
 // every team has readied up for a stop (a stop in front of the league), with
-// auto play there to play it, and which free agents each team is after.
+// auto play there to play it, and which free agents and prospects each team is
+// after.
 export const askTheRoom = (
 	room: {
 		readyUps(): Promise<Record<string, DraftReadyEntry | null>>;
 		faBoards(): Promise<Record<string, FaBoardEntry | null>>;
+		draftBoards(): Promise<Record<string, DraftBoardEntry | null>>;
 	},
 	autoPlayOn: () => boolean,
 ) => {
@@ -230,6 +251,7 @@ export const askTheRoom = (
 			stop.kind === "day" && autoPlayOn() && everyTeamReadyFor(stop, ready),
 	);
 	setFaBoardsAsker(() => room.faBoards());
+	setDraftBoardsAsker(() => room.draftBoards());
 };
 
 const stores = () => [...(idb.league as any).objectStoreNames] as string[];
@@ -436,6 +458,7 @@ export type Played = {
 	// Which of the day's games have been simmed by now, if any just were.
 	simDay?: SimDayClaimDoc;
 	news: Notice[];
+	reveal?: LotteryToShow;
 	// It couldn't go on: a GM's device is playing one of the day's games.
 	beingPlayed?: boolean;
 };
@@ -464,6 +487,7 @@ export const play = async (
 	beingPlayed = false;
 	news = [];
 	told = new Set();
+	reveal = undefined;
 	let daysLeft: number | undefined;
 	const phase = g.get("phase");
 	sim.playOneDayAtATime((days) => {
@@ -518,6 +542,7 @@ export const play = async (
 		records,
 		games,
 		news,
+		...(reveal ? { reveal } : {}),
 		...(rest ? { rest } : {}),
 		...(simDay !== before ? { simDay } : {}),
 		beingPlayed,

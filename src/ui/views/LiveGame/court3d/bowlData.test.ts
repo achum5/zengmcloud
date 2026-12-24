@@ -528,7 +528,7 @@ describe("the real buildings", () => {
 			});
 		// The game's own copy, whatever its seats.
 		assert.strictEqual(school({ building: "college2" }), "college2");
-		assert.strictEqual(collegeBuilding("college2")!.board, "cube");
+		assert.strictEqual(collegeBuilding("college2")!.board, "campus");
 		// Its branded copy: a key of its own, that building's boards.
 		const key = school({
 			building: "chaifetz",
@@ -565,9 +565,11 @@ describe("the real buildings", () => {
 
 	test("each college building built, its light baked, bigger as the tier goes up", async () => {
 		const fs = await import(/* @vite-ignore */ "node:fs" as string);
-		// (The smallest of the size above's: each of this size's smaller.)
+		// (The biggest of the size above's: each of this size's smaller. Not the
+		// smallest, two real buildings either side of a line can be 300 seats
+		// apart: Allen Fieldhouse is just over 15,000.)
 		let last = Infinity;
-		let least = Infinity;
+		let most = Infinity;
 		let at = 0;
 		const all = Object.entries(COLLEGE_BOWLS).sort(
 			(a, b) => a[1].tier - b[1].tier,
@@ -586,13 +588,14 @@ describe("the real buildings", () => {
 				bowl.anchors.catwalk + (bowl.anchors.roof < 40 ? 0 : 10),
 			);
 			if (tier !== at) {
-				last = least;
+				last = most;
+				most = 0;
 				at = tier;
 			}
 			// (Each one's rows counted off photos, not its seats set: the Reilly
 			// Center's come out a tenth more than Reese Court's.)
 			assert.isBelow(bowl.seats, last * 1.15);
-			least = Math.min(least, bowl.seats);
+			most = Math.max(most, bowl.seats);
 		}
 	});
 
@@ -635,7 +638,7 @@ describe("the real buildings", () => {
 		}
 	});
 
-	test("TD Garden: the Loge's 23 rows, the Balcony's 15, the boxes, the Rafters out over the Balcony under their canopy, the roof's vaults", async () => {
+	test("TD Garden: the Loge's 23 rows behind two on the floor's risers, the Balcony's 15, the boxes, the Rafters out over the Balcony under their canopy, the roof's vaults", async () => {
 		const bowl = await load("bowl-garden.bin");
 		const a = bowl.anchors;
 		const u = bowl.unit;
@@ -658,7 +661,7 @@ describe("the real buildings", () => {
 				upperRows.add(Math.round(z * 2));
 			}
 		}
-		assert.strictEqual(lowerRows.size, 23);
+		assert.strictEqual(lowerRows.size, 25);
 		assert.strictEqual(upperRows.size, 15);
 		// (The bar's stools and the Rafters' benches, round all but the near
 		// side.)

@@ -1,6 +1,7 @@
 import DraftClass from "./DraftClass.tsx";
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import type { View } from "../../../common/types.ts";
+import { DraftBoard, useDraftBoard } from "../../components/DraftBoard.tsx";
 import { MoreLinks } from "../../components/MoreLinks.tsx";
 import { useLocal } from "../../util/local.ts";
 
@@ -8,6 +9,7 @@ import { useLocal } from "../../util/local.ts";
 // prospect's full detail (Alex, 2026-12-08).
 const DraftScouting = ({
 	collegeLevel,
+	draftBoard,
 	draftYears,
 	fantasyDraft,
 	players,
@@ -21,6 +23,7 @@ const DraftScouting = ({
 		"godMode",
 	]);
 
+	const board = useDraftBoard(draftBoard);
 	const noDraft = draftType === "freeAgents";
 
 	useTitleBar({
@@ -46,7 +49,18 @@ const DraftScouting = ({
 	return (
 		<>
 			<MoreLinks type="draft" page="draft_scouting" draftType={draftType} />
+			<DraftBoard
+				{...board}
+				challengeNoRatings={challengeNoRatings}
+				season={season}
+				rankable={players.map(({ ovr, pot, skills, pos, ...p }) => ({
+					...p,
+					ratings: { ovr, pot, skills, pos },
+					draftYear: season,
+				}))}
+			/>
 			<DraftClass
+				board={draftBoard ? board : undefined}
 				challengeNoRatings={challengeNoRatings}
 				collegeLevel={collegeLevel}
 				fantasyDraft={fantasyDraft}

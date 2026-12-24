@@ -125,7 +125,7 @@
 #     within) nothing of it so far each way from its middle at each distance
 #     back: two stands with a floor between them; panel (a low front before each
 #     row, or the first panelRows), kind (None: no seats, only the steps),
-#     seatW (as a deck's), stepMat (with within: its aisles' floors),
+#     seatW (as a deck's), stepMat (with within or bent: its aisles' floors),
 #     mats (its floors', its fronts'), rail (ft, material, so
 #     far back if not all the way: down each side), foot (what its steps
 #     stand on, if not the floor).
@@ -1664,7 +1664,7 @@ def build(k, spec):
                 l0, l1 = (-e0 if a0 == -e else a0), (e0 if a1 == e else a1)
                 h0, h1 = (-e1 if a0 == -e else a0), (e1 if a1 == e else a1)
                 p0, p1, p2, p3 = pick(r, l0), pick(r, l1), pick(r + 1, h1), pick(r + 1, h0)
-                face("concreteL" if aisle else top, [q3(*p0, z), q3(*p1, z), q3(*p2, z), q3(*p3, z)], (0, 0, 1))
+                face(bl.get("stepMat", "concreteL") if aisle else top, [q3(*p0, z), q3(*p1, z), q3(*p2, z), q3(*p3, z)], (0, 0, 1))
                 face(front, [q3(*p0, zb), q3(*p1, zb), q3(*p1, z), q3(*p0, z)], (*f, 0))
                 if aisle:
                     continue
@@ -1672,9 +1672,10 @@ def build(k, spec):
                 b0, b1 = pick(r + 1, a0), pick(r + 1, a1)
                 ln = math.hypot(b1[0] - b0[0], b1[1] - b0[1])
                 ta, tb = (b1[0] - b0[0]) / ln, (b1[1] - b0[1]) / ln
-                n = int((ln - 0.3) / SW)
+                sw = bl.get("seatW", SW)
+                n = int((ln - 0.3) / sw)
                 for j in range(n):
-                    t = ln / 2 + (j - (n - 1) / 2) * SW
+                    t = ln / 2 + (j - (n - 1) / 2) * sw
                     x, y, _ = q3(b0[0] + ta * t + tb * 1.0, b0[1] + tb * t - ta * 1.0, 0)
                     seats.append((x, y, z + 1.45, f[0] * ta + a_[0] * tb, f[1] * ta + a_[1] * tb, sat))
             for s in (-1, 1):

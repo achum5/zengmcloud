@@ -2,7 +2,10 @@ import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import type { TradeTeams } from "../../common/types.ts";
 import { tradeTeamsOf } from "../../common/hashSavedTrade.ts";
-import { getOffers as getOffersBetweenGms } from "../core/trade/offers.ts";
+import {
+	getOffers as getOffersBetweenGms,
+	offerEndsAt,
+} from "../core/trade/offers.ts";
 import isUntradable from "../core/trade/isUntradable.ts";
 import makeItWork from "../core/trade/makeItWork.ts";
 import summary from "../core/trade/summary.ts";
@@ -189,7 +192,11 @@ export const addInlinePlayerInfo = <T extends AugmentedOffer>(offer: T) => {
 const getGmOffers = async () => {
 	const userTid = g.get("userTid");
 	const mine = (await getOffersBetweenGms())
-		.map(({ hash }) => ({ hash, teams: tradeTeamsOf(hash) }))
+		.map((offer) => ({
+			hash: offer.hash,
+			endsAt: offerEndsAt(offer),
+			teams: tradeTeamsOf(offer.hash),
+		}))
 		.filter(({ teams }) => teams.some(({ tid }) => tid === userTid))
 		.reverse();
 	const augmented = await augmentOffers(
@@ -198,6 +205,7 @@ const getGmOffers = async () => {
 	return augmented.map((offer, i) => ({
 		...addInlinePlayerInfo(offer),
 		hash: mine[i]!.hash,
+		endsAt: mine[i]!.endsAt,
 		yours: mine[i]!.teams[0].tid === userTid,
 	}));
 };

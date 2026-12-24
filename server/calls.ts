@@ -20,6 +20,7 @@ import {
 import type { Conditions } from "../src/common/types.ts";
 import api from "../src/worker/api/index.ts";
 import { isPlayoffDayAdvanceCall } from "../src/worker/core/sync/actionLabels.ts";
+import { draftBoardEntry } from "../src/worker/core/sync/draftBoard.ts";
 import { boardEntry } from "../src/worker/core/sync/faBoard.ts";
 import {
 	onePickCap,
@@ -40,6 +41,7 @@ import {
 import { trade } from "../src/worker/core/index.ts";
 import type {
 	DraftReadyEntry,
+	DraftBoardEntry,
 	FaBoardEntry,
 } from "../src/worker/core/sync/types.ts";
 import { idb } from "../src/worker/db/index.ts";
@@ -76,13 +78,29 @@ export type Heard = Order & { call?: ServerCall };
 
 export type Asked = { said: Said[]; goTo?: string };
 
+// A team has one board. (A device's of before was kept by the device.)
+const putTheirs = <T extends { tid: number }>(
+	changed: Record<string, T | null>,
+	there: Record<string, T | null>,
+	entry: T | null,
+) => {
+	const tid = g.get("userTid");
+	for (const [key, other] of Object.entries({ ...there, ...changed })) {
+		if (other?.tid === tid) {
+			changed[key] = null;
+		}
+	}
+	changed[`team${tid}`] = entry;
+};
+
 // What the teams have put up beside the league itself: their ready-ups, and
-// the free agents they are after. What a move changes of them (by where the
+// the free agents and the prospects they are after. What a move changes of them (by where the
 // room keeps it) goes in with the rest it changed.
 export class Boards {
 	readonly ready: Record<string, DraftReadyEntry | null> = {};
 	readonly wanted: Record<string, FaBoardEntry | null> = {};
-	private room: Pick<Room, "readyUps" | "faBoards">;
+	readonly picks: Record<string, DraftBoardEntry | null> = {};
+	private room: Pick<Room, "readyUps" | "faBoards" | "draftBoards">;
 
 	constructor(room: Boards["room"]) {
 		this.room = room;
@@ -108,17 +126,17 @@ export class Boards {
 		for (const key of Object.keys(await this.room.faBoards())) {
 			this.wanted[key] = null;
 		}
+		for (const key of Object.keys(await this.room.draftBoards())) {
+			this.picks[key] = null;
+		}
 	}
 
 	async setWanted(entry: FaBoardEntry | null) {
-		const tid = g.get("userTid");
-		const there = { ...(await this.room.faBoards()), ...this.wanted };
-		for (const [key, other] of Object.entries(there)) {
-			if (other?.tid === tid) {
-				this.wanted[key] = null;
-			}
-		}
-		this.wanted[`team${tid}`] = entry;
+		putTheirs(this.wanted, await this.room.faBoards(), entry);
+	}
+
+	async setPicks(entry: DraftBoardEntry | null) {
+		putTheirs(this.picks, await this.room.draftBoards(), entry);
 	}
 }
 
@@ -296,8 +314,14 @@ const INSTEAD: Record<
 		);
 		return { ok: true };
 	},
-	"main.faBoardSet": async (pids, name, boards) => {
-		await boards.setWanted(boardEntry(pids, { tid: g.get("userTid"), name }));
+	"main.draftBoardSet": async (pids, name, boards) => {
+		await boards.setPicks(
+			draftBoardEntry(pids, { tid: g.get("userTid"), name }),
+		);
+		return { ok: true };
+	},
+	"main.faBoardSet": async (wants, name, boards) => {
+		await boards.setWanted(boardEntry(wants, { tid: g.get("userTid"), name }));
 		return { ok: true };
 	},
 };

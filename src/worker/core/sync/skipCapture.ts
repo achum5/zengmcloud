@@ -286,6 +286,7 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"realGearListed",
 	"schoolInfoListed",
 	// Cloud-only write of this team's free-agency board (no league data).
+	"draftBoardSet",
 	"faBoardSet",
 	// Which of this device's teams it controls (userTid). userTid is per-device
 	// and never synced (see the changeset NEVER_SYNC set), so - unlike the general

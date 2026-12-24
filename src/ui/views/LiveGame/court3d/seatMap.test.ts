@@ -130,6 +130,44 @@ describe("a building's sections, rows and seats", () => {
 		assert.lengthOf(fewer.spare, 3 * ACROSS);
 	});
 
+	test("risers in front of it said to be its, each row its own", () => {
+		// (Two rows off to its side, as high as its first ones.)
+		const seat = [...bowl.seat];
+		const ROW = [71, 73.8];
+		for (const [r, y] of ROW.entries()) {
+			for (let i = 0; i < ACROSS; i++) {
+				seat.push(
+					(60 + (i - (ACROSS - 1) / 2) * 1.7) / bowl.unit,
+					y / bowl.unit,
+					(3 + r * 0.8) / bowl.unit,
+					-32767 / 2,
+				);
+			}
+		}
+		const more: Seats = {
+			seats: seat.length / 4,
+			seat: Int16Array.from(seat, Math.round),
+			unit: bowl.unit,
+		};
+		const rows = (floor: string) =>
+			seatSections(
+				more,
+				[
+					{ name: "8", x: 47, y: 85, z: 9 },
+					{ name: "8", x: 60, y: 71, z: 3 },
+				],
+				{ left: false, sections: new Map([["8", parseRows(floor)]]) },
+			).find((s) => s.name === "8")!.rows;
+		assert.deepEqual(
+			rows("A-B/1-6").map((r) => [r.name, r.seats[0]! >= bowl.seats]),
+			[
+				["A", true],
+				["B", true],
+				...["1", "2", "3", "4", "5", "6"].map((n) => [n, false]),
+			],
+		);
+	});
+
 	test("every real building's rows are ones of its sections, each once, with seats in them", () => {
 		for (const key of Object.keys(ARENA_BOWLS)) {
 			const real = realRows(key);

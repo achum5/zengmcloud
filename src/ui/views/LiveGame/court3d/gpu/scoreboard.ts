@@ -44,7 +44,8 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // boards over the bowl's corners (scoreboard.py's build_corners); Cleveland's
 // four big screens leaning in, in an open frame (its build_lean);
 // Charlotte's eight-sided ones, honeycombs between them (its build_comb);
-// Boston's cube, the building's name standing on it (its build_garden); New
+// Boston's four leaning screens under two round rings, the building's name on
+// top (its build_garden); New
 // York's, its faces bowed, a ring with the name on it over them (its
 // build_drum); Los Angeles's one screen right round, the name's ring over it,
 // two big ones over an end (its build_round); San Francisco's four bowed ones
@@ -100,7 +101,11 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // back, upright, each the picture between a panel per team over the score, a
 // small one on an end's wall (its build_slab); Levien Gymnasium's none over the
 // floor, two big screens on one end's wall and an old scoreboard of bulbs on the
-// other's (its build_gym).
+// other's (its build_gym); Allen Fieldhouse's four over a painted case of digits,
+// the team's name in letters standing on top, four more in under it, a wide one on
+// the walls across two of the upper corners (its build_marquee). The four-sided
+// one again, at a college's sizes: a big building's, Rupp Arena's, Cameron
+// Indoor's (its CUBES).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -141,6 +146,10 @@ export const BUILDING_BOARDS = [
 	"hood",
 	"slab",
 	"gym",
+	"marquee",
+	"campus",
+	"campusLarge",
+	"campusSmall",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -311,15 +320,15 @@ export const parseBoard = (buf: ArrayBuffer): BoardData => {
 // its v when scoreboard.py's export is run again: the browser keeps the old
 // one otherwise).
 const FILES: Record<BoardFile, number> = {
-	cube: 1,
-	tower: 1,
-	halo: 1,
-	ring: 1,
-	wide: 1,
+	cube: 2,
+	tower: 2,
+	halo: 2,
+	ring: 2,
+	wide: 2,
 	corners: 1,
 	lean: 2,
-	comb: 1,
-	garden: 1,
+	comb: 2,
+	garden: 2,
 	drum: 1,
 	round: 1,
 	bay: 1,
@@ -352,10 +361,14 @@ const FILES: Record<BoardFile, number> = {
 	clocks: 1,
 	hoop: 1,
 	barrel: 1,
-	block: 1,
+	block: 2,
 	oval: 1,
-	tiers: 1,
+	tiers: 2,
 	cushion: 1,
+	campus: 1,
+	campusLarge: 1,
+	campusSmall: 1,
+	marquee: 2,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {
