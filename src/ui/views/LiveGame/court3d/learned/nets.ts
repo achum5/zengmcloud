@@ -238,17 +238,16 @@ export type Settings = {
 	// - goOn.ts; GO_ON_W if unsaid, 0 off.)
 	goOnW?: number;
 	// (A man coming off a screen off the ball looked to as NBA ones were -
-	// offLook.ts: 0 off; and what the action plan's screens off the ball are
-	// weighed by, by who each is for.)
+	// offLook.ts: 0 off.)
 	offLook?: number;
-	offLean?: {
-		next?: number[];
-		screener?: number;
+	// (How many more screens off the ball are called than NBA teams ran in the
+	// same spots, log odds - offCall.ts; OFF_MORE if unsaid.)
+	offMore?: {
+		his?: number;
+		setter?: number;
 		other?: number;
-		kept?: number[];
+		kept?: number;
 	};
-	// (A screen off the ball goes by the ways the two are on: offWays.ts; 0 off.)
-	offWays?: number;
 	// (Mates off the ball keep apart as NBA ones: offRoom.ts; 0 off.)
 	offRoomW?: number;
 	// (Asked again while he still has it, the planner's timing is the clock
