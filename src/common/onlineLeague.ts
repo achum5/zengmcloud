@@ -54,6 +54,24 @@ export type LeagueAtDoor = {
 	hasServer: boolean;
 };
 
+// The league as its server has saved it (server/saves.ts), and the times it was
+// taken back to one of those. `kept`: for good; the others go after a month.
+export type OnlineSave = {
+	id: string;
+	at: number;
+	text: string;
+	kept?: true;
+};
+export type OnlineRewind = {
+	at: number;
+	by: string;
+	// The save it went back to, as it was called.
+	to: Pick<OnlineSave, "at" | "text">;
+	// The one of the moment before.
+	undo: string;
+};
+export type OnlineSaves = { saves: OnlineSave[]; rewinds: OnlineRewind[] };
+
 // Where the league's news goes in Discord (worker/core/sync/discord.ts).
 export type OnlineDiscord = {
 	// Its webhook, without the part that lets anybody post.

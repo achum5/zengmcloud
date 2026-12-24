@@ -5,7 +5,7 @@
 // (play), whose changes come back ready to be saved as the next versions. A
 // copy whose changes couldn't be saved is thrown away and opened again.
 
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { gunzip, gzip } from "node:zlib";
 import { promisify } from "node:util";
 import { openDB } from "@dumbmatter/idb";
@@ -426,6 +426,19 @@ export type Played = {
 	beingPlayed?: boolean;
 };
 
+const payloadsOf = async (changes: SyncChange[]) => {
+	const payloads: string[] = [];
+	for (const piece of changes.length > 0 ? queuePieces(changes) : []) {
+		let rest = piece.changes;
+		while (rest.length > 0) {
+			const part = await firstPart(rest);
+			payloads.push(part.serialized);
+			rest = part.rest;
+		}
+	}
+	return payloads;
+};
+
 export const play = async (
 	action: () => Promise<void>,
 	// By the room.
@@ -467,18 +480,8 @@ export const play = async (
 	captured.push(...(await captureChangeset()).changes);
 	await idb.cache.flush();
 
-	const payloads: string[] = [];
+	const payloads = await payloadsOf(captured);
 	const records = captured.length;
-	if (records > 0) {
-		for (const piece of queuePieces(captured)) {
-			let rest = piece.changes;
-			while (rest.length > 0) {
-				const part = await firstPart(rest);
-				payloads.push(part.serialized);
-				rest = part.rest;
-			}
-		}
-	}
 
 	const live = new Map(liveClockGames().map((game) => [game.gid, game]));
 	const games: Played["games"] = [];
@@ -612,27 +615,110 @@ export const noteSaved = async (version: number) => {
 	});
 };
 
-// Every record league mates share, for telling two copies apart.
-export const sharedRows = async (): Promise<Map<string, string>> => {
+// A record written out so that two that are the same come out the same.
+const inOrder = (_key: string, value: unknown) => {
+	if (typeof value === "number" && !Number.isFinite(value)) {
+		return `__${value}__`;
+	}
+	return value && typeof value === "object" && !Array.isArray(value)
+		? Object.fromEntries(
+				Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)),
+			)
+		: value;
+};
+
+type SharedRow = { store: string; id: number | string; row: any; text: string };
+
+async function* eachShared(): AsyncGenerator<SharedRow> {
 	await idb.cache.flush();
-	const sorted = (_key: string, v: any) =>
-		v && typeof v === "object" && !Array.isArray(v)
-			? Object.fromEntries(
-					Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)),
-				)
-			: v;
-	const out = new Map<string, string>();
 	for (const store of stores()) {
-		const rows = await (idb.league as any).getAll(store);
-		const keys = await (idb.league as any).getAllKeys(store);
+		const tx = (idb.league as any).transaction(store);
+		const [ids, rows] = await Promise.all([
+			tx.store.getAllKeys(),
+			tx.store.getAll(),
+		]);
 		for (const [i, row] of rows.entries()) {
-			if (!isDeviceLocal(store as any, keys[i])) {
-				out.set(
-					`${store} ${JSON.stringify(keys[i])}`,
-					JSON.stringify(row, sorted),
-				);
+			if (!isDeviceLocal(store as any, ids[i])) {
+				yield { store, id: ids[i], row, text: JSON.stringify(row, inOrder) };
 			}
 		}
 	}
+}
+
+const nameOf = ({ store, id }: Pick<SharedRow, "store" | "id">) =>
+	`${store} ${JSON.stringify(id)}`;
+
+// Every record league mates share, for telling two copies apart.
+export const sharedRows = async (): Promise<Map<string, string>> => {
+	const out = new Map<string, string>();
+	for await (const row of eachShared()) {
+		out.set(nameOf(row), row.text);
+	}
 	return out;
+};
+
+// The league as it was in a full copy, in place of the one that is open, and
+// what that changes, as the versions to save. Whose team is whose, and which
+// school, is the people's and not the league's: it stays as it is, but for the
+// teams and schools there weren't any of then.
+export const goBackTo = async (
+	packed: Uint8Array,
+): Promise<{ payloads: string[]; records: number }> => {
+	const now = new Map<
+		string,
+		Pick<SharedRow, "store" | "id"> & { as: string }
+	>();
+	const hash = (text: string) =>
+		createHash("sha256").update(text).digest("base64");
+	for await (const { store, id, text } of eachShared()) {
+		now.set(nameOf({ store, id }), { store, id, as: hash(text) });
+	}
+	const userTids = g.get("userTids");
+	const collegeUserSids = g.get("collegeUserSids");
+
+	await openCopy(packed);
+	const teams = new Set(
+		(await idb.cache.teams.getAll())
+			.filter(({ disabled }) => !disabled)
+			.map(({ tid }) => tid),
+	);
+	const schools = new Set(
+		(await idb.cache.schools.getAll()).map(({ sid }) => sid),
+	);
+	await league.setGameAttributes({
+		userTids: userTids.filter((tid) => teams.has(tid)),
+		...(collegeUserSids
+			? { collegeUserSids: collegeUserSids.filter((sid) => schools.has(sid)) }
+			: {}),
+	});
+	// A setting there was no row of then has one with nothing in it, by which a
+	// device goes back to what the game does without (loadGameAttributes).
+	for (const { store, id } of now.values()) {
+		if (
+			store === "gameAttributes" &&
+			(await idb.cache.gameAttributes.get(id as any)) === undefined
+		) {
+			await idb.cache.gameAttributes.put({ key: id, value: undefined } as any);
+		}
+	}
+
+	const puts: SyncChange[] = [];
+	for await (const { store, id, row, text } of eachShared()) {
+		const name = nameOf({ store, id });
+		if (now.get(name)?.as !== hash(text)) {
+			puts.push({ store: store as any, id, type: "put", value: row });
+		}
+		now.delete(name);
+	}
+	const deletes: SyncChange[] = [];
+	for (const { store, id } of now.values()) {
+		deletes.push({ store: store as any, id, type: "delete" });
+	}
+	changeTracker.reset();
+	return {
+		// (What goes, in versions before the rest: a game that is to be played
+		// again is only taken onto the schedule once it isn't there as played.)
+		payloads: [...(await payloadsOf(deletes)), ...(await payloadsOf(puts))],
+		records: puts.length + deletes.length,
+	};
 };
