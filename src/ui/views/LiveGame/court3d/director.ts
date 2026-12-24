@@ -8242,6 +8242,32 @@ class Director {
 		});
 	}
 
+	// A run tried out, and taken back if it won't do: how he is now, to be put
+	// back to. (His runs themselves, not how many: one tried can drop some he
+	// had - see dropFrom, jostles - and back at as many as before, there were
+	// gaps among them, and the whole part failed to build.)
+	private asHeWas(pid: number): () => void {
+		const tr = this.track(pid)!;
+		const moves = [...tr.moves];
+		const faces = tr.faces.length;
+		const at = this.posOf(pid);
+		const face = this.face.get(pid);
+		const free = this.free.get(pid);
+		return () => {
+			tr.moves = [...moves];
+			tr.faces.length = faces;
+			this.pos.set(pid, at);
+			if (face !== undefined) {
+				this.face.set(pid, face);
+			}
+			if (free !== undefined) {
+				this.free.set(pid, free);
+			} else {
+				this.free.delete(pid);
+			}
+		};
+	}
+
 	// On his way to meet a shot, not through the shooter. Run straight to
 	// where he meets it, the shooter going on in and up meanwhile, a man
 	// chasing the drive from behind him - or cutting across his way in -
@@ -8271,27 +8297,11 @@ class Director {
 			return { at: C, there: run(C) };
 		}
 		const G = this.posOf(d);
-		const was = {
-			moves: tr.moves.length,
-			faces: tr.faces.length,
-			face: this.face.get(d),
-			free: this.free.get(d),
-		};
-		const undo = () => {
-			tr.moves.length = was.moves;
-			tr.faces.length = was.faces;
-			this.pos.set(d, G);
-			if (was.face !== undefined) {
-				this.face.set(d, was.face);
-			}
-			if (was.free !== undefined) {
-				this.free.set(d, was.free);
-			}
-		};
+		const undo = this.asHeWas(d);
 		// No nearer him than this on the way - read off the run as it is set
 		// down, and the shooter's own - or, right on him already, no nearer
 		// than that, and clear of him within a few strides.
-		const from = Math.max(t0, was.free ?? 0);
+		const from = Math.max(t0, this.free.get(d) ?? 0);
 		const d0 = dist(G, this.posAt(shooter, from));
 		// (How far clear of that he stays - below 0, into him.)
 		const room = (there: number) => {
@@ -21957,13 +21967,7 @@ class Director {
 		}
 		// Flat out to a few feet off him, then choppy steps the rest of the
 		// way in - straight on from the one into the other.
-		const tr = this.track(d)!;
-		const was = {
-			moves: tr.moves.length,
-			faces: tr.faces.length,
-			face: this.face.get(d),
-			free: this.free.get(d),
-		};
+		const undo = this.asHeWas(d);
 		let broke = this.go(d, brk, sees, pace, "run", undefined, {
 			effort: BURST,
 			onto: CLOSE_CHOP,
@@ -21977,17 +21981,7 @@ class Director {
 		// plays the shot from there (see crashTheGlass).
 		const by = release + CLOSE_QUIT_BY;
 		if (there > by + 50) {
-			tr.moves.length = was.moves;
-			tr.faces.length = was.faces;
-			this.pos.set(d, G);
-			if (was.face !== undefined) {
-				this.face.set(d, was.face);
-			}
-			if (was.free !== undefined) {
-				this.free.set(d, was.free);
-			} else {
-				this.free.delete(d);
-			}
+			undo();
 			const start = Math.max(sees, this.free.get(d) ?? 0);
 			// (Only free to go once it is all but gone: he doesn't - he plays
 			// the shot from where he is.)
@@ -22105,13 +22099,7 @@ class Director {
 				return false;
 			}
 		}
-		const tr = this.track(d)!;
-		const was = {
-			moves: tr.moves.length,
-			faces: tr.faces.length,
-			face: this.face.get(d),
-			free: this.free.get(d),
-		};
+		const undo = this.asHeWas(d);
 		const at = this.go(d, A, sees, pace, "run", undefined, {
 			effort: BURST,
 			onto: FLY_SHOT_ON,
@@ -22121,17 +22109,7 @@ class Director {
 			outAt !== undefined &&
 			dist(this.posAt(d, release, false, true), P) < ROOM_FT[3] - 0.2
 		) {
-			tr.moves.length = was.moves;
-			tr.faces.length = was.faces;
-			this.pos.set(d, G);
-			if (was.face !== undefined) {
-				this.face.set(d, was.face);
-			}
-			if (was.free !== undefined) {
-				this.free.set(d, was.free);
-			} else {
-				this.free.delete(d);
-			}
+			undo();
 			return false;
 		}
 		// (Out to one side of him on purpose: not a corner to cut - see
@@ -22882,10 +22860,18 @@ class Director {
 		// from the end of them, he is still short of it - over the runs that
 		// take him there, the last of them that start short of it. Not back
 		// past where he was put on the floor from somewhere else - on for
-		// somebody -: what he ran before he came off is long over.)
+		// somebody -: what he ran before he came off is long over. Nor, put
+		// back about where he came off, past when he came on: minutes of his
+		// runs went, and a trip then taken back - see takeBack.ts - had none
+		// of them to put back.)
+		const on = Math.max(
+			tr.shown.findLast(([, on]) => on)?.[0] ?? -Infinity,
+			this.T - MARK_BACK,
+		);
 		let k = tr.moves.length - 1;
 		while (
 			k > 0 &&
+			tr.moves[k - 1]!.t1 >= on &&
 			(tr.moves[k]!.from.x - S.x) * dir > 0 &&
 			dist(tr.moves[k - 1]!.to, tr.moves[k]!.from) < PUT_ELSEWHERE
 		) {
@@ -22896,7 +22882,7 @@ class Director {
 			return false;
 		}
 		let at = free;
-		for (let q = free; q >= m.t0; q -= LEVEL_STEP) {
+		for (let q = free; q >= Math.max(m.t0, on); q -= LEVEL_STEP) {
 			if ((this.posAt(pid, q).x - S.x) * dir <= 0) {
 				at = Math.min(free, q + LEVEL_STEP);
 				break;
