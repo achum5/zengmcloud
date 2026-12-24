@@ -48,7 +48,7 @@ const PickSave = ({
 }: {
 	id: string;
 	label: string;
-	help?: string;
+	help: string;
 	button: string;
 	saves: { id: string; at: number; text: string }[];
 	running: boolean;
@@ -61,11 +61,9 @@ const PickSave = ({
 		<div className="mb-3">
 			<label className="form-label" htmlFor={id}>
 				{label}
-				{help === undefined ? null : (
-					<HelpPopover className="ms-1" title={label}>
-						{help}
-					</HelpPopover>
-				)}
+				<HelpPopover className="ms-1" title={label}>
+					{help}
+				</HelpPopover>
 			</label>
 			<div className="input-group">
 				<select
@@ -152,7 +150,9 @@ export const Rewind = ({ saves, rewinds }: OnlineSaves) => {
 										{relativeTime(new Date(at))}
 									</td>
 									<td>{by}</td>
-									<td>{saveName(to)}</td>
+									<td className="text-wrap" title={saveName(to)}>
+										{to.text}
+									</td>
 									{mpCommissioner ? (
 										<td>
 											{i === 0 && undo ? (
@@ -188,7 +188,8 @@ export const DeviceSaves = () => {
 	useEffect(() => {
 		let left = false;
 		void (async () => {
-			const now = await toWorker("main", "getDeviceSaves", undefined);
+			const now =
+				lid === undefined ? [] : await toWorker("main", "getDeviceSaves", lid);
 			if (!left) {
 				setSaves(now);
 			}
@@ -202,7 +203,8 @@ export const DeviceSaves = () => {
 		<PickSave
 			id="device-saves"
 			label="Saves on this device"
-			button="Open as a new league"
+			help="A copy of the league from then, kept by this device. It opens as a new league of your own."
+			button="Open"
 			saves={saves}
 			running={running}
 			onPick={(id) => {

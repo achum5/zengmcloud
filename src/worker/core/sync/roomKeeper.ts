@@ -371,8 +371,6 @@ const saveHere = async (keep: Keeping) => {
 	);
 };
 
-export const getDeviceSaves = () => deviceSaves.of(g.get("lid"));
-
 // A league record changed by the keeper itself: sent like an edit of the GM's.
 const edit = async (change: () => Promise<void>) => {
 	const turn = await beginEdit();
@@ -526,7 +524,7 @@ const tick = async (keep: Keeping) => {
 		await room.sayHere(tid, await resolveSyncLocalName());
 		await lookAround(keep);
 	}
-	if (leagueServer() && !keep.saves) {
+	if (simmedByServer() && !keep.saves) {
 		keep.saves = { saves: [], rewinds: [] };
 		keep.stops.push(
 			room.onSaves((saves) => {

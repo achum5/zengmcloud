@@ -217,7 +217,6 @@ import {
 import {
 	connectDiscord,
 	disconnectDiscord,
-	getDeviceSaves,
 	keepRoom,
 	letGoOfTeam,
 	readyForLink,
@@ -225,6 +224,7 @@ import {
 	takeTeam,
 	whoIsHere,
 } from "../core/sync/roomKeeper.ts";
+import { deviceSaves } from "../core/sync/deviceSaves.ts";
 import { startOnServer } from "../core/sync/serverStart.ts";
 import { inOnlineLeague } from "../core/sync/inOnlineLeague.ts";
 import { resetSingleGameSims } from "../core/sync/afterActionHook.ts";
@@ -9605,7 +9605,7 @@ const api = {
 		lookInLeague,
 		joinLeague: whileWorkerBusy(joinLeague),
 		getLeagueAgain: whileWorkerBusy(getLeagueAgain),
-		getDeviceSaves,
+		getDeviceSaves: (lid: number) => deviceSaves.of(lid),
 		openDeviceSave: whileWorkerBusy(openDeviceSave),
 		rewindLeague: whileWorkerBusy(askServerToRewind),
 		readyForLink,
