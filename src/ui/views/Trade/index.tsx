@@ -357,6 +357,7 @@ const Trade = (props: View<"trade">) => {
 	const {
 		challengeNoRatings,
 		challengeNoTrades,
+		draftTrades,
 		gameOver,
 		mpSyncServer,
 		otherTeamsWantToHire,
@@ -368,6 +369,7 @@ const Trade = (props: View<"trade">) => {
 	} = useLocal([
 		"challengeNoRatings",
 		"challengeNoTrades",
+		"draftTrades",
 		"gameOver",
 		"mpSyncServer",
 		"otherTeamsWantToHire",
@@ -414,6 +416,7 @@ const Trade = (props: View<"trade">) => {
 
 	const tradeBlockedReason = getTradeBlockedReason({
 		challengeNoTrades,
+		draftTrades: draftTrades || !mpSyncServer,
 		gameOver,
 		otherTeamsWantToHire,
 		phase,

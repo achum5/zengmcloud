@@ -35,6 +35,7 @@ import {
 } from "../src/worker/core/sync/draftReady.ts";
 import type {
 	DraftReadyEntry,
+	DraftBoardEntry,
 	FaBoardEntry,
 } from "../src/worker/core/sync/types.ts";
 import { readOwn } from "../src/worker/core/sync/leagueCopy.ts";
@@ -180,9 +181,11 @@ export type Save = {
 	tell?: Tell;
 	people?: OnlinePeople;
 	// What a move changed of the teams' boards, by where the room keeps it.
-	boards?: Pick<Boards, "ready" | "wanted">;
+	boards?: Pick<Boards, "ready" | "wanted" | "picks">;
 	saves?: OnlineSaves;
 	games: Played["games"];
+	// The lottery that is in it, for everybody to watch it drawn.
+	reveal?: Played["reveal"];
 	// Only over what the room said of it when it was read.
 	simDay?: SimDayClaimDoc;
 };
@@ -236,6 +239,8 @@ export interface Room {
 	readyUps(): Promise<Record<string, DraftReadyEntry | null>>;
 	// The free agents each team is after, for the next day of free agency.
 	faBoards(): Promise<Record<string, FaBoardEntry | null>>;
+	// The prospects each is after, for the picks made for them.
+	draftBoards(): Promise<Record<string, DraftBoardEntry | null>>;
 	gms(): Promise<OnlineGms>;
 	// The devices in it that show this ID, and what they go by.
 	devicesCalled(id: string): Promise<{ uid: string; name: unknown }[]>;
@@ -572,6 +577,7 @@ export class LeagueHost {
 			action = "server",
 			payloads = [],
 			games = [],
+			reveal,
 			answers = [],
 			simDay,
 			people,
@@ -592,6 +598,7 @@ export class LeagueHost {
 				answers,
 				host,
 				games,
+				reveal,
 				simDay,
 				people,
 				boards,
@@ -637,8 +644,9 @@ export class LeagueHost {
 			payloads,
 			games,
 			simDay,
+			reveal,
 			news = [],
-		}: Pick<Played, "payloads" | "games" | "simDay"> &
+		}: Pick<Played, "payloads" | "games" | "simDay" | "reveal"> &
 			Partial<Pick<Played, "news">>,
 		more: Pick<Partial<Save>, "answers" | "people" | "boards" | "saves"> = {},
 	) {
@@ -647,7 +655,16 @@ export class LeagueHost {
 		if (late.length > 0) {
 			now.host.late = withLate(now.host.late, late);
 		}
-		if (!(await this.save(now, { action, payloads, games, simDay, ...more }))) {
+		if (
+			!(await this.save(now, {
+				action,
+				payloads,
+				games,
+				simDay,
+				reveal,
+				...more,
+			}))
+		) {
 			return false;
 		}
 		this.settled = true;
@@ -1206,10 +1223,13 @@ export class LeagueHost {
 				!this.othersWait()
 			) {
 				if (
-					host.autoPlay?.step?.key !== room.host.autoPlay?.step?.key ||
-					!same([host.late, host.people], [room.host.late, room.host.people])
+					!same(
+						[host.autoPlay?.step, host.late, host.people],
+						[room.host.autoPlay?.step, room.host.late, room.host.people],
+					)
 				) {
-					// (Since when it waits is in the room before it does.)
+					// (Since when it waits, and what of its time is used up, is in the
+					// room before it does.)
 					report.conflicts += (await this.save(now)) ? 0 : 1;
 					continue;
 				}
@@ -1479,7 +1499,7 @@ export class LeagueHost {
 		const answer = async (
 			answer: OrderAnswer,
 			action = "server",
-			played: Pick<Played, "payloads" | "games" | "simDay"> &
+			played: Pick<Played, "payloads" | "games" | "simDay" | "reveal"> &
 				Partial<Pick<Played, "news">> = {
 				payloads: [],
 				games: [],

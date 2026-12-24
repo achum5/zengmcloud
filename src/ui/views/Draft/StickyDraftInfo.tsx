@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import type { ReactNode } from "react";
 import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
 import { TeamLogoInline } from "../../components/TeamLogoInline.tsx";
@@ -161,6 +162,7 @@ const YoureUp = ({
 export const StickyDraftInfo = ({
 	challengeNoRatings,
 	drafted,
+	night,
 	season,
 	spectator,
 	userNextPickYear,
@@ -168,6 +170,8 @@ export const StickyDraftInfo = ({
 }: {
 	challengeNoRatings: boolean;
 	drafted: any[];
+	// (DraftNight.tsx.)
+	night?: ReactNode;
 	season: number;
 	spectator: boolean;
 	userNextPickYear: number;
@@ -187,9 +191,14 @@ export const StickyDraftInfo = ({
 	const prevPick = drafted[currentPickIndex - 1];
 	const nextPick = drafted[currentPickIndex + 1]?.draft;
 
-	const yourNextPickIndex = drafted.findIndex(
-		(p, i) => i >= currentPickIndex && userTids.includes(p.draft.tid),
-	);
+	// (One of yours that was skipped can be made any time.)
+	const yourNextPickIndex = drafted.some(
+		(p) => p.pid === -1 && p.draft.skipped && userTids.includes(p.draft.tid),
+	)
+		? currentPickIndex
+		: drafted.findIndex(
+				(p, i) => i >= currentPickIndex && userTids.includes(p.draft.tid),
+			);
 	const yourNextPick = yourNextPickIndex - currentPickIndex;
 
 	const userRemaining = yourNextPickIndex !== -1;
@@ -324,6 +333,18 @@ export const StickyDraftInfo = ({
 						}}
 					>
 						{draftButtons}
+					</div>
+				</div>
+			) : null}
+			{night ? (
+				<div className="d-flex">
+					<div
+						className="bg-secondary-very-subtle rounded-bottom px-2 pb-1"
+						style={{
+							pointerEvents: "auto",
+						}}
+					>
+						{night}
 					</div>
 				</div>
 			) : null}

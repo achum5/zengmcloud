@@ -9,6 +9,10 @@ import { WEBSITE_ROOT } from "../../../common/constants.ts";
 import { wrappedPlayerNameLabels } from "../../components/PlayerNameLabels.tsx";
 import type { DataTableRow } from "../../components/DataTable/index.tsx";
 import { downloadFile } from "../../util/downloadFile.ts";
+import {
+	DraftBoardButton,
+	type useDraftBoard,
+} from "../../components/DraftBoard.tsx";
 import { LeagueFileUpload } from "../../components/LeagueFileUpload.tsx";
 import { PlayerFaceEditButton } from "../../components/PlayerFaceEditButton.tsx";
 import { collegeStandingsUrlParts, draftPct } from "../../../common/college.ts";
@@ -37,6 +41,7 @@ const STATS = [
 ] as const;
 
 const DraftClass = ({
+	board,
 	challengeNoRatings,
 	collegeLevel,
 	fantasyDraft,
@@ -46,6 +51,7 @@ const DraftClass = ({
 	season,
 	statsSeason,
 }: {
+	board: ReturnType<typeof useDraftBoard> | undefined;
 	challengeNoRatings: boolean;
 	collegeLevel: boolean;
 	fantasyDraft: boolean;
@@ -59,6 +65,7 @@ const DraftClass = ({
 	const [status, setStatus] = useState<"exporting" | "loading" | undefined>();
 
 	const table = classTable({
+		board,
 		challengeNoRatings,
 		collegeLevel,
 		players,
@@ -202,6 +209,7 @@ const DraftClass = ({
 // One class's table (Alex, 2026-12-08): bio, school, draft, every rating
 // and his college stats, in groups.
 const classTable = ({
+	board,
 	challengeNoRatings,
 	collegeLevel,
 	players,
@@ -209,6 +217,7 @@ const classTable = ({
 	season,
 	statsSeason,
 }: {
+	board: ReturnType<typeof useDraftBoard> | undefined;
 	challengeNoRatings: boolean;
 	collegeLevel: boolean;
 	players: Prospect[];
@@ -232,6 +241,7 @@ const classTable = ({
 		"Age",
 		"Ovr",
 		"Pot",
+		...(board ? [""] : []),
 		"Height",
 		"Weight",
 		"Country",
@@ -344,6 +354,15 @@ const classTable = ({
 								searchValue: p.ovrDraft,
 							},
 				challengeNoRatings ? null : p.pot,
+				...(board
+					? [
+							{
+								value: <DraftBoardButton pid={p.pid} {...board} />,
+								sortValue: undefined,
+								searchValue: undefined,
+							},
+						]
+					: []),
 				wrappedHeight(p.hgt!),
 				wrappedWeight(p.weight!),
 				{

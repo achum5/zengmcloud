@@ -8,6 +8,7 @@ import summary from "./summary.ts";
 import get from "./get.ts";
 import { idb } from "../../db/index.ts";
 import { hashSavedTrade } from "../../../common/hashSavedTrade.ts";
+import { draftTradesOn } from "../sync/draftNight.ts";
 import { getTradeBlockedReason } from "../../../common/transactionPhases.ts";
 import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
 import type { TradeTeams } from "../../../common/types.ts";
@@ -76,6 +77,7 @@ const propose = async (
 		phase: g.get("phase"),
 		spectator: g.get("spectator"),
 		tradesAfterDeadline: g.get("tradesAfterDeadline"),
+		draftTrades: draftTradesOn(),
 	});
 	if (tradeBlockedReason) {
 		return {
@@ -84,7 +86,9 @@ const propose = async (
 				tradeBlockedReason === "phase" &&
 				g.get("phase") === PHASE.AFTER_TRADE_DEADLINE
 					? "after the trade deadline"
-					: "now"
+					: tradeBlockedReason === "draft"
+						? "during the draft"
+						: "now"
 			}.`,
 		};
 	}

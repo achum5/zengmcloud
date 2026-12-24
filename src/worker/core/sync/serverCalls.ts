@@ -41,6 +41,7 @@ const GMS = new Set([
 	"main.collegeSetAutoRecruit",
 	"main.collegeSignWalkOn",
 	"main.collegeStayAction",
+	"main.draftBoardSet",
 	"main.draftSetReady",
 	"main.draftUser",
 	"main.dropTradeOffer",
@@ -85,13 +86,20 @@ const SETS_UP_ALL_STARS = new Set([
 	"contestSetPlayers",
 	"dunkSetControlling",
 ]);
+const RUNS_THE_DRAFT = new Set([
+	"draftLottery",
+	"draftPause",
+	"draftPickFor",
+	"draftTakeBack",
+	"reorderDraftDrag",
+]);
 const isMods = (type: string, name: string) =>
 	(type === "playMenu" && !PLAY_MENU_SIM_AUTHORITY_EXEMPT.has(name)) ||
 	(type === "actions" && ACTIONS_SIM_AUTHORITY_LOCKED.has(name)) ||
 	(type === "main" &&
 		((ALLSTAR_SIM_AUTHORITY_LOCKED.has(name) && !SETS_UP_ALL_STARS.has(name)) ||
 			name === "allStarGameNow" ||
-			name === "draftLottery"));
+			RUNS_THE_DRAFT.has(name)));
 
 const COMMISSIONERS = new Set([
 	"awardSettings.save",
@@ -111,7 +119,6 @@ const COMMISSIONERS = new Set([
 	"main.handleUploadedDraftClass",
 	"main.randomizeContracts",
 	"main.relocateVote",
-	"main.reorderDraftDrag",
 	"main.revertPlayerFace",
 	"main.revertTrade",
 	"main.revertTransaction",

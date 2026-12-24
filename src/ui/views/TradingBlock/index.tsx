@@ -166,6 +166,8 @@ const TradingBlock = ({
 	const {
 		challengeNoRatings,
 		challengeNoTrades,
+		draftTrades,
+		mpSyncServer,
 		gameOver,
 		otherTeamsWantToHire,
 		phase,
@@ -180,6 +182,8 @@ const TradingBlock = ({
 	} = useLocal([
 		"challengeNoRatings",
 		"challengeNoTrades",
+		"draftTrades",
+		"mpSyncServer",
 		"gameOver",
 		"otherTeamsWantToHire",
 		"phase",
@@ -314,6 +318,7 @@ const TradingBlock = ({
 
 	const tradeBlockedReason = getTradeBlockedReason({
 		challengeNoTrades,
+		draftTrades: draftTrades || !mpSyncServer,
 		gameOver,
 		otherTeamsWantToHire,
 		phase,

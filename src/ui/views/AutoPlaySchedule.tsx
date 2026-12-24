@@ -41,7 +41,6 @@ import { FIRST_LIMITS } from "../../common/leagueServer.ts";
 import type { StepLimits } from "../../common/types.ts";
 import {
 	FreeAgencyDayHelp,
-	PickLimitHelp,
 	TimeLimitHelp,
 } from "../components/MultiplayerHelp.tsx";
 import { SimHereButton } from "../components/SimHereButton.tsx";
@@ -753,15 +752,6 @@ const AutoPlaySchedule = () => {
 						value={limits.faDay}
 						disabled={readOnly}
 						onChange={(faDay) => setLimit({ faDay })}
-					/>
-					<LimitInput
-						id="ap-limit-pick"
-						label="Time per draft pick"
-						help={<PickLimitHelp />}
-						unit="min"
-						value={limits.pick}
-						disabled={readOnly}
-						onChange={(pick) => setLimit({ pick })}
 					/>
 				</div>
 			) : null}
