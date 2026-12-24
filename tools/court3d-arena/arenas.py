@@ -11669,7 +11669,7 @@ ARENAS["school-MSD"] = _levien(True)
 #   An eight-sided bowl, every row keeping its eight sides from the floor to the
 # roof. The lower one's first twelve rows are pulled out over the floor, on
 # wood, up to nineteen more on concrete behind them, the last four in under the
-# balcony (at four sections a wall stands there instead); at the left end they
+# balcony (at seven sections a wall stands there instead); at the left end they
 # stop short of a stage of low steps, a way out to the floor through each corner
 # there. Over a ribbon board all the way round four rows in short blocks, a
 # walk, a wall with a door to each section and twenty-one rows up to a blue
@@ -11748,7 +11748,8 @@ def _dea_low(first, last):
         "stepFace": "gold",
         "pens": [
             {"from": S(23.0), "to": S(0.0), "rows": rows(_DEA_SHORT, _DEA_TOP), "only": ("nl", "nr"), "wall": "black", "lip": 0.4},
-            {"from": E(35.2), "to": E(15.0), "rows": rows(_DEA_SHORT, _DEA_TOP), "only": ("fr", "nr"), "wall": "black", "lip": 0.4},
+            {"from": S(48.0), "to": S(27.6), "rows": rows(_DEA_SHORT, _DEA_TOP), "only": ("fl",), "wall": "black", "lip": 0.4},
+            {"from": E(35.2), "to": E(15.0), "rows": rows(_DEA_SHORT, _DEA_TOP), "wall": "black", "lip": 0.4},
         ],
     }
 
