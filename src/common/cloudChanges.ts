@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2127,
+		date: "2026-12-24",
+		text: "A new multiplayer league's server no longer stops after 90 days. Google starts new accounts on a free trial, and setting up the server now includes the one button that ends it. Already set yours up? Run the setup command again and it takes you there.",
+	},
+	{
 		n: 2126,
 		date: "2026-12-24",
 		text: "In multiplayer leagues with their own server, nobody can make moves for your team or change the league behind everybody's back any more. Every move goes to the server, which only does what that team's GM is allowed to do. Your team is yours: to run it on another device, open \"Your link\" from the Multiplayer page there, and keep that link to yourself. A trade with another GM is now an offer. They get a message, see it under Trade Proposals, and it goes through once they propose the same trade.",
