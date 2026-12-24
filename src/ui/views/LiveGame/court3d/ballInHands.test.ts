@@ -165,36 +165,41 @@ describe("the ball in his hands", () => {
 	// into them, not into his picture at his chest in a frame: the ball as
 	// drawn never jumps from one frame to the next while one man has it.
 	test("never jumps into his hands", () => {
-		const { tl } = compile("hands", 70);
-		const fast = (t: number) =>
-			tl.fast.some(([a, b]) => t >= a - 80 && t < b + 80);
-		const DT = 16;
-		const end = Math.min(tl.end, 600_000);
+		// (Two a game at the most - and any one game may have none or four of
+		// them, so over three.)
+		const GAMES = ["hands", "a", "b"];
 		const snaps: string[] = [];
-		let a = drawn(tl, 0);
-		let b = drawn(tl, DT);
-		let c = drawn(tl, 2 * DT);
-		for (let t = 3 * DT; t < end; t += DT) {
-			const d = drawn(tl, t);
-			const one =
-				b.holder !== undefined &&
-				a.holder === b.holder &&
-				b.holder === c.holder &&
-				c.holder === d.holder;
-			if (one && !fast(t)) {
-				const s0 = gap(a.at, b.at);
-				const s1 = gap(b.at, c.at);
-				const s2 = gap(c.at, d.at);
-				// (Far more in the one frame than in those either side.)
-				if (s1 > 0.35 && s1 > 2.5 * Math.max(s0, s2, 0.05)) {
-					snaps.push(`${t - DT} ${b.holder} ${s1.toFixed(2)}`);
+		for (const game of GAMES) {
+			const { tl } = compile(game, 70);
+			const fast = (t: number) =>
+				tl.fast.some(([a, b]) => t >= a - 80 && t < b + 80);
+			const DT = 16;
+			const end = Math.min(tl.end, 600_000);
+			let a = drawn(tl, 0);
+			let b = drawn(tl, DT);
+			let c = drawn(tl, 2 * DT);
+			for (let t = 3 * DT; t < end; t += DT) {
+				const d = drawn(tl, t);
+				const one =
+					b.holder !== undefined &&
+					a.holder === b.holder &&
+					b.holder === c.holder &&
+					c.holder === d.holder;
+				if (one && !fast(t)) {
+					const s0 = gap(a.at, b.at);
+					const s1 = gap(b.at, c.at);
+					const s2 = gap(c.at, d.at);
+					// (Far more in the one frame than in those either side.)
+					if (s1 > 0.35 && s1 > 2.5 * Math.max(s0, s2, 0.05)) {
+						snaps.push(`${game} ${t - DT} ${b.holder} ${s1.toFixed(2)}`);
+					}
 				}
+				a = b;
+				b = c;
+				c = d;
 			}
-			a = b;
-			b = c;
-			c = d;
 		}
-		assert.isAtMost(snaps.length, 2, snaps.join(", "));
+		assert.isAtMost(snaps.length, 2 * GAMES.length, snaps.join(", "));
 	}, 900_000);
 
 	// Only his legs changing part way through a pass - into another

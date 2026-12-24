@@ -1,9 +1,10 @@
 import { assert, describe, test } from "vitest";
 import type { CourtTimeline, Track } from "./director.ts";
 import { evalPlayer, runSpotOf } from "./evaluate.ts";
-import { COURT_H, type Pt, rimX } from "./geometry.ts";
+import { COURT_H, COURT_W, type Pt, rimX } from "./geometry.ts";
 import { backToTheBasket } from "./postGame.ts";
 import type { RatingKey } from "./ratings.ts";
+import { toLeaveLane } from "./rules.ts";
 import { compile } from "./testGame.ts";
 import type { AnimName } from "./poses.ts";
 
@@ -26,13 +27,18 @@ const man = (pid: number, team: 0 | 1, at: Pt): Track => ({
 const CAUGHT = 2000;
 const UP = 5000;
 const OUT = 5640;
-// Thrown to him 12 feet out, he goes up from 6 feet three seconds on - his
-// man between him and the rim, going with him.
+// Thrown to him 15 feet out, off the side of the lane, he goes up from 6 feet
+// three seconds on - his man between him and the rim, going with him.
 const touch = (
 	anim: AnimName,
-	{ inside = 0.9, beats = [] as CourtTimeline["beats"], gap = 2.6 } = {},
+	{
+		inside = 0.9,
+		beats = [] as CourtTimeline["beats"],
+		gap = 2.6,
+		across = 14,
+	} = {},
 ) => {
-	const by = man(1, 0, { x: RIM.x - 11, y: 20 });
+	const by = man(1, 0, { x: RIM.x - 11, y: across });
 	const up = { x: RIM.x - 5.5, y: 22.5 };
 	by.moves = [{ t0: 2600, t1: UP, from: by.start, to: up, anim: "dribble" }];
 	const shot = { t0: UP, t1: 6000, anim, look: RIM };
@@ -46,7 +52,7 @@ const touch = (
 	};
 	const on = man(2, 1, his(by.start));
 	on.moves = [{ t0: 2600, t1: UP, from: on.start, to: his(up), anim: "slide" }];
-	const from = man(3, 0, { x: RIM.x - 25, y: 10 });
+	const passer = man(3, 0, { x: RIM.x - 25, y: 10 });
 	const help = man(4, 1, { x: RIM.x - 18, y: 40 });
 	const tl: CourtTimeline = {
 		...base,
@@ -54,7 +60,7 @@ const touch = (
 		cuts: [],
 		beats,
 		fx: [],
-		tracks: new Map([by, on, from, help].map((t) => [t.pid, t])),
+		tracks: new Map([by, on, passer, help].map((t) => [t.pid, t])),
 		ball: [
 			{ kind: "hold", t0: 0, pid: 3, style: "hold" },
 			{ kind: "fly", t0: 1500, t1: CAUGHT, from: { pid: 3 }, to: { pid: 1 } },
@@ -109,6 +115,29 @@ describe("3D post game", () => {
 				const to = Math.atan2(RIM.y - A.y, RIM.x - A.x);
 				assert.isBelow(Math.cos(yaw - to), -0.6, `${anim} ${t}`);
 			}
+		}
+	});
+
+	test("never three seconds in the lane with it", () => {
+		const inThere = (P: Pt) =>
+			toLeaveLane(Math.abs(P.x - (RIM.x > COURT_W / 2 ? COURT_W : 0)), P.y) > 0;
+		for (const across of [10, 14, 16, 18, 21]) {
+			const { by, made } = touch("hook", { across });
+			const p = made[0];
+			// (Come to him in the lane, up from in there three seconds on: with
+			// no time for it, it is left as it was.)
+			if (across > 16) {
+				assert.isUndefined(p, `${across}`);
+				continue;
+			}
+			if (!p) {
+				continue;
+			}
+			let t = UP;
+			while (t > CAUGHT && inThere(runSpotOf(by, t))) {
+				t -= 20;
+			}
+			assert.isAtMost(UP - t, 2700, `${across}`);
 		}
 	});
 

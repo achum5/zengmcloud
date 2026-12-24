@@ -24,10 +24,12 @@ import {
 import {
 	goOdds,
 	CATCH_SHOOT,
-	GATHER_STEPS,
+	FIRST_STEP,
 	heldStep,
+	ON_TWO,
 	PIVOT_REACH,
 	pushOff,
+	PUT_SOON,
 	STOOD_PACE,
 	STOPS,
 	stepsAt,
@@ -202,6 +204,23 @@ import {
 	roundBy,
 } from "./roundRim.ts";
 import {
+	WELL_WITHIN,
+	breaks,
+	COUNT,
+	goneIn,
+	mayBeIn,
+	MOST_IN,
+	offLimits,
+	ON_THE_FLOOR,
+	OVER_HALF,
+	overIn,
+	TO_CATCH,
+	toLeaveLane,
+	worksOn,
+	HANDLER_ROOM,
+	RUN_OFF,
+} from "../rules.ts";
+import {
 	NEXT_BAND,
 	NEXT_KEEP,
 	NEXT_PACE,
@@ -233,7 +252,6 @@ import {
 	goOnFar,
 	goOnGround,
 	goOnWho,
-	HALF_COURT,
 	offFloor,
 } from "./goOn.ts";
 import { legsOf, spared } from "../legs.ts";
@@ -963,6 +981,9 @@ export type LearnedStart = {
 	board?: boolean;
 	// He is on his dribble as it starts. Unsaid, he has it in his hands.
 	dribbles?: boolean;
+	// How long each has been in the lane by then with nothing to excuse him
+	// (tenths; rules.ts COUNT), where it is longer than `hist` tells.
+	lane?: number[];
 	// Shot clock at the start (s).
 	sc: number;
 	// The offense's and the defense's systems of play, where the planner has
@@ -1937,8 +1958,6 @@ type Scoring = {
 	sdB: number;
 	sdW: number;
 	usOn: boolean;
-	// (He has it over half court.)
-	over: boolean;
 	usA: number;
 	usB: number;
 	usW: number;
@@ -2722,11 +2741,6 @@ const scoreMoves = (m: Scoring): void => {
 	if (goal || m.edge) {
 		scoreInBounds(m);
 	}
-	if (m.over) {
-		// (How far out he ends it, from so far behind the rim that round it is
-		// straight across.)
-		m.sums.band(m.AHEAD, m, -1e3, m.y0, 0, 1e3 + HALF_COURT, 1, 0.125);
-	}
 };
 
 export const playLearned = (
@@ -3100,6 +3114,29 @@ export const playLearned = (
 	// The history: held where he had it, his pace and heading as prep made
 	// them (heading toward the ball till he first moves).
 	let holder = st.holder;
+	// (What the rules leave them - rules.ts. The ball over half court, how far
+	// out the man with it at x may go from there; and since what tenth each has
+	// been in the lane with nothing to excuse him, OUT_OF_IT not.)
+	let front = gen[(H * 10 + holder) * 2]! < OVER_HALF;
+	const backOf = (x: number): number =>
+		front ? Math.max(OVER_HALF, x) : Infinity;
+	const OUT_OF_IT = 1e6;
+	const inSince = new Int32Array(10).fill(OUT_OF_IT);
+	// (How long he may stand where he is, tenths, his count in the lane being
+	// what it is.)
+	const mayStand = (t: number, m: number): number => {
+		const since = inSince[m]!;
+		const at = (t * 10 + m) * 2;
+		return since + COUNT >= rel
+			? Infinity
+			: Math.max(
+					0,
+					Math.floor(
+						since + COUNT - t - goneIn(toLeaveLane(gen[at]!, gen[at + 1]!)),
+					),
+				);
+	};
+	const wasOut = new Uint8Array(10);
 	for (let f = 0; f <= H; f++) {
 		gball[f * 3] = gen[(f * 10 + holder) * 2]!;
 		gball[f * 3 + 1] = gen[(f * 10 + holder) * 2 + 1]!;
@@ -3483,7 +3520,10 @@ export const playLearned = (
 	// (How far it was thrown to him, ft.)
 	let thrown: number | undefined;
 	let handSteps = 0;
+	let steppedAt = Math.max(2, gotAt);
 	let pivot: [number, number] | undefined;
+	// (Over it already, whether he could pull up there or not.)
+	let over = false;
 	const flightFrames = (d: number) =>
 		d < 6 ? 0 : Math.round((cfg.flightA + cfg.flightB * d) * 10);
 	// (How long till it is thrown to man j, tenths, from t - Infinity if he is
@@ -3705,9 +3745,11 @@ export const playLearned = (
 		// (His own touch to come: the pass to him is his last - caught within
 		// OWN_SLACK of when it begins; one sooner, to be played on and had
 		// back, is below.)
+		// (Nor before he is over half court himself, once the ball is.)
 		const soon = mates.map((j) =>
 			Math.max(
 				wait + airLeast(apart(holder, j)),
+				front ? overIn(xy[2 * j]!, v[2 * j]!) : 0,
 				j === shooter && Number.isFinite(ownL) && ownL >= 0
 					? rem - lastTo - OWN_SLACK
 					: 0,
@@ -3814,7 +3856,9 @@ export const playLearned = (
 						xy[2 * i]!,
 						xy[2 * i + 1]!,
 						(x, y) =>
-							Math.exp(reachAtLog(i, x, y, at) + roomLog(i, x, y, at)) *
+							(front && x > OVER_HALF
+								? 0
+								: Math.exp(reachAtLog(i, x, y, at) + roomLog(i, x, y, at))) *
 							(rim ? caughtAtOdds(Math.hypot(x - RIM_X, y - RIM_Y)) : 1),
 					),
 				),
@@ -4187,10 +4231,11 @@ export const playLearned = (
 				xy[2 * j + 1]! +
 				(w.mu[2 * c + 1]! + Math.exp(w.ls[2 * c + 1]!) * r.normal()) * 10;
 			return [
-				Math.max(CATCH_IN, x),
-				Math.min(50 - CATCH_IN, Math.max(CATCH_IN, y)),
+				Math.min(farthest, Math.max(HANDLER_ROOM, x)),
+				Math.min(50 - HANDLER_ROOM, Math.max(HANDLER_ROOM, y)),
 			];
 		};
+		const farthest = front ? OVER_HALF : Infinity;
 		const first = draw(rng);
 		// (The shooter's catch, his jumper to follow: as far off his spot, and
 		// as far out, as NBA shooters caught theirs that long before - see
@@ -4378,8 +4423,16 @@ export const playLearned = (
 		};
 		// (Out at the arc as far back as men stand there today: spacing.ts. The
 		// shooter's own by where he shoots it from.)
-		const today = (at: [number, number]): [number, number] =>
-			j === shooter ? at : stepBack(at[0], at[1], st.back ?? 0);
+		const today = (at: [number, number]): [number, number] => {
+			if (j === shooter) {
+				return at;
+			}
+			const [x, y] = stepBack(at[0], at[1], st.back ?? 0);
+			return [
+				Math.min(farthest, Math.max(HANDLER_ROOM, x)),
+				Math.min(50 - HANDLER_ROOM, Math.max(HANDLER_ROOM, y)),
+			];
+		};
 		const [lx, ly] = today(kept(rng, first));
 		// (Thrown to where he is to catch it: there no sooner than that far
 		// a pass can be.)
@@ -6338,6 +6391,7 @@ export const playLearned = (
 				Hz,
 				k === shooter ? Hs : Infinity,
 				catcher ? plan!.c - t - SCR_ON.run : Infinity,
+				mayStand(t, k),
 				Math.max(0, Math.round(Math.exp(y[0]!) - 1)),
 			);
 			setFrom[k] = t;
@@ -7591,6 +7645,150 @@ export const playLearned = (
 			w,
 		);
 	};
+	// (THE COUNT: since when each has been in the lane with nothing to excuse
+	// him - the man on the ball, nearest it, may stand off him anywhere. Out of
+	// it for two tenths running, a new one.)
+	const countIn = (t: number): void => {
+		const h = S.HOLD[t]!;
+		let ob = -1;
+		for (let m = 0; h >= 0 && m < 10; m++) {
+			if (!off[m] && (ob < 0 || manApart(t, m, h) < manApart(t, ob, h))) {
+				ob = m;
+			}
+		}
+		for (let m = 0; m < 10; m++) {
+			const x = gen[(t * 10 + m) * 2]!;
+			const y = gen[(t * 10 + m) * 2 + 1]!;
+			let out = toLeaveLane(x, y) === 0 || m === ob;
+			for (let a = 0; !out && !off[m] && a < 10; a++) {
+				out = !!off[a] && manApart(t, a, m) < WELL_WITHIN;
+			}
+			if (!out) {
+				inSince[m] = Math.min(inSince[m]!, t);
+			} else if (wasOut[m]) {
+				inSince[m] = OUT_OF_IT;
+			}
+			wasOut[m] = out ? 1 : 0;
+		}
+	};
+	for (let f = 0; f < t0; f++) {
+		countIn(f);
+	}
+	for (let m = 0; m < 10; m++) {
+		if (st.lane && inSince[m] !== OUT_OF_IT) {
+			inSince[m] = t0 - st.lane[m]!;
+		}
+	}
+	// (Each move he might make, taken off by how far it leaves him from legal:
+	// with it, or it on its way to him, over a line; without it, off the floor;
+	// his count in the lane run on, too far in to be out of it in time. Not when
+	// the shot is up by then.)
+	const keepRules = (
+		t: number,
+		i: number,
+		x0: number,
+		y0: number,
+		c: number,
+		s: number,
+	): void => {
+		const { l } = sums;
+		const e = AHEAD - 1;
+		const reach = reachAt[e]!;
+		if (off[i]) {
+			const has =
+				i === holder ||
+				(plan && plan.j === i && t < plan.c && plan.c - t <= TO_CATCH);
+			const back = !has
+				? Infinity
+				: i === shooter
+					? Math.max(spot[0], backOf(x0))
+					: backOf(x0);
+			const room = !has
+				? ON_THE_FLOOR
+				: i === shooter
+					? spotRoom
+					: HANDLER_ROOM;
+			const stop = has ? room : RUN_OFF;
+			if (
+				Math.min(x0, y0, 50 - y0) < reach + room + 2 ||
+				x0 > back - reach - 2
+			) {
+				for (let k = 0; k < K; k++) {
+					const o = k * 8 + 2 * e;
+					const ax = C4[o]!;
+					const ay = C4[o + 1]!;
+					const bx = ax - C4[o - 2]!;
+					const by = ay - C4[o - 1]!;
+					l[k] =
+						l[k]! -
+						breaks(
+							offLimits(
+								x0 + ax * c - ay * s,
+								y0 + ax * s + ay * c,
+								bx * c - by * s,
+								bx * s + by * c,
+								room,
+								stop,
+								back,
+							),
+						);
+				}
+			}
+		}
+		// (In his hands, his pivot foot down: over it.)
+		if (i === holder && inHand && pivot) {
+			for (let k = 0; k < K; k++) {
+				const ax = C4[k * 8 + 2 * e]!;
+				const ay = C4[k * 8 + 2 * e + 1]!;
+				const dx = x0 + ax * c - ay * s - pivot[0];
+				const dy = y0 + ax * s + ay * c - pivot[1];
+				l[k] = l[k]! - breaks(Math.sqrt(dx * dx + dy * dy) - PIVOT_REACH);
+			}
+		}
+		const since = inSince[i]!;
+		if (since + COUNT >= rel) {
+			return;
+		}
+		const may = mayBeIn(since + COUNT - t - AHEAD);
+		if (may >= MOST_IN) {
+			return;
+		}
+		// (Out of it away from a mate with it down there, or about to have it.)
+		const by = plan ? plan.j : holder;
+		const his =
+			!off[i] || by < 0 || by === i
+				? 0
+				: plan
+					? worksOn(plan.lx, plan.ly)
+					: worksOn(gen[(t * 10 + by) * 2]!, gen[(t * 10 + by) * 2 + 1]!);
+		let near = 0;
+		for (let a = 0; !off[i] && a < 10; a++) {
+			if (off[a]) {
+				guardX[near] = wayAt(a, t + AHEAD, 0);
+				guardY[near] = wayAt(a, t + AHEAD, 1);
+				near++;
+			}
+		}
+		for (let k = 0; k < K; k++) {
+			const ax = C4[k * 8 + 2 * e]!;
+			const ay = C4[k * 8 + 2 * e + 1]!;
+			const x = x0 + ax * c - ay * s;
+			const y = y0 + ax * s + ay * c;
+			let to = toLeaveLane(x, y, his) - may;
+			for (let a = 0; a < near && to > 0; a++) {
+				const dx = guardX[a]! - x;
+				const dy = guardY[a]! - y;
+				to = Math.min(to, Math.sqrt(dx * dx + dy * dy) - WELL_WITHIN - may);
+			}
+			l[k] = l[k]! - breaks(to);
+		}
+	};
+	const guardX = new Float64Array(5);
+	const guardY = new Float64Array(5);
+	const spotRoom = Math.max(
+		0.5,
+		Math.min(HANDLER_ROOM, spot[0], spot[1], 50 - spot[1]),
+	);
 	const zoneNow = new Int32Array(10).fill(-1);
 	const zoneSince = new Int32Array(10).fill(-1);
 	const zoneWas = new Int32Array(10).fill(-1);
@@ -7669,16 +7867,25 @@ export const playLearned = (
 		const left = t < goT ? (goT - t) / 10 : hisLeft(t);
 		const to = letGo(t, i);
 		const go = Math.hypot(to[0], to[1]);
-		let down = false;
-		if (!pivot) {
-			handSteps += t > gotAt ? stepsAt(pace, HAND_INCHES) : 0;
-			if ((t > gotAt && pace < STOOD_PACE) || handSteps >= GATHER_STEPS) {
-				if (pace > STOPS && left >= 0.6) {
-					down = true;
-				} else {
-					pivot = [gen[(t * 10 + i) * 2]!, gen[(t * 10 + i) * 2 + 1]!];
-				}
+		// (From when he has it, before this begins or not.)
+		for (; !pivot && steppedAt < t; ) {
+			steppedAt++;
+			const v = paceAt(steppedAt);
+			handSteps += stepsAt(v, HAND_INCHES);
+			if (v < STOOD_PACE || handSteps >= FIRST_STEP) {
+				const at = (steppedAt * 10 + i) * 2;
+				pivot = [gen[at]!, gen[at + 1]!];
 			}
+		}
+		// (Going on past it, whatever he does: down as he steps off it.)
+		let past = false;
+		if (pivot && !over) {
+			const at = (t * 10 + i) * 2;
+			const on = Math.hypot(gen[at]! - pivot[0], gen[at + 1]! - pivot[1]);
+			over = true;
+			past =
+				left >= ON_TWO &&
+				pace * pace > 2 * STOPS * Math.max(0, PIVOT_REACH - on);
 		}
 		let room = Infinity;
 		for (let m = 0; m < 10; m++) {
@@ -7687,6 +7894,9 @@ export const playLearned = (
 		const screen = [scrNext, scrHeld].find(
 			(sc) => sc?.u === i && sc.g >= 0 && t < sc.end,
 		);
+		// (His count in the lane nearly run: off with it, while he can still be
+		// out of there in time.)
+		const down = past || mayStand(t, i) <= AHEAD;
 		const u = ballRng.next();
 		if (
 			down ||
@@ -7708,7 +7918,8 @@ export const playLearned = (
 		) {
 			inHand = false;
 			setOff = t;
-			downAt = t + tillDown(t - gotAt, ballRng.next());
+			const u2 = ballRng.next();
+			downAt = t + (past ? PUT_SOON : tillDown(t - gotAt, u2));
 		}
 	};
 	for (let t = t0; t < T; t++) {
@@ -7722,7 +7933,9 @@ export const playLearned = (
 			thrown = flight.d;
 			downAt = Infinity;
 			handSteps = 0;
+			steppedAt = t;
 			pivot = undefined;
+			over = false;
 			caughtR = Math.hypot(
 				gen[(t * 10 + holder) * 2]! - RIM_X,
 				gen[(t * 10 + holder) * 2 + 1]! - RIM_Y,
@@ -7760,6 +7973,7 @@ export const playLearned = (
 				paceForWay(t);
 			}
 		}
+		front ||= holder >= 0 && gen[(t * 10 + holder) * 2]! < OVER_HALF;
 		if (t > t0 && t <= goT && t === keysAt && holder >= 0) {
 			if (t === goT) {
 				newPlan(t);
@@ -7804,7 +8018,9 @@ export const playLearned = (
 			if (
 				t >= plan.c - Math.max(flightFrames(d), air) &&
 				t >= Math.max(caughtAt, t0 - (st.held ?? Infinity)) + HOLD_LEAST &&
-				(plan.hand !== undefined || !laneWait(t, d))
+				(plan.hand !== undefined || !laneWait(t, d)) &&
+				// (Nor to a man still behind half court.)
+				!(front && wayAt(plan.j, Math.min(t + air, t + AHEAD), 0) > OVER_HALF)
 			) {
 				const c = Math.max(plan.c, t + air);
 				flight = {
@@ -7926,6 +8142,7 @@ export const playLearned = (
 			),
 			t * 10,
 		);
+		countIn(t);
 		if (N.screenNet) {
 			screenSet(t);
 			screenGone(t);
@@ -9335,7 +9552,10 @@ export const playLearned = (
 					);
 					if (way) {
 						on = way;
-						setEnd[i] = Math.max(t, Math.min(setTo[i]!, setAt + way.stay));
+						setEnd[i] = Math.max(
+							t,
+							Math.min(setTo[i]!, setAt + way.stay, t + mayStand(t, i)),
+						);
 						setStay[i] = setEnd[i]! - setAt;
 					}
 				}
@@ -10430,8 +10650,7 @@ export const playLearned = (
 			// coming. The shooter too, till the last of his way to his shot
 			// (USE_SHOT_LAST): that is the shot's (beat.ts, pullUp.ts), his spot
 			// the game's - kept to a pace there, he missed it.
-			const over = i === holder && x0 < HALF_COURT;
-			const farthest = over ? HALF_COURT : Infinity;
+			const farthest = i === holder ? backOf(x0) : Infinity;
 			let usW = cfg.useW ?? USE_W;
 			let usOn = false;
 			let usA = 0;
@@ -11275,7 +11494,6 @@ export const playLearned = (
 				uiY,
 				uiA,
 				uiB,
-				over,
 				stW,
 				stX,
 				stY,
@@ -11398,6 +11616,7 @@ export const playLearned = (
 				};
 				goingOn();
 			}
+			keepRules(t, i, x0, y0, c, s);
 			const k = sums.pick(rng.next());
 			// (The move he knows nearest where he is to be `putN` tenths on, put
 			// right to it: his next step, the run he is on out at a shooter, or

@@ -12,8 +12,9 @@ test("straight out from where he got it, a step past the line", () => {
 		);
 		expect(Math.abs(middle(spots.map((s) => s.wide)) - wide)).toBeLessThan(0.5);
 		for (const s of spots) {
-			expect(s.deep).toBeGreaterThan(0.8);
-			expect(s.deep).toBeLessThan(2.5);
+			// (His front foot, a stride ahead of him, behind it too.)
+			expect(s.deep).toBeGreaterThan(1.8);
+			expect(s.deep).toBeLessThan(3.5);
 			expect(Math.abs(s.wide - wide)).toBeLessThan(5);
 		}
 	}

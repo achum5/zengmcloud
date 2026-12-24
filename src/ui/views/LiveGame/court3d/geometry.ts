@@ -93,21 +93,18 @@ export const spot = (t: Side, depth: number, across: number): Pt => ({
 
 export const dist = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y);
 
-// Keep a body on the hardwood (or just off it, for an inbounder).
-export const clampPt = (p: Pt, margin = 1): Pt => ({
-	x: Math.min(COURT_W + 2 - margin, Math.max(-2 + margin, p.x)),
-	y: Math.min(COURT_H + 1.5 - margin, Math.max(-1.5 + margin, p.y)),
-});
-
 // Keep a man in play inside the lines, feet and all: along the sideline as
-// deep in the corner as a shooter stands, under the rim a step in from the
-// baseline.
+// deep in the corner as a shooter stands, and as far in from the baseline.
 export const SIDELINE_GAP = 1.6;
 export const inPlayX = (x: number): number =>
-	Math.min(COURT_W - 1, Math.max(1, x));
+	Math.min(COURT_W - SIDELINE_GAP, Math.max(SIDELINE_GAP, x));
 export const inPlayY = (y: number): number =>
 	Math.min(COURT_H - SIDELINE_GAP, Math.max(SIDELINE_GAP, y));
 export const inPlay = (p: Pt): Pt => ({ x: inPlayX(p.x), y: inPlayY(p.y) });
+// (Any spot the play sends a man to is one he could have the ball on. Off the
+// floor is only for who throws it in - see THROWS_FROM - and who is not
+// playing.)
+export const clampPt = inPlay;
 
 // Where a defender stands against his man: a step toward the rim he protects,
 // pinched toward the middle of the floor.
@@ -356,7 +353,7 @@ export const FT_SHOOTER_DEPTH = FT_LINE_DEPTH + FT_LINE_WIDTH + 1.5;
 // one stands side on to the lane, his toes just short of its line: NBA men
 // on film 0.8 to 1.6 feet out from it, ours had stood near two.
 export const LANE_SPACES = PRO_MARKS.laneSpaces;
-const LANE_OUT = 1.45;
+const LANE_OUT = 1.6;
 const laneSpot = (
 	space: number,
 	side: 1 | -1,
@@ -426,6 +423,11 @@ export const atBreakOfficial = (p: Pt | Pt3): boolean =>
 	"z" in p &&
 	Math.abs(p.z - OFFICIAL_BALL_Z) < 0.2 &&
 	Math.hypot(p.x - BREAK_OFFICIALS[2].x, p.y - BREAK_OFFICIALS[2].y) < 1.2;
+// A man throwing it in stands this far behind the line, feet, his hips: the
+// step he takes into the pass comes down behind it too (Rule 8 III). After a
+// basket he runs out to there and lets it go as he turns: a stride farther.
+export const THROWS_FROM = 2.3;
+export const TAKES_OUT_TO = 2.9;
 // An official handing it in after a whistle: by the line this far along it
 // from where it goes in, the ball held out to the man taking it (`side`, 1 or
 // -1: which way along it he is). Just inside a sideline; behind the end line.
@@ -434,7 +436,10 @@ const HOLDS_OUT = 0.85;
 export const throwInOfficial = (at: Pt, side: number): Pt => {
 	const end = at.x < 0 || at.x > COURT_W;
 	return end
-		? { x: at.x < 0 ? -2 : COURT_W + 2, y: at.y + side * HANDS_IN }
+		? {
+				x: at.x < 0 ? -THROWS_FROM : COURT_W + THROWS_FROM,
+				y: at.y + side * HANDS_IN,
+			}
 		: {
 				x: at.x + side * HANDS_IN,
 				y: at.y < COURT_H / 2 ? 1.6 : COURT_H - 1.6,

@@ -94,7 +94,7 @@ CUTS = {
     'mini-afro': coily(shape=dict(kind='ellipsoid', c=(0, -84, -6), r=(140, 150, 170)), side=5.0, layer=12.0, minRoot=0.12),
     # (A frohawk: a strip of afro over his head front to back, high and
     # round, cut to nothing round his ears.)
-    'frohawk': coily(shape=dict(kind='ellipsoid', c=(0, -112, -10), r=(116, 142, 186)), side=3.0, layer=13.0, minRoot=0.3),
+    'frohawk': coily(shape=dict(kind='ellipsoid', c=(0, -108, -10), r=(160, 146, 186)), side=3.0, layer=15.0, space=14.0, minRoot=0.3),
 }
 # SPIKY CUTS: short hair lying all over (`base`, flat cards, as long as
 # `side`/`nape` round the sides and back, `top` on top), and out of it,

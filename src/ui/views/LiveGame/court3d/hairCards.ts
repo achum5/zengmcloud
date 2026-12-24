@@ -522,20 +522,20 @@ export const CARD_FILES: Record<
 	lineup: { v: 1, atlas: "short", files: ["short"] },
 	receding: { v: 1, atlas: "short", files: ["short"] },
 	"mini-afro": { v: 1, atlas: "coily", mass: 1, fade: true },
-	frohawk: { v: 1, atlas: "coily", mass: 1, fade: true },
+	frohawk: { v: 2, atlas: "coily", mass: 1, fade: true },
 	"twists-fade": { v: 1, atlas: "curls", fade: true, over: true },
-	"curly-fringe": { v: 1, atlas: "curls", fade: true },
+	"curly-fringe": { v: 1, atlas: "curls", fade: true, over: true },
 	"slick-back": { v: 1, atlas: "lock" },
 	quiff: { v: 1, atlas: "lock" },
 	"comb-over": { v: 1, atlas: "lock" },
 	"man-bun": { v: 1, atlas: "lock" },
 	// (Its nape as a short cut's: his hair is cut round his ears.)
-	mullet: { v: 1, atlas: "lock", hang: true, tied: true },
-	"long-curls": { v: 1, atlas: "lock", hang: true },
+	mullet: { v: 2, atlas: "lock", hang: true, tied: true },
+	"long-curls": { v: 2, atlas: "curls", hang: true, over: true },
 	// (Locs and braids hanging: ropes of cards that fall as long hair does -
 	// tools/hair/groom_long.py `ropes`.)
 	"locs-short": {
-		v: 1,
+		v: 2,
 		atlas: "knots",
 		bare: 0.25,
 		hang: true,
@@ -543,7 +543,7 @@ export const CARD_FILES: Record<
 		over: true,
 	},
 	"locs-long": {
-		v: 1,
+		v: 2,
 		atlas: "knots",
 		bare: 0.25,
 		hang: true,
@@ -551,7 +551,7 @@ export const CARD_FILES: Record<
 		over: true,
 	},
 	"locs-fade": {
-		v: 1,
+		v: 2,
 		atlas: "knots",
 		bare: 0.25,
 		hang: true,
@@ -559,7 +559,7 @@ export const CARD_FILES: Record<
 		over: true,
 	},
 	"braids-long": {
-		v: 1,
+		v: 2,
 		atlas: "knots",
 		bare: 0.25,
 		hang: true,
@@ -583,7 +583,7 @@ export const CARD_FILES: Record<
 		whole: true,
 		files: ["cornrows", "cornrow-tails"],
 	},
-	"cornrow-tails": { v: 1, atlas: "knots", hang: true, whole: true },
+	"cornrow-tails": { v: 2, atlas: "knots", hang: true, whole: true },
 };
 export const cardsUrl = (id: string, ext: string) =>
 	`/img/hair/cards/${id}.${ext}?v=${CARD_FILES[id]?.v ?? 0}`;

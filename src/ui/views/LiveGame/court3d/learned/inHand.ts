@@ -230,16 +230,22 @@ export const pushOff = (
 	];
 };
 
-// HIS PIVOT FOOT. Caught on the move, he has the step he catches it on and two
-// more to stop, or he has stopped once he goes slower than STOOD_PACE ft/s; and
-// then his pivot foot is down, and his hips get no farther than PIVOT_REACH ft
-// from there. Still going faster than he can pull up from by then (STOPS, ft/s),
-// he puts it on the floor.
-// (Steps counted as noCarry.ts counts them.)
+// HIS PIVOT FOOT. Caught on the move, he has two steps with it, and the foot he
+// takes the first on is his pivot foot (Rule 10 XIII): it stays there till the
+// ball leaves his hands, and his hips get no farther than PIVOT_REACH ft from it.
+// Stood, or once he goes slower than STOOD_PACE ft/s, it is down where he is.
+// Going faster than he can pull up from over it (STOPS, ft/s2), he puts the ball
+// on the floor before his other foot is down, PUT_SOON tenths - unless he is rid of it
+// (or up with it) before a third step anyway, ON_TWO s.
+// (Steps counted as noCarry.ts counts them, a foot down that much of one ahead of
+// him.)
 export const GATHER_STEPS = 2;
+export const FIRST_STEP = 1.1;
 export const STOOD_PACE = 1.5;
 export const PIVOT_REACH = 2;
-export const STOPS = 4.5;
+export const STOPS = 20;
+export const ON_TWO = 0.6;
+export const PUT_SOON = 1;
 // (The steps in a tenth at v ft/s.)
 export const stepsAt = (v: number, inches: number): number =>
 	stepsPerSecond("walk", v, inches) / 10;

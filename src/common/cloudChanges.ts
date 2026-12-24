@@ -16,6 +16,46 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2088,
+		date: "2026-12-23",
+		text: "The new hairstyles look like real ones now. Long braids, locs, twists and cornrows were redrawn from photos of NBA players, with natural hairlines. Curls, the mullet and the rest were redrawn too, and most of them look better in 3D. So were the faded and patchy beards.",
+	},
+	{
+		n: 2087,
+		date: "2026-12-23",
+		text: "Players in 3D games now play by the rules: no more taking the ball back over half court, stepping out of bounds with it, double dribbles, standing in the lane too long or throwing the ball in from on the court. When somebody does break a rule, it's in the play-by-play.",
+	},
+	{
+		n: 2086,
+		date: "2026-12-23",
+		text: "The older 3D college arenas are cleaned up: Kentucky's, Wisconsin's, Purdue's, LSU's, New Mexico State's, Illinois State's, Saint Louis's and Duke's. The black steps, walls and patches in the stands are gone, the steps are the concrete color they are on TV, and the arenas load a little faster on phones.",
+	},
+	{
+		n: 2085,
+		date: "2026-12-23",
+		text: "Opening a league while another one is open in a second tab works again. The second tab moves over to the league you just opened. Before, it could go back to its own league and push the new one out with an error.",
+	},
+	{
+		n: 2084,
+		date: "2026-12-23",
+		text: "Sending a 3D log takes one tap now. Send log (Settings, under 3D Log, or below the frame rate on the 3D court) sends the whole log and copies a short code, so the code is all you paste. Only somebody with the code can open the log.",
+	},
+	{
+		n: 2083,
+		date: "2026-12-23",
+		text: "Join room on the New League page takes an invite now too, the long code for a room on somebody's own Firebase project. Before, it only worked when pasted on the Multiplayer Sync page.",
+	},
+	{
+		n: 2082,
+		date: "2026-12-23",
+		text: "Live games on phones, with Auto switch on: while you watch one game in 3D, your phone gets the likeliest next ones ready. When the picture goes to one of them, its 3D comes up in a few seconds instead of leaving you on the 2D court until the next switch.",
+	},
+	{
+		n: 2081,
+		date: "2026-12-23",
+		text: "3D alley-oops look like real NBA ones. A player running in goes up off one foot with his legs split or trailing behind him, swings his arms up as he jumps, catches the lob on the way up, and brings it back behind his head or down by his ear before he throws it down. Before, everybody hopped straight up off two feet and tapped it in at the top.",
+	},
+	{
 		n: 2080,
 		date: "2026-12-23",
 		text: "3D post-ups get their room. When a player backs his man down, his teammates know it's coming: one throws it in from the wing, the others clear his side of the floor and stay spread, and the help defenders stay home until he makes his move. Teammates used to stand in the paint right around him, and bring their defenders with them.",

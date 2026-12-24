@@ -44,7 +44,7 @@ describe("how light the stands are", () => {
 	});
 
 	test("none is turned up or down past what its bake holds up to", () => {
-		for (const key of Object.keys(ARENA_BOWLS)) {
+		for (const key of Object.keys(STANDS_ON_TV)) {
 			for (const k of houseLight(bowlOf(key), STANDS_ON_TV[key])) {
 				assert.isAtLeast(k, 0.12, key);
 				assert.isAtMost(k, 3, key);

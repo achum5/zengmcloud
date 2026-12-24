@@ -277,7 +277,6 @@ import {
 	type Film,
 	BLOCK,
 	DUNK,
-	LOB,
 	finishFor,
 	finishesNow,
 	filmTurnAt,
@@ -3007,17 +3006,17 @@ const filmed = new WeakMap<Act, { v: number; film: Film | undefined }>();
 // laid out again, the same, if it is ever looked back at.)
 const FILMS_KEPT = 4;
 const filmedLast: Act[] = [];
-// (Whether an act is a finish at the rim film can play: a layup - not one
-// off a lob, there is none of those - or a dunk
-// - up at the rim, the heights of it its own.)
+// (Whether an act is a finish at the rim film can play: a layup, or a dunk -
+// up at the rim, the heights of it its own. Not one off a lob: he goes up for
+// those with nothing in his hands, his arms his own - see LOB_UP_N.)
 const filmable = (act: Act): boolean =>
 	(act.jump !== undefined &&
 		act.lobbed === undefined &&
 		LAYUPS.has(act.anim)) ||
-	(act.rim !== undefined && act.zKeys !== undefined) ||
+	(act.rim !== undefined &&
+		act.zKeys !== undefined &&
+		act.thrownUp === undefined) ||
 	act.anim === "chaseDown";
-// (Thrown straight down in both hands.)
-const LOB_DUNKS = new Set<AnimName>(["dunk", "dunkKnee"]);
 // (His hands on the rim after it, or on through it - see Act.rim.)
 const hungOn = (act: Act): boolean => (act.rim?.grip.length ?? 0) > 0;
 const filmedKeys = (
@@ -3046,17 +3045,12 @@ const filmedKeys = (
 		// (Let go as the ball leaves his hand - up out of it to the rim, or
 		// thrown down through it.)
 		let release: number | undefined;
-		// (Off a lob, in both hands: the ball on its way to him as he goes up.)
-		let lob = false;
 		for (
 			let i = ballIndexAt(tl, tOff);
 			i < tl.ball.length && tl.ball[i]!.t0 < act.t1;
 			i++
 		) {
 			const s = tl.ball[i]!;
-			if (s.kind === "fly" && "pid" in s.to && s.to.pid === tr.pid) {
-				lob = dunk && s.t1 > tOff + 60 && LOB_DUNKS.has(anim);
-			}
 			if (s.kind === "fly" && "pid" in s.from && s.from.pid === tr.pid) {
 				release = (s.t0 - act.t0) / ms;
 				break;
@@ -3093,13 +3087,7 @@ const filmedKeys = (
 						Math.hypot(then.x - was.x, then.y - was.y) /
 							(FINISH_PACE_MS / 1000),
 						hash01(tr.pid + 0.25, act.t0 / 1000),
-						lob
-							? LOB
-							: dunk
-								? DUNK
-								: act.anim === "chaseDown"
-									? BLOCK
-									: undefined,
+						dunk ? DUNK : act.anim === "chaseDown" ? BLOCK : undefined,
 						dunk ? dunkKeysOf(anim, act.oneFoot, hungOn(act)) : undefined,
 					)
 				: undefined;
@@ -6692,15 +6680,13 @@ const hisStoppageAt = (
 	}
 	let his = men.get(pid);
 	if (!his) {
-		his = all.map(
-			([t0, t1, lead]): Stoppage => [
-				t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
-				t1,
-				lead === FOR_GOOD
-					? FOR_GOOD
-					: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
-			],
-		);
+		his = all.map(([t0, t1, lead]): Stoppage => [
+			t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
+			t1,
+			lead === FOR_GOOD
+				? FOR_GOOD
+				: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
+		]);
 		men.set(pid, his);
 	}
 	return inStoppage(his, t);
@@ -9015,7 +9001,7 @@ const doingNow = (
 			fallKeys(act) ??
 			filmedKeys(tl, tr, act, anim)?.keys ??
 			(act.rim && act.zKeys
-				? dunkKeysOf(anim, act.oneFoot, hungOn(act))
+				? dunkKeysOf(anim, act.oneFoot, hungOn(act), act.thrownUp)
 				: undefined);
 		if (anim === "chairSit") {
 			({ anim, phase } = huddleSat(tl, pid, act, t));
@@ -11548,11 +11534,30 @@ const hipsCarried = (
 	carrying.set(st, on);
 	return on;
 };
+// NEAR ENOUGH, for where he has the ball as a part is staged and who is in its
+// way from there (see solid.ts ballRuns): him as he is laid, not on the steps he
+// takes, nor eased off the men round him. Those are all his run planned, and
+// all of theirs he steps beside - and planned again once nobody's runs change
+// any more: a seventh of what staging a part took (2026-12-23). The ball within
+// a quarter of a foot of where it is drawn, nine times in ten. (Not kept.)
+let roughly = false;
+export const nearEnough = <T>(f: () => T): T => {
+	const was = roughly;
+	roughly = true;
+	try {
+		return whileStill(f);
+	} finally {
+		roughly = was;
+	}
+};
 export const evalPlayer = (
 	tl: CourtTimeline,
 	pid: number,
 	t: number,
 ): PlayerState => {
+	if (roughly) {
+		return plainNow(tl, pid, t, true);
+	}
 	const st = hipsCarried(tl, pid, t, evalPlain(tl, pid, t));
 	if (!st.shown || !onHim(st)) {
 		return st;
@@ -14488,7 +14493,7 @@ const ownFeetAt = (
 		? keyedSmooth(film.keys, actClock(act, u))
 		: act.rim && act.zKeys
 			? keyedSmooth(
-					dunkKeysOf(anim, act.oneFoot, hungOn(act)),
+					dunkKeysOf(anim, act.oneFoot, hungOn(act), act.thrownUp),
 					actClock(act, u),
 				)
 			: poseNow(
@@ -14758,9 +14763,6 @@ type Beside = {
 	from: number;
 	till: number;
 };
-// (Or only him wanted, and that where his hands have the ball: the men by him
-// left out of it - see handsOnBall.)
-let onlyHim = false;
 const besideOf = (tl: CourtTimeline, tr: Track): Beside => ({
 	men: [...tl.tracks.values()].filter((o) => o.pid >= 0 && o.pid < tr.pid),
 	far: [],
@@ -14982,7 +14984,7 @@ const stepsIn = (
 		const from = cutTo && t - t0 > FOOT_CUT ? t - FOOT_BACK : t0;
 		const moveAt = (at: number) => runMove(tr, Math.max(0, runBefore(tr, at)));
 		const legs = stepInchesOf(own.inches);
-		const by = onlyHim ? undefined : besideOf(tl, tr);
+		const by = besideOf(tl, tr);
 		planner = footPlanner({
 			from,
 			to,
@@ -15008,16 +15010,18 @@ const stepsIn = (
 			uneven: (at) => strideOwn(tr.pid, at),
 			stroll: (at) => strollAt(tl, tr, at),
 			// (Set with the ball in his hands: his pivot foot.)
-			held: pivotHolds(tl, tr.pid, from, to),
+			held: pivotHolds(
+				tl,
+				tr.pid,
+				from,
+				to,
+				from === t0 && into === "air" ? plan.spans[k - 1]?.t1 : undefined,
+			),
+			inside: ballHis(tl, tr.pid, from, to),
 			braces: bracesIn(tl, tr, from, to),
 			cadence: (mode, v) => stepsPerSecond(stepKindOf(mode), v, legs, own.sig),
 			height: legs / 12,
-			...(by
-				? {
-						beside: (at: number, x: number, y: number, out: Float64Array) =>
-							legsBeside(tl, by, at, x, y, out),
-					}
-				: {}),
+			beside: (at, x, y, out) => legsBeside(tl, by, at, x, y, out),
 		});
 		plan.plans[k] = planner;
 		plan.from[k] = from;
@@ -15087,6 +15091,8 @@ const pivotHolds = (
 	pid: number,
 	from: number,
 	to: number,
+	// (Down at `from` out of the air, up in it since then.)
+	up = -Infinity,
 ): HeldSpan[] => {
 	const ball = tl.ball;
 	const out: HeldSpan[] = [];
@@ -15113,11 +15119,38 @@ const pivotHolds = (
 								s.set ?? Infinity,
 								t1,
 								s.t0,
-								s.steps,
+								s.t0 < up ? -1 : s.steps,
 								// (On his dribble: down before his second step.)
 								n.kind === "hold" && n.pid === pid ? 1 : GATHER_LANDS,
 							],
 				);
+			}
+		}
+	}
+	return out;
+};
+// When the ball is his, over [from, to], from a stride before he has it.
+const STRIDE_BEFORE = 700;
+const ballHis = (
+	tl: CourtTimeline,
+	pid: number,
+	from: number,
+	to: number,
+): [number, number][] => {
+	const { ball } = tl;
+	const out: [number, number][] = [];
+	for (let j = Math.max(0, lastT0(ball, from)); j < ball.length; j++) {
+		const s = ball[j]!;
+		if (s.t0 - STRIDE_BEFORE > to) {
+			break;
+		}
+		if (s.kind === "hold" && s.pid === pid) {
+			const till = ball[j + 1]?.t0 ?? tl.end;
+			const last = out.at(-1);
+			if (last && last[1] >= s.t0 - STRIDE_BEFORE) {
+				last[1] = till;
+			} else {
+				out.push([s.t0 - STRIDE_BEFORE, till]);
 			}
 		}
 	}
@@ -15287,7 +15320,7 @@ export const keptStepsOf = (
 	a: Float64Array,
 ): { a: Float64Array; at: Map<string, number> } => {
 	const at = new Map<string, number>();
-	for (let i = 0; i < a.length; ) {
+	for (let i = 0; i < a.length;) {
 		at.set(`${a[i]}|${a[i + 1]}`, i);
 		i +=
 			KEPT_SPAN + KEPT_STEP * (a[i + 2]! + a[i + 3]!) + KEPT_ROUND * a[i + 4]!;
@@ -16053,7 +16086,7 @@ const feetAt = (
 			up?: boolean;
 	  }
 	| undefined => {
-	const plan = footPlanOf(tl, tr);
+	const plan = roughly ? undefined : footPlanOf(tl, tr);
 	if (!plan || plan.spans.length === 0) {
 		return undefined;
 	}
@@ -23836,31 +23869,6 @@ export const ballLetGoAt = (
 	return seg?.kind === "fly" && "pid" in seg.from && seg.t0 === t && seg.t1 > t
 		? thrownFrom(tl, i, seg, bodyFor, 0)
 		: evalBall(tl, t, bodyFor);
-};
-
-// WHERE A MAN'S HANDS HAVE IT as a pass leaves them or comes into them, for
-// men near its way to be stepped out of it (see solid.ts's ballRuns): `f`
-// worked out with nobody moving, and every man's steps his own, no room made
-// in them for the legs of the men by him (see THE LEGS OF THE MEN BY A SPOT).
-// Who steps where round whom is all of the steps of every man near him since
-// he last left the floor, half a minute of the game and more, for a pass a
-// few dozen men a game are stepped aside for: near a tenth of all it takes to
-// stage a part (2026-12-23) - and the ball is where it would be to within
-// an inch or two all the same, two times in three to the last bit. (His steps
-// so are nobody's to go on with: all of theirs forgotten after.)
-export const handsOnBall = <T>(f: () => T): T => {
-	const was = onlyHim;
-	onlyHim = true;
-	try {
-		return whileStill(f);
-	} finally {
-		onlyHim = was;
-	}
-};
-export const forgetStepsOf = (tracks: Iterable<Track>): void => {
-	for (const tr of tracks) {
-		forgetSteps(tr);
-	}
 };
 
 // SPUN OFF THE RIM. Played at the rim (see physics.ts), the ball turns as

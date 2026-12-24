@@ -58,15 +58,14 @@ import type { Pt, Pt3 } from "./geometry.ts";
 import {
 	BALL_R,
 	ballLetGoAt,
+	nearEnough,
 	EMBRACES,
 	evalBall,
 	floorSpotTo,
 	jumpingAt,
 	keyAt,
-	forgetStepsOf,
 	forgetTurns,
 	GRAVITY,
-	handsOnBall,
 	whileStill,
 	yawTarget,
 } from "./evaluate.ts";
@@ -129,6 +128,8 @@ const BALL_HAIR = 0.05;
 // (Anybody this much further off the way it goes, worked out from how each
 // holds it, may be in its way as it is drawn: see ballRuns.)
 const BALL_GUESS = 0.6;
+// (And this much, worked out from how he is posed with it: see nearEnough.)
+const BALL_NEAR = 0.25;
 const BALL_LOOK = 10;
 // (Nobody this near the line from the one man's middle to the other's, ft,
 // is anywhere near it: see ballRuns.)
@@ -656,24 +657,24 @@ export const keepBodiesSolid = (
 			return;
 		}
 		// Where it is, as near as a look at how each holds it tells - and, by
-		// the end of its way a man is anywhere near that, exactly as it is
-		// drawn (dearer: kept, as long as the man there is not moved as he
-		// throws it or takes it).
+		// the end of its way a man is anywhere near that, as he is posed with it
+		// (dearer: kept, as long as the man there is not moved as he throws it or
+		// takes it).
 		const A = f.exA ?? handsAt(f.from, fx, fy, T0);
 		const B = f.exB ?? handsAt(f.to, tx, ty, T1);
 		const exact = f.exA !== undefined && f.exB !== undefined;
-		let runs = lookAt(f, A, B, only, exact ? 0 : BALL_GUESS);
+		let runs = lookAt(f, A, B, only, exact ? BALL_NEAR : BALL_GUESS);
 		if (!exact && runs.size > 0) {
 			const half = (T0 + T1) / 2;
 			for (const r of runs.values()) {
 				if (r.t0 < half && f.exA === undefined) {
-					f.exA = handsOnBall(() => ballLetGoAt(tl, T0, bodyFor));
+					f.exA = nearEnough(() => ballLetGoAt(tl, T0, bodyFor));
 				}
 				if (r.t1 >= half && f.exB === undefined) {
-					f.exB = handsOnBall(() => evalBall(tl, T1, bodyFor));
+					f.exB = nearEnough(() => evalBall(tl, T1, bodyFor));
 				}
 			}
-			runs = lookAt(f, f.exA ?? A, f.exB ?? B, only, 0);
+			runs = lookAt(f, f.exA ?? A, f.exB ?? B, only, BALL_NEAR);
 		}
 		// (Held over a little either side of it going by: drawn, it goes by
 		// him a moment sooner or later than worked out here.)
@@ -983,6 +984,5 @@ export const keepBodiesSolid = (
 		where = nowWhere;
 	}
 	forgetTurns(touched);
-	forgetStepsOf(tracks);
 	return steps;
 };

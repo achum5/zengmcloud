@@ -1,6 +1,6 @@
 import { assert, test } from "vitest";
 import type { Pt } from "../geometry.ts";
-import { braked, CHASE_ACC, CHASE_W } from "./inGame.ts";
+import { braked, CHASE_ACC, CHASE_W, shortOfLine } from "./inGame.ts";
 
 // After a shot, each man goes after where the director has him (see
 // floor/inGame.ts spliceFloor's chasers): pushed onto it, no harder than a
@@ -64,4 +64,34 @@ test("the brakes do not hold back a man a long way off it", () => {
 	}
 	const run = chase(path, { x: 0, y: 25 }, { x: 10, y: 0 }, true);
 	assert.isAtLeast(Math.max(...run.map((s) => Math.hypot(s.v.x, s.v.y))), 19.9);
+});
+
+test("at a line he pulls up inside it, and over it he is straight back in", () => {
+	// (Going at the end line at 15 ft/s from 8 ft; then 3 ft over it, still
+	// going out.)
+	const path = Array.from({ length: 200 }, () => ({ x: 4, y: 20 }));
+	const run = (p0: Pt, v0: Pt) => {
+		let p = p0;
+		let v = v0;
+		const out: Pt[] = [];
+		for (let j = 0; j < 60; j++) {
+			const a = shortOfLine(path, j, p, v, { x: 0, y: 0 });
+			v = { x: v.x + a.x * STEP, y: v.y + a.y * STEP };
+			p = { x: p.x + v.x * STEP, y: p.y + v.y * STEP };
+			out.push(p);
+		}
+		return out;
+	};
+	assert.isAbove(
+		Math.min(...run({ x: 8, y: 20 }, { x: -15, y: 0 }).map((p) => p.x)),
+		0,
+	);
+	const over = run({ x: -3, y: 20 }, { x: -6, y: 4 });
+	assert.isAbove(over[Math.round(1.4 / STEP)]!.x, 0);
+	// (Not one going out there: he is to throw it in.)
+	const out = path.map(() => ({ x: -3, y: 20 }));
+	assert.deepEqual(
+		shortOfLine(out, 0, { x: -3, y: 20 }, { x: 0, y: 0 }, { x: 0, y: 0 }),
+		{ x: 0, y: 0 },
+	);
 });
