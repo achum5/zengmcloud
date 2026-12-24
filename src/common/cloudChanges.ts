@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2133,
+		n: 2134,
 		date: "2026-12-24",
 		text: "In 3D games, players dribbling the ball up the floor no longer look like they're galloping. Their chest used to rock and their hips dip with every bounce. Now their body goes with their own steps, the way NBA ball handlers run.",
+	},
+	{
+		n: 2133,
+		date: "2026-12-24",
+		text: "Fixed: with Steadier 3D (Test) on, a break or a black screen in a 3D game slowly filled up the phone's memory, which could make the page reload.",
 	},
 	{
 		n: 2132,
