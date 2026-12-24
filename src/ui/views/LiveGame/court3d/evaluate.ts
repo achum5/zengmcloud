@@ -1203,7 +1203,10 @@ export const whileStill = <T>(f: () => T): T => {
 			onBallStill = undefined;
 			watchedStill = undefined;
 			for (const had of stillMen) {
-				forgetStill(had);
+				if (had.of !== 0) {
+					forgetStill(had);
+					had.of = 0;
+				}
 			}
 			stillMen.length = 0;
 		}
@@ -1262,7 +1265,10 @@ const stillOf = (tr: Track): StillSeen => {
 		return had;
 	}
 	if (had !== undefined) {
-		forgetStill(had);
+		// (Forgotten already, 0: as each picture ends.)
+		if (had.of !== 0) {
+			forgetStill(had);
+		}
 		had.of = stillNow;
 		stillMen.push(had);
 		return had;
@@ -10425,10 +10431,11 @@ const blendInto = (
 	// in its fifth of a second, and each change held his arms out where
 	// they were for the next one. Still coming out of what they did before
 	// it, they get there as they would have, just as they were going (into a
-	// pass, by the time it goes - see passArms): out of what came before it still, by as much as was left
-	// (of that alone - `from` below all of its arms - and not of the act as it
-	// was as his legs changed: counted out of both, a fifth of the way was
-	// gone in a frame), and on from there at the rate it was going. Not the ball out of his dribble and away, though:
+	// pass, by the time it goes - see passArms): out of what came before it
+	// still, by as much as was left (of that alone - `from` below all of its
+	// arms - and not of the act as it was as his legs changed: counted out of
+	// both, a fifth of the way was gone in a frame), and on from there at the
+	// rate it was going. Not the ball out of his dribble and away, though:
 	// that changes what his hands do, eased as any move.)
 	const armsLeft = legsOnly && prior ? (prior.arms ?? prior.w) : 0;
 	let on: { arms: number; ms: number } | undefined;

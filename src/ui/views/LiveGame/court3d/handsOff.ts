@@ -1242,7 +1242,6 @@ const lookAtStep = (
 	return out;
 };
 // (Each arm's: the furthest still in of a step and those either side.)
-const ROUND_IT = [-ROOM_STEP, 0, ROOM_STEP] as const;
 const clearAtStep = (
 	tl: CourtTimeline,
 	pid: number,
@@ -1260,11 +1259,11 @@ const clearAtStep = (
 	for (const arm of [0, 6]) {
 		// (On the ball at a step or the one either side, his hand stays with it:
 		// it is not feet off to the side the moment the ball leaves it.)
-		const free = Math.min(
-			...ROUND_IT.map(
-				(x) => backsAtStep(tl, h + x, bodyFor).get(pid)?.free[arm ? 1 : 0] ?? 1,
-			),
-		);
+		let free = 1;
+		for (let x = h - ROOM_STEP; x <= h + ROOM_STEP; x += ROOM_STEP) {
+			const at = backsAtStep(tl, x, bodyFor).get(pid);
+			free = Math.min(free, at ? at.free[arm ? 1 : 0] : 1);
+		}
 		let most = NO_BACK;
 		for (const { still } of near) {
 			if (offLen(still, arm) > offLen(most, arm)) {
@@ -1500,6 +1499,30 @@ type Goes = {
 	y: number;
 	own: readonly [number, number];
 };
+// (Where all that is told of him is at a step, one after another: each hand on
+// the floor, each by his body, him. Kept: four steps' go into every frame.)
+const spotsOf = new WeakMap<Backs, Float64Array>();
+const spotsAt = (b: Backs): Float64Array => {
+	let at = spotsOf.get(b);
+	if (!at) {
+		at = new Float64Array(14);
+		for (let i = 0; i < 2; i++) {
+			const h = b.arms[i]!.end;
+			const on = bodyPoint(b.p, h);
+			at[i * 3] = on.x;
+			at[i * 3 + 1] = on.y;
+			at[i * 3 + 2] = on.z;
+			at[i * 3 + 6] = h.f;
+			at[i * 3 + 7] = h.s;
+			at[i * 3 + 8] = h.u;
+		}
+		at[12] = b.p.x;
+		at[13] = b.p.y;
+		spotsOf.set(b, at);
+	}
+	return at;
+};
+const PACE = new Float64Array(14);
 const goesAt = (
 	tl: CourtTimeline,
 	pid: number,
@@ -1507,40 +1530,37 @@ const goesAt = (
 	u: number,
 	bodyFor: (pid: number) => Body,
 ): Goes | undefined => {
-	const [a, b, c, d] = [-1, 0, 1, 2].map((k) =>
-		backsAtStep(tl, g + k * ROOM_STEP, bodyFor).get(pid),
-	);
+	const a = backsAtStep(tl, g - ROOM_STEP, bodyFor).get(pid);
+	const b = backsAtStep(tl, g, bodyFor).get(pid);
+	const c = backsAtStep(tl, g + ROOM_STEP, bodyFor).get(pid);
+	const d = backsAtStep(tl, g + 2 * ROOM_STEP, bodyFor).get(pid);
 	if (!a || !b || !c || !d) {
 		return undefined;
 	}
-	const late = Math.max(0, u - 0.5);
+	// (How much of it is from the step before this one, and the one after.)
 	const soon = Math.max(0, 0.5 - u);
-	const eased = (of: (q: Backs) => number) => {
-		const [p, q, r, s] = [of(a), of(b), of(c), of(d)];
-		return (
-			(((q - p) * soon + (r - q) * (1 - soon - late) + (s - r) * late) * 1000) /
-			ROOM_STEP
-		);
-	};
-	const hand = (i: 0 | 1): Pt3 => {
-		const at = (q: Backs) => bodyPoint(q.p, q.arms[i].end);
-		return {
-			x: eased((q) => at(q).x),
-			y: eased((q) => at(q).y),
-			z: eased((q) => at(q).z),
-		};
-	};
-	const own = (i: 0 | 1) =>
-		Math.hypot(
-			eased((q) => q.arms[i].end.f),
-			eased((q) => q.arms[i].end.s),
-			eased((q) => q.arms[i].end.u),
-		);
+	const late = Math.max(0, u - 0.5);
+	const A = spotsAt(a);
+	const B = spotsAt(b);
+	const C = spotsAt(c);
+	const D = spotsAt(d);
+	const v = PACE;
+	for (let k = 0; k < v.length; k++) {
+		v[k] =
+			(((B[k]! - A[k]!) * soon +
+				(C[k]! - B[k]!) * (1 - soon - late) +
+				(D[k]! - C[k]!) * late) *
+				1000) /
+			ROOM_STEP;
+	}
 	return {
-		hands: [hand(0), hand(1)],
-		x: eased((q) => q.p.x),
-		y: eased((q) => q.p.y),
-		own: [own(0), own(1)],
+		hands: [
+			{ x: v[0]!, y: v[1]!, z: v[2]! },
+			{ x: v[3]!, y: v[4]!, z: v[5]! },
+		],
+		own: [Math.hypot(v[6]!, v[7]!, v[8]!), Math.hypot(v[9]!, v[10]!, v[11]!)],
+		x: v[12]!,
+		y: v[13]!,
 	};
 };
 // (The share of a move of `far` feet a hand going `v` by it makes: no more than
