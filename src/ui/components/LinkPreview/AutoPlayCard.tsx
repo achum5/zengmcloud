@@ -41,13 +41,19 @@ const Body = ({
 	timer: AutoPlayTimer;
 }) => {
 	const { clock, nextRunAt, now, rules, waiting } = timer;
-	const { mpSyncActive, mpSyncHostName, mpSyncIsHost, teamInfoCache } =
-		useLocal([
-			"mpSyncActive",
-			"mpSyncHostName",
-			"mpSyncIsHost",
-			"teamInfoCache",
-		]);
+	const {
+		mpSyncActive,
+		mpSyncHostName,
+		mpSyncIsHost,
+		mpSyncServer,
+		teamInfoCache,
+	} = useLocal([
+		"mpSyncActive",
+		"mpSyncHostName",
+		"mpSyncIsHost",
+		"mpSyncServer",
+		"teamInfoCache",
+	]);
 
 	const { preview } = a;
 	const opensAt = clock?.opensAt;
@@ -87,7 +93,7 @@ const Body = ({
 
 	const inCharge = !mpSyncActive
 		? undefined
-		: mpSyncIsHost
+		: mpSyncIsHost && !mpSyncServer
 			? "You're in charge of simming"
 			: mpSyncHostName
 				? `${mpSyncHostName} is in charge of simming`

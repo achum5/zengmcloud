@@ -116,7 +116,7 @@ export const showNotification = ({
 		if (persistent) {
 			toWorker("main", "getLocal", "autoPlayUntil").then((autoPlayUntil) => {
 				if (!autoPlayUntil) {
-					toWorker("playMenu", "stop", undefined);
+					toWorker("playMenu", "stop", "here");
 				}
 			});
 		}

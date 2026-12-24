@@ -90,6 +90,7 @@ import {
 	TIMER_OVERDUE_GRACE_MS,
 } from "./roomAutoPlayClock.ts";
 import { scheduleGlance } from "./glance.ts";
+import { leagueServer, wakeIfWaiting } from "./leagueServer.ts";
 import type { DraftReadyEntry, SyncTransport } from "./types.ts";
 import type { MpPhaseReady, Phase } from "../../../common/types.ts";
 
@@ -1266,6 +1267,8 @@ const evaluate = async () => {
 		return;
 	}
 	if (
+		// (The league's own server takes the step.)
+		leagueServer() ||
 		stage.onClockUser ||
 		userTids.length === 0 ||
 		readyTids.length < userTids.length ||
@@ -1597,6 +1600,7 @@ export const setDraftReady = async (
 		);
 	}
 	readyPublishedAt = Date.now();
+	wakeIfWaiting();
 	void evaluate();
 };
 

@@ -247,7 +247,8 @@ const playStop = async () => {
 };
 
 const playMenu = {
-	stop: async () => {
+	// ("here": what sims on this device, not what a league's server does.)
+	stop: async (_param?: "here") => {
 		await playStop();
 	},
 	// The end of auto play's day on the real clock (game/clockDay.ts).

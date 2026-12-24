@@ -65,7 +65,10 @@ describe("the ready count the header shows", () => {
 		g.setWithoutSavingToDB("userTid", 0);
 		local.leagueLoaded = true;
 		// Never caught up, so nothing here tries to notify or advance.
-		setSyncEngine({ isCaughtUp: () => false } as any);
+		setSyncEngine({
+			isCaughtUp: () => false,
+			getAuthority: () => undefined,
+		} as any);
 	});
 
 	afterEach(() => {

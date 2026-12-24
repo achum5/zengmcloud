@@ -2058,6 +2058,9 @@ export type League = {
 	// How far out this device's clock is (ms), as the room's server last had
 	// it (worker/core/sync/roomClock.ts).
 	syncClockOffset?: number;
+	// The last sim of the league's own server that ended early and was told of
+	// here (worker/core/sync/leagueServer.ts).
+	syncServerStopped?: number;
 	// The room-binding fingerprint: a stable id shared by the room registry doc
 	// and every league file legitimately connected to that room. An automatic
 	// reconnect is only allowed when they match, so a stale stored session (e.g.
@@ -2704,6 +2707,11 @@ export type LocalStateUI = {
 	// Does this device currently hold sim authority (may it advance the league)?
 	// Only meaningful while mpSyncActive. Drives the Play-menu / draft locks.
 	mpSyncIsHost: boolean;
+	// The league has a server of its own, in charge of simming for good
+	// (common/leagueServer.ts), and this device is one of its commissioners
+	// (mpSyncIsHost with it: what is pressed here, the server does).
+	mpSyncServer: boolean;
+	mpCommissioner: boolean;
 	// Display name of whoever currently is in charge of simming (undefined = nobody yet).
 	mpSyncHostName: string | undefined;
 	// True only when this device is connected and has recently proven the cloud
@@ -4055,6 +4063,9 @@ export type Local = {
 		  >
 		| undefined;
 	seasonLeaders: SeasonLeaders | undefined;
+	// What the league's own server is simming for this commissioner
+	// (worker/core/sync/leagueServer.ts).
+	serverDoing: string | undefined;
 	statusText: string;
 	undoLog: UndoLog;
 	unviewedSeasonSummary: boolean;

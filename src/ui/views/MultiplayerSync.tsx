@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { generateRoomCode, roomCodeWarning } from "../../common/roomCode.ts";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { useLocal } from "../util/local.ts";
@@ -9,6 +9,7 @@ import {
 	clearStoredSync,
 	getStoredSync,
 	setStoredSync,
+	type StoredSync,
 } from "../util/autoReconnectSync.ts";
 import {
 	enablePushNotifications,
@@ -101,6 +102,34 @@ const relativeTime = (ts: number): string => {
 	return `${Math.round(hours / 24)}d ago`;
 };
 
+const Invite = ({ label, invite }: { label: string; invite: string }) => {
+	const id = useId();
+	return (
+		<div className="mb-3" style={{ maxWidth: 500 }}>
+			<label className="form-label" htmlFor={id}>
+				{label}
+			</label>
+			<textarea
+				id={id}
+				className="form-control"
+				rows={3}
+				readOnly
+				value={invite}
+				onFocus={(event) => event.target.select()}
+			/>
+			<button
+				type="button"
+				className="btn btn-light btn-sm mt-2"
+				onClick={() => {
+					void navigator.clipboard?.writeText(invite);
+				}}
+			>
+				Copy {label[0]!.toLowerCase() + label.slice(1)}
+			</button>
+		</div>
+	);
+};
+
 const MultiplayerSync = () => {
 	useTitleBar({ title: "Multiplayer Sync" });
 
@@ -108,6 +137,8 @@ const MultiplayerSync = () => {
 		lid,
 		mpSyncActive,
 		mpSyncIsHost,
+		mpSyncServer,
+		mpCommissioner,
 		mpSyncHostName,
 		mpSyncReady,
 		mpSyncReconnecting,
@@ -116,6 +147,8 @@ const MultiplayerSync = () => {
 		"lid",
 		"mpSyncActive",
 		"mpSyncIsHost",
+		"mpSyncServer",
+		"mpCommissioner",
 		"mpSyncHostName",
 		"mpSyncReady",
 		"mpSyncReconnecting",
@@ -145,6 +178,19 @@ const MultiplayerSync = () => {
 	const [byoError, setByoError] = useState<string | undefined>();
 	const [copiedRules, setCopiedRules] = useState(false);
 	const [invite, setInvite] = useState<string | undefined>();
+	const [commissionerInvite, setCommissionerInvite] = useState<
+		string | undefined
+	>();
+	const showInvites = (
+		code: string,
+		{
+			firebaseConfig: config,
+			commissionerKey: key,
+		}: Pick<StoredSync, "firebaseConfig" | "commissionerKey">,
+	) => {
+		setInvite(config && encodeSyncInvite(code, config));
+		setCommissionerInvite(config && key && encodeSyncInvite(code, config, key));
+	};
 
 	// What the rest of the room sees next to this device's sims, notes and cards.
 	// Blank falls back to the team this device manages.
@@ -235,7 +281,7 @@ const MultiplayerSync = () => {
 			if (typeof lid === "number") {
 				const stored = getStoredSync(lid);
 				if (stored?.firebaseConfig && workerStatus.code) {
-					setInvite(encodeSyncInvite(workerStatus.code, stored.firebaseConfig));
+					showInvites(workerStatus.code, stored);
 				}
 			}
 			// Re-assert the shared sync state from the engine, in case this UI's
@@ -449,6 +495,7 @@ const MultiplayerSync = () => {
 			}
 			await toWorker("main", "disconnectSharedLeague", undefined);
 			setInvite(undefined);
+			setCommissionerInvite(undefined);
 			setStatus("disconnected");
 			await toWorker("main", "deleteSyncRoom", room);
 			setAdminMsg(`Deleted the cloud data for "${room}".`);
@@ -484,6 +531,7 @@ const MultiplayerSync = () => {
 		try {
 			let innerCode = code.trim();
 			let config: FirebaseConfig | undefined;
+			let commissionerKey: string | undefined;
 
 			if (looksLikeSyncInvite(code)) {
 				// Joining via an invite: one string carrying the room code AND the
@@ -491,6 +539,7 @@ const MultiplayerSync = () => {
 				const decoded = decodeSyncInvite(code);
 				innerCode = decoded.code;
 				config = decoded.config;
+				commissionerKey = decoded.commissionerKey;
 			} else if (byoConfigText.trim() !== "") {
 				// Hosting on your own project.
 				const parsed = parseFirebaseConfig(byoConfigText);
@@ -510,14 +559,16 @@ const MultiplayerSync = () => {
 				// this league file to the room.
 				explicit: true,
 				firebaseConfig: config,
+				commissionerKey,
 			});
 			setCode(innerCode);
 			setStoredSync(lid, {
 				code: innerCode,
 				isHost: mode === "create" ? true : isHost,
 				firebaseConfig: config,
+				commissionerKey,
 			});
-			setInvite(config ? encodeSyncInvite(innerCode, config) : undefined);
+			showInvites(innerCode, { firebaseConfig: config, commissionerKey });
 			setStatus("connected");
 		} catch (error_) {
 			setError((error_ as Error).message ?? String(error_));
@@ -532,6 +583,7 @@ const MultiplayerSync = () => {
 		}
 		await toWorker("main", "disconnectSharedLeague", undefined);
 		setInvite(undefined);
+		setCommissionerInvite(undefined);
 		setStatus("disconnected");
 	};
 
@@ -624,7 +676,9 @@ const MultiplayerSync = () => {
 						<div>
 							<div className="text-body-secondary small">Simming</div>
 							<div className="fw-bold">
-								{mpSyncIsHost ? "You" : (mpSyncHostName ?? "Nobody")}
+								{mpSyncIsHost && !mpSyncServer
+									? "You"
+									: (mpSyncHostName ?? "Nobody")}
 							</div>
 						</div>
 					</div>
@@ -801,29 +855,9 @@ const MultiplayerSync = () => {
 				</div>
 			) : null}
 
-			{connected && invite ? (
-				<div className="mb-3" style={{ maxWidth: 500 }}>
-					<label className="form-label" htmlFor="sync-invite">
-						Invite
-					</label>
-					<textarea
-						id="sync-invite"
-						className="form-control"
-						rows={3}
-						readOnly
-						value={invite}
-						onFocus={(event) => event.target.select()}
-					/>
-					<button
-						type="button"
-						className="btn btn-light btn-sm mt-2"
-						onClick={() => {
-							void navigator.clipboard?.writeText(invite);
-						}}
-					>
-						Copy invite
-					</button>
-				</div>
+			{connected && invite ? <Invite label="Invite" invite={invite} /> : null}
+			{connected && commissionerInvite ? (
+				<Invite label="Commissioner invite" invite={commissionerInvite} />
 			) : null}
 
 			<div className="d-flex gap-2 mb-3">
@@ -882,7 +916,9 @@ const MultiplayerSync = () => {
 							</p>
 							<div className="d-flex align-items-center gap-2 flex-wrap">
 								<span>
-									{mpSyncIsHost ? (
+									{mpCommissioner ? (
+										<b>You're the commissioner</b>
+									) : mpSyncIsHost ? (
 										<span
 											className={
 												mpSyncReady ? "text-success" : "text-body-secondary"
@@ -900,7 +936,7 @@ const MultiplayerSync = () => {
 										</span>
 									)}
 								</span>
-								{!mpSyncIsHost ? (
+								{!mpSyncIsHost && !mpSyncServer ? (
 									<button
 										className="btn btn-primary btn-sm"
 										disabled={claimingSimAuthority}

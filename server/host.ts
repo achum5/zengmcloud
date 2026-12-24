@@ -15,6 +15,7 @@ import {
 	ORDER_GOOD_FOR_MS,
 	type LeagueServer,
 	type OrderAnswer,
+	type Said,
 } from "../src/common/leagueServer.ts";
 import type { SyncedAutoPlay } from "../src/common/types.ts";
 import type { DraftReadyEntry } from "../src/worker/core/sync/types.ts";
@@ -681,10 +682,10 @@ export class LeagueHost {
 		const { host, version } = now;
 		const sim = host.sim!;
 		const asked: Asked = { said: [] };
-		const end = (text: string | undefined) => {
+		const end = (why: Said | undefined) => {
 			delete host.sim;
-			if (text !== undefined) {
-				host.stopped = { at: Date.now(), text };
+			if (why) {
+				host.stopped = { at: Date.now(), ...why };
 			}
 		};
 		const run = nextDayOf(sim, asked);
@@ -697,7 +698,7 @@ export class LeagueHost {
 			return false;
 		}
 		if (times > GIVE_UP_AFTER) {
-			end("The sim keeps failing.");
+			end({ type: "error", text: "The sim keeps failing." });
 			return this.savePlayed(now, "server", { payloads: [], games: [] });
 		}
 		const played = await play(run);
@@ -705,8 +706,7 @@ export class LeagueHost {
 			host.sim = { ...sim, rest: played.rest };
 		} else {
 			end(
-				asked.said.findLast(({ type }) => type === "error" || type === "info")
-					?.text,
+				asked.said.findLast(({ type }) => type === "error" || type === "info"),
 			);
 		}
 		if (!(await this.savePlayed(now, "server.sim", played))) {

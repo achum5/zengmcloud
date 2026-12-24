@@ -46,6 +46,19 @@ test("encode then decode round-trips the code and config", () => {
 	assert.deepStrictEqual(result.config, config);
 });
 
+test("a commissioner's invite carries their key, and any other none", () => {
+	const theirs = decodeSyncInvite(encodeSyncInvite("room", config, "the key"));
+	assert.deepStrictEqual(theirs, {
+		code: "room",
+		config,
+		commissionerKey: "the key",
+	});
+	assert.deepStrictEqual(decodeSyncInvite(encodeSyncInvite("room", config)), {
+		code: "room",
+		config,
+	});
+});
+
 test("encode trims the code and rejects an empty one", () => {
 	assert.strictEqual(
 		decodeSyncInvite(encodeSyncInvite("  room  ", config)).code,

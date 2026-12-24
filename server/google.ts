@@ -7,12 +7,11 @@
 // (src/worker/core/sync/FirebaseTransport.ts), so today's game can be in a
 // room a server runs.
 
+import { SERVER_ID } from "../src/common/leagueServer.ts";
 import { ttlAtMsFor } from "../src/common/syncRetention.ts";
 import { call, GoogleError, Storage, type Google } from "./googleCalls.ts";
 import type { HostState, Room, RoomNow, Save, Tell } from "./host.ts";
 
-// What the server signs as in the room.
-export const SERVER_ID = "server";
 const SERVER_NAME = "The league's server";
 
 const CHUNK = 700_000;

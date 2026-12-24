@@ -13,7 +13,9 @@ import {
 	ALLSTAR_SIM_AUTHORITY_LOCKED,
 	isPlayoffDayAdvanceCall,
 	isSimAuthorityLockedCall,
+	PLAY_MENU_SIM_AUTHORITY_EXEMPT,
 } from "./core/sync/actionLabels.ts";
+import { askServerToCall, isCommissioner } from "./core/sync/leagueServer.ts";
 import {
 	decideOwnGameSimCall,
 	isOwnGameSimCall,
@@ -155,6 +157,8 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"getSyncDeviceName",
 	"markSyncRequired",
 	"publishAutoPlayState",
+	// (To the league's own server, which plays by it.)
+	"setServerAutoPlay",
 	"refreshSyncUIState",
 	// Foreground sync kick from the UI (probe + drain): cloud reads/writes
 	// only, no league mutations, and it must run even mid-catch-up.
@@ -465,6 +469,23 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 		syncDebugLog("api:sim-call", { type, name });
 	}
 
+	// (Stop, in a commissioner's menu while the league's server sims.)
+	const asksServerToStop =
+		type === "playMenu" &&
+		PLAY_MENU_SIM_AUTHORITY_EXEMPT.has(name) &&
+		param !== "here" &&
+		util.local.serverDoing !== undefined;
+	const turnedDownByServer = (text: string) => {
+		showRefusal({ type: "error", text, persistent: true }, conditions);
+	};
+	if (asksServerToStop) {
+		const { why } = await askServerToCall(type, name, param, conditions);
+		if (why !== undefined) {
+			turnedDownByServer(why);
+		}
+		return undefined;
+	}
+
 	if (needsConnection) {
 		// Another copy of the game on this device has taken over syncing (see
 		// core/sync/instanceOwner.ts): nothing from this one goes to the room.
@@ -498,6 +519,54 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 				}
 				return undefined;
 			}
+			// The playoffs wait for every game being played live: the next day's
+			// games, a series ending, the title - all worked out at a day's last
+			// tip-off - are not to be seen till its final (util/liveGameGate.ts).
+			// A single game (own, CPU, live) is not a day, so still goes.
+			const waitsForLiveGame = () => {
+				const holding =
+					simAuthorityLocked && isPlayoffDayAdvanceCall(type, name)
+						? liveGameHoldingDay()
+						: undefined;
+				if (holding === undefined) {
+					return false;
+				}
+				syncDebugLog("api:guard-refused", { type, name, step: "live-game" });
+				showRefusal(
+					{
+						type: "error",
+						text: `${holding} is still being played. The league waits for its final.`,
+						persistent: true,
+					},
+					conditions,
+				);
+				return true;
+			};
+
+			// The league has a server of its own, and this device is one of its
+			// commissioners: the server does it (core/sync/leagueServer.ts). A
+			// game to watch is played here, as a league mate's own is.
+			if (
+				simAuthorityLocked &&
+				isCommissioner() &&
+				!(type === "actions" && name === "liveGame")
+			) {
+				if (waitsForLiveGame()) {
+					return undefined;
+				}
+				const { value, why } = await askServerToCall(
+					type,
+					name,
+					param,
+					conditions,
+				);
+				if (why !== undefined) {
+					syncDebugLog("api:guard-refused", { type, name, step: "server" });
+					turnedDownByServer(why);
+				}
+				return value;
+			}
+
 			// One carve-out: your OWN team's single game. A one-gid sim is a
 			// disjoint slice of the day and simDayClaimPolicy's fence refuses any
 			// overlapping claim atomically, so this cannot double-sim a game
@@ -552,24 +621,8 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 				return undefined;
 			}
 
-			// The playoffs wait for every game being played live: the next day's
-			// games, a series ending, the title - all worked out at a day's last
-			// tip-off - are not to be seen till its final (util/liveGameGate.ts).
-			// A single game (own, CPU, live) is not a day, so still goes.
-			if (simAuthorityLocked && isPlayoffDayAdvanceCall(type, name)) {
-				const holding = liveGameHoldingDay();
-				if (holding !== undefined) {
-					syncDebugLog("api:guard-refused", { type, name, step: "live-game" });
-					showRefusal(
-						{
-							type: "error",
-							text: `${holding} is still being played. The league waits for its final.`,
-							persistent: true,
-						},
-						conditions,
-					);
-					return undefined;
-				}
+			if (waitsForLiveGame()) {
+				return undefined;
 			}
 
 			// A step a league mate's device claimed and is running (a pick, a

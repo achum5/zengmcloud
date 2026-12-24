@@ -65,6 +65,7 @@ const isWorkerBusy = () =>
 	locks.newPhase ||
 	locks.drafting ||
 	local.autoPlayUntil !== undefined ||
+	local.serverDoing !== undefined ||
 	numBusyTasks > 0;
 
 // Call after anything that could change isWorkerBusy, to keep the UI in sync

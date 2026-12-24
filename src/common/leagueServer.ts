@@ -8,6 +8,10 @@
 
 import type { ScheduleRule } from "./scheduleTime.ts";
 
+// Who holds the authority document in a league with a server. (No device can
+// write that: the room's rules only take a device's own id there.)
+export const SERVER_ID = "server";
+
 // What the server says about itself, beside who is in charge of simming.
 export type LeagueServer = {
 	// Where it is woken.
@@ -15,11 +19,26 @@ export type LeagueServer = {
 	// The status of a long sim it is part way through.
 	simming?: string;
 	// Why the last one ended early.
-	stopped?: { at: number; text: string };
+	stopped?: Said & { at: number };
 	// What it has next waits for something a GM does (a roster put right, a
 	// ready-up): a device that changes something wakes it.
 	waiting?: boolean;
 };
+
+// (A device sends who it is to that address: anybody else's word for it is
+// not taken.)
+export const serverIn = (
+	holderId: string,
+	value: any,
+): LeagueServer | undefined =>
+	holderId === SERVER_ID && typeof value?.url === "string"
+		? {
+				url: value.url,
+				simming: value.simming ?? undefined,
+				stopped: value.stopped ?? undefined,
+				waiting: value.waiting === true,
+			}
+		: undefined;
 
 // The league's id on the server, in the links it writes.
 export const SERVER_LID = 1;
@@ -27,6 +46,14 @@ export const SERVER_LID = 1;
 // An order nobody has played in this long is off: a sim asked for is wanted
 // now, not whenever the server is back.
 export const ORDER_GOOD_FOR_MS = 2 * 60_000;
+
+export type ServerOrder = {
+	tid: number;
+	name: string;
+	param: unknown;
+	// A commissioner's.
+	key?: string;
+};
 
 // Something the device in charge of simming could do, by its worker call.
 export type CommissionerCall = {

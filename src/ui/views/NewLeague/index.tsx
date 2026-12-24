@@ -1180,6 +1180,7 @@ const NewLeague = (props: View<"newLeague">) => {
 					code: room.code,
 					// An invite names the project its room is in.
 					firebaseConfig: room.config,
+					commissionerKey: room.commissionerKey,
 					// Whoever creates the room runs it; a joiner only sims if they
 					// said so.
 					isHost: roomMode === "create" ? true : roomIsHost,

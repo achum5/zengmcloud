@@ -39,6 +39,7 @@ const AutoPlayCountdown = () => {
 		lid,
 		mpSyncActive,
 		mpSyncIsHost,
+		mpSyncServer,
 		mpAutoPlay,
 		mpClockOffset,
 		mpPhaseReady,
@@ -48,6 +49,7 @@ const AutoPlayCountdown = () => {
 		"lid",
 		"mpSyncActive",
 		"mpSyncIsHost",
+		"mpSyncServer",
 		"mpAutoPlay",
 		"mpClockOffset",
 		"mpPhaseReady",
@@ -95,7 +97,7 @@ const AutoPlayCountdown = () => {
 	}, [lid]);
 
 	// Simmer: local scheduler is the source of truth. Everyone else: the broadcast.
-	const isSimmer = mpSyncActive && mpSyncIsHost;
+	const isSimmer = mpSyncActive && mpSyncIsHost && !mpSyncServer;
 	const liveEnabled = isSimmer ? localEnabled : !!mpAutoPlay?.enabled;
 	const liveNextRunAt = isSimmer ? localNextRunAt : mpAutoPlay?.nextRunAt;
 	const liveClock = isSimmer ? localClock : mpAutoPlay?.clock;
