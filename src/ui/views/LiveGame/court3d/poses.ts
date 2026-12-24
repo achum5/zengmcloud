@@ -4083,16 +4083,17 @@ const ARMS_FLOAT_KICK: FinishRow[] = [
 // OFF A LOB, caught up in the air and laid straight in (NBA, 40 alley-oop
 // layups in SportVU: the ball met 10.0 ft up, given with a tenth of a foot,
 // gone again 0.2 s on from as high, the middle half 9.6 to 10.6): both hands
-// thrown up over his head as he leaves the floor, up there for it as it
-// comes; it is taken in the two of them, and - never brought down to his
+// swung low through his last strides (see LOB_UP_N) and thrown up over his
+// head as he leaves the floor, up there for it as it comes; it is taken in the two of them, and - never brought down to his
 // chest - the left comes off it as the right carries it on up to the glass.
 // (`free`: how far off it his left is - see holdBall.) Up longer than a
 // layup: let go at 0.65 (see laidIn in learned/lobs.ts).
 const ARMS_LOBBED: FinishRow[] = [
-	[0, { shN: 30, elN: 84, abN: 12, shF: 34, elF: 86, abF: 10 }],
-	[0.12, { shN: 58, elN: 92, abN: 12, shF: 60, elF: 94, abF: 10 }],
-	[0.24, { shN: 116, elN: 62, abN: 8, shF: 114, elF: 64, abF: 8 }],
-	[0.34, { shN: 152, elN: 26, abN: 4, wrN: 8, shF: 148, elF: 30, abF: 4 }],
+	[0, { shN: -26, elN: 56, abN: 14, shF: -22, elF: 58, abF: 14 }],
+	[0.1, { shN: -44, elN: 46, abN: 16, shF: -40, elF: 48, abF: 16 }],
+	[0.17, { shN: 14, elN: 64, abN: 10, shF: 12, elF: 66, abF: 10 }],
+	[0.24, { shN: 92, elN: 72, abN: 6, shF: 88, elF: 74, abF: 6 }],
+	[0.34, { shN: 150, elN: 30, abN: 4, wrN: 8, shF: 146, elF: 34, abF: 4 }],
 	[
 		0.46,
 		{ shN: 162, elN: 12, abN: 2, wrN: 12, shF: 158, elF: 16, abF: 2, free: 0 },
@@ -5185,16 +5186,23 @@ const DOWN_N: ArmRow[] = [
 	[0.9, { shN: 40, elN: 62, abN: 18, wrN: 0 }],
 	[1, { shN: 18, elN: 46, abN: 12, wrN: 0 }],
 ];
-const bothOn = (rows: ArmRow[]): FinishRow[] =>
+const bothOn = (
+	rows: ArmRow[],
+	// (How far out from his sides his arms are, his hands on the ball.)
+	apart = (_t: number) => -4,
+	// (And his elbows in under it: see Pose.tuck.)
+	tuck?: (t: number) => number,
+): FinishRow[] =>
 	rows.map(([t, r]) => [
 		t,
 		{
 			...r,
 			shF: r.shN! - (t < 0.5 ? 3 : 1),
 			elF: r.elN! + 3,
-			abF: t < 0.75 ? -4 : r.abN!,
-			abN: t < 0.75 ? -4 : r.abN!,
+			abF: t < 0.75 ? apart(t) : r.abN!,
+			abN: t < 0.75 ? apart(t) : r.abN!,
 			wrF: r.wrN!,
+			...(tuck ? { tuck: tuck(t) } : {}),
 		},
 	]);
 // ... and his other arm, if it is not on it: a hand on the ball till it is up
@@ -5338,18 +5346,212 @@ const DUNK_MOVES = {
 	tomahawkTwo: { n: TOMA_N },
 } satisfies Record<string, DunkMove>;
 type DunkName = keyof typeof DUNK_MOVES;
+// OFF A LOB (see Act.thrownUp). NBA men on film: nothing in his hands to carry
+// up, he swings both arms, low and back behind him in his last strides, up
+// past his face only as he leaves the floor; goes up under the ball, chest up
+// at it, and has it at the full reach of his arms a third to two thirds of the
+// way up; then takes it to the rim - drawn back behind his head, or down by his
+// ear in both hands when he has the time - and throws it down. His legs: off
+// the one foot, that leg left trailing, the other coming down to it, his heels
+// up behind him or the two of them split wide; off both, his heels come up
+// behind him as he arches back for it. (It is in his hands at LOB_MET of the
+// move, whenever that is: the act's clock has it there - see meetsLob
+// in dunkUp.ts.)
+export const LOB_MET = 0.27;
+const LOB_UP_N: ArmRow[] = [
+	[0, { shN: -30, elN: 58, abN: 14, wrN: 0 }],
+	[0.07, { shN: -52, elN: 44, abN: 16, wrN: 0 }],
+	[0.115, { shN: 6, elN: 62, abN: 8, wrN: 0 }],
+	[0.16, { shN: 92, elN: 74, abN: 0, wrN: 4 }],
+	[0.21, { shN: 142, elN: 44, abN: -2, wrN: 12 }],
+	[LOB_MET, { shN: 168, elN: 10, abN: -2, wrN: 14 }],
+];
+// (Both hands: his arms come in to it over his head, a ball's width between
+// them as it gets there.)
+const LOB_IN: FinishRow[] = [
+	[0.07, { abN: 14, tuck: 0 }],
+	[0.16, { abN: -4, tuck: 0.4 }],
+	[0.21, { abN: -8, tuck: 0.6 }],
+	[LOB_MET, { abN: -11, tuck: 0.8 }],
+	[0.33, { abN: -8, tuck: 0.6 }],
+	[0.42, { abN: -4, tuck: 0 }],
+];
+const lobApart = (t: number): number => rowAt(LOB_IN, t, "abN");
+const lobTuck = (t: number): number => rowAt(LOB_IN, t, "tuck");
+// (Straight back behind his head with it and over.)
+const LOB_SLAM_N = upBy(
+	[
+		...LOB_UP_N,
+		[0.29, { shN: 172, elN: 14, abN: -2, wrN: 22 }],
+		[0.335, { shN: 181, elN: 48, abN: -4, wrN: 22 }],
+		[0.375, { shN: 183, elN: 38, abN: -8, wrN: 6 }],
+	],
+	SLAM_N,
+	0.41,
+);
+// (Down by his ear, and up again.)
+const LOB_DRAWN_N = upBy(
+	[
+		...LOB_UP_N,
+		[0.285, { shN: 164, elN: 26, abN: 0, wrN: 18 }],
+		[0.33, { shN: 132, elN: 96, abN: 6, wrN: 14 }],
+		[0.375, { shN: 158, elN: 70, abN: 0, wrN: 20 }],
+	],
+	SLAM_N,
+	0.415,
+);
+// (Way back, his elbow up over his ear.)
+const LOB_TOMA_N = upBy(
+	[
+		...LOB_UP_N,
+		[0.29, { shN: 174, elN: 18, abN: 2, wrN: 22 }],
+		[0.335, { shN: 192, elN: 80, abN: 8, wrN: 26 }],
+		[0.375, { shN: 200, elN: 78, abN: 8, wrN: 22 }],
+		[0.41, { shN: 188, elN: 38, abN: 2, wrN: -4 }],
+	],
+	SLAM_N,
+	0.44,
+);
+// (Going to get it in the one hand, his other goes up after it part of the
+// way, and out to his side as he brings it over.)
+const LOB_FREE_F: ArmRow[] = [
+	[0, { shF: -26, elF: 56, abF: 14 }],
+	[0.07, { shF: -46, elF: 42, abF: 18 }],
+	[0.115, { shF: 4, elF: 60, abF: 10 }],
+	[0.16, { shF: 78, elF: 76, abF: 6 }],
+	[0.21, { shF: 118, elF: 58, abF: 12 }],
+	[LOB_MET, { shF: 128, elF: 46, abF: 20 }],
+	[0.335, { shF: 98, elF: 50, abF: 36 }],
+	...FREE_F.filter(([t]) => t >= 0.4),
+];
+const LOB_WING_F: ArmRow[] = [
+	...LOB_FREE_F.slice(0, 6),
+	[0.335, { shF: 126, elF: 28, abF: 52 }],
+	...WING_F.filter(([t]) => t >= 0.4),
+];
+const legsBy = (from: FinishRow[], air: FinishRow[]): FinishRow[] => [
+	...from.filter(([t]) => t <= 0.16),
+	...air,
+	...from.filter(([t]) => t > 0.446),
+];
+// (The leg he goes up off as long as it was as he left the floor, nearly, so
+// his hips go up as his jump does: his heels come up behind him by their own
+// fields, over and above how they hang - see HEELS.)
+const LEGS_LOB_ONE = legsBy(LEGS_DUNK_ONE, [
+	[0.22, { hipN: 84, kneeN: 94, hipF: -12, kneeF: 12, toe: 1, lean: -1 }],
+	[0.28, { hipN: 66, kneeN: 88, hipF: -10, kneeF: 16, toe: 1, lean: -6 }],
+	[0.35, { hipN: 44, kneeN: 76, hipF: -8, kneeF: 26, toe: 1, lean: -7 }],
+	[0.4, { hipN: 36, kneeN: 66, hipF: -5, kneeF: 34, toe: 1, lean: -2 }],
+	[0.445, { hipN: 36, kneeN: 58, hipF: -2, kneeF: 42, toe: 1, lean: 9 }],
+]);
+const LEGS_LOB_SPLIT = legsBy(LEGS_DUNK_ONE, [
+	[0.22, { hipN: 90, kneeN: 88, hipF: -12, kneeF: 12, toe: 1, lean: -1 }],
+	[0.28, { hipN: 84, kneeN: 64, hipF: -10, kneeF: 16, toe: 1, lean: -5 }],
+	[0.35, { hipN: 72, kneeN: 50, hipF: -8, kneeF: 26, toe: 1, lean: -6 }],
+	[0.4, { hipN: 58, kneeN: 52, hipF: -5, kneeF: 34, toe: 1, lean: -2 }],
+	[0.445, { hipN: 42, kneeN: 56, hipF: -2, kneeF: 42, toe: 1, lean: 9 }],
+]);
+const LEGS_LOB_TWO = legsBy(LEGS_DUNK_TWO, [
+	[
+		0.22,
+		{ hipN: 6, kneeN: 16, hipF: 0, kneeF: 20, wide: 0.25, toe: 1, lean: -1 },
+	],
+	[
+		0.28,
+		{ hipN: 2, kneeN: 22, hipF: -4, kneeF: 26, wide: 0.28, toe: 1, lean: -7 },
+	],
+	[
+		0.35,
+		{ hipN: 4, kneeN: 30, hipF: -2, kneeF: 36, wide: 0.3, toe: 1, lean: -7 },
+	],
+	[
+		0.4,
+		{ hipN: 10, kneeN: 38, hipF: 4, kneeF: 44, wide: 0.28, toe: 1, lean: -2 },
+	],
+	[
+		0.445,
+		{ hipN: 24, kneeN: 44, hipF: 18, kneeF: 50, wide: 0.24, toe: 1, lean: 9 },
+	],
+]);
+// (His heels, up behind him as he goes up and arches back for it, and down
+// again as he throws it down.)
+const HEELS_ONE: ArmRow[] = [
+	[0.16, { curlF: 0, raiseF: 0 }],
+	[0.22, { curlF: 6, raiseF: -8 }],
+	[0.28, { curlF: 28, raiseF: -12 }],
+	[0.35, { curlF: 38, raiseF: -10 }],
+	[0.4, { curlF: 28, raiseF: -4 }],
+	[0.5, { curlF: 0, raiseF: 0 }],
+];
+const HEELS_SPLIT: ArmRow[] = [
+	[0.16, { curlF: 0, raiseF: 0 }],
+	[0.22, { curlF: 2, raiseF: -12 }],
+	[0.28, { curlF: 8, raiseF: -20 }],
+	[0.35, { curlF: 12, raiseF: -20 }],
+	[0.4, { curlF: 8, raiseF: -10 }],
+	[0.5, { curlF: 0, raiseF: 0 }],
+];
+const HEELS_TWO: ArmRow[] = [
+	[0.16, { curlN: 0, curlF: 0 }],
+	[0.22, { curlN: 12, curlF: 2 }],
+	[0.28, { curlN: 36, curlF: 12 }],
+	[0.35, { curlN: 44, curlF: 20 }],
+	[0.4, { curlN: 30, curlF: 14 }],
+	[0.5, { curlN: 0, curlF: 0 }],
+];
+const LOB_MOVES: Partial<Record<DunkName, DunkMove & { split?: true }>> = {
+	dunk: { n: LOB_SLAM_N },
+	dunkKnee: { n: LOB_DRAWN_N, split: true },
+	dunk1: { n: LOB_SLAM_N, f: LOB_FREE_F },
+	dunk1Wing: { n: LOB_SLAM_N, f: LOB_WING_F, split: true },
+	dunkPump: { n: LOB_DRAWN_N },
+	dunkPump1: { n: LOB_DRAWN_N, f: LOB_FREE_F },
+	tomahawk: { n: LOB_TOMA_N, f: LOB_FREE_F, split: true },
+	tomahawkTwo: { n: LOB_TOMA_N },
+};
 // (As he goes up for it - off the `one` foot, or both; a 360 off both - and
-// down from it: `hung` on the rim, or on through it.)
+// down from it: `hung` on the rim, or on through it. Or `thrownUp` to him.)
 const dunkKeys = (
 	name: DunkName,
 	one: boolean,
 	hung: boolean,
+	thrownUp = false,
 ): [number, Pose][] => {
-	const { n, f, legs }: DunkMove = DUNK_MOVES[name];
+	const lob = thrownUp ? LOB_MOVES[name] : undefined;
+	const { n, f, legs }: DunkMove = lob ?? DUNK_MOVES[name];
 	const rows = hung ? n : [...n.filter(([t]) => t <= 0.446), ...DOWN_N];
-	const under =
-		(one && name !== "dunk360" ? LEGS_DUNK_ONE : legs) ?? LEGS_DUNK_TWO;
-	const arms = f ? armsOf(rows, f) : bothOn(rows);
+	const under = lob
+		? one
+			? lob.split
+				? LEGS_LOB_SPLIT
+				: LEGS_LOB_ONE
+			: LEGS_LOB_TWO
+		: ((one && name !== "dunk360" ? LEGS_DUNK_ONE : legs) ?? LEGS_DUNK_TWO);
+	const arms = f
+		? armsOf(rows, f)
+		: bothOn(rows, lob && lobApart, lob && lobTuck);
+	if (lob) {
+		const heels = one ? (lob.split ? HEELS_SPLIT : HEELS_ONE) : HEELS_TWO;
+		const swung = hung ? SWUNG : [];
+		return finishKeys(under, [
+			...arms,
+			...[...heels, ...swung].map(([t]): FinishRow => [t, {}]),
+		]).map(([t, p]) => {
+			const at = (k: keyof Pose) =>
+				(t > 0.16 && t < 0.5 ? rowAt(heels, t, k) : 0) +
+				(hung && t > 0.445 && t < 0.78 ? rowAt(SWUNG, t, k) : 0);
+			return [
+				t,
+				{
+					...p,
+					curlN: at("curlN"),
+					curlF: at("curlF"),
+					raiseN: at("raiseN"),
+					raiseF: at("raiseF"),
+				},
+			];
+		});
+	}
 	return hung
 		? finishKeys(under, [
 				...arms,
@@ -15985,24 +16187,26 @@ for (const [name, [n, f, raise]] of Object.entries(HANGS) as [
 }
 export type ActKeys = [number, Pose][];
 // A DUNK'S KEYS AS HE GOES UP FOR IT AND COMES DOWN: off the one foot or both
-// (see Act.oneFoot), hung on the rim or not. (Its own, in ANIMS, off both and
+// (see Act.oneFoot), hung on the rim or not, his from a pass or a lob he meets
+// up there (see Act.thrownUp). (Its own, in ANIMS, off both and
 // hung on; the rest made the first time one is wanted.)
 const dunkWays = new Map<string, ActKeys>();
 export const dunkKeysOf = (
 	anim: AnimName,
 	oneFoot: boolean | undefined,
 	hung: boolean,
+	thrownUp = false,
 ): ActKeys => {
 	const a: Anim = ANIMS[anim];
 	const own = a.kind === "act" ? a.keys : [];
-	if (!(anim in DUNK_MOVES) || (hung && !oneFoot)) {
+	if (!(anim in DUNK_MOVES) || (hung && !oneFoot && !thrownUp)) {
 		return own;
 	}
-	const id = `${anim} ${oneFoot ? 1 : 2} ${hung ? "on" : "off"}`;
+	const id = `${anim} ${oneFoot ? 1 : 2} ${hung ? "on" : "off"}${thrownUp ? " lob" : ""}`;
 	let keys = dunkWays.get(id);
 	if (!keys) {
 		keys = hangs(
-			dunkKeys(anim as DunkName, oneFoot === true, hung),
+			dunkKeys(anim as DunkName, oneFoot === true, hung, thrownUp),
 			...(HANGS[anim] ?? [0, 0]),
 		);
 		dunkWays.set(id, keys);
