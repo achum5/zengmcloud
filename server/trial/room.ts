@@ -3,7 +3,7 @@
 // each that long). COMMISSIONER is its commissioners' key.
 
 import { readFile } from "node:fs/promises";
-import { hashOfKey } from "../commissioner.ts";
+import { hashOfKey } from "../key.ts";
 import type { HostState } from "../host.ts";
 import { asOwner, documents } from "./google.ts";
 

@@ -34,7 +34,6 @@ import {
 import {
 	answerWith,
 	endHeldDay,
-	isCommissioner,
 	isStop,
 	mayNotCall,
 	nextDayOf,
@@ -44,6 +43,7 @@ import {
 	type Asked,
 	type LongSim,
 } from "./commissioner.ts";
+import { isCommissioner } from "./key.ts";
 import {
 	applyVersion,
 	askTheRoom,

@@ -3,7 +3,6 @@
 // that goes with the ask is from the commissioner's invite; the server keeps
 // only its hash.
 
-import { createHash } from "node:crypto";
 import type {
 	CommissionerAutoPlay,
 	CommissionerCall,
@@ -32,14 +31,6 @@ import {
 } from "../src/worker/core/sync/tradeDeadlineGate.ts";
 import type { RoomAutoPlay } from "./autoPlay.ts";
 import { asUser, nextOf, type Rest } from "./league.ts";
-
-export const hashOfKey = (key: string) =>
-	createHash("sha256").update(key).digest("hex");
-
-export const isCommissioner = (
-	key: string | undefined,
-	hash: string | undefined,
-) => hash !== undefined && key !== undefined && hashOfKey(key) === hash;
 
 // (Room for it beside the league's changes in one save.)
 const LONGEST_VALUE = 400_000;

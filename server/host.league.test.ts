@@ -37,7 +37,7 @@ import {
 } from "../src/worker/core/sync/tradeDeadlineGate.ts";
 import { setFaBoardsAsker } from "../src/worker/core/sync/faBoard.ts";
 import type { FaBoardEntry } from "../src/worker/core/sync/types.ts";
-import { hashOfKey } from "./commissioner.ts";
+import { hashOfKey } from "./key.ts";
 import {
 	LeagueHost,
 	type HostState,
