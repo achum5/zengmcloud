@@ -69,6 +69,8 @@
 #     chance: the Smoothie King Center's, of many colors),
 #     aisleKind: the chair beside an aisle's, at each end of a row, where it
 #     is another kind;
+#     handrails: False, none up its aisles; "loops": short ones, a post and a
+#     loop each;
 #     seatW (ft); stepMats [(from row, step, riser), ...] its aisles'
 #     steps, where they change on the way up; stepFace: their uprights, if
 #     not the same; gaps [(span)] no rows there;
@@ -970,7 +972,20 @@ def build(k, spec):
                         continue
                     seat_run(k0, k1, d_(D[r + 1] - 1.1), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind) if mix and (kd or kind) in mix else kd or kind, dk.get("seatW", SW), (dk["aisleKind"], ah) if "aisleKind" in dk else None)
             # The aisles' handrails, up the middle.
-            if dk.get("handrails", True):
+            if dk.get("handrails", True) == "loops":
+                # (Short ones, each a post and a loop back down from its head,
+                # one every third row.)
+                rm = dk.get("railMat", RAILS)
+                for a in aisles:
+                    for r in range(1, rows, 3):
+                        if not (a.rows[0] <= r < a.rows[1] and in_runs(line(D[r], a), row_runs(r))):
+                            continue
+                        at_ = lambda t, h: P(line(D[r] + rd * t, a), d_(D[r] + rd * t), Z[r] + h)
+                        dz = Z[r] - Z[r - 1]
+                        loop = [at_(0.6, 0.0), at_(0.6, 2.9), at_(-0.4, 2.7 - dz), at_(-0.4, 1.8 - dz), at_(0.6, 1.8)]
+                        for p, q in zip(loop, loop[1:]):
+                            pipe(rm, p, q, 0.07, 4)
+            elif dk.get("handrails", True):
                 for a in aisles:
                     for r0 in range(1, rows - 2, 6):
                         rows_ = [r for r in range(r0, min(r0 + 5, rows - 1)) if a.rows[0] <= r < a.rows[1] and in_runs(line(D[r], a), row_runs(r))]

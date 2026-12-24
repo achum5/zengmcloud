@@ -1,4 +1,5 @@
 import type { FirebaseConfig } from "../../common/firebaseConfig.ts";
+import { configFrom, unpackConfig } from "../../common/leagueInvite.ts";
 import { isValidFirebaseConfig } from "../../common/syncInvite.ts";
 import { safeLocalStorage } from "./safeLocalStorage.ts";
 
@@ -9,6 +10,7 @@ import { safeLocalStorage } from "./safeLocalStorage.ts";
 
 const KEY = "leagueHome";
 const SETTING_UP_KEY = "leagueHomeSettingUp";
+const WAY_KEY = "leagueHomeWay";
 
 const read = (key: string): FirebaseConfig | undefined => {
 	try {
@@ -22,6 +24,7 @@ export const getLeagueHome = () => read(KEY);
 export const setLeagueHome = (config: FirebaseConfig) => {
 	safeLocalStorage.setItem(KEY, JSON.stringify(config));
 	safeLocalStorage.removeItem(SETTING_UP_KEY);
+	safeLocalStorage.removeItem(WAY_KEY);
 };
 
 export const forgetLeagueHome = () => {
@@ -38,6 +41,18 @@ export const setHomeSettingUp = (config: FirebaseConfig | undefined) => {
 	} else {
 		safeLocalStorage.removeItem(SETTING_UP_KEY);
 	}
+};
+
+// The way it's being set up, for the same reason. "ask" when none is picked: a
+// device can't know whether it was done on another.
+const WAYS = ["ask", "elsewhere", "line", "hand"] as const;
+export type HomeWay = (typeof WAYS)[number];
+
+export const getHomeWay = (): HomeWay =>
+	WAYS.find((way) => way === safeLocalStorage.getItem(WAY_KEY)) ?? "ask";
+
+export const setHomeWay = (way: HomeWay) => {
+	safeLocalStorage.setItem(WAY_KEY, way);
 };
 
 export type HomeCheck = {
@@ -120,4 +135,33 @@ export const checkLeagueHome = async (
 		}
 	}
 	return { found, database, signIn: there !== undefined, rules };
+};
+
+// What somebody typed or pasted about a project they've set up: the link its
+// setup ended with, or only the project's name. Undefined when it isn't either.
+export const findLeagueHome = async (
+	text: string,
+): Promise<FirebaseConfig | undefined> => {
+	const typed = text.trim();
+	const linked = unpackConfig(typed.split("#").at(-1)!);
+	if (linked) {
+		return linked;
+	}
+	const name = typed.toLowerCase();
+	if (!/^[a-z][\da-z-]{4,28}[\da-z]$/.test(name)) {
+		return;
+	}
+	const response = await fetch(
+		`https://firestore.googleapis.com/v1/projects/${name}/databases/(default)/documents/game/app`,
+	);
+	if (!response.ok) {
+		return;
+	}
+	const { fields } = await response.json();
+	const config = configFrom(
+		name,
+		fields?.apiKey?.stringValue ?? "",
+		fields?.appId?.stringValue ?? "",
+	);
+	return isValidFirebaseConfig(config) ? config : undefined;
 };

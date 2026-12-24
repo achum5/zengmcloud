@@ -21,6 +21,10 @@ const WEDGES = 32;
 const BANDS = [12, 24, 38, 63, 100];
 // (And over them all, a low building's roof: see Chunkable roofFrom.)
 const ROOF = BANDS.length + 1;
+// What of a low building is over the floor this high up (feet), and out this
+// far past its edges at most, goes with its roof: the speakers hung under it.
+const HUNG_FROM = 16;
+const HUNG_OFF = 4;
 // How far a fan stood up in a seat reaches past it (feet), round and up.
 const FAN_REACH = 2;
 const FAN_UP = 8.5;
@@ -108,14 +112,25 @@ export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 		let y = 0;
 		let z = 0;
 		let low = Infinity;
+		let off = 0;
 		for (let k = 0; k < 3; k++) {
 			const p = bowl.index[t * 3 + k]! * 3;
 			x += pos[p]!;
 			y += pos[p + 1]!;
 			z += pos[p + 2]!;
 			low = Math.min(low, pos[p + 2]! * u);
+			// (How far out past the floor's edges it goes.)
+			off = Math.max(
+				off,
+				Math.abs(pos[p]! * u - COURT_W / 2) - COURT_W / 2,
+				Math.abs(pos[p + 1]! * u - COURT_H / 2) - COURT_H / 2,
+			);
 		}
-		return keyAt((x * u) / 3, (y * u) / 3, (z * u) / 3, low >= roofFrom);
+		// (What is over the floor itself, up there, hangs from that roof.)
+		const roof =
+			low >= roofFrom ||
+			(roofFrom < Infinity && off < HUNG_OFF && low >= HUNG_FROM);
+		return keyAt((x * u) / 3, (y * u) / 3, (z * u) / 3, roof);
 	};
 	const seatKey = (s: number) =>
 		keyAt(

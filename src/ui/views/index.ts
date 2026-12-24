@@ -11,6 +11,7 @@ export { default as AutoExpand } from "./AutoExpand.tsx";
 export { default as AutoPlaySchedule } from "./AutoPlaySchedule.tsx";
 export { default as JoinLeague } from "./JoinLeague.tsx";
 export { default as Multiplayer } from "./Multiplayer.tsx";
+export { default as MultiplayerHelp } from "./MultiplayerHelp.tsx";
 export { default as OnlineLeague } from "./OnlineLeague.tsx";
 export { default as AutoRelocate } from "./AutoRelocate.tsx";
 export { default as AwardRaces } from "./AwardRaces.tsx";
