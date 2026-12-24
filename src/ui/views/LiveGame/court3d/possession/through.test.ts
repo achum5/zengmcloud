@@ -633,6 +633,28 @@ describe("on through the catch", () => {
 				];
 				assert.strictEqual(throughPullUps(tracks, ball), pickup <= 1633 ? 1 : 0);
 				if (entry === 5.7 && distance === 9) {
+					if (pickup === 1634) {
+						// The preferred exit crowds a rotating defender before takeoff.
+						const x = 28.55;
+						const defender = track([{
+							...run(900, 1900, x, x), steady: true, v0: 14, v1: 14,
+							from: { x, y: 13 }, to: { x, y: 27 },
+						}]);
+						defender.team = 1;
+						defender.pid = 2;
+						const covered = structuredClone(shooter);
+						const free = structuredClone(shooter);
+						assert.strictEqual(throughJumpers(new Map([[5, free]]), ball), 1);
+						assert.strictEqual(throughJumpers(new Map([[5, covered], [2, defender]]), ball), 1);
+						const gap = (tr: Track) => Math.min(...Array.from({ length: 931 }, (_, i) =>
+							Math.hypot(spotAt(tr, 900 + i).x - x, spotAt(defender, 900 + i).y - 20),
+						));
+						assert.isBelow(gap(free), 1.5);
+						assert.isAbove(gap(covered), 1.5);
+						assert.strictEqual(covered.moves[0]!.v1, 2.6);
+						assert.strictEqual(covered.moves[1]!.v0, 2.6);
+						assert.strictEqual(covered.moves[0]!.t1, free.moves[0]!.t1);
+					}
 					const rushed = structuredClone(shooter);
 					const first: Move = { ...run(300, 900, 34.5, 32.5), anim: "dribble", v1: entry };
 					const cut: Move = {

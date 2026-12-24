@@ -3133,6 +3133,13 @@ export const throughJumpers = (
 						}
 						continue;
 					}
+					if (drib) {
+						const trial = { ...A, t1: off, v1: speed };
+						fitStride(trial);
+						if (!driveStrideClear(tracks, tr, trial)) {
+							continue;
+						}
+					}
 				}
 				finish = landing(speed);
 				if (finish) {
