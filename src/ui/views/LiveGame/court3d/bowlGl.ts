@@ -2353,7 +2353,7 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 			z: a.bannersZ || z,
 			dx: 1,
 			dy: 0,
-			length: 150,
+			length: a.bannersFar || 150,
 			yaw: 0,
 			titles: !!a.bannersNear,
 		},
@@ -2365,7 +2365,7 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 						z: a.bannersZ || z,
 						dx: -1,
 						dy: 0,
-						length: 150,
+						length: a.bannersFar || 150,
 						yaw: Math.PI,
 					},
 				]

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2160,
+		date: "2026-12-24",
+		text: "Another small college gym in 3D: Merrimack's Hammel Court, ten rows of bleachers up either side under open steel beams, baskets hung from the ceiling with two more folded up over the seats, and an old bulb scoreboard on each end wall. Merrimack plays in it with its own colors and painted walls (with the custom Team Info file), and a plain version is home to other small colleges. And in every 3D arena, fans in the stands sit down on their seats: they hovered most of a foot over them.",
+	},
+	{
 		n: 2159,
 		date: "2026-12-24",
 		text: "New 3D college arena: Lafayette plays in its real gym, the Kirby Sports Center, with the leopard and LEOPARDS painted on its long walls, the running track round the floor and its own four-sided scoreboard. The smallest schools play in a plain grey copy of it.",

@@ -74,6 +74,9 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (College: Levien Gymnasium, 160 plays of 19 home games, 2024 to 2026: the
 	// fuller houses - light blue benches show where nobody sits.)
 	levien: [0.174, 0.109],
+	// (College: Hammel Court, 118 pictures of two home games of 2025: ten rows
+	// under a white wall, dark benches, dark coats.)
+	hammel: [0.14, 0.09],
 	// (College: the Kirby Sports Center, 132 plays of 30 home games, 2023 to
 	// 2026.)
 	kirby: [0.102, 0.054],
@@ -309,6 +312,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	smith: [0.115, 1.07],
 	gersten: [0.137, 1.02],
 	levien: [0.107, 1],
+	hammel: [0.113, 1],
 	kirby: [0.112, 1],
 	allen: [0.068, 1.08],
 	assembly: [0.085, 0.96],

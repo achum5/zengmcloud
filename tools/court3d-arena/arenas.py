@@ -11660,6 +11660,354 @@ ARENAS["levien"] = {**_levien(False), **_LEV_GREY}
 ARENAS["school-MSD"] = _levien(True)
 
 
+# HAMMEL COURT, North Andover (1972), Merrimack's - and, in grey, what a school
+# with under 2,500 seats plays in (bowlData.ts COLLEGE_BOWLS). Measured
+# (2026-12-24) off five photos and three TV pictures of 2025, their cameras
+# solved from the court's own lines: within half a foot or so. Pictures:
+# arenas/college/10-gym-hammel.
+#   A white block hall with the court lengthwise down it: ten rows of benches
+# pulled out along either side to a plywood walk, one more along the wall behind
+# it; dark posts up the long walls; the end walls padded, a band of yellow over
+# that. Open steel joists right across under a flat deck, long flat lamps in
+# rows under them, the baskets hung from them - two more folded up over each
+# side's rows. A scoreboard of bulbs on each end's wall.
+_HAM_X = (-11.9, 105.5)  # the end walls
+_HAM_Y = (-32.2, 82.2)  # the long ones
+_HAM_ROOF = 25.0
+_HAM_STEEL = 21.4  # the joists' foot
+_HAM_FRONT, _HAM_RD, _HAM_RISE, _HAM_ROWS = 7.2, 2.23, 0.787, 10  # (the first bench's)
+_HAM_BENCH = 1.58  # its top
+_HAM_ENDS = (0.7, 92.6)
+_HAM_BLOCKS = ((4.0, 29.2), (33.6, 59.9), (64.3, 89.0))
+_HAM_AISLES = ((2.35, 3.3), (31.4, 4.4), (62.1, 4.4), (90.8, 3.6))
+_HAM_WALK = _HAM_RISE * _HAM_ROWS
+_HAM_BACK = _HAM_FRONT + _HAM_RD * (_HAM_ROWS - 1)  # where the walk starts
+_HAM_WALL = 32.2  # (feet past the sideline)
+_HAM_POSTS = (6.0, 26.3, 46.7, 67.1, 87.1)
+_HAM_JOIST = 46.8  # the middle one
+_HAM_DRUMS = (5.6, 22.3, 38.8, 55.3, 72.0, 88.6)
+_HAM_CAP = 1.65  # the bright end of each bench, by an aisle
+
+
+def _ham_run(side, a, b):
+    return (_ger_far if side == "f" else _ger_near)(a, b)
+
+
+def _ham_at(side, d):
+    # (So many feet past that side's sideline.)
+    return -d if side == "f" else 50.0 + d
+
+
+def _ham_decks():
+    out = []
+    for side in "fn":
+        run = lambda a, b, side=side: _ham_run(side, a, b)
+        # (A row here is where its people's feet are: the floor for the first,
+        # then the deck behind the bench in front; its bench on the edge of the
+        # next one up.)
+        out.append({
+            "span": run(*_HAM_ENDS), "front": _HAM_FRONT - _HAM_RD, "rows": _HAM_ROWS, "rd": _HAM_RD, "z0": 0.0, "rise": (_HAM_RISE, 0.0), "wall": None, "kind": "plank", "seatW": 1.5, "sit": -0.5,
+            "mats": ("wood", "riserL", "concreteL"), "stepFace": "riserL", "stepLow": False, "handrails": False, "on": _HAM_WALK,
+            "ends": [(0.0, "black", 0.0)],
+            "aisles": [{**_ger_at(x, side), "w": w} for x, w in _HAM_AISLES],
+        })
+        # The walk, the bench along the wall behind it (none at the posts).
+        out.append({
+            "span": run(*_HAM_ENDS), "front": _HAM_BACK, "rows": 1, "rd": 31.2 - _HAM_BACK, "z0": _HAM_WALK, "rise": (0.0, 0.0), "wall": None, "kind": "plank", "seatW": 1.5, "sit": -0.5,
+            "mats": ("wood", "riserL", "concreteL"), "handrails": False, "ends": [(0.0, "black", 0.0)], "aisles": [],
+            "kinds": [(run(_HAM_ENDS[0], 4.0), 0, 0, "none"), (run(89.0, _HAM_ENDS[1]), 0, 0, "none")] + [(run(x - 1.2, x + 1.2), 0, 0, "none") for x in _HAM_POSTS],
+        })
+    return out
+
+
+def _ham_strips():
+    out = []
+    # A bench: a molded one, its front down over the edge of the deck, its top
+    # a little hollow - in one color, bright at its ends by the aisles.
+    def bench(side, a, b, d, z, mat, deep=1.05, drop=0.7):
+        out.append({"span": _ham_run(side, a, b), "mat": mat, "step": 40.0, "pts": [(d + 0.04, z - drop), (d, z - 0.13), (d + 0.1, z), (d + 0.5, z - 0.05), (d + deep, z)]})
+
+    for side in "fn":
+        for r in range(_HAM_ROWS):
+            d, z = _HAM_FRONT + _HAM_RD * r, _HAM_BENCH + _HAM_RISE * r
+            for a, b in _HAM_BLOCKS:
+                bench(side, a + _HAM_CAP, b - _HAM_CAP, d, z, "leather")
+                bench(side, a, a + _HAM_CAP, d, z, "slats")
+                bench(side, b - _HAM_CAP, b, d, z, "slats")
+        ends = [4.0, *(x + o * 1.15 for x in _HAM_POSTS for o in (-1, 1) if 4.4 < x + o * 1.15), 89.0]
+        for a, b in zip(ends[::2], ends[1::2]):
+            if b - a < 1.5:
+                continue
+            bench(side, a, b, 31.2, 9.28, "leather", 0.98, 1.1)
+        # (The deck under it, on to the wall.)
+        out.append({"span": _ham_run(side, *_HAM_ENDS), "mat": "wood", "step": 24.0, "pts": [(31.2, _HAM_WALK), (_HAM_WALL, _HAM_WALK)]})
+    return out
+
+
+# What is painted on the pads behind the baskets, from one side: (material,
+# [(y, z), ...]) - the bright panels either side of the dark one with the words,
+# a white line aslant between them.
+_HAM_PAD = 6.1
+_HAM_PADS = {
+    "left": {"span": (-5.6, 52.0), "slants": ((8.4, 10.8, -1), (38.2, 40.4, 1)), "door": (20.6, 23.8)},
+    "right": {"span": (-2.45, 56.0), "slants": ((11.1, 8.9, -1), (42.9, 40.7, 1)), "door": (36.0, 39.75)},
+}
+
+
+def _ham_panels():
+    out = []
+    put = lambda mat, pts, o: out.append({"mat": mat, "pts": pts, "out": o})
+
+    def flat(mat, x0, x1, y0, y1, z, up=1):
+        put(mat, [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], (0, 0, up))
+
+    cut = lambda a, b, n: [(a + (b - a) * i / n, a + (b - a) * (i + 1) / n) for i in range(n)]
+    for w, s in (("left", 1), ("right", -1)):
+        X, P = _HAM_X[s < 0], _HAM_PADS[w]
+
+        def wall(mat, y0, y1, z0, z1, off=0.0, s=s, X=X):
+            x = X + s * off
+            put(mat, [(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)], (s, 0, 0))
+
+        for a, b in cut(*_HAM_Y, 9):
+            wall("pilaster", a, b, 0.0, 7.0)
+            wall("gold", a, b, 7.0, 8.35)
+            wall("plaster", a, b, 8.35, 16.5)
+            wall("plaster", a, b, 16.5, _HAM_ROOF)
+        # The pads: their face, their top and ends.
+        a, b = P["span"]
+        d0, d1 = P["door"]
+        x = X + s * 0.32
+        (t0, f0, _), (t1, f1, _) = P["slants"]
+        dark = [(t0, _HAM_PAD), (f0, 0.0), (f1, 0.0), (t1, _HAM_PAD)]
+        for mat, poly in (("boxFront", dark), ("slats", [(a, 0.0), (f0, 0.0), (t0, _HAM_PAD), (a, _HAM_PAD)]), ("slats", [(f1, 0.0), (b, 0.0), (b, _HAM_PAD), (t1, _HAM_PAD)])):
+            ys = [p[0] for p in poly]
+            n = max(1, round((max(ys) - min(ys)) / 7.5))
+            for y0, y1 in cut(min(ys), max(ys), n):
+                piece = _ger_clip(poly, y0, y1)
+                if len(piece) > 2:
+                    put(mat, [(x, y, z) for y, z in piece], (s, 0, 0))
+        for t, f, o in P["slants"]:
+            # (The white line on the bright side of where they meet.)
+            e = 0.42 * o
+            put("plaster", [(x + s * 0.13, f, 0.0), (x + s * 0.13, f + e, 0.0), (x + s * 0.13, t + e, _HAM_PAD), (x + s * 0.13, t, _HAM_PAD)], (s, 0, 0))
+        for y0, y1 in cut(a, b, 6):
+            put("boxFront" if t0 < (y0 + y1) / 2 < t1 else "slats", [(X, y0, _HAM_PAD), (x, y0, _HAM_PAD), (x, y1, _HAM_PAD), (X, y1, _HAM_PAD)], (0, 0, 1))
+        for y, o in ((a, -1), (b, 1)):
+            put("slats", [(X, y, 0.0), (x, y, 0.0), (x, y, _HAM_PAD), (X, y, _HAM_PAD)], (0, o, 0))
+        # A door's head behind them; the seams of its pads.
+        wall("boxFront", d0, d1, _HAM_PAD, 7.4, 0.2)
+        for y in (d0, d1):
+            wall("black", y - 0.05, y + 0.05, 0.0, _HAM_PAD, 0.45)
+    # The doors in the end walls beside the pads: at the right the far one, at
+    # the left the near one, dark in dark.
+    for X, s, y0, y1 in ((_HAM_X[1], -1, -8.4, -3.0), (_HAM_X[0], 1, 53.0, 56.4)):
+        for mat, off, e, z in (("black", 0.13, 0.0, 7.35), ("pilaster", 0.26, 0.14, 7.2)):
+            put(mat, [(X + s * off, y0 + e, 0.0), (X + s * off, y1 - e, 0.0), (X + s * off, y1 - e, z), (X + s * off, y0 + e, z)], (s, 0, 0))
+    for side, s in (("f", 1), ("n", -1)):
+        Y = _HAM_Y[side == "n"]
+
+        def up(mat, x0, x1, z0, z1, off=0.0, Y=Y, s=s):
+            put(mat, [(x0, Y + s * off, z0), (x1, Y + s * off, z0), (x1, Y + s * off, z1), (x0, Y + s * off, z1)], (0, s, 0))
+
+        # The long walls, white from the walk up, their dark posts.
+        xs = [_HAM_X[0], *_HAM_POSTS, _HAM_X[1]]
+        for x0, x1 in zip(xs, xs[1:]):
+            for z0, z1 in ((0.0 if x0 < 0 or x1 > 94 else _HAM_WALK, 16.5), (16.5, _HAM_ROOF)):
+                up("plaster", x0, x1, z0, z1)
+        for x in _HAM_POSTS:
+            for z0, z1 in ((_HAM_WALK, 16.5), (16.5, _HAM_ROOF)):
+                up("pilaster", x - 1.05, x + 1.05, z0, z1, 0.9)
+                for o in (-1, 1):
+                    put("pilaster", [(x + o * 1.05, Y, z0), (x + o * 1.05, Y + s * 0.9, z0), (x + o * 1.05, Y + s * 0.9, z1), (x + o * 1.05, Y, z1)], (o, 0, 0))
+        # Beside the rows: double doors under a dark head, a lit sign over them.
+        for x0, x1 in ((_HAM_X[0] + 0.4, _HAM_ENDS[0]), (93.6, _HAM_X[1] - 0.4)):
+            up("pilaster", x0, x1, 0.0, 10.2, 0.13)
+            m = (x0 + x1) / 2
+            for a, b in ((m - 3.3, m - 0.06), (m + 0.06, m + 3.3)):
+                up("black", a - 0.12, b + 0.12, 0.0, 7.12, 0.26)
+                up("boxFront", a, b, 0.05, 7.0, 0.39)
+                up("steel", a + 0.35, b - 0.35, 3.2, 3.38, 0.52)
+            up("plaster", m - 0.8, m + 0.8, 11.05, 11.95, 0.2)
+            up("exitSign", m - 0.65, m + 0.65, 11.2, 11.8, 0.33)
+    # The air's grille high on the near wall.
+    for mat, off, e in (("concreteL", 0.13, 0.25), ("panel", 0.26, 0.0)):
+        put(mat, [(73.2 - e, _HAM_Y[1] - off, 15.0 - e), (80.8 + e, _HAM_Y[1] - off, 15.0 - e), (80.8 + e, _HAM_Y[1] - off, 18.0 + e), (73.2 - e, _HAM_Y[1] - off, 18.0 + e)], (0, -1, 0))
+    # The floor on past the stands' ends, to the walls.
+    for x0, x1 in ((_HAM_X[0], _HAM_ENDS[0]), (_HAM_ENDS[1], _HAM_X[1])):
+        for y0, y1 in ((_HAM_Y[0], -_HAM_FRONT + 0.4), (50.0 + _HAM_FRONT - 0.4, _HAM_Y[1])):
+            flat("woodLight", x0, x1, y0, (y0 + y1) / 2, 0.02)
+            flat("woodLight", x0, x1, (y0 + y1) / 2, y1, 0.02)
+    return out
+
+
+def _ham_boxes():
+    box = lambda mat, x, y, z: {"mat": mat, "x": tuple(sorted(x)), "y": tuple(sorted(y)), "z": z}
+    out = []
+    for side in "fn":
+        y = lambda d, side=side: _ham_at(side, d)
+        # The low step out in front of each aisle; the rows' steel front.
+        for x, w in _HAM_AISLES:
+            out.append(box("concreteL", (x - w / 2 + 0.1, x + w / 2 - 0.1), (y(5.2), y(_HAM_FRONT)), (0.0, 0.5)))
+        for a, b in _HAM_BLOCKS:
+            out.append(box("slab", (a, b), (y(_HAM_FRONT + 0.06), y(_HAM_FRONT + 0.5)), (0.0, 0.7)))
+    # The big dark board on the left wall, off, as it was in every picture.
+    out.append(box("concreteL", (_HAM_X[0] - 0.3, _HAM_X[0] + 0.3), (-14.25, 6.35), (10.45, 20.8)))
+    out.append(box("black", (_HAM_X[0] - 0.3, _HAM_X[0] + 0.45), (-14.05, 6.15), (10.65, 20.6)))
+    # The shot clocks beside the baskets' masts, to a shooter's right (their
+    # faces the game's: bowlData.ts `clock`), a bracket each side of the mast.
+    for X, s in ((lambda d: d, -1), (lambda d: 94.0 - d, 1)):
+        y = lambda o, s=s: 25.0 + s * o
+        out.append(box("black", (X(2.52), X(3.4)), (y(1.05), y(2.95)), (13.38, 15.54)))
+        for z in (13.85, 14.95):
+            out.append(box("black", (X(2.8), X(2.95)), (y(-0.55), y(1.05)), (z - 0.05, z + 0.05)))
+    return out
+
+
+def _ham_cables():
+    out = []
+    pipe = lambda mat, r, *line: out.append({"mat": mat, "line": list(line), "r": r})
+    for side in "fn":
+        at = lambda x, d, z, side=side: (x, _ham_at(side, d), z)
+        # Up each aisle between two blocks a hoop at every other row: its post,
+        # and out over the row before, down, and back in.
+        for x, _w in _HAM_AISLES[1:3]:
+            for r in range(1, _HAM_ROWS, 2):
+                d, z = _HAM_FRONT + _HAM_RD * (r - 1) + 0.5, _HAM_RISE * r
+                loop = [(d, z), (d, z + 3.0), (d - 0.2, z + 3.15), (d - 1.45, z + 3.15), (d - 1.65, z + 2.95), (d - 1.65, z + 2.1), (d - 1.45, z + 1.9), (d - 0.5, z + 1.9)]
+                pipe("black", 0.07, *(at(x, *p) for p in loop))
+        # The rails down the rows' two ends, a frame each row, bars in it.
+        for x in (_HAM_ENDS[0] + 0.1, _HAM_ENDS[1] - 0.1):
+            for r in range(2, _HAM_ROWS + 1):
+                d, z = _HAM_FRONT + _HAM_RD * (r - 1), _HAM_RISE * r
+                deep = _HAM_RD if r < _HAM_ROWS else 31.0 - _HAM_BACK
+                a, b, top = d + 0.12, d + deep - 0.12, z + 3.4
+                pipe("black", 0.065, at(x, a, z), at(x, a, top - 0.2), at(x, a + 0.2, top), at(x, b - 0.2, top), at(x, b, top - 0.2), at(x, b, z))
+                pipe("black", 0.05, at(x, a, z + 0.45), at(x, b, z + 0.45))
+                n = 3 if r < _HAM_ROWS else 6
+                for i in range(1, n):
+                    m = a + (b - a) * i / n
+                    pipe("black", 0.035, at(x, m, z + 0.45), at(x, m, top))
+        # Two baskets folded up over the rows: the rails under the joists they
+        # hang from, their arms down, the glass at the end of them.
+        for x in (19.2, 74.8):
+            up = lambda u, d, z, x=x, at=at: at(x + u, d, z)
+            for d, w in ((21.8, 6.2), (24.8, 4.9), (27.6, 4.9)):
+                pipe("black", 0.14, up(-w, d, 19.7), up(w, d, 19.7))
+                for u in (-w + 0.9, w - 0.9):
+                    pipe("black", 0.07, up(u, d, 19.7), up(u, d, _HAM_STEEL - 0.2))
+            for u in (-3.6, 3.6):
+                pipe("black", 0.12, up(u, 21.2, 19.55), up(u, 28.2, 19.55))
+            for u in (-1, 1):
+                pipe("black", 0.13, up(u * 3.1, 24.8, 19.5), up(u * 2.75, 16.6, 14.5))
+                pipe("black", 0.09, up(u * 2.2, 27.4, 19.6), up(u * 2.6, 18.9, 16.6))
+            for d, z in ((24.0, 19.0), (18.9, 16.55), (17.8, 15.35)):
+                pipe("black", 0.1, up(-3.0, d, z), up(3.0, d, z))
+            pipe("black", 0.09, up(0.0, 24.4, 19.2), up(0.4, 18.7, 16.2))
+            # (Its frame, pale, a dark pad along its foot; the square on it; the
+            # rim, folded with it.)
+            g = lambda u, v: up(u, 16.05 + 2.65 * v, 14.4 + 2.75 * v)
+            pipe("alum", 0.1, g(-3, 0), g(-3, 1), g(3, 1), g(3, 0))
+            pipe("boxFront", 0.17, g(-3.1, 0.32), g(-3.1, -0.03), g(3.1, -0.03), g(3.1, 0.32))
+            pipe("plaster", 0.07, g(-1, 0.1), g(-1, 0.5), g(1, 0.5), g(1, 0.1), g(-1, 0.1))
+            ring = [(0.75 * math.cos(math.pi * i / 4), 0.75 * math.sin(math.pi * i / 4)) for i in range(9)]
+            pipe("tanEdge", 0.06, *(up(u, 14.95 + v * 0.72, 14.05 + v * -0.69 + 0.1) for u, v in ring))
+    # What the two real ones hang by (bowlData.ts "hung"): a dark mast straight
+    # up behind each board to a rail across, a brace either side of it, a long
+    # one back from the board's foot up toward the wall.
+    for at in (lambda d, y, z: (d, y, z), lambda d, y, z: (94.0 - d, y, z)):
+        head = _HAM_STEEL - 0.35
+        pipe("black", 0.32, at(2.85, 25.0, 9.9), at(2.95, 25.0, head))
+        pipe("black", 0.13, at(2.95, 22.0, head), at(2.95, 28.0, head))
+        pipe("black", 0.13, at(0.4, 21.4, head), at(0.4, 28.6, head))
+        for s in (-1, 1):
+            pipe("black", 0.11, at(2.95, 25.0 + s * 0.3, 15.2), at(2.95, 25.0 + s * 2.7, head))
+            for d in (2.95, 0.4):
+                pipe("black", 0.07, at(d, 25.0 + s * 2.6, head), at(d, 25.0 + s * 2.6, _HAM_STEEL + 0.1))
+        pipe("black", 0.15, at(2.4, 25.0, 10.7), at(-6.0, 25.0, head))
+        pipe("black", 0.13, at(-6.0, 23.0, head), at(-6.0, 27.0, head))
+        for y in (24.4, 25.6):
+            pipe("black", 0.09, at(2.9, y, 10.7), at(3.7, y, 10.5))
+            pipe("black", 0.09, at(2.9, y, 12.4), at(3.7, y, 12.4))
+    # The thin rods from joist to joist, crossed between them.
+    for y in (-14.0, 0.0, 25.0, 50.0, 64.0):
+        for z in (_HAM_STEEL + 0.1, 24.5):
+            pipe("steel", 0.06, (_HAM_X[0], y, z), (_HAM_X[1], y, z))
+        for i in range(-11, 11):
+            x = _HAM_JOIST + 5.1 * i
+            for a, b in ((_HAM_STEEL + 0.1, 24.5), (24.5, _HAM_STEEL + 0.1)):
+                pipe("steel", 0.05, (x, y + 0.12, a), (x + 5.1, y + 0.12, b))
+    # What the round lamps, off, by the far wall hang by.
+    for x in _HAM_DRUMS:
+        for i in range(3):
+            t = 2 * math.pi * i / 3
+            pipe("steel", 0.02, (x + 0.8 * math.cos(t), -21.0 + 0.8 * math.sin(t), 22.8), (x, -21.0, 24.6))
+    return out
+
+
+def _hammel(own):
+    return {
+        "FINE": 64,
+        "WALLED": _HAM_X,
+        "SIDE_BACK": _HAM_FRONT,
+        "END_BACK": 11.9,
+        "RC": 0.1,
+        "WALL": "plain",
+        "SEAT": "#1d2449",
+        "SEAT_DARK": "#1d2449",
+        "LEATHER": "#1f264d",
+        "SLATS": "#bc8c0a",
+        "TRIM": "#1d2449",
+        "BOX_FRONT": "#23284f",
+        "PILASTER": "#1f2246",
+        "GOLD": "#cfc408",
+        "PLASTER": "#dcdad4",
+        "PANEL": "#8f9296",
+        "SLAB": "#a5a8ab",
+        "STEPS": "#8b8e92",
+        "RISER_L": "#5f6266",
+        "WOOD": "#b9804a",
+        "WOOD_LIGHT": "#d2ab74",
+        "TAN_EDGE": "#c25a2a",
+        "CEIL": "#c9bfa4",
+        "STEEL": "#d3c9ad",
+        "FLOOR_RING": "woodLight",
+        "HOUSE": 0.0,
+        "ROOF": "grid",
+        "ROOF_Z": _HAM_ROOF,
+        "CATWALK_Z": 19.0,
+        "SPEAKERS": [],
+        "GRID": {
+            # (A joist at each post, three between each two.)
+            "mid": (-0.2, 0.0), "x": tuple(5.1 * i for i in range(12)), "y": (), "out": (58.7, 57.2), "foot": _HAM_STEEL + 0.15, "top": _HAM_ROOF - 0.2, "bars": 4.4, "short": 4.7,
+            "chord": (0.72, 0.3), "web": (0.34, 0.2), "webMat": "steel", "lampZ": 20.1, "lamps": (),
+            "strips": {"at": [(x - 0.1, y - 25.0) for x in (-45.6, -21.6, 0.0, 21.6, 45.6) for y in (-12.5, 2.5, 17.5, 32.5, 47.5, 62.5)], "z": 20.1, "size": (4.2, 0.8, 0.28), "power": 4200.0, "up": 0.25},
+        },
+        "LAMP_COLOR": (1.0, 0.985, 0.96),
+        # (Its league's titles by the left basket, where its own hang; the
+        # numbers along the far wall.)
+        "BANNERS_END": _HAM_X[0] + 0.45,
+        "BANNERS_END_Z": 20.0,
+        "BANNERS_LONG": 13.0,
+        "BANNERS_BACK": 23.7,
+        "BANNERS_Z": 20.6,
+        "BANNERS_FAR": 78.0,
+        "DECKS": {
+            "at": {"ribbon": 8.0, "ribbons": [(0.35, 0.35), (0.35, 2.95)], "upper": (_HAM_BACK, _HAM_WALK), "top": (_HAM_WALL, _HAM_WALK)},
+            "bends": True,
+            "aisleW": 4.4,
+            "railMat": "black",
+            "stepLights": False,
+            "decks": _ham_decks(),
+            "strips": _ham_strips(),
+            "panels": _ham_panels() + (own_art("NAN") if own else []),
+            "boxes": _ham_boxes(),
+            "rounds": [{"at": (x, -21.0), "r": 0.9, "z": (22.15, 22.8), "mat": "panel", "n": 12, "foot": True} for x in _HAM_DRUMS],
+            "cables": _ham_cables(),
+        },
+    }
+
+
 # ALLEN FIELDHOUSE, Lawrence (1955, its boards and corners of 2024), Kansas's -
 # and, in grey, one of the two buildings a school with 15,000 seats or more plays
 # in (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-24) off the architects' plans
@@ -11926,6 +12274,10 @@ def _allen(own):
     }
 
 
+# (Grey: any school's of its size. Its own words, blue and yellow: Team Info's.)
+_HAM_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_DARK": "#33363d", "LEATHER": "#4a4f59", "SLATS": "#8d929c", "TRIM": "#3b4049", "BOX_FRONT": "#454a54", "PILASTER": "#3a3f48", "GOLD": "#a5a9b0"}
+ARENAS["hammel"] = {**_hammel(False), **_HAM_GREY}
+ARENAS["school-NAN"] = _hammel(True)
 # (Grey: any school's of its size. Its own red and blue, its words: Team Info's.)
 _ALN_GREY = {
     "SEAT": NEUTRAL_SEAT, "BENCH": "#5d626b", "SEAT_DARK": "#26282c", "SEAT_THIRD": "#8a7350", "TREAD": "#33363d", "LEATHER": "#6a6f79", "PILASTER": "#474b53",
