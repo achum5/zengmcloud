@@ -132,7 +132,7 @@ import {
 import { LOOSE } from "../possession/loop.ts";
 import { finishFrom, finishOdds, pickFinish } from "../finishes.ts";
 import { stage } from "./coach.ts";
-import { type Lane, laneOn } from "./ownLane.ts";
+import { type Lane, laneOn, type LanePass } from "./ownLane.ts";
 import {
 	type Backer,
 	backStep,
@@ -1248,10 +1248,8 @@ const CUT_FROM = 1000;
 // the floor, caught, thrown: there, then, where the director has him.
 const CUT_EASE = 13.9;
 const CUT_TIE = 0.5;
-// (A lane bows out to the side of the floor: the least running up it is always
-// straight up the inside of it. So a man whose side has it now goes on by a
-// spot of his for one farther on only if that saves him this much (feet).)
-const LANE_TIE = 25;
+// (A pass of his this soon after he is free to go up the floor comes first, ms.)
+const OUTLET_MS = 1900;
 // (A spot he gets to slower than this (ft/s) while the play still runs
 // through it faster: on along it instead, not there early and stood waiting
 // on it, then off again - NBA defenders after a change set off from a stand
@@ -1434,6 +1432,21 @@ const bouncedOn = (ball: readonly BallSeg[], k: number): boolean => {
 		n.t0 === s.t1 &&
 		"pid" in n.to
 	);
+};
+// The pass the i'th of the ball's pieces begins, straight or off the floor: who
+// throws it to whom, and from when to when it is on its way.
+const passAt = (
+	ball: readonly BallSeg[],
+	i: number,
+): { from: number; to: number; t0: number; t1: number } | undefined => {
+	const s = ball[i];
+	if (!isPassed(ball, i) || s?.kind !== "fly" || !("pid" in s.from)) {
+		return undefined;
+	}
+	const last = "pid" in s.to ? s : ball[i + 1];
+	return last?.kind === "fly" && "pid" in last.to
+		? { from: s.from.pid, to: last.to.pid, t0: s.t0, t1: last.t1 }
+		: undefined;
 };
 // (Whether he goes right through the spot that run of his begins at. Round a
 // hard corner he goes inside it - drawn round it, see evaluate.ts - so his
@@ -3804,6 +3817,34 @@ const gotBy = (tl: CourtTimeline, R: number): number | undefined => {
 	return next?.kind === "hold" ? next.pid : undefined;
 };
 
+// Who of theirs, `team`, has the ball as it goes over half court, won at t: as
+// the director has it.
+const overHalf = (
+	tl: CourtTimeline,
+	team: Side,
+	t: number,
+): number | undefined => {
+	const rim = rimX(team);
+	for (let i = Math.max(0, lastT0(tl.ball, t)); i < tl.ball.length; i++) {
+		const s = tl.ball[i]!;
+		const tr = s.kind === "hold" ? tl.tracks.get(s.pid) : undefined;
+		if (s.kind !== "hold" || !tr) {
+			continue;
+		}
+		if (tr.team !== team) {
+			if (s.t0 > t) {
+				return undefined;
+			}
+			continue;
+		}
+		const till = tl.ball[i + 1]?.t0 ?? s.t0;
+		if (Math.abs(runSpotOf(tr, till).x - rim) < Math.abs(COURT_W / 2 - rim)) {
+			return s.pid;
+		}
+	}
+	return undefined;
+};
+
 // How much more of the way to the glass he goes, for a share more of his pace
 // while the ball is loose: that much of the time it is, he is on that way -
 // the rest is where he was off to anyway.
@@ -3848,6 +3889,8 @@ export const spliceFloor = (
 	after?: {
 		turn: Turn;
 		next: number;
+		// (Theirs still, the ball, as it does.)
+		plays: boolean;
 		ratings: (pid: number) => CourtRatings | undefined;
 	},
 ): void => {
@@ -4342,6 +4385,8 @@ export const spliceFloor = (
 		// `ball`: see laneOn.)
 		runs: number;
 		ball: number;
+		// (With the ball over half court: his lane is the ball's.)
+		brings: boolean;
 		lane: boolean;
 		// (His own way asks more than he can run: after it at his own pace, as
 		// the rest go after theirs.)
@@ -4914,6 +4959,38 @@ export const spliceFloor = (
 					);
 	const glassed = new Map<number, { till: number; side: GlassSide }>();
 	const laned: Lane[] = [];
+	// (Who of theirs has it over half court, won live, and when the floor plays
+	// it from there.)
+	const plays = after?.turn.quick !== undefined && after.plays;
+	const bringer =
+		after?.turn.quick === undefined
+			? undefined
+			: overHalf(tl, other(win.team), after.turn.t);
+	// (The passes his is one end of from then on, till the floor plays: when he
+	// throws it or has it, where the other end of it is, and how long it is in
+	// the air.)
+	const passesOf = (c: Chaser): LanePass[] => {
+		const out: LanePass[] = [];
+		for (let i = Math.max(0, lastT0(tl.ball, R)); i < tl.ball.length; i++) {
+			if (!plays || tl.ball[i]!.t0 > after!.next) {
+				break;
+			}
+			const s = passAt(tl.ball, i);
+			if (!s || s.t1 <= c.runs) {
+				continue;
+			}
+			const thrown = s.from === c.tr.pid;
+			const o = chasers.get(thrown ? s.to : s.from);
+			if ((thrown || s.to === c.tr.pid) && o?.tr.team === c.tr.team) {
+				out.push({
+					t: thrown ? s.t0 : s.t1,
+					other: o.spotAt(thrown ? s.t1 : s.t0),
+					ms: s.t1 - s.t0,
+				});
+			}
+		}
+		return out;
+	};
 	const chasers = new Map<number, Chaser>();
 	// THE TRIP THE OTHER WAY, if the ball is theirs next, live or off a basket:
 	// each of the five who had it back on defense his own way (gettingBack.ts).
@@ -5133,9 +5210,17 @@ export const spliceFloor = (
 			};
 			// (Every time he has the ball from the shot on, to the step.)
 			const touches: number[] = [];
-			for (const s of tl.ball) {
+			const passes: number[] = [];
+			for (const [i, s] of tl.ball.entries()) {
 				if (s.t0 > R + CHASE_MOST + CUT_AHEAD + SETTLE_MOST) {
 					break;
+				}
+				const pass = passAt(tl.ball, i);
+				if (pass?.from === pid || pass?.to === pid) {
+					const t = pass.from === pid ? pass.t0 : pass.t1;
+					if (t > R && t < cutNext) {
+						passes.push(t);
+					}
 				}
 				const touch =
 					s.kind === "hold"
@@ -5531,19 +5616,46 @@ export const spliceFloor = (
 					};
 				}
 			}
-			// (Theirs now, won live: off up his own side of it from then - see
-			// laneOn.)
-			const runs =
+			// (Theirs now, won live: up his own side of it from then, as soon as
+			// he is off the glass or down with it, and has the pass off that way,
+			// or has thrown it: that he comes to, where the director times it for
+			// - see laneOn.)
+			const mine = pid === gotBy(tl, R) || heldTill !== undefined;
+			// (With it himself he has his pivot foot to stay on till he puts it on
+			// the floor or passes it.)
+			const has =
+				pid === board?.r
+					? board.top
+					: mine
+						? tl.ball.find(
+								(s) => s.kind === "hold" && s.pid === pid && s.t0 >= R,
+							)?.t0
+						: undefined;
+			let runs =
 				after?.turn.quick !== undefined &&
 				tr.team !== win.team &&
-				pid !== gotBy(tl, R) &&
-				heldTill === undefined
+				offForOtherEnd(tr, shotA ?? R, rim, dirAt) < Infinity
 					? Math.max(
 							R,
-							glassEnd > -Infinity ? (holdTill ?? R) : offGoing,
-							offForOtherEnd(tr, shotA ?? R, rim, dirAt),
+							after.turn.t,
+							heldTill === undefined ? R : heldTill + HELD_EASE,
+							pid === board?.r
+								? board.land
+								: mine
+									? glassEnd
+									: glassEnd > -Infinity
+										? (holdTill ?? R)
+										: R,
+							has === undefined
+								? R
+								: Math.min(inHandsTill(tl.ball, pid, has), has + WITH_LATEST),
 						)
 					: Infinity;
+			for (const t of passes) {
+				if (t > runs && t <= runs + OUTLET_MS) {
+					runs = t;
+				}
+			}
 			// (Off back down the floor: from as he is, off the glass if he went to
 			// it - and no later than he has seen the ball is theirs.)
 			const back = backFor(
@@ -5735,9 +5847,19 @@ export const spliceFloor = (
 				inFor: 0,
 				body: bodyAt(levels?.(pid, "spd"), levels?.(pid, "hgt")),
 				push: { ...a0 },
-				runs,
+				// (Nor in one the floor has him out of before he is off up it.)
+				runs: plays && runs >= after!.next ? Infinity : runs,
 				lane: false,
-				ball: Math.min(end, ...touches.filter((t) => t > runs)),
+				// (Over half court with it: short of it he has it wherever he is.)
+				ball: Math.min(
+					end,
+					...touches.filter(
+						(t) =>
+							t > runs &&
+							Math.abs(spotAt(t).x - rim.x) > Math.abs(COURT_W / 2 - rim.x),
+					),
+				),
+				brings: pid === bringer,
 				hold:
 					glassEnd > -Infinity && holdTill !== undefined
 						? Math.round(
@@ -5866,12 +5988,42 @@ export const spliceFloor = (
 				}
 				for (const [, c] of all) {
 					if (t > c.runs) {
+						// (On the director's way already: off it again from here.)
+						if (c.done && t <= c.end) {
+							for (let i = c.at.length; i < k; i++) {
+								c.at.push(whereAt(c, i));
+							}
+							const n = c.at.length;
+							const a = c.at[n - 1]!;
+							const b = c.at[Math.max(0, n - 2)]!;
+							c.p = a;
+							c.v = { x: (a.x - b.x) / dt, y: (a.y - b.y) / dt };
+							c.push = { x: 0, y: 0 };
+							c.done = false;
+							c.on = false;
+						}
+						const away = rim.x < COURT_W / 2 ? 1 : -1;
 						const on = laneOn(
 							c.spotAt,
 							c.runs,
 							c.done ? c.spotAt(c.runs) : c.p,
+							c.v,
 							rim.x,
-							c.ball,
+							{
+								ahead: c.brings
+									? "ball"
+									: all.filter(
+											([, o]) =>
+												o !== c &&
+												o.tr.team === c.tr.team &&
+												!o.brings &&
+												(whereAt(o, k - 1).x - c.p.x) * away > 0,
+										).length,
+								u: hash01(c.tr.pid * 67 + 13, Math.round(R)),
+								ball: c.ball,
+								next: plays ? after!.next : Infinity,
+								passes: passesOf(c),
+							},
 							laned,
 						);
 						c.spotAt = on.at;
@@ -6008,9 +6160,6 @@ export const spliceFloor = (
 							// (The ball his: back onto the way he takes it - see
 							// CARRY_ON.)
 							const his = c.carries.some(([a, b]) => j >= a && j < b);
-							// (Off up the floor in his lane: out to it, not straight
-							// across the inside of it.)
-							const tie = c.lane ? LANE_TIE : CUT_TIE;
 							for (let w = j + 1; w <= most; w++) {
 								const q = c.path[w]!;
 								const d = Math.hypot(q.x - c.p.x, q.y - c.p.y);
@@ -6027,9 +6176,15 @@ export const spliceFloor = (
 									continue;
 								}
 								const run = d + c.len[most]! - c.len[w]!;
-								if (run < least - tie) {
+								if (run < least - CUT_TIE) {
 									least = run;
 									u = w;
+								}
+								// (Off up the floor in his lane: into it as soon as he
+								// can be. It bows out to the side: the least running is
+								// always straight up the inside of it.)
+								if (c.lane) {
+									break;
 								}
 							}
 							if (u < 0) {
@@ -7396,7 +7551,8 @@ export const withFloor = (
 		.sort((a, b) => a.ta - b.ta);
 	// (The next trip the other way, if it begins before the floor next plays.)
 	const tripAfter = (w: ShotWindow, n: number) => {
-		const next = wins.slice(n + 1).find((x) => x.ta > w.release)?.ta;
+		const then = wins.slice(n + 1).find((x) => x.ta > w.release);
+		const next = then?.ta;
 		const turn = turns.find((x) => x.t > w.release - TURN_EARLY);
 		return turn?.def === w.team &&
 			turn.men.size === 5 &&
@@ -7404,6 +7560,7 @@ export const withFloor = (
 			? {
 					turn,
 					next: next ?? Infinity,
+					plays: then !== undefined && then.team !== w.team,
 					ratings: (pid: number) => rated.get(pid),
 				}
 			: undefined;
